@@ -1,9 +1,13 @@
-/* KaTeX_Size2 にない閉曲面積分記号を、添字との釣り合いを見て少し拡大する。 */
+/* KaTeX の二重積分と同じ字形・寸法で閉曲面積分記号を補う。 */
 @font-face {
-  font-family: Graphploter_SurfaceIntegral;
-  src: local("Cambria Math"), local("STIX Two Math"), local("STIXGeneral"), local("DejaVu Sans"),
-    local("Noto Sans Math"), local("Apple Symbols"), local("Segoe UI Symbol");
-  size-adjust: 140%;
+  font-family: "Graphploter Closed Integral Display";
+  src: url("/math-display/closed-integral-display.woff2") format("woff2");
+  unicode-range: U+222F;
+}
+
+@font-face {
+  font-family: "Graphploter Closed Integral Inline";
+  src: url("/math-display/closed-integral-inline.woff2") format("woff2");
   unicode-range: U+222F;
 }
 

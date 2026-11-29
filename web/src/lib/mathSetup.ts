@@ -205,7 +205,8 @@ export const MATH_DISPLAY_SHEET = new CSSStyleSheet()
 MATH_DISPLAY_SHEET.replaceSync(`
   .ML__msubsup > .ML__vlist-t:not(.ML__vlist-t2) > .ML__vlist-r > .ML__vlist > span > span[style*="font-size: 70%"] { font-size: 86% !important; }
   .ML__msubsup > .ML__vlist-t:not(.ML__vlist-t2) > .ML__vlist-r > .ML__vlist > span > span[style*="font-size: 50%"] { font-size: 72% !important; }
-  .ML__op-symbol.ML__large-op { font-family: KaTeX_Size2, Graphploter_SurfaceIntegral !important; }
+  .ML__op-symbol.ML__large-op { font-family: KaTeX_Size2, "Graphploter Closed Integral Display" !important; }
+  .ML__op-symbol.ML__small-op { font-family: KaTeX_Size1, "Graphploter Closed Integral Inline" !important; }
 `)
 
 /** 特殊関数のタブ: ページごとに層（layer）を分け、下の段の ◀ ▶ でページをめくる */
