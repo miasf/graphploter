@@ -531,6 +531,10 @@
 
   function toggleKeyboard(e: MouseEvent) {
     if (e.detail !== 0 && toggleMoved) return
+    toggleVirtualKeyboard()
+  }
+
+  export function toggleVirtualKeyboard() {
     const keyboard = window.mathVirtualKeyboard
     const wasVisible = keyboard.visible
     el.focus()

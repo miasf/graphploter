@@ -261,6 +261,8 @@
 
   // 1行の入力欄を編集している間は、縦の表示に切り替えない（入力中に欄が入れ替わらないように）
   let editingLine = $state(false)
+  let expressionInput: MathInput | undefined = $state()
+  let componentInputs: (MathInput | undefined)[] = $state([])
   /** 式が組 (a, b, c) なら成分の配列 */
   const parts = $derived(splitTuple(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
@@ -570,6 +572,41 @@
     {/if}
   </div>
 
+  <div class="actions">
+    <button
+      class="icon keyboard-icon"
+      title="数式キーボードの開閉"
+      aria-label="数式キーボードの開閉"
+      onpointerdown={(e) => e.preventDefault()}
+      onclick={() => (showVertical && parts ? componentInputs[0] : expressionInput)?.toggleVirtualKeyboard()}
+    >
+      <svg aria-hidden="true" width="20" height="14" viewBox="0 0 22 16" fill="none" stroke="currentColor" stroke-width="1.4">
+        <rect x="1" y="2" width="20" height="12" rx="2" />
+        <path d="M4 6h2m2 0h2m2 0h2m2 0h2M4 10h2m2 0h6m2 0h2" />
+      </svg>
+    </button>
+    {#if !item.param}
+      <button
+      class="icon"
+      class:active={item.showSettings}
+      title="式の設定（見た目・格子線・回転）"
+      aria-label="式の設定"
+      aria-expanded={item.showSettings}
+      onclick={onToggleSettings}>⚙</button
+    >
+    {/if}
+    <button
+      class="icon folder-icon"
+      class:active={choosingFolder}
+      title="フォルダに入れる・出す"
+      aria-label="フォルダに入れる・出す"
+      aria-expanded={choosingFolder}
+      onclick={() => (choosingFolder = !choosingFolder)}>▤</button
+    >
+    <button class="icon" title="複製（すぐ下に同じ式を足す）" aria-label="複製" onclick={onDuplicate}>⧉</button>
+    <button class="icon" title="削除" aria-label="削除" onclick={onRemove}>×</button>
+  </div>
+
   <div class="body">
     {#if showVertical && parts}
       <!-- 媒介変数表示: 成分ごとに縦に並べる -->
@@ -578,9 +615,10 @@
           <div class="component">
             <span class="name">{prettyName(coordName(k))} =</span>
             <MathInput
+              bind:this={componentInputs[k]}
               value={part}
               label="{prettyName(coordName(k))} 成分"
-              keyboardToggle={k === 0}
+              keyboardToggle={false}
               autofocus={item.autofocus && k === 0}
               onInput={(v) => setPart(k, v)}
               {onEnter}
@@ -600,10 +638,12 @@
       </div>
     {:else}
       <MathInput
+        bind:this={expressionInput}
         value={item.latex}
         label="式 {index + 1}"
         placeholder="z=\sin x\cos y"
         autofocus={item.autofocus}
+        keyboardToggle={false}
         onInput={(v) => onInput(v)}
         onFocusChange={(f) => (editingLine = f)}
         {onEnter}
@@ -1599,29 +1639,6 @@
       </div>
     {/if}
   </div>
-
-  <div class="actions">
-    {#if !item.param}
-      <button
-      class="icon"
-      class:active={item.showSettings}
-      title="式の設定（見た目・格子線・回転）"
-      aria-label="式の設定"
-      aria-expanded={item.showSettings}
-      onclick={onToggleSettings}>⚙</button
-    >
-    {/if}
-    <button
-      class="icon folder-icon"
-      class:active={choosingFolder}
-      title="フォルダに入れる・出す"
-      aria-label="フォルダに入れる・出す"
-      aria-expanded={choosingFolder}
-      onclick={() => (choosingFolder = !choosingFolder)}>▤</button
-    >
-    <button class="icon" title="複製（すぐ下に同じ式を足す）" aria-label="複製" onclick={onDuplicate}>⧉</button>
-    <button class="icon" title="削除" aria-label="削除" onclick={onRemove}>×</button>
-  </div>
 </li>
 
 <style>
@@ -1640,11 +1657,13 @@
 
   .item {
     display: grid;
-    grid-template-columns: 44px 1fr auto;
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-areas: "gutter actions" "gutter body";
     border-bottom: 1px solid var(--border);
     background: var(--panel);
   }
   .gutter {
+    grid-area: gutter;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1696,7 +1715,8 @@
     background: transparent;
   }
   .body {
-    padding: 10px 8px;
+    grid-area: body;
+    padding: 0 8px 10px;
     min-width: 0;
   }
   .error,
@@ -1746,7 +1766,7 @@
     margin: -2px 0 2px;
   }
   .tab {
-    padding: 4px 10px 6px;
+    padding: 4px clamp(4px, 2.5cqi, 10px) 6px;
     border: none;
     border-bottom: 2px solid transparent;
     background: none;
@@ -2176,10 +2196,22 @@
     color: var(--muted);
   }
   .actions {
+    grid-area: actions;
     display: flex;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 2px;
-    padding: 8px 6px 0 0;
+    padding: 4px 8px 0;
+  }
+  .icon.keyboard-icon {
+    color: var(--accent);
+  }
+  @media (pointer: coarse) {
+    .icon.keyboard-icon {
+      min-width: 44px;
+      min-height: 44px;
+      touch-action: pan-y;
+    }
   }
   .icon {
     width: 28px;
