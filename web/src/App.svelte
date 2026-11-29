@@ -557,6 +557,7 @@
       color: it.color,
       visible: it.visible,
       limitSourceHidden: it.limitSourceHidden || undefined,
+      limitValueHidden: it.limitValueHidden || undefined,
       opacity: it.opacity,
       grid: it.grid,
       lineWidth: it.lineWidth,
@@ -3560,6 +3561,11 @@
               toggle(item)
             }}
             onToggleSettings={() => (item.showSettings = !item.showSettings)}
+            onLimitValue={(visible) => {
+              item.limitValueHidden = !visible
+              if (!visible && pickedId === item.id) clearPick()
+              viewer?.setStyle(item.id, item)
+            }}
             onLimitSource={(visible) => {
               item.limitSourceHidden = !visible
               viewer?.setStyle(item.id, item)

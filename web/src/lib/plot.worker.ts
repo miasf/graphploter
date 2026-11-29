@@ -621,6 +621,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       ...(outlineValues.length > 0 ? { outlineValues } : {}),
       ...(r.vector_arrows ? { vectorArrows: true } : {}),
       ...(holes.length > 0 ? { holes } : {}),
+      ...(limit ? { isLimit: true } : {}),
       ...(limitPoint?.length ? { limitPoint } : {}),
       ...(limitSource?.length ? { limitSource } : {}),
       ...(limitSourceTarget?.length ? { limitSourceTarget } : {}),

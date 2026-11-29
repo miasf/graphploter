@@ -92,6 +92,7 @@
     onAngleRange?: (name: string, side: 0 | 1, value: string) => void
     onToggle: () => void
     onLimitSource: (visible: boolean) => void
+    onLimitValue: (visible: boolean) => void
     onToggleSettings: () => void
     onToggleVertical: () => void
     onRemove: () => void
@@ -195,6 +196,7 @@
     onAngleRange,
     onToggle,
     onLimitSource,
+    onLimitValue,
     onToggleSettings,
     onToggleVertical,
     onRemove,
@@ -696,7 +698,11 @@
       </div>
       <div class="limit-legend">
         {#if result.value !== undefined && Number.isFinite(Math.fround(result.value))}
-          <span><i class="limit-key" style:--key={item.color} aria-hidden="true"></i>極限値</span>
+          <label>
+            <input type="checkbox" checked={!item.limitValueHidden} onchange={(e) => onLimitValue(e.currentTarget.checked)} />
+            <i class="limit-key" style:--key={item.color} aria-hidden="true"></i>
+            極限値
+          </label>
         {/if}
         <label>
           <input type="checkbox" checked={!item.limitSourceHidden} onchange={(e) => onLimitSource(e.currentTarget.checked)} />
@@ -2153,7 +2159,7 @@
     margin-top: 4px;
     font-size: 12px;
   }
-  .limit-legend, .limit-legend span, .limit-legend label {
+  .limit-legend, .limit-legend label {
     display: flex;
     align-items: center;
     gap: 5px;

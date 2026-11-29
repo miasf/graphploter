@@ -106,7 +106,7 @@ export interface PickResult {
 }
 
 /** 1つの式の描画物 */
-type PlotObject =
+type PlotObject = { isLimit?: boolean } & (
   | {
       kind: 'surface'
       group: THREE.Group // 曲面（と切り口のふた）
@@ -137,6 +137,11 @@ type PlotObject =
       /** 長さの無い曲線（点。複素平面の点 1 + 2i や組 (1, 2, 3)）を描く丸。line の子 */
       dots: THREE.InstancedMesh
     }
+)
+
+function mainPlotVisible(plot: PlotObject | undefined, style: PlotStyle | undefined) {
+  return style?.visible !== false && !(plot?.isLimit && style?.limitValueHidden)
+}
 
 type TrailFrame = { lines: Float32Array; dots: Float32Array }
 type CurveTrail = {
@@ -503,7 +508,7 @@ export class Viewer {
     const rect = this.renderer.domElement.getBoundingClientRect()
     const sx = clientX - rect.left
     const sy = clientY - rect.top
-    const shown = (id: number) => this.styles.get(id)?.visible !== false
+    const shown = (id: number) => mainPlotVisible(this.plots.get(id), this.styles.get(id))
     const inside = (pt: THREE.Vector3) => this.clipPlanes.every((pl) => pl.distanceToPoint(pt) >= -1e-6)
     // 注目する点（印を出している式の点は灰色の球が見えているので 12 画素以内、ほかの式の点は 6 画素以内）
     let best: { r: PickResult; d: number } | null = null
@@ -1748,7 +1753,7 @@ export class Viewer {
   recordRotationTrail(id: number, angles: number[], center: number[]) {
     const plot = this.plots.get(id)
     const style = this.styles.get(id)
-    if (!plot || !style?.visible) return
+    if (!plot || !style || !mainPlotVisible(plot, style)) return
     const now = performance.now()
     let trail = this.rotationTrails.get(id)
     if (trail) {
@@ -1991,6 +1996,8 @@ export class Viewer {
         if (p?.kind === 'curve') this.setCurveValues(p.line, mesh)
       } else this.setSurface(id, mesh)
     }
+    const plot = this.plots.get(id)
+    if (plot) plot.isLimit = mesh.isLimit
     this.updateStencil(id)
     this.setLimitSource(id, mesh.limitSource)
     this.setHoles(id, mesh)
@@ -2274,7 +2281,7 @@ export class Viewer {
       return
     }
     main.visible = false
-    layer.mesh.visible = style.visible
+    layer.mesh.visible = mainPlotVisible(p, style)
     const src = main.material as THREE.MeshStandardMaterial
     const m = layer.mat
     m.color.copy(src.color)
@@ -2306,14 +2313,15 @@ export class Viewer {
     const layer = this.gpu2d.get(id)
     const g = layer?.ready ? layer : undefined
     if (!p) return
+    const visible = mainPlotVisible(p, style)
     if (p.kind === 'curve') {
-      p.line.visible = style.visible && !g
+      p.line.visible = visible && !g
     } else {
       p.group.children[0].visible = !g
       for (const l of p.outlines) l.visible = !g || l.userData.dashed === true
     }
     if (!layer) return
-    layer.mesh.visible = style.visible
+    layer.mesh.visible = visible
     const u = layer.mat.uniforms as Gpu2dUniforms
     u.uColor.value.set(style.color)
     // 曲線は式の線の太さ、領域の境目はメッシュの道と同じ 2.5
@@ -3133,11 +3141,12 @@ export class Viewer {
     this.styles.set(id, style)
     this.dirty = true
     const c = new THREE.Color(style.color)
+    const visible = mainPlotVisible(p, style)
     const trail = this.rotationTrails.get(id)
-    if (trail?.kind === 'surface') trail.surface.setStyle(c, style.visible)
+    if (trail?.kind === 'surface') trail.surface.setStyle(c, visible)
     else if (trail) {
-      trail.lines.visible = trail.dots.visible = style.visible
-      if (!style.visible) trail.lastPoint = undefined
+      trail.lines.visible = trail.dots.visible = visible
+      if (!visible) trail.lastPoint = undefined
       trail.lines.material.color.copy(c)
       trail.dots.material.color.copy(c)
     }
@@ -3162,7 +3171,7 @@ export class Viewer {
     }
 
     if (p.kind === 'curve') {
-      p.line.visible = style.visible
+      p.line.visible = visible
       const m = p.line.material as LineMaterial
       // 値で色を付ける曲線は、頂点の色をそのまま出す（材質の色は白にして掛け合わせない）
       m.color.copy(this.colorCurve(p.line, style) ? new THREE.Color(1, 1, 1) : c)
@@ -3174,11 +3183,11 @@ export class Viewer {
       return
     }
 
-    if (p.group.visible !== style.visible) {
+    if (p.group.visible !== visible) {
       this.sceneChanged = true
       this.quality.forget() // 重い式を隠したら、下げた画質を覚えたままにしない
     }
-    p.group.visible = style.visible
+    p.group.visible = visible
     const [mesh0] = p.group.children as THREE.Mesh[]
     ;(mesh0.material as THREE.MeshStandardMaterial).color.copy(c)
     p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? 'vivid' : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
