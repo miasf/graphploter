@@ -238,6 +238,10 @@ pub enum Constant {
     Pi,
     E,
     I,
+    /// オイラーの定数 γ（入力の名前は `eulergamma`。ギリシャ文字 1 字は変数のまま。計画 docs/plan-exact-core.md の D10）
+    EulerGamma,
+    /// カタランの定数 G（入力の名前は `catalan`）
+    Catalan,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -340,14 +344,21 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
     Some(match name {
         // fdiff・bdiff・cdiff: 前進・後退・中心差分（総和の逆）
         // max・min・sup・inf: 添字つきの最大・最小 `@max(t, a, b) 項`（等分点での近似。計画 M12）
-        "sum" | "prod" | "int" | "lim" | "seqlim" | "diff" | "fdiff" | "bdiff" | "cdiff" | "max" | "min" | "sup" | "inf" => OpKind::Binder,
+        // pvint: コーシーの主値の定積分 `@pvint(t, a, b) 項`（計画 stage2b。区間の中の特異点の両側を、等しい距離でまとめて積分する）
+        "sum" | "prod" | "int" | "pvint" | "lim" | "seqlim" | "diff" | "fdiff" | "bdiff" | "cdiff" | "max" | "min" | "sup" | "inf" => OpKind::Binder,
         // ∃・∀（行の先頭だけ。equation.rs が行ごと読む。計画 M12）
         "exists" | "forall" => OpKind::Func,
         "cases" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge" => OpKind::Func,
+        // 底のある対数 `@logbase(b) x`（[`Parser::op`] で読む。#164）
+        "logbase" => OpKind::Func,
         // ベクトルと行列（計画 M6・M7）
         "det" | "tr" | "inv" | "transpose" | "norm" | "dot" | "cross" | "angle" | "ker" | "im" | "dim" | "rank" | "eig" => OpKind::Func,
+        // 対角化・ジョルダン標準形・グラム・シュミット（1 行にそれだけ。文書 8 の LA1）
+        "diagonalize" | "jordan" | "gramschmidt" => OpKind::Func,
         // テイラー多項式 @taylor(f, x, a, n)
         "taylor" => OpKind::Func,
+        // 形を指定する命令 @factor(式)・@expand・@apart（文書 8 の SC2。今の道では中身そのもの）
+        "factor" | "expand" | "apart" => OpKind::Func,
         // 停留点 @crit f（1 行にそれだけ。equation.rs が行ごと読む）
         "crit" | "cobweb" | "orbit" | "orbitpoints" | "recurrence" | "bifurcation" => OpKind::Func,
         // 点での値 @at(式, x, a, y, b, …)
@@ -490,6 +501,8 @@ fn named_tokens() -> Vec<(&'static str, Tok)> {
         .collect();
     v.push(("pi", Tok::Const(Constant::Pi)));
     v.push(("π", Tok::Const(Constant::Pi)));
+    v.push(("eulergamma", Tok::Const(Constant::EulerGamma)));
+    v.push(("catalan", Tok::Const(Constant::Catalan)));
     v.push(("e", Tok::Const(Constant::E)));
     v.push(("i", Tok::Const(Constant::I)));
     // 座標の名前に使うギリシャ文字（計画 9 章の S38）: 1 つの変数として読む（"theta" を t·h·e·t·a にしない）
@@ -1076,6 +1089,14 @@ impl Parser<'_> {
             self.expect(Tok::LParen, "@intset の後の '('")?;
             return self.intset();
         }
+        // 底のある対数 `@logbase(b) x` = ln x / ln b（LaTeX の \log_b x。#164）。引数の読み方は ln と同じ
+        if name == "logbase" {
+            self.expect(Tok::LParen, "@logbase の後の '('")?;
+            let base = self.expr()?;
+            self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+            let ln_x = self.call(crate::functions::Func::Ln, pos)?;
+            return Ok(Expr::Bin(BinOp::Div, Box::new(ln_x), Box::new(Expr::Call(crate::functions::Func::Ln, vec![base]))));
+        }
         if name == "sumset" || name == "prodset" {
             // 集合の上の総和・総積 `@sumset(n; 条件) 項`（添字は変数か変数の組）
             let (vars, cond) = self.index_set(&name)?;
@@ -1091,8 +1112,10 @@ impl Parser<'_> {
         match op_kind(&name) {
             Some(OpKind::Binder) => {
                 self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
-                let var = match self.next().tok {
-                    Tok::Var(v) => v,
+                // 添字の i（教科書の Σ_{i=1}^{n}・∫ … di）は、字句では虚数単位なので、ここで変数にする（#163）
+                let (var, imaginary) = match self.next().tok {
+                    Tok::Var(v) => (v, false),
+                    Tok::Const(Constant::I) => ("i".to_string(), true),
                     _ => return err(format!("@{name}( の後には、束縛する変数の名前を書いてください"), pos),
                 };
                 let args = if *self.peek() == Tok::Comma {
@@ -1104,11 +1127,13 @@ impl Parser<'_> {
                 };
                 // 中身は直後の項（掛け算・割り算のかたまり）
                 let body = self.term()?;
+                // 添字が i なら、中身の i は虚数単位でなく添字（範囲と、この項の外の i は虚数単位のまま）
+                let body = if imaginary { body.rewrite(&|e| matches!(e, Expr::Const(Constant::I)).then(|| Expr::Var("i".into()))) } else { body };
                 Ok(Expr::Binder { op: name, var, args, body: Box::new(body) })
             }
             Some(OpKind::Prefix) => Ok(Expr::Op { op: name, args: vec![self.term()?] }),
             // 行列の演算子は、括弧が無ければ直後の 1 つに掛かる（det A・dim ker A。sin x と同じ読み方）
-            Some(OpKind::Func) if matches!(name.as_str(), "det" | "tr" | "ker" | "im" | "dim" | "rank" | "eig" | "crit") && *self.peek() != Tok::LParen => {
+            Some(OpKind::Func) if matches!(name.as_str(), "det" | "tr" | "ker" | "im" | "dim" | "rank" | "eig" | "diagonalize" | "jordan" | "crit") && *self.peek() != Tok::LParen => {
                 Ok(Expr::Op { op: name, args: vec![self.power()?] })
             }
             Some(OpKind::Func) => {

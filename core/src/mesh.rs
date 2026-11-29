@@ -6680,6 +6680,8 @@ pub struct Field {
     pub also: Vec<Program>,
     /// 不等式の領域（どちらの側が中身か決まっている。表示範囲の端のふたも作る）
     pub region: bool,
+    /// 不等式の領域の、式ごとの厳密か（`<`・`>`。[`Field::region_strict`]）。空なら全部 `≤`
+    pub strict: Vec<bool>,
 }
 
 impl Field {
@@ -6706,7 +6708,7 @@ impl Field {
             let pos = v.iter().filter(|&&f| f > 0.0).count();
             negative = neg <= pos;
         }
-        Field { prog: prog.clone(), combos, negative, map: None, also: Vec::new(), region: false }
+        Field { prog: prog.clone(), combos, negative, map: None, also: Vec::new(), region: false, strict: Vec::new() }
     }
 
     /// 回す前の形の F（変数は回す前の表示中の座標）と、表示中の座標から F の変数への 1 次式 p = A q + b。
@@ -6719,6 +6721,7 @@ impl Field {
             map: Some((a, b)),
             also: Vec::new(),
             region: false,
+            strict: Vec::new(),
         };
         let n = 16;
         let mut cols: [Vec<f64>; 3] = Default::default();
@@ -6760,7 +6763,14 @@ impl Field {
             map: None,
             also: cuts[1..].to_vec(),
             region: true,
+            strict: Vec::new(),
         }
+    }
+
+    /// [`Field::region`] の、厳密な不等式（G < 0）を区別するもの。厳密な不等式の境目の上は中身に入れない
+    /// （x > 0, x ≤ 0 の x = 0 に、面積 0 の三角形を作らない。#139）
+    pub fn region_strict(cuts: &[Program], strict: &[bool]) -> Field {
+        Field { strict: strict.to_vec(), ..Field::region(cuts) }
     }
 
     /// 中身の側が決まっているか（範囲で重ねた立体・不等式の領域。表示範囲の端のふたを作る）。
@@ -6812,18 +6822,27 @@ impl Field {
         }
         let point = |k: usize| [cols[0][k], cols[1][k], cols[2][k]];
         // 一緒に満たす式の値（格子点ごと）
-        let also: Vec<Vec<f64>> = self.also.iter().map(|p| field_values(p, &[Vec::new()], [&cols[0], &cols[1], &cols[2]])).collect();
+        let mut also: Vec<Vec<f64>> = self.also.iter().map(|p| field_values(p, &[Vec::new()], [&cols[0], &cols[1], &cols[2]])).collect();
         let f = self.values(cols.clone());
         // 中身なら負になる値
-        let g: Vec<f64> = if self.negative { f } else { f.iter().map(|v| -v).collect() };
+        let mut g: Vec<f64> = if self.negative { f } else { f.iter().map(|v| -v).collect() };
+        // 厳密な不等式 G < 0 は、G ≤ −ε（ε はこの面の格子での |G| の最大の 10⁻⁹ 倍）にする。境目の上を中身に入れない
+        let margin = |v: &[f64]| (1e-9 * v.iter().filter(|x| x.is_finite()).fold(0.0f64, |m, x| m.max(x.abs()))).max(1e-300);
+        for (k, vals) in std::iter::once(&mut g).chain(also.iter_mut()).enumerate() {
+            if self.strict.get(k) == Some(&true) {
+                let eps = margin(vals);
+                vals.iter_mut().for_each(|x| *x += eps);
+            }
+        }
 
         let mut mesh = Mesh::default();
-        // 各マスを2つの三角形に分け、三角形ごとに中身の部分（g < 0）を切り出す（値は辺の上で直線で補間）
+        // 各マスを2つの三角形に分け、三角形ごとに中身の部分（g ≤ 0）を切り出す（値は辺の上で直線で補間）。
+        // g = 0 も中身（x ≤ x・√x ≤ √x のように、どこでも 0 の式の領域が描かれなかった。#206）。厳密な不等式は上で ε を足してある
         for j in 0..n {
             for i in 0..n {
                 let (a, b, c, d) = (j * m + i, j * m + i + 1, (j + 1) * m + i, (j + 1) * m + i + 1);
                 for tri in [[a, b, d], [a, d, c]] {
-                    if tri.iter().any(|&k| !g[k].is_finite()) || tri.iter().all(|&k| g[k] >= 0.0) {
+                    if tri.iter().any(|&k| !g[k].is_finite()) || tri.iter().all(|&k| g[k] > 0.0) {
                         continue;
                     }
                     let mut poly: Vec<[f64; 3]> = Vec::with_capacity(4);
@@ -6832,11 +6851,11 @@ impl Field {
                     let at = |k: usize| also.iter().map(|a| a[k]).collect::<Vec<f64>>();
                     for e in 0..3 {
                         let (p, q) = (tri[e], tri[(e + 1) % 3]);
-                        if g[p] < 0.0 {
+                        if g[p] <= 0.0 {
                             poly.push(point(p));
                             vals.push(at(p));
                         }
-                        if (g[p] < 0.0) != (g[q] < 0.0) {
+                        if (g[p] <= 0.0) != (g[q] <= 0.0) {
                             let t = g[p] / (g[p] - g[q]);
                             let (pp, pq) = (point(p), point(q));
                             poly.push([0, 1, 2].map(|x| pp[x] + (pq[x] - pp[x]) * t));
@@ -8166,6 +8185,19 @@ pub(crate) fn explicit_curve_with_holes(
             left = next;
         }
     }
+    // 1 点だけ定義された値（場合分けの x = 0.025 の行。#158）: 長さの無い曲線（描画側で黒丸）
+    for b in breaks {
+        if let Some(y) = b.value {
+            let p = point(b.x, y).map(|v| v as f32);
+            if p.iter().all(|v| v.is_finite()) {
+                if !positions.is_empty() {
+                    positions.extend([f32::NAN; 3]);
+                }
+                positions.extend(p);
+                positions.extend(p);
+            }
+        }
+    }
     (Mesh { positions, ..Default::default() }, marks)
 }
 
@@ -8228,6 +8260,621 @@ pub(crate) fn sampled_limit_curve(points: &[[f64; 2]], report: &crate::limit::Re
 /// 2D 表示の陰関数の曲線 F(横, 奥, 0) = 0（マーチング・スクエア法）。
 /// `prog` の変数は (横, 奥, 縦) の3つか、縦の無い (横, 奥) の2つ（`z = f(x, y)` の切り口 f = 0 など）
 pub fn implicit_curve_2d(prog: &Program, dom: Domain, n: usize) -> Mesh {
+    let (mut curve, extra) = implicit_curve_2d_parts(prog, dom, n);
+    if !extra.is_empty() {
+        if !curve.positions.is_empty() {
+            curve.positions.extend_from_slice(&[f32::NAN; 3]);
+        }
+        curve.positions.extend(extra);
+    }
+    curve
+}
+
+/// [`implicit_curve_2d`] の曲線を、ふつうの曲線と、添えの線・点（段差の飛ぶ線の上だけの解と、長さの無い点）に分けたもの。
+/// 添えの部分は、GPU で画素ごとに描くときも（画素の中で面積が 0 なので塗れない）メッシュで重ねて描く（#175）
+pub fn implicit_curve_2d_parts(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f32>) {
+    let (mut curve, mut extra) = implicit_curve_2d_raw(prog, dom, n);
+    let dots = take_dots(&mut curve.positions);
+    if !dots.is_empty() {
+        if !extra.is_empty() {
+            extra.extend_from_slice(&[f32::NAN; 3]);
+        }
+        extra.extend(dots);
+    }
+    (curve, extra)
+}
+
+/// 曲線（NaN で区切った点の列）から、長さの無い部分（同じ点だけの一続き）を取り出す（点 2 つと NaN の列にして返す）
+pub fn take_dots(pos: &mut Vec<f32>) -> Vec<f32> {
+    let mut keep = Vec::with_capacity(pos.len());
+    let mut dots = Vec::new();
+    let mut run: Vec<f32> = Vec::new();
+    let flush = |run: &mut Vec<f32>, keep: &mut Vec<f32>, dots: &mut Vec<f32>| {
+        if run.is_empty() {
+            return;
+        }
+        let first = [run[0], run[1], run[2]];
+        let same = run.chunks_exact(3).all(|p| p[0] == first[0] && p[1] == first[1] && p[2] == first[2]);
+        if same {
+            dots.extend_from_slice(&first);
+            dots.extend_from_slice(&first);
+            dots.extend_from_slice(&[f32::NAN; 3]);
+        } else {
+            keep.extend_from_slice(run);
+            keep.extend_from_slice(&[f32::NAN; 3]);
+        }
+        run.clear();
+    };
+    for p in pos.chunks_exact(3) {
+        if p[0].is_finite() && p[1].is_finite() && p[2].is_finite() {
+            run.extend_from_slice(p);
+        } else {
+            flush(&mut run, &mut keep, &mut dots);
+        }
+    }
+    flush(&mut run, &mut keep, &mut dots);
+    if dots.is_empty() {
+        return dots;
+    }
+    *pos = keep;
+    dots
+}
+
+fn implicit_curve_2d_raw(prog: &Program, dom: Domain, n: usize) -> (Mesh, Vec<f32>) {
+    // 因数に分ける（#140・#120）: A B = 0 は A = 0 と B = 0、|A| = 0・√A = 0・Aⁿ = 0・A/B = 0 は A = 0（3D の部品と同じ。
+    // `Program::zero_factors`）。|A| や √|A| は符号が変わらず、0 に接するだけの所として探すしかなかった（√|x² + y² − 1| = 0 は何も描かなかった）。
+    // 因数の零点のうち、元の式が定義されない所（分母が 0 など）は切り落とす
+    let (factors, changed) = prog.zero_factors();
+    if changed {
+        let mut curves = Vec::new();
+        let mut extras = Vec::new();
+        for f in factors.iter().filter(|f| !f.is_constant()) {
+            let mut m = implicit_curve_2d_single(f, dom, n);
+            let mut e = Mesh { positions: jump_lines(f, dom, n), ..Default::default() };
+            drop_undefined_2d(&mut m, prog, f, dom, n);
+            drop_undefined_2d(&mut e, prog, f, dom, n);
+            curves.push(m);
+            extras.push(e);
+        }
+        return (merge(curves, true), merge(extras, true).positions);
+    }
+    (implicit_curve_2d_single(prog, dom, n), jump_lines(prog, dom, n))
+}
+
+/// 段差（`floor`・`ceil`・`mod`）の飛ぶ線の上だけで成り立つ解（#175。線分の列）。`floor(x) + floor(−x) = 0` の解は整数の x の縦線で、
+/// 線の外では値が −1 なので、格子の上の符号からは見つからない（格子が整数に乗るときだけ描けていた）。
+/// 段差の元の引数 s が整数 L になる線 s = L を作り、その頂点で「引数が整数のすぐ近くにある段差」を、その整数の枝に固定した式
+/// （[`Program::frozen`]）の値を調べ、0 になる線分だけを残す
+fn jump_lines(prog: &Program, dom: Domain, n: usize) -> Vec<f32> {
+    use crate::functions::Func;
+    let sites = prog.branch_sites();
+    if sites == 0 || sites > 4 {
+        return Vec::new();
+    }
+    let kinds = prog.branch_closed_high();
+    // sign の段（境目そのものが別の枝）と round（半整数で飛ぶ）は扱わない
+    if kinds.iter().any(|k| k.is_none()) {
+        return Vec::new();
+    }
+    let conds = prog.branch_conds(&vec![0.0; sites]);
+    let rounds = prog.branch_round_sites();
+    if rounds.iter().any(|&r| r) {
+        return Vec::new();
+    }
+    // 表示範囲での、段差の元の引数の範囲（41 × 41 点）
+    let k = 41;
+    let (mut gx, mut gy) = (Vec::with_capacity(k * k), Vec::with_capacity(k * k));
+    for j in 0..k {
+        for i in 0..k {
+            gx.push(dom.lo[0] + (dom.hi[0] - dom.lo[0]) * i as f64 / (k - 1) as f64);
+            gy.push(dom.lo[1] + (dom.hi[1] - dom.lo[1]) * j as f64 / (k - 1) as f64);
+        }
+    }
+    let snap = |s: f64, high: bool| {
+        let r = s.round();
+        if (s - r).abs() <= 1e-9 * s.abs().max(1.0) {
+            r
+        } else if high {
+            s.floor()
+        } else {
+            s.ceil()
+        }
+    };
+    let mut frozen: crate::adaptive::HashMap<Vec<i64>, Program> = Default::default();
+    let mut extra: Vec<f32> = Vec::new();
+    for c in &conds {
+        let vals = eval_2d(&c.prog, &gx, &gy);
+        let (lo, hi) = vals.iter().filter(|v| v.is_finite()).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
+        if !(lo.is_finite() && hi.is_finite()) || hi - lo > 100.0 {
+            continue;
+        }
+        for level in (lo.ceil() as i64)..=(hi.floor() as i64) {
+            let line = implicit_curve_2d_single(&c.prog.level_of(Func::Re, level as f64), dom, (n / 2).max(16));
+            let pos = &line.positions;
+            let verts: Vec<usize> = (0..pos.len() / 3).filter(|&q| pos[3 * q].is_finite()).collect();
+            if verts.is_empty() {
+                continue;
+            }
+            let (mut xs, mut ys): (Vec<f64>, Vec<f64>) = verts.iter().map(|&q| (pos[3 * q] as f64, pos[3 * q + 1] as f64)).unzip();
+            // 頂点を線 s = L の上へ寄せる（線の頂点は、マスの 10⁻⁴ ほどずれているので、整数のすぐ近くかを調べられない）
+            let d = 1e-7 * (dom.hi[0] - dom.lo[0]).abs().max(dom.hi[1] - dom.lo[1]);
+            for _ in 0..4 {
+                let v = eval_2d(&c.prog, &xs, &ys);
+                let px: Vec<f64> = xs.iter().map(|x| x + d).collect();
+                let py: Vec<f64> = ys.iter().map(|y| y + d).collect();
+                let (vx, vy) = (eval_2d(&c.prog, &px, &ys), eval_2d(&c.prog, &xs, &py));
+                for t in 0..xs.len() {
+                    let (gx, gy) = ((vx[t] - v[t]) / d, (vy[t] - v[t]) / d);
+                    let g2 = gx * gx + gy * gy;
+                    if g2 > 0.0 && g2.is_finite() && v[t].is_finite() {
+                        let r = (v[t] - level as f64) / g2;
+                        xs[t] -= r * gx;
+                        ys[t] -= r * gy;
+                    }
+                }
+            }
+            let args: Vec<Vec<f64>> = conds.iter().map(|d| eval_2d(&d.prog, &xs, &ys)).collect();
+            let mut zero = vec![false; pos.len() / 3];
+            for (t, &q) in verts.iter().enumerate() {
+                let tau: Option<Vec<i64>> = (0..sites)
+                    .map(|j| {
+                        let v = args[j][t];
+                        v.is_finite().then(|| snap(v, kinds[j] == Some(true)) as i64)
+                    })
+                    .collect();
+                let Some(tau) = tau else { continue };
+                let f = frozen.entry(tau.clone()).or_insert_with(|| prog.frozen(&tau.iter().map(|&v| v as f64).collect::<Vec<_>>()));
+                let v = eval_2d(f, &[xs[t]], &[ys[t]])[0];
+                zero[q] = v.abs() <= 1e-9;
+            }
+            // 両端が 0 になる線分だけ（線分は 2 点と NaN の組）
+            for seg in (0..pos.len() / 3).collect::<Vec<_>>().chunks(3) {
+                if seg.len() == 3 && pos[3 * seg[0]].is_finite() && pos[3 * seg[1]].is_finite() && zero[seg[0]] && zero[seg[1]] {
+                    extra.extend_from_slice(&pos[3 * seg[0]..3 * seg[0] + 3]);
+                    extra.extend_from_slice(&pos[3 * seg[1]..3 * seg[1] + 3]);
+                    extra.extend_from_slice(&[f32::NAN; 3]);
+                }
+            }
+        }
+    }
+    extra
+}
+
+/// 3D の、段差（`floor`・`ceil`・`mod`）の飛ぶ面の上だけで成り立つ解（#175。`floor(x) + floor(-x) = 0` の整数の x の平面）。
+/// 2D の [`jump_lines`] と同じく、段差の元の引数が整数 L になる面 s = L を作り、頂点を面の上へ寄せて、引数が整数のすぐ近くの段差を
+/// その整数に固定した式が 0 になる三角形だけを残す
+pub fn jump_surfaces(prog: &Program, dom: Domain, n: usize) -> Mesh {
+    use crate::functions::Func;
+    let sites = prog.branch_sites();
+    if sites == 0 || sites > 4 || prog.branch_closed_high().iter().any(|k| k.is_none()) || prog.branch_round_sites().iter().any(|&r| r) {
+        return Mesh::default();
+    }
+    let conds = prog.branch_conds(&vec![0.0; sites]);
+    let kinds = prog.branch_closed_high();
+    let k = 13;
+    let mut grid: [Vec<f64>; 3] = Default::default();
+    for i in 0..k * k * k {
+        let idx = [i % k, i / k % k, i / (k * k)];
+        for c in 0..3 {
+            grid[c].push(dom.lo[c] + (dom.hi[c] - dom.lo[c]) * idx[c] as f64 / (k - 1) as f64);
+        }
+    }
+    let eval3 = |p: &Program, cols: &[Vec<f64>; 3]| {
+        let mut out = vec![C::new(0.0, 0.0); cols[0].len()];
+        p.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
+        out.iter().map(|v| as_real(*v)).collect::<Vec<f64>>()
+    };
+    let snap = |s: f64, high: bool| {
+        let r = s.round();
+        if (s - r).abs() <= 1e-9 * s.abs().max(1.0) {
+            r
+        } else if high {
+            s.floor()
+        } else {
+            s.ceil()
+        }
+    };
+    let mut frozen: crate::adaptive::HashMap<Vec<i64>, Program> = Default::default();
+    let mut parts = Vec::new();
+    let res = (n / 2).max(12);
+    let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / res as f64).fold(f64::INFINITY, f64::min);
+    for c in &conds {
+        let vals = eval3(&c.prog, &grid);
+        let (lo, hi) = vals.iter().filter(|v| v.is_finite()).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
+        if !(lo.is_finite() && hi.is_finite()) || hi - lo > 40.0 {
+            continue;
+        }
+        for level in (lo.ceil() as i64)..=(hi.floor() as i64) {
+            let g = c.prog.level_of(Func::Re, level as f64);
+            let mut m = implicit_solid_opt(&g, dom, res, &[], 0, Refine::Light);
+            if m.indices.is_empty() {
+                continue;
+            }
+            m.lod_mesh = None;
+            m.lod.clear();
+            let mut pts: [Vec<f64>; 3] = [0, 1, 2].map(|c| m.positions.chunks_exact(3).map(|p| p[c] as f64).collect());
+            // 面 s = L の上へ寄せる（ニュートン法 3 回）
+            let d = 1e-6 * h;
+            for _ in 0..3 {
+                let v = eval3(&g, &pts);
+                let grads: Vec<[f64; 3]> = (0..3)
+                    .map(|axis| {
+                        let mut q = pts.clone();
+                        q[axis].iter_mut().for_each(|x| *x += d);
+                        eval3(&g, &q)
+                    })
+                    .collect::<Vec<_>>()
+                    .into_iter()
+                    .enumerate()
+                    .fold(vec![[0.0; 3]; v.len()], |mut acc, (axis, w)| {
+                        for (k, a) in acc.iter_mut().enumerate() {
+                            a[axis] = (w[k] - v[k]) / d;
+                        }
+                        acc
+                    });
+                for (k, gr) in grads.iter().enumerate() {
+                    let n2 = gr[0] * gr[0] + gr[1] * gr[1] + gr[2] * gr[2];
+                    if v[k].is_finite() && n2 > 0.0 && n2.is_finite() {
+                        for axis in 0..3 {
+                            pts[axis][k] -= v[k] * gr[axis] / n2;
+                        }
+                    }
+                }
+            }
+            let args: Vec<Vec<f64>> = conds.iter().map(|d| eval3(&d.prog, &pts)).collect();
+            let mut zero = vec![false; pts[0].len()];
+            for (t, z) in zero.iter_mut().enumerate() {
+                let tau: Option<Vec<i64>> = (0..sites).map(|j| args[j][t].is_finite().then(|| snap(args[j][t], kinds[j] == Some(true)) as i64)).collect();
+                let Some(tau) = tau else { continue };
+                let f = frozen.entry(tau.clone()).or_insert_with(|| prog.frozen(&tau.iter().map(|&v| v as f64).collect::<Vec<_>>()));
+                let v = eval3(f, &[vec![pts[0][t]], vec![pts[1][t]], vec![pts[2][t]]])[0];
+                *z = v.abs() <= 1e-9;
+            }
+            m.indices = m.indices.chunks_exact(3).filter(|t| t.iter().all(|&k| zero[k as usize])).flatten().copied().collect();
+            if !m.indices.is_empty() {
+                parts.push(m);
+            }
+        }
+    }
+    merge(parts, false)
+}
+
+/// 3D の、段差の枝のうち枝を固定した式が恒等的に 0 になる枝（体積のある解。`floor(x) + floor(y) + floor(z) = 0` の単位立方体の並び）。
+/// 枝ごとに (範囲の不等式, 厳密か, 枝の格子点を囲む箱) を返す。表示範囲の 24³ 点の枝の番号から集める。無ければ空
+pub fn branch_volumes_3d(prog: &Program, dom: Domain) -> Vec<(Vec<Program>, Vec<bool>, Domain)> {
+    let sites = prog.branch_sites();
+    if sites == 0 || sites > 4 || prog.branch_closed_high().iter().any(|k| k.is_none()) || prog.branch_round_sites().iter().any(|&r| r) || prog.vars().len() != 3 {
+        return Vec::new();
+    }
+    let m = 24;
+    let mut cols: [Vec<f64>; 3] = Default::default();
+    for i in 0..m * m * m {
+        let idx = [i % m, i / m % m, i / (m * m)];
+        for c in 0..3 {
+            cols[c].push(dom.lo[c] + (dom.hi[c] - dom.lo[c]) * (idx[c] as f64 + 0.5) / m as f64);
+        }
+    }
+    let tau = prog.eval_branches(&[&cols[0], &cols[1], &cols[2]], cols[0].len());
+    // 式の値が 0 でない点の枝は、恒等的に 0 にはならないので数えない（枝の数そのものは多くてよい:
+    // 表示範囲の floor(x) + floor(y) + floor(z) は約 4,800 枝あり、前は上限 2,000 で諦めて飛ぶ面の道に回っていた）
+    let mut vals = vec![C::new(0.0, 0.0); cols[0].len()];
+    prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut vals);
+    // 枝ごとの、格子点を囲む箱
+    let mut seen: Vec<(Vec<i64>, [f64; 3], [f64; 3])> = Vec::new();
+    for (i, t) in tau.chunks_exact(sites).enumerate() {
+        if t.iter().any(|v| !v.is_finite()) || !(vals[i].norm() <= 1e-9) {
+            continue;
+        }
+        let key: Vec<i64> = t.iter().map(|&v| v as i64).collect();
+        let p = [cols[0][i], cols[1][i], cols[2][i]];
+        match seen.iter_mut().find(|e| e.0 == key) {
+            Some(e) => {
+                for c in 0..3 {
+                    e.1[c] = e.1[c].min(p[c]);
+                    e.2[c] = e.2[c].max(p[c]);
+                }
+            }
+            None => {
+                if seen.len() >= 2000 {
+                    return Vec::new();
+                }
+                seen.push((key, p, p));
+            }
+        }
+    }
+    let cell = [0, 1, 2].map(|c| (dom.hi[c] - dom.lo[c]) / m as f64);
+    let mut out = Vec::new();
+    for (key, lo, hi) in seen {
+        let k: Vec<f64> = key.iter().map(|&v| v as f64).collect();
+        let f = prog.frozen(&k);
+        if !f.is_constant() {
+            continue;
+        }
+        let mut val = [C::new(0.0, 0.0)];
+        let zero = [0.0];
+        let at: Vec<&[f64]> = (0..f.vars().len()).map(|_| &zero[..]).collect();
+        f.eval_batch(&at, &mut val);
+        if val[0] != C::new(0.0, 0.0) {
+            continue;
+        }
+        let mut cuts = Vec::new();
+        let mut strict = Vec::new();
+        for c in prog.branch_conds(&k) {
+            if c.lo.is_finite() {
+                cuts.push(c.prog.level_of(crate::functions::Func::Re, c.lo).negated());
+                strict.push(!c.lo_closed);
+            }
+            if c.hi.is_finite() {
+                cuts.push(c.prog.level_of(crate::functions::Func::Re, c.hi));
+                strict.push(!c.hi_closed);
+            }
+        }
+        if cuts.is_empty() {
+            continue;
+        }
+        // 枝の格子点を囲む箱を 1 マス広げた範囲（表示範囲の中）
+        let bx = Domain {
+            lo: [0, 1, 2].map(|c| (lo[c] - cell[c]).max(dom.lo[c])),
+            hi: [0, 1, 2].map(|c| (hi[c] + cell[c]).min(dom.hi[c])),
+        };
+        out.push((cuts, strict, bx));
+    }
+    out
+}
+
+/// 式が座標の 1 次式 n · p + d なら (n, d)（7 点の値が 1 次式に合うかで確かめる）
+pub fn affine_of(g: &Program) -> Option<([f64; 3], f64)> {
+    if g.vars().len() != 3 {
+        return None;
+    }
+    let pts = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.37, -1.3, 2.1], [-2.2, 0.9, -0.4], [3.1, 2.7, 1.9]];
+    let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect());
+    let mut out = vec![C::new(0.0, 0.0); pts.len()];
+    g.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
+    let v: Vec<f64> = out.iter().map(|z| as_real(*z)).collect();
+    if v.iter().any(|x| !x.is_finite()) {
+        return None;
+    }
+    let d = v[0];
+    let n = [v[1] - d, v[2] - d, v[3] - d];
+    let ok = pts.iter().zip(&v).skip(4).all(|(p, &val)| {
+        let pred = n[0] * p[0] + n[1] * p[1] + n[2] * p[2] + d;
+        (pred - val).abs() <= 1e-9 * (1.0 + val.abs() + pred.abs())
+    });
+    (ok && n.iter().any(|&c| c != 0.0)).then_some((n, d))
+}
+
+/// 1 次式の不等式 n_i · p + d_i ≤ 0 の共通部分（凸多面体）と箱 `bx` の、境目の面（各平面の多角形を、ほかの半空間と箱で切ったもの）
+pub fn convex_faces(planes: &[([f64; 3], f64)], bx: Domain) -> Mesh {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let mut all: Vec<([f64; 3], f64)> = planes.to_vec();
+    for c in 0..3 {
+        let mut e = [0.0; 3];
+        e[c] = 1.0;
+        all.push((e, -bx.hi[c]));
+        all.push(([-e[0], -e[1], -e[2]], bx.lo[c]));
+    }
+    let size = (0..3).map(|c| (bx.hi[c] - bx.lo[c]).powi(2)).sum::<f64>().sqrt() + 1.0;
+    let center = [0, 1, 2].map(|c| 0.5 * (bx.lo[c] + bx.hi[c]));
+    let mut mesh = Mesh::default();
+    for (i, &(n, d)) in planes.iter().enumerate() {
+        let len = dot(n, n).sqrt();
+        let nn = n.map(|v| v / len);
+        // 平面の上の、箱の中心にいちばん近い点と、平面の 2 つの向き
+        let t = (dot(n, center) + d) / (len * len);
+        let p0 = [0, 1, 2].map(|c| center[c] - t * n[c]);
+        let a = if nn[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] };
+        let u = {
+            let k = dot(a, nn);
+            let w = [0, 1, 2].map(|c| a[c] - k * nn[c]);
+            let l = dot(w, w).sqrt();
+            w.map(|x| x / l)
+        };
+        let v = [nn[1] * u[2] - nn[2] * u[1], nn[2] * u[0] - nn[0] * u[2], nn[0] * u[1] - nn[1] * u[0]];
+        let mut poly: Vec<[f64; 3]> = [(-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)]
+            .iter()
+            .map(|&(s, r)| [0, 1, 2].map(|c| p0[c] + size * (s * u[c] + r * v[c])))
+            .collect();
+        for (j, &(m, e)) in all.iter().enumerate() {
+            if j == i || poly.len() < 3 {
+                continue;
+            }
+            let f = |p: [f64; 3]| dot(m, p) + e;
+            let mut next = Vec::with_capacity(poly.len() + 1);
+            for k in 0..poly.len() {
+                let (a, b) = (poly[k], poly[(k + 1) % poly.len()]);
+                let (fa, fb) = (f(a), f(b));
+                if fa <= 0.0 {
+                    next.push(a);
+                }
+                if (fa <= 0.0) != (fb <= 0.0) {
+                    let s = fa / (fa - fb);
+                    next.push([0, 1, 2].map(|c| a[c] + s * (b[c] - a[c])));
+                }
+            }
+            poly = next;
+        }
+        if poly.len() < 3 {
+            continue;
+        }
+        // 外向き（n の向き）に三角形を並べる
+        let base = (mesh.positions.len() / 3) as u32;
+        for p in &poly {
+            mesh.positions.extend(p.map(|x| x as f32));
+            mesh.normals.extend(nn.map(|x| x as f32));
+        }
+        let e1 = [0, 1, 2].map(|c| poly[1][c] - poly[0][c]);
+        let e2 = [0, 1, 2].map(|c| poly[2][c] - poly[0][c]);
+        let cross = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]];
+        let flip = dot(cross, nn) < 0.0;
+        for k in 1..poly.len() as u32 - 1 {
+            if flip {
+                mesh.indices.extend([base, base + k + 1, base + k]);
+            } else {
+                mesh.indices.extend([base, base + k, base + k + 1]);
+            }
+        }
+    }
+    mesh
+}
+
+/// 段差の枝のうち、枝を固定した式が恒等的に 0 になる枝の範囲（面積のある解。`floor(x) + floor(y) = 0` の正方形の並び）を塗った領域。
+/// 格子（`n` × `n`）の点の枝の番号から、現れる枝を集めて調べる。無ければ None
+pub fn branch_regions_2d(prog: &Program, dom: Domain, n: usize) -> Option<Mesh> {
+    let sites = prog.branch_sites();
+    if sites == 0 || sites > 4 || prog.branch_closed_high().iter().any(|k| k.is_none()) || prog.branch_round_sites().iter().any(|&r| r) {
+        return None;
+    }
+    let m = n + 1;
+    let (mut xs, mut ys) = (Vec::with_capacity(m * m), Vec::with_capacity(m * m));
+    for j in 0..m {
+        for i in 0..m {
+            xs.push(dom.at(0, i as f64 + 0.5, n + 1));
+            ys.push(dom.at(1, j as f64 + 0.5, n + 1));
+        }
+    }
+    let zs = vec![0.0; xs.len()];
+    let inputs: Vec<&[f64]> = if prog.vars().len() == 2 { vec![&xs, &ys] } else { vec![&xs, &ys, &zs] };
+    let tau = prog.eval_branches(&inputs, xs.len());
+    let mut seen: Vec<Vec<i64>> = Vec::new();
+    for t in tau.chunks_exact(sites) {
+        if t.iter().any(|v| !v.is_finite()) {
+            continue;
+        }
+        let key: Vec<i64> = t.iter().map(|&v| v as i64).collect();
+        if !seen.contains(&key) {
+            seen.push(key);
+            if seen.len() > 400 {
+                return None;
+            }
+        }
+    }
+    let mut parts = Vec::new();
+    for key in seen {
+        let k: Vec<f64> = key.iter().map(|&v| v as f64).collect();
+        let f = prog.frozen(&k);
+        if !f.is_constant() {
+            continue;
+        }
+        let mut out = [C::new(0.0, 0.0)];
+        let zero = [0.0];
+        let at: Vec<&[f64]> = (0..f.vars().len()).map(|_| &zero[..]).collect();
+        f.eval_batch(&at, &mut out);
+        if out[0] != C::new(0.0, 0.0) {
+            continue;
+        }
+        // 枝の範囲: 段差の元の引数 s が lo ≤ s < hi（端を含むかは段差の種類による）
+        let mut cuts = Vec::new();
+        let mut strict = Vec::new();
+        for c in prog.branch_conds(&k) {
+            if c.lo.is_finite() {
+                cuts.push(c.prog.level_of(crate::functions::Func::Re, c.lo).negated());
+                strict.push(!c.lo_closed);
+            }
+            if c.hi.is_finite() {
+                cuts.push(c.prog.level_of(crate::functions::Func::Re, c.hi));
+                strict.push(!c.hi_closed);
+            }
+        }
+        if cuts.is_empty() {
+            continue;
+        }
+        let region = Field::region_strict(&cuts, &strict).cap(dom, 2, 0.0, true, n);
+        // 面積がほとんど無い枝（floor(x) + floor(−x) = 0 の x = 0 の線。飛ぶ線の上の解として描く）は塗らない
+        let p = &region.positions;
+        let area: f64 = region
+            .indices
+            .chunks_exact(3)
+            .map(|t| {
+                let at = |k: u32, c: usize| p[3 * k as usize + c] as f64;
+                let (ux, uy) = (at(t[1], 0) - at(t[0], 0), at(t[1], 1) - at(t[0], 1));
+                let (vx, vy) = (at(t[2], 0) - at(t[0], 0), at(t[2], 1) - at(t[0], 1));
+                0.5 * (ux * vy - uy * vx).abs()
+            })
+            .sum();
+        let whole = (dom.hi[0] - dom.lo[0]) * (dom.hi[1] - dom.lo[1]);
+        if area > 1e-6 * whole {
+            parts.push(region);
+        }
+    }
+    (!parts.is_empty()).then(|| merge(parts, false))
+}
+
+/// 曲線（因数 `factor` = 0。NaN で区切った点の列）のうち、元の式 `prog` の零点でない頂点を含む区切りを捨てる。
+/// 頂点を因数の零点へ寄せ（ニュートン法 1 歩）、因数の勾配の向きにほんの少し（マスの 10⁻⁵）ずらした両側で元の式を調べ、
+/// どちらかで値が有限で、まわり（マスの 1/4 ずらした所）の値の 1/10 より小さければ残す。
+/// √(x² + y² − 1) = 0 の円（丸めで x² + y² − 1 がわずかに負になり、頂点では値が無い）は残り、
+/// 分母が 0 になる所（(x² − 1)/(x − 1) = 0 の x = 1。近くの値は 2）は捨てる
+fn drop_undefined_2d(mesh: &mut Mesh, prog: &Program, factor: &Program, dom: Domain, n: usize) {
+    let pos = &mesh.positions;
+    let idx: Vec<usize> = (0..pos.len() / 3).filter(|&k| pos[3 * k].is_finite()).collect();
+    if idx.is_empty() {
+        return;
+    }
+    let (xs, ys): (Vec<f64>, Vec<f64>) = idx.iter().map(|&k| (pos[3 * k] as f64, pos[3 * k + 1] as f64)).unzip();
+    let cell = ((dom.hi[0] - dom.lo[0]) / n as f64).min((dom.hi[1] - dom.lo[1]) / n as f64);
+    let d = 1e-6 * cell;
+    let shifted = |dx: f64, dy: f64| eval_2d(factor, &xs.iter().map(|x| x + dx).collect::<Vec<_>>(), &ys.iter().map(|y| y + dy).collect::<Vec<_>>());
+    let (fx1, fx0, fy1, fy0, fv) = (shifted(d, 0.0), shifted(-d, 0.0), shifted(0.0, d), shifted(0.0, -d), shifted(0.0, 0.0));
+    // 点ごとの、寄せた点 q と向き u
+    let mut q: Vec<[f64; 2]> = Vec::with_capacity(xs.len());
+    let mut u: Vec<[f64; 2]> = Vec::with_capacity(xs.len());
+    for t in 0..xs.len() {
+        let g = [(fx1[t] - fx0[t]) / (2.0 * d), (fy1[t] - fy0[t]) / (2.0 * d)];
+        let len = g[0].hypot(g[1]);
+        if len > 0.0 && len.is_finite() && fv[t].is_finite() {
+            let dir = [g[0] / len, g[1] / len];
+            let step = fv[t] / len;
+            q.push([xs[t] - step * dir[0], ys[t] - step * dir[1]]);
+            u.push(dir);
+        } else {
+            q.push([xs[t], ys[t]]);
+            u.push([0.0, 0.0]);
+        }
+    }
+    let at = |r: f64| {
+        let (px, py): (Vec<f64>, Vec<f64>) = q.iter().zip(&u).map(|(p, v)| (p[0] + r * v[0], p[1] + r * v[1])).unzip();
+        eval_2d(prog, &px, &py)
+    };
+    let (tiny_p, tiny_m, wide_p, wide_m) = (at(1e-5 * cell), at(-1e-5 * cell), at(0.25 * cell), at(-0.25 * cell));
+    let here = eval_2d(prog, &xs, &ys);
+    let mut defined = vec![true; pos.len() / 3];
+    for (t, &k) in idx.iter().enumerate() {
+        let side = |tiny: f64, wide: f64| tiny.is_finite() && wide.is_finite() && tiny.abs() <= 0.1 * wide.abs();
+        // 勾配が無い因数（段差だけの式。飛ぶ線の上の解は [`with_jump_lines`] で確かめてある）は、頂点で値があれば残す
+        defined[k] = if u[t] == [0.0, 0.0] { !here[t].is_nan() } else { side(tiny_p[t], wide_p[t]) || side(tiny_m[t], wide_m[t]) };
+    }
+    let mut out: Vec<f32> = Vec::with_capacity(pos.len());
+    let mut run: Vec<f32> = Vec::new();
+    let mut ok = true;
+    for k in 0..=pos.len() / 3 {
+        if k == pos.len() / 3 || !pos[3 * k].is_finite() {
+            if ok && !run.is_empty() {
+                out.extend_from_slice(&run);
+                out.extend_from_slice(&[f32::NAN; 3]);
+            }
+            run.clear();
+            ok = true;
+            continue;
+        }
+        ok &= defined[k];
+        run.extend_from_slice(&pos[3 * k..3 * k + 3]);
+    }
+    mesh.positions = out;
+}
+
+/// 点 p の周りの箱（半径 r）で、F が 0 になりうるか（区間演算。分からなければ true）。
+/// 0 に接するだけの点の候補で、|F| の極小が小さい正の値（(x² + y² − 1)² + 10⁻⁷ = 0）を、零点と取り違えないため（#206）
+fn may_vanish_2d(prog: &Program, p: [f64; 2], r: [f64; 2]) -> bool {
+    use crate::interval::Interval;
+    let mut boxes = vec![Interval::new(p[0] - r[0], p[0] + r[0]), Interval::new(p[1] - r[1], p[1] + r[1])];
+    if prog.vars().len() == 3 {
+        boxes.push(Interval::point(0.0));
+    }
+    prog.eval_interval(&boxes).may_contain_zero()
+}
+
+fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let n = n.max(2);
     let scale = ((dom.hi[0] - dom.lo[0]) + (dom.hi[1] - dom.lo[1])) as f32;
     let m = n + 1;
@@ -8387,16 +9034,48 @@ pub fn implicit_curve_2d(prog: &Program, dom: Domain, n: usize) -> Mesh {
         let (i, j) = (cell(0), cell(1));
         (i.saturating_sub(1)..(i + 2).min(n)).any(|a| (j.saturating_sub(1)..(j + 2).min(n)).any(|b| touch_cell[b * n + a]))
     };
+    let (found_points, loops) = touch_points_2d(prog, &f, &xs, &ys, m, |i, j| {
+        // 格子点 (i, j) の周りのマス（2 マス先まで）に、接するだけの線分があれば調べない
+        (i.saturating_sub(2)..(i + 2).min(n)).any(|a| (j.saturating_sub(2)..(j + 2).min(n)).any(|b| touch_cell[b * n + a]))
+    });
     let dots: Vec<[f64; 2]> = touch
         .values()
         .map(|&(p, _)| p)
         .filter(|&p| !used.contains(&key(p)))
-        .chain(touch_points_2d(prog, &f, &xs, &ys, m, |i, j| {
-            // 格子点 (i, j) の周りのマス（2 マス先まで）に、接するだけの線分があれば調べない
-            (i.saturating_sub(2)..(i + 2).min(n)).any(|a| (j.saturating_sub(2)..(j + 2).min(n)).any(|b| touch_cell[b * n + a]))
-        }))
+        .chain(found_points)
         .filter(|&p| !near_segment(p))
         .collect();
+    // マスより小さい閉じた曲線（#142）: 中心から 4 つの向きに符号が戻る所を二分法で探し、その大きさの格子で作り直す
+    let (hx, hy) = ((dom.hi[0] - dom.lo[0]) / n as f64, (dom.hi[1] - dom.lo[1]) / n as f64);
+    for (c, sign) in loops {
+        let mut reach = 0.0f64;
+        for dir in [[1.0, 0.0], [-1.0, 0.0], [0.0, 1.0], [0.0, -1.0]] {
+            let (mut lo, mut hi) = (0.0f64, 2.0);
+            let at = |t: f64| [c[0] + dir[0] * t * hx, c[1] + dir[1] * t * hy];
+            let end = at(hi);
+            if sign * eval_2d(prog, &[end[0]], &[end[1]])[0] <= 0.0 {
+                reach = reach.max(2.0);
+                continue;
+            }
+            for _ in 0..50 {
+                let mid = 0.5 * (lo + hi);
+                let q = at(mid);
+                if sign * eval_2d(prog, &[q[0]], &[q[1]])[0] < 0.0 {
+                    lo = mid;
+                } else {
+                    hi = mid;
+                }
+            }
+            reach = reach.max(hi);
+        }
+        let (rx, ry) = (1.5 * reach * hx, 1.5 * reach * hy);
+        let local = Domain { lo: [c[0] - rx, c[1] - ry, dom.lo[2]], hi: [c[0] + rx, c[1] + ry, dom.hi[2]] };
+        let small = implicit_curve_2d_single(prog, local, 32);
+        if !small.positions.is_empty() {
+            pts.extend_from_slice(&small.positions);
+            pts.extend_from_slice(&[f32::NAN; 3]);
+        }
+    }
     // 同じ点を何度も見つけることがある（格子の縦と横の線・格子点の周りの探索）ので、マスの大きさの半分より近い点はまとめる
     let h = 0.5 * ((dom.hi[0] - dom.lo[0]) / n as f64).min((dom.hi[1] - dom.lo[1]) / n as f64);
     let mut kept: Vec<[f64; 2]> = Vec::new();
@@ -8570,7 +9249,11 @@ fn touches_2d(
         let t = if ts[c].abs() < 1e-6 { 0.0 } else { ts[c] };
         if (0.0..1.0).contains(&t) && vals[c].abs() <= 1e-3 * cand.4 {
             let p = if t == 0.0 { [xs[cand.1], ys[cand.1]] } else { ps[c] };
-            out.insert(cand.0, (p, t));
+            // 三分探索の幅（マスの 2×10⁻⁴ ほど）より広い箱で、本当に 0 になりうるかを確かめる
+            let r = [2e-3 * (xs[1] - xs[0]).abs(), 2e-3 * (ys[m] - ys[0]).abs()];
+            if may_vanish_2d(prog, p, r) {
+                out.insert(cand.0, (p, t));
+            }
         }
     }
     out
@@ -8580,7 +9263,7 @@ fn touches_2d(
 /// 格子点のうち、|F| が周りの 8 点のどれよりも小さく、9 点とも同じ符号のもの（F の極小・極大）の周りで、
 /// x, y の向きに交互に三分探索して |F| の極小を求め、ほぼ 0（周りの平均の 10⁻³ 倍以下）なら点とする。
 /// `skip(i, j)` が true の格子点（接するだけの線の近く）は調べない。候補はまとめて計算する
-fn touch_points_2d(prog: &Program, f: &[f64], xs: &[f64], ys: &[f64], m: usize, skip: impl Fn(usize, usize) -> bool) -> Vec<[f64; 2]> {
+fn touch_points_2d(prog: &Program, f: &[f64], xs: &[f64], ys: &[f64], m: usize, skip: impl Fn(usize, usize) -> bool) -> (Vec<[f64; 2]>, Vec<([f64; 2], f64)>) {
     // 候補: (格子点, 符号, 周りの |F| の平均)
     let mut cands: Vec<(usize, f64, f64)> = Vec::new();
     'outer: for j in 1..m.saturating_sub(1) {
@@ -8602,7 +9285,7 @@ fn touch_points_2d(prog: &Program, f: &[f64], xs: &[f64], ys: &[f64], m: usize, 
         }
     }
     if cands.is_empty() {
-        return Vec::new();
+        return (Vec::new(), Vec::new());
     }
     // 格子点の周り（最初は前後1マス）で、x, y の向きに交互に三分探索する。探す幅は1周ごとに半分にする
     let (hx, hy) = (xs[1] - xs[0], ys[m] - ys[0]);
@@ -8642,13 +9325,23 @@ fn touch_points_2d(prog: &Program, f: &[f64], xs: &[f64], ys: &[f64], m: usize, 
         w = [0.5 * w[0], 0.5 * w[1]];
     }
     let v = eval_2d(prog, &pos.iter().map(|p| p[0]).collect::<Vec<_>>(), &pos.iter().map(|p| p[1]).collect::<Vec<_>>());
-    cands
-        .iter()
-        .zip(pos)
-        .zip(v)
-        .filter(|&((&(k, _, mean), p), g)| (p[0] - xs[k]).abs() <= hx && (p[1] - ys[k]).abs() <= hy && g.abs() <= 1e-3 * mean)
-        .map(|((_, p), _)| p)
-        .collect()
+    let mut points = Vec::new();
+    let mut loops = Vec::new();
+    for ((&(k, s, mean), p), g) in cands.iter().zip(pos).zip(v) {
+        if !((p[0] - xs[k]).abs() <= hx && (p[1] - ys[k]).abs() <= hy) {
+            continue;
+        }
+        // 極小で符号が逆になる: マスより小さい閉じた曲線がある（半径 0.01 の円。#142）
+        if s * g < 0.0 {
+            loops.push((p, s));
+            continue;
+        }
+        // 探した位置の誤差（マスの 10⁻³ ほど）より広い箱で、本当に 0 になりうるか（x² + y² + 10⁻⁹ = 0 は点にしない。#206）
+        if g.abs() <= 1e-3 * mean && may_vanish_2d(prog, p, [4e-3 * hx.abs(), 4e-3 * hy.abs()]) {
+            points.push(p);
+        }
+    }
+    (points, loops)
 }
 
 /// 画面の1つの軸の座標を、n 次元の点の1次式 c₀ + Σ cₖ·pₖ で表したもの（回転と射影）

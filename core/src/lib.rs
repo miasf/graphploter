@@ -13,10 +13,14 @@
 
 pub mod adaptive;
 pub mod coords;
+pub mod accurate;
 pub mod critical;
+pub mod curvature;
+pub mod geodesic;
 pub mod diff;
 pub mod equation;
 pub mod eval;
+pub mod exact;
 pub mod expand;
 pub mod field;
 pub mod integrate;
@@ -30,6 +34,7 @@ pub mod ode;
 pub mod pixel;
 pub mod groebner;
 pub mod quad;
+pub mod breakpoints;
 pub mod series;
 mod holes;
 mod limit;
@@ -84,6 +89,14 @@ pub struct MeshResult {
     vector_arrows: bool,
     /// ベクトル場なら true（描画側で鮮やかな色の対応表を使う）
     vivid: bool,
+    /// 曲率で色分けしたなら true（描画側で 0 を中心にした発散型の色の対応表を使う。計画 N2）
+    diverging: bool,
+    /// 曲率の色分け（`flags` のビット 6・7）を使える図形か（画面の ⚙ に選ぶ欄を出す）。測地線（計画 N3）も同じ図形で使える
+    curvature_available: bool,
+    /// 測地線の線（点の列。線の切れ目は NaN。面の両側に少し浮かせた 2 本ずつ）。描画側は式の色を暗くした色で描く
+    geodesic: Vec<f32>,
+    /// 測地線の始点の欄の名前（`u,v`・`x,y`・`x,y,z`。使えない図形なら空）
+    geodesic_vars: String,
     /// 表示していない座標の値で色を付けるなら、その値の範囲（[`hidden_style`]）。値は頂点ごとの complex の 1 つ目
     value_range: Option<(f64, f64)>,
     /// 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる順）での値と n（[`hidden_style`]）。
@@ -93,6 +106,10 @@ pub struct MeshResult {
     coord: Option<coords::CoordMap>,
     /// 座標系があるとき、`outline` の 2 本の線を移した先
     outline_target: (Vec<f32>, Vec<f32>),
+    /// 添えの線・点（面・領域・曲線と一緒に描く、次元の低い部分。#120 #121 #175）。線分ごとに 2 点と NaN、点は同じ点 2 つと NaN。
+    /// GPU で画素ごとに描くときも、メッシュで重ねて描く
+    extra: Vec<f32>,
+    extra_target: Vec<f32>,
     /// 展開で使った定義の名前と、この行が定義の行ならその名前（[`definitions`]）
     defs: (Vec<String>, Option<String>),
     /// 2D 表示の曲線・不等式の領域を、画素ごとに描くための GLSL（計画 12 章の G4。GPU に移せない式・座標系を使う式では None）
@@ -103,6 +120,9 @@ pub struct MeshResult {
     gpu_reason: String,
     /// 常微分方程式なら、状態の成分の名前（`x`・`y'`。初期値の欄の見出し）
     ode_states: Vec<String>,
+    /// 常微分方程式なら、独立変数の名前と、解いた初期時刻（#131。初期時刻の欄の見出し・前の保存データの読み込み）
+    ode_var: String,
+    ode_t0: f64,
     /// 除外点と有限の極限の位置（点ごとに 3 つ）。描画側で白丸を描く。
     holes: Vec<f32>,
     holes_target: Vec<f32>,
@@ -214,6 +234,14 @@ impl MeshResult {
     pub fn take_outline_dashed_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.outline_target.1)
     }
+    /// 添えの線・点（Float32Array。無ければ空）。面・曲線と同じ色で、GPU で描くときも重ねて描く
+    pub fn take_extra(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.extra)
+    }
+    /// 同じく、座標系で移した先（座標系が無ければ空）
+    pub fn take_extra_target(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.extra_target)
+    }
     /// 実線の点ごとの値（Float32Array。ベクトル場の流線の大きさ。無ければ空）
     pub fn take_outline_values(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.outline_values)
@@ -275,6 +303,29 @@ impl MeshResult {
     pub fn vivid(&self) -> bool {
         self.vivid
     }
+
+    /// 曲率で色分けしたか（0 を中心にした発散型の色の対応表で塗る。計画 N2）
+    #[wasm_bindgen(getter)]
+    pub fn diverging(&self) -> bool {
+        self.diverging
+    }
+
+    /// 測地線の線（計画 N3）
+    pub fn take_geodesic(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.geodesic)
+    }
+
+    /// 測地線の始点の欄の名前（カンマ区切り。使えない図形なら空）
+    #[wasm_bindgen(getter)]
+    pub fn geodesic_vars(&self) -> String {
+        self.geodesic_vars.clone()
+    }
+
+    /// 曲率の色分けを使える図形か（画面の ⚙ に選ぶ欄を出す）
+    #[wasm_bindgen(getter)]
+    pub fn curvature_available(&self) -> bool {
+        self.curvature_available
+    }
     pub fn take_outline_dashed(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.outline.1)
     }
@@ -323,6 +374,18 @@ impl MeshResult {
     #[wasm_bindgen(getter)]
     pub fn ode_states(&self) -> String {
         self.ode_states.join(",")
+    }
+
+    /// 常微分方程式の独立変数の名前（常微分方程式でなければ空）
+    #[wasm_bindgen(getter)]
+    pub fn ode_var(&self) -> String {
+        self.ode_var.clone()
+    }
+
+    /// 常微分方程式を解いた初期時刻（常微分方程式でなければ NaN）
+    #[wasm_bindgen(getter)]
+    pub fn ode_t0(&self) -> f64 {
+        self.ode_t0
     }
 
     #[wasm_bindgen(getter)]
@@ -524,7 +587,13 @@ pub fn coord_grid(
         outline_values: Vec::new(),
         vector_arrows: false,
         vivid: false,
+        diverging: false,
+        curvature_available: false,
+        geodesic: Vec::new(),
+        geodesic_vars: String::new(),
         outline_target: Default::default(),
+        extra: Vec::new(),
+        extra_target: Vec::new(),
         coord: None,
         value_range: None,
         volume: None,
@@ -533,6 +602,8 @@ pub fn coord_grid(
         gpu3d: None,
         gpu_reason: String::new(),
         ode_states: Vec::new(),
+        ode_var: String::new(),
+        ode_t0: f64::NAN,
         holes: Vec::new(),
         holes_target: Vec::new(),
         source_holes: Vec::new(),
@@ -575,11 +646,14 @@ pub fn eval_range(source: &str, param_names: &str, param_values: &[f64]) -> Resu
         }
     }
     LAST_USED.with(|u| *u.borrow_mut() = used.join(","));
+    LAST_USED_DEFS.with(|u| *u.borrow_mut() = expand::used().join(","));
     Ok(v)
 }
 
 thread_local! {
     static LAST_USED: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    /// 直前の [`eval_range`] で使った定義の名前（[`last_used_defs`]）
+    static LAST_USED_DEFS: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     /// 次の [`plot`]・[`check_expression`]・[`eval_range`] だけに効く、定義の行（[`definitions`]）
     static DEFINITIONS: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
@@ -598,6 +672,103 @@ fn take_definitions(params: &eval::Params) -> expand::Installed {
     expand::install(expand::Defs::parse(&src, params))
 }
 
+/// 直前の `eval_range` で使った定義の名前（カンマ区切り。範囲の式 [0, f(2)] の f。定義が変わったら描き直すため。#191 #208）
+#[wasm_bindgen]
+pub fn last_used_defs() -> String {
+    LAST_USED_DEFS.with(|u| u.borrow().clone())
+}
+
+/// 厳密値の道の結果（計画 `docs/plan-exact-core.md` の EX5。画面では厳密値の Worker が呼ぶ）
+#[wasm_bindgen]
+pub struct ExactResult {
+    status: u8,
+    latex: String,
+    input_latex: String,
+    engine: String,
+    approx: Vec<f64>,
+    digits: String,
+    reason: String,
+    decimal: bool,
+    work: f64,
+    equation: bool,
+}
+
+#[wasm_bindgen]
+impl ExactResult {
+    /// 方程式の行の解（`latex` は `x = …` の形）
+    pub fn equation(&self) -> bool {
+        self.equation
+    }
+    /// 0: 見つからない、1: 見つかった、2: 推定、3: 存在しない、4: 照らし合わせで捨てた
+    pub fn status(&self) -> u8 {
+        self.status
+    }
+    /// 画面に出す LaTeX
+    pub fn latex(&self) -> String {
+        self.latex.clone()
+    }
+    /// 行として読める LaTeX（「行に追加」）
+    pub fn input_latex(&self) -> String {
+        self.input_latex.clone()
+    }
+    pub fn engine(&self) -> String {
+        self.engine.clone()
+    }
+    /// 答えの値（実部, 虚部）。無ければ空
+    pub fn approx(&self) -> Vec<f64> {
+        self.approx.clone()
+    }
+    /// 答えの値の 10 進 50 桁（無ければ空）
+    pub fn digits(&self) -> String {
+        self.digits.clone()
+    }
+    /// 見つからない・存在しない理由
+    pub fn reason(&self) -> String {
+        self.reason.clone()
+    }
+    /// 入力に小数があった
+    pub fn decimal(&self) -> bool {
+        self.decimal
+    }
+    /// 使った仕事の量
+    pub fn work(&self) -> f64 {
+        self.work
+    }
+}
+
+/// 式の厳密値を求める（計画 `docs/plan-exact-core.md` の EX5）。`defs` は [`definitions`] と同じ行の一覧、
+/// `names` はスライダーの名前（カンマ区切り）、`values` はその値（実部と虚部の組を順に）。`budget` は仕事の量の上限（0 なら既定）
+#[wasm_bindgen]
+pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget: f64) -> ExactResult {
+    let mut params = eval::Params::new();
+    for (k, name) in names.split(',').filter(|n| !n.is_empty()).enumerate() {
+        let (re, im) = (values.get(2 * k).copied().unwrap_or(0.0), values.get(2 * k + 1).copied().unwrap_or(0.0));
+        params.insert(name.to_string(), num_complex::Complex64::new(re, im));
+    }
+    let _defs = expand::install(expand::Defs::parse(defs, &params));
+    let limit = if budget > 0.0 { budget as u64 } else { exact::DEFAULT_WORK };
+    let r = exact::evaluate_with(source, &params, limit);
+    let (status, reason) = match &r.outcome {
+        exact::Outcome::NotFound(s) => (0, s.clone()),
+        exact::Outcome::Found(_) => (1, String::new()),
+        exact::Outcome::Guess(_) => (2, String::new()),
+        exact::Outcome::NotExist(s) => (3, s.clone()),
+        exact::Outcome::Rejected(s) => (4, s.clone()),
+    };
+    ExactResult {
+        status,
+        latex: r.latex,
+        input_latex: r.input_latex,
+        engine: r.engine,
+        approx: r.approx.map(|(a, b)| vec![a, b]).unwrap_or_default(),
+        digits: r.digits.unwrap_or_default(),
+        reason,
+        decimal: r.decimal,
+        work: r.work as f64,
+        equation: r.equation,
+    }
+}
+
 /// 直前の `eval_range` で使ったパラメータの名前（カンマ区切り）
 #[wasm_bindgen]
 pub fn last_used_params() -> String {
@@ -613,6 +784,8 @@ const FLAG_THOROUGH: u32 = 2;
 /// [`plot`] の `flags` のビット 2: 媒介変数が 3 つ以上の図形を、辺だけで描く
 const FLAG_EDGES: u32 = 4;
 const FLAG_SEQUENCE_TABLE: u32 = 32;
+/// ビット 9: 像集合 {(x, y, z, f) | 条件} の最後の成分 f を、座標ではなく点の色の値にする（積分の図。[`set_image::set_value_color`]）
+const FLAG_VALUE_COLOR: u32 = 512;
 
 thread_local! {
     /// 最後の [`plot`] で求めた注目する点（[`last_poi`]）
@@ -697,6 +870,8 @@ pub fn plot(
     timing::reset();
     let hidden = HIDDEN_STYLE.with(|h| std::mem::take(&mut *h.borrow_mut()));
     let _field_style = FieldStyleReset;
+    set_image::set_value_color(flags & FLAG_VALUE_COLOR != 0);
+    let _value_color = ValueColorReset;
     let complex_coords = COMPLEX_COORDS.with(|c| c.replace(false));
     let (coord_src, coord_names) = COORD_MAP.with(|c| std::mem::take(&mut *c.borrow_mut()));
     let err = |m: &str| JsError::new(m);
@@ -763,6 +938,8 @@ pub fn plot(
     LAST_SEQUENCE_TABLE.with(|p| p.borrow_mut().clear());
     let _ = equation::take_last_explicit();
     expand::set_ode_init(ODE_INIT_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())).split('\n').map(String::from).collect());
+    expand::set_ode_start_from(ODE_START_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())));
+    let geodesic_src = GEODESIC_SRC.with(|s| std::mem::take(&mut *s.borrow_mut()));
     // 原点を通る直線・平面（ker・Im）を、表示範囲の箱を覆う長さで作るための、原点から箱のいちばん遠い角までの距離
     expand::set_view_x(domain[0], domain[1]);
     expand::set_view_box([domain[0], domain[1], domain[2], domain[3], domain[4], domain[5]]);
@@ -840,12 +1017,38 @@ pub fn plot(
     if coord.is_some() && hidden_on && hidden.first().is_some_and(|&m| m == 3.0 || m == 5.0 || m == 6.0) {
         return Err(err("座標系を使う式では、伝達関数・霧の見せ方は使えません"));
     }
-    let built = if hidden_on {
+    let mut built = if hidden_on {
         build_hidden(&hidden, source, &consts, &plot, &ctx)
     } else {
         build(&plot, &ctx)
     }
     .map_err(|e| JsError::new(&e))?;
+    // 曲率の色分け（計画 N2）: 3D の曲面（陽関数・陰関数・媒介変数の曲面）の頂点に、ガウス曲率・平均曲率を付ける
+    let curvature_available = !flat
+        && !hidden_on
+        && coord.is_none()
+        && n == 3
+        && flags & FLAG_LOCAL == 0
+        && curvature_target(&plot, ctx.complex_mode, dom);
+    let mut curvature_on = false;
+    if let Some(which) = curvature::Which::from_flags(flags) {
+        if curvature_available {
+            curvature_on = apply_curvature(&plot, &mut built, which, &ctx);
+        } else if !flat {
+            expand::add_note("曲率の色分けは、この式では使えません");
+        }
+    }
+    // 測地線（計画 N3）: 曲率の色分けと同じ図形で使える。欄の誤りは説明に出して、図形は描く
+    let geodesic_vars = if curvature_available { geodesic_names(&plot, &space, &ctx) } else { String::new() };
+    let geodesic_on = curvature_available && !geodesic_src.is_empty();
+    let geodesic = if geodesic_on {
+        trace_geodesics(&plot, &built, &geodesic_src, &consts, &ctx).unwrap_or_else(|e| {
+            expand::add_note(&e);
+            Vec::new()
+        })
+    } else {
+        Vec::new()
+    };
     let mut inner = match &built.shape {
         Some(sh) => {
             let mut m = mesh::project(sh, &ctx.view, dom);
@@ -990,7 +1193,16 @@ pub fn plot(
     }
     let mut outline_target = (Vec::new(), Vec::new());
     let mut holes_target = Vec::new();
+    let mut extra = built.extra;
+    let has_extra = !extra.is_empty();
+    if flat {
+        for p in extra.chunks_exact_mut(3).filter(|p| p[0].is_finite()) {
+            p[2] = 0.0;
+        }
+    }
+    let mut extra_target = Vec::new();
     if let Some(c) = &coord {
+        extra_target = c.apply_line(&mut extra, flat);
         // 作る範囲からはみ出した所を落とす（媒介変数表示は、範囲が媒介変数で決まるので切らない）
         let parametric = built.shape.is_some() && !built.rotated_explicit;
         if !parametric {
@@ -1001,7 +1213,10 @@ pub fn plot(
         holes_target = c.apply_line(&mut holes, flat);
     }
     // 3D の陰関数（回した陽関数を陰関数にしたものも）を光線で描くための GLSL と、使えないならその理由
-    let gpu3d = gpu3d_of(&plot, &consts, &space, flat, hidden_on, coord.is_some(), built.gpu2d.is_some());
+    let gpu3d = match &built.gpu3d_off {
+        Some(reason) => (None, reason.clone()),
+        None => gpu3d_of(&plot, &consts, &space, flat, hidden_on, coord.is_some(), built.gpu2d.is_some()),
+    };
     let lod_start = timing::now_ms();
     if !curve {
         mesh::add_cluster_lod(&mut inner);
@@ -1018,19 +1233,27 @@ pub fn plot(
         flat_slice: ctx.flat_slice,
         outline,
         outline_target,
+        extra,
+        extra_target,
         outline_values: built.outline_values,
         vector_arrows,
         vivid: built.vivid,
+        diverging: built.diverging,
+        curvature_available,
+        geodesic,
+        geodesic_vars,
         value_range: built.value_range,
         volume: built.volume,
         // 座標系を使う式では、切り口のふたの元と立体の印を返さない（座標の値の空間の平らなふたは、移した後の切り口に合わない）
         solid: built.shape.as_ref().is_some_and(|s| s.solid) && !flat && coord.is_none(),
-        shape: if trimmed || uncached_exclusion || fully_excluded {
+        // 添えの線・点のある式は、回転だけ変わったときも作り直す（射影し直す形を返さない）
+        // 曲率で色分けした式も（射影し直すと、頂点の値と色の範囲が付かない）
+        shape: if trimmed || uncached_exclusion || fully_excluded || has_extra || curvature_on || geodesic_on {
             None
         } else {
             built.shape
         },
-        local: if coord.is_some() || uncached_exclusion { None } else { built.local },
+        local: if coord.is_some() || uncached_exclusion || curvature_on || geodesic_on { None } else { built.local },
         transform: None,
         field: (!built.fields.is_empty() && coord.is_none()).then_some((built.fields, dom)),
         explicit_used,
@@ -1068,6 +1291,8 @@ pub fn plot(
         },
         local_available: !flat
             && !hidden_on
+            && !curvature_on
+            && !geodesic_on
             && !uncached_exclusion
             && coord.is_none()
             && (matches!(&plot, equation::Plot::Implicit { local: Some(_), .. }) || matches!(&plot, equation::Plot::System { eqs, local: Some(_), .. } if eqs.is_empty())),
@@ -1085,6 +1310,8 @@ pub fn plot(
         coord,
         defs: (expand::used(), expand::def_line()),
         ode_states: expand::ode_states(),
+        ode_var: expand::ode_solved().0,
+        ode_t0: expand::ode_solved().1,
         holes,
         holes_target,
         source_holes,
@@ -1110,10 +1337,31 @@ pub fn coord_system(map: &str, names: &str) {
     COORD_MAP.with(|c| *c.borrow_mut() = (map.to_string(), names.to_string()));
 }
 
+// ---- 測地線（計画 N3） ----
+
+thread_local! {
+    static GEODESIC_SRC: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// 次の [`plot`] だけに効く、測地線の欄（始点の座標の式（`geodesic_vars` の数）・向き θ・長さ L を `\n` でつないだもの。
+/// 空の行は既定の値。空の文字列なら描かない）。どの欄もリスト `[a, b, …]` にでき、組み合わせの数だけ描く（64 本まで）
+#[wasm_bindgen]
+pub fn geodesic_spec(src: &str) {
+    GEODESIC_SRC.with(|s| *s.borrow_mut() = src.to_string());
+}
+
 // ---- 常微分方程式の初期値（計画 M9） ----
 
 thread_local! {
     static ODE_INIT_SRC: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    static ODE_START_SRC: std::cell::RefCell<(String, bool)> = const { std::cell::RefCell::new((String::new(), false)) };
+}
+
+/// 次の [`plot`] だけに効く、常微分方程式の初期時刻の欄（式。空なら 0）。`legacy` は初期時刻の欄が無かった前の保存データで、
+/// 欄が空なら前の規則（範囲に 0 があれば 0、無ければ範囲の始まり）で決める（#131）
+#[wasm_bindgen]
+pub fn ode_start(src: &str, legacy: bool) {
+    ODE_START_SRC.with(|s| *s.borrow_mut() = (src.to_string(), legacy));
 }
 
 /// 次の [`plot`] だけに効く、常微分方程式の初期値の欄（状態の成分ごとの式を `\n` でつないだもの。空の行は既定の値）
@@ -1159,33 +1407,77 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     let dims = space.dims;
     let dom = ctx.dom;
     let reach = (0..3).map(|a| dom.lo[a].abs().max(dom.hi[a].abs())).fold(0.0, f64::max);
-    // 独立変数の範囲と初期時刻（範囲に 0 があれば 0、無ければ始まり）
+    // 独立変数の範囲と初期時刻。初期時刻は欄の値（空なら 0）で、範囲によらない（#131。範囲を動かしても同じ解の切り取り）。
+    // 初期時刻の欄が無かった前の保存データで欄が空なら、前の規則（範囲に 0 があれば 0、無ければ範囲の始まり）
     let (lo, hi) = match o.one {
         Some(_) => (dom.lo[0], dom.hi[0]),
         None => (ctx.range)("t"),
     };
     let (lo, hi) = (lo.min(hi), lo.max(hi));
-    let t0 = if lo <= 0.0 && 0.0 <= hi { 0.0 } else { lo };
+    let t0 = match o.t0 {
+        Some(v) => v,
+        None if o.legacy && !(lo <= 0.0 && 0.0 <= hi) => lo,
+        None => 0.0,
+    };
+    let var = match o.one {
+        Some((x, _)) => crate::equation::coord_name(x),
+        None => "t".to_string(),
+    };
+    expand::set_ode_solved(var.clone(), t0);
     let opt = ode::Options { limit: 8.0 * reach.max(1.0), chord: ctx.size / 400.0, max_arc: f64::INFINITY, arc_dims: o.rhs.len(), max_steps: ode::MAX_STEPS };
     let base: Vec<f64> = (0..dims).map(|k| space.slice.get(k).copied().unwrap_or(0.0)).collect();
     let mut points: Vec<f64> = Vec::new();
     let mut steps = 0;
     let mut truncated = false;
+    // 初期時刻に右辺が定義されない初期値（y′ = 1/x の x = 0。#132）は、解き始められないので描かない
+    let mut undefined = 0;
+    // 範囲の外の初期時刻から解いて、範囲に届く前に止まった（発散・歩数の上限）解曲線の数と、止まった時刻
+    let mut unreached = 0;
+    let mut stopped = f64::NAN;
     for init in &o.inits {
         if steps >= TOTAL_STEPS {
             truncated = true;
             break;
         }
-        let left = TOTAL_STEPS - steps;
         let mut f = ode_rhs(&o.rhs);
-        let back = ode::solve(&mut f, t0, init, lo, ode::Options { max_steps: opt.max_steps.min(left), ..opt });
-        let fwd = ode::solve(&mut f, t0, init, hi, ode::Options { max_steps: opt.max_steps.min(left), ..opt });
-        steps += back.points.len() + fwd.points.len();
-        truncated |= back.truncated || fwd.truncated;
+        let mut d0 = vec![0.0; init.len()];
+        f(t0, init, &mut d0);
+        if init.iter().chain(&d0).any(|v| !v.is_finite()) {
+            undefined += 1;
+            continue;
+        }
+        let left = TOTAL_STEPS - steps;
+        let mut solve_to = |t1: f64| {
+            if (t1 - t0).abs() > 0.0 {
+                let s = ode::solve(&mut f, t0, init, t1, ode::Options { max_steps: opt.max_steps.min(left), ..opt });
+                truncated |= s.truncated;
+                s.points
+            } else {
+                vec![(t0, init.clone())]
+            }
+        };
+        // 初期時刻から範囲の両端へ（初期時刻が範囲の外なら、範囲を通って遠い端まで）
+        let back = if t0 > lo { solve_to(lo) } else { vec![(t0, init.clone())] };
+        let fwd = if t0 < hi { solve_to(hi) } else { vec![(t0, init.clone())] };
+        steps += back.len() + fwd.len();
+        let seq: Vec<&(f64, Vec<f64>)> = back.iter().rev().chain(fwd.iter().skip(1)).collect();
+        // 範囲の中の点と、その外側の 1 点ずつ（曲線が範囲の端まで届くように）だけを描く
+        let first = seq.iter().position(|(t, _)| *t >= lo);
+        let last = seq.iter().rposition(|(t, _)| *t <= hi);
+        let (Some(first), Some(last)) = (first, last) else {
+            unreached += 1;
+            let end = if t0 < lo { seq.last() } else { seq.first() };
+            stopped = end.map_or(f64::NAN, |(t, _)| *t);
+            continue;
+        };
+        if first > last {
+            unreached += 1;
+            continue;
+        }
         if !points.is_empty() {
             points.extend(std::iter::repeat_n(f64::NAN, dims));
         }
-        for (t, y) in back.points.iter().rev().chain(fwd.points.iter().skip(1)) {
+        for (t, y) in seq[first.saturating_sub(1)..(last + 2).min(seq.len())].iter().map(|p| (&p.0, &p.1)) {
             let mut p = base.clone();
             for (k, c) in o.coords.iter().enumerate() {
                 if let Some(c) = c {
@@ -1230,14 +1522,33 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
             }
         }
     }
-    let n = o.inits.len();
-    let mut kind = match o.one {
-        Some(_) if o.rhs.len() == 1 => "常微分方程式の解曲線と傾きの場".to_string(),
-        Some(_) => "常微分方程式の解曲線".to_string(),
-        None => "常微分方程式の解曲線".to_string(),
+    let n = o.inits.len() - undefined - unreached;
+    let slope_field = o.one.is_some() && o.rhs.len() == 1;
+    let mut kind = match (n, slope_field) {
+        (0, true) => "常微分方程式の傾きの場".to_string(),
+        (0, false) => "常微分方程式".to_string(),
+        (_, true) => "常微分方程式の解曲線と傾きの場".to_string(),
+        (_, false) => "常微分方程式の解曲線".to_string(),
     };
     if n > 1 {
         kind.push_str(&format!("（{n} 本）"));
+    }
+    if unreached > 0 {
+        let t0_text = crate::critical::num_text(t0);
+        let at = if stopped.is_finite() { format!("{var} = {} で止まり", crate::critical::num_text(stopped)) } else { "止まり".to_string() };
+        kind.push_str(&if n == 0 && undefined == 0 {
+            format!("（初期時刻 {var} = {t0_text} から解く途中、{at}、表示範囲に届かないので、解曲線は描けません）")
+        } else {
+            format!("（初期時刻 {var} = {t0_text} から解く途中、{at}、表示範囲に届かない解曲線が {unreached} 本あります）")
+        });
+    }
+    if undefined > 0 {
+        let t0_text = crate::critical::num_text(t0);
+        kind.push_str(&if n == 0 {
+            format!("（初期時刻 {var} = {t0_text} で右辺が定義されないので、解曲線は描けません）")
+        } else {
+            format!("（初期時刻 {var} = {t0_text} で右辺が定義されない初期値が {undefined} 本あり、その解曲線は描きません）")
+        });
     }
     if truncated {
         kind.push_str("（途中で打ち切り）");
@@ -1247,6 +1558,14 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
 }
 
 /// [`plot`] の終わりに、矢印の設定を既定に戻す（その 1 回だけ効くように）
+/// [`plot`] が終わったら、像集合の色の値（[`FLAG_VALUE_COLOR`]）を戻す（ほかの呼び出しの集合に効かないように）
+struct ValueColorReset;
+impl Drop for ValueColorReset {
+    fn drop(&mut self) {
+        set_image::set_value_color(false);
+    }
+}
+
 struct FieldStyleReset;
 impl Drop for FieldStyleReset {
     fn drop(&mut self) {
@@ -1831,10 +2150,16 @@ struct Built {
     local: Option<(mesh::LocalMesh, Vec<String>)>,
     /// 2D 表示の不等式の領域の境目の線（実線, 点線）
     outline: (Vec<f32>, Vec<f32>),
+    /// 添えの線・点（[`MeshResult`] の `extra`）
+    extra: Vec<f32>,
+    /// 光線（GPU）で描けない理由（あれば、GPU の描き方を使わない）
+    gpu3d_off: Option<String>,
     /// 実線の点ごとの値（流線の大きさ ‖F‖。value_range の色の対応表で塗る）。ふつうは空
     outline_values: Vec<f32>,
     /// ベクトル場（矢印・流線を、鮮やかな色の対応表で塗る）
     vivid: bool,
+    /// 0 を中心にした発散型の色の対応表で塗る（曲率の色分け。計画 N2）
+    diverging: bool,
     /// 表示していない座標の値で色を付けるなら、その範囲
     value_range: Option<(f64, f64)>,
     /// 伝達関数の格子の値と、1 辺の点の数
@@ -1848,6 +2173,249 @@ impl Built {
     fn settle(mut self) -> Built {
         self.local = None;
         self
+    }
+}
+
+/// 測地線の始点の欄の名前（カンマ区切り）
+fn geodesic_names(plot: &equation::Plot, space: &equation::Space, ctx: &Ctx) -> String {
+    use equation::Plot as P;
+    let _ = ctx;
+    match plot {
+        P::Surface { vars, .. } => vars.join(","),
+        P::Explicit { axis, names, .. } => {
+            let (ua, va) = equation::others(*axis);
+            format!("{},{}", names[ua], names[va])
+        }
+        P::Implicit { .. } => (0..3).map(|k| equation::coord_name(space.axes[k])).collect::<Vec<_>>().join(","),
+        _ => String::new(),
+    }
+}
+
+/// 測地線を描く（計画 N3。[`geodesic`]）。線は面の両側に、表示範囲の 1.5 × 10⁻³ 倍だけ浮かせた 2 本ずつ（面に埋もれないように）
+fn trace_geodesics(plot: &equation::Plot, b: &Built, src: &str, params: &eval::Params, ctx: &Ctx) -> Result<Vec<f32>, String> {
+    use equation::Plot as P;
+    use geodesic::{Path, Stop, V3};
+    let lines: Vec<&str> = src.split('\n').collect();
+    if lines.len() < 2 {
+        return Ok(Vec::new());
+    }
+    let (start_src, rest) = lines.split_at(lines.len() - 2);
+    let field = |s: &str, what: &str| -> Result<Option<Vec<f64>>, String> {
+        if s.trim().is_empty() {
+            return Ok(None);
+        }
+        let (v, used) = equation::eval_values_with(s, params).map_err(|e| format!("測地線の{what}: {e}"))?;
+        expand::note_params(&used);
+        Ok(Some(v))
+    };
+    let thetas = field(rest[0], "向き θ")?.unwrap_or_else(|| vec![0.0]);
+    let lengths = field(rest[1], "長さ L")?.unwrap_or_else(|| vec![ctx.size]);
+    if lengths.iter().any(|l| *l <= 0.0) {
+        return Err("測地線の長さ L は正の数にしてください".into());
+    }
+    let starts: Vec<Option<Vec<f64>>> =
+        start_src.iter().enumerate().map(|(k, s)| field(s, &format!("始点の {} 番目の座標", k + 1))).collect::<Result<_, _>>()?;
+    let chord = ctx.size / 400.0;
+    let dom = ctx.dom;
+    // 始点の欄の組み合わせ（空の欄は既定の値 def[k]）
+    let combos = |def: &[f64]| -> Vec<Vec<f64>> {
+        let mut out: Vec<Vec<f64>> = vec![Vec::new()];
+        for (k, d) in def.iter().enumerate() {
+            let choices = starts.get(k).cloned().flatten().unwrap_or_else(|| vec![*d]);
+            out = out.iter().flat_map(|p| choices.iter().map(move |c| [p.clone(), vec![*c]].concat())).collect();
+        }
+        out
+    };
+    let mut paths: Vec<Path> = Vec::new();
+    let to_display: Box<dyn Fn(V3) -> V3> = match plot {
+        P::Surface { sets, vars } if sets.len() == 1 && sets[0].len() == 3 => {
+            let set = eval::ProgramSet::new(&sets[0]);
+            let r = |uv: &[[f64; 2]]| -> Vec<V3> {
+                let us: Vec<f64> = uv.iter().map(|p| p[0]).collect();
+                let vs: Vec<f64> = uv.iter().map(|p| p[1]).collect();
+                let mut out = Vec::new();
+                set.eval_points(&[&us, &vs], uv.len(), &mut out);
+                out.chunks_exact(3).map(|c| [c[0], c[1], c[2]]).collect()
+            };
+            let range = [(ctx.range)(&vars[0]), (ctx.range)(&vars[1])];
+            let pd = geodesic::ParamDomain { range, periodic: geodesic::periodic_dirs(&r, range, 1e-7 * ctx.size) };
+            let def = [(range[0].0 + range[0].1) / 2.0, (range[1].0 + range[1].1) / 2.0];
+            for s in combos(&def) {
+                for &th in &thetas {
+                    for &len in &lengths {
+                        paths.push(geodesic::on_parametric(&r, [s[0], s[1]], th, len, &pd, chord));
+                    }
+                }
+            }
+            let view = ctx.view.clone();
+            Box::new(move |p: V3| view.apply(&p))
+        }
+        P::Explicit { axis, prog, rotated, .. } => {
+            let (ua, va) = equation::others(*axis);
+            let ax = if *rotated { ctx.space.axes } else { [0, 1, 2] };
+            let ext = if *rotated { rotated_domain(ctx.space, dom) } else { dom };
+            let r = |uv: &[[f64; 2]]| -> Vec<V3> {
+                let us: Vec<f64> = uv.iter().map(|p| p[0]).collect();
+                let vs: Vec<f64> = uv.iter().map(|p| p[1]).collect();
+                let z = curvature::eval_real(prog, &[us.clone(), vs.clone()]);
+                (0..uv.len())
+                    .map(|k| {
+                        let mut p = [0.0; 3];
+                        p[ax[ua]] = us[k];
+                        p[ax[va]] = vs[k];
+                        p[ax[*axis]] = z[k];
+                        p
+                    })
+                    .collect()
+            };
+            let range = [(ext.lo[ua], ext.hi[ua]), (ext.lo[va], ext.hi[va])];
+            let pd = geodesic::ParamDomain { range, periodic: [false, false] };
+            let def = [(range[0].0 + range[0].1) / 2.0, (range[1].0 + range[1].1) / 2.0];
+            for s in combos(&def) {
+                for &th in &thetas {
+                    for &len in &lengths {
+                        paths.push(geodesic::on_parametric(&r, [s[0], s[1]], th, len, &pd, chord));
+                    }
+                }
+            }
+            if *rotated {
+                let view = ctx.view.clone();
+                Box::new(move |p: V3| view.apply(&p))
+            } else {
+                Box::new(|p: V3| p)
+            }
+        }
+        P::Implicit { prog, .. } => {
+            // 始点の既定: 表示範囲の中心に一番近い頂点
+            let c = [0, 1, 2].map(|a| (dom.lo[a] + dom.hi[a]) / 2.0);
+            let nearest = b.inner.positions.chunks_exact(3).filter(|p| p[0].is_finite()).min_by(|p, q| {
+                let d = |v: &[f32]| (0..3).map(|a| (v[a] as f64 - c[a]).powi(2)).sum::<f64>();
+                d(p).total_cmp(&d(q))
+            });
+            let Some(def) = nearest.map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]) else { return Ok(Vec::new()) };
+            for s in combos(&def) {
+                for &th in &thetas {
+                    for &len in &lengths {
+                        paths.push(geodesic::on_implicit(prog, [s[0], s[1], s[2]], th, len, dom, ctx.size, chord));
+                    }
+                }
+            }
+            Box::new(|p: V3| p)
+        }
+        _ => return Ok(Vec::new()),
+    };
+    if paths.len() > 64 {
+        return Err("測地線は 64 本までにしてください（欄のリストの組み合わせの数）".into());
+    }
+    let eps = 1.5e-3 * ctx.size;
+    let mut out: Vec<f32> = Vec::new();
+    for p in &paths {
+        match p.stop {
+            Stop::Singular => expand::add_note("測地線が座標の特異点（法線が求まらない所）で止まりました"),
+            Stop::NoSurface => expand::add_note("測地線の始点の近くに面がありません"),
+            Stop::Undefined => expand::add_note("測地線が、曲面の定義されない所で止まりました"),
+            Stop::Steps => expand::add_note("測地線の計算を、歩数の上限で打ち切りました"),
+            Stop::Length | Stop::Edge => {}
+        }
+        if p.points.len() < 2 {
+            continue;
+        }
+        for side in [1.0, -1.0] {
+            if !out.is_empty() {
+                out.extend_from_slice(&[f32::NAN; 3]);
+            }
+            for (q, n) in p.points.iter().zip(&p.normals) {
+                let d = to_display([0, 1, 2].map(|a| q[a] + side * eps * n[a]));
+                out.extend(d.map(|v| v as f32));
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// 曲率の色分けを使える図形か: 3D の陽関数（複素数の色分けをしないもの）・ふつうの陰関数（値が実数で、面になる式）・
+/// 成分が 3 つの媒介変数の曲面 1 枚
+fn curvature_target(plot: &equation::Plot, complex_mode: mesh::ComplexMode, dom: mesh::Domain) -> bool {
+    use equation::Plot as P;
+    match plot {
+        P::Explicit { .. } => complex_mode == mesh::ComplexMode::Off,
+        P::Implicit { prog, .. } => !system::is_complex_valued(prog, dom) && prog.common_zero_sets().is_none(),
+        P::Surface { sets, .. } => sets.len() == 1 && sets[0].len() == 3,
+        _ => false,
+    }
+}
+
+/// 頂点（媒介変数の曲面・回した陽関数は、射影する前の点）に曲率を付けて、色の範囲を [−q, q]（[`curvature::color_range`]）にする。
+/// 付けられたら true。GPU の光線は曲率を求めないので、この式はメッシュで描く
+fn apply_curvature(plot: &equation::Plot, b: &mut Built, which: curvature::Which, ctx: &Ctx) -> bool {
+    use equation::Plot as P;
+    let scale = ctx.size;
+    let values = match plot {
+        P::Explicit { axis, prog, rotated: false, .. } => {
+            let (ua, va) = equation::others(*axis);
+            let uv: Vec<[f64; 2]> = b.inner.positions.chunks_exact(3).map(|p| [p[ua] as f64, p[va] as f64]).collect();
+            let v = curvature::graph(prog, &uv, scale, which);
+            b.inner.complex = curvature::as_vertex_values(&v);
+            v
+        }
+        P::Explicit { axis, prog, rotated: true, .. } => {
+            let Some(shape) = b.shape.as_mut() else { return false };
+            let (ua, va) = equation::others(*axis);
+            let ax = ctx.space.axes;
+            let d = shape.dims;
+            let uv: Vec<[f64; 2]> = shape.points.chunks_exact(d).map(|p| [p[ax[ua]], p[ax[va]]]).collect();
+            let v = curvature::graph(prog, &uv, scale, which);
+            shape.complex = curvature::as_vertex_values(&v);
+            v
+        }
+        P::Implicit { prog, .. } => {
+            let of = |m: &mesh::Mesh| -> Vec<f64> {
+                let pts: Vec<[f64; 3]> = m.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+                curvature::implicit(prog, &pts, scale, which)
+            };
+            let v = of(&b.inner);
+            b.inner.complex = curvature::as_vertex_values(&v);
+            if let Some(l) = b.inner.lod_mesh.as_deref_mut() {
+                let lv = of(l);
+                l.complex = curvature::as_vertex_values(&lv);
+            }
+            v
+        }
+        P::Surface { sets, vars } if sets.len() == 1 && sets[0].len() == 3 => {
+            let Some(shape) = b.shape.as_mut() else { return false };
+            let Some((_, grid)) = &shape.grid else { return false };
+            let count = shape.points.len() / shape.dims.max(1);
+            if grid.len() != 2 * count {
+                return false;
+            }
+            let (u, v) = ((ctx.range)(&vars[0]), (ctx.range)(&vars[1]));
+            let uv: Vec<[f64; 2]> = grid.chunks_exact(2).map(|g| [g[0] as f64 + u.0, g[1] as f64 + v.0]).collect();
+            let vals = curvature::parametric(&eval::ProgramSet::new(&sets[0]), &uv, [u.1 - u.0, v.1 - v.0], which);
+            shape.complex = curvature::as_vertex_values(&vals);
+            vals
+        }
+        _ => return false,
+    };
+    let q = curvature::color_range(&values);
+    b.value_range = Some((-q, q));
+    b.diverging = true;
+    b.gpu3d_off = Some("曲率の色分けはメッシュで描きます".into());
+    expand::add_note(&format!("色は{}: 青 −{} 〜 白 0 〜 赤 {}", which.label(), sig3(q), sig3(q)));
+    true
+}
+
+/// 有効数字 3 桁の文字列（色の範囲の説明）
+pub(crate) fn sig3(x: f64) -> String {
+    if x == 0.0 || !x.is_finite() {
+        return format!("{x}");
+    }
+    let e = x.abs().log10().floor() as i32;
+    if (-3..4).contains(&e) {
+        let digits = (2 - e).max(0) as usize;
+        let s = format!("{x:.digits$}");
+        if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s }
+    } else {
+        format!("{x:.2e}")
     }
 }
 
@@ -1883,6 +2451,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             parts.iter().flat_map(|b| b.outline.0.iter().copied()).collect(),
             parts.iter().flat_map(|b| b.outline.1.iter().copied()).collect(),
         );
+        let extra: Vec<f32> = parts.iter().flat_map(|b| b.extra.iter().copied()).collect();
         let mut holes = parts.iter().flat_map(|b| b.holes.iter().copied()).collect();
         let source_holes: Vec<_> = parts.iter().flat_map(|b| b.source_holes.iter().copied()).collect();
         let source_dashed: Vec<_> = parts.iter().flat_map(|b| b.source_dashed.iter().copied()).collect();
@@ -1892,7 +2461,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             if let Some(shape) = mesh::merge_shapes(shapes.clone()) {
                 // 切り口の線にするのは射影した後（plot・Shape::project）なので、ここでは元の種類のままにする
                 let curve = parts_curve_raw;
-                return Ok(Built { shape: Some(shape), source_holes, source_dashed, fields, curve, kind, rotated_explicit, outline, ..Default::default() });
+                return Ok(Built { shape: Some(shape), source_holes, source_dashed, fields, curve, kind, rotated_explicit, outline, extra, ..Default::default() });
             }
             // つなげられない（点の並べ方が違う）ときは、射影してからつなげる
             let meshes = shapes
@@ -1908,7 +2477,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 .collect();
             let marks = source_holes.chunks_exact(ctx.space.dims).map(|p| ctx.view.apply(p));
             append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.size);
-            return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, ..Default::default() });
+            return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, extra, ..Default::default() });
         }
         let meshes = parts
             .into_iter()
@@ -1926,7 +2495,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             .collect();
         let marks = source_holes.chunks_exact(ctx.space.dims).map(|p| ctx.view.apply(p));
         append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.size);
-        return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, ..Default::default() });
+        return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, extra, ..Default::default() });
     }
     if let Some(mut b) = field_built(plot, ctx) {
         if let P::Limit { report, .. } = plot {
@@ -2047,10 +2616,26 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 b.inner = mesh::implicit_solid_opt(&g, dom, ctx.implicit_resolution, &[], 0, ctx.implicit_refine);
                 mesh::color_by_complex(&mut b.inner, prog);
             } else {
-                b.curve = true;
-                b.kind = "複素数の陰関数（Re F = Im F = 0 の曲線）".into();
                 let (re, im) = (prog.part(Func::Re), prog.part(Func::Im));
-                b.inner = system::intersection_curve(&re, &im, dom, ctx.implicit_resolution, ctx.implicit_refine);
+                // Re F と Im F が同じ面になる式（i F = 0、F + i F = 0、F + i F² = 0。#122）: 片方の面の上で、もう片方がどこでもほぼ 0 なら、
+                // その面が解（交わりは線でなく面）
+                let n = ctx.implicit_resolution;
+                let mut done = false;
+                for (first, second) in [(&re, &im), (&im, &re)] {
+                    let surface = mesh::implicit_solid_opt(first, dom, n, &[], 0, ctx.implicit_refine);
+                    if !surface.indices.is_empty() && system::vanishes_on(first, second, &surface, dom) {
+                        b.kind = "複素数の陰関数（Re F と Im F が同じ面になるので、F = 0 の面。数値で判定）".into();
+                        b.inner = surface;
+                        b.fields.push(mesh::Field::new(first, &[], 0, dom));
+                        done = true;
+                        break;
+                    }
+                }
+                if !done {
+                    b.curve = true;
+                    b.kind = "複素数の陰関数（Re F = Im F = 0 の曲線）".into();
+                    b.inner = system::intersection_curve(&re, &im, dom, n, ctx.implicit_refine);
+                }
             }
         }
         // 面にならず、線・点だけになる式（A² + B² = 0 は A = B = 0 の線）: 交わる線・点として描く
@@ -2062,9 +2647,45 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.curve = true;
         }
         P::Implicit { prog, .. } => {
-            b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| mesh::implicit_solid_opt(prog, d, ctx.implicit_resolution, &[], 0, ctx.implicit_refine));
-            b.kind.push_str(&b.inner.note);
-            b.fields.push(mesh::Field::new(prog, &[], 0, dom));
+            // 段差の枝の中で恒等的に成り立つ解（体積がある）は、下で枝の範囲から作るので、ふつうの面は作らない
+            let volumes = mesh::branch_volumes_3d(prog, dom);
+            if volumes.is_empty() {
+                b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| mesh::implicit_solid_opt(prog, d, ctx.implicit_resolution, &[], 0, ctx.implicit_refine));
+                b.kind.push_str(&b.inner.note);
+                b.fields.push(mesh::Field::new(prog, &[], 0, dom));
+            }
+            // 段差の枝の中で恒等的に成り立つ解（floor(x) + floor(y) + floor(z) = 0 の単位立方体の並び。体積がある）: 枝の範囲の境目の面を、
+            // 枝ごとに小さい箱の中で作る（メッシュでも体積の解を描く。スマートフォンの「自動」はメッシュ）。光線（GPU）はそのまま使える
+            if !volumes.is_empty() {
+                // 枝の範囲は、段差の元の引数が 1 次式なら凸多面体（平面の多角形を切るだけで正確）。そうでなければ領域の面の道
+                let parts: Vec<mesh::Mesh> = volumes
+                    .iter()
+                    .map(|(cuts, _strict, bx)| match cuts.iter().map(mesh::affine_of).collect::<Option<Vec<_>>>() {
+                        Some(planes) => mesh::convex_faces(&planes, *bx),
+                        None => system::region_faces(cuts, &[], *bx, 8, 8, mesh::Refine::Light, false),
+                    })
+                    .collect();
+                b.inner = mesh::merge(parts, false);
+                b.kind = "陰関数（体積のある解）".into();
+                b.fields.clear();
+            }
+            // 段差の飛ぶ面の上だけの解（floor(x) + floor(-x) = 0 の整数の平面。#175）。光線（GPU）では厚さ 0 の面は描けないので、メッシュで描く。
+            // 体積のある解の式では、飛ぶ面はその境目なので足さない
+            let jumps = if volumes.is_empty() { mesh::jump_surfaces(prog, dom, ctx.implicit_resolution) } else { mesh::Mesh::default() };
+            if !jumps.indices.is_empty() {
+                b.inner = mesh::merge(vec![std::mem::take(&mut b.inner), jumps], false);
+                b.gpu3d_off = Some("段差の飛ぶ面の上だけで成り立つ解があるので、メッシュで描きます".into());
+                // 細い枝として描けなかった所は、飛ぶ面として描いた
+                b.kind = b.kind.replace("（細かすぎて描けない部分あり）", "");
+            }
+            // 面になる因数と混ざった、線・点だけの因数（(x² + y²)(z − 1) = 0 の z 軸。#120）: 添えの線・点として描く
+            if let Some(sets) = prog.lower_dim_parts() {
+                let (m, _) = system::common_zero_sets(&sets, dom, ctx.implicit_resolution, ctx.implicit_refine);
+                b.extra = m.positions;
+                if !b.extra.is_empty() {
+                    b.kind.push_str("（線・点の部分を含む）");
+                }
+            }
         }
         P::Solid { prog, ranges, .. } => {
             b.inner = mesh::implicit_solid(prog, dom, ctx.implicit_resolution, ranges, space.samples);
@@ -2097,7 +2718,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
-        P::System { base: Some(base), eqs, cuts, .. } if eqs.len() == 1 => {
+        P::System { base: Some(base), eqs, cuts, strict, .. } if eqs.len() == 1 => {
             let made = std::cell::RefCell::new(None);
             let trimmed = |d: mesh::Domain| -> mesh::Mesh {
                 let c = Ctx { dom: d, ..ctx.clone() };
@@ -2128,6 +2749,33 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             for g in cuts {
                 system::clip_segments(&mut dashed, &mut system::values_of(g), 12);
             }
+            // 等号つきの不等式の境目に面が接するだけの点（x² + y² + z² = 1, z ≥ 1 の (0, 0, 1)。#206）: 切り取ると消えるので、添えの点にする
+            if !curve && !cuts.is_empty() && !ctx.flat {
+                if let P::Implicit { prog, .. } = &**base {
+                    let n = ctx.implicit_resolution;
+                    let surface = mesh::implicit_solid_opt(prog, dom, n, &[], 0, ctx.implicit_refine);
+                    let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
+                    let kept: Vec<[f64; 3]> = m.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+                    let mut pts = Vec::new();
+                    for (i, g) in cuts.iter().enumerate() {
+                        if strict.get(i) == Some(&true) {
+                            continue;
+                        }
+                        for p in system::touching_points(prog, g, &surface, dom, n) {
+                            let inside = cuts.iter().zip(strict.iter()).all(|(c, &st)| {
+                                let v = system::values_of(c)(&[p])[0];
+                                let eps = 1e-3 * strict_margin(c, dom);
+                                if st { v < -eps } else { v <= eps }
+                            });
+                            let near = kept.iter().any(|q| (0..3).map(|c| (q[c] - p[c]).powi(2)).sum::<f64>() < (2.0 * h).powi(2));
+                            if inside && !near {
+                                pts.push(p);
+                            }
+                        }
+                    }
+                    b.extra = system::points_mesh(&pts).positions;
+                }
+            }
             b.inner = m;
             b.outline.1 = dashed;
             b.curve = curve;
@@ -2136,8 +2784,31 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         // 交わる線: 書いた順で 1 本目の等式の面の上で、2 本目の等式の線を取り出し、ニュートン法で寄せる（system.rs）。
         // 不等式があれば、線分を切る
         P::System { eqs, cuts, exact, .. } if eqs.len() == 2 => {
+            let n = ctx.implicit_resolution;
+            // 1 本目と同じ面になる 2 本目（定数倍・恒等式。#206）: 面そのものが解
+            let surface = mesh::implicit_solid_opt(&eqs[0], dom, n, &[], 0, ctx.implicit_refine);
+            for (first, second) in [(0, 1), (1, 0)] {
+                let own = (first == 1).then(|| mesh::implicit_solid_opt(&eqs[1], dom, n, &[], 0, ctx.implicit_refine));
+                let s = own.as_ref().unwrap_or(&surface);
+                if system::vanishes_on(&eqs[first], &eqs[second], s, dom) {
+                    let mut m = own.unwrap_or_else(|| mesh::implicit_solid_opt(&eqs[0], dom, n, &[], 0, ctx.implicit_refine));
+                    for g in cuts {
+                        system::trim_mesh(&mut m, &mut system::values_of(g), 8);
+                    }
+                    b.inner = m;
+                    b.kind = "連立方程式の面（2 本の式が同じ面）".into();
+                    b.fields.push(mesh::Field::new(&eqs[first], &[], 0, dom));
+                    return Ok(b);
+                }
+            }
             b.curve = true;
-            b.inner = system::intersection_curve(&eqs[0], &eqs[1], dom, ctx.implicit_resolution, ctx.implicit_refine);
+            b.inner = system::intersection_curve(&eqs[0], &eqs[1], dom, n, ctx.implicit_refine);
+            // 面どうしが接するだけの所（球 2 つが 1 点で、球と円柱が赤道の円で接する。#119・#206）
+            let touch = system::touching_points(&eqs[0], &eqs[1], &surface, dom, n);
+            if !touch.is_empty() {
+                let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
+                b.inner = mesh::merge(vec![std::mem::take(&mut b.inner), system::touching_mesh(&touch, h)], true);
+            }
             // 縦の座標を使わない 2 本の等式で、符号の変わる所が無い（接するだけ: y = x², y = 0 は x = y = 0 の直線）なら、
             // グレブナー基底で求めた平面の解（exact[1]）を縦にのばした直線にする
             if b.inner.positions.is_empty() && !eqs.iter().any(|e| e.uses_var_index(2)) {
@@ -2203,9 +2874,13 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind.push_str(&format!("（霧、{n}³）"));
             b.volume = Some((region_distance(&g, dom, n), n));
         }
-        P::System { eqs, cuts, faces, .. } if eqs.is_empty() => {
+        P::System { eqs, cuts, faces, strict, .. } if eqs.is_empty() => {
             b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| system::region_faces(cuts, faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine));
-            b.fields.push(mesh::Field::region(cuts));
+            b.fields.push(mesh::Field::region_strict(cuts, strict));
+            let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / ctx.implicit_resolution.max(2) as f64).fold(f64::INFINITY, f64::min);
+            if let Some(t) = system::thin_region(cuts, &b.inner, h) {
+                b.kind = format!("{}（厚さ約 {}。格子より薄い）", b.kind, critical::num_text(t));
+            }
         }
         P::SetImage(_) => unreachable!("set images are built before the 2D/3D split"),
         P::System { .. } => return Err("連立方程式・不等式は、まだ描けません".into()),
@@ -2272,9 +2947,9 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         let mut b = build(plot, &ctx3)?.settle();
         b.kind = format!("{}の投影", b.kind);
         // 不等式の領域は、境目の面と表示範囲の端のふたをまとめて平らにする（端で切れた所も塗る）
-        if let P::System { eqs, cuts, .. } = plot {
+        if let P::System { eqs, cuts, strict, .. } = plot {
             if eqs.is_empty() {
-                let caps = mesh::Field::region(cuts).box_caps(dom, ctx.implicit_resolution.max(8), None);
+                let caps = mesh::Field::region_strict(cuts, strict).box_caps(dom, ctx.implicit_resolution.max(8), None);
                 b.inner = mesh::merge(vec![std::mem::take(&mut b.inner), caps], false);
             }
         }
@@ -2311,14 +2986,35 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind = format!("{} = f({})", names[*axis], other);
             let breaks = explicit_curve_breaks(expr, prog, names, *axis, &space.with_hidden(ctx.params), dom);
             (b.inner, b.holes) = mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks);
+            add_narrow_extrema(&mut b.inner.positions, expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
         }
         // 複素数の陰関数の 2D 表示: Re F = Im F = 0 の交点
         P::Implicit { prog, .. } if system::is_complex_valued(prog, dom) => {
             let (re, im) = (prog.part(functions::Func::Re), prog.part(functions::Func::Im));
-            let pts = system::flat_points(&re, &im, dom, res2);
             b.curve = true;
+            // Re F と Im F が同じ曲線になる式（#122 の 2D）: その曲線が解
+            for (first, second) in [(&re, &im), (&im, &re)] {
+                let line = mesh::implicit_curve_2d(first, dom, res2);
+                if !line.positions.is_empty() && system::vanishes_on(first, second, &line, dom) {
+                    b.kind = "複素数の陰関数（Re F と Im F が同じ曲線になるので、F = 0 の曲線。数値で判定）".into();
+                    b.inner = line;
+                    return Ok(b);
+                }
+            }
+            let pts = system::flat_points(&re, &im, dom, res2);
             b.kind = format!("複素数の陰関数（Re F = Im F = 0 の点、{} 個）", pts.len());
             b.inner = system::points_mesh(&pts);
+        }
+        // 段差の枝の中で恒等的に成り立つ解（floor(x) + floor(y) = 0 の正方形の並び。面積がある）: その範囲を塗り、曲線の部分は添えの線にする
+        P::Implicit { prog, from: None, .. } if mesh::branch_regions_2d(prog, dom, res2 / 2).is_some() => {
+            b.kind = "陰関数（面積のある解を含む）".into();
+            b.inner = mesh::branch_regions_2d(prog, dom, res2 / 2).unwrap_or_default();
+            b.extra = mesh::implicit_curve_2d(prog, dom, res2).positions;
+        }
+        // 恒等式（√x = √x・(x − 1)/(x − 1) = 1）: 定義される所の全体が解なので、領域として塗る（#206）
+        P::Implicit { prog, from: None, .. } if identically_zero_2d(prog, dom) => {
+            b.kind = "陰関数（恒等式: 定義される所の全体）".into();
+            b.inner = mesh::Field::region_strict(std::slice::from_ref(prog), &[false]).cap(dom, 2, 0.0, true, res2 / 2);
         }
         P::Implicit { prog, from, gpu, .. } => {
             b.curve = true;
@@ -2327,7 +3023,7 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 Some(f) => format!("{f} を回したものの切り口"),
                 None => "陰関数の曲線".into(),
             };
-            b.inner = mesh::implicit_curve_2d(prog, dom, res2);
+            (b.inner, b.extra) = mesh::implicit_curve_2d_parts(prog, dom, res2);
             // 回転・断面・パラメータを uniform で渡せる形（元の座標の式）があればそれ、無ければ畳み込んだ式
             b.gpu2d = match gpu {
                 Some(g) => gpu2d::scene_affine(Some(&g.prog), &[], &[], g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
@@ -2373,18 +3069,26 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::System { eqs, cuts, strict, gpu, exact, .. } => match eqs.len() {
             0 => {
                 b.kind = "不等式の領域（2D）".into();
-                b.inner = mesh::Field::region(cuts).cap(dom, 2, 0.0, true, res2 / 2);
+                b.inner = mesh::Field::region_strict(cuts, strict).cap(dom, 2, 0.0, true, res2 / 2);
                 b.gpu2d = match gpu {
                     Some(g) => gpu2d::scene_affine(None, &g.cuts, strict, g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
                     None => gpu2d::scene(None, cuts, strict).ok(),
                 };
-                // 境目の線: 不等式ごとに G_i = 0 の線を、ほかの不等式で切る。厳密な不等式（< ・ >）の分は点線
+                // 境目の線: 不等式ごとに G_i = 0 の線を、ほかの不等式で切る。厳密な不等式（< ・ >）の分は点線。
+                // 厳密な不等式 G < 0 は G ≤ −ε で切る（x > 0.3, x ≤ 0.3 の x = 0.3 の線を残さない。#139）
+                let margins: Vec<f64> = cuts.iter().zip(strict).map(|(g, &s)| if s { strict_margin(g, dom) } else { 0.0 }).collect();
                 for (i, g) in cuts.iter().enumerate() {
                     let mut line = mesh::implicit_curve_2d(g, dom, res2).positions;
                     for (j, other) in cuts.iter().enumerate() {
                         if j != i {
-                            system::clip_segments(&mut line, &mut system::values_of(other), 12);
+                            let eps = margins[j];
+                            let mut value = system::values_of(other);
+                            system::clip_segments(&mut line, &mut |p: &[[f64; 3]]| value(p).into_iter().map(|v| v + eps).collect(), 12);
                         }
+                    }
+                    // 厳密な不等式の境目は、すぐ近くに領域があるときだけ（x² + y² < 0 の原点・y > x², y < x² の放物線は、空集合の境目）
+                    if strict[i] {
+                        keep_region_edges(&mut line, cuts, strict, dom);
                     }
                     if strict[i] { &mut b.outline.1 } else { &mut b.outline.0 }.extend(line);
                 }
@@ -2392,16 +3096,45 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             1 => {
                 b.curve = true;
                 b.kind = "陰関数の曲線（不等式で切り取り）".into();
-                b.inner = mesh::implicit_curve_2d(&eqs[0], dom, res2);
+                (b.inner, b.extra) = mesh::implicit_curve_2d_parts(&eqs[0], dom, res2);
                 b.gpu2d = match gpu {
                     Some(g) => gpu2d::scene_affine(g.eqs.first(), &g.cuts, strict, g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
                     None => gpu2d::scene(Some(&eqs[0]), cuts, strict).ok(),
                 };
+                let whole = b.inner.positions.clone();
                 for g in cuts {
                     system::clip_segments(&mut b.inner.positions, &mut system::values_of(g), 12);
+                    system::clip_segments(&mut b.extra, &mut system::values_of(g), 12);
+                }
+                // 切り取りで残った、マスの 1/100 より短い切れ端（接する点のすぐ脇で、折れ線が境目を少しはみ出した所）は捨てる
+                let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / res2.max(2) as f64).fold(f64::INFINITY, f64::min);
+                drop_slivers(&mut b.inner.positions, 1e-2 * h);
+                // 等号つきの不等式の境目に、曲線が接するだけの点（x² + y² = 1, x ≥ 1 の (1, 0)。#206）: 切り取ると長さが無くなって消える。
+                // 境目の線と接する点のうち、残った曲線から離れていて、ほかの不等式も満たすものを点として足す
+                let touches = inequality_touches_2d(&eqs[0], cuts, strict, &whole, &b.inner.positions, dom, res2);
+                if !touches.is_empty() {
+                    if !b.extra.is_empty() {
+                        b.extra.extend_from_slice(&[f32::NAN; 3]);
+                    }
+                    b.extra.extend(system::points_mesh(&touches).positions);
                 }
             }
             2 => {
+                // 2 本の式が同じ曲線になる（定数倍・恒等式）: その曲線が解
+                for (first, second) in [(0, 1), (1, 0)] {
+                    let (mut line, mut extra) = mesh::implicit_curve_2d_parts(&eqs[first], dom, res2);
+                    let whole = mesh::Mesh { positions: [line.positions.clone(), extra.clone()].concat(), ..Default::default() };
+                    if !whole.positions.is_empty() && system::vanishes_on(&eqs[first], &eqs[second], &whole, dom) {
+                        for g in cuts {
+                            system::clip_segments(&mut line.positions, &mut system::values_of(g), 12);
+                            system::clip_segments(&mut extra, &mut system::values_of(g), 12);
+                        }
+                        b.curve = true;
+                        b.kind = "連立方程式の曲線（2 本の式が同じ曲線）".into();
+                        (b.inner, b.extra) = (line, extra);
+                        return Ok(b);
+                    }
+                }
                 let pts = system::with_exact(system::flat_points(&eqs[0], &eqs[1], dom, res2), exact[1].as_deref(), dom, 2);
                 let pts = system::points_inside(pts, cuts);
                 b.curve = true;
@@ -2412,6 +3145,170 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         },
     }
     Ok(b)
+}
+
+/// 標本の間に隠れた細い山・谷（y = 1/(1 + 10²⁰ (x − 0.234567)²) の高さ 1 の山。幅 10⁻¹⁰ で、どの標本にも乗らない。#206）を曲線に足す。
+/// 導関数 f′ を記号微分して 1,000 点で調べ（符号の変わる所が 200 を超える波打つ式は調べない）、符号が変わる所を二分法で詰めて極値の点 x* を求める。そこでの f(x*) が、
+/// 曲線（両隣の頂点を結んだ線分）から `tol` より離れていれば、頂点 (x*, f(x*)) を曲線に差し込む
+fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval::Program, names: &[String; 3], axis: usize, params: &eval::Params, dom: mesh::Domain, tol: f64) {
+    let free = usize::from(axis == 0);
+    let var = &names[free];
+    let section = expr.substitute(&|name| (name == names[2]).then_some(parser::Expr::Num(0.0)));
+    let Ok(d) = diff::diff(&section, var) else { return };
+    let Ok(dp) = eval::Program::compile_with(&d, &[var.as_str()], params) else { return };
+    let (lo, hi) = (dom.lo[free], dom.hi[free]);
+    let n = 1000;
+    let xs: Vec<f64> = (0..=n).map(|k| lo + (hi - lo) * k as f64 / n as f64).collect();
+    let eval_d = |pts: &[f64]| {
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); pts.len()];
+        dp.eval_batch(&[pts], &mut out);
+        out.iter().map(|v| eval::as_real(*v)).collect::<Vec<f64>>()
+    };
+    let ds = eval_d(&xs);
+    // 符号が変わる所（多すぎる式は、細い山を探すまでもなく波打っているので調べない）
+    let brackets: Vec<(f64, f64, bool)> = (0..n)
+        .filter(|&k| ds[k].is_finite() && ds[k + 1].is_finite() && ds[k] != 0.0 && ds[k + 1] != 0.0 && (ds[k] < 0.0) != (ds[k + 1] < 0.0))
+        .map(|k| (xs[k], xs[k + 1], ds[k] < 0.0))
+        .collect();
+    if brackets.is_empty() || brackets.len() > 200 {
+        return;
+    }
+    // 二分法（まとめて計算する）
+    let (mut l, mut r): (Vec<f64>, Vec<f64>) = brackets.iter().map(|b| (b.0, b.1)).unzip();
+    for _ in 0..60 {
+        let mids: Vec<f64> = l.iter().zip(&r).map(|(a, b)| 0.5 * (a + b)).collect();
+        let dm = eval_d(&mids);
+        for (k, (&m, v)) in mids.iter().zip(dm).enumerate() {
+            if !v.is_finite() {
+                continue;
+            }
+            if (v < 0.0) == brackets[k].2 {
+                l[k] = m;
+            } else {
+                r[k] = m;
+            }
+        }
+    }
+    let extrema: Vec<f64> = l.iter().zip(&r).map(|(a, b)| 0.5 * (a + b)).collect();
+    let ys = holes::curve_samples(prog, &extrema);
+    for (x, y) in extrema.into_iter().zip(ys) {
+        if !y.is_finite() || y < dom.lo[axis] - (dom.hi[axis] - dom.lo[axis]) || y > dom.hi[axis] + (dom.hi[axis] - dom.lo[axis]) {
+            continue;
+        }
+        // 曲線の頂点の列（NaN で区切る）のうち、x を挟む隣り合った頂点
+        let count = positions.len() / 3;
+        let at = |k: usize, c: usize| positions[3 * k + c] as f64;
+        let Some(k) = (0..count.saturating_sub(1)).find(|&k| {
+            at(k, 0).is_finite() && at(k + 1, 0).is_finite() && at(k, free) <= x && x <= at(k + 1, free) && at(k, free) < at(k + 1, free)
+        }) else {
+            continue;
+        };
+        let t = (x - at(k, free)) / (at(k + 1, free) - at(k, free));
+        let line = at(k, axis) + t * (at(k + 1, axis) - at(k, axis));
+        if (y - line).abs() <= tol {
+            continue;
+        }
+        let mut p = [0.0f32; 3];
+        p[free] = x as f32;
+        p[axis] = y as f32;
+        positions.splice(3 * (k + 1)..3 * (k + 1), p);
+    }
+}
+
+/// 曲線（2 点と NaN の組の列）のうち、長さが `min` より短い線分を捨てる（長さ 0 の点はそのまま）
+fn drop_slivers(pos: &mut Vec<f32>, min: f64) {
+    let mut out = Vec::with_capacity(pos.len());
+    for seg in pos.chunks(9) {
+        if seg.len() == 9 && seg[..6].iter().all(|v| v.is_finite()) {
+            let len = ((seg[3] - seg[0]) as f64).hypot((seg[4] - seg[1]) as f64);
+            if len > 0.0 && len < min {
+                continue;
+            }
+        }
+        out.extend_from_slice(seg);
+    }
+    *pos = out;
+}
+
+/// 2D の式が、表示範囲の格子（41 × 41 点と、ずらした 40 × 40 点）の定義される点の全部で 0（|F| ≤ 10⁻¹³）か（恒等式）
+fn identically_zero_2d(prog: &eval::Program, dom: mesh::Domain) -> bool {
+    let n = 41;
+    let mut pts = Vec::with_capacity(2 * n * n);
+    for k in 0..n * n {
+        let (i, j) = ((k % n) as f64, (k / n) as f64);
+        let at = |a: usize, t: f64| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * t;
+        pts.push([at(0, i / (n - 1) as f64), at(1, j / (n - 1) as f64), 0.0]);
+        pts.push([at(0, (i + 0.37) / n as f64), at(1, (j + 0.61) / n as f64), 0.0]);
+    }
+    let vals = system::values_of(prog)(&pts);
+    let defined: Vec<f64> = vals.into_iter().filter(|v| v.is_finite()).collect();
+    !defined.is_empty() && defined.iter().all(|v| v.abs() <= 1e-13)
+}
+
+/// 2D の曲線 F = 0（切り取る前の線 `whole`、切り取った後の線 `kept`）が、等号つきの不等式 G ≤ 0 の境目 G = 0 に接するだけの点
+/// （[`system::tangent_points`]）のうち、ほかの不等式も満たし、残った曲線から 2 マスより離れたもの
+fn inequality_touches_2d(eq: &eval::Program, cuts: &[eval::Program], strict: &[bool], whole: &[f32], kept: &[f32], dom: mesh::Domain, n: usize) -> Vec<[f64; 3]> {
+    let points: Vec<[f64; 3]> = whole.chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [p[0] as f64, p[1] as f64, 0.0]).collect();
+    if points.is_empty() {
+        return Vec::new();
+    }
+    let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
+    let rest: Vec<[f64; 2]> = kept.chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [p[0] as f64, p[1] as f64]).collect();
+    let mut out: Vec<[f64; 3]> = Vec::new();
+    for (g, &s) in cuts.iter().zip(strict) {
+        if s {
+            continue;
+        }
+        let gv = system::values_of(g)(&points);
+        for p in system::tangent_points(eq, g, &points, &gv, h) {
+            let inside = cuts.iter().zip(strict).all(|(c, &cs)| {
+                let v = system::values_of(c)(&[p])[0];
+                let eps = 1e-3 * strict_margin(c, dom);
+                if cs { v < -eps } else { v <= eps }
+            });
+            let near = rest.iter().any(|q| (q[0] - p[0]).hypot(q[1] - p[1]) < 2.0 * h);
+            if inside && !near && !out.iter().any(|q| (q[0] - p[0]).hypot(q[1] - p[1]) < 0.25 * h) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// 境目の線を切るとき、厳密な不等式 G < 0 を G ≤ −ε として扱う ε（表示範囲の z = 0 の 33 × 33 点での |G| の最大の 10⁻⁶ 倍。#139）。
+/// 線の頂点は f32 なので、10⁻⁷ ほどずれる（0.3 は 0.30000001）。それより大きく、見えないほど小さく
+fn strict_margin(g: &eval::Program, dom: mesh::Domain) -> f64 {
+    let n = 33;
+    let at = |a: usize, k: usize| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * k as f64 / (n - 1) as f64;
+    let pts: Vec<[f64; 3]> = (0..n * n).map(|k| [at(0, k % n), at(1, k / n), 0.0]).collect();
+    let max = system::values_of(g)(&pts).into_iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
+    (1e-6 * max).max(1e-300)
+}
+
+/// 厳密な不等式の境目の線から、まわり（表示範囲の対角線の 10⁻⁴ 倍の 8 方向）に領域の点が無い頂点を除く。
+/// 領域は全部の不等式 G_j < 0（厳密）・G_j ≤ 0。まわりの点は境目から離れているので、余裕 ε は使わない
+fn keep_region_edges(line: &mut [f32], cuts: &[eval::Program], strict: &[bool], dom: mesh::Domain) {
+    let size = ((dom.hi[0] - dom.lo[0]).powi(2) + (dom.hi[1] - dom.lo[1]).powi(2)).sqrt();
+    let r = 1e-4 * size;
+    let verts: Vec<usize> = (0..line.len() / 3).filter(|&k| line[3 * k].is_finite() && line[3 * k + 1].is_finite()).collect();
+    let mut pts = Vec::with_capacity(verts.len() * 8);
+    for &k in &verts {
+        for d in 0..8 {
+            let a = std::f64::consts::TAU * d as f64 / 8.0;
+            pts.push([line[3 * k] as f64 + r * a.cos(), line[3 * k + 1] as f64 + r * a.sin(), 0.0]);
+        }
+    }
+    let mut inside = vec![true; pts.len()];
+    for (g, &s) in cuts.iter().zip(strict) {
+        for (ok, v) in inside.iter_mut().zip(system::values_of(g)(&pts)) {
+            *ok &= if s { v < 0.0 } else { v <= 0.0 };
+        }
+    }
+    for (n, &k) in verts.iter().enumerate() {
+        if !inside[8 * n..8 * n + 8].iter().any(|&b| b) {
+            line[3 * k..3 * k + 3].fill(f32::NAN);
+        }
+    }
 }
 
 /// 3D の陰関数を光線で描くためのもの（[`Gpu3d`]）と、使えないときの理由（2D 表示では、画素ごとの描き方を使えない理由）。
@@ -2785,7 +3682,13 @@ impl Shape {
             outline_values: Vec::new(),
             vector_arrows: false,
             vivid: false,
+        diverging: false,
+        curvature_available: false,
+        geodesic: Vec::new(),
+        geodesic_vars: String::new(),
             outline_target: Default::default(),
+            extra: Vec::new(),
+            extra_target: Vec::new(),
             coord: None,
             value_range: None,
             volume: None,
@@ -2808,6 +3711,8 @@ impl Shape {
             gpu3d: self.gpu3d.clone(),
             gpu_reason: String::new(),
             ode_states: Vec::new(),
+            ode_var: String::new(),
+            ode_t0: f64::NAN,
             holes: Vec::new(),
             holes_target: Vec::new(),
             source_holes: Vec::new(),
@@ -2906,7 +3811,13 @@ impl CapSource {
             outline_values: Vec::new(),
             vector_arrows: false,
             vivid: false,
+        diverging: false,
+        curvature_available: false,
+        geodesic: Vec::new(),
+        geodesic_vars: String::new(),
             outline_target: Default::default(),
+            extra: Vec::new(),
+            extra_target: Vec::new(),
             coord: None,
             value_range: None,
             volume: None,
@@ -2915,6 +3826,8 @@ impl CapSource {
             gpu3d: None,
             gpu_reason: String::new(),
             ode_states: Vec::new(),
+            ode_var: String::new(),
+            ode_t0: f64::NAN,
             holes: Vec::new(),
             holes_target: Vec::new(),
             source_holes: Vec::new(),

@@ -31,6 +31,8 @@ interface TextLabel {
   h: number
   priority: number
   nudgeX: number
+  /** 前回の配置候補。-1 は非表示、null は配置前。 */
+  placement: number | null
   x: number
   y: number
 }
@@ -57,8 +59,11 @@ function makeLabel(text: string, font: string, color: string, pos: THREE.Vector3
   const sprite = new THREE.Sprite(mat)
   sprite.position.copy(pos)
   sprite.renderOrder = 10 // いつも手前に描く
-  return { sprite, anchor: pos, w, h, priority: 0, nudgeX: 0, x: 0, y: 0 }
+  return { sprite, anchor: pos, w, h, priority: 0, nudgeX: 0, placement: null, x: 0, y: 0 }
 }
+
+/** 数字を再表示する、または元の位置に戻すまでの余裕（CSS px）。 */
+const LABEL_RESTORE_GAP = 5
 
 interface Theme {
   background: number
@@ -121,6 +126,8 @@ type PlotObject =
       outlines: LineSegments2[]
       /** ベクトル場（矢印・流線を、鮮やかな色の対応表で塗る） */
       vivid: boolean
+      /** 曲率の色分け（0 を中心にした発散型の色の対応表で塗る。計画 N2） */
+      diverging: boolean
       /** 伝達関数（表示範囲の箱。group の子）と、その材質の値 */
       volume: { box: THREE.Mesh; u: VolumeUniforms } | null
     }
@@ -1080,6 +1087,8 @@ export class Viewer {
       else for (const l of p.outlines) (l.material as LineMaterial).resolution.set(w, h)
     }
     for (const { line } of this.limitSources.values()) line.material.resolution.set(w, h)
+    for (const { line } of this.extras.values()) (line.material as LineMaterial).resolution.set(w, h)
+    for (const line of this.geodesics.values()) (line.material as LineMaterial).resolution.set(w, h)
     this.updateProjection()
   }
 
@@ -1360,6 +1369,8 @@ export class Viewer {
 
     // 端の値を先に置く。狭い画面や斜めから見たときは、重なる途中の数字を間引く。
     for (const label of this.labels) {
+      const previous = label.placement
+      label.placement = -1
       label.sprite.visible = false
       p.copy(label.anchor).applyMatrix4(view)
       if (!Number.isFinite(p.z) || p.z < -1 || p.z > 1) continue
@@ -1368,10 +1379,13 @@ export class Viewer {
       const halfW = label.w / 2 + 2
       const halfH = label.h / 2 + 2
       const margin = label.priority ? Math.max(halfW, halfH) : 0
-      if (halfW * 2 > width || halfH * 2 > height || x < -margin || x > width + margin || y < -margin || y > height + margin) continue
+      // 少し動くたびに表示と非表示を繰り返さないよう、画面に戻るときは境界から少し離れてから表示する。
+      const inset = previous === -1 ? LABEL_RESTORE_GAP : 0
+      const borderX = label.priority ? inset - margin : halfW + inset
+      const borderY = label.priority ? inset - margin : halfH + inset
+      if (halfW * 2 > width || halfH * 2 > height || x < borderX || x > width - borderX || y < borderY || y > height - borderY) continue
       const baseX = Math.min(width - halfW, Math.max(halfW, x))
       const baseY = Math.min(height - halfH, Math.max(halfH, y))
-      if (!label.priority && (baseX !== x || baseY !== y)) continue
 
       const attempts = label.priority ? 5 : 1
       for (let i = 0; i < attempts; i++) {
@@ -1383,9 +1397,14 @@ export class Viewer {
           if ((i <= 2) === (label.nudgeX !== 0)) px += direction * (label.nudgeX || -1) * (label.w + 4)
           else py += direction * (label.h + 4)
         }
-        if (px < halfW || px > width - halfW || py < halfH || py > height - halfH) continue
-        if (placed.some((other) => Math.abs(other.x - px) < (other.w + label.w) / 2 + 4 && Math.abs(other.y - py) < (other.h + label.h) / 2 + 3)) continue
+        // 前回の位置は重ならない間は使える。再表示や、ずらす前の位置に戻すときには余裕を待つ。
+        const gap = previous === -1 || (previous !== null && i < previous) ? LABEL_RESTORE_GAP : 0
+        const candidateHalfW = halfW + (px !== baseX ? gap : 0)
+        const candidateHalfH = halfH + (py !== baseY ? gap : 0)
+        if (px < candidateHalfW || px > width - candidateHalfW || py < candidateHalfH || py > height - candidateHalfH) continue
+        if (placed.some((other) => Math.abs(other.x - px) < (other.w + label.w) / 2 + 4 + gap && Math.abs(other.y - py) < (other.h + label.h) / 2 + 3 + gap)) continue
 
+        label.placement = i
         label.x = px
         label.y = py
         label.sprite.position.copy(px === x && py === y ? label.anchor : p.set(px * 2 / width - 1, 1 - py * 2 / height, p.z).unproject(camera))
@@ -1493,6 +1512,7 @@ export class Viewer {
       if (p.kind === 'surface') p.grid.uHeatRange.value.set(d.zmin, d.zmax)
       else this.placeDots(p.dots)
     }
+    for (const e of this.extras.values()) this.placeDots(e.dots)
 
     this.buildFrame(d)
     if (first || resetCamera) this.resetCamera()
@@ -1923,6 +1943,7 @@ export class Viewer {
       lod,
       outline: mix(mesh.outline, mesh.outlineTarget),
       outlineDashed: mix(mesh.outlineDashed, mesh.outlineDashedTarget),
+      extra: mix(mesh.extra, mesh.extraTarget),
       holes: mix(mesh.holes, mesh.holesTarget),
       limitPoint: mix(mesh.limitPoint, mesh.limitPointTarget),
       limitSource: mix(mesh.limitSource, mesh.limitSourceTarget),
@@ -1955,6 +1976,7 @@ export class Viewer {
         old.uvSpan = mesh.params.length >= 2 ? mesh.paramSpan : null
         old.solid = mesh.solid
         old.vivid = mesh.vivid === true
+        old.diverging = mesh.diverging === true
         this.applyValueRange(old.grid, mesh)
         old.grid.uHeat.value = mesh.heat ? 1 : 0
         if (old.stencil) old.stencil.inc.geometry = old.stencil.dec.geometry = old.geo
@@ -1972,6 +1994,8 @@ export class Viewer {
     this.updateStencil(id)
     this.setLimitSource(id, mesh.limitSource)
     this.setHoles(id, mesh)
+    this.setExtras(id, mesh.extra)
+    this.setGeodesics(id, mesh.geodesic)
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
     this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'))
     this.syncGpu3d(id, mesh, wantGpu(style.render, '3d'), style.render === 'gpu')
@@ -2340,6 +2364,11 @@ export class Viewer {
   private applyClipping() {
     this.clipPlanes = this.cutPlane ? [...this.boxPlanes, this.cutPlane] : this.boxPlanes
     for (const g of this.gpu3d.values()) this.applyRayCut(g.ray)
+    for (const g of this.geodesics.values()) (g.material as THREE.Material).clippingPlanes = this.clipPlanes
+    for (const e of this.extras.values()) {
+      ;(e.line.material as THREE.Material).clippingPlanes = this.clipPlanes
+      ;(e.dots.material as THREE.Material).clippingPlanes = this.clipPlanes
+    }
     for (const p of this.plots.values()) {
       if (p.kind === 'curve') {
         ;(p.line.material as THREE.Material).clippingPlanes = this.clipPlanes
@@ -2593,6 +2622,7 @@ export class Viewer {
       order: this.nextOrder++,
       outlines: [],
       vivid: mesh.vivid === true,
+      diverging: mesh.diverging === true,
       volume: null,
     })
     this.applyLod(this.plots.get(id)!)
@@ -2849,19 +2879,23 @@ export class Viewer {
    */
   private setCurveValues(line: LineSegments2, mesh: MeshData) {
     const vr = mesh.valueRange
+    // 0 を中心にした値（積分の図: 曲線の上の被積分関数の値）は、発散型の色の対応表（青 − 〜 白 0 〜 赤 +）で塗る
     line.userData.values =
-      vr && mesh.complexValues.length === mesh.positions.length ? { pts: mesh.positions, v: mesh.complexValues, range: vr, logRange: logRange(vr, mesh.complexValues) } : null
+      vr && mesh.complexValues.length === mesh.positions.length
+        ? { pts: mesh.positions, v: mesh.complexValues, range: vr, logRange: logRange(vr, mesh.complexValues), diverging: mesh.diverging === true }
+        : null
   }
 
   /** 値で色を付ける曲線なら、線分の両端の色を塗る（色の対応表・式の色が変わったときも塗り直す） */
   private colorCurve(line: LineSegments2, style: PlotStyle, which: keyof typeof COLORMAP_INDEX = style.hidden?.colormap ?? 'viridis'): boolean {
-    const d = line.userData.values as { pts: Float32Array; v: Float32Array; range: [number, number]; logRange?: [number, number] } | null
+    const d = line.userData.values as { pts: Float32Array; v: Float32Array; range: [number, number]; logRange?: [number, number]; diverging?: boolean } | null
     const m = line.material as LineMaterial
     if (!d) {
       m.vertexColors = false
       return false
     }
-    const log = style.hidden?.log === true && d.logRange !== undefined
+    if (d.diverging) which = style.valueColor ? 'signed' : 'diverge'
+    const log = style.hidden?.log === true && d.logRange !== undefined && !d.diverging
     const range = log ? d.logRange! : d.range
     const { pts, v } = d
     const ok = (k: number) => Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2])
@@ -2924,6 +2958,80 @@ export class Viewer {
 
   /** 穴と定義値の丸印（式ごと）。曲線を GPU で描くときも見えるよう、図形とは別に置く */
   private holeMarks = new Map<number, THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>>()
+  /** 添えの線・点（[`MeshData.extra`]。線と、長さの無い所の球）。GPU で描く式でも隠さない */
+  private extras = new Map<number, { line: LineSegments2; dots: THREE.InstancedMesh }>()
+
+  /** 添えの線・点を作り直す（無ければ消す） */
+  private setExtras(id: number, pts?: Float32Array) {
+    const old = this.extras.get(id)
+    if (old) {
+      this.scene.remove(old.line)
+      old.line.geometry.dispose()
+      ;(old.line.material as THREE.Material).dispose()
+      old.dots.dispose()
+      ;(old.dots.material as THREE.Material).dispose()
+      this.extras.delete(id)
+    }
+    if (!pts || pts.length === 0) return
+    const mat = new LineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes })
+    mat.resolution.set(this.viewW, this.viewH)
+    const line = new LineSegments2(this.curveGeometry(pts), mat)
+    line.frustumCulled = false
+    line.raycast = () => {}
+    const dotMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.05, clippingPlanes: this.clipPlanes })
+    const dots = this.makeDots(pts, dotMat)
+    line.add(dots)
+    this.extras.set(id, { line, dots })
+    this.scene.add(line)
+    this.dirty = true
+  }
+
+  /** 曲面の上の測地線（[`MeshData.geodesic`]。計画 N3）。式の色を暗くした色の線。GPU で描く式でも隠さない */
+  private geodesics = new Map<number, LineSegments2>()
+
+  /** 測地線を作り直す（無ければ消す） */
+  private setGeodesics(id: number, pts?: Float32Array) {
+    const old = this.geodesics.get(id)
+    if (old) {
+      this.scene.remove(old)
+      old.geometry.dispose()
+      ;(old.material as THREE.Material).dispose()
+      this.geodesics.delete(id)
+    }
+    if (!pts || pts.length === 0) return
+    const mat = new LineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes })
+    mat.resolution.set(this.viewW, this.viewH)
+    const line = new LineSegments2(this.curveGeometry(pts), mat)
+    line.frustumCulled = false
+    line.raycast = () => {}
+    this.geodesics.set(id, line)
+    this.scene.add(line)
+    const style = this.styles.get(id)
+    if (style) this.styleGeodesic(id, style)
+    this.dirty = true
+  }
+
+  /**
+   * 測地線の色: 式の色を暗くした色（面と同じ色だと見えない）。もともと暗い色なら明るくする。
+   * 曲率で色分けしている面（青・白・赤）の上では、黒に近い灰
+   */
+  private styleGeodesic(id: number, style: PlotStyle) {
+    const line = this.geodesics.get(id)
+    if (!line) return
+    line.visible = style.visible
+    const m = line.material as LineMaterial
+    const p = this.plots.get(id)
+    const c = new THREE.Color(style.color)
+    if (p?.kind === 'surface' && p.diverging) {
+      m.color.setRGB(0.04, 0.04, 0.05)
+    } else {
+      const hsl = { h: 0, s: 0, l: 0 }
+      // 明るさは sRGB で見る（three.js の既定の線形の色空間だと、ふつうの色も「暗い」側に入る）
+      c.getHSL(hsl, THREE.SRGBColorSpace)
+      m.color.setHSL(hsl.h, hsl.s, hsl.l > 0.3 ? hsl.l * 0.4 : Math.min(0.85, hsl.l + 0.45), THREE.SRGBColorSpace)
+    }
+    m.linewidth = Math.max(2, style.lineWidth)
+  }
 
   /** 穴には白丸、極限の近づく点での定義値には塗りつぶした丸を置く（画面の上の大きさは一定） */
   private setHoles(id: number, mesh: MeshData) {
@@ -3033,6 +3141,17 @@ export class Viewer {
       trail.lines.material.color.copy(c)
       trail.dots.material.color.copy(c)
     }
+    this.styleGeodesic(id, style)
+    const extra = this.extras.get(id)
+    if (extra) {
+      extra.line.visible = style.visible
+      const m = extra.line.material as LineMaterial
+      m.color.copy(c)
+      m.linewidth = style.lineWidth
+      ;(extra.dots.material as THREE.MeshStandardMaterial).color.copy(c)
+      extra.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)
+      this.placeDots(extra.dots)
+    }
     const holes = this.holeMarks.get(id)
     const showLimitSource = style.visible && !style.limitSourceHidden
     const source = this.limitSources.get(id)
@@ -3062,8 +3181,9 @@ export class Viewer {
     p.group.visible = style.visible
     const [mesh0] = p.group.children as THREE.Mesh[]
     ;(mesh0.material as THREE.MeshStandardMaterial).color.copy(c)
-    p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? 'vivid' : (style.hidden?.colormap ?? 'viridis')]
-    p.grid.uValueLog.value = style.hidden?.log ? 1 : 0
+    p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? 'vivid' : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
+    // 曲率の色は 0 を中心に等間隔（表示していない座標の対数の目盛りは使わない）
+    p.grid.uValueLog.value = style.hidden?.log && !p.diverging ? 1 : 0
     if (p.volume) applyVolumeStyle(p.volume.u, style.hidden, c, style.opacity)
     const opacity = Math.min(1, Math.max(0, style.opacity))
     // 境目の線・流線を塗る。列ベクトルと固有ベクトルの軸は矢じりと同じ不透明度にする。
@@ -3137,6 +3257,8 @@ export class Viewer {
     this.clearRotationTrail(id)
     this.setLimitSource(id)
     this.setHoles(id, { holes: undefined } as MeshData)
+    this.setExtras(id)
+    this.setGeodesics(id)
     this.setPoi(id, undefined)
     this.curvePts.delete(id)
     if (this.pickFor === id) this.showPick(null)

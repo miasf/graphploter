@@ -8,7 +8,7 @@ const LAYOUT = new RegExp([
   String.raw`(?<boundary>\\(?:begin|end))\s*\{(?<env>(?:align|eqnarray|flalign|gather|multline)\*?)\}`,
   String.raw`(?<alignat>\\begin)\s*\{(?:alignat\*?|alignedat)\}\s*\{\d+\}|(?<endAlignat>\\end)\s*\{(?:alignat\*?|alignedat)\}`,
   String.raw`(?<row>\\\\)\*?(?:\s*\[\s*[+-]?(?:\d+(?:\.\d*)?|\.\d+)\s*(?:pt|mm|cm|in|em|ex|mu|pc|bp|dd|cc|sp)\s*\])?`,
-  String.raw`(?<decoration>\\(?:tag\*?|label)\s*\{(?:[^{}\\]|\\.)*\}|\\(?:notag|nonumber|displaystyle|textstyle|scriptstyle|scriptscriptstyle|allowbreak)(?![a-zA-Z]))`,
+  String.raw`(?<decoration>\\(?:tag\*?|label)\s*\{(?:[^{}\\]|\\.)*\}|\\(?:notag|nonumber|allowbreak)(?![a-zA-Z]))`,
   String.raw`\\(?:[a-zA-Z]+|[^a-zA-Z])`,
 ].join('|'), 'g')
 

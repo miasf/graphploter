@@ -155,7 +155,7 @@ fn real_fn1(f: Func) -> bool {
 
 /// 実数だけの計算で扱える2引数の関数か
 fn real_fn2(f: Func) -> bool {
-    matches!(f, Func::Min | Func::Max | Func::Mod)
+    matches!(f, Func::Min | Func::Max | Func::Mod | Func::Guard)
 }
 
 /// 計算の結果の受け取り先。CHUNK ごとに、結果ごとの値の列を受け取る
@@ -407,6 +407,8 @@ impl Code {
                 Op::Call2(f, a, b) => match f {
                     Func::Min => iv::min(r(*a), r(*b))?,
                     Func::Max => iv::max(r(*a), r(*b))?,
+                    // 描かない点（NaN）は、値の範囲の外として扱う（値の範囲は v のもの）
+                    Func::Guard => r(*a),
                     // mod は値が飛ぶ所が多いので、最初は扱わない
                     _ => return None,
                 },
@@ -568,6 +570,8 @@ impl Code {
                     Func::Min => dec_of(iv::min(r(*a), r(*b)), Dec::Com, Dec::Dac),
                     Func::Max => dec_of(iv::max(r(*a), r(*b)), Dec::Com, Dec::Dac),
                     Func::Mod => dec_mod(r(*a), r(*b)),
+                    // 余裕が確かに 0 以上なら v、そうでなければ、描かない点があるかもしれない
+                    Func::Guard => if r(*b).lo >= 0.0 { D::new(r(*a), Dec::Com) } else { D::entire(Dec::Trv) },
                     _ => D::entire(Dec::Trv),
                 },
                 // 場合分けなど: 値の範囲は言えない
@@ -707,6 +711,7 @@ impl Code {
                 Op::Call2(f, a, b) => match f {
                     Func::Min => map2!(*a, *b, |x: f64, y: f64| if y < x { y } else { x }),
                     Func::Max => map2!(*a, *b, |x: f64, y: f64| if y > x { y } else { x }),
+                    Func::Guard => map2!(*a, *b, |v: f64, m: f64| if m >= 0.0 { v } else { f64::NAN }),
                     Func::Mod => map2!(*a, *b, |x: f64, y: f64| x - y * (x / y).floor()),
                     _ => return false,
                 },
@@ -870,6 +875,11 @@ impl Program {
             .collect()
     }
 
+    /// 段差の元ごとに、`round` か（半整数で飛ぶ）
+    pub fn branch_round_sites(&self) -> Vec<bool> {
+        self.branch_site_ops().iter().map(|&i| matches!(self.code.ops[i], Op::Call1(Func::Round, _))).collect()
+    }
+
     /// 段差の元の数（[`Program::eval_branches`]・[`Program::frozen`] で使う）。実数だけで計算できない式では 0
     pub fn branch_sites(&self) -> usize {
         self.branch_site_ops().len()
@@ -1023,6 +1033,8 @@ impl Compiler<'_> {
             Expr::Num(n) => self.b.push(Op::Const(C::new(*n, 0.0))),
             Expr::Const(c) => self.b.push(Op::Const(match c {
                 Constant::Pi => C::new(PI, 0.0),
+                Constant::EulerGamma => C::new(0.577_215_664_901_532_9, 0.0),
+                Constant::Catalan => C::new(0.915_965_594_177_219, 0.0),
                 Constant::E => C::new(E, 0.0),
                 Constant::I => C::new(0.0, 1.0),
             })),
@@ -1152,7 +1164,7 @@ fn binop(o: BinOp, a: C, b: C) -> C {
 /// 複素数の割り算。ふつうは (ac + bd + i(bc − ad)) / (c² + d²) のまま（今までと同じ値）。
 /// 割る数の絶対値が 10¹⁵⁴ ほどを超えると c² + d² が桁あふれして、答えが有限なのに 0 や NaN になる
 /// （gamma(160) / gamma(159) が「実数の値になりません」になっていた）ので、そのときだけ Smith の方法で計算し直す
-fn div(a: C, b: C) -> C {
+pub(crate) fn div(a: C, b: C) -> C {
     let q = a / b;
     if q.re.is_finite() && q.im.is_finite() && q != C::new(0.0, 0.0) {
         return q;

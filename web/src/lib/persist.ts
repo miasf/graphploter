@@ -3,6 +3,7 @@
 // - 「共有リンク」: 状態を圧縮して URL の # の後ろに入れる（サーバーは使わない）。開くと、一覧に新しいグラフとして入る
 
 import { importGraph, lastGraphId, loadGraph, migrate, newId, setCurrent } from './library'
+import type { RiemannMethod } from './latex'
 import type { ComplexMode, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
 
 /** 保存する式1つ分（計算結果などは保存しない） */
@@ -27,6 +28,8 @@ export interface SavedItem {
   walls?: boolean
   /** ベクトル場の矢印の設定（古い保存データには無い） */
   field?: { count?: number; unit?: boolean }
+  /** 常微分方程式の初期値と初期時刻（LaTeX。初期時刻は #131 から。古い保存データには無い） */
+  ode?: { init: string[]; t0?: string }
   /** 回転のグループの番号（無ければこの式だけの回転。ただし rotOwn の無い古い保存データでは全体の回転） */
   rotGroup?: number
   /** この式だけの回転角と中心（古い保存データには無い） */
@@ -36,6 +39,10 @@ export interface SavedItem {
   layers?: number
   /** 媒介変数が3つ以上の図形を辺だけで描くか（古い保存データには無い。無ければ面） */
   edges?: boolean
+  /** 曲率の色分け（古い保存データには無い。無ければしない） */
+  curvature?: 'gauss' | 'mean'
+  /** 曲面の上の測地線の欄（LaTeX。古い保存データには無い。無ければ描かない） */
+  geodesic?: { start: string[]; theta: string; length: string }
   /** 描画の方法（古い保存データには無い。無ければ自動） */
   render?: 'auto' | 'mesh' | 'gpu'
   /** 入っているフォルダの番号（古い保存データには無い） */
@@ -44,6 +51,14 @@ export interface SavedItem {
   coordSys?: number
   /** 自動の座標系（極座標など）の角度の範囲（書き換えたものだけ） */
   angleRanges?: Record<string, [string, string]>
+  /** 定積分の近似の方法と分割数（古い保存データには無い。無ければ近似しない） */
+  riemann?: { method: RiemannMethod; n: number }
+  /** 積分の図の進み具合（0〜1。図を出していて 1 より小さいときだけ。無ければ 1） */
+  integralProgress?: number
+  /** 積分の図を出すために、図のほうで非表示にした式か（図を消したら表示に戻す。古い保存データには無い） */
+  integralAutoHidden?: boolean
+  /** 線積分の図を、図形（幕）の代わりに値の色で塗った曲線で描くか（古い保存データには無い。無ければ図形） */
+  integralColor?: boolean
 }
 
 /** 保存する状態全体 */
@@ -83,6 +98,8 @@ export interface SavedState {
   controlMode?: 'A' | 'B'
   /** 式の回転の標準が「この式だけ」になった後の保存データか（古いものは、グループに入っていない式が全体の回転） */
   rotOwn?: boolean
+  /** 常微分方程式の初期時刻の欄ができた後の保存データか（#131。古いものは、欄が空なら前の規則で初期時刻を決める） */
+  odeT0?: boolean
 }
 
 const HASH_PREFIX = '#s='
@@ -116,13 +133,26 @@ export function isState(x: unknown): x is SavedState {
   if (!ok) return false
   // 壊れた・別の版の保存データ（共有リンクは外から来る）でも、画面が壊れたままにならないようにする:
   // LaTeX の無い式は捨て、null の項目は「無い」にする（null のままだと、式の既定の設定を上書きしてしまう）
+  const kept = s.items.map((it) => !!it && typeof it === 'object' && typeof it.latex === 'string')
+  // 積分を描いている式の番号は、捨てた式の分だけ詰めて、同じ式を指すようにする（#209）
+  const newIndex = kept.map((_, k) => kept.slice(0, k).filter(Boolean).length)
   s.items = s.items
-    .filter((it) => !!it && typeof it === 'object' && typeof it.latex === 'string')
+    .filter((_, k) => kept[k])
     .map((it) => Object.fromEntries(Object.entries(it).filter(([, v]) => v !== null)) as unknown as SavedItem)
-  // 古い保存データでは、座標の範囲が数値 [最小, 最大] だった。式（文字列）にそろえる
-  if (Array.isArray(s.space.ranges)) {
-    s.space.ranges = s.space.ranges.map((r) => (Array.isArray(r) ? [String(r[0]), String(r[1])] : null))
+  if (Array.isArray(s.integralsShown)) {
+    s.integralsShown = s.integralsShown.flatMap((k) => (Number.isInteger(k) && kept[k] ? [newIndex[k]] : []))
+  } else delete s.integralsShown
+  // 設定の一部が壊れていても、式は開く: 形の違うものは「無い」（既定の値）にする
+  if (typeof s.title !== 'string') delete s.title
+  for (const key of ['groups', 'folders', 'coordSystems', 'regionsShown'] as const) {
+    if (key in s && !Array.isArray(s[key])) delete s[key]
   }
+  if ('regions' in s && (typeof s.regions !== 'object' || s.regions === null || Array.isArray(s.regions))) delete s.regions
+  // 座標の範囲: 古い保存データでは数値 [最小, 最大] だった。式（文字列）にそろえる。2 つそろっていないものは「範囲なし」
+  if (Array.isArray(s.space.ranges)) {
+    const end = (v: unknown) => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))
+    s.space.ranges = s.space.ranges.map((r) => (Array.isArray(r) && r.length === 2 && r.every(end) ? [String(r[0]), String(r[1])] : null))
+  } else if ('ranges' in s.space) delete (s.space as Partial<Space>).ranges
   return true
 }
 

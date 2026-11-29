@@ -98,6 +98,8 @@ export interface PlotStyle {
   hidden?: HiddenStyle
   /** 描画の方法（無ければ自動） */
   render?: RenderMode
+  /** 積分の図の値の色（0 を中心にした符号付きの色 signed・等値線で塗る） */
+  valueColor?: boolean
 }
 
 /** 媒介変数の範囲。媒介変数の名前（t, u, v, t1, …）→ [最小, 最大]（入力欄の LaTeX のまま。2π などの式も書ける） */
@@ -264,6 +266,14 @@ export interface PlotItem extends PlotStyle {
   integralRole?: 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann'
   /** 積分を描くための行: 進み具合のスライダーで動かす積分の変数（無ければスライダーを出さない） */
   auxSweep?: string
+  /** 積分を描くための行: 曲面・曲線を被積分関数の値の色で塗る（式 {(x, y, z, 値) | 条件} の最後の成分は色。PLOT_VALUE_COLOR で描く） */
+  valueColor?: boolean
+  /** 積分を描くための行: 線積分で、図形（幕）と値の色を選べる */
+  auxColorChoice?: boolean
+  /** 積分を描くための行: 値の色の範囲 ±q の q（計算エンジンが返した色の範囲。式の下の色の帯の目盛り） */
+  auxColorScale?: number
+  /** 積分の式（元の式）: 線積分を、図形（幕）の代わりに値の色で塗った曲線で描く（無ければ図形） */
+  integralColor?: boolean
   /** 積分の式（元の式）の、図の進み具合（0〜1。積分の範囲を下の端から途中までにする。無ければ 1）。保存しない */
   integralProgress?: number
   /** 積分の式（元の式）の、定積分の近似の図（リーマン和・台形則・シンプソン則と分割数 n）。無ければ描かない。保存しない */
@@ -288,9 +298,16 @@ export interface PlotItem extends PlotStyle {
   /** ベクトル場の矢印（計画 M8）: 各軸の数（無ければ 3D で 9、2D で 18）と、長さをそろえるか。古い保存データには無い */
   field?: { count?: number; unit?: boolean; stream?: number }
   /** 常微分方程式の初期値（計画 M9）: 状態の成分ごとの式（LaTeX。空なら既定: 状態は 1、導関数は 0）。古い保存データには無い */
-  ode?: { init: string[] }
+  ode?: { init: string[]; t0?: string }
   /** 常微分方程式の状態の成分の名前（計算の結果。保存しない） */
   odeStates?: string[]
+  /** 常微分方程式の独立変数の名前（計算の結果。初期時刻の欄の見出し。保存しない） */
+  odeVar?: string
+  /**
+   * 初期時刻の欄が無かった前の保存データから開いた式（#131。保存しない）。初期時刻の欄が空なら前の規則（範囲に 0 があれば 0、
+   * 無ければ範囲の始まり）で解き、解いた初期時刻を欄に入れて、それからは表示範囲を動かしても変わらないようにする
+   */
+  odeLegacy?: boolean
   /** 回転のグループの番号（無ければこの式だけの回転 rotation, center、0 なら全体の回転を使う） */
   rotGroup?: number
   /** この式だけの回転角（rotGroup が無いとき使う。無ければ全部 0） */
@@ -301,6 +318,17 @@ export interface PlotItem extends PlotStyle {
   layers?: number
   /** 媒介変数が3つ以上の図形を、面ではなく辺だけで描くか（無ければ面） */
   edges?: boolean
+  /** 曲面を曲率で色分けするか（計画 N2。無ければしない） */
+  curvature?: CurvatureMode
+  /** 最後の結果で、曲率の色分けを使える図形だったか（計算エンジンが返したもの。保存しない） */
+  curvatureAvailable?: boolean
+  /**
+   * 曲面の上の測地線（計画 N3。無ければ描かない）。start は始点の座標の欄（geodesicVars の順）、theta は向き、length は弧長（どれも LaTeX。
+   * 空欄は既定の値。リスト [a, b] なら何本も描く）
+   */
+  geodesic?: { start: string[]; theta: string; length: string }
+  /** 最後の結果の、測地線の始点の欄の名前（u, v・x, y・x, y, z。使えない図形なら空。保存しない） */
+  geodesicVars?: string[]
   /** 最後の結果で、GPU の描き方を使えたか・使えない理由（計算エンジンが返したもの。保存しない） */
   gpuAvailable?: boolean
   gpuReason?: string
@@ -327,7 +355,46 @@ export interface PlotItem extends PlotStyle {
   /** 数列の項の表。開いている間だけ計算担当から受け取る。 */
   showSequenceTable?: boolean
   sequenceTable?: Float64Array
+  /** 厳密値（厳密値の Worker の結果。計画 docs/plan-exact-core.md の EX5。保存しない） */
+  exact?: ExactState
+  /** 最後に厳密値を頼んだ式・定義・スライダーの値（同じなら頼み直さない。保存しない） */
+  exactKey?: string
 }
+
+/** 厳密値の依頼（計画 docs/plan-exact-core.md の EX5） */
+export interface ExactJob {
+  /** 行の式（計算エンジンの文字列） */
+  source: string
+  /** ほかの行の定義（計算エンジンの文字列。改行で区切る） */
+  defs: string
+  /** スライダーの名前と値（実部, 虚部 の順に並べたもの） */
+  names: string[]
+  values: number[]
+}
+
+/** 厳密値の Worker の返事 */
+export interface ExactReply {
+  id: number
+  /** 0: 見つからない、1: 見つかった、2: 推定、3: 存在しない、4: 照らし合わせで捨てた */
+  status: number
+  latex: string
+  inputLatex: string
+  engine: string
+  approx: number[]
+  digits: string
+  reason: string
+  work: number
+  /** 方程式の行の解（latex は「x = …」の形） */
+  equation?: boolean
+}
+
+/** 行の右下に出す厳密値の状態 */
+export type ExactState =
+  | { kind: 'computing' }
+  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean }
+  | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number] }
+  | { kind: 'notFound'; reason: string }
+  | { kind: 'notExist'; reason: string }
 
 /** 式の下に出す、積分の図の様子（App が作り、ExpressionItem が出す） */
 export interface IntegralViewInfo {
@@ -336,6 +403,10 @@ export interface IntegralViewInfo {
   error?: string
   /** 進み具合のスライダーで動かす変数（無ければスライダーを出さない） */
   sweep?: string
+  /** 線積分: 図形と値の色を選べるなら、今どちらか（true なら値の色）。選べなければ無い */
+  valueColor?: boolean
+  /** 値の色で塗っているなら、色の範囲 ±q の q（色の帯を出す） */
+  colorScale?: number
   /** 進み具合（0〜1） */
   progress: number
   playing: boolean
@@ -451,6 +522,14 @@ export interface MeshData {
   limitPointTarget?: Float32Array
   /** ベクトル場なら true（矢印・流線を、鮮やかな色の対応表 vivid で塗る） */
   vivid?: boolean
+  /** 曲率で色分けしたなら true（0 を中心にした発散型の色の対応表 diverge で塗る。計画 N2） */
+  diverging?: boolean
+  /** 曲率の色分けを使える図形か（式の ⚙ に選ぶ欄を出す） */
+  curvatureAvailable?: boolean
+  /** 測地線の線（点の列、切れ目は NaN。計画 N3）。式の色を暗くした色で描く */
+  geodesic?: Float32Array
+  /** 測地線の始点の欄の名前（使えない図形なら省略） */
+  geodesicVars?: string[]
   /** 同じく、厳密な不等式（`<`・`>`）の境目の線（点線で描く） */
   outlineDashed?: Float32Array
   /** 座標系で移した先 T(q)（頂点ごとに 3 つ。座標系を使う式だけ。無ければ省略）。描画側が移行のスライダーで positions と混ぜる */
@@ -458,6 +537,12 @@ export interface MeshData {
   /** outline・outlineDashed を座標系で移した先 */
   outlineTarget?: Float32Array
   outlineDashedTarget?: Float32Array
+  /**
+   * 添えの線・点（面・領域・曲線と一緒に描く、次元の低い部分。`(x^2+y^2)(z-1)=0` の z 軸、集合の和の点・線、段差の飛ぶ線の上の解）。
+   * 式の色で描き、GPU で画素ごとに描くときも重ねる
+   */
+  extra?: Float32Array
+  extraTarget?: Float32Array
 }
 
 // ---- Web Worker とのやりとり ----
@@ -502,6 +587,10 @@ export interface PlotRequest {
   arrows?: { count: number; unit: boolean; stream: number }
   /** 常微分方程式の初期値（計算エンジン用の式。成分ごと。空なら既定） */
   odeInit?: string[]
+  /** 常微分方程式の初期時刻（計算エンジン用の式。空なら 0）と、前の保存データか（#131） */
+  odeStart?: { src: string; legacy: boolean }
+  /** 測地線の欄（計算エンジン用の式を改行でつないだもの。空の文字列なら描かない。計画 N3） */
+  geodesic?: string
   /**
    * 座標系（計算エンジン用の式。無ければ直交座標）。map は組 (X, Y, Z) の式、ranges は作る範囲 [最小, 最大] × 3（式）、
    * names は座標の名前 3 つ（カンマ区切り。r,theta,phi など。空なら x, y, z だけ）。
@@ -554,6 +643,22 @@ export const PLOT_EDGES = 4
 /** ビット 4: 陽関数の注目する点（極値・零点など）も求める（点を押すと値が出る機能。止まっているときだけ） */
 export const PLOT_POI = 16
 export const PLOT_SEQUENCE_TABLE = 32
+/** ビット 6・7: 曲面をガウス曲率 K・平均曲率 H で色分けする（計画 N2） */
+export const PLOT_CURVATURE_GAUSS = 64
+export const PLOT_CURVATURE_MEAN = 128
+/**
+ * ビット 8: 2 段階の表示の粗い版（App が付ける。計算エンジンには渡さない）。計算担当は、覚えている回す前の形が
+ * この依頼より細かくても捨てない（すぐ後に元の細かさの依頼が来るので、作り直すと無駄になる）
+ */
+export const PLOT_PREVIEW = 256
+/** ビット 9: 像集合 {(x, y, z, f) | 条件} の最後の成分 f を、座標ではなく点の色の値にする（積分の図: 曲面・曲線の上の値の色） */
+export const PLOT_VALUE_COLOR = 512
+/** 曲率の色分け: gauss はガウス曲率 K、mean は平均曲率 H */
+export type CurvatureMode = 'gauss' | 'mean'
+/** 曲率の色分けのビット（無ければ 0） */
+export function curvatureFlag(mode: CurvatureMode | undefined): number {
+  return mode === 'gauss' ? PLOT_CURVATURE_GAUSS : mode === 'mean' ? PLOT_CURVATURE_MEAN : 0
+}
 
 /** 切り口の位置だけが変わったときの依頼: 覚えておいた中身から、ふただけを作り直す */
 export interface CapRequest {
@@ -604,6 +709,9 @@ export type PlotResponse =
       defName: string | null
       /** 常微分方程式なら、状態の成分の名前（初期値の欄の見出し） */
       odeStates?: string[]
+      /** 常微分方程式なら、独立変数の名前と、解いた初期時刻（#131） */
+      odeVar?: string
+      odeT0?: number
       /** 項ごとの [添字, 実部, 虚部, 規則に代入した添字]。初期値の行では最後が NaN。 */
       sequenceTable?: Float64Array
       /** パラメータの定義だったときの名前と値 */

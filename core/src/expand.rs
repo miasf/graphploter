@@ -28,6 +28,7 @@
 
 use crate::eval::Params;
 use crate::parser::{definition_head, parse_system_with, BinOp, Expr, Rel};
+use crate::functions::Func;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
@@ -760,6 +761,10 @@ thread_local! {
     static ODE_INIT: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 常微分方程式の状態の名前（`x`・`y'` など。初期値の欄の見出しに使う）
     static ODE_STATES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 常微分方程式の初期時刻の欄の式（空なら 0）と、初期時刻の欄が無かった前の保存データか（#131。`lib.rs` が入れる）
+    static ODE_START: RefCell<(String, bool)> = const { RefCell::new((String::new(), false)) };
+    /// 解いた常微分方程式の独立変数の名前と初期時刻（説明・見出しに使う。#131）
+    static ODE_SOLVED: RefCell<(String, f64)> = const { RefCell::new((String::new(), f64::NAN)) };
 }
 
 /// 常微分方程式の初期値の欄の式を入れる（[`install`] の後）
@@ -769,6 +774,22 @@ pub fn set_ode_init(v: Vec<String>) {
 
 pub fn ode_init() -> Vec<String> {
     ODE_INIT.with(|x| x.borrow().clone())
+}
+
+pub fn set_ode_start_from((src, legacy): (String, bool)) {
+    ODE_START.with(|x| *x.borrow_mut() = (src, legacy));
+}
+
+pub fn ode_start() -> (String, bool) {
+    ODE_START.with(|x| x.borrow().clone())
+}
+
+pub fn set_ode_solved(var: String, t0: f64) {
+    ODE_SOLVED.with(|x| *x.borrow_mut() = (var, t0));
+}
+
+pub fn ode_solved() -> (String, f64) {
+    ODE_SOLVED.with(|x| x.borrow().clone())
 }
 
 pub fn set_ode_states(v: Vec<String>) {
@@ -880,11 +901,18 @@ pub fn install(defs: Defs) -> Installed {
     KIND.with(|x| *x.borrow_mut() = None);
     ODE_INIT.with(|x| x.borrow_mut().clear());
     ODE_STATES.with(|x| x.borrow_mut().clear());
+    ODE_START.with(|x| *x.borrow_mut() = (String::new(), false));
+    ODE_SOLVED.with(|x| *x.borrow_mut() = (String::new(), f64::NAN));
     Installed(Some(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), Rc::new(defs)))))
 }
 
 fn current() -> Rc<Defs> {
     CURRENT.with(|c| c.borrow().clone())
+}
+
+/// 今の定義の表（厳密値の道 `exact::convert` が、展開の段を通らずに定義を読むため）
+pub(crate) fn current_defs() -> Rc<Defs> {
+    current()
 }
 
 /// 今の定義の名前
@@ -999,6 +1027,13 @@ fn note_param(name: &str) {
     });
 }
 
+/// パラメータを「使った」に数える（測地線の欄など、式の外で使ったもの。値が変わったら計算し直す）
+pub fn note_params(names: &[String]) {
+    for n in names {
+        note_param(n);
+    }
+}
+
 fn note_used(name: &str) {
     USED.with(|u| {
         let mut u = u.borrow_mut();
@@ -1057,6 +1092,8 @@ struct Expander<'a> {
 
 /// 式を展開して、今までの節だけの式にする。新しい節を使っていない式は、そのまま返す
 pub fn expand(e: &Expr, params: &Params) -> Result<Expr, String> {
+    let folded = fold_gamma_ratios(e, params);
+    let e = &folded;
     if !e.has_notation() && !mentions_defs(e) && !nested_tuple(e, true) && !e.uses_var("∗") {
         return Ok(e.clone());
     }
@@ -1229,7 +1266,7 @@ impl<'a> Expander<'a> {
                             if arity != 1 {
                                 return Err(format!("{name} は引数が {arity} 個なので、' ではなく ∂ で微分してください"));
                             }
-                            crate::diff::diff_n(&body, &arg_name(0), *primes as usize)?
+                            crate::diff::diff_n_marked(&body, &arg_name(0), *primes as usize)?
                         } else {
                             body
                         };
@@ -1294,7 +1331,7 @@ impl<'a> Expander<'a> {
                 if let Some(m) = if let [Val::S(v)] = vals.as_slice() { Mat::of(v) } else { None } {
                     use crate::functions::Func;
                     return Ok(Val::S(match f {
-                        Func::Abs if m.cols == 1 => norm(&m.items),
+                        Func::Abs if m.cols == 1 => self.accurate_norm(&m.items),
                         Func::Abs => m.det()?,
                         Func::Re | Func::Im | Func::Conj => {
                             Mat { rows: m.rows, cols: m.cols, items: m.items.iter().map(|c| Expr::Call(*f, vec![c.clone()])).collect() }.into_expr()
@@ -1338,6 +1375,7 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } if op == "ellipsis" => return Err("… はリスト [1, 2, …, 10] の中で使ってください".into()),
             Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),
             Expr::Binder { op, var, args, body } if op == "int" => Val::S(self.integral(var, args, body)?),
+            Expr::Binder { op, var, args, body } if op == "pvint" => Val::S(self.principal_value(var, args, body)?),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => {
                 let (_, report) = self.limit_expression(op, var, args, body, false)?;
                 Val::S(Expr::Num(report.value()?))
@@ -1361,9 +1399,9 @@ impl<'a> Expander<'a> {
                     _ => return Err("微分は d/dx か d²/dx² の形で書いてください".into()),
                 };
                 match self.val(body)? {
-                    Val::S(s) => Val::S(crate::diff::diff_n(&s, var, k)?),
+                    Val::S(s) => Val::S(crate::diff::diff_n_marked(&s, var, k)?),
                     // df/dx（f は引数 1 つの関数）は f'(x)
-                    Val::Fn { arity: 1, body } => Val::S(apply_body(&crate::diff::diff_n(&body, &arg_name(0), k)?, &[Expr::Var(var.clone())])),
+                    Val::Fn { arity: 1, body } => Val::S(apply_body(&crate::diff::diff_n_marked(&body, &arg_name(0), k)?, &[Expr::Var(var.clone())])),
                     Val::Fn { .. } => return Err(fn_as_value_error(body)),
                 }
             }
@@ -1395,8 +1433,11 @@ impl<'a> Expander<'a> {
                     Val::S(s) => s,
                     Val::Fn { arity, body } => field_at_xyz(arity, &body).ok_or_else(|| fn_as_value_error(&args[0]))?,
                 };
+                self.check_kinks_at(&body, &names, &values)?;
                 Val::S(body.substitute(&|v: &str| names.iter().position(|n| n == v).map(|k| values[k].clone())))
             }
+            // 形を指定する命令 `@factor(式)`・`@expand`・`@apart`（文書 8 の SC2）: 今の道では中身そのもの（形は厳密値の道が変える）
+            Expr::Op { op, args } if matches!(op.as_str(), "factor" | "expand" | "apart") && args.len() == 1 => self.val(&args[0])?,
             // テイラー多項式 `@taylor(f, x, a, n)`・`@taylor(f, (x, y), (a, b), n)`
             Expr::Op { op, args } if op == "taylor" => Val::S(self.taylor(args)?),
             Expr::Op { op, args } if op == "compose" => {
@@ -1418,6 +1459,9 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if op == "dim" || op == "rank" => Val::S(Expr::Num(self.dimension(op, args)? as f64)),
             Expr::Op { op, .. } if op == "eig" => {
                 return Err("@eig(A)（固有値・固有空間）は、1 行にそれだけを書いてください（決まった固有値 λ の固有空間は @ker(A − λI)）".into())
+            }
+            Expr::Op { op, .. } if matches!(op.as_str(), "diagonalize" | "jordan" | "gramschmidt") => {
+                return Err(format!("@{op}（対角化・ジョルダン標準形・グラム・シュミット）は、1 行にそれだけを書いてください"))
             }
             Expr::Op { op, .. } if matches!(op.as_str(), "ker" | "im") => {
                 return Err(format!("@{op}(A) は、1 行にそれだけを書いてください（式の中では @dim(@{op}(A)) の形で使えます）"))
@@ -1462,7 +1506,14 @@ impl<'a> Expander<'a> {
                     None => v,
                 },
             },
-            "tr" => self.mat(&args[0], &what)?.trace()?,
+            "tr" => {
+                let m = self.mat(&args[0], &what)?;
+                let diagonal: Vec<Expr> = (0..m.rows.min(m.cols)).map(|k| m.at(k, k).clone()).collect();
+                match (m.rows == m.cols).then(|| self.real_values(&diagonal)).flatten() {
+                    Some(v) => Expr::Num(crate::accurate::sum(&v)),
+                    None => m.trace()?,
+                }
+            }
             "inv" => self.mat(&args[0], &what)?.inverse()?.into_expr(),
             "transpose" => self.mat(&args[0], &what)?.transpose().into_expr(),
             "norm" => {
@@ -1470,14 +1521,17 @@ impl<'a> Expander<'a> {
                 if m.cols != 1 {
                     return Err("@norm にはベクトルを書いてください".into());
                 }
-                norm(&m.items)
+                self.accurate_norm(&m.items)
             }
             _ => {
                 let (u, v) = (self.mat(&args[0], &what)?, self.mat(&args[1], &what)?);
                 if u.cols != 1 || v.cols != 1 {
                     return Err(format!("{what} にはベクトルを 2 つ書いてください"));
                 }
-                let d = linalg::dot(&u.items, &v.items)?;
+                let d = match (u.items.len() == v.items.len()).then(|| self.real_values(&u.items).zip(self.real_values(&v.items))).flatten() {
+                    Some((a, b)) => Expr::Num(crate::accurate::dot(&a, &b)),
+                    None => linalg::dot(&u.items, &v.items)?,
+                };
                 if op == "dot" {
                     d
                 } else {
@@ -1739,12 +1793,45 @@ impl<'a> Expander<'a> {
         let b = |o: BinOp, x: Expr, y: Expr| Expr::Bin(o, Box::new(x), Box::new(y));
         let x = Expr::Var(var.to_string());
         let shifted = |f: &Expr, by: Expr| f.substitute(&|v: &str| (v == var).then(|| b(BinOp::Add, x.clone(), by.clone())));
+        // 多項式 f は、有限のテイラー展開 f(x + s) − f(x) = Σ_{j≥1} f⁽ʲ⁾(x) sʲ / j! で引き算をしない（#205）。
+        // 引き算だと、x に比べて小さい幅（Δ_{10⁻²⁰} x の x = 1）は x + h が x に丸められて 0 になる
+        let taylor = |f: &Expr, by: &Expr| -> Option<Expr> {
+            if !is_polynomial_in(f, var) {
+                return None;
+            }
+            let (mut d, mut sum, mut factorial) = (f.clone(), None::<Expr>, 1.0);
+            for j in 1..=64 {
+                d = crate::diff::diff(&d, var).ok()?;
+                if matches!(d, Expr::Num(v) if v == 0.0) {
+                    return Some(sum.unwrap_or(Expr::Num(0.0)));
+                }
+                factorial *= j as f64;
+                let term = b(BinOp::Div, b(BinOp::Mul, d.clone(), b(BinOp::Pow, by.clone(), Expr::Num(j as f64))), Expr::Num(factorial));
+                sum = Some(match sum {
+                    Some(s) => b(BinOp::Add, s, term),
+                    None => term,
+                });
+            }
+            None
+        };
+        // 多項式でなければ引き算。x + s が丸めで s の半分以上を失う所（幅が x に比べて小さすぎる所）は、値にしない
+        let kept = |by: &Expr, value: Expr| {
+            let moved = b(BinOp::Sub, b(BinOp::Add, x.clone(), by.clone()), x.clone());
+            let ratio = b(BinOp::Div, Expr::Call(Func::Abs, vec![moved]), Expr::Call(Func::Abs, vec![by.clone()]));
+            Expr::Call(Func::Guard, vec![value, b(BinOp::Sub, ratio, Expr::Num(0.5))])
+        };
+        let neg = |e: Expr| Expr::Neg(Box::new(e));
         for _ in 0..k {
             let half = b(BinOp::Div, h.clone(), Expr::Num(2.0));
             f = match op {
-                "fdiff" => b(BinOp::Sub, shifted(&f, h.clone()), f),
-                "bdiff" => b(BinOp::Sub, f.clone(), shifted(&f, Expr::Neg(Box::new(h.clone())))),
-                _ => b(BinOp::Sub, shifted(&f, half.clone()), shifted(&f, Expr::Neg(Box::new(half)))),
+                "fdiff" => taylor(&f, &h).unwrap_or_else(|| kept(&h, b(BinOp::Sub, shifted(&f, h.clone()), f.clone()))),
+                "bdiff" => taylor(&f, &neg(h.clone())).map(neg).unwrap_or_else(|| {
+                    kept(&h, b(BinOp::Sub, f.clone(), shifted(&f, neg(h.clone()))))
+                }),
+                _ => match (taylor(&f, &half), taylor(&f, &neg(half.clone()))) {
+                    (Some(p), Some(m)) => b(BinOp::Sub, p, m),
+                    _ => kept(&half, b(BinOp::Sub, shifted(&f, half.clone()), shifted(&f, neg(half.clone())))),
+                },
             };
             if f.node_count() > MAX_NODES {
                 return Err(format!("{sym} の式が大きくなりすぎます（階数を減らしてください）"));
@@ -1949,6 +2036,10 @@ impl<'a> Expander<'a> {
                 return Err(format!("{sym} の式が大きくなりすぎます（項の数を減らしてください）"));
             }
             terms.push(t);
+        }
+        // 項が全部定数なら、桁を保って計算する（10¹⁶ + 1 − 10¹⁶ を 0 にしない、10²⁰⁰ · 10²⁰⁰ · 10⁻²⁰⁰ を途中であふれさせない。#204）
+        if let Some(values) = self.real_values(&terms[..1]).and_then(|_| self.real_values(&terms)) {
+            return Ok(Expr::Num(if sum { crate::accurate::sum(&values) } else { crate::accurate::product(&values) }));
         }
         Ok(balanced(terms, if sum { BinOp::Add } else { BinOp::Mul }))
     }
@@ -2156,6 +2247,12 @@ impl<'a> Expander<'a> {
             }
             _ => return Err("積分の範囲を確かめてください".into()),
         };
+        if self.int_depth == 0 && !has_integral(body) {
+            // いちばん外側の積分は、誤差を見積もれる形にする（計画 stage2b の 2.5 (a)。#113）。
+            // 中に積分がある入れ子は、式が大きくなりすぎる（コンパイルが 10 倍）ので、今までの点の和のまま
+            self.end_checks(var, &lo, &hi, body)?;
+            return self.integral_checked(var, body, &phi, &dphi, s0, s1);
+        }
         // 入れ子の深さごとの点の数（2 区間それぞれ）。3 重積分で被積分関数を 32 × 16 × 8 = 4,096 回計算する
         let (nodes, weights) = gauss_legendre([16, 8, 4][self.int_depth.min(2)]);
         // 区間 [s0, s1] を 2 つに分ける: 幅の半分 h、j 番目の中点 m_j
@@ -2196,6 +2293,129 @@ impl<'a> Expander<'a> {
         Ok(b(BinOp::Mul, half_h, balanced(terms, BinOp::Add)))
     }
 
+    /// 変数の端の積分（いちばん外側）: $s \in [s_0, s_1]$ を $s = s_0 + (s_1 - s_0)\frac{1 - \cos \pi u}{2}$ と置き換えて端に点を集め
+    /// （端の $\frac{1}{\sqrt t}$ がなめらかになる）、$u$ の 8 区間（曲面は 4 区間。両端に向かって幅を半分ずつ）ごとにガウス・クロンロッドの 15 点の和 K と、同じ点の 7 点の和 G を作る。
+    /// $|K - G| > 10^{-5}(1 + |K|)$ の点（振動が速くて点が足りない所）は、値を出さない（NaN。グラフが途切れる）
+    fn integral_checked(&mut self, var: &str, body: &Expr, phi: &Expr, dphi: &Expr, s0: Expr, s1: Expr) -> Result<Expr, String> {
+        use crate::functions::Func;
+        use crate::quad::{WG, WGK, XGK};
+        let num = Expr::Num;
+        let b = |op: BinOp, x: Expr, y: Expr| match op {
+            BinOp::Add => crate::diff::add(x, y),
+            BinOp::Sub => crate::diff::sub(x, y),
+            BinOp::Mul => crate::diff::mul(x, y),
+            BinOp::Div => crate::diff::div(x, y),
+            BinOp::Pow => crate::diff::pow(x, y),
+        };
+        // u の区間: 両端に向かって幅を半分ずつにする（端の近くの山 e^{−t²}・端の特異点を、x が大きくても捉える）。
+        // 曲面（端か中身が座標を 2 つ以上使う）は点の数が多いので 4 区間、曲線は 8 区間
+        let mut used = Vec::new();
+        for e in [body, phi, &s0, &s1] {
+            e.collect_vars(&mut used);
+        }
+        let coords = used.iter().filter(|v| v.as_str() != var && !v.starts_with('#') && !self.params.contains_key(v.as_str())).count();
+        let cuts: &[f64] = if coords >= 2 { &[0.0, 0.125, 0.5, 0.875, 1.0] } else { &[0.0, 0.0625, 0.125, 0.25, 0.5, 0.75, 0.875, 0.9375, 1.0] };
+        let width = b(BinOp::Sub, s1, s0.clone());
+        self.int_depth += 1;
+        let symbolic = self.scalar(body).ok();
+        // u での被積分関数の値 g(u) ds/du
+        let node = |this: &mut Self, u: f64| -> Result<Expr, String> {
+            let q = std::f64::consts::PI * u;
+            let sk = b(BinOp::Add, s0.clone(), b(BinOp::Mul, num(0.5 * (1.0 - q.cos())), width.clone()));
+            let jac_u = b(BinOp::Mul, num(0.5 * std::f64::consts::PI * q.sin()), width.clone());
+            let at_s = |e: &Expr| e.substitute(&|v: &str| (v == "#s").then(|| sk.clone()));
+            let t = at_s(phi);
+            let put = |e: &Expr| e.substitute(&|v: &str| (v == var).then(|| t.clone()));
+            let g = match &symbolic {
+                Some(s) => put(s),
+                None => this.scalar(&put(body))?,
+            };
+            Ok(b(BinOp::Mul, g, b(BinOp::Mul, at_s(dphi), jac_u)))
+        };
+        let mut kronrod = Vec::new();
+        let mut gauss = Vec::new();
+        let mut size = 0;
+        for p in 0..cuts.len() - 1 {
+            let (u0, u1) = (cuts[p], cuts[p + 1]);
+            let (c, h) = (0.5 * (u0 + u1), 0.5 * (u1 - u0));
+            let mid = match node(self, c) {
+                Ok(e) => e,
+                Err(e) => {
+                    self.int_depth -= 1;
+                    return Err(e);
+                }
+            };
+            kronrod.push(b(BinOp::Mul, num(h * WGK[7]), mid.clone()));
+            gauss.push(b(BinOp::Mul, num(h * WG[3]), mid));
+            for j in 0..7 {
+                let pair = match (node(self, c - h * XGK[j]), node(self, c + h * XGK[j])) {
+                    (Ok(l), Ok(r)) => b(BinOp::Add, l, r),
+                    (Err(e), _) | (_, Err(e)) => {
+                        self.int_depth -= 1;
+                        return Err(e);
+                    }
+                };
+                size += pair.node_count();
+                if size > MAX_NODES {
+                    self.int_depth -= 1;
+                    return Err("積分の式が大きくなりすぎます（入れ子を減らしてください）".into());
+                }
+                kronrod.push(b(BinOp::Mul, num(h * WGK[j]), pair.clone()));
+                if j % 2 == 1 {
+                    gauss.push(b(BinOp::Mul, num(h * WG[j / 2]), pair));
+                }
+            }
+        }
+        self.int_depth -= 1;
+        let k = balanced(kronrod, BinOp::Add);
+        let g = balanced(gauss, BinOp::Add);
+        // 余裕 m = 10⁻⁵ (1 + |K|) − |K − G| が 0 以上なら K、そうでなければ NaN（[`Func::Guard`]。場合分け [`Func::Piece`] にすると、
+        // 値が飛ぶ所を探す処理が曲面の全体で動いて、描くのが 70 倍遅くなる。√min(0, m) を足すと、微分が NaN になる）。
+        // |K − G| は 7 点の和の誤差なので、K の誤差はずっと小さい（QUADPACK の見積もり (200 |K − G|)^{1.5} で 10⁻⁴ 程度まで）
+        let margin = b(
+            BinOp::Sub,
+            b(BinOp::Mul, num(1e-5), b(BinOp::Add, num(1.0), Expr::Call(Func::Abs, vec![k.clone()]))),
+            Expr::Call(Func::Abs, vec![b(BinOp::Sub, k.clone(), g)]),
+        );
+        add_note("変数の端の積分は近似です。誤差の見積もりが大きい点（振動が速い所など）は、値を出さずに描きません");
+        Ok(Expr::Call(Func::Guard, vec![k, margin]))
+    }
+
+    /// 変数の端の積分 $\int_a^x f(t)\,dt$ の、数の端 a で発散しないかを先に確かめる（中身が積分の変数とパラメータだけのとき。
+    /// $\int_0^x \frac1t\,dt$ は、どの x でも発散するので描かない。#109）
+    fn end_checks(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<(), String> {
+        use crate::eval::Program;
+        let Ok(g) = self.scalar(body) else { return Ok(()) };
+        let Ok(f) = Program::compile_with(&g, &[var], self.params) else { return Ok(()) };
+        let mut h = |ts: &[f64], out: &mut [f64]| {
+            let mut vals = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
+            f.eval_batch(&[ts], &mut vals);
+            for (o, v) in out.iter_mut().zip(&vals) {
+                *o = crate::eval::as_real(*v);
+            }
+        };
+        for end in [lo, hi] {
+            let Some(a) = self.constant_value(end).filter(|v| v.im == 0.0 && v.re.is_finite()).map(|v| v.re) else { continue };
+            for dir in [1.0, -1.0] {
+                if let Some(t) = crate::quad::end_check(&mut h, a, dir, 1.0) {
+                    return Err(trouble_message(var, t));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// コーシーの主値 $\mathrm{PV}\int_a^b f(t)\,dt = \lim_{\varepsilon \to 0} \left(\int_a^{c - \varepsilon} + \int_{c + \varepsilon}^b\right)$
+    /// （区間の中の特異点 c ごと）。値が定数になる 1 重の積分だけ。端で発散する積分は、主値でも発散する
+    fn principal_value(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        let [lo, hi] = args else { return Err("主値（PV）は、∫_a^b … dt の形の定積分に付けてください".into()) };
+        let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
+        match self.closed_integral_pv(var, &lo, &hi, body, true)? {
+            Some(v) => Ok(Expr::Num(v)),
+            None => Err("主値（PV）は、値が定数になる定積分（端と中身が、積分の変数とパラメータだけの式）だけ計算できます".into()),
+        }
+    }
+
     fn wide_integral_primitive(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<f64> {
         let a = self.constant_value(lo)?;
         let b = self.constant_value(hi)?;
@@ -2224,16 +2444,22 @@ impl<'a> Expander<'a> {
     /// （内側を決まった点の和にすると、内側の誤差がそのまま残る）。定数にならない・計算が多すぎるときは None
     /// （今までの、点の和の式にする道に任せる）
     fn closed_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<f64>, String> {
+        self.closed_integral_pv(var, lo, hi, body, false)
+    }
+
+    /// [`Self::closed_integral`]。`pv` ならコーシーの主値（区間の中の特異点の両側を、等しい距離でまとめて積分する）
+    fn closed_integral_pv(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Result<Option<f64>, String> {
         // 端に ∞ がある積分で誤差が目標に届かないのは、ほとんど発散しているとき（∫₀^∞ 1 dt など）
-        match self.closed_integral_value(var, lo, hi, body) {
-            Some((_, true, true)) => Err("積分が収束しないようです（∞ までの積分が発散する・とても遅く 0 に近づく・範囲の中に中身が定義されない所がある）".to_string()),
-            Some((v, _, _)) => Ok(Some(v)),
+        match self.closed_integral_value(var, lo, hi, body, pv) {
+            Some(Err(e)) => Err(e),
+            Some(Ok((_, true, true))) => Err("積分が収束しないようです（∞ までの積分が発散する・とても遅く 0 に近づく・範囲の中に中身が定義されない所がある）".to_string()),
+            Some(Ok((v, _, _))) => Ok(Some(v)),
             None => Ok(None),
         }
     }
 
-    /// [`Self::closed_integral`] の本体。(値, 誤差が目標に届かなかったか, 端に ∞ があるか)
-    fn closed_integral_value(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Option<(f64, bool, bool)> {
+    /// [`Self::closed_integral`] の本体。(値, 誤差が目標に届かなかったか, 端に ∞ があるか)。値を出せない理由が分かれば Err
+    fn closed_integral_value(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Option<Result<(f64, bool, bool), String>> {
         use crate::eval::Program;
         let mut levels: Vec<(String, Expr, Expr)> = vec![(var.to_string(), lo.clone(), hi.clone())];
         let mut inner = body;
@@ -2264,7 +2490,8 @@ impl<'a> Expander<'a> {
         self.int_depth += levels.len();
         let g = self.scalar(inner);
         self.int_depth -= levels.len();
-        let f = Program::compile_with(&g.ok()?, &names, self.params).ok()?;
+        let g = g.ok()?;
+        let f = Program::compile_with(&g, &names, self.params).ok()?;
         // パラメータを使っていれば、スライダーが動いたら計算し直す
         USED_PARAMS.with(|u| {
             let mut u = u.borrow_mut();
@@ -2277,23 +2504,71 @@ impl<'a> Expander<'a> {
         });
         let limit_sample = self.limit_sample_depth > 0;
         let budget = crate::quad::Budget::new(if limit_sample { 24_000 } else { CLOSED_BUDGET });
-        let v = nested_integral(&bounds, &f, 0, [0.0; 3], &budget, limit_sample);
         let infinite = bounds.iter().any(|(a, b)| matches!(a, Bound::Inf(_)) || matches!(b, Bound::Inf(_)));
+        let v = if levels.len() == 1 && !limit_sample {
+            // 1 重の積分: 式から分かる特異点・境目で区間を分け、端ごとに発散しないかを確かめる（計画 stage2b の 2.1・2.2）
+            let at = |b: &Bound| match b {
+                Bound::Inf(v) => *v,
+                Bound::Prog(p) => {
+                    let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+                    p.eval_batch(&[], &mut out);
+                    crate::eval::as_real(out[0])
+                }
+            };
+            let (a, b) = (at(&bounds[0].0), at(&bounds[0].1));
+            // 多項式なら有理数で正確に（被積分関数の値そのものが丸めで 1 や t を失う (t + 10¹⁶) − 10¹⁶ など。#204）
+            if !pv && a.is_finite() && b.is_finite() {
+                if let Some(v) = crate::groebner::polynomial_integral(&g, var, self.params, a, b) {
+                    return Some(Ok((v, false, false)));
+                }
+            }
+            let found = crate::breakpoints::find(&g, var, self.params, a, b);
+            if found.too_many_singular {
+                return Some(Err(trouble_message(var, crate::quad::Trouble::TooManyPoints)));
+            }
+            let mut h = |ts: &[f64], out: &mut [f64]| {
+                let mut vals = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
+                f.eval_batch(&[ts], &mut vals);
+                for (o, v) in out.iter_mut().zip(&vals) {
+                    *o = crate::eval::as_real(*v);
+                }
+            };
+            let tol = crate::quad::Tol { rel: 1e-10, panels: 20_000, ends: false };
+            match crate::quad::integrate_split(&mut h, a, b, &found.points, pv, tol, &budget) {
+                Ok(_) if budget.exhausted() => {
+                    // 今までの点の和の式に戻すと、意味の無い数になることがある（端の近くで激しく振動する関数など）
+                    return Some(Err("計算の回数の上限に届いたので、積分の値を確かめられません（中身が激しく振動する・発散しうる所が多いなど）".into()));
+                }
+                Ok(v) => v,
+                Err(t) => return Some(Err(trouble_message(var, t))),
+            }
+        } else {
+            if pv {
+                return Some(Err("主値（PV）は、1 重の定積分だけ計算できます".into()));
+            }
+            nested_integral(&bounds, &f, 0, [0.0; 3], &budget, limit_sample)
+        };
         if limit_sample && (budget.exhausted() || budget.rough.get() || !v.is_finite()) {
-            return Some((f64::NAN, true, infinite));
+            return Some(Ok((f64::NAN, true, infinite)));
+        }
+        if budget.nondecay.get() {
+            return Some(Err("振動が小さくならないので、積分は収束しません（上の端までの積分が振動し続けて、極限がありません）".into()));
+        }
+        if budget.slowdecay.get() {
+            return Some(Err("振動の小さくなり方が遅すぎて、積分が収束するかを確かめられません。収束する場合もありますが、数値では確かめられないので値を出しません".into()));
         }
         if budget.exhausted() {
             return None;
         }
         if !v.is_finite() {
             // 端に ∞ があって有限の値にならない: 発散している（今までの点の和にすると、意味の無い数になる）
-            return infinite.then_some((v, true, true));
+            return infinite.then_some(Ok((v, true, true)));
         }
         let rough = budget.rough.get();
         if rough {
             add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
         }
-        Some((v, rough, infinite))
+        Some(Ok((v, rough, infinite)))
     }
 
     /// 添字つきの最大・最小 $\max_{t \in [a, b]} g(t)$（計画 M12）: 範囲を 64 等分した 65 点での値の max・min（近似）
@@ -3582,10 +3857,21 @@ impl<'a> Expander<'a> {
             return Err("テイラー展開できるのは、値が数になる式です（ベクトル・リストは成分ごとに書いてください）".into());
         }
         // 1 変数で中心が数なら、べき級数の計算で係数を直接求める（記号微分で 20 階まで微分すると式が大きくなりすぎる。[`crate::series`]）
+        let center_values: Option<Vec<f64>> = centers.iter().map(|c| self.constant_value(c).filter(|c| c.im == 0.0).map(|c| c.re)).collect();
+        let name_refs: Vec<&str> = names.iter().map(|v| v.as_str()).collect();
+        // 展開点での値と、まわりからの極限（#116）。展開する変数のほかに文字が残る式（sin(x y) の x についての展開）は確かめない
+        let check = |e: &Expr| center_values.as_ref().and_then(|cv| point_check(e, &name_refs, cv, self.params));
         if k == 1 {
             if let Some(a) = self.constant_value(&centers[0]) {
                 let value = |e: &Expr| self.constant_value(e);
                 if let Some(coefs) = crate::series::taylor(&body, &names[0], a, n, &value) {
+                    // べき級数で求まるのは、展開点で解析的なとき。ただし中心が極に丸めの分だけ近い（tan x の π/2）と、
+                    // 値は有限でも、まわりで発散している
+                    if let (Some((v, near)), Some(cv)) = (check(&body), &center_values) {
+                        if matches!(near, crate::series::Near::Diverges) {
+                            taylor_value(&[0], &names, cv, v, near, n)?;
+                        }
+                    }
                     let real = coefs.iter().all(|c| c.im.abs() <= 1e-12 * c.re.abs().max(1.0)) && a.im == 0.0;
                     let mut terms = Vec::new();
                     for (j, c) in coefs.iter().enumerate() {
@@ -3640,16 +3926,28 @@ impl<'a> Expander<'a> {
             for p in start..indices.len() {
                 let alpha = &indices[p];
                 let fact: f64 = alpha.iter().map(|&a| (1..=a).map(|i| i as f64).product::<f64>()).product();
-                let coef = crate::diff::div(at(&derivs[p]), Expr::Num(fact));
+                // 展開点の値とまわりからの極限で、∂^α f(a) が存在するかを確かめる（#116。|x| の f′(0) を sign(0) = 0 にしない）
+                let checked = match (check(&derivs[p]), &center_values) {
+                    (Some((v, near)), Some(cv)) => Some(taylor_value(alpha, &names, cv, v, near, n)? / fact),
+                    _ => None,
+                };
+                let coef = match checked {
+                    Some(c) => Some(c),
+                    None => self.constant_value(&crate::diff::div(at(&derivs[p]), Expr::Num(fact))),
+                };
                 // 数とパラメータだけの係数は、数にする（式が短くなり、説明にも出せる）
-                let coef = match self.constant_value(&coef) {
+                let coef = match coef {
                     Some(c) if c.im.abs() <= 1e-12 * c.re.abs().max(1.0) => {
                         shown.push((alpha.clone(), num_complex::Complex64::new(c.re, 0.0)));
                         Expr::Num(c.re)
                     }
-                    _ => {
+                    Some(c) => {
                         numeric = false;
-                        coef
+                        crate::diff::add(Expr::Num(c.re), crate::diff::mul(Expr::Num(c.im), Expr::Const(crate::parser::Constant::I)))
+                    }
+                    None => {
+                        numeric = false;
+                        crate::diff::div(at(&derivs[p]), Expr::Num(fact))
                     }
                 };
                 if matches!(coef, Expr::Num(v) if v.abs() < 1e-14) {
@@ -3666,16 +3964,76 @@ impl<'a> Expander<'a> {
             }
         }
         // 中心が数なら、説明に多項式を出す
-        let center_values: Option<Vec<f64>> = centers.iter().map(|c| self.constant_value(c).filter(|c| c.im == 0.0).map(|c| c.re)).collect();
         if let (true, Some(cv)) = (numeric, center_values) {
             add_note(&taylor_text(n, &names, &cv, &shown));
         }
         Ok(balanced(terms, BinOp::Add))
     }
 
+    /// ベクトルの大きさ。成分が全部実数の定数なら、いちばん大きい成分で割ってから求める（#204）
+    fn accurate_norm(&self, items: &[Expr]) -> Expr {
+        match self.real_values(items) {
+            Some(v) => Expr::Num(crate::accurate::norm(&v)),
+            None => norm(items),
+        }
+    }
+
+    /// 式が全部、実数の定数（数とパラメータだけ）なら、その値の並び（#204。桁を保って和・積・内積を求めるため）
+    fn real_values(&self, items: &[Expr]) -> Option<Vec<f64>> {
+        items
+            .iter()
+            .map(|e| self.constant_value(e).filter(|c| c.im == 0.0).map(|c| c.re))
+            .collect()
+    }
+
     /// 数とパラメータだけの式の値（変数を含めば None）。使ったパラメータを覚える
     fn constant_value(&self, e: &Expr) -> Option<num_complex::Complex64> {
         self.numeric_value(e).filter(|v| v.re.is_finite() && v.im.is_finite())
+    }
+
+    /// 導関数の折れ目の印（`diff.rs` の `kink`。余裕 |s| の Guard）がある式を、s = 0 の点で値にするとき（#205）:
+    /// 式に入れた値は片側の値（$\frac{d}{dx}|x|$ の原点で sign(0) = 0）なので、左右の極限をくらべ、違えば導関数は存在しない。
+    /// 点が数でなければ（スライダーを使う式など）調べない
+    fn check_kinks_at(&self, body: &Expr, names: &[String], values: &[Expr]) -> Result<(), String> {
+        let kinks = std::cell::RefCell::new(Vec::new());
+        let _ = body.rewrite(&|node| {
+            if let Expr::Call(Func::Guard, args) = node {
+                if let [_, Expr::Call(Func::Abs, s)] = args.as_slice() {
+                    kinks.borrow_mut().push(s[0].clone());
+                }
+            }
+            None
+        });
+        let kinks = kinks.into_inner();
+        if kinks.is_empty() {
+            return Ok(());
+        }
+        let Some(at) = values.iter().map(|v| self.numeric_value(v).filter(|c| c.im == 0.0).map(|c| c.re)).collect::<Option<Vec<f64>>>() else {
+            return Ok(());
+        };
+        let name_refs: Vec<&str> = names.iter().map(String::as_str).collect();
+        let on_kink = kinks.iter().any(|s| {
+            point_check(s, &name_refs, &at, self.params).is_some_and(|(v, _)| v.re == 0.0 && v.im == 0.0)
+        });
+        if !on_kink {
+            return Ok(());
+        }
+        let Some((_, near)) = point_check(body, &name_refs, &at, self.params) else { return Ok(()) };
+        let num = |v: num_complex::Complex64| crate::critical::num_text(v.re);
+        let point = if names.len() == 1 {
+            format!("{} = {}", names[0], crate::critical::num_text(at[0]))
+        } else {
+            format!("({}) = ({})", names.join(", "), at.iter().map(|v| crate::critical::num_text(*v)).collect::<Vec<_>>().join(", "))
+        };
+        match near {
+            crate::series::Near::Jump(l, r) if names.len() == 1 => {
+                Err(format!("{point} は折れ目で、導関数の左の極限 {} と右の極限 {} が違うので、導関数は存在しません", num(l), num(r)))
+            }
+            crate::series::Near::Jump(l, r) => {
+                Err(format!("{point} は折れ目で、導関数の極限が近づく向きによって違う（{} と {}）ので、導関数は存在しません", num(l), num(r)))
+            }
+            _ => Ok(()),
+        }
     }
 
     fn numeric_value(&self, e: &Expr) -> Option<num_complex::Complex64> {
@@ -3871,6 +4229,10 @@ impl<'a> Expander<'a> {
                 return Err(format!("{sym} の式が大きくなりすぎます（項の数を減らしてください）"));
             }
             terms.push(t);
+        }
+        // 項が全部定数なら、桁を保って計算する（10¹⁶ + 1 − 10¹⁶ を 0 にしない、10²⁰⁰ · 10²⁰⁰ · 10⁻²⁰⁰ を途中であふれさせない。#204）
+        if let Some(values) = self.real_values(&terms[..1]).and_then(|_| self.real_values(&terms)) {
+            return Ok(Expr::Num(if sum { crate::accurate::sum(&values) } else { crate::accurate::product(&values) }));
         }
         Ok(balanced(terms, if sum { BinOp::Add } else { BinOp::Mul }))
     }
@@ -4166,6 +4528,52 @@ type RegionPrograms = (Vec<crate::eval::Program>, Vec<(Option<f64>, Option<f64>)
 enum Bound {
     Prog(crate::eval::Program),
     Inf(f64),
+}
+
+/// 式の中に積分（`@int`・`@intset`）があるか
+fn has_integral(e: &Expr) -> bool {
+    match e {
+        Expr::Binder { op, body, args, .. } => op == "int" || has_integral(body) || args.iter().any(has_integral),
+        Expr::Op { op, args } => op == "intset" || args.iter().any(has_integral),
+        Expr::Neg(a) => has_integral(a),
+        Expr::Bin(_, a, b) => has_integral(a) || has_integral(b),
+        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(has_integral),
+        Expr::Apply { args, .. } => args.iter().any(has_integral),
+        _ => false,
+    }
+}
+
+/// 数を短く書く（0.3・1.5708・−2）
+fn short_number(v: f64) -> String {
+    let s = format!("{:.6}", v);
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    let s = if s == "-0" { "0" } else { s };
+    s.replace('-', "−")
+}
+
+/// 端の検査で値を出せないときの、理由の文（計画 stage2b の 2.2。決めたこと 2: 確かめられないときは、そう書く）
+fn trouble_message(var: &str, t: crate::quad::Trouble) -> String {
+    use crate::quad::Trouble;
+    let near = |at: f64| if at == 0.0 { format!("|{var}|") } else if at < 0.0 { format!("|{var} + {}|", short_number(-at)) } else { format!("|{var} − {}|", short_number(at)) };
+    match t {
+        Trouble::Diverges { at, power } => format!(
+            "積分は発散します（{var} = {} の近くで、中身の大きさが {}^({}) のように大きくなる。−1 乗かそれより速く大きくなると、面積は有限になりません）",
+            short_number(at),
+            near(at),
+            short_number((power * 100.0).round() / 100.0)
+        ),
+        Trouble::Unsure { at, oscillating: true, .. } => format!(
+            "積分が収束するかを確かめられません（{var} = {} の近くで、中身が振動しながら大きくなる）。収束する場合もありますが、数値では確かめられないので値を出しません",
+            short_number(at)
+        ),
+        Trouble::Unsure { at, power, .. } => format!(
+            "積分が収束するかを確かめられません（{var} = {} の近くで、中身の大きさが {}^({}) のように大きくなり、−1 乗に近いので収束がとても遅い）。収束する場合もありますが、数値では確かめられないので値を出しません",
+            short_number(at),
+            near(at),
+            short_number((power * 100.0).round() / 100.0)
+        ),
+        Trouble::TooManyPoints => "中身が発散しうる点（分母が 0 になる所など）が多すぎて、積分を計算できません（区間を短くしてください）".into(),
+    }
 }
 
 fn nested_integral(bounds: &[(Bound, Bound)], f: &crate::eval::Program, i: usize, p: [f64; 3], budget: &crate::quad::Budget, wide: bool) -> f64 {
@@ -4500,6 +4908,157 @@ fn superscript(n: usize) -> String {
         return String::new();
     }
     n.to_string().chars().map(|c| "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().nth(c.to_digit(10).unwrap() as usize).unwrap()).collect()
+}
+
+/// Γ(a)/Γ(b)（a, b が数だけの式。172!/171! など）を [`gamma_ratio`] の値にする（#204）。
+/// どちらの Γ もあふれても比は有限。整数の階乗の比は正確に（5!/3! = 20）
+fn fold_gamma_ratios(e: &Expr, params: &Params) -> Expr {
+    use crate::functions::Func;
+    // 数だけの式に限る（パラメータを使う比を数に畳むと、使ったパラメータが分からなくなり、スライダーを動かしても描き直されない）
+    let _ = params;
+    let none = Params::new();
+    let value = |x: &Expr| -> Option<f64> {
+        let p = crate::eval::Program::compile_with(x, &[], &none).ok()?;
+        let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut out);
+        (out[0].im == 0.0).then_some(out[0].re)
+    };
+    e.rewrite(&|n| match n {
+        Expr::Bin(BinOp::Div, a, b) => match (&**a, &**b) {
+            (Expr::Call(Func::Gamma, x), Expr::Call(Func::Gamma, y)) if x.len() == 1 && y.len() == 1 => {
+                gamma_ratio(value(&x[0])?, value(&y[0])?).map(Expr::Num)
+            }
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+/// Γ(p)/Γ(q)（p, q > 0）。p − q が 0〜1000 の整数なら q (q + 1) ⋯ (p − 1) を桁を保って掛け（5!/3! = 20 ちょうど）、
+/// そうでなければ exp(ln Γ(p) − ln Γ(q))。整数でなく、どちらの Γ もあふれない（171 未満）なら None（今までどおり割る）
+fn gamma_ratio(p: f64, q: f64) -> Option<f64> {
+    let d = p - q;
+    let integers = p == p.round() && q == q.round();
+    if !(p.is_finite() && q.is_finite()) || (p < 171.0 && q < 171.0 && !integers) || p <= 0.0 || q <= 0.0 {
+        return None;
+    }
+    if d == d.round() && d.abs() <= 1000.0 {
+        let factors: Vec<f64> = (0..d.abs() as usize).map(|k| q.min(p) + k as f64).collect();
+        let prod = crate::accurate::product(&factors);
+        return Some(if d >= 0.0 { prod } else { 1.0 / prod });
+    }
+    let lg = |v: f64| crate::special::log_gamma(num_complex::Complex64::new(v, 0.0)).re;
+    Some((lg(p) - lg(q)).exp())
+}
+
+/// 式 e の、点 `at`（変数 `names`）での値と、まわりからの極限。変数とパラメータのほかに文字が残れば None
+/// var の多項式か（係数は var を含まない式でよい。累乗は 0 以上の整数の定数だけ）
+fn is_polynomial_in(e: &Expr, var: &str) -> bool {
+    if !e.uses_var(var) {
+        return true;
+    }
+    match e {
+        Expr::Var(_) => true,
+        Expr::Neg(a) => is_polynomial_in(a, var),
+        Expr::Bin(BinOp::Add | BinOp::Sub | BinOp::Mul, a, b) => is_polynomial_in(a, var) && is_polynomial_in(b, var),
+        Expr::Bin(BinOp::Div, a, b) => is_polynomial_in(a, var) && !b.uses_var(var),
+        Expr::Bin(BinOp::Pow, a, b) => {
+            matches!(**b, Expr::Num(n) if n >= 0.0 && n.fract() == 0.0 && n <= 64.0) && is_polynomial_in(a, var)
+        }
+        _ => false,
+    }
+}
+
+fn point_check(e: &Expr, names: &[&str], at: &[f64], params: &Params) -> Option<(num_complex::Complex64, crate::series::Near)> {
+    let prog = crate::eval::Program::compile_with(e, names, params).ok()?;
+    let cols: Vec<[f64; 1]> = at.iter().map(|v| [*v]).collect();
+    let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+    let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+    prog.eval_batch(&inputs, &mut out);
+    Some((out[0], crate::series::near(&prog, at)))
+}
+
+/// テイラー多項式の、展開点 $\mathbf a$ での $\partial^\alpha f$ の値（#116）。`value` は記号微分した式に $\mathbf a$ を入れた値、
+/// `near` はまわりからの極限。
+/// - 0 階: $f(\mathbf a)$ が数でなければ作れない。1 次以上なら $f$ が $\mathbf a$ で連続（極限 = 値）であること
+/// - 1 階以上: 極限があること。値は極限（1 つ下の導関数が連続で、導関数に極限があれば、導関数の値はその極限。
+///   1 点だけ値を決めた場合分け `{1, x = 0; sin(x)/x}` を記号微分すると、決めた枝の導関数 0 が入るので、値でなく極限を使う）。
+///   極限が無ければ（左右で違う・発散する）、その階の導関数は存在しない
+fn taylor_value(
+    alpha: &[usize],
+    names: &[String],
+    a: &[f64],
+    value: num_complex::Complex64,
+    near: crate::series::Near,
+    n: usize,
+) -> Result<num_complex::Complex64, String> {
+    use crate::series::Near;
+    let num = |v: num_complex::Complex64| {
+        if v.im.abs() <= 1e-12 * v.re.abs().max(1.0) {
+            crate::critical::num_text(v.re)
+        } else {
+            format!("{} {} {}i", crate::critical::num_text(v.re), if v.im < 0.0 { "−" } else { "+" }, crate::critical::num_text(v.im.abs()))
+        }
+    };
+    let at = if names.len() == 1 {
+        format!("{} = {}", names[0], crate::critical::num_text(a[0]))
+    } else {
+        format!("({}) = ({})", names.join(", "), a.iter().map(|v| crate::critical::num_text(*v)).collect::<Vec<_>>().join(", "))
+    };
+    let degree: usize = alpha.iter().sum();
+    let name = if names.len() == 1 {
+        match degree {
+            0 => "f".to_string(),
+            1 => "f′".to_string(),
+            2 => "f″".to_string(),
+            3 => "f‴".to_string(),
+            d => format!("f⁽{}⁾", superscript(d)),
+        }
+    } else if degree == 0 {
+        "f".to_string()
+    } else {
+        let den: String = alpha.iter().zip(names).filter(|(a, _)| **a > 0).map(|(a, v)| format!("∂{v}{}", if *a > 1 { superscript(*a) } else { String::new() })).collect();
+        format!("∂{}f/{den}", if degree > 1 { superscript(degree) } else { String::new() })
+    };
+    let finite = |v: num_complex::Complex64| v.re.is_finite() && v.im.is_finite();
+    let fails_from = |d: usize| {
+        if d == 0 {
+            "テイラー多項式は作れません".to_string()
+        } else {
+            format!("{d} 次以上のテイラー多項式は作れません（{} 次までなら作れます）", d - 1)
+        }
+    };
+    // 「{at} で {name} …ので」の …
+    let why = |near: Near, name: &str| match near {
+        Near::Jump(l, r) if names.len() == 1 => format!("{at} で {name} の左の極限 {} と右の極限 {} が違う", num(l), num(r)),
+        Near::Jump(l, r) => format!("{at} で {name} の極限が、近づく向きによって違う（{} と {}）", num(l), num(r)),
+        Near::Diverges => format!("{at} に近づくと {name} が発散する"),
+        _ => format!("{at} で {name} の極限が求まらない（振動する・片側で値が無いなど）"),
+    };
+    if degree == 0 {
+        if !finite(value) {
+            let hint = match near {
+                Near::Limit(l, _) => format!("。{at} に近づくときの極限は {} なので、場合分けで値を決めれば展開できます", num(l)),
+                _ => String::new(),
+            };
+            return Err(format!("{at} で f の値がありません（∞ や未定義）。テイラー多項式は、展開点で値のある関数で作ります{hint}"));
+        }
+        if n == 0 {
+            return Ok(value);
+        }
+        return match near {
+            Near::Limit(l, err) if (l - value).norm() <= 10.0 * err + 1e-12 * l.norm() => Ok(value),
+            Near::Limit(l, _) => Err(format!("{at} で f が連続でない（値 {}、極限 {}）ので、{}", num(value), num(l), fails_from(1))),
+            near => Err(format!("{}ので f は連続でなく、{}", why(near, "f"), fails_from(1))),
+        };
+    }
+    match near {
+        Near::Limit(l, err) if finite(value) && (l - value).norm() <= 10.0 * err + 1e-12 * l.norm() => Ok(value),
+        Near::Limit(l, _) => Ok(l),
+        Near::Unknown if !finite(value) => Err(format!("{at} のまわりで {name} の値を計算できないので、{}", fails_from(degree))),
+        Near::Unknown => Err(format!("{}ので、{name} が存在するかを確かめられません。{}", why(near, &name), fails_from(degree))),
+        near => Err(format!("{}ので、{name} は存在しません。{}", why(near, &name), fails_from(degree))),
+    }
 }
 
 /// 説明に出すテイラー多項式（`T₃(x) = x − x³/6`、`T₂(x, y) = 1 + (x − 1) + …`）

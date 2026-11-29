@@ -2,17 +2,18 @@
   // アプリの画面全体。左に式の一覧、右に3D表示。
   import { onMount, tick } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, latexToText, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
+  import { requestExact } from './lib/exactClient'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
-  import { loadInitial, shareUrl, type SavedState } from './lib/persist'
+  import { loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import {
-    UNTITLED, deleteGraph, duplicateGraph, isEmptyState, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
+    UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
-  import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, snapToStep } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, snapToStep } from './lib/params'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
   import { SAMPLE_GROUPS, type Sample, type SampleView } from './lib/samples'
   import RotationPanel from './lib/RotationPanel.svelte'
@@ -40,7 +41,7 @@
     Space,
     RenderMode,
   } from './lib/types'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import type { MotionMode } from './lib/motionQuality'
 
@@ -134,8 +135,31 @@
     }
   }
 
+  /** グラフを描けない理由（WebGL を使えないブラウザ・設定など）。描けるなら空 */
+  let viewerError = $state('')
+
+  /**
+   * 描画の代わり（何もしない）。WebGL を使えなくても、式の計算・値の表示・保存・共有リンクの読み込みは続ける（#118）。
+   * App から呼ぶ Viewer のメソッドは、どれも描くだけか、無くても困らない値（小さな絵・GPU を使わない理由）を返すだけ
+   */
+  function noDrawViewer(): Viewer {
+    const props: Record<PropertyKey, unknown> = {}
+    return new Proxy(props, {
+      get: (t, k) => (k in t ? t[k] : () => undefined),
+      set: (t, k, v) => ((t[k] = v), true),
+    }) as unknown as Viewer
+  }
+
   onMount(() => {
-    viewer = new Viewer(viewerEl, () => narrow.matches)
+    try {
+      viewer = new Viewer(viewerEl, () => narrow.matches)
+    } catch (e) {
+      console.error('グラフを描く準備（WebGL）に失敗しました', e)
+      viewerError = e instanceof Error ? e.message : String(e)
+      // 途中まで作った描画の部品は外す（Svelte の目印のコメントは残す）
+      for (const c of [...viewerEl.children]) c.remove()
+      viewer = noDrawViewer()
+    }
     viewer.onPick = handlePick
     // 光線の描き方で打ち切りが多く、自動でメッシュに回したとき: 式の ⚙ に理由を出す
     viewer.onGpuFallback = (id, reason) => {
@@ -158,6 +182,7 @@
       blankState = snapshot()
       const init = await loadInitial()
       graphId = init.id
+      knownRev = graphRev(graphId)
       const saved = init.state
       if (saved) {
         // 読み込めない保存データ（別の版のものなど）で止まると、開き直しても同じ所で止まり続ける。最初の状態に戻して続ける
@@ -180,6 +205,76 @@
     })()
     return () => viewer?.dispose()
   })
+
+  // ---- 厳密値（計画 docs/plan-exact-core.md の EX5）----
+
+  /** 厳密値を計算するか（標準はオン。端末ごとの好みなので、このブラウザにだけ覚える） */
+  const EXACT_KEY = 'graphploter.exactValues'
+  let exactValues = $state(
+    (() => {
+      try {
+        return localStorage.getItem(EXACT_KEY) !== '0'
+      } catch {
+        return true
+      }
+    })(),
+  )
+  function setExactValues(on: boolean) {
+    exactValues = on
+    try {
+      localStorage.setItem(EXACT_KEY, on ? '1' : '0')
+    } catch {
+      // 保存できない環境では、この画面の間だけ
+    }
+    for (const it of items) {
+      it.exactKey = undefined
+      if (!on) it.exact = undefined
+      else if (it.visible && it.latex.trim() !== '') schedule(it, 0)
+    }
+  }
+  const exactTimers = new Map<number, ReturnType<typeof setTimeout>>()
+
+  /**
+   * 行の厳密値を、止まってから 300 ms 後に別の Worker で計算する（スライダーを動かしている間は頼まない。計画の D6）。
+   * 結果は item.exact（式の行の右下に出る）。式・定義・スライダーの値が変わらなければ頼み直さない
+   */
+  function scheduleExact(item: PlotItem, source: string, isDefinition: boolean) {
+    clearTimeout(exactTimers.get(item.id))
+    if (!exactValues || isDefinition) {
+      item.exact = undefined
+      item.exactKey = undefined
+      return
+    }
+    const params = currentParams()
+    const names = Object.keys(params)
+    const values = names.flatMap((n) => [params[n].re, params[n].im])
+    const defs = currentDefinitions(item)
+    const key = JSON.stringify([source, defs, names, values])
+    if (item.exactKey === key) return
+    // 古い厳密値は、式が変わった時点で消す（違う式の厳密値を見せない）
+    item.exact = undefined
+    if (pointerOnControl) return
+    exactTimers.set(
+      item.id,
+      setTimeout(async () => {
+        item.exactKey = key
+        const slow = setTimeout(() => {
+          if (item.exactKey === key && !item.exact) item.exact = { kind: 'computing' }
+        }, 500)
+        const state = await requestExact(item.id, { source, defs, names, values })
+        clearTimeout(slow)
+        if (item.exactKey !== key || !items.includes(item)) return
+        item.exact = state && state.kind !== 'notFound' ? state : undefined
+      }, 300),
+    )
+  }
+
+  /** 厳密値の「行に追加」: 答えの式を、その行のすぐ下に新しい行として足す（計画の D2） */
+  function addExactRow(item: PlotItem, latex: string) {
+    const k = items.indexOf(item) + 1
+    items.splice(k, 0, newItem(latex, { folder: item.folder }))
+    schedule(items[k], 0)
+  }
 
   // ---- 点を押すと値が出る（学習用）----
 
@@ -297,6 +392,65 @@
   let saveFailed = $state(false)
   /** 最後に小さな絵を撮った時刻 */
   let lastThumb = 0
+  /** このタブが最後に開いた・保存したときの、グラフの版の番号（まだ一覧に無い新しいグラフなら null） */
+  let knownRev: number | null = null
+  /**
+   * 別のタブでこのグラフが変わった（changed）・消された（deleted）。このタブでは上書きせず、どうするかを利用者が選ぶまで保存を止める（#138）
+   */
+  let conflict = $state<null | 'changed' | 'deleted'>(null)
+
+  /** 別のタブで変わった・消されたかを調べる（そうなら conflict に入れて true） */
+  function checkConflict(): boolean {
+    if (conflict) return true
+    if (!graphId) return false
+    const rev = graphRev(graphId)
+    if (rev === knownRev) return false
+    conflict = rev === null ? 'deleted' : 'changed'
+    return true
+  }
+
+  // 別のタブが保存・削除したら、すぐに知らせる（このタブで書き換え始める前に選べるように）
+  window.addEventListener('storage', () => {
+    if (loaded) checkConflict()
+  })
+
+  /** 「このタブの内容を別のグラフとして保存」: 新しい id で保存し直す（別のタブの内容はそのまま） */
+  function saveConflictAsNew() {
+    graphId = newId()
+    graphTitle = `${graphTitle} のコピー`
+    knownRev = null
+    conflict = null
+    unsaved = snapshot()
+    flushSave()
+  }
+
+  /** 「あちらの内容を読み込む」: このタブの変更は捨てて、保存されている内容で開き直す */
+  function loadConflictTheirs() {
+    loaded = false
+    unsaved = null
+    clearTimeout(saveTimer)
+    setCurrent(graphId)
+    location.reload()
+  }
+
+  /** 「このタブの内容で作り直す」: 消されたグラフを、同じ id で保存し直す */
+  function recreateDeleted() {
+    knownRev = null
+    conflict = null
+    unsaved = snapshot()
+    flushSave()
+  }
+
+  /** 「閉じる」: 消されたグラフは作り直さず、次のグラフ（無ければ新しいグラフ）を開く */
+  function closeDeleted() {
+    loaded = false
+    unsaved = null
+    clearTimeout(saveTimer)
+    const next = lastGraphId()
+    if (next) setCurrent(next)
+    else markNew()
+    location.reload()
+  }
 
   $effect(() => {
     document.title = graphTitle && graphTitle !== UNTITLED ? `${graphTitle} – graphploter` : 'graphploter'
@@ -330,8 +484,8 @@
   function reloadInto(prepare: () => void) {
     flushSave()
     takeThumb()
-    // 何も書いていない今のグラフは、一覧に残さない
-    if (currentEmpty()) deleteGraph(graphId)
+    // 何も書いていない今のグラフは、一覧に残さない（別のタブで変わったものは、あちらの内容なので消さない）
+    if (currentEmpty() && !checkConflict()) deleteGraph(graphId)
     loaded = false
     unsaved = null
     clearTimeout(saveTimer)
@@ -359,15 +513,20 @@
     const title = graphList.find((m) => m.id === id)?.title ?? UNTITLED
     if (!confirm(`「${title}」を削除します。元に戻せません。よろしいですか？`)) return
     if (id !== graphId) {
-      deleteGraph(id)
+      saveFailed = !deleteGraph(id)
       refreshGraphs()
       return
     }
-    // 開いているグラフを消したら、次に新しいものを開く（無ければ新しいグラフ）
+    // 開いているグラフを消したら、次に新しいものを開く（無ければ新しいグラフ）。
+    // 一覧から外せなければ（容量がいっぱいなど）消さずに、そのまま開いておく
+    if (!deleteGraph(id)) {
+      saveFailed = true
+      refreshGraphs()
+      return
+    }
     loaded = false
     unsaved = null
     clearTimeout(saveTimer)
-    deleteGraph(id)
     const next = lastGraphId()
     if (next) setCurrent(next)
     else markNew()
@@ -385,7 +544,8 @@
       graphTitle = title.trim() || UNTITLED
       flushSave()
     } else {
-      renameGraph(id, title)
+      // 保存できなければ、一覧も中身も前の名前のまま（失敗はダイアログに出す）
+      saveFailed = !renameGraph(id, title)
     }
     refreshGraphs()
   }
@@ -407,9 +567,11 @@
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
       field: it.field && (it.field.count !== undefined || it.field.unit || it.field.stream) ? it.field : undefined,
-      ode: it.ode && it.ode.init.some((s) => s.trim() !== '') ? it.ode : undefined,
+      ode: it.ode && (it.ode.init.some((s) => s.trim() !== '') || (it.ode.t0 ?? '').trim() !== '') ? it.ode : undefined,
       layers: it.layers,
       edges: it.edges || undefined,
+      curvature: it.curvature,
+      geodesic: it.geodesic,
       render: it.render && it.render !== 'auto' ? it.render : undefined,
       ranges: it.ranges,
       vertical: it.vertical,
@@ -420,6 +582,11 @@
       folder: it.folder,
       coordSys: coordOf(it) ? it.coordSys : undefined,
       angleRanges: it.angleRanges && Object.keys(it.angleRanges).length > 0 ? it.angleRanges : undefined,
+      // 積分の図の設定（近似・進み具合・図のために隠したか）。進み具合は図を出しているときだけ
+      riemann: it.riemann,
+      integralProgress: integralItem(it) && (it.integralProgress ?? 1) < 1 ? it.integralProgress : undefined,
+      integralAutoHidden: hiddenForIntegral.has(it.id) || undefined,
+      integralColor: it.integralColor || undefined,
     }
   }
 
@@ -460,6 +627,7 @@
         return kept.length > 0 ? Object.fromEntries(kept) : undefined
       })(),
       rotOwn: true,
+      odeT0: true,
     })
   }
 
@@ -469,7 +637,16 @@
     regions = { ...(s.regions ?? {}) }
     setRegions(regions)
     // 古い保存データでは、グループに入っていない式は全体の回転で描いていた
-    items = s.items.map((si) => newItem(si.latex, { ...si, rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP) }))
+    hiddenForIntegral.clear()
+    items = s.items.map(({ integralAutoHidden: _hidden, ...si }) =>
+      newItem(si.latex, {
+        ...si,
+        ...savedIntegral(si),
+        rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
+        // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
+        odeLegacy: !s.odeT0 && !(si.ode?.t0 ?? '').trim() ? true : undefined,
+      }),
+    )
     domain = s.domain
     // 数でない値（壊れた・別の版の保存データ）は、今の値のままにする
     const num = (v: unknown, now: number) => (typeof v === 'number' && Number.isFinite(v) ? v : now)
@@ -507,6 +684,24 @@
     const sources = (s.integralsShown ?? []).flatMap((k) => (items[k] ? [items[k]] : []))
     for (const name of s.regionsShown ?? []) showRegion(name)
     for (const it of sources) showIntegral(it)
+    // 図のために隠した式は、図を消したら表示に戻す（保存しないと、開き直した後に図を消しても隠れたまま。#189）
+    s.items.forEach((si, k) => {
+      const it = items[k]
+      if (si.integralAutoHidden === true && it && !it.visible && sources.includes(it)) hiddenForIntegral.add(it.id)
+    })
+  }
+
+  /** 保存した積分の図の設定のうち、正しいものだけ（壊れた・外から来た共有リンクでも、変な値を入れない） */
+  function savedIntegral(si: SavedItem): Partial<PlotItem> {
+    const methods: RiemannMethod[] = ['left', 'right', 'mid', 'trap', 'simpson']
+    const r = si.riemann
+    const n = Number(r?.n)
+    const p = si.integralProgress
+    return {
+      riemann: r && methods.includes(r.method) && Number.isFinite(n) ? { method: r.method, n: Math.max(1, Math.min(400, Math.round(n))) } : undefined,
+      integralProgress: typeof p === 'number' && Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : undefined,
+      integralColor: si.integralColor === true || undefined,
+    }
   }
 
   // 変わったら（0.5 秒ほどまとめてから）ブラウザに保存する。
@@ -518,9 +713,12 @@
     clearTimeout(saveTimer)
     saveTimer = undefined
     if (unsaved && graphId) {
+      // 別のタブで変わった・消された: 上書きしない（どうするかを選ぶまで、変更はこのタブに残す）
+      if (checkConflict()) return
       // 開いただけの空のグラフは一覧に入れない（式を書いたら入る）
       if (!isEmptyState(unsaved) || listGraphs().some((m) => m.id === graphId)) {
         saveFailed = !saveGraph(graphId, unsaved)
+        if (!saveFailed) knownRev = graphRev(graphId)
         // 小さな絵は、変わってから 10 秒ごとまで（描き直しの手間を減らす）
         if (!saveFailed && Date.now() - lastThumb > 10000) takeThumb()
       }
@@ -858,9 +1056,15 @@
 
   /** 定義 names が変わった・増えた・消えたとき、それを使う式と、エラーの式（未定義だった関数が定義されたかもしれない）を計算し直す */
   function defsChanged(names: string[], except?: PlotItem) {
+    // スライダーの範囲・刻み、座標の範囲の式も定義を使える（#191 #208）
+    updateSliderBounds()
+    updateSpaceRangeErrors()
     for (const it of items) {
       if (it === except) continue
-      if (it.usedDefs?.some((n) => names.includes(n)) || it.error || running.has(it.id)) schedule(it, 0)
+      const uses = it.usedDefs?.some((n) => names.includes(n))
+      if (uses || it.error || running.has(it.id)) schedule(it, 0)
+      // 積分の図: 途中までの値・近似の値は画面側で計算しているので、定義が変わったら計算し直す（パラメータと同じ。#190）
+      if (uses && !isAux(it) && integralItem(it)) updateIntegral(it, 60)
     }
   }
 
@@ -918,12 +1122,14 @@
       // 自分自身は使えない（c の範囲を c で決めることはできない）
       const params = { ...all }
       if (it.param) delete params[it.param.name]
+      // ほかの行の定義（範囲・刻みに f(a) を書ける。#191）。f が自分を使えば、自分は params に無いので誤りになる
+      const defs = currentDefinitions(it)
       // 刻み（Step）
       const stepExpr = it.slider.stepExpr?.trim() ?? ''
       let stepError: string | undefined
       if (stepExpr === '') it.slider.step = undefined
       else {
-        const s = evalValue(stepExpr, params, updateSliderBounds)
+        const s = evalValue(stepExpr, params, updateSliderBounds, defs)
         if (s && 'error' in s) stepError = `刻み: ${s.error}`
         else if (s && !(s.value > 0)) stepError = '刻み: 0 より大きい値にしてください'
         else if (s) it.slider.step = s.value
@@ -932,7 +1138,7 @@
         it.sliderError = stepError
         continue
       }
-      const r = evalBounds(it.slider.bounds, params, updateSliderBounds)
+      const r = evalBounds(it.slider.bounds, params, updateSliderBounds, defs)
       if (!r) continue // 計算エンジンの準備待ち
       if ('error' in r) {
         it.sliderError = r.error
@@ -953,11 +1159,13 @@
 
   function updateSpaceRangeErrors() {
     const params = currentParams()
+    // 断面・範囲で重ねる座標の範囲にも、定義した関数を書ける（#208）
+    const defs = currentDefinitions({} as PlotItem)
     const out: Record<number, string> = {}
     space.ranges.forEach((r, k) => {
       if (!r || space.axes.includes(k)) return
       for (const side of r) {
-        const e = exprError(side, params, updateSpaceRangeErrors)
+        const e = exprError(side, params, updateSpaceRangeErrors, defs)
         if (e === undefined) return // 計算エンジンの準備待ち
         if (e) {
           out[k] = e
@@ -1074,13 +1282,15 @@
       item.walls ?? false,
       item.layers ?? 1,
       flatSlice,
-      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (item.edges ? PLOT_EDGES : 0) | (coarse || !pickValues ? 0 : PLOT_POI) | sequenceTableFlag,
+      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || !pickValues ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0),
       hiddenRequest(item),
       item.complexCoords ?? false,
       coord,
       currentDefinitions(item),
       { count: item.field?.count ?? 0, unit: item.field?.unit ?? false, stream: item.field?.stream ?? 0 },
       odeInitFor(item),
+      { src: (item.ode?.t0 ?? '').trim() === '' ? '' : latexToText(item.ode?.t0 ?? ''), legacy: item.odeLegacy ?? false },
+      geodesicFor(item),
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -1105,7 +1315,16 @@
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
     item.usedDefs = res.usedDefs
+    scheduleExact(item, source, !!res.defName || !!res.param)
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
+    item.odeVar = res.odeVar
+    // 前の保存データの常微分方程式: 前の規則で解いた初期時刻を欄に入れる（0 なら空欄のまま）。それからは表示範囲によらない（#131）
+    if (item.odeLegacy && res.odeVar) {
+      item.odeLegacy = undefined
+      if (res.odeT0 !== undefined && Number.isFinite(res.odeT0) && res.odeT0 !== 0) {
+        item.ode = { init: [...(item.ode?.init ?? [])], t0: String(res.odeT0) }
+      }
+    }
     noteDefinition(item, res.defName, source)
     budget.record(item.id, res.ms, used, res.cost, res.reprojected)
     if (res.reprojected) {
@@ -1167,6 +1386,8 @@
     item.kind = res.kind
     if (!res.mesh.transformOnly) {
       item.gpuAvailable = !!(res.mesh.gpu3d || res.mesh.gpu2d)
+      item.curvatureAvailable = res.mesh.curvatureAvailable ?? false
+      item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
       // 打ち切りが多くてメッシュに回した式（Viewer が決めた）
       const fb = viewer.gpuFallbackReason(item.id, res.mesh.gpu3d?.glsl)
@@ -1180,6 +1401,8 @@
     const s0 = performance.now()
     // 回す前の形で作った陰関数で、回転だけが変わった: 形はそのままで、3D オブジェクトの向きだけを変える
     viewer.setMorph(item.id, coordOf(item)?.morph ?? (item.autoCoord ? 1 : 0))
+    // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
+    if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
     else viewer.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
     viewer.setPlotTransform(item.id, res.mesh.transform)
@@ -1290,7 +1513,8 @@
    * 色は、元の式と見分けられるように次の色にする
    */
   function duplicateItem(item: PlotItem) {
-    const { color: _color, ...saved } = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
+    // 積分の図は写さない（図のために隠した印・進み具合も要らない）
+    const { color: _color, integralAutoHidden: _hidden, integralProgress: _progress, ...saved } = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
     const copy = newItem(saved.latex, structuredClone(saved))
     const k = items.indexOf(item) + 1
     items.splice(k, 0, copy)
@@ -1426,7 +1650,12 @@
   function toggleFolderVisible(members: PlotItem[]) {
     const plots = members.filter((it) => !it.param)
     const show = !plots.some((it) => it.visible)
-    for (const it of plots) if (it.visible !== show) toggle(it)
+    for (const it of plots) {
+      // まとめて押したのも自分で選んだ表示・非表示なので、積分の図を消しても戻さない（行の ● と同じ）。
+      // 積分の図のために非表示にしていた式は、すでに非表示で押し直されないが、これも「非表示のまま」にする
+      hiddenForIntegral.delete(it.id)
+      if (it.visible !== show) toggle(it)
+    }
   }
 
   function removeItem(item: PlotItem) {
@@ -1493,16 +1722,18 @@
   }
 
   /**
-   * 条件の並びの成り立ち（params の値で）。true / false、計算できない（座標を使う・準備中など）なら null
+   * 条件の並びの成り立ち（params の値で）。true / false。計算エンジンの準備中なら null、
+   * 値が計算できない（座標を使う・0 で割る・√ の中が負など）なら 'error'（#192: 準備中と、定義されない値を分ける）
    */
-  function conditionValue(conds: ParamCondition[], params: Record<string, ParamValue>, item?: PlotItem, onReady: () => void = () => {}): boolean | null {
+  function conditionValue(conds: ParamCondition[], params: Record<string, ParamValue>, item?: PlotItem, onReady: () => void = () => {}): boolean | null | 'error' {
     const defs = item ? currentDefinitions(item) : ''
     let all = true
     for (const c of conds) {
       const vals: number[] = []
       for (const part of c.parts) {
         const v = evalValue(part, params, onReady, defs)
-        if (!v || !('value' in v)) return null
+        if (v === null) return null
+        if (!('value' in v)) return 'error'
         vals.push(v.value)
       }
       if (!conditionHolds(c.rels, vals)) all = false
@@ -1510,17 +1741,26 @@
     return all
   }
 
+  /** 条件の値で、その値に動かしてよいか（成り立つか、準備中） */
+  const conditionAllows = (v: boolean | null | 'error') => v === true || v === null
+
   /** 条件の行か（不等式だけで、今のパラメータで値が計算できる） */
   function isCondition(item: PlotItem): boolean {
     if (item.param || isAux(item)) return false
     const conds = parsedConditions(item.latex)
     // 計算エンジンの準備がまだなら、準備ができてから読み直す
-    return conds !== null && conditionValue(conds, currentParams(), item, () => schedule(item, 0)) !== null
+    if (conds === null) return false
+    const v = conditionValue(conds, currentParams(), item, () => schedule(item, 0))
+    return v === true || v === false
   }
 
   /** 使う条件の行（表示中のもの）と、その条件 */
   function activeConditions(): { item: PlotItem; conds: ParamCondition[] }[] {
-    return items.flatMap((it) => (it.visible && it.condition ? [{ item: it, conds: parsedConditions(it.latex)! }] : []))
+    // 書き換えている途中で条件として読めない行（a < まで消した所）は、読み直されるまで使わない（#201）
+    return items.flatMap((it) => {
+      const conds = it.visible && it.condition ? parsedConditions(it.latex) : null
+      return conds ? [{ item: it, conds }] : []
+    })
   }
 
   /**
@@ -1537,7 +1777,8 @@
     const at = (v: number) => ({ ...base, [name]: { re: v, im: 0, complex: false } })
     const holding = conds.filter((c) => conditionValue(c.conds, base, c.item) === true)
     if (holding.length === 0) return free
-    const ok = (v: number) => holding.every((c) => conditionValue(c.conds, at(v), c.item) !== false)
+    // 成り立たない値と、条件の値が計算できない値（0 で割るなど）へは動かさない。準備中（null）は止めない
+    const ok = (v: number) => holding.every((c) => conditionAllows(conditionValue(c.conds, at(v), c.item)))
     if (ok(re)) return free
     // 前の値（成り立つ）と新しい値の間を詰める
     let good = item.param!.re
@@ -1568,8 +1809,10 @@
     const ps = currentParams()
     for (const it of items) {
       if (!it.condition) continue
-      const v = conditionValue(parsedConditions(it.latex)!, ps, it)
-      it.kind = v === false ? '条件（今の値では成り立っていません。動かしても止めません）' : '条件（スライダーの値を、この不等式が成り立つ範囲に制限）'
+      const conds = parsedConditions(it.latex)
+      if (!conds) continue
+      const v = conditionValue(conds, ps, it)
+      it.kind = v === 'error' ? '条件（今の値では計算できません。動かしても止めません）' : v === false ? '条件（今の値では成り立っていません。動かしても止めません）' : '条件（スライダーの値を、この不等式が成り立つ範囲に制限）'
       it.info = it.kind
     }
   }
@@ -1588,7 +1831,7 @@
     return Array.from({ length: n }, (_, k) => {
       const v = min + ((k + 0.5) / n) * (max - min)
       const ps = { ...base, [name]: { re: v, im: 0, complex: false } }
-      return holding.every((c) => conditionValue(c.conds, ps, c.item) !== false)
+      return holding.every((c) => conditionAllows(conditionValue(c.conds, ps, c.item)))
     })
   }
 
@@ -1605,7 +1848,7 @@
     item.param.re = re
     item.param.im = im
     // 条件で止めた値は、丸めずに書く（丸めると境目を越えて、条件が成り立たなくなる）
-    item.latex = `${latexName(item.param.name)}=${limit.clamped ? String(re) : complexLatex(re, im, step, item.slider.min)}`
+    item.latex = `${latexName(item.param.name)}=${limit.clamped ? plainNumber(re) : complexLatex(re, im, step, item.slider.min)}`
     paramsChanged([item.param.name], item)
     refreshConditions()
     // 光線で描く式は、計算し直しを待たずに uniform を変える（計画 G7）
@@ -1771,9 +2014,35 @@
     }, wait)
   }
 
+  /** 積分の図を作るときに使う数値（曲線が平面の上にあるかを確かめる点など）。式とパラメータの値ごとに覚えておく */
+  const integralNumbers = new Map<string, number>()
+  /** 計算エンジンの準備ができたら積分の図を作り直す（式ごとに 1 つ。準備待ちの間に何度頼んでも 1 回だけ呼ばれる） */
+  const integralRetry = new Map<number, () => void>()
+  function integralEvaluator(item: PlotItem): NumberEval {
+    const params = currentParams()
+    const defs = currentDefinitions(item)
+    const prefix = `${JSON.stringify(params)}\u0000${defs}\u0000`
+    let retry = integralRetry.get(item.id)
+    if (!retry) {
+      retry = () => updateIntegral(item, 0)
+      integralRetry.set(item.id, retry)
+    }
+    return (latex) => {
+      const key = prefix + latex
+      const hit = integralNumbers.get(key)
+      if (hit !== undefined) return hit
+      const r = evalValue(latex, params, retry, defs)
+      if (r === null) return null
+      const v = 'value' in r ? r.value : NaN
+      if (integralNumbers.size > 20000) integralNumbers.clear()
+      integralNumbers.set(key, v)
+      return v
+    }
+  }
+
   /** 積分を描くための行 view の中身を、元の式 item から作り直す（添えて描く行も、足す・消す・作り直す） */
   function fillIntegral(view: PlotItem, item: PlotItem) {
-    const d = integralDisplay(item.latex, item.integralProgress ?? 1, arrowScale(), flat)
+    const d = integralDisplay(item.latex, item.integralProgress ?? 1, arrowScale(), flat, item.integralColor ?? false, integralEvaluator(item))
     const failed = d === null ? '積分がありません' : 'error' in d ? d.error : undefined
     const ok = d !== null && !('error' in d) ? d : null
     const field = ok?.field ?? false
@@ -1786,12 +2055,24 @@
       view.hidden = field ? { ...DEFAULT_HIDDEN, mode: 'field', opacity: 'abs', colormap: 'turbo', density: 0.6, lit: true } : { ...DEFAULT_HIDDEN }
       view.opacity = field ? 1 : 0.55
     }
+    // 曲面・曲線を値の色で塗るか（塗るなら不透明に近く、曲線は太めに）
+    const valueColor = ok?.valueColor ?? false
+    if (valueColor !== (view.valueColor ?? false)) {
+      // 値の色は不透明に、曲線は太めに。座標の格子線は色と等値線の邪魔になるので消す
+      view.opacity = valueColor ? 1 : 0.55
+      view.lineWidth = valueColor ? 6 : 3
+      view.grid = { ...view.grid, enabled: !valueColor }
+      view.auxColorScale = undefined
+    }
+    view.valueColor = valueColor || undefined
+    view.auxColorChoice = ok?.colorChoice || undefined
     view.auxSweep = ok?.sweep
     updateIntegralValue(item, ok?.partial)
     // 添えて描くもの（定積分の近似の図も、ここに足す）
     const want = [...(ok?.extras ?? [])]
     const rv = ok && item.riemann ? riemannDisplay(item.latex, item.riemann.method, item.riemann.n) : null
-    if (rv && !('error' in rv)) want.push({ role: 'riemann', latex: rv.latex, label: rv.label })
+    // 上下の端が同じ（値は 0）なら、近似の図は出さない
+    if (rv && !('error' in rv) && rv.latex) want.push({ role: 'riemann', latex: rv.latex, label: rv.label })
     updateRiemannValues(item, rv)
     for (const old of integralExtras(item)) {
       if (!want.some((e) => e.role === old.integralRole)) removeItem(old)
@@ -1851,6 +2132,12 @@
   function setRiemann(item: PlotItem, method: RiemannMethod | null, n: number) {
     item.riemann = method ? { method, n: Math.max(1, Math.min(400, Math.round(n))) } : undefined
     updateIntegral(item, 30)
+  }
+
+  /** 線積分の図を、図形（幕）と値の色で塗った曲線とで切り替える */
+  function setIntegralColor(item: PlotItem, on: boolean) {
+    item.integralColor = on || undefined
+    updateIntegral(item, 0)
   }
 
   /** 積分の図の進み具合を変える（スライダー・再生） */
@@ -1952,6 +2239,8 @@
               note: it.auxNote,
               error: it.auxError ?? it.error,
               sweep: it.auxSweep,
+              valueColor: it.auxColorChoice ? (it.valueColor ?? false) : undefined,
+              colorScale: it.valueColor ? it.auxColorScale : undefined,
               progress: source?.integralProgress ?? 1,
               playing: source ? playingIntegral.includes(source.id) : false,
               value: val?.value,
@@ -2002,6 +2291,28 @@
     schedule(item, 0)
   }
 
+  /** 測地線の欄を計算エンジン用にする（描かないなら空の文字列。空欄は既定の値。計画 N3） */
+  function geodesicFor(item: PlotItem): string {
+    const g = item.geodesic
+    if (!g) return ''
+    const text = (s: string | undefined) => (!s || s.trim() === '' ? '' : latexToText(s))
+    const n = item.geodesicVars?.length ?? g.start.length
+    const start = Array.from({ length: n }, (_, k) => text(g.start[k]))
+    return [...start, text(g.theta), text(g.length)].join('\n')
+  }
+
+  /** 測地線を描く・やめる、欄を変えたとき（計算し直す） */
+  function setGeodesic(item: PlotItem, g: PlotItem['geodesic']) {
+    item.geodesic = g
+    schedule(item, 0)
+  }
+
+  /** 曲率の色分けを変えたとき（頂点の値は計算エンジンが求めるので、計算し直す） */
+  function setCurvature(item: PlotItem, mode: CurvatureMode | undefined) {
+    item.curvature = mode
+    schedule(item, 0)
+  }
+
   function setEdges(item: PlotItem, on: boolean) {
     item.edges = on
     schedule(item, 0)
@@ -2017,7 +2328,14 @@
     const init = [...(item.ode?.init ?? [])]
     while (init.length <= k) init.push('')
     init[k] = latex
-    item.ode = { init }
+    item.ode = { init, t0: item.ode?.t0 }
+    schedule(item, 0)
+  }
+
+  /** 常微分方程式の初期時刻の欄を変えた（#131。空なら 0） */
+  function setOdeStart(item: PlotItem, latex: string) {
+    item.ode = { init: [...(item.ode?.init ?? [])], t0: latex }
+    item.odeLegacy = undefined
     schedule(item, 0)
   }
 
@@ -3079,6 +3397,24 @@
   onkeydown={(e) => e.key === 'Escape' && settingsOpen && closeSettings()}
 />
 
+{#if conflict}
+  <div class="conflict" role="alert">
+    {#if conflict === 'changed'}
+      <p>このグラフは別のタブで変更されました。このタブの変更はまだ保存していません。</p>
+      <div class="conflict-actions">
+        <button class="primary" onclick={saveConflictAsNew}>このタブの内容を別のグラフとして保存</button>
+        <button onclick={loadConflictTheirs}>あちらの内容を読み込む（このタブの変更は捨てる）</button>
+      </div>
+    {:else}
+      <p>このグラフは別のタブで削除されました。このタブの内容はまだ残っています。</p>
+      <div class="conflict-actions">
+        <button class="primary" onclick={recreateDeleted}>このタブの内容で作り直す</button>
+        <button onclick={closeDeleted}>閉じる（作り直さない）</button>
+      </div>
+    {/if}
+  </div>
+{/if}
+
 {#if graphsOpen}
   <GraphsDialog
     graphs={graphList}
@@ -3189,6 +3525,7 @@
               setIntegralProgress(item, v)
             }}
             onIntegralPlay={() => togglePlayIntegral(item)}
+            onIntegralColor={(on) => setIntegralColor(item, on)}
             onRiemann={(m, n) => setRiemann(item, m, n)}
             paramAllowed={item.param ? allowedMask(item) : undefined}
             onColor={(c) => setColor(item, c)}
@@ -3204,10 +3541,13 @@
             onWalls={(on) => setWalls(item, on)}
             onField={(patch) => setField(item, patch)}
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
+            onOdeStart={(s) => setOdeStart(item, s)}
             flatView={flat}
             onLayers={(n) => setLayers(item, n)}
             onEdges={(on) => setEdges(item, on)}
             onRender={(mode) => setRender(item, mode)}
+            onCurvature={(mode) => setCurvature(item, mode)}
+            onGeodesic={(g) => setGeodesic(item, g)}
             onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
           onLineWidth={(w) => setLineWidth(item, w)}
           onRange={(name, side, v) => setRange(item, name, side, v)}
@@ -3232,6 +3572,7 @@
             paramPlaying={playingParams.includes(item.id)}
             onPlayParam={() => togglePlayParam(item)}
             onAddSlider={(name) => addSlider(item, name)}
+            onAddRow={(latex) => addExactRow(item, latex)}
             onEnter={() => insertAfter(item)}
             onDrag={(phase, e) => dragItem(item, phase, e)}
             dragging={dragId === item.id}
@@ -3313,7 +3654,16 @@
     ></div>
   </aside>
 
-  <main class="viewer" bind:this={viewerEl}></main>
+  <main class="viewer" bind:this={viewerEl}>
+    {#if viewerError}
+      <div class="viewer-error" role="alert">
+        <p><strong>このブラウザではグラフを描けません</strong>（WebGL を使えません）。</p>
+        <p>式の入力・計算した値・保存したグラフや共有リンクの読み込みは、このまま使えます。
+          グラフを見るには、ブラウザの設定でハードウェアアクセラレーション（WebGL）を有効にするか、別のブラウザで開いてください。</p>
+        <p class="detail">{viewerError}</p>
+      </div>
+    {/if}
+  </main>
   {#if BENCH}
     <pre class="bench-report">{benchText}</pre>
   {/if}
@@ -3643,6 +3993,14 @@
               <input type="checkbox" checked={pickValues} onchange={(e) => setPickValues(e.currentTarget.checked)} />
               グラフを押したら値を出す
             </label>
+            <label class="check-row">
+              <input type="checkbox" checked={exactValues} onchange={(e) => setExactValues(e.currentTarget.checked)} />
+              厳密値を計算する
+            </label>
+            <p class="note">
+              オンにすると、定数の式の右下に厳密値（√2、π²/6 など）を出します。厳密値は別の計算担当で計算し、別の方法で計算した値と照らし合わせてから出します。
+              見つからないときは何も出しません（このブラウザに覚えます）。
+            </p>
             <p class="note">
               オンにすると、曲線・曲面を押した所に印と座標が出ます。y = f(x)・z = f(x, y) の式では、極大・極小・零点などの点も灰色の印で出て、押すと種類と座標が出ます。
               タッチで操作すると印が出て見づらいので、標準はオフです（このブラウザに覚えます）。
@@ -4333,6 +4691,49 @@
     position: relative;
     overflow: hidden;
     min-height: 0;
+  }
+  .conflict {
+    position: fixed;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 900;
+    width: min(560px, calc(100vw - 32px));
+    padding: 12px 16px;
+    border-radius: 8px;
+    background: var(--panel);
+    color: var(--text);
+    border: 1px solid #d9822b;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+  }
+  .conflict p {
+    margin: 0 0 8px;
+  }
+  .conflict-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .viewer-error {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 8px;
+    max-width: 520px;
+    margin: auto;
+    padding: 24px 16px;
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .viewer-error p {
+    margin: 0;
+  }
+  .viewer-error .detail {
+    font-size: 12px;
+    opacity: 0.6;
+    word-break: break-word;
   }
   /* 2D / 3D の切り替え（グラフの右上） */
   .flat-mode {

@@ -1,19 +1,21 @@
 <script lang="ts">
   // 式の一覧の1行
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, hasIntegral, inlineRegions, integralKinds, joinTuple, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
   import { matrixDefinition } from './matrixEdit'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
   import MathInput from './MathInput.svelte'
   import LimitLesson from './LimitLesson.svelte'
+  import ExactValue from './ExactValue.svelte'
   import ParamControl from './ParamControl.svelte'
   import RotationPanel from './RotationPanel.svelte'
   import SequenceTable from './SequenceTable.svelte'
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { gpuByDefault } from './renderMode'
+  import { SIGNED_STOPS } from './surfaceMaterial'
 
   interface Props {
     item: PlotItem
@@ -41,6 +43,8 @@
     onIntegralProgress: (v: number) => void
     /** 進み具合の再生・停止 */
     onIntegralPlay: () => void
+    /** 線積分の図を、図形（幕。false）と値の色で塗った曲線（true）とで切り替える */
+    onIntegralColor?: (on: boolean) => void
     /** 定積分の近似（リーマン和など）の方法と分割数を変えた（方法が null なら近似を消す） */
     onRiemann?: (method: RiemannMethod | null, n: number) => void
     /** パラメータの行: 条件の行があるとき、スライダーの範囲の点ごとに、その値にできるか */
@@ -64,6 +68,8 @@
     onField?: (patch: { count?: number; unit?: boolean; stream?: number }) => void
     /** 常微分方程式の初期値の欄を変えた（成分の番号と LaTeX） */
     onOdeInit?: (k: number, latex: string) => void
+    /** 常微分方程式の初期時刻の欄を変えた（LaTeX。空なら 0。#131） */
+    onOdeStart?: (latex: string) => void
     /** 2D 表示か（矢印の数の既定が変わる） */
     flatView?: boolean
     /** 媒介変数が4つ以上の図形の、面を描く所の分割数を変えたとき */
@@ -71,6 +77,10 @@
     onEdges: (on: boolean) => void
     /** 描画の方法を変えたとき（計画 12 章の G7） */
     onRender: (mode: RenderMode) => void
+    /** 曲率の色分けを変えたとき（計画 N2。undefined はしない） */
+    onCurvature?: (mode: CurvatureMode | undefined) => void
+    /** 測地線の欄を変えたとき（計画 N3。undefined は描かない） */
+    onGeodesic?: (g: PlotItem['geodesic']) => void
     /** 次元を n にする（「次元を 5 にする」ボタン・成分を足したとき） */
     onSetDims: (n: number) => void
     onLineWidth: (width: number) => void
@@ -95,6 +105,8 @@
     onPlayParam: () => void
     /** 「a のスライダーを追加」を押したとき */
     onAddSlider: (name: string) => void
+    /** 厳密値の「行に追加」を押したとき（計画 docs/plan-exact-core.md の D2） */
+    onAddRow?: (latex: string) => void
     /** 式の欄でエンターが押されたとき（この下に新しい式を足す） */
     onEnter: () => void
     /** 並べ替えのつまみをドラッグしたとき */
@@ -152,6 +164,7 @@
     onIntegralShow,
     onIntegralProgress,
     onIntegralPlay,
+    onIntegralColor,
     onRiemann,
     paramAllowed,
     onColor,
@@ -167,10 +180,13 @@
     onWalls,
     onField,
     onOdeInit,
+    onOdeStart,
     flatView = false,
     onLayers,
     onEdges,
     onRender,
+    onCurvature,
+    onGeodesic,
     onSetDims,
     onLineWidth,
     onRange,
@@ -188,6 +204,7 @@
     paramPlaying,
     onPlayParam,
     onAddSlider,
+    onAddRow,
     onEnter,
     onDrag,
     dragging,
@@ -280,10 +297,26 @@
     DIVISIONS.reduce((best, d, k) => (Math.abs(d - n) < Math.abs(DIVISIONS[best] - n) ? k : best), 0)
 
   /** 範囲の入力欄を出す媒介変数（媒介変数表示のときだけ） */
-  /** 初期値の欄の見出し: y' → y′(0) =（初期時刻は、範囲に 0 があれば 0、無ければ範囲の始まり） */
+  /** 初期値の欄の見出し: y' → y′(0) =。括弧の中は初期時刻の欄の値（空なら 0。#131） */
   function prettyOde(st: string): string {
     const name = st.replace(/'+$/, '')
-    return `${prettyName(name)}${'′'.repeat(st.length - name.length)}(0) =`
+    // 数か 1 つの名前（スライダーの文字）ならそのまま、式なら x₀（初期時刻の欄の名前）
+    const t0 = (item.ode?.t0 ?? '').trim()
+    let at = '0'
+    if (t0 !== '') {
+      let text = ''
+      try {
+        text = latexToText(t0).replace(/\s+/g, '')
+      } catch {
+        text = ''
+      }
+      at = /^-?\d+(\.\d+)?$/.test(text)
+        ? text.replace('-', '−')
+        : /^[A-Za-zα-ω]\w*$/.test(text)
+          ? prettyName(text)
+          : `${prettyName(item.odeVar ?? 't')}₀`
+    }
+    return `${prettyName(name)}${'′'.repeat(st.length - name.length)}(${at}) =`
   }
 
   const paramNames = $derived(item.params.filter((n) => n in item.ranges))
@@ -459,6 +492,10 @@
   const sweepName = (n: string) => prettyName(n.replace(/^\\(var)?/, ''))
 
   /** 積分の値を短く出す（有効 6 桁） */
+  /** 積分の図の値の色の帯（左 −q の深い藍 〜 真ん中 0 〜 右 +q の深い紅）。グラフの色と同じ色の点 */
+  const SIGNED_GRADIENT = `linear-gradient(to right, ${SIGNED_STOPS.map((c, k) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')}) ${((100 * k) / (SIGNED_STOPS.length - 1)).toFixed(1)}%`).join(', ')})`
+  /** 色の帯の目盛り（有効数字 3 桁） */
+  const scaleLabel = (v: number) => (v === 0 ? '0' : Number(v.toPrecision(3)).toString().replace('-', '−'))
   const formatValue = (v: number) => (Math.abs(v) < 1e-12 ? '0' : Number(v.toPrecision(6)).toString().replace('-', '−'))
   const limitNumber = (v: number) => Number.isFinite(v)
     ? Number(v.toPrecision(10)).toString().replaceAll('-', '−')
@@ -700,6 +737,43 @@
           <span class="integral-note">{integralView.note}</span>
         {/if}
       </div>
+      {#if integralView && !integralView.error && integralView.colorScale !== undefined}
+        {@const q = integralView.colorScale}
+        <!-- 値の色の帯: 色と値の対応（細い目盛りは、面に引いた等値線の値） -->
+        <div class="color-scale" aria-label="値の色: 深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}">
+          <div class="color-bar" style:background={SIGNED_GRADIENT}>
+            {#each [0.125, 0.25, 0.375, 0.625, 0.75, 0.875] as f (f)}
+              <span class="color-tick" style:left="{f * 100}%"></span>
+            {/each}
+            <span class="color-tick zero" style:left="50%"></span>
+          </div>
+          <div class="color-labels">
+            <span>−{scaleLabel(q)}</span>
+            <span>0</span>
+            <span>{scaleLabel(q)}</span>
+          </div>
+        </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.valueColor !== undefined && onIntegralColor}
+        <!-- 線積分の図: 曲線の上の幕（図形）か、曲線を被積分関数の値の色で塗るか -->
+        <div class="riemann-methods" role="group" aria-label="線積分の図の描き方">
+          <span class="riemann-title">図</span>
+          <button
+            class="riemann-chip"
+            class:on={!integralView.valueColor}
+            aria-pressed={!integralView.valueColor}
+            title="曲線の上に、高さが被積分関数の幕を立てる（面積が積分の値）"
+            onclick={() => onIntegralColor(false)}>図形</button
+          >
+          <button
+            class="riemann-chip"
+            class:on={integralView.valueColor}
+            aria-pressed={integralView.valueColor}
+            title="曲線を、被積分関数の値の色で塗る（赤は正・青は負、白は 0）"
+            onclick={() => onIntegralColor(true)}>値の色</button
+          >
+        </div>
+      {/if}
       {#if integralView && !integralView.error && integralView.sweep}
         <!-- 進み具合: 積分の範囲を、下の端から途中までにする（学習用。値は途中までの積分） -->
         <div class="integral-sweep">
@@ -861,6 +935,19 @@
       </div>
     {/each}
     {#if item.odeStates && onOdeInit}
+      <!-- 常微分方程式の初期時刻（#131）。空欄は 0。表示範囲を動かしても変わらない -->
+      {#if onOdeStart}
+        <div class="param-range">
+          <span>初期時刻 {prettyName(item.odeVar ?? 't')}₀ =</span>
+          <MathInput
+            small
+            value={item.ode?.t0 ?? ''}
+            placeholder="0"
+            label="初期時刻"
+            onInput={(v) => onOdeStart(v)}
+          />
+        </div>
+      {/if}
       <!-- 常微分方程式の初期値（計画 M9）。空欄は既定の値（状態は 1、導関数は 0）。リスト [0, 1, 2] なら何本も描く -->
       {#each item.odeStates as st, k (st)}
         <div class="param-range">
@@ -917,6 +1004,10 @@
             aria-label={item.showSequenceTable ? '項の表を閉じる' : '項の表を開く'} onclick={onToggleSequenceTable}>項の表</button>
         {/if}
       </p>
+    {/if}
+
+    {#if item.exact && !item.error && !item.param}
+      <ExactValue exact={item.exact} {onAddRow} />
     {/if}
 
     {#if hasSequenceTable && item.showSequenceTable}
@@ -1076,6 +1167,78 @@
               <input type="checkbox" checked={item.walls ?? false} onchange={(e) => onWalls(e.currentTarget.checked)} />
               値が飛ぶ所（floor の段差など）に壁を描く
             </label>
+          {/if}
+          {#if onCurvature && !flatView && (item.curvatureAvailable || item.curvature)}
+            <div class="complex-mode">
+              <span class="label">曲率で色分け</span>
+              <select
+                value={item.curvature ?? 'off'}
+                aria-label="曲率で色分け"
+                onchange={(e) => {
+                  const v = e.currentTarget.value
+                  onCurvature(v === 'gauss' || v === 'mean' ? v : undefined)
+                }}
+              >
+                <option value="off">しない</option>
+                <option value="gauss">ガウス曲率 K</option>
+                <option value="mean">平均曲率 H</option>
+              </select>
+            </div>
+            {#if item.curvature && item.curvatureAvailable}
+              <p class="hint">
+                {#if item.curvature === 'gauss'}
+                  赤は K &gt; 0（球のようにどの向きにも同じ側へ曲がる）、青は K &lt; 0（鞍のように向きで曲がる側が変わる）、白は K = 0（平面・円柱）。
+                {:else}
+                  赤は H &gt; 0、青は H &lt; 0、白は H = 0（極小曲面）。陰関数は F &lt; 0 の側へ曲がると正、z = f(x, y) は下に凸で正、媒介変数の曲面は法線 r_u × r_v の向きで符号が決まります。
+                {/if}
+                色の範囲は |値| の 95 % が入る ±q（説明の欄に出ます）。曲率の色分けをしている式はメッシュで描きます
+              </p>
+            {/if}
+          {/if}
+          {#if onGeodesic && !flatView && (item.geodesicVars?.length || item.geodesic)}
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={!!item.geodesic}
+                onchange={(e) => onGeodesic(e.currentTarget.checked ? { start: [], theta: '', length: '' } : undefined)}
+              />
+              曲面の上の測地線を描く
+            </label>
+            {#if item.geodesic}
+              {@const g = item.geodesic}
+              {#each item.geodesicVars ?? [] as name, k (name)}
+                <div class="param-range">
+                  <span>始点 {prettyName(name)}₀ =</span>
+                  <MathInput
+                    small
+                    value={g.start[k] ?? ''}
+                    placeholder="中央"
+                    label="測地線の始点の {name}"
+                    onInput={(v) => {
+                      const start = [...g.start]
+                      while (start.length <= k) start.push('')
+                      start[k] = v
+                      onGeodesic({ ...g, start })
+                    }}
+                  />
+                </div>
+              {/each}
+              <div class="param-range">
+                <span>向き θ =</span>
+                <MathInput small value={g.theta} placeholder="0" label="測地線の向き" onInput={(v) => onGeodesic({ ...g, theta: v })} />
+              </div>
+              <div class="param-range">
+                <span>長さ L =</span>
+                <MathInput small value={g.length} placeholder="対角線" label="測地線の長さ" onInput={(v) => onGeodesic({ ...g, length: v })} />
+              </div>
+              <p class="hint">
+                始点から、接平面の中の向き θ（{(item.geodesicVars?.length ?? 0) === 3
+                  ? 'x 軸を接平面に映した向きから、法線 ∇F のまわりに反時計回り'
+                  : `${prettyName(item.geodesicVars?.[0] ?? 'u')} が増える向きから反時計回り`}）へ、曲がらずに進む曲線を、弧長 L まで描きます。
+                欄にリスト [0, π/4, π/2] を書くと何本も描けます（64 本まで）。空欄は既定の値（始点は面の中央、θ = 0、L は表示範囲の対角線）。
+                媒介変数の範囲の端で止まります（両端で面がつながる向きは、つないで続けます）
+              </p>
+            {/if}
           {/if}
           {#if item.gpuAvailable || item.gpuReason}
             <div class="complex-mode">
@@ -1802,6 +1965,36 @@
   .integral-note {
     color: var(--muted);
     font-size: 12px;
+  }
+  .color-scale {
+    margin: 6px 0 2px;
+    max-width: 260px;
+  }
+  .color-bar {
+    position: relative;
+    height: 10px;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  }
+  .color-tick {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    width: 1px;
+    background: rgb(0 0 0 / 0.18);
+  }
+  .color-tick.zero {
+    top: 0;
+    bottom: 0;
+    background: rgb(0 0 0 / 0.35);
+  }
+  .color-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
   }
   .integral-kinds {
     display: flex;

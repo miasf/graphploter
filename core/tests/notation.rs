@@ -1881,7 +1881,8 @@ fn image_sets_share_one_path_for_ranges_logic_and_discontinuities() {
 
     let mut both = run("⦃(s,s^2,0)∣-1<=s<=1⦄ ∪ ⦃(u,v,2+u^2-v^2)∣u^2+v^2<=1⦄", "", &[]).unwrap();
     assert!(!both.indices().is_empty());
-    assert!(both.take_outline().chunks_exact(3).any(|q| q[0].is_finite() && q[2] == 0.0));
+    // 曲線の部分は、面と一緒に描く添えの線（#121）
+    assert!(both.take_extra().chunks_exact(3).any(|q| q[0].is_finite() && q[2] == 0.0));
 }
 
 #[test]
@@ -1997,6 +1998,14 @@ fn eigenvalues_and_eigenspaces() {
     assert_eq!(kind("A= ⟦2,1;1,2⟧", "@ker(A-3I)"), "ker (A − 3I) = span{(1, 1)}、(x, y) = t(1, 1)、x − y = 0（1 次元。直線）");
     assert_eq!(kind("A= ⟦2,1;1,2⟧", "@ker(1E - A)"), "ker (1E − A) = span{(1, −1)}、(x, y) = t(1, −1)、x + y = 0（1 次元。直線）");
     assert!(error_of("@ker(A - 3)", "A= ⟦2,1;1,2⟧").contains("単位行列は I か E"));
+    // 対角化・ジョルダン標準形（文書 8 の LA1）: 今の道では固有値と固有空間（形は厳密値の道が出す）
+    assert_eq!(kind("A= ⟦2,1;1,2⟧", "@diagonalize A"), kind("A= ⟦2,1;1,2⟧", "@eig A"));
+    assert_eq!(kind("B= ⟦1,1;0,1⟧", "@jordan(B)"), kind("B= ⟦1,1;0,1⟧", "@eig B"));
+    // グラム・シュミット: 正規直交にしたベクトル（1 次結合のベクトルは除く）
+    assert_eq!(kind("", "@gramschmidt((3,4),(1,0))"), "グラム・シュミットの正規直交化 ／ u₁ = (0.6, 0.8) ／ u₂ = (0.8, −0.6)");
+    assert!(kind("", "@gramschmidt((1,1,1),(2,2,2),(1,0,0))").ends_with("1 本は前のベクトルの 1 次結合なので除いた"));
+    assert!(kind("", "@gramschmidt(⟦1,1;0,1⟧)").contains("u₂ = (0, 1)"));
+    assert!(error_of("@jordan(A) + 1", "A= ⟦2,1;1,2⟧").contains("1 行にそれだけ"));
 }
 
 #[test]
@@ -2010,4 +2019,29 @@ fn flat_eigenvectors_have_triangle_heads_and_line_shafts() {
     assert_eq!(shafts.len(), 18);
     assert_eq!(&shafts[..3], &[0.0; 3]);
     assert_eq!(&shafts[9..12], &[0.0; 3]);
+}
+
+/// 積分する領域の条件の ∧・∨ は、行全体を論理式にしない（値の平面として描く。#114）
+#[test]
+fn logic_inside_integral_regions() {
+    let pi = std::f64::consts::PI;
+    for (src, want) in [
+        ("@intset((x,y),x^(2)+y^(2)<=1∧y>=0; {d_A})(1)", pi / 2.0),
+        ("@intset((x,y),x^(2)+y^(2)<=1∨(x-3)^(2)+y^(2)<=1; {d_A})(1)", 2.0 * pi),
+        ("@intset((x,y),x^(2)+y^(2)<=4,¬(x^(2)+y^(2)<1); {d_A})(1)", 3.0 * pi),
+    ] {
+        let comma = src.replace('∧', ",");
+        assert!((value(src) - want).abs() < 1e-6, "{src}");
+        // 画面と同じ入口で描ける（値が表示範囲 z ≤ 3 の外なら、平面は範囲の外で見えないだけ）
+        let m = run(src, "", &[]).unwrap_or_else(|e| panic!("{src}: {e}"));
+        if want < 3.0 {
+            assert!(!m.indices().is_empty(), "{src}: 平面が描けない");
+        }
+        if src.contains('∧') {
+            let c = run(&comma, "", &[]).unwrap();
+            assert_eq!(m.positions(), c.positions(), "{src}: コンマで書いたものと同じ平面");
+        }
+    }
+    // 積分の外の論理式は、今までどおり論理式として描く
+    assert!(run("x^(2)+y^(2)+z^(2)<=4∧¬(z>1)", "", &[]).is_ok());
 }

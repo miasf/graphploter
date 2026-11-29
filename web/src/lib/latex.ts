@@ -20,6 +20,11 @@ const FUNCTIONS = new Set([
   'max', 'min', 'arg', 'Re', 'Im', 'sec', 'csc', 'cot',
 ])
 
+/** \sin^{-1} のように -1 乗で書いた逆関数の、計算エンジンの名前（#164） */
+const INVERSE_FUNCTIONS: Record<string, string> = {
+  sin: 'arcsin', cos: 'arccos', tan: 'arctan', sinh: 'arcsinh', cosh: 'arccosh', tanh: 'arctanh',
+}
+
 /** 単純に置き換えるコマンド */
 const SYMBOLS: Record<string, string> = {
   pi: ' pi ',
@@ -193,7 +198,77 @@ const OPENERS: Record<string, string> = {
 type Token = string // "\\name"（コマンド）か 1 文字
 
 function tokenize(src: string): Token[] {
-  return repairSetBraces(normalizeSetTokens(rawTokenize(src)))
+  return markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(rawTokenize(src)))))
+}
+
+/** 表示の大きさだけを変える指定（#187。計算には関係ないので読み飛ばす） */
+const MATH_STYLES = new Set(['\\displaystyle', '\\textstyle', '\\scriptstyle', '\\scriptscriptstyle'])
+
+/**
+ * 書体だけが違う書き方をそろえる。
+ * - `\displaystyle` などの数式スタイルの指定を消す（#187）
+ * - 積分の微分記号: `\mathrm{dt}`・`\operatorname{dt}` は `\mathrm{d}t`、`\text{d}`・`\textrm{d}`・`\mathit{d}`・`\mathsf{d}` は `\mathrm{d}`（#181。
+ *   教材の LaTeX から貼り付けた形）。中身が「d と文字 1 つ」のときだけで、`\mathrm{dim}` のような名前は変えない
+ */
+function normalizeStyles(toks: Token[]): Token[] {
+  const out: Token[] = []
+  const fonts = new Set(['\\mathrm', '\\operatorname', '\\text', '\\textrm', '\\mathit', '\\mathsf', '\\textup'])
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k]
+    if (MATH_STYLES.has(t)) continue
+    if (fonts.has(t) && toks[k + 1] === '{' && toks[k + 2] === 'd') {
+      if (toks[k + 3] === '}') {
+        out.push('\\mathrm', '{', 'd', '}')
+        k += 3
+        continue
+      }
+      const variable = toks[k + 3] ?? ''
+      if ((/^[A-Za-z]$/.test(variable) || DIFF_GREEK.has(variable)) && toks[k + 4] === '}' && t !== '\\text' && t !== '\\textrm' && t !== '\\textup') {
+        out.push('\\mathrm', '{', 'd', '}', variable)
+        k += 4
+        continue
+      }
+    }
+    out.push(t)
+  }
+  return out
+}
+
+/** コーシーの主値の印（\operatorname{PV}・\mathrm{p.v.}・PV など）の名前 */
+const PV_NAMES = new Set(['PV', 'P.V.', 'pv', 'p.v.', 'Pv'])
+
+/**
+ * 定積分の前のコーシーの主値の印を、1 つの字句 `\PV` にする（計画 stage2b。決めたこと 1）。
+ * `\operatorname{PV}\int …`・`\mathrm{p.v.}\int …`・`PV\int …`（打った文字のまま）・`PV\left(\int … \right)`。
+ * 後ろに積分記号が無ければ、そのまま（P と V の掛け算・名前のまま）
+ */
+function markPrincipalValue(toks: Token[]): Token[] {
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    let end = -1
+    if (['\\operatorname', '\\mathrm', '\\text', '\\mathit', '\\mathbf'].includes(toks[k]) && toks[k + 1] === '{') {
+      const close = toks.indexOf('}', k + 2)
+      if (close > 0 && PV_NAMES.has(toks.slice(k + 2, close).join(''))) end = close + 1
+    } else if (toks[k] === 'P' && toks[k + 1] === 'V') {
+      end = k + 2
+    } else if (toks[k] === 'P' && toks[k + 1] === '.' && toks[k + 2] === 'V' && toks[k + 3] === '.') {
+      end = k + 4
+    }
+    if (end > 0) {
+      let j = end
+      while (SPACES.has(toks[j] ?? '')) j++
+      if (toks[j] === '\\left' && toks[j + 1] === '(') j += 2
+      else if (toks[j] === '(') j++
+      // 重積分・線積分の前でも印にする（変換のときに「1 重の定積分だけ」と知らせる）
+      if (INTEGRALS.has(toks[j] ?? '')) {
+        out.push('\\PV')
+        k = end - 1
+        continue
+      }
+    }
+    out.push(toks[k])
+  }
+  return out
 }
 
 /**
@@ -281,8 +356,29 @@ const isSpaceTok = (t: Token | undefined) => t === '\\,' || t === '\\;' || t ===
 function normalizeSetTokens(toks: Token[]): Token[] {
   const out: Token[] = []
   const bar = (t: Token | undefined) => t === '|' || t === '∣' || t === '│' || t === '\\vert' || t === '\\mid' || t === '\\lvert' || t === '\\rvert'
+  // 開いている \left … \right の組（と、\left の無い \{ … \}）。集合の括弧なら set、点と条件の区切りをもう読んだなら sep、
+  // その中で開いている裸の括弧 ( [ の深さが paren。
+  // MathLive は集合の括弧の中で打った | を全部 \middle\vert に、続けて打った || を \Vert にする（絶対値の | も）。
+  // 区切りは最初の 1 本だけで、後の縦線は条件の中の絶対値 |x| の縦線に戻す
+  const groups: { set: boolean; sep: boolean; paren: number }[] = []
+  const isOpen = (t: Token | undefined) => t === '\\{' || t === '\\lbrace'
+  const isClose = (t: Token | undefined) => t === '\\}' || t === '\\rbrace'
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k]
+    const top = groups[groups.length - 1]
+    if (t === '\\left') groups.push({ set: isOpen(toks[k + 1]), sep: false, paren: 0 })
+    else if (t === '\\right') groups.pop()
+    else if (isOpen(t) && toks[k - 1] !== '\\left') groups.push({ set: true, sep: false, paren: 0 })
+    else if (isClose(t) && toks[k - 1] !== '\\right' && top?.set) groups.pop()
+    else if (top && (t === '(' || t === '[')) top.paren++
+    else if (top && (t === ')' || t === ']')) top.paren = Math.max(0, top.paren - 1)
+    else if ((t === '\\Vert' || t === '\\|') && top?.set && !top.sep && top.paren === 0) {
+      // {(x,y) || x | < 1} の || は、区切りと絶対値の開きの縦線
+      while (isSpaceTok(out[out.length - 1])) out.pop()
+      out.push('\\mid', '|')
+      top.sep = true
+      continue
+    }
     // 区間・実数全体の累乗 [0,1]^2・\mathbb{R}^3 は直積 [0,1]×[0,1]（∈ の右・× の隣・積分記号の下の先頭だけ。リストの累乗と取り違えない）
     const power = boxPower(toks, k, out)
     if (power) {
@@ -317,7 +413,9 @@ function normalizeSetTokens(toks: Token[]): Token[] {
         continue // そのほかの \middle（\middle/ など）は、区切りの形だけ残す
       }
       while (isSpaceTok(out[out.length - 1])) out.pop()
-      out.push('\\mid')
+      // 集合の区切りを読んだ後の縦線は、絶対値の縦線
+      out.push(top?.set && top.sep ? '|' : '\\mid')
+      if (top) top.sep = true
       while (isSpaceTok(toks[k + 1]) || (toks[k + 1] === '{' && toks[k + 2] === '}')) {
         k += toks[k + 1] === '{' ? 2 : 1
       }
@@ -335,6 +433,7 @@ function normalizeSetTokens(toks: Token[]): Token[] {
       }
     }
     if (t === '\\mid') {
+      if (top) top.sep = true
       while (isSpaceTok(out[out.length - 1])) out.pop()
       out.push(t)
       while (isSpaceTok(toks[k + 1])) k++
@@ -422,6 +521,8 @@ class Converter {
   private out = ''
   /** \left なしの | で開いている絶対値の数 */
   private bars = 0
+  /** 直前にコーシーの主値の印 \PV があったか（次の積分を主値にする） */
+  private pv = false
 
   private toks: Token[]
 
@@ -610,6 +711,22 @@ class Converter {
       return
     }
     if (FUNCTIONS.has(name)) {
+      // 教科書の逆関数の書き方 \sin^{-1} x は arcsin x（逆数 1/sin x ではない。#164）。逆数は (\sin x)^{-1}・\frac{1}{\sin x} と書く
+      const inverse = this.peek() === '^' && ((this.toks[this.i + 1] === '{' && this.toks[this.i + 2] === '-' && this.toks[this.i + 3] === '1' && this.toks[this.i + 4] === '}') || (this.toks[this.i + 1] === '-' && this.toks[this.i + 2] === '1'))
+      if (inverse) {
+        const arc = INVERSE_FUNCTIONS[name]
+        if (!arc) throw new LatexError(`\\${name}^{-1} はまだ使えません（逆関数なら、${name === 'sec' ? '\\arccos\\left(\\frac{1}{x}\\right)' : name === 'csc' ? '\\arcsin\\left(\\frac{1}{x}\\right)' : name === 'cot' ? '\\arctan\\left(\\frac{1}{x}\\right)' : '逆関数の名前'} のように書いてください）`)
+        this.i += this.toks[this.i + 1] === '{' ? 5 : 3
+        this.out += ` ${arc} `
+        return
+      }
+      // 底のある対数 \log_{b} x = ln x / ln b（#164）
+      if (name === 'log' && this.peek() === '_') {
+        this.i++
+        const base = this.arg()
+        this.out += ` @logbase(${base}) `
+        return
+      }
       this.out += ` ${name} `
       return
     }
@@ -618,6 +735,10 @@ class Converter {
       return
     }
     switch (name) {
+      case 'PV':
+        // コーシーの主値 PV ∫_a^b f dt（印は markPrincipalValue が、積分記号の前にだけ付ける）
+        this.pv = true
+        return
       case 'frac':
       case 'dfrac':
       case 'tfrac':
@@ -803,6 +924,16 @@ class Converter {
           this.out += ' @taylor '
           return
         }
+        // 対角化・ジョルダン標準形・グラム・シュミット（文書 8 の LA1。1 行にそれだけ。今の道では固有値・固有空間・正規直交にしたベクトルを描く）
+        if (name === 'operatorname' && ['diagonalize', 'jordan', 'gramschmidt'].includes(s)) {
+          this.out += ` @${s} `
+          return
+        }
+        // 形を指定する命令（文書 8 の SC2）: factor(…)・expand(…)・apart(…)。グラフは中身そのもの、厳密値の道が形を変えて出す
+        if (name === 'operatorname' && ['factor', 'expand', 'apart'].includes(s)) {
+          this.out += ` @${s} `
+          return
+        }
         // 停留点（∇f = 0 の点）を求めて分類する crit f
         if (s === 'crit' || s === 'Crit') {
           this.out += ' @crit '
@@ -957,6 +1088,8 @@ class Converter {
         // 定積分 \int_{a}^{b} … dt → @int(t,a,b)(…)、不定積分 \int … dx → @int(x)(…)、
         // 領域の上の積分 \iint_{\{(x,y)\mid …\}} … dA・\int_{[0,1]\times[0,2]} … dx\,dy → @intset((x,y),条件…)(…)
         const multi = name === 'iint' || name === 'oiint' ? 2 : name === 'iiint' ? 3 : 1
+        const pv = this.pv
+        this.pv = false
         let subToks: Token[] | null = null
         let hi: string | null = null
         while (this.peek() === '_' || this.peek() === '^' || this.peek() === '\\limits' || this.peek() === '\\nolimits') {
@@ -968,6 +1101,9 @@ class Converter {
         const integrand = this.integrand(multi)
         const { body, vector } = integrand
         const vars = integrand.vars.map(engineVar)
+        if (pv && (subToks === null || hi === null || multi > 1 || vars.length !== 1 || vector)) {
+          throw new LatexError('主値（PV）は、∫_a^b … dt の形の 1 重の定積分に付けてください')
+        }
         /** 積分の d の後の文字（計算エンジンが、範囲の次元と合うかを確かめる。ds の範囲が曲面なら誤り） */
         const marks = (vs: string[]) => vs.map((v) => `{d_${v}}`).join(',')
         if (vector) {
@@ -986,7 +1122,7 @@ class Converter {
           if (multi > 1) throw new LatexError('重積分は、∬ の下に領域を書いてください（{(x,y) | …} か [0,1]×[0,2]）')
           const lo = new Converter(subToks).run()
           if (lo === '' || hi.trim() === '') throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
-          this.out += ` @int(${vars[0]},${lo},${hi.trim()})(${body}) `
+          this.out += ` @${pv ? 'pvint' : 'int'}(${vars[0]},${lo},${hi.trim()})(${body}) `
           return
         }
         if (subToks === null) throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
@@ -1096,10 +1232,15 @@ class Converter {
     const keepEmpty = /matrix\*?$/.test(env)
     const rows: Token[][][] = [[[]]]
     let depth = 0
+    // pmatrix* などの列のそろえ方 [r]・[l]・[c] は、値ではないので読み飛ばす
+    if (env.endsWith('*')) this.skipBracket(/^[lcr]$/)
     while (this.i < this.toks.length) {
       const t = this.toks[this.i++]
       if (t === '\\end' && depth === 0) {
         if (this.rawGroup() !== env) throw new LatexError(`\\end{${env}} がありません`)
+        // 最後の行の後の \\（\\ \end{pmatrix}）で、空の行を足さない
+        const last = rows[rows.length - 1]
+        if (rows.length > 1 && last.length === 1 && last[0].length === 0) rows.pop()
         const out = rows
           .map((cells) => {
             if (!joinCells) return cells.map((c) => new Converter(c).run())
@@ -1118,10 +1259,22 @@ class Converter {
       if (t === '\\end') depth--
       const row = rows[rows.length - 1]
       if (depth === 0 && t === '&') row.push([])
-      else if (depth === 0 && t === '\\\\') rows.push([[]])
-      else row[row.length - 1].push(t)
+      else if (depth === 0 && t === '\\\\') {
+        rows.push([[]])
+        // 行の間の空き \\[2pt] は、値ではないので読み飛ばす
+        this.skipBracket(/^-?[\d.]+\s*(pt|em|ex|mm|cm|in|mu|bp|pc|dd|cc|sp)$/)
+      } else row[row.length - 1].push(t)
     }
     throw new LatexError(`\\end{${env}} がありません`)
+  }
+
+  /** 次が [ … ] で、中身が pattern に合えば読み飛ばす（行の間の空き・列のそろえ方など） */
+  private skipBracket(pattern: RegExp) {
+    if (this.toks[this.i] !== '[') return
+    const close = this.toks.indexOf(']', this.i + 1)
+    if (close < 0 || close - this.i > 12) return
+    const inner = this.toks.slice(this.i + 1, close).join('').trim()
+    if (pattern.test(inner)) this.i = close + 1
   }
 
   /**
@@ -1205,31 +1358,7 @@ class Converter {
    * 括弧の外に d の文字があれば（∫ (x + 1) dx）、何もしない
    */
   private unwrapForm(multi: number) {
-    if (this.peek() !== '\\left' || this.toks[this.i + 1] !== '(') return
-    try {
-      integrandSpan(this.toks, this.i, multi)
-      return
-    } catch {
-      // 括弧の外に d が無い
-    }
-    let depth = 0
-    let r = this.i
-    for (; r < this.toks.length; r++) {
-      if (this.toks[r] === '\\left') depth++
-      else if (this.toks[r] === '\\right' && --depth === 0) break
-    }
-    if (r >= this.toks.length) return
-    const inner = this.toks.slice(this.i + 2, r)
-    let span
-    try {
-      span = integrandSpan(inner, 0, multi)
-    } catch {
-      return
-    }
-    let end = span.vars.length === 1 && COORD_LETTERS.has(span.vars[0]) ? formTerms(inner, span.next, span.vars[0]).next : span.next
-    while (SPACES.has(inner[end] ?? '')) end++
-    if (end !== inner.length) return
-    this.toks = [...this.toks.slice(0, this.i), ...inner, ...this.toks.slice(r + 2)]
+    this.toks = unwrapFormTokens(this.toks, this.i, multi)
   }
 
   /**
@@ -1292,13 +1421,13 @@ function differentialAt(toks: Token[], p: number): { v: string; len: number; vec
     return { v: toks[p + 3], len: 4, vector: true }
   }
   if ((t === 'd' || t === '\\differentialD') && letter(p + 1)) return { v: toks[p + 1], len: 1 }
-  if ((t === '\\mathrm' || t === '\\operatorname') && toks[p + 1] === '{' && toks[p + 2] === 'd') {
-    // \mathrm{dx} と \mathrm{d}x、\mathrm{d}\mathbf{r}
-    if (letter(p + 3) && toks[p + 4] === '}') return { v: toks[p + 3], len: 4 }
-    if (toks[p + 3] === '}') {
-      const inner = differentialAt(['d', ...toks.slice(p + 4)], 0)
-      if (inner) return { ...inner, len: inner.len + 3 }
-    }
+  // \mathrm{d}\mathbf{r}
+  if ((t === '\\mathrm' || t === '\\operatorname') && toks[p + 1] === '{' && toks[p + 2] === 'd' && toks[p + 3] === '}') {
+    const inner = differentialAt(['d', ...toks.slice(p + 4)], 0)
+    if (inner?.vector) return { ...inner, len: inner.len + 3 }
+  }
+  if ((t === '\\mathrm' || t === '\\operatorname') && toks[p + 1] === '{' && toks[p + 2] === 'd' && toks[p + 3] === '}' && letter(p + 4)) {
+    return { v: toks[p + 4], len: 4 }
   }
   return null
 }
@@ -1822,6 +1951,13 @@ export interface IntegralView {
   note: string
   /** 3 重積分: 被積分関数の値を、領域の中の色（伝達関数）で描く */
   field?: boolean
+  /**
+   * 曲面・曲線の上を、被積分関数の値の色で塗る（latex は {(x, y, z, 値) | 条件} の形。最後の成分は座標ではなく色。
+   * 計算エンジンには PLOT_VALUE_COLOR のビットで頼む）
+   */
+  valueColor?: boolean
+  /** 線積分: 図形（曲線の上の幕）と、値の色で塗った曲線のどちらでも描ける（選ぶボタンを出す） */
+  colorChoice?: boolean
   /** 進み具合のスライダーで動かす積分の変数（範囲を「下の端 〜 途中」に縮める）。動かせない形なら無い */
   sweep?: string
   /** 進み具合までの積分（値を出すための LaTeX）。sweep が無ければ無い */
@@ -1859,8 +1995,9 @@ function splitTop(toks: Token[], sep: (t: Token) => boolean): Token[][] {
       if (k + 1 < toks.length) out[out.length - 1].push(toks[++k]) // 括弧そのものは深さに数えない
       continue
     }
-    if (t === '{' || t === '(' || t === '[' || t === '\\{') depth++
-    else if (t === '}' || t === ')' || t === ']' || t === '\\}') depth--
+    // \begin{cases} … \end{cases} の中も深さに数える（場合分けの中の不等号・& で区切らない。#200）
+    if (t === '{' || t === '(' || t === '[' || t === '\\{' || t === '\\begin') depth++
+    else if (t === '}' || t === ')' || t === ']' || t === '\\}' || t === '\\end') depth--
     if (depth === 0 && sep(t)) out.push([])
     else out[out.length - 1].push(t)
   }
@@ -1949,7 +2086,8 @@ function integralRegion(sub: Token[], vars: string[], multi = 1): IntegralRegion
   // 2 本目より後の | は、条件の中の絶対値。そのまま戻す
   const cond = expandListedRanges(parts.slice(1).reduce((a, b) => [...a, '|', ...b]))
   const comps = splitTop(stripParens(parts[0]), (t) => t === ',')
-  if (comps.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0]))) {
+  // 名前だけの組でも、同じ名前が 2 回ある (x, x) は、x を媒介変数にした曲線・曲面（対角線 y = x など）
+  if (comps.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0])) && new Set(comps.map((c) => c[0])).size === comps.length) {
     const names = comps.map((c) => c[0])
     // 等式の条件（y = x²・x = y = z）があれば、解いて曲線・曲面の点の式にする。解けない等式（x² + y² = 1）は、そのまま描く
     const parts = splitTop(cond, (t) => t === ',')
@@ -2320,20 +2458,123 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
  * - 2 重積分（累次積分・領域の上の積分）: 領域の上の、高さが被積分関数の立体（体積が積分の値）。
  *   範囲が変数の式（1 ≤ x ≤ y）でも、条件をそのまま不等式として描くので、そのまま描ける
  * - 3 重積分: 領域の中を、被積分関数の値の色で塗る
- * - 平面の曲線の上の線積分: 曲線の上に立てた、高さが被積分関数の幕（F · dr は接線の成分）
- * - 曲面の上の面積分: 曲面を、法線の向きに被積分関数の分だけ厚くした立体（F · dS は法線の成分）
+ * - 線積分: 曲線が平面（xy・yz・zx 平面に平行な平面）の上にあれば、曲線の上に立てた、高さが被積分関数の幕（F · dr は接線の成分）。
+ *   `color` なら、幕の代わりに曲線を値の色で塗る。平面の上に無い空間の曲線は、いつも値の色で塗る
+ * - 曲面の上の面積分: 曲面を、被積分関数の値（F · dS は法線の成分 F · n）の色で塗る
  */
-export function integralDisplay(latex: string, progress = 1, scale = 1, flat = true): IntegralView | { error: string } | null {
+export function integralDisplay(latex: string, progress = 1, scale = 1, flat = true, color = false, evaluate?: NumberEval): IntegralView | { error: string } | null {
   if (!hasIntegral(latex)) return null
   const toks = tokenize(latex)
   const i = toks.findIndex((t) => INTEGRALS.has(t))
   if (i < 0) return null
   try {
-    return integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat)
+    return integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate)
   } catch (e) {
     if (e instanceof LatexError) return { error: e.message }
     throw e
   }
+}
+
+/** 1 変数の積分の記号（\int と、同じ意味の \intop・\smallint） */
+const SINGLE_INTEGRALS = new Set(['\\int', '\\intop', '\\smallint'])
+
+/**
+ * 1 文字の名前として使っている文字（x_1・t_{2} の x・t、a_x の x のような添字の一部は除く）。
+ * 積分の変数でない座標 x, y, z が残っているかを調べるのに使う（x_1 は座標の x ではない。#199）
+ */
+function bareLetters(ts: Token[]): Set<string> {
+  const inSub = new Array<boolean>(ts.length).fill(false)
+  for (let k = 0; k < ts.length; k++) {
+    if (ts[k] !== '_') continue
+    if (k > 0) inSub[k - 1] = true // 添字の付いた名前の本体（x_1 の x）
+    if (ts[k + 1] !== '{') {
+      inSub[k + 1] = true
+      continue
+    }
+    let depth = 0
+    for (let j = k + 1; j < ts.length; j++) {
+      if (ts[j] === '{') depth++
+      else if (ts[j] === '}' && --depth === 0) break
+      inSub[j] = true
+    }
+  }
+  return new Set(ts.filter((t, k) => !inSub[k] && /^[A-Za-z]$/.test(t)))
+}
+
+/** 1 文字の名前 from を to に付け替える（添字の一部・添字の付いた名前は変えない） */
+function renameLetter(ts: Token[], from: string, to: string): Token[] {
+  return ts.map((t, k) => (t === from && ts[k + 1] !== '_' && ts[k - 1] !== '_' && !(ts[k - 1] === '{' && ts[k - 2] === '_') ? to : t))
+}
+
+/** 式に使っていない 1 文字の名前（積分の変数を付け替えるとき） */
+function freshLetter(ts: Token[], avoid: string[] = []): string {
+  const used = new Set([...ts, ...avoid])
+  return ['t', 's', 'u', 'w', 'r', 'q', 'p', 'v', 'm', 'n'].find((c) => !used.has(c)) ?? 'τ'
+}
+
+/**
+ * 式全体が 1 組の括弧 ( … )・\left( … \right) で囲まれていれば、その中身。そうでなければ null
+ * （累次積分の内側を括弧で囲んだ形 ∫_0^1 (∫_0^x y dy) dx。#197）
+ */
+function unwrapWhole(ts: Token[]): Token[] | null {
+  const n = ts.length
+  if (n >= 4 && ts[0] === '\\left' && ts[1] === '(' && ts[n - 2] === '\\right' && ts[n - 1] === ')') {
+    let depth = 0
+    for (let k = 0; k < n; k++) {
+      if (ts[k] === '\\left') depth++
+      else if (ts[k] === '\\right' && --depth === 0 && k !== n - 2) return null
+    }
+    return ts.slice(2, n - 2)
+  }
+  if (n >= 2 && ts[0] === '(' && ts[n - 1] === ')') {
+    let depth = 0
+    for (let k = 0; k < n; k++) {
+      if (ts[k] === '(' || ts[k] === '{' || ts[k] === '\\left') depth++
+      else if ((ts[k] === ')' || ts[k] === '}' || ts[k] === '\\right') && --depth === 0 && k !== n - 1) return null
+    }
+    return ts.slice(1, n - 1)
+  }
+  return null
+}
+
+/**
+ * 積分の中身が、括弧で囲んだ微分形式（(−y dx + x dy)・\left( … \right)）なら、括弧を外した字句の並び。
+ * 括弧の外に d が無く、中身が「P dx ± Q dy …」で終わるときだけ（(x + 1) dx は外さない。#130・#207）
+ */
+export function unwrapFormTokens(toks: Token[], i: number, multi: number): Token[] {
+  const plain = toks[i] === '('
+  if (!plain && (toks[i] !== '\\left' || toks[i + 1] !== '(')) return toks
+  // 対応する閉じ括弧
+  let depth = 0
+  let r = i
+  for (; r < toks.length; r++) {
+    const t = toks[r]
+    if (plain) {
+      if (t === '(' || t === '{' || t === '\\left') depth++
+      else if ((t === ')' || t === '}' || t === '\\right') && --depth === 0) break
+    } else if (t === '\\left') depth++
+    else if (t === '\\right' && --depth === 0) break
+  }
+  if (r >= toks.length) return toks
+  const after = plain ? r + 1 : r + 2
+  // 括弧の外（後ろ）に d があれば、括弧はふつうの括弧（(x + 1) dx）
+  try {
+    const outer = integrandSpan(toks, i, multi)
+    if (outer.end >= after) return toks
+  } catch {
+    // 括弧の外に d が無い
+  }
+  const inner = toks.slice(i + (plain ? 1 : 2), r)
+  let span
+  try {
+    span = integrandSpan(inner, 0, multi)
+  } catch {
+    return toks
+  }
+  let end = span.vars.length === 1 && COORD_LETTERS.has(span.vars[0]) ? formTerms(inner, span.next, span.vars[0]).next : span.next
+  while (SPACES.has(inner[end] ?? '')) end++
+  if (end !== inner.length) return toks
+  return [...toks.slice(0, i), ...inner, ...toks.slice(after)]
 }
 
 /** 定積分の近似の方法（左端・右端・中点のリーマン和、台形則、シンプソン則） */
@@ -2370,29 +2611,42 @@ export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number
     const toks = tokenize(latex)
     const i = toks.findIndex((t) => INTEGRALS.has(t))
     if (i < 0) return null
-    if (toks[i] !== '\\int') throw new LatexError('近似は、1 変数の定積分 ∫_a^b f dx で描けます')
+    // \intop・\smallint も \int と同じ（#195）
+    if (!SINGLE_INTEGRALS.has(toks[i])) throw new LatexError('近似は、1 変数の定積分 ∫_a^b f dx で描けます')
+    if (toks[i - 1] === '\\PV') throw new LatexError('主値（PV）の積分は、近似を描けません（区間の中の特異点の両側を打ち消し合わせた値なので、長方形の和では近づけません）')
     const head = limitsAt(toks, i)
     if (head.sub === null || head.sup === null || head.sub.length === 0 || head.sup.length === 0) throw new LatexError('近似は、上下の端のある定積分で描けます')
     const span = integrandSpan(toks, head.k, 1)
     if (span.vector) throw new LatexError('近似は、値が数になる被積分関数で描けます')
-    const body = toks.slice(head.k, span.end)
+    let body = toks.slice(head.k, span.end)
     if (body.length === 0) throw new LatexError('積分する式を書いてください')
     if (INTEGRALS.has(body[0])) throw new LatexError('近似は、1 変数の定積分（入れ子でないもの）で描けます')
-    const v = span.vars[0]
-    const used = new Set([...body, ...head.sub, ...head.sup].filter((t) => /^[A-Za-z]$/.test(t)))
-    const free = ['x', 'y', 'z'].find((c) => used.has(c) && c !== v)
+    let v = span.vars[0]
+    // 端に積分の変数と同じ名前があれば（∫_0^x x² dx）、中身の変数を付け替える（端の x は別のもの。積分の図と同じ。#194）
+    if (bareLetters([...head.sub, ...head.sup]).has(v)) {
+      const to = freshLetter(toks)
+      body = renameLetter(body, v, to)
+      v = to
+    }
+    const free = ['x', 'y', 'z'].find((c) => c !== v && (bareLetters(body).has(c) || bareLetters(head.sub!).has(c) || bareLetters(head.sup!).has(c)))
     if (free) throw new LatexError(`範囲か中身に、積分の変数でない ${free} があるので描けません`)
-    if ([...head.sub, ...head.sup].includes(v)) throw new LatexError('積分の端に、積分の変数は使えません')
+    /** 式に出てくる 1 文字（添字の付いた名前の文字も）。足す名前（Σ の添字など）と重ねない */
+    const used = new Set([...body, ...head.sub, ...head.sup].filter((t) => /^[A-Za-z]$/.test(t)))
     let n = Math.max(1, Math.min(400, Math.round(nIn)))
     if (method === 'simpson' && n % 2 === 1) n += 1
     const paren = (x: string) => `\\left(${x}\\right)`
     const a = paren(joinToks(head.sub))
     const b = paren(joinToks(head.sup))
     const D = `\\frac{${b}-${a}}{${n}}`
-    /** 被積分関数の、点 p での値 */
-    const f = (p: string) => paren(joinToks(body.flatMap((t) => (t === v ? tokenize(paren(p)) : [t]))))
-    const idx = ['k', 'j', 'm', 'p', 'q'].find((c) => !used.has(c) && c !== v) ?? 'k'
-    const [h, kk] = ['y', 'z', 'w', 'h', 'q', 'p'].filter((c) => c !== v && !used.has(c) && c !== idx)
+    /**
+     * 被積分関数の、点 p での値。字句を置き換えず、点での値 \left. f \right|_{t = p} にする
+     * （中の Σ_{t=1}^3 の添字 t・添字の付いた名前 t_1 は、積分の変数ではないので変えない。#178・#207）
+     */
+    const f = (p: string) => `\\left.${paren(joinToks(body))}\\right|_{${v}=${p}}`
+    // Σ の添字・図の座標の名前は、式に出てこない名前にする（利用者の k・j … を使っていても重ねない。#178）
+    const spare = ['k', 'j', 'm', 'n', 'p', 'q', 'r', 's', 'l', 'g', 'h', 'w', 'y', 'z', 'a', 'b', 'c', 'u'].filter((c) => !used.has(c) && c !== v)
+    const idx = spare[0] ?? 'k'
+    const [h, kk] = ['y', 'z', 'w', 'h', 'q', 'p', ...spare].filter((c) => c !== v && !used.has(c) && c !== idx)
     const X = (c: string) => `${a}+${paren(c)}${D}`
     const K = `\\min\\left(\\left\\lfloor\\frac{${v}-${a}}{${D}}\\right\\rfloor,${n - 1}\\right)`
     let F: string
@@ -2412,10 +2666,18 @@ export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number
       F = `\\frac{${f(x0)}${d(x1, x2)}-2${f(x1)}${d(x0, x2)}+${f(x2)}${d(x0, x1)}}{2${paren(D)}^{2}}`
       sum = `\\frac{${D}}{3}\\left(${f(a)}+${f(b)}+4\\sum_{${idx}=1}^{${n / 2}}${f(X(`2${idx}-1`))}+2\\sum_{${idx}=1}^{${n / 2 - 1}}${f(X(`2${idx}`))}\\right)`
     }
-    const set = `\\left\\{\\left(${v},${h},${kk}\\right)\\mid ${a}\\le ${v}\\le ${b},\\min\\left(0,${F}\\right)\\le ${h}\\le\\max\\left(0,${F}\\right),${kk}=0\\right\\}`
+    // 上の端 < 下の端（∫_1^0）でも、図は小さいほうから大きいほうまで（値は向きの分だけ符号が逆。#179）
+    const [na, nb] = [plainNumber(joinToks(head.sub)), plainNumber(joinToks(head.sup))]
+    const same = joinToks(head.sub).replace(/\s+/g, '') === joinToks(head.sup).replace(/\s+/g, '') || (na !== null && na === nb)
+    const reversed = na !== null && nb !== null && na > nb
+    const range = na !== null && nb !== null ? (reversed ? `${b}\\le ${v}\\le ${a}` : `${a}\\le ${v}\\le ${b}`) : `\\min\\left(${a},${b}\\right)\\le ${v}\\le\\max\\left(${a},${b}\\right)`
+    const set = `\\left\\{\\left(${v},${h},${kk}\\right)\\mid ${range},\\min\\left(0,${F}\\right)\\le ${h}\\le\\max\\left(0,${F}\\right),${kk}=0\\right\\}`
     const exact = `\\int_{${joinToks(head.sub)}}^{${joinToks(head.sup)}}${joinToks(body)}\\,d${v}`
     const name = RIEMANN_METHODS.find((m) => m.id === method)!.label
-    const label = method === 'trap' ? `台形則（n = ${n}）` : method === 'simpson' ? `シンプソン則（n = ${n}）` : `${name}のリーマン和（n = ${n}）`
+    const base = method === 'trap' ? `台形則（n = ${n}）` : method === 'simpson' ? `シンプソン則（n = ${n}）` : `${name}のリーマン和（n = ${n}）`
+    // 上下の端が同じなら、積分も近似も 0（つぶれた図は出さない）
+    if (same) return { latex: '', sum: '0', exact: '0', label: `${base}: 上下の端が同じなので 0`, n }
+    const label = reversed ? `${base}: 上の端が下の端より小さいので、値は面積の符号を逆にしたもの（左端・右端は積分の向きで、下の端の側が左端）` : base
     return { latex: set, sum, exact, label, n }
   } catch (e) {
     if (e instanceof LatexError) return { error: e.message }
@@ -2423,9 +2685,19 @@ export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number
   }
 }
 
-/** 数を LaTeX に書く（短く） */
+/**
+ * 数を LaTeX に書く（有効数字 12 桁。小さい区間の途中 0.0000002 を 0 に丸めない。#193）。
+ * 指数表記 2e-7 は e がネイピア数と読まれるので、小数で書く
+ */
 const numTex = (v: number) => {
-  const r = String(Math.round(v * 1e6) / 1e6)
+  const x = Number(v.toPrecision(12))
+  let r = String(x)
+  const m = /^(-?)(\d+)(?:\.(\d+))?e([+-]\d+)$/.exec(r)
+  if (m) {
+    const digits = m[2] + (m[3] ?? '')
+    const point = m[2].length + Number(m[4])
+    r = point <= 0 ? `${m[1]}0.${'0'.repeat(-point)}${digits}` : point >= digits.length ? m[1] + digits + '0'.repeat(point - digits.length) : `${m[1]}${digits.slice(0, point)}.${digits.slice(point)}`
+  }
   return r.startsWith('-') ? `\\left(${r}\\right)` : r
 }
 
@@ -2433,18 +2705,48 @@ const numTex = (v: number) => {
  * 条件の中の「下の端 ≤ 変数 ≤ 上の端」を探す（names の順に、端にほかの変数を含まないものを優先）。
  * 見つかれば、その変数・条件の位置・両端
  */
-function findSweep(cond: Token[], names: string[]): { name: string; part: number; parts: Token[][]; lo: Token[]; hi: Token[] }[] {
+type Sweep = { name: string; lo: Token[]; hi: Token[]; with: (hi: Token[]) => Token[] }
+
+function findSweep(cond: Token[], names: string[]): Sweep[] {
   const parts = splitTop(cond, (t) => t === ',')
-  const found: { name: string; part: number; parts: Token[][]; lo: Token[]; hi: Token[] }[] = []
+  const found: Sweep[] = []
+  const LESS = ['<', '\\lt', '\\le', '\\leq', '\\leqslant', '\\leqq']
+  const MORE = ['>', '\\gt', '\\ge', '\\geq', '\\geqslant', '\\geqq']
+  const join = (ps: Token[][]) => ps.flatMap((p, k) => (k === 0 ? p : [',', ...p]))
+  /** 片側だけの条件（0 ≤ x・x ≤ 1・x ≥ 0・1 ≥ x）: 変数ごとの下の端・上の端と、その条件の位置 */
+  const lower = new Map<string, { part: number; lo: Token[] }>()
+  const upper = new Map<string, { part: number; hi: Token[] }>()
   parts.forEach((p, k) => {
     const pieces = splitTop(p, (t) => RELATIONS.has(t))
-    if (pieces.length !== 3) return
     const rels = p.filter((t) => RELATIONS.has(t))
-    if (!rels.every((r) => ['<', '\\lt', '\\le', '\\leq', '\\leqslant', '\\leqq'].includes(r))) return
-    if (pieces[1].length !== 1 || !names.includes(pieces[1][0])) return
-    found.push({ name: pieces[1][0], part: k, parts, lo: pieces[0], hi: pieces[2] })
+    const less = rels.every((r) => LESS.includes(r))
+    const more = rels.every((r) => MORE.includes(r))
+    if (pieces.length === 3 && (less || more) && pieces[1].length === 1 && names.includes(pieces[1][0])) {
+      // 下 ≤ 変数 ≤ 上（上 ≥ 変数 ≥ 下 も同じ）
+      const [lo, hi] = less ? [pieces[0], pieces[2]] : [pieces[2], pieces[0]]
+      const name = pieces[1][0]
+      found.push({ name, lo, hi, with: (h) => join(parts.map((q, j) => (j === k ? [...lo, '\\le', name, '\\le', ...h] : q))) })
+      return
+    }
+    if (pieces.length !== 2 || !(less || more)) return
+    const [a, b] = pieces
+    const one = (ts: Token[]) => ts.length === 1 && names.includes(ts[0])
+    // a < 変数 なら下の端 a、変数 < b なら上の端 b（> なら逆）
+    if (one(b) && !one(a)) {
+      if (less) lower.set(b[0], { part: k, lo: a })
+      else upper.set(b[0], { part: k, hi: a })
+    } else if (one(a) && !one(b)) {
+      if (less) upper.set(a[0], { part: k, hi: b })
+      else lower.set(a[0], { part: k, lo: b })
+    }
   })
-  const free = (f: (typeof found)[number]) => ![...f.lo, ...f.hi].some((t) => names.includes(t))
+  for (const [name, l] of lower) {
+    const u = upper.get(name)
+    if (!u || found.some((f) => f.name === name)) continue
+    // 上の端の条件だけを「変数 ≤ 途中」に書き換える
+    found.push({ name, lo: l.lo, hi: u.hi, with: (h) => join(parts.map((q, j) => (j === u.part ? [name, '\\le', ...h] : q))) })
+  }
+  const free = (f: Sweep) => ![...f.lo, ...f.hi].some((t) => names.includes(t))
   return names.flatMap((n) => found.filter((f) => f.name === n)).sort((a, b) => Number(free(b)) - Number(free(a)))
 }
 
@@ -2480,8 +2782,11 @@ function fieldOf(body: Token[], vector: boolean): Token[] | null {
   return k === 0 && !nameOnly(body.slice(2)) ? body.slice(2) : null
 }
 
-function integralView(toks: Token[], i: number, progress: number, scale: number, flat = true): IntegralView {
+function integralView(toks: Token[], i: number, progress: number, scale: number, flat = true, color = false, evaluate?: NumberEval): IntegralView {
   const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
+  const head0 = limitsAt(toks, i)
+  // 曲線の上の (P dx + Q dy) の括弧は、計算と同じく外す（#207）
+  if (head0.sub !== null && head0.sup === null) toks = unwrapFormTokens(toks, head0.k, multi)
   const head = limitsAt(toks, i)
   let span = integrandSpan(toks, head.k, multi)
   let body = toks.slice(head.k, span.end)
@@ -2494,24 +2799,33 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
     for (;;) {
       if (span.vector || lim.sub === null || lim.sup === null || lim.sub.length === 0 || lim.sup.length === 0) throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
       if (names.length > 0) cond.push(',')
-      names.push(span.vars[0])
-      cond.push(...lim.sub, '\\le', span.vars[0], '\\le', ...lim.sup)
-      // 中身が丸ごと、上下の端のある積分なら、その中へ進む
-      if (!INTEGRALS.has(body[0]) || body[0] !== '\\int') break
-      const inner = limitsAt(body, 0)
+      let v = span.vars[0]
+      // 積分の変数（ダミー）と同じ名前が、端か外側の積分の変数にもあるなら、中身の変数を付け替える
+      // （∫_0^x x² dx の上の端の x・∫_0^1 ∫_0^x x dx dx の外側の x は、中身の x とは別のもの。#194・#207）
+      if (names.includes(v) || bareLetters([...lim.sub, ...lim.sup]).has(v)) {
+        const to = freshLetter(toks, names)
+        body = renameLetter(body, v, to)
+        v = to
+      }
+      names.push(v)
+      cond.push(...lim.sub, '\\le', v, '\\le', ...lim.sup)
+      // 中身が丸ごと、上下の端のある積分なら、その中へ進む（括弧で囲んだ内側 (∫_0^x y dy) も。#197）
+      const whole = unwrapWhole(body) ?? body
+      if (!SINGLE_INTEGRALS.has(whole[0] ?? '')) break
+      const inner = limitsAt(whole, 0)
       if (inner.sub === null || inner.sup === null) break
       let innerSpan
       try {
-        innerSpan = integrandSpan(body, inner.k, 1)
+        innerSpan = integrandSpan(whole, inner.k, 1)
       } catch {
         break
       }
       let rest = innerSpan.next
-      while (SPACES.has(body[rest] ?? '')) rest++
-      if (rest < body.length || innerSpan.vector) break
+      while (SPACES.has(whole[rest] ?? '')) rest++
+      if (rest < whole.length || innerSpan.vector) break
       lim = inner
       span = innerSpan
-      body = body.slice(inner.k, innerSpan.end)
+      body = whole.slice(inner.k, innerSpan.end)
     }
     region = { names, cond }
   } else if (head.sub !== null) {
@@ -2527,7 +2841,7 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       span.vars.length === 1 && COORD_LETTERS.has(v) && region.names.includes(v)
         ? [{ v, body }, ...formTerms(toks, span.next, v).terms.map((t) => ({ v: t.v, body: [...(t.sign === '-' ? ['-'] : []), ...toks.slice(t.from, t.end)] }))]
         : null
-    return implicitView(region, body, span.vector, forms)
+    return implicitView(region, body, span.vector, forms, color)
   }
   const paren = (ts: Token[] | string) => `\\left(${typeof ts === 'string' ? ts : joinToks(ts)}\\right)`
   const set = (point: string, cond: string) => `\\left\\{${point}\\mid ${cond}\\right\\}`
@@ -2563,17 +2877,22 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
     const sw = findSweep(region.cond, names)[0]
     let cond = region.cond
     if (sw && progress < 1) {
-      const parts = sw.parts.map((p) => [...p])
-      parts[sw.part] = [...sw.lo, '\\le', sw.name, '\\le', ...tokenize(between(sw.lo, sw.hi, progress))]
-      cond = parts.flatMap((p, k) => (k === 0 ? p : [',', ...p]))
+      cond = sw.with(tokenize(between(sw.lo, sw.hi, progress)))
     }
     const sym = ['\\int', '\\iint', '\\iiint'][names.length - 1] ?? '\\int'
-    const partial = sw ? `${sym}_{${set(paren(names.join(',')), joinToks(cond))}}${joinToks(body)}\\,${names.map((n) => `d${n}`).join('\\,')}` : undefined
+    // 主値（PV）は、∫_a^b の形のまま途中の端にする（主値は範囲の集合の形では書けない）
+    const partial = !sw
+      ? undefined
+      : toks[i - 1] === '\\PV' && names.length === 1
+        ? `\\operatorname{PV}\\int_{${joinToks(sw.lo)}}^{${between(sw.lo, sw.hi, progress)}}${joinToks(body)}\\,d${names[0]}`
+        : `${sym}_{${set(paren(names.join(',')), joinToks(cond))}}${joinToks(body)}\\,${names.map((n) => `d${n}`).join('\\,')}`
     const swept = { sweep: sw?.name, partial, extras: fieldExtra() }
     // 積分の変数でない座標 x, y, z が残っていると、1 つの図形にならない（∫_0^x … dt は x ごとに違う図形）
-    const used = new Set([...body, ...cond].filter((t) => /^[A-Za-z]$/.test(t)))
+    const used = new Set([...bareLetters(body), ...bareLetters(cond)])
     const free = ['x', 'y', 'z'].find((n) => used.has(n) && !names.includes(n))
     if (free) throw new LatexError(`範囲か中身に、積分の変数でない ${free} があるので描けません（${free} が数なら描けます）`)
+    // 足す座標の名前は、添字の付いた名前（x_1）の文字とも重ねない
+    for (const t of [...body, ...cond]) if (/^[A-Za-z]$/.test(t)) used.add(t)
     /** 積分の変数でも式の中の文字でもない、足す座標の名前 */
     const extra = ['z', 'y', 'x', 'w', 'h', 'k', 'q', 'p'].filter((n) => !names.includes(n) && !used.has(n))
     const f = joinToks(body)
@@ -2632,9 +2951,7 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
   const sw = sweeps.find((f) => f.name === params[0]) ?? sweeps[0]
   let cond = region.cond
   if (sw && progress < 1) {
-    const parts = sw.parts.map((p) => [...p])
-    parts[sw.part] = [...sw.lo, '\\le', sw.name, '\\le', ...tokenize(between(sw.lo, sw.hi, progress))]
-    cond = parts.flatMap((p, k) => (k === 0 ? p : [',', ...p]))
+    cond = sw.with(tokenize(between(sw.lo, sw.hi, progress)))
   }
   // 曲線の上の P dx + Q dy は、続く項も同じ曲線の上の積分にして足す
   const tail = span.vars.length === 1 && COORD_LETTERS.has(span.vars[0]) && params.length === 1 ? formTerms(toks, span.next, span.vars[0]) : { terms: [], next: span.next }
@@ -2716,27 +3033,46 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       ...swept,
     }
   }
+  /** 値の色で塗る曲面・曲線（{(r, 値) | 条件}。積分する経路・曲面そのものなので、経路の図は添えない） */
+  const colored = (val: string, note: string): IntegralView => ({
+    latex: finish(set(paren(`${comps.map(joinToks).join(',')},${val}`), joinToks(cond))),
+    note,
+    valueColor: true,
+    ...swept,
+    extras: swept.extras.filter((e) => e.role !== 'path'),
+  })
+  const COLOR_NOTE = '（赤は正・青は負、白は 0。|値| が大きいほど濃い）'
   if (params.length === 1) {
     const d = `\\left(\\frac{d}{d${joinToks([params[0]])}}${r}\\right)`
     const height = span.vector ? `\\frac{${value}\\cdot ${d}}{\\left|${d}\\right|}` : value
+    const what = span.vector ? 'F の接線の向きの成分 F · T ' : '被積分関数'
+    // 曲線が乗っている座標の平面（xy・yz・zx 平面に平行な平面）: 媒介変数によらない成分。平面の曲線は xy 平面の上。
+    // 幕はその平面に垂直な座標軸の向きに立てる。z 軸に平行な直線 (0, 0, t) のように 2 つの成分が定数なら、x の向き（#207）
+    const fixed = dim === 2 ? 2 : [2, 0, 1].find((k) => !comps[k].some((t) => params.includes(t)))
+    // 座標の平面でなくても、曲線が 1 つの平面（y = x・x + y + z = 1 など）の上にあれば、その平面に垂直な向きに幕を立てる
+    // （曲線の点を数値で求めて確かめる。計算できなければ値の色）
+    const whole = sweeps.find((f) => f.name === params[0])
+    const normal = fixed === undefined && evaluate && whole ? curvePlane(comps, params[0], whole, evaluate) : null
+    if (fixed === undefined && !normal) return colored(height, `空間の曲線（平面の上に無い）を、${what}の値の色で塗る${COLOR_NOTE}`)
+    if (color) return { ...colored(height, `曲線を、${what}の値の色で塗る${COLOR_NOTE}`), colorChoice: true }
     if (dim === 2) {
       // 平面の曲線: 高さが被積分関数の幕。F · dr は接線の向きの成分 F · r′ / |r′|
       return {
         latex: finish(set(paren(`${comps.map(joinToks).join(',')},${s}${height}`), range)),
         note: span.vector ? '曲線の上の幕（高さは F の接線の向きの成分。面積が積分の値）' : '曲線の上の幕（高さが被積分関数。面積が積分の値）',
+        colorChoice: true,
         ...swept,
       }
     }
-    // 空間の曲線: 曲線に垂直で、できるだけ上を向いた向き N = (e_z − (e_z · T) T) / |…| に、高さの分だけ広げた帯
-    // （N ⊥ r′ なので、帯の面積がちょうど積分の値）
-    const ez = '\\left(0,0,1\\right)'
-    const perp = `\\left(${ez}-\\frac{${d}\\cdot ${ez}}{${d}\\cdot ${d}}${d}\\right)`
-    const N = `\\frac{${perp}}{\\left|${perp}\\right|}`
+    // 平面の上の空間の曲線: 平面に垂直な向き e（座標の平面なら座標軸）に、高さの分だけ広げた幕（e ⊥ r′ なので、幕の面積がちょうど積分の値）
+    const e = paren(fixed !== undefined ? [0, 1, 2].map((k) => (k === fixed ? '1' : '0')).join(',') : normal!.map(numTex).join(','))
+    const toward = fixed !== undefined ? `${'xyz'[fixed]} 軸の向き` : '曲線が乗っている平面に垂直な向き'
     return {
-      latex: finish(set(`${r}+${s}\\left(${height}\\right)${N}`, range)),
+      latex: finish(set(`${r}+${s}\\left(${height}\\right)${e}`, range)),
       note: span.vector
-        ? '空間の曲線に沿った帯（幅は F の接線の向きの成分。曲線に垂直な、上向きの向きに広げる。面積が積分の値）'
-        : '空間の曲線に沿った帯（幅が被積分関数。曲線に垂直な、上向きの向きに広げる。面積が積分の値）',
+        ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）`
+        : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
+      colorChoice: true,
       ...swept,
     }
   }
@@ -2748,16 +3084,59 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       ...swept,
     }
   }
-  // 曲面: 法線 n = r_u × r_v / |r_u × r_v| の向きに、被積分関数の分だけ厚くする。F · dS は法線の向きの成分 F · n
+  // 曲面: 被積分関数の値の色で塗る。F · dS は法線 n = r_u × r_v / |r_u × r_v| の向きの成分 F · n
   const du = (p: Token) => `\\left(\\frac{\\partial}{\\partial ${joinToks([p])}}${r}\\right)`
   const cross = `${du(params[0])}\\times ${du(params[1])}`
   const normal = `\\frac{${cross}}{\\left|${cross}\\right|}`
-  const thick = span.vector ? paren(`${value}\\cdot ${paren(normal)}`) : opaque ? paren(value) : value
-  return {
-    latex: finish(set(`${r}+${s}${thick}${normal}`, range)),
-    note: span.vector ? '曲面を、法線の向きに F の法線の成分だけ厚くした立体（体積が積分の値）' : '曲面を、法線の向きに被積分関数の分だけ厚くした立体（体積が積分の値）',
-    ...swept,
+  if (span.vector) return colored(`${value}\\cdot ${paren(normal)}`, `曲面を、F の法線の向きの成分 F · n の値の色で塗る（n は r_u × r_v の向き）${COLOR_NOTE}`)
+  return colored(value, `曲面を、被積分関数の値の色で塗る${COLOR_NOTE}`)
+}
+
+/** LaTeX の式の数値（計算できなければ null。画面側が計算エンジンで求める。準備中も null） */
+export type NumberEval = (latex: string) => number | null
+
+/**
+ * 媒介変数表示の空間の曲線 comps（媒介変数 p、範囲 range）が 1 つの平面の上にあれば、その平面の単位法線（上・x・y の向きを優先）。
+ * 平面の上に無い・数値で求められなければ null。直線なら、直線に垂直でいちばん上を向いた向き
+ */
+function curvePlane(comps: Token[][], p: Token, range: { lo: Token[]; hi: Token[] }, evaluate: NumberEval): [number, number, number] | null {
+  const lo = evaluate(joinToks(range.lo))
+  const hi = evaluate(joinToks(range.hi))
+  if (lo === null || hi === null || !Number.isFinite(lo) || !Number.isFinite(hi) || lo === hi) return null
+  const pts: number[][] = []
+  const N = 16
+  for (let k = 0; k <= N; k++) {
+    // 端の特異点（0 で割るなど）を避けて、少し内側からとる
+    const t = lo + ((hi - lo) * (k + 0.37)) / (N + 0.74)
+    const at = tokenize(`\\left(${numTex(t)}\\right)`)
+    const q = comps.map((c) => evaluate(joinToks(c.flatMap((x) => (x === p ? at : [x])))))
+    if (q.some((v) => v === null)) return null
+    if (q.every((v) => Number.isFinite(v))) pts.push(q as number[])
   }
+  if (pts.length < 3) return null
+  const sub = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const len = (a: number[]) => Math.sqrt(dot(a, a))
+  const p0 = pts[0]
+  const pa = pts.reduce((m, q) => (len(sub(q, p0)) > len(sub(m, p0)) ? q : m), p0)
+  const d = sub(pa, p0)
+  const size = len(d)
+  if (!(size > 1e-12)) return null
+  const pb = pts.reduce((m, q) => (len(cross(sub(q, p0), d)) > len(cross(sub(m, p0), d)) ? q : m), p0)
+  let n = cross(sub(pb, p0), d)
+  if (len(n) <= 1e-9 * size * size) {
+    // 直線: 直線に垂直で、いちばん上を向いた向き（縦の直線なら x の向き）
+    const u = d.map((v) => v / size)
+    const up = Math.abs(u[2]) > 0.999 ? [1, 0, 0] : [0, 0, 1]
+    n = sub(up, u.map((v) => v * dot(up, u)))
+  }
+  n = n.map((v) => v / len(n))
+  if (pts.some((q) => Math.abs(dot(sub(q, p0), n)) > 1e-7 * size)) return null
+  // 向きをそろえる（上向き。水平な向きなら x、それも 0 なら y の正の向き）
+  const lead = [2, 0, 1].find((k) => Math.abs(n[k]) > 1e-9) ?? 2
+  if (n[lead] < 0) n = n.map((v) => -v)
+  return n.map((v) => (Math.abs(v) < 1e-12 ? 0 : Number(v.toPrecision(12)))) as [number, number, number]
 }
 
 /**
@@ -2768,13 +3147,13 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
  * - 曲面 G(x, y, z) = 0: 法線 ∇G/|∇G| の向きに、被積分関数の分だけ厚くした殻 0 ≤ G/|∇G| ≤ f（G/|∇G| は曲面からの距離の近似）
  * - 空間の曲線（等式 2 つ）: 曲線そのもの
  */
-function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }, body: Token[], vector: boolean, forms: { v: string; body: Token[] }[] | null): IntegralView {
+function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }, body: Token[], vector: boolean, forms: { v: string; body: Token[] }[] | null, color = false): IntegralView {
   const { names, eqs, cond } = region
   const k = names.length - eqs.length
   if (k < 1) throw new LatexError('等式で範囲が点になります（積分は 0）')
-  const used = new Set(body.filter((t) => /^[A-Za-z]$/.test(t)))
-  const free = ['x', 'y', 'z'].find((n) => used.has(n) && !names.includes(n))
+  const free = ['x', 'y', 'z'].find((n) => bareLetters(body).has(n) && !names.includes(n))
   if (free) throw new LatexError(`中身に、範囲の変数でない ${free} があるので描けません`)
+  const used = new Set(body.filter((t) => /^[A-Za-z]$/.test(t)))
   const paren = (ts: string) => `\\left(${ts}\\right)`
   const set = (point: string, c: string) => `\\left\\{${paren(point)}\\mid ${c}\\right\\}`
   const field = fieldOf(body, vector)
@@ -2785,8 +3164,15 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
   ]
   const f = joinToks(body)
   const g = joinToks(eqs[0])
-  const d = (v: string) => `\\frac{\\partial}{\\partial ${v}}\\left(${g}\\right)`
+  const d = (v: string, eq = g) => `\\frac{\\partial}{\\partial ${v}}\\left(${eq}\\right)`
   const between = (h: string, v: string) => `\\min\\left(0,${h}\\right)\\le ${v}\\le\\max\\left(0,${h}\\right)`
+  /** 曲面・曲線を、値 h の色で塗る（{(x, y, z, h) | 条件}。範囲そのものなので、経路の図は添えない） */
+  const colored = (h: string, note: string): IntegralView => ({
+    latex: set(`${names.join(',')},${h}`, joinToks(cond)),
+    note: `${note}（赤は正・青は負、白は 0。|値| が大きいほど濃い）`,
+    valueColor: true,
+    extras: extras.slice(1),
+  })
   if (names.length === 2 && k === 1) {
     const e = ['z', 'w', 'h', 'k', 'q'].find((n) => !names.includes(n) && !used.has(n)) ?? 'z'
     const T = paren(`-${d(names[1])},${d(names[0])}`)
@@ -2797,7 +3183,14 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
       : vector
         ? `\\frac{${paren(f)}\\cdot ${T}}{\\left|${T}\\right|}`
         : f
+    if (color) {
+      return {
+        ...colored(h, vector || forms ? '曲線を、接線の向きの成分の値の色で塗る（向きは、左辺 < 右辺 の側を左に見る向き）' : '曲線を、被積分関数の値の色で塗る'),
+        colorChoice: true,
+      }
+    }
     return {
+      colorChoice: true,
       latex: set(`${names.join(',')},${e}`, `${joinToks(cond)},${between(h, e)}`),
       note:
         vector || forms
@@ -2807,21 +3200,21 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
     }
   }
   if (names.length === 3 && k === 2) {
-    const grad = paren(names.map(d).join(','))
-    const rest = splitTop(cond, (t) => t === ',').filter((p) => !p.includes('='))
-    const h = vector ? `\\frac{${paren(f)}\\cdot ${grad}}{\\left|${grad}\\right|}` : f
-    const shell = between(h, `\\frac{${g}}{\\left|${grad}\\right|}`)
-    return {
-      latex: set(names.join(','), [...rest.map(joinToks), shell].join(',')),
-      note: vector
-        ? '曲面を、法線（左辺 − 右辺 が増える向き）の向きに F の法線の成分だけ厚くした殻（厚みは近似。体積がほぼ積分の値）'
-        : '曲面を、法線の向きに被積分関数の分だけ厚くした殻（厚みは近似。体積がほぼ積分の値）',
-      extras,
-    }
+    // 曲面 G = 0: 被積分関数の値の色で塗る。F · dS は法線 ∇G/|∇G|（G が増える向き）の成分
+    const grad = paren(names.map((v) => d(v)).join(','))
+    if (vector) return colored(`\\frac{${paren(f)}\\cdot ${grad}}{\\left|${grad}\\right|}`, '曲面を、F の法線（左辺 − 右辺 が増える向き）の向きの成分の値の色で塗る')
+    return colored(f, '曲面を、被積分関数の値の色で塗る')
+  }
+  if (names.length === 3 && k === 1 && eqs.length === 2) {
+    // 等式 2 つの空間の曲線: 値の色で塗る。F · dr は接線 ∇G₁ × ∇G₂ の向きの成分（計算エンジンと同じ向き）
+    const g2 = joinToks(eqs[1])
+    const T = `${paren(names.map((v) => d(v)).join(','))}\\times ${paren(names.map((v) => d(v, g2)).join(','))}`
+    if (vector) return colored(`\\frac{${paren(f)}\\cdot\\left(${T}\\right)}{\\left|${T}\\right|}`, '空間の曲線を、F の接線（∇G₁ × ∇G₂ の向き）の向きの成分の値の色で塗る')
+    return colored(f, '空間の曲線を、被積分関数の値の色で塗る')
   }
   return {
     latex: region0,
-    note: '積分する曲線（等式 2 つで書いた空間の曲線は、帯を描けません。値は計算します）',
+    note: '積分する曲線（この形の曲線は、値の色を塗れません。値は計算します）',
     extras: extras.slice(1),
   }
 }
@@ -2972,9 +3365,13 @@ export function paramConditions(latex: string): ParamCondition[] | null {
   const out: ParamCondition[] = []
   for (const c of chains) {
     if (c.length === 0) continue
-    const pieces = splitTop(c, (t) => RELATIONS.has(t))
-    const rels = c.filter((t) => RELATIONS.has(t))
-    // 括弧の中の不等号は数えない（splitTop と同じ深さだけ）
+    // 括弧・場合分けの中の不等号は数えない（splitTop と同じ深さだけ。区切った不等号を、区切った順に覚える）
+    const rels: Token[] = []
+    const pieces = splitTop(c, (t) => {
+      if (!RELATIONS.has(t)) return false
+      rels.push(t)
+      return true
+    })
     if (pieces.length < 2 || pieces.length !== rels.length + 1 || pieces.some((p) => p.length === 0)) return null
     out.push({
       parts: pieces.map(joinToks),

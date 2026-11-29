@@ -11,12 +11,15 @@ import init, {
   hidden_style,
   field_style,
   ode_init,
+  geodesic_spec,
+  ode_start,
   complex_coords,
   coord_system,
   coord_grid,
   definitions,
   last_poi,
   take_sequence_table,
+  last_used_defs,
   last_used_params,
   plot,
   take_field_values,
@@ -27,7 +30,7 @@ import init, {
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
 import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming } from './types'
-import { COMPLEX_MODE_ORDER, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH } from './types'
+import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_VALUE_COLOR } from './types'
 
 // WASM の読み込み（最初の1回だけ）
 const ready = init()
@@ -53,6 +56,11 @@ function limitResult(result: MeshResult): LimitResult | undefined {
   }
 }
 
+/** 今の依頼の、ほかの行の定義（範囲の式 [0, f(2)] で使う。#208） */
+let rangeDefinitions = ''
+/** 今の依頼の範囲の式で使った定義の名前（定義が変わったら描き直すため、描画で使った定義に合わせて返す） */
+const rangeDefsUsed = new Set<string>()
+
 /**
  * 範囲の文字列（"2pi" や、パラメータを使った "b" など）を数値にする。誤りがあれば説明付きで投げる。
  * 使ったパラメータの名前は `used` に足す（パラメータが変わったら計算し直すため）
@@ -68,8 +76,11 @@ function range(
   const names = Object.keys(params).join(',')
   const values = new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im]))
   const value = (src: string) => {
+    // 定義は計算 1 回で消費されるので、範囲の式ごとに入れ直す（t の範囲 [0, f(2)] の f。#208）
+    if (rangeDefinitions !== '') definitions(rangeDefinitions)
     const v = eval_range(src, names, values)
     for (const n of last_used_params().split(',')) if (n) used.add(n)
+    for (const n of last_used_defs().split(',')) if (n) rangeDefsUsed.add(n)
     return v
   }
   try {
@@ -123,7 +134,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const { source, domain, ranges, params, stacks, space } = req
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & PLOT_EDGES, req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '']
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center] : base)
 }
 
@@ -177,7 +188,7 @@ function costOf(kind: string, curve: boolean, flat: boolean): Cost {
 }
 
 /** 式ごとの、最後に計算し直したときの「使った定義」と「定義の行の名前」（使い回して射影し直した結果には入っていないので、これを返す） */
-const lastDefs = new Map<number, { used: string[]; name: string | null; ode?: string[] }>()
+const lastDefs = new Map<number, { used: string[]; name: string | null; ode?: string[]; odeVar?: string; odeT0?: number }>()
 
 function forget(itemId: number) {
   shapes.get(itemId)?.shape.free()
@@ -261,6 +272,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     try {
       const used = new Set<string>()
       const names = ['x', 'y', 'z']
+      rangeDefinitions = g.definitions ?? ''
       const ranges = g.ranges.flatMap((r, k) => {
         const [a, b] = range(`座標系の ${names[k]}`, r, g.params, used)
         return [a, a < b ? b : a + 1]
@@ -294,6 +306,9 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     return
   }
   const req = ev.data
+  // 2 段階の表示の粗い版の印は、ここで読んで外す（計算エンジンには渡さない）
+  const preview = (req.flags & PLOT_PREVIEW) !== 0
+  req.flags &= ~PLOT_PREVIEW
   const pendingLocal = localJobs.get(req.itemId)
   localJobs.delete(req.itemId)
   const { requestId, itemId, source, domain: d, resolution, implicitResolution, ranges, params, space, stacks } = req
@@ -307,6 +322,9 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
   try {
     const rangeNames = Object.keys(ranges)
     const rangeUsed = new Set<string>()
+    // 描画と同じく、この行そのものも（定義の行なら、自分の定義が要る）
+    rangeDefinitions = req.definitions ? `${req.definitions}\n${source}` : source
+    rangeDefsUsed.clear()
     // 座標系: 図形は作る範囲（座標の値の範囲）で作る（画面の箱は表示範囲のまま）
     if (req.coord) {
       const names = ['x', 'y', 'z']
@@ -348,6 +366,8 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       hidden_style(hiddenStyle)
       field_style(req.arrows?.count ?? 0, req.arrows?.unit ?? false, req.arrows?.stream ?? 0)
       ode_init((req.odeInit ?? []).join('\n'))
+      ode_start(req.odeStart?.src ?? '', req.odeStart?.legacy ?? false)
+      geodesic_spec(req.geodesic ?? '')
       complex_coords(req.complexCoords)
       coord_system(req.coord?.map ?? '', req.coord?.names ?? '')
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）
@@ -468,20 +488,24 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       const w0 = performance.now()
       // ほかの Worker が計算した F の値を使ってメッシュを作る（計算し直すときだけ。使い回すときに入れると、次の計算に残る）
       if (req.field?.mode === 'given') field_mode_given(req.field.values)
-      // 止まったとき: 覚えている回す前の形（回転の再生用）がそのまま使えるなら、作り直さない（表示範囲の面だけ作る）
+      // 止まったとき: 覚えている回す前の形（回転の再生用）がそのまま使えるなら、作り直さない（表示範囲の面だけ作る）。
+      // 2 段階の表示の粗い版なら、覚えている形のほうが細かくても使い続ける（すぐ後に元の細かさの依頼が来る）。
+      // 前は細かさが同じときだけ使い、2 回目に止めたとき（1 回目の計算時間から、粗い版を先に出すようになる）に
+      // 回す前の形を捨てて、粗い版・元の細かさで 2 回作り直していた。作り直しが終わる前に回し始めると、
+      // 1 コマ固まって途中の角度に飛び、粗い版の細かさの形で回っていた
       const thorough = (req.flags & PLOT_THOROUGH) !== 0
       const keepLocal =
         cached !== undefined &&
         cached.shape.rigid &&
         (req.flags & PLOT_LOCAL) !== 0 &&
         cached.key === key(true, true) &&
-        cached.ires === implicitResolution &&
+        (cached.ires === implicitResolution || (preview && cached.ires > implicitResolution)) &&
         cached.thorough === thorough
       r = callPlot()
       // 注目する点（陽関数の極値・零点。頼んだときだけ。plot のすぐ後に読む）
       poi = last_poi()
       if (req.flags & PLOT_SEQUENCE_TABLE) sequenceTable = take_sequence_table()
-      lastDefs.set(itemId, { used: r.used_defs.split(',').filter((s) => s !== ''), name: r.def_name || null, ode: r.ode_states.split(',').filter((s) => s !== '') })
+      lastDefs.set(itemId, { used: r.used_defs.split(',').filter((s) => s !== ''), name: r.def_name || null, ode: r.ode_states.split(',').filter((s) => s !== ''), odeVar: r.ode_var || undefined, odeT0: r.ode_t0 })
       wall = performance.now() - w0
       if (coordError && !r.param_name) {
         r.free()
@@ -496,7 +520,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       const shape = r.take_shape()
       if (shape && !keepLocal) {
         shapes.set(itemId, { key: key(shape.view_dependent, shape.rigid), shape, refined: refine, ires: implicitResolution, thorough, localShown: false })
-      }
+      } else shape?.free() // 回す前の形を使い続けるときは、作った形は要らない（前は解放せず、止めるたびに WASM のメモリが増えていた）
       // 細かく作る依頼: 面を返した後で、回す前の形を作っておく（次に回すときは、回すだけで描く。回転が 0 のときも作る）
       if (!keepLocal && refine && r.local_available) {
         localJobs.set(itemId, {
@@ -552,8 +576,14 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     const holesTarget = r.take_holes_target()
     const limitPointTarget = limit ? r.take_limit_point_target() : undefined
     const vivid = r.vivid
+    const diverging = r.diverging
+    const curvatureAvailable = r.curvature_available
+    const geodesic = r.take_geodesic()
+    const geodesicVars = r.geodesic_vars
     const target = g.take_target()
     const outlineTarget = r.take_outline_target()
+    const extra = r.take_extra()
+    const extraTarget = r.take_extra_target()
     const outlineDashedTarget = r.take_outline_dashed_target()
     const g3 = r.gpu3d_glsl()
     const gpu3d = g3
@@ -597,9 +627,15 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       ...(holesTarget?.length ? { holesTarget } : {}),
       ...(limitPointTarget?.length ? { limitPointTarget } : {}),
       ...(vivid ? { vivid } : {}),
+      ...(diverging ? { diverging } : {}),
+      ...(curvatureAvailable ? { curvatureAvailable } : {}),
+      ...(geodesic.length > 0 ? { geodesic } : {}),
+      ...(geodesicVars ? { geodesicVars: geodesicVars.split(',') } : {}),
       ...(target.length > 0 ? { target } : {}),
       ...(outlineTarget.length > 0 ? { outlineTarget } : {}),
       ...(outlineDashedTarget.length > 0 ? { outlineDashedTarget } : {}),
+      ...(extra.length > 0 ? { extra } : {}),
+      ...(extraTarget.length > 0 ? { extraTarget } : {}),
       positions: g.take_positions(),
       normals: g.take_normals(),
       indices: g.take_indices(),
@@ -643,7 +679,8 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     geom?.free()
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
-    res = { requestId, ok: true, mesh, kind, limit, ms: total, usedParams, usedDefs: defs.used, defName: defs.name, odeStates: defs.ode, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
+    const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed])]
+    res = { requestId, ok: true, mesh, kind, limit, ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     forget(itemId)
@@ -674,6 +711,9 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
         ...(res.mesh.target ? [res.mesh.target.buffer] : []),
         ...(res.mesh.outlineTarget ? [res.mesh.outlineTarget.buffer] : []),
         ...(res.mesh.outlineDashedTarget ? [res.mesh.outlineDashedTarget.buffer] : []),
+        ...(res.mesh.extra ? [res.mesh.extra.buffer] : []),
+        ...(res.mesh.extraTarget ? [res.mesh.extraTarget.buffer] : []),
+        ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
         ...capTransfer(res.mesh.lod),
         ...capTransfer(res.cap),
       ]

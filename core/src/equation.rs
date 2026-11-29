@@ -606,6 +606,43 @@ fn check_dims(e: &Expr, space: &Space) -> Result<(), String> {
     Ok(())
 }
 
+/// 論理・集合の記号が、`@intset(…)`（積分する領域）の引数の外にあるか
+fn logic_outside_integrals(source: &str) -> bool {
+    let chars: Vec<char> = source.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '@' {
+            let name: String = chars[i + 1..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == '_').collect();
+            let open = i + 1 + name.chars().count();
+            if name == "intset" && chars.get(open) == Some(&'(') {
+                // 対応する ')' まで飛ばす
+                let mut depth = 0usize;
+                let mut j = open;
+                while j < chars.len() {
+                    match chars[j] {
+                        '(' => depth += 1,
+                        ')' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                    j += 1;
+                }
+                i = j + 1;
+                continue;
+            }
+        }
+        if crate::parser::LOGIC_CHARS.contains(chars[i]) {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// パラメータなし・ふつうの3次元でコンパイルする
 pub fn compile(source: &str) -> Result<Plot, String> {
     compile_with(source, &Params::new(), &Space::standard())
@@ -616,8 +653,9 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(plot) = limit_line(source, params)? {
         return Ok(plot);
     }
-    // 論理・集合の記号があれば、論理式として描く（計画 M11）
-    if source.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) {
+    // 論理・集合の記号があれば、論理式として描く（計画 M11）。
+    // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
+    if logic_outside_integrals(source) {
         return compile_logic(source, params, space);
     }
     let name = source.trim().trim_start_matches('{').trim_end_matches('}');
@@ -831,6 +869,35 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
         }
         _ => return Ok(None),
     };
+    let numeric = |e: &Expr| -> Result<Option<Matrix>, String> {
+        Ok(match crate::expand::matrix_value(e, params)? {
+            Some((rows, cols, items)) => {
+                crate::expand::note_names(&items);
+                crate::expand::numbers(&items, params).map(|a| Matrix::new(rows, cols, a))
+            }
+            None => None,
+        })
+    };
+    // det A の値の書き方（#123）。成分が有限桁の小数なら正確な値。そうでなければ（√2・π・スライダーの値など）、
+    // 丸め誤差の見積もりより小さい値を「= 0」と言い切らない
+    // (「= −1」・「≈ 0」, 説明に足す文)
+    let det_text = |m: &Matrix, v: f64| -> (String, String) {
+        if m.rows != m.cols {
+            return (format!("= {}", format_number(v)), String::new());
+        }
+        // 0 でない小さい値を、有効 6 桁で「0」と書かない（10⁻¹² は 1×10⁻¹²）
+        let text = |v: f64| if v != 0.0 && v.abs() < 1e-4 { format_number_short(v.abs()).replace(".0×", "×").to_string() } else { format_number(v) };
+        let signed = |v: f64| if v < 0.0 && v.abs() < 1e-4 { format!("−{}", text(v)) } else { text(v) };
+        if let Some(exact) = crate::linalg::exact_det(&m.a, m.rows) {
+            return (format!("= {}", signed(exact)), String::new());
+        }
+        let bound = crate::linalg::det_rounding(&m.a, m.rows);
+        if v.abs() <= bound {
+            (format!("≈ {}", format_number(v)), format!("丸め誤差の見積もり {} より小さく、0 かどうかは確かめられない。", format_number_short(bound)))
+        } else {
+            (format!("= {}", signed(v)), String::new())
+        }
+    };
     // tr A・det A・rank A などだけの行: 値を説明に出す（図形は今までどおり、高さがその値の平面）
     if let Expr::Op { op, args } = expr {
         if def.is_none() && args.len() == 1 && matches!(op.as_str(), "tr" | "det" | "rank" | "dim" | "norm" | "angle" | "dot") {
@@ -841,26 +908,66 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
                     "dot" => "内積".to_string(),
                     o => o.to_string(),
                 };
-                crate::expand::set_kind(format!("{name} = {}（高さがこの値の平面）", format_number(v)));
+                // rank A・dim ker A・dim Im A で、丸め誤差より大きい特異値を 0 とみなしたら「≈」と判定基準（#124）
+                let inner = match (op.as_str(), &args[0]) {
+                    ("dim", Expr::Op { op: o, args: a }) if (o == "ker" || o == "im") && a.len() == 1 => Some(&a[0]),
+                    ("dim", Expr::Call(Func::Im, a)) if a.len() == 1 => Some(&a[0]),
+                    ("rank", e) => Some(e),
+                    _ => None,
+                };
+                let (value, note) = match (op.as_str(), numeric(&args[0])) {
+                    ("det", Ok(Some(m))) => det_text(&m, v),
+                    _ => match inner.map(|e| numeric(e)) {
+                        Some(Ok(Some(m))) if !rank_note(&m).is_empty() => (format!("≈ {}", format_number(v)), format!("{}。", rank_note(&m))),
+                        _ => (format!("= {}", format_number(v)), String::new()),
+                    },
+                };
+                crate::expand::set_kind(format!("{name} {value}（{note}高さがこの値の平面）"));
             }
         }
     }
-    let numeric = |e: &Expr| -> Result<Option<Matrix>, String> {
-        Ok(match crate::expand::matrix_value(e, params)? {
-            Some((rows, cols, items)) => {
-                crate::expand::note_names(&items);
-                crate::expand::numbers(&items, params).map(|a| Matrix::new(rows, cols, a))
-            }
-            None => None,
-        })
-    };
     match expr {
-        Expr::Op { op, args } if op == "eig" && args.len() == 1 => {
+        // 対角化・ジョルダン標準形も、今の道では固有値と固有空間（形は厳密値の道が出す。文書 8 の LA1）
+        Expr::Op { op, args } if matches!(op.as_str(), "eig" | "diagonalize" | "jordan") && args.len() == 1 => {
             let label = matrix_label(&args[0]);
             let Some(m) = numeric(&args[0])? else {
-                return Err(format!("eig {label} の行列の成分は、数とパラメータだけで書いてください"));
+                return Err(format!("{op} {label} の行列の成分は、数とパラメータだけで書いてください"));
             };
             eigen(&label, &m, params, space).map(Some)
+        }
+        Expr::Op { op, args } if op == "gramschmidt" && !args.is_empty() => {
+            // 引数はベクトルの並び、または行列 1 つ（列ベクトル）
+            let mut vs: Vec<Vec<f64>> = Vec::new();
+            for a in args {
+                let Some(m) = numeric(a)? else { return Err("gramschmidt のベクトルの成分は、数とパラメータだけで書いてください".into()) };
+                if args.len() == 1 && m.cols > 1 {
+                    vs.extend((0..m.cols).map(|j| (0..m.rows).map(|i| m.at(i, j)).collect()));
+                } else if m.cols == 1 || m.rows == 1 {
+                    vs.push(m.a.clone());
+                } else {
+                    return Err("gramschmidt の引数はベクトルの並びか行列 1 つにしてください".into());
+                }
+            }
+            let dim = vs.first().map_or(0, Vec::len);
+            if vs.iter().any(|v| v.len() != dim) {
+                return Err("gramschmidt のベクトルの成分の数がそろっていません".into());
+            }
+            let count = vs.len();
+            let units = crate::linalg::orthonormalize(vs);
+            let mut parts: Vec<String> = units.iter().enumerate().map(|(k, u)| format!("u{} = ({})", "₁₂₃₄₅₆₇₈₉".chars().nth(k).map_or_else(|| (k + 1).to_string(), String::from), u.iter().map(|x| format_number(*x)).collect::<Vec<_>>().join(", "))).collect();
+            if units.len() < count {
+                parts.push(format!("{} 本は前のベクトルの 1 次結合なので除いた", count - units.len()));
+            }
+            crate::expand::set_kind(format!("グラム・シュミットの正規直交化 ／ {}", parts.join(" ／ ")));
+            if dim > space.dims || units.is_empty() {
+                return Ok(Some(Plot::Multi(Vec::new())));
+            }
+            if space.dims == 3 && space.axes == [0, 1, 2] && space.rotation_matrix().is_none() && !space.complex_coords {
+                let vectors = units.iter().map(|v| [v[0], v.get(1).copied().unwrap_or(0.0), v.get(2).copied().unwrap_or(0.0)]).collect();
+                return Ok(Some(Plot::Arrows { vectors }));
+            }
+            let vectors: Vec<Vec<f64>> = units.iter().map(|v| (0..space.dims).map(|i| v.get(i).copied().unwrap_or(0.0)).collect()).collect();
+            segments(&vectors, params, space).map(Some)
         }
         Expr::Op { op, args } if (op == "ker" || op == "im") && args.len() == 1 => {
             let name = format!("{} {}", if op == "ker" { "ker" } else { "Im" }, matrix_label(&args[0]));
@@ -894,7 +1001,8 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
                 e => crate::expand::numbers(&[e], params).and_then(|v| v.first().copied()).unwrap_or(f64::NAN),
             };
             let shape = if m.rows == 3 { "平行六面体。体積は |det|" } else { "平行四辺形。面積は |det|" };
-            crate::expand::set_kind(format!("det = {}（列ベクトルが張る{shape}）", format_number(det)));
+            let (value, note) = det_text(&m, det);
+            crate::expand::set_kind(format!("det {value}（{note}列ベクトルが張る{shape}）"));
             parametric(items, params, space).map(Some)
         }
         _ => {
@@ -932,6 +1040,17 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
             segments(&vectors, params, space).map(Some)
         }
     }
+}
+
+/// 誤差の大きさなど、小さいかもしれない正の数を、有効 2 桁で書く（2.2×10⁻⁸）
+fn format_number_short(v: f64) -> String {
+    if !(v.is_finite() && v > 0.0) || (1e-3..1e6).contains(&v) {
+        return format_number(v);
+    }
+    let e = v.log10().floor() as i32;
+    let m = v / 10f64.powi(e);
+    let sup: String = e.to_string().chars().map(|c| match c { '-' => '⁻', d => "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().nth(d.to_digit(10).unwrap() as usize).unwrap() }).collect();
+    format!("{m:.1}×10{sup}")
 }
 
 /// 数を、説明に出す短い文字列にする（整数はそのまま、ほかは有効 6 桁）
@@ -1082,10 +1201,35 @@ fn equation_text(c: &[f64], names: &[String]) -> String {
 /// ker A は、掃き出した A の独立な行が方程式、自由変数ごとの解が張るベクトル。Im A は、ピボットの列が張るベクトル、
 /// ker Aᵀ のベクトル n ごとの n · y = 0 が方程式
 fn subspace_formula(name: &str, m: &crate::linalg::Matrix, ker: bool) -> String {
+    use crate::linalg::Matrix;
     let ambient = if ker { m.cols } else { m.rows };
-    let basis = if ker { m.null_space_basis() } else { m.pivot_columns() };
-    let eqs = if ker { m.reduced_rows() } else { m.transpose().null_space_basis() };
-    span_formula(name, ambient, &basis, &eqs)
+    let (red, how) = m.reduce_judged();
+    let basis = if ker { m.null_basis_of(&red) } else { m.pivot_columns_of(&red) };
+    let eqs = if ker {
+        Matrix::rows_of(&red)
+    } else {
+        let t = m.transpose();
+        t.null_basis_of(&t.reduce_judged().0)
+    };
+    let formula = span_formula(name, ambient, &basis, &eqs);
+    // 丸め誤差より大きい特異値を 0 とみなしたら「=」と言い切らない（#124）
+    if matches!(how, crate::linalg::RankHow::Approx(..)) {
+        formula.replacen(&format!("{name} = "), &format!("{name} ≈ "), 1)
+    } else {
+        formula
+    }
+}
+
+/// 数値の階数で、丸め誤差より大きい特異値を 0 とみなしたときの説明（#124。それ以外は空）
+fn rank_note(m: &crate::linalg::Matrix) -> String {
+    match m.reduce_judged().1 {
+        crate::linalg::RankHow::Approx(zero, top) => format!(
+            "数値の階数。特異値 {} が最大（{}）の 10⁻⁹ 倍以下なので 0 とみなした",
+            format_number_short(zero),
+            format_number_short(top)
+        ),
+        _ => String::new(),
+    }
 }
 
 /// 部分空間の式: 張るベクトル basis・方程式の係数 eqs（どちらも見やすくして出す）
@@ -1131,10 +1275,12 @@ fn subspace(name: &str, m: &crate::linalg::Matrix, ker: bool, params: &Params, s
             "{formula}。{ambient} 次元の空間の中の集合なので描けません（{label} の{side}を {n} つ以下にするか、次元を {ambient} にしてください）"
         ));
     }
-    let mut basis = if ker { m.null_space() } else { m.column_space() };
+    let red = m.reduce_judged().0;
+    let mut basis = crate::linalg::orthonormalize(if ker { m.null_basis_of(&red) } else { m.pivot_columns_of(&red) });
     basis.iter_mut().for_each(|b| b.resize(n, 0.0));
     let k = basis.len();
-    crate::expand::set_kind(format!("{formula}（{}）", dim_word(k)));
+    let note = rank_note(m);
+    crate::expand::set_kind(format!("{formula}（{}{}）", dim_word(k), if note.is_empty() { String::new() } else { format!("。{note}") }));
     let reach = crate::expand::reach();
     let names = ["u", "v", "t"];
     // 表示中の 3 つの座標を全部含む（全体）なら、表示範囲の箱
@@ -1361,6 +1507,68 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
 }
 
 /// 解析・展開した式（[`compile_with`]）をコンパイルする
+/// 2D の切り口で、関係だけの行（媒介変数表示などでない）が縦の座標を使うとき、縦の座標に 0 を入れた行。
+/// 数だけになった行は、成り立てば除き、成り立たなければ空（x < x）。全部が除かれたら平面全体（x² + 1 > 0）。
+/// 数だけになる行が無い・当てはまらなければ None
+fn slice_into_plane(chains: &[crate::parser::Chain], params: &Params, space: &Space) -> Option<Vec<crate::parser::Chain>> {
+    use crate::parser::Chain;
+    if !space.flat_slice || space.dims != 3 || space.rotation_matrix().is_some() || !space.ranged().is_empty() {
+        return None;
+    }
+    let shown = space.shown();
+    let vertical = &shown[2];
+    let relation_only = chains.iter().all(|c| c.exprs.len() >= 2 && !c.rels.is_empty() && c.exprs.iter().all(|e| !matches!(e, Expr::Tuple(_) | Expr::List(_))));
+    if !relation_only || !chains.iter().any(|c| c.exprs.iter().any(|e| e.uses_var(vertical))) {
+        return None;
+    }
+    let consts = space.with_hidden(params);
+    let value = |e: &Expr| Program::compile_with(e, &[], &consts).ok().map(|p| {
+        let mut out = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut out);
+        crate::eval::as_real(out[0])
+    });
+    let x = Expr::Var(shown[0].clone());
+    // 空は x < x、平面全体は x² + 1 > 0（x ≤ x は値がどこでも 0 で、領域の境目が無く描かれない）
+    let all = |rel: Rel| match rel {
+        Rel::Lt => Chain { exprs: vec![x.clone(), x.clone()], rels: vec![Rel::Lt], pos: vec![0; 2] },
+        _ => Chain { exprs: vec![Expr::Bin(BinOp::Add, Box::new(Expr::Bin(BinOp::Pow, Box::new(x.clone()), Box::new(Expr::Num(2.0)))), Box::new(Expr::Num(1.0))), Expr::Num(0.0)], rels: vec![Rel::Gt], pos: vec![0; 2] },
+    };
+    let mut out = Vec::new();
+    let mut constant = false;
+    for c in chains {
+        let exprs: Vec<Expr> = c.exprs.iter().map(|e| e.substitute(&|v: &str| (v == vertical).then_some(Expr::Num(0.0)))).collect();
+        let values: Option<Vec<f64>> = exprs.iter().map(value).collect();
+        match values {
+            Some(vs) => {
+                constant = true;
+                let holds = c.rels.iter().enumerate().all(|(k, r)| {
+                    let (a, b) = (vs[k], vs[k + 1]);
+                    let close = (a - b).abs() <= 1e-12 * a.abs().max(b.abs()).max(1.0);
+                    match r {
+                        Rel::Eq => close,
+                        Rel::Lt => a < b,
+                        Rel::Le => a <= b || close,
+                        Rel::Gt => a > b,
+                        Rel::Ge => a >= b || close,
+                    }
+                });
+                if !holds {
+                    return Some(vec![all(Rel::Lt)]);
+                }
+            }
+            None => out.push(Chain { exprs, rels: c.rels.clone(), pos: c.pos.clone() }),
+        }
+    }
+    // 数だけになる行（切り口の平面と重なる・交わらない行）が無ければ、今までの道（3D の形の切り口。z ≠ 0 の白丸なども、そのまま）
+    if !constant {
+        return None;
+    }
+    if out.is_empty() {
+        out.push(all(Rel::Le));
+    }
+    Some(out)
+}
+
 pub(crate) fn compile_chains(mut chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> Result<Plot, String> {
     let shown = space.shown();
     for chain in &mut chains {
@@ -1379,6 +1587,13 @@ pub(crate) fn compile_chains(mut chains: Vec<crate::parser::Chain>, params: &Par
     chains = crate::parser::expand_shared_bounds(chains);
     // ベクトル = ベクトルは、成分ごとの等式の連立（(x, y, z) = (1, 2, 3) は x = 1, y = 2, z = 3）。計画 M6
     chains = split_vector_relations(chains)?;
+    // 2D の切り口（縦の座標 = 0 の平面との交わり）: 回していなければ、縦の座標に 0 を入れて 2D として描くのと同じ。
+    // 交わりを 3D の形から求めると、z = 0 と重なる図形（z = 0 の平面・その上の円板・円）が消えた（#162）
+    if let Some(sliced) = slice_into_plane(&chains, params, space) {
+        let mut flat = space.clone();
+        flat.flat_slice = false;
+        return compile_chains(sliced, params, &flat);
+    }
     // 関係が「= 1 つだけ」か「無し」の 1 行の式は、今までの道（陽関数・陰関数・媒介変数表示・パラメータの定義）。それ以外は連立
     let single = chains.len() == 1 && (chains[0].rels.is_empty() || chains[0].rels == [Rel::Eq]);
     if !single {
@@ -1851,6 +2066,10 @@ pub struct Ode {
     pub one: Option<(usize, usize)>,
     /// 初期値で使ったパラメータ
     pub uses: Vec<String>,
+    /// 初期時刻（欄の値。#131）。None なら 0（`legacy` なら前の規則: 範囲に 0 があれば 0、無ければ範囲の始まり）
+    pub t0: Option<f64>,
+    /// 初期時刻の欄が無かった前の保存データ
+    pub legacy: bool,
 }
 
 /// 状態の名前: 0 階は座標の名前そのもの、j 階の導関数は `#x1` のような書けない名前
@@ -2051,6 +2270,23 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         };
         choices.push(vals);
     }
+    // 初期時刻（空なら None。スライダーの文字を使ってよい）
+    let (start_src, legacy) = crate::expand::ode_start();
+    let t0 = match start_src.trim() {
+        "" => None,
+        src => {
+            let e = parse_at(src, 0, params).map_err(|e| format!("初期時刻: {e}"))?;
+            let p = Program::compile_with(&e, &[], params).map_err(|e| format!("初期時刻: {e}"))?;
+            uses.extend(p.used_params().iter().filter(|n| !uses.contains(n)).cloned().collect::<Vec<_>>());
+            let mut out = [C::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut out);
+            let v = crate::eval::as_real(out[0]);
+            if !v.is_finite() {
+                return Err("初期時刻が実数になりません".into());
+            }
+            Some(v)
+        }
+    };
     let count: usize = choices.iter().map(|c| c.len()).product();
     if count > 64 {
         return Err(format!("初期値の組み合わせが多すぎます（{count} 通り。64 通りまで）"));
@@ -2070,7 +2306,7 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         })
         .collect();
     crate::expand::set_ode_states(labels);
-    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses }))))
+    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy }))))
 }
 
 /// 座標系の式（計画 9 章の S36）。組 `(X, Y, Z)` の 3 つの成分を、表示中の 3 つの座標の式としてコンパイルする。
@@ -2583,7 +2819,7 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
     let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
     let prog = Program::compile_with(&f, &shown_refs, &consts)?;
     // 線・点だけの解として描く式・複素数の陰関数（i を含む式）は、回す前の形（面のメッシュを 3D オブジェクトとして回す）を使わない
-    let local = local.filter(|_| prog.common_zero_sets().is_none() && !prog.has_complex_const());
+    let local = local.filter(|_| prog.common_zero_sets().is_none() && prog.lower_dim_parts().is_none() && !prog.has_complex_const());
     // GPU の描き方の F: 回転・断面を入れる前の、元の座標 x, y, z, w, … の式。実数のスライダーのパラメータも変数として残す
     // （複素数のパラメータは定数のまま）。範囲で重ねる名前を使う式は、上で立体になっているので、ここには来ない
     let gpu = {
@@ -3085,6 +3321,81 @@ fn expand_lists(items: &[Expr]) -> Result<Vec<Vec<Expr>>, String> {
 /// 変数を含まない式（範囲の指定など）の値を計算する。例: "2pi" → 6.283...
 pub fn eval_constant(source: &str) -> Result<f64, String> {
     eval_constant_with(source, &Params::new()).map(|(v, _)| v)
+}
+
+/// パラメータを使ってよい式、またはそのリスト `[a, b, …]`（64 個まで）の値を計算する（測地線の欄。計画 N3）。値と、使ったパラメータの名前を返す
+pub fn eval_values_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<String>), String> {
+    let items = match parse_at(source, 0, params)? {
+        Expr::List(items) => items,
+        e => vec![e],
+    };
+    if items.len() > 64 {
+        return Err("リストは 64 個までにしてください".into());
+    }
+    let (mut vals, mut used) = (Vec::new(), Vec::new());
+    for it in &items {
+        let prog = Program::compile_with(it, &[], params).map_err(|_| "数値と、pi などの定数・パラメータだけで書いてください".to_string())?;
+        let mut out = [C::new(0.0, 0.0)];
+        prog.eval_batch(&[], &mut out);
+        let v = crate::eval::as_real(out[0]);
+        if !v.is_finite() {
+            return Err("実数の値になりません".into());
+        }
+        vals.push(v);
+        for n in prog.used_params() {
+            if !used.contains(n) {
+                used.push(n.clone());
+            }
+        }
+    }
+    Ok((vals, used))
+}
+
+/// 定数の式の値を、組・リストなら成分ごとに（厳密値の道の照らし合わせの相手）。数 1 つなら長さ 1
+pub fn eval_constant_items(source: &str, params: &Params) -> Result<Vec<C>, String> {
+    let items = match parse_at(source, 0, params)? {
+        Expr::Tuple(items) | Expr::List(items) | Expr::Matrix { items, .. } => items,
+        e => vec![e],
+    };
+    let mut out = Vec::with_capacity(items.len());
+    for it in &items {
+        let prog = Program::compile_with(it, &[], params).map_err(|_| "数値と、pi などの定数・パラメータだけで書いてください".to_string())?;
+        let mut v = [C::new(0.0, 0.0)];
+        prog.eval_batch(&[], &mut v);
+        if !(v[0].re.is_finite() && v[0].im.is_finite()) {
+            return Err("値が有限ではありません".into());
+        }
+        out.push(v[0]);
+    }
+    Ok(out)
+}
+
+/// x の式の、点 `xs` での実部（テスト用。命令の行の今の道が中身と同じかを比べる）
+pub fn eval_batch_check(source: &str, xs: &[f64]) -> Vec<f64> {
+    let prog = compile_1var(source, "x", &Params::new()).unwrap_or_else(|e| panic!("{source}: {e}"));
+    let mut out = vec![C::new(0.0, 0.0); xs.len()];
+    prog.eval_batch(&[xs], &mut out);
+    out.iter().map(|c| c.re).collect()
+}
+
+/// 1 つの文字 `var` を含む式を、値を計算する命令列にする（厳密値の道の、方程式の解の取りこぼしの確かめ）
+pub fn compile_1var(source: &str, var: &str, params: &Params) -> Result<Program, String> {
+    let e = parse_at(source, 0, params)?;
+    Program::compile_with(&e, &[var], params)
+}
+
+/// 定数の式の複素数の値（厳密値の道の照らし合わせの相手。計画 `docs/plan-exact-core.md` の 2.4）。
+/// [`eval_constant_with`] と同じ道で計算し、実数にしないで返す
+pub fn eval_constant_complex(source: &str, params: &Params) -> Result<C, String> {
+    let e = parse_at(source, 0, params)?;
+    let prog = Program::compile_with(&e, &[], params).map_err(|_| "数値と、pi などの定数・パラメータだけで書いてください".to_string())?;
+    let mut out = [C::new(0.0, 0.0)];
+    prog.eval_batch(&[], &mut out);
+    if out[0].re.is_finite() && out[0].im.is_finite() {
+        Ok(out[0])
+    } else {
+        Err("値が有限ではありません".into())
+    }
 }
 
 /// パラメータを使ってよい式の値を計算する（媒介変数の範囲 0 ≤ t ≤ b など）。
