@@ -1,6 +1,6 @@
 // latex.ts のテスト。実行: npm test
 import { conditionHolds, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay } from './latex.ts'
-import { clipboardLatex, formatBracedArraySystem } from './latexPaste.ts'
+import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -709,6 +709,17 @@ check(
   check('LaTeX 形式を優先', clipboardLatex(clipboard({ 'text/x-latex': raw`\frac12`, 'text/plain': '1/2' }), null), raw`\frac12`)
   check('明示的な LaTeX の %% もコメント', clipboardLatex(clipboard({ 'text/x-latex': 'y=x%% note\n+1' }), null), 'y=x\n+1')
   check('MathLive 形式は維持', clipboardLatex(clipboard({ 'application/json+mathlive': '[]', 'application/x-latex': 'x^2' }), null), null)
+  const atLimit = 'x'.repeat(MAX_MATH_PASTE_LENGTH)
+  const overLimit = atLimit + 'x'
+  check('上限ちょうどの貼り付けは許可', isMathPasteTooLarge(null, atLimit), false)
+  check('メニューからの長文は拒否', isMathPasteTooLarge(null, overLimit), true)
+  for (const type of ['text/plain', 'application/x-latex', 'text/x-latex', 'text/latex']) {
+    check(`${type} の長文は拒否`, isMathPasteTooLarge(clipboard({ [type]: overLimit }), null), true)
+  }
+  for (const type of ['application/json+mathlive', 'application/json']) {
+    check(`${type} の通常サイズは許可`, isMathPasteTooLarge(clipboard({ [type]: overLimit, 'text/plain': 'x' }), null), false)
+    check(`${type} の巨大なデータは拒否`, isMathPasteTooLarge(clipboard({ [type]: 'x'.repeat(256 * 1024 + 1), 'text/plain': 'x' }), null), true)
+  }
 }
 
 // 片側の指定と累次積分の別表記。計算・分類・積分の図で同じ意味になる。

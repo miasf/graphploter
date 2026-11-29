@@ -3,7 +3,7 @@
   import type { MathfieldElement } from 'mathlive'
   import { onMount, tick } from 'svelte'
   import { fenceBareDelimiters } from './latex'
-  import { clipboardLatex, formatBracedArraySystem } from './latexPaste'
+  import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste'
   import { findShortcut, reverseShortcuts } from './autoNames'
   import { colBlank, colsOf, editWithMemory, formatMatrix, isBlank, MAX_SIZE, parseMatrix, rowBlank, rowsOf, type Matrix, type MatrixOp } from './matrixEdit'
   import { FIELD_MACROS, keyboardOcclusion, keyboardOnBlur, keyboardPolicy, MATH_DISPLAY_SHEET, SHORTCUTS } from './mathSetup'
@@ -582,6 +582,13 @@
   }
 
   let replayingPaste = false
+  let pasteRejected = $state(false)
+
+  function rejectOversizedPaste(e: ClipboardEvent | InputEvent, data: DataTransfer | null, plain: string | null) {
+    pasteRejected = isMathPasteTooLarge(data, plain)
+    if (pasteRejected) e.preventDefault()
+    return pasteRejected
+  }
 
   function pasteNormalized(target: EventTarget, latex: string) {
     const data = new DataTransfer()
@@ -598,7 +605,12 @@
   }
 
   function handlePaste(e: ClipboardEvent) {
-    if (replayingPaste || e.defaultPrevented || !el.isSelectionEditable || el.mode !== 'math') return
+    if (replayingPaste || e.defaultPrevented || !el.isSelectionEditable) return
+    if (rejectOversizedPaste(e, e.clipboardData, null)) {
+      e.stopImmediatePropagation()
+      return
+    }
+    if (el.mode !== 'math') return
     const latex = clipboardLatex(e.clipboardData, null)
     if (latex === null) return
     const [origin] = e.composedPath()
@@ -613,7 +625,8 @@
     if (replayingPaste || subscripting) return
     // MathLive のメニューから貼り付けると paste を経由せず、beforeinput に文字列が来る。
     if (e.inputType === 'insertFromPaste') {
-      if (e.defaultPrevented || !el.isSelectionEditable || el.mode !== 'math') return
+      if (e.defaultPrevented || !el.isSelectionEditable) return
+      if (rejectOversizedPaste(e, e.dataTransfer, e.data) || el.mode !== 'math') return
       const target = el.shadowRoot?.activeElement
       const latex = clipboardLatex(e.dataTransfer, e.data)
       if (!target || latex === null) return
@@ -823,6 +836,7 @@
 
   function handleInput(e: Event) {
     if (autoNaming) return
+    pasteRejected = false
     if ((e as InputEvent).inputType === 'insertText' && el.value !== lastEmitted && el.selectionIsCollapsed) autoName()
     // エンター（改行）は式には入れず、新しい式を足す合図にする
     if ((e as InputEvent).inputType === 'insertLineBreak') {
@@ -870,6 +884,11 @@
     })
   }}
 ></math-field>
+  <div class="paste-status" role="status">
+    {#if pasteRejected}
+      貼り付ける内容が長すぎます。{MAX_MATH_PASTE_LENGTH}文字以内の数式を貼り付けてください。
+    {/if}
+  </div>
   {#if matrix}
     <!-- 行列の中にカーソルがある間だけ出る帯（行・列を足す・消す、大きさを一度に決める） -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -963,8 +982,13 @@
   .with-touch-toggle .tap-cover {
     grid-area: 1 / 1 / 2 / 2;
   }
-  .with-touch-toggle .matrix-bar {
+  .with-touch-toggle .matrix-bar,
+  .with-touch-toggle .paste-status {
     grid-column: 1 / -1;
+  }
+  .paste-status {
+    color: var(--error);
+    font-size: 12px;
   }
   .touch-keyboard-toggle {
     grid-area: 1 / 2;
