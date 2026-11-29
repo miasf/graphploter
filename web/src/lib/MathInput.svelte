@@ -3,6 +3,7 @@
   import type { MathfieldElement } from 'mathlive'
   import { onMount, tick } from 'svelte'
   import { fenceBareDelimiters } from './latex'
+  import { clipboardLatex } from './latexPaste'
   import { findShortcut, reverseShortcuts } from './autoNames'
   import { colBlank, colsOf, editWithMemory, formatMatrix, isBlank, MAX_SIZE, parseMatrix, rowBlank, rowsOf, type Matrix, type MatrixOp } from './matrixEdit'
   import { keyboardOcclusion, keyboardOnBlur, keyboardPolicy, SCRIPT_SIZE_SHEET, SHORTCUTS } from './mathSetup'
@@ -55,6 +56,7 @@
     if (autofocus) startEditing()
     el.addEventListener('keydown', matrixKey, { capture: true })
     el.addEventListener('keydown', fixLayoutKey, { capture: true })
+    el.addEventListener('paste', handlePaste, { capture: true })
     el.addEventListener('selection-change', updateMatrix)
     window.mathVirtualKeyboard?.addEventListener('geometrychange', keyboardMoved)
     el.addEventListener('pointerdown', fieldDown, { capture: true })
@@ -64,6 +66,7 @@
     el.addEventListener('wheel', fieldWheel, { passive: false })
     return () => {
       window.mathVirtualKeyboard?.removeEventListener('geometrychange', keyboardMoved)
+      el.removeEventListener('paste', handlePaste, { capture: true })
       cancelAnimationFrame(revealFrame)
     }
   })
@@ -572,7 +575,27 @@
     return /^[a-zA-Z]_\{?\d+\}?$/.test(el.getValue(k - 2, pos, 'latex')) ? digits : 0
   }
 
+  function insertPastedLatex(e: Event, data: DataTransfer | null, plain: string | null = null) {
+    if (e.defaultPrevented || !el.isSelectionEditable || el.mode !== 'math') return false
+    const latex = clipboardLatex(data, plain)
+    if (latex === null) return false
+    e.preventDefault()
+    el.insert(fenceBareDelimiters(latex), { format: 'latex', selectionMode: 'after', silenceNotifications: true })
+    emit()
+    updateMatrix()
+    return true
+  }
+
+  function handlePaste(e: ClipboardEvent) {
+    if (insertPastedLatex(e, e.clipboardData)) e.stopImmediatePropagation()
+  }
+
   function handleBeforeInput(e: InputEvent) {
+    // MathLive のメニューから貼り付けると paste を経由せず、beforeinput に文字列が来る。
+    if (e.inputType === 'insertFromPaste') {
+      if (e.data) insertPastedLatex(e, null, e.data)
+      return
+    }
     if (subscripting) return
     const [from, to] = el.selection.ranges[0] ?? [0, 0]
     // 行列の空欄を選んだ状態（大きさを変えた直後）で ⌫: 空の行・列ならそれを消す

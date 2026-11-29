@@ -1,5 +1,6 @@
 // latex.ts のテスト。実行: npm test
 import { conditionHolds, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay } from './latex.ts'
+import { clipboardLatex } from './latexPaste.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -578,6 +579,60 @@ check(
   check('等式の曲面の殻', String(drawn('\\iint_{S}1\\,dS')).startsWith('⦃(x,y,z)∣min (0,1)<=(((x^(2)+y^(2)+z^(2))-(1))/(abs(( @diff(x)'), true)
   check('P dx + Q dy の幕', String(drawn('\\int_{C}-y\\,dx+x\\,dy')).includes('(-y)(- @diff(y)'), true)
   setRegions({})
+}
+
+// 外部 LaTeX の貼り付けと計算エンジン用の変換を確認する。
+{
+  const raw = String.raw
+  const compact = (s: string) => latexToText(s).replace(/\s+/g, '')
+  const pasted: [string, string, string][] = [
+    ['方程式', raw`$$y=\displaystyle\frac{x^2-1}{x+1}$$`, raw`y=\frac{x^2-1}{x+1}`],
+    ['連立方程式', raw`\begin{align*}x+y&=3\tag{1}\\[.5em] x-y&=1\nonumber\end{align*}`, 'x+y=3,x-y=1'],
+    ['連立不等式', raw`\[\begin{gathered}x^2+y^2\leq1\\*[-2pt]y\geq0\end{gathered}\]`, raw`x^2+y^2\le1,y\ge0`],
+    ['波括弧の連立', raw`\begin{cases}x+y=3\\x-y=1\end{cases}`, 'x+y=3,x-y=1'],
+    ['配列で整列した連立', raw`\left\{\begin{array}{rcl} x+y&=&3\\x-y&=&1\end{array}\right.`, 'x+y=3,x-y=1'],
+    ['alignat で整列した連立', raw`\begin{alignat*}{1}x+y&=3\\x-y&=1\end{alignat*}`, 'x+y=3,x-y=1'],
+    ['横に整列した連立', raw`\begin{aligned}x&=2 & y&=1\end{aligned}`, 'x=2,y=1'],
+    ['場合分け', raw`\[f(x)=\begin{cases}x^2&\text{for }x<0\\x&\text{Otherwise.}\end{cases}\]`, raw`f(x)=\begin{cases}x^2&x<0\\x&\text{otherwise}\end{cases}`],
+    ['定積分とコメント', raw`\begin{equation}\int_0^x t^2\,% differential follows
+      \mathrm{d}t\label{eq:integral}\end{equation}`, raw`\int_0^x t^2\,dt`],
+    ['広義積分', raw`\[\int_0^\infty e^{-t}\,\mathrm{d}t\]`, raw`\int_0^\infty e^{-t}\,dt`],
+    ['立体の微分要素', raw`\[\int_0^1 x^2\thinspace\mathrm{dx}\]`, raw`\int_0^1x^2\,dx`],
+    ['二重積分', raw`$$\int_0^1\int_0^x xy\,\mathrm{d}y\,\mathrm{d}x$$`, raw`\int_0^1\int_0^x xy\,dy\,dx`],
+    ['三重積分', raw`\[\iiint_{[0,1]^3}xyz\,\mathrm{d}V\]`, raw`\iiint_{[0,1]\times[0,1]\times[0,1]}xyz\,dV`],
+    ['線積分', raw`\(\oint_{\{(\cos t,\sin t)\mid 0\le t\le2\pi\}}(-y,x)\cdot\mathrm{d}\mathbf{r}\)`, raw`\oint_{\{(\cos t,\sin t)\mid0\le t\le2\pi\}}(-y,x)\cdot d\vec{r}`],
+    ['流束積分', raw`\[\oiint_{\{(x,y,z)\mid x^2+y^2+z^2=1\}}(x,y,z)\cdot\mathrm{d}\mathbf{S}\]`, raw`\oiint_{\{(x,y,z)\mid x^2+y^2+z^2=1\}}(x,y,z)\cdot d\vec{S}`],
+    ['微分', raw`$\frac{\mathrm{d}}{\mathrm{d}x}(x^3)$`, raw`\frac{d}{dx}(x^3)`],
+    ['混合偏微分', raw`$$\frac{\partial^2}{\partial x\,\partial y}(x^2y^2)$$`, raw`\frac{\partial^2}{\partial x\partial y}(x^2y^2)`],
+    ['片側極限', raw`\(\lim_{x\to0^+}\frac{\sin x}{x}\)`, raw`\lim_{x\to0^+}\frac{\sin x}{x}`],
+    ['連立微分方程式', raw`\begin{align}\frac{dx}{dt}&=-y\\\frac{dy}{dt}&=x\end{align}`, raw`\frac{dx}{dt}=-y,\frac{dy}{dt}=x`],
+    ['2 階常微分方程式', raw`\begin{equation*}\dfrac{\mathrm d^{2}y}{\mathrm dx^{2}}+y=0\end{equation*}`, raw`\frac{d^2y}{dx^2}+y=0`],
+    ['3D の立体集合', raw`\[\left\{(x,y,z)\in\mathbb R^3\,\middle|\,x^2+y^2+z^2\le1\right\}\]`, raw`\{(x,y,z)\in\mathbb{R}^3\mid x^2+y^2+z^2\le1\}`],
+    ['3D の曲面集合', raw`\[\left\{(x,y,z)\,\middle|\,x^2+y^2+z^2=1\right\}\]`, raw`\{(x,y,z)\mid x^2+y^2+z^2=1\}`],
+    ['3D の平面集合', raw`\[\left\{(x,y,0)\ \middle\vert\ x^2+y^2\leq1\right\}\]`, raw`\{(x,y,0)\mid x^2+y^2\le1\}`],
+    ['3D の曲線集合', raw`\[\left\{(\cos t,\sin t,t):0\le t\le2\pi\right\}\]`, raw`\{(\cos t,\sin t,t)\mid0\le t\le2\pi\}`],
+    ['3D の点集合', raw`\[\{(x,y,z)\mid x^2=1,\ y=0,\ z=0\}\]`, raw`\{(x,y,z)\mid x^2=1,y=0,z=0\}`],
+    ['ベクトル解析の回転', raw`\begin{displaymath}\nabla\times\left(-y,x,0\right)\end{displaymath}`, raw`\nabla\times(-y,x,0)`],
+    ['ベクトル解析の発散', raw`\[\nabla\cdot\left(x^2,y^2,0\right)\]`, raw`\nabla\cdot(x^2,y^2,0)`],
+    ['3D の発散の等値面', raw`\[\nabla\cdot\left(x^2,y^2,z^2\right)=0\]`, raw`\nabla\cdot(x^2,y^2,z^2)=0`],
+    ['行列と行列式', raw`\begin{equation*}\det\begin{bmatrix}x&1\\[4pt]1&x\end{bmatrix}\end{equation*}`, raw`\det\begin{bmatrix}x&1\\1&x\end{bmatrix}`],
+    ['配列で書いた行列', raw`\[\det\left[\begin{array}{cc}x&1\\1&x\end{array}\right]\]`, raw`\det\begin{bmatrix}x&1\\1&x\end{bmatrix}`],
+    ['縦線で囲んだ配列の行列式', raw`y=\left\lvert\begin{array}{rr}x&1\\1&x\end{array}\right\rvert`, raw`y=\begin{vmatrix}x&1\\1&x\end{vmatrix}`],
+    ['分数の内側の行列', raw`\begin{aligned}y&=\frac{\det\begin{pmatrix}x&1\\1&x\end{pmatrix}}{2}\end{aligned}`, raw`y=\frac{\det\begin{pmatrix}x&1\\1&x\end{pmatrix}}{2}`],
+    ['折り返し', raw`\begin{equation}\begin{split}y&=x^2\\&\quad+2x+1\end{split}\end{equation}`, 'y=x^2+2x+1'],
+    ['multline での折り返し', raw`\begin{multline}y=x^2\\+2x+1\end{multline}`, 'y=x^2+2x+1'],
+    ['aligned での折り返し', raw`\begin{aligned}y&=x^2\\&\quad-2x+1\end{aligned}`, 'y=x^2-2x+1'],
+    ['エスケープされたパーセント', raw`$y=50\%x$`, raw`y=50\%x`],
+  ]
+  for (const [label, source, expected] of pasted) {
+    const latex = clipboardLatex(null, source)
+    check(label, latex === null ? null : compact(latex), compact(expected))
+    check(label + '（変換器に直接渡す）', compact(source), compact(expected))
+  }
+  check('通常のテキストは MathLive に任せる', clipboardLatex(null, 'y = sin(x) + 1/2'), null)
+  const clipboard = (entries: Record<string, string>) => ({ getData: (type: string) => entries[type] ?? '' }) as DataTransfer
+  check('LaTeX 形式を優先', clipboardLatex(clipboard({ 'text/x-latex': raw`\frac12`, 'text/plain': '1/2' }), null), raw`\frac12`)
+  check('MathLive 形式は維持', clipboardLatex(clipboard({ 'application/json+mathlive': '[]', 'application/x-latex': 'x^2' }), null), null)
 }
 
 // スライダーの値の条件（不等式だけの行）

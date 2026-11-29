@@ -8,6 +8,7 @@
 // 文字が続けて書かれた部分（例: "floor"）はそのまま残し、エンジン側の「関数名の最長一致」で読ませる。
 
 import { engineNameOf, isAccentCommand, isNameCommand } from './names.ts'
+import { normalizeExternalLatex } from './latexPaste.ts'
 
 /** 変換できない書き方があったときのエラー */
 export class LatexError extends Error {}
@@ -51,6 +52,11 @@ const SYMBOLS: Record<string, string> = {
   ' ': ' ',
   quad: ' ',
   qquad: ' ',
+  thinspace: ' ',
+  medspace: ' ',
+  thickspace: ' ',
+  enspace: ' ',
+  negthinspace: '',
   // 不等号（連立方程式・不等式。計算エンジンは <=・>= を ≤・≥ として読む）
   le: '<=',
   leq: '<=',
@@ -346,9 +352,11 @@ function boxPower(toks: Token[], k: number, before: Token[]): { toks: Token[]; n
   if (!atSetPlace) return null
   let box: Token[]
   let j: number
-  if (toks[k] === '\\mathbb' && toks[k + 1] === '{' && toks[k + 2] === 'R' && toks[k + 3] === '}') {
+  const realArgLength = toks[k + 1] === 'R' ? 1 :
+    (toks[k + 1] === '{' && toks[k + 2] === 'R' && toks[k + 3] === '}' ? 3 : 0)
+  if (toks[k] === '\\mathbb' && realArgLength > 0) {
     box = ['\\left', '[', '-', '\\infty', ',', '\\infty', '\\right', ']']
-    j = k + 4
+    j = k + 1 + realArgLength
   } else if (toks[k] === '\\left' && (toks[k + 1] === '[' || toks[k + 1] === '\\lbrack' || toks[k + 1] === '(')) {
     let depth = 0
     j = k
@@ -1002,14 +1010,28 @@ class Converter {
       }
       case 'begin': {
         const env = this.rawGroup(true)
+        if (env === 'aligned' || env === 'gathered' || env === 'split') {
+          const lines = this.environment(env, true).map(([line]) => line)
+          // split は一つの式の折り返し。同じ左辺の続きは連鎖として読む。
+          this.out += lines.reduce((all, line) => {
+            const continued = /^[=<>≠]/.test(line) || /^[+\-−][^=<>≠]*$/.test(line)
+            return all === '' || env === 'split' || continued ? all + line : all + ',' + line
+          }, '')
+          return
+        }
         const rows = this.environment(env)
         if (env === 'cases' || env === 'dcases' || env === 'rcases') {
+          if (rows.length > 1 && rows.every(([left = '', right = '', ...extra]) =>
+            extra.length === 0 && (right === '' ? /[=<>≠]/.test(left) : /^(?:=|[<>]|≠)/.test(right)))) {
+            this.out += rows.map((cells) => cells.join('')).join(',')
+            return
+          }
           // 場合分け: 行ごとに「値 & 条件」。条件が空・otherwise・それ以外 なら、それ以外の場合（最後に書く）
           const parts = rows.map((cells) => {
             const value = cells[0] ?? ''
-            const cond = (cells[1] ?? '').replace(/^\s*(if|when|もし)\b/, '').trim()
+            const cond = (cells[1] ?? '').replace(/^(?:(?:if|when|for)\b|もし)/i, '').trim()
             if (value === '') throw new LatexError('場合分けの値を書いてください')
-            return /^(|otherwise|else|それ以外|その他)$/.test(cond) ? value : `${value}, ${cond}`
+            return /^(|otherwise[.,]?|else[.,]?|それ以外|その他)$/i.test(cond) ? value : `${value}, ${cond}`
           })
           this.out += ` @cases(${parts.join('; ')}) `
           return
@@ -1070,16 +1092,25 @@ class Converter {
    * \\begin{env}{…} の中身を、\\end{env} まで読み、行（\\\\ で区切る）ごとの欄（& で区切る）を変換した文字列の表にする。
    * 入れ子の \\begin … \\end の中の & と \\\\ は区切りにしない
    */
-  private environment(env: string): string[][] {
+  private environment(env: string, joinCells = false): string[][] {
     const keepEmpty = /matrix\*?$/.test(env)
     const rows: Token[][][] = [[[]]]
     let depth = 0
     while (this.i < this.toks.length) {
       const t = this.toks[this.i++]
       if (t === '\\end' && depth === 0) {
-        this.rawGroup()
+        if (this.rawGroup() !== env) throw new LatexError(`\\end{${env}} がありません`)
         const out = rows
-          .map((cells) => cells.map((c) => (c.length ? new Converter(c).run() : '')))
+          .map((cells) => {
+            if (!joinCells) return cells.map((c) => new Converter(c).run())
+            const line = cells.flatMap((cell, k) => {
+              // aligned では x &= 1 & y &= 2 のように、1 行に複数の整列組を書ける。
+              const next = cells[k + 1]?.find((token) => !SPACES.has(token))
+              const separator = env === 'aligned' && k > 0 && k % 2 === 0 && (next === '=' || next === '\\neq' || RELATIONS.has(next ?? ''))
+              return separator ? [',', ...cell] : cell
+            })
+            return [new Converter(line).run()]
+          })
           .filter((cells) => keepEmpty || cells.some((c) => c !== ''))
         return out
       }
@@ -1244,7 +1275,7 @@ function derivative(a: string, b: string): string | null {
 }
 
 /** 間に入ってよい空白の命令 */
-const SPACES = new Set(['\\,', '\\;', '\\:', '\\ ', '\\!', '\\quad', '\\qquad'])
+const SPACES = new Set(['\\,', '\\;', '\\:', '\\ ', '\\!', '\\quad', '\\qquad', '\\thinspace', '\\medspace', '\\thickspace', '\\enspace', '\\negthinspace'])
 
 /** 積分の d の後に書けるギリシャ文字（極座標の dθ、面積要素の dσ など） */
 const DIFF_GREEK = new Set(['\\theta', '\\vartheta', '\\phi', '\\varphi', '\\rho', '\\varrho', '\\sigma', '\\tau'])
@@ -1261,13 +1292,13 @@ function differentialAt(toks: Token[], p: number): { v: string; len: number; vec
     return { v: toks[p + 3], len: 4, vector: true }
   }
   if ((t === 'd' || t === '\\differentialD') && letter(p + 1)) return { v: toks[p + 1], len: 1 }
-  // \mathrm{d}\mathbf{r}
-  if ((t === '\\mathrm' || t === '\\operatorname') && toks[p + 1] === '{' && toks[p + 2] === 'd' && toks[p + 3] === '}') {
-    const inner = differentialAt(['d', ...toks.slice(p + 4)], 0)
-    if (inner?.vector) return { ...inner, len: inner.len + 3 }
-  }
-  if ((t === '\\mathrm' || t === '\\operatorname') && toks[p + 1] === '{' && toks[p + 2] === 'd' && toks[p + 3] === '}' && letter(p + 4)) {
-    return { v: toks[p + 4], len: 4 }
+  if ((t === '\\mathrm' || t === '\\operatorname') && toks[p + 1] === '{' && toks[p + 2] === 'd') {
+    // \mathrm{dx} と \mathrm{d}x、\mathrm{d}\mathbf{r}
+    if (letter(p + 3) && toks[p + 4] === '}') return { v: toks[p + 3], len: 4 }
+    if (toks[p + 3] === '}') {
+      const inner = differentialAt(['d', ...toks.slice(p + 4)], 0)
+      if (inner) return { ...inner, len: inner.len + 3 }
+    }
   }
   return null
 }
@@ -2814,13 +2845,7 @@ export function latexToText(latex: string): string {
 }
 
 function convertLatex(latex: string): string {
-  latex = latex.trim()
-  for (const [open, close] of [['$$', '$$'], ['\\[', '\\]'], ['\\(', '\\)'], ['$', '$']]) {
-    if (latex.startsWith(open) && latex.endsWith(close) && latex.length >= open.length + close.length) {
-      latex = latex.slice(open.length, -close.length).trim()
-      break
-    }
-  }
+  latex = normalizeExternalLatex(latex)
   // a ≡ b \pmod{n} は、mod(a − b, n) = 0（計画 M13）
   const pm = latex.match(/^(.*?)\\equiv(.*?)\\pmod\s*\{(.*)\}\s*$/s) ?? latex.match(/^(.*?)\\equiv(.*?)\\pmod\s*(\S)\s*$/s)
   if (pm) {
