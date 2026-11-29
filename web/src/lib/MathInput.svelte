@@ -3,7 +3,7 @@
   import type { MathfieldElement } from 'mathlive'
   import { onMount, tick } from 'svelte'
   import { fenceBareDelimiters } from './latex'
-  import { clipboardLatex } from './latexPaste'
+  import { clipboardLatex, formatBracedArraySystem } from './latexPaste'
   import { findShortcut, reverseShortcuts } from './autoNames'
   import { colBlank, colsOf, editWithMemory, formatMatrix, isBlank, MAX_SIZE, parseMatrix, rowBlank, rowsOf, type Matrix, type MatrixOp } from './matrixEdit'
   import { keyboardOcclusion, keyboardOnBlur, keyboardPolicy, MATH_DISPLAY_SHEET, SHORTCUTS, SPACING_MACROS } from './mathSetup'
@@ -546,7 +546,7 @@
       lastEmitted = value
       // 裸の ⌊ ⌋（\lfloor … \rfloor）は \left … \right の形にして入れる。
       // そのままだと MathLive が1組の括弧として扱わず、⌊x⌋ の後ろで / を打つと z= まで分子に入る
-      el.value = fenceBareDelimiters(value)
+      el.value = fenceBareDelimiters(formatBracedArraySystem(value))
     }
   })
 

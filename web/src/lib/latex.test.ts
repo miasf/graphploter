@@ -1,6 +1,6 @@
 // latex.ts のテスト。実行: npm test
 import { conditionHolds, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay } from './latex.ts'
-import { clipboardLatex } from './latexPaste.ts'
+import { clipboardLatex, formatBracedArraySystem } from './latexPaste.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -694,7 +694,15 @@ check(
   }
   check('通常のテキストは MathLive に任せる', clipboardLatex(null, 'y = sin(x) + 1/2'), null)
   const bracedSystem = raw`\left\{\begin{array}{rcl}x+y&=&3\\x-y&=&1\end{array}\right.`
-  check('貼り付けた連立の波括弧を表示に残す', clipboardLatex(null, bracedSystem), bracedSystem)
+  const alignedSystem = raw`\left\{\begin{aligned}x+y&= 3\\x-y&= 1\end{aligned}\right.`
+  check('貼り付けた連立の波括弧と等号の揃えを保つ', clipboardLatex(null, bracedSystem), alignedSystem)
+  check('保存済みの連立でも表示をそろえる', formatBracedArraySystem(bracedSystem.replace('\\{', '\\lbrace')), alignedSystem)
+  const nestedSystem = raw`\left\{\begin{array}{r c l}x&\leq&y\\z&=&\det\begin{pmatrix}x&1\\1&y\end{pmatrix}\end{array}\right.`
+  const nestedAligned = raw`\left\{\begin{aligned}x&\leq y\\z&= \det\begin{pmatrix}x&1\\1&y\end{pmatrix}\end{aligned}\right.`
+  check('連立の中にある行列の & と改行を保つ', formatBracedArraySystem(nestedSystem), nestedAligned)
+  check('連立の中の不等号と行列は同じ式になる', compact(nestedAligned), compact(nestedSystem))
+  const otherArray = raw`\left\{\begin{array}{rcl}x&y&z\\1&2&3\end{array}\right.`
+  check('関係記号のない配列はそのまま表示する', formatBracedArraySystem(otherArray), otherArray)
   check('保存済みの剰余', latexToText('y=x%%3'), 'y=x%%3')
   check('旧形式の式の % を勝手に消さない', latexToText('y=x%3'), 'y=x%3')
   const clipboard = (entries: Record<string, string>) => ({ getData: (type: string) => entries[type] ?? '' }) as DataTransfer

@@ -1,7 +1,24 @@
 // 外部の LaTeX を、数式欄と計算エンジンで扱える形にそろえる。
+import { parseMatrix } from './matrixEdit.ts'
+
 const MATH_WRAPPERS = [
   ['$$', '$$'], ['\\[', '\\]'], ['\\(', '\\)'], ['$', '$'],
 ]
+
+const BRACED_SYSTEM = /^\\left\s*\\(?:\{|lbrace)\s*\\begin\s*\{(aligned|gathered|array)\}([\s\S]+)\\end\s*\{\1\}\s*\\right\s*\.$/
+
+/** 伝統的な rcl の連立は、左波括弧を残して関係記号の位置で揃える。 */
+export function formatBracedArraySystem(latex: string): string {
+  const system = BRACED_SYSTEM.exec(latex.trim())
+  if (system?.[1] !== 'array') return latex
+  const columns = /^\s*\{\s*r\s*c\s*l\s*\}/.exec(system[2])
+  if (!columns) return latex
+  const cells = parseMatrix('\\begin{matrix}' + system[2].slice(columns[0].length) + '\\end{matrix}')?.cells
+  const relation = /^(?:[=<>≤≥≠∈∉]|\\(?:lt|gt|le|leq|leqq|leqslant|ge|geq|geqq|geqslant|ne|neq|equiv|in|notin))$/
+  if (!cells?.every((row) => row.length === 3 && row[0] && relation.test(row[1]) && row[2])) return latex
+  const rows = cells.map(([left, op, right]) => left + '&' + op + ' ' + right)
+  return '\\left\\{\\begin{aligned}' + rows.join('\\\\') + '\\end{aligned}\\right.'
+}
 
 // TeX のコマンド単位で読むので、例えば \\tag の tag を \tag と取り違えない。
 const LAYOUT = new RegExp([
@@ -45,13 +62,16 @@ export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'pl
     return decoration ? ' ' : token
   }).trim()
   // 古い教科書などで使われる「左波括弧 + 整列・配列」の連立。
-  const system = /^\\left\s*\\(?:\{|lbrace)\s*\\begin\s*\{(aligned|gathered|array)\}([\s\S]+)\\end\s*\{\1\}\s*\\right\s*\.$/.exec(latex)
-  // 入力欄では波括弧と配列を表示し、計算するときだけ連立に直す。
-  if (system && !clipboard) {
-    const [, env, body] = system
-    latex = env === 'array'
-      ? '\\begin{aligned}' + body.replace(/^\s*\{[lcr| ]+\}/, '') + '\\end{aligned}'
-      : '\\begin{' + env + '}' + body + '\\end{' + env + '}'
+  if (clipboard) {
+    latex = formatBracedArraySystem(latex)
+  } else {
+    const system = BRACED_SYSTEM.exec(latex)
+    if (system) {
+      const [, env, body] = system
+      latex = env === 'array'
+        ? '\\begin{aligned}' + body.replace(/^\s*\{[lcr| ]+\}/, '') + '\\end{aligned}'
+        : '\\begin{' + env + '}' + body + '\\end{' + env + '}'
+    }
   }
   // array を括弧で囲んだ行列と、縦線で囲んだ行列式。
   return latex.replace(
