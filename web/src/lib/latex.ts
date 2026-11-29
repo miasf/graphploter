@@ -616,6 +616,53 @@ class Converter {
     return /^'+$/.test(primes) ? primes : `^(${exp})`
   }
 
+  /** [F]_a^b・\left[F\right]_{x=a}^{x=b} → @evaldiff(F,a,b[,x]) */
+  private evaluationBracket(scalable: boolean): boolean {
+    const start = this.i
+    let depth = 1
+    for (let k = start; k < this.toks.length; k++) {
+      const t = this.toks[k]
+      if (t === '\\left' || t === '\\right') {
+        depth += t === '\\left' ? 1 : -1
+        if (depth > 0) {
+          k++ // \left / \right の直後の括弧は二重に数えない
+          continue
+        }
+        if (!scalable || ![']', '\\rbrack'].includes(this.toks[k + 1])) return false
+      } else if (!scalable) {
+        if (['{', '(', '[', '\\lbrack'].includes(t)) depth++
+        else if (['}', ')', ']', '\\rbrack'].includes(t)) depth--
+        if (depth > 0) continue
+        if (t !== ']' && t !== '\\rbrack') return false
+      } else {
+        continue
+      }
+
+      let end = k + Number(scalable)
+      while (SPACES.has(this.toks[end + 1])) end++
+      const { sub, sup, k: next } = limitsAt(this.toks, end)
+      if (!sub) return false
+      if (!sup?.length || !sub.length) throw new LatexError('評価の角括弧に下端と上端を付けてください（例: [x^2]_0^1）')
+      const bound = (tokens: Token[]) => {
+        const parts = splitTop(tokens, (token) => token === '=').map((part) => new Converter(part).run())
+        if (parts.length > 2 || parts.some((part) => !part)) throw new LatexError('評価の端点は値か x=a の形で書いてください')
+        return { value: parts.at(-1)!, variable: parts.length === 2 ? parts[0] : undefined }
+      }
+      const lo = bound(sub)
+      const hi = bound(sup)
+      if (lo.variable && hi.variable && lo.variable !== hi.variable) {
+        throw new LatexError('評価の下端と上端には同じ変数を指定してください')
+      }
+      const body = new Converter(this.toks.slice(start, k)).run()
+      if (!body) throw new LatexError('角括弧の中に評価する式を書いてください')
+      const variable = lo.variable ?? hi.variable
+      this.out += ` @evaldiff(${[body, lo.value, hi.value, variable].filter((arg) => arg !== undefined).join(',')}) `
+      this.i = next
+      return true
+    }
+    return false
+  }
+
   private token(t: Token) {
     // ---- 1文字のもの ----
     if (t === '{') {
@@ -645,6 +692,7 @@ class Converter {
     }
     // [ ] はリスト（媒介変数表示の中で、要素ごとに図形をまとめて描く）
     if (t === '[' || t === '\\lbrack') {
+      if (this.evaluationBracket(false)) return
       this.out += '['
       return
     }
@@ -770,6 +818,7 @@ class Converter {
       }
       case 'left': {
         const d = this.toks[this.i++] ?? ''
+        if (OPENERS[d] === '[' && this.evaluationBracket(true)) return
         // 内積 ⟨a, b⟩ と、ノルム ‖a‖
         if (d === '\\langle' || d === '<' || d === '\\Vert' || d === '\\|' || d === '\\lVert') {
           const saved = this.out

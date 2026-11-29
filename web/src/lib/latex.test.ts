@@ -12,6 +12,12 @@ function check(name: string, got: unknown, want: unknown) {
 
 // LaTeX → 計算エンジン用の式
 const cases: [string, string][] = [
+  [String.raw`[x^3]_0^2`, '@evaldiff(x^(3),0,2)'],
+  [String.raw`\left[\sin\theta\right]^{\pi/2}_0`, '@evaldiff(sin theta,0,pi /2)'],
+  [String.raw`\Bigl[t^2+x\Bigr]_{t=1}^{t=x}`, '@evaldiff(t^(2)+x,1,x,t)'],
+  [String.raw`\lbrack [x^2]_0^t \rbrack_1^3`, '@evaldiff(@evaldiff(x^(2),0,t),1,3)'],
+  [String.raw`\left[x+1\right]^2`, '[x+1]^(2)'],
+  [String.raw`\int_0^2 x^2\,dx=\left[\frac{x^3}{3}\right]_0^2`, '@int(x,0,2)(x^(2)) = @evaldiff(((x^(3))/(3)),0,2)'],
   ['\\lim_{x\\to0}\\frac{\\sin x}{x}', '@lim(x,0) ((sin x)/(x))'],
   ['\\lim\\limits_{x\\rightarrow(-1)^{+}}x', '@lim(x,(-1),1) x'],
   ['\\lim_{\\alpha\\to a^{-}}f(\\alpha)', '@lim({alpha},a,-1) f( {alpha} )'],

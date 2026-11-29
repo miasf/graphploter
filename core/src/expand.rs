@@ -1375,6 +1375,25 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } if op == "ellipsis" => return Err("… はリスト [1, 2, …, 10] の中で使ってください".into()),
             Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),
             Expr::Binder { op, var, args, body } if op == "int" => Val::S(self.integral(var, args, body)?),
+            Expr::Binder { op, var, args, body } if op == "evaldiff" => {
+                let [lo, hi] = args.as_slice() else { return Err("評価の角括弧に下端と上端を付けてください".into()) };
+                let mut local = "#evaldiff".to_string();
+                while body.uses_var(&local) {
+                    local.push('#');
+                }
+                let inner = body.substitute(&|name| (name == var).then(|| Expr::Var(local.clone())));
+                let expanded = self.scalar(&inner)?;
+                let mut at = |bound: &Expr| {
+                    if bound.infinity_sign().is_some() {
+                        let (_, report) = self.limit_expression("lim", var, std::slice::from_ref(bound), body, false)?;
+                        return Ok(Expr::Num(report.value()?));
+                    }
+                    let value = self.scalar(bound)?;
+                    self.check_kinks_at(&expanded, std::slice::from_ref(&local), std::slice::from_ref(&value))?;
+                    Ok::<_, String>(expanded.substitute(&|name| (name == local).then(|| value.clone())))
+                };
+                Val::S(crate::diff::sub(at(hi)?, at(lo)?))
+            }
             Expr::Binder { op, var, args, body } if op == "pvint" => Val::S(self.principal_value(var, args, body)?),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => {
                 let (_, report) = self.limit_expression(op, var, args, body, false)?;
