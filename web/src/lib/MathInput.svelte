@@ -6,7 +6,7 @@
   import { clipboardLatex, formatBracedArraySystem } from './latexPaste'
   import { findShortcut, reverseShortcuts } from './autoNames'
   import { colBlank, colsOf, editWithMemory, formatMatrix, isBlank, MAX_SIZE, parseMatrix, rowBlank, rowsOf, type Matrix, type MatrixOp } from './matrixEdit'
-  import { keyboardOcclusion, keyboardOnBlur, keyboardPolicy, MATH_DISPLAY_SHEET, SHORTCUTS, SPACING_MACROS } from './mathSetup'
+  import { FIELD_MACROS, keyboardOcclusion, keyboardOnBlur, keyboardPolicy, MATH_DISPLAY_SHEET, SHORTCUTS } from './mathSetup'
 
   interface Props {
     /** 入力欄の中身（LaTeX） */
@@ -48,7 +48,7 @@
 
   onMount(() => {
     el.inlineShortcuts = SHORTCUTS
-    el.macros = { ...el.macros, ...SPACING_MACROS }
+    el.macros = { ...el.macros, ...FIELD_MACROS }
     el.smartFence = true // ( を打つと ) も自動で入る
     el.mathVirtualKeyboardPolicy = keyboardPolicy() // 画面上の数式キーボードを出す（PC では入力欄に入ったときに出す）
     // 上付きだけの式では、指数を大きく描く

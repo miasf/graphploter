@@ -711,6 +711,55 @@ check(
   check('MathLive 形式は維持', clipboardLatex(clipboard({ 'application/json+mathlive': '[]', 'application/x-latex': 'x^2' }), null), null)
 }
 
+// 片側の指定と累次積分の別表記。計算・分類・積分の図で同じ意味になる。
+{
+  const raw = String.raw
+  const compact = (latex: string) => latexToText(latex).replace(/\s/g, '')
+  const limits: [string, string][] = [
+    [raw`\lim_{x\downarrow0}\frac{1}{x}`, '@lim(x,0,1)((1)/(x))'],
+    [raw`\lim_{x\uparrow0}\frac{1}{x}`, '@lim(x,0,-1)((1)/(x))'],
+    [raw`\lim_{x→-1-0}\frac{1}{x+1}`, '@lim(x,-1,-1)((1)/(x+1))'],
+    [raw`\lim_{x\to2+}x`, '@lim(x,2,1)x'],
+    [raw`\lim^+_{x\to0}\frac{|x|}{x}`, '@lim(x,0,1)((abs(x))/(x))'],
+    [raw`\lim_{x\to2,\,2<x}x^2`, '@lim(x,2,1)x^(2)'],
+    [raw`\lim_{x\to(2),\, x<2}x^2`, '@lim(x,(2),-1)x^(2)'],
+    [raw`\lim_{\substack{x\to0\\x<0}}\frac{|x|}{x}`, '@lim(x,0,-1)((abs(x))/(x))'],
+    [raw`\lim_{n\to\infty,n\in\mathbb N}\frac{1}{n}`, '@seqlim(n,∞)((1)/(n))'],
+    [raw`\lim_{x\to-0}x`, '@lim(x,-0)x'],
+  ]
+  for (const [latex, expected] of limits) check(latex, compact(latex), expected)
+  for (const latex of [raw`\lim_{x\downarrow0^-}x`, raw`\lim_{x\to0,\,x<1}x`, raw`\lim^2_{x\to0}x`]) {
+    try {
+      latexToText(latex)
+      check('矛盾・誤記 ' + latex, '受理', 'エラー')
+    } catch {
+      check('矛盾・誤記 ' + latex, 'エラー', 'エラー')
+    }
+  }
+
+  const double = raw`\int_0^1\int_0^x xy\,dy\,dx`
+  const triple = raw`\int_0^1\int_0^x\int_0^y xyz\,dz\,dy\,dx`
+  const integrals: [string, string, number][] = [
+    [raw`\int_0^1 \left[\int_0^x xy\,dy\right]dx`, double, 2],
+    [raw`\int_0^1 [\int_0^x xy\,dy]dx`, double, 2],
+    [raw`\int_0^1 dx\,\int_0^x dy\,xy`, double, 2],
+    [raw`\int_0^1 \mathrm{dx}\,\int_0^x xy\,\mathrm{dy}`, double, 2],
+    [raw`\int_0^1 dx\,\left[\int_0^x dy\,xy\right]`, double, 2],
+    [raw`\int_0^1\!dx\,\int_0^x\!dy\,\int_0^y\!dz\,xyz`, triple, 3],
+    [raw`\int_0^1\displaylimits\!\int_0^x xy\,dy\,dx`, double, 2],
+  ]
+  for (const [latex, expected, depth] of integrals) {
+    check(latex, compact(latex), compact(expected))
+    check(latex + ' の分類', integralKinds(latex).map((v) => v.kind), [`累次積分（${depth} 重）`])
+    const view = integralDisplay(latex)
+    const reference = integralDisplay(expected)
+    check(latex + ' の図', view && ('latex' in view ? view.latex : view.error), reference && 'latex' in reference ? reference.latex : null)
+  }
+  const spaced = raw`\int_0^1\!(\int_0^x xy\,dy)\,dx`
+  check('前に空白がある括弧付き定積分の分類', integralKinds(spaced).map((v) => v.kind), ['累次積分（2 重）'])
+  check('微分要素を前に置いたときの加算の範囲', compact(raw`\int_0^1 dx\,\int_0^x dy\,(x+y)+1`), compact(raw`\int_0^1\int_0^x(x+y)\,dy\,dx+1`))
+}
+
 // スライダーの値の条件（不等式だけの行）
 {
   check('ab > 1', JSON.stringify(paramConditions('ab>1')), JSON.stringify([{ parts: ['ab', '1'], rels: ['>'] }]))
