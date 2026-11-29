@@ -1,7 +1,12 @@
 <script lang="ts">
   // 式の一覧の1行
+  import { convertLatexToMarkup } from 'mathlive'
+  import 'mathlive/static.css'
+  import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
+  import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
+  import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
@@ -19,6 +24,7 @@
 
   interface Props {
     item: PlotItem
+    draft: boolean
     onToggleSequenceTable: () => void
     index: number
     /** 表示範囲（格子線の間隔の選択肢を決めるのに使う） */
@@ -92,6 +98,7 @@
     onAngleRange?: (name: string, side: 0 | 1, value: string) => void
     onToggle: () => void
     onLimitSource: (visible: boolean) => void
+    onLimitValue: (visible: boolean) => void
     onToggleSettings: () => void
     onToggleVertical: () => void
     onRemove: () => void
@@ -151,6 +158,7 @@
   }
   let {
     item,
+    draft,
     onToggleSequenceTable,
     index,
     domain,
@@ -195,6 +203,7 @@
     onAngleRange,
     onToggle,
     onLimitSource,
+    onLimitValue,
     onToggleSettings,
     onToggleVertical,
     onRemove,
@@ -261,6 +270,37 @@
 
   // 1行の入力欄を編集している間は、縦の表示に切り替えない（入力中に欄が入れ替わらないように）
   let editingLine = $state(false)
+  let expressionInput: MathInput | undefined = $state()
+  let componentInputs: (MathInput | undefined)[] = $state([])
+  let editingSource = $state(false)
+  let sourceInput: HTMLTextAreaElement | undefined = $state()
+  // グラフ用に整えた値と元のソースを対応付け、入力した改行や空白を欄に残す。
+  let sourceEdit = $state<{ text: string; latex: string }>()
+  const source = $derived(sourceEdit?.latex === item.latex ? sourceEdit.text : item.latex)
+  const sourcePreview = $derived.by(() => {
+    if (!editingSource || !item.latex.trim()) return ''
+    try {
+      return convertLatexToMarkup(fenceBareDelimiters(item.latex), { macros: FIELD_MACROS })
+    } catch {
+      return null
+    }
+  })
+
+  async function toggleSource() {
+    editingSource = !editingSource
+    if (!editingSource) return
+    editingLine = false
+    window.mathVirtualKeyboard.hide()
+    await tick()
+    sourceInput?.focus()
+  }
+
+  function editSource(text: string) {
+    const latex = normalizeExternalLatex(text, 'plain')
+    sourceEdit = { text, latex }
+    if (latex !== item.latex) onInput(latex)
+  }
+
   /** 式が組 (a, b, c) なら成分の配列 */
   const parts = $derived(splitTuple(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
@@ -538,49 +578,117 @@
   $effect(() => () => clearInterval(riemannTimer))
 </script>
 
-<li class="item" class:has-error={!!item.error} class:dragging class:in-folder={!!item.folder} data-item-id={item.id}>
+<li class="item" class:has-error={!!item.error} class:dragging class:in-folder={!!item.folder}
+  data-draft={draft ? '' : undefined} data-item-id={draft ? undefined : item.id}>
   <div class="gutter">
-    <!-- 並べ替えのつまみ（上下にドラッグして式の順番を変える） -->
-    <span
-      class="index"
-      role="button"
-      tabindex="-1"
-      aria-label="式 {index + 1} を動かす（上下にドラッグ）"
-      title="上下にドラッグして並べ替え"
-      onpointerdown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId)
-        onDrag('start', e)
-      }}
-      onpointermove={(e) => onDrag('move', e)}
-      onpointerup={(e) => onDrag('end', e)}
-      onpointercancel={(e) => onDrag('end', e)}
-    >
-      <span class="grip">⋮⋮</span>
-      {index + 1}
-    </span>
-    {#if !item.param}
+    {#if draft}
+      <span class="draft-index">{index + 1}</span>
+    {:else}
+      <!-- 並べ替えのつまみ（上下にドラッグして式の順番を変える） -->
+      <span
+        class="index"
+        role="button"
+        tabindex="-1"
+        aria-label="式 {index + 1} を動かす（上下にドラッグ）"
+        title="上下にドラッグして並べ替え"
+        onpointerdown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          onDrag('start', e)
+        }}
+        onpointermove={(e) => onDrag('move', e)}
+        onpointerup={(e) => onDrag('end', e)}
+        onpointercancel={(e) => onDrag('end', e)}
+      >
+        <span class="grip">⋮⋮</span>
+        {index + 1}
+      </span>
+      {#if !item.param}
+        <button
+        class="swatch"
+        class:off={!item.visible}
+        style:--c={item.color}
+        title={item.visible ? '非表示にする' : '表示する'}
+        aria-label={item.visible ? '非表示にする' : '表示する'}
+        onclick={onToggle}
+      ></button>
+      {/if}
+    {/if}
+  </div>
+
+  <div class="actions">
+    <button type="button" class="icon source-toggle" class:active={editingSource}
+      aria-pressed={editingSource} onclick={toggleSource}>LaTeX ソース</button>
+    {#if !editingSource}
       <button
-      class="swatch"
-      class:off={!item.visible}
-      style:--c={item.color}
-      title={item.visible ? '非表示にする' : '表示する'}
-      aria-label={item.visible ? '非表示にする' : '表示する'}
-      onclick={onToggle}
-    ></button>
+        class="icon keyboard-icon"
+        title="数式キーボードの開閉"
+        aria-label="数式キーボードの開閉"
+        onpointerdown={(e) => e.preventDefault()}
+        onclick={() => (showVertical && parts ? componentInputs[0] : expressionInput)?.toggleVirtualKeyboard()}
+      >
+        <svg aria-hidden="true" width="20" height="14" viewBox="0 0 22 16" fill="none" stroke="currentColor" stroke-width="1.4">
+          <rect x="1" y="2" width="20" height="12" rx="2" />
+          <path d="M4 6h2m2 0h2m2 0h2m2 0h2M4 10h2m2 0h6m2 0h2" />
+        </svg>
+      </button>
+    {/if}
+    {#if !draft}
+      {#if !item.param}
+        <button
+        class="icon"
+        class:active={item.showSettings}
+        title="式の設定（見た目・格子線・回転）"
+        aria-label="式の設定"
+        aria-expanded={item.showSettings}
+        onclick={onToggleSettings}>⚙</button
+      >
+      {/if}
+      <button
+        class="icon folder-icon"
+        class:active={choosingFolder}
+        title="フォルダに入れる・出す"
+        aria-label="フォルダに入れる・出す"
+        aria-expanded={choosingFolder}
+        onclick={() => (choosingFolder = !choosingFolder)}>▤</button
+      >
+      <button class="icon" title="複製（すぐ下に同じ式を足す）" aria-label="複製" onclick={onDuplicate}>⧉</button>
+      <button class="icon" title="削除" aria-label="削除" onclick={onRemove}>×</button>
     {/if}
   </div>
 
   <div class="body">
-    {#if showVertical && parts}
+    {#if editingSource}
+      <textarea
+        class="latex-source"
+        bind:this={sourceInput}
+        aria-label={draft ? '新しい式の LaTeX ソース' : `式 ${index + 1} の LaTeX ソース`}
+        rows="3"
+        maxlength={MAX_MATH_PASTE_LENGTH}
+        spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        value={source}
+        oninput={(e) => editSource(e.currentTarget.value)}
+      ></textarea>
+      <div class="source-preview">
+        <div class="hint">数式プレビュー</div>
+        {#if sourcePreview}
+          <div class="preview-math" role="math" aria-label={item.latex}>{@html sourcePreview}</div>
+        {:else if sourcePreview === null}
+          <p class="hint">プレビューを表示できません</p>
+        {/if}
+      </div>
+    {:else if showVertical && parts}
       <!-- 媒介変数表示: 成分ごとに縦に並べる -->
       <div class="components">
         {#each parts as part, k (k)}
           <div class="component">
             <span class="name">{prettyName(coordName(k))} =</span>
             <MathInput
+              bind:this={componentInputs[k]}
               value={part}
               label="{prettyName(coordName(k))} 成分"
-              keyboardToggle={k === 0}
+              keyboardToggle={false}
               autofocus={item.autofocus && k === 0}
               onInput={(v) => setPart(k, v)}
               {onEnter}
@@ -600,10 +708,12 @@
       </div>
     {:else}
       <MathInput
+        bind:this={expressionInput}
         value={item.latex}
-        label="式 {index + 1}"
-        placeholder="z=\sin x\cos y"
+        label={draft ? '新しい式' : `式 ${index + 1}`}
+        placeholder={draft ? '' : 'z=\\sin x\\cos y'}
         autofocus={item.autofocus}
+        keyboardToggle={false}
         onInput={(v) => onInput(v)}
         onFocusChange={(f) => (editingLine = f)}
         {onEnter}
@@ -656,7 +766,11 @@
       </div>
       <div class="limit-legend">
         {#if result.value !== undefined && Number.isFinite(Math.fround(result.value))}
-          <span><i class="limit-key" style:--key={item.color} aria-hidden="true"></i>極限値</span>
+          <label>
+            <input type="checkbox" checked={!item.limitValueHidden} onchange={(e) => onLimitValue(e.currentTarget.checked)} />
+            <i class="limit-key" style:--key={item.color} aria-hidden="true"></i>
+            極限値
+          </label>
         {/if}
         <label>
           <input type="checkbox" checked={!item.limitSourceHidden} onchange={(e) => onLimitSource(e.currentTarget.checked)} />
@@ -1599,29 +1713,6 @@
       </div>
     {/if}
   </div>
-
-  <div class="actions">
-    {#if !item.param}
-      <button
-      class="icon"
-      class:active={item.showSettings}
-      title="式の設定（見た目・格子線・回転）"
-      aria-label="式の設定"
-      aria-expanded={item.showSettings}
-      onclick={onToggleSettings}>⚙</button
-    >
-    {/if}
-    <button
-      class="icon folder-icon"
-      class:active={choosingFolder}
-      title="フォルダに入れる・出す"
-      aria-label="フォルダに入れる・出す"
-      aria-expanded={choosingFolder}
-      onclick={() => (choosingFolder = !choosingFolder)}>▤</button
-    >
-    <button class="icon" title="複製（すぐ下に同じ式を足す）" aria-label="複製" onclick={onDuplicate}>⧉</button>
-    <button class="icon" title="削除" aria-label="削除" onclick={onRemove}>×</button>
-  </div>
 </li>
 
 <style>
@@ -1640,11 +1731,13 @@
 
   .item {
     display: grid;
-    grid-template-columns: 44px 1fr auto;
+    grid-template-columns: 44px minmax(0, 1fr);
+    grid-template-areas: "gutter actions" "gutter body";
     border-bottom: 1px solid var(--border);
     background: var(--panel);
   }
   .gutter {
+    grid-area: gutter;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1672,6 +1765,10 @@
   .index:hover {
     background: var(--hover);
   }
+  .draft-index {
+    font-size: 11px;
+    color: var(--muted);
+  }
   .grip {
     font-size: 9px;
     letter-spacing: -2px;
@@ -1696,8 +1793,29 @@
     background: transparent;
   }
   .body {
-    padding: 10px 8px;
+    grid-area: body;
+    padding: 0 8px 10px;
     min-width: 0;
+  }
+  .latex-source {
+    display: block;
+    width: 100%;
+    min-height: 5em;
+    resize: vertical;
+    padding: 6px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.4 var(--mono);
+  }
+  .source-preview {
+    margin-top: 6px;
+  }
+  .preview-math {
+    overflow-x: auto;
+    padding: 4px 0;
+    font-size: 19px;
   }
   .error,
   .info {
@@ -1746,7 +1864,7 @@
     margin: -2px 0 2px;
   }
   .tab {
-    padding: 4px 10px 6px;
+    padding: 4px clamp(4px, 2.5cqi, 10px) 6px;
     border: none;
     border-bottom: 2px solid transparent;
     background: none;
@@ -2133,7 +2251,7 @@
     margin-top: 4px;
     font-size: 12px;
   }
-  .limit-legend, .limit-legend span, .limit-legend label {
+  .limit-legend, .limit-legend label {
     display: flex;
     align-items: center;
     gap: 5px;
@@ -2176,10 +2294,28 @@
     color: var(--muted);
   }
   .actions {
+    grid-area: actions;
     display: flex;
-    align-items: flex-start;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     gap: 2px;
-    padding: 8px 6px 0 0;
+    padding: 4px 8px 0;
+  }
+  .icon.keyboard-icon {
+    color: var(--accent);
+  }
+  .icon.source-toggle {
+    width: auto;
+    padding: 0 7px;
+    font-size: 12px;
+  }
+  @media (pointer: coarse) {
+    .icon.keyboard-icon,
+    .icon.source-toggle {
+      min-width: 44px;
+      min-height: 44px;
+      touch-action: pan-y;
+    }
   }
   .icon {
     width: 28px;

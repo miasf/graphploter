@@ -11,12 +11,13 @@ import { FUNCTION_SHORTCUTS } from './autoNames'
 MathfieldElement.fontsDirectory = new URL(`${import.meta.env.BASE_URL}mathlive-fonts`, document.baseURI).href
 MathfieldElement.soundsDirectory = null // キーを押したときの音を鳴らさない
 
-// 計算側で使える空白コマンドを、MathLive の同じ幅のコマンドで表示する。
-export const SPACING_MACROS = {
+// 計算側で使える記法を、MathLive の同じ表示に対応付ける。
+export const FIELD_MACROS = {
   thinspace: '\\,',
   medspace: '\\:',
   thickspace: '\\;',
   negthinspace: '\\!',
+  substack: '\\begin{gathered}#1\\end{gathered}',
 }
 
 /**

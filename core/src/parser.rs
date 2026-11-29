@@ -52,6 +52,14 @@ pub enum Expr {
 }
 
 impl Expr {
+    pub(crate) fn infinity_sign(&self) -> Option<i32> {
+        match self {
+            Expr::Num(v) if v.is_infinite() => Some(if v.is_sign_positive() { 1 } else { -1 }),
+            Expr::Neg(e) => e.infinity_sign().map(|sign| -sign),
+            _ => None,
+        }
+    }
+
     pub(crate) fn is_minus_one(&self) -> bool {
         matches!(self, Expr::Num(n) if *n == -1.0)
             || matches!(self, Expr::Neg(x) if matches!(**x, Expr::Num(n) if n == 1.0))
@@ -362,7 +370,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 停留点 @crit f（1 行にそれだけ。equation.rs が行ごと読む）
         "crit" | "cobweb" | "orbit" | "orbitpoints" | "recurrence" | "bifurcation" => OpKind::Func,
         // 点での値 @at(式, x, a, y, b, …)
-        "at" => OpKind::Func,
+        "at" | "evaldiff" => OpKind::Func,
         // ベクトル場の演算子: 勾配・発散・回転・ラプラシアン（直後の項に掛かる）
         "grad" | "div" | "rot" | "curl" | "lap" => OpKind::Prefix,
         _ => return None,
@@ -1088,6 +1096,36 @@ impl Parser<'_> {
         if name == "intset" {
             self.expect(Tok::LParen, "@intset の後の '('")?;
             return self.intset();
+        }
+        // 評価の角括弧 [F]_a^b。端点の外側の変数と、中身の変数を区別する。
+        if name == "evaldiff" {
+            self.expect(Tok::LParen, "@evaldiff の後の '('")?;
+            let body = self.expr()?;
+            self.expect(Tok::Comma, "','")?;
+            let mut args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            let var = match args.len() {
+                3 => match args.pop() {
+                    Some(Expr::Var(var)) => var,
+                    _ => return err("評価の端点で、= の左には変数の名前を書いてください", pos),
+                },
+                2 => {
+                    let mut vars = Vec::new();
+                    body.collect_vars(&mut vars);
+                    match vars.as_slice() {
+                        [] => "x".into(),
+                        [var] => var.clone(),
+                        _ => {
+                            let usual: Vec<_> = vars.iter().filter(|v| matches!(v.as_str(), "x" | "y" | "z" | "t" | "u" | "v" | "r" | "theta" | "phi")).collect();
+                            match usual.as_slice() {
+                                [var] => (*var).clone(),
+                                _ => return err("評価する変数を端点に指定してください（例: [F]_{x=a}^{x=b}）", pos),
+                            }
+                        }
+                    }
+                }
+                _ => return err("評価の角括弧に下端と上端を付けてください", pos),
+            };
+            return Ok(Expr::Binder { op: name, var, args, body: Box::new(body) });
         }
         // 底のある対数 `@logbase(b) x` = ln x / ln b（LaTeX の \log_b x。#164）。引数の読み方は ln と同じ
         if name == "logbase" {

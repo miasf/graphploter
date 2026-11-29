@@ -1,5 +1,5 @@
 // params.ts のテスト。実行: npm test
-import { complexLatex, fitRotation, formatNumber, pairs, plainNumber, sequenceDefinitionName, sequenceInitialLatex } from './params.ts'
+import { complexLatex, fitRotation, formatNumber, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -8,6 +8,8 @@ function check(name: string, got: unknown, want: unknown) {
     console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
   }
 }
+
+check('スライダーの範囲に出すギリシャ文字', prettyName('sigma'), 'σ')
 
 // スライダーの値を式に書く形
 check('刻み 0.25 の 0.25', formatNumber(0.25, 0.25), '0.25')

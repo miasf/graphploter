@@ -23,6 +23,7 @@
     allowed?: boolean[]
   }
   let { name, value, slider, error, onAddSlider, onChange, onSlider, playing, onPlay, allowed }: Props = $props()
+  const displayName = $derived(prettyName(name))
 
   /** 動かせる所を色、条件で動かせない所を灰色の斜線にした帯の背景 */
   const allowedBar = $derived.by(() => {
@@ -67,11 +68,11 @@
 
 <div class="param">
   {#if slider.stack}
-    <p class="value">{name} を {formatNumber(slider.min, step, slider.min)} 〜 {formatNumber(slider.max, step, slider.max)} で動かして重ねています</p>
+    <p class="value">{displayName} を {formatNumber(slider.min, step, slider.min)} 〜 {formatNumber(slider.max, step, slider.max)} で動かして重ねています</p>
   {:else if slider.complex}
     <ComplexPad re={value.re} im={value.im} min={slider.min} max={slider.max} {step} {onChange} />
     <p class="value">
-      {name} = {formatNumber(value.re, step, slider.min)}
+      {displayName} = {formatNumber(value.re, step, slider.min)}
       {value.im < 0 ? '−' : '+'}
       {formatNumber(Math.abs(value.im), step, slider.min)}<i>i</i>
     </p>
@@ -81,7 +82,7 @@
       class="play"
       class:on={playing}
       onclick={onPlay}
-      aria-label="{name} を{playing ? '止める' : '自動で動かす'}"
+      aria-label="{displayName} を{playing ? '止める' : '自動で動かす'}"
       title={playing ? '止める' : '最小値から最大値まで自動で動かす'}>{playing ? '❚❚' : '▶'}</button
     >
     <div class="slider-wrap">
@@ -92,7 +93,7 @@
         max={slider.max}
         {step}
         value={value.re}
-        aria-label="{name} の値"
+        aria-label="{displayName} の値"
         oninput={(e) => {
           onChange(e.currentTarget.valueAsNumber, 0)
           // 条件で止めたら、つまみも止めた値に戻す
@@ -107,9 +108,9 @@
   {/if}
 
   <div class="bounds">
-    <MathInput small value={bounds[0]} label="{name} の最小値" onInput={(v) => setBound(0, v)} />
-    <span class="dots">{slider.complex ? '≤ Re, Im ≤' : `≤ ${prettyName(name)} ≤`}</span>
-    <MathInput small value={bounds[1]} label="{name} の最大値" onInput={(v) => setBound(1, v)} />
+    <MathInput small value={bounds[0]} label="{displayName} の最小値" onInput={(v) => setBound(0, v)} />
+    <span class="dots">{slider.complex ? '≤ Re, Im ≤' : `≤ ${displayName} ≤`}</span>
+    <MathInput small value={bounds[1]} label="{displayName} の最大値" onInput={(v) => setBound(1, v)} />
     <button class="mode" class:on={slider.complex} onclick={toggleComplex} title="複素数の値にする">
       複素数
     </button>
@@ -121,7 +122,7 @@
         small
         value={slider.stepExpr ?? ''}
         placeholder="自動"
-        label="{name} の刻み"
+        label="{displayName} の刻み"
         onInput={(v) => onSlider({ ...slider, stepExpr: v })}
       />
     </div>

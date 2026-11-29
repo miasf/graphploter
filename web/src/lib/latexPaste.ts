@@ -5,6 +5,22 @@ const MATH_WRAPPERS = [
   ['$$', '$$'], ['\\[', '\\]'], ['\\(', '\\)'], ['$', '$'],
 ]
 
+export const MAX_MATH_PASTE_LENGTH = 4096
+// MathLive のコピーは数式のほかに要素ごとの属性を JSON に保存する。
+const MAX_MATH_PASTE_JSON_LENGTH = 256 * 1024
+
+export function isMathPasteTooLarge(data: DataTransfer | null, plain: string | null): boolean {
+  if ((plain?.length ?? 0) > MAX_MATH_PASTE_LENGTH) return true
+  if (!data) return false
+  for (const type of ['text/plain', 'application/x-latex', 'text/x-latex', 'text/latex']) {
+    if (data.getData(type).length > MAX_MATH_PASTE_LENGTH) return true
+  }
+  for (const type of ['application/json+mathlive', 'application/json']) {
+    if (data.getData(type).length > MAX_MATH_PASTE_JSON_LENGTH) return true
+  }
+  return false
+}
+
 const BRACED_SYSTEM = /^\\left\s*\\(?:\{|lbrace)\s*\\begin\s*\{(aligned|gathered|array)\}([\s\S]+)\\end\s*\{\1\}\s*\\right\s*\.$/
 
 /** 伝統的な rcl の連立は、左波括弧を残して関係記号の位置で揃える。 */

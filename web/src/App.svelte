@@ -71,8 +71,9 @@
   }
 
   // ---- 画面の状態 ----
-  // 最初は空の式が1つだけ。例は「サンプル」からタップして追加する
-  let items = $state<PlotItem[]>([newItem('')])
+  let items = $state<PlotItem[]>([])
+  // 末尾の入力欄は、入力されるまでは保存・描画する式に含めない。
+  let draftItem = $state(newItem(''))
   let domain = $state<Domain>({ xmin: -10, xmax: 10, ymin: -10, ymax: 10, zmin: -6, zmax: 6 })
   let resolution = $state(150)
   let implicitResolution = $state(80)
@@ -557,6 +558,7 @@
       color: it.color,
       visible: it.visible,
       limitSourceHidden: it.limitSourceHidden || undefined,
+      limitValueHidden: it.limitValueHidden || undefined,
       opacity: it.opacity,
       grid: it.grid,
       lineWidth: it.lineWidth,
@@ -647,6 +649,7 @@
         odeLegacy: !s.odeT0 && !(si.ode?.t0 ?? '').trim() ? true : undefined,
       }),
     )
+    draftItem = newItem('')
     domain = s.domain
     // 数でない値（壊れた・別の版の保存データ）は、今の値のままにする
     const num = (v: unknown, now: number) => (typeof v === 'number' && Number.isFinite(v) ? v : now)
@@ -1488,7 +1491,23 @@
   // ---- 式の一覧の操作 ----
 
   function addItem() {
-    pushItem(newItem(''))
+    pushItem(draftItem)
+    draftItem = newItem('')
+  }
+
+  function inputItem(item: PlotItem, latex: string) {
+    if (item === draftItem) {
+      if (!latex.trim()) return
+      const field = document.activeElement
+      addItem()
+      // 空のフォルダ見出しをまたいで行が移動しても、入力を続けられるようにする。
+      if (field instanceof HTMLElement && field.closest('[data-draft]')) {
+        void tick().then(() => {
+          if (field.isConnected && document.activeElement === document.body) field.focus()
+        })
+      }
+    }
+    setLatex(item, latex)
   }
 
   /** 「＋ 行列」のマス目を開いているか、指しているマス */
@@ -1521,8 +1540,13 @@
     schedule(items[k], 0)
   }
 
-  /** エンター: その式のすぐ下に空の式を足して、そこに入力を始める */
+  /** エンター: その式のすぐ下で入力を始める */
   async function insertAfter(item: PlotItem) {
+    const lastRow = rows.at(-2)
+    if (!item.folder && lastRow?.kind === 'item' && lastRow.item === item) {
+      listEl.querySelector<HTMLElement>('[data-draft] :is(math-field, textarea)')?.focus()
+      return
+    }
     const k = items.indexOf(item) + 1
     items.splice(k, 0, newItem('', { autofocus: true, folder: item.folder }))
     await tick()
@@ -1573,10 +1597,10 @@
   let folders = $state<Folder[]>([])
   let nextFolderId = 1
 
-  /** 一覧の1行: フォルダの見出しか、式 */
+  /** 一覧の1行: フォルダの見出し、式、または末尾の入力欄 */
   type Row =
     | { kind: 'folder'; folder: Folder; members: PlotItem[] }
-    | { kind: 'item'; item: PlotItem; index: number }
+    | { kind: 'item' | 'draft'; item: PlotItem; index: number }
 
   /**
    * 一覧に並べる行。フォルダの見出しは、そのフォルダの最初の式の前に出す。
@@ -1595,6 +1619,8 @@
       if (!f || !f.collapsed) out.push({ kind: 'item', item, index })
     })
     for (const f of folders) if (!seen.has(f.id)) out.push({ kind: 'folder', folder: f, members: [] })
+    const firstAux = items.findIndex(isAux)
+    out.push({ kind: 'draft', item: draftItem, index: firstAux < 0 ? items.length : firstAux })
     return out
   })
 
@@ -3503,8 +3529,10 @@
           {:else}
             {@const item = row.item}
             {@const i = row.index}
+            {@const draft = row.kind === 'draft'}
           <ExpressionItem
             {item}
+            {draft}
             onToggleSequenceTable={() => {
               item.showSequenceTable = !item.showSequenceTable
               if (item.showSequenceTable) schedule(item, 0)
@@ -3513,7 +3541,7 @@
             index={i}
             {domain}
             {axisNames}
-            onInput={(s) => setLatex(item, s)}
+            onInput={(s) => inputItem(item, s)}
             {regions}
             onRegion={setRegion}
             {regionViews}
@@ -3560,6 +3588,11 @@
               toggle(item)
             }}
             onToggleSettings={() => (item.showSettings = !item.showSettings)}
+            onLimitValue={(visible) => {
+              item.limitValueHidden = !visible
+              if (!visible && pickedId === item.id) clearPick()
+              viewer?.setStyle(item.id, item)
+            }}
             onLimitSource={(visible) => {
               item.limitSourceHidden = !visible
               viewer?.setStyle(item.id, item)
@@ -3573,7 +3606,7 @@
             onPlayParam={() => togglePlayParam(item)}
             onAddSlider={(name) => addSlider(item, name)}
             onAddRow={(latex) => addExactRow(item, latex)}
-            onEnter={() => insertAfter(item)}
+            onEnter={() => { if (!draft) insertAfter(item) }}
             onDrag={(phase, e) => dragItem(item, phase, e)}
             dragging={dragId === item.id}
             dims={space.dims}

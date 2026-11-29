@@ -13,6 +13,7 @@ const GREEK_LOWER: Record<string, string> = {
 const GREEK_UPPER: Record<string, string> = {
   Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω', Upsilon: 'Υ', Pi: 'Π', Sigma: 'Σ',
 }
+const COORD_GREEK: Record<string, string> = { theta: 'θ', phi: 'φ', rho: 'ρ', sigma: 'σ', tau: 'τ', mu: 'μ', nu: 'ν' }
 /** 文字の形の記号 */
 const LETTERLIKE: Record<string, string> = {
   ell: 'ℓ', hbar: 'ℏ', hslash: 'ℏ', imath: 'ı', jmath: 'ȷ', aleph: 'ℵ', beth: 'ℶ', gimel: 'ℷ', daleth: 'ℸ', wp: '℘', eth: 'ð', mho: '℧',
@@ -38,7 +39,7 @@ const FONT_UNICODE: Record<string, { upper: number; lower: number; except: Recor
 /** 1 文字（英字・ギリシャ文字の命令）の LaTeX と表示 */
 function letter(s: string): { latex: string; text: string } | null {
   if (/^[A-Za-z]$/.test(s)) return { latex: s, text: s }
-  const g = GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? { theta: 'θ', phi: 'φ', rho: 'ρ', sigma: 'σ', tau: 'τ', mu: 'μ', nu: 'ν' }[s]
+  const g = GREEK_LOWER[s] ?? GREEK_UPPER[s] ?? COORD_GREEK[s]
   return g ? { latex: `\\${s}`, text: g } : null
 }
 
@@ -77,6 +78,7 @@ export function nameText(name: string): string | null {
   if (name === 'delta') return 'δ'
   if (name in GREEK_LOWER) return GREEK_LOWER[name]
   if (name in GREEK_UPPER) return GREEK_UPPER[name]
+  if (Object.hasOwn(COORD_GREEK, name)) return COORD_GREEK[name]
   if (name in LETTERLIKE) return LETTERLIKE[name]
   const m = /^([a-z]+)_([A-Za-z]+)$/.exec(name)
   if (!m) return null

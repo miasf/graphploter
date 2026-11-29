@@ -3115,7 +3115,7 @@ fn parametric(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Pl
     for e in &items {
         e.collect_vars(&mut all);
     }
-    let mut vars: Vec<String> = all.into_iter().filter(|v| is_param_var(v)).collect();
+    let mut vars: Vec<String> = all.iter().filter(|v| is_param_var(v)).cloned().collect();
     vars.sort_by_key(|v| match v.as_str() {
         "t" => 0,
         "u" => 1,
@@ -3137,7 +3137,13 @@ fn parametric(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Pl
         };
     }
     if vars.is_empty() {
-        vars.push("t".into()); // 媒介変数を使っていない（点）
+        // 極座標から直交座標への写像を組で書いた場合、未定義の r・θ を媒介変数にする。
+        let polar = ["r", "theta"];
+        if polar.iter().all(|&n| all.iter().any(|v| v == n) && !params.contains_key(n)) {
+            vars.extend(polar.map(String::from));
+        } else {
+            vars.push("t".into()); // 媒介変数を使っていない（点）
+        }
     }
     vars.dedup();
 
@@ -3571,6 +3577,30 @@ mod tests {
         assert!(kind("(1, 2, 3, 4)").starts_with("error"));
         // 括弧の掛け算は組ではない
         assert_eq!(kind("(x+1)(y-1)"), "z = f(x, y)");
+    }
+
+    #[test]
+    fn polar_parametric_surface() {
+        let source = "(r cos theta ,r sin theta , sqrt(r) cos ((theta)/(2)))";
+        let space = Space::standard();
+        let mut params = Params::new();
+        let plot = compile_with(source, &params, &space).unwrap();
+        assert_eq!(plot.param_vars(), ["r", "theta"]);
+        let Plot::Surface { sets, .. } = plot else { panic!("媒介変数表示の曲面が必要") };
+        let angle = std::f64::consts::FRAC_PI_2;
+        let expected = [0.0, 4.0, 2.0_f64.sqrt()];
+        for (prog, value) in sets[0].iter().zip(expected) {
+            let mut actual = [C::new(0.0, 0.0)];
+            prog.eval_batch(&[&[4.0], &[angle]], &mut actual);
+            assert!((actual[0] - C::new(value, 0.0)).norm() < 1e-12);
+        }
+
+        params.insert("r".into(), C::new(4.0, 0.0));
+        params.insert("theta".into(), C::new(angle, 0.0));
+        let curve = compile_with("(r cos(t), r sin(t), theta)", &params, &space).unwrap();
+        assert_eq!(curve.param_vars(), ["t"]);
+        let point = compile_with(source, &params, &space).unwrap();
+        assert_eq!(point.param_vars(), ["t"]);
     }
 
     #[test]

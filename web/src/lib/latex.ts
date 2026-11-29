@@ -175,6 +175,7 @@ const SYMBOLS: Record<string, string> = {
   doubleprime: "''",
   limits: '',
   nolimits: '',
+  displaylimits: '',
   lfloor: ' floor(',
   rfloor: ')',
   lceil: ' ceil(',
@@ -196,9 +197,11 @@ const OPENERS: Record<string, string> = {
 }
 
 type Token = string // "\\name"（コマンド）か 1 文字
+const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
 function tokenize(src: string): Token[] {
-  return markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(rawTokenize(src)))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(rawTokenize(src)))))
+  return normalizeLeadingDifferentials(toks)
 }
 
 /** 表示の大きさだけを変える指定（#187。計算には関係ないので読み飛ばす） */
@@ -613,6 +616,53 @@ class Converter {
     return /^'+$/.test(primes) ? primes : `^(${exp})`
   }
 
+  /** [F]_a^b・\left[F\right]_{x=a}^{x=b} → @evaldiff(F,a,b[,x]) */
+  private evaluationBracket(scalable: boolean): boolean {
+    const start = this.i
+    let depth = 1
+    for (let k = start; k < this.toks.length; k++) {
+      const t = this.toks[k]
+      if (t === '\\left' || t === '\\right') {
+        depth += t === '\\left' ? 1 : -1
+        if (depth > 0) {
+          k++ // \left / \right の直後の括弧は二重に数えない
+          continue
+        }
+        if (!scalable || ![']', '\\rbrack'].includes(this.toks[k + 1])) return false
+      } else if (!scalable) {
+        if (['{', '(', '[', '\\lbrack'].includes(t)) depth++
+        else if (['}', ')', ']', '\\rbrack'].includes(t)) depth--
+        if (depth > 0) continue
+        if (t !== ']' && t !== '\\rbrack') return false
+      } else {
+        continue
+      }
+
+      let end = k + Number(scalable)
+      while (SPACES.has(this.toks[end + 1])) end++
+      const { sub, sup, k: next } = limitsAt(this.toks, end)
+      if (!sub) return false
+      if (!sup?.length || !sub.length) throw new LatexError('評価の角括弧に下端と上端を付けてください（例: [x^2]_0^1）')
+      const bound = (tokens: Token[]) => {
+        const parts = splitTop(tokens, (token) => token === '=').map((part) => new Converter(part).run())
+        if (parts.length > 2 || parts.some((part) => !part)) throw new LatexError('評価の端点は値か x=a の形で書いてください')
+        return { value: parts.at(-1)!, variable: parts.length === 2 ? parts[0] : undefined }
+      }
+      const lo = bound(sub)
+      const hi = bound(sup)
+      if (lo.variable && hi.variable && lo.variable !== hi.variable) {
+        throw new LatexError('評価の下端と上端には同じ変数を指定してください')
+      }
+      const body = new Converter(this.toks.slice(start, k)).run()
+      if (!body) throw new LatexError('角括弧の中に評価する式を書いてください')
+      const variable = lo.variable ?? hi.variable
+      this.out += ` @evaldiff(${[body, lo.value, hi.value, variable].filter((arg) => arg !== undefined).join(',')}) `
+      this.i = next
+      return true
+    }
+    return false
+  }
+
   private token(t: Token) {
     // ---- 1文字のもの ----
     if (t === '{') {
@@ -642,6 +692,7 @@ class Converter {
     }
     // [ ] はリスト（媒介変数表示の中で、要素ごとに図形をまとめて描く）
     if (t === '[' || t === '\\lbrack') {
+      if (this.evaluationBracket(false)) return
       this.out += '['
       return
     }
@@ -767,6 +818,7 @@ class Converter {
       }
       case 'left': {
         const d = this.toks[this.i++] ?? ''
+        if (OPENERS[d] === '[' && this.evaluationBracket(true)) return
         // 内積 ⟨a, b⟩ と、ノルム ‖a‖
         if (d === '\\langle' || d === '<' || d === '\\Vert' || d === '\\|' || d === '\\lVert') {
           const saved = this.out
@@ -958,22 +1010,9 @@ class Converter {
       }
       case 'lim': {
         const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
-        const [head, domain, ...extra] = splitTop(sub ?? [], (t) => t === ',' || t === ';')
-        const parts = splitTop(head, (t) => t === '\\to' || t === '\\rightarrow' || t === '\\longrightarrow' || t === '→')
-        if (sup !== null || extra.length > 0 || parts.length !== 2) throw new LatexError('lim の下に x → a の形で変数と近づく先を書いてください')
-        const variable = new Converter(parts[0]).run()
-        const approach = new Converter(parts[1]).run()
-        const side = /\^\(\s*([+\-−])\s*\)$/.exec(approach)
-        const target = (side ? approach.slice(0, side.index) : approach).trim()
-        if (!/^(?:[A-Za-z][0-9]*|theta|phi|rho|sigma|tau|mu|nu|\{[A-Za-z]\w*\})$/.test(variable) || !target) {
-          throw new LatexError('lim の下に x → a の形で変数と近づく先を書いてください')
-        }
-        if (domain && new Converter(domain).run().replace(/\s/g, '') !== variable + '∈ℕ') {
-          throw new LatexError('数列の極限は n → ∞, n ∈ ℕ の形で書いてください')
-        }
+        const { variable, target, side, sequence } = limitApproach(sub, sup)
         this.i = k
-        const direction = side ? (side[1] === '+' ? ',1' : ',-1') : ''
-        this.out += ` @${domain ? 'seqlim' : 'lim'}(${variable},${target}${direction}) `
+        this.out += ` @${sequence ? 'seqlim' : 'lim'}(${variable},${target}${side ? ',' + side : ''}) `
         return
       }
       case 'sum':
@@ -987,7 +1026,7 @@ class Converter {
         // \bigcup・\bigcap（\bigvee・\bigwedge）は、どちらの形も @bigcup(k; 条件)
         let lo: string | null = null
         let hi: string | null = null
-        while (this.peek() === '_' || this.peek() === '^' || this.peek() === '\\limits' || this.peek() === '\\nolimits') {
+        while (LIMIT_SCRIPTS.has(this.peek() ?? '')) {
           const t2 = this.toks[this.i++]
           if (t2 === '_') lo = this.arg()
           else if (t2 === '^') hi = this.arg()
@@ -1092,7 +1131,7 @@ class Converter {
         this.pv = false
         let subToks: Token[] | null = null
         let hi: string | null = null
-        while (this.peek() === '_' || this.peek() === '^' || this.peek() === '\\limits' || this.peek() === '\\nolimits') {
+        while (LIMIT_SCRIPTS.has(this.peek() ?? '')) {
           const t2 = this.toks[this.i++]
           if (t2 === '_') subToks = this.rawTokens()
           else if (t2 === '^') hi = this.arg()
@@ -1373,7 +1412,11 @@ class Converter {
    */
   private integrand(multi: number): { body: string; vars: string[]; vector: boolean } {
     const span = integrandSpan(this.toks, this.i, multi)
-    const body = new Converter(this.toks.slice(this.i, span.end)).run()
+    const tokens = this.toks.slice(this.i, span.end)
+    const first = tokens.findIndex((t) => !SPACES.has(t))
+    const square = ['[', '\\lbrack'].includes(tokens[first + (tokens[first] === '\\left' ? 1 : 0)])
+    const nested = square ? nestedBoundedIntegral(tokens) : null
+    const body = new Converter(nested?.tokens ?? tokens).run()
     if (body === '') throw new LatexError('積分する式を書いてください')
     this.i = span.next
     return { body, vars: span.vars, vector: span.vector }
@@ -1438,6 +1481,74 @@ function differentialAt(toks: Token[], p: number): { v: string; len: number; vec
   return null
 }
 
+/** ∫_a^b dx ∫_c^d dy f を、同じ計算になる ∫_a^b ∫_c^d f dy dx にそろえる。 */
+function normalizeLeadingDifferentials(toks: Token[]): Token[] {
+  if (!toks.some((t) => SINGLE_INTEGRALS.has(t))) return toks
+  const out: Token[] = []
+  for (let start = 0; start < toks.length;) {
+    let k = start
+    const heads: Token[] = []
+    const diffs: Token[][] = []
+    while (SINGLE_INTEGRALS.has(toks[k])) {
+      const head = limitsAt(toks, k)
+      if (!head.sub?.length || !head.sup?.length) break
+      let p = head.k
+      while (SPACES.has(toks[p])) p++
+      const d = differentialAt(toks, p)
+      if (!d || d.vector) break
+      const end = p + d.len + 1
+      heads.push(...toks.slice(k, head.k))
+      diffs.push(toks.slice(p, end))
+      k = end
+      while (SPACES.has(toks[k])) k++
+    }
+    if (diffs.length) {
+      const end = leadingIntegralBodyEnd(toks, k)
+      if (end > k) {
+        out.push(...heads, ...normalizeLeadingDifferentials(toks.slice(k, end)), ...diffs.reverse().flat())
+        start = end
+        continue
+      }
+    }
+    out.push(toks[start++])
+  }
+  return out
+}
+
+function leadingIntegralBodyEnd(toks: Token[], start: number): number {
+  if (SINGLE_INTEGRALS.has(toks[start])) {
+    const head = limitsAt(toks, start)
+    if (!head.sub?.length || !head.sup?.length) return start
+    try {
+      const span = integrandSpan(toks, head.k, 1)
+      return span.vars.length === 1 && !span.vector && span.end > head.k ? span.next : start
+    } catch {
+      return start
+    }
+  }
+  // 微分要素を前に置く式では、括弧外の次の加減算や関係記号で式が切れる。
+  // 和全体を積分する場合は括弧で囲む。
+  let depth = 0
+  let end = start
+  for (; end < toks.length; end++) {
+    const t = toks[end]
+    if (t === '\\left' || t === '\\right') {
+      if (t === '\\right' && depth === 0) break
+      depth += t === '\\left' ? 1 : -1
+      end++
+    } else if (t === '(' || t === '[' || t === '{' || t === '\\{' || t === '\\begin') depth++
+    else if (t === ')' || t === ']' || t === '}' || t === '\\}' || t === '\\end') {
+      if (depth === 0) break
+      depth--
+    } else if (depth === 0) {
+      if (differentialAt(toks, end) || INTEGRALS.has(t)) return start
+      const signed = t === '+' || t === '-' || t === '−'
+      if ((signed && end > start) || t === ',' || t === ';' || t === '=' || t === '&' || t === '\\\\' || RELATIONS.has(t)) break
+    }
+  }
+  return depth === 0 && !['+', '-', '−'].includes(toks[end - 1]) ? end : start
+}
+
 /**
  * 中身の終わり（end の手前）が「\\cdot 単位ベクトル」（\\mathbf{T}・\\vec{n}・\\hat{n}・\\boldsymbol{N} など）なら、その文字と \\cdot の位置
  */
@@ -1470,8 +1581,14 @@ function integrandSpan(toks: Token[], start: number, multi: number): { end: numb
   let pending = 0
   for (let p = start; p < toks.length; p++) {
     const t2 = toks[p]
-    if (t2 === '{' || t2 === '\\left') depth++
-    else if (t2 === '}' || t2 === '\\right') {
+    if (t2 === '\\left' || t2 === '\\right') {
+      if (t2 === '\\right' && depth === 0) break
+      depth += t2 === '\\left' ? 1 : -1
+      p++
+      continue
+    }
+    if (['{', '(', '[', '\\lbrack', '\\{', '\\begin'].includes(t2)) depth++
+    else if (['}', ')', ']', '\\rbrack', '\\}', '\\end'].includes(t2)) {
       if (depth === 0) break
       depth--
     }
@@ -1772,7 +1889,7 @@ export function regionsUsed(latex: string): { name: string; template: string }[]
     let k = i + 1
     let sub: Token[] | null = null
     let upper = false
-    while (toks[k] === '_' || toks[k] === '^' || toks[k] === '\\limits' || toks[k] === '\\nolimits') {
+    while (LIMIT_SCRIPTS.has(toks[k])) {
       const t = toks[k++]
       if (t === '_') [sub, k] = group(k)
       else if (t === '^') {
@@ -2047,12 +2164,53 @@ function limitsAt(toks: Token[], i: number): { sub: Token[] | null; sup: Token[]
   let k = i + 1
   let sub: Token[] | null = null
   let sup: Token[] | null = null
-  while (toks[k] === '_' || toks[k] === '^' || toks[k] === '\\limits' || toks[k] === '\\nolimits') {
+  while (LIMIT_SCRIPTS.has(toks[k])) {
     const t = toks[k++]
     if (t === '_') [sub, k] = group(k)
     else if (t === '^') [sup, k] = group(k)
   }
   return { sub, sup, k }
+}
+
+const LIMIT_ARROWS = new Map([
+  ['\\to', 0], ['\\rightarrow', 0], ['\\longrightarrow', 0], ['→', 0],
+  ['\\uparrow', -1], ['↑', -1], ['\\downarrow', 1], ['↓', 1],
+])
+
+function limitApproach(sub: Token[] | null, sup: Token[] | null) {
+  let conditions = sub ?? []
+  if (conditions[0] === '\\substack' && conditions[1] === '{' && conditions.at(-1) === '}') {
+    conditions = conditions.slice(2, -1)
+  }
+  const [head, domain, ...extra] = splitTop(conditions, (t) => t === ',' || t === ';' || t === '\\\\')
+  const parts = splitTop(head, (t) => LIMIT_ARROWS.has(t))
+  const invalid = () => new LatexError('lim の下に x → a の形で変数と近づく先を書いてください')
+  if (extra.length > 0 || parts.length !== 2) throw invalid()
+  const variable = new Converter(parts[0]).run()
+  const approach = new Converter(parts[1]).run()
+  const suffix = /(?:\^\(\s*([+\-−])\s*\)|([+\-−])\s*0?)$/.exec(approach)
+  const mark = suffix?.index ? suffix : null
+  const target = (mark ? approach.slice(0, mark.index) : approach).trim()
+  if (!/^(?:[A-Za-z][0-9]*|theta|phi|rho|sigma|tau|mu|nu|\{[A-Za-z]\w*\})$/.test(variable) || !target) throw invalid()
+  const sign = (s: string) => s === '+' ? 1 : s === '-' || s === '−' ? -1 : 0
+  const markedSide = sup === null ? 0 : sign(new Converter(sup).run())
+  if (sup !== null && !markedSide) throw invalid()
+  const arrow = LIMIT_ARROWS.get(head[parts[0].length]) ?? 0
+  const domainText = domain ? new Converter(domain).run().replace(/\s/g, '') : ''
+  const sequence = domainText === variable + '∈ℕ'
+  let restrictedSide = 0
+  if (domain && !sequence) {
+    // x>a と a<x は同じ側。極限点と異なる境界は方向の指定として読まない。
+    const relation = /^(.*?)([<>])([^<>]+)$/.exec(domainText)
+    const boundary = target.replace(/\s/g, '')
+    const isPoint = (s: string) => s === boundary || '(' + s + ')' === boundary || s === '(' + boundary + ')'
+    if (relation && relation[1] === variable && isPoint(relation[3])) restrictedSide = relation[2] === '>' ? 1 : -1
+    if (relation && relation[3] === variable && isPoint(relation[1])) restrictedSide = relation[2] === '<' ? 1 : -1
+    if (!restrictedSide) throw new LatexError('片側極限は x → a, x > a または x → a, x < a の形で書いてください')
+  }
+  const sides = [arrow, sign(mark?.[1] ?? mark?.[2] ?? ''), markedSide, restrictedSide].filter(Boolean)
+  if ((sequence && sides.length > 0) || sides.some((side) => side !== sides[0])) throw new LatexError('極限の近づく向きが一致していません')
+  return { variable, target, side: sides[0] ?? 0, sequence }
 }
 
 /**
@@ -2309,13 +2467,16 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
   if (head.sup !== null) {
     // 上下の端のある積分。中身が丸ごと、上下の端のある積分なら累次積分
     let depth = 1
-    let pos = head.k
-    while (toks[pos] === '\\int') {
-      const h = limitsAt(toks, pos)
-      if (h.sub === null || h.sup === null) break
+    let start = head.k
+    let end = span.end
+    for (;;) {
+      const nested = nestedBoundedIntegral(toks.slice(start, end))
+      if (!nested) break
+      const pos = start + nested.offset
       skip.add(pos)
       depth++
-      pos = h.k
+      start = pos + nested.head.k
+      end = pos + nested.span.end
     }
     if (depth === 1) {
       return {
@@ -2524,7 +2685,9 @@ function freshLetter(ts: Token[], avoid: string[] = []): string {
  */
 function unwrapWhole(ts: Token[]): Token[] | null {
   const n = ts.length
-  if (n >= 4 && ts[0] === '\\left' && ts[1] === '(' && ts[n - 2] === '\\right' && ts[n - 1] === ')') {
+  const open = (t: Token) => t === '(' || t === '[' || t === '\\lbrack'
+  const expectedClose = (t: Token, u: Token) => t === '(' ? u === ')' : u === ']' || u === '\\rbrack'
+  if (n >= 4 && ts[0] === '\\left' && open(ts[1]) && ts[n - 2] === '\\right' && expectedClose(ts[1], ts[n - 1])) {
     let depth = 0
     for (let k = 0; k < n; k++) {
       if (ts[k] === '\\left') depth++
@@ -2532,13 +2695,44 @@ function unwrapWhole(ts: Token[]): Token[] | null {
     }
     return ts.slice(2, n - 2)
   }
-  if (n >= 2 && ts[0] === '(' && ts[n - 1] === ')') {
+  if (n >= 2 && open(ts[0]) && expectedClose(ts[0], ts[n - 1])) {
     let depth = 0
     for (let k = 0; k < n; k++) {
-      if (ts[k] === '(' || ts[k] === '{' || ts[k] === '\\left') depth++
-      else if ((ts[k] === ')' || ts[k] === '}' || ts[k] === '\\right') && --depth === 0 && k !== n - 1) return null
+      if (ts[k] === '\\left' || ts[k] === '\\right') {
+        depth += ts[k] === '\\left' ? 1 : -1
+        k++
+      } else if (['(', '[', '\\lbrack', '{'].includes(ts[k])) depth++
+      else if ([')', ']', '\\rbrack', '}'].includes(ts[k])) depth--
+      if (depth === 0 && k !== n - 1) return null
     }
     return ts.slice(1, n - 1)
+  }
+  return null
+}
+
+/** 本体が丸ごと定積分であるとき、空白や囲みを除いた位置と範囲を返す。 */
+function nestedBoundedIntegral(body: Token[]) {
+  let offset = 0
+  let end = body.length
+  while (SPACES.has(body[offset])) offset++
+  while (end > offset && SPACES.has(body[end - 1])) end--
+  let tokens = body.slice(offset, end)
+  for (let inner = unwrapWhole(tokens); inner; inner = unwrapWhole(tokens)) {
+    offset += tokens[0] === '\\left' ? 2 : 1
+    let start = 0
+    while (SPACES.has(inner[start])) start++
+    offset += start
+    tokens = inner.slice(start)
+    while (SPACES.has(tokens.at(-1) ?? '')) tokens.pop()
+  }
+  if (!SINGLE_INTEGRALS.has(tokens[0])) return null
+  const head = limitsAt(tokens, 0)
+  if (!head.sub?.length || !head.sup?.length) return null
+  try {
+    const span = integrandSpan(tokens, head.k, 1)
+    if (!span.vector && span.vars.length === 1 && tokens.slice(span.next).every((t) => SPACES.has(t))) return { tokens, head, span, offset }
+  } catch {
+    // 入力途中で内側の積分がまだ完成していない。
   }
   return null
 }
@@ -2816,22 +3010,11 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       names.push(v)
       cond.push(...lim.sub, '\\le', v, '\\le', ...lim.sup)
       // 中身が丸ごと、上下の端のある積分なら、その中へ進む（括弧で囲んだ内側 (∫_0^x y dy) も。#197）
-      const whole = unwrapWhole(body) ?? body
-      if (!SINGLE_INTEGRALS.has(whole[0] ?? '')) break
-      const inner = limitsAt(whole, 0)
-      if (inner.sub === null || inner.sup === null) break
-      let innerSpan
-      try {
-        innerSpan = integrandSpan(whole, inner.k, 1)
-      } catch {
-        break
-      }
-      let rest = innerSpan.next
-      while (SPACES.has(whole[rest] ?? '')) rest++
-      if (rest < whole.length || innerSpan.vector) break
-      lim = inner
-      span = innerSpan
-      body = whole.slice(inner.k, innerSpan.end)
+      const inner = nestedBoundedIntegral(body)
+      if (!inner) break
+      lim = inner.head
+      span = inner.span
+      body = inner.tokens.slice(lim.k, span.end)
     }
     region = { names, cond }
   } else if (head.sub !== null) {

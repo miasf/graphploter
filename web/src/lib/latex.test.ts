@@ -1,6 +1,6 @@
 // latex.ts のテスト。実行: npm test
 import { conditionHolds, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay } from './latex.ts'
-import { clipboardLatex, formatBracedArraySystem } from './latexPaste.ts'
+import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -12,6 +12,12 @@ function check(name: string, got: unknown, want: unknown) {
 
 // LaTeX → 計算エンジン用の式
 const cases: [string, string][] = [
+  [String.raw`[x^3]_0^2`, '@evaldiff(x^(3),0,2)'],
+  [String.raw`\left[\sin\theta\right]^{\pi/2}_0`, '@evaldiff(sin theta,0,pi /2)'],
+  [String.raw`\Bigl[t^2+x\Bigr]_{t=1}^{t=x}`, '@evaldiff(t^(2)+x,1,x,t)'],
+  [String.raw`\lbrack [x^2]_0^t \rbrack_1^3`, '@evaldiff(@evaldiff(x^(2),0,t),1,3)'],
+  [String.raw`\left[x+1\right]^2`, '[x+1]^(2)'],
+  [String.raw`\int_0^2 x^2\,dx=\left[\frac{x^3}{3}\right]_0^2`, '@int(x,0,2)(x^(2)) = @evaldiff(((x^(3))/(3)),0,2)'],
   ['\\lim_{x\\to0}\\frac{\\sin x}{x}', '@lim(x,0) ((sin x)/(x))'],
   ['\\lim\\limits_{x\\rightarrow(-1)^{+}}x', '@lim(x,(-1),1) x'],
   ['\\lim_{\\alpha\\to a^{-}}f(\\alpha)', '@lim({alpha},a,-1) f( {alpha} )'],
@@ -709,6 +715,66 @@ check(
   check('LaTeX 形式を優先', clipboardLatex(clipboard({ 'text/x-latex': raw`\frac12`, 'text/plain': '1/2' }), null), raw`\frac12`)
   check('明示的な LaTeX の %% もコメント', clipboardLatex(clipboard({ 'text/x-latex': 'y=x%% note\n+1' }), null), 'y=x\n+1')
   check('MathLive 形式は維持', clipboardLatex(clipboard({ 'application/json+mathlive': '[]', 'application/x-latex': 'x^2' }), null), null)
+  const atLimit = 'x'.repeat(MAX_MATH_PASTE_LENGTH)
+  const overLimit = atLimit + 'x'
+  check('上限ちょうどの貼り付けは許可', isMathPasteTooLarge(null, atLimit), false)
+  check('メニューからの長文は拒否', isMathPasteTooLarge(null, overLimit), true)
+  for (const type of ['text/plain', 'application/x-latex', 'text/x-latex', 'text/latex']) {
+    check(`${type} の長文は拒否`, isMathPasteTooLarge(clipboard({ [type]: overLimit }), null), true)
+  }
+  for (const type of ['application/json+mathlive', 'application/json']) {
+    check(`${type} の通常サイズは許可`, isMathPasteTooLarge(clipboard({ [type]: overLimit, 'text/plain': 'x' }), null), false)
+    check(`${type} の巨大なデータは拒否`, isMathPasteTooLarge(clipboard({ [type]: 'x'.repeat(256 * 1024 + 1), 'text/plain': 'x' }), null), true)
+  }
+}
+
+// 片側の指定と累次積分の別表記。計算・分類・積分の図で同じ意味になる。
+{
+  const raw = String.raw
+  const compact = (latex: string) => latexToText(latex).replace(/\s/g, '')
+  const limits: [string, string][] = [
+    [raw`\lim_{x\downarrow0}\frac{1}{x}`, '@lim(x,0,1)((1)/(x))'],
+    [raw`\lim_{x\uparrow0}\frac{1}{x}`, '@lim(x,0,-1)((1)/(x))'],
+    [raw`\lim_{x→-1-0}\frac{1}{x+1}`, '@lim(x,-1,-1)((1)/(x+1))'],
+    [raw`\lim_{x\to2+}x`, '@lim(x,2,1)x'],
+    [raw`\lim^+_{x\to0}\frac{|x|}{x}`, '@lim(x,0,1)((abs(x))/(x))'],
+    [raw`\lim_{x\to2,\,2<x}x^2`, '@lim(x,2,1)x^(2)'],
+    [raw`\lim_{x\to(2),\, x<2}x^2`, '@lim(x,(2),-1)x^(2)'],
+    [raw`\lim_{\substack{x\to0\\x<0}}\frac{|x|}{x}`, '@lim(x,0,-1)((abs(x))/(x))'],
+    [raw`\lim_{n\to\infty,n\in\mathbb N}\frac{1}{n}`, '@seqlim(n,∞)((1)/(n))'],
+    [raw`\lim_{x\to-0}x`, '@lim(x,-0)x'],
+  ]
+  for (const [latex, expected] of limits) check(latex, compact(latex), expected)
+  for (const latex of [raw`\lim_{x\downarrow0^-}x`, raw`\lim_{x\to0,\,x<1}x`, raw`\lim^2_{x\to0}x`]) {
+    try {
+      latexToText(latex)
+      check('矛盾・誤記 ' + latex, '受理', 'エラー')
+    } catch {
+      check('矛盾・誤記 ' + latex, 'エラー', 'エラー')
+    }
+  }
+
+  const double = raw`\int_0^1\int_0^x xy\,dy\,dx`
+  const triple = raw`\int_0^1\int_0^x\int_0^y xyz\,dz\,dy\,dx`
+  const integrals: [string, string, number][] = [
+    [raw`\int_0^1 \left[\int_0^x xy\,dy\right]dx`, double, 2],
+    [raw`\int_0^1 [\int_0^x xy\,dy]dx`, double, 2],
+    [raw`\int_0^1 dx\,\int_0^x dy\,xy`, double, 2],
+    [raw`\int_0^1 \mathrm{dx}\,\int_0^x xy\,\mathrm{dy}`, double, 2],
+    [raw`\int_0^1 dx\,\left[\int_0^x dy\,xy\right]`, double, 2],
+    [raw`\int_0^1\!dx\,\int_0^x\!dy\,\int_0^y\!dz\,xyz`, triple, 3],
+    [raw`\int_0^1\displaylimits\!\int_0^x xy\,dy\,dx`, double, 2],
+  ]
+  for (const [latex, expected, depth] of integrals) {
+    check(latex, compact(latex), compact(expected))
+    check(latex + ' の分類', integralKinds(latex).map((v) => v.kind), [`累次積分（${depth} 重）`])
+    const view = integralDisplay(latex)
+    const reference = integralDisplay(expected)
+    check(latex + ' の図', view && ('latex' in view ? view.latex : view.error), reference && 'latex' in reference ? reference.latex : null)
+  }
+  const spaced = raw`\int_0^1\!(\int_0^x xy\,dy)\,dx`
+  check('前に空白がある括弧付き定積分の分類', integralKinds(spaced).map((v) => v.kind), ['累次積分（2 重）'])
+  check('微分要素を前に置いたときの加算の範囲', compact(raw`\int_0^1 dx\,\int_0^x dy\,(x+y)+1`), compact(raw`\int_0^1\int_0^x(x+y)\,dy\,dx+1`))
 }
 
 // スライダーの値の条件（不等式だけの行）

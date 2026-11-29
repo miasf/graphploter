@@ -48,6 +48,7 @@ fn handler(op: &str) -> Option<Handler> {
         "diff" => Some(derivative),
         "lim" => Some(limit_handler),
         "int" => Some(integral_handler),
+        "evaldiff" => Some(evaluation_difference),
         "seqlim" => Some(seqlimit_handler),
         _ => None,
     }
@@ -381,6 +382,27 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
         k += Int::ONE;
     }
     Ok(if sum { add(parts) } else { mul(parts) })
+}
+
+/// 評価の角括弧 [F]_a^b。
+fn evaluation_difference(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
+    use super::limit::{limit, Lim, Point};
+    let [lo, hi] = args else { return Err(Stop::NotFound("評価の角括弧に下端と上端を付けてください".into())) };
+    let body = c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;
+    let mut at = |bound: &Expr| {
+        if let Some(sign) = bound.infinity_sign() {
+            c.analytic = true;
+            let point = if sign > 0 { Point::PlusInf } else { Point::MinusInf };
+            return match limit(&body, var, &point, 0)? {
+                Lim::Value(value) => Ok(value),
+                _ => Err(Stop::NotExist("評価の端点で発散します".into())),
+            };
+        }
+        let value = c.term(bound)?;
+        super::diff::subst_checked(&body, var, &value)
+            .map_err(|()| Stop::NotFound("評価の端点で 0 で割っています".into()))
+    };
+    Ok(sub(at(hi)?, at(lo)?))
 }
 
 /// 積分 `@int(x) 項`（不定積分。IG0）・`@int(x, a, b) 項`（定積分。IG2）
