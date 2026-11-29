@@ -6,7 +6,7 @@
   import { clipboardLatex } from './latexPaste'
   import { findShortcut, reverseShortcuts } from './autoNames'
   import { colBlank, colsOf, editWithMemory, formatMatrix, isBlank, MAX_SIZE, parseMatrix, rowBlank, rowsOf, type Matrix, type MatrixOp } from './matrixEdit'
-  import { keyboardOcclusion, keyboardOnBlur, keyboardPolicy, SCRIPT_SIZE_SHEET, SHORTCUTS } from './mathSetup'
+  import { keyboardOcclusion, keyboardOnBlur, keyboardPolicy, MATH_DISPLAY_SHEET, SHORTCUTS, SPACING_MACROS } from './mathSetup'
 
   interface Props {
     /** 入力欄の中身（LaTeX） */
@@ -48,11 +48,12 @@
 
   onMount(() => {
     el.inlineShortcuts = SHORTCUTS
+    el.macros = { ...el.macros, ...SPACING_MACROS }
     el.smartFence = true // ( を打つと ) も自動で入る
     el.mathVirtualKeyboardPolicy = keyboardPolicy() // 画面上の数式キーボードを出す（PC では入力欄に入ったときに出す）
     // 上付きだけの式では、指数を大きく描く
     const root = el.shadowRoot
-    if (root && !root.adoptedStyleSheets.includes(SCRIPT_SIZE_SHEET)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, SCRIPT_SIZE_SHEET]
+    if (root && !root.adoptedStyleSheets.includes(MATH_DISPLAY_SHEET)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, MATH_DISPLAY_SHEET]
     if (autofocus) startEditing()
     el.addEventListener('keydown', matrixKey, { capture: true })
     el.addEventListener('keydown', fixLayoutKey, { capture: true })
@@ -1052,6 +1053,7 @@
     background: transparent;
     color: var(--text);
     font-size: 19px;
+    --text-font-family: KaTeX_Main, "Times New Roman", serif;
     --caret-color: var(--text);
     --selection-background-color: var(--hover);
     --contains-highlight-background-color: transparent;

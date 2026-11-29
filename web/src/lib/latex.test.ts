@@ -693,6 +693,8 @@ check(
     check(label + '（変換器に直接渡す）', compact(source), compact(expected))
   }
   check('通常のテキストは MathLive に任せる', clipboardLatex(null, 'y = sin(x) + 1/2'), null)
+  const bracedSystem = raw`\left\{\begin{array}{rcl}x+y&=&3\\x-y&=&1\end{array}\right.`
+  check('貼り付けた連立の波括弧を表示に残す', clipboardLatex(null, bracedSystem), bracedSystem)
   check('保存済みの剰余', latexToText('y=x%%3'), 'y=x%%3')
   check('旧形式の式の % を勝手に消さない', latexToText('y=x%3'), 'y=x%3')
   const clipboard = (entries: Record<string, string>) => ({ getData: (type: string) => entries[type] ?? '' }) as DataTransfer

@@ -46,7 +46,8 @@ export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'pl
   }).trim()
   // 古い教科書などで使われる「左波括弧 + 整列・配列」の連立。
   const system = /^\\left\s*\\(?:\{|lbrace)\s*\\begin\s*\{(aligned|gathered|array)\}([\s\S]+)\\end\s*\{\1\}\s*\\right\s*\.$/.exec(latex)
-  if (system) {
+  // 入力欄では波括弧と配列を表示し、計算するときだけ連立に直す。
+  if (system && !clipboard) {
     const [, env, body] = system
     latex = env === 'array'
       ? '\\begin{aligned}' + body.replace(/^\s*\{[lcr| ]+\}/, '') + '\\end{aligned}'

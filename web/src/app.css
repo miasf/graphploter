@@ -1,3 +1,12 @@
+/* KaTeX_Size2 にない閉曲面積分記号だけ、通常の表示用積分記号に近い高さにする。 */
+@font-face {
+  font-family: Graphploter_SurfaceIntegral;
+  src: local("Cambria Math"), local("STIX Two Math"), local("STIXGeneral"), local("DejaVu Sans"),
+    local("Noto Sans Math"), local("Apple Symbols"), local("Segoe UI Symbol");
+  size-adjust: 195%;
+  unicode-range: U+222F;
+}
+
 /* 色などの共通設定。ダークモードにも対応 */
 :root {
   --bg: #ffffff;
