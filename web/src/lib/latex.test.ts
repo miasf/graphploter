@@ -651,7 +651,10 @@ check(
     ['配列で整列した連立', raw`\left\{\begin{array}{rcl} x+y&=&3\\x-y&=&1\end{array}\right.`, 'x+y=3,x-y=1'],
     ['alignat で整列した連立', raw`\begin{alignat*}{1}x+y&=3\\x-y&=1\end{alignat*}`, 'x+y=3,x-y=1'],
     ['横に整列した連立', raw`\begin{aligned}x&=2 & y&=1\end{aligned}`, 'x=2,y=1'],
+    ['行末にカンマのある連立', raw`\begin{aligned}x&=2,\\ y&=1,\end{aligned}`, 'x=2,y=1'],
+    ['横の整列組にカンマがある連立', raw`\begin{aligned}x&=2, & y&=1 &,\quad z&=0\end{aligned}`, 'x=2,y=1,z=0'],
     ['場合分け', raw`\[f(x)=\begin{cases}x^2&\text{for }x<0\\x&\text{Otherwise.}\end{cases}\]`, raw`f(x)=\begin{cases}x^2&x<0\\x&\text{otherwise}\end{cases}`],
+    ['場合分けの文字の積', raw`\begin{cases}1&for<0\\2&\text{otherwise}\end{cases}`, '@cases(1,for<0;2)'],
     ['定積分とコメント', raw`\begin{equation}\int_0^x t^2\,% differential follows
       \mathrm{d}t\label{eq:integral}\end{equation}`, raw`\int_0^x t^2\,dt`],
     ['広義積分', raw`\[\int_0^\infty e^{-t}\,\mathrm{d}t\]`, raw`\int_0^\infty e^{-t}\,dt`],
@@ -682,6 +685,7 @@ check(
     ['multline での折り返し', raw`\begin{multline}y=x^2\\+2x+1\end{multline}`, 'y=x^2+2x+1'],
     ['aligned での折り返し', raw`\begin{aligned}y&=x^2\\&\quad-2x+1\end{aligned}`, 'y=x^2-2x+1'],
     ['エスケープされたパーセント', raw`$y=50\%x$`, raw`y=50\%x`],
+    ['既存の剰余記法', raw`y=\sin x%%3`, raw`y=\sin x\bmod3`],
   ]
   for (const [label, source, expected] of pasted) {
     const latex = clipboardLatex(null, source)
@@ -689,8 +693,11 @@ check(
     check(label + '（変換器に直接渡す）', compact(source), compact(expected))
   }
   check('通常のテキストは MathLive に任せる', clipboardLatex(null, 'y = sin(x) + 1/2'), null)
+  check('保存済みの剰余', latexToText('y=x%%3'), 'y=x%%3')
+  check('旧形式の式の % を勝手に消さない', latexToText('y=x%3'), 'y=x%3')
   const clipboard = (entries: Record<string, string>) => ({ getData: (type: string) => entries[type] ?? '' }) as DataTransfer
   check('LaTeX 形式を優先', clipboardLatex(clipboard({ 'text/x-latex': raw`\frac12`, 'text/plain': '1/2' }), null), raw`\frac12`)
+  check('明示的な LaTeX の %% もコメント', clipboardLatex(clipboard({ 'text/x-latex': 'y=x%% note\n+1' }), null), 'y=x\n+1')
   check('MathLive 形式は維持', clipboardLatex(clipboard({ 'application/json+mathlive': '[]', 'application/x-latex': 'x^2' }), null), null)
 }
 

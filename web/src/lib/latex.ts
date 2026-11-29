@@ -1149,10 +1149,13 @@ class Converter {
         if (env === 'aligned' || env === 'gathered' || env === 'split') {
           const lines = this.environment(env, true).map(([line]) => line)
           // split は一つの式の折り返し。同じ左辺の続きは連鎖として読む。
-          this.out += lines.reduce((all, line) => {
+          const joined = lines.reduce((all, line) => {
             const continued = /^[=<>≠]/.test(line) || /^[+\-−][^=<>≠]*$/.test(line)
-            return all === '' || env === 'split' || continued ? all + line : all + ',' + line
+            if (all === '' || env === 'split' || continued) return all + line
+            if (all.endsWith(',')) return all + line.replace(/^,/, '')
+            return all + (line.startsWith(',') ? line : ',' + line)
           }, '')
+          this.out += env === 'split' ? joined : joined.replace(/,$/, '')
           return
         }
         const rows = this.environment(env)
@@ -1165,7 +1168,7 @@ class Converter {
           // 場合分け: 行ごとに「値 & 条件」。条件が空・otherwise・それ以外 なら、それ以外の場合（最後に書く）
           const parts = rows.map((cells) => {
             const value = cells[0] ?? ''
-            const cond = (cells[1] ?? '').replace(/^(?:(?:if|when|for)\b|もし)/i, '').trim()
+            const cond = (cells[1] ?? '').replace(/^(?:(?:if|when|for)(?=\s)|もし)/i, '').trim()
             if (value === '') throw new LatexError('場合分けの値を書いてください')
             return /^(|otherwise[.,]?|else[.,]?|それ以外|その他)$/i.test(cond) ? value : `${value}, ${cond}`
           })
@@ -1247,7 +1250,10 @@ class Converter {
             const line = cells.flatMap((cell, k) => {
               // aligned では x &= 1 & y &= 2 のように、1 行に複数の整列組を書ける。
               const next = cells[k + 1]?.find((token) => !SPACES.has(token))
-              const separator = env === 'aligned' && k > 0 && k % 2 === 0 && (next === '=' || next === '\\neq' || RELATIONS.has(next ?? ''))
+              const separator = env === 'aligned' && k > 0 && k % 2 === 0
+                && (next === '=' || next === '\\neq' || RELATIONS.has(next ?? ''))
+                && cells[k - 1].findLast((token) => !SPACES.has(token)) !== ','
+                && cell.find((token) => !SPACES.has(token)) !== ','
               return separator ? [',', ...cell] : cell
             })
             return [new Converter(line).run()]

@@ -64,9 +64,10 @@
     el.addEventListener('pointerup', fieldUp, { capture: true })
     el.addEventListener('pointercancel', fieldCancel, { capture: true })
     el.addEventListener('wheel', fieldWheel, { passive: false })
+    const field = el
     return () => {
       window.mathVirtualKeyboard?.removeEventListener('geometrychange', keyboardMoved)
-      el.removeEventListener('paste', handlePaste, { capture: true })
+      field.removeEventListener('paste', handlePaste, { capture: true })
       cancelAnimationFrame(revealFrame)
     }
   })
@@ -575,28 +576,46 @@
     return /^[a-zA-Z]_\{?\d+\}?$/.test(el.getValue(k - 2, pos, 'latex')) ? digits : 0
   }
 
-  function insertPastedLatex(e: Event, data: DataTransfer | null, plain: string | null = null) {
-    if (e.defaultPrevented || !el.isSelectionEditable || el.mode !== 'math') return false
-    const latex = clipboardLatex(data, plain)
-    if (latex === null) return false
-    e.preventDefault()
-    el.insert(fenceBareDelimiters(latex), { format: 'latex', selectionMode: 'after', silenceNotifications: true })
+  let replayingPaste = false
+
+  function pasteNormalized(target: EventTarget, latex: string) {
+    const data = new DataTransfer()
+    data.setData('application/x-latex', fenceBareDelimiters(latex))
+    replayingPaste = true
+    try {
+      // MathLive の貼り付け処理を通ると、貼り付けごとに独立した Undo が作られる。
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true, cancelable: true }))
+    } finally {
+      replayingPaste = false
+    }
     emit()
     updateMatrix()
-    return true
   }
 
   function handlePaste(e: ClipboardEvent) {
-    if (insertPastedLatex(e, e.clipboardData)) e.stopImmediatePropagation()
+    if (replayingPaste || e.defaultPrevented || !el.isSelectionEditable || el.mode !== 'math') return
+    const latex = clipboardLatex(e.clipboardData, null)
+    if (latex === null) return
+    const [origin] = e.composedPath()
+    const target = origin === el ? el.shadowRoot?.activeElement : origin
+    if (!target) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    pasteNormalized(target, latex)
   }
 
   function handleBeforeInput(e: InputEvent) {
+    if (replayingPaste || subscripting) return
     // MathLive のメニューから貼り付けると paste を経由せず、beforeinput に文字列が来る。
     if (e.inputType === 'insertFromPaste') {
-      if (e.data) insertPastedLatex(e, null, e.data)
+      if (e.defaultPrevented || !el.isSelectionEditable || el.mode !== 'math') return
+      const target = el.shadowRoot?.activeElement
+      const latex = clipboardLatex(e.dataTransfer, e.data)
+      if (!target || latex === null) return
+      e.preventDefault()
+      queueMicrotask(() => pasteNormalized(target, latex))
       return
     }
-    if (subscripting) return
     const [from, to] = el.selection.ranges[0] ?? [0, 0]
     // 行列の空欄を選んだ状態（大きさを変えた直後）で ⌫: 空の行・列ならそれを消す
     if (e.inputType === 'deleteContentBackward' && from !== to) {
@@ -799,7 +818,7 @@
 
   function handleInput(e: Event) {
     if (autoNaming) return
-    if ((e as InputEvent).inputType === 'insertText' && el.selectionIsCollapsed) autoName()
+    if ((e as InputEvent).inputType === 'insertText' && el.value !== lastEmitted && el.selectionIsCollapsed) autoName()
     // エンター（改行）は式には入れず、新しい式を足す合図にする
     if ((e as InputEvent).inputType === 'insertLineBreak') {
       // 行列の中では、下に行を足す（数式キーボードの改行。物理キーボードは matrixKey）

@@ -12,9 +12,19 @@ const LAYOUT = new RegExp([
   String.raw`\\(?:[a-zA-Z]+|[^a-zA-Z])`,
 ].join('|'), 'g')
 
-export function normalizeExternalLatex(source: string): string {
-  // エスケープされた \% は残し、TeX の行コメントを取り除く。
-  let latex = source.replace(/\\(?:[a-zA-Z]+|[^a-zA-Z])|%[^\r\n]*/g, (token) => token.startsWith('%') ? '' : token).trim()
+export function normalizeExternalLatex(source: string, clipboard?: 'latex' | 'plain'): string {
+  let latex = source.trim()
+  const wrapped = MATH_WRAPPERS.some(([open]) => latex.startsWith(open)) || /^\\begin\s*\{/.test(latex)
+  if (clipboard || wrapped) {
+    // 明示的な LaTeX では % はコメント。通常の式にはアプリで使える剰余 %% がある。
+    const strict = clipboard === 'latex' || (clipboard === 'plain' && wrapped)
+    latex = strict
+      ? latex.replace(/\\(?:[a-zA-Z]+|[^a-zA-Z])|%[^\r\n]*/g, (t) => t.startsWith('%') ? '' : t).trim()
+      : latex.replace(/\\(?:[a-zA-Z]+|[^a-zA-Z])|^[ \t]*%[^\r\n]*|%%(?!%)|%[^\r\n]*/gm, (t) => {
+        if (t === '%%') return clipboard ? '\\bmod ' : t
+        return t.trimStart().startsWith('%') ? '' : t
+      }).trim()
+  }
   for (;;) {
     const wrapper = MATH_WRAPPERS.find(([open, close]) => latex.startsWith(open) && latex.endsWith(close) && latex.length >= open.length + close.length)
     if (wrapper) {
@@ -59,6 +69,6 @@ export function clipboardLatex(data: DataTransfer | null, plain: string | null):
   const latex = data?.getData('application/x-latex') || data?.getData('text/x-latex') || data?.getData('text/latex')
   if (!latex && data?.getData('application/json')) return null
   const source = latex || data?.getData('text/plain') || plain
-  if (!source || (!latex && !/\\[a-zA-Z()[\]{}|,;:!% ]|^\s*\$[\s\S]*\$\s*$|[_^]\s*\{/.test(source))) return null
-  return normalizeExternalLatex(source) || null
+  if (!source || (!latex && !/\\[a-zA-Z()[\]{}|,;:!% ]|^\s*\$[\s\S]*\$\s*$|[_^]\s*\{|%%/.test(source))) return null
+  return normalizeExternalLatex(source, latex ? 'latex' : 'plain') || null
 }
