@@ -19,6 +19,7 @@
 
   interface Props {
     item: PlotItem
+    draft: boolean
     onToggleSequenceTable: () => void
     index: number
     /** 表示範囲（格子線の間隔の選択肢を決めるのに使う） */
@@ -152,6 +153,7 @@
   }
   let {
     item,
+    draft,
     onToggleSequenceTable,
     index,
     domain,
@@ -542,35 +544,40 @@
   $effect(() => () => clearInterval(riemannTimer))
 </script>
 
-<li class="item" class:has-error={!!item.error} class:dragging class:in-folder={!!item.folder} data-item-id={item.id}>
+<li class="item" class:has-error={!!item.error} class:dragging class:in-folder={!!item.folder}
+  data-draft={draft ? '' : undefined} data-item-id={draft ? undefined : item.id}>
   <div class="gutter">
-    <!-- 並べ替えのつまみ（上下にドラッグして式の順番を変える） -->
-    <span
-      class="index"
-      role="button"
-      tabindex="-1"
-      aria-label="式 {index + 1} を動かす（上下にドラッグ）"
-      title="上下にドラッグして並べ替え"
-      onpointerdown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId)
-        onDrag('start', e)
-      }}
-      onpointermove={(e) => onDrag('move', e)}
-      onpointerup={(e) => onDrag('end', e)}
-      onpointercancel={(e) => onDrag('end', e)}
-    >
-      <span class="grip">⋮⋮</span>
-      {index + 1}
-    </span>
-    {#if !item.param}
-      <button
-      class="swatch"
-      class:off={!item.visible}
-      style:--c={item.color}
-      title={item.visible ? '非表示にする' : '表示する'}
-      aria-label={item.visible ? '非表示にする' : '表示する'}
-      onclick={onToggle}
-    ></button>
+    {#if draft}
+      <span class="draft-index">{index + 1}</span>
+    {:else}
+      <!-- 並べ替えのつまみ（上下にドラッグして式の順番を変える） -->
+      <span
+        class="index"
+        role="button"
+        tabindex="-1"
+        aria-label="式 {index + 1} を動かす（上下にドラッグ）"
+        title="上下にドラッグして並べ替え"
+        onpointerdown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId)
+          onDrag('start', e)
+        }}
+        onpointermove={(e) => onDrag('move', e)}
+        onpointerup={(e) => onDrag('end', e)}
+        onpointercancel={(e) => onDrag('end', e)}
+      >
+        <span class="grip">⋮⋮</span>
+        {index + 1}
+      </span>
+      {#if !item.param}
+        <button
+        class="swatch"
+        class:off={!item.visible}
+        style:--c={item.color}
+        title={item.visible ? '非表示にする' : '表示する'}
+        aria-label={item.visible ? '非表示にする' : '表示する'}
+        onclick={onToggle}
+      ></button>
+      {/if}
     {/if}
   </div>
 
@@ -587,26 +594,28 @@
         <path d="M4 6h2m2 0h2m2 0h2m2 0h2M4 10h2m2 0h6m2 0h2" />
       </svg>
     </button>
-    {#if !item.param}
+    {#if !draft}
+      {#if !item.param}
+        <button
+        class="icon"
+        class:active={item.showSettings}
+        title="式の設定（見た目・格子線・回転）"
+        aria-label="式の設定"
+        aria-expanded={item.showSettings}
+        onclick={onToggleSettings}>⚙</button
+      >
+      {/if}
       <button
-      class="icon"
-      class:active={item.showSettings}
-      title="式の設定（見た目・格子線・回転）"
-      aria-label="式の設定"
-      aria-expanded={item.showSettings}
-      onclick={onToggleSettings}>⚙</button
-    >
+        class="icon folder-icon"
+        class:active={choosingFolder}
+        title="フォルダに入れる・出す"
+        aria-label="フォルダに入れる・出す"
+        aria-expanded={choosingFolder}
+        onclick={() => (choosingFolder = !choosingFolder)}>▤</button
+      >
+      <button class="icon" title="複製（すぐ下に同じ式を足す）" aria-label="複製" onclick={onDuplicate}>⧉</button>
+      <button class="icon" title="削除" aria-label="削除" onclick={onRemove}>×</button>
     {/if}
-    <button
-      class="icon folder-icon"
-      class:active={choosingFolder}
-      title="フォルダに入れる・出す"
-      aria-label="フォルダに入れる・出す"
-      aria-expanded={choosingFolder}
-      onclick={() => (choosingFolder = !choosingFolder)}>▤</button
-    >
-    <button class="icon" title="複製（すぐ下に同じ式を足す）" aria-label="複製" onclick={onDuplicate}>⧉</button>
-    <button class="icon" title="削除" aria-label="削除" onclick={onRemove}>×</button>
   </div>
 
   <div class="body">
@@ -642,8 +651,8 @@
       <MathInput
         bind:this={expressionInput}
         value={item.latex}
-        label="式 {index + 1}"
-        placeholder="z=\sin x\cos y"
+        label={draft ? '新しい式' : `式 ${index + 1}`}
+        placeholder={draft ? '' : 'z=\\sin x\\cos y'}
         autofocus={item.autofocus}
         keyboardToggle={false}
         onInput={(v) => onInput(v)}
@@ -1696,6 +1705,10 @@
   }
   .index:hover {
     background: var(--hover);
+  }
+  .draft-index {
+    font-size: 11px;
+    color: var(--muted);
   }
   .grip {
     font-size: 9px;
