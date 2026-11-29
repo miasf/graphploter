@@ -3,7 +3,7 @@
   import { onMount, tick } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { requestExact } from './lib/exactClient'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, latexToText, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
   import NumberInput from './lib/NumberInput.svelte'
@@ -1401,6 +1401,8 @@
     const s0 = performance.now()
     // 回す前の形で作った陰関数で、回転だけが変わった: 形はそのままで、3D オブジェクトの向きだけを変える
     viewer.setMorph(item.id, coordOf(item)?.morph ?? (item.autoCoord ? 1 : 0))
+    // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
+    if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
     else viewer.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
     viewer.setPlotTransform(item.id, res.mesh.transform)
@@ -2012,9 +2014,35 @@
     }, wait)
   }
 
+  /** 積分の図を作るときに使う数値（曲線が平面の上にあるかを確かめる点など）。式とパラメータの値ごとに覚えておく */
+  const integralNumbers = new Map<string, number>()
+  /** 計算エンジンの準備ができたら積分の図を作り直す（式ごとに 1 つ。準備待ちの間に何度頼んでも 1 回だけ呼ばれる） */
+  const integralRetry = new Map<number, () => void>()
+  function integralEvaluator(item: PlotItem): NumberEval {
+    const params = currentParams()
+    const defs = currentDefinitions(item)
+    const prefix = `${JSON.stringify(params)}\u0000${defs}\u0000`
+    let retry = integralRetry.get(item.id)
+    if (!retry) {
+      retry = () => updateIntegral(item, 0)
+      integralRetry.set(item.id, retry)
+    }
+    return (latex) => {
+      const key = prefix + latex
+      const hit = integralNumbers.get(key)
+      if (hit !== undefined) return hit
+      const r = evalValue(latex, params, retry, defs)
+      if (r === null) return null
+      const v = 'value' in r ? r.value : NaN
+      if (integralNumbers.size > 20000) integralNumbers.clear()
+      integralNumbers.set(key, v)
+      return v
+    }
+  }
+
   /** 積分を描くための行 view の中身を、元の式 item から作り直す（添えて描く行も、足す・消す・作り直す） */
   function fillIntegral(view: PlotItem, item: PlotItem) {
-    const d = integralDisplay(item.latex, item.integralProgress ?? 1, arrowScale(), flat, item.integralColor ?? false)
+    const d = integralDisplay(item.latex, item.integralProgress ?? 1, arrowScale(), flat, item.integralColor ?? false, integralEvaluator(item))
     const failed = d === null ? '積分がありません' : 'error' in d ? d.error : undefined
     const ok = d !== null && !('error' in d) ? d : null
     const field = ok?.field ?? false
@@ -2030,8 +2058,11 @@
     // 曲面・曲線を値の色で塗るか（塗るなら不透明に近く、曲線は太めに）
     const valueColor = ok?.valueColor ?? false
     if (valueColor !== (view.valueColor ?? false)) {
-      view.opacity = valueColor ? 0.95 : 0.55
+      // 値の色は不透明に、曲線は太めに。座標の格子線は色と等値線の邪魔になるので消す
+      view.opacity = valueColor ? 1 : 0.55
       view.lineWidth = valueColor ? 6 : 3
+      view.grid = { ...view.grid, enabled: !valueColor }
+      view.auxColorScale = undefined
     }
     view.valueColor = valueColor || undefined
     view.auxColorChoice = ok?.colorChoice || undefined
@@ -2209,6 +2240,7 @@
               error: it.auxError ?? it.error,
               sweep: it.auxSweep,
               valueColor: it.auxColorChoice ? (it.valueColor ?? false) : undefined,
+              colorScale: it.valueColor ? it.auxColorScale : undefined,
               progress: source?.integralProgress ?? 1,
               playing: source ? playingIntegral.includes(source.id) : false,
               value: val?.value,

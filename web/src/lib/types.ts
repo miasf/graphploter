@@ -98,6 +98,8 @@ export interface PlotStyle {
   hidden?: HiddenStyle
   /** 描画の方法（無ければ自動） */
   render?: RenderMode
+  /** 積分の図の値の色（0 を中心にした符号付きの色 signed・等値線で塗る） */
+  valueColor?: boolean
 }
 
 /** 媒介変数の範囲。媒介変数の名前（t, u, v, t1, …）→ [最小, 最大]（入力欄の LaTeX のまま。2π などの式も書ける） */
@@ -268,6 +270,8 @@ export interface PlotItem extends PlotStyle {
   valueColor?: boolean
   /** 積分を描くための行: 線積分で、図形（幕）と値の色を選べる */
   auxColorChoice?: boolean
+  /** 積分を描くための行: 値の色の範囲 ±q の q（計算エンジンが返した色の範囲。式の下の色の帯の目盛り） */
+  auxColorScale?: number
   /** 積分の式（元の式）: 線積分を、図形（幕）の代わりに値の色で塗った曲線で描く（無ければ図形） */
   integralColor?: boolean
   /** 積分の式（元の式）の、図の進み具合（0〜1。積分の範囲を下の端から途中までにする。無ければ 1）。保存しない */
@@ -401,6 +405,8 @@ export interface IntegralViewInfo {
   sweep?: string
   /** 線積分: 図形と値の色を選べるなら、今どちらか（true なら値の色）。選べなければ無い */
   valueColor?: boolean
+  /** 値の色で塗っているなら、色の範囲 ±q の q（色の帯を出す） */
+  colorScale?: number
   /** 進み具合（0〜1） */
   progress: number
   playing: boolean

@@ -2430,13 +2430,13 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
  *   `color` なら、幕の代わりに曲線を値の色で塗る。平面の上に無い空間の曲線は、いつも値の色で塗る
  * - 曲面の上の面積分: 曲面を、被積分関数の値（F · dS は法線の成分 F · n）の色で塗る
  */
-export function integralDisplay(latex: string, progress = 1, scale = 1, flat = true, color = false): IntegralView | { error: string } | null {
+export function integralDisplay(latex: string, progress = 1, scale = 1, flat = true, color = false, evaluate?: NumberEval): IntegralView | { error: string } | null {
   if (!hasIntegral(latex)) return null
   const toks = tokenize(latex)
   const i = toks.findIndex((t) => INTEGRALS.has(t))
   if (i < 0) return null
   try {
-    return integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color)
+    return integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate)
   } catch (e) {
     if (e instanceof LatexError) return { error: e.message }
     throw e
@@ -2750,7 +2750,7 @@ function fieldOf(body: Token[], vector: boolean): Token[] | null {
   return k === 0 && !nameOnly(body.slice(2)) ? body.slice(2) : null
 }
 
-function integralView(toks: Token[], i: number, progress: number, scale: number, flat = true, color = false): IntegralView {
+function integralView(toks: Token[], i: number, progress: number, scale: number, flat = true, color = false, evaluate?: NumberEval): IntegralView {
   const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
   const head0 = limitsAt(toks, i)
   // 曲線の上の (P dx + Q dy) の括弧は、計算と同じく外す（#207）
@@ -3017,7 +3017,11 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
     // 曲線が乗っている座標の平面（xy・yz・zx 平面に平行な平面）: 媒介変数によらない成分。平面の曲線は xy 平面の上。
     // 幕はその平面に垂直な座標軸の向きに立てる。z 軸に平行な直線 (0, 0, t) のように 2 つの成分が定数なら、x の向き（#207）
     const fixed = dim === 2 ? 2 : [2, 0, 1].find((k) => !comps[k].some((t) => params.includes(t)))
-    if (fixed === undefined) return colored(height, `空間の曲線（座標の平面の上に無い）を、${what}の値の色で塗る${COLOR_NOTE}`)
+    // 座標の平面でなくても、曲線が 1 つの平面（y = x・x + y + z = 1 など）の上にあれば、その平面に垂直な向きに幕を立てる
+    // （曲線の点を数値で求めて確かめる。計算できなければ値の色）
+    const whole = sweeps.find((f) => f.name === params[0])
+    const normal = fixed === undefined && evaluate && whole ? curvePlane(comps, params[0], whole, evaluate) : null
+    if (fixed === undefined && !normal) return colored(height, `空間の曲線（平面の上に無い）を、${what}の値の色で塗る${COLOR_NOTE}`)
     if (color) return { ...colored(height, `曲線を、${what}の値の色で塗る${COLOR_NOTE}`), colorChoice: true }
     if (dim === 2) {
       // 平面の曲線: 高さが被積分関数の幕。F · dr は接線の向きの成分 F · r′ / |r′|
@@ -3028,14 +3032,14 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
         ...swept,
       }
     }
-    // 座標の平面の上の空間の曲線: 平面に垂直な座標軸の向き e に、高さの分だけ広げた幕（e ⊥ r′ なので、幕の面積がちょうど積分の値）
-    const e = paren([0, 1, 2].map((k) => (k === fixed ? '1' : '0')).join(','))
-    const axis = 'xyz'[fixed]
+    // 平面の上の空間の曲線: 平面に垂直な向き e（座標の平面なら座標軸）に、高さの分だけ広げた幕（e ⊥ r′ なので、幕の面積がちょうど積分の値）
+    const e = paren(fixed !== undefined ? [0, 1, 2].map((k) => (k === fixed ? '1' : '0')).join(',') : normal!.map(numTex).join(','))
+    const toward = fixed !== undefined ? `${'xyz'[fixed]} 軸の向き` : '曲線が乗っている平面に垂直な向き'
     return {
       latex: finish(set(`${r}+${s}\\left(${height}\\right)${e}`, range)),
       note: span.vector
-        ? `曲線の上の幕（${axis} 軸の向きの高さは F の接線の向きの成分。面積が積分の値）`
-        : `曲線の上の幕（${axis} 軸の向きの高さが被積分関数。面積が積分の値）`,
+        ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）`
+        : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
       colorChoice: true,
       ...swept,
     }
@@ -3054,6 +3058,53 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
   const normal = `\\frac{${cross}}{\\left|${cross}\\right|}`
   if (span.vector) return colored(`${value}\\cdot ${paren(normal)}`, `曲面を、F の法線の向きの成分 F · n の値の色で塗る（n は r_u × r_v の向き）${COLOR_NOTE}`)
   return colored(value, `曲面を、被積分関数の値の色で塗る${COLOR_NOTE}`)
+}
+
+/** LaTeX の式の数値（計算できなければ null。画面側が計算エンジンで求める。準備中も null） */
+export type NumberEval = (latex: string) => number | null
+
+/**
+ * 媒介変数表示の空間の曲線 comps（媒介変数 p、範囲 range）が 1 つの平面の上にあれば、その平面の単位法線（上・x・y の向きを優先）。
+ * 平面の上に無い・数値で求められなければ null。直線なら、直線に垂直でいちばん上を向いた向き
+ */
+function curvePlane(comps: Token[][], p: Token, range: { lo: Token[]; hi: Token[] }, evaluate: NumberEval): [number, number, number] | null {
+  const lo = evaluate(joinToks(range.lo))
+  const hi = evaluate(joinToks(range.hi))
+  if (lo === null || hi === null || !Number.isFinite(lo) || !Number.isFinite(hi) || lo === hi) return null
+  const pts: number[][] = []
+  const N = 16
+  for (let k = 0; k <= N; k++) {
+    // 端の特異点（0 で割るなど）を避けて、少し内側からとる
+    const t = lo + ((hi - lo) * (k + 0.37)) / (N + 0.74)
+    const at = tokenize(`\\left(${numTex(t)}\\right)`)
+    const q = comps.map((c) => evaluate(joinToks(c.flatMap((x) => (x === p ? at : [x])))))
+    if (q.some((v) => v === null)) return null
+    if (q.every((v) => Number.isFinite(v))) pts.push(q as number[])
+  }
+  if (pts.length < 3) return null
+  const sub = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const len = (a: number[]) => Math.sqrt(dot(a, a))
+  const p0 = pts[0]
+  const pa = pts.reduce((m, q) => (len(sub(q, p0)) > len(sub(m, p0)) ? q : m), p0)
+  const d = sub(pa, p0)
+  const size = len(d)
+  if (!(size > 1e-12)) return null
+  const pb = pts.reduce((m, q) => (len(cross(sub(q, p0), d)) > len(cross(sub(m, p0), d)) ? q : m), p0)
+  let n = cross(sub(pb, p0), d)
+  if (len(n) <= 1e-9 * size * size) {
+    // 直線: 直線に垂直で、いちばん上を向いた向き（縦の直線なら x の向き）
+    const u = d.map((v) => v / size)
+    const up = Math.abs(u[2]) > 0.999 ? [1, 0, 0] : [0, 0, 1]
+    n = sub(up, u.map((v) => v * dot(up, u)))
+  }
+  n = n.map((v) => v / len(n))
+  if (pts.some((q) => Math.abs(dot(sub(q, p0), n)) > 1e-7 * size)) return null
+  // 向きをそろえる（上向き。水平な向きなら x、それも 0 なら y の正の向き）
+  const lead = [2, 0, 1].find((k) => Math.abs(n[k]) > 1e-9) ?? 2
+  if (n[lead] < 0) n = n.map((v) => -v)
+  return n.map((v) => (Math.abs(v) < 1e-12 ? 0 : Number(v.toPrecision(12)))) as [number, number, number]
 }
 
 /**

@@ -2894,7 +2894,7 @@ export class Viewer {
       m.vertexColors = false
       return false
     }
-    if (d.diverging) which = 'diverge'
+    if (d.diverging) which = style.valueColor ? 'signed' : 'diverge'
     const log = style.hidden?.log === true && d.logRange !== undefined && !d.diverging
     const range = log ? d.logRange! : d.range
     const { pts, v } = d
@@ -3181,7 +3181,7 @@ export class Viewer {
     p.group.visible = style.visible
     const [mesh0] = p.group.children as THREE.Mesh[]
     ;(mesh0.material as THREE.MeshStandardMaterial).color.copy(c)
-    p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? 'vivid' : p.diverging ? 'diverge' : (style.hidden?.colormap ?? 'viridis')]
+    p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? 'vivid' : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
     // 曲率の色は 0 を中心に等間隔（表示していない座標の対数の目盛りは使わない）
     p.grid.uValueLog.value = style.hidden?.log && !p.diverging ? 1 : 0
     if (p.volume) applyVolumeStyle(p.volume.u, style.hidden, c, style.opacity)

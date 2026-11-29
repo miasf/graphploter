@@ -616,7 +616,8 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
     Ok(Built {
         inner,
         curve,
-        extra: if surface { lines.positions } else { Vec::new() },
+        // 値の色で塗った面には、媒介変数の範囲の縁を写した線（球面の継ぎ目の経線など）を重ねない（色の上で灰色の線に見える）
+        extra: if surface && value_range.is_none() { lines.positions } else { Vec::new() },
         kind: image.label().into(),
         diverging: value_range.is_some(),
         value_range,

@@ -377,6 +377,22 @@ check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\
   check('z = 1 の上の曲線の幕', flatZ && !('error' in flatZ) && [latexToText(flatZ.latex), flatZ.colorChoice], ['⦃( cos u, sin u,1)+v( @at(x,x,cos u,y,sin u,z,1) )(0,0,1)∣0<=u<=2 pi ,0<=v<=1⦄', true])
   const flatY = integralDisplay('\\int_{\\{(t,2,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds')
   check('y = 2 の上の曲線の幕', flatY && !('error' in flatY) && latexToText(flatY.latex).endsWith('(0,1,0)∣0<=u<=1,0<=v<=1⦄'), true)
+  // 座標の平面でない平面（y = x・x + y + z = 1）の上の曲線: 数値で平面を見つけ、その法線の向きに幕を立てる（既定は図形）
+  // 数値は画面側が計算エンジンで求める。ここでは簡単な式だけを JS で計算する
+  const num = (l: string) => {
+    const js = latexToText(l).replace(/\^/g, '**').replace(/\bpi\b/g, 'Math.PI').replace(/\b(cos|sin)\b/g, 'Math.$1').replace(/(\d|\))\s*(?=Math|\()/g, '$1*')
+    return Function(`return (${js})`)() as number
+  }
+  const diag = integralDisplay('\\int_{\\{(t,t,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds', 1, 1, true, false, num)
+  check('y = x の上の曲線は幕', diag && !('error' in diag) && [diag.colorChoice, diag.valueColor, latexToText(diag.latex).includes('(0.707106781187,(-0.707106781187),0)')], [true, undefined, true])
+  const slant = integralDisplay('\\int_{\\{(\\cos t,\\sin t,1-\\cos t-\\sin t)\\mid 0\\le t\\le 2\\pi\\}}1\\,ds', 1, 1, true, false, num)
+  check('x + y + z = 1 の上の曲線は幕', slant && !('error' in slant) && [slant.colorChoice, latexToText(slant.latex).includes('(0.57735026919,0.57735026919,0.57735026919)')], [true, true])
+  const slantColor = integralDisplay('\\int_{\\{(\\cos t,\\sin t,1-\\cos t-\\sin t)\\mid 0\\le t\\le 2\\pi\\}}1\\,ds', 1, 1, true, true, num)
+  check('斜めの平面の曲線も値の色を選べる', slantColor && !('error' in slantColor) && [slantColor.colorChoice, slantColor.valueColor], [true, true])
+  // 数値が求められない（計算エンジンの準備中）なら、値の色のまま
+  check('数値が無ければ値の色', (() => { const v = integralDisplay('\\int_{\\{(t,t,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds'); return v && !('error' in v) && v.valueColor })(), true)
+  const helixNum = integralDisplay('\\int_{H}z\\,ds', 1, 1, true, false, num)
+  check('らせんは数値で調べても値の色', helixNum && !('error' in helixNum) && helixNum.valueColor, true)
   // 平面の上に無い空間の曲線は、選べずに値の色
   const helix = integralDisplay('\\int_{H}z\\,ds')
   check('らせんは値の色', helix && !('error' in helix) && [helix.valueColor, helix.colorChoice], [true, undefined])
