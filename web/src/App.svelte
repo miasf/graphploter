@@ -1544,7 +1544,7 @@
   async function insertAfter(item: PlotItem) {
     const lastRow = rows.at(-2)
     if (!item.folder && lastRow?.kind === 'item' && lastRow.item === item) {
-      listEl.querySelector<HTMLElement>('[data-draft] math-field')?.focus()
+      listEl.querySelector<HTMLElement>('[data-draft] :is(math-field, textarea)')?.focus()
       return
     }
     const k = items.indexOf(item) + 1

@@ -1,7 +1,12 @@
 <script lang="ts">
   // 式の一覧の1行
+  import { convertLatexToMarkup } from 'mathlive'
+  import 'mathlive/static.css'
+  import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
+  import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
+  import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
@@ -267,6 +272,35 @@
   let editingLine = $state(false)
   let expressionInput: MathInput | undefined = $state()
   let componentInputs: (MathInput | undefined)[] = $state([])
+  let editingSource = $state(false)
+  let sourceInput: HTMLTextAreaElement | undefined = $state()
+  // グラフ用に整えた値と元のソースを対応付け、入力した改行や空白を欄に残す。
+  let sourceEdit = $state<{ text: string; latex: string }>()
+  const source = $derived(sourceEdit?.latex === item.latex ? sourceEdit.text : item.latex)
+  const sourcePreview = $derived.by(() => {
+    if (!editingSource || !item.latex.trim()) return ''
+    try {
+      return convertLatexToMarkup(fenceBareDelimiters(item.latex), { macros: FIELD_MACROS })
+    } catch {
+      return null
+    }
+  })
+
+  async function toggleSource() {
+    editingSource = !editingSource
+    if (!editingSource) return
+    editingLine = false
+    window.mathVirtualKeyboard.hide()
+    await tick()
+    sourceInput?.focus()
+  }
+
+  function editSource(text: string) {
+    const latex = normalizeExternalLatex(text, 'plain')
+    sourceEdit = { text, latex }
+    if (latex !== item.latex) onInput(latex)
+  }
+
   /** 式が組 (a, b, c) なら成分の配列 */
   const parts = $derived(splitTuple(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
@@ -582,18 +616,22 @@
   </div>
 
   <div class="actions">
-    <button
-      class="icon keyboard-icon"
-      title="数式キーボードの開閉"
-      aria-label="数式キーボードの開閉"
-      onpointerdown={(e) => e.preventDefault()}
-      onclick={() => (showVertical && parts ? componentInputs[0] : expressionInput)?.toggleVirtualKeyboard()}
-    >
-      <svg aria-hidden="true" width="20" height="14" viewBox="0 0 22 16" fill="none" stroke="currentColor" stroke-width="1.4">
-        <rect x="1" y="2" width="20" height="12" rx="2" />
-        <path d="M4 6h2m2 0h2m2 0h2m2 0h2M4 10h2m2 0h6m2 0h2" />
-      </svg>
-    </button>
+    <button type="button" class="icon source-toggle" class:active={editingSource}
+      aria-pressed={editingSource} onclick={toggleSource}>LaTeX ソース</button>
+    {#if !editingSource}
+      <button
+        class="icon keyboard-icon"
+        title="数式キーボードの開閉"
+        aria-label="数式キーボードの開閉"
+        onpointerdown={(e) => e.preventDefault()}
+        onclick={() => (showVertical && parts ? componentInputs[0] : expressionInput)?.toggleVirtualKeyboard()}
+      >
+        <svg aria-hidden="true" width="20" height="14" viewBox="0 0 22 16" fill="none" stroke="currentColor" stroke-width="1.4">
+          <rect x="1" y="2" width="20" height="12" rx="2" />
+          <path d="M4 6h2m2 0h2m2 0h2m2 0h2M4 10h2m2 0h6m2 0h2" />
+        </svg>
+      </button>
+    {/if}
     {#if !draft}
       {#if !item.param}
         <button
@@ -619,7 +657,28 @@
   </div>
 
   <div class="body">
-    {#if showVertical && parts}
+    {#if editingSource}
+      <textarea
+        class="latex-source"
+        bind:this={sourceInput}
+        aria-label={draft ? '新しい式の LaTeX ソース' : `式 ${index + 1} の LaTeX ソース`}
+        rows="3"
+        maxlength={MAX_MATH_PASTE_LENGTH}
+        spellcheck="false"
+        autocapitalize="off"
+        autocomplete="off"
+        value={source}
+        oninput={(e) => editSource(e.currentTarget.value)}
+      ></textarea>
+      <div class="source-preview">
+        <div class="hint">数式プレビュー</div>
+        {#if sourcePreview}
+          <div class="preview-math" role="math" aria-label={item.latex}>{@html sourcePreview}</div>
+        {:else if sourcePreview === null}
+          <p class="hint">プレビューを表示できません</p>
+        {/if}
+      </div>
+    {:else if showVertical && parts}
       <!-- 媒介変数表示: 成分ごとに縦に並べる -->
       <div class="components">
         {#each parts as part, k (k)}
@@ -1738,6 +1797,26 @@
     padding: 0 8px 10px;
     min-width: 0;
   }
+  .latex-source {
+    display: block;
+    width: 100%;
+    min-height: 5em;
+    resize: vertical;
+    padding: 6px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.4 var(--mono);
+  }
+  .source-preview {
+    margin-top: 6px;
+  }
+  .preview-math {
+    overflow-x: auto;
+    padding: 4px 0;
+    font-size: 19px;
+  }
   .error,
   .info {
     margin: 4px 0 0;
@@ -2225,8 +2304,14 @@
   .icon.keyboard-icon {
     color: var(--accent);
   }
+  .icon.source-toggle {
+    width: auto;
+    padding: 0 7px;
+    font-size: 12px;
+  }
   @media (pointer: coarse) {
-    .icon.keyboard-icon {
+    .icon.keyboard-icon,
+    .icon.source-toggle {
       min-width: 44px;
       min-height: 44px;
       touch-action: pan-y;
