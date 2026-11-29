@@ -1,9 +1,9 @@
-/* KaTeX_Size2 にない閉曲面積分記号だけ、通常の表示用積分記号に近い高さにする。 */
+/* KaTeX_Size2 にない閉曲面積分記号を、添字との釣り合いを見て少し拡大する。 */
 @font-face {
   font-family: Graphploter_SurfaceIntegral;
   src: local("Cambria Math"), local("STIX Two Math"), local("STIXGeneral"), local("DejaVu Sans"),
     local("Noto Sans Math"), local("Apple Symbols"), local("Segoe UI Symbol");
-  size-adjust: 195%;
+  size-adjust: 140%;
   unicode-range: U+222F;
 }
 
