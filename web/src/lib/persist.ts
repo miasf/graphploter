@@ -57,6 +57,8 @@ export interface SavedItem {
   integralProgress?: number
   /** 積分の図を出すために、図のほうで非表示にした式か（図を消したら表示に戻す。古い保存データには無い） */
   integralAutoHidden?: boolean
+  /** 線積分の図を、図形（幕）の代わりに値の色で塗った曲線で描くか（古い保存データには無い。無ければ図形） */
+  integralColor?: boolean
 }
 
 /** 保存する状態全体 */

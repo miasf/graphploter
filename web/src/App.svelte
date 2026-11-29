@@ -3,7 +3,7 @@
   import { onMount, tick } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { requestExact } from './lib/exactClient'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, latexToText, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
   import NumberInput from './lib/NumberInput.svelte'
@@ -41,7 +41,7 @@
     Space,
     RenderMode,
   } from './lib/types'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import type { MotionMode } from './lib/motionQuality'
 
@@ -586,6 +586,7 @@
       riemann: it.riemann,
       integralProgress: integralItem(it) && (it.integralProgress ?? 1) < 1 ? it.integralProgress : undefined,
       integralAutoHidden: hiddenForIntegral.has(it.id) || undefined,
+      integralColor: it.integralColor || undefined,
     }
   }
 
@@ -699,6 +700,7 @@
     return {
       riemann: r && methods.includes(r.method) && Number.isFinite(n) ? { method: r.method, n: Math.max(1, Math.min(400, Math.round(n))) } : undefined,
       integralProgress: typeof p === 'number' && Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : undefined,
+      integralColor: si.integralColor === true || undefined,
     }
   }
 
@@ -1280,7 +1282,7 @@
       item.walls ?? false,
       item.layers ?? 1,
       flatSlice,
-      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || !pickValues ? 0 : PLOT_POI) | sequenceTableFlag,
+      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || !pickValues ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0),
       hiddenRequest(item),
       item.complexCoords ?? false,
       coord,
@@ -1399,6 +1401,8 @@
     const s0 = performance.now()
     // 回す前の形で作った陰関数で、回転だけが変わった: 形はそのままで、3D オブジェクトの向きだけを変える
     viewer.setMorph(item.id, coordOf(item)?.morph ?? (item.autoCoord ? 1 : 0))
+    // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
+    if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
     else viewer.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
     viewer.setPlotTransform(item.id, res.mesh.transform)
@@ -2010,9 +2014,35 @@
     }, wait)
   }
 
+  /** 積分の図を作るときに使う数値（曲線が平面の上にあるかを確かめる点など）。式とパラメータの値ごとに覚えておく */
+  const integralNumbers = new Map<string, number>()
+  /** 計算エンジンの準備ができたら積分の図を作り直す（式ごとに 1 つ。準備待ちの間に何度頼んでも 1 回だけ呼ばれる） */
+  const integralRetry = new Map<number, () => void>()
+  function integralEvaluator(item: PlotItem): NumberEval {
+    const params = currentParams()
+    const defs = currentDefinitions(item)
+    const prefix = `${JSON.stringify(params)}\u0000${defs}\u0000`
+    let retry = integralRetry.get(item.id)
+    if (!retry) {
+      retry = () => updateIntegral(item, 0)
+      integralRetry.set(item.id, retry)
+    }
+    return (latex) => {
+      const key = prefix + latex
+      const hit = integralNumbers.get(key)
+      if (hit !== undefined) return hit
+      const r = evalValue(latex, params, retry, defs)
+      if (r === null) return null
+      const v = 'value' in r ? r.value : NaN
+      if (integralNumbers.size > 20000) integralNumbers.clear()
+      integralNumbers.set(key, v)
+      return v
+    }
+  }
+
   /** 積分を描くための行 view の中身を、元の式 item から作り直す（添えて描く行も、足す・消す・作り直す） */
   function fillIntegral(view: PlotItem, item: PlotItem) {
-    const d = integralDisplay(item.latex, item.integralProgress ?? 1, arrowScale(), flat)
+    const d = integralDisplay(item.latex, item.integralProgress ?? 1, arrowScale(), flat, item.integralColor ?? false, integralEvaluator(item))
     const failed = d === null ? '積分がありません' : 'error' in d ? d.error : undefined
     const ok = d !== null && !('error' in d) ? d : null
     const field = ok?.field ?? false
@@ -2025,6 +2055,17 @@
       view.hidden = field ? { ...DEFAULT_HIDDEN, mode: 'field', opacity: 'abs', colormap: 'turbo', density: 0.6, lit: true } : { ...DEFAULT_HIDDEN }
       view.opacity = field ? 1 : 0.55
     }
+    // 曲面・曲線を値の色で塗るか（塗るなら不透明に近く、曲線は太めに）
+    const valueColor = ok?.valueColor ?? false
+    if (valueColor !== (view.valueColor ?? false)) {
+      // 値の色は不透明に、曲線は太めに。座標の格子線は色と等値線の邪魔になるので消す
+      view.opacity = valueColor ? 1 : 0.55
+      view.lineWidth = valueColor ? 6 : 3
+      view.grid = { ...view.grid, enabled: !valueColor }
+      view.auxColorScale = undefined
+    }
+    view.valueColor = valueColor || undefined
+    view.auxColorChoice = ok?.colorChoice || undefined
     view.auxSweep = ok?.sweep
     updateIntegralValue(item, ok?.partial)
     // 添えて描くもの（定積分の近似の図も、ここに足す）
@@ -2091,6 +2132,12 @@
   function setRiemann(item: PlotItem, method: RiemannMethod | null, n: number) {
     item.riemann = method ? { method, n: Math.max(1, Math.min(400, Math.round(n))) } : undefined
     updateIntegral(item, 30)
+  }
+
+  /** 線積分の図を、図形（幕）と値の色で塗った曲線とで切り替える */
+  function setIntegralColor(item: PlotItem, on: boolean) {
+    item.integralColor = on || undefined
+    updateIntegral(item, 0)
   }
 
   /** 積分の図の進み具合を変える（スライダー・再生） */
@@ -2192,6 +2239,8 @@
               note: it.auxNote,
               error: it.auxError ?? it.error,
               sweep: it.auxSweep,
+              valueColor: it.auxColorChoice ? (it.valueColor ?? false) : undefined,
+              colorScale: it.valueColor ? it.auxColorScale : undefined,
               progress: source?.integralProgress ?? 1,
               playing: source ? playingIntegral.includes(source.id) : false,
               value: val?.value,
@@ -3476,6 +3525,7 @@
               setIntegralProgress(item, v)
             }}
             onIntegralPlay={() => togglePlayIntegral(item)}
+            onIntegralColor={(on) => setIntegralColor(item, on)}
             onRiemann={(m, n) => setRiemann(item, m, n)}
             paramAllowed={item.param ? allowedMask(item) : undefined}
             onColor={(c) => setColor(item, c)}

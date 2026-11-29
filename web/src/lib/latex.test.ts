@@ -345,8 +345,8 @@ const integrals: [string, string | null][] = [
   // 線積分: 曲線の上の幕（媒介変数は u、高さの媒介変数は v）
   ['\\int_{C}x^2\\,ds', '⦃( cos u, sin u,v(( cos u)^(2)))∣0<=u<=2 pi ,0<=v<=1⦄'],
   ['\\oint_{C}\\left(-y,x\\right)\\cdot d\\mathbf{r}', '⦃( cos u, sin u,v((((-( sin u),( cos u)))*( @diff(u) ( cos u, sin u)))/(abs(( @diff(u) ( cos u, sin u))))))∣0<=u<=2 pi ,0<=v<=1⦄'],
-  // 空間の曲線: 曲線に垂直で上を向いた向きに広げた帯
-  ['\\int_{H}1\\,ds', '⦃( cos u, sin u,u)+v((1))((((0,0,1)-((( @diff(u) ( cos u, sin u,u))*(0,0,1))/(( @diff(u) ( cos u, sin u,u))*( @diff(u) ( cos u, sin u,u))))( @diff(u) ( cos u, sin u,u))))/(abs(((0,0,1)-((( @diff(u) ( cos u, sin u,u))*(0,0,1))/(( @diff(u) ( cos u, sin u,u))*( @diff(u) ( cos u, sin u,u))))( @diff(u) ( cos u, sin u,u))))))∣0<=u<=2 pi ,0<=v<=1⦄'],
+  // 座標の平面の上に無い空間の曲線: 曲線を値の色で塗る（最後の成分が色の値）
+  ['\\int_{H}1\\,ds', '⦃( cos u, sin u,u,(1))∣0<=u<=2 pi⦄'],
   // 点を式で書いた平面の領域（極座標）: 高さが被積分関数の立体
   ['\\iint_{P}x^2+y^2\\,dA', '⦃(u cos v,u sin v,t((u cos v)^(2)+(u sin v)^(2)))∣0<=u<=1,0<=v<=2 pi ,0<=t<=1⦄'],
   ['\\iint_{E}xy\\,dA', 'error: E の範囲を、下の欄に書'],
@@ -354,17 +354,58 @@ const integrals: [string, string | null][] = [
   ['z=x^2', null],
 ]
 for (const [latex, want] of integrals) check(`積分を描く式 ${latex}`, drawn(latex), want)
-// 面積分: 曲面を、法線の向きに被積分関数の分だけ厚くする
-check('積分を描く式（面積分）', drawn('\\iint_{S}z^2\\,dS')?.startsWith('⦃( sin u cos v, sin u sin v, cos u)+t(( cos u)^(2))((( @diff(u) ( sin u cos v, sin u sin v, cos u))×( @diff(v) '), true)
-check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\left(x,y,z\\right)\\cdot d\\mathbf{S}')?.startsWith('⦃( sin u cos v, sin u sin v, cos u)+t(((( sin u cos v),( sin u sin v),( cos u)))*((('), true)
+// 面積分: 曲面を、被積分関数の値（F · dS は法線の成分 F · n）の色で塗る
+check('積分を描く式（面積分）', drawn('\\iint_{S}z^2\\,dS'), '⦃( sin u cos v, sin u sin v, cos u,(( cos u)^(2)))∣0<=u<= pi ,0<=v<=2 pi⦄')
+check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\left(x,y,z\\right)\\cdot d\\mathbf{S}')?.startsWith('⦃( sin u cos v, sin u sin v, cos u,((( sin u cos v),( sin u sin v),( cos u)))*(((( @diff(u)'), true)
+{
+  const v = integralDisplay('\\iint_{S}z^2\\,dS')
+  const ok = v !== null && !('error' in v) ? v : null
+  check('面積分は値の色', [ok?.valueColor, ok?.colorChoice], [true, undefined])
+  // 色で塗る曲面そのものが積分する曲面なので、経路の図は添えない
+  check('面積分の添えるもの', ok?.extras?.map((e) => e.role), ['point', 'normal'])
+}
+// 線積分: 既定は図形（幕）。選べば曲線を値の色で塗る
+{
+  const shape = integralDisplay('\\int_{C}x^2\\,ds')
+  const color = integralDisplay('\\int_{C}x^2\\,ds', 1, 1, true, true)
+  const a = shape !== null && !('error' in shape) ? shape : null
+  const b = color !== null && !('error' in color) ? color : null
+  check('線積分の既定は図形', [a?.valueColor, a?.colorChoice], [undefined, true])
+  check('線積分を色で', b && [latexToText(b.latex), b.valueColor, b.colorChoice], ['⦃( cos u, sin u,(( cos u)^(2)))∣0<=u<=2 pi⦄', true, true])
+  // 座標の平面（z = 1・y = 2）の上の空間の曲線は、その平面に垂直な座標軸の向きの幕
+  const flatZ = integralDisplay('\\int_{\\{(\\cos t,\\sin t,1)\\mid 0\\le t\\le 2\\pi\\}}x\\,ds')
+  check('z = 1 の上の曲線の幕', flatZ && !('error' in flatZ) && [latexToText(flatZ.latex), flatZ.colorChoice], ['⦃( cos u, sin u,1)+v( @at(x,x,cos u,y,sin u,z,1) )(0,0,1)∣0<=u<=2 pi ,0<=v<=1⦄', true])
+  const flatY = integralDisplay('\\int_{\\{(t,2,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds')
+  check('y = 2 の上の曲線の幕', flatY && !('error' in flatY) && latexToText(flatY.latex).endsWith('(0,1,0)∣0<=u<=1,0<=v<=1⦄'), true)
+  // 座標の平面でない平面（y = x・x + y + z = 1）の上の曲線: 数値で平面を見つけ、その法線の向きに幕を立てる（既定は図形）
+  // 数値は画面側が計算エンジンで求める。ここでは簡単な式だけを JS で計算する
+  const num = (l: string) => {
+    const js = latexToText(l).replace(/\^/g, '**').replace(/\bpi\b/g, 'Math.PI').replace(/\b(cos|sin)\b/g, 'Math.$1').replace(/(\d|\))\s*(?=Math|\()/g, '$1*')
+    return Function(`return (${js})`)() as number
+  }
+  const diag = integralDisplay('\\int_{\\{(t,t,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds', 1, 1, true, false, num)
+  check('y = x の上の曲線は幕', diag && !('error' in diag) && [diag.colorChoice, diag.valueColor, latexToText(diag.latex).includes('(0.707106781187,(-0.707106781187),0)')], [true, undefined, true])
+  const slant = integralDisplay('\\int_{\\{(\\cos t,\\sin t,1-\\cos t-\\sin t)\\mid 0\\le t\\le 2\\pi\\}}1\\,ds', 1, 1, true, false, num)
+  check('x + y + z = 1 の上の曲線は幕', slant && !('error' in slant) && [slant.colorChoice, latexToText(slant.latex).includes('(0.57735026919,0.57735026919,0.57735026919)')], [true, true])
+  const slantColor = integralDisplay('\\int_{\\{(\\cos t,\\sin t,1-\\cos t-\\sin t)\\mid 0\\le t\\le 2\\pi\\}}1\\,ds', 1, 1, true, true, num)
+  check('斜めの平面の曲線も値の色を選べる', slantColor && !('error' in slantColor) && [slantColor.colorChoice, slantColor.valueColor], [true, true])
+  // 数値が求められない（計算エンジンの準備中）なら、値の色のまま
+  check('数値が無ければ値の色', (() => { const v = integralDisplay('\\int_{\\{(t,t,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds'); return v && !('error' in v) && v.valueColor })(), true)
+  const helixNum = integralDisplay('\\int_{H}z\\,ds', 1, 1, true, false, num)
+  check('らせんは数値で調べても値の色', helixNum && !('error' in helixNum) && helixNum.valueColor, true)
+  // 平面の上に無い空間の曲線は、選べずに値の色
+  const helix = integralDisplay('\\int_{H}z\\,ds')
+  check('らせんは値の色', helix && !('error' in helix) && [helix.valueColor, helix.colorChoice], [true, undefined])
+}
 // 進み具合: 最初の媒介変数の範囲を途中までにし、途中までの積分の式と、今の点・矢印を添える
 {
   const v = integralDisplay('\\oint_{H}\\vec{F}\\cdot d\\mathbf{r}', 0.5, 2)
   const ok = v !== null && !('error' in v) ? v : null
   check('進み具合の変数', ok?.sweep, 't')
   check('途中までの積分', ok && latexToText(ok.partial!), '@intset(( cos t, sin t,t),0<=t<=3.14159265359; {vec},{d_r})({vec_F})')
-  check('添えるもの', ok?.extras?.map((e) => e.role), ['path', 'point', 'tangent', 'vector', 'component'])
-  check('今の点', ok && latexToText(ok.extras![1].latex), '( cos (3.14159265359), sin (3.14159265359),(3.14159265359))')
+  // らせんは値の色で塗った曲線そのものが経路なので、経路の図は添えない
+  check('添えるもの', ok?.extras?.map((e) => e.role), ['point', 'tangent', 'vector', 'component'])
+  check('今の点', ok && latexToText(ok.extras![0].latex), '( cos (3.14159265359), sin (3.14159265359),(3.14159265359))')
   // 被積分関数が媒介変数そのもの（(t + 1, t²)）: 場の矢印は添えず、F の矢印には今の t を入れる
   setRegions({ C: '\\left\\{\\left(\\cos t,\\sin t\\right)\\mid0\\le t\\le2\\pi\\right\\}' })
   const q = integralDisplay('\\oint_{C}\\left(t+1,t^2\\right)\\cdot d\\mathbf{r}', 0.25, 2)
@@ -398,6 +439,15 @@ const typed: [string, string][] = [
   ['\\left\\lbrace\\left(x,x^2\\right)\\,\\middle{\\vert}\\,0\\le x\\le1\\right\\rbrace', '⦃(x,x^(2))∣0<=x<=1⦄'],
   ['\\left\\lbrace\\left(t,\\sin t\\right)\\middle\\vert0\\le t\\le2\\pi\\right\\rbrace', '⦃(t, sin t)∣0<=t<=2 pi⦄'],
   ['\\left\\lbrace\\left(x,y\\right)\\middle|x^2+y^2<1\\right\\rbrace', '⦃(x,y)∣x^(2)+y^(2)<1⦄'],
+  // 区切りの後に打った | は絶対値の縦線（MathLive は集合の中の | を全部 \middle\vert に、続けた || を \Vert にする）
+  ['\\left\\lbrace\\left(x,y\\right)\\Vert x\\,\\middle{\\vert}\\,<1\\right\\rbrace', '⦃(x,y)∣abs(x)<1⦄'],
+  ['\\left\\lbrace\\left(x,y\\right)\\,\\middle{\\vert}\\,x+\\,\\middle{\\vert}\\,y\\,\\middle{\\vert}\\,<1\\right\\rbrace', '⦃(x,y)∣x+ abs(y)<1⦄'],
+  ['\\left\\lbrace\\left(x,y\\right)\\Vert x\\,\\middle{\\vert}\\,+\\,\\middle{\\vert}\\,y\\,\\middle{\\vert}\\,<1\\right\\rbrace', '⦃(x,y)∣abs(x)+ abs(y)<1⦄'],
+  ['\\left\\lbrace\\left(x,y\\right)\\Vert x\\,\\middle{\\vert}\\,<1,\\,\\middle{\\vert}\\,y\\,\\middle{\\vert}\\,<1\\right\\rbrace', '⦃(x,y)∣abs(x)<1, abs(y)<1⦄'],
+  ['\\left\\lbrace x\\Vert x\\,\\middle{\\vert}\\,<1\\right\\rbrace', '⦃x∣abs(x)<1⦄'],
+  // 条件の中のノルム ‖v‖ は、区切りの後なので変えない
+  ['\\left\\{\\left(x,y\\right)\\mid\\left\\Vert(x,y)\\right\\Vert<1\\right\\}', '⦃(x,y)∣@norm((x,y)) <1⦄'],
+  ['\\iint_{\\left\\lbrace\\left(x,y\\right)\\Vert x\\,\\middle{\\vert}\\,+\\,\\middle{\\vert}\\,y\\,\\middle{\\vert}\\,<1\\right\\rbrace}1\\,dA', '@intset((x,y),abs(x)+ abs(y)<1; {d_A})(1)'],
   ['\\lbrace\\left(x,y,z\\right)\\mid x=y=z,0\\le x\\le1\\rbrace', '⦃(x,y,z)∣x=y=z,0<=x<=1⦄'],
   ['x\\in\\left\\lbrace1,2,3\\right\\rbrace', 'x∈⦃1,2,3⦄'],
   ['\\int_{\\left\\lbrace\\left(\\cos t,\\sin t\\right)\\,\\middle\\vert\\,0\\le t\\le2\\pi\\right\\rbrace}x^2\\,ds', '@intset(( cos t, sin t),0<=t<=2 pi; {d_s})(x^(2))'],
@@ -579,7 +629,11 @@ check(
     return d === null || 'error' in d ? d : latexToText(d.latex)
   }
   check('等式の曲線の上の幕', drawn('\\int_{C}x^2\\,ds'), '⦃(x,y,z)∣x^(2)+y^(2)=1, min (0,x^(2))<=z<= max (0,x^(2))⦄')
-  check('等式の曲面の殻', String(drawn('\\iint_{S}1\\,dS')).startsWith('⦃(x,y,z)∣min (0,1)<=(((x^(2)+y^(2)+z^(2))-(1))/(abs(( @diff(x)'), true)
+  check('等式の曲面を値の色で', drawn('\\iint_{S}z\\,dS'), '⦃(x,y,z,z)∣x^(2)+y^(2)+z^(2)=1⦄')
+  check('等式の曲線を値の色で', (() => {
+    const d = integralDisplay('\\int_{C}x\\,ds', 1, 1, true, true)
+    return d && !('error' in d) ? latexToText(d.latex) : d
+  })(), '⦃(x,y,x)∣x^(2)+y^(2)=1⦄')
   check('P dx + Q dy の幕', String(drawn('\\int_{C}-y\\,dx+x\\,dy')).includes('(-y)(- @diff(y)'), true)
   setRegions({})
 }
@@ -646,9 +700,13 @@ check(
     check(`#207 ${form} の図`, err(v), null)
   }
   check('#130 ふつうの括弧の被積分関数は外さない', latexToText('\\int_0^1(x+1)\\,dx'), '@int(x,0,1)((x+1))')
-  // #207: z 軸に平行な線でも帯を作る（基準を e_x にする）
+  // #207: z 軸に平行な線でも幕を作る（x = 0 の平面の上なので、x 軸の向き）
   check('#207 縦の線の帯', view('\\int_{\\{(0,0,t)\\mid 0\\le t\\le1\\}}1\\,ds', 1, false) && latexToText((view('\\int_{\\{(0,0,t)\\mid 0\\le t\\le1\\}}1\\,ds', 1, false) as { latex: string }).latex).includes('(1,0,0)'), true)
-  check('#207 ふつうの曲線は上向きのまま', latexToText((view('\\int_{\\{(\\cos t,\\sin t,t)\\mid 0\\le t\\le1\\}}1\\,ds', 1, false) as { latex: string }).latex).includes('(0,0,1)'), true)
+  check('座標の平面の上に無い曲線は値の色', (view('\\int_{\\{(\\cos t,\\sin t,t)\\mid 0\\le t\\le1\\}}1\\,ds', 1, false) as { valueColor?: boolean }).valueColor, true)
+  // (x, x) のように同じ名前が 2 回ある組は、その名前を媒介変数にした曲線（対角線）
+  check('(x, x) の線積分の図', err(view('\\int_{\\left\\{(x,x)\\mid 0\\le x\\le 1\\right\\}}x\\,ds')), null)
+  check('(y, y, y) の線積分の図', err(view('\\int_{\\left\\{(y,y,y)\\mid 0\\le y\\le 1\\right\\}}y\\,ds')), null)
+  check('(x, x, y) の面積分の図', err(view('\\iint_{\\left\\{(x,x,y)\\mid 0\\le x\\le 1,0\\le y\\le 1\\right\\}}1\\,dS')), null)
   // #178: 近似の Σ の添字は、利用者の k, j, m, p, q と重ねない。中身の Σ_{t=1}^3 の t は置き換えない
   const used = riemannDisplay('\\int_0^1(k+j+m+p+q+t)\\,dt', 'simpson', 8)
   const idx = used && !('error' in used) ? /\\sum_\{(\w)=/.exec(used.sum)?.[1] : null

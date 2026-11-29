@@ -349,8 +349,29 @@ const isSpaceTok = (t: Token | undefined) => t === '\\,' || t === '\\;' || t ===
 function normalizeSetTokens(toks: Token[]): Token[] {
   const out: Token[] = []
   const bar = (t: Token | undefined) => t === '|' || t === '∣' || t === '│' || t === '\\vert' || t === '\\mid' || t === '\\lvert' || t === '\\rvert'
+  // 開いている \left … \right の組（と、\left の無い \{ … \}）。集合の括弧なら set、点と条件の区切りをもう読んだなら sep、
+  // その中で開いている裸の括弧 ( [ の深さが paren。
+  // MathLive は集合の括弧の中で打った | を全部 \middle\vert に、続けて打った || を \Vert にする（絶対値の | も）。
+  // 区切りは最初の 1 本だけで、後の縦線は条件の中の絶対値 |x| の縦線に戻す
+  const groups: { set: boolean; sep: boolean; paren: number }[] = []
+  const isOpen = (t: Token | undefined) => t === '\\{' || t === '\\lbrace'
+  const isClose = (t: Token | undefined) => t === '\\}' || t === '\\rbrace'
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k]
+    const top = groups[groups.length - 1]
+    if (t === '\\left') groups.push({ set: isOpen(toks[k + 1]), sep: false, paren: 0 })
+    else if (t === '\\right') groups.pop()
+    else if (isOpen(t) && toks[k - 1] !== '\\left') groups.push({ set: true, sep: false, paren: 0 })
+    else if (isClose(t) && toks[k - 1] !== '\\right' && top?.set) groups.pop()
+    else if (top && (t === '(' || t === '[')) top.paren++
+    else if (top && (t === ')' || t === ']')) top.paren = Math.max(0, top.paren - 1)
+    else if ((t === '\\Vert' || t === '\\|') && top?.set && !top.sep && top.paren === 0) {
+      // {(x,y) || x | < 1} の || は、区切りと絶対値の開きの縦線
+      while (isSpaceTok(out[out.length - 1])) out.pop()
+      out.push('\\mid', '|')
+      top.sep = true
+      continue
+    }
     // 区間・実数全体の累乗 [0,1]^2・\mathbb{R}^3 は直積 [0,1]×[0,1]（∈ の右・× の隣・積分記号の下の先頭だけ。リストの累乗と取り違えない）
     const power = boxPower(toks, k, out)
     if (power) {
@@ -385,7 +406,9 @@ function normalizeSetTokens(toks: Token[]): Token[] {
         continue // そのほかの \middle（\middle/ など）は、区切りの形だけ残す
       }
       while (isSpaceTok(out[out.length - 1])) out.pop()
-      out.push('\\mid')
+      // 集合の区切りを読んだ後の縦線は、絶対値の縦線
+      out.push(top?.set && top.sep ? '|' : '\\mid')
+      if (top) top.sep = true
       while (isSpaceTok(toks[k + 1]) || (toks[k + 1] === '{' && toks[k + 2] === '}')) {
         k += toks[k + 1] === '{' ? 2 : 1
       }
@@ -403,6 +426,7 @@ function normalizeSetTokens(toks: Token[]): Token[] {
       }
     }
     if (t === '\\mid') {
+      if (top) top.sep = true
       while (isSpaceTok(out[out.length - 1])) out.pop()
       out.push(t)
       while (isSpaceTok(toks[k + 1])) k++
@@ -1895,6 +1919,13 @@ export interface IntegralView {
   note: string
   /** 3 重積分: 被積分関数の値を、領域の中の色（伝達関数）で描く */
   field?: boolean
+  /**
+   * 曲面・曲線の上を、被積分関数の値の色で塗る（latex は {(x, y, z, 値) | 条件} の形。最後の成分は座標ではなく色。
+   * 計算エンジンには PLOT_VALUE_COLOR のビットで頼む）
+   */
+  valueColor?: boolean
+  /** 線積分: 図形（曲線の上の幕）と、値の色で塗った曲線のどちらでも描ける（選ぶボタンを出す） */
+  colorChoice?: boolean
   /** 進み具合のスライダーで動かす積分の変数（範囲を「下の端 〜 途中」に縮める）。動かせない形なら無い */
   sweep?: string
   /** 進み具合までの積分（値を出すための LaTeX）。sweep が無ければ無い */
@@ -2023,7 +2054,8 @@ function integralRegion(sub: Token[], vars: string[], multi = 1): IntegralRegion
   // 2 本目より後の | は、条件の中の絶対値。そのまま戻す
   const cond = expandListedRanges(parts.slice(1).reduce((a, b) => [...a, '|', ...b]))
   const comps = splitTop(stripParens(parts[0]), (t) => t === ',')
-  if (comps.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0]))) {
+  // 名前だけの組でも、同じ名前が 2 回ある (x, x) は、x を媒介変数にした曲線・曲面（対角線 y = x など）
+  if (comps.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0])) && new Set(comps.map((c) => c[0])).size === comps.length) {
     const names = comps.map((c) => c[0])
     // 等式の条件（y = x²・x = y = z）があれば、解いて曲線・曲面の点の式にする。解けない等式（x² + y² = 1）は、そのまま描く
     const parts = splitTop(cond, (t) => t === ',')
@@ -2394,16 +2426,17 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
  * - 2 重積分（累次積分・領域の上の積分）: 領域の上の、高さが被積分関数の立体（体積が積分の値）。
  *   範囲が変数の式（1 ≤ x ≤ y）でも、条件をそのまま不等式として描くので、そのまま描ける
  * - 3 重積分: 領域の中を、被積分関数の値の色で塗る
- * - 平面の曲線の上の線積分: 曲線の上に立てた、高さが被積分関数の幕（F · dr は接線の成分）
- * - 曲面の上の面積分: 曲面を、法線の向きに被積分関数の分だけ厚くした立体（F · dS は法線の成分）
+ * - 線積分: 曲線が平面（xy・yz・zx 平面に平行な平面）の上にあれば、曲線の上に立てた、高さが被積分関数の幕（F · dr は接線の成分）。
+ *   `color` なら、幕の代わりに曲線を値の色で塗る。平面の上に無い空間の曲線は、いつも値の色で塗る
+ * - 曲面の上の面積分: 曲面を、被積分関数の値（F · dS は法線の成分 F · n）の色で塗る
  */
-export function integralDisplay(latex: string, progress = 1, scale = 1, flat = true): IntegralView | { error: string } | null {
+export function integralDisplay(latex: string, progress = 1, scale = 1, flat = true, color = false, evaluate?: NumberEval): IntegralView | { error: string } | null {
   if (!hasIntegral(latex)) return null
   const toks = tokenize(latex)
   const i = toks.findIndex((t) => INTEGRALS.has(t))
   if (i < 0) return null
   try {
-    return integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat)
+    return integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate)
   } catch (e) {
     if (e instanceof LatexError) return { error: e.message }
     throw e
@@ -2717,7 +2750,7 @@ function fieldOf(body: Token[], vector: boolean): Token[] | null {
   return k === 0 && !nameOnly(body.slice(2)) ? body.slice(2) : null
 }
 
-function integralView(toks: Token[], i: number, progress: number, scale: number, flat = true): IntegralView {
+function integralView(toks: Token[], i: number, progress: number, scale: number, flat = true, color = false, evaluate?: NumberEval): IntegralView {
   const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
   const head0 = limitsAt(toks, i)
   // 曲線の上の (P dx + Q dy) の括弧は、計算と同じく外す（#207）
@@ -2776,7 +2809,7 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       span.vars.length === 1 && COORD_LETTERS.has(v) && region.names.includes(v)
         ? [{ v, body }, ...formTerms(toks, span.next, v).terms.map((t) => ({ v: t.v, body: [...(t.sign === '-' ? ['-'] : []), ...toks.slice(t.from, t.end)] }))]
         : null
-    return implicitView(region, body, span.vector, forms)
+    return implicitView(region, body, span.vector, forms, color)
   }
   const paren = (ts: Token[] | string) => `\\left(${typeof ts === 'string' ? ts : joinToks(ts)}\\right)`
   const set = (point: string, cond: string) => `\\left\\{${point}\\mid ${cond}\\right\\}`
@@ -2968,30 +3001,46 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       ...swept,
     }
   }
+  /** 値の色で塗る曲面・曲線（{(r, 値) | 条件}。積分する経路・曲面そのものなので、経路の図は添えない） */
+  const colored = (val: string, note: string): IntegralView => ({
+    latex: finish(set(paren(`${comps.map(joinToks).join(',')},${val}`), joinToks(cond))),
+    note,
+    valueColor: true,
+    ...swept,
+    extras: swept.extras.filter((e) => e.role !== 'path'),
+  })
+  const COLOR_NOTE = '（赤は正・青は負、白は 0。|値| が大きいほど濃い）'
   if (params.length === 1) {
     const d = `\\left(\\frac{d}{d${joinToks([params[0]])}}${r}\\right)`
     const height = span.vector ? `\\frac{${value}\\cdot ${d}}{\\left|${d}\\right|}` : value
+    const what = span.vector ? 'F の接線の向きの成分 F · T ' : '被積分関数'
+    // 曲線が乗っている座標の平面（xy・yz・zx 平面に平行な平面）: 媒介変数によらない成分。平面の曲線は xy 平面の上。
+    // 幕はその平面に垂直な座標軸の向きに立てる。z 軸に平行な直線 (0, 0, t) のように 2 つの成分が定数なら、x の向き（#207）
+    const fixed = dim === 2 ? 2 : [2, 0, 1].find((k) => !comps[k].some((t) => params.includes(t)))
+    // 座標の平面でなくても、曲線が 1 つの平面（y = x・x + y + z = 1 など）の上にあれば、その平面に垂直な向きに幕を立てる
+    // （曲線の点を数値で求めて確かめる。計算できなければ値の色）
+    const whole = sweeps.find((f) => f.name === params[0])
+    const normal = fixed === undefined && evaluate && whole ? curvePlane(comps, params[0], whole, evaluate) : null
+    if (fixed === undefined && !normal) return colored(height, `空間の曲線（平面の上に無い）を、${what}の値の色で塗る${COLOR_NOTE}`)
+    if (color) return { ...colored(height, `曲線を、${what}の値の色で塗る${COLOR_NOTE}`), colorChoice: true }
     if (dim === 2) {
       // 平面の曲線: 高さが被積分関数の幕。F · dr は接線の向きの成分 F · r′ / |r′|
       return {
         latex: finish(set(paren(`${comps.map(joinToks).join(',')},${s}${height}`), range)),
         note: span.vector ? '曲線の上の幕（高さは F の接線の向きの成分。面積が積分の値）' : '曲線の上の幕（高さが被積分関数。面積が積分の値）',
+        colorChoice: true,
         ...swept,
       }
     }
-    // 空間の曲線: 曲線に垂直で、できるだけ上を向いた向き N = (e_z − (e_z · T) T) / |…| に、高さの分だけ広げた帯
-    // （N ⊥ r′ なので、帯の面積がちょうど積分の値）
-    // 基準の向き: ふつうは上向き e_z。曲線が z 軸に平行な直線（x, y の成分が媒介変数によらない (0, 0, t)）なら、
-    // 接線が e_z と平行で垂直な向きが決まらないので e_x にする（#207）
-    const vertical = comps.slice(0, 2).every((c) => !c.some((t) => params.includes(t)))
-    const ez = vertical ? '\\left(1,0,0\\right)' : '\\left(0,0,1\\right)'
-    const perp = `\\left(${ez}-\\frac{${d}\\cdot ${ez}}{${d}\\cdot ${d}}${d}\\right)`
-    const N = `\\frac{${perp}}{\\left|${perp}\\right|}`
+    // 平面の上の空間の曲線: 平面に垂直な向き e（座標の平面なら座標軸）に、高さの分だけ広げた幕（e ⊥ r′ なので、幕の面積がちょうど積分の値）
+    const e = paren(fixed !== undefined ? [0, 1, 2].map((k) => (k === fixed ? '1' : '0')).join(',') : normal!.map(numTex).join(','))
+    const toward = fixed !== undefined ? `${'xyz'[fixed]} 軸の向き` : '曲線が乗っている平面に垂直な向き'
     return {
-      latex: finish(set(`${r}+${s}\\left(${height}\\right)${N}`, range)),
+      latex: finish(set(`${r}+${s}\\left(${height}\\right)${e}`, range)),
       note: span.vector
-        ? '空間の曲線に沿った帯（幅は F の接線の向きの成分。曲線に垂直な、上向きの向きに広げる。面積が積分の値）'
-        : '空間の曲線に沿った帯（幅が被積分関数。曲線に垂直な、上向きの向きに広げる。面積が積分の値）',
+        ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）`
+        : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
+      colorChoice: true,
       ...swept,
     }
   }
@@ -3003,16 +3052,59 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       ...swept,
     }
   }
-  // 曲面: 法線 n = r_u × r_v / |r_u × r_v| の向きに、被積分関数の分だけ厚くする。F · dS は法線の向きの成分 F · n
+  // 曲面: 被積分関数の値の色で塗る。F · dS は法線 n = r_u × r_v / |r_u × r_v| の向きの成分 F · n
   const du = (p: Token) => `\\left(\\frac{\\partial}{\\partial ${joinToks([p])}}${r}\\right)`
   const cross = `${du(params[0])}\\times ${du(params[1])}`
   const normal = `\\frac{${cross}}{\\left|${cross}\\right|}`
-  const thick = span.vector ? paren(`${value}\\cdot ${paren(normal)}`) : opaque ? paren(value) : value
-  return {
-    latex: finish(set(`${r}+${s}${thick}${normal}`, range)),
-    note: span.vector ? '曲面を、法線の向きに F の法線の成分だけ厚くした立体（体積が積分の値）' : '曲面を、法線の向きに被積分関数の分だけ厚くした立体（体積が積分の値）',
-    ...swept,
+  if (span.vector) return colored(`${value}\\cdot ${paren(normal)}`, `曲面を、F の法線の向きの成分 F · n の値の色で塗る（n は r_u × r_v の向き）${COLOR_NOTE}`)
+  return colored(value, `曲面を、被積分関数の値の色で塗る${COLOR_NOTE}`)
+}
+
+/** LaTeX の式の数値（計算できなければ null。画面側が計算エンジンで求める。準備中も null） */
+export type NumberEval = (latex: string) => number | null
+
+/**
+ * 媒介変数表示の空間の曲線 comps（媒介変数 p、範囲 range）が 1 つの平面の上にあれば、その平面の単位法線（上・x・y の向きを優先）。
+ * 平面の上に無い・数値で求められなければ null。直線なら、直線に垂直でいちばん上を向いた向き
+ */
+function curvePlane(comps: Token[][], p: Token, range: { lo: Token[]; hi: Token[] }, evaluate: NumberEval): [number, number, number] | null {
+  const lo = evaluate(joinToks(range.lo))
+  const hi = evaluate(joinToks(range.hi))
+  if (lo === null || hi === null || !Number.isFinite(lo) || !Number.isFinite(hi) || lo === hi) return null
+  const pts: number[][] = []
+  const N = 16
+  for (let k = 0; k <= N; k++) {
+    // 端の特異点（0 で割るなど）を避けて、少し内側からとる
+    const t = lo + ((hi - lo) * (k + 0.37)) / (N + 0.74)
+    const at = tokenize(`\\left(${numTex(t)}\\right)`)
+    const q = comps.map((c) => evaluate(joinToks(c.flatMap((x) => (x === p ? at : [x])))))
+    if (q.some((v) => v === null)) return null
+    if (q.every((v) => Number.isFinite(v))) pts.push(q as number[])
   }
+  if (pts.length < 3) return null
+  const sub = (a: number[], b: number[]) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+  const dot = (a: number[], b: number[]) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+  const cross = (a: number[], b: number[]) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+  const len = (a: number[]) => Math.sqrt(dot(a, a))
+  const p0 = pts[0]
+  const pa = pts.reduce((m, q) => (len(sub(q, p0)) > len(sub(m, p0)) ? q : m), p0)
+  const d = sub(pa, p0)
+  const size = len(d)
+  if (!(size > 1e-12)) return null
+  const pb = pts.reduce((m, q) => (len(cross(sub(q, p0), d)) > len(cross(sub(m, p0), d)) ? q : m), p0)
+  let n = cross(sub(pb, p0), d)
+  if (len(n) <= 1e-9 * size * size) {
+    // 直線: 直線に垂直で、いちばん上を向いた向き（縦の直線なら x の向き）
+    const u = d.map((v) => v / size)
+    const up = Math.abs(u[2]) > 0.999 ? [1, 0, 0] : [0, 0, 1]
+    n = sub(up, u.map((v) => v * dot(up, u)))
+  }
+  n = n.map((v) => v / len(n))
+  if (pts.some((q) => Math.abs(dot(sub(q, p0), n)) > 1e-7 * size)) return null
+  // 向きをそろえる（上向き。水平な向きなら x、それも 0 なら y の正の向き）
+  const lead = [2, 0, 1].find((k) => Math.abs(n[k]) > 1e-9) ?? 2
+  if (n[lead] < 0) n = n.map((v) => -v)
+  return n.map((v) => (Math.abs(v) < 1e-12 ? 0 : Number(v.toPrecision(12)))) as [number, number, number]
 }
 
 /**
@@ -3023,7 +3115,7 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
  * - 曲面 G(x, y, z) = 0: 法線 ∇G/|∇G| の向きに、被積分関数の分だけ厚くした殻 0 ≤ G/|∇G| ≤ f（G/|∇G| は曲面からの距離の近似）
  * - 空間の曲線（等式 2 つ）: 曲線そのもの
  */
-function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }, body: Token[], vector: boolean, forms: { v: string; body: Token[] }[] | null): IntegralView {
+function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }, body: Token[], vector: boolean, forms: { v: string; body: Token[] }[] | null, color = false): IntegralView {
   const { names, eqs, cond } = region
   const k = names.length - eqs.length
   if (k < 1) throw new LatexError('等式で範囲が点になります（積分は 0）')
@@ -3040,8 +3132,15 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
   ]
   const f = joinToks(body)
   const g = joinToks(eqs[0])
-  const d = (v: string) => `\\frac{\\partial}{\\partial ${v}}\\left(${g}\\right)`
+  const d = (v: string, eq = g) => `\\frac{\\partial}{\\partial ${v}}\\left(${eq}\\right)`
   const between = (h: string, v: string) => `\\min\\left(0,${h}\\right)\\le ${v}\\le\\max\\left(0,${h}\\right)`
+  /** 曲面・曲線を、値 h の色で塗る（{(x, y, z, h) | 条件}。範囲そのものなので、経路の図は添えない） */
+  const colored = (h: string, note: string): IntegralView => ({
+    latex: set(`${names.join(',')},${h}`, joinToks(cond)),
+    note: `${note}（赤は正・青は負、白は 0。|値| が大きいほど濃い）`,
+    valueColor: true,
+    extras: extras.slice(1),
+  })
   if (names.length === 2 && k === 1) {
     const e = ['z', 'w', 'h', 'k', 'q'].find((n) => !names.includes(n) && !used.has(n)) ?? 'z'
     const T = paren(`-${d(names[1])},${d(names[0])}`)
@@ -3052,7 +3151,14 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
       : vector
         ? `\\frac{${paren(f)}\\cdot ${T}}{\\left|${T}\\right|}`
         : f
+    if (color) {
+      return {
+        ...colored(h, vector || forms ? '曲線を、接線の向きの成分の値の色で塗る（向きは、左辺 < 右辺 の側を左に見る向き）' : '曲線を、被積分関数の値の色で塗る'),
+        colorChoice: true,
+      }
+    }
     return {
+      colorChoice: true,
       latex: set(`${names.join(',')},${e}`, `${joinToks(cond)},${between(h, e)}`),
       note:
         vector || forms
@@ -3062,21 +3168,21 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
     }
   }
   if (names.length === 3 && k === 2) {
-    const grad = paren(names.map(d).join(','))
-    const rest = splitTop(cond, (t) => t === ',').filter((p) => !p.includes('='))
-    const h = vector ? `\\frac{${paren(f)}\\cdot ${grad}}{\\left|${grad}\\right|}` : f
-    const shell = between(h, `\\frac{${g}}{\\left|${grad}\\right|}`)
-    return {
-      latex: set(names.join(','), [...rest.map(joinToks), shell].join(',')),
-      note: vector
-        ? '曲面を、法線（左辺 − 右辺 が増える向き）の向きに F の法線の成分だけ厚くした殻（厚みは近似。体積がほぼ積分の値）'
-        : '曲面を、法線の向きに被積分関数の分だけ厚くした殻（厚みは近似。体積がほぼ積分の値）',
-      extras,
-    }
+    // 曲面 G = 0: 被積分関数の値の色で塗る。F · dS は法線 ∇G/|∇G|（G が増える向き）の成分
+    const grad = paren(names.map((v) => d(v)).join(','))
+    if (vector) return colored(`\\frac{${paren(f)}\\cdot ${grad}}{\\left|${grad}\\right|}`, '曲面を、F の法線（左辺 − 右辺 が増える向き）の向きの成分の値の色で塗る')
+    return colored(f, '曲面を、被積分関数の値の色で塗る')
+  }
+  if (names.length === 3 && k === 1 && eqs.length === 2) {
+    // 等式 2 つの空間の曲線: 値の色で塗る。F · dr は接線 ∇G₁ × ∇G₂ の向きの成分（計算エンジンと同じ向き）
+    const g2 = joinToks(eqs[1])
+    const T = `${paren(names.map((v) => d(v)).join(','))}\\times ${paren(names.map((v) => d(v, g2)).join(','))}`
+    if (vector) return colored(`\\frac{${paren(f)}\\cdot\\left(${T}\\right)}{\\left|${T}\\right|}`, '空間の曲線を、F の接線（∇G₁ × ∇G₂ の向き）の向きの成分の値の色で塗る')
+    return colored(f, '空間の曲線を、被積分関数の値の色で塗る')
   }
   return {
     latex: region0,
-    note: '積分する曲線（等式 2 つで書いた空間の曲線は、帯を描けません。値は計算します）',
+    note: '積分する曲線（この形の曲線は、値の色を塗れません。値は計算します）',
     extras: extras.slice(1),
   }
 }

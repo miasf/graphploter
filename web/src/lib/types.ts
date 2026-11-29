@@ -98,6 +98,8 @@ export interface PlotStyle {
   hidden?: HiddenStyle
   /** 描画の方法（無ければ自動） */
   render?: RenderMode
+  /** 積分の図の値の色（0 を中心にした符号付きの色 signed・等値線で塗る） */
+  valueColor?: boolean
 }
 
 /** 媒介変数の範囲。媒介変数の名前（t, u, v, t1, …）→ [最小, 最大]（入力欄の LaTeX のまま。2π などの式も書ける） */
@@ -264,6 +266,14 @@ export interface PlotItem extends PlotStyle {
   integralRole?: 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann'
   /** 積分を描くための行: 進み具合のスライダーで動かす積分の変数（無ければスライダーを出さない） */
   auxSweep?: string
+  /** 積分を描くための行: 曲面・曲線を被積分関数の値の色で塗る（式 {(x, y, z, 値) | 条件} の最後の成分は色。PLOT_VALUE_COLOR で描く） */
+  valueColor?: boolean
+  /** 積分を描くための行: 線積分で、図形（幕）と値の色を選べる */
+  auxColorChoice?: boolean
+  /** 積分を描くための行: 値の色の範囲 ±q の q（計算エンジンが返した色の範囲。式の下の色の帯の目盛り） */
+  auxColorScale?: number
+  /** 積分の式（元の式）: 線積分を、図形（幕）の代わりに値の色で塗った曲線で描く（無ければ図形） */
+  integralColor?: boolean
   /** 積分の式（元の式）の、図の進み具合（0〜1。積分の範囲を下の端から途中までにする。無ければ 1）。保存しない */
   integralProgress?: number
   /** 積分の式（元の式）の、定積分の近似の図（リーマン和・台形則・シンプソン則と分割数 n）。無ければ描かない。保存しない */
@@ -393,6 +403,10 @@ export interface IntegralViewInfo {
   error?: string
   /** 進み具合のスライダーで動かす変数（無ければスライダーを出さない） */
   sweep?: string
+  /** 線積分: 図形と値の色を選べるなら、今どちらか（true なら値の色）。選べなければ無い */
+  valueColor?: boolean
+  /** 値の色で塗っているなら、色の範囲 ±q の q（色の帯を出す） */
+  colorScale?: number
   /** 進み具合（0〜1） */
   progress: number
   playing: boolean
@@ -637,6 +651,8 @@ export const PLOT_CURVATURE_MEAN = 128
  * この依頼より細かくても捨てない（すぐ後に元の細かさの依頼が来るので、作り直すと無駄になる）
  */
 export const PLOT_PREVIEW = 256
+/** ビット 9: 像集合 {(x, y, z, f) | 条件} の最後の成分 f を、座標ではなく点の色の値にする（積分の図: 曲面・曲線の上の値の色） */
+export const PLOT_VALUE_COLOR = 512
 /** 曲率の色分け: gauss はガウス曲率 K、mean は平均曲率 H */
 export type CurvatureMode = 'gauss' | 'mean'
 /** 曲率の色分けのビット（無ければ 0） */

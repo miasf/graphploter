@@ -173,8 +173,27 @@ vec3 cmapDiverge(float t) {
   if (x < 3.0) return mix(s2, s3, x - 2.0);
   return mix(s3, s4, x - 3.0);
 }
+// 符号付きの値（積分の図: 被積分関数の値）: 深い藍 → 青 → 空色 → 白に近い生成り → 杏 → 朱 → 深い紅。
+// 両端を暗く・真ん中を明るくして、正負と大きさが一目で分かるように（ColorBrewer の RdBu に近い色を、OKLab で明るさがなめらかになるよう調整）
+vec3 cmapSigned(float t) {
+  const vec3 s0 = vec3(0.106, 0.188, 0.420);
+  const vec3 s1 = vec3(0.153, 0.416, 0.765);
+  const vec3 s2 = vec3(0.502, 0.757, 0.937);
+  const vec3 s3 = vec3(0.973, 0.965, 0.941);
+  const vec3 s4 = vec3(0.984, 0.706, 0.478);
+  const vec3 s5 = vec3(0.882, 0.322, 0.212);
+  const vec3 s6 = vec3(0.533, 0.055, 0.149);
+  float x = t * 6.0;
+  if (x < 1.0) return mix(s0, s1, x);
+  if (x < 2.0) return mix(s1, s2, x - 1.0);
+  if (x < 3.0) return mix(s2, s3, x - 2.0);
+  if (x < 4.0) return mix(s3, s4, x - 3.0);
+  if (x < 5.0) return mix(s4, s5, x - 4.0);
+  return mix(s5, s6, x - 5.0);
+}
 vec3 colormap(float t, float which, vec3 base) {
   t = clamp(t, 0.0, 1.0);
+  if (which > 4.5) return pow(cmapSigned(t), vec3(2.2));
   if (which > 3.5) return pow(cmapDiverge(t), vec3(2.2));
   if (which > 2.5) return pow(cmapVivid(t), vec3(2.2));
   if (which > 1.5) return cmapShade(t, base);
@@ -202,8 +221,19 @@ const DIVERGE_STOPS = [
   [0.706, 0.016, 0.15],
 ]
 
+/** COLORMAP_GLSL の cmapSigned の色の点（sRGB。積分の図の値の色。式の下の色の帯にも使う） */
+export const SIGNED_STOPS = [
+  [0.106, 0.188, 0.42],
+  [0.153, 0.416, 0.765],
+  [0.502, 0.757, 0.937],
+  [0.973, 0.965, 0.941],
+  [0.984, 0.706, 0.478],
+  [0.882, 0.322, 0.212],
+  [0.533, 0.055, 0.149],
+]
+
 /** 色の対応表の番号（シェーダーの uColormap） */
-export const COLORMAP_INDEX = { viridis: 0, turbo: 1, shade: 2, vivid: 3, diverge: 4 } as const
+export const COLORMAP_INDEX = { viridis: 0, turbo: 1, shade: 2, vivid: 3, diverge: 4, signed: 5 } as const
 
 /** COLORMAP_GLSL の colormap と同じ色（JS 版。曲線の頂点の色に使う）。返す色は線形の色空間 */
 /**
@@ -242,8 +272,8 @@ export function colormapColor(t: number, which: keyof typeof COLORMAP_INDEX, bas
   t = Math.min(1, Math.max(0, t))
   if (which === 'shade') return shadeColor(t, base, out)
   let r: number, g: number, b: number
-  if (which === 'vivid' || which === 'diverge') {
-    const stops = which === 'vivid' ? VIVID_STOPS : DIVERGE_STOPS
+  if (which === 'vivid' || which === 'diverge' || which === 'signed') {
+    const stops = which === 'vivid' ? VIVID_STOPS : which === 'signed' ? SIGNED_STOPS : DIVERGE_STOPS
     const x = t * (stops.length - 1)
     const k = Math.min(stops.length - 2, Math.floor(x))
     const f = x - k
@@ -352,6 +382,18 @@ export const FRAGMENT_APPLY = /* glsl */ `
       t = (gLogScale(vComplex.x, lr) - a) / (b - a);
     }
     diffuseColor.rgb = colormap(t, uColormap, diffuseColor.rgb);
+    if (uColormap > 4.5) {
+      // 符号付きの値（積分の図）: 範囲の 1/4 ごとに細い等値線、値 0 の所に少し濃い線（色の帯の目盛りと同じ所）
+      float q = max(abs(uValueRange.x), abs(uValueRange.y));
+      if (q > 0.0) {
+        float c = vComplex.x / (0.25 * q);
+        float w = max(fwidth(c), 1e-6);
+        float d = abs(fract(c - 0.5) - 0.5) / w;
+        float iso = (1.0 - smoothstep(0.35, 1.25, d)) * (1.0 - smoothstep(0.15, 0.5, w));
+        float zero = (1.0 - smoothstep(0.5, 1.3, abs(c) / w)) * (1.0 - smoothstep(0.3, 1.0, w));
+        diffuseColor.rgb *= 1.0 - 0.2 * max(iso, 0.8 * zero);
+      }
+    }
   } else if (uComplex > 0.5) {
     // 複素数の色分け: 色相 = 偏角（0 で赤、π/2 で黄緑、π で水色、−π/2 で紫）、
     // |w| が 2 倍になるごとに明るさが少しずつ変わる縞（大きさの等高線の代わり）
@@ -409,6 +451,11 @@ export function createSurfaceMaterial(grid: GridUniforms, clippingPlanes: THREE.
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAGMENT_HEADER)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + FRAGMENT_APPLY)
+      // 符号付きの値の色（積分の図）は、少し自分で光らせて、陰の側でも色がくすまないようにする
+      .replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\nif (uValue > 0.5 && uColormap > 4.5) totalEmissiveRadiance += 0.3 * diffuseColor.rgb;',
+      )
   }
   m.customProgramCacheKey = () => 'surface-with-grid'
   return m

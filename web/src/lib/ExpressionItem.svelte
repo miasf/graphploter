@@ -15,6 +15,7 @@
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { gpuByDefault } from './renderMode'
+  import { SIGNED_STOPS } from './surfaceMaterial'
 
   interface Props {
     item: PlotItem
@@ -42,6 +43,8 @@
     onIntegralProgress: (v: number) => void
     /** 進み具合の再生・停止 */
     onIntegralPlay: () => void
+    /** 線積分の図を、図形（幕。false）と値の色で塗った曲線（true）とで切り替える */
+    onIntegralColor?: (on: boolean) => void
     /** 定積分の近似（リーマン和など）の方法と分割数を変えた（方法が null なら近似を消す） */
     onRiemann?: (method: RiemannMethod | null, n: number) => void
     /** パラメータの行: 条件の行があるとき、スライダーの範囲の点ごとに、その値にできるか */
@@ -161,6 +164,7 @@
     onIntegralShow,
     onIntegralProgress,
     onIntegralPlay,
+    onIntegralColor,
     onRiemann,
     paramAllowed,
     onColor,
@@ -488,6 +492,10 @@
   const sweepName = (n: string) => prettyName(n.replace(/^\\(var)?/, ''))
 
   /** 積分の値を短く出す（有効 6 桁） */
+  /** 積分の図の値の色の帯（左 −q の深い藍 〜 真ん中 0 〜 右 +q の深い紅）。グラフの色と同じ色の点 */
+  const SIGNED_GRADIENT = `linear-gradient(to right, ${SIGNED_STOPS.map((c, k) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')}) ${((100 * k) / (SIGNED_STOPS.length - 1)).toFixed(1)}%`).join(', ')})`
+  /** 色の帯の目盛り（有効数字 3 桁） */
+  const scaleLabel = (v: number) => (v === 0 ? '0' : Number(v.toPrecision(3)).toString().replace('-', '−'))
   const formatValue = (v: number) => (Math.abs(v) < 1e-12 ? '0' : Number(v.toPrecision(6)).toString().replace('-', '−'))
   const limitNumber = (v: number) => Number.isFinite(v)
     ? Number(v.toPrecision(10)).toString().replaceAll('-', '−')
@@ -729,6 +737,43 @@
           <span class="integral-note">{integralView.note}</span>
         {/if}
       </div>
+      {#if integralView && !integralView.error && integralView.colorScale !== undefined}
+        {@const q = integralView.colorScale}
+        <!-- 値の色の帯: 色と値の対応（細い目盛りは、面に引いた等値線の値） -->
+        <div class="color-scale" aria-label="値の色: 深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}">
+          <div class="color-bar" style:background={SIGNED_GRADIENT}>
+            {#each [0.125, 0.25, 0.375, 0.625, 0.75, 0.875] as f (f)}
+              <span class="color-tick" style:left="{f * 100}%"></span>
+            {/each}
+            <span class="color-tick zero" style:left="50%"></span>
+          </div>
+          <div class="color-labels">
+            <span>−{scaleLabel(q)}</span>
+            <span>0</span>
+            <span>{scaleLabel(q)}</span>
+          </div>
+        </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.valueColor !== undefined && onIntegralColor}
+        <!-- 線積分の図: 曲線の上の幕（図形）か、曲線を被積分関数の値の色で塗るか -->
+        <div class="riemann-methods" role="group" aria-label="線積分の図の描き方">
+          <span class="riemann-title">図</span>
+          <button
+            class="riemann-chip"
+            class:on={!integralView.valueColor}
+            aria-pressed={!integralView.valueColor}
+            title="曲線の上に、高さが被積分関数の幕を立てる（面積が積分の値）"
+            onclick={() => onIntegralColor(false)}>図形</button
+          >
+          <button
+            class="riemann-chip"
+            class:on={integralView.valueColor}
+            aria-pressed={integralView.valueColor}
+            title="曲線を、被積分関数の値の色で塗る（赤は正・青は負、白は 0）"
+            onclick={() => onIntegralColor(true)}>値の色</button
+          >
+        </div>
+      {/if}
       {#if integralView && !integralView.error && integralView.sweep}
         <!-- 進み具合: 積分の範囲を、下の端から途中までにする（学習用。値は途中までの積分） -->
         <div class="integral-sweep">
@@ -1920,6 +1965,36 @@
   .integral-note {
     color: var(--muted);
     font-size: 12px;
+  }
+  .color-scale {
+    margin: 6px 0 2px;
+    max-width: 260px;
+  }
+  .color-bar {
+    position: relative;
+    height: 10px;
+    border-radius: 999px;
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 0.08);
+  }
+  .color-tick {
+    position: absolute;
+    top: 2px;
+    bottom: 2px;
+    width: 1px;
+    background: rgb(0 0 0 / 0.18);
+  }
+  .color-tick.zero {
+    top: 0;
+    bottom: 0;
+    background: rgb(0 0 0 / 0.35);
+  }
+  .color-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
   }
   .integral-kinds {
     display: flex;

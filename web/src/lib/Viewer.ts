@@ -2879,19 +2879,23 @@ export class Viewer {
    */
   private setCurveValues(line: LineSegments2, mesh: MeshData) {
     const vr = mesh.valueRange
+    // 0 を中心にした値（積分の図: 曲線の上の被積分関数の値）は、発散型の色の対応表（青 − 〜 白 0 〜 赤 +）で塗る
     line.userData.values =
-      vr && mesh.complexValues.length === mesh.positions.length ? { pts: mesh.positions, v: mesh.complexValues, range: vr, logRange: logRange(vr, mesh.complexValues) } : null
+      vr && mesh.complexValues.length === mesh.positions.length
+        ? { pts: mesh.positions, v: mesh.complexValues, range: vr, logRange: logRange(vr, mesh.complexValues), diverging: mesh.diverging === true }
+        : null
   }
 
   /** 値で色を付ける曲線なら、線分の両端の色を塗る（色の対応表・式の色が変わったときも塗り直す） */
   private colorCurve(line: LineSegments2, style: PlotStyle, which: keyof typeof COLORMAP_INDEX = style.hidden?.colormap ?? 'viridis'): boolean {
-    const d = line.userData.values as { pts: Float32Array; v: Float32Array; range: [number, number]; logRange?: [number, number] } | null
+    const d = line.userData.values as { pts: Float32Array; v: Float32Array; range: [number, number]; logRange?: [number, number]; diverging?: boolean } | null
     const m = line.material as LineMaterial
     if (!d) {
       m.vertexColors = false
       return false
     }
-    const log = style.hidden?.log === true && d.logRange !== undefined
+    if (d.diverging) which = style.valueColor ? 'signed' : 'diverge'
+    const log = style.hidden?.log === true && d.logRange !== undefined && !d.diverging
     const range = log ? d.logRange! : d.range
     const { pts, v } = d
     const ok = (k: number) => Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2])
@@ -3177,7 +3181,7 @@ export class Viewer {
     p.group.visible = style.visible
     const [mesh0] = p.group.children as THREE.Mesh[]
     ;(mesh0.material as THREE.MeshStandardMaterial).color.copy(c)
-    p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? 'vivid' : p.diverging ? 'diverge' : (style.hidden?.colormap ?? 'viridis')]
+    p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? 'vivid' : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
     // 曲率の色は 0 を中心に等間隔（表示していない座標の対数の目盛りは使わない）
     p.grid.uValueLog.value = style.hidden?.log && !p.diverging ? 1 : 0
     if (p.volume) applyVolumeStyle(p.volume.u, style.hidden, c, style.opacity)

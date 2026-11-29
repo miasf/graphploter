@@ -784,6 +784,8 @@ const FLAG_THOROUGH: u32 = 2;
 /// [`plot`] の `flags` のビット 2: 媒介変数が 3 つ以上の図形を、辺だけで描く
 const FLAG_EDGES: u32 = 4;
 const FLAG_SEQUENCE_TABLE: u32 = 32;
+/// ビット 9: 像集合 {(x, y, z, f) | 条件} の最後の成分 f を、座標ではなく点の色の値にする（積分の図。[`set_image::set_value_color`]）
+const FLAG_VALUE_COLOR: u32 = 512;
 
 thread_local! {
     /// 最後の [`plot`] で求めた注目する点（[`last_poi`]）
@@ -868,6 +870,8 @@ pub fn plot(
     timing::reset();
     let hidden = HIDDEN_STYLE.with(|h| std::mem::take(&mut *h.borrow_mut()));
     let _field_style = FieldStyleReset;
+    set_image::set_value_color(flags & FLAG_VALUE_COLOR != 0);
+    let _value_color = ValueColorReset;
     let complex_coords = COMPLEX_COORDS.with(|c| c.replace(false));
     let (coord_src, coord_names) = COORD_MAP.with(|c| std::mem::take(&mut *c.borrow_mut()));
     let err = |m: &str| JsError::new(m);
@@ -1554,6 +1558,14 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
 }
 
 /// [`plot`] の終わりに、矢印の設定を既定に戻す（その 1 回だけ効くように）
+/// [`plot`] が終わったら、像集合の色の値（[`FLAG_VALUE_COLOR`]）を戻す（ほかの呼び出しの集合に効かないように）
+struct ValueColorReset;
+impl Drop for ValueColorReset {
+    fn drop(&mut self) {
+        set_image::set_value_color(false);
+    }
+}
+
 struct FieldStyleReset;
 impl Drop for FieldStyleReset {
     fn drop(&mut self) {
@@ -2393,7 +2405,7 @@ fn apply_curvature(plot: &equation::Plot, b: &mut Built, which: curvature::Which
 }
 
 /// 有効数字 3 桁の文字列（色の範囲の説明）
-fn sig3(x: f64) -> String {
+pub(crate) fn sig3(x: f64) -> String {
     if x == 0.0 || !x.is_finite() {
         return format!("{x}");
     }
