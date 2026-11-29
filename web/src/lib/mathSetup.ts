@@ -11,6 +11,14 @@ import { FUNCTION_SHORTCUTS } from './autoNames'
 MathfieldElement.fontsDirectory = new URL(`${import.meta.env.BASE_URL}mathlive-fonts`, document.baseURI).href
 MathfieldElement.soundsDirectory = null // キーを押したときの音を鳴らさない
 
+// 計算側で使える空白コマンドを、MathLive の同じ幅のコマンドで表示する。
+export const SPACING_MACROS = {
+  thinspace: '\\,',
+  medspace: '\\:',
+  thickspace: '\\;',
+  negthinspace: '\\!',
+}
+
 /**
  * 入力中の自動変換。例: "pi" と打つと π、"sqrt" と打つと √ になる。
  * MathLive の標準の変換表は、"in" が ∈ になるなどこのアプリに合わないので、必要なものだけにしている。
@@ -193,10 +201,12 @@ const SPECIAL_PAGES: { title: string; keys: ReturnType<typeof sp>[] }[] = [
  * 独立した上付きだけを読みやすく拡大する。MathLive は下付きがあると、
  * 基準線より下の余白を含む ML__vlist-t2 を作る。その場合は計算済みの添字の寸法を使う。
  */
-export const SCRIPT_SIZE_SHEET = new CSSStyleSheet()
-SCRIPT_SIZE_SHEET.replaceSync(`
+export const MATH_DISPLAY_SHEET = new CSSStyleSheet()
+MATH_DISPLAY_SHEET.replaceSync(`
   .ML__msubsup > .ML__vlist-t:not(.ML__vlist-t2) > .ML__vlist-r > .ML__vlist > span > span[style*="font-size: 70%"] { font-size: 86% !important; }
   .ML__msubsup > .ML__vlist-t:not(.ML__vlist-t2) > .ML__vlist-r > .ML__vlist > span > span[style*="font-size: 50%"] { font-size: 72% !important; }
+  .ML__op-symbol.ML__large-op { font-family: KaTeX_Size2, "Graphploter Closed Integral Display" !important; }
+  .ML__op-symbol.ML__small-op { font-family: KaTeX_Size1, "Graphploter Closed Integral Inline" !important; }
 `)
 
 /** 特殊関数のタブ: ページごとに層（layer）を分け、下の段の ◀ ▶ でページをめくる */

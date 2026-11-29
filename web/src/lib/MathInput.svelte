@@ -3,9 +3,10 @@
   import type { MathfieldElement } from 'mathlive'
   import { onMount, tick } from 'svelte'
   import { fenceBareDelimiters } from './latex'
+  import { clipboardLatex, formatBracedArraySystem } from './latexPaste'
   import { findShortcut, reverseShortcuts } from './autoNames'
   import { colBlank, colsOf, editWithMemory, formatMatrix, isBlank, MAX_SIZE, parseMatrix, rowBlank, rowsOf, type Matrix, type MatrixOp } from './matrixEdit'
-  import { keyboardOcclusion, keyboardOnBlur, keyboardPolicy, SCRIPT_SIZE_SHEET, SHORTCUTS } from './mathSetup'
+  import { keyboardOcclusion, keyboardOnBlur, keyboardPolicy, MATH_DISPLAY_SHEET, SHORTCUTS, SPACING_MACROS } from './mathSetup'
 
   interface Props {
     /** 入力欄の中身（LaTeX） */
@@ -47,14 +48,16 @@
 
   onMount(() => {
     el.inlineShortcuts = SHORTCUTS
+    el.macros = { ...el.macros, ...SPACING_MACROS }
     el.smartFence = true // ( を打つと ) も自動で入る
     el.mathVirtualKeyboardPolicy = keyboardPolicy() // 画面上の数式キーボードを出す（PC では入力欄に入ったときに出す）
     // 上付きだけの式では、指数を大きく描く
     const root = el.shadowRoot
-    if (root && !root.adoptedStyleSheets.includes(SCRIPT_SIZE_SHEET)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, SCRIPT_SIZE_SHEET]
+    if (root && !root.adoptedStyleSheets.includes(MATH_DISPLAY_SHEET)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, MATH_DISPLAY_SHEET]
     if (autofocus) startEditing()
     el.addEventListener('keydown', matrixKey, { capture: true })
     el.addEventListener('keydown', fixLayoutKey, { capture: true })
+    el.addEventListener('paste', handlePaste, { capture: true })
     el.addEventListener('selection-change', updateMatrix)
     window.mathVirtualKeyboard?.addEventListener('geometrychange', keyboardMoved)
     el.addEventListener('pointerdown', fieldDown, { capture: true })
@@ -62,8 +65,10 @@
     el.addEventListener('pointerup', fieldUp, { capture: true })
     el.addEventListener('pointercancel', fieldCancel, { capture: true })
     el.addEventListener('wheel', fieldWheel, { passive: false })
+    const field = el
     return () => {
       window.mathVirtualKeyboard?.removeEventListener('geometrychange', keyboardMoved)
+      field.removeEventListener('paste', handlePaste, { capture: true })
       cancelAnimationFrame(revealFrame)
     }
   })
@@ -541,7 +546,7 @@
       lastEmitted = value
       // 裸の ⌊ ⌋（\lfloor … \rfloor）は \left … \right の形にして入れる。
       // そのままだと MathLive が1組の括弧として扱わず、⌊x⌋ の後ろで / を打つと z= まで分子に入る
-      el.value = fenceBareDelimiters(value)
+      el.value = fenceBareDelimiters(formatBracedArraySystem(value))
     }
   })
 
@@ -572,8 +577,46 @@
     return /^[a-zA-Z]_\{?\d+\}?$/.test(el.getValue(k - 2, pos, 'latex')) ? digits : 0
   }
 
+  let replayingPaste = false
+
+  function pasteNormalized(target: EventTarget, latex: string) {
+    const data = new DataTransfer()
+    data.setData('application/x-latex', fenceBareDelimiters(latex))
+    replayingPaste = true
+    try {
+      // MathLive の貼り付け処理を通ると、貼り付けごとに独立した Undo が作られる。
+      target.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, composed: true, cancelable: true }))
+    } finally {
+      replayingPaste = false
+    }
+    emit()
+    updateMatrix()
+  }
+
+  function handlePaste(e: ClipboardEvent) {
+    if (replayingPaste || e.defaultPrevented || !el.isSelectionEditable || el.mode !== 'math') return
+    const latex = clipboardLatex(e.clipboardData, null)
+    if (latex === null) return
+    const [origin] = e.composedPath()
+    const target = origin === el ? el.shadowRoot?.activeElement : origin
+    if (!target) return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    pasteNormalized(target, latex)
+  }
+
   function handleBeforeInput(e: InputEvent) {
-    if (subscripting) return
+    if (replayingPaste || subscripting) return
+    // MathLive のメニューから貼り付けると paste を経由せず、beforeinput に文字列が来る。
+    if (e.inputType === 'insertFromPaste') {
+      if (e.defaultPrevented || !el.isSelectionEditable || el.mode !== 'math') return
+      const target = el.shadowRoot?.activeElement
+      const latex = clipboardLatex(e.dataTransfer, e.data)
+      if (!target || latex === null) return
+      e.preventDefault()
+      queueMicrotask(() => pasteNormalized(target, latex))
+      return
+    }
     const [from, to] = el.selection.ranges[0] ?? [0, 0]
     // 行列の空欄を選んだ状態（大きさを変えた直後）で ⌫: 空の行・列ならそれを消す
     if (e.inputType === 'deleteContentBackward' && from !== to) {
@@ -776,7 +819,7 @@
 
   function handleInput(e: Event) {
     if (autoNaming) return
-    if ((e as InputEvent).inputType === 'insertText' && el.selectionIsCollapsed) autoName()
+    if ((e as InputEvent).inputType === 'insertText' && el.value !== lastEmitted && el.selectionIsCollapsed) autoName()
     // エンター（改行）は式には入れず、新しい式を足す合図にする
     if ((e as InputEvent).inputType === 'insertLineBreak') {
       // 行列の中では、下に行を足す（数式キーボードの改行。物理キーボードは matrixKey）
@@ -1010,6 +1053,7 @@
     background: transparent;
     color: var(--text);
     font-size: 19px;
+    --text-font-family: KaTeX_Main, "Times New Roman", serif;
     --caret-color: var(--text);
     --selection-background-color: var(--hover);
     --contains-highlight-background-color: transparent;
