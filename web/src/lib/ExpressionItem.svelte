@@ -42,6 +42,8 @@
     onIntegralProgress: (v: number) => void
     /** 進み具合の再生・停止 */
     onIntegralPlay: () => void
+    /** 線積分の図を、図形（幕。false）と値の色で塗った曲線（true）とで切り替える */
+    onIntegralColor?: (on: boolean) => void
     /** 定積分の近似（リーマン和など）の方法と分割数を変えた（方法が null なら近似を消す） */
     onRiemann?: (method: RiemannMethod | null, n: number) => void
     /** パラメータの行: 条件の行があるとき、スライダーの範囲の点ごとに、その値にできるか */
@@ -161,6 +163,7 @@
     onIntegralShow,
     onIntegralProgress,
     onIntegralPlay,
+    onIntegralColor,
     onRiemann,
     paramAllowed,
     onColor,
@@ -729,6 +732,26 @@
           <span class="integral-note">{integralView.note}</span>
         {/if}
       </div>
+      {#if integralView && !integralView.error && integralView.valueColor !== undefined && onIntegralColor}
+        <!-- 線積分の図: 曲線の上の幕（図形）か、曲線を被積分関数の値の色で塗るか -->
+        <div class="riemann-methods" role="group" aria-label="線積分の図の描き方">
+          <span class="riemann-title">図</span>
+          <button
+            class="riemann-chip"
+            class:on={!integralView.valueColor}
+            aria-pressed={!integralView.valueColor}
+            title="曲線の上に、高さが被積分関数の幕を立てる（面積が積分の値）"
+            onclick={() => onIntegralColor(false)}>図形</button
+          >
+          <button
+            class="riemann-chip"
+            class:on={integralView.valueColor}
+            aria-pressed={integralView.valueColor}
+            title="曲線を、被積分関数の値の色で塗る（赤は正・青は負、白は 0）"
+            onclick={() => onIntegralColor(true)}>値の色</button
+          >
+        </div>
+      {/if}
       {#if integralView && !integralView.error && integralView.sweep}
         <!-- 進み具合: 積分の範囲を、下の端から途中までにする（学習用。値は途中までの積分） -->
         <div class="integral-sweep">

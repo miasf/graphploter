@@ -12,6 +12,8 @@ use num_complex::Complex64;
 
 pub struct Image {
     maps: Vec<Program>,
+    /// 点の色の値の式（[`set_value_color`] のとき、要素の組の最後の成分。変数は `maps` と同じ）。無ければ空
+    color: Vec<Program>,
     parts: Vec<Part>,
     arity: usize,
     inputs: usize,
@@ -35,6 +37,17 @@ impl Image {
     pub fn used_params(&self) -> Vec<String> {
         self.uses.clone()
     }
+}
+
+thread_local! {
+    /// 次の [`crate::plot`] だけに効く「像集合の最後の成分を、座標ではなく点の色の値にする」（[`set_value_color`]）
+    static VALUE_COLOR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 像集合 {(x, y, z, f) | 条件} の最後の成分 f を、座標ではなく点の色の値にするか（積分の図: 曲面・曲線の上の被積分関数の値の色）。
+/// [`crate::plot`] が呼び出しごとに決め、終わったら戻す
+pub(crate) fn set_value_color(on: bool) {
+    VALUE_COLOR.with(|c| c.set(on));
 }
 
 fn constant(p: &Program) -> f64 {
@@ -74,10 +87,12 @@ pub(super) fn declared_inputs(formula: &Formula, params: &Params, inputs: &mut V
 
 pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> Result<Plot, String> {
     let point = crate::expand::expand(point, params)?;
-    let items = match point {
+    let mut items = match point {
         Expr::Tuple(items) => items,
         e => vec![e],
     };
+    // 色の値にする最後の成分（座標の数には数えない）
+    let color_item = if VALUE_COLOR.with(|c| c.get()) && items.len() >= 2 { items.pop() } else { None };
     if items.len() > space.dims {
         return Err(format!("像集合の要素は {} 成分までです（次元を増やしてください）", space.dims));
     }
@@ -90,7 +105,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         lit.r = crate::expand::expand(&lit.r, params)?;
     }
     let mut names = Vec::new();
-    for expr in items.iter().chain(clauses.iter().flatten().flat_map(|l| [&l.l, &l.r])) {
+    for expr in items.iter().chain(color_item.iter()).chain(clauses.iter().flatten().flat_map(|l| [&l.l, &l.r])) {
         expr.collect_vars(&mut names);
     }
     names.retain(|n| !params.contains_key(n));
@@ -131,6 +146,10 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         .iter()
         .map(|e| Program::compile_with(&prepare(e), &refs, &consts))
         .collect::<Result<Vec<_>, _>>()?;
+    let color = color_item
+        .iter()
+        .map(|e| Program::compile_with(&prepare(e), &refs, &consts))
+        .collect::<Result<Vec<_>, _>>()?;
     let mut uses = Vec::new();
     let mut record = |n: &str| {
         if let Some((_, name)) = aliases.iter().find(|(alias, _)| alias == n) {
@@ -139,7 +158,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
             }
         }
     };
-    maps.iter().flat_map(Program::used_params).for_each(|n| record(n));
+    maps.iter().chain(&color).flat_map(Program::used_params).for_each(|n| record(n));
     let mut parts = Vec::new();
     'clause: for clause in clauses {
         let mut chains = Vec::new();
@@ -234,6 +253,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
     let arity = maps.len();
     Ok(Plot::SetImage(Box::new(Image {
         maps,
+        color,
         parts,
         arity,
         inputs: names.len(),
@@ -423,6 +443,9 @@ fn source_domain(bounds: &[(Option<f64>, Option<f64>); 3], view: Domain) -> Opti
 pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
     let source_space = Space::standard();
     let set = ProgramSet::new(&image.maps);
+    let color_set = (!image.color.is_empty()).then(|| ProgramSet::new(&image.color));
+    // 色の値（全部の部分の、求められた値。色の範囲を決める）
+    let mut color_values: Vec<f64> = Vec::new();
     let mut meshes = Vec::new();
     let mut intervals = Vec::new();
     let mut outline = Vec::new();
@@ -476,7 +499,8 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
                 .filter(|(_, p)| p.supports_interval() && p.eval_interval_dec(&bounds).dec < Dec::Dac)
                 .collect();
             let mapped = project(&values, image.arity, ctx);
-            outline.push(Mesh { positions: mapped_curve(mapped, &source.extra, &values, image.arity, &guards), ..Default::default() });
+            let (positions, complex) = mapped_curve(mapped, &source.extra, &values, image.arity, &guards, None);
+            outline.push(Mesh { positions, complex, ..Default::default() });
         }
         if inner.positions.is_empty() {
             continue;
@@ -513,9 +537,15 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
             }
         } else {
             let mapped = project(&values, image.arity, ctx);
+            let colors = color_set.as_ref().map(|c| evaluate_map(c, &inner.positions));
+            if let Some(c) = &colors {
+                color_values.extend(c.iter().copied().filter(|v| v.is_finite()));
+            }
             if source.curve {
+                let (positions, complex) = mapped_curve(mapped, &inner.positions, &values, image.arity, &guards, colors.as_deref());
                 outline.push(Mesh {
-                    positions: mapped_curve(mapped, &inner.positions, &values, image.arity, &guards),
+                    positions,
+                    complex,
                     ..Default::default()
                 });
             } else {
@@ -536,7 +566,7 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
                         .copied()
                         .collect();
                 }
-                let mut mapped = finite_triangles(mapped, indices);
+                let mut mapped = finite_triangles(mapped, indices, colors.as_deref());
                 if let Some(curves) = mesh::collapsed_triangles(&mapped) {
                     outline.push(curves);
                 } else {
@@ -576,12 +606,20 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         curve |= slice;
     }
     let lines = if ctx.flat { crate::flat_finish(lines, true, false) } else { lines };
+    // 点の色の値: 0 を中心にした発散型の色（青 −q 〜 白 0 〜 赤 q。q は |値| の 95 % の点が入る値）
+    let value_range = color_set.as_ref().map(|_| {
+        let q = crate::curvature::color_range(&color_values);
+        crate::expand::add_note(&format!("色は値: 青 −{} 〜 白 0 〜 赤 {}", crate::sig3(q), crate::sig3(q)));
+        (-q, q)
+    });
     // 面積の無い枝（点・線）は、領域と一緒に添えの線・点として描く（#121。点は長さの無い線分のままだと描かれなかった）
     Ok(Built {
         inner,
         curve,
         extra: if surface { lines.positions } else { Vec::new() },
         kind: image.label().into(),
+        diverging: value_range.is_some(),
+        value_range,
         ..Default::default()
     })
 }
@@ -645,20 +683,29 @@ pub(super) fn merge_union(parts: Vec<Built>, ctx: &Ctx) -> Built {
     out
 }
 
-fn finite_triangles(positions: Vec<f32>, indices: Vec<u32>) -> Mesh {
+/// 頂点の色の値を、メッシュの `complex` の形（頂点ごとに 3 つ。1 つ目が値。求められなかった点は 0 = 中央の色）にする
+fn color_triple(v: f64) -> [f32; 3] {
+    [if v.is_finite() { v as f32 } else { 0.0 }, 0.0, 0.0]
+}
+
+fn finite_triangles(positions: Vec<f32>, indices: Vec<u32>, colors: Option<&[f64]>) -> Mesh {
     if positions.iter().all(|v| v.is_finite()) {
         return Mesh {
             positions,
             indices,
+            complex: colors.map_or_else(Vec::new, |c| c.iter().flat_map(|&v| color_triple(v)).collect()),
             ..Default::default()
         };
     }
     let mut out = Mesh::default();
     let mut remap = Vec::with_capacity(positions.len() / 3);
-    for p in positions.chunks_exact(3) {
+    for (k, p) in positions.chunks_exact(3).enumerate() {
         let index = p.iter().all(|v| v.is_finite()).then(|| {
             let i = (out.positions.len() / 3) as u32;
             out.positions.extend_from_slice(p);
+            if let Some(c) = colors {
+                out.complex.extend(color_triple(c[k]));
+            }
             i
         });
         remap.push(index);
@@ -729,20 +776,29 @@ fn join_vertices(indices: &[usize], positions: &[f32], values: &[f64], arity: us
     })
 }
 
-fn mapped_curve(mapped: Vec<f32>, source: &[f32], values: &[f64], arity: usize, guards: &[(usize, &Program)]) -> Vec<f32> {
+/// 写した曲線の点の列（飛びや極の所で切る）と、`colors` があれば点ごとの色の値（メッシュの `complex` の形）
+fn mapped_curve(mapped: Vec<f32>, source: &[f32], values: &[f64], arity: usize, guards: &[(usize, &Program)], colors: Option<&[f64]>) -> (Vec<f32>, Vec<f32>) {
     if guards.is_empty() {
-        return mapped;
+        let complex = colors.map_or_else(Vec::new, |c| c.iter().flat_map(|&v| color_triple(v)).collect());
+        return (mapped, complex);
     }
     let mut out = Vec::with_capacity(mapped.len());
+    let mut complex = Vec::new();
     let mut connected = false;
     for (i, p) in mapped.chunks_exact(3).enumerate() {
         if connected && p[0].is_finite() && !join_vertices(&[i - 1, i], source, values, arity, guards) {
             out.extend([f32::NAN; 3]);
+            if colors.is_some() {
+                complex.extend([0.0; 3]);
+            }
         }
         out.extend_from_slice(p);
+        if let Some(c) = colors {
+            complex.extend(color_triple(c[i]));
+        }
         connected = p[0].is_finite();
     }
-    out
+    (out, complex)
 }
 
 fn scalar_intervals(mesh: &Mesh, values: &[f64], guards: &[(usize, &Program)], out: &mut Vec<(f64, f64)>) {

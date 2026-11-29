@@ -41,7 +41,7 @@
     Space,
     RenderMode,
   } from './lib/types'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import type { MotionMode } from './lib/motionQuality'
 
@@ -586,6 +586,7 @@
       riemann: it.riemann,
       integralProgress: integralItem(it) && (it.integralProgress ?? 1) < 1 ? it.integralProgress : undefined,
       integralAutoHidden: hiddenForIntegral.has(it.id) || undefined,
+      integralColor: it.integralColor || undefined,
     }
   }
 
@@ -699,6 +700,7 @@
     return {
       riemann: r && methods.includes(r.method) && Number.isFinite(n) ? { method: r.method, n: Math.max(1, Math.min(400, Math.round(n))) } : undefined,
       integralProgress: typeof p === 'number' && Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : undefined,
+      integralColor: si.integralColor === true || undefined,
     }
   }
 
@@ -1280,7 +1282,7 @@
       item.walls ?? false,
       item.layers ?? 1,
       flatSlice,
-      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || !pickValues ? 0 : PLOT_POI) | sequenceTableFlag,
+      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || !pickValues ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0),
       hiddenRequest(item),
       item.complexCoords ?? false,
       coord,
@@ -2012,7 +2014,7 @@
 
   /** 積分を描くための行 view の中身を、元の式 item から作り直す（添えて描く行も、足す・消す・作り直す） */
   function fillIntegral(view: PlotItem, item: PlotItem) {
-    const d = integralDisplay(item.latex, item.integralProgress ?? 1, arrowScale(), flat)
+    const d = integralDisplay(item.latex, item.integralProgress ?? 1, arrowScale(), flat, item.integralColor ?? false)
     const failed = d === null ? '積分がありません' : 'error' in d ? d.error : undefined
     const ok = d !== null && !('error' in d) ? d : null
     const field = ok?.field ?? false
@@ -2025,6 +2027,14 @@
       view.hidden = field ? { ...DEFAULT_HIDDEN, mode: 'field', opacity: 'abs', colormap: 'turbo', density: 0.6, lit: true } : { ...DEFAULT_HIDDEN }
       view.opacity = field ? 1 : 0.55
     }
+    // 曲面・曲線を値の色で塗るか（塗るなら不透明に近く、曲線は太めに）
+    const valueColor = ok?.valueColor ?? false
+    if (valueColor !== (view.valueColor ?? false)) {
+      view.opacity = valueColor ? 0.95 : 0.55
+      view.lineWidth = valueColor ? 6 : 3
+    }
+    view.valueColor = valueColor || undefined
+    view.auxColorChoice = ok?.colorChoice || undefined
     view.auxSweep = ok?.sweep
     updateIntegralValue(item, ok?.partial)
     // 添えて描くもの（定積分の近似の図も、ここに足す）
@@ -2091,6 +2101,12 @@
   function setRiemann(item: PlotItem, method: RiemannMethod | null, n: number) {
     item.riemann = method ? { method, n: Math.max(1, Math.min(400, Math.round(n))) } : undefined
     updateIntegral(item, 30)
+  }
+
+  /** 線積分の図を、図形（幕）と値の色で塗った曲線とで切り替える */
+  function setIntegralColor(item: PlotItem, on: boolean) {
+    item.integralColor = on || undefined
+    updateIntegral(item, 0)
   }
 
   /** 積分の図の進み具合を変える（スライダー・再生） */
@@ -2192,6 +2208,7 @@
               note: it.auxNote,
               error: it.auxError ?? it.error,
               sweep: it.auxSweep,
+              valueColor: it.auxColorChoice ? (it.valueColor ?? false) : undefined,
               progress: source?.integralProgress ?? 1,
               playing: source ? playingIntegral.includes(source.id) : false,
               value: val?.value,
@@ -3476,6 +3493,7 @@
               setIntegralProgress(item, v)
             }}
             onIntegralPlay={() => togglePlayIntegral(item)}
+            onIntegralColor={(on) => setIntegralColor(item, on)}
             onRiemann={(m, n) => setRiemann(item, m, n)}
             paramAllowed={item.param ? allowedMask(item) : undefined}
             onColor={(c) => setColor(item, c)}
