@@ -6863,6 +6863,56 @@ impl Field {
         merge(parts, false)
     }
 
+    /// [`Field::cap_clipped`] の、不等式の領域の格子（`m × m` 点。番号 i + m j、`uv` の向きに並ぶ）での飛ぶ所。
+    /// `g` は中身なら負になる値（厳密な不等式の `g_eps` を足したもの）。定義されない格子点の値は、すぐ脇（1 マスの 10⁻³）の値に置き換える。
+    /// 戻り値は、符号の変わる辺（横・縦と、マスを三角形に分ける対角線）のうち零点ではないものの、(小さい番号, 大きい番号) → 位置
+    fn cap_jumps(
+        &self,
+        g: &mut [f64],
+        cols: &[Vec<f64>; 3],
+        uv: [usize; 2],
+        dom: Domain,
+        n: usize,
+        g_eps: f64,
+    ) -> crate::adaptive::HashMap<(usize, usize), f64> {
+        let m = n + 1;
+        let neg = self.negative;
+        let mut eval = |xyz: [&[f64]; 3]| -> Vec<f64> {
+            self.values([xyz[0].to_vec(), xyz[1].to_vec(), xyz[2].to_vec()]).into_iter().map(|v| if neg { v } else { -v } + g_eps).collect()
+        };
+        let bad: Vec<usize> = (0..g.len()).filter(|&k| !g[k].is_finite()).collect();
+        if !bad.is_empty() {
+            let mut moved: [Vec<f64>; 3] = Default::default();
+            for &k in &bad {
+                for (x, c) in moved.iter_mut().enumerate() {
+                    let d = if uv.contains(&x) { 1e-3 * (dom.hi[x] - dom.lo[x]) / n as f64 } else { 0.0 };
+                    c.push(cols[x][k] + d);
+                }
+            }
+            for (&k, v) in bad.iter().zip(eval([&moved[0], &moved[1], &moved[2]])) {
+                if v.is_finite() {
+                    g[k] = v;
+                }
+            }
+        }
+        let point = |k: usize| [cols[0][k], cols[1][k], cols[2][k]];
+        let mut pairs = Vec::new();
+        let mut edges = Vec::new();
+        for j in 0..m {
+            for i in 0..m {
+                let k = j * m + i;
+                for (ok, q) in [(i + 1 < m, k + 1), (j + 1 < m, k + m), (i + 1 < m && j + 1 < m, k + m + 1)] {
+                    let (f0, f1) = (g[k], if ok { g[q] } else { f64::NAN });
+                    if ok && f0.is_finite() && f1.is_finite() && f0 != 0.0 && f1 != 0.0 && (f0 < 0.0) != (f1 < 0.0) {
+                        pairs.push((k, q));
+                        edges.push(SignEdge { p0: point(k), p1: point(q), f0, f1 });
+                    }
+                }
+            }
+        }
+        pairs.into_iter().zip(jump_positions(&mut eval, &edges)).filter_map(|(e, t)| t.map(|(t, _)| (e, t))).collect()
+    }
+
     /// 平面「`axis` 番目の座標 = `pos`」での切り口（中身の部分）を、`n × n` マスの格子で三角形にする。
     /// 法線は、切り落とした側（`keep_below` なら座標が大きい側）を向く
     pub fn cap(&self, dom: Domain, axis: usize, pos: f64, keep_below: bool, n: usize) -> Mesh {
@@ -6898,12 +6948,18 @@ impl Field {
         let mut g: Vec<f64> = if self.negative { f } else { f.iter().map(|v| -v).collect() };
         // 厳密な不等式 G < 0 は、G ≤ −ε（ε はこの面の格子での |G| の最大の 10⁻⁹ 倍）にする。境目の上を中身に入れない
         let margin = |v: &[f64]| (1e-9 * v.iter().filter(|x| x.is_finite()).fold(0.0f64, |m, x| m.max(x.abs()))).max(1e-300);
+        let g_eps = if self.strict.first() == Some(&true) { margin(&g) } else { 0.0 };
         for (k, vals) in std::iter::once(&mut g).chain(also.iter_mut()).enumerate() {
             if self.strict.get(k) == Some(&true) {
                 let eps = margin(vals);
                 vals.iter_mut().for_each(|x| *x += eps);
             }
         }
+        // 不等式の領域で、G が 0 を通らずに符号を変える辺（極・値が飛ぶ所。境目の面は [`implicit_jumps`]）の、二分で求めた飛ぶ所
+        // （格子点の番号の組 (小, 大) → 小さいほうから測った位置）。直線で補間すると、極をはさむ辺では本当の位置を辺の中点で
+        // 折り返した所になり、境目の面から 1 マスほどずれる。ちょうど極の上にある格子点（値が定義されない）は、すぐ脇の値にする
+        // （そのままでは、その点を含む三角形を描かず、境目の面に沿ってふたが細く欠ける）
+        let jump_t = if self.region { self.cap_jumps(&mut g, &cols, [ua, va], dom, n, g_eps) } else { Default::default() };
 
         let mut mesh = Mesh::default();
         // 各マスを2つの三角形に分け、三角形ごとに中身の部分（g ≤ 0）を切り出す（値は辺の上で直線で補間）。
@@ -6926,7 +6982,10 @@ impl Field {
                             vals.push(at(p));
                         }
                         if (g[p] <= 0.0) != (g[q] <= 0.0) {
-                            let t = g[p] / (g[p] - g[q]);
+                            let t = match jump_t.get(&(p.min(q), p.max(q))) {
+                                Some(&t) => if p < q { t } else { 1.0 - t },
+                                None => g[p] / (g[p] - g[q]),
+                            };
                             let (pp, pq) = (point(p), point(q));
                             poly.push([0, 1, 2].map(|x| pp[x] + (pq[x] - pp[x]) * t));
                             vals.push(also.iter().map(|a| a[p] + (a[q] - a[p]) * t).collect());

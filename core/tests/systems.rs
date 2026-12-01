@@ -1012,8 +1012,8 @@ fn flat_region_outline_at_poles() {
     let dashed = m.take_outline_dashed();
     assert!(m.take_outline().is_empty());
     assert!(radii(&dashed).iter().all(|r| (r - 3f32.sqrt()).abs() < 0.02 || (r - 5f32.sqrt()).abs() < 0.02));
-    // 値が飛ぶだけの段差は、不等式の向きのまま（floor(x) ≥ 1 の x = 1 は実線）
-    let mut m = run_flat("floor(x) ≥ 1", true);
+    // 値が飛ぶだけの段差は、不等式の向きのまま（floor(x) ≥ 1/2 の x = 1 は実線）
+    let mut m = run_flat("floor(x) ≥ 0.5", true);
     let solid = m.take_outline();
     assert!(!solid.is_empty() && solid.chunks_exact(3).filter(|q| q[0].is_finite()).all(|q| (q[0] - 1.0).abs() < 1e-3));
 }
