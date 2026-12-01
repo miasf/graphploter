@@ -79,6 +79,171 @@ function cube(n: number, color: string, opacity: number): SampleItem {
   }
 }
 
+
+// ---- 位相幾何（文書 1 の U1・U2）: 正方形の辺を貼り合わせる ----
+// 貼り具合 s（0 で平らな正方形、1 で貼り終わった形）。円柱 → トーラスなどの 2 段階の形は、前半 s₁ = min(2s, 1) で巻き、後半 s₂ = max(2s − 1, 0) で曲げる。
+// 半径 1/k の円に巻く式 sin(kφ)/k・(1 − cos(kφ))/k は、k → 0 で平らになる（k = 0 の割り算を避けて k ≥ 0.001 にする）
+
+const S1 = '\\min\\left(2s,1\\right)'
+const S2 = '\\max\\left(2s-1,0\\right)'
+/** 前半の巻く曲がり具合（0.001〜1） */
+const K1 = `\\max\\left(${S1},0.001\\right)`
+/** 後半の曲げる曲がり具合（0.001〜1） */
+const K2 = '\\max\\left(2s-1,0.001\\right)'
+/** 1 段階だけの形の曲がり具合 */
+const K = '\\max\\left(s,0.001\\right)'
+const paren = (x: string) => `\\left(${x}\\right)`
+const tuple = (...xs: string[]) => `\\left(${xs.join(',')}\\right)`
+/** 幅 φ を半径 r の円に巻いたときの横の位置 r sin(kφ)/k */
+const rollX = (r: string, k: string, phi: string) => `${r}\\frac{\\sin\\left(${k}${phi}\\right)}{${k}}`
+/** 巻いたときの縦の位置（円の中心が 0 になるよう、巻き終わった分 r·s₁ を引く） */
+const rollZ = (r: string, k: string, phi: string, done: string) => `${r}\\left(\\frac{1-\\cos\\left(${k}${phi}\\right)}{${k}}-${done}\\right)`
+/** 長さの向き t を、半径 R_f/k の円に曲げる: [cos 側, sin 側]（radial は円の外向きのずれ）。k → 0 で (radial, R_f t) */
+function bend(rf: string, k: string, t: string, radial: string, done: string): [string, string] {
+  const big = `\\frac{${rf}}{${k}}`
+  return [
+    `\\left(${big}+${radial}\\right)\\cos\\left(${k}${t}\\right)-${big}+${rf}${done}`,
+    `\\left(${big}+${radial}\\right)\\sin\\left(${k}${t}\\right)`,
+  ]
+}
+
+const SLIDER_S: SampleItem = { latex: 's=0', param: 's', options: { slider: { min: 0, max: 1, complex: false, stack: false } } }
+const PI_RANGE = ['0', '\\pi'] as [string, string]
+const HALF_PI = ['-\\frac{\\pi}{2}', '\\frac{\\pi}{2}'] as [string, string]
+const surfaceStyle = (color: string, ranges: Record<string, [string, string]>): Partial<PlotItem> => ({
+  color,
+  opacity: 0.85,
+  topology: true,
+  grid: { enabled: true, x: 1, y: 1, z: 0, u: 16, v: 16, w: 16, width: 1 },
+  ranges: { t: TWO_PI, ...ranges },
+})
+
+/**
+ * 正方形の辺の矢印の図（貼り方の図）。辺は下・右・上・左の順で、1 本ずつ 1 行の折れ線（矢じりも同じ線でなぞる）。
+ * letter の無い辺は灰色（貼らない縁・1 点につぶれる辺）。dir は矢印の向き: 下・上の辺は +1 で右向き、右・左の辺は +1 で上向き。
+ * b の辺は矢じりを 2 つにする（色が見分けにくくても分かるように）
+ */
+interface DiagramEdge {
+  letter?: 'a' | 'b'
+  dir?: 1 | -1
+}
+const EDGE_COLOR = { a: '#c74440', b: '#2d70b3', none: '#888888' }
+/** 頂点 V₀, V₁, …, Vₙ を順に結ぶ折れ線（t は 0〜n）の 1 つの成分: V₀ + Σ (V_{k+1} − V_k)·clamp(t − k, 0, 1)。clamp は (|t − k| − |t − k − 1| + 1)/2 */
+function polyline(vs: number[]): string {
+  const num = (v: number) => String(Number(v.toFixed(3)))
+  let out = num(vs[0])
+  for (let k = 0; k + 1 < vs.length; k++) {
+    const d = vs[k + 1] - vs[k]
+    if (Math.abs(d) < 1e-9) continue
+    const ramp = `\\frac{\\left|t-${k}\\right|-\\left|t-${k + 1}\\right|+1}{2}`
+    out += `${d < 0 ? '-' : '+'}${num(Math.abs(d))}${ramp.replace('t-0', 't')}`
+  }
+  return out
+}
+function edgeDiagram(edges: [DiagramEdge, DiagramEdge, DiagramEdge, DiagramEdge], at: [number, number, number] = [0, 0, -4], h = 1.5): SampleItem[] {
+  const [cx, cy, cz] = at
+  // 辺の始め（+1 の向きで）と、辺に沿った単位の向き
+  const sides: { from: [number, number]; d: [number, number] }[] = [
+    { from: [-h, -h], d: [1, 0] },
+    { from: [h, -h], d: [0, 1] },
+    { from: [-h, h], d: [1, 0] },
+    { from: [-h, -h], d: [0, 1] },
+  ]
+  return edges.map((e, i) => {
+    const { from, d } = sides[i]
+    const at2 = (along: number, side = 0): [number, number] => [cx + from[0] + d[0] * along - d[1] * side, cy + from[1] + d[1] * along + d[0] * side]
+    // 始め → 矢じりの先 →（左の羽 → 先 → 右の羽 → 先）→ 終わり。b は矢じりを 2 つ
+    const pts: [number, number][] = [at2(0)]
+    if (e.letter) {
+      const dir = e.dir ?? 1
+      const tips = (e.letter === 'b' ? [0.12 * h, -0.12 * h] : [0]).map((o) => h + dir * (0.15 * h + o)).sort((p, q) => p - q)
+      for (const tip of tips) {
+        const back = tip - dir * 0.3 * h
+        pts.push(at2(tip), at2(back, 0.2 * h), at2(tip), at2(back, -0.2 * h), at2(tip))
+      }
+    }
+    pts.push(at2(2 * h))
+    const n = pts.length - 1
+    return {
+      latex: tuple(polyline(pts.map((p) => p[0])), polyline(pts.map((p) => p[1])), String(cz)),
+      options: {
+        color: EDGE_COLOR[e.letter ?? 'none'],
+        lineWidth: 3,
+        ranges: { t: ['0', String(n)] as [string, string] },
+      },
+    }
+  })
+}
+
+/** 正方形 → 円柱 → トーラス（半径 0.8 の管を、半径 1.6 の円に曲げる） */
+function gluedTorus(): string {
+  const phi = '\\left(v-\\pi\\right)'
+  const t = '\\left(u-\\pi\\right)'
+  const radial = rollX('0.8', K1, phi)
+  const [x, y] = bend('1.6', K2, t, radial, S2)
+  return tuple(x, y, rollZ('0.8', K1, phi, S1))
+}
+
+/** 正方形の帯 → メビウスの帯（幅 v は −0.7〜0.7。曲げながら、半回転ねじる） */
+function gluedMoebius(): string {
+  const t = '\\left(u-\\pi\\right)'
+  const tw = `\\frac{s${t}}{2}`
+  const [x, y] = bend('1.5', K, t, `v\\cos${paren(tw)}`, 's')
+  return tuple(x, y, `v\\sin${paren(tw)}`)
+}
+
+/** 正方形 → 円柱 → クラインの壺（4 次元。曲げながら、管の断面を 4 つ目の座標 w の向きへ半回転） */
+function gluedKlein4(): string {
+  const phi = '\\left(v-\\pi\\right)'
+  const t = '\\left(u-\\pi\\right)'
+  const side = rollX('0.8', K1, phi)
+  const radial = rollZ('0.8', K1, phi, S1)
+  const tw = `\\frac{${S2}${t}}{2}`
+  const [z, y] = bend('1.6', K2, t, radial, S2)
+  return tuple(`${side}\\cos${paren(tw)}`, y, z, `${side}\\sin${paren(tw)}`)
+}
+
+/** 正方形 → 8 の字の管 → 8 の字型のクラインの壺（3 次元。自分と交わる） */
+function gluedKlein8(): string {
+  const phi = '\\left(v-\\pi\\right)'
+  const t = '\\left(u-\\pi\\right)'
+  // 断面: 線分（s₁ = 0）から 8 の字 (sin φ, sin 2φ)（s₁ = 1）へ
+  const p = `0.6\\left(\\left(1-${S1}\\right)${phi}+${S1}\\sin${phi}\\right)`
+  const q = `0.6\\cdot${S1}\\sin\\left(2${phi}\\right)`
+  const tw = `\\frac{${S2}${t}}{2}`
+  const radial = `${paren(p)}\\cos${paren(tw)}-${paren(q)}\\sin${paren(tw)}`
+  const up = `${paren(p)}\\sin${paren(tw)}+${paren(q)}\\cos${paren(tw)}`
+  const [x, y] = bend('1.6', K2, t, paren(radial), S2)
+  return tuple(x, y, up)
+}
+
+/** 正方形 → 球（左右の辺を貼り、上下の辺を 1 点に縮める。半径 1.5） */
+function gluedSphere(): string {
+  const phi = '\\left(u-\\pi\\right)'
+  const r = `1.5\\left(1-s+s\\sin v\\right)`
+  return tuple(rollX(r, K, phi), rollZ(r, K, phi, 's'), `1.5\\left(\\left(1-s\\right)\\left(\\frac{\\pi}{2}-v\\right)+s\\cos v\\right)`)
+}
+
+/** 平らな正方形 flat から、射影平面の模型 model へまっすぐ動かす（(1 − s)·flat + s·model） */
+function straight(flat: string[], model: string[]): string {
+  return tuple(...flat.map((f, k) => `${f === '0' ? '' : `\\left(1-s\\right)${paren(f)}+`}s${paren(model[k])}`))
+}
+
+/** 射影平面の模型（左右の辺は 1 点につぶれ、上下の辺は逆向きに貼る）: u, v は 0〜π（ボーイ曲面だけ −π/2〜π/2 で、u と v の役が逆） */
+const ROMAN = ['2\\sin\\left(2u\\right)\\sin v', '2\\sin\\left(2u\\right)\\cos v', '2\\sin^2u\\sin\\left(2v\\right)']
+const CROSS_CAP = ['\\sin^2u\\sin\\left(2v\\right)', '4\\cos u\\sin u\\cos v', '2\\cos^2u-2\\sin^2u\\cos^2v']
+const BOY_DEN = '2-\\sqrt{2}\\sin\\left(3u\\right)\\sin\\left(2v\\right)'
+const BOY = [
+  `1.2\\frac{\\sqrt{2}\\cos^2v\\cos\\left(2u\\right)+\\cos u\\sin\\left(2v\\right)}{${BOY_DEN}}`,
+  `1.2\\frac{\\sqrt{2}\\cos^2v\\sin\\left(2u\\right)-\\sin u\\sin\\left(2v\\right)}{${BOY_DEN}}`,
+  `1.2\\frac{3\\cos^2v}{${BOY_DEN}}-2.5`,
+]
+const FLAT_PI = ['1.2\\left(u-\\frac{\\pi}{2}\\right)', '1.2\\left(v-\\frac{\\pi}{2}\\right)', '0']
+const FLAT_BOY = ['1.2v', '1.2u', '0']
+
+/** 辺の貼り方の分類の行（\operatorname{surface}） */
+const surfaceRow = (word: string): SampleItem => ({ latex: `\\operatorname{surface}\\left(${word}\\right)` })
+
 export const SAMPLE_GROUPS: SampleGroup[] = [
   {
     title: '曲面・曲線',
@@ -1039,6 +1204,90 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
       },
+    ],
+  },
+  {
+    title: '位相幾何',
+    samples: [
+      {
+        label: '正方形 → 円柱 → トーラス（s で貼る。辺 a・b を同じ向きに）',
+        play: 's',
+        openFolder: true,
+        items: [
+          SLIDER_S,
+          { latex: gluedTorus(), options: surfaceStyle('#6042a6', { u: TWO_PI, v: TWO_PI }) },
+          ...edgeDiagram([{ letter: 'a' }, { letter: 'b' }, { letter: 'a' }, { letter: 'b' }]),
+          surfaceRow('aba^{-1}b^{-1}'),
+        ],
+        view: { dims: 3, half: 5 },
+      },
+      {
+        label: '正方形 → メビウスの帯（向かい合う辺を逆向きに貼る）',
+        play: 's',
+        openFolder: true,
+        items: [
+          SLIDER_S,
+          { latex: gluedMoebius(), options: surfaceStyle('#1a9ea0', { u: TWO_PI, v: ['-0.7', '0.7'] }) },
+          ...edgeDiagram([{ letter: 'a' }, {}, { letter: 'a', dir: -1 }, {}]),
+        ],
+        view: { dims: 3, half: 5 },
+      },
+      {
+        label: '正方形 → クラインの壺（4次元。b は同じ向き、a は逆向き）',
+        play: 's',
+        openFolder: true,
+        dims: 4,
+        items: [
+          SLIDER_S,
+          { latex: gluedKlein4(), options: surfaceStyle('#1a9ea0', { u: TWO_PI, v: TWO_PI }) },
+          ...edgeDiagram([{ letter: 'a' }, { letter: 'b' }, { letter: 'a', dir: -1 }, { letter: 'b' }]),
+          surfaceRow('abab^{-1}'),
+        ],
+        view: { dims: 4, rotation: { [ZW]: 0, [YZ]: 25 }, perspective: 30, half: 5 },
+      },
+      {
+        label: '正方形 → 8 の字型のクラインの壺（3次元では自分と交わる）',
+        play: 's',
+        openFolder: true,
+        items: [
+          SLIDER_S,
+          { latex: gluedKlein8(), options: surfaceStyle('#388c46', { u: TWO_PI, v: TWO_PI }) },
+          ...edgeDiagram([{ letter: 'a' }, { letter: 'b' }, { letter: 'a', dir: -1 }, { letter: 'b' }]),
+          surfaceRow('abab^{-1}'),
+        ],
+        view: { dims: 3, half: 5 },
+      },
+      {
+        label: '正方形 → 球（左右の辺を貼り、上下の辺を 1 点に縮める）',
+        play: 's',
+        openFolder: true,
+        items: [
+          SLIDER_S,
+          { latex: gluedSphere(), options: surfaceStyle('#c74440', { u: TWO_PI, v: PI_RANGE }) },
+          ...edgeDiagram([{}, { letter: 'a' }, {}, { letter: 'a' }]),
+          surfaceRow('aa^{-1}'),
+        ],
+        view: { dims: 3, half: 5 },
+      },
+      ...(
+        [
+          ['射影平面: ローマ曲面（シュタイナー）', ROMAN, FLAT_PI, { u: PI_RANGE, v: PI_RANGE }, '#2d70b3'],
+          ['射影平面: クロスキャップ', CROSS_CAP, FLAT_PI, { u: PI_RANGE, v: PI_RANGE }, '#6042a6'],
+          ['射影平面: ボーイ曲面（アペリーの式）', BOY, FLAT_BOY, { u: HALF_PI, v: HALF_PI }, '#c74440'],
+        ] as [string, string[], string[], Record<string, [string, string]>, string][]
+      ).map(([label, model, flat, ranges, color]) => ({
+        label: `${label}（左右の辺は 1 点に、上下の辺 a は逆向きに貼る）`,
+        play: 's',
+        openFolder: true,
+        items: [
+          SLIDER_S,
+          { latex: straight(flat, model), options: surfaceStyle(color, ranges) },
+          ...edgeDiagram([{ letter: 'a' }, {}, { letter: 'a', dir: -1 }, {}]),
+          surfaceRow('aa'),
+        ],
+        view: { dims: 3, half: 5 },
+      })),
+      { label: '辺の貼り方の分類 surface(aba⁻¹b⁻¹cdc⁻¹d⁻¹)（穴 2 個のトーラス）', items: [surfaceRow('aba^{-1}b^{-1}cdc^{-1}d^{-1}')] },
     ],
   },
 ]
