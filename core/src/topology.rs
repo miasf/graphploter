@@ -1,0 +1,400 @@
+//! 曲面の位相を測る（文書 1 `docs/plan-riemann-topology.md` の U0）。
+//!
+//! 曲面を三角形に分けたとき、頂点の数 $V$・辺の数 $E$・面の数 $F$ から作る $\chi = V - E + F$（オイラー標数）は、
+//! どう三角形に分けても同じ値になる。球は 2、トーラスは 0、穴が $g$ 個のドーナツは $2 - 2g$。
+//! 連結成分ごとに $\chi$・縁の輪の数・向き付け可能か・3 枚以上の三角形が使う辺の数を数える。
+//!
+//! **位相は射影する前の形で測る**（計画 2.1）。クラインの壺は 3 次元に入れると自分と交わるが、つながり方は交わりと関係ない。
+//! 媒介変数の曲面は格子のつながりで測り、溶接するのは
+//! - 向かい合う格子の辺（$u = u_0$ と $u = u_1$、$v$ も同じ）の、同じ位置か逆の位置の点が **n 次元で**一致するもの
+//! - 格子の辺が全部 1 点になる所（球の極）
+//!
+//! だけ。3 次元で重なった点を何でもつなぐと、8 の字型のクラインの壺の自分と交わる所がつながって $\chi$ が狂う。
+
+use crate::mesh::{Domain, Mesh, NdShape};
+
+/// 連結成分 1 つの数
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Component {
+    pub v: usize,
+    pub e: usize,
+    pub f: usize,
+    pub chi: i64,
+    /// 縁の輪の数
+    pub boundaries: usize,
+    pub orientable: bool,
+    /// 3 枚以上の三角形が使う辺の数
+    pub nonmanifold_edges: usize,
+    /// 縁の一部が表示範囲の箱の上にある（箱で切れた縁も縁に数える）
+    pub cut_by_box: bool,
+}
+
+impl Component {
+    /// 向き付け可能なら種数 $g = (2 - \chi - b)/2$、不可ならクロスキャップの数 $k = 2 - \chi - b$。
+    /// 3 枚以上の三角形が使う辺がある・数が合わない（負・奇数）なら None
+    pub fn genus(&self) -> Option<i64> {
+        if self.nonmanifold_edges > 0 {
+            return None;
+        }
+        let rest = 2 - self.chi - self.boundaries as i64;
+        if self.orientable {
+            (rest >= 0 && rest % 2 == 0).then_some(rest / 2)
+        } else {
+            (rest >= 1).then_some(rest)
+        }
+    }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Topology {
+    pub components: Vec<Component>,
+}
+
+impl Topology {
+    /// 画面に渡す並び: 成分ごとに `[V, E, F, χ, 縁, 向き付け可能 (0/1), 非多様体の辺, 箱で切れた (0/1)]` の 8 個ずつ
+    pub fn flatten(&self) -> Vec<f64> {
+        self.components
+            .iter()
+            .flat_map(|c| {
+                [c.v as f64, c.e as f64, c.f as f64, c.chi as f64, c.boundaries as f64, f64::from(u8::from(c.orientable)), c.nonmanifold_edges as f64, f64::from(u8::from(c.cut_by_box))]
+            })
+            .collect()
+    }
+}
+
+/// 頂点の代表（union-find）
+struct Dsu(Vec<u32>);
+
+impl Dsu {
+    fn new(n: usize) -> Self {
+        Self((0..n as u32).collect())
+    }
+    fn find(&mut self, mut a: u32) -> u32 {
+        while self.0[a as usize] != a {
+            let p = self.0[self.0[a as usize] as usize];
+            self.0[a as usize] = p;
+            a = p;
+        }
+        a
+    }
+    fn union(&mut self, a: u32, b: u32) {
+        let (a, b) = (self.find(a), self.find(b));
+        if a != b {
+            self.0[a.max(b) as usize] = a.min(b);
+        }
+    }
+}
+
+fn dist2(points: &[f64], dims: usize, a: u32, b: u32) -> f64 {
+    let (a, b) = (a as usize * dims, b as usize * dims);
+    (0..dims).map(|k| (points[a + k] - points[b + k]).powi(2)).sum()
+}
+
+/// 三角形の一覧（頂点は n 次元。`dims` 個ずつ）の位相を測る。`seams` は溶接してよい頂点の組の候補で、
+/// n 次元の距離が `tol` 未満のものだけ溶接する。`on_box` は頂点が表示範囲の箱の面の上にあるか（縁が箱で切れたかを見る）
+pub fn measure(points: &[f64], dims: usize, tris: &[u32], seams: &[(u32, u32)], tol: f64, on_box: &dyn Fn(u32) -> bool) -> Topology {
+    let count = points.len().checked_div(dims).unwrap_or(0);
+    let mut dsu = Dsu::new(count);
+    for &(a, b) in seams {
+        if dist2(points, dims, a, b) < tol * tol {
+            dsu.union(a, b);
+        }
+    }
+    // 三角形を代表の番号にし、つぶれた三角形を捨てる
+    let mut faces: Vec<[u32; 3]> = Vec::with_capacity(tris.len() / 3);
+    for t in tris.chunks_exact(3) {
+        let f = [dsu.find(t[0]), dsu.find(t[1]), dsu.find(t[2])];
+        if f[0] != f[1] && f[1] != f[2] && f[0] != f[2] {
+            faces.push(f);
+        }
+    }
+    // 重複した三角形を捨てる（いちばん小さい頂点ごとの組に分けて、組の中で比べる。全体を並べ替えるより速い）
+    let sorted = |f: &[u32; 3]| {
+        let mut s = *f;
+        s.sort_unstable();
+        s
+    };
+    let by_min = buckets(count, faces.iter().map(|f| sorted(f)[0]));
+    let mut keep = vec![true; faces.len()];
+    for list in by_min.lists() {
+        if list.len() < 2 {
+            continue;
+        }
+        let mut ks: Vec<([u32; 3], u32)> = list.iter().map(|&k| (sorted(&faces[k as usize]), k)).collect();
+        ks.sort_unstable();
+        for w in ks.windows(2) {
+            if w[0].0 == w[1].0 {
+                keep[w[1].1 as usize] = false;
+            }
+        }
+    }
+    let faces: Vec<[u32; 3]> = faces.into_iter().zip(&keep).filter(|(_, k)| **k).map(|(f, _)| f).collect();
+    // 辺の表: 小さい番号の頂点ごとの組に、(大きい番号, 三角形, 向き)。向きは三角形の中で a → b が小 → 大なら +1
+    let half_edges = |f: &[u32; 3]| [(f[0], f[1]), (f[1], f[2]), (f[2], f[0])];
+    let by_lo = buckets(count, faces.iter().flat_map(|f| half_edges(f).map(|(a, b)| a.min(b))));
+    let mut slots: Vec<(u32, u32, i8)> = vec![(0, 0, 0); faces.len() * 3];
+    {
+        let mut fill = by_lo.start.clone();
+        for (k, f) in faces.iter().enumerate() {
+            for (a, b) in half_edges(f) {
+                let (lo, hi, dir) = if a < b { (a, b, 1) } else { (b, a, -1) };
+                slots[fill[lo as usize] as usize] = (hi, k as u32, dir);
+                fill[lo as usize] += 1;
+            }
+        }
+    }
+    // 三角形どうしを辺で union-find（連結成分）。辺ごとに使う三角形の数で、縁・内側・非多様体に分ける
+    let mut comp = Dsu::new(faces.len());
+    // (lo, hi, 最初の三角形, 使う数, 2 枚なら向きが合うための符号の積と 2 枚目)
+    let mut edge_list: Vec<(u32, u32, u32, u32, i8, u32)> = Vec::with_capacity(faces.len() * 3 / 2 + 1);
+    for lo in 0..count {
+        let (s0, s1) = (by_lo.start[lo] as usize, by_lo.start[lo + 1] as usize);
+        let group = &mut slots[s0..s1];
+        group.sort_unstable_by_key(|e| e.0);
+        let mut k = 0;
+        while k < group.len() {
+            let mut j = k + 1;
+            while j < group.len() && group[j].0 == group[k].0 {
+                comp.union(group[k].1, group[j].1);
+                j += 1;
+            }
+            // 向きがそろうのは、共有する辺を逆向きに使うとき: s_a · d_a = −s_b · d_b → s_b = −s_a · d_a · d_b
+            let (rel, second) = if j - k == 2 { (-(group[k].2 * group[k + 1].2), group[k + 1].1) } else { (0, 0) };
+            edge_list.push((lo as u32, group[k].0, group[k].1, (j - k) as u32, rel, second));
+            k = j;
+        }
+    }
+    // 成分の番号
+    let mut index_of_root = vec![u32::MAX; faces.len()];
+    let mut n_comp = 0;
+    let face_comp: Vec<usize> = (0..faces.len() as u32)
+        .map(|k| {
+            let r = comp.find(k) as usize;
+            if index_of_root[r] == u32::MAX {
+                index_of_root[r] = n_comp;
+                n_comp += 1;
+            }
+            index_of_root[r] as usize
+        })
+        .collect();
+    let mut out = vec![Component { v: 0, e: 0, f: 0, chi: 0, boundaries: 0, orientable: true, nonmanifold_edges: 0, cut_by_box: false }; n_comp as usize];
+    for &c in &face_comp {
+        out[c].f += 1;
+    }
+    // 頂点（成分ごとに、使われた代表の頂点）。頂点だけで接する 2 つの成分は、その頂点をそれぞれに数える
+    let mut last = vec![usize::MAX; count];
+    let mut extra: Vec<(usize, u32)> = Vec::new();
+    for (k, f) in faces.iter().enumerate() {
+        let c = face_comp[k];
+        for &v in f {
+            match last[v as usize] {
+                l if l == c => {}
+                usize::MAX => {
+                    last[v as usize] = c;
+                    out[c].v += 1;
+                }
+                _ => extra.push((c, v)),
+            }
+        }
+    }
+    extra.sort_unstable();
+    extra.dedup();
+    for &(c, v) in &extra {
+        if last[v as usize] != c {
+            out[c].v += 1;
+        }
+    }
+    // 辺・縁・非多様体の辺。向きの隣の表（三角形ごとに 3 つまで）
+    let mut adj: Vec<[(u32, i8); 3]> = vec![[(u32::MAX, 0); 3]; faces.len()];
+    let mut push_adj = |t: u32, u: u32, rel: i8| {
+        if let Some(slot) = adj[t as usize].iter_mut().find(|s| s.0 == u32::MAX) {
+            *slot = (u, rel);
+        }
+    };
+    let mut boundary_edges: Vec<(u32, u32, usize)> = Vec::new();
+    for &(lo, hi, first, uses, rel, second) in &edge_list {
+        let c = face_comp[first as usize];
+        out[c].e += 1;
+        match uses {
+            1 => boundary_edges.push((lo, hi, c)),
+            2 => {
+                push_adj(first, second, rel);
+                push_adj(second, first, rel);
+            }
+            _ => out[c].nonmanifold_edges += 1,
+        }
+    }
+    let mut sign = vec![0i8; faces.len()];
+    let mut stack = Vec::new();
+    for s0 in 0..faces.len() {
+        if sign[s0] != 0 {
+            continue;
+        }
+        sign[s0] = 1;
+        stack.push(s0);
+        while let Some(t) = stack.pop() {
+            for &(u, rel) in &adj[t] {
+                if u == u32::MAX {
+                    continue;
+                }
+                let want = sign[t] * rel;
+                if sign[u as usize] == 0 {
+                    sign[u as usize] = want;
+                    stack.push(u as usize);
+                } else if sign[u as usize] != want {
+                    out[face_comp[t]].orientable = false;
+                }
+            }
+        }
+    }
+    // 縁の輪: 縁の辺だけのグラフの連結成分
+    let mut ring = Dsu::new(count);
+    for &(a, b, _) in &boundary_edges {
+        ring.union(a, b);
+    }
+    let mut counted = vec![false; count];
+    for &(a, b, c) in &boundary_edges {
+        let r = ring.find(a) as usize;
+        if !counted[r] {
+            counted[r] = true;
+            out[c].boundaries += 1;
+        }
+        if on_box(a) && on_box(b) {
+            out[c].cut_by_box = true;
+        }
+    }
+    for c in &mut out {
+        c.chi = c.v as i64 - c.e as i64 + c.f as i64;
+    }
+    Topology { components: out }
+}
+
+/// 番号（0〜n−1）ごとの組（CSR）。`start[k]..start[k+1]` が番号 k の組の、並べた中の範囲
+struct Buckets {
+    start: Vec<u32>,
+    items: Vec<u32>,
+}
+
+impl Buckets {
+    fn lists(&self) -> impl Iterator<Item = &[u32]> {
+        self.start.windows(2).map(|w| &self.items[w[0] as usize..w[1] as usize])
+    }
+}
+
+/// 要素 i の番号が keys の i 番目のとき、番号ごとの組
+fn buckets(n: usize, keys: impl Iterator<Item = u32> + Clone) -> Buckets {
+    let mut start = vec![0u32; n + 1];
+    for k in keys.clone() {
+        start[k as usize + 1] += 1;
+    }
+    for k in 0..n {
+        start[k + 1] += start[k];
+    }
+    let mut fill = start.clone();
+    let mut items = vec![0u32; start[n] as usize];
+    for (i, k) in keys.enumerate() {
+        items[fill[k as usize] as usize] = i as u32;
+        fill[k as usize] += 1;
+    }
+    Buckets { start, items }
+}
+
+/// 頂点が表示範囲の箱の面の上か外にあるか（3 次元の座標。箱の幅の 10⁻⁴ まで）。
+/// 陰関数のメッシュは箱より少し広く作って描画側で切るので、箱で切れた縁は箱の少し外にある
+fn on_box_face(p: [f64; 3], dom: Domain) -> bool {
+    (0..3).any(|a| {
+        let eps = 1e-4 * (dom.hi[a] - dom.lo[a]);
+        p[a] <= dom.lo[a] + eps || p[a] >= dom.hi[a] - eps
+    })
+}
+
+/// 媒介変数の曲面（[`NdShape`]）の位相。立体（媒介変数 3 つ）・曲線は None。
+/// 細かくした曲面（[`NdShape::tris`]）も、一様な格子（曲面ごとに m × m 個の点。必ず先頭に並んでいる）で測る。
+/// 細かくした三角形は向かい合う辺で点の位置がそろわない（片側だけ細かくする）ので、継ぎ目を溶接できないため
+pub fn measure_shape(shape: &NdShape) -> Option<Topology> {
+    let (m, _) = shape.grid.as_ref()?;
+    let m = *m;
+    if shape.solid || m < 2 {
+        return None;
+    }
+    let d = shape.dims;
+    let count = shape.points.len() / d;
+    let base = shape.tris.as_ref().map_or(count, |(b, _)| *b);
+    let blocks = base / (m * m);
+    let finite = |k: u32| shape.points[k as usize * d..(k as usize + 1) * d].iter().all(|v| v.is_finite());
+    // 一様な格子の三角形（射影の前の点の番号）。定義されない点を使う三角形は捨てる
+    let mut tris = Vec::with_capacity(blocks * (m - 1) * (m - 1) * 6);
+    for b in 0..blocks {
+        let at = |j: usize, i: usize| (b * m * m + j * m + i) as u32;
+        for j in 0..m - 1 {
+            for i in 0..m - 1 {
+                let (a, bb, c, e) = (at(j, i), at(j, i + 1), at(j + 1, i), at(j + 1, i + 1));
+                for t in [[a, bb, e], [a, e, c]] {
+                    if t.iter().all(|&k| finite(k)) {
+                        tris.extend_from_slice(&t);
+                    }
+                }
+            }
+        }
+    }
+    // 点の大きさの目安（溶接の許し: n 次元の箱の対角線の 10⁻⁶）
+    let mut lo = vec![f64::INFINITY; d];
+    let mut hi = vec![f64::NEG_INFINITY; d];
+    for p in shape.points[..base * d].chunks_exact(d).filter(|p| p.iter().all(|v| v.is_finite())) {
+        for k in 0..d {
+            lo[k] = lo[k].min(p[k]);
+            hi[k] = hi[k].max(p[k]);
+        }
+    }
+    let diag = (0..d).map(|k| (hi[k] - lo[k]).powi(2)).sum::<f64>().sqrt();
+    if !diag.is_finite() || diag == 0.0 {
+        return None;
+    }
+    let tol = 1e-6 * diag;
+    let points = &shape.points[..base * d];
+    let mut seams = Vec::new();
+    for b in 0..blocks {
+        let at = |j: usize, i: usize| (b * m * m + j * m + i) as u32;
+        // 格子の 4 つの辺（u 最小・u 最大・v 最小・v 最大）の点の並び
+        let sides: [Vec<u32>; 4] = [
+            (0..m).map(|j| at(j, 0)).collect(),
+            (0..m).map(|j| at(j, m - 1)).collect(),
+            (0..m).map(|i| at(0, i)).collect(),
+            (0..m).map(|i| at(m - 1, i)).collect(),
+        ];
+        // (1) 向かい合う辺の、同じ位置か逆の位置の点（n 次元で一致するものだけ、measure が溶接する）
+        for (x, y) in [(&sides[0], &sides[1]), (&sides[2], &sides[3])] {
+            for k in 0..m {
+                seams.push((x[k], y[k]));
+                seams.push((x[k], y[m - 1 - k]));
+            }
+        }
+        // (2) 全部が 1 点に集まる辺（球の極）
+        for side in &sides {
+            if side.iter().all(|&p| finite(p) && finite(side[0]) && dist2(points, d, side[0], p) < tol * tol) {
+                seams.extend(side.iter().skip(1).map(|&p| (side[0], p)));
+            }
+        }
+    }
+    // 媒介変数の曲面は表示範囲の箱で切っていない（切るのは描画側）ので、箱で切れた縁は無い
+    Some(measure(points, d, &tris, &seams, tol, &|_| false))
+}
+
+/// 陰関数のメッシュ（頂点を共有している）の位相。表示範囲の箱の上にある縁は「箱で切れた」とする
+pub fn measure_mesh(mesh: &Mesh, dom: Domain) -> Topology {
+    let points: Vec<f64> = mesh.positions.iter().map(|&v| f64::from(v)).collect();
+    let on_box = |k: u32| {
+        let p = &points[k as usize * 3..k as usize * 3 + 3];
+        on_box_face([p[0], p[1], p[2]], dom)
+    };
+    // 陰関数のメッシュは頂点を共有しているが、部品の継ぎ目で同じ位置の頂点が 2 つある所は溶接する（位置が完全に同じものだけ）
+    let seams = exact_duplicates(&mesh.positions);
+    measure(&points, 3, &mesh.indices, &seams, 1e-30, &on_box)
+}
+
+/// 位置がビットまで同じ頂点の組
+fn exact_duplicates(positions: &[f32]) -> Vec<(u32, u32)> {
+    let mut keys: Vec<([u32; 3], u32)> = positions.chunks_exact(3).enumerate().map(|(k, p)| ([p[0].to_bits(), p[1].to_bits(), p[2].to_bits()], k as u32)).collect();
+    keys.sort_unstable();
+    keys.windows(2).filter(|w| w[0].0 == w[1].0).map(|w| (w[0].1, w[1].1)).collect()
+}

@@ -44,6 +44,10 @@ export interface SavedItem {
   edges?: boolean
   /** 曲率の色分け（古い保存データには無い。無ければしない） */
   curvature?: 'gauss' | 'mean'
+  /** 曲面の位相を調べるか（文書 1 の U0。古い保存データには無い。無ければ調べない） */
+  topology?: boolean
+  /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
+  weierstrassPolar?: boolean
   /** 曲面の上の測地線の欄（LaTeX。古い保存データには無い。無ければ描かない） */
   geodesic?: { start: string[]; theta: string; length: string }
   /** 描画の方法（古い保存データには無い。無ければ自動） */

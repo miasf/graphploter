@@ -15,7 +15,7 @@
 
 | ステップ | 状態 | メモ（計画との違い） |
 |---|---|---|
-| （まだ無い） | | |
+| V0 | 済み（2026-12-01） | `core/src/value.rs`（`Approx`・`Shown`・`Shape`・`Values`・`of_exprs`・`real`・`flatten`・`remember`・`take`）、`equation.rs` の `compile_with` の最後（`= ` の無い 1 つの式を覚える）、`expand.rs` の `NUMERIC`・`numeric_used`・`mark_numeric`（定積分・極限・∞ までの和で立てる）、`diff.rs` の `numeric_partial`（表の無い関数の差分の導関数で立てる）、`lib.rs` の `MeshResult::values`（2.5 の並び。射影し直す `Shape` にも持たせた）、`core/tests/values.rs`（10 個）。計画との違い: (1) 式を覚えるのは `compile_chains` ではなく `compile_with` の最後（`compile_chains` は集合・∃・ker などの中からも呼ばれ、内部の式を拾ってしまうため）。`±` の行は 2 つの値のリスト、定義の行（`v = (1, 2)` など）は値を出さない。(2) 定数かどうかは「範囲で重ねるパラメータを除いたパラメータだけでコンパイルできるか」で決める（座標・媒介変数の名前の一覧は見ない）。(3) `10^(-50)` は、整数乗が `powi`（2 乗の繰り返し）なので相対 $5 \times 10^{-15}$ ずれる（計画の $10^{-15}$ に届かない）。計算の道は描画の速さとビットの一致に関わるので変えず、テストは $10^{-14}$ にした。(4) 組のリスト `[(1,2),(3,4)]` だけの行は今は描けない（誤り）ので、テストは組の中のリスト `([1,2], 3)` で確かめた。(5) 常微分方程式の解を定数の式で使う道が今は無いので、常微分方程式では印を立てない。(6) 画面（`plot.worker.ts`・`types.ts` の `ShownValue`）は V1 でつなぐ |
 
 ## 1. 調べた結果（2026-11-25）
 
@@ -35,7 +35,7 @@
 | 点での値 | `@at(式, x, a, y, b)`（`expand.rs` 1416 行。LaTeX は `\left.式\right|_{x=a}`） | W0 の $D_{\mathbf u} f(a, b)$ |
 | ベクトルの名前 | `\mathbf{u}`・`\vec{u}` → `{vec_u}`（`latex.ts` 865 行あたり） | W0 の向き |
 | ⚙ の項目を足す道（手本は曲率の色分け N2） | `types.ts` のビットの定数 → `plot.worker.ts` 137 行の `req.flags & (…)`（キャッシュの鍵）→ `lib.rs` の `plot` の中、`build` の直後 → `MeshResult` のフィールドと getter → `ExpressionItem.svelte` | W2 |
-| 使っているビット | `flags` のビット 0〜7 が使用中、8（256）・9（512）は文書 1 が予約 | この文書は **10（1024）** を W2 に使う |
+| 使っているビット | `flags` のビット 0〜9 が使用中（8・9 は `PLOT_PREVIEW`・`PLOT_VALUE_COLOR`）、13（8192）・14（16384）は文書 1 | この文書は **10（1024）** を W2 に使う |
 
 ### 1.2 計算エンジンで確かめた今の動き
 
@@ -856,7 +856,7 @@ V は全部の土台（値の書式は W・X のパネルでも使う）。X2・
 | `plan-locus-complex-integral.md` の Z（複素積分・留数） | 留数・積分の値の表示に V（複素数の書式）を使う |
 | `plan-stage2b-integrals.md`（広義積分）・`core/tests/improper.rs` | X3 は `eval_constant` の誤りを変えず、1 行だけの式の `plot` の道で判定を足す |
 | `core/src/limit.rs`（1 変数の極限・ε–δ） | W1・X0〜X7 の 1 本ずつの経路の計算。X2 で `growing` の対数の発散の条件を見直す |
-| 文書 1（`plan-riemann-topology.md`） | ビット 256・512 は文書 1、1024 はこの文書（W2） |
+| 文書 1（`plan-riemann-topology.md`） | ビット 8192・16384 は文書 1（計画では 256・512 だったが使用中だった）、1024 はこの文書（W2） |
 | 文書 5 の N10（特殊関数の精度の検証） | V で 10 桁を出すので、特殊関数の誤差が見えやすくなる。N10 の表で、10 桁を信じてよい関数を確かめる |
 | 文書 4（等角写像など） | 関係なし |
 | `plan-math-notation.md` の M3（記号微分） | X7 の $\lim_{h\to0}\frac{f(x+h)-f(x)}{h}$ を、記号微分の $f'$ と比べるテストに使う |

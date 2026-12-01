@@ -92,6 +92,7 @@ const cases: [string, string][] = [
   // 図形の関数と、3 つの点の角（軌跡の L1・L3）
   ['M=\\operatorname{mid}\\left(A,P\\right)', 'M= @mid (A,P)'],
   ['\\operatorname{apollonius}\\left(5\\right)', '@apollonius (5)'],
+  ['\\operatorname{weierstrass}\\left(1,z\\right)', '@weierstrass (1,z)'],
   ['H=\\operatorname{foot}\\left(P,A,B\\right)+\\operatorname{rotate}\\left(P,A,\\theta\\right)', 'H= @foot (P,A,B)+ @rotate (P,A, theta )'],
   ['\\left\\{P\\mid\\left|P-A\\right|=2\\left|P-B\\right|\\right\\}', '⦃P∣abs(P-A)=2 abs(P-B)⦄'],
   ['\\left\\{P\\mid\\angle APB=\\frac{\\pi}{2}\\right\\}', '⦃P∣@angle(A,P,B) =((pi)/(2))⦄'],

@@ -20,6 +20,7 @@
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { gpuByDefault } from './renderMode'
+  import { topologyText } from './topologyText'
   import { SIGNED_STOPS } from './surfaceMaterial'
 
   interface Props {
@@ -89,6 +90,10 @@
     onCurvature?: (mode: CurvatureMode | undefined) => void
     /** 測地線の欄を変えたとき（計画 N3。undefined は描かない） */
     onGeodesic?: (g: PlotItem['geodesic']) => void
+    /** 位相を調べる・やめるとき（文書 1 の U0） */
+    onTopology?: (on: boolean) => void
+    /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
+    onWeierstrassPolar?: (on: boolean) => void
     /** 次元を n にする（「次元を 5 にする」ボタン・成分を足したとき） */
     onSetDims: (n: number) => void
     onLineWidth: (width: number) => void
@@ -198,6 +203,8 @@
     onRender,
     onCurvature,
     onGeodesic,
+    onTopology,
+    onWeierstrassPolar,
     onSetDims,
     onLineWidth,
     onRange,
@@ -1167,6 +1174,12 @@
       </p>
     {/if}
 
+    {#if item.topology && item.topologyAvailable && item.topologyResult && !item.error}
+      <p class="info topology" aria-label="位相">
+        {#each topologyText(item.topologyResult) as line, k (k)}<span>{line}</span>{/each}
+      </p>
+    {/if}
+
     {#if item.exact && !item.error && !item.param}
       <ExactValue exact={item.exact} {onAddRow} />
     {/if}
@@ -1359,6 +1372,25 @@
                   赤は H &gt; 0、青は H &lt; 0、白は H = 0（極小曲面）。陰関数は F &lt; 0 の側へ曲がると正、z = f(x, y) は下に凸で正、媒介変数の曲面は法線 r_u × r_v の向きで符号が決まります。
                 {/if}
                 色の範囲は |値| の 95 % が入る ±q（説明の欄に出ます）。曲率の色分けをしている式はメッシュで描きます
+              </p>
+            {/if}
+          {/if}
+          {#if onWeierstrassPolar && /^極小曲面/.test(item.kind ?? '')}
+            <label class="check">
+              <input type="checkbox" checked={item.weierstrassPolar ?? false} onchange={(e) => onWeierstrassPolar(e.currentTarget.checked)} />
+              極の格子 z = u·e^(iv)（u は半径・v は角度。カテノイド・ヘリコイドのように原点に極があるとき）
+            </label>
+          {/if}
+          {#if onTopology && !flatView && (item.topologyAvailable || item.topology)}
+            <label class="check">
+              <input type="checkbox" checked={item.topology ?? false} onchange={(e) => onTopology(e.currentTarget.checked)} />
+              位相を調べる（χ・穴の数・向き付け・縁）
+            </label>
+            {#if item.topology}
+              <p class="hint">
+                χ = 頂点 − 辺 + 面 は、曲面をどう三角形に分けても同じ数（球は 2、ドーナツは 0、穴が g 個なら 2 − 2g）。
+                「向き付け可能」は表と裏の区別があること（メビウスの帯・クラインの壺には無い）。「縁」は面の端の輪。
+                媒介変数の曲面は 3 次元に入れる前の形で数えるので、自分と交わって見えても数は変わりません
               </p>
             {/if}
           {/if}
@@ -1881,6 +1913,9 @@
   .info {
     color: var(--muted);
     font-variant-numeric: tabular-nums; /* 数字の幅をそろえる（三角形の数が変わっても幅が揺れない） */
+  }
+  .topology span {
+    display: block;
   }
   .ms {
     display: inline-block;

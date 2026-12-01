@@ -325,6 +325,14 @@ export interface PlotItem extends PlotStyle {
   curvature?: CurvatureMode
   /** 最後の結果で、曲率の色分けを使える図形だったか（計算エンジンが返したもの。保存しない） */
   curvatureAvailable?: boolean
+  /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0・D10。無ければ長方形 z = u + iv） */
+  weierstrassPolar?: boolean
+  /** 曲面の位相（χ・縁・向き付け）を調べるか（文書 1 の U0。無ければ調べない） */
+  topology?: boolean
+  /** 最後の結果で、位相を調べられる図形だったか（保存しない） */
+  topologyAvailable?: boolean
+  /** 最後に調べた位相（連結成分ごとの数。[[`topologyText`]] で文にする。保存しない） */
+  topologyResult?: TopologyComponent[]
   /**
    * 曲面の上の測地線（計画 N3。無ければ描かない）。start は始点の座標の欄（geodesicVars の順）、theta は向き、length は弧長（どれも LaTeX。
    * 空欄は既定の値。リスト [a, b] なら何本も描く）
@@ -600,6 +608,10 @@ export interface MeshData {
   diverging?: boolean
   /** 曲率の色分けを使える図形か（式の ⚙ に選ぶ欄を出す） */
   curvatureAvailable?: boolean
+  /** 位相を調べられる図形か（式の ⚙ に「位相を調べる」を出す。文書 1 の U0） */
+  topologyAvailable?: boolean
+  /** 調べた位相（PLOT_TOPOLOGY を付けたときだけ） */
+  topology?: TopologyComponent[]
   /** 測地線の線（点の列、切れ目は NaN。計画 N3）。式の色を暗くした色で描く */
   geodesic?: Float32Array
   /** 測地線の始点の欄の名前（使えない図形なら省略） */
@@ -665,6 +677,8 @@ export interface PlotRequest {
   odeStart?: { src: string; legacy: boolean }
   /** 測地線の欄（計算エンジン用の式を改行でつないだもの。空の文字列なら描かない。計画 N3） */
   geodesic?: string
+  /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0。無ければ長方形 z = u + iv） */
+  weierstrassPolar?: boolean
   /**
    * 座標系（計算エンジン用の式。無ければ直交座標）。map は組 (X, Y, Z) の式、ranges は作る範囲 [最小, 最大] × 3（式）、
    * names は座標の名前 3 つ（カンマ区切り。r,theta,phi など。空なら x, y, z だけ）。
@@ -727,6 +741,22 @@ export const PLOT_CURVATURE_MEAN = 128
 export const PLOT_PREVIEW = 256
 /** ビット 9: 像集合 {(x, y, z, f) | 条件} の最後の成分 f を、座標ではなく点の色の値にする（積分の図: 曲面・曲線の上の値の色） */
 export const PLOT_VALUE_COLOR = 512
+/** ビット 13: 曲面の位相（χ・縁・向き付け）を調べる（文書 1 の U0。計画のビット 8・9 は、計画を書く前から PLOT_PREVIEW・PLOT_VALUE_COLOR が使っていた） */
+export const PLOT_TOPOLOGY = 8192
+/** 曲面の連結成分 1 つの位相（計算エンジンの MeshResult.topology の 8 個ずつ） */
+export interface TopologyComponent {
+  v: number
+  e: number
+  f: number
+  chi: number
+  /** 縁の輪の数 */
+  boundaries: number
+  orientable: boolean
+  /** 3 枚以上の三角形が使う辺の数 */
+  nonmanifold: number
+  /** 縁の一部が表示範囲の箱で切れた所 */
+  cutByBox: boolean
+}
 /** 曲率の色分け: gauss はガウス曲率 K、mean は平均曲率 H */
 export type CurvatureMode = 'gauss' | 'mean'
 /** 曲率の色分けのビット（無ければ 0） */

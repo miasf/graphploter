@@ -377,6 +377,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "crit" | "cobweb" | "orbit" | "orbitpoints" | "recurrence" | "bifurcation" => OpKind::Func,
         // アポロニウスのガスケット @apollonius(n)・@apollonius(k₁, k₂, k₃, n)（1 行にそれだけ。文書 3 の Y2）
         "apollonius" => OpKind::Func,
+        // 極小曲面 @weierstrass(f, g)（1 行にそれだけ。文書 4 の J0）
+        "weierstrass" => OpKind::Func,
         // 点での値 @at(式, x, a, y, b, …)
         "at" | "evaldiff" => OpKind::Func,
         // ベクトル場の演算子: 勾配・発散・回転・ラプラシアン（直後の項に掛かる）

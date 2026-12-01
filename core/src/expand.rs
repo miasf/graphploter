@@ -746,6 +746,8 @@ thread_local! {
     static PARAM_RANGES: RefCell<Vec<(String, f64, f64)>> = const { RefCell::new(Vec::new()) };
     /// 近似を使った（範囲の形にならない条件で切り取った領域の積分）。画面の説明に「（積分は近似）」と出す
     static APPROX: RefCell<bool> = const { RefCell::new(false) };
+    /// 数値の手続き（定積分・極限・∞ までの和・表の無い関数の差分の導関数）を通ったか。値の表示で「≈」にする（文書 2 の V0）
+    static NUMERIC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 展開の途中で値を使ったパラメータ（Σ の範囲の N など。展開した式には残らないので、別に覚えておく）
     static USED_PARAMS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 直前にコンパイルした行が定義の行なら、その名前と、描いたものの説明（`y = f(x)` など。描かないなら None）
@@ -894,6 +896,7 @@ pub fn install(defs: Defs) -> Installed {
     USED.with(|u| u.borrow_mut().clear());
     USED_PARAMS.with(|u| u.borrow_mut().clear());
     APPROX.with(|a| *a.borrow_mut() = false);
+    NUMERIC.with(|n| n.set(false));
     NOTES.with(|n| n.borrow_mut().clear());
     EXCLUDED.with(|n| n.borrow_mut().clear());
     PARAM_RANGES.with(|r| r.borrow_mut().clear());
@@ -988,6 +991,16 @@ pub fn used() -> Vec<String> {
 /// 近似を使ったか（[`install`] の後。範囲の形にならない条件で切り取った領域の積分）
 pub fn approximate() -> bool {
     APPROX.with(|a| *a.borrow())
+}
+
+/// 数値の手続きを通ったか（[`install`] の後。文書 2 の V0）
+pub fn numeric_used() -> bool {
+    NUMERIC.with(|n| n.get())
+}
+
+/// 数値の手続きを通った印を立てる（定積分・極限・∞ までの和・差分の導関数）
+pub(crate) fn mark_numeric() {
+    NUMERIC.with(|n| n.set(true));
 }
 
 /// 展開の途中で値を使ったパラメータ（[`install`] の後。Σ の範囲など、展開した式に残らないもの）
@@ -2086,6 +2099,7 @@ impl<'a> Expander<'a> {
         graph: bool,
     ) -> Result<(Option<crate::limit::Graph>, crate::limit::Report), String> {
         use crate::{eval::Program, limit::{self, Graph}};
+        mark_numeric();
         let (target, side) = match args {
             [target] => (target, 0),
             [target, Expr::Num(1.0)] => (target, 1),
@@ -2220,6 +2234,7 @@ impl<'a> Expander<'a> {
             return self.indefinite(var, body);
         }
         let [lo, hi] = args else { return Err("積分の範囲を書いてください（∫_0^1 の形）".into()) };
+        mark_numeric();
         if self.probing_limit
             && (uses_internal_var(lo, None) || uses_internal_var(hi, None) || uses_internal_var(body, Some(var)))
         {
@@ -4115,6 +4130,7 @@ impl<'a> Expander<'a> {
                 }
             }
         });
+        mark_numeric();
         sum_to_infinity(&f, a)
     }
 
