@@ -348,6 +348,8 @@ export interface PlotItem extends PlotStyle {
   /** 最後に描けたときのグラフの種類（例: "z = f(x, y)", "陰関数"） */
   kind?: string
   limit?: LimitResult
+  /** 定数の式の値（計算エンジンが f64 で返したもの。文書 2 の V1。保存しない） */
+  value?: ShownValue
   /** スライダーの値の条件の行（ab > 1 のような、パラメータだけの不等式）なら true。図形は描かない。保存しない */
   condition?: boolean
   /** 座標系の番号（CoordSystem.id。無ければ直交座標） */
@@ -805,6 +807,8 @@ export type PlotResponse =
       mesh: MeshData
       kind: string
       limit?: LimitResult
+      /** 定数の式の値（座標・媒介変数を使う式では無い） */
+      value?: ShownValue
       ms: number
       usedParams: string[]
       /** この式が使った定義（関数）の名前 */
@@ -830,6 +834,19 @@ export type PlotResponse =
       cost: Cost
     }
   | { requestId: number; ok: false; error: string }
+
+/** 定数の式の値（計算エンジンの `MeshResult::values()` を読んだもの。書式は valueText.ts） */
+export interface ShownValue {
+  shape: 'scalar' | 'tuple' | 'list' | 'listOfTuples'
+  /** scalar: [[v]]、tuple: [[v1, v2, …]]、list: [[v1], [v2], …]、listOfTuples: [[a1, b1], …]（先頭 64 個まで） */
+  items: { re: number; im: number }[][]
+  /** リストの全部の個数 */
+  total: number
+  /** 積分・極限・∞ の和などの数値の手続きを通ったか（「≈」にする） */
+  numeric: boolean
+  /** 将来の厳密値（LaTeX）。今は使わない */
+  exact?: string[][]
+}
 
 export type LimitBehavior =
   | { kind: 'finite' | 'infinite'; value: number }
