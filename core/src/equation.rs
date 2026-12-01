@@ -693,6 +693,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
             "@orbit" | "@orbitpoints" => return orbit_line(source, params),
             "@recurrence" => return recurrence_line(source, params),
             "@bifurcation" => return bifurcation_line(source, params),
+            "@apollonius" => return apollonius_line(source, params),
             _ => {}
         }
     }
@@ -2045,6 +2046,39 @@ fn cobweb_line(source: &str, params: &Params) -> Result<Plot, String> {
     let line = points.len() > 1;
     crate::expand::set_kind(format!("数列の階段図（{} 回の反復）", terms.len() - 1));
     Ok(Plot::Points { points, line, sequence: None })
+}
+
+/// アポロニウスのガスケット `@apollonius(n)`（外の円の曲率 −1、中の円 2, 2, 3）・`@apollonius(k₁, k₂, k₃, n)`（文書 3 の Y2）。
+/// 円の線を点の列（円ごとに NaN で区切る）で描く。外の円の半径の 10⁻⁴ より小さい円は入れない
+fn apollonius_line(source: &str, params: &Params) -> Result<Plot, String> {
+    let usage = "アポロニウスのガスケットは apollonius(n) か apollonius(k₁, k₂, k₃, n)（k₁ は外の円の曲率で負、n は深さ）の形で書いてください";
+    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(usage.into()) };
+    if op != "apollonius" {
+        return Err(usage.into());
+    }
+    let value = |e: &Expr| -> Result<f64, String> {
+        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| usage.to_string())?;
+        let mut o = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut o);
+        if o[0].im != 0.0 || !o[0].re.is_finite() {
+            return Err(usage.into());
+        }
+        Ok(o[0].re)
+    };
+    let vals = args.iter().map(value).collect::<Result<Vec<_>, _>>()?;
+    let (k, n) = match vals.as_slice() {
+        [n] => ([-1.0, 2.0, 2.0], *n),
+        [k1, k2, k3, n] => ([*k1, *k2, *k3], *n),
+        _ => return Err(usage.into()),
+    };
+    if n < 0.0 || n.fract() != 0.0 || n > 20.0 {
+        return Err("apollonius の深さ n は 0〜20 の整数にしてください".into());
+    }
+    let outer = -1.0 / k[0];
+    let (circles, _) = crate::apollonius::gasket(k[0], k[1], k[2], n as usize, 1e-4 * outer)?;
+    crate::expand::set_kind(format!("アポロニウスのガスケット（深さ {n}・円 {} 個）", circles.len()));
+    Ok(Plot::Points { points: crate::apollonius::outline(&circles), line: true, sequence: None })
 }
 
 fn orbit_line(source: &str, params: &Params) -> Result<Plot, String> {

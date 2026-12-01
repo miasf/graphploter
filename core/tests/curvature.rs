@@ -139,3 +139,31 @@ fn off_and_unsupported() {
     let o = draw("x^2+y^2+z^2=4, z>0", GAUSS);
     assert!(!o.available && !o.diverging);
 }
+
+/// J1: 極小曲面の H・平面の H と K は「≈ 0」と書き、範囲を ±1/L（K は ±1/L²。L は表示範囲の対角線）にする
+#[test]
+fn minimal_surfaces_show_zero_mean_curvature() {
+    let pi = std::f64::consts::PI;
+    let cases: [(&str, (&str, &[f64]), f64, u32, &str); 6] = [
+        // エンネパー（閉じた式）
+        ("(u-u^3/3+u v^2, v-v^3/3+v u^2, u^2-v^2)", ("u,v", &[-1.5, 1.5, -1.5, 1.5]), 5.0, MEAN, "H"),
+        // カテノイド・ヘリコイド
+        ("(cosh(v)cos(u), cosh(v)sin(u), v)", ("u,v", &[0.0, 2.0 * pi, -1.5, 1.5]), 5.0, MEAN, "H"),
+        ("(v cos(u), v sin(u), u)", ("u,v", &[-pi, pi, -2.0, 2.0]), 5.0, MEAN, "H"),
+        // シャーク（e^z cos x = cos y。cos x, cos y > 0 の正方形の中）
+        ("z=ln(cos(y))-ln(cos(x))", ("", &[]), 1.4, MEAN, "H"),
+        // 平面
+        ("z=x+y", ("", &[]), 5.0, MEAN, "H"),
+        ("z=x+y", ("", &[]), 5.0, GAUSS, "K"),
+    ];
+    for (src, ranges, d, flags, sym) in cases {
+        let o = draw_with(src, ranges, d, flags, &[0.0; 10]);
+        let l = (3.0f64).sqrt() * 2.0 * d;
+        let want = if flags == GAUSS { 1.0 / (l * l) } else { 1.0 / l };
+        assert!(o.kind.contains(&format!("{sym} ≈ 0")), "{src}: {}", o.kind);
+        assert!((o.range[1] - want).abs() < 1e-9 * want && (o.range[0] + want).abs() < 1e-9 * want, "{src}: {:?}（正解 ±{want}）", o.range);
+    }
+    // 0 でない曲面は今までどおり（球の H は ≈ 0 にならない）
+    let o = draw("x^2+y^2+z^2=4", MEAN);
+    assert!(!o.kind.contains("≈ 0"), "{}", o.kind);
+}

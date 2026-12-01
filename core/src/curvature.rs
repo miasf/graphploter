@@ -257,13 +257,41 @@ pub fn parametric(set: &ProgramSet, uv: &[[f64; 2]], span: [f64; 2], which: Whic
 /// 色の範囲 [−q, q] の q: |値| の 95 % の点が入る値（極・特異点の近くの大きな値に引っぱられないように）。
 /// 有限の値が無いか、全部 0 なら 1
 pub fn color_range(values: &[f64]) -> f64 {
+    match quantile95(values) {
+        Some(q) if q > 0.0 => q,
+        _ => 1.0,
+    }
+}
+
+/// 0 とみなす割合（J1）。計画は 10⁻⁶ だったが、媒介変数の曲面の曲率は数値微分なので、カテノイドの H が 1.4×10⁻⁷（L = 17.3）になる。
+/// 10⁻⁵ なら表示範囲 10 の箱で |H| < 6×10⁻⁷（半径 170 万の球の H）なので、本当に 0 でない曲面を ≈ 0 と見ることはない
+pub const ZERO_RATIO: f64 = 1e-5;
+
+/// 曲率の色の範囲（計画 `plan-visual-extras.md` の J1）。95 % の値 q が、H なら 10⁻⁵/L、K なら 10⁻⁵/L² より小さい
+/// （L は表示範囲の対角線）ときは 0 とみなし、範囲を ±1/L（K は ±1/L²）にする（極小曲面の H の数値の誤差を、色で大きく見せないため）。
+/// 戻り値は (範囲 q, 0 とみなしたときの 95 % の値)
+pub fn curvature_range(values: &[f64], which: Which, diag: f64) -> (f64, Option<f64>) {
+    let q = quantile95(values);
+    let l = if diag.is_finite() && diag > 0.0 { diag } else { 1.0 };
+    let unit = match which {
+        Which::Mean => 1.0 / l,
+        Which::Gauss => 1.0 / (l * l),
+    };
+    match q {
+        Some(q) if q < ZERO_RATIO * unit => (unit, Some(q)),
+        _ => (color_range(values), None),
+    }
+}
+
+/// |値| の 95 % の点が入る値（有限の値が無ければ None）
+fn quantile95(values: &[f64]) -> Option<f64> {
     let mut mags: Vec<f64> = values.iter().filter(|v| v.is_finite()).map(|v| v.abs()).collect();
     if mags.is_empty() {
-        return 1.0;
+        return None;
     }
     let i = (mags.len() * 95 / 100).min(mags.len() - 1);
     let (_, q, _) = mags.select_nth_unstable_by(i, |a, b| a.total_cmp(b));
-    if *q > 0.0 { *q } else { 1.0 }
+    Some(*q)
 }
 
 /// 頂点ごとの値を、メッシュの `complex`（値は 1 つ目。色分けの道）の形にする。求められなかった点は 0（中央の色）

@@ -12,6 +12,7 @@
 //! このファイルは、JavaScript から呼び出す関数（WASM の入口）だけを置く。
 
 pub mod adaptive;
+pub mod apollonius;
 pub mod coords;
 pub mod accurate;
 pub mod critical;
@@ -2405,12 +2406,41 @@ fn apply_curvature(plot: &equation::Plot, b: &mut Built, which: curvature::Which
         }
         _ => return false,
     };
-    let q = curvature::color_range(&values);
+    let (q, zero) = curvature::curvature_range(&values, which, ctx.size);
     b.value_range = Some((-q, q));
     b.diverging = true;
     b.gpu3d_off = Some("曲率の色分けはメッシュで描きます".into());
-    expand::add_note(&format!("色は{}: 青 −{} 〜 白 0 〜 赤 {}", which.label(), sig3(q), sig3(q)));
+    match zero {
+        // 極小曲面の H・平面の K など（J1）: 数値の誤差だけなので「≈ 0」と書く
+        Some(small) => {
+            let sym = match which {
+                curvature::Which::Mean => "H",
+                curvature::Which::Gauss => "K",
+            };
+            expand::add_note(&format!("色は{}: {sym} ≈ 0（95 % の点で |{sym}| ≤ {}）", which.label(), sci2(small)))
+        }
+        None => expand::add_note(&format!("色は{}: 青 −{} 〜 白 0 〜 赤 {}", which.label(), sig3(q), sig3(q))),
+    }
     true
+}
+
+/// 有効数字 2 桁の指数の形（1.2×10⁻⁷。0 は「0」）
+pub(crate) fn sci2(x: f64) -> String {
+    if x == 0.0 || !x.is_finite() {
+        return "0".into();
+    }
+    let e = x.abs().log10().floor() as i32;
+    let mut m = x / 10f64.powi(e);
+    let mut e = e;
+    if (m * 10.0).round() / 10.0 >= 10.0 {
+        m /= 10.0;
+        e += 1;
+    }
+    let sup = |c: char| match c {
+        '-' => '⁻',
+        d => ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'][d.to_digit(10).unwrap_or(0) as usize],
+    };
+    format!("{m:.1}×10{}", e.to_string().chars().map(sup).collect::<String>())
 }
 
 /// 有効数字 3 桁の文字列（色の範囲の説明）

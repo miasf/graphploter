@@ -1,0 +1,182 @@
+//! 計算エンジンの時間を測る（`docs/plan-performance.md` の O0）。ネイティブでも `wasm32-wasip1` でも同じコードで動く。
+//!
+//! 出力は 1 行 1 項目のタブ区切り（`run.mjs` が読んで表にする）:
+//! - `point\t式\t点の種類\tns\t指紋`（命令列の 1 点の時間。乱数の点と格子の点）
+//! - `plot\t式\t細かさ\t全体 ms\t式の計算 ms\tメッシュ ms\t粗い版 ms\t陰関数の部分ごと ×4\t指紋`
+//!
+//! 指紋は出力のビットの FNV-1a（速くした前後で、結果が 1 ビットも変わっていないかを見る）。
+//! 引数 `--only 文字列` で、式にその文字列を含む行だけを測る。
+
+use graph_core::eval::Program;
+use graph_core::parser::parse;
+use graph_core::{definitions, equation, plot, MeshResult};
+use num_complex::Complex64 as C;
+use std::time::Instant;
+
+/// 命令列の 1 点の時間を測る式（変数・範囲）。計画の 1.2 の表 1・表 2
+struct Row {
+    src: &'static str,
+    vars: &'static [&'static str],
+    lo: f64,
+    hi: f64,
+}
+
+const XYZ: &[&str] = &["x", "y", "z"];
+const X: &[&str] = &["x"];
+const XY: &[&str] = &["x", "y"];
+
+const POINT_ROWS: &[Row] = &[
+    Row { src: "x^2+y^2+z^2-4", vars: XYZ, lo: -5.0, hi: 5.0 },
+    Row { src: "(sqrt(x^2+y^2)-3)^2+z^2-0.04", vars: XYZ, lo: -5.0, hi: 5.0 },
+    Row { src: "4(x^2 y^2 + y^2 z^2 + z^2 x^2) - 4 x y z", vars: XYZ, lo: -5.0, hi: 5.0 },
+    Row { src: "x^4 - 5x^2 + y^4 - 5y^2 + z^4 - 5z^2 + 11.8", vars: XYZ, lo: -5.0, hi: 5.0 },
+    Row { src: "sin(x) cos(y) + sin(y) cos(z) + sin(z) cos(x)", vars: XYZ, lo: -5.0, hi: 5.0 },
+    Row { src: "gamma(x)", vars: X, lo: 0.1, hi: 10.0 },
+    Row { src: "erf(x)", vars: X, lo: -5.0, hi: 5.0 },
+    Row { src: "besselJ(0, x)", vars: X, lo: 0.1, hi: 30.0 },
+    Row { src: "besselY(1, x)", vars: X, lo: 0.1, hi: 30.0 },
+    Row { src: "besselK(1, x)", vars: X, lo: 0.1, hi: 30.0 },
+    Row { src: "airyAi(x)", vars: X, lo: -10.0, hi: 10.0 },
+    Row { src: "hypU(1, 2.5, x)", vars: X, lo: 0.1, hi: 20.0 },
+    Row { src: "ellipticK(x)", vars: X, lo: -5.0, hi: 0.9 },
+    Row { src: "zeta(x)", vars: X, lo: -10.0, hi: 10.0 },
+    Row { src: "abs(zeta(x + i y))", vars: XY, lo: -5.0, hi: 5.0 },
+    Row { src: "abs(gamma(x + i y))", vars: XY, lo: -5.0, hi: 5.0 },
+];
+
+/// 描画全体を測る式（`core/tests/bench.rs` の `bench_report` の行）。(式, 範囲 ±r, 陽関数の細かさ, 陰関数の細かさ)
+const PLOT_ROWS: &[(&str, f64, u32, u32)] = &[
+    ("z = sin(x) cos(y)", 5.0, 150, 80),
+    ("z = x^2 - y^2", 5.0, 150, 80),
+    ("z = abs(zeta(x + i y))", 5.0, 150, 80),
+    ("z = erf(x) erf(y)", 5.0, 150, 80),
+    ("x^2+y^2+z^2-4 = 0", 5.0, 150, 80),
+    ("x^2+y^2+z^2-4.01 = 0", 5.0, 150, 200),
+    ("sin(x) cos(y) + sin(y) cos(z) + sin(z) cos(x) = 0", 5.0, 150, 80),
+    ("sin(x) cos(y) + sin(y) cos(z) + sin(z) cos(x) = 0", 5.0, 150, 200),
+    ("(sqrt(x^2+y^2)-3)^2+z^2-0.04 = 0", 5.0, 150, 200),
+    ("abs(gamma(x + i y)) - z = 0", 5.0, 150, 80),
+];
+
+/// 点の数（乱数）と、格子の 1 辺の点の数（格子は 3 変数なら 59³ ≈ 20 万点）
+const N_POINTS: usize = 200_000;
+const REPEAT: usize = 3;
+
+/// FNV-1a（64 ビット）。値を 8 バイトずつ
+fn fnv1a(bits: impl Iterator<Item = u64>) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in bits {
+        for k in 0..8 {
+            h ^= (b >> (8 * k)) & 0xff;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+    }
+    h
+}
+
+/// 決まった種の乱数（xorshift64*）
+struct Rng(u64);
+impl Rng {
+    fn next(&mut self) -> f64 {
+        self.0 ^= self.0 >> 12;
+        self.0 ^= self.0 << 25;
+        self.0 ^= self.0 >> 27;
+        (self.0.wrapping_mul(0x2545F4914F6CDD1D) >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+fn inputs(r: &Row, grid: bool) -> Vec<Vec<f64>> {
+    let d = r.vars.len();
+    if grid {
+        let side = (N_POINTS as f64).powf(1.0 / d as f64).round() as usize;
+        let total = side.pow(d as u32);
+        let at = |k: usize| r.lo + (r.hi - r.lo) * k as f64 / (side - 1) as f64;
+        (0..d)
+            .map(|a| (0..total).map(|i| at((i / side.pow(a as u32)) % side)).collect())
+            .collect()
+    } else {
+        let mut rng = Rng(0x9E3779B97F4A7C15);
+        let mut cols = vec![Vec::with_capacity(N_POINTS); d];
+        for _ in 0..N_POINTS {
+            for c in cols.iter_mut() {
+                c.push(r.lo + (r.hi - r.lo) * rng.next());
+            }
+        }
+        cols
+    }
+}
+
+/// 1 点の時間（ns。REPEAT 回の最小）と、出力の指紋
+fn per_point(r: &Row, grid: bool) -> (f64, u64) {
+    let prog = Program::compile(&parse(r.src).expect("式が読めない"), r.vars).expect("式が計算できない");
+    let cols = inputs(r, grid);
+    let refs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+    let n = cols[0].len();
+    let mut out = vec![C::new(0.0, 0.0); n];
+    // 速い式ほど 1 回が短くぶれやすいので、合計 1 秒になるまで（REPEAT 回以上・9 回まで）回して最小を取る
+    let mut best = f64::INFINITY;
+    let start = Instant::now();
+    for k in 0..9 {
+        if k >= REPEAT && start.elapsed().as_secs_f64() > 1.0 {
+            break;
+        }
+        let t = Instant::now();
+        prog.eval_batch(&refs, &mut out);
+        best = best.min(t.elapsed().as_secs_f64() * 1e9 / n as f64);
+    }
+    (best, fnv1a(out.iter().flat_map(|c| [c.re.to_bits(), c.im.to_bits()])))
+}
+
+fn draw(src: &str, r: f64, res: u32, ires: u32) -> MeshResult {
+    definitions("");
+    let rd = equation::rot_dims(3);
+    plot(
+        src, &[-r, r, -r, r, -r, r], res, ires, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+        &vec![0.0; rd * (rd - 1) / 2], &vec![0.0; rd], 0.0, 0, false, false, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+/// 描画全体（REPEAT 回のうち全体が最も短い回の内訳）と、頂点・三角形の指紋
+fn plot_time(src: &str, r: f64, res: u32, ires: u32) -> (Vec<f64>, u64) {
+    let mut best: Option<(f64, Vec<f64>, u64)> = None;
+    for _ in 0..REPEAT {
+        let t = Instant::now();
+        let m = draw(src, r, res, ires);
+        let total = t.elapsed().as_secs_f64() * 1e3;
+        let st = m.stats();
+        let fp = fnv1a(m.positions().iter().map(|v| v.to_bits() as u64).chain(m.indices().iter().map(|&i| i as u64)));
+        let mut row = vec![total, st[0], st[1], st[2]];
+        row.extend_from_slice(&st[4..8]);
+        if best.as_ref().is_none_or(|b| total < b.0) {
+            best = Some((total, row, fp));
+        }
+    }
+    let (_, row, fp) = best.unwrap();
+    (row, fp)
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let only = args.iter().position(|a| a == "--only").and_then(|k| args.get(k + 1)).cloned();
+    let keep = |s: &str| only.as_deref().is_none_or(|o| s.contains(o));
+    // 温め: 表を取る前に全部の式を 1 回ずつ回す（V8 は最初の数回を軽い翻訳で動かすので、温めないと順番でぶれる）
+    for r in POINT_ROWS.iter().filter(|r| keep(r.src)) {
+        per_point(r, false);
+    }
+    for &(src, r, res, ires) in PLOT_ROWS.iter().filter(|p| keep(p.0)) {
+        draw(src, r, res, ires);
+    }
+    for r in POINT_ROWS.iter().filter(|r| keep(r.src)) {
+        for grid in [false, true] {
+            let (ns, fp) = per_point(r, grid);
+            println!("point\t{}\t{}\t{ns:.2}\t{fp:016x}", r.src, if grid { "格子" } else { "乱数" });
+        }
+    }
+    for &(src, r, res, ires) in PLOT_ROWS.iter().filter(|p| keep(p.0)) {
+        let (row, fp) = plot_time(src, r, res, ires);
+        let n = if src.starts_with("z =") { res } else { ires };
+        let cells: Vec<String> = row.iter().map(|v| format!("{v:.2}")).collect();
+        println!("plot\t{src}\t{n}\t{}\t{fp:016x}", cells.join("\t"));
+    }
+}
