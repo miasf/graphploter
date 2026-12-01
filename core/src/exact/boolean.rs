@@ -6,7 +6,7 @@
 //!    分枝限定法で探す（必須の主項は、覆う主項が 1 つしかない組として最初に決まる）
 //! 4. 照らし合わせ: 答えの選言標準形の真理値表が、元の式の真理値表と全部の行で同じこと
 //!
-//! 答えの形: 項は変数の名前の順に「肯定 → 否定 → 無し」で並べる。項が 2 つ以上なら、文字が 2 つ以上の項は括弧で囲む。
+//! 答えの形: 項は文字の少ない順、同じ数なら変数の名前の順に「肯定 → 否定 → 無し」で並べる。項が 2 つ以上なら、文字が 2 つ以上の項は括弧で囲む。
 //! 恒真は ⊤、恒偽は ⊥
 
 use super::{Outcome, Report};
@@ -17,32 +17,52 @@ use std::collections::HashSet;
 /// 扱う変数の数の上限（計画の「変数 8 個まで」）
 pub const MAX_VARS: usize = 8;
 
-/// 真理値表。`values[r]` は行 r の式の値。行 r で変数 k（`vars` の順）が真なのは、r の上から k 番目のビット（2^(n−1−k) の位）が 0 のとき
-/// （1 行目が全部真、最後の行が全部偽。教科書の T を先に書く表）
+/// 真理値表。`values[r]` は行 r の式の値。
+/// 論理記号の行（`circuit` が false）: 行 r で変数 k（`vars` の順）が真なのは、r の上から k 番目のビット（2^(n−1−k) の位）が 0 のとき
+/// （1 行目が全部真、最後の行が全部偽。教科書の T を先に書く表）。
+/// 回路の記法の行（`circuit` が true。文書 9 の D3）: 行 r は最小項の番号 r（000 の行から。変数 k はビット 2^(n−1−k)）、0・1 で書く
 #[derive(Debug, Clone, PartialEq)]
 pub struct Truth {
     /// 変数の LaTeX
     pub vars: Vec<String>,
     pub values: Vec<bool>,
+    /// 回路の記法の表（0・1、000 の行から）
+    pub circuit: bool,
+    /// ドントケアの行（空なら無し）
+    pub dc: Vec<bool>,
 }
 
 impl Truth {
     /// 行 r で変数 k が真か
     pub fn var_value(&self, r: usize, k: usize) -> bool {
         let n = self.vars.len();
-        (r >> (n - 1 - k)) & 1 == 0
+        let b = (r >> (n - 1 - k)) & 1;
+        if self.circuit {
+            b == 1
+        } else {
+            b == 0
+        }
     }
 
-    /// 画面に渡す文字列: 1 行目は変数の LaTeX をタブで区切ったもの、2 行目から行ごとに「変数の値 … 式の値」を T・F で
+    /// 画面に渡す文字列: 1 行目は変数の LaTeX をタブで区切ったもの（回路の記法なら先頭に `!`）、
+    /// 2 行目から行ごとに「変数の値 … 式の値」を T・F（回路の記法は 0・1、ドントケアは X）で
     pub fn encode(&self) -> String {
         let n = self.vars.len();
-        let mut s = self.vars.join("\t");
+        let (t, f) = if self.circuit { ('1', '0') } else { ('T', 'F') };
+        let mut s = if self.circuit { "!".to_string() } else { String::new() };
+        s.push_str(&self.vars.join("\t"));
         for (r, v) in self.values.iter().enumerate() {
             s.push('\n');
             for k in 0..n {
-                s.push(if self.var_value(r, k) { 'T' } else { 'F' });
+                s.push(if self.var_value(r, k) { t } else { f });
             }
-            s.push(if *v { 'T' } else { 'F' });
+            s.push(if self.dc.get(r).copied().unwrap_or(false) {
+                'X'
+            } else if *v {
+                t
+            } else {
+                f
+            });
         }
         s
     }
@@ -86,7 +106,7 @@ impl Dnf {
 }
 
 /// 変数の真偽の組 m（ビット 2^(n−1−k) が変数 k）
-fn bit(n: usize, k: usize) -> u16 {
+pub fn bit(n: usize, k: usize) -> u16 {
     1 << (n - 1 - k)
 }
 
@@ -333,10 +353,18 @@ impl Search {
 
 /// 真になる組 `on` の最小の選言標準形（項の数 → 文字の数の順に最小）。仕事が `limit` を超えたら None
 pub fn minimize_minterms(n: usize, on: &[u16], limit: u64) -> Option<Dnf> {
+    minimize_with_dc(n, on, &[], limit)
+}
+
+/// ドントケア `dc` のある関数の最小積和形。主項は `on ∪ dc` から作り、覆うのは `on` だけ（文書 9 の BL1）
+pub fn minimize_with_dc(n: usize, on: &[u16], dc: &[u16], limit: u64) -> Option<Dnf> {
     if on.is_empty() {
         return Some(Dnf { n, terms: Vec::new() });
     }
-    let primes = prime_implicants(n, on);
+    let mut all: Vec<u16> = on.iter().chain(dc).copied().collect();
+    all.sort_unstable();
+    all.dedup();
+    let primes = prime_implicants(n, &all);
     let mut covers = vec![Bits::new(on.len()); primes.len()];
     let mut covering = vec![Bits::new(primes.len()); on.len()];
     for (k, &m) in on.iter().enumerate() {
@@ -360,9 +388,9 @@ pub fn minimize_minterms(n: usize, on: &[u16], limit: u64) -> Option<Dnf> {
     Some(Dnf { n, terms })
 }
 
-/// 項を並べる鍵: 変数の順に、肯定 0・否定 1・無し 2
-fn order_key(n: usize, t: &Implicant) -> Vec<u8> {
-    (0..n)
+/// 項を並べる鍵: 文字の少ない項が先（$A + C + BD$）。同じ数なら変数の順に、肯定 0・否定 1・無し 2
+fn order_key(n: usize, t: &Implicant) -> (u32, Vec<u8>) {
+    let key = (0..n)
         .map(|k| {
             let b = bit(n, k);
             if t.mask & b != 0 {
@@ -373,7 +401,8 @@ fn order_key(n: usize, t: &Implicant) -> Vec<u8> {
                 1
             }
         })
-        .collect()
+        .collect();
+    (t.literals(n), key)
 }
 
 /// 命題論理の式を、いちばん簡単な選言標準形の式にする（計画の `minimize`）
@@ -413,7 +442,7 @@ pub fn to_formula(d: &Dnf, vars: &[String]) -> Formula {
 }
 
 /// 変数の名前の LaTeX（エンジンの名前 `p1` → `p_{1}`、`alpha` → `\alpha`。画面の `latexName` と同じ決まり）
-fn name_latex(s: &str) -> String {
+pub fn name_latex(s: &str) -> String {
     const GREEK: &[&str] = &[
         "alpha", "beta", "gamma", "delta", "epsilon", "zeta", "eta", "theta", "iota", "kappa", "lambda", "mu", "nu", "xi", "rho", "sigma", "tau",
         "upsilon", "phi", "chi", "psi", "omega", "Gamma", "Delta", "Theta", "Lambda", "Xi", "Pi", "Sigma", "Upsilon", "Phi", "Psi", "Omega",
@@ -487,6 +516,6 @@ pub fn report(source: &str, _params: &Params, work: u64) -> Option<Report> {
     rep.latex = latex;
     rep.engine = engine;
     rep.rules = vec!["Quine–McCluskey"];
-    rep.truth = Some(Truth { vars: vars.iter().map(|v| name_latex(v)).collect(), values });
+    rep.truth = Some(Truth { vars: vars.iter().map(|v| name_latex(v)).collect(), values, circuit: false, dc: Vec::new() });
     Some(rep)
 }

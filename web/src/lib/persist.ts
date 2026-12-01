@@ -27,6 +27,8 @@ export interface SavedItem {
   /** この式だけの断面の値（古い保存データには無い） */
   slice?: Record<string, number>
   walls?: boolean
+  /** ブール代数として読む（文書 9 の BL1。古い保存データには無い） */
+  boolean?: boolean
   /** ベクトル場の矢印の設定（古い保存データには無い） */
   field?: { count?: number; unit?: boolean }
   /** 常微分方程式の初期値と初期時刻（LaTeX。初期時刻は #131 から。古い保存データには無い） */

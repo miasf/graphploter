@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { conditionHolds, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay } from './latex.ts'
+import { conditionHolds, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 
 let failures = 0
@@ -931,6 +931,15 @@ try {
   secError = (e as Error).message
 }
 check('#164 sec⁻¹ は書き方を案内', secError.includes('\\arccos\\left(\\frac{1}{x}\\right)'), true)
+
+// 論理回路の記法（文書 9 の BL1）
+const bool = (l: string) => latexToText(booleanLatex(l)).replace(/\s+/g, '')
+check('Σm と d', bool('F(A,B,C)=\\sum m\\left(1,3,5\\right)+\\sum d\\left(2,7\\right)'), 'F(A,B,C)=@minterms(1,3,5)+@dontcare(2,7)')
+check('ΠM', bool('F(A,B)=\\prod M(0,2)'), 'F(A,B)=@maxterms(0,2)')
+check('d だけ', bool('F(A,B)=\\sum m(1)+d(2)'), 'F(A,B)=@minterms(1)+@dontcare(2)')
+check('上線・積・⊙', bool('A\\overline{B}+\\overline{A}B\\cdot C+A\\odot B'), 'Aconj(B)+conj(A)B*C+A⊙B')
+check('\\mid の d は変えない', booleanLatex('\\{x\\mid(x)\\}'), '\\{x\\mid(x)\\}')
+check('⊙ は論理式でも読める', latexToText('A\\odot B').replace(/\s+/g, ''), 'A⊙B')
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

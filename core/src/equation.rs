@@ -650,6 +650,11 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 論理回路の記法の行（⚙「ブール代数として読む」。文書 9 の BL1）: 描く図形は無い。答えは厳密値の道
+    if let Some(inner) = crate::exact::bool_notation::unwrap(source) {
+        crate::expand::set_kind(crate::exact::bool_notation::kind_label(inner)?);
+        return Ok(Plot::Multi(Vec::new()));
+    }
     if let Some(plot) = limit_line(source, params)? {
         return Ok(plot);
     }

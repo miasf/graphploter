@@ -458,7 +458,7 @@ mod tests {
 /// 1 つ以上含む行なら、(論理式, 変数の名前（名前の順）)。集合の記号（∪ ∩ ∖ △ 補集合 ∈ など）を使った行は集合の式として今までどおり描く。
 /// 名前の集合が 1 つでも定義されていれば、命題論理の式ではない（集合の式）
 pub fn propositional(source: &str, names: &[String], sets: SetLookup) -> Option<(Formula, Vec<String>)> {
-    const LOGIC: &[char] = &['∧', '∨', '¬', '⇒', '⇐', '⇔', '⊕', '⊼', '⊽'];
+    const LOGIC: &[char] = &['∧', '∨', '¬', '⇒', '⇐', '⇔', '⊕', '⊙', '⊼', '⊽'];
     const SET: &[char] = &['∪', '∩', '∖', '△', 'ᶜ', '∁', '⦃', '∈', '∉', '∋', '∅', '∣', '|', '='];
     if !source.contains(LOGIC) || source.contains(SET) {
         return None;

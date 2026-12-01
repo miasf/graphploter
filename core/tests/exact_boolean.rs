@@ -199,3 +199,113 @@ fn random_eight_variables() {
     }
     println!("変数 8 個の乱数 30 個: {:.3} s", start.elapsed().as_secs_f64());
 }
+
+// ---- 論理回路の記法（文書 9 の BL1） ----
+
+fn circuit(src: &str) -> graph_core::exact::Report {
+    run(&format!("@boolean({src})"))
+}
+
+fn circuit_answer(src: &str) -> String {
+    let r = circuit(src);
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{src}: {:?}", r.outcome);
+    r.latex
+}
+
+#[test]
+fn circuit_notation_completion() {
+    assert_eq!(circuit_answer("AB+A conj(B)"), "A");
+    assert_eq!(circuit_answer("F(A,B,C)=@minterms(1,3,5,7)"), "F = C");
+    assert_eq!(circuit_answer("F(A,B,C)=@minterms(0,2,5,7)+@dontcare(1)"), "F = AC+\\overline{A}\\,\\overline{C}");
+    assert_eq!(circuit_answer("conj(A+B)"), "\\overline{A}\\,\\overline{B}");
+    assert_eq!(circuit_answer("A⊙B"), "AB+\\overline{A}\\,\\overline{B}");
+}
+
+#[test]
+fn circuit_notation_forms() {
+    // 後置の ' ・積の * ・⊕・定数
+    assert_eq!(circuit_answer("A'B+AB'"), "A\\overline{B}+\\overline{A}B");
+    assert_eq!(circuit_answer("A*B+A*B*C"), "AB");
+    assert_eq!(circuit_answer("A⊕B"), "A\\overline{B}+\\overline{A}B");
+    assert_eq!(circuit_answer("A+1"), "1");
+    assert_eq!(circuit_answer("A conj(A)"), "0");
+    // 積は和より強い
+    assert_eq!(circuit_answer("A+BC"), "A+BC");
+    // 最大項の積
+    assert_eq!(circuit_answer("F(A,B)=@maxterms(0)"), "F = A+B");
+    // 4 変数の教科書の例
+    assert_eq!(circuit_answer("F(A,B,C,D)=@minterms(0,1,2,5,8,9,10)"), "F = \\overline{B}\\,\\overline{C}+\\overline{B}\\,\\overline{D}+\\overline{A}\\,\\overline{C}D");
+    // ドントケアを使うと小さくなる（7 セグメントの a: 0, 2, 3, 5, 6, 7, 8, 9、10〜15 はドントケア）
+    let r = circuit("F(A,B,C,D)=@minterms(0,2,3,5,6,7,8,9)+@dontcare(10,11,12,13,14,15)");
+    assert!(matches!(r.outcome, Outcome::Found(_)));
+    assert_eq!(r.latex, "F = A+C+BD+\\overline{B}\\,\\overline{D}");
+    // 変数の順は左辺の順（先頭がいちばん上の桁）
+    assert_eq!(circuit_answer("F(C,B,A)=@minterms(1)"), "F = \\overline{C}\\,\\overline{B}A");
+}
+
+#[test]
+fn circuit_truth_table() {
+    let r = circuit("F(A,B)=@minterms(1)+@dontcare(2)");
+    let t = r.truth.expect("真理値表");
+    assert_eq!(t.encode(), "!A\tB\n000\n011\n10X\n110");
+    // 答えのエンジンの文字列を読み直すと同じ答え
+    let r = circuit("F(A,B,C,D)=@minterms(0,1,2,5,8,9,10)");
+    let again = circuit(&r.engine);
+    assert_eq!(again.latex, r.latex.trim_start_matches("F = "));
+}
+
+#[test]
+fn circuit_errors() {
+    for (src, part) in [
+        ("@minterms(1,3)", "F(A, B, C) ="),
+        ("F(A,B)=@minterms(4)", "範囲"),
+        ("F(A,B)=A+C", "変数 C"),
+        ("A+2", "0 と 1"),
+        ("A/B", "使えない記号"),
+    ] {
+        let r = circuit(src);
+        match r.outcome {
+            Outcome::NotFound(m) => assert!(m.contains(part), "{src}: {m}"),
+            o => panic!("{src}: {o:?}"),
+        }
+    }
+    // 描く道: 読める行は図形なしで誤りにしない、読めない行は誤り
+    graph_core::definitions("");
+    assert!(graph_core::equation::compile("@boolean(F(A,B,C)=@minterms(1,3))").is_ok());
+    assert!(graph_core::equation::compile("@boolean(A/B)").is_err());
+    // ⚙ を入れない行は今までどおり数の式（A+B は足し算、conj は共役）
+    assert!(graph_core::exact::bool_notation::unwrap("A+B").is_none());
+}
+
+/// 乱数の 4 変数の関数（ドントケア付き）: 答えはドントケアでない組で元と同じ、項の数は最小
+#[test]
+fn circuit_random_dont_care() {
+    let mut rng = Rng(0x1234_5678_9abc_def1);
+    for _ in 0..300 {
+        let (mut on, mut dc) = (Vec::new(), Vec::new());
+        for m in 0..16u16 {
+            match rng.below(4) {
+                0 | 1 => {}
+                2 => on.push(m),
+                _ => dc.push(m),
+            }
+        }
+        let d = boolean::minimize_with_dc(4, &on, &dc, u64::MAX).unwrap();
+        for m in 0..16u16 {
+            if !dc.contains(&m) {
+                assert_eq!(d.value(m), on.contains(&m));
+            }
+        }
+        // 最小: ドントケアの割り当て 2^|dc| 通りのうち、いちばん小さい項の数と同じ
+        let best = (0..(1u32 << dc.len()))
+            .map(|a| {
+                let mut f = on.clone();
+                f.extend(dc.iter().enumerate().filter(|(j, _)| a >> j & 1 == 1).map(|(_, &m)| m));
+                f.sort();
+                min_terms_brute(4, &f)
+            })
+            .min()
+            .unwrap();
+        assert_eq!(d.terms.len(), best, "on {on:?} dc {dc:?}");
+    }
+}

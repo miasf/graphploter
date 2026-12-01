@@ -296,6 +296,8 @@ export interface PlotItem extends PlotStyle {
   slice?: Record<string, number>
   /** 陽関数の値が飛ぶ所（floor の段差など）に縦の壁を描くか（古い保存データには無い） */
   walls?: boolean
+  /** ブール代数（論理回路の記法）として読む: + は OR、並べると AND、上線は NOT（文書 9 の BL1。古い保存データには無い） */
+  boolean?: boolean
   /** ベクトル場の矢印（計画 M8）: 各軸の数（無ければ 3D で 9、2D で 18）と、長さをそろえるか。古い保存データには無い */
   field?: { count?: number; unit?: boolean; stream?: number }
   /** 常微分方程式の初期値（計画 M9）: 状態の成分ごとの式（LaTeX。空なら既定: 状態は 1、導関数は 0）。古い保存データには無い */
@@ -395,8 +397,10 @@ export interface ExactReply {
 export interface TruthTable {
   /** 変数の LaTeX */
   vars: string[]
-  /** 行ごとの「変数の値 … 式の値」（最後が式の値） */
-  rows: boolean[][]
+  /** 行ごとの「変数の値 … 式の値」（最後が式の値）。T・F、回路の記法は 0・1、ドントケアは X */
+  rows: string[][]
+  /** 回路の記法の表（0・1、000 の行から。左に最小項の番号の列を付ける。文書 9 の D3） */
+  circuit: boolean
 }
 
 /** 行の右下に出す厳密値の状態 */

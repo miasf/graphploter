@@ -366,7 +366,7 @@ def _logic_cost(e):
 
 
 def logic_latex(e, names):
-    """答えの形の LaTeX（core/src/exact/boolean.rs の texts と同じ決まり）"""
+    """答えの形の LaTeX（core/src/exact/boolean.rs の texts と同じ決まり。項は文字の少ない順、同じ数なら変数の順に肯定・否定・無し）"""
     from sympy.logic.boolalg import Not as _N
     from sympy.logic.inference import satisfiable
     if not satisfiable(e):
@@ -382,7 +382,7 @@ def logic_latex(e, names):
                 lits[l.args[0]] = False
             else:
                 lits[l] = True
-        key = [0 if lits.get(v) is True else 1 if lits.get(v) is False else 2 for v in order]
+        key = (len(lits), [0 if lits.get(v) is True else 1 if lits.get(v) is False else 2 for v in order])
         tex = [str(v) if lits[v] else r"\lnot " + str(v) for v in order if v in lits]
         terms.append((key, tex))
     terms.sort()
@@ -488,6 +488,84 @@ for inp, problem in [
     ("(A∧B∧C)∨(¬A∧B∧C)∨(A∧¬B∧C)", _Or(_And(_A, _B, _C), _And(_Not(_A), _B, _C), _And(_A, _Not(_B), _C))),
 ]:
     logic_auto(inp, problem)
+# 論理回路の記法（文書 9 の BL1。行の ⚙「ブール代数として読む」= エンジンの文字列を @boolean(…) で包む）。
+# 答えは最小積和形を回路の記法で（項は文字の少ない順、同じ数なら変数の順に肯定・否定・無し。並んだ否定の間は \,）
+def circuit_latex(answer, names, fname=None):
+    from sympy.logic.boolalg import Not as _N
+    from sympy.logic.inference import satisfiable
+    if not satisfiable(answer):
+        body = "0"
+    elif not satisfiable(~answer):
+        body = "1"
+    else:
+        terms = []
+        for t in _logic_terms(answer):
+            lits = {}
+            for l in t:
+                if isinstance(l, _N):
+                    lits[l.args[0]] = False
+                else:
+                    lits[l] = True
+            key = (len(lits), [0 if lits.get(v) is True else 1 if lits.get(v) is False else 2 for v in names])
+            tex, prev_neg = "", False
+            for v in names:
+                if v not in lits:
+                    continue
+                if tex and prev_neg and not lits[v]:
+                    tex += r"\,"
+                tex += str(v) if lits[v] else r"\overline{" + str(v) + "}"
+                prev_neg = not lits[v]
+            terms.append((key, tex))
+        terms.sort()
+        body = "+".join(t for _, t in terms)
+    return f"{fname} = {body}" if fname else body
+
+
+def circuit_case(inp, names, on, dc=(), fname="F", mark="目標"):
+    """最小項の番号で決めた関数。答えは SymPy の SOPform（ドントケア付き）。最小の形が 1 つだけの問題に使う"""
+    from sympy.logic.boolalg import SOPform
+    n = len(names)
+    bits = lambda m: [(m >> (n - 1 - k)) & 1 for k in range(n)]
+    answer = SOPform(list(names), [bits(m) for m in on], [bits(m) for m in dc])
+    for m in range(2 ** n):
+        if m in dc:
+            continue
+        env = dict(zip(names, [bool(b) for b in bits(m)]))
+        assert bool(answer.subs(env)) == (m in on), (inp, m)
+    CASES.append(("論理", f"@boolean({inp})", circuit_latex(answer, list(names), fname), "-", "自作", mark))
+
+
+for inp, names, on, dc, fname in [
+    ("F(A,B,C)=@minterms(1,3,5,7)", (_A, _B, _C), (1, 3, 5, 7), (), "F"),
+    ("F(A,B,C)=@minterms(0,2,5,7)+@dontcare(1)", (_A, _B, _C), (0, 2, 5, 7), (1,), "F"),
+    ("F(A,B,C,D)=@minterms(0,1,2,5,8,9,10)", (_A, _B, _C, _D), (0, 1, 2, 5, 8, 9, 10), (), "F"),
+    # 7 セグメントの a（0〜9。10〜15 はドントケア）
+    ("F(A,B,C,D)=@minterms(0,2,3,5,6,7,8,9)+@dontcare(10,11,12,13,14,15)", (_A, _B, _C, _D), (0, 2, 3, 5, 6, 7, 8, 9), tuple(range(10, 16)), "F"),
+    # BCD の 5 以上（0〜9。10〜15 はドントケア）
+    ("F(A,B,C,D)=@minterms(5,6,7,8,9)+@dontcare(10,11,12,13,14,15)", (_A, _B, _C, _D), (5, 6, 7, 8, 9), tuple(range(10, 16)), "F"),
+    ("F(A,B)=@maxterms(0)", (_A, _B), (1, 2, 3), (), "F"),
+    ("F(A,B,C)=@maxterms(0,1,2)", (_A, _B, _C), (3, 4, 5, 6, 7), (), "F"),
+    ("F(A,B,C)=A conj(B)+conj(A)B+@dontcare(7)", (_A, _B, _C), (2, 3, 4, 5), (7,), "F"),
+    # 全加算器の桁上がり（入力は A・B・C）
+    ("F(A,B,C)=AB+BC+CA", (_A, _B, _C), (3, 5, 6, 7), (), "F"),
+]:
+    circuit_case(inp, names, on, dc, fname)
+for inp, problem in [
+    ("AB+A conj(B)", _A),
+    ("conj(A+B)", _And(_Not(_A), _Not(_B))),
+    ("A'B+AB'", _Xor(_A, _B)),
+    ("A⊙B", _Eq(_A, _B)),
+    ("A+BC", _Or(_A, _And(_B, _C))),
+    ("(A+B)(A+C)", _Or(_A, _And(_B, _C))),
+    ("A+1", _T),
+    ("A conj(A)", _F),
+    ("conj(conj(A)conj(B))", _Or(_A, _B)),
+]:
+    from sympy.logic.boolalg import simplify_logic as _sl
+    best = _sl(problem, "dnf", force=True) if problem not in (_T, _F) else problem
+    names = sorted(problem.free_symbols, key=str)
+    CASES.append(("論理", f"@boolean({inp})", circuit_latex(best, names), "-", "自作", "目標"))
+
 # 最小項の和で書いた関数（先頭の変数がいちばん上の桁）
 for names, ms in [
     ((_A, _B, _C), (1, 3, 5, 7)),

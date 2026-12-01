@@ -212,9 +212,16 @@ fn judge(c: &Case, a: &Answer) -> Verdict {
     }
 }
 
-/// 論理式の問題と答え（エンジンの文字列）の真理値表が同じか。答えの変数は問題の変数の中にあること
+/// 論理式の問題と答え（エンジンの文字列）の真理値表が同じか。答えの変数は問題の変数の中にあること。
+/// 回路の記法の行（`@boolean(…)`。文書 9 の BL1）は、ドントケアでない組で同じか
 fn same_truth_table(problem: &str, answer: &str) -> bool {
+    use graph_core::exact::bool_notation::{parse_line, unwrap};
     use graph_core::exact::boolean::minterms;
+    if let Some(inner) = unwrap(problem) {
+        let Ok(p) = parse_line(inner) else { return false };
+        let Ok(a) = parse_line(&format!("Z({})={answer}", p.vars.join(","))) else { return false };
+        return (0..1u16 << p.vars.len()).all(|m| p.dc.contains(&m) || p.on.contains(&m) == a.on.contains(&m));
+    }
     let names = graph_core::expand::names();
     let Some((f, vars)) = graph_core::logic::propositional(problem, &names, &|_| None) else { return false };
     let Ok(g) = graph_core::parser::parse_formula(answer, &names) else { return false };

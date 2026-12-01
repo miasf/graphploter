@@ -3,7 +3,7 @@
   import { onMount, tick } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { requestExact } from './lib/exactClient'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
   import NumberInput from './lib/NumberInput.svelte'
@@ -568,6 +568,7 @@
       complexCoords: it.complexCoords || undefined,
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
+      boolean: it.boolean || undefined,
       field: it.field && (it.field.count !== undefined || it.field.unit || it.field.stream) ? it.field : undefined,
       ode: it.ode && (it.ode.init.some((s) => s.trim() !== '') || (it.ode.t0 ?? '').trim() !== '') ? it.ode : undefined,
       layers: it.layers,
@@ -1240,7 +1241,9 @@
       }
     }))
     try {
-      source = latexToText(initialLatex)
+      // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
+      source = latexToText(item.boolean ? booleanLatex(initialLatex) : initialLatex)
+      if (item.boolean && source.trim() !== '') source = `@boolean(${source})`
       ranges = Object.fromEntries(
         Object.entries(item.ranges).map(([k, [a, b]]) => [k, [latexToText(a), latexToText(b)] as [string, string]]),
       )
@@ -2375,6 +2378,12 @@
 
   function setWalls(item: PlotItem, on: boolean) {
     item.walls = on
+    schedule(item, 0)
+  }
+
+  /** 行をブール代数（論理回路の記法）として読むか（文書 9 の BL1） */
+  function setBoolean(item: PlotItem, on: boolean) {
+    item.boolean = on || undefined
     schedule(item, 0)
   }
 
@@ -3569,6 +3578,7 @@
             sliceMax={space.sliceMax}
             onSlice={(name, v) => setItemSlice(item, name, v)}
             onWalls={(on) => setWalls(item, on)}
+            onBoolean={(on) => setBoolean(item, on)}
             onField={(patch) => setField(item, patch)}
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
             onOdeStart={(s) => setOdeStart(item, s)}

@@ -9,6 +9,7 @@
 
 pub mod algebraic;
 pub mod ball;
+pub mod bool_notation;
 pub mod boolean;
 pub mod check;
 pub mod commands;
@@ -178,6 +179,9 @@ pub fn evaluate(source: &str, params: &Params) -> Report {
 
 /// [`evaluate`] の仕事の量の上限を決めた版
 pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
+    if let Some(rep) = bool_notation::report(source, params, work_limit) {
+        return rep;
+    }
     if let Some(rep) = boolean::report(source, params, work_limit) {
         return rep;
     }

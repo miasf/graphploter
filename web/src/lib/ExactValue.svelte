@@ -27,6 +27,10 @@
   let tableOpen = $state(false)
   const truth = $derived(exact.kind === 'found' ? exact.truth : undefined)
   const headers = $derived(truth ? truth.vars.map((v) => convertLatexToMarkup(v)) : [])
+  /** 式の値の列の見出し: 「F = …」の行は F、ほかは答えの式 */
+  const valueHeader = $derived(
+    exact.kind === 'found' && exact.latex.includes(' = ') ? convertLatexToMarkup(exact.latex.split(' = ')[0]) : markup,
+  )
   function cycle() {
     const max = exact.kind === 'found' && exact.digits ? 2 : 1
     level = level >= max ? 0 : level + 1
@@ -59,14 +63,16 @@
       <table class="truth">
         <thead>
           <tr>
+            {#if truth.circuit}<th scope="col" class="num">番号</th>{/if}
             {#each headers as h, k (k)}<th scope="col">{@html h}</th>{/each}
-            <th scope="col" class="value">{@html markup}</th>
+            <th scope="col" class="value">{@html valueHeader}</th>
           </tr>
         </thead>
         <tbody>
           {#each truth.rows as row, r (r)}
             <tr>
-              {#each row as v, k (k)}<td class:value={k === row.length - 1} class:f={!v}>{v ? 'T' : 'F'}</td>{/each}
+              {#if truth.circuit}<td class="num">{r}</td>{/if}
+              {#each row as v, k (k)}<td class:value={k === row.length - 1} class:f={v === 'F' || v === '0' || v === 'X'}>{v === 'X' ? '×' : v}</td>{/each}
             </tr>
           {/each}
         </tbody>
@@ -144,6 +150,10 @@
   }
   .truth .value {
     border-left-width: 2px;
+  }
+  .truth .num {
+    color: var(--muted, #777);
+    border-right-width: 2px;
   }
   .truth td.f {
     color: var(--muted, #777);

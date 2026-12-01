@@ -70,6 +70,8 @@
     /** この式だけの断面の値を決める（null なら全体の値に戻す） */
     onSlice: (name: string, value: number | null) => void
     onWalls: (on: boolean) => void
+    /** ブール代数（論理回路の記法）として読むか（文書 9 の BL1） */
+    onBoolean?: (on: boolean) => void
     /** ベクトル場の矢印の数・長さをそろえるか */
     onField?: (patch: { count?: number; unit?: boolean; stream?: number }) => void
     /** 常微分方程式の初期値の欄を変えた（成分の番号と LaTeX） */
@@ -186,6 +188,7 @@
     sliceMax,
     onSlice,
     onWalls,
+    onBoolean,
     onField,
     onOdeInit,
     onOdeStart,
@@ -1275,6 +1278,12 @@
                 <span class="value">{item.field?.stream}</span>
               </div>
             {/if}
+          {/if}
+          {#if onBoolean}
+            <label class="check">
+              <input type="checkbox" checked={item.boolean ?? false} onchange={(e) => onBoolean(e.currentTarget.checked)} />
+              ブール代数として読む（論理回路の記法: + は OR、並べると AND、上線・' は NOT、Σm・ΠM・d）
+            </label>
           {/if}
           {#if canWall}
             <label class="check">
