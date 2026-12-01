@@ -1,13 +1,14 @@
 <script lang="ts">
   // 論理式の行の「詳しく」の欄（計画 docs/plan-logic-circuits.md の BL2）。
-  // タブ: 標準形（主加法・主乗法・最小積和・最小和積・NAND・NOR・双対。各形に「行に追加」）／真理値表。
+  // タブ: 標準形（主加法・主乗法・最小積和・最小和積・NAND・NOR・双対。各形に「行に追加」）／カルノー図（BL4）／真理値表。
   // 記法（論理記号 ∧∨¬ と、回路の記法 + ・上線）を切り替えられる（D2。最初は行の記法）
   import { convertLatexToMarkup } from 'mathlive'
   import type { LogicReport } from './types'
+  import KarnaughMap from './KarnaughMap.svelte'
 
   let { report, onAddRow }: { report: LogicReport; onAddRow?: (latex: string, opts: { boolean: boolean }) => void } = $props()
 
-  let tab = $state<'forms' | 'table'>('forms')
+  let tab = $state<'forms' | 'kmap' | 'table'>('forms')
   /** 回路の記法で見せるか（最初は行の記法） */
   let circuit = $state(false)
   let notationTouched = $state(false)
@@ -18,12 +19,20 @@
   const markup = (latex: string) => (latex ? convertLatexToMarkup(latex) : '')
   const headers = $derived(report.table.vars.map((v) => markup(v)))
   const valueHeader = $derived(markup(report.name ?? 'F'))
+  /** 最小項 m の値（'1'・'0'・'X'）。論理記号の表は T の行が先なので、行 r は最小項 2^n − 1 − r */
+  function valueOf(m: number): string {
+    const n = report.table.vars.length
+    const row = report.table.rows[report.table.circuit ? m : (1 << n) - 1 - m]
+    const v = row?.[row.length - 1]
+    return v === 'T' || v === '1' ? '1' : v === 'X' ? 'X' : '0'
+  }
 </script>
 
 <div class="logic-panel">
   <div class="bar">
     <div class="tabs" role="tablist" aria-label="論理式の詳しい情報">
       <button role="tab" class="tab" class:selected={tab === 'forms'} aria-selected={tab === 'forms'} onclick={() => (tab = 'forms')}>標準形</button>
+      <button role="tab" class="tab" class:selected={tab === 'kmap'} aria-selected={tab === 'kmap'} onclick={() => (tab = 'kmap')}>カルノー図</button>
       <button role="tab" class="tab" class:selected={tab === 'table'} aria-selected={tab === 'table'} onclick={() => (tab = 'table')}>真理値表</button>
     </div>
     {#if tab === 'forms'}
@@ -62,6 +71,8 @@
         {/each}
       </dl>
     {/if}
+  {:else if tab === 'kmap'}
+    <KarnaughMap vars={report.table.vars} value={valueOf} groups={report.groups} zeros={report.zeros} />
   {:else}
     <div class="truth-wrap">
       <table class="truth">

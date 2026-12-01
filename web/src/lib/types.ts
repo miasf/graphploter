@@ -402,6 +402,10 @@ export interface LogicReport {
   table: TruthTable
   /** 形の一覧。logic・circuit は [LaTeX, エンジンの文字列]（項が多い標準形は LaTeX が空で、note の番号だけ） */
   forms: { name: string; note: string; logic: [string, string]; circuit: [string, string] }[]
+  /** 最小積和形の項 [bits, mask]（カルノー図の 1 の囲み。BL4） */
+  groups: [number, number][]
+  /** ¬F の最小積和形の項（最小和積形の節。0 の囲み） */
+  zeros: [number, number][]
 }
 
 /** 命題論理の式の真理値表（文書 8 の DM3） */

@@ -35,8 +35,8 @@ function ensureWorker(): Worker {
 /** 「詳しく」の欄の JSON（`ExactResult::logic`）を読む。壊れていれば undefined */
 export function parseLogic(json: string): LogicReport | undefined {
   try {
-    const o = JSON.parse(json) as { circuit: boolean; name: string | null; table: string; forms: LogicReport['forms'] }
-    return { circuit: o.circuit, name: o.name, table: parseTruth(o.table), forms: o.forms }
+    const o = JSON.parse(json) as { circuit: boolean; name: string | null; table: string; forms: LogicReport['forms']; groups?: [number, number][]; zeros?: [number, number][] }
+    return { circuit: o.circuit, name: o.name, table: parseTruth(o.table), forms: o.forms, groups: o.groups ?? [], zeros: o.zeros ?? [] }
   } catch {
     return undefined
   }
