@@ -387,12 +387,22 @@ export interface ExactReply {
   work: number
   /** 方程式の行の解（latex は「x = …」の形） */
   equation?: boolean
+  /** 命題論理の式の真理値表（1 行目は変数の LaTeX をタブ区切り、2 行目から行ごとに「変数の値 … 式の値」を T・F で。無ければ空） */
+  truth?: string
+}
+
+/** 命題論理の式の真理値表（文書 8 の DM3） */
+export interface TruthTable {
+  /** 変数の LaTeX */
+  vars: string[]
+  /** 行ごとの「変数の値 … 式の値」（最後が式の値） */
+  rows: boolean[][]
 }
 
 /** 行の右下に出す厳密値の状態 */
 export type ExactState =
   | { kind: 'computing' }
-  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean }
+  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; truth?: TruthTable }
   | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number] }
   | { kind: 'notFound'; reason: string }
   | { kind: 'notExist'; reason: string }

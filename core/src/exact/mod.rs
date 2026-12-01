@@ -9,6 +9,7 @@
 
 pub mod algebraic;
 pub mod ball;
+pub mod boolean;
 pub mod check;
 pub mod commands;
 pub mod consts;
@@ -160,11 +161,13 @@ pub struct Report {
     pub work: u64,
     /// 方程式の行の解（`latex` は `x = …` の形。画面では「=」を前に付けず、「行に追加」も出さない）
     pub equation: bool,
+    /// 命題論理の式の行の真理値表（文書 8 の DM3。画面では「真理値表を開く」）
+    pub truth: Option<boolean::Truth>,
 }
 
 impl Report {
     fn new(outcome: Outcome) -> Report {
-        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false }
+        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, truth: None }
     }
 }
 
@@ -175,6 +178,9 @@ pub fn evaluate(source: &str, params: &Params) -> Report {
 
 /// [`evaluate`] の仕事の量の上限を決めた版
 pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
+    if let Some(rep) = boolean::report(source, params, work_limit) {
+        return rep;
+    }
     if let Some(rep) = recurrence::report(source, params, work_limit) {
         return rep;
     }

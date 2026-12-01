@@ -1329,6 +1329,11 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             }
         }
     }
+    // 命題論理の式（原子が全部、定義されていない名前）: 描く図形は無い。簡約と真理値表は厳密値の道（文書 8 の DM3）
+    if let Some((_, vars)) = crate::logic::propositional(source, &names, &crate::expand::set_def) {
+        crate::expand::set_kind(format!("命題論理の式（変数 {}）", vars.join(", ")));
+        return Ok(Plot::Multi(Vec::new()));
+    }
     let formula = crate::parser::parse_formula(source, &names).map_err(|e| e.to_string())?;
     compile_formula(&formula, params, space)
 }

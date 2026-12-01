@@ -2,6 +2,7 @@
   // 式の行の右下の厳密値（計画 docs/plan-exact-core.md の EX5）。
   // 見つかった: 「= 厳密値」と小さく「≈ 近似値」（押すと 10 → 17 → 50 桁。D9）。答えが文字を含むなら「行に追加」（D2）。
   // 方程式の行の解（文書 8 の SC1）: 「x = ±√2」をそのまま（前に「=」を付けない）。
+  // 命題論理の式（文書 8 の DM3）: 「= 最小の選言標準形」と「真理値表を開く」（押すと表が開く）。
   // 推定: 「= 式 ？（推定）」を薄く（D8）。存在しない: 理由。見つからない: 何も出さない（近似値は今までどおり説明の行）
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
@@ -22,6 +23,10 @@
     if (level === 2 && exact.kind === 'found' && exact.digits) return exact.digits
     return formatApprox(re, im, level === 1 ? 17 : 10)
   })
+  /** 真理値表を開いているか */
+  let tableOpen = $state(false)
+  const truth = $derived(exact.kind === 'found' ? exact.truth : undefined)
+  const headers = $derived(truth ? truth.vars.map((v) => convertLatexToMarkup(v)) : [])
   function cycle() {
     const max = exact.kind === 'found' && exact.digits ? 2 : 1
     level = level >= max ? 0 : level + 1
@@ -43,7 +48,31 @@
     {#if exact.kind === 'found' && exact.addable && onAddRow}
       <button type="button" class="add-row" onclick={() => onAddRow?.(exact.inputLatex)}>行に追加</button>
     {/if}
+    {#if truth}
+      <button type="button" class="add-row" aria-expanded={tableOpen} onclick={() => (tableOpen = !tableOpen)}>
+        {tableOpen ? '真理値表を閉じる' : '真理値表を開く'}
+      </button>
+    {/if}
   </div>
+  {#if truth && tableOpen}
+    <div class="truth-wrap">
+      <table class="truth">
+        <thead>
+          <tr>
+            {#each headers as h, k (k)}<th scope="col">{@html h}</th>{/each}
+            <th scope="col" class="value">{@html markup}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each truth.rows as row, r (r)}
+            <tr>
+              {#each row as v, k (k)}<td class:value={k === row.length - 1} class:f={!v}>{v ? 'T' : 'F'}</td>{/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
 {:else if exact.kind === 'notExist'}
   <p class="exact not-exist" aria-live="polite">存在しません{exact.reason ? `（${exact.reason}）` : ''}</p>
 {/if}
@@ -88,6 +117,36 @@
     cursor: pointer;
     padding: 0 0.2em;
     word-break: break-all;
+  }
+  .truth-wrap {
+    display: flex;
+    justify-content: flex-end;
+    max-height: 18rem;
+    overflow: auto;
+    margin: 0 0 0.3rem;
+  }
+  .truth {
+    border-collapse: collapse;
+    font-size: 0.8rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .truth th,
+  .truth td {
+    border: 1px solid var(--border, #ccc);
+    padding: 0.1rem 0.45rem;
+    text-align: center;
+  }
+  .truth th {
+    position: sticky;
+    top: 0;
+    background: var(--panel, #fff);
+    font-weight: normal;
+  }
+  .truth .value {
+    border-left-width: 2px;
+  }
+  .truth td.f {
+    color: var(--muted, #777);
   }
   .add-row {
     font: inherit;

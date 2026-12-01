@@ -4,7 +4,7 @@
 // - 結果を覚える（同じ式・同じ定義・同じスライダーの値なら計算し直さない。200 個まで）
 
 import ExactWorker from './exact.worker.ts?worker'
-import type { ExactJob, ExactReply, ExactState } from './types'
+import type { ExactJob, ExactReply, ExactState, TruthTable } from './types'
 
 /** エンジンの中の仕事の量の上限（ふつうの PC の WASM で約 2 秒。計画の D7。0 ならエンジンの既定） */
 const BUDGET = 0
@@ -32,12 +32,20 @@ function ensureWorker(): Worker {
   return worker
 }
 
+/** 真理値表の文字列（`ExactResult::truth`）を読む */
+export function parseTruth(text: string): TruthTable {
+  const [head, ...rows] = text.split('\n')
+  return { vars: head.split('\t'), rows: rows.map((r) => [...r].map((c) => c === 'T')) }
+}
+
 function toState(r: ExactReply): ExactState {
   const approx: [number, number] = r.approx.length === 2 ? [r.approx[0], r.approx[1]] : [NaN, NaN]
   switch (r.status) {
     case 1:
       // 方程式の行の解は「x = …」をそのまま出す（前に「=」を付けない・近似値と「行に追加」は出さない）
       if (r.equation) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: true }
+      // 命題論理の式（文書 8 の DM3）: 最小の選言標準形と真理値表。「行に追加」は出さない
+      if (r.truth) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, truth: parseTruth(r.truth) }
       return { kind: 'found', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits, addable: /[a-z]/.test(r.engine.replace(/\b(pi|eulergamma|catalan|sqrt|ln|log|sin|cos|tan|arcsin|arccos|arctan|sinh|cosh|tanh|exp|gamma|zeta|digamma|abs|e|i)\b/g, '')) }
     case 2:
       return { kind: 'guess', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx }

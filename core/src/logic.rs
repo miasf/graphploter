@@ -453,3 +453,69 @@ mod tests {
         assert!(clauses(&parse_formula("x ∈ ℚ", &[]).unwrap(), &["x".into()], &sets).is_err());
     }
 }
+
+/// 命題論理の式（文書 8 の DM3）か。原子が全部「定義されていない名前」か ⊤・⊥ で、論理の記号（∧ ∨ ¬ ⇒ ⇐ ⇔ ⊕ ⊼ ⊽）を
+/// 1 つ以上含む行なら、(論理式, 変数の名前（名前の順）)。集合の記号（∪ ∩ ∖ △ 補集合 ∈ など）を使った行は集合の式として今までどおり描く。
+/// 名前の集合が 1 つでも定義されていれば、命題論理の式ではない（集合の式）
+pub fn propositional(source: &str, names: &[String], sets: SetLookup) -> Option<(Formula, Vec<String>)> {
+    const LOGIC: &[char] = &['∧', '∨', '¬', '⇒', '⇐', '⇔', '⊕', '⊼', '⊽'];
+    const SET: &[char] = &['∪', '∩', '∖', '△', 'ᶜ', '∁', '⦃', '∈', '∉', '∋', '∅', '∣', '|', '='];
+    if !source.contains(LOGIC) || source.contains(SET) {
+        return None;
+    }
+    let f = crate::parser::parse_formula(source, names).ok()?;
+    let mut vars = Vec::new();
+    if !atoms_are_names(&f, &mut vars) || vars.iter().any(|v| sets(v).is_some()) {
+        return None;
+    }
+    vars.sort();
+    vars.dedup();
+    Some((f, vars))
+}
+
+/// 原子が全部、名前だけ（`Formula::Set(SetE::Named)`）か ⊤・⊥ か。名前を `out` に足す
+fn atoms_are_names(f: &Formula, out: &mut Vec<String>) -> bool {
+    match f {
+        Formula::True | Formula::False => true,
+        Formula::Set(SetE::Named(n)) => {
+            out.push(n.clone());
+            true
+        }
+        Formula::Not(a) => atoms_are_names(a, out),
+        Formula::And(v) | Formula::Or(v) => v.iter().all(|g| atoms_are_names(g, out)),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => {
+            atoms_are_names(a, out) && atoms_are_names(b, out)
+        }
+        _ => false,
+    }
+}
+
+/// 命題論理の式の値。`value` は変数の真偽（命題論理の式でない部分があれば None）
+pub fn truth_value(f: &Formula, value: &dyn Fn(&str) -> Option<bool>) -> Option<bool> {
+    Some(match f {
+        Formula::True => true,
+        Formula::False => false,
+        Formula::Set(SetE::Named(n)) => value(n)?,
+        Formula::Not(a) => !truth_value(a, value)?,
+        Formula::And(v) => {
+            let mut r = true;
+            for g in v {
+                r &= truth_value(g, value)?;
+            }
+            r
+        }
+        Formula::Or(v) => {
+            let mut r = false;
+            for g in v {
+                r |= truth_value(g, value)?;
+            }
+            r
+        }
+        Formula::Xor(a, b) => truth_value(a, value)? != truth_value(b, value)?,
+        Formula::Iff(a, b) => truth_value(a, value)? == truth_value(b, value)?,
+        Formula::Implies(a, b) => !truth_value(a, value)? || truth_value(b, value)?,
+        Formula::Nand(a, b) => !(truth_value(a, value)? && truth_value(b, value)?),
+        Formula::Nor(a, b) => !(truth_value(a, value)? || truth_value(b, value)?),
+        _ => return None,
+    })
+}

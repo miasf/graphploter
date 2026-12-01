@@ -691,6 +691,7 @@ pub struct ExactResult {
     decimal: bool,
     work: f64,
     equation: bool,
+    truth: String,
 }
 
 #[wasm_bindgen]
@@ -734,6 +735,10 @@ impl ExactResult {
     pub fn work(&self) -> f64 {
         self.work
     }
+    /// 命題論理の式の真理値表（[`exact::boolean::Truth::encode`] の形。無ければ空）
+    pub fn truth(&self) -> String {
+        self.truth.clone()
+    }
 }
 
 /// 式の厳密値を求める（計画 `docs/plan-exact-core.md` の EX5）。`defs` は [`definitions`] と同じ行の一覧、
@@ -766,6 +771,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
         decimal: r.decimal,
         work: r.work as f64,
         equation: r.equation,
+        truth: r.truth.as_ref().map(|t| t.encode()).unwrap_or_default(),
     }
 }
 

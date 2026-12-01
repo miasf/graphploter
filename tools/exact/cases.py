@@ -346,6 +346,51 @@ for inp, v in [("@sum(k,1,100) k^2", 338350), ("@sum(k,1,10) k^3", 3025), ("@sum
                ("@sum(k,1,10) 1/(k(k+1))", Rational(10, 11)), ("@prod(k,1,10) k", 3628800), ("@sum(k,0,10) nCr(10,k)", 1024)]:
     add("離散", inp, S(v))
 
+# 離散: 論理式の簡約（文書 8 の DM3）。答えは最小の選言標準形（項の数 → 文字の数）。
+# 元の式と同値なことを全部の組で、項の数が最小なことを SymPy の simplify_logic（Quine–McCluskey）の項の数で確かめる
+def logic_case(inp, problem, answer, latex, mark="目標"):
+    from itertools import product
+    from sympy.logic.boolalg import Or as _Or, simplify_logic
+    syms = sorted(problem.free_symbols | answer.free_symbols, key=str)
+    for vals in product([True, False], repeat=len(syms)):
+        env = dict(zip(syms, vals))
+        assert bool(problem.subs(env)) == bool(answer.subs(env)), (inp, env)
+    from sympy.logic.inference import satisfiable
+    # 恒偽は 0 項（SymPy の simplify_logic は A ∧ ¬A をそのまま返すので、充足できるかで見る）
+    terms = lambda e: 0 if not satisfiable(e) else (len(e.args) if isinstance(e, _Or) else 1)
+    assert terms(answer) == terms(simplify_logic(problem, "dnf", force=True)), (inp, answer)
+    CASES.append(("離散", inp, latex, "-", "自作", mark))
+
+
+from sympy import And as _And, Not as _Not, Or as _Or, Xor as _Xor, Implies as _Imp, Equivalent as _Eq, true as _T, false as _F
+_A, _B, _C, _D, _p, _q, _r = symbols("A B C D p q r")
+for inp, problem, answer, latex in [
+    ("(A∧B)∨(A∧¬B)", _Or(_And(_A, _B), _And(_A, _Not(_B))), _A, r"A"),
+    ("¬(A∨B)∨(¬A∧B)", _Or(_Not(_Or(_A, _B)), _And(_Not(_A), _B)), _Not(_A), r"\lnot A"),
+    ("A⇒B", _Imp(_A, _B), _Or(_Not(_A), _B), r"\lnot A\lor B"),
+    ("(A⇒B)⇔(¬B⇒¬A)", _Eq(_Imp(_A, _B), _Imp(_Not(_B), _Not(_A))), _T, r"\top"),
+    ("A∧¬A", _And(_A, _Not(_A)), _F, r"\bot"),
+    ("¬(A∧B)", _Not(_And(_A, _B)), _Or(_Not(_A), _Not(_B)), r"\lnot A\lor \lnot B"),
+    ("A∨(A∧B)", _Or(_A, _And(_A, _B)), _A, r"A"),
+    ("(A∨B)∧(A∨C)", _And(_Or(_A, _B), _Or(_A, _C)), _Or(_A, _And(_B, _C)), r"A\lor \left(B\land C\right)"),
+    ("A⊕B", _Xor(_A, _B), _Or(_And(_A, _Not(_B)), _And(_Not(_A), _B)), r"\left(A\land \lnot B\right)\lor \left(\lnot A\land B\right)"),
+    ("p∧(p⇒q)", _And(_p, _Imp(_p, _q)), _And(_p, _q), r"p\land q"),
+    ("(p⇒q)∧(q⇒r)⇒(p⇒r)", _Imp(_And(_Imp(_p, _q), _Imp(_q, _r)), _Imp(_p, _r)), _T, r"\top"),
+    ("(A∧B)∨(¬A∧C)∨(B∧C)", _Or(_And(_A, _B), _And(_Not(_A), _C), _And(_B, _C)), _Or(_And(_A, _B), _And(_Not(_A), _C)),
+     r"\left(A\land B\right)\lor \left(\lnot A\land C\right)"),
+    ("(A∨B)∧(¬A∨C)∧(B∨C)", _And(_Or(_A, _B), _Or(_Not(_A), _C), _Or(_B, _C)), _Or(_And(_A, _C), _And(_Not(_A), _B)),
+     r"\left(A\land C\right)\lor \left(\lnot A\land B\right)"),
+    ("¬(A⊕B)∨(A∧C)", _Or(_Not(_Xor(_A, _B)), _And(_A, _C)), _Or(_And(_A, _B), _And(_A, _C), _And(_Not(_A), _Not(_B))),
+     r"\left(A\land B\right)\lor \left(A\land C\right)\lor \left(\lnot A\land \lnot B\right)"),
+    ("(A∧B∧C)∨(A∧B∧¬C)∨(A∧¬B∧C)∨(¬A∧B∧C)", _Or(_And(_A, _B, _C), _And(_A, _B, _Not(_C)), _And(_A, _Not(_B), _C), _And(_Not(_A), _B, _C)),
+     _Or(_And(_A, _B), _And(_A, _C), _And(_B, _C)), r"\left(A\land B\right)\lor \left(A\land C\right)\lor \left(B\land C\right)"),
+    # 最小の形が 2 通りある（項の数・文字の数が同じ）。探索が先に見つける形を答えにする
+    ("(A∧¬B)∨(B∧¬C)∨(C∧¬D)∨(D∧¬A)", _Or(_And(_A, _Not(_B)), _And(_B, _Not(_C)), _And(_C, _Not(_D)), _And(_D, _Not(_A))),
+     _Or(_And(_A, _Not(_C)), _And(_Not(_A), _D), _And(_B, _Not(_D)), _And(_Not(_B), _C)),
+     r"\left(A\land \lnot C\right)\lor \left(\lnot A\land D\right)\lor \left(B\land \lnot D\right)\lor \left(\lnot B\land C\right)"),
+]:
+    logic_case(inp, problem, answer, latex)
+
 # 線形代数
 for inp, m in [
     ("@det(⟦1,2;3,4⟧)", Matrix([[1, 2], [3, 4]])), ("@det(⟦1,2,3;4,5,6;7,8,10⟧)", Matrix([[1, 2, 3], [4, 5, 6], [7, 8, 10]])),
