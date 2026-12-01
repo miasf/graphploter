@@ -41,7 +41,7 @@
     Space,
     RenderMode,
   } from './lib/types'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_VALUE_COLOR } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import type { MotionMode } from './lib/motionQuality'
 
@@ -575,6 +575,8 @@
       layers: it.layers,
       edges: it.edges || undefined,
       curvature: it.curvature,
+      topology: it.topology || undefined,
+      weierstrassPolar: it.weierstrassPolar || undefined,
       geodesic: it.geodesic,
       render: it.render && it.render !== 'auto' ? it.render : undefined,
       ranges: it.ranges,
@@ -1290,7 +1292,7 @@
       item.walls ?? false,
       item.layers ?? 1,
       flatSlice,
-      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || !pickValues ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0),
+      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || !pickValues ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0),
       hiddenRequest(item),
       item.complexCoords ?? false,
       coord,
@@ -1299,6 +1301,7 @@
       odeInitFor(item),
       { src: (item.ode?.t0 ?? '').trim() === '' ? '' : latexToText(item.ode?.t0 ?? ''), legacy: item.odeLegacy ?? false },
       geodesicFor(item),
+      item.weierstrassPolar ?? false,
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -1398,6 +1401,8 @@
     if (!res.mesh.transformOnly) {
       item.gpuAvailable = !!(res.mesh.gpu3d || res.mesh.gpu2d)
       item.curvatureAvailable = res.mesh.curvatureAvailable ?? false
+      item.topologyAvailable = res.mesh.topologyAvailable ?? false
+      item.topologyResult = res.mesh.topology
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
       // 打ち切りが多くてメッシュに回した式（Viewer が決めた）
@@ -2344,6 +2349,18 @@
   /** 曲率の色分けを変えたとき（頂点の値は計算エンジンが求めるので、計算し直す） */
   function setCurvature(item: PlotItem, mode: CurvatureMode | undefined) {
     item.curvature = mode
+    schedule(item, 0)
+  }
+
+  /** 極小曲面の格子（長方形・極）を変えたとき（文書 4 の J0） */
+  function setWeierstrassPolar(item: PlotItem, on: boolean) {
+    item.weierstrassPolar = on || undefined
+    schedule(item, 0)
+  }
+
+  /** 位相を調べる・やめるとき（文書 1 の U0。計算エンジンが測るので、計算し直す） */
+  function setTopology(item: PlotItem, on: boolean) {
+    item.topology = on || undefined
     schedule(item, 0)
   }
 
@@ -3590,6 +3607,8 @@
             onEdges={(on) => setEdges(item, on)}
             onRender={(mode) => setRender(item, mode)}
             onCurvature={(mode) => setCurvature(item, mode)}
+            onTopology={(on) => setTopology(item, on)}
+            onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onGeodesic={(g) => setGeodesic(item, g)}
             onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
           onLineWidth={(w) => setLineWidth(item, w)}

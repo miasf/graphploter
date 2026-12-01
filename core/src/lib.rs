@@ -47,6 +47,9 @@ pub mod special;
 pub mod system;
 mod set_image;
 pub mod timing;
+pub mod topology;
+pub mod weierstrass;
+pub mod value;
 
 use wasm_bindgen::prelude::*;
 
@@ -117,6 +120,12 @@ pub struct MeshResult {
     gpu2d: Option<gpu2d::Scene2d>,
     /// 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では None
     gpu3d: Option<Gpu3d>,
+    /// 定数の式の値（文書 2 の V0。[`value::flatten`] の並び）。座標を使う式では空
+    values: Vec<f64>,
+    /// 位相（文書 1 の U0。[`topology::Topology::flatten`] の並び）。ビット 13 が無い・測れない図形では空
+    topology: Vec<f64>,
+    /// 位相を測れる図形か（画面の ⚙ に「位相を調べる」を出す）
+    topology_available: bool,
     /// GPU の描き方を使えない理由（画面の ⚙ に出す）。使えるなら空
     gpu_reason: String,
     /// 常微分方程式なら、状態の成分の名前（`x`・`y'`。初期値の欄の見出し）
@@ -266,6 +275,24 @@ impl MeshResult {
 
     pub fn take_limit_samples(&mut self) -> Vec<f64> {
         self.limit.as_mut().map_or_else(Vec::new, |m| std::mem::take(&mut m.report.lesson).into_iter().flatten().collect())
+    }
+
+    /// 定数の式の値（文書 2 の V0）: `[形 (1 数, 2 組, 3 リスト, 4 組のリスト), 個数, 1 個の長さ, numeric (0/1), 全部の個数, (re, im) × 個数 × 長さ]`。
+    /// 座標・媒介変数を使う式では空
+    pub fn values(&self) -> Vec<f64> {
+        self.values.clone()
+    }
+
+    /// 位相（文書 1 の U0）: 連結成分ごとに `[V, E, F, χ, 縁の輪, 向き付け可能 (0/1), 3 枚以上が使う辺, 箱で切れた (0/1)]` の 8 個ずつ。
+    /// `flags` のビット 13 が無い・測れない図形では空
+    pub fn topology(&self) -> Vec<f64> {
+        self.topology.clone()
+    }
+
+    /// 位相を測れる図形か（媒介変数の曲面・3D の陰関数）
+    #[wasm_bindgen(getter)]
+    pub fn topology_available(&self) -> bool {
+        self.topology_available
     }
 
     /// [近づく先, 向き, 左の状態と値, 右の状態と値, 点での値, 指定した向きの極限値]
@@ -440,6 +467,9 @@ impl MeshResult {
             used_params: self.used_params.clone(),
             coord: self.coord.clone(),
             gpu3d: self.gpu3d.clone(),
+            values: self.values.clone(),
+            topology: self.topology.clone(),
+            topology_available: self.topology_available,
         })
     }
     /// 媒介変数表示の立体（閉じた面で、外向きにそろっている）なら true
@@ -601,6 +631,9 @@ pub fn coord_grid(
         defs: Default::default(),
         gpu2d: None,
         gpu3d: None,
+        values: Vec::new(),
+        topology: Vec::new(),
+        topology_available: false,
         gpu_reason: String::new(),
         ode_states: Vec::new(),
         ode_var: String::new(),
@@ -794,6 +827,8 @@ const FLAG_THOROUGH: u32 = 2;
 /// [`plot`] の `flags` のビット 2: 媒介変数が 3 つ以上の図形を、辺だけで描く
 const FLAG_EDGES: u32 = 4;
 const FLAG_SEQUENCE_TABLE: u32 = 32;
+/// ビット 13: 曲面の位相（χ・縁・向き付け）を測る（文書 1 の U0。計画のビット 8 は、計画を書く前から 2 段階の表示の粗い版が使っていた）
+const FLAG_TOPOLOGY: u32 = 8192;
 /// ビット 9: 像集合 {(x, y, z, f) | 条件} の最後の成分 f を、座標ではなく点の色の値にする（積分の図。[`set_image::set_value_color`]）
 const FLAG_VALUE_COLOR: u32 = 512;
 
@@ -947,6 +982,7 @@ pub fn plot(
     LAST_POI.with(|p| p.borrow_mut().clear());
     LAST_SEQUENCE_TABLE.with(|p| p.borrow_mut().clear());
     let _ = equation::take_last_explicit();
+    let _ = value::take();
     expand::set_ode_init(ODE_INIT_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())).split('\n').map(String::from).collect());
     expand::set_ode_start_from(ODE_START_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())));
     let geodesic_src = GEODESIC_SRC.with(|s| std::mem::take(&mut *s.borrow_mut()));
@@ -954,7 +990,20 @@ pub fn plot(
     expand::set_view_x(domain[0], domain[1]);
     expand::set_view_box([domain[0], domain[1], domain[2], domain[3], domain[4], domain[5]]);
     expand::set_reach((0..3).map(|a| domain[2 * a].abs().max(domain[2 * a + 1].abs()).powi(2)).sum::<f64>().sqrt());
+    equation::set_weierstrass_polar(WEIERSTRASS_STYLE.with(|s| s.replace(false)));
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
+    // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし
+    let values = {
+        let mut ps = consts.clone();
+        for (n, _, _) in &space.param_ranges {
+            ps.remove(n);
+        }
+        let v = match &plot {
+            equation::Plot::Limit { report, .. } => report.value().ok().map(|v| value::real(v, true)),
+            _ => value::of_exprs(&value::take(), &ps, expand::numeric_used()),
+        };
+        value::flatten(v.as_ref())
+    };
     if flags & FLAG_SEQUENCE_TABLE != 0 {
         if let equation::Plot::Points { sequence: Some(sequence), .. } = &plot {
             LAST_SEQUENCE_TABLE.with(|p| *p.borrow_mut() = sequence.table(&consts));
@@ -1048,6 +1097,20 @@ pub fn plot(
             expand::add_note("曲率の色分けは、この式では使えません");
         }
     }
+    // 位相を調べる（文書 1 の U0）: 媒介変数の曲面は射影する前の形で、陰関数はメッシュで測る。描くものは変えない
+    let topology_source = if flat || hidden_on || coord.is_some() || flags & FLAG_LOCAL != 0 {
+        None
+    } else {
+        topology_source(&plot, &built)
+    };
+    let topology_available = topology_source.is_some();
+    let topology = match topology_source {
+        Some(src) if flags & FLAG_TOPOLOGY != 0 => match src {
+            TopologySource::Shape => built.shape.as_ref().and_then(topology::measure_shape).map(|t| t.flatten()).unwrap_or_default(),
+            TopologySource::Mesh => topology::measure_mesh(&built.inner, dom).flatten(),
+        },
+        _ => Vec::new(),
+    };
     // 測地線（計画 N3）: 曲率の色分けと同じ図形で使える。欄の誤りは説明に出して、図形は描く
     let geodesic_vars = if curvature_available { geodesic_names(&plot, &space, &ctx) } else { String::new() };
     let geodesic_on = curvature_available && !geodesic_src.is_empty();
@@ -1316,6 +1379,9 @@ pub fn plot(
             })
         },
         gpu3d: gpu3d.0,
+        values,
+        topology,
+        topology_available,
         gpu_reason: gpu3d.1,
         coord,
         defs: (expand::used(), expand::def_line()),
@@ -1358,6 +1424,18 @@ thread_local! {
 #[wasm_bindgen]
 pub fn geodesic_spec(src: &str) {
     GEODESIC_SRC.with(|s| *s.borrow_mut() = src.to_string());
+}
+
+thread_local! {
+    /// 次の [`plot`] の極小曲面の格子を極にするか（[`weierstrass_style`]）
+    static WEIERSTRASS_STYLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 次の [`plot`] だけに効く、極小曲面 `weierstrass(f, g)` の格子（文書 4 の J0・D10）。
+/// false なら長方形 $z = u + iv$、true なら極 $z = u e^{iv}$（カテノイド・ヘリコイドのように原点に極があるもの）
+#[wasm_bindgen]
+pub fn weierstrass_style(polar: bool) {
+    WEIERSTRASS_STYLE.with(|s| s.set(polar));
 }
 
 // ---- 常微分方程式の初期値（計画 M9） ----
@@ -2345,12 +2423,63 @@ fn trace_geodesics(plot: &equation::Plot, b: &Built, src: &str, params: &eval::P
 
 /// 曲率の色分けを使える図形か: 3D の陽関数（複素数の色分けをしないもの）・ふつうの陰関数（値が実数で、面になる式）・
 /// 成分が 3 つの媒介変数の曲面 1 枚
+/// 極小曲面の点（文書 4 の J0）。周期で閉じない・極で穴が空いたら説明に出す
+fn weierstrass_shape(w: &weierstrass::Weierstrass, ctx: &Ctx) -> mesh::NdShape {
+    let (u, v) = ((ctx.range)(weierstrass::VARS[0]), (ctx.range)(weierstrass::VARS[1]));
+    let made = weierstrass::surface(w, u, v, ctx.resolution as usize);
+    if let Some(p) = made.period {
+        let size = made.shape.points.chunks_exact(3).filter(|q| q.iter().all(|c| c.is_finite())).fold(0.0f64, |a, q| a.max(q[0].abs()).max(q[1].abs()).max(q[2].abs()));
+        if p.iter().map(|c| c * c).sum::<f64>().sqrt() > 1e-6 * size.max(1e-300) {
+            // 誤差だけの成分（最大の 10⁻⁹ 倍より小さい）は 0 と書く
+            let big = p.iter().fold(0.0f64, |a, c| a.max(c.abs()));
+            let c = p.map(|c| if c.abs() < 1e-9 * big { 0.0 } else { c });
+            expand::add_note(&format!("θ の両端で面がつながりません（周期 ({}, {}, {})）", sig3(c[0]), sig3(c[1]), sig3(c[2])));
+        }
+    }
+    if made.holes {
+        expand::add_note(if w.polar { "範囲の中に f・g の極があります（その先は描きません）" } else { "範囲の中に f・g の極があります（極の格子を使ってください）" });
+    }
+    made.shape
+}
+
+/// 位相をどれで測るか（文書 1 の U0）
+#[derive(Clone, Copy)]
+enum TopologySource {
+    /// 射影する前の n 次元の形（媒介変数の曲面。リストで何枚あってもよい）
+    Shape,
+    /// 陰関数のメッシュ
+    Mesh,
+}
+
+/// 位相を測れる図形か。媒介変数の曲面（複素平面の曲面も）と、3D の陰関数。陽関数（縁があり、ほぼ円板）・立体・曲線は測らない
+fn topology_source(plot: &equation::Plot, built: &Built) -> Option<TopologySource> {
+    use equation::Plot as P;
+    let surface = |p: &P| match p {
+        P::Surface { .. } | P::Weierstrass(_) => true,
+        P::ComplexPlane { inner, .. } => matches!(**inner, P::Surface { .. }),
+        _ => false,
+    };
+    let parametric = match plot {
+        P::Multi(ps) => !ps.is_empty() && ps.iter().all(surface),
+        p => surface(p),
+    };
+    if parametric {
+        return built.shape.as_ref().is_some_and(|s| s.grid.is_some() && !s.solid).then_some(TopologySource::Shape);
+    }
+    let implicit = match plot {
+        P::Multi(ps) => !ps.is_empty() && ps.iter().all(|p| matches!(p, P::Implicit { .. })),
+        p => matches!(p, P::Implicit { .. }),
+    };
+    implicit.then_some(TopologySource::Mesh)
+}
+
 fn curvature_target(plot: &equation::Plot, complex_mode: mesh::ComplexMode, dom: mesh::Domain) -> bool {
     use equation::Plot as P;
     match plot {
         P::Explicit { .. } => complex_mode == mesh::ComplexMode::Off,
         P::Implicit { prog, .. } => !system::is_complex_valued(prog, dom) && prog.common_zero_sets().is_none(),
         P::Surface { sets, .. } => sets.len() == 1 && sets[0].len() == 3,
+        P::Weierstrass(_) => true,
         _ => false,
     }
 }
@@ -2401,6 +2530,22 @@ fn apply_curvature(plot: &equation::Plot, b: &mut Built, which: curvature::Which
             let (u, v) = ((ctx.range)(&vars[0]), (ctx.range)(&vars[1]));
             let uv: Vec<[f64; 2]> = grid.chunks_exact(2).map(|g| [g[0] as f64 + u.0, g[1] as f64 + v.0]).collect();
             let vals = curvature::parametric(&eval::ProgramSet::new(&sets[0]), &uv, [u.1 - u.0, v.1 - v.0], which);
+            shape.complex = curvature::as_vertex_values(&vals);
+            vals
+        }
+        // 極小曲面（文書 4 の J0）: 差分ではなく、φ・φ′ から式で求めた微分で
+        P::Weierstrass(w) => {
+            let Some(shape) = b.shape.as_mut() else { return false };
+            let Some((_, grid)) = &shape.grid else { return false };
+            let (u, v) = ((ctx.range)(weierstrass::VARS[0]), (ctx.range)(weierstrass::VARS[1]));
+            let uv: Vec<[f64; 2]> = grid.chunks_exact(2).map(|g| [g[0] as f64 + u.0, g[1] as f64 + v.0]).collect();
+            let mut vals = weierstrass::curvature(w, &uv, which);
+            // 穴（積分が有限でない所）の点は色を付けない
+            for (k, val) in vals.iter_mut().enumerate() {
+                if !shape.points[3 * k].is_finite() {
+                    *val = f64::NAN;
+                }
+            }
             shape.complex = curvature::as_vertex_values(&vals);
             vals
         }
@@ -2737,6 +2882,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let (u, v) = ((ctx.range)(&vars[0]), (ctx.range)(&vars[1]));
             b.shape = Some(mesh::parametric_surface_nd_opt(sets, u, v, ctx.resolution, tol));
         }
+        // 極小曲面（文書 4 の J0）: 格子の上で積分した点を、媒介変数の曲面と同じ形にする
+        P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 立体は面が6枚になるので、1枚あたりを少し粗くする
         // 辺だけ描く: 媒介変数を 1 つだけ動かした曲線（媒介変数の直方体の辺の像）
         P::Volume { sets, vars } | P::Sheets { sets, vars } if ctx.edges => {
@@ -3094,6 +3241,7 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.curve = true;
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 1e-4));
         }
+        P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
         P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
@@ -3611,6 +3759,11 @@ pub struct Shape {
     coord: Option<coords::CoordMap>,
     /// 3D の陰関数を光線で描くためのもの（回す前の形のメッシュの結果にも載せる。載せないと描画側が光線の箱を捨てる）
     gpu3d: Option<Gpu3d>,
+    /// 定数の式の値（[`MeshResult::values`]）。射影し直しても同じ
+    values: Vec<f64>,
+    /// 位相（[`MeshResult::topology`]）。射影し直しても同じ
+    topology: Vec<f64>,
+    topology_available: bool,
 }
 
 #[wasm_bindgen]
@@ -3759,6 +3912,9 @@ impl Shape {
             gpu2d: None,
             // 光線の 1 次式は、回転だけが変わったら描画側が書き換える（setPlotTransform）。ここでは形を作ったときのまま
             gpu3d: self.gpu3d.clone(),
+            values: self.values.clone(),
+            topology: self.topology.clone(),
+            topology_available: self.topology_available,
             gpu_reason: String::new(),
             ode_states: Vec::new(),
             ode_var: String::new(),
@@ -3874,6 +4030,9 @@ impl CapSource {
             defs: Default::default(),
             gpu2d: None,
             gpu3d: None,
+            values: Vec::new(),
+            topology: Vec::new(),
+            topology_available: false,
             gpu_reason: String::new(),
             ode_states: Vec::new(),
             ode_var: String::new(),

@@ -12,7 +12,7 @@
 
 | ステップ | 状態 | メモ（計画との違い） |
 |---|---|---|
-| （まだ無い） | | |
+| U0 | 済み（2026-12-01） | `core/src/topology.rs`（`Component`・`Topology`・`measure`・`measure_shape`・`measure_mesh`）、`lib.rs` の `FLAG_TOPOLOGY`・`topology_source`・`MeshResult::topology`・`topology_available`（射影し直す `Shape` にも持たせた）、`web/src/lib/topologyText.ts`・`topologyText.test.ts`、`types.ts` の `PLOT_TOPOLOGY`・`TopologyComponent`、`plot.worker.ts`（キャッシュの鍵）、`App.svelte`・`persist.ts`（共有リンクに保存）、`ExpressionItem.svelte`（⚙ のチェックと、式の下の結果の行）、`core/tests/topology.rs`（13 個）、README。計画との違い: (1) **ビットは 256 ではなく 8192（ビット 13）**。256・512 は、計画を書く前から `PLOT_PREVIEW`（2 段階の表示の粗い版）・`PLOT_VALUE_COLOR` が使っていた。R2 のリーマン面は **16384（ビット 14）** を使う（`plan-roadmap.md` 2 章を直した）。(2) 媒介変数の曲面は、細かくした三角形（`NdShape::tris`）ではなく**一様な格子**で測る（細かくした三角形は向かい合う辺で点の位置がそろわず、継ぎ目を溶接できなかった。8 の字型のクラインの壺で $\chi = -2$・縁 2 本になった）。溶接の候補は、向かい合う格子の辺の同じ位置と逆の位置の点の組（番号で決める）と、全部が 1 点に集まる辺の点。(3) `measure` に「頂点が箱の面の上か」を渡す引数を足した。陰関数のメッシュは箱より少し広く作って描画側で切るので、「箱で切れた」は縁の頂点が箱の面の上か外にあること。位置がビットまで同じ頂点は溶接する。(4) 陰関数のリスト（`Plot::Multi`）も測る。(5) 穴 2 つの陰関数の例は $\left((x^2+y^2)^2 - 2(x^2-y^2)\right)^2 + 4z^2 = 0.4$（表示範囲 ±2、陰関数の細かさ 96）。(6) 時間は `bench.rs` ではなく `core/tests/topology.rs` の `measuring_is_fast`（316 × 316 のトーラス。並べ替えをやめて頂点ごとの組（CSR）にし、78 ms → 20 ms 未満） |
 
 ## 1. 調べた結果（2026-11-25）
 
@@ -28,7 +28,7 @@
 | つぶれた三角形を除く・溶接・union-find | `mesh.rs` の `collapsed_triangles`・`weld_append`・陰関数の成分分け | U0 |
 | ⚙ の項目を足す道（曲率の色分け N2 が手本） | `web/src/lib/types.ts` の `PLOT_CURVATURE_GAUSS = 64`・`PLOT_CURVATURE_MEAN = 128` → `plot.worker.ts` 137 行の `req.flags & (…)`（**キャッシュの鍵にもなる。新しいビットはここに足す**）→ `lib.rs` の `plot` の中、`build` の直後の `curvature::Which::from_flags(flags)` の所 → `MeshResult` の `curvature_available` とその getter → `ExpressionItem.svelte` の「曲率で色分け」の `<select>` | U0・R2 の ⚙ |
 | 数を渡す設定の道（`plot` の引数を増やさない） | `lib.rs` の `#[wasm_bindgen] pub fn geodesic_spec(src)`・`field_style(…)`・`hidden_style(values)`（`plot` の前に呼んで thread_local に入れる） | R2 の $\log$ の枚数（`plot` の引数は 25 個あり、テストが全部位置で渡しているので増やさない） |
-| 使っているビット | `flags` のビット 0〜7（1, 2, 4, 8, 16, 32, 64, 128） | 新しく 256（位相を調べる）・512（リーマン面）を使う |
+| 使っているビット | `flags` のビット 0〜9（1〜512。256 は `PLOT_PREVIEW`、512 は `PLOT_VALUE_COLOR`） | 新しく **8192（ビット 13。位相を調べる）・16384（ビット 14。リーマン面）** を使う（計画では 256・512 だったが、使用中だった。0 章の U0） |
 | 多価になりうる関数 | `functions.rs`: `Sqrt`・`Ln`・`Log10`・累乗・`Asin`・`Acos`・`Atan`・`Asinh`・`Acosh`・`Atanh`・`LambertW`・`Polylog` など | どれも主値だけ。R1 で枝の規則を足す |
 | 座標系のなめらかな移行 | S36〜S39（`coords.rs`・`Mesh::target`） | 変形（U2）の参考 |
 | 曲線の描き方 | 媒介変数の曲線は線（`Plot::Curve`）。管は無い | U3 で新しく作る |
@@ -115,11 +115,11 @@ pub struct BranchPoint { pub z: C, pub ramification: Vec<usize> } // その点�
 pub fn riemann_shape(br: &Branches, dom: Domain, n: usize, mode: ComplexMode) -> Result<(NdShape, Vec<BranchPoint>, usize /* 描けなかった三角形 */), String>;
 ```
 
-**画面までの道**（曲率の色分け N2 と同じ道。新しいビットは 256 と 512）
+**画面までの道**（曲率の色分け N2 と同じ道。新しいビットは 8192 と 16384）
 
-1. `web/src/lib/types.ts`: `PLOT_TOPOLOGY = 256`・`PLOT_RIEMANN = 512`、式の項目に `topology?: boolean`・`riemann?: boolean`・`riemannSheets?: number`
+1. `web/src/lib/types.ts`: `PLOT_TOPOLOGY = 8192`・`PLOT_RIEMANN = 16384`、式の項目に `topology?: boolean`・`riemann?: boolean`・`riemannSheets?: number`
 2. `web/src/lib/plot.worker.ts`: 137 行の `req.flags & (…)` に 2 つのビットを足す（キャッシュの鍵）。$\log$ の枚数は、`plot` の前に `riemann_style(sheets)` を呼ぶ（`geodesic_spec` と同じ形）
-3. `core/src/lib.rs`: `const FLAG_TOPOLOGY: u32 = 256; const FLAG_RIEMANN: u32 = 512;`。`plot` の中、`build` の直後（曲率の所の前）で:
+3. `core/src/lib.rs`: `const FLAG_TOPOLOGY: u32 = 8192; const FLAG_RIEMANN: u32 = 16384;`。`plot` の中、`build` の直後（曲率の所の前）で:
 
    ```rust
    if flags & FLAG_RIEMANN != 0 {
@@ -134,7 +134,7 @@ pub fn riemann_shape(br: &Branches, dom: Domain, n: usize, mode: ComplexMode) ->
    `branch_points: Vec<f64>`（`[re, im, 巡回の数 k, 長さ₁, …, 長さ_k]` を続けて）・`genus: f64`（無ければ NaN）と getter
 5. `web/src/lib/ExpressionItem.svelte`: 「曲率で色分け」の `<select>` の近くに、チェック「位相を調べる」「全部の枝をつなげて描く（リーマン面）」と、
    $\log$ の枚数の欄。結果の文章は画面側で組み立てる（エンジンは数だけ返す）
-6. テスト: エンジンの内側（`topology::measure_shape`・`branch::riemann_shape`）を直接呼ぶ。`plot` を通すテストは、`notation.rs` の `run_flags` と同じ形で `flags` に 256・512 を渡す
+6. テスト: エンジンの内側（`topology::measure_shape`・`branch::riemann_shape`）を直接呼ぶ。`plot` を通すテストは、`notation.rs` の `run_flags` と同じ形で `flags` に 8192・16384 を渡す
 
 ## 3. 決めたこと（2026-11-25。全部おすすめの案で決まった）
 
@@ -220,7 +220,7 @@ R0 で破綻が分かったら、R1〜R5 はやらずに、U だけ進める。
   | 表示範囲から半分はみ出た球（陰関数） | 1 | 1（端で切れています） | 可能 | — |
 
   時間: 頂点 10 万個で 20 ms 以内（`bench.rs` に 1 行）
-- **壊してはいけないもの**: 描画（測るだけでメッシュは変えない）。ビット 256 が立っていないときの結果は今と同じ
+- **壊してはいけないもの**: 描画（測るだけでメッシュは変えない）。ビット 8192 が立っていないときの結果は今と同じ
 - **README**: 機能の一覧に「位相を調べる」の段落（平たい説明と、表の例）
 
 ### R0: リーマン面の試作と測定
@@ -304,7 +304,7 @@ R0 で破綻が分かったら、R1〜R5 はやらずに、U だけ進める。
 ### R2: リーマン面のメッシュ
 
 - **担当**: A（理由: 分岐点の扱いと対応の失敗の検出が、この計画でいちばん難しい所）
-- **触るファイル**: `core/src/branch.rs`、`core/src/lib.rs`（`build_riemann`・ビット 512・`riemann_style`）、`web/src/lib/types.ts`・`plot.worker.ts`・`ExpressionItem.svelte`、`core/tests/riemann.rs`（新規）
+- **触るファイル**: `core/src/branch.rs`、`core/src/lib.rs`（`build_riemann`・ビット 16384・`riemann_style`）、`web/src/lib/types.ts`・`plot.worker.ts`・`ExpressionItem.svelte`、`core/tests/riemann.rs`（新規）
 - **やること**
   1. 分岐点を探す: $\Delta(z) = \prod_{i<j} (w_i(z) - w_j(z))^2$ は枝の入れ替えで変わらないので、枝の切れ目で飛ばない。
      格子で $\lvert\Delta\rvert$ の極小から始めてニュートン法で零点を求める。値が発散する所（$\log$ の原点・極）は「穴」として頂点にしない

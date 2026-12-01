@@ -37,7 +37,7 @@
 | 点・線の描画 | `Plot::Points { points, line, .. }`（NaN で線を切る決まり）、`Viewer.ts` の `THREE.Points`（大きさ 3 画素） | I0・I1・Y0・Y2 の出力 |
 | サンプルの仕組み | `web/src/lib/samples.ts`（`SAMPLE_GROUPS`。群「数列」にロジスティック写像の分岐図・マンデルブロ集合の縁 $\lvert z_{20}\rvert = 2$ など） | I2 の新しい群「フラクタル」、Y3 の群「双曲幾何」 |
 | ⚙ の項目を足す道（手本は曲率の色分け N2） | `types.ts` のビットの定数 → `plot.worker.ts` 137 行の `req.flags & (…)`（**キャッシュの鍵。新しいビットはここに足す**）→ `lib.rs` の `plot` の中、`build` の直後 → `MeshResult` のフィールドと getter → `ExpressionItem.svelte` | I4（次元を測る） |
-| 使っているビット | `flags` のビット 0〜7 が使用中、8（256）・9（512）は文書 1、10（1024）は文書 2 が予約 | この文書は **11（2048）** を I4 に使う |
+| 使っているビット | `flags` のビット 0〜9 が使用中（8・9 は `PLOT_PREVIEW`・`PLOT_VALUE_COLOR`）、13（8192）・14（16384）は文書 1、10（1024）は文書 2 が予約 | この文書は **11（2048）** を I4 に使う |
 | 数を渡す設定の道 | `lib.rs` の `#[wasm_bindgen] pub fn geodesic_spec(src)`・`field_style(…)`（`plot` の前に呼んで thread_local に入れる。`plot` の 25 個の引数は増やさない） | F2 の脱出半径、I1 の点の数 |
 
 ### 1.2 計算エンジンで確かめた今の動き

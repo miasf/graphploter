@@ -197,6 +197,7 @@ fn step(u: &Expr) -> Expr {
 
 /// 関数 f の、k 番目の引数での偏微分を中心差分で
 fn numeric_partial(f: Func, args: &[Expr], k: usize) -> Expr {
+    crate::expand::mark_numeric();
     let h = step(&args[k]);
     let shifted = |s: f64| {
         let mut a = args.to_vec();

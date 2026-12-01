@@ -12,6 +12,7 @@ import init, {
   field_style,
   ode_init,
   geodesic_spec,
+  weierstrass_style,
   ode_start,
   complex_coords,
   coord_system,
@@ -30,7 +31,8 @@ import init, {
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
 import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming } from './types'
-import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_VALUE_COLOR } from './types'
+import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
+import { topologyComponents } from './topologyText'
 
 // WASM の読み込み（最初の1回だけ）
 const ready = init()
@@ -134,7 +136,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const { source, domain, ranges, params, stacks, space } = req
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '']
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false]
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center] : base)
 }
 
@@ -368,6 +370,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       ode_init((req.odeInit ?? []).join('\n'))
       ode_start(req.odeStart?.src ?? '', req.odeStart?.legacy ?? false)
       geodesic_spec(req.geodesic ?? '')
+      weierstrass_style(req.weierstrassPolar ?? false)
       complex_coords(req.complexCoords)
       coord_system(req.coord?.map ?? '', req.coord?.names ?? '')
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）
@@ -578,6 +581,8 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     const vivid = r.vivid
     const diverging = r.diverging
     const curvatureAvailable = r.curvature_available
+    const topologyAvailable = r.topology_available
+    const topology = topologyComponents(r.topology())
     const geodesic = r.take_geodesic()
     const geodesicVars = r.geodesic_vars
     const target = g.take_target()
@@ -630,6 +635,8 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       ...(vivid ? { vivid } : {}),
       ...(diverging ? { diverging } : {}),
       ...(curvatureAvailable ? { curvatureAvailable } : {}),
+      ...(topologyAvailable ? { topologyAvailable } : {}),
+      ...(topology.length > 0 ? { topology } : {}),
       ...(geodesic.length > 0 ? { geodesic } : {}),
       ...(geodesicVars ? { geodesicVars: geodesicVars.split(',') } : {}),
       ...(target.length > 0 ? { target } : {}),

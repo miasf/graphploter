@@ -227,7 +227,6 @@ pub fn parametric(set: &ProgramSet, uv: &[[f64; 2]], span: [f64; 2], which: Whic
     let inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
     let mut r = Vec::new();
     set.eval_points(&inputs, cols[0].len(), &mut r);
-    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
     r.chunks_exact(27)
         .map(|v| {
             let p = |s: usize| [v[3 * s], v[3 * s + 1], v[3 * s + 2]];
@@ -237,21 +236,28 @@ pub fn parametric(set: &ProgramSet, uv: &[[f64; 2]], span: [f64; 2], which: Whic
             let ruu = [0, 1, 2].map(|a| (p(1)[a] - 2.0 * p(0)[a] + p(2)[a]) / (du * du));
             let rvv = [0, 1, 2].map(|a| (p(3)[a] - 2.0 * p(0)[a] + p(4)[a]) / (dv * dv));
             let ruv = [0, 1, 2].map(|a| (p(5)[a] - p(6)[a] - p(7)[a] + p(8)[a]) / (4.0 * du * dv));
-            let n = [ru[1] * rv[2] - ru[2] * rv[1], ru[2] * rv[0] - ru[0] * rv[2], ru[0] * rv[1] - ru[1] * rv[0]];
-            let len = dot(n, n).sqrt();
-            if !(len.is_finite() && len > 0.0) {
-                return f64::NAN;
-            }
-            let n = n.map(|c| c / len);
-            let (e, f, g) = (dot(ru, ru), dot(ru, rv), dot(rv, rv));
-            let (l, m, nn) = (dot(ruu, n), dot(ruv, n), dot(rvv, n));
-            let det = e * g - f * f;
-            match which {
-                Which::Gauss => (l * nn - m * m) / det,
-                Which::Mean => (e * nn - 2.0 * f * m + g * l) / (2.0 * det),
-            }
+            from_derivatives(ru, rv, ruu, ruv, rvv, which)
         })
         .collect()
+}
+
+/// 媒介変数の曲面の 1 点の曲率を、1 階・2 階の微分から（第 1・第 2 基本形式）。
+/// 法線 $\mathbf r_u \times \mathbf r_v$ が 0（球の極など）なら NaN。ワイエルシュトラス・エンネパーの表現（J0）も、式で求めた微分をここに渡す
+pub fn from_derivatives(ru: [f64; 3], rv: [f64; 3], ruu: [f64; 3], ruv: [f64; 3], rvv: [f64; 3], which: Which) -> f64 {
+    let dot = |a: [f64; 3], b: [f64; 3]| a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    let n = [ru[1] * rv[2] - ru[2] * rv[1], ru[2] * rv[0] - ru[0] * rv[2], ru[0] * rv[1] - ru[1] * rv[0]];
+    let len = dot(n, n).sqrt();
+    if !(len.is_finite() && len > 0.0) {
+        return f64::NAN;
+    }
+    let n = n.map(|c| c / len);
+    let (e, f, g) = (dot(ru, ru), dot(ru, rv), dot(rv, rv));
+    let (l, m, nn) = (dot(ruu, n), dot(ruv, n), dot(rvv, n));
+    let det = e * g - f * f;
+    match which {
+        Which::Gauss => (l * nn - m * m) / det,
+        Which::Mean => (e * nn - 2.0 * f * m + g * l) / (2.0 * det),
+    }
 }
 
 /// 色の範囲 [−q, q] の q: |値| の 95 % の点が入る値（極・特異点の近くの大きな値に引っぱられないように）。

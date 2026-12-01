@@ -331,6 +331,8 @@ pub enum Plot {
     Multi(Vec<Plot>),
     /// 条件を満たす入力点に式を適用した像集合。
     SetImage(Box<crate::set_image::Image>),
+    /// 極小曲面（ワイエルシュトラス・エンネパーの表現。文書 4 の J0）。媒介変数 u, v の格子の上で積分して点にする
+    Weierstrass(Box<crate::weierstrass::Weierstrass>),
     /// 複素平面の図形（[`complex_plane`]）。中身は媒介変数表示 (Re f, Im f, 縦の値) で、`label` は画面に出す説明
     ComplexPlane { inner: Box<Plot>, label: String },
     /// 連立方程式・不等式（[`system`]）: 等式 F_i = 0 と不等式 G_j ≤ 0 を全部満たす所。
@@ -416,6 +418,8 @@ impl Plot {
             Plot::Multi(ps) => format!("{} × {}", ps.first().map_or(String::new(), |p| p.kind_label()), ps.len()),
             Plot::SetImage(image) => image.label().into(),
             Plot::ComplexPlane { label, .. } => label.clone(),
+            Plot::Weierstrass(w) if w.label.is_empty() => "極小曲面（ワイエルシュトラス・エンネパー）".into(),
+            Plot::Weierstrass(w) => format!("極小曲面（ワイエルシュトラス・エンネパー、{}）", w.label),
             Plot::System { base, eqs, cuts, .. } => {
                 let cut = if cuts.is_empty() { "" } else { "（不等式で切り取り）" };
                 match (eqs.len(), base) {
@@ -439,6 +443,7 @@ impl Plot {
             | Plot::Surface { vars, .. }
             | Plot::Volume { vars, .. }
             | Plot::Sheets { vars, .. } => vars.clone(),
+            Plot::Weierstrass(_) => crate::weierstrass::VARS.map(String::from).to_vec(),
             Plot::Multi(ps) => ps.first().map_or(Vec::new(), |p| p.param_vars()),
             // 点（媒介変数を使わない）なら、範囲の欄を出さない
             Plot::ComplexPlane { label, .. } if label.starts_with("複素平面の点") => Vec::new(),
@@ -466,6 +471,7 @@ impl Plot {
             | Plot::Sheets { sets, .. } => sets.iter().flatten().collect(),
             Plot::Param { uses, .. } => return uses.clone(),
             Plot::Field { progs, .. } => progs.iter().collect(),
+            Plot::Weierstrass(w) => w.phi.iter().collect(),
             Plot::Ode(o) => {
                 let mut out = o.uses.clone();
                 for n in o.rhs.iter().flat_map(|p| p.used_params()) {
@@ -694,6 +700,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
             "@recurrence" => return recurrence_line(source, params),
             "@bifurcation" => return bifurcation_line(source, params),
             "@apollonius" => return apollonius_line(source, params),
+            "@weierstrass" => return weierstrass_line(source, params, space),
             _ => {}
         }
     }
@@ -713,7 +720,10 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(p) = matrix_line(source, params, space)? {
         return Ok(p);
     }
-    let chains = match definition_source(source, space) {
+    let definition = definition_source(source, space);
+    // 定義の行（`v = (1, 2)` など）は値を出さない（パラメータの定義 `a = 2` と同じく、値は定義の側にある）
+    let is_def = definition.is_some();
+    let chains = match definition {
         // 定義の行: 描く形の式に置き換えて展開する（描けない定義は、図形なし）
         Some(Some(mut chains)) => {
             for chain in &mut chains {
@@ -726,10 +736,16 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         Some(None) => return Ok(Plot::Multi(Vec::new())),
         None => parse_expanded(source, params)?,
     };
+    // = の無い 1 つの式は、定数なら値を出す（文書 2 の V0。定数かどうかは lib.rs の plot が value::of_exprs で決める）
+    let lone = |cs: &[crate::parser::Chain]| match cs {
+        [c] if !is_def && c.rels.is_empty() && c.exprs.len() == 1 => Some(c.exprs[0].clone()),
+        _ => None,
+    };
     // ± があれば、符号を +1 と −1 にした 2 つの図形（全部の ± がそろって動く）
     let pm = crate::expand::PM_SIGN;
     if chains.iter().any(|c| c.exprs.iter().any(|e| e.uses_var(pm))) {
         let mut plots = Vec::with_capacity(2);
+        let mut values = Vec::new();
         for s in [1.0, -1.0] {
             let mut cs = chains.clone();
             for c in &mut cs {
@@ -737,12 +753,19 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
                     *e = e.substitute(&|v: &str| (v == pm).then_some(Expr::Num(s)));
                 }
             }
+            values.extend(lone(&cs));
             plots.push(compile_chains(cs, params, space)?);
+        }
+        if values.len() == 2 {
+            crate::value::remember(values);
         }
         if plots.iter().any(|p| matches!(p, Plot::Param { .. })) {
             return Err("± はパラメータの定義には使えません".into());
         }
         return Ok(Plot::Multi(plots));
+    }
+    if let Some(e) = lone(&chains) {
+        crate::value::remember(vec![e]);
     }
     compile_chains(chains, params, space)
 }
@@ -2081,6 +2104,57 @@ fn apollonius_line(source: &str, params: &Params) -> Result<Plot, String> {
     Ok(Plot::Points { points: crate::apollonius::outline(&circles), line: true, sequence: None })
 }
 
+thread_local! {
+    /// 極小曲面の格子を極 $z = u e^{iv}$ にするか（[`crate::weierstrass_style`]。次の `plot` の 1 回だけ）
+    static WEIERSTRASS_POLAR: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 次の `plot` の極小曲面の格子を、極 $z = u e^{iv}$ にする（`lib.rs` の `weierstrass_style`）
+pub fn set_weierstrass_polar(polar: bool) {
+    WEIERSTRASS_POLAR.with(|p| p.set(polar));
+}
+
+/// 極小曲面 `@weierstrass(f, g)`（$f, g$ は $z$ の式。文書 4 の J0・D10）。$z = u + iv$（⚙ で $u e^{iv}$）、範囲は媒介変数 u, v の欄
+fn weierstrass_line(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    let usage = "極小曲面は weierstrass(f, g)（f, g は z の式。例: weierstrass(1, z) でエンネパー）の形で書いてください";
+    let polar = WEIERSTRASS_POLAR.with(|p| p.replace(false));
+    if space.dims != 3 {
+        return Err("極小曲面（weierstrass）は 3 次元で使えます".into());
+    }
+    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(usage.into()) };
+    let [f, g] = args.as_slice() else { return Err(usage.into()) };
+    if op != "weierstrass" {
+        return Err(usage.into());
+    }
+    let (f, g) = (crate::expand::expand(f, params)?, crate::expand::expand(g, params)?);
+    for e in [&f, &g] {
+        let mut used = Vec::new();
+        e.collect_vars(&mut used);
+        if let Some(v) = used.iter().find(|v| v.as_str() != "z" && !params.contains_key(v.as_str())) {
+            return Err(format!("weierstrass の f, g には z とパラメータだけを使ってください（{v} が決まっていません）"));
+        }
+    }
+    // 説明は書いた文字のまま（f, g を最上位のカンマで分ける）
+    let rest = source.trim().trim_start_matches("@weierstrass").trim();
+    let inner = rest.strip_prefix('(').and_then(|r| r.strip_suffix(')')).unwrap_or(rest);
+    let mut depth = 0i32;
+    let cut = inner.char_indices().find(|&(_, ch)| {
+        match ch {
+            '(' | '[' | '{' => depth += 1,
+            ')' | ']' | '}' => depth -= 1,
+            _ => {}
+        }
+        ch == ',' && depth == 0
+    });
+    let label = match cut {
+        Some((k, _)) => format!("f = {}, g = {}", inner[..k].trim(), inner[k + 1..].trim()),
+        None => String::new(),
+    };
+    let w = crate::weierstrass::build(&f, &g, params, polar, label)?;
+    Ok(Plot::Weierstrass(Box::new(w)))
+}
+
 fn orbit_line(source: &str, params: &Params) -> Result<Plot, String> {
     let usage = "軌道は orbit(a_0, 24) や orbit(a_0, b_0, 24) のように、1〜3 個の開始項と反復回数を書いてください";
     let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
@@ -3375,7 +3449,7 @@ fn prettify(v: &str) -> String {
 }
 
 /// リストを含む式の中で、最初に出てくるリストの要素を返す（リストが無ければ None）
-fn first_list(e: &Expr) -> Option<&Vec<Expr>> {
+pub(crate) fn first_list(e: &Expr) -> Option<&Vec<Expr>> {
     match e {
         Expr::List(items) => Some(items),
         Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => None,
@@ -3411,7 +3485,7 @@ fn replace_first_list(e: &Expr, with: &Expr, done: &mut bool) -> Expr {
 
 /// 組の成分に含まれるリストを展開する。リストが複数あれば、すべての組み合わせ（直積）を作る。
 /// 例) (t, [−1, 1], [−1, 1]) → (t, −1, −1), (t, −1, 1), (t, 1, −1), (t, 1, 1)
-fn expand_lists(items: &[Expr]) -> Result<Vec<Vec<Expr>>, String> {
+pub(crate) fn expand_lists(items: &[Expr]) -> Result<Vec<Vec<Expr>>, String> {
     const MAX: usize = 256;
     let mut done: Vec<Vec<Expr>> = Vec::new();
     let mut todo: Vec<Vec<Expr>> = vec![items.to_vec()];

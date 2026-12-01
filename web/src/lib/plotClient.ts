@@ -71,6 +71,7 @@ export function requestPlot(
   odeInit: string[] = [],
   odeStart: { src: string; legacy: boolean } = { src: '', legacy: false },
   geodesic = '',
+  weierstrassPolar = false,
 ): Promise<PlotResponse> {
   const requestId = nextId++
   const req: PlotRequest = {
@@ -108,6 +109,7 @@ export function requestPlot(
     arrows: field ? { ...field } : undefined,
     odeInit: [...odeInit],
     odeStart: { ...odeStart },
+    ...(weierstrassPolar ? { weierstrassPolar } : {}),
     geodesic,
   }
   return planned(req)
