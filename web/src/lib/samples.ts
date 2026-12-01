@@ -1226,6 +1226,78 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    title: '極小曲面',
+    samples: [
+      {
+        label: 'エンネパー（閉じた式の格子の線と、weierstrass(2, z) の面が重なる）',
+        items: [
+          {
+            latex: '\\operatorname{weierstrass}\\left(2,z\\right)',
+            options: { color: '#2d70b3', curvature: 'mean', ranges: { t: TWO_PI, u: ['-1.5', '1.5'], v: ['-1.5', '1.5'] } },
+          },
+          {
+            latex: '\\left(u-\\frac{u^3}{3}+uv^2,v-\\frac{v^3}{3}+vu^2,u^2-v^2\\right)',
+            options: {
+              color: '#333333',
+              opacity: 0,
+              grid: { enabled: true, x: 1, y: 1, z: 0, u: 12, v: 12, w: 12, width: 1.5 },
+              ranges: { t: TWO_PI, u: ['-1.5', '1.5'], v: ['-1.5', '1.5'] },
+            },
+          },
+        ],
+        view: { dims: 3, half: 5 },
+      },
+      {
+        label: 'カテノイド（f = 1/z², g = z。極の格子）',
+        items: [
+          {
+            latex: '\\operatorname{weierstrass}\\left(\\frac{1}{z^2},z\\right)',
+            options: { color: '#1a9ea0', curvature: 'mean', weierstrassPolar: true, ranges: { t: TWO_PI, u: ['0.2', '5'], v: TWO_PI } },
+          },
+        ],
+        view: { dims: 3, half: 3 },
+      },
+      {
+        label: 'ヘリコイド（f = i/z², g = z。2 周）',
+        items: [
+          {
+            latex: '\\operatorname{weierstrass}\\left(\\frac{i}{z^2},z\\right)',
+            options: { color: '#6042a6', curvature: 'mean', weierstrassPolar: true, ranges: { t: TWO_PI, u: ['0.2', '5'], v: ['-2\\pi', '2\\pi'] } },
+          },
+        ],
+        view: { dims: 3, half: 7 },
+      },
+      {
+        label: '同伴族（f = e^{iα}/z²。α を ▶ でカテノイドからヘリコイドへ）',
+        play: 'alpha',
+        openFolder: true,
+        items: [
+          { latex: '\\alpha=0', param: 'alpha', options: { slider: { min: 0, max: 1.5708, complex: false, stack: false } } },
+          {
+            latex: '\\operatorname{weierstrass}\\left(\\frac{e^{i\\alpha}}{z^2},z\\right)',
+            options: { color: '#c74440', curvature: 'mean', weierstrassPolar: true, ranges: { t: TWO_PI, u: ['0.2', '5'], v: TWO_PI } },
+          },
+        ],
+        view: { dims: 3, half: 4 },
+      },
+      {
+        label: 'シャーク（陰関数 e^z cos y = cos x）',
+        items: [{ latex: 'e^z\\cos y=\\cos x', options: { color: '#388c46', curvature: 'mean' } }],
+        view: { dims: 3, half: 4.5 },
+      },
+      {
+        label: 'ヘネベルク（f = 2 − 2z⁻⁴, g = z。0.5 ≤ |z| ≤ 1 の部分。極の格子）',
+        items: [
+          {
+            latex: '\\operatorname{weierstrass}\\left(2-2z^{-4},z\\right)',
+            options: { color: '#b5651d', curvature: 'mean', weierstrassPolar: true, ranges: { t: TWO_PI, u: ['0.5', '1'], v: TWO_PI } },
+          },
+        ],
+        view: { dims: 3, half: 7 },
+      },
+    ],
+  },
+  {
     title: '位相幾何',
     samples: [
       {
