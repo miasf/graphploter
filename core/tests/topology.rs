@@ -304,3 +304,46 @@ fn projective_plane_models() {
         }
     }
 }
+
+// ---- U2: 変形と、χ が変わる瞬間 ----
+
+/// コーヒーカップ → トーラス（サンプル `cupToTorus` と同じ形）。前半で空洞を埋め、後半で本体を取っ手とつながる点へ縮める
+fn cup_to_torus(s: f64) -> String {
+    let s1 = (2.0 * s).min(1.0);
+    let s2 = (2.0 * s - 1.0).max(0.0);
+    let lam = 1.0 - 0.95 * s2;
+    let x = format!("(x + {})", 1.8 * s2);
+    let bx = format!("(({x} - 1.05)/{lam} + 1.05)");
+    let bz = format!("(z/{lam})");
+    let rho = format!("sqrt({bx}^2 + (y/{lam})^2)");
+    let body = format!("({lam} max(max({rho} - 1.1, abs({bz}) - 1), -max({rho} - {}, -0.8 - {bz})))", 0.85 * (1.0 - s1) - 0.05);
+    let rh = 0.45 + 0.35 * s;
+    let handle = format!("(sqrt((sqrt(({x} - {})^2 + z^2) - {rh})^2 + y^2) - {})", 1.0 + rh, 0.1 + 0.2 * s);
+    format!("min({body}, {handle}) - max(0.15 - abs({body} - {handle}), 0)^2/0.6 = 0")
+}
+
+#[test]
+fn coffee_cup_to_torus_keeps_one_hole() {
+    // どの途中でも 1 つの部分・χ = 0（壁が格子より薄くならないので、かけらが出ない）
+    for resolution in [64, 96] {
+        let view = View { half: 2.5, implicit_resolution: resolution, ..VIEW };
+        for k in 0..=10 {
+            let s = k as f64 / 10.0;
+            assert_eq!(one(&cup_to_torus(s), &view), (0, 0, true, Some(1), false), "s = {s}（格子 {resolution}）");
+        }
+    }
+}
+
+#[test]
+fn sphere_to_torus_opens_a_hole_at_s_0_4() {
+    // (√(x² + y²) − 2s)² + z² = (1 − 0.5s)²: 中心に穴が開くのは 2s = 1 − 0.5s、つまり s = 0.4。
+    // 穴の半径は 2.5s − 1 なので、格子の間隔 h（5/64）は s では h/2.5 ≈ 0.03
+    let view = View { half: 2.5, implicit_resolution: 64, ..VIEW };
+    let chi = |s: f64| one(&format!("(sqrt(x^2+y^2) - 2*{s})^2 + z^2 = (1 - 0.5*{s})^2"), &view).0;
+    let steps: Vec<(f64, i64)> = (0..=50).map(|k| 0.3 + 0.004 * k as f64).map(|s| (s, chi(s))).collect();
+    let at = steps.iter().position(|&(_, c)| c == 0).expect("穴が開かない");
+    let first_torus = steps[at].0;
+    assert!((first_torus - 0.4).abs() <= 0.03, "χ が 0 になったのは s = {first_torus}");
+    assert!(steps[..at].iter().all(|&(_, c)| c == 2), "穴が開く前は球 {steps:?}");
+    assert!(steps[at..].iter().all(|&(_, c)| c == 0), "穴が開いた後はトーラス {steps:?}");
+}
