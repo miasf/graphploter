@@ -181,6 +181,16 @@ pub fn add(terms: Vec<Term>) -> Term {
             constant += m;
         }
     }
+    // sin²u + cos²u = 1 などの 2 乗の恒等式（identities.rs）。取り出した項を足し直して、もう一度当てる
+    for _ in 0..8 {
+        let mut extra = Vec::new();
+        if !super::identities::pythagorean(&mut map, &mut extra) {
+            break;
+        }
+        for t in extra {
+            push(t, &mut constant, &mut map);
+        }
+    }
     spend(map.len() as u64 + 1);
     let mut out: Vec<Term> = map.into_iter().filter(|(_, c)| !c.is_zero()).map(|(r, c)| with_coeff(c, r)).collect();
     if !constant.is_zero() {
@@ -502,6 +512,9 @@ pub fn pow(b: Term, e: Term) -> Term {
     if b.is_one() {
         return Term::one();
     }
+    if let Some(t) = super::identities::log_ratio_power(&b, &e) {
+        return t;
+    }
     match (&b, &e) {
         (Term::Num(qb), Term::Num(qe)) => return rational_power(qb, qe),
         (Term::Atom(Atom::I), Term::Num(qe)) => {
@@ -635,7 +648,7 @@ pub fn re_im(t: &Term) -> Option<(Term, Term)> {
 }
 
 /// 実数と分かる数（有理数・π・e・正の数の根号・正の数の対数）
-fn is_real_number(t: &Term) -> bool {
+pub(crate) fn is_real_number(t: &Term) -> bool {
     match t {
         Term::Num(_) => true,
         Term::Atom(a) => *a != Atom::I,
@@ -682,6 +695,9 @@ pub fn call(f: Func, args: Vec<Term>) -> Term {
         return t;
     }
     if let Some(t) = super::values::special(f, &args) {
+        return t;
+    }
+    if let Some(t) = super::identities::call_identity(f, &args) {
         return t;
     }
     Term::Fn(f, args)

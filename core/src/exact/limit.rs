@@ -125,6 +125,10 @@ fn oscillates(t: &Term, x: &str, map: &Map) -> bool {
 
 /// 極限。`side` は 0（両側）・1（右）・−1（左）
 pub fn limit(t: &Term, x: &str, to: &Point, side: i32) -> Result<Lim, Stop> {
+    // 変数を含まない式（正規化で消えた sin²x + cos²x − 1 など）の極限は、その式そのもの
+    if !uses(t, x) {
+        return Ok(Lim::Value(t.clone()));
+    }
     let maps: Vec<(Map, &str)> = match to {
         Point::PlusInf => vec![(Map::Infinite(1), "")],
         Point::MinusInf => vec![(Map::Infinite(-1), "")],
@@ -176,3 +180,12 @@ pub fn finite_point(t: &Term) -> bool {
     t.is_number() && !matches!(t, Term::Atom(Atom::I))
 }
 
+
+fn uses(t: &Term, x: &str) -> bool {
+    match t {
+        Term::Sym(s) => s == x,
+        Term::Num(_) | Term::Atom(_) => false,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(|a| uses(a, x)),
+        Term::Pow(a, b) => uses(a, x) || uses(b, x),
+    }
+}

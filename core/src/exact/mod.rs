@@ -17,6 +17,7 @@ pub mod definite;
 pub mod diff;
 pub mod eigen;
 pub mod expression;
+pub mod identities;
 pub mod infinite_sum;
 pub mod integrate;
 pub mod latex;
@@ -261,6 +262,17 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         rep.outcome = Outcome::Found(t);
         return rep;
     }
+    if let Some(c) = missed_identity(&t) {
+        // 関数が残った答えが、高い精度で簡単な数（有理数・有理数 × π）に一致する: 恒等式の見落とし。
+        // 入力を書き直しただけの答えは出さず、その簡単な数を「推定」として出す（EX11 の小さな版）
+        rep.rules.push("関数が残った答えが簡単な数に 300 ビットで一致した（推定）");
+        rep.approx = ball::value(&c, 64).ok().map(|b| b.to_f64());
+        rep.latex = latex::to_latex(&c, &latex::Style { decimal: rep.decimal, input: false });
+        rep.input_latex = latex::to_latex(&c, &latex::Style { decimal: false, input: true });
+        rep.engine = latex::to_engine(&c);
+        rep.outcome = Outcome::Guess(c);
+        return rep;
+    }
     if let Ok(b) = ball::value(&t, 64) {
         rep.approx = Some(b.to_f64());
     }
@@ -276,6 +288,63 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
 }
 
 /// 行がまるごと命令 `@factor(…)`・`@expand(…)`・`@apart(…)` なら、その答え（文書 8 の SC2）。命令の行でなければ None
+/// 式に関数の呼び出しが残っているか
+fn has_call(t: &Term) -> bool {
+    match t {
+        Term::Fn(..) => true,
+        Term::Add(v) | Term::Mul(v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(has_call),
+        Term::Pow(a, b) => has_call(a) || has_call(b),
+        _ => false,
+    }
+}
+
+/// x に近い分数 p/q（q ≤ 1000。連分数の近似分数）
+fn small_fraction(x: f64) -> Option<num::Rat> {
+    if !x.is_finite() || x.abs() > 1e6 {
+        return None;
+    }
+    let (mut h0, mut h1, mut k0, mut k1) = (0i64, 1i64, 1i64, 0i64);
+    let mut y = x;
+    for _ in 0..40 {
+        let a = y.floor();
+        let (h2, k2) = (a as i64 * h1 + h0, a as i64 * k1 + k0);
+        if k2 > 1000 {
+            return None;
+        }
+        (h0, h1, k0, k1) = (h1, h2, k1, k2);
+        if (x - h1 as f64 / k1 as f64).abs() <= 1e-12 * x.abs().max(1.0) {
+            return Some(num::Rat::from_parts(num::Int::from(h1), num::Nat::from(k1 as u64)));
+        }
+        let f = y - a;
+        if f.abs() < 1e-15 {
+            return None;
+        }
+        y = 1.0 / f;
+    }
+    None
+}
+
+/// 関数の呼び出しが残った数の答え t が、有理数か「有理数 × π」に（実部・虚部それぞれ）300 ビットで一致すれば、その数
+fn missed_identity(t: &Term) -> Option<Term> {
+    if !t.is_number() || !has_call(t) {
+        return None;
+    }
+    let (re, im) = ball::value(t, 64).ok()?.to_f64();
+    let part = |x: f64| -> Option<Term> {
+        if x == 0.0 {
+            return Some(Term::zero());
+        }
+        if let Some(q) = small_fraction(x) {
+            return Some(Term::Num(q));
+        }
+        small_fraction(x / std::f64::consts::PI).map(|q| term::mul(vec![Term::Num(q), Term::Atom(term::Atom::Pi)]))
+    };
+    let c = term::add(vec![part(re)?, term::mul(vec![part(im)?, Term::Atom(term::Atom::I)])]);
+    let d = term::add(vec![t.clone(), term::neg(c.clone())]);
+    let b = ball::value(&d, 420).ok()?;
+    (b.contains_zero() && b.mag().add(b.rad).log2() < -300.0).then_some(c)
+}
+
 fn command_report(source: &str, params: &Params, work_limit: u64) -> Option<Report> {
     let defs = crate::expand::current_defs();
     let names = defs.names();
