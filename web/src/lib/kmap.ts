@@ -1,6 +1,6 @@
 // カルノー図の配置（計画 docs/plan-logic-circuits.md の BL4）。描くのは KarnaughMap.svelte、ここは数だけ（npm test で確かめる）。
 //
-// 変数 v0 … v(n−1)（v0 がいちばん上の桁）。2〜4 変数は 1 枚: 2 変数は行 v0・列 v1、3 変数は行 v0・列 v1 v2、4 変数は行 v0 v1・列 v2 v3。
+// 変数 v0 … v(n−1)（v0 がいちばん上の桁）。前の変数を横（列）に置く: 2〜4 変数は 1 枚で、2 変数は列 v0・行 v1、3 変数は列 v0 v1・行 v2、4 変数は列 v0 v1・行 v2 v3。
 // 5・6 変数は、先頭の 1・2 変数の値ごとに、残り 4 変数の図を並べる（2 枚・4 枚。D8）。行と列はグレイ符号の順（00・01・11・10）
 
 export const GRAY2 = [0, 1, 3, 2]
@@ -23,8 +23,8 @@ export function kmapLayout(n: number): KmapLayout | null {
   if (n < 2 || n > 6) return null
   const mapVars = Math.max(0, n - 4)
   const rest = n - mapVars
-  const rowVars = rest === 2 || rest === 3 ? 1 : 2
-  const colVars = rest - rowVars
+  const colVars = rest === 2 ? 1 : 2
+  const rowVars = rest - colVars
   return {
     n,
     mapVars,
@@ -36,9 +36,9 @@ export function kmapLayout(n: number): KmapLayout | null {
   }
 }
 
-/** 図 map の、表示の行 r・列 c のマスの最小項の番号 */
+/** 図 map の、表示の行 r・列 c のマスの最小項の番号（列の変数が上の桁） */
 export function cellMinterm(l: KmapLayout, map: number, r: number, c: number): number {
-  return (((map << l.rowVars) | l.rowOrder[r]) << l.colVars) | l.colOrder[c]
+  return (((map << l.colVars) | l.colOrder[c]) << l.rowVars) | l.rowOrder[r]
 }
 
 /** 項（bits・mask。mask の立ったビットの変数は項に無い）がマス（最小項 m）を覆うか */

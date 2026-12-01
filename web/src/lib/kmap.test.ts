@@ -11,24 +11,26 @@ function check(name: string, got: unknown, want: unknown) {
   }
 }
 
-// 4 変数: 行 AB・列 CD のグレイ符号
+// 4 変数: 列（横）AB・行（縦）CD のグレイ符号
 const l4 = kmapLayout(4)!
 check('4 変数の左上は m0', cellMinterm(l4, 0, 0, 0), 0)
-check('4 変数の行 11・列 10 は m14', cellMinterm(l4, 0, 2, 3), 14)
-check('3 変数は行 A・列 BC', [kmapLayout(3)!.rowVars, kmapLayout(3)!.colVars], [1, 2])
+check('4 変数の列 AB = 11・行 CD = 10 は m14', cellMinterm(l4, 0, 3, 2), 14)
+check('4 変数の列 AB = 01・行 CD = 00 は m4', cellMinterm(l4, 0, 0, 1), 4)
+check('3 変数は列 AB・行 C', [kmapLayout(3)!.colVars, kmapLayout(3)!.rowVars], [2, 1])
+check('2 変数は列 A・行 B', [kmapLayout(2)!.colVars, kmapLayout(2)!.rowVars], [1, 1])
 check('6 変数は 4 枚', kmapLayout(6)!.maps, 4)
 check('7 変数は描かない', kmapLayout(7), null)
 
 // Σm(0,1,2,5,8,9,10) の最小積和形 B̄C̄ + B̄D̄ + ĀC̄D
-// B̄C̄: B=0・C=0（bits 0、mask A と D = 0b1001）→ 行 00 と 10（上下の端）、列 00・01 → 2 つの四角
-check('B̄C̄ は上下の端をまたぐ', groupRects(l4, 0b0000, 0b1001), [
-  { map: 0, r0: 0, r1: 0, c0: 0, c1: 1 },
-  { map: 0, r0: 3, r1: 3, c0: 0, c1: 1 },
+// B̄C̄: B=0・C=0（bits 0、mask A と D = 0b1001）→ 列 AB = 00 と 10（左右の端）、行 CD = 00・01 → 2 つの四角
+check('B̄C̄ は左右の端をまたぐ', groupRects(l4, 0b0000, 0b1001), [
+  { map: 0, r0: 0, r1: 1, c0: 0, c1: 0 },
+  { map: 0, r0: 0, r1: 1, c0: 3, c1: 3 },
 ])
 // B̄D̄: B=0・D=0（mask A と C = 0b1010）→ 四隅 → 4 つの四角
 check('B̄D̄ は四隅', groupRects(l4, 0b0000, 0b1010).length, 4)
-// ĀC̄D: A=0・C=0・D=1（bits 0b0001、mask B = 0b0100）→ 行 00・01、列 01 → 1 つ
-check('ĀC̄D は 1 つの四角', groupRects(l4, 0b0001, 0b0100), [{ map: 0, r0: 0, r1: 1, c0: 1, c1: 1 }])
+// ĀC̄D: A=0・C=0・D=1（bits 0b0001、mask B = 0b0100）→ 列 AB = 00・01、行 CD = 01 → 1 つ
+check('ĀC̄D は 1 つの四角', groupRects(l4, 0b0001, 0b0100), [{ map: 0, r0: 1, r1: 1, c0: 0, c1: 1 }])
 
 // どの項でも、四角のマスの集合が項の覆う最小項と同じ（2〜6 変数のすべての項）
 for (const n of [2, 3, 4, 5, 6]) {
