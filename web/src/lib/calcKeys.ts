@@ -315,5 +315,18 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('A†', '#@^{\\dagger}', '共役転置'),
     key('dim', '\\dim #?', '次元 dim ker A など'),
   ],
+  // 図形の関数（軌跡の L1）。点は組 (x, y) か、A = (2, 0) のように定義した点の名前
+  [
+    key('mid', '\\operatorname{mid}\\left(#?,#?\\right)', '中点 mid(A, B)'),
+    key('内分', '\\operatorname{divide}\\left(#?,#?,#?,#?\\right)', '内分 divide(A, B, m, n)（AB を m : n に分ける点。外分は n を負に）'),
+    key('重心', '\\operatorname{centroid}\\left(#?,#?,#?\\right)', '重心 centroid(A, B, C)'),
+    key('dist', '\\operatorname{dist}\\left(#?,#?\\right)', '2 点の距離 dist(A, B)（|A − B| と同じ）'),
+    key('foot', '\\operatorname{foot}\\left(#?,#?,#?\\right)', '垂線の足 foot(P, A, B)（P から直線 AB へ）'),
+    key('reflect', '\\operatorname{reflect}\\left(#?,#?,#?\\right)', '対称点 reflect(P, A, B)（直線 AB について。reflect(P, A) は点 A について）'),
+    key('rotate', '\\operatorname{rotate}\\left(#?,#?,#?\\right)', '回転 rotate(P, A, θ)（A の周りに θ。2 次元）'),
+    key('meet', '\\operatorname{meet}\\left(#?,#?,#?,#?\\right)', '2 直線の交点 meet(A, B, C, D)（直線 AB と CD。2 次元）'),
+    { ...key('外心', '\\operatorname{circumcenter}\\left(#?,#?,#?\\right)', '外心 circumcenter(A, B, C)（長押しで内心・垂心）'), variants: ['\\operatorname{incenter}\\left(#?,#?,#?\\right)', '\\operatorname{orthocenter}\\left(#?,#?,#?\\right)'] },
+    key('∠', '\\angle ', '角 ∠APB（{P | ∠APB = π/2} のように軌跡の条件に使える）'),
+  ],
 ]
 

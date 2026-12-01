@@ -18,7 +18,7 @@
 
 | ステップ | 状態 | メモ（計画との違い） |
 |---|---|---|
-| （まだ無い） | | |
+| O1 | 済み（2026-12-01） | `web/src/lib/renderMode.ts`（`FRAME_BUDGET_MS`・`ABORT_LIMIT`・`GpuProbe`・`AutoChoice`・`isSoftwareRenderer`・`perPixelCost`・`decideAuto`）、`renderMode.test.ts`（`npm test` に足した）。計画との違い: (1) `gpuByDefault` はまだ `ExpressionItem.svelte` から呼ばれているので残し、古い決まりを純粋な関数 `legacyGpuByDefault(coarsePointer)` に分けてテストから呼ぶ（O2 で両方消す）。(2) 打ち切りの理由の文は、`Viewer.ts` の `checkAborts` と同じ文を `decideAuto` が作る。(3) `perPixelCost` は測った時間が無ければ `null` |
 
 ## 1. 調べた結果（2026-11-25）
 

@@ -89,6 +89,11 @@ const cases: [string, string][] = [
   ['z=\\cfrac{1}{x}', 'z=((1)/(x))'],
   ['z=\\gcd\\left(x,y\\right)+\\operatorname{lcm}\\left(x,y\\right)', 'z= gcd (x,y)+ lcm (x,y)'],
   ['z=\\angle\\left(u,v\\right)', 'z= @angle (u,v)'],
+  // 図形の関数と、3 つの点の角（軌跡の L1・L3）
+  ['M=\\operatorname{mid}\\left(A,P\\right)', 'M= @mid (A,P)'],
+  ['H=\\operatorname{foot}\\left(P,A,B\\right)+\\operatorname{rotate}\\left(P,A,\\theta\\right)', 'H= @foot (P,A,B)+ @rotate (P,A, theta )'],
+  ['\\left\\{P\\mid\\left|P-A\\right|=2\\left|P-B\\right|\\right\\}', '⦃P∣abs(P-A)=2 abs(P-B)⦄'],
+  ['\\left\\{P\\mid\\angle APB=\\frac{\\pi}{2}\\right\\}', '⦃P∣@angle(A,P,B) =((pi)/(2))⦄'],
   ['z=\\boxed{x}+\\underbrace{y}_{a}+\\overbrace{x}^{b}', 'z=(x)+(y)+(x)'],
   ['z=x\\star y\\bullet x\\centerdot y', 'z=x*y*x*y'],
   ['z=\\Re x+\\Im y', 'z= Re x+ Im y'],

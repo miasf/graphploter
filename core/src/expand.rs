@@ -33,6 +33,7 @@ use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::rc::Rc;
 
+pub mod geometry;
 pub mod linalg;
 use linalg::{cross, norm, Mat};
 
@@ -1473,6 +1474,16 @@ impl<'a> Expander<'a> {
                     (Val::Fn { .. }, Val::Fn { .. }) => return Err("合成 f ∘ g では、g の値の数と f の引数の数をそろえてください".into()),
                     _ => return Err("∘ の両側には関数を書いてください".into()),
                 }
+            }
+            // 図形の関数 `@mid(A, B)` など（L1）と、3 つの点のなす角 `@angle(A, P, B)`（∠APB）。
+            // 同じ名前の関数を利用者が定義していれば、そちらを使う
+            Expr::Op { op, args } if geometry::is_name(op) || (op == "angle" && args.len() == 3) => {
+                if let Some(Val::Fn { arity, body }) = self.def_value(op)? {
+                    let args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                    return Ok(Val::S(self.apply(op, arity, &body, args)?));
+                }
+                let args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                Val::S(geometry::call(op, &args)?)
             }
             Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr" | "inv" | "transpose" | "norm" | "dot" | "angle") => {
                 Val::S(self.matrix_op(op, args)?)

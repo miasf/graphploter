@@ -26,6 +26,9 @@ const INVERSE_FUNCTIONS: Record<string, string> = {
 }
 
 /** 単純に置き換えるコマンド */
+/** 図形の関数の名前（\operatorname{mid} → @mid。計算エンジンの core/src/expand/geometry.rs の NAMES と同じ） */
+const GEOMETRY_FUNCTIONS = ['mid', 'divide', 'centroid', 'dist', 'foot', 'reflect', 'rotate', 'meet', 'circumcenter', 'incenter', 'orthocenter']
+
 const SYMBOLS: Record<string, string> = {
   pi: ' pi ',
   Gamma: ' gamma ',
@@ -783,6 +786,12 @@ class Converter {
       this.out += ` ${name} `
       return
     }
+    // 3 つの点の角 \angle APB（点の名前が大文字 1 文字ずつ）→ @angle(A,P,B)（軌跡の L3。∠APB = π/2 は内積 0 に直して描く）
+    if (name === 'angle' && [0, 1, 2].every((k) => /^[A-Z]$/.test(this.toks[this.i + k] ?? ''))) {
+      this.out += ` @angle(${this.toks[this.i]},${this.toks[this.i + 1]},${this.toks[this.i + 2]}) `
+      this.i += 3
+      return
+    }
     if (name in SYMBOLS) {
       this.out += SYMBOLS[name]
       return
@@ -999,6 +1008,11 @@ class Converter {
           return
         }
         if (name === 'operatorname' && ['cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation'].includes(s)) {
+          this.out += ` @${s} `
+          return
+        }
+        // 図形の関数（軌跡の L1）: 中点・内分・重心・距離・垂線の足・対称点・回転・2 直線の交点・外心・内心・垂心
+        if (name === 'operatorname' && GEOMETRY_FUNCTIONS.includes(s)) {
           this.out += ` @${s} `
           return
         }
