@@ -174,10 +174,11 @@ LaTeX の変換は `latexToText(latex, { boolean: true })` で、`\sum m(…)`�
 | BL3 | 展開・ブール微分・判定・性質（シャノン展開・リード・マラー・ブール微分・恒真・充足・同値・帰結・個数・ポストの 5 性質と完全性） | BL2 | 中 | C |
 | BL4 | カルノー図（6 変数まで・最小積和形の囲み・ドントケア） | BL2 | 中 | B |
 | BL5 | 回路図とハザード（2 段の回路の SVG・多出力の共有・静的ハザードと合意項・Verilog の `assign`） | BL2 | 中 | B |
+| BL6 | ⚙ の行の定義（`F(A,B,C) = …` をほかの行から引く）・定義した関数の微分 `\frac{\partial F}{\partial A}`（D7）・多出力 `(S, C)`（D10） | BL5 | 小〜中 | B |
 | SQ0 | 順序回路の表（状態遷移表の入力・状態図・状態の最小化） | BL1 | 中 | B |
 | SQ1 | 状態割り当てとフリップフロップの入力方程式（D・T・JK・SR）・出力方程式・回路図 | SQ0, BL5 | 中 | B |
 
-**おすすめの順番**: BL0 → BL1 → BL2 → BL4 → BL3 → BL5 → SQ0 → SQ1。
+**おすすめの順番**: BL0 → BL1 → BL2 → BL4 → BL3 → BL5 → BL6 → SQ0 → SQ1（BL6 は BL5 の実装中に分けた）。
 論理回路の講義の順（記法 → 標準形 → カルノー図 → 回路 → 順序回路）に合わせ、性質と微分（BL3）はカルノー図の後に置く。
 
 ## 5. ステップごとの指示書
@@ -352,6 +353,21 @@ LaTeX の変換は `latexToText(latex, { boolean: true })` で、`\sum m(…)`�
   `assign` 文を、真理値表と同じになることを JS で評価して確かめる（`npm test`）。スクリーンショットを PR に貼る
 - **壊してはいけないもの**: BL2・BL4 のタブ、定義の行（`S = …`）の今の動き
 - **README**: 回路図・ハザード・多出力
+
+### BL6: ⚙ の行の定義・定義した関数の微分・多出力
+
+- **担当**: B（理由: 画面の定義の行の仕組み（`noteDefinition`・`currentDefinitions`）と、厳密値の Worker に渡す定義の両方を触る）
+- **目的**: BL3・BL5 で残した D7（`\frac{\partial F}{\partial A}`）と D10（`(S, C)`）を入れる
+- **触るファイル**: `core/src/equation.rs`（`@boolean(F(A,B,C)=…)` の行の定義の名前を返す）、`core/src/lib.rs`（`exact_eval` で定義の行のうち `@boolean` の行を `bool_notation` に渡す）、
+  `core/src/exact/bool_notation.rs`（名前の表。`@diff(A) F`・名前の組の行）、`web/src/App.svelte`（定義の行として覚える）、`LogicPanel.svelte`・`CircuitDiagram.svelte`（多出力）
+- **やること**
+  1. ⚙ の行で左辺のある行（`F(A,B,C) = …`・`F = …`）は、定義の名前 `F` を返す（描く道は図形なしのまま）。`currentDefinitions` にその行（`@boolean(…)` の形）が入る
+  2. `exact_eval` で、定義の行の `@boolean(…)` を読んで名前の表を作り、`bool_notation` の中で `F` を、その関数（変数の名前で対応させる）として使う。`@diff(A) F` が使える
+  3. 名前の組の行 `(S, C)`（⚙ の行）: 出力ごとの最小積和形と、共有する積項を 1 つのゲートにした多出力の回路図。半加算器・全加算器が例
+- **やらないこと**: 共有を考えた多出力の最小化
+- **完了の条件**: `F(A,B,C)=AB+C` の行と `\frac{\partial F}{\partial A}` の行で $B\overline{C}$。全加算器 `S(A,B,C)=A⊕B⊕C`・`C_o(A,B,C)=AB+BC+CA` と `(S, C_o)` で回路図が出る（ゲートの数をテスト）。定義を消すと、使う行が誤りになる
+- **壊してはいけないもの**: 数の式の定義の行（`f(x) = …`）、⚙ の無い行
+- **README**: 論理回路の記法の段落
 
 ### SQ0: 順序回路の表と状態の最小化
 
