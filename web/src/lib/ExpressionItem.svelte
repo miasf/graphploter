@@ -304,8 +304,8 @@
     if (latex !== item.latex) onInput(latex)
   }
 
-  /** 式が組 (a, b, c) なら成分の配列 */
-  const parts = $derived(splitTuple(item.latex))
+  /** 式が組 (a, b, c) なら成分の配列（ブール代数として読む行の組 (S, C) は多出力なので、成分の欄に分けない。文書 9 の BL6） */
+  const parts = $derived(item.boolean ? null : splitTuple(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
   const regionNames = $derived(regionsUsed(item.latex).map((r) => r.name))
   /** 積分記号の下に直接書いた範囲を描くための名前（App の inlineKey と同じ形） */

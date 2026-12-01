@@ -559,3 +559,51 @@ fn boolean_systems() {
     assert_eq!(circuit("F=A+B").latex, "F = A+B");
     assert!(graph_core::exact::bool_notation::parse_line("F=1").unwrap().system);
 }
+
+// ---- ⚙ の行の定義・定義した関数の微分・多出力（文書 9 の BL6） ----
+
+fn with_defs(defs: &str, src: &str) -> graph_core::exact::Report {
+    let params = graph_core::eval::Params::new();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &params));
+    graph_core::exact::bool_notation::set_defs(defs);
+    let r = evaluate(&format!("@boolean({src})"), &params);
+    graph_core::exact::bool_notation::set_defs("");
+    r
+}
+
+#[test]
+fn bl6_definitions() {
+    let defs = "@boolean(F(A,B,C)=A*B+C)";
+    // 定義した関数のブール微分
+    assert_eq!(with_defs(defs, "@diff(A) F").latex, "B\\overline{C}");
+    // 式の中で使う
+    assert_eq!(with_defs(defs, "F*conj(C)").latex, "AB\\overline{C}");
+    // 定義を消すと使う行は誤り
+    assert!(matches!(with_defs("", "@diff(A) F").outcome, Outcome::NotFound(_)));
+    // 定義が定義を使う
+    let defs2 = "@boolean(G(A,B)=A⊕B)\n@boolean(H(A,B,C)=G+C)";
+    assert_eq!(with_defs(defs2, "H").latex, "C+A\\overline{B}+\\overline{A}B");
+    // 循環は誤り
+    let cyc = "@boolean(P(A)=Q)\n@boolean(Q(A)=P)";
+    assert!(matches!(with_defs(cyc, "P").outcome, Outcome::NotFound(_)));
+    // 描く道: 定義の行は名前を返す（kind_label）
+    let (_, name) = graph_core::exact::bool_notation::kind_label("F(A,B,C)=A*B+C").unwrap();
+    assert_eq!(name.as_deref(), Some("F"));
+    // 数の定義の読み取りは @boolean の行を使わない
+    let params = graph_core::eval::Params::new();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &params));
+    assert!(graph_core::expand::names().is_empty() || !graph_core::expand::names().contains(&"F".to_string()));
+}
+
+#[test]
+fn bl6_multi_output() {
+    // 全加算器
+    let defs = "@boolean(S(A,B,C)=A⊕B⊕C)\n@boolean(K(A,B,C)=A*B+B*C+C*A)";
+    let r = with_defs(defs, "(S,K)");
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
+    assert!(r.latex.starts_with("S = ") && r.latex.contains(",\\ K = AB+AC+BC"), "{}", r.latex);
+    let j = r.logic.unwrap();
+    assert!(j.starts_with("{\"multi\":true,\"vars\":[\"A\",\"B\",\"C\"],\"outputs\":[{\"name\":\"S\""), "{j}");
+    // 名前の組でない・定義でない組は多出力ではない
+    assert!(graph_core::exact::bool_notation::multi_outputs("(S,K)").is_none());
+}

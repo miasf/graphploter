@@ -6,7 +6,7 @@
   import type { LogicReport } from './types'
   import KarnaughMap from './KarnaughMap.svelte'
   import CircuitDiagram from './CircuitDiagram.svelte'
-  import { twoLevel, verilogAssign, type TwoLevel } from './circuit'
+  import { toDiagram, twoLevel, verilogAssign, type TwoLevel } from './circuit'
 
   let { report, onAddRow }: { report: LogicReport; onAddRow?: (latex: string, opts: { boolean: boolean }) => void } = $props()
 
@@ -129,7 +129,7 @@
         <option value="nor">NOR だけ（2 段）</option>
       </select>
     </div>
-    <CircuitDiagram {net} names={plainNames} output={plainNames.length ? (report.name ?? 'F') : 'F'} />
+    <CircuitDiagram diagram={toDiagram(net, report.name ?? 'F')} names={plainNames} />
     <div class="verilog">
       <code>{verilog}</code>
       <button type="button" class="small" onclick={copyVerilog}>{copied ? 'コピーしました' : 'Verilog をコピー'}</button>

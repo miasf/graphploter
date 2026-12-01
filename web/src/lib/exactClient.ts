@@ -4,7 +4,7 @@
 // - 結果を覚える（同じ式・同じ定義・同じスライダーの値なら計算し直さない。200 個まで）
 
 import ExactWorker from './exact.worker.ts?worker'
-import type { ExactJob, ExactReply, ExactState, LogicReport, TruthTable } from './types'
+import type { ExactJob, ExactReply, ExactState, LogicReport, MultiReport, TruthTable } from './types'
 
 /** エンジンの中の仕事の量の上限（ふつうの PC の WASM で約 2 秒。計画の D7。0 ならエンジンの既定） */
 const BUDGET = 0
@@ -32,6 +32,16 @@ function ensureWorker(): Worker {
   return worker
 }
 
+/** 多出力の行の JSON（`{"multi": true, …}`）を読む。多出力でなければ undefined */
+export function parseMulti(json: string): MultiReport | undefined {
+  try {
+    const o = JSON.parse(json) as { multi?: boolean; vars: string[]; outputs: MultiReport['outputs'] }
+    return o.multi ? { vars: o.vars, outputs: o.outputs } : undefined
+  } catch {
+    return undefined
+  }
+}
+
 /** 「詳しく」の欄の JSON（`ExactResult::logic`）を読む。壊れていれば undefined */
 export function parseLogic(json: string): LogicReport | undefined {
   try {
@@ -56,7 +66,10 @@ function toState(r: ExactReply): ExactState {
     case 1:
       // 命題論理の式（文書 8 の DM3）・論理回路の記法（文書 9 の BL1）: 最小の形と真理値表。「行に追加」は出さない。
       // 「F = …」の行（equation）は前に「=」を付けない
-      if (r.logic) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: r.equation || undefined, logic: parseLogic(r.logic) }
+      if (r.logic) {
+        const multi = parseMulti(r.logic)
+        return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: r.equation || undefined, ...(multi ? { multi } : { logic: parseLogic(r.logic) }) }
+      }
       // 方程式の行の解は「x = …」をそのまま出す（前に「=」を付けない・近似値と「行に追加」は出さない）
       if (r.equation) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: true }
       return { kind: 'found', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits, addable: /[a-z]/.test(r.engine.replace(/\b(pi|eulergamma|catalan|sqrt|ln|log|sin|cos|tan|arcsin|arccos|arctan|sinh|cosh|tanh|exp|gamma|zeta|digamma|abs|e|i)\b/g, '')) }

@@ -9,6 +9,7 @@
   import type { ExactState } from './types'
   import { formatApprox } from './valueText'
   import LogicPanel from './LogicPanel.svelte'
+  import MultiOutputPanel from './MultiOutputPanel.svelte'
 
   let { exact, onAddRow }: { exact: ExactState; onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void } = $props()
 
@@ -27,6 +28,7 @@
   /** 論理式の「詳しく」の欄を開いているか（文書 9 の BL2） */
   let logicOpen = $state(false)
   const logic = $derived(exact.kind === 'found' ? exact.logic : undefined)
+  const multi = $derived(exact.kind === 'found' ? exact.multi : undefined)
   function cycle() {
     const max = exact.kind === 'found' && exact.digits ? 2 : 1
     level = level >= max ? 0 : level + 1
@@ -48,7 +50,7 @@
     {#if exact.kind === 'found' && exact.addable && onAddRow}
       <button type="button" class="add-row" onclick={() => onAddRow?.(exact.inputLatex)}>行に追加</button>
     {/if}
-    {#if logic}
+    {#if logic || multi}
       <button type="button" class="add-row" aria-expanded={logicOpen} onclick={() => (logicOpen = !logicOpen)}>
         {logicOpen ? '閉じる' : '詳しく（標準形・真理値表）'}
       </button>
@@ -56,6 +58,8 @@
   </div>
   {#if logic && logicOpen}
     <LogicPanel report={logic} {onAddRow} />
+  {:else if multi && logicOpen}
+    <MultiOutputPanel report={multi} />
   {/if}
 {:else if exact.kind === 'notExist'}
   <p class="exact not-exist" aria-live="polite">存在しません{exact.reason ? `（${exact.reason}）` : ''}</p>

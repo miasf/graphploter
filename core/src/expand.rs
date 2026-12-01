@@ -154,7 +154,8 @@ impl Defs {
     /// 式の一覧の行（`\n` 区切り）から、定義の行を集める。定義でない行・誤りのある行は無視する
     /// （誤りは、その行を描くときに出る）。`params` にある名前（スライダー）は定義にしない（`a(x+1)` は今までどおり積）
     pub fn parse(src: &str, params: &Params) -> Defs {
-        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
+        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(")).collect();
         // 1 回目: 関数の定義の左辺 `f(x) =` から名前を集める
         let mut heads: Vec<(usize, String, Vec<String>)> = Vec::new();
         for (k, line) in lines.iter().enumerate() {
@@ -1034,7 +1035,8 @@ pub fn note_params(names: &[String]) {
     }
 }
 
-fn note_used(name: &str) {
+/// 定義を「使った」に数える（定義が変わったら、使う行を計算し直すため）
+pub(crate) fn note_used(name: &str) {
     USED.with(|u| {
         let mut u = u.borrow_mut();
         if !u.iter().any(|n| n == name) {

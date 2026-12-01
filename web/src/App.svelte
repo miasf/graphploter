@@ -1051,7 +1051,8 @@
     for (const it of items) {
       if (it === except || !defNameOf(it)) continue
       try {
-        out.push(latexToText(it.latex))
+        // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
+        out.push(it.boolean ? `@boolean(${latexToText(booleanLatex(it.latex))})` : latexToText(it.latex))
       } catch {
         // 変換できない行は使わない
       }
@@ -1323,8 +1324,9 @@
     item.usedParams = res.usedParams
     item.usedDefs = res.usedDefs
     // 数列の定義の行（漸化式）は、厳密値の道が一般項を出す（文書 8 の DM2）。ほかの定義の行は値を出さない
+    // ⚙「ブール代数として読む」の定義の行（F(A,B) = …）も、最小の形を出す（文書 9 の BL6）
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
-    scheduleExact(item, source, (!!res.defName && !recurrenceRow) || !!res.param)
+    scheduleExact(item, source, (!!res.defName && !recurrenceRow && !item.boolean) || !!res.param)
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     // 前の保存データの常微分方程式: 前の規則で解いた初期時刻を欄に入れる（0 なら空欄のまま）。それからは表示範囲によらない（#131）

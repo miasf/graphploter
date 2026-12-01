@@ -32,6 +32,71 @@ pub enum BExpr {
     DontCare(Vec<u16>),
     /// ブール微分 $\frac{\partial f}{\partial x} = f|_{x=1} \oplus f|_{x=0}$（BL3）
     Diff(String, Box<BExpr>),
+    /// ほかの ⚙ の行で定義した関数（BL6）。`vars` はその定義の変数（名前で今の行の変数に対応させる）、`on` は真の組（ドントケアは 0）
+    Defined { name: String, vars: Vec<String>, on: Vec<u16> },
+}
+
+thread_local! {
+    /// ⚙ の行の定義（名前 → `@boolean(…)` の中身）。描く道・厳密値の道の両方で、定義の行の一覧から作る（[`set_defs`]）
+    static DEFS: std::cell::RefCell<Vec<(String, String)>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// 定義を読んでいる深さ（循環を止める）
+    static DEPTH: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// 定義の行の一覧（改行区切り。数の式の定義も混ざる）から、⚙ の行（`@boolean(F… = …)`）の定義を覚える
+pub fn set_defs(src: &str) {
+    let mut out = Vec::new();
+    for line in src.lines() {
+        let Some(inner) = unwrap(line) else { continue };
+        let Ok(toks) = tokenize(inner) else { continue };
+        let parts = split_top(&toks);
+        let Some(first) = parts.first() else { continue };
+        let Some(k) = first.iter().position(|t| t.tok == Tok::Rel(Rel::Eq)) else { continue };
+        if let Ok(Some((name, _))) = header(&first[..k]) {
+            if !out.iter().any(|(n, _): &(String, String)| *n == name) {
+                out.push((name, inner.to_string()));
+            }
+        }
+    }
+    DEFS.with(|d| *d.borrow_mut() = out);
+}
+
+fn defined(name: &str) -> Option<String> {
+    DEFS.with(|d| d.borrow().iter().find(|(n, _)| n == name).map(|(_, s)| s.clone()))
+}
+
+/// 定義した関数を読む（変数の並びと真の組）
+fn load_defined(name: &str) -> Result<BExpr, String> {
+    let src = defined(name).ok_or_else(|| format!("{name} は定義されていません"))?;
+    // 定義を使ったことを覚える（定義の行が変わったら、この行を計算し直す）
+    crate::expand::note_used(name);
+    let depth = DEPTH.with(|d| d.get());
+    if depth > 8 {
+        return e(format!("{name} の定義が循環しています"));
+    }
+    DEPTH.with(|d| d.set(depth + 1));
+    let r = parse_line(&src);
+    DEPTH.with(|d| d.set(depth));
+    let line = r.map_err(|m| format!("{name} の定義: {m}"))?;
+    if line.system {
+        return e(format!("{name} の行は方程式なので、関数として使えません"));
+    }
+    Ok(BExpr::Defined { name: name.to_string(), vars: line.vars, on: line.on })
+}
+
+/// 式の中の名前のうち、ほかの ⚙ の行で定義した関数（`except` の変数でないもの）を [`BExpr::Defined`] にする
+fn resolve(f: BExpr, except: &[String]) -> Result<BExpr, String> {
+    Ok(match f {
+        BExpr::Var(v) if !except.contains(&v) && defined(&v).is_some() => load_defined(&v)?,
+        BExpr::Not(a) => BExpr::Not(Box::new(resolve(*a, except)?)),
+        BExpr::Diff(x, a) => BExpr::Diff(x, Box::new(resolve(*a, except)?)),
+        BExpr::And(v) => BExpr::And(v.into_iter().map(|g| resolve(g, except)).collect::<Result<_, _>>()?),
+        BExpr::Or(v) => BExpr::Or(v.into_iter().map(|g| resolve(g, except)).collect::<Result<_, _>>()?),
+        BExpr::Xor(a, b) => BExpr::Xor(Box::new(resolve(*a, except)?), Box::new(resolve(*b, except)?)),
+        BExpr::Xnor(a, b) => BExpr::Xnor(Box::new(resolve(*a, except)?), Box::new(resolve(*b, except)?)),
+        BExpr::Implies(a, b) => BExpr::Implies(Box::new(resolve(*a, except)?), Box::new(resolve(*b, except)?)),
+        other => other,
+    })
 }
 
 /// 読んだ行
@@ -237,8 +302,8 @@ impl P {
                     self.expect(Tok::RParen, "閉じ括弧 )")?;
                     let f = self.unary()?;
                     if let BExpr::Var(name) = &f {
-                        if *name != v {
-                            return e("定義した関数のブール微分はまだ使えません。式を括弧に入れて書いてください（∂/∂A (AB+C)）");
+                        if *name != v && defined(name).is_none() {
+                            return e("ブール微分の中身は、定義した関数の名前か、括弧に入れた式で書いてください（∂/∂A (AB+C)）");
                         }
                     }
                     Ok(BExpr::Diff(v, Box::new(f)))
@@ -270,6 +335,13 @@ fn collect_vars(f: &BExpr, out: &mut Vec<String>) {
             collect_vars(a, out);
             collect_vars(b, out);
         }
+        BExpr::Defined { vars, .. } => {
+            for v in vars {
+                if !out.contains(v) {
+                    out.push(v.clone());
+                }
+            }
+        }
         BExpr::Const(_) | BExpr::Terms { .. } | BExpr::DontCare(_) => {}
     }
 }
@@ -280,7 +352,7 @@ fn uses_terms(f: &BExpr) -> bool {
         BExpr::Not(a) | BExpr::Diff(_, a) => uses_terms(a),
         BExpr::And(v) | BExpr::Or(v) => v.iter().any(uses_terms),
         BExpr::Xor(a, b) | BExpr::Xnor(a, b) | BExpr::Implies(a, b) => uses_terms(a) || uses_terms(b),
-        BExpr::Const(_) | BExpr::Var(_) => false,
+        BExpr::Const(_) | BExpr::Var(_) | BExpr::Defined { .. } => false,
     }
 }
 
@@ -312,6 +384,17 @@ fn eval(f: &BExpr, vars: &[String], m: u16) -> Result<bool, String> {
         BExpr::Xnor(a, b) => eval(a, vars, m)? == eval(b, vars, m)?,
         BExpr::Implies(a, b) => !eval(a, vars, m)? || eval(b, vars, m)?,
         BExpr::Terms { max, list } => list.binary_search(&m).is_ok() != *max,
+        BExpr::Defined { name, vars: dv, on } => {
+            let dn = dv.len();
+            let mut idx = 0u16;
+            for (j, v) in dv.iter().enumerate() {
+                let k = vars.iter().position(|w| w == v).ok_or_else(|| format!("{name} の変数 {v} が左辺の変数の並びにありません"))?;
+                if m & bit(n, k) != 0 {
+                    idx |= bit(dn, j);
+                }
+            }
+            on.binary_search(&idx).is_ok()
+        }
         BExpr::Diff(x, a) => {
             let k = vars.iter().position(|w| w == x).ok_or_else(|| format!("変数 {x} が左辺の変数の並びにありません"))?;
             eval(a, vars, m | bit(n, k))? != eval(a, vars, m & !bit(n, k))?
@@ -449,6 +532,13 @@ pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
     for part in rest {
         conditions.push(parse_condition(part)?);
     }
+    // ほかの ⚙ の行で定義した関数の名前を、その関数にする（左辺の変数と自分の名前は除く）
+    let mut except = header_vars.clone().unwrap_or_default();
+    if let Some(n) = &name {
+        except.push(n.clone());
+    }
+    f = resolve(f, &except)?;
+    conditions = conditions.into_iter().map(|c| resolve(c, &except)).collect::<Result<_, _>>()?;
     if system {
         // 連立: 全部の方程式の「かつ」
         let mut all = vec![f];
@@ -536,7 +626,7 @@ fn check_ranges(f: &BExpr, size: u32) -> Result<(), String> {
             check_ranges(a, size)?;
             check_ranges(b, size)
         }
-        BExpr::Const(_) | BExpr::Var(_) => Ok(()),
+        BExpr::Const(_) | BExpr::Var(_) | BExpr::Defined { .. } => Ok(()),
     }
 }
 
@@ -581,6 +671,9 @@ pub fn sop_texts(d: &Dnf, vars: &[String]) -> (String, String) {
 /// 厳密値の道の入口: `@boolean(…)` の行なら、回路の記法の最小積和形と 0・1 の真理値表
 pub fn report(source: &str, _params: &Params, work: u64) -> Option<Report> {
     let inner = unwrap(source)?;
+    if let Some(outputs) = multi_outputs(inner) {
+        return Some(multi_report(&outputs, work));
+    }
     let line = match parse_line(inner) {
         Ok(l) => l,
         Err(m) => return Some(Report::new(Outcome::NotFound(m))),
@@ -636,7 +729,91 @@ pub fn report(source: &str, _params: &Params, work: u64) -> Option<Report> {
 }
 
 /// 描く道の説明（図形は無い）。読めなければ誤り
-pub fn kind_label(inner: &str) -> Result<String, String> {
+/// 描く道の説明と、定義の名前（左辺のある行。ほかの行から使える。BL6）
+pub fn kind_label(inner: &str) -> Result<(String, Option<String>), String> {
+    if let Some(outputs) = multi_outputs(inner) {
+        return Ok((format!("多出力の論理回路（{}）", outputs.join(", ")), None));
+    }
     let line = parse_line(inner)?;
-    Ok(format!("論理式（変数 {}）", line.vars.join(", ")))
+    let name = if line.system { None } else { line.name.clone() };
+    Ok((format!("論理式（変数 {}）", line.vars.join(", ")), name))
+}
+
+/// 名前の組の行 `(S, C)`（全部が定義した関数）なら、その名前（BL6 の多出力）
+pub fn multi_outputs(inner: &str) -> Option<Vec<String>> {
+    let toks = tokenize(inner).ok()?;
+    let body: Vec<&Tok> = toks.iter().map(|t| &t.tok).collect();
+    if body.first() != Some(&&Tok::LParen) || body.len() < 6 || body[body.len() - 2] != &Tok::RParen || body[body.len() - 1] != &Tok::Eof {
+        return None;
+    }
+    let mut names = Vec::new();
+    for (j, t) in body[1..body.len() - 2].iter().enumerate() {
+        match (t, j % 2) {
+            (Tok::Var(v), 0) if defined(v).is_some() && !names.contains(v) => names.push(v.clone()),
+            (Tok::Comma, 1) => {}
+            _ => return None,
+        }
+    }
+    (names.len() >= 2).then_some(names)
+}
+
+/// 多出力の行 `(S, C)`（BL6）: 出力ごとの最小積和形。変数は最初の出力の変数の順に、ほかの出力の変数を足した並び。
+/// 「詳しく」の欄には、出力ごとの項（回路図で同じ積項を 1 つのゲートにまとめる）を JSON で渡す
+fn multi_report(outputs: &[String], work: u64) -> Report {
+    use super::logic_json::json_str;
+    let mut funcs = Vec::new();
+    for o in outputs {
+        match load_defined(o) {
+            Ok(f) => funcs.push((o.clone(), f)),
+            Err(m) => return Report::new(Outcome::NotFound(m)),
+        }
+    }
+    let mut vars: Vec<String> = Vec::new();
+    for (_, f) in &funcs {
+        collect_vars(f, &mut vars);
+    }
+    let n = vars.len();
+    if n > MAX_VARS {
+        return Report::new(Outcome::NotFound(format!("変数が {MAX_VARS} 個を超える論理式は扱いません（{n} 個）")));
+    }
+    let mut parts = Vec::new();
+    let mut texts = Vec::new();
+    for (name, f) in &funcs {
+        let mut on = Vec::new();
+        for m in 0..(1u32 << n) as u16 {
+            match eval(f, &vars, m) {
+                Ok(true) => on.push(m),
+                Ok(false) => {}
+                Err(x) => return Report::new(Outcome::NotFound(x)),
+            }
+        }
+        let Some(d) = minimize_with_dc(n, &on, &[], work.saturating_mul(20)) else {
+            return Report::new(Outcome::NotFound("時間切れ".into()));
+        };
+        // 照らし合わせ: 答えが全部の組で元と同じ
+        if (0..(1u32 << n) as u16).any(|m| d.value(m) != on.binary_search(&m).is_ok()) {
+            return Report::new(Outcome::Rejected("簡単にした式の真理値表が元の式と合いません".into()));
+        }
+        let (circuit, _) = sop_texts(&d, &vars);
+        let logic = super::bool_forms::render(&super::bool_forms::sop(&d), &vars, super::bool_forms::Notation::Logic).0;
+        texts.push(format!("{} = {circuit}", name_latex(name)));
+        parts.push(format!(
+            "{{\"name\":{},\"raw\":{},\"groups\":[{}],\"logic\":{},\"circuit\":{}}}",
+            json_str(&name_latex(name)),
+            json_str(name),
+            d.terms.iter().map(|t| format!("[{},{}]", t.bits, t.mask)).collect::<Vec<_>>().join(","),
+            json_str(&logic),
+            json_str(&circuit)
+        ));
+    }
+    let mut rep = Report::new(Outcome::Found(super::term::Term::Sym(String::new())));
+    rep.latex = texts.join(",\\ ");
+    rep.equation = true;
+    rep.rules = vec!["Quine–McCluskey"];
+    rep.logic = Some(format!(
+        "{{\"multi\":true,\"vars\":[{}],\"outputs\":[{}]}}",
+        vars.iter().map(|v| json_str(&name_latex(v))).collect::<Vec<_>>().join(","),
+        parts.join(",")
+    ));
+    rep
 }

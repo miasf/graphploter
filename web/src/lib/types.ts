@@ -419,6 +419,14 @@ export interface LogicReport {
   hazardFree: [string, string, [number, number][]] | null
 }
 
+/** 多出力の行 `(S, C)` の「詳しく」の欄（文書 9 の BL6） */
+export interface MultiReport {
+  /** 変数の LaTeX（先頭がいちばん上の桁） */
+  vars: string[]
+  /** 出力ごとの最小積和形（name は LaTeX、raw はエンジンの名前、groups は項 [bits, mask]） */
+  outputs: { name: string; raw: string; groups: [number, number][]; logic: string; circuit: string }[]
+}
+
 /** 命題論理の式の真理値表（文書 8 の DM3） */
 export interface TruthTable {
   /** 変数の LaTeX */
@@ -432,7 +440,7 @@ export interface TruthTable {
 /** 行の右下に出す厳密値の状態 */
 export type ExactState =
   | { kind: 'computing' }
-  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport }
+  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport; multi?: MultiReport }
   | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number] }
   | { kind: 'notFound'; reason: string }
   | { kind: 'notExist'; reason: string }

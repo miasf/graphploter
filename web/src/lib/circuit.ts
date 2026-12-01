@@ -79,13 +79,83 @@ export function twoLevel(n: number, kind: TwoLevel, groups: [number, number][], 
   return { kind, lits: used, first, direct, second, constant: null }
 }
 
+/** 回路図の 1 行（1 段目のゲートか、2 段目へ直接入る文字） */
+export type Row = { gate: number } | { lit: number }
+
+/** 回路図（出力がいくつでもよい）。1 段目のゲートは出力どうしで共有する */
+export interface Diagram {
+  lits: Lit[]
+  first: { type: GateType; inputs: number[] }[]
+  rows: Row[]
+  outputs: { name: string; second: GateType | null; rows: number[]; constant: 0 | 1 | null }[]
+}
+
+/** 1 出力の回路を回路図にする */
+export function toDiagram(net: Netlist, name: string): Diagram {
+  const rows: Row[] = [...net.first.map((_, gate) => ({ gate })), ...net.direct.map((lit) => ({ lit }))]
+  return { lits: net.lits, first: net.first, rows, outputs: [{ name, second: net.second, rows: rows.map((_, k) => k), constant: net.constant }] }
+}
+
+/**
+ * 多出力の AND–OR の回路図（文書 9 の BL6）。出力ごとの最小積和形の項から作り、同じ積項（同じ文字の組）の AND ゲートは 1 つにまとめる
+ */
+export function multiDiagram(n: number, outputs: { name: string; groups: [number, number][] }[]): Diagram {
+  const lits: Lit[] = []
+  const litIndex = (l: Lit) => {
+    let j = lits.findIndex((u) => u.k === l.k && u.pos === l.pos)
+    if (j < 0) {
+      lits.push(l)
+      j = lits.length - 1
+    }
+    return j
+  }
+  // 先に全部の文字を集めて並べる（変数の順、肯定が先）
+  for (const o of outputs) for (const [bits, mask] of o.groups) litsOf(n, bits, mask, false).forEach(litIndex)
+  lits.sort((a, b) => a.k - b.k || Number(b.pos) - Number(a.pos))
+  const at = (l: Lit) => lits.findIndex((u) => u.k === l.k && u.pos === l.pos)
+  const first: Diagram['first'] = []
+  const rows: Row[] = []
+  const rowOf = new Map<string, number>()
+  const outs: Diagram['outputs'] = outputs.map((o) => {
+    if (o.groups.length === 0) return { name: o.name, second: null, rows: [], constant: 0 as const }
+    if (o.groups.some(([, mask]) => mask === (1 << n) - 1)) return { name: o.name, second: null, rows: [], constant: 1 as const }
+    const mine: number[] = []
+    for (const [bits, mask] of o.groups) {
+      const ls = litsOf(n, bits, mask, false).map(at)
+      const key = ls.join(',')
+      let r = rowOf.get(key)
+      if (r === undefined) {
+        if (ls.length === 1) rows.push({ lit: ls[0] })
+        else {
+          first.push({ type: 'AND', inputs: ls })
+          rows.push({ gate: first.length - 1 })
+        }
+        r = rows.length - 1
+        rowOf.set(key, r)
+      }
+      mine.push(r)
+    }
+    return { name: o.name, second: mine.length > 1 ? ('OR' as const) : null, rows: mine, constant: null }
+  })
+  return { lits, first, rows, outputs: outs }
+}
+
+/** 2 つ以上の出力が使う行（共有する積項） */
+export function sharedRows(d: Diagram): number[] {
+  return d.rows.map((_, r) => r).filter((r) => d.outputs.filter((o) => o.rows.includes(r)).length > 1)
+}
+
 /** ゲートの数（NOT・1 段目・2 段目）と入力の数の合計 */
-export function gateCounts(net: Netlist): { not: number; gates: Record<string, number>; inputs: number } {
-  const not = new Set(net.lits.filter((l) => !l.pos).map((l) => l.k)).size
+export function gateCounts(d: Diagram): { not: number; gates: Record<string, number>; inputs: number } {
+  const not = new Set(d.lits.filter((l) => !l.pos).map((l) => l.k)).size
   const gates: Record<string, number> = {}
-  for (const g of net.first) gates[g.type] = (gates[g.type] ?? 0) + 1
-  if (net.second) gates[net.second] = (gates[net.second] ?? 0) + 1
-  const inputs = net.first.reduce((s, g) => s + g.inputs.length, 0) + (net.second ? net.first.length + net.direct.length : 0)
+  for (const g of d.first) gates[g.type] = (gates[g.type] ?? 0) + 1
+  let inputs = d.first.reduce((s, g) => s + g.inputs.length, 0)
+  for (const o of d.outputs) {
+    if (!o.second) continue
+    gates[o.second] = (gates[o.second] ?? 0) + 1
+    inputs += o.rows.length
+  }
   return { not, gates, inputs }
 }
 
