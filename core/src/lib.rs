@@ -669,6 +669,8 @@ pub fn definitions(src: &str) {
 /// [`definitions`] で渡された定義を取り出して入れる（戻り値を捨てるまで）
 fn take_definitions(params: &eval::Params) -> expand::Installed {
     let src = DEFINITIONS.with(|d| std::mem::take(&mut *d.borrow_mut()));
+    // ⚙「ブール代数として読む」の定義の行（`@boolean(F(A,B) = …)`。文書 9 の BL6）
+    exact::bool_notation::set_defs(&src);
     expand::install(expand::Defs::parse(&src, params))
 }
 
@@ -691,6 +693,7 @@ pub struct ExactResult {
     decimal: bool,
     work: f64,
     equation: bool,
+    logic: String,
 }
 
 #[wasm_bindgen]
@@ -734,6 +737,10 @@ impl ExactResult {
     pub fn work(&self) -> f64 {
         self.work
     }
+    /// 論理式の行の「詳しく」の欄（真理値表と形の一覧の JSON。[`exact::logic_json::encode`]。無ければ空。文書 9 の BL2）
+    pub fn logic(&self) -> String {
+        self.logic.clone()
+    }
 }
 
 /// 式の厳密値を求める（計画 `docs/plan-exact-core.md` の EX5）。`defs` は [`definitions`] と同じ行の一覧、
@@ -746,6 +753,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
         params.insert(name.to_string(), num_complex::Complex64::new(re, im));
     }
     let _defs = expand::install(expand::Defs::parse(defs, &params));
+    exact::bool_notation::set_defs(defs);
     let limit = if budget > 0.0 { budget as u64 } else { exact::DEFAULT_WORK };
     let r = exact::evaluate_with(source, &params, limit);
     let (status, reason) = match &r.outcome {
@@ -766,6 +774,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
         decimal: r.decimal,
         work: r.work as f64,
         equation: r.equation,
+        logic: r.logic.clone().unwrap_or_default(),
     }
 }
 

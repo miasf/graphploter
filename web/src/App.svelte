@@ -3,7 +3,7 @@
   import { onMount, tick } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { requestExact } from './lib/exactClient'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
   import NumberInput from './lib/NumberInput.svelte'
@@ -271,9 +271,10 @@
   }
 
   /** 厳密値の「行に追加」: 答えの式を、その行のすぐ下に新しい行として足す（計画の D2） */
-  function addExactRow(item: PlotItem, latex: string) {
+  function addExactRow(item: PlotItem, latex: string, boolean?: boolean) {
     const k = items.indexOf(item) + 1
-    items.splice(k, 0, newItem(latex, { folder: item.folder }))
+    // 論理式の形（文書 9 の BL2）は、回路の記法なら ⚙「ブール代数として読む」を入れた行として足す
+    items.splice(k, 0, newItem(latex, { folder: item.folder, boolean: boolean || undefined }))
     schedule(items[k], 0)
   }
 
@@ -568,6 +569,7 @@
       complexCoords: it.complexCoords || undefined,
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
+      boolean: it.boolean || undefined,
       field: it.field && (it.field.count !== undefined || it.field.unit || it.field.stream) ? it.field : undefined,
       ode: it.ode && (it.ode.init.some((s) => s.trim() !== '') || (it.ode.t0 ?? '').trim() !== '') ? it.ode : undefined,
       layers: it.layers,
@@ -1049,7 +1051,8 @@
     for (const it of items) {
       if (it === except || !defNameOf(it)) continue
       try {
-        out.push(latexToText(it.latex))
+        // ⚙「ブール代数として読む」の定義の行は、描くときと同じ @boolean(…) の形で渡す（文書 9 の BL6）
+        out.push(it.boolean ? `@boolean(${latexToText(booleanLatex(it.latex))})` : latexToText(it.latex))
       } catch {
         // 変換できない行は使わない
       }
@@ -1240,7 +1243,9 @@
       }
     }))
     try {
-      source = latexToText(initialLatex)
+      // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
+      source = latexToText(item.boolean ? booleanLatex(initialLatex) : initialLatex)
+      if (item.boolean && source.trim() !== '') source = `@boolean(${source})`
       ranges = Object.fromEntries(
         Object.entries(item.ranges).map(([k, [a, b]]) => [k, [latexToText(a), latexToText(b)] as [string, string]]),
       )
@@ -1319,8 +1324,9 @@
     item.usedParams = res.usedParams
     item.usedDefs = res.usedDefs
     // 数列の定義の行（漸化式）は、厳密値の道が一般項を出す（文書 8 の DM2）。ほかの定義の行は値を出さない
+    // ⚙「ブール代数として読む」の定義の行（F(A,B) = …）も、最小の形を出す（文書 9 の BL6）
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
-    scheduleExact(item, source, (!!res.defName && !recurrenceRow) || !!res.param)
+    scheduleExact(item, source, (!!res.defName && !recurrenceRow && !item.boolean) || !!res.param)
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     // 前の保存データの常微分方程式: 前の規則で解いた初期時刻を欄に入れる（0 なら空欄のまま）。それからは表示範囲によらない（#131）
@@ -2375,6 +2381,12 @@
 
   function setWalls(item: PlotItem, on: boolean) {
     item.walls = on
+    schedule(item, 0)
+  }
+
+  /** 行をブール代数（論理回路の記法）として読むか（文書 9 の BL1） */
+  function setBoolean(item: PlotItem, on: boolean) {
+    item.boolean = on || undefined
     schedule(item, 0)
   }
 
@@ -3569,6 +3581,7 @@
             sliceMax={space.sliceMax}
             onSlice={(name, v) => setItemSlice(item, name, v)}
             onWalls={(on) => setWalls(item, on)}
+            onBoolean={(on) => setBoolean(item, on)}
             onField={(patch) => setField(item, patch)}
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
             onOdeStart={(s) => setOdeStart(item, s)}
@@ -3607,7 +3620,7 @@
             paramPlaying={playingParams.includes(item.id)}
             onPlayParam={() => togglePlayParam(item)}
             onAddSlider={(name) => addSlider(item, name)}
-            onAddRow={(latex) => addExactRow(item, latex)}
+            onAddRow={(latex, opts) => addExactRow(item, latex, opts?.boolean)}
             onEnter={() => { if (!draft) insertAfter(item) }}
             onDrag={(phase, e) => dragItem(item, phase, e)}
             dragging={dragId === item.id}

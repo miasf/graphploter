@@ -346,6 +346,246 @@ for inp, v in [("@sum(k,1,100) k^2", 338350), ("@sum(k,1,10) k^3", 3025), ("@sum
                ("@sum(k,1,10) 1/(k(k+1))", Rational(10, 11)), ("@prod(k,1,10) k", 3628800), ("@sum(k,0,10) nCr(10,k)", 1024)]:
     add("離散", inp, S(v))
 
+# 論理（文書 8 の DM3・文書 9 の BL0）。答えは最小の選言標準形（項の数 → 文字の数）。
+# 元の式と同値なことを全部の組で、項の数と文字の数が最小なことを SymPy の simplify_logic（Quine–McCluskey）と比べて確かめる。
+# 最小の形が 2 つ以上あるときは、厳密値の道の探索が先に見つける形を答えにする（表の注に書く）
+def _logic_terms(e):
+    from sympy.logic.boolalg import Or as _Or, And as _And
+    from sympy.logic.inference import satisfiable
+    if not satisfiable(e):
+        return []
+    if e == True:  # noqa: E712
+        return [[]]
+    args = e.args if isinstance(e, _Or) else [e]
+    return [list(t.args) if isinstance(t, _And) else [t] for t in args]
+
+
+def _logic_cost(e):
+    ts = _logic_terms(e)
+    return (len(ts), sum(len(t) for t in ts))
+
+
+def logic_latex(e, names):
+    """答えの形の LaTeX（core/src/exact/boolean.rs の texts と同じ決まり。項は文字の少ない順、同じ数なら変数の順に肯定・否定・無し）"""
+    from sympy.logic.boolalg import Not as _N
+    from sympy.logic.inference import satisfiable
+    if not satisfiable(e):
+        return r"\bot"
+    if not satisfiable(~e):
+        return r"\top"
+    order = sorted(names, key=str)
+    terms = []
+    for t in _logic_terms(e):
+        lits = {}
+        for l in t:
+            if isinstance(l, _N):
+                lits[l.args[0]] = False
+            else:
+                lits[l] = True
+        key = (len(lits), [0 if lits.get(v) is True else 1 if lits.get(v) is False else 2 for v in order])
+        tex = [str(v) if lits[v] else r"\lnot " + str(v) for v in order if v in lits]
+        terms.append((key, tex))
+    terms.sort()
+    many = len(terms) > 1
+    out = []
+    for _, tex in terms:
+        body = r"\land ".join(tex)
+        out.append(r"\left(" + body + r"\right)" if many and len(tex) > 1 else body)
+    return r"\lor ".join(out)
+
+
+def logic_case(inp, problem, answer, latex=None, mark="目標"):
+    from itertools import product
+    from sympy.logic.boolalg import simplify_logic
+    syms = sorted(problem.free_symbols | answer.free_symbols, key=str)
+    for vals in product([True, False], repeat=len(syms)):
+        env = dict(zip(syms, vals))
+        assert bool(problem.subs(env)) == bool(answer.subs(env)), (inp, env)
+    best = simplify_logic(problem, "dnf", force=True)
+    assert _logic_cost(answer) == _logic_cost(best), (inp, answer, best)
+    CASES.append(("論理", inp, latex or logic_latex(answer, syms), "-", "自作", mark))
+
+
+def logic_auto(inp, problem, answer=None, mark="目標"):
+    """答えを SymPy の最小の形から作る（最小の形が 1 つだけの問題に使う）"""
+    from sympy.logic.boolalg import simplify_logic
+    logic_case(inp, problem, answer if answer is not None else simplify_logic(problem, "dnf", force=True), mark=mark)
+
+
+def minterm_input(names, ms):
+    """最小項の和の入力（エンジンの文字列と SymPy の式）。先頭の変数がいちばん上の桁"""
+    from sympy import And as _And2, Or as _Or2, Not as _Not2
+    n = len(names)
+    texts, exprs = [], []
+    for m in ms:
+        bits = [(m >> (n - 1 - k)) & 1 for k in range(n)]
+        texts.append("(" + "∧".join(str(v) if b else "¬" + str(v) for v, b in zip(names, bits)) + ")")
+        exprs.append(_And2(*[v if b else _Not2(v) for v, b in zip(names, bits)]))
+    return "∨".join(texts), _Or2(*exprs)
+
+
+from sympy import And as _And, Not as _Not, Or as _Or, Xor as _Xor, Implies as _Imp, Equivalent as _Eq, true as _T, false as _F
+_A, _B, _C, _D, _p, _q, _r = symbols("A B C D p q r")
+for inp, problem, answer, latex in [
+    ("(A∧B)∨(A∧¬B)", _Or(_And(_A, _B), _And(_A, _Not(_B))), _A, r"A"),
+    ("¬(A∨B)∨(¬A∧B)", _Or(_Not(_Or(_A, _B)), _And(_Not(_A), _B)), _Not(_A), r"\lnot A"),
+    ("A⇒B", _Imp(_A, _B), _Or(_Not(_A), _B), r"\lnot A\lor B"),
+    ("(A⇒B)⇔(¬B⇒¬A)", _Eq(_Imp(_A, _B), _Imp(_Not(_B), _Not(_A))), _T, r"\top"),
+    ("A∧¬A", _And(_A, _Not(_A)), _F, r"\bot"),
+    ("¬(A∧B)", _Not(_And(_A, _B)), _Or(_Not(_A), _Not(_B)), r"\lnot A\lor \lnot B"),
+    ("A∨(A∧B)", _Or(_A, _And(_A, _B)), _A, r"A"),
+    ("(A∨B)∧(A∨C)", _And(_Or(_A, _B), _Or(_A, _C)), _Or(_A, _And(_B, _C)), r"A\lor \left(B\land C\right)"),
+    ("A⊕B", _Xor(_A, _B), _Or(_And(_A, _Not(_B)), _And(_Not(_A), _B)), r"\left(A\land \lnot B\right)\lor \left(\lnot A\land B\right)"),
+    ("p∧(p⇒q)", _And(_p, _Imp(_p, _q)), _And(_p, _q), r"p\land q"),
+    ("(p⇒q)∧(q⇒r)⇒(p⇒r)", _Imp(_And(_Imp(_p, _q), _Imp(_q, _r)), _Imp(_p, _r)), _T, r"\top"),
+    ("(A∧B)∨(¬A∧C)∨(B∧C)", _Or(_And(_A, _B), _And(_Not(_A), _C), _And(_B, _C)), _Or(_And(_A, _B), _And(_Not(_A), _C)),
+     r"\left(A\land B\right)\lor \left(\lnot A\land C\right)"),
+    ("(A∨B)∧(¬A∨C)∧(B∨C)", _And(_Or(_A, _B), _Or(_Not(_A), _C), _Or(_B, _C)), _Or(_And(_A, _C), _And(_Not(_A), _B)),
+     r"\left(A\land C\right)\lor \left(\lnot A\land B\right)"),
+    ("¬(A⊕B)∨(A∧C)", _Or(_Not(_Xor(_A, _B)), _And(_A, _C)), _Or(_And(_A, _B), _And(_A, _C), _And(_Not(_A), _Not(_B))),
+     r"\left(A\land B\right)\lor \left(A\land C\right)\lor \left(\lnot A\land \lnot B\right)"),
+    ("(A∧B∧C)∨(A∧B∧¬C)∨(A∧¬B∧C)∨(¬A∧B∧C)", _Or(_And(_A, _B, _C), _And(_A, _B, _Not(_C)), _And(_A, _Not(_B), _C), _And(_Not(_A), _B, _C)),
+     _Or(_And(_A, _B), _And(_A, _C), _And(_B, _C)), r"\left(A\land B\right)\lor \left(A\land C\right)\lor \left(B\land C\right)"),
+    # 最小の形が 2 通りある（項の数・文字の数が同じ）。探索が先に見つける形を答えにする
+    ("(A∧¬B)∨(B∧¬C)∨(C∧¬D)∨(D∧¬A)", _Or(_And(_A, _Not(_B)), _And(_B, _Not(_C)), _And(_C, _Not(_D)), _And(_D, _Not(_A))),
+     _Or(_And(_A, _Not(_C)), _And(_Not(_A), _D), _And(_B, _Not(_D)), _And(_Not(_B), _C)),
+     r"\left(A\land \lnot C\right)\lor \left(\lnot A\land D\right)\lor \left(B\land \lnot D\right)\lor \left(\lnot B\land C\right)"),
+]:
+    logic_case(inp, problem, answer, latex)
+
+# 教科書の型（文書 9 の BL0）。答えは SymPy の最小の形（最小の形が 1 つだけのもの）
+_E, _S = symbols("E S")
+for inp, problem in [
+    ("¬(A∨B)", _Not(_Or(_A, _B))),
+    ("¬(A∧B∧C)", _Not(_And(_A, _B, _C))),
+    ("A∧(A∨B)", _And(_A, _Or(_A, _B))),
+    ("A∨(¬A∧B)", _Or(_A, _And(_Not(_A), _B))),
+    ("A∧(¬A∨B)", _And(_A, _Or(_Not(_A), _B))),
+    ("(A∧B)∨(B∧C)∨(C∧A)", _Or(_And(_A, _B), _And(_B, _C), _And(_C, _A))),
+    ("A⊕B⊕C", _Xor(_A, _B, _C)),
+    ("A⇔B", _Eq(_A, _B)),
+    ("A⊼B", _Not(_And(_A, _B))),
+    ("A⊽B", _Not(_Or(_A, _B))),
+    ("A⊼A", _Not(_A)),
+    ("(A⊼B)⊼(A⊼B)", _And(_A, _B)),
+    ("(A⊼A)⊼(B⊼B)", _Or(_A, _B)),
+    ("(A⊽B)⊽(A⊽B)", _Or(_A, _B)),
+    ("¬(A⇒B)", _And(_A, _Not(_B))),
+    ("(A⇒B)∧(B⇒C)∧A", _And(_Imp(_A, _B), _Imp(_B, _C), _A)),
+    ("((A⇒B)∧A)⇒B", _Imp(_And(_Imp(_A, _B), _A), _B)),
+    ("((A∨B)∧¬A)⇒B", _Imp(_And(_Or(_A, _B), _Not(_A)), _B)),
+    ("((A⇒B)⇒A)⇒A", _Imp(_Imp(_Imp(_A, _B), _A), _A)),
+    ("(A∨B)∧¬A∧¬B", _And(_Or(_A, _B), _Not(_A), _Not(_B))),
+    ("A∧(B∨C)", _And(_A, _Or(_B, _C))),
+    ("(A∨B)∧(C∨D)", _And(_Or(_A, _B), _Or(_C, _D))),
+    ("(¬S∧A)∨(S∧B)", _Or(_And(_Not(_S), _A), _And(_S, _B))),
+    ("(A∧¬C)∨((A⇔C)∧B∧¬D)", _Or(_And(_A, _Not(_C)), _And(_Eq(_A, _C), _B, _Not(_D)))),
+    ("(A⇔C)∧(B⇔D)", _And(_Eq(_A, _C), _Eq(_B, _D))),
+    ("A⊕B⊕C⊕D", _Xor(_A, _B, _C, _D)),
+    ("(p⇒q)⇔(¬p∨q)", _Eq(_Imp(_p, _q), _Or(_Not(_p), _q))),
+    ("(p∨q)∧(p∨¬q)", _And(_Or(_p, _q), _Or(_p, _Not(_q)))),
+    ("¬(p∧(q∨¬r))", _Not(_And(_p, _Or(_q, _Not(_r))))),
+    ("(A∧B∧C)∨(¬A∧B∧C)∨(A∧¬B∧C)", _Or(_And(_A, _B, _C), _And(_Not(_A), _B, _C), _And(_A, _Not(_B), _C))),
+]:
+    logic_auto(inp, problem)
+# 論理回路の記法（文書 9 の BL1。行の ⚙「ブール代数として読む」= エンジンの文字列を @boolean(…) で包む）。
+# 答えは最小積和形を回路の記法で（項は文字の少ない順、同じ数なら変数の順に肯定・否定・無し。並んだ否定の間は \,）
+def circuit_latex(answer, names, fname=None):
+    from sympy.logic.boolalg import Not as _N
+    from sympy.logic.inference import satisfiable
+    if not satisfiable(answer):
+        body = "0"
+    elif not satisfiable(~answer):
+        body = "1"
+    else:
+        terms = []
+        for t in _logic_terms(answer):
+            lits = {}
+            for l in t:
+                if isinstance(l, _N):
+                    lits[l.args[0]] = False
+                else:
+                    lits[l] = True
+            key = (len(lits), [0 if lits.get(v) is True else 1 if lits.get(v) is False else 2 for v in names])
+            tex, prev_neg = "", False
+            for v in names:
+                if v not in lits:
+                    continue
+                if tex and prev_neg and not lits[v]:
+                    tex += r"\,"
+                tex += str(v) if lits[v] else r"\overline{" + str(v) + "}"
+                prev_neg = not lits[v]
+            terms.append((key, tex))
+        terms.sort()
+        body = "+".join(t for _, t in terms)
+    return f"{fname} = {body}" if fname else body
+
+
+def circuit_case(inp, names, on, dc=(), fname="F", mark="目標"):
+    """最小項の番号で決めた関数。答えは SymPy の SOPform（ドントケア付き）。最小の形が 1 つだけの問題に使う"""
+    from sympy.logic.boolalg import SOPform
+    n = len(names)
+    bits = lambda m: [(m >> (n - 1 - k)) & 1 for k in range(n)]
+    answer = SOPform(list(names), [bits(m) for m in on], [bits(m) for m in dc])
+    for m in range(2 ** n):
+        if m in dc:
+            continue
+        env = dict(zip(names, [bool(b) for b in bits(m)]))
+        assert bool(answer.subs(env)) == (m in on), (inp, m)
+    CASES.append(("論理", f"@boolean({inp})", circuit_latex(answer, list(names), fname), "-", "自作", mark))
+
+
+for inp, names, on, dc, fname in [
+    ("F(A,B,C)=@minterms(1,3,5,7)", (_A, _B, _C), (1, 3, 5, 7), (), "F"),
+    ("F(A,B,C)=@minterms(0,2,5,7)+@dontcare(1)", (_A, _B, _C), (0, 2, 5, 7), (1,), "F"),
+    ("F(A,B,C,D)=@minterms(0,1,2,5,8,9,10)", (_A, _B, _C, _D), (0, 1, 2, 5, 8, 9, 10), (), "F"),
+    # 7 セグメントの a（0〜9。10〜15 はドントケア）
+    ("F(A,B,C,D)=@minterms(0,2,3,5,6,7,8,9)+@dontcare(10,11,12,13,14,15)", (_A, _B, _C, _D), (0, 2, 3, 5, 6, 7, 8, 9), tuple(range(10, 16)), "F"),
+    # BCD の 5 以上（0〜9。10〜15 はドントケア）
+    ("F(A,B,C,D)=@minterms(5,6,7,8,9)+@dontcare(10,11,12,13,14,15)", (_A, _B, _C, _D), (5, 6, 7, 8, 9), tuple(range(10, 16)), "F"),
+    ("F(A,B)=@maxterms(0)", (_A, _B), (1, 2, 3), (), "F"),
+    ("F(A,B,C)=@maxterms(0,1,2)", (_A, _B, _C), (3, 4, 5, 6, 7), (), "F"),
+    ("F(A,B,C)=A conj(B)+conj(A)B+@dontcare(7)", (_A, _B, _C), (2, 3, 4, 5), (7,), "F"),
+    # 全加算器の桁上がり（入力は A・B・C）
+    ("F(A,B,C)=AB+BC+CA", (_A, _B, _C), (3, 5, 6, 7), (), "F"),
+]:
+    circuit_case(inp, names, on, dc, fname)
+# 入力の制約（条件を満たさない組はドントケア）と連立のブール方程式（文書 9 の BL6 の一部）
+_x, _y, _z, _w = symbols("x y z w")
+circuit_case("f(x,y,z,w)=conj(x)*w*conj(y)+y*conj(z)+conj(x)*conj(z),x+conj(y)=1", (_x, _y, _z, _w), (0, 1, 3, 12, 13), (4, 5, 6, 7), "f")
+circuit_case("F(A,B,C)=A+B+C,A=1,B*C=0", (_A, _B, _C), (4, 5, 6), (0, 1, 2, 3, 7), "F")
+CASES.append(("論理", "@boolean(A+B=1,A*conj(B)=0)", r"\left(A,B\right)=\left(0,1\right),\ \left(1,1\right)", "-", "自作", "目標"))
+for inp, problem in [
+    ("AB+A conj(B)", _A),
+    ("conj(A+B)", _And(_Not(_A), _Not(_B))),
+    ("A'B+AB'", _Xor(_A, _B)),
+    ("A⊙B", _Eq(_A, _B)),
+    ("A+BC", _Or(_A, _And(_B, _C))),
+    ("(A+B)(A+C)", _Or(_A, _And(_B, _C))),
+    ("A+1", _T),
+    ("A conj(A)", _F),
+    ("conj(conj(A)conj(B))", _Or(_A, _B)),
+]:
+    from sympy.logic.boolalg import simplify_logic as _sl
+    best = _sl(problem, "dnf", force=True) if problem not in (_T, _F) else problem
+    names = sorted(problem.free_symbols, key=str)
+    CASES.append(("論理", f"@boolean({inp})", circuit_latex(best, names), "-", "自作", "目標"))
+
+# 最小項の和で書いた関数（先頭の変数がいちばん上の桁）
+for names, ms in [
+    ((_A, _B, _C), (1, 3, 5, 7)),
+    ((_A, _B, _C), (0, 2, 5, 7)),
+    ((_A, _B, _C), (1, 2, 4, 7)),
+    ((_A, _B, _C, _D), (0, 1, 2, 5, 8, 9, 10)),
+    ((_A, _B, _C, _D), (0, 4, 8, 12)),
+    ((_A, _B, _C, _D), (3, 7, 11, 12, 13, 14, 15)),
+    ((_A, _B, _C, _D), (0, 2, 8, 10)),
+    ((_A, _B, _C, _D), (5, 7, 13, 15)),
+    ((_A, _B, _C, _D, _E), (0, 2, 8, 10, 16, 18, 24, 26)),
+]:
+    inp, problem = minterm_input(names, ms)
+    logic_auto(inp, problem)
+
 # 線形代数
 for inp, m in [
     ("@det(⟦1,2;3,4⟧)", Matrix([[1, 2], [3, 4]])), ("@det(⟦1,2,3;4,5,6;7,8,10⟧)", Matrix([[1, 2, 3], [4, 5, 6], [7, 8, 10]])),
@@ -1053,7 +1293,7 @@ def write():
     by_area = {}
     for row in rows:
         by_area.setdefault(row[0], []).append(row)
-    names = {"学校": "school", "複素": "complex", "離散": "discrete", "線形": "linear", "微分": "derivative",
+    names = {"論理": "logic", "学校": "school", "複素": "complex", "離散": "discrete", "線形": "linear", "微分": "derivative",
              "極限": "limits", "級数": "series", "積分": "integrals", "不定積分": "antiderivatives", "方程式": "equations", "命令": "commands",
              "固有値": "eigen"}
     files = {}

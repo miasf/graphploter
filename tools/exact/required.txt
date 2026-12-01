@@ -102,6 +102,28 @@ lcm(21,6)
 2^100
 7^30
 2^64-1
+mod(2^61-1, 1000)
+mod(3^40, 7)
+mod(10^20+3, 9)
+totient(36)
+totient(97)
+totient(10^12)
+totient(2^61-1)
+totient(3^20 5^7)
+modinv(3,7)
+modinv(17,3120)
+modinv(2^61, 10^18+9)
+stirling(5,2)
+stirling(10,3)
+stirling(30,10)
+isprime(97)
+isprime(91)
+isprime(2^61-1)
+isprime(2^67-1)
+mod(2^100, 13)
+mod(7^(10^18), 13)
+mod(-7, 3)
+mod(7, -3)
 @sum(k,1,100) k^2
 @sum(k,1,10) k^3
 @sum(k,0,20) 2^k
@@ -317,6 +339,82 @@ x + y + z = 6, x - y = 1, z = 2
 @inv(⟦1,2,3;4,5,6;7,8,10⟧)
 @inv(⟦2,1;1,1⟧)
 ⟦1,2;3,4⟧⟦0,1;1,0⟧
+(A∧B)∨(A∧¬B)
+¬(A∨B)∨(¬A∧B)
+A⇒B
+(A⇒B)⇔(¬B⇒¬A)
+A∧¬A
+¬(A∧B)
+A∨(A∧B)
+(A∨B)∧(A∨C)
+A⊕B
+p∧(p⇒q)
+(p⇒q)∧(q⇒r)⇒(p⇒r)
+(A∧B)∨(¬A∧C)∨(B∧C)
+(A∨B)∧(¬A∨C)∧(B∨C)
+¬(A⊕B)∨(A∧C)
+(A∧B∧C)∨(A∧B∧¬C)∨(A∧¬B∧C)∨(¬A∧B∧C)
+(A∧¬B)∨(B∧¬C)∨(C∧¬D)∨(D∧¬A)
+¬(A∨B)
+¬(A∧B∧C)
+A∧(A∨B)
+A∨(¬A∧B)
+A∧(¬A∨B)
+(A∧B)∨(B∧C)∨(C∧A)
+A⊕B⊕C
+A⇔B
+A⊼B
+A⊽B
+A⊼A
+(A⊼B)⊼(A⊼B)
+(A⊼A)⊼(B⊼B)
+(A⊽B)⊽(A⊽B)
+¬(A⇒B)
+(A⇒B)∧(B⇒C)∧A
+((A⇒B)∧A)⇒B
+((A∨B)∧¬A)⇒B
+((A⇒B)⇒A)⇒A
+(A∨B)∧¬A∧¬B
+A∧(B∨C)
+(A∨B)∧(C∨D)
+(¬S∧A)∨(S∧B)
+(A∧¬C)∨((A⇔C)∧B∧¬D)
+(A⇔C)∧(B⇔D)
+A⊕B⊕C⊕D
+(p⇒q)⇔(¬p∨q)
+(p∨q)∧(p∨¬q)
+¬(p∧(q∨¬r))
+(A∧B∧C)∨(¬A∧B∧C)∨(A∧¬B∧C)
+@boolean(F(A,B,C)=@minterms(1,3,5,7))
+@boolean(F(A,B,C)=@minterms(0,2,5,7)+@dontcare(1))
+@boolean(F(A,B,C,D)=@minterms(0,1,2,5,8,9,10))
+@boolean(F(A,B,C,D)=@minterms(0,2,3,5,6,7,8,9)+@dontcare(10,11,12,13,14,15))
+@boolean(F(A,B,C,D)=@minterms(5,6,7,8,9)+@dontcare(10,11,12,13,14,15))
+@boolean(F(A,B)=@maxterms(0))
+@boolean(F(A,B,C)=@maxterms(0,1,2))
+@boolean(F(A,B,C)=A conj(B)+conj(A)B+@dontcare(7))
+@boolean(F(A,B,C)=AB+BC+CA)
+@boolean(f(x,y,z,w)=conj(x)*w*conj(y)+y*conj(z)+conj(x)*conj(z),x+conj(y)=1)
+@boolean(F(A,B,C)=A+B+C,A=1,B*C=0)
+@boolean(A+B=1,A*conj(B)=0)
+@boolean(AB+A conj(B))
+@boolean(conj(A+B))
+@boolean(A'B+AB')
+@boolean(A⊙B)
+@boolean(A+BC)
+@boolean((A+B)(A+C))
+@boolean(A+1)
+@boolean(A conj(A))
+@boolean(conj(conj(A)conj(B)))
+(¬A∧¬B∧C)∨(¬A∧B∧C)∨(A∧¬B∧C)∨(A∧B∧C)
+(¬A∧¬B∧¬C)∨(¬A∧B∧¬C)∨(A∧¬B∧C)∨(A∧B∧C)
+(¬A∧¬B∧C)∨(¬A∧B∧¬C)∨(A∧¬B∧¬C)∨(A∧B∧C)
+(¬A∧¬B∧¬C∧¬D)∨(¬A∧¬B∧¬C∧D)∨(¬A∧¬B∧C∧¬D)∨(¬A∧B∧¬C∧D)∨(A∧¬B∧¬C∧¬D)∨(A∧¬B∧¬C∧D)∨(A∧¬B∧C∧¬D)
+(¬A∧¬B∧¬C∧¬D)∨(¬A∧B∧¬C∧¬D)∨(A∧¬B∧¬C∧¬D)∨(A∧B∧¬C∧¬D)
+(¬A∧¬B∧C∧D)∨(¬A∧B∧C∧D)∨(A∧¬B∧C∧D)∨(A∧B∧¬C∧¬D)∨(A∧B∧¬C∧D)∨(A∧B∧C∧¬D)∨(A∧B∧C∧D)
+(¬A∧¬B∧¬C∧¬D)∨(¬A∧¬B∧C∧¬D)∨(A∧¬B∧¬C∧¬D)∨(A∧¬B∧C∧¬D)
+(¬A∧B∧¬C∧D)∨(¬A∧B∧C∧D)∨(A∧B∧¬C∧D)∨(A∧B∧C∧D)
+(¬A∧¬B∧¬C∧¬D∧¬E)∨(¬A∧¬B∧¬C∧D∧¬E)∨(¬A∧B∧¬C∧¬D∧¬E)∨(¬A∧B∧¬C∧D∧¬E)∨(A∧¬B∧¬C∧¬D∧¬E)∨(A∧¬B∧¬C∧D∧¬E)∨(A∧B∧¬C∧¬D∧¬E)∨(A∧B∧¬C∧D∧¬E)
 sin(0)
 cos(0)
 tan(0)

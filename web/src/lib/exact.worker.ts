@@ -23,6 +23,7 @@ self.onmessage = async (ev: MessageEvent<{ id: number; job: ExactJob; budget: nu
       reason: r.reason(),
       work: r.work(),
       equation: r.equation(),
+      logic: r.logic(),
     }
     r.free()
   } catch (e) {

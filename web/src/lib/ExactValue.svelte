@@ -2,13 +2,17 @@
   // 式の行の右下の厳密値（計画 docs/plan-exact-core.md の EX5）。
   // 見つかった: 「= 厳密値」と小さく「≈ 近似値」（押すと 10 → 17 → 50 桁。D9）。答えが文字を含むなら「行に追加」（D2）。
   // 方程式の行の解（文書 8 の SC1）: 「x = ±√2」をそのまま（前に「=」を付けない）。
+  // 命題論理の式（文書 8 の DM3）・論理回路の記法（文書 9）: 「= 最小の形」と「詳しく」（標準形・真理値表の欄が開く）。
   // 推定: 「= 式 ？（推定）」を薄く（D8）。存在しない: 理由。見つからない: 何も出さない（近似値は今までどおり説明の行）
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
   import type { ExactState } from './types'
   import { formatApprox } from './valueText'
+  import LogicPanel from './LogicPanel.svelte'
+  import MultiOutputPanel from './MultiOutputPanel.svelte'
+  import FsmPanel from './FsmPanel.svelte'
 
-  let { exact, onAddRow }: { exact: ExactState; onAddRow?: (latex: string) => void } = $props()
+  let { exact, onAddRow }: { exact: ExactState; onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void } = $props()
 
   /** 近似値の桁: 0 は 10 桁、1 は 17 桁、2 は 50 桁 */
   let level = $state(0)
@@ -22,6 +26,11 @@
     if (level === 2 && exact.kind === 'found' && exact.digits) return exact.digits
     return formatApprox(re, im, level === 1 ? 17 : 10)
   })
+  /** 論理式の「詳しく」の欄を開いているか（文書 9 の BL2） */
+  let logicOpen = $state(false)
+  const logic = $derived(exact.kind === 'found' ? exact.logic : undefined)
+  const multi = $derived(exact.kind === 'found' ? exact.multi : undefined)
+  const fsm = $derived(exact.kind === 'found' ? exact.fsm : undefined)
   function cycle() {
     const max = exact.kind === 'found' && exact.digits ? 2 : 1
     level = level >= max ? 0 : level + 1
@@ -43,7 +52,19 @@
     {#if exact.kind === 'found' && exact.addable && onAddRow}
       <button type="button" class="add-row" onclick={() => onAddRow?.(exact.inputLatex)}>行に追加</button>
     {/if}
+    {#if logic || multi || fsm}
+      <button type="button" class="add-row" aria-expanded={logicOpen} onclick={() => (logicOpen = !logicOpen)}>
+        {logicOpen ? '閉じる' : fsm ? '詳しく（状態遷移表・状態図・設計）' : '詳しく（標準形・真理値表）'}
+      </button>
+    {/if}
   </div>
+  {#if logic && logicOpen}
+    <LogicPanel report={logic} {onAddRow} />
+  {:else if multi && logicOpen}
+    <MultiOutputPanel report={multi} />
+  {:else if fsm && logicOpen}
+    <FsmPanel report={fsm} />
+  {/if}
 {:else if exact.kind === 'notExist'}
   <p class="exact not-exist" aria-live="polite">存在しません{exact.reason ? `（${exact.reason}）` : ''}</p>
 {/if}

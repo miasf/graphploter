@@ -131,6 +131,8 @@ const SYMBOLS: Record<string, string> = {
   Longleftrightarrow: '⇔',
   biconditional: '⇔',
   oplus: '⊕',
+  // XNOR（一致。文書 9 の BL1）
+  odot: '⊙',
   veebar: '⊕',
   nleftrightarrow: '⊕',
   nLeftrightarrow: '⊕',
@@ -981,7 +983,12 @@ class Converter {
           this.out += ` @${s} `
           return
         }
-        // 形を指定する命令（文書 8 の SC2）: factor(…)・expand(…)・apart(…)。グラフは中身そのもの、厳密値の道が形を変えて出す
+        // 論理回路の記法の最小項・最大項・ドントケアの番号（文書 9 の BL1。booleanLatex が作る）
+        if (name === 'operatorname' && ['minterms', 'maxterms', 'dontcare', 'fsm'].includes(s)) {
+          this.out += ` @${s} `
+          return
+        }
+                // 形を指定する命令（文書 8 の SC2）: factor(…)・expand(…)・apart(…)。グラフは中身そのもの、厳密値の道が形を変えて出す
         if (name === 'operatorname' && ['factor', 'expand', 'apart'].includes(s)) {
           this.out += ` @${s} `
           return
@@ -3581,4 +3588,18 @@ export function conditionHolds(rels: ParamCondition['rels'], values: number[]): 
     if (!Number.isFinite(a) || !Number.isFinite(b)) return false
     return r === '<' ? a < b : r === '<=' ? a <= b : r === '>' ? a > b : a >= b
   })
+}
+
+/**
+ * ブール代数として読む行（文書 9 の BL1）の LaTeX を、変換の前に書き直す:
+ * `\sum m(1,3)` → `\operatorname{minterms}(1,3)`、`\prod M(0,2)` → `\operatorname{maxterms}(0,2)`、
+ * `d(2,7)`・`\sum d(2,7)`・`\prod D(…)` → `\operatorname{dontcare}(2,7)`（`\Sigma`・`\Pi` も）
+ */
+export function booleanLatex(latex: string): string {
+  const open = String.raw`\s*(?:\\nolimits\s*)?(?:\{\s*)?`
+  const paren = String.raw`\s*(?:\})?\s*(\\left\s*)?\(`
+  return latex
+    .replace(new RegExp(String.raw`\\(?:sum|Sigma)${open}m${paren}`, 'g'), (_m, left) => `\\operatorname{minterms}${left ?? ''}(`)
+    .replace(new RegExp(String.raw`\\(?:prod|Pi)${open}M${paren}`, 'g'), (_m, left) => `\\operatorname{maxterms}${left ?? ''}(`)
+    .replace(new RegExp(String.raw`(?:\\(?:sum|Sigma|prod|Pi)${open}(?:d|D)|(?<![A-Za-z\\])d)${paren}`, 'g'), (_m, left) => `\\operatorname{dontcare}${left ?? ''}(`)
 }

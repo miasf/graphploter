@@ -70,6 +70,8 @@
     /** この式だけの断面の値を決める（null なら全体の値に戻す） */
     onSlice: (name: string, value: number | null) => void
     onWalls: (on: boolean) => void
+    /** ブール代数（論理回路の記法）として読むか（文書 9 の BL1） */
+    onBoolean?: (on: boolean) => void
     /** ベクトル場の矢印の数・長さをそろえるか */
     onField?: (patch: { count?: number; unit?: boolean; stream?: number }) => void
     /** 常微分方程式の初期値の欄を変えた（成分の番号と LaTeX） */
@@ -113,7 +115,7 @@
     /** 「a のスライダーを追加」を押したとき */
     onAddSlider: (name: string) => void
     /** 厳密値の「行に追加」を押したとき（計画 docs/plan-exact-core.md の D2） */
-    onAddRow?: (latex: string) => void
+    onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void
     /** 式の欄でエンターが押されたとき（この下に新しい式を足す） */
     onEnter: () => void
     /** 並べ替えのつまみをドラッグしたとき */
@@ -186,6 +188,7 @@
     sliceMax,
     onSlice,
     onWalls,
+    onBoolean,
     onField,
     onOdeInit,
     onOdeStart,
@@ -341,8 +344,8 @@
     if (latex !== item.latex) onInput(latex)
   }
 
-  /** 式が組 (a, b, c) なら成分の配列 */
-  const parts = $derived(splitTuple(item.latex))
+  /** 式が組 (a, b, c) なら成分の配列（ブール代数として読む行の組 (S, C) は多出力なので、成分の欄に分けない。文書 9 の BL6） */
+  const parts = $derived(item.boolean ? null : splitTuple(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
   const regionNames = $derived(regionsUsed(item.latex).map((r) => r.name))
   /** 積分記号の下に直接書いた範囲を描くための名前（App の inlineKey と同じ形） */
@@ -1319,6 +1322,12 @@
                 <span class="value">{item.field?.stream}</span>
               </div>
             {/if}
+          {/if}
+          {#if onBoolean}
+            <label class="check">
+              <input type="checkbox" checked={item.boolean ?? false} onchange={(e) => onBoolean(e.currentTarget.checked)} />
+              ブール代数として読む（論理回路の記法: + は OR、並べると AND、上線・' は NOT、Σm・ΠM・d）
+            </label>
           {/if}
           {#if canWall}
             <label class="check">

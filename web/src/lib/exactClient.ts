@@ -4,7 +4,7 @@
 // - 結果を覚える（同じ式・同じ定義・同じスライダーの値なら計算し直さない。200 個まで）
 
 import ExactWorker from './exact.worker.ts?worker'
-import type { ExactJob, ExactReply, ExactState } from './types'
+import type { ExactJob, ExactReply, ExactState, FsmReport, LogicReport, MultiReport, TruthTable } from './types'
 
 /** エンジンの中の仕事の量の上限（ふつうの PC の WASM で約 2 秒。計画の D7。0 ならエンジンの既定） */
 const BUDGET = 0
@@ -32,10 +32,56 @@ function ensureWorker(): Worker {
   return worker
 }
 
+/** 順序回路の行の JSON（`{"fsm": true, …}`）を読む。順序回路でなければ undefined */
+export function parseFsm(json: string): FsmReport | undefined {
+  try {
+    const o = JSON.parse(json) as { fsm?: boolean } & FsmReport
+    return o.fsm ? { original: o.original, minimized: o.minimized, classes: o.classes, designs: o.designs } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 多出力の行の JSON（`{"multi": true, …}`）を読む。多出力でなければ undefined */
+export function parseMulti(json: string): MultiReport | undefined {
+  try {
+    const o = JSON.parse(json) as { multi?: boolean; vars: string[]; outputs: MultiReport['outputs'] }
+    return o.multi ? { vars: o.vars, outputs: o.outputs } : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** 「詳しく」の欄の JSON（`ExactResult::logic`）を読む。壊れていれば undefined */
+export function parseLogic(json: string): LogicReport | undefined {
+  try {
+    const o = JSON.parse(json) as { circuit: boolean; name: string | null; table: string; forms: LogicReport['forms']; groups?: [number, number][]; zeros?: [number, number][]; props?: LogicReport['props']; derivs?: LogicReport['derivs']; shannon?: LogicReport['shannon']; hazards1?: [number, number][]; hazards0?: [number, number][]; hazardFree?: LogicReport['hazardFree'] }
+    return { circuit: o.circuit, name: o.name, table: parseTruth(o.table), forms: o.forms, groups: o.groups ?? [], zeros: o.zeros ?? [], props: o.props ?? [], derivs: o.derivs ?? [], shannon: o.shannon ?? [], hazards1: o.hazards1 ?? [], hazards0: o.hazards0 ?? [], hazardFree: o.hazardFree ?? null }
+  } catch {
+    return undefined
+  }
+}
+
+/** 真理値表の文字列（`Truth::encode`）を読む */
+export function parseTruth(text: string): TruthTable {
+  const [first, ...rows] = text.split('\n')
+  const circuit = first.startsWith('!')
+  const head = circuit ? first.slice(1) : first
+  return { vars: head.split('\t'), rows: rows.map((r) => [...r]), circuit }
+}
+
 function toState(r: ExactReply): ExactState {
   const approx: [number, number] = r.approx.length === 2 ? [r.approx[0], r.approx[1]] : [NaN, NaN]
   switch (r.status) {
     case 1:
+      // 命題論理の式（文書 8 の DM3）・論理回路の記法（文書 9 の BL1）: 最小の形と真理値表。「行に追加」は出さない。
+      // 「F = …」の行（equation）は前に「=」を付けない
+      if (r.logic) {
+        const multi = parseMulti(r.logic)
+        const fsm = parseFsm(r.logic)
+        const extra = fsm ? { fsm } : multi ? { multi } : { logic: parseLogic(r.logic) }
+        return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: r.equation || undefined, ...extra }
+      }
       // 方程式の行の解は「x = …」をそのまま出す（前に「=」を付けない・近似値と「行に追加」は出さない）
       if (r.equation) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: true }
       return { kind: 'found', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits, addable: /[a-z]/.test(r.engine.replace(/\b(pi|eulergamma|catalan|sqrt|ln|log|sin|cos|tan|arcsin|arccos|arctan|sinh|cosh|tanh|exp|gamma|zeta|digamma|abs|e|i)\b/g, '')) }

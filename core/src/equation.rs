@@ -650,6 +650,21 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 順序回路の状態遷移表 \operatorname{fsm}（文書 9 の SQ0）: 描く図形は無い。最小化と図は厳密値の道
+    if let Some(body) = crate::exact::sequential::unwrap(source) {
+        crate::expand::set_kind(crate::exact::sequential::kind_label(body)?);
+        return Ok(Plot::Multi(Vec::new()));
+    }
+    // 論理回路の記法の行（⚙「ブール代数として読む」。文書 9 の BL1）: 描く図形は無い。答えは厳密値の道
+    if let Some(inner) = crate::exact::bool_notation::unwrap(source) {
+        let (label, name) = crate::exact::bool_notation::kind_label(inner)?;
+        // 左辺のある行は定義の行（ほかの ⚙ の行から名前で使える。BL6）
+        if let Some(name) = name {
+            crate::expand::mark_def_line(&name, None);
+        }
+        crate::expand::set_kind(label);
+        return Ok(Plot::Multi(Vec::new()));
+    }
     if let Some(plot) = limit_line(source, params)? {
         return Ok(plot);
     }
@@ -1328,6 +1343,11 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
                 }
             }
         }
+    }
+    // 命題論理の式（原子が全部、定義されていない名前）: 描く図形は無い。簡約と真理値表は厳密値の道（文書 8 の DM3）
+    if let Some((_, vars)) = crate::logic::propositional(source, &names, &crate::expand::set_def) {
+        crate::expand::set_kind(format!("命題論理の式（変数 {}）", vars.join(", ")));
+        return Ok(Plot::Multi(Vec::new()));
     }
     let formula = crate::parser::parse_formula(source, &names).map_err(|e| e.to_string())?;
     compile_formula(&formula, params, space)

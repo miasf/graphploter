@@ -286,7 +286,7 @@ fn err<T>(message: impl Into<String>, pos: usize) -> Result<T, ParseError> {
 // ---------------------------------------------------------------------------
 
 #[derive(Debug, Clone, PartialEq)]
-enum Tok {
+pub(crate) enum Tok {
     Num(f64),
     Var(String),
     Const(Constant),
@@ -367,6 +367,10 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "taylor" => OpKind::Func,
         // 形を指定する命令 @factor(式)・@expand・@apart（文書 8 の SC2。今の道では中身そのもの）
         "factor" | "expand" | "apart" => OpKind::Func,
+        // 論理回路の記法（文書 9 の BL1）: 行を包む @boolean(…) と、最小項・最大項・ドントケアの番号 @minterms(1, 3)・@maxterms・@dontcare
+        "boolean" | "minterms" | "maxterms" | "dontcare" => OpKind::Func,
+        // 順序回路の状態遷移表 @fsm ⟦…⟧（文書 9 の SQ0。中身は exact::sequential が文字のまま読む）
+        "fsm" => OpKind::Func,
         // 停留点 @crit f（1 行にそれだけ。equation.rs が行ごと読む）
         "crit" | "cobweb" | "orbit" | "orbitpoints" | "recurrence" | "bifurcation" => OpKind::Func,
         // 点での値 @at(式, x, a, y, b, …)
@@ -497,9 +501,9 @@ pub struct Chain {
 }
 
 #[derive(Debug, Clone)]
-struct Token {
-    tok: Tok,
-    pos: usize,
+pub(crate) struct Token {
+    pub(crate) tok: Tok,
+    pub(crate) pos: usize,
 }
 
 /// 識別子として認識する名前（関数と定数）。長いものを優先して照合する。
@@ -532,7 +536,7 @@ fn named_tokens() -> Vec<(&'static str, Tok)> {
     v
 }
 
-fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
+pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
     let chars: Vec<char> = src.chars().collect();
     let names = named_tokens();
     let mut out = Vec::new();
@@ -674,7 +678,7 @@ fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             '×' => Tok::Cross,
             '∘' => Tok::Compose,
             '…' => Tok::Ellipsis,
-            '∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊼' | '⊽' | '∩' | '∪' | '∖' | '△' | '∈' | '∉' | '∋' | '≠' | '⊤' | '⊥' | '∅' | 'ℝ'
+            '∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∩' | '∪' | '∖' | '△' | '∈' | '∉' | '∋' | '≠' | '⊤' | '⊥' | '∅' | 'ℝ'
             | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' => Tok::Sym(c),
             // 無限大（積分の端など）
             '∞' => Tok::Num(f64::INFINITY),
@@ -1510,7 +1514,7 @@ impl Parser<'_> {
         let mut f = self.conjunction(false)?;
         loop {
             let c = match self.sym() {
-                Some(c @ ('∨' | '∪' | '⊕' | '△' | '⊽')) => c,
+                Some(c @ ('∨' | '∪' | '⊕' | '⊙' | '△' | '⊽')) => c,
                 _ => return Ok(f),
             };
             self.next();
@@ -1518,6 +1522,8 @@ impl Parser<'_> {
             f = match c {
                 '∨' | '∪' => Formula::Or(vec![f, g]),
                 '⊽' => Formula::Nor(Box::new(f), Box::new(g)),
+                // XNOR（一致。文書 9 の BL1）
+                '⊙' => Formula::Iff(Box::new(f), Box::new(g)),
                 _ => Formula::Xor(Box::new(f), Box::new(g)),
             };
         }

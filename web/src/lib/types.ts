@@ -296,6 +296,8 @@ export interface PlotItem extends PlotStyle {
   slice?: Record<string, number>
   /** 陽関数の値が飛ぶ所（floor の段差など）に縦の壁を描くか（古い保存データには無い） */
   walls?: boolean
+  /** ブール代数（論理回路の記法）として読む: + は OR、並べると AND、上線は NOT（文書 9 の BL1。古い保存データには無い） */
+  boolean?: boolean
   /** ベクトル場の矢印（計画 M8）: 各軸の数（無ければ 3D で 9、2D で 18）と、長さをそろえるか。古い保存データには無い */
   field?: { count?: number; unit?: boolean; stream?: number }
   /** 常微分方程式の初期値（計画 M9）: 状態の成分ごとの式（LaTeX。空なら既定: 状態は 1、導関数は 0）。古い保存データには無い */
@@ -387,12 +389,81 @@ export interface ExactReply {
   work: number
   /** 方程式の行の解（latex は「x = …」の形） */
   equation?: boolean
+  /** 論理式の行の「詳しく」の欄（真理値表と形の一覧の JSON。core/src/exact/logic_json.rs。無ければ空。文書 9 の BL2） */
+  logic?: string
+}
+
+/** 論理式の行の「詳しく」の欄（文書 9 の BL2） */
+export interface LogicReport {
+  /** 行が回路の記法か */
+  circuit: boolean
+  /** 左辺の関数の名前（F） */
+  name: string | null
+  table: TruthTable
+  /** 形の一覧。logic・circuit は [LaTeX, エンジンの文字列]（項が多い標準形は LaTeX が空で、note の番号だけ） */
+  forms: { name: string; note: string; logic: [string, string]; circuit: [string, string] }[]
+  /** 最小積和形の項 [bits, mask]（カルノー図の 1 の囲み。BL4） */
+  groups: [number, number][]
+  /** ¬F の最小積和形の項（最小和積形の節。0 の囲み） */
+  zeros: [number, number][]
+  /** 判定とポストの 5 性質（性質, 成り立つか, 説明・反例）。BL3 */
+  props: [string, boolean, string][]
+  /** 変数ごとのブール微分の最小積和形（変数の LaTeX, 論理記号, 回路の記法） */
+  derivs: [string, string, string][]
+  /** 変数ごとのシャノン展開（同じ形） */
+  shannon: [string, string, string][]
+  /** 静的 1 ハザード（積和形）・静的 0 ハザード（和積形）の組の対（最小項の番号）。BL5 */
+  hazards1: [number, number][]
+  hazards0: [number, number][]
+  /** ハザードの無い積和形（論理記号, 回路の記法, 項）。1 ハザードが無ければ null */
+  hazardFree: [string, string, [number, number][]] | null
+}
+
+/** 状態遷移表（文書 9 の SQ0）。入力の無い機械は inputs が [''] */
+export interface FsmTable {
+  states: string[]
+  /** 状態の名前の LaTeX */
+  latex: string[]
+  inputs: string[]
+  moore: boolean
+  /** next[s][i]: 状態 s・入力 i の次の状態 */
+  next: number[][]
+  /** ミーリは out[s][i]、ムーアは out[s][0] */
+  out: string[][]
+}
+
+/** 順序回路の行の「詳しく」の欄（SQ0・SQ1） */
+export interface FsmReport {
+  original: FsmTable
+  minimized: FsmTable
+  /** 最小化した状態ごとの、元の状態の番号 */
+  classes: number[][]
+  /** 割り当て（2 進・グレイ）× フリップフロップ（D・T・JK・SR）の設計。eqs・outs は [名前の LaTeX, 最小積和形の LaTeX, 項] */
+  designs: { ff: string; gray: boolean; bits: number; codes: number[]; vars: string[]; eqs: [string, string, [number, number][]][]; outs: [string, string, [number, number][]][] }[]
+}
+
+/** 多出力の行 `(S, C)` の「詳しく」の欄（文書 9 の BL6） */
+export interface MultiReport {
+  /** 変数の LaTeX（先頭がいちばん上の桁） */
+  vars: string[]
+  /** 出力ごとの最小積和形（name は LaTeX、raw はエンジンの名前、groups は項 [bits, mask]） */
+  outputs: { name: string; raw: string; groups: [number, number][]; logic: string; circuit: string }[]
+}
+
+/** 命題論理の式の真理値表（文書 8 の DM3） */
+export interface TruthTable {
+  /** 変数の LaTeX */
+  vars: string[]
+  /** 行ごとの「変数の値 … 式の値」（最後が式の値）。T・F、回路の記法は 0・1、ドントケアは X */
+  rows: string[][]
+  /** 回路の記法の表（0・1、000 の行から。左に最小項の番号の列を付ける。文書 9 の D3） */
+  circuit: boolean
 }
 
 /** 行の右下に出す厳密値の状態 */
 export type ExactState =
   | { kind: 'computing' }
-  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean }
+  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport; multi?: MultiReport; fsm?: FsmReport }
   | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number] }
   | { kind: 'notFound'; reason: string }
   | { kind: 'notExist'; reason: string }
