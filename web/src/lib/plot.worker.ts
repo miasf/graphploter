@@ -33,6 +33,7 @@ import type { Cost } from './budget'
 import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
+import { shownValue } from './valueText'
 
 // WASM の読み込み（最初の1回だけ）
 const ready = init()
@@ -573,6 +574,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     const outlineValues = r.take_outline_values()
     const holes = r.take_holes()
     const limit = limitResult(r)
+    const value = shownValue(r.values())
     const limitPoint = limit ? r.take_limit_point() : undefined
     const limitSource = limit ? r.take_limit_source() : undefined
     const limitSourceTarget = limit ? r.take_limit_source_target() : undefined
@@ -688,7 +690,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed])]
-    res = { requestId, ok: true, mesh, kind, limit, ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, value, ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     forget(itemId)

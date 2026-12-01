@@ -1206,6 +1206,7 @@
       viewer.removePlot(item.id)
       item.error = undefined
       item.limit = undefined
+      item.value = undefined
       refreshConditions()
       return
     }
@@ -1266,6 +1267,7 @@
       viewer.removePlot(item.id)
       item.error = undefined
       item.limit = undefined
+      item.value = undefined
       item.info = undefined
       item.usedParams = []
       dropParam(item)
@@ -1311,6 +1313,7 @@
       viewer.removePlot(item.id)
       item.sequenceTable = undefined
       item.limit = undefined
+      item.value = undefined
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
       item.info = undefined
@@ -1322,6 +1325,7 @@
 
     item.error = undefined
     item.limit = item.latex === inputLatex ? res.limit : undefined
+    item.value = item.latex === inputLatex ? res.value : undefined
     if (!res.defName || !/（数列の(?:点|軌道)/.test(res.kind)) item.showSequenceTable = false
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
@@ -1432,8 +1436,10 @@
     // 漸化式の図は種類の欄で反復数や点・辺の数を示す。描画用の補間点と区切りは数えない。
     const size = /^@(cobweb|orbit|orbitpoints|recurrence|bifurcation)\s*\(/.test(source)
       ? ''
-      : /^複素平面の点/.test(res.kind) && plain
-      ? `(${complexPointText(res.mesh.positions)})`
+      : /^複素平面の点/.test(res.kind) && plain && res.value
+      ? '' // 値は式の行の右下に出す（V1）
+      : /^複素平面の点/.test(res.kind) && plain && !res.mesh.curve
+      ? '(表示範囲の外か、値が計算できません)'
       : /^複素平面の点/.test(res.kind)
       ? '点'
       : res.mesh.curve
@@ -1448,53 +1454,24 @@
       item.info += ' · 計算中'
       fineNext.add(item.id)
     }
-    // 陽関数の高さ（頂点の縦の座標）。定数（積分の値など）ならその値を書き、表示範囲の外なら知らせる
+    // 定数の式の値が縦の表示範囲の外なら、知らせる（値そのものは式の行の右下に出す。V1）。値は計算エンジンの f64 で、頂点の座標（f32）は読まない
     // 2D 表示（高さは色）・回した式・座標系の式は、頂点の縦の座標が値でないので調べない
     const upright = plain && !flat && !coordOf(item) && rotationOf(item).rotation.every((a: number) => a === 0)
-    const heights = / = f\(/.test(res.kind) && !res.mesh.curve && upright ? finiteHeights(res.mesh.positions) : null
-    if (heights && heights.min === heights.max) item.info += ` · 値 ${formatValue(heights.min)}`
-    if (heights && res.mesh.indices.length === 0) {
+    const constant = res.value?.shape === 'scalar' && res.value.items[0][0].im === 0 ? res.value.items[0][0].re : undefined
+    const heights = / = f\(/.test(res.kind) && !res.mesh.curve && upright ? constant : undefined
+    if (heights !== undefined && !Number.isNaN(heights) && res.mesh.indices.length === 0) {
       const [lo, hi] = [domain.zmin, domain.zmax]
-      if (heights.max < lo || heights.min > hi) {
+      if (heights < lo || heights > hi) {
         item.info += ` · 値が表示範囲（${lo} 〜 ${hi}）の外なので、見えません`
         return
       }
     }
     // 陽関数の値がどこでも実数にならない（複素数の関数）なら、色分けで描けることを知らせる
-    if (!res.mesh.curve && res.mesh.indices.length === 0 && !heights && / = f\(/.test(res.kind) && (item.complexMode ?? 'off') === 'off') {
+    if (!res.mesh.curve && res.mesh.indices.length === 0 && constant === undefined && / = f\(/.test(res.kind) && (item.complexMode ?? 'off') === 'off') {
       item.info +=
         ' · 値が実数になりません。⚙ の「複素数の色分け」で |f| と偏角の色で描けます。' +
         '値を複素平面の点として描くなら、x, y の代わりに媒介変数 t を使ってください（例: e^{it} → 単位円）'
     }
-  }
-
-  /** 頂点の縦の座標（3 つ目）のうち有限なものの最小・最大（無ければ null） */
-  function finiteHeights(pts: Float32Array): { min: number; max: number } | null {
-    let min = Infinity
-    let max = -Infinity
-    for (let k = 2; k < pts.length; k += 3) {
-      const v = pts[k]
-      if (!Number.isFinite(v)) continue
-      if (v < min) min = v
-      if (v > max) max = v
-    }
-    return min <= max ? { min, max } : null
-  }
-
-  /** 値を 6 桁で書く（負の符号は −） */
-  const formatValue = (v: number) => String(Number(v.toPrecision(6))).replace('-', '−')
-
-  /** 複素平面の点の位置を「0.28 + 0.96i」のように書く（リストで複数あれば、ちがう点を並べる） */
-  function complexPointText(pts: Float32Array): string {
-    const seen: string[] = []
-    for (let k = 0; k + 2 < pts.length && seen.length < 4; k += 3) {
-      const [re, im] = [pts[k], pts[k + 1]]
-      if (!Number.isFinite(re) || !Number.isFinite(im)) continue
-      const r = (v: number) => String(Number(v.toPrecision(4))).replace('-', '−')
-      const s = im === 0 ? r(re) : `${r(re)} ${im < 0 ? '−' : '+'} ${r(Math.abs(im))}i`
-      if (!seen.includes(s)) seen.push(s)
-    }
-    return seen.join(', ') || '表示範囲の外か、値が計算できません'
   }
 
   function replotAll(delay = 200) {
@@ -1902,6 +1879,7 @@
     item.latex = latex
     item.sequenceTable = undefined
     item.limit = undefined
+    item.value = undefined
     // 初めて出てきた範囲の名前（∬_D の D）には、範囲の欄に雛形を入れておく
     for (const r of regionsUsed(latex)) {
       if (!(r.name in regions)) regions[r.name] = r.template

@@ -21,6 +21,7 @@
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { gpuByDefault } from './renderMode'
   import { topologyText } from './topologyText'
+  import { formatNumber, valueText } from './valueText'
   import { SIGNED_STOPS } from './surfaceMaterial'
 
   interface Props {
@@ -253,6 +254,36 @@
 
   /** フォルダを選ぶ欄を開いているか */
   let choosingFolder = $state(false)
+  /** 値を 17 桁で出しているか（値を押すと切り替わる。文書 2 の V1） */
+  let valueFull = $state(false)
+  /** 値を長押し（0.5 秒）するとコピーする。押し終わったときに長押しだったら、桁の切り替えはしない */
+  let valueTimer: ReturnType<typeof setTimeout> | undefined
+  let valueHeld = false
+  let valueCopied = $state(false)
+  function valuePressStart(text: string) {
+    valueHeld = false
+    clearTimeout(valueTimer)
+    valueTimer = setTimeout(() => {
+      valueHeld = true
+      void navigator.clipboard?.writeText(text).then(
+        () => {
+          valueCopied = true
+          setTimeout(() => (valueCopied = false), 1200)
+        },
+        () => {},
+      )
+    }, 500)
+  }
+  function valuePressEnd() {
+    clearTimeout(valueTimer)
+  }
+  function valueToggle() {
+    if (valueHeld) {
+      valueHeld = false
+      return
+    }
+    valueFull = !valueFull
+  }
 
 
   /** 未定義の文字を使っていてエラーになっているなら、その文字（スライダーを追加できる） */
@@ -587,9 +618,8 @@
   /** 色の帯の目盛り（有効数字 3 桁） */
   const scaleLabel = (v: number) => (v === 0 ? '0' : Number(v.toPrecision(3)).toString().replace('-', '−'))
   const formatValue = (v: number) => (Math.abs(v) < 1e-12 ? '0' : Number(v.toPrecision(6)).toString().replace('-', '−'))
-  const limitNumber = (v: number) => Number.isFinite(v)
-    ? Number(v.toPrecision(10)).toString().replaceAll('-', '−')
-    : v < 0 ? '−∞' : '+∞'
+  /** 極限のパネルの数（値の表示と同じ書式。V1） */
+  const limitNumber = (v: number) => Number.isFinite(v) ? formatNumber(v) : v < 0 ? '−∞' : '+∞'
   /** 誤差（小さい数は指数表記） */
   const formatError = (v: number) => {
     const a = Math.abs(v)
@@ -1177,6 +1207,18 @@
     {#if item.topology && item.topologyAvailable && item.topologyResult && !item.error}
       <p class="info topology" aria-label="位相">
         {#each topologyText(item.topologyResult) as line, k (k)}<span>{line}</span>{/each}
+      </p>
+    {/if}
+
+    {#if item.value && !item.error && !item.param && item.exact?.kind !== 'found' && item.exact?.kind !== 'guess'}
+      {@const shown = valueText(item.value, valueFull)}
+      <p class="shown-row">
+        <output class="shown" aria-live="polite">
+          {#if shown.relation}<span class="rel">{shown.relation}</span>{/if}
+          <button type="button" class="shown-text" title={valueCopied ? 'コピーしました' : '押すと桁の数が変わります（長押しでコピー）'}
+            onpointerdown={() => valuePressStart(shown.text)} onpointerup={valuePressEnd} onpointerleave={valuePressEnd} onpointercancel={valuePressEnd}
+            onclick={valueToggle}>{valueCopied ? 'コピーしました' : shown.text}</button>
+        </output>
       </p>
     {/if}
 
@@ -1913,6 +1955,35 @@
   .info {
     color: var(--muted);
     font-variant-numeric: tabular-nums; /* 数字の幅をそろえる（三角形の数が変わっても幅が揺れない） */
+  }
+  .shown-row {
+    margin: 0.1rem 0 0.2rem;
+    text-align: right;
+  }
+  .shown {
+    display: inline-flex;
+    align-items: baseline;
+    justify-content: flex-end;
+    max-width: 100%;
+    gap: 0.35em;
+    font-size: 0.95rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .shown .rel {
+    color: var(--muted);
+  }
+  .shown-text {
+    min-width: 0;
+    border: none;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    cursor: pointer;
+    padding: 0 0.2em;
+    overflow-wrap: anywhere;
+    text-align: right;
+    touch-action: manipulation;
+    user-select: none;
   }
   .topology span {
     display: block;
