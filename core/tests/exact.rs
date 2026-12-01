@@ -195,6 +195,14 @@ fn judge(c: &Case, a: &Answer) -> Verdict {
                     return Verdict::Wrong;
                 }
             }
+            // 論理: 近似値の代わりに、答えの真理値表が問題の真理値表と同じか（文書 9 の BL0）
+            if c.area == "論理" {
+                if let Answer::Found { engine, .. } = a {
+                    if !same_truth_table(&c.input, engine) {
+                        return Verdict::Wrong;
+                    }
+                }
+            }
             if normalize(latex) == normalize(&c.latex) {
                 Verdict::Exact
             } else {
@@ -202,6 +210,15 @@ fn judge(c: &Case, a: &Answer) -> Verdict {
             }
         }
     }
+}
+
+/// 論理式の問題と答え（エンジンの文字列）の真理値表が同じか。答えの変数は問題の変数の中にあること
+fn same_truth_table(problem: &str, answer: &str) -> bool {
+    use graph_core::exact::boolean::minterms;
+    let names = graph_core::expand::names();
+    let Some((f, vars)) = graph_core::logic::propositional(problem, &names, &|_| None) else { return false };
+    let Ok(g) = graph_core::parser::parse_formula(answer, &names) else { return false };
+    matches!((minterms(&f, &vars), minterms(&g, &vars)), (Ok(a), Ok(b)) if a == b)
 }
 
 #[test]

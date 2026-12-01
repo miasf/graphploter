@@ -1,0 +1,56 @@
+# 入力	期待する答え（LaTeX）	近似値	分野	出典	印  （tools/exact/cases.py が作る。手で直さない）
+(A∧B)∨(A∧¬B)	A	-	論理	自作	必須
+¬(A∨B)∨(¬A∧B)	\lnot A	-	論理	自作	必須
+A⇒B	\lnot A\lor B	-	論理	自作	必須
+(A⇒B)⇔(¬B⇒¬A)	\top	-	論理	自作	必須
+A∧¬A	\bot	-	論理	自作	必須
+¬(A∧B)	\lnot A\lor \lnot B	-	論理	自作	必須
+A∨(A∧B)	A	-	論理	自作	必須
+(A∨B)∧(A∨C)	A\lor \left(B\land C\right)	-	論理	自作	必須
+A⊕B	\left(A\land \lnot B\right)\lor \left(\lnot A\land B\right)	-	論理	自作	必須
+p∧(p⇒q)	p\land q	-	論理	自作	必須
+(p⇒q)∧(q⇒r)⇒(p⇒r)	\top	-	論理	自作	必須
+(A∧B)∨(¬A∧C)∨(B∧C)	\left(A\land B\right)\lor \left(\lnot A\land C\right)	-	論理	自作	必須
+(A∨B)∧(¬A∨C)∧(B∨C)	\left(A\land C\right)\lor \left(\lnot A\land B\right)	-	論理	自作	必須
+¬(A⊕B)∨(A∧C)	\left(A\land B\right)\lor \left(A\land C\right)\lor \left(\lnot A\land \lnot B\right)	-	論理	自作	必須
+(A∧B∧C)∨(A∧B∧¬C)∨(A∧¬B∧C)∨(¬A∧B∧C)	\left(A\land B\right)\lor \left(A\land C\right)\lor \left(B\land C\right)	-	論理	自作	必須
+(A∧¬B)∨(B∧¬C)∨(C∧¬D)∨(D∧¬A)	\left(A\land \lnot C\right)\lor \left(\lnot A\land D\right)\lor \left(B\land \lnot D\right)\lor \left(\lnot B\land C\right)	-	論理	自作	必須
+¬(A∨B)	\lnot A\land \lnot B	-	論理	自作	必須
+¬(A∧B∧C)	\lnot A\lor \lnot B\lor \lnot C	-	論理	自作	必須
+A∧(A∨B)	A	-	論理	自作	必須
+A∨(¬A∧B)	A\lor B	-	論理	自作	必須
+A∧(¬A∨B)	A\land B	-	論理	自作	必須
+(A∧B)∨(B∧C)∨(C∧A)	\left(A\land B\right)\lor \left(A\land C\right)\lor \left(B\land C\right)	-	論理	自作	必須
+A⊕B⊕C	\left(A\land B\land C\right)\lor \left(A\land \lnot B\land \lnot C\right)\lor \left(\lnot A\land B\land \lnot C\right)\lor \left(\lnot A\land \lnot B\land C\right)	-	論理	自作	必須
+A⇔B	\left(A\land B\right)\lor \left(\lnot A\land \lnot B\right)	-	論理	自作	必須
+A⊼B	\lnot A\lor \lnot B	-	論理	自作	必須
+A⊽B	\lnot A\land \lnot B	-	論理	自作	必須
+A⊼A	\lnot A	-	論理	自作	必須
+(A⊼B)⊼(A⊼B)	A\land B	-	論理	自作	必須
+(A⊼A)⊼(B⊼B)	A\lor B	-	論理	自作	必須
+(A⊽B)⊽(A⊽B)	A\lor B	-	論理	自作	必須
+¬(A⇒B)	A\land \lnot B	-	論理	自作	必須
+(A⇒B)∧(B⇒C)∧A	A\land B\land C	-	論理	自作	必須
+((A⇒B)∧A)⇒B	\top	-	論理	自作	必須
+((A∨B)∧¬A)⇒B	\top	-	論理	自作	必須
+((A⇒B)⇒A)⇒A	\top	-	論理	自作	必須
+(A∨B)∧¬A∧¬B	\bot	-	論理	自作	必須
+A∧(B∨C)	\left(A\land B\right)\lor \left(A\land C\right)	-	論理	自作	必須
+(A∨B)∧(C∨D)	\left(A\land C\right)\lor \left(A\land D\right)\lor \left(B\land C\right)\lor \left(B\land D\right)	-	論理	自作	必須
+(¬S∧A)∨(S∧B)	\left(A\land \lnot S\right)\lor \left(B\land S\right)	-	論理	自作	必須
+(A∧¬C)∨((A⇔C)∧B∧¬D)	\left(A\land B\land \lnot D\right)\lor \left(A\land \lnot C\right)\lor \left(B\land \lnot C\land \lnot D\right)	-	論理	自作	必須
+(A⇔C)∧(B⇔D)	\left(A\land B\land C\land D\right)\lor \left(A\land \lnot B\land C\land \lnot D\right)\lor \left(\lnot A\land B\land \lnot C\land D\right)\lor \left(\lnot A\land \lnot B\land \lnot C\land \lnot D\right)	-	論理	自作	必須
+A⊕B⊕C⊕D	\left(A\land B\land C\land \lnot D\right)\lor \left(A\land B\land \lnot C\land D\right)\lor \left(A\land \lnot B\land C\land D\right)\lor \left(A\land \lnot B\land \lnot C\land \lnot D\right)\lor \left(\lnot A\land B\land C\land D\right)\lor \left(\lnot A\land B\land \lnot C\land \lnot D\right)\lor \left(\lnot A\land \lnot B\land C\land \lnot D\right)\lor \left(\lnot A\land \lnot B\land \lnot C\land D\right)	-	論理	自作	必須
+(p⇒q)⇔(¬p∨q)	\top	-	論理	自作	必須
+(p∨q)∧(p∨¬q)	p	-	論理	自作	必須
+¬(p∧(q∨¬r))	\lnot p\lor \left(\lnot q\land r\right)	-	論理	自作	必須
+(A∧B∧C)∨(¬A∧B∧C)∨(A∧¬B∧C)	\left(A\land C\right)\lor \left(B\land C\right)	-	論理	自作	必須
+(¬A∧¬B∧C)∨(¬A∧B∧C)∨(A∧¬B∧C)∨(A∧B∧C)	C	-	論理	自作	必須
+(¬A∧¬B∧¬C)∨(¬A∧B∧¬C)∨(A∧¬B∧C)∨(A∧B∧C)	\left(A\land C\right)\lor \left(\lnot A\land \lnot C\right)	-	論理	自作	必須
+(¬A∧¬B∧C)∨(¬A∧B∧¬C)∨(A∧¬B∧¬C)∨(A∧B∧C)	\left(A\land B\land C\right)\lor \left(A\land \lnot B\land \lnot C\right)\lor \left(\lnot A\land B\land \lnot C\right)\lor \left(\lnot A\land \lnot B\land C\right)	-	論理	自作	必須
+(¬A∧¬B∧¬C∧¬D)∨(¬A∧¬B∧¬C∧D)∨(¬A∧¬B∧C∧¬D)∨(¬A∧B∧¬C∧D)∨(A∧¬B∧¬C∧¬D)∨(A∧¬B∧¬C∧D)∨(A∧¬B∧C∧¬D)	\left(\lnot A\land \lnot C\land D\right)\lor \left(\lnot B\land \lnot C\right)\lor \left(\lnot B\land \lnot D\right)	-	論理	自作	必須
+(¬A∧¬B∧¬C∧¬D)∨(¬A∧B∧¬C∧¬D)∨(A∧¬B∧¬C∧¬D)∨(A∧B∧¬C∧¬D)	\lnot C\land \lnot D	-	論理	自作	必須
+(¬A∧¬B∧C∧D)∨(¬A∧B∧C∧D)∨(A∧¬B∧C∧D)∨(A∧B∧¬C∧¬D)∨(A∧B∧¬C∧D)∨(A∧B∧C∧¬D)∨(A∧B∧C∧D)	\left(A\land B\right)\lor \left(C\land D\right)	-	論理	自作	必須
+(¬A∧¬B∧¬C∧¬D)∨(¬A∧¬B∧C∧¬D)∨(A∧¬B∧¬C∧¬D)∨(A∧¬B∧C∧¬D)	\lnot B\land \lnot D	-	論理	自作	必須
+(¬A∧B∧¬C∧D)∨(¬A∧B∧C∧D)∨(A∧B∧¬C∧D)∨(A∧B∧C∧D)	B\land D	-	論理	自作	必須
+(¬A∧¬B∧¬C∧¬D∧¬E)∨(¬A∧¬B∧¬C∧D∧¬E)∨(¬A∧B∧¬C∧¬D∧¬E)∨(¬A∧B∧¬C∧D∧¬E)∨(A∧¬B∧¬C∧¬D∧¬E)∨(A∧¬B∧¬C∧D∧¬E)∨(A∧B∧¬C∧¬D∧¬E)∨(A∧B∧¬C∧D∧¬E)	\lnot C\land \lnot E	-	論理	自作	必須

@@ -53,22 +53,6 @@ mod(7, -3)	-2	-2.0	離散	自作	必須
 @sum(k,1,10) 1/(k(k+1))	\frac{10}{11}	0.9090909090909091	離散	自作	必須
 @prod(k,1,10) k	3628800	3628800.0	離散	自作	必須
 @sum(k,0,10) nCr(10,k)	1024	1024.0	離散	自作	必須
-(A∧B)∨(A∧¬B)	A	-	離散	自作	必須
-¬(A∨B)∨(¬A∧B)	\lnot A	-	離散	自作	必須
-A⇒B	\lnot A\lor B	-	離散	自作	必須
-(A⇒B)⇔(¬B⇒¬A)	\top	-	離散	自作	必須
-A∧¬A	\bot	-	離散	自作	必須
-¬(A∧B)	\lnot A\lor \lnot B	-	離散	自作	必須
-A∨(A∧B)	A	-	離散	自作	必須
-(A∨B)∧(A∨C)	A\lor \left(B\land C\right)	-	離散	自作	必須
-A⊕B	\left(A\land \lnot B\right)\lor \left(\lnot A\land B\right)	-	離散	自作	必須
-p∧(p⇒q)	p\land q	-	離散	自作	必須
-(p⇒q)∧(q⇒r)⇒(p⇒r)	\top	-	離散	自作	必須
-(A∧B)∨(¬A∧C)∨(B∧C)	\left(A\land B\right)\lor \left(\lnot A\land C\right)	-	離散	自作	必須
-(A∨B)∧(¬A∨C)∧(B∨C)	\left(A\land C\right)\lor \left(\lnot A\land B\right)	-	離散	自作	必須
-¬(A⊕B)∨(A∧C)	\left(A\land B\right)\lor \left(A\land C\right)\lor \left(\lnot A\land \lnot B\right)	-	離散	自作	必須
-(A∧B∧C)∨(A∧B∧¬C)∨(A∧¬B∧C)∨(¬A∧B∧C)	\left(A\land B\right)\lor \left(A\land C\right)\lor \left(B\land C\right)	-	離散	自作	必須
-(A∧¬B)∨(B∧¬C)∨(C∧¬D)∨(D∧¬A)	\left(A\land \lnot C\right)\lor \left(\lnot A\land D\right)\lor \left(B\land \lnot D\right)\lor \left(\lnot B\land C\right)	-	離散	自作	必須
 12!/(5! 7!)	792	792.0	離散	自作	必須
 nCr(10,5)+nCr(10,4)	462	462.0	離散	自作	必須
 gcd(462,1071)	21	21.0	離散	自作	必須
