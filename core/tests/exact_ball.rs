@@ -117,7 +117,11 @@ fn cross_check() {
     let r = evaluate("gcd(2^60+1, 3^40)", &params);
     assert!(matches!(&r.outcome, Outcome::Found(t) if *t == Term::int(1)), "{r:?}");
     assert!(r.rules.contains(&"四則と整数の関数だけなので、相手なしで採った"));
-    // 今の道が間違える桁落ち（mod の大きなべき）は、厳密値の道の方が正しいが、相手と食い違うので捨てる
+    // 2^53 を超える整数を mod に渡すと、今の道の f64 は下の桁を失った数の余りを出すので、相手にしない（文書 8 の DM0）。
+    // 四則と整数の関数だけなので相手なしで採る
     let r = evaluate("mod(3^40, 7)", &params);
-    assert!(matches!(&r.outcome, Outcome::Rejected(_)), "{r:?}");
+    assert!(matches!(&r.outcome, Outcome::Found(t) if *t == Term::int(4)), "{r:?}");
+    // 解析の規則を使った答えは、相手が無ければ採らない（2^53 を超えても同じ）
+    let r = evaluate("mod(3^40, 7) + @int(x,0,1) x", &params);
+    assert!(!matches!(&r.outcome, Outcome::Found(_)), "{r:?}");
 }

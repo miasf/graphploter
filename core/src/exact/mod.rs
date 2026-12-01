@@ -24,6 +24,7 @@ pub mod limit;
 pub mod matrix;
 pub mod num;
 pub mod poly;
+pub mod recurrence;
 pub mod roots;
 pub mod series;
 pub mod solve;
@@ -87,6 +88,8 @@ pub struct Converted {
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）
     pub antiderivative: Option<(Term, String)>,
+    /// 2^53 を超える整数を整数の関数に渡した（今の道の f64 は相手にならない）
+    pub beyond_f64: bool,
 }
 
 /// 式の文字列を、厳密値の道の式にする（照らし合わせ・書き出しの前の段階）。定義は今入っているもの（`expand::install`）
@@ -108,7 +111,7 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         if exhausted() {
             return Err(Stop::TimeUp);
         }
-        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take() })
+        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), beyond_f64: c.beyond_f64 })
     })
 }
 
@@ -171,6 +174,9 @@ pub fn evaluate(source: &str, params: &Params) -> Report {
 
 /// [`evaluate`] の仕事の量の上限を決めた版
 pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
+    if let Some(rep) = recurrence::report(source, params, work_limit) {
+        return rep;
+    }
     if let Some(rep) = solve::equation_report(source, params, work_limit) {
         return rep;
     }
@@ -219,10 +225,16 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         return rep;
     }
     let tol = if c.analytic { check::F64_TOLERANCE } else { check::F64_TOLERANCE_ARITHMETIC };
-    let verdict = check::with_tolerance(tol, || match &items {
-        Some(v) => check::items_against_f64(v, source, params),
-        None => check::against_f64(&t, source, params),
-    });
+    let verdict = if c.beyond_f64 {
+        // 2^53 を超える整数を mod・gcd などに渡すと、今の道の f64 は下の桁を失った数の余りを出す（mod(3^40, 7) で 6。本当は 4）。
+        // 大きな整数の計算は四則と整数の関数だけなら、相手なしで採る（規則の誤りが入る余地がないため。解析の規則を使ったら捨てる）
+        check::Check::NoPartner("2^53 を超える整数を整数の関数に渡すので、f64 の道とは比べられません".into())
+    } else {
+        check::with_tolerance(tol, || match &items {
+            Some(v) => check::items_against_f64(v, source, params),
+            None => check::against_f64(&t, source, params),
+        })
+    };
     match verdict {
         check::Check::Agree => {}
         check::Check::Disagree { exact, other } => {

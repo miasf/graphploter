@@ -59,6 +59,11 @@ pub enum Func {
     /// 最大公約数・最小公倍数（引数は四捨五入した整数。計画 M13）
     Gcd,
     Lcm,
+    /// オイラーの φ 関数・合同式の逆元・第 2 種スターリング数・素数判定（文書 8 の DM0。引数は整数のときだけ値、ほかは NaN）
+    Totient,
+    ModInv,
+    Stirling2,
+    IsPrime,
     BetaReg,
     Digamma,
     Polygamma,
@@ -194,6 +199,10 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::Beta, &["beta"], &[2, 3]),
     (Func::Gcd, &["gcd"], &[2]),
     (Func::Lcm, &["lcm"], &[2]),
+    (Func::Totient, &["totient", "eulerphi"], &[1]),
+    (Func::ModInv, &["modinv"], &[2]),
+    (Func::Stirling2, &["stirling"], &[2]),
+    (Func::IsPrime, &["isprime"], &[1]),
     (Func::BetaReg, &["betaRegularized"], &[3]),
     (Func::Digamma, &["digamma", "psi", "ψ"], &[1]),
     (Func::Polygamma, &["polygamma"], &[2]),
@@ -342,8 +351,12 @@ impl Func {
                     x[0] / n
                 }
             }
-            // a を b で割った余り（b と同じ符号）: a − b·floor(a / b)
+            // a を b で割った余り（b と同じ符号）: a − b·floor(a / b)。
+            // 実数は f64 の剰余（丸めの無い fmod）で計算する（a / b を作ると、a が大きいとき下の桁が消える。mod(2^100, 13) = 3）
             (Func::Mod, 2) => {
+                if x[0].im == 0.0 && x[1].im == 0.0 {
+                    return C::new(real_mod(x[0].re, x[1].re), 0.0);
+                }
                 let q = x[0] / x[1];
                 x[0] - x[1] * C::new(q.re.floor(), q.im.floor())
             }
@@ -393,6 +406,10 @@ impl Func {
                     C::new(a / g * b, 0.0)
                 }
             }
+            (Func::Totient, 1) => int_args(x).and_then(|v| integer::totient(v[0])).map_or(C::new(f64::NAN, 0.0), |v| C::new(v, 0.0)),
+            (Func::ModInv, 2) => int_args(x).and_then(|v| integer::mod_inverse(v[0], v[1])).map_or(C::new(f64::NAN, 0.0), |v| C::new(v, 0.0)),
+            (Func::Stirling2, 2) => int_args(x).and_then(|v| integer::stirling2(v[0], v[1])).map_or(C::new(f64::NAN, 0.0), |v| C::new(v, 0.0)),
+            (Func::IsPrime, 1) => int_args(x).map_or(C::new(f64::NAN, 0.0), |v| C::new(if integer::is_prime(v[0]) { 1.0 } else { 0.0 }, 0.0)),
             (Func::Beta, 3) => sp::beta_incomplete(x[0], x[1], x[2]),
             (Func::BetaReg, 3) => sp::beta_regularized(x[0], x[1], x[2]),
             (Func::Digamma, 1) => sp::digamma(x[0]),
@@ -463,6 +480,139 @@ impl Func {
     }
 }
 
+/// 実数の $a \bmod b$（$b$ と同じ符号）。f64 の剰余は丸めが無いので、$a / b$ を作る式より正確（$a$ が大きくても下の桁が消えない）
+pub fn real_mod(a: f64, b: f64) -> f64 {
+    if b == 0.0 || !a.is_finite() || !b.is_finite() {
+        return f64::NAN;
+    }
+    let mut r = a % b;
+    if r != 0.0 && (r < 0.0) != (b < 0.0) {
+        r += b;
+    }
+    r
+}
+
+/// 引数が全部、実数の整数で |v| ≤ 2^53 なら、その整数の列
+fn int_args(x: &[C]) -> Option<Vec<i64>> {
+    x.iter()
+        .map(|c| (c.im == 0.0 && c.re.is_finite() && c.re.fract() == 0.0 && c.re.abs() <= 9007199254740992.0).then_some(c.re as i64))
+        .collect()
+}
+
+/// 整数の関数の f64 の道（文書 8 の DM0）。厳密値の道は `exact/num.rs`
+mod integer {
+    /// オイラーの φ 関数（n ≥ 1）
+    pub fn totient(n: i64) -> Option<f64> {
+        if n < 1 {
+            return None;
+        }
+        let mut m = n as u64;
+        let mut r = m;
+        let mut p = 2u64;
+        while p * p <= m {
+            if m % p == 0 {
+                while m % p == 0 {
+                    m /= p;
+                }
+                r -= r / p;
+            }
+            p += if p == 2 { 1 } else { 2 };
+        }
+        if m > 1 {
+            r -= r / m;
+        }
+        Some(r as f64)
+    }
+
+    /// a の m を法とする逆元（0 以上 |m| 未満）。a と m が互いに素でなければ None
+    pub fn mod_inverse(a: i64, m: i64) -> Option<f64> {
+        if m == 0 {
+            return None;
+        }
+        let m = (m as i128).abs();
+        let (mut r0, mut r1) = ((a as i128).rem_euclid(m), m);
+        let (mut s0, mut s1) = (1i128, 0i128);
+        while r1 != 0 {
+            let q = r0 / r1;
+            (r0, r1) = (r1, r0 - q * r1);
+            (s0, s1) = (s1, s0 - q * s1);
+        }
+        if r0 != 1 && m != 1 {
+            return None;
+        }
+        Some(s0.rem_euclid(m) as f64)
+    }
+
+    /// 第 2 種スターリング数 S(n, k)（n ≤ 1000。値は f64 に丸める）
+    pub fn stirling2(n: i64, k: i64) -> Option<f64> {
+        if n < 0 || k < 0 || n > 1000 {
+            return None;
+        }
+        if k > n {
+            return Some(0.0);
+        }
+        let (n, k) = (n as usize, k as usize);
+        let mut row = vec![0.0f64; k + 1];
+        row[0] = 1.0;
+        for i in 1..=n {
+            for j in (1..=k.min(i)).rev() {
+                row[j] = j as f64 * row[j] + row[j - 1];
+            }
+            row[0] = 0.0;
+        }
+        Some(row[k])
+    }
+
+    fn mul_mod(a: u64, b: u64, m: u64) -> u64 {
+        ((a as u128 * b as u128) % m as u128) as u64
+    }
+
+    fn pow_mod(mut a: u64, mut e: u64, m: u64) -> u64 {
+        let mut r = 1 % m;
+        a %= m;
+        while e > 0 {
+            if e & 1 == 1 {
+                r = mul_mod(r, a, m);
+            }
+            a = mul_mod(a, a, m);
+            e >>= 1;
+        }
+        r
+    }
+
+    /// 素数判定（2^64 未満は 12 個の底の Miller–Rabin で確定）
+    pub fn is_prime(n: i64) -> bool {
+        if n < 2 {
+            return false;
+        }
+        let n = n as u64;
+        for p in [2u64, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37] {
+            if n % p == 0 {
+                return n == p;
+            }
+        }
+        let (mut d, mut s) = (n - 1, 0);
+        while d % 2 == 0 {
+            d /= 2;
+            s += 1;
+        }
+        'bases: for a in [2u64, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37] {
+            let mut x = pow_mod(a, d, n);
+            if x == 1 || x == n - 1 {
+                continue;
+            }
+            for _ in 1..s {
+                x = mul_mod(x, x, n);
+                if x == n - 1 {
+                    continue 'bases;
+                }
+            }
+            return false;
+        }
+        true
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -481,10 +631,34 @@ mod tests {
     }
 
     #[test]
+    fn integer_functions() {
+        let c = |f: Func, a: &[f64]| f.call(&a.iter().map(|&v| r(v)).collect::<Vec<_>>()).re;
+        assert_eq!(c(Func::Totient, &[36.0]), 12.0);
+        assert_eq!(c(Func::Totient, &[1.0]), 1.0);
+        assert_eq!(c(Func::Totient, &[97.0]), 96.0);
+        assert_eq!(c(Func::ModInv, &[3.0, 7.0]), 5.0);
+        assert_eq!(c(Func::ModInv, &[17.0, 3120.0]), 2753.0);
+        assert!(c(Func::ModInv, &[4.0, 8.0]).is_nan());
+        assert_eq!(c(Func::Stirling2, &[5.0, 2.0]), 15.0);
+        assert_eq!(c(Func::Stirling2, &[10.0, 3.0]), 9330.0);
+        assert_eq!(c(Func::Stirling2, &[0.0, 0.0]), 1.0);
+        assert_eq!(c(Func::IsPrime, &[97.0]), 1.0);
+        assert_eq!(c(Func::IsPrime, &[91.0]), 0.0);
+        assert_eq!(c(Func::IsPrime, &[1.0]), 0.0);
+        // 2^53 より小さい最大の素数
+        assert_eq!(c(Func::IsPrime, &[9007199254740881.0]), 1.0);
+        assert!(c(Func::Totient, &[2.5]).is_nan());
+        assert!(c(Func::IsPrime, &[2.5]).is_nan());
+    }
+
+    #[test]
     fn modulo() {
         assert_eq!(Func::Mod.eval2(r(7.0), r(3.0)), r(1.0));
         assert_eq!(Func::Mod.eval2(r(-7.0), r(3.0)), r(2.0));
         assert!((Func::Mod.eval2(r(5.5), r(2.0)) - r(1.5)).norm() < 1e-15);
+        assert_eq!(Func::Mod.eval2(r(7.0), r(-3.0)), r(-2.0));
+        // 2^100 は f64 でちょうど表せるので、余りも正しい（a / b を作ると下の桁が消える）
+        assert_eq!(Func::Mod.eval2(r(2f64.powi(100)), r(13.0)), r(3.0));
     }
 
     #[test]

@@ -349,6 +349,16 @@ pub fn is_prime(n: &Int) -> bool {
     strong_lucas(n)
 }
 
+/// 素数かどうかが確かなときだけ答える（$3.3 \times 10^{24}$ 以上で BPSW を通った「たぶん素数」は None。合成数は確か）
+pub fn is_prime_certain(n: &Int) -> Option<bool> {
+    let bound: Int = "3317044064679887385961981".parse().unwrap();
+    let p = is_prime(n);
+    if p && *n >= bound {
+        return None;
+    }
+    Some(p)
+}
+
 /// 素因数分解の結果: 素因数と指数（小さい順）と、予算内に分解できなかった部分（1 より大きい合成数。無ければ None）
 pub type Factors = (Vec<(Int, u32)>, Option<Int>);
 

@@ -173,6 +173,7 @@ const cases: [string, string][] = [
   ['\\frac{x^{2}+1}{y}', '((x^(2)+1)/(y))'],
   ['\\sin\\left(x\\right)\\cdot y', 'sin (x)*y'],
   ['\\operatorname{nCr}\\left(5,2\\right)', 'nCr (5,2)'],
+  ['\\operatorname{totient}\\left(36\\right)+\\operatorname{modinv}\\left(3,7\\right)', 'totient (36)+ modinv (3,7)'],
   ['\\left|x\\right|', 'abs(x)'],
   ['|x|+|y|', 'abs(x)+ abs(y)'],
   ['\\sqrt{x+1}', 'sqrt(x+1)'],

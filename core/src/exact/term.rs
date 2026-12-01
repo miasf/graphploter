@@ -749,6 +749,35 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
         }
         Func::Gcd if a.len() == 2 => Some(Term::Num(Rat::from(num::gcd(&int_arg(&a[0])?, &int_arg(&a[1])?)))),
         Func::Lcm if a.len() == 2 => Some(Term::Num(Rat::from(num::lcm(&int_arg(&a[0])?, &int_arg(&a[1])?)))),
+        // 整数の関数（文書 8 の DM0）。引数が整数でなければ計算しない（今の道は NaN）
+        Func::Totient => {
+            let n = int_arg(&one(a)?)?;
+            if n < Int::ONE {
+                return None;
+            }
+            let budget = Budget::new(200_000);
+            num::totient(&n, &budget).ok().map(|v| Term::Num(Rat::from(v)))
+        }
+        Func::ModInv if a.len() == 2 => {
+            let (x, m) = (int_arg(&a[0])?, int_arg(&a[1])?);
+            if m.is_zero() {
+                return None;
+            }
+            num::mod_inverse(&x, &m.abs()).map(|v| Term::Num(Rat::from(v)))
+        }
+        Func::Stirling2 if a.len() == 2 => {
+            let (n, k) = (int_arg(&a[0])?, int_arg(&a[1])?);
+            if n < Int::ZERO || k < Int::ZERO || n > Int::from(2000) {
+                return None;
+            }
+            let (n, k) = (u64::try_from(&n).ok()?, u64::try_from(&k).ok()?);
+            let budget = Budget::new(1_000_000);
+            num::stirling2(n, k, &budget).ok().map(|v| Term::Num(Rat::from(v)))
+        }
+        Func::IsPrime => {
+            let n = int_arg(&one(a)?)?;
+            num::is_prime_certain(&n).map(|p| Term::int(p as i64))
+        }
         Func::Mod if a.len() == 2 => {
             // mod(a, b) = a − b⌊a/b⌋（今の道と同じ: 結果は b と同じ符号）
             let (x, y) = (a[0].as_rat()?, a[1].as_rat()?);

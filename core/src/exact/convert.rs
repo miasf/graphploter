@@ -8,6 +8,7 @@
 //! - 記法（`Binder`・`Op`）は [`handler`] の表にあるものだけ。表に無い記法は「まだ厳密に計算できません」
 
 use super::num::{self, Int, Rat};
+use dashu::base::{Abs, BitTest, UnsignedAbs};
 use super::term::{add, call, div, mul, neg, pow, sub, Atom, Term};
 use super::{exhausted, Stop};
 use crate::eval::Params;
@@ -33,12 +34,26 @@ pub struct Converter<'a> {
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）。答えは原始関数で、微分して戻ることで確かめ、書き出しで + C を足す
     pub antiderivative: Option<(Term, String)>,
+    /// 2^53 を超える整数を、値が跳ぶ整数の関数（`mod`・`gcd` など）に渡した。今の道の f64 は下の桁を持てないので、
+    /// 照らし合わせの相手にならない（文書 8 の DM0）
+    pub beyond_f64: bool,
     /// スライダーの文字を今の値にせず、文字 `Sym` のままにする（式の表示 `f(x+2)` → $a(x+2)^2$。`expression.rs`）
     pub keep_params: bool,
 }
 
 /// 記法の厳密な計算（文書 8 の各ステップが 1 つずつ足す）
 type Handler = fn(&mut Converter, &str, &[Expr], &Expr) -> Result<Term, Stop>;
+
+/// 値が整数で跳ぶ関数（引数の下の桁が答えを変える）
+fn jumps_on_integers(f: crate::functions::Func) -> bool {
+    use crate::functions::Func::*;
+    matches!(f, Mod | Gcd | Lcm | Totient | ModInv | IsPrime | Floor | Ceil | Round)
+}
+
+/// 数で、分子か分母が 2^53 を超える（f64 でちょうど持てないかもしれない）
+fn beyond_f64(t: &Term) -> bool {
+    t.as_rat().is_some_and(|q| q.numerator().unsigned_abs().bit_len() > 53 || q.denominator().bit_len() > 53)
+}
 
 /// 束縛する記法（`Binder { op, … }`）の表
 fn handler(op: &str) -> Option<Handler> {
@@ -56,7 +71,7 @@ fn handler(op: &str) -> Option<Handler> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, decimal: false, analytic: false, uses_ln: false, antiderivative: None, keep_params: false }
+        Converter { defs, params, frames: Vec::new(), depth: 0, decimal: false, analytic: false, uses_ln: false, antiderivative: None, keep_params: false, beyond_f64: false }
     }
 
     fn lookup(&self, name: &str) -> Option<Term> {
@@ -69,6 +84,14 @@ impl<'a> Converter<'a> {
             }
         }
         None
+    }
+
+    /// 名前に値を結び付けて `e` を変換する（漸化式の右辺の $a_{n-1}$ を文字にするときなど。文書 8 の DM2）
+    pub fn term_with(&mut self, vars: Vec<(String, Term)>, e: &Expr) -> Result<Term, Stop> {
+        self.frames.push(Frame { vars, barrier: false });
+        let r = self.term(e);
+        self.frames.pop();
+        r
     }
 
     pub fn term(&mut self, e: &Expr) -> Result<Term, Stop> {
@@ -118,7 +141,15 @@ impl<'a> Converter<'a> {
                 if *f == crate::functions::Func::Ln {
                     self.uses_ln = true;
                 }
+                if let (crate::functions::Func::Mod, [Expr::Bin(BinOp::Pow, base, exp), m]) = (*f, args.as_slice()) {
+                    if let Some(t) = self.mod_power(base, exp, m)? {
+                        return Ok(t);
+                    }
+                }
                 let args = args.iter().map(|a| self.term(a)).collect::<Result<Vec<_>, _>>()?;
+                if jumps_on_integers(*f) && args.iter().any(beyond_f64) {
+                    self.beyond_f64 = true;
+                }
                 call(*f, args)
             }
             Expr::Tuple(items) => Term::Tuple(items.iter().map(|a| self.term(a)).collect::<Result<_, _>>()?),
@@ -148,6 +179,26 @@ impl<'a> Converter<'a> {
             return Err(Stop::TimeUp);
         }
         Ok(t)
+    }
+
+    /// $a^e \bmod m$ を、$a^e$ を作らずに計算する（$a$・$e$・$m$ が整数で $e \ge 0$ のとき。結果は今の道と同じく $m$ と同じ符号）
+    fn mod_power(&mut self, base: &Expr, exp: &Expr, m: &Expr) -> Result<Option<Term>, Stop> {
+        let (a, e, m) = (self.term(base)?, self.term(exp)?, self.term(m)?);
+        let int = |t: &Term| t.as_rat().and_then(num::as_int);
+        let (Some(a), Some(e), Some(m)) = (int(&a), int(&e), int(&m)) else { return Ok(None) };
+        if e < Int::ZERO || m.is_zero() {
+            return Ok(None);
+        }
+        let bits = e.clone() * Int::from(a.clone().unsigned_abs().bit_len().max(1));
+        if bits > Int::from(53) || m.clone().unsigned_abs().bit_len() > 53 {
+            self.beyond_f64 = true;
+        }
+        let am = m.clone().abs();
+        let mut r = num::mod_pow(&a, &e.unsigned_abs(), &am);
+        if m < Int::ZERO && !r.is_zero() {
+            r += m;
+        }
+        Ok(Some(Term::Num(Rat::from(r))))
     }
 
     fn var(&mut self, name: &str) -> Result<Term, Stop> {

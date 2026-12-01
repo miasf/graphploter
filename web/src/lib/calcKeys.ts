@@ -200,7 +200,13 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('gcd', '\\gcd\\left(#?,#?\\right)', '最大公約数'),
         key('C(n,k)', '\\binom{#?}{#?}', '二項係数'),
       ],
-      [key('f|ₓ', '\\left.#?\\right|_{x=#?}', '点での値（x に指定した値を代入する）')],
+      [
+        key('f|ₓ', '\\left.#?\\right|_{x=#?}', '点での値（x に指定した値を代入する）'),
+        key('φ(n)', '\\operatorname{totient}\\left(#?\\right)', 'オイラーの φ 関数（n 以下で n と互いに素な数の個数）'),
+        key('a⁻¹ mod m', '\\operatorname{modinv}\\left(#?,#?\\right)', '合同式の逆元 modinv(a, m)'),
+        key('S(n,k)', '\\operatorname{stirling}\\left(#?,#?\\right)', '第 2 種スターリング数'),
+        key('素数?', '\\operatorname{isprime}\\left(#?\\right)', '素数判定（素数なら 1、そうでなければ 0）'),
+      ],
     ],
   },
   {
