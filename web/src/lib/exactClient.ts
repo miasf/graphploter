@@ -4,7 +4,7 @@
 // - 結果を覚える（同じ式・同じ定義・同じスライダーの値なら計算し直さない。200 個まで）
 
 import ExactWorker from './exact.worker.ts?worker'
-import type { ExactJob, ExactReply, ExactState, TruthTable } from './types'
+import type { ExactJob, ExactReply, ExactState, LogicReport, TruthTable } from './types'
 
 /** エンジンの中の仕事の量の上限（ふつうの PC の WASM で約 2 秒。計画の D7。0 ならエンジンの既定） */
 const BUDGET = 0
@@ -32,7 +32,17 @@ function ensureWorker(): Worker {
   return worker
 }
 
-/** 真理値表の文字列（`ExactResult::truth`）を読む */
+/** 「詳しく」の欄の JSON（`ExactResult::logic`）を読む。壊れていれば undefined */
+export function parseLogic(json: string): LogicReport | undefined {
+  try {
+    const o = JSON.parse(json) as { circuit: boolean; name: string | null; table: string; forms: LogicReport['forms'] }
+    return { circuit: o.circuit, name: o.name, table: parseTruth(o.table), forms: o.forms }
+  } catch {
+    return undefined
+  }
+}
+
+/** 真理値表の文字列（`Truth::encode`）を読む */
 export function parseTruth(text: string): TruthTable {
   const [first, ...rows] = text.split('\n')
   const circuit = first.startsWith('!')
@@ -46,7 +56,7 @@ function toState(r: ExactReply): ExactState {
     case 1:
       // 命題論理の式（文書 8 の DM3）・論理回路の記法（文書 9 の BL1）: 最小の形と真理値表。「行に追加」は出さない。
       // 「F = …」の行（equation）は前に「=」を付けない
-      if (r.truth) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: r.equation || undefined, truth: parseTruth(r.truth) }
+      if (r.logic) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: r.equation || undefined, logic: parseLogic(r.logic) }
       // 方程式の行の解は「x = …」をそのまま出す（前に「=」を付けない・近似値と「行に追加」は出さない）
       if (r.equation) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: true }
       return { kind: 'found', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits, addable: /[a-z]/.test(r.engine.replace(/\b(pi|eulergamma|catalan|sqrt|ln|log|sin|cos|tan|arcsin|arccos|arctan|sinh|cosh|tanh|exp|gamma|zeta|digamma|abs|e|i)\b/g, '')) }

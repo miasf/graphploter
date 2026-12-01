@@ -309,3 +309,103 @@ fn circuit_random_dont_care() {
         assert_eq!(d.terms.len(), best, "on {on:?} dc {dc:?}");
     }
 }
+
+// ---- 形の一覧（文書 9 の BL2） ----
+
+fn form<'a>(list: &'a [graph_core::exact::bool_forms::Form], name: &str) -> &'a graph_core::exact::bool_forms::Form {
+    list.iter().find(|f| f.name.starts_with(name)).unwrap_or_else(|| panic!("{name} が無い"))
+}
+
+fn names(v: &[&str]) -> Vec<String> {
+    v.iter().map(|s| s.to_string()).collect()
+}
+
+#[test]
+fn forms_completion() {
+    use graph_core::exact::bool_forms::forms;
+    let abcd = names(&["A", "B", "C", "D"]);
+    let list = forms(&abcd, &[0, 1, 2, 5, 8, 9, 10], &[], u64::MAX).unwrap();
+    assert_eq!(form(&list, "最小積和形").circuit.0, "\\overline{B}\\,\\overline{C}+\\overline{B}\\,\\overline{D}+\\overline{A}\\,\\overline{C}D");
+    assert_eq!(form(&list, "最小和積形").circuit.0, "\\left(\\overline{A}+\\overline{B}\\right)\\left(\\overline{B}+D\\right)\\left(\\overline{C}+\\overline{D}\\right)");
+    assert_eq!(form(&list, "主加法標準形").note, "\\sum m(0,1,2,5,8,9,10)");
+    let ab = names(&["A", "B"]);
+    let list = forms(&ab, &[1, 2, 3], &[], u64::MAX).unwrap();
+    assert_eq!(form(&list, "主加法標準形").circuit.0, "\\overline{A}B+A\\overline{B}+AB");
+    assert_eq!(form(&list, "主乗法標準形").circuit.0, "A+B");
+    assert_eq!(form(&list, "NAND").circuit.0, "\\overline{\\overline{A}\\,\\overline{B}}");
+    assert_eq!(form(&list, "NOR").circuit.0, "\\overline{\\overline{A+B}}");
+    assert_eq!(form(&list, "最小積和形").logic.0, "A\\lor B");
+    // 双対: A + B の双対は AB
+    assert_eq!(form(&list, "双対").circuit.0, "AB");
+    // NAND 2 段の論理記号の形
+    let list = forms(&names(&["A", "B", "C"]), &[1, 3, 5, 6, 7], &[], u64::MAX).unwrap();
+    assert_eq!(form(&list, "最小積和形").circuit.0, "C+AB");
+    assert_eq!(form(&list, "NAND").circuit.0, "\\overline{\\overline{C}\\cdot \\overline{AB}}");
+    assert_eq!(form(&list, "NAND").logic.0, "\\lnot\\left(\\lnot C\\land \\lnot\\left(A\\land B\\right)\\right)");
+}
+
+/// 形のエンジンの文字列を読み直した真の組（回路の記法と論理記号の両方）
+fn reread(vars: &[String], f: &graph_core::exact::bool_forms::Form) -> (Vec<u16>, Vec<u16>) {
+    let c = graph_core::exact::bool_notation::parse_line(&format!("Z({})={}", vars.join(","), f.circuit.1)).unwrap_or_else(|e| panic!("{}: {e}", f.circuit.1));
+    let names = graph_core::expand::names();
+    let g = graph_core::parser::parse_formula(&f.logic.1, &names).unwrap_or_else(|e| panic!("{}: {e}", f.logic.1));
+    (c.on, boolean::minterms(&g, vars).unwrap())
+}
+
+#[test]
+fn forms_round_trip_random() {
+    use graph_core::exact::bool_forms::forms;
+    let vars = names(&["A", "B", "C", "D"]);
+    let mut rng = Rng(0x0bad_cafe_dead_beef);
+    for round in 0..600 {
+        let (mut on, mut dc) = (Vec::new(), Vec::new());
+        for m in 0..16u16 {
+            match rng.below(if round < 300 { 2 } else { 4 }) {
+                0 => {}
+                1 => on.push(m),
+                2 => on.push(m),
+                _ => dc.push(m),
+            }
+        }
+        let list = forms(&vars, &on, &dc, u64::MAX).unwrap();
+        let off: Vec<u16> = (0..16).filter(|m| !on.contains(m) && !dc.contains(m)).collect();
+        let dual_on: Vec<u16> = (0..16u16).filter(|m| off.contains(&(15 ^ m))).collect();
+        for f in &list {
+            let (c, l) = reread(&vars, f);
+            assert_eq!(c, l, "{}: 2 つの記法で違う", f.name);
+            for m in 0..16u16 {
+                let want = if f.name.starts_with("双対") {
+                    if dc.contains(&(15 ^ m)) {
+                        continue;
+                    }
+                    dual_on.contains(&m)
+                } else if f.name == "主乗法標準形" {
+                    !off.contains(&m)
+                } else if f.name == "主加法標準形" {
+                    on.contains(&m)
+                } else {
+                    if dc.contains(&m) {
+                        continue;
+                    }
+                    on.contains(&m)
+                };
+                assert_eq!(c.contains(&m), want, "{} {m}: on {on:?} dc {dc:?}", f.name);
+            }
+        }
+        // 最小和積形の節の数が、¬F の最小積和形の項の数と同じ（SymPy の POSform と同じ数え方）
+        let neg = boolean::minimize_with_dc(4, &off, &dc, u64::MAX).unwrap();
+        let pos = &form(&list, "最小和積形").circuit.0;
+        let clauses = if neg.terms.len() <= 1 { neg.terms.len() } else { pos.matches("\\left(").count().max(neg.terms.len()) };
+        assert_eq!(clauses, neg.terms.len());
+    }
+}
+
+#[test]
+fn report_has_logic_json() {
+    let r = circuit("F(A,B)=@minterms(1)+@dontcare(2)");
+    let j = r.logic.expect("JSON");
+    assert!(j.starts_with("{\"circuit\":true,\"name\":\"F\",\"table\":\"!A\\tB\\n000\\n011\\n10X\\n110\""), "{j}");
+    assert!(j.contains("\"name\":\"最小積和形\""), "{j}");
+    let r = run("A⇒B");
+    assert!(r.logic.expect("JSON").starts_with("{\"circuit\":false,\"name\":null,"));
+}

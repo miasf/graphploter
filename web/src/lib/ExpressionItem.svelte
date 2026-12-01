@@ -115,7 +115,7 @@
     /** 「a のスライダーを追加」を押したとき */
     onAddSlider: (name: string) => void
     /** 厳密値の「行に追加」を押したとき（計画 docs/plan-exact-core.md の D2） */
-    onAddRow?: (latex: string) => void
+    onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void
     /** 式の欄でエンターが押されたとき（この下に新しい式を足す） */
     onEnter: () => void
     /** 並べ替えのつまみをドラッグしたとき */

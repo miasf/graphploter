@@ -1,0 +1,200 @@
+<script lang="ts">
+  // 論理式の行の「詳しく」の欄（計画 docs/plan-logic-circuits.md の BL2）。
+  // タブ: 標準形（主加法・主乗法・最小積和・最小和積・NAND・NOR・双対。各形に「行に追加」）／真理値表。
+  // 記法（論理記号 ∧∨¬ と、回路の記法 + ・上線）を切り替えられる（D2。最初は行の記法）
+  import { convertLatexToMarkup } from 'mathlive'
+  import type { LogicReport } from './types'
+
+  let { report, onAddRow }: { report: LogicReport; onAddRow?: (latex: string, opts: { boolean: boolean }) => void } = $props()
+
+  let tab = $state<'forms' | 'table'>('forms')
+  /** 回路の記法で見せるか（最初は行の記法） */
+  let circuit = $state(false)
+  let notationTouched = $state(false)
+  $effect(() => {
+    if (!notationTouched) circuit = report.circuit
+  })
+
+  const markup = (latex: string) => (latex ? convertLatexToMarkup(latex) : '')
+  const headers = $derived(report.table.vars.map((v) => markup(v)))
+  const valueHeader = $derived(markup(report.name ?? 'F'))
+</script>
+
+<div class="logic-panel">
+  <div class="bar">
+    <div class="tabs" role="tablist" aria-label="論理式の詳しい情報">
+      <button role="tab" class="tab" class:selected={tab === 'forms'} aria-selected={tab === 'forms'} onclick={() => (tab = 'forms')}>標準形</button>
+      <button role="tab" class="tab" class:selected={tab === 'table'} aria-selected={tab === 'table'} onclick={() => (tab = 'table')}>真理値表</button>
+    </div>
+    {#if tab === 'forms'}
+      <label class="notation">
+        <input
+          type="checkbox"
+          checked={circuit}
+          onchange={(e) => {
+            notationTouched = true
+            circuit = e.currentTarget.checked
+          }}
+        />
+        回路の記法（+・上線）
+      </label>
+    {/if}
+  </div>
+  {#if tab === 'forms'}
+    {#if report.forms.length === 0}
+      <p class="muted">形の一覧を作れませんでした（時間切れ）</p>
+    {:else}
+      <dl class="forms">
+        {#each report.forms as f (f.name)}
+          {@const text = circuit ? f.circuit : f.logic}
+          <dt>{f.name}</dt>
+          <dd>
+            {#if f.note}<span class="note">{@html markup(f.note)}</span>{/if}
+            {#if text[0]}
+              <span class="math">{@html markup(text[0])}</span>
+              {#if onAddRow}
+                <button type="button" class="small" onclick={() => onAddRow?.(text[0], { boolean: circuit })}>行に追加</button>
+              {/if}
+            {:else}
+              <span class="muted">（項が多いので番号だけ）</span>
+            {/if}
+          </dd>
+        {/each}
+      </dl>
+    {/if}
+  {:else}
+    <div class="truth-wrap">
+      <table class="truth">
+        <thead>
+          <tr>
+            {#if report.table.circuit}<th scope="col" class="num">番号</th>{/if}
+            {#each headers as h, k (k)}<th scope="col">{@html h}</th>{/each}
+            <th scope="col" class="value">{@html valueHeader}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {#each report.table.rows as row, r (r)}
+            <tr>
+              {#if report.table.circuit}<td class="num">{r}</td>{/if}
+              {#each row as v, k (k)}<td class:value={k === row.length - 1} class:f={v === 'F' || v === '0' || v === 'X'}>{v === 'X' ? '×' : v}</td>{/each}
+            </tr>
+          {/each}
+        </tbody>
+      </table>
+    </div>
+  {/if}
+</div>
+
+<style>
+  .logic-panel {
+    margin: 0.2rem 0 0.4rem;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 6px;
+    font-size: 0.85rem;
+    background: var(--panel, #fff);
+  }
+  .bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.4rem;
+    margin-bottom: 0.3rem;
+  }
+  .tabs {
+    display: flex;
+    gap: 0.2rem;
+  }
+  .tab {
+    font: inherit;
+    padding: 0.1rem 0.6rem;
+    border: 1px solid var(--border, #ccc);
+    border-radius: 4px;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+  }
+  .tab.selected {
+    border-color: var(--border-strong, #999);
+    font-weight: 600;
+  }
+  .notation {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    color: var(--muted, #777);
+  }
+  .forms {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 0.25rem 0.6rem;
+    margin: 0;
+    align-items: baseline;
+  }
+  .forms dt {
+    color: var(--muted, #777);
+    white-space: nowrap;
+  }
+  .forms dd {
+    margin: 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+  .math {
+    font-size: 1rem;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+  .note {
+    color: var(--muted, #777);
+  }
+  .muted {
+    color: var(--muted, #777);
+  }
+  .small {
+    font: inherit;
+    font-size: 0.75rem;
+    padding: 0 0.4rem;
+    cursor: pointer;
+  }
+  .truth-wrap {
+    max-height: 18rem;
+    overflow: auto;
+  }
+  .truth {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+    margin-left: auto;
+  }
+  .truth th,
+  .truth td {
+    border: 1px solid var(--border, #ccc);
+    padding: 0.1rem 0.45rem;
+    text-align: center;
+  }
+  .truth th {
+    position: sticky;
+    top: 0;
+    background: var(--panel, #fff);
+    font-weight: normal;
+  }
+  .truth .value {
+    border-left-width: 2px;
+  }
+  .truth .num {
+    color: var(--muted, #777);
+    border-right-width: 2px;
+  }
+  .truth td.f {
+    color: var(--muted, #777);
+  }
+  @media (max-width: 480px) {
+    .forms {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

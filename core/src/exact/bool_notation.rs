@@ -487,7 +487,9 @@ pub fn report(source: &str, _params: &Params, work: u64) -> Option<Report> {
     rep.engine = engine;
     rep.rules = vec!["Quine–McCluskey"];
     let any_dc = dcs.iter().any(|&b| b);
-    rep.truth = Some(Truth { vars: line.vars.iter().map(|v| name_latex(v)).collect(), values, circuit: true, dc: if any_dc { dcs } else { Vec::new() } });
+    let truth = Truth { vars: line.vars.iter().map(|v| name_latex(v)).collect(), values, circuit: true, dc: if any_dc { dcs } else { Vec::new() } };
+    rep.logic = Some(super::logic_json::encode(line.name.as_deref(), &truth, &line.vars, &line.on, &line.dc, work.saturating_mul(20)));
+    rep.truth = Some(truth);
     Some(rep)
 }
 

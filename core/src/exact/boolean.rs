@@ -176,9 +176,6 @@ impl Bits {
     fn is_empty(&self) -> bool {
         self.0.iter().all(|w| *w == 0)
     }
-    fn count(&self) -> u32 {
-        self.0.iter().map(|w| w.count_ones()).sum()
-    }
     /// self ∩ mask ⊆ other ∩ mask
     fn subset_within(&self, other: &Bits, mask: &Bits) -> bool {
         self.0.iter().zip(&other.0).zip(&mask.0).all(|((a, b), m)| a & m & !b == 0)
@@ -516,6 +513,8 @@ pub fn report(source: &str, _params: &Params, work: u64) -> Option<Report> {
     rep.latex = latex;
     rep.engine = engine;
     rep.rules = vec!["Quine–McCluskey"];
-    rep.truth = Some(Truth { vars: vars.iter().map(|v| name_latex(v)).collect(), values, circuit: false, dc: Vec::new() });
+    let truth = Truth { vars: vars.iter().map(|v| name_latex(v)).collect(), values, circuit: false, dc: Vec::new() };
+    rep.logic = Some(super::logic_json::encode(None, &truth, &vars, &on, &[], work.saturating_mul(20)));
+    rep.truth = Some(truth);
     Some(rep)
 }

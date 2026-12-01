@@ -389,8 +389,19 @@ export interface ExactReply {
   work: number
   /** 方程式の行の解（latex は「x = …」の形） */
   equation?: boolean
-  /** 命題論理の式の真理値表（1 行目は変数の LaTeX をタブ区切り、2 行目から行ごとに「変数の値 … 式の値」を T・F で。無ければ空） */
-  truth?: string
+  /** 論理式の行の「詳しく」の欄（真理値表と形の一覧の JSON。core/src/exact/logic_json.rs。無ければ空。文書 9 の BL2） */
+  logic?: string
+}
+
+/** 論理式の行の「詳しく」の欄（文書 9 の BL2） */
+export interface LogicReport {
+  /** 行が回路の記法か */
+  circuit: boolean
+  /** 左辺の関数の名前（F） */
+  name: string | null
+  table: TruthTable
+  /** 形の一覧。logic・circuit は [LaTeX, エンジンの文字列]（項が多い標準形は LaTeX が空で、note の番号だけ） */
+  forms: { name: string; note: string; logic: [string, string]; circuit: [string, string] }[]
 }
 
 /** 命題論理の式の真理値表（文書 8 の DM3） */
@@ -406,7 +417,7 @@ export interface TruthTable {
 /** 行の右下に出す厳密値の状態 */
 export type ExactState =
   | { kind: 'computing' }
-  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; truth?: TruthTable }
+  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport }
   | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number] }
   | { kind: 'notFound'; reason: string }
   | { kind: 'notExist'; reason: string }

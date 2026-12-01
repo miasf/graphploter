@@ -271,9 +271,10 @@
   }
 
   /** 厳密値の「行に追加」: 答えの式を、その行のすぐ下に新しい行として足す（計画の D2） */
-  function addExactRow(item: PlotItem, latex: string) {
+  function addExactRow(item: PlotItem, latex: string, boolean?: boolean) {
     const k = items.indexOf(item) + 1
-    items.splice(k, 0, newItem(latex, { folder: item.folder }))
+    // 論理式の形（文書 9 の BL2）は、回路の記法なら ⚙「ブール代数として読む」を入れた行として足す
+    items.splice(k, 0, newItem(latex, { folder: item.folder, boolean: boolean || undefined }))
     schedule(items[k], 0)
   }
 
@@ -3617,7 +3618,7 @@
             paramPlaying={playingParams.includes(item.id)}
             onPlayParam={() => togglePlayParam(item)}
             onAddSlider={(name) => addSlider(item, name)}
-            onAddRow={(latex) => addExactRow(item, latex)}
+            onAddRow={(latex, opts) => addExactRow(item, latex, opts?.boolean)}
             onEnter={() => { if (!draft) insertAfter(item) }}
             onDrag={(phase, e) => dragItem(item, phase, e)}
             dragging={dragId === item.id}

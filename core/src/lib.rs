@@ -691,7 +691,7 @@ pub struct ExactResult {
     decimal: bool,
     work: f64,
     equation: bool,
-    truth: String,
+    logic: String,
 }
 
 #[wasm_bindgen]
@@ -735,9 +735,9 @@ impl ExactResult {
     pub fn work(&self) -> f64 {
         self.work
     }
-    /// 命題論理の式の真理値表（[`exact::boolean::Truth::encode`] の形。無ければ空）
-    pub fn truth(&self) -> String {
-        self.truth.clone()
+    /// 論理式の行の「詳しく」の欄（真理値表と形の一覧の JSON。[`exact::logic_json::encode`]。無ければ空。文書 9 の BL2）
+    pub fn logic(&self) -> String {
+        self.logic.clone()
     }
 }
 
@@ -771,7 +771,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
         decimal: r.decimal,
         work: r.work as f64,
         equation: r.equation,
-        truth: r.truth.as_ref().map(|t| t.encode()).unwrap_or_default(),
+        logic: r.logic.clone().unwrap_or_default(),
     }
 }
 

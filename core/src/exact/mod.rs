@@ -9,6 +9,7 @@
 
 pub mod algebraic;
 pub mod ball;
+pub mod bool_forms;
 pub mod bool_notation;
 pub mod boolean;
 pub mod check;
@@ -24,6 +25,7 @@ pub mod infinite_sum;
 pub mod integrate;
 pub mod latex;
 pub mod limit;
+pub mod logic_json;
 pub mod matrix;
 pub mod num;
 pub mod poly;
@@ -164,11 +166,13 @@ pub struct Report {
     pub equation: bool,
     /// 命題論理の式の行の真理値表（文書 8 の DM3。画面では「真理値表を開く」）
     pub truth: Option<boolean::Truth>,
+    /// 論理式の行の「詳しく」の欄（真理値表と形の一覧。[`logic_json::encode`] の JSON。文書 9 の BL2）
+    pub logic: Option<String>,
 }
 
 impl Report {
     fn new(outcome: Outcome) -> Report {
-        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, truth: None }
+        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, truth: None, logic: None }
     }
 }
 
