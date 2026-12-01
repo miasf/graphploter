@@ -35,8 +35,8 @@ function ensureWorker(): Worker {
 /** 「詳しく」の欄の JSON（`ExactResult::logic`）を読む。壊れていれば undefined */
 export function parseLogic(json: string): LogicReport | undefined {
   try {
-    const o = JSON.parse(json) as { circuit: boolean; name: string | null; table: string; forms: LogicReport['forms']; groups?: [number, number][]; zeros?: [number, number][]; props?: LogicReport['props']; derivs?: LogicReport['derivs']; shannon?: LogicReport['shannon'] }
-    return { circuit: o.circuit, name: o.name, table: parseTruth(o.table), forms: o.forms, groups: o.groups ?? [], zeros: o.zeros ?? [], props: o.props ?? [], derivs: o.derivs ?? [], shannon: o.shannon ?? [] }
+    const o = JSON.parse(json) as { circuit: boolean; name: string | null; table: string; forms: LogicReport['forms']; groups?: [number, number][]; zeros?: [number, number][]; props?: LogicReport['props']; derivs?: LogicReport['derivs']; shannon?: LogicReport['shannon']; hazards1?: [number, number][]; hazards0?: [number, number][]; hazardFree?: LogicReport['hazardFree'] }
+    return { circuit: o.circuit, name: o.name, table: parseTruth(o.table), forms: o.forms, groups: o.groups ?? [], zeros: o.zeros ?? [], props: o.props ?? [], derivs: o.derivs ?? [], shannon: o.shannon ?? [], hazards1: o.hazards1 ?? [], hazards0: o.hazards0 ?? [], hazardFree: o.hazardFree ?? null }
   } catch {
     return undefined
   }

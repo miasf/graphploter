@@ -8,7 +8,9 @@
 //!   "zeros": [[bits, mask], …],    // ¬F の最小積和形の項（最小和積形の節。0 の囲み）
 //!   "props": [["性質", bool, "説明"], …],            // 判定とポストの 5 性質（BL3）
 //!   "derivs": [["変数", "論理記号", "回路"], …],     // ブール微分の最小積和形
-//!   "shannon": [["変数", "論理記号", "回路"], …] }   // シャノン展開
+//!   "shannon": [["変数", "論理記号", "回路"], …],    // シャノン展開
+//!   "hazards1": [[m, m'], …], "hazards0": [[m, m'], …], // 静的 1 ハザード（積和形）・静的 0 ハザード（和積形）の組の対（BL5）
+//!   "hazardFree": ["論理記号", "回路", [[bits, mask], …]] | null }  // ハザードの無い積和形（合意項を足したもの）
 //! ```
 
 use super::bool_forms::{forms, Form};
@@ -45,6 +47,10 @@ fn triples(v: &[(String, String, String)]) -> String {
     format!("[{}]", v.iter().map(|(a, b, c)| format!("[{},{},{}]", json_str(a), json_str(b), json_str(c))).collect::<Vec<_>>().join(","))
 }
 
+fn pairs_json(v: &[(u16, u16)]) -> String {
+    format!("[{}]", v.iter().map(|(a, b)| format!("[{a},{b}]")).collect::<Vec<_>>().join(","))
+}
+
 fn groups_json(v: &[Implicant]) -> String {
     format!("[{}]", v.iter().map(|t| format!("[{},{}]", t.bits, t.mask)).collect::<Vec<_>>().join(","))
 }
@@ -58,8 +64,21 @@ pub fn encode(name: Option<&str>, truth: &Truth, vars: &[String], on: &[u16], dc
     let zeros = minimize_with_dc(n, &off, dc, limit).map(|d| d.terms).unwrap_or_default();
     let props = super::bool_props::properties(vars, on);
     let (derivs, expansions) = super::bool_props::derivatives_and_expansions(vars, on, dc, limit);
+    // 静的ハザード（BL5）: 積和形の 1 ハザードと、和積形の 0 ハザード。ハザードの無い積和形
+    let hazards1 = super::bool_props::static_hazards(n, on, &groups);
+    let hazards0 = super::bool_props::static_hazards(n, &off, &zeros);
+    let free = match minimize_with_dc(n, on, dc, limit) {
+        Some(min) if !hazards1.is_empty() => {
+            let d = super::bool_props::hazard_free(n, on, dc, &min);
+            let e = super::bool_forms::sop(&d);
+            let ok = (0..(1u32 << n) as u16).all(|m| dc.binary_search(&m).is_ok() || e.value(n, m) == on.binary_search(&m).is_ok())
+                && super::bool_props::static_hazards(n, on, &d.terms).is_empty();
+            ok.then(|| (super::bool_forms::render(&e, vars, super::bool_forms::Notation::Logic).0, super::bool_forms::render(&e, vars, super::bool_forms::Notation::Circuit).0, d.terms))
+        }
+        _ => None,
+    };
     format!(
-        "{{\"circuit\":{},\"name\":{},\"table\":{},\"forms\":[{}],\"groups\":{},\"zeros\":{},\"props\":[{}],\"derivs\":{},\"shannon\":{}}}",
+        "{{\"circuit\":{},\"name\":{},\"table\":{},\"forms\":[{}],\"groups\":{},\"zeros\":{},\"props\":[{}],\"derivs\":{},\"shannon\":{},\"hazards1\":{},\"hazards0\":{},\"hazardFree\":{}}}",
         truth.circuit,
         name.map_or("null".to_string(), json_str),
         json_str(&truth.encode()),
@@ -68,6 +87,9 @@ pub fn encode(name: Option<&str>, truth: &Truth, vars: &[String], on: &[u16], dc
         groups_json(&zeros),
         props.iter().map(|(name, ok, detail)| format!("[{},{},{}]", json_str(name), ok, json_str(detail))).collect::<Vec<_>>().join(","),
         triples(&derivs),
-        triples(&expansions)
+        triples(&expansions),
+        pairs_json(&hazards1),
+        pairs_json(&hazards0),
+        free.as_ref().map_or("null".to_string(), |(l, c, t)| format!("[{},{},{}]", json_str(l), json_str(c), groups_json(t)))
     )
 }

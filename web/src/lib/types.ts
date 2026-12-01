@@ -412,6 +412,11 @@ export interface LogicReport {
   derivs: [string, string, string][]
   /** 変数ごとのシャノン展開（同じ形） */
   shannon: [string, string, string][]
+  /** 静的 1 ハザード（積和形）・静的 0 ハザード（和積形）の組の対（最小項の番号）。BL5 */
+  hazards1: [number, number][]
+  hazards0: [number, number][]
+  /** ハザードの無い積和形（論理記号, 回路の記法, 項）。1 ハザードが無ければ null */
+  hazardFree: [string, string, [number, number][]] | null
 }
 
 /** 命題論理の式の真理値表（文書 8 の DM3） */

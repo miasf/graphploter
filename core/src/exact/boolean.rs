@@ -385,6 +385,11 @@ pub fn minimize_with_dc(n: usize, on: &[u16], dc: &[u16], limit: u64) -> Option<
     Some(Dnf { n, terms })
 }
 
+/// [`order_key`] の変数の順の部分（ほかのファイルから並べるとき）
+pub fn order_key_vec(n: usize, t: &Implicant) -> Vec<u8> {
+    order_key(n, t).1
+}
+
 /// 項を並べる鍵: 文字の少ない項が先（$A + C + BD$）。同じ数なら変数の順に、肯定 0・否定 1・無し 2
 fn order_key(n: usize, t: &Implicant) -> (u32, Vec<u8>) {
     let key = (0..n)

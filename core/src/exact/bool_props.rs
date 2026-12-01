@@ -164,3 +164,43 @@ pub fn derivatives_and_expansions(vars: &[String], on: &[u16], dc: &[u16], limit
     }
     (derivs, expansions)
 }
+
+/// 静的ハザード（BL5）: 1 ビットだけ違う 2 つの組がどちらも `on`（ドントケアでない）なのに、両方を覆う項が `terms` に無い組の対。
+/// 積和形の静的 1 ハザード（`on` = 真の組、`terms` = 最小積和形の項）と、和積形の静的 0 ハザード（`on` = 偽の組、`terms` = ¬F の最小積和形の項）の両方に使う
+pub fn static_hazards(n: usize, on: &[u16], terms: &[super::boolean::Implicant]) -> Vec<(u16, u16)> {
+    let covers = |t: &super::boolean::Implicant, m: u16| m & !t.mask == t.bits;
+    let mut out = Vec::new();
+    for &a in on {
+        for k in 0..n {
+            let b = a | bit(n, k);
+            if b == a || on.binary_search(&b).is_err() {
+                continue;
+            }
+            if !terms.iter().any(|t| covers(t, a) && covers(t, b)) {
+                out.push((a, b));
+            }
+        }
+    }
+    out
+}
+
+/// ハザードの無い積和形: 最小積和形に、ハザードの対を両方覆う主項（合意項。文字のいちばん少ないもの）を足す
+pub fn hazard_free(n: usize, on: &[u16], dc: &[u16], min: &super::boolean::Dnf) -> super::boolean::Dnf {
+    let mut all: Vec<u16> = on.iter().chain(dc).copied().collect();
+    all.sort_unstable();
+    all.dedup();
+    let primes = super::boolean::prime_implicants(n, &all);
+    let covers = |t: &super::boolean::Implicant, m: u16| m & !t.mask == t.bits;
+    let mut terms = min.terms.clone();
+    for (a, b) in static_hazards(n, on, &min.terms) {
+        if terms.iter().any(|t| covers(t, a) && covers(t, b)) {
+            continue;
+        }
+        if let Some(p) = primes.iter().filter(|p| covers(p, a) && covers(p, b)).min_by_key(|p| n as u32 - p.mask.count_ones()) {
+            terms.push(*p);
+        }
+    }
+    let mut d = super::boolean::Dnf { n, terms };
+    d.terms.sort_by_key(|t| (n as u32 - t.mask.count_ones(), super::boolean::order_key_vec(n, t)));
+    d
+}

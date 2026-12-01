@@ -5,10 +5,33 @@
   import { convertLatexToMarkup } from 'mathlive'
   import type { LogicReport } from './types'
   import KarnaughMap from './KarnaughMap.svelte'
+  import CircuitDiagram from './CircuitDiagram.svelte'
+  import { twoLevel, verilogAssign, type TwoLevel } from './circuit'
 
   let { report, onAddRow }: { report: LogicReport; onAddRow?: (latex: string, opts: { boolean: boolean }) => void } = $props()
 
-  let tab = $state<'forms' | 'props' | 'kmap' | 'table'>('forms')
+  let tab = $state<'forms' | 'props' | 'kmap' | 'circuit' | 'table'>('forms')
+  /** 回路図の種類（BL5） */
+  let kind = $state<TwoLevel>('and-or')
+  let copied = $state(false)
+  const plainNames = $derived(report.table.vars.map((v) => v.replace(/\\([A-Za-z]+)/g, '$1').replace(/[_{}]/g, '')))
+  const net = $derived(twoLevel(report.table.vars.length, kind, report.groups, report.zeros))
+  const verilog = $derived(verilogAssign(report.name ?? 'F', report.table.vars, report.groups))
+  /** 組の対の説明（どの変数が変わるとき） */
+  function pairText([a, b]: [number, number]): string {
+    const n = plainNames.length
+    const k = plainNames.findIndex((_, j) => ((a ^ b) >> (n - 1 - j)) & 1)
+    return `m${a} と m${b}（${plainNames[k]} が変わるとき）`
+  }
+  async function copyVerilog() {
+    try {
+      await navigator.clipboard.writeText(verilog)
+      copied = true
+      setTimeout(() => (copied = false), 1500)
+    } catch {
+      copied = false
+    }
+  }
   /** 回路の記法で見せるか（最初は行の記法） */
   let circuit = $state(false)
   let notationTouched = $state(false)
@@ -34,9 +57,10 @@
       <button role="tab" class="tab" class:selected={tab === 'forms'} aria-selected={tab === 'forms'} onclick={() => (tab = 'forms')}>標準形</button>
       <button role="tab" class="tab" class:selected={tab === 'props'} aria-selected={tab === 'props'} onclick={() => (tab = 'props')}>性質・微分</button>
       <button role="tab" class="tab" class:selected={tab === 'kmap'} aria-selected={tab === 'kmap'} onclick={() => (tab = 'kmap')}>カルノー図</button>
+      <button role="tab" class="tab" class:selected={tab === 'circuit'} aria-selected={tab === 'circuit'} onclick={() => (tab = 'circuit')}>回路</button>
       <button role="tab" class="tab" class:selected={tab === 'table'} aria-selected={tab === 'table'} onclick={() => (tab = 'table')}>真理値表</button>
     </div>
-    {#if tab === 'forms' || tab === 'props'}
+    {#if tab === 'forms' || tab === 'props' || tab === 'circuit'}
       <label class="notation">
         <input
           type="checkbox"
@@ -96,6 +120,36 @@
         <dd><span class="math">{@html markup(circuit ? circ : logic)}</span></dd>
       {/each}
     </dl>
+  {:else if tab === 'circuit'}
+    <div class="circuit-bar">
+      <select bind:value={kind} aria-label="回路の種類">
+        <option value="and-or">AND–OR（最小積和形）</option>
+        <option value="or-and">OR–AND（最小和積形）</option>
+        <option value="nand">NAND だけ（2 段）</option>
+        <option value="nor">NOR だけ（2 段）</option>
+      </select>
+    </div>
+    <CircuitDiagram {net} names={plainNames} output={plainNames.length ? (report.name ?? 'F') : 'F'} />
+    <div class="verilog">
+      <code>{verilog}</code>
+      <button type="button" class="small" onclick={copyVerilog}>{copied ? 'コピーしました' : 'Verilog をコピー'}</button>
+    </div>
+    <h4>静的ハザード</h4>
+    {#if report.hazards1.length === 0 && report.hazards0.length === 0}
+      <p class="muted">最小積和形・最小和積形のどちらにも静的ハザードはありません</p>
+    {:else}
+      <ul class="props">
+        {#each report.hazards1 as h (h.join())}<li>積和形の静的 1 ハザード: {pairText(h)}</li>{/each}
+        {#each report.hazards0 as h (h.join())}<li>和積形の静的 0 ハザード: {pairText(h)}</li>{/each}
+      </ul>
+      {#if report.hazardFree}
+        {@const hf = report.hazardFree}
+        <p>
+          ハザードの無い積和形（合意項を足したもの）: <span class="math">{@html markup(circuit ? hf[1] : hf[0])}</span>
+          {#if onAddRow}<button type="button" class="small" onclick={() => onAddRow?.(circuit ? hf[1] : hf[0], { boolean: circuit })}>行に追加</button>{/if}
+        </p>
+      {/if}
+    {/if}
   {:else if tab === 'kmap'}
     <KarnaughMap vars={report.table.vars} value={valueOf} groups={report.groups} zeros={report.zeros} />
   {:else}
@@ -207,6 +261,20 @@
   }
   .prop-name {
     min-width: 7.5em;
+  }
+  .circuit-bar {
+    margin-bottom: 0.3rem;
+  }
+  .verilog {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.4rem;
+    margin-top: 0.3rem;
+  }
+  .verilog code {
+    font-size: 0.8rem;
+    word-break: break-all;
   }
   h4 {
     margin: 0.5rem 0 0.2rem;

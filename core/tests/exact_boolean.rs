@@ -486,3 +486,30 @@ fn sheffer_two_variables() {
     // NAND = {0,1,2} → 0b0111、NOR = {0} → 0b0001
     assert_eq!(sheffer, vec![0b0001, 0b0111]);
 }
+
+// ---- ハザード（文書 9 の BL5） ----
+
+#[test]
+fn bl5_hazards() {
+    use graph_core::exact::bool_props::{hazard_free, static_hazards};
+    use graph_core::exact::bool_forms::{render, sop, Notation};
+    // F = AB + ĀC（on: 1, 3, 6, 7）: ABC = 011 と 111 の間に静的 1 ハザードが 1 つ
+    let on = [1u16, 3, 6, 7];
+    let min = boolean::minimize_minterms(3, &on, u64::MAX).unwrap();
+    assert_eq!(static_hazards(3, &on, &min.terms), vec![(3, 7)]);
+    let free = hazard_free(3, &on, &[], &min);
+    assert!(static_hazards(3, &on, &free.terms).is_empty());
+    assert_eq!(render(&sop(&free), &names(&["A", "B", "C"]), Notation::Circuit).0, "AB+\\overline{A}C+BC");
+    // JSON にも入る
+    let j = circuit("AB+conj(A)C").logic.unwrap();
+    assert!(j.contains("\"hazards1\":[[3,7]]") && j.contains("\"hazardFree\":["), "{j}");
+    // 乱数の 4 変数の関数: ハザードの無い形は元と同じで、ハザードが無い
+    let mut rng = Rng(0x7777_1111_2222_3333);
+    for _ in 0..300 {
+        let on: Vec<u16> = (0..16u16).filter(|_| rng.below(2) == 0).collect();
+        let min = boolean::minimize_minterms(4, &on, u64::MAX).unwrap();
+        let free = hazard_free(4, &on, &[], &min);
+        assert!((0..16u16).all(|m| free.value(m) == on.contains(&m)));
+        assert!(static_hazards(4, &on, &free.terms).is_empty(), "{on:?}");
+    }
+}
