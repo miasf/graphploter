@@ -1,5 +1,6 @@
 <script lang="ts">
-  // カルノー図（計画 docs/plan-logic-circuits.md の BL4）。2〜4 変数は 1 枚、5・6 変数は先頭の変数の値ごとに 4 変数の図を並べる。
+  // カルノー図（計画 docs/plan-logic-circuits.md の BL4）。前の変数を横（列）、後ろの変数を縦（行）に置く（4 変数は横 AB・縦 CD）。
+  // 2〜4 変数は 1 枚、5・6 変数は先頭の変数の値ごとに 4 変数の図を並べる。
   // 最小積和形の項を色の違う角の丸い四角で囲む（端・四隅をまたぐ囲みは分けて同じ色）。「0 を囲む」で最小和積形の節（¬F の項）を囲む。
   // マスを押すと、最小項の番号と変数の値を出す
   import { bitsLabel, cellMinterm, groupRects, kmapLayout } from './kmap'
@@ -41,8 +42,8 @@
   {@const l = layout}
   {@const w = LEFT + l.colOrder.length * CELL + 8}
   {@const h = TOP + l.rowOrder.length * CELL + 8}
-  {@const rowNames = names.slice(l.mapVars, l.mapVars + l.rowVars).join('')}
-  {@const colNames = names.slice(l.mapVars + l.rowVars).join('')}
+  {@const colNames = names.slice(l.mapVars, l.mapVars + l.colVars).join('')}
+  {@const rowNames = names.slice(l.mapVars + l.colVars).join('')}
   <div class="kmap">
     <label class="zeros">
       <input type="checkbox" bind:checked={showZeros} />
