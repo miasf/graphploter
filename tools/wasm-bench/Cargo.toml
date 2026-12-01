@@ -1,0 +1,20 @@
+[package]
+name = "wasm-bench"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "計算エンジンの時間を、ネイティブと WASM（wasm32-wasip1）で同じ式について測る（docs/plan-performance.md の O0）"
+
+[dependencies]
+graph-core = { path = "../../core" }
+num-complex = "0.4"
+
+# core と同じ最適化（測るのは画面と同じ設定のコード）
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
+
+[workspace]

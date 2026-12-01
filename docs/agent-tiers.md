@@ -34,5 +34,5 @@ ChatGPT・Gemini の欄は、会社ごとに推論の強さの目盛りが違う
 ## 4. ほかの会社のエージェントに渡すとき
 
 - 作業の決まりは `AGENTS.md`（どの会社のツールも読む）。Claude 専用の機能（スキル・サブエージェント）には頼らない
-- 準備: Rust（stable）と `wasm-pack`、Node.js（`web/` で `npm ci`）。テストは `core/` で `cargo test --release`、`web/` で `npm test`
+- 準備: Rust（stable）と `wasm-pack`、Node.js（`web/` で `npm ci`）。性能を測る道具（`tools/wasm-bench`）には `rustup target add wasm32-wasip1`、特殊関数の参照値（`tools/special-ref`）には `pip install mpmath`。テストは `core/` で `cargo test --release`、`web/` で `npm test`
 - 指示書の 0 章「進み具合」の表に、状態と「計画との違い」を書く（誰が実装しても記録の形を同じにする）

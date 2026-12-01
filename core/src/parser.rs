@@ -375,6 +375,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "fsm" => OpKind::Func,
         // 停留点 @crit f（1 行にそれだけ。equation.rs が行ごと読む）
         "crit" | "cobweb" | "orbit" | "orbitpoints" | "recurrence" | "bifurcation" => OpKind::Func,
+        // アポロニウスのガスケット @apollonius(n)・@apollonius(k₁, k₂, k₃, n)（1 行にそれだけ。文書 3 の Y2）
+        "apollonius" => OpKind::Func,
         // 点での値 @at(式, x, a, y, b, …)
         "at" | "evaldiff" => OpKind::Func,
         // ベクトル場の演算子: 勾配・発散・回転・ラプラシアン（直後の項に掛かる）

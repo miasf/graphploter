@@ -256,7 +256,15 @@ pub(super) fn implicit_by_pieces(prog: &Program, dom: Domain, n: usize, refine: 
         }
     }
     let note = parts.iter().map(|m| m.note.as_str()).find(|s| !s.is_empty()).unwrap_or("").to_string();
+    // 部品ごとの陰関数の部分ごとの時間を足す（merge は stats を捨てるので。性能の計画 O0）
+    let mut phases = [0.0; 4];
+    for m in &parts {
+        for (p, q) in phases.iter_mut().zip(m.stats.phases) {
+            *p += q;
+        }
+    }
     let mut out = merge(parts, false);
+    out.stats.phases = phases;
     out.note = if truncated { "（細かすぎて描けない部分あり）".into() } else { note };
     Some(out)
 }
