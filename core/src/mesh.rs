@@ -2251,6 +2251,54 @@ pub enum Refine {
     Thorough,
 }
 
+thread_local! {
+    /// 立てている間、[`implicit_solid_with`] は「符号が 0 を通らずに変わる所」（極・値が飛ぶ所）にだけ面を張る（[`implicit_jumps`]）
+    static JUMPS_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 不等式の領域 G ≤ 0 の境目のうち、G が 0 を通らずに符号を変える所（`(x² + y² − 1)/(x² + y² − 4)` の円柱 x² + y² = 4、
+/// `tan(x)` の極、`floor(x) − 1/2` の段差 x = 1）の面。陰関数 G = 0 の面（[`implicit_solid_opt`]）には入らないが、
+/// 領域の中と外の境目にはなる。
+///
+/// ふつうの陰関数と同じ格子で、符号の変わる辺のうち零点ではないもの（[`jump_positions`]）にだけ交わる点を置き、
+/// Surface Nets で面にする。交わる点は二分で求めた飛ぶ所なので、格子の細かさによらず極・段差の上に乗る。
+/// 符号の変わらない極（`1/(x² + y² − 4)²`）は、どの辺でも符号が変わらないので面にならない。
+/// 面の向きはふつうの陰関数と同じ（G の増える側。G が負の側から正の側へ）。
+/// 表示範囲の全部で G が定義されていて連続と区間演算で分かる式（多くの式）は、格子を計算せずに空を返す。
+/// 格子は表示範囲から 1 マスの 1/100 ほどずらす: 格子点が極にちょうど乗ると（`1/x` の x = 0）、その点の値が定義されず、
+/// 隣の辺を調べられない
+pub fn implicit_jumps(prog: &Program, dom: Domain, n: usize) -> Mesh {
+    use crate::interval::{Dec, Interval};
+    let n = n.max(2);
+    if prog.vars().len() == 3 {
+        // 格子は表示範囲より 1 マス外まで計算するので、区間もその分広げる
+        let boxes: Vec<Interval> = (0..3)
+            .map(|a| {
+                let step = (dom.hi[a] - dom.lo[a]) / n as f64;
+                Interval::new(dom.lo[a] - 2.0 * step, dom.hi[a] + 2.0 * step)
+            })
+            .collect();
+        if prog.eval_interval_dec(&boxes).dec >= Dec::Dac {
+            return Mesh::default();
+        }
+    }
+    let mut shifted = dom;
+    for (a, frac) in [0.0123, 0.0171, 0.0137].into_iter().enumerate() {
+        let d = frac * (dom.hi[a] - dom.lo[a]) / n as f64;
+        shifted.lo[a] += d;
+        shifted.hi[a] += d;
+    }
+    struct Reset;
+    impl Drop for Reset {
+        fn drop(&mut self) {
+            JUMPS_ONLY.with(|j| j.set(false));
+        }
+    }
+    JUMPS_ONLY.with(|j| j.set(true));
+    let _reset = Reset;
+    implicit_solid_with(prog, shifted, n, &[], 0, false, Refine::Off)
+}
+
 /// [`implicit_solid`] の本体。`all_blocks` なら区間演算を使わず、全部のブロックを「ある」にする（テストで比べるため）
 fn implicit_solid_with(
     prog: &Program,
@@ -2264,6 +2312,8 @@ fn implicit_solid_with(
     // 表示範囲の外側に1マスずつ広げて計算する。Surface Nets 法は範囲の端で曲面が
     // ギザギザに途切れるので、少しはみ出して作っておき、端は描画側で真っ直ぐ切り落とす。
     let t_start = crate::timing::now_ms();
+    // 極・値が飛ぶ所にだけ面を張る（[`implicit_jumps`]）。定義域の縁・接する所・段差の枝・極に張り付く面は扱わない
+    let jumps_only = JUMPS_ONLY.with(|j| j.get());
     let n = n.max(2);
     let mut dom = dom;
     for ax in 0..3 {
@@ -2321,7 +2371,7 @@ fn implicit_solid_with(
     let idx = |i: usize, j: usize, k: usize| i + m * (j + m * k);
     // 1'''. 定義されない格子点のうち、軸の向きの隣に定義される点があるものを、縁での値で埋める（[`extend_undefined`]）。
     //       こうすると、定義域の縁をまたぐセルにも頂点が置かれ、面が縁の少し外まで延びる（外にはみ出た所は 4' で切り落とす）
-    let ext = if nan_pts.is_empty() { Extended::default() } else { extend_undefined(prog, &combos, &mut field, dom, n, &nan_pts) };
+    let ext = if nan_pts.is_empty() || jumps_only { Extended::default() } else { extend_undefined(prog, &combos, &mut field, dom, n, &nan_pts) };
     let field = field;
     let filled = |p: usize| !ext.filled.is_empty() && ext.filled.contains(&p);
     let cell = |i: usize, j: usize, k: usize| i + n * (j + n * k);
@@ -2381,7 +2431,7 @@ fn implicit_solid_with(
                                 }
                                 sign_edges.push(SignEdge { p0: pt(q), p1: pt(q1), f0: f0 as f64, f1: f1 as f64 });
                                 sign_ids.push(3 * idx(i, j, k) + a);
-                            } else if ranges.is_empty() && q[a] >= 1 && q[a] + 2 <= n {
+                            } else if ranges.is_empty() && !jumps_only && q[a] >= 1 && q[a] + 2 <= n {
                                 let v = [buf[l - st], f0, f1, buf[l + 2 * st]];
                                 let around = || same_sign_around(|r| buf[view.at(r)], m, q, a);
                                 if let Some((s, outer)) = touch_candidate(v, around) {
@@ -2394,11 +2444,17 @@ fn implicit_solid_with(
             }
         });
     }
-    let not_zero: crate::adaptive::HashSet<usize> = {
+    // 零点ではない辺と、その飛ぶ所の位置（飛ぶ所の位置は、極・値が飛ぶ所にだけ面を張るときだけ使う）
+    let (not_zero, jump_t): (crate::adaptive::HashSet<usize>, crate::adaptive::HashMap<usize, f32>) = {
         let mut sc = FieldScratch::default();
-        let flags = false_crossings(&mut |xyz| field_values_with(prog, &combos, xyz, &mut sc).to_vec(), &sign_edges);
-        sign_ids.into_iter().zip(flags).filter(|&(_, bad)| bad).map(|(id, _)| id).collect()
+        let ts = jump_positions(&mut |xyz| field_values_with(prog, &combos, xyz, &mut sc).to_vec(), &sign_edges);
+        let jumps: Vec<(usize, f64)> = sign_ids.into_iter().zip(ts).filter_map(|(id, t)| t.map(|(t, _)| (id, t))).collect();
+        let t_map = if jumps_only { jumps.iter().map(|&(id, t)| (id, t as f32)).collect() } else { Default::default() };
+        (jumps.into_iter().map(|(id, _)| id).collect(), t_map)
     };
+    if jumps_only && not_zero.is_empty() {
+        return Mesh::default();
+    }
     let touch = if ranges.is_empty() { touch_search(prog, touch_cands, dom, n) } else { Default::default() };
     // 接するだけの辺を囲むセルに印を付ける。印の無いセル・辺は、接する所を調べずに済ませる
     // （1つでも接する所があると全部のセルが遅い道を通る、ということにならないように）
@@ -2449,6 +2505,10 @@ fn implicit_solid_with(
             return None;
         }
         if (f0 < 0.0) != (f1 < 0.0) {
+            if jumps_only {
+                // 飛ぶ所にだけ交わる点を置く（本当の零点の辺は、ふつうの陰関数の面で描く）
+                return jump_t.get(&(3 * idx(p[0], p[1], p[2]) + a)).map(|&t| (t as f64, Some(f0 < 0.0)));
+            }
             if !not_zero.is_empty() && not_zero.contains(&(3 * idx(p[0], p[1], p[2]) + a)) {
                 return None; // F が飛ぶだけで、0 になる点は無い
             }
@@ -2676,7 +2736,8 @@ fn implicit_solid_with(
     }
     // 4'''. 三角形が多すぎる（面が詰まりすぎて描ききれない）ときは、F の格子を間引いた版を本体にする（画面が固まらないように）
     let mut coarse = None;
-    if mesh.indices.len() / 3 > MAX_IMPLICIT_TRIANGLES {
+    // 粗い版は零点の辺で作るので、極・値が飛ぶ所だけの面には使えない
+    if mesh.indices.len() / 3 > MAX_IMPLICIT_TRIANGLES && !jumps_only {
         let mut sc = FieldScratch::default();
         let mut eval = |xyz: [&[f64]; 3]| field_values_with(prog, &combos, xyz, &mut sc).to_vec();
         for k in [2, 4] {
@@ -2744,7 +2805,7 @@ fn implicit_solid_with(
         }
     }
     // 粗い版（視点を動かしている間に描く）: F の格子を間引いて作り直す
-    if let Some(k) = lod_stride(mesh.indices.len() / 3) {
+    if let Some(k) = lod_stride(mesh.indices.len() / 3).filter(|_| !jumps_only) {
         let mut sc = FieldScratch::default();
         let mut eval = |xyz: [&[f64]; 3]| field_values_with(prog, &combos, xyz, &mut sc).to_vec();
         let lod = coarse_nets(&field, dom, n, k, &not_zero, &mut eval);
@@ -6213,9 +6274,17 @@ struct SignEdge {
 ///
 /// 計算は、全部の辺をまとめて行う
 fn false_crossings(eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>, edges: &[SignEdge]) -> Vec<bool> {
+    jump_positions(eval, edges).into_iter().map(|t| t.is_some()).collect()
+}
+
+/// [`false_crossings`] の、「零点ではない」辺の飛ぶ所も返すもの。零点の辺は None。
+/// 飛ぶ所は (位置 t（0〜1。始点から終点へ）, 極か)。位置は二分で狭めた区間（最後まで縮まなかった辺は幅 2⁻²⁴）の中点、
+/// 途中で値が有限でなくなった辺はその点。極は、値が有限でなくなったか、狭めた区間の両端の |F| が初めの 100 倍より大きくなった辺
+/// （値が飛ぶだけの段差では、両端の値は変わらない）
+fn jump_positions(eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>, edges: &[SignEdge]) -> Vec<Option<(f64, bool)>> {
     const ROUNDS: usize = 6;
     const EXTRA_ROUNDS: usize = 18;
-    let mut result = vec![false; edges.len()];
+    let mut result = vec![None; edges.len()];
     if edges.is_empty() {
         return result;
     }
@@ -6257,18 +6326,19 @@ fn false_crossings(eval: &mut dyn FnMut([&[f64]; 3]) -> Vec<f64>, edges: &[SignE
             .into_iter()
             .zip(v)
             .filter_map(|((k, ta, tb, fa, fb), fm)| {
+                let t = 0.5 * (ta + tb);
                 if !fm.is_finite() {
-                    result[k] = true;
+                    result[k] = Some((t, true));
                     return None;
                 }
-                let t = 0.5 * (ta + tb);
                 Some(if (fm < 0.0) != (fa < 0.0) { (k, ta, t, fa, fm) } else { (k, t, tb, fm, fb) })
             })
             .collect();
     }
-    for (k, _, _, fa, fb) in rest {
+    for (k, ta, tb, fa, fb) in rest {
         if !shrunk(k, fa, fb) {
-            result[k] = true;
+            let pole = fa.abs() + fb.abs() > 100.0 * (edges[k].f0.abs() + edges[k].f1.abs());
+            result[k] = Some((0.5 * (ta + tb), pole));
         }
     }
     result
@@ -6793,6 +6863,56 @@ impl Field {
         merge(parts, false)
     }
 
+    /// [`Field::cap_clipped`] の、不等式の領域の格子（`m × m` 点。番号 i + m j、`uv` の向きに並ぶ）での飛ぶ所。
+    /// `g` は中身なら負になる値（厳密な不等式の `g_eps` を足したもの）。定義されない格子点の値は、すぐ脇（1 マスの 10⁻³）の値に置き換える。
+    /// 戻り値は、符号の変わる辺（横・縦と、マスを三角形に分ける対角線）のうち零点ではないものの、(小さい番号, 大きい番号) → 位置
+    fn cap_jumps(
+        &self,
+        g: &mut [f64],
+        cols: &[Vec<f64>; 3],
+        uv: [usize; 2],
+        dom: Domain,
+        n: usize,
+        g_eps: f64,
+    ) -> crate::adaptive::HashMap<(usize, usize), f64> {
+        let m = n + 1;
+        let neg = self.negative;
+        let mut eval = |xyz: [&[f64]; 3]| -> Vec<f64> {
+            self.values([xyz[0].to_vec(), xyz[1].to_vec(), xyz[2].to_vec()]).into_iter().map(|v| if neg { v } else { -v } + g_eps).collect()
+        };
+        let bad: Vec<usize> = (0..g.len()).filter(|&k| !g[k].is_finite()).collect();
+        if !bad.is_empty() {
+            let mut moved: [Vec<f64>; 3] = Default::default();
+            for &k in &bad {
+                for (x, c) in moved.iter_mut().enumerate() {
+                    let d = if uv.contains(&x) { 1e-3 * (dom.hi[x] - dom.lo[x]) / n as f64 } else { 0.0 };
+                    c.push(cols[x][k] + d);
+                }
+            }
+            for (&k, v) in bad.iter().zip(eval([&moved[0], &moved[1], &moved[2]])) {
+                if v.is_finite() {
+                    g[k] = v;
+                }
+            }
+        }
+        let point = |k: usize| [cols[0][k], cols[1][k], cols[2][k]];
+        let mut pairs = Vec::new();
+        let mut edges = Vec::new();
+        for j in 0..m {
+            for i in 0..m {
+                let k = j * m + i;
+                for (ok, q) in [(i + 1 < m, k + 1), (j + 1 < m, k + m), (i + 1 < m && j + 1 < m, k + m + 1)] {
+                    let (f0, f1) = (g[k], if ok { g[q] } else { f64::NAN });
+                    if ok && f0.is_finite() && f1.is_finite() && f0 != 0.0 && f1 != 0.0 && (f0 < 0.0) != (f1 < 0.0) {
+                        pairs.push((k, q));
+                        edges.push(SignEdge { p0: point(k), p1: point(q), f0, f1 });
+                    }
+                }
+            }
+        }
+        pairs.into_iter().zip(jump_positions(&mut eval, &edges)).filter_map(|(e, t)| t.map(|(t, _)| (e, t))).collect()
+    }
+
     /// 平面「`axis` 番目の座標 = `pos`」での切り口（中身の部分）を、`n × n` マスの格子で三角形にする。
     /// 法線は、切り落とした側（`keep_below` なら座標が大きい側）を向く
     pub fn cap(&self, dom: Domain, axis: usize, pos: f64, keep_below: bool, n: usize) -> Mesh {
@@ -6828,12 +6948,18 @@ impl Field {
         let mut g: Vec<f64> = if self.negative { f } else { f.iter().map(|v| -v).collect() };
         // 厳密な不等式 G < 0 は、G ≤ −ε（ε はこの面の格子での |G| の最大の 10⁻⁹ 倍）にする。境目の上を中身に入れない
         let margin = |v: &[f64]| (1e-9 * v.iter().filter(|x| x.is_finite()).fold(0.0f64, |m, x| m.max(x.abs()))).max(1e-300);
+        let g_eps = if self.strict.first() == Some(&true) { margin(&g) } else { 0.0 };
         for (k, vals) in std::iter::once(&mut g).chain(also.iter_mut()).enumerate() {
             if self.strict.get(k) == Some(&true) {
                 let eps = margin(vals);
                 vals.iter_mut().for_each(|x| *x += eps);
             }
         }
+        // 不等式の領域で、G が 0 を通らずに符号を変える辺（極・値が飛ぶ所。境目の面は [`implicit_jumps`]）の、二分で求めた飛ぶ所
+        // （格子点の番号の組 (小, 大) → 小さいほうから測った位置）。直線で補間すると、極をはさむ辺では本当の位置を辺の中点で
+        // 折り返した所になり、境目の面から 1 マスほどずれる。ちょうど極の上にある格子点（値が定義されない）は、すぐ脇の値にする
+        // （そのままでは、その点を含む三角形を描かず、境目の面に沿ってふたが細く欠ける）
+        let jump_t = if self.region { self.cap_jumps(&mut g, &cols, [ua, va], dom, n, g_eps) } else { Default::default() };
 
         let mut mesh = Mesh::default();
         // 各マスを2つの三角形に分け、三角形ごとに中身の部分（g ≤ 0）を切り出す（値は辺の上で直線で補間）。
@@ -6856,7 +6982,10 @@ impl Field {
                             vals.push(at(p));
                         }
                         if (g[p] <= 0.0) != (g[q] <= 0.0) {
-                            let t = g[p] / (g[p] - g[q]);
+                            let t = match jump_t.get(&(p.min(q), p.max(q))) {
+                                Some(&t) => if p < q { t } else { 1.0 - t },
+                                None => g[p] / (g[p] - g[q]),
+                            };
                             let (pp, pq) = (point(p), point(q));
                             poly.push([0, 1, 2].map(|x| pp[x] + (pq[x] - pp[x]) * t));
                             vals.push(also.iter().map(|a| a[p] + (a[q] - a[p]) * t).collect());
@@ -8872,6 +9001,121 @@ fn may_vanish_2d(prog: &Program, p: [f64; 2], r: [f64; 2]) -> bool {
         boxes.push(Interval::point(0.0));
     }
     prog.eval_interval(&boxes).may_contain_zero()
+}
+
+/// 2D 表示の不等式の領域の境目のうち、G が 0 を通らずに符号を変える線（3D の [`implicit_jumps`] と同じ考え方）。
+/// 戻り値は (極の線, 値が飛ぶだけの線)。どちらも線分ごとに 2 点と NaN。極の上では G が定義されないので、極の線は
+/// 領域に入らない境目（点線で描く）。`floor(x) > 1/2` の x = 1 のような段差の線は、G が定義されるので不等式の向きによる。
+///
+/// 格子の辺のうち符号の変わるものを、零点の辺（[`implicit_curve_2d`] と同じく直線で補間）と飛ぶ辺（二分で求めた位置）に分け、
+/// マスごとにふつうの陰関数の曲線と同じ組み合わせ方で結び、飛ぶ辺を含む線分だけを返す。零点の辺どうしの線分は
+/// [`implicit_curve_2d`] が描く（零点の辺と飛ぶ辺を結ぶ線分（G = 0 の線が極にぶつかる所）は、そちらでは描かない）。
+/// 表示範囲の全部で G が定義されていて連続と区間演算で分かる式は、空を返す。格子は 1 マスの 1/100 ほどずらす（[`implicit_jumps`]）
+pub fn jump_curve_2d(prog: &Program, dom: Domain, n: usize) -> (Vec<f32>, Vec<f32>) {
+    use crate::interval::{Dec, Interval};
+    let n = n.max(2);
+    let none = (Vec::new(), Vec::new());
+    let nv = prog.vars().len();
+    if nv == 2 || nv == 3 {
+        let mut boxes = vec![Interval::new(dom.lo[0], dom.hi[0]), Interval::new(dom.lo[1], dom.hi[1])];
+        if nv == 3 {
+            boxes.push(Interval::new(0.0, 0.0));
+        }
+        if prog.eval_interval_dec(&boxes).dec >= Dec::Dac {
+            return none;
+        }
+    }
+    let m = n + 1;
+    let step = [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n as f64);
+    let (dx, dy) = (0.0123 * step[0], 0.0171 * step[1]);
+    let mut xs = Vec::with_capacity(m * m);
+    let mut ys = Vec::with_capacity(m * m);
+    for j in 0..m {
+        for i in 0..m {
+            xs.push(dom.at(0, i as f64, n) + dx);
+            ys.push(dom.at(1, j as f64, n) + dy);
+        }
+    }
+    let two = nv == 2;
+    let mut buf = Vec::new();
+    let mut eval = |[x, y, z]: [&[f64]; 3]| -> Vec<f64> {
+        buf.resize(x.len(), C::new(0.0, 0.0));
+        if two {
+            prog.eval_batch(&[x, y], &mut buf);
+        } else {
+            prog.eval_batch(&[x, y, z], &mut buf);
+        }
+        buf.iter().map(|v| as_real(*v)).collect()
+    };
+    let zs = vec![0.0; m * m];
+    let f = eval([&xs, &ys, &zs]);
+    // 辺の番号は 2 × 小さいほうの格子点 + (縦なら 1)
+    let edge_id = |ka: usize, kb: usize| 2 * ka.min(kb) + (ka.abs_diff(kb) == m) as usize;
+    let mut ids = Vec::new();
+    let mut edges = Vec::new();
+    for k in 0..m * m {
+        let (i, j) = (k % m, k / m);
+        for (dir, k1) in [(0, (i + 1 < m).then_some(k + 1)), (1, (j + 1 < m).then_some(k + m))] {
+            let Some(k1) = k1 else { continue };
+            let (f0, f1) = (f[k], f[k1]);
+            if (f0 < 0.0) != (f1 < 0.0) && f0.is_finite() && f1.is_finite() {
+                edges.push(SignEdge { p0: [xs[k], ys[k], 0.0], p1: [xs[k1], ys[k1], 0.0], f0, f1 });
+                ids.push(2 * k + dir);
+            }
+        }
+    }
+    let jumps: crate::adaptive::HashMap<usize, (f64, bool)> =
+        ids.into_iter().zip(jump_positions(&mut eval, &edges)).filter_map(|(id, j)| j.map(|j| (id, j))).collect();
+    if jumps.is_empty() {
+        return none;
+    }
+    let (mut poles, mut steps) = (Vec::new(), Vec::new());
+    for j in 0..n {
+        for i in 0..n {
+            let ks = [j * m + i, j * m + i + 1, (j + 1) * m + i + 1, (j + 1) * m + i];
+            let v = ks.map(|k| f[k]);
+            if v.iter().any(|x| !x.is_finite()) {
+                continue;
+            }
+            // 符号が変わる辺の上の点と、その辺の飛ぶ所（零点の辺は None）
+            let mut cross: Vec<([f64; 2], Option<bool>)> = Vec::with_capacity(4);
+            for e in 0..4 {
+                let (a, b) = (e, (e + 1) % 4);
+                if (v[a] < 0.0) != (v[b] < 0.0) {
+                    let (ka, kb) = (ks[a], ks[b]);
+                    let (t, pole) = match jumps.get(&edge_id(ka, kb)) {
+                        // 飛ぶ所の位置は、番号の小さい格子点から測ったもの
+                        Some(&(t, pole)) => (if ka < kb { t } else { 1.0 - t }, Some(pole)),
+                        None => (v[a] / (v[a] - v[b]), None),
+                    };
+                    cross.push(([xs[ka] + (xs[kb] - xs[ka]) * t, ys[ka] + (ys[kb] - ys[ka]) * t], pole));
+                }
+            }
+            if cross.iter().all(|c| c.1.is_none()) {
+                continue;
+            }
+            let pairs: Vec<(usize, usize)> = match cross.len() {
+                2 => vec![(0, 1)],
+                4 => {
+                    let center = v.iter().sum::<f64>() / 4.0;
+                    if (center < 0.0) == (v[0] < 0.0) { vec![(0, 1), (2, 3)] } else { vec![(0, 3), (1, 2)] }
+                }
+                _ => vec![],
+            };
+            for (a, b) in pairs {
+                let (pa, pb) = (cross[a], cross[b]);
+                let Some(pole) = (match (pa.1, pb.1) {
+                    (None, None) => None,
+                    (x, y) => Some(x.unwrap_or(false) || y.unwrap_or(false)),
+                }) else {
+                    continue;
+                };
+                let out = if pole { &mut poles } else { &mut steps };
+                out.extend_from_slice(&[pa.0[0] as f32, pa.0[1] as f32, 0.0, pb.0[0] as f32, pb.0[1] as f32, 0.0, f32::NAN, f32::NAN, f32::NAN]);
+            }
+        }
+    }
+    (poles, steps)
 }
 
 fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {

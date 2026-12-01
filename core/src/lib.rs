@@ -3087,19 +3087,30 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 // 厳密な不等式 G < 0 は G ≤ −ε で切る（x > 0.3, x ≤ 0.3 の x = 0.3 の線を残さない。#139）
                 let margins: Vec<f64> = cuts.iter().zip(strict).map(|(g, &s)| if s { strict_margin(g, dom) } else { 0.0 }).collect();
                 for (i, g) in cuts.iter().enumerate() {
-                    let mut line = mesh::implicit_curve_2d(g, dom, res2).positions;
-                    for (j, other) in cuts.iter().enumerate() {
-                        if j != i {
-                            let eps = margins[j];
-                            let mut value = system::values_of(other);
-                            system::clip_segments(&mut line, &mut |p: &[[f64; 3]]| value(p).into_iter().map(|v| v + eps).collect(), 12);
+                    // G_i が 0 を通らずに符号を変える線（極・値が飛ぶ所。(x² + y² − 1)/(x² + y² − 4) > 0 の円 x² + y² = 4）も境目。
+                    // 極の上は G_i が定義されないので、不等式の向きによらず点線（領域に入らない）。値が飛ぶだけの段差は、不等式の向きのまま
+                    let (poles, steps) = mesh::jump_curve_2d(g, dom, res2);
+                    for (mut line, dashed) in [(mesh::implicit_curve_2d(g, dom, res2).positions, strict[i]), (steps, strict[i]), (poles, true)] {
+                        if line.is_empty() {
+                            continue;
                         }
+                        for (j, other) in cuts.iter().enumerate() {
+                            if j != i {
+                                let eps = margins[j];
+                                let mut value = system::values_of(other);
+                                system::clip_segments(&mut line, &mut |p: &[[f64; 3]]| value(p).into_iter().map(|v| v + eps).collect(), 12);
+                            }
+                        }
+                        // 厳密な不等式の境目は、すぐ近くに領域があるときだけ（x² + y² < 0 の原点・y > x², y < x² の放物線は、空集合の境目）
+                        if dashed {
+                            keep_region_edges(&mut line, cuts, strict, dom);
+                        }
+                        let out = if dashed { &mut b.outline.1 } else { &mut b.outline.0 };
+                        if !out.is_empty() && out.last().is_some_and(|v| v.is_finite()) {
+                            out.extend_from_slice(&[f32::NAN; 3]);
+                        }
+                        out.extend(line);
                     }
-                    // 厳密な不等式の境目は、すぐ近くに領域があるときだけ（x² + y² < 0 の原点・y > x², y < x² の放物線は、空集合の境目）
-                    if strict[i] {
-                        keep_region_edges(&mut line, cuts, strict, dom);
-                    }
-                    if strict[i] { &mut b.outline.1 } else { &mut b.outline.0 }.extend(line);
                 }
             }
             1 => {
