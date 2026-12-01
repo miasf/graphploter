@@ -295,6 +295,46 @@
     sourceInput?.focus()
   }
 
+  // ---- LaTeX ソース欄の変換中（IME）のタップ ----
+  // スマホで変換中（未確定の文字に印が付いている間）に別の場所をタップしてカーソルを動かしても、
+  // 変換は元の場所で続き、次に打った文字が元の場所に入ってしまう（iOS など）。
+  // そこで、変換中に未確定の文字の外をタップしたら、いったん入力欄から外れて変換を確定させ、タップした位置にカーソルを置き直す。
+  /** 変換中の未確定の文字の範囲（変換中でなければ null） */
+  let composing: { start: number; length: number } | null = null
+
+  function sourceCompositionStart(e: CompositionEvent) {
+    const ta = e.currentTarget as HTMLTextAreaElement
+    composing = { start: Math.min(ta.selectionStart, ta.selectionEnd), length: e.data?.length ?? 0 }
+  }
+
+  function sourceCompositionUpdate(e: CompositionEvent) {
+    if (composing) composing.length = e.data?.length ?? 0
+  }
+
+  function sourceCompositionEnd() {
+    composing = null
+  }
+
+  /** タップで動いたカーソルが未確定の文字の外なら、変換を確定させてからそこへカーソルを置く（タップの操作の中で呼ぶ。外で focus するとキーボードが出ない） */
+  function sourceTapped(e: MouseEvent) {
+    if (!composing) return
+    const ta = e.currentTarget as HTMLTextAreaElement
+    const { start, length } = composing
+    const [from, to] = [ta.selectionStart, ta.selectionEnd]
+    if (from >= start && to <= start + length) return // 未確定の文字の中のタップ（変換の操作）
+    // 確定すると文字数が変わることがあるので、タップした位置を、未確定の文字の後ろからの距離でも覚えておく
+    const fromEnd = ta.value.length - to
+    const after = from >= start + length
+    composing = null
+    ta.blur() // 外れると、未確定の文字はその場所で確定する
+    ta.focus({ preventScroll: true })
+    const end = after ? Math.max(0, ta.value.length - fromEnd) : to
+    const begin = after ? Math.max(0, end - (to - from)) : from
+    ta.setSelectionRange(begin, end)
+    // 確定した文字を知らせる（compositionend の後の input が来ないブラウザもある）
+    editSource(ta.value)
+  }
+
   function editSource(text: string) {
     const latex = normalizeExternalLatex(text, 'plain')
     sourceEdit = { text, latex }
@@ -669,6 +709,10 @@
         autocomplete="off"
         value={source}
         oninput={(e) => editSource(e.currentTarget.value)}
+        oncompositionstart={sourceCompositionStart}
+        oncompositionupdate={sourceCompositionUpdate}
+        oncompositionend={sourceCompositionEnd}
+        onclick={sourceTapped}
       ></textarea>
       <div class="source-preview">
         <div class="hint">数式プレビュー</div>
