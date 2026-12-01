@@ -43,8 +43,12 @@ pub struct CircuitLine {
     pub vars: Vec<String>,
     /// 真の組（最小項の番号。ドントケアは除く）
     pub on: Vec<u16>,
-    /// ドントケアの組
+    /// ドントケアの組（`d(…)` と、条件を満たさない組）
     pub dc: Vec<u16>,
+    /// 後ろに書いた条件の数（入力の制約）
+    pub conditions: usize,
+    /// 連立のブール方程式の行（`on` は全部の方程式を満たす組）
+    pub system: bool,
 }
 
 /// `@boolean(…)` の中身（包まれていなければ None）
@@ -316,50 +320,42 @@ fn eval(f: &BExpr, vars: &[String], m: u16) -> Result<bool, String> {
     })
 }
 
-/// 回路の記法の行を読む（中身。`@boolean(…)` は外してある）
-pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
-    let toks = tokenize(inner).map_err(|x| x.message)?;
-    // 左辺 `F(A, B, C) =`・`F =`
-    let eq = toks.iter().position(|t| t.tok == Tok::Rel(Rel::Eq));
-    let (name, header, body) = match eq {
-        Some(k) => {
-            let lhs = &toks[..k];
-            let name = match lhs.first().map(|t| &t.tok) {
-                Some(Tok::Var(v)) => v.clone(),
-                _ => return e("左辺は F や F(A, B, C) の形で書いてください"),
-            };
-            let mut vars = Vec::new();
-            if lhs.len() > 1 {
-                if lhs[1].tok != Tok::LParen || lhs.last().map(|t| &t.tok) != Some(&Tok::RParen) {
-                    return e("左辺は F や F(A, B, C) の形で書いてください");
-                }
-                for (j, t) in lhs[2..lhs.len() - 1].iter().enumerate() {
-                    match (&t.tok, j % 2) {
-                        (Tok::Var(v), 0) if !vars.contains(v) => vars.push(v.clone()),
-                        (Tok::Comma, 1) => {}
-                        _ => return e("左辺の変数は F(A, B, C) のようにカンマで区切り、同じ名前を 2 回書かないでください"),
-                    }
-                }
-                if vars.is_empty() {
-                    return e("左辺の括弧の中に変数を書いてください");
-                }
+/// 字句の並びを、括弧の外のカンマで分ける（それぞれ最後に Eof を付ける）
+fn split_top(toks: &[Token]) -> Vec<Vec<Token>> {
+    let eof = toks.last().cloned().unwrap_or(Token { tok: Tok::Eof, pos: 0 });
+    let mut parts = vec![Vec::new()];
+    let mut depth = 0i32;
+    for t in toks {
+        match t.tok {
+            Tok::Eof => break,
+            Tok::LParen | Tok::LBracket => depth += 1,
+            Tok::RParen | Tok::RBracket => depth -= 1,
+            Tok::Comma if depth == 0 => {
+                parts.push(Vec::new());
+                continue;
             }
-            let body: Vec<Token> = toks[k + 1..].to_vec();
-            if body.iter().any(|t| t.tok == Tok::Rel(Rel::Eq)) {
-                return e("= は 1 つだけ書いてください");
-            }
-            (Some(name), (!vars.is_empty()).then_some(vars), body)
+            _ => {}
         }
-        None => (None, None, toks),
-    };
-    if body.iter().any(|t| matches!(t.tok, Tok::Rel(_))) {
+        if let Some(last) = parts.last_mut() {
+            last.push(t.clone());
+        }
+    }
+    for p in &mut parts {
+        p.push(eof.clone());
+    }
+    parts
+}
+
+/// 式を 1 つ読む（字句の並びの最後は Eof）
+fn parse_expr(toks: Vec<Token>) -> Result<BExpr, String> {
+    if toks.iter().any(|t| matches!(t.tok, Tok::Rel(_))) {
         return e("論理回路の記法では不等号は使えません");
     }
-    let mut p = P { toks: body, i: 0 };
+    let mut p = P { toks, i: 0 };
     if *p.peek() == Tok::Eof {
         return e("式が空です");
     }
-    let mut f = p.iff()?;
+    let f = p.iff()?;
     if *p.peek() != Tok::Eof {
         return e(if *p.peek() == Tok::RParen {
             "閉じ括弧 ) が多すぎます"
@@ -367,6 +363,99 @@ pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
             "論理回路の記法では使えない記号があります（使えるのは +・積・上線・'・⊕・⊙・0・1・括弧）"
         });
     }
+    Ok(f)
+}
+
+/// 条件・方程式 `式 = 式`（`=` が無ければ `式 = 1`）を、成り立つとき真の式にする
+fn parse_condition(toks: Vec<Token>) -> Result<BExpr, String> {
+    let eqs: Vec<usize> = toks.iter().enumerate().filter(|(_, t)| t.tok == Tok::Rel(Rel::Eq)).map(|(k, _)| k).collect();
+    match eqs.as_slice() {
+        [] => parse_expr(toks),
+        [k] => {
+            let eof = toks.last().cloned().unwrap_or(Token { tok: Tok::Eof, pos: 0 });
+            let mut lhs = toks[..*k].to_vec();
+            lhs.push(eof);
+            let l = parse_expr(lhs)?;
+            let r = parse_expr(toks[k + 1..].to_vec())?;
+            Ok(BExpr::Xnor(Box::new(l), Box::new(r)))
+        }
+        _ => e("1 つの条件に = は 1 つだけ書いてください"),
+    }
+}
+
+/// 左辺 `F`・`F(A, B, C)` なら (名前, 変数の並び)。左辺の形でなければ None
+fn header(lhs: &[Token]) -> Result<Option<(String, Option<Vec<String>>)>, String> {
+    let name = match lhs.first().map(|t| &t.tok) {
+        Some(Tok::Var(v)) => v.clone(),
+        _ => return Ok(None),
+    };
+    if lhs.len() == 1 {
+        return Ok(Some((name, None)));
+    }
+    if lhs[1].tok != Tok::LParen || lhs.last().map(|t| &t.tok) != Some(&Tok::RParen) {
+        return Ok(None);
+    }
+    let inner = &lhs[2..lhs.len() - 1];
+    // 変数とカンマだけでなければ、式（`A(B+C) = 1` のような方程式）
+    if !inner.iter().enumerate().all(|(j, t)| matches!((&t.tok, j % 2), (Tok::Var(_), 0) | (Tok::Comma, 1))) {
+        return Ok(None);
+    }
+    let mut vars = Vec::new();
+    for t in inner {
+        if let Tok::Var(v) = &t.tok {
+            if vars.contains(v) {
+                return e("左辺の変数は F(A, B, C) のようにカンマで区切り、同じ名前を 2 回書かないでください");
+            }
+            vars.push(v.clone());
+        }
+    }
+    if vars.is_empty() {
+        return e("左辺の括弧の中に変数を書いてください");
+    }
+    Ok(Some((name, Some(vars))))
+}
+
+/// 回路の記法の行を読む（中身。`@boolean(…)` は外してある）。
+/// - `F(A,B,C) = 式, 条件, …`: 条件（`x + \overline{y} = 1` など）を満たさない入力の組はドントケア（入力の制約・禁止入力）
+/// - `式 = 式, 式 = 式, …`（左辺が関数の名前でない）: 連立のブール方程式。全部を満たす組が真の関数（`system`）
+pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
+    let toks = tokenize(inner).map_err(|x| x.message)?;
+    let mut parts = split_top(&toks).into_iter();
+    let first = parts.next().unwrap_or_default();
+    let rest: Vec<Vec<Token>> = parts.collect();
+    let eq = first.iter().position(|t| t.tok == Tok::Rel(Rel::Eq));
+    if first.iter().filter(|t| t.tok == Tok::Rel(Rel::Eq)).count() > 1 {
+        return e("= は 1 つだけ書いてください（条件はカンマで区切って後ろに書きます）");
+    }
+    // 左辺が関数の名前か（`F = 1` のように右辺が定数だけなら、名前ではなく方程式とみなす）
+    let head = match eq {
+        Some(k) => {
+            let rhs_const = matches!(first[k + 1..].iter().map(|t| &t.tok).collect::<Vec<_>>().as_slice(), [Tok::Num(_), Tok::Eof]);
+            match header(&first[..k])? {
+                Some((n, v)) if !(v.is_none() && rhs_const) => Some((n, v, k)),
+                _ => None,
+            }
+        }
+        None => None,
+    };
+    let system = eq.is_some() && head.is_none();
+    let (name, header_vars, mut f) = match head {
+        Some((n, v, k)) => (Some(n), v, parse_expr(first[k + 1..].to_vec())?),
+        None if system => (None, None, parse_condition(first)?),
+        None => (None, None, parse_expr(first)?),
+    };
+    // 後ろの条件
+    let mut conditions = Vec::new();
+    for part in rest {
+        conditions.push(parse_condition(part)?);
+    }
+    if system {
+        // 連立: 全部の方程式の「かつ」
+        let mut all = vec![f];
+        all.append(&mut conditions);
+        f = if all.len() == 1 { all.pop().unwrap_or(BExpr::Const(true)) } else { BExpr::And(all) };
+    }
+    let header = header_vars;
     // ドントケアを、いちばん外の和・積から取り出す
     let mut dc = Vec::new();
     let mut take = |v: &mut Vec<BExpr>| {
@@ -397,6 +486,7 @@ pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
             }
             let mut v = Vec::new();
             collect_vars(&f, &mut v);
+            conditions.iter().for_each(|c| collect_vars(c, &mut v));
             v.sort();
             v
         }
@@ -413,6 +503,16 @@ pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
         return e(format!("番号 {bad} は変数 {n} 個の範囲（0〜{}）の外です", size - 1));
     }
     check_ranges(&f, size)?;
+    // 条件を満たさない入力の組は起こらないので、ドントケア
+    for m in 0..size as u16 {
+        for c in &conditions {
+            check_ranges(c, size)?;
+            if !eval(c, &vars, m)? {
+                dc.push(m);
+                break;
+            }
+        }
+    }
     dc.sort_unstable();
     dc.dedup();
     let mut on = Vec::new();
@@ -421,7 +521,7 @@ pub fn parse_line(inner: &str) -> Result<CircuitLine, String> {
             on.push(m);
         }
     }
-    Ok(CircuitLine { name, vars, on, dc })
+    Ok(CircuitLine { name, vars, on, dc, conditions: if system { 0 } else { conditions.len() }, system })
 }
 
 fn check_ranges(f: &BExpr, size: u32) -> Result<(), String> {
@@ -504,8 +604,22 @@ pub fn report(source: &str, _params: &Params, work: u64) -> Option<Report> {
     }
     let (latex, engine) = sop_texts(&dnf, &line.vars);
     let mut rep = Report::new(Outcome::Found(super::term::Term::Sym(engine.clone())));
-    // 左辺の名前があれば「F = …」（前に「=」を付けない）
+    // 左辺の名前があれば「F = …」（前に「=」を付けない）。連立の方程式は解の組（8 組まで。多ければ解の条件と組の数）
     match &line.name {
+        _ if line.system => {
+            rep.equation = true;
+            let names: Vec<String> = line.vars.iter().map(|v| name_latex(v)).collect();
+            let tuple = |m: u16| (0..n).map(|k| if m & bit(n, k) != 0 { "1" } else { "0" }).collect::<Vec<_>>().join(",");
+            rep.latex = match line.on.len() {
+                0 => "\\text{解はありません}".into(),
+                c if c <= 8 => format!(
+                    "\\left({}\\right)={}",
+                    names.join(","),
+                    line.on.iter().map(|&m| format!("\\left({}\\right)", tuple(m))).collect::<Vec<_>>().join(",\\ ")
+                ),
+                c => format!("{latex}=1\\ \\text{{（{c} 組）}}"),
+            };
+        }
         Some(name) => {
             rep.latex = format!("{} = {latex}", name_latex(name));
             rep.equation = true;

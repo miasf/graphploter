@@ -513,3 +513,49 @@ fn bl5_hazards() {
         assert!(static_hazards(4, &on, &free.terms).is_empty(), "{on:?}");
     }
 }
+
+// ---- 入力の制約と連立（文書 9 の BL6 の一部） ----
+
+#[test]
+fn constraints_make_dont_cares() {
+    // 教科書の問題: 入力は x, y, z, w。x + ȳ = 1 のとき f = x̄wȳ + yz̄ + x̄z̄。x + ȳ = 1 を満たさない組（x = 0・y = 1）は起こらない
+    let src = "f(x,y,z,w)=conj(x)*w*conj(y)+y*conj(z)+conj(x)*conj(z), x+conj(y)=1";
+    let line = graph_core::exact::bool_notation::parse_line(src).unwrap();
+    assert_eq!(line.vars, names(&["x", "y", "z", "w"]));
+    // x = 0・y = 1 の 4 組（4, 5, 6, 7）がドントケア
+    assert_eq!(line.dc, vec![4, 5, 6, 7]);
+    // 制約の下で: x=0 なら y=0 なので f = w + z̄、x=1 なら f = yz̄ → 最小積和形
+    let r = circuit(src);
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
+    let latex = r.latex.clone();
+    // 答えはドントケアでない組で元の式と同じ
+    let eng = r.engine.clone();
+    let again = graph_core::exact::bool_notation::parse_line(&format!("Z(x,y,z,w)={eng}")).unwrap();
+    for m in 0..16u16 {
+        if !line.dc.contains(&m) {
+            assert_eq!(again.on.contains(&m), line.on.contains(&m), "{m}: {latex}");
+        }
+    }
+    assert_eq!(latex, "f = \\overline{x}\\,\\overline{z}+\\overline{x}w+y\\overline{z}");
+    // = が無い条件は「= 1」
+    let line2 = graph_core::exact::bool_notation::parse_line("f(x,y)=x+y, x+conj(y)").unwrap();
+    assert_eq!(line2.dc, vec![1]);
+    // 条件が 2 つ
+    let line3 = graph_core::exact::bool_notation::parse_line("F(A,B,C)=A+B+C, A=1, B*C=0").unwrap();
+    assert_eq!(line3.dc, vec![0, 1, 2, 3, 7]);
+}
+
+#[test]
+fn boolean_systems() {
+    // 連立: A + B = 1、AB̄ = 0 → B = 1 の組
+    let r = circuit("A+B=1, A*conj(B)=0");
+    assert_eq!(r.latex, "\\left(A,B\\right)=\\left(0,1\\right),\\ \\left(1,1\\right)");
+    // 解なし
+    assert_eq!(circuit("A=1, A=0").latex, "\\text{解はありません}");
+    // 多ければ解の条件と組の数
+    let r = circuit("A+B+C+D=1");
+    assert_eq!(r.latex, "A+B+C+D=1\\ \\text{（15 組）}");
+    // 左辺が関数の名前の行は今までどおり（F = 1 は方程式）
+    assert_eq!(circuit("F=A+B").latex, "F = A+B");
+    assert!(graph_core::exact::bool_notation::parse_line("F=1").unwrap().system);
+}

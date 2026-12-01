@@ -54,6 +54,9 @@ A⊕B⊕C⊕D	\left(A\land B\land C\land \lnot D\right)\lor \left(A\land B\land 
 @boolean(F(A,B,C)=@maxterms(0,1,2))	F = A+BC	-	論理	自作	必須
 @boolean(F(A,B,C)=A conj(B)+conj(A)B+@dontcare(7))	F = A\overline{B}+\overline{A}B	-	論理	自作	必須
 @boolean(F(A,B,C)=AB+BC+CA)	F = AB+AC+BC	-	論理	自作	必須
+@boolean(f(x,y,z,w)=conj(x)*w*conj(y)+y*conj(z)+conj(x)*conj(z),x+conj(y)=1)	f = \overline{x}\,\overline{z}+\overline{x}w+y\overline{z}	-	論理	自作	必須
+@boolean(F(A,B,C)=A+B+C,A=1,B*C=0)	F = 1	-	論理	自作	必須
+@boolean(A+B=1,A*conj(B)=0)	\left(A,B\right)=\left(0,1\right),\ \left(1,1\right)	-	論理	自作	必須
 @boolean(AB+A conj(B))	A	-	論理	自作	必須
 @boolean(conj(A+B))	\overline{A}\,\overline{B}	-	論理	自作	必須
 @boolean(A'B+AB')	A\overline{B}+\overline{A}B	-	論理	自作	必須

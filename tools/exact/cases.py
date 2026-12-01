@@ -550,6 +550,11 @@ for inp, names, on, dc, fname in [
     ("F(A,B,C)=AB+BC+CA", (_A, _B, _C), (3, 5, 6, 7), (), "F"),
 ]:
     circuit_case(inp, names, on, dc, fname)
+# 入力の制約（条件を満たさない組はドントケア）と連立のブール方程式（文書 9 の BL6 の一部）
+_x, _y, _z, _w = symbols("x y z w")
+circuit_case("f(x,y,z,w)=conj(x)*w*conj(y)+y*conj(z)+conj(x)*conj(z),x+conj(y)=1", (_x, _y, _z, _w), (0, 1, 3, 12, 13), (4, 5, 6, 7), "f")
+circuit_case("F(A,B,C)=A+B+C,A=1,B*C=0", (_A, _B, _C), (4, 5, 6), (0, 1, 2, 3, 7), "F")
+CASES.append(("論理", "@boolean(A+B=1,A*conj(B)=0)", r"\left(A,B\right)=\left(0,1\right),\ \left(1,1\right)", "-", "自作", "目標"))
 for inp, problem in [
     ("AB+A conj(B)", _A),
     ("conj(A+B)", _And(_Not(_A), _Not(_B))),
