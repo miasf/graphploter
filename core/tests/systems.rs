@@ -959,3 +959,61 @@ fn tangent_points_from_groebner_basis() {
     let ps = points("x^2 + y^2 + z^2 = 1, (x - 2)^2 + y^2 + z^2 = 1, z = 0", false);
     assert!(ps.len() == 1 && near(ps[0], [1.0, 0.0, 0.0]), "{ps:?}");
 }
+
+// ---- 不等式の領域の、G が 0 を通らずに符号を変える境目（極・値が飛ぶ所） ----
+
+/// 極・値が飛ぶ所も領域の境目になる: 境目の面と表示範囲の端のふたで閉じた立体の体積が合う。
+/// (x² + y² − 1)/(x² + y² − 4) > 0 は x² + y² < 1 と x² + y² > 2² の円柱の外。前は x² + y² = 4 の壁が無かった
+#[test]
+fn region_boundary_through_poles_and_jumps() {
+    use std::f64::consts::PI;
+    let side = 2.0 * R;
+    let cases = [
+        ("(x^2+y^2-1)/(x^2+y^2-4) > 0", side * (side * side - 3.0 * PI)),
+        ("(x^2+y^2-1)/(x^2+y^2-4) ≥ 0", side * (side * side - 3.0 * PI)),
+        ("1/x > 0", side * side * R),
+        ("floor(x) > 0.5", side * side * (R - 1.0)),
+        ("-4 < 1/x < 4", side * side * (side - 0.5)),
+        // 符号の変わらない極（x² + y² = 4）は境目ではない: 3 < x² + y² < 5 の円柱の殻
+        ("1/(x^2+y^2-4)^2 > 1", side * 2.0 * PI),
+        // tan の極 x = ±π/2 と零点 x = 0, ±π: 0 < x < π/2、−π < x < −π/2 と π < x < 5
+        ("tan(x) > 0", side * side * (PI / 2.0 + PI / 2.0 + (R - PI))),
+    ];
+    for (src, want) in cases {
+        let (p, idx) = closed_region(src);
+        let v = volume(&p, &idx);
+        assert!((v / want - 1.0).abs() <= 0.01, "{src}: {v} (正しくは {want})");
+    }
+}
+
+/// 2D 表示: 極の線は、不等式の向きによらず点線（極の上は領域に入らない）。符号の変わらない極には線を引かない
+#[test]
+fn flat_region_outline_at_poles() {
+    let radii = |v: &[f32]| -> Vec<f32> { v.chunks_exact(3).filter(|q| q[0].is_finite()).map(|q| (q[0] * q[0] + q[1] * q[1]).sqrt()).collect() };
+    let len_near = |v: &[f32], r: f32| -> f64 {
+        v.chunks_exact(9)
+            .filter(|s| s[0].is_finite() && s[3].is_finite())
+            .filter(|s| ((((s[0] + s[3]) / 2.0).powi(2) + ((s[1] + s[4]) / 2.0).powi(2)).sqrt() - r).abs() < 0.05)
+            .map(|s| (((s[0] - s[3]).powi(2) + (s[1] - s[4]).powi(2)) as f64).sqrt())
+            .sum()
+    };
+    let tau = 2.0 * std::f64::consts::PI;
+    for (src, solid_r1) in [("(x^2+y^2-1)/(x^2+y^2-4) > 0", false), ("(x^2+y^2-1)/(x^2+y^2-4) ≥ 0", true)] {
+        let mut m = run_flat(src, true);
+        let (solid, dashed) = (m.take_outline(), m.take_outline_dashed());
+        // 半径 2 の円（極）は点線で全周
+        assert!((len_near(&dashed, 2.0) / (2.0 * tau) - 1.0).abs() <= 0.01, "{src}: {}", len_near(&dashed, 2.0));
+        // 半径 1 の円（零点）は不等式の向きのまま
+        let r1 = if solid_r1 { &solid } else { &dashed };
+        assert!((len_near(r1, 1.0) / tau - 1.0).abs() <= 0.01, "{src}: {}", len_near(r1, 1.0));
+        assert!(radii(&solid).iter().chain(&radii(&dashed)).all(|r| (r - 1.0).abs() < 0.02 || (r - 2.0).abs() < 0.02), "{src}");
+    }
+    let mut m = run_flat("1/(x^2+y^2-4)^2 > 1", true);
+    let dashed = m.take_outline_dashed();
+    assert!(m.take_outline().is_empty());
+    assert!(radii(&dashed).iter().all(|r| (r - 3f32.sqrt()).abs() < 0.02 || (r - 5f32.sqrt()).abs() < 0.02));
+    // 値が飛ぶだけの段差は、不等式の向きのまま（floor(x) ≥ 1 の x = 1 は実線）
+    let mut m = run_flat("floor(x) ≥ 1", true);
+    let solid = m.take_outline();
+    assert!(!solid.is_empty() && solid.chunks_exact(3).filter(|q| q[0].is_finite()).all(|q| (q[0] - 1.0).abs() < 1e-3));
+}

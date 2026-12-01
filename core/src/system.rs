@@ -981,6 +981,41 @@ fn shift_inward(g: &Program, pts: &[[f64; 3]], h: f64) -> Vec<[f64; 3]> {
         .collect()
 }
 
+/// G_i が飛ぶ所の面（[`mesh::implicit_jumps`]）の三角形のうち、重心を G_i < 0 の側（三角形の法線の逆。法線は G_i の増える側を向く）へ
+/// 10⁻³ マスずらした点で、ほかの G_j が正のものを消す。ほかの不等式も同じ所で飛ぶとき（−4 < 1/x < 4 の x = 0）は、
+/// 飛ぶ所の上の頂点の値は丸めでどちらの側の値にもなるので、頂点の値で切り取る前に、中身の側で決める
+fn drop_jump_outside(m: &mut Mesh, cuts: &[Program], i: usize, h: f64) {
+    if cuts.len() < 2 {
+        return;
+    }
+    let p = &m.positions;
+    let at = |k: u32| [0, 1, 2].map(|c| p[k as usize * 3 + c] as f64);
+    let pts: Vec<[f64; 3]> = m
+        .indices
+        .chunks_exact(3)
+        .map(|t| {
+            let [a, b, c] = [at(t[0]), at(t[1]), at(t[2])];
+            let (u, v) = ([0, 1, 2].map(|x| b[x] - a[x]), [0, 1, 2].map(|x| c[x] - a[x]));
+            let nrm = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            let len = (nrm[0] * nrm[0] + nrm[1] * nrm[1] + nrm[2] * nrm[2]).sqrt();
+            let s = if len > 0.0 { 1e-3 * h / len } else { 0.0 };
+            [0, 1, 2].map(|x| (a[x] + b[x] + c[x]) / 3.0 - s * nrm[x])
+        })
+        .collect();
+    let mut out = vec![false; pts.len()];
+    for (j, other) in cuts.iter().enumerate() {
+        if j != i {
+            for (o, v) in out.iter_mut().zip(values_at(other, &cols_of(&pts))) {
+                *o |= v > 0.0;
+            }
+        }
+    }
+    if out.iter().any(|&b| b) {
+        m.indices = m.indices.chunks_exact(3).enumerate().filter(|(k, _)| !out[*k]).flat_map(|(_, t)| t.iter().copied()).collect();
+        m.lod.clear();
+    }
+}
+
 /// 面 G_i = 0 の三角形のうち、重心（を中身の側へ少しずらした点）がほかの G_j > 0 の側に 10⁻² マスより離れているものを消す
 fn drop_outside(m: &mut Mesh, g: &Program, cuts: &[Program], i: usize, h: f64) {
     if let Some(l) = m.lod_mesh.as_deref_mut() {
@@ -1184,6 +1219,20 @@ pub fn region_faces(cuts: &[Program], faces: &[Vec<(usize, Program)>], dom: Doma
         // ほかの面 G_j = 0（j < i）と重なる所は、その面で描いてあるので消す（重ねると、半透明の濃さが変わる）
         for other in &cuts[..i] {
             drop_on_surface(&mut m, g, other, h);
+        }
+        // G_i が 0 を通らずに符号を変える所（極・値が飛ぶ所）も領域の境目（(x² + y² − 1)/(x² + y² − 4) > 0 の x² + y² = 4）。
+        // G_i = 0 の面には入らないので別に作り、ほかの G_j > 0 の側を切り取って足す。面の上へ寄せたり、勾配の向きへずらしたりする
+        // 上の切り取りは G_i = 0 の面のためのもの（極の近くの勾配は当てにならない）なので、三角形の中身の側の点で消してから
+        // （[`drop_jump_outside`]）、頂点の値で切る
+        let mut jumps = mesh::implicit_jumps(g, dom, n);
+        if !jumps.indices.is_empty() {
+            drop_jump_outside(&mut jumps, cuts, i, h);
+            for (j, other) in cuts.iter().enumerate() {
+                if j != i {
+                    trim_mesh(&mut jumps, &mut values_of(other), 8);
+                }
+            }
+            m = mesh::merge(vec![m, jumps], false);
         }
         lods.push(m.lod_mesh.take());
         parts.push(m);
