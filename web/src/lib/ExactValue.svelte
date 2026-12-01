@@ -10,6 +10,7 @@
   import { formatApprox } from './valueText'
   import LogicPanel from './LogicPanel.svelte'
   import MultiOutputPanel from './MultiOutputPanel.svelte'
+  import FsmPanel from './FsmPanel.svelte'
 
   let { exact, onAddRow }: { exact: ExactState; onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void } = $props()
 
@@ -29,6 +30,7 @@
   let logicOpen = $state(false)
   const logic = $derived(exact.kind === 'found' ? exact.logic : undefined)
   const multi = $derived(exact.kind === 'found' ? exact.multi : undefined)
+  const fsm = $derived(exact.kind === 'found' ? exact.fsm : undefined)
   function cycle() {
     const max = exact.kind === 'found' && exact.digits ? 2 : 1
     level = level >= max ? 0 : level + 1
@@ -50,9 +52,9 @@
     {#if exact.kind === 'found' && exact.addable && onAddRow}
       <button type="button" class="add-row" onclick={() => onAddRow?.(exact.inputLatex)}>行に追加</button>
     {/if}
-    {#if logic || multi}
+    {#if logic || multi || fsm}
       <button type="button" class="add-row" aria-expanded={logicOpen} onclick={() => (logicOpen = !logicOpen)}>
-        {logicOpen ? '閉じる' : '詳しく（標準形・真理値表）'}
+        {logicOpen ? '閉じる' : fsm ? '詳しく（状態遷移表・状態図・設計）' : '詳しく（標準形・真理値表）'}
       </button>
     {/if}
   </div>
@@ -60,6 +62,8 @@
     <LogicPanel report={logic} {onAddRow} />
   {:else if multi && logicOpen}
     <MultiOutputPanel report={multi} />
+  {:else if fsm && logicOpen}
+    <FsmPanel report={fsm} />
   {/if}
 {:else if exact.kind === 'notExist'}
   <p class="exact not-exist" aria-live="polite">存在しません{exact.reason ? `（${exact.reason}）` : ''}</p>

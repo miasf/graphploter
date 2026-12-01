@@ -369,6 +369,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "factor" | "expand" | "apart" => OpKind::Func,
         // 論理回路の記法（文書 9 の BL1）: 行を包む @boolean(…) と、最小項・最大項・ドントケアの番号 @minterms(1, 3)・@maxterms・@dontcare
         "boolean" | "minterms" | "maxterms" | "dontcare" => OpKind::Func,
+        // 順序回路の状態遷移表 @fsm ⟦…⟧（文書 9 の SQ0。中身は exact::sequential が文字のまま読む）
+        "fsm" => OpKind::Func,
         // 停留点 @crit f（1 行にそれだけ。equation.rs が行ごと読む）
         "crit" | "cobweb" | "orbit" | "orbitpoints" | "recurrence" | "bifurcation" => OpKind::Func,
         // 点での値 @at(式, x, a, y, b, …)

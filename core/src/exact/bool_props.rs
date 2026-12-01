@@ -39,7 +39,7 @@ pub fn anf_texts(monos: &[u16], vars: &[String]) -> ((String, String), (String, 
     if monos.is_empty() {
         return (("\\bot".into(), "⊥".into()), ("0".into(), "0".into()));
     }
-    let long = vars.iter().any(|v| v.chars().count() > 1);
+    let long = super::boolean::needs_dot(vars);
     let (mut lt, mut lg, mut ct, mut cg) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     for &t in monos {
         let ks: Vec<usize> = (0..n).filter(|&k| t & bit(n, k) != 0).collect();

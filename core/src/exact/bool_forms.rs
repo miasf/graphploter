@@ -141,7 +141,7 @@ fn overlined(e: &Ex) -> bool {
 
 /// (LaTeX, エンジンの文字列)
 pub fn render(e: &Ex, vars: &[String], nt: Notation) -> (String, String) {
-    let long = vars.iter().any(|v| v.chars().count() > 1);
+    let long = super::boolean::needs_dot(vars);
     render_in(e, vars, nt, long, false)
 }
 

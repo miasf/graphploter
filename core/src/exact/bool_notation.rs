@@ -636,7 +636,7 @@ pub fn sop_texts(d: &Dnf, vars: &[String]) -> (String, String) {
     if d.terms.is_empty() {
         return ("0".into(), "0".into());
     }
-    let long = vars.iter().any(|v| v.chars().count() > 1);
+    let long = super::boolean::needs_dot(vars);
     let mut tex = Vec::new();
     let mut eng = Vec::new();
     for t in &d.terms {

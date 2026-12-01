@@ -984,7 +984,7 @@ class Converter {
           return
         }
         // 論理回路の記法の最小項・最大項・ドントケアの番号（文書 9 の BL1。booleanLatex が作る）
-        if (name === 'operatorname' && ['minterms', 'maxterms', 'dontcare'].includes(s)) {
+        if (name === 'operatorname' && ['minterms', 'maxterms', 'dontcare', 'fsm'].includes(s)) {
           this.out += ` @${s} `
           return
         }

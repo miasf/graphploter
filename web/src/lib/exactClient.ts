@@ -4,7 +4,7 @@
 // - 結果を覚える（同じ式・同じ定義・同じスライダーの値なら計算し直さない。200 個まで）
 
 import ExactWorker from './exact.worker.ts?worker'
-import type { ExactJob, ExactReply, ExactState, LogicReport, MultiReport, TruthTable } from './types'
+import type { ExactJob, ExactReply, ExactState, FsmReport, LogicReport, MultiReport, TruthTable } from './types'
 
 /** エンジンの中の仕事の量の上限（ふつうの PC の WASM で約 2 秒。計画の D7。0 ならエンジンの既定） */
 const BUDGET = 0
@@ -30,6 +30,16 @@ function ensureWorker(): Worker {
     worker.onmessage = (ev: MessageEvent<ExactReply>) => finish(ev.data)
   }
   return worker
+}
+
+/** 順序回路の行の JSON（`{"fsm": true, …}`）を読む。順序回路でなければ undefined */
+export function parseFsm(json: string): FsmReport | undefined {
+  try {
+    const o = JSON.parse(json) as { fsm?: boolean } & FsmReport
+    return o.fsm ? { original: o.original, minimized: o.minimized, classes: o.classes, designs: o.designs } : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** 多出力の行の JSON（`{"multi": true, …}`）を読む。多出力でなければ undefined */
@@ -68,7 +78,9 @@ function toState(r: ExactReply): ExactState {
       // 「F = …」の行（equation）は前に「=」を付けない
       if (r.logic) {
         const multi = parseMulti(r.logic)
-        return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: r.equation || undefined, ...(multi ? { multi } : { logic: parseLogic(r.logic) }) }
+        const fsm = parseFsm(r.logic)
+        const extra = fsm ? { fsm } : multi ? { multi } : { logic: parseLogic(r.logic) }
+        return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: r.equation || undefined, ...extra }
       }
       // 方程式の行の解は「x = …」をそのまま出す（前に「=」を付けない・近似値と「行に追加」は出さない）
       if (r.equation) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: true }

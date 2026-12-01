@@ -650,6 +650,11 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 順序回路の状態遷移表 \operatorname{fsm}（文書 9 の SQ0）: 描く図形は無い。最小化と図は厳密値の道
+    if let Some(body) = crate::exact::sequential::unwrap(source) {
+        crate::expand::set_kind(crate::exact::sequential::kind_label(body)?);
+        return Ok(Plot::Multi(Vec::new()));
+    }
     // 論理回路の記法の行（⚙「ブール代数として読む」。文書 9 の BL1）: 描く図形は無い。答えは厳密値の道
     if let Some(inner) = crate::exact::bool_notation::unwrap(source) {
         let (label, name) = crate::exact::bool_notation::kind_label(inner)?;

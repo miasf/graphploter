@@ -523,3 +523,14 @@ pub fn report(source: &str, _params: &Params, work: u64) -> Option<Report> {
     rep.truth = Some(truth);
     Some(rep)
 }
+
+/// 回路の記法で、並べた積の間に $\cdot$ が要るか（2 文字以上の名前があるとき。`Q1`・`x0` のような「英字 1 つ + 数字」は添字の付いた 1 文字なので要らない）
+pub fn needs_dot(vars: &[String]) -> bool {
+    vars.iter().any(|v| {
+        let mut cs = v.chars();
+        match cs.next() {
+            Some(c) if c.is_alphabetic() => !cs.all(|d| d.is_ascii_digit()),
+            _ => true,
+        }
+    })
+}

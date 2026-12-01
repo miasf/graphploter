@@ -32,6 +32,7 @@ pub mod num;
 pub mod poly;
 pub mod recurrence;
 pub mod roots;
+pub mod sequential;
 pub mod series;
 pub mod solve;
 pub mod term;
@@ -184,6 +185,9 @@ pub fn evaluate(source: &str, params: &Params) -> Report {
 
 /// [`evaluate`] の仕事の量の上限を決めた版
 pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
+    if let Some(rep) = sequential::report(source, params, work_limit) {
+        return rep;
+    }
     if let Some(rep) = bool_notation::report(source, params, work_limit) {
         return rep;
     }

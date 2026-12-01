@@ -419,6 +419,29 @@ export interface LogicReport {
   hazardFree: [string, string, [number, number][]] | null
 }
 
+/** 状態遷移表（文書 9 の SQ0）。入力の無い機械は inputs が [''] */
+export interface FsmTable {
+  states: string[]
+  /** 状態の名前の LaTeX */
+  latex: string[]
+  inputs: string[]
+  moore: boolean
+  /** next[s][i]: 状態 s・入力 i の次の状態 */
+  next: number[][]
+  /** ミーリは out[s][i]、ムーアは out[s][0] */
+  out: string[][]
+}
+
+/** 順序回路の行の「詳しく」の欄（SQ0・SQ1） */
+export interface FsmReport {
+  original: FsmTable
+  minimized: FsmTable
+  /** 最小化した状態ごとの、元の状態の番号 */
+  classes: number[][]
+  /** 割り当て（2 進・グレイ）× フリップフロップ（D・T・JK・SR）の設計。eqs・outs は [名前の LaTeX, 最小積和形の LaTeX, 項] */
+  designs: { ff: string; gray: boolean; bits: number; codes: number[]; vars: string[]; eqs: [string, string, [number, number][]][]; outs: [string, string, [number, number][]][] }[]
+}
+
 /** 多出力の行 `(S, C)` の「詳しく」の欄（文書 9 の BL6） */
 export interface MultiReport {
   /** 変数の LaTeX（先頭がいちばん上の桁） */
@@ -440,7 +463,7 @@ export interface TruthTable {
 /** 行の右下に出す厳密値の状態 */
 export type ExactState =
   | { kind: 'computing' }
-  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport; multi?: MultiReport }
+  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport; multi?: MultiReport; fsm?: FsmReport }
   | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number] }
   | { kind: 'notFound'; reason: string }
   | { kind: 'notExist'; reason: string }
