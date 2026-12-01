@@ -712,7 +712,7 @@ impl Code {
                     Func::Min => map2!(*a, *b, |x: f64, y: f64| if y < x { y } else { x }),
                     Func::Max => map2!(*a, *b, |x: f64, y: f64| if y > x { y } else { x }),
                     Func::Guard => map2!(*a, *b, |v: f64, m: f64| if m >= 0.0 { v } else { f64::NAN }),
-                    Func::Mod => map2!(*a, *b, |x: f64, y: f64| x - y * (x / y).floor()),
+                    Func::Mod => map2!(*a, *b, crate::functions::real_mod),
                     _ => return false,
                 },
                 Op::CallN(Func::Piece, args) => {

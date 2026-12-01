@@ -330,6 +330,18 @@ for a, b in ((12, 18), (2**20, 3**10), (21, 6)):
 for inp, v in [("2^64", 2**64), ("3^40", 3**40), ("2^100", 2**100), ("7^30", 7**30), ("2^64-1", 2**64 - 1),
                ("mod(2^61-1, 1000)", (2**61 - 1) % 1000), ("mod(3^40, 7)", 3**40 % 7), ("mod(10^20+3, 9)", (10**20 + 3) % 9)]:
     add("離散", inp, Integer(v))
+# 離散: 数論と組合せの関数（文書 8 の DM0）。SymPy の関数で答えを作る
+from sympy import isprime as _isprime, mod_inverse as _mod_inverse, totient as _totient
+from sympy.functions.combinatorial.numbers import stirling as _stirling
+for inp, v in [("totient(36)", _totient(36)), ("totient(97)", _totient(97)), ("totient(10^12)", _totient(10**12)),
+               ("totient(2^61-1)", _totient(2**61 - 1)), ("totient(3^20 5^7)", _totient(3**20 * 5**7)),
+               ("modinv(3,7)", _mod_inverse(3, 7)), ("modinv(17,3120)", _mod_inverse(17, 3120)),
+               ("modinv(2^61, 10^18+9)", _mod_inverse(2**61, 10**18 + 9)),
+               ("stirling(5,2)", _stirling(5, 2)), ("stirling(10,3)", _stirling(10, 3)), ("stirling(30,10)", _stirling(30, 10)),
+               ("isprime(97)", int(_isprime(97))), ("isprime(91)", int(_isprime(91))), ("isprime(2^61-1)", int(_isprime(2**61 - 1))),
+               ("isprime(2^67-1)", int(_isprime(2**67 - 1))),
+               ("mod(2^100, 13)", 2**100 % 13), ("mod(7^(10^18), 13)", pow(7, 10**18, 13)), ("mod(-7, 3)", -7 % 3), ("mod(7, -3)", 7 % -3)]:
+    add("離散", inp, Integer(v))
 for inp, v in [("@sum(k,1,100) k^2", 338350), ("@sum(k,1,10) k^3", 3025), ("@sum(k,0,20) 2^k", 2**21 - 1),
                ("@sum(k,1,10) 1/(k(k+1))", Rational(10, 11)), ("@prod(k,1,10) k", 3628800), ("@sum(k,0,10) nCr(10,k)", 1024)]:
     add("離散", inp, S(v))

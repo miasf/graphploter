@@ -32,6 +32,35 @@ fn calls_defined_function(e: &Expr, defs: &crate::expand::Defs) -> bool {
     found.get()
 }
 
+/// 式の「重さ」: 文字（座標・スライダー・束縛された変数）と関数の呼び出し・根号の数。
+/// 簡単にした形を出すのは、これが減ったときだけ（`x^2+2x+1`・`sqrt(x)` のような、もともと簡単な行では出さない）
+fn expr_weight(e: &Expr) -> usize {
+    let n = std::cell::Cell::new(0usize);
+    e.rewrite(&|x| {
+        match x {
+            Expr::Var(_) | Expr::Call(..) | Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } => n.set(n.get() + 1),
+            // 整数でない指数のべき（根号）と、e^x
+            Expr::Bin(crate::parser::BinOp::Pow, b, k) if !matches!(&**k, Expr::Num(v) if v.fract() == 0.0) || matches!(&**b, Expr::Const(crate::parser::Constant::E)) => n.set(n.get() + 1),
+            _ => {}
+        }
+        None
+    });
+    n.get()
+}
+
+fn term_weight(t: &Term) -> usize {
+    match t {
+        Term::Sym(_) => 1,
+        Term::Num(_) | Term::Atom(_) => 0,
+        Term::Fn(_, v) => 1 + v.iter().map(term_weight).sum::<usize>(),
+        Term::Add(v) | Term::Mul(v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().map(term_weight).sum(),
+        Term::Pow(b, e) => {
+            let root = !matches!(&**e, Term::Num(q) if super::num::as_int(q).is_some()) || **b == Term::Atom(super::term::Atom::E);
+            usize::from(root) + term_weight(b) + term_weight(e)
+        }
+    }
+}
+
 /// 式の中の文字
 fn syms(t: &Term, out: &mut Vec<String>) {
     match t {
@@ -125,8 +154,14 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     } else {
         (None, crate::parser::parse_with(source, &names).ok()?)
     };
-    if !calls_defined_function(&body, &defs) {
-        return None;
+    // 定義した関数を使わない式は、正規化で簡単になったときだけ（sin²x + cos²x → 1、sin²(x + x) → sin²2x）
+    let simplify = !calls_defined_function(&body, &defs);
+    if simplify {
+        let mut vs = Vec::new();
+        body.collect_vars(&mut vs);
+        if !vs.iter().any(|v| crate::equation::coord_index(v).is_some() || matches!(v.as_str(), "t" | "u" | "v")) {
+            return None;
+        }
     }
     let (r, used) = super::with_work_limit(work, || -> Result<(Term, bool, bool), Stop> {
         let mut c = super::convert::Converter::new(&defs, params);
@@ -142,7 +177,15 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     // 座標・媒介変数が残らない式（`f(2)`・スライダーだけの `f(a)`）は、数の値の道に任せる。組・行列の値もまだ
     let mut vs = Vec::new();
     syms(&t, &mut vs);
-    if !vs.iter().any(|v| !params.contains_key(v)) || matches!(t, Term::Tuple(_) | Term::List(_) | Term::Matrix(..)) {
+    if matches!(t, Term::Tuple(_) | Term::List(_) | Term::Matrix(..)) {
+        return None;
+    }
+    if simplify {
+        // 簡単になっていなければ出さない（座標が消えて数になったもの（sin²x + cos²x = 1）も出す）
+        if term_weight(&t) >= expr_weight(&body) {
+            return None;
+        }
+    } else if !vs.iter().any(|v| !params.contains_key(v)) {
         return None;
     }
     let mut rep = Report { decimal, work: used, ..Report::new(Outcome::NotFound(String::new())) };
@@ -156,7 +199,7 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     rep.latex = to_latex(&t, &st);
     rep.input_latex = format!("{head_latex}{}", to_latex(&t, &sti));
     rep.engine = format!("{head_latex}{}", to_engine(&t));
-    rep.rules.push("定義した関数に引数を代入し、いくつかの点で今の道と比べた");
+    rep.rules.push(if simplify { "正規化で簡単になった形を、いくつかの点で今の道と比べた" } else { "定義した関数に引数を代入し、いくつかの点で今の道と比べた" });
     rep.outcome = Outcome::Found(t);
     Some(rep)
 }

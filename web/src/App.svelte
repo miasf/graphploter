@@ -1318,7 +1318,9 @@
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
     item.usedDefs = res.usedDefs
-    scheduleExact(item, source, !!res.defName || !!res.param)
+    // 数列の定義の行（漸化式）は、厳密値の道が一般項を出す（文書 8 の DM2）。ほかの定義の行は値を出さない
+    const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
+    scheduleExact(item, source, (!!res.defName && !recurrenceRow) || !!res.param)
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
     // 前の保存データの常微分方程式: 前の規則で解いた初期時刻を欄に入れる（0 なら空欄のまま）。それからは表示範囲によらない（#131）
@@ -4121,7 +4123,7 @@
                 <li>定数: <code>pi</code>, <code>e</code>, <code>i</code>（虚数単位）</li>
                 <li>
                   関数: sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh arcsinh arccosh arctanh exp ln log sqrt abs
-                floor ceil round sign Re Im conj arg、2つの引数: mod min max nCr nPr、階乗: <code>n!</code>
+                floor ceil round sign Re Im conj arg、2つの引数: mod min max nCr nPr、整数の関数: gcd lcm totient（オイラーの φ）modinv（合同式の逆元）stirling（第 2 種スターリング数）isprime（素数なら 1）、階乗: <code>n!</code>
               </li>
               <li>
                 特殊関数（すべて複素数で使えます。数式キーボードの「特殊」タブに全部あり、◀ ▶ でページをめくれます）

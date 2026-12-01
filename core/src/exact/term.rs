@@ -181,6 +181,16 @@ pub fn add(terms: Vec<Term>) -> Term {
             constant += m;
         }
     }
+    // sin²u + cos²u = 1 などの 2 乗の恒等式（identities.rs）。取り出した項を足し直して、もう一度当てる
+    for _ in 0..8 {
+        let mut extra = Vec::new();
+        if !super::identities::pythagorean(&mut map, &mut extra) {
+            break;
+        }
+        for t in extra {
+            push(t, &mut constant, &mut map);
+        }
+    }
     spend(map.len() as u64 + 1);
     let mut out: Vec<Term> = map.into_iter().filter(|(_, c)| !c.is_zero()).map(|(r, c)| with_coeff(c, r)).collect();
     if !constant.is_zero() {
@@ -502,6 +512,9 @@ pub fn pow(b: Term, e: Term) -> Term {
     if b.is_one() {
         return Term::one();
     }
+    if let Some(t) = super::identities::log_ratio_power(&b, &e) {
+        return t;
+    }
     match (&b, &e) {
         (Term::Num(qb), Term::Num(qe)) => return rational_power(qb, qe),
         (Term::Atom(Atom::I), Term::Num(qe)) => {
@@ -635,7 +648,7 @@ pub fn re_im(t: &Term) -> Option<(Term, Term)> {
 }
 
 /// 実数と分かる数（有理数・π・e・正の数の根号・正の数の対数）
-fn is_real_number(t: &Term) -> bool {
+pub(crate) fn is_real_number(t: &Term) -> bool {
     match t {
         Term::Num(_) => true,
         Term::Atom(a) => *a != Atom::I,
@@ -682,6 +695,9 @@ pub fn call(f: Func, args: Vec<Term>) -> Term {
         return t;
     }
     if let Some(t) = super::values::special(f, &args) {
+        return t;
+    }
+    if let Some(t) = super::identities::call_identity(f, &args) {
         return t;
     }
     Term::Fn(f, args)
@@ -749,6 +765,35 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
         }
         Func::Gcd if a.len() == 2 => Some(Term::Num(Rat::from(num::gcd(&int_arg(&a[0])?, &int_arg(&a[1])?)))),
         Func::Lcm if a.len() == 2 => Some(Term::Num(Rat::from(num::lcm(&int_arg(&a[0])?, &int_arg(&a[1])?)))),
+        // 整数の関数（文書 8 の DM0）。引数が整数でなければ計算しない（今の道は NaN）
+        Func::Totient => {
+            let n = int_arg(&one(a)?)?;
+            if n < Int::ONE {
+                return None;
+            }
+            let budget = Budget::new(200_000);
+            num::totient(&n, &budget).ok().map(|v| Term::Num(Rat::from(v)))
+        }
+        Func::ModInv if a.len() == 2 => {
+            let (x, m) = (int_arg(&a[0])?, int_arg(&a[1])?);
+            if m.is_zero() {
+                return None;
+            }
+            num::mod_inverse(&x, &m.abs()).map(|v| Term::Num(Rat::from(v)))
+        }
+        Func::Stirling2 if a.len() == 2 => {
+            let (n, k) = (int_arg(&a[0])?, int_arg(&a[1])?);
+            if n < Int::ZERO || k < Int::ZERO || n > Int::from(2000) {
+                return None;
+            }
+            let (n, k) = (u64::try_from(&n).ok()?, u64::try_from(&k).ok()?);
+            let budget = Budget::new(1_000_000);
+            num::stirling2(n, k, &budget).ok().map(|v| Term::Num(Rat::from(v)))
+        }
+        Func::IsPrime => {
+            let n = int_arg(&one(a)?)?;
+            num::is_prime_certain(&n).map(|p| Term::int(p as i64))
+        }
         Func::Mod if a.len() == 2 => {
             // mod(a, b) = a − b⌊a/b⌋（今の道と同じ: 結果は b と同じ符号）
             let (x, y) = (a[0].as_rat()?, a[1].as_rat()?);

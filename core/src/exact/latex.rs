@@ -135,6 +135,9 @@ fn atom(t: &Term, style: &Style) -> (String, Kind) {
                 if i > 0 && needs_space(&s, p) {
                     s.push(' ');
                 }
+                if i > 0 && p.starts_with(|c: char| c.is_ascii_digit()) {
+                    s.push_str("\\cdot ");
+                }
                 s.push_str(p);
             }
             (s, best)
@@ -491,6 +494,10 @@ fn factors(t: &Term, style: &Style) -> String {
         };
         if needs_space(&s, &p) {
             s.push(' ');
+        }
+        // 数字で始まる因子が後ろに続くときは「·」を入れる（n2^{n} は 2 桁の数と紛れる: n \cdot 2^{n}）
+        if !s.is_empty() && p.starts_with(|c: char| c.is_ascii_digit()) {
+            s.push_str("\\cdot ");
         }
         s.push_str(&p);
     }
