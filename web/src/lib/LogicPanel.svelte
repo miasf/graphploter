@@ -8,7 +8,7 @@
 
   let { report, onAddRow }: { report: LogicReport; onAddRow?: (latex: string, opts: { boolean: boolean }) => void } = $props()
 
-  let tab = $state<'forms' | 'kmap' | 'table'>('forms')
+  let tab = $state<'forms' | 'props' | 'kmap' | 'table'>('forms')
   /** 回路の記法で見せるか（最初は行の記法） */
   let circuit = $state(false)
   let notationTouched = $state(false)
@@ -32,10 +32,11 @@
   <div class="bar">
     <div class="tabs" role="tablist" aria-label="論理式の詳しい情報">
       <button role="tab" class="tab" class:selected={tab === 'forms'} aria-selected={tab === 'forms'} onclick={() => (tab = 'forms')}>標準形</button>
+      <button role="tab" class="tab" class:selected={tab === 'props'} aria-selected={tab === 'props'} onclick={() => (tab = 'props')}>性質・微分</button>
       <button role="tab" class="tab" class:selected={tab === 'kmap'} aria-selected={tab === 'kmap'} onclick={() => (tab = 'kmap')}>カルノー図</button>
       <button role="tab" class="tab" class:selected={tab === 'table'} aria-selected={tab === 'table'} onclick={() => (tab = 'table')}>真理値表</button>
     </div>
-    {#if tab === 'forms'}
+    {#if tab === 'forms' || tab === 'props'}
       <label class="notation">
         <input
           type="checkbox"
@@ -71,6 +72,30 @@
         {/each}
       </dl>
     {/if}
+  {:else if tab === 'props'}
+    <ul class="props">
+      {#each report.props as [name, ok, detail] (name)}
+        <li>
+          <span class="prop-name">{name}</span>
+          {#if name !== '真の組の数'}<span class:yes={ok} class:no={!ok}>{ok ? 'はい' : 'いいえ'}</span>{/if}
+          <span class="note">{detail}</span>
+        </li>
+      {/each}
+    </ul>
+    <h4>ブール微分 ∂F/∂x = F|ₓ₌₁ ⊕ F|ₓ₌₀</h4>
+    <dl class="forms">
+      {#each report.derivs as [v, logic, circ] (v)}
+        <dt>{@html markup(`\\frac{\\partial ${report.name ?? 'F'}}{\\partial ${v}}`)}</dt>
+        <dd><span class="math">{@html markup(circuit ? circ : logic)}</span></dd>
+      {/each}
+    </dl>
+    <h4>シャノン展開 F = x̄·F|ₓ₌₀ + x·F|ₓ₌₁</h4>
+    <dl class="forms">
+      {#each report.shannon as [v, logic, circ] (v)}
+        <dt>{@html markup(v)} で</dt>
+        <dd><span class="math">{@html markup(circuit ? circ : logic)}</span></dd>
+      {/each}
+    </dl>
   {:else if tab === 'kmap'}
     <KarnaughMap vars={report.table.vars} value={valueOf} groups={report.groups} zeros={report.zeros} />
   {:else}
@@ -164,6 +189,35 @@
     color: var(--muted, #777);
   }
   .muted {
+    color: var(--muted, #777);
+  }
+  .props {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  .props li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.5rem;
+    align-items: baseline;
+  }
+  .prop-name {
+    min-width: 7.5em;
+  }
+  h4 {
+    margin: 0.5rem 0 0.2rem;
+    font-size: 0.8rem;
+    font-weight: 600;
+    color: var(--muted, #777);
+  }
+  .yes {
+    font-weight: 600;
+  }
+  .no {
     color: var(--muted, #777);
   }
   .small {

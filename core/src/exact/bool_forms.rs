@@ -275,5 +275,12 @@ pub fn forms(vars: &[String], on: &[u16], dc: &[u16], limit: u64) -> Result<Vec<
     let dual_ex = sop(&dual);
     let dual_ok = |e: &Ex| (0..size as u16).all(|m| dual_dc.binary_search(&m).is_ok() || e.value(n, m) == dual_on.binary_search(&m).is_ok());
     push("双対 Fᵈ（最小積和形）", String::new(), Some(dual_ex), &dual_ok)?;
+    // リード・マラー展開（BL3。ドントケアは 0 として）
+    let monos = super::bool_props::anf(n, on);
+    if !(0..size as u16).all(|m| super::bool_props::anf_value(&monos, m) == on.binary_search(&m).is_ok()) {
+        return Err("リード・マラー展開が元の式と合いません".into());
+    }
+    let (logic, circuit) = super::bool_props::anf_texts(&monos, vars);
+    out.push(Form { name: "リード・マラー展開（XOR の多項式）", note: String::new(), logic, circuit });
     Ok(out)
 }

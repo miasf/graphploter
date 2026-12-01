@@ -409,3 +409,80 @@ fn report_has_logic_json() {
     let r = run("A⇒B");
     assert!(r.logic.expect("JSON").starts_with("{\"circuit\":false,\"name\":null,"));
 }
+
+// ---- 展開・微分・性質（文書 9 の BL3） ----
+
+#[test]
+fn bl3_completion() {
+    use graph_core::exact::bool_props::{anf, anf_texts, properties};
+    // F = AB + C の ∂F/∂A = B C̄
+    assert_eq!(circuit_answer("@diff(A) (AB+C)"), "B\\overline{C}");
+    // 2 回: ∂²(AB+C)/∂A∂B = C̄
+    assert_eq!(circuit_answer("@diff(A) @diff(B) (AB+C)"), "\\overline{C}");
+    // A + B のリード・マラー展開 A ⊕ B ⊕ AB
+    let ab = names(&["A", "B"]);
+    assert_eq!(anf_texts(&anf(2, &[1, 2, 3]), &ab).1 .0, "A\\oplus B\\oplus AB");
+    // 多数決は自己双対で単調、線形でない
+    let abc = names(&["A", "B", "C"]);
+    let p = properties(&abc, &[3, 5, 6, 7]);
+    let get = |name: &str| p.iter().find(|x| x.0 == name).unwrap().1;
+    assert!(get("自己双対") && get("単調") && !get("線形"));
+    // NAND はシェファー関数、AND は 0 を保つので完全でない
+    assert!(properties(&ab, &[0, 1, 2]).iter().any(|x| x.0.starts_with("シェファー") && x.1));
+    let and = properties(&ab, &[3]);
+    assert!(and.iter().any(|x| x.0.starts_with("シェファー") && !x.1) && and.iter().any(|x| x.0 == "0 を保つ" && x.1));
+    // 3 変数の XOR の真の組は 4
+    let xor3 = circuit("A⊕B⊕C");
+    let j = xor3.logic.unwrap();
+    assert!(j.contains("[\"真の組の数\",true,\"4 / 8\"]"), "{j}");
+    // 定義した関数の微分はまだ（誤りにする）
+    assert!(matches!(circuit("@diff(A) F").outcome, Outcome::NotFound(_)));
+}
+
+/// 乱数の 4 変数の関数 300 個で、定義どおりの計算と同じ
+#[test]
+fn bl3_random() {
+    use graph_core::exact::bool_props::{anf, anf_value, derivative, properties, shannon};
+    let vars = names(&["A", "B", "C", "D"]);
+    let mut rng = Rng(0x5eed_1234_abcd_0001);
+    for _ in 0..300 {
+        let on: Vec<u16> = (0..16u16).filter(|_| rng.below(2) == 0).collect();
+        let f = |m: u16| on.contains(&m);
+        // リード・マラー展開
+        let monos = anf(4, &on);
+        assert!((0..16u16).all(|m| anf_value(&monos, m) == f(m)));
+        for k in 0..4 {
+            let b = 1u16 << (3 - k);
+            // 微分
+            let (d, _) = derivative(4, &on, &[], k);
+            assert!((0..16u16).all(|m| d.contains(&m) == (f(m | b) != f(m & !b))));
+            // シャノン展開
+            let e = shannon(4, &on, &[], k, u64::MAX).unwrap();
+            assert!((0..16u16).all(|m| e.value(4, m) == f(m)));
+        }
+        // 性質を全部の組で数え直す
+        let p = properties(&vars, &on);
+        let get = |name: &str| p.iter().find(|x| x.0 == name).unwrap().1;
+        assert_eq!(get("自己双対"), (0..16u16).all(|m| f(m) != f(15 ^ m)));
+        let monotone = (0..16u16).all(|a| (0..16u16).all(|b| a & b != a || !f(a) || f(b)));
+        assert_eq!(get("単調"), monotone);
+        assert_eq!(get("線形"), monos.iter().all(|t| t.count_ones() <= 1));
+        assert_eq!(get("0 を保つ"), !f(0));
+        assert_eq!(get("1 を保つ"), f(15));
+    }
+}
+
+/// シェファー関数は 2 変数では NAND と NOR だけ（16 個の関数を全部調べる）
+#[test]
+fn sheffer_two_variables() {
+    use graph_core::exact::bool_props::properties;
+    let ab = names(&["A", "B"]);
+    let sheffer: Vec<u16> = (0..16u16)
+        .filter(|t| {
+            let on: Vec<u16> = (0..4u16).filter(|m| t >> m & 1 == 1).collect();
+            properties(&ab, &on).iter().any(|x| x.0.starts_with("シェファー") && x.1)
+        })
+        .collect();
+    // NAND = {0,1,2} → 0b0111、NOR = {0} → 0b0001
+    assert_eq!(sheffer, vec![0b0001, 0b0111]);
+}

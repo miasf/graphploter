@@ -406,6 +406,12 @@ export interface LogicReport {
   groups: [number, number][]
   /** ¬F の最小積和形の項（最小和積形の節。0 の囲み） */
   zeros: [number, number][]
+  /** 判定とポストの 5 性質（性質, 成り立つか, 説明・反例）。BL3 */
+  props: [string, boolean, string][]
+  /** 変数ごとのブール微分の最小積和形（変数の LaTeX, 論理記号, 回路の記法） */
+  derivs: [string, string, string][]
+  /** 変数ごとのシャノン展開（同じ形） */
+  shannon: [string, string, string][]
 }
 
 /** 命題論理の式の真理値表（文書 8 の DM3） */

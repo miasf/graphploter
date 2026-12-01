@@ -11,6 +11,7 @@ pub mod algebraic;
 pub mod ball;
 pub mod bool_forms;
 pub mod bool_notation;
+pub mod bool_props;
 pub mod boolean;
 pub mod check;
 pub mod commands;

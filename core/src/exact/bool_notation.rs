@@ -30,6 +30,8 @@ pub enum BExpr {
     Terms { max: bool, list: Vec<u16> },
     /// ドントケア（いちばん外の和・積の項だけ。読んだ後で取り出す）
     DontCare(Vec<u16>),
+    /// ブール微分 $\frac{\partial f}{\partial x} = f|_{x=1} \oplus f|_{x=0}$（BL3）
+    Diff(String, Box<BExpr>),
 }
 
 /// 読んだ行
@@ -221,6 +223,22 @@ impl P {
                 "minterms" => Ok(BExpr::Terms { max: false, list: self.numbers()? }),
                 "maxterms" => Ok(BExpr::Terms { max: true, list: self.numbers()? }),
                 "dontcare" => Ok(BExpr::DontCare(self.numbers()?)),
+                // ブール微分 ∂/∂A（LaTeX の \frac{\partial}{\partial A}(…)。BL3）。中身は直後の項（括弧で囲む）
+                "diff" => {
+                    self.expect(Tok::LParen, "(")?;
+                    let v = match self.next() {
+                        Tok::Var(v) => v,
+                        _ => return e("∂ の下には変数を 1 つ書いてください"),
+                    };
+                    self.expect(Tok::RParen, "閉じ括弧 )")?;
+                    let f = self.unary()?;
+                    if let BExpr::Var(name) = &f {
+                        if *name != v {
+                            return e("定義した関数のブール微分はまだ使えません。式を括弧に入れて書いてください（∂/∂A (AB+C)）");
+                        }
+                    }
+                    Ok(BExpr::Diff(v, Box::new(f)))
+                }
                 _ => e(format!("論理回路の記法では @{name} は使えません")),
             },
             Tok::Eof => e("式が途中で終わっています"),
@@ -237,6 +255,12 @@ fn collect_vars(f: &BExpr, out: &mut Vec<String>) {
             }
         }
         BExpr::Not(a) => collect_vars(a, out),
+        BExpr::Diff(x, a) => {
+            if !out.contains(x) {
+                out.push(x.clone());
+            }
+            collect_vars(a, out);
+        }
         BExpr::And(v) | BExpr::Or(v) => v.iter().for_each(|g| collect_vars(g, out)),
         BExpr::Xor(a, b) | BExpr::Xnor(a, b) | BExpr::Implies(a, b) => {
             collect_vars(a, out);
@@ -249,7 +273,7 @@ fn collect_vars(f: &BExpr, out: &mut Vec<String>) {
 fn uses_terms(f: &BExpr) -> bool {
     match f {
         BExpr::Terms { .. } | BExpr::DontCare(_) => true,
-        BExpr::Not(a) => uses_terms(a),
+        BExpr::Not(a) | BExpr::Diff(_, a) => uses_terms(a),
         BExpr::And(v) | BExpr::Or(v) => v.iter().any(uses_terms),
         BExpr::Xor(a, b) | BExpr::Xnor(a, b) | BExpr::Implies(a, b) => uses_terms(a) || uses_terms(b),
         BExpr::Const(_) | BExpr::Var(_) => false,
@@ -284,6 +308,10 @@ fn eval(f: &BExpr, vars: &[String], m: u16) -> Result<bool, String> {
         BExpr::Xnor(a, b) => eval(a, vars, m)? == eval(b, vars, m)?,
         BExpr::Implies(a, b) => !eval(a, vars, m)? || eval(b, vars, m)?,
         BExpr::Terms { max, list } => list.binary_search(&m).is_ok() != *max,
+        BExpr::Diff(x, a) => {
+            let k = vars.iter().position(|w| w == x).ok_or_else(|| format!("変数 {x} が左辺の変数の並びにありません"))?;
+            eval(a, vars, m | bit(n, k))? != eval(a, vars, m & !bit(n, k))?
+        }
         BExpr::DontCare(_) => return e("ドントケア d(…) は、いちばん外の和（積和の形）か積（和積の形）の項にだけ書けます"),
     })
 }
@@ -402,7 +430,7 @@ fn check_ranges(f: &BExpr, size: u32) -> Result<(), String> {
             Some(bad) => e(format!("番号 {bad} は変数の範囲（0〜{}）の外です", size - 1)),
             None => Ok(()),
         },
-        BExpr::Not(a) => check_ranges(a, size),
+        BExpr::Not(a) | BExpr::Diff(_, a) => check_ranges(a, size),
         BExpr::And(v) | BExpr::Or(v) => v.iter().try_for_each(|g| check_ranges(g, size)),
         BExpr::Xor(a, b) | BExpr::Xnor(a, b) | BExpr::Implies(a, b) => {
             check_ranges(a, size)?;

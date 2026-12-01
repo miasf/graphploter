@@ -5,7 +5,10 @@
 //! { "circuit": bool, "name": "F" | null, "table": "<Truth::encode>",
 //!   "forms": [ { "name": "...", "note": "\\sum m(1,3)", "logic": ["LaTeX", "エンジン"], "circuit": ["LaTeX", "エンジン"] } ],
 //!   "groups": [[bits, mask], …],   // 最小積和形の項（カルノー図の 1 の囲み。BL4）
-//!   "zeros": [[bits, mask], …] }   // ¬F の最小積和形の項（最小和積形の節。0 の囲み）
+//!   "zeros": [[bits, mask], …],    // ¬F の最小積和形の項（最小和積形の節。0 の囲み）
+//!   "props": [["性質", bool, "説明"], …],            // 判定とポストの 5 性質（BL3）
+//!   "derivs": [["変数", "論理記号", "回路"], …],     // ブール微分の最小積和形
+//!   "shannon": [["変数", "論理記号", "回路"], …] }   // シャノン展開
 //! ```
 
 use super::bool_forms::{forms, Form};
@@ -38,6 +41,10 @@ fn form_json(f: &Form) -> String {
     format!("{{\"name\":{},\"note\":{},\"logic\":{},\"circuit\":{}}}", json_str(f.name), json_str(&f.note), pair(&f.logic), pair(&f.circuit))
 }
 
+fn triples(v: &[(String, String, String)]) -> String {
+    format!("[{}]", v.iter().map(|(a, b, c)| format!("[{},{},{}]", json_str(a), json_str(b), json_str(c))).collect::<Vec<_>>().join(","))
+}
+
 fn groups_json(v: &[Implicant]) -> String {
     format!("[{}]", v.iter().map(|t| format!("[{},{}]", t.bits, t.mask)).collect::<Vec<_>>().join(","))
 }
@@ -49,13 +56,18 @@ pub fn encode(name: Option<&str>, truth: &Truth, vars: &[String], on: &[u16], dc
     let off: Vec<u16> = (0..(1u32 << n) as u16).filter(|m| on.binary_search(m).is_err() && dc.binary_search(m).is_err()).collect();
     let groups = minimize_with_dc(n, on, dc, limit).map(|d| d.terms).unwrap_or_default();
     let zeros = minimize_with_dc(n, &off, dc, limit).map(|d| d.terms).unwrap_or_default();
+    let props = super::bool_props::properties(vars, on);
+    let (derivs, expansions) = super::bool_props::derivatives_and_expansions(vars, on, dc, limit);
     format!(
-        "{{\"circuit\":{},\"name\":{},\"table\":{},\"forms\":[{}],\"groups\":{},\"zeros\":{}}}",
+        "{{\"circuit\":{},\"name\":{},\"table\":{},\"forms\":[{}],\"groups\":{},\"zeros\":{},\"props\":[{}],\"derivs\":{},\"shannon\":{}}}",
         truth.circuit,
         name.map_or("null".to_string(), json_str),
         json_str(&truth.encode()),
         list.iter().map(form_json).collect::<Vec<_>>().join(","),
         groups_json(&groups),
-        groups_json(&zeros)
+        groups_json(&zeros),
+        props.iter().map(|(name, ok, detail)| format!("[{},{},{}]", json_str(name), ok, json_str(detail))).collect::<Vec<_>>().join(","),
+        triples(&derivs),
+        triples(&expansions)
     )
 }
