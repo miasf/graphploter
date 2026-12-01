@@ -956,6 +956,27 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     移行のスライダーで元の形（0）から連続に移る。行列の成分のスライダーを動かすと、座標系も動く
     （例: `A = \begin{pmatrix}1 & a\\ 0 & 1\end{pmatrix}` を座標系にして `x^2 + y^2 = 1` を描くと、$a$ で円がせん断される）
   - 大きさが合わない演算は、「2×3 の行列と 2 成分のベクトルは掛けられません」のように、大きさの入ったエラーになる
+- **図形の関数**（作図の言葉で点を定義する。数式キーボードの「行列」タブの最後の段）: 点は組 `(x, y)`・`(x, y, z)` か、`A=(2,0)` のように定義した点の名前。
+  答えは成分の式のままなので、媒介変数 $t$ を含む点にも使える（`P=(\cos t,\sin t)`、`M=\operatorname{mid}(A,P)` の行を作り、`M` と書くと $M$ の軌跡の曲線）
+
+  | 書き方 | 意味 |
+  |---|---|
+  | `\operatorname{mid}(A,B)` | 中点 |
+  | `\operatorname{divide}(A,B,m,n)` | $AB$ を $m : n$ に内分する点 $\frac{nA + mB}{m+n}$（外分は $n$ を負に） |
+  | `\operatorname{centroid}(A,B,C)` | 重心 |
+  | `\operatorname{dist}(A,B)` | 2 点の距離（`\left|A-B\right|` と同じ） |
+  | `\operatorname{foot}(P,A,B)` | $P$ から直線 $AB$ への垂線の足 |
+  | `\operatorname{reflect}(P,A,B)`・`\operatorname{reflect}(P,A)` | 直線 $AB$ についての対称点・点 $A$ についての対称点 |
+  | `\operatorname{rotate}(P,A,\theta)` | $A$ の周りに $\theta$ 回した点（2 次元） |
+  | `\operatorname{meet}(A,B,C,D)` | 直線 $AB$ と $CD$ の交点（2 次元。平行なら点は無い） |
+  | `\operatorname{circumcenter}`・`\operatorname{incenter}`・`\operatorname{orthocenter}`（引数は 3 点） | 外心・内心・垂心（外心は 3 次元でも 3 点の平面の中） |
+  | `\angle APB` | 角 $\angle APB$（`\angle(u,v)` は 2 つのベクトルのなす角） |
+
+  同じ名前の関数を自分で定義していれば、そちらを使う。
+- **条件で決まる軌跡**: 集合の点を名前 1 文字で書くと、その点を表示中の座標の点 $(x, y)$ と読む（条件の中の定義した点が 3 成分なら $(x, y, z)$）。
+  `A=(0,0)`、`B=(3,0)` のもとで `\left\{P\mid\left|P-A\right|=2\left|P-B\right|\right\}` はアポロニウスの円 $(x-4)^2+y^2=4$、
+  `A=(-1,0)`、`B=(1,0)` のもとで `\left\{P\mid\angle APB=\frac{\pi}{2}\right\}` は単位円（$\angle APB = \frac{\pi}{2}$ は内積 $(A-P)\cdot(B-P) = 0$ に直して描く。
+  本当は $P = A, B$ の 2 点を除くが、除く所の表示はまだ無い）。$P$ を点として定義してあれば、今までどおり「定義した点が条件をみたすか」
 - **キーボードの記号と意味**（計画の 3.7。数式キーボードには、計算エンジン用の式に変換できる記号だけを置いている。
   描き方として決まった 1 つの意味が無い記号（$\approx$・$\subset$・$\otimes$・矢印・$\therefore$ など）は外した）
 

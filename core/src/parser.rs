@@ -361,6 +361,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "logbase" => OpKind::Func,
         // ベクトルと行列（計画 M6・M7）
         "det" | "tr" | "inv" | "transpose" | "norm" | "dot" | "cross" | "angle" | "ker" | "im" | "dim" | "rank" | "eig" => OpKind::Func,
+        // 図形の関数（L1。expand/geometry.rs）
+        "mid" | "divide" | "centroid" | "dist" | "foot" | "reflect" | "rotate" | "meet" | "circumcenter" | "incenter" | "orthocenter" => OpKind::Func,
         // 対角化・ジョルダン標準形・グラム・シュミット（1 行にそれだけ。文書 8 の LA1）
         "diagonalize" | "jordan" | "gramschmidt" => OpKind::Func,
         // テイラー多項式 @taylor(f, x, a, n)

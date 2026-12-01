@@ -1353,6 +1353,62 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     compile_formula(&formula, params, space)
 }
 
+/// 条件で決まる軌跡（`docs/plan-locus-complex-integral.md` の L3）: `⦃P ∣ |P − A| = 2|P − B|⦄` の点の名前 P が、
+/// 座標・媒介変数・パラメータ・定義のどれでもなければ、P を表示中の座標の組 (x, y)（条件の中の点が 3 成分なら (x, y, z)）に置き換える。
+/// 角の条件 ∠APB = π/2（`@angle(A, P, B) = π/2`）は、P = A・B で 0/0 にならないように、内積 (A − P)·(B − P) = 0 に直す
+fn named_point_set(f: &crate::parser::Formula, params: &Params) -> crate::parser::Formula {
+    use crate::parser::{Chain, Formula, SetE};
+    let Formula::Set(SetE::Builder { point: Expr::Var(name), cond }) = f else { return f.clone() };
+    let defined = crate::expand::expand(&Expr::Var(name.clone()), params).map_or(true, |e| e != Expr::Var(name.clone()));
+    if coord_index(name).is_some() || is_param_var(name) || params.contains_key(name.as_str()) || defined {
+        return f.clone();
+    }
+    // 条件の中の、定義された点の成分の数（無ければ 2）
+    let mut names = Vec::new();
+    cond.collect_vars(&mut names);
+    let dims = names
+        .iter()
+        .filter(|n| *n != name)
+        .find_map(|n| match crate::expand::expand(&Expr::Var(n.clone()), params) {
+            Ok(Expr::Tuple(items)) if (2..=3).contains(&items.len()) => Some(items.len()),
+            _ => None,
+        })
+        .unwrap_or(2);
+    let coords: Vec<Expr> = ["x", "y", "z"][..dims].iter().map(|c| Expr::Var((*c).into())).collect();
+    let point = Expr::Tuple(coords.clone());
+    let right_angle = |e: &Expr| {
+        Program::compile_with(&crate::expand::expand(e, params).ok()?, &[], params).ok().and_then(|p| {
+            let mut o = [C::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut o);
+            ((o[0].re - std::f64::consts::FRAC_PI_2).abs() < 1e-12 && o[0].im == 0.0).then_some(())
+        })
+    };
+    let angle = |g: &Formula| -> Formula {
+        match g {
+            Formula::Chain(Chain { exprs, rels, pos }) if rels.len() == 1 && rels[0] == Rel::Eq => {
+                let swap = |a: &Expr, b: &Expr| match a {
+                    Expr::Op { op, args } if op == "angle" && args.len() == 3 && right_angle(b).is_some() => {
+                        let sub = |u: &Expr, v: &Expr| Expr::Bin(BinOp::Sub, Box::new(u.clone()), Box::new(v.clone()));
+                        Some(Expr::Op { op: "dot".into(), args: vec![sub(&args[0], &args[1]), sub(&args[2], &args[1])] })
+                    }
+                    _ => None,
+                };
+                match swap(&exprs[0], &exprs[1]).or_else(|| swap(&exprs[1], &exprs[0])) {
+                    Some(d) => Formula::Chain(Chain { exprs: vec![d, Expr::Num(0.0)], rels: rels.clone(), pos: pos.clone() }),
+                    None => g.clone(),
+                }
+            }
+            _ => g.clone(),
+        }
+    };
+    let cond = match &**cond {
+        Formula::And(v) => Formula::And(v.iter().map(angle).collect()),
+        g => angle(g),
+    };
+    let cond = crate::logic::substitute(&cond, &|v: &str| (v == name).then(|| point.clone()));
+    Formula::Set(SetE::Builder { point, cond: Box::new(cond) })
+}
+
 /// 像として描く集合の要素式と条件。座標名だけの組は通常の座標条件として扱う。
 fn image_builder<'a>(f: &'a crate::parser::Formula, params: &Params) -> Option<(&'a Expr, &'a crate::parser::Formula)> {
     use crate::parser::{Formula, SetE};
@@ -1436,6 +1492,7 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let lookup = crate::expand::set_def;
     // ⋃・⋂ の各項にも、通常の集合と同じ次元の扱いを適用する。
     let formula = crate::expand::expand_big(formula, params)?;
+    let formula = named_point_set(&formula, params);
     // 和と集合名を開き、像集合を含むときは枝ごとに描く。
     let mut parts = Vec::new();
     flatten_or(&formula, &mut parts, &mut Vec::new())?;
