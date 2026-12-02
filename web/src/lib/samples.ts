@@ -246,20 +246,22 @@ const FLAT_BOY = ['1.2v', '1.2u', '0']
 /**
  * コーヒーカップ → トーラス（文書 1 の U2。陰関数）。前半（s₁）でカップの中の空洞を埋め、後半（s₂）で本体を取っ手とつながる点 (1.05, 0, 0) へ縮める。
  * 取っ手は全体を通して太く・大きくなり、最後は原点を中心にしたトーラス。本体と取っ手は多項式のなめらかな最小（つなぎ目の幅 0.15）でつなぐ。
- * 壁が格子より薄くならないので、途中で小さなかけらが出ず、χ = 0 のまま
+ * 壁が格子より薄くならないので、途中で小さなかけらが出ず、χ = 0 のまま。
+ * 式は 4 行に分ける: K（大きさ 1 のカップ。外側の円柱 − 中の空洞）、B（K を縮めて動かした本体）、H（取っ手のトーラス）、
+ * それらのなめらかな最小。1 行にまとめると LaTeX で 1800 字ほどになり、式の欄で矢印キーを押し続けると MathLive の組み直しが
+ * 追いつかなかった（1 回 50 ms ほど）。関数は引数 3 つなので、定義の行そのものは描かれない
  */
-function cupToTorus(): string {
-  const x = `\\left(x+1.8${S2}\\right)`
+function cupToTorus(): SampleItem[] {
   const lam = `\\left(1-0.95${S2}\\right)`
-  const bx = `\\left(\\frac{${x}-1.05}{${lam}}+1.05\\right)`
-  const bz = `\\frac{z}{${lam}}`
-  const rho = `\\sqrt{${bx}^2+\\left(\\frac{y}{${lam}}\\right)^2}`
   const cavity = `0.85\\left(1-${S1}\\right)-0.05`
-  const body = `${lam}\\max\\left(\\max\\left(${rho}-1.1,\\left|${bz}\\right|-1\\right),-\\max\\left(${rho}-${paren(cavity)},-0.8-${bz}\\right)\\right)`
+  const rho = '\\sqrt{x^2+y^2}'
+  const cup = `K\\left(x,y,z\\right)=\\max\\left(\\max\\left(${rho}-1.1,\\left|z\\right|-1\\right),-\\max\\left(${rho}-${paren(cavity)},-0.8-z\\right)\\right)`
+  const body = `B\\left(x,y,z\\right)=${lam}K\\left(\\frac{x+1.8${S2}-1.05}{${lam}}+1.05,\\frac{y}{${lam}},\\frac{z}{${lam}}\\right)`
   const rh = '\\left(0.45+0.35s\\right)'
-  const handle = `\\sqrt{\\left(\\sqrt{\\left(${x}-1-${rh}\\right)^2+z^2}-${rh}\\right)^2+y^2}-\\left(0.1+0.2s\\right)`
-  const [b, h] = [paren(body), paren(handle)]
-  return `\\min\\left(${b},${h}\\right)-\\frac{\\max\\left(0.15-\\left|${b}-${h}\\right|,0\\right)^2}{0.6}=0`
+  const handle = `H\\left(x,y,z\\right)=\\sqrt{\\left(\\sqrt{\\left(x+1.8${S2}-1-${rh}\\right)^2+z^2}-${rh}\\right)^2+y^2}-\\left(0.1+0.2s\\right)`
+  const [b, h] = ['B\\left(x,y,z\\right)', 'H\\left(x,y,z\\right)']
+  const main = `\\min\\left(${b},${h}\\right)-\\frac{\\max\\left(0.15-\\left|${b}-${h}\\right|,0\\right)^2}{0.6}=0`
+  return [{ latex: cup }, { latex: body }, { latex: handle }, { latex: main, options: { color: '#b5651d', topology: true } }]
 }
 
 /** 辺の貼り方の分類の行（\operatorname{surface}）。`model` が false なら標準の形は描かない（貼る動きのサンプルで、形が重ならないように） */
@@ -815,6 +817,16 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       {
         label: "傾きの場 y′ = x − y と解曲線",
         items: [{ latex: "y'=x-y", options: { color: '#388c46', ode: { init: ['\\left[-4,-2,0,2,4\\right]'] } } }],
+      },
+      {
+        label: '吸引域: 二重井戸 x″ = x − x³ − c x′（c のスライダーで、2 つの井戸の吸引域の縞が変わる）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'c=0.3', param: 'c', options: { slider: { min: 0.05, max: 1, complex: false, stack: false } } },
+          { latex: "x'=y,\\ y'=x-x^3-cy", options: { color: '#2d70b3', basin: { time: 30 } } },
+        ],
       },
     ],
   },
@@ -1394,7 +1406,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         openFolder: true,
         items: [
           SLIDER_S,
-          { latex: cupToTorus(), options: { color: '#b5651d', topology: true } },
+          ...cupToTorus(),
         ],
         view: { dims: 3, half: 2.5 },
       },

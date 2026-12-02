@@ -176,7 +176,10 @@ pub fn basin(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt: &BasinOp
         }
     } else {
         // 1 段目: 粗い格子
-        let f = ((n as f64 / SCOUT_POINTS as f64).sqrt().ceil() as usize).max(1);
+        // 画素が少ない（操作中の粗い版）ときは、画素の 1/4 まで減らす（1 段目は止めずに T まで流すので、画素の数と同じだけ流すと
+        // 2 段目より重くなる。操作中の 1 回の大半がこれだった）
+        let scout_points = SCOUT_POINTS.min(n / 4).max(64);
+        let f = ((n as f64 / scout_points as f64).sqrt().ceil() as usize).max(1);
         let scout = Raster::new(RasterKind::Class, rect, w.div_ceil(f), h.div_ceil(f), 1);
         let ends = flow_batch(sys, &starts_of(&scout), fopt, &mut |_, _, _, _| false);
         let finals: Vec<[f64; 2]> = ends.iter().filter(|e| e.stop == Stop::Reached).map(|e| [e.state[0], e.state[1]]).collect();

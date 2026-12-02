@@ -1331,7 +1331,7 @@
       item.conformal ? { polar: item.conformal.polar ?? false, lines: item.conformal.lines ?? 16 } : null,
       item.epicyclesByK ?? false,
       sectionFor(item),
-      basinFor(item),
+      basinFor(item, scale),
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -2442,12 +2442,16 @@
   }
 
   /** 吸引域の設定を、計算エンジン用にする（行き先は計算エンジン用の式。画面の大きさで画像の画素の数を決める） */
-  function basinFor(item: PlotItem): PlotRequest['flow'] | null {
+  function basinFor(item: PlotItem, scale = 1): PlotRequest['flow'] | null {
     const b = item.basin
     if (!b) return null
     const targets = (b.targets ?? '').trim() === '' ? '' : latexToText(b.targets ?? '')
     const time = b.time !== undefined && Number.isFinite(b.time) && b.time > 0 ? b.time : 50
-    return { kind: 3, time, length: 0, targets, px: viewer ? viewer.viewSize() : [800, 600] }
+    // 画素の数は画面の大きさで決まるので、細かさの倍率（操作中・2 段階の表示の粗い版）は画面の大きさに掛ける
+    // （陰関数などの細かさだけを下げても、吸引域は速くならない）
+    const [w, h] = viewer ? viewer.viewSize() : [800, 600]
+    const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
+    return { kind: 3, time, length: 0, targets, px }
   }
 
   /** ポアンカレ断面の設定を、計算エンジン用にする（欄の LaTeX は計算エンジン用の式に。常微分方程式の行でなければ null） */

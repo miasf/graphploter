@@ -115,6 +115,9 @@
   /** カーソルを含む、いちばん内側の行列。無ければ null */
   function findMatrix(): MatrixAt | null {
     if (!el || el.lastOffset > 800) return null
+    // 行列（\begin{…}）の無い式では探さない。depthAt は MathLive の getElementInfo で、呼ぶたびに式全体を組み直すので、
+    // カーソルを動かすたびに式の長さの 2 乗かかる（コーヒーカップ → トーラスの式で、矢印キー 1 回 17 ms）
+    if (!(lastEmitted ?? value).includes('\\begin')) return null
     const pos = el.position
     let inner = pos
     let d = depthAt(pos)
