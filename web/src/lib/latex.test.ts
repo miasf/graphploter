@@ -93,6 +93,10 @@ const cases: [string, string][] = [
   ['M=\\operatorname{mid}\\left(A,P\\right)', 'M= @mid (A,P)'],
   ['\\operatorname{apollonius}\\left(5\\right)', '@apollonius (5)'],
   ['\\operatorname{weierstrass}\\left(1,z\\right)', '@weierstrass (1,z)'],
+  // 辺の貼り合わせ（文書 1 の U1）: 文字コード、逆向き（^{-1}・'）は負
+  ['\\operatorname{surface}\\left(aba^{-1}b^{-1}\\right)', '@surface(97,98,-97,-98)'],
+  ["\\operatorname{surface}\\left(a\\,b\\,a'\\,b^{-1}\\right)", '@surface(97,98,-97,-98)'],
+  ['\\operatorname{surface}(abab)', '@surface(97,98,97,98)'],
   ['H=\\operatorname{foot}\\left(P,A,B\\right)+\\operatorname{rotate}\\left(P,A,\\theta\\right)', 'H= @foot (P,A,B)+ @rotate (P,A, theta )'],
   ['\\left\\{P\\mid\\left|P-A\\right|=2\\left|P-B\\right|\\right\\}', '⦃P∣abs(P-A)=2 abs(P-B)⦄'],
   ['\\left\\{P\\mid\\angle APB=\\frac{\\pi}{2}\\right\\}', '⦃P∣@angle(A,P,B) =((pi)/(2))⦄'],

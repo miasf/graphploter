@@ -196,3 +196,154 @@ fn measuring_is_fast() {
     }
     assert!(best < 20.0, "位相を測るのに {best:.1} ms");
 }
+
+// ---- U1: 辺の貼り合わせ ----
+
+use graph_core::topology::classify;
+
+/// "aba'b'" の形（' は逆向き）を分類の入力にする
+fn word(w: &str) -> Vec<(char, bool)> {
+    let mut out: Vec<(char, bool)> = Vec::new();
+    for c in w.chars() {
+        if c == '\'' {
+            out.last_mut().expect("' の前に文字").1 = true;
+        } else {
+            out.push((c, false));
+        }
+    }
+    out
+}
+
+#[test]
+fn classify_words() {
+    for (w, chi, orientable, name) in [
+        ("aa'", 2, true, "球"),
+        ("aba'b'", 0, true, "トーラス（穴 1 個）"),
+        ("abab'", 0, false, "クラインの壺（クロスキャップ 2 個）"),
+        ("abab", 1, false, "射影平面（クロスキャップ 1 個）"),
+        ("aa", 1, false, "射影平面（クロスキャップ 1 個）"),
+        ("aba'b'cdc'd'", -2, true, "穴 2 個のトーラス"),
+        ("aabbcc", -1, false, "クロスキャップ 3 個（射影平面 3 個の連結和）"),
+        // 文字の順番と記号の名前によらない
+        ("xyx'y'", 0, true, "トーラス（穴 1 個）"),
+        ("ab'a'b", 0, true, "トーラス（穴 1 個）"),
+    ] {
+        let g = classify(&word(w)).unwrap_or_else(|e| panic!("{w}: {e}"));
+        assert_eq!((g.chi, g.orientable, g.name().as_str()), (chi, orientable, name), "{w}");
+        assert_eq!(g.chi, g.v as i64 - g.e as i64 + g.f as i64, "{w}");
+    }
+}
+
+#[test]
+fn classify_rejects_letters_not_twice() {
+    assert!(classify(&word("aba'")).unwrap_err().contains("b は 1 回"));
+    assert!(classify(&word("aaa")).unwrap_err().contains("a は 3 回"));
+    assert!(classify(&[]).is_err());
+}
+
+#[test]
+fn surface_line_shows_the_classification_and_draws_nothing() {
+    let mut m = run("@surface(97,98,-97,-98,99,100,-99,-100)", &VIEW, 0).expect("surface の行が描けない");
+    assert_eq!(m.kind(), "辺の貼り合わせ aba⁻¹b⁻¹cdc⁻¹d⁻¹: 穴 2 個のトーラス · χ = −2 · 向き付け可能（頂点 V = 1・辺 E = 4・面 F = 1）");
+    assert!(m.take_positions().is_empty());
+    assert!(run("@surface(97,98)", &VIEW, 0).is_none(), "1 回だけの文字は誤り");
+}
+
+/// 貼り具合 s を入れた式（サンプル `web/src/lib/samples.ts` の「位相幾何」と同じ形）
+fn glued(src: &str, s: f64) -> String {
+    let s1 = (2.0 * s).min(1.0);
+    let s2 = (2.0 * s - 1.0).max(0.0);
+    src.replace("K1", &format!("{}", s1.max(0.001)))
+        .replace("K2", &format!("{}", (2.0 * s - 1.0).max(0.001)))
+        .replace("K0", &format!("{}", s.max(0.001)))
+        .replace("S1", &format!("{s1}"))
+        .replace("S2", &format!("{s2}"))
+        .replace("SS", &format!("{s}"))
+}
+
+const GLUED_TORUS: &str = "((1.6/K2 + 0.8 sin(K1 (v-pi))/K1) cos(K2 (u-pi)) - 1.6/K2 + 1.6 S2, (1.6/K2 + 0.8 sin(K1 (v-pi))/K1) sin(K2 (u-pi)), 0.8 ((1 - cos(K1 (v-pi)))/K1 - S1))";
+const GLUED_MOEBIUS: &str = "((1.5/K0 + v cos(SS (u-pi)/2)) cos(K0 (u-pi)) - 1.5/K0 + 1.5 SS, (1.5/K0 + v cos(SS (u-pi)/2)) sin(K0 (u-pi)), v sin(SS (u-pi)/2))";
+const GLUED_KLEIN4: &str = "(0.8 sin(K1 (v-pi))/K1 cos(S2 (u-pi)/2), (1.6/K2 + 0.8 ((1 - cos(K1 (v-pi)))/K1 - S1)) sin(K2 (u-pi)), (1.6/K2 + 0.8 ((1 - cos(K1 (v-pi)))/K1 - S1)) cos(K2 (u-pi)) - 1.6/K2 + 1.6 S2, 0.8 sin(K1 (v-pi))/K1 sin(S2 (u-pi)/2))";
+const GLUED_SPHERE: &str = "(1.5 (1 - SS + SS sin(v)) sin(K0 (u-pi))/K0, 1.5 (1 - SS + SS sin(v)) ((1 - cos(K0 (u-pi)))/K0 - SS), 1.5 ((1 - SS) (pi/2 - v) + SS cos(v)))";
+
+#[test]
+fn gluing_samples_are_flat_at_the_start_and_closed_at_the_end() {
+    const SQUARE: &[(&str, f64, f64)] = &[("u", 0.0, TAU), ("v", 0.0, TAU)];
+    let view = |ranges| View { half: 5.0, ranges, ..VIEW };
+    // s = 0: 平らな正方形（円板と同じ χ = 1・縁 1 本）。s = 1: 貼り終わった形
+    for (name, src, ranges, dims, end) in [
+        ("トーラス", GLUED_TORUS, SQUARE, 3, (0, 0, true)),
+        ("メビウスの帯", GLUED_MOEBIUS, &[("u", 0.0, TAU), ("v", -0.7, 0.7)][..], 3, (0, 1, false)),
+        ("クラインの壺（4 次元）", GLUED_KLEIN4, SQUARE, 4, (0, 0, false)),
+        ("球", GLUED_SPHERE, &[("u", 0.0, TAU), ("v", 0.0, PI)][..], 3, (2, 0, true)),
+    ] {
+        let v = View { dims, ..view(ranges) };
+        let (chi, b, orientable, _, _) = one(&glued(src, 0.0), &v);
+        assert_eq!((chi, b, orientable), (1, 1, true), "{name} の s = 0");
+        let (chi, b, orientable, _, _) = one(&glued(src, 1.0), &v);
+        assert_eq!((chi, b, orientable), end, "{name} の s = 1");
+    }
+    // トーラスの途中（s = 0.5）は円柱（縁 2 本）
+    let (chi, b, _, _, _) = one(&glued(GLUED_TORUS, 0.5), &view(SQUARE));
+    assert_eq!((chi, b), (0, 2));
+}
+
+#[test]
+fn projective_plane_models() {
+    // 左右の辺（u = 0, π）は 1 点に、上下の辺（v = 0, π）は逆向きに貼る。ボーイ曲面は u, v が −π/2〜π/2（v の辺が 1 点）
+    let uv = View { ranges: &[("u", 0.0, PI), ("v", 0.0, PI)], ..VIEW };
+    let boy = View { ranges: &[("u", -PI / 2.0, PI / 2.0), ("v", -PI / 2.0, PI / 2.0)], ..VIEW };
+    for (name, src, view) in [
+        ("ローマ曲面", "(2 sin(2u) sin(v), 2 sin(2u) cos(v), 2 sin(u)^2 sin(2v))", &uv),
+        ("クロスキャップ", "(sin(u)^2 sin(2v), 4 cos(u) sin(u) cos(v), 2 cos(u)^2 - 2 sin(u)^2 cos(v)^2)", &uv),
+        ("ボーイ曲面", "((sqrt(2) cos(v)^2 cos(2u) + cos(u) sin(2v)) / (2 - sqrt(2) sin(3u) sin(2v)), (sqrt(2) cos(v)^2 sin(2u) - sin(u) sin(2v)) / (2 - sqrt(2) sin(3u) sin(2v)), 3 cos(v)^2 / (2 - sqrt(2) sin(3u) sin(2v)) - 2)", &boy),
+    ] {
+        for resolution in [40, 41] {
+            let v = View { resolution, ..*view };
+            assert_eq!(one(src, &v), (1, 0, false, Some(1), false), "{name}（格子 {resolution}）");
+        }
+    }
+}
+
+// ---- U2: 変形と、χ が変わる瞬間 ----
+
+/// コーヒーカップ → トーラス（サンプル `cupToTorus` と同じ形）。前半で空洞を埋め、後半で本体を取っ手とつながる点へ縮める
+fn cup_to_torus(s: f64) -> String {
+    let s1 = (2.0 * s).min(1.0);
+    let s2 = (2.0 * s - 1.0).max(0.0);
+    let lam = 1.0 - 0.95 * s2;
+    let x = format!("(x + {})", 1.8 * s2);
+    let bx = format!("(({x} - 1.05)/{lam} + 1.05)");
+    let bz = format!("(z/{lam})");
+    let rho = format!("sqrt({bx}^2 + (y/{lam})^2)");
+    let body = format!("({lam} max(max({rho} - 1.1, abs({bz}) - 1), -max({rho} - {}, -0.8 - {bz})))", 0.85 * (1.0 - s1) - 0.05);
+    let rh = 0.45 + 0.35 * s;
+    let handle = format!("(sqrt((sqrt(({x} - {})^2 + z^2) - {rh})^2 + y^2) - {})", 1.0 + rh, 0.1 + 0.2 * s);
+    format!("min({body}, {handle}) - max(0.15 - abs({body} - {handle}), 0)^2/0.6 = 0")
+}
+
+#[test]
+fn coffee_cup_to_torus_keeps_one_hole() {
+    // どの途中でも 1 つの部分・χ = 0（壁が格子より薄くならないので、かけらが出ない）
+    for resolution in [64, 96] {
+        let view = View { half: 2.5, implicit_resolution: resolution, ..VIEW };
+        for k in 0..=10 {
+            let s = k as f64 / 10.0;
+            assert_eq!(one(&cup_to_torus(s), &view), (0, 0, true, Some(1), false), "s = {s}（格子 {resolution}）");
+        }
+    }
+}
+
+#[test]
+fn sphere_to_torus_opens_a_hole_at_s_0_4() {
+    // (√(x² + y²) − 2s)² + z² = (1 − 0.5s)²: 中心に穴が開くのは 2s = 1 − 0.5s、つまり s = 0.4。
+    // 穴の半径は 2.5s − 1 なので、格子の間隔 h（5/64）は s では h/2.5 ≈ 0.03
+    let view = View { half: 2.5, implicit_resolution: 64, ..VIEW };
+    let chi = |s: f64| one(&format!("(sqrt(x^2+y^2) - 2*{s})^2 + z^2 = (1 - 0.5*{s})^2"), &view).0;
+    let steps: Vec<(f64, i64)> = (0..=50).map(|k| 0.3 + 0.004 * k as f64).map(|s| (s, chi(s))).collect();
+    let at = steps.iter().position(|&(_, c)| c == 0).expect("穴が開かない");
+    let first_torus = steps[at].0;
+    assert!((first_torus - 0.4).abs() <= 0.03, "χ が 0 になったのは s = {first_torus}");
+    assert!(steps[..at].iter().all(|&(_, c)| c == 2), "穴が開く前は球 {steps:?}");
+    assert!(steps[at..].iter().all(|&(_, c)| c == 0), "穴が開いた後はトーラス {steps:?}");
+}

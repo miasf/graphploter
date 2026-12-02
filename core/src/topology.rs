@@ -398,3 +398,68 @@ fn exact_duplicates(positions: &[f32]) -> Vec<(u32, u32)> {
     keys.sort_unstable();
     keys.windows(2).filter(|w| w[0].0 == w[1].0).map(|w| (w[0].1, w[1].1)).collect()
 }
+
+/// 辺の貼り合わせの文字列（多角形の辺を順に読んだ文字。逆向きの辺は `inverse = true`）の分類（文書 1 の U1）
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Glued {
+    pub v: usize,
+    pub e: usize,
+    pub f: usize,
+    pub chi: i64,
+    pub orientable: bool,
+}
+
+impl Glued {
+    /// 分類の名前（閉曲面の分類定理: 球・穴 g 個のトーラス・射影平面 k 個の連結和）
+    pub fn name(&self) -> String {
+        if self.orientable {
+            match (2 - self.chi) / 2 {
+                0 => "球".into(),
+                1 => "トーラス（穴 1 個）".into(),
+                g => format!("穴 {g} 個のトーラス"),
+            }
+        } else {
+            match 2 - self.chi {
+                1 => "射影平面（クロスキャップ 1 個）".into(),
+                2 => "クラインの壺（クロスキャップ 2 個）".into(),
+                k => format!("クロスキャップ {k} 個（射影平面 {k} 個の連結和）"),
+            }
+        }
+    }
+}
+
+/// 多角形 1 枚の辺を、同じ文字どうし矢印の向きに合わせて貼った曲面の $\chi = V - E + F$ と向き付け可能か。
+/// 頂点は多角形の角 n 個を、貼り合わせで同じになる組に union-find でまとめた数。
+/// 各文字はちょうど 2 回（縁の無い閉曲面）。そうでなければ誤り
+pub fn classify(word: &[(char, bool)]) -> Result<Glued, String> {
+    let n = word.len();
+    if n == 0 {
+        return Err("surface の中に、辺の文字（a や b⁻¹）を書いてください".into());
+    }
+    let mut letters: Vec<char> = Vec::new();
+    for &(c, _) in word {
+        if !letters.contains(&c) {
+            letters.push(c);
+        }
+    }
+    let mut dsu = Dsu::new(n);
+    let mut orientable = true;
+    for &c in &letters {
+        let at: Vec<usize> = (0..n).filter(|&i| word[i].0 == c).collect();
+        if at.len() != 2 {
+            return Err(format!("surface の各文字は 2 回ずつ書いてください（{c} は {} 回）", at.len()));
+        }
+        // 辺 i は角 i → 角 i+1。逆向きの辺なら、矢印の始点が角 i+1
+        let ends = |i: usize| if word[i].1 { ((i + 1) % n, i) } else { (i, (i + 1) % n) };
+        let ((t0, h0), (t1, h1)) = (ends(at[0]), ends(at[1]));
+        dsu.union(t0 as u32, t1 as u32);
+        dsu.union(h0 as u32, h1 as u32);
+        // 同じ向きで 2 回出る文字があれば、向き付けできない
+        if word[at[0]].1 == word[at[1]].1 {
+            orientable = false;
+        }
+    }
+    let v = (0..n as u32).filter(|&i| dsu.find(i) == i).count();
+    let (e, f) = (letters.len(), 1);
+    Ok(Glued { v, e, f, chi: v as i64 - e as i64 + f as i64, orientable })
+}

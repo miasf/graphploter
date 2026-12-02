@@ -701,6 +701,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
             "@bifurcation" => return bifurcation_line(source, params),
             "@apollonius" => return apollonius_line(source, params),
             "@weierstrass" => return weierstrass_line(source, params, space),
+            "@surface" => return surface_line(source),
             _ => {}
         }
     }
@@ -2069,6 +2070,33 @@ fn cobweb_line(source: &str, params: &Params) -> Result<Plot, String> {
     let line = points.len() > 1;
     crate::expand::set_kind(format!("数列の階段図（{} 回の反復）", terms.len() - 1));
     Ok(Plot::Points { points, line, sequence: None })
+}
+
+/// 辺の貼り合わせ `@surface(97, 98, -97, -98)`（文書 1 の U1。画面の `\operatorname{surface}\left(aba^{-1}b^{-1}\right)`）。
+/// 引数は辺の文字の文字コードで、逆向きの辺は負。$\chi$・向き付け可能か・分類の名前を説明に出し、図形は描かない
+fn surface_line(source: &str) -> Result<Plot, String> {
+    let usage = "surface の中は aba^{-1}b^{-1} のような、辺の文字（逆向きは ^{-1}）の並びで書いてください";
+    let inner = source.trim().strip_prefix("@surface").map(str::trim).and_then(|s| s.strip_prefix('(')).and_then(|s| s.strip_suffix(')')).ok_or(usage)?;
+    let word = inner
+        .split(',')
+        .map(|t| {
+            let k: i64 = t.trim().parse().map_err(|_| usage)?;
+            let c = char::from_u32(k.unsigned_abs() as u32).filter(|c| c.is_alphabetic()).ok_or(usage)?;
+            Ok((c, k < 0))
+        })
+        .collect::<Result<Vec<_>, &str>>()?;
+    let g = crate::topology::classify(&word)?;
+    let text: String = word.iter().map(|&(c, inv)| if inv { format!("{c}⁻¹") } else { c.to_string() }).collect();
+    let orient = if g.orientable { "向き付け可能" } else { "向き付け不可" };
+    crate::expand::set_kind(format!(
+        "辺の貼り合わせ {text}: {} · χ = {} · {orient}（頂点 V = {}・辺 E = {}・面 F = {}）",
+        g.name(),
+        g.chi.to_string().replace('-', "−"),
+        g.v,
+        g.e,
+        g.f
+    ));
+    Ok(Plot::Multi(Vec::new()))
 }
 
 /// アポロニウスのガスケット `@apollonius(n)`（外の円の曲率 −1、中の円 2, 2, 3）・`@apollonius(k₁, k₂, k₃, n)`（文書 3 の Y2）。

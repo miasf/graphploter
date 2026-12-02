@@ -606,6 +606,46 @@ class Converter {
     return s
   }
 
+  /** surface の括弧の中の辺の文字の並び（a・b^{-1}・b'）を、文字コード（逆向きは負）にする */
+  private surfaceWord(): number[] {
+    const usage = 'surface の中は aba^{-1}b^{-1} のような、辺の文字（逆向きは ^{-1}）の並びで書いてください'
+    const skip = () => {
+      while (['\\,', '\\ ', '\\;', '\\:', '\\!', '~', ' '].includes(this.toks[this.i] ?? '')) this.i++
+    }
+    skip()
+    if (this.toks[this.i] === '\\left') this.i++
+    if (this.toks[this.i] !== '(') throw new LatexError(usage)
+    this.i++
+    const out: number[] = []
+    for (;;) {
+      skip()
+      const t = this.toks[this.i]
+      if (t === undefined) throw new LatexError('括弧が閉じていません')
+      if (t === '\\right' || t === ')') {
+        this.i += t === '\\right' ? 2 : 1
+        break
+      }
+      if (!/^[A-Za-z]$/.test(t)) throw new LatexError(usage)
+      this.i++
+      let inverse = false
+      const k = this.i
+      const tk = (n: number) => this.toks[k + n]
+      if (tk(0) === '^' && tk(1) === '{' && tk(2) === '-' && tk(3) === '1' && tk(4) === '}') {
+        inverse = true
+        this.i += 5
+      } else if (tk(0) === '^' && tk(1) === '-' && tk(2) === '1') {
+        inverse = true
+        this.i += 3
+      } else if (tk(0) === "'" || (tk(0) === '^' && tk(1) === '{' && tk(2) === '\\prime' && tk(3) === '}')) {
+        inverse = true
+        this.i += tk(0) === "'" ? 1 : 4
+      }
+      out.push(inverse ? -t.charCodeAt(0) : t.charCodeAt(0))
+    }
+    if (out.length === 0) throw new LatexError(usage)
+    return out
+  }
+
   private superscript(): string {
     // 度: x^{\circ} → x·(π/180)
     if (this.peek() === '\\circ' || (this.peek() === '{' && this.toks[this.i + 1] === '\\circ' && this.toks[this.i + 2] === '}')) {
@@ -990,6 +1030,11 @@ class Converter {
         // 対角化・ジョルダン標準形・グラム・シュミット（文書 8 の LA1。1 行にそれだけ。今の道では固有値・固有空間・正規直交にしたベクトルを描く）
         if (name === 'operatorname' && ['diagonalize', 'jordan', 'gramschmidt'].includes(s)) {
           this.out += ` @${s} `
+          return
+        }
+        // 辺の貼り合わせ \operatorname{surface}\left(aba^{-1}b^{-1}\right) → @surface(97,98,-97,-98)（文書 1 の U1。文字コード、逆向きは負）
+        if (name === 'operatorname' && s === 'surface') {
+          this.out += ` @surface(${this.surfaceWord().join(',')}) `
           return
         }
         // 論理回路の記法の最小項・最大項・ドントケアの番号（文書 9 の BL1。booleanLatex が作る）
