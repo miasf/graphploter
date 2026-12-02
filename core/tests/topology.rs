@@ -176,6 +176,7 @@ fn measure_from_triangles_directly() {
 }
 
 #[test]
+#[cfg_attr(debug_assertions, ignore)] // 時間の条件はリリースの組み立てで（CI のデバッグの組み立てでは遅い）
 fn measuring_is_fast() {
     // 頂点 10 万個ほど（316 × 316）のトーラスで、測る分の時間が 20 ms 以内（リリースのビルド。3 回のうち最小の差）
     let view = View { resolution: 316, ..VIEW };

@@ -18,7 +18,7 @@
   import SequenceTable from './SequenceTable.svelte'
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { gpuByDefault } from './renderMode'
   import { topologyText } from './topologyText'
   import { formatNumber, valueText } from './valueText'
@@ -96,6 +96,8 @@
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
     onWeierstrassPolar?: (on: boolean) => void
     onEpicyclesByK?: (on: boolean) => void
+    /** 常微分方程式のポアンカレ断面の設定を変えた（文書 4 の B6。null なら断面をやめる） */
+    onSection?: (patch: Partial<OdeSection> | null) => void
     /** 周転円の行の「✎ なぞって描く」（文書 4 の E2）。押すたびに、描く状態を始める・やめる */
     onFreehand?: () => void
     /** なぞって描く状態か */
@@ -224,6 +226,7 @@
     onTopology,
     onWeierstrassPolar,
     onEpicyclesByK,
+    onSection,
     onFreehand,
     drawing = false,
     onConformalGrid,
@@ -1772,6 +1775,59 @@
             {/if}
           {/if}
 
+          {/if}
+          {#if onSection && item.odeStates && item.odeStates.length > 0}
+            <!-- ポアンカレ断面（文書 4 の B6・D7）。平面「座標 = 値」か、周期 T ごと。時間は t の範囲の欄の終わりまで -->
+            <label class="check">
+              <input type="checkbox" checked={item.section !== undefined} onchange={(e) => onSection(e.currentTarget.checked ? { kind: 'plane' } : null)} />
+              ポアンカレ断面（解が平面を横切るたび、または周期 T ごとに印を付けて、印だけを並べる）
+            </label>
+            {#if item.section}
+              {@const states = item.odeStates}
+              {@const coord = item.section.coord && states.includes(item.section.coord) ? item.section.coord : states[states.length - 1]}
+              <div class="complex-mode">
+                <span class="label">断面</span>
+                <select
+                  value={item.section.kind}
+                  aria-label="断面の種類"
+                  onchange={(e) => onSection({ kind: e.currentTarget.value === 'period' ? 'period' : 'plane' })}
+                >
+                  <option value="plane">平面（座標 = 値）</option>
+                  <option value="period">周期 T ごと（ストロボ）</option>
+                </select>
+              </div>
+              {#if item.section.kind === 'plane'}
+                <div class="param-range">
+                  <select value={coord} aria-label="断面の座標" onchange={(e) => onSection({ coord: e.currentTarget.value })}>
+                    {#each states as st (st)}
+                      <option value={st}>{st}</option>
+                    {/each}
+                  </select>
+                  <span>=</span>
+                  <MathInput small value={item.section.value ?? ''} placeholder="0" label="断面の値" onInput={(v) => onSection({ value: v })} />
+                </div>
+                <label class="check">
+                  <input type="checkbox" checked={item.section.both ?? false} onchange={(e) => onSection({ both: e.currentTarget.checked })} />
+                  両方の向きに横切った所（オフなら、座標が増える向きだけ）
+                </label>
+              {:else}
+                <div class="param-range">
+                  <span>周期 T =</span>
+                  <MathInput small value={item.section.period ?? ''} placeholder="2π" label="断面の周期" onInput={(v) => onSection({ period: v })} />
+                </div>
+              {/if}
+              <div class="param-range">
+                <span>初めの捨てる時間</span>
+                <MathInput small value={item.section.skip ?? ''} placeholder="0" label="初めの捨てる時間" onInput={(v) => onSection({ skip: v })} />
+              </div>
+              <label class="check">
+                <input type="checkbox" checked={!(item.section.curves ?? false)} onchange={(e) => onSection({ curves: !e.currentTarget.checked })} />
+                断面だけ描く（オフなら解曲線も一緒に）
+              </label>
+              <p class="hint">
+                初期時刻から {prettyName(item.odeVar ?? 't')} の範囲の終わりまで解きます。長い時間（たとえば 0〜1000）にすると印が増えます。印は 1 本 2 万個まで
+              </p>
+            {/if}
           {/if}
           {#if isComplexPlane}
             <div class="complex-mode">

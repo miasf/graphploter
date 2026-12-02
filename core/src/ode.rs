@@ -52,12 +52,84 @@ const E: [f64; 7] = [
     -1.0 / 40.0,
 ];
 
+/// 受け入れた 1 歩（[`solve_with`] が歩ごとに渡す）。両端の時刻・状態・右辺の値と、歩の 7 段の右辺の値。
+/// 歩の中は、ドルマン・プリンス法の密な出力（4 次）[`Step::at`] か、エルミートの 3 次補間 [`Step::hermite`] で表す
+pub struct Step<'a> {
+    pub t0: f64,
+    /// 刻み（`t1 - t0` を計算し直すと丸めで変わるので、解法が使った値そのもの）
+    pub h: f64,
+    pub y0: &'a [f64],
+    pub f0: &'a [f64],
+    pub t1: f64,
+    pub y1: &'a [f64],
+    pub f1: &'a [f64],
+    /// 歩の 7 段の右辺の値（`k[0]` は `f0`、`k[6]` は `f1`）
+    pub k: &'a [Vec<f64>],
+}
+
+/// 密な出力の係数（Hairer・Nørsett・Wanner の dopri5 の `contd5`）
+const D: [f64; 7] = [
+    -12715105075.0 / 11282082432.0,
+    0.0,
+    87487479700.0 / 32700410799.0,
+    -10690763975.0 / 1880347072.0,
+    701980252875.0 / 199316789632.0,
+    -1453857185.0 / 822651844.0,
+    69997945.0 / 29380423.0,
+];
+
+impl Step<'_> {
+    /// 歩の中の時刻 `t0 + θh`（$0 \le \theta \le 1$）の状態を、ドルマン・プリンス法の密な出力（4 次。歩の誤差と同じくらいの精度）で `out` に書く。
+    /// θ = 0・1 では歩の両端の状態そのもの
+    pub fn at(&self, s: f64, out: &mut [f64]) {
+        let h = self.h;
+        let s1 = 1.0 - s;
+        for (i, o) in out.iter_mut().enumerate() {
+            let diff = self.y1[i] - self.y0[i];
+            let bspl = h * self.f0[i] - diff;
+            let c5 = h * (0..7).map(|j| D[j] * self.k[j][i]).sum::<f64>();
+            *o = self.y0[i] + s * (diff + s1 * (bspl + s * (diff - h * self.f1[i] - bspl + s1 * c5)));
+        }
+    }
+
+    /// 歩の中の状態を、エルミートの 3 次補間で `out` に書く（[`solve`] の弦の補間）
+    pub fn hermite(&self, s: f64, out: &mut [f64]) {
+        let (h00, h10, h01, h11) = (2.0 * s.powi(3) - 3.0 * s * s + 1.0, s.powi(3) - 2.0 * s * s + s, -2.0 * s.powi(3) + 3.0 * s * s, s.powi(3) - s * s);
+        let h = self.h;
+        for (i, o) in out.iter_mut().enumerate() {
+            *o = h00 * self.y0[i] + h10 * h * self.f0[i] + h01 * self.y1[i] + h11 * h * self.f1[i];
+        }
+    }
+}
+
 /// `y0` から、時刻 `t0` から `t1` へ（t1 < t0 なら過去へ）解く。`f(t, y, dy)` は dy に右辺を書く
 pub fn solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1: f64, opt: Options) -> Solution {
     let n = y0.len();
     let mut points = vec![(t0, y0.to_vec())];
+    let truncated = solve_with(f, t0, y0, t1, opt, &mut |s: &Step| {
+        // 弦が長ければ、エルミートの 3 次補間で間を埋める
+        let chord = (0..opt.arc_dims.min(n)).map(|i| (s.y1[i] - s.y0[i]).powi(2)).sum::<f64>().sqrt();
+        if chord > opt.chord && opt.chord > 0.0 {
+            let m = ((chord / opt.chord).ceil() as usize).min(64);
+            for j in 1..m {
+                let theta = j as f64 / m as f64;
+                let mut p = vec![0.0; n];
+                s.hermite(theta, &mut p);
+                points.push((s.t0 + theta * s.h, p));
+            }
+        }
+        points.push((s.t1, s.y1.to_vec()));
+        true
+    });
+    Solution { points, truncated }
+}
+
+/// [`solve`] と同じ解き方で、受け入れた歩ごとに `on_step` を呼ぶ（false を返したら、そこで止める）。
+/// 歩数の上限で打ち切ったら true を返す
+pub fn solve_with(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1: f64, opt: Options, on_step: &mut dyn FnMut(&Step) -> bool) -> bool {
+    let n = y0.len();
     if t1 == t0 || n == 0 {
-        return Solution { points, truncated: false };
+        return false;
     }
     let dir = (t1 - t0).signum();
     let span = (t1 - t0).abs();
@@ -72,11 +144,11 @@ pub fn solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1
     let mut steps = 0;
     let finite = |v: &[f64]| v.iter().all(|x| x.is_finite());
     if !finite(&k[0]) {
-        return Solution { points, truncated: false };
+        return false;
     }
     while (t1 - t) * dir > 0.0 {
         if steps >= opt.max_steps {
-            return Solution { points, truncated: true };
+            return true;
         }
         steps += 1;
         if (t + h - t1) * dir > 0.0 {
@@ -111,29 +183,19 @@ pub fn solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), t0: f64, y0: &[f64], t1
             }
             continue;
         }
-        // 受け入れる。弦が長ければ、エルミートの 3 次補間で間を埋める
-        let (dy0, dy1) = (k[0].clone(), k[6].clone());
+        // 受け入れる
         let chord = (0..opt.arc_dims.min(n)).map(|i| (y5[i] - y[i]).powi(2)).sum::<f64>().sqrt();
-        if chord > opt.chord && opt.chord > 0.0 {
-            let m = ((chord / opt.chord).ceil() as usize).min(64);
-            for j in 1..m {
-                let s = j as f64 / m as f64;
-                let (h00, h10, h01, h11) = (2.0 * s.powi(3) - 3.0 * s * s + 1.0, s.powi(3) - 2.0 * s * s + s, -2.0 * s.powi(3) + 3.0 * s * s, s.powi(3) - s * s);
-                let p = (0..n).map(|i| h00 * y[i] + h10 * h * dy0[i] + h01 * y5[i] + h11 * h * dy1[i]).collect();
-                points.push((t + s * h, p));
-            }
-        }
+        let go_on = on_step(&Step { t0: t, h, y0: &y, f0: &k[0], t1: t + h, y1: &y5, f1: &k[6], k: &k });
         arc += chord;
         t += h;
         y.copy_from_slice(&y5);
-        points.push((t, y.clone()));
-        k[0] = dy1;
-        if y.iter().any(|v| v.abs() > opt.limit) || arc > opt.max_arc {
+        k.swap(0, 6);
+        if !go_on || y.iter().any(|v| v.abs() > opt.limit) || arc > opt.max_arc {
             break;
         }
         h *= (0.9 * err.max(1e-10).powf(-0.2)).min(5.0);
     }
-    Solution { points, truncated: false }
+    false
 }
 
 #[cfg(test)]

@@ -191,7 +191,7 @@ fn subscript(n: usize) -> String {
 }
 
 /// 3 桁ごとのカンマ（16,384）
-fn grouped(n: usize) -> String {
+pub(crate) fn grouped(n: usize) -> String {
     let s = n.to_string();
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {

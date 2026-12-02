@@ -769,6 +769,8 @@ thread_local! {
     static ODE_STATES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 常微分方程式の初期時刻の欄の式（空なら 0）と、初期時刻の欄が無かった前の保存データか（#131。`lib.rs` が入れる）
     static ODE_START: RefCell<(String, bool)> = const { RefCell::new((String::new(), false)) };
+    /// 常微分方程式のポアンカレ断面の欄（文書 4 の B6。`lib.rs` が入れる）
+    static ODE_SECTION: RefCell<Option<crate::section::SectionSrc>> = const { RefCell::new(None) };
     /// 解いた常微分方程式の独立変数の名前と初期時刻（説明・見出しに使う。#131）
     static ODE_SOLVED: RefCell<(String, f64)> = const { RefCell::new((String::new(), f64::NAN)) };
 }
@@ -788,6 +790,14 @@ pub fn set_ode_start_from((src, legacy): (String, bool)) {
 
 pub fn ode_start() -> (String, bool) {
     ODE_START.with(|x| x.borrow().clone())
+}
+
+pub fn set_ode_section(v: Option<crate::section::SectionSrc>) {
+    ODE_SECTION.with(|x| *x.borrow_mut() = v);
+}
+
+pub fn ode_section() -> Option<crate::section::SectionSrc> {
+    ODE_SECTION.with(|x| x.borrow().clone())
 }
 
 pub fn set_ode_solved(var: String, t0: f64) {
@@ -909,6 +919,7 @@ pub fn install(defs: Defs) -> Installed {
     ODE_INIT.with(|x| x.borrow_mut().clear());
     ODE_STATES.with(|x| x.borrow_mut().clear());
     ODE_START.with(|x| *x.borrow_mut() = (String::new(), false));
+    ODE_SECTION.with(|x| *x.borrow_mut() = None);
     ODE_SOLVED.with(|x| *x.borrow_mut() = (String::new(), f64::NAN));
     Installed(Some(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), Rc::new(defs)))))
 }
