@@ -564,6 +564,18 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: { dims: 3, half: 5 },
         items: [{ latex: '\\left(y,-\\sin x-0.2y\\right)', options: { color: '#2d70b3', field: { draw: 'both', count: 12 } } }],
       },
+      {
+        label: 'FTLE: ダブルジャイア（流れの分かれ目と、点のかたまりを流す。⚙ の ▶）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 1 },
+        items: [
+          {
+            latex: '\\left(-0.1\\pi\\sin\\left(\\pi x\\right)\\cos\\left(\\pi y\\right),0.1\\pi\\cos\\left(\\pi x\\right)\\sin\\left(\\pi y\\right)\\right)',
+            options: { color: '#2d70b3', field: { count: 8 }, ftle: { time: 15 } },
+          },
+        ],
+      },
       { label: '零空間 ker (1 1 1)（平面）', items: [{ latex: '\\ker\\begin{pmatrix}1 & 1 & 1\\end{pmatrix}', options: { color: '#6042a6' } }] },
     ],
   },

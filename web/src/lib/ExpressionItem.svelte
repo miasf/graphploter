@@ -18,7 +18,7 @@
   import SequenceTable from './SequenceTable.svelte'
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { gpuByDefault } from './renderMode'
   import { topologyText } from './topologyText'
   import { formatNumber, valueText } from './valueText'
@@ -102,6 +102,10 @@
     onSection?: (patch: Partial<OdeSection> | null) => void
     /** 常微分方程式の吸引域の設定を変えた（文書 4 の B5。null なら描かない） */
     onBasin?: (patch: Partial<OdeBasin> | null) => void
+    /** FTLE の設定を変えた（文書 4 の B4。null なら描かない） */
+    onFtle?: (patch: FtleOptions | null) => void
+    /** 点のかたまりを流した割合（0〜1）を変えた（計算し直さない） */
+    onBlobFrame?: (s: number) => void
     /** 周転円の行の「✎ なぞって描く」（文書 4 の E2）。押すたびに、描く状態を始める・やめる */
     onFreehand?: () => void
     /** なぞって描く状態か */
@@ -233,6 +237,8 @@
     onEpicyclesByK,
     onSection,
     onBasin,
+    onFtle,
+    onBlobFrame,
     onFreehand,
     drawing = false,
     onConformalGrid,
@@ -591,6 +597,33 @@
   /** 段差の壁を描けるか（陽関数をそのまま描くときだけ） */
   /** ベクトル場の行か（計画 M8） */
   const isField = $derived(/ベクトル場/.test(item.kind ?? ''))
+
+  // ---- 点のかたまりを流した割合（文書 4 の B4。画面だけ、計算し直さない） ----
+  let blobS = $state(0)
+  let blobPlaying = $state(false)
+  let blobFrame = 0
+  /** かたまりを 0 から 1 まで 4 秒で流す（▶）。もう一度押すと止める */
+  function playBlobs() {
+    if (blobPlaying) {
+      blobPlaying = false
+      cancelAnimationFrame(blobFrame)
+      return
+    }
+    blobPlaying = true
+    let last = performance.now()
+    if (blobS >= 1) blobS = 0
+    const step = (now: number) => {
+      if (!blobPlaying) return
+      blobS = Math.min(1, blobS + (now - last) / 4000)
+      last = now
+      onBlobFrame?.(blobS)
+      if (blobS >= 1) blobPlaying = false
+      else blobFrame = requestAnimationFrame(step)
+    }
+    blobFrame = requestAnimationFrame(step)
+  }
+  /** 色の帯の数（有効数字 3 桁） */
+  const ftleNum = (v: number) => (Number.isFinite(v) ? Number(v.toPrecision(3)).toString() : '—')
   const canWall = $derived(isExplicit && /^[^陰]* = f\(/.test(item.kind ?? '') && !/塗り分け/.test(item.kind ?? ''))
   const COMPLEX_MODES: { mode: ComplexMode; label: string }[] = [
     { mode: 'off', label: 'しない' },
@@ -1914,6 +1947,92 @@
               </p>
             {/if}
           {/if}
+          {#if onFtle && (isField || item.odeStates?.length === 2)}
+            <!-- FTLE（文書 4 の B4・D9・D17）。見方を伝えるため、点のかたまりを置いて流す絵も一緒に（0 章の B2 の (8)） -->
+            <label class="check">
+              <input type="checkbox" checked={item.ftle !== undefined} onchange={(e) => onFtle(e.currentTarget.checked ? {} : null)} />
+              FTLE（2D 表示の背景を、近くの点がどれだけ速く引き離されるかで塗る）
+            </label>
+            {#if item.ftle}
+              <label class="check">
+                時間 T =
+                <input
+                  type="number"
+                  min="0.1"
+                  step="1"
+                  value={item.ftle.time ?? 10}
+                  aria-label="FTLE の、点を流す時間"
+                  onchange={(e) => {
+                    const t = e.currentTarget.valueAsNumber
+                    if (Number.isFinite(t) && t > 0) onFtle({ time: t })
+                  }}
+                />
+              </label>
+              <div class="sliders">
+                <span class="label">向き</span>
+                <select value={item.ftle.dir ?? 'forward'} aria-label="FTLE の向き" onchange={(e) => onFtle({ dir: e.currentTarget.value as 'forward' | 'backward' | 'both' })}>
+                  <option value="forward">前向き（流れが分かれる所）</option>
+                  <option value="backward">後ろ向き（流れが集まる所）</option>
+                  <option value="both">両方</option>
+                </select>
+              </div>
+              <div class="sliders">
+                <span class="label">塗り方</span>
+                <select value={item.ftle.ridge ? 'ridge' : 'smooth'} aria-label="FTLE の塗り方" onchange={(e) => onFtle({ ridge: e.currentTarget.value === 'ridge' })}>
+                  <option value="smooth">なめらかな色</option>
+                  <option value="ridge">分かれ目の線（赤と青）</option>
+                </select>
+              </div>
+              {#if item.ftle.ridge}
+                <p class="hint">
+                  <span class="ftle-swatch" style="background:#d4282f"></span>赤い線: 前向きの FTLE が大きい所（その線の両側の点は、時間がたつと別の方向へ分かれる）。
+                  <span class="ftle-swatch" style="background:#2856c9"></span>青い線: 後ろ向きの FTLE が大きい所（まわりの点が、時間がたつとこの線に集まる）。
+                  両方を見るには、向きを「両方」に
+                </p>
+              {:else if item.ftleRange}
+                <div class="ftle-bar" aria-label="FTLE の色の帯">
+                  <span>{ftleNum(item.ftleRange.lo)}</span>
+                  <span class="ftle-gradient"></span>
+                  <span>{ftleNum(item.ftleRange.hi)}</span>
+                </div>
+                <p class="hint">
+                  明るい（黄色い）ほど、そこにいた近くの点どうしが速く引き離されます（{item.ftleRange.backward ? '後ろ向き: 時間を戻したとき' : '前向き'}。値は 1 時間あたりの指数の率）。
+                  明るい線が、流れの分かれ目です
+                </p>
+              {/if}
+              <label class="check">
+                <input type="checkbox" checked={item.ftle.blobs !== false} onchange={(e) => onFtle({ blobs: e.currentTarget.checked })} />
+                点のかたまりを置いて流す（FTLE の見方）
+              </label>
+              {#if item.ftle.blobs !== false}
+                <div class="param-range">
+                  <span>中心</span>
+                  <MathInput small value={item.ftle.centers ?? ''} placeholder="自動" label="点のかたまりの中心" onInput={(v) => onFtle({ centers: v })} />
+                </div>
+                <div class="sliders">
+                  <button type="button" class="play" aria-label={blobPlaying ? 'かたまりを止める' : 'かたまりを流す'} onclick={playBlobs}>{blobPlaying ? '❚❚' : '▶'}</button>
+                  <input
+                    type="range"
+                    min="0"
+                    max="1"
+                    step="0.005"
+                    value={blobS}
+                    aria-label="かたまりを流した割合"
+                    oninput={(e) => {
+                      blobS = e.currentTarget.valueAsNumber
+                      onBlobFrame?.(blobS)
+                    }}
+                  />
+                  <span class="value">{Math.round(blobS * 100)} %</span>
+                </div>
+              {/if}
+              <p class="hint">
+                FTLE は、近くにいた 2 点が時間 T の後に何倍離れたかを、時間あたりの率（ln 倍率 ÷ T）にした数です（格子の幅で差分を取る近似。拡大すると値が変わります）。
+                点のかたまりを流すと見方が分かります: 明るい線（分かれ目）の上に置いたかたまりは引き裂かれ、暗い所のかたまりはまとまったまま運ばれます。
+                中心が空なら、FTLE がいちばん大きい所と小さい所に 1 つずつ置きます。(0.5, 0.3), (1, 0.5) のように書けば、その点に置きます
+              </p>
+            {/if}
+          {/if}
           {#if isComplexPlane}
             <div class="complex-mode">
               <span class="label">縦の軸</span>
@@ -2235,6 +2354,26 @@
     text-align: right;
     touch-action: manipulation;
     user-select: none;
+  }
+  .ftle-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  .ftle-gradient {
+    flex: 1;
+    height: 10px;
+    border-radius: 3px;
+    background: linear-gradient(to right, #440154, #3b528b, #21918c, #5ec962, #fde725);
+  }
+  .ftle-swatch {
+    display: inline-block;
+    width: 14px;
+    height: 4px;
+    margin-right: 4px;
+    vertical-align: middle;
   }
   .topology span {
     display: block;

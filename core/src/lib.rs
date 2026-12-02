@@ -55,6 +55,7 @@ pub mod conformal;
 pub mod fourier;
 pub mod section;
 pub mod lic;
+pub mod ftle;
 pub mod raster;
 pub mod value;
 
@@ -234,6 +235,10 @@ impl MeshResult {
     /// 同じく、分類の番号ごとの説明（改行区切り）。無ければ空
     pub fn raster_labels(&self) -> String {
         self.raster.as_ref().map_or(String::new(), |r| r.labels.join("\n"))
+    }
+    /// 同じく、流した点のかたまり（文書 4 の B4。コマ × 点 × 2。コマの数は [`ftle::BLOB_FRAMES`]）。取り出す（2 回目は空）
+    pub fn take_raster_blobs(&mut self) -> Vec<f32> {
+        self.raster.as_mut().map_or(Vec::new(), |r| std::mem::take(&mut r.blobs))
     }
     /// 表示していない座標の値で色を付けるなら [最小, 最大]（値は complex_values の 1 つ目）。付けないなら空
     pub fn value_range(&self) -> Vec<f64> {
@@ -1035,6 +1040,7 @@ pub fn plot(
     equation::set_epicycles_order(!EPICYCLES_BY_K.with(|s| s.replace(false)));
     // 流れの絵（B0）。build の後にこれを見て画像を作る（LIC は B3、吸引域は B5）
     let flow = FLOW_STYLE.with(|s| s.borrow_mut().take());
+    let ftle_opt = FTLE_STYLE.with(|s| s.replace(FtleStyle::default()));
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
     // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし
     let values = {
@@ -1132,7 +1138,7 @@ pub fn plot(
     // 吸引域（文書 4 の B5）: 常微分方程式の行の画素ごとの行き先。2D 表示だけ
     let mut raster_out = None;
     // LIC（文書 4 の B3）: ベクトル場の行の筋の画像。2D 表示で、回転していない場だけ（座標系を選んだ場は、上でエラーにしている）
-    if let (Some(style), equation::Plot::Field { progs, rot }) = (flow.as_ref().filter(|f| f.kind == 1), &plot) {
+    if let (Some(style), equation::Plot::Field { progs, rot, .. }) = (flow.as_ref().filter(|f| f.kind == 1), &plot) {
         if !flat || rot.is_some() {
             expand::add_note("LIC は 2D 表示で、回転・座標系を使わない場だけ描きます");
         } else {
@@ -1159,6 +1165,27 @@ pub fn plot(
                 }
                 Err(e) => expand::add_note(&e),
             }
+        }
+    }
+    // FTLE（文書 4 の B4）: ベクトル場（回転していないもの）と、状態が 2 つの常微分方程式の行。2D 表示だけ
+    if let Some(style) = flow.as_ref().filter(|f| f.kind == 2) {
+        let found: Option<Result<(&[eval::Program], bool, f64), String>> = match &plot {
+            equation::Plot::Field { flat: f, .. } if !f.is_empty() => Some(Ok((&f[..], false, 0.0))),
+            equation::Plot::Field { .. } => Some(Err("回転した場では、FTLE は描きません".into())),
+            equation::Plot::Ode(o) => Some(ode_plane(o, &ctx, "FTLE").map(|swap| (&o.rhs[..], swap, expand::ode_solved().1))),
+            _ => None,
+        };
+        match found {
+            Some(_) if !flat => expand::add_note("FTLE は 2D 表示で描きます"),
+            Some(Ok((rhs, swap, t0))) => match ftle_raster(&flowmap::FlowSystem { rhs, dims: 2 }, swap, t0, &ctx, style, &ftle_opt, &consts, flags & FLAG_NO_REFINE != 0) {
+                Ok((r, text)) => {
+                    built.kind = format!("{text}と{}", built.kind);
+                    raster_out = Some(r);
+                }
+                Err(e) => expand::add_note(&e),
+            },
+            Some(Err(e)) => expand::add_note(&e),
+            None => {}
         }
     }
     // 曲率の色分け（計画 N2）: 3D の曲面（陽関数・陰関数・媒介変数の曲面）の頂点に、ガウス曲率・平均曲率を付ける
@@ -1530,11 +1557,40 @@ thread_local! {
 /// 次の [`plot`] だけに効く、流れの絵の画像（文書 4 の B0・2.4）。`kind` は 0 なし、1 LIC、2 FTLE、3 吸引域。
 /// `time` は FTLE・吸引域の時間 $T$（LIC では矢印も描くか: 1 なら LIC と矢印、0 なら LIC だけ）、`length` は LIC のたどる歩数（片側。5〜60、既定 20）、
 /// `targets` は吸引域の行き先の点のリスト（式。空なら自動）、`px_w`・`px_h` は画面の大きさ（CSS の画素。画像の画素の数を決める）。
-/// LIC（B3）と吸引域（B5）を作る
+/// LIC（B3）・FTLE（B4。向きと点のかたまりは [`ftle_style`]）・吸引域（B5）を作る
 #[wasm_bindgen]
 pub fn flow_style(kind: u32, time: f64, length: f64, targets: &str, px_w: u32, px_h: u32) {
     let v = (1..=3).contains(&kind).then(|| raster::FlowStyle { kind, time, length, targets: targets.to_string(), px: (px_w, px_h) });
     FLOW_STYLE.with(|s| *s.borrow_mut() = v);
+}
+
+/// FTLE の設定（[`ftle_style`]）
+#[derive(Clone, Debug)]
+struct FtleStyle {
+    /// 1 前向き、2 後ろ向き、3 両方
+    dir: u32,
+    /// 点のかたまりを流すか
+    blobs: bool,
+    /// かたまりの中心の点のリスト（式。空なら自動）
+    centers: String,
+}
+
+impl Default for FtleStyle {
+    fn default() -> Self {
+        FtleStyle { dir: 1, blobs: true, centers: String::new() }
+    }
+}
+
+thread_local! {
+    static FTLE_STYLE: std::cell::RefCell<FtleStyle> = std::cell::RefCell::new(FtleStyle::default());
+}
+
+/// 次の [`plot`] だけに効く、FTLE の設定（文書 4 の B4。[`flow_style`] の `kind = 2` と一緒に使う）。
+/// `dir` は 1 前向き・2 後ろ向き・3 両方。`blobs` なら点のかたまりを流す（FTLE の見方を伝える絵）。
+/// `centers` はかたまりの中心の点のリスト（式。空なら自動: FTLE のいちばん大きい所と小さい所）
+#[wasm_bindgen]
+pub fn ftle_style(dir: u32, blobs: bool, centers: &str) {
+    FTLE_STYLE.with(|s| *s.borrow_mut() = FtleStyle { dir: if (1..=3).contains(&dir) { dir } else { 1 }, blobs, centers: centers.to_string() });
 }
 
 /// 次の [`plot`] だけに効く、周転円 `epicycles(γ, N, τ)` の並べ方（文書 4 の E1・D14）。
@@ -1650,6 +1706,88 @@ fn lic_raster(progs: &[eval::Program], ctx: &Ctx, style: &raster::FlowStyle, coa
     (r, length)
 }
 
+/// 常微分方程式の行が、状態が 2 つで横・縦の座標のものなら、状態の順が（縦, 横）か（吸引域・FTLE の画像を作れる行）
+fn ode_plane(o: &equation::Ode, ctx: &Ctx, what: &str) -> Result<bool, String> {
+    let which = format!("{what}は、状態が 2 つで、どちらも横・縦の座標の常微分方程式（x' = …, y' = …）で描けます");
+    if o.rhs.len() != 2 || o.one.is_some() {
+        return Err(which);
+    }
+    let ax = |c: usize| ctx.space.axes.iter().position(|&a| a == c);
+    let (Some(a), Some(b)) = (o.coords[0], o.coords[1]) else { return Err(which) };
+    match (ax(a), ax(b)) {
+        (Some(0), Some(1)) => Ok(false),
+        (Some(1), Some(0)) => Ok(true),
+        _ => Err(which),
+    }
+}
+
+/// FTLE の画像の長いほうの画素の数の上限（画素ごとに T まで流すので、吸引域・LIC の 512 より小さくする）
+const FTLE_SIDE: usize = 256;
+
+/// FTLE（文書 4 の B4）の画像と説明の文。チャンネル 1 が前向き、2 が後ろ向き（求めない向きは NaN）。
+/// 点のかたまりを流すなら、画像の `blobs` にコマごとの位置
+#[allow(clippy::too_many_arguments)]
+fn ftle_raster(
+    sys: &flowmap::FlowSystem,
+    swap: bool,
+    t0: f64,
+    ctx: &Ctx,
+    style: &raster::FlowStyle,
+    opt: &FtleStyle,
+    consts: &eval::Params,
+    coarse: bool,
+) -> Result<(raster::Raster, String), String> {
+    let dom = ctx.dom;
+    let rect = [dom.lo[0], dom.hi[0], dom.lo[1], dom.hi[1]];
+    let (mut w, mut h) = raster::raster_size(rect, style.px, coarse);
+    let side = if coarse { FTLE_SIDE / 2 } else { FTLE_SIDE };
+    let long = w.max(h);
+    if long > side {
+        w = (w * side / long).max(1);
+        h = (h * side / long).max(1);
+    }
+    let reach = (0..3).map(|a| dom.lo[a].abs().max(dom.hi[a].abs())).fold(0.0, f64::max);
+    let limit = 8.0 * reach.max(1.0);
+    let time = if style.time.is_finite() && style.time > 0.0 { style.time } else { 10.0 };
+    let (fwd, bwd) = (opt.dir & 1 != 0, opt.dir & 2 != 0);
+    let mut r = raster::Raster::new(raster::RasterKind::Value, rect, w, h, 2);
+    let mut maxes = Vec::new();
+    for (c, on, t) in [(0, fwd, time), (1, bwd, -time)] {
+        if !on {
+            continue;
+        }
+        let v = ftle::ftle(sys, rect, w, h, t0, t, limit, swap);
+        let mx = v.iter().copied().filter(|x| x.is_finite()).fold(f32::NEG_INFINITY, f32::max);
+        maxes.push(format!("{}{}", if c == 0 { "前向き" } else { "後ろ向き" }, if mx.is_finite() { format!(" 最大 {}", sig3(mx as f64)) } else { String::new() }));
+        for (k, x) in v.into_iter().enumerate() {
+            r.data[2 * k + c] = x;
+        }
+    }
+    let mut text = format!("FTLE（近似。格子の幅で差分。T = {}・{}", crate::critical::num_text(time), maxes.join("・"));
+    if opt.blobs {
+        let (centers, auto) = if opt.centers.trim().is_empty() {
+            let c = if fwd { 0 } else { 1 };
+            let v: Vec<f32> = (0..w * h).map(|k| r.data[2 * k + c]).collect();
+            (ftle::auto_centers(&v, rect, w, h), true)
+        } else {
+            (point_list(&opt.centers, consts, "かたまりの中心")?, false)
+        };
+        if !centers.is_empty() {
+            let radius = 0.025 * (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
+            let points: Vec<[f64; 2]> = centers.iter().flat_map(|&c| ftle::blob_points(c, radius)).collect();
+            r.blobs = ftle::flow_blobs(sys, &points, t0, if fwd { time } else { -time }, limit, swap);
+            text.push_str(&format!(
+                "。点のかたまり {} つ{}を{}へ流す",
+                centers.len(),
+                if auto { "（自動: いちばん大きい所と小さい所）" } else { "" },
+                if fwd { "前" } else { "過去" }
+            ));
+        }
+    }
+    text.push('）');
+    Ok((r, text))
+}
+
 /// 吸引域（文書 4 の B5）の画像・行き先の印（画面の座標の点）・説明の文。状態が 2 つで、横・縦の座標の常微分方程式の行だけ
 fn basin_raster(o: &equation::Ode, ctx: &Ctx, style: &raster::FlowStyle, consts: &eval::Params, coarse: bool) -> Result<(raster::Raster, Vec<f32>, String), String> {
     const WHICH: &str = "吸引域は、状態が 2 つで、どちらも横・縦の座標の常微分方程式（x' = …, y' = …）で描けます";
@@ -1707,7 +1845,13 @@ fn basin_raster(o: &equation::Ode, ctx: &Ctx, style: &raster::FlowStyle, consts:
 
 /// 吸引域の行き先の点のリスト「(1, 0), (−1, 0)」（式の文字列）を、点にする
 fn basin_targets(text: &str, consts: &eval::Params) -> Result<Vec<[f64; 2]>, String> {
-    const FORM: &str = "吸引域の行き先は (1, 0), (−1, 0) のように点を並べて書いてください";
+    point_list(text, consts, "吸引域の行き先")
+}
+
+/// 点のリスト「(1, 0), (−1, 0)」（式の文字列）を、点にする。`what` は誤りの文の主語（「吸引域の行き先」・「かたまりの中心」）
+fn point_list(text: &str, consts: &eval::Params, what: &str) -> Result<Vec<[f64; 2]>, String> {
+    let form = format!("{what}は (1, 0), (−1, 0) のように点を並べて書いてください");
+    let form = form.as_str();
     // 一番外の括弧ごとに分ける
     let mut items = Vec::new();
     let (mut depth, mut start) = (0i32, None);
@@ -1722,25 +1866,25 @@ fn basin_targets(text: &str, consts: &eval::Params) -> Result<Vec<[f64; 2]>, Str
             ')' | ']' => {
                 depth -= 1;
                 if depth == 0 {
-                    items.push(&text[start.take().ok_or(FORM)?..i]);
+                    items.push(&text[start.take().ok_or(form)?..i]);
                 } else if depth < 0 {
-                    return Err(FORM.into());
+                    return Err(form.into());
                 }
             }
             ',' | ' ' if depth == 0 => {}
-            _ if depth == 0 => return Err(FORM.into()),
+            _ if depth == 0 => return Err(form.into()),
             _ => {}
         }
     }
     if depth != 0 || items.is_empty() {
-        return Err(FORM.into());
+        return Err(form.into());
     }
     let value = |src: &str| -> Result<f64, String> {
-        let p = equation::compile_vars(src, &[], consts).map_err(|e| format!("吸引域の行き先: {e}"))?;
+        let p = equation::compile_vars(src, &[], consts).map_err(|e| format!("{what}: {e}"))?;
         let mut out = [num_complex::Complex64::new(0.0, 0.0)];
         p.eval_batch(&[], &mut out);
         let v = eval::as_real(out[0]);
-        if v.is_finite() { Ok(v) } else { Err("吸引域の行き先が実数になりません".into()) }
+        if v.is_finite() { Ok(v) } else { Err(format!("{what}が実数になりません")) }
     };
     items
         .iter()
@@ -1755,10 +1899,10 @@ fn basin_targets(text: &str, consts: &eval::Params) -> Result<Vec<[f64; 2]>, Str
                 }
                 c == ',' && d == 0
             });
-            let (i, _) = cut.ok_or(FORM)?;
+            let (i, _) = cut.ok_or(form)?;
             let (a, b) = (&item[..i], &item[i + 1..]);
             if b.contains(',') && !b.contains('(') {
-                return Err(FORM.to_string());
+                return Err(form.to_string());
             }
             Ok([value(a)?, value(b)?])
         })
@@ -2054,7 +2198,7 @@ fn c_kind(c: &conformal::Conformal, ctx: &Ctx) -> String {
 
 fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
     match plot {
-        equation::Plot::Field { progs, rot } => {
+        equation::Plot::Field { progs, rot, .. } => {
             let (count, unit, stream) = FIELD_STYLE.with(|f| f.get());
             let count = if count == 0 { if ctx.flat { 18 } else { 9 } } else { count.clamp(4, 24) as usize };
             let a = field::field(progs, *rot, ctx.dom, field::Style { count, unit, flat: ctx.flat });

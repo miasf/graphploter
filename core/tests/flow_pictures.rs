@@ -569,3 +569,147 @@ fn lic_is_not_drawn_in_3d() {
     assert!(m.take_raster().is_empty());
     assert!(m.kind().contains("LIC は 2D 表示で"), "{}", m.kind());
 }
+
+// ---- FTLE と点のかたまり（文書 4 の B4） ----
+
+use graph_core::ftle;
+
+fn ftle_of(srcs: &[&str], rect: [f64; 4], w: usize, h: usize, t: f64) -> Vec<f32> {
+    let p = rhs(srcs, &["x", "y"]);
+    ftle::ftle(&FlowSystem { rhs: &p, dims: 2 }, rect, w, h, 0.0, t, 1e9, false)
+}
+
+#[test]
+fn ftle_known_values() {
+    let rect = [-1.0, 1.0, -1.0, 1.0];
+    let all = |v: &[f32], want: f64, tol: f64, what: &str| {
+        for (k, &x) in v.iter().enumerate() {
+            assert!((x as f64 - want).abs() < tol, "{what}: 画素 {k} が {x}");
+        }
+    };
+    // 鞍点 (x, −y)・T = 2: どの画素も 1（前向きも後ろ向きも）
+    all(&ftle_of(&["x", "-y"], rect, 16, 16, 2.0), 1.0, 1e-6, "鞍点 前向き");
+    all(&ftle_of(&["x", "-y"], rect, 16, 16, -2.0), 1.0, 1e-6, "鞍点 後ろ向き");
+    // ずれ (y, 0)・T = 2: ½ ln σ²/T（σ² = (2 + T² + T√(T² + 4))/2）= 0.440687
+    all(&ftle_of(&["y", "0"], rect, 16, 16, 2.0), 0.440687, 1e-5, "ずれ");
+    // 回転 (−y, x): 0
+    all(&ftle_of(&["-y", "x"], rect, 16, 16, 2.0), 0.0, 1e-6, "回転");
+    // 状態の順が（縦, 横）でも同じ
+    let p = rhs(&["x", "-y"], &["x", "y"]);
+    let v = ftle::ftle(&FlowSystem { rhs: &p, dims: 2 }, rect, 8, 8, 0.0, 2.0, 1e9, true);
+    all(&v, 1.0, 1e-6, "入れ替え");
+}
+
+const GYRE: [&str; 2] = [
+    "-pi*0.1*sin(pi*(e1*sin(pi/5*t)*x^2+(1-2*e1*sin(pi/5*t))*x))*cos(pi*y)",
+    "pi*0.1*cos(pi*(e1*sin(pi/5*t)*x^2+(1-2*e1*sin(pi/5*t))*x))*sin(pi*y)*(2*e1*sin(pi/5*t)*x+1-2*e1*sin(pi/5*t))",
+];
+
+fn gyre(eps: &str) -> Vec<Program> {
+    let src: Vec<String> = GYRE.iter().map(|s| s.replace("e1", eps)).collect();
+    rhs(&[&src[0], &src[1]], &["x", "y"])
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore)]
+fn ftle_double_gyre_is_fast() {
+    // 時間に依るダブルジャイア（ε = 0.25・ω = 2π/10）の 256 × 128 画素・T = 15 が 3 秒以内
+    let p = gyre("0.25");
+    let t = Instant::now();
+    let v = ftle::ftle(&FlowSystem { rhs: &p, dims: 2 }, [0.0, 2.0, 0.0, 1.0], 256, 128, 0.0, 15.0, 100.0, false);
+    let el = t.elapsed().as_secs_f64();
+    assert!(v.iter().filter(|x| x.is_finite()).count() > 256 * 128 * 9 / 10);
+    assert!(el < 3.0, "{el:.2} 秒");
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore)]
+fn ftle_static_double_gyre_ridge() {
+    // 時間に依らないダブルジャイア（ε = 0）・T = 15: 前向きの上位 1 % の画素は全部、|x − 1| < 0.1 の帯か縁から 0.05 以内。
+    // 最大は 0.32〜0.34。後ろ向きの最大も同じ（時間を逆にすると左右・上下が入れ替わるだけ）
+    let p = gyre("0");
+    let (w, h) = (256, 128);
+    let rect = [0.0, 2.0, 0.0, 1.0];
+    let fwd = ftle::ftle(&FlowSystem { rhs: &p, dims: 2 }, rect, w, h, 0.0, 15.0, 100.0, false);
+    let bwd = ftle::ftle(&FlowSystem { rhs: &p, dims: 2 }, rect, w, h, 0.0, -15.0, 100.0, false);
+    let mut s: Vec<f32> = fwd.iter().copied().filter(|x| x.is_finite()).collect();
+    s.sort_by(|a, b| a.total_cmp(b));
+    let top = s[(s.len() as f64 * 0.99) as usize];
+    let mx = *s.last().unwrap();
+    for (k, &v) in fwd.iter().enumerate() {
+        if v >= top {
+            let (x, y) = ((k % w) as f64 * 2.0 / w as f64 + 1.0 / w as f64, (k / w) as f64 / h as f64 + 0.5 / h as f64);
+            let edge = x < 0.05 || x > 1.95 || y < 0.05 || y > 0.95;
+            assert!((x - 1.0).abs() < 0.1 || edge, "({x:.3}, {y:.3}) が {v}");
+        }
+    }
+    assert!((0.32..=0.34).contains(&mx), "前向きの最大 {mx}");
+    let mb = bwd.iter().copied().filter(|x| x.is_finite()).fold(f32::MIN, f32::max);
+    assert!((mb - mx).abs() < 0.01, "後ろ向きの最大 {mb}・前向き {mx}");
+}
+
+#[test]
+fn blobs_stretch_on_a_saddle_and_keep_shape_in_a_rotation() {
+    // 鞍点 (x, −y) で T = 1: 横に e 倍、縦に 1/e 倍。回転 (−y, x): 点どうしの距離は変わらない
+    let pts = ftle::blob_points([0.0, 0.0], 0.1);
+    assert!(pts.len() > 250 && pts.len() < 400, "{}", pts.len());
+    let n = pts.len();
+    let span = |f: &[f32], frame: usize, c: usize| {
+        let v: Vec<f32> = (0..n).map(|i| f[(frame * n + i) * 2 + c]).collect();
+        v.iter().copied().fold(f32::MIN, f32::max) - v.iter().copied().fold(f32::MAX, f32::min)
+    };
+    let p = rhs(&["x", "-y"], &["x", "y"]);
+    let f = ftle::flow_blobs(&FlowSystem { rhs: &p, dims: 2 }, &pts, 0.0, 1.0, 1e9, false);
+    assert_eq!(f.len(), ftle::BLOB_FRAMES * n * 2);
+    let last = ftle::BLOB_FRAMES - 1;
+    assert!((span(&f, last, 0) / span(&f, 0, 0) - std::f32::consts::E).abs() < 1e-3);
+    assert!((span(&f, last, 1) / span(&f, 0, 1) - 1.0 / std::f32::consts::E).abs() < 1e-3);
+    let p = rhs(&["-y", "x"], &["x", "y"]);
+    let f = ftle::flow_blobs(&FlowSystem { rhs: &p, dims: 2 }, &[[1.0, 0.0], [1.1, 0.0]], 0.0, 1.0, 1e9, false);
+    let d = |k: usize| ((f[k * 4] - f[k * 4 + 2]) as f64).hypot((f[k * 4 + 1] - f[k * 4 + 3]) as f64);
+    assert!((d(last) - 0.1).abs() < 1e-6, "{}", d(last));
+    // 状態の順が（縦, 横）でも、返す位置は表示の座標
+    let p = rhs(&["-y", "x"], &["y", "x"]); // 状態 (y, x): y' = −y, x' = x
+    let f = ftle::flow_blobs(&FlowSystem { rhs: &p, dims: 2 }, &[[0.5, 0.5]], 0.0, 1.0, 1e9, true);
+    let e = std::f32::consts::E;
+    assert!((f[last * 2] - 0.5 * e).abs() < 1e-4 && (f[last * 2 + 1] - 0.5 / e).abs() < 1e-4, "{:?}", &f[last * 2..]);
+}
+
+fn plot_ftle(src: &str, flat: bool, dir: u32, centers: &str, flags: u32) -> graph_core::MeshResult {
+    graph_core::definitions("");
+    graph_core::flow_style(2, 2.0, 0.0, "", 800, 600);
+    graph_core::ftle_style(dir, true, centers);
+    graph_core::plot(
+        src, &[-2.0, 2.0, -1.0, 1.0, -1.0, 1.0], 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, flags,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+#[test]
+fn ftle_in_plot() {
+    // ベクトル場の行（鞍点）: 画像は値の種類・2 チャンネル。画面 800 × 600 の半分の中に比 2 : 1 で 400 × 200 → 長いほう 256 まで
+    let mut m = plot_ftle("(x, -y)", true, 3, "", 0);
+    let info = m.raster_info();
+    assert_eq!(info, vec![1.0, 256.0, 128.0, -2.0, 2.0, -1.0, 1.0, 2.0]);
+    assert!(m.kind().starts_with("FTLE（近似。格子の幅で差分。T = 2・前向き 最大 1・後ろ向き 最大 1。点のかたまり 2 つ（自動"), "{}", m.kind());
+    let blobs = m.take_raster_blobs();
+    assert!(!blobs.is_empty() && blobs.len() % (2 * ftle::BLOB_FRAMES) == 0);
+    let data = m.take_raster();
+    assert!(data.iter().all(|v| (v - 1.0).abs() < 1e-5), "どの画素も前と後ろで 1");
+    // 動かしている間は 128 まで
+    assert_eq!(&plot_ftle("(x, -y)", true, 1, "", 1).raster_info()[..3], &[1.0, 128.0, 64.0]);
+    // 前向きだけ: 後ろ向きのチャンネルは NaN。中心を書けば、その数のかたまり
+    let mut m = plot_ftle("(x, -y)", true, 1, "(0.5, 0.5), (-1, 0), (0, 0)", 0);
+    assert!(m.kind().contains("点のかたまり 3 つを前へ流す"), "{}", m.kind());
+    let data = m.take_raster();
+    assert!(data.chunks(2).all(|c| c[1].is_nan()));
+    // 常微分方程式の行（状態が 2 つ）でも描ける。後ろ向きだけなら、かたまりは過去へ
+    let m = plot_ftle("x'=x, y'=-y", true, 2, "", 0);
+    assert!(m.kind().starts_with("FTLE（近似。格子の幅で差分。T = 2・後ろ向き 最大 1。点のかたまり 2 つ（自動: いちばん大きい所と小さい所）を過去へ流す）と"), "{}", m.kind());
+    // 3D・誤った中心は説明に出す
+    let m = plot_ftle("(x, -y, 0)", false, 1, "", 0);
+    assert!(m.raster_info().is_empty() && m.kind().contains("FTLE は 2D 表示で描きます"), "{}", m.kind());
+    let m = plot_ftle("(x, -y)", true, 1, "(0, 0", 0);
+    assert!(m.raster_info().is_empty() && m.kind().contains("かたまりの中心は (1, 0), (−1, 0) のように"), "{}", m.kind());
+}

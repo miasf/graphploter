@@ -26,7 +26,12 @@ export interface RasterInfo {
   data: Float32Array
   /** 分類の番号ごとの説明 */
   labels: string[]
+  /** 流した点のかたまり（FTLE。コマ × 点 × 2。コマの数は BLOB_FRAMES） */
+  blobs?: Float32Array
 }
+
+/** 点のかたまりのコマの数（計算エンジンの ftle::BLOB_FRAMES と同じ） */
+export const BLOB_FRAMES = 61
 
 /** 色の設定 */
 export interface RasterOptions {

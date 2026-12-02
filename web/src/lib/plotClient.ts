@@ -155,7 +155,7 @@ export function requestPlot(
     ...(conformal ? { conformal: { ...conformal } } : {}),
     ...(epicyclesByK ? { epicyclesByK } : {}),
     ...(section ? { section: { ...section } } : {}),
-    ...(flow ? { flow: { ...flow, px: [flow.px[0], flow.px[1]] as [number, number] } } : {}),
+    ...(flow ? { flow: { ...flow, px: [flow.px[0], flow.px[1]] as [number, number], ...(flow.ftle ? { ftle: { ...flow.ftle } } : {}) } } : {}),
     geodesic,
   }
   return planned(req)

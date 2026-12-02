@@ -2,6 +2,7 @@
   // アプリの画面全体。左に式の一覧、右に3D表示。
   import { onMount, tick, untrack } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
+  import { rasterDefaults } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
@@ -45,6 +46,7 @@
     Space,
     RenderMode,
     FieldOptions,
+  FtleOptions,
 } from './lib/types'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
@@ -592,6 +594,7 @@
       epicyclesByK: it.epicyclesByK || undefined,
       section: it.section,
       basin: it.basin,
+      ftle: it.ftle,
       conformal: it.conformal && Object.values(it.conformal).some((v) => v !== undefined) ? it.conformal : undefined,
       geodesic: it.geodesic,
       render: it.render && it.render !== 'auto' ? it.render : undefined,
@@ -1492,6 +1495,15 @@
     }
     viewer.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? conformalMorph(mapRow) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : 0))
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
+    // FTLE（文書 4 の B4）: ⚙ の色の帯の両端（Viewer と同じ rasterDefaults の決め方）
+    if (!res.mesh.transformOnly) {
+      const r = res.mesh.raster
+      if (item.ftle && r && r.kind === 1) {
+        const d = rasterDefaults(r, 'smooth')
+        const range = d.channel === 1 ? d.range2 : d.range
+        item.ftleRange = { lo: range[0], hi: range[1], backward: d.channel === 1 }
+      } else item.ftleRange = undefined
+    }
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
     else viewer.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
@@ -2473,6 +2485,13 @@
     schedule(item, 0)
   }
 
+  /** FTLE の設定を変えた（文書 4 の B4。null なら描かない）。塗り方だけなら計算し直さない */
+  function setFtle(item: PlotItem, patch: FtleOptions | null) {
+    item.ftle = patch === null ? undefined : { ...item.ftle, ...patch }
+    if (patch !== null && Object.keys(patch).every((k) => k === 'ridge')) viewer?.setStyle(item.id, item)
+    else schedule(item, 0)
+  }
+
   /** 吸引域の設定を、計算エンジン用にする（行き先は計算エンジン用の式。画面の大きさで画像の画素の数を決める） */
   /**
    * 流れの絵の画像（文書 4 の B0）の頼み方: 常微分方程式の行の吸引域（B5）か、ベクトル場の行の LIC（B3）。どちらでもなければ null。
@@ -2484,6 +2503,13 @@
     const [w, h] = viewer ? viewer.viewSize() : [800, 600]
     const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
     const b = item.basin
+    const f = item.ftle
+    if (f && !b) {
+      const time = f.time !== undefined && Number.isFinite(f.time) && f.time > 0 ? f.time : 10
+      const dir = f.dir === 'backward' ? 2 : f.dir === 'both' ? 3 : 1
+      const centers = (f.centers ?? '').trim() === '' ? '' : latexToText(f.centers ?? '')
+      return { kind: 2, time, length: 0, targets: '', px, ftle: { dir, blobs: f.blobs !== false, centers } }
+    }
     if (b) {
       const targets = (b.targets ?? '').trim() === '' ? '' : latexToText(b.targets ?? '')
       const time = b.time !== undefined && Number.isFinite(b.time) && b.time > 0 ? b.time : 50
@@ -3911,6 +3937,8 @@
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
             onSection={(patch) => setSection(item, patch)}
             onBasin={(patch) => setBasin(item, patch)}
+            onFtle={(patch) => setFtle(item, patch)}
+            onBlobFrame={(s) => viewer?.setBlobFrame(item.id, s)}
             onFreehand={() => toggleFreehand(item)}
             drawing={drawingFor === item.id}
             onConformalGrid={(patch) => setConformalGrid(item, patch)}

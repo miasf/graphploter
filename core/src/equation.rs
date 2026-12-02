@@ -316,7 +316,8 @@ pub enum Plot {
     Sheets { sets: Vec<Vec<Program>>, vars: Vec<String> },
     /// ベクトル場（計画 M8）。`progs` は 3 つの成分（変数は表示中の 3 つの座標。回転していれば、回した後の座標の式）。
     /// `rot` は、場の向きに掛ける行列（表示中の座標どうしの回転）
-    Field { progs: Vec<Program>, rot: Option<[[f64; 3]; 3]> },
+    /// `flat` は 2D の流れの絵（LIC 以外。FTLE）用: 横・縦の成分を、変数 x, y（z は 0）で読む式。回転した場は空
+    Field { progs: Vec<Program>, rot: Option<[[f64; 3]; 3]>, flat: Vec<Program> },
     /// 原点からのベクトルの矢印（行列の列ベクトル・ベクトルの定義。計画 M7・M8）
     Arrows { vectors: Vec<[f64; 3]> },
     /// 点（数列の点 (n, aₙ)。`line` なら順に線で結ぶ: 複素数の数列の軌道）。表示中の座標の空間の点
@@ -3621,7 +3622,15 @@ fn field(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, S
         rot = Some([0, 1, 2].map(|i| [0, 1, 2].map(|j| m[i][j])));
     }
     let progs = items.iter().map(|e| Program::compile_with(e, &shown_refs, &consts)).collect::<Result<Vec<_>, _>>()?;
-    Ok(Plot::Field { progs, rot })
+    let flat = if rot.is_some() {
+        Vec::new()
+    } else {
+        items[..2]
+            .iter()
+            .map(|e| Program::compile_with(&e.substitute(&|v: &str| (v == shown[2]).then_some(Expr::Num(0.0))), &[&shown[0], &shown[1]], &consts))
+            .collect::<Result<Vec<_>, _>>()?
+    };
+    Ok(Plot::Field { progs, rot, flat })
 }
 
 /// 組 (a, b, c, …) を媒介変数表示としてコンパイルする。

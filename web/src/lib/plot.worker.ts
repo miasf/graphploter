@@ -17,6 +17,7 @@ import init, {
   epicycles_style,
   section_style,
   flow_style,
+  ftle_style,
   ode_start,
   complex_coords,
   coord_system,
@@ -185,7 +186,7 @@ function looksLikeDefinition(source: string): boolean {
  */
 function costOf(kind: string, curve: boolean, flat: boolean): Cost {
   // 吸引域（文書 4 の B5）: 画素の数（画面の大きさ × 倍率の 2 乗）に比例する。曲線とみなすと、操作中も粗くならず、2 段階の表示もしない
-  if (/^(吸引域|LIC)/.test(kind)) return 'surface'
+  if (/^(吸引域|LIC|FTLE)/.test(kind)) return 'surface'
   // 陰関数の線・点だけの解（`陰関数（線だけの解）`）は曲線だが、陰関数の面を作ってから線を取り出すので、時間は細かさの 3 乗
   // 連立方程式・不等式も、陰関数の面を作ってから線を取り出す・切り取るので 3 乗
   if (!flat && /^(連立方程式|不等式の領域|複素数の陰関数)/.test(kind)) return 'volume'
@@ -416,6 +417,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
       flow_style(req.flow?.kind ?? 0, req.flow?.time ?? 0, req.flow?.length ?? 0, req.flow?.targets ?? '', req.flow?.px[0] ?? 0, req.flow?.px[1] ?? 0)
+    if (req.flow?.ftle) ftle_style(req.flow.ftle.dir, req.flow.ftle.blobs, req.flow.ftle.centers)
       complex_coords(req.complexCoords)
       coord_system(req.coord?.map ?? '', req.coord?.names ?? '')
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）
@@ -661,6 +663,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             channels: ri[7],
             data: r.take_raster(),
             labels: r.raster_labels().split('\n').filter((s) => s !== ''),
+            blobs: r.take_raster_blobs(),
           }
         : undefined
     const gi = r.gpu2d_info()
@@ -787,7 +790,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ...(res.mesh.extra ? [res.mesh.extra.buffer] : []),
         ...(res.mesh.extraTarget ? [res.mesh.extraTarget.buffer] : []),
         ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
-        ...(res.mesh.raster ? [res.mesh.raster.data.buffer as ArrayBuffer] : []),
+        ...(res.mesh.raster ? [res.mesh.raster.data.buffer as ArrayBuffer, ...(res.mesh.raster.blobs ? [res.mesh.raster.blobs.buffer as ArrayBuffer] : [])] : []),
         ...capTransfer(res.mesh.lod),
         ...capTransfer(res.cap),
       ]

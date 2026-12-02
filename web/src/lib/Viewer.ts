@@ -15,7 +15,7 @@ import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTra
 import { gpu2dMaterial, gpu2dMesh, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { wantGpu } from './renderMode'
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
-import { RASTER_STREAK } from './rasterColor'
+import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, regionBounds, volumeTexture, type VolumeUniforms } from './volumeMaterial'
@@ -214,6 +214,13 @@ export class Viewer {
    */
   /** 画素ごとの値の画像の層（文書 4 の B0。2D 表示だけ） */
   private rasters = new Map<number, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; tex: THREE.DataTexture; info: RasterInfo }>()
+  /**
+   * 流した点のかたまり（文書 4 の B4。FTLE の見方を伝える絵）。式の番号 → 点（黒い縁の白い点: 大きい黒の上に小さい白）と、全部のコマの位置。
+   * コマは setBlobFrame で選ぶ（計算し直さない）
+   */
+  private blobs = new Map<number, { group: THREE.Group; geo: THREE.BufferGeometry; data: Float32Array; n: number; frame: number }>()
+  /** 式ごとの、かたまりを流した割合（計算し直して層を作り直しても、同じコマを見せる） */
+  private blobFrames = new Map<number, number>()
   private gpu3d = new Map<
     number,
     { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; ray: RaycastUniforms; glsl: string; key: string; ready: boolean; axes: number[]; params: string[]; heavy: boolean }
@@ -2218,12 +2225,73 @@ export class Viewer {
     m.visible = this.styles.get(id)?.visible !== false
     this.rasters.set(id, { mesh: m, mat, tex, info })
     this.scene.add(m)
+    this.syncBlobs(id, info)
+    this.dirty = true
+  }
+
+  /** 点のかたまりの層を、画像と一緒に作り直す（前のコマの位置を続けて見せる） */
+  private syncBlobs(id: number, info: RasterInfo) {
+    const frame = this.blobFrames.get(id) ?? 0
+    this.removeBlobs(id)
+    const data = info.blobs
+    if (!data || data.length === 0 || data.length % (2 * BLOB_FRAMES) !== 0) return
+    const n = data.length / (2 * BLOB_FRAMES)
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
+    const dot = (size: number, color: number, order: number) => {
+      const p = new THREE.Points(geo, new THREE.PointsMaterial({ size, color, sizeAttenuation: false, depthTest: false }))
+      p.renderOrder = order
+      p.frustumCulled = false
+      return p
+    }
+    const group = new THREE.Group()
+    group.add(dot(5 * this.basePixelRatio, 0x111111, 10), dot(2.5 * this.basePixelRatio, 0xffffff, 11))
+    group.visible = this.styles.get(id)?.visible !== false
+    const b = { group, geo, data, n, frame }
+    this.blobs.set(id, b)
+    this.placeBlobs(b)
+    this.scene.add(group)
+  }
+
+  private placeBlobs(b: { geo: THREE.BufferGeometry; data: Float32Array; n: number; frame: number }) {
+    const k = Math.min(BLOB_FRAMES - 1, Math.max(0, Math.round(b.frame * (BLOB_FRAMES - 1))))
+    const pos = b.geo.getAttribute('position') as THREE.BufferAttribute
+    const arr = pos.array as Float32Array
+    for (let i = 0; i < b.n; i++) {
+      const x = b.data[(k * b.n + i) * 2]
+      const y = b.data[(k * b.n + i) * 2 + 1]
+      // 箱を出た点（NaN）は描かない所へ
+      const ok = Number.isFinite(x) && Number.isFinite(y)
+      arr[i * 3] = ok ? x : 1e30
+      arr[i * 3 + 1] = ok ? y : 1e30
+      arr[i * 3 + 2] = 0
+    }
+    pos.needsUpdate = true
+    this.dirty = true
+  }
+
+  /** 点のかたまりを流した割合 s（0〜1）のコマにする（文書 4 の B4。計算し直さない） */
+  setBlobFrame(id: number, s: number) {
+    this.blobFrames.set(id, s)
+    const b = this.blobs.get(id)
+    if (!b) return
+    b.frame = s
+    this.placeBlobs(b)
+  }
+
+  private removeBlobs(id: number) {
+    const b = this.blobs.get(id)
+    if (!b) return
+    this.scene.remove(b.group)
+    b.geo.dispose()
+    for (const c of b.group.children) ((c as THREE.Points).material as THREE.Material).dispose()
+    this.blobs.delete(id)
     this.dirty = true
   }
 
   /** 画像の塗り方: 既定（rasterDefaults）に、式の設定（LIC の白黒だけ）を足す */
   private applyRasterOptions(mat: THREE.ShaderMaterial, info: RasterInfo, style: PlotStyle | undefined) {
-    const opt = rasterDefaults(info)
+    const opt = rasterDefaults(info, info.kind === RASTER_VALUE && style?.ftle?.ridge ? 'ridge' : 'smooth')
     if (info.kind === RASTER_STREAK && style?.field?.licMono) opt.mono = true
     setRasterOptions(mat, opt)
   }
@@ -2236,6 +2304,7 @@ export class Viewer {
     r.mat.dispose()
     r.tex.dispose()
     this.rasters.delete(id)
+    this.removeBlobs(id)
     this.dirty = true
   }
 
@@ -3348,6 +3417,8 @@ export class Viewer {
     if (r) {
       r.mesh.visible = style.visible !== false
       this.applyRasterOptions(r.mat, r.info, style)
+      const b = this.blobs.get(id)
+      if (b) b.group.visible = style.visible !== false
       this.dirty = true
     }
   }

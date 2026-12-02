@@ -40,13 +40,15 @@ pub struct Raster {
     pub data: Vec<f32>,
     /// 分類なら番号ごとの説明（「(0, 0) へ」「周期的な動き」）
     pub labels: Vec<String>,
+    /// 流した点のかたまり（文書 4 の B4。FTLE の見方を伝える絵）: コマ × 点 × 2（表示の座標。[`crate::ftle::BLOB_FRAMES`] コマ）。無ければ空
+    pub blobs: Vec<f32>,
 }
 
 impl Raster {
     /// 値が全部 NaN の画像
     pub fn new(kind: RasterKind, rect: [f64; 4], w: usize, h: usize, channels: usize) -> Raster {
         assert!((1..=2).contains(&channels));
-        Raster { kind, w, h, rect, channels, data: vec![f32::NAN; w * h * channels], labels: Vec::new() }
+        Raster { kind, w, h, rect, channels, data: vec![f32::NAN; w * h * channels], labels: Vec::new(), blobs: Vec::new() }
     }
 
     /// 画素 (i, j) の中心の平面の座標
