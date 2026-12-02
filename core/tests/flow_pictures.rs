@@ -713,3 +713,355 @@ fn ftle_in_plot() {
     let m = plot_ftle("(x, -y)", true, 1, "(0, 0", 0);
     assert!(m.raster_info().is_empty() && m.kind().contains("かたまりの中心は (1, 0), (−1, 0) のように"), "{}", m.kind());
 }
+
+// ---- B8: 画素ごとの計算を速くする（帯に分けて求める・操作中の使い回し・安定を確かめて早く止める・境目だけ細かく） ----
+
+use graph_core::basin::{BasinPlan, PixelEnd};
+use graph_core::lic;
+use std::ops::Range;
+
+/// 行の切れ目 `cuts`（昇順。0 と h は含めない）で 0..h を帯に分ける
+fn bands(h: usize, cuts: &[usize]) -> Vec<Range<usize>> {
+    let mut v = Vec::new();
+    let mut a = 0;
+    for &c in cuts.iter().chain(std::iter::once(&h)) {
+        v.push(a..c);
+        a = c;
+    }
+    v
+}
+
+fn bits(v: &[f32]) -> Vec<u32> {
+    v.iter().map(|x| x.to_bits()).collect()
+}
+
+#[test]
+fn basin_strips_match_whole() {
+    // 帯の数 1〜4（1 行だけの帯・4 の倍数でない境を含む）で求めてつないだ答えが、分けない答えと全部の画素で同じ（番号・時間・行き先まで）。
+    // 計画と帯の答えは、Worker の間の受け渡しと同じく数の配列を通す
+    let pendulum = system(&["y", "-sin(x) - 0.5 y"], &["x", "y"]);
+    let duffing = system(&["y", "x - x^3 - 0.3 y"], &["x", "y"]);
+    let cases: Vec<(&str, &[Program], [f64; 4], usize, usize, Option<Vec<[f64; 2]>>, bool)> = vec![
+        ("振り子", &pendulum, [-10.0, 10.0, -6.0, 6.0], 120, 72, None, false),
+        ("ダフィング", &duffing, [-10.0, 10.0, -6.0, 6.0], 128, 77, None, false),
+        ("二重井戸", &duffing, [-3.0, 3.0, -3.0, 3.0], 101, 97, None, false),
+        ("二重井戸（リスト）", &duffing, [-3.0, 3.0, -3.0, 3.0], 90, 83, Some(vec![[1.0, 0.0], [-1.0, 0.0]]), false),
+        ("二重井戸（状態の順が縦, 横）", &duffing, [-3.0, 3.0, -2.0, 2.0], 75, 50, None, true),
+    ];
+    for (name, rhs, rect, w, h, targets, swap) in cases {
+        let sys = FlowSystem { rhs, dims: 2 };
+        let opt = BasinOptions { t0: 0.0, time: 30.0, limit: 80.0, swap, targets };
+        let plan = basin::basin_plan(&sys, rect, w, h, &opt);
+        let plan = BasinPlan::decode(&plan.encode()).expect("計画が読める");
+        let whole = basin::basin_rows(&sys, &plan, 0..h);
+        let reference = basin::basin_finish(&plan, &whole);
+        assert_eq!(bits(&reference.raster.data), bits(&basin::basin(&sys, rect, w, h, &opt).raster.data), "{name}: basin と同じ");
+        let mut crossing = 0;
+        for cuts in [vec![], vec![h / 2], vec![1, h / 3 + 1, h / 3 + 2], vec![5, 17, h - 1]] {
+            let mut parts: Vec<PixelEnd> = Vec::new();
+            for r in bands(h, &cuts) {
+                let mut enc = Vec::new();
+                for e in basin::basin_rows(&sys, &plan, r) {
+                    e.encode(&mut enc);
+                }
+                parts.extend(enc.chunks_exact(PixelEnd::WIDTH).map(|c| PixelEnd::decode(c).expect("答えが読める")));
+            }
+            assert!(parts == whole, "{name} {cuts:?}: 帯の答えが違う");
+            let res = basin::basin_finish(&plan, &parts);
+            assert_eq!(bits(&res.raster.data), bits(&reference.raster.data), "{name} {cuts:?}");
+            assert_eq!(res.dests, reference.dests, "{name} {cuts:?}");
+            assert_eq!(res.dest_of, reference.dest_of, "{name} {cuts:?}");
+            // 帯の境の上下で番号が違う画素（帯の境が縞の境目にかかっている所）
+            for &c in &cuts {
+                crossing += (0..w).filter(|&i| reference.dest_of[(c - 1) * w + i] != reference.dest_of[c * w + i]).count();
+            }
+        }
+        eprintln!("{name}: 行き先 {}・帯の境で番号が変わる画素 {crossing}", reference.dests.len());
+        assert!(crossing > 0, "{name}: 帯の境が縞の境目にかからない");
+    }
+}
+
+#[test]
+fn ftle_and_lic_strips_match_whole() {
+    // FTLE（時間に依るダブルジャイア。前と後ろ）: 帯ごとに求めてつなぐと、分けない値とビット単位で同じ
+    let p = gyre("0.25");
+    let sys = FlowSystem { rhs: &p, dims: 2 };
+    let (w, h, rect) = (64, 37, [0.0, 2.0, 0.0, 1.0]);
+    for t in [15.0, -15.0] {
+        let whole = ftle::ftle(&sys, rect, w, h, 0.0, t, 100.0, false);
+        for cuts in [vec![h / 2], vec![1, 12, 36]] {
+            let parts: Vec<f32> = bands(h, &cuts).into_iter().flat_map(|r| ftle::ftle_rows(&sys, rect, w, h, r, 0.0, t, 100.0, false)).collect();
+            assert_eq!(bits(&parts), bits(&whole), "T = {t} {cuts:?}");
+        }
+    }
+    // LIC（振り子の場。余白 15 画素より細い帯を含む）: 濃さと |F| が同じ
+    let f = rhs(&["y", "-sin(x) - 0.2 y"], &["x", "y"]);
+    let (w, h, rect, length) = (90, 61, [-4.0, 4.0, -3.0, 3.0], 20);
+    let pad = lic::pad_for(length);
+    let full = lic::sample_field(&f, rect, w, h, 0.0, pad);
+    let whole = lic::lic(&full, length);
+    let whole_mag: Vec<f32> = (0..w * h).map(|k| full.magnitude(k % w, k / w)).collect();
+    for cuts in [vec![30], vec![1, 7, 8, 60]] {
+        let (mut v, mut m) = (Vec::new(), Vec::new());
+        for r in bands(h, &cuts) {
+            let g = lic::sample_field_rows(&f, rect, w, h, 0.0, pad, r.clone());
+            assert_eq!(g.image_rows(), r);
+            v.extend(lic::lic(&g, length));
+            for j in r {
+                m.extend((0..w).map(|i| g.magnitude(i, j)));
+            }
+        }
+        assert_eq!(bits(&v), bits(&whole), "{cuts:?}");
+        assert_eq!(bits(&m), bits(&whole_mag), "{cuts:?}");
+    }
+}
+
+/// 2D 表示で描く（範囲 `dom`。媒介変数 t は 0〜10）
+fn plot_2d(src: &str, dom: &[f64; 6], flags: u32) -> graph_core::MeshResult {
+    graph_core::plot(
+        src, dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+        false, true, 1, false, flags,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+#[test]
+fn plot_strips_match_whole() {
+    // 画面の Worker と同じ呼び方（計画 → 帯の行 → 仕上げ）で描いた結果が、ふつうの plot と同じ: 画像（ビット単位）・説明の文・
+    // 番号ごとの説明・行き先の印・点のかたまり・矢印や解曲線。止まっているとき・動かしている間の両方
+    type Case = (&'static str, [f64; 6], u32, f64, f64, &'static str, (u32, u32));
+    let cases: [Case; 5] = [
+        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 3, 30.0, 0.0, "", (800, 600)),
+        ("x'=y, y'=x-x^3-0.3y", [-3.0, 3.0, -3.0, 3.0, -1.0, 1.0], 3, 30.0, 0.0, "(1, 0), (-1, 0)", (600, 600)),
+        ("(-0.1 pi sin(pi x) cos(pi y), 0.1 pi cos(pi x) sin(pi y))", [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], 2, 5.0, 0.0, "", (300, 300)),
+        ("x'=y, y'=-x-0.2y+0.3 cos(t)", [-2.0, 2.0, -1.0, 1.0, -1.0, 1.0], 2, 3.0, 0.0, "", (300, 200)),
+        ("(y, -sin(x) - 0.2y)", [-5.0, 5.0, -3.0, 3.0, -1.0, 1.0], 1, 1.0, 20.0, "", (800, 600)),
+    ];
+    for (src, dom, kind, time, length, targets, px) in cases {
+        let style = || {
+            graph_core::definitions("");
+            graph_core::flow_style(kind, time, length, targets, px.0, px.1);
+            if kind == 2 {
+                graph_core::ftle_style(3, true, "");
+            }
+        };
+        for flags in [0, 1] {
+            style();
+            let mut whole = plot_2d(src, &dom, flags);
+            style();
+            graph_core::raster_mode_plan(Vec::new());
+            plot_2d(src, &dom, flags);
+            let plan = graph_core::take_raster_out();
+            assert!(plan.len() >= 4 && plan[0] == kind as f64, "{src}: 計画 {:?}", &plan[..plan.len().min(4)]);
+            let (w, h, width) = (plan[1] as usize, plan[2] as usize, plan[3] as usize);
+            let mut parts = Vec::new();
+            for r in bands(h, &[3, h / 2, h / 2 + 1]) {
+                style();
+                graph_core::raster_mode_rows(r.start as u32, r.end as u32, plan.clone());
+                plot_2d(src, &dom, flags);
+                let p = graph_core::take_raster_out();
+                assert_eq!(p.len(), w * r.len() * width, "{src} {r:?}");
+                parts.extend(p);
+            }
+            style();
+            graph_core::raster_mode_given(plan.clone(), parts);
+            let mut split = plot_2d(src, &dom, flags);
+            assert_eq!(split.raster_info(), whole.raster_info(), "{src}");
+            assert_eq!(bits(&split.take_raster()), bits(&whole.take_raster()), "{src}");
+            assert_eq!(split.kind(), whole.kind(), "{src}");
+            assert_eq!(split.raster_labels(), whole.raster_labels(), "{src}");
+            assert_eq!(bits(&split.take_marks()), bits(&whole.take_marks()), "{src}");
+            assert_eq!(bits(&split.take_raster_blobs()), bits(&whole.take_raster_blobs()), "{src}");
+            assert_eq!(bits(&split.take_positions()), bits(&whole.take_positions()), "{src}");
+            eprintln!("{src}（flags {flags}）: {} × {h}・{}", w, whole.kind());
+        }
+    }
+    // 流れの絵を作らない式・3D 表示: 計画は空（画面はふつうに計算する）。次の plot に段階が残らない
+    graph_core::definitions("");
+    graph_core::flow_style(3, 30.0, 0.0, "", 800, 600);
+    graph_core::raster_mode_plan(Vec::new());
+    plot_2d("y = x^2", &[-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], 0);
+    assert!(graph_core::take_raster_out().is_empty());
+    graph_core::definitions("");
+    graph_core::flow_style(3, 30.0, 0.0, "", 800, 600);
+    let m = plot_2d("x'=y, y'=-sin(x)-0.5y", &[-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 0);
+    assert!(!m.raster_info().is_empty(), "ふつうの plot に戻っている");
+}
+
+#[test]
+fn settling_never_stops_at_the_saddle() {
+    // 1 段目で早く止める判定（B8 の 4）: ダフィング x″ = x − x³ − 0.25x′ の鞍点 (0, 0) に入ってくる線（安定多様体。固有値
+    // λ = (−0.25 − √4.0625)/2 の固有ベクトルの向き）のすぐ近くから出た点は、鞍点のそばをゆっくり通る（右辺が小さい）。
+    // そこでは止めず（ヤコビ行列の行列式が負）、止めるのは (±1, 0) の近くだけ
+    let rhs = system(&["y", "x - x^3 - 0.25 y"], &["x", "y"]);
+    let sys = FlowSystem { rhs: &rhs, dims: 2 };
+    let ls = (-0.25 - (0.0625f64 + 4.0).sqrt()) / 2.0;
+    let n = (1.0 + ls * ls).sqrt();
+    let (ux, uy) = (1.0 / n, ls / n);
+    let mut starts = Vec::new();
+    for k in 1..=20 {
+        let s = 0.05 * k as f64;
+        for off in [-1e-6, 0.0, 1e-6, 1e-3] {
+            for sign in [1.0, -1.0] {
+                starts.push(vec![sign * s * ux - off * uy, sign * s * uy + off * ux]);
+            }
+        }
+    }
+    starts.push(vec![1e-4, 0.0]);
+    starts.push(vec![0.0, 1e-4]);
+    let eps2 = 1e-2 * 4.0f64.hypot(4.0); // [−2, 2]² の ε₂
+    let ends = basin::flow_until_settled(&sys, &starts, FlowOptions::new(0.0, 40.0, 100.0), eps2);
+    let mut settled = 0;
+    for (s, (e, p)) in starts.iter().zip(&ends) {
+        match p {
+            Some(p) => {
+                settled += 1;
+                assert!((p[0].abs() - 1.0).abs() < 1e-6 && p[1].abs() < 1e-6, "{s:?} が {p:?} で止まった");
+                assert_eq!(e.stop, Stop::Asked);
+                assert!((e.state[0] - p[0]).hypot(e.state[1] - p[1]) <= 2.0 * eps2, "{s:?}: {:?}", e.state);
+            }
+            None => assert_eq!(e.stop, Stop::Reached, "{s:?}"),
+        }
+    }
+    eprintln!("T = 40: 早く止めた点 {settled} / {}（全部 (±1, 0) の近く）", starts.len());
+    assert!(settled > starts.len() / 2);
+    // T = 4 では、多様体の上（とそのすぐ近く）から出た点は、まだ鞍点のそばをゆっくり通っている（右辺が ε₂ より小さく、何度も調べられる）。
+    // そこでは止めない
+    let ends = basin::flow_until_settled(&sys, &starts, FlowOptions::new(0.0, 4.0, 100.0), eps2);
+    let mut lingering = 0;
+    for (s, (e, p)) in starts.iter().zip(&ends) {
+        let near = e.state[0].hypot(e.state[1]) < 0.05;
+        lingering += near as usize;
+        if near {
+            assert!(p.is_none() && e.stop == Stop::Reached, "{s:?}: 鞍点のそばで止めた {:?}", e.state);
+        }
+    }
+    eprintln!("T = 4: 鞍点のそばにいて止めなかった点 {lingering}");
+    assert!(lingering >= 30, "{lingering}");
+    // 自動の行き先にも鞍点は出ない（安定多様体を細かく横切る [−0.3, 0.3]² の吸引域）
+    let b = basin_of(&rhs, [-0.3, 0.3, -0.3, 0.3], 96, 40.0, None);
+    assert_eq!(b.dests.len(), 2);
+    for d in &b.dests {
+        assert!((d.center[0].abs() - 1.0).abs() < 1e-3 && d.center[1].abs() < 1e-3, "行き先 {:?}", d.center);
+    }
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore)]
+fn basin_levels_agree_with_one_by_one() {
+    // 4 → 2 → 1 の間隔で写す（B8 の 5）・1 段目で早く止める（B8 の 4）を入れても、1 点ずつ流した答え（止めずに T まで。
+    // B1 のとおり 1 点ずつの ode::solve とビット単位で同じ）との行き先の一致が、振り子 400 × 240・ダフィング 512 × 307 で 99.9 % 以上
+    let cases = [
+        ("振り子", system(&["y", "-sin(x) - 0.5 y"], &["x", "y"]), 400, 240, true),
+        ("ダフィング", system(&["y", "x - x^3 - 0.3 y"], &["x", "y"]), 512, 307, false),
+    ];
+    for (name, rhs, w, h, pendulum) in cases {
+        let rect = [-10.0, 10.0, -6.0, 6.0];
+        let sys = FlowSystem { rhs: &rhs, dims: 2 };
+        let opt = BasinOptions { t0: 0.0, time: 30.0, limit: 80.0, swap: false, targets: None };
+        let b = basin::basin(&sys, rect, w, h, &opt);
+        let (xs, ys) = b.raster.centers();
+        let starts: Vec<Vec<f64>> = xs.iter().zip(&ys).map(|(&x, &y)| vec![x, y]).collect();
+        let ends = flow_batch(&sys, &starts, FlowOptions::new(0.0, 30.0, 80.0), &mut |_, _, _, _| false);
+        let class = |p: [f64; 2]| if pendulum { (p[0] / std::f64::consts::TAU).round() as i64 } else { p[0].signum() as i64 };
+        let same = (0..starts.len())
+            .filter(|&i| {
+                let k = b.dest_of[i];
+                k >= 0 && class(b.dests[k as usize].center) == class([ends[i].state[0], ends[i].state[1]])
+            })
+            .count();
+        let ratio = same as f64 / starts.len() as f64;
+        eprintln!("{name} {w} × {h}: 1 点ずつとの一致 {ratio:.5}・行き先 {}", b.dests.len());
+        assert!(ratio >= 0.999, "{name}: {ratio}");
+    }
+}
+
+#[test]
+fn basin_plan_reuse_while_dragging() {
+    // 傾いた二重井戸 x″ = x − x³ + a − 0.3x′: a = 0 の計画の行き先 (±1, 0) を、a = 0.1 の平衡点（x − x³ + 0.1 = 0 の両端の根）へ直して使い回す
+    let make = |a: f64| system(&["y", &format!("x - x^3 + {a} - 0.3 y")], &["x", "y"]);
+    let (rect, w, h) = ([-3.0, 3.0, -3.0, 3.0], 100, 100);
+    let opt = BasinOptions { t0: 0.0, time: 30.0, limit: 24.0, swap: false, targets: None };
+    let r0 = make(0.0);
+    let prev = basin::basin_plan(&FlowSystem { rhs: &r0, dims: 2 }, rect, w, h, &opt);
+    assert_eq!(prev.dests.len(), 2);
+    let r1 = make(0.1);
+    let sys = FlowSystem { rhs: &r1, dims: 2 };
+    let reused = basin::basin_plan_reuse(&sys, &prev, rect, w, h, &opt).expect("使い回せる");
+    for d in &reused.dests {
+        let x = d.center[0];
+        assert!((x - x.powi(3) + 0.1).abs() < 1e-9 && d.center[1].abs() < 1e-9 && x.abs() > 0.9, "{:?}", d.center);
+    }
+    assert_eq!(reused.cloud.len(), prev.cloud.len());
+    // 使い回した計画の吸引域と、1 段目からやり直した吸引域が、ほぼ同じ（行き先を中心の x の符号でそろえて 99.9 % 以上）
+    let a = basin::basin_finish(&reused, &basin::basin_rows(&sys, &reused, 0..h));
+    let fresh = basin::basin(&sys, rect, w, h, &opt);
+    let side = |r: &basin::BasinResult, i: usize| {
+        let k = r.dest_of[i];
+        if k < 0 { 0 } else { r.dests[k as usize].center[0].signum() as i32 }
+    };
+    let same = (0..w * h).filter(|&i| side(&a, i) == side(&fresh, i)).count();
+    eprintln!("使い回しとやり直しの一致 {same} / {}", w * h);
+    assert!(same as f64 >= 0.999 * (w * h) as f64, "{same}");
+    // 使い回せない: 平衡点が消える（a = 0.5 では x − x³ + 0.5 = 0 の根が 1 つ）・表示範囲が違う・時間に依る式・輪（ファン・デル・ポール）
+    let r2 = make(0.5);
+    assert!(basin::basin_plan_reuse(&FlowSystem { rhs: &r2, dims: 2 }, &prev, rect, w, h, &opt).is_none());
+    assert!(basin::basin_plan_reuse(&sys, &prev, [-3.0, 3.0, -2.0, 2.0], w, h, &opt).is_none());
+    let rt = system(&["y", "x - x^3 - 0.3 y + 0.1 cos(t)"], &["x", "y"]);
+    assert!(basin::basin_plan_reuse(&FlowSystem { rhs: &rt, dims: 2 }, &prev, rect, w, h, &opt).is_none());
+    let vdp = system(&["y", "(1 - x^2) y - x"], &["x", "y"]);
+    let cyc = basin::basin_plan(&FlowSystem { rhs: &vdp, dims: 2 }, rect, w, h, &opt);
+    assert!(basin::basin_plan_reuse(&FlowSystem { rhs: &vdp, dims: 2 }, &cyc, rect, w, h, &opt).is_none());
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore)]
+fn basin_duffing_512_is_fast() {
+    // B8 の表の 1 行目: ダフィング x″ = x − x³ − 0.3x′（[−10, 10] × [−6, 6]・512 × 307・T = 30）。B8 の前は 1 つのスレッドで 2.1 秒。
+    // 画面の 4 つの Worker と同じ分け方（帯 28 行）で、4 つのスレッドで並べると 0.7 秒以内。答えは分けないときと同じ
+    let src = ["y", "x - x^3 - 0.3 y"];
+    let rhs = system(&src, &["x", "y"]);
+    let sys = FlowSystem { rhs: &rhs, dims: 2 };
+    let (rect, w, h) = ([-10.0, 10.0, -6.0, 6.0], 512, 307);
+    let opt = BasinOptions { t0: 0.0, time: 30.0, limit: 80.0, swap: false, targets: None };
+    let (mut one, mut four) = (f64::INFINITY, f64::INFINITY);
+    let mut whole = None;
+    for _ in 0..3 {
+        let t = Instant::now();
+        whole = Some(basin::basin(&sys, rect, w, h, &opt));
+        one = one.min(t.elapsed().as_secs_f64());
+    }
+    let whole = whole.unwrap();
+    // 画面（plotClient.ts の stripRows）と同じ帯の行の数（6 万画素以上なので、Worker 1 つに 3 帯ほど）
+    let rows = (h.div_ceil(3 * 4).div_ceil(4) * 4).clamp(8, 64);
+    let parts: Vec<Range<usize>> = (0..h).step_by(rows).map(|a| a..(a + rows).min(h)).collect();
+    for _ in 0..3 {
+        let t = Instant::now();
+        let plan = basin::basin_plan(&sys, rect, w, h, &opt);
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let got = std::sync::Mutex::new(vec![Vec::new(); parts.len()]);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    // 式は Worker ごとに読む（画面と同じ）
+                    let rhs = system(&src, &["x", "y"]);
+                    let sys = FlowSystem { rhs: &rhs, dims: 2 };
+                    loop {
+                        let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if k >= parts.len() {
+                            break;
+                        }
+                        let e = basin::basin_rows(&sys, &plan, parts[k].clone());
+                        got.lock().unwrap()[k] = e;
+                    }
+                });
+            }
+        });
+        let ends: Vec<PixelEnd> = got.into_inner().unwrap().into_iter().flatten().collect();
+        let res = basin::basin_finish(&plan, &ends);
+        four = four.min(t.elapsed().as_secs_f64());
+        assert_eq!(bits(&res.raster.data), bits(&whole.raster.data));
+    }
+    eprintln!("ダフィング 512 × 307: 1 つのスレッド {one:.3} 秒・帯 {rows} 行を 4 つのスレッドで {four:.3} 秒");
+    assert!(four < 0.7, "{four:.3} 秒");
+}

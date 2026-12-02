@@ -53,8 +53,7 @@ impl Raster {
 
     /// 画素 (i, j) の中心の平面の座標
     pub fn center(&self, i: usize, j: usize) -> (f64, f64) {
-        let [x0, x1, y0, y1] = self.rect;
-        (x0 + (i as f64 + 0.5) * (x1 - x0) / self.w as f64, y0 + (j as f64 + 0.5) * (y1 - y0) / self.h as f64)
+        pixel_center(self.rect, self.w, self.h, i, j)
     }
 
     /// 全部の画素の中心を、x の列・y の列にして返す（`eval_batch` にそのまま渡す。並びは `data` と同じ）
@@ -76,6 +75,14 @@ impl Raster {
         let [x0, x1, y0, y1] = self.rect;
         vec![self.kind.code() as f64, self.w as f64, self.h as f64, x0, x1, y0, y1, self.channels as f64]
     }
+}
+
+/// 範囲 `rect` を `w` × `h` 画素に分けたときの、画素 (i, j) の中心の平面の座標。
+/// 画像を横の帯に分けて計算するとき（B8）も、帯の中の画素はこの式（画像全体の番号）で座標を決める
+/// （帯ごとの範囲から計算すると丸めが変わり、分けない答えとずれる）
+pub fn pixel_center(rect: [f64; 4], w: usize, h: usize, i: usize, j: usize) -> (f64, f64) {
+    let [x0, x1, y0, y1] = rect;
+    (x0 + (i as f64 + 0.5) * (x1 - x0) / w as f64, y0 + (j as f64 + 0.5) * (y1 - y0) / h as f64)
 }
 
 /// 流れの絵の設定（`lib.rs` の `flow_style`。次の `plot` だけに効く）

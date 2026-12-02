@@ -409,8 +409,38 @@ function longTasks() {
   }
 }
 
+/**
+ * 流れの絵（吸引域・FTLE・LIC）の計測（?bench=1&set=flow。文書 4 の B8）。サンプルと同じ式に、広い表示範囲の吸引域と、
+ * スライダーを動かし続ける二重井戸（再生中の往復 = 動かしている間の 1 回の更新の時間）、FTLE の両向きを足す
+ */
+export function flowBenchGroups(groups: { title: string; samples: Sample[] }[]): { title: string; samples: Sample[] }[] {
+  const all = groups.flatMap((g) => g.samples)
+  const find = (head: string) => all.find((s) => s.label.startsWith(head))
+  const well = find('吸引域: 二重井戸')
+  const ftle = find('FTLE: ダブルジャイア')
+  const lic = find('LIC: 減衰のある振り子')
+  const wide = (label: string, rhs: string): Sample => ({
+    label,
+    flat: true,
+    view: { dims: 3, half: 10, xy: [-10, 10, -6, 6] },
+    items: [{ latex: rhs, options: { color: '#2d70b3', basin: { time: 30 } } }],
+  })
+  const samples: Sample[] = []
+  if (well) samples.push(well, { ...well, label: '吸引域: 二重井戸（c を再生）', play: 'c' })
+  samples.push(wide('吸引域: ダフィング x″ = x − x³ − 0.3 x′（[−10, 10] × [−6, 6]、T = 30）', "x'=y,\\ y'=x-x^3-0.3y"))
+  samples.push(wide('吸引域: 振り子 x″ = −sin x − 0.5 x′（[−10, 10] × [−6, 6]、T = 30）', "x'=y,\\ y'=-\\sin x-0.5y"))
+  if (ftle) {
+    samples.push(ftle)
+    const both = ftle.items.map((it) => (it.options?.ftle ? { ...it, options: { ...it.options, ftle: { ...it.options.ftle, dir: 'both' as const } } } : it))
+    samples.push({ ...ftle, label: 'FTLE: ダブルジャイア（両向き）', items: both })
+  }
+  if (lic) samples.push(lic)
+  return [{ title: '流れの絵', samples }]
+}
+
 export function formatSweep(results: SweepResult[]): string {
-  const out: string[] = ['# サンプルの計測（?bench=1&set=samples）', '']
+  const set = new URLSearchParams(location.search).get('set') ?? 'samples'
+  const out: string[] = [`# サンプルの計測（?bench=1&set=${set}）`, '']
   out.push('| グループ | サンプル | 落ち着くまで | 返事 | total 合計 | total 最大 | 登録 最大 | 三角形 | 長いタスク 合計 / 最大 | 回す render 中央値 / 95% | 回す GPU 中央値 | 再生 返事/秒 | 再生 往復 中央値 / 95% | 再生 コマ 中央値 / 95% | 再生 長いタスク | 誤り |')
   out.push('|' + '---|'.repeat(16))
   for (const r of results) {

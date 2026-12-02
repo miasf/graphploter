@@ -763,7 +763,24 @@ export interface PlotRequest {
    * plan: かたまりの数だけ返す / chunks: かたまり from..to の値だけ返す / given: 渡した値でメッシュを作る
    */
   field?: { mode: 'plan' } | { mode: 'chunks'; from: number; to: number } | { mode: 'given'; values: Float32Array }
+  /**
+   * 流れの絵（吸引域・FTLE・LIC）の画像を横の帯に分けて、いくつかの Worker で計算するときの段階（文書 4 の B8。無ければふつうに計算する）。
+   * plan: 計画だけ返す（prev は同じ式の前の計画。動かしている間、吸引域の行き先を使い回す）/
+   * rows: 計画 plan の画像の行 from..to の答えだけ返す / given: 全部の帯の答え parts（行の順につないだもの）で画像を仕上げる
+   */
+  strip?:
+    | { mode: 'plan'; prev: Float64Array | null }
+    | { mode: 'rows'; from: number; to: number; plan: Float64Array }
+    | { mode: 'given'; plan: Float64Array; parts: Float64Array }
 }
+
+/**
+ * 流れの絵を帯に分ける途中の段階（計画・帯の行）の返事。out は計画（最初の 4 つは [種類, 横の画素の数, 縦の画素の数, 1 画素の答えの数の個数]）
+ * か帯の答え。流れの絵を作らない式なら空
+ */
+export type StripStageResponse =
+  | { requestId: number; ok: true; out: Float64Array; ms: number }
+  | { requestId: number; ok: false; error: string }
 
 /** F の計算を分ける途中の段階（計画・一部の計算）の返事 */
 export type FieldStageResponse =

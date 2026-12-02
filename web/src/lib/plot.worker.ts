@@ -8,6 +8,11 @@ import init, {
   field_mode_given,
   field_mode_plan,
   field_mode_reset,
+  raster_mode_given,
+  raster_mode_plan,
+  raster_mode_reset,
+  raster_mode_rows,
+  take_raster_out,
   hidden_style,
   field_style,
   ode_init,
@@ -35,7 +40,7 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming } from './types'
+import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, StripStageResponse } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
@@ -454,6 +459,22 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       )
     }
     const key = (view: boolean, rigid = false) => shapeKey(req, view, coord.slice, coord.ranges, rigid)
+    // 流れの絵を帯に分ける途中の段階（計画・帯の行。文書 4 の B8）: 計算エンジンは図形を作らず、数の配列だけを返す
+    if (req.strip && req.strip.mode !== 'given') {
+      const w0 = performance.now()
+      let stage: StripStageResponse
+      try {
+        if (req.strip.mode === 'plan') raster_mode_plan(req.strip.prev ?? new Float64Array(0))
+        else raster_mode_rows(req.strip.from, req.strip.to, req.strip.plan)
+        callPlot().free()
+        stage = { requestId, ok: true, out: take_raster_out(), ms: performance.now() - w0 }
+      } catch (e) {
+        raster_mode_reset()
+        stage = { requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
+      }
+      reply(stage, stage.ok ? [stage.out.buffer as ArrayBuffer] : [])
+      return
+    }
     // 回し始め（再生・ドラッグ中の依頼）で、同じ形の回す前の形を作る予約があれば、先に作る（この 1 コマは待つが、粗く作り直さない）
     if (pendingLocal && (req.flags & PLOT_NO_REFINE) !== 0 && pendingLocal.key === key(true, true)) pendingLocal.run()
     const cached = shapes.get(itemId)
@@ -538,6 +559,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       const w0 = performance.now()
       // ほかの Worker が計算した F の値を使ってメッシュを作る（計算し直すときだけ。使い回すときに入れると、次の計算に残る）
       if (req.field?.mode === 'given') field_mode_given(req.field.values)
+      // 帯に分けて計算した流れの絵の答えで、画像を仕上げる（文書 4 の B8）
+      if (req.strip?.mode === 'given') raster_mode_given(req.strip.plan, req.strip.parts)
       // 止まったとき: 覚えている回す前の形（回転の再生用）がそのまま使えるなら、作り直さない（表示範囲の面だけ作る）。
       // 2 段階の表示の粗い版なら、覚えている形のほうが細かくても使い続ける（すぐ後に元の細かさの依頼が来る）。
       // 前は細かさが同じときだけ使い、2 回目に止めたとき（1 回目の計算時間から、粗い版を先に出すようになる）に
@@ -759,6 +782,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     res = { requestId, ok: true, mesh, kind, limit, value, ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
+    raster_mode_reset()
     forget(itemId)
     res = { requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
   }

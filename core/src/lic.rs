@@ -10,6 +10,7 @@
 
 use crate::eval::{as_real, Program};
 use num_complex::Complex64 as C;
+use std::ops::Range;
 
 /// 1 歩の長さ（画素）
 pub const STEP: f64 = 0.7;
@@ -29,19 +30,33 @@ pub struct FieldGrid {
     pub rect: [f64; 4],
     /// 余白（画素）
     pub pad: usize,
-    /// 角の点の場（行ごと。行 0 が y の最小。(w + 2·pad + 1)(h + 2·pad + 1) 個。有限でない値は 0）
+    /// 持っている角の格子の最初の行（余白を含めた格子の番号）。画像全体なら 0。
+    /// 画像を横の帯に分けて計算するとき（B8）は、帯の画像の行 r0..r1 に要る行 r0..r1 + 2·pad + 1 だけを持つ
+    pub row0: usize,
+    /// 角の点の場（行ごと。行 0 が y の最小。横 w + 2·pad + 1 点。有限でない値は 0）
     pub vx: Vec<f32>,
     pub vy: Vec<f32>,
 }
 
 impl FieldGrid {
     /// 角の格子の横の点の数
-    fn cols(&self) -> usize {
+    pub fn cols(&self) -> usize {
         self.w + 2 * self.pad + 1
     }
 
+    /// 画像全体の角の格子の縦の点の数
     fn rows(&self) -> usize {
         self.h + 2 * self.pad + 1
+    }
+
+    /// 持っている角の格子の行の数
+    fn stored_rows(&self) -> usize {
+        self.vx.len() / self.cols()
+    }
+
+    /// この格子で LIC を求める画像の行（画像全体なら 0..h）
+    pub fn image_rows(&self) -> Range<usize> {
+        self.row0..self.row0 + self.stored_rows() - 2 * self.pad - 1
     }
 
     /// 画素の大きさ
@@ -49,18 +64,34 @@ impl FieldGrid {
         ((self.rect[1] - self.rect[0]) / self.w as f64, (self.rect[3] - self.rect[2]) / self.h as f64)
     }
 
+    /// 画素 (i, j)（j は画像全体の行の番号）の中心での |F|（角の 4 点の平均の大きさ）
+    pub fn magnitude(&self, i: usize, j: usize) -> f32 {
+        let cols = self.cols();
+        let k = (j - self.row0 + self.pad) * cols + i + self.pad;
+        let ax = (self.vx[k] + self.vx[k + 1] + self.vx[k + cols] + self.vx[k + cols + 1]) / 4.0;
+        let ay = (self.vy[k] + self.vy[k + 1] + self.vy[k + cols] + self.vy[k + cols + 1]) / 4.0;
+        ax.hypot(ay)
+    }
 }
 
 /// 場の式（2 つ。変数は x, y と、3 つ目があれば `slice` に固定する変数（ローレンツの断面の z・時間に頼る場の t））を、
 /// 画素の角の格子で計算する。`pad` は余白の画素の数（[`pad_for`]）
 pub fn sample_field(progs: &[Program], rect: [f64; 4], w: usize, h: usize, slice: f64, pad: usize) -> FieldGrid {
+    sample_field_rows(progs, rect, w, h, slice, pad, 0..h)
+}
+
+/// [`sample_field`] の、画像の行 `rows` の LIC に要る角の格子の行（r0..r1 + 2·pad + 1）だけ（帯に分けて計算するとき。B8）。
+/// 点の座標は画像全体の番号で決めるので、同じ点では [`sample_field`] と同じ値
+pub fn sample_field_rows(progs: &[Program], rect: [f64; 4], w: usize, h: usize, slice: f64, pad: usize, rows: Range<usize>) -> FieldGrid {
     assert!(progs.len() >= 2 && w > 0 && h > 0);
-    let (nx, ny) = (w + 2 * pad + 1, h + 2 * pad + 1);
+    let r0 = rows.start.min(h);
+    let r1 = rows.end.min(h).max(r0);
+    let nx = w + 2 * pad + 1;
     let (dx, dy) = ((rect[1] - rect[0]) / w as f64, (rect[3] - rect[2]) / h as f64);
-    let n = nx * ny;
+    let n = nx * (r1 - r0 + 2 * pad + 1);
     let mut xs = Vec::with_capacity(n);
     let mut ys = Vec::with_capacity(n);
-    for j in 0..ny {
+    for j in r0..r1 + 2 * pad + 1 {
         let y = rect[2] + (j as f64 - pad as f64) * dy;
         for i in 0..nx {
             xs.push(rect[0] + (i as f64 - pad as f64) * dx);
@@ -81,7 +112,7 @@ pub fn sample_field(progs: &[Program], rect: [f64; 4], w: usize, h: usize, slice
     };
     let vx = comp(&progs[0]);
     let vy = comp(&progs[1]);
-    FieldGrid { w, h, rect, pad, vx, vy }
+    FieldGrid { w, h, rect, pad, row0: r0, vx, vy }
 }
 
 /// 整数の組 → [0, 1) の決まった値（白色雑音。SplitMix64 の混ぜ方）
@@ -95,25 +126,31 @@ pub fn lattice_noise(i: i64, j: i64) -> f32 {
 
 /// LIC: 画素ごとに、場の向きに沿って前と後ろへ `length` 歩（1 歩 [`STEP`] 画素）たどり、通った所の雑音を平均する。
 /// 結果は画素ごとの濃さ（0〜1。行 0 が y の最小）。場が 0 の所では、たどらずにその画素の雑音のまま。
-/// 余白の外に出たら、その向きはそこまで
+/// 余白の外に出たら、その向きはそこまで。格子が帯（[`sample_field_rows`]）なら、その帯の行（[`FieldGrid::image_rows`]）の分だけ。
+/// たどる所は画素の中心から片側 `length`·0.7 画素（< 余白）までなので、帯の格子の中に収まる。座標は画像全体の番号で計算するので、
+/// 帯ごとに求めてつないでも、画像全体で求めた値と同じ
 pub fn lic(f: &FieldGrid, length: usize) -> Vec<f32> {
     let (dx, dy) = f.cell();
     let (nx, ny) = (f.cols(), f.rows());
+    let rows = f.image_rows();
+    let row0 = f.row0;
     // 平面の格子の番号 = floor(x / dx)。余白の左下の角の番号を整数の部分と端数に分けて持つ
     // （画素の整数倍だけずらすと、整数の部分だけが変わる）
     let ox = f.rect[0] / dx - f.pad as f64;
     let oy = f.rect[2] / dy - f.pad as f64;
     let (oxi, oyi) = (ox.floor(), oy.floor());
     let (oxf, oyf) = (ox - oxi, oy - oyi);
-    // 雑音の表: 格子の座標 (gx, gy) の升は (floor(gx + oxf), floor(gy + oyf))。gx ≤ nx − 1 なので 0〜nx
-    let (tx, ty) = (nx + 1, ny + 1);
+    // 雑音の表: 格子の座標 (gx, gy) の升は (floor(gx + oxf), floor(gy + oyf))。gx ≤ nx − 1 なので 0〜nx。
+    // 縦は、持っている格子の行（row0 から）と、その 1 つ上まで
+    let tx = nx + 1;
+    let ty = f.stored_rows() + 1;
     let mut table = Vec::with_capacity(tx * ty);
     for j in 0..ty {
         for i in 0..tx {
-            table.push(lattice_noise(oxi as i64 + i as i64, oyi as i64 + j as i64));
+            table.push(lattice_noise(oxi as i64 + i as i64, oyi as i64 + (row0 + j) as i64));
         }
     }
-    let noise = |gx: f64, gy: f64| table[(gy + oyf) as usize * tx + (gx + oxf) as usize];
+    let noise = |gx: f64, gy: f64| table[((gy + oyf) as usize - row0) * tx + (gx + oxf) as usize];
     // 向きは画素の単位で決める（画素の大きさが縦と横で違ってもよい）。向きだけを使うので、縦横の比 dx/dy だけ掛ける
     // （1/dx を掛けると、深く拡大したときに f32 があふれる）
     let aspect = (dx / dy) as f32;
@@ -125,7 +162,7 @@ pub fn lic(f: &FieldGrid, length: usize) -> Vec<f32> {
         let i = (gx as usize).min(nx - 2);
         let j = (gy as usize).min(ny - 2);
         let (fx, fy) = ((gx - i as f64) as f32, (gy - j as f64) as f32);
-        let k = j * nx + i;
+        let k = (j - row0) * nx + i;
         let (p, q, r, s) = (field[k], field[k + 1], field[k + nx], field[k + nx + 1]);
         let mix = |c: usize| {
             let a = p[c] + (q[c] - p[c]) * fx;
@@ -140,11 +177,13 @@ pub fn lic(f: &FieldGrid, length: usize) -> Vec<f32> {
         })
     };
     let pad = f.pad as f64;
-    let center = |p: usize| ((p % f.w) as f64 + 0.5 + pad, (p / f.w) as f64 + 0.5 + pad);
+    // 帯の p 番目の画素の中心（画像全体の行の番号で）
+    let center = |p: usize| ((p % f.w) as f64 + 0.5 + pad, (rows.start + p / f.w) as f64 + 0.5 + pad);
     // 1 本のたどり（画素ごとに前と後ろの 2 本）は、1 歩ごとに前の歩の答えを待つ。CHAINS 本を並べて 1 歩ずつ進め、待ち時間を重ねる
     // （1 本ずつの計算の順番は変わらないので、値は 1 本ずつ進めたときと同じ）
     const CHAINS: usize = 8;
-    let total = f.w * f.h * 2;
+    let pixels = f.w * rows.len();
+    let total = pixels * 2;
     let mut sums = vec![0f32; total];
     let mut counts = vec![0u32; total];
     for base in (0..total).step_by(CHAINS) {
@@ -186,8 +225,8 @@ pub fn lic(f: &FieldGrid, length: usize) -> Vec<f32> {
         sums[base..base + m].copy_from_slice(&acc[..m]);
         counts[base..base + m].copy_from_slice(&cnt[..m]);
     }
-    let mut out = Vec::with_capacity(f.w * f.h);
-    for p in 0..f.w * f.h {
+    let mut out = Vec::with_capacity(pixels);
+    for p in 0..pixels {
         let (cx, cy) = center(p);
         let sum = noise(cx, cy) + sums[2 * p] + sums[2 * p + 1];
         out.push(sum / (1 + counts[2 * p] + counts[2 * p + 1]) as f32);

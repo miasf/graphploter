@@ -8,15 +8,28 @@
 //! FTLE の大きい所に置いたかたまりは引き裂かれ、小さい所のかたまりはまとまったまま運ばれる。
 
 use crate::flowmap::{flow_batch, FlowOptions, FlowSystem, Stop};
+use std::ops::Range;
 
 /// 画素ごとの FTLE（行 0 が y の最小。求められない画素は NaN）。`t0` から `t0 + t` まで流す（`t < 0` なら後ろ向き）。
 /// `swap` は状態の成分の順が（縦, 横）のとき。特異値は座標の入れ替えで変わらないので、入れ替えるのは始点だけ
+#[allow(clippy::too_many_arguments)]
 pub fn ftle(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, t0: f64, t: f64, limit: f64, swap: bool) -> Vec<f32> {
+    ftle_rows(sys, rect, w, h, 0..h, t0, t, limit, swap)
+}
+
+/// [`ftle`] の、画像の行 `rows` の分だけ（画像を横の帯に分けて計算するとき。B8）。差分に上下 1 画素外の点が要るので、
+/// その行の点も流す。点の座標は画像全体の番号で決める（帯ごとの範囲から計算すると丸めが変わる）ので、全部の帯をつなぐと [`ftle`] と同じ値
+#[allow(clippy::too_many_arguments)]
+pub fn ftle_rows(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, rows: Range<usize>, t0: f64, t: f64, limit: f64, swap: bool) -> Vec<f32> {
     assert_eq!(sys.dims, 2);
     let (dx, dy) = ((rect[1] - rect[0]) / w as f64, (rect[3] - rect[2]) / h as f64);
-    let (nx, ny) = (w + 2, h + 2);
-    let mut starts = Vec::with_capacity(nx * ny);
-    for j in 0..ny {
+    let r0 = rows.start.min(h);
+    let r1 = rows.end.min(h).max(r0);
+    // 画素の中心を 1 画素外まで広げた格子（横 w + 2・縦 h + 2）の、行 r0..r1 + 2（画像の行 j は格子の行 j + 1）
+    let nx = w + 2;
+    let (g0, g1) = (r0, r1 + 2);
+    let mut starts = Vec::with_capacity(nx * (g1 - g0));
+    for j in g0..g1 {
         let y = rect[2] + (j as f64 - 0.5) * dy;
         for i in 0..nx {
             let x = rect[0] + (i as f64 - 0.5) * dx;
@@ -25,11 +38,11 @@ pub fn ftle(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, t0: f64, t: f6
     }
     let ends = flow_batch(sys, &starts, FlowOptions::new(t0, t0 + t, limit), &mut |_, _, _, _| false);
     let end = |i: usize, j: usize| -> Option<[f64; 2]> {
-        let e = &ends[j * nx + i];
+        let e = &ends[(j - g0) * nx + i];
         (e.stop == Stop::Reached).then(|| [e.state[0], e.state[1]])
     };
-    let mut out = Vec::with_capacity(w * h);
-    for j in 1..=h {
+    let mut out = Vec::with_capacity(w * (r1 - r0));
+    for j in r0 + 1..=r1 {
         for i in 1..=w {
             let v = match (end(i + 1, j), end(i - 1, j), end(i, j + 1), end(i, j - 1)) {
                 // 状態の成分を表示の座標で微分した行列（swap なら行が入れ替わるだけで、特異値は同じ）

@@ -3500,9 +3500,10 @@
   }
 
   async function startBench(v: Viewer) {
-    // ?bench=1&set=samples: サンプルを全部、ふつうに追加したときと同じ道で描いて測る
-    if (new URLSearchParams(location.search).get('set') === 'samples') {
-      const { runSampleSweep } = await import('./lib/bench')
+    // ?bench=1&set=samples: サンプルを全部、ふつうに追加したときと同じ道で描いて測る（set=flow なら流れの絵だけ。文書 4 の B8）
+    const set = new URLSearchParams(location.search).get('set')
+    if (set === 'samples' || set === 'flow') {
+      const { runSampleSweep, flowBenchGroups } = await import('./lib/bench')
       const stopAll = () => {
         for (const key of Object.keys(playing)) playing[Number(key)] = []
         playingParams = []
@@ -3531,7 +3532,7 @@
             await addSample(s)
           },
         },
-        SAMPLE_GROUPS,
+        set === 'flow' ? flowBenchGroups(SAMPLE_GROUPS) : SAMPLE_GROUPS,
         (text) => (benchText = text),
       )
       return

@@ -844,6 +844,29 @@ impl Program {
         self.code.run(inputs, n, &mut Out(out));
     }
 
+    /// [`Program::eval_batch`] の結果を [`as_real`] で実数にしたものを、`out` に直に書く（値は同じ。
+    /// 実数だけで計算できた所は複素数の列を作らない。点をまとめて流す解法 `flowmap` が、1 歩ごとに何度も呼ぶ）
+    pub fn eval_batch_real(&self, inputs: &[&[f64]], out: &mut [f64]) {
+        assert_eq!(inputs.len(), self.vars.len());
+        let n = out.len();
+        for inp in inputs {
+            assert_eq!(inp.len(), n);
+        }
+        struct Out<'a>(&'a mut [f64]);
+        impl Sink for Out<'_> {
+            fn real(&mut self, _: usize, start: usize, vals: &[f64]) {
+                // as_real(C::new(v, 0.0)) は v（NaN も）
+                self.0[start..start + vals.len()].copy_from_slice(vals);
+            }
+            fn complex(&mut self, _: usize, start: usize, vals: &[C]) {
+                for (d, v) in self.0[start..start + vals.len()].iter_mut().zip(vals) {
+                    *d = as_real(*v);
+                }
+            }
+        }
+        self.code.run(inputs, n, &mut Out(out));
+    }
+
     /// 段差の元（`floor`・`ceil`・`round`・`sign`・`mod` の呼び出し）の命令の番号（出てくる順）。
     /// 実数だけで計算できない式（複素数・特殊関数）では空
     fn branch_site_ops(&self) -> Vec<usize> {

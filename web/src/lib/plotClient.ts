@@ -15,6 +15,7 @@ import type {
   PlotRequest,
   PlotResponse,
   Space,
+  StripStageResponse,
 } from './types'
 import PlotWorker from './plot.worker.ts?worker'
 import { PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW } from './types'
@@ -28,6 +29,8 @@ const workers: Worker[] = []
 let nextId = 1
 /** 返事を待っている依頼（番号 → 受け取る関数と、頼んだ Worker の番号） */
 const pending = new Map<number, { resolve: (r: any) => void; worker: number }>()
+/** 返事が届くたびに呼ぶ関数（流れの絵の帯を、空いた Worker に配るため） */
+const freed = new Set<() => void>()
 
 /** その Worker に頼んだ、返事を待っている依頼を、すべて失敗として終わらせる（返事が来ないまま、式が「計算中」で止まらないように） */
 function failPending(worker: number | null, error: string) {
@@ -44,6 +47,7 @@ function startWorker(k: number) {
     const p = pending.get(ev.data.requestId)
     pending.delete(ev.data.requestId)
     p?.resolve(ev.data)
+    for (const f of [...freed]) f()
   }
   // Worker の中で捕まえられなかった誤り・受け取れない返事: 待っている依頼を失敗にして、Worker を作り直す
   // （計算エンジンが壊れた状態のまま、次の依頼を頼まないように）
@@ -68,7 +72,9 @@ export function restartWorkers() {
   for (const w of workers) w.terminate()
   for (let k = 0; k < WORKERS; k++) startWorker(k)
   failPending(null, '計算担当を作り直したので中止しました')
+  for (const f of [...freed]) f()
   fieldCost.clear()
+  lastPlan.clear()
   latestOf.clear()
   lastInputs.clear()
 }
@@ -177,7 +183,8 @@ const SPLIT_EVAL_MS = 30
 function send<T>(worker: number, req: PlotRequest): Promise<T> {
   return new Promise((resolve) => {
     pending.set(req.requestId, { resolve, worker })
-    workers[worker].postMessage(req, req.field?.mode === 'given' ? [req.field.values.buffer as ArrayBuffer] : [])
+    const transfer = req.field?.mode === 'given' ? [req.field.values.buffer as ArrayBuffer] : req.strip?.mode === 'given' ? [req.strip.parts.buffer as ArrayBuffer] : []
+    workers[worker].postMessage(req, transfer)
   })
 }
 
@@ -210,6 +217,11 @@ async function planned(req: PlotRequest): Promise<PlotResponse> {
   const { itemId } = req
   const owner = itemId % WORKERS
   latestOf.set(itemId, req.requestId)
+  if (WORKERS >= 2 && req.flat && req.flow) {
+    const res = await stripPlot(req, owner)
+    if (res) return res
+    // 流れの絵を作らない式だった・途中で失敗した: ふつうに計算する
+  }
   const split = WORKERS >= 2 && !req.flat && (fieldCost.get(itemId) ?? 0) >= SPLIT_EVAL_MS
   if (split) {
     const t0 = performance.now()
@@ -259,6 +271,128 @@ async function splitPlot(req: PlotRequest, owner: number): Promise<PlotResponse 
   if (res.ok) {
     fieldCost.set(req.itemId, evalMs)
     res.timing = { ...res.timing, eval: res.timing.eval + evalMs }
+  }
+  return res
+}
+
+// ---- 流れの絵（吸引域・FTLE・LIC）の画像を、横の帯に分けて空いている Worker で計算する（文書 4 の B8） ----
+// 担当の Worker に計画を頼み（吸引域なら行き先を探す 1 段目）、画像を横の帯に切って、空いている Worker に 1 帯ずつ配る
+// （終わった Worker が次の帯を取る。ほかの式の依頼を抱えている Worker には配らないので、ほかの式は長く待たされない。帯は小さく切る）。
+// 全部の帯がそろったら、行の順につないで、担当の Worker に画像の仕上げを頼む。
+// 新しい依頼が来たら、残りの帯は配らず、届いた帯も使わない（依頼の番号で見分ける）。
+// 帯の答えは画素の位置と計画だけで決まる（計算エンジンが帯の上下を重ねて求め、重ねた行は捨てる）ので、分けない答えと全部の画素で同じ。
+// 動かしている間（PLOT_NO_REFINE）は、同じ式の前の計画を渡す（吸引域の行き先を今の式の平衡点へ直して使い回し、1 段目を飛ばす）
+
+/** 式ごとの、流れの絵の前の計画と、それを作った依頼の入力（スライダーの値を除く） */
+const lastPlan = new Map<number, { key: string; plan: Float64Array }>()
+
+/** 前の計画を使い回してよい依頼か（スライダーの値と、画面の大きさ・細かさ以外が同じ）を見る鍵 */
+function stripKey(req: PlotRequest): string {
+  const { source, domain, ranges, stacks, space, coord, definitions, odeInit, odeStart, flow, flat } = req
+  return JSON.stringify({ source, domain, ranges, stacks, space, coord, definitions, odeInit, odeStart, flat, flow: flow && { ...flow, px: null } })
+}
+
+/**
+ * 帯の行の数: 1 つの Worker に 3 帯ほど（画素が 6 万より少ない画像は 1 帯）になるように。8〜64 行で、4 の倍数（吸引域は 4 → 2 → 1 の間隔で
+ * 画素を求めるので、帯の境を 4 の倍数の行にすると、上下に重ねて求める画素が少ない）。
+ * 帯ごとに 3〜4 ms の手間（式の読み直し・受け渡し）があるので、動かしている間の小さい画像（56 × 50 画素など）は、配る回数を 1 回にする
+ */
+function stripRows(w: number, h: number): number {
+  const perWorker = w * h >= 60_000 ? 3 : 1
+  const target = Math.ceil(h / (perWorker * WORKERS))
+  return Math.min(64, Math.max(8, Math.ceil(target / 4) * 4))
+}
+
+/** Worker ごとの、返事を待っている依頼の数 */
+function pendingCounts(): number[] {
+  const load = new Array(WORKERS).fill(0)
+  for (const p of pending.values()) load[p.worker]++
+  return load
+}
+
+/**
+ * n 個の仕事を、空いている（返事を待っている依頼の無い）Worker に 1 つずつ配る（終わった Worker が次を取る）。
+ * 全部の Worker がほかの依頼で忙しく、配った仕事も無ければ、待っている依頼のいちばん少ない Worker に 1 つ積む（止まらないように）。
+ * 全部が成功したら true。どれかが失敗した・古い依頼になったら、残りは配らずに false
+ */
+function dispatch(n: number, stale: () => boolean, run: (k: number, worker: number) => Promise<boolean>): Promise<boolean> {
+  return new Promise((resolve) => {
+    let next = 0
+    let running = 0
+    let done = false
+    const finish = (ok: boolean) => {
+      if (done) return
+      done = true
+      freed.delete(pump)
+      resolve(ok)
+    }
+    const start = (k: number, worker: number) => {
+      running++
+      void run(k, worker).then((ok) => {
+        running--
+        if (ok) pump()
+        else finish(false)
+      })
+    }
+    function pump() {
+      if (done) return
+      if (stale()) return finish(false)
+      if (next >= n) {
+        if (running === 0) finish(true)
+        return
+      }
+      const load = pendingCounts()
+      for (let w = 0; w < WORKERS && next < n; w++) {
+        if (load[w] > 0) continue
+        start(next++, w)
+        load[w]++
+      }
+      if (running === 0 && next < n) start(next++, load.indexOf(Math.min(...load)))
+    }
+    freed.add(pump)
+    pump()
+  })
+}
+
+/** 流れの絵を帯に分けて計算する。流れの絵を作らない式・途中で失敗したら null（ふつうに計算する） */
+async function stripPlot(req: PlotRequest, owner: number): Promise<PlotResponse | null> {
+  const t0 = performance.now()
+  const key = stripKey(req)
+  const last = lastPlan.get(req.itemId)
+  const prev = (req.flags & PLOT_NO_REFINE) !== 0 && last?.key === key ? last.plan : null
+  const stale = () => latestOf.get(req.itemId) !== req.requestId
+  const superseded = (): PlotResponse => ({ requestId: req.requestId, ok: false, error: '新しい依頼があるので中止しました' })
+  const planned = await send<StripStageResponse>(owner, { ...req, requestId: nextId++, strip: { mode: 'plan', prev } })
+  if (stale()) return superseded()
+  if (!planned.ok || planned.out.length < 4) return null
+  const plan = planned.out
+  const [, w, h, width] = plan
+  const rows = stripRows(w, h)
+  const n = Math.ceil(h / rows)
+  const parts: Float64Array[] = new Array(n)
+  const ok = await dispatch(n, stale, async (k, worker) => {
+    const from = k * rows
+    const to = Math.min(h, from + rows)
+    const r = await send<StripStageResponse>(worker, { ...req, requestId: nextId++, strip: { mode: 'rows', from, to, plan } })
+    if (!r.ok || r.out.length !== w * (to - from) * width) return false
+    parts[k] = r.out
+    return true
+  })
+  if (stale()) return superseded()
+  if (!ok) return null
+  const all = new Float64Array(parts.reduce((m, p) => m + p.length, 0))
+  let at = 0
+  for (const p of parts) {
+    all.set(p, at)
+    at += p.length
+  }
+  const before = performance.now() - t0
+  const res = await send<PlotResponse>(owner, { ...req, strip: { mode: 'given', plan, parts: all } })
+  if (res.ok) {
+    lastPlan.set(req.itemId, { key, plan })
+    res.ms = performance.now() - t0 // 待った時間（細かさの見積もりに使う）
+    // 計算の内訳には、計画と帯を待った時間も入れる（⚙ の内訳・?bench=1&set=flow の往復が、分けない計算と比べられるように）
+    res.timing = { ...res.timing, eval: res.timing.eval + before, total: res.timing.total + before }
   }
   return res
 }
