@@ -558,24 +558,6 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: '回転する場と流線',
         items: [{ latex: '\\left(-y,x,0.3\\right)', options: { color: '#2d70b3', field: { stream: 3 } } }],
       },
-      {
-        label: 'LIC: 減衰のある振り子の場 (y, −sin x − 0.2y)（流れの筋と矢印。2D）',
-        flat: true,
-        view: { dims: 3, half: 5 },
-        items: [{ latex: '\\left(y,-\\sin x-0.2y\\right)', options: { color: '#2d70b3', field: { draw: 'both', count: 12 } } }],
-      },
-      {
-        label: 'FTLE: ダブルジャイア（流れの分かれ目と、点のかたまりを流す。⚙ の ▶）',
-        flat: true,
-        openFolder: true,
-        view: { dims: 3, half: 1 },
-        items: [
-          {
-            latex: '\\left(-0.1\\pi\\sin\\left(\\pi x\\right)\\cos\\left(\\pi y\\right),0.1\\pi\\cos\\left(\\pi x\\right)\\sin\\left(\\pi y\\right)\\right)',
-            options: { color: '#2d70b3', field: { count: 8 }, ftle: { time: 15 } },
-          },
-        ],
-      },
       { label: '零空間 ker (1 1 1)（平面）', items: [{ latex: '\\ker\\begin{pmatrix}1 & 1 & 1\\end{pmatrix}', options: { color: '#6042a6' } }] },
     ],
   },
@@ -836,6 +818,12 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: "傾きの場 y′ = x − y と解曲線",
         items: [{ latex: "y'=x-y", options: { color: '#388c46', ode: { init: ['\\left[-4,-2,0,2,4\\right]'] } } }],
       },
+    ],
+  },
+  {
+    title: '流れの絵',
+    samples: [
+      // 吸引域
       {
         label: '吸引域: 二重井戸 x″ = x − x³ − c x′（c のスライダーで、2 つの井戸の吸引域の縞が変わる）',
         flat: true,
@@ -844,6 +832,137 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         items: [
           { latex: 'c=0.3', param: 'c', options: { slider: { min: 0.05, max: 1, complex: false, stack: false } } },
           { latex: "x'=y,\\ y'=x-x^3-cy", options: { color: '#2d70b3', basin: { time: 30 } } },
+        ],
+      },
+      {
+        label: '吸引域: 振り子 x″ = −sin x − c x′（c のスライダーで、谷ごとの渦の縞が変わる）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 10, xy: [-10, 10, -6, 6] },
+        items: [
+          { latex: 'c=0.5', param: 'c', options: { slider: { min: 0.1, max: 1.5, complex: false, stack: false } } },
+          { latex: "x'=y,\\ y'=-\\sin x-cy", options: { color: '#2d70b3', basin: { time: 30 } } },
+        ],
+      },
+      {
+        label: '吸引域: ダフィング x″ = x − x³ − 0.3 x′（広い範囲。2 つの井戸の縞が細く巻く）',
+        flat: true,
+        view: { dims: 3, half: 10, xy: [-10, 10, -6, 6] },
+        items: [{ latex: "x'=y,\\ y'=x-x^3-0.3y", options: { color: '#2d70b3', basin: { time: 30 } } }],
+      },
+      {
+        label: '吸引域: ファン・デル・ポール x″ = (1 − x²) x′ − x（原点以外は全部 1 つの輪に落ちる）',
+        flat: true,
+        view: { dims: 3, half: 4 },
+        items: [{ latex: "x'=y,\\ y'=\\left(1-x^2\\right)y-x", options: { color: '#2d70b3', basin: { time: 40 } } }],
+      },
+      // FTLE
+      {
+        label: 'FTLE: ダブルジャイア（流れの分かれ目と、点のかたまりを流す。⚙ の ▶）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 1 },
+        items: [
+          {
+            latex: '\\left(-0.1\\pi\\sin\\left(\\pi x\\right)\\cos\\left(\\pi y\\right),0.1\\pi\\cos\\left(\\pi x\\right)\\sin\\left(\\pi y\\right)\\right)',
+            options: { color: '#2d70b3', field: { count: 6 }, ftle: { time: 15 } },
+          },
+        ],
+      },
+      {
+        label: 'FTLE: 時間で動くダブルジャイア（ε のスライダーで渦の左右の揺れ。T = 15）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 1, xy: [0, 2, 0, 1] },
+        items: [
+          { latex: '\\varepsilon=0.25', param: '\\varepsilon', options: { slider: { min: 0, max: 0.5, complex: false, stack: false } } },
+          {
+            latex:
+              "x'=-0.1\\pi\\sin\\left(\\pi\\left(\\varepsilon\\sin\\left(0.2\\pi t\\right)x^2+\\left(1-2\\varepsilon\\sin\\left(0.2\\pi t\\right)\\right)x\\right)\\right)\\cos\\left(\\pi y\\right),\\ " +
+              "y'=0.1\\pi\\cos\\left(\\pi\\left(\\varepsilon\\sin\\left(0.2\\pi t\\right)x^2+\\left(1-2\\varepsilon\\sin\\left(0.2\\pi t\\right)\\right)x\\right)\\right)\\sin\\left(\\pi y\\right)\\left(2\\varepsilon\\sin\\left(0.2\\pi t\\right)x+1-2\\varepsilon\\sin\\left(0.2\\pi t\\right)\\right)",
+            options: { color: '#2d70b3', ftle: { time: 15 } },
+          },
+        ],
+      },
+      {
+        label: 'FTLE: 鞍点 x′ = y, y′ = x − x³（前向きと後ろ向きの分かれ目の線が、鞍点で交わる）',
+        flat: true,
+        view: { dims: 3, half: 2 },
+        items: [
+          {
+            latex: '\\left(y,x-x^3\\right)',
+            options: { color: '#2d70b3', field: { count: 6 }, ftle: { time: 10, dir: 'both', ridge: true } },
+          },
+        ],
+      },
+      // LIC
+      {
+        label: 'LIC: 減衰のある振り子の場 (y, −sin x − 0.2y)（流れの筋と矢印。2D）',
+        flat: true,
+        view: { dims: 3, half: 5 },
+        items: [{ latex: '\\left(y,-\\sin x-0.2y\\right)', options: { color: '#2d70b3', field: { draw: 'both', count: 12 } } }],
+      },
+      {
+        label: 'LIC: 同じ向きに回る 2 つの渦（流れの筋）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          {
+            latex:
+              '\\left(-\\frac{y}{\\left(x-1\\right)^2+y^2+0.1}-\\frac{y}{\\left(x+1\\right)^2+y^2+0.1},\\frac{x-1}{\\left(x-1\\right)^2+y^2+0.1}+\\frac{x+1}{\\left(x+1\\right)^2+y^2+0.1}\\right)',
+            options: { color: '#2d70b3', field: { draw: 'lic' } },
+          },
+        ],
+      },
+      {
+        label: 'LIC: ローレンツの場の z = c の断面（(σ(y − x), x(ρ − c) − y)。c のスライダー）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 30 },
+        items: [
+          { latex: 'c=10', param: 'c', options: { slider: { min: 0, max: 50, complex: false, stack: false } } },
+          { latex: '\\left(10\\left(y-x\\right),x\\left(28-c\\right)-y\\right)', options: { color: '#2d70b3', field: { draw: 'lic' } } },
+        ],
+      },
+      // ポアンカレ断面
+      {
+        label: 'ポアンカレ断面: ローレンツ（z = 27 を上向きに横切る点。ストレンジアトラクタの断面）',
+        flat: true,
+        view: { dims: 3, half: 30 },
+        items: [
+          {
+            latex: "x'=10\\left(y-x\\right),\\ y'=x\\left(28-z\\right)-y,\\ z'=xy-\\frac{8z}{3}",
+            options: { color: '#c74440', ranges: { t: ['0', '1000'] }, section: { kind: 'plane', coord: 'z', value: '27', skip: '20' } },
+          },
+        ],
+      },
+      {
+        label: 'ポアンカレ断面: 上田の方程式 x″ + 0.05 x′ + x³ = 7.5 cos t（周期 2π ごと）',
+        flat: true,
+        view: { dims: 3, half: 4 },
+        items: [
+          {
+            latex: "x'=y,\\ y'=-0.05y-x^3+7.5\\cos t",
+            options: { color: '#c74440', ranges: { t: ['0', '20000'] }, section: { kind: 'period', skip: '100' } },
+          },
+        ],
+      },
+      {
+        label: 'ポアンカレ断面: エノン・ハイレス（4 次元の状態。エネルギー h のスライダーで、輪から砂のような模様へ）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 4, half: 0.7 },
+        items: [
+          { latex: 'h=0.08', param: 'h', options: { slider: { min: 0.03, max: 0.16, complex: false, stack: false } } },
+          {
+            latex: "x'=y,\\ y'=-x-z^2+x^2,\\ z'=w,\\ w'=-z-2zx",
+            options: {
+              color: '#c74440',
+              ranges: { t: ['0', '10000'] },
+              ode: { init: ['-0.1', '0', '0', '\\sqrt{2h-\\frac{4}{375}}'] },
+              section: { kind: 'plane', coord: 'z', value: '0' },
+            },
+          },
         ],
       },
     ],
