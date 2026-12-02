@@ -638,6 +638,9 @@ export interface MeshData {
   extraTarget?: Float32Array
   /** 添えの線を、式の色を明るくした色で描く（写像の行の 2 つ目の族 u 一定。文書 4 の C0） */
   extraLight?: boolean
+  /** 塗った丸の印（写像の行の等角でない点 f′ = 0。文書 4 の C1）と、その移した先 f(z₀) */
+  marks?: Float32Array
+  marksTarget?: Float32Array
 }
 
 // ---- Web Worker とのやりとり ----

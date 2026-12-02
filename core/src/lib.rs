@@ -137,6 +137,9 @@ pub struct MeshResult {
     /// 除外点と有限の極限の位置（点ごとに 3 つ）。描画側で白丸を描く。
     holes: Vec<f32>,
     holes_target: Vec<f32>,
+    /// 塗った丸の印（写像の行の等角でない点。文書 4 の C1）と、その移した先（点ごとに 3 つ）
+    marks: Vec<f32>,
+    marks_target: Vec<f32>,
     /// 回転前の白丸。再射影時に図形と一緒に動かす。
     source_holes: Vec<f64>,
     source_dashed: Vec<f64>,
@@ -316,6 +319,14 @@ impl MeshResult {
         self.limit.as_mut().map_or_else(Vec::new, |m| std::mem::take(&mut m.source_target))
     }
 
+    /// 塗った丸の印（写像の行の等角でない点。文書 4 の C1）
+    pub fn take_marks(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.marks)
+    }
+    /// 塗った丸の印の移した先
+    pub fn take_marks_target(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.marks_target)
+    }
     pub fn take_holes_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.holes_target)
     }
@@ -641,6 +652,8 @@ pub fn coord_grid(
         ode_t0: f64::NAN,
         holes: Vec::new(),
         holes_target: Vec::new(),
+        marks: Vec::new(),
+        marks_target: Vec::new(),
         source_holes: Vec::new(),
         source_dashed: Vec::new(),
         limit: None,
@@ -1274,7 +1287,8 @@ pub fn plot(
         outline.0.extend(mesh::box_edge_lines(&inner, dom));
     }
     let mut outline_target = (Vec::new(), Vec::new());
-    let mut holes_target = Vec::new();
+    let mut holes_target = std::mem::take(&mut built.holes_target);
+    let (mut marks, mut marks_target) = std::mem::take(&mut built.marks);
     let mut extra = built.extra;
     let has_extra = !extra.is_empty();
     if flat {
@@ -1400,6 +1414,8 @@ pub fn plot(
         ode_t0: expand::ode_solved().1,
         holes,
         holes_target,
+        marks: std::mem::take(&mut marks),
+        marks_target: std::mem::take(&mut marks_target),
         source_holes,
         source_dashed,
         limit,
@@ -1708,7 +1724,18 @@ fn conformal_built(c: &conformal::Conformal, ctx: &Ctx) -> Built {
     let [t0, t1] = g.target;
     let mut inner = mesh::Mesh { positions: s0, ..Default::default() };
     inner.target = t0;
-    Built { inner, curve: true, kind: c_kind(c, ctx), extra: s1, extra_target: t1, ..Default::default() }
+    // 等角でない点（f′ = 0。塗った丸で、移行に合わせて f(z₀) へ動く）と極（白丸。像は無限遠）。C1
+    let m = conformal::marks(c, [u0, u1, v0, v1]);
+    for note in conformal::notes(&m) {
+        expand::add_note(&note);
+    }
+    let zs: Vec<num_complex::Complex64> = m.critical.iter().map(|&(z, _)| z).collect();
+    let ws = conformal::map_points(c, &zs);
+    let point = |z: num_complex::Complex64| [z.re as f32, z.im as f32, 0.0];
+    let marks = (zs.iter().flat_map(|&z| point(z)).collect(), ws.iter().flat_map(|&w| if w.re.is_finite() && w.im.is_finite() { point(w) } else { [f32::NAN; 3] }).collect());
+    let holes: Vec<f32> = m.poles.iter().flat_map(|&z| point(z)).collect();
+    let holes_target = vec![f32::NAN; holes.len()];
+    Built { inner, curve: true, kind: c_kind(c, ctx), extra: s1, extra_target: t1, holes, holes_target, marks, ..Default::default() }
 }
 
 fn c_kind(c: &conformal::Conformal, ctx: &Ctx) -> String {
@@ -2293,6 +2320,10 @@ struct Built {
     extra: Vec<f32>,
     /// 添えの線の移した先（写像の行の族 1。ふつうは空。座標系があれば、座標系で移した先に置き換える）
     extra_target: Vec<f32>,
+    /// 白丸の移した先（写像の行の極。像は無限遠なので NaN: 移行 s = 0 のときだけ見える）
+    holes_target: Vec<f32>,
+    /// 塗った丸の印と移した先（写像の行の等角でない点）
+    marks: (Vec<f32>, Vec<f32>),
     /// 光線（GPU）で描けない理由（あれば、GPU の描き方を使わない）
     gpu3d_off: Option<String>,
     /// 実線の点ごとの値（流線の大きさ ‖F‖。value_range の色の対応表で塗る）。ふつうは空
@@ -3974,6 +4005,8 @@ impl Shape {
             ode_t0: f64::NAN,
             holes: Vec::new(),
             holes_target: Vec::new(),
+            marks: Vec::new(),
+            marks_target: Vec::new(),
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,
@@ -4092,6 +4125,8 @@ impl CapSource {
             ode_t0: f64::NAN,
             holes: Vec::new(),
             holes_target: Vec::new(),
+            marks: Vec::new(),
+            marks_target: Vec::new(),
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,

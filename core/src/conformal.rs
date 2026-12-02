@@ -39,6 +39,26 @@ pub struct Conformal {
     pub lines: usize,
     /// 説明の式（書いた文字のまま）
     pub label: String,
+    /// 臨界点・極を探す命令列（C1）。微分できない式なら無い（格子は描く）
+    pub derivs: Option<Derivs>,
+}
+
+/// 臨界点・極を探す命令列。変数は [`VARS`] で、どれも $z = u + iv$（格子が極でも長方形の $z$）
+#[derive(Clone)]
+pub struct Derivs {
+    /// $f', f'', f''', f''''$
+    pub d: [Program; 4],
+    /// $1/f$ と $(1/f)'$・$(1/f)''$（極は $1/f$ の零点）
+    pub inv: [Program; 3],
+}
+
+/// 等角でない点（$f'(z_0) = 0$）と極
+#[derive(Default, Debug, Clone)]
+pub struct Marks {
+    /// 臨界点 $z_0$ と、$f^{(k)}(z_0) \ne 0$ になる最初の $k$（角が $k$ 倍。4 まで調べ、それでも 0 なら 5）
+    pub critical: Vec<(C, usize)>,
+    /// 極
+    pub poles: Vec<C>,
 }
 
 /// 格子線（族ごと）。点は 3 つずつ（縦は 0）、線の間は NaN
@@ -99,7 +119,194 @@ pub fn build(f: &Expr, params: &Params, polar: bool, lines: usize, label: String
     let z = z_of(polar);
     let put = f.substitute(&|name: &str| (name == "z").then(|| z.clone()));
     let map = Program::compile_with(&put, &VARS, params)?;
-    Ok(Conformal { map, f: f.clone(), polar, lines: lines.clamp(1, 64), label })
+    let derivs = derivatives(f, params).ok();
+    Ok(Conformal { map, f: f.clone(), polar, lines: lines.clamp(1, 64), label, derivs })
+}
+
+/// $f', \dots, f''''$ と $1/f$、$(1/f)'$ を、$z = u + iv$ の命令列にする
+fn derivatives(f: &Expr, params: &Params) -> Result<Derivs, String> {
+    let z = z_of(false);
+    let compile = |e: &Expr| Program::compile_with(&e.substitute(&|name: &str| (name == "z").then(|| z.clone())), &VARS, params);
+    let d1 = crate::diff::diff(f, "z")?;
+    let d2 = crate::diff::diff(&d1, "z")?;
+    let d3 = crate::diff::diff(&d2, "z")?;
+    let d4 = crate::diff::diff(&d3, "z")?;
+    let inv = bin(BinOp::Div, Expr::Num(1.0), f.clone());
+    let dinv = crate::diff::diff(&inv, "z")?;
+    let ddinv = crate::diff::diff(&dinv, "z")?;
+    Ok(Derivs { d: [compile(&d1)?, compile(&d2)?, compile(&d3)?, compile(&d4)?], inv: [compile(&inv)?, compile(&dinv)?, compile(&ddinv)?] })
+}
+
+/// 命令列（変数 [`VARS`]、$z = u + iv$）を複素数の点の列で計算する
+fn eval_at(p: &Program, zs: &[C]) -> Vec<C> {
+    let us: Vec<f64> = zs.iter().map(|z| z.re).collect();
+    let vs: Vec<f64> = zs.iter().map(|z| z.im).collect();
+    let mut out = vec![C::new(0.0, 0.0); zs.len()];
+    if !zs.is_empty() {
+        p.eval_batch(&[&us, &vs], &mut out);
+    }
+    out
+}
+
+/// $z$ が範囲（`ranges` = [u の最小, 最大, v の最小, 最大]）の中か。極の格子では $r = |z|$・$\theta = \arg z$（$2\pi$ ずらしても見る）
+fn inside(polar: bool, ranges: [f64; 4], z: C) -> bool {
+    let within = |x: f64, a: f64, b: f64| {
+        let pad = 1e-9 * (b - a).abs().max(1.0);
+        x >= a.min(b) - pad && x <= a.max(b) + pad
+    };
+    if polar {
+        let (r, t) = (z.norm(), z.arg());
+        let tau = std::f64::consts::TAU;
+        within(r, ranges[0], ranges[1]) && (r == 0.0 || [-2.0, -1.0, 0.0, 1.0, 2.0].iter().any(|k| within(t + k * tau, ranges[2], ranges[3])))
+    } else {
+        within(z.re, ranges[0], ranges[1]) && within(z.im, ranges[2], ranges[3])
+    }
+}
+
+/// $g = 0$ を、格子の升の中心（1 辺 `lines` 升・32 升まで）から探す。重根（$z^3$ の臨界点 $0$ など）でも 2 次で収束するよう、
+/// ニュートン法ではなくシュレーダーの方法 $z \leftarrow z - g g' / (g'^2 - g g'')$ を 20 回まで。
+/// $|g| < 10^{-10}$ か、根までの見積もりの距離（1 歩の大きさ）が $10^{-12}$ 以下になって範囲の中にあるものを、$10^{-6}$ 以内で同じとみなしてまとめる。
+/// その点で $g$ が計算できないとき（極 $z_0$ での $1/f$ は $1/(1/0)$ で NaN）は、$10^{-8}$ ずらした点の見積もりの距離で見る
+fn newton_roots(g: &[Program; 3], polar: bool, ranges: [f64; 4], cells: usize) -> Vec<C> {
+    let n = cells.clamp(1, 32);
+    let mut zs: Vec<C> = Vec::with_capacity(n * n);
+    for j in 0..n {
+        for i in 0..n {
+            let u = ranges[0] + (ranges[1] - ranges[0]) * (i as f64 + 0.5) / n as f64;
+            let v = ranges[2] + (ranges[3] - ranges[2]) * (j as f64 + 0.5) / n as f64;
+            zs.push(z_at(polar, u, v));
+        }
+    }
+    // 範囲から大きく離れた点は追わない（範囲の中の根には戻ってこない）
+    let corners = [z_at(polar, ranges[0], ranges[2]), z_at(polar, ranges[1], ranges[3]), z_at(polar, ranges[0], ranges[3]), z_at(polar, ranges[1], ranges[2])];
+    let reach = 10.0 * corners.iter().map(|z| z.norm()).fold(1.0, f64::max);
+    let mut live: Vec<usize> = (0..zs.len()).collect();
+    for _ in 0..20 {
+        let pts: Vec<C> = live.iter().map(|&k| zs[k]).collect();
+        let [gv, dv, ddv] = [0, 1, 2].map(|k| eval_at(&g[k], &pts));
+        let mut next = Vec::with_capacity(live.len());
+        for (m, &k) in live.iter().enumerate() {
+            let step = gv[m] * dv[m] / (dv[m] * dv[m] - gv[m] * ddv[m]);
+            if !(step.re.is_finite() && step.im.is_finite()) {
+                continue;
+            }
+            zs[k] -= step;
+            let done = step.norm() <= 1e-15 * zs[k].norm().max(1.0);
+            if !done && zs[k].re.is_finite() && zs[k].im.is_finite() && zs[k].norm() < reach {
+                next.push(k);
+            }
+        }
+        live = next;
+        if live.is_empty() {
+            break;
+        }
+    }
+    // 根までの距離の見積もり（シュレーダーの 1 歩の大きさ）。その点で計算できなければ（関数の極ちょうど）、δ = 10⁻⁸ ずらした点で見る
+    let distance = |pts: &[C]| -> Vec<(f64, f64)> {
+        let [gv, dv, ddv] = [0, 1, 2].map(|k| eval_at(&g[k], pts));
+        (0..pts.len())
+            .map(|m| {
+                let step = gv[m] * dv[m] / (dv[m] * dv[m] - gv[m] * ddv[m]);
+                let d = if gv[m].norm() == 0.0 { 0.0 } else { step.norm() };
+                (gv[m].norm(), d)
+            })
+            .collect()
+    };
+    let here = distance(&zs);
+    let near: Vec<C> = zs.iter().map(|z| z + C::new(1e-8 * z.norm().max(1.0), 0.0)).collect();
+    let there = distance(&near);
+    let mut out: Vec<C> = Vec::new();
+    for (k, z) in zs.iter().enumerate() {
+        let scale = z.norm().max(1.0);
+        // 距離の見積もりは g の極のそば（g ∝ (z − p)⁻ᵏ）でも小さくなるので、|g| も小さいことを見る
+        let root = match here[k] {
+            (g, d) if g.is_finite() && d.is_finite() => g < 1e-10 || (d <= 1e-12 * scale && g < 1e-4),
+            _ => there[k].1 <= 2e-8 * scale && there[k].0 < 1e-4,
+        };
+        if root && inside(polar, ranges, *z) && !out.iter().any(|w| (w - z).norm() <= 1e-6) {
+            out.push(*z);
+        }
+    }
+    out.sort_by(|a, b| a.re.total_cmp(&b.re).then(a.im.total_cmp(&b.im)));
+    out
+}
+
+/// 等角でない点（$f' = 0$）と極（$1/f = 0$）を探す（C1）。`ranges` は格子の範囲
+pub fn marks(c: &Conformal, ranges: [f64; 4]) -> Marks {
+    let Some(d) = &c.derivs else { return Marks::default() };
+    let critical = newton_roots(&[d.d[0].clone(), d.d[1].clone(), d.d[2].clone()], c.polar, ranges, c.lines)
+        .into_iter()
+        .map(|z| {
+            // 角が何倍になるか: f^{(k)}(z₀) ≠ 0 になる最初の k
+            let k = (1..4).find(|&k| eval_at(&d.d[k], &[z])[0].norm() > 1e-8).map_or(5, |k| k + 1);
+            (z, k)
+        })
+        .collect();
+    let poles = newton_roots(&d.inv, c.polar, ranges, c.lines);
+    Marks { critical, poles }
+}
+
+/// 複素数の点 $z$ での $f(z)$（格子が極なら $r = |z|$、$\theta = \arg z$ に直して計算する）
+pub fn map_points(c: &Conformal, zs: &[C]) -> Vec<C> {
+    let (us, vs): (Vec<f64>, Vec<f64>) = zs.iter().map(|z| if c.polar { (z.norm(), z.arg()) } else { (z.re, z.im) }).unzip();
+    c.eval(&us, &vs)
+}
+
+/// 点 $z(u, v)$ を通る、格子の $u$ の向きと $v$ の向きの線の像の、接線どうしの角（度。0〜180）。
+/// 差分は片側で幅 $h = 10^{-6}$（臨界点でも、$u$ の向き・$v$ の向きに進んだ像の向きの角になる）
+pub fn angle_at(c: &Conformal, u: f64, v: f64) -> f64 {
+    let h = 1e-6;
+    let w = c.eval(&[u, u + h, u], &[v, v, v + h]);
+    let (tu, tv) = (w[1] - w[0], w[2] - w[0]);
+    (tv / tu).arg().abs().to_degrees()
+}
+
+/// 説明の文に出す複素数（小数 4 桁まで。0 に近い部分は書かない）
+pub fn format_z(z: C) -> String {
+    let scale = z.norm().max(1.0);
+    let f = |x: f64| {
+        let s = format!("{x:.4}");
+        let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+        if s == "-0" { "0".to_string() } else { s.replace('-', "−") }
+    };
+    let (re, im) = (if z.re.abs() < 1e-9 * scale { 0.0 } else { z.re }, if z.im.abs() < 1e-9 * scale { 0.0 } else { z.im });
+    let imag = |y: f64| match f(y.abs()).as_str() {
+        "1" => "i".to_string(),
+        t => format!("{t}i"),
+    };
+    match (re == 0.0, im == 0.0) {
+        (_, true) => f(re),
+        (true, false) => format!("{}{}", if im < 0.0 { "−" } else { "" }, imag(im)),
+        (false, false) => format!("{} {} {}", f(re), if im < 0.0 { "−" } else { "+" }, imag(im)),
+    }
+}
+
+/// 説明の文（「等角でない点: z = 0（角が 2 倍）」「極: z = 0」）。点が多ければ 6 つまで書く
+pub fn notes(m: &Marks) -> Vec<String> {
+    let list = |zs: Vec<String>| {
+        let n = zs.len();
+        let shown: Vec<String> = zs.into_iter().take(6).collect();
+        let more = if n > 6 { format!(" ほか {} 個", n - 6) } else { String::new() };
+        format!("{}{more}", shown.join(", "))
+    };
+    let mut out = Vec::new();
+    if !m.critical.is_empty() {
+        let mut ks: Vec<usize> = m.critical.iter().map(|&(_, k)| k).collect();
+        ks.sort_unstable();
+        ks.dedup();
+        let angle = |k: usize| if k >= 5 { "角が 5 倍以上".to_string() } else { format!("角が {k} 倍") };
+        let body = if ks.len() == 1 {
+            format!("{}（{}）", list(m.critical.iter().map(|&(z, _)| format_z(z)).collect()), angle(ks[0]))
+        } else {
+            // 点ごとに倍率が違う: 点ごとに書く
+            list(m.critical.iter().map(|&(z, k)| format!("{}（{}）", format_z(z), angle(k))).collect())
+        };
+        out.push(format!("等角でない点: z = {body}"));
+    }
+    if !m.poles.is_empty() {
+        out.push(format!("極: z = {}", list(m.poles.iter().map(|&z| format_z(z)).collect())));
+    }
+    out
 }
 
 impl Conformal {

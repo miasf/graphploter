@@ -1951,6 +1951,7 @@ export class Viewer {
       extra: mix(mesh.extra, mesh.extraTarget),
       holes: mix(mesh.holes, mesh.holesTarget),
       limitPoint: mix(mesh.limitPoint, mesh.limitPointTarget),
+      marks: mix(mesh.marks, mesh.marksTarget),
       limitSource: mix(mesh.limitSource, mesh.limitSourceTarget),
     }
   }
@@ -3051,14 +3052,30 @@ export class Viewer {
       ;(old.material as THREE.Material).dispose()
       this.holeMarks.delete(id)
     }
-    const open = mesh.holes?.length ?? 0
-    const filled = mesh.limitPoint?.length ?? 0
+    // 有限でない点は描かない（写像の行の極は、像が無限遠なので移行 s > 0 では NaN。文書 4 の C1）
+    const finite = (p?: Float32Array) => {
+      if (!p || p.every((v) => Number.isFinite(v))) return p
+      const out: number[] = []
+      for (let k = 0; k + 2 < p.length; k += 3) {
+        if (Number.isFinite(p[k]) && Number.isFinite(p[k + 1]) && Number.isFinite(p[k + 2])) out.push(p[k], p[k + 1], p[k + 2])
+      }
+      return new Float32Array(out)
+    }
+    const holes = finite(mesh.holes)
+    // 塗った丸: 極限値の点と、写像の行の等角でない点
+    const filledPts = [finite(mesh.limitPoint), finite(mesh.marks)].filter((p): p is Float32Array => !!p && p.length > 0)
+    const open = holes?.length ?? 0
+    const filled = filledPts.reduce((a, p) => a + p.length, 0)
     if (open + filled === 0) return
-    const positions = filled ? new Float32Array(open + filled) : mesh.holes!
+    const positions = filled ? new Float32Array(open + filled) : holes!
     const closed = new Float32Array(positions.length / 3)
     if (filled) {
-      if (mesh.holes) positions.set(mesh.holes)
-      positions.set(mesh.limitPoint!, open)
+      if (holes) positions.set(holes)
+      let at = open
+      for (const p of filledPts) {
+        positions.set(p, at)
+        at += p.length
+      }
       closed.fill(1, open / 3)
     }
     const geo = new THREE.BufferGeometry()

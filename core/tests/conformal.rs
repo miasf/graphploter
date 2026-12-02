@@ -151,12 +151,12 @@ fn plot_entry_returns_both_families_with_targets() {
     };
     // latexToText の形（z\mapsto z^2 → @conformal (z^(2))）
     let mut r = run("@conformal (z^(2))", false, "", &[], true).ok().expect("描ける");
-    assert_eq!(r.kind(), "等角写像 w = z^2（格子 17 + 17 本）");
+    assert!(r.kind().starts_with("等角写像 w = z^2（格子 17 + 17 本）"), "{}", r.kind());
     assert_eq!(r.params(), "re,im");
     let (p, t, e, et) = (r.take_positions(), r.take_target(), r.take_extra(), r.take_extra_target());
     assert!(!p.is_empty() && p.len() == t.len() && !e.is_empty() && e.len() == et.len());
     let r1 = run("@conformal(((1)/(z)))", false, "", &[], true).ok().expect("描ける");
-    assert_eq!(r1.kind(), "等角写像 w = (1)/(z)（格子 17 + 17 本）");
+    assert!(r1.kind().starts_with("等角写像 w = (1)/(z)（格子 17 + 17 本）"), "{}", r1.kind());
     // 範囲を送らなければ [−2, 2]²
     let m = p.iter().chain(&e).filter(|v| v.is_finite()).fold(0.0f32, |a, v| a.max(v.abs()));
     assert!((m - 2.0).abs() < 1e-6, "元の位置の大きさ {m}");
@@ -172,4 +172,137 @@ fn plot_entry_returns_both_families_with_targets() {
     // z 以外の文字はパラメータでなければ誤り（誤りの中身は WASM でしか読めないので、失敗することだけ見る）
     let bad = std::panic::catch_unwind(|| run("@conformal (x^(2))", false, "", &[], true).is_ok());
     assert!(!matches!(bad, Ok(true)));
+}
+
+// ---- C1: 臨界点・極の印と、角の確かめ ----
+
+#[test]
+fn critical_points_and_their_angle_factor() {
+    let near = |got: &[(C, usize)], want: &[C], tol: f64| {
+        assert_eq!(got.len(), want.len(), "{got:?}");
+        for w in want {
+            assert!(got.iter().any(|(z, _)| (z - w).norm() < tol), "{w} が無い: {got:?}");
+        }
+    };
+    let c = make("@conformal(z^2)", false, 16);
+    let m = conformal::marks(&c, [-1.0, 1.0, -1.0, 1.0]);
+    assert_eq!(m.critical.len(), 1);
+    assert!(m.critical[0].0.norm() < 1e-10 && m.critical[0].1 == 2, "{:?}", m.critical);
+    assert!(m.poles.is_empty());
+    assert_eq!(conformal::notes(&m), vec!["等角でない点: z = 0（角が 2 倍）".to_string()]);
+    let c = make("@conformal(z^3-3z)", false, 16);
+    let m = conformal::marks(&c, [-2.0, 2.0, -2.0, 2.0]);
+    near(&m.critical, &[C::new(-1.0, 0.0), C::new(1.0, 0.0)], 1e-10);
+    assert_eq!(conformal::notes(&m), vec!["等角でない点: z = −1, 1（角が 2 倍）".to_string()]);
+    let c = make("@conformal(e^z)", false, 16);
+    let m = conformal::marks(&c, [-2.0, 2.0, -PI, PI]);
+    assert!(m.critical.is_empty() && m.poles.is_empty(), "{m:?}");
+    let c = make("@conformal(sin(z))", false, 16);
+    let m = conformal::marks(&c, [-4.0, 4.0, -1.0, 1.0]);
+    near(&m.critical, &[C::new(-PI / 2.0, 0.0), C::new(PI / 2.0, 0.0)], 1e-10);
+    assert_eq!(conformal::notes(&m), vec!["等角でない点: z = −1.5708, 1.5708（角が 2 倍）".to_string()]);
+    // z³ の原点は角が 3 倍
+    let c = make("@conformal(z^3)", false, 16);
+    let m = conformal::marks(&c, [-1.0, 1.0, -1.0, 1.0]);
+    assert_eq!(m.critical.len(), 1, "{m:?}");
+    assert!(m.critical[0].0.norm() < 1e-6 && m.critical[0].1 == 3, "{m:?}");
+    // 極の格子でも、範囲の中の点だけ（r ∈ [0.5, 2] に z² の臨界点 0 は無い）
+    let c = make("@conformal(z^2)", true, 16);
+    assert!(conformal::marks(&c, [0.5, 2.0, -PI, PI]).critical.is_empty());
+    assert_eq!(conformal::marks(&c, [0.0, 2.0, -PI, PI]).critical.len(), 1);
+}
+
+#[test]
+fn poles_are_zeros_of_the_reciprocal() {
+    let c = make("@conformal(1/z)", false, 16);
+    let m = conformal::marks(&c, [-2.0, 2.0, -2.0, 2.0]);
+    assert!(m.critical.is_empty(), "{m:?}");
+    assert_eq!(m.poles.len(), 1);
+    assert!(m.poles[0].norm() < 1e-10, "{m:?}");
+    assert_eq!(conformal::notes(&m), vec!["極: z = 0".to_string()]);
+    // 2 つの極 ±i と、臨界点の無い z/(z²+1)… の代わりに 1/(z²+1)（臨界点は 0）
+    let c = make("@conformal(1/(z^2+1))", false, 16);
+    let m = conformal::marks(&c, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(m.poles.len(), 2, "{m:?}");
+    assert!(m.poles.iter().all(|p| (p.norm() - 1.0).abs() < 1e-10 && p.re.abs() < 1e-10));
+    assert_eq!(m.critical.len(), 1);
+    // tan z の極 ±π/2（エンジンは極ちょうどの点で NaN を返す）
+    let c = make("@conformal(tan(z))", false, 16);
+    let m = conformal::marks(&c, [-4.0, 4.0, -1.0, 1.0]);
+    assert!(m.critical.is_empty(), "{m:?}");
+    assert_eq!(m.poles.len(), 2, "{m:?}");
+    assert!(m.poles.iter().all(|p| (p.re.abs() - PI / 2.0).abs() < 1e-8 && p.im.abs() < 1e-8), "{m:?}");
+    assert_eq!(conformal::format_z(C::new(0.0, -1.0)), "−i");
+    assert_eq!(conformal::format_z(C::new(1.0, 2.5)), "1 + 2.5i");
+}
+
+#[test]
+fn grid_crossings_stay_at_right_angles() {
+    for (src, r, crit) in [
+        ("@conformal(z^2)", [-2.0, 2.0, -2.0, 2.0], vec![C::new(0.0, 0.0)]),
+        ("@conformal(e^z)", [-2.0, 2.0, -PI, PI], vec![]),
+        ("@conformal(sin(z))", [-4.0, 4.0, -1.0, 1.0], vec![C::new(-PI / 2.0, 0.0), C::new(PI / 2.0, 0.0)]),
+    ] {
+        let c = make(src, false, 16);
+        let (mut worst, mut count) = (0.0f64, 0);
+        for i in 0..=16 {
+            for j in 0..=16 {
+                let (u, v) = (r[0] + (r[1] - r[0]) * i as f64 / 16.0, r[2] + (r[3] - r[2]) * j as f64 / 16.0);
+                if crit.iter().any(|z| (C::new(u, v) - z).norm() < 0.05) {
+                    continue;
+                }
+                worst = worst.max((conformal::angle_at(&c, u, v) - 90.0).abs());
+                count += 1;
+            }
+        }
+        assert!(count > 280 && worst <= 0.05, "{src}: 交点 {count} 個、90° からのずれ {worst}°");
+    }
+    let c = make("@conformal(z^2)", false, 16);
+    let a = conformal::angle_at(&c, 0.0, 0.0);
+    assert!((a - 180.0).abs() <= 0.5, "z² の原点の角 {a}°");
+}
+
+#[test]
+fn critical_search_is_fast() {
+    let c = make("@conformal(sin(z))", false, 32);
+    let mut best = f64::INFINITY;
+    for _ in 0..5 {
+        let t = std::time::Instant::now();
+        let m = conformal::marks(&c, [-4.0, 4.0, -1.0, 1.0]);
+        best = best.min(t.elapsed().as_secs_f64() * 1e3);
+        assert_eq!(m.critical.len(), 2);
+    }
+    assert!(best < 5.0, "臨界点の探索 {best:.2} ms");
+}
+
+#[test]
+fn plot_entry_marks_critical_points_and_poles() {
+    graph_core::definitions("");
+    let run = |src: &str| {
+        graph_core::conformal_style(false, 16);
+        graph_core::plot(
+            src, &[-5.0, 5.0, -5.0, 5.0, -5.0, 5.0], 60, 40, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+            &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+        )
+        .ok()
+        .expect("描ける")
+    };
+    let mut r = run("@conformal (z^(2))");
+    assert!(r.kind().contains("等角でない点: z = 0（角が 2 倍）"), "{}", r.kind());
+    let (m, mt) = (r.take_marks(), r.take_marks_target());
+    assert_eq!(m.len(), 3);
+    assert_eq!(mt.len(), 3);
+    assert!(m.iter().chain(&mt).all(|v| v.abs() < 1e-6), "{m:?} → {mt:?}");
+    let mut r = run("@conformal ((1)/(z))");
+    assert!(r.kind().contains("極: z = 0"), "{}", r.kind());
+    let (h, ht) = (r.take_holes(), r.take_holes_target());
+    assert_eq!(h.len(), 3);
+    assert!(h.iter().all(|v| v.abs() < 1e-6) && ht.len() == 3 && ht.iter().all(|v| v.is_nan()), "{h:?} → {ht:?}");
+    // z³ − 3z は ±1 の像 ∓2 へ
+    let mut r = run("@conformal (z^(3)-3z)");
+    let (m, mt) = (r.take_marks(), r.take_marks_target());
+    assert_eq!(m.len(), 6);
+    for (p, q) in m.chunks_exact(3).zip(mt.chunks_exact(3)) {
+        assert!(((q[0] as f64) + 2.0 * p[0] as f64).abs() < 1e-5 && q[1].abs() < 1e-6, "{p:?} → {q:?}");
+    }
 }

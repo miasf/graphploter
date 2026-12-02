@@ -581,6 +581,8 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     const limitSource = limit ? r.take_limit_source() : undefined
     const limitSourceTarget = limit ? r.take_limit_source_target() : undefined
     const holesTarget = r.take_holes_target()
+    const marks = r.take_marks()
+    const marksTarget = r.take_marks_target()
     const limitPointTarget = limit ? r.take_limit_point_target() : undefined
     const vivid = r.vivid
     const diverging = r.diverging
@@ -635,6 +637,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       ...(limitSource?.length ? { limitSource } : {}),
       ...(limitSourceTarget?.length ? { limitSourceTarget } : {}),
       ...(holesTarget?.length ? { holesTarget } : {}),
+      ...(marks.length > 0 ? { marks, marksTarget } : {}),
       ...(limitPointTarget?.length ? { limitPointTarget } : {}),
       ...(vivid ? { vivid } : {}),
       ...(diverging ? { diverging } : {}),
