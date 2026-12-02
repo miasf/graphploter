@@ -20,7 +20,7 @@
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { requestCap, requestCoordGrid, requestPlot } from './lib/plotClient'
+  import { requestCap, requestCoordGrid, requestPlot, restartWorkers } from './lib/plotClient'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
   import type {
@@ -167,6 +167,10 @@
       viewer = noDrawViewer()
     }
     viewer.onPick = handlePick
+    // 描画の土台（WebGL）が失われて戻ったとき: 光線の描き方などは作り直しが要るので、全部の式を描き直す
+    viewer.onContextRestored = () => {
+      if (loaded) redrawAll(false)
+    }
     // 光線の描き方で打ち切りが多く、自動でメッシュに回したとき: 式の ⚙ に理由を出す
     viewer.onGpuFallback = (id, reason) => {
       const it = items.find((x) => x.id === id)
@@ -1031,6 +1035,33 @@
       // 粗い版の計算中に新しい依頼が来ていたら、細かい計算はせずに、新しい依頼を（必要なら2段階で）計算する
       if (again.delete(item.id) && items.includes(item)) replot(item)
       else if (fineNext.delete(item.id) && items.includes(item)) replot(item, true)
+    }
+  }
+
+  /**
+   * 「再描画」: 全部の式を計算し直して描き直す。
+   * `restart` なら計算担当（Worker）も作り直す（返事が来ないまま「計算中」で止まった式も、計算し直せるように）
+   */
+  async function redrawAll(restart = true) {
+    if (!viewer) return
+    if (restart) {
+      restartWorkers()
+      // 中止した依頼の後始末（running から外すなど）が済んでから頼み直す
+      await new Promise((r) => setTimeout(r, 0))
+    }
+    for (const t of timers.values()) clearTimeout(t)
+    timers.clear()
+    running.clear()
+    again.clear()
+    fineNext.clear()
+    reusable.clear()
+    upgrading.clear()
+    upgradeMissed.clear()
+    viewer.invalidate()
+    refreshCoordGrids()
+    for (const it of items) {
+      viewer.removePlot(it.id)
+      replot(it)
     }
   }
 
@@ -4008,6 +4039,8 @@
     <div class="tool-row">
       <button class="settings-toggle" onclick={() => viewer?.resetCamera()} title="視点を最初の位置に戻す"
         aria-label="視点を最初の位置に戻す">⟲ 視点</button>
+      <button class="settings-toggle" onclick={() => redrawAll()} title="全部の式を計算し直して描き直す（式が表示されないときに）"
+        aria-label="全部の式を計算し直して描き直す">↻ 再描画</button>
       <button
         class="settings-toggle"
         class:on={settingsOpen}

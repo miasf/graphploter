@@ -286,6 +286,16 @@ export class Viewer {
     this.renderer.setPixelRatio(this.basePixelRatio)
     this.renderer.localClippingEnabled = true // 表示範囲の外を切り落とすため
     container.appendChild(this.renderer.domElement)
+    // 別のタブに切り替えた・GPU のメモリが足りなくなった などで、描画の土台（WebGL）が失われることがある。
+    // three.js が戻してくれるが、このクラスは変わったときだけ描くので、戻ったら描き直さないと真っ白のまま残る。
+    // 光線の描き方などは戻った土台で作り直す必要があるので、画面側に知らせて式を計算し直してもらう
+    this.renderer.domElement.addEventListener('webglcontextlost', () => console.warn('描画の土台（WebGL）が失われました'))
+    this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      this.dirty = true
+      this.onContextRestored?.()
+    })
+    // タブに戻ったときも描き直す（隠れている間は描いていない）
+    document.addEventListener('visibilitychange', this.onVisible)
 
     // 文字（目盛りの数字）用の重ね合わせ
 
@@ -1066,6 +1076,7 @@ export class Viewer {
 
   dispose() {
     this.stopped = true
+    document.removeEventListener('visibilitychange', this.onVisible)
     this.clearRotationTrails()
     this.resizeObserver.disconnect()
     this.controls.dispose()
@@ -2301,6 +2312,11 @@ export class Viewer {
   private gpuRejected = new Map<number, { glsl: string; reason: string }>()
   /** 光線の描き方からメッシュに回したとき（App が式の ⚙ に理由を出す） */
   onGpuFallback: ((id: number, reason: string) => void) | null = null
+  /** 描画の土台（WebGL）が失われて、戻ったとき */
+  onContextRestored: (() => void) | null = null
+  private onVisible = () => {
+    if (document.visibilityState === 'visible') this.dirty = true
+  }
 
   /** 光線の描き方からメッシュに回した理由（回していなければ空） */
   gpuFallbackReason(id: number, glsl: string | undefined): string {

@@ -24,16 +24,53 @@ import { PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW } from './types'
  * 同じ式はいつも同じ Worker が担当する（媒介変数表示の点を Worker の中で覚えて使い回すため）
  */
 const WORKERS = Math.max(1, Math.min(4, (navigator.hardwareConcurrency || 2) - 1))
-const workers = Array.from({ length: WORKERS }, () => new PlotWorker())
+const workers: Worker[] = []
 let nextId = 1
-const pending = new Map<number, (r: any) => void>()
+/** 返事を待っている依頼（番号 → 受け取る関数と、頼んだ Worker の番号） */
+const pending = new Map<number, { resolve: (r: any) => void; worker: number }>()
 
-for (const w of workers) {
-  w.onmessage = (ev: MessageEvent<PlotResponse | CapResponse>) => {
-    const resolve = pending.get(ev.data.requestId)
-    pending.delete(ev.data.requestId)
-    resolve?.(ev.data)
+/** その Worker に頼んだ、返事を待っている依頼を、すべて失敗として終わらせる（返事が来ないまま、式が「計算中」で止まらないように） */
+function failPending(worker: number | null, error: string) {
+  for (const [id, p] of pending) {
+    if (worker !== null && p.worker !== worker) continue
+    pending.delete(id)
+    p.resolve({ requestId: id, ok: false, error, cap: null })
   }
+}
+
+function startWorker(k: number) {
+  const w = new PlotWorker()
+  w.onmessage = (ev: MessageEvent<PlotResponse | CapResponse>) => {
+    const p = pending.get(ev.data.requestId)
+    pending.delete(ev.data.requestId)
+    p?.resolve(ev.data)
+  }
+  // Worker の中で捕まえられなかった誤り・受け取れない返事: 待っている依頼を失敗にして、Worker を作り直す
+  // （計算エンジンが壊れた状態のまま、次の依頼を頼まないように）
+  const broken = (what: string) => (e: Event) => {
+    console.error(`計算担当（${k + 1} 番）で誤りが起きました。作り直します`, e)
+    if (workers[k] !== w) return
+    w.terminate()
+    startWorker(k)
+    failPending(k, `${what}。もう一度計算してください`)
+  }
+  w.onerror = broken('計算の途中で誤りが起きました')
+  w.onmessageerror = broken('計算結果を受け取れませんでした')
+  workers[k] = w
+}
+for (let k = 0; k < WORKERS; k++) startWorker(k)
+
+/**
+ * 計算担当をすべて作り直す（「再描画」ボタン）。返事を待っている依頼は失敗として終わり、
+ * 計算担当が覚えている形・計算時間の記録も捨てる
+ */
+export function restartWorkers() {
+  for (const w of workers) w.terminate()
+  for (let k = 0; k < WORKERS; k++) startWorker(k)
+  failPending(null, '計算担当を作り直したので中止しました')
+  fieldCost.clear()
+  latestOf.clear()
+  lastInputs.clear()
 }
 
 /**
@@ -139,7 +176,7 @@ const SPLIT_EVAL_MS = 30
 
 function send<T>(worker: number, req: PlotRequest): Promise<T> {
   return new Promise((resolve) => {
-    pending.set(req.requestId, resolve)
+    pending.set(req.requestId, { resolve, worker })
     workers[worker].postMessage(req, req.field?.mode === 'given' ? [req.field.values.buffer as ArrayBuffer] : [])
   })
 }
@@ -235,7 +272,7 @@ export function requestCoordGrid(req: Omit<CoordGridRequest, 'type' | 'requestId
   const requestId = nextId++
   const full: CoordGridRequest = { ...req, type: 'grid', requestId }
   return new Promise((resolve) => {
-    pending.set(requestId, resolve)
+    pending.set(requestId, { resolve, worker: 0 })
     workers[0].postMessage(full)
   })
 }
@@ -244,7 +281,7 @@ export function requestCap(itemId: number, cut: CutRequest, resolution: number):
   const requestId = nextId++
   const req: CapRequest = { type: 'cap', requestId, itemId, cut: cut && { ...cut }, resolution }
   return new Promise((resolve) => {
-    pending.set(requestId, resolve)
+    pending.set(requestId, { resolve, worker: itemId % WORKERS })
     workers[itemId % WORKERS].postMessage(req)
   })
 }

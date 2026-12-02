@@ -272,7 +272,40 @@ function reusable(cached: NonNullable<ReturnType<typeof shapes.get>>, key: strin
   return cached.ires === req.implicitResolution && cached.thorough === ((req.flags & PLOT_THOROUGH) !== 0)
 }
 
+/**
+ * 返事を送る。送れなかったら（同じ配列を 2 回「移動」しようとした・すでに移動済み など）、コピーで送り直し、
+ * それも駄目なら誤りとして返す。返事が届かないと、画面側はその式をいつまでも「計算中」とみなし、二度と描かない
+ */
+function reply(res: { requestId: number }, transfer: Transferable[] = []) {
+  try {
+    self.postMessage(res, { transfer: [...new Set(transfer)] })
+    return
+  } catch (e) {
+    console.error('計算結果を移動で渡せませんでした。コピーで渡します', e)
+  }
+  try {
+    self.postMessage(res)
+  } catch (e) {
+    self.postMessage(failure(res.requestId, `計算結果を受け渡せませんでした: ${e instanceof Error ? e.message : String(e)}`))
+  }
+}
+
+/** どの種類の依頼にも使える、失敗の返事（ふたの依頼は cap: null として読む） */
+function failure(requestId: number, error: string) {
+  return { requestId, ok: false as const, error, cap: null }
+}
+
 self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest>) => {
+  try {
+    await handle(ev)
+  } catch (e) {
+    // 思わぬ所で失敗しても、必ず返事をする（返事が無いと、その式はもう計算されない）
+    console.error(e)
+    self.postMessage(failure(ev.data.requestId, e instanceof Error ? e.message : String(e)))
+  }
+}
+
+async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest>) {
   if ('type' in ev.data && ev.data.type === 'grid') {
     // 座標系の格子（計画 S39）
     const g = ev.data
@@ -302,7 +335,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     } catch (e) {
       res = { requestId: g.requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
     }
-    self.postMessage(res, { transfer: res.ok ? [res.positions.buffer as ArrayBuffer, res.target.buffer as ArrayBuffer] : [] })
+    reply(res, res.ok ? [res.positions.buffer as ArrayBuffer, res.target.buffer as ArrayBuffer] : [])
     return
   }
   if ('type' in ev.data) {
@@ -311,7 +344,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     const f = fields.get(itemId)
     const cap = f ? makeCap(f.source, cut, resolution) : null
     const res: CapResponse = { requestId, cap }
-    self.postMessage(res, { transfer: capTransfer(cap) })
+    reply(res, capTransfer(cap))
     return
   }
   const req = ev.data
@@ -425,7 +458,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
     // 覚えている形を回すだけで描けるなら、F の計算を分けない（計画の段階で「分けられない」と返す）
     if (req.field?.mode === 'plan' && cached && reusable(cached, key(cached.shape.view_dependent, cached.shape.rigid), req)) {
       const stage: FieldStageResponse = { requestId, ok: true, chunks: 0, values: null, ms: 0 }
-      self.postMessage(stage)
+      reply(stage)
       return
     }
     // 重い陰関数の F の計算を分ける途中の段階（計画・一部の計算）: メッシュは作らず、結果だけ返す
@@ -444,7 +477,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
         field_mode_reset()
         stage = { requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
       }
-      self.postMessage(stage, { transfer: stage.ok && stage.values ? [stage.values.buffer as ArrayBuffer] : [] })
+      reply(stage, stage.ok && stage.values ? [stage.values.buffer as ArrayBuffer] : [])
       return
     }
     let r: MeshResult | null = null
@@ -759,7 +792,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
         ...capTransfer(res.cap),
       ]
     : []
-  self.postMessage(res, { transfer })
+  reply(res, transfer)
   // 返した後で、回す前の形を作る（届いている次の依頼を先に処理する。その依頼が同じ式なら、予約は消える）
   const job = localJobs.get(req.itemId)
   if (job) {
