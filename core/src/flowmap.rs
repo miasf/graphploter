@@ -156,9 +156,12 @@ fn weighted_sum(acc: &mut [f64], k: &[Vec<Vec<f64>>], w: &[f64], c: usize, b0: u
 /// 1 歩を、この数の枠ずつまとめて試す（全部の枠を 1 段ずつ進めると、段の列（7 段 × 成分 × 点）がキャッシュに収まらない）
 const BLOCK: usize = 1024;
 
-/// 点 `starts` を、時刻 `opt.t0` から `opt.t1` へまとめて流す。`stop(点の番号, 状態, 時刻)` が真なら、その点を止める
-/// （受け入れた歩ごとに呼ぶ。初めの点では呼ばない）。結果は `starts` と同じ順
-pub fn flow_batch(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, stop: &mut dyn FnMut(usize, &[f64], f64) -> bool) -> Vec<FlowEnd> {
+/// 止める判定（[`flow_batch`]）: `(点の番号, 状態, 時刻, その点の右辺)` が真なら、その点を止める
+pub type StopFn<'a> = dyn FnMut(usize, &[f64], f64, &[f64]) -> bool + 'a;
+
+/// 点 `starts` を、時刻 `opt.t0` から `opt.t1` へまとめて流す。`stop(点の番号, 状態, 時刻, 右辺)` が真なら、その点を止める
+/// （受け入れた歩ごとに呼ぶ。初めの点では呼ばない。右辺は新しい点での値で、ドルマン・プリンス法の 7 段目そのもの）。結果は `starts` と同じ順
+pub fn flow_batch(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, stop: &mut StopFn) -> Vec<FlowEnd> {
     let n = sys.dims;
     assert_eq!(sys.rhs.len(), n);
     let (t0, t1) = (opt.t0, opt.t1);
@@ -188,6 +191,7 @@ pub fn flow_batch(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, stop:
     let mut errmax = vec![0.0; m];
     let mut keep = vec![true; m];
     let mut state = vec![0.0; n];
+    let mut slope = vec![0.0; n];
 
     // 初めの点の右辺。有限でなければ解き始められない（solve_with と同じ）
     {
@@ -308,8 +312,9 @@ pub fn flow_batch(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, stop:
             // 受け入れる
             for c in 0..n {
                 state[c] = y5[c][r];
+                slope[c] = live.k[6][c][r];
             }
-            let asked = stop(i, &state, live.t[r] + h);
+            let asked = stop(i, &state, live.t[r] + h, &slope);
             live.t[r] += h;
             for c in 0..n {
                 live.y[c][r] = y5[c][r];

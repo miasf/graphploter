@@ -18,7 +18,7 @@
   import SequenceTable from './SequenceTable.svelte'
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { gpuByDefault } from './renderMode'
   import { topologyText } from './topologyText'
   import { formatNumber, valueText } from './valueText'
@@ -98,6 +98,8 @@
     onEpicyclesByK?: (on: boolean) => void
     /** 常微分方程式のポアンカレ断面の設定を変えた（文書 4 の B6。null なら断面をやめる） */
     onSection?: (patch: Partial<OdeSection> | null) => void
+    /** 常微分方程式の吸引域の設定を変えた（文書 4 の B5。null なら描かない） */
+    onBasin?: (patch: Partial<OdeBasin> | null) => void
     /** 周転円の行の「✎ なぞって描く」（文書 4 の E2）。押すたびに、描く状態を始める・やめる */
     onFreehand?: () => void
     /** なぞって描く状態か */
@@ -227,6 +229,7 @@
     onWeierstrassPolar,
     onEpicyclesByK,
     onSection,
+    onBasin,
     onFreehand,
     drawing = false,
     onConformalGrid,
@@ -1826,6 +1829,37 @@
               </label>
               <p class="hint">
                 初期時刻から {prettyName(item.odeVar ?? 't')} の範囲の終わりまで解きます。長い時間（たとえば 0〜1000）にすると印が増えます。印は 1 本 2 万個まで
+              </p>
+            {/if}
+          {/if}
+          {#if onBasin && item.odeStates && item.odeStates.length === 2}
+            <!-- 吸引域（文書 4 の B5・D5）。2D 表示で、平面の点ごとに、そこから動き始めた解が落ち着く先で塗り分ける -->
+            <label class="check">
+              <input type="checkbox" checked={item.basin !== undefined} onchange={(e) => onBasin(e.currentTarget.checked ? {} : null)} />
+              吸引域（2D 表示の背景を、そこから動き始めた解がどこへ落ち着くかで塗り分ける）
+            </label>
+            {#if item.basin}
+              <label class="check">
+                時間 T =
+                <input
+                  type="number"
+                  min="0.1"
+                  step="10"
+                  value={item.basin.time ?? 50}
+                  aria-label="吸引域の、解を流す時間"
+                  onchange={(e) => {
+                    const t = e.currentTarget.valueAsNumber
+                    if (Number.isFinite(t) && t > 0) onBasin({ time: t })
+                  }}
+                />
+              </label>
+              <div class="param-range">
+                <span>行き先</span>
+                <MathInput small value={item.basin.targets ?? ''} placeholder="自動" label="吸引域の行き先の点" onInput={(v) => onBasin({ targets: v })} />
+              </div>
+              <p class="hint">
+                初期時刻から T だけ流して、行き先を決めます。行き先が空なら、最後の状態の近いものどうしをまとめます（平衡点も、周期的な動きも 1 つ）。(1, 0), (−1, 0) のように点を書けば、その点に近づいた所で止めて番号にします（引き寄せる点を書きます。鞍点を書くと、そばを通っただけの解もその色になります）。
+                色は行き先ごと（8 つまで）で、落ち着くまで長くかかった所ほど暗くなります。黒は無限へ、灰は打ち切り、薄い灰はその他
               </p>
             {/if}
           {/if}

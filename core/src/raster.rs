@@ -87,6 +87,8 @@ pub struct FlowStyle {
     pub length: f64,
     /// 吸引域の行き先の点のリスト（式。空なら自動）
     pub targets: String,
+    /// 画面の大きさ（CSS の画素。[`raster_size`] に渡す）
+    pub px: (u32, u32),
 }
 
 /// 画像の画素の数の上限（長いほう）

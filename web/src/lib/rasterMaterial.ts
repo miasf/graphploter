@@ -10,7 +10,9 @@ import {
   CLASS_COLORS,
   ESCAPE_COLOR,
   GRAY_COLOR,
+  OTHER_COLOR,
   RASTER_CLASS,
+  RASTER_VALUE,
   RIDGE_BLUE,
   RIDGE_RED,
   type RasterInfo,
@@ -52,6 +54,7 @@ ${COLORMAP_GLSL}
 const vec3 CLASS_COLORS[8] = vec3[8](${CLASS_COLORS.map(srgb).join(', ')});
 const vec3 ESCAPE = ${srgb(ESCAPE_COLOR)};
 const vec3 GRAY = ${srgb(GRAY_COLOR)};
+const vec3 OTHER = ${srgb(OTHER_COLOR)};
 const vec3 RED = ${srgb(RIDGE_RED)};
 const vec3 BLUE = ${srgb(RIDGE_BLUE)};
 bool missing(float v) { return v < -1e4; }
@@ -63,6 +66,7 @@ vec4 rasterColor(float a, float b) {
     if (missing(a)) return vec4(0.0);
     float k = floor(a + 0.5);
     if (k == -1.0) return vec4(ESCAPE, 1.0);
+    if (k == -3.0) return vec4(OTHER, 1.0);
     if (k < 0.0) return vec4(GRAY, 1.0);
     vec3 c = CLASS_COLORS[int(mod(k, 8.0))];
     float f = uShade > 0.5 && hasB ? 1.0 - 0.5 * clamp(b, 0.0, 1.0) : 1.0;
@@ -146,7 +150,9 @@ export function rasterMaterial(info: RasterInfo, tex: THREE.DataTexture): THREE.
     uniforms,
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
-    transparent: true,
+    // 不透明の扱い（three.js は不透明な物を先に描くので、renderOrder −5 で床の格子の後・式の線の前に描ける）。
+    // 半透明にすると、不透明な線を全部描いた後に上から塗ってしまう。半分透ける塗り方（分かれ目の線）だけ setRasterOptions で半透明にする
+    transparent: false,
     depthWrite: false,
     depthTest: false,
     side: THREE.DoubleSide,
@@ -161,6 +167,11 @@ export function setRasterOptions(mat: THREE.ShaderMaterial, opt: RasterOptions) 
   u.uStyle.value = opt.valueStyle === 'ridge' ? 1 : 0
   u.uChannel.value = opt.channel
   u.uShade.value = opt.shade ? 1 : 0
+  const blend = u.uKind.value === RASTER_VALUE && opt.valueStyle === 'ridge'
+  if (mat.transparent !== blend) {
+    mat.transparent = blend
+    mat.needsUpdate = true
+  }
 }
 
 /** 画像の範囲 rect に貼る長方形（縦 0 の平面。ほかの図形より先に描くので、奥に見える） */

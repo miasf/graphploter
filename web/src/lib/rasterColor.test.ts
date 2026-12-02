@@ -4,6 +4,7 @@ import { colormapColor } from './surfaceMaterial.ts'
 import {
   CLASS_COLORS,
   GRAY_COLOR,
+  OTHER_COLOR,
   RASTER_CLASS,
   RASTER_STREAK,
   RASTER_VALUE,
@@ -38,13 +39,14 @@ check('分類: 8 つの違う色', new Set(classes.map((c) => c.map((v) => v.toF
 classes.forEach((c, k) => near(`分類: 番号 ${k} の色`, c, [...lin(CLASS_COLORS[k]), 1]))
 near('分類: −1（無限へ）は黒', rasterColor(RASTER_CLASS, -1, NaN, base), [0, 0, 0, 1])
 near('分類: −2（打ち切り）は灰', rasterColor(RASTER_CLASS, -2, NaN, base), [...lin(GRAY_COLOR), 1])
+near('分類: −3（その他）は薄い灰', rasterColor(RASTER_CLASS, -3, NaN, base), [...lin(OTHER_COLOR), 1])
 near('分類: 8 は 0 の色', rasterColor(RASTER_CLASS, 8, NaN, base), classes[0])
 check('分類: NaN は透明', rasterColor(RASTER_CLASS, NaN, NaN, base)[3], 0)
 // 時間で明るさ（長いほど暗く、半分まで）
 near('分類: 時間 1 で半分の明るさ', rasterColor(RASTER_CLASS, 2, 1, { ...base, shade: true }), [...lin(CLASS_COLORS[2]).map((v) => v * 0.5), 1])
 near('分類: 明るさを使わないなら時間は効かない', rasterColor(RASTER_CLASS, 2, 1, base), classes[2])
-// 黒・灰と、8 色のどれも近すぎない（色の差の最小）
-const all = [...classes.map((c) => c.slice(0, 3)), [0, 0, 0], lin(GRAY_COLOR)]
+// 黒・灰・薄い灰と、8 色のどれも近すぎない（色の差の最小）
+const all = [...classes.map((c) => c.slice(0, 3)), [0, 0, 0], lin(GRAY_COLOR), lin(OTHER_COLOR)]
 let minGap = Infinity
 for (let i = 0; i < all.length; i++)
   for (let j = i + 1; j < all.length; j++) minGap = Math.min(minGap, Math.hypot(...all[i].map((v, c) => Math.pow(v, 1 / 2.2) - Math.pow(all[j][c], 1 / 2.2))))

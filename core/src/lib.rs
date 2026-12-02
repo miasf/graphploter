@@ -13,6 +13,7 @@
 
 pub mod adaptive;
 pub mod apollonius;
+pub mod basin;
 pub mod coords;
 pub mod accurate;
 pub mod critical;
@@ -1032,8 +1033,8 @@ pub fn plot(
         equation::set_conformal_style(polar, lines);
     }
     equation::set_epicycles_order(!EPICYCLES_BY_K.with(|s| s.replace(false)));
-    // 流れの絵（B0）。B3〜B5 で、build の後にこれを見て画像を作る
-    let _flow = FLOW_STYLE.with(|s| s.borrow_mut().take());
+    // 流れの絵（B0）。build の後にこれを見て画像を作る（今は吸引域だけ。B5）
+    let flow = FLOW_STYLE.with(|s| s.borrow_mut().take());
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
     // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし
     let values = {
@@ -1128,6 +1129,22 @@ pub fn plot(
         build(&plot, &ctx)
     }
     .map_err(|e| JsError::new(&e))?;
+    // 吸引域（文書 4 の B5）: 常微分方程式の行の画素ごとの行き先。2D 表示だけ
+    let mut raster_out = None;
+    if let (Some(style), equation::Plot::Ode(o)) = (flow.as_ref().filter(|f| f.kind == 3), &plot) {
+        if !flat {
+            expand::add_note("吸引域は 2D 表示で描きます");
+        } else {
+            match basin_raster(o, &ctx, style, &consts, flags & FLAG_NO_REFINE != 0) {
+                Ok((r, marks, text)) => {
+                    built.kind = format!("{text}と{}", built.kind);
+                    built.marks = (marks.clone(), marks);
+                    raster_out = Some(r);
+                }
+                Err(e) => expand::add_note(&e),
+            }
+        }
+    }
     // 曲率の色分け（計画 N2）: 3D の曲面（陽関数・陰関数・媒介変数の曲面）の頂点に、ガウス曲率・平均曲率を付ける
     let curvature_available = !flat
         && !hidden_on
@@ -1427,8 +1444,8 @@ pub fn plot(
             })
         },
         gpu3d: gpu3d.0,
-        // 画像を作る計算（LIC・FTLE・吸引域）は B3〜B5。今は flow_style を受け取るだけ
-        raster: None,
+        // 画素ごとの値の画像（今は吸引域だけ。LIC・FTLE は B3・B4）
+        raster: raster_out,
         values,
         topology,
         topology_available,
@@ -1495,11 +1512,11 @@ thread_local! {
 }
 
 /// 次の [`plot`] だけに効く、流れの絵の画像（文書 4 の B0・2.4）。`kind` は 0 なし、1 LIC、2 FTLE、3 吸引域。
-/// `time` は FTLE・吸引域の時間 $T$、`length` は LIC のたどる歩数、`targets` は吸引域の行き先の点のリスト（式。空なら自動）。
-/// B0 では受け取って覚えるだけ（画像を作る計算は B3〜B5）
+/// `time` は FTLE・吸引域の時間 $T$、`length` は LIC のたどる歩数、`targets` は吸引域の行き先の点のリスト（式。空なら自動）、
+/// `px_w`・`px_h` は画面の大きさ（CSS の画素。画像の画素の数を決める）。今は吸引域（B5）だけを作る
 #[wasm_bindgen]
-pub fn flow_style(kind: u32, time: f64, length: f64, targets: &str) {
-    let v = (1..=3).contains(&kind).then(|| raster::FlowStyle { kind, time, length, targets: targets.to_string() });
+pub fn flow_style(kind: u32, time: f64, length: f64, targets: &str, px_w: u32, px_h: u32) {
+    let v = (1..=3).contains(&kind).then(|| raster::FlowStyle { kind, time, length, targets: targets.to_string(), px: (px_w, px_h) });
     FLOW_STYLE.with(|s| *s.borrow_mut() = v);
 }
 
@@ -1589,6 +1606,121 @@ fn ode_rhs(rhs: &[eval::Program]) -> impl FnMut(f64, &[f64], &mut [f64]) + '_ {
             dy[k] = eval::as_real(out[0]);
         }
     }
+}
+
+/// 吸引域（文書 4 の B5）の画像・行き先の印（画面の座標の点）・説明の文。状態が 2 つで、横・縦の座標の常微分方程式の行だけ
+fn basin_raster(o: &equation::Ode, ctx: &Ctx, style: &raster::FlowStyle, consts: &eval::Params, coarse: bool) -> Result<(raster::Raster, Vec<f32>, String), String> {
+    const WHICH: &str = "吸引域は、状態が 2 つで、どちらも横・縦の座標の常微分方程式（x' = …, y' = …）で描けます";
+    if o.rhs.len() != 2 || o.one.is_some() {
+        return Err(WHICH.into());
+    }
+    let ax = |c: usize| ctx.space.axes.iter().position(|&a| a == c);
+    let (Some(a), Some(b)) = (o.coords[0], o.coords[1]) else { return Err(WHICH.into()) };
+    let swap = match (ax(a), ax(b)) {
+        (Some(0), Some(1)) => false,
+        (Some(1), Some(0)) => true,
+        _ => return Err(WHICH.into()),
+    };
+    let dom = ctx.dom;
+    let rect = [dom.lo[0], dom.hi[0], dom.lo[1], dom.hi[1]];
+    let (w, h) = raster::raster_size(rect, style.px, coarse);
+    let reach = (0..3).map(|a| dom.lo[a].abs().max(dom.hi[a].abs())).fold(0.0, f64::max);
+    let time = if style.time.is_finite() && style.time > 0.0 { style.time } else { 50.0 };
+    let targets = if style.targets.trim().is_empty() { None } else { Some(basin_targets(&style.targets, consts)?) };
+    let opt = basin::BasinOptions { t0: expand::ode_solved().1, time, limit: 8.0 * reach.max(1.0), swap, targets };
+    let res = basin::basin(&flowmap::FlowSystem { rhs: &o.rhs, dims: 2 }, rect, w, h, &opt);
+    // 行き先の印（画像の 8 色の分だけ）
+    let tiny = 1e-3 * (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
+    let mut marks = Vec::new();
+    for d in res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium) {
+        let (x, y) = if swap { (d.center[1], d.center[0]) } else { (d.center[0], d.center[1]) };
+        marks.extend([x as f32, y as f32, 0.0]);
+    }
+    let eq: Vec<String> = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium).map(|d| basin::point_text(d.center, swap, tiny)).collect();
+    let cycles = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| !d.equilibrium).count();
+    let mut parts = Vec::new();
+    if !eq.is_empty() {
+        parts.push(format!("{} の近く", eq.join("・")));
+    }
+    if cycles > 0 {
+        parts.push(if cycles == 1 { "周期的な動き".to_string() } else { format!("周期的な動き {cycles} つ") });
+    }
+    let shown = res.dests.len().min(basin::MAX_CLASSES);
+    let mut text = if shown == 0 { "吸引域（行き先なし".to_string() } else { format!("吸引域（{shown} つの行き先: {}", parts.join("・")) };
+    if res.dests.len() > basin::MAX_CLASSES {
+        text.push_str(&format!("・ほか {} つは薄い灰", res.dests.len() - basin::MAX_CLASSES));
+    }
+    if res.other > 0 && opt.targets.is_some() {
+        text.push_str(&format!("・どこにも着かない {} 画素（薄い灰）", fourier::grouped(res.other)));
+    }
+    if res.escaped > 0 {
+        text.push_str(&format!("・無限へ {} 画素（黒）", fourier::grouped(res.escaped)));
+    }
+    if res.truncated > 0 {
+        text.push_str(&format!("・打ち切り {} 画素（灰）", fourier::grouped(res.truncated)));
+    }
+    text.push_str(&format!("。T = {}）", crate::critical::num_text(time)));
+    Ok((res.raster, marks, text))
+}
+
+/// 吸引域の行き先の点のリスト「(1, 0), (−1, 0)」（式の文字列）を、点にする
+fn basin_targets(text: &str, consts: &eval::Params) -> Result<Vec<[f64; 2]>, String> {
+    const FORM: &str = "吸引域の行き先は (1, 0), (−1, 0) のように点を並べて書いてください";
+    // 一番外の括弧ごとに分ける
+    let mut items = Vec::new();
+    let (mut depth, mut start) = (0i32, None);
+    for (i, ch) in text.char_indices() {
+        match ch {
+            '(' | '[' => {
+                if depth == 0 {
+                    start = Some(i + ch.len_utf8());
+                }
+                depth += 1;
+            }
+            ')' | ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    items.push(&text[start.take().ok_or(FORM)?..i]);
+                } else if depth < 0 {
+                    return Err(FORM.into());
+                }
+            }
+            ',' | ' ' if depth == 0 => {}
+            _ if depth == 0 => return Err(FORM.into()),
+            _ => {}
+        }
+    }
+    if depth != 0 || items.is_empty() {
+        return Err(FORM.into());
+    }
+    let value = |src: &str| -> Result<f64, String> {
+        let p = equation::compile_vars(src, &[], consts).map_err(|e| format!("吸引域の行き先: {e}"))?;
+        let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut out);
+        let v = eval::as_real(out[0]);
+        if v.is_finite() { Ok(v) } else { Err("吸引域の行き先が実数になりません".into()) }
+    };
+    items
+        .iter()
+        .map(|item| {
+            // 中の一番外のコンマで 2 つに分ける
+            let mut d = 0i32;
+            let cut = item.char_indices().find(|&(_, c)| {
+                match c {
+                    '(' | '[' | '{' => d += 1,
+                    ')' | ']' | '}' => d -= 1,
+                    _ => {}
+                }
+                c == ',' && d == 0
+            });
+            let (i, _) = cut.ok_or(FORM)?;
+            let (a, b) = (&item[..i], &item[i + 1..]);
+            if b.contains(',') && !b.contains('(') {
+                return Err(FORM.to_string());
+            }
+            Ok([value(a)?, value(b)?])
+        })
+        .collect()
 }
 
 /// 常微分方程式の解曲線（計画 M9）。初期値の組ごとに、初期時刻から前と後ろへ解いて、点の列（n 次元の曲線）にする。

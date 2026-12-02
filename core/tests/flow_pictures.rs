@@ -194,7 +194,7 @@ fn grid(nx: usize, ny: usize, x: [f64; 2], y: [f64; 2]) -> Vec<Vec<f64>> {
 /// まとめて解いた最後の状態と、1 点ずつ `ode::solve` で解いた最後の点が、相対 1e-9 以内で合うこと
 fn same_as_one_by_one(rhs: &[Program], starts: &[Vec<f64>], opt: FlowOptions) -> usize {
     let sys = FlowSystem { rhs, dims: 2 };
-    let ends = flow_batch(&sys, starts, opt, &mut |_, _, _| false);
+    let ends = flow_batch(&sys, starts, opt, &mut |_, _, _, _| false);
     let mut f = one_point(rhs);
     let o = ode::Options { limit: opt.limit, chord: f64::INFINITY, max_arc: f64::INFINITY, arc_dims: 2, max_steps: opt.max_steps as usize };
     let mut worst = 0.0f64;
@@ -235,7 +235,7 @@ fn blow_up_stops_without_disturbing_others() {
     // x′ = x²: x0 = 1 は t = 1 で発散する。x0 ≤ 0 は t = 2 まで有限
     let rhs = system(&["x^2", "0"], &["x", "y"]);
     let starts: Vec<Vec<f64>> = [-1.0, 0.0, 1.0, -0.5, 2.0].iter().map(|&x| vec![x, 0.0]).collect();
-    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts, FlowOptions::new(0.0, 2.0, 1e6), &mut |_, _, _| false);
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts, FlowOptions::new(0.0, 2.0, 1e6), &mut |_, _, _, _| false);
     for k in [2, 4] {
         assert!(matches!(ends[k].stop, Stop::Escaped | Stop::NotFinite), "x0 = {}: {:?}", starts[k][0], ends[k].stop);
         assert!(ends[k].t < 1.0, "x0 = {}: 発散の手前で止まる（t = {}）", starts[k][0], ends[k].t);
@@ -248,7 +248,7 @@ fn blow_up_stops_without_disturbing_others() {
         assert!(ends[k].state.iter().all(|v| v.is_finite()));
     }
     // 1 点だけで解いても同じ（ほかの点の有無で答えが変わらない）
-    let alone = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts[3..4], FlowOptions::new(0.0, 2.0, 1e6), &mut |_, _, _| false);
+    let alone = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts[3..4], FlowOptions::new(0.0, 2.0, 1e6), &mut |_, _, _, _| false);
     assert_eq!(alone[0], ends[3]);
 }
 
@@ -258,7 +258,7 @@ fn caller_stop_and_undefined_start() {
     let rhs = system(&["-y", "x"], &["x", "y"]);
     let starts = vec![vec![1.0, 0.0], vec![1.0, 0.9], vec![1.0, -0.9]];
     let mut asked = Vec::new();
-    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts, FlowOptions::new(0.0, 1.0, 100.0), &mut |i, y, _| {
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts, FlowOptions::new(0.0, 1.0, 100.0), &mut |i, y, _, _| {
         let s = y[1] > 0.5;
         if s {
             asked.push(i);
@@ -274,12 +274,12 @@ fn caller_stop_and_undefined_start() {
     assert_eq!(asked, vec![0, 1], "止めた点は 1 回だけ呼ばれる");
     // 初めの点で右辺が定義されない（y′ = 1/x の x = 0）点は、解き始めない
     let rhs = system(&["1", "1/x"], &["x", "y"]);
-    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &[vec![0.0, 0.0], vec![1.0, 0.0]], FlowOptions::new(0.0, 1.0, 100.0), &mut |_, _, _| false);
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &[vec![0.0, 0.0], vec![1.0, 0.0]], FlowOptions::new(0.0, 1.0, 100.0), &mut |_, _, _, _| false);
     assert_eq!((ends[0].stop, ends[0].steps), (Stop::NotFinite, 0));
     assert_eq!(ends[1].stop, Stop::Reached);
     assert!((ends[1].state[1] - 2f64.ln()).abs() < 1e-6);
     // t0 = t1 なら動かさない
-    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &[vec![1.0, 2.0]], FlowOptions::new(3.0, 3.0, 100.0), &mut |_, _, _| false);
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &[vec![1.0, 2.0]], FlowOptions::new(3.0, 3.0, 100.0), &mut |_, _, _, _| false);
     assert_eq!((ends[0].state.clone(), ends[0].t, ends[0].stop), (vec![1.0, 2.0], 3.0, Stop::Reached));
 }
 
@@ -289,7 +289,7 @@ fn step_limit() {
     let rhs = system(&["y", "-x"], &["x", "y"]);
     let starts = grid(4, 4, [-1.0, 1.0], [-1.0, 1.0]);
     let opt = FlowOptions { max_steps: 10, ..FlowOptions::new(0.0, 1000.0, 100.0) };
-    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts, opt, &mut |_, _, _| false);
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts, opt, &mut |_, _, _, _| false);
     assert!(ends.iter().all(|e| e.stop == Stop::StepLimit && e.steps == 10));
     same_as_one_by_one(&rhs, &starts, opt);
 }
@@ -305,7 +305,7 @@ fn duffing_256_squared_is_fast() {
     let mut ends = Vec::new();
     for _ in 0..3 {
         let t = Instant::now();
-        ends = flow_batch(&sys, &starts, FlowOptions::new(0.0, 40.0, 1e3), &mut |_, _, _| false);
+        ends = flow_batch(&sys, &starts, FlowOptions::new(0.0, 40.0, 1e3), &mut |_, _, _, _| false);
         best = best.min(t.elapsed().as_secs_f64());
     }
     let steps: u64 = ends.iter().map(|e| e.steps as u64).sum();
@@ -324,4 +324,150 @@ fn duffing_256_squared_is_fast() {
     eprintln!("(±1, 0) から 0.1 以内: {near} / {}", ends.len());
     assert!(near as f64 > 0.95 * ends.len() as f64, "{near} / {}", ends.len());
     assert!(best < 1.5, "{best:.3} 秒");
+}
+
+// ---- B5: 吸引域 ----
+
+use graph_core::basin::{self, BasinOptions};
+
+fn basin_of(rhs: &[Program], rect: [f64; 4], n: usize, time: f64, targets: Option<Vec<[f64; 2]>>) -> basin::BasinResult {
+    let reach = rect.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    basin::basin(&FlowSystem { rhs, dims: 2 }, rect, n, n, &BasinOptions { t0: 0.0, time, limit: 8.0 * reach, swap: false, targets })
+}
+
+#[test]
+fn basin_damped_pendulum_matches_one_by_one() {
+    // 減衰のある振り子: 行き先（まとまりの重心の round(x / 2π)）が、1 点ずつ ode::solve で解いた最後の点の round(x / 2π) と 99.9 % 以上で一致
+    let rhs = system(&["y", "-sin(x) - 0.5 y"], &["x", "y"]);
+    let rect = [-10.0, 10.0, -6.0, 6.0];
+    let b = basin_of(&rhs, rect, 128, 30.0, None);
+    let well = |x: f64| (x / std::f64::consts::TAU).round() as i64;
+    let mut f = one_point(&rhs);
+    let o = ode::Options { limit: 80.0, chord: f64::INFINITY, max_arc: f64::INFINITY, arc_dims: 2, max_steps: 20_000 };
+    let (xs, ys) = b.raster.centers();
+    let mut same = 0;
+    for i in 0..xs.len() {
+        let end = ode::solve(&mut f, 0.0, &[xs[i], ys[i]], 30.0, o).points.last().unwrap().1.clone();
+        let k = b.dest_of[i];
+        if k >= 0 && well(b.dests[k as usize].center[0]) == well(end[0]) {
+            same += 1;
+        }
+    }
+    let ratio = same as f64 / xs.len() as f64;
+    let names: Vec<String> = b.dests.iter().map(|d| format!("{} {}", basin::point_text(d.center, false, 0.02), d.pixels)).collect();
+    eprintln!("振り子: 行き先 {} 個 {names:?}、一致 {:.4}、無限へ {}・打ち切り {}", b.dests.len(), ratio, b.escaped, b.truncated);
+    assert!(ratio >= 0.999, "{ratio}");
+    assert!(b.dests.iter().all(|d| d.equilibrium && d.center[1].abs() < 1e-3));
+    assert_eq!(b.raster.labels[0], "(0, 0) の近く");
+    assert_eq!((b.escaped, b.truncated, b.undefined), (0, 0, 0));
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore)]
+fn basin_duffing_two_symmetric_basins() {
+    // 減衰のあるダフィング: まとまり 2 つ、数が同じ（原点について対称な画素の組が違う番号）。時間 1.5 秒以内
+    let rhs = system(&["y", "-0.25 y + x - x^3"], &["x", "y"]);
+    let rect = [-2.0, 2.0, -2.0, 2.0];
+    let n = 256;
+    let mut best = f64::INFINITY;
+    let mut b = None;
+    for _ in 0..3 {
+        let t = Instant::now();
+        b = Some(basin_of(&rhs, rect, n, 40.0, None));
+        best = best.min(t.elapsed().as_secs_f64());
+    }
+    let b = b.unwrap();
+    eprintln!("ダフィングの吸引域 256²: {best:.3} 秒、行き先 {:?}", b.dests.iter().map(|d| (basin::point_text(d.center, false, 0.02), d.pixels)).collect::<Vec<_>>());
+    assert_eq!(b.dests.len(), 2);
+    let (p, q) = (b.dests[0].pixels as f64, b.dests[1].pixels as f64);
+    assert!((p - q).abs() <= 1e-3 * (n * n) as f64, "{p} {q}");
+    let mut opposite = 0;
+    for j in 0..n {
+        for i in 0..n {
+            let (a, c) = (b.dest_of[j * n + i], b.dest_of[(n - 1 - j) * n + (n - 1 - i)]);
+            opposite += (a >= 0 && c >= 0 && a != c) as usize;
+        }
+    }
+    assert!(opposite as f64 >= 0.999 * (n * n) as f64, "{opposite}");
+    // 中心は (±1, 0)。時間のチャンネルは 0〜1
+    for d in &b.dests {
+        assert!((d.center[0].abs() - 1.0).abs() < 0.01 && d.center[1].abs() < 0.01 && d.equilibrium, "{:?}", d.center);
+    }
+    assert!(b.raster.data.chunks(2).all(|c| (0.0..=1.0).contains(&c[1])));
+    assert!(best < 1.5, "{best:.3} 秒");
+
+    // 行き先のリスト [(1, 0), (−1, 0)] でも同じ塗り分け（番号の付け替えを除く）
+    let l = basin_of(&rhs, rect, n, 40.0, Some(vec![[1.0, 0.0], [-1.0, 0.0]]));
+    let to_list: Vec<i32> = b.dests.iter().map(|d| if d.center[0] > 0.0 { 0 } else { 1 }).collect();
+    let agree = (0..n * n).filter(|&i| b.dest_of[i] >= 0 && l.dest_of[i] == to_list[b.dest_of[i] as usize]).count();
+    eprintln!("リストとの一致 {agree} / {}、その他 {}", n * n, l.other);
+    assert!(agree as f64 >= 0.999 * (n * n) as f64, "{agree}");
+    assert_eq!(l.raster.labels, vec!["(1, 0) の近く", "(−1, 0) の近く"]);
+}
+
+#[test]
+fn basin_van_der_pol_is_one_cycle() {
+    // ファン・デル・ポール: まとまり 1 つ（輪）。打ち切り 0
+    let rhs = system(&["y", "(1 - x^2) y - x"], &["x", "y"]);
+    let b = basin_of(&rhs, [-3.0, 3.0, -3.0, 3.0], 128, 50.0, None);
+    eprintln!("ファン・デル・ポール: {:?}", b.dests);
+    assert_eq!(b.dests.len(), 1);
+    assert!(!b.dests[0].equilibrium);
+    assert_eq!(b.raster.labels, vec!["周期的な動き"]);
+    assert_eq!((b.truncated, b.escaped, b.other), (0, 0, 0));
+    // 輪の画素は時間のチャンネルが 0
+    assert!(b.raster.data.chunks(2).all(|c| c[0] == 0.0 && c[1] == 0.0));
+}
+
+#[test]
+fn basin_escape_and_undefined() {
+    // x′ = x, y′ = −y: |x| が増え続けて箱を出る（無限へ）。x = 0 の列はないので全部 −1。y′ = 1/(x − 0.25) の x = 0.25 の列は塗らない
+    let rhs = system(&["x", "-y"], &["x", "y"]);
+    let b = basin_of(&rhs, [-1.0, 1.0, -1.0, 1.0], 20, 50.0, None);
+    assert_eq!(b.escaped, 400);
+    assert!(b.raster.data.chunks(2).all(|c| c[0] == basin::ESCAPED));
+    let rhs = system(&["0", "1/(x - 0.25)"], &["x", "y"]);
+    let b = basin_of(&rhs, [-1.0, 1.0, -1.0, 1.0], 4, 1.0, None);
+    assert_eq!(b.undefined, 4, "x = 0.25 の列（4 画素）");
+    assert!(b.raster.data.chunks(2).filter(|c| c[0].is_nan()).count() == 4);
+}
+
+/// 常微分方程式の行を、吸引域つきで 2D 表示に描く（flat）。（説明, 画像の [種類, w, h, x0, x1, y0, y1, channels], 番号ごとの説明, 印）
+fn plot_basin(src: &str, flat: bool, targets: &str, flags: u32) -> (String, Vec<f64>, String, Vec<f32>) {
+    graph_core::definitions("");
+    graph_core::flow_style(3, 30.0, 0.0, targets, 800, 600);
+    let mut m = graph_core::plot(
+        src, &[-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, flags,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"));
+    (m.kind().to_string(), m.raster_info(), m.raster_labels(), m.take_marks())
+}
+
+#[test]
+fn basin_in_plot() {
+    let src = "x'=y, y'=-sin(x)-0.5y";
+    let (kind, info, labels, marks) = plot_basin(src, true, "", 0);
+    eprintln!("{kind}\n{info:?}\n{labels}\n{marks:?}");
+    assert!(kind.starts_with("吸引域（7 つの行き先: (0, 0)・"), "{kind}");
+    assert!(kind.contains("T = 30）と常微分方程式"), "{kind}");
+    // 画面 800 × 600 の半分の中に、表示範囲の比 20 : 12 で: 400 × 240
+    assert_eq!(info, vec![0.0, 400.0, 240.0, -10.0, 10.0, -6.0, 6.0, 2.0]);
+    assert_eq!(marks.len(), 7 * 3);
+    assert!(labels.contains("(0, 0) の近く"));
+    // 動かしている間（PLOT_NO_REFINE = 1）は 1/4
+    let (_, info, _, _) = plot_basin(src, true, "", 1);
+    assert_eq!(&info[..3], &[0.0, 200.0, 120.0]);
+    // 3D では描かず、説明に出す
+    let (kind, info, _, _) = plot_basin(src, false, "", 0);
+    assert!(info.is_empty() && kind.contains("吸引域は 2D 表示で描きます"), "{kind} {info:?}");
+    // 行き先のリスト
+    let (kind, _, labels, _) = plot_basin(src, true, "(0, 0), (2pi, 0)", 0);
+    assert!(kind.starts_with("吸引域（2 つの行き先: (0, 0)・(2π, 0) の近く・どこにも着かない"), "{kind}");
+    assert!(labels.starts_with("(0, 0) の近く"), "{labels}");
+    let (kind, info, _, _) = plot_basin(src, true, "(0, 0", 0);
+    assert!(info.is_empty() && kind.contains("点を並べて書いてください"), "{kind}");
+    // 状態が 3 つ・1 本の形は描かない
+    let (kind, info, _, _) = plot_basin("x'=y, y'=-x, z'=1", true, "", 0);
+    assert!(info.is_empty() && kind.contains("状態が 2 つ"), "{kind}");
 }

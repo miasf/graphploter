@@ -380,7 +380,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       epicycles_style(req.epicyclesByK ?? false)
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
-      flow_style(req.flow?.kind ?? 0, req.flow?.time ?? 0, req.flow?.length ?? 0, req.flow?.targets ?? '')
+      flow_style(req.flow?.kind ?? 0, req.flow?.time ?? 0, req.flow?.length ?? 0, req.flow?.targets ?? '', req.flow?.px[0] ?? 0, req.flow?.px[1] ?? 0)
       complex_coords(req.complexCoords)
       coord_system(req.coord?.map ?? '', req.coord?.names ?? '')
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）

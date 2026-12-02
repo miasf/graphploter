@@ -241,6 +241,10 @@ export class Viewer {
    */
   private viewW = 0
   private viewH = 0
+  /** 描く所の大きさ（CSS の画素。吸引域などの画像の画素の数を決める。文書 4 の B5） */
+  viewSize(): [number, number] {
+    return [Math.round(this.viewW), Math.round(this.viewH)]
+  }
   private stopped = false
 
   // ---- 描画を軽くするための状態 ----

@@ -33,11 +33,13 @@
     Folder,
     GridStyle,
     HiddenStyle,
+    OdeBasin,
     OdeSection,
     OdeSectionRequest,
     ParamRanges,
     ParamValue,
     PlotItem,
+    PlotRequest,
     RotationGroup,
     SliderStyle,
     Space,
@@ -582,6 +584,7 @@
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
       section: it.section,
+      basin: it.basin,
       conformal: it.conformal && Object.values(it.conformal).some((v) => v !== undefined) ? it.conformal : undefined,
       geodesic: it.geodesic,
       render: it.render && it.render !== 'auto' ? it.render : undefined,
@@ -1324,6 +1327,7 @@
       item.conformal ? { polar: item.conformal.polar ?? false, lines: item.conformal.lines ?? 16 } : null,
       item.epicyclesByK ?? false,
       sectionFor(item),
+      basinFor(item),
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -2420,6 +2424,21 @@
   function setSection(item: PlotItem, patch: Partial<OdeSection> | null) {
     item.section = patch === null ? undefined : { kind: 'plane', ...item.section, ...patch }
     schedule(item, 0)
+  }
+
+  /** 吸引域の設定を変えた（文書 4 の B5・D5。null なら描かない） */
+  function setBasin(item: PlotItem, patch: Partial<OdeBasin> | null) {
+    item.basin = patch === null ? undefined : { ...item.basin, ...patch }
+    schedule(item, 0)
+  }
+
+  /** 吸引域の設定を、計算エンジン用にする（行き先は計算エンジン用の式。画面の大きさで画像の画素の数を決める） */
+  function basinFor(item: PlotItem): PlotRequest['flow'] | null {
+    const b = item.basin
+    if (!b) return null
+    const targets = (b.targets ?? '').trim() === '' ? '' : latexToText(b.targets ?? '')
+    const time = b.time !== undefined && Number.isFinite(b.time) && b.time > 0 ? b.time : 50
+    return { kind: 3, time, length: 0, targets, px: viewer ? viewer.viewSize() : [800, 600] }
   }
 
   /** ポアンカレ断面の設定を、計算エンジン用にする（欄の LaTeX は計算エンジン用の式に。常微分方程式の行でなければ null） */
@@ -3829,6 +3848,7 @@
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
             onSection={(patch) => setSection(item, patch)}
+            onBasin={(patch) => setBasin(item, patch)}
             onFreehand={() => toggleFreehand(item)}
             drawing={drawingFor === item.id}
             onConformalGrid={(patch) => setConformalGrid(item, patch)}

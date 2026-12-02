@@ -304,6 +304,8 @@ export interface PlotItem extends PlotStyle {
   ode?: { init: string[]; t0?: string }
   /** 常微分方程式のポアンカレ断面（文書 4 の B6・D7）。無ければ描かない */
   section?: OdeSection
+  /** 常微分方程式の吸引域（文書 4 の B5・D5。2D 表示だけ）。無ければ描かない */
+  basin?: OdeBasin
   /** 常微分方程式の状態の成分の名前（計算の結果。保存しない） */
   odeStates?: string[]
   /** 常微分方程式の独立変数の名前（計算の結果。初期時刻の欄の見出し。保存しない） */
@@ -698,7 +700,7 @@ export interface PlotRequest {
   /** ポアンカレ断面（文書 4 の B6。計算エンジン用の式。無ければ描かない） */
   section?: OdeSectionRequest
   /** 流れの絵の画像（文書 4 の B0・2.4。kind: 1 LIC、2 FTLE、3 吸引域。time は T、length は LIC の歩数、targets は吸引域の行き先。無ければ作らない） */
-  flow?: { kind: number; time: number; length: number; targets: string }
+  flow?: { kind: number; time: number; length: number; targets: string; px: [number, number] }
   /** 測地線の欄（計算エンジン用の式を改行でつないだもの。空の文字列なら描かない。計画 N3） */
   geodesic?: string
   /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0。無ければ長方形 z = u + iv） */
@@ -924,6 +926,12 @@ export type OdeSection = {
   skip?: string
   curves?: boolean
 }
+
+/**
+ * 常微分方程式の吸引域の設定（文書 4 の B5・D5）。time: 流す時間 T（無ければ 50）、
+ * targets: 行き先の点のリスト（LaTeX。「(1, 0), (−1, 0)」。空なら自動で、最後の状態の近いものどうしをまとめる）
+ */
+export type OdeBasin = { time?: number; targets?: string }
 
 /** 計算エンジンに渡すポアンカレ断面（式は計算エンジン用の文字列。kind は 1 = 平面、2 = 周期） */
 export type OdeSectionRequest = { kind: number; coord: string; value: string; both: boolean; period: string; skip: string; curves: boolean }

@@ -76,6 +76,7 @@ export function requestPlot(
   conformal: { polar: boolean; lines: number } | null = null,
   epicyclesByK = false,
   section: OdeSectionRequest | null = null,
+  flow: PlotRequest['flow'] | null = null,
 ): Promise<PlotResponse> {
   const requestId = nextId++
   const req: PlotRequest = {
@@ -117,6 +118,7 @@ export function requestPlot(
     ...(conformal ? { conformal: { ...conformal } } : {}),
     ...(epicyclesByK ? { epicyclesByK } : {}),
     ...(section ? { section: { ...section } } : {}),
+    ...(flow ? { flow: { ...flow, px: [flow.px[0], flow.px[1]] as [number, number] } } : {}),
     geodesic,
   }
   return planned(req)

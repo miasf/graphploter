@@ -57,9 +57,10 @@ export const CLASS_COLORS: [number, number, number][] = [
   [0.8, 0.475, 0.655], // 赤紫
   [0.533, 0.133, 0.333], // wine
 ]
-/** 無限へ（−1）・打ち切り（−2）・値が無い（NaN）の色（sRGB） */
+/** 無限へ（−1）・打ち切り（−2）・値が無い（NaN）・その他（−3。9 つ目からの行き先・リストのどれにも着かない。文書 4 の B5）の色（sRGB） */
 export const ESCAPE_COLOR: [number, number, number] = [0.0, 0.0, 0.0]
 export const GRAY_COLOR: [number, number, number] = [0.6, 0.6, 0.6]
+export const OTHER_COLOR: [number, number, number] = [0.86, 0.86, 0.86]
 /** 分かれ目の線の色（sRGB。前向き = 赤・後ろ向き = 青。説明のページと同じ） */
 export const RIDGE_RED: [number, number, number] = [0.831, 0.157, 0.184]
 export const RIDGE_BLUE: [number, number, number] = [0.157, 0.337, 0.788]
@@ -85,6 +86,7 @@ export function rasterColor(kind: RasterKind, a: number, b: number, opt: RasterO
     if (Number.isNaN(a)) return [0, 0, 0, 0]
     const k = Math.round(a)
     if (k === -1) return [...linRgb(ESCAPE_COLOR), 1]
+    if (k === -3) return [...linRgb(OTHER_COLOR), 1]
     if (k < 0) return [...linRgb(GRAY_COLOR), 1]
     const c = linRgb(CLASS_COLORS[k % CLASS_COLORS.length])
     // 落ち着くまでの時間（0〜1）が長いほど暗く（半分まで）
