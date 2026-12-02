@@ -31,7 +31,7 @@ export interface SavedItem {
   /** ブール代数として読む（文書 9 の BL1。古い保存データには無い） */
   boolean?: boolean
   /** ベクトル場の矢印の設定（古い保存データには無い） */
-  field?: { count?: number; unit?: boolean }
+  field?: { count?: number; unit?: boolean; stream?: number; draw?: 'arrows' | 'lic' | 'both'; licLength?: number; licMono?: boolean }
   /** 常微分方程式の初期値と初期時刻（LaTeX。初期時刻は #131 から。古い保存データには無い） */
   ode?: { init: string[]; t0?: string }
   /** 回転のグループの番号（無ければこの式だけの回転。ただし rotOwn の無い古い保存データでは全体の回転） */

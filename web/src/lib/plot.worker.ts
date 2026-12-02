@@ -185,7 +185,7 @@ function looksLikeDefinition(source: string): boolean {
  */
 function costOf(kind: string, curve: boolean, flat: boolean): Cost {
   // 吸引域（文書 4 の B5）: 画素の数（画面の大きさ × 倍率の 2 乗）に比例する。曲線とみなすと、操作中も粗くならず、2 段階の表示もしない
-  if (/^吸引域/.test(kind)) return 'surface'
+  if (/^(吸引域|LIC)/.test(kind)) return 'surface'
   // 陰関数の線・点だけの解（`陰関数（線だけの解）`）は曲線だが、陰関数の面を作ってから線を取り出すので、時間は細かさの 3 乗
   // 連立方程式・不等式も、陰関数の面を作ってから線を取り出す・切り取るので 3 乗
   if (!flat && /^(連立方程式|不等式の領域|複素数の陰関数)/.test(kind)) return 'volume'

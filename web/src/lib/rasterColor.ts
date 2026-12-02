@@ -112,14 +112,15 @@ export function rasterColor(kind: RasterKind, a: number, b: number, opt: RasterO
     const wb = fb / alpha
     return [red[0] * wr + blue[0] * wb, red[1] * wr + blue[1] * wb, red[2] * wr + blue[2] * wb, alpha]
   }
-  // 筋（LIC）: 濃さを範囲で 0〜1 に広げ、白黒か、‖F‖ のベクトル場の色（vivid）に掛ける
+  // 筋（LIC）: 濃さを範囲で 0〜1 に広げ、白黒か、‖F‖ のベクトル場の色（vivid）を白と半々に混ぜた淡い色に掛ける
+  // （矢印と同じ濃い色のままだと、「LIC と矢印」で矢印が背景に埋もれた。B3）
   if (Number.isNaN(a)) return [0, 0, 0, 0]
   const g = clamp01(unit(a, opt.range))
   if (opt.mono || Number.isNaN(b)) {
     const v = lin(g)
     return [v, v, v, 1]
   }
-  const c = cmap(clamp01(unit(b, opt.range2)), 'vivid')
+  const c = cmap(clamp01(unit(b, opt.range2)), 'vivid').map((v) => (v + 1) / 2)
   const f = 0.15 + 0.85 * g
   return [c[0] * f, c[1] * f, c[2] * f, 1]
 }

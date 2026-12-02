@@ -89,7 +89,7 @@ vec4 rasterColor(float a, float b) {
   if (missing(a)) return vec4(0.0);
   float g = clamp(unit(a, uRange.xy), 0.0, 1.0);
   if (uMono > 0.5 || !hasB) return vec4(vec3(pow(g, 2.2)), 1.0);
-  vec3 c = colormap(clamp(unit(b, uRange.zw), 0.0, 1.0), 3.0, vec3(0.0));
+  vec3 c = (colormap(clamp(unit(b, uRange.zw), 0.0, 1.0), 3.0, vec3(0.0)) + 1.0) * 0.5;
   return vec4(c * (0.15 + 0.85 * g), 1.0);
 }
 void main() {

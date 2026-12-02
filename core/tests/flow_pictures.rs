@@ -471,3 +471,101 @@ fn basin_in_plot() {
     let (kind, info, _, _) = plot_basin("x'=y, y'=-x, z'=1", true, "", 0);
     assert!(info.is_empty() && kind.contains("状態が 2 つ"), "{kind}");
 }
+
+// ---- LIC（文書 4 の B3） ----
+
+/// ベクトル場の行を、LIC を頼んで（`arrows` なら矢印も）2D で描く。表示範囲 [-2, 2]²、画面 1024 × 1024（画像は 512²）
+fn plot_lic(src: &str, flat: bool, arrows: bool, length: f64) -> graph_core::MeshResult {
+    graph_core::definitions("");
+    graph_core::flow_style(1, if arrows { 1.0 } else { 0.0 }, length, "", 1024, 1024);
+    graph_core::plot(
+        src, &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 40, 24, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+fn corr(a: &[f64], b: &[f64]) -> f64 {
+    let n = a.len() as f64;
+    let (ma, mb) = (a.iter().sum::<f64>() / n, b.iter().sum::<f64>() / n);
+    let (mut sab, mut saa, mut sbb) = (0.0, 0.0, 0.0);
+    for (x, y) in a.iter().zip(b) {
+        sab += (x - ma) * (y - mb);
+        saa += (x - ma) * (x - ma);
+        sbb += (y - mb) * (y - mb);
+    }
+    sab / (saa * sbb).sqrt()
+}
+
+#[test]
+fn lic_through_plot_follows_the_flow() {
+    // B2 の相関の条件（渦 (-y, x)・512²・x ≈ 1.2・|y| ≤ 0.1 の帯で、縦に 3 画素ずらした相関 ≥ 0.5、横 ≤ 0.2）を、plot の入口で
+    let mut m = plot_lic("(-y, x)", true, true, 20.0);
+    let info = m.raster_info();
+    assert_eq!(info, vec![2.0, 512.0, 512.0, -2.0, 2.0, -2.0, 2.0, 2.0], "筋・512²・チャンネル 2 つ");
+    assert!(m.kind().starts_with("LIC（筋の長さ 20）とベクトル場 · "), "{}", m.kind());
+    let data = m.take_raster();
+    let n = 512;
+    let px = |x: f64| ((x + 2.0) / 4.0 * n as f64) as usize;
+    let at = |i: usize, j: usize| data[2 * (j * n + i)] as f64;
+    let (mut a, mut up, mut side) = (Vec::new(), Vec::new(), Vec::new());
+    for j in px(-0.1)..px(0.1) {
+        for i in px(1.1)..px(1.3) {
+            a.push(at(i, j));
+            up.push(at(i, j + 3));
+            side.push(at(i + 3, j));
+        }
+    }
+    let (cv, ch) = (corr(&a, &up), corr(&a, &side));
+    assert!(cv >= 0.5 && ch <= 0.2, "縦 {cv:.3}・横 {ch:.3}");
+    // チャンネル 2 は大きさ |F| = r（画素 (i, j) の中心）
+    let (i, j) = (px(1.2), px(0.0));
+    let (x, y) = (-2.0 + (i as f64 + 0.5) * 4.0 / n as f64, -2.0 + (j as f64 + 0.5) * 4.0 / n as f64);
+    assert!((data[2 * (j * n + i) + 1] as f64 - x.hypot(y)).abs() < 1e-4);
+    // 動かしている間（PLOT_NO_REFINE）は粗い（B0 の raster_size）
+    graph_core::flow_style(1, 1.0, 20.0, "", 1024, 1024);
+    let m = graph_core::plot(
+        "(-y, x)", &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 40, 24, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 1,
+    )
+    .unwrap_or_else(|_| panic!("描けない"));
+    assert_eq!(&m.raster_info()[..3], &[2.0, 256.0, 256.0]);
+}
+
+#[test]
+fn lic_only_drops_the_arrows_and_length_is_clamped() {
+    let mut m = plot_lic("(y, -sin(x) - 0.2y)", true, false, 100.0);
+    assert!(m.kind().starts_with("LIC（筋の長さ 60）とベクトル場"), "{}", m.kind());
+    assert!(m.take_positions().is_empty(), "LIC だけなら矢印は描かない");
+    assert!(!m.take_raster().is_empty());
+}
+
+#[test]
+fn arrows_are_unchanged_without_lic() {
+    // 描き方が「矢印」（flow_style を呼ばない）の返事は、LIC と矢印の返事の矢印と同じ
+    graph_core::definitions("");
+    let run = |lic: bool| {
+        if lic {
+            graph_core::flow_style(1, 1.0, 20.0, "", 1024, 1024);
+        }
+        let mut m = graph_core::plot(
+            "(y, -sin(x) - 0.2y)", &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 40, 24, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+            &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("描けない"));
+        (m.take_positions(), m.take_raster().len(), m.kind())
+    };
+    let (plain, none, kind) = run(false);
+    let (with, some, _) = run(true);
+    assert_eq!(plain, with);
+    assert_eq!(none, 0);
+    assert!(some > 0);
+    assert!(!kind.contains("LIC"));
+}
+
+#[test]
+fn lic_is_not_drawn_in_3d() {
+    let mut m = plot_lic("(-y, x, 0)", false, true, 20.0);
+    assert!(m.take_raster().is_empty());
+    assert!(m.kind().contains("LIC は 2D 表示で"), "{}", m.kind());
+}

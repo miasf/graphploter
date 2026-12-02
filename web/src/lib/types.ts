@@ -85,9 +85,27 @@ export const COMPLEX_MODE_ORDER: ComplexMode[] = ['off', 'abs', 're', 'im', 'arg
 /** 描画の方法（計画 12 章の G7）: 自動・メッシュ・画素ごと（GPU） */
 export type RenderMode = 'auto' | 'mesh' | 'gpu'
 
+/** ベクトル場の見た目（計画 M8・文書 4 の B3）。古い保存データには無い項目がある */
+export type FieldOptions = {
+  /** 各軸の矢印の数（無ければ 3D で 9、2D で 18） */
+  count?: number
+  /** 矢印の長さをそろえるか */
+  unit?: boolean
+  /** 流線の始点の各軸の数（0 なら描かない） */
+  stream?: number
+  /** 描き方（D8）: 矢印（無ければこれ）・LIC・LIC と矢印。LIC は 2D 表示だけ */
+  draw?: 'arrows' | 'lic' | 'both'
+  /** LIC のたどる歩数（片側。5〜60、無ければ 20） */
+  licLength?: number
+  /** LIC を白黒だけで塗る（無ければ大きさ |F| の色を重ねる） */
+  licMono?: boolean
+}
+
 export interface PlotStyle {
   color: string
   visible: boolean
+  /** ベクトル場の見た目（Viewer は LIC の白黒だけを読む） */
+  field?: FieldOptions
   limitSourceHidden?: boolean
   /** 等角写像と分かって、既定の線の太さを細く（3 → 2）した（2 回目からは変えない。利用者が 3 に戻せるように） */
   conformalThin?: boolean
@@ -300,8 +318,6 @@ export interface PlotItem extends PlotStyle {
   walls?: boolean
   /** ブール代数（論理回路の記法）として読む: + は OR、並べると AND、上線は NOT（文書 9 の BL1。古い保存データには無い） */
   boolean?: boolean
-  /** ベクトル場の矢印（計画 M8）: 各軸の数（無ければ 3D で 9、2D で 18）と、長さをそろえるか。古い保存データには無い */
-  field?: { count?: number; unit?: boolean; stream?: number }
   /** 常微分方程式の初期値（計画 M9）: 状態の成分ごとの式（LaTeX。空なら既定: 状態は 1、導関数は 0）。古い保存データには無い */
   ode?: { init: string[]; t0?: string }
   /** 常微分方程式のポアンカレ断面（文書 4 の B6・D7）。無ければ描かない */

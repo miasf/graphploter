@@ -14,7 +14,8 @@ import { SurfaceTransparency } from './SurfaceTransparency'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { wantGpu } from './renderMode'
-import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions } from './rasterMaterial'
+import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
+import { RASTER_STREAK } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, regionBounds, volumeTexture, type VolumeUniforms } from './volumeMaterial'
@@ -212,7 +213,7 @@ export class Viewer {
    * あるときは、plots の面（メッシュ）を隠して（カーソルの下の点・切り口のふたにはそれを使う）、こちらを描く
    */
   /** 画素ごとの値の画像の層（文書 4 の B0。2D 表示だけ） */
-  private rasters = new Map<number, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; tex: THREE.DataTexture }>()
+  private rasters = new Map<number, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; tex: THREE.DataTexture; info: RasterInfo }>()
   private gpu3d = new Map<
     number,
     { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; ray: RaycastUniforms; glsl: string; key: string; ready: boolean; axes: number[]; params: string[]; heavy: boolean }
@@ -2212,12 +2213,19 @@ export class Viewer {
     if (!info || info.w <= 0 || info.h <= 0) return
     const tex = rasterTexture(info, this.renderer.extensions.has('OES_texture_float_linear'))
     const mat = rasterMaterial(info, tex)
-    setRasterOptions(mat, rasterDefaults(info))
+    this.applyRasterOptions(mat, info, this.styles.get(id))
     const m = rasterMesh(mat, info.rect)
     m.visible = this.styles.get(id)?.visible !== false
-    this.rasters.set(id, { mesh: m, mat, tex })
+    this.rasters.set(id, { mesh: m, mat, tex, info })
     this.scene.add(m)
     this.dirty = true
+  }
+
+  /** 画像の塗り方: 既定（rasterDefaults）に、式の設定（LIC の白黒だけ）を足す */
+  private applyRasterOptions(mat: THREE.ShaderMaterial, info: RasterInfo, style: PlotStyle | undefined) {
+    const opt = rasterDefaults(info)
+    if (info.kind === RASTER_STREAK && style?.field?.licMono) opt.mono = true
+    setRasterOptions(mat, opt)
   }
 
   private removeRaster(id: number) {
@@ -3339,6 +3347,7 @@ export class Viewer {
     const r = this.rasters.get(id)
     if (r) {
       r.mesh.visible = style.visible !== false
+      this.applyRasterOptions(r.mat, r.info, style)
       this.dirty = true
     }
   }

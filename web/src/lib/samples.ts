@@ -558,6 +558,12 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: '回転する場と流線',
         items: [{ latex: '\\left(-y,x,0.3\\right)', options: { color: '#2d70b3', field: { stream: 3 } } }],
       },
+      {
+        label: 'LIC: 減衰のある振り子の場 (y, −sin x − 0.2y)（流れの筋と矢印。2D）',
+        flat: true,
+        view: { dims: 3, half: 5 },
+        items: [{ latex: '\\left(y,-\\sin x-0.2y\\right)', options: { color: '#2d70b3', field: { draw: 'both', count: 12 } } }],
+      },
       { label: '零空間 ker (1 1 1)（平面）', items: [{ latex: '\\ker\\begin{pmatrix}1 & 1 & 1\\end{pmatrix}', options: { color: '#6042a6' } }] },
     ],
   },

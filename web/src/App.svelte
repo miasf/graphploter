@@ -44,7 +44,8 @@
     SliderStyle,
     Space,
     RenderMode,
-  } from './lib/types'
+    FieldOptions,
+} from './lib/types'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
@@ -581,7 +582,7 @@
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
       boolean: it.boolean || undefined,
-      field: it.field && (it.field.count !== undefined || it.field.unit || it.field.stream) ? it.field : undefined,
+      field: it.field && Object.values(it.field).some((v) => v !== undefined && v !== false && v !== 0) ? it.field : undefined,
       ode: it.ode && (it.ode.init.some((s) => s.trim() !== '') || (it.ode.t0 ?? '').trim() !== '') ? it.ode : undefined,
       layers: it.layers,
       edges: it.edges || undefined,
@@ -1362,7 +1363,7 @@
       item.conformal ? { polar: item.conformal.polar ?? false, lines: item.conformal.lines ?? 16 } : null,
       item.epicyclesByK ?? false,
       sectionFor(item),
-      basinFor(item, scale),
+      flowFor(item, scale),
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -2473,16 +2474,27 @@
   }
 
   /** 吸引域の設定を、計算エンジン用にする（行き先は計算エンジン用の式。画面の大きさで画像の画素の数を決める） */
-  function basinFor(item: PlotItem, scale = 1): PlotRequest['flow'] | null {
-    const b = item.basin
-    if (!b) return null
-    const targets = (b.targets ?? '').trim() === '' ? '' : latexToText(b.targets ?? '')
-    const time = b.time !== undefined && Number.isFinite(b.time) && b.time > 0 ? b.time : 50
+  /**
+   * 流れの絵の画像（文書 4 の B0）の頼み方: 常微分方程式の行の吸引域（B5）か、ベクトル場の行の LIC（B3）。どちらでもなければ null。
+   * 計算エンジンは、その行が常微分方程式・ベクトル場のときだけ画像を作るので、ここでは式の種類を見ない
+   */
+  function flowFor(item: PlotItem, scale = 1): PlotRequest['flow'] | null {
     // 画素の数は画面の大きさで決まるので、細かさの倍率（操作中・2 段階の表示の粗い版）は画面の大きさに掛ける
-    // （陰関数などの細かさだけを下げても、吸引域は速くならない）
+    // （陰関数などの細かさだけを下げても、画像は速くならない）
     const [w, h] = viewer ? viewer.viewSize() : [800, 600]
     const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
-    return { kind: 3, time, length: 0, targets, px }
+    const b = item.basin
+    if (b) {
+      const targets = (b.targets ?? '').trim() === '' ? '' : latexToText(b.targets ?? '')
+      const time = b.time !== undefined && Number.isFinite(b.time) && b.time > 0 ? b.time : 50
+      return { kind: 3, time, length: 0, targets, px }
+    }
+    const draw = item.field?.draw ?? 'arrows'
+    if (draw !== 'arrows') {
+      // LIC: time は矢印も描くか（1 なら LIC と矢印）、length はたどる歩数
+      return { kind: 1, time: draw === 'both' ? 1 : 0, length: item.field?.licLength ?? 20, targets: '', px }
+    }
+    return null
   }
 
   /** ポアンカレ断面の設定を、計算エンジン用にする（欄の LaTeX は計算エンジン用の式に。常微分方程式の行でなければ null） */
@@ -2587,9 +2599,11 @@
   }
 
   /** ベクトル場の矢印の数・長さをそろえるか（計画 M8） */
-  function setField(item: PlotItem, patch: { count?: number; unit?: boolean; stream?: number }) {
+  function setField(item: PlotItem, patch: FieldOptions) {
     item.field = { ...item.field, ...patch }
-    schedule(item, 0)
+    // 白黒だけの切り替えは、画像の塗り方だけ（計算し直さない）
+    if (Object.keys(patch).every((k) => k === 'licMono')) viewer?.setStyle(item.id, item)
+    else schedule(item, 0)
   }
 
   function setWalls(item: PlotItem, on: boolean) {

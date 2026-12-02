@@ -1033,7 +1033,7 @@ pub fn plot(
         equation::set_conformal_style(polar, lines);
     }
     equation::set_epicycles_order(!EPICYCLES_BY_K.with(|s| s.replace(false)));
-    // 流れの絵（B0）。build の後にこれを見て画像を作る（今は吸引域だけ。B5）
+    // 流れの絵（B0）。build の後にこれを見て画像を作る（LIC は B3、吸引域は B5）
     let flow = FLOW_STYLE.with(|s| s.borrow_mut().take());
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
     // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし
@@ -1131,6 +1131,22 @@ pub fn plot(
     .map_err(|e| JsError::new(&e))?;
     // 吸引域（文書 4 の B5）: 常微分方程式の行の画素ごとの行き先。2D 表示だけ
     let mut raster_out = None;
+    // LIC（文書 4 の B3）: ベクトル場の行の筋の画像。2D 表示で、回転していない場だけ（座標系を選んだ場は、上でエラーにしている）
+    if let (Some(style), equation::Plot::Field { progs, rot }) = (flow.as_ref().filter(|f| f.kind == 1), &plot) {
+        if !flat || rot.is_some() {
+            expand::add_note("LIC は 2D 表示で、回転・座標系を使わない場だけ描きます");
+        } else {
+            let (r, length) = lic_raster(progs, &ctx, style, flags & FLAG_NO_REFINE != 0);
+            // time は「矢印も描くか」（1 なら LIC と矢印、0 なら LIC だけ。D8）
+            if style.time > 0.5 {
+                built.kind = format!("LIC（筋の長さ {length}）と{}", built.kind);
+            } else {
+                built.inner = mesh::Mesh::default();
+                built.kind = if built.outline.0.is_empty() { format!("LIC（筋の長さ {length}）とベクトル場") } else { format!("LIC（筋の長さ {length}）とベクトル場・流線") };
+            }
+            raster_out = Some(r);
+        }
+    }
     if let (Some(style), equation::Plot::Ode(o)) = (flow.as_ref().filter(|f| f.kind == 3), &plot) {
         if !flat {
             expand::add_note("吸引域は 2D 表示で描きます");
@@ -1512,8 +1528,9 @@ thread_local! {
 }
 
 /// 次の [`plot`] だけに効く、流れの絵の画像（文書 4 の B0・2.4）。`kind` は 0 なし、1 LIC、2 FTLE、3 吸引域。
-/// `time` は FTLE・吸引域の時間 $T$、`length` は LIC のたどる歩数、`targets` は吸引域の行き先の点のリスト（式。空なら自動）、
-/// `px_w`・`px_h` は画面の大きさ（CSS の画素。画像の画素の数を決める）。今は吸引域（B5）だけを作る
+/// `time` は FTLE・吸引域の時間 $T$（LIC では矢印も描くか: 1 なら LIC と矢印、0 なら LIC だけ）、`length` は LIC のたどる歩数（片側。5〜60、既定 20）、
+/// `targets` は吸引域の行き先の点のリスト（式。空なら自動）、`px_w`・`px_h` は画面の大きさ（CSS の画素。画像の画素の数を決める）。
+/// LIC（B3）と吸引域（B5）を作る
 #[wasm_bindgen]
 pub fn flow_style(kind: u32, time: f64, length: f64, targets: &str, px_w: u32, px_h: u32) {
     let v = (1..=3).contains(&kind).then(|| raster::FlowStyle { kind, time, length, targets: targets.to_string(), px: (px_w, px_h) });
@@ -1606,6 +1623,31 @@ fn ode_rhs(rhs: &[eval::Program]) -> impl FnMut(f64, &[f64], &mut [f64]) + '_ {
             dy[k] = eval::as_real(out[0]);
         }
     }
+}
+
+/// LIC（文書 4 の B3）の画像と、たどった歩数。チャンネル 1 が濃さ（0〜1）、チャンネル 2 が画素の中心の $\lVert\mathbf F\rVert$（角の 4 点の平均の大きさ）。
+/// 縦の成分は捨てる（2D の矢印と同じ。z は 0）
+fn lic_raster(progs: &[eval::Program], ctx: &Ctx, style: &raster::FlowStyle, coarse: bool) -> (raster::Raster, usize) {
+    let dom = ctx.dom;
+    let rect = [dom.lo[0], dom.hi[0], dom.lo[1], dom.hi[1]];
+    let (w, h) = raster::raster_size(rect, style.px, coarse);
+    let length = if style.length.is_finite() && style.length > 0.0 { (style.length.round() as usize).clamp(5, 60) } else { 20 };
+    let pad = lic::pad_for(length);
+    let grid = lic::sample_field(&progs[..2], rect, w, h, 0.0, pad);
+    let img = lic::lic(&grid, length);
+    let mut r = raster::Raster::new(raster::RasterKind::Streak, rect, w, h, 2);
+    let cols = w + 2 * pad + 1;
+    for j in 0..h {
+        for i in 0..w {
+            let k = (j + pad) * cols + i + pad;
+            let ax = (grid.vx[k] + grid.vx[k + 1] + grid.vx[k + cols] + grid.vx[k + cols + 1]) / 4.0;
+            let ay = (grid.vy[k] + grid.vy[k + 1] + grid.vy[k + cols] + grid.vy[k + cols + 1]) / 4.0;
+            let p = 2 * (j * w + i);
+            r.data[p] = img[j * w + i];
+            r.data[p + 1] = ax.hypot(ay);
+        }
+    }
+    (r, length)
 }
 
 /// 吸引域（文書 4 の B5）の画像・行き先の印（画面の座標の点）・説明の文。状態が 2 つで、横・縦の座標の常微分方程式の行だけ

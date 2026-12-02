@@ -76,12 +76,13 @@ near('分かれ目: 後ろ向きが上の端なら青', rasterColor(RASTER_VALUE
 near('分かれ目: 真ん中は 2 乗で 1/4 の濃さ', [rasterColor(RASTER_VALUE, 0.2, NaN, ridge)[3]], [0.25])
 near('分かれ目: 両方が上の端なら青が上に重なる', rasterColor(RASTER_VALUE, 0.3, 0.4, ridge), [...lin(RIDGE_BLUE), 1])
 
-// 筋（LIC）: 白黒は範囲の下で黒・上で白。色ありは ‖F‖ の vivid に濃さを掛ける
+// 筋（LIC）: 白黒は範囲の下で黒・上で白。色ありは ‖F‖ の vivid を白と半々に混ぜて、濃さを掛ける
 const streak: RasterOptions = { ...base, range: [0.4, 0.6], range2: [0, 2] }
 near('筋: 白黒の下は黒', rasterColor(RASTER_STREAK, 0.4, NaN, { ...streak, mono: true }), [0, 0, 0, 1])
 near('筋: 白黒の上は白', rasterColor(RASTER_STREAK, 0.6, 1, { ...streak, mono: true }), [1, 1, 1, 1])
-const viv = colormapColor(1, 'vivid', new THREE.Color(), new THREE.Color())
-near('筋: 色ありで濃さ 1・‖F‖ が上の端なら vivid の端', rasterColor(RASTER_STREAK, 0.6, 2, streak), [viv.r, viv.g, viv.b, 1])
+const vc = colormapColor(1, 'vivid', new THREE.Color(), new THREE.Color())
+const viv = { r: (vc.r + 1) / 2, g: (vc.g + 1) / 2, b: (vc.b + 1) / 2 }
+near('筋: 色ありで濃さ 1・‖F‖ が上の端なら vivid の端（淡く）', rasterColor(RASTER_STREAK, 0.6, 2, streak), [viv.r, viv.g, viv.b, 1])
 near('筋: 濃さ 0 は 15 % の明るさ', rasterColor(RASTER_STREAK, 0.4, 2, streak), [viv.r * 0.15, viv.g * 0.15, viv.b * 0.15, 1])
 check('筋: NaN は透明', rasterColor(RASTER_STREAK, NaN, 1, streak)[3], 0)
 

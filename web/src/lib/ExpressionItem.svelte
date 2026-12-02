@@ -18,7 +18,7 @@
   import SequenceTable from './SequenceTable.svelte'
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { gpuByDefault } from './renderMode'
   import { topologyText } from './topologyText'
   import { formatNumber, valueText } from './valueText'
@@ -75,7 +75,7 @@
     /** ブール代数（論理回路の記法）として読むか（文書 9 の BL1） */
     onBoolean?: (on: boolean) => void
     /** ベクトル場の矢印の数・長さをそろえるか */
-    onField?: (patch: { count?: number; unit?: boolean; stream?: number }) => void
+    onField?: (patch: FieldOptions) => void
     /** 常微分方程式の初期値の欄を変えた（成分の番号と LaTeX） */
     onOdeInit?: (k: number, latex: string) => void
     /** 常微分方程式の初期時刻の欄を変えた（LaTeX。空なら 0。#131） */
@@ -1400,7 +1400,44 @@
             </p>
           {/if}
           {#if isField && onField}
-            <!-- ベクトル場の矢印（計画 M8）。色は大きさ（色の対応表は「見せ方」と同じ） -->
+            <!-- ベクトル場の描き方（文書 4 の B3・D8）: 矢印・LIC・LIC と矢印。LIC は 2D 表示だけ -->
+            <div class="sliders">
+              <span class="label">描き方</span>
+              <select
+                value={item.field?.draw ?? 'arrows'}
+                aria-label="ベクトル場の描き方"
+                onchange={(e) => onField({ draw: e.currentTarget.value as 'arrows' | 'lic' | 'both' })}
+              >
+                <option value="arrows">矢印</option>
+                <option value="lic">LIC（流れの筋）</option>
+                <option value="both">LIC と矢印</option>
+              </select>
+            </div>
+            {#if (item.field?.draw ?? 'arrows') !== 'arrows'}
+              <div class="sliders">
+                <span class="label">筋の長さ</span>
+                <input
+                  type="range"
+                  min="5"
+                  max="60"
+                  step="1"
+                  value={item.field?.licLength ?? 20}
+                  aria-label="LIC の筋の長さ（たどる歩数）"
+                  onchange={(e) => onField({ licLength: e.currentTarget.valueAsNumber })}
+                />
+                <span class="value">{item.field?.licLength ?? 20}</span>
+              </div>
+              <label class="check">
+                <input type="checkbox" checked={item.field?.licMono ?? false} onchange={(e) => onField({ licMono: e.currentTarget.checked })} />
+                白黒だけ（大きさの色を重ねない）
+              </label>
+              <p class="hint">
+                LIC は、砂嵐の模様を流れに沿ってなぞって平均した絵で、流れの向きが筋になって見えます（どちら向きかは見えないので、向きは矢印で）。
+                色は場の大きさ |F|（矢印と同じ色の対応を淡くしたもの）。2D 表示で、回転していない場だけ描きます
+              </p>
+            {/if}
+            <!-- ベクトル場の矢印（計画 M8）。色は大きさ（色の対応表は「見せ方」と同じ）。LIC だけのときは矢印を描かないので出さない -->
+            {#if item.field?.draw !== 'lic'}
             <div class="sliders">
               <span class="label">矢印の数</span>
               <input
@@ -1418,6 +1455,7 @@
               <input type="checkbox" checked={item.field?.unit ?? false} onchange={(e) => onField({ unit: e.currentTarget.checked })} />
               矢印の長さをそろえる（向きだけを見る。色は大きさ）
             </label>
+            {/if}
             <label class="check">
               <input
                 type="checkbox"
