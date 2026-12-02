@@ -1,10 +1,12 @@
-//! 流れの絵（文書 4 `docs/plan-visual-extras.md` の B 系）。B6: ポアンカレ断面
+//! 流れの絵（文書 4 `docs/plan-visual-extras.md` の B 系）。B6: ポアンカレ断面、B1: 点をまとめて流す解法（後半）
 
 use graph_core::equation::compile_vars;
-use graph_core::eval::{Params, Program};
+use graph_core::eval::{as_real, Params, Program};
+use graph_core::flowmap::{flow_batch, FlowOptions, FlowSystem, Stop};
 use graph_core::ode::{self, Options};
 use graph_core::section::{self, SectionKind};
 use std::f64::consts::PI;
+use num_complex::Complex64;
 use std::time::Instant;
 
 /// 右辺の式（変数は `vars` と、最後に t）
@@ -152,4 +154,174 @@ fn ode_row_section() {
     assert_eq!(errs(base.clone()), "");
     assert_eq!(errs(graph_core::section::SectionSrc { coord: "w".into(), ..base.clone() }), "断面の座標 w は、この常微分方程式の状態にありません（x, y, z）");
     assert_eq!(errs(graph_core::section::SectionSrc { kind: 2, period: "-1".into(), ..base }), "断面の周期は正の数にしてください");
+}
+
+// ---- B1: 点をまとめて流す解法 ----
+//
+// まとめて解いた答えが、1 点ずつ `ode::solve` で解いた最後の点と同じになること・止まった点がほかの点を乱さないこと・時間
+
+/// 右辺の式（変数は状態の名前と t）
+fn system(srcs: &[&str], state: &[&str]) -> Vec<Program> {
+    let mut vars: Vec<&str> = state.to_vec();
+    vars.push("t");
+    srcs.iter().map(|s| compile_vars(s, &vars, &Params::new()).unwrap_or_else(|e| panic!("{s}: {e}"))).collect()
+}
+
+/// `lib.rs` の `ode_rhs` と同じ 1 点の右辺
+fn one_point(rhs: &[Program]) -> impl FnMut(f64, &[f64], &mut [f64]) + '_ {
+    let mut out = [Complex64::new(0.0, 0.0)];
+    move |t, y, dy| {
+        let mut cols: Vec<[f64; 1]> = y.iter().map(|v| [*v]).collect();
+        cols.push([t]);
+        let inputs: Vec<&[f64]> = cols.iter().map(|c| &c[..]).collect();
+        for (k, p) in rhs.iter().enumerate() {
+            p.eval_batch(&inputs[..p.vars().len()], &mut out);
+            dy[k] = as_real(out[0]);
+        }
+    }
+}
+
+fn grid(nx: usize, ny: usize, x: [f64; 2], y: [f64; 2]) -> Vec<Vec<f64>> {
+    let mut v = Vec::with_capacity(nx * ny);
+    for j in 0..ny {
+        for i in 0..nx {
+            v.push(vec![x[0] + (x[1] - x[0]) * i as f64 / (nx - 1) as f64, y[0] + (y[1] - y[0]) * j as f64 / (ny - 1) as f64]);
+        }
+    }
+    v
+}
+
+/// まとめて解いた最後の状態と、1 点ずつ `ode::solve` で解いた最後の点が、相対 1e-9 以内で合うこと
+fn same_as_one_by_one(rhs: &[Program], starts: &[Vec<f64>], opt: FlowOptions) -> usize {
+    let sys = FlowSystem { rhs, dims: 2 };
+    let ends = flow_batch(&sys, starts, opt, &mut |_, _, _| false);
+    let mut f = one_point(rhs);
+    let o = ode::Options { limit: opt.limit, chord: f64::INFINITY, max_arc: f64::INFINITY, arc_dims: 2, max_steps: opt.max_steps as usize };
+    let mut worst = 0.0f64;
+    let mut reached = 0;
+    for (k, (s, e)) in starts.iter().zip(&ends).enumerate() {
+        let sol = ode::solve(&mut f, opt.t0, s, opt.t1, o);
+        let (t, y) = sol.points.last().unwrap();
+        let rel = |a: f64, b: f64| (a - b).abs() / b.abs().max(1.0);
+        let d = rel(e.t, *t).max(rel(e.state[0], y[0])).max(rel(e.state[1], y[1]));
+        assert!(d <= 1e-9, "点 {k} {s:?}: まとめて {:?} t = {} ({:?})、1 点ずつ {y:?} t = {t}", e.state, e.t, e.stop);
+        assert_eq!(sol.truncated, e.stop == Stop::StepLimit, "点 {k}: 打ち切りの判定");
+        worst = worst.max(d);
+        reached += (e.stop == Stop::Reached) as usize;
+    }
+    eprintln!("{} 点、t1 に着いた点 {reached}、最大の相対の差 {worst:e}", starts.len());
+    reached
+}
+
+#[test]
+fn damped_pendulum_matches_ode_solve() {
+    let rhs = system(&["y", "-sin(x) - 0.5 y"], &["x", "y"]);
+    let starts = grid(64, 64, [-10.0, 10.0], [-6.0, 6.0]);
+    let reached = same_as_one_by_one(&rhs, &starts, FlowOptions::new(0.0, 30.0, 80.0));
+    assert_eq!(reached, starts.len(), "減衰のある振り子は全部の点が t = 30 に着く");
+}
+
+#[test]
+fn time_dependent_rhs_matches_ode_solve() {
+    // 強制振動のダフィング（右辺に t を使う）。過去へも解く
+    let rhs = system(&["y", "-0.1 y + x - x^3 + 0.3 cos(t)"], &["x", "y"]);
+    let starts = grid(32, 32, [-2.0, 2.0], [-2.0, 2.0]);
+    same_as_one_by_one(&rhs, &starts, FlowOptions::new(0.0, 20.0, 40.0));
+    same_as_one_by_one(&rhs, &starts, FlowOptions::new(1.0, -15.0, 40.0));
+}
+
+#[test]
+fn blow_up_stops_without_disturbing_others() {
+    // x′ = x²: x0 = 1 は t = 1 で発散する。x0 ≤ 0 は t = 2 まで有限
+    let rhs = system(&["x^2", "0"], &["x", "y"]);
+    let starts: Vec<Vec<f64>> = [-1.0, 0.0, 1.0, -0.5, 2.0].iter().map(|&x| vec![x, 0.0]).collect();
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts, FlowOptions::new(0.0, 2.0, 1e6), &mut |_, _, _| false);
+    for k in [2, 4] {
+        assert!(matches!(ends[k].stop, Stop::Escaped | Stop::NotFinite), "x0 = {}: {:?}", starts[k][0], ends[k].stop);
+        assert!(ends[k].t < 1.0, "x0 = {}: 発散の手前で止まる（t = {}）", starts[k][0], ends[k].t);
+    }
+    // ほかの点: x(t) = x0 / (1 − x0 t)。NaN が混ざらない
+    for k in [0, 1, 3] {
+        let x0 = starts[k][0];
+        assert_eq!(ends[k].stop, Stop::Reached);
+        assert!((ends[k].state[0] - x0 / (1.0 - 2.0 * x0)).abs() < 1e-6, "x0 = {x0}: {:?}", ends[k].state);
+        assert!(ends[k].state.iter().all(|v| v.is_finite()));
+    }
+    // 1 点だけで解いても同じ（ほかの点の有無で答えが変わらない）
+    let alone = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts[3..4], FlowOptions::new(0.0, 2.0, 1e6), &mut |_, _, _| false);
+    assert_eq!(alone[0], ends[3]);
+}
+
+#[test]
+fn caller_stop_and_undefined_start() {
+    // 回転 x′ = −y, y′ = x。呼び出し側が「y > 0.5」で止める
+    let rhs = system(&["-y", "x"], &["x", "y"]);
+    let starts = vec![vec![1.0, 0.0], vec![1.0, 0.9], vec![1.0, -0.9]];
+    let mut asked = Vec::new();
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts, FlowOptions::new(0.0, 1.0, 100.0), &mut |i, y, _| {
+        let s = y[1] > 0.5;
+        if s {
+            asked.push(i);
+        }
+        s
+    });
+    assert_eq!(ends[0].stop, Stop::Asked);
+    assert!(ends[0].state[1] > 0.5 && ends[0].t > 0.5 && ends[0].t < 0.8, "{:?}", ends[0]);
+    assert_eq!(ends[1].stop, Stop::Asked, "最初の歩で止まる");
+    assert_eq!(ends[1].steps, 1);
+    assert_eq!(ends[2].stop, Stop::Reached, "y は −0.9 から 0.5 まで上がらない: {:?}", ends[2]);
+    asked.sort();
+    assert_eq!(asked, vec![0, 1], "止めた点は 1 回だけ呼ばれる");
+    // 初めの点で右辺が定義されない（y′ = 1/x の x = 0）点は、解き始めない
+    let rhs = system(&["1", "1/x"], &["x", "y"]);
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &[vec![0.0, 0.0], vec![1.0, 0.0]], FlowOptions::new(0.0, 1.0, 100.0), &mut |_, _, _| false);
+    assert_eq!((ends[0].stop, ends[0].steps), (Stop::NotFinite, 0));
+    assert_eq!(ends[1].stop, Stop::Reached);
+    assert!((ends[1].state[1] - 2f64.ln()).abs() < 1e-6);
+    // t0 = t1 なら動かさない
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &[vec![1.0, 2.0]], FlowOptions::new(3.0, 3.0, 100.0), &mut |_, _, _| false);
+    assert_eq!((ends[0].state.clone(), ends[0].t, ends[0].stop), (vec![1.0, 2.0], 3.0, Stop::Reached));
+}
+
+#[test]
+fn step_limit() {
+    // 歩数の上限 10 で、長い時間を解く: 全部の点が打ち切り、1 点ずつの ode::solve も打ち切り
+    let rhs = system(&["y", "-x"], &["x", "y"]);
+    let starts = grid(4, 4, [-1.0, 1.0], [-1.0, 1.0]);
+    let opt = FlowOptions { max_steps: 10, ..FlowOptions::new(0.0, 1000.0, 100.0) };
+    let ends = flow_batch(&FlowSystem { rhs: &rhs, dims: 2 }, &starts, opt, &mut |_, _, _| false);
+    assert!(ends.iter().all(|e| e.stop == Stop::StepLimit && e.steps == 10));
+    same_as_one_by_one(&rhs, &starts, opt);
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore)]
+fn duffing_256_squared_is_fast() {
+    // ダフィング x″ = −0.25x′ + x − x³ の 256² 点を t = 40 まで（1.2 では 1 点ずつ 18 秒。目標 1.5 秒）
+    let rhs = system(&["y", "-0.25 y + x - x^3"], &["x", "y"]);
+    let starts = grid(256, 256, [-2.0, 2.0], [-2.0, 2.0]);
+    let sys = FlowSystem { rhs: &rhs, dims: 2 };
+    let mut best = f64::INFINITY;
+    let mut ends = Vec::new();
+    for _ in 0..3 {
+        let t = Instant::now();
+        ends = flow_batch(&sys, &starts, FlowOptions::new(0.0, 40.0, 1e3), &mut |_, _, _| false);
+        best = best.min(t.elapsed().as_secs_f64());
+    }
+    let steps: u64 = ends.iter().map(|e| e.steps as u64).sum();
+    eprintln!("ダフィング 256² 点: {best:.3} 秒、歩数の平均 {:.1}", steps as f64 / ends.len() as f64);
+    assert!(ends.iter().all(|e| e.stop == Stop::Reached));
+    // 抜き取り（97 点に 1 点）で、1 点ずつ ode::solve で解いた最後の点と合う
+    let mut f = one_point(&rhs);
+    let o = ode::Options { limit: 1e3, chord: f64::INFINITY, max_arc: f64::INFINITY, arc_dims: 2, max_steps: 20_000 };
+    for k in (0..starts.len()).step_by(97) {
+        let sol = ode::solve(&mut f, 0.0, &starts[k], 40.0, o);
+        let y = &sol.points.last().unwrap().1;
+        assert!((0..2).all(|c| (ends[k].state[c] - y[c]).abs() <= 1e-9 * y[c].abs().max(1.0)), "点 {k}: {:?} と {y:?}", ends[k].state);
+    }
+    // 減衰は e^{−t/8} なので、t = 40 では (±1, 0) から 0.1 以内（分かれ目の近くの点を除く）
+    let near = ends.iter().filter(|e| ((e.state[0].abs() - 1.0).abs() < 0.1) && e.state[1].abs() < 0.1).count();
+    eprintln!("(±1, 0) から 0.1 以内: {near} / {}", ends.len());
+    assert!(near as f64 > 0.95 * ends.len() as f64, "{near} / {}", ends.len());
+    assert!(best < 1.5, "{best:.3} 秒");
 }
