@@ -114,6 +114,7 @@ fn square_root_cuts_at_the_branch_cut() {
 }
 
 #[test]
+#[cfg_attr(debug_assertions, ignore)] // 時間の条件はリリースの組み立てで（CI のデバッグの組み立てでは遅い）
 fn exponential_grid_is_fast() {
     let c = make("@conformal(e^z)", false, 16);
     let mut best = f64::INFINITY;
@@ -263,6 +264,7 @@ fn grid_crossings_stay_at_right_angles() {
 }
 
 #[test]
+#[cfg_attr(debug_assertions, ignore)] // 時間の条件はリリースの組み立てで（CI のデバッグの組み立てでは遅い）
 fn critical_search_is_fast() {
     let c = make("@conformal(sin(z))", false, 32);
     let mut best = f64::INFINITY;
