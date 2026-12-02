@@ -327,6 +327,11 @@ export interface PlotItem extends PlotStyle {
   curvatureAvailable?: boolean
   /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0・D10。無ければ長方形 z = u + iv） */
   weierstrassPolar?: boolean
+  /**
+   * 写像の行 z ↦ f(z) の設定（文書 4 の C0・D2・D3）。polar: 極の格子 z = r e^{iθ}（無ければ長方形）、
+   * lines: 範囲を何等分するか（無ければ 16）、morph: 移行 s（0〜1。無ければ 1）
+   */
+  conformal?: { polar?: boolean; lines?: number; morph?: number }
   /** 曲面の位相（χ・縁・向き付け）を調べるか（文書 1 の U0。無ければ調べない） */
   topology?: boolean
   /** 最後の結果で、位相を調べられる図形だったか（保存しない） */
@@ -354,6 +359,8 @@ export interface PlotItem extends PlotStyle {
   condition?: boolean
   /** 座標系の番号（CoordSystem.id。無ければ直交座標） */
   coordSys?: number
+  /** 座標系に使う写像の行 z ↦ f(z) の式の番号（PlotItem.id。文書 4 の C2。coordSys とどちらか一方。保存は並びの位置） */
+  mapCoord?: number
   /**
    * 座標系を選んでいない式が θ・φ・ρ を使うとき、自動で使う座標系（coords.ts の autoCoord。式から毎回決める。保存しない）。
    * 2D 表示では極座標、3D では円柱座標（r, θ, z）か球座標（r または ρ, θ, φ）
@@ -631,6 +638,11 @@ export interface MeshData {
    */
   extra?: Float32Array
   extraTarget?: Float32Array
+  /** 添えの線を、式の色を明るくした色で描く（写像の行の 2 つ目の族 u 一定。文書 4 の C0） */
+  extraLight?: boolean
+  /** 塗った丸の印（写像の行の等角でない点 f′ = 0。文書 4 の C1）と、その移した先 f(z₀) */
+  marks?: Float32Array
+  marksTarget?: Float32Array
 }
 
 // ---- Web Worker とのやりとり ----
@@ -681,6 +693,8 @@ export interface PlotRequest {
   geodesic?: string
   /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0。無ければ長方形 z = u + iv） */
   weierstrassPolar?: boolean
+  /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
+  conformal?: { polar: boolean; lines: number }
   /**
    * 座標系（計算エンジン用の式。無ければ直交座標）。map は組 (X, Y, Z) の式、ranges は作る範囲 [最小, 最大] × 3（式）、
    * names は座標の名前 3 つ（カンマ区切り。r,theta,phi など。空なら x, y, z だけ）。

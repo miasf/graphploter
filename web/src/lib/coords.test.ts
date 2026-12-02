@@ -1,5 +1,5 @@
 // coords.ts のテスト。実行: npm test
-import { autoCoord, autoRadius, defaultAngleRange, mixPositions, vertexNormals, weldGroups, weldNormals } from './coords.ts'
+import { autoCoord, autoRadius, defaultAngleRange, mapCoordLabel, mixPositions, restoredMapCoord, savedMapRow, vertexNormals, weldGroups, weldNormals } from './coords.ts'
 import { latexToText } from './latex.ts'
 
 let failures = 0
@@ -86,6 +86,23 @@ const round = (v: ArrayLike<number>) => Array.from(v, (x) => Math.round(x * 1e6)
   check('z = f(r, θ) は負の半径なし', signed('z=r\\cos\\theta', false), false)
   check('円柱座標は xy 平面', autoRadius('cylinder', [[-3, 3], [-4, 4], [-9, 9]]), ['0', '5'])
   check('球座標は 3 つの座標', autoRadius('sphere', [[-2, 2], [-3, 3], [-6, 6]]), ['0', '7'])
+}
+
+// 写像の行を座標系として使う（文書 4 の C2）: 一覧の名前と、保存・読み込みでの行の覚え方
+{
+  check('写像の行の名前', mapCoordLabel('等角写像 w = z^2（格子 17 + 17 本）（等角でない点: z = 0（角が 2 倍））'), '写像: z ↦ z^2')
+  check('極の格子の名前', mapCoordLabel('等角写像 w = e^(z)（極の格子 9 + 9 本）（縦 0 の平面）'), '写像: z ↦ e^(z)')
+  check('写像の行でない', mapCoordLabel('陰関数'), null)
+  // 保存して読み直すと、同じ行を選んだまま（読み込みでは id が振り直される）
+  const before = [{ id: 7 }, { id: 3 }, { id: 12 }]
+  const row = savedMapRow(before, 12)
+  check('保存は並びの位置', row, 2)
+  const after = [{ id: 1 }, { id: 2 }, { id: 3 }]
+  check('読み込みで id に戻す', restoredMapCoord(after, row), 3)
+  check('消えた行は保存しない', savedMapRow(before, 99), undefined)
+  check('選んでいない', savedMapRow(before, undefined), undefined)
+  check('古いデータ（欄が無い）', restoredMapCoord(after, undefined), undefined)
+  check('壊れた位置', restoredMapCoord(after, 5), undefined)
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

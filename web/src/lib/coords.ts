@@ -353,3 +353,26 @@ export function autoRadius(kind: AutoCoordKind, axes: [number, number][], signed
   const r = Math.hypot(m[0], m[1], kind === 'sphere' ? m[2] : 0)
   return [signed ? num(-r) : '0', num(r)]
 }
+
+// ---- 写像の行を座標系として使う（文書 4 の C2・D4） ----
+
+/** 写像の行の説明（計算エンジンの「等角写像 w = z^2（格子 …）」）から、座標系の一覧の名前「写像: z ↦ z^2」。写像の行でなければ null */
+export function mapCoordLabel(kind: string | undefined): string | null {
+  const m = /^等角写像 w = (.*?)（(?:極の)?格子 \d+ \+ \d+ 本）/.exec(kind ?? '')
+  return m ? `写像: z ↦ ${m[1]}` : null
+}
+
+/**
+ * 保存するとき: 式が選んでいる写像の行（式の id）を、保存する式の並びの位置にする（式の id は保存しないため）。
+ * その行が無ければ undefined
+ */
+export function savedMapRow(items: readonly { id: number }[], mapCoord: number | undefined): number | undefined {
+  if (mapCoord === undefined) return undefined
+  const k = items.findIndex((it) => it.id === mapCoord)
+  return k < 0 ? undefined : k
+}
+
+/** 読み込むとき: 保存した並びの位置を、読み込んだ式の id に戻す（位置が壊れていれば undefined） */
+export function restoredMapCoord(items: readonly { id: number }[], row: unknown): number | undefined {
+  return typeof row === 'number' && Number.isInteger(row) && row >= 0 && row < items.length ? items[row].id : undefined
+}

@@ -1951,6 +1951,7 @@ export class Viewer {
       extra: mix(mesh.extra, mesh.extraTarget),
       holes: mix(mesh.holes, mesh.holesTarget),
       limitPoint: mix(mesh.limitPoint, mesh.limitPointTarget),
+      marks: mix(mesh.marks, mesh.marksTarget),
       limitSource: mix(mesh.limitSource, mesh.limitSourceTarget),
     }
   }
@@ -2001,7 +2002,7 @@ export class Viewer {
     this.updateStencil(id)
     this.setLimitSource(id, mesh.limitSource)
     this.setHoles(id, mesh)
-    this.setExtras(id, mesh.extra)
+    this.setExtras(id, mesh.extra, mesh.extraLight)
     this.setGeodesics(id, mesh.geodesic)
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
     this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'))
@@ -2970,7 +2971,7 @@ export class Viewer {
   private extras = new Map<number, { line: LineSegments2; dots: THREE.InstancedMesh }>()
 
   /** 添えの線・点を作り直す（無ければ消す） */
-  private setExtras(id: number, pts?: Float32Array) {
+  private setExtras(id: number, pts?: Float32Array, light = false) {
     const old = this.extras.get(id)
     if (old) {
       this.scene.remove(old.line)
@@ -2986,6 +2987,7 @@ export class Viewer {
     const line = new LineSegments2(this.curveGeometry(pts), mat)
     line.frustumCulled = false
     line.raycast = () => {}
+    line.userData.light = light
     const dotMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.05, clippingPlanes: this.clipPlanes })
     const dots = this.makeDots(pts, dotMat)
     line.add(dots)
@@ -3050,14 +3052,30 @@ export class Viewer {
       ;(old.material as THREE.Material).dispose()
       this.holeMarks.delete(id)
     }
-    const open = mesh.holes?.length ?? 0
-    const filled = mesh.limitPoint?.length ?? 0
+    // 有限でない点は描かない（写像の行の極は、像が無限遠なので移行 s > 0 では NaN。文書 4 の C1）
+    const finite = (p?: Float32Array) => {
+      if (!p || p.every((v) => Number.isFinite(v))) return p
+      const out: number[] = []
+      for (let k = 0; k + 2 < p.length; k += 3) {
+        if (Number.isFinite(p[k]) && Number.isFinite(p[k + 1]) && Number.isFinite(p[k + 2])) out.push(p[k], p[k + 1], p[k + 2])
+      }
+      return new Float32Array(out)
+    }
+    const holes = finite(mesh.holes)
+    // 塗った丸: 極限値の点と、写像の行の等角でない点
+    const filledPts = [finite(mesh.limitPoint), finite(mesh.marks)].filter((p): p is Float32Array => !!p && p.length > 0)
+    const open = holes?.length ?? 0
+    const filled = filledPts.reduce((a, p) => a + p.length, 0)
     if (open + filled === 0) return
-    const positions = filled ? new Float32Array(open + filled) : mesh.holes!
+    const positions = filled ? new Float32Array(open + filled) : holes!
     const closed = new Float32Array(positions.length / 3)
     if (filled) {
-      if (mesh.holes) positions.set(mesh.holes)
-      positions.set(mesh.limitPoint!, open)
+      if (holes) positions.set(holes)
+      let at = open
+      for (const p of filledPts) {
+        positions.set(p, at)
+        at += p.length
+      }
       closed.fill(1, open / 3)
     }
     const geo = new THREE.BufferGeometry()
@@ -3156,6 +3174,8 @@ export class Viewer {
       extra.line.visible = style.visible
       const m = extra.line.material as LineMaterial
       m.color.copy(c)
+      // 写像の行の 2 つ目の族（u 一定）は、式の色を明るくした色（2 つの族を見分ける）
+      if (extra.line.userData.light) m.color.lerp(new THREE.Color(this.theme.background), 0.45)
       m.linewidth = style.lineWidth
       ;(extra.dots.material as THREE.MeshStandardMaterial).color.copy(c)
       extra.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)

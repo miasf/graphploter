@@ -381,6 +381,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "surface" => OpKind::Func,
         // 極小曲面 @weierstrass(f, g)（1 行にそれだけ。文書 4 の J0）
         "weierstrass" => OpKind::Func,
+        // 等角写像の行 @conformal(f)（z ↦ f(z) から。1 行にそれだけ。文書 4 の C0）
+        "conformal" => OpKind::Func,
         // 点での値 @at(式, x, a, y, b, …)
         "at" | "evaldiff" => OpKind::Func,
         // ベクトル場の演算子: 勾配・発散・回転・ラプラシアン（直後の項に掛かる）

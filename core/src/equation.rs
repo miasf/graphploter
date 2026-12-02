@@ -333,6 +333,8 @@ pub enum Plot {
     SetImage(Box<crate::set_image::Image>),
     /// 極小曲面（ワイエルシュトラス・エンネパーの表現。文書 4 の J0）。媒介変数 u, v の格子の上で積分して点にする
     Weierstrass(Box<crate::weierstrass::Weierstrass>),
+    /// 等角写像の行 `z ↦ f(z)`（文書 4 の C0）。方眼の線の元の位置と移した先を返し、画面が移行の値で混ぜる
+    Conformal(Box<crate::conformal::Conformal>),
     /// 複素平面の図形（[`complex_plane`]）。中身は媒介変数表示 (Re f, Im f, 縦の値) で、`label` は画面に出す説明
     ComplexPlane { inner: Box<Plot>, label: String },
     /// 連立方程式・不等式（[`system`]）: 等式 F_i = 0 と不等式 G_j ≤ 0 を全部満たす所。
@@ -420,6 +422,10 @@ impl Plot {
             Plot::ComplexPlane { label, .. } => label.clone(),
             Plot::Weierstrass(w) if w.label.is_empty() => "極小曲面（ワイエルシュトラス・エンネパー）".into(),
             Plot::Weierstrass(w) => format!("極小曲面（ワイエルシュトラス・エンネパー、{}）", w.label),
+            Plot::Conformal(c) => {
+                let grid = if c.polar { "極の格子" } else { "格子" };
+                format!("等角写像 w = {}（{grid} {} + {} 本）", c.label, c.lines + 1, c.lines + 1)
+            }
             Plot::System { base, eqs, cuts, .. } => {
                 let cut = if cuts.is_empty() { "" } else { "（不等式で切り取り）" };
                 match (eqs.len(), base) {
@@ -444,6 +450,7 @@ impl Plot {
             | Plot::Volume { vars, .. }
             | Plot::Sheets { vars, .. } => vars.clone(),
             Plot::Weierstrass(_) => crate::weierstrass::VARS.map(String::from).to_vec(),
+            Plot::Conformal(c) => crate::conformal::range_names(c.polar).map(String::from).to_vec(),
             Plot::Multi(ps) => ps.first().map_or(Vec::new(), |p| p.param_vars()),
             // 点（媒介変数を使わない）なら、範囲の欄を出さない
             Plot::ComplexPlane { label, .. } if label.starts_with("複素平面の点") => Vec::new(),
@@ -472,6 +479,7 @@ impl Plot {
             Plot::Param { uses, .. } => return uses.clone(),
             Plot::Field { progs, .. } => progs.iter().collect(),
             Plot::Weierstrass(w) => w.phi.iter().collect(),
+            Plot::Conformal(c) => vec![&c.map],
             Plot::Ode(o) => {
                 let mut out = o.uses.clone();
                 for n in o.rhs.iter().flat_map(|p| p.used_params()) {
@@ -701,6 +709,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
             "@bifurcation" => return bifurcation_line(source, params),
             "@apollonius" => return apollonius_line(source, params),
             "@weierstrass" => return weierstrass_line(source, params, space),
+            "@conformal" => return conformal_line(source, params),
             "@surface" => return surface_line(source),
             _ => {}
         }
@@ -2183,6 +2192,60 @@ fn weierstrass_line(source: &str, params: &Params, space: &Space) -> Result<Plot
     Ok(Plot::Weierstrass(Box::new(w)))
 }
 
+thread_local! {
+    /// 写像の行の格子（極か・本数。[`crate::conformal_style`]。次の `plot` の 1 回だけ）
+    static CONFORMAL_STYLE: std::cell::Cell<(bool, u32)> = const { std::cell::Cell::new((false, 16)) };
+}
+
+/// 次の `plot` の写像の行の格子を決める（`lib.rs` の `conformal_style`）。`lines` は範囲を何等分するか
+pub fn set_conformal_style(polar: bool, lines: u32) {
+    CONFORMAL_STYLE.with(|p| p.set((polar, lines)));
+}
+
+/// 等角写像の行 `@conformal(f)`（`z ↦ f(z)` から。文書 4 の C0・D1）。$f$ は $z$ とパラメータの式
+fn conformal_line(source: &str, params: &Params) -> Result<Plot, String> {
+    let usage = "写像の行は z ↦ f(z) の形で書いてください";
+    let (polar, lines) = CONFORMAL_STYLE.with(|p| p.replace((false, 16)));
+    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(usage.into()) };
+    let [f] = args.as_slice() else { return Err(usage.into()) };
+    if op != "conformal" {
+        return Err(usage.into());
+    }
+    let f = crate::expand::expand(f, params)?;
+    let mut used = Vec::new();
+    f.collect_vars(&mut used);
+    if let Some(v) = used.iter().find(|v| v.as_str() != "z" && !params.contains_key(v.as_str())) {
+        return Err(format!("写像の式には z とパラメータだけを使ってください（{v} が決まっていません）"));
+    }
+    // 説明は書いた文字のまま
+    let rest = source.trim().trim_start_matches("@conformal").trim();
+    // 全体を囲む括弧を外す（変換で付いた ((1)/(z)) → (1)/(z)）
+    let mut label = rest;
+    while let Some(inner) = label.strip_prefix('(').and_then(|r| r.strip_suffix(')')) {
+        let mut depth = 0i32;
+        let closes_early = inner.chars().any(|ch| {
+            depth += match ch {
+                '(' => 1,
+                ')' => -1,
+                _ => 0,
+            };
+            depth < 0
+        });
+        if closes_early {
+            break;
+        }
+        label = inner.trim();
+    }
+    // 変換で付いた括弧を少し外す（z^(2) → z^2）
+    let mut label = label.to_string();
+    for d in 0..10 {
+        label = label.replace(&format!("^({d})"), &format!("^{d}"));
+    }
+    let c = crate::conformal::build(&f, params, polar, lines as usize, label)?;
+    Ok(Plot::Conformal(Box::new(c)))
+}
+
 fn orbit_line(source: &str, params: &Params) -> Result<Plot, String> {
     let usage = "軌道は orbit(a_0, 24) や orbit(a_0, b_0, 24) のように、1〜3 個の開始項と反復回数を書いてください";
     let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
@@ -2535,6 +2598,10 @@ pub fn compile_coord_map(source: &str, params: &Params, space: &Space) -> Result
             format!("座標系の式は、{} の式を 3 つ書いてください", shown.join(", "))
         }
     };
+    // 写像の行を座標系として使う（文書 4 の C2・D4）: @conformal(F) なら、F の z に x + iy を入れた (Re F, Im F, z)
+    if source.trim_start().starts_with("@conformal") {
+        return conformal_coord_map(source, params, space);
+    }
     let e = rename_coords(&parse_at(source, 0, params)?, space);
     let Expr::Tuple(items) = e else { return Err(msg()) };
     if items.len() != 3 {
@@ -2551,6 +2618,32 @@ pub fn compile_coord_map(source: &str, params: &Params, space: &Space) -> Result
     }
     let [a, b, c]: [Program; 3] = progs.try_into().map_err(|_| msg())?;
     Ok(crate::coords::CoordMap::new([a, b, c]))
+}
+
+/// 写像の行 `@conformal(F)` の座標系 $(\operatorname{Re} F(x + iy), \operatorname{Im} F(x + iy), z)$（文書 4 の C2）。
+/// 変数は表示中の 3 つの座標（名前は x, y, z のまま）
+fn conformal_coord_map(source: &str, params: &Params, space: &Space) -> Result<crate::coords::CoordMap, String> {
+    let usage = "写像の行の座標系は、z ↦ f(z) の行から作ります";
+    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(usage.into()) };
+    let [f] = args.as_slice() else { return Err(usage.into()) };
+    if op != "conformal" {
+        return Err(usage.into());
+    }
+    let f = crate::expand::expand(f, params)?;
+    let mut used = Vec::new();
+    f.collect_vars(&mut used);
+    if let Some(v) = used.iter().find(|v| v.as_str() != "z" && !params.contains_key(v.as_str())) {
+        return Err(format!("写像の式には z とパラメータだけを使ってください（{v} が決まっていません）"));
+    }
+    let shown = space.shown();
+    let shown_refs: Vec<&str> = shown.iter().map(String::as_str).collect();
+    let (x, y) = (Expr::Var(shown[0].clone()), Expr::Var(shown[1].clone()));
+    let z = Expr::Bin(BinOp::Add, Box::new(x), Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Const(crate::parser::Constant::I)), Box::new(y))));
+    let fz = f.substitute(&|name: &str| (name == "z").then(|| z.clone()));
+    let part = |func| Program::compile_with(&Expr::Call(func, vec![fz.clone()]), &shown_refs, params);
+    let third = Program::compile_with(&Expr::Var(shown[2].clone()), &shown_refs, params)?;
+    Ok(crate::coords::CoordMap::new([part(crate::functions::Func::Re)?, part(crate::functions::Func::Im)?, third]))
 }
 
 /// 「表示していない座標 h = h を使わない式 f」の形の式なら、(f, h の座標の番号)。f の変数は表示中の 3 つの座標

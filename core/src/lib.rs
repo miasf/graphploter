@@ -49,6 +49,7 @@ mod set_image;
 pub mod timing;
 pub mod topology;
 pub mod weierstrass;
+pub mod conformal;
 pub mod value;
 
 use wasm_bindgen::prelude::*;
@@ -136,6 +137,9 @@ pub struct MeshResult {
     /// 除外点と有限の極限の位置（点ごとに 3 つ）。描画側で白丸を描く。
     holes: Vec<f32>,
     holes_target: Vec<f32>,
+    /// 塗った丸の印（写像の行の等角でない点。文書 4 の C1）と、その移した先（点ごとに 3 つ）
+    marks: Vec<f32>,
+    marks_target: Vec<f32>,
     /// 回転前の白丸。再射影時に図形と一緒に動かす。
     source_holes: Vec<f64>,
     source_dashed: Vec<f64>,
@@ -315,6 +319,14 @@ impl MeshResult {
         self.limit.as_mut().map_or_else(Vec::new, |m| std::mem::take(&mut m.source_target))
     }
 
+    /// 塗った丸の印（写像の行の等角でない点。文書 4 の C1）
+    pub fn take_marks(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.marks)
+    }
+    /// 塗った丸の印の移した先
+    pub fn take_marks_target(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.marks_target)
+    }
     pub fn take_holes_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.holes_target)
     }
@@ -640,6 +652,8 @@ pub fn coord_grid(
         ode_t0: f64::NAN,
         holes: Vec::new(),
         holes_target: Vec::new(),
+        marks: Vec::new(),
+        marks_target: Vec::new(),
         source_holes: Vec::new(),
         source_dashed: Vec::new(),
         limit: None,
@@ -940,6 +954,7 @@ pub fn plot(
         Ok(names.into_iter().enumerate().map(|(k, n)| (n, vals[2 * k], vals[2 * k + 1])).collect())
     };
     let range_of = pairs(split(range_names), ranges)?;
+    RANGE_SENT.with(|r| *r.borrow_mut() = range_of.iter().map(|(n, _, _)| n.clone()).collect());
     let consts: eval::Params = pairs(split(param_names), param_values)?
         .into_iter()
         .map(|(n, re, im)| (n, num_complex::Complex64::new(re, im)))
@@ -991,6 +1006,10 @@ pub fn plot(
     expand::set_view_box([domain[0], domain[1], domain[2], domain[3], domain[4], domain[5]]);
     expand::set_reach((0..3).map(|a| domain[2 * a].abs().max(domain[2 * a + 1].abs()).powi(2)).sum::<f64>().sqrt());
     equation::set_weierstrass_polar(WEIERSTRASS_STYLE.with(|s| s.replace(false)));
+    {
+        let (polar, lines) = CONFORMAL_STYLE.with(|s| s.replace((false, 16)));
+        equation::set_conformal_style(polar, lines);
+    }
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
     // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし
     let values = {
@@ -1016,6 +1035,9 @@ pub fn plot(
             let poi = critical::points_of_interest(axis, &e, &shown, &d, &consts, flat);
             LAST_POI.with(|p| *p.borrow_mut() = poi);
         }
+    }
+    if !coord_src.trim().is_empty() && matches!(plot, equation::Plot::Conformal(_)) {
+        return Err(err("写像の行には座標系を選べません（写像の行がそれ自身の移行を持つため）"));
     }
     if !coord_src.trim().is_empty() && matches!(plot, equation::Plot::Field { .. }) {
         return Err(err("座標系を選んだ式では、ベクトル場は描けません（成分をどの向きで読むかが決まらないため）"));
@@ -1265,7 +1287,8 @@ pub fn plot(
         outline.0.extend(mesh::box_edge_lines(&inner, dom));
     }
     let mut outline_target = (Vec::new(), Vec::new());
-    let mut holes_target = Vec::new();
+    let mut holes_target = std::mem::take(&mut built.holes_target);
+    let (mut marks, mut marks_target) = std::mem::take(&mut built.marks);
     let mut extra = built.extra;
     let has_extra = !extra.is_empty();
     if flat {
@@ -1273,7 +1296,8 @@ pub fn plot(
             p[2] = 0.0;
         }
     }
-    let mut extra_target = Vec::new();
+    // 写像の行（文書 4 の C0）は、添えの線（族 1）の移した先を作るときに求めてある
+    let mut extra_target = std::mem::take(&mut built.extra_target);
     if let Some(c) = &coord {
         extra_target = c.apply_line(&mut extra, flat);
         // 作る範囲からはみ出した所を落とす（媒介変数表示は、範囲が媒介変数で決まるので切らない）
@@ -1390,6 +1414,8 @@ pub fn plot(
         ode_t0: expand::ode_solved().1,
         holes,
         holes_target,
+        marks: std::mem::take(&mut marks),
+        marks_target: std::mem::take(&mut marks_target),
         source_holes,
         source_dashed,
         limit,
@@ -1429,6 +1455,17 @@ pub fn geodesic_spec(src: &str) {
 thread_local! {
     /// 次の [`plot`] の極小曲面の格子を極にするか（[`weierstrass_style`]）
     static WEIERSTRASS_STYLE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 今の [`plot`] で画面が送った媒介変数の範囲の名前（写像の行は、送られていない範囲に自分の既定を使う）
+    static RANGE_SENT: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// 次の [`plot`] の写像の行の格子（[`conformal_style`]）
+    static CONFORMAL_STYLE: std::cell::Cell<(bool, u32)> = const { std::cell::Cell::new((false, 16)) };
+}
+
+/// 次の [`plot`] だけに効く、写像の行 `z ↦ f(z)` の格子（文書 4 の C0・D2）。`polar` なら極の格子 $z = r e^{i\theta}$、
+/// `lines` は範囲を何等分した所に線を引くか（族ごとに lines + 1 本。1〜64、既定 16）
+#[wasm_bindgen]
+pub fn conformal_style(polar: bool, lines: u32) {
+    CONFORMAL_STYLE.with(|s| s.set((polar, if lines == 0 { 16 } else { lines.clamp(1, 64) })));
 }
 
 /// 次の [`plot`] だけに効く、極小曲面 `weierstrass(f, g)` の格子（文書 4 の J0・D10）。
@@ -1666,6 +1703,46 @@ fn arrows_built(a: field::Arrows, kind: String) -> Built {
     Built { inner: a.mesh, value_range: a.range, kind, ..Default::default() }
 }
 
+/// 写像の行（文書 4 の C0）: 族 0（v 一定）を本体の線、族 1（u 一定）を添えの線にし、どちらも移した先を持たせる。
+/// 2D でも 3D でも、縦 0 の平面に置く
+fn conformal_built(c: &conformal::Conformal, ctx: &Ctx) -> Built {
+    let names = conformal::range_names(c.polar);
+    let defaults = conformal::default_ranges(c.polar);
+    let range = |k: usize| {
+        // 欄が無いとき（範囲の既定 0〜2π が返る）ではなく、画面が送った範囲だけを使う
+        let r = (ctx.range)(names[k]);
+        if expand::param_range(names[k]).is_none() && !RANGE_SENT.with(|s| s.borrow().iter().any(|n| n == names[k])) {
+            defaults[k]
+        } else {
+            r
+        }
+    };
+    let ([u0, u1], [v0, v1]) = (range(0).into(), range(1).into());
+    let span = (ctx.dom.hi[0] - ctx.dom.lo[0]).max(ctx.dom.hi[1] - ctx.dom.lo[1]);
+    let g = conformal::grid(c, [u0, u1, v0, v1], span);
+    let [s0, s1] = g.source;
+    let [t0, t1] = g.target;
+    let mut inner = mesh::Mesh { positions: s0, ..Default::default() };
+    inner.target = t0;
+    // 等角でない点（f′ = 0。塗った丸で、移行に合わせて f(z₀) へ動く）と極（白丸。像は無限遠）。C1
+    let m = conformal::marks(c, [u0, u1, v0, v1]);
+    for note in conformal::notes(&m) {
+        expand::add_note(&note);
+    }
+    let zs: Vec<num_complex::Complex64> = m.critical.iter().map(|&(z, _)| z).collect();
+    let ws = conformal::map_points(c, &zs);
+    let point = |z: num_complex::Complex64| [z.re as f32, z.im as f32, 0.0];
+    let marks = (zs.iter().flat_map(|&z| point(z)).collect(), ws.iter().flat_map(|&w| if w.re.is_finite() && w.im.is_finite() { point(w) } else { [f32::NAN; 3] }).collect());
+    let holes: Vec<f32> = m.poles.iter().flat_map(|&z| point(z)).collect();
+    let holes_target = vec![f32::NAN; holes.len()];
+    Built { inner, curve: true, kind: c_kind(c, ctx), extra: s1, extra_target: t1, holes, holes_target, marks, ..Default::default() }
+}
+
+fn c_kind(c: &conformal::Conformal, ctx: &Ctx) -> String {
+    let kind = equation::Plot::Conformal(Box::new(c.clone())).kind_label();
+    if ctx.flat { kind } else { format!("{kind}（縦 0 の平面）") }
+}
+
 fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
     match plot {
         equation::Plot::Field { progs, rot } => {
@@ -1691,6 +1768,7 @@ fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
             Some(Built { inner: field::vectors(vectors, ctx.flat, span), kind: plot.kind_label(), ..Default::default() })
         }
         equation::Plot::Ode(o) => Some(ode_built(o, ctx)),
+        equation::Plot::Conformal(c) => Some(conformal_built(c, ctx)),
         equation::Plot::Limit { graph, report } => Some(Built {
             inner: match graph {
                 limit::Graph::Function(prog) => mesh::limit_curve(prog, report, ctx.dom, ctx.size * 1e-4),
@@ -2240,6 +2318,12 @@ struct Built {
     outline: (Vec<f32>, Vec<f32>),
     /// 添えの線・点（[`MeshResult`] の `extra`）
     extra: Vec<f32>,
+    /// 添えの線の移した先（写像の行の族 1。ふつうは空。座標系があれば、座標系で移した先に置き換える）
+    extra_target: Vec<f32>,
+    /// 白丸の移した先（写像の行の極。像は無限遠なので NaN: 移行 s = 0 のときだけ見える）
+    holes_target: Vec<f32>,
+    /// 塗った丸の印と移した先（写像の行の等角でない点）
+    marks: (Vec<f32>, Vec<f32>),
     /// 光線（GPU）で描けない理由（あれば、GPU の描き方を使わない）
     gpu3d_off: Option<String>,
     /// 実線の点ごとの値（流線の大きさ ‖F‖。value_range の色の対応表で塗る）。ふつうは空
@@ -2900,7 +2984,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -3243,7 +3327,7 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
@@ -3921,6 +4005,8 @@ impl Shape {
             ode_t0: f64::NAN,
             holes: Vec::new(),
             holes_target: Vec::new(),
+            marks: Vec::new(),
+            marks_target: Vec::new(),
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,
@@ -4039,6 +4125,8 @@ impl CapSource {
             ode_t0: f64::NAN,
             holes: Vec::new(),
             holes_target: Vec::new(),
+            marks: Vec::new(),
+            marks_target: Vec::new(),
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,

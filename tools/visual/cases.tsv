@@ -139,3 +139,9 @@ r_ring_full	0,xz=14.8	(x^2+y^2-4)^2 (z-1)^2=0
 r_ring_play40	0,xz=14.8,flags=1,ires=40	(x^2+y^2-4)^2 (z-1)^2=0
 r_ring_play24	0,yz=10.4,flags=1,ires=24	(x^2+y^2-4)^2 (z-1)^2=0
 r_ring0_play40	0,flags=1,ires=40	(x^2+y^2-4)^2 (z-1)^2=0
+# 等角写像のサンプル（群「等角写像」。2D 表示が主なので、縦 0 の平面に描いた形）
+s_conf_sq	0	@conformal(z^(2))
+s_conf_exp	0	@conformal(e^(z))
+s_conf_inv	0	@conformal(((1)/(z)))
+s_conf_sin	0	@conformal(sin(z))
+s_conf_sqrt	0	@conformal(sqrt(z))

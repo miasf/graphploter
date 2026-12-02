@@ -95,6 +95,14 @@
     onTopology?: (on: boolean) => void
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
     onWeierstrassPolar?: (on: boolean) => void
+    /** 写像の行の格子（極・本数）を変えたとき（文書 4 の C0） */
+    onConformalGrid?: (patch: { polar?: boolean; lines?: number }) => void
+    /** 写像の行の移行 s を変えたとき（計算し直さない） */
+    onConformalMorph?: (s: number) => void
+    /** 写像の行の移行の再生・停止 */
+    onPlayConformal?: () => void
+    /** 写像の行の移行を再生中か */
+    playingConformal?: boolean
     /** 次元を n にする（「次元を 5 にする」ボタン・成分を足したとき） */
     onSetDims: (n: number) => void
     onLineWidth: (width: number) => void
@@ -154,6 +162,10 @@
     coordSystems: CoordSystem[]
     /** この式の座標系を選ぶ（undefined なら直交座標、'new' なら球座標を作って選ぶ） */
     onCoord: (cid: number | 'new' | undefined) => void
+    /** 座標系に選べる写像の行 z ↦ f(z)（文書 4 の C2。自分は除く） */
+    mapRows?: { id: number; label: string }[]
+    /** 写像の行を座標系に選んだ */
+    onMapCoord?: (id: number) => void
     /** 座標系の設定を開く */
     onOpenCoord: () => void
     /** 設定の「回転」でグループを開く */
@@ -206,6 +218,10 @@
     onGeodesic,
     onTopology,
     onWeierstrassPolar,
+    onConformalGrid,
+    onConformalMorph,
+    onPlayConformal,
+    playingConformal = false,
     onSetDims,
     onLineWidth,
     onRange,
@@ -245,6 +261,8 @@
     onGroup,
     coordSystems,
     onCoord,
+    mapRows = [],
+    onMapCoord,
     onOpenCoord,
     onOpenRotation,
     onMatrixCoord,
@@ -453,9 +471,13 @@
   })
   /** 媒介変数が3つ以上の図形を、辺だけで描いている（線として描く） */
   const isEdges = $derived(item.params.length >= 3 && (item.edges ?? false))
-  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges)
+  /** 写像の行 z ↦ f(z)（文書 4 の C0）。範囲の欄は 2 つあるが、描くのは方眼の線 */
+  const isConformal = $derived(/^等角写像/.test(item.kind ?? ''))
+  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal)
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
-  const isSurface = $derived(item.params.length >= 2 && !isEdges)
+  const isSurface = $derived(item.params.length >= 2 && !isEdges && !isConformal)
+  /** 範囲の欄の名前（写像の行の長方形の格子は Re z・Im z） */
+  const rangeName = (name: string) => (isConformal && name === 're' ? 'Re z' : isConformal && name === 'im' ? 'Im z' : prettyName(name))
   /** 媒介変数が4つ以上の図形（媒介変数を2つずつ動かした面の集まり） */
   const isSheets = $derived(item.params.length >= 4)
   /** 媒介変数ごとの格子線の分割数の設定の名前（立体なら3つ目は w。面の集まりは、どの面も同じ分割にする） */
@@ -563,7 +585,7 @@
   /** 複素平面の図形の縦の軸（媒介変数は曲線のときだけ） */
   const LIFT_MODES = $derived<{ mode: ComplexMode; label: string }[]>([
     { mode: 'off', label: '0（平面の上）' },
-    ...(isCurve && !isComplexPoint ? [{ mode: 'param' as const, label: `媒介変数 ${prettyName(item.params[0] ?? 't')}` }] : []),
+    ...(isCurve && !isComplexPoint && !isConformal ? [{ mode: 'param' as const, label: `媒介変数 ${prettyName(item.params[0] ?? 't')}` }] : []),
     { mode: 'abs', label: '|f|' },
     { mode: 'arg', label: 'arg f' },
     { mode: 're', label: 'Re f' },
@@ -587,6 +609,8 @@
   /** 行列の定義の行（2×2・3×3）なら、その名前と大きさ */
   const matrixDef = $derived(matrixDefinition(item.latex))
   const coordSys = $derived(item.coordSys === undefined ? undefined : coordSystems.find((c) => c.id === item.coordSys))
+  /** 座標系に選んでいる写像の行（文書 4 の C2） */
+  const mapRow = $derived(item.mapCoord === undefined ? undefined : mapRows.find((m) => m.id === item.mapCoord))
   /** 設定欄のタブ */
   type Tab = 'look' | 'grid' | 'rotate' | 'coord'
   let tab = $state<Tab>('look')
@@ -595,7 +619,7 @@
       { id: 'look' as const, label: '見た目' },
       ...(isCurve ? [] : [{ id: 'grid' as const, label: '格子線' }]),
       { id: 'rotate' as const, label: groupId > 0 ? '回転 ●' : '回転' },
-      ...(item.param ? [] : [{ id: 'coord' as const, label: coordSys ? '座標系 ●' : '座標系' }]),
+      ...(item.param ? [] : [{ id: 'coord' as const, label: coordSys || mapRow ? '座標系 ●' : '座標系' }]),
     ],
   )
   // 曲線になって格子線のタブが無くなったら、見た目のタブに戻す
@@ -1123,7 +1147,7 @@
           label="{name} の最小値"
           onInput={(v) => onRange(name, 0, v)}
         />
-        <span>≤ {prettyName(name)} ≤</span>
+        <span>≤ {rangeName(name)} ≤</span>
         <MathInput
           small
           value={item.ranges[name][1]}
@@ -1132,6 +1156,29 @@
         />
       </div>
     {/each}
+    {#if isConformal && onConformalMorph}
+      <!-- 写像の行の移行 s（文書 4 の C0・D3）: (1 − s) z + s f(z)。動かしても計算し直さない -->
+      <div class="integral-sweep">
+        <span class="sweep-name" title="0 で元の方眼、1 で写像で移した網">移行 s</span>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.005"
+          value={item.conformal?.morph ?? 1}
+          aria-label="写像の移行 s（0 で元の方眼、1 で移した網）"
+          oninput={(e) => onConformalMorph(e.currentTarget.valueAsNumber)}
+        />
+        <span class="sweep-pct">{(item.conformal?.morph ?? 1).toFixed(2)}</span>
+        <button
+          class="sweep-play"
+          class:on={playingConformal}
+          onclick={() => onPlayConformal?.()}
+          aria-label={playingConformal ? '止める' : '移行を再生する'}
+          title={playingConformal ? '止める' : '0 から 1 まで動かす'}>{playingConformal ? '❚❚' : '▶'}</button
+        >
+      </div>
+    {/if}
     {#if item.odeStates && onOdeInit}
       <!-- 常微分方程式の初期時刻（#131）。空欄は 0。表示範囲を動かしても変わらない -->
       {#if onOdeStart}
@@ -1422,6 +1469,32 @@
               <input type="checkbox" checked={item.weierstrassPolar ?? false} onchange={(e) => onWeierstrassPolar(e.currentTarget.checked)} />
               極の格子 z = u·e^(iv)（u は半径・v は角度。カテノイド・ヘリコイドのように原点に極があるとき）
             </label>
+          {/if}
+          {#if onConformalGrid && isConformal}
+            <label class="check">
+              <input type="checkbox" checked={item.conformal?.polar ?? false} onchange={(e) => onConformalGrid({ polar: e.currentTarget.checked })} />
+              極の格子 z = r·e^(iθ)（円と半直線。log z・z^n のように原点のまわりを見るとき）
+            </label>
+            <label class="check">
+              線の本数
+              <input
+                type="number"
+                min="1"
+                max="64"
+                step="1"
+                value={item.conformal?.lines ?? 16}
+                aria-label="写像の格子の、範囲を何等分するか"
+                onchange={(e) => {
+                  const n = Math.round(e.currentTarget.valueAsNumber)
+                  if (Number.isFinite(n)) onConformalGrid({ lines: Math.min(64, Math.max(1, n)) })
+                }}
+              />
+              等分（族ごとに 1 本多く引きます）
+            </label>
+            <p class="hint">
+              f が正則なら、方眼の直角は移した後も直角のまま（等角）。f′ = 0 の点と極・枝の切れ目では崩れ、線はそこで切れます。
+              2 つの族は、Im z（θ）一定の線を式の色、Re z（r）一定の線を薄い色で描きます
+            </p>
           {/if}
           {#if onTopology && !flatView && (item.topologyAvailable || item.topology)}
             <label class="check">
@@ -1808,26 +1881,37 @@
           <div class="group-row">
             <span class="label">座標系</span>
             <select
-              value={coordSys ? String(coordSys.id) : ''}
+              value={mapRow ? `map${mapRow.id}` : coordSys ? String(coordSys.id) : ''}
               aria-label="この式の座標系"
               onchange={(e) => {
                 const v = e.currentTarget.value
-                onCoord(v === '' ? undefined : v === 'new' ? 'new' : Number(v))
+                if (v.startsWith('map')) onMapCoord?.(Number(v.slice(3)))
+                else onCoord(v === '' ? undefined : v === 'new' ? 'new' : Number(v))
               }}
             >
               <option value="">直交座標</option>
               {#each coordSystems as c (c.id)}
                 <option value={String(c.id)}>{c.name}</option>
               {/each}
+              {#each mapRows as m (m.id)}
+                <option value={`map${m.id}`}>{m.label}</option>
+              {/each}
               <option value="new">＋ 球座標を作る</option>
             </select>
           </div>
-          <p class="hint">
-            {coordSys
-              ? `式の x, y, z を「${coordSys.name}」の座標の値として読み、移した形を描きます（移行 ${coordSys.morph.toFixed(2)}）。`
-              : '式の x, y, z を、そのまま直交座標として描いています。'}
-            <button class="link" onclick={onOpenCoord}>座標系の設定・移行のスライダー</button>
-          </p>
+          {#if mapRow}
+            <p class="hint">
+              式を z = x + iy の平面に描き、写像で移した形を描きます（{mapRow.label}）。移行のスライダーは写像の行のものを一緒に使います。
+              作る範囲は写像の行の範囲です。
+            </p>
+          {:else}
+            <p class="hint">
+              {coordSys
+                ? `式の x, y, z を「${coordSys.name}」の座標の値として読み、移した形を描きます（移行 ${coordSys.morph.toFixed(2)}）。`
+                : '式の x, y, z を、そのまま直交座標として描いています。'}
+              <button class="link" onclick={onOpenCoord}>座標系の設定・移行のスライダー</button>
+            </p>
+          {/if}
           {#if matrixDef && onMatrixCoord}
             <!-- 行列の定義の行: 線形変換 T(q) = A q の座標系を作る（計画 M7） -->
             <p class="hint">
