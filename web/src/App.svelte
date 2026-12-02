@@ -1008,7 +1008,9 @@
   /** `full` なら、2段階の表示をせずに細かく計算する（2段階の表示の2回目） */
   async function replot(item: PlotItem, full = false) {
     // 非表示の式は計算しない（表示したときに計算する）。パラメータの行は、ほかの式が使うので計算する
-    if (!item.visible && !item.param) {
+    // （item.param は計算した後に入るので、保存から開いた直後の非表示のスライダーの行は、文字の形で見分ける。
+    // 見分けないと、一度も計算されず、そのパラメータを使う式が「変数 'c' はここでは使えません」になる）
+    if (!item.visible && !item.param && !looksLikeParam(item.latex)) {
       item.stale = true
       item.sequenceTable = undefined
       const previous = sourceDefinitionName(lastDefSource.get(item.id) ?? '')
@@ -1157,6 +1159,15 @@
     return out
   }
 
+  /** まだ計算の終わっていないパラメータの行を待っている式（誤りを出さずに待っている。番号） */
+  const awaitingParam = new Set<number>()
+
+  function retryAwaiting(id: number) {
+    awaitingParam.delete(id)
+    const it = items.find((x) => x.id === id)
+    if (it) schedule(it, 0)
+  }
+
   /**
    * パラメータ names が変わった・増えた・消えたとき、それを使う式を計算し直す。
    * エラーの式（未定義だった文字が定義されたかもしれない）と、計算中の式（古い値で計算している）も含める
@@ -1167,7 +1178,8 @@
     for (const it of items) {
       if (it === except) continue
       const uses = it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
-      if (uses || it.error || running.has(it.id)) schedule(it, 0)
+      const waiting = awaitingParam.delete(it.id)
+      if (uses || it.error || waiting || running.has(it.id)) schedule(it, 0)
     }
     // 積分の図: 途中までの積分の値は画面側で計算しているので、スライダーが変わったら計算し直す
     // （矢印・今の点も、範囲の端がスライダーの式なら動く）
@@ -1373,6 +1385,13 @@
     if (latest.get(item.id) !== token || !items.includes(item)) return // もっと新しい依頼がある / 削除済み
 
     if (!res.ok) {
+      // まだ計算の終わっていないパラメータの行（サンプルを足した直後・開き直した直後）の名前が使えないだけなら、誤りを出さずに待つ
+      // （その行の計算が終わると paramsChanged で計算し直す。待たないと、一瞬だけ「変数 'c' はここでは使えません」が赤く出る）
+      const missing = /変数 '(\w+)' はここでは使えません/.exec(res.error)?.[1]
+      if (missing && items.some((it) => it !== item && !it.param && !it.error && looksLikeParam(it.latex) && latexParamName(it.latex) === missing)) {
+        awaitingParam.add(item.id)
+        return
+      }
       viewer.removePlot(item.id)
       item.sequenceTable = undefined
       item.limit = undefined
@@ -1381,6 +1400,8 @@
       item.error = res.error.replace(/（\d+文字目）/g, '')
       item.info = undefined
       dropParam(item)
+      // パラメータの行が誤りになったら、それを待っていた式を計算し直す（今度は誤りを出す）
+      if (looksLikeParam(item.latex)) for (const id of awaitingParam) retryAwaiting(id)
       // 誤りのある定義の行も定義の行のまま（左辺の形で決める）。定義が消えた・変わったら、使う式を計算し直す
       noteDefinition(item, source.match(DEF_HEAD)?.[1] ?? sequenceDefinitionName(source), source)
       return
@@ -1427,6 +1448,7 @@
         item.error = `${prettyName(name)} は上の行ですでに定義されています`
         item.info = undefined
         dropParam(item)
+        for (const id of awaitingParam) retryAwaiting(id)
         return
       }
       // 下の行に同じ名前の定義があれば、そちらをエラーにするため計算し直す（先に計算が終わっていたかもしれない）
@@ -3587,8 +3609,25 @@
     // （一覧に出ない行（積分の範囲・積分の図）が前にあることもあるので、一覧の行で調べる）
     const only = listed()
     if (only.length === 1 && only[0].latex === '') removeItem(only[0])
-    const defined = new Set(items.map((it) => it.param?.name ?? latexParamName(it.latex)))
-    const adding = sample.items.filter((si) => !(si.param && defined.has(si.param))) // 同じ名前のパラメータがすでにあれば足さない
+    // 同じ名前のパラメータがすでにあれば足さない（名前は文字の形で比べる。si.param は「\varepsilon」のように LaTeX のこともある）
+    const sameParam = (si: SampleItem) => {
+      const name = si.param ? (latexParamName(si.latex) ?? si.param) : undefined
+      return name === undefined ? undefined : items.find((it) => (it.param?.name ?? latexParamName(it.latex)) === name)
+    }
+    const adding = sample.items.filter((si) => !sameParam(si))
+    // 今ある式を全部隠す例では、同じ名前のパラメータを、例の値・範囲にして表示し直す
+    // （隠した式の値が変わるだけ。そのままだと、例の式が前の例の値・範囲で描かれ、つまみも隠れて動かせない）
+    if (view) {
+      for (const si of sample.items) {
+        const it = sameParam(si)
+        if (!it) continue
+        it.latex = si.latex
+        if (si.options?.slider) it.slider = { ...si.options.slider }
+        it.visible = true
+        viewer?.setStyle(it.id, it)
+        schedule(it, 0)
+      }
+    }
     // 式が3つ以上の例は、フォルダにまとめる（4つ以上なら折りたたんでおく）
     const folder = adding.length >= 3 ? addFolder(sample.label.replace(/（.*$/, ''), adding.length >= 4 && !sample.openFolder).id : undefined
     // 座標系で描く例: 用意した座標系（式・範囲が初期値のまま）があれば使い回し、無ければ作る
@@ -3654,6 +3693,13 @@
     } catch {
       return undefined
     }
+  }
+
+  /** まだ計算していない行が、パラメータ（スライダー）の行に見えるか: 「c=0.5」「\varepsilon=0.25」「a=2\pi」のように、右辺に文字の変数が無い */
+  function looksLikeParam(latex: string): boolean {
+    if (latexParamName(latex) === undefined) return false
+    const rhs = latex.slice(latex.indexOf('=') + 1).replace(/\\(pi|frac|left|right|cdot|sqrt|times)\b/g, '')
+    return !/[a-zA-Z]/.test(rhs)
   }
 
   /** サンプルの見え方（次元・回転・4次元の遠近感・表示範囲・回転の再生）にして、すべて計算し直す */
