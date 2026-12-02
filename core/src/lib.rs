@@ -52,6 +52,7 @@ pub mod weierstrass;
 pub mod conformal;
 pub mod fourier;
 pub mod section;
+pub mod lic;
 pub mod value;
 
 use wasm_bindgen::prelude::*;
