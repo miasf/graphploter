@@ -1124,6 +1124,30 @@ impl ProgramSet {
         ProgramSet { code: Code::new(b, outs), nvars: self.nvars }
     }
 
+    /// 1 点だけ計算して `out`（`len()` 個）に書く（常微分方程式の右辺のように、1 点ずつ何十万回も呼ぶ所。ポアンカレ断面）。
+    /// 実数だけで計算できれば、作業領域 `regs`（呼び出しをまたいで使い回す）で直に計算する（時間の記録・作業領域の出し入れをしない分だけ速い）。
+    /// そうでなければ [`ProgramSet::eval_points`] と同じ。値は [`ProgramSet::eval_points`] と同じ
+    pub fn eval_point(&self, vars: &[f64], regs: &mut Vec<f64>, out: &mut [f64]) {
+        assert_eq!(vars.len(), self.nvars);
+        let inputs: Vec<&[f64]> = vars.chunks(1).collect();
+        if self.code.real {
+            let m = self.code.ops.len();
+            if regs.len() != m {
+                regs.clear();
+                regs.extend(self.code.ops.iter().map(|op| if let Op::Const(c) = op { c.re } else { 0.0 }));
+            }
+            if self.code.chunk_real(&inputs, 0, 1, 1, regs) {
+                for (d, &o) in out.iter_mut().zip(&self.code.outs) {
+                    *d = regs[o];
+                }
+                return;
+            }
+        }
+        let mut v = Vec::with_capacity(out.len());
+        self.eval_points(&inputs, 1, &mut v);
+        out.copy_from_slice(&v);
+    }
+
     /// `n` 個の点で計算して、点ごとに成分を並べたもの（点ごとに `len()` 個）を `out` の後ろに足す。
     /// 実数にならない成分は NaN。`inputs[k]` は k 番目の変数の値の列（固定した変数の列は空でよい）
     pub fn eval_points(&self, inputs: &[&[f64]], n: usize, out: &mut Vec<f64>) {

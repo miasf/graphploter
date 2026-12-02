@@ -9,6 +9,7 @@ import type {
   ComplexMode,
   CutRequest,
   Domain,
+  OdeSectionRequest,
   ParamRanges,
   ParamValue,
   PlotRequest,
@@ -74,6 +75,7 @@ export function requestPlot(
   weierstrassPolar = false,
   conformal: { polar: boolean; lines: number } | null = null,
   epicyclesByK = false,
+  section: OdeSectionRequest | null = null,
 ): Promise<PlotResponse> {
   const requestId = nextId++
   const req: PlotRequest = {
@@ -114,6 +116,7 @@ export function requestPlot(
     ...(weierstrassPolar ? { weierstrassPolar } : {}),
     ...(conformal ? { conformal: { ...conformal } } : {}),
     ...(epicyclesByK ? { epicyclesByK } : {}),
+    ...(section ? { section: { ...section } } : {}),
     geodesic,
   }
   return planned(req)

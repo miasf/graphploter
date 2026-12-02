@@ -33,6 +33,8 @@
     Folder,
     GridStyle,
     HiddenStyle,
+    OdeSection,
+    OdeSectionRequest,
     ParamRanges,
     ParamValue,
     PlotItem,
@@ -579,6 +581,7 @@
       topology: it.topology || undefined,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
+      section: it.section,
       conformal: it.conformal && Object.values(it.conformal).some((v) => v !== undefined) ? it.conformal : undefined,
       geodesic: it.geodesic,
       render: it.render && it.render !== 'auto' ? it.render : undefined,
@@ -1320,6 +1323,7 @@
       item.weierstrassPolar ?? false,
       item.conformal ? { polar: item.conformal.polar ?? false, lines: item.conformal.lines ?? 16 } : null,
       item.epicyclesByK ?? false,
+      sectionFor(item),
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -2410,6 +2414,28 @@
   function setEpicyclesByK(item: PlotItem, on: boolean) {
     item.epicyclesByK = on || undefined
     schedule(item, 0)
+  }
+
+  /** ポアンカレ断面の設定を変えた（文書 4 の B6・D7。null なら断面をやめる） */
+  function setSection(item: PlotItem, patch: Partial<OdeSection> | null) {
+    item.section = patch === null ? undefined : { kind: 'plane', ...item.section, ...patch }
+    schedule(item, 0)
+  }
+
+  /** ポアンカレ断面の設定を、計算エンジン用にする（欄の LaTeX は計算エンジン用の式に。常微分方程式の行でなければ null） */
+  function sectionFor(item: PlotItem): OdeSectionRequest | null {
+    const s = item.section
+    if (!s) return null
+    const text = (latex: string | undefined) => ((latex ?? '').trim() === '' ? '' : latexToText(latex ?? ''))
+    return {
+      kind: s.kind === 'period' ? 2 : 1,
+      coord: s.coord ?? '',
+      value: text(s.value),
+      both: s.both ?? false,
+      period: text(s.period),
+      skip: text(s.skip),
+      curves: s.curves ?? false,
+    }
   }
 
   /** 写像の行の移行 s（文書 4 の C0・D3。無ければ 1） */
@@ -3802,6 +3828,7 @@
             onTopology={(on) => setTopology(item, on)}
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
+            onSection={(patch) => setSection(item, patch)}
             onFreehand={() => toggleFreehand(item)}
             drawing={drawingFor === item.id}
             onConformalGrid={(patch) => setConformalGrid(item, patch)}

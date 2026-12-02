@@ -2459,6 +2459,8 @@ pub struct Ode {
     pub t0: Option<f64>,
     /// 初期時刻の欄が無かった前の保存データ
     pub legacy: bool,
+    /// ポアンカレ断面（文書 4 の B6。⚙ の欄）。周期の断面の t0 は解くときに初期時刻を入れる
+    pub section: Option<crate::section::Spec>,
 }
 
 /// 状態の名前: 0 階は座標の名前そのもの、j 階の導関数は `#x1` のような書けない名前
@@ -2694,8 +2696,56 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
             }
         })
         .collect();
+    let section = match crate::expand::ode_section() {
+        None => None,
+        Some(src) => Some(section_spec(&src, &labels, params, &mut uses)?),
+    };
     crate::expand::set_ode_states(labels);
-    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy }))))
+    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy, section }))))
+}
+
+/// ポアンカレ断面の欄（文書 4 の B6）の値を計算する。`labels` は状態の成分の名前（`x`・`y'`）
+fn section_spec(src: &crate::section::SectionSrc, labels: &[String], params: &Params, uses: &mut Vec<String>) -> Result<crate::section::Spec, String> {
+    use crate::section::{SectionKind, Spec};
+    let mut scalar = |text: &str, what: &str| -> Result<Option<f64>, String> {
+        let text = text.trim();
+        if text.is_empty() {
+            return Ok(None);
+        }
+        let e = parse_at(text, 0, params).map_err(|e| format!("{what}: {e}"))?;
+        let p = Program::compile_with(&e, &[], params).map_err(|e| format!("{what}: {e}"))?;
+        uses.extend(p.used_params().iter().filter(|n| !uses.contains(n)).cloned().collect::<Vec<_>>());
+        let mut out = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut out);
+        let v = crate::eval::as_real(out[0]);
+        if !v.is_finite() {
+            return Err(format!("{what}が実数になりません"));
+        }
+        Ok(Some(v))
+    };
+    let skip = scalar(&src.skip, "初めの捨てる時間")?.unwrap_or(0.0);
+    if skip < 0.0 {
+        return Err("初めの捨てる時間は 0 以上にしてください".into());
+    }
+    let (kind, label) = if src.kind == 2 {
+        let period = scalar(&src.period, "断面の周期")?.unwrap_or(2.0 * std::f64::consts::PI);
+        if period <= 0.0 {
+            return Err("断面の周期は正の数にしてください".into());
+        }
+        (SectionKind::Period { t0: f64::NAN, period }, format!("周期 {} ごと", crate::critical::num_text(period)))
+    } else {
+        let name = src.coord.trim();
+        let coord = if name.is_empty() {
+            labels.len().saturating_sub(1)
+        } else {
+            labels.iter().position(|l| l == name).ok_or_else(|| format!("断面の座標 {name} は、この常微分方程式の状態にありません（{}）", labels.join(", ")))?
+        };
+        let value = scalar(&src.value, "断面の値")?.unwrap_or(0.0);
+        let way = if src.both { "両方の向き" } else { "上向き" };
+        let shown = labels.get(coord).cloned().unwrap_or_default();
+        (SectionKind::Plane { coord, value, both: src.both }, format!("{shown} = {} を{way}", crate::critical::num_text(value)))
+    };
+    Ok(Spec { kind, skip, curves: src.curves, label })
 }
 
 /// 座標系の式（計画 9 章の S36）。組 `(X, Y, Z)` の 3 つの成分を、表示中の 3 つの座標の式としてコンパイルする。
@@ -3807,6 +3857,12 @@ pub fn eval_batch_check(source: &str, xs: &[f64]) -> Vec<f64> {
 pub fn compile_1var(source: &str, var: &str, params: &Params) -> Result<Program, String> {
     let e = parse_at(source, 0, params)?;
     Program::compile_with(&e, &[var], params)
+}
+
+/// 文字 `vars` を含む式を、値を計算する命令列にする（ポアンカレ断面のテストで、右辺を作るのに使う）
+pub fn compile_vars(source: &str, vars: &[&str], params: &Params) -> Result<Program, String> {
+    let e = parse_at(source, 0, params)?;
+    Program::compile_with(&e, vars, params)
 }
 
 /// 定数の式の複素数の値（厳密値の道の照らし合わせの相手。計画 `docs/plan-exact-core.md` の 2.4）。

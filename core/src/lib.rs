@@ -51,6 +51,7 @@ pub mod topology;
 pub mod weierstrass;
 pub mod conformal;
 pub mod fourier;
+pub mod section;
 pub mod value;
 
 use wasm_bindgen::prelude::*;
@@ -1001,6 +1002,7 @@ pub fn plot(
     let _ = value::take();
     expand::set_ode_init(ODE_INIT_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())).split('\n').map(String::from).collect());
     expand::set_ode_start_from(ODE_START_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())));
+    expand::set_ode_section(ODE_SECTION_SRC.with(|s| s.borrow_mut().take()));
     let geodesic_src = GEODESIC_SRC.with(|s| std::mem::take(&mut *s.borrow_mut()));
     // 原点を通る直線・平面（ker・Im）を、表示範囲の箱を覆う長さで作るための、原点から箱のいちばん遠い角までの距離
     expand::set_view_x(domain[0], domain[1]);
@@ -1491,6 +1493,24 @@ pub fn weierstrass_style(polar: bool) {
 thread_local! {
     static ODE_INIT_SRC: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     static ODE_START_SRC: std::cell::RefCell<(String, bool)> = const { std::cell::RefCell::new((String::new(), false)) };
+    static ODE_SECTION_SRC: std::cell::RefCell<Option<section::SectionSrc>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 次の [`plot`] だけに効く、常微分方程式のポアンカレ断面（文書 4 の B6・D7）。`kind` は 0 = 断面なし、1 = 平面「`coord` = `value`」
+/// （`both` なら両方の向き、でなければ増える向きに横切った所）、2 = 周期 `period` ごと（空なら 2π）。`skip` は初めの捨てる時間（空なら 0）、
+/// `curves` なら解曲線も一緒に描く。式の欄はスライダーの文字を使ってよい
+#[wasm_bindgen]
+pub fn section_style(kind: u32, coord: &str, value: &str, both: bool, period: &str, skip: &str, curves: bool) {
+    let v = (kind == 1 || kind == 2).then(|| section::SectionSrc {
+        kind,
+        coord: coord.to_string(),
+        value: value.to_string(),
+        both,
+        period: period.to_string(),
+        skip: skip.to_string(),
+        curves,
+    });
+    ODE_SECTION_SRC.with(|s| *s.borrow_mut() = v);
 }
 
 /// 次の [`plot`] だけに効く、常微分方程式の初期時刻の欄（式。空なら 0）。`legacy` は初期時刻の欄が無かった前の保存データで、
@@ -1570,7 +1590,9 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     // 範囲の外の初期時刻から解いて、範囲に届く前に止まった（発散・歩数の上限）解曲線の数と、止まった時刻
     let mut unreached = 0;
     let mut stopped = f64::NAN;
-    for init in &o.inits {
+    // ポアンカレ断面（文書 4 の B6）だけを描くなら、解曲線は描かない
+    let draw_curves = o.section.as_ref().is_none_or(|s| s.curves);
+    for init in o.inits.iter().filter(|_| draw_curves) {
         if steps >= TOTAL_STEPS {
             truncated = true;
             break;
@@ -1626,6 +1648,69 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
             points.extend(p);
         }
     }
+    // ポアンカレ断面: 初期時刻から範囲の終わりまで解き、横切った所（周期ごとの所）を、線でつながない点として足す
+    let section_text = o.section.as_ref().map(|spec| {
+        /// 断面を求める歩数の、全部の初期値の合計の上限
+        const SECTION_STEPS: usize = 4_000_000;
+        let end = if hi > t0 { hi } else { lo };
+        let kind = match spec.kind {
+            section::SectionKind::Period { period, .. } => section::SectionKind::Period { t0, period },
+            k => k,
+        };
+        let sopt = section::options(1e6 * reach.max(1.0));
+        let (mut total, mut lines, mut full, mut cut, mut left) = (0usize, 0usize, false, false, SECTION_STEPS);
+        let mut undefined_here = 0;
+        for init in &o.inits {
+            let mut f = section::rhs_fn(&o.rhs);
+            let mut d0 = vec![0.0; init.len()];
+            f(t0, init, &mut d0);
+            if init.iter().chain(&d0).any(|v| !v.is_finite()) {
+                undefined_here += 1;
+                continue;
+            }
+            if left == 0 {
+                cut = true;
+                break;
+            }
+            let s = section::collect(&mut f, init, t0, end, kind, spec.skip, section::MAX_MARKS, ode::Options { max_steps: sopt.max_steps.min(left), ..sopt });
+            left -= s.steps.min(left);
+            full |= s.full;
+            cut |= s.truncated;
+            lines += 1;
+            total += s.marks.len();
+            for (t, y) in &s.marks {
+                if !points.is_empty() {
+                    points.extend(std::iter::repeat_n(f64::NAN, dims));
+                }
+                let mut p = base.clone();
+                for (k, c) in o.coords.iter().enumerate() {
+                    if let Some(c) = c {
+                        p[*c] = y[k];
+                    }
+                }
+                if let Some((x, _)) = o.one {
+                    p[x] = *t;
+                }
+                points.extend(p);
+            }
+        }
+        let count = if lines > 1 { format!("{lines} 本で {} 点", fourier::grouped(total)) } else { format!("{} 点", fourier::grouped(total)) };
+        let mut text = format!("ポアンカレ断面（{}、{count}）", spec.label);
+        if lines == 0 && undefined_here > 0 {
+            text.push_str(&format!("（初期時刻 {var} = {} で右辺が定義されないので、解けません）", crate::critical::num_text(t0)));
+        } else if total == 0 && end == t0 {
+            text.push_str(&format!("（初期時刻 {var} = {} の後の範囲がありません。{var} の範囲を初期時刻より先まで広げてください）", crate::critical::num_text(t0)));
+        } else if total == 0 {
+            text.push_str(&format!("（{var} の範囲の終わりまでに、断面を横切りませんでした）"));
+        }
+        if full {
+            text.push_str(&format!("（1 本 {} 点で止めました）", fourier::grouped(section::MAX_MARKS)));
+        }
+        if cut {
+            text.push_str("（途中で打ち切り）");
+        }
+        text
+    });
     // 傾きの場（1 本の 1 階）: 格子の点に、向き (1, f) の同じ長さの線分
     if let (Some((x, u)), 1) = (o.one, o.rhs.len()) {
         let ax = |c: usize| space.axes.iter().position(|&a| a == c).unwrap_or(0);
@@ -1688,6 +1773,9 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     }
     if truncated {
         kind.push_str("（途中で打ち切り）");
+    }
+    if let Some(text) = section_text {
+        kind = if draw_curves { format!("{text}と{kind}") } else { text };
     }
     let shape = mesh::NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: true };
     Built { shape: Some(shape), curve: true, kind, ..Default::default() }

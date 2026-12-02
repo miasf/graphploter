@@ -302,6 +302,8 @@ export interface PlotItem extends PlotStyle {
   field?: { count?: number; unit?: boolean; stream?: number }
   /** 常微分方程式の初期値（計画 M9）: 状態の成分ごとの式（LaTeX。空なら既定: 状態は 1、導関数は 0）。古い保存データには無い */
   ode?: { init: string[]; t0?: string }
+  /** 常微分方程式のポアンカレ断面（文書 4 の B6・D7）。無ければ描かない */
+  section?: OdeSection
   /** 常微分方程式の状態の成分の名前（計算の結果。保存しない） */
   odeStates?: string[]
   /** 常微分方程式の独立変数の名前（計算の結果。初期時刻の欄の見出し。保存しない） */
@@ -691,6 +693,8 @@ export interface PlotRequest {
   odeInit?: string[]
   /** 常微分方程式の初期時刻（計算エンジン用の式。空なら 0）と、前の保存データか（#131） */
   odeStart?: { src: string; legacy: boolean }
+  /** ポアンカレ断面（文書 4 の B6。計算エンジン用の式。無ければ描かない） */
+  section?: OdeSectionRequest
   /** 測地線の欄（計算エンジン用の式を改行でつないだもの。空の文字列なら描かない。計画 N3） */
   geodesic?: string
   /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0。無ければ長方形 z = u + iv） */
@@ -900,3 +904,22 @@ export type PlotTiming = {
   /** 返事を送った時刻（performance.timeOrigin + performance.now()。画面側で受け渡しの時間を出すのに使う） */
   sentAt: number
 }
+
+/**
+ * 常微分方程式のポアンカレ断面の設定（文書 4 の B6・D7）。式の欄は LaTeX。
+ * kind: 平面「座標 = 値」か、周期 T ごと（ストロボ）。coord: 状態の成分の名前（x, y, z, x' …。無ければ最後の成分）、value: 平面の値（空なら 0）、
+ * both: 両方の向きに横切った所（無ければ増える向きだけ）、period: 周期 T（空なら 2π）、skip: 初めの捨てる時間（空なら 0）、
+ * curves: 解曲線も一緒に描く（無ければ断面の印だけ）
+ */
+export type OdeSection = {
+  kind: 'plane' | 'period'
+  coord?: string
+  value?: string
+  both?: boolean
+  period?: string
+  skip?: string
+  curves?: boolean
+}
+
+/** 計算エンジンに渡すポアンカレ断面（式は計算エンジン用の文字列。kind は 1 = 平面、2 = 周期） */
+export type OdeSectionRequest = { kind: number; coord: string; value: string; both: boolean; period: string; skip: string; curves: boolean }
