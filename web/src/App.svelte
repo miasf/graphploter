@@ -15,7 +15,7 @@
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, snapToStep } from './lib/params'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
-  import { SAMPLE_GROUPS, type Sample, type SampleView } from './lib/samples'
+  import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleView } from './lib/samples'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
@@ -3426,9 +3426,13 @@
       if (toFlat && !flat) setFlat(true)
     }
     if (sample.flat !== undefined && sample.flat !== flat) setFlat(sample.flat)
+    // 写像の行を座標系に使う式（文書 4 の C2）は、その行の式の番号を覚えておく
+    const added = new Map<SampleItem, PlotItem>()
     for (const si of adding) {
       // 次元・回転を変える例は、全体の回転で描く（例の回転・再生は全体の回転に入れる）
-      pushItem(newItem(si.latex, { ...si.options, folder, ...(view ? { rotGroup: GLOBAL_GROUP } : {}), ...(coordSys !== undefined ? { coordSys } : {}) }))
+      const mapTo = si.mapRow === undefined ? undefined : added.get(sample.items[si.mapRow])?.id
+      pushItem(newItem(si.latex, { ...si.options, folder, ...(view ? { rotGroup: GLOBAL_GROUP } : {}), ...(coordSys !== undefined ? { coordSys } : {}), ...(mapTo !== undefined ? { mapCoord: mapTo } : {}) }))
+      added.set(si, items[items.length - 1])
       if (!view) schedule(items[items.length - 1], 0)
     }
     if (view) applyView(view)

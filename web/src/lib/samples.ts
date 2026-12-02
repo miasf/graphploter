@@ -9,6 +9,8 @@ export interface SampleItem {
   options?: Partial<PlotItem>
   /** パラメータの定義（a = 1 など）なら、その名前。同じ名前がすでにあれば追加しない */
   param?: string
+  /** 座標系に使う写像の行を、この例の何番目の式（0 から）にするか（文書 4 の C2） */
+  mapRow?: number
 }
 
 export interface Sample {
@@ -1401,6 +1403,65 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
         view: { dims: 3, half: 3 },
+      },
+    ],
+  },
+  {
+    title: '等角写像',
+    samples: [
+      {
+        label: 'z² — 方眼を 2 乗で移す（原点で角が 2 倍。移行 s を ▶ で動かす）',
+        flat: true,
+        view: { dims: 3, half: 5 },
+        items: [{ latex: 'z\\mapsto z^2', options: { color: '#2d70b3' } }],
+      },
+      {
+        label: 'eᶻ — 帯が円環になる（極の格子の log z と並べる）',
+        flat: true,
+        view: { dims: 3, half: 8 },
+        items: [
+          { latex: 'z\\mapsto e^z', options: { color: '#2d70b3', ranges: { re: ['-2', '2'], im: ['-3', '3'] } } },
+          { latex: 'z\\mapsto\\ln z', options: { color: '#c74440', conformal: { polar: true }, ranges: { r: ['0.2', '2'], theta: ['-3', '3'] } } },
+        ],
+      },
+      {
+        label: '1/z — 反転（極 z = 0 は白丸。像は無限遠）',
+        flat: true,
+        view: { dims: 3, half: 5 },
+        items: [{ latex: 'z\\mapsto\\frac{1}{z}', options: { color: '#6042a6', ranges: { re: ['-2', '2'], im: ['-2', '2'] } } }],
+      },
+      {
+        label: 'sin z — 帯が平面になる',
+        flat: true,
+        view: { dims: 3, half: 4 },
+        items: [{ latex: 'z\\mapsto\\sin z', options: { color: '#1a9ea0', ranges: { re: ['-1.5', '1.5'], im: ['-2', '2'] } } }],
+      },
+      {
+        label: '√z — 負の実軸で枝が切れて線が切れる（つなぐのは文書 1 のリーマン面）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: 'z\\mapsto\\sqrt{z}', options: { color: '#b5651d', ranges: { re: ['-2', '2'], im: ['-2', '2'] } } }],
+      },
+      {
+        label: '円板の自己同型 (z − a)/(1 − āz)（a を複素平面で動かす。単位円は単位円のまま）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'a=0.5', param: 'a', options: { slider: { min: -0.9, max: 0.9, complex: true, stack: false } } },
+          { latex: 'z\\mapsto\\frac{z-a}{1-\\overline{a}z}', options: { color: '#2d70b3', ranges: { re: ['-1', '1'], im: ['-1', '1'] } } },
+          { latex: 'x^2+y^2=1', options: { color: '#c74440' }, mapRow: 1 },
+        ],
+      },
+      {
+        label: 'ジューコフスキー変換 z + 1/z — 円が翼の形になる（円は点 1 を通る）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 4 },
+        items: [
+          { latex: 'z\\mapsto z+\\frac{1}{z}', options: { color: '#2d70b3', opacity: 0.35 } },
+          { latex: '\\left(x+0.08\\right)^2+\\left(y-0.08\\right)^2=1.08^2+0.08^2', options: { color: '#c74440', lineWidth: 4 }, mapRow: 0 },
+        ],
       },
     ],
   },

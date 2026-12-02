@@ -355,3 +355,28 @@ fn conformal_coordinate_map_rejects_other_letters() {
     let bad = std::panic::catch_unwind(|| mapped("@conformal (x^(2))", "y=x", 2.0).len());
     assert!(bad.is_err());
 }
+
+/// サンプル（群「等角写像」）の写像の行が、エラー無く描ける（文書 4 の C3）
+#[test]
+fn sample_rows_plot_without_error() {
+    graph_core::definitions("");
+    graph_core::coord_system("", "");
+    for src in [
+        "@conformal(z^(2))",
+        "@conformal(e^(z))",
+        "@conformal(ln(z))",
+        "@conformal(((1)/(z)))",
+        "@conformal(sin(z))",
+        "@conformal(sqrt(z))",
+        "@conformal(((z-0.5+0.25i))/((1-conj(0.5-0.25i) z)))",
+        "@conformal(z+((1)/(z)))",
+    ] {
+        let mut r = graph_core::plot(
+            src, &[-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], 60, 120, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+            &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+        )
+        .ok()
+        .unwrap_or_else(|| panic!("{src} が描けない"));
+        assert!(!r.take_positions().is_empty(), "{src}: 線が無い");
+    }
+}
