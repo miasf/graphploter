@@ -1465,4 +1465,113 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       },
     ],
   },
+  {
+    title: 'フーリエ',
+    samples: [
+      {
+        label: '矩形波 — 跳びの近くの約 9 % の行き過ぎ（ギブズ現象）は、N を増やしても消えない',
+        flat: true,
+        openFolder: true,
+        play: 'N',
+        view: { dims: 3, half: 4, xy: [-7, 7, -1.6, 1.6] },
+        items: [
+          { latex: 'N=1', param: 'N', options: { slider: { min: 1, max: 60, complex: false, stack: false, stepExpr: '1', step: 1 } } },
+          { latex: 'y=\\operatorname{sign}\\left(\\sin x\\right)', options: { color: '#9a9aa2', lineWidth: 2 } },
+          { latex: '\\operatorname{fourier}\\left(\\operatorname{sign}\\left(\\sin x\\right),N\\right)', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'のこぎり波 x（周期 2π）— 係数 bₖ = 2(−1)ᵏ⁺¹/k',
+        flat: true,
+        openFolder: true,
+        play: 'N',
+        view: { dims: 3, half: 4, xy: [-10, 10, -4, 4] },
+        items: [
+          { latex: 'N=1', param: 'N', options: { slider: { min: 1, max: 60, complex: false, stack: false, stepExpr: '1', step: 1 } } },
+          { latex: 'y=x-2\\pi\\left\\lfloor\\frac{x+\\pi}{2\\pi}\\right\\rfloor', options: { color: '#9a9aa2', lineWidth: 2 } },
+          { latex: '\\operatorname{fourier}\\left(x,N\\right)', options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: '三角波 |x| — 角があるだけなので、係数は 1/k² で減って速く近づく',
+        flat: true,
+        openFolder: true,
+        play: 'N',
+        view: { dims: 3, half: 4, xy: [-10, 10, -1, 4] },
+        items: [
+          { latex: 'N=1', param: 'N', options: { slider: { min: 1, max: 30, complex: false, stack: false, stepExpr: '1', step: 1 } } },
+          { latex: 'y=\\left|x-2\\pi\\left\\lfloor\\frac{x+\\pi}{2\\pi}\\right\\rfloor\\right|', options: { color: '#9a9aa2', lineWidth: 2 } },
+          { latex: '\\operatorname{fourier}\\left(\\left|x\\right|,N\\right)', options: { color: '#388c46' } },
+        ],
+      },
+      {
+        label: '周期 P を変える — fourier(f, N, P) は [−P/2, P/2) をくり返す（ここでは x²、P = 4）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 4, xy: [-6, 6, -1, 5] },
+        items: [
+          { latex: 'N=3', param: 'N', options: { slider: { min: 0, max: 30, complex: false, stack: false, stepExpr: '1', step: 1 } } },
+          { latex: '\\operatorname{fourier}\\left(x^2,N,4\\right)', options: { color: '#6042a6' } },
+        ],
+      },
+      {
+        label: '周転円 — 円 e^{it} と高調波 0.3e^{−4it}（τ を ▶ で動かすと、円が回りながら曲線をなぞる）',
+        flat: true,
+        openFolder: true,
+        play: 'tau',
+        view: { dims: 3, half: 2 },
+        items: [
+          { latex: '\\tau=0', param: 'tau', options: { slider: { min: 0, max: 6.2832, complex: false, stack: false } } },
+          { latex: '\\operatorname{epicycles}\\left(e^{it}+0.3e^{-4it},2,\\tau\\right)', options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: '周転円 — 星形の折れ線（点のリスト。N で円の数を変える）',
+        flat: true,
+        openFolder: true,
+        play: 'tau',
+        view: { dims: 3, half: 1.6 },
+        items: [
+          { latex: 'N=20', param: 'N', options: { slider: { min: 1, max: 100, complex: false, stack: false, stepExpr: '1', step: 1 } } },
+          { latex: '\\tau=0', param: 'tau', options: { slider: { min: 0, max: 6.2832, complex: false, stack: false } } },
+          {
+            latex:
+              '\\operatorname{epicycles}\\left(\\left[\\left(0,1\\right),\\left(0.225,0.309\\right),\\left(0.951,0.309\\right),\\left(0.363,-0.118\\right),\\left(0.588,-0.809\\right),\\left(0,-0.382\\right),\\left(-0.588,-0.809\\right),\\left(-0.363,-0.118\\right),\\left(-0.951,0.309\\right),\\left(-0.225,0.309\\right)\\right],N,\\tau\\right)',
+            options: { color: '#c74440' },
+          },
+        ],
+      },
+      {
+        label: '周転円 — ハートの曲線 (16 sin³t, 13 cos t − 5 cos 2t − 2 cos 3t − cos 4t)',
+        flat: true,
+        openFolder: true,
+        play: 'tau',
+        view: { dims: 3, half: 20 },
+        items: [
+          { latex: 'N=8', param: 'N', options: { slider: { min: 1, max: 20, complex: false, stack: false, stepExpr: '1', step: 1 } } },
+          { latex: '\\tau=0', param: 'tau', options: { slider: { min: 0, max: 6.2832, complex: false, stack: false } } },
+          {
+            latex: '\\operatorname{epicycles}\\left(\\left(16\\sin^3t,13\\cos t-5\\cos2t-2\\cos3t-\\cos4t\\right),N,\\tau\\right)',
+            options: { color: '#c74440' },
+          },
+        ],
+      },
+      {
+        label: '周転円 — 手で描いた線（点のリスト P_1。⚙ の「✎ なぞって描く」で自分の線に描き直せる）',
+        flat: true,
+        openFolder: true,
+        play: 'tau',
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'N=30', param: 'N', options: { slider: { min: 1, max: 120, complex: false, stack: false, stepExpr: '1', step: 1 } } },
+          { latex: '\\tau=0', param: 'tau', options: { slider: { min: 0, max: 6.2832, complex: false, stack: false } } },
+          {
+            latex:
+              'P_1=\\left[\\left(-2,0\\right),\\left(-1.4,0.9\\right),\\left(-0.3,1.2\\right),\\left(0.8,0.7\\right),\\left(1.6,0\\right),\\left(2.3,0.8\\right),\\left(2.3,-0.8\\right),\\left(1.6,0\\right),\\left(0.8,-0.7\\right),\\left(-0.3,-1.2\\right),\\left(-1.4,-0.9\\right)\\right]',
+          },
+          { latex: '\\operatorname{epicycles}\\left(P_1,N,\\tau\\right)', options: { color: '#1a9ea0' } },
+        ],
+      },
+    ],
+  },
 ]

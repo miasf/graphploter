@@ -335,6 +335,8 @@ pub enum Plot {
     Weierstrass(Box<crate::weierstrass::Weierstrass>),
     /// 等角写像の行 `z ↦ f(z)`（文書 4 の C0）。方眼の線の元の位置と移した先を返し、画面が移行の値で混ぜる
     Conformal(Box<crate::conformal::Conformal>),
+    /// 周転円 `@epicycles(γ, N, τ)`（文書 4 の E1）。`curve` は $t \in [0, \tau]$ の曲線、`extra` は全体の曲線・円・腕・ペン先（NaN で区切る。薄い色で描く）
+    Epicycles { curve: Vec<f32>, extra: Vec<f32>, label: String },
     /// 複素平面の図形（[`complex_plane`]）。中身は媒介変数表示 (Re f, Im f, 縦の値) で、`label` は画面に出す説明
     ComplexPlane { inner: Box<Plot>, label: String },
     /// 連立方程式・不等式（[`system`]）: 等式 F_i = 0 と不等式 G_j ≤ 0 を全部満たす所。
@@ -422,6 +424,7 @@ impl Plot {
             Plot::ComplexPlane { label, .. } => label.clone(),
             Plot::Weierstrass(w) if w.label.is_empty() => "極小曲面（ワイエルシュトラス・エンネパー）".into(),
             Plot::Weierstrass(w) => format!("極小曲面（ワイエルシュトラス・エンネパー、{}）", w.label),
+            Plot::Epicycles { label, .. } => label.clone(),
             Plot::Conformal(c) => {
                 let grid = if c.polar { "極の格子" } else { "格子" };
                 format!("等角写像 w = {}（{grid} {} + {} 本）", c.label, c.lines + 1, c.lines + 1)
@@ -489,7 +492,7 @@ impl Plot {
                 }
                 return out;
             }
-            Plot::Arrows { .. } | Plot::Points { .. } => return Vec::new(),
+            Plot::Arrows { .. } | Plot::Points { .. } | Plot::Epicycles { .. } => return Vec::new(),
             Plot::ComplexPlane { inner, .. } => return inner.used_params(),
             Plot::SetImage(image) => return image.used_params(),
             Plot::System { base, eqs, cuts, .. } => {
@@ -699,6 +702,12 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(p) = perp_line(source, params, space)? {
         return Ok(p);
     }
+    // フーリエ級数の部分和で始まる、= の無い行（文書 4 の E0）: 1 変数の関数のグラフ y = S_N(x) として描く
+    // （= の無い x の式は、2D 表示では z = f(x, y) の塗り分けになるため）
+    if source.trim_start().starts_with("@fourier") && !source.contains('=') {
+        let shown = space.shown();
+        return compile_with(&format!("{} = {source}", shown[1]), params, space);
+    }
     if source.trim_start().starts_with("@cobweb") {
         return cobweb_line(source, params);
     }
@@ -710,6 +719,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
             "@apollonius" => return apollonius_line(source, params),
             "@weierstrass" => return weierstrass_line(source, params, space),
             "@conformal" => return conformal_line(source, params),
+            "@epicycles" => return epicycles_line(source, params),
             "@surface" => return surface_line(source),
             _ => {}
         }
@@ -2139,6 +2149,109 @@ fn apollonius_line(source: &str, params: &Params) -> Result<Plot, String> {
     let (circles, _) = crate::apollonius::gasket(k[0], k[1], k[2], n as usize, 1e-4 * outer)?;
     crate::expand::set_kind(format!("アポロニウスのガスケット（深さ {n}・円 {} 個）", circles.len()));
     Ok(Plot::Points { points: crate::apollonius::outline(&circles), line: true, sequence: None })
+}
+
+thread_local! {
+    /// 周転円を半径の大きい順に並べるか（[`crate::epicycles_style`]。次の `plot` の 1 回だけ。既定は大きい順）
+    static EPICYCLES_BY_SIZE: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// 周転円の並べ方（`true`: $c_0$ の後は半径の大きい順、`false`: $k = 1, -1, 2, -2, \dots$ の順。文書 4 の D14）
+pub fn set_epicycles_order(by_size: bool) {
+    EPICYCLES_BY_SIZE.with(|c| c.set(by_size));
+}
+
+/// 周転円 `@epicycles(γ, N, τ)`（文書 4 の E1）。$\gamma$ は $t$ の複素数の式・組 $(x(t), y(t))$・点のリスト（閉じた折れ線）のどれか。
+/// 係数は $t_j = 2\pi j/M$（$M = 1024$）の標本の FFT
+fn epicycles_line(source: &str, params: &Params) -> Result<Plot, String> {
+    let by_size = EPICYCLES_BY_SIZE.with(|c| c.replace(true));
+    let usage = "周転円は epicycles(γ, N, τ)（γ は t の閉じた曲線か点のリスト、N は円の数、τ は今の時刻）の形で書いてください";
+    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(usage.into()) };
+    let [gamma, n, tau] = args.as_slice() else { return Err(usage.into()) };
+    if op != "epicycles" {
+        return Err(usage.into());
+    }
+    let number = |e: &Expr, what: &str| -> Result<f64, String> {
+        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("{what}は、数とパラメータだけで書いてください"))?;
+        crate::expand::note_params(p.used_params());
+        let mut o = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut o);
+        if o[0].im.abs() > 1e-12 || !o[0].re.is_finite() {
+            return Err(format!("{what}は実数にしてください"));
+        }
+        Ok(o[0].re)
+    };
+    let n = number(n, "周転円の数 N")?;
+    if (n - n.round()).abs() > 1e-9 || !(1.0..=crate::fourier::MAX_TERMS as f64).contains(&n.round()) {
+        return Err(format!("周転円の数 N は 1〜{} の整数にしてください", crate::fourier::MAX_TERMS));
+    }
+    let tau = number(tau, "周転円の時刻 τ")?;
+    let m = crate::fourier::EPICYCLE_SAMPLES;
+    let samples = epicycle_samples(&crate::expand::expand(gamma, params)?, params, m)?;
+    let e = crate::fourier::epicycles(&samples, n.round() as usize, by_size);
+    let error = crate::fourier::max_error(&e, &samples);
+    crate::expand::add_note(&crate::fourier::epicycles_note(&e, m, error));
+    let full = e.resolution();
+    let tau_c = tau.clamp(0.0, 2.0 * std::f64::consts::PI);
+    let part = ((full as f64 * tau_c / (2.0 * std::f64::consts::PI)).ceil() as usize).max(1);
+    let curve = crate::fourier::trace(&e, 0.0, tau_c, part);
+    // 薄い色の全体の曲線は、まだ描いていない t ∈ [τ, 2π] だけ（[0, τ] は本体の線。重ねると本体が薄い色に隠れる）
+    let rest = ((full as f64 * (1.0 - tau_c / (2.0 * std::f64::consts::PI))).ceil() as usize).max(1);
+    let mut extra = crate::fourier::trace(&e, tau_c, 2.0 * std::f64::consts::PI, rest);
+    extra.extend([f32::NAN; 3]);
+    let (lines, pen) = crate::fourier::arms(&e, tau);
+    extra.extend(lines);
+    extra.extend([pen[0] as f32, pen[1] as f32, 0.0, f32::NAN, f32::NAN, f32::NAN]);
+    let order = if by_size { "半径の大きい順" } else { "k の順" };
+    Ok(Plot::Epicycles { curve, extra, label: format!("周転円（{} 個・{order}）", e.circles()) })
+}
+
+/// 周転円の $\gamma$ を $t_j = 2\pi j/m$ の複素数の標本にする
+fn epicycle_samples(gamma: &Expr, params: &Params, m: usize) -> Result<Vec<C>, String> {
+    let ts: Vec<f64> = (0..m).map(|j| 2.0 * std::f64::consts::PI * j as f64 / m as f64).collect();
+    let run = |e: &Expr| -> Result<Vec<C>, String> {
+        let p = Program::compile_with(e, &["t"], params).map_err(|e| format!("周転円の曲線は t の式で書いてください（{e}）"))?;
+        crate::expand::note_params(p.used_params());
+        let mut o = vec![C::new(0.0, 0.0); m];
+        p.eval_batch(&[&ts], &mut o);
+        Ok(o)
+    };
+    let point = |e: &Expr| -> Result<[f64; 2], String> {
+        let Expr::Tuple(xy) = e else { return Err("周転円の点のリストは [(x₁, y₁), (x₂, y₂), …] の形で書いてください".into()) };
+        let [x, y] = xy.as_slice() else { return Err("周転円の点は 2 次元 (x, y) にしてください".into()) };
+        let mut v = [0.0; 2];
+        for (k, c) in [x, y].into_iter().enumerate() {
+            let p = Program::compile_with(c, &[], params).map_err(|_| "周転円の点の座標は、数とパラメータだけで書いてください".to_string())?;
+            crate::expand::note_params(p.used_params());
+            let mut o = [C::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut o);
+            if o[0].im.abs() > 1e-12 || !o[0].re.is_finite() {
+                return Err("周転円の点の座標は実数にしてください".into());
+            }
+            v[k] = o[0].re;
+        }
+        Ok(v)
+    };
+    let samples = match gamma {
+        Expr::List(items) => {
+            let pts = items.iter().map(point).collect::<Result<Vec<_>, _>>()?;
+            crate::fourier::resample_polygon(&pts, m)?
+        }
+        Expr::Tuple(xy) => {
+            let [x, y] = xy.as_slice() else { return Err("周転円の曲線の組は 2 次元 (x(t), y(t)) にしてください".into()) };
+            let (xs, ys) = (run(x)?, run(y)?);
+            if xs.iter().chain(&ys).any(|c| c.im.abs() > 1e-9 * c.re.abs().max(1.0)) {
+                return Err("周転円の曲線の組 (x(t), y(t)) の成分は実数にしてください".into());
+            }
+            xs.iter().zip(&ys).map(|(x, y)| C::new(x.re, y.re)).collect()
+        }
+        e => run(e)?,
+    };
+    if samples.iter().any(|c| !(c.re.is_finite() && c.im.is_finite())) {
+        return Err("周転円の曲線に、値の無い時刻（0 ≤ t < 2π の中）があります".into());
+    }
+    Ok(samples)
 }
 
 thread_local! {

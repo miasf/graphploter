@@ -43,6 +43,7 @@
   } from './lib/types'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
+  import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import type { MotionMode } from './lib/motionQuality'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -577,6 +578,7 @@
       curvature: it.curvature,
       topology: it.topology || undefined,
       weierstrassPolar: it.weierstrassPolar || undefined,
+      epicyclesByK: it.epicyclesByK || undefined,
       conformal: it.conformal && Object.values(it.conformal).some((v) => v !== undefined) ? it.conformal : undefined,
       geodesic: it.geodesic,
       render: it.render && it.render !== 'auto' ? it.render : undefined,
@@ -1040,7 +1042,12 @@
   /** 計算エンジン用の式の、集合の定義 `S = {…}`・`S = A ∪ B`（右辺に集合の記号がある） */
   const SET_DEF_HEAD = /^\s*([A-Za-z]\d*|\{\w+\})\s*=.*[⦃∪∩∖△ᶜ∁]/
 
+  /** 計算エンジン用の式の、点のリストの定義 `P_1=[(1,1),…]`（周転円の γ に名前で使う。文書 4 の E2）。名前の _ は計算エンジンでは消える（P_1 → P1） */
+  const POINT_LIST_HEAD = /^\s*([A-Za-z])_?(\d*)\s*=\s*\[\s*\(/
+
   function sourceDefinitionName(source: string): string | null {
+    const list = POINT_LIST_HEAD.exec(source)
+    if (list) return list[1] + list[2]
     return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD))?.[1] ?? sequenceDefinitionName(source)
   }
 
@@ -1312,6 +1319,7 @@
       geodesicFor(item),
       item.weierstrassPolar ?? false,
       item.conformal ? { polar: item.conformal.polar ?? false, lines: item.conformal.lines ?? 16 } : null,
+      item.epicyclesByK ?? false,
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -2352,6 +2360,55 @@
   /** 極小曲面の格子（長方形・極）を変えたとき（文書 4 の J0） */
   function setWeierstrassPolar(item: PlotItem, on: boolean) {
     item.weierstrassPolar = on || undefined
+    schedule(item, 0)
+  }
+
+  /** なぞって描いている周転円の行（文書 4 の E2。描いていなければ null） */
+  let drawingFor = $state<number | null>(null)
+
+  /**
+   * 周転円の行の「✎ なぞって描く」（文書 4 の E2）。押すと 2D 表示が描く状態になり、指を離すと、なぞった点を
+   * 間引いて（表示範囲の 2 × 10⁻³ 倍・256 点まで）点のリストの定義の行 P_k を足し、周転円の行の γ をその名前にする
+   */
+  function toggleFreehand(item: PlotItem) {
+    if (!viewer) return
+    if (drawingFor !== null) {
+      const same = drawingFor === item.id
+      viewer.stopFreehand()
+      drawingFor = null
+      if (same) return
+    }
+    const ok = viewer.startFreehand((raw) => {
+      drawingFor = null
+      if (!items.includes(item)) return
+      const span = Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin)
+      const pts = simplifyFreehand(raw, 2e-3 * span, 256)
+      if (pts.length < 3) return // 線になっていない（押しただけ）
+      const taken = items.map((it) => /^\s*P_\{?(\d+)\}?\s*=/.exec(it.latex)).filter((m) => m !== null).map((m) => `P_${m![1]}`)
+      const name = freeListName(taken)
+      const replaced = replaceEpicycleCurve(item.latex, name)
+      if (replaced === null) return
+      const k = items.indexOf(item)
+      const def = newItem(`${name}=${pointsToLatex(pts, digitsFor(span))}`, { folder: item.folder })
+      items.splice(k, 0, def)
+      item.latex = replaced
+      schedule(def, 0)
+      schedule(item, 0)
+    })
+    if (ok) drawingFor = item.id
+  }
+
+  // 2D 表示をやめたら、なぞって描く状態も終える
+  $effect(() => {
+    if (!flat && drawingFor !== null) {
+      viewer?.stopFreehand()
+      drawingFor = null
+    }
+  })
+
+  /** 周転円の並べ方（半径の大きい順・k の順）を変えたとき（文書 4 の E1・D14） */
+  function setEpicyclesByK(item: PlotItem, on: boolean) {
+    item.epicyclesByK = on || undefined
     schedule(item, 0)
   }
 
@@ -3461,7 +3518,9 @@
     if (one) return one
     // 名前に使える文字（\alpha=1・\hat{x}=1。計画 M13）
     try {
-      return /^\s*\{(\w+)\}\s*=/.exec(latexToText(latex))?.[1]
+      // 座標の名前にも使うギリシャ文字（θ・τ など）は {} で囲まれずに 1 つの名前になる（周転円の τ。文書 4 の E3）
+      const text = latexToText(latex)
+      return /^\s*\{(\w+)\}\s*=/.exec(text)?.[1] ?? /^\s*(theta|phi|rho|sigma|tau|mu|nu)\s*=/.exec(text)?.[1]
     } catch {
       return undefined
     }
@@ -3742,6 +3801,9 @@
             onCurvature={(mode) => setCurvature(item, mode)}
             onTopology={(on) => setTopology(item, on)}
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
+            onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
+            onFreehand={() => toggleFreehand(item)}
+            drawing={drawingFor === item.id}
             onConformalGrid={(patch) => setConformalGrid(item, patch)}
             onConformalMorph={(s) => setConformalMorph(item, s)}
             onPlayConformal={() => togglePlayConformal(item)}

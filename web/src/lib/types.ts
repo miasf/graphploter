@@ -327,6 +327,8 @@ export interface PlotItem extends PlotStyle {
   curvatureAvailable?: boolean
   /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0・D10。無ければ長方形 z = u + iv） */
   weierstrassPolar?: boolean
+  /** 周転円 epicycles(γ, N, τ) を k = 1, −1, 2, −2, … の順に並べるか（文書 4 の E1・D14。無ければ半径の大きい順） */
+  epicyclesByK?: boolean
   /**
    * 写像の行 z ↦ f(z) の設定（文書 4 の C0・D2・D3）。polar: 極の格子 z = r e^{iθ}（無ければ長方形）、
    * lines: 範囲を何等分するか（無ければ 16）、morph: 移行 s（0〜1。無ければ 1）
@@ -693,6 +695,8 @@ export interface PlotRequest {
   geodesic?: string
   /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0。無ければ長方形 z = u + iv） */
   weierstrassPolar?: boolean
+  /** 周転円を k の順に並べるか（文書 4 の E1。無ければ半径の大きい順） */
+  epicyclesByK?: boolean
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /**

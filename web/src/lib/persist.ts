@@ -48,6 +48,8 @@ export interface SavedItem {
   topology?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean
+  /** 周転円を k の順に並べるか（文書 4 の E1。古い保存データには無い。無ければ半径の大きい順） */
+  epicyclesByK?: boolean
   /** 写像の行 z ↦ f(z) の格子と移行（文書 4 の C0。古い保存データには無い。無ければ長方形・16 等分・s = 1） */
   conformal?: { polar?: boolean; lines?: number; morph?: number }
   /** 曲面の上の測地線の欄（LaTeX。古い保存データには無い。無ければ描かない） */

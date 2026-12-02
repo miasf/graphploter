@@ -60,7 +60,8 @@ export function engineNameOf(cmd: string, arg?: string): string | null {
 /** 計算エンジンの名前の LaTeX（`alpha` → `\alpha`、`hat_x` → `\hat{x}`、`cal_A` → `\mathcal{A}`）。表に無ければ null */
 export function nameLatex(name: string): string | null {
   if (name === 'delta') return '\\delta'
-  if (name in GREEK_LOWER || name in GREEK_UPPER || name in LETTERLIKE) return `\\${name}`
+  // 座標の名前にも使うギリシャ文字（θ・τ など。スライダーの τ の行を `tau = 1` と書き戻さない）
+  if (name in GREEK_LOWER || name in GREEK_UPPER || name in LETTERLIKE || Object.hasOwn(COORD_GREEK, name)) return `\\${name}`
   const m = /^([a-z]+)_(\\?[A-Za-z]+)$/.exec(name)
   if (!m) return null
   // ベクトルの名前（\vec{F}・\mathbf{F}・\mathbb{F} はどれもこの名前）
