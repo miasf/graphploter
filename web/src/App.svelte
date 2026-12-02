@@ -577,6 +577,7 @@
       curvature: it.curvature,
       topology: it.topology || undefined,
       weierstrassPolar: it.weierstrassPolar || undefined,
+      conformal: it.conformal && Object.values(it.conformal).some((v) => v !== undefined) ? it.conformal : undefined,
       geodesic: it.geodesic,
       render: it.render && it.render !== 'auto' ? it.render : undefined,
       ranges: it.ranges,
@@ -1304,6 +1305,7 @@
       { src: (item.ode?.t0 ?? '').trim() === '' ? '' : latexToText(item.ode?.t0 ?? ''), legacy: item.odeLegacy ?? false },
       geodesicFor(item),
       item.weierstrassPolar ?? false,
+      item.conformal ? { polar: item.conformal.polar ?? false, lines: item.conformal.lines ?? 16 } : null,
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -1399,7 +1401,12 @@
     // 初めて使う媒介変数（t₁ など）の範囲の入力欄を用意する（計算エンジン側も 0〜2π を使っている）
     // 範囲で重ねるパラメータは、スライダーの範囲を使うので入力欄を作らない
     const stacked = currentStacks()
-    for (const n of item.params) if (!(n in item.ranges) && !(n in stacked)) item.ranges[n] = ['0', '2\\pi']
+    // 写像の行（文書 4 の C0）の範囲の既定は、計算エンジンと同じ Re z・Im z ∈ [−2, 2]、r ∈ [0, 2]・θ ∈ [−π, π]
+    const conformalRange: Record<string, [string, string]> = { re: ['-2', '2'], im: ['-2', '2'], r: ['0', '2'], theta: ['-\\pi', '\\pi'] }
+    const isConformal = res.kind.startsWith('等角写像')
+    for (const n of item.params) {
+      if (!(n in item.ranges) && !(n in stacked)) item.ranges[n] = isConformal && n in conformalRange ? [...conformalRange[n]] : ['0', '2\\pi']
+    }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
     if (!res.mesh.transformOnly) {
@@ -1420,7 +1427,7 @@
     if (item.hidden && usesHiddenRanges(item.hidden.mode) && ensureHiddenRanges(item)) schedule(item, 0)
     const s0 = performance.now()
     // 回す前の形で作った陰関数で、回転だけが変わった: 形はそのままで、3D オブジェクトの向きだけを変える
-    viewer.setMorph(item.id, coordOf(item)?.morph ?? (item.autoCoord ? 1 : 0))
+    viewer.setMorph(item.id, coordOf(item)?.morph ?? (item.autoCoord ? 1 : isConformal ? conformalMorph(item) : 0))
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
@@ -2334,6 +2341,57 @@
   function setWeierstrassPolar(item: PlotItem, on: boolean) {
     item.weierstrassPolar = on || undefined
     schedule(item, 0)
+  }
+
+  /** 写像の行の移行 s（文書 4 の C0・D3。無ければ 1） */
+  function conformalMorph(item: PlotItem): number {
+    return Math.min(1, Math.max(0, item.conformal?.morph ?? 1))
+  }
+
+  /** 写像の行の格子（極・本数）を変えたとき（計算し直す） */
+  function setConformalGrid(item: PlotItem, patch: { polar?: boolean; lines?: number }) {
+    item.conformal = { ...item.conformal, ...patch }
+    if (patch.polar !== undefined && !patch.polar) item.conformal.polar = undefined
+    schedule(item, 0)
+  }
+
+  /** 写像の行の移行 s を変える（位置を混ぜ直すだけ。計算し直さない） */
+  function setConformalMorph(item: PlotItem, s: number) {
+    const v = Math.min(1, Math.max(0, s))
+    item.conformal = { ...item.conformal, morph: v >= 1 ? undefined : v }
+    viewer?.setMorph(item.id, v)
+  }
+
+  /** 移行を再生している写像の行 */
+  let playingConformal = $state<number[]>([])
+
+  /** 写像の行の移行の再生（1 まで動かして止まる。1 にいるときは 0 から。座標系の移行の再生と同じ速さ） */
+  function togglePlayConformal(item: PlotItem) {
+    if (playingConformal.includes(item.id)) {
+      playingConformal = playingConformal.filter((x) => x !== item.id)
+      return
+    }
+    if (conformalMorph(item) >= 1) setConformalMorph(item, 0)
+    playingConformal = [...playingConformal, item.id]
+    if (playingConformal.length > 1) return
+    let last = performance.now()
+    const frame = (now: number) => {
+      if (playingConformal.length === 0) return
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      for (const id of playingConformal) {
+        const it = items.find((x) => x.id === id)
+        if (!it) {
+          playingConformal = playingConformal.filter((x) => x !== id)
+          continue
+        }
+        const v = Math.min(1, conformalMorph(it) + dt / PARAM_PLAY_SECONDS)
+        setConformalMorph(it, v)
+        if (v >= 1) playingConformal = playingConformal.filter((x) => x !== id)
+      }
+      if (playingConformal.length > 0) requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
   }
 
   /** 位相を調べる・やめるとき（文書 1 の U0。計算エンジンが測るので、計算し直す） */
@@ -3587,6 +3645,10 @@
             onCurvature={(mode) => setCurvature(item, mode)}
             onTopology={(on) => setTopology(item, on)}
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
+            onConformalGrid={(patch) => setConformalGrid(item, patch)}
+            onConformalMorph={(s) => setConformalMorph(item, s)}
+            onPlayConformal={() => togglePlayConformal(item)}
+            playingConformal={playingConformal.includes(item.id)}
             onGeodesic={(g) => setGeodesic(item, g)}
             onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
           onLineWidth={(w) => setLineWidth(item, w)}

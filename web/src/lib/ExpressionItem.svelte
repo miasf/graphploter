@@ -95,6 +95,14 @@
     onTopology?: (on: boolean) => void
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
     onWeierstrassPolar?: (on: boolean) => void
+    /** 写像の行の格子（極・本数）を変えたとき（文書 4 の C0） */
+    onConformalGrid?: (patch: { polar?: boolean; lines?: number }) => void
+    /** 写像の行の移行 s を変えたとき（計算し直さない） */
+    onConformalMorph?: (s: number) => void
+    /** 写像の行の移行の再生・停止 */
+    onPlayConformal?: () => void
+    /** 写像の行の移行を再生中か */
+    playingConformal?: boolean
     /** 次元を n にする（「次元を 5 にする」ボタン・成分を足したとき） */
     onSetDims: (n: number) => void
     onLineWidth: (width: number) => void
@@ -206,6 +214,10 @@
     onGeodesic,
     onTopology,
     onWeierstrassPolar,
+    onConformalGrid,
+    onConformalMorph,
+    onPlayConformal,
+    playingConformal = false,
     onSetDims,
     onLineWidth,
     onRange,
@@ -453,9 +465,13 @@
   })
   /** 媒介変数が3つ以上の図形を、辺だけで描いている（線として描く） */
   const isEdges = $derived(item.params.length >= 3 && (item.edges ?? false))
-  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges)
+  /** 写像の行 z ↦ f(z)（文書 4 の C0）。範囲の欄は 2 つあるが、描くのは方眼の線 */
+  const isConformal = $derived(/^等角写像/.test(item.kind ?? ''))
+  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal)
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
-  const isSurface = $derived(item.params.length >= 2 && !isEdges)
+  const isSurface = $derived(item.params.length >= 2 && !isEdges && !isConformal)
+  /** 範囲の欄の名前（写像の行の長方形の格子は Re z・Im z） */
+  const rangeName = (name: string) => (isConformal && name === 're' ? 'Re z' : isConformal && name === 'im' ? 'Im z' : prettyName(name))
   /** 媒介変数が4つ以上の図形（媒介変数を2つずつ動かした面の集まり） */
   const isSheets = $derived(item.params.length >= 4)
   /** 媒介変数ごとの格子線の分割数の設定の名前（立体なら3つ目は w。面の集まりは、どの面も同じ分割にする） */
@@ -563,7 +579,7 @@
   /** 複素平面の図形の縦の軸（媒介変数は曲線のときだけ） */
   const LIFT_MODES = $derived<{ mode: ComplexMode; label: string }[]>([
     { mode: 'off', label: '0（平面の上）' },
-    ...(isCurve && !isComplexPoint ? [{ mode: 'param' as const, label: `媒介変数 ${prettyName(item.params[0] ?? 't')}` }] : []),
+    ...(isCurve && !isComplexPoint && !isConformal ? [{ mode: 'param' as const, label: `媒介変数 ${prettyName(item.params[0] ?? 't')}` }] : []),
     { mode: 'abs', label: '|f|' },
     { mode: 'arg', label: 'arg f' },
     { mode: 're', label: 'Re f' },
@@ -1123,7 +1139,7 @@
           label="{name} の最小値"
           onInput={(v) => onRange(name, 0, v)}
         />
-        <span>≤ {prettyName(name)} ≤</span>
+        <span>≤ {rangeName(name)} ≤</span>
         <MathInput
           small
           value={item.ranges[name][1]}
@@ -1132,6 +1148,29 @@
         />
       </div>
     {/each}
+    {#if isConformal && onConformalMorph}
+      <!-- 写像の行の移行 s（文書 4 の C0・D3）: (1 − s) z + s f(z)。動かしても計算し直さない -->
+      <div class="integral-sweep">
+        <span class="sweep-name" title="0 で元の方眼、1 で写像で移した網">移行 s</span>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.005"
+          value={item.conformal?.morph ?? 1}
+          aria-label="写像の移行 s（0 で元の方眼、1 で移した網）"
+          oninput={(e) => onConformalMorph(e.currentTarget.valueAsNumber)}
+        />
+        <span class="sweep-pct">{(item.conformal?.morph ?? 1).toFixed(2)}</span>
+        <button
+          class="sweep-play"
+          class:on={playingConformal}
+          onclick={() => onPlayConformal?.()}
+          aria-label={playingConformal ? '止める' : '移行を再生する'}
+          title={playingConformal ? '止める' : '0 から 1 まで動かす'}>{playingConformal ? '❚❚' : '▶'}</button
+        >
+      </div>
+    {/if}
     {#if item.odeStates && onOdeInit}
       <!-- 常微分方程式の初期時刻（#131）。空欄は 0。表示範囲を動かしても変わらない -->
       {#if onOdeStart}
@@ -1422,6 +1461,32 @@
               <input type="checkbox" checked={item.weierstrassPolar ?? false} onchange={(e) => onWeierstrassPolar(e.currentTarget.checked)} />
               極の格子 z = u·e^(iv)（u は半径・v は角度。カテノイド・ヘリコイドのように原点に極があるとき）
             </label>
+          {/if}
+          {#if onConformalGrid && isConformal}
+            <label class="check">
+              <input type="checkbox" checked={item.conformal?.polar ?? false} onchange={(e) => onConformalGrid({ polar: e.currentTarget.checked })} />
+              極の格子 z = r·e^(iθ)（円と半直線。log z・z^n のように原点のまわりを見るとき）
+            </label>
+            <label class="check">
+              線の本数
+              <input
+                type="number"
+                min="1"
+                max="64"
+                step="1"
+                value={item.conformal?.lines ?? 16}
+                aria-label="写像の格子の、範囲を何等分するか"
+                onchange={(e) => {
+                  const n = Math.round(e.currentTarget.valueAsNumber)
+                  if (Number.isFinite(n)) onConformalGrid({ lines: Math.min(64, Math.max(1, n)) })
+                }}
+              />
+              等分（族ごとに 1 本多く引きます）
+            </label>
+            <p class="hint">
+              f が正則なら、方眼の直角は移した後も直角のまま（等角）。f′ = 0 の点と極・枝の切れ目では崩れ、線はそこで切れます。
+              2 つの族は、Im z（θ）一定の線を式の色、Re z（r）一定の線を薄い色で描きます
+            </p>
           {/if}
           {#if onTopology && !flatView && (item.topologyAvailable || item.topology)}
             <label class="check">

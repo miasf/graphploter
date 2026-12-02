@@ -3503,6 +3503,12 @@ function convertLatex(latex: string): string {
   // 写像の書き方 f\colon x\mapsto x^2 は、関数の定義 f(x)=x^2 と同じ
   const map = latex.match(/^\s*([A-Za-z])\s*(?:\\colon|:)\s*([A-Za-z])\s*\\mapsto(.*)$/s)
   if (map) latex = `${map[1]}\\left(${map[2]}\\right)=${map[3]}`
+  // 名前の無い写像の行 z\mapsto f(z) は、等角写像の行（文書 4 の C0・D1）。z だけを受け付ける
+  const anon = map ? null : latex.match(/^\s*([A-Za-z])\s*\\mapsto(.*)$/s)
+  if (anon) {
+    if (anon[1] !== 'z') throw new LatexError('写像の行は z ↦ f(z) の形で書いてください')
+    return `@conformal(${new Converter(tokenize(anon[2])).run()})`
+  }
   return new Converter(tokenize(latex)).run()
 }
 

@@ -36,6 +36,8 @@ const cases: [string, string][] = [
   ['\\left[1,3,\\ldots,9\\right]', '[1,3,…,9]'],
   ['\\left(f\\circ g\\right)\\left(x\\right)', '(f∘g)(x)'],
   ['f\\colon x\\mapsto x^2', 'f(x)=x^(2)'],
+  ['z\\mapsto z^2', '@conformal(z^(2))'],
+  ['z\\mapsto\\frac{1}{z}', '@conformal(((1)/(z)))'],
   ['30^{\\circ}', '30*(pi/180)'],
   // ベクトルと行列（M6）
   ['A=\\begin{pmatrix}1 & 2\\\\ 3 & 4\\end{pmatrix}', 'A= ⟦1,2;3,4⟧'],

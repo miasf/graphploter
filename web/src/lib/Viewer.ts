@@ -2001,7 +2001,7 @@ export class Viewer {
     this.updateStencil(id)
     this.setLimitSource(id, mesh.limitSource)
     this.setHoles(id, mesh)
-    this.setExtras(id, mesh.extra)
+    this.setExtras(id, mesh.extra, mesh.extraLight)
     this.setGeodesics(id, mesh.geodesic)
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
     this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'))
@@ -2970,7 +2970,7 @@ export class Viewer {
   private extras = new Map<number, { line: LineSegments2; dots: THREE.InstancedMesh }>()
 
   /** 添えの線・点を作り直す（無ければ消す） */
-  private setExtras(id: number, pts?: Float32Array) {
+  private setExtras(id: number, pts?: Float32Array, light = false) {
     const old = this.extras.get(id)
     if (old) {
       this.scene.remove(old.line)
@@ -2986,6 +2986,7 @@ export class Viewer {
     const line = new LineSegments2(this.curveGeometry(pts), mat)
     line.frustumCulled = false
     line.raycast = () => {}
+    line.userData.light = light
     const dotMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.05, clippingPlanes: this.clipPlanes })
     const dots = this.makeDots(pts, dotMat)
     line.add(dots)
@@ -3156,6 +3157,8 @@ export class Viewer {
       extra.line.visible = style.visible
       const m = extra.line.material as LineMaterial
       m.color.copy(c)
+      // 写像の行の 2 つ目の族（u 一定）は、式の色を明るくした色（2 つの族を見分ける）
+      if (extra.line.userData.light) m.color.lerp(new THREE.Color(this.theme.background), 0.45)
       m.linewidth = style.lineWidth
       ;(extra.dots.material as THREE.MeshStandardMaterial).color.copy(c)
       extra.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)

@@ -48,6 +48,8 @@ export interface SavedItem {
   topology?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean
+  /** 写像の行 z ↦ f(z) の格子と移行（文書 4 の C0。古い保存データには無い。無ければ長方形・16 等分・s = 1） */
+  conformal?: { polar?: boolean; lines?: number; morph?: number }
   /** 曲面の上の測地線の欄（LaTeX。古い保存データには無い。無ければ描かない） */
   geodesic?: { start: string[]; theta: string; length: string }
   /** 描画の方法（古い保存データには無い。無ければ自動） */
