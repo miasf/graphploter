@@ -178,6 +178,13 @@ function disposeGeometry(geo: THREE.BufferGeometry) {
   geo.dispose()
 }
 
+/**
+ * 光線で描く式の GLSL がこの行数を超えたら「大きな式」として、スライダー・再生で形が変わっている間はメッシュの面で描く。
+ * 光線は画素ごと・1 歩ごとに式全体を計算するので、式の大きさがそのまま 1 コマの重さになる（コーヒーカップ → トーラスは 395 行で、
+ * SwiftShader で 1 コマ 413 ms。メッシュは粗い格子の点だけを計算するので 26 ms）。ふつうの陰関数は 120〜190 行
+ */
+const RAY_HEAVY_LINES = 300
+
 export class Viewer {
   private renderer: THREE.WebGLRenderer
   /** 目盛りの数字・軸の名前 */
@@ -208,7 +215,7 @@ export class Viewer {
   private rasters = new Map<number, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; tex: THREE.DataTexture }>()
   private gpu3d = new Map<
     number,
-    { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; ray: RaycastUniforms; glsl: string; key: string; ready: boolean; axes: number[]; params: string[] }
+    { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; ray: RaycastUniforms; glsl: string; key: string; ready: boolean; axes: number[]; params: string[]; heavy: boolean }
   >()
 
   /** 座標系を使う式の、計算エンジンが返した形（移す前の位置と移した先）と、継ぎ目の頂点の組（s = 1 で初めて作る） */
@@ -1081,6 +1088,11 @@ export class Viewer {
     if (this.busy === on) return
     this.busy = on
     this.updateOperation()
+    // 大きな式の光線の層は、形が変わっている間だけメッシュの面に替える（止まったら光線に戻す）
+    for (const [id, g] of this.gpu3d) {
+      const st = this.styles.get(id)
+      if (g.heavy && st) this.styleGpu3d(id, st)
+    }
   }
 
   /**
@@ -2264,7 +2276,7 @@ export class Viewer {
     mat.depthWrite = src.depthWrite
     mat.alphaToCoverage = !src.transparent
     const m = raycastMesh(mat, ray, d)
-    const layer = { mesh: m, mat, ray, glsl, key, ready: false, axes: info.axes, params: info.params }
+    const layer = { mesh: m, mat, ray, glsl, key, ready: false, axes: info.axes, params: info.params, heavy: glsl.split('\n').length > RAY_HEAVY_LINES }
     this.gpu3d.set(id, layer)
     this.applyRayCut(layer.ray)
     // コンパイルは裏で行い、終わるまでは今までのメッシュの面を見せる
@@ -2436,8 +2448,10 @@ export class Viewer {
       main.visible = true
       return
     }
-    main.visible = false
-    layer.mesh.visible = mainPlotVisible(p, style)
+    // 大きな式（RAY_HEAVY_LINES）は、スライダー・再生で形が変わっている間はメッシュの面を見せる
+    const meshNow = layer.heavy && this.busy
+    main.visible = meshNow && mainPlotVisible(p, style)
+    layer.mesh.visible = !meshNow && mainPlotVisible(p, style)
     const src = main.material as THREE.MeshStandardMaterial
     const m = layer.mat
     m.color.copy(src.color)
