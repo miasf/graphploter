@@ -89,6 +89,8 @@ export interface PlotStyle {
   color: string
   visible: boolean
   limitSourceHidden?: boolean
+  /** 等角写像と分かって、既定の線の太さを細く（3 → 2）した（2 回目からは変えない。利用者が 3 に戻せるように） */
+  conformalThin?: boolean
   limitValueHidden?: boolean
   /** 面の不透明度（0〜1）。0 にすると格子線だけの曲面になる */
   opacity: number

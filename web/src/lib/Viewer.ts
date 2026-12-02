@@ -1118,9 +1118,13 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** 光線の回数の上限: 視点を動かしている間は軽くする（止まったら元に戻して描き直す） */
+  /**
+   * 光線の回数の上限: 視点を動かしている間と、スライダー・再生で形が変わっている間（busy）は軽くする（止まったら元に戻して描き直す）。
+   * 光線で描く曲面は、描くこと自体が式の計算なので、形が変わるだけのときも軽くしないと、大きな式（コーヒーカップ → トーラス）で
+   * 1 コマが重くなり、スライダーが付いてこない（画素密度・粗い版は、軸や枠がぼやけるので busy では下げないまま）
+   */
   private applyRayBudget(ray: RaycastUniforms) {
-    const b = this.camMoving ? RAY_MOVING : RAY_STILL
+    const b = this.camMoving || this.busy ? RAY_MOVING : RAY_STILL
     ray.uMaxIter.value = b.maxIter
     ray.uWork.value = b.work
   }

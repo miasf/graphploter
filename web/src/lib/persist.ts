@@ -12,6 +12,7 @@ export interface SavedItem {
   color: string
   visible: boolean
   limitSourceHidden?: boolean
+  conformalThin?: boolean
   limitValueHidden?: boolean
   opacity: number
   grid: GridStyle

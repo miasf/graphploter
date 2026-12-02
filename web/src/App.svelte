@@ -568,6 +568,7 @@
       opacity: it.opacity,
       grid: it.grid,
       lineWidth: it.lineWidth,
+      conformalThin: it.conformalThin || undefined,
       complexMode: it.complexMode,
       // 断面のままでも、霧の濃さ・陰影などを変えていれば残す
       hidden: it.hidden && JSON.stringify(it.hidden) !== JSON.stringify(DEFAULT_HIDDEN) ? it.hidden : undefined,
@@ -1449,6 +1450,11 @@
     const s0 = performance.now()
     // 回す前の形で作った陰関数で、回転だけが変わった: 形はそのままで、3D オブジェクトの向きだけを変える
     const mapRow = mapOf(item)
+    // 等角写像の格子は線が多いので、太さが既定（3）のままなら少し細く（2）する（初めて等角写像と分かったときだけ。後で 3 に戻せる）
+    if (isConformal && !item.conformalThin) {
+      item.conformalThin = true
+      if (item.lineWidth === 3) item.lineWidth = 2
+    }
     viewer.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? conformalMorph(mapRow) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : 0))
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
