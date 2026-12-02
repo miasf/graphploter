@@ -1,6 +1,6 @@
 <script lang="ts">
   // アプリの画面全体。左に式の一覧、右に3D表示。
-  import { onMount, tick } from 'svelte'
+  import { onMount, tick, untrack } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { requestExact } from './lib/exactClient'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
@@ -18,7 +18,7 @@
   import { SAMPLE_GROUPS, type Sample, type SampleView } from './lib/samples'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
-  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, presetFollow, type AutoCoord } from './lib/coords'
+  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { requestCap, requestCoordGrid, requestPlot } from './lib/plotClient'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
@@ -588,6 +588,7 @@
       center: it.rotGroup === undefined ? it.center : undefined,
       folder: it.folder,
       coordSys: coordOf(it) ? it.coordSys : undefined,
+      mapCoordRow: savedMapRow(items, it.mapCoord),
       angleRanges: it.angleRanges && Object.keys(it.angleRanges).length > 0 ? it.angleRanges : undefined,
       // 積分の図の設定（近似・進み具合・図のために隠したか）。進み具合は図を出しているときだけ
       riemann: it.riemann,
@@ -645,7 +646,7 @@
     setRegions(regions)
     // 古い保存データでは、グループに入っていない式は全体の回転で描いていた
     hiddenForIntegral.clear()
-    items = s.items.map(({ integralAutoHidden: _hidden, ...si }) =>
+    items = s.items.map(({ integralAutoHidden: _hidden, mapCoordRow: _row, ...si }) =>
       newItem(si.latex, {
         ...si,
         ...savedIntegral(si),
@@ -654,6 +655,11 @@
         odeLegacy: !s.odeT0 && !(si.ode?.t0 ?? '').trim() ? true : undefined,
       }),
     )
+    // 写像の行を選んだ式（文書 4 の C2）: 保存した並びの位置を、振り直した id に戻す
+    s.items.forEach((si, k) => {
+      const m = restoredMapCoord(items, si.mapCoordRow)
+      if (m !== undefined && m !== items[k].id) items[k].mapCoord = m
+    })
     draftItem = newItem('')
     domain = s.domain
     // 数でない値（壊れた・別の版の保存データ）は、今の値のままにする
@@ -1402,10 +1408,9 @@
     // 範囲で重ねるパラメータは、スライダーの範囲を使うので入力欄を作らない
     const stacked = currentStacks()
     // 写像の行（文書 4 の C0）の範囲の既定は、計算エンジンと同じ Re z・Im z ∈ [−2, 2]、r ∈ [0, 2]・θ ∈ [−π, π]
-    const conformalRange: Record<string, [string, string]> = { re: ['-2', '2'], im: ['-2', '2'], r: ['0', '2'], theta: ['-\\pi', '\\pi'] }
     const isConformal = res.kind.startsWith('等角写像')
     for (const n of item.params) {
-      if (!(n in item.ranges) && !(n in stacked)) item.ranges[n] = isConformal && n in conformalRange ? [...conformalRange[n]] : ['0', '2\\pi']
+      if (!(n in item.ranges) && !(n in stacked)) item.ranges[n] = isConformal && n in CONFORMAL_RANGE ? [...CONFORMAL_RANGE[n]] : ['0', '2\\pi']
     }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
@@ -1427,7 +1432,8 @@
     if (item.hidden && usesHiddenRanges(item.hidden.mode) && ensureHiddenRanges(item)) schedule(item, 0)
     const s0 = performance.now()
     // 回す前の形で作った陰関数で、回転だけが変わった: 形はそのままで、3D オブジェクトの向きだけを変える
-    viewer.setMorph(item.id, coordOf(item)?.morph ?? (item.autoCoord ? 1 : isConformal ? conformalMorph(item) : 0))
+    const mapRow = mapOf(item)
+    viewer.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? conformalMorph(mapRow) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : 0))
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
@@ -1456,6 +1462,12 @@
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
     } else item.info = [res.kind, size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    // 写像の行を選んだのに、その行が無い・誤りがある（文書 4 の C2）
+    if (!res.mesh.transformOnly && item.mapCoord !== undefined && !mapRow) {
+      const m = items.find((it) => it.id === item.mapCoord)
+      if (!m) item.info += ' · 写像の行が消えたので、直交座標で描きます'
+      else if (m.error) item.info += ' · 写像の行に誤りがあるので、直交座標で描きます'
+    }
     if (preview !== null) {
       // 2段階の表示: 粗い版を出したので、続けて細かく計算する（終わったら1回だけ差し替える）
       item.info += ' · 計算中'
@@ -1463,7 +1475,7 @@
     }
     // 定数の式の値が縦の表示範囲の外なら、知らせる（値そのものは式の行の右下に出す。V1）。値は計算エンジンの f64 で、頂点の座標（f32）は読まない
     // 2D 表示（高さは色）・回した式・座標系の式は、頂点の縦の座標が値でないので調べない
-    const upright = plain && !flat && !coordOf(item) && rotationOf(item).rotation.every((a: number) => a === 0)
+    const upright = plain && !flat && !coordOf(item) && !mapRow && rotationOf(item).rotation.every((a: number) => a === 0)
     const constant = res.value?.shape === 'scalar' && res.value.items[0][0].im === 0 ? res.value.items[0][0].re : undefined
     const heights = / = f\(/.test(res.kind) && !res.mesh.curve && upright ? constant : undefined
     if (heights !== undefined && !Number.isNaN(heights) && res.mesh.indices.length === 0) {
@@ -1530,8 +1542,8 @@
    */
   function duplicateItem(item: PlotItem) {
     // 積分の図は写さない（図のために隠した印・進み具合も要らない）
-    const { color: _color, integralAutoHidden: _hidden, integralProgress: _progress, ...saved } = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
-    const copy = newItem(saved.latex, structuredClone(saved))
+    const { color: _color, integralAutoHidden: _hidden, integralProgress: _progress, mapCoordRow: _row, ...saved } = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
+    const copy = newItem(saved.latex, { ...structuredClone(saved), mapCoord: mapOf(item)?.id })
     const k = items.indexOf(item) + 1
     items.splice(k, 0, copy)
     schedule(items[k], 0)
@@ -2360,6 +2372,8 @@
     const v = Math.min(1, Math.max(0, s))
     item.conformal = { ...item.conformal, morph: v >= 1 ? undefined : v }
     viewer?.setMorph(item.id, v)
+    // この行を座標系に選んだ式も一緒に移す（文書 4 の C2）
+    for (const it of items) if (it.mapCoord === item.id && mapOf(it) === item) viewer?.setMorph(it.id, v)
   }
 
   /** 移行を再生している写像の行 */
@@ -2736,6 +2750,7 @@
    */
   function autoCoordOf(item: PlotItem): AutoCoord | null {
     if (item.coordSys !== undefined && coordOf(item)) return null
+    if (mapOf(item)) return null
     if (item.param) return null
     let text: string
     try {
@@ -2776,6 +2791,11 @@
 
   /** 計算担当に渡す座標系（計算エンジン用の式に変換する。LaTeX の誤りは投げる） */
   function coordRequest(item: PlotItem): { map: string; ranges: [string, string][]; names: string } | null {
+    const m = mapOf(item)
+    if (m) {
+      item.autoCoord = undefined
+      return mapRequest(m)
+    }
     const c = coordOf(item)
     if (!c) {
       const a = autoCoordOf(item)
@@ -2943,10 +2963,81 @@
   /** 式の座標系を選ぶ（undefined なら直交座標。'new' なら球座標を作って選ぶ） */
   function setItemCoord(item: PlotItem, cid: number | 'new' | undefined) {
     const id = cid === 'new' ? createCoord('sphere') : cid
-    if (item.coordSys === id) return
+    if (item.coordSys === id && item.mapCoord === undefined) return
     item.coordSys = id
+    item.mapCoord = undefined
     schedule(item, 0)
   }
+
+  // ---- 写像の行を座標系に使う（文書 4 の C2） ----
+
+  /** 式が座標系に選んだ写像の行（選んでいない・消えた・写像の行でない・誤りがあれば undefined） */
+  function mapOf(item: PlotItem): PlotItem | undefined {
+    if (item.mapCoord === undefined) return undefined
+    const m = items.find((it) => it.id === item.mapCoord)
+    return m && m !== item && !m.error && mapCoordLabel(m.kind) ? m : undefined
+  }
+
+  /** 座標系の一覧に出す写像の行（自分は除く。写像の行そのものは座標系を選べないので出さない） */
+  function mapRowsFor(item: PlotItem): { id: number; label: string }[] {
+    if (mapCoordLabel(item.kind)) return []
+    return items.flatMap((m) => {
+      const label = m === item || m.error ? null : mapCoordLabel(m.kind)
+      return label ? [{ id: m.id, label }] : []
+    })
+  }
+
+  /** 式の座標系に写像の行を選ぶ */
+  function setItemMapCoord(item: PlotItem, mid: number) {
+    if (item.mapCoord === mid) return
+    item.mapCoord = mid
+    item.coordSys = undefined
+    schedule(item, 0)
+  }
+
+  /**
+   * 写像の行を座標系にする依頼。式は z = x + iy の平面に描き、(x, y) を (Re f, Im f) へ移す。
+   * 作る範囲は写像の行の範囲（長方形なら Re z・Im z、極なら |z| ≤ r の最大を囲む正方形）、縦は表示範囲
+   */
+  function mapRequest(m: PlotItem): { map: string; ranges: [string, string][]; names: string } {
+    const text = (latex: string, what: string) => {
+      const t = latexToText(latex)
+      if (t.trim() === '') throw new Error(`写像の行の${what}が空です`)
+      return t
+    }
+    const range = (n: string, what: string): [string, string] => {
+      const [a, b] = m.ranges[n] ?? CONFORMAL_RANGE[n]
+      return [text(a, `${what}の最小値`), text(b, `${what}の最大値`)]
+    }
+    const z: [string, string] = [String(domain.zmin), String(domain.zmax)]
+    if (m.conformal?.polar) {
+      const r = range('r', ' r ')[1]
+      return { map: latexToText(m.latex), ranges: [[`-(${r})`, r], [`-(${r})`, r], z], names: '' }
+    }
+    return { map: latexToText(m.latex), ranges: [range('re', ' Re z '), range('im', ' Im z '), z], names: '' }
+  }
+
+  /** 写像の行ごとの、描き方を決める値（変わったら、その行を選んだ式を計算し直す） */
+  const mapKeys = new Map<number, string>()
+  $effect(() => {
+    const seen = new Set<number>()
+    for (const m of items) {
+      seen.add(m.id)
+      const key = !m.error && mapCoordLabel(m.kind) ? JSON.stringify([m.latex, m.ranges.re, m.ranges.im, m.ranges.r, m.conformal?.polar ?? false]) : ''
+      if ((mapKeys.get(m.id) ?? '') === key) continue
+      mapKeys.set(m.id, key)
+      untrack(() => {
+        for (const it of items) if (it.mapCoord === m.id) schedule(it, 0)
+      })
+    }
+    for (const id of [...mapKeys.keys()]) {
+      if (seen.has(id)) continue
+      mapKeys.delete(id)
+      untrack(() => {
+        for (const it of items) if (it.mapCoord === id) schedule(it, 0)
+      })
+    }
+  })
 
   // ---- 座標系の格子（座標曲線。計画 S39） ----
 
@@ -3125,6 +3216,8 @@
   let playingParams = $state<number[]>([])
   /** パラメータの再生: 最小値から最大値まで 4 秒で動かし、最大値に来たら最小値に戻る */
   const PARAM_PLAY_SECONDS = 4
+  /** 写像の行（文書 4 の C0）の範囲の既定。計算エンジンと同じ Re z・Im z ∈ [−2, 2]、r ∈ [0, 2]・θ ∈ [−π, π] */
+  const CONFORMAL_RANGE: Record<string, [string, string]> = { re: ['-2', '2'], im: ['-2', '2'], r: ['0', '2'], theta: ['-\\pi', '\\pi'] }
   /** 積分の図の進み具合を、0 から 1 まで再生する秒数 */
   const INTEGRAL_PLAY_SECONDS = 6
 
@@ -3700,6 +3793,8 @@
             onGroup={(g) => setItemGroup(item, g)}
             {coordSystems}
             onCoord={(c) => setItemCoord(item, c)}
+            mapRows={mapRowsFor(item)}
+            onMapCoord={(m) => setItemMapCoord(item, m)}
             onOpenCoord={() => openCoord(item.coordSys)}
             onOpenRotation={() => openRotation(groupIdOf(item))}
             onMatrixCoord={() => useMatrixAsCoord(item)}

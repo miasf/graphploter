@@ -162,6 +162,10 @@
     coordSystems: CoordSystem[]
     /** この式の座標系を選ぶ（undefined なら直交座標、'new' なら球座標を作って選ぶ） */
     onCoord: (cid: number | 'new' | undefined) => void
+    /** 座標系に選べる写像の行 z ↦ f(z)（文書 4 の C2。自分は除く） */
+    mapRows?: { id: number; label: string }[]
+    /** 写像の行を座標系に選んだ */
+    onMapCoord?: (id: number) => void
     /** 座標系の設定を開く */
     onOpenCoord: () => void
     /** 設定の「回転」でグループを開く */
@@ -257,6 +261,8 @@
     onGroup,
     coordSystems,
     onCoord,
+    mapRows = [],
+    onMapCoord,
     onOpenCoord,
     onOpenRotation,
     onMatrixCoord,
@@ -603,6 +609,8 @@
   /** 行列の定義の行（2×2・3×3）なら、その名前と大きさ */
   const matrixDef = $derived(matrixDefinition(item.latex))
   const coordSys = $derived(item.coordSys === undefined ? undefined : coordSystems.find((c) => c.id === item.coordSys))
+  /** 座標系に選んでいる写像の行（文書 4 の C2） */
+  const mapRow = $derived(item.mapCoord === undefined ? undefined : mapRows.find((m) => m.id === item.mapCoord))
   /** 設定欄のタブ */
   type Tab = 'look' | 'grid' | 'rotate' | 'coord'
   let tab = $state<Tab>('look')
@@ -611,7 +619,7 @@
       { id: 'look' as const, label: '見た目' },
       ...(isCurve ? [] : [{ id: 'grid' as const, label: '格子線' }]),
       { id: 'rotate' as const, label: groupId > 0 ? '回転 ●' : '回転' },
-      ...(item.param ? [] : [{ id: 'coord' as const, label: coordSys ? '座標系 ●' : '座標系' }]),
+      ...(item.param ? [] : [{ id: 'coord' as const, label: coordSys || mapRow ? '座標系 ●' : '座標系' }]),
     ],
   )
   // 曲線になって格子線のタブが無くなったら、見た目のタブに戻す
@@ -1873,26 +1881,37 @@
           <div class="group-row">
             <span class="label">座標系</span>
             <select
-              value={coordSys ? String(coordSys.id) : ''}
+              value={mapRow ? `map${mapRow.id}` : coordSys ? String(coordSys.id) : ''}
               aria-label="この式の座標系"
               onchange={(e) => {
                 const v = e.currentTarget.value
-                onCoord(v === '' ? undefined : v === 'new' ? 'new' : Number(v))
+                if (v.startsWith('map')) onMapCoord?.(Number(v.slice(3)))
+                else onCoord(v === '' ? undefined : v === 'new' ? 'new' : Number(v))
               }}
             >
               <option value="">直交座標</option>
               {#each coordSystems as c (c.id)}
                 <option value={String(c.id)}>{c.name}</option>
               {/each}
+              {#each mapRows as m (m.id)}
+                <option value={`map${m.id}`}>{m.label}</option>
+              {/each}
               <option value="new">＋ 球座標を作る</option>
             </select>
           </div>
-          <p class="hint">
-            {coordSys
-              ? `式の x, y, z を「${coordSys.name}」の座標の値として読み、移した形を描きます（移行 ${coordSys.morph.toFixed(2)}）。`
-              : '式の x, y, z を、そのまま直交座標として描いています。'}
-            <button class="link" onclick={onOpenCoord}>座標系の設定・移行のスライダー</button>
-          </p>
+          {#if mapRow}
+            <p class="hint">
+              式を z = x + iy の平面に描き、写像で移した形を描きます（{mapRow.label}）。移行のスライダーは写像の行のものを一緒に使います。
+              作る範囲は写像の行の範囲です。
+            </p>
+          {:else}
+            <p class="hint">
+              {coordSys
+                ? `式の x, y, z を「${coordSys.name}」の座標の値として読み、移した形を描きます（移行 ${coordSys.morph.toFixed(2)}）。`
+                : '式の x, y, z を、そのまま直交座標として描いています。'}
+              <button class="link" onclick={onOpenCoord}>座標系の設定・移行のスライダー</button>
+            </p>
+          {/if}
           {#if matrixDef && onMatrixCoord}
             <!-- 行列の定義の行: 線形変換 T(q) = A q の座標系を作る（計画 M7） -->
             <p class="hint">

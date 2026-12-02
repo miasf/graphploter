@@ -58,6 +58,8 @@ export interface SavedItem {
   folder?: number
   /** 座標系の番号（古い保存データには無い。無ければ直交座標） */
   coordSys?: number
+  /** 座標系に使う写像の行の、保存した式の並びでの位置（文書 4 の C2。古い保存データには無い） */
+  mapCoordRow?: number
   /** 自動の座標系（極座標など）の角度の範囲（書き換えたものだけ） */
   angleRanges?: Record<string, [string, string]>
   /** 定積分の近似の方法と分割数（古い保存データには無い。無ければ近似しない） */

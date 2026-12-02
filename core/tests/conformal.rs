@@ -306,3 +306,52 @@ fn plot_entry_marks_critical_points_and_poles() {
         assert!(((q[0] as f64) + 2.0 * p[0] as f64).abs() < 1e-5 && q[1].abs() < 1e-6, "{p:?} → {q:?}");
     }
 }
+
+// ---- C2: ほかの式を写像で移す（写像の行を座標系として使う） ----
+
+/// 座標系 `map` で `src` を 2D 表示で描き、(元の位置, 移した先) の有限な点を返す
+fn mapped(map: &str, src: &str, range: f64) -> Vec<(C, C)> {
+    graph_core::definitions("");
+    graph_core::coord_system(map, "");
+    let mut r = graph_core::plot(
+        src, &[-range, range, -range, range, -range, range], 60, 120, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+        &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .ok()
+    .expect("描ける");
+    let (p, t) = (r.take_positions(), r.take_target());
+    assert_eq!(p.len(), t.len(), "{src}: 移した先が無い");
+    p.chunks_exact(3)
+        .zip(t.chunks_exact(3))
+        .filter(|(a, b)| a[0].is_finite() && b[0].is_finite())
+        .map(|(a, b)| (C::new(a[0] as f64, a[1] as f64), C::new(b[0] as f64, b[1] as f64)))
+        .collect()
+}
+
+#[test]
+fn disk_automorphism_keeps_the_unit_disk() {
+    let pts = mapped("@conformal (((z-0.5))/((1-0.5z)))", "x^(2)+y^(2)<1", 2.0);
+    assert!(pts.len() > 100, "点 {}", pts.len());
+    let worst = pts.iter().map(|(_, w)| w.norm()).fold(0.0, f64::max);
+    assert!(worst <= 1.0 + 1e-6, "|w| の最大 {worst}");
+    // 移した先は、元の位置を写像で移した値
+    let f = |z: C| (z - 0.5) / (1.0 - 0.5 * z);
+    let off = pts.iter().map(|(z, w)| (f(*z) - w).norm()).fold(0.0, f64::max);
+    assert!(off < 1e-5, "写像とのずれ {off:e}");
+}
+
+#[test]
+fn joukowsky_maps_a_circle_to_an_ellipse() {
+    let pts = mapped("@conformal (z+((1)/(z)))", "x^(2)+y^(2)=4", 3.0);
+    assert!(pts.len() > 50, "点 {}", pts.len());
+    // 元の点は円 |z| = 2 の上（陰関数の曲線の精度）。移した先は楕円 (u/2.5)² + (v/1.5)² = 1
+    let worst = pts.iter().map(|(_, w)| ((w.re / 2.5).powi(2) + (w.im / 1.5).powi(2) - 1.0).abs()).fold(0.0, f64::max);
+    let circle = pts.iter().map(|(z, _)| (z.norm() - 2.0).abs()).fold(0.0, f64::max);
+    assert!(worst <= 1e-4, "楕円からのずれ {worst:e}（円からのずれ {circle:e}）");
+}
+
+#[test]
+fn conformal_coordinate_map_rejects_other_letters() {
+    let bad = std::panic::catch_unwind(|| mapped("@conformal (x^(2))", "y=x", 2.0).len());
+    assert!(bad.is_err());
+}

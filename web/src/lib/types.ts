@@ -359,6 +359,8 @@ export interface PlotItem extends PlotStyle {
   condition?: boolean
   /** 座標系の番号（CoordSystem.id。無ければ直交座標） */
   coordSys?: number
+  /** 座標系に使う写像の行 z ↦ f(z) の式の番号（PlotItem.id。文書 4 の C2。coordSys とどちらか一方。保存は並びの位置） */
+  mapCoord?: number
   /**
    * 座標系を選んでいない式が θ・φ・ρ を使うとき、自動で使う座標系（coords.ts の autoCoord。式から毎回決める。保存しない）。
    * 2D 表示では極座標、3D では円柱座標（r, θ, z）か球座標（r または ρ, θ, φ）
