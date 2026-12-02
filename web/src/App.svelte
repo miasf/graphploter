@@ -569,6 +569,7 @@
       grid: it.grid,
       lineWidth: it.lineWidth,
       conformalThin: it.conformalThin || undefined,
+      surfaceModel: it.surfaceModel === false ? false : undefined,
       complexMode: it.complexMode,
       // 断面のままでも、霧の濃さ・陰影などを変えていれば残す
       hidden: it.hidden && JSON.stringify(it.hidden) !== JSON.stringify(DEFAULT_HIDDEN) ? it.hidden : undefined,
@@ -1270,6 +1271,8 @@
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
       source = latexToText(item.boolean ? booleanLatex(initialLatex) : initialLatex)
       if (item.boolean && source.trim() !== '') source = `@boolean(${source})`
+      // 辺の貼り合わせの行で「標準の形を描く」を切ったら、説明だけの @surfacetext(…) で送る
+      if (item.surfaceModel === false) source = source.replace('@surface(', '@surfacetext(')
       ranges = Object.fromEntries(
         Object.entries(item.ranges).map(([k, [a, b]]) => [k, [latexToText(a), latexToText(b)] as [string, string]]),
       )
@@ -3851,6 +3854,10 @@
             onRender={(mode) => setRender(item, mode)}
             onCurvature={(mode) => setCurvature(item, mode)}
             onTopology={(on) => setTopology(item, on)}
+            onSurfaceModel={(on) => {
+              item.surfaceModel = on ? undefined : false
+              schedule(item, 0)
+            }}
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
             onSection={(patch) => setSection(item, patch)}

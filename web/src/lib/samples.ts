@@ -262,8 +262,11 @@ function cupToTorus(): string {
   return `\\min\\left(${b},${h}\\right)-\\frac{\\max\\left(0.15-\\left|${b}-${h}\\right|,0\\right)^2}{0.6}=0`
 }
 
-/** 辺の貼り方の分類の行（\operatorname{surface}） */
-const surfaceRow = (word: string): SampleItem => ({ latex: `\\operatorname{surface}\\left(${word}\\right)` })
+/** 辺の貼り方の分類の行（\operatorname{surface}）。`model` が false なら標準の形は描かない（貼る動きのサンプルで、形が重ならないように） */
+const surfaceRow = (word: string, model = false): SampleItem => ({
+  latex: `\\operatorname{surface}\\left(${word}\\right)`,
+  options: model ? {} : { surfaceModel: false },
+})
 
 export const SAMPLE_GROUPS: SampleGroup[] = [
   {
@@ -1380,7 +1383,11 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         ],
         view: { dims: 3, half: 5 },
       })),
-      { label: '辺の貼り方の分類 surface(aba⁻¹b⁻¹cdc⁻¹d⁻¹)（穴 2 個のトーラス）', items: [surfaceRow('aba^{-1}b^{-1}cdc^{-1}d^{-1}')] },
+      {
+        label: '辺の貼り方の分類 surface(aba⁻¹b⁻¹cdc⁻¹d⁻¹)（穴 2 個のトーラス。標準の形も描く）',
+        items: [surfaceRow('aba^{-1}b^{-1}cdc^{-1}d^{-1}', true)],
+        view: { dims: 3, half: 3.5 },
+      },
       {
         label: 'コーヒーカップ → トーラス（s を ▶。穴の数は変わらず χ = 0 のまま）',
         play: 's',

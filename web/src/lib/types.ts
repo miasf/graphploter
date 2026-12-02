@@ -342,6 +342,8 @@ export interface PlotItem extends PlotStyle {
   conformal?: { polar?: boolean; lines?: number; morph?: number }
   /** 曲面の位相（χ・縁・向き付け）を調べるか（文書 1 の U0。無ければ調べない） */
   topology?: boolean
+  /** 辺の貼り合わせの行（\operatorname{surface}）で、分類した曲面の標準の形を描くか（false なら説明だけ。無ければ描く） */
+  surfaceModel?: boolean
   /** 最後の結果で、位相を調べられる図形だったか（保存しない） */
   topologyAvailable?: boolean
   /** 最後に調べた位相（連結成分ごとの数。[[`topologyText`]] で文にする。保存しない） */

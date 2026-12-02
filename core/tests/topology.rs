@@ -244,10 +244,44 @@ fn classify_rejects_letters_not_twice() {
 
 #[test]
 fn surface_line_shows_the_classification_and_draws_nothing() {
-    let mut m = run("@surface(97,98,-97,-98,99,100,-99,-100)", &VIEW, 0).expect("surface の行が描けない");
+    // ⚙ の「標準の形を描く」を切った行（画面が @surfacetext で送る）は、説明だけで何も描かない
+    let mut m = run("@surfacetext(97,98,-97,-98,99,100,-99,-100)", &VIEW, 0).expect("surface の行が描けない");
     assert_eq!(m.kind(), "辺の貼り合わせ aba⁻¹b⁻¹cdc⁻¹d⁻¹: 穴 2 個のトーラス · χ = −2 · 向き付け可能（頂点 V = 1・辺 E = 4・面 F = 1）");
     assert!(m.take_positions().is_empty());
     assert!(run("@surface(97,98)", &VIEW, 0).is_none(), "1 回だけの文字は誤り");
+    assert!(run("@surfacetext(97,98)", &VIEW, 0).is_none(), "1 回だけの文字は誤り");
+}
+
+#[test]
+fn surface_line_draws_the_standard_model() {
+    // 向き付け可能な曲面は、描いた形の χ と穴の数が分類と同じ（表示範囲 ±6・陰関数の細かさ 96）
+    let view = View { half: 6.0, implicit_resolution: 96, ..VIEW };
+    let word = |g: usize| -> String {
+        let mut w = vec![];
+        for k in 0..g {
+            let (a, b) = (97 + 2 * k as i64, 98 + 2 * k as i64);
+            w.extend([a, b, -a, -b]);
+        }
+        w.iter().map(|c| c.to_string()).collect::<Vec<_>>().join(",")
+    };
+    for (src, chi) in [("97,-97".to_string(), 2), (word(1), 0), (word(2), -2), (word(3), -4)] {
+        let line = format!("@surface({src})");
+        let comps = components(&line, &view);
+        assert_eq!(comps.len(), 1, "{line}: 1 つの部分");
+        assert_eq!((comps[0].chi, comps[0].boundaries, comps[0].orientable), (chi, 0, true), "{line}");
+        let m = run(&line, &view, 0).unwrap();
+        assert!(m.kind().contains(" · 図は"), "{line}: {}", m.kind());
+    }
+    // 向き付け不可（クロスキャップ・クラインの壺）は、3 次元では自分と交わるので χ は測らず、描けることだけ
+    for line in ["@surface(97,97)", "@surface(97,98,-97,98)"] {
+        let mut m = run(line, &view, 0).unwrap();
+        assert!(!m.take_positions().is_empty(), "{line}: 何も描いていない");
+        assert!(m.kind().contains("自分と交わる"), "{line}: {}", m.kind());
+    }
+    // 穴 7 個以上・クロスキャップ 3 個以上は描かない（説明にそう書く）
+    let mut m = run("@surface(97,97,98,98,99,99)", &view, 0).unwrap();
+    assert!(m.take_positions().is_empty());
+    assert!(m.kind().contains("図は描きません"), "{}", m.kind());
 }
 
 /// 貼り具合 s を入れた式（サンプル `web/src/lib/samples.ts` の「位相幾何」と同じ形）

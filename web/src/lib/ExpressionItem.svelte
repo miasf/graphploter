@@ -93,6 +93,8 @@
     onGeodesic?: (g: PlotItem['geodesic']) => void
     /** 位相を調べる・やめるとき（文書 1 の U0） */
     onTopology?: (on: boolean) => void
+    /** 辺の貼り合わせの行で、標準の形を描くか */
+    onSurfaceModel?: (on: boolean) => void
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
     onWeierstrassPolar?: (on: boolean) => void
     onEpicyclesByK?: (on: boolean) => void
@@ -226,6 +228,7 @@
     onCurvature,
     onGeodesic,
     onTopology,
+    onSurfaceModel,
     onWeierstrassPolar,
     onEpicyclesByK,
     onSection,
@@ -1526,6 +1529,16 @@
             <p class="hint">
               f が正則なら、方眼の直角は移した後も直角のまま（等角）。f′ = 0 の点と極・枝の切れ目では崩れ、線はそこで切れます。
               2 つの族は、Im z（θ）一定の線を式の色、Re z（r）一定の線を薄い色で描きます
+            </p>
+          {/if}
+          {#if onSurfaceModel && item.latex.includes('\\operatorname{surface}')}
+            <label class="check">
+              <input type="checkbox" checked={item.surfaceModel !== false} onchange={(e) => onSurfaceModel(e.currentTarget.checked)} />
+              標準の形を描く
+            </label>
+            <p class="hint">
+              分類した曲面のおなじみの形: 球、穴 g 個のトーラス（トーラスを横に並べてつなぐ。g ≤ 6）、射影平面はクロスキャップ、
+              クラインの壺（この 2 つは 3 次元では自分と交わります）。クロスキャップ 3 個以上は描きません
             </p>
           {/if}
           {#if onTopology && !flatView && (item.topologyAvailable || item.topology)}

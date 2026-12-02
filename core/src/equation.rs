@@ -720,7 +720,8 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
             "@weierstrass" => return weierstrass_line(source, params, space),
             "@conformal" => return conformal_line(source, params),
             "@epicycles" => return epicycles_line(source, params),
-            "@surface" => return surface_line(source),
+            "@surface" => return surface_line(source, Some((params, space))),
+            "@surfacetext" => return surface_line(&source.replacen("@surfacetext", "@surface", 1), None),
             _ => {}
         }
     }
@@ -2092,8 +2093,10 @@ fn cobweb_line(source: &str, params: &Params) -> Result<Plot, String> {
 }
 
 /// 辺の貼り合わせ `@surface(97, 98, -97, -98)`（文書 1 の U1。画面の `\operatorname{surface}\left(aba^{-1}b^{-1}\right)`）。
-/// 引数は辺の文字の文字コードで、逆向きの辺は負。$\chi$・向き付け可能か・分類の名前を説明に出し、図形は描かない
-fn surface_line(source: &str) -> Result<Plot, String> {
+/// 引数は辺の文字の文字コードで、逆向きの辺は負。$\chi$・向き付け可能か・分類の名前を説明に出す。
+/// `draw` があれば、分類した曲面の標準の形（[`surface_model`]）を陰関数で描く（式の ⚙ の「標準の形を描く」。
+/// 切ると画面が `@surfacetext(…)` で送り、説明だけにする）
+fn surface_line(source: &str, draw: Option<(&Params, &Space)>) -> Result<Plot, String> {
     let usage = "surface の中は aba^{-1}b^{-1} のような、辺の文字（逆向きは ^{-1}）の並びで書いてください";
     let inner = source.trim().strip_prefix("@surface").map(str::trim).and_then(|s| s.strip_prefix('(')).and_then(|s| s.strip_suffix(')')).ok_or(usage)?;
     let word = inner
@@ -2107,15 +2110,70 @@ fn surface_line(source: &str) -> Result<Plot, String> {
     let g = crate::topology::classify(&word)?;
     let text: String = word.iter().map(|&(c, inv)| if inv { format!("{c}⁻¹") } else { c.to_string() }).collect();
     let orient = if g.orientable { "向き付け可能" } else { "向き付け不可" };
-    crate::expand::set_kind(format!(
+    let kind = format!(
         "辺の貼り合わせ {text}: {} · χ = {} · {orient}（頂点 V = {}・辺 E = {}・面 F = {}）",
         g.name(),
         g.chi.to_string().replace('-', "−"),
         g.v,
         g.e,
         g.f
-    ));
-    Ok(Plot::Multi(Vec::new()))
+    );
+    let Some((params, space)) = draw else {
+        crate::expand::set_kind(kind);
+        return Ok(Plot::Multi(Vec::new()));
+    };
+    let Some((model, what)) = surface_model(&g, &space.shown()) else {
+        crate::expand::set_kind(format!("{kind}（この曲面の標準の形は 3 次元では自分と何度も交わるので、図は描きません）"));
+        return Ok(Plot::Multi(Vec::new()));
+    };
+    let plot = compile_with(&model, params, space)?;
+    crate::expand::set_kind(format!("{kind} · 図は{what}"));
+    Ok(plot)
+}
+
+/// 分類した閉曲面の標準の形の陰関数（文字列）と、その説明。座標の名前は `n`（表示中の横・奥・縦）。
+/// - 球: 半径 2
+/// - 穴 g 個のトーラス（g ≤ 6）: 大きい半径 1・管の太さ 0.35 のトーラスを x の向きに 2.3 ずつ並べ、
+///   なめらかな最小（コーヒーカップのサンプルと同じ多項式の形）でつなぐ。$-k \ln \sum_i e^{-d_i / k}$ は、光線の区間演算で
+///   区間が広がりすぎて詰めきれず、画面が止まった
+/// - 射影平面: クロスキャップ $4X^2(X^2+Y^2+Z^2+Z) + Y^2(Y^2+Z^2-1) = 0$（2 倍に拡大。自分と交わる線分と、つぶれた 2 点がある）
+/// - クラインの壺: 3 次元に入れた形の陰関数（$R = X^2+Y^2+Z^2$ で $(R+2Y-1)\left((R-2Y-1)^2-8Z^2\right)+16XZ(R-2Y-1) = 0$。1.5 倍に拡大）
+/// - それ以外（穴 7 個以上・クロスキャップ 3 個以上）: None
+fn surface_model(g: &crate::topology::Glued, n: &[String; 3]) -> Option<(String, String)> {
+    let [x, y, z] = n;
+    let scaled = |a: f64| (format!("({x}/{a})"), format!("({y}/{a})"), format!("({z}/{a})"));
+    if g.orientable {
+        let genus = (2 - g.chi) / 2;
+        if genus == 0 {
+            return Some((format!("{x}^2 + {y}^2 + {z}^2 = 4"), "球（半径 2）".into()));
+        }
+        if genus > 6 {
+            return None;
+        }
+        let torus = |c: f64| format!("(sqrt((sqrt(({x} - ({c}))^2 + {y}^2) - 1)^2 + {z}^2) - 0.35)");
+        let centers: Vec<f64> = (0..genus).map(|k| (k as f64 - (genus - 1) as f64 / 2.0) * 2.3).collect();
+        // なめらかな最小 min(a, b) − max(0.3 − |a − b|, 0)² / 1.2 を左から重ねる。文字列は倍々に長くなるが、
+        // 同じ部分式は命令列で 1 つにまとまるので、計算の量は個数に比例する（g = 6 で 3 万字ほど）
+        let smin = |a: String, b: String| format!("(min({a}, {b}) - max(0.3 - abs({a} - {b}), 0)^2/1.2)");
+        let src = format!("{} = 0", centers.iter().map(|&c| torus(c)).reduce(smin).unwrap_or_default());
+        let what = if genus == 1 { "トーラス".to_string() } else { format!("トーラス {genus} 個を横に並べてつないだ形") };
+        return Some((src, what));
+    }
+    match 2 - g.chi {
+        1 => {
+            let (a, b, c) = scaled(2.0);
+            Some((format!("4{a}^2 ({a}^2 + {b}^2 + {c}^2 + {c}) + {b}^2 ({b}^2 + {c}^2 - 1) = 0"), "クロスキャップ（3 次元では自分と交わる）".into()))
+        }
+        2 => {
+            let (a, b, c) = scaled(0.65);
+            let r = format!("({a}^2 + {b}^2 + {c}^2)");
+            Some((
+                format!("({r} + 2{b} - 1) (({r} - 2{b} - 1)^2 - 8{c}^2) + 16{a}{c} ({r} - 2{b} - 1) = 0"),
+                "クラインの壺（3 次元では自分と交わる）".into(),
+            ))
+        }
+        _ => None,
+    }
 }
 
 /// アポロニウスのガスケット `@apollonius(n)`（外の円の曲率 −1、中の円 2, 2, 3）・`@apollonius(k₁, k₂, k₃, n)`（文書 3 の Y2）。
