@@ -53,6 +53,7 @@ pub mod conformal;
 pub mod fourier;
 pub mod section;
 pub mod lic;
+pub mod raster;
 pub mod value;
 
 use wasm_bindgen::prelude::*;
@@ -124,6 +125,8 @@ pub struct MeshResult {
     gpu2d: Option<gpu2d::Scene2d>,
     /// 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では None
     gpu3d: Option<Gpu3d>,
+    /// 画素ごとの値の画像（文書 4 の B0。吸引域・FTLE・LIC。[`flow_style`] で頼んだときだけ）
+    raster: Option<raster::Raster>,
     /// 定数の式の値（文書 2 の V0。[`value::flatten`] の並び）。座標を使う式では空
     values: Vec<f64>,
     /// 位相（文書 1 の U0。[`topology::Topology::flatten`] の並び）。ビット 13 が無い・測れない図形では空
@@ -217,6 +220,18 @@ impl MeshResult {
     /// 同じく [等式の数, 不等式の数, 実線を引く不等式のビット]。無ければ空
     pub fn gpu2d_info(&self) -> Vec<u32> {
         self.gpu2d.as_ref().map_or(Vec::new(), |g| vec![g.eq as u32, g.cuts as u32, g.lines])
+    }
+    /// 画素ごとの値の画像（文書 4 の B0）の [種類, w, h, x0, x1, y0, y1, channels]。種類は 0 分類・1 値・2 筋。無ければ空
+    pub fn raster_info(&self) -> Vec<f64> {
+        self.raster.as_ref().map_or(Vec::new(), |r| r.info())
+    }
+    /// 同じく、画素ごとの数（画素ごとに channels 個。行ごと、下の行から）。取り出す（2 回目は空）
+    pub fn take_raster(&mut self) -> Vec<f32> {
+        self.raster.as_mut().map_or(Vec::new(), |r| std::mem::take(&mut r.data))
+    }
+    /// 同じく、分類の番号ごとの説明（改行区切り）。無ければ空
+    pub fn raster_labels(&self) -> String {
+        self.raster.as_ref().map_or(String::new(), |r| r.labels.join("\n"))
     }
     /// 表示していない座標の値で色を付けるなら [最小, 最大]（値は complex_values の 1 つ目）。付けないなら空
     pub fn value_range(&self) -> Vec<f64> {
@@ -646,6 +661,7 @@ pub fn coord_grid(
         defs: Default::default(),
         gpu2d: None,
         gpu3d: None,
+        raster: None,
         values: Vec::new(),
         topology: Vec::new(),
         topology_available: false,
@@ -1015,6 +1031,8 @@ pub fn plot(
         equation::set_conformal_style(polar, lines);
     }
     equation::set_epicycles_order(!EPICYCLES_BY_K.with(|s| s.replace(false)));
+    // 流れの絵（B0）。B3〜B5 で、build の後にこれを見て画像を作る
+    let _flow = FLOW_STYLE.with(|s| s.borrow_mut().take());
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
     // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし
     let values = {
@@ -1408,6 +1426,8 @@ pub fn plot(
             })
         },
         gpu3d: gpu3d.0,
+        // 画像を作る計算（LIC・FTLE・吸引域）は B3〜B5。今は flow_style を受け取るだけ
+        raster: None,
         values,
         topology,
         topology_available,
@@ -1466,6 +1486,20 @@ thread_local! {
     static CONFORMAL_STYLE: std::cell::Cell<(bool, u32)> = const { std::cell::Cell::new((false, 16)) };
     /// 次の [`plot`] の周転円を k の順に並べるか（[`epicycles_style`]）
     static EPICYCLES_BY_K: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+thread_local! {
+    /// 次の [`plot`] の流れの絵（[`flow_style`]）
+    static FLOW_STYLE: std::cell::RefCell<Option<raster::FlowStyle>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 次の [`plot`] だけに効く、流れの絵の画像（文書 4 の B0・2.4）。`kind` は 0 なし、1 LIC、2 FTLE、3 吸引域。
+/// `time` は FTLE・吸引域の時間 $T$、`length` は LIC のたどる歩数、`targets` は吸引域の行き先の点のリスト（式。空なら自動）。
+/// B0 では受け取って覚えるだけ（画像を作る計算は B3〜B5）
+#[wasm_bindgen]
+pub fn flow_style(kind: u32, time: f64, length: f64, targets: &str) {
+    let v = (1..=3).contains(&kind).then(|| raster::FlowStyle { kind, time, length, targets: targets.to_string() });
+    FLOW_STYLE.with(|s| *s.borrow_mut() = v);
 }
 
 /// 次の [`plot`] だけに効く、周転円 `epicycles(γ, N, τ)` の並べ方（文書 4 の E1・D14）。
@@ -4104,6 +4138,7 @@ impl Shape {
             gpu2d: None,
             // 光線の 1 次式は、回転だけが変わったら描画側が書き換える（setPlotTransform）。ここでは形を作ったときのまま
             gpu3d: self.gpu3d.clone(),
+            raster: None,
             values: self.values.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
@@ -4224,6 +4259,7 @@ impl CapSource {
             defs: Default::default(),
             gpu2d: None,
             gpu3d: None,
+            raster: None,
             values: Vec::new(),
             topology: Vec::new(),
             topology_available: false,

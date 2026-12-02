@@ -1,0 +1,164 @@
+/**
+ * 画素ごとの値の画像（文書 4 `docs/plan-visual-extras.md` の B0・2.2・D17）の色の付け方。
+ * シェーダー（rasterMaterial.ts）と同じ計算を JS でも持つ（テストと、凡例の目盛りの帯に使う）。
+ *
+ * 計算エンジンは数（画素ごとに 1〜2 チャンネル）だけを返し、色はここで決める。色の設定を変えても計算し直さない。
+ * 返す色は線形の色空間（three.js の材質と同じ）
+ */
+import * as THREE from 'three'
+import { colormapColor } from './surfaceMaterial.ts'
+
+/** 画像の種類（計算エンジンの raster_info の 1 つ目と同じ番号） */
+export const RASTER_CLASS = 0
+export const RASTER_VALUE = 1
+export const RASTER_STREAK = 2
+export type RasterKind = typeof RASTER_CLASS | typeof RASTER_VALUE | typeof RASTER_STREAK
+
+/** 計算エンジンが返した画像 */
+export interface RasterInfo {
+  kind: RasterKind
+  w: number
+  h: number
+  /** [x0, x1, y0, y1]。画素 (i, j) の中心は x0 + (i + ½)(x1 − x0)/w */
+  rect: [number, number, number, number]
+  channels: number
+  /** 画素ごとに channels 個（行ごと、下の行から）。求めなかった・外へ出た所は NaN */
+  data: Float32Array
+  /** 分類の番号ごとの説明 */
+  labels: string[]
+}
+
+/** 色の設定 */
+export interface RasterOptions {
+  /** 値（FTLE）の塗り方（D17）: なめらかな色（viridis）か、分かれ目の線（前向きは赤、後ろ向きは青） */
+  valueStyle: 'smooth' | 'ridge'
+  /** なめらかな色で塗るチャンネル（0 前向き、1 後ろ向き） */
+  channel: number
+  /** チャンネル 1・2 の範囲 [下, 上]。値は範囲の下で 0、上で 1（分かれ目の線は、下より小さい所が透明） */
+  range: [number, number]
+  range2: [number, number]
+  /** 筋（LIC）を白黒だけにするか */
+  mono: boolean
+  /** 分類（吸引域）で、落ち着くまでの時間を明るさにするか */
+  shade: boolean
+}
+
+/**
+ * 分類の 8 色（sRGB）。Okabe・Ito の色覚の型で見分けやすい 7 色に、Tol の wine を足したもの。
+ * 黒（無限へ）・灰（打ち切り）とは別の色にする（Okabe・Ito の黒は使わない）
+ */
+export const CLASS_COLORS: [number, number, number][] = [
+  [0.902, 0.624, 0.0], // 橙
+  [0.337, 0.706, 0.914], // 空色
+  [0.0, 0.62, 0.451], // 青緑
+  [0.941, 0.894, 0.259], // 黄
+  [0.0, 0.447, 0.698], // 青
+  [0.835, 0.369, 0.0], // 朱
+  [0.8, 0.475, 0.655], // 赤紫
+  [0.533, 0.133, 0.333], // wine
+]
+/** 無限へ（−1）・打ち切り（−2）・値が無い（NaN）の色（sRGB） */
+export const ESCAPE_COLOR: [number, number, number] = [0.0, 0.0, 0.0]
+export const GRAY_COLOR: [number, number, number] = [0.6, 0.6, 0.6]
+/** 分かれ目の線の色（sRGB。前向き = 赤・後ろ向き = 青。説明のページと同じ） */
+export const RIDGE_RED: [number, number, number] = [0.831, 0.157, 0.184]
+export const RIDGE_BLUE: [number, number, number] = [0.157, 0.337, 0.788]
+
+const lin = (c: number) => Math.pow(Math.min(1, Math.max(0, c)), 2.2)
+const linRgb = (c: [number, number, number]): [number, number, number] => [lin(c[0]), lin(c[1]), lin(c[2])]
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v))
+const unit = (v: number, r: [number, number]) => (r[1] > r[0] ? (v - r[0]) / (r[1] - r[0]) : 0.5)
+
+const tmpBase = new THREE.Color()
+const tmpOut = new THREE.Color()
+function cmap(t: number, which: 'viridis' | 'vivid'): [number, number, number] {
+  const c = colormapColor(t, which, tmpBase, tmpOut)
+  return [c.r, c.g, c.b]
+}
+
+/**
+ * 1 画素の色 [r, g, b, a]（線形の色空間）。a・b はチャンネル 1・2 の値（1 チャンネルなら b は NaN）。
+ * シェーダーの rasterColor と同じ計算
+ */
+export function rasterColor(kind: RasterKind, a: number, b: number, opt: RasterOptions): [number, number, number, number] {
+  if (kind === RASTER_CLASS) {
+    if (Number.isNaN(a)) return [0, 0, 0, 0]
+    const k = Math.round(a)
+    if (k === -1) return [...linRgb(ESCAPE_COLOR), 1]
+    if (k < 0) return [...linRgb(GRAY_COLOR), 1]
+    const c = linRgb(CLASS_COLORS[k % CLASS_COLORS.length])
+    // 落ち着くまでの時間（0〜1）が長いほど暗く（半分まで）
+    const f = opt.shade && Number.isFinite(b) ? 1 - 0.5 * clamp01(b) : 1
+    return [c[0] * f, c[1] * f, c[2] * f, 1]
+  }
+  if (kind === RASTER_VALUE) {
+    if (opt.valueStyle === 'smooth') {
+      const v = opt.channel === 1 ? b : a
+      const r = opt.channel === 1 ? opt.range2 : opt.range
+      if (Number.isNaN(v)) return [...linRgb(GRAY_COLOR), 0.6]
+      return [...cmap(clamp01(unit(v, r)), 'viridis'), 1]
+    }
+    // 分かれ目の線: 範囲の下より小さい所は透明（下の格子が見える）、上で濃さ 1、間は 2 乗。前向きの赤の上に後ろ向きの青を重ねる
+    const fa = Number.isNaN(a) ? 0 : clamp01(unit(a, opt.range)) ** 2
+    const fb = Number.isNaN(b) ? 0 : clamp01(unit(b, opt.range2)) ** 2
+    if (Number.isNaN(a) && (Number.isNaN(b) || opt.range2[1] <= opt.range2[0])) return [...linRgb(GRAY_COLOR), 0.6]
+    const alpha = 1 - (1 - fa) * (1 - fb)
+    if (alpha <= 0) return [0, 0, 0, 0]
+    const red = linRgb(RIDGE_RED)
+    const blue = linRgb(RIDGE_BLUE)
+    const wr = (fa * (1 - fb)) / alpha
+    const wb = fb / alpha
+    return [red[0] * wr + blue[0] * wb, red[1] * wr + blue[1] * wb, red[2] * wr + blue[2] * wb, alpha]
+  }
+  // 筋（LIC）: 濃さを範囲で 0〜1 に広げ、白黒か、‖F‖ のベクトル場の色（vivid）に掛ける
+  if (Number.isNaN(a)) return [0, 0, 0, 0]
+  const g = clamp01(unit(a, opt.range))
+  if (opt.mono || Number.isNaN(b)) {
+    const v = lin(g)
+    return [v, v, v, 1]
+  }
+  const c = cmap(clamp01(unit(b, opt.range2)), 'vivid')
+  const f = 0.15 + 0.85 * g
+  return [c[0] * f, c[1] * f, c[2] * f, 1]
+}
+
+/** 値の列の q の割合の所（NaN は除く。全部 NaN なら NaN） */
+export function quantile(values: ArrayLike<number>, q: number, stride = 1, offset = 0): number {
+  const s: number[] = []
+  for (let k = offset; k < values.length; k += stride) if (Number.isFinite(values[k])) s.push(values[k])
+  if (s.length === 0) return NaN
+  s.sort((x, y) => x - y)
+  return s[Math.floor((s.length - 1) * q)]
+}
+
+/** 画像から決める既定の色の設定（2.2・D17）。値: なめらかな色は 1 %〜99 %、分かれ目の線は 50 %〜99 %。筋: 平均 ± 2.5σ と ‖F‖ の 0〜99 % */
+export function rasterDefaults(info: RasterInfo, valueStyle: 'smooth' | 'ridge' = 'smooth'): RasterOptions {
+  const { data, channels } = info
+  const opt: RasterOptions = { valueStyle, channel: 0, range: [0, 1], range2: [0, 1], mono: false, shade: true }
+  const fix = (r: [number, number]): [number, number] => (Number.isFinite(r[0]) && Number.isFinite(r[1]) && r[1] > r[0] ? r : [0, 1])
+  if (info.kind === RASTER_VALUE) {
+    const lo = valueStyle === 'smooth' ? 0.01 : 0.5
+    opt.range = fix([quantile(data, lo, channels, 0), quantile(data, 0.99, channels, 0)])
+    if (channels > 1) {
+      opt.range2 = fix([quantile(data, lo, channels, 1), quantile(data, 0.99, channels, 1)])
+      // 前向きを求めていなければ、なめらかな色は後ろ向きを塗る
+      if (Number.isNaN(quantile(data, 0.5, channels, 0))) opt.channel = 1
+    }
+  } else if (info.kind === RASTER_STREAK) {
+    let n = 0
+    let sum = 0
+    let sq = 0
+    for (let k = 0; k < data.length; k += channels) {
+      const v = data[k]
+      if (!Number.isFinite(v)) continue
+      n++
+      sum += v
+      sq += v * v
+    }
+    const m = n > 0 ? sum / n : 0.5
+    const s = n > 0 ? Math.sqrt(Math.max(0, sq / n - m * m)) : 0.1
+    opt.range = fix([m - 2.5 * s, m + 2.5 * s])
+    if (channels > 1) opt.range2 = fix([0, quantile(data, 0.99, channels, 1)])
+  }
+  return opt
+}

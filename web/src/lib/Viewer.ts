@@ -14,6 +14,7 @@ import { SurfaceTransparency } from './SurfaceTransparency'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { wantGpu } from './renderMode'
+import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions } from './rasterMaterial'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, regionBounds, volumeTexture, type VolumeUniforms } from './volumeMaterial'
@@ -203,6 +204,8 @@ export class Viewer {
    * 3D の陰関数を光線で描く箱（計画 12 章の G5）。式の番号 → 箱と材質と、その GLSL・表示範囲。
    * あるときは、plots の面（メッシュ）を隠して（カーソルの下の点・切り口のふたにはそれを使う）、こちらを描く
    */
+  /** 画素ごとの値の画像の層（文書 4 の B0。2D 表示だけ） */
+  private rasters = new Map<number, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; tex: THREE.DataTexture }>()
   private gpu3d = new Map<
     number,
     { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; ray: RaycastUniforms; glsl: string; key: string; ready: boolean; axes: number[]; params: string[] }
@@ -1658,6 +1661,8 @@ export class Viewer {
     if (on) {
       for (const id of [...this.gpu3d.keys()]) this.dropPixelLayers(id)
     }
+    // 画像の層は 2D 表示だけ（3D に戻すときは捨てる。2D に切り替えたら、届いた結果で作る）
+    if (!on) for (const id of [...this.rasters.keys()]) this.removeRaster(id)
     if (!on) {
       for (const id of [...this.gpu2d.keys()]) {
         this.removeGpu2d(id)
@@ -2119,6 +2124,7 @@ export class Viewer {
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
     this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'))
     this.syncGpu3d(id, mesh, wantGpu(style.render, '3d'), style.render === 'gpu')
+    this.syncRaster(id, mesh)
     this.setStyle(id, style)
   }
 
@@ -2163,6 +2169,35 @@ export class Viewer {
       this.dirty = true
     }
     this.renderer.compileAsync(m, this.camera, this.scene).then(show, show)
+  }
+
+  /**
+   * 画素ごとの値の画像の層を、届いた結果に合わせて作り直す・捨てる（文書 4 の B0）。2D 表示だけ。
+   * 画像は自分の範囲（rect）に貼るので、表示範囲を動かしても、新しい画像が届くまでは古い画像がその場所に残る
+   */
+  private syncRaster(id: number, mesh: MeshData) {
+    const info = this.flat ? mesh.raster : undefined
+    this.removeRaster(id)
+    if (!info || info.w <= 0 || info.h <= 0) return
+    const tex = rasterTexture(info, this.renderer.extensions.has('OES_texture_float_linear'))
+    const mat = rasterMaterial(info, tex)
+    setRasterOptions(mat, rasterDefaults(info))
+    const m = rasterMesh(mat, info.rect)
+    m.visible = this.styles.get(id)?.visible !== false
+    this.rasters.set(id, { mesh: m, mat, tex })
+    this.scene.add(m)
+    this.dirty = true
+  }
+
+  private removeRaster(id: number) {
+    const r = this.rasters.get(id)
+    if (!r) return
+    this.scene.remove(r.mesh)
+    r.mesh.geometry.dispose()
+    r.mat.dispose()
+    r.tex.dispose()
+    this.rasters.delete(id)
+    this.dirty = true
   }
 
   private removeGpu2d(id: number) {
@@ -3263,6 +3298,11 @@ export class Viewer {
     this.setStyleInner(id, style)
     this.styleGpu2d(id, style)
     this.styleGpu3d(id, style)
+    const r = this.rasters.get(id)
+    if (r) {
+      r.mesh.visible = style.visible !== false
+      this.dirty = true
+    }
   }
 
   private setStyleInner(id: number, style: PlotStyle) {
@@ -3405,6 +3445,7 @@ export class Viewer {
     if (this.pickFor === id) this.showPick(null)
     this.removeGpu2d(id)
     this.removeGpu3d(id)
+    this.removeRaster(id)
     this.gpuRejected.delete(id)
     const p = this.plots.get(id)
     if (!p) return

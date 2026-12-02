@@ -16,6 +16,7 @@ import init, {
   conformal_style,
   epicycles_style,
   section_style,
+  flow_style,
   ode_start,
   complex_coords,
   coord_system,
@@ -140,7 +141,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const { source, domain, ranges, params, stacks, space } = req
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null]
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center] : base)
 }
 
@@ -379,6 +380,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       epicycles_style(req.epicyclesByK ?? false)
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
+      flow_style(req.flow?.kind ?? 0, req.flow?.time ?? 0, req.flow?.length ?? 0, req.flow?.targets ?? '')
       complex_coords(req.complexCoords)
       coord_system(req.coord?.map ?? '', req.coord?.names ?? '')
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）
@@ -612,6 +614,20 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
         }
       : undefined
     const gpuReason = r.gpu_reason
+    // 画素ごとの値の画像（文書 4 の B0）: [種類, w, h, x0, x1, y0, y1, channels]
+    const ri = r.raster_info()
+    const raster =
+      ri.length === 8
+        ? {
+            kind: ri[0] as 0 | 1 | 2,
+            w: ri[1],
+            h: ri[2],
+            rect: [ri[3], ri[4], ri[5], ri[6]] as [number, number, number, number],
+            channels: ri[7],
+            data: r.take_raster(),
+            labels: r.raster_labels().split('\n').filter((s) => s !== ''),
+          }
+        : undefined
     const gi = r.gpu2d_info()
     const gpu2d =
       gi.length === 3
@@ -629,6 +645,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
       ...(poi && poi.length > 0 ? { poi } : {}),
       ...(gpu2d ? { gpu2d } : {}),
       ...(gpu3d ? { gpu3d } : {}),
+      ...(raster ? { raster } : {}),
       ...(gpuReason ? { gpuReason } : {}),
       valueRange: vr.length === 2 ? ([vr[0], vr[1]] as [number, number]) : null,
       ...(volume ? { volume } : {}),
@@ -735,6 +752,7 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
         ...(res.mesh.extra ? [res.mesh.extra.buffer] : []),
         ...(res.mesh.extraTarget ? [res.mesh.extraTarget.buffer] : []),
         ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
+        ...(res.mesh.raster ? [res.mesh.raster.data.buffer as ArrayBuffer] : []),
         ...capTransfer(res.mesh.lod),
         ...capTransfer(res.cap),
       ]

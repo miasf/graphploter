@@ -1,0 +1,176 @@
+/**
+ * 画素ごとの値の画像の層（文書 4 `docs/plan-visual-extras.md` の B0・2.4 の 4）。
+ *
+ * 計算エンジンの数の画像（吸引域・FTLE・LIC）を DataTexture にして、表示範囲の平面（縦 0）のほかの図形より奥に貼る。
+ * 色はシェーダーが決める（rasterColor.ts と同じ計算）ので、色の設定を変えても計算し直さない。2D 表示のときだけ使う
+ */
+import * as THREE from 'three'
+import { COLORMAP_GLSL } from './surfaceMaterial'
+import {
+  CLASS_COLORS,
+  ESCAPE_COLOR,
+  GRAY_COLOR,
+  RASTER_CLASS,
+  RIDGE_BLUE,
+  RIDGE_RED,
+  type RasterInfo,
+  type RasterOptions,
+} from './rasterColor'
+
+export { rasterColor, rasterDefaults, type RasterInfo, type RasterOptions, type RasterKind } from './rasterColor'
+
+/** 値が無い所（NaN）の代わりに入れる数。テクスチャを半精度にしても表せ（最大 65504）、本物の値（FTLE・濃さ・‖F‖・番号）には出てこない */
+const MISSING = -6e4
+
+export interface RasterUniforms {
+  [k: string]: THREE.IUniform
+  uData: { value: THREE.DataTexture }
+  uKind: { value: number }
+  /** チャンネル 1・2 の範囲 [下 1, 上 1, 下 2, 上 2] */
+  uRange: { value: THREE.Vector4 }
+  uMono: { value: number }
+  /** 値の塗り方（0 なめらかな色、1 分かれ目の線） */
+  uStyle: { value: number }
+  uChannel: { value: number }
+  uShade: { value: number }
+  uChannels: { value: number }
+}
+
+const srgb = (c: [number, number, number]) => `vec3(${c.map((v) => Math.pow(v, 2.2).toFixed(6)).join(', ')})`
+
+const FRAGMENT = /* glsl */ `
+uniform sampler2D uData;
+uniform float uKind;
+uniform vec4 uRange;
+uniform float uMono;
+uniform float uStyle;
+uniform float uChannel;
+uniform float uShade;
+uniform float uChannels;
+varying vec2 vUv;
+${COLORMAP_GLSL}
+const vec3 CLASS_COLORS[8] = vec3[8](${CLASS_COLORS.map(srgb).join(', ')});
+const vec3 ESCAPE = ${srgb(ESCAPE_COLOR)};
+const vec3 GRAY = ${srgb(GRAY_COLOR)};
+const vec3 RED = ${srgb(RIDGE_RED)};
+const vec3 BLUE = ${srgb(RIDGE_BLUE)};
+bool missing(float v) { return v < -1e4; }
+float unit(float v, vec2 r) { return r.y > r.x ? (v - r.x) / (r.y - r.x) : 0.5; }
+// rasterColor.ts の rasterColor と同じ
+vec4 rasterColor(float a, float b) {
+  bool hasB = uChannels > 1.5 && !missing(b);
+  if (uKind < 0.5) {
+    if (missing(a)) return vec4(0.0);
+    float k = floor(a + 0.5);
+    if (k == -1.0) return vec4(ESCAPE, 1.0);
+    if (k < 0.0) return vec4(GRAY, 1.0);
+    vec3 c = CLASS_COLORS[int(mod(k, 8.0))];
+    float f = uShade > 0.5 && hasB ? 1.0 - 0.5 * clamp(b, 0.0, 1.0) : 1.0;
+    return vec4(c * f, 1.0);
+  }
+  if (uKind < 1.5) {
+    if (uStyle < 0.5) {
+      bool second = uChannel > 0.5;
+      float v = second ? b : a;
+      if (missing(v) || (second && uChannels < 1.5)) return vec4(GRAY, 0.6);
+      return vec4(colormap(clamp(unit(v, second ? uRange.zw : uRange.xy), 0.0, 1.0), 0.0, vec3(0.0)), 1.0);
+    }
+    float fa = missing(a) ? 0.0 : pow(clamp(unit(a, uRange.xy), 0.0, 1.0), 2.0);
+    float fb = hasB ? pow(clamp(unit(b, uRange.zw), 0.0, 1.0), 2.0) : 0.0;
+    if (missing(a) && (!hasB || uRange.w <= uRange.z)) return vec4(GRAY, 0.6);
+    float alpha = 1.0 - (1.0 - fa) * (1.0 - fb);
+    if (alpha <= 0.0) return vec4(0.0);
+    return vec4((RED * fa * (1.0 - fb) + BLUE * fb) / alpha, alpha);
+  }
+  if (missing(a)) return vec4(0.0);
+  float g = clamp(unit(a, uRange.xy), 0.0, 1.0);
+  if (uMono > 0.5 || !hasB) return vec4(vec3(pow(g, 2.2)), 1.0);
+  vec3 c = colormap(clamp(unit(b, uRange.zw), 0.0, 1.0), 3.0, vec3(0.0));
+  return vec4(c * (0.15 + 0.85 * g), 1.0);
+}
+void main() {
+  vec4 d = texture2D(uData, vUv);
+  vec4 c = rasterColor(d.r, d.g);
+  if (c.a <= 0.0) discard;
+  gl_FragColor = c;
+  #include <colorspace_fragment>
+}
+`
+
+const VERTEX = /* glsl */ `
+varying vec2 vUv;
+void main() {
+  vUv = uv;
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+}
+`
+
+/**
+ * 画像を DataTexture にする（2 チャンネル。NaN は MISSING）。分類は近いほうの画素（番号を混ぜない）、ほかは双一次の補間。
+ * `floatLinear` が無い端末（float のテクスチャを補間できない）では、補間するものは半精度にする
+ */
+export function rasterTexture(info: RasterInfo, floatLinear: boolean): THREE.DataTexture {
+  const n = info.w * info.h
+  const nearest = info.kind === RASTER_CLASS
+  const half = !nearest && !floatLinear
+  const f32 = new Float32Array(n * 2)
+  for (let k = 0; k < n; k++) {
+    for (let c = 0; c < 2; c++) {
+      const v = c < info.channels ? info.data[k * info.channels + c] : NaN
+      f32[2 * k + c] = Number.isFinite(v) ? v : MISSING
+    }
+  }
+  const data = half ? Uint16Array.from(f32, (v) => THREE.DataUtils.toHalfFloat(v)) : f32
+  const tex = new THREE.DataTexture(data, info.w, info.h, THREE.RGFormat, half ? THREE.HalfFloatType : THREE.FloatType)
+  tex.internalFormat = half ? 'RG16F' : 'RG32F'
+  tex.magFilter = tex.minFilter = nearest ? THREE.NearestFilter : THREE.LinearFilter
+  tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping
+  tex.generateMipmaps = false
+  tex.flipY = false
+  tex.needsUpdate = true
+  return tex
+}
+
+export function rasterMaterial(info: RasterInfo, tex: THREE.DataTexture): THREE.ShaderMaterial {
+  const uniforms: RasterUniforms = {
+    uData: { value: tex },
+    uKind: { value: info.kind },
+    uRange: { value: new THREE.Vector4(0, 1, 0, 1) },
+    uMono: { value: 0 },
+    uStyle: { value: 0 },
+    uChannel: { value: 0 },
+    uShade: { value: 1 },
+    uChannels: { value: info.channels },
+  }
+  return new THREE.ShaderMaterial({
+    uniforms,
+    vertexShader: VERTEX,
+    fragmentShader: FRAGMENT,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    side: THREE.DoubleSide,
+  })
+}
+
+/** 色の設定を uniform にする（計算し直さない） */
+export function setRasterOptions(mat: THREE.ShaderMaterial, opt: RasterOptions) {
+  const u = mat.uniforms as RasterUniforms
+  u.uRange.value.set(opt.range[0], opt.range[1], opt.range2[0], opt.range2[1])
+  u.uMono.value = opt.mono ? 1 : 0
+  u.uStyle.value = opt.valueStyle === 'ridge' ? 1 : 0
+  u.uChannel.value = opt.channel
+  u.uShade.value = opt.shade ? 1 : 0
+}
+
+/** 画像の範囲 rect に貼る長方形（縦 0 の平面。ほかの図形より先に描くので、奥に見える） */
+export function rasterMesh(mat: THREE.ShaderMaterial, rect: [number, number, number, number]): THREE.Mesh {
+  const [x0, x1, y0, y1] = rect
+  const geo = new THREE.PlaneGeometry(x1 - x0, y1 - y0)
+  geo.translate((x0 + x1) / 2, (y0 + y1) / 2, 0)
+  const m = new THREE.Mesh(geo, mat)
+  m.raycast = () => {} // カーソルの下の点は、式のメッシュで求める
+  m.frustumCulled = false
+  m.renderOrder = -5 // 床の格子（−10000）の後、ほかの図形の前
+  return m
+}
