@@ -1329,12 +1329,23 @@ export class Viewer {
   private notMotionLastTick = false
   private readonly transparency: SurfaceTransparency
 
+  /**
+   * 次に描いた後で捨てる材質。枠の線・目盛りの文字は表示範囲が変わるたびに作り直すが、古い材質をすぐ捨てると three.js がシェーダーも消し、
+   * 新しい材質の最初のコマで画面のスレッドを止めて組み立て直す。ふだんは数 ms だが、GPU のプロセスが重いシェーダー（コーヒーカップの光線の
+   * 2,977 行は D3D で 18 秒ほど）を裏で組み立てている間は、その後ろで待たされて 12 秒固まった。新しい材質で描いて同じシェーダーを使い回してから捨てる
+   */
+  private retired: THREE.Material[] = []
+
   private renderScene() {
     if (this.flat) this.renderer.render(this.scene, this.camera)
     else {
       const markers = Array.from(this.holeMarks.values()).filter((points) => points.visible)
+      this.targetsInUse = this.transparency.usesTargets(this.scene, markers)
+      if (this.targetsInUse) this.ensureTargetShaders()
       this.transparency.render(this.scene, this.camera, this.camera.position.distanceTo(this.controls.target), this.sceneSize(), markers)
     }
+    for (const m of this.retired) m.dispose()
+    this.retired.length = 0
   }
 
   // ---- ベンチマーク（?bench=1）用。ふつうに開いたときは使わない ----
@@ -1767,15 +1778,16 @@ export class Viewer {
 
   private buildFrameLines(d: Domain) {
     // 古いものを片付ける
+    // 材質は次に描いた後で捨てる（retired。シェーダーを組み立て直さないように）
     this.frame.traverse((o) => {
       if (o instanceof THREE.LineSegments) {
         o.geometry.dispose()
-        ;(o.material as THREE.Material).dispose()
+        this.retired.push(o.material as THREE.Material)
       }
     })
     for (const l of this.labels) {
       l.sprite.material.map?.dispose()
-      l.sprite.material.dispose()
+      this.retired.push(l.sprite.material)
     }
     this.labels = []
     this.frame.clear()
@@ -2167,6 +2179,80 @@ export class Viewer {
     this.setStyle(id, style)
   }
 
+  /** 描画先が途中の画像のときのシェーダーを、裏で組み立てさせるための小さな描画先（中身は使わない） */
+  private compileTarget = new THREE.WebGLRenderTarget(1, 1)
+  /** 途中の画像向けのシェーダーも組み立て済みの材質（光線の層・霧の箱。材質の作り直し（needsUpdate）のときは消す） */
+  private targetReady = new WeakSet<THREE.Material>()
+  /** 前に描いたコマで、SurfaceTransparency が途中の画像に描いたか */
+  private targetsInUse = false
+
+  /**
+   * obj の材質のシェーダーを、画面に出す前に裏で組み立てる（終わったら解決する）。
+   * 半透明の面がある・印を面の陰に隠すときは、SurfaceTransparency が途中の画像（render target）に描く。three.js は描画先が画像だと
+   * 色空間・トーンマッピングの違う別のシェーダーを使うので、画面向けだけを組み立てると、初めて描くコマで画面のスレッドを止めて組み立てる
+   * （光線のシェーダーは Windows の Chrome（D3D）で数秒。サンプル「球 → トーラス」で 4 秒固まった）。
+   * そこで、途中の画像に描いている間（targets）は画像向けも同時に組み立て始め、画面向けを待った後、画像向けも待つ。
+   * 描いていない間は画面向けだけ（GPU のプロセスはシェーダーを順に組み立てるので、要らない分を組み立てると、後の組み立てが待たされる。
+   * コーヒーカップの巨大なシェーダーの画像向けを組み立てると、次のサンプルで 17 秒固まった）。後で使い始めたら ensureTargetShaders で組み立てる
+   */
+  private compileAsync(obj: THREE.Object3D, targets = !this.flat && this.targetsInUse): Promise<unknown> {
+    const r = this.renderer
+    const prev = r.getRenderTarget()
+    if (targets) {
+      // compile は呼んだ時点の描画先でシェーダーを選び、組み立てを始めるだけ（待たない）
+      r.setRenderTarget(this.compileTarget)
+      r.compile(obj, this.camera, this.scene)
+      r.setRenderTarget(prev)
+    }
+    return r.compileAsync(obj, this.camera, this.scene).then(() => {
+      if (!targets) return
+      // 画像向けは画面向けと並んで組み立て済みのことが多い（もう一度選んで、終わるのを待つ）
+      const keep = r.getRenderTarget()
+      r.setRenderTarget(this.compileTarget)
+      const wait = r.compileAsync(obj, this.camera, this.scene)
+      r.setRenderTarget(keep)
+      return wait.then(() => obj.traverse((o) => {
+        const m = (o as THREE.Mesh).material
+        if (m && !Array.isArray(m)) this.targetReady.add(m)
+      }))
+    })
+  }
+
+  /**
+   * 途中の画像に描くコマの前に: 見えている光線の層・霧の箱で、画像向けのシェーダーがまだ無いものは、組み立て終わるまで隠す
+   * （光線の層はメッシュの面を見せる）。隠さないと、そのコマで画面のスレッドを止めて組み立てる
+   */
+  private ensureTargetShaders() {
+    for (const [id, layer] of this.gpu3d) {
+      if (!layer.ready || !layer.mesh.visible || this.targetReady.has(layer.mat)) continue
+      layer.ready = false
+      this.scene.remove(layer.mesh)
+      const st = this.styles.get(id)
+      if (st) this.styleGpu3d(id, st)
+      const show = () => {
+        if (this.gpu3d.get(id) !== layer || layer.ready) return
+        layer.ready = true
+        this.scene.add(layer.mesh)
+        const s = this.styles.get(id)
+        if (s) this.setStyle(id, s)
+        this.dirty = true
+      }
+      this.compileAsync(layer.mesh, true).then(show, show)
+    }
+    for (const p of this.plots.values()) {
+      if (p.kind !== 'surface' || !p.volume || !p.group.visible) continue
+      const box = p.volume.box
+      if (box.parent !== p.group || this.targetReady.has(box.material as THREE.Material)) continue
+      p.group.remove(box)
+      const show = () => {
+        if (p.volume?.box !== box || box.parent) return
+        p.group.add(box)
+        this.dirty = true
+      }
+      this.compileAsync(box, true).then(show, show)
+    }
+  }
+
   /** 画素ごとの 2D の描き方の平面を、届いた結果に合わせて作る・作り直す・捨てる（GLSL が同じなら材質をそのまま使う） */
   private syncGpu2d(id: number, mesh: MeshData, want: boolean) {
     const info = this.flat && want ? mesh.gpu2d : undefined
@@ -2207,7 +2293,7 @@ export class Viewer {
       if (st) this.styleGpu2d(id, st)
       this.dirty = true
     }
-    this.renderer.compileAsync(m, this.camera, this.scene).then(show, show)
+    this.compileAsync(m).then(show, show)
   }
 
   /**
@@ -2379,7 +2465,7 @@ export class Viewer {
       if (st) this.setStyle(id, st)
       this.dirty = true
     }
-    this.renderer.compileAsync(m, this.camera, this.scene).then(show, show)
+    this.compileAsync(m).then(show, show)
   }
 
   /**
@@ -2555,6 +2641,7 @@ export class Viewer {
       m.transparent = src.transparent
       m.alphaToCoverage = !src.transparent
       m.needsUpdate = true
+      this.targetReady.delete(m)
       layer.ready = false
       this.scene.remove(layer.mesh)
       main.visible = true
@@ -2566,7 +2653,7 @@ export class Viewer {
         if (st) this.styleGpu3d(id, st)
         this.dirty = true
       }
-      this.renderer.compileAsync(layer.mesh, this.camera, this.scene).then(show, show)
+      this.compileAsync(layer.mesh).then(show, show)
     }
   }
 
@@ -2990,7 +3077,7 @@ export class Viewer {
       p.group.add(box)
       this.dirty = true
     }
-    this.renderer.compileAsync(box, this.camera, this.scene).then(show, show)
+    this.compileAsync(box).then(show, show)
   }
 
   /** 伝達関数の箱に、切り口の平面を渡す */
@@ -3571,17 +3658,18 @@ export class Viewer {
     if (!p) return
     this.dirty = true
     this.sceneChanged = true
+    // 材質は次に描いた後で捨てる（retired。最後の曲面を消して次の式を描くときに、面のシェーダーを組み立て直さないように）
     if (p.kind === 'curve') {
       p.line.geometry.dispose()
-      ;(p.line.material as THREE.Material).dispose()
+      this.retired.push(p.line.material as THREE.Material)
       p.dots.dispose()
-      ;(p.dots.material as THREE.Material).dispose()
+      this.retired.push(p.dots.material as THREE.Material)
       this.scene.remove(p.line)
     } else {
       for (const o of p.group.children as THREE.Mesh[]) {
         // ステンシルの inc / dec は曲面と形のデータを共有しているので、材質だけを捨てる
         if (!p.stencil || (o !== p.stencil.inc && o !== p.stencil.dec)) o.geometry.dispose()
-        ;(o.material as THREE.Material).dispose()
+        this.retired.push(o.material as THREE.Material)
       }
       p.volume?.u.uTex.value.dispose()
       disposeGeometry(p.geo) // 粗い版を描いている最中でも、両方の版を捨てる

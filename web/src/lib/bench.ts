@@ -457,7 +457,8 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
   const only = q.get('only')
   const frames = Math.max(30, Number(q.get('frames')) || 60)
   const playSeconds = Math.max(1, Number(q.get('play')) || 3)
-  const list = groups.flatMap((g) => g.samples.map((s) => ({ group: g.title, s }))).filter(({ s }) => !only || s.label.includes(only))
+  // only は「|」で区切って複数書ける（どれかを名前に含むサンプル）
+  const list = groups.flatMap((g) => g.samples.map((s) => ({ group: g.title, s }))).filter(({ s }) => !only || only.split('|').some((o) => s.label.includes(o)))
   const results: SweepResult[] = []
   const lt = longTasks()
   for (const [n, { group, s }] of list.entries()) {

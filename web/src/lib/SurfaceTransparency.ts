@@ -191,6 +191,22 @@ export class SurfaceTransparency {
     }
   }
 
+  /**
+   * 次の render が途中の画像（render target）に描くか（印を面の陰に隠す・半透明の面を重ねる）。
+   * three.js は描画先が画像だと色空間・トーンマッピングの違う別のシェーダーを使うので、Viewer が重いシェーダーを先に裏で組み立てるのに使う
+   */
+  usesTargets(scene: THREE.Scene, markers: readonly THREE.Points[]): boolean {
+    if (markers.length > 0) return true
+    const blended = this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float')
+    if (!blended) return false
+    let found = false
+    scene.traverseVisible((object) => {
+      const m = (object as DrawObject).material
+      if (!found && m && m.transparent && m.colorWrite && this.materials.has(m)) found = true
+    })
+    return found
+  }
+
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, distance: number, span: number, markers: readonly THREE.Points[]) {
     const renderer = this.renderer
     const hasMarkers = markers.length > 0

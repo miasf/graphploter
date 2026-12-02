@@ -34,5 +34,6 @@
 
 ## 知っている揺れ
 
-- `core/tests/topology.rs` の `measuring_is_fast`（上限 20 ms）は、この PC では 21〜22 ms で落ちることがある（前から。変更とは関係ない）。
-  落ちたら単独で流し直し、続けて落ちるなら変更を外して比べる
+- 時間を測るテスト（`core/tests/topology.rs` の `measuring_is_fast` など）は、ほかの作業で PC が忙しいと落ちることがある。
+  落ちたら単独で流し直し、続けて落ちるなら変更を外して比べる（`measuring_is_fast` は 2026-12-03 に測り方を直し、上限を 30 ms にした。`docs/debug-log.md`）
+- 時間で描き方を変える所（`mesh.rs` の `base_ms`）があるので、2 つのメッシュを比べるテストは `graph_core::mesh::set_fixed_timing(true)` を立てる
