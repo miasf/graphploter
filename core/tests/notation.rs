@@ -12,6 +12,9 @@ fn run_flags(src: &str, defs: &str, params: &[(&str, f64)], flags: u32) -> Resul
 }
 
 fn run_in_view(src: &str, defs: &str, params: &[(&str, f64)], flags: u32, flat: bool) -> Result<MeshResult, String> {
+    // 2 つの式のメッシュを比べるので、時間で描き方を変えない（区間演算の無い erf などは、最初の格子が 3 ms を超えると
+    // 極を探さない。全部のテストを並べて流すと、負荷で片方だけ超えて頂点の数が変わることがあった）
+    graph_core::mesh::set_fixed_timing(true);
     definitions(defs);
     let names: Vec<&str> = params.iter().map(|p| p.0).collect();
     let values: Vec<f64> = params.iter().flat_map(|p| [p.1, 0.0]).collect();

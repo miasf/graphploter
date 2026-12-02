@@ -3480,7 +3480,9 @@ export class Viewer {
     p.group.visible = visible
     const [mesh0] = p.group.children as THREE.Mesh[]
     ;(mesh0.material as THREE.MeshStandardMaterial).color.copy(c)
-    p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? 'vivid' : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
+    // ベクトル場の矢印・流線は鮮やかな色（赤〜青）。FTLE を「分かれ目の線」（赤と青の線）で塗っている間だけは、線とまぎれないように viridis にする
+    const fieldMap = this.rasters.get(id)?.info.kind === RASTER_VALUE && style.ftle?.ridge ? 'viridis' : 'vivid'
+    p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? fieldMap : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
     // 曲率の色は 0 を中心に等間隔（表示していない座標の対数の目盛りは使わない）
     p.grid.uValueLog.value = style.hidden?.log && !p.diverging ? 1 : 0
     if (p.volume) applyVolumeStyle(p.volume.u, style.hidden, c, style.opacity)
@@ -3488,7 +3490,7 @@ export class Viewer {
     // 境目の線・流線を塗る。列ベクトルと固有ベクトルの軸は矢じりと同じ不透明度にする。
     for (const l of p.outlines) {
       const material = l.material as LineMaterial
-      material.color.copy(this.colorCurve(l, style, p.vivid ? 'vivid' : undefined) ? new THREE.Color(1, 1, 1) : c)
+      material.color.copy(this.colorCurve(l, style, p.vivid ? fieldMap : undefined) ? new THREE.Color(1, 1, 1) : c)
       if (l.userData.vectorShaft) {
         material.opacity = opacity
         material.depthWrite = opacity === 1

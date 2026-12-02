@@ -406,6 +406,26 @@ fn basin_duffing_two_symmetric_basins() {
 }
 
 #[test]
+fn basin_colors_do_not_swap_for_symmetric_basins() {
+    // 左右対称な二重井戸 x″ = x − x³ − c x′ を対称な範囲で: 2 つの吸引域の画素の数はほぼ同じで、どちらが多いかは c・画素の数で揺れる。
+    // 番号（= 色）は大きさが同じくらいなら位置の順なので、c を変えても (−1, 0) がいつも 0 番（スライダーで色が入れ替わらない）
+    let mut right_bigger = 0;
+    for (c, n) in [(0.2, 96), (0.25, 128), (0.3, 96), (0.35, 160), (0.4, 128), (0.45, 96), (0.3, 112), (0.5, 144)] {
+        let damp = format!("x - x^3 - {c} y");
+        let rhs = system(&["y", &damp], &["x", "y"]);
+        let b = basin_of(&rhs, [-2.0, 2.0, -2.0, 2.0], n, 30.0, None);
+        assert_eq!(b.dests.len(), 2, "c = {c}");
+        let (p, q) = (b.dests[0].pixels as f64, b.dests[1].pixels as f64);
+        assert!(p.min(q) >= 0.95 * p.max(q), "c = {c}: {p} {q}（大きさがほぼ同じでなければ、このテストの前提が崩れている）");
+        assert!(b.dests[0].center[0] < 0.0 && b.dests[1].center[0] > 0.0, "c = {c}: {:?}", b.dests.iter().map(|d| d.center).collect::<Vec<_>>());
+        right_bigger += (q > p) as usize;
+    }
+    // 大きさの順だけで番号を付けていたら、(1, 0) が 0 番になる場合があった（このテストが前の決め方を見分けられること）
+    eprintln!("(1, 0) のほうが大きかった回数: {right_bigger} / 8");
+    assert!(right_bigger > 0);
+}
+
+#[test]
 fn basin_van_der_pol_is_one_cycle() {
     // ファン・デル・ポール: まとまり 1 つ（輪）。打ち切り 0
     let rhs = system(&["y", "(1 - x^2) y - x"], &["x", "y"]);

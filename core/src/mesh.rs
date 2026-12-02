@@ -405,7 +405,7 @@ fn explicit_surface_scaled(
     let mut vals = vec![C::new(0.0, 0.0); m * m];
     let t_base = crate::timing::now_ms();
     prog.eval_batch(&[&us, &vs], &mut vals);
-    let base_ms = crate::timing::now_ms() - t_base;
+    let base_ms = timed_ms(crate::timing::now_ms() - t_base);
 
     // 表示範囲の上下に、範囲の高さ1つ分の余裕を持たせる。
     // はみ出た部分は描画側（Three.js のクリッピング）で切り落とす。
@@ -2254,6 +2254,24 @@ pub enum Refine {
 thread_local! {
     /// 立てている間、[`implicit_solid_with`] は「符号が 0 を通らずに変わる所」（極・値が飛ぶ所）にだけ面を張る（[`implicit_jumps`]）
     static JUMPS_ONLY: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 立てている間、測った時間で描き方を変える所（最初の格子の計算が 3 ms 以上なら、極・隠れた形を探さない）で、時間を 0 とみなす。
+    /// テストで、同じ式のメッシュが負荷（ほかのテストと並べて流す）で変わらないように（[`set_fixed_timing`]）
+    static FIXED_TIMING: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// テスト用: 測った時間で描き方を変えないようにする（このスレッドだけ）。並べて流すと時間が延びて、メッシュが変わることがあるため
+#[doc(hidden)]
+pub fn set_fixed_timing(on: bool) {
+    FIXED_TIMING.with(|f| f.set(on));
+}
+
+/// 測った時間（[`set_fixed_timing`] の間は 0）
+fn timed_ms(ms: f64) -> f64 {
+    if FIXED_TIMING.with(|f| f.get()) {
+        0.0
+    } else {
+        ms
+    }
 }
 
 /// 不等式の領域 G ≤ 0 の境目のうち、G が 0 を通らずに符号を変える所（`(x² + y² − 1)/(x² + y² − 4)` の円柱 x² + y² = 4、

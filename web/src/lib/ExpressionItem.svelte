@@ -1987,7 +1987,7 @@
                 <p class="hint">
                   <span class="ftle-swatch" style="background:#d4282f"></span>赤い線: 前向きの FTLE が大きい所（その線の両側の点は、時間がたつと別の方向へ分かれる）。
                   <span class="ftle-swatch" style="background:#2856c9"></span>青い線: 後ろ向きの FTLE が大きい所（まわりの点が、時間がたつとこの線に集まる）。
-                  両方を見るには、向きを「両方」に
+                  両方を見るには、向きを「両方」に。矢印・流線は、線とまぎれないように紫〜黄（viridis。明るいほど速い）で塗る
                 </p>
               {:else if item.ftleRange}
                 <div class="ftle-bar" aria-label="FTLE の色の帯">

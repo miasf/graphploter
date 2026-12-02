@@ -799,6 +799,7 @@ pub fn basin_finish(plan: &BasinPlan, ends: &[PixelEnd]) -> BasinResult {
     if opt.targets.is_none() {
         let mut order: Vec<usize> = (0..dests.len()).filter(|&k| dests[k].pixels > 0).collect();
         order.sort_by(|&a, &b| dests[b].pixels.cmp(&dests[a].pixels).then(a.cmp(&b)));
+        same_size_by_position(&mut order, &dests);
         let mut new_id = vec![-1i32; dests.len()];
         for (k, &o) in order.iter().enumerate() {
             new_id[o] = k as i32;
@@ -855,6 +856,22 @@ pub fn basin(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt: &BasinOp
     let ends = basin_rows(sys, &plan, 0..h);
     basin_finish(&plan, &ends)
 }
+
+/// 大きさが同じくらい（いちばん大きいものの [`SAME_SIZE`] 以内）の行き先の並びを、位置の順（状態の 1 つ目の成分、次に 2 つ目）にする。
+/// `order` は大きい順に並べた番号。左右対称な系（二重井戸・振り子の左右の谷）では、どちらの画素が多いかが表示範囲・スライダーの値で
+/// 揺れるので、大きさだけで番号（= 色）を決めると、スライダーを動かすたびに色が入れ替わる
+fn same_size_by_position(order: &mut [usize], dests: &[Destination]) {
+    let mut start = 0;
+    while start < order.len() {
+        let big = dests[order[start]].pixels as f64;
+        let end = start + order[start..].iter().take_while(|&&k| dests[k].pixels as f64 >= (1.0 - SAME_SIZE) * big).count();
+        order[start..end].sort_by(|&a, &b| dests[a].center[0].total_cmp(&dests[b].center[0]).then(dests[a].center[1].total_cmp(&dests[b].center[1])));
+        start = end;
+    }
+}
+
+/// 同じくらいの大きさとみなす差（割合）
+const SAME_SIZE: f64 = 0.05;
 
 /// まとめた点（`ids` は [`cluster`] の番号）を行き先にして `dests` の後ろに足し、点を `cloud` に入れる（番号は `dests` の番号）。
 /// 行き先の中心は `centers`（点ごとの、中心に使う点。ふつうは `pts` と同じ）の重心。
