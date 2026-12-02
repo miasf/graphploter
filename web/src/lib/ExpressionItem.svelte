@@ -95,6 +95,11 @@
     onTopology?: (on: boolean) => void
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
     onWeierstrassPolar?: (on: boolean) => void
+    onEpicyclesByK?: (on: boolean) => void
+    /** 周転円の行の「✎ なぞって描く」（文書 4 の E2）。押すたびに、描く状態を始める・やめる */
+    onFreehand?: () => void
+    /** なぞって描く状態か */
+    drawing?: boolean
     /** 写像の行の格子（極・本数）を変えたとき（文書 4 の C0） */
     onConformalGrid?: (patch: { polar?: boolean; lines?: number }) => void
     /** 写像の行の移行 s を変えたとき（計算し直さない） */
@@ -218,6 +223,9 @@
     onGeodesic,
     onTopology,
     onWeierstrassPolar,
+    onEpicyclesByK,
+    onFreehand,
+    drawing = false,
     onConformalGrid,
     onConformalMorph,
     onPlayConformal,
@@ -1464,6 +1472,24 @@
               </p>
             {/if}
           {/if}
+          {#if onFreehand && /^周転円/.test(item.kind ?? '')}
+            {#if flatView}
+              <button type="button" class="freehand" class:on={drawing} onclick={() => onFreehand()}>
+                {drawing ? '描くのをやめる' : '✎ なぞって描く'}
+              </button>
+              <p class="hint">
+                {drawing ? 'グラフの上を指（マウス）でなぞってください。離すと、その線が点のリストの行になり、周転円で描き直されます' : '押してからグラフの上をなぞると、その線を周転円で描きます（描く間はパン・拡大が止まります）'}
+              </p>
+            {:else}
+              <p class="hint">✎ なぞって描くのは 2D 表示のときだけです</p>
+            {/if}
+          {/if}
+          {#if onEpicyclesByK && /^周転円/.test(item.kind ?? '')}
+            <label class="check">
+              <input type="checkbox" checked={item.epicyclesByK ?? false} onchange={(e) => onEpicyclesByK(e.currentTarget.checked)} />
+              k = 1, −1, 2, −2, … の順に並べる（オフなら c₀ の後を半径の大きい順。N 個に入る円が変わります）
+            </label>
+          {/if}
           {#if onWeierstrassPolar && /^極小曲面/.test(item.kind ?? '')}
             <label class="check">
               <input type="checkbox" checked={item.weierstrassPolar ?? false} onchange={(e) => onWeierstrassPolar(e.currentTarget.checked)} />
@@ -2535,6 +2561,20 @@
     margin: 0;
     font-size: 11px;
     color: var(--muted);
+  }
+  .freehand {
+    align-self: flex-start;
+    padding: 4px 10px;
+    border: 1px solid var(--accent);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--accent);
+    font: inherit;
+    cursor: pointer;
+  }
+  .freehand.on {
+    background: var(--accent);
+    color: #fff;
   }
   .actions {
     grid-area: actions;

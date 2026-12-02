@@ -367,6 +367,10 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "diagonalize" | "jordan" | "gramschmidt" => OpKind::Func,
         // テイラー多項式 @taylor(f, x, a, n)
         "taylor" => OpKind::Func,
+        // フーリエ級数の部分和 @fourier(f, N)・@fourier(f, N, P)（文書 4 の E0）
+        "fourier" => OpKind::Func,
+        // 周転円 @epicycles(γ, N, τ)（1 行にそれだけ。文書 4 の E1）
+        "epicycles" => OpKind::Func,
         // 形を指定する命令 @factor(式)・@expand・@apart（文書 8 の SC2。今の道では中身そのもの）
         "factor" | "expand" | "apart" => OpKind::Func,
         // 論理回路の記法（文書 9 の BL1）: 行を包む @boolean(…) と、最小項・最大項・ドントケアの番号 @minterms(1, 3)・@maxterms・@dontcare

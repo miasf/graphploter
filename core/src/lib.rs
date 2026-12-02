@@ -50,6 +50,7 @@ pub mod timing;
 pub mod topology;
 pub mod weierstrass;
 pub mod conformal;
+pub mod fourier;
 pub mod value;
 
 use wasm_bindgen::prelude::*;
@@ -1010,6 +1011,7 @@ pub fn plot(
         let (polar, lines) = CONFORMAL_STYLE.with(|s| s.replace((false, 16)));
         equation::set_conformal_style(polar, lines);
     }
+    equation::set_epicycles_order(!EPICYCLES_BY_K.with(|s| s.replace(false)));
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
     // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし
     let values = {
@@ -1459,6 +1461,15 @@ thread_local! {
     static RANGE_SENT: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     /// 次の [`plot`] の写像の行の格子（[`conformal_style`]）
     static CONFORMAL_STYLE: std::cell::Cell<(bool, u32)> = const { std::cell::Cell::new((false, 16)) };
+    /// 次の [`plot`] の周転円を k の順に並べるか（[`epicycles_style`]）
+    static EPICYCLES_BY_K: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 次の [`plot`] だけに効く、周転円 `epicycles(γ, N, τ)` の並べ方（文書 4 の E1・D14）。
+/// false なら $c_0$ の後を半径 $\lvert c_k\rvert$ の大きい順（既定）、true なら $k = 1, -1, 2, -2, \dots$ の順
+#[wasm_bindgen]
+pub fn epicycles_style(by_k: bool) {
+    EPICYCLES_BY_K.with(|s| s.set(by_k));
 }
 
 /// 次の [`plot`] だけに効く、写像の行 `z ↦ f(z)` の格子（文書 4 の C0・D2）。`polar` なら極の格子 $z = r e^{i\theta}$、
@@ -1769,6 +1780,14 @@ fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
         }
         equation::Plot::Ode(o) => Some(ode_built(o, ctx)),
         equation::Plot::Conformal(c) => Some(conformal_built(c, ctx)),
+        // 周転円（文書 4 の E1）: t ∈ [0, τ] の曲線が本体、全体の曲線・円・腕・ペン先は添えの線（薄い色）
+        equation::Plot::Epicycles { curve, extra, .. } => Some(Built {
+            inner: mesh::Mesh { positions: curve.clone(), ..Default::default() },
+            curve: true,
+            kind: plot.kind_label(),
+            extra: extra.clone(),
+            ..Default::default()
+        }),
         equation::Plot::Limit { graph, report } => Some(Built {
             inner: match graph {
                 limit::Graph::Function(prog) => mesh::limit_curve(prog, report, ctx.dom, ctx.size * 1e-4),
@@ -2984,7 +3003,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -3327,7 +3346,7 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };

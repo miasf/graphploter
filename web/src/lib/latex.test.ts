@@ -95,6 +95,9 @@ const cases: [string, string][] = [
   ['M=\\operatorname{mid}\\left(A,P\\right)', 'M= @mid (A,P)'],
   ['\\operatorname{apollonius}\\left(5\\right)', '@apollonius (5)'],
   ['\\operatorname{weierstrass}\\left(1,z\\right)', '@weierstrass (1,z)'],
+  ['\\operatorname{fourier}\\left(f,10\\right)', '@fourier (f,10)'],
+  ['\\operatorname{epicycles}\\left(P_1,N,\\tau\\right)', '@epicycles (P_1,N, tau )'],
+  ['y=\\operatorname{fourier}\\left(x^2,N,2\\pi\\right)', 'y= @fourier (x^(2),N,2 pi )'],
   // 辺の貼り合わせ（文書 1 の U1）: 文字コード、逆向き（^{-1}・'）は負
   ['\\operatorname{surface}\\left(aba^{-1}b^{-1}\\right)', '@surface(97,98,-97,-98)'],
   ["\\operatorname{surface}\\left(a\\,b\\,a'\\,b^{-1}\\right)", '@surface(97,98,-97,-98)'],

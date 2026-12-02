@@ -723,6 +723,8 @@ fn uses_function_value(e: &Expr, names: &[String]) -> bool {
 fn has_vector_or_matrix(e: &Expr) -> bool {
     match e {
         Expr::Tuple(_) | Expr::Matrix { .. } => true,
+        // 点のリスト `P_1 = [(1, 1), (−1, 1), …]`（周転円の γ に名前で使う。文書 4 の E2）
+        Expr::List(items) => items.iter().any(has_vector_or_matrix),
         Expr::Neg(a) => has_vector_or_matrix(a),
         Expr::Bin(_, a, b) => has_vector_or_matrix(a) || has_vector_or_matrix(b),
         Expr::Call(_, args) | Expr::Op { args, .. } => args.iter().any(has_vector_or_matrix),
@@ -1475,6 +1477,8 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if matches!(op.as_str(), "factor" | "expand" | "apart") && args.len() == 1 => self.val(&args[0])?,
             // テイラー多項式 `@taylor(f, x, a, n)`・`@taylor(f, (x, y), (a, b), n)`
             Expr::Op { op, args } if op == "taylor" => Val::S(self.taylor(args)?),
+            // フーリエ級数の部分和 `@fourier(f, N)`・`@fourier(f, N, P)`（文書 4 の E0）
+            Expr::Op { op, args } if op == "fourier" => Val::S(self.fourier(args)?),
             Expr::Op { op, args } if op == "compose" => {
                 let (f, g) = (self.val(&args[0])?, self.val(&args[1])?);
                 match (f, g) {
@@ -3860,6 +3864,64 @@ impl<'a> Expander<'a> {
     /// テイラー多項式 $T_n(\mathbf x) = \sum_{|\alpha| \le n} \frac{\partial^\alpha f(\mathbf a)}{\alpha!} (\mathbf x - \mathbf a)^\alpha$。
     /// 偏導関数は記号微分（[`crate::diff::diff`]）で作り、中心 $\mathbf a$ を入れる。係数が数（とパラメータ）だけなら数にし、
     /// 説明に多項式を出す（`T₅(x) = x − x³/6 + x⁵/120`）
+    /// フーリエ級数の部分和 $S_N$（文書 4 の E0）。$f$ は 1 変数の関数か、文字 1 つの式（文字が無ければ $x$）。
+    /// 係数は [`crate::fourier::SAMPLES`] 点の FFT で数にし、$\cos$・$\sin$ の和の式にして返す（今の陽関数と同じ道で描く）
+    fn fourier(&mut self, args: &[Expr]) -> Result<Expr, String> {
+        let usage = "フーリエ級数は fourier(f, N)（周期 2π）か fourier(f, N, P)（周期 P）の形で書いてください";
+        let (f, n, period) = match args {
+            [f, n] => (f, n, None),
+            [f, n, p] => (f, n, Some(p)),
+            _ => return Err(usage.into()),
+        };
+        let n = self.integer(n, "fourier の項の数 N")?;
+        let max = crate::fourier::MAX_TERMS as i64;
+        if !(0..=max).contains(&n) {
+            return Err(format!("fourier の項の数 N は 0〜{max} の整数にしてください"));
+        }
+        let period = match period {
+            Some(p) => self.number(p, "fourier の周期 P")?,
+            None => 2.0 * std::f64::consts::PI,
+        };
+        if !(period > 0.0 && period.is_finite()) {
+            return Err("fourier の周期 P は正の数にしてください".into());
+        }
+        let (body, var) = match self.val(f)? {
+            Val::Fn { arity: 1, body } => (apply_body(&body, &[Expr::Var("x".into())]), "x".to_string()),
+            Val::Fn { .. } => return Err("fourier の関数は 1 変数にしてください".into()),
+            Val::S(s) => {
+                let mut vars = Vec::new();
+                s.collect_vars(&mut vars);
+                vars.retain(|v| !self.params.contains_key(v.as_str()));
+                vars.sort();
+                vars.dedup();
+                match vars.as_slice() {
+                    [] => (s, "x".to_string()),
+                    [v] => {
+                        let v = v.clone();
+                        (s, v)
+                    }
+                    _ => return Err(format!("fourier の関数の文字は 1 つにしてください（今は {}）", vars.join(", "))),
+                }
+            }
+        };
+        if matches!(body, Expr::Tuple(_) | Expr::List(_)) || Mat::of(&body).is_some() {
+            return Err("fourier の関数は、値が実数になる式にしてください".into());
+        }
+        let prog = crate::eval::Program::compile_with(&body, &[&var], self.params)?;
+        prog.used_params().iter().for_each(|p| note_param(p));
+        let m = crate::fourier::SAMPLES;
+        let xs = crate::fourier::sample_points(period, m);
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); m];
+        prog.eval_batch(&[&xs], &mut out);
+        if out.iter().any(|c| c.im.abs() > 1e-9 * c.re.abs().max(1.0)) {
+            return Err("fourier の関数は、値が実数になる式にしてください（複素数の値の関数は epicycles で）".into());
+        }
+        let values: Vec<f64> = out.iter().map(|c| c.re).collect();
+        let series = crate::fourier::real_series(&values, period, n as usize)?;
+        add_note(&crate::fourier::note(&series, m));
+        Ok(crate::fourier::partial_sum_expr(&series, &var))
+    }
+
     fn taylor(&mut self, args: &[Expr]) -> Result<Expr, String> {
         let [f, vars, centers, order] = args else {
             return Err("テイラー展開は Taylor(f, x, a, n)（多変数なら Taylor(f, (x, y), (a, b), n)）の形で書いてください".into());

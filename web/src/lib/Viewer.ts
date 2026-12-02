@@ -283,6 +283,7 @@ export class Viewer {
     // B: setupMouse を参照（Google Earth に近い操作）
     this.camera.up.set(0, 0, 1)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
+    this.setupFreehand() // なぞって描く状態は、ほかの操作より先に受け取る（文書 4 の E2）
     this.setupMouse()
     this.setupWheel()
     this.setupPick()
@@ -440,6 +441,116 @@ export class Viewer {
     }
     el.addEventListener('pointerup', end)
     el.addEventListener('pointercancel', end)
+  }
+
+  // ---- なぞって描く（文書 4 の E2）----
+  //
+  // 2D 表示の上を指（マウス）でなぞると、その点の列を画面側に渡す（画面側が間引いて点のリストの定義の行にする）。
+  // 描く状態の間は、パン・拡大・点を押すことは止める。指を離すと描く状態は終わる
+
+  private freehand: {
+    done: (pts: [number, number][]) => void
+    pts: [number, number][]
+    id: number | null
+    x: number
+    y: number
+    line: THREE.Line | null
+  } | null = null
+
+  /** なぞって描く状態か */
+  get drawing(): boolean {
+    return this.freehand !== null
+  }
+
+  /** なぞって描く状態にする（2D 表示のときだけ。できなければ false）。描き終えたら `done` に点（数学の座標）を渡す */
+  startFreehand(done: (pts: [number, number][]) => void): boolean {
+    if (!this.flat) return false
+    this.stopFreehand()
+    this.freehand = { done, pts: [], id: null, x: 0, y: 0, line: null }
+    this.controls.enabled = false
+    this.renderer.domElement.style.cursor = 'crosshair'
+    return true
+  }
+
+  /** なぞって描く状態をやめる（描いた線は捨てる） */
+  stopFreehand() {
+    const f = this.freehand
+    if (!f) return
+    if (f.line) {
+      this.scene.remove(f.line)
+      f.line.geometry.dispose()
+      ;(f.line.material as THREE.Material).dispose()
+    }
+    this.freehand = null
+    this.controls.enabled = true
+    this.renderer.domElement.style.cursor = ''
+    this.dirty = true
+  }
+
+  /** 画面の点の、縦 0 の平面の上の座標 */
+  private flatPoint(clientX: number, clientY: number): [number, number] | null {
+    const q = this.rayAt(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3())
+    return q && Number.isFinite(q.x) && Number.isFinite(q.y) ? [q.x, q.y] : null
+  }
+
+  private setupFreehand() {
+    const el = this.renderer.domElement
+    const add = (e: PointerEvent) => {
+      const f = this.freehand
+      if (!f) return
+      const p = this.flatPoint(e.clientX, e.clientY)
+      if (!p) return
+      f.pts.push(p)
+      f.x = e.clientX
+      f.y = e.clientY
+      // 描いている途中の線（式の色ではなく、文字の色の細い線）
+      const pts = f.pts.map(([x, y]) => new THREE.Vector3(x, y, 0))
+      if (!f.line) {
+        f.line = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: this.theme.text, depthTest: false }))
+        f.line.renderOrder = 10
+        f.line.frustumCulled = false
+        this.scene.add(f.line)
+      }
+      f.line.geometry.dispose()
+      f.line.geometry = new THREE.BufferGeometry().setFromPoints(pts)
+      this.dirty = true
+    }
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        const f = this.freehand
+        if (!f) return
+        e.stopImmediatePropagation() // パン・拡大・点を押すことには渡さない
+        e.preventDefault()
+        if (f.id !== null || e.button > 0) return
+        f.id = e.pointerId
+        el.setPointerCapture(e.pointerId)
+        add(e)
+      },
+      { capture: true },
+    )
+    el.addEventListener(
+      'pointermove',
+      (e) => {
+        const f = this.freehand
+        if (!f || f.id !== e.pointerId) return
+        e.stopImmediatePropagation()
+        // 画面の 4 画素ごとに記録する
+        if (Math.hypot(e.clientX - f.x, e.clientY - f.y) >= 4) add(e)
+      },
+      { capture: true },
+    )
+    const end = (e: PointerEvent) => {
+      const f = this.freehand
+      if (!f || f.id !== e.pointerId) return
+      e.stopImmediatePropagation()
+      add(e)
+      const { done, pts } = f
+      this.stopFreehand()
+      done(pts)
+    }
+    el.addEventListener('pointerup', end, { capture: true })
+    el.addEventListener('pointercancel', end, { capture: true })
   }
 
   // ---- 点を押すと値が出る（学習用。計画のおすすめ 1）----
@@ -821,6 +932,7 @@ export class Viewer {
         // 操作 A（標準）のホイールも B と同じ（目盛りの分をためて滑らかに動かす。図形を通り抜けて進める）
         e.preventDefault()
         e.stopImmediatePropagation() // OrbitControls には渡さない
+        if (this.freehand) return // なぞって描く間は拡大しない（文書 4 の E2）
         // 行・ページ単位のホイールは画素に直す
         const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.container.clientHeight || 800 : 1
         let d = e.deltaY * unit
