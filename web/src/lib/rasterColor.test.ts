@@ -1,0 +1,101 @@
+// rasterColor.ts の色の付け方のテスト（文書 4 の B0・2.2・D17）。実行: npm test
+import * as THREE from 'three'
+import { colormapColor } from './surfaceMaterial.ts'
+import {
+  CLASS_COLORS,
+  GRAY_COLOR,
+  RASTER_CLASS,
+  RASTER_STREAK,
+  RASTER_VALUE,
+  RIDGE_BLUE,
+  RIDGE_RED,
+  rasterColor,
+  rasterDefaults,
+  type RasterInfo,
+  type RasterOptions,
+} from './rasterColor.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+function near(name: string, got: number[], want: number[], tol = 1e-9) {
+  if (got.length !== want.length || got.some((v, k) => !(Math.abs(v - want[k]) <= tol))) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+
+const lin = (c: number[]) => c.map((v) => Math.pow(v, 2.2))
+const base: RasterOptions = { valueStyle: 'smooth', channel: 0, range: [0, 1], range2: [0, 1], mono: false, shade: false }
+
+// 分類: 番号 0〜7 が 8 つの違う色、−1 が黒、−2 が灰、8 は 0 と同じ色に戻る
+const classes = Array.from({ length: 8 }, (_, k) => rasterColor(RASTER_CLASS, k, NaN, base))
+check('分類: 8 つの違う色', new Set(classes.map((c) => c.map((v) => v.toFixed(4)).join())).size, 8)
+classes.forEach((c, k) => near(`分類: 番号 ${k} の色`, c, [...lin(CLASS_COLORS[k]), 1]))
+near('分類: −1（無限へ）は黒', rasterColor(RASTER_CLASS, -1, NaN, base), [0, 0, 0, 1])
+near('分類: −2（打ち切り）は灰', rasterColor(RASTER_CLASS, -2, NaN, base), [...lin(GRAY_COLOR), 1])
+near('分類: 8 は 0 の色', rasterColor(RASTER_CLASS, 8, NaN, base), classes[0])
+check('分類: NaN は透明', rasterColor(RASTER_CLASS, NaN, NaN, base)[3], 0)
+// 時間で明るさ（長いほど暗く、半分まで）
+near('分類: 時間 1 で半分の明るさ', rasterColor(RASTER_CLASS, 2, 1, { ...base, shade: true }), [...lin(CLASS_COLORS[2]).map((v) => v * 0.5), 1])
+near('分類: 明るさを使わないなら時間は効かない', rasterColor(RASTER_CLASS, 2, 1, base), classes[2])
+// 黒・灰と、8 色のどれも近すぎない（色の差の最小）
+const all = [...classes.map((c) => c.slice(0, 3)), [0, 0, 0], lin(GRAY_COLOR)]
+let minGap = Infinity
+for (let i = 0; i < all.length; i++)
+  for (let j = i + 1; j < all.length; j++) minGap = Math.min(minGap, Math.hypot(...all[i].map((v, c) => Math.pow(v, 1 / 2.2) - Math.pow(all[j][c], 1 / 2.2))))
+check('分類: どの 2 色も sRGB で 0.15 以上離れる', minGap >= 0.15, true)
+
+// 値（なめらかな色）: 範囲の両端が viridis の両端、外は端に止める
+const vir = (t: number) => {
+  const c = colormapColor(t, 'viridis', new THREE.Color(), new THREE.Color())
+  return [c.r, c.g, c.b, 1]
+}
+const smooth: RasterOptions = { ...base, range: [0.1, 0.3] }
+near('値: 範囲の下は viridis の 0（暗い紫）', rasterColor(RASTER_VALUE, 0.1, NaN, smooth), vir(0))
+near('値: 範囲の上は viridis の 1（黄）', rasterColor(RASTER_VALUE, 0.3, NaN, smooth), vir(1))
+near('値: 範囲の真ん中', rasterColor(RASTER_VALUE, 0.2, NaN, smooth), vir(0.5))
+near('値: 範囲の外は端の色', rasterColor(RASTER_VALUE, 5, NaN, smooth), vir(1))
+const yellow = rasterColor(RASTER_VALUE, 0.3, NaN, smooth)
+check('値: viridis の上の端は黄（赤と緑が明るく、青が暗い）', yellow[0] > 0.5 && yellow[1] > 0.5 && yellow[2] < 0.1, true)
+near('値: 後ろ向きのチャンネルを塗る', rasterColor(RASTER_VALUE, 0, 2, { ...smooth, channel: 1, range2: [0, 2] }), vir(1))
+near('値: NaN（箱を出た）は灰', rasterColor(RASTER_VALUE, NaN, NaN, smooth), [...lin(GRAY_COLOR), 0.6])
+
+// 値（分かれ目の線）: 範囲の下以下は透明（地の色）、上で赤（前向き）・青（後ろ向き）
+const ridge: RasterOptions = { ...base, valueStyle: 'ridge', range: [0.1, 0.3], range2: [0.2, 0.4] }
+check('分かれ目: 範囲の下以下は透明', rasterColor(RASTER_VALUE, 0.05, 0.1, ridge)[3], 0)
+check('分かれ目: 範囲の下ちょうども透明', rasterColor(RASTER_VALUE, 0.1, 0.2, ridge)[3], 0)
+near('分かれ目: 前向きが上の端なら赤', rasterColor(RASTER_VALUE, 0.3, 0.2, ridge), [...lin(RIDGE_RED), 1])
+near('分かれ目: 後ろ向きが上の端なら青', rasterColor(RASTER_VALUE, 0.1, 0.4, ridge), [...lin(RIDGE_BLUE), 1])
+near('分かれ目: 真ん中は 2 乗で 1/4 の濃さ', [rasterColor(RASTER_VALUE, 0.2, NaN, ridge)[3]], [0.25])
+near('分かれ目: 両方が上の端なら青が上に重なる', rasterColor(RASTER_VALUE, 0.3, 0.4, ridge), [...lin(RIDGE_BLUE), 1])
+
+// 筋（LIC）: 白黒は範囲の下で黒・上で白。色ありは ‖F‖ の vivid に濃さを掛ける
+const streak: RasterOptions = { ...base, range: [0.4, 0.6], range2: [0, 2] }
+near('筋: 白黒の下は黒', rasterColor(RASTER_STREAK, 0.4, NaN, { ...streak, mono: true }), [0, 0, 0, 1])
+near('筋: 白黒の上は白', rasterColor(RASTER_STREAK, 0.6, 1, { ...streak, mono: true }), [1, 1, 1, 1])
+const viv = colormapColor(1, 'vivid', new THREE.Color(), new THREE.Color())
+near('筋: 色ありで濃さ 1・‖F‖ が上の端なら vivid の端', rasterColor(RASTER_STREAK, 0.6, 2, streak), [viv.r, viv.g, viv.b, 1])
+near('筋: 濃さ 0 は 15 % の明るさ', rasterColor(RASTER_STREAK, 0.4, 2, streak), [viv.r * 0.15, viv.g * 0.15, viv.b * 0.15, 1])
+check('筋: NaN は透明', rasterColor(RASTER_STREAK, NaN, 1, streak)[3], 0)
+
+// 既定の設定: 値の 1 %〜99 %（なめらかな色）・50 %〜99 %（分かれ目の線）
+const n = 1001
+const data = new Float32Array(n * 2)
+for (let k = 0; k < n; k++) {
+  data[2 * k] = k / 1000
+  data[2 * k + 1] = NaN
+}
+const info: RasterInfo = { kind: RASTER_VALUE, w: n, h: 1, rect: [0, 1, 0, 1], channels: 2, data, labels: [] }
+near('既定: なめらかな色は 1 %〜99 %', rasterDefaults(info, 'smooth').range, [0.01, 0.99], 1e-6)
+near('既定: 分かれ目の線は 50 %〜99 %', rasterDefaults(info, 'ridge').range, [0.5, 0.99], 1e-6)
+near('既定: 後ろ向きが全部 NaN なら範囲は [0, 1]', rasterDefaults(info, 'smooth').range2, [0, 1])
+const lic: RasterInfo = { kind: RASTER_STREAK, w: 2, h: 1, rect: [0, 1, 0, 1], channels: 2, data: new Float32Array([0.4, 1, 0.6, 3]), labels: [] }
+near('既定: 筋は平均 ± 2.5σ', rasterDefaults(lic).range, [0.25, 0.75], 1e-6)
+
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('rasterColor.ts: すべて成功')

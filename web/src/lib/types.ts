@@ -594,6 +594,8 @@ export interface MeshData {
   gpu2d?: import('./gpu2dMaterial').Gpu2dInfo
   /** 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では省略 */
   gpu3d?: Gpu3dInfo
+  /** 画素ごとの値の画像（文書 4 の B0。吸引域・FTLE・LIC。PlotRequest の flow で頼んだときだけ）。2D 表示で平面に貼る */
+  raster?: import('./rasterColor').RasterInfo
   /** GPU の描き方を使えない理由（式の ⚙ に出す）。使えるなら空 */
   gpuReason?: string
   /** 陽関数の注目する点（[x, y, z, 種類, …]。種類は 0: 極大, 1: 極小, 2: 鞍点, 3: 零点, 4: 縦軸との交点, 5: そのほかの停留点）。無ければ省略 */
@@ -695,6 +697,8 @@ export interface PlotRequest {
   odeStart?: { src: string; legacy: boolean }
   /** ポアンカレ断面（文書 4 の B6。計算エンジン用の式。無ければ描かない） */
   section?: OdeSectionRequest
+  /** 流れの絵の画像（文書 4 の B0・2.4。kind: 1 LIC、2 FTLE、3 吸引域。time は T、length は LIC の歩数、targets は吸引域の行き先。無ければ作らない） */
+  flow?: { kind: number; time: number; length: number; targets: string }
   /** 測地線の欄（計算エンジン用の式を改行でつないだもの。空の文字列なら描かない。計画 N3） */
   geodesic?: string
   /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0。無ければ長方形 z = u + iv） */
