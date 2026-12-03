@@ -17,7 +17,7 @@ import { gpu2dMaterial, gpu2dMesh, setGpu2dUniforms, type Gpu2dUniforms } from '
 import { decideAuto, deviceAuto, FRAME_BUDGET_MS, perPixelCost, wantGpu, type AutoChoice } from './renderMode'
 import { mergeProbe, probeLayer, type ProbeResult, type ProbeTarget } from './gpuProbe'
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
-import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE } from './rasterColor'
+import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE, SHEET_ORANGE, SHEET_WHITE } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
@@ -2676,7 +2676,10 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** 点のかたまりの層を、画像と一緒に作り直す（前のコマの位置を続けて見せる） */
+  /**
+   * 点のかたまりの層を、画像と一緒に作り直す（前のコマの位置を続けて見せる）。
+   * 点ごとの市松の組（info.blobClass。B9 の「一面に」）があれば、中の点を組ごとに白・橙で塗る（中 3 画素）。無ければかたまり（中 2.5 画素・白）
+   */
   private syncBlobs(id: number, info: RasterInfo) {
     const frame = this.blobFrames.get(id) ?? 0
     this.removeBlobs(id)
@@ -2685,14 +2688,28 @@ export class Viewer {
     const n = data.length / (2 * BLOB_FRAMES)
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3))
-    const dot = (size: number, color: number, order: number) => {
-      const p = new THREE.Points(geo, new THREE.PointsMaterial({ size, color, sizeAttenuation: false, depthTest: false }))
+    const cls = info.blobClass && info.blobClass.length === n ? info.blobClass : undefined
+    if (cls) {
+      // 頂点の色は線形の色空間で読まれるので、sRGB の 2 色を線形に直して入れる
+      const pair = [SHEET_WHITE, SHEET_ORANGE].map((c) => new THREE.Color().setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace))
+      const col = new Float32Array(n * 3)
+      for (let i = 0; i < n; i++) {
+        const c = pair[cls[i] === 1 ? 1 : 0]
+        col[i * 3] = c.r
+        col[i * 3 + 1] = c.g
+        col[i * 3 + 2] = c.b
+      }
+      geo.setAttribute('color', new THREE.BufferAttribute(col, 3))
+    }
+    const dot = (size: number, color: number, order: number, vertexColors = false) => {
+      const p = new THREE.Points(geo, new THREE.PointsMaterial({ size, color, sizeAttenuation: false, depthTest: false, vertexColors }))
       p.renderOrder = order
       p.frustumCulled = false
       return p
     }
     const group = new THREE.Group()
-    group.add(dot(5 * this.basePixelRatio, 0x111111, 10), dot(2.5 * this.basePixelRatio, 0xffffff, 11))
+    if (cls) group.add(dot(5 * this.basePixelRatio, 0x111111, 10), dot(3 * this.basePixelRatio, 0xffffff, 11, true))
+    else group.add(dot(5 * this.basePixelRatio, 0x111111, 10), dot(2.5 * this.basePixelRatio, 0xffffff, 11))
     group.visible = this.styles.get(id)?.visible !== false
     const b = { group, geo, data, n, frame }
     this.blobs.set(id, b)

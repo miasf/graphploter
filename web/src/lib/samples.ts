@@ -870,7 +870,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         ],
       },
       {
-        label: 'FTLE: 時間で動くダブルジャイア（ε のスライダーで渦の左右の揺れ。T = 15）',
+        label: 'FTLE: 時間で動くダブルジャイア（ε のスライダーで渦の左右の揺れ。T = 15。市松の点を流す。⚙ の ▶）',
         flat: true,
         openFolder: true,
         view: { dims: 3, half: 1, xy: [0, 2, 0, 1] },
@@ -880,18 +880,18 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
             latex:
               "x'=-0.1\\pi\\sin\\left(\\pi\\left(\\varepsilon\\sin\\left(0.2\\pi t\\right)x^2+\\left(1-2\\varepsilon\\sin\\left(0.2\\pi t\\right)\\right)x\\right)\\right)\\cos\\left(\\pi y\\right),\\ " +
               "y'=0.1\\pi\\cos\\left(\\pi\\left(\\varepsilon\\sin\\left(0.2\\pi t\\right)x^2+\\left(1-2\\varepsilon\\sin\\left(0.2\\pi t\\right)\\right)x\\right)\\right)\\sin\\left(\\pi y\\right)\\left(2\\varepsilon\\sin\\left(0.2\\pi t\\right)x+1-2\\varepsilon\\sin\\left(0.2\\pi t\\right)\\right)",
-            options: { color: '#2d70b3', ftle: { time: 15 } },
+            options: { color: '#2d70b3', ftle: { time: 15, blobLayout: 'sheet' } },
           },
         ],
       },
       {
-        label: 'FTLE: 鞍点 x′ = y, y′ = x − x³（前向きと後ろ向きの分かれ目の線が、鞍点で交わる）',
+        label: 'FTLE: 鞍点 x′ = y, y′ = x − x³（前向きと後ろ向きの分かれ目の線が、鞍点で交わる。市松の点を流す。⚙ の ▶）',
         flat: true,
         view: { dims: 3, half: 2 },
         items: [
           {
             latex: '\\left(y,x-x^3\\right)',
-            options: { color: '#2d70b3', field: { count: 6 }, ftle: { time: 10, dir: 'both', ridge: true } },
+            options: { color: '#2d70b3', field: { count: 6 }, ftle: { time: 10, dir: 'both', ridge: true, blobLayout: 'sheet' } },
           },
         ],
       },

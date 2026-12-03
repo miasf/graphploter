@@ -428,7 +428,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
       flow_style(req.flow?.kind ?? 0, req.flow?.time ?? 0, req.flow?.length ?? 0, req.flow?.targets ?? '', req.flow?.px[0] ?? 0, req.flow?.px[1] ?? 0)
-    if (req.flow?.ftle) ftle_style(req.flow.ftle.dir, req.flow.ftle.blobs, req.flow.ftle.centers)
+    if (req.flow?.ftle) ftle_style(req.flow.ftle.dir, req.flow.ftle.blobs, req.flow.ftle.centers, req.flow.ftle.sheet ?? 0)
       complex_coords(req.complexCoords)
       coord_system(req.coord?.map ?? '', req.coord?.names ?? '')
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）
@@ -703,6 +703,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             data: r.take_raster(),
             labels: r.raster_labels().split('\n').filter((s) => s !== ''),
             blobs: r.take_raster_blobs(),
+            blobClass: r.take_raster_blob_class(),
           }
         : undefined
     const gi = r.gpu2d_info()
@@ -831,7 +832,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ...(res.mesh.extra ? [res.mesh.extra.buffer] : []),
         ...(res.mesh.extraTarget ? [res.mesh.extraTarget.buffer] : []),
         ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
-        ...(res.mesh.raster ? [res.mesh.raster.data.buffer as ArrayBuffer, ...(res.mesh.raster.blobs ? [res.mesh.raster.blobs.buffer as ArrayBuffer] : [])] : []),
+        ...(res.mesh.raster ? [res.mesh.raster.data.buffer as ArrayBuffer, ...(res.mesh.raster.blobs ? [res.mesh.raster.blobs.buffer as ArrayBuffer] : []), ...(res.mesh.raster.blobClass ? [res.mesh.raster.blobClass.buffer as ArrayBuffer] : [])] : []),
         ...capTransfer(res.mesh.lod),
         ...capTransfer(res.cap),
       ]

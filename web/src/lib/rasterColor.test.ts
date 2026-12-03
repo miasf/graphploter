@@ -10,7 +10,10 @@ import {
   RASTER_VALUE,
   RIDGE_BLUE,
   RIDGE_RED,
+  SHEET_ORANGE,
+  SHEET_WHITE,
   onlyColorKeys,
+  sheetCount,
   rasterColor,
   rasterDefaults,
   type RasterInfo,
@@ -106,6 +109,17 @@ check('色の項目だけ: 塗り方だけ', onlyColorKeys({ ridge: true }, ['ri
 check('色の項目だけ: 空の変更は違う', onlyColorKeys({}, ['ridge']), false)
 check('色の項目だけ: 時間もあれば違う', onlyColorKeys({ ridge: true, time: 5 }, ['ridge']), false)
 check('色の項目だけ: 白黒だけ', onlyColorKeys({ licMono: true }, ['licMono']), true)
+
+// B9: 「一面に」の点の数（点の間隔 約 10 画素。1,024〜4,096）と 2 色
+check('点の数: 900 × 450・比 2', sheetCount(900, 450, 2), 4050)
+check('点の数: 360 × 640・比 1（狭い画面）', sheetCount(360, 640, 1), 1296)
+check('点の数: 1280 × 800・比 1（上限）', sheetCount(1280, 800, 1), 4096)
+check('点の数: 300 × 300（下限）', sheetCount(300, 300, 1), 1024)
+check('点の数: 0 × 0', sheetCount(0, 0, 1), 1024)
+check('点の数: 比が NaN', sheetCount(800, 600, NaN), 1024)
+check('点の数: 横に長い表示範囲は縦がはみ出さない', sheetCount(800, 600, 4), Math.round((800 * 200) / 100))
+check('白', SHEET_WHITE, [1, 1, 1])
+near('橙 #e69f00', SHEET_ORANGE, [0xe6 / 255, 0x9f / 255, 0], 1e-3)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('rasterColor.ts: すべて成功')

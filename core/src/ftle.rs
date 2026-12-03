@@ -6,8 +6,12 @@
 //!
 //! 点のかたまり: FTLE の見方を伝えるため（0 章の B2 の (8)）、小さな円板に並べた点を同じ流れで流し、コマごとの位置を返す。
 //! FTLE の大きい所に置いたかたまりは引き裂かれ、小さい所のかたまりはまとまったまま運ばれる。
+//!
+//! 一面の点（B9・D18）: 表示範囲の全体に格子に並べた点を、初めの位置で 2 色の市松に分けて（[`sheet_classes`]）流す。
+//! コマは [`flow_batch`] 1 回の歩の間をエルミートの 3 次補間で埋めて取る（[`flow_frames`]）。
 
 use crate::flowmap::{flow_batch, FlowOptions, FlowSystem, Stop};
+use crate::ode::Step;
 use std::ops::Range;
 
 /// 画素ごとの FTLE（行 0 が y の最小。求められない画素は NaN）。`t0` から `t0 + t` まで流す（`t < 0` なら後ろ向き）。
@@ -154,4 +158,108 @@ pub fn auto_centers(values: &[f32], rect: [f64; 4], w: usize, h: usize) -> Vec<[
         [rect[0] + (i as f64 + 0.5) * (rect[1] - rect[0]) / w as f64, rect[2] + (j as f64 + 0.5) * (rect[3] - rect[2]) / h as f64]
     };
     best.into_iter().chain(worst).map(|(_, k)| center(k)).collect()
+}
+
+/// 市松の 1 マスの点の数（縦・横）。B9
+pub const SHEET_BLOCK: usize = 8;
+
+/// 表示範囲 `rect`（[x0, x1, y0, y1]）に、升の中心に並べた点（表示の座標。行ごと、下の行から）と、横・縦の数。
+/// 升が平面でほぼ正方形になるように、点の数の目安 `target` を表示範囲の横 ÷ 縦 `a`（1/16〜16 に収める）で分ける:
+/// `nx = round(√(target·a))`・`ny = round(√(target/a))`（どちらも 1 以上）。点 (i, j) は `(x0 + (i + ½)(x1 − x0)/nx, y0 + (j + ½)(y1 − y0)/ny)`
+/// （画素の中心と同じ流儀。表示範囲の縁 —— ダブルジャイアでは流れの止まった線 —— に点を乗せない）
+pub fn sheet_points(rect: [f64; 4], target: usize) -> (Vec<[f64; 2]>, usize, usize) {
+    let a = (rect[1] - rect[0]) / (rect[3] - rect[2]);
+    let a = if a.is_finite() && a > 0.0 { a.clamp(1.0 / 16.0, 16.0) } else { 1.0 };
+    let t = target as f64;
+    let nx = ((t * a).sqrt().round() as usize).max(1);
+    let ny = ((t / a).sqrt().round() as usize).max(1);
+    let (dx, dy) = ((rect[1] - rect[0]) / nx as f64, (rect[3] - rect[2]) / ny as f64);
+    let mut v = Vec::with_capacity(nx * ny);
+    for j in 0..ny {
+        let y = rect[2] + (j as f64 + 0.5) * dy;
+        for i in 0..nx {
+            v.push([rect[0] + (i as f64 + 0.5) * dx, y]);
+        }
+    }
+    (v, nx, ny)
+}
+
+/// 点ごとの市松の組（0・1。[`sheet_points`] と同じ順）: `((i / SHEET_BLOCK) + (j / SHEET_BLOCK)) % 2`
+pub fn sheet_classes(nx: usize, ny: usize) -> Vec<u8> {
+    (0..ny).flat_map(|j| (0..nx).map(move |i| (((i / SHEET_BLOCK) + (j / SHEET_BLOCK)) % 2) as u8)).collect()
+}
+
+/// [`flow_blobs`] と同じ形の返事（[`BLOB_FRAMES`] コマ × 点 × 2 の f32。表示の座標。止まった点はその後のコマで NaN）を、
+/// [`flow_batch`] 1 回で作る。受け入れた歩ごとに、その点の前の歩の（時刻・状態・右辺）と今の歩の間にあるコマの時刻 `t0 + t·k/60` を、
+/// エルミートの 3 次補間（[`Step::hermite`]）で埋める。状態が有限でない歩では書かない。箱（`limit`）を出る歩では、
+/// 補間した位置が箱の中のコマだけ書く（歩の終わりで捨てると、刻みの大きい所で箱に着く前に点が消える）。
+/// コマ 0 は初めの位置。`swap` は状態の成分の順が（縦, 横）のとき
+pub fn flow_frames(sys: &FlowSystem, points: &[[f64; 2]], t0: f64, t: f64, limit: f64, swap: bool) -> Vec<f32> {
+    assert_eq!(sys.dims, 2);
+    let n = points.len();
+    let frames = BLOB_FRAMES;
+    let mut out = vec![f32::NAN; frames * n * 2];
+    let to_state = |p: [f64; 2]| if swap { [p[1], p[0]] } else { [p[0], p[1]] };
+    let write = |out: &mut [f32], k: usize, i: usize, s: &[f64]| {
+        let (x, y) = if swap { (s[1], s[0]) } else { (s[0], s[1]) };
+        out[(k * n + i) * 2] = x as f32;
+        out[(k * n + i) * 2 + 1] = y as f32;
+    };
+    let starts: Vec<[f64; 2]> = points.iter().map(|&p| to_state(p)).collect();
+    for (i, s) in starts.iter().enumerate() {
+        write(&mut out, 0, i, s);
+    }
+    if n == 0 {
+        return out;
+    }
+    // 初めの右辺（エルミートの補間の、初めの歩の左端の傾き）。変数は状態の 2 つと t（式が使う所まで）
+    let cols: [Vec<f64>; 3] = [starts.iter().map(|s| s[0]).collect(), starts.iter().map(|s| s[1]).collect(), vec![t0; n]];
+    let mut f0 = [vec![0.0; n], vec![0.0; n]];
+    for (c, p) in sys.rhs.iter().enumerate() {
+        let inputs: Vec<&[f64]> = cols.iter().take(p.vars().len()).map(|c| &c[..]).collect();
+        p.eval_batch_real(&inputs, &mut f0[c]);
+    }
+    // 点ごとの前の歩の終わり（時刻・状態・右辺）と、次に書くコマ
+    let mut prev: Vec<(f64, [f64; 2], [f64; 2])> = (0..n).map(|i| (t0, starts[i], [f0[0][i], f0[1][i]])).collect();
+    let mut next = vec![1usize; n];
+    let frame_t = |k: usize| t0 + t * k as f64 / (frames - 1) as f64;
+    let dir = t.signum();
+    let ends = flow_batch(sys, &starts.iter().map(|s| s.to_vec()).collect::<Vec<_>>(), FlowOptions::new(t0, t0 + t, limit), &mut |i, state, tb, slope| {
+        if !state.iter().all(|v| v.is_finite()) {
+            return false;
+        }
+        // 箱を出る歩（flow_batch はこの後で止める）でも、補間した位置が箱の中のコマは書く（flow_blobs と同じく、箱に着くまで見える）
+        let escaping = state.iter().any(|v| v.abs() > limit);
+        let (ta, ya, fa) = prev[i];
+        let (yb, fb) = ([state[0], state[1]], [slope[0], slope[1]]);
+        let h = tb - ta;
+        let step = Step { t0: ta, h, y0: &ya, f0: &fa, t1: tb, y1: &yb, f1: &fb, k: &[] };
+        // 時刻の丸めで最後のコマが落ちないように、少しの余裕
+        let tol = 1e-12 * tb.abs().max(t.abs());
+        let mut p = [0.0; 2];
+        while next[i] < frames {
+            let tk = frame_t(next[i]);
+            if (tk - tb) * dir > tol {
+                break;
+            }
+            let s = if h != 0.0 { ((tk - ta) / h).clamp(0.0, 1.0) } else { 1.0 };
+            step.hermite(s, &mut p);
+            if escaping && !p.iter().all(|v| v.is_finite() && v.abs() <= limit) {
+                break;
+            }
+            write(&mut out, next[i], i, &p);
+            next[i] += 1;
+        }
+        prev[i] = (tb, yb, fb);
+        false
+    });
+    // 着いた点のコマが（丸めで）残っていれば、着いた状態で埋める（ふつうは起きない。t = 0 なら全部のコマが初めの位置）
+    for (i, e) in ends.iter().enumerate() {
+        if e.stop == Stop::Reached {
+            for k in next[i]..frames {
+                write(&mut out, k, i, &e.state);
+            }
+        }
+    }
+    out
 }

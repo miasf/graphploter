@@ -28,10 +28,29 @@ export interface RasterInfo {
   labels: string[]
   /** 流した点のかたまり（FTLE。コマ × 点 × 2。コマの数は BLOB_FRAMES） */
   blobs?: Float32Array
+  /** 点ごとの市松の組（0・1。B9 の「一面に」）。無い・空ならかたまり（全部の点が白） */
+  blobClass?: Uint8Array
 }
 
 /** 点のかたまりのコマの数（計算エンジンの ftle::BLOB_FRAMES と同じ） */
 export const BLOB_FRAMES = 61
+
+/**
+ * 「一面に」（B9）の市松の 2 色（sRGB。中の色。縁はかたまりと同じ #111111）。白 #ffffff と橙 #e69f00（Okabe・Ito の橙）。
+ * 色相は viridis と分かれ目の線の赤・青で埋まっているので、明るさとあざやかさで分ける
+ */
+export const SHEET_WHITE: [number, number, number] = [1, 1, 1]
+export const SHEET_ORANGE: [number, number, number] = [0.902, 0.624, 0.0]
+
+/**
+ * 「一面に」の点の数の目安: 表示範囲（横 ÷ 縦 = aspect）が画面（viewW × viewH。細かさの倍率を掛ける前）に占める大きさの面積 ÷ 100
+ * （点の間隔 約 10 画素）。1,024〜4,096。値がおかしければ 1,024
+ */
+export function sheetCount(viewW: number, viewH: number, aspect: number): number {
+  const [w, h] = viewW / viewH >= aspect ? [viewH * aspect, viewH] : [viewW, viewW / aspect]
+  const n = Math.round((w * h) / 100)
+  return Number.isFinite(n) ? Math.min(4096, Math.max(1024, n)) : 1024
+}
 
 /**
  * 設定の変更（patch）が、色の付け方の項目（colorKeys）だけか。そうなら計算し直さずに塗り直すだけでよい。

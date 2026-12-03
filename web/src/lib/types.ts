@@ -734,8 +734,11 @@ export interface PlotRequest {
   odeStart?: { src: string; legacy: boolean }
   /** ポアンカレ断面（文書 4 の B6。計算エンジン用の式。無ければ描かない） */
   section?: OdeSectionRequest
-  /** 流れの絵の画像（文書 4 の B0・2.4。kind: 1 LIC、2 FTLE、3 吸引域。time は T、length は LIC の歩数、targets は吸引域の行き先。無ければ作らない） */
-  flow?: { kind: number; time: number; length: number; targets: string; px: [number, number]; ftle?: { dir: number; blobs: boolean; centers: string } }
+  /**
+   * 流れの絵の画像（文書 4 の B0・2.4。kind: 1 LIC、2 FTLE、3 吸引域。time は T、length は LIC の歩数、targets は吸引域の行き先。無ければ作らない）。
+   * ftle.sheet は点の置き方（B9）: 0 ならかたまり、そうでなければ「一面に」の点の数の目安（sheetCount）
+   */
+  flow?: { kind: number; time: number; length: number; targets: string; px: [number, number]; ftle?: { dir: number; blobs: boolean; centers: string; sheet: number } }
   /** 測地線の欄（計算エンジン用の式を改行でつないだもの。空の文字列なら描かない。計画 N3） */
   geodesic?: string
   /** 極小曲面 weierstrass(f, g) の格子を極 z = u e^{iv} にするか（文書 4 の J0。無ければ長方形 z = u + iv） */
@@ -988,9 +991,10 @@ export type OdeBasin = { time?: number; targets?: string }
 /**
  * FTLE（文書 4 の B4・D9・D17）。ベクトル場の行と、状態が 2 つの常微分方程式の行。2D 表示だけ。
  * time は T（無ければ 10）、dir は向き（無ければ前向き）、ridge は塗り方を分かれ目の線（赤と青）にするか（無ければなめらかな色）、
- * blobs は点のかたまりを流すか（無ければ流す）、centers はかたまりの中心（LaTeX の点のリスト。空なら自動）
+ * blobs は点のかたまりを流すか（無ければ流す）、centers はかたまりの中心（LaTeX の点のリスト。空なら自動）、
+ * blobLayout は点の置き方（B9・D18。'blobs' かたまり 2 つ・'sheet' 一面に。無い・ほかの値はかたまり 2 つ。「一面に」の間も centers は消さない）
  */
-export type FtleOptions = { time?: number; dir?: 'forward' | 'backward' | 'both'; ridge?: boolean; blobs?: boolean; centers?: string }
+export type FtleOptions = { time?: number; dir?: 'forward' | 'backward' | 'both'; ridge?: boolean; blobs?: boolean; centers?: string; blobLayout?: 'blobs' | 'sheet' }
 
 /** 計算エンジンに渡すポアンカレ断面（式は計算エンジン用の文字列。kind は 1 = 平面、2 = 周期） */
 export type OdeSectionRequest = { kind: number; coord: string; value: string; both: boolean; period: string; skip: string; curves: boolean }

@@ -698,7 +698,7 @@ fn blobs_stretch_on_a_saddle_and_keep_shape_in_a_rotation() {
 fn plot_ftle(src: &str, flat: bool, dir: u32, centers: &str, flags: u32) -> graph_core::MeshResult {
     graph_core::definitions("");
     graph_core::flow_style(2, 2.0, 0.0, "", 800, 600);
-    graph_core::ftle_style(dir, true, centers);
+    graph_core::ftle_style(dir, true, centers, 0);
     graph_core::plot(
         src, &[-2.0, 2.0, -1.0, 1.0, -1.0, 1.0], 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
         &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, flags,
@@ -732,6 +732,269 @@ fn ftle_in_plot() {
     assert!(m.raster_info().is_empty() && m.kind().contains("FTLE は 2D 表示で描きます"), "{}", m.kind());
     let m = plot_ftle("(x, -y)", true, 1, "(0, 0", 0);
     assert!(m.raster_info().is_empty() && m.kind().contains("かたまりの中心は (1, 0), (−1, 0) のように"), "{}", m.kind());
+}
+
+// ---- B9: FTLE の点を一面に並べて流す（市松の色） ----
+
+#[test]
+fn sheet_points_fill_the_view() {
+    for (rect, target, want) in [([0.0, 2.0, 0.0, 1.0], 1024, (45, 23)), ([-1.0, 1.0, -1.0, 1.0], 4096, (64, 64))] {
+        let (pts, nx, ny) = ftle::sheet_points(rect, target);
+        assert_eq!((nx, ny), want);
+        assert_eq!(pts.len(), nx * ny);
+        let (dx, dy) = ((rect[1] - rect[0]) / nx as f64, (rect[3] - rect[2]) / ny as f64);
+        for (k, p) in pts.iter().enumerate() {
+            let (i, j) = (k % nx, k / nx);
+            // 行ごと・下の行から、升の中心（縁から升の半分）
+            assert!((p[0] - (rect[0] + (i as f64 + 0.5) * dx)).abs() < 1e-12 && (p[1] - (rect[2] + (j as f64 + 0.5) * dy)).abs() < 1e-12, "{k}: {p:?}");
+            assert!(p[0] > rect[0] && p[0] < rect[1] && p[1] > rect[2] && p[1] < rect[3]);
+        }
+        let xs = pts.iter().map(|p| p[0]);
+        assert!((xs.clone().fold(f64::MAX, f64::min) - rect[0] - dx / 2.0).abs() < 1e-12);
+        assert!((rect[1] - xs.fold(f64::MIN, f64::max) - dx / 2.0).abs() < 1e-12);
+        let c = ftle::sheet_classes(nx, ny);
+        assert_eq!(c.len(), nx * ny);
+        for (k, &v) in c.iter().enumerate() {
+            let (i, j) = (k % nx, k / nx);
+            assert_eq!(v as usize, (i / ftle::SHEET_BLOCK + j / ftle::SHEET_BLOCK) % 2);
+        }
+    }
+    assert_eq!(ftle::SHEET_BLOCK, 8);
+    // 2 つの組がおよそ半分ずつ
+    let c = ftle::sheet_classes(64, 64);
+    assert_eq!(c.iter().filter(|&&v| v == 1).count(), 64 * 32);
+}
+
+/// 鞍点・回転の点（[-1, 1]² に約 1,024 点）を流したコマ
+fn frames_of(srcs: &[&str], rect: [f64; 4], target: usize, t: f64, limit: f64) -> (Vec<[f64; 2]>, Vec<f32>) {
+    let p = rhs(srcs, &["x", "y"]);
+    let (pts, ..) = ftle::sheet_points(rect, target);
+    let f = ftle::flow_frames(&FlowSystem { rhs: &p, dims: 2 }, &pts, 0.0, t, limit, false);
+    assert_eq!(f.len(), ftle::BLOB_FRAMES * pts.len() * 2);
+    (pts, f)
+}
+
+fn diag(rect: [f64; 4]) -> f64 {
+    (rect[1] - rect[0]).hypot(rect[3] - rect[2])
+}
+
+#[test]
+fn flow_frames_match_exact_flows() {
+    let rect = [-1.0, 1.0, -1.0, 1.0];
+    let tol = 2e-4 * diag(rect);
+    let n_frames = ftle::BLOB_FRAMES;
+    type Exact = fn([f64; 2], f64) -> [f64; 2];
+    let cases: [(&[&str], Exact); 2] = [
+        (&["-y", "x"], |p, t| [p[0] * t.cos() - p[1] * t.sin(), p[0] * t.sin() + p[1] * t.cos()]),
+        (&["x", "-y"], |p, t| [p[0] * t.exp(), p[1] * (-t).exp()]),
+    ];
+    for (srcs, exact) in cases {
+        let (pts, f) = frames_of(srcs, rect, 1024, 1.0, 1e9);
+        let n = pts.len();
+        let mut worst: f64 = 0.0;
+        for k in 0..n_frames {
+            let t = k as f64 / (n_frames - 1) as f64;
+            for (i, &p) in pts.iter().enumerate() {
+                let e = exact(p, t);
+                let d = (f[(k * n + i) * 2] as f64 - e[0]).hypot(f[(k * n + i) * 2 + 1] as f64 - e[1]);
+                worst = worst.max(d);
+            }
+        }
+        eprintln!("{srcs:?}: 差の最大 {:.2e}（対角線の {:.2e} 倍）", worst, worst / diag(rect));
+        assert!(worst < tol, "{srcs:?}: {worst}");
+    }
+}
+
+#[test]
+fn flow_frames_agree_with_flow_blobs() {
+    // カオス的でない例だけ（時間で動くダブルジャイアは、歩の切り方の差が広げられるので比べない）
+    let cases: [(&[&str], [f64; 4], f64); 3] = [
+        (&["y", "-sin(x)-0.5y"], [-10.0, 10.0, -6.0, 6.0], 10.0),
+        (&["y", "x-x^3-0.3y"], [-3.0, 3.0, -3.0, 3.0], 10.0),
+        (&["y", "x-x^3"], [-2.0, 2.0, -2.0, 2.0], 10.0),
+    ];
+    for (srcs, rect, t) in cases {
+        let p = rhs(srcs, &["x", "y"]);
+        let sys = FlowSystem { rhs: &p, dims: 2 };
+        let limit = 8.0 * rect.iter().fold(1.0f64, |a, v| a.max(v.abs()));
+        let (pts, ..) = ftle::sheet_points(rect, 1024);
+        let a = ftle::flow_frames(&sys, &pts, 0.0, t, limit, false);
+        let b = ftle::flow_blobs(&sys, &pts, 0.0, t, limit, false);
+        assert_eq!(a.len(), b.len());
+        let mut worst: f64 = 0.0;
+        for (u, v) in a.chunks(2).zip(b.chunks(2)) {
+            assert_eq!(u[0].is_nan(), v[0].is_nan(), "{srcs:?}");
+            if u[0].is_finite() {
+                worst = worst.max(((u[0] - v[0]) as f64).hypot((u[1] - v[1]) as f64));
+            }
+        }
+        eprintln!("{srcs:?}: flow_frames と flow_blobs の差の最大は対角線の {:.2e} 倍", worst / diag(rect));
+        assert!(worst < 2e-4 * diag(rect), "{srcs:?}: {worst}");
+    }
+}
+
+#[test]
+fn flow_frames_stop_at_the_box() {
+    // 鞍点 (x, −y)・箱 3・点 (2, 0): t = ln 1.5 ≈ 0.405 で箱を出る。その後のコマは全部 NaN
+    let p = rhs(&["x", "-y"], &["x", "y"]);
+    let f = ftle::flow_frames(&FlowSystem { rhs: &p, dims: 2 }, &[[2.0, 0.0]], 0.0, 1.0, 3.0, false);
+    let last = ftle::BLOB_FRAMES - 1;
+    assert!(f[0].is_finite() && f[1].is_finite());
+    assert!(f[last * 2].is_nan() && f[last * 2 + 1].is_nan());
+    let first_nan = (0..ftle::BLOB_FRAMES).find(|&k| f[k * 2].is_nan()).unwrap();
+    assert!((first_nan..ftle::BLOB_FRAMES).all(|k| f[k * 2].is_nan() && f[k * 2 + 1].is_nan()));
+    // 箱を出る前のコマは正しい位置（2eᵗ < 3）
+    for k in 0..first_nan {
+        let t = k as f64 / last as f64;
+        assert!((f[k * 2] as f64 - 2.0 * t.exp()).abs() < 1e-3, "{k}: {}", f[k * 2]);
+    }
+    // 箱に着く（t ≈ 0.405）まで見える: t = 0.4（コマ 24）は有限、t = 0.41667（コマ 25）は NaN。flow_blobs と同じ
+    assert_eq!(first_nan, 25);
+    let b = ftle::flow_blobs(&FlowSystem { rhs: &p, dims: 2 }, &[[2.0, 0.0]], 0.0, 1.0, 3.0, false);
+    assert_eq!((0..ftle::BLOB_FRAMES).find(|&k| b[k * 2].is_nan()), Some(25));
+    // 状態の順が（縦, 横）でも、返す位置は表示の座標
+    let p = rhs(&["-y", "x"], &["y", "x"]); // 状態 (y, x): y' = −y, x' = x
+    let f = ftle::flow_frames(&FlowSystem { rhs: &p, dims: 2 }, &[[0.5, 0.5]], 0.0, 1.0, 1e9, true);
+    let e = std::f32::consts::E;
+    assert!((f[last * 2] - 0.5 * e).abs() < 1e-4 && (f[last * 2 + 1] - 0.5 / e).abs() < 1e-4, "{:?}", &f[last * 2..]);
+}
+
+/// 8 × 8 に分けた升の点の数の、標準偏差 ÷ 平均（表示範囲の外・NaN の点は数えない）
+fn cell_spread(f: &[f32], n: usize, k: usize, rect: [f64; 4]) -> f64 {
+    let mut cells = [0usize; 64];
+    for i in 0..n {
+        let (x, y) = (f[(k * n + i) * 2] as f64, f[(k * n + i) * 2 + 1] as f64);
+        let (u, v) = ((x - rect[0]) / (rect[1] - rect[0]), (y - rect[2]) / (rect[3] - rect[2]));
+        if (0.0..1.0).contains(&u) && (0.0..1.0).contains(&v) {
+            cells[(v * 8.0) as usize * 8 + (u * 8.0) as usize] += 1;
+        }
+    }
+    let mean = cells.iter().sum::<usize>() as f64 / 64.0;
+    let var = cells.iter().map(|&c| (c as f64 - mean).powi(2)).sum::<f64>() / 64.0;
+    var.sqrt() / mean
+}
+
+#[test]
+fn sheet_stays_even_in_an_area_preserving_flow() {
+    // ダブルジャイア（サンプルの式。発散 0）: 全部のコマで NaN が無く、点は表示範囲の中、混み具合は一様のまま
+    let rect = [-1.0, 1.0, -1.0, 1.0];
+    let (pts, f) = frames_of(&["-0.1 pi sin(pi x) cos(pi y)", "0.1 pi cos(pi x) sin(pi y)"], rect, 1024, 15.0, 8.0);
+    let n = pts.len();
+    assert!(f.iter().all(|v| v.is_finite()));
+    for c in f.chunks(2) {
+        assert!(c[0] as f64 > rect[0] - 1e-6 && (c[0] as f64) < rect[1] + 1e-6 && c[1] as f64 > rect[2] - 1e-6 && (c[1] as f64) < rect[3] + 1e-6, "{c:?}");
+    }
+    let s = cell_spread(&f, n, ftle::BLOB_FRAMES - 1, rect);
+    eprintln!("ダブルジャイア: 升のばらつき {s:.3}");
+    assert!(s < 0.5, "{s}");
+    // 減衰のある振り子: 点が集まる
+    let rect = [-10.0, 10.0, -6.0, 6.0];
+    let (pts, f) = frames_of(&["y", "-sin(x)-0.5y"], rect, 1024, 10.0, 80.0);
+    let s = cell_spread(&f, pts.len(), ftle::BLOB_FRAMES - 1, rect);
+    eprintln!("振り子: 升のばらつき {s:.3}");
+    assert!(s > 1.5, "{s}");
+}
+
+#[test]
+#[cfg_attr(debug_assertions, ignore)]
+fn flow_frames_is_fast() {
+    // 時間で動くダブルジャイア（ε = 0.25）・T = 15・4,095 点: flow_frames が 0.25 秒以内で、flow_blobs の半分以下
+    let p = gyre("0.25");
+    let sys = FlowSystem { rhs: &p, dims: 2 };
+    let (pts, nx, ny) = ftle::sheet_points([0.0, 2.0, 0.0, 1.0], 4096);
+    assert_eq!((nx, ny, pts.len()), (91, 45, 4095));
+    let best = |f: &dyn Fn() -> Vec<f32>| (0..3).map(|_| { let s = Instant::now(); std::hint::black_box(f()); s.elapsed().as_secs_f64() }).fold(f64::MAX, f64::min);
+    let a = best(&|| ftle::flow_frames(&sys, &pts, 0.0, 15.0, 16.0, false));
+    let b = best(&|| ftle::flow_blobs(&sys, &pts, 0.0, 15.0, 16.0, false));
+    eprintln!("flow_frames {a:.3} 秒・flow_blobs {b:.3} 秒");
+    assert!(a < 0.25, "{a:.3} 秒");
+    assert!(a < 0.5 * b, "{a:.3} 秒・{b:.3} 秒");
+}
+
+/// FNV-1a（点の位置の指紋）
+fn fingerprint(v: &[f32]) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for x in v {
+        for b in x.to_bits().to_le_bytes() {
+            h ^= b as u64;
+            h = h.wrapping_mul(0x100000001b3);
+        }
+    }
+    h
+}
+
+fn plot_sheet(src: &str, dom: [f64; 6], dir: u32, blobs: bool, centers: &str, sheet: u32, flags: u32) -> graph_core::MeshResult {
+    graph_core::definitions("");
+    graph_core::flow_style(2, 10.0, 0.0, "", 800, 600);
+    graph_core::ftle_style(dir, blobs, centers, sheet);
+    graph_core::plot(
+        src, &dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+        false, true, 1, false, flags,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+#[test]
+fn sheet_in_plot() {
+    let saddle = "(y, x - x^3)";
+    let sq2 = [-2.0, 2.0, -2.0, 2.0, -1.0, 1.0];
+    // 一面に: 点の数だけの組と、61 コマの位置。説明の文
+    let mut m = plot_sheet(saddle, sq2, 1, true, "", 1024, 0);
+    let class = m.take_raster_blob_class();
+    assert_eq!(class.len(), 32 * 32);
+    assert_eq!(m.take_raster_blobs().len(), ftle::BLOB_FRAMES * 1024 * 2);
+    assert!(m.kind().contains("。点 1,024 個を一面に並べ、初めの位置で白と橙の市松に塗って前へ流す）"), "{}", m.kind());
+    assert!(!m.kind().contains("かたまり"), "{}", m.kind());
+    // 動かしている間は行・列とも 1 つおき（32 × 32 → 16 × 16）。点と組は、止めた後の格子の偶数番目の行・列と同じ
+    let full = plot_sheet(saddle, sq2, 1, true, "", 1024, 0).take_raster_blobs();
+    let mut m = plot_sheet(saddle, sq2, 1, true, "", 1024, 1);
+    let thin_class = m.take_raster_blob_class();
+    let thin = m.take_raster_blobs();
+    assert_eq!(thin_class.len(), 16 * 16);
+    assert_eq!(thin.len(), ftle::BLOB_FRAMES * 256 * 2);
+    assert!(m.kind().contains("。点 256 個を一面に並べ"), "{}", m.kind());
+    let kept: Vec<usize> = (0..1024).filter(|k| (k % 32) % 2 == 0 && (k / 32) % 2 == 0).collect();
+    assert_eq!(thin_class, kept.iter().map(|&k| class[k]).collect::<Vec<u8>>());
+    for (t, &k) in kept.iter().enumerate() {
+        // コマ 0（初めの位置）は同じ点
+        assert_eq!(thin[t * 2].to_bits(), full[k * 2].to_bits());
+        assert_eq!(thin[t * 2 + 1].to_bits(), full[k * 2 + 1].to_bits());
+    }
+    // 後ろ向きだけなら過去へ。画面の目安より大きい・小さい数は収める
+    let mut m = plot_sheet(saddle, sq2, 2, true, "", 100_000, 0);
+    assert!(m.kind().contains("。点 4,096 個を一面に並べ、初めの位置で白と橙の市松に塗って過去へ流す）"), "{}", m.kind());
+    assert_eq!(m.take_raster_blob_class().len(), 4096);
+    let mut m = plot_sheet(saddle, sq2, 1, true, "", 10, 0);
+    assert_eq!(m.take_raster_blob_class().len(), 64);
+    // 点のかたまりのチェックが外れていれば、置き方によらず何も作らない
+    let mut m = plot_sheet(saddle, sq2, 1, false, "", 1024, 0);
+    assert!(m.take_raster_blobs().is_empty() && m.take_raster_blob_class().is_empty());
+    assert!(!m.kind().contains("一面") && !m.kind().contains("かたまり"), "{}", m.kind());
+    // 置き方を変えても FTLE の画像は 1 ビットも変わらない
+    let a = plot_sheet(saddle, sq2, 3, true, "", 1024, 0).take_raster();
+    let b = plot_sheet(saddle, sq2, 3, true, "", 0, 0).take_raster();
+    assert_eq!(bits(&a), bits(&b));
+    // かたまり 2 つ（sheet = 0）の位置は、B9 の前とビット単位で同じ（直す前に取った指紋）。組は空
+    let gyre_src = "(-0.1 pi sin(pi x) cos(pi y), 0.1 pi cos(pi x) sin(pi y))";
+    let sq1 = [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0];
+    let cases: [(&str, [f64; 6], u32, &str, u32, u64); 8] = [
+        (saddle, sq2, 3, "", 0, 0xb11bf233a65677c8),
+        (saddle, sq2, 3, "", 1, 0x3464aa51e2cbdf12),
+        (gyre_src, sq1, 1, "", 0, 0x8289eefdec1f7e8b),
+        (gyre_src, sq1, 1, "", 1, 0x19829968f5f0d321),
+        (gyre_src, sq1, 2, "(0.3, 0.2), (-0.5, 0.5)", 0, 0x9d30ef3b2762e47c),
+        (gyre_src, sq1, 2, "(0.3, 0.2), (-0.5, 0.5)", 1, 0x9d30ef3b2762e47c),
+        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 1, "", 0, 0x28a00eadbdec5617),
+        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 1, "", 1, 0x34f143c2d194fcc3),
+    ];
+    for (src, dom, dir, centers, flags, want) in cases {
+        let mut m = plot_sheet(src, dom, dir, true, centers, 0, flags);
+        let b = m.take_raster_blobs();
+        assert_eq!(b.len(), 77348, "{src}");
+        assert_eq!(fingerprint(&b), want, "{src}（flags {flags}）");
+        assert!(m.take_raster_blob_class().is_empty());
+        assert!(m.kind().contains("点のかたまり 2 つ"), "{}", m.kind());
+    }
 }
 
 // ---- B8: 画素ごとの計算を速くする（帯に分けて求める・操作中の使い回し・安定を確かめて早く止める・境目だけ細かく） ----
@@ -848,21 +1111,24 @@ fn plot_2d(src: &str, dom: &[f64; 6], flags: u32) -> graph_core::MeshResult {
 #[test]
 fn plot_strips_match_whole() {
     // 画面の Worker と同じ呼び方（計画 → 帯の行 → 仕上げ）で描いた結果が、ふつうの plot と同じ: 画像（ビット単位）・説明の文・
-    // 番号ごとの説明・行き先の印・点のかたまり・矢印や解曲線。止まっているとき・動かしている間の両方
-    type Case = (&'static str, [f64; 6], u32, f64, f64, &'static str, (u32, u32));
-    let cases: [Case; 5] = [
-        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 3, 30.0, 0.0, "", (800, 600)),
-        ("x'=y, y'=x-x^3-0.3y", [-3.0, 3.0, -3.0, 3.0, -1.0, 1.0], 3, 30.0, 0.0, "(1, 0), (-1, 0)", (600, 600)),
-        ("(-0.1 pi sin(pi x) cos(pi y), 0.1 pi cos(pi x) sin(pi y))", [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], 2, 5.0, 0.0, "", (300, 300)),
-        ("x'=y, y'=-x-0.2y+0.3 cos(t)", [-2.0, 2.0, -1.0, 1.0, -1.0, 1.0], 2, 3.0, 0.0, "", (300, 200)),
-        ("(y, -sin(x) - 0.2y)", [-5.0, 5.0, -3.0, 3.0, -1.0, 1.0], 1, 1.0, 20.0, "", (800, 600)),
+    // 番号ごとの説明・行き先の印・点のかたまり・矢印や解曲線。止まっているとき・動かしている間の両方。
+    // FTLE は「一面に」（B9。最後の要素が点の数の目安）の点の位置と市松の組も
+    type Case = (&'static str, [f64; 6], u32, f64, f64, &'static str, (u32, u32), u32);
+    let cases: [Case; 7] = [
+        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 3, 30.0, 0.0, "", (800, 600), 0),
+        ("x'=y, y'=x-x^3-0.3y", [-3.0, 3.0, -3.0, 3.0, -1.0, 1.0], 3, 30.0, 0.0, "(1, 0), (-1, 0)", (600, 600), 0),
+        ("(-0.1 pi sin(pi x) cos(pi y), 0.1 pi cos(pi x) sin(pi y))", [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], 2, 5.0, 0.0, "", (300, 300), 0),
+        ("x'=y, y'=-x-0.2y+0.3 cos(t)", [-2.0, 2.0, -1.0, 1.0, -1.0, 1.0], 2, 3.0, 0.0, "", (300, 200), 0),
+        ("(y, -sin(x) - 0.2y)", [-5.0, 5.0, -3.0, 3.0, -1.0, 1.0], 1, 1.0, 20.0, "", (800, 600), 0),
+        ("(-0.1 pi sin(pi x) cos(pi y), 0.1 pi cos(pi x) sin(pi y))", [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], 2, 5.0, 0.0, "", (300, 300), 1024),
+        ("x'=y, y'=-x-0.2y+0.3 cos(t)", [-2.0, 2.0, -1.0, 1.0, -1.0, 1.0], 2, 3.0, 0.0, "", (300, 200), 300),
     ];
-    for (src, dom, kind, time, length, targets, px) in cases {
+    for (src, dom, kind, time, length, targets, px, sheet) in cases {
         let style = || {
             graph_core::definitions("");
             graph_core::flow_style(kind, time, length, targets, px.0, px.1);
             if kind == 2 {
-                graph_core::ftle_style(3, true, "");
+                graph_core::ftle_style(3, true, "", sheet);
             }
         };
         for flags in [0, 1] {
@@ -892,6 +1158,9 @@ fn plot_strips_match_whole() {
             assert_eq!(split.raster_labels(), whole.raster_labels(), "{src}");
             assert_eq!(bits(&split.take_marks()), bits(&whole.take_marks()), "{src}");
             assert_eq!(bits(&split.take_raster_blobs()), bits(&whole.take_raster_blobs()), "{src}");
+            let class = whole.take_raster_blob_class();
+            assert_eq!(split.take_raster_blob_class(), class, "{src}");
+            assert_eq!(class.is_empty(), sheet == 0, "{src}");
             assert_eq!(bits(&split.take_positions()), bits(&whole.take_positions()), "{src}");
             eprintln!("{src}（flags {flags}）: {} × {h}・{}", w, whole.kind());
         }

@@ -2,7 +2,7 @@
   // アプリの画面全体。左に式の一覧、右に3D表示。
   import { onMount, tick, untrack } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
-  import { onlyColorKeys, rasterDefaults } from './lib/rasterColor'
+  import { onlyColorKeys, rasterDefaults, sheetCount } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
@@ -2567,7 +2567,10 @@
       const time = f.time !== undefined && Number.isFinite(f.time) && f.time > 0 ? f.time : 10
       const dir = f.dir === 'backward' ? 2 : f.dir === 'both' ? 3 : 1
       const centers = (f.centers ?? '').trim() === '' ? '' : latexToText(f.centers ?? '')
-      return { kind: 2, time, length: 0, targets: '', px, ftle: { dir, blobs: f.blobs !== false, centers } }
+      // 点の置き方（B9）: 「一面に」なら点の数の目安を、細かさの倍率を掛ける前の画面の大きさと表示範囲の横 ÷ 縦から
+      // （動かしている間に点の数が変わらないように）
+      const sheet = f.blobLayout === 'sheet' ? sheetCount(w, h, (domain.xmax - domain.xmin) / (domain.ymax - domain.ymin)) : 0
+      return { kind: 2, time, length: 0, targets: '', px, ftle: { dir, blobs: f.blobs !== false, centers, sheet } }
     }
     if (b) {
       const targets = (b.targets ?? '').trim() === '' ? '' : latexToText(b.targets ?? '')
