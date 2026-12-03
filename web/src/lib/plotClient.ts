@@ -123,6 +123,7 @@ export function requestPlot(
   section: OdeSectionRequest | null = null,
   flow: PlotRequest['flow'] | null = null,
   home: Domain | null = null,
+  integralView: PlotRequest['integralView'] | null = null,
 ): Promise<PlotResponse> {
   const requestId = nextId++
   const req: PlotRequest = {
@@ -163,6 +164,7 @@ export function requestPlot(
     ...(weierstrassPolar ? { weierstrassPolar } : {}),
     ...(conformal ? { conformal: { ...conformal } } : {}),
     ...(epicyclesByK ? { epicyclesByK } : {}),
+    ...(integralView?.tall ? { integralView: { ...integralView } } : {}),
     ...(section ? { section: { ...section } } : {}),
     ...(flow ? { flow: { ...flow, px: [flow.px[0], flow.px[1]] as [number, number], ...(flow.ftle ? { ftle: { ...flow.ftle } } : {}) } } : {}),
     geodesic,

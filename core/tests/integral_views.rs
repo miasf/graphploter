@@ -109,3 +109,36 @@ fn cumulative_explicit_values() {
         }
     }
 }
+
+/// 曲面 `z = …` を 3D 表示（表示範囲 ±5）で描いたときの、頂点の高さの最大と三角形の数
+fn surface3d(src: &str) -> (f32, usize) {
+    let dom = [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0];
+    let m = graph_core::plot(
+        src, &dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+        false, false, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"));
+    let top = m.positions().chunks(3).map(|p| p[2]).filter(|z| z.is_finite()).fold(f32::MIN, f32::max);
+    (top, m.indices().len() / 3)
+}
+
+/// IV3: 持ち上げを使う行の高さの切り詰め（integral_view_style の tall）。次の plot には効かない
+#[test]
+fn lift_widens_height_clamp() {
+    graph_core::definitions("");
+    let (top0, tris0) = surface3d("z=x^(2)+y^(2)-3");
+    assert!((top0 - 15.0).abs() < 0.01, "設定なしの最大は 15（箱の上の端 + 箱の高さ）: {top0}");
+    graph_core::integral_view_style(16.0);
+    let (top, tris) = surface3d("z=x^(2)+y^(2)-3");
+    assert!((top - 47.0).abs() < 0.01, "tall = 16 の最大は本当の最大 47: {top}");
+    assert!(tris >= 3000, "tall = 16 の三角形は 3,000 個以上: {tris}（設定なしは {tris0}）");
+    // 次の plot には効かない
+    let (top1, tris1) = surface3d("z=x^(2)+y^(2)-3");
+    assert!((top1 - 15.0).abs() < 0.01 && tris1 == tris0, "設定は 1 回だけ効く: {top1}, {tris1}");
+    // 広げた所は細かくしない（表示範囲の高さの中だけ細かくする）ので、三角形はふつうの数倍まで
+    let (_, plain) = surface3d("z=((x^(2))/(5))+((y)/(2))");
+    graph_core::integral_view_style(16.0);
+    let (_, wide) = surface3d("z=((x^(2))/(5))+((y)/(2))");
+    eprintln!("x²+y²−3: {tris0} → {tris}、x²/5 + y/2: {plain} → {wide}");
+    assert!(wide <= 4 * plain, "x²/5 + y/2 の三角形が増えすぎる: {plain} → {wide}");
+}

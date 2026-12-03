@@ -22,6 +22,7 @@ import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_M
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { bandStep, bandValue, bandT } from './bands'
 import { DOT_PX, POI_COLOR, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
+import { heightRange, liftBase, liftScale } from './lift'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import type { CapData, CutRequest, Domain, MeshData, ParamSpan, PlotStyle } from './types'
 
@@ -158,6 +159,8 @@ type PlotObject = { isLimit?: boolean } & (
       diverging: boolean
       /** 伝達関数（表示範囲の箱。group の子）と、その材質の値 */
       volume: { box: THREE.Mesh; u: VolumeUniforms } | null
+      /** 2D の z = f(x, y) の塗り分け（MeshData.heat。格子用の座標の 3 つ目が値） */
+      heat: boolean
     }
   | {
       kind: 'curve'
@@ -762,7 +765,8 @@ export class Viewer {
     const rect = this.renderer.domElement.getBoundingClientRect()
     const sx = clientX - rect.left
     const sy = clientY - rect.top
-    const shown = (id: number) => mainPlotVisible(this.plots.get(id), this.styles.get(id))
+    // 持ち上げている間（λ < 1。IV3）の行は探さない: 見えている位置と元の高さ・注目する点の位置がずれる
+    const shown = (id: number) => mainPlotVisible(this.plots.get(id), this.styles.get(id)) && !this.lifted(id)
     const inside = (pt: THREE.Vector3) => this.clipPlanes.every((pl) => pl.distanceToPoint(pt) >= -1e-6)
     // 注目する点（印を出している式の点は灰色の球が見えているので 12 画素以内、ほかの式の点は 6 画素以内）
     let best: { r: PickResult; d: number } | null = null
@@ -1929,11 +1933,10 @@ export class Viewer {
     this.applyClipping()
     this.updateBoxUniforms()
     for (const [id, p] of this.plots) {
-      if (p.kind === 'surface') {
-        p.grid.uHeatRange.value.set(d.zmin, d.zmax)
-        // 2D の塗り分けの色の段は、縦の表示範囲から幅を決める
-        this.applyBands(p.grid, this.styles.get(id))
-      } else this.placeDots(p.dots)
+      // 2D の塗り分け・高さの色の範囲と色の段は、縦の表示範囲から決め直す（applyHeat）
+      if (p.kind === 'surface') this.applyHeat(id)
+      else this.placeDots(p.dots)
+      this.applyLift(id)
     }
     for (const e of this.extras.values()) this.placeDots(e.dots)
 
@@ -2733,7 +2736,7 @@ export class Viewer {
         old.vivid = mesh.vivid === true
         old.diverging = mesh.diverging === true
         this.applyValueRange(old.grid, mesh)
-        old.grid.uHeat.value = mesh.heat ? 1 : 0
+        old.heat = mesh.heat // 塗り方（uHeat）と色の範囲は setStyle の applyHeat で入れる
         if (old.stencil) old.stencil.inc.geometry = old.stencil.dec.geometry = old.geo
         this.setOutlines(old, mesh)
         this.setVolume(old, mesh)
@@ -2758,6 +2761,9 @@ export class Viewer {
     this.syncGpu3d(id, mesh, wantGpu(style.render, '3d'), style.render === 'gpu')
     this.syncRaster(id, mesh)
     this.setStyle(id, style)
+    this.applyLift(id)
+    // 高さの色の範囲をこの行から借りている行（IV3 の heightRangeOf）は、範囲を決め直す
+    for (const [other, st] of this.styles) if (other !== id && st.heightRangeOf === id) this.applyHeat(other)
   }
 
   /** 描画先が途中の画像のときのシェーダーを、裏で組み立てさせるための小さな描画先（中身は使わない） */
@@ -3660,6 +3666,7 @@ export class Viewer {
       vivid: mesh.vivid === true,
       diverging: mesh.diverging === true,
       volume: null,
+      heat: mesh.heat,
     })
     this.applyLod(this.plots.get(id)!)
     this.setOutlines(this.plots.get(id)!, mesh)
@@ -3696,6 +3703,71 @@ export class Viewer {
       }
     }
     grid.uBandStep.value = step
+  }
+
+  /**
+   * 2D の塗り分け・高さの色（文書 12 の IV3）の塗り方と色の範囲を入れ、色の段の幅を決め直す（計算し直さない）。
+   * 高さの色があれば、範囲は図形の高さのうち縦の表示範囲に入るものの最小〜最大（発散型は ±最大。D7）。
+   * heightRangeOf があれば、その行の範囲を借りる。高さの色が無い 2D の塗り分けは、今までどおり縦の表示範囲
+   */
+  private applyHeat(id: number) {
+    const p = this.plots.get(id)
+    if (p?.kind !== 'surface') return
+    const style = this.styles.get(id)
+    const hc = style?.heightColor
+    const g = p.grid
+    g.uHeat.value = p.heat || hc ? 1 : 0
+    g.uHeightMap.value = hc ? COLORMAP_INDEX[hc] + 1 : 0
+    const d = this.domain
+    if (d) {
+      const r = hc ? this.heightRangeOf(style?.heightRangeOf ?? id, hc === 'signed') : null
+      if (r) g.uHeatRange.value.set(r[0], r[1])
+      else g.uHeatRange.value.set(d.zmin, d.zmax)
+    }
+    this.applyBands(g, style)
+  }
+
+  /** 行 id の図形の高さ（格子用の座標の 3 つ目。2D の塗り分けは値、3D の曲面は z）の、縦の表示範囲に入る範囲（D7） */
+  private heightRangeOf(id: number, signed: boolean): [number, number] | null {
+    const p = this.plots.get(id)
+    const d = this.domain
+    if (p?.kind !== 'surface' || !d) return null
+    const a = p.geo.getAttribute('gridCoord')
+    if (!a) return null
+    return heightRange(a.array as ArrayLike<number>, d.zmin, d.zmax, signed, a.itemSize, 2)
+  }
+
+  /** 持ち上げ λ（行の id → 0〜1。1 の行は入れない。IV3） */
+  private lifts = new Map<number, number>()
+
+  /**
+   * 持ち上げ（文書 12 の IV3）: 3D 表示で、行 id の図形を基準の高さ z₀（liftBase。D8）から縦に λ 倍して描く。
+   * 3D オブジェクト（曲面は group、曲線は線）の縦の拡大で、頂点は書き換えず、計算し直さない。色と等高線は拡大の前の座標（gridCoord）で
+   * 決まるので動かない。λ は覚えておき、作り直した図形・表示範囲の変更・2D ⇔ 3D の切り替えのたびに入れ直す（2D 表示では 1）
+   */
+  setLift(id: number, lambda: number | undefined) {
+    if (lambda === undefined || !(lambda < 1)) this.lifts.delete(id)
+    else this.lifts.set(id, lambda)
+    this.applyLift(id)
+  }
+
+  /** 持ち上げられている（λ < 1 の）行か。押して値を見るときは、元の高さと位置がずれるので探さない */
+  private lifted(id: number): boolean {
+    return !this.flat && this.lifts.has(id)
+  }
+
+  private applyLift(id: number) {
+    const p = this.plots.get(id)
+    if (!p) return
+    const obj = p.kind === 'surface' ? p.group : p.line
+    const l = this.flat ? 1 : liftScale(this.lifts.get(id))
+    const z0 = this.domain ? liftBase(this.domain.zmin, this.domain.zmax) : 0
+    const pz = l === 1 ? 0 : (1 - l) * z0
+    if (obj.scale.z === l && obj.position.z === pz) return
+    // 頂点は書き換えない。法線は three.js が逆転置の行列で直す。子（境目の線・切り口のふた・回した陰関数の行列）も一緒に動く
+    obj.scale.z = l
+    obj.position.z = pz
+    this.dirty = true
   }
 
   /** 伝達関数の箱を作り直す（格子の値が無ければ消す）。箱は計算したときの表示範囲 */
@@ -4347,7 +4419,7 @@ export class Viewer {
     p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? fieldMap : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
     // 曲率の色は 0 を中心に等間隔（表示していない座標の対数の目盛りは使わない）
     p.grid.uValueLog.value = style.hidden?.log && !p.diverging ? 1 : 0
-    this.applyBands(p.grid, style)
+    this.applyHeat(id)
     if (p.volume) applyVolumeStyle(p.volume.u, style.hidden, c, style.opacity)
     const opacity = Math.min(1, Math.max(0, style.opacity))
     // 境目の線・流線を塗る。列ベクトルと固有ベクトルの軸は矢じりと同じ不透明度にする。
