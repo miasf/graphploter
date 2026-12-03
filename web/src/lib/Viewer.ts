@@ -23,6 +23,7 @@ import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, cr
 import { bandStep, bandValue, bandT } from './bands'
 import { DOT_PX, POI_COLOR, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
 import { heightRange, liftBase, liftScale } from './lift'
+import { buildCurtain, curtainMesh, type Curtain } from './curtain'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import type { CapData, CutRequest, Domain, MeshData, ParamSpan, PlotStyle } from './types'
 
@@ -2648,14 +2649,90 @@ export class Viewer {
    * 移行のスライダーの値（[`setMorph`]）で位置を混ぜた形を描く
    */
   setPlot(id: number, mesh: MeshData, style: PlotStyle) {
+    // 線積分の幕（文書 12 の IV4）: 値の色の曲線の節の列（位置と節ごとの値）から、帯の形の幕を組み立てて曲面として描く
+    const curtain =
+      style.curtain && mesh.curve && mesh.complexValues.length === mesh.positions.length ? buildCurtain(mesh.positions, mesh.complexValues, style.curtain.e, 3) : null
+    if (curtain) mesh = this.curtainData(mesh, curtain)
     const source = (mesh.target?.length === mesh.positions.length || mesh.limitSourceTarget)
       ? { mesh, weld: null }
       : null
     if (source) mesh = this.morphed(id, source)
     this.applyPlot(id, mesh, style)
+    // 節（幕）は id ごとに覚える（applyPlot が種類の変わった図形を消すときに忘れるので、その後で）。IV5 の広げるで組み立て直す
+    if (curtain) this.curtains.set(id, curtain)
+    else this.curtains.delete(id)
     if (source) this.morphSources.set(id, source)
     else this.morphSources.delete(id)
     this.notePickData(id, mesh)
+  }
+
+  /** 線積分の幕の節（行の id → 節の列から作った幕。IV4） */
+  private curtains = new Map<number, Curtain>()
+
+  /** 行 id の幕の面積（符号付き。節の間を直線でつないだ台形の和）。幕でなければ undefined（IV4。積分の値と比べる） */
+  curtainArea(id: number): number | undefined {
+    return this.curtains.get(id)?.area
+  }
+
+  /** 行 id の高さの色の範囲 ±q の q（高さの色を使っていなければ undefined）。式の下の色の帯の目盛りにする（IV4 の幕） */
+  heightScale(id: number): number | undefined {
+    const p = this.plots.get(id)
+    if (p?.kind !== 'surface' || !this.styles.get(id)?.heightColor) return undefined
+    const r = p.grid.uHeatRange.value
+    return Math.max(Math.abs(r.x), Math.abs(r.y))
+  }
+
+  /**
+   * 幕（IV4）の曲面のメッシュ（広げる前 μ = 0）。2D 表示で幕が縦の向きなら、平面の中に作る（真上から見ると線）。
+   * 境目の線は、上の縁・底の縁（平面の中の幕は同じ線なので底だけ）と、走りの両端の縦の辺（今までの像集合の幕の縁と同じ）
+   */
+  private curtainData(src: MeshData, c: Curtain): MeshData {
+    const flat = this.flat && Math.abs(c.e[2]) > 1 - 1e-9
+    const m = curtainMesh(c, 0, null, flat)
+    const lines: number[] = []
+    const push = (a: Float32Array) => {
+      if (lines.length > 0) lines.push(NaN, NaN, NaN)
+      for (let i = 0; i < a.length; i++) lines.push(a[i])
+    }
+    push(m.bottom)
+    if (!flat) {
+      push(m.top)
+      // 走りの両端の縦の辺（縁の線の NaN の区切りから走りの端を探す）
+      const ok = (k: number) => Number.isFinite(m.bottom[k])
+      for (let k = 0; k < m.bottom.length; k += 3) {
+        if (!ok(k) || (k > 0 && ok(k - 3) && k + 3 < m.bottom.length && ok(k + 3))) continue
+        lines.push(NaN, NaN, NaN, m.bottom[k], m.bottom[k + 1], m.bottom[k + 2], m.top[k], m.top[k + 1], m.top[k + 2])
+      }
+    }
+    return {
+      ...src,
+      positions: m.positions,
+      normals: m.normals,
+      indices: m.indices,
+      lodIndices: new Uint32Array(0),
+      lod: null,
+      gridCoords: m.gridCoords,
+      complexValues: new Float32Array(0),
+      curve: false,
+      solid: false,
+      heat: false,
+      params: [],
+      transform: null,
+      transformOnly: false,
+      valueRange: null,
+      diverging: false,
+      volume: undefined,
+      gpu2d: undefined,
+      gpu3d: undefined,
+      raster: undefined,
+      outline: new Float32Array(lines),
+      outlineValues: undefined,
+      outlineDashed: undefined,
+      vectorArrows: false,
+      target: undefined,
+      outlineTarget: undefined,
+      outlineDashedTarget: undefined,
+    }
   }
 
   /** 回転中の形を、表示座標で記録する。 */
@@ -4685,6 +4762,7 @@ export class Viewer {
     this.plots.delete(id)
     this.styles.delete(id)
     this.morphSources.delete(id)
+    this.curtains.delete(id)
   }
 }
 

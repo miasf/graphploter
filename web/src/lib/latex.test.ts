@@ -371,9 +371,9 @@ const integrals: [string, string | null][] = [
   ['\\iiint_{V}abc\\,dV', '[色] @cases(xyz, 0<=x<=1,0<=y<=x,0<=z<=2) =0'],
   // 被積分関数が定数なら、領域そのもの
   ['\\iiint_{V}2\\,dV', '⦃(a,b,c)∣0<=a<=1,0<=b<=a,0<=c<=2⦄'],
-  // 線積分: 曲線の上の幕（媒介変数は u、高さの媒介変数は v）
-  ['\\int_{C}x^2\\,ds', '⦃( cos u, sin u,v(( cos u)^(2)))∣0<=u<=2 pi ,0<=v<=1⦄'],
-  ['\\oint_{C}\\left(-y,x\\right)\\cdot d\\mathbf{r}', '⦃( cos u, sin u,v((((-( sin u),( cos u)))*( @diff(u) ( cos u, sin u)))/(abs(( @diff(u) ( cos u, sin u))))))∣0<=u<=2 pi ,0<=v<=1⦄'],
+  // 線積分: 曲線の上の幕は、値の色の曲線（媒介変数は u。最後の成分が高さ）として頼み、画面が節の列から幕を組み立てる（IV4）
+  ['\\int_{C}x^2\\,ds', '⦃( cos u, sin u,(( cos u)^(2)))∣0<=u<=2 pi⦄'],
+  ['\\oint_{C}\\left(-y,x\\right)\\cdot d\\mathbf{r}', '⦃( cos u, sin u,((((-( sin u),( cos u)))*( @diff(u) ( cos u, sin u)))/(abs(( @diff(u) ( cos u, sin u))))))∣0<=u<=2 pi⦄'],
   // 座標の平面の上に無い空間の曲線: 曲線を値の色で塗る（最後の成分が色の値）
   ['\\int_{H}1\\,ds', '⦃( cos u, sin u,u,(1))∣0<=u<=2 pi⦄'],
   // 点を式で書いた平面の領域（極座標）: 高さが被積分関数の立体
@@ -399,13 +399,17 @@ check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\
   const color = integralDisplay('\\int_{C}x^2\\,ds', 1, 1, true, true)
   const a = shape !== null && !('error' in shape) ? shape : null
   const b = color !== null && !('error' in color) ? color : null
-  check('線積分の既定は図形', [a?.valueColor, a?.colorChoice], [undefined, true])
-  check('線積分を色で', b && [latexToText(b.latex), b.valueColor, b.colorChoice], ['⦃( cos u, sin u,(( cos u)^(2)))∣0<=u<=2 pi⦄', true, true])
+  // 既定は図形（幕）: 式は値の色の曲線と同じで、幕を立てる向き e・曲線の長さの式・横の軸の上に広げられるかを付ける（IV4）
+  check('線積分の既定は図形', [a?.valueColor, a?.colorChoice, a?.curtain?.e, a?.curtain?.inPlane, a?.lift], [true, true, [0, 0, 1], true, true])
+  check('幕の式は値の色の曲線と同じ', a && b && a.latex === b.latex, true)
+  check('幕の曲線の長さの式', a?.curtain?.length && latexToText(a.curtain.length), '@int(t,0,2 pi)(abs( @diff(t) ( cos t, sin t)))')
+  check('幕には経路を添える', a?.extras?.[0]?.role, 'path')
+  check('線積分を色で', b && [latexToText(b.latex), b.valueColor, b.colorChoice, b.curtain], ['⦃( cos u, sin u,(( cos u)^(2)))∣0<=u<=2 pi⦄', true, true, undefined])
   // 座標の平面（z = 1・y = 2）の上の空間の曲線は、その平面に垂直な座標軸の向きの幕
   const flatZ = integralDisplay('\\int_{\\{(\\cos t,\\sin t,1)\\mid 0\\le t\\le 2\\pi\\}}x\\,ds')
-  check('z = 1 の上の曲線の幕', flatZ && !('error' in flatZ) && [latexToText(flatZ.latex), flatZ.colorChoice], ['⦃( cos u, sin u,1)+v( @at(x,x,cos u,y,sin u,z,1) )(0,0,1)∣0<=u<=2 pi ,0<=v<=1⦄', true])
+  check('z = 1 の上の曲線の幕', flatZ && !('error' in flatZ) && [latexToText(flatZ.latex), flatZ.colorChoice, flatZ.curtain?.e, flatZ.curtain?.inPlane], ['⦃( cos u, sin u,1, @at(x,x,cos u,y,sin u,z,1) )∣0<=u<=2 pi⦄', true, [0, 0, 1], true])
   const flatY = integralDisplay('\\int_{\\{(t,2,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds')
-  check('y = 2 の上の曲線の幕', flatY && !('error' in flatY) && latexToText(flatY.latex).endsWith('(0,1,0)∣0<=u<=1,0<=v<=1⦄'), true)
+  check('y = 2 の上の曲線の幕', flatY && !('error' in flatY) && [flatY.curtain?.e, flatY.curtain?.inPlane], [[0, 1, 0], true])
   // 座標の平面でない平面（y = x・x + y + z = 1）の上の曲線: 数値で平面を見つけ、その法線の向きに幕を立てる（既定は図形）
   // 数値は画面側が計算エンジンで求める。ここでは簡単な式だけを JS で計算する
   const num = (l: string) => {
@@ -413,18 +417,40 @@ check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\
     return Function(`return (${js})`)() as number
   }
   const diag = integralDisplay('\\int_{\\{(t,t,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds', 1, 1, true, false, num)
-  check('y = x の上の曲線は幕', diag && !('error' in diag) && [diag.colorChoice, diag.valueColor, latexToText(diag.latex).includes('(0.707106781187,(-0.707106781187),0)')], [true, undefined, true])
+  check('y = x の上の曲線は幕', diag && !('error' in diag) && [diag.colorChoice, diag.valueColor, diag.curtain?.e, diag.curtain?.inPlane], [true, true, [0.707106781187, -0.707106781187, 0], false])
   const slant = integralDisplay('\\int_{\\{(\\cos t,\\sin t,1-\\cos t-\\sin t)\\mid 0\\le t\\le 2\\pi\\}}1\\,ds', 1, 1, true, false, num)
-  check('x + y + z = 1 の上の曲線は幕', slant && !('error' in slant) && [slant.colorChoice, latexToText(slant.latex).includes('(0.57735026919,0.57735026919,0.57735026919)')], [true, true])
+  check('x + y + z = 1 の上の曲線は幕', slant && !('error' in slant) && [slant.colorChoice, slant.curtain?.e, slant.curtain?.inPlane], [true, [0.57735026919, 0.57735026919, 0.57735026919], false])
   const slantColor = integralDisplay('\\int_{\\{(\\cos t,\\sin t,1-\\cos t-\\sin t)\\mid 0\\le t\\le 2\\pi\\}}1\\,ds', 1, 1, true, true, num)
   check('斜めの平面の曲線も値の色を選べる', slantColor && !('error' in slantColor) && [slantColor.colorChoice, slantColor.valueColor], [true, true])
   // 数値が求められない（計算エンジンの準備中）なら、値の色のまま
-  check('数値が無ければ値の色', (() => { const v = integralDisplay('\\int_{\\{(t,t,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds'); return v && !('error' in v) && v.valueColor })(), true)
+  check('数値が無ければ値の色', (() => { const v = integralDisplay('\\int_{\\{(t,t,t^2)\\mid 0\\le t\\le 1\\}}x\\,ds'); return v && !('error' in v) && [v.valueColor, v.curtain] })(), [true, undefined])
   const helixNum = integralDisplay('\\int_{H}z\\,ds', 1, 1, true, false, num)
   check('らせんは数値で調べても値の色', helixNum && !('error' in helixNum) && helixNum.valueColor, true)
   // 平面の上に無い空間の曲線は、選べずに値の色
   const helix = integralDisplay('\\int_{H}z\\,ds')
-  check('らせんは値の色', helix && !('error' in helix) && [helix.valueColor, helix.colorChoice], [true, undefined])
+  check('らせんは値の色', helix && !('error' in helix) && [helix.valueColor, helix.colorChoice, helix.curtain], [true, undefined, undefined])
+}
+// 完了の条件（文書 12 の IV4）: 半円の線積分の図は値の色の曲線の式で、幕を立てる向きは (0, 0, 1)、曲線の長さの式の値は π
+// （値は core/tests/integral_views.rs の curtain_nodes_of_value_curve で、この式を計算エンジンで求めて確かめる）
+{
+  const semi = '\\int_{\\{(\\cos t,\\sin t)\\mid 0\\le t\\le\\pi\\}}x^2+y\\,ds'
+  const v = integralDisplay(semi)
+  const ok = v !== null && !('error' in v) ? v : null
+  check('半円の幕の式', ok && latexToText(ok.latex), '⦃( cos u, sin u,(( cos u)^(2)+( sin u)))∣0<=u<= pi⦄')
+  check('半円の幕', [ok?.valueColor, ok?.curtain?.e, ok?.curtain?.inPlane], [true, [0, 0, 1], true])
+  check('半円の長さの式', ok?.curtain?.length && latexToText(ok.curtain.length), '@int(t,0,pi)(abs( @diff(t) ( cos t, sin t)))')
+  // 2D 表示でも同じ式（幕は画面が組み立てる）
+  const flat = integralDisplay(semi, 1, 1, true)
+  check('2D 表示の半円の幕', flat && !('error' in flat) && [flat.latex === ok?.latex, flat.curtain?.e], [true, [0, 0, 1]])
+  // 進み具合の途中: 図も長さの式も、途中までの曲線
+  const half = integralDisplay(semi, 0.5)
+  const okh = half !== null && !('error' in half) ? half : null
+  const end = okh?.latex.match(/\\le u\\le (.*)\\right \\}$/)?.[1]
+  check('途中までの幕の式', okh && latexToText(okh.latex).startsWith('⦃( cos u, sin u,(( cos u)^(2)+( sin u)))∣0<=u<='), true)
+  check('途中までの長さの式', okh?.curtain?.length && end !== undefined && latexToText(okh.curtain.length) === `@int(t,0,${latexToText(end!)})(abs( @diff(t) ( cos t, sin t)))`, true)
+  // x = 0 の平面の上の曲線（幕は x の向き）は、横の軸の上に広げられない
+  const vert = integralDisplay('\\int_{\\{(0,\\cos t,\\sin t)\\mid 0\\le t\\le\\pi\\}}1\\,ds')
+  check('x = 0 の上の曲線の幕', vert && !('error' in vert) && [vert.curtain?.e, vert.curtain?.inPlane], [[1, 0, 0], false])
 }
 // 進み具合: 最初の媒介変数の範囲を途中までにし、途中までの積分の式と、今の点・矢印を添える
 {
@@ -862,7 +888,7 @@ check(
   }
   check('#130 ふつうの括弧の被積分関数は外さない', latexToText('\\int_0^1(x+1)\\,dx'), '@int(x,0,1)((x+1))')
   // #207: z 軸に平行な線でも幕を作る（x = 0 の平面の上なので、x 軸の向き）
-  check('#207 縦の線の帯', view('\\int_{\\{(0,0,t)\\mid 0\\le t\\le1\\}}1\\,ds', 1, false) && latexToText((view('\\int_{\\{(0,0,t)\\mid 0\\le t\\le1\\}}1\\,ds', 1, false) as { latex: string }).latex).includes('(1,0,0)'), true)
+  check('#207 縦の線の帯', (view('\\int_{\\{(0,0,t)\\mid 0\\le t\\le1\\}}1\\,ds', 1, false) as { curtain?: { e: number[] } }).curtain?.e, [1, 0, 0])
   check('座標の平面の上に無い曲線は値の色', (view('\\int_{\\{(\\cos t,\\sin t,t)\\mid 0\\le t\\le1\\}}1\\,ds', 1, false) as { valueColor?: boolean }).valueColor, true)
   // (x, x) のように同じ名前が 2 回ある組は、その名前を媒介変数にした曲線（対角線）
   check('(x, x) の線積分の図', err(view('\\int_{\\left\\{(x,x)\\mid 0\\le x\\le 1\\right\\}}x\\,ds')), null)

@@ -1809,6 +1809,12 @@
     // 持ち上げ（IV3）: z = f の行と、持ち上げられる積分の図の行（届いた図形の種類で決める。2D 表示では Viewer が 1 にする）
     viewer.setLift(item.id, liftOf(item, res.kind))
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
+    // 線積分の幕（IV4）: 色の帯の目盛りは幕の高さの色の範囲。幕の面積は、積分の値と比べる（節が足りない形の「幕は近似です」）
+    if (item.curtain && !res.mesh.transformOnly) {
+      item.auxColorScale = viewer.heightScale(item.id) ?? item.auxColorScale
+      const area = viewer.curtainArea(item.id)
+      item.auxCurtainArea = area !== undefined ? { latex: inputLatex, area } : undefined
+    }
     if (res.mesh.usesVertical) usesVertical.add(item.id)
     else usesVertical.delete(item.id)
     if (flat && res.mesh.heat) heatRows.add(item.id)
@@ -2506,16 +2512,23 @@
       view.hidden = field ? { ...DEFAULT_HIDDEN, mode: 'field', opacity: 'abs', colormap: 'turbo', density: 0.6, lit: true } : { ...DEFAULT_HIDDEN }
       view.opacity = field ? 1 : 0.55
     }
-    // 曲面・曲線を値の色で塗るか（塗るなら不透明に近く、曲線は太めに）
+    // 曲面・曲線を値の色で塗るか（塗るなら不透明に近く、曲線は太めに）。線積分の幕（IV4）は、値の色の曲線として頼み、
+    // Viewer が節の列から幕を組み立てる（見た目は今までの幕: 半透明・格子線。色は高さの発散型（D6: 今の値の色と同じ色））
     const valueColor = ok?.valueColor ?? false
-    if (valueColor !== (view.valueColor ?? false)) {
+    const curtain = ok?.curtain
+    const colorLook = valueColor && !curtain
+    if (colorLook !== ((view.valueColor ?? false) && !view.curtain)) {
       // 値の色は不透明に、曲線は太めに。座標の格子線は色と等値線の邪魔になるので消す
-      view.opacity = valueColor ? 1 : 0.55
-      view.lineWidth = valueColor ? 6 : 3
-      view.grid = { ...view.grid, enabled: !valueColor }
+      view.opacity = colorLook ? 1 : 0.55
+      view.lineWidth = colorLook ? 6 : 3
+      view.grid = { ...view.grid, enabled: !colorLook }
       view.auxColorScale = undefined
     }
     view.valueColor = valueColor || undefined
+    view.curtain = curtain ? { e: curtain.e } : undefined
+    view.auxCurtain = curtain ? { length: curtain.length, inPlane: curtain.inPlane } : undefined
+    view.heightColor = curtain ? 'signed' : undefined
+    view.auxPartial = ok?.partial
     view.auxColorChoice = ok?.colorChoice || undefined
     // 値の色の段（IV2）: 元の式の設定を、図の行の見た目にする（形は変わらない）
     view.bands = valueColor ? item.integralBands : undefined
@@ -2797,6 +2810,16 @@
     schedule(view, delay)
   }
 
+  /**
+   * 線積分の幕（IV4）の面積が、積分の値と 10⁻³（値が 1 より大きければ値の 10⁻³ 倍）を超えてずれているか（節は曲線の形で細かくなり、
+   * 高さの変化では細かくならない。速く振動する高さで面積がずれる。6 章）。幕と値が同じ図（同じ式・同じ途中までの積分）のときだけ比べる
+   */
+  function curtainApprox(view: PlotItem, val: { partial?: string; value?: number } | undefined): boolean {
+    const a = view.auxCurtainArea
+    if (!view.curtain || !a || a.latex !== view.latex || val?.value === undefined || val.partial !== view.auxPartial) return false
+    return Math.abs(a.area - val.value) > 1e-3 * Math.max(1, Math.abs(val.value))
+  }
+
   /** 式の id → 描いている積分の色・説明・誤り（描いていない式は入れない） */
   const integralViews = $derived(
     Object.fromEntries(
@@ -2810,10 +2833,10 @@
             it.integralOf,
             {
               color: it.color,
-              note: it.auxNote,
+              note: curtainApprox(it, val) ? `${it.auxNote ?? ''}。幕は近似です（節の間を直線でつないだ幕の面積が、積分の値と 0.1% 以上ずれています）` : it.auxNote,
               error: it.auxError ?? it.error,
               sweep: it.auxSweep,
-              valueColor: it.auxColorChoice ? (it.valueColor ?? false) : undefined,
+              valueColor: it.auxColorChoice ? !!it.valueColor && !it.curtain : undefined,
               colorScale: it.valueColor ? it.auxColorScale : undefined,
               bands: it.valueColor ? it.bands : undefined,
               lift: it.auxLift && !flat && source ? (source.integralLift ?? 1) : undefined,
