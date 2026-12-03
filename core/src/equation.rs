@@ -2531,6 +2531,56 @@ fn state_name(c: &str, j: u8) -> String {
     }
 }
 
+/// 常微分方程式の行の条件 `y(0) = 0.5`・`y'(1) = 0`（#168）: 未知関数の名前・階・点・値
+struct OdeCondition {
+    name: String,
+    order: u8,
+    at: Expr,
+    value: Expr,
+}
+
+/// 連鎖が条件 `u(a) = v`・`u'(a) = v` なら、その中身。構文木では暗黙の掛け算 `u · a = v`（`u` は座標）で、
+/// `a`・`v` は座標もプライムも含まない（`y(1-y)` は掛け算のまま）
+fn ode_condition(c: &crate::parser::Chain, is_coord: &dyn Fn(&str) -> bool) -> Option<OdeCondition> {
+    if c.rels != [Rel::Eq] {
+        return None;
+    }
+    let Expr::Bin(BinOp::Mul, head, at) = &c.exprs[0] else { return None };
+    let (name, order) = match &**head {
+        Expr::Var(n) => (n.clone(), 0),
+        Expr::Prime { name, order } => (name.clone(), *order),
+        _ => return None,
+    };
+    let free = |e: &Expr| {
+        let mut vs = Vec::new();
+        e.collect_vars(&mut vs);
+        e.primes().is_empty() && !vs.iter().any(|v| is_coord(v))
+    };
+    (is_coord(&name) && free(at) && free(&c.exprs[1])).then(|| OdeCondition { name, order, at: (**at).clone(), value: c.exprs[1].clone() })
+}
+
+/// 初期値・条件の値（数。リスト `[a, b]`・組 `(a, b)`（`\{a, b\}` の変換）なら全部）。使ったスライダーの文字を `uses` に足す
+fn ode_values(e: &Expr, params: &Params, uses: &mut Vec<String>) -> Result<Vec<f64>, String> {
+    let items = match e {
+        Expr::List(items) | Expr::Tuple(items) => items.clone(),
+        e => vec![e.clone()],
+    };
+    let mut vs = Vec::new();
+    for it in &items {
+        let it = crate::expand::expand(it, params)?;
+        let p = Program::compile_with(&it, &[], params)?;
+        uses.extend(p.used_params().iter().filter(|n| !uses.contains(n)).cloned().collect::<Vec<_>>());
+        let mut out = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut out);
+        let v = crate::eval::as_real(out[0]);
+        if !v.is_finite() {
+            return Err("値が実数になりません".into());
+        }
+        vs.push(v);
+    }
+    Ok(vs)
+}
+
 /// 常微分方程式の行（計画 M9）。そうでなければ None
 /// - 連立: 全部の行が「座標′ = 式」（独立変数は t）
 /// - 1 本: 行が 1 つで、プライムの付いた座標が 1 つ（横の座標でない）。独立変数は横の座標。最も高い階の導関数について 1 次式なら解く
@@ -2561,6 +2611,21 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         .into_iter()
         .map(|c| crate::parser::Chain { exprs: c.exprs.iter().map(&to_prime).collect(), ..c })
         .collect();
+    // 同じ行の条件 y(0) = 0.5・y'(0) = 0（#168）を、方程式の連鎖と分ける
+    let mut conditions: Vec<OdeCondition> = Vec::new();
+    let chains: Vec<crate::parser::Chain> = chains
+        .into_iter()
+        .filter(|c| match ode_condition(c, &is_coord) {
+            Some(k) => {
+                conditions.push(k);
+                false
+            }
+            None => true,
+        })
+        .collect();
+    if chains.is_empty() {
+        return Ok(None);
+    }
     let mut primed: Vec<(String, u8)> = Vec::new();
     for c in &chains {
         for e in &c.exprs {
@@ -2685,46 +2750,72 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
     vars.push(indep);
     let refs: Vec<&str> = vars.iter().map(String::as_str).collect();
     let rhs = rhs_exprs.iter().map(|e| Program::compile_with(e, &refs, &consts)).collect::<Result<Vec<_>, _>>()?;
-    // 初期値（欄が無ければ、状態は 1、導関数は 0。リストは組み合わせ）
-    let given = crate::expand::ode_init();
+    // 状態の成分の名前（`y`・`y'`。初期値の欄の見出し）
+    let labels: Vec<String> = states
+        .iter()
+        .map(|st| match st.strip_prefix('#') {
+            None => st.clone(),
+            Some(r) => {
+                let i = r.find(|ch: char| ch.is_ascii_digit()).unwrap_or(r.len());
+                format!("{}{}", &r[..i], "'".repeat(r[i..].parse().unwrap_or(0)))
+            }
+        })
+        .collect();
     let mut uses: Vec<String> = Vec::new();
+    // 同じ行の条件（#168）: (成分の番号, 点, 値)。値はリストでもよい
+    let mut given_at: Vec<(usize, f64, Vec<f64>)> = Vec::new();
+    for c in &conditions {
+        let label = format!("{}{}", c.name, "'".repeat(c.order as usize));
+        let Some(k) = states.iter().position(|s| *s == state_name(&c.name, c.order)) else {
+            return Err(if states.contains(&state_name(&c.name, 0)) {
+                format!("条件 {label}(…) は書けません（条件に書けるのは {} です）", labels.join("・"))
+            } else {
+                format!("条件 {label}(…) の {} は未知関数ではありません（{}(…) = … のように、未知関数の条件を書いてください）", c.name, labels[0])
+            });
+        };
+        let at = ode_values(&c.at, params, &mut uses).map_err(|e| format!("条件 {label}(…) の点: {e}"))?;
+        let [at] = at[..] else {
+            return Err(format!("条件 {label}(…) の点は、数を 1 つ書いてください"));
+        };
+        let vals = ode_values(&c.value, params, &mut uses).map_err(|e| format!("条件 {label}(…) の値: {e}"))?;
+        if given_at.iter().any(|g| g.0 == k && g.1 == at) {
+            return Err(format!("条件 {label}({}) が 2 回書かれています", crate::critical::num_text(at)));
+        }
+        given_at.push((k, at, vals));
+    }
+    let mut points: Vec<f64> = Vec::new();
+    for g in &given_at {
+        if !points.contains(&g.1) {
+            points.push(g.1);
+        }
+    }
+    if points.len() > 1 {
+        return Err("境界値問題（2 つの点の条件）はまだ解けません".into());
+    }
+    // 初期値（行の条件 → 欄 → 既定（状態は 1、導関数は 0）の順。リストは組み合わせ）
+    let given = crate::expand::ode_init();
     let mut choices: Vec<Vec<f64>> = Vec::new();
-    for (k, st) in states.iter().enumerate() {
-        let label = st.strip_prefix('#').map_or(st.clone(), |r| {
-            let (c, j) = r.split_at(r.find(|ch: char| ch.is_ascii_digit()).unwrap_or(r.len()));
-            format!("{c}{}", "'".repeat(j.parse().unwrap_or(0)))
-        });
+    for (k, label) in labels.iter().enumerate() {
+        if let Some(g) = given_at.iter().find(|g| g.0 == k) {
+            choices.push(g.2.clone());
+            continue;
+        }
         let src = given.get(k).map(|s| s.trim()).filter(|s| !s.is_empty());
         let vals = match src {
             None => vec![if coords[k].is_some() { 1.0 } else { 0.0 }],
             Some(src) => {
                 let e = parse_at(src, 0, params).map_err(|e| format!("{label} の初期値: {e}"))?;
-                let items = match e {
-                    Expr::List(items) => items,
-                    e => vec![e],
-                };
-                let mut vs = Vec::new();
-                for it in &items {
-                    let p = Program::compile_with(it, &[], params).map_err(|e| format!("{label} の初期値: {e}"))?;
-                    uses.extend(p.used_params().iter().filter(|n| !uses.contains(n)).cloned().collect::<Vec<_>>());
-                    let mut out = [C::new(0.0, 0.0)];
-                    p.eval_batch(&[], &mut out);
-                    let v = crate::eval::as_real(out[0]);
-                    if !v.is_finite() {
-                        return Err(format!("{label} の初期値が実数になりません"));
-                    }
-                    vs.push(v);
-                }
-                vs
+                ode_values(&e, params, &mut uses).map_err(|e| format!("{label} の初期値: {e}"))?
             }
         };
         choices.push(vals);
     }
-    // 初期時刻（空なら None。スライダーの文字を使ってよい）
+    // 初期時刻: 行の条件の点。無ければ欄（空なら None。スライダーの文字を使ってよい）
     let (start_src, legacy) = crate::expand::ode_start();
-    let t0 = match start_src.trim() {
-        "" => None,
-        src => {
+    let t0 = match (points.first(), start_src.trim()) {
+        (Some(at), _) => Some(*at),
+        (None, "") => None,
+        (None, src) => {
             let e = parse_at(src, 0, params).map_err(|e| format!("初期時刻: {e}"))?;
             let p = Program::compile_with(&e, &[], params).map_err(|e| format!("初期時刻: {e}"))?;
             uses.extend(p.used_params().iter().filter(|n| !uses.contains(n)).cloned().collect::<Vec<_>>());
@@ -2745,16 +2836,6 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
     for c in &choices {
         inits = inits.into_iter().flat_map(|p| c.iter().map(move |v| [p.clone(), vec![*v]].concat())).collect();
     }
-    let labels: Vec<String> = states
-        .iter()
-        .map(|st| match st.strip_prefix('#') {
-            None => st.clone(),
-            Some(r) => {
-                let i = r.find(|ch: char| ch.is_ascii_digit()).unwrap_or(r.len());
-                format!("{}{}", &r[..i], "'".repeat(r[i..].parse().unwrap_or(0)))
-            }
-        })
-        .collect();
     let section = match crate::expand::ode_section() {
         None => None,
         Some(src) => Some(section_spec(&src, &labels, params, &mut uses)?),
@@ -2762,6 +2843,7 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
     crate::expand::set_ode_states(labels);
     Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy, section }))))
 }
+
 
 /// ポアンカレ断面の欄（文書 4 の B6）の値を計算する。`labels` は状態の成分の名前（`x`・`y'`）
 fn section_spec(src: &crate::section::SectionSrc, labels: &[String], params: &Params, uses: &mut Vec<String>) -> Result<crate::section::Spec, String> {

@@ -1,0 +1,215 @@
+// 常微分方程式の行の条件 y(0) = 0.5・y'(0) = 0 を、行の LaTeX から読み書きする（#168。docs/plan-ode-conditions.md）。
+// 計算エンジンは行の条件を初期値・初期時刻の欄より優先して解く（core/src/equation.rs の ode_line）。ここでは欄と行を同じ値にそろえる
+
+import { latexToText } from './latex.ts'
+
+/** 行の中の条件 1 つ */
+export interface OdeCondition {
+  /** 状態の成分の名前（y・y'。計算エンジンの odeStates と同じ書き方） */
+  label: string
+  /** 点の LaTeX（y(0) の 0） */
+  at: string
+  /** 値の LaTeX */
+  value: string
+  /** 行の中の位置: 前の区切りの , から部分の終わりまで（消すときの範囲。最初の部分なら次の , まで） */
+  cut: [number, number]
+  /** 行の中の位置: 点・値 */
+  atSpan: [number, number]
+  valueSpan: [number, number]
+}
+
+interface Token {
+  t: string
+  at: number
+}
+
+/** LaTeX を字句に分ける（\ と英字の命令、\ と 1 文字の命令、ほかは 1 文字ずつ） */
+function tokenize(latex: string): Token[] {
+  const out: Token[] = []
+  for (let i = 0; i < latex.length; ) {
+    if (latex[i] === '\\') {
+      const m = /^\\([A-Za-z]+|.)/s.exec(latex.slice(i))
+      const t = m ? m[0] : '\\'
+      out.push({ t, at: i })
+      i += t.length
+    } else {
+      out.push({ t: latex[i], at: i })
+      i++
+    }
+  }
+  return out
+}
+
+const OPEN = new Set(['{', '(', '[', '\\{', '\\lbrace', '\\lbrack', '\\langle', '\\begin'])
+const CLOSE = new Set(['}', ')', ']', '\\}', '\\rbrace', '\\rbrack', '\\rangle', '\\end'])
+/** 部分の前後に付く空白の命令 */
+const SPACE = new Set([' ', '\t', '\n', '~', '\\ ', '\\,', '\\;', '\\:', '\\!', '\\quad', '\\qquad'])
+
+/**
+ * 字句ごとの深さ（その字句を読む前の深さ）。\left と \right は次の区切りの記号と組で 1 段
+ */
+function depths(toks: Token[]): number[] {
+  const out: number[] = []
+  let depth = 0
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k].t
+    out.push(depth)
+    if (t === '\\left' || t === '\\right') {
+      // 区切りの記号（\{ や ( など）は数えない
+      if (k + 1 < toks.length) out.push(depth)
+      k++
+      depth += t === '\\left' ? 1 : -1
+    } else if (OPEN.has(t)) depth++
+    else if (CLOSE.has(t)) depth--
+  }
+  return out
+}
+
+/** 括弧の外の , で区切った部分（字句の番号の範囲 [from, to)。前後の空白の命令は除く）と、前の区切りの , の番号 */
+function parts(toks: Token[], depth: number[]): { from: number; to: number; comma: number }[] {
+  const out: { from: number; to: number; comma: number }[] = []
+  let start = 0
+  let comma = -1
+  const push = (end: number) => {
+    let a = start
+    let b = end
+    while (a < b && SPACE.has(toks[a].t)) a++
+    while (b > a && SPACE.has(toks[b - 1].t)) b--
+    out.push({ from: a, to: b, comma })
+  }
+  for (let k = 0; k < toks.length; k++) {
+    if (toks[k].t === ',' && depth[k] === 0) {
+      push(k)
+      start = k + 1
+      comma = k
+    }
+  }
+  push(toks.length)
+  return out
+}
+
+/** 行の条件（u(a) = v・u'(a) = v の形の部分）。条件でない部分は入れない */
+export function odeConditions(latex: string): OdeCondition[] {
+  const toks = tokenize(latex)
+  const depth = depths(toks)
+  const end = (k: number) => (k < toks.length ? toks[k].at : latex.length)
+  const list = parts(toks, depth)
+  const out: OdeCondition[] = []
+  list.forEach((p, n) => {
+    // 最上位の = が 1 つ
+    const eqs: number[] = []
+    for (let k = p.from; k < p.to; k++) if (toks[k].t === '=' && depth[k] === 0) eqs.push(k)
+    if (eqs.length !== 1) return
+    const eq = eqs[0]
+    // 左辺は 名前・プライム・括弧の組（最後の字句が組を閉じる）
+    let open = -1
+    let inner = -1
+    let close = -1
+    for (let k = p.from; k < eq; k++) {
+      const t = toks[k].t
+      // 開き括弧は深さ 0 で、閉じ括弧は中（深さ 1）で読む
+      if (depth[k] === 0 && (t === '(' || (t === '\\left' && toks[k + 1]?.t === '('))) {
+        open = k
+        inner = t === '(' ? k + 1 : k + 2
+      } else if (depth[k] === 1 && (t === ')' || (t === '\\right' && toks[k + 1]?.t === ')'))) {
+        close = k
+      }
+      if (t === '\\left' || t === '\\right') k++
+    }
+    let last = eq
+    while (last > p.from && SPACE.has(toks[last - 1].t)) last--
+    const closeEnd = close >= 0 ? close + (toks[close].t === '\\right' ? 2 : 1) : -1
+    if (open < 0 || close < open || closeEnd !== last || open === p.from) return
+    let name = ''
+    try {
+      name = latexToText(latex.slice(toks[p.from].at, toks[open].at)).replace(/\s+/g, '')
+    } catch {
+      return
+    }
+    if (!/^[A-Za-z]'*$/.test(name)) return
+    let v = eq + 1
+    while (v < p.to && SPACE.has(toks[v].t)) v++
+    if (v >= p.to) return
+    const atSpan: [number, number] = [toks[inner].at, toks[close].at]
+    const at = latex.slice(...atSpan).trim()
+    if (at === '') return
+    const valueSpan: [number, number] = [toks[v].at, end(p.to)]
+    // 消す範囲: 前の , から（最初の部分なら、次の , まで）
+    const next = list[n + 1]
+    const cut: [number, number] = p.comma >= 0 ? [toks[p.comma].at, end(p.to)] : [toks[p.from].at, next ? end(next.from) : end(p.to)]
+    out.push({ label: name, at, value: latex.slice(...valueSpan), cut, atSpan, valueSpan })
+  })
+  return out
+}
+
+/** 点の LaTeX を比べるための形（数なら数、そうでなければ空白を除いた計算エンジン用の式） */
+function pointKey(at: string): string {
+  let text = at
+  try {
+    text = latexToText(at)
+  } catch {
+    // 変換できなければ LaTeX のまま比べる
+  }
+  text = text.replace(/\s+/g, '')
+  const n = Number(text)
+  return text !== '' && Number.isFinite(n) ? String(n) : text
+}
+
+/** 条件が全部同じ点（初期値問題）なら、その点の LaTeX（最初の条件の書き方）。条件が無い・点が 2 つ以上なら null */
+function commonPoint(conds: OdeCondition[]): string | null {
+  if (conds.length === 0) return null
+  const key = pointKey(conds[0].at)
+  return conds.every((c) => pointKey(c.at) === key) ? conds[0].at : null
+}
+
+type OdeFields = { init: string[]; t0?: string }
+
+/**
+ * 計算が通った後に、行の条件を欄に写す（条件のある成分の初期値の欄 = 値、初期時刻の欄 = 点）。
+ * `states` は計算エンジンが返した状態の成分の名前。行に条件が無い・点が 2 つ以上・欄が今と同じなら null
+ */
+export function fieldsFromRow(latex: string, states: string[], ode: OdeFields | undefined): OdeFields | null {
+  const conds = odeConditions(latex).filter((c) => states.includes(c.label))
+  const point = commonPoint(conds)
+  if (point === null) return null
+  const init = [...(ode?.init ?? [])]
+  for (const c of conds) {
+    const k = states.indexOf(c.label)
+    while (init.length <= k) init.push('')
+    init[k] = c.value
+  }
+  const same = init.length === (ode?.init ?? []).length && init.every((s, k) => s === ode?.init[k]) && point === ode?.t0
+  return same ? null : { init, t0: point }
+}
+
+/**
+ * 初期値の欄 k を `value` にしたときの行。行に（同じ点の）条件があれば、その成分の条件の値を書き換える
+ * （無ければ同じ点の条件を足す。空にしたら条件を消す）。行に条件が無い・変わらないなら null（行は変えない）
+ */
+export function rowWithInit(latex: string, states: string[], k: number, value: string): string | null {
+  const conds = odeConditions(latex).filter((c) => states.includes(c.label))
+  const point = commonPoint(conds)
+  const label = states[k]
+  if (point === null || label === undefined) return null
+  const cond = conds.find((c) => c.label === label)
+  let out: string
+  if (value.trim() === '') {
+    if (!cond) return null
+    out = latex.slice(0, cond.cut[0]) + latex.slice(cond.cut[1])
+  } else if (cond) {
+    out = latex.slice(0, cond.valueSpan[0]) + value + latex.slice(cond.valueSpan[1])
+  } else {
+    out = `${latex.trimEnd()},\\ ${label}\\left(${point}\\right)=${value}`
+  }
+  return out === latex ? null : out
+}
+
+/** 初期時刻の欄を `at` にしたときの行（全部の条件の点を書き換える。空なら 0）。行に（同じ点の）条件が無い・変わらないなら null */
+export function rowWithStart(latex: string, at: string): string | null {
+  const conds = odeConditions(latex)
+  if (commonPoint(conds) === null) return null
+  const point = at.trim() === '' ? '0' : at
+  let out = latex
+  for (const c of [...conds].reverse()) out = out.slice(0, c.atSpan[0]) + point + out.slice(c.atSpan[1])
+  return out === latex ? null : out
+}

@@ -53,6 +53,7 @@
   import { Viewer, type PickResult } from './lib/Viewer'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import type { MotionMode } from './lib/motionQuality'
+  import { fieldsFromRow, rowWithInit, rowWithStart } from './lib/odeConditions'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
 
@@ -1430,6 +1431,11 @@
     scheduleExact(item, source, (!!res.defName && !recurrenceRow && !item.boolean) || !!res.param)
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined
     item.odeVar = res.odeVar
+    // 行の条件 y(0) = 0.5 を、初期値・初期時刻の欄に写す（#168。計算エンジンは行の条件を欄より優先して解いている）
+    if (item.odeStates && item.latex === inputLatex) {
+      const synced = fieldsFromRow(item.latex, item.odeStates, item.ode)
+      if (synced) item.ode = synced
+    }
     // 前の保存データの常微分方程式: 前の規則で解いた初期時刻を欄に入れる（0 なら空欄のまま）。それからは表示範囲によらない（#131）
     if (item.odeLegacy && res.odeVar) {
       item.odeLegacy = undefined
@@ -2644,14 +2650,20 @@
     while (init.length <= k) init.push('')
     init[k] = latex
     item.ode = { init, t0: item.ode?.t0 }
-    schedule(item, 0)
+    // 行に条件 y(0) = … があれば、行も書き換える（#168）
+    const row = item.odeStates ? rowWithInit(item.latex, item.odeStates, k, latex) : null
+    if (row !== null) setLatex(item, row)
+    else schedule(item, 0)
   }
 
   /** 常微分方程式の初期時刻の欄を変えた（#131。空なら 0） */
   function setOdeStart(item: PlotItem, latex: string) {
     item.ode = { init: [...(item.ode?.init ?? [])], t0: latex }
     item.odeLegacy = undefined
-    schedule(item, 0)
+    // 行に条件 y(0) = … があれば、条件の点も書き換える（#168）
+    const row = rowWithStart(item.latex, latex)
+    if (row !== null) setLatex(item, row)
+    else schedule(item, 0)
   }
 
   /** ベクトル場の矢印の数・長さをそろえるか（計画 M8） */
