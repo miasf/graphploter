@@ -9,8 +9,11 @@
 //! 6. 置換（中身の微分が外にある: $\int f(g(x))g'(x)\,dx$）
 //! 7. 部分積分（多項式 × $e^{ax}$・$\sin$・$\cos$、多項式 × $\ln$・$\arctan$・$\arcsin$、$e^{ax}\sin bx$ は公式）
 //!
-//! 実数の変数の対数は $\ln\lvert u\rvert$（計画の D5）。積分定数 $C$ は書き出すときに足す
+//! 実数の変数の対数は $\ln\lvert u\rvert$（計画の D5）。積分定数 $C$ は書き出すときに足す。
+//! 文字の性質（文書 7 の EX8）で場合が分かれる規則（$\int u^n\,du$ の $n = -1$）は、性質で決まらなければ答えを出さない
+//! （1 つの原始関数として出すと条件を落とすため。条件つきの 2 つの答えは [`power_cases`]）
 
+use super::assume::{split_cases, Assumptions, Case};
 use super::num::{self, Int, Nat, Rat};
 use super::poly::{self, Poly};
 use super::term::{add, call, div, mul, neg, pow, Atom, Term};
@@ -101,10 +104,37 @@ fn inner_candidates(t: &Term, x: &str, out: &mut Vec<Term>) {
 
 /// $\int f\,dx$（見つからなければ None）
 pub fn antiderivative(f: &Term, x: &str) -> Result<Option<Term>, Stop> {
-    integrate(f, x, 0)
+    integrate(f, x, &Assumptions::new(), 0)
 }
 
-fn integrate(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
+/// [`antiderivative`] の、文字の性質 `asm` を使う版（EX8）
+pub fn antiderivative_with(f: &Term, x: &str, asm: &Assumptions) -> Result<Option<Term>, Stop> {
+    integrate(f, x, asm, 0)
+}
+
+/// $\int u^n\,dx$（$u = sx + c$ の 1 次式、傾き `slope` = s）の場合分け:
+/// $n \ne -1$ なら $\frac{u^{n+1}}{s(n+1)}$、$n = -1$ なら $\frac{\ln|u|}{s}$。性質で決まれば 1 つ
+fn linear_power_cases(u: &Term, slope: &Term, n: &Term, asm: &Assumptions) -> Vec<Case> {
+    let inv = |t: Term| pow(t, Term::int(-1));
+    split_cases(
+        n,
+        &Term::int(-1),
+        asm,
+        || {
+            let n1 = add(vec![n.clone(), Term::one()]);
+            mul(vec![pow(u.clone(), n1.clone()), inv(mul(vec![slope.clone(), n1]))])
+        },
+        || mul(vec![inv(slope.clone()), ln_abs(u.clone())]),
+    )
+}
+
+/// $\int x^n\,dx$ の場合分け（計画 `docs/plan-exact-core.md` の EX8 の 5）: $n$ の性質で決まらなければ
+/// 「$\frac{x^{n+1}}{n+1}$（$n \ne -1$）」と「$\ln|x|$（$n = -1$）」の 2 つ
+pub fn power_cases(n: &Term, x: &str, asm: &Assumptions) -> Vec<Case> {
+    linear_power_cases(&Term::Sym(x.into()), &Term::one(), n, asm)
+}
+
+fn integrate(f: &Term, x: &str, asm: &Assumptions, depth: usize) -> Result<Option<Term>, Stop> {
     if super::exhausted() {
         return Err(Stop::TimeUp);
     }
@@ -118,7 +148,7 @@ fn integrate(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
     if let Term::Add(v) = f {
         let mut parts = Vec::new();
         for t in v {
-            match integrate(t, x, depth + 1)? {
+            match integrate(t, x, asm, depth + 1)? {
                 Some(p) => parts.push(p),
                 None => return Ok(None),
             }
@@ -129,7 +159,7 @@ fn integrate(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
     if let Term::Mul(v) = f {
         let (cs, rest): (Vec<Term>, Vec<Term>) = v.iter().cloned().partition(|t| !has(t, x));
         if !cs.is_empty() {
-            return Ok(integrate(&mul(rest), x, depth + 1)?.map(|g| mul(vec![mul(cs), g])));
+            return Ok(integrate(&mul(rest), x, asm, depth + 1)?.map(|g| mul(vec![mul(cs), g])));
         }
     }
     // 2. 有理関数
@@ -139,11 +169,11 @@ fn integrate(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
         }
     }
     // 3. 表
-    if let Some(g) = table(f, x) {
+    if let Some(g) = table(f, x, asm) {
         return Ok(Some(g));
     }
     // 4. 三角関数のべき
-    if let Some(g) = trig_powers(f, x, depth)? {
+    if let Some(g) = trig_powers(f, x, asm, depth)? {
         return Ok(Some(g));
     }
     // 5. 根号の型
@@ -151,11 +181,11 @@ fn integrate(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
         return Ok(Some(g));
     }
     // 6. 置換
-    if let Some(g) = substitution(f, x, depth)? {
+    if let Some(g) = substitution(f, x, asm, depth)? {
         return Ok(Some(g));
     }
     // 7. 部分積分
-    if let Some(g) = by_parts(f, x, depth)? {
+    if let Some(g) = by_parts(f, x, asm, depth)? {
         return Ok(Some(g));
     }
     Ok(None)
@@ -222,19 +252,16 @@ fn rational(n: &Poly, d: &Poly, x: &str) -> Result<Option<Term>, Stop> {
 }
 
 /// 中身が 1 次式の基本の関数
-fn table(f: &Term, x: &str) -> Option<Term> {
+fn table(f: &Term, x: &str, asm: &Assumptions) -> Option<Term> {
     let inv = |t: Term| pow(t, Term::int(-1));
     match f {
         Term::Sym(_) => Some(mul(vec![Term::rat(1, 2), pow(f.clone(), Term::int(2))])),
         Term::Pow(b, e) => {
             if !has(e, x) {
                 let (a, _) = linear(b, x)?;
-                let n = (**e).clone();
-                if n == Term::int(-1) {
-                    return Some(mul(vec![inv(a), ln_abs((**b).clone())]));
-                }
-                let n1 = add(vec![n, Term::one()]);
-                return Some(mul(vec![pow((**b).clone(), n1.clone()), inv(mul(vec![a, n1]))]));
+                // 指数が文字の式で n = −1 かどうか性質で決まらなければ、条件を落とさないように出さない
+                let mut cases = linear_power_cases(b, &a, e, asm);
+                return (cases.len() == 1).then(|| cases.remove(0).term);
             }
             if !has(b, x) {
                 // c^u = e^{u ln c}
@@ -264,7 +291,7 @@ fn table(f: &Term, x: &str) -> Option<Term> {
 }
 
 /// $\sin^m(ax+b)\cos^n(ax+b)$
-fn trig_powers(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
+fn trig_powers(f: &Term, x: &str, asm: &Assumptions, depth: usize) -> Result<Option<Term>, Stop> {
     let fs: Vec<Term> = match f {
         Term::Mul(v) => v.clone(),
         other => vec![other.clone()],
@@ -302,13 +329,13 @@ fn trig_powers(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
         // sin^m cos^n = (1 − cos²)^{(m−1)/2} cos^n sin、w = cos u、dw = −a sin u dx
         let p = mul(vec![pow(add(vec![Term::one(), neg(pow(w.clone(), Term::int(2)))]), Term::int((m - 1) / 2)), pow(w.clone(), Term::int(n))]);
         let p = expand_poly(&p, "#w");
-        let Some(g) = integrate(&p, "#w", depth + 1)? else { return Ok(None) };
+        let Some(g) = integrate(&p, "#w", asm, depth + 1)? else { return Ok(None) };
         return Ok(Some(mul(vec![Term::int(-1), ia, back(g, call(Func::Cos, vec![u]))])));
     }
     if n % 2 == 1 {
         let p = mul(vec![pow(add(vec![Term::one(), neg(pow(w.clone(), Term::int(2)))]), Term::int((n - 1) / 2)), pow(w.clone(), Term::int(m))]);
         let p = expand_poly(&p, "#w");
-        let Some(g) = integrate(&p, "#w", depth + 1)? else { return Ok(None) };
+        let Some(g) = integrate(&p, "#w", asm, depth + 1)? else { return Ok(None) };
         return Ok(Some(mul(vec![ia, back(g, call(Func::Sin, vec![u]))])));
     }
     // 偶数どうし: sin² = (1 − cos 2u)/2、cos² = (1 + cos 2u)/2 を入れて展開（cos 2u のべきに戻る）
@@ -317,7 +344,7 @@ fn trig_powers(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
     let co2 = mul(vec![Term::rat(1, 2), add(vec![Term::one(), c2])]);
     let g = mul(vec![pow(s2, Term::int(m / 2)), pow(co2, Term::int(n / 2))]);
     let g = expand_trig(&g);
-    integrate(&g, x, depth + 1)
+    integrate(&g, x, asm, depth + 1)
 }
 
 /// 多項式を展開した形にする
@@ -397,7 +424,7 @@ fn radicals(f: &Term, x: &str) -> Option<Term> {
 }
 
 /// 置換: 中身 u の候補ごとに、f / u′ を u だけの式にできるか
-fn substitution(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
+fn substitution(f: &Term, x: &str, asm: &Assumptions, depth: usize) -> Result<Option<Term>, Stop> {
     let mut cands = Vec::new();
     inner_candidates(f, x, &mut cands);
     cands.dedup();
@@ -415,7 +442,7 @@ fn substitution(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
         if has(&r, x) {
             continue;
         }
-        if let Some(g) = integrate(&r, "#u", depth + 1)? {
+        if let Some(g) = integrate(&r, "#u", asm, depth + 1)? {
             return Ok(Some(super::diff::subst(&g, "#u", &u)));
         }
     }
@@ -423,7 +450,7 @@ fn substitution(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
 }
 
 /// 部分積分
-fn by_parts(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
+fn by_parts(f: &Term, x: &str, asm: &Assumptions, depth: usize) -> Result<Option<Term>, Stop> {
     let fs: Vec<Term> = match f {
         Term::Mul(v) => v.clone(),
         other => vec![other.clone()],
@@ -457,14 +484,14 @@ fn by_parts(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
     }
     match &g {
         // P · (e^u・sin u・cos u・sinh・cosh): ∫ P g = P G − ∫ P′ G
-        Term::Pow(b, e) if **b == Term::Atom(Atom::E) && linear(e, x).is_some() && pp.deg() >= 1 => parts_down(&p, &g, x, depth),
-        Term::Fn(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, a) if a.len() == 1 && linear(&a[0], x).is_some() && pp.deg() >= 1 => parts_down(&p, &g, x, depth),
+        Term::Pow(b, e) if **b == Term::Atom(Atom::E) && linear(e, x).is_some() && pp.deg() >= 1 => parts_down(&p, &g, x, asm, depth),
+        Term::Fn(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, a) if a.len() == 1 && linear(&a[0], x).is_some() && pp.deg() >= 1 => parts_down(&p, &g, x, asm, depth),
         // P · ln・arctan・arcsin: ∫ P g = Q g − ∫ Q g′（Q = ∫ P）
         Term::Fn(Func::Ln | Func::Atan | Func::Asin | Func::Acos | Func::Log10, a) if a.len() == 1 => {
-            let Some(qq) = integrate(&p, x, depth + 1)? else { return Ok(None) };
+            let Some(qq) = integrate(&p, x, asm, depth + 1)? else { return Ok(None) };
             let dg = super::diff::diff(&g, x)?;
             let rest = expand_trig(&mul(vec![qq.clone(), dg]));
-            let Some(r) = integrate(&rest, x, depth + 1)? else { return Ok(None) };
+            let Some(r) = integrate(&rest, x, asm, depth + 1)? else { return Ok(None) };
             Ok(Some(add(vec![mul(vec![qq, g.clone()]), neg(r)])))
         }
         _ => Ok(None),
@@ -472,10 +499,10 @@ fn by_parts(f: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
 }
 
 /// 多項式 P を微分していく部分積分（表の方法）
-fn parts_down(p: &Term, g: &Term, x: &str, depth: usize) -> Result<Option<Term>, Stop> {
-    let Some(gi) = integrate(g, x, depth + 1)? else { return Ok(None) };
+fn parts_down(p: &Term, g: &Term, x: &str, asm: &Assumptions, depth: usize) -> Result<Option<Term>, Stop> {
+    let Some(gi) = integrate(g, x, asm, depth + 1)? else { return Ok(None) };
     let dp = super::diff::diff(p, x)?;
     let rest = mul(vec![dp, gi.clone()]);
-    let Some(r) = integrate(&rest, x, depth + 1)? else { return Ok(None) };
+    let Some(r) = integrate(&rest, x, asm, depth + 1)? else { return Ok(None) };
     Ok(Some(add(vec![mul(vec![p.clone(), gi]), neg(r)])))
 }

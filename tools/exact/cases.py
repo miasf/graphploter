@@ -1050,6 +1050,23 @@ for area, inp, v, ans, latex in [
 ]:
     add(area, inp, v, S(ans), latex=latex)
 
+# 文字の性質（EX8）: Σ の添字は整数、n → ∞ の n は自然数、定積分の変数は区間の中の実数。
+# SymPy の文字にも同じ性質を付けて、問題の値を求める
+_ki = symbols("k", integer=True, positive=True)
+_k0 = symbols("k", integer=True, nonnegative=True)
+_ni = symbols("n", integer=True, positive=True)
+_xr = symbols("x", real=True)
+for area, inp, v, ans in [
+    ("級数", "@sum(k,1,∞) cos(kπ)/k^2", Sum(cos(_ki * pi) / _ki**2, (_ki, 1, oo)).doit(), -pi**2 / 12),
+    ("級数", "@sum(k,1,∞) cos(kπ)/k", Sum(cos(_ki * pi) / _ki, (_ki, 1, oo)).doit(), -log(2)),
+    ("級数", "@sum(k,0,∞) sin((2k+1)π/2)/(2k+1)", Sum(sin((2 * _k0 + 1) * pi / 2) / (2 * _k0 + 1), (_k0, 0, oo)).doit(), pi / 4),
+    ("極限", "@lim(n,∞) cos(nπ)^2", cos(_ni * pi) ** 2, 1),
+    ("極限", "@seqlim(n,∞) sin(nπ)", sin(_ni * pi), 0),
+    ("積分", "@int(x,0,1) sqrt(x^2)", integrate(sqrt(_xr**2), (_xr, 0, 1)), Rational(1, 2)),
+    ("積分", "@int(x,-1,1) sqrt(x^2)", integrate(sqrt(_xr**2), (_xr, -1, 1)), 1),
+]:
+    add(area, inp, v, S(ans))
+
 
 # 方程式（文書 8 の SC1）。期待する答えの LaTeX は手で書き、解の値を SymPy で確かめる。
 # 近似値の列は、有限個の解の値を空白で並べたもの（連立方程式は点の座標を順に）。一般解・解なし・恒等式は「-」

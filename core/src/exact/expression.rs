@@ -6,8 +6,10 @@
 //! - スライダーの文字は今の値にせず、文字のまま（$f(x) = ax^2$ なら $f(x+2) = a(x+2)^2$）
 //! - 照らし合わせ: 座標とスライダーにいくつかの有理数を入れ、今の道（定義を展開して f64 で計算）の値と比べる。
 //!   定義域の違い（$\sqrt{x^2}$ を $x$ にするような変形の誤り）は、負の点で食い違って捨てる
+//! - 座標・媒介変数は実数なので、その性質で書き換える（$\sqrt{x^2} = |x|$。文書 7 の EX8）。入れる値も性質に合わせる（[`assume::sample`]）
 //! - 答えに座標が残らない（`f(2)`）・スライダーだけが残る（`f(a)`）なら、今までの厳密値の道（数の値）に任せる
 
+use super::assume::{self, Assumptions};
 use super::latex::{to_engine, to_latex, Style};
 use super::term::Term;
 use super::{ball, Outcome, Report, Stop};
@@ -15,8 +17,8 @@ use crate::eval::Params;
 use crate::expand::Def;
 use crate::parser::{Expr, Rel};
 
-/// 照らし合わせに入れる値（座標・スライダーごとにずらして使う。負の数も入れる）
-const POINTS: [(i64, u64); 8] = [(3, 7), (-5, 3), (11, 4), (2, 9), (-7, 5), (13, 6), (5, 8), (-1, 3)];
+/// 照らし合わせに入れる値の組の数（値は文字の性質に合わせた [`assume::sample`]。座標・スライダーごとにずらす。実数には負の数も入れる）
+const POINTS: usize = 8;
 
 /// 式の中に、定義した関数（`Def::Function`）の呼び出しがあるか
 fn calls_defined_function(e: &Expr, defs: &crate::expand::Defs) -> bool {
@@ -79,7 +81,7 @@ fn syms(t: &Term, out: &mut Vec<String>) {
 }
 
 /// 照らし合わせ: 答え `t` と元の式 `body`（今の道）の値を、いくつかの点で比べる。比べられた点が 3 つ以上要る
-fn check(t: &Term, body: &Expr, params: &Params) -> Result<(), String> {
+fn check(t: &Term, body: &Expr, params: &Params, a: &Assumptions) -> Result<(), String> {
     let mut vars = Vec::new();
     syms(t, &mut vars);
     // 元の式が使う座標・媒介変数（答えで消えたものも入れる）
@@ -93,17 +95,16 @@ fn check(t: &Term, body: &Expr, params: &Params) -> Result<(), String> {
     }
     let (sliders, coords): (Vec<String>, Vec<String>) = vars.into_iter().partition(|v| params.contains_key(v));
     let mut ok = 0;
-    'points: for k in 0..POINTS.len() {
-        let value = |i: usize| POINTS[(k + 3 * i) % POINTS.len()];
+    let names: Vec<String> = coords.iter().chain(&sliders).cloned().collect();
+    'points: for (k, point) in assume::sample_points(&names, a, POINTS).into_iter().enumerate() {
         let mut p = params.clone();
         let mut exact = t.clone();
         let mut inputs: Vec<Vec<f64>> = Vec::new();
-        for (i, name) in coords.iter().chain(&sliders).enumerate() {
-            let (n, d) = value(i);
+        for (i, (name, v)) in point.iter().enumerate() {
             // 0 で割る点は使わない
-            let Ok(u) = super::diff::subst_checked(&exact, name, &Term::rat(n, d)) else { continue 'points };
+            let Ok(u) = super::diff::subst_checked(&exact, name, v) else { continue 'points };
             exact = u;
-            let f = n as f64 / d as f64;
+            let f = v.as_rat().map_or(f64::NAN, |q| q.to_f64().value());
             if i < coords.len() {
                 inputs.push(vec![f]);
             } else {
@@ -163,13 +164,15 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
             return None;
         }
     }
-    let (r, used) = super::with_work_limit(work, || -> Result<(Term, bool, bool), Stop> {
+    let (r, used) = super::with_work_limit(work, || -> Result<(Term, bool, bool, Assumptions), Stop> {
         let mut c = super::convert::Converter::new(&defs, params);
         c.keep_params = true;
         let t = c.term(&body)?;
-        Ok((t, c.decimal, c.antiderivative.is_some()))
+        // 座標・媒介変数は実数（Converter が出てきた文字に付けた性質）
+        let t = assume::refine(&t, &c.assume);
+        Ok((t, c.decimal, c.antiderivative.is_some(), c.assume))
     });
-    let (t, decimal, antiderivative) = r.ok()?;
+    let (t, decimal, antiderivative, assumptions) = r.ok()?;
     // 不定積分の行は、原始関数の道（+ C と、微分して戻る確かめ）に任せる
     if antiderivative {
         return None;
@@ -189,7 +192,7 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
         return None;
     }
     let mut rep = Report { decimal, work: used, ..Report::new(Outcome::NotFound(String::new())) };
-    if let Err(why) = check(&t, &body, params) {
+    if let Err(why) = check(&t, &body, params, &assumptions) {
         rep.outcome = Outcome::Rejected(format!("代入した式が元の式と同じ値になりません（{why}）"));
         return Some(rep);
     }
@@ -213,7 +216,8 @@ mod tests {
         // √(x²) を x にするような変形の誤りは、負の点で食い違って捨てる
         let params = Params::new();
         let body = crate::parser::parse("sqrt(x^2)").unwrap();
-        assert!(check(&Term::Sym("x".into()), &body, &params).is_err());
-        assert!(check(&super::super::term::pow(super::super::term::pow(Term::Sym("x".into()), Term::int(2)), Term::rat(1, 2)), &body, &params).is_ok());
+        let real = Assumptions::new().with("x", assume::Props::REAL);
+        assert!(check(&Term::Sym("x".into()), &body, &params, &real).is_err());
+        assert!(check(&super::super::term::pow(super::super::term::pow(Term::Sym("x".into()), Term::int(2)), Term::rat(1, 2)), &body, &params, &real).is_ok());
     }
 }
