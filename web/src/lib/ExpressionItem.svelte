@@ -603,6 +603,8 @@
 
   // ---- 点のかたまりを流した割合（文書 4 の B4。画面だけ、計算し直さない） ----
   let blobS = $state(0)
+  /** 点の置き方が「一面に」か（B9。無い・ほかの値は「かたまり 2 つ」） */
+  const sheetLayout = $derived(item.ftle?.blobLayout === 'sheet')
   let blobPlaying = $state(false)
   let blobFrame = 0
   /** かたまりを 0 から 1 まで 4 秒で流す（▶）。もう一度押すと止める */
@@ -2030,19 +2032,37 @@
                 点のかたまりを置いて流す（FTLE の見方）
               </label>
               {#if item.ftle.blobs !== false}
-                <div class="param-range">
-                  <span>中心</span>
-                  <MathInput small value={item.ftle.centers ?? ''} placeholder="自動" label="点のかたまりの中心" onInput={(v) => onFtle({ centers: v })} />
+                <!-- 点の置き方（B9・D18）。「中心」の行と「色」の行は同じ升に重ねて置き、使わないほうを隠す（高さは 2 つの高いほう）。
+                     切り替えても下の ▶ とスライダーが動かず、続けて押した指が別の項目に当たらない -->
+                <div class="sliders">
+                  <span class="label">置き方</span>
+                  <select value={sheetLayout ? 'sheet' : 'blobs'} aria-label="点の置き方" onchange={(e) => onFtle({ blobLayout: e.currentTarget.value === 'sheet' ? 'sheet' : 'blobs' })}>
+                    <option value="blobs">かたまり 2 つ</option>
+                    <option value="sheet">一面に（市松の 2 色）</option>
+                  </select>
+                </div>
+                <div class="layout-slot">
+                  <div class="param-range sheet-key" class:off={!sheetLayout} aria-label="一面の点の 2 色" aria-hidden={!sheetLayout}>
+                    <span>色</span>
+                    <span class="sheet-colors">
+                      <span class="sheet-dot" style="background:#ffffff"></span>白と
+                      <span class="sheet-dot" style="background:#e69f00"></span>橙の市松（初めの位置で 8 × 8 点ごと）
+                    </span>
+                  </div>
+                  <div class="param-range" class:off={sheetLayout} aria-hidden={sheetLayout} inert={sheetLayout}>
+                    <span>中心</span>
+                    <MathInput small value={item.ftle.centers ?? ''} placeholder="自動" label="点のかたまりの中心" onInput={(v) => onFtle({ centers: v })} />
+                  </div>
                 </div>
                 <div class="sliders">
-                  <button type="button" class="play" aria-label={blobPlaying ? 'かたまりを止める' : 'かたまりを流す'} onclick={playBlobs}>{blobPlaying ? '❚❚' : '▶'}</button>
+                  <button type="button" class="play" aria-label={blobPlaying ? '点を止める' : '点を流す'} onclick={playBlobs}>{blobPlaying ? '❚❚' : '▶'}</button>
                   <input
                     type="range"
                     min="0"
                     max="1"
                     step="0.005"
                     value={blobS}
-                    aria-label="かたまりを流した割合"
+                    aria-label="点を流した割合"
                     oninput={(e) => {
                       blobS = e.currentTarget.valueAsNumber
                       onBlobFrame?.(blobS)
@@ -2051,11 +2071,21 @@
                   <span class="value">{Math.round(blobS * 100)} %</span>
                 </div>
               {/if}
+              {#if item.ftle.blobs !== false && sheetLayout}
+                <p class="hint">
+                  FTLE は、近くにいた 2 点が時間 T の後に何倍離れたかを、時間あたりの率（ln 倍率 ÷ T）にした数です（格子の幅で差分を取る近似。拡大すると値が変わります）。
+                  「一面に」は、表示範囲の全体に点を並べ、初めの位置で 2 色の市松に塗ってから流します。面積を変えない流れでは、点の混み具合は流しても変わらないので、
+                  色の模様の変わり方を見ます: 赤い線（前向きの分かれ目）をまたぐマスは引き裂かれ、青い線（後ろ向きの分かれ目）に沿って細長く伸びます。
+                  減衰のある流れでは、点が引き寄せる所に集まります。点は表示範囲にだけ置くので、流れ出た後は空きます。
+                  長く流すと 2 色が細かく混ざるので、スライダーを途中で止めて見てください。{item.ftle.dir === 'backward' ? '向きが「後ろ向き」なので、点は時間を戻して（過去へ）流します。' : ''}
+                </p>
+              {:else}
               <p class="hint">
                 FTLE は、近くにいた 2 点が時間 T の後に何倍離れたかを、時間あたりの率（ln 倍率 ÷ T）にした数です（格子の幅で差分を取る近似。拡大すると値が変わります）。
                 点のかたまりを流すと見方が分かります: 明るい線（分かれ目）の上に置いたかたまりは引き裂かれ、暗い所のかたまりはまとまったまま運ばれます。
                 中心が空なら、FTLE がいちばん大きい所と小さい所に 1 つずつ置きます。(0.5, 0.3), (1, 0.5) のように書けば、その点に置きます
               </p>
+              {/if}
             {/if}
           {/if}
           {#if isComplexPlane}
@@ -2398,6 +2428,32 @@
     width: 14px;
     height: 4px;
     margin-right: 4px;
+    vertical-align: middle;
+  }
+  /* 「一面に」の 2 色の見本（画面の点と同じく暗い縁） */
+  .layout-slot {
+    display: grid;
+  }
+  .layout-slot > * {
+    grid-area: 1 / 1;
+  }
+  .layout-slot > .off {
+    visibility: hidden;
+  }
+  .param-range.sheet-key {
+    grid-template-columns: auto 1fr;
+  }
+  .sheet-colors {
+    font-size: 12px;
+    line-height: 1.2;
+  }
+  .sheet-dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border: 2px solid #111111;
+    border-radius: 50%;
+    margin: 0 3px 0 4px;
     vertical-align: middle;
   }
   .topology span {

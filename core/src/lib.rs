@@ -241,6 +241,10 @@ impl MeshResult {
     pub fn take_raster_blobs(&mut self) -> Vec<f32> {
         self.raster.as_mut().map_or(Vec::new(), |r| std::mem::take(&mut r.blobs))
     }
+    /// 同じく、点ごとの市松の組（0・1。B9 の「一面に」。点の数だけ）。かたまりなら空。取り出す（2 回目は空）
+    pub fn take_raster_blob_class(&mut self) -> Vec<u8> {
+        self.raster.as_mut().map_or(Vec::new(), |r| std::mem::take(&mut r.blob_class))
+    }
     /// 表示していない座標の値で色を付けるなら [最小, 最大]（値は complex_values の 1 つ目）。付けないなら空
     pub fn value_range(&self) -> Vec<f64> {
         self.value_range.map_or(Vec::new(), |(a, b)| vec![a, b])
@@ -1669,11 +1673,13 @@ struct FtleStyle {
     blobs: bool,
     /// かたまりの中心の点のリスト（式。空なら自動）
     centers: String,
+    /// 点の置き方（B9）: 0 ならかたまり、そうでなければ「一面に」の点の数の目安（64〜4096）
+    sheet: u32,
 }
 
 impl Default for FtleStyle {
     fn default() -> Self {
-        FtleStyle { dir: 1, blobs: true, centers: String::new() }
+        FtleStyle { dir: 1, blobs: true, centers: String::new(), sheet: 0 }
     }
 }
 
@@ -1683,10 +1689,13 @@ thread_local! {
 
 /// 次の [`plot`] だけに効く、FTLE の設定（文書 4 の B4。[`flow_style`] の `kind = 2` と一緒に使う）。
 /// `dir` は 1 前向き・2 後ろ向き・3 両方。`blobs` なら点のかたまりを流す（FTLE の見方を伝える絵）。
-/// `centers` はかたまりの中心の点のリスト（式。空なら自動: FTLE のいちばん大きい所と小さい所）
+/// `centers` はかたまりの中心の点のリスト（式。空なら自動: FTLE のいちばん大きい所と小さい所）。
+/// `sheet` は点の置き方（B9・D18）: 0 なら「かたまり 2 つ」、そうでなければ「一面に」で、点の数の目安（64〜4096 に収める。
+/// 画面は 1,024〜4,096 を渡す。小さい数はテスト用）。`blobs` が偽なら `sheet` は見ない
 #[wasm_bindgen]
-pub fn ftle_style(dir: u32, blobs: bool, centers: &str) {
-    FTLE_STYLE.with(|s| *s.borrow_mut() = FtleStyle { dir: if (1..=3).contains(&dir) { dir } else { 1 }, blobs, centers: centers.to_string() });
+pub fn ftle_style(dir: u32, blobs: bool, centers: &str, sheet: u32) {
+    let sheet = if sheet == 0 { 0 } else { sheet.clamp(64, 4096) };
+    FTLE_STYLE.with(|s| *s.borrow_mut() = FtleStyle { dir: if (1..=3).contains(&dir) { dir } else { 1 }, blobs, centers: centers.to_string(), sheet });
 }
 
 /// 次の [`plot`] だけに効く、周転円 `epicycles(γ, N, τ)` の並べ方（文書 4 の E1・D14）。
@@ -2001,8 +2010,21 @@ fn flow_rows(target: &FlowTarget, plan: &FlowPlan, rows: std::ops::Range<usize>)
     }
 }
 
+/// 整数を 3 桁ごとにコンマで区切った文字（4050 → "4,050"）
+fn grouped(n: usize) -> String {
+    let s = n.to_string();
+    let mut out = String::new();
+    for (k, ch) in s.chars().enumerate() {
+        if k > 0 && (s.len() - k) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(ch);
+    }
+    out
+}
+
 /// 全部の行の答え `parts`（帯の答えを、行の順につないだもの）から、画像・説明の文（「LIC（筋の長さ 20）」など）・吸引域の行き先の印を作る
-fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &FtleStyle, consts: &eval::Params) -> Result<(raster::Raster, String, Vec<f32>), String> {
+fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &FtleStyle, consts: &eval::Params, coarse: bool) -> Result<(raster::Raster, String, Vec<f32>), String> {
     let (w, h) = plan.size();
     if parts.len() != w * h * plan.width() {
         return Err("内部エラー: 流れの絵の答えの数が合いません".into());
@@ -2030,7 +2052,22 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
                 maxes.push(format!("{}{}", if c == 0 { "前向き" } else { "後ろ向き" }, if mx.is_finite() { format!(" 最大 {}", sig3(mx as f64)) } else { String::new() }));
             }
             let mut text = format!("FTLE（近似。格子の幅で差分。T = {}・{}", crate::critical::num_text(time), maxes.join("・"));
-            if ftle_opt.blobs {
+            if ftle_opt.blobs && ftle_opt.sheet > 0 {
+                // 「一面に」（B9）: 表示範囲に格子に並べた点を、初めの位置の市松の組と一緒に、かたまりと同じ向き・時間・箱で流す
+                let (points, nx, ny) = ftle::sheet_points(rect, ftle_opt.sheet as usize);
+                let class = ftle::sheet_classes(nx, ny);
+                // 動かしている間は、行・列とも 1 つおき（点は 1/4。市松の組は全部の格子のまま取るので、マスの大きさは変わらない）
+                let (points, class): (Vec<[f64; 2]>, Vec<u8>) = if coarse {
+                    points.iter().zip(&class).enumerate().filter(|(k, _)| (k % nx) % 2 == 0 && (k / nx) % 2 == 0).map(|(_, (p, c))| (*p, *c)).unzip()
+                } else {
+                    (points, class)
+                };
+                let sys = flowmap::FlowSystem { rhs, dims: 2 };
+                r.blobs = ftle::flow_frames(&sys, &points, *t0, if fwd { time } else { -time }, *limit, *swap);
+                r.blob_class = class;
+                // 文の長さは「かたまり 2 つ（自動）」の文とほぼ同じにする（⚙ を開いたまま置き方を切り替えたとき、上の説明の行が増えて ⚙ の欄がずれないように）
+                text.push_str(&format!("。点 {} 個を一面に並べ、初めの位置で白と橙の市松に塗って{}へ流す", grouped(points.len()), if fwd { "前" } else { "過去" }));
+            } else if ftle_opt.blobs {
                 let (centers, auto) = if ftle_opt.centers.trim().is_empty() {
                     let c = if fwd { 0 } else { 1 };
                     let v: Vec<f32> = (0..w * h).map(|k| r.data[2 * k + c]).collect();
@@ -2113,7 +2150,7 @@ fn flow_picture(
         RasterMode::Normal => {
             let plan = flow_plan(target, ctx, style, ftle_opt, consts, coarse, &[])?;
             let parts = flow_rows(target, &plan, 0..plan.size().1)?;
-            flow_finish(target, &plan, &parts, ftle_opt, consts).map(Some)
+            flow_finish(target, &plan, &parts, ftle_opt, consts, coarse).map(Some)
         }
         RasterMode::Plan { prev } => {
             let plan = flow_plan(target, ctx, style, ftle_opt, consts, coarse, &prev)?;
@@ -2125,7 +2162,7 @@ fn flow_picture(
             RASTER_OUT.with(|o| *o.borrow_mut() = part);
             Ok(None)
         }
-        RasterMode::Given { plan, parts } => flow_finish(target, &given(&plan)?, &parts, ftle_opt, consts).map(Some),
+        RasterMode::Given { plan, parts } => flow_finish(target, &given(&plan)?, &parts, ftle_opt, consts, coarse).map(Some),
     }
 }
 
