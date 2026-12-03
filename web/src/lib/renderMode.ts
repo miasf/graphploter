@@ -2,30 +2,18 @@
  * 描画の方法（計画 docs/plan-hard-tasks.md 12 章の G7）: 式の ⚙ の「自動・メッシュ・画素ごと（GPU）」から、
  * GPU の描き方（2D の画素ごとの曲線・領域、3D の光線）を使うかを決める。
  *
- * 自動: G0 の判断のとおり、デスクトップ・ノート PC では GPU の描き方、スマートフォン（タッチが主の端末）ではメッシュ。
- * スマートフォンで GPU の描き方を既定にするかは、実機で G5 の材質を測ってから決める。
+ * 自動: 端末とその式の描く速さで決める（docs/plan-performance.md の O1・O2）。GPU の描き方の候補にしておき、
+ * Viewer がシェーダーを組み立てた後、画面に出す前に測って decideAuto で決める（遅い・ソフトウェアの描画・打ち切りが多いならメッシュ）。
  * URL の ?gpu2d=0・?gpu3d=0 は、式の設定によらず使わない（比べるため）
  */
 import type { RenderMode } from './types'
 
-// 見た目を設定するたびに呼ばれる（再生中は毎コマ）ので、メディアクエリと URL の読み取りは 1 回だけにする。
-// MediaQueryList の matches は、端末の状態が変わればその時の値を返す
-const coarse = typeof matchMedia === 'undefined' ? null : matchMedia('(pointer: coarse)')
+// 見た目を設定するたびに呼ばれる（再生中は毎コマ）ので、URL の読み取りは 1 回だけにする
 const urlOff = (() => {
   if (typeof location === 'undefined') return { '2d': false, '3d': false }
   const q = new URLSearchParams(location.search)
   return { '2d': q.get('gpu2d') === '0', '3d': q.get('gpu3d') === '0' }
 })()
-
-/** この端末で、自動のときに GPU の描き方を使うか（古い決まり。O2 で decideAuto に替えて消す） */
-export function gpuByDefault(): boolean {
-  return legacyGpuByDefault(coarse !== null && coarse.matches)
-}
-
-/** 古い決まり: タッチが主の端末（pointer: coarse）ならメッシュ（O1 のテストで、新しい決まりとの違いを確かめるため） */
-export function legacyGpuByDefault(coarsePointer: boolean): boolean {
-  return !coarsePointer
-}
 
 // ---- 自動の判定（docs/plan-performance.md の O1。決めごと D1〜D3 は plan-auto-render.md 3 章） ----
 
@@ -94,11 +82,17 @@ function disabledByUrl(kind: '2d' | '3d'): boolean {
   return urlOff[kind]
 }
 
-/** 式の描画の方法 mode で、GPU の描き方を使うか（式が GPU に移せるかは、呼び出し側が別に確かめる） */
+/**
+ * 式の描画の方法 mode で、GPU の描き方を候補にするか（式が GPU に移せるかは、呼び出し側が別に確かめる）。
+ * 自動は候補にして、Viewer が画面に出す前に測って決める（画素ごと（GPU）を選んだときは測らない）
+ */
 export function wantGpu(mode: RenderMode | undefined, kind: '2d' | '3d'): boolean {
   if (disabledByUrl(kind)) return false
-  const m = mode ?? 'auto'
-  if (m === 'mesh') return false
-  if (m === 'gpu') return true
-  return gpuByDefault()
+  return (mode ?? 'auto') !== 'mesh'
+}
+
+/** 端末だけで決まる自動の判定（WebGL2 が無い・ソフトウェアの描画ならメッシュ。測る前に決まるので、シェーダーを組み立てない） */
+export function deviceAuto(webgl2: boolean, renderer: string | null, kind: '2d' | '3d'): AutoChoice | null {
+  const d = decideAuto({ webgl2, renderer, perPixelMs: null, pixels: 0, abortRatio: null }, kind)
+  return d.gpu ? null : d
 }

@@ -19,7 +19,6 @@
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
-  import { gpuByDefault } from './renderMode'
   import { topologyText } from './topologyText'
   import { formatNumber, valueText } from './valueText'
   import { SIGNED_STOPS } from './surfaceMaterial'
@@ -488,8 +487,12 @@
   const renderNote = $derived.by(() => {
     const mode = item.render ?? 'auto'
     if (mode === 'mesh') return ''
-    if (!item.gpuAvailable) return `画素ごとの描き方は使えないので、メッシュで描いています（${item.gpuReason || 'この式は対象外です'}）`
-    if (mode === 'auto' && !gpuByDefault()) return 'この端末では、自動のときはメッシュで描きます（画素ごと（GPU）を選ぶと使えます）'
+    if (!item.gpuAvailable) {
+      // 自動の判定の理由（端末・速さ）は、それだけで 1 つの文（「…ので、メッシュで描いています（…）」）
+      const r = item.gpuReason ?? ''
+      if (r.includes('メッシュで描いています')) return r
+      return `画素ごとの描き方は使えないので、メッシュで描いています（${r || 'この式は対象外です'}）`
+    }
     return ''
   })
   /** 媒介変数が3つ以上の図形を、辺だけで描いている（線として描く） */

@@ -1,5 +1,5 @@
-// renderMode.ts の自動の判定のテスト（docs/plan-performance.md の O1）。実行: npm test
-import { decideAuto, isSoftwareRenderer, legacyGpuByDefault, perPixelCost, type GpuProbe } from './renderMode.ts'
+// renderMode.ts の自動の判定のテスト（docs/plan-performance.md の O1・O2）。実行: npm test
+import { decideAuto, deviceAuto, isSoftwareRenderer, perPixelCost, wantGpu, type GpuProbe } from './renderMode.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -18,10 +18,21 @@ function near(name: string, got: number | null, want: number, rel = 1e-9) {
 /** 速い GPU の端末（Apple M2・1920×1080） */
 const fast: GpuProbe = { webgl2: true, renderer: 'ANGLE (Apple, Apple M2)', perPixelMs: 2e-6, pixels: 1920 * 1080, abortRatio: 0 }
 
-// 指の端末でも速ければ画素ごと（古い決まりでは、指の端末はいつもメッシュ）
-check('古い決まり: 指の端末はメッシュ', legacyGpuByDefault(true), false)
-check('古い決まり: マウスの端末は画素ごと', legacyGpuByDefault(false), true)
-check('新しい決まり: 指の端末でも速ければ画素ごと', decideAuto({ ...fast, pixels: 1170 * 2532 }, '3d').gpu, true)
+// 指の端末でも速ければ画素ごと（O2 の前の古い決まり（pointer: coarse ならメッシュ）では、指の端末はいつもメッシュだった）
+check('指の端末でも速ければ画素ごと', decideAuto({ ...fast, pixels: 1170 * 2532 }, '3d').gpu, true)
+
+// 自動は GPU の描き方を候補にして、Viewer が測って決める（メッシュを選べば候補にしない。?gpu2d=0 などは URL が無いので試さない）
+check('自動は候補にする', [wantGpu(undefined, '3d'), wantGpu('auto', '2d')], [true, true])
+check('画素ごと（GPU）は候補にする', wantGpu('gpu', '3d'), true)
+check('メッシュは候補にしない', wantGpu('mesh', '2d'), false)
+
+// 端末だけで決まる判定（測る前。シェーダーを組み立てない）
+const swift = 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)'
+const dev = deviceAuto(true, swift, '3d')
+check('SwiftShader は測る前にメッシュ', [dev?.gpu, dev?.reason.startsWith('この端末は GPU を使わずに描いているので（ANGLE (Google, Vulkan 1.3.0 (SwiftShader')], [false, true])
+check('WebGL2 が無ければ測る前にメッシュ', deviceAuto(false, null, '2d')?.reason, 'この端末では WebGL2 が使えないので、メッシュで描いています')
+check('本物の GPU は測って決める', deviceAuto(true, 'ANGLE (NVIDIA, NVIDIA GeForce RTX 2060 (0x00001F08) Direct3D11 vs_5_0 ps_5_0, D3D11)', '3d'), null)
+check('名前が取れなければ測って決める', deviceAuto(true, null, '2d'), null)
 
 // ソフトウェアの描画
 for (const name of [

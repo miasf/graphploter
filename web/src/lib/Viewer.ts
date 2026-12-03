@@ -13,7 +13,8 @@ import { MotionQuality, pickLod, type MotionMode, type Stage } from './motionQua
 import { SurfaceTransparency } from './SurfaceTransparency'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
-import { wantGpu } from './renderMode'
+import { decideAuto, deviceAuto, FRAME_BUDGET_MS, perPixelCost, wantGpu, type AutoChoice } from './renderMode'
+import { mergeProbe, probeLayer, type ProbeResult, type ProbeTarget } from './gpuProbe'
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
 import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
@@ -180,11 +181,59 @@ function disposeGeometry(geo: THREE.BufferGeometry) {
 }
 
 /**
+ * 描画の土台が WebGL2 か・描画の名前（自動の判定に使う。O2）。名前は RENDERER（Firefox などは本当の名前を返す）、
+ * それが「WebKit WebGL」のような決まった文字なら WEBGL_debug_renderer_info で読む（Firefox でこの拡張を使うと警告が出るので、後に回す）。
+ * 取れなければ null（ソフトウェア扱いにしない）
+ */
+function readGpuInfo(gl: WebGLRenderingContext | WebGL2RenderingContext): { webgl2: boolean; renderer: string | null } {
+  const webgl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext
+  let name: string | null = null
+  try {
+    const r = gl.getParameter(gl.RENDERER)
+    if (typeof r === 'string' && r !== '' && !/^webkit webgl$/i.test(r)) name = r
+    if (name === null) {
+      const ext = gl.getExtension('WEBGL_debug_renderer_info')
+      const u = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : null
+      if (typeof u === 'string' && u !== '') name = u
+    }
+  } catch {
+    name = null
+  }
+  return { webgl2, renderer: name }
+}
+
+/**
  * 光線で描く式の GLSL がこの行数を超えたら「大きな式」として、スライダー・再生で形が変わっている間はメッシュの面で描く。
  * 光線は画素ごと・1 歩ごとに式全体を計算するので、式の大きさがそのまま 1 コマの重さになる（コーヒーカップ → トーラスは 395 行で、
  * SwiftShader で 1 コマ 413 ms。メッシュは粗い格子の点だけを計算するので 26 ms）。ふつうの陰関数は 120〜190 行
  */
 const RAY_HEAVY_LINES = 300
+
+/**
+ * 自動の判定で「遅い」と出たときに測り直す回数と、間（ms）。測る描画で GPU の時計が上がるので、間は短くする
+ * （RTX 2060 で 300 ms 空けると、時計が下がって 1 回目と同じくらい遅いことがあった）。1 回ずつ別のタスクにして、長く止めない
+ */
+const PROBE_RETRIES = 3
+const PROBE_RETRY_MS = 50
+
+/**
+ * 画素ごとに描く 2D の平面・光線の箱。forced: ⚙ で画素ごと（GPU）を選んだ（自動の判定で測らない）。
+ * deciding: 自動の判定の途中（測り直しを待っている。シーンには入れない）
+ */
+type Gpu2dLayer = { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; glsl: string; key: string; eq: number; ready: boolean; params: string[]; forced: boolean; deciding: boolean }
+type Gpu3dLayer = {
+  mesh: THREE.Mesh
+  mat: THREE.MeshStandardMaterial
+  ray: RaycastUniforms
+  glsl: string
+  key: string
+  ready: boolean
+  axes: number[]
+  params: string[]
+  heavy: boolean
+  forced: boolean
+  deciding: boolean
+}
 
 export class Viewer {
   private renderer: THREE.WebGLRenderer
@@ -206,7 +255,7 @@ export class Viewer {
    * 2D 表示で、画素ごとに描く曲線・領域（計画 12 章の G4）。式の番号 → 平面と材質と、その GLSL・表示範囲。
    * あるときは、plots の線・面を隠して（カーソルの下の点にはそれを使う）、こちらを描く
    */
-  private gpu2d = new Map<number, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; glsl: string; key: string; eq: number; ready: boolean; params: string[] }>()
+  private gpu2d = new Map<number, Gpu2dLayer>()
 
   /**
    * 3D の陰関数を光線で描く箱（計画 12 章の G5）。式の番号 → 箱と材質と、その GLSL・表示範囲。
@@ -221,10 +270,7 @@ export class Viewer {
   private blobs = new Map<number, { group: THREE.Group; geo: THREE.BufferGeometry; data: Float32Array; n: number; frame: number }>()
   /** 式ごとの、かたまりを流した割合（計算し直して層を作り直しても、同じコマを見せる） */
   private blobFrames = new Map<number, number>()
-  private gpu3d = new Map<
-    number,
-    { mesh: THREE.Mesh; mat: THREE.MeshStandardMaterial; ray: RaycastUniforms; glsl: string; key: string; ready: boolean; axes: number[]; params: string[]; heavy: boolean }
-  >()
+  private gpu3d = new Map<number, Gpu3dLayer>()
 
   /** 座標系を使う式の、計算エンジンが返した形（移す前の位置と移した先）と、継ぎ目の頂点の組（s = 1 で初めて作る） */
   private morphSources = new Map<number, { mesh: MeshData; weld: Int32Array | null }>()
@@ -293,6 +339,7 @@ export class Viewer {
     this.transparency = new SurfaceTransparency(this.renderer)
     this.renderer.setPixelRatio(this.basePixelRatio)
     this.renderer.localClippingEnabled = true // 表示範囲の外を切り落とすため
+    this.gpuInfo = readGpuInfo(this.renderer.getContext())
     container.appendChild(this.renderer.domElement)
     // 別のタブに切り替えた・GPU のメモリが足りなくなった などで、描画の土台（WebGL）が失われることがある。
     // three.js が戻してくれるが、このクラスは変わったときだけ描くので、戻ったら描き直さないと真っ白のまま残る。
@@ -2173,7 +2220,7 @@ export class Viewer {
     this.setExtras(id, mesh.extra, mesh.extraLight)
     this.setGeodesics(id, mesh.geodesic)
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
-    this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'))
+    this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'), style.render === 'gpu')
     this.syncGpu3d(id, mesh, wantGpu(style.render, '3d'), style.render === 'gpu')
     this.syncRaster(id, mesh)
     this.setStyle(id, style)
@@ -2254,8 +2301,10 @@ export class Viewer {
   }
 
   /** 画素ごとの 2D の描き方の平面を、届いた結果に合わせて作る・作り直す・捨てる（GLSL が同じなら材質をそのまま使う） */
-  private syncGpu2d(id: number, mesh: MeshData, want: boolean) {
-    const info = this.flat && want ? mesh.gpu2d : undefined
+  private syncGpu2d(id: number, mesh: MeshData, want: boolean, forced: boolean) {
+    let info = this.flat && want ? mesh.gpu2d : undefined
+    // 自動のときに、メッシュに決まった式（端末で決まった・前に測った同じ GLSL）
+    if (info && !forced && this.autoRejected(id, info.glsl, '2d')) info = undefined
     const old = this.gpu2d.get(id)
     const d = this.domain
     if (!info || !d) {
@@ -2274,26 +2323,63 @@ export class Viewer {
       // 回転・断面・パラメータは uniform（GLSL は同じ）
       setGpu2dUniforms(old.mat.uniforms as Gpu2dUniforms, info)
       old.params = info.params
+      old.forced = forced
       this.dirty = true
+      if (forced && old.deciding) this.showGpu2d(id, old, false) // 測っている途中で、画素ごと（GPU）を選んだ
+      else if (!forced && old.ready && !this.gpuAccepted.has(old.glsl)) {
+        // 画素ごと（GPU）から自動に戻した: まだ測っていない GLSL なら、出すのをやめて測る
+        old.ready = false
+        this.scene.remove(old.mesh)
+        const st = this.styles.get(id)
+        if (st) this.setStyle(id, st)
+        this.settleGpu2d(id, old)
+      }
       return
     }
     if (old) this.removeGpu2d(id)
     const mat = gpu2dMaterial(info)
     setGpu2dUniforms(mat.uniforms as Gpu2dUniforms, info)
     const m = gpu2dMesh(mat, d)
-    const layer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params }
+    const layer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params, forced, deciding: false }
     this.gpu2d.set(id, layer)
     // GLSL が変わったとき（式を書き換えた・パラメータを畳み込んだ式でスライダーを動かした）は、コンパイルを裏で行い
     // （KHR_parallel_shader_compile。無い環境ではその場で）、終わるまでは今までのメッシュの線・面を見せる
     const show = () => {
       if (this.gpu2d.get(id) !== layer) return // 待っている間に、次の結果が来た・式が消えた
-      layer.ready = true
-      this.scene.add(layer.mesh)
-      const st = this.styles.get(id)
-      if (st) this.styleGpu2d(id, st)
-      this.dirty = true
+      this.settleGpu2d(id, layer)
     }
     this.compileAsync(m).then(show, show)
+  }
+
+  /** 組み立て終えた 2D の平面を出す。自動のときは、画面に出す前に測って決める（メッシュなら出さずに捨てる） */
+  private settleGpu2d(id: number, layer: Gpu2dLayer) {
+    if (layer.forced) return this.showGpu2d(id, layer, false)
+    layer.deciding = true
+    // 測り直しを待つ間に表示範囲が変わると平面を作り直すので、測るときの平面を読む
+    const t = {
+      get mesh() {
+        return layer.mesh
+      },
+    }
+    this.autoDecide(id, layer.glsl, t, '2d', () => this.gpu2d.get(id) === layer && layer.deciding, (gpu, probed) => {
+      layer.deciding = false
+      if (gpu) return this.showGpu2d(id, layer, probed)
+      this.removeGpu2d(id)
+      const st = this.styles.get(id)
+      if (st) this.setStyle(id, st)
+      if (probed) this.renderScene()
+    })
+  }
+
+  private showGpu2d(id: number, layer: Gpu2dLayer, probed: boolean) {
+    layer.deciding = false
+    layer.ready = true
+    this.scene.add(layer.mesh)
+    const st = this.styles.get(id)
+    if (st) this.styleGpu2d(id, st)
+    // 測ったときは左下を塗ったので、画面に出る前に、ふつうの絵で描き直す
+    if (probed) this.renderScene()
+    this.dirty = true
   }
 
   /**
@@ -2407,8 +2493,8 @@ export class Viewer {
   /** 光線で描く箱を、届いた結果に合わせて作る・作り直す・捨てる（GLSL が同じなら材質をそのまま使う） */
   private syncGpu3d(id: number, mesh: MeshData, want: boolean, forced: boolean) {
     let info = !this.flat && want ? mesh.gpu3d : undefined
-    // 打ち切りが多くてメッシュに回した式（自動のときだけ。画素ごとを選んでいれば、そのまま光線で描く）
-    if (info && !forced && this.gpuRejected.get(id)?.glsl === info.glsl) info = undefined
+    // 自動のときに、メッシュに決まった式（端末で決まった・前に測った同じ GLSL。画素ごとを選んでいれば、そのまま光線で描く）
+    if (info && !forced && this.autoRejected(id, info.glsl, '3d')) info = undefined
     const glsl = info?.glsl
     const old = this.gpu3d.get(id)
     const d = this.domain
@@ -2433,7 +2519,18 @@ export class Viewer {
       }
       setUniforms(old.ray)
       old.axes = info.axes
+      old.forced = forced
       this.dirty = true
+      if (forced && old.deciding) this.showGpu3d(id, old, false) // 測っている途中で、画素ごと（GPU）を選んだ
+      else if (!forced && old.ready && !this.gpuAccepted.has(glsl)) {
+        // 画素ごと（GPU）から自動に戻した: まだ測っていない GLSL なら、出すのをやめて測る
+        old.ready = false
+        this.scene.remove(old.mesh)
+        this.quality.forget()
+        const st = this.styles.get(id)
+        if (st) this.setStyle(id, st)
+        this.settleGpu3d(id, old)
+      }
       return
     }
     if (old) this.removeGpu3d(id)
@@ -2450,30 +2547,66 @@ export class Viewer {
     mat.depthWrite = src.depthWrite
     mat.alphaToCoverage = !src.transparent
     const m = raycastMesh(mat, ray, d)
-    const layer = { mesh: m, mat, ray, glsl, key, ready: false, axes: info.axes, params: info.params, heavy: glsl.split('\n').length > RAY_HEAVY_LINES }
+    const layer = { mesh: m, mat, ray, glsl, key, ready: false, axes: info.axes, params: info.params, heavy: glsl.split('\n').length > RAY_HEAVY_LINES, forced, deciding: false }
     this.gpu3d.set(id, layer)
     this.applyRayCut(layer.ray)
     // コンパイルは裏で行い、終わるまでは今までのメッシュの面を見せる
     const show = () => {
       if (this.gpu3d.get(id) !== layer) return
-      layer.ready = true
-      this.scene.add(layer.mesh)
-      this.quality.forget()
-      // 自動のときは、打ち切りが多ければメッシュに回す（描いた後の次のコマで、一度だけ数える）
-      if (!forced) requestAnimationFrame(() => this.checkAborts(id, layer))
-      const st = this.styles.get(id)
-      if (st) this.setStyle(id, st)
-      this.dirty = true
+      this.settleGpu3d(id, layer)
     }
     this.compileAsync(m).then(show, show)
   }
 
+  /** 組み立て終えた光線の箱を出す。自動のときは、画面に出す前に測って決める（遅い・打ち切りが多いなら、出さずに捨ててメッシュのまま） */
+  private settleGpu3d(id: number, layer: Gpu3dLayer) {
+    if (layer.forced) return this.showGpu3d(id, layer, false)
+    layer.deciding = true
+    const t = {
+      get mesh() {
+        return layer.mesh
+      },
+      ray: layer.ray,
+      still: RAY_STILL,
+    }
+    this.autoDecide(id, layer.glsl, t, '3d', () => this.gpu3d.get(id) === layer && layer.deciding, (gpu, probed) => {
+      layer.deciding = false
+      if (gpu) return this.showGpu3d(id, layer, probed)
+      this.removeGpu3d(id)
+      const st = this.styles.get(id)
+      if (st) this.setStyle(id, st)
+      if (probed) this.renderScene()
+    })
+  }
+
+  private showGpu3d(id: number, layer: Gpu3dLayer, probed: boolean) {
+    layer.deciding = false
+    layer.ready = true
+    this.scene.add(layer.mesh)
+    this.quality.forget()
+    const st = this.styles.get(id)
+    if (st) this.setStyle(id, st)
+    // 測ったときは左下を塗ったので、画面に出る前に、ふつうの絵で描き直す
+    if (probed) this.renderScene()
+    this.dirty = true
+  }
+
   /**
-   * 光線で描くと打ち切りが多い式（自動のとき、メッシュに回した）。式の番号 → その GLSL と理由。
-   * 同じ GLSL の結果が届いても、光線の箱を作り直さない（計画 12.6 の危ない所 1 の (c)）
+   * 自動のときにメッシュに決まった式。式の番号 → その GLSL と理由（⚙ に出す）。
+   * 同じ GLSL の結果が届いても、光線の箱・2D の平面を作り直さない（計画 12.6 の危ない所 1 の (c)）
    */
   private gpuRejected = new Map<number, { glsl: string; reason: string }>()
-  /** 光線の描き方からメッシュに回したとき（App が式の ⚙ に理由を出す） */
+  /**
+   * 自動の判定で測り終えた GLSL（D3: 同じ GLSL では測り直さない。画面の回転で画素数が変わっても）。画素ごとなら null、メッシュなら理由。
+   * パラメータを畳み込んだ式はスライダーで GLSL が変わるので、多くなったら忘れる
+   */
+  private gpuAccepted = new Map<string, string | null>()
+  /** 描画の土台が WebGL2 か・描画の名前（Viewer を作るときに 1 回だけ読む） */
+  private readonly gpuInfo: { webgl2: boolean; renderer: string | null }
+  /** URL に ?bench があるときだけ（?bench=0 なら計測は走らせずに記録だけ）: 自動の判定で測った記録と console の [O2]（O2 の確かめ。開発中は window.__viewer.probeLog で読む） */
+  readonly probeLog: { kind: '2d' | '3d'; lines: number; ms: number; frameMs: number | null; abortRatio: number | null; gpu: boolean; reason: string }[] | null =
+    typeof location !== 'undefined' && new URLSearchParams(location.search).has('bench') ? [] : null
+  /** 画素ごとの描き方からメッシュに回したとき（App が式の ⚙ に理由を出す） */
   onGpuFallback: ((id: number, reason: string) => void) | null = null
   /** 描画の土台（WebGL）が失われて、戻ったとき */
   onContextRestored: (() => void) | null = null
@@ -2481,98 +2614,94 @@ export class Viewer {
     if (document.visibilityState === 'visible') this.dirty = true
   }
 
-  /** 光線の描き方からメッシュに回した理由（回していなければ空） */
+  /** 画素ごとの描き方からメッシュに回した理由（回していなければ空） */
   gpuFallbackReason(id: number, glsl: string | undefined): string {
     const r = this.gpuRejected.get(id)
     return r && r.glsl === glsl ? r.reason : ''
   }
 
-  /**
-   * 光線の描き方で、打ち切った画素の割合を数える。小さな描画先（横 192 画素）に一度だけ描き、光を当てずに
-   * (打ち切ったか, 当たったか) を出させて読む。1 画素の大きさは画面のものを使う（同じ深さまで詰めたときの割合）。
-   * mod(x y, z) = 0 のように、値の飛ぶ所が 1 画素より細かく並ぶ式は、画面の大きさではほとんどの画素が打ち切りになる
-   */
-  private abortRatio(layer: { mesh: THREE.Mesh; ray: RaycastUniforms }): number {
-    // 描く先は画面そのもの（左下の小さな範囲）、シーンもふだんと同じ（光線の箱のほかは隠す）にする。
-    // three.js は、描く先（画面 / 描画先のテクスチャ）で色空間が、シーンの光源で光の数が変わると、別のシェーダーとして
-    // コンパイルし直す。前は光源の無いシーンを描画先のテクスチャに描いていたので、重い光線のシェーダーをもう一度、
-    // 画面のスレッドを止めてコンパイルしていた（Windows の Chrome で 2〜4 秒固まった）。同じ設定で描けば、
-    // 裏でコンパイルし終えたシェーダーをそのまま使える
-    const ratio = this.renderer.getPixelRatio()
-    const cw = this.viewW || 1
-    const ch = this.viewH || 1
-    const w = Math.min(192, Math.floor(cw * ratio))
-    const h = Math.max(1, Math.round((w * ch) / cw))
-    const hidden: THREE.Object3D[] = []
-    // 光源（カメラに付けた光源も）を含むものは隠さない（光の数が変わると、別のシェーダーになる）
-    const hasLight = (o: THREE.Object3D) => {
-      let found = false
-      o.traverse((c) => {
-        if ((c as THREE.Light).isLight) found = true
-      })
-      return found
-    }
-    for (const o of this.scene.children) {
-      if (o !== layer.mesh && o.visible && !hasLight(o)) {
-        o.visible = false
-        hidden.push(o)
-      }
-    }
-    const background = this.scene.background
-    this.scene.background = null
-    layer.ray.uProbe.value = 1
-    layer.mesh.userData.pixelH = this.renderer.domElement.height
-    const prevColor = this.renderer.getClearColor(new THREE.Color())
-    const prevAlpha = this.renderer.getClearAlpha()
-    const px = new Uint8Array(w * h * 4)
-    const gl = this.renderer.getContext()
-    const prevViewport = this.renderer.getViewport(new THREE.Vector4())
-    const prevScissor = this.renderer.getScissor(new THREE.Vector4())
-    const prevScissorTest = this.renderer.getScissorTest()
-    try {
-      this.renderer.setRenderTarget(null)
-      this.renderer.setViewport(0, 0, w / ratio, h / ratio)
-      this.renderer.setScissor(0, 0, w / ratio, h / ratio)
-      this.renderer.setScissorTest(true)
-      this.renderer.setClearColor(0x000000, 0)
-      this.renderer.clear()
-      this.renderer.render(this.scene, this.camera)
-      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px)
-    } finally {
-      this.renderer.setScissorTest(prevScissorTest)
-      this.renderer.setScissor(prevScissor)
-      this.renderer.setViewport(prevViewport)
-      this.renderer.setClearColor(prevColor, prevAlpha)
-      this.scene.background = background
-      for (const o of hidden) o.visible = true
-      layer.ray.uProbe.value = 0
-      delete layer.mesh.userData.pixelH
-      // 左下を確かめのために塗ったので、画面に出る前に、ふつうの絵で描き直す
-      this.renderScene()
-      this.dirty = true
-    }
-    let drawn = 0
-    let aborted = 0
-    for (let i = 0; i < px.length; i += 4) {
-      if (px[i + 1] > 127) {
-        drawn++
-        if (px[i] > 127) aborted++
-      }
-    }
-    return drawn >= 20 ? aborted / drawn : 0
+  /** メッシュに決めて、⚙ に理由を出す */
+  private rejectGpu(id: number, glsl: string, reason: string) {
+    const prev = this.gpuRejected.get(id)
+    this.gpuRejected.set(id, { glsl, reason })
+    if (prev?.glsl !== glsl || prev.reason !== reason) this.onGpuFallback?.(id, reason)
   }
 
-  /** 打ち切りが 15 % を超えたら、メッシュに回す（自動のときだけ） */
-  private checkAborts(id: number, layer: { mesh: THREE.Mesh; ray: RaycastUniforms; glsl: string }) {
-    if (this.gpu3d.get(id) !== layer) return
-    const ratio = this.abortRatio(layer)
-    if (ratio <= 0.15) return
-    const reason = `値の飛ぶ所などが細かすぎて、画素ごとの描き方では詰めきれません（打ち切り ${Math.round(ratio * 100)} %）`
-    this.gpuRejected.set(id, { glsl: layer.glsl, reason })
-    this.removeGpu3d(id)
-    const st = this.styles.get(id)
-    if (st) this.setStyle(id, st)
-    this.onGpuFallback?.(id, reason)
+  /**
+   * 自動のとき、測る前にメッシュに決まるか（WebGL2 が無い・ソフトウェアの描画なら、シェーダーを組み立てずにメッシュ。
+   * 前に測ってメッシュに決まった同じ GLSL も、測り直さない）。決まったら gpuRejected に入れて ⚙ に理由を出す
+   */
+  private autoRejected(id: number, glsl: string, kind: '2d' | '3d'): boolean {
+    const dev = deviceAuto(this.gpuInfo.webgl2, this.gpuInfo.renderer, kind)
+    const reason = dev ? dev.reason : this.gpuAccepted.get(glsl)
+    if (!reason) return false
+    this.rejectGpu(id, glsl, reason)
+    return true
+  }
+
+  /**
+   * 自動のとき、組み立て終えた層を画面に出す前に測って決める（O2）。決まったら done(画素ごとか, 今測ったか)。
+   * メッシュなら gpuRejected に理由を入れて ⚙ に出す（層を捨てるのは done）。同じ GLSL は測り直さない。
+   * 遅いと出たときは、すぐには決めず、少し間を置いて測り直す（PROBE_RETRIES 回まで。時間は全部の回の最小）。しばらく描いていなかった後は
+   * GPU の時計が下がっていて、RTX 2060 のジャイロイドで 1 回目は温まった後の 6 倍遅かった（測る描画そのもので時計が上がる）。
+   * alive() が偽になったら（次の結果が来た・式が消えた・画素ごとを選んだ）やめる
+   */
+  private autoDecide(
+    id: number,
+    glsl: string,
+    t: ProbeTarget,
+    kind: '2d' | '3d',
+    alive: () => boolean,
+    done: (gpu: boolean, probed: boolean) => void,
+    tries = 0,
+    acc: ProbeResult | null = null,
+  ) {
+    const known = this.gpuAccepted.get(glsl)
+    if (known === null) return done(true, false)
+    if (known !== undefined) {
+      this.rejectGpu(id, glsl, known)
+      return done(false, false)
+    }
+    const still = this.basePixelRatio
+    const once = probeLayer(
+      this.renderer,
+      this.scene,
+      this.camera,
+      t,
+      { cssW: this.viewW || 1, cssH: this.viewH || 1, ratio: this.renderer.getPixelRatio(), pixelH: Math.max(1, Math.round((this.viewH || 1) * still)) },
+      acc === null,
+    )
+    const m = mergeProbe(acc, once)
+    // 画面の画素数は、止まっているときの画素密度のもの（動かしている間に下げた画素密度ではない）
+    const pixels = Math.round((this.viewW || 1) * still) * Math.round((this.viewH || 1) * still)
+    const choice: AutoChoice = decideAuto(
+      { webgl2: this.gpuInfo.webgl2, renderer: this.gpuInfo.renderer, perPixelMs: perPixelCost(m.small, m.large), pixels, abortRatio: m.abortRatio },
+      kind,
+    )
+    const slow = !choice.gpu && choice.frameMs !== null && choice.frameMs > FRAME_BUDGET_MS
+    const retry = slow && tries < PROBE_RETRIES
+    if (this.probeLog) {
+      this.probeLog.push({ kind, lines: glsl.split('\n').length, ms: once.totalMs, frameMs: choice.frameMs, abortRatio: m.abortRatio, gpu: choice.gpu, reason: retry ? '（測り直す）' : choice.reason })
+      console.info(
+        `[O2] ${kind} 測った ${once.totalMs.toFixed(1)} ms・見積もり 1 コマ ${choice.frameMs?.toFixed(1)} ms・打ち切り ${m.abortRatio === null ? '-' : Math.round(m.abortRatio * 100) + ' %'} → ${choice.gpu ? '画素ごと' : retry ? '測り直す' : 'メッシュ'}`,
+        once.small.ms.map((x) => +x.toFixed(1)),
+        once.large.ms.map((x) => +x.toFixed(1)),
+      )
+    }
+    this.dirty = true
+    if (retry) {
+      // 左下を塗ったので、ふつうの絵で描き直してから待つ（待つ間はメッシュのまま）
+      this.renderScene()
+      setTimeout(() => {
+        if (!this.stopped && alive()) this.autoDecide(id, glsl, t, kind, alive, done, tries + 1, m)
+      }, PROBE_RETRY_MS)
+      return
+    }
+    if (this.gpuAccepted.size >= 256) this.gpuAccepted.clear()
+    this.gpuAccepted.set(glsl, choice.gpu ? null : choice.reason)
+    if (choice.gpu) this.gpuRejected.delete(id)
+    else this.rejectGpu(id, glsl, choice.reason)
+    done(choice.gpu, true)
   }
 
   private removeGpu3d(id: number) {

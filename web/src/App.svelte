@@ -174,7 +174,7 @@
     viewer.onContextRestored = () => {
       if (loaded) redrawAll(false)
     }
-    // 光線の描き方で打ち切りが多く、自動でメッシュに回したとき: 式の ⚙ に理由を出す
+    // 自動の判定で画素ごとの描き方をやめ、メッシュに回したとき（端末・測った速さ・打ち切り）: 式の ⚙ に理由を出す
     viewer.onGpuFallback = (id, reason) => {
       const it = items.find((x) => x.id === id)
       if (it && it.render !== 'gpu') {
@@ -1498,8 +1498,8 @@
       item.topologyResult = res.mesh.topology
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
-      // 打ち切りが多くてメッシュに回した式（Viewer が決めた）
-      const fb = viewer.gpuFallbackReason(item.id, res.mesh.gpu3d?.glsl)
+      // 自動のときにメッシュに回した式（Viewer が端末・測った速さ・打ち切りで決めた）
+      const fb = viewer.gpuFallbackReason(item.id, res.mesh.gpu3d?.glsl) || viewer.gpuFallbackReason(item.id, res.mesh.gpu2d?.glsl)
       if (fb && item.render !== 'gpu') {
         item.gpuAvailable = false
         item.gpuReason = fb
