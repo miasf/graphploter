@@ -3,6 +3,29 @@
 利用者が「**文書 N をやって**」と言ったら、この表の文書 N の指示書を書く（コードは書かない）。
 別の会話・`/clear` の後でも、この文書だけで始められるように、決まったことを全部ここに書いてある。
 
+## 0. 今の大きな区切り（2026-12-03 に利用者と決めた）
+
+**下の全部が終わったら、区切り**（そこで、たまった質問をまとめて聞き、全体のデバッグをする。文書・系列ごとの「一区切りのデバッグ」（`CLAUDE.md`）は今までどおり）。
+2026-12-03 の時点で残っているもの:
+
+| 出どころ | 残り |
+|---|---|
+| 文書 1 `plan-riemann-topology.md` | R0〜R5・U3・U4 |
+| 文書 2 `plan-analysis.md` | W0〜W2（GitHub #126）・X0〜X7（#127） |
+| 文書 3 `plan-fractal-hyperbolic.md` | Y2 のほか全部（F0〜F3・I0〜I4・K0〜K4・Y0・Y1・Y3） |
+| 文書 4 `plan-visual-extras.md` | B9（FTLE の点を等間隔に。D18。指示書から） |
+| 文書 5 `plan-performance.md` | Q5（試作の結果待ち）・O3・O4・O5・Q2・Q3・Q4・Q7・Q10 |
+| 文書 6 `plan-locus-complex-integral.md` | L2・L4〜L7・N4・Z1〜Z5 |
+| 文書 7 `plan-exact-core.md` | EX8〜EX11 |
+| 文書 8 `plan-exact-areas.md` | DM1・LM2・LM3・IG0・IG1・IG3・OD0〜OD2・CF0 |
+| 文書 9 `plan-logic-circuits.md` | SQ0・SQ1 |
+| 文書 10〜12 | 指示書を書く → 実装（文書 11 は #128・#166 を含む） |
+| `plan-render-algorithms.md` | P4-3 見かけの境界（#136。7.3 の N5）。B・C の判定のものは「困ったら」のまま入れない |
+| `plan-hard-tasks.md` | S14・S35 が入っているかをコードで確かめる（`plan-math-notation.md` の 7.1） |
+| GitHub の issue（計画に無いもの） | #125・#145・#180（直すだけ）、#165・#135・#129・#167・#168・#198（仕様を決めてから）。#137・#176 は中の issue が全部閉じたので閉じるだけ |
+
+入れないもの（需要を見て）: `plan-math-notation.md` 7.3 の N6・N7、`implicit-pieces.md` の「まだのもの」、`plan-render-algorithms.md` の B・C。
+
 ## 1. 文書の一覧と状態
 
 | 文書 | ファイル | 内容 | 状態 |
