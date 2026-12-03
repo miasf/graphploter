@@ -8,7 +8,7 @@
 //! 点の比べ: 正解の点ごとに、許し以内の結果の点が 1 つあり、正解に書いた種類を全部含み、塗りが同じ。
 //! 行に個数（`exactly`・`kind_count`）があれば、結果の点の数も比べる（余計な点が無い）。`none_of` の種類は 1 つも出ない。
 
-use graph_core::{definitions, last_poi, plot};
+use graph_core::{definitions, last_poi, last_uses_vertical, plot, poi_spec};
 use std::time::Instant;
 
 /// 1 点の長さ。今は [x, y, z, 種類]。PI3 で [x, y, z, 種類, 塗り(1 = ●, 0 = ○), 相手の行の id（無ければ -1)] の 6 に変える
@@ -446,4 +446,44 @@ fn time_many_crossings() {
 #[ignore = "PI4 時間: 多項式の相手 10 行で 100 ms 以内"]
 fn time_ten_polynomial_partners() {
     timed(&row("x^2+y^2=4", V3, vec![]).with(&TEN_LINES).kind_count(CROSS, 20), 100.0);
+}
+
+// ---- PI2: 注目する点だけの頼み（poi_spec の only）・縦の座標を使う行 ----
+
+/// 2D の plot（`poi` と同じ引数。flags = 16）。結果の三角形・点の数
+fn draw_2d(src: &str, dom: &[f64; 6]) -> (usize, usize) {
+    definitions("");
+    let r = plot(src, dom, 150, 80, "t", &[0.0, 1.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, true, 16)
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+    (r.indices().len(), r.positions().len())
+}
+
+#[test]
+fn poi_only_returns_points_without_mesh() {
+    let dom = [-15.0, 15.0, -15.0, 15.0, -3.0, 3.0];
+    // ふつうの頼み: 曲線と注目する点
+    let (_, n) = draw_2d("y=x^3-3x", &dom);
+    assert!(n > 0, "曲線が無い");
+    let full = last_poi();
+    assert_eq!(full.len(), 6 * STRIDE, "y=x^3-3x の注目する点 6 個: {full:?}");
+    // 注目する点だけの頼み: 同じ点で、図形は空
+    poi_spec("", &[-10.0, 10.0, -10.0, 10.0], true);
+    let (tri, n) = draw_2d("y=x^3-3x", &dom);
+    assert_eq!((tri, n), (0, 0), "only の頼みで図形を作った");
+    assert_eq!(last_poi(), full);
+    // 頼み方は次の 1 回だけ（その次はふつうに図形を作る）
+    let (_, n) = draw_2d("y=x^3-3x", &dom);
+    assert!(n > 0, "only が次の呼び出しに残った");
+    // 陽関数でない行の only の頼みも、空の結果を返す（誤りにしない）
+    poi_spec("", &[-10.0, 10.0, -10.0, 10.0], true);
+    assert_eq!(draw_2d("x^2+y^2=4", &dom), (0, 0));
+}
+
+#[test]
+fn uses_vertical_in_2d() {
+    let dom = [-15.0, 15.0, -15.0, 15.0, -3.0, 3.0];
+    for (src, want) in [("y=x^2", false), ("y=x^2+z", true), ("x^2+y^2=4", false), ("x^2+y^2+z=4", true), ("z=x^2+y^2-1", true)] {
+        draw_2d(src, &dom);
+        assert_eq!(last_uses_vertical(), want, "{src}");
+    }
 }

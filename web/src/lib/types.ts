@@ -669,6 +669,8 @@ export interface MeshData {
   gpuReason?: string
   /** 陽関数の注目する点（[x, y, z, 種類, …]。種類は 0: 極大, 1: 極小, 2: 鞍点, 3: 零点, 4: 縦軸との交点, 5: そのほかの停留点）。無ければ省略 */
   poi?: Float64Array
+  /** 2D 表示で、縦の座標を使う行か（y = x^2 + z など。札の座標を (x, y, 0) にする。文書 15 の D5） */
+  usesVertical?: boolean
   /** 2D 表示の不等式の領域の境目の線（実線。点の列で、途切れる所に NaN）。無ければ省略 */
   outline?: Float32Array
   /** outline の点ごとの値（ベクトル場の流線の大きさ ‖F‖。valueRange の色の対応表で塗る）。無ければ省略 */
@@ -768,6 +770,11 @@ export interface PlotRequest {
    * 「止める箱」を、この箱と domain を合わせた箱から決める（拡大しても解曲線が途中で切れない）
    */
   home?: Domain
+  /**
+   * 注目する点だけの頼み（文書 15 の PI2・D11。2D で選んだ行だけ）。計算担当は図形を作らず、注目する点だけを PoiResponse で返す。
+   * view は画面 V [横の最小, 最大, 奥の最小, 最大]（PI3 の上限で使う）
+   */
+  poiOnly?: { view: [number, number, number, number] }
   /** 常微分方程式の初期値（計算エンジン用の式。成分ごと。空なら既定） */
   odeInit?: string[]
   /** 常微分方程式の初期時刻（計算エンジン用の式。空なら 0）と、前の保存データか（#131） */
@@ -922,6 +929,9 @@ export interface CoordGridRequest {
 export type CoordGridResponse =
   | { requestId: number; ok: true; positions: Float32Array; target: Float32Array }
   | { requestId: number; ok: false; error: string }
+
+/** 注目する点だけの頼み（PlotRequest の poiOnly）の返事。poi は [x, y, z, 種類, …]（無ければ空） */
+export type PoiResponse = { requestId: number; ok: true; poi: Float64Array; ms: number } | { requestId: number; ok: false; error: string }
 
 export type PlotResponse =
   | {

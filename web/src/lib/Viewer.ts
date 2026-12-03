@@ -124,13 +124,17 @@ interface StencilCap {
   quad: THREE.Mesh
 }
 
-/** 押した所にあった式の点。poi は注目する点の種類（0: 極大, 1: 極小, 2: 鞍点, 3: 零点, 4: 縦軸との交点, 5: そのほかの停留点） */
+/** 押した所にあった式の点。poi は注目する点の種類（番号と名前は poiText.ts の POI_KIND_NAMES。文書 15 の 2.6） */
 export interface PickResult {
   id: number
   point: [number, number, number]
   poi?: number
   /** 同じ点にある注目する点の種類（全部） */
   kinds?: number[]
+  /** 注目する点の、並び（1 点 4 個）の中の番号（乗った・押した様子に使う） */
+  index?: number
+  /** 押した所（clientX, clientY）。選んでいない行を押したとき、点が届いた後で近くの注目する点へ札を寄せる（D11） */
+  screen?: [number, number]
 }
 
 /** 1つの式の描画物 */
@@ -421,6 +425,7 @@ export class Viewer {
     this.setupMouse()
     this.setupWheel()
     this.setupPick()
+    this.setupHover()
     this.applyButtons()
     this.controls.enableDamping = true
     this.controls.dampingFactor = 0.1 // 指を離した後の慣性の回転を、少し早めに止める
@@ -713,18 +718,171 @@ export class Viewer {
   private pickFor: number | null = null
   /** 押した所の結果を受け取る（何も無い所なら null） */
   onPick: ((r: PickResult | null) => void) | null = null
+  /**
+   * マウスで注目する点に乗ったとき（文書 15 の D17。2D で、選んだ行の点の 12 px 以内）。札の文を返す（null なら札を出さない）。
+   * null の間（設定が切）は乗った様子を出さない
+   */
+  onPoiHover: ((r: PickResult) => string | null) | null = null
+  /** 乗った札（薄い。押すと確定する前の札） */
+  private hoverLabel: HTMLDivElement | null = null
+  /** 乗っている注目する点の番号と、その点 */
+  private hoverIndex: number | null = null
+  private hoverAt: THREE.Vector3 | null = null
 
   /** 押したときに探す、曲線の点の列と注目する点を覚える（applyPlot の後に呼ぶ。applyPlot は種類が変わると removePlot を呼ぶため） */
   private notePickData(id: number, mesh: MeshData) {
     if (mesh.curve && mesh.positions.length > 0) this.curvePts.set(id, mesh.positions)
     else this.curvePts.delete(id)
-    this.setPoi(id, mesh.poi)
+    // 2D の注目する点は、選んだ行だけを別の頼みで求めて setPoi で渡す（D11）。描き直しの結果では変えない
+    if (!this.flat) this.setPoi(id, mesh.poi)
   }
 
-  private setPoi(id: number, poi: Float64Array | undefined) {
+  /**
+   * 式の注目する点（[x, y, z, 種類, …]）を置き換える（無ければ消す）。2D では画面側が選んだ行だけを頼んで渡す（文書 15 の PI2）。
+   * 印を出している式なら点を置き直し、押した点の様子は同じ場所の点に付け直す（並びが変わることがあるため）
+   */
+  setPoi(id: number, poi: Float64Array | undefined) {
     if (poi && poi.length >= 4) this.poiData.set(id, poi)
     else this.poiData.delete(id)
-    if (this.pickFor === id) this.placePoiDots()
+    if (this.pickFor !== id) return
+    this.poiStates.clear()
+    this.clearHover()
+    const p = this.pickAt
+    if (p && poi) {
+      const tol = 1e-7 * (1 + Math.abs(p.x) + Math.abs(p.y))
+      for (let k = 0; k + 3 < poi.length; k += 4) {
+        if (Math.abs(poi[k] - p.x) <= tol && Math.abs(poi[k + 1] - p.y) <= tol && (this.flat || Math.abs(poi[k + 2] - p.z) <= tol)) {
+          this.poiStates.set(k / 4, 'pressed')
+          break
+        }
+      }
+    }
+    this.placePoiDots()
+  }
+
+  /** 全部の式の注目する点を消す（2D・3D を切り替えたとき。求め方が違うため） */
+  clearPoi() {
+    this.poiData.clear()
+    this.poiStates.clear()
+    this.clearHover()
+    this.placePoiDots()
+  }
+
+  /** 印を出している（選んだ）式（無ければ null） */
+  get pickedRow(): number | null {
+    return this.pickFor
+  }
+
+  /**
+   * 行を選ぶ（印と札は出さず、注目する点だけ。式の欄に入ったとき。D18）。null で選びを消す。
+   * もう選んでいる行なら何もしない（押した印と札はそのまま）
+   */
+  selectRow(id: number | null) {
+    if (id === this.pickFor) return
+    if (id === null) return this.showPick(null)
+    this.dropPickMarker()
+    this.pickAt = null
+    this.pickFor = id
+    this.poiStates.clear()
+    this.clearHover()
+    if (this.pickLabel) this.pickLabel.hidden = true
+    this.placePoiDots()
+  }
+
+  /** 選んだ行の注目する点のうち、画面の (clientX, clientY) から px 以内で一番近い点（無ければ null） */
+  poiAt(clientX: number, clientY: number, px: number): PickResult | null {
+    const id = this.pickFor
+    const poi = id === null ? undefined : this.poiData.get(id)
+    if (id === null || !poi || !mainPlotVisible(this.plots.get(id), this.styles.get(id))) return null
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    const sx = clientX - rect.left
+    const sy = clientY - rect.top
+    let best: { k: number; d: number } | null = null
+    for (let k = 0; k + 3 < poi.length; k += 4) {
+      const q = this.toScreen(new THREE.Vector3(poi[k], poi[k + 1], this.flat ? 0 : poi[k + 2]))
+      if (!q) continue
+      const d = Math.hypot(q.x - sx, q.y - sy)
+      if (d <= px && (!best || d < best.d)) best = { k, d }
+    }
+    return best ? this.poiResult(id, poi, best.k) : null
+  }
+
+  /** 注目する点の並びの k 番目（1 点 4 個の先頭の位置）の結果。同じ点にある種類をまとめる（原点が零点でも縦軸との交点でもある、など） */
+  private poiResult(id: number, poi: Float64Array, k: number): PickResult {
+    const [x, y, z] = [poi[k], poi[k + 1], poi[k + 2]]
+    const kinds: number[] = []
+    for (let j = 0; j + 3 < poi.length; j += 4) {
+      const same = Math.abs(poi[j] - x) + Math.abs(poi[j + 1] - y) + Math.abs(poi[j + 2] - z) <= 1e-9 * (1 + Math.abs(x) + Math.abs(y) + Math.abs(z))
+      if (same && !kinds.includes(poi[j + 3])) kinds.push(poi[j + 3])
+    }
+    return { id, point: [x, y, z], poi: poi[k + 3], kinds: kinds.sort((a, b) => a - b), index: k / 4 }
+  }
+
+  /** 乗った様子と薄い札を消す */
+  private clearHover() {
+    if (this.hoverIndex !== null && this.poiStates.get(this.hoverIndex) === 'hover') {
+      this.poiStates.delete(this.hoverIndex)
+      if (this.poiDots instanceof THREE.Points) setDotSize(this.poiDots, this.hoverIndex, DOT_PX.poi)
+      this.dirty = true
+    }
+    this.hoverIndex = null
+    this.hoverAt = null
+    if (this.hoverLabel) this.hoverLabel.hidden = true
+  }
+
+  /**
+   * マウスで乗ったとき（D17）: 2D で、ボタンを押さずに動かしたマウスが、選んだ行の注目する点の 12 px 以内なら、
+   * その点を 12 px にし、薄い札を出す（離れたら消える。押すと確定）。タッチ・ペン・動かしている間は何もしない。1 コマに 1 回まで
+   */
+  private setupHover() {
+    const el = this.renderer.domElement
+    let at: { x: number; y: number } | null = null
+    let queued = false
+    const run = () => {
+      queued = false
+      const p = at
+      const busy = this.interacting || this.wheelPending !== 0 || this.drawing
+      const r = p && this.flat && this.onPoiHover && !busy ? this.poiAt(p.x, p.y, 12) : null
+      if (!r) return this.clearHover()
+      if (r.index === this.hoverIndex) return
+      this.clearHover()
+      // 押した点の上では、押した札がもう出ているので、大きさも札も変えない
+      if (this.poiStates.get(r.index!) === 'pressed') return
+      const text = this.onPoiHover!(r)
+      this.hoverIndex = r.index!
+      this.poiStates.set(r.index!, 'hover')
+      if (this.poiDots instanceof THREE.Points) setDotSize(this.poiDots, r.index!, DOT_PX.active)
+      this.dirty = true
+      if (text === null) return
+      this.hoverAt = new THREE.Vector3(r.point[0], r.point[1], this.flat ? 0.001 : r.point[2])
+      const l = (this.hoverLabel ??= this.makeLabel(true))
+      l.textContent = text
+      l.style.borderLeft = `4px solid ${this.pickColorOf(r.id)}`
+      l.hidden = false
+      this.placeLabel(l, this.hoverAt)
+    }
+    el.addEventListener('pointermove', (e) => {
+      if (e.pointerType !== 'mouse' || e.buttons !== 0) {
+        at = null
+      } else at = { x: e.clientX, y: e.clientY }
+      if (!queued) {
+        queued = true
+        requestAnimationFrame(run)
+      }
+    })
+    el.addEventListener('pointerleave', () => {
+      at = null
+      this.clearHover()
+    })
+    el.addEventListener('pointerdown', () => {
+      at = null
+      this.clearHover()
+    })
+  }
+
+  /** 式の線の色（札の左の縁。式の styles に無ければ濃い灰色） */
+  private pickColorOf(id: number): string {
+    return this.styles.get(id)?.color ?? '#222222'
   }
 
   private setupPick() {
@@ -741,7 +899,8 @@ export class Viewer {
       down = null
       // 動かさずに短く押して離したときだけ（2 本指の操作・ドラッグは除く）
       if (!d || d.id !== e.pointerId || d.n > 1 || e.timeStamp - d.t > 450 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return
-      this.onPick?.(this.pickAtScreen(e.clientX, e.clientY))
+      const r = this.pickAtScreen(e.clientX, e.clientY)
+      this.onPick?.(r && { ...r, screen: [e.clientX, e.clientY] })
     }
     el.addEventListener('pointerup', up)
     el.addEventListener('pointercancel', () => {
@@ -774,20 +933,10 @@ export class Viewer {
         const q = this.toScreen(p)
         if (!q) continue
         const d = Math.hypot(q.x - sx, q.y - sy)
-        if (d <= near && (!best || d < best.d)) best = { r: { id, point: [poi[k], poi[k + 1], poi[k + 2]], poi: poi[k + 3] }, d }
+        if (d <= near && (!best || d < best.d)) best = { r: this.poiResult(id, poi, k), d }
       }
     }
-    if (best) {
-      // 同じ点にある注目する点の種類をまとめる（原点が零点でも縦軸との交点でもある、など）
-      const poi = this.poiData.get(best.r.id)!
-      const [x, y, z] = best.r.point
-      const kinds: number[] = []
-      for (let k = 0; k + 3 < poi.length; k += 4) {
-        const same = Math.abs(poi[k] - x) + Math.abs(poi[k + 1] - y) + Math.abs(poi[k + 2] - z) <= 1e-9 * (1 + Math.abs(x) + Math.abs(y) + Math.abs(z))
-        if (same && !kinds.includes(poi[k + 3])) kinds.push(poi[k + 3])
-      }
-      return { ...best.r, kinds: kinds.sort((a, b) => a - b) }
-    }
+    if (best) return best.r
     // 曲線（10 画素以内の、一番近い線分の上の点）
     for (const [id, pts] of this.curvePts) {
       const obj = this.plots.get(id)
@@ -842,11 +991,12 @@ export class Viewer {
   }
 
   /**
-   * 押した点の印と札を出す（point が null なら消す）。`id` の式の注目する点も、灰色の小さな球で出す。
-   * 札の中身は HTML ではなく文字（textContent）で入れる
+   * 押した点の印と札を出す（point が null なら消す）。`id` の式の注目する点も、灰色の小さな球（2D は平らな円）で出す。
+   * `poiIndex` は押した注目する点の番号（2D で 12 px にする。PI2）。札の中身は HTML ではなく文字（textContent）で入れる
    */
-  showPick(point: [number, number, number] | null, text = '', color = '#222222', id: number | null = null) {
+  showPick(point: [number, number, number] | null, text = '', color = '#222222', id: number | null = null, poiIndex: number | null = null) {
     this.dirty = true
+    this.clearHover()
     if (!point) {
       this.dropPickMarker()
       this.pickAt = null
@@ -860,37 +1010,42 @@ export class Viewer {
     // 曲面の上の点は、面と同じ色だと見えないので、濃い色にする
     const onSurface = id !== null && this.plots.get(id)?.kind === 'surface'
     this.pickColor = onSurface ? '#1b1b1f' : color
-    if (this.pickFor !== id) this.poiStates.clear()
+    this.poiStates.clear()
+    if (poiIndex !== null) this.poiStates.set(poiIndex, 'pressed')
     this.pickAt = p
     this.pickFor = id
     this.placePickMarker()
     this.placePoiDots()
-    if (!this.pickLabel) {
-      const l = document.createElement('div')
-      l.className = 'pick-label'
-      Object.assign(l.style, {
-        position: 'absolute',
-        left: '0',
-        top: '0',
-        pointerEvents: 'none',
-        padding: '4px 9px',
-        borderRadius: '6px',
-        font: '13px/1.4 var(--mono, monospace)',
-        whiteSpace: 'pre',
-        background: 'var(--panel, #fff)',
-        color: 'var(--text, #222)',
-        border: '1px solid var(--border-strong, #ccc)',
-        boxShadow: '0 2px 8px rgb(0 0 0 / 0.18)',
-        zIndex: '5',
-      })
-      this.container.style.position ||= 'relative'
-      this.container.appendChild(l)
-      this.pickLabel = l
-    }
-    this.pickLabel.textContent = text
-    this.pickLabel.style.borderLeft = `4px solid ${color}`
-    this.pickLabel.hidden = false
+    const l = (this.pickLabel ??= this.makeLabel(false))
+    l.textContent = text
+    l.style.borderLeft = `4px solid ${color}`
+    l.hidden = false
     this.placePickLabel()
+  }
+
+  /** 札の入れ物（faint なら、マウスで乗ったときの薄い札。D17） */
+  private makeLabel(faint: boolean): HTMLDivElement {
+    const l = document.createElement('div')
+    l.className = faint ? 'pick-label pick-label-hover' : 'pick-label'
+    Object.assign(l.style, {
+      position: 'absolute',
+      left: '0',
+      top: '0',
+      pointerEvents: 'none',
+      padding: '4px 9px',
+      borderRadius: '6px',
+      font: '13px/1.4 var(--mono, monospace)',
+      whiteSpace: 'pre',
+      background: 'var(--panel, #fff)',
+      color: 'var(--text, #222)',
+      border: '1px solid var(--border-strong, #ccc)',
+      boxShadow: '0 2px 8px rgb(0 0 0 / 0.18)',
+      zIndex: faint ? '4' : '5',
+      opacity: faint ? '0.72' : '1',
+    })
+    this.container.style.position ||= 'relative'
+    this.container.appendChild(l)
+    return l
   }
 
   /** 押した点の印を捨てる */
@@ -990,11 +1145,16 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** 札を、押した点の右上に置く（視点が動いたら付いていく） */
+  /** 札を、押した点の右上に置く（視点が動いたら付いていく）。乗った札も同じ */
   private placePickLabel() {
-    const l = this.pickLabel
-    if (!l || l.hidden || !this.pickAt) return
-    const q = this.toScreen(this.pickAt)
+    if (this.pickLabel && this.pickAt) this.placeLabel(this.pickLabel, this.pickAt)
+    if (this.hoverLabel && this.hoverAt) this.placeLabel(this.hoverLabel, this.hoverAt)
+  }
+
+  /** 札 l を、点 at の右上に置く（右上に置けなければ左・下にずらす。画面の外なら隠す） */
+  private placeLabel(l: HTMLDivElement, at: THREE.Vector3) {
+    if (l.hidden) return
+    const q = this.toScreen(at)
     if (!q || q.x < 0 || q.y < 0 || q.x > this.viewW || q.y > this.viewH) {
       l.style.visibility = 'hidden'
       return

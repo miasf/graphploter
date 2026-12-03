@@ -1,0 +1,73 @@
+// 注目する点の札の文と、「グラフを押したら値を出す」の設定の読み替え（文書 15 の PI2）のテスト
+import { PICK_KEY_2D, PICK_KEY_3D, PICK_KEY_OLD, POI_KIND_NAMES, loadPickSetting, orderKinds, pickNum, poiKindName, poiLabel, readPickSetting } from './poiText.ts'
+
+function check(actual: unknown, expected: unknown) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) {
+    throw new Error(`${JSON.stringify(actual)} → expected ${JSON.stringify(expected)}`)
+  }
+}
+
+const xy = { h: 'x', v: 'y' }
+
+// 種類の名前（2.6 の表。0〜17 の全部）
+check(POI_KIND_NAMES.length, 18)
+check(
+  POI_KIND_NAMES.map((_, k) => poiKindName(k, { h: 'x', v: 'y', r: 'r' })),
+  ['極大', '極小', '鞍点', '零点', 'y 切片', '停留点', 'x 切片', 'x の極大', 'x の極小', 'y の極大', 'y の極小', 'r の極大', 'r の極小', '交点', '端点', '角', '自分と交わる点', '孤立した点'],
+)
+// 3D・ほかの座標の名前（表示中の名前に置き換える）
+check(poiKindName(4, { h: 'x', v: 'z' }), 'z 切片')
+check(poiKindName(11, { h: 'x', v: 'y' }), 'r の極大')
+check(poiKindName(99, xy), '')
+
+// 並び: 場所の種類（角・端点・交点・自分と交わる点・孤立した点）が先、残りは番号の順
+check(orderKinds([4, 3, 1]), [1, 3, 4])
+check(orderKinds([6, 13, 14, 15, 1, 13]), [15, 14, 13, 1, 6])
+
+// 完了の条件: y=x^2 の原点、○ の端点
+check(poiLabel([1, 3, 4], true, '(0, 0)', [], xy), '極小・零点・y 切片\n(0, 0)')
+check(poiLabel([14], false, '(0, 0)', [], xy), '端点（含まない）\n(0, 0)')
+// 種類が無い（曲線の上の点）・注意の行（z = f(x, y) の 2D は z の値。D23）
+check(poiLabel([], true, '(1, 1, 0)', [], xy), '(1, 1, 0)')
+check(poiLabel([1], true, '(0, 0)', ['z = −1'], xy), '極小\n(0, 0)\nz = −1')
+
+// 数の桁
+check(pickNum(0, 20), '0')
+check(pickNum(1e-12, 20), '0')
+check(pickNum(-1, 20), '−1')
+check(pickNum(Math.sqrt(3), 20), '1.73205')
+// 0 にする幅は表示の幅に比例（幅 1e4 なら 1e-6 は 0）
+check(pickNum(1e-6, 1e4), '0')
+check(pickNum(1e-6, 10), '0.000001')
+
+// 古い設定の読み替え（D19）
+const table: [Record<string, string>, { pick2d: boolean; pick3d: boolean }, Record<string, string>][] = [
+  // 何も無い（初めて開いたブラウザ）→ 2D 入・3D 切。何も書かない
+  [{}, { pick2d: true, pick3d: false }, {}],
+  // 古いキー '1' → 入・入
+  [{ [PICK_KEY_OLD]: '1' }, { pick2d: true, pick3d: true }, { [PICK_KEY_2D]: '1', [PICK_KEY_3D]: '1' }],
+  // 古いキー '0' → 2D は入・3D は切
+  [{ [PICK_KEY_OLD]: '0' }, { pick2d: true, pick3d: false }, { [PICK_KEY_2D]: '1', [PICK_KEY_3D]: '0' }],
+  // 新しいキーがあればそれ（2D を切った人は切のまま）
+  [{ [PICK_KEY_2D]: '0', [PICK_KEY_3D]: '1' }, { pick2d: false, pick3d: true }, { [PICK_KEY_2D]: '0', [PICK_KEY_3D]: '1' }],
+  // 新しいキーと古いキーの両方（古いキーは消す）
+  [{ [PICK_KEY_2D]: '1', [PICK_KEY_OLD]: '0' }, { pick2d: true, pick3d: false }, { [PICK_KEY_2D]: '1', [PICK_KEY_3D]: '0' }],
+]
+for (const [before, want, after] of table) {
+  const m = new Map(Object.entries(before))
+  const store = {
+    getItem: (k: string) => m.get(k) ?? null,
+    setItem: (k: string, v: string) => void m.set(k, v),
+    removeItem: (k: string) => void m.delete(k),
+  }
+  check(loadPickSetting(store), want)
+  // 読んだ後は古いキーが消え、新しい 2 つのキーだけ
+  check(Object.fromEntries([...m].sort()), Object.fromEntries(Object.entries(after).sort()))
+  // 2 回目に読んでも同じ
+  check(loadPickSetting(store), want)
+}
+// 読むだけ（書けない環境）でも、値は同じ
+check(readPickSetting(() => null), { pick2d: true, pick3d: false, migrate: false })
+check(readPickSetting((k) => (k === PICK_KEY_OLD ? '0' : null)), { pick2d: true, pick3d: false, migrate: true })
+
+console.log('poiText.test.ts: ok')
