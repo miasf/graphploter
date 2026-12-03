@@ -14,6 +14,7 @@
 pub mod adaptive;
 pub mod apollonius;
 pub mod basin;
+pub mod boundary;
 pub mod coords;
 pub mod accurate;
 pub mod critical;

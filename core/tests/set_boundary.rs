@@ -2,6 +2,9 @@
 //! 今通る行は普通のテスト。通らない行は `#[ignore = "BD2"]` のように、通すステップの名前を付ける。
 //! 通らない行の一覧: `cargo test --release --test set_boundary -- --ignored`
 
+use graph_core::boundary::{Cand, EdgeKind, Node, Place, SetScene, Triple};
+use graph_core::eval::Params;
+use graph_core::mesh::Domain;
 use graph_core::{definitions, plot, MeshResult};
 use std::f64::consts::PI;
 
@@ -163,19 +166,18 @@ fn length_of_polylines_is_summed() {
 
 // ---------------------------------------------------------------- 2. 点ごとの型の表
 
-/// 点の型の表: (集合の式, 点, 期待する (V(p−δn), V(p), V(p+δn)) の文字列)。
-/// `SetScene`（BD1）がまだ無いので、データだけ置く。呼ぶテスト関数は BD1 で足す。
-/// 法線は、点から候補の線への最短の向き（外向き）とする
-const TABLE_TYPES: &[(&str, [f64; 2], &str)] = &[
-    ("x^2+y^2<=1", [1.0, 0.0], "(1,1,0)"),
-    ("x^2+y^2<1", [1.0, 0.0], "(1,0,0)"),
-    ("y^2>=0", [1.0, 0.0], "(1,1,1)"),
-    ("(x^2+y^2-1)^2<=0", [1.0, 0.0], "(0,1,0)"),
-    ("x≠0", [0.0, 1.0], "(1,0,1)"),
+/// 点の型の表: (集合の式, 点, 法線, 期待する (V(p−δn), V(p), V(p+δn)) の文字列)。
+/// 法線は、候補の線に垂直な単位ベクトル（円は外向き）。候補は、点の上で 0 になる原子（全部の原子で同じ型になること）
+const TABLE_TYPES: &[(&str, [f64; 2], [f64; 2], &str)] = &[
+    ("x^2+y^2<=1", [1.0, 0.0], [1.0, 0.0], "(1,1,0)"),
+    ("x^2+y^2<1", [1.0, 0.0], [1.0, 0.0], "(1,0,0)"),
+    ("y^2>=0", [1.0, 0.0], [0.0, 1.0], "(1,1,1)"),
+    ("(x^2+y^2-1)^2<=0", [1.0, 0.0], [1.0, 0.0], "(0,1,0)"),
+    ("x≠0", [0.0, 1.0], [1.0, 0.0], "(1,0,1)"),
 ];
 
 /// 2.2 の演算の表: (名前, 入力, 演算, 期待)。演算は closure・interior・boundary・exterior
-const TABLE_OPS: &[(&str, &str, &str, &str)] = &[
+const TABLE_OPS:&[(&str, &str, &str, &str)] = &[
     ("閉じた円板の円", "(1,1,0)", "boundary", "(0,1,0)"),
     ("円の境界の境界", "(0,1,0)", "boundary", "(0,1,0)"),
     ("円の境界の内部", "(0,1,0)", "interior", "(0,0,0)"),
@@ -207,7 +209,7 @@ fn apply(op: &str, [a, b, c]: [bool; 3]) -> [bool; 3] {
 
 #[test]
 fn type_tables_are_consistent() {
-    for (_, _, t) in TABLE_TYPES {
+    for (_, _, _, t) in TABLE_TYPES {
         triple(t);
     }
     for (name, input, op, want) in TABLE_OPS {
@@ -220,6 +222,299 @@ fn type_tables_are_consistent() {
         assert_eq!(apply("boundary", b), b);
         assert_eq!(apply("interior", b), [false; 3]);
     }
+}
+
+// ---- BD1: 所属の式と点の型（`graph_core::boundary` を直接呼ぶ）
+
+/// 2.4 の δ（表示範囲 ±3 の対角線の 10⁻⁴ 倍）
+const DELTA: f64 = 1e-4 * 6.0 * std::f64::consts::SQRT_2;
+
+fn view() -> Domain {
+    Domain { lo: [-3.0; 3], hi: [3.0; 3] }
+}
+
+fn scene_in(src: &str, coords: &[&str]) -> SetScene {
+    let f = graph_core::parser::parse_formula(src, &[]).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let coords: Vec<String> = coords.iter().map(|c| c.to_string()).collect();
+    let mut s = SetScene::from_formula(&f, &coords, &Params::new(), &|_| None).unwrap_or_else(|e| panic!("{src}: {e}"));
+    s.set_view(&view());
+    s
+}
+
+/// 2D の集合（座標 x, y）
+fn scene(src: &str) -> SetScene {
+    scene_in(src, &["x", "y"])
+}
+
+fn bits(t: Triple) -> [bool; 3] {
+    [t.minus, t.on, t.plus]
+}
+
+/// 根を入れ替えた集合（`∂V` などの記法は BD3 なので、木を直接作る）
+fn with_root(s: &SetScene, f: impl Fn(Box<Node>) -> Node) -> SetScene {
+    let mut t = s.clone();
+    t.root = f(Box::new(s.root.clone()));
+    t
+}
+
+/// 候補の上の点ごとの型。候補は点の上で 0 になる原子で、0 になる原子が複数あれば、どれを候補にしても同じ型になること
+fn types_on(s: &SetScene, pts: &[([f64; 3], [f64; 3])]) -> Vec<Triple> {
+    pts.iter()
+        .map(|&(p, n)| {
+            let zero = s.atoms_zero_at(p);
+            assert!(!zero.is_empty(), "{p:?} で 0 になる原子が無い");
+            let ts: Vec<Triple> = zero.iter().map(|&k| s.triples(Cand::Zero(k), &[p], &[n], DELTA)[0]).collect();
+            assert!(ts.iter().all(|t| *t == ts[0]), "{p:?}: 候補の原子で型が違う {ts:?}");
+            ts[0]
+        })
+        .collect()
+}
+
+/// 円 r の上の 64 点（法線は外向き）
+fn circle(r: f64) -> Vec<([f64; 3], [f64; 3])> {
+    (0..64)
+        .map(|i| {
+            let t = std::f64::consts::TAU * (i as f64 + 0.5) / 64.0;
+            ([r * t.cos(), r * t.sin(), 0.0], [t.cos(), t.sin(), 0.0])
+        })
+        .collect()
+}
+
+#[test]
+fn point_types_table() {
+    for (src, p, n, want) in TABLE_TYPES {
+        let s = scene(src);
+        let t = types_on(&s, &[([p[0], p[1], 0.0], [n[0], n[1], 0.0])])[0];
+        assert_eq!(bits(t), triple(want), "{src} の {p:?}: {t}");
+    }
+}
+
+#[test]
+fn triple_operations_table() {
+    let of = |b: [bool; 3]| Triple { minus: b[0], on: b[1], plus: b[2] };
+    for (name, input, op, want) in TABLE_OPS {
+        let t = of(triple(input));
+        let got = match *op {
+            "closure" => t.closure(),
+            "interior" => t.interior(),
+            "boundary" => t.boundary(),
+            "exterior" => t.exterior(),
+            _ => panic!("{op}"),
+        };
+        assert_eq!(bits(got), triple(want), "{name}");
+    }
+    // 8 通り全部で、参照実装と同じ。型の名前も 2.2 の表のとおり
+    for b in 0..8u8 {
+        let x = [b & 1 != 0, b & 2 != 0, b & 4 != 0];
+        let t = of(x);
+        for op in ["closure", "interior", "boundary", "exterior"] {
+            let got = match op {
+                "closure" => t.closure(),
+                "interior" => t.interior(),
+                "boundary" => t.boundary(),
+                _ => t.exterior(),
+            };
+            assert_eq!(bits(got), apply(op, x), "{op} {t}");
+        }
+        let want = match x {
+            [a, true, c] if a != c => EdgeKind::Closed,
+            [a, false, c] if a != c => EdgeKind::Open,
+            [true, false, true] => EdgeKind::Crack,
+            [false, true, false] => EdgeKind::Thin,
+            _ => EdgeKind::None,
+        };
+        assert_eq!(t.kind(), want, "{t}");
+    }
+}
+
+/// 2.2 の確かめ: ∂∂V = ∂V・(∂V)° = ∅・V̄ ∖ V° = ∂V が、候補の上の 64 点ずつで成り立つ。木の評価が参照実装と同じ
+fn check_operations(src: &str, pts: &[([f64; 3], [f64; 3])]) -> Vec<Triple> {
+    let v = scene(src);
+    let types = |s: &SetScene| types_on(s, pts);
+    let base = types(&v);
+    let b = types(&with_root(&v, Node::Boundary));
+    let bb = types(&with_root(&v, |n| Node::Boundary(Box::new(Node::Boundary(n)))));
+    let ib = types(&with_root(&v, |n| Node::Interior(Box::new(Node::Boundary(n)))));
+    let diff = types(&with_root(&v, |n| Node::And(vec![Node::Closure(n.clone()), Node::Not(Box::new(Node::Interior(n)))])));
+    for (k, t) in base.iter().enumerate() {
+        let x = bits(*t);
+        assert_eq!(bits(b[k]), apply("boundary", x), "{src} の {:?}: ∂V", pts[k].0);
+        assert_eq!(bb[k], b[k], "{src} の {:?}: ∂∂V = ∂V", pts[k].0);
+        assert_eq!(bits(ib[k]), [false; 3], "{src} の {:?}: (∂V)° = ∅", pts[k].0);
+        assert_eq!(diff[k], b[k], "{src} の {:?}: V̄ ∖ V° = ∂V", pts[k].0);
+    }
+    base
+}
+
+#[test]
+fn operations_on_candidates() {
+    // 閉じた円板: 円の上は (1,1,0)
+    let disk = check_operations("x^2+y^2<=1", &circle(1.0));
+    assert!(disk.iter().all(|t| bits(*t) == [true, true, false]), "{disk:?}");
+    // 円環: 内の円は (0,1,1)、外の円は (1,1,0)
+    let inner = check_operations("1<=x^2+y^2<=4", &circle(1.0));
+    assert!(inner.iter().all(|t| bits(*t) == [false, true, true]), "{inner:?}");
+    let outer = check_operations("1<=x^2+y^2<=4", &circle(2.0));
+    assert!(outer.iter().all(|t| bits(*t) == [true, true, false]), "{outer:?}");
+    // 線分付きの円板: 線分の上は薄い部分 (0,1,0)。V° の閉包で消え、円の上は残る
+    let src = "x^2+y^2<=1∨(y=0∧1<=x∧x<=2)";
+    let segment: Vec<_> = (0..64).map(|i| ([1.0 + (i as f64 + 0.5) / 64.0, 0.0, 0.0], [0.0, 1.0, 0.0])).collect();
+    let on_segment = check_operations(src, &segment);
+    assert!(on_segment.iter().all(|t| t.kind() == EdgeKind::Thin), "{on_segment:?}");
+    let on_circle = check_operations(src, &circle(1.0));
+    assert!(on_circle.iter().all(|t| bits(*t) == [true, true, false]), "{on_circle:?}");
+    let v = scene(src);
+    let ci = with_root(&v, |n| Node::Closure(Box::new(Node::Interior(n))));
+    assert!(types_on(&ci, &segment).iter().all(|t| bits(*t) == [false; 3]), "V° の閉包に線分が残る");
+    assert!(types_on(&ci, &circle(1.0)).iter().all(|t| bits(*t) == [true, true, false]), "V° の閉包の円");
+}
+
+/// 同じ線を共有する原子: 点の上では、候補でない原子も「ちょうど 0」
+#[test]
+fn shared_lines() {
+    let line = |x: f64| -> Vec<_> { (0..32).map(|i| ([x, -3.0 + 6.0 * (i as f64 + 0.5) / 32.0, 0.0], [1.0, 0.0, 0.0])).collect() };
+    let s = scene("abs(x)<=2∧x<=2");
+    assert_eq!(s.atoms.len(), 2);
+    for t in types_on(&s, &line(2.0)) {
+        assert_eq!(bits(t), [true, true, false], "abs(x)<=2∧x<=2 の x = 2: {t}");
+    }
+    // x ≥ 0 は x ≤ 0 と同じ原子の、向きが逆の条件
+    let s = scene("x<=0∨x>=0");
+    assert_eq!(s.atoms.len(), 1);
+    for t in types_on(&s, &line(0.0)) {
+        assert_eq!(bits(t), [true, true, true], "x<=0∨x>=0 の x = 0: {t}");
+    }
+}
+
+/// 薄い輪（厚さ 10⁻⁴）は、δ を縮めて調べ直すので「内部の無い線」にならない
+#[test]
+fn thin_ring_is_not_a_thin_part() {
+    let s = scene("1<=x^2+y^2<=1.0001");
+    for t in types_on(&s, &circle(1.0)) {
+        assert_eq!(bits(t), [false, true, true], "内の円: {t}");
+    }
+    for t in types_on(&s, &circle(1.0001f64.sqrt())) {
+        assert_eq!(bits(t), [true, true, false], "外の円: {t}");
+    }
+    // 補集合（薄い切れ目）も、調べ直して含まない縁になる
+    let s = scene("x^2+y^2<1∨x^2+y^2>1.0001");
+    for t in types_on(&s, &circle(1.0)) {
+        assert_eq!(bits(t), [true, false, false], "補集合の内の円: {t}");
+    }
+}
+
+/// 定義されない点（極・定義域の縁）。候補は原子の零点ではないので、点の上も原子の値をそのまま使う
+#[test]
+fn undefined_points() {
+    let s = scene("y<=1/x");
+    let t = s.triples(Cand::Jump(0), &[[0.0, 1.0, 0.0]], &[[1.0, 0.0, 0.0]], DELTA)[0];
+    assert_eq!(bits(t), [false, false, true], "y<=1/x の (0,1): {t}");
+    let s = scene("y<=sqrt(x)");
+    let t = s.triples(Cand::Jump(0), &[[0.0, -1.0, 0.0]], &[[1.0, 0.0, 0.0]], DELTA)[0];
+    assert_eq!(bits(t), [false, true, true], "y<=sqrt(x) の (0,-1): {t}");
+}
+
+/// 原子 8 個・点 4,096 個の型が 2 ms 以内（リリースのビルド。7 回の最小）
+#[test]
+fn triples_are_fast() {
+    let s = scene("x^2+y^2<=4∧x<=1.9∧-1.9<=x∧y<=1.9∧-1.9<=y∧x+y<=2.7∧y-x<=2.7∧x^2-y^2<=3");
+    assert_eq!(s.atoms.len(), 8);
+    let n = 4096;
+    let (pts, normals): (Vec<[f64; 3]>, Vec<[f64; 3]>) = (0..n)
+        .map(|i| {
+            let t = std::f64::consts::TAU * (i as f64 + 0.5) / n as f64;
+            ([2.0 * t.cos(), 2.0 * t.sin(), 0.0], [t.cos(), t.sin(), 0.0])
+        })
+        .unzip();
+    let mut best = f64::INFINITY;
+    for _ in 0..7 {
+        let start = std::time::Instant::now();
+        let ts = s.triples(Cand::Zero(0), &pts, &normals, DELTA);
+        best = best.min(start.elapsed().as_secs_f64() * 1e3);
+        assert_eq!(ts.len(), n);
+    }
+    assert!(best < 2.0, "{best:.2} ms");
+}
+
+/// 塗る所の式（∂ → 空、閉包・内部 → 中身、外部 → 補集合）は、候補の上に無い点で `member` と同じ
+#[test]
+fn fill_clauses_match_member() {
+    let pts: Vec<[f64; 3]> = (0..41 * 41).map(|k| [-3.0 + 0.15 * (k % 41) as f64 + 0.013, -3.0 + 0.15 * (k / 41) as f64 + 0.007, 0.0]).collect();
+    for src in ["x^2+y^2<=1", "1<x^2+y^2<=4", "x^2+y^2<=1∨(y=0∧1<=x∧x<=2)", "x≠0∧y<x", "abs(x)<=2∧x<=2"] {
+        let v = scene(src);
+        let roots: Vec<(&str, SetScene)> = vec![
+            ("V", v.clone()),
+            ("∂V", with_root(&v, Node::Boundary)),
+            ("V̄", with_root(&v, Node::Closure)),
+            ("V°", with_root(&v, Node::Interior)),
+            ("ext V", with_root(&v, Node::Exterior)),
+            ("Vᶜ", with_root(&v, Node::Not)),
+            ("V̄ ∖ V°", with_root(&v, |n| Node::And(vec![Node::Closure(n.clone()), Node::Not(Box::new(Node::Interior(n)))]))),
+            ("V ∪ ext V", with_root(&v, |n| Node::Or(vec![(*n).clone(), Node::Exterior(n)]))),
+        ];
+        for (name, s) in roots {
+            let mut fill = s.clone();
+            fill.root = Node::Dnf(s.fill_clauses().unwrap_or_else(|e| panic!("{src} の {name}: {e}")));
+            assert_eq!(s.member(&pts), fill.member(&pts), "{src} の {name}");
+        }
+    }
+}
+
+/// 内点・境界点・外点（2.3。特別な点は中心とまわり 16 方向）
+#[test]
+fn places_of_points() {
+    let place = |src: &str, p: [f64; 2]| scene(src).place([p[0], p[1], 0.0], DELTA);
+    // 原点を除いた円板: 原点は境界点で、V に入らない（白丸）
+    let s = scene("0<x^2+y^2<=1");
+    let o = s.point_type([0.0; 3], &s.atoms_zero_at([0.0; 3]), &[], DELTA);
+    assert!(!o.center && o.ring.iter().all(|&b| b), "{o:?}");
+    assert_eq!(o.place(), Place::Boundary);
+    assert_eq!(place("0<x^2+y^2<=1", [0.0, 0.0]), Place::Boundary);
+    assert_eq!(place("0<x^2+y^2<=1", [0.5, 0.0]), Place::Interior);
+    assert_eq!(place("0<x^2+y^2<=1", [1.0, 0.0]), Place::Boundary);
+    assert_eq!(place("0<x^2+y^2<=1", [2.0, 0.0]), Place::Exterior);
+    // 角を除いた正方形
+    let sq = "0<=x∧x<=1∧0<=y∧y<=1∧x^2+y^2≠0";
+    assert_eq!(place(sq, [0.0, 0.0]), Place::Boundary);
+    assert_eq!(place(sq, [0.5, 0.5]), Place::Interior);
+    assert_eq!(place(sq, [1.0, 1.0]), Place::Boundary);
+    assert_eq!(place(sq, [0.5, 0.0]), Place::Boundary);
+    // 境界でない零点・切れ目・薄い部分
+    assert_eq!(place("y^2>=0", [1.0, 0.0]), Place::Interior);
+    assert_eq!(place("x<=0∨x>=0", [0.0, 1.0]), Place::Interior);
+    assert_eq!(place("x≠0", [0.0, 1.0]), Place::Boundary);
+    assert_eq!(place("(x^2+y^2-1)^2<=0", [1.0, 0.0]), Place::Boundary);
+    assert_eq!(place("(x^2+y^2-1)^2<=0", [0.5, 0.0]), Place::Exterior);
+    // 線の型から: (1,1,1) は内点、(0,0,0) は外点、ほかは境界点
+    assert_eq!(Triple { minus: true, on: true, plus: true }.place(), Place::Interior);
+    assert_eq!(Triple { minus: false, on: false, plus: false }.place(), Place::Exterior);
+    assert_eq!(Triple { minus: true, on: false, plus: true }.place(), Place::Boundary);
+    // 入れ子: ∂V の上の点は ∂V の境界点、V° の閉包は線分を含まない
+    let v = scene("x^2+y^2<=1∨(y=0∧1<=x∧x<=2)");
+    assert_eq!(with_root(&v, Node::Boundary).place([1.5, 0.0, 0.0], DELTA), Place::Boundary);
+    assert_eq!(with_root(&v, |n| Node::Closure(Box::new(Node::Interior(n)))).place([1.5, 0.0, 0.0], DELTA), Place::Exterior);
+    assert_eq!(with_root(&v, Node::Interior).place([0.0, 0.0, 0.0], DELTA), Place::Interior);
+}
+
+/// 等式のある集合は、その面の中で考える（2.6。BD1 では形だけ）
+#[test]
+fn relative_edges_of_surfaces() {
+    let xyz = ["x", "y", "z"];
+    // 平らな円板: 縁の円の上は (1,1,0)。法線が面から外れていても、面に沿わせる
+    let s = scene_in("z=0∧x^2+y^2<=1", &xyz);
+    assert_eq!(s.relative.len(), 1);
+    let n = [1.0 / 1.25f64.sqrt(), 0.0, 0.5 / 1.25f64.sqrt()];
+    let t = types_on(&s, &[([1.0, 0.0, 0.0], n), ([0.6, 0.8, 0.0], [0.6, 0.8, 0.0])]);
+    assert!(t.iter().all(|t| bits(*t) == [true, true, false]), "{t:?}");
+    assert_eq!(s.place([0.0, 0.0, 0.0], DELTA), Place::Interior);
+    assert_eq!(s.place([1.0, 0.0, 0.0], DELTA), Place::Boundary);
+    // 半球面: 赤道の上は (0,1,1)（ずらした点を球面の上へ寄せる）。北極は面の中の内点
+    let s = scene_in("x^2+y^2+z^2=1∧z>=0", &xyz);
+    assert_eq!(s.relative.len(), 1);
+    let t = types_on(&s, &[([1.0, 0.0, 0.0], [0.0, 0.0, 1.0]), ([0.0, -1.0, 0.0], [0.0, 0.0, 1.0])]);
+    assert!(t.iter().all(|t| bits(*t) == [false, true, true]), "{t:?}");
+    assert_eq!(s.place([0.0, 0.0, 1.0], DELTA), Place::Interior);
+    assert_eq!(s.place([0.0, 1.0, 0.0], DELTA), Place::Boundary);
 }
 
 // ---------------------------------------------------------------- 3. 3D の表

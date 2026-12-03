@@ -1,0 +1,773 @@
+//! 集合の境界（文書 11 `docs/plan-set-boundary.md`）の土台。BD1: 所属の式と点の型。
+//!
+//! 集合 V を、原子（1 本の式 g。左辺 − 右辺）と、原子についての条件（g < 0・g ≤ 0・g = 0・g ≠ 0）の
+//! 「かつ」「または」のまま持つ（[`SetScene`]。1 本の不等式にまとめた式は塗りにだけ使う）。
+//! 候補の線（面）の上の点 p（法線 n）で、すぐ隣の両側と点の上の 3 つの所属
+//! $t(p) = (V(p - \delta n), V(p), V(p + \delta n))$ を調べ（[`Triple`]）、線の種類（[`EdgeKind`]）・
+//! 境界・閉包・内部・外部（2.2 の表）・内点か境界点か外点か（[`Place`]）を、全部この 3 つ組の上の計算で決める。
+//!
+//! 決まり（2.2・2.4）:
+//! - 原子の値が定義されない点（NaN・無限大・虚数）では、その原子の条件は全部「成り立たない」
+//! - 側の点（p ± δn）は、どの候補の上にも無い点として、原子の符号をふつうに計算する
+//! - 点の上は、候補を作った原子を計算せずに「ちょうど 0」とし、ほかの原子は、値が許し ε（その原子の、表示範囲での
+//!   |g| の最大の 10⁻⁶ 倍。`lib.rs` の `strict_margin` と同じ）より 0 に近ければ「ちょうど 0」とする。
+//!   「ちょうど 0」は、値を 0 に置き換えるのと同じ（< は偽、≤・= は真、≠ は偽）
+//! - 型が「薄い部分」(0,1,0) か「切れ目」(1,0,1) になったら、δ を 1/100 にして 2 回まで調べ直す（δ より薄い領域を飛び越えない）
+
+use crate::eval::{Params, Program};
+use crate::logic::{SetLookup, MAX_CLAUSES};
+use crate::mesh::Domain;
+use crate::parser::{BinOp, Expr, Formula};
+
+/// 原子の条件の関係（`logic::Op` と同じ。`>`・`≥` は [`Lit::flip`] で向きを持つ）
+pub type Rel = crate::logic::Op;
+
+/// 許し ε の倍率（表示範囲での |g| の最大に掛ける）
+const TOLERANCE: f64 = 1e-6;
+/// 型が「薄い部分」「切れ目」のときに δ を縮める倍率と回数（2.4）
+const SHRINK: f64 = 1e-2;
+const RETRIES: usize = 2;
+/// 特別な点のまわりを調べる方向の数（2.3）
+pub const RING: usize = 16;
+
+/// 原子 g（左辺 − 右辺）。変数は表示中の座標
+#[derive(Debug, Clone)]
+pub struct Atom {
+    pub g: Program,
+    /// 式（`from_formula` で作ったとき。`from_cuts` では無い）
+    pub expr: Option<Expr>,
+}
+
+/// 原子についての条件 s·g ⋚ 0（s は `flip` なら −1）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Lit {
+    pub atom: usize,
+    pub rel: Rel,
+    pub flip: bool,
+}
+
+impl Lit {
+    /// 否定（¬(s g < 0) は (−s) g ≤ 0、¬(s g ≤ 0) は (−s) g < 0、= ↔ ≠）。
+    /// 原子が定義されない点では、否定も「成り立たない」（`logic::clauses` の否定と同じ）
+    pub fn negate(self) -> Lit {
+        match self.rel {
+            Rel::Lt => Lit { rel: Rel::Le, flip: !self.flip, ..self },
+            Rel::Le => Lit { rel: Rel::Lt, flip: !self.flip, ..self },
+            Rel::Eq => Lit { rel: Rel::Ne, ..self },
+            Rel::Ne => Lit { rel: Rel::Eq, ..self },
+        }
+    }
+
+    /// 原子の値 v での真偽（v が有限でなければ偽。v = 0 は「ちょうど 0」）
+    #[inline]
+    fn holds(self, v: f64) -> bool {
+        if !v.is_finite() {
+            return false;
+        }
+        let v = if self.flip { -v } else { v };
+        match self.rel {
+            Rel::Lt => v < 0.0,
+            Rel::Le => v <= 0.0,
+            Rel::Eq => v == 0.0,
+            Rel::Ne => v != 0.0,
+        }
+    }
+}
+
+/// 所属の式の木。入れ子の演算は、3 つ組の上の計算（2.2）
+#[derive(Debug, Clone)]
+pub enum Node {
+    /// 「かつ」のかたまりの「または」（`logic::clauses` の結果。空の並びは偽、空のかたまりは真）
+    Dnf(Vec<Vec<Lit>>),
+    Not(Box<Node>),
+    And(Vec<Node>),
+    Or(Vec<Node>),
+    Closure(Box<Node>),
+    Interior(Box<Node>),
+    Boundary(Box<Node>),
+    Exterior(Box<Node>),
+}
+
+/// 集合（所属の式）
+#[derive(Debug, Clone)]
+pub struct SetScene {
+    /// 座標の数（1〜3）
+    pub dims: usize,
+    /// 原子。同じ式・符号だけ違う式は 1 つにまとめる（条件の向きは [`Lit::flip`]）
+    pub atoms: Vec<Atom>,
+    pub root: Node,
+    /// 全部のかたまりに共通の等式の原子（2.6 の相対位相。無ければ空）
+    pub relative: Vec<usize>,
+    /// 原子ごとの許し ε（[`SetScene::set_view`] で決める。決める前は 0）
+    pub eps: Vec<f64>,
+    /// 表示範囲の対角線の長さ（勾配の差分の幅に使う。決める前は 1）
+    pub size: f64,
+}
+
+/// 3 つの所属 (V(p − δn), V(p), V(p + δn))
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Triple {
+    pub minus: bool,
+    pub on: bool,
+    pub plus: bool,
+}
+
+/// 線（面）の種類（2.2 の表）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EdgeKind {
+    /// 境界でない（(1,1,1)・(0,0,0)）
+    None,
+    /// 含む縁（両側が違い、点の上が V）。実線
+    Closed,
+    /// 含まない縁（両側が違い、点の上が V でない）。破線
+    Open,
+    /// 切れ目 (1,0,1)。V から抜かれた線
+    Crack,
+    /// 薄い部分 (0,1,0)。内部の無い線
+    Thin,
+}
+
+/// 候補の線（面）がどこから来たか（2.2 の ①〜③）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Cand {
+    /// 原子 k の零点（①）。点の上では原子 k を計算せずに「ちょうど 0」とする
+    Zero(usize),
+    /// 原子 k が 0 を通らずに符号を変える所（② 極・段差）か、定義域の縁（③）。点の上も原子 k の値をそのまま使う
+    /// （1/x の x = 0 は定義されないので偽、√x の x = 0 は √0 = 0）。点は飛ぶ所のちょうど上にあること
+    Jump(usize),
+}
+
+/// 特別な点（孤立した零点・候補の交点・候補の端）の型（2.3）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PointType {
+    /// 中心の所属（その点で 0 になる原子は全部「ちょうど 0」として）
+    pub center: bool,
+    /// まわり 16 方向（半径 δ）の所属
+    pub ring: [bool; RING],
+    /// その点に来ている候補の線の型
+    pub lines: Vec<Triple>,
+}
+
+/// 内点・境界点・外点
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Interior,
+    Boundary,
+    Exterior,
+}
+
+/// 真偽の並びが、全部真なら内点、全部偽なら外点、混ざれば境界点
+fn place_of(bits: impl Iterator<Item = bool>) -> Place {
+    let (mut any, mut every) = (false, true);
+    for b in bits {
+        any |= b;
+        every &= b;
+    }
+    if every {
+        Place::Interior
+    } else if any {
+        Place::Boundary
+    } else {
+        Place::Exterior
+    }
+}
+
+impl std::fmt::Display for Triple {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        write!(f, "({},{},{})", self.minus as u8, self.on as u8, self.plus as u8)
+    }
+}
+
+impl std::ops::Not for Triple {
+    type Output = Triple;
+    fn not(self) -> Triple {
+        Triple { minus: !self.minus, on: !self.on, plus: !self.plus }
+    }
+}
+
+impl std::ops::BitAnd for Triple {
+    type Output = Triple;
+    fn bitand(self, o: Triple) -> Triple {
+        Triple { minus: self.minus && o.minus, on: self.on && o.on, plus: self.plus && o.plus }
+    }
+}
+
+impl std::ops::BitOr for Triple {
+    type Output = Triple;
+    fn bitor(self, o: Triple) -> Triple {
+        Triple { minus: self.minus || o.minus, on: self.on || o.on, plus: self.plus || o.plus }
+    }
+}
+
+impl Triple {
+    pub const EMPTY: Triple = Triple { minus: false, on: false, plus: false };
+    pub const FULL: Triple = Triple { minus: true, on: true, plus: true };
+
+    pub fn new(minus: bool, on: bool, plus: bool) -> Triple {
+        Triple { minus, on, plus }
+    }
+
+    /// 2.2 の表の名前
+    pub fn kind(self) -> EdgeKind {
+        match (self.minus, self.on, self.plus) {
+            (a, b, c) if a != c => {
+                if b {
+                    EdgeKind::Closed
+                } else {
+                    EdgeKind::Open
+                }
+            }
+            (true, false, true) => EdgeKind::Crack,
+            (false, true, false) => EdgeKind::Thin,
+            _ => EdgeKind::None,
+        }
+    }
+
+    /// 候補の上の点: (1,1,1) なら内点、(0,0,0) なら外点、ほかは境界点
+    pub fn place(self) -> Place {
+        place_of([self.minus, self.on, self.plus].into_iter())
+    }
+
+    /// 閉包 (a, a ∨ b ∨ c, c)
+    pub fn closure(self) -> Triple {
+        let Triple { minus: a, on: b, plus: c } = self;
+        Triple { minus: a, on: a || b || c, plus: c }
+    }
+
+    /// 内部 (a, a ∧ b ∧ c, c)
+    pub fn interior(self) -> Triple {
+        let Triple { minus: a, on: b, plus: c } = self;
+        Triple { minus: a, on: a && b && c, plus: c }
+    }
+
+    /// 境界 (0, (a ∨ b ∨ c) ∧ ¬(a ∧ b ∧ c), 0)
+    pub fn boundary(self) -> Triple {
+        let Triple { minus: a, on: b, plus: c } = self;
+        Triple { minus: false, on: (a || b || c) && !(a && b && c), plus: false }
+    }
+
+    /// 外部 (¬a, ¬a ∧ ¬b ∧ ¬c, ¬c)
+    pub fn exterior(self) -> Triple {
+        let Triple { minus: a, on: b, plus: c } = self;
+        Triple { minus: !a, on: !a && !b && !c, plus: !c }
+    }
+
+    /// 両側が同じで、点の上だけ違う（薄い部分・切れ目）。δ より薄い領域を飛び越えたかもしれない
+    fn unsure(self) -> bool {
+        self.minus == self.plus && self.on != self.minus
+    }
+}
+
+impl PointType {
+    /// 中心・まわり・来ている線（両側と上）が全部 V なら内点、全部 V でなければ外点、ほかは境界点
+    pub fn place(&self) -> Place {
+        let lines = self.lines.iter().flat_map(|t| [t.minus, t.on, t.plus]);
+        place_of(std::iter::once(self.center).chain(self.ring.iter().copied()).chain(lines))
+    }
+}
+
+/// 0 の数か
+fn is_zero(e: &Expr) -> bool {
+    matches!(e, Expr::Num(v) if *v == 0.0)
+}
+
+/// 原子の鍵 (p, q)（g = p − q）と向き。0 − q は q − 0 の逆向き、(−a) − 0 は a − 0 の逆向きにそろえる
+fn canonical(p: Expr, q: Expr) -> (Expr, Expr, bool) {
+    let (mut p, q, mut flip) = if is_zero(&p) && !is_zero(&q) { (q, p, true) } else { (p, q, false) };
+    if is_zero(&q) {
+        while let Expr::Neg(a) = p {
+            p = *a;
+            flip = !flip;
+        }
+    }
+    (p, q, flip)
+}
+
+/// 全部のかたまりに共通の等式の原子
+fn common_equalities(dnf: &[Vec<Lit>]) -> Vec<usize> {
+    let Some(first) = dnf.first() else { return Vec::new() };
+    let mut out: Vec<usize> = first.iter().filter(|l| l.rel == Rel::Eq).map(|l| l.atom).collect();
+    out.sort_unstable();
+    out.dedup();
+    out.retain(|&a| dnf.iter().all(|c| c.iter().any(|l| l.atom == a && l.rel == Rel::Eq)));
+    out
+}
+
+fn too_many() -> String {
+    format!("条件が複雑すぎます（「または」で分けると {MAX_CLAUSES} 個を超えます）")
+}
+
+/// 選言標準形の「かつ」（かたまりの組み合わせ）
+fn product(parts: Vec<Vec<Vec<Lit>>>) -> Result<Vec<Vec<Lit>>, String> {
+    let mut acc: Vec<Vec<Lit>> = vec![Vec::new()];
+    for d in parts {
+        let mut next = Vec::with_capacity(acc.len() * d.len());
+        for a in &acc {
+            for b in &d {
+                let mut c = a.clone();
+                c.extend(b.iter().copied());
+                next.push(c);
+            }
+        }
+        if next.len() > MAX_CLAUSES {
+            return Err(too_many());
+        }
+        acc = next;
+    }
+    Ok(acc)
+}
+
+/// 塗る所の式（`neg` は外側に否定が奇数個あるか）
+fn fill(node: &Node, neg: bool) -> Result<Vec<Vec<Lit>>, String> {
+    Ok(match node {
+        Node::Dnf(cs) => {
+            if neg {
+                // ¬(C₁ ∨ C₂ …) = ¬C₁ ∧ ¬C₂ …、¬(l₁ ∧ l₂ …) = ¬l₁ ∨ ¬l₂ …
+                product(cs.iter().map(|c| c.iter().map(|l| vec![l.negate()]).collect()).collect())?
+            } else {
+                cs.clone()
+            }
+        }
+        Node::Not(n) => fill(n, !neg)?,
+        Node::And(v) | Node::Or(v) => {
+            let parts = v.iter().map(|n| fill(n, neg)).collect::<Result<Vec<_>, _>>()?;
+            if matches!(node, Node::And(_)) != neg {
+                product(parts)?
+            } else {
+                let out: Vec<Vec<Lit>> = parts.into_iter().flatten().collect();
+                if out.len() > MAX_CLAUSES {
+                    return Err(too_many());
+                }
+                out
+            }
+        }
+        Node::Closure(n) | Node::Interior(n) => fill(n, neg)?,
+        Node::Boundary(_) => {
+            if neg {
+                vec![Vec::new()]
+            } else {
+                Vec::new()
+            }
+        }
+        Node::Exterior(n) => fill(n, !neg)?,
+    })
+}
+
+/// どの候補の上にも無い点での所属（∂ は空、閉包・内部は中身、外部は補集合）
+fn truth(node: &Node, lit: &dyn Fn(Lit) -> bool) -> bool {
+    match node {
+        Node::Dnf(cs) => cs.iter().any(|c| c.iter().all(|&l| lit(l))),
+        Node::Not(n) => !truth(n, lit),
+        Node::And(v) => v.iter().all(|n| truth(n, lit)),
+        Node::Or(v) => v.iter().any(|n| truth(n, lit)),
+        Node::Closure(n) | Node::Interior(n) => truth(n, lit),
+        Node::Boundary(_) => false,
+        Node::Exterior(n) => !truth(n, lit),
+    }
+}
+
+/// 候補の上の点での 3 つ組（2.2 の表を木に沿って繰り返す）。`unsure` は、かたまり（葉）か根が薄い部分・切れ目になったか
+fn triple_of(node: &Node, lit: &dyn Fn(Lit) -> Triple, unsure: &mut bool) -> Triple {
+    match node {
+        Node::Dnf(cs) => {
+            let t = cs.iter().fold(Triple::EMPTY, |t, c| t | c.iter().fold(Triple::FULL, |a, &l| a & lit(l)));
+            *unsure |= t.unsure();
+            t
+        }
+        Node::Not(n) => !triple_of(n, lit, unsure),
+        Node::And(v) => v.iter().fold(Triple::FULL, |t, n| t & triple_of(n, lit, unsure)),
+        Node::Or(v) => v.iter().fold(Triple::EMPTY, |t, n| t | triple_of(n, lit, unsure)),
+        Node::Closure(n) => triple_of(n, lit, unsure).closure(),
+        Node::Interior(n) => triple_of(n, lit, unsure).interior(),
+        Node::Boundary(n) => triple_of(n, lit, unsure).boundary(),
+        Node::Exterior(n) => triple_of(n, lit, unsure).exterior(),
+    }
+}
+
+/// 特別な点での (中心, まわり)。入れ子の演算は、中の集合での点の位置（内点・境界点・外点）で中心を決め、まわりは塗る所と同じ
+fn local(node: &Node, center: &dyn Fn(Lit) -> bool, ring: &dyn Fn(usize, Lit) -> bool) -> (bool, [bool; RING]) {
+    let place = |c: bool, r: &[bool; RING]| place_of(std::iter::once(c).chain(r.iter().copied()));
+    match node {
+        Node::Dnf(cs) => {
+            let holds = |f: &dyn Fn(Lit) -> bool| cs.iter().any(|c| c.iter().all(|&l| f(l)));
+            (holds(center), std::array::from_fn(|k| holds(&|l| ring(k, l))))
+        }
+        Node::Not(n) => {
+            let (c, r) = local(n, center, ring);
+            (!c, r.map(|b| !b))
+        }
+        Node::And(v) => v.iter().fold((true, [true; RING]), |(c, r), n| {
+            let (d, s) = local(n, center, ring);
+            (c && d, std::array::from_fn(|k| r[k] && s[k]))
+        }),
+        Node::Or(v) => v.iter().fold((false, [false; RING]), |(c, r), n| {
+            let (d, s) = local(n, center, ring);
+            (c || d, std::array::from_fn(|k| r[k] || s[k]))
+        }),
+        Node::Closure(n) => {
+            let (c, r) = local(n, center, ring);
+            (place(c, &r) != Place::Exterior, r)
+        }
+        Node::Interior(n) => {
+            let (c, r) = local(n, center, ring);
+            (place(c, &r) == Place::Interior, r)
+        }
+        Node::Boundary(n) => {
+            let (c, r) = local(n, center, ring);
+            (place(c, &r) == Place::Boundary, [false; RING])
+        }
+        Node::Exterior(n) => {
+            let (c, r) = local(n, center, ring);
+            (place(c, &r) == Place::Exterior, r.map(|b| !b))
+        }
+    }
+}
+
+fn dot(a: [f64; 3], b: [f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// a + s b
+fn axpy(a: [f64; 3], s: f64, b: [f64; 3]) -> [f64; 3] {
+    [a[0] + s * b[0], a[1] + s * b[1], a[2] + s * b[2]]
+}
+
+/// v から basis（正規直交）の成分を除いて長さ 1 にする。ほとんど残らなければ None
+fn reduce(v: [f64; 3], basis: &[[f64; 3]]) -> Option<[f64; 3]> {
+    let len = dot(v, v).sqrt();
+    let w = basis.iter().fold(v, |w, b| axpy(w, -dot(w, *b), *b));
+    let n = dot(w, w).sqrt();
+    (n.is_finite() && n > 1e-6 * len).then(|| [w[0] / n, w[1] / n, w[2] / n])
+}
+
+/// 正規直交にする（ほかの並びに沿う向き・計算できない向きは捨てる）
+fn orthonormal(vs: &[[f64; 3]]) -> Vec<[f64; 3]> {
+    let mut out = Vec::new();
+    for &v in vs {
+        if let Some(u) = reduce(v, &out) {
+            out.push(u);
+        }
+    }
+    out
+}
+
+/// まわり 16 方向（接する向きの正規直交の並び basis の上。1 本なら ±、2 本なら円、3 本なら球の上に散らす）。
+/// 円は半分ずらす（軸・対角線の向きの候補の線の上に、まわりの点が乗らないように）
+fn ring_dirs(basis: &[[f64; 3]]) -> [[f64; 3]; RING] {
+    std::array::from_fn(|k| {
+        let c = match basis.len() {
+            0 => [0.0; 3],
+            1 => [if k % 2 == 0 { 1.0 } else { -1.0 }, 0.0, 0.0],
+            2 => {
+                let t = std::f64::consts::TAU * (k as f64 + 0.5) / RING as f64;
+                [t.cos(), t.sin(), 0.0]
+            }
+            _ => {
+                let z = 1.0 - (2.0 * k as f64 + 1.0) / RING as f64;
+                let r = (1.0 - z * z).sqrt();
+                let phi = k as f64 * std::f64::consts::PI * (3.0 - 5f64.sqrt());
+                [r * phi.cos(), r * phi.sin(), z]
+            }
+        };
+        basis.iter().zip(c).fold([0.0; 3], |d, (b, s)| axpy(d, s, *b))
+    })
+}
+
+impl SetScene {
+    /// 論理式・集合から作る（`logic::clauses` の選言標準形）。`coords` は表示中の座標の名前（1〜3 個）。
+    /// 原子は 左辺 − 右辺 を展開（`expand::expand`）して作り、構文木が同じ・符号だけ違う原子は 1 つにまとめる
+    /// （1 ≤ r² と r² < 1 は同じ原子の、向きが逆の条件）
+    pub fn from_formula(f: &Formula, coords: &[String], params: &Params, sets: SetLookup) -> Result<SetScene, String> {
+        if coords.is_empty() || coords.len() > 3 {
+            return Err(format!("集合の座標は 1〜3 個です（{} 個）", coords.len()));
+        }
+        let clauses = crate::logic::clauses(f, coords, sets)?;
+        let vars: Vec<&str> = coords.iter().map(String::as_str).collect();
+        let mut keys: Vec<(Expr, Expr)> = Vec::new();
+        let mut atoms: Vec<Atom> = Vec::new();
+        let mut dnf = Vec::with_capacity(clauses.len());
+        for c in clauses {
+            let mut out = Vec::with_capacity(c.len());
+            for l in c {
+                let (p, q, flip) = canonical(crate::expand::expand(&l.l, params)?, crate::expand::expand(&l.r, params)?);
+                let found = keys
+                    .iter()
+                    .position(|(a, b)| *a == p && *b == q)
+                    .map(|k| (k, flip))
+                    .or_else(|| keys.iter().position(|(a, b)| *a == q && *b == p).map(|k| (k, !flip)));
+                let (atom, flip) = match found {
+                    Some(found) => found,
+                    None => {
+                        let expr = if is_zero(&q) { p.clone() } else { Expr::Bin(BinOp::Sub, Box::new(p.clone()), Box::new(q.clone())) };
+                        let g = Program::compile_with(&expr, &vars, params)?;
+                        keys.push((p, q));
+                        atoms.push(Atom { g, expr: Some(expr) });
+                        (atoms.len() - 1, flip)
+                    }
+                };
+                out.push(Lit { atom, rel: l.op, flip });
+            }
+            dnf.push(out);
+        }
+        let mut relative = common_equalities(&dnf);
+        // 等式が座標の数以上なら点の集まり（面の中で考えても同じ）。相対位相にしない
+        if relative.len() >= coords.len() {
+            relative.clear();
+        }
+        let n = atoms.len();
+        Ok(SetScene { dims: coords.len(), atoms, root: Node::Dnf(dnf), relative, eps: vec![0.0; n], size: 1.0 })
+    }
+
+    /// 「かつ」だけの行（今の `Plot::System` の `cuts`・`strict`）。G < 0（厳密）か G ≤ 0。
+    /// `dims` は式の変数の数（`cuts` は 2D の表示でも x, y, z の 3 つ。2D なら `dims = 2` にしてから `set_view` を呼ぶ）
+    pub fn from_cuts(cuts: &[Program], strict: &[bool]) -> SetScene {
+        let atoms: Vec<Atom> = cuts.iter().map(|g| Atom { g: g.clone(), expr: None }).collect();
+        let clause = (0..cuts.len())
+            .map(|k| Lit { atom: k, rel: if strict.get(k) == Some(&true) { Rel::Lt } else { Rel::Le }, flip: false })
+            .collect();
+        let dims = cuts.first().map_or(2, |g| g.vars().len().clamp(1, 3));
+        SetScene { dims, atoms, root: Node::Dnf(vec![clause]), relative: Vec::new(), eps: vec![0.0; cuts.len()], size: 1.0 }
+    }
+
+    /// 表示範囲から、原子ごとの許し ε（|g| の最大の 10⁻⁶ 倍。2D は z = 0 の 33 × 33 点、3D は 17³ 点、1D は 257 点）と
+    /// 対角線の長さを決める
+    pub fn set_view(&mut self, dom: &Domain) {
+        let d = self.dims.clamp(1, 3);
+        let n: usize = match d {
+            1 => 257,
+            2 => 33,
+            _ => 17,
+        };
+        let at = |a: usize, k: usize| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * k as f64 / (n - 1) as f64;
+        let pts: Vec<[f64; 3]> = (0..n.pow(d as u32))
+            .map(|i| {
+                let mut p = [0.0; 3];
+                let mut r = i;
+                for (a, x) in p.iter_mut().enumerate().take(d) {
+                    *x = at(a, r % n);
+                    r /= n;
+                }
+                p
+            })
+            .collect();
+        self.eps = self
+            .values(&pts)
+            .iter()
+            .map(|v| (TOLERANCE * v.iter().filter(|x| x.is_finite()).fold(0.0f64, |m, x| m.max(x.abs()))).max(1e-300))
+            .collect();
+        self.size = (0..d).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
+    }
+
+    /// 原子 j の値（点ごと）
+    fn atom_values(&self, j: usize, cols: &[Vec<f64>; 3], n: usize) -> Vec<f64> {
+        let g = &self.atoms[j].g;
+        let inputs: Vec<&[f64]> = cols[..g.vars().len().min(3)].iter().map(Vec::as_slice).collect();
+        let mut out = vec![0.0; n];
+        if n > 0 {
+            g.eval_batch_real(&inputs, &mut out);
+        }
+        out
+    }
+
+    /// 全部の原子の値（原子ごとに、点の数だけ）
+    fn values(&self, pts: &[[f64; 3]]) -> Vec<Vec<f64>> {
+        let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect());
+        (0..self.atoms.len()).map(|j| self.atom_values(j, &cols, pts.len())).collect()
+    }
+
+    /// 側の点・まわりの点の原子の値。相対位相なら、点を面の上へ寄せ、面の等式は「ちょうど 0」にする
+    fn side_values(&self, mut pts: Vec<[f64; 3]>) -> Vec<Vec<f64>> {
+        if self.relative.is_empty() {
+            return self.values(&pts);
+        }
+        self.onto(&mut pts);
+        let mut vals = self.values(&pts);
+        for &j in &self.relative {
+            let e = self.eps[j];
+            vals[j].iter_mut().filter(|v| v.abs() <= e).for_each(|v| *v = 0.0);
+        }
+        vals
+    }
+
+    /// 点 p で 0 になる原子（|g| ≤ ε。相対位相の面の等式は除く）
+    pub fn atoms_zero_at(&self, p: [f64; 3]) -> Vec<usize> {
+        let vals = self.values(&[p]);
+        (0..self.atoms.len()).filter(|j| !self.relative.contains(j) && vals[*j][0].abs() <= self.eps[*j]).collect()
+    }
+
+    /// どの候補の上にも無い点での所属（塗り・ずらした点）。∂ は空、閉包・内部は中身、外部は補集合として読む
+    pub fn member(&self, pts: &[[f64; 3]]) -> Vec<bool> {
+        let vals = self.values(pts);
+        (0..pts.len()).map(|i| truth(&self.root, &|l: Lit| l.holds(vals[l.atom][i]))).collect()
+    }
+
+    /// 候補の上の点の型（2.2）。`normals` は単位法線（2D は線分を 90° 回した向きでよい）。
+    /// 相対位相（2.6）では、法線を面に沿わせ、ずらした点を面の上へ寄せる
+    pub fn triples(&self, cand: Cand, pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64) -> Vec<Triple> {
+        assert_eq!(pts.len(), normals.len());
+        let n = pts.len();
+        // 点の上: 候補の零点の原子は「ちょうど 0」、面の等式も「ちょうど 0」、ほかは許しの中なら「ちょうど 0」
+        let mut on = self.values(pts);
+        for (j, vs) in on.iter_mut().enumerate() {
+            if cand == Cand::Zero(j) || self.relative.contains(&j) {
+                vs.fill(0.0);
+            } else {
+                let e = self.eps[j];
+                vs.iter_mut().filter(|v| v.abs() <= e).for_each(|v| *v = 0.0);
+            }
+        }
+        let dirs = if self.relative.is_empty() { normals.to_vec() } else { self.along(pts, normals) };
+        let mut out = vec![Triple::EMPTY; n];
+        let mut todo: Vec<usize> = (0..n).collect();
+        let mut d = delta;
+        for round in 0..=RETRIES {
+            let minus = self.side_values(todo.iter().map(|&i| axpy(pts[i], -d, dirs[i])).collect());
+            let plus = self.side_values(todo.iter().map(|&i| axpy(pts[i], d, dirs[i])).collect());
+            let mut again = Vec::new();
+            for (s, &i) in todo.iter().enumerate() {
+                let lit = |l: Lit| Triple { minus: l.holds(minus[l.atom][s]), on: l.holds(on[l.atom][i]), plus: l.holds(plus[l.atom][s]) };
+                let mut unsure = false;
+                let t = triple_of(&self.root, &lit, &mut unsure);
+                out[i] = t;
+                if (unsure || t.unsure()) && round < RETRIES {
+                    again.push(i);
+                }
+            }
+            if again.is_empty() {
+                break;
+            }
+            todo = again;
+            d *= SHRINK;
+        }
+        out
+    }
+
+    /// 特別な点の型（2.3）。`zero_atoms` はその点で 0 になる原子（中心では「ちょうど 0」）、`lines` は来ている候補の線の型。
+    /// 入れ子の演算は、中の集合での点の位置で中心を決める。来ている線の型は根の型として、そのまま入れる
+    pub fn point_type(&self, p: [f64; 3], zero_atoms: &[usize], lines: &[Triple], delta: f64) -> PointType {
+        let mut center = self.values(&[p]);
+        for (j, v) in center.iter_mut().enumerate() {
+            if zero_atoms.contains(&j) || self.relative.contains(&j) || v[0].abs() <= self.eps[j] {
+                v[0] = 0.0;
+            }
+        }
+        let dirs = ring_dirs(&self.tangents(p));
+        let ring = self.side_values(dirs.iter().map(|&d| axpy(p, delta, d)).collect());
+        let (c, r) = local(&self.root, &|l| l.holds(center[l.atom][0]), &|k, l| l.holds(ring[l.atom][k]));
+        PointType { center: c, ring: r, lines: lines.to_vec() }
+    }
+
+    /// 点 p は内点・境界点・外点のどれか。候補から遠い点（どの原子も 0 でなく、定義されている）は所属だけで、
+    /// 候補の上の点は、中心とまわり 16 方向（[`SetScene::point_type`]）で決める
+    pub fn place(&self, p: [f64; 3], delta: f64) -> Place {
+        let vals = self.values(&[p]);
+        let mut zero = Vec::new();
+        let mut near = !self.relative.is_empty();
+        for (j, v) in vals.iter().enumerate() {
+            if self.relative.contains(&j) {
+                continue;
+            }
+            if !v[0].is_finite() {
+                near = true;
+            } else if v[0].abs() <= self.eps[j] {
+                near = true;
+                zero.push(j);
+            }
+        }
+        if !near {
+            return if self.member(&[p])[0] { Place::Interior } else { Place::Exterior };
+        }
+        self.point_type(p, &zero, &[], delta).place()
+    }
+
+    /// 塗る所の式（∂ → 空、閉包・内部 → 中身、外部 → 補集合 にした選言標準形）。かたまりが 16 個を超えれば誤り
+    pub fn fill_clauses(&self) -> Result<Vec<Vec<Lit>>, String> {
+        fill(&self.root, false)
+    }
+
+    // ---- 相対位相（2.6）。BD1 では形だけ（使うのは BD3・BD6）
+
+    /// 面の等式の勾配（点ごと。中心差分）
+    fn relative_gradients(&self, pts: &[[f64; 3]]) -> Vec<Vec<[f64; 3]>> {
+        let h = 1e-6 * self.size;
+        let mut out = vec![vec![[0.0; 3]; self.relative.len()]; pts.len()];
+        for a in 0..self.dims.min(3) {
+            let shifted = |s: f64| -> [Vec<f64>; 3] {
+                [0, 1, 2].map(|c| pts.iter().map(|p| if c == a { p[c] + s } else { p[c] }).collect())
+            };
+            let (hi, lo) = (shifted(h), shifted(-h));
+            for (r, &j) in self.relative.iter().enumerate() {
+                let (f, b) = (self.atom_values(j, &hi, pts.len()), self.atom_values(j, &lo, pts.len()));
+                for (i, g) in out.iter_mut().enumerate() {
+                    g[r][a] = (f[i] - b[i]) / (2.0 * h);
+                }
+            }
+        }
+        out
+    }
+
+    /// 点 p で面（曲線）に接する向きの正規直交の並び（相対位相でなければ座標軸）
+    fn tangents(&self, p: [f64; 3]) -> Vec<[f64; 3]> {
+        let axes: Vec<[f64; 3]> = (0..self.dims.min(3)).map(|a| std::array::from_fn(|c| f64::from(u8::from(c == a)))).collect();
+        if self.relative.is_empty() {
+            return axes;
+        }
+        let normals = orthonormal(&self.relative_gradients(&[p])[0]);
+        let mut out: Vec<[f64; 3]> = Vec::new();
+        for v in axes {
+            if out.len() + normals.len() >= self.dims {
+                break;
+            }
+            let basis: Vec<[f64; 3]> = normals.iter().chain(&out).copied().collect();
+            if let Some(u) = reduce(v, &basis) {
+                out.push(u);
+            }
+        }
+        out
+    }
+
+    /// 法線を面に沿わせる（面の法線の成分を除いて長さ 1 に。除くと残らなければ元のまま）
+    fn along(&self, pts: &[[f64; 3]], normals: &[[f64; 3]]) -> Vec<[f64; 3]> {
+        let grads = self.relative_gradients(pts);
+        normals.iter().zip(&grads).map(|(&n, g)| reduce(n, &orthonormal(g)).unwrap_or(n)).collect()
+    }
+
+    /// 点を面（曲線）の上へ寄せる（最小ノルムのニュートン法 p ← p − Jᵀ(JJᵀ)⁻¹g を 3 回。寄せる量は対角線の 1/100 まで）
+    fn onto(&self, pts: &mut [[f64; 3]]) {
+        for _ in 0..3 {
+            let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect());
+            let vals: Vec<Vec<f64>> = self.relative.iter().map(|&j| self.atom_values(j, &cols, pts.len())).collect();
+            let grads = self.relative_gradients(pts);
+            for (i, p) in pts.iter_mut().enumerate() {
+                let j = &grads[i];
+                let g: Vec<f64> = vals.iter().map(|v| v[i]).collect();
+                if !g.iter().all(|v| v.is_finite()) {
+                    continue;
+                }
+                let step = match j.len() {
+                    1 => {
+                        let n2 = dot(j[0], j[0]);
+                        if !(n2 > 0.0 && n2.is_finite()) {
+                            continue;
+                        }
+                        axpy([0.0; 3], g[0] / n2, j[0])
+                    }
+                    2 => {
+                        let (a, b, d) = (dot(j[0], j[0]), dot(j[0], j[1]), dot(j[1], j[1]));
+                        let det = a * d - b * b;
+                        if !(det.abs() > 0.0 && det.is_finite()) {
+                            continue;
+                        }
+                        let c0 = (d * g[0] - b * g[1]) / det;
+                        let c1 = (a * g[1] - b * g[0]) / det;
+                        axpy(axpy([0.0; 3], c0, j[0]), c1, j[1])
+                    }
+                    _ => continue,
+                };
+                if dot(step, step).sqrt() <= 1e-2 * self.size {
+                    *p = axpy(*p, -1.0, step);
+                }
+            }
+        }
+    }
+}
