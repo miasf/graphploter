@@ -53,6 +53,8 @@
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
+
+  import { BANDS_MAX, BANDS_MIN } from './lib/bands'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import type { MotionMode } from './lib/motionQuality'
   import { fieldsFromRow, rowWithInit, rowWithStart } from './lib/odeConditions'
@@ -624,6 +626,9 @@
       inlineRegionsShown: shownInlineIndices(it.id, items.flatMap((x) => (x.regionName ? [x.regionName] : []))),
       showSequenceTable: it.showSequenceTable || undefined,
       integralTarget: it.integralTarget || undefined,
+      // 色の段（IV2。D16: 行の設定なので保存する）
+      bands: it.bands || undefined,
+      integralBands: it.integralBands || undefined,
     }
   }
 
@@ -679,6 +684,7 @@
       newItem(si.latex, {
         ...si,
         ...savedIntegral(si),
+        bands: savedBands(si.bands),
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
@@ -752,7 +758,13 @@
       riemann: r && methods.includes(r.method) && Number.isFinite(n) ? { method: r.method, n: Math.max(1, Math.min(400, Math.round(n))) } : undefined,
       integralProgress: typeof p === 'number' && Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : undefined,
       integralColor: si.integralColor === true || undefined,
+      integralBands: savedBands(si.integralBands),
     }
+  }
+
+  /** 保存した色の段の数（IV2）。4〜16 の整数に収める（数でなければ、なめらか） */
+  function savedBands(v: unknown): number | undefined {
+    return typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.max(BANDS_MIN, Math.min(BANDS_MAX, Math.round(v))) : undefined
   }
 
   // 変わったら（0.5 秒ほどまとめてから）ブラウザに保存する。
@@ -2309,6 +2321,8 @@
     }
     view.valueColor = valueColor || undefined
     view.auxColorChoice = ok?.colorChoice || undefined
+    // 値の色の段（IV2）: 元の式の設定を、図の行の見た目にする（形は変わらない）
+    view.bands = valueColor ? item.integralBands : undefined
     view.auxSweep = ok?.sweep
     view.auxTarget = ok?.target
     view.auxAccum = ok?.accum
@@ -2387,6 +2401,21 @@
   function setIntegralColor(item: PlotItem, on: boolean) {
     item.integralColor = on || undefined
     updateIntegral(item, 0)
+  }
+
+  /** 値の色で塗った積分の図の、色の段（IV2）を変える（n が無ければなめらか）。計算し直さず、図の行の見た目だけを変える */
+  function setIntegralBands(item: PlotItem, n: number | undefined) {
+    item.integralBands = n
+    const view = items.find((it) => it.integralOf === item.id && it.integralRole === undefined)
+    if (!view) return
+    view.bands = view.valueColor ? n : undefined
+    viewer?.setStyle(view.id, view)
+  }
+
+  /** 行の色の段（IV2。⚙ の「色の段」）を変える（n が無ければなめらか）。計算し直さない */
+  function setBands(item: PlotItem, n: number | undefined) {
+    item.bands = n
+    viewer?.setStyle(item.id, item)
   }
 
   /**
@@ -2521,6 +2550,7 @@
               sweep: it.auxSweep,
               valueColor: it.auxColorChoice ? (it.valueColor ?? false) : undefined,
               colorScale: it.valueColor ? it.auxColorScale : undefined,
+              bands: it.valueColor ? it.bands : undefined,
               progress: source?.integralProgress ?? 1,
               playing: source ? playingIntegral.includes(source.id) : false,
               value: val?.value,
@@ -4171,6 +4201,8 @@
               setAccumAt(item, v)
             }}
             onIntegralColor={(on) => setIntegralColor(item, on)}
+            onIntegralBands={(n) => setIntegralBands(item, n)}
+            onBands={(n) => setBands(item, n)}
             onRiemann={(m, n) => setRiemann(item, m, n)}
             onIntegralTarget={(k) => setIntegralTarget(item, k)}
             paramAllowed={item.param ? allowedMask(item) : undefined}

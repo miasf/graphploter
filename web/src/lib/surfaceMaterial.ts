@@ -49,6 +49,11 @@ export interface GridUniforms {
    */
   uBoxLo: { value: THREE.Vector3 }
   uBoxHi: { value: THREE.Vector3 }
+  /**
+   * 色の段（文書 12 の IV2）: 正なら段の幅（値の色・2D の塗り分けの値を、段の真ん中の値にしてから色にする。境に細い線）。
+   * 負の −N は、対数の目盛りの 0〜1 の t を N 等分する。0 ならなめらか（今までと同じ色）
+   */
+  uBandStep: { value: number }
 }
 
 export function createGridUniforms(
@@ -74,6 +79,7 @@ export function createGridUniforms(
     uColormap: { value: 0 },
     uNoBackShade: { value: 0 },
     uGridWorld: { value: 0 },
+    uBandStep: { value: 0 },
   }
 }
 
@@ -368,32 +374,61 @@ float gridLine(float coord, float spacing) {
   float coverage = min(width * w, 1.0);
   return mix(line, coverage, smoothstep(0.2, 0.5, w));
 }
+
+uniform float uBandStep;
+// 色の段（文書 12 の IV2。bands.ts の bandValue と同じ）: 値 v を、幅 step の段の真ん中の値にする（step が正でなければ v のまま）。
+// line は段の境の線の濃さ（0〜1。太さはおよそ 1 画素で、拡大・縮小しても画面の上で変わらない。段が 1 画素より細かい所では、
+// 線で真っ黒にならないよう消す）
+float gBand(float v, float step, out float line) {
+  line = 0.0;
+  if (step <= 0.0) return v;
+  float c = v / step;
+  float bw = max(fwidth(c), 1e-6);
+  float bd = abs(fract(c - 0.5) - 0.5) / bw;  // いちばん近い境までの距離（画素）
+  line = (1.0 - smoothstep(0.35, 1.25, bd)) * (1.0 - smoothstep(0.15, 0.5, bw));
+  return (floor(c) + 0.5) * step;
+}
+// 段の境の線を、色の範囲 r の中（端の境の内側の半分を含む）だけにする。範囲の外は端の色 1 色なので、境の線だけが並ぶと読みにくい
+float gBandIn(float v, vec2 r, float step) {
+  float m = 1e-3 * abs(step);
+  return v >= min(r.x, r.y) - m && v <= max(r.x, r.y) + m ? 1.0 : 0.0;
+}
 `
 
 export const FRAGMENT_APPLY = /* glsl */ `
 {
   if (uValue > 0.5) {
-    // 表示していない座標の値で色を付ける（範囲が 1 点なら真ん中の色）
+    // 表示していない座標の値で色を付ける（範囲が 1 点なら真ん中の色）。色の段があれば、値を段の真ん中の値にしてから
+    float bandLine = 0.0;
     float span = uValueRange.y - uValueRange.x;
-    float t = span > 0.0 ? (vComplex.x - uValueRange.x) / span : 0.5;
+    float t = span > 0.0 ? (gBand(vComplex.x, uBandStep, bandLine) - uValueRange.x) / span : 0.5;
+    bandLine *= gBandIn(vComplex.x, uValueRange, uBandStep);
     vec2 lr = uValueLogRange;
     if (uValueLog > 0.5 && lr.y > lr.x) {
       float a = gLogScale(lr.x, lr), b = gLogScale(lr.y, lr);
       t = (gLogScale(vComplex.x, lr) - a) / (b - a);
     }
+    // 対数の目盛りの段: 0〜1 の t を N 等分する（uBandStep = −N）
+    if (uBandStep < 0.0) {
+      float t0 = t;
+      t = gBand(t, -1.0 / uBandStep, bandLine);
+      bandLine *= gBandIn(t0, vec2(0.0, 1.0), -1.0 / uBandStep);
+    }
     diffuseColor.rgb = colormap(t, uColormap, diffuseColor.rgb);
     if (uColormap > 4.5) {
-      // 符号付きの値（積分の図）: 範囲の 1/4 ごとに細い等値線、値 0 の所に少し濃い線（色の帯の目盛りと同じ所）
+      // 符号付きの値（積分の図）: 範囲の 1/4 ごとに細い等値線、値 0 の所に少し濃い線（色の帯の目盛りと同じ所）。
+      // 色の段があれば、1/4 ごとの等値線は段の境の線と重なるので引かない（0 の線は残す）
       float q = max(abs(uValueRange.x), abs(uValueRange.y));
       if (q > 0.0) {
         float c = vComplex.x / (0.25 * q);
         float w = max(fwidth(c), 1e-6);
         float d = abs(fract(c - 0.5) - 0.5) / w;
-        float iso = (1.0 - smoothstep(0.35, 1.25, d)) * (1.0 - smoothstep(0.15, 0.5, w));
+        float iso = uBandStep == 0.0 ? (1.0 - smoothstep(0.35, 1.25, d)) * (1.0 - smoothstep(0.15, 0.5, w)) : 0.0;
         float zero = (1.0 - smoothstep(0.5, 1.3, abs(c) / w)) * (1.0 - smoothstep(0.3, 1.0, w));
         diffuseColor.rgb *= 1.0 - 0.2 * max(iso, 0.8 * zero);
       }
     }
+    diffuseColor.rgb *= 1.0 - 0.2 * bandLine;
   } else if (uComplex > 0.5) {
     // 複素数の色分け: 色相 = 偏角（0 で赤、π/2 で黄緑、π で水色、−π/2 で紫）、
     // |w| が 2 倍になるごとに明るさが少しずつ変わる縞（大きさの等高線の代わり）
@@ -403,9 +438,12 @@ export const FRAGMENT_APPLY = /* glsl */ `
     float band = fract(vComplex.z);
     diffuseColor.rgb = rgb * (0.72 + 0.28 * band);
   } else if (uHeat > 0.5) {
-    // 2D の塗り分け: 値が小さいほど暗く、大きいほど明るく（範囲の外は端の色）
-    float h = clamp((vGridPos.z - uHeatRange.x) / (uHeatRange.y - uHeatRange.x), 0.0, 1.0);
+    // 2D の塗り分け: 値が小さいほど暗く、大きいほど明るく（範囲の外は端の色）。色の段があれば、値を段の真ん中の値にしてから
+    float bandLine = 0.0;
+    float h = clamp((gBand(vGridPos.z, uBandStep, bandLine) - uHeatRange.x) / (uHeatRange.y - uHeatRange.x), 0.0, 1.0);
+    bandLine *= gBandIn(vGridPos.z, uHeatRange, uBandStep);
     diffuseColor.rgb = mix(diffuseColor.rgb * 0.25, mix(diffuseColor.rgb, vec3(1.0), 0.75), h);
+    diffuseColor.rgb *= 1.0 - 0.2 * bandLine;
   }
   // 裏面は暗くして、どちら側を見ているか分かるようにする（表と裏を1回で描けるので、メッシュが1つで済む）
   if (!gl_FrontFacing && uNoBackShade < 0.5) diffuseColor.rgb *= 0.55;
