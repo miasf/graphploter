@@ -1,0 +1,61 @@
+// odeConditions.ts のテスト（#168）。実行: npm test
+import { fieldsFromRow, odeConditions, rowWithInit, rowWithStart } from './odeConditions.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+
+const brief = (latex: string) => odeConditions(latex).map((c) => [c.label, c.at, c.value])
+
+// 読み取り
+check('1 階', brief("y'=y(1-y),y(0)=0.5"), [['y', '0', '0.5']])
+check('\\left( \\right) と空白の命令', brief("y'=y\\left(1-y\\right),\\ y\\left(0\\right)=0.5"), [['y', '0', '0.5']])
+check('値のリスト', brief("y'=y(1-y),y(0)=\\{0.2,0.5,0.8\\}"), [['y', '0', '\\{0.2,0.5,0.8\\}']])
+check('値のリスト \\left\\{', brief("y'=y,\\ y\\left(0\\right)=\\left\\{0.2,0.5\\right\\}"), [['y', '0', '\\left\\{0.2,0.5\\right\\}']])
+check('2 階', brief("y''+y=0,y(0)=1,y'(0)=0"), [['y', '0', '1'], ["y'", '0', '0']])
+check('プライムの上付き', brief("y''+y=0,\\ y^{\\prime}\\left(0\\right)=0"), [["y'", '0', '0']])
+check('\\dot', brief('\\ddot{x}=-x,\\ \\dot{x}\\left(0\\right)=1'), [["x'", '0', '1']])
+check('点が式', brief("y''+y=0,y(0)=1,y\\left(\\frac{\\pi}{2}\\right)=0"), [['y', '0', '1'], ['y', '\\frac{\\pi}{2}', '0']])
+check('連立', brief("x'=-y,\\ y'=x,\\ x(0)=0,\\ y(0)=2"), [['x', '0', '0'], ['y', '0', '2']])
+// 条件でないもの
+check('方程式だけ', brief("y'=y(1-y)"), [])
+check('右辺の掛け算', brief("y'=y\\left(1-y\\right)"), [])
+check('名前でない', brief("y'=y,2y(0)=1"), [])
+check('値が無い', brief("y'=y,y(0)="), [])
+check('括弧の後に続く', brief("y'=y,y(0)+1=2"), [])
+check('関係が 2 つ', brief("y'=y,y(0)=1=2"), [])
+// 括弧の中の , では区切らない（f は条件の形。状態の成分の名前でないので、同期では使わない）
+check('括弧の中の ,', brief('f(x)=\\left(x,y\\right)'), [['f', 'x', '\\left(x,y\\right)']])
+
+// 欄 ← 行
+const S1 = ['y']
+const S2 = ['y', "y'"]
+check('欄に写す', fieldsFromRow("y'=y(1-y),y(0)=0.5", S1, undefined), { init: ['0.5'], t0: '0' })
+check('同じなら null', fieldsFromRow("y'=y(1-y),y(0)=0.5", S1, { init: ['0.5'], t0: '0' }), null)
+check('条件の無い成分の欄は残す', fieldsFromRow("y''+y=0,y(1)=2", S2, { init: ['', '3'] }), { init: ['2', '3'], t0: '1' })
+check('条件が無ければ null', fieldsFromRow("y'=y", S1, { init: ['2'] }), null)
+check('点が 2 つ（境界値問題）なら null', fieldsFromRow("y''+y=0,y(0)=1,y(\\pi)=0", S2, undefined), null)
+check('0 と 0.0 は同じ点', fieldsFromRow("y''+y=0,y(0)=1,y'(0.0)=0", S2, undefined), { init: ['1', '0'], t0: '0' })
+
+// 行 ← 初期値の欄
+check('値を書き換える', rowWithInit("y'=y(1-y),\\ y\\left(0\\right)=0.5", S1, 0, '0.3'), "y'=y(1-y),\\ y\\left(0\\right)=0.3")
+check('リストにする', rowWithInit("y'=y(1-y),y(0)=0.5", S1, 0, '\\{0.2,0.5\\}'), "y'=y(1-y),y(0)=\\{0.2,0.5\\}")
+check('無ければ同じ点で足す', rowWithInit("y''+y=0,y(1)=2", S2, 1, '-1'), "y''+y=0,y(1)=2,\\ y'\\left(1\\right)=-1")
+check('空にしたら消す', rowWithInit("y''+y=0,\\ y(0)=1,\\ y'(0)=0", S2, 1, ''), "y''+y=0,\\ y(0)=1")
+check('空にしたら消す（途中）', rowWithInit("y''+y=0,\\ y(0)=1,\\ y'(0)=0", S2, 0, ''), "y''+y=0,\\ y'(0)=0")
+check('最初の部分を消す', rowWithInit("y(0)=1,\\ y'=y", S1, 0, ''), "y'=y")
+check('条件の無い行は変えない', rowWithInit("y'=y", S1, 0, '2'), null)
+check('同じ値は null', rowWithInit("y'=y,y(0)=2", S1, 0, '2'), null)
+check('境界値問題は変えない', rowWithInit("y''+y=0,y(0)=1,y(\\pi)=0", S2, 1, '2'), null)
+
+// 行 ← 初期時刻の欄
+check('点を書き換える', rowWithStart("y''+y=0,y(0)=1,y'\\left(0\\right)=0", '1'), "y''+y=0,y(1)=1,y'\\left(1\\right)=0")
+check('空なら 0', rowWithStart("y'=y,y(2)=1", ''), "y'=y,y(0)=1")
+check('条件が無ければ null', rowWithStart("y'=y", '1'), null)
+
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('odeConditions.ts: すべて成功')

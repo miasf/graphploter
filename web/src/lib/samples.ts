@@ -818,6 +818,31 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: "傾きの場 y′ = x − y と解曲線",
         items: [{ latex: "y'=x-y", options: { color: '#388c46', ode: { init: ['\\left[-4,-2,0,2,4\\right]'] } } }],
       },
+      // 初期条件・境界条件を式に書く（#168）
+      {
+        label: 'ロジスティック y′ = y(1 − y)、y(0) = 0.2, 0.5, 0.8（初期条件を式に書く）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-4, 4, -0.5, 1.5] },
+        items: [{ latex: "y'=y\\left(1-y\\right),\\ y\\left(0\\right)=\\left\\{0.2,0.5,0.8\\right\\}", options: { color: '#388c46' } }],
+      },
+      {
+        label: '境界値問題: 解が 1 つ（y″ + y = 0、y(0) = 1、y(π/2) = 0 は y = cos x）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-1, 4, -2.5, 2.5] },
+        items: [{ latex: "y''+y=0,\\ y\\left(0\\right)=1,\\ y\\left(\\frac{\\pi}{2}\\right)=0", options: { color: '#2d70b3' } }],
+      },
+      {
+        label: '境界値問題: 解が無数（y(0) = 0、y(π) = 0 は c sin x。何本か重ねる）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-1, 4, -2.5, 2.5] },
+        items: [{ latex: "y''+y=0,\\ y\\left(0\\right)=0,\\ y\\left(\\pi\\right)=0", options: { color: '#2d70b3' } }],
+      },
+      {
+        label: '境界値問題: 解が無い（y(0) = 0、y(π) = 1。説明に理由）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-1, 4, -2.5, 2.5] },
+        items: [{ latex: "y''+y=0,\\ y\\left(0\\right)=0,\\ y\\left(\\pi\\right)=1", options: { color: '#2d70b3' } }],
+      },
     ],
   },
   {
