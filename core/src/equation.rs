@@ -315,6 +315,11 @@ pub enum Plot {
     /// `grid` は格子線用の 2 つの 1 次式 c₀ + c_u u + c_v v（f が使う座標がちょうど 2 つなら、その元の座標の値。None なら (u, v)）。
     /// `label` は元の陽関数の説明（z = f(x, y) など）
     Tilted { prog: Program, color: Option<Program>, frame: [[f64; 3]; 3], grid: Option<[[f64; 3]; 2]>, label: String },
+    /// 3 変数の関数（スカラー場。文書 10 の SL3・D4）: `=` の無い、表示中の 3 つの座標を全部使う式（密度 1 − (x² + y² + z²)/4 など）。
+    /// 3D では格子の値（伝達関数。見せ方 3 と同じ絵）、2D では断面（縦の座標 = 位置 c）の上の値の色で描く。
+    /// `prog` の変数は表示中の 3 つの座標（回転は代入済み）。`expr` は回す前の元の式。
+    /// `gpu` は、画素ごとに値を塗るための、回転・断面を入れる前の元の座標の式（[`GpuImplicit`] と同じ形。SL4 で使う）
+    Scalar { prog: Program, expr: Box<Expr>, gpu: Option<Box<GpuImplicit>> },
     /// 範囲で重ねた立体。`prog` の変数は表示中の3つの座標と、範囲で動かす名前（`ranges` の順）。
     Solid { prog: Program, ranges: Vec<(f64, f64)>, names: Vec<String> },
     /// 媒介変数表示の曲線。`sets` の1つ1つが1本の曲線で、すべての座標の成分（次元の数）の式。
@@ -422,6 +427,7 @@ impl Plot {
             Plot::Implicit { from: Some(f), .. } => format!("陰関数（{f} を回したもの）"),
             Plot::Implicit { .. } => "陰関数".into(),
             Plot::Tilted { label, .. } => format!("{label}（回したもの）"),
+            Plot::Scalar { .. } => "3 変数の関数".into(),
             Plot::Solid { .. } => "範囲で重ねた立体".into(),
             Plot::Curve { .. } => "媒介変数表示の曲線".into(),
             Plot::Surface { .. } => "媒介変数表示の曲面".into(),
@@ -482,7 +488,7 @@ impl Plot {
     /// 使われたパラメータ（と、断面で値を固定した座標）の名前
     pub fn used_params(&self) -> Vec<String> {
         let progs: Vec<&Program> = match self {
-            Plot::Explicit { prog, .. } | Plot::Implicit { prog, .. } | Plot::Limit { graph: crate::limit::Graph::Function(prog), .. } => vec![prog],
+            Plot::Explicit { prog, .. } | Plot::Implicit { prog, .. } | Plot::Scalar { prog, .. } | Plot::Limit { graph: crate::limit::Graph::Function(prog), .. } => vec![prog],
             Plot::Limit { .. } => return Vec::new(),
             Plot::Tilted { prog, color, .. } => std::iter::once(prog).chain(color.as_ref()).collect(),
             Plot::Solid { prog, names, .. } => {
@@ -1778,6 +1784,10 @@ fn shift_chains(chains: &[crate::parser::Chain], params: &Params, space: &Space)
     if chains.iter().any(|c| c.exprs.iter().any(has_tuple)) {
         return None;
     }
+    // 3 変数の関数は、描くときに位置 c の平面の上で値を計算する（ずらすと c を 2 回足す。文書 10 の SL3）
+    if chains.iter().any(|c| scalar_row(c, space)) {
+        return None;
+    }
     let shift = space.flat_shift();
     let amount = |name: &str| coord_index(name).and_then(|k| shift.get(k).copied()).filter(|&s| s != 0.0);
     let shown = space.shown();
@@ -1879,6 +1889,10 @@ fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, spac
             }
             if let Some(p) = complex_plane(&e, params, space)? {
                 return Ok(p);
+            }
+            // 表示中の 3 つの座標を全部使う = の無い式は、3 次元の関数（密度など。文書 10 の SL3・D4）
+            if uses_all_shown(&e, space) {
+                return scalar(e, params, space);
             }
             // = が無い式は「縦の軸の座標 = 式」
             if e.uses_var(&shown[2]) {
@@ -3792,6 +3806,49 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
         Program::compile_with(&unrotated, &vars, &cs).ok().map(|p| Box::new(GpuImplicit { prog: p, params: names, dims: space.dims }))
     };
     Ok(Plot::Implicit { prog, from, local, gpu, slice_source })
+}
+
+/// 式が表示中の 3 つの座標を全部使うか（= の無い式なら 3 変数の関数。[`scalar`]）
+fn uses_all_shown(e: &Expr, space: &Space) -> bool {
+    space.shown().iter().all(|v| e.uses_var(v))
+}
+
+/// 3 変数の関数の行（`=` の無い、表示中の 3 つの座標を全部使う 1 つの式）か。2D の切り口の位置でずらさない（[`shift_chains`]）:
+/// 値は描くときに「縦の座標 = 位置 c」の平面の上で計算する（lib.rs の 2D の値の塗り）
+fn scalar_row(c: &crate::parser::Chain, space: &Space) -> bool {
+    c.rels.is_empty() && c.exprs.len() == 1 && !matches!(c.exprs[0], Expr::Tuple(_) | Expr::Matrix { .. }) && uses_all_shown(&c.exprs[0], space)
+}
+
+/// 3 変数の関数（[`Plot::Scalar`]。文書 10 の SL3・D4）。変数は表示中の 3 つの座標（回転していれば回した後の座標。
+/// 表示していない座標は断面の値）。範囲で重ねる名前・リストは使えない
+fn scalar(e: Expr, params: &Params, space: &Space) -> Result<Plot, String> {
+    if first_list(&e).is_some() {
+        return Err("3 変数の関数では、リストは使えません".into());
+    }
+    if let Some((n, _, _)) = space.ranged().into_iter().find(|(n, _, _)| e.uses_var(n)) {
+        return Err(format!("3 変数の関数では、範囲で重ねる {n} は使えません（次元の設定で固定にしてください）"));
+    }
+    let shown = space.shown();
+    let shown_refs: [&str; 3] = [&shown[0], &shown[1], &shown[2]];
+    let rotated = match space.rotation_matrix() {
+        Some(m) => rotate_coords(&e, &m, space),
+        None => e.clone(),
+    };
+    let prog = Program::compile_with(&rotated, &shown_refs, &space.with_hidden(params))?;
+    // 画素ごとに塗るための元の座標の式（陰関数の gpu と同じ作り方）
+    let gpu = {
+        let coords: Vec<String> = (0..space.dims).map(coord_name).collect();
+        let names: Vec<String> =
+            params.iter().filter(|(n, v)| v.im == 0.0 && e.uses_var(n) && !coords.contains(n)).map(|(n, _)| n.clone()).collect();
+        let mut cs = params.clone();
+        for n in names.iter().chain(&coords) {
+            cs.remove(n);
+        }
+        let mut vars: Vec<&str> = coords.iter().map(String::as_str).collect();
+        vars.extend(names.iter().map(String::as_str));
+        Program::compile_with(&e, &vars, &cs).ok().map(|p| Box::new(GpuImplicit { prog: p, params: names, dims: space.dims }))
+    };
+    Ok(Plot::Scalar { prog, expr: Box::new(e), gpu })
 }
 
 /// 傾いた座標系の陽関数の変数 u, v の名前（利用者が打てない名前にして、パラメータ u・v と衝突しないようにする）

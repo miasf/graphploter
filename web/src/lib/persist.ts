@@ -23,6 +23,8 @@ export interface SavedItem {
   complexMode?: ComplexMode
   /** 表示していない座標の見せ方（古い保存データには無い。無ければ断面） */
   hidden?: HiddenStyle
+  /** 値の塗りの色の範囲を手で書いたもの（文書 10 の SL3。無ければ自動） */
+  paintRange?: [number, number]
   /** 座標を複素数にするか（古い保存データには無い） */
   complexCoords?: boolean
   /** 複素数として評価するか（#135。古い保存データには無い） */

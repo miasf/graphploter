@@ -20,6 +20,7 @@ import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOpt
 import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE, SHEET_ORANGE, SHEET_WHITE } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
+import { levelStep, validRange } from './valueColor'
 import { bandStep, bandValue, bandT } from './bands'
 import { DOT_PX, POI_COLOR, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
 import { heightRange, liftBase, liftScale } from './lift'
@@ -165,6 +166,11 @@ type PlotObject = { isLimit?: boolean } & (
       volume: { box: THREE.Mesh; u: VolumeUniforms } | null
       /** 2D の z = f(x, y) の塗り分け（MeshData.heat。格子用の座標の 3 つ目が値） */
       heat: boolean
+      /**
+       * 値の塗り（MeshData.valuePaint。文書 10 の SL3）なら、計算エンジンが設定の箱の全体で決めた色の範囲。⚙ で手で書いた範囲
+       * （PlotStyle.paintRange）があれば、そちらを使う。2D では格子用の座標の 3 つ目が値（等値線。既定の間隔は色の範囲から。D9）
+       */
+      paint: [number, number] | null
     }
   | {
       kind: 'curve'
@@ -210,6 +216,11 @@ const WHEEL_PER_PIXEL = 0.0022
 const WHEEL_SMOOTH_S = 0.1
 
 /** 曲面の形を捨てる（粗い版があれば、それも） */
+/** 値の塗り（文書 10 の SL3）なら、計算エンジンが決めた色の範囲（PlotObject の paint） */
+function paintOf(mesh: MeshData): [number, number] | null {
+  return mesh.valuePaint && mesh.valueRange ? [mesh.valueRange[0], mesh.valueRange[1]] : null
+}
+
 function disposeGeometry(geo: THREE.BufferGeometry) {
   ;(geo.userData.lod as THREE.BufferGeometry | undefined)?.dispose()
   geo.dispose()
@@ -2912,6 +2923,7 @@ export class Viewer {
         old.diverging = mesh.diverging === true
         this.applyValueRange(old.grid, mesh)
         old.heat = mesh.heat // 塗り方（uHeat）と色の範囲は setStyle の applyHeat で入れる
+        old.paint = paintOf(mesh) // 手で書いた色の範囲は setStyle で入れる
         if (old.stencil) old.stencil.inc.geometry = old.stencil.dec.geometry = old.geo
         this.setOutlines(old, mesh)
         this.setVolume(old, mesh)
@@ -3843,6 +3855,7 @@ export class Viewer {
       diverging: mesh.diverging === true,
       volume: null,
       heat: mesh.heat,
+      paint: paintOf(mesh),
     })
     this.applyLod(this.plots.get(id)!)
     this.setOutlines(this.plots.get(id)!, mesh)
@@ -4595,8 +4608,15 @@ export class Viewer {
     p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? fieldMap : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
     // 曲率の色は 0 を中心に等間隔（表示していない座標の対数の目盛りは使わない）
     p.grid.uValueLog.value = style.hidden?.log && !p.diverging ? 1 : 0
+    // 値の塗りの色の範囲（SL3。2.6）: ⚙ で手で書いた範囲か、計算エンジンが設定の箱の全体で決めた範囲。断面の位置では変わらない
+    const paintRange = p.paint ? (validRange(style.paintRange) ?? p.paint) : null
+    if (paintRange) {
+      p.grid.uValueRange.value.set(paintRange[0], paintRange[1])
+      p.grid.uValueLog.value = 0
+    }
     this.applyHeat(id)
     if (p.volume) applyVolumeStyle(p.volume.u, style.hidden, c, style.opacity)
+    if (p.volume && paintRange) p.volume.u.uRange.value.set(paintRange[0], paintRange[1])
     const opacity = Math.min(1, Math.max(0, style.opacity))
     // 境目の線・流線を塗る。列ベクトルと固有ベクトルの軸は矢じりと同じ不透明度にする。
     for (const l of p.outlines) {
@@ -4658,7 +4678,9 @@ export class Viewer {
       const third = p.uvSpan.w !== undefined ? div(p.uvSpan.w, g.w ?? g.v) : g.z
       p.grid.uGridSpacing.value.set(sp(div(p.uvSpan.u, g.u)), sp(div(p.uvSpan.v, g.v)), sp(third))
     } else {
-      p.grid.uGridSpacing.value.set(sp(g.x), sp(g.y), sp(g.z))
+      // 値の塗りの等値線（D9）: z の間隔が 0（既定）なら、色の範囲をおよそ 10 本に分ける 1・2・5 × 10ⁿ
+      const z = paintRange && !(g.z > 0) ? levelStep(paintRange) : g.z
+      p.grid.uGridSpacing.value.set(sp(g.x), sp(g.y), sp(z))
     }
     p.grid.uGridColor.value.copy(c).multiplyScalar(0.3 + 0.7 * (1 - opacity))
     p.grid.uGridStrength.value = 0.75 + 0.25 * (1 - opacity)
