@@ -2238,6 +2238,21 @@ function limitsAt(toks: Token[], i: number): { sub: Token[] | null; sup: Token[]
   return { sub, sup, k }
 }
 
+/**
+ * 極限だけの行（\lim_{n\to\infty} b_n）の、lim の後の式（LaTeX。#125: 極限の判定の見出しに、書いた式を出す）。
+ * 極限の行でなければ null。行全体を括弧で囲んだ形（\left(\lim … \right)）は、外の括弧を除く
+ */
+export function limitBody(latex: string): string | null {
+  const toks = rawTokenize(latex)
+  let k = 0
+  while (toks[k] === '(' || toks[k] === '\\left') k++
+  const opened = toks.slice(0, k).filter((t) => t === '(').length
+  if (toks[k] !== '\\lim') return null
+  let body = toks.slice(limitsAt(toks, k).k)
+  for (let n = 0; n < opened && body.at(-1) === ')'; n++) body = body.slice(0, body.at(-2) === '\\right' ? -2 : -1)
+  return body.length > 0 ? joinToks(body) : null
+}
+
 const LIMIT_ARROWS = new Map([
   ['\\to', 0], ['\\rightarrow', 0], ['\\longrightarrow', 0], ['→', 0],
   ['\\uparrow', -1], ['↑', -1], ['\\downarrow', 1], ['↓', 1],

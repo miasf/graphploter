@@ -4,7 +4,7 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
@@ -715,6 +715,17 @@
   const formatValue = (v: number) => (Math.abs(v) < 1e-12 ? '0' : Number(v.toPrecision(6)).toString().replace('-', '−'))
   /** 極限のパネルの数（値の表示と同じ書式。V1） */
   const limitNumber = (v: number) => Number.isFinite(v) ? formatNumber(v) : v < 0 ? '−∞' : '+∞'
+  /** 極限の行の、lim の後に書いた式（数式の表示。#125）。書けなければ null（aₙ・f(x) と出す） */
+  const limitBodyMarkup = $derived.by(() => {
+    if (!item.limit) return null
+    const body = limitBody(item.latex)
+    if (!body) return null
+    try {
+      return convertLatexToMarkup(fenceBareDelimiters(body), { macros: FIELD_MACROS })
+    } catch {
+      return null
+    }
+  })
   /** 誤差（小さい数は指数表記） */
   const formatError = (v: number) => {
     const a = Math.abs(v)
@@ -910,7 +921,7 @@
         <dt>
           {finite ? (side > 0 ? '右極限' : '左極限') : result.sequence ? '数列の極限' : '極限'}
           <span class="limit-formula">lim<sub>{variable} → {target}{finite ? (side > 0 ? '⁺' : '⁻') : ''}</sub>
-            {#if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
+            {#if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{:else if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
         </dt>
         <dd>
           {#if behavior.kind === 'finite'}
@@ -955,10 +966,11 @@
           <input type="checkbox" checked={!item.limitSourceHidden} onchange={(e) => onLimitSource(e.currentTarget.checked)} />
           <i class="limit-key source-key" class:sequence-key={result.sequence} aria-hidden="true"></i>
           {result.sequence ? '元の数列' : '元の関数'}
+          {#if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{/if}
         </label>
       </div>
       {#if result.samples.length > 0}
-        <LimitLesson {result} {variable} />
+        <LimitLesson {result} {variable} body={limitBodyMarkup} />
       {/if}
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
@@ -2861,6 +2873,11 @@
   }
   .limit-formula {
     font-family: var(--mono);
+  }
+  /* lim の後に書いた式（#125） */
+  .limit-body {
+    font-family: initial;
+    font-size: 15px;
   }
   .hint {
     margin: 0;
