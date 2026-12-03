@@ -50,6 +50,8 @@
     onIntegralProgress: (v: number) => void
     /** 進み具合の再生・停止 */
     onIntegralPlay: () => void
+    /** 累積関数の図の x₀ を変えた（#167） */
+    onAccumAt?: (v: number) => void
     /** 線積分の図を、図形（幕。false）と値の色で塗った曲線（true）とで切り替える */
     onIntegralColor?: (on: boolean) => void
     /** 定積分の近似（リーマン和など）の方法と分割数を変えた（方法が null なら近似を消す） */
@@ -208,6 +210,7 @@
     onIntegralShow,
     onIntegralProgress,
     onIntegralPlay,
+    onAccumAt,
     onIntegralColor,
     onRiemann,
     onIntegralTarget,
@@ -1109,6 +1112,54 @@
           >
         </div>
       {/if}
+      {#if integralView && !integralView.error && integralView.accum && onAccumAt}
+        {@const ac = integralView.accum}
+        <!-- 累積関数 F(x) = ∫_a^x f(t) dt の図: x₀ を動かすと、面積・点・接線が一緒に動く（#167） -->
+        <div class="integral-sweep">
+          <span class="sweep-name" title="累積関数 F(x) の x の値（積分の端の x に入れる数）">x₀</span>
+          <input
+            type="range"
+            min={ac.min}
+            max={ac.max}
+            step={(ac.max - ac.min) / 1000}
+            value={ac.at}
+            aria-label="累積関数の図の x₀"
+            oninput={(e) => onAccumAt(e.currentTarget.valueAsNumber)}
+          />
+          <EditableValue chars={6} value={Number(ac.at.toPrecision(4))} label="x₀" onChange={(v) => onAccumAt(v)} />
+          <button
+            class="sweep-play"
+            class:on={integralView.playing}
+            onclick={onIntegralPlay}
+            aria-label={integralView.playing ? '止める' : 'x₀ を動かす'}
+            title={integralView.playing ? '止める' : 'x₀ を横の表示範囲の左の端から右の端まで動かす（6 秒）'}>{integralView.playing ? '❚❚' : '▶'}</button
+          >
+        </div>
+        {@const fm = targetMarkup(ac.formula)}
+        <div class="integral-value accum-values">
+          <span>
+            {#if fm}<span class="target-label">{@html fm}</span>{:else}F(x₀){/if}
+            {#if !ac.defined}
+              は定義されません{#if integralView.valueError}（{integralView.valueError}）{/if}
+            {:else if integralView.valueError}
+              は計算できません（{integralView.valueError}）
+            {:else if integralView.value !== undefined}
+              = <b>{formatValue(integralView.value)}</b>
+            {:else}
+              を計算中…
+            {/if}
+          </span>
+          {#if ac.defined && ac.slope !== undefined}
+            <span>
+              F′(x₀){#if ac.integrandAt !== undefined}&nbsp;= f(x₀){/if} = <b>{formatValue(ac.slope)}</b>
+              {#if ac.integrandAt !== undefined}<span class="sweep-hint">（接線の傾き = 曲線の高さ）</span>{/if}
+            </span>
+          {/if}
+          {#if ac.defined && ac.reversed}
+            <span class="sweep-hint">上の端が下の端より左なので、面積の符号が逆（軸より上が負の寄与）</span>
+          {/if}
+        </div>
+      {/if}
       {#if integralView && !integralView.error && integralView.sweep}
         <!-- 進み具合: 積分の範囲を、下の端から途中までにする（学習用。値は途中までの積分） -->
         <div class="integral-sweep">
@@ -1169,6 +1220,15 @@
           {:else}
             途中までの積分を計算中…
           {/if}
+        </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.parts}
+        {@const ps = integralView.parts}
+        <!-- 1 変数の定積分: 正の寄与と負の寄与を分けた値（D4） -->
+        <div class="integral-value signed-parts">
+          <span><i class="part-swatch positive"></i>正の部分 = <b>{formatValue(ps.positive)}</b></span>
+          <span><i class="part-swatch negative"></i>負の部分 = <b>{formatValue(ps.negative)}</b></span>
+          <span>合計 = <b>{formatValue(ps.positive + ps.negative)}</b></span>
         </div>
       {/if}
       {#if integralView && !integralView.error && integralView.riemann && onRiemann}
@@ -2701,6 +2761,31 @@
   }
   .riemann-values .sweep-hint {
     flex-basis: 100%;
+  }
+  /* 累積関数の値（F(x₀)・F′(x₀)）と、正の部分・負の部分（#167・D4） */
+  .accum-values,
+  .signed-parts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+  }
+  .accum-values .sweep-hint {
+    display: inline;
+  }
+  .part-swatch {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    margin-right: 4px;
+    border-radius: 2px;
+    vertical-align: -1px;
+  }
+  .part-swatch.positive {
+    background: #e8703f;
+  }
+  .part-swatch.negative {
+    background: #3f7fcc;
   }
   .integral-value .sweep-hint {
     display: block;

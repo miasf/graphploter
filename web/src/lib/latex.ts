@@ -2155,12 +2155,42 @@ export interface IntegralView {
   extras?: IntegralExtra[]
   /** 描いている積分（式の中の何番目か・積分の数・その積分だけの LaTeX。#198） */
   target?: { index: number; count: number; label: string }
+  /** 1 変数の定積分: 正の部分・負の部分の値の式（寄与の符号。向きが逆なら入れ替えてある。D4） */
+  parts?: { positive: string; negative: string }
+  /** 端に x のある積分（累積関数 F(x) = ∫_a^x f(t) dt）を、x = at で描いた図（#167） */
+  accum?: IntegralAccum
 }
+
+/** 累積関数の図の、今の x₀ での値の式など（#167） */
+export interface IntegralAccum {
+  variable: string
+  at: number
+  /** 上の端 < 下の端（面積の符号が逆） */
+  reversed: boolean
+  /** F(x₀) の LaTeX */
+  value: string
+  /** 値の行に出す F(x₀) = ∫_a^{x₀} … の LaTeX */
+  formula: string
+  /** F(x₀) が定義されるか（下の端から x₀ の間に積分できない所があれば false。図は出さない） */
+  defined: boolean
+  /** F′(x₀) の LaTeX と値 */
+  slope?: string
+  slopeValue?: number
+  /** F′ = f と言えるとき（上端がちょうど x で、下の端と中身に x が無い）の f(x₀) */
+  integrandAt?: number
+}
+
+/** 積分の図に添える図形の役 */
+export type IntegralRole = 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann' | 'negative' | 'integrand' | 'accum' | 'guide'
 
 /** 積分の図に添える図形 */
 export interface IntegralExtra {
-  /** path: 積分する経路・領域そのもの（範囲全体）、field: ベクトル場の矢印、point: 今の点、tangent: 接線（単位）、normal: 法線（単位）、vector: 場の向き、component: 場の接線・法線の成分、riemann: リーマン和などの近似の図形 */
-  role: 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann'
+  /**
+   * path: 積分する経路・領域そのもの（範囲全体）、field: ベクトル場の矢印、point: 今の点、tangent: 接線（単位）、normal: 法線（単位）、vector: 場の向き、
+   * component: 場の接線・法線の成分、riemann: リーマン和などの近似の図形、negative: 1 変数の定積分の負の寄与、integrand: 被積分関数の曲線、
+   * accum: 累積関数の曲線、guide: 上の端での高さの縦の線
+   */
+  role: IntegralRole
   latex: string
   /** 説明（式の下に色と一緒に出す） */
   label: string
@@ -2799,18 +2829,76 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
  *   `color` なら、幕の代わりに曲線を値の色で塗る。平面の上に無い空間の曲線は、いつも値の色で塗る
  * - 曲面の上の面積分: 曲面を、被積分関数の値（F · dS は法線の成分 F · n）の色で塗る
  */
-export function integralDisplay(latex: string, progress = 1, scale = 1, flat = true, color = false, evaluate?: NumberEval, which = 0): IntegralView | { error: string } | null {
+export function integralDisplay(
+  latex: string,
+  progress = 1,
+  scale = 1,
+  flat = true,
+  color = false,
+  evaluate?: NumberEval,
+  which = 0,
+  at?: number,
+  xRange: [number, number] = [-5, 5],
+): IntegralView | { error: string } | null {
   if (!hasIntegral(latex)) return null
   const toks = tokenize(latex)
   // 描くのは which 番目の積分（#198。範囲の外なら最初の積分）
   const { at: i, index, count, label } = integralAt(toks, which)
   if (i < 0) return null
   try {
-    return { ...integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate), target: { index, count, label } }
+    const accum = { at, xRange, drawn: rowDrawsIntegral(toks, integralPositions(toks)[index]) }
+    return { ...integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate, accum), target: { index, count, label } }
   } catch (e) {
     if (e instanceof LatexError) return { error: e.message }
     throw e
   }
+}
+
+/**
+ * 行が「y = 積分」か「F(x) = 積分」だけで、その行がもう累積関数のグラフ y = F(x) を描いているか（2D 表示。#167）。
+ * 行に積分のほかの項があれば、行のグラフは F ではない
+ */
+function rowDrawsIntegral(toks: Token[], p: { at: number; end: number } | undefined): boolean {
+  if (!p) return false
+  const from = toks[p.at - 1] === '\\PV' ? p.at - 1 : p.at
+  const keep = (ts: Token[]) => ts.filter((t) => !SPACES.has(t) && t !== ' ')
+  if (keep(toks.slice(p.end)).length > 0) return false
+  const head = keep(toks.slice(0, from)).join(' ')
+  return head === 'y =' || /^[A-Za-z] (?:\\left \( x \\right \)|\( x \)) =$/.test(head)
+}
+
+/** 累積関数の図の指定: 端の x に入れる数 at（無ければ累積関数の形は描けない）・横の表示範囲・行がもう F のグラフを描いているか */
+interface AccumOptions {
+  at?: number
+  xRange: [number, number]
+  drawn: boolean
+}
+
+/** 1 文字の名前 from に、字句の並び to を入れる（添字の一部・添字の付いた名前は変えない。renameLetter と同じ見分け方） */
+function putLetter(ts: Token[], from: string, to: Token[]): Token[] {
+  return ts.flatMap((t, k) => (t === from && ts[k + 1] !== '_' && ts[k - 1] !== '_' && !(ts[k - 1] === '{' && ts[k - 2] === '_') ? to : [t]))
+}
+
+/** 数だけの式なら、その数の書き方にそろえる（\left(3\right) → 3） */
+function tidyNumber(ts: Token[]): Token[] {
+  const n = plainNumber(joinToks(ts))
+  return n === null ? ts : tokenize(numTex(n))
+}
+
+/**
+ * 端に横の座標 x がある 1 変数の積分（累積関数 F(x) = ∫_a^x f(t) dt。#167）か。
+ * 端に x があり、ほかの座標（y・z）が端にも中身にも無いとき。中身の x（∫_0^x f(x, t) dt）もよい
+ */
+function accumulates(lo: Token[], hi: Token[], body: Token[], v: string): boolean {
+  const ends = bareLetters([...lo, ...hi])
+  const inBody = bareLetters(body)
+  return v !== 'x' && ends.has('x') && !['y', 'z'].some((c) => c !== v && (ends.has(c) || inBody.has(c)))
+}
+
+/** 累積関数の形の端と中身の x に、数 at を入れる（at が負なら括弧付きの数。端が数だけになれば、数の書き方にそろえる） */
+function putAt(lo: Token[], hi: Token[], body: Token[], at: number) {
+  const n = tokenize(at < 0 ? numTex(at) : `\\left(${numTex(at)}\\right)`)
+  return { lo: tidyNumber(putLetter(lo, 'x', n)), hi: tidyNumber(putLetter(hi, 'x', n)), body: putLetter(body, 'x', n) }
 }
 
 /** 1 変数の積分の記号（\int と、同じ意味の \intop・\smallint） */
@@ -2976,7 +3064,7 @@ export interface RiemannView {
  * 長方形の高さ f(a + (K + c)Δx)（左端 c = 0・右端 c = 1・中点 c = 1/2）、台形は両端を結ぶ線分、シンプソンは 2 区間ごとの放物線
  * の、0 との間の領域 { (x, h, k) | a ≤ x ≤ b, min(0, F) ≤ h ≤ max(0, F), k = 0 }
  */
-export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number, which = 0): RiemannView | { error: string } | null {
+export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number, which = 0, at?: number): RiemannView | { error: string } | null {
   if (!hasIntegral(latex)) return null
   try {
     const toks = tokenize(latex)
@@ -2999,6 +3087,13 @@ export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number
       const to = freshLetter(toks)
       body = renameLetter(body, v, to)
       v = to
+    }
+    // 端に x がある累積関数の形（#167）は、今の x₀ を入れた積分を近似する
+    if (at !== undefined && accumulates(head.sub, head.sup, body, v)) {
+      const put = putAt(head.sub, head.sup, body, at)
+      head.sub = put.lo
+      head.sup = put.hi
+      body = put.body
     }
     const free = ['x', 'y', 'z'].find((c) => c !== v && (bareLetters(body).has(c) || bareLetters(head.sub!).has(c) || bareLetters(head.sup!).has(c)))
     if (free) throw new LatexError(`範囲か中身に、積分の変数でない ${free} があるので描けません`)
@@ -3154,7 +3249,7 @@ function fieldOf(body: Token[], vector: boolean): Token[] | null {
   return k === 0 && !nameOnly(body.slice(2)) ? body.slice(2) : null
 }
 
-function integralView(toks: Token[], i: number, progress: number, scale: number, flat = true, color = false, evaluate?: NumberEval): IntegralView {
+function integralView(toks: Token[], i: number, progress: number, scale: number, flat = true, color = false, evaluate?: NumberEval, accum?: AccumOptions): IntegralView {
   const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
   const head0 = limitsAt(toks, i)
   // 曲線の上の (P dx + Q dy) の括弧は、計算と同じく外す（#207）
@@ -3163,11 +3258,14 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
   let span = integrandSpan(toks, head.k, multi)
   let body = toks.slice(head.k, span.end)
   let region: IntegralRegion
+  /** 上下の端のある積分の、変数ごとの端（外側から） */
+  let bounds: { lo: Token[]; hi: Token[] }[] = []
   if (head.sub !== null && head.sup !== null) {
     // 上下の端のある積分（入れ子なら累次積分）: 外側の変数から順に、範囲を条件にする
     const names: string[] = []
     const cond: Token[] = []
     let lim = head
+    bounds = []
     for (;;) {
       if (span.vector || lim.sub === null || lim.sup === null || lim.sub.length === 0 || lim.sup.length === 0) throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
       if (names.length > 0) cond.push(',')
@@ -3180,6 +3278,7 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
         v = to
       }
       names.push(v)
+      bounds.push({ lo: lim.sub, hi: lim.sup })
       cond.push(...lim.sub, '\\le', v, '\\le', ...lim.sup)
       // 中身が丸ごと、上下の端のある積分なら、その中へ進む（括弧で囲んだ内側 (∫_0^x y dy) も。#197）
       const inner = nestedBoundedIntegral(body)
@@ -3234,6 +3333,10 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
     const { names } = region
     if (span.vector) throw new LatexError('F · dr・F · dS の積分は、曲線・曲面を {(cos t, sin t) | 0 ≤ t ≤ 2π} の形で書いたものを描けます')
     if (new Set(names).size !== names.length) throw new LatexError('積分の変数の名前が重なっています')
+    // 1 変数の定積分 ∫_a^b f dt: 符号の色分け・上端 < 下端・端に x のある累積関数（#167）
+    if (names.length === 1 && bounds.length === 1 && SINGLE_INTEGRALS.has(toks[i])) {
+      return singleView(toks, i, names[0], bounds[0], body, progress, scale, flat, evaluate, accum)
+    }
     // 進み具合: 1 つの変数の範囲を「下の端 〜 途中」に縮める
     const sw = findSweep(region.cond, names)[0]
     let cond = region.cond
@@ -3451,6 +3554,139 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
   const normal = `\\frac{${cross}}{\\left|${cross}\\right|}`
   if (span.vector) return colored(`${value}\\cdot ${paren(normal)}`, `曲面を、F の法線の向きの成分 F · n の値の色で塗る（n は r_u × r_v の向き）${COLOR_NOTE}`)
   return colored(value, `曲面を、被積分関数の値の色で塗る${COLOR_NOTE}`)
+}
+
+/** 正の寄与（積分の図そのもの）と負の寄与（添えの行 negative）の色（SIGNED_STOPS の杏〜紅と青。D4） */
+export const POSITIVE_COLOR = '#e8703f'
+export const NEGATIVE_COLOR = '#3f7fcc'
+
+/**
+ * 1 変数の定積分 ∫_a^b f dt の図（2D 表示は曲線と軸の間、3D 表示は軸の上に立てた幕）。
+ * - 符号の色分け（D4）: 図そのものは正の寄与、負の寄与は添えの行（役 negative）。寄与の符号 = f の符号 × 向き
+ * - 上端 < 下端（∫_1^0）: 範囲は小さいほうから大きいほうまで（値は向きの分だけ符号が逆。riemannDisplay の #179 と同じ）
+ * - 端に x のある累積関数 F(x) = ∫_a^x f(t) dt（#167）: x に今の x₀ を入れて描き、被積分関数の曲線・累積関数の曲線・
+ *   点 (x₀, F(x₀))・接線（傾き F′(x₀)）・縦の線（上の端での高さ f）を添える
+ */
+function singleView(
+  toks: Token[],
+  i: number,
+  v: string,
+  ends: { lo: Token[]; hi: Token[] },
+  body0: Token[],
+  progressIn: number,
+  scale: number,
+  flat: boolean,
+  evaluate: NumberEval | undefined,
+  opts: AccumOptions | undefined,
+): IntegralView {
+  const pv = toks[i - 1] === '\\PV'
+  const paren = (s: string) => `\\left(${s}\\right)`
+  const set = (point: string, cond: string) => `\\left\\{${point}\\mid ${cond}\\right\\}`
+  const at = opts?.at !== undefined && Number.isFinite(opts.at) && accumulates(ends.lo, ends.hi, body0, v) ? opts.at : undefined
+  let { lo, hi } = ends
+  let body = body0
+  if (at !== undefined) ({ lo, hi, body } = putAt(lo, hi, body, at))
+  // 積分の変数でない座標 x, y, z が残っていると、1 つの図形にならない（∫_0^x … dt は x ごとに違う図形。x₀ が無い古い呼び出しも）
+  const used = new Set([...bareLetters(body), ...bareLetters(lo), ...bareLetters(hi)])
+  const free = ['x', 'y', 'z'].find((n) => used.has(n) && n !== v)
+  if (free) throw new LatexError(`範囲か中身に、積分の変数でない ${free} があるので描けません（${free} が数なら描けます）`)
+  // 累積関数の図は x₀ のスライダーで動かす（進み具合は使わない）
+  const progress = at === undefined ? progressIn : 1
+  /** 端の数（数だけの端はそのまま、式なら計算エンジンで。分からなければ null） */
+  const valueOf = (ts: Token[]): number | null => plainNumber(joinToks(ts)) ?? evaluate?.(joinToks(ts)) ?? null
+  const [na, nb] = [valueOf(lo), valueOf(hi)]
+  const reversed = na !== null && nb !== null && na > nb
+  const end = progress < 1 ? tokenize(between(lo, hi, progress)) : hi
+  const [L, R] = reversed ? [end, lo] : [lo, end]
+  const cond = [...L, '\\le', v, '\\le', ...R]
+  const f = joinToks(body)
+  const dv = `\\,d${v}`
+  /** 下の端から b までの積分（向きのまま） */
+  const integral = (g: string, b: Token[] = end) => `${pv ? '\\operatorname{PV}' : ''}\\int_{${joinToks(lo)}}^{${joinToks(b)}}${g}${dv}`
+  const partial = pv || reversed || at !== undefined ? integral(f) : `\\int_{${set(paren(v), joinToks(cond))}}${f}${dv}`
+  // 正の部分・負の部分（∫ max(0, f)・∫ min(0, f)。向きが逆なら入れ替える）。主値は両側が発散するので出さない
+  const parts = pv
+    ? undefined
+    : reversed
+      ? { positive: integral(`\\min\\left(0,${f}\\right)`), negative: integral(`\\max\\left(0,${f}\\right)`) }
+      : { positive: integral(`\\max\\left(0,${f}\\right)`), negative: integral(`\\min\\left(0,${f}\\right)`) }
+  // 足す座標の名前は、式の中の文字（添字の付いた名前 x_1 の文字も）と重ねない
+  const letters = new Set(used)
+  for (const t of [...body, ...cond]) if (/^[A-Za-z]$/.test(t)) letters.add(t)
+  const extra = ['z', 'y', 'x', 'w', 'h', 'k', 'q', 'p'].filter((n) => n !== v && !letters.has(n))
+  const [h, k] = [extra.find((n) => n !== 'z') ?? extra[0], extra.find((n) => n === 'z') ?? extra[1]]
+  const above = (q: string) => `0\\le ${q}\\le ${f}`
+  const below = (q: string) => `${f}\\le ${q}\\le 0`
+  // 2D 表示: 横の軸の上に、縦（2 つ目の座標）の向きに高さ f の面。3D 表示: 横の軸の上に立てた、高さ f（3 つ目の座標 z）の幕
+  const region = (band: (q: string) => string) =>
+    flat ? set(paren(`${v},${h},${k}`), `${joinToks(cond)},${band(h)},${k}=0`) : set(paren(`${v},${h},${k}`), `${joinToks(cond)},${h}=0,${band(k)}`)
+  const [pos, neg] = reversed ? [below, above] : [above, below]
+  const COLORS = '橙は正の寄与、青は負の寄与'
+  const base = flat ? `曲線と軸の間（面積が積分の値。${COLORS}）` : `軸の上に立てた幕（高さが被積分関数。面積が積分の値。${COLORS}）`
+  const turned = reversed ? '。上の端が下の端より小さいので向きが逆（軸より上が負の寄与、下が正の寄与）' : ''
+  const extras: IntegralExtra[] = [
+    { role: 'path', latex: set(paren('x,y,z'), `${joinToks(cond.map((t) => (t === v ? 'x' : t)))},y=0,z=0`), label: '積分する区間' },
+    { role: 'negative', latex: region(neg), label: '負の寄与' },
+  ]
+  const view: IntegralView = { latex: region(pos), note: base + turned, sweep: at === undefined ? v : undefined, partial, parts, extras }
+  if (at === undefined) return view
+
+  // ---- 累積関数 F(x) = ∫_a^x f(t) dt の x₀ での図（#167）----
+  const x0 = numTex(at)
+  const F = integral(f, hi)
+  const F0 = evaluate ? evaluate(F) : null
+  const original = `${pv ? '\\operatorname{PV}' : ''}\\int_{${joinToks(ends.lo)}}^{${joinToks(ends.hi)}}${joinToks(body0)}${dv}`
+  const toX0 = (ts: Token[]) => joinToks(putLetter(ts, 'x', ['x', '_', '0']))
+  const formula = `F\\left(x_0\\right)=${pv ? '\\operatorname{PV}' : ''}\\int_{${toX0(ends.lo)}}^{${toX0(ends.hi)}}${toX0(body0)}${dv}`
+  // 上端がちょうど x で、下の端と中身に x が無ければ F′(x₀) = f(x₀)（微積分の基本定理）
+  const plain = (ts: Token[]) => ts.filter((t) => !SPACES.has(t))
+  const exact = plain(ends.hi).join('') === 'x' && !bareLetters(ends.lo).has('x') && !bareLetters(body0).has('x')
+  const info = { variable: 'x', at, reversed, value: F, formula, defined: true }
+  if (F0 !== null && !Number.isFinite(F0)) {
+    // 下の端から x₀ の間に、積分できない所がある（発散・定義域の外）: 面積・点・接線を出さない
+    return {
+      latex: '',
+      note: 'この x₀ では積分が定義されません（下の端から x₀ までの間に、積分できない所があります）',
+      partial,
+      accum: { ...info, defined: false },
+      extras: [],
+    }
+  }
+  const slope = `\\left.\\frac{d}{dx}\\left(${original}\\right)\\right|_{x=${x0}}`
+  const m = evaluate ? evaluate(slope) : null
+  const fAt = nb !== null && Number.isFinite(nb) && evaluate ? evaluate(`\\left.${paren(f)}\\right|_{${v}=${numTex(nb)}}`) : null
+  /** 平面の点（3D 表示は、幕を立てている xz 平面の上） */
+  const pt = (X: string, Y: string) => (flat ? paren(`${X},${Y}`) : paren(`${X},0,${Y}`))
+  const F0tex = F0 !== null ? numTex(F0) : paren(F)
+  // 横の表示範囲の全体を動く点 X(t)（添える曲線の媒介変数 t は 0〜1）
+  const [xa, xb] = opts!.xRange
+  const X = paren(`${numTex(xa)}+${numTex(xb - xa)}t`)
+  extras.push({ role: 'integrand', latex: pt(X, joinToks(putLetter(body, v, tokenize(X)))), label: '被積分関数 f' })
+  if (!opts!.drawn || !flat) {
+    // 行がまだ F のグラフを描いていなければ（y = の無い形・3D 表示）、累積関数の曲線を足す。積分の変数は t と重ねない
+    const w = freshLetter([...toks, ...body0], ['t', 'x'])
+    const at_ = (ts: Token[]) => joinToks(putLetter(ts, 'x', tokenize(X)))
+    const Fx = `${pv ? '\\operatorname{PV}' : ''}\\int_{${at_(ends.lo)}}^{${at_(ends.hi)}}${at_(renameLetter(body0, v, w))}\\,d${w}`
+    extras.push({ role: 'accum', latex: pt(X, Fx), label: '累積関数 F' })
+  }
+  if (fAt !== null && Number.isFinite(fAt) && nb !== null) {
+    extras.push({ role: 'guide', latex: pt(numTex(nb), `${numTex(fAt)}t`), label: exact ? '高さ f(x₀)（F の増える速さ）' : '上の端での高さ f' })
+  }
+  if (m !== null && Number.isFinite(m) && F0 !== null) {
+    const c = scale / Math.sqrt(1 + m * m)
+    extras.push({ role: 'tangent', latex: pt(`${x0}+${numTex(c)}\\left(2t-1\\right)`, `${F0tex}+${numTex(c * m)}\\left(2t-1\\right)`), label: '接線（傾き F′(x₀)）' })
+  }
+  extras.push({ role: 'point', latex: pt(x0, F0tex), label: '点 (x₀, F(x₀))' })
+  return {
+    ...view,
+    note: `F(x₀) = 下の端から x₀ までの、曲線と軸の間の符号付きの面積（${COLORS}）${turned}`,
+    accum: {
+      ...info,
+      slope,
+      slopeValue: m !== null && Number.isFinite(m) ? m : undefined,
+      integrandAt: exact && fAt !== null && Number.isFinite(fAt) ? fAt : undefined,
+    },
+  }
 }
 
 /** LaTeX の式の数値（計算できなければ null。画面側が計算エンジンで求める。準備中も null） */
