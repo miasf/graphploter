@@ -9,6 +9,10 @@ description = "計算エンジンの時間を、ネイティブと WASM（wasm32
 graph-core = { path = "../../core" }
 num-complex = "0.4"
 
+# JIT の試作の列（docs/plan-performance.md の Q5）。run.mjs が WASM＋SIMD のビルドに足して立てる
+[features]
+jit = ["graph-core/jit"]
+
 # core と同じ最適化（測るのは画面と同じ設定のコード）
 [profile.release]
 opt-level = 3

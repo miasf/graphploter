@@ -25,6 +25,9 @@ use std::f64::consts::{E, PI};
 use std::sync::Arc;
 
 mod glsl;
+/// JIT の試作（`docs/plan-performance.md` の Q5。機能 `jit` の `wasm32` のビルドだけ。画面からは使わない）
+#[cfg(all(feature = "jit", target_arch = "wasm32"))]
+pub mod jit;
 mod pieces;
 pub use glsl::{glsl_bundle, glsl_prelude_all, GlslCode, GlslOptions, MAX_GLSL_OPS};
 pub use pieces::Cond;
@@ -241,6 +244,9 @@ struct Code {
     /// 命令そのもの（`ops`）は元のままなので、式の形を調べる所（区間演算・GLSL・因数分け・段差の枝）は代理に気づかない。
     /// 代理を使うのは点の値の計算（[`Code::chunk_real`]・[`Code::chunk_complex`]）だけ
     proxies: Vec<Option<ProxyAt>>,
+    /// JIT の試作（Q5）で作ったモジュールの番号（`ops`・`outs` は作った後に変わらないので、写しても同じ）
+    #[cfg(all(feature = "jit", target_arch = "wasm32"))]
+    jit: jit::Slot,
 }
 
 impl Code {
@@ -283,7 +289,15 @@ impl Code {
             });
         }
         let real = kept.iter().all(op_real);
-        let mut code = Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real: real, proxies: Vec::new() };
+        let mut code = Code {
+            ops: kept,
+            outs: outs.into_iter().map(|o| at[o]).collect(),
+            real,
+            try_real: real,
+            proxies: Vec::new(),
+            #[cfg(all(feature = "jit", target_arch = "wasm32"))]
+            jit: jit::Slot::new(),
+        };
         code.set_proxies(proxied.into_iter().filter(|&(i, _)| at[i] != usize::MAX).map(|(i, p)| (at[i], p)));
         code
     }
@@ -322,6 +336,13 @@ impl Code {
     }
 
     fn run_inner<S: Sink>(&self, inputs: &[&[f64]], n: usize, sink: &mut S) {
+        // JIT の試作（Q5）: 作れる式なら chunk_real の代わりに JIT で計算する
+        #[cfg(all(feature = "jit", target_arch = "wasm32"))]
+        if self.try_real {
+            if let Some(id) = jit::lookup(self, inputs.len(), n) {
+                return self.run_jit(id, inputs, n, sink);
+            }
+        }
         let m = self.ops.len();
         // 命令ごとの作業領域の幅。点が CHUNK より少ない呼び出し（二分法・細分で数点ずつ計算する所。とても多い）では、
         // 点の数だけにする（CHUNK 個分の領域を確保して定数で埋めるだけで、計算より時間がかかっていた）
@@ -365,6 +386,52 @@ impl Code {
             start += len;
         }
         SCRATCH_RE.with(|c| c.set(re));
+        SCRATCH_CX.with(|c| c.set(cx));
+    }
+
+    /// [`Code::run_inner`] の JIT の版（Q5 の試作）。`jit::BLOCK` 点ずつ JIT で計算し、計算し直しの印が付いた CHUNK だけ複素数で計算し直す。
+    /// CHUNK の区切り（`w` 点ずつ。`jit::BLOCK` は CHUNK の倍数）と、計算し直す CHUNK は [`Code::run_inner`] と同じなので、結果も同じ
+    #[cfg(all(feature = "jit", target_arch = "wasm32"))]
+    fn run_jit<S: Sink>(&self, id: i32, inputs: &[&[f64]], n: usize, sink: &mut S) {
+        let w = CHUNK.min(n.max(1));
+        let k = self.outs.len();
+        // 出力の値（ブロックの中の q 番目の出力が vals[q * bn..]）。JIT が全部書くので、0 で埋め直さない
+        let mut vals: Vec<f64> = SCRATCH_RE.with(|c| c.take());
+        if vals.len() < k * jit::BLOCK.min(n) {
+            vals.resize(k * jit::BLOCK.min(n), 0.0);
+        }
+        let mut cx: Vec<C> = SCRATCH_CX.with(|c| c.take());
+        let mut cx_ready = false;
+        for bstart in (0..n).step_by(jit::BLOCK) {
+            let bn = jit::BLOCK.min(n - bstart);
+            let mut fails = [0u8; jit::BLOCK / CHUNK];
+            jit::run(id, inputs, bstart, bn, k, &mut vals, &mut fails);
+            for (c, off) in (0..bn).step_by(w).enumerate() {
+                let start = bstart + off;
+                let len = w.min(n - start);
+                if fails[c] == 0 {
+                    for q in 0..k {
+                        sink.real(q, start, &vals[q * bn + off..q * bn + off + len]);
+                    }
+                    continue;
+                }
+                if !cx_ready {
+                    cx_ready = true;
+                    cx.clear();
+                    cx.resize(self.ops.len() * w, C::new(0.0, 0.0));
+                    for (i, op) in self.ops.iter().enumerate() {
+                        if let Op::Const(c) = op {
+                            cx[i * w..(i + 1) * w].fill(*c);
+                        }
+                    }
+                }
+                self.chunk_complex(inputs, start, len, w, &mut cx);
+                for (j, &o) in self.outs.iter().enumerate() {
+                    sink.complex(j, start, &cx[o * w..o * w + len]);
+                }
+            }
+        }
+        SCRATCH_RE.with(|c| c.set(vals));
         SCRATCH_CX.with(|c| c.set(cx));
     }
 
