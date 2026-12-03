@@ -1610,6 +1610,20 @@ fn quantifiers() {
     let p = points("@bigcup(k; 1 ≤ k ≤ 3) ⦃(x, y, z) ∣ (x - k + 2)^2 + y^2 + z^2 ≤ 0.2⦄", "");
     assert!(p.iter().any(|v| v[0] > 0.7) && p.iter().any(|v| v[0] < -0.7) && p.iter().any(|v| v[0].abs() < 0.3));
     assert!(error_of("@forall(a,0,1) x = a", "").contains("不等式だけ"));
+    // 中身の ∧・∨ は作用域の中で閉じる（文書 13 の RL0。#145）: ∧ はコンマの連立と同じメッシュ
+    for src in ["@exists(a,0,1) x = a ∧ y = a ∧ z = 0", "@forall(a,0,1) x ≤ a ∨ x > a"] {
+        assert_eq!(error_of(src, ""), "", "{src}");
+    }
+    same("@exists(a,0,1) x = a ∧ y = a ∧ z = 0", "@exists(a,0,1) x = a, y = a, z = 0", "");
+    // 範囲で重ねる等式に不等式を添えたもの（3D）は、コンマで書いても描けない（前から）。∧ で書いても同じ誤り
+    assert_eq!(
+        error_of("@exists(a,0,1) x^2+y^2+(z-a)^2 = 1 ∧ x ≥ 0", ""),
+        error_of("@exists(a,0,1) x^2+y^2+(z-a)^2 = 1, x ≥ 0", "")
+    );
+    // ∀a: x ≤ a ∨ x > a は不等式の領域 1 つ（G ≤ 0 が全部の点で成り立つことは equation.rs のテスト）
+    let m = run("@forall(a,0,1) x ≤ a ∨ x > a", "", &[]).unwrap();
+    assert!(m.kind().contains("不等式の領域") && m.kind().contains("近似"), "{}", m.kind());
+    assert!(error_of("@exists(a,0,1) x > 0 ∧ @forall(b,0,1) y > b", "").contains("行の先頭にだけ"));
 }
 
 #[test]

@@ -1160,7 +1160,9 @@ impl Parser<'_> {
             return Ok(Expr::Op { op: name, args: vec![vars, Expr::Cond(Box::new(cond)), body] });
         }
         if matches!(name.as_str(), "exists" | "forall") {
-            return err(format!("@{name}(a, 0, 1) は、行の先頭に書いてください"), pos);
+            // 行の先頭の ∃・∀ は equation.rs の quantified が先に受ける。ここに来るのは条件の途中・入れ子（文書 13 の RL3 でする）
+            let sym = if name == "exists" { "∃" } else { "∀" };
+            return err(format!("{sym}（@{name}(a, 0, 1)）は行の先頭にだけ書けます。作用域は行の終わりまでです（条件の途中や入れ子の {sym} は、まだ使えません）"), pos);
         }
         if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
             return err(format!("@{name} は条件・集合の中で使ってください"), pos);

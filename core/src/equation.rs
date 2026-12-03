@@ -686,6 +686,10 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(plot) = limit_line(source, params)? {
         return Ok(plot);
     }
+    // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
+    if let Some(p) = quantified(source, params, space)? {
+        return Ok(p);
+    }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
     if logic_outside_integrals(source) {
@@ -694,10 +698,6 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     let name = source.trim().trim_start_matches('{').trim_end_matches('}');
     if let Some(set) = crate::expand::set_def(name) {
         return compile_formula(&crate::parser::Formula::Set(set), params, space);
-    }
-    // ∃・∀（計画 M12）
-    if let Some(p) = quantified(source, params, space)? {
-        return Ok(p);
     }
     // 直交 u ⟂ v（u · v = 0）・平行 u ∥ v（u × v = 0）。計画 M13
     if let Some(p) = perp_line(source, params, space)? {
@@ -1928,7 +1928,90 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     }
     let mut ps = params.clone();
     ps.remove(var);
+    let q = Quantifier { exists, sym, var: var.as_str(), lo, hi };
+    // 中身に論理の記号（∧・∨・¬・∈ など）があれば論理式として読み、選言標準形のかたまりごとに描く（文書 13 の RL0。#145）。
+    // 作用域は行の終わりまで（中身全体）。論理式の道（compile_logic）へ行く前にここで受けるので、∧・∨ は作用域の中で閉じる
+    if logic_outside_integrals(body) {
+        return quantified_formula(body, &q, &ps, space).map(Some);
+    }
+    // 関係の連鎖（コンマで並べた連立）だけの中身は、今までの道（かたまり 1 つ）
     let chains = parse_expanded(body, &ps)?;
+    match quantified_block(chains, &q, &ps, space)? {
+        QuantBlock::Plot(p) => Ok(Some(p)),
+        QuantBlock::Region { g, strict } => quantified_region(vec![(g, strict)], &q, &ps, space).map(Some),
+    }
+}
+
+/// ∃・∀ の頭（変数と範囲）
+struct Quantifier<'a> {
+    exists: bool,
+    sym: &'static str,
+    var: &'a str,
+    lo: f64,
+    hi: f64,
+}
+
+/// 量化の中身の「かつ」のかたまり 1 つを描いたもの
+enum QuantBlock {
+    /// 等式のある ∃ のかたまり（曲線・範囲で重ねた立体など）
+    Plot(Plot),
+    /// 不等式だけのかたまり $g = \max_j g_j \le 0$（g は束縛した変数を含む。等分点はまだ入れていない）
+    Region { g: Expr, strict: bool },
+}
+
+/// 論理式の中身（∧・∨・¬・∈ を含む）を選言標準形にし、かたまりごとに描く（RL0）。
+/// - ∃ は「または」に分配する（$\exists a\,(P \lor Q) = \exists a\,P \lor \exists a\,Q$）: 等式のあるかたまりは今の道で 1 つずつ描いて重ね、
+///   不等式だけのかたまりは $\min_c g_c$ にまとめてから等分点の $\min$ にする
+/// - ∀ は分配できないので、不等式だけのかたまりを $G(\mathbf p, a) = \min_c g_c$ にまとめてから、等分点の $\max$ を 1 本の $\le 0$ にする
+fn quantified_formula(body: &str, q: &Quantifier, ps: &Params, space: &Space) -> Result<Plot, String> {
+    use crate::logic::Op;
+    let (sym, var) = (q.sym, q.var);
+    let names = crate::expand::names();
+    let formula = crate::parser::parse_formula(body, &names).map_err(|e| e.to_string())?;
+    let formula = crate::expand::expand_big(&formula, ps)?;
+    let shown: Vec<String> = space.shown().to_vec();
+    let clauses = crate::logic::clauses(&formula, &shown, &crate::expand::set_def)?;
+    if clauses.is_empty() {
+        crate::expand::add_note("空集合");
+        return Ok(Plot::Multi(Vec::new()));
+    }
+    let mut plots = Vec::new();
+    let mut regions = Vec::new();
+    for clause in clauses {
+        let mut chains = Vec::with_capacity(clause.len());
+        for l in clause {
+            let rel = match l.op {
+                Op::Lt => Rel::Lt,
+                Op::Le => Rel::Le,
+                Op::Eq => Rel::Eq,
+                Op::Ne => return Err(format!("{sym}{var} の作用域の中の ≠ は、まだ描けません")),
+            };
+            chains.push(crate::parser::Chain { exprs: vec![crate::expand::expand(&l.l, ps)?, crate::expand::expand(&l.r, ps)?], rels: vec![rel], pos: vec![0, 0] });
+        }
+        if chains.is_empty() {
+            // 条件の無いかたまり（真）は全体。座標を形の上だけ含めた x − x − 1（どこでも −1）
+            let x = Expr::Var(shown[0].clone());
+            let minus_one = Expr::Bin(BinOp::Sub, Box::new(Expr::Bin(BinOp::Sub, Box::new(x.clone()), Box::new(x))), Box::new(Expr::Num(1.0)));
+            regions.push((minus_one, false));
+            continue;
+        }
+        match quantified_block(chains, q, ps, space)? {
+            QuantBlock::Plot(p) => plots.push(p),
+            QuantBlock::Region { g, strict } => regions.push((g, strict)),
+        }
+    }
+    if !regions.is_empty() {
+        plots.push(quantified_region(regions, q, ps, space)?);
+    }
+    Ok(if plots.len() == 1 { plots.pop().unwrap_or(Plot::Multi(Vec::new())) } else { Plot::Multi(plots) })
+}
+
+/// 量化の中身の「かつ」のかたまり 1 つ（関係の連鎖の並び。式は展開済み）
+/// - ∃ で、等式 1 本（と a を含まない不等式）: a を範囲で重ねる（今の「範囲で重ねる」と同じ）
+/// - ∃ で、「座標 = a の式」で表示中の座標が全部決まる: a を媒介変数にした曲線
+/// - 不等式だけ: $g = \max_j g_j$（[`quantified_region`] が等分点を入れる）
+fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Params, space: &Space) -> Result<QuantBlock, String> {
+    let (exists, sym, var, lo, hi) = (q.exists, q.sym, q.var, q.lo, q.hi);
     let rels: Vec<(Expr, Rel, Expr)> = chains.iter().flat_map(|c| (0..c.rels.len()).map(move |k| (c.exprs[k].clone(), c.rels[k], c.exprs[k + 1].clone()))).collect();
     if rels.len() != chains.iter().map(|c| c.rels.len()).sum::<usize>() || rels.is_empty() {
         return Err(format!("{sym} の中身には、等式・不等式を書いてください"));
@@ -1953,23 +2036,24 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
                 .enumerate()
                 .map(|(k, e)| e.unwrap_or(Expr::Num(space.slice.get(k).copied().unwrap_or(0.0))).substitute(&|v| (v == var).then(|| Expr::Var("t".into()))))
                 .collect();
-            return parametric(items, &ps, space).map(Some);
+            return parametric(items, ps, space).map(QuantBlock::Plot);
         }
         // 等式 1 本: a を範囲で重ねる
         if eqs.len() == 1 && rels.iter().filter(|r| r.1 != Rel::Eq).all(|(l, _, r)| !l.uses_var(var) && !r.uses_var(var)) {
             let mut sp = space.clone();
-            sp.param_ranges.push((var.clone(), lo, hi));
+            sp.param_ranges.push((var.to_string(), lo, hi));
             crate::expand::set_param_range(var, lo, hi);
             let cs: Vec<crate::parser::Chain> = chains.into_iter().map(|c| crate::parser::Chain { exprs: c.exprs.iter().map(|e| rename_coords(e, space)).collect(), ..c }).collect();
-            return compile_chains(cs, &ps, &sp).map(Some);
+            return compile_chains(cs, ps, &sp).map(QuantBlock::Plot);
         }
-        return Err("∃ の中身は、等式 1 本（と a を含まない不等式）か、座標 = a の式・不等式だけにしてください".into());
+        return Err(format!(
+            "∃{var} の中身（「または」で分けた各かたまり）は、{var} を含む等式 1 本（と {var} を含まない不等式）・座標 = {var} の式で座標が全部決まる連立・不等式だけ、のどれかにしてください"
+        ));
     }
     if !eqs.is_empty() {
-        return Err("∀ の中身は、不等式だけにしてください".into());
+        return Err(format!("∀{var} の作用域の中の等式は、まだ描けません（∀ の中身は、不等式だけにしてください）"));
     }
-    // 不等式だけ: G_j = 左 − 右 ≤ 0 の「かつ」を、a の 33 点で ∃ なら min、∀ なら max
-    const N: usize = 32;
+    // 不等式だけ: G_j = 左 − 右 ≤ 0 の「かつ」
     let gs: Vec<Expr> = rels
         .iter()
         .map(|(l, r, rr)| match r {
@@ -1978,18 +2062,28 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
         })
         .collect();
     let strict = rels.iter().all(|r| matches!(r.1, Rel::Lt | Rel::Gt));
+    let g = gs.into_iter().reduce(|a, b| Expr::Call(crate::functions::Func::Max, vec![a, b])).unwrap_or(Expr::Num(0.0));
+    Ok(QuantBlock::Region { g, strict })
+}
+
+/// 不等式だけのかたまりの「または」 $G(\mathbf p, a) = \min_c g_c$ を、a の 33 点（範囲を 32 等分）で ∃ なら $\min$、∀ なら $\max$ にした 1 本の $\le 0$（近似）。
+/// 厳密な不等号は、全部のかたまりが厳密なときだけ
+fn quantified_region(regions: Vec<(Expr, bool)>, q: &Quantifier, ps: &Params, space: &Space) -> Result<Plot, String> {
+    const N: usize = 32;
+    let (sym, var, lo, hi) = (q.sym, q.var, q.lo, q.hi);
+    let strict = regions.iter().all(|r| r.1);
     let fold = |es: Vec<Expr>, f: crate::functions::Func| es.into_iter().reduce(|a, b| Expr::Call(f, vec![a, b])).unwrap_or(Expr::Num(0.0));
+    let g = fold(regions.into_iter().map(|r| r.0).collect(), crate::functions::Func::Min);
     let samples: Vec<Expr> = (0..=N)
         .map(|k| {
             let a = lo + (hi - lo) * k as f64 / N as f64;
-            let put = |e: &Expr| e.substitute(&|v| (v == var).then_some(Expr::Num(a)));
-            fold(gs.iter().map(put).collect(), crate::functions::Func::Max)
+            g.substitute(&|v| (v == var).then_some(Expr::Num(a)))
         })
         .collect();
-    let g = fold(samples, if exists { crate::functions::Func::Min } else { crate::functions::Func::Max });
+    let g = fold(samples, if q.exists { crate::functions::Func::Min } else { crate::functions::Func::Max });
     crate::expand::add_note(&format!("{sym} は {var} の範囲を {N} 等分した点での近似"));
     let chain = crate::parser::Chain { exprs: vec![g, Expr::Num(0.0)], rels: vec![if strict { Rel::Lt } else { Rel::Le }], pos: vec![0, 0] };
-    compile_chains(vec![chain], &ps, space).map(Some)
+    compile_chains(vec![chain], ps, space)
 }
 
 /// `u ⟂ v`・`u ∥ v` の行を、`u · v = 0`・`u × v = 0`（3 成分なら成分ごとの連立）にして描く。そうでなければ None
@@ -4074,6 +4168,78 @@ mod tests {
             assert_eq!(vals(&p), vals(&base), "{src}");
             assert_eq!(strict, src == "x < y", "{src}");
         }
+    }
+
+    /// ∃・∀ の中身の ∧・∨ は作用域の中で閉じる（文書 13 の RL0。#145）
+    #[test]
+    fn quantifier_bodies_with_logic() {
+        // 不等式の領域の G を、点の並びで求める
+        let cut_values = |src: &str, pts: &[[f64; 3]]| -> (Vec<f64>, bool) {
+            let Ok(Plot::System { cuts, strict, eqs, .. }) = compile(src) else { panic!("{src} が不等式の領域にならない") };
+            assert!(eqs.is_empty() && cuts.len() == 1, "{src}");
+            let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|q| q[c]).collect());
+            let mut out = vec![C::new(0.0, 0.0); pts.len()];
+            cuts[0].eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
+            (out.iter().map(|v| v.re).collect(), strict[0])
+        };
+        // 表示範囲 [-3, 3]² の 33 × 33 点（z = 0.5）
+        let grid: Vec<[f64; 3]> = (0..33 * 33).map(|k| [-3.0 + 6.0 * (k % 33) as f64 / 32.0, -3.0 + 6.0 * (k / 33) as f64 / 32.0, 0.5]).collect();
+        // ∃a ∈ [0, 1]: x² + y² ≤ a ∨ y > 2 は、単位円板と y > 2 の和（境目から離れた点で所属が一致）
+        let (g, _) = cut_values("@exists(a,0,1) x^2 + y^2 ≤ a ∨ y > 2", &grid);
+        let mut checked = 0;
+        for (p, v) in grid.iter().zip(&g) {
+            let r = p[0] * p[0] + p[1] * p[1];
+            if (r - 1.0).abs() < 0.05 || (p[1] - 2.0).abs() < 0.05 {
+                continue;
+            }
+            checked += 1;
+            assert_eq!(*v <= 0.0, r <= 1.0 || p[1] > 2.0, "{p:?}: G = {v}");
+        }
+        assert!(checked > 900);
+        // ∀a ∈ [0, 1]: x ≤ a ∨ x > a は全部の点で真（表示範囲の全体）
+        let (g, _) = cut_values("@forall(a,0,1) x ≤ a ∨ x > a", &grid);
+        assert!(g.iter().all(|v| *v <= 0.0), "{g:?}");
+        // ∀ は「または」に分配しない: ∀a ∈ [0, 1]: x < a ∨ x > a + 2 は x < 0 か x > 3（∀a x < a ∨ ∀a x > a + 2）
+        let (g, _) = cut_values("@forall(a,0,1) x < a ∨ x > a + 2", &grid);
+        for (p, v) in grid.iter().zip(&g) {
+            if p[0].abs() > 0.05 && (p[0] - 3.0).abs() > 0.05 {
+                assert_eq!(*v < 0.0, p[0] < 0.0 || p[0] > 3.0, "{p:?}: G = {v}");
+            }
+        }
+        // ∃a ∈ [0, 1]: x = a ∧ y = a ∧ z = 0 は (0, 0, 0) から (1, 1, 0) の線分（コンマで区切った連立と同じ曲線）
+        for src in ["@exists(a,0,1) x = a ∧ y = a ∧ z = 0", "@exists(a,0,1) x = a, y = a, z = 0"] {
+            let Ok(Plot::Curve { sets, .. }) = compile(src) else { panic!("{src} が曲線にならない") };
+            let at = |t: f64| -> Vec<f64> {
+                sets[0]
+                    .iter()
+                    .map(|p| {
+                        let mut out = [C::new(0.0, 0.0)];
+                        p.eval_batch(&[&[t]], &mut out);
+                        out[0].re
+                    })
+                    .collect()
+            };
+            let (a, b) = (at(0.0), at(1.0));
+            assert!(a.iter().zip([0.0, 0.0, 0.0]).all(|(u, v)| (u - v).abs() < 1e-9), "{src}: {a:?}");
+            assert!(b.iter().zip([1.0, 1.0, 0.0]).all(|(u, v)| (u - v).abs() < 1e-9), "{src}: {b:?}");
+        }
+        assert_eq!(crate::expand::param_range("t"), Some((0.0, 1.0)));
+        // ∃ は「または」に分配する: 等式のかたまりと不等式のかたまりを重ねる
+        let Ok(Plot::Multi(parts)) = compile("@exists(a,0,1) x = a ∧ y = a ∧ z = 0 ∨ x^2 + y^2 + z^2 ≤ a") else { panic!("重ねた図形にならない") };
+        assert_eq!(parts.len(), 2);
+        // 等式 1 本と a を含まない不等式の「かつ」は、範囲で重ねる（コンマの連立と同じ種類）
+        assert_eq!(kind("@exists(a,0,1) x^2 + y^2 + (z - a)^2 = 1 ∧ x ≥ 0"), kind("@exists(a,0,1) x^2 + y^2 + (z - a)^2 = 1, x ≥ 0"));
+        // 対応外の組み合わせは、作用域と制約が分かる誤り
+        let e = kind("@forall(a,0,1) x = a ∨ y > 0");
+        assert!(e.contains("∀a の作用域の中の等式"), "{e}");
+        let e = kind("@exists(a,0,1) x = a ∧ y^2 = a");
+        assert!(e.contains("∃a の中身（「または」で分けた各かたまり）"), "{e}");
+        let e = kind("@exists(a,0,1) x ≠ a ∧ y > 0");
+        assert!(e.contains("∃a の作用域の中の ≠"), "{e}");
+        let e = kind("@exists(a,0,1) x = a ∧ @exists(b,0,1) y = b");
+        assert!(e.contains("行の先頭にだけ") && e.contains("入れ子"), "{e}");
+        let e = kind("x > 0 ∧ @exists(a,0,1) y = a");
+        assert!(e.contains("行の先頭にだけ"), "{e}");
     }
 
     #[test]

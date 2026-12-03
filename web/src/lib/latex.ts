@@ -773,24 +773,37 @@ class Converter {
       return
     }
     if (name === 'exists' || name === 'forall') {
-      // ∃a∈[0,1], 中身 → @exists(a,0,1) 中身（行の先頭だけ）
-      const head: Token[] = []
-      let depth = 0
-      while (this.i < this.toks.length) {
-        const u = this.toks[this.i]
-        if (depth === 0 && u === ',') {
-          this.i++
-          break
-        }
-        if (u === '{' || u === '\\left') depth++
-        if (u === '}' || u === '\\right') depth--
-        head.push(u)
+      // ∃a∈[0,1], 中身 → @exists(a,0,1) 中身（行の先頭だけ。作用域は行の終わりまで）。
+      // 頭は「変数 → \in → 括弧 1 組 → 区切り」の順に読む（文書 13 の RL0。#145）。括弧は [ ]・( )・\lbrack \rbrack・\left[ \right] など
+      // どれでもよく、中の深さを数えるので、[0,1] の中のカンマで切らない。端の開き閉じは数値では区別しないので捨てる
+      const sym = name === 'exists' ? '∃' : '∀'
+      const usage = () => new LatexError(`${sym} の後には、${sym}a ∈ [0, 1], 中身 の形で変数と範囲と区切りを書いてください（範囲は [0, 1]・(0, 1] のような括弧 1 組、区切りは「,」か「:」）`)
+      const inAt = this.toks.indexOf('\\in', this.i)
+      if (inAt < 0) throw usage()
+      const v = new Converter(this.toks.slice(this.i, inAt)).run().replace(/\s+/g, '')
+      if (!/^([A-Za-z]\w*|\{\w+\})$/.test(v)) throw usage()
+      const range = bracketSpan(this.toks, inAt + 1)
+      if (!range) throw usage()
+      const ends = splitTop(range.inner, (t) => t === ',')
+      if (ends.length !== 2 || ends.some((e) => e.length === 0)) throw new LatexError(`${sym} の範囲は、[0, 1] のように下の端と上の端をカンマで区切って書いてください`)
+      const [lo, hi] = ends.map((e) => new Converter(e).run())
+      this.i = range.next
+      const spaced = SPACES.has(this.toks[this.i] ?? '') || this.toks[this.i] === '~'
+      while (SPACES.has(this.toks[this.i] ?? '') || this.toks[this.i] === '~') this.i++
+      const sep = this.toks[this.i]
+      if (sep === ',' || sep === ':' || sep === '\\colon') {
         this.i++
+      } else if (this.i < this.toks.length) {
+        // 区切りの無い形 ∃a∈[0,1] \left( 中身 \right)（括弧が行の終わりまでなら、括弧を外す）。空白 \, \quad だけの区切りも認める
+        const body = bracketSpan(this.toks, this.i, ['('])
+        if (!body && !spaced) throw usage()
+        if (body && body.next === this.toks.length) {
+          this.out += ` @${name}(${v.replace(/[{}]/g, '')},${lo},${hi}) ${new Converter(body.inner).run()} `
+          this.i = body.next
+          return
+        }
       }
-      const h = new Converter(head).run().replace(/\s+/g, '')
-      const m = h.match(/^([A-Za-z]\w*|\{\w+\})∈[[(](.+),(.+)[\])]$/)
-      if (!m) throw new LatexError(`${name === 'exists' ? '∃' : '∀'} の後には、a ∈ [0, 1], の形で変数と範囲を書いてください`)
-      this.out += ` @${name}(${m[1].replace(/[{}]/g, '')},${m[2]},${m[3]}) `
+      this.out += ` @${name}(${v.replace(/[{}]/g, '')},${lo},${hi}) `
       return
     }
     // 名前に使える文字（ギリシャ文字・文字の形の記号。計画 M13）。計算エンジンでは {alpha} の形
@@ -2191,6 +2204,30 @@ function splitTop(toks: Token[], sep: (t: Token) => boolean): Token[][] {
     else out[out.length - 1].push(t)
   }
   return out
+}
+
+/**
+ * toks[k] から始まる括弧 1 組（`[`・`(`・`\lbrack` か、その前に `\left` の付いたもの。開きは `opens` のどれか）の中身と、閉じの次の位置。
+ * 閉じは `]`・`)`・`\rbrack`・`\right` 付きのどれでもよい（半開区間 (0, 1] のため）。中の括弧・波括弧は深さに数える。括弧で始まらない・閉じていなければ null
+ */
+function bracketSpan(toks: Token[], k: number, opens: Token[] = ['[', '(', '\\lbrack']): { inner: Token[]; next: number } | null {
+  const left = toks[k] === '\\left'
+  if (!opens.includes(toks[left ? k + 1 : k] ?? '')) return null
+  const start = k + (left ? 2 : 1)
+  let depth = 1
+  for (let j = start; j < toks.length; j++) {
+    const t = toks[j]
+    if (t === '\\left' || t === '\\right') {
+      depth += t === '\\left' ? 1 : -1
+      if (depth === 0) return { inner: toks.slice(start, j), next: j + 2 }
+      j++ // 括弧そのものは数えない
+      continue
+    }
+    if (t === '[' || t === '(' || t === '{' || t === '\\lbrack') depth++
+    else if (t === ']' || t === ')' || t === '}' || t === '\\rbrack') depth--
+    if (depth === 0) return { inner: toks.slice(start, j), next: j + 1 }
+  }
+  return null
 }
 
 /** 外側の括弧 \left( … \right)・( … ) を 1 組外す */

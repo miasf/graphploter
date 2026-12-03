@@ -957,5 +957,35 @@ check('上線・積・⊙', bool('A\\overline{B}+\\overline{A}B\\cdot C+A\\odot 
 check('\\mid の d は変えない', booleanLatex('\\{x\\mid(x)\\}'), '\\{x\\mid(x)\\}')
 check('⊙ は論理式でも読める', latexToText('A\\odot B').replace(/\s+/g, ''), 'A⊙B')
 
+// ∃・∀ の頭: 普通の括弧・半開区間・\lbrack・区切りの無い形も、自動拡大括弧と同じに読む（文書 13 の RL0。#145）
+const quant = (s: string) => latexToText(s).replace(/\s+/g, '')
+for (const src of [
+  '\\exists a\\in[0,1],x=a',
+  '\\exists a\\in\\left[0,1\\right],x=a',
+  '\\exists a\\in(0,1],x=a',
+  '\\exists a\\in\\left(0,1\\right],x=a',
+  '\\exists a\\in\\lbrack0,1\\rbrack,x=a',
+  '\\exists a\\in\\left[0,1\\right]\\left(x=a\\right)',
+  '\\exists a\\in[0,1]:x=a',
+  '\\exists a\\in[0,1]\\colon x=a',
+  '\\exists a\\in[0,1]\\,x=a',
+]) {
+  check(`#145 ${src}`, quant(src), '@exists(a,0,1)x=a')
+}
+check('#145 範囲に分数', quant('\\exists a\\in[-1,\\frac{1}{2}],x=a'), '@exists(a,-1,((1)/(2)))x=a')
+check('#145 中身に ∧', quant('\\exists a\\in[0,1],x=a\\land y=a\\land z=0'), '@exists(a,0,1)x=a∧y=a∧z=0')
+check('#145 ∀ と ∨', quant('\\forall a\\in\\left[0,1\\right],x\\le a\\lor x>a'), '@forall(a,0,1)x<=a∨x>a')
+check('#145 ギリシャ文字の変数', quant('\\exists\\theta\\in[0,\\pi],x=\\cos\\theta'), '@exists(theta,0,pi)x=costheta')
+check('#145 括弧が行の途中で閉じれば外さない', quant('\\exists a\\in[0,1]\\left(x=a\\right)\\land y=0'), '@exists(a,0,1)(x=a)∧y=0')
+for (const bad of ['\\exists a,x=a', '\\exists a\\in[0,1]x=a', '\\exists a\\in[0],x=a', '\\exists a\\in[0,1,x=a']) {
+  let message = ''
+  try {
+    latexToText(bad)
+  } catch (e) {
+    message = (e as Error).message
+  }
+  check(`#145 誤り ${bad}`, message.startsWith('∃ の'), true)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')
