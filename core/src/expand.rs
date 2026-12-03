@@ -2313,7 +2313,16 @@ impl<'a> Expander<'a> {
             // いちばん外側の積分は、誤差を見積もれる形にする（計画 stage2b の 2.5 (a)。#113）。
             // 中に積分がある入れ子は、式が大きくなりすぎる（コンパイルが 10 倍）ので、今までの点の和のまま
             self.end_checks(var, &lo, &hi, body)?;
-            return self.integral_checked(var, body, &phi, &dphi, s0, s1);
+            // 区間の中の、積分できない極 c（1/t の 0 など）: 端が c をはさむ・c に乗る x では値を出さない。
+            // 点ごとの和は c の両側が打ち消し合って有限の値になる（∫_1^{−1} 1/t dt が 0 になる。#167）
+            let poles = if inf(&lo).is_none() && inf(&hi).is_none() { self.interior_poles(var, &lo, &hi, body) } else { Vec::new() };
+            let mut value = self.integral_checked(var, body, &phi, &dphi, s0, s1)?;
+            for c in poles {
+                // (c − a)(c − b) ≤ 0（c が端の間か端の上）なら NaN（[`Func::Guard`] は 2 つ目が 0 以上のときだけ値を通す）
+                let outside = b(BinOp::Mul, b(BinOp::Sub, num(c), lo.clone()), b(BinOp::Sub, num(c), hi.clone()));
+                value = Expr::Call(crate::functions::Func::Guard, vec![value, b(BinOp::Sub, outside, num(1e-300))]);
+            }
+            return Ok(value);
         }
         // 入れ子の深さごとの点の数（2 区間それぞれ）。3 重積分で被積分関数を 32 × 16 × 8 = 4,096 回計算する
         let (nodes, weights) = gauss_legendre([16, 8, 4][self.int_depth.min(2)]);
@@ -2465,6 +2474,75 @@ impl<'a> Expander<'a> {
             }
         }
         Ok(())
+    }
+
+    /// 変数の端の積分 $\int_a^x f(t)\,dt$ の被積分関数の、積分できない極（両側のどちらかで発散する点）。
+    /// 中身が積分の変数とパラメータだけのときに、端が動きうる範囲（端の式を表示範囲の上で調べた値と、数の端）の中で探す。
+    /// 定数の積分と同じ調べ（`breakpoints.rs` の点 → `quad.rs` の端の検査）を使う（#167）
+    fn interior_poles(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Vec<f64> {
+        use crate::eval::Program;
+        let Ok(g) = self.scalar(body) else { return Vec::new() };
+        let Ok(f) = Program::compile_with(&g, &[var], self.params) else { return Vec::new() };
+        // 端が動きうる範囲: 端の式の変数（座標・曲線の媒介変数）を、表示範囲の全部の軸を合わせた範囲で動かした値
+        let vb = view_box();
+        let (umin, umax) = vb.iter().filter(|v| v.is_finite()).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), &v| (a.min(v), b.max(v)));
+        if !(umin < umax) {
+            return Vec::new();
+        }
+        let (mut a, mut b) = (f64::INFINITY, f64::NEG_INFINITY);
+        for e in [lo, hi] {
+            let mut used = Vec::new();
+            e.collect_vars(&mut used);
+            used.retain(|v| !v.starts_with('#') && !self.params.contains_key(v.as_str()));
+            used.sort();
+            used.dedup();
+            let names: Vec<&str> = used.iter().map(|s| s.as_str()).collect();
+            let Ok(p) = Program::compile_with(e, &names, self.params) else { continue };
+            // 変数ごとに 65 点（2 つまで。3 つ以上は表示範囲だけ）
+            let grid: Vec<f64> = (0..=64).map(|k| umin + (umax - umin) * k as f64 / 64.0).collect();
+            let cols: Vec<Vec<f64>> = match names.len() {
+                0 => vec![],
+                1 => vec![grid.clone()],
+                2 => vec![grid.iter().flat_map(|&u| std::iter::repeat_n(u, grid.len())).collect(), grid.repeat(grid.len())],
+                _ => {
+                    a = a.min(umin);
+                    b = b.max(umax);
+                    continue;
+                }
+            };
+            let n = cols.first().map_or(1, |c| c.len());
+            let args: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+            let mut out = vec![num_complex::Complex64::new(0.0, 0.0); n];
+            p.eval_batch(&args, &mut out);
+            for v in out.iter().map(|c| crate::eval::as_real(*c)).filter(|v| v.is_finite()) {
+                a = a.min(v);
+                b = b.max(v);
+            }
+        }
+        if !(a < b) {
+            return Vec::new();
+        }
+        // 端の点そのものも探せるよう、少し広げる
+        let pad = 1e-3 * (b - a).max(1.0);
+        let found = crate::breakpoints::find(&g, var, self.params, a - pad, b + pad);
+        let mut h = |ts: &[f64], out: &mut [f64]| {
+            let mut vals = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
+            f.eval_batch(&[ts], &mut vals);
+            for (o, v) in out.iter_mut().zip(&vals) {
+                *o = crate::eval::as_real(*v);
+            }
+        };
+        let mut poles = Vec::new();
+        let pts = &found.points[..found.points.len().min(64)];
+        for (k, &c) in pts.iter().enumerate() {
+            // 調べる幅は、隣の点まで（隣の点の発散を、この点の発散と見誤らない）
+            let gap = |j: Option<usize>| j.and_then(|j| pts.get(j)).map_or(1.0, |&d| (0.5 * (d - c).abs()).min(1.0));
+            let (left, right) = (gap(k.checked_sub(1)), gap(Some(k + 1)));
+            if crate::quad::end_check(&mut h, c, 1.0, right).is_some() || crate::quad::end_check(&mut h, c, -1.0, left).is_some() {
+                poles.push(c);
+            }
+        }
+        poles
     }
 
     /// コーシーの主値 $\mathrm{PV}\int_a^b f(t)\,dt = \lim_{\varepsilon \to 0} \left(\int_a^{c - \varepsilon} + \int_{c + \varepsilon}^b\right)$

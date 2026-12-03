@@ -4,7 +4,7 @@
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { onlyColorKeys, rasterDefaults, sheetCount } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
   import NumberInput from './lib/NumberInput.svelte'
@@ -2119,13 +2119,17 @@
     vector: '#c74440',
     component: '#fa7e19',
     riemann: '#2d70b3',
+    negative: NEGATIVE_COLOR,
+    integrand: '#4a4a52',
+    accum: '#1f8a5b',
+    guide: '#4a4a52',
   }
 
   /** 矢印の長さ（表示範囲の一番短い辺の 1/6） */
   const arrowScale = () => Math.min(domain.xmax - domain.xmin, domain.ymax - domain.ymin, flat ? Infinity : domain.zmax - domain.zmin) / 6
 
   /** 積分の図の、進み具合までの積分の値（式の id → 値・誤り） */
-  let integralValues = $state<Record<number, { partial?: string; value?: number; error?: string; whole?: number }>>({})
+  let integralValues = $state<Record<number, { partial?: string; value?: number; error?: string; whole?: number; parts?: { positive: number; negative: number } }>>({})
   /** 式ごとの、値の計算の予定・最後に計算した時刻・最後の計算にかかった時間 */
   const integralValueJobs = new Map<number, { timer?: ReturnType<typeof setTimeout>; last: number; cost: number }>()
 
@@ -2133,9 +2137,10 @@
    * 進み具合までの積分の値を計算し直す。スライダーを動かし続けている間（ドラッグ・▶ の再生）も、間をあけて計算する
    * （呼ばれるたびに予定を取り消して待ち直すと、動かしている間は一度も計算されない）。間は 80 ms か、
    * 前の計算にかかった時間の 2 倍の長いほう（重い積分で画面が止まらないように）。動かし終わった後の値も、必ず 1 回計算する。
-   * withWhole なら式全体の値も計算する（積分が 2 つ以上の行で、進み具合が 1 のとき。値の行に並べる。#198）
+   * withWhole なら式全体の値も計算する（積分が 2 つ以上の行で、進み具合が 1 のとき。値の行に並べる。#198）。
+   * parts があれば、正の部分・負の部分の値も計算する（1 変数の定積分。D4）
    */
-  function updateIntegralValue(item: PlotItem, partial: string | undefined, withWhole = false) {
+  function updateIntegralValue(item: PlotItem, partial: string | undefined, withWhole = false, parts?: { positive: string; negative: string }) {
     const job = integralValueJobs.get(item.id) ?? { last: -Infinity, cost: 0 }
     integralValueJobs.set(item.id, job)
     clearTimeout(job.timer)
@@ -2148,10 +2153,14 @@
       const r = evalValue(partial, currentParams(), run, currentDefinitions(item))
       // 式全体の値（式が値でなければ（y = … など）出さない。行を隠していても出せるよう、行の値の表示とは別に計算する）
       const w = withWhole && r !== null ? evalValue(item.latex, currentParams(), run, currentDefinitions(item)) : undefined
+      // 正の部分・負の部分（値が出たときだけ。合計と同じく、計算できなければ出さない）
+      const pp = parts && r !== null && 'value' in r ? evalValue(parts.positive, currentParams(), run, currentDefinitions(item)) : undefined
+      const pn = parts && pp && 'value' in pp ? evalValue(parts.negative, currentParams(), run, currentDefinitions(item)) : undefined
       job.cost = performance.now() - t0
-      if (r === null || w === null) return
+      if (r === null || w === null || pp === null || pn === null) return
       const whole = w && 'value' in w ? w.value : undefined
-      integralValues[item.id] = 'error' in r ? { partial, error: r.error } : { partial, value: r.value, whole }
+      const signed = pp && pn && 'value' in pp && 'value' in pn ? { positive: pp.value, negative: pn.value } : undefined
+      integralValues[item.id] = 'error' in r ? { partial, error: r.error } : { partial, value: r.value, whole, parts: signed }
     }
     const gap = Math.max(80, 2 * job.cost)
     const wait = Math.max(0, job.last + gap - performance.now())
@@ -2189,7 +2198,17 @@
 
   /** 積分を描くための行 view の中身を、元の式 item から作り直す（添えて描く行も、足す・消す・作り直す） */
   function fillIntegral(view: PlotItem, item: PlotItem) {
-    const d = integralDisplay(item.latex, item.integralProgress ?? 1, arrowScale(), flat, item.integralColor ?? false, integralEvaluator(item), item.integralTarget ?? 0)
+    const d = integralDisplay(
+      item.latex,
+      item.integralProgress ?? 1,
+      arrowScale(),
+      flat,
+      item.integralColor ?? false,
+      integralEvaluator(item),
+      item.integralTarget ?? 0,
+      accumAt(item),
+      [domain.xmin, domain.xmax],
+    )
     const failed = d === null ? '積分がありません' : 'error' in d ? d.error : undefined
     const ok = d !== null && !('error' in d) ? d : null
     const field = ok?.field ?? false
@@ -2215,10 +2234,14 @@
     view.auxColorChoice = ok?.colorChoice || undefined
     view.auxSweep = ok?.sweep
     view.auxTarget = ok?.target
-    updateIntegralValue(item, ok?.partial, (ok?.target?.count ?? 0) > 1 && (item.integralProgress ?? 1) >= 1)
+    view.auxAccum = ok?.accum
+    view.auxParts = ok?.parts
+    // 1 変数の定積分は、図そのものが正の寄与（杏〜紅）、添えの行が負の寄与（青）。D4
+    if (ok?.parts) view.color = POSITIVE_COLOR
+    updateIntegralValue(item, ok?.partial, (ok?.target?.count ?? 0) > 1 && (item.integralProgress ?? 1) >= 1 && !ok?.accum, ok?.parts)
     // 添えて描くもの（定積分の近似の図も、ここに足す）
     const want = [...(ok?.extras ?? [])]
-    const rv = ok && item.riemann ? riemannDisplay(item.latex, item.riemann.method, item.riemann.n, item.integralTarget ?? 0) : null
+    const rv = ok && item.riemann && ok.accum?.defined !== false ? riemannDisplay(item.latex, item.riemann.method, item.riemann.n, item.integralTarget ?? 0, accumAt(item)) : null
     // 上下の端が同じ（値は 0）なら、近似の図は出さない
     if (rv && !('error' in rv) && rv.latex) want.push({ role: 'riemann', latex: rv.latex, label: rv.label })
     updateRiemannValues(item, rv)
@@ -2234,9 +2257,10 @@
           integralRole: e.role,
           vertical: false,
           color: EXTRA_COLORS[e.role],
-          lineWidth: e.role === 'point' ? 7 : e.role === 'field' || e.role === 'path' || e.role === 'riemann' ? 3 : 5,
-          // 経路・領域は、積分の図の下に薄く（曲線はくっきり、面は透かす）。近似の長方形は、積分の図と重なっても見分けられる濃さ
-          opacity: e.role === 'field' ? 0.8 : e.role === 'path' ? 0.45 : e.role === 'riemann' ? 0.6 : 1,
+          lineWidth: e.role === 'point' ? 7 : e.role === 'field' || e.role === 'path' || e.role === 'riemann' || e.role === 'negative' || e.role === 'accum' ? 3 : e.role === 'integrand' || e.role === 'guide' ? 2 : 5,
+          // 経路・領域は、積分の図の下に薄く（曲線はくっきり、面は透かす）。近似の長方形は、積分の図と重なっても見分けられる濃さ。
+          // 負の寄与は、図そのもの（正の寄与）と同じ濃さ
+          opacity: e.role === 'field' ? 0.8 : e.role === 'path' ? 0.45 : e.role === 'riemann' ? 0.6 : e.role === 'negative' ? (view.opacity ?? 0.55) : 1,
           ranges: { t: ['0', '1'], u: ['0', '1'], v: ['0', '1'] },
         })
         items.push(x)
@@ -2308,14 +2332,30 @@
     updateIntegral(item, 30)
   }
 
-  /** 進み具合を再生している式の id */
+  /** 累積関数の図の x₀（#167。決めていなければ横の表示範囲の 3/4 の所） */
+  const accumAt = (item: PlotItem) => item.accumAt ?? domain.xmin + 0.75 * (domain.xmax - domain.xmin)
+
+  /** 累積関数の図の x₀ を変える（スライダー・再生。進み具合と同じ道で作り直す） */
+  function setAccumAt(item: PlotItem, v: number) {
+    if (!Number.isFinite(v)) return
+    item.accumAt = v
+    updateIntegral(item, 30)
+  }
+
+  /** 進み具合（累積関数の図なら x₀）を再生している式の id */
   let playingIntegral = $state<number[]>([])
   function togglePlayIntegral(item: PlotItem) {
     if (playingIntegral.includes(item.id)) {
       playingIntegral = playingIntegral.filter((x) => x !== item.id)
       return
     }
-    if ((item.integralProgress ?? 1) >= 1) setIntegralProgress(item, 0)
+    // 累積関数の図: x₀ をいつも横の表示範囲の左の端から右の端まで（進み具合は、100% のときだけ 0 から）
+    const accum = integralItem(item)?.auxAccum !== undefined
+    /** 今の進み具合（0〜1）と、進み具合を入れる */
+    const span = () => domain.xmax - domain.xmin
+    const get = () => (accum ? (accumAt(item) - domain.xmin) / span() : (item.integralProgress ?? 1))
+    const put = (v: number) => (accum ? setAccumAt(item, domain.xmin + v * span()) : setIntegralProgress(item, v))
+    if (accum || get() >= 1 - 1e-9) put(0)
     playingIntegral = [...playingIntegral, item.id]
     let last = performance.now()
     let acc = 0
@@ -2326,9 +2366,9 @@
       acc += dt
       // 計算し直すのは 0.08 秒ごと（毎コマだと追いつかない）
       if (acc >= 0.08) {
-        const v = Math.min(1, (item.integralProgress ?? 1) + acc / INTEGRAL_PLAY_SECONDS)
+        const v = Math.min(1, Math.max(0, get()) + acc / INTEGRAL_PLAY_SECONDS)
         acc = 0
-        setIntegralProgress(item, v)
+        put(v)
         if (v >= 1) {
           playingIntegral = playingIntegral.filter((x) => x !== item.id)
           return
@@ -2360,7 +2400,8 @@
     showIntegral(item)
     // 積分だけの式（値が 1 つの数）は、高さがその値の平面として描かれていて、積分の図を隠す（∫_0^{2π} sin x dx = 0 の平面は、
     // 面積の図とちょうど重なる）。図を出している間は、平面のほうを非表示にする（● でいつでも戻せる。図を消すと表示に戻す）
-    if (item.visible && onlyIntegral(item)) {
+    // 3D 表示の累積関数の行（y = ∫_0^x …）も同じ: 行は曲面 y = F(x)（縦の壁）で、xz 平面の幕と曲線を隠す（#167）
+    if (item.visible && (onlyIntegral(item) || (!flat && integralItem(item)?.auxAccum !== undefined))) {
       toggle(item)
       hiddenForIntegral.add(item.id)
     }
@@ -2408,11 +2449,24 @@
               value: val?.value,
               valueError: val?.error,
               whole: val?.whole,
+              parts: it.auxParts ? val?.parts : undefined,
+              accum: it.auxAccum && source
+                ? {
+                    at: it.auxAccum.at,
+                    min: Math.min(domain.xmin, it.auxAccum.at),
+                    max: Math.max(domain.xmax, it.auxAccum.at),
+                    reversed: it.auxAccum.reversed,
+                    defined: it.auxAccum.defined,
+                    formula: it.auxAccum.formula,
+                    slope: it.auxAccum.slopeValue,
+                    integrandAt: it.auxAccum.integrandAt,
+                  }
+                : undefined,
               legend: extras.map((x) => ({ color: x.color, label: x.auxNote ?? '', error: x.error })),
               target: it.auxTarget,
               riemann: (() => {
-                // 1 変数の定積分だけ、近似の操作を出す（選んでいる積分が 1 変数の定積分のとき）
-                const probe = source ? riemannDisplay(source.latex, 'left', 4, source.integralTarget ?? 0) : null
+                // 1 変数の定積分だけ、近似の操作を出す（選んでいる積分が 1 変数の定積分のとき。累積関数の図は今の x₀ で）
+                const probe = source ? riemannDisplay(source.latex, 'left', 4, source.integralTarget ?? 0, accumAt(source)) : null
                 if (!probe || 'error' in probe) return undefined
                 const rv = riemannValues[source!.id]
                 return { method: source!.riemann?.method ?? null, n: source!.riemann?.n ?? 8, ...(source!.riemann ? rv : {}) }
@@ -3993,6 +4047,10 @@
               setIntegralProgress(item, v)
             }}
             onIntegralPlay={() => togglePlayIntegral(item)}
+            onAccumAt={(v) => {
+              playingIntegral = playingIntegral.filter((x) => x !== item.id)
+              setAccumAt(item, v)
+            }}
             onIntegralColor={(on) => setIntegralColor(item, on)}
             onRiemann={(m, n) => setRiemann(item, m, n)}
             onIntegralTarget={(k) => setIntegralTarget(item, k)}

@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay, integralTargets } from './latex.ts'
+import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay, integralTargets } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 
 let failures = 0
@@ -358,9 +358,9 @@ const integrals: [string, string | null][] = [
   // 累次積分は、外側の変数から順に範囲を条件にする
   ['\\int_0^1\\int_0^xxy\\,dy\\,dx', '⦃(x,y,z)∣0<=x<=1,0<=y<=x, min (0,xy)<=z<= max (0,xy)⦄'],
   ['\\int_{0}^{1}\\int_{0}^{x}\\int_{0}^{y}xyz\\,dz\\,dy\\,dx', '[色] @cases(xyz, 0<=x<=1,0<=y<=x,0<=z<=y) =0'],
-  // 1 変数: 曲線と軸の間（高さ 0 の面）
-  ['\\int_{0}^{\\pi}\\sin x\\,dx', '⦃(x,y,z)∣0<=x<= pi , min (0, sin x)<=y<= max (0, sin x),z=0⦄'],
-  ['\\int_{0}^{2}t^2\\,dt', '⦃(t,y,z)∣0<=t<=2, min (0,t^(2))<=y<= max (0,t^(2)),z=0⦄'],
+  // 1 変数: 曲線と軸の間（高さ 0 の面）。図そのものは正の寄与（負の寄与は添えの行。D4）
+  ['\\int_{0}^{\\pi}\\sin x\\,dx', '⦃(x,y,z)∣0<=x<= pi ,0<=y<= sin x,z=0⦄'],
+  ['\\int_{0}^{2}t^2\\,dt', '⦃(t,y,z)∣0<=t<=2,0<=y<=t^(2),z=0⦄'],
   ['\\int_{0}^{x}e^{-t^2}\\,dt', 'error: 範囲か中身に、積分の変数'],
   // 3 重積分: 変数を x, y, z に直して、値を色で塗る
   ['\\iiint_{V}abc\\,dV', '[色] @cases(xyz, 0<=x<=1,0<=y<=x,0<=z<=2) =0'],
@@ -441,7 +441,7 @@ check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\
   const oki = inl !== null && !('error' in inl) ? inl : null
   check('直書きの経路', oki && latexToText(oki.extras!.find((e) => e.role === 'path')!.latex), '⦃(2 cos t, sin t)∣0<=t<=2 pi⦄')
   // 3D 表示の 1 変数の定積分: 軸の上に立てた高さ f（z）の幕（線積分と同じ向き）
-  check('1 変数の 3D', (() => { const v = integralDisplay('\\int_{0}^{2}t^2\\,dt', 1, 1, false); return v && !('error' in v) ? latexToText(v.latex) : null })(), '⦃(t,y,z)∣0<=t<=2,y=0, min (0,t^(2))<=z<= max (0,t^(2))⦄')
+  check('1 変数の 3D', (() => { const v = integralDisplay('\\int_{0}^{2}t^2\\,dt', 1, 1, false); return v && !('error' in v) ? latexToText(v.latex) : null })(), '⦃(t,y,z)∣0<=t<=2,y=0,0<=z<=t^(2)⦄')
   check('1 変数の区間', (() => { const v = integralDisplay('\\int_{0}^{2}t^2\\,dt'); return v && !('error' in v) ? latexToText(v.extras![0].latex) : null })(), '⦃(x,y,z)∣0<=x<=2,y=0,z=0⦄')
   // ∇ · 𝐅 の体積分（媒介変数 3 つ）: 立体を描く
   setRegions({ W: '\\left\\{\\left(r\\cos v,r\\sin v,h\\right)\\mid0\\le r\\le2,0\\le v\\le2\\pi,0\\le h\\le1\\right\\}' })
@@ -976,7 +976,7 @@ check('#164 sec⁻¹ は書き方を案内', secError.includes('\\arccos\\left(\
   check('IV0 累次積分と定積分', integralTargets(mixed).map((t) => t.kind), ['累次積分（2 重）', '定積分'])
   check('IV0 累次積分の label', integralTargets(mixed)[0].label, '\\int _0^1\\int _0^xxy\\,dy\\,dx')
   check('IV0 1 つ目は立体', ok(integralDisplay(mixed))?.note.startsWith('領域の上の、高さが被積分関数の立体'), true)
-  check('IV0 2 つ目は 1 変数の図', ok(integralDisplay(mixed, 1, 1, true, false, undefined, 1))?.note, '曲線と軸の間（面積が積分の値。軸より下は負）')
+  check('IV0 2 つ目は 1 変数の図', ok(integralDisplay(mixed, 1, 1, true, false, undefined, 1))?.note, '曲線と軸の間（面積が積分の値。橙は正の寄与、青は負の寄与）')
   // 数え方は integralKinds と同じ
   for (const l of [two, prod, mixed, '\\int_0^1 x\\left(\\int_0^x y\\,dy\\right)dx', '\\int_{C}1\\,ds+\\int_0^1x\\,dx']) {
     check(`IV0 数え方 ${l}`, integralTargets(l).length, integralKinds(l).length)
@@ -995,6 +995,85 @@ check('#164 sec⁻¹ は書き方を案内', secError.includes('\\arccos\\left(\
   check('IV0 積分が 1 つ', integralTargets('\\int_0^1t\\,dt').length, 1)
   check('IV0 積分なし', integralTargets('x^2'), [])
   setRegions({})
+}
+
+// 文書 12 の IV1: 累積関数の図（#167）・上端 < 下端・符号の色分け（D4）
+{
+  type View = Exclude<ReturnType<typeof integralDisplay>, null | { error: string }>
+  const ok = (v: ReturnType<typeof integralDisplay>): View | null => (v && !('error' in v) ? v : null)
+  const txt = (s: string | undefined) => (s === undefined ? undefined : latexToText(s).replace(/\s+/g, ''))
+  const role = (v: View | null, r: string) => v?.extras?.find((e) => e.role === r)
+  const F = String.raw`y=\int_0^x\sin t\,dt`
+  // x₀ を入れた図（2D）: 条件は 0 ≤ t ≤ x₀。進み具合のスライダーは出さず、x₀ のスライダー
+  const pi = ok(integralDisplay(F, 1, 1, true, false, undefined, 0, 3.14159265359))
+  check('IV1 x₀ = π の条件', pi?.latex.includes(String.raw`0\le t\le 3.14159265359`), true)
+  check('IV1 x₀ = π は向きのまま', pi?.accum?.reversed, false)
+  check('IV1 進み具合は無い', pi?.sweep, undefined)
+  check('IV1 F(x₀) の式', txt(pi?.accum?.value), '@int(t,0,3.14159265359)(sint)')
+  check('IV1 値の行の式', pi?.accum?.formula, String.raw`F\left(x_0\right)=\int_{0}^{x_0}\sin t\,dt`)
+  check('IV1 F′(x₀) の式', txt(pi?.accum?.slope), txt(String.raw`\left.\frac{d}{dx}\left(\int_{0}^{x}\sin t\,dt\right)\right|_{x=3.14159265359}`))
+  check('IV1 行が y = F(x) を描いているので累積関数の曲線は足さない（2D）', role(pi, 'accum'), undefined)
+  check('IV1 被積分関数の曲線', txt(role(pi, 'integrand')?.latex), '(((-5)+10t),sin((-5)+10t))')
+  // x₀ < 下の端: 範囲は −2 ≤ t ≤ 0、向きが逆。図そのもの（正の寄与）は sin t ≤ y ≤ 0（sin は負で、向きも逆なので寄与は正）
+  const neg = ok(integralDisplay(F, 1, 1, true, false, undefined, 0, -2))
+  check('IV1 x₀ = −2 の条件', txt(neg?.latex), '⦃(t,y,z)∣(-2)<=t<=0,sint<=y<=0,z=0⦄')
+  check('IV1 x₀ = −2 は reversed', neg?.accum?.reversed, true)
+  check('IV1 x₀ = −2 の負の寄与', txt(role(neg, 'negative')?.latex), '⦃(t,y,z)∣(-2)<=t<=0,0<=y<=sint,z=0⦄')
+  check('IV1 x₀ = −2 の値の式は向きのまま', txt(neg?.partial), '@int(t,0,(-2))(sint)')
+  check('IV1 x₀ = −2 の正の部分は min(0, f)', txt(neg?.parts?.positive), '@int(t,0,(-2))(min(0,sint))')
+  // 数を返す計算（画面では計算エンジン）: 点・接線・縦の線を、数で入れる
+  const num: NumberEval = (l) => (l.includes('\\frac{d}{dx}') ? 0.5 : l.startsWith('\\left.') ? 0.25 : 2)
+  const nums = ok(integralDisplay(F, 1, 2, true, false, num, 0, 1))
+  check('IV1 点', txt(role(nums, 'point')?.latex), '(1,2)')
+  check('IV1 縦の線', txt(role(nums, 'guide')?.latex), '(1,0.25t)')
+  check('IV1 接線は点を通る傾き F′', txt(role(nums, 'tangent')?.latex), `(1+${Number((2 / Math.sqrt(1.25)).toPrecision(12))}(2t-1),2+${Number((1 / Math.sqrt(1.25)).toPrecision(12))}(2t-1))`)
+  check('IV1 F′ = f と言える', nums?.accum?.integrandAt, 0.25)
+  check('IV1 F′ の値', nums?.accum?.slopeValue, 0.5)
+  // 定義されない x₀（計算エンジンが NaN を返す）: 面積・点・接線を出さない
+  const hole = ok(integralDisplay(String.raw`y=\int_1^x\frac{1}{t}\,dt`, 1, 1, true, false, () => NaN, 0, -1))
+  check('IV1 定義されない x₀ は図を出さない', [hole?.latex, hole?.extras?.length, hole?.accum?.defined], ['', 0, false])
+  // y = の無い形・F(x) = の定義の行・3D 表示: 累積関数の曲線を足す（y = の無い形は行が z = f(x, y)。3D 表示は幕と同じ xz 平面）
+  const bare = ok(integralDisplay(String.raw`\int_0^x\sin t\,dt`, 1, 1, true, false, undefined, 0, 1))
+  check('IV1 y = の無い形は累積関数の曲線を足す', txt(role(bare, 'accum')?.latex), '(((-5)+10t),@int(s,0,((-5)+10t))(sins))')
+  const def = ok(integralDisplay(String.raw`F\left(x\right)=\int_0^x\sin t\,dt`, 1, 1, true, false, undefined, 0, 1))
+  check('IV1 F(x) = の行は曲線を描いている', [def?.accum !== undefined, role(def, 'accum')], [true, undefined])
+  const def3 = ok(integralDisplay(String.raw`F\left(x\right)=\int_0^x\sin t\,dt`, 1, 1, false, false, undefined, 0, 1))
+  check('IV1 3D は xz 平面の上', [txt(def3?.latex), txt(role(def3, 'integrand')?.latex)], ['⦃(t,y,z)∣0<=t<=1,y=0,0<=z<=sint⦄', '(((-5)+10t),0,sin((-5)+10t))'])
+  check('IV1 3D は累積関数の曲線を足す', role(def3, 'accum') !== undefined, true)
+  // ほかの項がある行は、行のグラフが F でないので曲線を足す
+  const more = ok(integralDisplay(String.raw`y=\int_0^x\sin t\,dt+x`, 1, 1, true, false, undefined, 0, 1))
+  check('IV1 ほかの項がある行', role(more, 'accum') !== undefined, true)
+  // 中身にも x がある形・上端が式の形（文は F′ だけ）
+  const mixedX = ok(integralDisplay(String.raw`y=\int_0^x\left(x-t\right)\,dt`, 1, 1, true, false, num, 0, 2))
+  check('IV1 中身の x にも x₀', [txt(mixedX?.accum?.value), mixedX?.accum?.integrandAt], ['@int(t,0,2)(((2)-t))', undefined])
+  const sq = ok(integralDisplay(String.raw`y=\int_0^{x^2}\sin t\,dt`, 1, 1, true, false, num, 0, 1.5))
+  check('IV1 上端 x²', [txt(sq?.accum?.value), sq?.accum?.integrandAt], ['@int(t,0,(1.5)^(2))(sint)', undefined])
+  // x₀ を渡さない古い呼び出し・y や z も残る形は、今までの誤り
+  check('IV1 x₀ が無ければ誤り', (integralDisplay(F) as { error: string }).error.startsWith('範囲か中身に、積分の変数でない x'), true)
+  const xy = integralDisplay(String.raw`\int_0^x ty\,dt`, 1, 1, true, false, undefined, 0, 1)
+  check('IV1 y も残る形は誤り', xy !== null && 'error' in xy, true)
+  const dbl = integralDisplay(String.raw`\int_0^1\int_0^x y\,dy\,dx`, 1, 1, true, false, undefined, 0, 1)
+  check('IV1 累次積分は今のまま', dbl !== null && !('error' in dbl) && dbl.accum, undefined)
+  // 端がパラメータの積分は今のまま（進み具合あり）
+  const par = ok(integralDisplay(String.raw`\int_0^a\sin t\,dt`, 0.5))
+  check('IV1 端がパラメータ', [par?.sweep, par?.accum, txt(par?.latex)], ['t', undefined, '⦃(t,y,z)∣0<=t<=(0)+0.5((a)-(0)),0<=y<=sint,z=0⦄'])
+  // 近似も同じ x₀
+  const rv = riemannDisplay(F, 'left', 4, 0, -2)
+  check('IV1 近似の x₀', rv && !('error' in rv) && [txt(rv.exact), rv.label.includes('上の端が下の端より小さい')], ['@int(t,0,(-2))(sint)', true])
+  // 上端 < 下端の定数の端（1.2 の誤り）: 図は 0 ≤ x ≤ 1、値の式は向きのまま
+  const back = ok(integralDisplay(String.raw`\int_1^0x\,dx`))
+  check('IV1 ∫_1^0 の条件', txt(back?.latex), '⦃(x,y,z)∣0<=x<=1,x<=y<=0,z=0⦄')
+  check('IV1 ∫_1^0 の値の式', txt(back?.partial), '@int(x,1,0)(x)')
+  const backHalf = ok(integralDisplay(String.raw`\int_1^0x\,dx`, 0.5))
+  check('IV1 ∫_1^0 の途中は 1 から下へ', [txt(backHalf?.latex), txt(backHalf?.partial)], ['⦃(x,y,z)∣0.5<=x<=1,x<=y<=0,z=0⦄', '@int(x,1,0.5)(x)'])
+  // 符号の色分け: 正の部分・負の部分の集合が別々（値は画面で 2 と −2）
+  const sin2 = ok(integralDisplay(String.raw`\int_0^{2\pi}\sin x\,dx`))
+  check('IV1 正の寄与の集合', txt(sin2?.latex), '⦃(x,y,z)∣0<=x<=2pi,0<=y<=sinx,z=0⦄')
+  check('IV1 負の寄与の集合', txt(role(sin2, 'negative')?.latex), '⦃(x,y,z)∣0<=x<=2pi,sinx<=y<=0,z=0⦄')
+  check('IV1 正の部分・負の部分の式', [txt(sin2?.parts?.positive), txt(sin2?.parts?.negative)], ['@int(x,0,2pi)(max(0,sinx))', '@int(x,0,2pi)(min(0,sinx))'])
+  // 主値は正の部分・負の部分を出さない
+  const pvv = ok(integralDisplay(String.raw`\operatorname{PV}\int_{-1}^{2}\frac{1}{t}\,dt`))
+  check('IV1 主値は部分なし', pvv?.parts, undefined)
 }
 
 // 論理回路の記法（文書 9 の BL1）

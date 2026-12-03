@@ -288,9 +288,13 @@ export interface PlotItem extends PlotStyle {
    * 積分を描くための行のうち、添えて描くもの（ベクトル場の矢印・今の点・接線・法線・場の向きと成分）なら、その役。
    * 積分の図そのものの行は undefined
    */
-  integralRole?: 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann'
+  integralRole?: import('./latex').IntegralRole
   /** 積分を描くための行: 進み具合のスライダーで動かす積分の変数（無ければスライダーを出さない） */
   auxSweep?: string
+  /** 積分を描くための行: 端に x のある積分（累積関数）を、今の x₀ で描いた図の値の式など（#167） */
+  auxAccum?: import('./latex').IntegralAccum
+  /** 積分を描くための行: 1 変数の定積分の、正の部分・負の部分の値の式（D4） */
+  auxParts?: { positive: string; negative: string }
   /** 積分を描くための行: 描いている積分（式の中の何番目か・積分の数・その積分だけの LaTeX。#198） */
   auxTarget?: { index: number; count: number; label: string }
   /** 積分を描くための行: 曲面・曲線を被積分関数の値の色で塗る（式 {(x, y, z, 値) | 条件} の最後の成分は色。PLOT_VALUE_COLOR で描く） */
@@ -305,6 +309,8 @@ export interface PlotItem extends PlotStyle {
   integralTarget?: number
   /** 積分の式（元の式）の、図の進み具合（0〜1。積分の範囲を下の端から途中までにする。無ければ 1）。保存しない */
   integralProgress?: number
+  /** 積分の式（元の式）: 端に x のある積分（累積関数）の図の x₀（無ければ横の表示範囲の 3/4 の所）。保存しない（D16。#167） */
+  accumAt?: number
   /** 積分の式（元の式）の、定積分の近似の図（リーマン和・台形則・シンプソン則と分割数 n）。無ければ描かない。保存しない */
   riemann?: { method: import('./latex').RiemannMethod; n: number }
   /** 積分を描くための行: 何を描いているかの説明（描けない形なら、その理由を auxError に入れる） */
@@ -542,6 +548,21 @@ export interface IntegralViewInfo {
   target?: { index: number; count: number; label: string }
   /** 式全体の値（積分が 2 つ以上で、進み具合が 1 のとき。式が値でなければ無い） */
   whole?: number
+  /** 1 変数の定積分: 正の部分・負の部分の値（寄与の符号。D4）。計算中・計算できなければ無い */
+  parts?: { positive: number; negative: number }
+  /** 端に x のある積分（累積関数）の図（#167）: x₀ のスライダーの範囲と今の値、F′(x₀) など */
+  accum?: {
+    at: number
+    min: number
+    max: number
+    reversed: boolean
+    defined: boolean
+    /** F(x₀) = ∫_a^{x₀} … の LaTeX（値の行に出す） */
+    formula: string
+    slope?: number
+    /** F′ = f と言えるときの f(x₀) */
+    integrandAt?: number
+  }
   /** 定積分の近似（1 変数の定積分だけ。描けない形なら error） */
   riemann?: {
     method: import('./latex').RiemannMethod | null
