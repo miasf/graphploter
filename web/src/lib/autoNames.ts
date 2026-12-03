@@ -12,7 +12,7 @@ export const BUILTIN_FUNCTIONS = ['sin', 'cos', 'tan', 'sec', 'csc', 'cot', 'sin
  */
 export const OPERATOR_FUNCTIONS = [
   'sinc', 'asin', 'acos', 'atan', 'arcsinh', 'arccosh', 'arctanh', 'asinh', 'acosh', 'atanh',
-  'abs', 'floor', 'ceil', 'round', 'sign', 'mod', 'max', 'min', 'gcd', 'lcm', 'arg', 'conj', 'Re', 'Im',
+  'cbrt', 'abs', 'floor', 'ceil', 'round', 'sign', 'mod', 'max', 'min', 'gcd', 'lcm', 'arg', 'conj', 'Re', 'Im',
   'nCr', 'nPr', 'binomial', 'pochhammer', 'totient', 'eulerphi', 'modinv', 'stirling', 'isprime',
   'erf', 'erfc', 'erfi', 'dawson', 'fresnelC', 'fresnelS',
   'gammaP', 'gammaQ', 'loggamma', 'lngamma', 'digamma', 'polygamma', 'betaRegularized',

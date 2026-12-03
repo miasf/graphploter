@@ -131,6 +131,10 @@ fn solve_into(u: &Expr, rhs: Expr, v: &str, out: &mut Vec<Expr>) -> Option<()> {
         Expr::Bin(BinOp::Div, a, b) if !b.uses_var(v) => solve_into(a, mul(rhs, (**b).clone()), v, out),
         Expr::Bin(BinOp::Div, a, b) if !a.uses_var(v) => solve_into(b, div((**a).clone(), rhs), v, out),
         Expr::Call(Func::Sqrt, args) if args.len() == 1 => solve_into(&args[0], mul(rhs.clone(), rhs), v, out),
+        // 実数の奇数乗根（#165）: surd(u, n) = r → u = r^n
+        Expr::Call(Func::Surd, args) if args.len() == 2 && number(&args[1]).is_some_and(|n| crate::functions::real_surd(1.0, n).is_some()) => {
+            solve_into(&args[0], Expr::Bin(BinOp::Pow, Box::new(rhs), Box::new(args[1].clone())), v, out)
+        }
         Expr::Call(Func::Abs, args) if args.len() == 1 => {
             solve_into(&args[0], rhs.clone(), v, out)?;
             solve_into(&args[0], neg(rhs), v, out)

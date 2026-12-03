@@ -745,7 +745,7 @@ function numericLayout() {
     [
       { latex: '#@^{2}', label: 'x²', tooltip: '2乗' },
       { latex: '#@^{#?}', label: 'xⁿ', tooltip: 'べき乗（長押しで階乗 !）', variants: ['!'] },
-      { latex: '\\sqrt{#0}', label: '√', tooltip: '平方根' },
+      { latex: '\\sqrt{#0}', label: '√', tooltip: '平方根（長押しで立方根 ∛・n 乗根。奇数乗根は負の数でも実数の根）', variants: ['\\sqrt[3]{#0}', '\\sqrt[#?]{#0}'] },
       { latex: '\\left|#0\\right|', label: '|x|', tooltip: '絶対値' },
       { latex: '=', tooltip: '等号（陰関数・パラメータの定義）。長押しで < > ≤ ≥ ≠ ∈', variants: ['<', '>', '\\le', '\\ge', '\\ne', '\\in'] },
       {

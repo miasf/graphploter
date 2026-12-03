@@ -4,6 +4,7 @@
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { onlyColorKeys, rasterDefaults, sheetCount } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
+  import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
@@ -585,6 +586,7 @@
       // 断面のままでも、霧の濃さ・陰影などを変えていれば残す
       hidden: it.hidden && JSON.stringify(it.hidden) !== JSON.stringify(DEFAULT_HIDDEN) ? it.hidden : undefined,
       complexCoords: it.complexCoords || undefined,
+      complexEval: it.complexEval || undefined,
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
       boolean: it.boolean || undefined,
@@ -1396,6 +1398,8 @@
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
       source = latexToText(item.boolean ? booleanLatex(initialLatex) : initialLatex)
       if (item.boolean && source.trim() !== '') source = `@boolean(${source})`
+      // ⚙「複素数として評価」（#135）: +0i を足す（足せない形の行はそのまま）
+      else if (item.complexEval) source = complexEvalSource(source) ?? source
       // 辺の貼り合わせの行で「標準の形を描く」を切ったら、説明だけの @surfacetext(…) で送る
       if (item.surfaceModel === false) source = source.replace('@surface(', '@surfacetext(')
       ranges = Object.fromEntries(
@@ -2820,6 +2824,12 @@
     schedule(item, 0)
   }
 
+  /** 式の中の実数を複素数として評価するか（#135） */
+  function setComplexEval(item: PlotItem, on: boolean) {
+    item.complexEval = on || undefined
+    schedule(item, 0)
+  }
+
   /** 行をブール代数（論理回路の記法）として読むか（文書 9 の BL1） */
   function setBoolean(item: PlotItem, on: boolean) {
     item.boolean = on || undefined
@@ -4164,6 +4174,7 @@
             onSlice={(name, v) => setItemSlice(item, name, v)}
             onWalls={(on) => setWalls(item, on)}
             onBoolean={(on) => setBoolean(item, on)}
+            onComplexEval={(on) => setComplexEval(item, on)}
             onField={(patch) => setField(item, patch)}
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
             onOdeStart={(s) => setOdeStart(item, s)}
@@ -4738,7 +4749,7 @@
                 <li>掛け算の <code>*</code> は省略可: <code>2xy</code>, <code>x sin(y)</code></li>
                 <li>定数: <code>pi</code>, <code>e</code>, <code>i</code>（虚数単位）</li>
                 <li>
-                  関数: sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh arcsinh arccosh arctanh exp ln log sqrt abs
+                  関数: sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh arcsinh arccosh arctanh exp ln log sqrt cbrt（実数の立方根: <code>cbrt(-8) = -2</code>。<code>{'\\sqrt[3]{x}'}</code> も同じ。<code>x^(1/3)</code> は複素数の主値） abs
                 floor ceil round sign Re Im conj arg、2つの引数: mod min max nCr nPr、整数の関数: gcd lcm totient（オイラーの φ）modinv（合同式の逆元）stirling（第 2 種スターリング数）isprime（素数なら 1）、階乗: <code>n!</code>
               </li>
               <li>

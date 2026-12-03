@@ -20,6 +20,7 @@
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
+  import { complexEvalSource, hasNonReal } from './complexEval'
   import { formatNumber, valueText } from './valueText'
   import { SIGNED_STOPS } from './surfaceMaterial'
 
@@ -77,6 +78,8 @@
     onWalls: (on: boolean) => void
     /** ブール代数（論理回路の記法）として読むか（文書 9 の BL1） */
     onBoolean?: (on: boolean) => void
+    /** 式の中の実数を複素数として評価するか（#135） */
+    onComplexEval?: (on: boolean) => void
     /** ベクトル場の矢印の数・長さをそろえるか */
     onField?: (patch: FieldOptions) => void
     /** 常微分方程式の初期値の欄を変えた（成分の番号と LaTeX） */
@@ -227,6 +230,7 @@
     onSlice,
     onWalls,
     onBoolean,
+    onComplexEval,
     onField,
     onOdeInit,
     onOdeStart,
@@ -502,6 +506,19 @@
   const paramNames = $derived(item.params.filter((n) => n in item.ranges))
   /** 複素平面の点（1 + 2i、複素数のパラメータ c など）。曲線と同じく線の太さ（点の大きさ）を選べる */
   const isComplexPoint = $derived(/^複素平面の点/.test(item.kind ?? ''))
+  /** ⚙「複素数として評価」（#135）が効く行か: +0i を足せる形（値の式）。定数の式（値が出る行）と、入れたままの行に出す */
+  const complexEvalApplies = $derived.by(() => {
+    if (item.param) return false
+    try {
+      return complexEvalSource(latexToText(item.latex)) !== null
+    } catch {
+      return false
+    }
+  })
+  const showComplexEval = $derived(complexEvalApplies && (!!item.complexEval || (!!item.value && !item.error)))
+  /** 値が実数でないので描けない定数の式（平面・塗り分けが空になる）: ⚙ を案内する */
+  //  ⚙ を開いている間は出さない（項目がそこにある。出し入れで ⚙ の項目の位置が動かないように）
+  const complexEvalHint = $derived(showComplexEval && !item.complexEval && !isComplexPoint && !item.showSettings && hasNonReal(item.value))
   /** 描画の方法の説明: 選んだ方法で描けない理由・自動で選んだもの（計画 12 章の G7） */
   const renderNote = $derived.by(() => {
     const mode = item.render ?? 'auto'
@@ -1447,6 +1464,9 @@
         {/if}
       </p>
     {/if}
+    {#if complexEvalHint}
+      <p class="hint complex-eval-hint">値が実数でないので描けません。⚙ で複素数として評価できます（複素平面の点になります）</p>
+    {/if}
     </div>
 
     {#if item.topology && item.topologyAvailable && item.topologyResult && !item.error}
@@ -1508,6 +1528,20 @@
           <span class="label">色</span>
           <ColorPicker value={item.color} onChange={onColor} />
         </div>
+          <!-- 押しても位置が動かないように、曲線・面で同じ「色」のすぐ下（押すと面 ⇄ 複素平面の点で下の項目が入れ替わる） -->
+          {#if onComplexEval && showComplexEval}
+            <label class="check">
+              <input type="checkbox" checked={item.complexEval ?? false} onchange={(e) => onComplexEval(e.currentTarget.checked)} />
+              複素数として評価（式の実数を複素数として計算し、値を複素平面の点に描く。+0i を書いたのと同じ）
+            </label>
+            {#if item.complexEval}
+              <p class="hint">
+                √−1 = i・√−4 = 2i・ln(−1) = πi のように、実数では定義されない値も計算します。根と対数は主値
+                （偏角 −π &lt; arg ≤ π。ln(−1) = πi、√−1 = i）で、∛−8 も主値の 1 + √3 i になります（切ると実数の根 −2）。
+                x などの変数を使う式は、+0i の式と同じく、値が実数でない所は描きません。= のある式・組には効きません
+              </p>
+            {/if}
+          {/if}
           {#if isCurve}
           <div class="sliders">
             <span class="label">{isComplexPoint ? "点の大きさ" : "線の太さ"}</span>

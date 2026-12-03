@@ -472,6 +472,26 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
             Ok(mul(&l, &inv(&l10)?))
         }
         Func::Sqrt => pow(&args[0], &Term::rat(1, 2), p),
+        // n 乗根（#165）: n が 1 以上の奇数で中身が実数なら実数の根、それ以外は主値
+        Func::Surd | Func::Cbrt => {
+            let (x, n) = match args {
+                [x] => (x.clone(), Term::int(3)),
+                [x, n] => (x.clone(), n.clone()),
+                _ => return Err(Undecided::Domain(format!("{f:?} の引数の数"))),
+            };
+            let Some(k) = super::term::odd_index(&n) else {
+                return pow(&x, &super::term::div(Term::one(), n), p);
+            };
+            let e = Term::rat(1, k as u64);
+            let z = eval(&x, p)?;
+            if !z.is_real() {
+                return pow(&x, &e, p);
+            }
+            if z.contains_zero() {
+                return Err(Undecided::Precision);
+            }
+            if z.to_f64().0 < 0.0 { Ok(neg(&pow(&super::term::neg(x), &e, p)?)) } else { pow(&x, &e, p) }
+        }
         Func::Sin | Func::Cos => {
             let z = one()?;
             if z.is_real() {

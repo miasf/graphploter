@@ -193,7 +193,12 @@ const cases: [string, string][] = [
   ['\\left|x\\right|', 'abs(x)'],
   ['|x|+|y|', 'abs(x)+ abs(y)'],
   ['\\sqrt{x+1}', 'sqrt(x+1)'],
-  ['\\sqrt[3]{x}', '((x)^(1/(3)))'],
+  // n 乗根は実数の根 surd(x, n)（#165）。x^{1/3} は主値の累乗のまま
+  ['\\sqrt[3]{x}', 'surd(x,3)'],
+  ['\\sqrt[3]{-8}', 'surd(-8,3)'],
+  ['\\sqrt[n]{x+1}', 'surd(x+1,n)'],
+  ['x^{1/3}', 'x^(1/3)'],
+  ['\\operatorname{cbrt}\\left(x\\right)', 'cbrt (x)'],
   ['2\\pi', '2 pi'],
   ['e^{-x^2}', 'e^(-x^(2))'],
   ['\\sin^{2}x', 'sin ^(2)x'],

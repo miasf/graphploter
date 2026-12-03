@@ -193,7 +193,7 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
             };
             let ok = match op {
                 Op::Call1(..) => glsl_fn1(f),
-                Op::Call2(..) => matches!(f, Func::Min | Func::Max | Func::Mod),
+                Op::Call2(_, _, b) => matches!(f, Func::Min | Func::Max | Func::Mod) || (f == Func::Surd && super::odd_root_index(&code.ops, *b).is_some()),
                 _ => false,
             };
             if !ok {
@@ -205,6 +205,8 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
     for op in &code.ops {
         match op {
             Op::Call1(f, _) if !glsl_fn1(*f) => return Err(unsupported(*f)),
+            // n 乗根は、指数が定数の 1 以上の奇数のときだけ（実数の根。#165）
+            Op::Call2(Func::Surd, _, b) if super::odd_root_index(&code.ops, *b).is_some() => {}
             Op::Call2(f, _, _) if !matches!(f, Func::Min | Func::Max | Func::Mod) => return Err(unsupported(*f)),
             Op::CallN(f, _) => return Err(unsupported(*f)),
             _ => {}
@@ -242,6 +244,8 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
     };
     // 整数の定数の指数（実数だけの道と同じ条件: 小数部が 0 で、絶対値が 1024 以下）
     let int_exp = |i: usize| const_of(i).filter(|e| e.fract() == 0.0 && e.abs() <= 1024.0).map(|e| e as i32);
+    // n 乗根の指数 1/n（n は確かめてある）
+    let root_exp = |i: usize| lit(1.0 / super::odd_root_index(&code.ops, i).unwrap());
 
     // --- 値 ---
     let mut val = format!("float {name}(float p[{arr}]) {{\n");
@@ -282,6 +286,10 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
             }
             Op::Call2(Func::Min, a, b) => format!("(v{b} < v{a} ? v{b} : v{a})"),
             Op::Call2(Func::Max, a, b) => format!("(v{b} > v{a} ? v{b} : v{a})"),
+            Op::Call2(Func::Surd, a, b) => {
+                need("gf_surd");
+                format!("gf_surd(v{a}, {})", root_exp(*b))
+            }
             Op::Call2(_, a, b) => format!("v{a} - v{b} * floor(v{a} / v{b})"),
             Op::CallN(..) => unreachable!(),
         };
@@ -327,6 +335,10 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
             }
             Op::Call2(Func::Min, a, b) => format!("(d{b}.x < d{a}.x ? d{b} : d{a})"),
             Op::Call2(Func::Max, a, b) => format!("(d{b}.x > d{a}.x ? d{b} : d{a})"),
+            Op::Call2(Func::Surd, a, b) => {
+                need("gd_surd");
+                format!("gd_surd(d{a}, {})", root_exp(*b))
+            }
             Op::Call2(_, a, b) => {
                 need("gd_mod");
                 format!("gd_mod(d{a}, d{b})")
@@ -383,6 +395,10 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
             Op::Call1(f, a) => {
                 need(snip_name("gi_", *f));
                 format!("gi_{}(r{a})", fn_key(*f))
+            }
+            Op::Call2(Func::Surd, a, b) => {
+                need("gi_surd");
+                format!("gi_surd(r{a}, {})", root_exp(*b))
             }
             Op::Call2(f, a, b) => {
                 need(snip_name("gi_", *f));
@@ -625,6 +641,8 @@ float gp_tan(float x) { vec2 o = gp_sc(x); return o.x / o.y; }"#,
             &["gp_powi", "gf_powc"],
             "float gf_pow(float x, float y) { return (fract(y) == 0.0 && abs(y) <= 1024.0) ? gp_powi(x, int(y)) : gf_powc(x, y); }",
         ),
+        // 実数の n 乗根（e = 1/n、n は 1 以上の奇数。負の数の根も実数。#165）
+        snip("gf_surd", &["gf_powc"], "float gf_surd(float x, float e) { return sign(x) * gf_powc(abs(x), e); }"),
         // --- 二重数 ---
         snip("gd_mul", &[], "vec4 gd_mul(vec4 a, vec4 b) { return vec4(a.x * b.x, a.x * b.yzw + b.x * a.yzw); }"),
         snip("gd_div", &[], "vec4 gd_div(vec4 a, vec4 b) { return vec4(a.x / b.x, (a.yzw * b.x - a.x * b.yzw) / (b.x * b.x)); }"),
@@ -645,6 +663,7 @@ vec4 gd_pow(vec4 a, vec4 b) {
   return vec4(v, g);
 }"#,
         ),
+        snip("gd_surd", &["gf_surd"], "vec4 gd_surd(vec4 a, float e) { return vec4(gf_surd(a.x, e), e * gf_powc(abs(a.x), e - 1.0) * a.yzw); }"),
         snip("gd_mod", &[], "vec4 gd_mod(vec4 a, vec4 b) { float k = floor(a.x / b.x); return vec4(a.x - b.x * k, a.yzw - k * b.yzw); }"),
         // --- 飾りの無い区間（Rust の interval.rs と同じ。ok が false は「分からない」） ---
         snip(
@@ -906,6 +925,17 @@ Div gi_powi(Div a, int e) {
   if (x.y <= 0.0) return gi_empty();
   if (x.x <= 0.0) { Gv t = gw_w(L * log(x.y), L * log(x.y), GP_PT); return gi_wk(Div(-gp_inf(), t.ok ? t.hi : gp_inf(), 0), a.d); }
   return gi_wk(gi_of(gw_w(L * log(x.x), L * log(x.y), GP_PT), 3, 2), a.d);"#,
+        ),
+        // 実数の n 乗根（e = 1/n、n は 1 以上の奇数）: どこでも定義されて連続、単調に増える
+        snip(
+            "gi_surd",
+            &["gi_core", "gf_surd"],
+            r#"
+Div gi_surd(Div a, float e) {
+  if (gi_none(a)) return gi_empty();
+  if (!gi_bd(a)) return gi_wk(gi_entire(2), a.d);
+  return gi_wk(gi_of(gw_w(gf_surd(a.lo, e), gf_surd(a.hi, e), GP_PT), 3, 2), a.d);
+}"#,
         ),
         // sqrt は 0 で定義される。丸めで少しだけ負になった下の端（命令ごとに広げた分）は 0 とみなす
         dec1(

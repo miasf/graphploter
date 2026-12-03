@@ -55,6 +55,12 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
                 mul(vec![t.clone(), add(vec![a, c])])
             }
         }
+        // 実数の n 乗根（#165）: surd(u, n)′ = u′ / (n surd(u, n)^{n−1})
+        Term::Fn(Func::Surd, args) if args.len() == 2 && !has(&args[1], x) => {
+            let n = args[1].clone();
+            let den = mul(vec![n.clone(), pow(t.clone(), add(vec![n, Term::int(-1)]))]);
+            mul(vec![diff(&args[0], x)?, pow(den, Term::int(-1))])
+        }
         Term::Fn(f, args) => {
             let [u] = args.as_slice() else { return Err(Stop::NotFound(format!("{f:?} の微分はまだ厳密に計算できません"))) };
             let du = diff(u, x)?;

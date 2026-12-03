@@ -3164,7 +3164,7 @@ fn reduce_linear(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> 
 /// 式が根号（√・整数でない指数の累乗）を含むか
 fn has_radical(e: &Expr) -> bool {
     match e {
-        Expr::Call(crate::functions::Func::Sqrt, _) => true,
+        Expr::Call(crate::functions::Func::Sqrt | crate::functions::Func::Surd, _) => true,
         Expr::Bin(BinOp::Pow, a, b) => !matches!(**b, Expr::Num(k) if k.fract() == 0.0) || has_radical(a) || has_radical(b),
         Expr::Neg(a) => has_radical(a),
         Expr::Bin(_, a, b) => has_radical(a) || has_radical(b),

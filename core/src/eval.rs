@@ -217,7 +217,24 @@ fn real_fn1(f: Func) -> bool {
 
 /// 実数だけの計算で扱える2引数の関数か
 fn real_fn2(f: Func) -> bool {
-    matches!(f, Func::Min | Func::Max | Func::Mod | Func::Guard)
+    matches!(f, Func::Min | Func::Max | Func::Mod | Func::Guard | Func::Surd)
+}
+
+/// n 乗根の、実数だけの計算での値（実数の根。n が奇数の整数でなく、主値が実数にならない所は NaN にして複素数で計算し直す）
+fn surd_real_path(x: f64, n: f64) -> f64 {
+    if let Some(v) = crate::functions::real_surd(x, n) {
+        return v;
+    }
+    let v = crate::functions::surd(C::new(x, 0.0), C::new(n, 0.0));
+    if v.im == 0.0 { v.re } else { f64::NAN }
+}
+
+/// 命令 `b` が、1 以上の奇数の整数の定数なら、その値（n 乗根を単調な関数として扱える所。区間演算・GLSL）
+fn odd_root_index(ops: &[Op], b: usize) -> Option<f64> {
+    match ops[b] {
+        Op::Const(c) if c.im == 0.0 && c.re >= 1.0 && crate::functions::real_surd(1.0, c.re).is_some() => Some(c.re),
+        _ => None,
+    }
 }
 
 /// 計算の結果の受け取り先。CHUNK ごとに、結果ごとの値の列を受け取る
@@ -519,6 +536,8 @@ impl Code {
                     Func::Max => iv::max(r(*a), r(*b))?,
                     // 描かない点（NaN）は、値の範囲の外として扱う（値の範囲は v のもの）
                     Func::Guard => r(*a),
+                    // 奇数乗根（定数の 1 以上の奇数）は単調に増える。ほかの指数は分からない
+                    Func::Surd => iv::surd(r(*a), odd_root_index(&self.ops, *b)?)?,
                     // mod は値が飛ぶ所が多いので、最初は扱わない
                     _ => return None,
                 },
@@ -562,6 +581,7 @@ impl Code {
                 _ if unbounded => match op {
                     // 割り算・tan などは、引数が有界でないと極を含むかもしれない
                     Op::Bin(BinOp::Div | BinOp::Pow, ..) | Op::Call2(Func::Mod, ..) => D::entire(Dec::Trv),
+                    Op::Call2(Func::Surd, _, b) if odd_root_index(&self.ops, *b).is_none() => D::entire(Dec::Trv),
                     Op::Call1(Func::Tan | Func::Cot | Func::Sec | Func::Csc | Func::Ln | Func::Log10 | Func::Sqrt, _) => D::entire(Dec::Trv),
                     Op::Call1(Func::Asin | Func::Acos | Func::Atanh | Func::Acosh, _) => D::entire(Dec::Trv),
                     Op::Call1(Func::Floor | Func::Ceil | Func::Round | Func::Sign, _) | Op::CallN(..) => D::entire(Dec::Def),
@@ -682,6 +702,11 @@ impl Code {
                     Func::Mod => dec_mod(r(*a), r(*b)),
                     // 余裕が確かに 0 以上なら v、そうでなければ、描かない点があるかもしれない
                     Func::Guard => if r(*b).lo >= 0.0 { D::new(r(*a), Dec::Com) } else { D::entire(Dec::Trv) },
+                    // 奇数乗根はどこでも定義されて連続
+                    Func::Surd => match odd_root_index(&self.ops, *b) {
+                        Some(n) => dec_of(iv::surd(r(*a), n), Dec::Com, Dec::Dac),
+                        None => D::entire(Dec::Trv),
+                    },
                     _ => D::entire(Dec::Trv),
                 },
                 // 場合分けなど: 値の範囲は言えない
@@ -853,6 +878,7 @@ impl Code {
                     Func::Max => map2!(*a, *b, |x: f64, y: f64| if y > x { y } else { x }),
                     Func::Guard => map2!(*a, *b, |v: f64, m: f64| if m >= 0.0 { v } else { f64::NAN }),
                     Func::Mod => map2!(*a, *b, crate::functions::real_mod),
+                    Func::Surd => map2!(*a, *b, surd_real_path),
                     _ => return false,
                 },
                 Op::CallN(Func::Piece, args) => {
@@ -908,6 +934,9 @@ struct Compiler<'a> {
     /// 使ってよいパラメータ（式の中では定数として扱う）
     params: &'a Params,
     used_params: Vec<String>,
+    /// 式が虚数単位 i を使う（複素数の式）。n 乗根 `surd` を主値の累乗 x^(1/n) にする（#165。写像 z ↦ f(z) の z = x + iy のように、
+    /// 解析の後で i が入った式の分。i を書いた行は、解析の段で置き換えてある）
+    principal_roots: bool,
 }
 
 impl Program {
@@ -918,7 +947,7 @@ impl Program {
 
     /// パラメータ付きでコンパイルする。`params` にある文字は、その値の定数として扱う。
     pub fn compile_with(expr: &Expr, vars: &[&str], params: &Params) -> Result<Program, String> {
-        let mut c = Compiler { b: Builder::default(), vars, params, used_params: Vec::new() };
+        let mut c = Compiler { b: Builder::default(), vars, params, used_params: Vec::new(), principal_roots: crate::parser::uses_i(expr) };
         let root = c.emit(expr)?;
         Ok(Program {
             code: Code::new(c.b, vec![root]),
@@ -1304,6 +1333,17 @@ impl Compiler<'_> {
                 let b = self.emit(b)?;
                 self.b.push(Op::Bin(*o, a, b))
             }
+            // n 乗根: 複素数の式では主値 x^(1/n)（前と同じ値）。実数の立方根 cbrt(x) は surd(x, 3)
+            Expr::Call(Func::Surd, args) if args.len() == 2 && self.principal_roots => {
+                let x = self.emit(&args[0])?;
+                let n = self.emit(&args[1])?;
+                let one = self.b.push(Op::Const(C::new(1.0, 0.0)));
+                let e = self.b.push(Op::Bin(BinOp::Div, one, n));
+                self.b.push(Op::Bin(BinOp::Pow, x, e))
+            }
+            Expr::Call(Func::Cbrt, args) if args.len() == 1 => {
+                return self.emit(&Expr::Call(Func::Surd, vec![args[0].clone(), Expr::Num(3.0)]));
+            }
             Expr::Call(f, args) => {
                 let mut ids = Vec::with_capacity(args.len());
                 for a in args {
@@ -1446,6 +1486,11 @@ pub(crate) fn div(a: C, b: C) -> C {
         let den = b.re * r + b.im;
         C::new((a.re * r + a.im) / den, (a.im * r - a.re) / den)
     }
+}
+
+/// 累乗 [`pow`]（n 乗根の主値 [`crate::functions::surd`] が使う）
+pub(crate) fn pow_c(a: C, b: C) -> C {
+    pow(a, b)
 }
 
 /// 累乗。整数乗や「正の実数の実数乗」は専用の計算にして、誤差と虚部のゴミを防ぐ。

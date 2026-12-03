@@ -707,10 +707,61 @@ fn int_arg(t: &Term) -> Option<Int> {
     t.as_rat().and_then(num::as_int)
 }
 
+/// 1 以上の奇数の整数（4096 以下）なら、その値（実数の n 乗根の n。#165）
+pub fn odd_index(t: &Term) -> Option<i64> {
+    let k = i64::try_from(int_arg(t)?).ok()?;
+    (k >= 1 && k <= 4096 && k % 2 == 1).then_some(k)
+}
+
+/// 式が虚数単位 i を含むか
+pub fn has_i(t: &Term) -> bool {
+    match t {
+        Term::Atom(Atom::I) => true,
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => false,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(has_i),
+        Term::Pow(b, e) => has_i(b) || has_i(e),
+    }
+}
+
+/// n 乗根 surd(x, n)・cbrt(x) の規則（計算エンジンの [`crate::functions::surd`] と同じ決まり）:
+/// n が 1 以上の奇数で x が実数なら実数の根（負の数は −(−x)^(1/n)）、i を含む x・ほかの n は主値 x^(1/n)。
+/// 文字を含む実数の x は surd(x, n) のまま
+fn surd_rules(f: Func, a: &[Term]) -> Option<Term> {
+    let (x, n) = match (f, a) {
+        (Func::Cbrt, [x]) => (x.clone(), Term::int(3)),
+        (Func::Surd, [x, n]) => (x.clone(), n.clone()),
+        _ => return None,
+    };
+    let Some(k) = odd_index(&n) else {
+        return Some(pow(x, div(Term::one(), n)));
+    };
+    let root = |b: Term| pow(b, Term::rat(1, k as u64));
+    if has_i(&x) {
+        return Some(root(x));
+    }
+    if !x.is_number() {
+        return (f == Func::Cbrt).then(|| Term::Fn(Func::Surd, vec![x, Term::int(k)]));
+    }
+    if x.is_zero() || is_positive_number(&x) {
+        return Some(root(x));
+    }
+    let m = neg(x.clone());
+    if is_positive_number(&m) {
+        return Some(neg(root(m)));
+    }
+    // 符号を数値で決める（0 に近くて決まらなければ、そのまま）
+    let b = super::ball::value(&x, 128).ok()?;
+    if !b.is_real() || b.contains_zero() {
+        return (f == Func::Cbrt).then(|| Term::Fn(Func::Surd, vec![x, Term::int(k)]));
+    }
+    Some(if b.to_f64().0 < 0.0 { neg(root(m)) } else { root(x) })
+}
+
 fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
     let one = |v: &[Term]| if v.len() == 1 { Some(v[0].clone()) } else { None };
     match f {
         Func::Sqrt => Some(pow(one(a)?, Term::rat(1, 2))),
+        Func::Surd | Func::Cbrt => surd_rules(f, a),
         Func::Exp => Some(pow(Term::Atom(Atom::E), one(a)?)),
         Func::Sin | Func::Tan | Func::Sinh | Func::Tanh | Func::Asin | Func::Atan | Func::Asinh | Func::Atanh if a.len() == 1 && a[0].is_zero() => Some(Term::zero()),
         Func::Cos | Func::Cosh if a.len() == 1 && a[0].is_zero() => Some(Term::one()),

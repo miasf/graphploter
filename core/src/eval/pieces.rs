@@ -119,6 +119,7 @@ impl Program {
         match &self.code.ops[i] {
             Op::Const(_) => {}
             Op::Neg(a) | Op::Call1(Func::Abs | Func::Sqrt, a) => self.collect_factors(*a, out),
+            Op::Call2(Func::Surd, a, n) if super::odd_root_index(&self.code.ops, *n).is_some() => self.collect_factors(*a, out),
             Op::Bin(BinOp::Mul, a, b) => {
                 self.collect_factors(*a, out);
                 self.collect_factors(*b, out);
