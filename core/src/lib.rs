@@ -34,6 +34,7 @@ pub mod interval;
 pub mod linalg;
 pub mod mesh;
 pub mod ode;
+pub mod bvp;
 pub mod pixel;
 pub mod groebner;
 pub mod quad;
@@ -1763,7 +1764,7 @@ pub fn field_style(count: u32, unit: bool, stream: u32) {
 }
 
 /// 1 つの点での右辺（状態と独立変数 → 状態の導関数）
-fn ode_rhs(rhs: &[eval::Program]) -> impl FnMut(f64, &[f64], &mut [f64]) + '_ {
+pub(crate) fn ode_rhs(rhs: &[eval::Program]) -> impl FnMut(f64, &[f64], &mut [f64]) + '_ {
     let mut out = [num_complex::Complex64::new(0.0, 0.0)];
     move |t, y, dy| {
         let mut cols: Vec<[f64; 1]> = y.iter().map(|v| [*v]).collect();
@@ -2381,14 +2382,20 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     }
     let n = o.inits.len() - undefined - unreached;
     let slope_field = o.one.is_some() && o.rhs.len() == 1;
-    let mut kind = match (n, slope_field) {
-        (0, true) => "常微分方程式の傾きの場".to_string(),
-        (0, false) => "常微分方程式".to_string(),
-        (_, true) => "常微分方程式の解曲線と傾きの場".to_string(),
-        (_, false) => "常微分方程式の解曲線".to_string(),
+    let mut kind = match (n, slope_field, o.boundary.is_some()) {
+        (0, _, true) => "常微分方程式の境界値問題".to_string(),
+        (_, _, true) => "常微分方程式の境界値問題の解曲線".to_string(),
+        (0, true, _) => "常微分方程式の傾きの場".to_string(),
+        (0, false, _) => "常微分方程式".to_string(),
+        (_, true, _) => "常微分方程式の解曲線と傾きの場".to_string(),
+        (_, false, _) => "常微分方程式の解曲線".to_string(),
     };
     if n > 1 {
         kind.push_str(&format!("（{n} 本）"));
+    }
+    // 境界値問題（#168）: 撃ち込み法の答え（解は 1 つ・無数・無し、見つからなかった）
+    if let Some(note) = &o.boundary {
+        kind.push_str(note);
     }
     if unreached > 0 {
         let t0_text = crate::critical::num_text(t0);

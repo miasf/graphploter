@@ -2520,6 +2520,8 @@ pub struct Ode {
     pub legacy: bool,
     /// ポアンカレ断面（文書 4 の B6。⚙ の欄）。周期の断面の t0 は解くときに初期時刻を入れる
     pub section: Option<crate::section::Spec>,
+    /// 境界値問題（#168）なら、撃ち込み法の答えの説明（説明に足す文）。`inits` は見つかった始点の初期値、`t0` は始点
+    pub boundary: Option<String>,
 }
 
 /// 状態の名前: 0 階は座標の名前そのもの、j 階の導関数は `#x1` のような書けない名前
@@ -2789,8 +2791,15 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
             points.push(g.1);
         }
     }
-    if points.len() > 1 {
-        return Err("境界値問題（2 つの点の条件）はまだ解けません".into());
+    match points.len() {
+        0 | 1 => {}
+        // 境界値問題（段階 2）: 撃ち込み法で始点の初期値を決める。初期値・初期時刻の欄は使わない（状態の名前を返さないので、欄も出ない）
+        2 => {
+            let (inits, t0, note) = boundary_value(&rhs, &rhs_exprs, &states, &labels, &given_at, (points[0], points[1]))?;
+            crate::expand::set_ode_states(Vec::new());
+            return Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0: Some(t0), legacy: false, section: None, boundary: Some(note) }))));
+        }
+        _ => return Err("条件の点は 1 つ（初期値問題）か 2 つ（境界値問題）にしてください".into()),
     }
     // 初期値（行の条件 → 欄 → 既定（状態は 1、導関数は 0）の順。リストは組み合わせ）
     let given = crate::expand::ode_init();
@@ -2841,9 +2850,112 @@ fn ode_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>
         Some(src) => Some(section_spec(&src, &labels, params, &mut uses)?),
     };
     crate::expand::set_ode_states(labels);
-    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy, section }))))
+    Ok(Some(Plot::Ode(Box::new(Ode { rhs, vars, coords, inits, one, uses, t0, legacy, section, boundary: None }))))
 }
 
+/// 点の書き方: π の簡単な倍（π/2・2π/3 など）なら π で、そうでなければ数
+fn point_text(v: f64) -> String {
+    let pi = std::f64::consts::PI;
+    for q in [1i64, 2, 3, 4, 6] {
+        let p = (v / pi * q as f64).round();
+        if p != 0.0 && p.abs() <= 24.0 && (v - p * pi / q as f64).abs() <= 1e-12 * v.abs().max(1.0) {
+            let p = p as i64;
+            let (g, mut p, mut q) = (gcd(p.abs(), q), p, q);
+            p /= g;
+            q /= g;
+            let num = match p {
+                1 => "π".to_string(),
+                -1 => "−π".to_string(),
+                _ => format!("{}π", p.to_string().replace('-', "−")),
+            };
+            return if q == 1 { num } else { format!("{num}/{q}") };
+        }
+    }
+    crate::critical::num_text(v)
+}
+
+/// 境界値問題（条件の点が 2 つ。#168 の段階 2）を撃ち込み法で解く。(描く初期値の組, 始点, 説明に足す文)。
+/// 解ける形は、条件の数 = 状態の成分の数で、片方の点で決まらない成分が 1 つ（終点の条件が 1 つ）
+fn boundary_value(rhs: &[Program], exprs: &[Expr], states: &[String], labels: &[String], given: &[(usize, f64, Vec<f64>)], (p, q): (f64, f64)) -> Result<(Vec<Vec<f64>>, f64, String), String> {
+    use crate::bvp::{Problem, Shot};
+    let n = states.len();
+    let usage = format!(
+        "境界値問題は、条件を {n} つ（未知関数の成分 {} の数）書き、片方の点の条件を 1 つにしてください（y(0) = 1, y(π/2) = 0 など）",
+        labels.join("・")
+    );
+    if given.iter().any(|g| g.2.len() != 1) {
+        return Err("境界値問題の条件の値は 1 つずつ書いてください（リストは使えません）".into());
+    }
+    let count = |x: f64| given.iter().filter(|g| g.1 == x).count();
+    // 始点 a は条件の多いほう（同じなら小さいほう）
+    let (lo, hi) = (p.min(q), p.max(q));
+    let (a, b) = if count(hi) > count(lo) { (hi, lo) } else { (lo, hi) };
+    if given.len() != n || count(b) != 1 {
+        return Err(usage);
+    }
+    let mut start = vec![0.0; n];
+    let mut known = vec![false; n];
+    for g in given.iter().filter(|g| g.1 == a) {
+        start[g.0] = g.2[0];
+        known[g.0] = true;
+    }
+    let free = known.iter().position(|k| !k).ok_or_else(|| usage.clone())?;
+    let target = given.iter().find(|g| g.1 == b).map(|g| (g.0, g.2[0])).ok_or_else(|| usage.clone())?;
+    // 線形: 右辺の、状態の各成分での偏導関数が状態を含まない
+    let linear = exprs.iter().all(|e| states.iter().all(|s| crate::diff::diff(e, s).is_ok_and(|d| !states.iter().any(|v| d.uses_var(v)))));
+    let problem = Problem { a, start: start.clone(), free, b, target, linear };
+    let mut f = crate::ode_rhs(rhs);
+    let shot = crate::bvp::shoot(&mut f, &problem);
+    let pretty = |k: usize| {
+        let name = labels[k].trim_end_matches('\'');
+        let marks = match labels[k].len() - name.len() {
+            0 => String::new(),
+            1 => "′".into(),
+            2 => "″".into(),
+            3 => "‴".into(),
+            j => "′".repeat(j),
+        };
+        format!("{name}{marks}")
+    };
+    // 撃ち込み法の値は解法の精度（相対 10⁻⁶ ほど）なので、有効数字 5 桁で書く
+    let num = |v: f64| {
+        let r = if v != 0.0 && v.is_finite() {
+            let digits = 4 - (v.abs().log10().floor() as i32).clamp(-300, 300);
+            (v * 10f64.powi(digits)).round() / 10f64.powi(digits)
+        } else {
+            v
+        };
+        crate::critical::num_text(r)
+    };
+    let fa = format!("{}({})", pretty(free), point_text(a));
+    let tb = format!("{}({})", pretty(target.0), point_text(b));
+    let goal = format!("{tb} = {}", num(target.1));
+    let with = |s: f64| {
+        let mut y = start.clone();
+        y[free] = s;
+        y
+    };
+    let kind = if linear { "線形で、" } else { "非線形。" };
+    Ok(match shot {
+        Shot::Unique(s) => (vec![with(s)], a, format!("（{kind}解は 1 つ。撃ち込み法: {fa} = {} にすると {goal} に合う）", num(s))),
+        Shot::Infinite => {
+            let family: Vec<f64> = (-4..=4).map(|k| k as f64 * 0.5).collect();
+            let note = format!("（{kind}{fa} をどう選んでも {goal} を満たすので、解は無数にあります。{fa} = −2, −1.5, …, 2 の {} 本を重ねています）", family.len());
+            (family.into_iter().map(with).collect(), a, note)
+        }
+        Shot::Impossible { value } => (Vec::new(), a, format!("（{kind}{tb} は {fa} によらず {} なので、{goal} にはできません。解はありません）", num(value))),
+        Shot::Found(ss) => {
+            let list = ss.iter().map(|s| num(*s)).collect::<Vec<_>>().join(", ");
+            let more = if ss.len() >= crate::bvp::MAX_FOUND { format!("（{} 本まで）", crate::bvp::MAX_FOUND) } else { String::new() };
+            (ss.into_iter().map(with).collect(), a, format!("（{kind}撃ち込み法: {fa} = {list} で {goal} に合う{more}。ほかにも解があるかもしれません）"))
+        }
+        Shot::NotFound { range } if range > 0.0 => {
+            let r = num(range);
+            (Vec::new(), a, format!("（{kind}撃ち込み法で {fa} を −{r}〜{r} で探しましたが、{goal} に合う解は見つかりませんでした。解が無いとは言い切れません）"))
+        }
+        Shot::NotFound { .. } => (Vec::new(), a, format!("（{kind}{} から {} まで解く途中で止まり（発散など）、撃ち込み法が使えませんでした）", point_text(a), point_text(b))),
+    })
+}
 
 /// ポアンカレ断面の欄（文書 4 の B6）の値を計算する。`labels` は状態の成分の名前（`x`・`y'`）
 fn section_spec(src: &crate::section::SectionSrc, labels: &[String], params: &Params, uses: &mut Vec<String>) -> Result<crate::section::Spec, String> {

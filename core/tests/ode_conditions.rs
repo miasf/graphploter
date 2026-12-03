@@ -131,3 +131,47 @@ fn condition_errors() {
     assert!(error("y'=y,y(x)=1").contains("連立の常微分方程式は"));
 }
 
+/// 段階 2: 条件が 2 つの点にあれば境界値問題。撃ち込み法で解き、解が 1 つ・無数・無しを説明に出す
+#[test]
+fn boundary_value_problems() {
+    // 解は 1 つ: y″ + y = 0、y(0) = 1、y(π/2) = 0 は y = cos x
+    let s = solve("y''+y=0,y(0)=1,y(pi/2)=0");
+    assert_eq!(s.kind, "常微分方程式の境界値問題の解曲線（線形で、解は 1 つ。撃ち込み法: y′(0) = 0 にすると y(π/2) = 0 に合う）");
+    assert_eq!((s.t0, s.states.as_str()), (0.0, ""), "初期値の欄は出さない");
+    for x in [-2.0f32, 1.0, 3.0] {
+        assert!((y_at(&s.points, x) - x.cos()).abs() < 2e-3, "x = {x}: {}", y_at(&s.points, x));
+    }
+    // 終点の値を変えると y = cos x + 2 sin x
+    let s = solve("y''+y=0,y(0)=1,y(pi/2)=2");
+    assert!(s.kind.contains("y′(0) = 2 にすると y(π/2) = 2 に合う"), "{}", s.kind);
+    assert!((y_at(&s.points, 1.0) - (1f32.cos() + 2.0 * 1f32.sin())).abs() < 3e-3);
+    // 解は無数: y(0) = 0、y(π) = 0 は c sin x。9 本を重ねる
+    let s = solve("y''+y=0,y(0)=0,y(pi)=0");
+    assert_eq!(s.kind, "常微分方程式の境界値問題の解曲線（9 本）（線形で、y′(0) をどう選んでも y(π) = 0 を満たすので、解は無数にあります。y′(0) = −2, −1.5, …, 2 の 9 本を重ねています）");
+    assert_eq!(curves(&s.points).len(), 9);
+    // 解は無い: y(0) = 0、y(π) = 1
+    let s = solve("y''+y=0,y(0)=0,y(pi)=1");
+    assert_eq!(s.kind, "常微分方程式の境界値問題（線形で、y(π) は y′(0) によらず 0 なので、y(π) = 1 にはできません。解はありません）");
+    assert!(s.points.is_empty());
+    // 始点で決まらないのが値のほう: y″ = y、y′(0) = 0、y(1) = 2 は y = 2 cosh x / cosh 1
+    let s = solve("y''=y,y'(0)=0,y(1)=2");
+    assert!(s.kind.contains("撃ち込み法: y(0) = 1.2961 にすると y(1) = 2 に合う"), "{}", s.kind);
+    assert!((y_at(&s.points, 0.0) - (2.0 / 1f64.cosh()) as f32).abs() < 2e-3);
+    // 3 階: 始点は条件の多いほう（y‴ = 0、y(0) = 0、y′(0) = 1、y(2) = 0 は y = x − x²/2）
+    let s = solve("y'''=0,y(0)=0,y'(0)=1,y(2)=0");
+    assert!(s.kind.contains("y″(0) = −1 にすると y(2) = 0 に合う"), "{}", s.kind);
+    // 連立でも同じ（x′ = y、y′ = −x、x(0) = 1、x(π/2) = 0 は x = cos t）
+    let s = solve("x'=y, y'=-x, x(0)=1, x(pi/2)=0");
+    assert!(s.kind.contains("線形で、解は 1 つ。撃ち込み法: y(0) = 0 にすると x(π/2) = 0 に合う"), "{}", s.kind);
+    // 非線形（ブラトゥ問題 y″ = −e^y、y(0) = y(1) = 0）: 解は 2 つ。λ = 4 では見つからない（無いとは言わない）
+    let s = solve("y''=-e^(y),y(0)=0,y(1)=0");
+    assert!(s.kind.starts_with("常微分方程式の境界値問題の解曲線（2 本）（非線形。撃ち込み法: y′(0) = 0.549"), "{}", s.kind);
+    assert!(s.kind.ends_with("で y(1) = 0 に合う。ほかにも解があるかもしれません）"), "{}", s.kind);
+    let s = solve("y''=-4e^(y),y(0)=0,y(1)=0");
+    assert_eq!(s.kind, "常微分方程式の境界値問題（非線形。撃ち込み法で y′(0) を −100〜100 で探しましたが、y(1) = 0 に合う解は見つかりませんでした。解が無いとは言い切れません）");
+    // 解けない形は誤りの文
+    assert!(error("y''+y=0,y(0)=1,y'(0)=0,y(1)=0").starts_with("境界値問題は、条件を 2 つ"));
+    assert!(error("y'=y,y(0)=1,y(1)=2").starts_with("境界値問題は、条件を 1 つ"));
+    assert!(error("y''+y=0,y(0)=1,y(1)=(0,1)").contains("リストは使えません"));
+    assert!(error("y'''=0,y(0)=0,y(1)=0,y(2)=0").starts_with("条件の点は 1 つ"));
+}
