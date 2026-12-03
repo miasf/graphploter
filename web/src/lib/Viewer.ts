@@ -21,6 +21,7 @@ import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE, SHEET_ORANGE, SHEET_WHITE } f
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { bandStep, bandValue, bandT } from './bands'
+import { DOT_PX, POI_COLOR, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import type { CapData, CutRequest, Domain, MeshData, ParamSpan, PlotStyle } from './types'
 
@@ -162,9 +163,12 @@ type PlotObject = { isLimit?: boolean } & (
       kind: 'curve'
       line: LineSegments2
       /** 長さの無い曲線（点。複素平面の点 1 + 2i や組 (1, 2, 3)）を描く丸。line の子 */
-      dots: THREE.InstancedMesh
+      dots: Dots
     }
 )
+
+/** 点の印: 3D は光の当たった球（InstancedMesh）、2D は平らな円（flatDots。文書 15 の PI1） */
+type Dots = THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial> | THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>
 
 function mainPlotVisible(plot: PlotObject | undefined, style: PlotStyle | undefined) {
   return style?.visible !== false && !(plot?.isLimit && style?.limitValueHidden)
@@ -435,6 +439,7 @@ export class Viewer {
     this.scene.add(this.camera, this.frame)
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('framestats')) {
       ;(window as unknown as { __flatFrame: () => unknown }).__flatFrame = () => this.flatFrameStats()
+      ;(window as unknown as { __flatDots: () => unknown }).__flatDots = () => this.flatDotsStats()
     }
 
     // WebGL のコンテキストが失われて戻ったとき（スマホでアプリを切り替えて戻った、GPU がリセットされたなど）は、
@@ -694,9 +699,14 @@ export class Viewer {
   /** 式ごとの、注目する点（[x, y, z, 種類, …]）と、曲線の点の列（途切れる所に NaN） */
   private poiData = new Map<number, Float64Array>()
   private curvePts = new Map<number, Float32Array>()
-  /** 押した点の印・その式の注目する点の印・札 */
-  private pickMarker: THREE.Mesh | null = null
-  private poiDots: THREE.InstancedMesh | null = null
+  /** 押した点の印（3D は球、2D は平らな円） */
+  private pickMarker: THREE.Mesh | THREE.Points | null = null
+  /** 押した点の印の色（2D・3D を切り替えたとき作り直すため） */
+  private pickColor = '#222222'
+  /** 印を出している式の注目する点（3D は灰色の球、2D は灰色の平らな円） */
+  private poiDots: THREE.InstancedMesh | THREE.Points | null = null
+  /** 注目する点の、乗った・押した様子（点の番号 → 様子。2D で大きく描く。PI2 がつなぐ） */
+  private poiStates = new Map<number, 'hover' | 'pressed'>()
   private pickLabel: HTMLDivElement | null = null
   private pickAt: THREE.Vector3 | null = null
   /** 印を出している式 */
@@ -838,33 +848,22 @@ export class Viewer {
   showPick(point: [number, number, number] | null, text = '', color = '#222222', id: number | null = null) {
     this.dirty = true
     if (!point) {
-      if (this.pickMarker) {
-        this.scene.remove(this.pickMarker) // 球の形は共有なので捨てない
-        ;(this.pickMarker.material as THREE.Material).dispose()
-        this.pickMarker = null
-      }
+      this.dropPickMarker()
       this.pickAt = null
       this.pickFor = null
+      this.poiStates.clear()
       this.placePoiDots()
       if (this.pickLabel) this.pickLabel.hidden = true
       return
     }
     const p = new THREE.Vector3(point[0], point[1], this.flat ? 0.001 : point[2])
-    if (!this.pickMarker) {
-      // 面に半分埋まらないよう、いつも手前に描く
-      // （半透明の扱いにして、ほかの全部を描いた後に描く。不透明のままだと、後から描く面に上書きされる）
-      this.pickMarker = new THREE.Mesh(dotSphere(), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.05, depthTest: false, depthWrite: false, transparent: true }))
-      this.pickMarker.renderOrder = 1e6
-      this.scene.add(this.pickMarker)
-    }
     // 曲面の上の点は、面と同じ色だと見えないので、濃い色にする
     const onSurface = id !== null && this.plots.get(id)?.kind === 'surface'
-    ;(this.pickMarker.material as THREE.MeshStandardMaterial).color.set(onSurface ? '#1b1b1f' : color)
-    const r = this.markRadius(0.012)
-    this.pickMarker.scale.set(r, r, r)
-    this.pickMarker.position.copy(p)
+    this.pickColor = onSurface ? '#1b1b1f' : color
+    if (this.pickFor !== id) this.poiStates.clear()
     this.pickAt = p
     this.pickFor = id
+    this.placePickMarker()
     this.placePoiDots()
     if (!this.pickLabel) {
       const l = document.createElement('div')
@@ -894,17 +893,88 @@ export class Viewer {
     this.placePickLabel()
   }
 
-  /** 印を出している式の注目する点を、灰色の小さな球で置く */
+  /** 押した点の印を捨てる */
+  private dropPickMarker() {
+    const m = this.pickMarker
+    if (!m) return
+    this.scene.remove(m)
+    if (m instanceof THREE.Points) m.geometry.dispose() // 球の形は共有なので捨てない
+    ;(m.material as THREE.Material).dispose()
+    this.pickMarker = null
+    this.dirty = true
+  }
+
+  /** 押した点の印を pickAt に置く（3D は球、2D は行の色の平らな ● 12 px。2D・3D が変わっていたら作り直す） */
+  private placePickMarker() {
+    const p = this.pickAt
+    if (!p) return this.dropPickMarker()
+    if (this.pickMarker && (this.pickMarker instanceof THREE.Points) !== this.flat) this.dropPickMarker()
+    if (this.flat) {
+      if (!this.pickMarker) {
+        // 注目する点（1e6 − 1）より後に描く
+        this.pickMarker = makeFlatDots([{ p: [0, 0, 0], px: DOT_PX.pick, filled: true, color: 0, ring: 0 }], this.theme.background, 1e6)
+        this.scene.add(this.pickMarker)
+      }
+      setAllDotColors(this.pickMarker as THREE.Points, this.pickColor)
+    } else {
+      if (!this.pickMarker) {
+        // 面に半分埋まらないよう、いつも手前に描く
+        // （半透明の扱いにして、ほかの全部を描いた後に描く。不透明のままだと、後から描く面に上書きされる）
+        this.pickMarker = new THREE.Mesh(dotSphere(), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.05, depthTest: false, depthWrite: false, transparent: true }))
+        this.pickMarker.renderOrder = 1e6
+        this.scene.add(this.pickMarker)
+      }
+      ;(this.pickMarker.material as THREE.MeshStandardMaterial).color.set(this.pickColor)
+      const r = this.markRadius(0.012)
+      this.pickMarker.scale.set(r, r, r)
+    }
+    this.pickMarker.position.copy(p)
+    this.dirty = true
+  }
+
+  /**
+   * 注目する点の、乗った・押した様子を変える（2D では大きさ 12 px に。null で戻す）。点の番号は注目する点の並び（1 点 4 個）の番号。
+   * PI2 が、マウスで乗ったとき・押したときにつなぐ
+   */
+  setPoiState(index: number, state: 'hover' | 'pressed' | null) {
+    if (state) this.poiStates.set(index, state)
+    else this.poiStates.delete(index)
+    if (this.poiDots instanceof THREE.Points) {
+      setDotSize(this.poiDots, index, state ? DOT_PX.active : DOT_PX.poi)
+      this.dirty = true
+    }
+  }
+
+  /** 印を出している式の注目する点を置く（3D は灰色の小さな球、2D は灰色の平らな ● 9 px） */
   private placePoiDots() {
     if (this.poiDots) {
       this.scene.remove(this.poiDots)
-      this.poiDots.dispose()
+      if (this.poiDots instanceof THREE.InstancedMesh) this.poiDots.dispose()
+      else this.poiDots.geometry.dispose()
       ;(this.poiDots.material as THREE.Material).dispose()
       this.poiDots = null
+      this.dirty = true
     }
     const poi = this.pickFor === null ? undefined : this.poiData.get(this.pickFor)
     if (!poi) return
     const n = Math.floor(poi.length / 4)
+    if (this.flat) {
+      const dots = makeFlatDots(
+        Array.from({ length: n }, (_, i) => ({
+          p: [poi[4 * i], poi[4 * i + 1], 0] as [number, number, number],
+          px: this.poiStates.has(i) ? DOT_PX.active : DOT_PX.poi,
+          filled: true,
+          color: POI_COLOR,
+          ring: POI_COLOR,
+        })),
+        this.theme.background,
+        1e6 - 1,
+      )
+      this.scene.add(dots)
+      this.poiDots = dots
+      this.dirty = true
+      return
+    }
     const dots = new THREE.InstancedMesh(dotSphere(), new THREE.MeshStandardMaterial({ color: 0x8a8f98, roughness: 0.5 }), n)
     dots.frustumCulled = false
     dots.raycast = () => {}
@@ -1827,8 +1897,12 @@ export class Viewer {
     }
     for (const { line, dots } of this.limitSources.values()) {
       line.material.color.set(this.theme.text)
-      dots.material.color.set(this.theme.text)
+      this.colorDots(dots, new THREE.Color(this.theme.text))
     }
+    // 2D の平らな円の ○ の中（背景の色）
+    this.scene.traverse((o) => {
+      if (o.userData.flatDots) ((o as THREE.Points).material as THREE.ShaderMaterial).uniforms.uBg.value.set(this.theme.background)
+    })
     if (this.domain) this.buildFrame(this.domain)
     for (const g of this.coordGrids.values()) (g.line.material as THREE.LineBasicMaterial).color.set(this.theme.box)
   }
@@ -1902,6 +1976,12 @@ export class Viewer {
         if (st) this.styleGpu2d(id, st)
       }
     }
+    // 点の印を、2D は平らな円・3D は球に作り直す（届いた結果を待つ間も、今の種類で見えるように。文書 15 の PI1）
+    for (const p of this.plots.values()) if (p.kind === 'curve') p.dots = this.remakeDots(p.dots, this.dotMaterial)
+    for (const e of this.extras.values()) e.dots = this.remakeDots(e.dots, this.dotMaterial)
+    for (const s of this.limitSources.values()) s.dots = this.remakeDots(s.dots, this.limitDotMaterial)
+    this.placePickMarker()
+    this.placePoiDots()
     if (this.domain) this.setDomain(this.domain, true)
   }
 
@@ -2260,6 +2340,34 @@ export class Viewer {
     }
   }
 
+  /**
+   * 点の印の様子（確かめる用。`?framestats` で window.__flatDots。文書 15 の PI1）。
+   * 種類ごとの平らな円の数・直径（CSS の画素）・● の数と、白丸・黒丸（11 px）の数、見えている球の数（2D では 0 のはず）
+   */
+  flatDotsStats() {
+    const out: { kind: string; id: number | null; n: number; px: number[]; filled: number; visible: boolean }[] = []
+    const add = (kind: string, id: number | null, d: THREE.Object3D | null | undefined) => {
+      if (d instanceof THREE.Points && d.userData.flatDots) out.push({ kind, id, ...flatDotsInfo(d), visible: d.visible && (d.parent?.visible ?? true) })
+    }
+    add('pick', this.pickFor, this.pickMarker)
+    add('poi', this.pickFor, this.poiDots)
+    for (const [id, p] of this.plots) if (p.kind === 'curve') add('point', id, p.dots)
+    for (const [id, e] of this.extras) add('extra', id, e.dots)
+    for (const [id, s] of this.limitSources) add('limit', id, s.dots)
+    const holes = [...this.holeMarks].map(([id, h]) => {
+      const f = h.geometry.getAttribute('aFilled')
+      let filled = 0
+      for (let i = 0; i < f.count; i++) if (f.getX(i) > 0.5) filled++
+      return { id, n: f.count, px: (h.material.uniforms.uSize.value as number) / this.renderer.getPixelRatio(), filled }
+    })
+    let spheres = 0
+    this.scene.traverseVisible((o) => {
+      if (o instanceof THREE.InstancedMesh && (o.geometry === dotSphereGeo || o.geometry === denseDotSphereGeo)) spheres += o.count
+      else if (o === this.pickMarker && o instanceof THREE.Mesh) spheres++
+    })
+    return { flat: this.flat, dots: out, holes, spheres }
+  }
+
   private buildFrameLines(d: Domain) {
     const label = (text: string, kind: 'tick' | 'edge' | 'axis-name', pos: THREE.Vector3, nudgeX = 0) => {
       const font = kind === 'tick' ? TICK_FONT : kind === 'edge' ? EDGE_FONT : AXIS_FONT
@@ -2606,12 +2714,15 @@ export class Viewer {
         old.line.geometry.dispose()
         old.line.geometry = this.curveGeometry(mesh.positions)
         this.setCurveValues(old.line, mesh)
-        // 点の数が変わるので、点の球は作り直す（材質はそのまま使う）
-        const mat = old.dots.material as THREE.MeshStandardMaterial
-        const scale = old.dots.userData.scale
-        old.line.remove(old.dots)
-        old.dots.dispose()
-        old.dots = this.makeDots(mesh.positions, mat, scale)
+        // 点の数が変わるので、点の印は作り直す（3D の球の材質はそのまま使う。2D の平らな円は色を引き継ぐ）
+        const prev = old.dots
+        const scale = prev.userData.scale as number
+        const color = prev instanceof THREE.InstancedMesh ? prev.material.color.getHex() : (prev.userData.color as number)
+        const keep = !this.flat && prev instanceof THREE.InstancedMesh ? prev.material : null
+        old.line.remove(prev)
+        if (keep) prev.dispose()
+        else this.disposeDots(prev)
+        old.dots = this.makeDots(mesh.positions, () => keep ?? this.dotMaterial(), scale, color)
         old.line.add(old.dots)
       } else {
         disposeGeometry(old.geo)
@@ -3766,10 +3877,30 @@ export class Viewer {
    * 点（曲線の中で、1 点に縮んだ所）を、小さな球として置く。球の半径は表示範囲のいちばん長い辺の 0.8%（× 線の太さの倍率）。
    * 表示範囲・太さが変わったら [`placeDots`] で置き直す
    */
-  private makeDots(pts: Float32Array, mat: THREE.MeshStandardMaterial, scale = 1) {
-    const pos = dotPositions(pts)
+  private makeDots(pts: Float32Array, mat: () => THREE.MeshStandardMaterial, scale = 1, color?: THREE.ColorRepresentation): Dots {
+    return this.makeDotsAt(dotPositions(pts), mat, scale, color)
+  }
+
+  /**
+   * 点の位置の並び（[x, y, z] × n）から点の印を作る。2D は平らな円（直径 8 px × 線の太さの倍率。点が 1,000 個以上なら 3.5 px × 倍率。
+   * 拡大しても変えない。文書 15 の PI1）、3D は mat の材質の球。color は 2D の円の色（3D は mat の色）
+   */
+  private makeDotsAt(pos: number[], mat: () => THREE.MeshStandardMaterial, scale = 1, color: THREE.ColorRepresentation = '#2b6cb0'): Dots {
+    if (this.flat) {
+      const c = new THREE.Color(color).getHex()
+      const px = pointDotPx(pos.length / 3, scale)
+      const dots = makeFlatDots(
+        Array.from({ length: pos.length / 3 }, (_, i) => ({ p: [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]] as [number, number, number], px, filled: true, color: c, ring: c })),
+        this.theme.background,
+      )
+      dots.material.clippingPlanes = this.clipPlanes
+      dots.userData.pos = pos
+      dots.userData.scale = scale
+      dots.userData.color = c
+      return dots
+    }
     const count = pos.length / 3
-    const dots = new THREE.InstancedMesh(count >= 1000 ? denseDotSphere() : dotSphere(), mat, count)
+    const dots = new THREE.InstancedMesh(count >= 1000 ? denseDotSphere() : dotSphere(), mat(), count)
     dots.frustumCulled = false
     dots.raycast = () => {} // 視点の操作の「カーソルの下の図形」には使わない
     dots.userData.pos = pos
@@ -3789,8 +3920,49 @@ export class Viewer {
     return dots
   }
 
-  /** 点の球の位置と大きさを、今の表示範囲と太さに合わせる */
-  private placeDots(dots: THREE.InstancedMesh) {
+  /** 点の印の色を変える（2D の円は中と縁、3D の球は材質） */
+  private colorDots(dots: Dots, c: THREE.Color) {
+    if (dots instanceof THREE.InstancedMesh) dots.material.color.copy(c)
+    else {
+      dots.userData.color = c.getHex()
+      setAllDotColors(dots, c)
+    }
+    this.dirty = true
+  }
+
+  /** 点の印を捨てる（3D の球の形は共有なので捨てない）。retired に渡すと、材質は次に描いた後で捨てる */
+  private disposeDots(dots: Dots, retired?: THREE.Material[]) {
+    if (dots instanceof THREE.InstancedMesh) dots.dispose()
+    else dots.geometry.dispose()
+    if (retired) retired.push(dots.material)
+    else dots.material.dispose()
+  }
+
+  /** 点の印を、今の 2D・3D に合う種類で作り直す（2D・3D を切り替えたとき。位置・太さの倍率・色はそのまま） */
+  private remakeDots(old: Dots, mat: () => THREE.MeshStandardMaterial): Dots {
+    const color = old instanceof THREE.InstancedMesh ? old.material.color.clone() : new THREE.Color(old.userData.color as number)
+    const dots = this.makeDotsAt(old.userData.pos as number[], () => {
+      const m = mat()
+      m.color.copy(color)
+      return m
+    }, old.userData.scale as number, color)
+    const parent = old.parent
+    if (parent) {
+      parent.remove(old)
+      parent.add(dots)
+    }
+    dots.visible = old.visible
+    this.disposeDots(old)
+    return dots
+  }
+
+  /** 点の印の位置と大きさを、今の表示範囲と太さに合わせる（2D の円は直径 8 px × 太さの倍率だけ。位置は空間の座標のまま） */
+  private placeDots(dots: Dots) {
+    if (!(dots instanceof THREE.InstancedMesh)) {
+      setAllDotSizes(dots, pointDotPx((dots.userData.pos as number[]).length / 3, dots.userData.scale as number))
+      this.dirty = true
+      return
+    }
     const d = this.domain
     const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin, this.flat ? 0 : d.zmax - d.zmin) : 10
     const r = span * (dots.count >= 1000 ? 0.0025 : 0.006) * dots.userData.scale
@@ -3817,9 +3989,9 @@ export class Viewer {
     mat.resolution.set(this.viewW, this.viewH)
     const line = new LineSegments2(this.curveGeometry(pts), mat)
     line.frustumCulled = false // 表示範囲の中の線（視錐台の判定のための外接球を求めない）
-    // 点は、光の当たった小さな球として空間に置く（画面に貼った円ではなく、遠近で大きさが変わり、面の陰に隠れる）
-    const dotMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.05, clippingPlanes: this.clipPlanes })
-    const dots = this.makeDots(pts, dotMat)
+    // 点は、3D では光の当たった小さな球として空間に置く（画面に貼った円ではなく、遠近で大きさが変わり、面の陰に隠れる）。
+    // 2D では画面の上の大きさが一定の平らな円（文書 15 の PI1）
+    const dots = this.makeDots(pts, this.dotMaterial)
     line.add(dots)
     this.plots.set(id, { kind: 'curve', line, dots })
     this.scene.add(line)
@@ -3877,8 +4049,13 @@ export class Viewer {
   private styles = new Map<number, PlotStyle>()
   private limitSources = new Map<number, {
     line: LineSegments2
-    dots: THREE.InstancedMesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>
+    dots: Dots
   }>()
+
+  /** 点の球の材質（曲線・添えの点） */
+  private dotMaterial = () => new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.05, clippingPlanes: this.clipPlanes })
+  /** 極限の近づく道の点の球の材質（文字の色） */
+  private limitDotMaterial = () => new THREE.MeshStandardMaterial({ color: this.theme.text, roughness: 0.35, clippingPlanes: this.clipPlanes })
 
   private setLimitSource(id: number, positions?: Float32Array) {
     const old = this.limitSources.get(id)
@@ -3886,8 +4063,7 @@ export class Viewer {
       this.scene.remove(old.line)
       old.line.geometry.dispose()
       old.line.material.dispose()
-      old.dots.dispose()
-      old.dots.material.dispose()
+      this.disposeDots(old.dots)
       this.limitSources.delete(id)
     }
     if (!positions?.length) return
@@ -3905,9 +4081,7 @@ export class Viewer {
     line.frustumCulled = false
     line.raycast = () => {}
     line.renderOrder = 5
-    const dots = this.makeDots(positions, new THREE.MeshStandardMaterial({
-      color: this.theme.text, roughness: 0.35, clippingPlanes: this.clipPlanes,
-    }))
+    const dots = this.makeDots(positions, this.limitDotMaterial, 1, this.theme.text)
     line.add(dots)
     this.limitSources.set(id, { line, dots })
     this.scene.add(line)
@@ -3916,7 +4090,7 @@ export class Viewer {
   /** 穴と定義値の丸印（式ごと）。曲線を GPU で描くときも見えるよう、図形とは別に置く */
   private holeMarks = new Map<number, THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>>()
   /** 添えの線・点（[`MeshData.extra`]。線と、長さの無い所の球）。GPU で描く式でも隠さない */
-  private extras = new Map<number, { line: LineSegments2; dots: THREE.InstancedMesh }>()
+  private extras = new Map<number, { line: LineSegments2; dots: Dots }>()
 
   /** 添えの線・点を作り直す（無ければ消す） */
   private setExtras(id: number, pts?: Float32Array, light = false) {
@@ -3925,8 +4099,7 @@ export class Viewer {
       this.scene.remove(old.line)
       old.line.geometry.dispose()
       ;(old.line.material as THREE.Material).dispose()
-      old.dots.dispose()
-      ;(old.dots.material as THREE.Material).dispose()
+      this.disposeDots(old.dots)
       this.extras.delete(id)
     }
     if (!pts || pts.length === 0) return
@@ -3936,8 +4109,7 @@ export class Viewer {
     line.frustumCulled = false
     line.raycast = () => {}
     line.userData.light = light
-    const dotMat = new THREE.MeshStandardMaterial({ roughness: 0.35, metalness: 0.05, clippingPlanes: this.clipPlanes })
-    const dots = this.makeDots(pts, dotMat)
+    const dots = this.makeDots(pts, this.dotMaterial)
     line.add(dots)
     this.extras.set(id, { line, dots })
     this.scene.add(line)
@@ -4087,6 +4259,10 @@ export class Viewer {
     const pts = new THREE.Points(geo, mat)
     pts.frustumCulled = false
     pts.renderOrder = 10
+    // 動かしている間に画素の密度を下げても、CSS の画素で 11 px のままにする（2D の点の印と同じ。文書 15 の PI1）
+    pts.onBeforeRender = (renderer) => {
+      mat.uniforms.uSize.value = DOT_PX.hole * renderer.getPixelRatio()
+    }
     pts.userData.limit = mesh.limitSource !== undefined
     pts.raycast = () => {}
     pts.visible = this.styles.get(id)?.visible ?? true
@@ -4133,7 +4309,7 @@ export class Viewer {
       // 写像の行の 2 つ目の族（u 一定）は、式の色を明るくした色（2 つの族を見分ける）
       if (extra.line.userData.light) m.color.lerp(new THREE.Color(this.theme.background), 0.45)
       m.linewidth = style.lineWidth
-      ;(extra.dots.material as THREE.MeshStandardMaterial).color.copy(c)
+      this.colorDots(extra.dots, c)
       extra.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)
       this.placeDots(extra.dots)
     }
@@ -4152,7 +4328,7 @@ export class Viewer {
       // 値で色を付ける曲線は、頂点の色をそのまま出す（材質の色は白にして掛け合わせない）
       m.color.copy(this.colorCurve(p.line, style) ? new THREE.Color(1, 1, 1) : c)
       m.linewidth = style.lineWidth
-      ;(p.dots.material as THREE.MeshStandardMaterial).color.copy(c)
+      this.colorDots(p.dots, c)
       // 線の太さ 3 で 1 倍。細くしても小さくなりすぎないように
       p.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)
       this.placeDots(p.dots)
@@ -4262,8 +4438,7 @@ export class Viewer {
     if (p.kind === 'curve') {
       p.line.geometry.dispose()
       this.retired.push(p.line.material as THREE.Material)
-      p.dots.dispose()
-      this.retired.push(p.dots.material as THREE.Material)
+      this.disposeDots(p.dots, this.retired)
       this.scene.remove(p.line)
     } else {
       for (const o of p.group.children as THREE.Mesh[]) {
