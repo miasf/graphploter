@@ -291,6 +291,8 @@ export interface PlotItem extends PlotStyle {
   integralRole?: 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann'
   /** 積分を描くための行: 進み具合のスライダーで動かす積分の変数（無ければスライダーを出さない） */
   auxSweep?: string
+  /** 積分を描くための行: 描いている積分（式の中の何番目か・積分の数・その積分だけの LaTeX。#198） */
+  auxTarget?: { index: number; count: number; label: string }
   /** 積分を描くための行: 曲面・曲線を被積分関数の値の色で塗る（式 {(x, y, z, 値) | 条件} の最後の成分は色。PLOT_VALUE_COLOR で描く） */
   valueColor?: boolean
   /** 積分を描くための行: 線積分で、図形（幕）と値の色を選べる */
@@ -299,6 +301,8 @@ export interface PlotItem extends PlotStyle {
   auxColorScale?: number
   /** 積分の式（元の式）: 線積分を、図形（幕）の代わりに値の色で塗った曲線で描く（無ければ図形） */
   integralColor?: boolean
+  /** 積分の式（元の式）: 図・途中の値・近似を当てる積分の番号（0 から。数え方は integralKinds と同じ。無ければ 0。保存する。#198） */
+  integralTarget?: number
   /** 積分の式（元の式）の、図の進み具合（0〜1。積分の範囲を下の端から途中までにする。無ければ 1）。保存しない */
   integralProgress?: number
   /** 積分の式（元の式）の、定積分の近似の図（リーマン和・台形則・シンプソン則と分割数 n）。無ければ描かない。保存しない */
@@ -534,6 +538,10 @@ export interface IntegralViewInfo {
   valueError?: string
   /** 添えて描いているもの（色と説明） */
   legend: { color: string; label: string; error?: string }[]
+  /** 描いている積分（式の中の何番目か・積分の数・その積分だけの LaTeX。#198） */
+  target?: { index: number; count: number; label: string }
+  /** 式全体の値（積分が 2 つ以上で、進み具合が 1 のとき。式が値でなければ無い） */
+  whole?: number
   /** 定積分の近似（1 変数の定積分だけ。描けない形なら error） */
   riemann?: {
     method: import('./latex').RiemannMethod | null

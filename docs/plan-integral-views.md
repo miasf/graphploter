@@ -22,7 +22,7 @@
 
 | ステップ | 状態 | メモ（計画との違い） |
 |---|---|---|
-| IV0 | まだ | |
+| IV0 | 済み（2026-12-03。`85ce628`） | `latex.ts` の `integralPositions`（積分の位置と字句の終わり。丸ごと内側の累次積分は `nestedIntegralChain` で外側に含める。`classifyIntegral` も同じ関数で累次の深さを数え、`skip` の引数は無くした）・`integralTargets`・`integralAt`、`integralDisplay`・`riemannDisplay` の `which`、`IntegralView.target`。`types.ts` の `PlotItem.integralTarget`（保存する）・`auxTarget`、`IntegralViewInfo.target`・`whole`、`persist.ts`、`App.svelte`（`setIntegralTarget`・`fillIntegral`・`setLatex` で範囲に収める・`savedIntegral`）、`ExpressionItem.svelte`（チップ「∫₁」「∫₂」…・値の行・「∫₂ の近似」）、`latex.test.ts`（完了の条件の 3 つの式ほか。27 の確かめ）、README。計画との違い: (1) **式全体の値は、行の値の表示を使わず、画面で計算する**（`updateIntegralValue` が、積分が 2 つ以上で進み具合 1 のときだけ `evalValue(item.latex)` も計算し `whole` に入れる）。積分だけの式は図を出すと行が非表示になり（`onlyIntegral`）、保存して開き直すと非表示の行は値を計算しないので、行の値では「（式全体 = …）」が開き直した後に消えていた。値が数でない式（`y = …`）では出さない。(2) 書いている途中で読めない積分（d が無いなど）も、積分記号ごとに 1 つと数える（1 つ目が読めないときに、選んでいる番号が 2 つ目にずれて図が入れ替わらないように。`integralKinds` の行は今までどおり読めないものを出さない）。(3) チップは、図を出す前から出す（先に選んでから描ける）。(4) `label` は字句を `joinToks` で戻した形（`\int _0^1t\,dt`。括弧で囲んだ $P\,dx + Q\,dy$ は括弧ごと）。(5) チップを押したら、前の積分の値・近似の値を消してから計算し直す（新しい番号と古い値が一緒に見えないように）。(6) 値の行の「（t を動かすと…）」の案内は、積分が 2 つ以上でも残す |
 | IV1 | まだ | |
 | IV2 | まだ | |
 | IV3 | まだ | |

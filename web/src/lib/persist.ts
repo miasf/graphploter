@@ -86,6 +86,8 @@ export interface SavedItem {
   inlineRegionsShown?: number[]
   /** 数列の行の「項の表」を開いているか（#180。古い保存データには無い。無ければ閉じる） */
   showSequenceTable?: boolean
+  /** 図・途中の値・近似を当てる積分の番号（0 から。1 つ目なら無い。古い保存データには無い。#198） */
+  integralTarget?: number
 }
 
 /** 保存する状態全体 */
