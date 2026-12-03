@@ -313,7 +313,7 @@ export function moveNormals(n: Float32Array, K: ArrayLike<number>): Float32Array
 共通の決まり: コメントと README は日本語。`core/` で `cargo test --release`、`web/` で `npm test` と `npm run check` が通ること。
 テストのエラーの中身は WASM 以外では読めない（`JsError` を作るとパニックする）ので、計算エンジンの内側の関数（`Result<_, String>` を返すもの）を
 テストから呼ぶか、`std::panic::catch_unwind` で成功・失敗を見る。新しい記法は `latex.ts` が構造を写すだけで、意味は計算エンジンで決める。
-新しい `*.test.ts` は `web/package.json` の `test` に足す。
+新しい `*.test.ts` は `web/src/lib/` に置くだけで `npm test` に入る（`web/scripts/test.mjs`。2026-12-03 から一覧に足さない）。
 
 ### LX0: 数値の土台
 

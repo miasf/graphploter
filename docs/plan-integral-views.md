@@ -333,7 +333,7 @@ integralSurface?: number /* 被積分関数の曲面の濃さ。無ければ出�
 ## 5. ステップごとの指示書
 
 共通の決まり: コメントと README は日本語。`core/` で `cargo test --release`、`web/` で `npm test` と `npm run check` が通ること。
-新しい `*.test.ts` は `web/package.json` の `test` に足す。テストのエラーの中身は WASM 以外では読めないので、`std::panic::catch_unwind` で成功・失敗だけ見るか、
+新しい `*.test.ts` は `web/src/lib/` に置くだけで `npm test` に入る（`web/scripts/test.mjs`。2026-12-03 から一覧に足さない）。テストのエラーの中身は WASM 以外では読めないので、`std::panic::catch_unwind` で成功・失敗だけ見るか、
 計算エンジンの内側の関数を呼ぶ。開発サーバーは 5173 以外のポート。時間の条件はネイティブの `--release` と、手元の Chrome。
 「`plot` の依頼が 0 回」は、`plot.worker.ts` への依頼を数えて確かめる（Playwright で `performance.mark` か、依頼の数を `window` に出す一時的なコード。コミットしない）。
 
