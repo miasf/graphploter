@@ -141,6 +141,10 @@
     onIntegralLift?: (v: number) => void
     /** 積分の図の持ち上げの再生・停止 */
     onIntegralLiftPlay?: () => void
+    /** 線積分の幕を広げる割合 μ を変える（IV5。計算し直さない） */
+    onIntegralUnroll?: (v: number) => void
+    /** 幕を広げるの再生・停止 */
+    onIntegralUnrollPlay?: () => void
     /** 次元を n にする（「次元を 5 にする」ボタン・成分を足したとき） */
     onSetDims: (n: number) => void
     onLineWidth: (width: number) => void
@@ -281,6 +285,8 @@
     playingLift = false,
     onIntegralLift,
     onIntegralLiftPlay,
+    onIntegralUnroll,
+    onIntegralUnrollPlay,
     onSetDims,
     onLineWidth,
     onRange,
@@ -1265,6 +1271,54 @@
             aria-label={integralView.liftPlaying ? '止める' : '持ち上げを再生する'}
             title={integralView.liftPlaying ? '止める' : '0（平ら）から 1（元の高さ）まで 4 秒で動かす'}>{integralView.liftPlaying ? '❚❚' : '▶'}</button
           >
+        </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.unroll && onIntegralUnroll}
+        {@const un = integralView.unroll}
+        <!-- 幕を広げる（IV5）: 線分の長さを変えずに曲がりだけを (1 − μ) 倍にして伸ばす（面積 = 積分の値のまま）。計算し直さない -->
+        <div class="integral-sweep">
+          <span
+            class="sweep-name"
+            title="幕を、長さを変えずにまっすぐに伸ばす（0 で元の幕、1 で曲線に沿った長さ s を横軸にしたグラフ）">広げる</span
+          >
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.005"
+            value={un.mu}
+            aria-label="線積分の幕を広げる割合（0 で元の幕、1 でまっすぐ）"
+            oninput={(e) => onIntegralUnroll(e.currentTarget.valueAsNumber)}
+          />
+          <span class="sweep-pct">{un.mu.toFixed(2)}</span>
+          <button
+            class="sweep-play"
+            class:on={un.playing}
+            onclick={() => onIntegralUnrollPlay?.()}
+            aria-label={un.playing ? '止める' : '幕を広げるのを再生する'}
+            title={un.playing ? '止める' : '0（元の幕）から 1（まっすぐ）まで 4 秒で動かす'}>{un.playing ? '❚❚' : '▶'}</button
+          >
+        </div>
+        <div class="integral-value unroll-values">
+          <span>
+            曲線の長さ L
+            {#if un.lengthError}
+              は計算できません（{un.lengthError}）
+            {:else if un.length !== undefined}
+              = <b>{formatValue(un.length)}</b>
+            {:else}
+              を計算中…
+            {/if}
+          </span>
+          {#if un.mu >= 1}
+            <span class="sweep-hint">
+              広げた図: 横は曲線に沿った長さ s（0〜L{un.inPlane ? '。軸の目盛りがそのまま s' : '。始点の接線の向きに並べた'}）、高さは被積分関数。面積 = 積分の値
+            </span>
+          {:else if un.mu > 0 && un.flat}
+            <span class="sweep-hint">2D 表示では幕を平面の中に開くので、途中の形の面積は積分の値ではありません（広げ終わると面積 = 積分の値）</span>
+          {:else if un.mu > 0}
+            <span class="sweep-hint">長さを変えずに曲がりだけを縮めるので、途中も幕の面積 = 積分の値。広げている間は表示範囲の箱で切りません</span>
+          {/if}
         </div>
       {/if}
       {#if integralView && !integralView.error && integralView.accum && onAccumAt}
@@ -3070,13 +3124,15 @@
   }
   /* 累積関数の値（F(x₀)・F′(x₀)）と、正の部分・負の部分（#167・D4） */
   .accum-values,
+  .unroll-values,
   .signed-parts {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     column-gap: 12px;
   }
-  .accum-values .sweep-hint {
+  .accum-values .sweep-hint,
+  .unroll-values .sweep-hint {
     display: inline;
   }
   .part-swatch {

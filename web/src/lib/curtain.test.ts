@@ -1,6 +1,6 @@
 // 線積分の幕（文書 12 の IV4）: 節の列から幕を作り、長さを変えずに広げる計算の物差し。
 // 節はテストの中で式から作る（計算エンジンは呼ばない。続きの並び方は core/tests/integral_views.rs で確かめた形をまねる）
-import { buildCurtain, curtainLayout, curtainMesh, type Curtain, type UnrollTarget, type V3 } from './curtain.ts'
+import { buildCurtain, curtainLayout, curtainMesh, unrollTarget, type Curtain, type UnrollTarget, type V3 } from './curtain.ts'
 
 function check(name: string, ok: boolean, detail: unknown = '') {
   if (!ok) throw new Error(`${name}: ${typeof detail === 'string' ? detail : JSON.stringify(detail)}`)
@@ -315,6 +315,96 @@ for (const y of [0, -0]) {
   // 始点の接線の向きに広げる（target が null）: 始点は動かない
   const lay1 = curtainLayout(c, 1, null, false)
   check('target が null なら始点は動かない', dist(lay1.bottom, 0, v.pts, 0) === 0, dist(lay1.bottom, 0, v.pts, 0))
+}
+
+// ---- IV5: 広げた先（D10）と、広げ終わった図 ----
+{
+  const lo: V3 = [-5, -5, -5]
+  const hi: V3 = [5, 5, 5]
+  // 半円（節 1,538 個・計算エンジンと同じく端を重ねた続きの中を逆向きに並べる）・h = cos²u + sin u
+  const f = (u: number) => Math.cos(u) ** 2 + Math.sin(u)
+  const v = nodes((u) => [Math.cos(u), Math.sin(u), 0], f, 0, Math.PI, 1538)
+  const sp = split(v.pts, v.hs, 154, true)
+  const c = buildCurtain(sp.P, sp.H, Z)
+  check('半円の走りは 1 本', c.runs.length === 1, c.runs.length)
+  const t = unrollTarget(c, true, lo, hi)
+  check('広げた先は原点から x の向き', JSON.stringify(t) === JSON.stringify({ origin: [0, 0, 0], dir: [1, 0, 0] }), t)
+  check('原点が横の範囲の外なら左の端・y は 0 を範囲に収めた値', JSON.stringify(unrollTarget(c, true, [1, 2, -5], [6, 5, 5])?.origin) === JSON.stringify([1, 2, 0]), unrollTarget(c, true, [1, 2, -5], [6, 5, 5]))
+  check('横の軸に平行でない平面は null（始点の接線の向き）', unrollTarget(c, false, lo, hi) === null)
+  // μ = 1: 底は x 軸の上の 0 ≤ x ≤ π（y = z = 0）、上は (s, 0, f(s))。1 変数の定積分 ∫_0^π cos²s + sin s ds の 3D の図（(s, 0, 0〜f(s))）と重なる
+  const lay = curtainLayout(c, 1, t, false)
+  const N = lay.h.length
+  let worstBase = 0
+  let worstTop = 0
+  for (let k = 0; k < N; k++) {
+    const s = lay.s[k]
+    worstBase = Math.max(worstBase, Math.abs(lay.bottom[3 * k] - s), Math.abs(lay.bottom[3 * k + 1]), Math.abs(lay.bottom[3 * k + 2]))
+    // 折れ線の長さ s と弧長 u の差は 10⁻⁶ ほど（節が細かい）なので、f(s) と比べる
+    worstTop = Math.max(worstTop, Math.abs(lay.top[3 * k] - s), Math.abs(lay.top[3 * k + 1]), Math.abs(lay.top[3 * k + 2] - f(s)))
+  }
+  check('半円を広げた底は x 軸の上', worstBase < 1e-9, worstBase)
+  check('半円を広げた上は (s, 0, cos²s + sin s)', worstTop < 1e-5, worstTop)
+  close('半円を広げた底の終わりは x = π', lay.bottom[3 * (N - 1)], Math.PI, 1e-5)
+  // 高さが x = π/2（曲線の点 (0, 1)）で 1
+  let mid = 0
+  for (let k = 0; k < N; k++) if (Math.abs(lay.bottom[3 * k] - Math.PI / 2) < Math.abs(lay.bottom[3 * mid] - Math.PI / 2)) mid = k
+  close('x = π/2 の高さが 1', lay.h[mid], 1, 1e-5)
+  check('x = π/2 の節は曲線の点 (0, 1)', Math.hypot(v.pts[3 * 769], v.pts[3 * 769 + 1] - 1) < 2e-3, '')
+  close('半円を広げても面積は π/2 + 2', measure(c, 1, t).area, Math.PI / 2 + 2, 1e-5)
+
+  // 2D 表示（D12）: μ = 1 の図は、同じ式の 3D の図を正面から見たもの（(s, h) と (s, 0, h)）。面積が積分の値
+  const flat = curtainLayout(c, 1, t, true)
+  let worstFlat = 0
+  for (let k = 0; k < N; k++) {
+    worstFlat = Math.max(worstFlat, Math.abs(flat.bottom[3 * k] - lay.bottom[3 * k]), Math.abs(flat.top[3 * k] - lay.top[3 * k]), Math.abs(flat.top[3 * k + 1] - lay.top[3 * k + 2]), Math.abs(flat.top[3 * k + 2]))
+  }
+  check('2D の μ = 1 は 3D の図を正面から見た形', worstFlat < 1e-9, worstFlat)
+  close('2D の μ = 1 の面積が積分の値', measure(c, 1, t, true).area, Math.PI / 2 + 2, 1e-5)
+  // 2D の μ = 0 は曲線そのもの（上の点 = 底の点）
+  const flat0 = curtainLayout(c, 0, t, true)
+  check('2D の μ = 0 は曲線', flat0.top.every((x, i) => x === flat0.bottom[i]), '')
+
+  // 進み具合 50%: 図の式が 0 ≤ t ≤ π/2 になり、節も半分の曲線のもの。広げると長さ L/2 の図
+  const vh = nodes((u) => [Math.cos(u), Math.sin(u), 0], f, 0, Math.PI / 2, 769)
+  const ch = buildCurtain(vh.pts, vh.hs, Z)
+  const layh = curtainLayout(ch, 1, unrollTarget(ch, true, lo, hi), false)
+  close('進み具合 50% を広げた底の終わりは x = π/2', layh.bottom[3 * (layh.h.length - 1)], Math.PI / 2, 1e-5)
+}
+{
+  // 円の F · dr（F = (−y, x)）: 高さは F の接線の向きの成分 = 1。広げると高さ 1 の長方形（0 ≤ x ≤ 2π。±5 の箱からはみ出す）
+  const v = nodes((u) => [Math.cos(u), Math.sin(u), 0], () => 1, 0, 2 * Math.PI, 2000)
+  const c = buildCurtain(v.pts, v.hs, Z)
+  const t = unrollTarget(c, true, [-5, -5, -5], [5, 5, 5])
+  const lay = curtainLayout(c, 1, t, false)
+  const N = lay.h.length
+  let worst = 0
+  for (let k = 0; k < N; k++) worst = Math.max(worst, Math.abs(lay.bottom[3 * k + 1]), Math.abs(lay.bottom[3 * k + 2]), Math.abs(lay.top[3 * k + 2] - 1))
+  check('円の F · dr を広げると高さ 1 の長方形', worst < 1e-9, worst)
+  close('長方形の右の端は x = 2π', lay.bottom[3 * (N - 1)], 2 * Math.PI, 1e-5)
+  check('長方形は ±5 の箱からはみ出す（切らない。D11）', lay.bottom[3 * (N - 1)] > 5, lay.bottom[3 * (N - 1)])
+}
+{
+  // 平面の上の空間の曲線: z = 1 の平面は横の軸の上（高さ z = 1）、y = 2 の平面は y = 2 のまま（z は 0 を範囲に収めた値）
+  const vz = nodes((u) => [Math.cos(u), Math.sin(u), 1], () => 1, 0, Math.PI, 200)
+  const cz = buildCurtain(vz.pts, vz.hs, Z)
+  check('z = 1 の平面の広げた先', JSON.stringify(unrollTarget(cz, true, [-5, -5, -5], [5, 5, 5])?.origin) === JSON.stringify([0, 0, 1]), unrollTarget(cz, true, [-5, -5, -5], [5, 5, 5]))
+  const vy = nodes((u) => [Math.cos(u), 2, Math.sin(u)], () => 1, 0, Math.PI, 200)
+  const cy = buildCurtain(vy.pts, vy.hs, [0, 1, 0])
+  check('y = 2 の平面の広げた先', JSON.stringify(unrollTarget(cy, true, [-5, -5, 1], [5, 5, 5])?.origin) === JSON.stringify([0, 2, 1]), unrollTarget(cy, true, [-5, -5, 1], [5, 5, 5]))
+  // x = 0 の平面（e = x̂）: x 軸は平面に無いので、y 軸の上に向き ŷ（z は 0 を範囲に収めた値）。広げ終わると底は y 軸の上、上は x の向きに h
+  const vx = nodes((u) => [0, Math.cos(u), Math.sin(u)], (u) => 1 + Math.cos(u), 0, Math.PI, 400)
+  const cx = buildCurtain(vx.pts, vx.hs, [1, 0, 0])
+  const tx = unrollTarget(cx, true, [-5, -5, -5], [5, 5, 5])
+  check('x = 0 の平面の広げた先', JSON.stringify(tx) === JSON.stringify({ origin: [0, 0, 0], dir: [0, 1, 0] }), tx)
+  const lx = curtainLayout(cx, 1, tx, false)
+  let wx = 0
+  for (let k = 0; k < lx.h.length; k++) {
+    wx = Math.max(wx, Math.abs(lx.bottom[3 * k]), Math.abs(lx.bottom[3 * k + 1] - lx.s[k]), Math.abs(lx.bottom[3 * k + 2]), Math.abs(lx.top[3 * k] - lx.h[k]))
+  }
+  check('x = 0 の平面の幕は y 軸の上に広がる', wx < 1e-9, wx)
+  close('x = 0 の平面の幕を広げても面積は同じ', measure(cx, 1, tx).area, cx.area, 1e-9)
+  const cs = buildCurtain(vz.pts, vz.hs, [Math.SQRT1_2, -Math.SQRT1_2, 0])
+  check('斜めの平面は null', unrollTarget(cs, true, [-5, -5, -5], [5, 5, 5]) === null)
 }
 
 // ---- 時間: 節 2,000 個の curtainMesh が 0.2 ms 以内（node）----

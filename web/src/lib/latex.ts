@@ -2182,7 +2182,7 @@ export interface IntegralView {
   /**
    * 線積分の幕（文書 12 の IV4）: latex は値の色の曲線の式（{(r, 高さ) | 条件}）で、画面がその節の列から帯の形の幕を組み立てる（curtain.ts）。
    * e は幕を立てる向き（単位ベクトル。曲線が乗っている平面に垂直）、length は曲線の長さ L = ∫|r′| dt の LaTeX（描いている所まで）、
-   * inPlane は横の軸（x）が曲線の平面に平行か（広げた先を横の軸の上にできる。D10）
+   * inPlane は曲線が座標の平面（2D・x = c・y = c・z = c）の上にあるか（広げた先を座標軸の上にできる。D10。curtain.ts の unrollTarget）
    */
   curtain?: { e: [number, number, number]; length: string; inPlane: boolean }
 }
@@ -3594,13 +3594,13 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
         lift: true,
       }
     }
-    // 平面の上の空間の曲線: 平面に垂直な向き e（座標の平面なら座標軸）に立てた幕。横の軸（x）の上に広げられるのは、x 軸が平面に平行なとき
-    // （z = c・y = c の平面。x = c の平面と斜めの平面は、始点の接線の向きに広げる。D10）
+    // 平面の上の空間の曲線: 平面に垂直な向き e（座標の平面なら座標軸）に立てた幕。座標の平面なら座標軸の上に広げる
+    // （z = c・y = c の平面は x 軸、x = c の平面は y 軸。斜めの平面は、始点の接線の向きに広げる。D10）
     const e: [number, number, number] = fixed !== undefined ? [0, 1, 2].map((k) => (k === fixed ? 1 : 0)) as [number, number, number] : normal!
     const toward = fixed !== undefined ? `${'xyz'[fixed]} 軸の向き` : '曲線が乗っている平面に垂直な向き'
     return curtain(
       e,
-      fixed === 2 || fixed === 1,
+      fixed !== undefined,
       span.vector ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）` : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
     )
   }

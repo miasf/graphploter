@@ -182,6 +182,8 @@ fn curtain_nodes_of_value_curve() {
     // 画面に出す曲線の長さ L の式（latex.ts の IntegralView.curtain.length を変換したもの。latex.test.ts と同じ文字列）
     close("@int(t,0,pi)(abs( @diff(t) ( cos t, sin t)))", std::f64::consts::PI, 1e-9);
     close("@int(t,0,2 pi)(abs( @diff(t) ( cos t, sin t)))", 2.0 * std::f64::consts::PI, 1e-9);
+    // IV5: 値の行の「曲線の長さ L」。楕円 (2cos t, sin t) の周の長さ（第 2 種の完全楕円積分 8E(√3/2) = 9.6884482205…）
+    close("@int(t,0,2 pi)(abs( @diff(t) (2 cos t, sin t)))", 9.688448220547675, 1e-6);
 }
 
 /// IV3: 持ち上げを使う行の高さの切り詰め（integral_view_style の tall）。次の plot には効かない

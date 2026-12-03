@@ -3,6 +3,14 @@
 区切り（指示書の系列か文書 1 つが全部終わったとき）ごとに、CLAUDE.md の「一区切りのデバッグ」の手順で確かめた結果を書く。
 直したものはコミットを、すぐ直せないものは「残ったもの」に理由と見込みを書く。新しい区切りは上に足す。
 
+## 2026-12-04 文書 12 の IV5（幕を広げる）で見つけたこと
+
+- 直していない（作業の環境）: git worktree（`gp-iv0`）の `web/node_modules` は本体の `web/node_modules` を指しているので、worktree で立てた開発サーバーでは
+  MathLive のフォント（`/@fs/C:/Users/yuki/graphploter/graphploter/web/node_modules/mathlive/fonts/KaTeX_*.woff2`）が vite の `server.fs.allow` の外になり 403 になる
+  （console に「Failed to load resource: 403」が 3 つずつ。画面の数式は代わりのフォントで出る）。本体では出ない。worktree で console のエラーを数えるときは、この 3 つを除く
+  （直すなら `vite.config.ts` の `server.fs.allow` に node_modules の実体のフォルダを足す）
+- 2D 表示で、ホイールで拡大した直後の数秒は、画面に合わせた範囲の計算（VW2）の依頼が続く。「動かしている間 plot の依頼が 0 回」を数えるときは、拡大の後 4 秒ほど待ってから数える（不具合ではない）
+
 ## 2026-12-04 本体で見つけた不具合
 
 - 2D で、横・奥の座標を使わない行（`\sqrt[3]{-8}`・`\int_0^2x^2\,dx` などの値の行、`z = 2`）が、画面全体を 1 色に塗ってほかの曲線を隠していた（2D の機能を足したときからの動き。VW2 で画面の端まで塗るようになり目立った）。2D では塗らず、説明を「z = 定数（2D では塗らない）」にする。テスト `core/tests/view_box.rs` の `constant_rows_are_not_painted_in_2d`
