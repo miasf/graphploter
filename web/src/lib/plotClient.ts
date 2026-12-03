@@ -14,6 +14,7 @@ import type {
   ParamValue,
   PlotRequest,
   PlotResponse,
+  PoiResponse,
   Space,
   StripStageResponse,
 } from './types'
@@ -92,7 +93,33 @@ function perspectiveDistance(strength: number, d: Domain): number {
 }
 
 /** 曲面の計算を頼む。結果は Promise で返る。 */
-export function requestPlot(
+export function requestPlot(...args: Parameters<typeof buildPlotRequest>): Promise<PlotResponse> {
+  return planned(buildPlotRequest(...args))
+}
+
+/** 作った依頼（buildPlotRequest）を頼む */
+export function sendPlotRequest(req: PlotRequest): Promise<PlotResponse> {
+  return planned(req)
+}
+
+/**
+ * 注目する点だけを頼む（文書 15 の PI2・D11。2D で選んだ行だけ）。`base` はその行の最後の描く依頼（式・パラメータ・定義などをそのまま使う）、
+ * `domain` は計算する範囲 R、`view` は画面 V。その行の担当の Worker に頼む（描く依頼の後ろに並ぶ）。図形は作らない
+ */
+export function requestPoiOnly(base: PlotRequest, domain: Domain, view: [number, number, number, number]): Promise<PoiResponse> {
+  const { field: _f, strip: _s, ...rest } = base
+  const req: PlotRequest = {
+    ...rest,
+    requestId: nextId++,
+    domain: { ...domain },
+    flags: base.flags & ~(PLOT_NO_REFINE | PLOT_PREVIEW | PLOT_LOCAL),
+    poiOnly: { view },
+  }
+  return send<PoiResponse>(base.itemId % WORKERS, req)
+}
+
+/** 曲面の計算の依頼を作る（requestPlot と同じ引数。頼むのは sendPlotRequest） */
+export function buildPlotRequest(
   itemId: number,
   source: string,
   domain: Domain,
@@ -124,7 +151,7 @@ export function requestPlot(
   flow: PlotRequest['flow'] | null = null,
   home: Domain | null = null,
   integralView: PlotRequest['integralView'] | null = null,
-): Promise<PlotResponse> {
+): PlotRequest {
   const requestId = nextId++
   const req: PlotRequest = {
     requestId,
@@ -170,7 +197,7 @@ export function requestPlot(
     geodesic,
     ...(home ? { home: { ...home } } : {}),
   }
-  return planned(req)
+  return req
 }
 
 // ---- 重い陰関数の F の計算を、全部の Worker に分ける ----

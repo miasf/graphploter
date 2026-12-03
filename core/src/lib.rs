@@ -181,6 +181,62 @@ struct Gpu3d {
     axes: [usize; 3],
 }
 
+impl MeshResult {
+    /// 何も無い結果（注目する点だけの頼み。文書 15 の PI2）
+    fn blank(flat: bool) -> MeshResult {
+        MeshResult {
+            inner: mesh::Mesh::default(),
+            kind: String::new(),
+            params: Vec::new(),
+            curve: false,
+            shape_curve: false,
+            used_params: Vec::new(),
+            param: None,
+            local_available: false,
+            shape: None,
+            explicit_used: None,
+            local: None,
+            transform: None,
+            field: None,
+            solid: false,
+            flat,
+            flat_slice: false,
+            outline: Default::default(),
+            outline_values: Vec::new(),
+            vector_arrows: false,
+            vivid: false,
+            diverging: false,
+            curvature_available: false,
+            geodesic: Vec::new(),
+            geodesic_vars: String::new(),
+            outline_target: Default::default(),
+            extra: Vec::new(),
+            extra_target: Vec::new(),
+            coord: None,
+            value_range: None,
+            volume: None,
+            defs: Default::default(),
+            gpu2d: None,
+            gpu3d: None,
+            raster: None,
+            values: Vec::new(),
+            topology: Vec::new(),
+            topology_available: false,
+            gpu_reason: String::new(),
+            ode_states: Vec::new(),
+            ode_var: String::new(),
+            ode_t0: f64::NAN,
+            holes: Vec::new(),
+            holes_target: Vec::new(),
+            marks: Vec::new(),
+            marks_target: Vec::new(),
+            source_holes: Vec::new(),
+            source_dashed: Vec::new(),
+            limit: None,
+        }
+    }
+}
+
 #[wasm_bindgen]
 impl MeshResult {
     /// 3D の陰関数を光線で描くための GLSL（[`MeshResult`] の `gpu3d`）。無ければ空
@@ -883,6 +939,34 @@ thread_local! {
     /// 最後の [`plot`] で求めた注目する点（[`last_poi`]）
     static LAST_POI: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) };
     static LAST_SEQUENCE_TABLE: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// 次の [`plot`] だけに効く、注目する点の頼み方（[`poi_spec`]）
+    static POI_SPEC: std::cell::RefCell<Option<PoiSpec>> = const { std::cell::RefCell::new(None) };
+    /// 最後の 2D の [`plot`] の行が縦の座標を使ったか（[`last_uses_vertical`]）
+    static LAST_USES_VERTICAL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 注目する点の頼み方（文書 15 の PI2）。`view` は画面 V [横の最小, 最大, 奥の最小, 最大]（PI3 の上限で使う）、
+/// `partners` は交点の相手の行（PI4）。`only` なら注目する点だけを求め、図形は作らない
+#[allow(dead_code)]
+struct PoiSpec {
+    partners: String,
+    view: Vec<f64>,
+    only: bool,
+}
+
+/// 次の [`plot`] 1 回だけの、注目する点の頼み方（文書 15 の PI2・2.7）。
+/// `only` が真なら、`flags` のビット 4 で注目する点を求めた直後に、空の結果（メッシュなし）を返す（2D で選んだ行だけを別に頼む道。D11）。
+/// `view` は画面 V [横の最小, 最大, 奥の最小, 最大]（PI3 の上限で使う。ここでは受け取るだけ）、`partners` は交点の相手の行（PI4 で使う）
+#[wasm_bindgen]
+pub fn poi_spec(partners: &str, view: &[f64], only: bool) {
+    POI_SPEC.with(|p| *p.borrow_mut() = Some(PoiSpec { partners: partners.to_string(), view: view.to_vec(), only }));
+}
+
+/// 最後の 2D の [`plot`] の行が、縦の座標を使ったか（`y = x^2 + z` など。札の座標を (x, y, 0) にする。文書 15 の D5）。
+/// 文書 10 の SL1 の `MeshResult::uses_vertical` と同じ意味（SL1 がマージされたらそちらに寄せる）
+#[wasm_bindgen]
+pub fn last_uses_vertical() -> bool {
+    LAST_USES_VERTICAL.with(|c| c.get())
 }
 
 /// 最後の [`plot`] で求めた、陽関数の注目する点（極値・零点・縦軸との交点・停留点）。
@@ -960,6 +1044,9 @@ pub fn plot(
 ) -> Result<MeshResult, JsError> {
     let start = timing::now_ms();
     timing::reset();
+    // 注目する点の頼み方（その 1 回だけ効く。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す）
+    let poi_only = POI_SPEC.with(|p| p.borrow_mut().take()).is_some_and(|s| s.only);
+    LAST_USES_VERTICAL.with(|c| c.set(false));
     let hidden = HIDDEN_STYLE.with(|h| std::mem::take(&mut *h.borrow_mut()));
     // 設定の箱（文書 10 の VW3。その 1 回だけ効く）
     let home = HOME_BOX.with(|h| h.take());
@@ -1080,6 +1167,10 @@ pub fn plot(
             let poi = critical::points_of_interest(axis, &e, &shown, &d, &consts, flat);
             LAST_POI.with(|p| *p.borrow_mut() = poi);
         }
+    }
+    // 注目する点だけの頼み（PI2）: 図形は作らずに返す
+    if poi_only {
+        return Ok(MeshResult::blank(flat));
     }
     if !coord_src.trim().is_empty() && matches!(plot, equation::Plot::Conformal(_)) {
         return Err(err("写像の行には座標系を選べません（写像の行がそれ自身の移行を持つため）"));
@@ -4080,6 +4171,7 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::System { eqs, cuts, .. } => eqs.iter().chain(cuts).any(|p| p.uses_var_index(2)),
         _ => false,
     };
+    LAST_USES_VERTICAL.with(|c| c.set(uses_vertical));
     // 回した陽関数: 回す前の形を n 次元の点で作り、回して射影してから平面に描く（plot・Shape::project）
     if let P::Explicit { axis, prog, names, expr, rotated: true } = plot {
         if *axis == 2 || uses_vertical {

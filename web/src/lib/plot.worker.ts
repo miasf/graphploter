@@ -31,6 +31,8 @@ import init, {
   coord_grid,
   definitions,
   last_poi,
+  last_uses_vertical,
+  poi_spec,
   take_sequence_table,
   last_used_defs,
   last_used_params,
@@ -43,8 +45,8 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, StripStageResponse } from './types'
-import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
+import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiResponse, StripStageResponse } from './types'
+import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
 import { proxyOff, wasmSource } from './wasmLoad'
@@ -76,6 +78,9 @@ function limitResult(result: MeshResult): LimitResult | undefined {
     samples: result.take_limit_samples(),
   }
 }
+
+/** 式ごとの、最後に計算し直した 2D の行が縦の座標を使ったか（射影し直すだけの返事にも付ける。文書 15 の D5） */
+const verticalOf = new Map<number, boolean>()
 
 /** 今の依頼の、ほかの行の定義（範囲の式 [0, f(2)] で使う。#208） */
 let rangeDefinitions = ''
@@ -365,8 +370,9 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
   // 2 段階の表示の粗い版の印は、ここで読んで外す（計算エンジンには渡さない）
   const preview = (req.flags & PLOT_PREVIEW) !== 0
   req.flags &= ~PLOT_PREVIEW
-  const pendingLocal = localJobs.get(req.itemId)
-  localJobs.delete(req.itemId)
+  // 注目する点だけの頼み（文書 15 の PI2）は、覚えている形・回す前の形の予約に触らない
+  const pendingLocal = req.poiOnly ? undefined : localJobs.get(req.itemId)
+  if (!req.poiOnly) localJobs.delete(req.itemId)
   const { requestId, itemId, source, domain: d, resolution, implicitResolution, ranges, params, space, stacks } = req
   await ready
 
@@ -418,7 +424,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             }).flat(),
           ])
         : new Float64Array(0)
-    const callPlot = (flags = req.flags & ~PLOT_LOCAL) => {
+    /** `only` を渡すと、注目する点だけを求める（その画面 V。図形は作らない。PI2） */
+    const callPlot = (flags = req.flags & ~PLOT_LOCAL, only?: [number, number, number, number]) => {
       hidden_style(hiddenStyle)
       field_style(req.arrows?.count ?? 0, req.arrows?.unit ?? false, req.arrows?.stream ?? 0, req.arrows?.view ?? 0)
       // 設定の箱（文書 10 の VW3。止める箱に使う）。座標系の式は domain の代わりに座標の値の範囲で作るので渡さない
@@ -439,6 +446,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       coord_system(req.coord?.map ?? '', req.coord?.names ?? '')
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）
       definitions(req.definitions ? `${req.definitions}\n${source}` : source)
+      if (only) poi_spec('', new Float64Array(only), true)
       return plot(
         source,
         domainArr,
@@ -471,6 +479,15 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       )
     }
     const key = (view: boolean, rigid = false) => shapeKey(req, view, coord.slice, coord.ranges, rigid)
+    // 注目する点だけの頼み（2D で選んだ行だけ。D11）: 図形は作らず、注目する点だけを返す
+    if (req.poiOnly) {
+      const w0 = performance.now()
+      callPlot((req.flags & ~(PLOT_LOCAL | PLOT_NO_REFINE)) | PLOT_POI, req.poiOnly.view).free()
+      const poi = new Float64Array(last_poi())
+      const out: PoiResponse = { requestId, ok: true, poi, ms: performance.now() - w0 }
+      reply(out, [poi.buffer as ArrayBuffer])
+      return
+    }
     // 流れの絵を帯に分ける途中の段階（計画・帯の行。文書 4 の B8）: 計算エンジンは図形を作らず、数の配列だけを返す
     if (req.strip && req.strip.mode !== 'given') {
       const w0 = performance.now()
@@ -589,6 +606,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       r = callPlot()
       // 注目する点（陽関数の極値・零点。頼んだときだけ。plot のすぐ後に読む）
       poi = last_poi()
+      verticalOf.set(itemId, req.flat && last_uses_vertical())
       if (req.flags & PLOT_SEQUENCE_TABLE) sequenceTable = take_sequence_table()
       lastDefs.set(itemId, { used: r.used_defs.split(',').filter((s) => s !== ''), name: r.def_name || null, ode: r.ode_states.split(',').filter((s) => s !== ''), odeVar: r.ode_var || undefined, odeT0: r.ode_t0 })
       wall = performance.now() - w0
@@ -727,6 +745,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         : undefined
     const mesh = {
       ...(poi && poi.length > 0 ? { poi } : {}),
+      ...(verticalOf.get(itemId) ? { usesVertical: true } : {}),
       ...(gpu2d ? { gpu2d } : {}),
       ...(gpu3d ? { gpu3d } : {}),
       ...(raster ? { raster } : {}),
@@ -806,7 +825,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()
-    forget(itemId)
+    if (!req.poiOnly) forget(itemId)
     res = { requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
   }
 

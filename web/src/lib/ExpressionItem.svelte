@@ -170,6 +170,8 @@
     onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void
     /** 式の欄でエンターが押されたとき（この下に新しい式を足す） */
     onEnter: () => void
+    /** 式の欄に入ったとき（2D でその行を選び、注目する点を出す。文書 15 の D18） */
+    onFocusRow?: () => void
     /** 並べ替えのつまみをドラッグしたとき */
     onDrag: (phase: 'start' | 'move' | 'end', e: PointerEvent) => void
     /** ドラッグして動かしている最中か */
@@ -299,6 +301,7 @@
     onAddSlider,
     onAddRow,
     onEnter,
+    onFocusRow,
     onDrag,
     dragging,
     dims,
@@ -986,6 +989,9 @@
               keyboardToggle={false}
               autofocus={item.autofocus && k === 0}
               onInput={(v) => setPart(k, v)}
+              onFocusChange={(f) => {
+                if (f) onFocusRow?.()
+              }}
               {onEnter}
             />
           </div>
@@ -1010,7 +1016,10 @@
         autofocus={item.autofocus}
         keyboardToggle={false}
         onInput={(v) => onInput(v)}
-        onFocusChange={(f) => (editingLine = f)}
+        onFocusChange={(f) => {
+          editingLine = f
+          if (f) onFocusRow?.()
+        }}
         {onEnter}
       />
       {#if parts && !item.vertical}

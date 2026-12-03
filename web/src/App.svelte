@@ -23,7 +23,8 @@
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { requestCap, requestCoordGrid, requestPlot, restartWorkers } from './lib/plotClient'
+  import { buildPlotRequest, requestCap, requestCoordGrid, requestPoiOnly, restartWorkers, sendPlotRequest } from './lib/plotClient'
+  import { PICK_KEY_2D, PICK_KEY_3D, loadPickSetting, pickNum, poiLabel } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
   import type {
@@ -176,6 +177,7 @@
       viewer = noDrawViewer()
     }
     viewer.onPick = handlePick
+    viewer.onPoiHover = hoverLabel
     // 2D で画面を動かした・止めたとき: 計算する範囲を決め直す（文書 10 の VW2）
     viewer.onViewRect = onViewRect
     // 描画の土台（WebGL）が失われて戻ったとき: 光線の描き方などは作り直しが要るので、全部の式を描き直す
@@ -298,59 +300,175 @@
     schedule(items[k], 0)
   }
 
-  // ---- 点を押すと値が出る（学習用）----
+  // ---- 点を押すと値が出る（学習用）・注目する点（文書 15）----
 
   /**
-   * グラフを押したら値を出すか（標準はオフ。タッチで操作すると印が出て見づらいため）。端末ごとの好みなので、共有リンクには入れず、このブラウザにだけ覚える
+   * グラフを押したら値と注目する点を出すか。2D と 3D で別の設定（文書 15 の D3）: 2D は既定で入（マウスもタッチも。1 本指のドラッグは押したことにしない）、
+   * 3D は既定で切（タッチで操作すると印が出て見づらい・全部の行の陽関数の点を描き直しのたびに求める）。
+   * 端末ごとの好みなので、共有リンクには入れず、このブラウザにだけ覚える。前の 1 つの設定は、読んだら新しい 2 つのキーに移す（D19。poiText.ts）
    */
-  const PICK_KEY = 'graphploter.pickValues'
-  let pickValues = $state(
-    (() => {
-      try {
-        return localStorage.getItem(PICK_KEY) === '1'
-      } catch {
-        return false
-      }
-    })(),
-  )
-  function setPickValues(on: boolean) {
-    pickValues = on
+  const pickSetting = (() => {
     try {
-      localStorage.setItem(PICK_KEY, on ? '1' : '0')
+      return loadPickSetting(localStorage)
+    } catch {
+      return { pick2d: true, pick3d: false }
+    }
+  })()
+  let pick2d = $state(pickSetting.pick2d)
+  let pick3d = $state(pickSetting.pick3d)
+  /** 今の表示（2D か 3D か）で、押したら値を出すか */
+  const pickOn = () => (flat ? pick2d : pick3d)
+  function setPickSetting(dim: '2d' | '3d', on: boolean) {
+    if (dim === '2d') pick2d = on
+    else pick3d = on
+    try {
+      localStorage.setItem(dim === '2d' ? PICK_KEY_2D : PICK_KEY_3D, on ? '1' : '0')
     } catch {
       // 保存できない環境では、この画面の間だけ
     }
-    if (!on) clearPick()
-    // 注目する点（極値・零点）は、オンのときだけ求めるので、オンにしたら計算し直す
-    else for (const it of items) if (it.visible && it.latex.trim() !== '') schedule(it, 0)
+    if ((dim === '2d') !== flat) return // 今の表示でない方の設定
+    if (!on) {
+      clearPick()
+      viewer?.clearPoi()
+    }
+    // 3D の注目する点（極値・零点）は、入のときだけ描き直しの頼みで求めるので、入にしたら計算し直す（2D は行を選んだときに頼む）
+    else if (!flat) for (const it of items) if (it.visible && it.latex.trim() !== '') schedule(it, 0)
   }
 
-  /** 印を出している式の id（無ければ null） */
+  /** 印を出している（選んだ）式の id（無ければ null） */
   let pickedId: number | null = null
   /** 押した順の番号（古い計算の結果を捨てる） */
   let pickSeq = 0
 
-  const POI_NAMES = ['極大', '極小', '鞍点', '零点', '', '停留点']
-
   function clearPick() {
+    if (flat && pickedId !== null) viewer?.setPoi(pickedId, undefined)
     pickedId = null
     pickSeq++
+    poiSeq++
+    snapTo = null
     viewer?.showPick(null)
   }
 
-  /** 札に出す数（有効 6 桁。ごく小さい数は 0） */
-  function pickNum(v: number, span: number) {
-    if (Math.abs(v) < 1e-9 * Math.max(1, span)) return '0'
-    return Number(v.toPrecision(6)).toString().replace('-', '−')
+  // ---- 2D: 選んだ行だけの注目する点（文書 15 の PI2・D11・2.4）----
+  // 2D では描き直しの頼みに PLOT_POI を付けず、選んだ行だけを別の頼み（requestPoiOnly。図形は作らない）で求める。
+  // 頼むのは (a) 行を選んだとき（曲線を押す・式の欄に入る）、(b) 画面が止まって計算する範囲 R が変わったとき（その行を描き直さないとき）、
+  // (c) 選んだ行の細かい描き直しが届いたとき（式・パラメータ・定義が変わった・R が変わった）。動かしている間は頼まない。
+  // 頼みは 1 つずつ。頼んでいる間にまた頼まれたら、届いた後に 1 回だけ頼み直す（古い結果は捨てる）
+
+  /** 式ごとの、最後の描く依頼（注目する点の頼みに、式・パラメータ・定義などをそのまま使う） */
+  const poiBase = new Map<number, PlotRequest>()
+  /** 注目する点の頼みの番号（選びが変わったら増やして、届いた古い結果を捨てる） */
+  let poiSeq = 0
+  let poiBusy = false
+  /** 動かしている間に頼もうとした（止まったら頼む） */
+  let poiWaiting = false
+  let poiAgain = false
+  /** 注目する点の頼みの数（確かめる用。`?framestats` の window.__view2d）と、そのうち 2D の画面を動かしている間のもの */
+  let poiRequestCount = 0
+  let poiRequestMoving = 0
+  /** 最後の注目する点の頼みに計算担当がかかった時間（ms。確かめる用） */
+  let poiLastMs = 0
+  /** 選んでいない行の曲線を押したとき: 点が届いたら、押した所の 12 px 以内の注目する点へ札を寄せる（D11） */
+  let snapTo: { id: number; x: number; y: number } | null = null
+  /** 2D で縦の座標を使う行（札を (x, y, 0) に。D5）・2D で値の色に塗り分けた z = f(x, y) の行（札に z の値。D23） */
+  const usesVertical = new Set<number>()
+  const heatRows = new Set<number>()
+
+  /** 選んだ行の注目する点を頼む（2D・設定が入・動かしていない・描く依頼があるときだけ） */
+  function requestPoi(item: PlotItem) {
+    if (!flat || !pickOn() || pickedId !== item.id) return
+    // 動かしている間は頼まず、止まったときに頼む（動かしている間に選んだとき。止まっても R が変わらなければ、ほかに頼む道が無い）
+    if (viewMoving) {
+      poiWaiting = true
+      return
+    }
+    poiWaiting = false
+    const base = poiBase.get(item.id)
+    if (!base || !item.visible || item.param || item.error) return
+    if (poiBusy) {
+      poiAgain = true
+      return
+    }
+    const seq = ++poiSeq
+    poiBusy = true
+    poiRequestCount++
+    if (viewMoving) poiRequestMoving++
+    const v = viewRect
+    const view: [number, number, number, number] = v ? [v.x0, v.x1, v.y0, v.y1] : [domain.xmin, domain.xmax, domain.ymin, domain.ymax]
+    const R = VIEW2D && flatCompute.computed ? planeDomain(flatCompute.computed, domain) : domain
+    requestPoiOnly(base, R, view).then((res) => {
+      poiBusy = false
+      if (res.ok) poiLastMs = res.ms
+      const again = poiAgain
+      poiAgain = false
+      if (!again && res.ok && seq === poiSeq && pickedId === item.id && flat && items.includes(item)) applyPoi(item, res.poi)
+      if (again) {
+        const it = items.find((x) => x.id === pickedId)
+        if (it) requestPoi(it)
+      }
+    })
+  }
+
+  /** 届いた注目する点を出す。曲線を押して選んだ行なら、押した所の近くの点へ札を寄せる */
+  function applyPoi(item: PlotItem, poi: Float64Array) {
+    if (!viewer) return
+    viewer.selectRow(item.id)
+    viewer.setPoi(item.id, poi)
+    const s = snapTo
+    if (s && s.id === item.id) {
+      snapTo = null
+      const r = viewer.poiAt(s.x, s.y, 12)
+      if (r) handlePick(r)
+    }
+  }
+
+  /** 行を選ぶ（2D）。選びが変わったら、前の行の点を消して、この行の点を頼む。変わったら true */
+  function selectForPoi(item: PlotItem): boolean {
+    if (pickedId === item.id) return false
+    if (pickedId !== null) viewer?.setPoi(pickedId, undefined)
+    pickedId = item.id
+    pickSeq++
+    poiSeq++
+    snapTo = null
+    requestPoi(item)
+    return true
+  }
+
+  /** 式の欄に入ったとき（D18）: 2D なら、その行を選んで注目する点を出す（札は出さない）。3D は今のまま */
+  function focusRow(item: PlotItem) {
+    if (!flat || !pickOn() || !viewer || item.param) return
+    if (selectForPoi(item)) viewer.selectRow(item.id)
+  }
+
+  /**
+   * 札の文（poiText.ts）。2D の座標の桁の幅は画面 V の幅。縦の座標を使う行は (x, y, 0)（D5）、
+   * z = f(x, y) の 2D の塗り分けは、次の行に z の値（D23）
+   */
+  function pointLabel(item: PlotItem, pt: [number, number, number], kinds: number[] | undefined, zValue?: number): string {
+    const names = axisNames
+    const v = flat ? viewRect : null
+    const spans = [v ? v.x1 - v.x0 : domain.xmax - domain.xmin, v ? v.y1 - v.y0 : domain.ymax - domain.ymin, domain.zmax - domain.zmin]
+    const nums = (flat ? [0, 1] : [0, 1, 2]).map((k) => pickNum(pt[k], spans[k]))
+    if (flat && usesVertical.has(item.id) && !heatRows.has(item.id)) nums.push('0')
+    const notes = zValue !== undefined && Number.isFinite(zValue) ? [`${prettyName(names[2])} = ${pickNum(zValue, spans[2])}`] : []
+    return poiLabel(kinds ?? [], true, `(${nums.join(', ')})`, notes, { h: prettyName(names[0]), v: prettyName(names[flat ? 1 : 2]) })
+  }
+
+  /** マウスで注目する点に乗ったときの薄い札（D17） */
+  function hoverLabel(r: PickResult): string | null {
+    const item = items.find((it) => it.id === r.id)
+    if (!item || !pickOn()) return null
+    return pointLabel(item, r.point, r.kinds ?? (r.poi === undefined ? [] : [r.poi]), flat && heatRows.has(item.id) ? r.point[2] : undefined)
   }
 
   /**
    * グラフを押したとき: 押した所の式の点に印を付け、座標を札に出す。
    * 陽関数の行（y = f(x)・z = f(x, y)）は、押した横・奥の座標で式の値を計算し直して、縦の座標を正確な値にする
-   * （画面の線・三角形は折れ線なので、そのままでは少しずれる）。注目する点（極値・零点など）は計算エンジンが求めた正確な点
+   * （画面の線・三角形は折れ線なので、そのままでは少しずれる）。注目する点（極値・零点など）は計算エンジンが求めた正確な点。
+   * 2D で選んでいない行を押したら、その行を選んで注目する点を頼み、届いたら押した所の近くの点へ札を寄せる（D11）
    */
   function handlePick(r: PickResult | null) {
-    if (!pickValues) return
+    if (!pickOn()) return
     if (!r) {
       clearPick()
       return
@@ -360,37 +478,41 @@
       clearPick()
       return
     }
+    if (flat) {
+      if (selectForPoi(item) && r.poi === undefined && r.screen) snapTo = { id: item.id, x: r.screen[0], y: r.screen[1] }
+    } else pickedId = item.id
     const seq = ++pickSeq
-    pickedId = item.id
     const names = axisNames
-    const shownAxes = flat ? [0, 1] : [0, 1, 2]
-    const spans = [domain.xmax - domain.xmin, domain.ymax - domain.ymin, domain.zmax - domain.zmin]
     const pt: [number, number, number] = [...r.point]
-    const label = () => {
-      const kindName = (k: number) => (k === 4 ? `${prettyName(names[flat ? 1 : 2])} 切片` : (POI_NAMES[k] ?? ''))
-      const head = r.poi === undefined ? '' : `${(r.kinds ?? [r.poi]).map(kindName).join('・')}\n`
-      const coords = `(${shownAxes.map((k) => pickNum(pt[k], spans[k])).join(', ')})`
-      return head + coords
-    }
-    viewer?.showPick(pt, label(), item.color, item.id)
+    const heat = flat && heatRows.has(item.id)
+    let zValue = heat && r.poi !== undefined ? pt[2] : undefined
+    const kinds = r.poi === undefined ? undefined : (r.kinds ?? [r.poi])
+    const show = () => viewer?.showPick(pt, pointLabel(item, pt, kinds, zValue), item.color, item.id, r.poi === undefined ? null : (r.index ?? null))
+    show()
     if (r.poi !== undefined) return
-    // 陽関数の行なら、縦の座標を式から計算し直す
+    // 陽関数の行なら、縦の座標を式から計算し直す（2D の z = f(x, y) の塗り分けは、押した所の z の値を札の次の行に）
     const m = /^\s*([a-z])\s*=(.*)$/s.exec(item.latex)
     if (!m || item.integralOf !== undefined || item.regionName !== undefined) return
     const lhs = m[1]
     const axis = names.indexOf(lhs)
     const rhs = m[2]
-    if (axis < 0 || (flat && axis === 2) || new RegExp(`(^|[^a-zA-Z\\\\])${lhs}(?![a-zA-Z])`).test(rhs) || /,/.test(rhs.replace(/\\left\(.*?\\right\)/g, ''))) return
-    const others = shownAxes.filter((k) => k !== axis)
-    const at = `\\left.${rhs}\\right|_{${others.map((k) => `${names[k]}=${pt[k].toFixed(12)}`).join(',')}}`
+    const uses = (name: string) => new RegExp(`(^|[^a-zA-Z\\\\])${name}(?![a-zA-Z])`).test(rhs)
+    if (axis < 0 || (flat && axis === 2 && !heat) || uses(lhs) || /,/.test(rhs.replace(/\\left\(.*?\\right\)/g, ''))) return
+    // 2D の縦の座標を使う行（y = x^2 + z）は、縦の座標に 0 を入れる（D5）
+    const others = flat ? [0, 1, 2].filter((k) => k !== axis && (k < 2 || uses(names[2]))) : [0, 1, 2].filter((k) => k !== axis)
+    const at = `\\left.${rhs}\\right|_{${others.map((k) => `${names[k]}=${(flat && k === 2 ? 0 : pt[k]).toFixed(12)}`).join(',')}}`
+    const span = axis === 2 ? domain.zmax - domain.zmin : axis === 0 ? domain.xmax - domain.xmin : domain.ymax - domain.ymin
     const run = () => {
       if (seq !== pickSeq) return
       const v = evalValue(at, currentParams(), run, currentDefinitions(item))
       if (!v || !('value' in v)) return
-      // 押した点から遠すぎる値（式の読み違い）は使わない
-      if (Math.abs(v.value - pt[axis]) > 0.08 * Math.max(spans[axis], 1e-9)) return
-      pt[axis] = v.value
-      viewer?.showPick(pt, label(), item.color, item.id)
+      if (flat && axis === 2) zValue = v.value
+      else {
+        // 押した点から遠すぎる値（式の読み違い）は使わない
+        if (Math.abs(v.value - pt[axis]) > 0.08 * Math.max(span, 1e-9)) return
+        pt[axis] = v.value
+      }
+      show()
     }
     run()
   }
@@ -677,6 +799,9 @@
   }
 
   function restore(s: SavedState) {
+    // 選びと注目する点は、開くグラフの行のものではない（2D・3D も変わるかもしれない）
+    clearPick()
+    viewer?.clearPoi()
     nextId = 1
     graphTitle = typeof s.title === 'string' && s.title.trim() ? s.title : UNTITLED
     regions = { ...(s.regions ?? {}) }
@@ -1099,6 +1224,12 @@
     }
     // 止まったら、動かしている間に粗く計算した式を細かく（スライダーなどで粗く頼んだものも）
     if (stopped) refine()
+    // 止まって計算する範囲 R が変わった: 選んだ行の注目する点を頼み直す（描き直す行なら、描き直しが届いたときに頼む。2.4 の (b)）
+    // 動かしている間に選んだ行も、止まったら頼む（粗く描いた行は、すぐ上の refine で描き直すので、届いたときに頼む）
+    if ((again || (stopped && poiWaiting)) && !moving && pickedId !== null && !ids.includes(pickedId) && !coarseItems.has(pickedId)) {
+      const it = items.find((x) => x.id === pickedId)
+      if (it) requestPoi(it)
+    }
     // 積分の図の矢印の長さ・横の全体を動く点は R から決めるので、止まって R を作り直したら図を作り直す（VW3。動かしている間は作り直さない）
     if (again && !moving) for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 0)
   }
@@ -1107,6 +1238,12 @@
     ;(window as unknown as { __view2d: () => unknown }).__view2d = () => ({
       requests: Object.fromEntries(plotRequests),
       movingRequests: Object.fromEntries(plotRequestsMoving),
+      poiRequests: poiRequestCount,
+      poiRequestsMoving: poiRequestMoving,
+      poiLastMs,
+      poiState: { busy: poiBusy, again: poiAgain, waiting: poiWaiting, base: pickedId !== null && poiBase.has(pickedId) },
+      infos: items.map((it) => it.info ?? ''),
+      picked: pickedId,
       computed: flatCompute.computed,
       lastCoarse: flatCompute.lastCoarse,
       view: viewRect,
@@ -1481,7 +1618,7 @@
     const sequenceTableFlag = item.showSequenceTable ? PLOT_SEQUENCE_TABLE : 0
     plotRequests.set(item.id, (plotRequests.get(item.id) ?? 0) + 1)
     if (viewMoving) plotRequestsMoving.set(item.id, (plotRequestsMoving.get(item.id) ?? 0) + 1)
-    const res = await requestPlot(
+    const req = buildPlotRequest(
       item.id,
       source,
       plotDomain(item, coarse),
@@ -1497,7 +1634,7 @@
       item.walls ?? false,
       item.layers ?? 1,
       flatSlice,
-      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || !pickValues ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0),
+      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || flat || !pick3d ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0),
       hiddenRequest(item),
       item.complexCoords ?? false,
       coord,
@@ -1514,6 +1651,9 @@
       homeFor(),
       tallFor(item),
     )
+    // 2D の注目する点は、この依頼を元に別に頼む（PI2）
+    poiBase.set(item.id, req)
+    const res = await sendPlotRequest(req)
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
     if (latest.get(item.id) !== token || !items.includes(item)) return // もっと新しい依頼がある / 削除済み
@@ -1669,6 +1809,12 @@
     // 持ち上げ（IV3）: z = f の行と、持ち上げられる積分の図の行（届いた図形の種類で決める。2D 表示では Viewer が 1 にする）
     viewer.setLift(item.id, liftOf(item, res.kind))
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
+    if (res.mesh.usesVertical) usesVertical.add(item.id)
+    else usesVertical.delete(item.id)
+    if (flat && res.mesh.heat) heatRows.add(item.id)
+    else heatRows.delete(item.id)
+    // 選んだ行の細かい描き直しが届いた: 注目する点を頼み直す（文書 15 の 2.4 の (c)。粗い版・動かしている間は頼まない）
+    if (flat && pickedId === item.id && !coarse && preview === null) requestPoi(item)
     else viewer.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
     viewer.setPlotTransform(item.id, res.mesh.transform)
     viewer.setCap(item.id, res.cap, item)
@@ -2124,8 +2270,16 @@
   }
 
   function setLatex(item: PlotItem, latex: string) {
-    // 押した点の印を出している式が書き換わったら、印を消す（値が古くなる）
-    if (pickedId === item.id) clearPick()
+    // 押した点の印を出している式が書き換わったら、印を消す（値が古くなる）。
+    // 2D では選びは残す（式を書き換えながら点の動きを見る。文書 15 の D18。点は描き直しが届いたら頼み直す）
+    if (pickedId === item.id) {
+      if (flat && pickOn()) {
+        pickSeq++
+        snapTo = null
+        viewer?.showPick(null)
+        viewer?.selectRow(item.id)
+      } else clearPick()
+    }
     viewer?.clearRotationTrail(item.id)
     item.latex = latex
     item.sequenceTable = undefined
@@ -4106,6 +4260,9 @@
     computedRect = null
     viewMoving = false
     viewRect = null
+    // 選びと注目する点は、2D と 3D で求め方が違うので消す（2D は選んだ行だけ・3D は描き直しの頼みで全部の行）
+    clearPick()
+    viewer?.clearPoi()
     flat = on
     viewer?.clearRotationTrails()
     viewer?.setFlat(on)
@@ -4395,6 +4552,7 @@
             onAddSlider={(name) => addSlider(item, name)}
             onAddRow={(latex, opts) => addExactRow(item, latex, opts?.boolean)}
             onEnter={() => { if (!draft) insertAfter(item) }}
+            onFocusRow={() => { if (!draft) focusRow(item) }}
             onDrag={(phase, e) => dragItem(item, phase, e)}
             dragging={dragId === item.id}
             dims={space.dims}
@@ -4815,8 +4973,12 @@
             ])}
             <p class="note">パソコンのマウスの操作だけが変わります（スマホの指の操作は同じ）。</p>
             <label class="check-row">
-              <input type="checkbox" checked={pickValues} onchange={(e) => setPickValues(e.currentTarget.checked)} />
-              グラフを押したら値を出す
+              <input type="checkbox" checked={pick2d} onchange={(e) => setPickSetting('2d', e.currentTarget.checked)} />
+              2D でグラフを押したら値と注目する点を出す
+            </label>
+            <label class="check-row">
+              <input type="checkbox" checked={pick3d} onchange={(e) => setPickSetting('3d', e.currentTarget.checked)} />
+              3D でグラフを押したら値と注目する点を出す
             </label>
             <label class="check-row">
               <input type="checkbox" checked={exactValues} onchange={(e) => setExactValues(e.currentTarget.checked)} />
@@ -4828,7 +4990,7 @@
             </p>
             <p class="note">
               オンにすると、曲線・曲面を押した所に印と座標が出ます。y = f(x)・z = f(x, y) の式では、極大・極小・零点などの点も灰色の印で出て、押すと種類と座標が出ます。
-              タッチで操作すると印が出て見づらいので、標準はオフです（このブラウザに覚えます）。
+              2D では、式の欄に入るとその式の点が出て、マウスで点に乗ると札が薄く出ます。2D は標準でオン、3D はタッチで操作すると印が出て見づらいので標準はオフです（このブラウザに覚えます）。
             </p>
           {:else if settingsCat === 'cut'}
             {#if flat}<p class="note">2D 表示では使えません</p>{/if}
