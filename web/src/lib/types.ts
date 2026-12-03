@@ -125,6 +125,11 @@ export interface PlotStyle {
   render?: RenderMode
   /** 積分の図の値の色（0 を中心にした符号付きの色 signed・等値線で塗る） */
   valueColor?: boolean
+  /**
+   * 色の段（文書 12 の IV2）: およその段の数（4〜16）。値の色・2D の塗り分け・曲率の色を、きりの良い値で区切った段で塗り、
+   * 境に細い線を引く。0・無しはなめらか。計算し直さずに変わる。保存する
+   */
+  bands?: number
 }
 
 /** 媒介変数の範囲。媒介変数の名前（t, u, v, t1, …）→ [最小, 最大]（入力欄の LaTeX のまま。2π などの式も書ける） */
@@ -305,6 +310,8 @@ export interface PlotItem extends PlotStyle {
   auxColorScale?: number
   /** 積分の式（元の式）: 線積分を、図形（幕）の代わりに値の色で塗った曲線で描く（無ければ図形） */
   integralColor?: boolean
+  /** 積分の式（元の式）: 値の色で塗った積分の図を、色の段（帯。IV2）で塗る（およその段の数。無ければなめらか）。保存する */
+  integralBands?: number
   /** 積分の式（元の式）: 図・途中の値・近似を当てる積分の番号（0 から。数え方は integralKinds と同じ。無ければ 0。保存する。#198） */
   integralTarget?: number
   /** 積分の式（元の式）の、図の進み具合（0〜1。積分の範囲を下の端から途中までにする。無ければ 1）。保存しない */
@@ -536,6 +543,8 @@ export interface IntegralViewInfo {
   valueColor?: boolean
   /** 値の色で塗っているなら、色の範囲 ±q の q（色の帯を出す） */
   colorScale?: number
+  /** 値の色の段（IV2）: およその段の数（無ければなめらか） */
+  bands?: number
   /** 進み具合（0〜1） */
   progress: number
   playing: boolean

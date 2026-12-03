@@ -22,6 +22,7 @@
   import { topologyText } from './topologyText'
   import { formatNumber, valueText } from './valueText'
   import { SIGNED_STOPS } from './surfaceMaterial'
+  import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
 
   interface Props {
     item: PlotItem
@@ -54,6 +55,10 @@
     onAccumAt?: (v: number) => void
     /** 線積分の図を、図形（幕。false）と値の色で塗った曲線（true）とで切り替える */
     onIntegralColor?: (on: boolean) => void
+    /** 値の色で塗った積分の図の色の段（IV2）を変える（およその段の数。無ければなめらか） */
+    onIntegralBands?: (n: number | undefined) => void
+    /** 行の色の段（IV2。⚙ の「色の段」）を変える（およその段の数。無ければなめらか） */
+    onBands?: (n: number | undefined) => void
     /** 定積分の近似（リーマン和など）の方法と分割数を変えた（方法が null なら近似を消す） */
     onRiemann?: (method: RiemannMethod | null, n: number) => void
     /** 図・途中の値・近似を当てる積分を選んだ（0 から数えた番号。#198） */
@@ -212,6 +217,8 @@
     onIntegralPlay,
     onAccumAt,
     onIntegralColor,
+    onIntegralBands,
+    onBands,
     onRiemann,
     onIntegralTarget,
     paramAllowed,
@@ -731,6 +738,41 @@
   /** 積分の値を短く出す（有効 6 桁） */
   /** 積分の図の値の色の帯（左 −q の深い藍 〜 真ん中 0 〜 右 +q の深い紅）。グラフの色と同じ色の点 */
   const SIGNED_GRADIENT = `linear-gradient(to right, ${SIGNED_STOPS.map((c, k) => `rgb(${c.map((v) => Math.round(v * 255)).join(' ')}) ${((100 * k) / (SIGNED_STOPS.length - 1)).toFixed(1)}%`).join(', ')})`
+  /** 符号付きの値の色（SIGNED_STOPS を sRGB のまま 1 次式でつなぐ。t は 0〜1） */
+  function signedCss(t: number): string {
+    const x = Math.min(1, Math.max(0, t)) * (SIGNED_STOPS.length - 1)
+    const k = Math.min(SIGNED_STOPS.length - 2, Math.floor(x))
+    const f = x - k
+    return `rgb(${[0, 1, 2].map((c) => Math.round(255 * (SIGNED_STOPS[k][c] + (SIGNED_STOPS[k + 1][c] - SIGNED_STOPS[k][c]) * f))).join(' ')})`
+  }
+  /**
+   * 色の段（IV2）のときの色の帯: 範囲 ±q を、図と同じ境（bandEdges。0 は必ず境）で段にした CSS の色と、境の位置。
+   * 目盛りの数字は、境が多ければ 1 つおき（0 を残す）
+   */
+  function bandScale(q: number, n: number) {
+    const step = bandStep(-q, q, n)
+    const edges = bandEdges(-q, q, step)
+    const pct = (v: number) => ((v + q) / (2 * q)) * 100
+    const cuts = [-q, ...edges.filter((e) => e > -q && e < q), q]
+    const stops: string[] = []
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const col = signedCss((bandValue((cuts[k] + cuts[k + 1]) / 2, step) + q) / (2 * q))
+      stops.push(`${col} ${pct(cuts[k]).toFixed(2)}% ${pct(cuts[k + 1]).toFixed(2)}%`)
+    }
+    const labels = edges.length > 7 ? edges.filter((e) => Math.round(e / step) % 2 === 0) : edges
+    return {
+      gradient: `linear-gradient(to right, ${stops.join(', ')})`,
+      edges: edges.map((e) => ({ value: e, left: pct(e) })),
+      labels: labels.map((e) => ({ value: e, left: pct(e) })),
+      step,
+    }
+  }
+  /** 色の段を付けられる見せ方か（IV2）: 2D の z = f の塗り分け・曲率の色・表示していない座標の値の色（等値面・断面の塗り分け） */
+  const bandable = $derived(
+    (flatView && /の値で塗り分け/.test(item.kind ?? '') && (item.complexMode ?? 'off') === 'off') ||
+      (!flatView && !!item.curvature && !!item.curvatureAvailable) ||
+      (hiddenCoords.length > 0 && (hidden.mode === 'layers' || hidden.mode === 'planes')),
+  )
   /** 色の帯の目盛り（有効数字 3 桁） */
   const scaleLabel = (v: number) => (v === 0 ? '0' : Number(v.toPrecision(3)).toString().replace('-', '−'))
   const formatValue = (v: number) => (Math.abs(v) < 1e-12 ? '0' : Number(v.toPrecision(6)).toString().replace('-', '−'))
@@ -1079,6 +1121,22 @@
       </div>
       {#if integralView && !integralView.error && integralView.colorScale !== undefined}
         {@const q = integralView.colorScale}
+        {#if integralView.bands && q > 0}
+          {@const bs = bandScale(q, integralView.bands)}
+          <!-- 色の段（IV2）: 図と同じ境で段にした色の帯。目盛りは段の境の値 -->
+          <div class="color-scale" aria-label="値の色の段: {scaleLabel(bs.step)} ごと（深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}）">
+            <div class="color-bar" style:background={bs.gradient}>
+              {#each bs.edges as e (e.value)}
+                <span class="color-tick" class:zero={e.value === 0} style:left="{e.left}%"></span>
+              {/each}
+            </div>
+            <div class="color-labels banded">
+              {#each bs.labels as e (e.value)}
+                <span style:left="{e.left}%">{scaleLabel(e.value)}</span>
+              {/each}
+            </div>
+          </div>
+        {:else}
         <!-- 値の色の帯: 色と値の対応（細い目盛りは、面に引いた等値線の値） -->
         <div class="color-scale" aria-label="値の色: 深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}">
           <div class="color-bar" style:background={SIGNED_GRADIENT}>
@@ -1093,6 +1151,7 @@
             <span>{scaleLabel(q)}</span>
           </div>
         </div>
+        {/if}
       {/if}
       {#if integralView && !integralView.error && integralView.valueColor !== undefined && onIntegralColor}
         <!-- 線積分の図: 曲線の上の幕（図形）か、曲線を被積分関数の値の色で塗るか -->
@@ -1111,6 +1170,26 @@
             aria-pressed={integralView.valueColor}
             title="曲線を、被積分関数の値の色で塗る（赤は正・青は負、白は 0）"
             onclick={() => onIntegralColor(true)}>値の色</button
+          >
+        </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.colorScale !== undefined && onIntegralBands}
+        <!-- 値の色の段（IV2）: なめらかな色か、きりの良い値で区切った段（帯）か。形は作り直さない -->
+        <div class="riemann-methods" role="group" aria-label="値の色の段">
+          <span class="riemann-title">色</span>
+          <button
+            class="riemann-chip"
+            class:on={!integralView.bands}
+            aria-pressed={!integralView.bands}
+            title="値をなめらかな色で塗る"
+            onclick={() => onIntegralBands(undefined)}>なめらか</button
+          >
+          <button
+            class="riemann-chip"
+            class:on={!!integralView.bands}
+            aria-pressed={!!integralView.bands}
+            title="色をきりの良い値（1, 2, 2.5, 5 × 10ⁿ の倍数）で区切った段にし、境に細い線を引く（地図の等高線のように「ここから先は 0.5 以上」と読める）"
+            onclick={() => onIntegralBands(BANDS_DEFAULT)}>帯</button
           >
         </div>
       {/if}
@@ -1698,6 +1777,36 @@
                 {/if}
                 色の範囲は |値| の 95 % が入る ±q（説明の欄に出ます）。曲率の色分けをしている式はメッシュで描きます
               </p>
+            {/if}
+          {/if}
+          {#if onBands && bandable}
+            <!-- 色の段（文書 12 の IV2）: 色の付け方だけを変える（計算し直さない） -->
+            <div class="complex-mode">
+              <span class="label">色の段</span>
+              <select
+                value={item.bands ? 'bands' : 'smooth'}
+                aria-label="色の段"
+                onchange={(e) => onBands(e.currentTarget.value === 'bands' ? BANDS_DEFAULT : undefined)}
+              >
+                <option value="smooth">なめらか</option>
+                <option value="bands">帯（きりの良い値で区切る）</option>
+              </select>
+            </div>
+            {#if item.bands}
+              <div class="sliders">
+                <span class="label">段の数</span>
+                <input
+                  type="range"
+                  min={BANDS_MIN}
+                  max={BANDS_MAX}
+                  step="1"
+                  value={item.bands}
+                  aria-label="およその段の数"
+                  oninput={(e) => onBands(e.currentTarget.valueAsNumber)}
+                />
+                <span class="value">約 {item.bands}</span>
+              </div>
+              <p class="hint">段の境は、きりの良い値（1, 2, 2.5, 5 × 10ⁿ の倍数。0 は必ず境）です。段の数は目安で、境がきりの良い値になる数に寄せます</p>
             {/if}
           {/if}
           {#if onFreehand && /^周転円/.test(item.kind ?? '')}
@@ -2899,6 +3008,17 @@
     color: var(--muted);
     font-variant-numeric: tabular-nums;
     margin-top: 2px;
+  }
+  /* 色の段の目盛り: 境の位置に数字を置く */
+  .color-labels.banded {
+    position: relative;
+    display: block;
+    height: 14px;
+  }
+  .color-labels.banded span {
+    position: absolute;
+    transform: translateX(-50%);
+    white-space: nowrap;
   }
   .integral-kinds {
     display: flex;

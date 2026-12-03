@@ -88,6 +88,10 @@ export interface SavedItem {
   showSequenceTable?: boolean
   /** 図・途中の値・近似を当てる積分の番号（0 から。1 つ目なら無い。古い保存データには無い。#198） */
   integralTarget?: number
+  /** 色の段（文書 12 の IV2）: およその段の数（古い保存データには無い。無ければなめらか） */
+  bands?: number
+  /** 積分の図の値の色の段（IV2）: およその段の数（古い保存データには無い。無ければなめらか） */
+  integralBands?: number
 }
 
 /** 保存する状態全体 */

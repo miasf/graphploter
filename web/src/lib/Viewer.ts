@@ -20,6 +20,7 @@ import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOpt
 import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE, SHEET_ORANGE, SHEET_WHITE } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
+import { bandStep, bandValue, bandT } from './bands'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import type { CapData, CutRequest, Domain, MeshData, ParamSpan, PlotStyle } from './types'
 
@@ -1831,9 +1832,12 @@ export class Viewer {
     }
     this.applyClipping()
     this.updateBoxUniforms()
-    for (const p of this.plots.values()) {
-      if (p.kind === 'surface') p.grid.uHeatRange.value.set(d.zmin, d.zmax)
-      else this.placeDots(p.dots)
+    for (const [id, p] of this.plots) {
+      if (p.kind === 'surface') {
+        p.grid.uHeatRange.value.set(d.zmin, d.zmax)
+        // 2D の塗り分けの色の段は、縦の表示範囲から幅を決める
+        this.applyBands(p.grid, this.styles.get(id))
+      } else this.placeDots(p.dots)
     }
     for (const e of this.extras.values()) this.placeDots(e.dots)
 
@@ -3422,6 +3426,25 @@ export class Viewer {
     grid.uComplex.value = !vr && mesh.complexValues.length > 0 ? 1 : 0
   }
 
+  /**
+   * 色の段（文書 12 の IV2）の幅を、色の範囲から決めて uniform に入れる（計算し直さない）。値の色は値の範囲、2D の塗り分けは
+   * 縦の表示範囲を、およそ style.bands 段のきりの良い幅で分ける。対数の目盛りでは、0〜1 に直した値を N 等分する（−N を入れる）
+   */
+  private applyBands(grid: GridUniforms, style: PlotStyle | undefined) {
+    const n = style?.bands ?? 0
+    let step = 0
+    if (n > 0) {
+      if (grid.uValue.value > 0.5) {
+        const r = grid.uValueRange.value
+        step = grid.uValueLog.value > 0.5 ? -n : bandStep(r.x, r.y, n)
+      } else if (grid.uHeat.value > 0.5) {
+        const r = grid.uHeatRange.value
+        step = bandStep(r.x, r.y, n)
+      }
+    }
+    grid.uBandStep.value = step
+  }
+
   /** 伝達関数の箱を作り直す（格子の値が無ければ消す）。箱は計算したときの表示範囲 */
   private setVolume(p: PlotObject, mesh: MeshData) {
     if (p.kind !== 'surface') return
@@ -3684,6 +3707,11 @@ export class Viewer {
     if (d.diverging) which = style.valueColor ? 'signed' : 'diverge'
     const log = style.hidden?.log === true && d.logRange !== undefined && !d.diverging
     const range = log ? d.logRange! : d.range
+    // 色の段（IV2）: シェーダーの gBand と同じく、対応表に入れる前の値を段の真ん中の値にする（対数の目盛りでは t を N 等分）。
+    // 頂点の間は色が補間されるので、境は線分 1 本ぶんぼやける（節が細かいので許す）
+    const bands = style.bands ?? 0
+    const step = bands > 0 && !log ? bandStep(range[0], range[1], bands) : 0
+    const colorT = (x: number) => (bands > 0 && log ? bandT(Math.min(1 - 1e-9, Math.max(0, valueT(x, range, log))), bands) : valueT(bandValue(x, step), range, log))
     const { pts, v } = d
     const ok = (k: number) => Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2])
     const base = new THREE.Color(style.color)
@@ -3693,7 +3721,7 @@ export class Viewer {
     for (let k = 0; k + 5 < pts.length; k += 3) {
       if (!(ok(k) && ok(k + 3))) continue
       for (const q of [k, k + 3]) {
-        colormapColor(valueT(v[q], range, log), which, base, tmp)
+        colormapColor(colorT(v[q]), which, base, tmp)
         cols.push(tmp.r, tmp.g, tmp.b)
       }
     }
@@ -4001,6 +4029,7 @@ export class Viewer {
     p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? fieldMap : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
     // 曲率の色は 0 を中心に等間隔（表示していない座標の対数の目盛りは使わない）
     p.grid.uValueLog.value = style.hidden?.log && !p.diverging ? 1 : 0
+    this.applyBands(p.grid, style)
     if (p.volume) applyVolumeStyle(p.volume.u, style.hidden, c, style.opacity)
     const opacity = Math.min(1, Math.max(0, style.opacity))
     // 境目の線・流線を塗る。列ベクトルと固有ベクトルの軸は矢じりと同じ不透明度にする。
