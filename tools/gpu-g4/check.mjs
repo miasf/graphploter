@@ -9,16 +9,17 @@
 // - (x² + y² − 1)² = 0: 符号の変わらない零点の円が出る（太さはふつうの線と同じくらい）
 // - sin(1/x) = y: 落ちずに描ける。原点から離れた所の曲線は出る
 // - 不等式の領域: 中は塗り、外は塗らない。≤ の境目は実線、< の境目は描かない（点線はメッシュの線のまま）
+// - 2D の切り口の位置 c（uniform の uPos。文書 10 の SL1）: 球の z = 1 の切り口が半径 √3 の円
 import { execFileSync } from 'child_process'
 import path from 'path'
-import { fileURLToPath } from 'url'
+import { fileURLToPath, pathToFileURL } from 'url'
 import { createRequire } from 'module'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../..')
 const require = createRequire(path.join(root, 'web/package.json'))
 const { chromium } = require('playwright')
-const { GPU2D_FRAGMENT } = await import(path.join(root, 'web/src/lib/gpu2dMaterial.ts'))
+const { GPU2D_FRAGMENT } = await import(pathToFileURL(path.join(root, 'web/src/lib/gpu2dMaterial.ts')).href)
 
 const json = execFileSync('cargo', ['run', '--release', '-q', '--example', 'gpu2d_fixture'], { cwd: path.join(root, 'core'), encoding: 'utf8' })
 const cases = JSON.parse(json)
@@ -27,7 +28,7 @@ const N = 400
 const DOM = [-5, -5, 5, 5]
 
 /** ページの中で 1 つの図形を描き、画素ごとの不透明度（0〜255、下の行から）と時間を返す */
-function render({ glsl, frag, n, dom, width, affine }) {
+function render({ glsl, frag, n, dom, width, affine, pos }) {
   const canvas = document.createElement('canvas')
   canvas.width = n
   canvas.height = n
@@ -65,6 +66,8 @@ ${frag.replace('#include <colorspace_fragment>', '')}`
   gl.uniform2f(u('uDx'), (dom[2] - dom[0]) / n, 0)
   gl.uniform2f(u('uDy'), 0, (dom[3] - dom[1]) / n)
   gl.uniform1i(u('uIters'), 400)
+  // 2D の切り口の平面の位置（文書 10 の SL1。GLSL には入れず uniform で渡す）
+  gl.uniform1f(u('uPos'), pos ?? 0)
   // 1 次式で受け取る形: 式の座標は画素の座標そのまま（P = (q.x, q.y, 0)）
   if (affine) {
     gl.uniform3fv(u('uPA'), [1, 0, 0, 0, 1, 0, 0, 0, 1])
@@ -159,6 +162,11 @@ const checks = {
     ['円が出る', [0, 1, 2, 3, 4, 5].every((k) => near(a, Math.cos(k), Math.sin(k)) > 0.5)],
     ['中心と画面の端は塗らない', at(a, 0, 0) === 0 && at(a, 4.5, 4.5) === 0 && painted(a, -5, 5, -5, 5) < 3000],
   ],
+  // 2D の切り口の位置 c = 1（uPos。文書 10 の SL1）: 球の z = 1 の切り口は半径 √3 の円。位置 0 の円（半径 2）は出ない
+  'x^2+y^2+z^2 = 4（z = 1）': (a) => [
+    ['半径 √3 の円が出る', [0, 1, 2, 3, 4, 5].every((k) => near(a, Math.sqrt(3) * Math.cos(k), Math.sqrt(3) * Math.sin(k)) > 0.5)],
+    ['半径 2 の円（位置 0）・中は塗らない', [0, 1, 2, 3].every((k) => at(a, 2.1 * Math.cos(k), 2.1 * Math.sin(k)) === 0) && at(a, 0, 0) === 0],
+  ],
   'x^2+y^2 = 4': (a) => [
     ['円が出る', [0, 1, 2, 3, 4, 5].every((k) => near(a, 2 * Math.cos(k), 2 * Math.sin(k)) > 0.5)],
     ['中と外は塗らない', at(a, 0, 0) === 0 && at(a, 3, 3) === 0],
@@ -196,7 +204,7 @@ let failed = 0
 console.log('| 式 | 確かめたこと | 結果 | 時間 ms（SwiftShader、参考） |')
 console.log('|---|---|---|---|')
 for (const c of cases) {
-  const r = await page.evaluate(render, { glsl: c.glsl, frag: GPU2D_FRAGMENT, n: N, dom: DOM, width: 3, affine: c.affine })
+  const r = await page.evaluate(render, { glsl: c.glsl, frag: GPU2D_FRAGMENT, n: N, dom: DOM, width: 3, affine: c.affine, pos: c.pos })
   if (r.error) {
     console.log(`| \`${c.src}\` | コンパイル | ✗ ${r.error.split('\n')[0]} | |`)
     failed++

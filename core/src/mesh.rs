@@ -8200,6 +8200,8 @@ pub fn slice_mesh(mesh: &Mesh, level: f32) -> Mesh {
         }
     }
     let scale = (0..3).map(|c| (hi[c] - lo[c]).max(0.0)).sum::<f32>();
+    // 平面の上とみなす、平面のすぐ下の幅（32 ビットの丸めの誤差くらい）
+    let eps = scale * f32::EPSILON;
     let at = |k: u32| {
         let k = k as usize * 3;
         [p[k], p[k + 1], p[k + 2]]
@@ -8207,8 +8209,17 @@ pub fn slice_mesh(mesh: &Mesh, level: f32) -> Mesh {
     let mut out: Vec<f32> = Vec::new();
     for t in mesh.indices.chunks_exact(3) {
         let v = [at(t[0]), at(t[1]), at(t[2])];
-        // 平面の上にちょうど乗った頂点は、わずかに上にあるとみなす（同じ線を2回引かないように）
-        let d = v.map(|q| if q[2] == level { f32::MIN_POSITIVE } else { q[2] - level });
+        // 平面の上にちょうど乗った頂点は、わずかに上にあるとみなす（同じ線を2回引かないように）。
+        // 平面のすぐ下（丸めの誤差の分）の頂点も同じ: 閉じた曲面の継ぎ目（トーラスの v = 0 と 2π）が平面に重なると、
+        // 同じ点が 0 と −10⁻¹⁷ の 2 つの頂点になり、どちらの側の三角形でも符号が変わらず、切り口の線が消えた（文書 10 の SL0・SL1）
+        let d = v.map(|q| {
+            let d = q[2] - level;
+            if d == 0.0 || (d < 0.0 && d >= -eps) {
+                f32::MIN_POSITIVE
+            } else {
+                d
+            }
+        });
         let mut pts: Vec<[f32; 3]> = Vec::with_capacity(2);
         for (a, b) in [(0, 1), (1, 2), (2, 0)] {
             if (d[a] > 0.0) != (d[b] > 0.0) {

@@ -600,12 +600,16 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
     };
     let lines = mesh::merge(outline, true);
     let mut curve = !surface;
+    let mut uses_vertical = false;
     if ctx.flat {
-        let slice = ctx.flat_slice && inner.positions.chunks_exact(3).any(|p| p[2].abs() > 1e-7);
-        inner = crate::flat_finish(inner, curve, slice);
+        // 切り口の平面（縦 = 位置 c）の上にちょうど乗った平らな像は、切らずに押しつぶす
+        let pos = ctx.flat_pos();
+        let slice = ctx.flat_slice && inner.positions.chunks_exact(3).any(|p| (p[2] - pos as f32).abs() > 1e-7);
+        inner = crate::flat_finish(inner, curve, slice, pos);
         curve |= slice;
+        uses_vertical = slice;
     }
-    let lines = if ctx.flat { crate::flat_finish(lines, true, false) } else { lines };
+    let lines = if ctx.flat { crate::flat_finish(lines, true, false, 0.0) } else { lines };
     // 点の色の値: 0 を中心にした発散型の色（青 −q 〜 白 0 〜 赤 q。q は |値| の 95 % の点が入る値）
     let value_range = color_set.as_ref().map(|_| {
         let q = crate::curvature::color_range(&color_values);
@@ -621,6 +625,7 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         kind: image.label().into(),
         diverging: value_range.is_some(),
         value_range,
+        uses_vertical,
         ..Default::default()
     })
 }
@@ -633,11 +638,12 @@ pub(super) fn merge_union(parts: Vec<Built>, ctx: &Ctx) -> Built {
     let mut surfaces = Vec::new();
     let mut curves = Vec::new();
     for mut part in parts {
+        out.uses_vertical |= part.uses_vertical || (ctx.flat_slice && part.shape.is_some() && !part.curve);
         let mut line = part.curve;
         let inner = if let Some(shape) = &part.shape {
             let projected = mesh::project(shape, &ctx.view, ctx.dom);
             let result = if ctx.flat {
-                crate::flat_finish(projected, line, ctx.flat_slice)
+                crate::flat_finish(projected, line, ctx.flat_slice, ctx.flat_pos())
             } else {
                 projected
             };

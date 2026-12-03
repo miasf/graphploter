@@ -4,7 +4,8 @@
 //! cargo run --release --example gpu2d_fixture
 //! ```
 //!
-//! 式は `x, y, z` の陰関数か、カンマで区切った不等式（連立）。等式は 左辺 − 右辺、`≤`・`<` は 左辺 − 右辺 ≤ 0、`≥`・`>` は 右辺 − 左辺 ≤ 0
+//! 式は `x, y, z` の陰関数か、カンマで区切った不等式（連立）。等式は 左辺 − 右辺、`≤`・`<` は 左辺 − 右辺 ≤ 0、`≥`・`>` は 右辺 − 左辺 ≤ 0。
+//! `AT` の式は、2D の切り口の平面の位置 c（uniform の `uPos`。文書 10 の SL1）を付けて描く（JSON の `pos`）
 
 use graph_core::eval::Program;
 use graph_core::gpu2d::{scene, scene_affine};
@@ -30,13 +31,17 @@ const CASES: &[&str] = &[
     "10^20*(x^2+y^2-1) = 0",
 ];
 
+/// 2D の切り口の平面の位置 c を付けて描く式（GLSL は c によらず、c は uPos で渡す）
+const AT: &[(&str, f64)] = &[("x^2+y^2+z^2 = 4", 1.0)];
+
 fn sub(a: &Expr, b: &Expr) -> Expr {
     Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()))
 }
 
 fn main() {
     let mut out = String::from("[\n");
-    for (i, src) in CASES.iter().enumerate() {
+    let all: Vec<(&str, f64)> = CASES.iter().map(|s| (*s, 0.0)).chain(AT.iter().copied()).collect();
+    for (i, &(src, pos)) in all.iter().enumerate() {
         let mut eq = None;
         let mut cuts = Vec::new();
         let mut strict = Vec::new();
@@ -58,16 +63,18 @@ fn main() {
         // 式に畳み込んだ形（scene）と、画素の座標から式の座標への 1 次式を uniform で受け取る形（scene_affine。ここでは恒等）の両方
         let s = scene(eq.as_ref(), &cuts, &strict).unwrap_or_else(|e| panic!("{src}: {e}"));
         let t = scene_affine(eq.as_ref(), &cuts, &strict, 3, 0).unwrap_or_else(|e| panic!("{src}: {e}"));
-        for (k, (label, g, affine)) in [(src.to_string(), &s, false), (format!("{src}（1 次式）"), &t, true)].into_iter().enumerate() {
+        let src = if pos == 0.0 { src.to_string() } else { format!("{src}（z = {pos}）") };
+        for (k, (label, g, affine)) in [(src.clone(), &s, false), (format!("{src}（1 次式）"), &t, true)].into_iter().enumerate() {
             out.push_str(&format!(
-                "{{\"src\":{:?},\"glsl\":{:?},\"eq\":{},\"cuts\":{},\"lines\":{},\"affine\":{}}}{}\n",
+                "{{\"src\":{:?},\"glsl\":{:?},\"eq\":{},\"cuts\":{},\"lines\":{},\"affine\":{},\"pos\":{}}}{}\n",
                 label,
                 g.glsl,
                 g.eq,
                 g.cuts,
                 g.lines,
                 affine,
-                if i + 1 < CASES.len() || k == 0 { "," } else { "" }
+                pos,
+                if i + 1 < all.len() || k == 0 { "," } else { "" }
             ));
         }
     }
