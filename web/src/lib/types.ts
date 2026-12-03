@@ -758,8 +758,16 @@ export interface PlotRequest {
   hidden: { mode: number; count: number } | null
   /** 座標を複素数にする */
   complexCoords: boolean
-  /** ベクトル場の矢印の数（0 なら既定）と、長さをそろえるか */
-  arrows?: { count: number; unit: boolean; stream: number }
+  /**
+   * ベクトル場の矢印の数（0 なら既定）と、長さをそろえるか。view は 2D の画面の横の幅（文書 10 の VW3。
+   * 矢印・流線の始点を、間隔「画面の幅 / 本数」の平面に固定した格子に置く。無ければ表示範囲の横の幅）
+   */
+  arrows?: { count: number; unit: boolean; stream: number; view?: number }
+  /**
+   * 設定の箱（文書 10 の VW3。2D で domain が画面に合わせた計算する範囲のときだけ）。常微分方程式の解・流れの絵の
+   * 「止める箱」を、この箱と domain を合わせた箱から決める（拡大しても解曲線が途中で切れない）
+   */
+  home?: Domain
   /** 常微分方程式の初期値（計算エンジン用の式。成分ごと。空なら既定） */
   odeInit?: string[]
   /** 常微分方程式の初期時刻（計算エンジン用の式。空なら 0）と、前の保存データか（#131） */

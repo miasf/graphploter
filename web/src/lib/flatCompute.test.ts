@@ -251,13 +251,35 @@ check(marginResolution(20, 300), 30)
   near(clampZoom(huge, 10, px, [0, 0]) * 8e29, 1e30, 1e-9)
 }
 
-// 3 つの状態（D16）: 何も無し = 目盛りだけ新しい・計算は設定の箱、?view2d=1 = 両方新しい、?view2d=0 = 両方前
+// VW3: R を作ったときの画面の幅（ベクトル場の矢印の間隔の元）。R が変わらない間・同じ倍率の移動では変わらない
 {
-  check([view2dEnabled(''), view2dRecompute('')], [true, false], '既定: 目盛りは入・計算し直しは切')
+  const f = new FlatCompute()
+  const items = (): ViewItem[] => [{ id: 1, gpu: false, image: false }]
+  const v: Rect = { x0: -10, x1: 10, y0: -8, y1: 8 }
+  check(f.viewWidth, null, 'まだ R が無い')
+  f.onView(v, false, items)
+  check(f.viewWidth, 20, '止まった画面の幅')
+  // 余白の中の移動・少しの拡大（R を作り直さない）では変わらない
+  f.onView(shift(v, 2), true, items)
+  f.onView(scaleAround(v, 0.8), true, items)
+  check(f.viewWidth, 20, 'R を作り直さない間は同じ')
+  // はみ出す移動（同じ倍率）で R を作り直しても、幅は同じ
+  f.onView(shift(v, 30), true, items)
+  near(f.viewWidth ?? NaN, 20)
+  // 拡大して止めると、その画面の幅
+  f.onView(scaleAround(shift(v, 30), 0.25), false, items)
+  near(f.viewWidth ?? NaN, 5)
+  f.reset()
+  check(f.viewWidth, null, 'reset で消える')
+}
+
+// D16（VW3 の後）: 何も無し = 目盛りも計算し直しも入、?view2d=0 = 両方前の動き。?view2d=1 は残っていても入
+{
+  check([view2dEnabled(''), view2dRecompute('')], [true, true], '既定: 両方入')
   check([view2dEnabled('?view2d=1'), view2dRecompute('?view2d=1')], [true, true], '?view2d=1: 両方入')
   check([view2dEnabled('?view2d=0'), view2dRecompute('?view2d=0')], [false, false], '?view2d=0: 両方切')
-  check(view2dRecompute('?bench=1&set=view2d&view2d=1'), true, 'ほかの引数があっても入')
-  check(view2dRecompute('?view2d=2'), false, '1 以外は切')
+  check(view2dRecompute('?bench=1&set=view2d'), true, 'ほかの引数があっても入')
+  check(view2dRecompute('?bench=1&view2d=0&set=view2d'), false, 'ほかの引数があっても 0 なら切')
 }
 
 console.log('flatCompute.test.ts: すべて成功')

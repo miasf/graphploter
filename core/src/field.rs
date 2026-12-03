@@ -16,6 +16,56 @@ pub struct Style {
     pub unit: bool,
     /// 2D 表示（縦の成分を 0 にして、横・奥の平面に描く）
     pub flat: bool,
+    /// 2D 表示の画面の横の幅（文書 10 の VW3。0 なら範囲の横の幅）。矢印の間隔は「幅 / 本数」を 1・2・5 × 10ⁿ に丸めたもの
+    pub view: f64,
+}
+
+/// 2D の矢印・流線の始点の格子の間隔: `width / n` を 1・2・5 × 10ⁿ に丸める（対数で一番近いもの。文書 10 の VW3）
+pub fn nice_step(width: f64, n: usize) -> f64 {
+    let raw = width / n.max(1) as f64;
+    if !(raw > 0.0) || !raw.is_finite() {
+        return 1.0;
+    }
+    let e = raw.log10().floor();
+    let mag = 10f64.powi(e as i32);
+    let r = raw / mag;
+    // 1 と 2 の境は √2、2 と 5 の境は √10、5 と 10 の境は √50
+    let m = if r < std::f64::consts::SQRT_2 {
+        1.0
+    } else if r < 10f64.sqrt() {
+        2.0
+    } else if r < 50f64.sqrt() {
+        5.0
+    } else {
+        10.0
+    };
+    m * mag
+}
+
+/// 平面に固定した格子の升の中心のうち、[lo, hi] に入るもの（間隔 `step` の整数倍 + 半分。範囲の端からではないので、
+/// 範囲を動かしても同じ所の点はビットまで同じ。文書 10 の VW3）
+pub fn lattice(lo: f64, hi: f64, step: f64) -> Vec<f64> {
+    if !(step > 0.0) || !(hi >= lo) {
+        return Vec::new();
+    }
+    let first = (lo / step - 0.5).ceil();
+    let last = (hi / step - 0.5).floor();
+    if !(last >= first) || last - first > 1e5 {
+        return Vec::new();
+    }
+    (0..=(last - first) as i64).map(|i| (first + i as f64 + 0.5) * step).filter(|&c| c >= lo && c <= hi).collect()
+}
+
+/// 2D の格子の間隔（`n` は画面の横あたりの数）。画面の幅が分からなければ範囲の横の幅。
+/// 範囲の中の升が多すぎる（画面の幅が範囲に比べて小さすぎる）ときは、間隔を 2 倍ずつ広げて各軸 `3n` 個までに抑える
+fn flat_step(dom: Domain, view: f64, n: usize) -> f64 {
+    let width = if view > 0.0 && view.is_finite() { view } else { dom.hi[0] - dom.lo[0] };
+    let mut step = nice_step(width, n);
+    let cap = (3 * n) as f64;
+    while (dom.hi[0] - dom.lo[0]) / step > cap || (dom.hi[1] - dom.lo[1]) / step > cap {
+        step *= 2.0;
+    }
+    step
 }
 
 /// 作った矢印
@@ -186,20 +236,34 @@ impl Builder {
 /// （表示中の座標どうしの回転。式の座標は、もう回した後の座標の式になっている）
 pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: Style) -> Arrows {
     let n = style.count.clamp(2, 64);
-    let nz = if style.flat { 1 } else { n };
-    let step: [f64; 3] = [0, 1, 2].map(|a| (dom.hi[a] - dom.lo[a]) / if a == 2 { nz as f64 } else { n as f64 });
-    let total = n * n * nz;
-    let mut pts: [Vec<f64>; 3] = [Vec::with_capacity(total), Vec::with_capacity(total), Vec::with_capacity(total)];
-    for k in 0..nz {
-        for j in 0..n {
-            for i in 0..n {
-                pts[0].push(dom.lo[0] + (i as f64 + 0.5) * step[0]);
-                pts[1].push(dom.lo[1] + (j as f64 + 0.5) * step[1]);
-                // 2D 表示は、縦の座標 0 の平面
-                pts[2].push(if style.flat { 0.0 } else { dom.lo[2] + (k as f64 + 0.5) * step[2] });
+    let mut pts: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    let step: [f64; 3] = if style.flat {
+        // 2D 表示: 平面に固定した格子（間隔は画面の幅 / 本数を 1・2・5 × 10ⁿ に丸めたもの）の升の中心。
+        // 範囲を動かしても矢印が泳がない（文書 10 の VW3）。縦の座標 0 の平面
+        let s = flat_step(dom, style.view, n);
+        let (xs, ys) = (lattice(dom.lo[0], dom.hi[0], s), lattice(dom.lo[1], dom.hi[1], s));
+        for &y in &ys {
+            for &x in &xs {
+                pts[0].push(x);
+                pts[1].push(y);
+                pts[2].push(0.0);
             }
         }
-    }
+        [s, s, s]
+    } else {
+        let step: [f64; 3] = [0, 1, 2].map(|a| (dom.hi[a] - dom.lo[a]) / n as f64);
+        for k in 0..n {
+            for j in 0..n {
+                for i in 0..n {
+                    pts[0].push(dom.lo[0] + (i as f64 + 0.5) * step[0]);
+                    pts[1].push(dom.lo[1] + (j as f64 + 0.5) * step[1]);
+                    pts[2].push(dom.lo[2] + (k as f64 + 0.5) * step[2]);
+                }
+            }
+        }
+        step
+    };
+    let total = pts[0].len();
     let inputs: [&[f64]; 3] = [&pts[0], &pts[1], &pts[2]];
     let mut comps: Vec<Vec<f64>> = Vec::with_capacity(3);
     let mut buf = vec![C::new(0.0, 0.0); total];
@@ -255,7 +319,8 @@ pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: 
 /// 流線（計画 M9）: 各軸 `m` 個の格子の点を始点に、$\mathbf x' = \mathbf F(\mathbf x)$ を前と後ろへ解いた曲線。
 /// 弧長は、それぞれの向きに表示範囲の対角線の 2 倍まで。表示範囲を出たら止める。点の列を NaN で区切って返す。
 /// 2 つ目は点ごとの大きさ ‖F‖（色を付けるため。区切りの所は NaN）
-pub fn streamlines(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, m: usize, flat: bool) -> (Vec<f32>, Vec<f32>) {
+/// 2D 表示（`flat`）では、始点は矢印と同じく平面に固定した格子（`view` は画面の横の幅。0 なら範囲の横の幅。文書 10 の VW3）
+pub fn streamlines(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, m: usize, flat: bool, view: f64) -> (Vec<f32>, Vec<f32>) {
     let m = m.clamp(1, 12);
     let diag = len(sub(dom.hi, dom.lo));
     let mut buf = [C::new(0.0, 0.0)];
@@ -285,31 +350,32 @@ pub fn streamlines(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, m
     let mut out: Vec<f32> = Vec::new();
     let mut mags: Vec<f32> = Vec::new();
     let mut dy = [0.0; 3];
-    let mz = if flat { 1 } else { m };
-    for k in 0..mz {
-        for j in 0..m {
-            for i in 0..m {
-                let at = |a: usize, q: usize, n: usize| dom.lo[a] + (q as f64 + 0.5) / n as f64 * (dom.hi[a] - dom.lo[a]);
-                let p0 = [at(0, i, m), at(1, j, m), if flat { 0.0 } else { at(2, k, mz) }];
-                // 時間の範囲は、弧長の上限で止まるように十分長く
-                let back = crate::ode::solve(&mut f, 0.0, &p0, -1e6, opt);
-                let fwd = crate::ode::solve(&mut f, 0.0, &p0, 1e6, opt);
-                if back.points.len() + fwd.points.len() < 3 {
-                    continue;
-                }
-                if !out.is_empty() {
-                    out.extend([f32::NAN; 3]);
-                    mags.push(f32::NAN);
-                }
-                for (_, y) in back.points.iter().rev().chain(fwd.points.iter().skip(1)) {
-                    out.extend([y[0] as f32, y[1] as f32, if flat { 0.0 } else { y[2] as f32 }]);
-                    f(0.0, &y[..], &mut dy);
-                    // 表示範囲の端をわずかに出た最後の点は、1 つ前の値
-                    let v = len(dy);
-                    let prev = mags.last().copied().filter(|p| p.is_finite()).unwrap_or(0.0);
-                    mags.push(if v.is_finite() { v as f32 } else { prev });
-                }
-            }
+    let starts: Vec<[f64; 3]> = if flat {
+        let s = flat_step(dom, view, m);
+        let (xs, ys) = (lattice(dom.lo[0], dom.hi[0], s), lattice(dom.lo[1], dom.hi[1], s));
+        ys.iter().flat_map(|&y| xs.iter().map(move |&x| [x, y, 0.0])).collect()
+    } else {
+        let at = |a: usize, q: usize, n: usize| dom.lo[a] + (q as f64 + 0.5) / n as f64 * (dom.hi[a] - dom.lo[a]);
+        (0..m).flat_map(|k| (0..m).flat_map(move |j| (0..m).map(move |i| [at(0, i, m), at(1, j, m), at(2, k, m)]))).collect()
+    };
+    for &p0 in &starts {
+        // 時間の範囲は、弧長の上限で止まるように十分長く
+        let back = crate::ode::solve(&mut f, 0.0, &p0, -1e6, opt);
+        let fwd = crate::ode::solve(&mut f, 0.0, &p0, 1e6, opt);
+        if back.points.len() + fwd.points.len() < 3 {
+            continue;
+        }
+        if !out.is_empty() {
+            out.extend([f32::NAN; 3]);
+            mags.push(f32::NAN);
+        }
+        for (_, y) in back.points.iter().rev().chain(fwd.points.iter().skip(1)) {
+            out.extend([y[0] as f32, y[1] as f32, if flat { 0.0 } else { y[2] as f32 }]);
+            f(0.0, &y[..], &mut dy);
+            // 表示範囲の端をわずかに出た最後の点は、1 つ前の値
+            let v = len(dy);
+            let prev = mags.last().copied().filter(|p| p.is_finite()).unwrap_or(0.0);
+            mags.push(if v.is_finite() { v as f32 } else { prev });
         }
     }
     (out, mags)
@@ -401,7 +467,7 @@ mod tests {
     #[test]
     fn arrows_follow_the_field() {
         let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
-        let a = field(&rotation_field(), None, dom, Style { count: 9, unit: false, flat: false });
+        let a = field(&rotation_field(), None, dom, Style { count: 9, unit: false, flat: false, view: 0.0 });
         // 9³ の格子のうち、z 軸の上（大きさ 0）の 9 点には矢印が無い
         assert_eq!(a.count, 9 * 9 * 9 - 9);
         for (c, dir, m) in arrow_axes(&a, false) {
@@ -420,7 +486,7 @@ mod tests {
         assert!(lo > 0.0 && (hi - (2.0 * (8.0f64 / 3.0).powi(2)).sqrt()).abs() < 1e-9);
         assert!(a.mesh.normals.iter().chain(&a.mesh.positions).all(|v| v.is_finite()));
         // 24³ 本でも 30 万枚程度
-        let big = field(&rotation_field(), None, dom, Style { count: 24, unit: true, flat: false });
+        let big = field(&rotation_field(), None, dom, Style { count: 24, unit: true, flat: false, view: 0.0 });
         assert!(big.mesh.indices.len() / 3 <= 320_000, "{}", big.mesh.indices.len() / 3);
     }
 
@@ -429,7 +495,7 @@ mod tests {
         // 大きさが 100 倍違う場でも、小さい矢印は最大の矢印の 1/3 以上の長さ
         let progs: Vec<Program> = ["x^3", "0 x", "0 x"].iter().map(|s| Program::compile(&crate::parser::parse(s).unwrap(), &["x", "y", "z"]).unwrap()).collect();
         let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
-        let a = field(&progs, None, dom, Style { count: 9, unit: false, flat: true });
+        let a = field(&progs, None, dom, Style { count: 9, unit: false, flat: true, view: 0.0 });
         let ls: Vec<f64> = arrow_axes(&a, true).iter().map(|(_, d, _)| len(*d)).collect();
         let (lo, hi) = ls.iter().fold((f64::INFINITY, 0.0f64), |(a, b), &l| (a.min(l), b.max(l)));
         assert!(lo > hi / 3.2, "{lo} {hi}");
@@ -438,7 +504,7 @@ mod tests {
     #[test]
     fn streamlines_of_rotation_are_circles() {
         let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
-        let (pts, mags) = streamlines(&rotation_field(), None, dom, 3, false);
+        let (pts, mags) = streamlines(&rotation_field(), None, dom, 3, false, 0.0);
         assert!(pts.len() > 300);
         assert_eq!(mags.len() * 3, pts.len());
         // 点ごとの値は、その点での大きさ（回転の場では、軸からの距離）
@@ -469,8 +535,15 @@ mod tests {
     #[test]
     fn flat_arrows_stay_in_the_plane() {
         let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
-        let a = field(&rotation_field(), None, dom, Style { count: 18, unit: false, flat: true });
-        assert_eq!(a.count, 18 * 18);
+        let a = field(&rotation_field(), None, dom, Style { count: 18, unit: false, flat: true, view: 0.0 });
+        // 間隔は 6 / 18 を 1・2・5 × 10ⁿ に丸めた 0.5。升の中心は 0.5 の整数倍 + 0.25 で、[-3, 3] に 12 × 12 個（文書 10 の VW3）
+        assert_eq!(a.count, 12 * 12);
+        for (c, _, _) in arrow_axes(&a, true) {
+            for v in [c[0], c[1]] {
+                let k = (v - 0.25) / 0.5;
+                assert!((k - k.round()).abs() < 1e-5 && v.abs() < 3.0, "{c:?}");
+            }
+        }
         assert!(a.mesh.positions.chunks_exact(3).all(|p| p[2] == 0.0));
         // 軸の帯 2 枚と矢じり 2 枚
         assert_eq!(a.mesh.indices.len(), a.count * 12);

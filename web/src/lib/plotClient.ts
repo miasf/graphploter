@@ -113,7 +113,7 @@ export function requestPlot(
   complexCoords = false,
   coord: PlotRequest['coord'] = null,
   definitions = '',
-  field: { count: number; unit: boolean; stream: number } | null = null,
+  field: { count: number; unit: boolean; stream: number; view?: number } | null = null,
   odeInit: string[] = [],
   odeStart: { src: string; legacy: boolean } = { src: '', legacy: false },
   geodesic = '',
@@ -122,6 +122,7 @@ export function requestPlot(
   epicyclesByK = false,
   section: OdeSectionRequest | null = null,
   flow: PlotRequest['flow'] | null = null,
+  home: Domain | null = null,
 ): Promise<PlotResponse> {
   const requestId = nextId++
   const req: PlotRequest = {
@@ -165,6 +166,7 @@ export function requestPlot(
     ...(section ? { section: { ...section } } : {}),
     ...(flow ? { flow: { ...flow, px: [flow.px[0], flow.px[1]] as [number, number], ...(flow.ftle ? { ftle: { ...flow.ftle } } : {}) } } : {}),
     geodesic,
+    ...(home ? { home: { ...home } } : {}),
   }
   return planned(req)
 }
