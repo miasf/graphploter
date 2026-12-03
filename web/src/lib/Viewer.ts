@@ -8,6 +8,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
+import { besideAxis, tickLines, view2dEnabled, viewTicks, visibleRect, type Rect, type ViewTicks } from './flatView'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { MotionQuality, pickLod, type MotionMode, type Stage } from './motionQuality'
 import { SurfaceTransparency } from './SurfaceTransparency'
@@ -40,7 +41,8 @@ interface TextLabel {
   y: number
 }
 
-function makeLabel(text: string, font: string, color: string, pos: THREE.Vector3): TextLabel {
+/** halo: 文字の周りを縁取る色（2D の数字は図形の上に重なるので、背景の色で縁取って読めるようにする。VW1） */
+function makeLabel(text: string, font: string, color: string, pos: THREE.Vector3, halo?: string): TextLabel {
   const dpr = 2 // くっきり見えるよう、2倍の細かさで描いておく
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')!
@@ -55,6 +57,12 @@ function makeLabel(text: string, font: string, color: string, pos: THREE.Vector3
   ctx.fillStyle = color
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
+  if (halo) {
+    ctx.strokeStyle = halo
+    ctx.lineWidth = 3
+    ctx.lineJoin = 'round'
+    ctx.strokeText(text, w / 2, h / 2)
+  }
   ctx.fillText(text, w / 2, h / 2)
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
@@ -68,17 +76,32 @@ function makeLabel(text: string, font: string, color: string, pos: THREE.Vector3
 /** 数字を再表示する、または元の位置に戻すまでの余裕（CSS px）。 */
 const LABEL_RESTORE_GAP = 5
 
+/**
+ * 2D の目盛りの数字・軸の名前（文書 10 の VW1）。置く場所は毎コマ画面の範囲から決める（kind と value）。
+ * x: 横の軸の数字（軸のすぐ下）、y: 縦の軸の数字（軸のすぐ左）、zero: 原点の 0（左下）、xname・yname: 軸の名前（正の側の画面の端）
+ */
+interface FlatLabel {
+  label: TextLabel
+  kind: 'x' | 'y' | 'zero' | 'xname' | 'yname'
+  value: number
+  text: string
+}
+/** 使っていない 2D の数字を、この数を超えたら捨てる */
+const FLAT_LABEL_CACHE = 200
+
 interface Theme {
   background: number
   box: number
   grid: number
+  /** 2D の方眼の補助線（主線の間の薄い線） */
+  minor: number
   /** 目盛りの数字の色 */
   tick: string
   /** 軸の名前の色 */
   text: string
 }
-const LIGHT: Theme = { background: 0xf7f7f4, box: 0x9a9aa2, grid: 0xd6d6d2, tick: '#6b6b75', text: '#1f1f24' }
-const DARK: Theme = { background: 0x1b1c20, box: 0x6a6b72, grid: 0x34353b, tick: '#9a9aa3', text: '#e8e8ea' }
+const LIGHT: Theme = { background: 0xf7f7f4, box: 0x9a9aa2, grid: 0xd6d6d2, minor: 0xe8e8e5, tick: '#6b6b75', text: '#1f1f24' }
+const DARK: Theme = { background: 0x1b1c20, box: 0x6a6b72, grid: 0x34353b, minor: 0x26272c, tick: '#9a9aa3', text: '#e8e8ea' }
 const TICK_FONT = "11px ui-monospace, 'SF Mono', Consolas, monospace"
 const AXIS_FONT = "italic 600 15px 'Times New Roman', serif"
 const EDGE_FONT = `600 ${TICK_FONT}`
@@ -288,6 +311,16 @@ export class Viewer {
   private nextOrder = 0
   /** 2D 表示（真上から見て、回転させない） */
   private flat = false
+  /** 2D の目盛り・方眼・軸を画面に合わせるか（`?view2d=0` で前の動き: 表示範囲の長方形に付いた目盛り・外枠。文書 10 の VW1・D16） */
+  private readonly view2d = view2dEnabled()
+  /** 2D の枠（方眼・軸）を作ったときの目盛りの間隔と、線を引いた範囲（画面の 1.5 倍）。null なら次に描く前に作る */
+  private flatFrame: { step: number; drawn: Rect } | null = null
+  /** 今の 2D の数字・軸の名前 */
+  private flatLabels: FlatLabel[] = []
+  /** 2D の数字（種類と文字 → 数字）。枠を作り直しても、同じ文字はテクスチャを作り直さずに使い回す（置いた位置の記憶も残るので点滅しない） */
+  private flatLabelCache = new Map<string, FlatLabel>()
+  /** 2D の枠を作った回数・数字のテクスチャを作った数・枠の置き直しの時間（ms）とその回数（確かめる用。`?framestats` で window.__flatFrame） */
+  private flatStats = { builds: 0, textures: 0, ms: 0, updates: 0 }
   private domain: Domain | null = null
   /** 画面の横・奥・縦の軸の名前（4次元以上で w などを表示するとき変わる） */
   private axisNames = ['x', 'y', 'z']
@@ -382,6 +415,9 @@ export class Viewer {
     head.target.position.set(0, 0, -10)
     this.camera.add(head, head.target)
     this.scene.add(this.camera, this.frame)
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('framestats')) {
+      ;(window as unknown as { __flatFrame: () => unknown }).__flatFrame = () => this.flatFrameStats()
+    }
 
     // WebGL のコンテキストが失われて戻ったとき（スマホでアプリを切り替えて戻った、GPU がリセットされたなど）は、
     // three.js が GPU のデータを作り直すので、描き直す（何も変わっていないときは描かないので、そのままだと真っ白になる）
@@ -1650,6 +1686,8 @@ export class Viewer {
     this.labelLayoutWidth = width
     this.labelLayoutHeight = height
     placed.length = 0
+    // 2D: 方眼・軸・数字を今の画面に合わせる（目盛りの間隔が変わったか、線を引いた範囲から出たときだけ作り直す）
+    if (this.flat && this.view2d) this.updateFlatFrame(width, height)
 
     // 端の値を先に置く。狭い画面や斜めから見たときは、重なる途中の数字を間引く。
     for (const label of this.labels) {
@@ -1752,6 +1790,7 @@ export class Viewer {
     this.dirty = true
     this.theme = dark ? DARK : LIGHT
     ;(this.scene.background as THREE.Color).set(this.theme.background)
+    this.clearFrame(true) // 2D の数字は色ごと作り直す
     for (const h of this.holeMarks.values()) {
       const { uBg, uInk, uColor } = (h.material as THREE.ShaderMaterial).uniforms
       uBg.value.set(this.theme.background)
@@ -1884,27 +1923,196 @@ export class Viewer {
   }
 
   private buildFrame(d: Domain) {
-    this.buildFrameLines(d)
+    if (this.flat && this.view2d) {
+      // 2D: 枠は画面から作る（次に描く前の updateFlatFrame。画面の大きさ・カメラがまだ決まっていないことがある）
+      this.clearFrame(false)
+      this.flatFrame = null
+    } else {
+      this.clearFrame(true)
+      this.buildFrameLines(d)
+    }
     this.labels.sort((a, b) => b.priority - a.priority)
     this.labelLayoutWidth = 0
     this.applyLineScale(this.pixelScale.value) // 画素密度を下げている最中に作り直したときも、線の濃さを合わせる
   }
 
-  private buildFrameLines(d: Domain) {
-    // 古いものを片付ける
-    // 材質は次に描いた後で捨てる（retired。シェーダーを組み立て直さないように）
+  /** 数字を捨てる（材質は次に描いた後で捨てる。retired） */
+  private disposeLabel(l: TextLabel) {
+    l.sprite.material.map?.dispose()
+    this.retired.push(l.sprite.material)
+  }
+
+  /**
+   * 枠の線と数字を片付ける。材質は次に描いた後で捨てる（retired。シェーダーを組み立て直さないように）。
+   * dropCache が偽なら、2D の数字は捨てずに残す（使い回す）
+   */
+  private clearFrame(dropCache: boolean) {
     this.frame.traverse((o) => {
       if (o instanceof THREE.LineSegments) {
         o.geometry.dispose()
         this.retired.push(o.material as THREE.Material)
       }
     })
-    for (const l of this.labels) {
-      l.sprite.material.map?.dispose()
-      this.retired.push(l.sprite.material)
+    const cached = new Set(Array.from(this.flatLabelCache.values(), (e) => e.label))
+    for (const l of this.labels) if (!cached.has(l)) this.disposeLabel(l)
+    if (dropCache) {
+      for (const l of cached) this.disposeLabel(l)
+      this.flatLabelCache.clear()
+      this.flatLabels = []
+      this.flatFrame = null
     }
     this.labels = []
     this.frame.clear()
+  }
+
+  /** 2D で画面に映っている長方形（平面の座標）。注視点・距離・視野角・縦横比から */
+  private flatViewRect(): Rect {
+    const t = this.controls.target
+    const halfH = this.camera.position.distanceTo(t) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)
+    return visibleRect(t.x, t.y, halfH, this.camera.aspect)
+  }
+
+  /** 2D の枠を今の画面に合わせる。線は目盛りの間隔が変わったか、引いた範囲から画面が出たときだけ作り直し、数字は位置だけ毎回置き直す */
+  private updateFlatFrame(width: number, height: number) {
+    const t0 = performance.now()
+    const v = this.flatViewRect()
+    if (v.x1 > v.x0 && v.y1 > v.y0 && Number.isFinite(v.x0 + v.x1 + v.y0 + v.y1)) {
+      const ticks = viewTicks(v.x0, v.x1, width)
+      const f = this.flatFrame
+      const inside = f && v.x0 >= f.drawn.x0 && v.x1 <= f.drawn.x1 && v.y0 >= f.drawn.y0 && v.y1 <= f.drawn.y1
+      if (!f || ticks.step !== f.step || !inside) this.buildFlatFrame(v, ticks)
+      this.placeFlatLabels(v, width, height)
+    }
+    this.flatStats.ms += performance.now() - t0
+    this.flatStats.updates++
+  }
+
+  /**
+   * 2D の方眼（主線・補助線）・軸・数字を作る（D13）。線は画面の 1.5 倍の範囲に引いておく（少し動かすたびに作り直さない）。
+   * 設定の箱の外枠は描かない。横・縦の間隔は同じ（画素は正方形）
+   */
+  private buildFlatFrame(v: Rect, ticks: ViewTicks) {
+    this.flatStats.builds++
+    this.clearFrame(false)
+    const t = this.theme
+    const cx = (v.x0 + v.x1) / 2
+    const cy = (v.y0 + v.y1) / 2
+    const hw = ((v.x1 - v.x0) / 2) * 1.5
+    const hh = ((v.y1 - v.y0) / 2) * 1.5
+    const drawn: Rect = { x0: cx - hw, x1: cx + hw, y0: cy - hh, y1: cy + hh }
+    const step = ticks.step
+    const divisions = Math.round(step / ticks.minor)
+    const xs = tickLines(drawn.x0, drawn.x1, step, divisions)
+    const ys = tickLines(drawn.y0, drawn.y1, step, divisions)
+
+    // 線の頂点は (cx, cy) からの差で持つ（頂点は 32 ビットなので、原点から遠い所を深く拡大しても線がずれないように）
+    const lines = (pts: number[], color: number, order: number) => {
+      if (!pts.length) return
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+      const m = new THREE.LineBasicMaterial({ color })
+      // 枠・方眼・軸は、z = 0 にある図形の下に描く（同じ高さで重なってちらつかないように）
+      m.depthTest = false
+      m.depthWrite = false
+      const seg = new THREE.LineSegments(geo, m)
+      seg.position.set(cx, cy, 0)
+      seg.renderOrder = order
+      this.frame.add(seg)
+    }
+    const vertical = (xsAt: number[], skipZero: boolean) => {
+      const pts: number[] = []
+      for (const x of xsAt) if (!(skipZero && x === 0)) pts.push(x - cx, drawn.y0 - cy, 0, x - cx, drawn.y1 - cy, 0)
+      return pts
+    }
+    const horizontal = (ysAt: number[], skipZero: boolean) => {
+      const pts: number[] = []
+      for (const y of ysAt) if (!(skipZero && y === 0)) pts.push(drawn.x0 - cx, y - cy, 0, drawn.x1 - cx, y - cy, 0)
+      return pts
+    }
+    lines([...vertical(xs.minorLines, false), ...horizontal(ys.minorLines, false)], t.minor, -10002)
+    lines([...vertical(xs.major, true), ...horizontal(ys.major, true)], t.grid, -10001)
+    // 座標軸（x = 0・y = 0 の線。線を引いた範囲の端から端まで）
+    if (drawn.y0 <= 0 && 0 <= drawn.y1) lines([drawn.x0 - cx, -cy, 0, drawn.x1 - cx, -cy, 0], 0xd9534f, -10000)
+    if (drawn.x0 <= 0 && 0 <= drawn.x1) lines([-cx, drawn.y0 - cy, 0, -cx, drawn.y1 - cy, 0], 0x4caf50, -10000)
+
+    // 数字（主線ごとに 1 つ。0 は 1 つだけ）と軸の名前
+    const used: FlatLabel[] = []
+    const take = (kind: FlatLabel['kind'], value: number, text: string) => {
+      const key = `${kind}:${text}`
+      let e = this.flatLabelCache.get(key)
+      if (!e) {
+        const name = kind === 'xname' || kind === 'yname'
+        const halo = `#${new THREE.Color(t.background).getHexString()}`
+        const l = makeLabel(text, name ? AXIS_FONT : TICK_FONT, name ? t.text : t.tick, new THREE.Vector3(), halo)
+        l.priority = name ? 1 : 0
+        e = { label: l, kind, value, text }
+        this.flatLabelCache.set(key, e)
+        this.flatStats.textures++
+      }
+      e.value = value
+      used.push(e)
+    }
+    take('xname', 0, this.axisNames[0])
+    take('yname', 0, this.axisNames[1])
+    let zero = false
+    for (const x of xs.major) {
+      if (x === 0) zero = true
+      else take('x', x, axisTickText(x, step))
+    }
+    for (const y of ys.major) {
+      if (y === 0) zero = true
+      else take('y', y, axisTickText(y, step))
+    }
+    if (zero) take('zero', 0, '0')
+    this.flatLabels = used
+    this.labels = used.map((e) => e.label)
+    this.labels.sort((a, b) => b.priority - a.priority)
+    for (const l of this.labels) this.frame.add(l.sprite)
+    // 使っていない数字が増えすぎたら捨てる
+    if (this.flatLabelCache.size > FLAT_LABEL_CACHE) {
+      const keep = new Set(used)
+      for (const [key, e] of this.flatLabelCache) {
+        if (keep.has(e)) continue
+        this.disposeLabel(e.label)
+        this.flatLabelCache.delete(key)
+      }
+    }
+    this.flatFrame = { step, drawn }
+    this.applyLineScale(this.pixelScale.value)
+  }
+
+  /**
+   * 2D の数字の位置を、今の画面に合わせる（D13: 軸の横。軸が画面の外なら、画面の下の端・左の端から 8 px 内側に張り付ける。
+   * 軸が上・右の外にあるときも下・左に置く: 上の端は画面の右上のボタンと重なる）
+   */
+  private placeFlatLabels(v: Rect, width: number, height: number) {
+    const pix = (v.y1 - v.y0) / height
+    const xAxis = 0 > v.y1 ? -Infinity : 0 // 横の軸（y = 0）の高さ。上の外なら下の端へ
+    const yAxis = 0 > v.x1 ? -Infinity : 0 // 縦の軸（x = 0）の位置。右の外なら左の端へ
+    for (const { label: l, kind, value } of this.flatLabels) {
+      const below = () => besideAxis(xAxis, v.y0, v.y1, height, l.h, -1)
+      const left = () => besideAxis(yAxis, v.x0, v.x1, width, l.w, -1)
+      if (kind === 'x') l.anchor.set(value, below(), 0)
+      else if (kind === 'y') l.anchor.set(left(), value, 0)
+      else if (kind === 'zero') l.anchor.set(left(), below(), 0)
+      else if (kind === 'xname') l.anchor.set(v.x1 - (8 + l.w / 2) * pix, besideAxis(xAxis, v.y0, v.y1, height, l.h, 1), 0)
+      else l.anchor.set(besideAxis(yAxis, v.x0, v.x1, width, l.w, 1, 6), v.y1 - (8 + l.h / 2) * pix, 0)
+    }
+  }
+
+  /** 2D の枠の数（確かめる用）。visible は今見えている数字の文字と画面の上の位置（CSS px） */
+  flatFrameStats() {
+    return {
+      ...this.flatStats,
+      step: this.flatFrame?.step ?? null,
+      view: this.flat ? this.flatViewRect() : null,
+      visible: this.flatLabels
+        .filter((e) => e.label.sprite.visible)
+        .map((e) => ({ kind: e.kind, text: e.text, x: e.label.x, y: e.label.y })),
+    }
+  }
+
+  private buildFrameLines(d: Domain) {
     const label = (text: string, kind: 'tick' | 'edge' | 'axis-name', pos: THREE.Vector3, nudgeX = 0) => {
       const font = kind === 'tick' ? TICK_FONT : kind === 'edge' ? EDGE_FONT : AXIS_FONT
       const l = makeLabel(text, font, kind === 'tick' ? this.theme.tick : this.theme.text, pos)
