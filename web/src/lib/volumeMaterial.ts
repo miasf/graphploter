@@ -6,6 +6,29 @@ import * as THREE from 'three'
 import { COLORMAP_GLSL } from './surfaceMaterial'
 import type { HiddenStyle } from './types'
 
+/**
+ * 不等式の領域の霧の歩幅可変（docs/plan-performance.md の Q7）で、境目からの距離 x（格子の 1.5 マスを 1）がこれより大きい所では跳ぶ。
+ * 跳んだ後も、境目まで少なくともこれだけは残す
+ */
+export const FOG_STEP_MARGIN = 4.5
+
+/** URL の ?fogstep=… の値（0 で今までの決まった歩幅。数でなければ・無ければ FOG_STEP_MARGIN） */
+export function fogStepMargin(): number {
+  const v = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('fogstep') : null
+  const n = v === null || v === '' ? NaN : Number(v)
+  return Number.isFinite(n) && n >= 0 ? n : FOG_STEP_MARGIN
+}
+
+/**
+ * 霧の陰影の法線を、点ごとに求めておいた向きのテクスチャから読むか。URL の ?fognormal=0 で今までの 6 回の読み（歩幅可変だけを比べる用）。
+ * ?fogstep=0 は Q7 の前の歩き方そのもの（決まった歩幅・6 回の読み）にするので、これも切る
+ */
+export function fogNormalsOn(): boolean {
+  if (typeof location === 'undefined') return true
+  const q = new URLSearchParams(location.search)
+  return q.get('fognormal') !== '0' && q.get('fogstep') !== '0'
+}
+
 export interface VolumeUniforms {
   uTex: { value: THREE.Data3DTexture }
   uBoxMin: { value: THREE.Vector3 }
@@ -51,6 +74,22 @@ export interface VolumeUniforms {
    * 境目（格子の 1 マスくらいの幅）を濃くして、勾配で陰影を付ける。重ね方・色の対応表・不透明度の形は使わない
    */
   uRegion: { value: number }
+  /**
+   * 正なら不等式の領域の霧で歩幅を変える（docs/plan-performance.md の Q7）。境目からの距離 x がこの値より大きい外側・深い中身では、
+   * 境目までの距離の見積もりから跳べるだけ（今の歩幅の 8 倍まで）まとめて進む。0 なら今までどおり同じ歩幅（比べる用。?fogstep=0）
+   */
+  uAdaptive: { value: number }
+  /**
+   * 1 なら絵の代わりに、画素ごとのテクスチャの読みの回数と歩数を色に書く（tools/fog-check の数え用）。
+   * (r + 256 g) = 読みの回数、(b + 256 (255 a − 1)) = 歩数（r, g, b, a は 0〜255 の整数。a ≥ 1 が「光線を進めた」の印）
+   */
+  uProbe: { value: number }
+  /**
+   * 不等式の領域の霧の境目の向き（格子の点ごとの、距離の勾配の向き n。RGBA8 で n · 127.5 + 128。regionNormals.ts）。
+   * uNormals が 1 なら、陰影の法線をここから 1 回の読みで取る（0 なら今までどおり、値のテクスチャを 6 回読んで勾配を求める）
+   */
+  uNrm: { value: THREE.Data3DTexture | null }
+  uNormals: { value: number }
 }
 
 const VERTEX = /* glsl */ `
@@ -66,6 +105,8 @@ const FRAGMENT = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
 uniform sampler3D uTex;
+uniform sampler3D uNrm;
+uniform float uNormals;
 uniform vec3 uBoxMin;
 uniform vec3 uBoxMax;
 uniform vec3 uRayMin;
@@ -87,6 +128,8 @@ uniform float uWidth;
 uniform float uLit;
 uniform float uComplex;
 uniform float uRegion;
+uniform float uAdaptive;
+uniform float uProbe;
 varying vec3 vWorld;
 ${COLORMAP_GLSL}
 
@@ -130,7 +173,9 @@ vec3 argColor(vec2 z) {
 }
 
 // 点 q での値（複素数なら |f|。実部・虚部を補間してから大きさにする。偏角や |f| を補間すると、偏角が ±π をまたぐ所や 0 の近くで崩れる）
+float gReads = 0.0; // テクスチャを読んだ回数（uProbe の数え用）
 float valueAt(vec3 q) {
+  gReads += 1.0;
   vec4 t = texture(uTex, q);
   return uComplex > 0.5 ? length(t.rg) : t.r / max(t.g, 1e-3);
 }
@@ -219,11 +264,22 @@ void main() {
   // 複素数: まとめた値をとった点の値（最大値・最小値）と、値の和（平均値）。色はこの偏角
   vec2 bestZ = vec2(0.0);
   vec2 sumZ = vec2(0.0);
+  // 不等式の領域の霧: 境目までの距離 x の 1 の長さ（格子の 1.5 マス）
+  float unit = 1.5 * max(max(size.x, size.y), size.z) / uN;
+  // 今の点の番号（決まった歩幅の点 tn + (j + jitter) dt の j）。歩幅可変の霧は、跳ぶ間の点を飛ばして j を進める
+  // （歩幅を dt の整数倍にするので、踏む点は今までの点の一部のまま。絵の違いは飛ばした点の分だけ）
+  float j = 0.0;
+  float samples = 0.0;
   for (int i = 0; i < MAX_STEPS; i++) {
-    if (float(i) >= steps) break;
-    float t = tn + (float(i) + jitter) * dt;
+    if (j >= steps) break;
+    float t = tn + (j + jitter) * dt;
+    // この点が受け持つ長さ（歩幅の何倍か）。跳ぶときは下で増やす
+    float m = 1.0;
+    j += 1.0;
+    samples += 1.0;
     vec3 p = cameraPosition + dir * t;
     vec3 q = (p - uBoxMin) / size;
+    gReads += 1.0;
     vec2 z = texture(uTex, q).rg;
     float v;
     if (uComplex > 0.5) {
@@ -237,14 +293,32 @@ void main() {
     if (uRegion > 0.5) {
       // 境目からの距離（格子の 1.5 マスを 1 とする）。中身は薄く、境目は濃く塗る（中身だけだと形の縁が分からず、ただの色の塊に見える）。
       // 境目の幅が視線の 1 歩より細いと、歩く所によって境目を踏んだり外したりして、点々のムラになる
-      float x = v / (1.5 * max(max(size.x, size.y), size.z) / uN);
+      float x = v / unit;
+      // 歩幅可変（Q7）: 境目から uAdaptive より遠ければ、濃さは外側でほぼ 0・中身でほぼ 0.35 の一定なので、境目まで uAdaptive を残す所まで
+      // 跳び、この点の濃さを跳んだ長さの分まとめて足す。距離の見積もり G / |∇G| は下限ではない（G が急に曲がる所で実際より大きい）ので、
+      // 余裕 0.8 を掛け、1 歩は今の歩幅の 8 倍まで。光線の終わり tf は越えない（受け持つ長さの合計は今と同じ tf − tn）
+      if (uAdaptive > 0.0 && abs(x) > uAdaptive) {
+        m = clamp(floor((abs(x) - uAdaptive) * unit * 0.8 / dt), 1.0, 8.0);
+        m = min(m, steps - j + 1.0);
+        j += m - 1.0;
+      }
       float skin = exp(-0.5 * x * x);
       float dens = 0.35 * (1.0 - smoothstep(-1.0, 1.0, x)) + 1.6 * skin;
       if (dens < 1e-4) continue;
-      float a = 1.0 - exp(-k * dens * dt);
+      float a = 1.0 - exp(-k * dens * m * dt);
       vec3 c = uBase;
       // 陰影は境目の近くだけ（値は距離なので、勾配がそのまま面の法線。中の霧は勾配があてにならず、計算も重い）
-      if (uLit > 0.5 && abs(x) < 4.0 && a > 0.002) c = mix(c, lit(c, gradAt(q, size), dir, size, 1.0, 1.0), exp(-0.125 * x * x));
+      if (uLit > 0.5 && abs(x) < 4.0 && a > 0.002) {
+        // 法線: 格子の点ごとに求めておいた向き（1 回の読み。Q7）か、値の差分（6 回の読み）
+        vec3 g;
+        if (uNormals > 0.5) {
+          gReads += 1.0;
+          g = texture(uNrm, q).xyz * 2.0 - 1.0;
+        } else {
+          g = gradAt(q, size);
+        }
+        c = mix(c, lit(c, g, dir, size, 1.0, 1.0), exp(-0.125 * x * x));
+      }
       acc.rgb += (1.0 - acc.a) * a * c;
       acc.a += (1.0 - acc.a) * a;
       if (acc.a > 0.98) break;
@@ -278,6 +352,11 @@ void main() {
     acc.rgb += (1.0 - acc.a) * a * c;
     acc.a += (1.0 - acc.a) * a;
     if (acc.a > 0.98) break;
+  }
+  if (uProbe > 0.5) {
+    // 数え用: 読みの回数と歩数を、8 ビットの 4 つの成分に整数で書く（色の空間の変換の前に出る）
+    gl_FragColor = vec4(mod(gReads, 256.0), floor(gReads / 256.0), mod(samples, 256.0), floor(samples / 256.0) + 1.0) / 255.0;
+    return;
   }
   // 不等式の領域の霧は、重ね方によらず重ね塗り
   if (uBlend > 0.5 && uRegion < 0.5) {
@@ -324,6 +403,22 @@ export function volumeTexture(values: Float32Array, n: number): THREE.Data3DText
   const tex = new THREE.Data3DTexture(half, n, n, n)
   tex.format = THREE.RGFormat
   tex.type = THREE.HalfFloatType
+  tex.minFilter = THREE.LinearFilter
+  tex.magFilter = THREE.LinearFilter
+  tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping
+  tex.unpackAlignment = 1
+  tex.needsUpdate = true
+  return tex
+}
+
+/**
+ * 不等式の領域の霧の、点ごとの境目の向き（regionNormals.ts。計算担当の Worker で作る。RGBA8 で 1 辺 n 点）のテクスチャ。
+ * 霧の陰影で、勾配を求めるために値のテクスチャを 6 回読む代わりに、これを 1 回読む（docs/plan-performance.md の Q7）
+ */
+export function regionNormalTexture(normals: Uint8Array, n: number): THREE.Data3DTexture {
+  const tex = new THREE.Data3DTexture(normals, n, n, n)
+  tex.format = THREE.RGBAFormat
+  tex.type = THREE.UnsignedByteType
   tex.minFilter = THREE.LinearFilter
   tex.magFilter = THREE.LinearFilter
   tex.wrapS = tex.wrapT = tex.wrapR = THREE.ClampToEdgeWrapping
@@ -397,6 +492,10 @@ export function createVolumeUniforms(tex: THREE.Data3DTexture): VolumeUniforms {
     uLit: { value: 1 },
     uComplex: { value: 0 },
     uRegion: { value: 0 },
+    uAdaptive: { value: FOG_STEP_MARGIN },
+    uProbe: { value: 0 },
+    uNrm: { value: null },
+    uNormals: { value: 0 },
   }
 }
 

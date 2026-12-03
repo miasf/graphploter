@@ -7,12 +7,16 @@
 // - 回転の再生のある式（4 次元）は、再生中の「射影し直しの往復」（計算担当 → 画面 → 登録）の時間（S14 をやるかの判断用）
 //
 // 結果は画面の <pre> と console.log(JSON) に出す。
-// URL の引数: frames（1 周のコマ数。既定 240）、only（式の名前にこの文字を含むものだけ）、play（再生を測る秒数。既定 4）
+// URL の引数: frames（1 周のコマ数。既定 240）、only（式の名前にこの文字を含むものだけ。霧のサンプルは only=霧、
+// 同じ不等式の境目の面は only=境目の面 で選んだときだけ）、
+// play（再生を測る秒数。既定 4）、fogstep=0（霧を今までの決まった歩幅で。Q7 の前後を比べる用）
 
 import type { Viewer } from './Viewer'
 import type { Sample, SampleItem } from './samples'
 import type { Stage } from './motionQuality'
 import { breakdownListeners, lastBreakdown, type PlotBreakdown } from './timings'
+import { DEFAULT_HIDDEN } from './types'
+import { FOG_STEP_MARGIN, fogNormalsOn, fogStepMargin } from './volumeMaterial'
 
 /** 測る式 1 つ分 */
 export type BenchCase = {
@@ -69,6 +73,27 @@ const implicit = (label: string, latex: string, ires = 80, half = 5): BenchCase 
   ires,
 })
 const GYROID = '\\sin x\\cos y+\\sin y\\cos z+\\sin z\\cos x=0'
+/** 不等式の領域の霧（⚙ の描き方「霧」。docs/plan-performance.md の Q7）。名前は「霧 」で始める（?bench=1&only=霧） */
+const fog = (label: string, latex: string, ires = 80): BenchCase => ({
+  label: `霧 ${label}（${ires}）`,
+  items: [{ latex, options: { hidden: { ...DEFAULT_HIDDEN, mode: 'fog' }, opacity: 1 } }],
+  dims: 3,
+  half: 5,
+  ires,
+})
+/** 霧の 4 つのサンプル（Q7 の比べ。?bench=1&set=fog と、コマの時間の ?bench=1&only=霧） */
+export const FOG_CASES: BenchCase[] = [
+  fog('球 x^2+y^2+z^2<4', 'x^2+y^2+z^2<4'),
+  fog('トーラスの内側', '\\left(\\sqrt{x^2+y^2}-3\\right)^2+z^2<1'),
+  fog('円柱 3 本の共通部分', 'x^2+y^2<9,y^2+z^2<9,z^2+x^2<9'),
+  fog('薄い殻 3.9<x^2+y^2+z^2<4', '3.9<x^2+y^2+z^2<4'),
+]
+/** 同じ 4 つの不等式を標準の描き方（境目の面とふた）で。霧と比べる用（?bench=1&only=境目の面） */
+export const REGION_CASES: BenchCase[] = FOG_CASES.map((c) => ({
+  ...c,
+  label: c.label.replace(/^霧 /, '境目の面 '),
+  items: c.items.map((it) => ({ latex: it.latex })),
+}))
 const torus4 = (res: number): BenchCase => ({
   label: `4 次元のトーラス（${res}）`,
   items: [{ latex: '\\left(\\cos u,\\sin u,\\cos v,\\sin v\\right)', options: { opacity: 0.6, ranges: { u: TWO_PI, v: TWO_PI } } }],
@@ -302,7 +327,8 @@ export async function runBench(host: BenchHost, show: (text: string) => void): P
   const frames = Math.max(30, Number(q.get('frames')) || 240)
   const only = q.get('only')
   const playSeconds = Math.max(1, Number(q.get('play')) || 4)
-  const cases = BENCH_CASES.filter((c) => !only || c.label.includes(only))
+  // 霧のサンプル（FOG_CASES・REGION_CASES）は、only で選んだときだけ測る（全部を回すときの一覧は core/tests/bench.rs と同じまま）
+  const cases = only ? [...BENCH_CASES, ...FOG_CASES, ...REGION_CASES].filter((c) => c.label.includes(only)) : BENCH_CASES
   const viewer = host.viewer
   const env = {
     userAgent: navigator.userAgent,
@@ -521,5 +547,163 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
   show(`終わりました（${list.length} 個のサンプル）\n\n${text}`)
   console.log(JSON.stringify({ sweep: results }))
   ;(globalThis as { __benchResults?: unknown }).__benchResults = { sweep: results, text }
+  return results
+}
+
+// ---- 霧の歩幅可変の比べ（?bench=1&set=fog。docs/plan-performance.md の Q7。tools/fog-check/check.cjs が開く） ----
+//
+// FOG_CASES の 4 つを描き、4 つの向きで、今までの歩き方（決まった歩幅）と歩幅可変の両方について次を測る:
+// - 画素ごとのテクスチャの読みの回数と歩数（霧の箱が覆う画素の平均。uProbe）
+// - 2 枚の絵の差（霧の箱が覆う画素のうち、RGB のどれかの差が 3/255・6/255 を超える画素の割合）
+// - 霧が見えている画素（霧を隠した絵と 6/255 を超えて違う画素）の数。薄い殻が欠けていないかを見る
+
+/** 1 つの向きの結果 */
+type FogView = {
+  angle: number
+  /** 霧の箱が覆う画素の数（今までの歩き方で光線を進めた画素） */
+  pixels: number
+  /** 読みの回数・歩数の平均（今まで / 歩幅可変） */
+  readsOld: number
+  readsNew: number
+  samplesOld: number
+  samplesNew: number
+  /** 差が 3/255・6/255 を超える画素の数と、差の最大（0〜255） */
+  over3: number
+  over6: number
+  maxDiff: number
+  /** 霧が見えている画素の数（今まで / 歩幅可変） */
+  seenOld: number
+  seenNew: number
+}
+
+type FogResult = { label: string; views: FogView[] }
+
+/** 読みの回数の絵（uProbe）から、光線を進めた画素の印・読みの回数・歩数の合計 */
+function probeSums(px: Uint8Array | Uint8ClampedArray) {
+  let pixels = 0
+  let reads = 0
+  let samples = 0
+  for (let k = 0; k < px.length; k += 4) {
+    if (px[k + 3] < 1) continue
+    pixels++
+    reads += px[k] + 256 * px[k + 1]
+    samples += px[k + 2] + 256 * (px[k + 3] - 1)
+  }
+  return { pixels, reads, samples }
+}
+
+export function formatFog(results: FogResult[], margin: number, normals = true): string {
+  const out: string[] = ['# 霧の歩幅可変の比べ（?bench=1&set=fog）', '', `新しい側: 歩幅可変の残し（uAdaptive）${margin}、陰影の法線 ${normals ? '向きのテクスチャ（1 回の読み）' : '値の差分（6 回の読み）'}。今まで = 決まった歩幅・値の差分`, '']
+  out.push('読み・歩数は、霧の箱が覆う画素 1 つあたりの平均（今まで → 歩幅可変）。差の割合は、霧の箱が覆う画素に対して。見える画素は霧を隠した絵と 6/255 を超えて違う画素', '')
+  out.push('| サンプル | 向き | 画素 | 読み 今まで | 読み 可変 | 読みの比 | 歩数 今まで | 歩数 可変 | 歩数の比 | 差 > 3/255 | 差 > 6/255 | 差の最大 | 見える画素 今まで | 見える画素 可変 | 見える画素の比 |')
+  out.push('|' + '---|'.repeat(15))
+  const p = (a: number, b: number) => (b > 0 ? `${((100 * a) / b).toFixed(3)}%` : '—')
+  const row = (label: string, angle: string, v: Omit<FogView, 'angle'>) =>
+    `| ${label} | ${angle} | ${v.pixels.toLocaleString()} | ${v.readsOld.toFixed(1)} | ${v.readsNew.toFixed(1)} | ${(v.readsNew / v.readsOld).toFixed(3)} | ${v.samplesOld.toFixed(1)} | ${v.samplesNew.toFixed(1)} | ${(v.samplesNew / v.samplesOld).toFixed(3)} | ${p(v.over3, v.pixels)} | ${p(v.over6, v.pixels)} | ${v.maxDiff} | ${v.seenOld.toLocaleString()} | ${v.seenNew.toLocaleString()} | ${p(v.seenNew, v.seenOld)} |`
+  const ratios: number[] = []
+  for (const r of results) {
+    for (const v of r.views) out.push(row(r.label, v.angle.toFixed(1), v))
+    // サンプルの合計（読み・歩数は画素で重みを付けた平均）
+    const sum = (f: (v: FogView) => number) => r.views.reduce((a, v) => a + f(v), 0)
+    const px = sum((v) => v.pixels)
+    const all = {
+      pixels: px,
+      readsOld: sum((v) => v.readsOld * v.pixels) / px,
+      readsNew: sum((v) => v.readsNew * v.pixels) / px,
+      samplesOld: sum((v) => v.samplesOld * v.pixels) / px,
+      samplesNew: sum((v) => v.samplesNew * v.pixels) / px,
+      over3: sum((v) => v.over3),
+      over6: sum((v) => v.over6),
+      maxDiff: Math.max(...r.views.map((v) => v.maxDiff)),
+      seenOld: sum((v) => v.seenOld),
+      seenNew: sum((v) => v.seenNew),
+    }
+    ratios.push(all.readsNew / all.readsOld)
+    out.push(row(`**${r.label}**`, '全部', all))
+  }
+  if (ratios.length) out.push('', `読みの比の、サンプルの平均: ${(ratios.reduce((a, b) => a + b, 0) / ratios.length).toFixed(3)}`)
+  return out.join('\n')
+}
+
+export async function runFogCheck(host: BenchHost, show: (text: string) => void): Promise<FogResult[]> {
+  const q = new URLSearchParams(location.search)
+  const only = q.get('only')
+  // 歩幅可変の側の残し（?fogstep=… で変えて比べられる。無ければ標準の FOG_STEP_MARGIN）。今までの側は 0（決まった歩幅）
+  const margin = fogStepMargin() || FOG_STEP_MARGIN
+  // 新しい側で、陰影の法線を向きのテクスチャから読むか（?fognormal=0 で、歩幅可変だけを比べる）
+  const normals = fogNormalsOn()
+  const cases = FOG_CASES.filter((c) => !only || c.label.includes(only))
+  const viewer = host.viewer
+  const results: FogResult[] = []
+  for (const [n, c] of cases.entries()) {
+    show(`${n + 1} / ${cases.length}: ${c.label} を計算中…\n\n${formatFog(results, margin, normals)}`)
+    await host.load(c)
+    // 箱のシェーダーのコンパイル（裏で行う）が終わって、霧が見えるまで待つ
+    for (let k = 0; k < 600 && !viewer.benchFog('probe', 0, false); k++) await frame()
+    const res: FogResult = { label: c.label, views: [] }
+    for (const angle of [0.3, 1.9, 3.4, 5.0]) {
+      viewer.benchOrbitTo(angle)
+      await frame()
+      const po = viewer.benchFog('probe', 0, false)
+      const pn = viewer.benchFog('probe', margin, normals)
+      const io = viewer.benchFog('image', 0, false)
+      const inew = viewer.benchFog('image', margin, normals)
+      const none = viewer.benchFog('none', 0, false)
+      if (!po || !pn || !io || !inew || !none) continue
+      const so = probeSums(po.data)
+      const sn = probeSums(pn.data)
+      let over3 = 0
+      let over6 = 0
+      let maxDiff = 0
+      let seenOld = 0
+      let seenNew = 0
+      const a = io.data
+      const b = inew.data
+      const z = none.data
+      // 絵は下から上（WebGL）と上から下（canvas）で行の向きが逆。霧の箱が覆う画素は、上下を返して合わせる
+      const { w, h } = po
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const k = 4 * (y * w + x)
+          const kp = 4 * ((h - 1 - y) * w + x)
+          let d = 0
+          let so6 = 0
+          let sn6 = 0
+          for (let ch = 0; ch < 3; ch++) {
+            d = Math.max(d, Math.abs(a[k + ch] - b[k + ch]))
+            so6 = Math.max(so6, Math.abs(a[k + ch] - z[k + ch]))
+            sn6 = Math.max(sn6, Math.abs(b[k + ch] - z[k + ch]))
+          }
+          if (so6 > 6) seenOld++
+          if (sn6 > 6) seenNew++
+          if (d > maxDiff) maxDiff = d
+          if (po.data[kp + 3] < 1) continue
+          if (d > 3) over3++
+          if (d > 6) over6++
+        }
+      }
+      res.views.push({
+        angle,
+        pixels: so.pixels,
+        readsOld: so.reads / so.pixels,
+        readsNew: sn.reads / sn.pixels,
+        samplesOld: so.samples / so.pixels,
+        samplesNew: sn.samples / sn.pixels,
+        over3,
+        over6,
+        maxDiff,
+        seenOld,
+        seenNew,
+      })
+      show(`${n + 1} / ${cases.length}: ${c.label}・向き ${angle}\n\n${formatFog([...results, res], margin, normals)}`)
+    }
+    viewer.benchEnd()
+    await frame()
+    results.push(res)
+  }
+  const text = formatFog(results, margin, normals)
+  show(`終わりました（${cases.length} 個のサンプル）\n\n${text}`)
+  console.log(JSON.stringify({ fog: results }))
+  ;(globalThis as { __benchResults?: unknown }).__benchResults = { fog: results, text }
   return results
 }

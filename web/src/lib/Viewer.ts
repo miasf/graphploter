@@ -19,7 +19,7 @@ import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOpt
 import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
-import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, regionBounds, volumeTexture, type VolumeUniforms } from './volumeMaterial'
+import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import type { CapData, CutRequest, Domain, MeshData, ParamSpan, PlotStyle } from './types'
 
 /**
@@ -1534,6 +1534,73 @@ export class Viewer {
     this.camMoving = saved.moving
     this.applyQuality()
     return data
+  }
+
+  /**
+   * 不等式の領域の霧の比べ（?bench=1&set=fog・tools/fog-check。docs/plan-performance.md の Q7）。霧の歩幅可変の境目からの残し margin（uAdaptive。0 なら今までの決まった歩幅）と、法線のテクスチャを使うか normals で、
+   * 今の視点で止まっているときの 1 コマを描き、画面の大きさ（画素）の絵を返す。霧が無ければ null。
+   * what: 'image' はふつうの絵、'none' は霧を隠した絵、'probe' は霧の箱だけを混ぜずに描いた、画素ごとの読みの回数と歩数（uProbe）
+   */
+  benchFog(what: 'image' | 'none' | 'probe', margin: number, normals: boolean): { w: number; h: number; data: Uint8Array | Uint8ClampedArray } | null {
+    const boxes: { box: THREE.Mesh; u: VolumeUniforms; adaptive: number; normals: number }[] = []
+    for (const p of this.plots.values()) {
+      if (p.kind === 'surface' && p.volume?.u.uRegion.value && p.volume.box.parent) boxes.push({ ...p.volume, adaptive: p.volume.u.uAdaptive.value, normals: p.volume.u.uNormals.value })
+    }
+    if (!boxes.length) return null
+    const canvas = this.renderer.domElement
+    const w = canvas.width
+    const h = canvas.height
+    for (const b of boxes) {
+      b.u.uAdaptive.value = margin
+      b.u.uNormals.value = normals && b.u.uNrm.value ? 1 : 0
+    }
+    try {
+      if (what !== 'probe') {
+        for (const b of boxes) b.box.visible = what === 'image'
+        // 縮めずに画面の画素のまま読む
+        return { w, h, data: this.benchCapture(null, w, h) }
+      }
+      // 読みの回数: 霧の箱だけを、混ぜずに（色の値がそのまま残るよう）8 ビットの描画先に描く
+      this.benchStage = null
+      this.camMoving = false
+      this.applyQuality()
+      this.controls.update()
+      this.updateClipRange()
+      const rt = new THREE.WebGLRenderTarget(w, h, { depthBuffer: false })
+      const autoClear = this.renderer.autoClear
+      const color = this.renderer.getClearColor(new THREE.Color())
+      const alpha = this.renderer.getClearAlpha()
+      try {
+        this.renderer.setRenderTarget(rt)
+        this.renderer.setClearColor(0x000000, 0)
+        this.renderer.clear()
+        this.renderer.autoClear = false
+        for (const b of boxes) {
+          const mat = b.box.material as THREE.ShaderMaterial
+          const blending = mat.blending
+          mat.blending = THREE.NoBlending
+          b.u.uProbe.value = 1
+          this.renderer.render(b.box, this.camera)
+          b.u.uProbe.value = 0
+          mat.blending = blending
+        }
+        const data = new Uint8Array(w * h * 4)
+        this.renderer.readRenderTargetPixels(rt, 0, 0, w, h, data)
+        return { w, h, data }
+      } finally {
+        this.renderer.setRenderTarget(null)
+        this.renderer.autoClear = autoClear
+        this.renderer.setClearColor(color, alpha)
+        rt.dispose()
+        this.dirty = true
+      }
+    } finally {
+      for (const b of boxes) {
+        b.u.uAdaptive.value = b.adaptive
+        b.u.uNormals.value = b.normals
+        b.box.visible = true
+      }
+    }
   }
 
   /**
@@ -3137,6 +3204,7 @@ export class Viewer {
     const wasShown = p.volume !== null && p.volume.box.parent === p.group
     if (p.volume) {
       p.volume.u.uTex.value.dispose()
+      p.volume.u.uNrm.value?.dispose()
       p.volume.box.geometry.dispose()
       ;(p.volume.box.material as THREE.Material).dispose()
       p.group.remove(p.volume.box)
@@ -3154,6 +3222,8 @@ export class Viewer {
     u.uComplex.value = v.values.length === 2 * v.n ** 3 ? 1 : 0
     // 値の範囲が無い格子は、不等式の領域の霧。境目の薄い所を踏み外さないよう、歩数を多めにする
     u.uRegion.value = mesh.valueRange ? 0 : 1
+    // 霧の歩幅可変（docs/plan-performance.md の Q7）。?fogstep=0 で今までの決まった歩幅（比べる用）
+    u.uAdaptive.value = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fogstep') === '0' ? 0 : 1
     u.uRayMin.value.copy(u.uBoxMin.value)
     u.uRayMax.value.copy(u.uBoxMax.value)
     if (!mesh.valueRange) {
@@ -3166,6 +3236,11 @@ export class Viewer {
       }
       u.uRayMin.value.set(...b[0])
       u.uRayMax.value.set(...b[1])
+      // 陰影の法線は、点ごとに求めておいた向きを 1 回読む（値を 6 回読んで勾配を求めるのが、霧の読みのほとんど。Q7）
+      if (v.normals) {
+        u.uNrm.value = regionNormalTexture(v.normals, v.n)
+        u.uNormals.value = fogNormalsOn() ? 1 : 0
+      }
     }
     const lo = u.uRayMin.value
     const hi = u.uRayMax.value
