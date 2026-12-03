@@ -51,7 +51,7 @@
 } from './lib/types'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
-  import { FlatCompute, marginResolution, planeDomain, view2dEnabled, type Rect, type ViewItem } from './lib/flatView'
+  import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import type { MotionMode } from './lib/motionQuality'
 
@@ -1009,10 +1009,10 @@
   // ---- 2D: 画面の範囲で計算し直す（文書 10 の VW2）----
   // 2D では、計算エンジンに渡す横・奥の範囲を、設定の表示範囲ではなく「画面の範囲 V を 1.5 倍に広げた計算する範囲 R」にする（2.1・2.2）。
   // 少しの移動では頼まない（余白の中）。動かしている間は粗く、止まったら細かく。画素ごとに描けている式は、動かしている間は頼まない。
-  // `?view2d=0` なら前の動き（R = 設定の表示範囲）
+  // D16: VW2 は切った状態で入れる。`?view2d=1` のときだけ入で、それ以外は前の動き（R = 設定の表示範囲）。VW3 で既定を入にする
 
-  /** 画面に合わせる 2D か（`?view2d=0` で切る。D16。目盛りと同じ切り替え） */
-  const VIEW2D = view2dEnabled()
+  /** 画面の範囲で計算し直す 2D か（`?view2d=1` のときだけ。目盛り（VW1）は view2dEnabled で別に決まる） */
+  const VIEW2D = view2dRecompute()
   /** 計算する範囲 R と、画像の層の式の範囲（flatView.ts） */
   const flatCompute = new FlatCompute()
   /** 今の 2D の画面の範囲（VW4 の設定の欄にも出す） */
@@ -3663,7 +3663,7 @@
       )
       return
     }
-    // ?bench=1&set=view2d: 2D で画面を動かしたときのコマの間隔・依頼の数（文書 10 の VW2）
+    // ?bench=1&set=view2d&view2d=1: 2D で画面を動かしたときのコマの間隔・依頼の数（文書 10 の VW2）
     if (set === 'view2d') {
       const { runView2d } = await import('./lib/bench')
       await runView2d(

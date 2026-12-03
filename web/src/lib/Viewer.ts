@@ -8,7 +8,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
-import { besideAxis, clampZoom, tickLines, view2dEnabled, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
+import { besideAxis, clampZoom, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { MotionQuality, pickLod, type MotionMode, type Stage } from './motionQuality'
 import { SurfaceTransparency } from './SurfaceTransparency'
@@ -313,6 +313,11 @@ export class Viewer {
   private flat = false
   /** 2D の目盛り・方眼・軸を画面に合わせるか（`?view2d=0` で前の動き: 表示範囲の長方形に付いた目盛り・外枠。文書 10 の VW1・D16） */
   private readonly view2d = view2dEnabled()
+  /**
+   * 2D で画面の範囲で計算し直すか（文書 10 の VW2。D16: `?view2d=1` のときだけ入。VW3 で既定を入にする）。
+   * 切なら、切る平面・画素ごとの四角形・拡大の限度・奥行きの範囲は前のまま（設定の表示範囲）
+   */
+  private readonly view2dCompute = view2dRecompute()
   /** 2D の枠（方眼・軸）を作ったときの目盛りの間隔と、線を引いた範囲（画面の 1.5 倍）。null なら次に描く前に作る */
   private flatFrame: { step: number; drawn: Rect } | null = null
   /** 今の 2D の数字・軸の名前 */
@@ -323,7 +328,7 @@ export class Viewer {
   private flatStats = { builds: 0, textures: 0, ms: 0, updates: 0 }
   /**
    * 2D で計算する範囲（文書 10 の VW2。App が画面の範囲から決めて setFlatCompute で渡す）。表示範囲の外を切る横・奥の平面と、
-   * 画素ごとに描く四角形をここに置く。null なら設定の表示範囲（3D・`?view2d=0`・まだ決まっていないとき）
+   * 画素ごとに描く四角形をここに置く。null なら設定の表示範囲（3D・`?view2d=1` でないとき・まだ決まっていないとき）
    */
   private flatCompute: Rect | null = null
   /** 2D の画面の範囲の動きを見張る（変わったコマ・止まったときに onViewRect を呼ぶ） */
@@ -1112,10 +1117,10 @@ export class Viewer {
     const floor = size * NEAR_FRACTION
     // 2D 表示: 平面を通り抜けると何も見えなくなる（カメラが平面の向こうへ出て、描く奥行きの範囲からも外れる）。
     // 通り抜けずに、注視点に向かって倍率どおりに近づく。近づける下限は、32 ビットの浮動小数点数で座標の違いが
-    // 見分けられる所まで（画面に合わせる 2D では画面の中の座標の大きさから。`?view2d=0` では 1 画素が表示範囲の大きさの FLAT_MIN_PIXEL 倍）
+    // 見分けられる所まで（画面の範囲で計算し直す 2D（`?view2d=1`）では画面の中の座標の大きさから。それ以外は 1 画素が表示範囲の大きさの FLAT_MIN_PIXEL 倍）
     if (this.flat) {
       let f: number
-      if (this.view2d && this.viewW > 0) {
+      if (this.view2dCompute && this.viewW > 0) {
         // 文書 10 の VW2: zoomLimits（原点の近くは深く拡大でき、遠い所では浅い。縮小は画面の幅 1e30 まで）
         f = clampZoom(this.flatViewRect(), factor, this.viewW, [pivot.x, pivot.y])
         if (factor < 1 && f > factor) this.showZoomLimit()
@@ -1774,7 +1779,7 @@ export class Viewer {
     const dist = this.camera.position.distanceTo(this.controls.target)
     // 画面に合わせる 2D（VW2）は表示範囲よりずっと遠くまで縮小できる。奥行きの範囲が距離に比べて狭すぎると、
     // 32 ビットの奥行きの計算で図形が消えるので、画面の高さより狭くしない（ふつうの拡大では表示範囲の大きさのまま）
-    const size = this.flat && this.view2d ? Math.max(this.sceneSize(), 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) : this.sceneSize()
+    const size = this.flat && this.view2dCompute ? Math.max(this.sceneSize(), 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) : this.sceneSize()
     const near = Math.max(dist - 2 * size, dist * 1e-3)
     const far = dist + 4 * size
     if (near !== this.camera.near || far !== this.camera.far) {
@@ -1995,9 +2000,9 @@ export class Viewer {
 
   // ---- 画面の範囲で計算し直す（文書 10 の VW2）----
 
-  /** 画面の範囲を知らせる道が使えるか（2D・`?view2d=0` でない・描く所の大きさが分かっている） */
+  /** 画面の範囲を知らせる道が使えるか（2D・`?view2d=1`・描く所の大きさが分かっている） */
   private watchingView(): boolean {
-    return this.flat && this.view2d && this.onViewRect !== null && this.viewW > 0 && this.viewH > 0
+    return this.flat && this.view2dCompute && this.onViewRect !== null && this.viewW > 0 && this.viewH > 0
   }
 
   /** 毎コマ: 2D の画面の範囲が変わった・止まったら onViewRect を呼ぶ */
@@ -2017,7 +2022,7 @@ export class Viewer {
 
   /** 表示範囲の外を切る横・奥の平面と、画素ごとに描く四角形を置く長方形（2D で計算する範囲があればそれ、無ければ設定の表示範囲） */
   private planeRect(): { xmin: number; xmax: number; ymin: number; ymax: number } | null {
-    const r = this.flat && this.view2d ? this.flatCompute : null
+    const r = this.flat && this.view2dCompute ? this.flatCompute : null
     return r ? { xmin: r.x0, xmax: r.x1, ymin: r.y0, ymax: r.y1 } : this.domain
   }
 
@@ -2041,7 +2046,7 @@ export class Viewer {
    */
   setFlatCompute(r: Rect | null) {
     this.flatCompute = r ? { ...r } : null
-    if (!this.flat || !this.view2d) return
+    if (!this.flat || !this.view2dCompute) return
     const d = this.planeRect()
     if (!d) return
     this.placeSidePlanes(d)

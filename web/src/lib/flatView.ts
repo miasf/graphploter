@@ -134,6 +134,14 @@ export function view2dEnabled(search = typeof location !== 'undefined' ? locatio
   return new URLSearchParams(search).get('view2d') !== '0'
 }
 
+/**
+ * 2D で画面の範囲で計算し直すか（文書 10 の VW2）。D16: VW2 は切った状態で入れ、`?view2d=1` のときだけ入（VW3 で既定を入にする）。
+ * 切なら計算する範囲は設定の表示範囲のまま（目盛りは view2dEnabled で別に決まる）
+ */
+export function view2dRecompute(search = typeof location !== 'undefined' ? location.search : ''): boolean {
+  return new URLSearchParams(search).get('view2d') === '1'
+}
+
 /** 拡大・縮小の限度（画面の幅の最小・最大）。頂点が 32 ビットなので、座標の絶対値が大きいほど深くは拡大できない */
 export function zoomLimits(view: Rect, px: number): { minWidth: number; maxWidth: number } {
   const big = Math.max(Math.abs(view.x0), Math.abs(view.x1), Math.abs(view.y0), Math.abs(view.y1))

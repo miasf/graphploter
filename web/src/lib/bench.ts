@@ -17,6 +17,7 @@ import type { Stage } from './motionQuality'
 import { breakdownListeners, lastBreakdown, type PlotBreakdown } from './timings'
 import { DEFAULT_HIDDEN } from './types'
 import { FOG_STEP_MARGIN, fogNormalsOn, fogStepMargin } from './volumeMaterial'
+import { view2dRecompute } from './flatView'
 
 /** 測る式 1 つ分 */
 export type BenchCase = {
@@ -708,8 +709,9 @@ export async function runFogCheck(host: BenchHost, show: (text: string) => void)
   return results
 }
 
-// ---- 2D で画面を動かしたときの計測（?bench=1&set=view2d。文書 10 の VW2） ----
+// ---- 2D で画面を動かしたときの計測（?bench=1&set=view2d&view2d=1。文書 10 の VW2） ----
 //
+// 画面の範囲で計算し直すのは `?view2d=1` のときだけ（D16。VW3 で既定を入にする）なので、`view2d=1` を付けて開く（無ければ測らずに知らせる）。
 // 決まった 6 式を 1 つずつ 2D で描き、(a) 4 秒かけて横に画面 3 つ分移動、(b) 4 秒かけて 100 倍に拡大、(c) 4 秒かけて 100 倍に縮小する。
 // その間のコマの間隔（中央値・95 % の値）、計算の依頼の数（動かしている間・止まった後）、止まってから最後の返事（絵）までの時間を表にする。
 // URL の引数: only（式の名前にこの文字を含むものだけ）、seconds（動かす秒数。既定 4）
@@ -752,7 +754,7 @@ type View2dResult = {
 const MOTION_NAME: Record<View2dMotion, string> = { pan: '横に 3 画面', zoomIn: '100 倍に拡大', zoomOut: '100 倍に縮小' }
 
 export function formatView2d(results: View2dResult[]): string {
-  const out: string[] = ['# 2D の画面を動かす計測（?bench=1&set=view2d）', '']
+  const out: string[] = ['# 2D の画面を動かす計測（?bench=1&set=view2d&view2d=1）', '']
   out.push('| 式 | 動き | コマ数 | 間隔 中央値 | 95 % | 最大 | 依頼 動かしている間 / 止まった後 | 止まってから最後の絵 |')
   out.push('|' + '---|'.repeat(8))
   for (const r of results) {
@@ -785,6 +787,12 @@ async function moveView(viewer: Viewer, motion: View2dMotion, seconds: number): 
 }
 
 export async function runView2d(host: View2dHost, show: (text: string) => void): Promise<View2dResult[]> {
+  if (!view2dRecompute()) {
+    const text = '画面の範囲で計算し直すのは ?view2d=1 のときだけです。?bench=1&set=view2d&view2d=1 で開いてください'
+    show(text)
+    ;(globalThis as { __benchResults?: unknown }).__benchResults = { view2d: [], text }
+    return []
+  }
   const q = new URLSearchParams(location.search)
   const only = q.get('only')
   const seconds = Math.max(1, Number(q.get('seconds')) || 4)

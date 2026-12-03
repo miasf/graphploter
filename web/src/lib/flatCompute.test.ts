@@ -8,6 +8,8 @@ import {
   imageRect,
   marginResolution,
   planeDomain,
+  view2dEnabled,
+  view2dRecompute,
   zoomLimits,
   type Rect,
   type ViewItem,
@@ -247,6 +249,15 @@ check(marginResolution(20, 300), 30)
   // 縮小の上限（1e30）
   const huge: Rect = { x0: -4e29, x1: 4e29, y0: -4e29, y1: 4e29 }
   near(clampZoom(huge, 10, px, [0, 0]) * 8e29, 1e30, 1e-9)
+}
+
+// 3 つの状態（D16）: 何も無し = 目盛りだけ新しい・計算は設定の箱、?view2d=1 = 両方新しい、?view2d=0 = 両方前
+{
+  check([view2dEnabled(''), view2dRecompute('')], [true, false], '既定: 目盛りは入・計算し直しは切')
+  check([view2dEnabled('?view2d=1'), view2dRecompute('?view2d=1')], [true, true], '?view2d=1: 両方入')
+  check([view2dEnabled('?view2d=0'), view2dRecompute('?view2d=0')], [false, false], '?view2d=0: 両方切')
+  check(view2dRecompute('?bench=1&set=view2d&view2d=1'), true, 'ほかの引数があっても入')
+  check(view2dRecompute('?view2d=2'), false, '1 以外は切')
 }
 
 console.log('flatCompute.test.ts: すべて成功')
