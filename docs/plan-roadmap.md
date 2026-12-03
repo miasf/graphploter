@@ -14,7 +14,7 @@
 | 文書 2 `plan-analysis.md` | W0〜W2（GitHub #126）・X0〜X7（#127） |
 | 文書 3 `plan-fractal-hyperbolic.md` | Y2 のほか全部（F0〜F3・I0〜I4・K0〜K4・Y0・Y1・Y3） |
 | 文書 4 `plan-visual-extras.md` | B9（FTLE の点を等間隔に。D18。指示書から） |
-| 文書 5 `plan-performance.md` | Q5（試作の結果待ち）・O3・O4・O5・Q2・Q3・Q4・Q7・Q10 |
+| 文書 5 `plan-performance.md` | O4・O5・Q2・Q3・Q4・Q7・Q10（Q5 は採らないで済み。O3 は Q5 の採用が前提なのでやらない） |
 | 文書 6 `plan-locus-complex-integral.md` | L2・L4〜L7・N4・Z1〜Z5 |
 | 文書 7 `plan-exact-core.md` | EX8〜EX11 |
 | 文書 8 `plan-exact-areas.md` | DM1・LM2・LM3・IG0・IG1・IG3・OD0〜OD2・CF0 |
