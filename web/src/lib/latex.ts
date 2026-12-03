@@ -2179,6 +2179,12 @@ export interface IntegralView {
    * 持ち上げ（文書 12 の IV3。縦の拡大）を使える
    */
   lift?: boolean
+  /**
+   * 線積分の幕（文書 12 の IV4）: latex は値の色の曲線の式（{(r, 高さ) | 条件}）で、画面がその節の列から帯の形の幕を組み立てる（curtain.ts）。
+   * e は幕を立てる向き（単位ベクトル。曲線が乗っている平面に垂直）、length は曲線の長さ L = ∫|r′| dt の LaTeX（描いている所まで）、
+   * inPlane は横の軸（x）が曲線の平面に平行か（広げた先を横の軸の上にできる。D10）
+   */
+  curtain?: { e: [number, number, number]; length: string; inPlane: boolean }
 }
 
 /** 累積関数の図の、今の x₀ での値の式など（#167） */
@@ -3565,27 +3571,38 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
     const normal = fixed === undefined && evaluate && whole ? curvePlane(comps, params[0], whole, evaluate) : null
     if (fixed === undefined && !normal) return colored(height, `空間の曲線（平面の上に無い）を、${what}の値の色で塗る${COLOR_NOTE}`)
     if (color) return { ...colored(height, `曲線を、${what}の値の色で塗る${COLOR_NOTE}`), colorChoice: true }
+    // 幕（文書 12 の IV4）: 値の色の曲線の式（節の位置と、節ごとの高さ）で頼み、画面が節の列から帯の形の幕を組み立てる
+    // （curtain.ts。幕を立てる向き e ⊥ r′ なので、幕の面積がちょうど積分の値）。経路の図は、幕の底の曲線として添える
+    const p0 = joinToks([params[0]])
+    // 曲線の長さ L = ∫|r′| dt（描いている所まで。進み具合の途中なら途中まで）。範囲が a ≤ t ≤ b の形でなければ ∫_C 1 ds
+    const length =
+      sw && sw.name === params[0]
+        ? `\\int_{${joinToks(sw.lo)}}^{${progress < 1 ? between(sw.lo, sw.hi, progress) : joinToks(sw.hi)}}\\left|\\frac{d}{d${p0}}${r}\\right|\\,d${p0}`
+        : `\\int_{${partialRegion}}1\\,ds`
+    const curtain = (e: [number, number, number], inPlane: boolean, note: string): IntegralView => ({
+      latex: finish(set(paren(`${comps.map(joinToks).join(',')},${height}`), joinToks(cond))),
+      note,
+      valueColor: true,
+      colorChoice: true,
+      curtain: { e, length, inPlane },
+      ...swept,
+    })
     if (dim === 2) {
-      // 平面の曲線: 高さが被積分関数の幕。F · dr は接線の向きの成分 F · r′ / |r′|
+      // 平面の曲線: 高さが被積分関数の幕（z の向き）。F · dr は接線の向きの成分 F · r′ / |r′|
       return {
-        latex: finish(set(paren(`${comps.map(joinToks).join(',')},${s}${height}`), range)),
-        note: span.vector ? '曲線の上の幕（高さは F の接線の向きの成分。面積が積分の値）' : '曲線の上の幕（高さが被積分関数。面積が積分の値）',
-        colorChoice: true,
+        ...curtain([0, 0, 1], true, span.vector ? '曲線の上の幕（高さは F の接線の向きの成分。面積が積分の値）' : '曲線の上の幕（高さが被積分関数。面積が積分の値）'),
         lift: true,
-        ...swept,
       }
     }
-    // 平面の上の空間の曲線: 平面に垂直な向き e（座標の平面なら座標軸）に、高さの分だけ広げた幕（e ⊥ r′ なので、幕の面積がちょうど積分の値）
-    const e = paren(fixed !== undefined ? [0, 1, 2].map((k) => (k === fixed ? '1' : '0')).join(',') : normal!.map(numTex).join(','))
+    // 平面の上の空間の曲線: 平面に垂直な向き e（座標の平面なら座標軸）に立てた幕。横の軸（x）の上に広げられるのは、x 軸が平面に平行なとき
+    // （z = c・y = c の平面。x = c の平面と斜めの平面は、始点の接線の向きに広げる。D10）
+    const e: [number, number, number] = fixed !== undefined ? [0, 1, 2].map((k) => (k === fixed ? 1 : 0)) as [number, number, number] : normal!
     const toward = fixed !== undefined ? `${'xyz'[fixed]} 軸の向き` : '曲線が乗っている平面に垂直な向き'
-    return {
-      latex: finish(set(`${r}+${s}\\left(${height}\\right)${e}`, range)),
-      note: span.vector
-        ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）`
-        : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
-      colorChoice: true,
-      ...swept,
-    }
+    return curtain(
+      e,
+      fixed === 2 || fixed === 1,
+      span.vector ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）` : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
+    )
   }
   if (dim === 2) {
     if (span.vector) throw new LatexError('平面の領域の上の F · dS は描けません')

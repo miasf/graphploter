@@ -122,6 +122,68 @@ fn surface3d(src: &str) -> (f32, usize) {
     (top, m.indices().len() / 3)
 }
 
+/// 値の色の曲線（flags 512）を描いたときの、点の列（3 つずつ。続きの間に NaN）と、点ごとの値（3 つずつの 1 つ目）
+fn value_curve(src: &str, flat: bool) -> (Vec<f32>, Vec<f32>) {
+    let dom = [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0];
+    let m = graph_core::plot(
+        src, &dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+        false, flat, 1, false, 512,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"));
+    assert!(m.curve(), "{src} が曲線で返らない");
+    (m.positions(), m.complex_values())
+}
+
+/// 点の列を、NaN で区切られた続きに分ける（続きごとの点の番号）
+fn runs_of(p: &[f32]) -> Vec<Vec<usize>> {
+    let mut out: Vec<Vec<usize>> = vec![Vec::new()];
+    for k in 0..p.len() / 3 {
+        if p[3 * k..3 * k + 3].iter().all(|v| v.is_finite()) {
+            out.last_mut().unwrap().push(k);
+        } else if !out.last().unwrap().is_empty() {
+            out.push(Vec::new());
+        }
+    }
+    out.retain(|r| !r.is_empty());
+    out
+}
+
+/// IV4（6 章）: 幕は値の色の曲線の節の列から画面が作る。続きの分け方が変わっても気づけるよう、半円の節を折れ線でつないだ長さと、
+/// 台形で足した幕の面積を確かめる（節の位置は曲線の上、値は節ごと）
+#[test]
+fn curtain_nodes_of_value_curve() {
+    graph_core::definitions("");
+    for flat in [false, true] {
+        let (p, v) = value_curve("⦃( cos u, sin u,(( cos u)^(2)+( sin u)))∣0<=u<= pi⦄", flat);
+        assert_eq!(v.len(), p.len(), "点ごとに値がある");
+        let runs = runs_of(&p);
+        let at = |k: usize| [p[3 * k] as f64, p[3 * k + 1] as f64, p[3 * k + 2] as f64];
+        let dist = |a: [f64; 3], b: [f64; 3]| ((a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2) + (a[2] - b[2]).powi(2)).sqrt();
+        // 隣の続きは端を 1 つ共有する（続きの中の向きは逆のことがある: 続きごとに u の大きいほうから小さいほうへ並ぶ）
+        for w in runs.windows(2) {
+            let (a0, a1, b0, b1) = (at(w[0][0]), at(*w[0].last().unwrap()), at(w[1][0]), at(*w[1].last().unwrap()));
+            let gap = [dist(a1, b0), dist(a1, b1), dist(a0, b0), dist(a0, b1)].into_iter().fold(f64::INFINITY, f64::min);
+            assert!(gap < 1e-6, "隣の続きが端を共有しない: {gap}");
+        }
+        let (mut length, mut area) = (0.0, 0.0);
+        for r in &runs {
+            for w in r.windows(2) {
+                let l = dist(at(w[0]), at(w[1]));
+                length += l;
+                area += 0.5 * (v[3 * w[0]] as f64 + v[3 * w[1]] as f64) * l;
+            }
+        }
+        let nodes: usize = runs.iter().map(|r| r.len()).sum();
+        eprintln!("半円（flat = {flat}）: 節 {nodes} 個・続き {} 本、長さ {length}、面積 {area}", runs.len());
+        assert!((length - std::f64::consts::PI).abs() < 1e-5, "長さ {length}（π のはず）");
+        assert!((area - (std::f64::consts::FRAC_PI_2 + 2.0)).abs() < 1e-4, "面積 {area}（π/2 + 2 のはず）");
+        assert!(p.chunks(3).filter(|q| q[2].is_finite()).all(|q| q[2] == 0.0), "平面の曲線の節は z = 0");
+    }
+    // 画面に出す曲線の長さ L の式（latex.ts の IntegralView.curtain.length を変換したもの。latex.test.ts と同じ文字列）
+    close("@int(t,0,pi)(abs( @diff(t) ( cos t, sin t)))", std::f64::consts::PI, 1e-9);
+    close("@int(t,0,2 pi)(abs( @diff(t) ( cos t, sin t)))", 2.0 * std::f64::consts::PI, 1e-9);
+}
+
 /// IV3: 持ち上げを使う行の高さの切り詰め（integral_view_style の tall）。次の plot には効かない
 #[test]
 fn lift_widens_height_clamp() {

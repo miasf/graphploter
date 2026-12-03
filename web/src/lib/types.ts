@@ -142,6 +142,11 @@ export interface PlotStyle {
    * 無ければ 1（今と同じ）。一度でも動かした行は、高さを広く作る（integral_view_style の tall）。z = f の行は保存する
    */
   lift?: number
+  /**
+   * 線積分の幕（文書 12 の IV4）: 値の色の曲線（節の位置と節ごとの値）を、高さが値の帯の形の幕として描く（Viewer が節の列から組み立てる。
+   * curtain.ts）。e は幕を立てる向き（単位ベクトル）。積分を描くための行だけ（保存しない）
+   */
+  curtain?: { e: [number, number, number] }
 }
 
 /** 高さの色の対応表（D6: viridis・式の色の明暗・発散型（0 が白）。虹色は入れない） */
@@ -338,6 +343,12 @@ export interface PlotItem extends PlotStyle {
   integralLift?: number
   /** 積分を描くための行: 図の高さが縦（z）の向きで、持ち上げられる（3D 表示の幕・立体。IV3） */
   auxLift?: boolean
+  /** 積分を描くための行: 線積分の幕の、曲線の長さの式と、横の軸の上に広げられるか（IV4。広げるのは IV5） */
+  auxCurtain?: { length: string; inPlane: boolean }
+  /** 積分を描くための行: 今の図の、途中までの積分の式（幕の面積と積分の値を比べるとき、値がこの式のものかを確かめる。IV4） */
+  auxPartial?: string
+  /** 積分を描くための行: 節の列から組み立てた幕の面積（符号付き）と、そのときの図の式（IV4。積分の値と 10⁻³ 以上ずれたら「幕は近似です」） */
+  auxCurtainArea?: { latex: string; area: number }
   /** 積分の式（元の式）: 図・途中の値・近似を当てる積分の番号（0 から。数え方は integralKinds と同じ。無ければ 0。保存する。#198） */
   integralTarget?: number
   /** 積分の式（元の式）の、図の進み具合（0〜1。積分の範囲を下の端から途中までにする。無ければ 1）。保存しない */
