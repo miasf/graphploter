@@ -98,6 +98,11 @@ export class Budget {
     return s < 1 ? s : null
   }
 
+  /** 最後の計算で分かった、計算時間が細かさの何乗に比例するか（まだ計算していない式は null） */
+  costOf(id: number): Cost | null {
+    return this.entries.get(id)?.cost ?? null
+  }
+
   forget(id: number) {
     this.entries.delete(id)
   }

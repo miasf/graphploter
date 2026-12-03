@@ -2,6 +2,8 @@
  * 2D 表示の「画面の範囲」「計算する範囲」「作り直す条件」「目盛り」「拡大の限度」。
  * three.js・画面に依存しない関数だけ（文書 10 の VW0）。
  */
+import type { Domain } from './types'
+
 export type Rect = { x0: number; x1: number; y0: number; y1: number }
 
 /** 計算する範囲は画面の範囲の何倍の幅・高さか（D11） */
@@ -132,9 +134,178 @@ export function view2dEnabled(search = typeof location !== 'undefined' ? locatio
   return new URLSearchParams(search).get('view2d') !== '0'
 }
 
+/**
+ * 2D で画面の範囲で計算し直すか（文書 10 の VW2）。D16: VW2 は切った状態で入れ、`?view2d=1` のときだけ入（VW3 で既定を入にする）。
+ * 切なら計算する範囲は設定の表示範囲のまま（目盛りは view2dEnabled で別に決まる）
+ */
+export function view2dRecompute(search = typeof location !== 'undefined' ? location.search : ''): boolean {
+  return new URLSearchParams(search).get('view2d') === '1'
+}
+
 /** 拡大・縮小の限度（画面の幅の最小・最大）。頂点が 32 ビットなので、座標の絶対値が大きいほど深くは拡大できない */
 export function zoomLimits(view: Rect, px: number): { minWidth: number; maxWidth: number } {
   const big = Math.max(Math.abs(view.x0), Math.abs(view.x1), Math.abs(view.y0), Math.abs(view.y1))
   const minWidth = big > 0 ? Math.max(1e-30, big * 2 ** -23 * 16 * px) : 1e-30
   return { minWidth, maxWidth: 1e30 }
+}
+
+// ---- VW2: 画面の範囲で計算し直す ----
+
+/** 最後に画面が動いてから、これだけたったら「止まった」（ms。押している・ホイールのならしの残りがある間は止まらない） */
+export const VIEW_SETTLE_MS = 150
+
+const validRect = (r: Rect) => r.x1 > r.x0 && r.y1 > r.y0 && Number.isFinite(r.x0 + r.x1 + r.y0 + r.y1)
+
+/**
+ * 画面の範囲の動きを見張る（VW2）。毎コマ update を呼ぶと、知らせるべきコマだけ { view, moving } を返す:
+ * 画面の端が 1/100 画素より大きく動いたコマ（moving = true）と、最後の動きから VIEW_SETTLE_MS たち、
+ * 押している・ホイールのならしの残りも無くなったとき（moving = false。1 回だけ）。
+ * 跳び（視点のリセット・2D への切り替え）は jump で、動きではなく止まった状態として知らせる
+ */
+export class ViewWatch {
+  private last: Rect | null = null
+  private moving = false
+  private changedAt = -Infinity
+
+  /** view: 今の画面の範囲、px: 画面の横の画素の数、held: 押している・ホイールのならしの残りがある、now: 時刻（ms） */
+  update(view: Rect, px: number, held: boolean, now: number): { view: Rect; moving: boolean } | null {
+    if (!validRect(view) || !(px > 0)) return null
+    const last = this.last
+    const tol = ((view.x1 - view.x0) / px) * 0.01
+    const changed =
+      !last ||
+      Math.abs(view.x0 - last.x0) > tol ||
+      Math.abs(view.x1 - last.x1) > tol ||
+      Math.abs(view.y0 - last.y0) > tol ||
+      Math.abs(view.y1 - last.y1) > tol
+    if (changed) {
+      this.last = { ...view }
+      this.moving = true
+      this.changedAt = now
+      return { view: { ...view }, moving: true }
+    }
+    if (this.moving && !held && now - this.changedAt >= VIEW_SETTLE_MS) {
+      this.moving = false
+      this.last = { ...view }
+      return { view: { ...view }, moving: false }
+    }
+    return null
+  }
+
+  /** 視点が跳んだ（止まった状態として知らせる） */
+  jump(view: Rect): { view: Rect; moving: false } {
+    this.last = { ...view }
+    this.moving = false
+    this.changedAt = -Infinity
+    return { view: { ...view }, moving: false }
+  }
+
+  /** 2D をやめた・切り替えた（次の画面は、前と同じでも知らせる） */
+  reset() {
+    this.last = null
+    this.moving = false
+    this.changedAt = -Infinity
+  }
+}
+
+/** 画面の範囲が変わったときに App が渡す、式ごとの描き方（gpu: 画素ごとに描けている。image: 流れの絵の画像の層） */
+export type ViewItem = { id: number; gpu: boolean; image: boolean }
+
+/** 画像の層（流れの絵）に頼む範囲: 余白なしの画面の範囲（端は計算する範囲と同じ格子に外向きに丸める。2.2） */
+export function imageRect(view: Rect): Rect {
+  return computeRect(view, 1)
+}
+
+/** 止まったときに画像を頼み直すか: 最後が粗い・画面がはみ出した・幅が 2 割以上違う（拡大して止めた） */
+function needsImage(view: Rect, last: { rect: Rect; coarse: boolean } | undefined): boolean {
+  if (!last || last.coarse) return true
+  const r = last.rect
+  if (view.x0 < r.x0 || view.x1 > r.x1 || view.y0 < r.y0 || view.y1 > r.y1) return true
+  return Math.abs((r.x1 - r.x0) / (view.x1 - view.x0) - 1) >= 0.2
+}
+
+/**
+ * 2D で計算する範囲 R（2.1・2.2）と、画面が動いたときに頼み直す式を決める（VW2）。
+ * 動かしている間は R からはみ出した・拡大で粗くなったときだけ R を作り直して、画素ごとに描けている式以外を（粗く）頼む。
+ * 止まったら、最後が粗かった・中心や幅が大きくずれたときに作り直して全部の式を（細かく。画素ごとの式は裏のメッシュを）頼む。
+ * 画像の層（流れの絵）は、止まっているときは余白なし（画面の範囲）で頼むので、少し動かして止めても頼み直す
+ */
+export class FlatCompute {
+  /** 最後に作った計算する範囲（無ければ null: 2D でない・まだ画面が分からない） */
+  computed: Rect | null = null
+  /** computed を作ったのが動かしている間だったか（止まったら細かく作り直す） */
+  lastCoarse = false
+  /** 画像の層の式ごとの、最後に頼んだ範囲と粗さ */
+  private images = new Map<number, { rect: Rect; coarse: boolean }>()
+
+  /** 画面の範囲 view が変わったとき。R を作り直したか（again）と、頼み直す式の番号 */
+  onView(view: Rect, moving: boolean, items: () => ViewItem[]): { again: boolean; ids: number[] } {
+    const again = moving ? needsRecompute(view, this.computed) : needsRefine(view, this.computed, this.lastCoarse)
+    if (again) {
+      this.computed = computeRect(view)
+      this.lastCoarse = moving
+    }
+    const ids: number[] = []
+    if (again) {
+      for (const it of items()) if (!(moving && it.gpu)) ids.push(it.id)
+    } else if (!moving) {
+      for (const it of items()) if (it.image && needsImage(view, this.images.get(it.id))) ids.push(it.id)
+    }
+    return { again, ids }
+  }
+
+  /**
+   * 式 id の依頼に渡す範囲（横・奥）。ふつうの式は R。画像の層の式は、止まっているとき（粗くないとき）は画面の範囲 view、
+   * 動かしている間は R（余白の分も粗く埋めておく）。R が無ければ null（設定の箱で頼む）
+   */
+  rectFor(id: number, image: boolean, view: Rect | null, coarse: boolean): Rect | null {
+    if (!this.computed) return null
+    if (!image) return this.computed
+    const rect = !coarse && view && validRect(view) ? imageRect(view) : this.computed
+    this.images.set(id, { rect, coarse })
+    return rect
+  }
+
+  /** 式を消した・画像の層でなくなった */
+  forget(id: number) {
+    this.images.delete(id)
+  }
+
+  /** 2D をやめた・切り替えた */
+  reset() {
+    this.computed = null
+    this.lastCoarse = false
+    this.images.clear()
+  }
+}
+
+/** 依頼に渡す表示範囲: 横・奥が計算する範囲 r、縦は設定の箱（2.1） */
+export function planeDomain(r: Rect, domain: Domain): Domain {
+  return { xmin: r.x0, xmax: r.x1, ymin: r.y0, ymax: r.y1, zmin: domain.zmin, zmax: domain.zmax }
+}
+
+/**
+ * 止まったときの細かさ: 面積で重くなる種類は、計算する範囲が画面の margin 倍なので、細かさも margin 倍（上限 cap）にして、
+ * 画面の上での細かさを保つ（2.2・VW2 の 5）。下げはしない
+ */
+export function marginResolution(n: number, cap: number, margin = VIEW_MARGIN): number {
+  return Math.max(n, Math.min(Math.round(n * margin), cap))
+}
+
+/**
+ * 2D の拡大縮小の倍率（画面の幅に掛ける。1 より小さいと拡大）を、zoomLimits に収める。pivot を中心に拡大する。
+ * 逆向きには動かさない（もう限度を越えている所では、その向きには動かさないだけ）
+ */
+export function clampZoom(view: Rect, factor: number, px: number, pivot: [number, number]): number {
+  if (!(factor > 0) || factor === 1 || !validRect(view)) return factor
+  const [px0, py0] = pivot
+  const after: Rect = {
+    x0: px0 + (view.x0 - px0) * factor,
+    x1: px0 + (view.x1 - px0) * factor,
+    y0: py0 + (view.y0 - py0) * factor,
+    y1: py0 + (view.y1 - py0) * factor,
+  }
+  const { minWidth, maxWidth } = zoomLimits(after, px)
+  const w = view.x1 - view.x0
+  return factor < 1 ? Math.min(1, Math.max(factor, minWidth / w)) : Math.max(1, Math.min(factor, maxWidth / w))
 }

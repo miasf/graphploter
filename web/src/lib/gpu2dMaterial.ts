@@ -374,11 +374,27 @@ export function gpu2dMaterial(info: Gpu2dInfo): THREE.ShaderMaterial {
   })
 }
 
-/** 表示範囲の平面（縦の座標 0）に、材質を貼った 1 枚の四角形を置く */
-export function gpu2dMesh(mat: THREE.ShaderMaterial, d: { xmin: number; xmax: number; ymin: number; ymax: number }): THREE.Mesh {
+type QuadRect = { xmin: number; xmax: number; ymin: number; ymax: number }
+
+/** 平面（縦の座標 0）の上の長方形 d の 1 枚の四角形 */
+function gpu2dQuad(d: QuadRect): THREE.PlaneGeometry {
   const geo = new THREE.PlaneGeometry(d.xmax - d.xmin, d.ymax - d.ymin)
   geo.translate((d.xmin + d.xmax) / 2, (d.ymin + d.ymax) / 2, 0)
-  const m = new THREE.Mesh(geo, mat)
+  return geo
+}
+
+/**
+ * 四角形を長方形 d に置き直す（材質・シェーダーはそのまま。画素から座標を出すので、絵は計算し直さなくても正しい）。
+ * 2D で画面を動かして計算する範囲が変わったとき（文書 10 の VW2）
+ */
+export function setGpu2dRect(mesh: THREE.Mesh, d: QuadRect) {
+  mesh.geometry.dispose()
+  mesh.geometry = gpu2dQuad(d)
+}
+
+/** 表示範囲（2D で画面に合わせるときは計算する範囲）の平面（縦の座標 0）に、材質を貼った 1 枚の四角形を置く */
+export function gpu2dMesh(mat: THREE.ShaderMaterial, d: QuadRect): THREE.Mesh {
+  const m = new THREE.Mesh(gpu2dQuad(d), mat)
   m.raycast = () => {} // カーソルの下の点は、隠したメッシュの線で求める
   m.frustumCulled = false
   m.renderOrder = 2
