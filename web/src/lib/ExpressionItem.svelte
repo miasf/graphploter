@@ -4,7 +4,7 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, integralTargets, joinTuple, regionLabel, regionsUsed, splitTuple, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
@@ -54,6 +54,8 @@
     onIntegralColor?: (on: boolean) => void
     /** 定積分の近似（リーマン和など）の方法と分割数を変えた（方法が null なら近似を消す） */
     onRiemann?: (method: RiemannMethod | null, n: number) => void
+    /** 図・途中の値・近似を当てる積分を選んだ（0 から数えた番号。#198） */
+    onIntegralTarget?: (k: number) => void
     /** パラメータの行: 条件の行があるとき、スライダーの範囲の点ごとに、その値にできるか */
     paramAllowed?: boolean[]
     onColor: (color: string) => void
@@ -208,6 +210,7 @@
     onIntegralPlay,
     onIntegralColor,
     onRiemann,
+    onIntegralTarget,
     paramAllowed,
     onColor,
     onGrid,
@@ -430,6 +433,19 @@
   const inlineNames = $derived(inlineRegions(item.latex).map((_, k) => `#${item.id}:${k}`))
   /** 式の中の積分の分類（何の積分か。範囲の書き方・次元と被積分関数の形から決める。範囲の欄が変われば変わる） */
   const kinds = $derived(hasIntegral(item.latex) ? integralKinds(item.latex, regions) : [])
+  /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
+  const targets = $derived(hasIntegral(item.latex) ? integralTargets(item.latex, regions) : [])
+  const targetIndex = $derived(Math.min(item.integralTarget ?? 0, Math.max(0, targets.length - 1)))
+  /** 積分の番号の名前（0 → ∫₁） */
+  const integralName = (k: number) => `∫${[...String(k + 1)].map((d) => '₀₁₂₃₄₅₆₇₈₉'[Number(d)]).join('')}`
+  /** 値の行に小さく出す、その積分だけの式 */
+  const targetMarkup = (latex: string) => {
+    try {
+      return convertLatexToMarkup(latex, { macros: FIELD_MACROS })
+    } catch {
+      return null
+    }
+  }
   const showVertical = $derived(item.vertical && parts !== null && !editingLine)
 
   function setPart(k: number, value: string) {
@@ -1007,6 +1023,20 @@
           aria-pressed={!!integralView}
           title={integralView ? '積分の図をグラフから消す' : '被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形）'}
           onclick={onIntegralShow}>{integralView ? '∫ 表示中' : '∫ 積分を描く'}</button>
+        <!-- 積分が 2 つ以上なら、図・途中の値・近似を当てる積分を選ぶ（1 つだけ。#198） -->
+        {#if targets.length > 1 && onIntegralTarget}
+          <span class="riemann-methods integral-targets" role="group" aria-label="描く積分">
+            {#each targets as t (t.index)}
+              <button
+                class="riemann-chip"
+                class:on={t.index === targetIndex}
+                aria-pressed={t.index === targetIndex}
+                title="{t.kind ? `${t.kind}: ` : ''}{t.label}"
+                onclick={() => onIntegralTarget(t.index)}>{integralName(t.index)}</button
+              >
+            {/each}
+          </span>
+        {/if}
         <!-- 積分記号の下に直接書いた範囲も、名前で書いた範囲と同じように描ける -->
         {#each inlineNames as name, k (name)}
           <button
@@ -1089,8 +1119,29 @@
             title={integralView.playing ? '止める' : '0 から 1 まで動かす'}>{integralView.playing ? '❚❚' : '▶'}</button
           >
         </div>
+        {@const tg = integralView.target && integralView.target.count > 1 ? integralView.target : undefined}
         <div class="integral-value">
-          {#if integralView.progress >= 1}
+          {#if tg}
+            <!-- 積分が 2 つ以上: どの積分の値かを、番号と式で出す（D2。式全体の値は行の値をそのまま） -->
+            {@const markup = targetMarkup(tg.label)}
+            {#if integralView.progress >= 1}
+              {integralName(tg.index)}: {#if markup}<span class="target-label">{@html markup}</span>{:else}{tg.label}{/if}
+              {#if integralView.valueError}
+                は計算できません（{integralView.valueError}）
+              {:else if integralView.value !== undefined}
+                = <b>{formatValue(integralView.value)}</b>{#if integralView.whole !== undefined}（式全体 = {formatValue(integralView.whole)}）{/if}
+              {:else}
+                を計算中…
+              {/if}
+              <span class="sweep-hint">（{sweepName(integralView.sweep)} を動かすと、途中までの積分の値と図が出ます）</span>
+            {:else if integralView.valueError}
+              {integralName(tg.index)} の途中までの値: 計算できません（{integralView.valueError}）
+            {:else if integralView.value !== undefined}
+              {integralName(tg.index)} の途中まで = <b>{formatValue(integralView.value)}</b>
+            {:else}
+              {integralName(tg.index)} の途中までを計算中…
+            {/if}
+          {:else if integralView.progress >= 1}
             {#if integralView.valueError}
               積分の値: 計算できません（{integralView.valueError}）
             {:else if integralView.value !== undefined}
@@ -1113,7 +1164,7 @@
         <!-- 定積分の近似（リーマン和・台形則・シンプソン則）: 図と、近似の値・正確な値・誤差 -->
         <div class="riemann">
           <div class="riemann-methods" role="group" aria-label="定積分の近似の方法">
-            <span class="riemann-title">近似</span>
+            <span class="riemann-title">{integralView.target && integralView.target.count > 1 ? `${integralName(integralView.target.index)} の近似` : '近似'}</span>
             <button class="riemann-chip" class:on={r.method === null} aria-pressed={r.method === null} onclick={() => onRiemann(null, r.n)}>なし</button>
             {#each RIEMANN_METHODS as m (m.id)}
               <button
@@ -2591,6 +2642,14 @@
   .integral-value {
     font-size: 12px;
     color: var(--muted);
+  }
+  /* 値の行の、選んだ積分の式（行の高さを変えないよう小さく） */
+  .target-label {
+    display: inline-block;
+    font-size: 11px;
+    line-height: 1;
+    vertical-align: middle;
+    color: var(--text);
   }
   .riemann {
     display: grid;

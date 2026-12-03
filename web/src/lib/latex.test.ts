@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { conditionHolds, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay } from './latex.ts'
+import { conditionHolds, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay, integralTargets } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 
 let failures = 0
@@ -947,6 +947,55 @@ try {
   secError = (e as Error).message
 }
 check('#164 sec⁻¹ は書き方を案内', secError.includes('\\arccos\\left(\\frac{1}{x}\\right)'), true)
+
+// 対象の積分を選ぶ（文書 12 の IV0。#198）: 図・途中の値・近似を、which 番目の積分に当てる
+{
+  setRegions({ C: '\\left\\{\\left(\\cos t,\\sin t\\right)\\mid 0\\le t\\le 2\\pi\\right\\}' })
+  const ok = <T,>(v: T | { error: string } | null): T | null => (v && !('error' in (v as object)) ? (v as T) : null)
+  const two = '\\int_0^1t\\,dt+\\int_0^2t\\,dt'
+  const ts = integralTargets(two)
+  check('IV0 2 つの積分', ts.map((t) => [t.index, t.label, t.kind]), [[0, '\\int _0^1t\\,dt', '定積分'], [1, '\\int _0^2t\\,dt', '定積分']])
+  const second = ok(integralDisplay(two, 1, 1, true, false, undefined, 1))
+  check('IV0 2 つ目の図の条件', second && latexToText(second.latex).includes('0<=t<=2'), true)
+  check('IV0 2 つ目の途中の値の式', second && latexToText(second.partial!), latexToText('\\int_{\\left\\{\\left(t\\right)\\mid 0\\le t\\le 2\\right\\}}t\\,dt'))
+  check('IV0 2 つ目の target', second?.target, { index: 1, count: 2, label: '\\int _0^2t\\,dt' })
+  const first = ok(integralDisplay(two))
+  check('IV0 省けば 1 つ目', first && latexToText(first.partial!), latexToText('\\int_{\\left\\{\\left(t\\right)\\mid 0\\le t\\le 1\\right\\}}t\\,dt'))
+  check('IV0 範囲の外は 1 つ目', ok(integralDisplay(two, 1, 1, true, false, undefined, 5))?.target?.index, 0)
+  const r = ok(riemannDisplay(two, 'left', 4, 1))
+  check('IV0 2 つ目の近似の exact', r?.exact, '\\int_{0}^{2}t\\,dt')
+  check('IV0 2 つ目の近似の幅', r?.sum.includes('\\frac{\\left(2\\right)-\\left(0\\right)}{4}'), true)
+  check('IV0 近似を省けば 1 つ目', ok(riemannDisplay(two, 'left', 4))?.exact, '\\int_{0}^{1}t\\,dt')
+  // 積の中の 2 つ目
+  const prod = '2\\int_0^1t\\,dt\\cdot\\int_0^2t^2\\,dt'
+  check('IV0 積の中の 2 つ', integralTargets(prod).length, 2)
+  const p2 = ok(integralDisplay(prod, 1, 1, true, false, undefined, 1))
+  check('IV0 積の 2 つ目の途中の値の式', p2 && latexToText(p2.partial!), latexToText('\\int_{\\left\\{\\left(t\\right)\\mid 0\\le t\\le 2\\right\\}}t^2\\,dt'))
+  // 丸ごと内側の累次積分は外側に含める（3 つではなく 2 つ）
+  const mixed = '\\int_0^1\\int_0^x xy\\,dy\\,dx+\\int_0^1x\\,dx'
+  check('IV0 累次積分と定積分', integralTargets(mixed).map((t) => t.kind), ['累次積分（2 重）', '定積分'])
+  check('IV0 累次積分の label', integralTargets(mixed)[0].label, '\\int _0^1\\int _0^xxy\\,dy\\,dx')
+  check('IV0 1 つ目は立体', ok(integralDisplay(mixed))?.note.startsWith('領域の上の、高さが被積分関数の立体'), true)
+  check('IV0 2 つ目は 1 変数の図', ok(integralDisplay(mixed, 1, 1, true, false, undefined, 1))?.note, '曲線と軸の間（面積が積分の値。軸より下は負）')
+  // 数え方は integralKinds と同じ
+  for (const l of [two, prod, mixed, '\\int_0^1 x\\left(\\int_0^x y\\,dy\\right)dx', '\\int_{C}1\\,ds+\\int_0^1x\\,dx']) {
+    check(`IV0 数え方 ${l}`, integralTargets(l).length, integralKinds(l).length)
+  }
+  // 内側が中身の一部の積分は選べるが、描けない理由を出す
+  const inner = integralDisplay('\\int_0^1 x\\left(\\int_0^x y\\,dy\\right)dx', 1, 1, true, false, undefined, 1)
+  check('IV0 中身の一部の積分', inner !== null && 'error' in inner, true)
+  // 曲線の上の P dx + Q dy は、続く項も 1 つの積分
+  const form = integralTargets('\\oint_C-y\\,dx+x\\,dy+\\int_0^1x\\,dx')
+  check('IV0 P dx + Q dy の label', form.map((t) => t.label), ['\\oint _C-y\\,dx+x\\,dy', '\\int _0^1x\\,dx'])
+  const formParen = integralTargets('\\oint_C\\left(-y\\,dx+x\\,dy\\right)+\\int_0^1x\\,dx')
+  check('IV0 括弧の P dx + Q dy の label', formParen.map((t) => t.label), ['\\oint _C\\left (-y\\,dx+x\\,dy\\right )', '\\int _0^1x\\,dx'])
+  // 書いている途中の積分も 1 つと数える（1 つ目が読めなくても、2 つ目にずれない）
+  check('IV0 書いている途中', integralTargets('\\int_0^1t+\\int_0^2t\\,dt').length, 2)
+  check('IV0 書いている途中の 1 つ目は誤り', (() => { const v = integralDisplay('\\int_0^1t+\\int_0^2t\\,dt'); return v !== null && 'error' in v })(), true)
+  check('IV0 積分が 1 つ', integralTargets('\\int_0^1t\\,dt').length, 1)
+  check('IV0 積分なし', integralTargets('x^2'), [])
+  setRegions({})
+}
 
 // 論理回路の記法（文書 9 の BL1）
 const bool = (l: string) => latexToText(booleanLatex(l)).replace(/\s+/g, '')

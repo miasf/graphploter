@@ -79,6 +79,8 @@ export interface SavedItem {
   integralAutoHidden?: boolean
   /** 線積分の図を、図形（幕）の代わりに値の色で塗った曲線で描くか（古い保存データには無い。無ければ図形） */
   integralColor?: boolean
+  /** 図・途中の値・近似を当てる積分の番号（0 から。1 つ目なら無い。古い保存データには無い。#198） */
+  integralTarget?: number
 }
 
 /** 保存する状態全体 */

@@ -2153,6 +2153,8 @@ export interface IntegralView {
   partial?: string
   /** 一緒に描くもの（ベクトル場の矢印・今の点・接線・法線・場の矢印）。latex の t は 0〜1 の矢印の媒介変数 */
   extras?: IntegralExtra[]
+  /** 描いている積分（式の中の何番目か・積分の数・その積分だけの LaTeX。#198） */
+  target?: { index: number; count: number; label: string }
 }
 
 /** 積分の図に添える図形 */
@@ -2504,11 +2506,9 @@ export function integralKinds(latex: string, regions: Record<string, string> = R
     return []
   }
   const out: IntegralKind[] = []
-  const skip = new Set<number>()
-  for (let i = 0; i < toks.length; i++) {
-    if (!INTEGRALS.has(toks[i]) || skip.has(i)) continue
+  for (const p of integralPositions(toks)) {
     try {
-      const k = classifyIntegral(toks, i, regions, skip)
+      const k = classifyIntegral(toks, p.at, regions)
       if (k) out.push(k)
     } catch {
       // 書いている途中（d が無いなど）
@@ -2517,7 +2517,107 @@ export function integralKinds(latex: string, regions: Record<string, string> = R
   return out
 }
 
-function classifyIntegral(toks: Token[], i: number, regions: Record<string, string>, skip: Set<number>): IntegralKind | null {
+/** 式の中の 1 つの積分（対象の積分を選ぶチップ・値の行に出す。#198） */
+export interface IntegralTarget {
+  /** 0 から数えた番号（integralKinds と同じ数え方） */
+  index: number
+  /** その積分だけの LaTeX（積分記号から d の文字まで。曲線の上の P dx + Q dy は続く項も） */
+  label: string
+  /** 積分の分類（integralKinds の kind。書いている途中で分類できなければ空） */
+  kind: string
+}
+
+/**
+ * 上下の端のある積分の中身が丸ごと上下の端のある積分なら（累次積分）、その内側の積分記号の位置（外から順）。
+ * 累次積分を 1 つに数える所（分類・対象の一覧）はどれもこれを使う
+ */
+function nestedIntegralChain(toks: Token[], head: { k: number }, span: { end: number }): number[] {
+  const out: number[] = []
+  let start = head.k
+  let end = span.end
+  for (;;) {
+    const nested = nestedBoundedIntegral(toks.slice(start, end))
+    if (!nested) break
+    const pos = start + nested.offset
+    out.push(pos)
+    start = pos + nested.head.k
+    end = pos + nested.span.end
+  }
+  return out
+}
+
+/**
+ * 式の中の積分の位置（字句の番号 at）と、その積分の字句の終わり end（d の文字の後。曲線の上の P dx + Q dy は続く項の後）。
+ * 丸ごと内側の累次積分は、外側に含めて数えない。
+ * 書いている途中で読めない積分（d が無いなど）も、積分記号ごとに 1 つと数える（end は次の積分記号の手前まで）
+ */
+function integralPositions(toks: Token[]): { at: number; end: number }[] {
+  const out: { at: number; end: number }[] = []
+  const skip = new Set<number>()
+  for (let i = 0; i < toks.length; i++) {
+    if (!INTEGRALS.has(toks[i]) || skip.has(i)) continue
+    let end: number
+    let nested: number[] = []
+    try {
+      const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
+      const head = limitsAt(toks, i)
+      // 曲線の上の (P dx + Q dy) の括弧は、描くときと同じく外して読む（外した字句の数だけ、終わりの位置をずらす）
+      const ts = head.sub !== null && head.sup === null ? unwrapFormTokens(toks, head.k, multi) : toks
+      const span = integrandSpan(ts, head.k, multi)
+      if (head.sup !== null) nested = nestedIntegralChain(ts, head, span)
+      end = span.next
+      if (head.sub !== null && head.sup === null && isCurveRegion(head.sub) && !span.vector && span.vars.length === 1 && COORD_LETTERS.has(span.vars[0])) {
+        end = formTerms(ts, span.next, span.vars[0]).next
+      }
+      end += toks.length - ts.length
+      for (const p of nested) skip.add(p)
+    } catch {
+      end = toks.findIndex((t, k) => k > i && INTEGRALS.has(t))
+      if (end < 0) end = toks.length
+    }
+    out.push({ at: i, end })
+  }
+  return out
+}
+
+/** 式の中の積分の一覧（対象の積分を選ぶチップ。数え方は integralKinds と同じ。#198） */
+export function integralTargets(latex: string, regions: Record<string, string> = REGIONS): IntegralTarget[] {
+  if (!hasIntegral(latex)) return []
+  let toks: Token[]
+  try {
+    toks = tokenize(latex)
+  } catch {
+    return []
+  }
+  return integralPositions(toks).map((p, index) => {
+    let kind = ''
+    try {
+      kind = classifyIntegral(toks, p.at, regions)?.kind ?? ''
+    } catch {
+      // 書いている途中
+    }
+    return { index, label: targetLabel(toks, p), kind }
+  })
+}
+
+/** その積分だけの LaTeX（主値の印 \PV は、その積分の一部として入れる。後ろの空白は除く） */
+function targetLabel(toks: Token[], p: { at: number; end: number }): string {
+  const from = toks[p.at - 1] === '\\PV' ? p.at - 1 : p.at
+  let to = p.end
+  while (to > from && SPACES.has(toks[to - 1])) to--
+  return joinToks(toks.slice(from, to))
+}
+
+/** which 番目の積分の、積分記号の字句の位置 at（範囲の外なら最初の積分。積分が無ければ −1）と、番号・数・その積分の LaTeX */
+function integralAt(toks: Token[], which: number): { at: number; index: number; count: number; label: string } {
+  const ps = integralPositions(toks)
+  const index = Number.isInteger(which) && which >= 0 && which < ps.length ? which : 0
+  const p = ps[index]
+  if (!p) return { at: -1, index: 0, count: 0, label: '' }
+  return { at: p.at, index, count: ps.length, label: targetLabel(toks, p) }
+}
+
+function classifyIntegral(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
   const sym = toks[i]
   const multi = sym === '\\iint' || sym === '\\oiint' ? 2 : sym === '\\iiint' ? 3 : 1
   const closed = sym === '\\oint' || sym === '\\oiint'
@@ -2532,18 +2632,7 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
   }
   if (head.sup !== null) {
     // 上下の端のある積分。中身が丸ごと、上下の端のある積分なら累次積分
-    let depth = 1
-    let start = head.k
-    let end = span.end
-    for (;;) {
-      const nested = nestedBoundedIntegral(toks.slice(start, end))
-      if (!nested) break
-      const pos = start + nested.offset
-      skip.add(pos)
-      depth++
-      start = pos + nested.head.k
-      end = pos + nested.span.end
-    }
+    const depth = 1 + nestedIntegralChain(toks, head, span).length
     if (depth === 1) {
       return {
         kind: '定積分',
@@ -2686,7 +2775,7 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
 }
 
 /**
- * 式の最初の積分を、グラフに描くための式にする。積分が無ければ null、描けない形なら error（理由）。
+ * 式の which 番目の積分（0 から。数え方は integralKinds と同じ。範囲の外なら最初の積分）を、グラフに描くための式にする。積分が無ければ null、描けない形なら error（理由）。
  * - 1 変数の定積分: 曲線と軸の間の面積（高さ 0 の面）
  * - 2 重積分（累次積分・領域の上の積分）: 領域の上の、高さが被積分関数の立体（体積が積分の値）。
  *   範囲が変数の式（1 ≤ x ≤ y）でも、条件をそのまま不等式として描くので、そのまま描ける
@@ -2695,13 +2784,14 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
  *   `color` なら、幕の代わりに曲線を値の色で塗る。平面の上に無い空間の曲線は、いつも値の色で塗る
  * - 曲面の上の面積分: 曲面を、被積分関数の値（F · dS は法線の成分 F · n）の色で塗る
  */
-export function integralDisplay(latex: string, progress = 1, scale = 1, flat = true, color = false, evaluate?: NumberEval): IntegralView | { error: string } | null {
+export function integralDisplay(latex: string, progress = 1, scale = 1, flat = true, color = false, evaluate?: NumberEval, which = 0): IntegralView | { error: string } | null {
   if (!hasIntegral(latex)) return null
   const toks = tokenize(latex)
-  const i = toks.findIndex((t) => INTEGRALS.has(t))
+  // 描くのは which 番目の積分（#198。範囲の外なら最初の積分）
+  const { at: i, index, count, label } = integralAt(toks, which)
   if (i < 0) return null
   try {
-    return integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate)
+    return { ...integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate), target: { index, count, label } }
   } catch (e) {
     if (e instanceof LatexError) return { error: e.message }
     throw e
@@ -2871,11 +2961,12 @@ export interface RiemannView {
  * 長方形の高さ f(a + (K + c)Δx)（左端 c = 0・右端 c = 1・中点 c = 1/2）、台形は両端を結ぶ線分、シンプソンは 2 区間ごとの放物線
  * の、0 との間の領域 { (x, h, k) | a ≤ x ≤ b, min(0, F) ≤ h ≤ max(0, F), k = 0 }
  */
-export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number): RiemannView | { error: string } | null {
+export function riemannDisplay(latex: string, method: RiemannMethod, nIn: number, which = 0): RiemannView | { error: string } | null {
   if (!hasIntegral(latex)) return null
   try {
     const toks = tokenize(latex)
-    const i = toks.findIndex((t) => INTEGRALS.has(t))
+    // 近似するのは which 番目の積分（#198。範囲の外なら最初の積分）
+    const i = integralAt(toks, which).at
     if (i < 0) return null
     // \intop・\smallint も \int と同じ（#195）
     if (!SINGLE_INTEGRALS.has(toks[i])) throw new LatexError('近似は、1 変数の定積分 ∫_a^b f dx で描けます')
