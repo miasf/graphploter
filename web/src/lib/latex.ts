@@ -864,7 +864,9 @@ class Converter {
           this.out = saved
         }
         const x = this.arg()
-        this.out += n === null ? ` sqrt(${x})` : `((${x})^(1/(${n})))`
+        // \sqrt[n]{x} は n 乗根 surd(x, n)（#165）: n が奇数で中身が実数なら実数の根（\sqrt[3]{-8} = −2）、
+        // i のある行・ほかの n は主値 x^(1/n)（計算エンジンの functions.rs）。x^{1/3} は今までどおり主値
+        this.out += n === null ? ` sqrt(${x})` : ` surd(${x},${n})`
         return
       }
       case 'left': {

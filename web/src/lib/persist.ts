@@ -25,6 +25,8 @@ export interface SavedItem {
   hidden?: HiddenStyle
   /** 座標を複素数にするか（古い保存データには無い） */
   complexCoords?: boolean
+  /** 複素数として評価するか（#135。古い保存データには無い） */
+  complexEval?: boolean
   /** この式だけの断面の値（古い保存データには無い） */
   slice?: Record<string, number>
   walls?: boolean

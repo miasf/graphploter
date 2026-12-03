@@ -76,6 +76,8 @@ fn collect(e: &Expr, var: &str, out: &mut Vec<(Expr, Kind)>) {
                 Func::Tan | Func::Sec => push(Expr::Call(Func::Cos, vec![arg(0)]), Kind::Singular, out),
                 Func::Cot | Func::Csc => push(Expr::Call(Func::Sin, vec![arg(0)]), Kind::Singular, out),
                 Func::Sqrt | Func::Abs | Func::Sign => push(arg(0), Kind::Jump, out),
+                // n 乗根は中身が 0 の所で傾きが無限大（積分をそこで分ける）
+                Func::Surd | Func::Cbrt => push(arg(0), Kind::Jump, out),
                 Func::Floor | Func::Ceil | Func::Round => push(arg(0), Kind::Integer, out),
                 Func::Mod if args.len() == 2 => push(Expr::Bin(BinOp::Div, Box::new(arg(0)), Box::new(arg(1))), Kind::Integer, out),
                 Func::Min | Func::Max if args.len() <= 6 => {

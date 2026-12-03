@@ -765,6 +765,8 @@ struct Parser<'a> {
     i: usize,
     /// 定義された関数の名前（直後の `(` を呼び出しとして読む）
     names: &'a [String],
+    /// 行に虚数単位 i がある（複素数の式）。n 乗根 `surd(x, n)` を主値の累乗 x^(1/n) として読む（#165）
+    complex: bool,
 }
 
 impl Parser<'_> {
@@ -1288,11 +1290,40 @@ impl Parser<'_> {
                 pos,
             );
         }
-        let call = Expr::Call(f, args);
+        // n 乗根（#165）: cbrt(x) は surd(x, 3)。i のある行（複素数の式）では主値の累乗 x^(1/n)（前と同じ値）
+        let (f, mut args) = if f == crate::functions::Func::Cbrt { (crate::functions::Func::Surd, args) } else { (f, args) };
+        if f == crate::functions::Func::Surd && args.len() == 1 {
+            args.push(Expr::Num(3.0));
+        }
+        let call = if f == crate::functions::Func::Surd && self.complex {
+            let n = args.pop().unwrap();
+            let x = args.pop().unwrap();
+            Expr::Bin(BinOp::Pow, Box::new(x), Box::new(Expr::Bin(BinOp::Div, Box::new(Expr::Num(1.0)), Box::new(n))))
+        } else {
+            Expr::Call(f, args)
+        };
         Ok(match power {
             Some(p) => Expr::Bin(BinOp::Pow, Box::new(call), Box::new(p)),
             None => call,
         })
+    }
+}
+
+/// 字句に虚数単位 i があるか（[`Parser::complex`]）
+fn has_i_token(toks: &[Token]) -> bool {
+    toks.iter().any(|t| t.tok == Tok::Const(Constant::I))
+}
+
+/// 式が虚数単位 i を使っているか（展開の前の記法の中も見る）
+pub fn uses_i(e: &Expr) -> bool {
+    match e {
+        Expr::Const(Constant::I) => true,
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) => false,
+        Expr::Neg(a) => uses_i(a),
+        Expr::Bin(_, a, b) => uses_i(a) || uses_i(b),
+        Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v) | Expr::Apply { args: v, .. } | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().any(uses_i),
+        Expr::Index { index, .. } => uses_i(index),
+        Expr::Binder { args, body, .. } => args.iter().any(uses_i) || uses_i(body),
     }
 }
 
@@ -1304,7 +1335,7 @@ pub fn parse(src: &str) -> Result<Expr, ParseError> {
 /// 定義された関数の名前 `names` を知った上で、文字列を構文木に変換する（`f(x)` を呼び出しとして読む）
 pub fn parse_with(src: &str, names: &[String]) -> Result<Expr, ParseError> {
     let toks = tokenize(src)?;
-    let mut p = Parser { toks, i: 0, names };
+    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -1329,7 +1360,7 @@ pub fn parse_system(src: &str) -> Result<Vec<Chain>, ParseError> {
 /// 定義された関数の名前 `names` を知った上で、連立の式を解析する（[`parse_system`]）
 pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, ParseError> {
     let toks = tokenize(src)?;
-    let mut p = Parser { toks, i: 0, names };
+    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -1814,7 +1845,7 @@ fn set_of_expr(e: Expr, pos: usize) -> Result<SetE, ParseError> {
 /// 論理式を読む（計画 M11）。`names` は定義された関数の名前
 pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError> {
     let toks = tokenize(src)?;
-    let mut p = Parser { toks, i: 0, names };
+    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }

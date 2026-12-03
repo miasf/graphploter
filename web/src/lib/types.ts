@@ -316,6 +316,8 @@ export interface PlotItem extends PlotStyle {
   hidden?: HiddenStyle
   /** 座標を複素数にする（x, y, z を x + i w, y + i w₂, z + i w₃ に置き換える。6 次元以上） */
   complexCoords?: boolean
+  /** ⚙「複素数として評価」（#135）: 式に +0i を足して計算する（√−1・ln(−1) を複素平面の点に。complexEval.ts） */
+  complexEval?: boolean
   /** この式だけの断面の値（座標の名前 → 値）。無い座標は次元の設定の断面の値を使う */
   slice?: Record<string, number>
   /** 陽関数の値が飛ぶ所（floor の段差など）に縦の壁を描くか（古い保存データには無い） */

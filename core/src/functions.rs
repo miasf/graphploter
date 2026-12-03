@@ -31,6 +31,11 @@ pub enum Func {
     Ln,
     Log10,
     Sqrt,
+    /// n 乗根 `surd(x, n)`（LaTeX の `\sqrt[n]{x}`。#165）。n が奇数の整数で x が実数なら実数の根（surd(−8, 3) = −2）、
+    /// それ以外は主値 x^(1/n)（[`surd`]）。i を書いた行では、解析の段で主値の累乗 x^(1/n) に置き換える（parser.rs）
+    Surd,
+    /// 実数の立方根 `cbrt(x)`。解析の段で `surd(x, 3)` に置き換えるので、構文木には残らない
+    Cbrt,
     Abs,
     Sinc,
     // 整数・丸め
@@ -176,6 +181,8 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::Ln, &["ln"], &[1]),
     (Func::Log10, &["log"], &[1]),
     (Func::Sqrt, &["sqrt"], &[1]),
+    (Func::Surd, &["surd"], &[2]),
+    (Func::Cbrt, &["cbrt"], &[1]),
     (Func::Abs, &["abs"], &[1]),
     (Func::Sinc, &["sinc"], &[1]),
     (Func::Floor, &["floor"], &[1]),
@@ -330,6 +337,8 @@ impl Func {
             (Func::Ln, 1) => x[0].ln(),
             (Func::Log10, 1) => x[0].log10(),
             (Func::Sqrt, 1) => x[0].sqrt(),
+            (Func::Surd, 2) => surd(x[0], x[1]),
+            (Func::Cbrt, 1) => surd(x[0], r(3.0)),
             (Func::Abs, 1) => r(x[0].norm()),
             (Func::Sinc, 1) => {
                 if x[0].norm() < 1e-8 {
@@ -478,6 +487,32 @@ impl Func {
             _ => nan,
         }
     }
+}
+
+/// 実数の n 乗根（n が 0 でない奇数の整数のとき。負の数の根も実数: $\sqrt[3]{-8} = -2$）。n がそれ以外なら None
+pub fn real_surd(x: f64, n: f64) -> Option<f64> {
+    if !(n.is_finite() && n.fract() == 0.0 && n.abs() <= 9007199254740992.0 && n.rem_euclid(2.0) == 1.0) {
+        return None;
+    }
+    let a = x.abs();
+    let r = match n.abs() {
+        1.0 => a,
+        3.0 => a.cbrt(),
+        k => a.powf(1.0 / k),
+    };
+    let r = if n < 0.0 { 1.0 / r } else { r };
+    Some(if x < 0.0 { -r } else { r })
+}
+
+/// n 乗根 [`Func::Surd`]: n が奇数の整数で x が実数なら実数の根（[`real_surd`]）、それ以外は主値 x^(1/n)
+/// （`\sqrt[n]{x}` を累乗に直していた前と同じ値）
+pub fn surd(x: C, n: C) -> C {
+    if x.im == 0.0 && n.im == 0.0 {
+        if let Some(v) = real_surd(x.re, n.re) {
+            return C::new(v, 0.0);
+        }
+    }
+    crate::eval::pow_c(x, crate::eval::div(C::new(1.0, 0.0), n))
 }
 
 /// 実数の $a \bmod b$（$b$ と同じ符号）。f64 の剰余は丸めが無いので、$a / b$ を作る式より正確（$a$ が大きくても下の桁が消えない）

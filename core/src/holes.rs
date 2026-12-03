@@ -78,6 +78,7 @@ fn add_factors(expr: &Expr, out: &mut Vec<Expr>) {
         }
         Expr::Neg(a) | Expr::Bin(BinOp::Pow, a, _) => add_factors(a, out),
         Expr::Call(Func::Abs | Func::Sqrt, args) => add_factors(&args[0], out),
+        Expr::Call(Func::Surd, args) if args.len() == 2 => add_factors(&args[0], out),
         Expr::Num(_) | Expr::Const(_) => {}
         _ if !out.contains(expr) => out.push(expr.clone()),
         _ => {}

@@ -33,6 +33,11 @@ fn as_num(e: &Expr) -> Option<f64> {
     }
 }
 
+/// 1 以上の奇数の整数の数なら、その値（実数の n 乗根の n）
+fn odd_index(e: &Expr) -> Option<f64> {
+    as_num(e).filter(|&n| n >= 1.0 && crate::functions::real_surd(1.0, n).is_some())
+}
+
 /// `e` の x での不定積分。扱えなければ None
 pub fn antiderivative(e: &Expr, var: &str) -> Option<Expr> {
     let x = Expr::Var(var.to_string());
@@ -66,6 +71,12 @@ pub fn antiderivative(e: &Expr, var: &str) -> Option<Expr> {
         Expr::Bin(BinOp::Pow, c, u) if !c.uses_var(var) => {
             let a = linear_slope(u, var)?;
             Some(div(e.clone(), mul(a, c1(Func::Ln, (**c).clone()))))
+        }
+        // 実数の n 乗根（n は 1 以上の奇数。#165）: ∫ surd(u, n) = n/(n+1) · u · surd(u, n) / a
+        Expr::Call(Func::Surd, args) if args.len() == 2 && odd_index(&args[1]).is_some() => {
+            let n = odd_index(&args[1])?;
+            let a = linear_slope(&args[0], var)?;
+            Some(div(mul(num(n / (n + 1.0)), mul(args[0].clone(), e.clone())), a))
         }
         Expr::Call(f, args) if args.len() == 1 => {
             let u = args[0].clone();
@@ -101,6 +112,8 @@ pub(crate) fn regular_antiderivative(e: &Expr, var: &str) -> Option<Expr> {
                     || (matches!(&**a, Expr::Const(crate::parser::Constant::E)) && regular(b, var))
             }
             Expr::Call(Func::Sin | Func::Cos | Func::Exp | Func::Sinh | Func::Cosh, args) => args.iter().all(|a| regular(a, var)),
+            // 奇数乗根はどこでも定義されて連続
+            Expr::Call(Func::Surd, args) if args.len() == 2 && odd_index(&args[1]).is_some() => regular(&args[0], var),
             _ => false,
         }
     }
@@ -137,7 +150,7 @@ mod tests {
     fn table() {
         for src in [
             "3", "x", "x^2 + 2x + 1", "x^5 / 4 - 3 x^(-2)", "1/x", "2/(3x + 1)", "x^(-1)", "(2x - 1)^3", "sqrt(x)", "sqrt(2x + 1)",
-            "sin(x)", "cos(2x + 1)", "tan(x/3)", "exp(3x)", "e^(2x)", "2^x", "sinh(x) + cosh(2x)", "y x^2", "sin(x) y + 1",
+            "sin(x)", "cos(2x + 1)", "surd(x, 3)", "cbrt(2x - 5)", "surd(1 - x, 5)", "tan(x/3)", "exp(3x)", "e^(2x)", "2^x", "sinh(x) + cosh(2x)", "y x^2", "sin(x) y + 1",
             "-(x^2)", "(x^3 + 1)/2",
         ] {
             check(src);

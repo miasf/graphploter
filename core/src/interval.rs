@@ -278,6 +278,11 @@ pub(crate) fn sqrt(a: Interval) -> Iv {
     increasing(Interval::new(a.lo.max(0.0), a.hi), f64::sqrt)
 }
 
+/// 実数の n 乗根（n は 1 以上の奇数の整数。どこでも定義されて単調に増える。#165）
+pub(crate) fn surd(a: Interval, n: f64) -> Iv {
+    increasing(a, |x| crate::functions::real_surd(x, n).unwrap_or(f64::NAN))
+}
+
 /// 定義域 [−1, 1]（はみ出せば分からない）
 pub(crate) fn asin(a: Interval) -> Iv {
     if a.lo < -1.0 || a.hi > 1.0 {

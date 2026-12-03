@@ -512,6 +512,14 @@ fn call_latex(f: Func, args: &[Term], power: Option<&Term>, style: &Style) -> St
         Some(k) => format!("{name}^{{{}}}", to_latex(k, style)),
         None => name,
     };
+    // 実数の n 乗根 surd(x, n)（#165）は根号で書く（入力の \sqrt[n]{x} と同じ意味）
+    if let (Func::Surd, [x, n]) = (f, args) {
+        let root = format!("\\sqrt[{}]{{{}}}", to_latex(n, style), to_latex(x, style));
+        return match power {
+            Some(k) => format!("\\left({root}\\right)^{{{}}}", to_latex(k, style)),
+            None => root,
+        };
+    }
     if f == Func::Abs && args.len() == 1 && power.is_none() {
         return format!("\\left|{}\\right|", to_latex(&args[0], style));
     }
@@ -536,6 +544,11 @@ fn call_latex(f: Func, args: &[Term], power: Option<&Term>, style: &Style) -> St
     format!("{name}\\left({}\\right)", inner.join(","))
 }
 
+/// 変数の無い、正の実数と分かる定数か（数値の球で確かめる）
+fn positive_constant(b: &Term) -> bool {
+    super::ball::value(b, 64).is_ok_and(|v| v.is_real() && !v.contains_zero() && v.to_f64().0 > 0.0)
+}
+
 fn power(b: &Term, e: &Term, style: &Style) -> String {
     if let Some(q) = e.as_rat() {
         // 負の整数乗は分数に
@@ -547,6 +560,11 @@ fn power(b: &Term, e: &Term, style: &Style) -> String {
         // 1/n 乗は根号に
         if *q.numerator() == Int::ONE {
             let n = q.denominator();
+            // 奇数乗の根号 \sqrt[3]{x} は、入力では実数の根（#165）。この項は主値 x^{1/3} なので、底が正と分からなければ累乗で書く
+            //（正の定数なら主値 = 実数の根なので根号のまま。カルダノの公式の ∛((9 − √69)/18) など）
+            if n.clone() % Nat::from(2u8) == Nat::ONE && *n != Nat::ONE && !super::term::is_positive_number(b) && !positive_constant(b) {
+                return format!("{}^{{\\frac{{1}}{{{n}}}}}", power_base(b, style));
+            }
             let inner = to_latex(b, style);
             return if *n == Nat::from(2u8) { format!("\\sqrt{{{inner}}}") } else { format!("\\sqrt[{n}]{{{inner}}}") };
         }
