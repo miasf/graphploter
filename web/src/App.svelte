@@ -52,6 +52,7 @@
     FieldOptions,
   FtleOptions,
 } from './lib/types'
+  import { validRange } from './lib/valueColor'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
@@ -728,6 +729,7 @@
       complexMode: it.complexMode,
       // 断面のままでも、霧の濃さ・陰影などを変えていれば残す
       hidden: it.hidden && JSON.stringify(it.hidden) !== JSON.stringify(DEFAULT_HIDDEN) ? it.hidden : undefined,
+      paintRange: validRange(it.paintRange),
       complexCoords: it.complexCoords || undefined,
       complexEval: it.complexEval || undefined,
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
@@ -833,6 +835,7 @@
         bands: savedBands(si.bands),
         heightColor: savedHeightColor(si.heightColor),
         lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
+        paintRange: validRange(si.paintRange),
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
@@ -1685,8 +1688,9 @@
       homeFor(),
       tallFor(item),
     )
-    // 2D の切り口の位置（SL2。0 なら付けない: 今までと同じ依頼）
-    const flatPos = flatRequest().pos
+    // 2D の切り口の位置（SL2。0 なら付けない: 今までと同じ依頼）。3 変数の関数の値の塗りは投影でも断面の値なので（SL3。2.4）、
+    // 2D ではいつも今の位置を送る（計算エンジンは、投影では値の塗りだけがこの位置を読む）
+    const flatPos = flat ? currentFlatPos() : 0
     if (flatPos !== 0) req.flatPos = flatPos
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
@@ -1707,6 +1711,7 @@
       item.sequenceTable = undefined
       item.limit = undefined
       item.value = undefined
+      item.valuePaint = undefined
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
       item.info = undefined
@@ -1841,6 +1846,12 @@
         const range = d.channel === 1 ? d.range2 : d.range
         item.ftleRange = { lo: range[0], hi: range[1], backward: d.channel === 1 }
       } else item.ftleRange = undefined
+    }
+    // 値の塗り（文書 10 の SL3）: 計算エンジンが設定の箱の全体で決めた色の範囲（式の下の色の帯と ⚙ の欄）
+    if (!res.mesh.transformOnly) {
+      const vr = res.mesh.valuePaint ? res.mesh.valueRange : undefined
+      const next: [number, number] | undefined = vr ? [vr[0], vr[1]] : undefined
+      if (next?.[0] !== item.valuePaint?.[0] || next?.[1] !== item.valuePaint?.[1]) item.valuePaint = next
     }
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     // 持ち上げ（IV3）: z = f の行と、持ち上げられる積分の図の行（届いた図形の種類で決める。2D 表示では Viewer が 1 にする）
@@ -2914,6 +2925,12 @@
 
   function setColor(item: PlotItem, color: string) {
     item.color = color
+    viewer?.setStyle(item.id, item)
+  }
+
+  /** 値の塗りの色の範囲を手で決める（undefined なら自動に戻す）。計算し直さずに描き方だけ変える（文書 10 の 2.6） */
+  function setPaintRange(item: PlotItem, range: [number, number] | undefined) {
+    item.paintRange = validRange(range)
     viewer?.setStyle(item.id, item)
   }
 
@@ -3999,7 +4016,7 @@
       if (ks.length > 0 && !groupHasVisible(Number(key))) playing[Number(key)] = []
     }
     playingSlices = playingSlices.filter(isFixedCoord)
-    if (playingFlat && !(flat && flatSlice)) stopFlatPlay()
+    if (playingFlat && !(flat && (flatSlice || paintShown))) stopFlatPlay()
     if (!anyRotPlaying() && playingParams.length === 0 && playingSlices.length === 0 && !playingFlat) {
       animating = false
       refine() // 止まったら、細かく計算し直す
@@ -4391,6 +4408,9 @@
   // 速い道: 位置が変わるたびに Viewer の uPos を変える（画素ごとに描いている式は、それだけで新しい位置の絵）。
   // 計算担当に頼むのは、縦の座標を使う（usesVertical）式のうち、画素ごとに描けていない式だけ。止まったら全部を頼み直す（裏のメッシュ・説明）
 
+  /** 2D で値の塗り（3 変数の関数など。SL3）を出している式があるか。あれば投影でも位置のスライダーを出す（2.4） */
+  const paintShown = $derived(flat && items.some((it) => it.visible && it.valuePaint !== undefined))
+
   /** 断面の ▶（往復）を再生中か・進む向き・速さ（速さは保存しない） */
   let playingFlat = $state(false)
   let flatDir: 1 | -1 = 1
@@ -4430,7 +4450,13 @@
         space.flatPos = pos
       }
     }
-    if (!flat || !flatSlice) return
+    if (!flat) return
+    // 投影: 位置で変わるのは値の塗り（3 変数の関数など。SL3）だけ。画素ごとの層の uPos は 0 のまま
+    if (!flatSlice) {
+      flatPosChanges++
+      for (const it of items) if (it.valuePaint && usesVertical.has(it.id)) schedule(it, 0)
+      return
+    }
     flatPosChanges++
     viewer?.setFlatPos(c)
     const coarse = isCoarse()
@@ -4713,6 +4739,7 @@
             onColor={(c) => setColor(item, c)}
             onGrid={(g) => setGrid(item, g)}
             onOpacity={(o) => setOpacity(item, o)}
+            onPaintRange={(r) => setPaintRange(item, r)}
             onComplexMode={(m) => setComplexMode(item, m)}
             onHidden={(patch) => setHidden(item, patch)}
             onComplexCoords={(on) => setComplexCoords(item, on)}
@@ -5396,7 +5423,7 @@
       plane={planeOf(space)}
       pos={flatLive ?? positionOf(space)}
       range={planeRange(domain, planeOf(space))}
-      slice={flatSlice}
+      slice={flatSlice || paintShown}
       playing={playingFlat}
       speed={flatSpeed}
       onPlane={setFlatPlane}

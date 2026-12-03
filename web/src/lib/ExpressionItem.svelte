@@ -23,6 +23,7 @@
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { formatNumber, valueText } from './valueText'
   import { SIGNED_STOPS } from './surfaceMaterial'
+  import { valueGradient } from './valueColor'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
 
   interface Props {
@@ -69,6 +70,8 @@
     onColor: (color: string) => void
     onGrid: (grid: GridStyle) => void
     onOpacity: (opacity: number) => void
+    /** 値の塗りの色の範囲を手で決める（undefined なら計算エンジンの範囲に戻す。文書 10 の 2.6） */
+    onPaintRange?: (range: [number, number] | undefined) => void
     onComplexMode: (mode: ComplexMode) => void
     /** 表示していない座標の見せ方を変えたとき（変えた所だけ） */
     onHidden: (patch: Partial<HiddenStyle>) => void
@@ -242,6 +245,7 @@
     onColor,
     onGrid,
     onOpacity,
+    onPaintRange,
     onComplexMode,
     onHidden,
     onComplexCoords,
@@ -601,7 +605,14 @@
           .map(coordName)
           .filter((n) => item.usedParams.includes(n)),
   )
-  const hidden = $derived(item.hidden ?? DEFAULT_HIDDEN)
+  /** 3 変数の関数 f(x, y, z)（= の無い式。文書 10 の D4）。3D は伝達関数、2D は断面の値の塗り */
+  const scalarField = $derived(/^3 変数の関数/.test(item.kind ?? ''))
+  /** 見せ方。3 変数の関数は、いつも伝達関数（見せ方を選ぶ欄は出さない） */
+  const hidden = $derived<HiddenStyle>(scalarField ? { ...(item.hidden ?? DEFAULT_HIDDEN), mode: 'volume' } : (item.hidden ?? DEFAULT_HIDDEN))
+  /** 2D で、断面の上の値の塗りを描いている（3 変数の関数・見せ方 2・3・5。枚数・伝達関数の設定は使わない） */
+  const painted2d = $derived(flatView && item.valuePaint !== undefined)
+  /** 値の塗りの色の範囲（手で書いた範囲か、計算エンジンが設定の箱の全体で決めた範囲） */
+  const paintRange = $derived(item.valuePaint ? (item.paintRange ?? item.valuePaint) : undefined)
   const HIDDEN_MODES: { mode: HiddenStyle['mode']; label: string }[] = [
     { mode: 'slice', label: '断面（スライダーの値 1 つ）' },
     { mode: 'layers', label: '等値面を何枚も' },
@@ -820,6 +831,8 @@
   )
   /** 色の帯の目盛り（有効数字 3 桁） */
   const scaleLabel = (v: number) => (v === 0 ? '0' : Number(v.toPrecision(3)).toString().replace('-', '−'))
+  /** 色の範囲の欄の数（4 桁） */
+  const rangeText = (v: number) => (Math.abs(v) < 1e-12 ? '0' : String(Number(v.toPrecision(4))))
   const formatValue = (v: number) => (Math.abs(v) < 1e-12 ? '0' : Number(v.toPrecision(6)).toString().replace('-', '−'))
   /** 極限のパネルの数（値の表示と同じ書式。V1） */
   const limitNumber = (v: number) => Number.isFinite(v) ? formatNumber(v) : v < 0 ? '−∞' : '+∞'
@@ -1121,6 +1134,18 @@
             <span class="kind-formula">{k.formula}</span>
           </div>
         {/each}
+      </div>
+    {/if}
+    {#if paintRange && item.visible && !complexVolume}
+      {@const r = paintRange}
+      <!-- 値の塗りの色の帯（文書 10 の SL3）: 色と値の対応。両端は色の範囲（範囲の外の値は端の色） -->
+      <div class="color-scale" aria-label="値の色: {scaleLabel(r[0])} 〜 {scaleLabel(r[1])}">
+        <div class="color-bar" style:background={valueGradient(hidden.colormap, item.color)}></div>
+        <div class="color-labels">
+          <span>{scaleLabel(r[0])}</span>
+          <span>{scaleLabel((r[0] + r[1]) / 2)}</span>
+          <span>{scaleLabel(r[1])}</span>
+        </div>
       </div>
     {/if}
     <!-- 積分を描く: 被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形） -->
@@ -2093,7 +2118,8 @@
               </p>
             {/if}
           {/if}
-          {#if hiddenCoords.length > 0 || canField || hidden.mode === 'field' || isRegion || hidden.mode === 'fog'}
+          {#if hiddenCoords.length > 0 || canField || hidden.mode === 'field' || isRegion || hidden.mode === 'fog' || scalarField}
+            {#if !scalarField}
             <div class="complex-mode">
               <span class="label">{hiddenCoords.length > 0 ? `${hiddenCoords.map(prettyName).join('・')} の見せ方` : '描き方'}</span>
               <select value={hidden.mode} onchange={(e) => onHidden({ mode: e.currentTarget.value as HiddenStyle['mode'] })}>
@@ -2102,7 +2128,8 @@
                 {/each}
               </select>
             </div>
-            {#if hidden.mode === 'slice' || hidden.mode === 'field' || hidden.mode === 'fog'}
+            {/if}
+            {#if !scalarField && hidden.mode === 'slice' || hidden.mode === 'field' || hidden.mode === 'fog'}
               {#each hiddenCoords.filter((n) => !(item.slice && n in item.slice)) as name (name)}
                 <button
                   class="link"
@@ -2135,7 +2162,7 @@
               </p>
             {/if}
             {#if hidden.mode !== 'slice' && hidden.mode !== 'fog'}
-              {#if hidden.mode === 'layers' || hidden.mode === 'planes' || (isVolume && ((hidden.opacity === 'bands' && !complexVolume) || hidden.opacity === 'zero'))}
+              {#if !painted2d && (hidden.mode === 'layers' || hidden.mode === 'planes' || (isVolume && ((hidden.opacity === 'bands' && !complexVolume) || hidden.opacity === 'zero')))}
                 <div class="sliders">
                   <span class="label">{hidden.mode === 'layers' ? '枚数' : hidden.mode === 'planes' ? '各軸の枚数' : hidden.opacity === 'zero' ? '面の幅' : '濃い所の数'}</span>
                   <input
@@ -2160,13 +2187,25 @@
                 </select>
               </div>
               {/if}
-              {#if hidden.mode === 'planes' || hidden.mode === 'layers'}
+              {#if paintRange && onPaintRange}
+                {@const r = paintRange}
+                <div class="paint-range" role="group" aria-label="色の範囲">
+                  <span class="label">色の範囲</span>
+                  <EditableValue chars={7} value={r[0]} label="色の範囲の最小" format={rangeText} onChange={(v) => v < r[1] && onPaintRange([v, r[1]])} />
+                  <span>〜</span>
+                  <EditableValue chars={7} value={r[1]} label="色の範囲の最大" format={rangeText} onChange={(v) => v > r[0] && onPaintRange([r[0], v])} />
+                  {#if item.paintRange}
+                    <button class="link" onclick={() => onPaintRange(undefined)}>自動に戻す</button>
+                  {/if}
+                </div>
+              {/if}
+              {#if !painted2d && (hidden.mode === 'planes' || hidden.mode === 'layers')}
                 <label class="check">
                   <input type="checkbox" checked={hidden.log ?? false} onchange={(e) => onHidden({ log: e.currentTarget.checked })} />
                   対数の目盛り（値の差が何桁もあるとき、小さな値の違いも色で見分けられる）
                 </label>
               {/if}
-              {#if isVolume}
+              {#if isVolume && !painted2d}
                 <div class="complex-mode">
                   <span class="label">重ね方</span>
                   <select value={hidden.blend ?? 'over'} onchange={(e) => onHidden({ blend: e.currentTarget.value as HiddenStyle['blend'] })}>
@@ -2204,7 +2243,13 @@
                 </div>
               {/if}
               <p class="hint">
-                {#if hidden.mode === 'layers'}
+                {#if painted2d}
+                  {scalarField ? '断面' : `断面（${hiddenCoords.length > 0 ? hiddenCoords.map(prettyName).join('・') + ' の値' : 'F の値'}）`}の上の値で塗っています。断面の位置は画面の右上のスライダー（投影でも出ます）。
+                  色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %（断面を動かしても変わりません）。細い線は等値線です。
+                {:else if scalarField && !complexVolume}
+                  f(x, y, z) の値に色と不透明度を割り当て、表示範囲の箱の中を光線で重ね塗りしています。
+                  色の範囲は、設定の箱の全体（32³ の格子）の値の 1 %〜99 %。2D にすると、断面の上の値で塗ります。
+                {:else if hidden.mode === 'layers'}
                   範囲を等分した値ごとの図形を重ね、値で色を付けています（{hiddenCoords.length >= 2 ? '色は 1 つ目の座標の値。' : ''}範囲は式の下の欄）。
                 {:else if hidden.mode === 'stack'}
                   範囲で動かしたときに図形が通る領域を、立体で描いています（範囲は式の下の欄。何等分して調べるかは右上の ⚙ の「範囲で重ねる枚数」）。
@@ -3249,6 +3294,17 @@
     margin-top: 6px;
     font-size: 12px;
     color: var(--muted);
+  }
+  .paint-range {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    margin-top: 6px;
+    font-size: 13px;
+  }
+  .paint-range .label {
+    margin-right: 4px;
   }
   .param-range {
     display: grid;

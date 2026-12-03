@@ -118,6 +118,9 @@ pub struct MeshResult {
     geodesic_vars: String,
     /// 表示していない座標の値で色を付けるなら、その値の範囲（[`hidden_style`]）。値は頂点ごとの complex の 1 つ目
     value_range: Option<(f64, f64)>,
+    /// 値の塗り（文書 10 の SL3）: 3 変数の関数・2D の断面の値の塗り（`w = f` の値・陰関数の F の値・3 重積分の図）。
+    /// 色の範囲は設定の箱の全体で決めた `value_range`（断面の位置・画面の範囲によらない）。2D の格子用の座標の 3 つ目も値（等値線）
+    value_paint: bool,
     /// 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる順）での値と n（[`hidden_style`]）。
     /// value_range が無ければ、不等式の領域の霧（値は G = max G_i。G ≤ 0 が中身）
     volume: Option<(Vec<f32>, usize)>,
@@ -222,6 +225,7 @@ impl MeshResult {
             extra_target: Vec::new(),
             coord: None,
             value_range: None,
+            value_paint: false,
             volume: None,
             defs: Default::default(),
             gpu2d: None,
@@ -319,6 +323,11 @@ impl MeshResult {
     /// 表示していない座標の値で色を付けるなら [最小, 最大]（値は complex_values の 1 つ目）。付けないなら空
     pub fn value_range(&self) -> Vec<f64> {
         self.value_range.map_or(Vec::new(), |(a, b)| vec![a, b])
+    }
+    /// 値の塗り（3 変数の関数・2D の断面の値の塗り。文書 10 の SL3）か。真なら value_range は設定の箱の全体で決めた色の範囲
+    #[wasm_bindgen(getter)]
+    pub fn value_paint(&self) -> bool {
+        self.value_paint
     }
     /// 伝達関数の格子の 1 辺の点の数（伝達関数でなければ 0）
     pub fn volume_n(&self) -> u32 {
@@ -746,6 +755,7 @@ pub fn coord_grid(
         extra_target: Vec::new(),
         coord: None,
         value_range: None,
+        value_paint: false,
         volume: None,
         defs: Default::default(),
         gpu2d: None,
@@ -1342,9 +1352,16 @@ pub fn plot(
         view: space.view(perspective),
         region_fog: !flat && hidden.first().is_some_and(|&m| m == 6.0),
         tall,
+        paint_pos: if flat { flat_pos } else { 0.0 },
+        home: match home {
+            Some(h) => mesh::Domain { lo: [h[0], h[2], h[4]], hi: [h[1], h[3], h[5]] },
+            None => dom,
+        },
     };
-    // 表示していない座標の見せ方（2D 表示では、今までどおり断面）
-    let hidden_on = !flat && hidden.first().is_some_and(|&m| m >= 1.0);
+    // 表示していない座標の見せ方（2D 表示では今までどおり断面。ただし値の見せ方（断面の塗り分け・伝達関数・F の値）は、
+    // 2D では断面の値の塗り。文書 10 の SL3）。3 変数の関数は見せ方によらず自分の描き方
+    let hidden_on = hidden.first().is_some_and(|&m| m >= 1.0 && (!flat || m == 2.0 || m == 3.0 || m == 5.0))
+        && !matches!(plot, equation::Plot::Scalar { .. });
     if coord.is_some() && hidden_on && hidden.first().is_some_and(|&m| m == 3.0 || m == 5.0 || m == 6.0) {
         return Err(err("座標系を使う式では、伝達関数・霧の見せ方は使えません"));
     }
@@ -1457,7 +1474,12 @@ pub fn plot(
     // 2D の切り口で、射影してから線にした媒介変数表示の曲面
     let curve = built.curve || (ctx.flat_slice && built.shape.is_some());
     // 2D の切り口で、形が切り口の位置によるか（点を作ってから切る曲面・縦の座標を使う式）
-    let uses_vertical = ctx.flat_slice && (built.uses_vertical || (built.shape.is_some() && !built.curve));
+    // 値の塗り（3 変数の関数など）は投影でも断面の位置で塗る（文書 10 の 2.4）
+    let uses_vertical = (ctx.flat_slice && (built.uses_vertical || (built.shape.is_some() && !built.curve))) || (flat && built.value_paint);
+    if flat && built.value_paint {
+        // 見せ方で作った 2D の値の塗りは build_2d を通らないので、ここで立てる（画面は位置を変えたら頼み直す）
+        LAST_USES_VERTICAL.with(|c| c.set(true));
+    }
     // 表示範囲の箱の中だけを残す図形（ker・Im の直線・平面。計画 M7）。回転が変わったら作り直すので、射影する前の形は返さない
     let trimmed = expand::trim_requested();
     if trimmed && coord.is_none() {
@@ -1645,6 +1667,7 @@ pub fn plot(
         geodesic,
         geodesic_vars,
         value_range: built.value_range,
+        value_paint: built.value_paint,
         volume: built.volume,
         // 座標系を使う式では、切り口のふたの元と立体の印を返さない（座標の値の空間の平らなふたは、移した後の切り口に合わない）
         solid: built.shape.as_ref().is_some_and(|s| s.solid) && !flat && coord.is_none(),
@@ -2992,6 +3015,12 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
         2 | 3 => {
             let (f, k) = equation::hidden_field(source, params, space)?;
             let name = equation::coord_name(k);
+            // 2D: 断面（縦の座標 = 位置 c）の上の値の塗り（文書 10 の SL3）。色の範囲は式の範囲の欄（3D と同じ色）。欄が 1 点なら設定の箱の全体から
+            if ctx.flat {
+                let (a, b) = range_of(k);
+                let range = if a < b { (a, b) } else { scalar_range(&f, ctx.home) };
+                return Ok(value_paint(&f, ctx, range, format!("{name} の値の断面の塗り")));
+            }
             if mode == 2 {
                 // 平面は平らなので、陽関数の細かさの半分で足りる（色は頂点の間でなめらかに補間される）。
                 // 陽関数の細かさ（既定 150）のままだと、各軸 3 枚で三角形が 40 万個を超えて重かった
@@ -3023,9 +3052,11 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
                     });
                 }
                 let vals = grid_values(&f, dom, n);
+                // 色の範囲は式の範囲の欄。欄が 1 点（範囲を書いていない）なら、設定の箱の全体の値の 1 %〜99 %（2.6）
+                let (a, b) = range_of(k);
                 Ok(Built {
                     kind: format!("{name} の値の伝達関数（{n}³）"),
-                    value_range: Some(range_of(k)),
+                    value_range: Some(if a < b { (a, b) } else { scalar_range(&f, ctx.home) }),
                     volume: Some((vals, n)),
                     ..Default::default()
                 })
@@ -3035,11 +3066,21 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
         // 色の範囲は |F| の 9 割の点が入る値 q での [−q, q]（F の大きさは式によって桁が違うので、表示範囲の中の分布から決める。
         // 最大にすると、遠くの大きな値に引っぱられて 0 の近くが 1 色になる）
         5 => {
-            // 表示していない座標は断面の値（次元の設定の「範囲で重ねる」より優先。重ねた立体の G ではなく F を見たいので）
+            // 表示していない座標は断面の値（次元の設定の「範囲で重ねる」より優先。重ねた立体の G ではなく F を見たいので）。
+            // 2D は切り口にせず 3 次元の F のまま作り、断面の位置で値を計算する（下）
+            let mut own = own;
+            own.flat_slice = false;
+            own.flat_pos = 0.0;
             let compiled = equation::compile_with(source, params, &own)?;
             let equation::Plot::Implicit { prog, .. } = &compiled else {
                 return Err("F の値の伝達関数は、陰関数 F(x, y, z) = 0 のときだけ使えます".into());
             };
+            // 2D: 断面の上の F の値の塗り（文書 10 の SL3。3 重積分の図も。領域の外は F が定義されないので塗らない）。
+            // 色の範囲は 3D と同じ決め方（|F| の 9 割の値 q で [−q, q]）を、設定の箱の全体の粗い格子で
+            if ctx.flat {
+                let q = abs_quantile(prog, ctx.home);
+                return Ok(value_paint(prog, ctx, (-q, q), "陰関数の F の値の断面の塗り".into()));
+            }
             let n = ctx.implicit_resolution.clamp(24, 128);
             // 値が複素数の陰関数: 実部・虚部の組で返し、色を偏角、不透明度を |F| で決める（|F| の範囲は [0, q]）
             if system::is_complex_valued(prog, dom) {
@@ -3131,6 +3172,89 @@ fn region_distance(g: &[f32], dom: mesh::Domain, n: usize) -> Vec<f32> {
 /// 表示範囲の格子（1 辺 `n` 点。x が最も速く変わる）での `f` の値（実部）
 fn grid_values(f: &eval::Program, dom: mesh::Domain, n: usize) -> Vec<f32> {
     grid_complex(f, dom, n).into_iter().map(|v| eval::as_real(v) as f32).collect()
+}
+
+/// 値の塗りの色の範囲を決める格子の 1 辺の点の数（文書 10 の 2.6）
+const VALUE_RANGE_N: usize = 32;
+
+/// 値の塗りの色の範囲（文書 10 の 2.6・D3）: 箱 `home`（設定の箱）の 32³ の格子の、定義される値の 1 %・99 % の所。
+/// 断面の位置・画面の範囲によらない。全部同じ値なら ±1 広げる。定義される所が無ければ [0, 1]
+fn scalar_range(f: &eval::Program, home: mesh::Domain) -> (f64, f64) {
+    let key = range_key("range", f, home);
+    if let Some(r) = range_cached(&key) {
+        return r;
+    }
+    let r = scalar_range_uncached(f, home);
+    range_store(key, r);
+    r
+}
+
+thread_local! {
+    /// 値の塗りの色の範囲の覚え（文書 10 の SL3）。範囲は c によらないので、断面を動かすたびに 32³ を計算し直さない。
+    /// 鍵は式（コンパイル済みの命令列。パラメータの値を含む）と設定の箱。新しい順に 8 個まで
+    static VALUE_RANGES: std::cell::RefCell<Vec<(String, (f64, f64))>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+fn range_key(what: &str, f: &eval::Program, home: mesh::Domain) -> String {
+    format!("{what}|{:?}|{:?}|{f:?}", home.lo, home.hi)
+}
+
+fn range_cached(key: &str) -> Option<(f64, f64)> {
+    VALUE_RANGES.with(|c| c.borrow().iter().find(|(k, _)| k == key).map(|&(_, r)| r))
+}
+
+fn range_store(key: String, r: (f64, f64)) {
+    VALUE_RANGES.with(|c| {
+        let mut c = c.borrow_mut();
+        c.retain(|(k, _)| *k != key);
+        c.insert(0, (key, r));
+        c.truncate(8);
+    });
+}
+
+fn scalar_range_uncached(f: &eval::Program, home: mesh::Domain) -> (f64, f64) {
+    let mut v: Vec<f64> = grid_complex(f, home, VALUE_RANGE_N).into_iter().map(eval::as_real).filter(|v| v.is_finite()).collect();
+    if v.is_empty() {
+        return (0.0, 1.0);
+    }
+    v.sort_by(f64::total_cmp);
+    let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize];
+    let (lo, hi) = (at(0.01), at(0.99));
+    if lo < hi { (lo, hi) } else { (lo - 1.0, hi + 1.0) }
+}
+
+/// 陰関数の F の値の色の範囲の q（[−q, q]）: 箱 `home` の 32³ の格子の |F| の 9 割の点が入る値（見せ方 5 の 3D と同じ決め方）。無ければ 1
+fn abs_quantile(f: &eval::Program, home: mesh::Domain) -> f64 {
+    let key = range_key("abs", f, home);
+    if let Some((q, _)) = range_cached(&key) {
+        return q;
+    }
+    let q = abs_quantile_uncached(f, home);
+    range_store(key, (q, q));
+    q
+}
+
+fn abs_quantile_uncached(f: &eval::Program, home: mesh::Domain) -> f64 {
+    let mut mags: Vec<f64> = grid_complex(f, home, VALUE_RANGE_N).into_iter().map(eval::as_real).filter(|v| v.is_finite()).map(f64::abs).collect();
+    if mags.is_empty() {
+        return 1.0;
+    }
+    let i = (mags.len() * 9 / 10).min(mags.len() - 1);
+    let (_, q, _) = mags.select_nth_unstable_by(i, |a, b| a.total_cmp(b));
+    if *q > 0.0 { *q } else { 1.0 }
+}
+
+/// 2D の値の塗り（文書 10 の SL3）: 断面「縦の座標 = 位置 c」の上の `f`（変数は表示中の 3 つの座標）の値で、計算する範囲を塗る。
+/// 色の範囲 `range` は設定の箱の全体で決めたもの（c・画面の範囲によらない）
+fn value_paint(f: &eval::Program, ctx: &Ctx, range: (f64, f64), kind: String) -> Built {
+    Built {
+        inner: mesh::value_plane(f, ctx.dom, ctx.resolution, ctx.paint_pos),
+        value_range: Some(range),
+        value_paint: true,
+        uses_vertical: true,
+        kind,
+        ..Default::default()
+    }
 }
 
 /// 表示範囲の格子（1 辺 `n` 点。x が最も速く変わる）での `f` の値
@@ -3431,6 +3555,10 @@ struct Ctx<'a> {
     region_fog: bool,
     /// 陽関数の曲面 z = f の高さの切り詰めを、箱の高さの何倍まで広げるか（[`integral_view_style`]。1 以下なら今のまま）
     tall: f64,
+    /// 2D の値の塗り（3 変数の関数など。文書 10 の SL3）の断面の位置 c（縦の座標 = c）。投影・切り口によらない（2.4）。3D では 0
+    paint_pos: f64,
+    /// 値の塗りの色の範囲を決める箱（設定の箱 [`home_box`]。無ければ表示範囲。2.6）
+    home: mesh::Domain,
 }
 
 impl Ctx<'_> {
@@ -3483,6 +3611,8 @@ struct Built {
     diverging: bool,
     /// 表示していない座標の値で色を付けるなら、その範囲
     value_range: Option<(f64, f64)>,
+    /// 値の塗り（[`MeshResult`] の `value_paint`。文書 10 の SL3）。2D では断面の位置で形が変わる
+    value_paint: bool,
     /// 伝達関数の格子の値と、1 辺の点の数
     volume: Option<(Vec<f32>, usize)>,
     /// 2D 表示で、画素ごとに描くための GLSL
@@ -3982,6 +4112,21 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 b.outline.1 = holes::extruded_lines(expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, false);
             }
         }
+        // 3 変数の関数（文書 10 の SL3）: 見せ方 3（伝達関数）と同じ格子の値。色の範囲は設定の箱の全体の 1 %〜99 %
+        P::Scalar { prog, .. } => {
+            let n = ctx.implicit_resolution.clamp(24, 96);
+            if system::is_complex_valued(prog, dom) {
+                let (vals, q) = complex_volume(prog, dom, n);
+                b.kind = format!("3 変数の関数の伝達関数（複素数。色は偏角、{n}³）");
+                b.value_range = Some((0.0, q));
+                b.volume = Some((vals, n));
+            } else {
+                b.kind = format!("3 変数の関数の伝達関数（{n}³）");
+                b.value_range = Some(scalar_range(prog, ctx.home));
+                b.value_paint = true;
+                b.volume = Some((grid_values(prog, dom, n), n));
+            }
+        }
         // 表示していない座標が絡む回転をした陽関数: 傾いた座標系の陽関数として作る。
         // 回転が変わるたびに計算し直す（点は使い回さない）。切り口のふたの元は作らない（回さない陽関数と同じ）
         P::Tilted { prog, color, frame, grid, .. } => {
@@ -4397,6 +4542,10 @@ fn unshifted_gpu2d(source: &equation::Plot, shifted: &equation::Plot, ctx: &Ctx)
 
 fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     use equation::Plot as P;
+    // 3 変数の関数は、投影・切り口によらず断面（縦の座標 = 位置 c）の値の塗り（文書 10 の 2.4・SL3）
+    if let P::Scalar { prog, .. } = plot {
+        return Ok(value_paint(prog, ctx, scalar_range(prog, ctx.home), "3 変数の関数の断面の値".into()));
+    }
     let (space, dom) = (ctx.space, ctx.dom);
     let uses_vertical = plot_uses_vertical(plot);
     // 回した陽関数: 回す前の形を n 次元の点で作り、回して射影してから平面に描く（plot・Shape::project）
@@ -4547,7 +4696,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
@@ -5165,6 +5314,7 @@ impl Shape {
             extra_target: Vec::new(),
             coord: None,
             value_range: None,
+            value_paint: false,
             volume: None,
             solid,
             field,
@@ -5302,6 +5452,7 @@ impl CapSource {
             extra_target: Vec::new(),
             coord: None,
             value_range: None,
+            value_paint: false,
             volume: None,
             defs: Default::default(),
             gpu2d: None,

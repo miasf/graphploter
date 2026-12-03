@@ -121,6 +121,11 @@ export interface PlotStyle {
   lineWidth: number
   /** 表示していない座標の見せ方（値の色の対応表・伝達関数の不透明度は、計算し直さずに変える） */
   hidden?: HiddenStyle
+  /**
+   * 値の塗り（3 変数の関数・2D の断面の値の塗り。文書 10 の SL3・2.6）の色の範囲を手で書いたもの [最小, 最大]（⚙ の欄）。
+   * 無ければ計算エンジンが設定の箱の全体の値の 1 %〜99 % で決めた範囲。計算し直さずに変わる。保存する
+   */
+  paintRange?: [number, number]
   /** 描画の方法（無ければ自動） */
   render?: RenderMode
   /** 積分の図の値の色（0 を中心にした符号付きの色 signed・等値線で塗る） */
@@ -366,6 +371,11 @@ export interface PlotItem extends PlotStyle {
   solidSeen?: boolean
   /** 複素数の色分け（陽関数だけ。古い保存データには無い） */
   complexMode?: ComplexMode
+  /**
+   * 値の塗り（文書 10 の SL3）の、計算エンジンが設定の箱の全体で決めた色の範囲（式の下の色の帯の目盛り。手で書いた範囲 paintRange が
+   * あればそちら）。値の塗りでなければ無し。保存しない
+   */
+  valuePaint?: [number, number]
   /** 表示していない座標（w 以降）の見せ方（無ければ断面）。範囲は ranges に座標の名前（w, w2, …）で入れる */
   hidden?: HiddenStyle
   /** 座標を複素数にする（x, y, z を x + i w, y + i w₂, z + i w₃ に置き換える。6 次元以上） */
@@ -695,6 +705,11 @@ export interface MeshData {
   transformOnly: boolean
   /** 表示していない座標の値で色を付けるなら [最小, 最大]（値は complexValues の 1 つ目）。付けないなら null */
   valueRange: [number, number] | null
+  /**
+   * 値の塗り（文書 10 の SL3）: 3 変数の関数（3D は伝達関数、2D は断面の値の塗り）・2D の断面の値の塗り（w = f の値・陰関数の F の値・
+   * 3 重積分の図）。valueRange は設定の箱の全体で決めた色の範囲（断面の位置・画面の範囲によらない）。2D では格子用の座標の 3 つ目も値（等値線）
+   */
+  valuePaint?: boolean
   /**
    * 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる）での値。無ければ省略。
    * normals は不等式の領域の霧（valueRange が null）だけ: 点ごとの境目の向き（regionNormals。霧の陰影の法線を 1 回の読みで取る。Q7）

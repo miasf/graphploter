@@ -8336,6 +8336,53 @@ pub fn flat_map(prog: &Program, dom: Domain, n: usize, mode: ComplexMode) -> Mes
     mesh
 }
 
+/// 2D の値の塗り（文書 10 の SL3）: 平面「縦の座標 = `pos`」の上で、3 変数の式 `prog`（変数は表示中の 3 つの座標）の値を
+/// 横・奥の (n + 1)² の格子で計算した、平らなメッシュ（頂点の縦の座標は 0）。値は頂点の `complex` の 1 つ目（色）と、
+/// 格子用の座標の 3 つ目（z 方向の格子線 = 等値線）。値が定義されない頂点（領域の外など）を含む三角形は描かず、
+/// どの三角形にも使わない頂点は入れない
+pub fn value_plane(prog: &Program, dom: Domain, n: usize, pos: f64) -> Mesh {
+    let n = n.max(2);
+    let m = n + 1;
+    let mut xs = Vec::with_capacity(m * m);
+    let mut ys = Vec::with_capacity(m * m);
+    for j in 0..m {
+        for i in 0..m {
+            xs.push(dom.at(0, i as f64, n));
+            ys.push(dom.at(1, j as f64, n));
+        }
+    }
+    let zs = vec![pos; m * m];
+    let mut vals = vec![C::new(0.0, 0.0); m * m];
+    prog.eval_batch(&[&xs, &ys, &zs], &mut vals);
+    let w: Vec<f64> = vals.iter().map(|&z| if z.re.is_finite() && z.im.is_finite() { as_real(z) } else { f64::NAN }).collect();
+    let ok = |k: usize| w[k].is_finite();
+    let mut index_of = vec![NONE; m * m];
+    let mut mesh = Mesh::default();
+    let mut tris: Vec<[usize; 3]> = Vec::new();
+    for j in 0..n {
+        for i in 0..n {
+            let (a, b, c, d) = (j * m + i, j * m + i + 1, (j + 1) * m + i, (j + 1) * m + i + 1);
+            for tri in [[a, b, d], [a, d, c]] {
+                if tri.iter().all(|&q| ok(q)) {
+                    tris.push(tri);
+                }
+            }
+        }
+    }
+    for tri in &tris {
+        for &q in tri {
+            if index_of[q] == NONE {
+                index_of[q] = mesh.push_vertex([xs[q], ys[q], 0.0]);
+                mesh.normals.extend_from_slice(&[0.0, 0.0, 1.0]);
+                mesh.grid_coords.extend_from_slice(&[xs[q] as f32, ys[q] as f32, w[q] as f32]);
+                mesh.complex.extend_from_slice(&[w[q] as f32, 0.0, 0.0]);
+            }
+            mesh.indices.push(index_of[q]);
+        }
+    }
+    mesh
+}
+
 /// 2D 表示の陽関数の曲線 `y = f(x)`（`axis` = 1）や `x = f(y)`（`axis` = 0）。
 /// `prog` の変数は残り2つの表示中の座標（2つ目は縦の座標で、0 にする）。曲がっている所を細かく計算する
 pub fn explicit_curve_2d(prog: &Program, axis: usize, dom: Domain, tol: f64) -> Mesh {
