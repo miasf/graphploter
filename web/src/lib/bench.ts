@@ -834,3 +834,129 @@ export async function runView2d(host: View2dHost, show: (text: string) => void):
   ;(globalThis as { __benchResults?: unknown }).__benchResults = { view2d: results, text }
   return results
 }
+
+// ---- 2D の断面を ▶ で動かしたときの計測（?bench=1&set=slices。文書 10 の SL2・D1） ----
+//
+// 決まった式を 1 つずつ 2D の切り口（xy 平面・位置 0・表示範囲 ±5）で描き、断面の ▶（往復）で 1 往復（片道 4 秒 × 2）する間の
+// コマの間隔（中央値・95 % の値）、計算担当への依頼の数、新しい絵（計算担当の返事）が届いたコマの割合、道（1: 画素ごと、2: 計算担当）を表にする。
+// D1: 道 1 は依頼 0 回・95 % の値が 20 ms 以下。道 2 は 9 割のコマで新しい絵。URL の引数: only（式の名前にこの文字を含むものだけ）
+
+/** 断面の計測のために画面側が用意する操作 */
+export type SlicesHost = {
+  viewer: Viewer
+  /** 今の式を全部消して、2D の切り口・xy 平面・位置 0・表示範囲 ±5 にして、この式だけを描き、計算が全部終わるまで待つ */
+  load(latex: string): Promise<void>
+  /** 計算が全部終わるまで待つ */
+  idle(): Promise<void>
+  /** 今までの計算の依頼の数（全部の式の合計） */
+  requests(): number
+  /** 断面の ▶ を始める・止める */
+  play(on: boolean): void
+  /** 今の断面の位置 */
+  position(): number
+  /** 描いている式が画素ごとの層で出ているか */
+  gpu(): boolean
+}
+
+export const SLICES_CASES: { label: string; latex: string }[] = [
+  { label: '球 x^2+y^2+z^2=4', latex: 'x^2+y^2+z^2=4' },
+  { label: '球体 x^2+y^2+z^2≤4', latex: 'x^2+y^2+z^2\\le4' },
+  { label: 'z = x^2+y^2（等高線）', latex: 'z=x^2+y^2' },
+  { label: 'ジャイロイド', latex: '\\sin x\\cos y+\\sin y\\cos z+\\sin z\\cos x=0' },
+  { label: 'トーラス（媒介変数）', latex: '\\left(\\left(2+\\cos v\\right)\\cos u,\\left(2+\\cos v\\right)\\sin u,\\sin v\\right)' },
+  { label: 'besselJ(0, r) = 0.3', latex: '\\operatorname{besselJ}\\left(0,\\sqrt{x^2+y^2+z^2}\\right)=0.3' },
+]
+
+type SlicesResult = {
+  label: string
+  /** 1: 画素ごと（GPU の式）、2: 計算担当が毎コマ */
+  path: 1 | 2
+  frames: number
+  median: number | null
+  p95: number | null
+  max: number | null
+  /** 1 往復の間の依頼の数・止まった後の依頼の数 */
+  movingRequests: number
+  afterRequests: number
+  /** 新しい絵（返事）が届いたコマの割合 */
+  freshRatio: number
+  /** 1 コマの位置の変化の最大（端で跳ばないか）と、往復の範囲 */
+  maxStep: number
+  lo: number
+  hi: number
+}
+
+export function formatSlices(results: SlicesResult[]): string {
+  const out: string[] = ['# 2D の断面を ▶ で 1 往復する計測（?bench=1&set=slices）', '']
+  out.push('| 式 | 道 | コマ数 | 間隔 中央値 | 95 % | 最大 | 依頼 動かしている間 / 止まった後 | 新しい絵のコマ | 1 コマの位置の変化の最大 | 位置の範囲 |')
+  out.push('|' + '---|'.repeat(10))
+  for (const r of results) {
+    out.push(
+      `| ${r.label} | ${r.path} | ${r.frames} | ${f1(r.median)} | ${f1(r.p95)} | ${f1(r.max)} | ${r.movingRequests} / ${r.afterRequests} | ${(r.freshRatio * 100).toFixed(0)} % | ${r.maxStep.toFixed(3)} | ${r.lo.toFixed(2)} 〜 ${r.hi.toFixed(2)} |`,
+    )
+  }
+  return out.join('\n')
+}
+
+export async function runSlices(host: SlicesHost, show: (text: string) => void): Promise<SlicesResult[]> {
+  const q = new URLSearchParams(location.search)
+  const only = q.get('only')
+  const cases = SLICES_CASES.filter((c) => !only || only.split('|').some((o) => c.label.includes(o)))
+  const results: SlicesResult[] = []
+  for (const [n, c] of cases.entries()) {
+    show(`${n + 1} / ${cases.length}: ${c.label}\n\n${formatSlices(results)}`)
+    await host.load(c.latex)
+    await sleep(300)
+    const path: 1 | 2 = host.gpu() ? 1 : 2
+    let replies = 0
+    const listen = () => replies++
+    breakdownListeners.add(listen)
+    const r0 = host.requests()
+    const intervals: number[] = []
+    let fresh = 0
+    let maxStep = 0
+    let lo = Infinity
+    let hi = -Infinity
+    let prev = await frame()
+    let pos = host.position()
+    let seen = replies
+    host.play(true)
+    const t0 = prev
+    while (prev - t0 < 8000) {
+      const now = await frame()
+      intervals.push(now - prev)
+      prev = now
+      const p = host.position()
+      maxStep = Math.max(maxStep, Math.abs(p - pos))
+      pos = p
+      lo = Math.min(lo, p)
+      hi = Math.max(hi, p)
+      if (replies > seen) fresh++
+      seen = replies
+    }
+    host.play(false)
+    const r1 = host.requests()
+    await sleep(400)
+    await host.idle()
+    breakdownListeners.delete(listen)
+    results.push({
+      label: c.label,
+      path,
+      frames: intervals.length,
+      median: quantile(intervals, 0.5),
+      p95: quantile(intervals, 0.95),
+      max: intervals.length ? Math.max(...intervals) : null,
+      movingRequests: r1 - r0,
+      afterRequests: host.requests() - r1,
+      freshRatio: intervals.length ? fresh / intervals.length : 0,
+      maxStep,
+      lo,
+      hi,
+    })
+  }
+  const text = formatSlices(results)
+  show(`終わりました（${cases.length} 個の式）\n\n${text}`)
+  console.log(JSON.stringify({ slices: results }))
+  ;(globalThis as { __benchResults?: unknown }).__benchResults = { slices: results, text }
+  return results
+}

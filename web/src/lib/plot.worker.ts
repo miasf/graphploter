@@ -30,6 +30,7 @@ import init, {
   coord_system,
   coord_grid,
   definitions,
+  flat_position,
   last_poi,
   last_uses_vertical,
   poi_spec,
@@ -161,7 +162,8 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
   const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, req.home ?? null, req.integralView?.tall ?? 0, PROXY]
-  return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center] : base)
+  // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
+  return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
 
 /**
@@ -447,6 +449,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）
       definitions(req.definitions ? `${req.definitions}\n${source}` : source)
       if (only) poi_spec('', new Float64Array(only), true)
+      // 2D の切り口の平面の位置（文書 10 の SL2。この plot の 1 回だけ効く。切り口でなければ計算エンジンが読まない）
+      flat_position(req.flatPos ?? 0)
       return plot(
         source,
         domainArr,
@@ -561,6 +565,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             cached.localShown = true
           }
         } else {
+          // 切り口の位置（SL2）: 覚えた形を新しい位置で切り直す（project の前に呼ぶ。その 1 回だけ効く）
+          flat_position(req.flatPos ?? 0)
           r = cached.shape.project(
             domainArr,
             space.dims,

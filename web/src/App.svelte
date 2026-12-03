@@ -55,6 +55,8 @@
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
+  import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
+  import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import type { MotionMode } from './lib/motionQuality'
@@ -220,7 +222,8 @@
       viewer?.setDark(dark)
       viewer?.setPerspective(flat ? 0 : perspective / 100)
       viewer?.setFlat(flat)
-      viewer?.setDomain(domain, true)
+      viewer?.setDomain(viewerDomain(), true)
+      viewer?.setFlatPos(flatRequest().pos)
       viewer?.setCut(cutRequest())
       loaded = true
       updateSpaceRangeErrors()
@@ -394,7 +397,8 @@
     poiRequestCount++
     if (viewMoving) poiRequestMoving++
     const v = viewRect
-    const view: [number, number, number, number] = v ? [v.x0, v.x1, v.y0, v.y1] : [domain.xmin, domain.xmax, domain.ymin, domain.ymax]
+    const box = viewerDomain()
+    const view: [number, number, number, number] = v ? [v.x0, v.x1, v.y0, v.y1] : [box.xmin, box.xmax, box.ymin, box.ymax]
     const R = VIEW2D && flatCompute.computed ? planeDomain(flatCompute.computed, domain) : domain
     requestPoiOnly(base, R, view).then((res) => {
       poiBusy = false
@@ -445,11 +449,16 @@
    * z = f(x, y) の 2D の塗り分けは、次の行に z の値（D23）
    */
   function pointLabel(item: PlotItem, pt: [number, number, number], kinds: number[] | undefined, zValue?: number): string {
-    const names = axisNames
+    const names = screenNames
     const v = flat ? viewRect : null
-    const spans = [v ? v.x1 - v.x0 : domain.xmax - domain.xmin, v ? v.y1 - v.y0 : domain.ymax - domain.ymin, domain.zmax - domain.zmin]
-    const nums = (flat ? [0, 1] : [0, 1, 2]).map((k) => pickNum(pt[k], spans[k]))
-    if (flat && usesVertical.has(item.id) && !heatRows.has(item.id)) nums.push('0')
+    const d = viewerDomain()
+    const spans = [v ? v.x1 - v.x0 : d.xmax - d.xmin, v ? v.y1 - v.y0 : d.ymax - d.ymin, d.zmax - d.zmin]
+    let nums = (flat ? [0, 1] : [0, 1, 2]).map((k) => pickNum(pt[k], spans[k]))
+    // 縦の座標を使う行は、縦の座標に切り口の位置（SL2。投影・位置 0 なら 0）。yz・zx 平面では巡回を戻して (x, y, z) の順に（6 章の 14）
+    if (flat && usesVertical.has(item.id) && !heatRows.has(item.id)) {
+      nums.push(pickNum(flatRequest().pos, spans[2]))
+      nums = uncycle(nums as [string, string, string], planeOf(space))
+    }
     const notes = zValue !== undefined && Number.isFinite(zValue) ? [`${prettyName(names[2])} = ${pickNum(zValue, spans[2])}`] : []
     return poiLabel(kinds ?? [], true, `(${nums.join(', ')})`, notes, { h: prettyName(names[0]), v: prettyName(names[flat ? 1 : 2]) })
   }
@@ -482,7 +491,7 @@
       if (selectForPoi(item) && r.poi === undefined && r.screen) snapTo = { id: item.id, x: r.screen[0], y: r.screen[1] }
     } else pickedId = item.id
     const seq = ++pickSeq
-    const names = axisNames
+    const names = screenNames
     const pt: [number, number, number] = [...r.point]
     const heat = flat && heatRows.has(item.id)
     let zValue = heat && r.poi !== undefined ? pt[2] : undefined
@@ -498,10 +507,11 @@
     const rhs = m[2]
     const uses = (name: string) => new RegExp(`(^|[^a-zA-Z\\\\])${name}(?![a-zA-Z])`).test(rhs)
     if (axis < 0 || (flat && axis === 2 && !heat) || uses(lhs) || /,/.test(rhs.replace(/\\left\(.*?\\right\)/g, ''))) return
-    // 2D の縦の座標を使う行（y = x^2 + z）は、縦の座標に 0 を入れる（D5）
+    // 2D の縦の座標を使う行（y = x^2 + z）は、縦の座標に切り口の位置を入れる（D5・SL2。投影なら 0）
     const others = flat ? [0, 1, 2].filter((k) => k !== axis && (k < 2 || uses(names[2]))) : [0, 1, 2].filter((k) => k !== axis)
-    const at = `\\left.${rhs}\\right|_{${others.map((k) => `${names[k]}=${(flat && k === 2 ? 0 : pt[k]).toFixed(12)}`).join(',')}}`
-    const span = axis === 2 ? domain.zmax - domain.zmin : axis === 0 ? domain.xmax - domain.xmin : domain.ymax - domain.ymin
+    const at = `\\left.${rhs}\\right|_{${others.map((k) => `${names[k]}=${(flat && k === 2 ? flatRequest().pos : pt[k]).toFixed(12)}`).join(',')}}`
+    const box = viewerDomain()
+    const span = axis === 2 ? box.zmax - box.zmin : axis === 0 ? box.xmax - box.xmin : box.ymax - box.ymin
     const run = () => {
       if (seq !== pickSeq) return
       const v = evalValue(at, currentParams(), run, currentDefinitions(item))
@@ -845,6 +855,9 @@
       ranges: Array.from({ length: dims }, (_, k) => s.space.ranges?.[k] ?? null),
       perspective: s.space.perspective ?? 0,
       ...fitRotation(s.space.rotation, s.space.center, dims),
+      // 2D の断面の平面と位置（SL2）。古い保存データには無いので xy・0
+      flatPlane: planeOf(s.space),
+      flatPos: positionsOf(s.space),
     }
     for (const it of items) {
       if (it.rotation) Object.assign(it, fitRotation(it.rotation, it.center, dims))
@@ -1148,12 +1161,13 @@
    * 毎コマ作り直しになるのに、細かさを下げずに頼み続けて激重になっていた
    */
   const upgradeMissed = new Set<number>()
-  const isCoarse = () => pointerOnControl || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || viewMoving
+  const isCoarse = () => pointerOnControl || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || viewMoving
 
   function refine() {
     viewer?.setBusy(isCoarse())
     if (isCoarse()) return
-    for (const it of items) if (coarseItems.has(it.id)) schedule(it, 0)
+    for (const it of items) if (coarseItems.has(it.id) || flatPosStale.has(it.id)) schedule(it, 0)
+    flatPosStale.clear()
   }
 
   // ---- 2D: 画面の範囲で計算し直す（文書 10 の VW2）----
@@ -1180,15 +1194,24 @@
   /** 流れの絵の画像の層を頼む式か（flowFor が null でない式）。画像は止まっているとき余白なしで頼む */
   const isImageItem = (it: PlotItem) => !!(it.ftle || it.basin || (it.field?.draw ?? 'arrows') !== 'arrows')
 
+  /**
+   * 依頼に渡す軸・設定の箱・切り口の位置（文書 10 の SL2。巡回させるのはここだけ。6 章の 14）。3D・2D の xy 平面は今のまま。
+   * 2D で yz・zx 平面なら、軸と設定の箱を平面に合わせて巡回させる（space.axes・domain は書き換えない）
+   */
+  const flatRequest = () => flatRequestSpace(space.axes, domain, flatState(), flat, flatSlice)
+  /** 画面（Viewer）の箱: 2D なら平面に合わせて巡回させた設定の箱（最初の画面・⟲ の戻り先・色の範囲）、3D なら設定の箱 */
+  const viewerDomain = (): Domain => flatRequest().domain
+
   /** 依頼に渡す表示範囲（1 か所。VW2）: 2D で画面に合わせるときは横・奥が計算する範囲、縦は設定の箱。それ以外は設定の表示範囲 */
   function plotDomain(item: PlotItem, coarse: boolean): Domain {
-    if (!flat || !VIEW2D) return domain
+    const base = viewerDomain()
+    if (!flat || !VIEW2D) return base
     const r = flatCompute.rectFor(item.id, isImageItem(item), viewRect, coarse)
-    return r ? planeDomain(r, domain) : domain
+    return r ? planeDomain(r, base) : base
   }
 
   /** 依頼に添える設定の箱（VW3。2D で計算する範囲が画面に合っているときだけ。止める箱を、この箱と依頼の範囲を合わせた箱から決める） */
-  const homeFor = (): Domain | null => (flat && VIEW2D && flatCompute.computed ? { ...domain } : null)
+  const homeFor = (): Domain | null => (flat && VIEW2D && flatCompute.computed ? viewerDomain() : null)
 
   /**
    * 図の大きさを決める範囲（横・奥・縦）。2D で画面に合わせるときは横・奥が R（2.3: 積分の図の矢印の長さ・横の全体を動く点、
@@ -1196,10 +1219,11 @@
    */
   function shownAxes(): [number, number][] {
     const r = flat && VIEW2D ? computedRect : null
+    const d = viewerDomain()
     return [
-      r ? [r.x0, r.x1] : [domain.xmin, domain.xmax],
-      r ? [r.y0, r.y1] : [domain.ymin, domain.ymax],
-      [domain.zmin, domain.zmax],
+      r ? [r.x0, r.x1] : [d.xmin, d.xmax],
+      r ? [r.y0, r.y1] : [d.ymin, d.ymax],
+      [d.zmin, d.zmax],
     ]
   }
 
@@ -1249,6 +1273,8 @@
       view: viewRect,
       moving: viewMoving,
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewer?.gpuShown(it.id) })),
+      // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
+      flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical] },
     })
   }
 
@@ -1626,7 +1652,7 @@
       used.ires,
       ranges,
       currentParams(),
-      { ...space, slice: sliceFor(item), ranges: spaceRanges, ...pose },
+      { ...space, axes: flatRequest().axes, slice: sliceFor(item), ranges: spaceRanges, ...pose },
       currentStacks(),
       cutRequest(),
       item.complexMode ?? 'off',
@@ -1651,6 +1677,9 @@
       homeFor(),
       tallFor(item),
     )
+    // 2D の切り口の位置（SL2。0 なら付けない: 今までと同じ依頼）
+    const flatPos = flatRequest().pos
+    if (flatPos !== 0) req.flatPos = flatPos
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     const res = await sendPlotRequest(req)
@@ -3263,15 +3292,22 @@
     rotation: Array(10).fill(0), // 5次元の回転（5C2 = 10 通り）
     center: Array(5).fill(0),
     perspective: PERSPECTIVE_4D,
+    flatPlane: 2,
+    flatPos: [0, 0, 0],
   })
   /** 画面の横・奥・縦の軸に表示している座標の名前 */
   const axisNames = $derived(space.axes.map(coordName))
+  /**
+   * 画面の横・奥・縦に出している座標の名前（2D では断面の平面に合わせて巡回させた後の名前。文書 10 の SL2）。
+   * 設定の欄（表示範囲・3D の切り口）は axisNames（巡回させない）
+   */
+  const screenNames = $derived((flat ? cycle(space.axes, planeOf(space)) : space.axes).map(coordName))
 
   // 数式キーボードの「変数」のタブに、今の次元の座標を並べる
   $effect(() => setKeyboardDims(space.dims))
 
   $effect(() => {
-    viewer?.setAxisNames(axisNames.map(prettyName))
+    viewer?.setAxisNames(screenNames.map(prettyName))
   })
 
   function setLayout(next: Space) {
@@ -3915,7 +3951,7 @@
 
   let animating = false
   function animationChanged() {
-    const any = anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0
+    const any = anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat
     if (any && !animating) {
       animating = true
       viewer?.setBusy(true)
@@ -3932,7 +3968,8 @@
       if (ks.length > 0 && !groupHasVisible(Number(key))) playing[Number(key)] = []
     }
     playingSlices = playingSlices.filter(isFixedCoord)
-    if (!anyRotPlaying() && playingParams.length === 0 && playingSlices.length === 0) {
+    if (playingFlat && !(flat && flatSlice)) stopFlatPlay()
+    if (!anyRotPlaying() && playingParams.length === 0 && playingSlices.length === 0 && !playingFlat) {
       animating = false
       refine() // 止まったら、細かく計算し直す
       return
@@ -3960,6 +3997,8 @@
       slicePos.set(k, v)
       setSlice(k, Number(v.toPrecision(6)))
     }
+    // 2D の断面の位置: 往復（刻みに丸めない。D14）
+    if (playingFlat) flatPlayFrame(dt)
     for (const id of playingParams) {
       const it = items.find((x) => x.id === id)
       if (!it || it.error) {
@@ -4004,6 +4043,7 @@
         playingParams = []
         playingSlices = []
         playingMorph = []
+        stopFlatPlay()
         animationChanged()
       }
       await runSampleSweep(
@@ -4051,6 +4091,44 @@
             await benchIdle()
             pushItem(newItem(latex))
             schedule(items[items.length - 1], 0)
+            await benchIdle()
+          },
+        },
+        (text) => (benchText = text),
+      )
+      return
+    }
+    // ?bench=1&set=slices: 2D の断面を ▶ で 1 往復したときのコマの間隔・依頼の数（文書 10 の SL2・D1）
+    if (set === 'slices') {
+      const { runSlices } = await import('./lib/bench')
+      await runSlices(
+        {
+          viewer: v,
+          idle: benchIdle,
+          requests: () => [...plotRequests.values()].reduce((a, b) => a + b, 0),
+          play(on) {
+            if (on !== playingFlat) toggleFlatPlay()
+          },
+          position: currentFlatPos,
+          gpu: () => items.some((it) => it.latex !== '' && !!viewer?.gpuShown(it.id)),
+          async load(latex) {
+            stopFlatPlay()
+            for (const it of [...items]) removeItem(it)
+            folders = []
+            for (const c of [...coordSystems]) removeCoord(c.id)
+            resolution = 150
+            implicitResolution = 80
+            if (!flat) setFlat(true)
+            applyView({ dims: 3, half: 5 })
+            setFlatPlane(2)
+            setFlatSlice(true)
+            setFlatPos(0)
+            await benchIdle()
+            pushItem(newItem(latex))
+            schedule(items[items.length - 1], 0)
+            await benchIdle()
+            // 画素ごとの層の自動の判定（測る）が済むまで待つ
+            await new Promise((r) => setTimeout(r, 800))
             await benchIdle()
           },
         },
@@ -4225,7 +4303,7 @@
     const [xmin, xmax, ymin, ymax] = view.xy ?? [-h, h, -h, h]
     domain = { xmin, xmax, ymin, ymax, zmin: -h, zmax: h }
     domainError = ''
-    viewer?.setDomain(domain, true)
+    viewer?.setDomain(viewerDomain(), true)
     updateSpaceRangeErrors()
     replotAll(0)
     // 全体の回転の再生は、この例のものだけにする
@@ -4264,13 +4342,132 @@
     clearPick()
     viewer?.clearPoi()
     flat = on
+    if (!on) stopFlatPlay()
     viewer?.clearRotationTrails()
+    // 2D の箱は断面の平面に合わせて巡回させたもの（SL2）。setFlat の視点のリセットがこの箱を使う
+    viewer?.setDomain(viewerDomain())
+    viewer?.setFlatPos(flatRequest().pos)
     viewer?.setFlat(on)
     viewer?.setCut(cutRequest())
     // 2D は真上からほぼ平行に見る。3D に戻したら元の遠近感にする
     viewer?.setPerspective(on ? 0 : perspective / 100)
     viewer?.resetCamera()
     replotAll(0)
+  }
+
+  // ---- 2D の断面の平面と位置（文書 10 の SL2。2.4・2.5・D5・D7・D14）----
+  // 平面（xy・yz・zx）は、依頼を作るときに軸と設定の箱を巡回させるだけ（flatRequest）。位置は切り口のときだけ計算エンジンに渡す。
+  // 速い道: 位置が変わるたびに Viewer の uPos を変える（画素ごとに描いている式は、それだけで新しい位置の絵）。
+  // 計算担当に頼むのは、縦の座標を使う（usesVertical）式のうち、画素ごとに描けていない式だけ。止まったら全部を頼み直す（裏のメッシュ・説明）
+
+  /** 断面の ▶（往復）を再生中か・進む向き・速さ（速さは保存しない） */
+  let playingFlat = $state(false)
+  let flatDir: 1 | -1 = 1
+  let flatSpeed = $state(1)
+  /**
+   * 再生中の位置（今の平面の）。再生中は space に書かない（毎コマ保存の写しを作らない。6 章の 15）。止めたときに space に入れる
+   * （共有リンクには止めたときの位置が入る）
+   */
+  let flatLive = $state<number | null>(null)
+  /** 位置を動かしている間に頼まなかった、画素ごとに描いている式（止まったら頼み直す） */
+  const flatPosStale = new Set<number>()
+  /** 位置を変えた回数（確かめる用。?framestats の __view2d） */
+  let flatPosChanges = 0
+
+  /** 今の平面の位置（再生中は再生の位置） */
+  function currentFlatPos(): number {
+    return flatLive ?? positionOf(space)
+  }
+  /** 平面ごとの位置（再生中の位置を入れたもの） */
+  function flatState(): { flatPlane: FlatPlane; flatPos: [number, number, number] } {
+    const plane = planeOf(space)
+    const pos = positionsOf(space)
+    if (flatLive !== null) pos[plane] = flatLive
+    return { flatPlane: plane, flatPos: pos }
+  }
+
+  /** 断面の位置を c にする（スライダー・数の欄・再生・⟲） */
+  function setFlatPos(c: number, fromPlay = false) {
+    if (!Number.isFinite(c)) return
+    if (fromPlay) flatLive = c
+    else {
+      // 手で動かしたら、再生はその値から続ける
+      if (playingFlat) flatLive = c
+      else {
+        const pos = positionsOf(space)
+        pos[planeOf(space)] = c
+        space.flatPos = pos
+      }
+    }
+    if (!flat || !flatSlice) return
+    flatPosChanges++
+    viewer?.setFlatPos(c)
+    const coarse = isCoarse()
+    for (const it of items) {
+      if (!usesVertical.has(it.id)) continue
+      // 画素ごとに描けている式は、動かしている間は頼まない（道 1）
+      if (coarse && viewer?.gpuShown(it.id)) {
+        flatPosStale.add(it.id)
+        continue
+      }
+      flatPosStale.delete(it.id)
+      schedule(it, 0)
+    }
+  }
+
+  /** 断面の平面を切り替える: 位置は平面ごと。カメラを設定の箱の（新しい横・奥の）長方形に合わせ直し、全部を頼み直す */
+  function setFlatPlane(p: FlatPlane) {
+    if (planeOf(space) === p) return
+    stopFlatPlay()
+    // 選んだ点・注目する点は平面の座標なので消す
+    clearPick()
+    viewer?.clearPoi()
+    space.flatPlane = p
+    space.flatPos = positionsOf(space)
+    flatCompute.reset()
+    computedRect = null
+    viewRect = null
+    viewer?.setFlatPos(flatRequest().pos)
+    viewer?.setDomain(viewerDomain(), true)
+    replotAll(0)
+  }
+
+  /** 投影・切り口を切り替える（投影は位置によらない） */
+  function setFlatSlice(on: boolean) {
+    if (flatSlice === on) return
+    flatSlice = on
+    if (!on) stopFlatPlay()
+    viewer?.setFlatPos(flatRequest().pos)
+    replotAll(0)
+  }
+
+  function toggleFlatPlay() {
+    if (playingFlat) return stopFlatPlay()
+    flatLive = positionOf(space)
+    playingFlat = true
+    animationChanged()
+  }
+
+  /** 断面の再生を止める（位置を space に入れる）。止まったら、細かく計算し直す */
+  function stopFlatPlay() {
+    if (!playingFlat && flatLive === null) return
+    if (flatLive !== null) {
+      const pos = positionsOf(space)
+      pos[planeOf(space)] = flatLive
+      space.flatPos = pos
+      flatLive = null
+    }
+    playingFlat = false
+    animationChanged()
+  }
+
+  /** 再生の 1 コマ（playFrame から）: 往復で進める（D14） */
+  function flatPlayFrame(dt: number) {
+    const [min, max] = planeRange(domain, planeOf(space))
+    if (!(min < max)) return
+    const r = bounceStep(currentFlatPos(), flatDir, min, max, playStep(min, max, dt, flatSpeed))
+    flatDir = r.dir
+    setFlatPos(r.pos, true)
   }
 
   // ---- 立体の切り口 ----
@@ -4317,7 +4514,7 @@
       return
     }
     domainError = ''
-    viewer?.setDomain(domain)
+    viewer?.setDomain(viewerDomain())
     viewer?.fitDomainIfNeeded()
     replotAll(300)
     // 積分の図の矢印の長さは表示範囲で決めるので、作り直す
@@ -5158,11 +5355,28 @@
     <div class="flat-mode" role="radiogroup" aria-label="2D 表示の描き方">
       <button role="radio" aria-checked={!flatSlice} class:selected={!flatSlice}
         title="3次元の図形を、真上から平面に押しつぶした形（影）で描く。z = f(x, y) は値で塗り分ける"
-        onclick={() => { if (flatSlice) { flatSlice = false; replotAll(0) } }}>投影</button>
+        onclick={() => setFlatSlice(false)}>投影</button>
       <button role="radio" aria-checked={flatSlice} class:selected={flatSlice}
-        title="縦の座標 = 0 の平面で切って、図形と交わる線を描く（z = f(x, y) なら f = 0 の曲線）"
-        onclick={() => { if (!flatSlice) { flatSlice = true; replotAll(0) } }}>切り口</button>
+        title="縦の座標 = 一定の平面で切って、図形と交わる線を描く（z = f(x, y) なら等高線 f = c。平面と位置は下で選ぶ）"
+        onclick={() => setFlatSlice(true)}>切り口</button>
     </div>
+    <FlatSliceBar
+      names={axisNames.map(prettyName) as [string, string, string]}
+      plane={planeOf(space)}
+      pos={flatLive ?? positionOf(space)}
+      range={planeRange(domain, planeOf(space))}
+      slice={flatSlice}
+      playing={playingFlat}
+      speed={flatSpeed}
+      onPlane={setFlatPlane}
+      onPos={(c) => setFlatPos(c)}
+      onPlay={toggleFlatPlay}
+      onSpeed={(v) => (flatSpeed = v)}
+      onReset={() => {
+        stopFlatPlay()
+        setFlatPos(0)
+      }}
+    />
   {/if}
   <button
     class="mode-toggle"

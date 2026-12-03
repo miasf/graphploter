@@ -2306,6 +2306,21 @@ export class Viewer {
     this.dirty = true
   }
 
+  /** 2D の切り口の平面の位置（文書 10 の SL2。画素ごとの層の uPos。切り口でなければ 0） */
+  private flatPos = 0
+
+  /**
+   * 2D の切り口の平面の位置を c にする（SL2 の速い道）。画素ごとに描いている式は、uniform を変えるだけで次のコマから新しい位置の絵になる
+   * （GLSL は位置によらない。計算担当に頼まない）。メッシュで描いている式は、App が頼み直す
+   */
+  setFlatPos(c: number) {
+    const v = Number.isFinite(c) ? c : 0
+    if (v === this.flatPos) return
+    this.flatPos = v
+    for (const g of this.gpu2d.values()) (g.mat.uniforms as Gpu2dUniforms).uPos.value = v
+    this.dirty = true
+  }
+
   /** 式 id を、画素ごとの 2D の層で描いているか（出ている。VW2: 画面を動かしている間は計算し直さなくてよい） */
   gpuShown(id: number): boolean {
     const g = this.gpu2d.get(id)
@@ -3037,6 +3052,7 @@ export class Viewer {
     if (old) this.removeGpu2d(id)
     const mat = gpu2dMaterial(info)
     setGpu2dUniforms(mat.uniforms as Gpu2dUniforms, info)
+    ;(mat.uniforms as Gpu2dUniforms).uPos.value = this.flatPos
     const m = gpu2dMesh(mat, d)
     const layer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params, forced, deciding: false }
     this.gpu2d.set(id, layer)

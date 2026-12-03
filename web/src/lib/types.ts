@@ -180,6 +180,13 @@ export interface Space {
   center: number[]
   /** 4次元の遠近法の強さ（0〜100。0 なら平行な射影）。射影で描く図形（媒介変数表示・回した陽関数）だけに効く */
   perspective: number
+  /**
+   * 2D の断面の平面（文書 10 の SL2。画面のどの軸に垂直な平面か。2 = 縦（xy 平面）、0 = 横（yz）、1 = 奥（zx））。
+   * 3D の切り口とは別（D5）。無ければ 2（lib/flatSlice.ts の planeOf）
+   */
+  flatPlane?: 0 | 1 | 2
+  /** 2D の切り口の、平面ごとの位置（縦の座標の値。無ければ 0。flatSlice.ts の positionsOf） */
+  flatPos?: [number, number, number]
 }
 
 /**
@@ -834,6 +841,11 @@ export interface PlotRequest {
   flat: boolean
   /** 2D 表示の描き方。true なら切り口（縦の座標 = 0 の平面との交わりの線）、false なら投影 */
   flatSlice: boolean
+  /**
+   * 2D の切り口の平面の位置（縦の座標 = flatPos。文書 10 の SL2。軸は巡回済み）。計算担当は plot・射影し直しの前に flat_position で渡す。
+   * 無ければ 0（今までと同じ）
+   */
+  flatPos?: number
   /** 陽関数の段差の壁 */
   walls: boolean
   /** 媒介変数が4つ以上の図形の、面を描く所の分割数（1 なら範囲の両端だけ） */
