@@ -200,7 +200,8 @@ fn main() {
     }
     for &(src, r, res, ires) in PLOT_ROWS.iter().filter(|p| keep(p.0)) {
         let (row, fp) = plot_time(src, r, res, ires);
-        let n = if src.starts_with("z =") { res } else { ires };
+        // 陰関数（`… = 0`）は陰関数の細かさ、陽関数（`z = …`・`y = …`）は陽関数の細かさ
+        let n = if src.ends_with("= 0") { ires } else { res };
         let cells: Vec<String> = row.iter().map(|v| format!("{v:.2}")).collect();
         println!("plot\t{src}\t{n}\t{}\t{fp:016x}", cells.join("\t"));
     }
