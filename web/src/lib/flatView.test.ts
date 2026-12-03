@@ -1,4 +1,4 @@
-import { visibleRect, computeRect, needsRecompute, needsRefine, viewTicks, zoomLimits, VIEW_MARGIN, type Rect } from './flatView.ts'
+import { visibleRect, computeRect, needsRecompute, needsRefine, viewTicks, tickLines, besideAxis, view2dEnabled, zoomLimits, VIEW_MARGIN, type Rect } from './flatView.ts'
 
 function check(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -94,6 +94,36 @@ for (const [lo, hi] of [[-10, 10], [0, 1], [-7.3, 12.9], [1e5, 1e5 + 3], [-3e8, 
 // 変な入力
 check(viewTicks(1, 1, 800).major, [])
 check(viewTicks(0, NaN, 800).step, 0)
+
+// tickLines（VW1: 画面より広い範囲に、同じ間隔で引く）
+{
+  const t = viewTicks(-10, 10, 1000)
+  const wide = tickLines(-15, 15, t.step, 4)
+  check(wide.major, [-14, -12, -10, -8, -6, -4, -2, 0, 2, 4, 6, 8, 10, 12, 14])
+  check(wide.minorLines.length, 61 - 15) // -15〜15 の 0.5 刻み 61 本のうち、主線でないもの
+  check(wide.minorLines.slice(0, 4), [-15, -14.5, -13.5, -13])
+  // 画面の中の線は viewTicks と同じ数
+  check(tickLines(-10, 10, t.step, 4), { major: t.major, minorLines: t.minorLines })
+  check(tickLines(0, 1, 0, 5), { major: [], minorLines: [] })
+}
+
+// besideAxis（VW1・D13: 軸の横、軸が画面の外なら端から 8 px 内側）
+{
+  // 画面 [-10, 10]、1000 px（1 px = 0.02）、数字の大きさ 16 px
+  near(besideAxis(0, -10, 10, 1000, 16, -1), -(4 + 8) * 0.02) // 軸の下 4 px に上の端
+  near(besideAxis(0, -10, 10, 1000, 16, 1), (4 + 8) * 0.02)
+  near(besideAxis(-50, -10, 10, 1000, 16, -1), -10 + (8 + 8) * 0.02) // 軸が下の外: 下の端に張り付く
+  near(besideAxis(50, -10, 10, 1000, 16, -1), 10 - (8 + 8) * 0.02) // 軸が上の外: 上の端に張り付く
+  near(besideAxis(-9.9, -10, 10, 1000, 16, -1), -10 + (8 + 8) * 0.02) // 軸は画面の中でも、下に置くとはみ出す
+  near(besideAxis(0, -10, 10, 10, 16, -1), 0) // 画面が数字より小さい: 真ん中
+  near(besideAxis(-Infinity, -10, 10, 1000, 16, 1), -10 + (8 + 8) * 0.02) // 画面は軸が上の外でも下に置く（-Infinity を渡す）
+}
+
+// view2dEnabled（D16: いつも入、?view2d=0 で前の動き）
+ok(view2dEnabled(''), '既定は入')
+ok(view2dEnabled('?view2d=1'), '1 は入')
+ok(!view2dEnabled('?view2d=0'), '0 は切')
+ok(!view2dEnabled('?bench=1&view2d=0'), 'ほかの引数があっても切')
 
 // zoomLimits
 check(zoomLimits({ x0: 0, x1: 0, y0: 0, y1: 0 }, 1000).minWidth, 1e-30)

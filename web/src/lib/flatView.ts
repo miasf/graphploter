@@ -88,18 +88,48 @@ export function viewTicks(min: number, max: number, px: number): ViewTicks {
   const divisions = lead === 2 ? 4 : 5
   const minor = step / divisions
 
-  const eps = step * 1e-9
-  const MAX = 400
+  return { step, minor, ...tickLines(min, max, step, divisions) }
+}
+
+/**
+ * [min, max] の中の主線（step の整数倍）と補助線（step / divisions の整数倍で、主線でないもの）。
+ * 足し算をくり返さず、整数 × 間隔で作る（2D の枠は、画面より広い範囲に同じ間隔で引くのに使う。VW1）
+ */
+export function tickLines(min: number, max: number, step: number, divisions: number): { major: number[]; minorLines: number[] } {
   const major: number[] = []
   const minorLines: number[] = []
+  if (!(step > 0) || !Number.isFinite(step) || !(divisions >= 1)) return { major, minorLines }
+  const minor = step / divisions
+  const eps = step * 1e-9
+  const MAX = 400
   const first = Math.ceil((min - eps) / minor)
   for (let k = first, n = 0; n < MAX * divisions; k++, n++) {
     const value = k * minor
     if (value > max + eps) break
+    // k が負のとき % も負になる（-5 % 5 は -0 で、=== 0 は真）
     if (k % divisions === 0) major.push((k / divisions) * step)
     else minorLines.push(value)
   }
-  return { step, minor, major, minorLines }
+  return { major, minorLines }
+}
+
+/**
+ * 軸の横に置く数字の中心の座標（D13）。軸 axis の side 側（-1: 下・左、1: 上・右）に gap px 離して置き、
+ * 軸が画面の外（数字がはみ出す）なら、画面の端から inset px 内側に張り付ける。
+ * lo・hi は画面の範囲（その向きの平面の座標）、px はその向きの画素の数、size は数字のその向きの大きさ（px）
+ */
+export function besideAxis(axis: number, lo: number, hi: number, px: number, size: number, side: -1 | 1, gap = 4, inset = 8): number {
+  const pix = (hi - lo) / px
+  const want = axis + side * (gap + size / 2) * pix
+  const min = lo + (inset + size / 2) * pix
+  const max = hi - (inset + size / 2) * pix
+  if (!(min <= max)) return (lo + hi) / 2
+  return Math.min(max, Math.max(min, want))
+}
+
+/** `?view2d=0` なら、2D 表示を前の動き（設定の表示範囲の長方形に付いた目盛り・外枠）に戻す（比べる用。D16） */
+export function view2dEnabled(search = typeof location !== 'undefined' ? location.search : ''): boolean {
+  return new URLSearchParams(search).get('view2d') !== '0'
 }
 
 /** 拡大・縮小の限度（画面の幅の最小・最大）。頂点が 32 ビットなので、座標の絶対値が大きいほど深くは拡大できない */
