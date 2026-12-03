@@ -2,7 +2,8 @@
 
 文書 10（`docs/plan-roadmap.md`）。2D 表示を、(1) **画面に映っている所がそのまま表示範囲**（Desmos と同じ。拡大縮小・移動で描き直し、目盛りも画面に合わせる）にし、
 (2) **xy・yz・zx 平面に平行な断面を、スライダーと ▶ でなめらかに動かして見られる**ようにする指示書。1 ステップずつ（1 ステップ = 1 PR）実装担当に渡す。
-ステップの名前は、表示範囲と目盛りが **VW0〜VW5**、断面が **SL0〜SL11**。
+2026-12-04 に、斜めの断面（SL10）の「面の式の欄」と、**座標系の座標面（同心の球面・円柱面・自作の曲面）で切る断面**（SL12・SL13。2.8）を足した。
+ステップの名前は、表示範囲と目盛りが **VW0〜VW5**、断面が **SL0〜SL13**。
 各ステップの「担当」は `docs/agent-tiers.md` の段階。各ステップの「実装の土台」は、関数の形・データの形・処理の流れの下書き。
 **土台は出発点で、命令ではない**。コードを読んで合わない所があれば直してよく、そのときは 0 章の表に「計画との違い」を書く。
 
@@ -38,6 +39,8 @@
 | SL9 | まだ | |
 | SL10 | まだ（D8 で「入れる（最後）」と決まった） | |
 | SL11 | まだ | |
+| SL12 | まだ（2026-12-04 に足した。座標系の座標面で切る） | |
+| SL13 | まだ（2026-12-04 に足した。曲がった断面のゆがみ） | |
 
 `set=view2d`（VW2・VW3）と `set=slices`（SL2〜SL11）の表は、この表の下に節を足して書く（文書 5 の「Q5 の数」と同じ形）。
 
@@ -135,6 +138,34 @@
 - 切り口の位置 $c$（今は 0 だけ）と、その速い道（uniform）。$xy$・$yz$・$zx$ をすぐ切り替えるボタン、どこの断面かの表示
 - 値の塗りを画素ごとに描く道（今はメッシュ）、3 変数の関数をそのまま書く書き方、断面どうしで共通の色の範囲
 - 格子の 3D テクスチャを 2D の断面で切る層、断面の積分 $A(c)$ のグラフ、ベクトル場・流れの絵の断面
+- 平面ではない面（座標系の座標面）で切る道。斜めの断面を式で決める欄
+
+### 1.5 座標系の座標面で切るために確かめたこと（2026-12-04。SL12・SL13 を足すときに）
+
+コードを読んだ所: 座標系は `plan-hard-tasks.md` 9 章（S36〜S39）で入っている。
+
+- **座標系の持ち方**: 画面の `CoordSystem`（`types.ts`。`map` は $\mathbf T$ の 3 成分の LaTeX、`names` は座標の名前、`ranges` は作る範囲、`follow` は範囲を表示範囲に合わせるか）。用意した座標系は `coords.ts` の `COORD_PRESETS`（円柱・球・楕円柱・放物柱・双極・対数極・放物線・長球・扁球・トーラス・ねじれ・自作）。
+  **球座標は $\theta$ が $z$ 軸からの角、$\varphi$ が $xy$ 平面の角**（$\mathbf T = (r\sin\theta\cos\varphi, r\sin\theta\sin\varphi, r\cos\theta)$、範囲 $[0, 5] \times [0, \pi] \times [0, 2\pi]$、$r$ は表示範囲に追従）。
+  **自動の座標系（`autoCoord`。座標系を選ばずに θ・φ を書いた式）の球座標は逆**で、$\theta$ が $xy$ 平面の角、$\varphi$ が $z$ 軸からの角（Desmos と同じ）。範囲も式ごと（`angleRangeOf`）
+- **計算エンジン**: `coord_system(map, names)` が次の `plot` だけに効く（`lib.rs` 1620 行）。`equation::compile_coord_map`（2812 行）が $\mathbf T$ を表示中の 3 つの座標の `Program` 3 つにし（パラメータは値を畳み込む）、`coords::CoordMap::apply` が頂点ごとの $\mathbf T(\mathbf q)$ を `target` に入れる。
+  2D 表示では `target` の縦を 0 にする（極座標）。名前だけを渡すこと（`coord_system("", names)`）もでき、そのときは式の中の名前を座標として読むだけで `target` は作らない。写像の行 `@conformal(F)` も座標系になる（文書 4 の C2）。
+  向きは「座標の値で書いた式を $\mathbf T$ で空間へ移す」だけで、逆向き（空間の式を座標の値へ引き戻す）は無い
+- **式の置き換え**: `Expr::substitute`（`parser.rs` 110 行）は変数ごとに 1 回だけ置き換える（置き換えた後の式をもう一度置き換えない）ので、$x, y, z$ を同時に $\mathbf T$ の成分に置き換えられる。記号の微分は `diff::diff`（`diff.rs` 293 行）
+- **GPU の 2D の道**: `gpu2d::scene_affine`（`gpu2d.rs` 107 行）は、画素の $(q_x, q_y, 0)$ から元の座標への 1 次式 `uPA`・`uPb` をかけてから、回す前の式（`GpuImplicit`・`GpuSystem`）の値・二重数（勾配）・区間の GLSL を呼ぶ。
+  GLSL の関数は `glsl_bundle` が式ごとに作る（値 `gE0`・二重数 `gE0d`・区間 `gE0i`）。画面の `gpu2dMaterial.ts` は、区間で「0 を含むか」を調べ、二重数の勾配で線の太さをそろえる。
+  **1 次式の段の前に $\mathbf T$ の段（同じ 3 種類の GLSL）を挟めば、勾配も区間もそのまま連鎖で正しくなる**（二重数・区間は合成で閉じている）
+- **画面側の WASM**: `evalExpr.ts` が画面のスレッドで計算エンジンを読み、数の欄の式（`2\pi` など）の値を出している（`evalNumber`）。式を 1 つ読むだけの軽い関数は、Worker に頼まずにここから呼べる
+
+計算エンジンで確かめた（`core/tests/` に一時的なテストを置いて `plot` を呼んだ。終わったので消した）。合成は手で書いた（球座標の $r = c$ なら、式の $x, y, z$ に $c\sin\theta\cos\varphi$ などを入れた 2 変数の式。横 $\theta \in [0, \pi]$、奥 $\varphi \in [0, 2\pi]$）。時間はネイティブの `--release`、3 回のうち最も短いもの:
+
+| 試したこと | 結果 |
+|---|---|
+| 平面 `z=1` を球面 $r = 2$ で（$2\cos\theta = 1$） | 「陰関数の曲線」、頂点 640 個。$\lvert\theta - \pi/3\rvert$ の最大 $6.2 \times 10^{-6}$、$\varphi$ は $[0, 2\pi]$ 全部。9.9 ms。`gpu2d` あり |
+| ジャイロイド（$z = 0.5$ の平面の断面）と、同じジャイロイドを球面 $r = 2$ で切った合成の式 | 陰関数の細かさ 20・80・160 で、平面 1.4・15.0・59.9 ms、合成 2.4・35.4・88.7 ms（**1.5〜2.4 倍**。式が長くなる分）。どちらも `gpu2d` あり（GLSL 7,444 字 → 8,101 字） |
+| 球 `x^2+y^2+z^2=4` を球面 $r = 2$ で（合成すると恒等的に 0） | 「陰関数（恒等式: 定義される所の全体）」。範囲全体を塗る（頂点 159,558 個、11.5 ms）。丸めの雑音の線は出ない（今の恒等式の判定が効く）。`gpu2d` なし |
+| 同じ球を球面 $r = 1.9$ で（合成するとほぼ定数 $-0.39$） | 頂点 0 個（正しい）だが **59 ms**（ほぼ定数の式で、小さな図形を探す所が時間を使う）。`gpu2d` あり |
+| 極を通る平面 `x=0` を球面 $r = 1$ で（$\sin\theta\cos\varphi = 0$） | 頂点 1,280 個。内側は $\varphi = \pi/2$・$3\pi/2$ の 2 本の線。**極の縁 $\theta = 0$・$\pi$ には線を引かない**（縁の上の頂点は線の端の 2 個ずつ）。極の点は平面の上にあるので、縁の全体が零点だが、格子は縁をまたがないので符号の変化が無い |
+| 平面 `z=x` を円柱面 $\rho = 2$ で（$z = 2\cos\theta$） | 「y = f(x)」、頂点 401 個、0.25 ms。折れ線の長さは $(\theta, z)$ の図で 10.5407、横を $2\theta$（長さ）にした図で **15.280742**（空間の楕円の周 $8\sqrt 2\,E(1/\sqrt 2) = 15.28079$ と相対 $10^{-5}$ 以内。円柱は横を $\rho$ 倍すれば長さを保って開ける） |
 
 ## 2. 全体の決めごと
 
@@ -241,6 +272,8 @@
 | `web/src/lib/sliceVolumeMaterial.ts` | SL5 | 3D テクスチャを断面の平面で切って塗る材質 |
 | `core/src/slice_area.rs`・`web/src/lib/SliceGraph.svelte` | SL6 | $A(c)$ の計算と小さなグラフ |
 | `web/src/lib/sliceInset.ts` | SL7 | 隅の小さな 3D の図 |
+| `core/tests/surface_slices.rs` | SL12・SL13 | 座標面の断面の正解の表（2.8） |
+| `core/src/surface.rs` | SL13 | 座標面の第 1 基本量・継ぎ目と極・ゆがみの種類（`surface_info`）、小さな 3D の図の面（`surface_layers`） |
 
 **データの形（下書き）**
 
@@ -321,10 +354,40 @@ if space.flat_slice && space.flat_pos != 0.0 {
 }
 ```
 
+### 2.8 座標系の座標面で切る（SL12・SL13。2026-12-04 に足した）
+
+- **考え方**: $xy$・$yz$・$zx$ 平面は、直交座標の**座標面**（$z = c$ など）。座標系 $\mathbf T(q_1, q_2, q_3)$（`plan-hard-tasks.md` 9 章。1.5）を選ぶと、その座標面 $q_k = c$ で切る（球座標の $r = c$ は同心の球面、円柱座標の $\rho = c$ は円柱面、自作の座標系なら自分で書いた曲面の族）。
+  面の上の点は $\mathbf T(c, u, v)$（$(u, v)$ は残り 2 つの座標）なので、式 $F(x, y, z) = 0$ の断面は、$(u, v)$ 平面の 2D の図 $F(\mathbf T(c, u, v)) = 0$。
+  平面 $z = c$ は $\mathbf T = $ 恒等写像の特別な場合で、SL1 の「縦の座標を $c$ に置き換える」を「座標を $\mathbf T$ に置き換える」に広げたもの。$c$ のスライダー・▶・往復・速さは平面と同じ（SL2）
+- **向き**: 9 章の座標系（S36）は「座標の値で書いた式を、$\mathbf T$ で空間へ移す」。ここは逆向きで、「直交座標で書いた式を、$\mathbf T$ で座標の値の空間へ引き戻す」（$F \circ \mathbf T$）。
+  座標系を選んだ式は、同じ座標系の断面なら座標の値の空間の式のまま切る（合成しない。SL1 と同じ道）
+- **軸と範囲**: 固定する座標 $q_k$ を縦に、残り 2 つを 2.4 と同じ巡回で横・奥に置く（⇄ で横と奥を入れ替えられる。D20）。$c$ の範囲と 2D の範囲（⟲ の戻り先・D7 の点線の輪郭）は、座標系の作る範囲。
+  2D は作る範囲の中だけを描き、周期で外へ延ばさない（D21）。範囲の追従（`follow`）は 3D の設定の箱から決める（2D の画面は座標の値の単位なので使わない）
+- **合成の順**: 回転・回転の中心・表示していない座標の値は、画面の 3D の空間（直交座標）にかかる。座標面はその空間に固定した面なので、元の座標は
+  $\mathbf p = A\,\mathbf T(\mathbf q) + \mathbf b$（$A$・$\mathbf b$ は今の `Space::gpu_affine` の 1 次式。行 $k$ が $[A_{k0}, A_{k1}, A_{k2}, b_k]$）。式の座標 $p_k$ を全部これに置き換えると、残る変数は (横, 奥, 縦) に置いた座標の値だけになる
+- **3 つの道**（D23）: 道 1 は、GLSL の画素と 1 次式の間に「座標面の段」$\mathbf s = \mathbf T(q_x, q_y, \texttt{uPos})$ を挟み、その後は今の `uPA`・`uPb` と**合成する前の** $F$。
+  $c$・回転・スライダーは uniform のまま。GLSL を作り直すのは、座標系・固定する座標・⇄ を変えたときだけ。道 2 は、式の段で合成したものを 2D の切り口の道（SL1）に通す（1.5 で、平面の 1.5〜2.4 倍の時間）。道 3 は、格子を $\mathbf s$ の位置で引く
+- **描くもの**（D22）:
+
+| 図形 | 座標面 $q_k = c$ で見えるもの | 道 |
+|---|---|---|
+| 陰関数・陽関数（`z = f(x, y)` は $z - f = 0$ として）・不等式の領域・連立・集合の条件 | $(u, v)$ 平面の曲線・領域 | 1（移せなければ 2） |
+| 3 変数の関数の値（SL3 の 3 つ。等値線も） | 面の上の値の色（色の範囲は直交座標の設定の箱から。平面の断面と同じ色） | 1 → 2 → 3 |
+| 断面と同じ座標系を選んだ式 | 座標の値の空間の断面（合成しない） | 1（移せなければ 2） |
+| 媒介変数の図形・点・数列・常微分方程式・ベクトル場・流れの絵・写像の行、ほかの座標系・自動の座標系の式 | 描かない（説明に理由を出す。誤りにはしない） | — |
+
+- **ゆがみ**（SL13・D24）: $(u, v)$ の図の長さ・角度・面積は、一般に本当の値ではない（球面の $(\varphi, \theta)$ の図は地図の正距円筒図法と同じで、極の近くほど横に伸びる）。
+  座標の値の図が長さを保つ（軸ごとに定数倍すれば）のは、第 1 基本量 $E = \lVert\mathbf T_u\rVert^2$・$G = \lVert\mathbf T_v\rVert^2$ が一定で $F = \mathbf T_u \cdot \mathbf T_v = 0$ のときだけ（円柱 $\rho = c$ は横を $c$ 倍。1.5 の長さ 15.2807）。
+  球はどう開いてもゆがむ。円錐は長さを保って開けるが、扇形に並べ直す写像がもう 1 段要る（7 章の後の候補）。断面の積分 $A(c)$ は面積要素 $\lVert\mathbf T_u \times \mathbf T_v\rVert$ を掛けて計算し直す
+- **座標の特異点**（SL13・D21）: 球の極 $\theta = 0, \pi$ は 3D では 1 点だが、図では縁の 1 本の線になる。$\varphi = 0$ と $2\pi$ は同じ子午線だが、左右（または上下）の縁に分かれ、曲線はそこで切れる。
+  極を通る曲線は極の縁に端が乗る（1.5 の `x=0`）。印を付けて、曲線の端・図の端と見誤らないようにする
+
 ## 3. 決めたこと（2026-12-03。全部おすすめの案で決まった）
 
 `plan-roadmap.md` 3 章の「会話で出した提案」1〜8 と「やらない」の中の問いを、決める形にした。**2026-12-03 に利用者が「全部おすすめどおり」と決めた**（D16 の「表示範囲 = 画面」は設定の項目なしでいつも入。比べる用の `?view2d=0` だけ残す）。
 「おすすめ」の列が決まった案、「採らない案と理由」の列は採らなかった案の記録。
+**D17〜D25 は 2026-12-04 に足した**（SL10 の面の式の欄・SL12・SL13）。利用者が「任意の平面で切る・曲面で切る」を聞き、本体の答え（面の式の欄と、媒介変数表示を使った座標面の断面）に「媒介変数での提案。今の区切りの中で一度にやってよい」と決めた。
+細かい所は利用者に聞かずにおすすめで進め、区切りで報告する（決定の列）。
 
 | # | 内容 | おすすめ | 採らない案と理由 | 決定（2026-12-03） |
 |---|---|---|---|---|
@@ -344,6 +407,15 @@ if space.flat_slice && space.flat_pos != 0.0 {
 | D14 | 断面の再生の動き | **往復**（最小 → 最大 → 最小）。片道 4 秒（今の ▶ と同じ速さ）。⚙ ではなくスライダーの横に、速さ（0.5 倍・1 倍・2 倍）の切り替え | 今と同じに最大で最小へ跳ぶ（そこで変化が途切れる）。4 次元の「固定」のスライダーは今のまま（変えると、今のサンプルの動きが変わる） | おすすめどおり |
 | D15 | 複素関数 | **高さ $\lvert f\rvert$（や $\operatorname{Re}$・$\operatorname{Im}$・$\arg$）の曲面を、縦の平面で切った曲線**として見る（$yz$・$zx$ 平面を選ぶと、$\operatorname{Re} z = c$・$\operatorname{Im} z = c$ の上の $\lvert f\rvert$ のグラフ。SL1・SL2 でそのまま入る。偏角の色は付けない）。定義域の色分け（今の 2D）はそのまま | 4 次元のグラフ $\{(z, w)\}$ の断面（実数で 4 次元。位置が 2 つ要り、別の話）。偏角の色つきの曲線（後の候補） | おすすめどおり |
 | D16 | 「表示範囲 = 画面」を切り替えられるようにするか | **いつも入**（設定の項目は作らない）。比べるために `?view2d=0` で前の動きに戻せる。VW2 は切った状態（`?view2d=1` で入）で入れ、VW3 が済んでから既定を入にする | 設定に項目を作る（項目が増え、切ったときの動きも保ち続けることになる） | おすすめどおり |
+| D17 | 斜めの断面（SL10）を、ちょうどの向きに合わせる方法 | **「面の式」の欄を足す**。`x+y+z=0` のような 1 次式（数と定数だけ）を書くと、係数から法線と位置 $c$ を決めて $\theta$・$\varphi$・$c$ のスライダーに入れる（角度は丸めない。その後もスライダーで動かせる）。今の平面（$xy$ など）の縦の軸から測り、$\theta \le 90^\circ$ にそろえる。スライダーを動かした後は、今の面の式を灰色で出す（どこの断面かの表示にもなる） | 法線の決まった向き（$(1,1,1)$ など）のボタンだけ（決まった向きにしか使えない）。法線を 3 つの数で書く欄（面の式より読みにくく、位置を別に書く）。曲面の式も受け付ける（陰関数の面 $g = c$ は 2D にできない。D18）。パラメータも使える（後でスライダーを動かしても面が動かず分かりにくい。動かすなら位置のスライダー） | おすすめで進める（2026-12-04。区切りで利用者に報告） |
+| D18 | 曲面で切るとき、どの曲面まで | **座標系の座標面 $q_k = c$ だけ**（座標系の一覧の円柱・球・用意したほかの座標系・自作の座標系。2.8）。媒介変数で書いた 1 枚の曲面（トーラス・円錐など）も、自作の座標系として書く（D19）。**陰関数の曲面 $g(x, y, z) = c$ では切らない**（面の上に全体を覆う座標 $(u, v)$ が一般には無く、2D の図にならない。7 章に後の候補）。選べるのは座標系の一覧のものだけ | 陰関数の曲面も（2D の座標を数値で張る方法は、面ごとに特異点の場所が違い、正しさを確かめられない）。自動の座標系（`autoCoord`）も選べる（球座標の $\theta$・$\varphi$ の役目が一覧の球座標と逆（1.5）で、同じ「球座標」に 2 つの意味ができる。範囲も式ごと）。写像の行も選べる（2D の写像の見せ方は文書 4 の C2 にある） | おすすめで進める（2026-12-04。区切りで利用者に報告） |
+| D19 | 媒介変数の 1 枚の曲面 $\mathbf r(u, v)$ の書き方 | **自作の座標系の欄で書く**（1 つ目の座標を面の族の番号 $a$ にした $\mathbf T(a, u, v)$。トーラスなら $a$ は管の半径）。断面の座標系の選択に「曲面を書く…」を置き、トーラスのひな形で自作の座標系を作って、座標系の設定で開く。$\mathbf T$ が $a$ を使わなければ 1 枚の曲面（位置のスライダーは効かないので、その旨を出す） | 断面の欄に $(X(u,v), Y(u,v), Z(u,v))$ を書く欄を足す（名前・範囲・パラメータ・保存を、座標系と別に二重に持つことになる。座標系にしておけば、3D の移行のスライダー・座標系の格子（S37・S39）で、その面を 3D で確かめられる） | おすすめで進める（2026-12-04。区切りで利用者に報告） |
+| D20 | 座標面の断面の軸の並びと、斜めの断面との関係 | 面の中の 2 つの軸は 2.4 と同じ巡回（固定する座標 $q_k$ の次の 2 つが横・奥）。**⇄ ボタンで横と奥を入れ替える**（平面ごとに覚える。直交座標の平面にも効く。球座標の $r = c$ を、横 $\varphi$・奥 $\theta$ の地図の向きにできる）。座標系を選んでいる間は斜めの断面（SL10）の欄を隠す（傾きは覚えておく） | 座標系ごとに「よい向き」を決め打つ（自作の座標系では決められず、決まりが 2 つになる）。⇄ なし（球座標の $r = c$ が、地図と縦横が逆のまま）。座標面を傾ける（必要なら座標系の式に回転を書けば済む） | おすすめで進める（2026-12-04。区切りで利用者に報告） |
+| D21 | 座標面の断面の範囲と、座標の特異点 | 2D の図は**座標系の作る範囲の中だけ**を描く（周期で外へ延ばさない。継ぎ目の位置は範囲を書き換えて変える。例: $\varphi \in [-\pi, \pi]$）。範囲の追従は 3D の設定の箱から。範囲の縁のうち、継ぎ目（$\varphi = 0$ と $2\pi$）は点線と「↔ つながる」、極（縁が 1 点につぶれる。$\theta = 0, \pi$）は太い点線と「1 点」の印（SL13）。継ぎ目で曲線が切れる・極の縁に曲線の端が乗る、はそのまま描き、README で説明する | 周期の座標を自動で延ばして続けて描く（どの座標に周期があるかは自作の座標系では分からず、極の向こうは裏返しの像になる）。印を付けない（極の線・左右の端の切れ目を、曲線の端と見誤る） | おすすめで進める（2026-12-04。区切りで利用者に報告） |
+| D22 | 座標面の断面で描く図形の種類 | **関係の行（陰関数・陽関数・不等式の領域・連立・集合の条件）と、3 変数の関数の値の塗り（SL3〜SL5 の 3 つの道とも。等値線も）**。断面と同じ座標系を選んだ式は、合成せずに座標の値の空間で切る。**媒介変数の図形・点・数列・常微分方程式・ベクトル場・流れの絵・写像の行・ほかの座標系の式は描かない**（式の説明に「座標面の断面では描きません」と理由。誤りにはしない。平面に戻せば描ける） | 媒介変数の曲面も描く（メッシュを座標面で切るには $\mathbf T$ の逆写像が要り、自作の座標系では求まらない。用意した座標系だけ逆写像を書く案は 7 章の後の候補）。ベクトル場も（ゆがんだ図の上の矢印は、角度を保つ図のときしか本当の向きにならない。面の中の成分を何で表すかを別に決める必要がある。7 章） | おすすめで進める（2026-12-04。区切りで利用者に報告） |
+| D23 | 座標面の断面のなめらかさ（道 1 を保つ作り） | **GPU の式は合成しない**: 画素 → 座標面の段 $\mathbf T(u, v, \texttt{uPos})$ → 1 次式 `uPA`・`uPb`（回転・表示していない座標）→ 合成する前の $F$、の順に GLSL でつなぐ。$c$・回転・スライダーは uniform のまま、GLSL を作り直すのは座標系・固定する座標・⇄ を変えたときだけ。道 2 は式の段で合成（`Expr::substitute`）、道 3 は GLSL の $\mathbf T$ で格子を引く | 合成した式から GLSL を作る（回転・表示していない座標の値・$\mathbf T$ のパラメータを畳み込むことになり、それを動かすたびに作り直し。式も長い）。座標面の点を先に格子で計算してテクスチャにする（$c$ が変わるたびに作り直しで、道 1 にならない） | おすすめで進める（2026-12-04。区切りで利用者に報告） |
+| D24 | 曲がった断面のゆがみの扱い（SL13） | 2D の図は**座標の値そのまま**を既定にし、(1) 長さを保って開ける面（$E$・$G$ が一定で $F = 0$。円柱 $\rho = c$）は「長さで開く」を既定で入（横・奥を $\sqrt E$・$\sqrt G$ 倍）、(2) どの量が正しいか（長さ・角度・面積）を 1 行で出す、(3) $A(c)$ は面積要素を掛けた本当の面積の積分。右上の合計は $\lvert\det D\mathbf T\rvert$ を掛けた 3 重積分（$c$ が「面からの距離」のときだけ $\int A(c)\,dc$ と同じなので、名前を変える） | ゆがみの色（面積要素の倍率で背景を塗る）を最初から（線・値の塗りと色が重なる。後の候補）。球を等角・等積の図法に自動で変える（どれがよいかは目的で違う。自作の座標系で書けば選べる。サンプルで見せる）。$A(c)$ を面積要素なしの $\iint f\,du\,dv$ のまま（$c$ や座標で単位が変わり、意味の無い数になる） | おすすめで進める（2026-12-04。区切りで利用者に報告） |
+| D25 | 小さな 3D の図（SL7）での曲面の見せ方（SL13） | 平面の代わりに**今の座標面を半透明の面で描く**。$c$ の範囲を 16 等分した 17 枚 × 33 × 33 点の $\mathbf T$ を先に計算し（座標系・固定する座標・範囲・パラメータが変わったときだけ）、間は線形補間（毎コマ。計算担当に頼まない） | 毎コマ計算担当に面を頼む（1 コマ遅れ、動かしている間に依頼が出て D1 の「依頼 0 回」に反する）。面を描かず箱だけ（どの面で切っているかが分からない） | おすすめで進める（2026-12-04。区切りで利用者に報告） |
 
 ## 4. ステップの一覧
 
@@ -365,15 +437,19 @@ if space.flat_slice && space.flat_pos != 0.0 {
 | SL7 | どこの断面かの小さな 3D の図と、箱の輪郭 | SL2 | 中 | B |
 | SL8 | ベクトル場の断面（面の中の成分の矢印・垂直な成分の色） | SL2 | 小〜中 | B |
 | SL9 | 流れの絵の断面（LIC・FTLE・吸引域の 3 次元版を、断面の積み重ねで） | SL5, SL8 | 中〜大 | A |
-| SL10 | 斜めの断面（D8） | SL2, SL7 | 中 | B |
-| SL11 | サンプル（群「断面」）・README | SL4, SL6, SL7 | 小 | C |
+| SL10 | 斜めの断面（D8）・面の式の欄（D17） | SL2, SL7 | 中 | B |
+| SL12 | 座標系の座標面で切る（式の合成・道 1 の座標面の段・範囲・⇄・座標系の選択。2.8・D18〜D23） | SL2, SL4, SL5 | 大 | A |
+| SL13 | 曲がった断面のゆがみ（ゆがみの種類・長さで開く・継ぎ目と極の印・面積要素つきの $A(c)$・小さな 3D の図に曲面。D21・D24・D25） | SL6, SL7, SL12 | 中 | B |
+| SL11 | サンプル（群「断面」）・README | SL4, SL6, SL7（(9)〜(11) は SL12, SL13） | 小 | C |
 
-**おすすめの順番**: VW0 → VW1 → VW2 → VW3 → SL0 → SL1 → SL2 → SL3 → SL4（ここで利用者の例「球の中の密度」が 60 コマ/秒で動く）→ VW4 → SL6 → SL7 → SL5 → SL8 → SL9 → SL10 → VW5 → SL11。
+**おすすめの順番**: VW0 → VW1 → VW2 → VW3 → SL0 → SL1 → SL2 → SL3 → SL4（ここで利用者の例「球の中の密度」が 60 コマ/秒で動く）→ VW4 → SL6 → SL7 → SL5 → SL8 → SL9 → SL10 → SL12 → SL13 → VW5 → SL11。
 
 - VW を先にするのは、SL の「計算する範囲」「色の範囲の全体」「箱の輪郭」が、2.1 の分け方の上に乗るため（SL を先に作ると、表示範囲の長方形を前提にした所を後で直すことになる）
 - VW と SL は別の担当が並べて進めてもよい（触るファイルは `App.svelte`・`Viewer.ts` で重なるので、同時には 1 つずつ）。SL0・SL1 は計算エンジンだけなので、VW1〜VW3 と並行できる
 - SL5（道 3）は SL4 の後: 道 1 で足りる式が多く、道 3 が要る式がどれだけあるかを SL4 の後に `set=slices` で見てから作る
 - SL9 は、文書 4 の B 系列（済み）の上に乗る。SL10 は D8 で「入れるが最後」と決まった
+- SL12・SL13（座標系の座標面。2026-12-04 に足した）は SL10 の後: `FlatSliceBar.svelte`・`flatRequestSpace` を SL10 と同じく触るので、続けて 1 つずつ。SL12 は SL4・SL5 の材質（値の塗り・ためた格子）にも座標面の段を足すので、その後。
+  SL13 は SL6（$A(c)$）・SL7（小さな 3D の図）を座標面に広げるので、その後。SL11 のサンプルの (9)〜(11) は SL12・SL13 の後（済んでいなければ外して 0 章に書く）
 
 ## 5. ステップごとの指示書
 
@@ -847,7 +923,7 @@ if space.flat_slice && space.flat_pos != 0.0 {
   pub fn slice_area(f: &Expr, region: &[Chain], plane: usize, lo: f64, hi: f64, n: usize, params: &Params, space: &Space) -> Result<SliceArea, String>;
   ```
 
-- **やらないこと**: 2 重積分の立体を $x$ ごとの断面に並べ替える動き（文書 12 の「薄切り」。この関数を使う。7 章）、厳密値（文書 8 の IG）
+- **やらないこと**: 2 重積分の立体を $x$ ごとの断面に並べ替える動き（文書 12 の「薄切り」。この関数を使う。7 章）、厳密値（文書 8 の IG）、座標系の座標面の $A(c)$（面積要素を掛ける。SL13）
 - **完了の条件**（`core/tests/slices.rs`）
   - 球体 $x^2 + y^2 + z^2 \le 4$・$f = 1$: $A(c) = \pi(4 - c^2)$（65 点で相対 $10^{-6}$ 以内）、$\int A\,dc = \dfrac{32\pi}{3} = 33.5103$（$10^{-5}$ 以内）
   - 同じ球体・$f = 1 - \dfrac{x^2+y^2+z^2}{4}$: $A(c) = \dfrac{\pi(4 - c^2)^2}{8}$（$A(0) = 2\pi$）、$\int A\,dc = \dfrac{64\pi}{15} = 13.4041$
@@ -885,7 +961,7 @@ if space.flat_slice && space.flat_pos != 0.0 {
   if (this.flat && this.inset && this.insetOpen && !this.measuring) this.inset.render(w - size - 8, 8, size)
   ```
 
-- **やらないこと**: 図の中のカメラを回せるようにすること、図を押して 3D に切り替えること、3D 表示での図、斜めの面（SL10 で面の向きを足す）
+- **やらないこと**: 図の中のカメラを回せるようにすること、図を押して 3D に切り替えること、3D 表示での図、斜めの面（SL10 で面の向きを足す）、座標系の座標面（SL13 で曲面を足す）
 - **完了の条件**
   - 位置を動かすと、図の面が同じコマで動く（面の位置を読み出して、$c$ と箱の範囲から決まる位置と一致）。平面を切り替えると、面の向きが変わる
   - 図を出しても、`set=slices` の道 1 の式のコマの間隔の 95 % の値が 20 ms 以下のまま（図の 1 コマの描画が 1 ms 以下）
@@ -959,24 +1035,52 @@ if space.flat_slice && space.flat_pos != 0.0 {
 
 ### SL10: 斜めの断面（D8 で「入れるが最後」と決まった）
 
-- **担当**: B（理由: 計算は今の回転の道（回した図形の切り口）がそのまま使える。足すのは、角度 2 つの欄と、小さな 3D の図の面の向き）
-- **平たい説明**: 断面の面を、$xy$・$yz$・$zx$ に平行なものだけでなく、好きな向きに傾けられるようにする。円錐を斜めに切って楕円・放物線・双曲線を見る、立方体を斜めに切って六角形を見る、といった使い方
-- **触るファイル**: `web/src/lib/types.ts`（`Space.flatTilt`）、`web/src/App.svelte`（依頼の回転・再生）、`web/src/lib/FlatSliceBar.svelte`（傾きのスライダー）、`web/src/lib/Viewer.ts`（`setFlatTilt`・1 次式を画面で直す）、`web/src/lib/sliceInset.ts`（面の向き）、`web/src/lib/sliceVolumeMaterial.ts`（`uAxes`）、`core/src/lib.rs`（`affine_hidden` と同じ形で回転の列を返す）、`core/tests/slices.rs`
+- **担当**: B（理由: 計算は今の回転の道（回した図形の切り口）がそのまま使える。足すのは、角度 2 つの欄と面の式の欄（D17）と、小さな 3D の図の面の向き）
+- **平たい説明**: 断面の面を、$xy$・$yz$・$zx$ に平行なものだけでなく、好きな向きに傾けられるようにする。円錐を斜めに切って楕円・放物線・双曲線を見る、立方体を斜めに切って六角形を見る、といった使い方。
+  角度のスライダーだけでは、法線 $(1, 1, 1)$（$\theta = \arccos(1/\sqrt 3) \approx 54.7356^\circ$）のようなちょうどの向きに合わせにくいので、`x+y+z=0` のように**1 次式で面を書く欄**も置く（2026-12-04 に足した。D17）
+- **触るファイル**: `web/src/lib/types.ts`（`Space.flatTilt`・`flatPlaneText`）、`web/src/App.svelte`（依頼の回転・再生）、`web/src/lib/FlatSliceBar.svelte`（傾きのスライダー・面の式の欄）、`web/src/lib/Viewer.ts`（`setFlatTilt`・1 次式を画面で直す）、`web/src/lib/sliceInset.ts`（面の向き）、`web/src/lib/sliceVolumeMaterial.ts`（`uAxes`）、`core/src/lib.rs`（`affine_hidden` と同じ形で回転の列を返す・`plane_of`）、`web/src/lib/evalExpr.ts`（`evalPlane`）、`core/tests/slices.rs`
 - **やること（要点）**
   1. 状態: `Space.flatTilt?: [number, number]`（面の法線の、垂直な軸からの傾き $\theta$ と、その向き $\varphi$。度。既定 0・0）。依頼を作るとき、今の回転（式ごと・グループ・全体）の**後ろ**に、この傾きの回転を掛けた回転を渡す（計算エンジンから見ると、ただの回転）
   2. 位置 $c$ は、傾けた面の法線の向きの距離（箱の中心から）。範囲は、箱の角までの距離
   3. 2D の軸の名前は「面の中の座標」$u$・$v$ にし、目盛りは距離。`FlatSliceBar` に傾きのスライダー 2 つと ▶
   4. 道 1 は 1 次式（`uPA`）が uniform なので、傾きを動かしても GLSL を作り直さない。**依頼を待たずに 1 次式を画面側で直す**（SL5 の 5 の `affine_hidden` と同じ形で、回転の行列を画面で作る。`coords.ts`・回転の設定の行列の関数を使う）
   5. 道 3 の格子は箱に沿っているので、斜めの面でもそのまま切れる（`uAxes` を回転の行列に）。SL9 の積み重ねは、傾けたら作り直す
+  6. **面の式の欄**（D17）: 傾きのスライダーの横に「面の式」の欄。`x+y+z=0`・`2x-z=1`・`x=y` のような 1 次式を書いて Enter で、係数から法線と位置を決め、$\theta$・$\varphi$・$c$ のスライダーに入れる（その後もスライダーで動かせる）。
+     - 読み方: 計算エンジンの新しい関数 `plane_of(source, names)`（`names` は表示中の 3 つの座標の名前。設定の軸の順で、巡回する前）。式を「左辺 − 右辺」にし、原点と 3 つの単位の点の 4 点の値から係数 $\mathbf a = (a_1, a_2, a_3)$ と $d$（面は $\mathbf a \cdot \mathbf p = d$）を出し、
+       別の 8 点で 1 次式との差が $10^{-9}(\lVert\mathbf a\rVert\lVert\mathbf p\rVert + \lvert d\rvert + 1)$ 以内かを確かめる。使えるのは数と定数（$\pi$・$\sqrt{\ }$ など）だけで、パラメータは誤り。画面の `evalExpr.ts` に `evalPlane` を足して呼ぶ（`evalNumber` と同じく画面側の WASM。軽いので Worker に頼まない）
+     - 画面: $\mathbf a$ を今の平面の (横, 奥, 縦) の並びに巡回し（2.4。`flatPlane = 0` なら $(a_y, a_z, a_x)$）、$\mathbf n = \mathbf a / \lVert\mathbf a\rVert$。縦の成分が負なら $\mathbf a$ と $d$ の符号を両方変える（同じ面。$\theta \le 90^\circ$ にそろえる）。
+       $\theta = \arccos n_{\text{縦}}$、$\varphi = \operatorname{atan2}(n_{\text{奥}}, n_{\text{横}})$（$\theta = 0$ なら $\varphi$ は今の値のまま）、$c = d / \lVert\mathbf a\rVert - \mathbf n \cdot \mathbf m$（$\mathbf m$ は箱の中心。2 の「箱の中心からの距離」）。**角度は丸めずに倍精度のまま持つ**（スライダーの刻みに丸めない。表示だけ丸める）
+     - 表示: 書いた式は、スライダーを動かすまでそのまま出す。動かした後は、今の面の式を灰色で出す（$\lVert\mathbf a\rVert = 1$ にそろえ、係数は有効数字 3 桁。例 `0.577x+0.577y+0.577z=0`。「どこの断面か」の表示（D7）にもなる）。
+       誤りは欄の下に: 「1 次式で書いてください（例: x+y+z=0）」「x, y, z のどれかを含めてください」（係数が全部 0）「面の式には数だけを使ってください（動かすなら位置のスライダー）」
+     - 保存: 角度と位置（数）は今までどおり。書いた式の文字は `Space.flatPlaneText?: string`（表示だけに使う。無ければ灰色の式）
+     - 座標系の座標面（SL12）を選んでいる間は、傾きのスライダーと面の式の欄を隠す（D20）
 - **実装の土台**
 
   ```ts
   // types.ts
   export interface Space { /* 今のもの */ flatTilt?: [number, number] }   // [θ, φ]（度）。既定 [0, 0] = 今の平面
-  // 傾きの回転: 垂直な軸 e を、φ の向きに θ だけ倒す。T = R_φ · R_θ · R_φ⁻¹（e の周りの回転 R_φ と、面の中の 1 軸の周りの回転 R_θ）
+  // 傾きの回転: 垂直な軸 e を、φ の向きに θ だけ倒す。T = R_φ · R_θ · R_φ⁻¹（e の周りの回転 R_φ と、奥の軸の周りの回転 R_θ）。
+  // 倒した法線は n = (sin θ cos φ, sin θ sin φ, cos θ)（今の平面の (横, 奥, 縦) の並び）。面の式の欄（D17）はこの決まりで θ・φ を出す
   // 依頼の回転 = T · (今の回転)。flatRequestSpace（SL2）の中で掛ける（ほかの所では掛けない）
+  export interface Space { /* 今のもの */ flatPlaneText?: string }       // 面の式の欄に書いた文字（表示だけ。D17）
   // Viewer.ts
   setFlatTilt(M: number[] /* 3×3 */, b: number[]): void   // gpu2d・value2d の uPA・uPb を、依頼を待たずに直す（setGpuSlice と同じ形）
+  // FlatSliceBar.svelte（面の式の欄）
+  function applyPlaneText(text: string) {
+    const [a1, a2, a3, d] = evalPlane(text, shownNames.join(','))                          // 誤りは throw（欄の下に出す）。WASM の準備待ちは evalNumber と同じ
+    let a = cycle([a1, a2, a3], flatPlane), dd = d                                        // (横, 奥, 縦) の並び
+    if (a[2] < 0) { a = a.map((v) => -v); dd = -d }                                       // θ ≤ 90° にそろえる
+    const len = Math.hypot(...a), n = a.map((v) => v / len)
+    tilt = [acos(n[2]) * 180 / PI, n[2] === 1 ? tilt[1] : atan2(n[1], n[0]) * 180 / PI]   // 丸めない
+    setFlatPos(dd / len - dot(n, boxCenterInPlaneOrder))
+  }
+  ```
+
+  ```rust
+  // core/src/lib.rs（面の式の欄。D17）
+  /// 1 次式の面 a·p = d の係数 [a_1, a_2, a_3, d]（names は表示中の 3 つの座標の名前。カンマ区切り）。
+  /// 1 次式でない・係数が全部 0・パラメータを使う式は Err（文は 6 の誤りの文）
+  #[wasm_bindgen] pub fn plane_of(source: &str, names: &str) -> Result<Vec<f64>, JsError>;
   ```
 
   位置 $c$ は「箱の中心から、傾けた法線の向きへの距離」。傾きの回転 $T$ の中心を箱の中心にすれば、2.7 の式の置き換え（縦の座標 $= c$）がそのまま効く。
@@ -984,28 +1088,246 @@ if space.flat_slice && space.flat_pos != 0.0 {
 - **やらないこと**: 法線をマウスで直接つかんで回すこと（スライダーだけ）、斜めの面の上の目盛りを元の座標で出すこと（面の中の距離 $u$・$v$ だけ）、3D の切り口（`cut`）を斜めにすること
 - **完了の条件**: 球 `x^2+y^2+z^2=4` を、どの傾きでも位置 $c$ で切ると半径 $\sqrt{4 - c^2}$ の円。立方体 $\lvert x\rvert, \lvert y\rvert, \lvert z\rvert \le 1$ を法線 $(1, 1, 1)$・$c = 0$ で切ると正六角形（頂点 6 つ、辺の長さ $\sqrt 2$）。
   傾きを動かしている間、道 1 の式の依頼が 0 回・コマの間隔の 95 % の値 20 ms 以下
+  - 面の式の欄（D17。平面 $xy$・箱 $[-3, 3]^3$）: `x+y+z=0` で $\theta = \arccos(1/\sqrt 3)$（$54.7356^\circ$。$10^{-12}$ 以内）・$\varphi = 45^\circ$・$c = 0$ になり、立方体の断面の頂点が 6 つで、辺の長さが全部 $\sqrt 2$ と $10^{-6}$ 以内（式で決めたので、スライダーで合わせたときの誤差が入らない）。
+    `-x-y-z=0` は `x+y+z=0` と同じ $\theta$・$\varphi$・$c$。`x+y+z=\sqrt{3}` は $c = 1$ で、球 `x^2+y^2+z^2=4` の断面が半径 $\sqrt 3$ の円。`2z=2` は $\theta = 0$・$c = 1$ で、SL2 の $z = 1$ と同じ絵（頂点の差が $10^{-9}$ 以内）。`x=y` は $\theta = 90^\circ$・$\varphi = -45^\circ$（縦の成分が 0 なので符号はそのまま）
+  - 平面 $yz$ を選んでいるとき、`x+y+z=0` の $\theta$・$\varphi$ が $yz$ の縦（$x$）から測った値になり、断面は同じ正六角形（頂点 6 つ・辺の長さ $\sqrt 2$。面の中の向きは平面 $xy$ で決めたときと違ってよい）
+  - 誤り: `x^2+y=0`・`xy=1` は「1 次式で…」、`0x=1` は「…含めてください」、`x+y+z=a`（`a` はパラメータ）は「…数だけを…」。誤りのとき面は動かない
+  - 式で決めた後にスライダーを動かすと、欄が灰色の今の面の式に変わり、$\theta$・$\varphi$・$c$ は決めた値から連続に動く（跳ばない）。保存して開き直すと、書いた式の文字と面が戻る
 - **壊してはいけないもの**: 傾き 0 の絵（SL2 までとビットまで同じ）、式ごと・グループ・全体の回転の設定（利用者の回転は書き換えない）、保存データ（`flatTilt` が無ければ 0）
-- **README**: 断面の段落に 1 行
+- **README**: 断面の段落に 1 行（面の式の欄も）
+
+### SL12: 座標系の座標面で切る（2026-12-04 に足した）
+
+- **担当**: A（理由: 式の合成に、回転・表示していない座標の値・軸の並び（巡回と ⇄）・座標系の名前が重なり、GLSL に新しい段が入る。合成の順や軸を取り違えても「もっともらしい曲線」が出て、見た目では気づきにくい。正解の表で 1 つずつ押さえる）
+- **平たい説明**: 断面の平面（$xy$・$yz$・$zx$）の代わりに、座標系の座標面で切れるようにする。球座標を選んで「$r$ 一定」にすると、半径 $c$ の球面で図形を切り、球面の上の座標 $(\varphi, \theta)$ を横・奥にした地図のような 2D の図になる。
+  $c$ のスライダーと ▶ で、同心の球面を内から外へ動かせる。円柱座標なら円柱面、自作の座標系なら自分で書いた曲面の族（トーラスなど）。考え方は 2.8
+- **触るファイル**: `core/src/equation.rs`（`SurfaceMap`・`compile_surface_map`・`compile_chains` の合成）、`core/src/lib.rs`（`flat_surface`・`build_2d` の GPU の式・描かない種類の説明）、`core/src/gpu2d.rs`（`scene_mapped`）、`core/src/pixel.rs`（Rust の基準に座標面の段）、
+  `core/tests/surface_slices.rs`（新規）、`web/src/lib/types.ts`（`Space.flatCoord`・`flatCoordState`・`flatSwap`、`PlotRequest.surface`）、`web/src/App.svelte`（`flatRequestSpace`・範囲・軸の名前・座標系を消したとき）、
+  `web/src/lib/FlatSliceBar.svelte`（座標系の選択・⇄・「曲面を書く…」）、`web/src/lib/plot.worker.ts`（`flat_surface`・キャッシュの鍵）、`web/src/lib/Viewer.ts`（四角形と切る平面を範囲の中に）、
+  `web/src/lib/value2dMaterial.ts`・`sliceVolumeMaterial.ts`（座標面の段）、`web/src/lib/bench.ts`（`set=slices` に足す）、`tools/gpu-g4`（突き合わせ）
+- **やること**
+  1. 状態（D18・D20）: `Space.flatCoord?: number`（座標面で切る座標系の `CoordSystem.id`。無ければ今の直交座標の平面）、
+     `flatCoordState?: Record<number, { plane: 0 | 1 | 2; pos: [number, number, number]; swap: [boolean, boolean, boolean]; unroll?: boolean }>`（座標系ごとに、固定する座標・座標ごとの位置・座標ごとの ⇄・SL13 の「長さで開く」。無ければ固定する座標は 1 つ目（$r$・$\rho$・自作の $a$）、位置は作る範囲の真ん中、⇄ なし）、
+     `flatSwap?: [boolean, boolean, boolean]`（直交座標の平面ごとの ⇄）。直交座標の `flatPlane`・`flatPos` とは別に持つ（座標系から直交座標に戻したとき、前の平面と位置に戻る）。選べるのは座標系の一覧のものだけ（自動の座標系・写像の行は選べない。D18）。
+     断面に使っている座標系が消えたら、`flatCoord` を消して直交座標の平面に戻す
+  2. 軸の並び（D20）: (横, 奥, 縦) に置く座標の番号 `order` は、固定する座標 $k$ について $((k + 1) \bmod 3, (k + 2) \bmod 3, k)$（2.4 の巡回と同じ）。その座標系の `swap[k]` なら横と奥を入れ替える。直交座標の平面の ⇄（`flatSwap`）も、`flatRequestSpace`（SL2）の巡回の後に横と奥を入れ替えるだけ
+  3. 範囲（D21）: 座標系の作る範囲（`coordRanges`。LaTeX の欄は `evalNumber` で数にする）のうち、縦が位置 $c$ のスライダーの範囲、横・奥が 2D の範囲（設定の箱の代わり: ⟲ の戻り先・D7 の点線の輪郭・平面を切り替えたときのカメラ）。
+     **範囲の追従（`follow`）は 3D の設定の箱から決める**（VW3 の「追従は $R$」は、座標面の間は使わない。$R$ は座標の値の単位）。計算する範囲は $R$ と作る範囲の重なり（周期で外へ延ばさない）。`Viewer.setFlatCompute` の四角形・切る平面も重なりに置く。重なりが空なら何も頼まない
+  4. 依頼（2.8）: 直交座標で書いた式は、依頼の `surface = { map, names, order }`（`map` は `coordRequest` と同じ形の計算エンジン用の式）を付け、`domain` は（横の範囲, 奥の範囲, $c$ の範囲）、`home_box` は 3D の設定の箱（色の範囲に使う。2.6）。
+     Worker は `plot` の前に `flat_surface(map, names, order)` と `flat_position(c)`。`surface` はキャッシュの鍵の「式の計算に関わる側」に入れる（$c$ は SL2 と同じく鍵に入れない）
+  5. 合成（`equation.rs`。2.8・D23）: `compile_chains` の初め（`rename_coords`・`complexify_coords` の後、SL1 の置き換えより前）で、`space.surface` があり、行が全部「関係の行」か「3 変数の関数」なら、
+     元の座標 $p_k$（$k$ < 次元）を $b_k + \sum_a A_{ka} T_a(\mathbf q)$ に同時に置き換える（$A$・$b$ は `space.gpu_affine()`。回転・回転の中心・表示していない座標の値が入っている）。$T_a$ の変数は (横, 奥, 縦) に置いた座標の値で、名前は `x`・`y`・`z`。
+     置き換えた後は「3 次元・軸 (x, y, z)・回転なし・表示していない座標なし」の空間の 2D の切り口（縦 = $c$）として、今の道（SL1・`slice_into_plane`・連立・`Plot::Scalar`）でコンパイルする。
+     値として見せる `w = f(x, y, z)`（SL3）は、値の式 $f$ の座標だけを置き換える。範囲で重ねる座標・パラメータを使う式と、座標を複素数にした式は「座標面の断面では使えません」の誤り
+  6. 描かない種類（D22）: 媒介変数表示（曲線・曲面・立体）・点・数列・常微分方程式・ベクトル場・写像の行・流れの絵は、合成せずに今までどおりコンパイルして種類を知り、`plot` で図形を作らずに空の結果と説明「座標面の断面では描きません（媒介変数の図形は面の上の座標に直せないため）」などを返す（誤りにはしない）
+  7. 座標系を使う式（D22）: 断面と同じ座標系（同じ `id`）を選んだ式は、合成しない。依頼は `coord_system("", names)`（名前だけ。`target` は作らない）、軸 = `order`、`domain` は 4 と同じで、座標の値の空間の 2D の切り口（SL1）にする。
+     ほかの座標系・自動の座標系・写像の行を選んだ式は頼まず、説明に「この座標系の断面では、ほかの座標系を使う式は描きません」
+  8. 道 1（`gpu2d.rs`。D23）: GPU の式は今までどおり**合成する前の**元の座標の式（`GpuImplicit`・`GpuSystem`。SL1 の `take_gpu`・`replace_gpu` で、合成前の行から作ったものに差し替える）。`build_2d` は、座標面のとき `scene_affine` の代わりに `scene_mapped` を呼ぶ:
+     画素の $(q_x, q_y)$ と `uPos` から $\mathbf s = \mathbf T(q_x, q_y, \texttt{uPos})$ を、値・二重数（勾配は連鎖で出る）・区間の 3 つで求め、$P_k = \texttt{uPA}[k] \cdot \mathbf s + \texttt{uPb}[k]$ を $F$ に渡す。区間の飾り（定義されない・連続でない）は $\mathbf T$ と $F$ の弱いほう。
+     $\mathbf T$ が使うスライダーのパラメータは `uParam` の $F$ の分の後ろに足す。`uPA`・`uPb` は元の空間の `gpu_affine`（今と同じ）。**GLSL は座標系・`order` だけで決まり、$c$・回転・スライダーの値では変わらない**。$\mathbf T$ か $F$ が GLSL に移せなければ道 2。Rust の基準（`pixel.rs` の `classify_rect`）にも同じ段を足し、GPU の突き合わせに入れる
+  9. 値の塗り（SL4 の `value2dMaterial`）は 8 と同じ `scene_mapped`（`fill: Value`）。ためた格子（SL5 の `sliceVolumeMaterial`）は、格子が直交座標の設定の箱の上にあるので、$\mathbf s = \mathbf T(\ldots)$ をそのまま箱の中の位置にする（`uAxes` の代わり。箱の外は塗らない）。
+     格子の材質の $\mathbf T$ の GLSL は、パラメータを今の値で畳み込んだもの（`flat_surface_glsl`。値だけ）で、$\mathbf T$ のパラメータが変わったら材質だけ作り直す（格子は頼み直さない）
+  10. 恒等式（6 章の 17）: 止まったときの依頼の結果が「恒等式（定義される所の全体）」なら、その位置の間は道 1 の層を隠して、結果の塗りを出す（座標面と重なる面。球を球面 $r = 2$ で切る。GPU の 32 ビットでは丸めの雑音の線になる）。位置が変われば道 1 に戻す
+  11. 画面（`FlatSliceBar`）: 平面のボタンの左に座標系の選択（「直交座標」・座標系の一覧・最後に「曲面を書く…」）。座標系を選ぶと、平面のボタンは「$r$ 一定」「$\theta$ 一定」「$\varphi$ 一定」（座標の名前。`prettyCoordName`）、スライダーの横は「$r = 1.50$」、⇄ ボタン。傾き（SL10）の欄は隠す（値は覚えておく）。
+     「曲面を書く…」（D19）は、自作の座標系をトーラスのひな形（名前 $(a, u, v)$、式 $((2 + a\cos v)\cos u, (2 + a\cos v)\sin u, a\sin v)$、範囲 $a \in [0.2, 1.5]$・$u, v \in [0, 2\pi]$、追従なし）で作って選び、固定する座標を $a$ にして、座標系の設定でその座標系を開く。
+     表示中のどの式も `usesVertical` が偽なら（$\mathbf T$ が固定した座標を使わない 1 枚の曲面）、スライダーの横に「この曲面は $a$ によりません」
+  12. 軸の名前・目盛り・ほか: 2D の軸の名前は座標の名前、目盛りは座標の値（角度はラジアンの数。$\pi$ の目盛りは後の候補）。カーソルの下の点の座標も座標の名前で出す。座標系の格子（S39）・移行のスライダーは、座標面の断面の間は効かない（2D の方眼が座標の格子そのもの）。
+     SL13 が済むまで、断面の積分のグラフ（SL6）は座標面のときは出さず（面積要素が無いと意味の無い数になる）、小さな 3D の図（SL7）は面を出さない（箱と粗い形だけ）
+  13. 保存・共有: `space` の中なので型だけ（古い保存データは `flatCoord` が無く、今と同じ）
+  14. `set=slices` に足す: 球座標の $r = c$（⇄ で横 $\varphi$）でジャイロイドと密度 `1-(x^2+y^2+z^2)/4`、円柱座標の $\rho = c$ で `z = x`、トーラスの座標系の $a = c$ で `z = 0.25`（道 1）と `besselJ(0, sqrt(x^2+y^2+z^2)) = 0.3`（道 2）
+- **実装の土台**
+
+  ```rust
+  // core/src/lib.rs
+  thread_local! { static FLAT_SURFACE: std::cell::RefCell<Option<(String, String, [usize; 3])>> = const { std::cell::RefCell::new(None) }; }
+  /// 次の plot だけに効く: 2D の切り口を、座標系の座標面でとる（SL12）。map・names は coord_system と同じ形（変数は x, y, z か座標の名前）。
+  /// order は (横, 奥, 縦) に置く座標の番号（球座標の r = c で φ を横にするなら [2, 1, 0]）。位置 c は flat_position で渡す
+  #[wasm_bindgen] pub fn flat_surface(map: &str, names: &str, order: &[u32]);
+  /// 格子の材質（SL5）に付ける T の GLSL（値だけ。vec3 gT(vec3 q)。パラメータは値を畳み込む）
+  #[wasm_bindgen] pub fn flat_surface_glsl(map: &str, names: &str, order: &[u32], param_names: &str, param_values: &[f64]) -> Result<String, JsError>;
+
+  // core/src/equation.rs
+  /// 座標面の写像。exprs は T の 3 成分で、変数は (横, 奥, 縦) に置いた座標の値（名前 x, y, z）。
+  /// gpu は同じ成分を、スライダーのパラメータを変数に残してコンパイルしたもの（変数は x, y, z の後に params）
+  pub struct SurfaceMap { pub exprs: [Expr; 3], pub gpu: Option<([Program; 3], Vec<String>)> }
+  pub fn compile_surface_map(map: &str, names: &str, order: [usize; 3], params: &Params) -> Result<SurfaceMap, String>;
+  pub struct Space { /* 今のもの */ pub surface: Option<std::rc::Rc<SurfaceMap>> }   // flat_slice のときだけ意味がある
+
+  // compile_chains の初め
+  if let Some(sm) = space.surface.clone().filter(|_| space.flat_slice) {
+      if 行に組・媒介変数・常微分方程式がある { return 今の道（space.surface = None）でコンパイル; }  // plot が「描かない種類」として空の結果にする（やること 6）
+      let aff = space.gpu_affine();                                    // k ごとに [A_k0, A_k1, A_k2, b_k]
+      let p_of = |k: usize| b_k + Σ_a A_ka · sm.exprs[a];             // 元の座標 p_k の、座標の値 (x, y, z) の式
+      let composed = chains の各式で、coord_index(name) = Some(k)（k < dims）の変数を p_of(k) に置き換えたもの;   // 1 回で同時に
+      let mut flat = Space::basic(3, [0, 1, 2], vec![0.0; 3]); flat.flat_slice = true; flat.flat_pos = space.flat_pos;
+      let mut plot = compile_chains(composed, params, &flat)?;
+      let mut plain = space.clone(); plain.surface = None; plain.flat_pos = 0.0;
+      plot.replace_gpu(compile_chains(chains, params, &plain).ok().and_then(|p| p.take_gpu()));   // 道 1 は合成前の F（やること 8）
+      return Ok(plot);
+  }
+  ```
+
+  ```rust
+  // core/src/gpu2d.rs
+  /// scene_affine に「座標面の段」を足したもの（SL12）。map は T の 3 成分（変数は座標の値 3 つの後に、T のパラメータ）、
+  /// map_params[i] は T の i 番目のパラメータが uParam の何番目か（F の分の後ろ）
+  pub fn scene_mapped(eq: Option<&Program>, cuts: &[Program], strict: &[bool], dims: usize, n_params: usize, map: &[Program; 3], map_params: &[usize]) -> Result<Scene2d, String>;
+  // GLSL（値）。二重数は t[0] = vec4(q.x, 1, 0, 0)・t[1] = vec4(q.y, 0, 1, 0)・t[2] = vec4(uPos, 0, 0, 0)、区間は t[0] = vec2(lo.x, hi.x)・t[1] = vec2(lo.y, hi.y)・t[2] = vec2(uPos)
+  //   float t[3]; t[0] = q.x; t[1] = q.y; t[2] = uPos;
+  //   vec3 s = vec3(gT0(t), gT1(t), gT2(t));
+  //   float p[G_N]; for (int k = 0; k < G_N; k++) p[k] = dot(uPA[k], s) + uPb[k];
+  //   if (f == 0) return gE0(p); …
+  ```
+
+  ```ts
+  // types.ts
+  export interface FlatCoordState { plane: 0 | 1 | 2; pos: [number, number, number]; swap: [boolean, boolean, boolean]; unroll?: boolean }
+  export interface Space { /* 今のもの */ flatCoord?: number; flatCoordState?: Record<number, FlatCoordState>; flatSwap?: [boolean, boolean, boolean] }
+  export interface PlotRequest { /* 今のもの */ surface?: { map: string; names: string; order: [number, number, number] } }
+
+  // App.svelte（SL2 の flatRequestSpace を広げる。依頼を作る所はここだけ）
+  function flatRequestSpace(item: PlotItem): FlatRequest | { skip: string } {
+    const sys = flat && flatSlice && space.flatCoord !== undefined ? coordSystems.find((c) => c.id === space.flatCoord) : undefined
+    if (!sys) return planeRequest(item)                                   // 今の SL2（⇄ を足す）
+    const st = coordState(sys)                                            // flatCoordState[sys.id]（無ければ既定）
+    const k = st.plane
+    const order: [number, number, number] = st.swap[k] ? [(k + 2) % 3, (k + 1) % 3, k] : [(k + 1) % 3, (k + 2) % 3, k]
+    const r = surfaceRanges(sys)                                          // 作る範囲の数（追従は 3D の設定の箱から）
+    const box = [...meet(r[order[0]], R?.x), ...meet(r[order[1]], R?.y), ...r[k]]
+    if (item.coordSys === sys.id) return { axes: order, domain: box, coord: { map: '', names: coordNames(sys) } }        // 合成しない
+    if (item.coordSys !== undefined || autoCoordOf(item) || mapOf(item)) return { skip: 'この座標系の断面では、ほかの座標系を使う式は描きません' }
+    return { axes: space.axes, domain: box, home: domain, surface: { map: mapText(sys), names: coordNames(sys), order } }
+  }
+  ```
+
+- **やらないこと**: 陰関数の曲面 $g = c$ で切ること（D18）、媒介変数の図形・ベクトル場・流れの絵の座標面の断面（D22）、ゆがみの表示・長さで開く・継ぎ目と極の印・面積要素つきの $A(c)$・小さな 3D の図の曲面（SL13）、
+  3D 表示で座標面を見せること（3D の切り口 `cut` は平面のまま）、斜めの断面と一緒に使うこと（D20）、$\pi$ の目盛り、自動の座標系を断面に選ぶこと（D18）
+- **完了の条件**（`core/tests/surface_slices.rs`。`flat_surface` と `flat_position` を呼んでから `plot`。`flat`・`flat_slice` を立て、`domain` は（横, 奥, $c$）の範囲。球座標は `(r sin(theta) cos(phi), r sin(theta) sin(phi), r cos(theta))`・名前 `r,theta,phi`、円柱座標は `(r cos(theta), r sin(theta), z)`・名前 `r,theta,z`）
+
+  | # | 座標面（`order`） | 式 | 正解 |
+  |---|---|---|---|
+  | 1 | 球 $r = 2$（[2, 1, 0]: 横 $\varphi$・奥 $\theta$） | `z=1` | 横線 $\theta = \pi/3$（頂点の奥が $\pi/3 = 1.0471976$ と $10^{-4}$ 以内、横が $[0, 2\pi]$ を端から 0.01 以内まで覆う） |
+  | 2 | 球 $r = 2$（[1, 2, 0]: 巡回のまま。横 $\theta$・奥 $\varphi$） | `z=1` | 1 の頂点の横と奥を入れ替えた集合と、$10^{-6}$ 以内で一致（⇄ は軸を入れ替えるだけ） |
+  | 3 | 円柱 $\rho = 1$（[1, 2, 0]: 横 $\theta$・奥 $z$） | `z=x` | 曲線 $z = \cos\theta$（頂点ごとに $\lvert z - \cos\theta\rvert \le 10^{-4}$） |
+  | 4 | 球 $r = c$、$c = 1$・$1.9$・$2$ | `x^2+y^2+z^2=4` | $c = 1$・$1.9$ は頂点 0。$c = 2$ は範囲全体（「恒等式」の塗り。1.5） |
+  | 5 | 球 $r = 2$（[2, 1, 0]） | `x^2+y^2+(z-2)^2=1`（北極の近くの小さな球） | 横線 $\theta = \arccos(7/8) = 0.5053605$（交わりは $z = 7/4$ の円。北極を囲む小さな円が、図では横いっぱいの線になる） |
+  | 6 | 球 $r = 1$（[1, 2, 0]） | `x=0` | 横線 $\varphi = \pi/2$・$3\pi/2$ の 2 本（横 $\theta$・奥 $\varphi$ の図。1.5。極の縁 $\theta = 0, \pi$ に線を引かない） |
+  | 7 | 球 $r = 2$（[2, 1, 0]）、回転 $(y, z)$ を $90^\circ$ | `z=1` | 回した後の平面を回転なしで書いた式（`rotation_matrix` の決まりで求める。$(y, z)$ の $90^\circ$ なら `y=-1`）の結果と、頂点の集合が $10^{-4}$ 以内で一致（両方向の最も近い点で） |
+  | 8 | 4 次元（軸 $x, y, z$、$w$ を隠して断面の値 0.5）、球 $r = 2$（[2, 1, 0]） | `z+w=1` | 横線 $\theta = \arccos(1/4) = 1.3181161$（表示していない座標の値が $b_k$ に入る） |
+  | 9 | 自作（トーラス）`((2+a cos(v)) cos(u), (2+a cos(v)) sin(u), a sin(v))`・名前 `a,u,v`、$a = 0.5$（[1, 2, 0]: 横 $u$・奥 $v$） | `z=0.25` | 横線 $v = \pi/6$・$5\pi/6$ の 2 本（$0.5\sin v = 0.25$。横 $u$ によらない） |
+  | 10 | 球 $r = c$ | 3 変数の関数 `1-(x^2+y^2+z^2)/4`（SL3） | $c = 1$ で全部の頂点の値が 0.75（$10^{-9}$）。`value_range` が $c$ によらず、平面の断面（同じ設定の箱）のときと同じ数 |
+  | 11 | 球 $r = 1$（[2, 1, 0]） | 3 変数の関数 `z/(x^2+y^2+z^2)^{3/2}` | 頂点の値が $\cos\theta$（$10^{-6}$。奥の座標から） |
+  | 12 | 球、同じ座標系を選んだ式（`coord_system("", "r,theta,phi")`・軸 [2, 1, 0]） | `theta=phi/4` | 直線 $\theta = \varphi/4$（$c$ によらない。合成しない道） |
+  | 13 | 球 $r = 2$ | `(cos(t), sin(t), 0)`・`(-y, x, z)`・`x'=y, y'=-x` | 頂点 0。説明に「座標面の断面では描きません」。誤りにならない |
+
+  - GLSL: 1 の式で、$c = 1$ と $c = 1.7$ の `gpu2d_glsl()` が同じ文字列で、`uPos` と座標面の段（`gT0` など）を含む。7 の回転を変えても同じ（`gpu2d_affine()` だけが変わる）。`order` を [1, 2, 0] にすると変わる
+  - GPU の突き合わせ（`tools/gpu-g4` の形）: 1・3・9 で、画素が Rust の基準（座標面の段を足した `classify_rect`）と今の突き合わせと同じ基準で一致
+  - 時間: ジャイロイドを球面 $r = 2$ で（道 2、陰関数の細かさ 80）が、同じジャイロイドの平面の断面の 3 倍以内（1.5 の手で書いた合成で 2.4 倍）
+  - **`flat_surface` を呼ばないとき、今の全部のテストの結果がビットまで同じ**
+  - 画面（Playwright・手元の Chrome）: 球座標・$r$ 一定・⇄（横 $\varphi$）で `z=1` を出し、$c = 2$ にする → 横線が奥 $\pi/3$ の所（画素で測って 1 画素以内）。▶ で 1 往復する間、線は $\theta = \arccos(1/c)$ を動き、$c < 1$ で消える。
+    `set=slices` に足した道 1 の式は、1 往復の間の計算担当への依頼が 0 回・コマの間隔の 95 % の値が 20 ms 以下。座標系・固定する座標・⇄ を切り替えたときのシェーダーのコンパイルは式 1 つにつき 1 回、位置を動かしている間は 0 回
+  - 画面: 4 の球で $c = 2$ を数で入れると範囲全体が塗られ、雑音の線が出ない（やること 10）。断面に使っている座標系を消すと直交座標の $xy$ に戻り、誤りが出ない。保存して開き直すと、座標系・固定する座標・位置・⇄ が戻る。古い保存データが今と同じに開く
+- **壊してはいけないもの**: 直交座標の平面の断面（`flatCoord` が無ければ、SL10 までとビットまで同じ）、座標系を使う式の 3D・2D の絵と移行のスライダー・座標系の格子（S36〜S39）、座標系の範囲の追従、`slice_into_plane`（#162）、恒等式の判定、3D 表示
+- **README**: 断面の段落に「座標系の座標面で切る」（座標系を選ぶと平面の代わりに球面・円柱面などで切れる・面の上の座標が横と奥になる・⇄・自作の座標系で曲面を書く・描かない種類とその理由・図の長さや角度は本当の値ではない（SL13 で詳しく））
+
+### SL13: 曲がった断面のゆがみ（2026-12-04 に足した）
+
+- **担当**: B（理由: 座標面の写像（SL12 の `SurfaceMap`）を数値で調べる関数と、今ある $A(c)$（SL6）・小さな 3D の図（SL7）に座標面の場合を足す。どれも正解の数が決まっている）
+- **平たい説明**: 曲がった面を平らな 2D の図にすると、長さ・角度・面積が本当の値からずれる（円柱は長さを保って開けるが、球はどう開いてもゆがむ）。このステップは、そのずれを読めるようにする:
+  (a) どの量が正しいかを 1 行で出す、(b) 長さを保って開ける面（円柱）は開いた図にする、(c) 極（1 点）と継ぎ目（つながっている縁）に印を付ける、(d) 断面の積分 $A(c)$ を本当の面積で計算し直す、(e) 隅の小さな 3D の図に今の曲面を描く（2.8）
+- **触るファイル**: `core/src/surface.rs`（新規）、`core/src/slice_area.rs`（面積要素）、`core/src/lib.rs`（`surface_info_at`・`surface_layers_of`）、`web/src/lib/plot.worker.ts`・`plotClient.ts`（依頼の種類 `'surface'`）、
+  `web/src/lib/FlatSliceBar.svelte`（ゆがみの 1 行・「長さで開く」）、`web/src/lib/Viewer.ts`（`setFlatScale`・`setSurfaceMarks`）、`web/src/lib/sliceInset.ts`（曲面）、`web/src/lib/SliceGraph.svelte`（合計の名前と注）、`web/src/App.svelte`、`core/tests/surface_slices.rs`
+- **やること**
+  1. `surface_info`（`surface.rs`）: 作る範囲の (横, 奥) を 16 等分した 17 × 17 の点で、$\mathbf T_u$・$\mathbf T_v$・$\mathbf T_c$ を中心差分（刻みは範囲の $10^{-5}$）で求め、第 1 基本量 $E = \lVert\mathbf T_u\rVert^2$・$F = \mathbf T_u\cdot\mathbf T_v$・$G = \lVert\mathbf T_v\rVert^2$ から（許しは相対 $10^{-6}$）:
+     - 長さを保つ（軸ごとの倍率で）: $F = 0$ で、$E$・$G$ がそれぞれ一定 → 倍率 $(\sqrt E, \sqrt G)$
+     - 角度を保つ: $F = 0$ で、各点で $E = G$
+     - 面積の比を保つ: $EG - F^2$ が一定
+     - 継ぎ目: 横（奥）の両端の縁の 33 点で、$\mathbf T$ が同じ点（大きさの $10^{-9}$ 以内）
+     - 極: 縁の 33 点が全部同じ点（縁が 1 点につぶれる）
+     - つぶれ: 全部の点で $\lVert\mathbf T_u \times \mathbf T_v\rVert$ が大きさの 2 乗の $10^{-9}$ 以下（球の $r = 0$）
+     - $c$ が面からの距離: 全部の点で $\lvert\det D\mathbf T\rvert = \lVert\mathbf T_u \times \mathbf T_v\rVert$（$\mathbf T_c$ が面に垂直で長さ 1）
+
+     Worker の依頼の種類 `'surface'` で、$c$ の範囲のチェビシェフの 65 点をまとめて求める。座標系・`order`・範囲・パラメータが変わったときだけ頼み、画面は倍率を線形補間、ほかは一番近い点の値を使う（動かしている間に頼まない）
+  2. ゆがみの 1 行（D24）: 位置のスライダーの下に「長さ・角度・面積は本当の値（開いた図）」「角度は正しい（長さ・面積はゆがむ）」「面積の比は正しい（長さ・角度はゆがむ）」「長さ・角度・面積がゆがむ」のどれか。つぶれていれば「この $c$ では面がつぶれています」
+  3. 長さで開く（D24）: 1 の「長さを保つ」が真のとき、⇄ の横に「長さで開く」（既定は入。`flatCoordState` の `unroll` に保存する）。入なら、2D の図形の親を横 $\sqrt E$ 倍・奥 $\sqrt G$ 倍に表示する（`Viewer.setFlatScale`。毎コマ、位置に合わせて補間した倍率）。
+     目盛りは倍率を掛けた長さ、軸の名前は「$\rho\theta$」のように倍率の元の名前を付ける。計算する範囲・`gpu2d` の画素 → 座標の 1 次式（`uQ0`・`uDx`・`uDy`）は倍率で割った座標の値で渡す（計算エンジンは変えない）
+  4. 継ぎ目と極の印（D21）: 2D の範囲の縁のうち、継ぎ目は点線と小さな「↔ つながる」、極は太い点線と「1 点」（`Viewer.setSurfaceMarks`。D7 の箱の輪郭と同じ所に描く）
+  5. $A(c)$（SL6 の続き。D24）: 座標面のとき、$A(c) = \iint_{D_c} f(\mathbf T)\,\lVert\mathbf T_u \times \mathbf T_v\rVert\,du\,dv$（$D_c$ は領域を引き戻したものと作る範囲の重なり。面積要素は `diff::diff` で記号の微分をして式にする）。
+     右上の合計は $\int B(c)\,dc$、$B(c) = \iint_{D_c} f(\mathbf T)\,\lvert\det D\mathbf T\rvert\,du\,dv$（= 範囲の中の 3 重積分）。1 の「$c$ が面からの距離」が真なら $B = A$ なので名前は「$\int A(c)\,dc$」、偽なら「$\iiint f\,dV$」と注「$c$ が長さではないので、$A(c)$ を積分しても体積になりません」
+  6. 小さな 3D の図（SL7 の続き。D25）: 座標面のとき、平面の代わりに今の座標面。`surface_layers` が $c$ の範囲を 16 等分した 17 枚 × 33 × 33 点の $\mathbf T$ を返し（座標系・`order`・範囲・パラメータが変わったときだけ）、`sliceInset` が今の $c$ の両隣の枚を線形補間して、半透明の面の頂点を毎コマ書き換える。箱で切る。面の縁の線も同じ点から
+- **実装の土台**
+
+  ```rust
+  // core/src/surface.rs
+  pub struct SurfaceInfo {
+      pub seam: [bool; 2],               // 横・奥の両端の縁が同じ点の列か
+      pub pole: [bool; 4],               // 横の最小・最大・奥の最小・最大の縁が 1 点につぶれるか
+      pub collapsed: bool,               // 面全体がつぶれている
+      pub isometric: Option<[f64; 2]>,   // 長さを保つ倍率 (√E, √G)。E・G が一定で F = 0 のときだけ
+      pub conformal: bool,               // F = 0 かつ E = G（各点）
+      pub equal_area: bool,              // EG − F² が一定
+      pub distance: bool,                // |det DT| = |T_u × T_v|（c が面からの距離）
+  }
+  pub fn surface_info(map: &SurfaceMap, params: &Params, ranges: [(f64, f64); 3], c: f64) -> SurfaceInfo;   // ranges は (横, 奥, 縦) の順
+  pub fn surface_layers(map: &SurfaceMap, params: &Params, ranges: [(f64, f64); 3]) -> Vec<f32>;          // 17 × 33 × 33 × 3
+
+  // core/src/lib.rs（Worker の依頼の種類 'surface'。名前・order は flat_surface と同じ）
+  #[wasm_bindgen] pub fn surface_info_at(map: &str, names: &str, order: &[u32], ranges: &[f64], param_names: &str, param_values: &[f64], cs: &[f64]) -> Result<Vec<f64>, JsError>; // c ごとに 15 個の数
+  #[wasm_bindgen] pub fn surface_layers_of(map: &str, names: &str, order: &[u32], ranges: &[f64], param_names: &str, param_values: &[f64]) -> Result<Vec<f32>, JsError>;
+
+  // core/src/slice_area.rs（SL6 の SliceArea に足す）
+  pub enum TotalKind { AreaIntegral /* ∫A(c)dc */, Volume /* ∭ f dV */ }
+  pub struct SliceArea { /* 今のもの */ pub total_kind: TotalKind }
+  ```
+
+  ```ts
+  // Viewer.ts
+  setFlatScale(hu: number, hv: number): void        // 2D の図形の親の倍率（長さで開く）。画素 → 座標の 1 次式は倍率で割る。1, 1 で今と同じ
+  setSurfaceMarks(m: { seam: [boolean, boolean]; pole: [boolean, boolean, boolean, boolean]; box: Rect } | null): void
+  // sliceInset.ts（SL7 の SliceInset に足す）
+  setSurfaceLayers(layers: Float32Array | null, lo: number, hi: number): void   // null なら今の平面
+  setPlanePos(c: number): void                       // 座標面のときは、両隣の枚を補間して面の頂点を書き換える
+  ```
+
+- **やらないこと**: 円錐を扇形に並べ直す展開図（座標を定数倍するだけでは開けない。7 章）、球を等角・等積の図法に自動で変えること（自作の座標系で書けば選べる。SL11 のサンプル）、ゆがみの色（面積要素の倍率で背景を塗る。7 章）、
+  ティソーの楕円を自動で描くこと（小さな球を式で書けば見える。SL11）、3D 表示で座標面を見せること
+- **完了の条件**（`core/tests/surface_slices.rs` と画面）
+  - `surface_info`: 円柱 $\rho = 2$（横 $\theta$・奥 $z$）は継ぎ目が横、極なし、長さを保つ倍率 $(2, 1)$（$10^{-6}$）、面積の比を保つ、$c$ が距離。
+    球 $r = 2$（横 $\varphi$・奥 $\theta$）は継ぎ目が横、極が奥の最小・最大、長さ・角度・面積のどれも保たない、$c$ が距離。球 $\theta = c$（円錐。横 $\varphi$・奥 $r$）は極が奥の最小（$r = 0$ の頂点）、$c$ が距離でない。球 $r = 0$ はつぶれ。
+    自作のメルカトル図法 `(a cos(u)/cosh(v), a sin(u)/cosh(v), a tanh(v))`（名前 `a,u,v`）は角度を保ち、面積は保たない。自作のランベルトの正積図法 `(a cos(u) sqrt(1-v^2), a sin(u) sqrt(1-v^2), a v)`（$v \in [-0.95, 0.95]$）は面積の比を保ち、角度は保たない
+  - 長さで開く: 円柱 $\rho = 2$ で平面 `z=1` の線の長さ（表示の座標で測る）が $4\pi = 12.566371$（0.1 % 以内。開かない図では $2\pi$）。`z=x` の曲線の長さが $8\sqrt 2\,E(1/\sqrt 2) = 15.28079$（0.1 % 以内。1.5）
+  - $A(c)$（球座標の $r \in [0, 2]$）: 球体 `x^2+y^2+z^2<=4`（$f = 1$）を $r = c$ で、$A(c) = 4\pi c^2$（65 点で相対 $10^{-6}$。$A(1) = 12.566371$）、合計 $32\pi/3 = 33.510322$（$10^{-5}$）で名前「$\int A(c)\,dc$」。
+    3 重積分 `\iiint_{x^2+y^2+z^2\le 4}\left(1-\frac{x^2+y^2+z^2}{4}\right)dV` を $r = c$ で、$A(c) = 4\pi c^2 - \pi c^4$（$A(1) = 3\pi = 9.424778$）、合計 $64\pi/15 = 13.404129$（SL6 の平面の断面の合計と同じ数）。
+    同じ球体（$f = 1$）を $\theta = c$（円錐。$\theta \in [0, \pi]$）で、$A(c) = 4\pi\sin c$（$A(\pi/2) = 4\pi$）、合計 $32\pi/3$ で名前「$\iiint f\,dV$」と注（$\int A\,dc = 8\pi$ にはしない）。円柱 $\rho = c$（$\rho \in [0, 2]$）で $A(1) = 4\pi\sqrt 3 = 21.765592$。時間は SL6 と同じ上限
+  - 小さな 3D の図: 球 $r = c$ で、図の面の頂点の原点からの距離が $c$ と 1 % 以内（17 枚の間の $c$ でも）。位置を動かしている間の依頼が 0 回、図の 1 コマの描画が 1 ms 以下（SL7 と同じ）
+  - 画面: 球 $r = c$（⇄ で横 $\varphi$）で左右の縁に「↔」、上下の縁に「1 点」、円柱 $\rho = c$ は左右に「↔」だけ。球の $c = 0$ で「つぶれています」。「長さで開く」を入れた円柱で、位置を動かすと横の幅が $2\pi c$ に合わせて毎コマ変わり（依頼 0 回）、目盛りが長さになる
+- **壊してはいけないもの**: 直交座標の平面の $A(c)$（SL6）・小さな 3D の図（SL7）、SL12 の絵（「長さで開く」を切ったとき、SL12 とビットまで同じ）
+- **README**: 断面の段落の「座標系の座標面で切る」に、ゆがみ（正しい量の 1 行・長さで開く・極と継ぎ目の印）と、$A(c)$ が本当の面積の積分であること・$\int A\,dc$ が体積になるのは $c$ が面からの距離のときだけ、を足す
 
 ### SL11: サンプル（群「断面」）・README
 
 - **担当**: C（理由: 式と設定が下に決まっているサンプルを足し、README を書くだけ。足りない機能が見つかったら 0 章に書いて止める）
-- **平たい説明**: 断面の見方が一目で分かる例を、サンプルの群「断面」として 8 つ足す。開くと 2D の切り口になり、断面が自動で往復する
+- **平たい説明**: 断面の見方が一目で分かる例を、サンプルの群「断面」として 11 足す（(9)〜(11) は座標系の座標面の例。2026-12-04 に足した）。開くと 2D の切り口になり、断面が自動で往復する
 - **触るファイル**: `web/src/lib/samples.ts`（群「断面」と、`Sample` の欄）、`web/src/App.svelte`（サンプルを開くときに欄を読む）、`README.md`
 - **やること**: `samples.ts` に群「断面」（どれも 2D・切り口・`play` で位置を再生）: (1) 球の中の密度（3 重積分の行。$A(c)$ のグラフつき）、(2) トーラスの断面（2 つの円がつながって 1 つになる）、(3) `z = x^2 - y^2` の等高線（$c$ で双曲線の向きが変わる）、
   (4) ジャイロイド、(5) 円錐曲線（円錐 `x^2 + y^2 = z^2` を $yz$ 平面で切る・SL10 があれば斜めに切って楕円・放物線・双曲線）、(6) 3 変数の関数 `sin(x) cos(y) z`、(7) ベクトル場 `(-y z, x z, 0)`、(8) 4 変数（$t$ のスライダーつきの密度）。
-  README に「断面」の段落（平面と位置・3 つの道・色の範囲・$A(c)$・小さな 3D の図）
+  (9) 球の上の地図（球座標の $r$ 一定、⇄ で横 $\varphi$・奥 $\theta$、$c = 2$ から往復。平面 `z=[-1.5,-1,-0.5,0,0.5,1,1.5]` が緯線（横線）、平面 `y=x` が経線（縦線）。同じ大きさの小さな球体 `x^2+(y-2)^2+z^2<=0.25`（赤道）は丸く、`x^2+y^2+(z-2)^2<=0.25`（北極）は横いっぱいの帯になる（ゆがみ。極の印））、
+  (10) 円柱を開く（円柱座標の $\rho$ 一定・長さで開く。平面 `z=x` の切り口の楕円が、開くと 1 周期の波 $z = c\cos(s/c)$ になる。平面 `y=1` は縦の線 2 本で、$\rho < 1$ で消える。▶ で $\rho$ を往復）、
+  (11) 電子の雲を同心球で見る（球座標の $r$ 一定、設定の箱を $\pm 8$。3 変数の関数 `z^2 e^{-\sqrt{x^2+y^2+z^2}}`（2p 軌道の密度に比例）を $A(c)$ のグラフつきで。球面の上の色は極の近くが明るく、いちばん濃い球面は $r = 2$（$c^2 e^{-c}$ の山）だが、$A(c) = \frac{4\pi}{3}c^4 e^{-c}$ の山は $r = 4$（動径分布））。
+  README に「断面」の段落（平面と位置・3 つの道・色の範囲・$A(c)$・小さな 3D の図・面の式の欄・座標系の座標面とゆがみ）
 - **実装の土台**
 
   ```ts
   // samples.ts の Sample に足す（今の flat・play と同じ扱い）
-  slice?: { plane: 0 | 1 | 2; pos?: number; play?: boolean; area?: boolean /* A(c) のグラフを出す */ }
+  slice?: { plane: 0 | 1 | 2; pos?: number; play?: boolean; area?: boolean /* A(c) のグラフを出す */;
+           coord?: CoordPreset | { map: [string, string, string]; names: [string, string, string]; ranges: CoordSystem['ranges'] } /* 座標面で切る（(9)〜(11)） */; swap?: boolean; unroll?: boolean }
+  // coord は、開くときに座標系の一覧に足して space.flatCoord に選ぶ（同じ式の座標系が既にあれば使う。App.svelte の「同じ式の自作の座標系があれば使う」所（3156 行あたり）と同じ）
   // App.svelte のサンプルを開く所: flat を立てた後、flatSlice = true、space.flatPlane = plane、space.flatPos[plane] = pos ?? 0、play なら断面の ▶ を始める
   ```
 
-  (5) の斜めの切り方と (8) は、SL10・D10 が済んでいなければ、その部分を外して足す（外したことを 0 章に書く）
+  (5) の斜めの切り方と (8) は、SL10・D10 が済んでいなければ、その部分を外して足す（外したことを 0 章に書く）。(9)〜(11) は SL12・SL13 が済んでいなければ外し（(10) の「長さで開く」と (11) の $A(c)$ は SL13）、0 章に書く
 - **やらないこと**: 新しい機能を足すこと（足りなければ 0 章に書く）、今のサンプルの群を並べ替えること
-- **完了の条件**: `?bench=1&set=samples` で群「断面」の誤り 0・console のエラー 0。どのサンプルも開いた直後に断面の ▶ が動き、(1) は 60 コマ/秒（SL4 の合格の線）。`set=slices` の表の最後の版を 0 章に書く
+- **完了の条件**: `?bench=1&set=samples` で群「断面」の誤り 0・console のエラー 0。どのサンプルも開いた直後に断面の ▶ が動き、(1) は 60 コマ/秒（SL4 の合格の線）。(11) の $A(c)$ のグラフの山が $c = 4$（$\pm 0.05$）、(10) の波の 1 周期の幅が $2\pi c$。`set=slices` の表の最後の版を 0 章に書く
 - **壊してはいけないもの**: 今のサンプルの群と並び、`Sample` の今の欄の意味
 - **README**: 上の「断面」の段落（このステップの中心）
 
@@ -1030,12 +1352,23 @@ if space.flat_slice && space.flat_pos != 0.0 {
 14. **軸の巡回と表示範囲**（SL2）: 表示範囲は画面の軸に付いている（1.3）。依頼を作る 1 か所（`flatRequestSpace`）以外で巡回させると、ふた・座標系・積分の図・カーソルの下の点の座標の名前が食い違う。カーソルの下の点の座標は、巡回を戻して表示する
 15. **往復の再生と保存**: 再生中の位置を毎コマ保存しない（今のスライダーの再生と同じ扱い）。共有リンクには、止めたときの位置が入る
 16. **色の範囲と極**: 1 %〜99 % は、値が発散する式（$1/r$）で、中心の近くを「範囲の外（端の色）」にする。これは望ましい動き（全体がつぶれない）だが、「最大の所」が見えなくなる。色の帯に「これより上は同じ色」の印を付ける
+17. **座標面と重なる面**（SL12）: 球 `x^2+y^2+z^2=4` を球面 $r = 2$ で切ると、合成した式は恒等的に 0。メッシュの道は今の恒等式の判定が効いて範囲全体を塗る（1.5）が、道 1 の GLSL は $c$ によらないので、$c = 2$ ちょうどでは 32 ビットの丸めの雑音が線になる。
+    止まったときの結果が「恒等式」なら道 1 の層を隠す（SL12 のやること 10）。▶ の途中で $c$ がちょうど 2 になることはまず無い（片道 4 秒なので、1 コマで範囲の約 1/240 進む）ので、動かしている間は気にしない
+18. **ほぼ定数の式が遅い**（SL12）: 同じ球を $r = 1.9$ で切ると、合成した式はほぼ定数（$-0.39$）で、結果は空なのに 59 ms かかった（1.5。小さな図形を探す所が時間を使う）。道 1 で描ける式なら動かしている間は頼まないので困らない。道 2 の式で持ち時間を超えるなら、0 章に書いて、座標面の断面のときは小さな図形を探す所を軽くする条件を足す
+19. **合成で式が長くなる**（SL12）: `Expr::substitute` は同じ部分式をまとめないので、$F$ の中の $x, y, z$ の数だけ $\mathbf T$ の成分が複製される（ジャイロイドで 1.5〜2.4 倍の時間。1.5）。$F$ が長い・$\mathbf T$ が長い式では、もっと遅くなりうる。
+    道 1 は GLSL の段で $\mathbf T$ を 1 回だけ計算するので関係ない。道 2 で困る式が出たら、$\mathbf T$ の 3 成分を先に計算してから $F$ に渡す形（`ProgramSet` で 2 段に評価）を考える。完了の条件の「3 倍以内」で見る
+20. **合成の順・軸の取り違え**（SL12）: 回転を $\mathbf T$ の前にかける・(横, 奥, 縦) と座標の番号を取り違える・⇄ を合成の側と画面の側の両方でかける、のどれも「もっともらしい曲線」になる。完了の条件の表の 2（⇄）・7（回転）・8（表示していない座標）を必ず通し、⇄ は `order` の 1 か所だけで扱う
+21. **範囲の追従と画面の範囲**（SL12）: VW3 は座標系の範囲の追従を画面の範囲 $R$ にする。座標面の断面の 2D の画面は座標の値の単位なので、$R$ で追従すると「拡大すると $r$ の範囲が縮む」ことになる。座標面の間の追従は 3D の設定の箱だけで決める
+22. **色の範囲を合成した式で決めない**（SL12）: 3 変数の関数の色の範囲（2.6）は、合成する前の式で直交座標の設定の箱から求める。合成した式・座標の値の範囲で求めると、平面の断面と座標面の断面で色が変わり、$c$ を動かすと範囲の意味が変わる
+23. **極の縁の線**（SL12）: 極を通る面（球面と `x=0`）では、極の縁の全体が零点になる。道 2 は縁に線を引かない（1.5）が、道 1 は縁の内側に線の太さの半分だけ塗る（画素の矩形の区間が 0 を含むため）。どちらも数学的には正しい（極は面の上にある）ので揃えず、SL13 の極の印で読めるようにする
+24. **ゆがみの読み違え**（SL13）: $(u, v)$ の図で長さ・角度・面積を測ると、本当の値とは違う（球の極の近く）。ゆがみの 1 行と「長さで開く」のほか、README に「地図の図法と同じ」と書く。$A(c)$ は面積要素を掛けているので、図の見た目の広さとは合わない（それが正しい）
 
 ## 7. ほかの計画との関係
 
 | 計画 | 関係 |
 |---|---|
 | `plan-hard-tasks.md` 12 章（G4・G7。2D の画素ごとの描き方） | SL1 の `uPos`、SL4 の値の塗りは、`gpu2d.rs`・`gpu2dMaterial.ts` に足す。G7 の「回転・断面・スライダーは uniform」の続き。VW2 で四角形を計算する範囲に置き直す |
+| 同 9 章（S36〜S39。座標系） | SL12 は座標系の式・名前・作る範囲・追従をそのまま使う。S36 は「座標の値で書いた式を $\mathbf T$ で空間へ移す」、SL12 は逆向きで「直交座標の式を $\mathbf T$ で座標の値の空間へ引き戻す」（$F \circ \mathbf T$。2.8）。同じ座標系を選んだ式は合成しない。座標面の断面の間は、移行のスライダーと座標系の格子は効かない。自作の座標系の欄は、SL12 の「曲面を書く…」（D19）でも使う |
 | 同 11 章（H。表示していない座標の見せ方） | SL3 が、見せ方 2・3・5 を 2D でも「断面の値の塗り」として通す。3D の絵は変えない。SL5 の格子は、見せ方 3・5 の計算をそのまま使う |
 | 文書 3（`plan-fractal-hyperbolic.md`） | **K0（頂点を相対座標で送る。N9）が入ると、VW0 の `zoomLimits` の下限を外せる**。K0 の「カメラ・目盛り・1 次式の定数項を基準点からの差で持つ」は、VW1・VW2 の `flatViewRect`・`setFlatCompute` の上に作る。K1 の深い拡大の表示の状態は、VW4 の `view2d` と同じ所に持つ。F1 の複素数の GLSL が入れば、SL4 に複素数の値の塗り（定義域の色分けの画素ごとの版）を足せる。F2 の脱出時間の図は画素ごとなので、VW2 の後は何もしなくても画面に従う（予備の画像は画像の層と同じ扱い） |
 | 文書 4（`plan-visual-extras.md`） | 画像の層（B0）・帯の計算（B8）を、VW2（画像の範囲 = 画面）と SL9 が使う。等角写像の格子（D2）は画面に従わせない。ポアンカレ断面（B6）の平面を断面の平面とそろえる案は、後の候補 |
@@ -1049,4 +1382,4 @@ if space.flat_slice && space.flat_pos != 0.0 {
 | 文書 1（`plan-riemann-topology.md`） | U4（交差の図。2D で下を通る所を切る）は投影の図なので、位置によらない。リーマン面の断面（$\operatorname{Re} z = c$ で切った曲線）は、D15 と同じ道で入る |
 | `plan-math-notation.md` 7.3 の N4・N9 | 上の文書 6・文書 3 のとおり |
 | `plan-render-algorithms.md` | P4-3（見かけの境界）は投影の図の話で、断面とは別。0.2 の決まり（小さく試して測り、基準を超えたら採用）は、VW2（`?view2d`）と SL5（道 3 を出す条件）で使う |
-| 将来の別計画 | 3D の遠くまで見える表示（遠いほど粗いメッシュ）、対数の軸・角度の目盛り、スカラー場の投影（視線に沿った平均・最大。3D の伝達関数の重ね方を真上から）、断面の曲線に偏角の色、ポアンカレ断面と断面の平面の連動、4 次元のグラフ $\{(z, w)\}$ の断面 |
+| 将来の別計画 | 3D の遠くまで見える表示（遠いほど粗いメッシュ）、対数の軸・角度の目盛り、スカラー場の投影（視線に沿った平均・最大。3D の伝達関数の重ね方を真上から）、断面の曲線に偏角の色、ポアンカレ断面と断面の平面の連動、4 次元のグラフ $\{(z, w)\}$ の断面。座標面の断面の続き（2026-12-04。D18・D22・D24）: 陰関数の曲面 $g(x, y, z) = c$ で切る（2D にできないので、3D で曲面の上に値を塗る・交わりの線を描く形）、媒介変数の図形を座標面の断面に（用意した座標系だけ逆写像を書いて）、ベクトル場の座標面の断面（面の中の成分を単位ベクトルで。角度を保つ図だけ向きが正しい）、円錐を扇形に並べ直す展開図、ゆがみの色（面積要素の倍率で背景を塗る）、$\pi$ の目盛り（座標面の角度の軸） |
