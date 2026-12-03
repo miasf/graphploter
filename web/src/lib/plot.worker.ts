@@ -666,6 +666,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const holesTarget = r.take_holes_target()
     const marks = r.take_marks()
     const marksTarget = r.take_marks_target()
+    const setInfo = Array.from(r.set_info())
     const limitPointTarget = limit ? r.take_limit_point_target() : undefined
     const vivid = r.vivid
     const diverging = r.diverging
@@ -738,6 +739,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(limitSourceTarget?.length ? { limitSourceTarget } : {}),
       ...(holesTarget?.length ? { holesTarget } : {}),
       ...(marks.length > 0 ? { marks, marksTarget } : {}),
+      ...(setInfo.length > 0 ? { setInfo } : {}),
       ...(limitPointTarget?.length ? { limitPointTarget } : {}),
       ...(vivid ? { vivid } : {}),
       ...(diverging ? { diverging } : {}),

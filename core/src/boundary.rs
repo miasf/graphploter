@@ -19,6 +19,9 @@ use crate::logic::{SetLookup, MAX_CLAUSES};
 use crate::mesh::Domain;
 use crate::parser::{BinOp, Expr, Formula};
 
+mod outline;
+pub use outline::{atom_values_at, outline_2d, shortest, Outline2d};
+
 /// 原子の条件の関係（`logic::Op` と同じ。`>`・`≥` は [`Lit::flip`] で向きを持つ）
 pub type Rel = crate::logic::Op;
 
@@ -134,7 +137,11 @@ pub enum Cand {
     Zero(usize),
     /// 原子 k が 0 を通らずに符号を変える所（② 極・段差）か、定義域の縁（③）。点の上も原子 k の値をそのまま使う
     /// （1/x の x = 0 は定義されないので偽、√x の x = 0 は √0 = 0）。点は飛ぶ所のちょうど上にあること
+    /// （BD2 の `outline_2d` は、飛ぶ所を挟んで二分法で詰め、いちばん短い小数の点に寄せる。[`outline::snap_jumps`]）
     Jump(usize),
+    /// 原子 k の極（値が限りなく大きくなる所。`mesh::jump_curve_2d` の極の線）。点の上では原子 k は定義されない（条件は全部偽）。
+    /// 浮動小数点では極のちょうど上に点を置けない（tan の π/2 は有限の大きな値）ので、計算せずに決める（BD2）
+    Pole(usize),
 }
 
 /// 特別な点（孤立した零点・候補の交点・候補の端）の型（2.3）
@@ -482,14 +489,29 @@ impl SetScene {
             return Err(format!("集合の座標は 1〜3 個です（{} 個）", coords.len()));
         }
         let clauses = crate::logic::clauses(f, coords, sets)?;
+        let mut expanded = Vec::with_capacity(clauses.len());
+        for c in clauses {
+            let mut out = Vec::with_capacity(c.len());
+            for l in c {
+                out.push(crate::logic::Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? });
+            }
+            expanded.push(out);
+        }
         let vars: Vec<&str> = coords.iter().map(String::as_str).collect();
+        SetScene::from_lits(&expanded, coords.len(), &|e: &Expr| Program::compile_with(e, &vars, params))
+    }
+
+    /// 展開済みの選言標準形（`logic::Lit` の左辺・右辺は `expand::expand` した式）から作る。`compile` は 左辺 − 右辺 の式を
+    /// `Program` にする（`equation.rs` は、表示中の座標・回転・隠れた座標の値を入れたコンパイルを渡す。変数の並びは自由）。
+    /// 構文木が同じ・符号だけ違う原子は 1 つにまとめる
+    pub fn from_lits(clauses: &[Vec<crate::logic::Lit>], dims: usize, compile: &dyn Fn(&Expr) -> Result<Program, String>) -> Result<SetScene, String> {
         let mut keys: Vec<(Expr, Expr)> = Vec::new();
         let mut atoms: Vec<Atom> = Vec::new();
         let mut dnf = Vec::with_capacity(clauses.len());
         for c in clauses {
             let mut out = Vec::with_capacity(c.len());
             for l in c {
-                let (p, q, flip) = canonical(crate::expand::expand(&l.l, params)?, crate::expand::expand(&l.r, params)?);
+                let (p, q, flip) = canonical(l.l.clone(), l.r.clone());
                 let found = keys
                     .iter()
                     .position(|(a, b)| *a == p && *b == q)
@@ -499,7 +521,7 @@ impl SetScene {
                     Some(found) => found,
                     None => {
                         let expr = if is_zero(&q) { p.clone() } else { Expr::Bin(BinOp::Sub, Box::new(p.clone()), Box::new(q.clone())) };
-                        let g = Program::compile_with(&expr, &vars, params)?;
+                        let g = compile(&expr)?;
                         keys.push((p, q));
                         atoms.push(Atom { g, expr: Some(expr) });
                         (atoms.len() - 1, flip)
@@ -511,11 +533,11 @@ impl SetScene {
         }
         let mut relative = common_equalities(&dnf);
         // 等式が座標の数以上なら点の集まり（面の中で考えても同じ）。相対位相にしない
-        if relative.len() >= coords.len() {
+        if relative.len() >= dims {
             relative.clear();
         }
         let n = atoms.len();
-        Ok(SetScene { dims: coords.len(), atoms, root: Node::Dnf(dnf), relative, eps: vec![0.0; n], size: 1.0 })
+        Ok(SetScene { dims, atoms, root: Node::Dnf(dnf), relative, eps: vec![0.0; n], size: 1.0 })
     }
 
     /// 「かつ」だけの行（今の `Plot::System` の `cuts`・`strict`）。G < 0（厳密）か G ≤ 0。
@@ -611,6 +633,8 @@ impl SetScene {
         for (j, vs) in on.iter_mut().enumerate() {
             if cand == Cand::Zero(j) || self.relative.contains(&j) {
                 vs.fill(0.0);
+            } else if cand == Cand::Pole(j) {
+                vs.fill(f64::NAN);
             } else {
                 let e = self.eps[j];
                 vs.iter_mut().filter(|v| v.abs() <= e).for_each(|v| *v = 0.0);
@@ -645,9 +669,16 @@ impl SetScene {
     /// 特別な点の型（2.3）。`zero_atoms` はその点で 0 になる原子（中心では「ちょうど 0」）、`lines` は来ている候補の線の型。
     /// 入れ子の演算は、中の集合での点の位置で中心を決める。来ている線の型は根の型として、そのまま入れる
     pub fn point_type(&self, p: [f64; 3], zero_atoms: &[usize], lines: &[Triple], delta: f64) -> PointType {
+        self.point_type_at(p, zero_atoms, &[], lines, delta)
+    }
+
+    /// [`SetScene::point_type`] の、中心で定義されない原子（極の上。条件は全部偽）も渡せるもの（BD2）
+    pub fn point_type_at(&self, p: [f64; 3], zero_atoms: &[usize], undefined: &[usize], lines: &[Triple], delta: f64) -> PointType {
         let mut center = self.values(&[p]);
         for (j, v) in center.iter_mut().enumerate() {
-            if zero_atoms.contains(&j) || self.relative.contains(&j) || v[0].abs() <= self.eps[j] {
+            if undefined.contains(&j) {
+                v[0] = f64::NAN;
+            } else if zero_atoms.contains(&j) || self.relative.contains(&j) || v[0].abs() <= self.eps[j] {
                 v[0] = 0.0;
             }
         }
