@@ -33,6 +33,15 @@ export interface RasterInfo {
 /** 点のかたまりのコマの数（計算エンジンの ftle::BLOB_FRAMES と同じ） */
 export const BLOB_FRAMES = 61
 
+/**
+ * 設定の変更（patch）が、色の付け方の項目（colorKeys）だけか。そうなら計算し直さずに塗り直すだけでよい。
+ * 空の変更は「だけ」に入れない（FTLE のチェックを入れたときは `{}` が来る。計算しないと何も描かれなかった）
+ */
+export function onlyColorKeys(patch: object, colorKeys: readonly string[]): boolean {
+  const keys = Object.keys(patch)
+  return keys.length > 0 && keys.every((k) => colorKeys.includes(k))
+}
+
 /** 色の設定 */
 export interface RasterOptions {
   /** 値（FTLE）の塗り方（D17）: なめらかな色（viridis）か、分かれ目の線（前向きは赤、後ろ向きは青） */

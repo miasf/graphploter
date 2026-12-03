@@ -2,7 +2,7 @@
   // アプリの画面全体。左に式の一覧、右に3D表示。
   import { onMount, tick, untrack } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
-  import { rasterDefaults } from './lib/rasterColor'
+  import { onlyColorKeys, rasterDefaults } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, riemannDisplay, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
@@ -2510,7 +2510,7 @@
   /** FTLE の設定を変えた（文書 4 の B4。null なら描かない）。塗り方だけなら計算し直さない */
   function setFtle(item: PlotItem, patch: FtleOptions | null) {
     item.ftle = patch === null ? undefined : { ...item.ftle, ...patch }
-    if (patch !== null && Object.keys(patch).every((k) => k === 'ridge')) viewer?.setStyle(item.id, item)
+    if (patch !== null && onlyColorKeys(patch, ['ridge'])) viewer?.setStyle(item.id, item)
     else schedule(item, 0)
   }
 
@@ -2650,7 +2650,7 @@
   function setField(item: PlotItem, patch: FieldOptions) {
     item.field = { ...item.field, ...patch }
     // 白黒だけの切り替えは、画像の塗り方だけ（計算し直さない）
-    if (Object.keys(patch).every((k) => k === 'licMono')) viewer?.setStyle(item.id, item)
+    if (onlyColorKeys(patch, ['licMono'])) viewer?.setStyle(item.id, item)
     else schedule(item, 0)
   }
 
