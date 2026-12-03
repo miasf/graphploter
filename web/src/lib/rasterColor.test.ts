@@ -10,6 +10,7 @@ import {
   RASTER_VALUE,
   RIDGE_BLUE,
   RIDGE_RED,
+  onlyColorKeys,
   rasterColor,
   rasterDefaults,
   type RasterInfo,
@@ -99,6 +100,12 @@ near('既定: 分かれ目の線は 50 %〜99 %', rasterDefaults(info, 'ridge').
 near('既定: 後ろ向きが全部 NaN なら範囲は [0, 1]', rasterDefaults(info, 'smooth').range2, [0, 1])
 const lic: RasterInfo = { kind: RASTER_STREAK, w: 2, h: 1, rect: [0, 1, 0, 1], channels: 2, data: new Float32Array([0.4, 1, 0.6, 3]), labels: [] }
 near('既定: 筋は平均 ± 2.5σ', rasterDefaults(lic).range, [0.25, 0.75], 1e-6)
+
+// 色の項目だけの変更か（計算し直さない）。空の変更（FTLE のチェックを入れた）は計算し直す
+check('色の項目だけ: 塗り方だけ', onlyColorKeys({ ridge: true }, ['ridge']), true)
+check('色の項目だけ: 空の変更は違う', onlyColorKeys({}, ['ridge']), false)
+check('色の項目だけ: 時間もあれば違う', onlyColorKeys({ ridge: true, time: 5 }, ['ridge']), false)
+check('色の項目だけ: 白黒だけ', onlyColorKeys({ licMono: true }, ['licMono']), true)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('rasterColor.ts: すべて成功')
