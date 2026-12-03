@@ -6,8 +6,8 @@
 ## 2026-12-04 文書 12 の IV1（累積関数の図。#167）
 
 - 曲線 `y=\int_1^x\frac{1}{t}\,dt` に $x = -1$ の点 $(-1, 9.7 \times 10^{-14})$ が出る: 変数の端の積分を点ごとの和で求める道は、区間の中の極 $t = 0$ の両側が打ち消し合う。
-  中身の極を定数の積分と同じ調べ（`breakpoints.rs` → `quad.rs` の端の検査）で探し、端が極をはさむ・極に乗る点は NaN にする（`expand.rs` の `interior_poles`）。テスト `core/tests/integral_views.rs`。（IV1 のコミット）
-- `\int_1^0x\,dx` の図が空（条件が $1 \le x \le 0$）: 1 変数の定積分の図は、上の端 < 下端なら範囲を入れ替え、色（寄与の符号）も入れ替える（`latex.ts` の `singleView`）。（IV1 のコミット）
+  中身の極を定数の積分と同じ調べ（`breakpoints.rs` → `quad.rs` の端の検査）で探し、端が極をはさむ・極に乗る点は NaN にする（`expand.rs` の `interior_poles`）。テスト `core/tests/integral_views.rs`。`d609d14`
+- `\int_1^0x\,dx` の図が空（条件が $1 \le x \le 0$）: 1 変数の定積分の図は、上の端 < 下端なら範囲を入れ替え、色（寄与の符号）も入れ替える（`latex.ts` の `singleView`）。`d609d14`
 
 ## 2026-12-03 issue の直し
 
