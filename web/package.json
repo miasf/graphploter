@@ -4,9 +4,10 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "wasm": "wasm-pack build ../core --target web --out-dir ../web/src/wasm-core --no-pack",
+    "wasm": "node scripts/wasm.mjs",
+    "wasm:nosimd": "node scripts/wasm.mjs --nosimd",
     "dev": "npm run wasm && npm run fonts && vite",
-    "build": "npm run wasm && npm run fonts && vite build",
+    "build": "npm run wasm && npm run wasm:nosimd && npm run fonts && vite build",
     "preview": "vite preview",
     "check": "svelte-check --tsconfig ./tsconfig.app.json && tsc -p tsconfig.node.json",
     "fonts": "node -e \"require('fs').cpSync('node_modules/mathlive/fonts', 'public/mathlive-fonts', { recursive: true })\"",

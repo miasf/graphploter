@@ -5,6 +5,7 @@
 import init, { definitions, eval_range } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import type { ParamValue } from './types'
+import { wasmSource } from './wasmLoad'
 
 let wasm: 'none' | 'loading' | 'ready' = 'none'
 /** 読み込み中に値を頼んだ所（読み込み終わったら全部呼ぶ。前は最初の 1 つだけを呼んでいたので、ほかの欄は計算中のままになった） */
@@ -19,7 +20,7 @@ function evaluate(latex: string, params: Record<string, ParamValue>, onReady: ()
     waiting.add(onReady)
     if (wasm === 'none') {
       wasm = 'loading'
-      init().then(() => {
+      init({ module_or_path: wasmSource() }).then(() => {
         wasm = 'ready'
         const all = [...waiting]
         waiting.clear()

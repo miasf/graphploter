@@ -21,5 +21,5 @@
   },
   "include": ["src/**/*.ts", "src/**/*.js", "src/**/*.svelte"],
   // Rust から自動生成されるファイルは型チェックしない
-  "exclude": ["src/wasm-core/**"]
+  "exclude": ["src/wasm-core/**", "src/wasm-core-nosimd/**"]
 }

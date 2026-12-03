@@ -44,9 +44,10 @@ import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridRespo
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
+import { wasmSource } from './wasmLoad'
 
-// WASM の読み込み（最初の1回だけ）
-const ready = init()
+// WASM の読み込み（最初の1回だけ。SIMD 版か SIMD 無し版かは wasmLoad.ts が選ぶ）
+const ready = init({ module_or_path: wasmSource() })
 
 function limitResult(result: MeshResult): LimitResult | undefined {
   const variable = result.limit_variable()

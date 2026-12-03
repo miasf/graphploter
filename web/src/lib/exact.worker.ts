@@ -3,8 +3,9 @@
 
 import init, { exact_eval } from '../wasm-core/graph_core.js'
 import type { ExactJob, ExactReply } from './types'
+import { wasmSource } from './wasmLoad'
 
-const ready = init()
+const ready = init({ module_or_path: wasmSource() })
 
 self.onmessage = async (ev: MessageEvent<{ id: number; job: ExactJob; budget: number }>) => {
   await ready

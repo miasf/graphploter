@@ -19,6 +19,7 @@ import type {
 } from './types'
 import PlotWorker from './plot.worker.ts?worker'
 import { PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW } from './types'
+import { workerName } from './wasmLoad'
 
 /**
  * 計算担当の Worker を CPU のコア数に合わせて最大4つ用意し、式ごとに担当を決めて並列に計算する。
@@ -42,7 +43,8 @@ function failPending(worker: number | null, error: string) {
 }
 
 function startWorker(k: number) {
-  const w = new PlotWorker()
+  // 名前は、画面の ?simd=0 を Worker の中の WASM の読み込み（wasmLoad.ts）に渡すため
+  const w = new PlotWorker({ name: workerName(`plot ${k}`) })
   w.onmessage = (ev: MessageEvent<PlotResponse | CapResponse>) => {
     const p = pending.get(ev.data.requestId)
     pending.delete(ev.data.requestId)
