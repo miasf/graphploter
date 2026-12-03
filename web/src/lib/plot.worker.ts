@@ -20,6 +20,7 @@ import init, {
   weierstrass_style,
   conformal_style,
   epicycles_style,
+  integral_view_style,
   section_style,
   flow_style,
   ftle_style,
@@ -153,7 +154,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const { source, domain, ranges, params, stacks, space } = req
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, PROXY]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, req.integralView?.tall ?? 0, PROXY]
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center] : base)
 }
 
@@ -425,6 +426,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       weierstrass_style(req.weierstrassPolar ?? false)
       conformal_style(req.conformal?.polar ?? false, req.conformal?.lines ?? 16)
       epicycles_style(req.epicyclesByK ?? false)
+      integral_view_style(req.integralView?.tall ?? 0)
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
       flow_style(req.flow?.kind ?? 0, req.flow?.time ?? 0, req.flow?.length ?? 0, req.flow?.targets ?? '', req.flow?.px[0] ?? 0, req.flow?.px[1] ?? 0)

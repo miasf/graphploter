@@ -961,6 +961,8 @@ pub fn plot(
     let start = timing::now_ms();
     timing::reset();
     let hidden = HIDDEN_STYLE.with(|h| std::mem::take(&mut *h.borrow_mut()));
+    // 持ち上げの高さの切り詰めの幅（IV3）。誤りで途中で返っても次の呼び出しに残らないよう、最初に取り出す
+    let tall = INTEGRAL_TALL.with(|s| s.replace(0.0));
     // 流れの絵を帯に分けて計算する段階（B8）。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す
     let raster_mode = RASTER_MODE.with(|m| std::mem::replace(&mut *m.borrow_mut(), RasterMode::Normal));
     RASTER_OUT.with(|o| o.borrow_mut().clear());
@@ -1133,6 +1135,7 @@ pub fn plot(
         range: &range,
         view: space.view(perspective),
         region_fog: !flat && hidden.first().is_some_and(|&m| m == 6.0),
+        tall,
     };
     // 表示していない座標の見せ方（2D 表示では、今までどおり断面）
     let hidden_on = !flat && hidden.first().is_some_and(|&m| m >= 1.0);
@@ -1649,6 +1652,19 @@ thread_local! {
     static CONFORMAL_STYLE: std::cell::Cell<(bool, u32)> = const { std::cell::Cell::new((false, 16)) };
     /// 次の [`plot`] の周転円を k の順に並べるか（[`epicycles_style`]）
     static EPICYCLES_BY_K: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+thread_local! {
+    /// 次の [`plot`] の、陽関数の曲面の高さの切り詰めの幅（[`integral_view_style`]。0 なら今のまま）
+    static INTEGRAL_TALL: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// 次の [`plot`] だけに効く、積分の見せ方（文書 12）の設定。
+/// `tall`: 陽関数の曲面 z = f(x, y)（3D 表示）の高さの切り詰めを、箱の高さの何倍まで広げるか（IV3 の持ち上げ。1 以下なら今のまま = 1 倍）。
+/// 縦の表示範囲 [lo, hi] を、基準の高さ z₀（0 を範囲に収めた値。画面の持ち上げの基準と同じ）を中心に `tall` 倍した範囲までを描く
+#[wasm_bindgen]
+pub fn integral_view_style(tall: f64) {
+    INTEGRAL_TALL.with(|s| s.set(if tall.is_finite() { tall.clamp(0.0, 64.0) } else { 0.0 }));
 }
 
 thread_local! {
@@ -3140,6 +3156,8 @@ struct Ctx<'a> {
     /// 不等式の領域を霧（G = max G_i の格子。描画側で G ≤ 0 の中身を塗る）で描くか。3D で、見せ方が霧（6）のときだけ。
     /// 標準は今までどおり境目の面とふた（霧は光線を箱の中で何百歩も進めるので、回している間が十数倍重い）
     region_fog: bool,
+    /// 陽関数の曲面 z = f の高さの切り詰めを、箱の高さの何倍まで広げるか（[`integral_view_style`]。1 以下なら今のまま）
+    tall: f64,
 }
 
 /// 作った図形。媒介変数表示などは、回転・射影する前の n 次元の点（`shape`）で持つ
@@ -3664,8 +3682,12 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.rotated_explicit = true;
         }
         P::Explicit { axis, prog, names, expr, .. } => {
-            b.inner =
-                mesh::explicit_surface_opt(prog, dom, ctx.resolution, *axis, ctx.complex_mode, ctx.walls, ctx.refine);
+            // 持ち上げ（文書 12 の IV3）を使う z = f の行は、縦を縮めると箱の外の高い所が箱の中へ入ってくるので、高さを広く作る
+            b.inner = if ctx.tall > 1.0 && *axis == 2 && !ctx.flat {
+                mesh::explicit_surface_tall(prog, dom, ctx.resolution, *axis, ctx.complex_mode, ctx.walls, ctx.refine, ctx.tall)
+            } else {
+                mesh::explicit_surface_opt(prog, dom, ctx.resolution, *axis, ctx.complex_mode, ctx.walls, ctx.refine)
+            };
             if ctx.complex_mode == mesh::ComplexMode::Off {
                 b.outline.1 = holes::extruded_lines(expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, false);
             }

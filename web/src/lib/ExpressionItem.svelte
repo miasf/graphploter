@@ -18,7 +18,7 @@
   import SequenceTable from './SequenceTable.svelte'
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { formatNumber, valueText } from './valueText'
@@ -129,6 +129,18 @@
     onPlayConformal?: () => void
     /** 写像の行の移行を再生中か */
     playingConformal?: boolean
+    /** 高さの色（文書 12 の IV3。⚙ の「高さの色」）を変える（無ければ今までの塗り方） */
+    onHeightColor?: (hc: HeightColor | undefined) => void
+    /** z = f の行の持ち上げ λ を変える（IV3。計算し直さない） */
+    onLift?: (v: number) => void
+    /** 持ち上げの再生・停止（z = f の行） */
+    onPlayLift?: () => void
+    /** 持ち上げを再生中か（z = f の行） */
+    playingLift?: boolean
+    /** 積分の図の持ち上げ λ を変える（IV3。計算し直さない） */
+    onIntegralLift?: (v: number) => void
+    /** 積分の図の持ち上げの再生・停止 */
+    onIntegralLiftPlay?: () => void
     /** 次元を n にする（「次元を 5 にする」ボタン・成分を足したとき） */
     onSetDims: (n: number) => void
     onLineWidth: (width: number) => void
@@ -261,6 +273,12 @@
     onConformalMorph,
     onPlayConformal,
     playingConformal = false,
+    onHeightColor,
+    onLift,
+    onPlayLift,
+    playingLift = false,
+    onIntegralLift,
+    onIntegralLiftPlay,
     onSetDims,
     onLineWidth,
     onRange,
@@ -785,8 +803,15 @@
     }
   }
   /** 色の段を付けられる見せ方か（IV2）: 2D の z = f の塗り分け・曲率の色・表示していない座標の値の色（等値面・断面の塗り分け） */
+  /** 高さの色を選べる行か（IV3）: 2D の z = f の塗り分けと、3D の z = f(x, y) の曲面（複素数の色分けをしていないとき） */
+  const heightRow = $derived(
+    (item.complexMode ?? 'off') === 'off' && ((flatView && /の値で塗り分け/.test(item.kind ?? '')) || (!flatView && item.kind === 'z = f(x, y)')),
+  )
+  /** 持ち上げを使える行か（IV3）: 3D 表示の z = f(x, y) の曲面 */
+  const liftRow = $derived(!flatView && item.kind === 'z = f(x, y)')
   const bandable = $derived(
     (flatView && /の値で塗り分け/.test(item.kind ?? '') && (item.complexMode ?? 'off') === 'off') ||
+      (heightRow && !!item.heightColor) ||
       (!flatView && !!item.curvature && !!item.curvatureAvailable) ||
       (hiddenCoords.length > 0 && (hidden.mode === 'layers' || hidden.mode === 'planes')),
   )
@@ -1207,6 +1232,29 @@
             aria-pressed={!!integralView.bands}
             title="色をきりの良い値（1, 2, 2.5, 5 × 10ⁿ の倍数）で区切った段にし、境に細い線を引く（地図の等高線のように「ここから先は 0.5 以上」と読める）"
             onclick={() => onIntegralBands(BANDS_DEFAULT)}>帯</button
+          >
+        </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.lift !== undefined && onIntegralLift}
+        <!-- 持ち上げ（IV3）: 図（幕・立体）を高さ 0 から縦に λ 倍して描く。計算し直さない -->
+        <div class="integral-sweep">
+          <span class="sweep-name" title="図の高さを何倍にして描くか（0 で平ら、1 で元の高さ）">持ち上げ</span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.005"
+            value={integralView.lift}
+            aria-label="積分の図の持ち上げ（0 で平ら、1 で元の高さ）"
+            oninput={(e) => onIntegralLift(e.currentTarget.valueAsNumber)}
+          />
+          <span class="sweep-pct">{integralView.lift.toFixed(2)}</span>
+          <button
+            class="sweep-play"
+            class:on={integralView.liftPlaying}
+            onclick={() => onIntegralLiftPlay?.()}
+            aria-label={integralView.liftPlaying ? '止める' : '持ち上げを再生する'}
+            title={integralView.liftPlaying ? '止める' : '0（平ら）から 1（元の高さ）まで 4 秒で動かす'}>{integralView.liftPlaying ? '❚❚' : '▶'}</button
           >
         </div>
       {/if}
@@ -1812,6 +1860,56 @@
                 色の範囲は |値| の 95 % が入る ±q（説明の欄に出ます）。曲率の色分けをしている式はメッシュで描きます
               </p>
             {/if}
+          {/if}
+          {#if onHeightColor && heightRow}
+            <!-- 高さの色（文書 12 の IV3）: 高さ（値）を色の対応表で塗る。計算し直さない。虹色は選べない（D6） -->
+            <div class="complex-mode">
+              <span class="label">高さの色</span>
+              <select
+                value={item.heightColor ?? 'off'}
+                aria-label="高さの色"
+                onchange={(e) => {
+                  const v = e.currentTarget.value
+                  onHeightColor(v === 'viridis' || v === 'shade' || v === 'signed' ? v : undefined)
+                }}
+              >
+                <option value="off">{flatView ? '式の色の明暗（縦の表示範囲）' : 'しない（式の色）'}</option>
+                <option value="viridis">viridis</option>
+                <option value="shade">式の色の明暗</option>
+                <option value="signed">発散型（0 が白）</option>
+              </select>
+            </div>
+            {#if item.heightColor}
+              <p class="hint">色の範囲は、図形の高さのうち縦の表示範囲に入る所の最小〜最大です（発散型は 0 を真ん中に ±最大）</p>
+            {/if}
+          {/if}
+          {#if onLift && liftRow}
+            <!-- 持ち上げ（IV3）: 曲面を基準の高さから縦に λ 倍して描く。0 で色の付いた平面、1 で曲面。計算し直さない -->
+            <div class="sliders">
+              <span class="label">持ち上げ</span>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.005"
+                value={item.lift ?? 1}
+                aria-label="持ち上げ（0 で平面、1 で曲面）"
+                oninput={(e) => onLift(e.currentTarget.valueAsNumber)}
+              />
+              <span class="value">{(item.lift ?? 1).toFixed(2)}</span>
+              <button
+                type="button"
+                class="sweep-play"
+                class:on={playingLift}
+                onclick={() => onPlayLift?.()}
+                aria-label={playingLift ? '止める' : '持ち上げを再生する'}
+                title={playingLift ? '止める' : '0（平面）から 1（曲面）まで 4 秒で動かす'}>{playingLift ? '❚❚' : '▶'}</button
+              >
+            </div>
+            <p class="hint">
+              高さ z₀（縦の表示範囲に 0 があれば 0、無ければ近い端）から縦に縮めて描きます。0 にすると色の付いた平面（2D の塗り分けと同じ見え方）になり、
+              色と等高線は面に付いたまま動きません。高さの色と一緒に使うと、塗り分けと曲面が同じものだと分かります
+            </p>
           {/if}
           {#if onBands && bandable}
             <!-- 色の段（文書 12 の IV2）: 色の付け方だけを変える（計算し直さない） -->

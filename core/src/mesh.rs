@@ -361,6 +361,34 @@ pub fn explicit_surface_opt(
     explicit_surface_scaled(prog, dom, n, axis, mode, walls, refine, dom.hi[axis] - dom.lo[axis])
 }
 
+/// [`explicit_surface_opt`] で、高さの範囲を広げて作るもの（文書 12 の IV3。持ち上げ）。
+///
+/// ふつうは表示範囲の高さ [lo, hi] の外を切り詰める（上端・下端で切り、外は描かない）。持ち上げ λ では、
+/// 点 z を z₀ + λ(z − z₀) に描くので、λ が小さいと箱の外にあった高い所が箱の中へ入ってくる。そこで、
+/// 範囲を基準の高さ z₀（0 を [lo, hi] に収めた値）を中心に `tall` 倍した [z₀ + tall(lo − z₀), z₀ + tall(hi − z₀)] にして作る
+/// （λ ≥ 1/tall の間は、箱の中に見える所が全部ある）。段差・細かくする量の目安は、表示範囲の高さのまま
+#[allow(clippy::too_many_arguments)]
+pub fn explicit_surface_tall(
+    prog: &Program,
+    dom: Domain,
+    n: usize,
+    axis: usize,
+    mode: ComplexMode,
+    walls: bool,
+    refine: bool,
+    tall: f64,
+) -> Mesh {
+    let h = dom.hi[axis] - dom.lo[axis];
+    let mut wide = dom;
+    if tall > 1.0 {
+        let z0 = 0.0f64.clamp(dom.lo[axis], dom.hi[axis]);
+        wide.lo[axis] = z0 + tall * (dom.lo[axis] - z0);
+        wide.hi[axis] = z0 + tall * (dom.hi[axis] - z0);
+    }
+    // 形が急に変わる所を細かくするのは、表示範囲の高さの中だけ（広げた所まで細かくすると、三角形が何十倍にもなる）
+    explicit_surface_in(prog, wide, n, axis, mode, walls, refine, h, Some((dom.lo[axis], dom.hi[axis])))
+}
+
 /// [`explicit_surface_opt`] で、段差・細かくする量の目安にする高さ `h` を別に指定するもの。
 /// 回した陽関数は表示範囲より広い範囲で計算するので、目安は表示範囲の高さのままにする
 /// （計算する範囲の高さにすると、階段の低い段差を段差とみなさなくなる）
@@ -374,6 +402,22 @@ fn explicit_surface_scaled(
     walls: bool,
     refine: bool,
     h: f64,
+) -> Mesh {
+    explicit_surface_in(prog, dom, n, axis, mode, walls, refine, h, None)
+}
+
+/// [`explicit_surface_scaled`] で、形が急に変わる所を細かくする高さの範囲 `shown` を別に指定するもの（無ければ `dom` の高さの範囲）
+#[allow(clippy::too_many_arguments)]
+fn explicit_surface_in(
+    prog: &Program,
+    dom: Domain,
+    n: usize,
+    axis: usize,
+    mode: ComplexMode,
+    walls: bool,
+    refine: bool,
+    h: f64,
+    shown: Option<(f64, f64)>,
 ) -> Mesh {
     let n = n.max(2);
     let m = n + 1; // 1辺の頂点数
@@ -503,7 +547,7 @@ fn explicit_surface_scaled(
     };
     // 形が急に変わる所を細かくする
     let mut r = {
-        let (lo, hi) = (dom.lo[axis], dom.hi[axis]);
+        let (lo, hi) = shown.unwrap_or((dom.lo[axis], dom.hi[axis]));
         let tol = 0.004 * h;
         let ek = |a: u32, b: u32| if a < b { (a, b) } else { (b, a) };
         let mut decide = |c: &crate::adaptive::Candidate<C>| -> Option<f64> {

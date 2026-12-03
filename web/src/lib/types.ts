@@ -130,7 +130,22 @@ export interface PlotStyle {
    * 境に細い線を引く。0・無しはなめらか。計算し直さずに変わる。保存する
    */
   bands?: number
+  /**
+   * 高さの色（文書 12 の IV3）: z = f(x, y) の曲面（3D）・2D の塗り分けを、高さ（値）で色の対応表で塗る。虹色は選べない（D6）。
+   * 色の範囲は図形の高さのうち縦の表示範囲に入るものの最小〜最大（発散型は ±最大。D7）。無ければ今まで（3D は式の色 1 色、2D は式の色の明暗）。保存する
+   */
+  heightColor?: HeightColor
+  /** 高さの色の範囲を借りる行の id（幕と曲面で色をそろえる。IV6）。無ければ自分の高さの範囲 */
+  heightRangeOf?: number
+  /**
+   * 持ち上げ λ（0〜1。IV3）: 3D 表示で z = f(x, y) の曲面を、基準の高さ z₀ から縦に λ 倍して描く（0 で色の付いた平面、1 で曲面）。
+   * 無ければ 1（今と同じ）。一度でも動かした行は、高さを広く作る（integral_view_style の tall）。z = f の行は保存する
+   */
+  lift?: number
 }
+
+/** 高さの色の対応表（D6: viridis・式の色の明暗・発散型（0 が白）。虹色は入れない） */
+export type HeightColor = 'viridis' | 'shade' | 'signed'
 
 /** 媒介変数の範囲。媒介変数の名前（t, u, v, t1, …）→ [最小, 最大]（入力欄の LaTeX のまま。2π などの式も書ける） */
 export type ParamRanges = Record<string, [string, string]>
@@ -312,6 +327,10 @@ export interface PlotItem extends PlotStyle {
   integralColor?: boolean
   /** 積分の式（元の式）: 値の色で塗った積分の図を、色の段（帯。IV2）で塗る（およその段の数。無ければなめらか）。保存する */
   integralBands?: number
+  /** 積分の式（元の式）: 積分の図の持ち上げ λ（0〜1。IV3。無ければ 1）。保存しない（D16） */
+  integralLift?: number
+  /** 積分を描くための行: 図の高さが縦（z）の向きで、持ち上げられる（3D 表示の幕・立体。IV3） */
+  auxLift?: boolean
   /** 積分の式（元の式）: 図・途中の値・近似を当てる積分の番号（0 から。数え方は integralKinds と同じ。無ければ 0。保存する。#198） */
   integralTarget?: number
   /** 積分の式（元の式）の、図の進み具合（0〜1。積分の範囲を下の端から途中までにする。無ければ 1）。保存しない */
@@ -547,6 +566,10 @@ export interface IntegralViewInfo {
   colorScale?: number
   /** 値の色の段（IV2）: およその段の数（無ければなめらか） */
   bands?: number
+  /** 持ち上げ λ（IV3。3D 表示で、図の高さが縦の向きのときだけ。無ければスライダーを出さない） */
+  lift?: number
+  /** 持ち上げを再生しているか */
+  liftPlaying?: boolean
   /** 進み具合（0〜1） */
   progress: number
   playing: boolean
@@ -779,6 +802,8 @@ export interface PlotRequest {
   epicyclesByK?: boolean
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
+  /** 積分の見せ方（文書 12）の設定。tall: 持ち上げを使う z = f の行の高さの切り詰めを、箱の高さの何倍まで広げるか（IV3。無ければ今のまま） */
+  integralView?: { tall?: number }
   /**
    * 座標系（計算エンジン用の式。無ければ直交座標）。map は組 (X, Y, Z) の式、ranges は作る範囲 [最小, 最大] × 3（式）、
    * names は座標の名前 3 つ（カンマ区切り。r,theta,phi など。空なら x, y, z だけ）。

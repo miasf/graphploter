@@ -35,6 +35,7 @@
     Domain,
     Folder,
     GridStyle,
+    HeightColor,
     HiddenStyle,
     OdeBasin,
     OdeSection,
@@ -628,6 +629,9 @@
       // 色の段（IV2。D16: 行の設定なので保存する）
       bands: it.bands || undefined,
       integralBands: it.integralBands || undefined,
+      // 高さの色・z = f の行の持ち上げ（IV3。行の設定なので保存する）
+      heightColor: it.heightColor,
+      lift: it.lift,
     }
   }
 
@@ -684,6 +688,8 @@
         ...si,
         ...savedIntegral(si),
         bands: savedBands(si.bands),
+        heightColor: savedHeightColor(si.heightColor),
+        lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
@@ -759,6 +765,11 @@
       integralColor: si.integralColor === true || undefined,
       integralBands: savedBands(si.integralBands),
     }
+  }
+
+  /** 保存した高さの色（IV3）。選べる 3 つ（D6）のどれかでなければ無し */
+  function savedHeightColor(v: unknown): HeightColor | undefined {
+    return v === 'viridis' || v === 'shade' || v === 'signed' ? v : undefined
   }
 
   /** 保存した色の段の数（IV2）。4〜16 の整数に収める（数でなければ、なめらか） */
@@ -1475,6 +1486,7 @@
       item.epicyclesByK ?? false,
       sectionFor(item),
       flowFor(item, scale),
+      tallFor(item),
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -1628,6 +1640,8 @@
       } else item.ftleRange = undefined
     }
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
+    // 持ち上げ（IV3）: z = f の行と、持ち上げられる積分の図の行（届いた図形の種類で決める。2D 表示では Viewer が 1 にする）
+    viewer.setLift(item.id, liftOf(item, res.kind))
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
     else viewer.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
     viewer.setPlotTransform(item.id, res.mesh.transform)
@@ -2322,6 +2336,8 @@
     view.auxColorChoice = ok?.colorChoice || undefined
     // 値の色の段（IV2）: 元の式の設定を、図の行の見た目にする（形は変わらない）
     view.bands = valueColor ? item.integralBands : undefined
+    // 持ち上げ（IV3）: 図の高さが縦の向き（3D 表示の幕・立体）なら、スライダーを出す
+    view.auxLift = ok?.lift || undefined
     view.auxSweep = ok?.sweep
     view.auxTarget = ok?.target
     view.auxAccum = ok?.accum
@@ -2409,6 +2425,73 @@
     if (!view) return
     view.bands = view.valueColor ? n : undefined
     viewer?.setStyle(view.id, view)
+  }
+
+  /** 行の高さの色（IV3。⚙ の「高さの色」）を変える（無ければ今までの塗り方）。計算し直さない */
+  function setHeightColor(item: PlotItem, hc: HeightColor | undefined) {
+    item.heightColor = hc
+    viewer?.setStyle(item.id, item)
+  }
+
+  /**
+   * 行の持ち上げ λ（IV3）。積分を描くための行は元の式の integralLift（図の高さが縦の向きのときだけ）、z = f(x, y) の行（3D）は lift。
+   * kind は届いた図形の種類（無ければ今の種類）。持ち上げない行は undefined
+   */
+  function liftOf(it: PlotItem, kind = it.kind): number | undefined {
+    if (it.integralOf !== undefined) {
+      const src = items.find((x) => x.id === it.integralOf)
+      return src && integralItem(src)?.auxLift ? src.integralLift : undefined
+    }
+    return kind === 'z = f(x, y)' ? it.lift : undefined
+  }
+
+  /** 持ち上げを使う z = f の行（一度でも動かした行。3D 表示）は、高さを箱の 16 倍まで作る（IV3。箱の外の高い所が、縮めると箱の中へ入ってくる） */
+  function tallFor(item: PlotItem): PlotRequest['integralView'] | null {
+    return !flat && item.integralOf === undefined && item.lift !== undefined ? { tall: LIFT_TALL } : null
+  }
+  const LIFT_TALL = 16
+
+  /** z = f の行の持ち上げ λ を変える（IV3）。形は作り直さない（初めて動かしたときだけ、高さを広く作り直す） */
+  function setLift(item: PlotItem, v: number) {
+    const first = item.lift === undefined
+    item.lift = Math.min(1, Math.max(0, v))
+    viewer?.setLift(item.id, liftOf(item))
+    if (first && !flat) schedule(item, 0)
+  }
+
+  /** 積分の図の持ち上げ λ を変える（IV3）。図の行と添えの行に同じ λ を渡すだけで、計算し直さない（高さ 0 の経路・区間は動かない） */
+  function setIntegralLift(item: PlotItem, v: number) {
+    item.integralLift = Math.min(1, Math.max(0, v))
+    for (const it of items) if (it.integralOf === item.id) viewer?.setLift(it.id, liftOf(it))
+  }
+
+  /** 持ち上げを再生している式の id（z = f の行は 'row'、積分の図は 'integral' を付けて区別する） */
+  let playingLift = $state<string[]>([])
+  /** 持ち上げの再生: 0 から 1 まで PARAM_PLAY_SECONDS 秒で動かして止まる（もう一度押すと止める） */
+  function togglePlayLift(item: PlotItem, integral: boolean) {
+    const key = `${integral ? 'integral' : 'row'}:${item.id}`
+    if (playingLift.includes(key)) {
+      playingLift = playingLift.filter((k) => k !== key)
+      return
+    }
+    const get = () => (integral ? item.integralLift : item.lift) ?? 1
+    const put = (v: number) => (integral ? setIntegralLift(item, v) : setLift(item, v))
+    if (get() >= 1 - 1e-9) put(0)
+    playingLift = [...playingLift, key]
+    let last = performance.now()
+    const frame = (now: number) => {
+      if (!playingLift.includes(key) || !items.includes(item)) return
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      const v = Math.min(1, get() + dt / PARAM_PLAY_SECONDS)
+      put(v)
+      if (v >= 1) {
+        playingLift = playingLift.filter((k) => k !== key)
+        return
+      }
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
   }
 
   /** 行の色の段（IV2。⚙ の「色の段」）を変える（n が無ければなめらか）。計算し直さない */
@@ -2550,6 +2633,8 @@
               valueColor: it.auxColorChoice ? (it.valueColor ?? false) : undefined,
               colorScale: it.valueColor ? it.auxColorScale : undefined,
               bands: it.valueColor ? it.bands : undefined,
+              lift: it.auxLift && !flat && source ? (source.integralLift ?? 1) : undefined,
+              liftPlaying: source ? playingLift.includes(`integral:${source.id}`) : false,
               progress: source?.integralProgress ?? 1,
               playing: source ? playingIntegral.includes(source.id) : false,
               value: val?.value,
@@ -4202,6 +4287,18 @@
             onIntegralColor={(on) => setIntegralColor(item, on)}
             onIntegralBands={(n) => setIntegralBands(item, n)}
             onBands={(n) => setBands(item, n)}
+            onHeightColor={(hc) => setHeightColor(item, hc)}
+            onLift={(v) => {
+              playingLift = playingLift.filter((k) => k !== `row:${item.id}`)
+              setLift(item, v)
+            }}
+            onPlayLift={() => togglePlayLift(item, false)}
+            playingLift={playingLift.includes(`row:${item.id}`)}
+            onIntegralLift={(v) => {
+              playingLift = playingLift.filter((k) => k !== `integral:${item.id}`)
+              setIntegralLift(item, v)
+            }}
+            onIntegralLiftPlay={() => togglePlayLift(item, true)}
             onRiemann={(m, n) => setRiemann(item, m, n)}
             onIntegralTarget={(k) => setIntegralTarget(item, k)}
             paramAllowed={item.param ? allowedMask(item) : undefined}

@@ -2174,6 +2174,11 @@ export interface IntegralView {
   parts?: { positive: string; negative: string }
   /** 端に x のある積分（累積関数 F(x) = ∫_a^x f(t) dt）を、x = at で描いた図（#167） */
   accum?: IntegralAccum
+  /**
+   * 3D 表示で、図の高さが縦（z）の向きで、高さ 0 から立つ（1 変数の定積分の幕・2 重積分の立体・平面の曲線の幕）。
+   * 持ち上げ（文書 12 の IV3。縦の拡大）を使える
+   */
+  lift?: boolean
 }
 
 /** 累積関数の図の、今の x₀ での値の式など（#167） */
@@ -3407,6 +3412,7 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
         return {
           latex: set(paren(`${names[0]},${h},${k}`), `${joinToks(cond)},${h}=0,${betweenZero(k)}`),
           note: '軸の上に立てた幕（高さが被積分関数。面積が積分の値。高さ 0 より下は負）',
+          lift: true,
           ...swept,
         }
       }
@@ -3420,6 +3426,7 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       return {
         latex: set(paren(`${names.join(',')},${extra[0]}`), `${joinToks(cond)},${betweenZero(extra[0])}`),
         note: '領域の上の、高さが被積分関数の立体（体積が積分の値。高さ 0 より下は負）',
+        lift: true,
         ...swept,
       }
     }
@@ -3564,6 +3571,7 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
         latex: finish(set(paren(`${comps.map(joinToks).join(',')},${s}${height}`), range)),
         note: span.vector ? '曲線の上の幕（高さは F の接線の向きの成分。面積が積分の値）' : '曲線の上の幕（高さが被積分関数。面積が積分の値）',
         colorChoice: true,
+        lift: true,
         ...swept,
       }
     }
@@ -3584,6 +3592,7 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
     return {
       latex: finish(set(paren(`${comps.map(joinToks).join(',')},${s}${value}`), range)),
       note: '領域の上の、高さが被積分関数の立体（体積が積分の値）',
+      lift: true,
       ...swept,
     }
   }
@@ -3667,7 +3676,7 @@ function singleView(
     { role: 'path', latex: set(paren('x,y,z'), `${joinToks(cond.map((t) => (t === v ? 'x' : t)))},y=0,z=0`), label: '積分する区間' },
     { role: 'negative', latex: region(neg), label: '負の寄与' },
   ]
-  const view: IntegralView = { latex: region(pos), note: base + turned, sweep: at === undefined ? v : undefined, partial, parts, extras }
+  const view: IntegralView = { latex: region(pos), note: base + turned, sweep: at === undefined ? v : undefined, partial, parts, extras, lift: true }
   if (at === undefined) return view
 
   // ---- 累積関数 F(x) = ∫_a^x f(t) dt の x₀ での図（#167）----
@@ -3827,6 +3836,7 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
     }
     return {
       colorChoice: true,
+      lift: true,
       latex: set(`${names.join(',')},${e}`, `${joinToks(cond)},${between(h, e)}`),
       note:
         vector || forms
