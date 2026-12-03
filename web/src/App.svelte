@@ -1009,14 +1009,18 @@
   // ---- 2D: 画面の範囲で計算し直す（文書 10 の VW2）----
   // 2D では、計算エンジンに渡す横・奥の範囲を、設定の表示範囲ではなく「画面の範囲 V を 1.5 倍に広げた計算する範囲 R」にする（2.1・2.2）。
   // 少しの移動では頼まない（余白の中）。動かしている間は粗く、止まったら細かく。画素ごとに描けている式は、動かしている間は頼まない。
-  // D16: VW2 は切った状態で入れる。`?view2d=1` のときだけ入で、それ以外は前の動き（R = 設定の表示範囲）。VW3 で既定を入にする
+  // D16: いつも入（VW3 で既定を入にした）。`?view2d=0` のときだけ前の動き（R = 設定の表示範囲。目盛りも前の動き）。
+  // 画面で変えてはいけない所（2.3）は VW3 で直した: 常微分方程式・流れの絵の止める箱は設定の箱も合わせた箱（home）、
+  // ベクトル場の矢印は平面に固定した格子（arrows.view）、積分の図の矢印の長さ・自動の座標系の半径・座標系の追従は R（shownAxes）
 
-  /** 画面の範囲で計算し直す 2D か（`?view2d=1` のときだけ。目盛り（VW1）は view2dEnabled で別に決まる） */
+  /** 画面の範囲で計算し直す 2D か（`?view2d=0` でなければ入。目盛り（VW1）と同じ決まり） */
   const VIEW2D = view2dRecompute()
   /** 計算する範囲 R と、画像の層の式の範囲（flatView.ts） */
   const flatCompute = new FlatCompute()
   /** 今の 2D の画面の範囲（VW4 の設定の欄にも出す） */
   let viewRect: Rect | null = null
+  /** 最後に作った計算する範囲 R（flatCompute.computed と同じもの。座標系の範囲・格子が R に従って描き直されるよう、$state に写す。VW3） */
+  let computedRect = $state.raw<Rect | null>(null)
   /** 2D の画面を動かしている最中か（その間は粗く計算する） */
   let viewMoving = false
   /** 式ごとの計算の依頼の数（確かめる用。`?framestats` で window.__view2d）と、そのうち 2D の画面を動かしている間のもの */
@@ -1033,6 +1037,22 @@
     return r ? planeDomain(r, domain) : domain
   }
 
+  /** 依頼に添える設定の箱（VW3。2D で計算する範囲が画面に合っているときだけ。止める箱を、この箱と依頼の範囲を合わせた箱から決める） */
+  const homeFor = (): Domain | null => (flat && VIEW2D && flatCompute.computed ? { ...domain } : null)
+
+  /**
+   * 図の大きさを決める範囲（横・奥・縦）。2D で画面に合わせるときは横・奥が R（2.3: 積分の図の矢印の長さ・横の全体を動く点、
+   * 自動の座標系の半径、座標系の範囲の追従）。それ以外は設定の表示範囲
+   */
+  function shownAxes(): [number, number][] {
+    const r = flat && VIEW2D ? computedRect : null
+    return [
+      r ? [r.x0, r.x1] : [domain.xmin, domain.xmax],
+      r ? [r.y0, r.y1] : [domain.ymin, domain.ymax],
+      [domain.zmin, domain.zmax],
+    ]
+  }
+
   /** 2D の画面の範囲が変わった・止まった・跳んだ（Viewer から）。計算する範囲を決め直し、要る式だけ頼み直す */
   function onViewRect(v: Rect, moving: boolean) {
     viewRect = v
@@ -1040,7 +1060,10 @@
     viewMoving = moving
     const list = (): ViewItem[] => items.filter((it) => !it.param).map((it) => ({ id: it.id, gpu: !!viewer?.gpuShown(it.id), image: isImageItem(it) }))
     const { again, ids } = flatCompute.onView(v, moving, list)
-    if (again) viewer?.setFlatCompute(flatCompute.computed)
+    if (again) {
+      viewer?.setFlatCompute(flatCompute.computed)
+      computedRect = flatCompute.computed
+    }
     // 開いた直後（保存した状態を読み込む途中）は、読み込みの後で全部を頼むので、ここでは範囲だけ決める
     if (!loaded && !BENCH) return
     for (const id of ids) {
@@ -1051,6 +1074,8 @@
     }
     // 止まったら、動かしている間に粗く計算した式を細かく（スライダーなどで粗く頼んだものも）
     if (stopped) refine()
+    // 積分の図の矢印の長さ・横の全体を動く点は R から決めるので、止まって R を作り直したら図を作り直す（VW3。動かしている間は作り直さない）
+    if (again && !moving) for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 0)
   }
 
   if (new URLSearchParams(location.search).has('framestats')) {
@@ -1450,7 +1475,7 @@
       item.complexCoords ?? false,
       coord,
       currentDefinitions(item),
-      { count: item.field?.count ?? 0, unit: item.field?.unit ?? false, stream: item.field?.stream ?? 0 },
+      { count: item.field?.count ?? 0, unit: item.field?.unit ?? false, stream: item.field?.stream ?? 0, ...(flat && VIEW2D && flatCompute.viewWidth ? { view: flatCompute.viewWidth } : {}) },
       odeInitFor(item),
       { src: (item.ode?.t0 ?? '').trim() === '' ? '' : latexToText(item.ode?.t0 ?? ''), legacy: item.odeLegacy ?? false },
       geodesicFor(item),
@@ -1459,6 +1484,7 @@
       item.epicyclesByK ?? false,
       sectionFor(item),
       flowFor(item, scale),
+      homeFor(),
     )
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -2192,8 +2218,11 @@
     guide: '#4a4a52',
   }
 
-  /** 矢印の長さ（表示範囲の一番短い辺の 1/6） */
-  const arrowScale = () => Math.min(domain.xmax - domain.xmin, domain.ymax - domain.ymin, flat ? Infinity : domain.zmax - domain.zmin) / 6
+  /** 矢印の長さ（表示範囲の一番短い辺の 1/6。2D で画面に合わせるときは計算する範囲 R の。VW3） */
+  const arrowScale = () => {
+    const [[x0, x1], [y0, y1], [z0, z1]] = shownAxes()
+    return Math.min(x1 - x0, y1 - y0, flat ? Infinity : z1 - z0) / 6
+  }
 
   /** 積分の図の、進み具合までの積分の値（式の id → 値・誤り） */
   let integralValues = $state<Record<number, { partial?: string; value?: number; error?: string; whole?: number; parts?: { positive: number; negative: number } }>>({})
@@ -2274,7 +2303,7 @@
       integralEvaluator(item),
       item.integralTarget ?? 0,
       accumAt(item),
-      [domain.xmin, domain.xmax],
+      shownAxes()[0],
     )
     const failed = d === null ? '積分がありません' : 'error' in d ? d.error : undefined
     const ok = d !== null && !('error' in d) ? d : null
@@ -3170,11 +3199,8 @@
       const a = autoCoordOf(item)
       item.autoCoord = a?.kind
       if (!a) return null
-      const axes: [number, number][] = [
-        [domain.xmin, domain.xmax],
-        [domain.ymin, domain.ymax],
-        [domain.zmin, domain.zmax],
-      ]
+      // 半径の範囲は図の範囲（2D で画面に合わせるときは R。VW3）から
+      const axes = shownAxes()
       const angle = (name: string): [string, string] => {
         const [lo, hi] = angleRangeOf(item, name)
         const t = (v: string, side: string) => {
@@ -3200,13 +3226,9 @@
     }
   }
 
-  /** 座標系の、描くときに使う範囲（表示範囲に合わせる座標は、今の表示範囲） */
+  /** 座標系の、描くときに使う範囲（表示範囲に合わせる座標は、今の表示範囲。2D で画面に合わせるときは R。VW3） */
   function coordRanges(c: CoordSystem): CoordSystem['ranges'] {
-    return effectiveRanges(c, [
-      [domain.xmin, domain.xmax],
-      [domain.ymin, domain.ymax],
-      [domain.zmin, domain.zmax],
-    ])
+    return effectiveRanges(c, shownAxes())
   }
 
   /**
@@ -3945,6 +3967,7 @@
   function setFlat(on: boolean) {
     // 計算する範囲は、2D に入るたびに画面から決め直す（viewer.setFlat の視点のリセットが onViewRect を呼ぶ。VW2）
     flatCompute.reset()
+    computedRect = null
     viewMoving = false
     viewRect = null
     flat = on

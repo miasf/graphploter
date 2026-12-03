@@ -15,6 +15,7 @@ import init, {
   take_raster_out,
   hidden_style,
   field_style,
+  home_box,
   ode_init,
   geodesic_spec,
   weierstrass_style,
@@ -153,7 +154,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const { source, domain, ranges, params, stacks, space } = req
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, PROXY]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, req.home ?? null, PROXY]
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center] : base)
 }
 
@@ -418,7 +419,10 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         : new Float64Array(0)
     const callPlot = (flags = req.flags & ~PLOT_LOCAL) => {
       hidden_style(hiddenStyle)
-      field_style(req.arrows?.count ?? 0, req.arrows?.unit ?? false, req.arrows?.stream ?? 0)
+      field_style(req.arrows?.count ?? 0, req.arrows?.unit ?? false, req.arrows?.stream ?? 0, req.arrows?.view ?? 0)
+      // 設定の箱（文書 10 の VW3。止める箱に使う）。座標系の式は domain の代わりに座標の値の範囲で作るので渡さない
+      const h = req.home
+      if (h && !req.coord) home_box(new Float64Array([h.xmin, h.xmax, h.ymin, h.ymax, h.zmin, h.zmax]))
       ode_init((req.odeInit ?? []).join('\n'))
       ode_start(req.odeStart?.src ?? '', req.odeStart?.legacy ?? false)
       geodesic_spec(req.geodesic ?? '')

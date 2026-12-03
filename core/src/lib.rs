@@ -960,6 +960,8 @@ pub fn plot(
     let start = timing::now_ms();
     timing::reset();
     let hidden = HIDDEN_STYLE.with(|h| std::mem::take(&mut *h.borrow_mut()));
+    // 設定の箱（文書 10 の VW3。その 1 回だけ効く）
+    let home = HOME_BOX.with(|h| h.take());
     // 流れの絵を帯に分けて計算する段階（B8）。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す
     let raster_mode = RASTER_MODE.with(|m| std::mem::replace(&mut *m.borrow_mut(), RasterMode::Normal));
     RASTER_OUT.with(|o| o.borrow_mut().clear());
@@ -1093,6 +1095,15 @@ pub fn plot(
     }
     let dom = mesh::Domain { lo: [domain[0], domain[2], domain[4]], hi: [domain[1], domain[3], domain[5]] };
     let size = (0..3).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
+    let stop_reach = (0..3)
+        .map(|a| {
+            let (lo, hi) = match home {
+                Some(h) => (dom.lo[a].min(h[2 * a]), dom.hi[a].max(h[2 * a + 1])),
+                None => (dom.lo[a], dom.hi[a]),
+            };
+            lo.abs().max(hi.abs())
+        })
+        .fold(0.0, f64::max);
     // 媒介変数の範囲（範囲で重ねるパラメータならスライダーの範囲。指定が無ければ 0〜2π）
     let range = |name: &str| {
         // 集合の条件で決めた媒介変数の範囲（{(cos t, sin t) | 0 ≤ t ≤ π}）が最優先
@@ -1112,6 +1123,7 @@ pub fn plot(
         space: &space,
         dom,
         size,
+        stop_reach,
         resolution: resolution.clamp(2, 1000) as usize,
         implicit_resolution: implicit_resolution.clamp(2, 300) as usize,
         complex_mode,
@@ -1762,14 +1774,15 @@ pub fn ode_init(src: &str) {
 
 thread_local! {
     /// 次の [`plot`] だけに効く、ベクトル場の矢印の数と、長さをそろえるか（[`field_style`]）
-    static FIELD_STYLE: std::cell::Cell<(u32, bool, u32)> = const { std::cell::Cell::new((0, false, 0)) };
+    static FIELD_STYLE: std::cell::Cell<(u32, bool, u32, f64)> = const { std::cell::Cell::new((0, false, 0, 0.0)) };
 }
 
 /// 次の [`plot`] で、ベクトル場の矢印をどう描くかを決める（その 1 回だけ）。`count` は各軸の矢印の数（0 なら既定: 3D で 9、2D で 18）、
-/// `unit` なら長さをそろえる。`stream` は流線の始点の各軸の数（0 なら流線なし。計画 M9）
+/// `unit` なら長さをそろえる。`stream` は流線の始点の各軸の数（0 なら流線なし。計画 M9）。
+/// `view` は 2D の画面の横の幅（文書 10 の VW3。矢印・流線の始点の格子の間隔を「幅 / 本数」から決める。0 なら表示範囲の横の幅）
 #[wasm_bindgen]
-pub fn field_style(count: u32, unit: bool, stream: u32) {
-    FIELD_STYLE.with(|f| f.set((count, unit, stream)));
+pub fn field_style(count: u32, unit: bool, stream: u32, view: f64) {
+    FIELD_STYLE.with(|f| f.set((count, unit, stream, view)));
 }
 
 /// 1 つの点での右辺（状態と独立変数 → 状態の導関数）
@@ -1949,8 +1962,8 @@ fn flow_plan(target: &FlowTarget, ctx: &Ctx, style: &raster::FlowStyle, ftle_opt
     let dom = ctx.dom;
     let rect = [dom.lo[0], dom.hi[0], dom.lo[1], dom.hi[1]];
     let (w, h) = raster::raster_size(rect, style.px, coarse);
-    let reach = (0..3).map(|a| dom.lo[a].abs().max(dom.hi[a].abs())).fold(0.0, f64::max);
-    let limit = 8.0 * reach.max(1.0);
+    // 止める箱は、設定の箱と表示範囲を合わせた箱の 8 倍（文書 10 の VW3）
+    let limit = 8.0 * ctx.stop_reach.max(1.0);
     Ok(match *target {
         FlowTarget::Lic(_) => {
             let length = if style.length.is_finite() && style.length > 0.0 { (style.length.round() as usize).clamp(5, 60) } else { 20 };
@@ -2240,7 +2253,8 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     let space = ctx.space;
     let dims = space.dims;
     let dom = ctx.dom;
-    let reach = (0..3).map(|a| dom.lo[a].abs().max(dom.hi[a].abs())).fold(0.0, f64::max);
+    // 止める箱（この 8 倍を出たら止める）は、設定の箱と表示範囲を合わせた箱（文書 10 の VW3。2D で拡大しても解曲線が途中で切れない）
+    let reach = ctx.stop_reach;
     // 独立変数の範囲と初期時刻。初期時刻は欄の値（空なら 0）で、範囲によらない（#131。範囲を動かしても同じ解の切り取り）。
     // 初期時刻の欄が無かった前の保存データで欄が空なら、前の規則（範囲に 0 があれば 0、無ければ範囲の始まり）
     let (lo, hi) = match o.one {
@@ -2467,7 +2481,7 @@ impl Drop for ValueColorReset {
 struct FieldStyleReset;
 impl Drop for FieldStyleReset {
     fn drop(&mut self) {
-        FIELD_STYLE.with(|f| f.set((0, false, 0)));
+        FIELD_STYLE.with(|f| f.set((0, false, 0, 0.0)));
     }
 }
 
@@ -2519,14 +2533,14 @@ fn c_kind(c: &conformal::Conformal, ctx: &Ctx) -> String {
 fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
     match plot {
         equation::Plot::Field { progs, rot, .. } => {
-            let (count, unit, stream) = FIELD_STYLE.with(|f| f.get());
+            let (count, unit, stream, view) = FIELD_STYLE.with(|f| f.get());
             let count = if count == 0 { if ctx.flat { 18 } else { 9 } } else { count.clamp(4, 24) as usize };
-            let a = field::field(progs, *rot, ctx.dom, field::Style { count, unit, flat: ctx.flat });
+            let a = field::field(progs, *rot, ctx.dom, field::Style { count, unit, flat: ctx.flat, view });
             let n = a.count;
             let mut b = arrows_built(a, format!("ベクトル場 · {n} 本の矢印"));
             b.vivid = true;
             if stream > 0 {
-                let (lines, mags) = field::streamlines(progs, *rot, ctx.dom, stream as usize, ctx.flat);
+                let (lines, mags) = field::streamlines(progs, *rot, ctx.dom, stream as usize, ctx.flat, view);
                 if !lines.is_empty() {
                     b.outline.0 = lines;
                     b.outline_values = mags;
@@ -2595,6 +2609,20 @@ thread_local! {
 #[wasm_bindgen]
 pub fn hidden_style(values: Vec<f64>) {
     HIDDEN_STYLE.with(|h| *h.borrow_mut() = values);
+}
+
+thread_local! {
+    /// 次の [`plot`] だけに効く設定の箱（[`home_box`]）
+    static HOME_BOX: std::cell::Cell<Option<[f64; 6]>> = const { std::cell::Cell::new(None) };
+}
+
+/// 次の [`plot`] で使う「設定の箱」（表示範囲の設定の 6 つの数。文書 10 の VW3。その 1 回だけ効く）。
+/// 2D では [`plot`] の表示範囲は画面に合わせた計算する範囲なので、画面で変えてはいけない所（常微分方程式の解・流れの絵の
+/// 「止める箱」）はこの箱と表示範囲を合わせた箱から決める。呼ばなければ表示範囲だけ（今までと同じ）。長さが 6 でない・有限でなければ無視する
+#[wasm_bindgen]
+pub fn home_box(domain: &[f64]) {
+    let b = <[f64; 6]>::try_from(domain).ok().filter(|b| b.iter().all(|v| v.is_finite()));
+    HOME_BOX.with(|h| h.set(b));
 }
 
 thread_local! {
@@ -3109,6 +3137,9 @@ struct Ctx<'a> {
     dom: mesh::Domain,
     /// 表示範囲の対角線の長さ
     size: f64,
+    /// 常微分方程式の解・流れの絵の「止める箱」の大きさ（原点から、設定の箱と表示範囲を合わせた箱の一番遠い座標。
+    /// 8 倍を出たら止める。文書 10 の VW3。[`home_box`] を呼ばなければ表示範囲だけ）
+    stop_reach: f64,
     resolution: usize,
     implicit_resolution: usize,
     complex_mode: mesh::ComplexMode,

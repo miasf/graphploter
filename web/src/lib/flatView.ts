@@ -135,11 +135,11 @@ export function view2dEnabled(search = typeof location !== 'undefined' ? locatio
 }
 
 /**
- * 2D で画面の範囲で計算し直すか（文書 10 の VW2）。D16: VW2 は切った状態で入れ、`?view2d=1` のときだけ入（VW3 で既定を入にする）。
- * 切なら計算する範囲は設定の表示範囲のまま（目盛りは view2dEnabled で別に決まる）
+ * 2D で画面の範囲で計算し直すか（文書 10 の VW2・VW3）。D16: いつも入で、`?view2d=0` のときだけ切（目盛りと同じ決まり。
+ * `?view2d=1` は VW2 の間の入れ方の名残で、入のまま）。切なら計算する範囲は設定の表示範囲のまま（前の動き）
  */
 export function view2dRecompute(search = typeof location !== 'undefined' ? location.search : ''): boolean {
-  return new URLSearchParams(search).get('view2d') === '1'
+  return view2dEnabled(search)
 }
 
 /** 拡大・縮小の限度（画面の幅の最小・最大）。頂点が 32 ビットなので、座標の絶対値が大きいほど深くは拡大できない */
@@ -235,6 +235,11 @@ export class FlatCompute {
   computed: Rect | null = null
   /** computed を作ったのが動かしている間だったか（止まったら細かく作り直す） */
   lastCoarse = false
+  /**
+   * computed を作ったときの画面の横の幅（VW3。2D のベクトル場の矢印の間隔を「画面の幅 / 本数」から決める。
+   * 依頼のたびの画面の幅でなく R を作ったときの幅なので、R が変わらない間は矢印の間隔も変わらない）
+   */
+  viewWidth: number | null = null
   /** 画像の層の式ごとの、最後に頼んだ範囲と粗さ */
   private images = new Map<number, { rect: Rect; coarse: boolean }>()
 
@@ -244,6 +249,7 @@ export class FlatCompute {
     if (again) {
       this.computed = computeRect(view)
       this.lastCoarse = moving
+      this.viewWidth = view.x1 - view.x0
     }
     const ids: number[] = []
     if (again) {
@@ -275,6 +281,7 @@ export class FlatCompute {
   reset() {
     this.computed = null
     this.lastCoarse = false
+    this.viewWidth = null
     this.images.clear()
   }
 }
