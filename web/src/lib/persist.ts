@@ -79,6 +79,13 @@ export interface SavedItem {
   integralAutoHidden?: boolean
   /** 線積分の図を、図形（幕）の代わりに値の色で塗った曲線で描くか（古い保存データには無い。無ければ図形） */
   integralColor?: boolean
+  /**
+   * 積分記号の下に直接書いた範囲のうち、「範囲を表示」で描いているものの、式の中の番号（出てきた順に 0, 1, …。#180。
+   * 古い保存データには無い。無ければ描かない）
+   */
+  inlineRegionsShown?: number[]
+  /** 数列の行の「項の表」を開いているか（#180。古い保存データには無い。無ければ閉じる） */
+  showSequenceTable?: boolean
 }
 
 /** 保存する状態全体 */

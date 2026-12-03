@@ -10,6 +10,7 @@
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
   import { loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
+  import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
     UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
   } from './lib/library'
@@ -613,6 +614,9 @@
       integralProgress: integralItem(it) && (it.integralProgress ?? 1) < 1 ? it.integralProgress : undefined,
       integralAutoHidden: hiddenForIntegral.has(it.id) || undefined,
       integralColor: it.integralColor || undefined,
+      // 表示しているもの（#180）: 直書きの範囲の「範囲を表示」（式の中の番号）と、数列の項の表
+      inlineRegionsShown: shownInlineIndices(it.id, items.flatMap((x) => (x.regionName ? [x.regionName] : []))),
+      showSequenceTable: it.showSequenceTable || undefined,
     }
   }
 
@@ -638,7 +642,7 @@
       controlMode,
       // 今の式で使っている範囲だけを残す
       regionsShown: (() => {
-        // 直書きの範囲（#式の id:番号）は式の id が保存で変わるので残さない
+        // 直書きの範囲（#式の id:番号）は式の id が保存で変わるので、ここではなく式ごとに番号で残す（inlineRegionsShown。#180）
         const shown = items.flatMap((it) => (it.regionName && !it.regionName.startsWith('#') ? [it.regionName] : []))
         return shown.length > 0 ? shown : undefined
       })(),
@@ -664,10 +668,11 @@
     setRegions(regions)
     // 古い保存データでは、グループに入っていない式は全体の回転で描いていた
     hiddenForIntegral.clear()
-    items = s.items.map(({ integralAutoHidden: _hidden, mapCoordRow: _row, ...si }) =>
+    items = s.items.map(({ integralAutoHidden: _hidden, mapCoordRow: _row, inlineRegionsShown: _inline, ...si }) =>
       newItem(si.latex, {
         ...si,
         ...savedIntegral(si),
+        showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
         odeLegacy: !s.odeT0 && !(si.ode?.t0 ?? '').trim() ? true : undefined,
@@ -715,6 +720,11 @@
     playingMorph = []
     const sources = (s.integralsShown ?? []).flatMap((k) => (items[k] ? [items[k]] : []))
     for (const name of s.regionsShown ?? []) showRegion(name)
+    // 直書きの範囲は、式の並びと式の中の番号から、振り直した id の名前にする（#180）
+    s.items.forEach((si, k) => {
+      const it = items[k]
+      if (it) for (const j of restoredInlineIndices(si.inlineRegionsShown, inlineRegions(it.latex).length)) showRegion(inlineKey(it.id, j))
+    })
     for (const it of sources) showIntegral(it)
     // 図のために隠した式は、図を消したら表示に戻す（保存しないと、開き直した後に図を消しても隠れたまま。#189）
     s.items.forEach((si, k) => {
@@ -1633,7 +1643,7 @@
    */
   function duplicateItem(item: PlotItem) {
     // 積分の図は写さない（図のために隠した印・進み具合も要らない）
-    const { color: _color, integralAutoHidden: _hidden, integralProgress: _progress, mapCoordRow: _row, ...saved } = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
+    const { color: _color, integralAutoHidden: _hidden, integralProgress: _progress, mapCoordRow: _row, inlineRegionsShown: _inline, ...saved } = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
     const copy = newItem(saved.latex, { ...structuredClone(saved), mapCoord: mapOf(item)?.id })
     const k = items.indexOf(item) + 1
     items.splice(k, 0, copy)
@@ -2021,8 +2031,6 @@
   /** 範囲 name を描くための行（描いていなければ undefined） */
   const regionItem = (name: string) => items.find((it) => it.regionName === name)
 
-  /** 積分記号の下に直接書いた範囲の、描くための行の名前（式の id と、式の中で何番目の直書きの範囲か） */
-  const inlineKey = (id: number, k: number) => `#${id}:${k}`
   /** 式 item の直書きの範囲の名前（出てきた順） */
   const inlineKeys = (item: PlotItem) => inlineRegions(item.latex).map((_, k) => inlineKey(item.id, k))
 

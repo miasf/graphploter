@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { conditionHolds, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay } from './latex.ts'
+import { conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 
 let failures = 0
@@ -956,6 +956,16 @@ check('d だけ', bool('F(A,B)=\\sum m(1)+d(2)'), 'F(A,B)=@minterms(1)+@dontcare
 check('上線・積・⊙', bool('A\\overline{B}+\\overline{A}B\\cdot C+A\\odot B'), 'Aconj(B)+conj(A)B*C+A⊙B')
 check('\\mid の d は変えない', booleanLatex('\\{x\\mid(x)\\}'), '\\{x\\mid(x)\\}')
 check('⊙ は論理式でも読める', latexToText('A\\odot B').replace(/\s+/g, ''), 'A⊙B')
+
+// 極限の行の lim の後の式（#125: 見出しに書いた式を出す。aₙ・f(x) と決め打ちにしない）
+check('#125 添字の数列', limitBody(String.raw`\lim_{n\to\infty}b_n`), 'b_n')
+check('#125 c_n', limitBody(String.raw`\lim_{n\to\infty}c_n`), 'c_n')
+check('#125 数列名のない式', limitBody(String.raw`\lim_{n\to\infty}\cos\left(2\pi n\right)`), String.raw`\cos \left (2\pi n\right )`)
+check('#125 関数の極限', limitBody(String.raw`\lim_{x\to0^+}\frac{\sin x}{x}`), String.raw`\frac {\sin x}{x}`)
+check('#125 \\limits・n∈ℕ', limitBody(String.raw`\lim\limits_{n\to\infty,\ n\in\mathbb{N}}a_{n+1}`), 'a_{n+1}')
+check('#125 外の括弧', limitBody(String.raw`\left(\lim_{n\to\infty}\frac{1}{n}\right)`), String.raw`\frac {1}{n}`)
+check('#125 極限の行でない', limitBody(String.raw`b_n=\left(-1\right)^n`), null)
+check('#125 lim だけ（書いている途中）', limitBody(String.raw`\lim_{n\to\infty}`), null)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

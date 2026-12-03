@@ -2,7 +2,8 @@
   import type { LimitResult } from './types'
   import PositiveStepper from './PositiveStepper.svelte'
 
-  let { result, variable }: { result: LimitResult; variable: string } = $props()
+  /** body: lim の後に書いた式の数式の表示（#125。無ければ aₙ・f(x) と出す） */
+  let { result, variable, body = null }: { result: LimitResult; variable: string; body?: string | null } = $props()
   let open = $state(false)
   let epsilon = $state(0.1)
   let delta = $state(0.5)
@@ -124,10 +125,10 @@
   {#if open}
     <p>
       {#if result.sequence}
-        任意の ε &gt; 0 に対し、すべての {variable} ≥ N で |a<sub>{variable}</sub> − L| &lt; ε となる N を選びます。
+        任意の ε &gt; 0 に対し、すべての {variable} ≥ N で |{#if body}<span class="body">{@html body}</span>{:else}a<sub>{variable}</sub>{/if} − L| &lt; ε となる N を選びます。
       {:else}
         任意の ε &gt; 0 に対し、{result.side > 0 ? '0 < ' + variable + ' − a < δ' : result.side < 0 ? '0 < a − ' + variable + ' < δ' : '0 < |' + variable + ' − a| < δ'}
-        を満たす定義域の点で |f({variable}) − L| &lt; ε となる δ を選びます。
+        を満たす定義域の点で |{#if body}<span class="body">{@html body}</span>{:else}f({variable}){/if} − L| &lt; ε となる δ を選びます。
       {/if}
     </p>
     <div class="controls">
@@ -175,4 +176,5 @@
   }
   canvas { display: block; width: 100%; height: 154px; color: var(--text); }
   .hint { color: var(--muted); }
+  .body { font-size: 14px; }
 </style>
