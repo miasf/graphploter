@@ -4371,6 +4371,10 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             // f − 縦 の陰関数（縦は uPos）。作れなければ今までどおり f（切り口の位置 0 のときだけ正しい。0 でなければ plot が作り直す）
             b.gpu2d = explicit_slice_gpu(expr, names, ctx).or_else(|| gpu2d::scene(Some(prog), &[], &[]).ok());
         }
+        // 横・奥の座標を使わない式（定数・定積分の値の行）は、2D では画面が 1 色になってほかの図形を隠すだけなので塗らない
+        P::Explicit { axis: 2, prog, names, .. } if !prog.uses_var_index(0) && !prog.uses_var_index(1) => {
+            b.kind = format!("{} = 定数（2D では塗らない）", names[2]);
+        }
         P::Explicit { axis: 2, prog, names, expr, .. } => {
             b.kind = format!("{} の値で塗り分け", names[2]);
             b.inner = mesh::flat_map(prog, dom, ctx.resolution, ctx.complex_mode);

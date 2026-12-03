@@ -137,3 +137,17 @@ fn nice_step_and_lattice() {
     assert_eq!(b.first(), Some(&-2.25));
     assert!(a.iter().filter(|&&x| x > -2.6).all(|x| b.iter().any(|y| y.to_bits() == x.to_bits())));
 }
+
+/// 横・奥の座標を使わない行（定数・定積分の値）は、2D では画面を 1 色に塗らない（ほかの図形を隠すため。2026-12-04）
+#[test]
+fn constant_rows_are_not_painted_in_2d() {
+    let d = [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0];
+    for src in ["3", "z = 2", "@int(x,0,2)(x^2)"] {
+        let m = flat_plot(src, d, None, (0.0, 1.0));
+        assert!(m.positions().is_empty(), "{src} が塗られた（{}）", m.kind());
+        assert!(m.kind().contains("定数"), "{src} の説明: {}", m.kind());
+    }
+    // x・y を使う行は今までどおり塗る
+    let m = flat_plot("z = x + y", d, None, (0.0, 1.0));
+    assert!(!m.positions().is_empty());
+}
