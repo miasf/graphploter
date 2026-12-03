@@ -32,6 +32,7 @@ import init, {
   take_sequence_table,
   last_used_defs,
   last_used_params,
+  perf_options,
   plot,
   take_field_values,
   type CapSource,
@@ -44,10 +45,13 @@ import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridRespo
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
-import { wasmSource } from './wasmLoad'
+import { proxyOff, wasmSource } from './wasmLoad'
 
-// WASM の読み込み（最初の1回だけ。SIMD 版か SIMD 無し版かは wasmLoad.ts が選ぶ）
-const ready = init({ module_or_path: wasmSource() })
+/** 特殊関数の代理（docs/plan-performance.md の Q1）を使うか。画面の ?proxy=0 で切る（Worker の名前で渡る） */
+const PROXY = !proxyOff()
+
+// WASM の読み込み（最初の1回だけ。SIMD 版か SIMD 無し版かは wasmLoad.ts が選ぶ）。読み込んだら性能の設定を渡す（この Worker の間ずっと効く）
+const ready = init({ module_or_path: wasmSource() }).then(() => perf_options(PROXY, false))
 
 function limitResult(result: MeshResult): LimitResult | undefined {
   const variable = result.limit_variable()
@@ -148,7 +152,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const { source, domain, ranges, params, stacks, space } = req
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, PROXY]
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center] : base)
 }
 

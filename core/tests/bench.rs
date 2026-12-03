@@ -6,8 +6,9 @@
 //!
 //! 画面と同じ入口（`graph_core::plot`）で式ごとにメッシュを作り、時間の内訳（3 回のうち最も速いもの）と、
 //! 頂点・三角形の数、形の傷の数を表にして出す。値は表に出すだけで、確かめはしない。
+//! 環境変数 `PROXY=0` で、特殊関数の代理（`docs/plan-performance.md` の Q1）を切る（画面の `?proxy=0` と同じ）。
 
-use graph_core::{equation, plot, MeshResult};
+use graph_core::{equation, perf_options, plot, MeshResult};
 
 /// 表示範囲 ±r（3 軸とも）
 fn cube(r: f64) -> [f64; 6] {
@@ -126,6 +127,9 @@ const TORUS: &str = "(sqrt(x^2+y^2)-3)^2+z^2-0.04 = 0";
 #[test]
 #[ignore]
 fn bench_report() {
+    let proxy = std::env::var("PROXY").map_or(true, |v| v != "0");
+    perf_options(proxy, false);
+    println!("\n特殊関数の代理（Q1）: {}", if proxy { "あり" } else { "なし（PROXY=0）" });
     println!("\n## 陽関数（範囲 ±5、細かさ 150）。時間は ms\n");
     header();
     for f in [
@@ -137,9 +141,16 @@ fn bench_report() {
         "abs(gamma(x + i y))",
         "abs(zeta(x + i y))",
         "sqrt(4 - x^2 - y^2)",
+        // 特殊関数の代理（Q1）の時間の基準（計画 1.2 の表 3）
+        "hypU(1, 2.5, x^2+y^2+0.1)",
+        "erf(x) erf(y)",
+        "airyAi(x) y",
+        "besselJ(0, sqrt(x^2+y^2))",
     ] {
         row(&format!("z = {f}"), 150, &best(&format!("z = {f}"), Setup::new(5.0, 150, 80)));
     }
+    // y = f(x) を 3 次元で描く（x と z の上の曲面）。計画 1.2 の表 3 の「2D y = besselY(1, x)」（150 ms）はこの形の時間
+    row("y = besselY(1, x)", 150, &best("y = besselY(1, x)", Setup::new(5.0, 150, 80)));
 
     println!("\n## 陰関数（範囲 ±5。小さい球は ±10）\n");
     header();

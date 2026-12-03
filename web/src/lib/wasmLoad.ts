@@ -8,18 +8,32 @@ const SIMD_PROBE = new Uint8Array([
   0, 97, 115, 109, 1, 0, 0, 0, 1, 5, 1, 96, 0, 1, 123, 3, 2, 1, 0, 10, 22, 1, 20, 0, 253, 12, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 11,
 ])
 
-/** Worker の名前に付ける印（Worker の中の location は Worker のスクリプトの URL なので、画面の ?simd=0 は名前で渡す） */
+/** Worker の名前に付ける印（Worker の中の location は Worker のスクリプトの URL なので、画面の ?simd=0・?proxy=0 は名前で渡す） */
 const NOSIMD_MARK = 'simd=0'
+const NOPROXY_MARK = 'proxy=0'
 
-/** SIMD 無し版を強制するか。画面では URL の ?simd=0、Worker の中では窓口が名前に付けた印 */
-function simdOff(): boolean {
-  if (typeof document !== 'undefined') return new URLSearchParams(location.search).get('simd') === '0'
-  return self.name.includes(NOSIMD_MARK)
+/** URL の引数 `key=0` が付いているか。画面では URL、Worker の中では窓口が名前に付けた印 */
+function flagOff(key: 'simd' | 'proxy'): boolean {
+  if (typeof document !== 'undefined') return new URLSearchParams(location.search).get(key) === '0'
+  return self.name.split(' ').includes(key === 'simd' ? NOSIMD_MARK : NOPROXY_MARK)
 }
 
-/** Worker を作るときの名前（画面が ?simd=0 なら印を付ける） */
+/** SIMD 無し版を強制するか（?simd=0） */
+function simdOff(): boolean {
+  return flagOff('simd')
+}
+
+/**
+ * 特殊関数の代理（docs/plan-performance.md の Q1。区間ごとのチェビシェフ補間で、形を作る点の計算を速くする）を切るか（?proxy=0）。
+ * 代理あり・なしの形を比べる用。Worker の中で perf_options に渡す
+ */
+export function proxyOff(): boolean {
+  return flagOff('proxy')
+}
+
+/** Worker を作るときの名前（画面が ?simd=0・?proxy=0 なら印を付ける） */
 export function workerName(base: string): string {
-  return simdOff() ? `${base} ${NOSIMD_MARK}` : base
+  return [base, ...(simdOff() ? [NOSIMD_MARK] : []), ...(proxyOff() ? [NOPROXY_MARK] : [])].join(' ')
 }
 
 /** SIMD 版を読み込むか */

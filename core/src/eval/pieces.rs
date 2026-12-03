@@ -100,7 +100,7 @@ impl Program {
     /// 同じ変数で、命令 `root` を結果にした式
     fn sub_program(&self, root: usize) -> Program {
         let mut b = Builder::default();
-        let at = b.append(&self.code.ops, &Op::Var);
+        let at = b.append_code(&self.code, &Op::Var);
         Program { code: Code::new(b, vec![at[root]]), vars: self.vars.clone(), used_params: self.used_params.clone() }
     }
 
@@ -159,7 +159,7 @@ impl Program {
     /// 値の実部（`f` = [`Func::Re`]）か虚部（[`Func::Im`]）をとった式
     pub fn part(&self, f: Func) -> Program {
         let mut b = Builder::default();
-        let at = b.append(&self.code.ops, &Op::Var);
+        let at = b.append_code(&self.code, &Op::Var);
         let root = b.push(Op::Call1(f, at[self.code.outs[0]]));
         Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
     }
@@ -167,7 +167,7 @@ impl Program {
     /// 値に関数 `f`（`Re`・`Im`・`Abs` など）を掛けて `c` を引いた式 f(F) − c（複素数の陰関数の、色分けする曲面）
     pub fn level_of(&self, f: Func, c: f64) -> Program {
         let mut b = Builder::default();
-        let at = b.append(&self.code.ops, &Op::Var);
+        let at = b.append_code(&self.code, &Op::Var);
         let v = b.push(Op::Call1(f, at[self.code.outs[0]]));
         let k = b.push(Op::Const(C::new(c, 0.0)));
         let root = b.push(Op::Bin(BinOp::Sub, v, k));
@@ -177,7 +177,7 @@ impl Program {
     /// −F（領域の不等式の向きを変える）
     pub fn negated(&self) -> Program {
         let mut b = Builder::default();
-        let at = b.append(&self.code.ops, &Op::Var);
+        let at = b.append_code(&self.code, &Op::Var);
         let root = b.push(Op::Neg(at[self.code.outs[0]]));
         Program { code: Code::new(b, vec![root]), vars: self.vars.clone(), used_params: self.used_params.clone() }
     }

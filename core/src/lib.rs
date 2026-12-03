@@ -45,6 +45,7 @@ pub mod solve;
 mod region;
 pub mod implicit;
 pub mod parser;
+pub mod proxy;
 pub mod special;
 pub mod system;
 mod set_image;
@@ -1134,14 +1135,25 @@ pub fn plot(
     }
     // 流れの絵を帯に分けて計算する途中の段階（計画・帯の行）では、図形は作らない（返す結果は捨てられる。B8）
     let quick = flow.is_some() && matches!(raster_mode, RasterMode::Plan { .. } | RasterMode::Rows { .. });
+    // 特殊関数の代理（Q1）: 形を作る式だけを差し替えて作る。ほかの所（区間演算・GLSL・除外の印・曲率・定数の値）は元の式。
+    // 数値の手続き（定積分・極限・∞ までの和・差分の導関数）を通った式は使わない（D7。積分は和に展開されて命令に混ざり、
+    // 差分の導関数は代理の誤差を 1/h 倍に広げる）
+    let proxied = if quick || hidden_on || !PERF_PROXY.with(|p| p.get()) || expand::numeric_used() {
+        None
+    } else {
+        proxied_plot(&plot, &ctx)
+    };
     let mut built = if quick {
         Ok(Built::default())
     } else if hidden_on {
         build_hidden(&hidden, source, &consts, &plot, &ctx)
     } else {
-        build(&plot, &ctx)
+        build(proxied.as_ref().unwrap_or(&plot), &ctx)
     }
     .map_err(|e| JsError::new(&e))?;
+    if proxied.is_some() {
+        expand::add_note(PROXY_NOTE);
+    }
     // 流れの絵（文書 4 の B3 LIC・B4 FTLE・B5 吸引域）: 画素ごとの値の画像。2D 表示だけ。
     // 帯に分けて計算するとき（B8）は、計画・帯の行の段階では画像を作らず、数の配列を RASTER_OUT に置く
     let mut raster_out = None;
@@ -1493,6 +1505,108 @@ pub fn plot(
 thread_local! {
     /// 次の [`plot`] だけに効く、座標系の式（[`coord_system`]）
     static COORD_MAP: std::cell::RefCell<(String, String)> = const { std::cell::RefCell::new((String::new(), String::new())) };
+    /// 性能の設定（[`perf_options`]）: 特殊関数の代理（Q1）を使うか
+    static PERF_PROXY: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// 性能の設定（`docs/plan-performance.md` の 2.3）。[`plot`] の前に呼ぶ。1 回の [`plot`] だけでなく、次に呼ぶまで続く（既定はどちらも入）。
+/// - `proxy`: 特殊関数の代理（Q1。区間ごとのチェビシェフ補間で、形を作る点の計算を速くする）を使うか。画面の `?proxy=0` で切る
+/// - `jit`: 式の JIT（Q5・O3）。今は使わない（受け取るだけ）
+#[wasm_bindgen]
+pub fn perf_options(proxy: bool, jit: bool) {
+    PERF_PROXY.with(|p| p.set(proxy));
+    let _ = jit;
+}
+
+/// 特殊関数の代理を使ったときに、式の説明に足す 1 行（D8）
+pub const PROXY_NOTE: &str = "特殊関数は速い近似で描いています。ずれは値の大きさの 10⁻¹² 以下の見込み";
+
+/// 2D の曲線（陽関数の曲線・媒介変数表示の曲線）で、代理を作る価値の見積もりに使う点の数（最初の 400 点を、曲がっている所で細かくする分を見込む）
+const CURVE_POINTS: usize = 4000;
+
+/// 形を作る式の特殊関数を代理（`docs/plan-performance.md` の Q1）にした図形。D7 のとおり、陽関数・陰関数・媒介変数表示の
+/// 点の計算（格子の値・二分法の詰め・色の値）だけに使う。区間演算・定数の値・近似値の表示・GLSL は元の式のまま
+/// （代理は命令を変えないので、図形の中の式を調べる所も元のまま）。代理を 1 つも作らなければ None
+fn proxied_plot(plot: &equation::Plot, ctx: &Ctx) -> Option<equation::Plot> {
+    use equation::Plot as P;
+    use interval::Interval;
+    let dom = ctx.dom;
+    let boxes_of = |d: mesh::Domain, axes: &[usize]| -> Vec<Interval> { axes.iter().map(|&a| Interval::new(d.lo[a], d.hi[a])).collect() };
+    let grid2 = (ctx.resolution + 1).pow(2);
+    let proxied = |p: &eval::Program, boxes: &[Interval], points: usize| -> Option<eval::Program> {
+        let q = p.with_proxies(boxes, points);
+        (q.proxy_count() > 0).then_some(q)
+    };
+    match plot {
+        P::Explicit { axis, names, prog, expr, rotated } => {
+            let d = if *rotated { rotated_domain(ctx.space, dom) } else { dom };
+            let (ua, va) = equation::others(*axis);
+            // 2D の曲線（縦の座標を使わない y = f(x) など）は曲線の点の数。3D の曲面は、形が急に変わる所を細かくする分
+            // （測ると、計算する点は最初の格子の 3〜6 倍）を見込んで格子の 3 倍。2D の塗り分けは格子
+            let curve = ctx.flat && *axis != 2 && !prog.uses_var_index(1);
+            let points = if curve {
+                CURVE_POINTS
+            } else if !ctx.flat && ctx.refine {
+                3 * grid2
+            } else {
+                grid2
+            };
+            let q = proxied(prog, &boxes_of(d, &[ua, va]), points)?;
+            Some(P::Explicit { axis: *axis, names: names.clone(), prog: q, expr: expr.clone(), rotated: *rotated })
+        }
+        P::Implicit { prog, from, local, gpu, .. } => {
+            let points = if ctx.flat {
+                ((ctx.implicit_resolution * 4).clamp(8, 1200) + 1).pow(2)
+            } else {
+                (ctx.implicit_resolution + 1).pow(3)
+            };
+            let q = proxied(prog, &boxes_of(dom, &[0, 1, 2]), points);
+            // 回す前の形（回転の再生・ドラッグ中に回す面。FLAG_LOCAL のときだけ作る）は、回転の中心から角までの立方体で
+            let lq = local.as_ref().filter(|_| ctx.local).and_then(|l| proxied(l, &boxes_of(rotated_domain(ctx.space, dom), &[0, 1, 2]), (ctx.implicit_resolution + 1).pow(3)));
+            if q.is_none() && lq.is_none() {
+                return None;
+            }
+            Some(P::Implicit {
+                prog: q.unwrap_or_else(|| prog.clone()),
+                from: from.clone(),
+                local: lq.or_else(|| local.clone()),
+                gpu: gpu.clone(),
+                slice_source: None,
+            })
+        }
+        P::Curve { sets, vars } | P::Surface { sets, vars } | P::Volume { sets, vars } | P::Sheets { sets, vars } => {
+            let boxes: Vec<Interval> = vars.iter().map(|v| (ctx.range)(v)).map(|(a, b)| Interval::new(a.min(b), a.max(b))).collect();
+            let points = match plot {
+                P::Curve { .. } => CURVE_POINTS,
+                P::Volume { .. } => 6 * ((ctx.resolution * 2 / 3).max(2) + 1).pow(2),
+                _ => grid2,
+            };
+            let mut count = 0;
+            let new: Vec<Vec<eval::Program>> = sets
+                .iter()
+                .map(|set| {
+                    set.iter()
+                        .map(|p| {
+                            let q = p.with_proxies(&boxes, points);
+                            count += q.proxy_count();
+                            q
+                        })
+                        .collect()
+                })
+                .collect();
+            if count == 0 {
+                return None;
+            }
+            let vars = vars.clone();
+            Some(match plot {
+                P::Curve { .. } => P::Curve { sets: new, vars },
+                P::Surface { .. } => P::Surface { sets: new, vars },
+                P::Volume { .. } => P::Volume { sets: new, vars },
+                _ => P::Sheets { sets: new, vars },
+            })
+        }
+        _ => None,
+    }
 }
 
 /// 次の [`plot`] で使う座標系（計画 9 章の S36。その 1 回だけ。呼ばなければ直交座標）。

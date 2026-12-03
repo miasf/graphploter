@@ -6,10 +6,13 @@
 //!
 //! 指紋は出力のビットの FNV-1a（速くした前後で、結果が 1 ビットも変わっていないかを見る）。
 //! 引数 `--only 文字列` で、式にその文字列を含む行だけを測る。
+//! 引数 `--proxy 0` で、特殊関数の代理（`docs/plan-performance.md` の Q1）を切る（画面の `?proxy=0` と同じ。既定は入）。
+//! 代理が入のときは、1 点の表に「（代理）」の行（1 変数の特殊関数を代理にした命令列）も出す
 
 use graph_core::eval::Program;
+use graph_core::interval::Interval;
 use graph_core::parser::parse;
-use graph_core::{definitions, equation, plot, MeshResult};
+use graph_core::{definitions, equation, perf_options, plot, MeshResult};
 use num_complex::Complex64 as C;
 use std::time::Instant;
 
@@ -56,7 +59,13 @@ const PLOT_ROWS: &[(&str, f64, u32, u32)] = &[
     ("sin(x) cos(y) + sin(y) cos(z) + sin(z) cos(x) = 0", 5.0, 150, 200),
     ("(sqrt(x^2+y^2)-3)^2+z^2-0.04 = 0", 5.0, 150, 200),
     ("abs(gamma(x + i y)) - z = 0", 5.0, 150, 80),
+    // 特殊関数の代理（Q1）の時間の基準の式（計画 1.2 の表 3）
+    ("z = hypU(1, 2.5, x^2+y^2+0.1)", 5.0, 150, 80),
+    ("y = besselY(1, x)", 5.0, 150, 80),
 ];
+
+/// 代理（Q1）の 1 点の時間を測る式（1 変数の特殊関数。POINT_ROWS と同じ範囲で代理を作る）
+const PROXY_ROWS: &[&str] = &["gamma(x)", "erf(x)", "besselJ(0, x)", "besselY(1, x)", "besselK(1, x)", "airyAi(x)", "hypU(1, 2.5, x)"];
 
 /// 点の数（乱数）と、格子の 1 辺の点の数（格子は 3 変数なら 59³ ≈ 20 万点）
 const N_POINTS: usize = 200_000;
@@ -106,9 +115,14 @@ fn inputs(r: &Row, grid: bool) -> Vec<Vec<f64>> {
     }
 }
 
-/// 1 点の時間（ns。REPEAT 回の最小）と、出力の指紋
-fn per_point(r: &Row, grid: bool) -> (f64, u64) {
-    let prog = Program::compile(&parse(r.src).expect("式が読めない"), r.vars).expect("式が計算できない");
+/// 1 点の時間（ns。REPEAT 回の最小）と、出力の指紋。`proxy` なら特殊関数を代理にした命令列（範囲は行の範囲、点の数は測る点の数）
+fn per_point(r: &Row, grid: bool, proxy: bool) -> (f64, u64) {
+    let mut prog = Program::compile(&parse(r.src).expect("式が読めない"), r.vars).expect("式が計算できない");
+    if proxy {
+        let boxes = vec![Interval::new(r.lo, r.hi); r.vars.len()];
+        prog = prog.with_proxies(&boxes, N_POINTS);
+        assert!(prog.proxy_count() > 0, "{} の代理が作れない", r.src);
+    }
     let cols = inputs(r, grid);
     let refs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
     let n = cols[0].len();
@@ -160,17 +174,28 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let only = args.iter().position(|a| a == "--only").and_then(|k| args.get(k + 1)).cloned();
     let keep = |s: &str| only.as_deref().is_none_or(|o| s.contains(o));
+    // 特殊関数の代理（Q1）。`--proxy 0` で切る
+    let proxy = args.iter().position(|a| a == "--proxy").and_then(|k| args.get(k + 1)).is_none_or(|v| v != "0");
+    perf_options(proxy, false);
+    // 1 点の表の行（式, 代理にするか）。代理の行は、代理が入のときだけ
+    let point_rows: Vec<(&Row, bool)> = POINT_ROWS
+        .iter()
+        .filter(|r| keep(r.src))
+        .map(|r| (r, false))
+        .chain(POINT_ROWS.iter().filter(|r| proxy && PROXY_ROWS.contains(&r.src) && keep(r.src)).map(|r| (r, true)))
+        .collect();
     // 温め: 表を取る前に全部の式を 1 回ずつ回す（V8 は最初の数回を軽い翻訳で動かすので、温めないと順番でぶれる）
-    for r in POINT_ROWS.iter().filter(|r| keep(r.src)) {
-        per_point(r, false);
+    for &(r, px) in &point_rows {
+        per_point(r, false, px);
     }
     for &(src, r, res, ires) in PLOT_ROWS.iter().filter(|p| keep(p.0)) {
         draw(src, r, res, ires);
     }
-    for r in POINT_ROWS.iter().filter(|r| keep(r.src)) {
+    for &(r, px) in &point_rows {
         for grid in [false, true] {
-            let (ns, fp) = per_point(r, grid);
-            println!("point\t{}\t{}\t{ns:.2}\t{fp:016x}", r.src, if grid { "格子" } else { "乱数" });
+            let (ns, fp) = per_point(r, grid, px);
+            let label = if px { format!("{}（代理）", r.src) } else { r.src.to_string() };
+            println!("point\t{label}\t{}\t{ns:.2}\t{fp:016x}", if grid { "格子" } else { "乱数" });
         }
     }
     for &(src, r, res, ires) in PLOT_ROWS.iter().filter(|p| keep(p.0)) {

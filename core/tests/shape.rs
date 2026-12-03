@@ -3,6 +3,7 @@
 //! ```text
 //! cargo test --release --test shape -- --ignored --nocapture   # 全部の式の報告（数分かかる）
 //! SHAPE_ONLY=floor cargo test --release --test shape -- --ignored --nocapture   # 「floor」を含む式だけ
+//! PROXY=0 cargo test --release --test shape shape_report -- --ignored --nocapture   # 特殊関数の代理（Q1）を切って
 //! ```
 //!
 //! 表示範囲を 128³ 個の小さい箱（ボクセル）に分け、「正解の面が通る箱」と「メッシュが通る箱」を比べる。
@@ -860,6 +861,8 @@ fn report_explicit(title: &str, list: &[&str]) {
 #[test]
 #[ignore]
 fn shape_report() {
+    // 特殊関数の代理（docs/plan-performance.md の Q1）: 環境変数 PROXY=0 で切る（代理あり・なしで欠け・余計を比べる用）
+    graph_core::perf_options(std::env::var("PROXY").map_or(true, |v| v != "0"), false);
     println!("\n## 形の正しさ（表示範囲 x, y ∈ [−10, 10]、z ∈ [−6.4, 6.4]、128³ 個の箱。数字は %）");
     println!("\n欠け1・欠け3 = 正解の箱のうち 1 箱・3 箱以内にメッシュが無い割合。余計 = その逆。破片 = 三角形 8 個以下の成分の数");
 

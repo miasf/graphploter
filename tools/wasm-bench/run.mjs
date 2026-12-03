@@ -1,6 +1,8 @@
 // 計算エンジンの時間を、ネイティブ・WASM・WASM＋SIMD の 3 列で並べる（docs/plan-performance.md の O0）。
 //
-//   node tools/wasm-bench/run.mjs [--only 式の一部] [--no-build]
+//   node tools/wasm-bench/run.mjs [--only 式の一部] [--proxy 0] [--no-build]
+//
+// --proxy 0 は特殊関数の代理（docs/plan-performance.md の Q1）を切る（画面の ?proxy=0 と同じ。代理の前と指紋を比べる用）
 //
 // 1. 同じクレート（src/main.rs）を、ネイティブと wasm32-wasip1（ふつうと RUSTFLAGS="-C target-feature=+simd128"）でビルドする
 // 2. WASM は Node の node:wasi で動かす（WASI 以外の取り込み（wasm-bindgen の印）は、呼ばれたら止まる空の関数で埋める）
@@ -15,7 +17,8 @@ const here = path.dirname(fileURLToPath(import.meta.url))
 const args = process.argv.slice(2)
 const onlyAt = args.indexOf('--only')
 const only = onlyAt >= 0 ? args[onlyAt + 1] : null
-const extra = only ? ['--only', only] : []
+const proxyAt = args.indexOf('--proxy')
+const extra = [...(only ? ['--only', only] : []), ...(proxyAt >= 0 ? ['--proxy', args[proxyAt + 1]] : [])]
 
 function build(name, target, flags) {
   if (args.includes('--no-build')) return

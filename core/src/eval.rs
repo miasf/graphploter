@@ -19,8 +19,10 @@
 use crate::interval::{Interval, Range};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
+use crate::proxy::{Lookup, Proxy};
 use num_complex::Complex64 as C;
 use std::f64::consts::{E, PI};
+use std::sync::Arc;
 
 mod glsl;
 mod pieces;
@@ -71,6 +73,8 @@ struct Builder {
     ops: Vec<Op>,
     /// 命令 → 番号。同じ命令は1つにまとめる
     seen: crate::adaptive::HashMap<OpKey, usize>,
+    /// 特殊関数の代理（[`Builder::append_code`] で元の命令列から引き継いだもの。命令の番号と代理）
+    proxies: Vec<(usize, Arc<Proxy>)>,
 }
 
 impl Builder {
@@ -141,6 +145,64 @@ impl Builder {
         }
         at
     }
+
+    /// [`Builder::append`] と同じで、特殊関数の代理（[`Code`] の `proxies`）も引き継ぐ。
+    /// 引数が定数になって畳み込まれた命令の代理は捨てる（代理は値の範囲の外では元の関数で計算するので、変数を固定しても正しい）
+    fn append_code(&mut self, code: &Code, var: &dyn Fn(usize) -> Op) -> Vec<usize> {
+        let at = self.append(&code.ops, var);
+        for (i, p) in code.proxies.iter().enumerate() {
+            if let Some(p) = p {
+                self.proxies.push((at[i], p.proxy.clone()));
+            }
+        }
+        at
+    }
+}
+
+/// 代理にした命令の、代理と、変数に依る引数（ただ 1 つ）の命令の番号
+#[derive(Debug, Clone)]
+struct ProxyAt {
+    proxy: Arc<Proxy>,
+    arg: usize,
+}
+
+/// 命令 i が代理にできる特殊関数の呼び出しなら、変数に依る引数（ただ 1 つ。残りは定数）の命令の番号
+fn varying_arg(ops: &[Op], i: usize) -> Option<usize> {
+    let pick = |args: &[usize]| {
+        let mut v = args.iter().copied().filter(|&k| !matches!(ops[k], Op::Const(_)));
+        let a = v.next()?;
+        v.next().is_none().then_some(a)
+    };
+    match &ops[i] {
+        Op::Call1(f, a) if crate::proxy::proxyable(*f) => pick(&[*a]),
+        Op::Call2(f, a, b) if crate::proxy::proxyable(*f) => pick(&[*a, *b]),
+        Op::CallN(f, args) if crate::proxy::proxyable(*f) => pick(args),
+        _ => None,
+    }
+}
+
+/// 関数の呼び出しの命令を、元の関数で 1 点だけ計算する（`get(k)` は k 番目の命令の値）
+fn exact_call(op: &Op, get: impl Fn(usize) -> C) -> C {
+    match op {
+        Op::Call1(f, a) => f.eval1(get(*a)),
+        Op::Call2(f, a, b) => f.eval2(get(*a), get(*b)),
+        Op::CallN(f, args) => {
+            let vals: Vec<C> = args.iter().map(|&k| get(k)).collect();
+            f.call(&vals)
+        }
+        _ => unreachable!("関数の呼び出しでない命令"),
+    }
+}
+
+/// 実数だけの計算で扱える命令か（代理を除く）
+fn op_real(op: &Op) -> bool {
+    match op {
+        Op::Const(c) => c.im == 0.0,
+        Op::Var(_) | Op::Neg(_) | Op::Bin(..) => true,
+        Op::Call1(f, _) => real_fn1(*f),
+        Op::Call2(f, _, _) => real_fn2(*f),
+        Op::CallN(f, _) => *f == Func::Piece,
+    }
 }
 
 /// 実数だけの計算（[`Code::chunk_real`]）で扱える1引数の関数か
@@ -171,13 +233,20 @@ trait Sink {
 struct Code {
     ops: Vec<Op>,
     outs: Vec<usize>,
-    /// まず実数だけで計算してみるか（定数がすべて実数で、関数が初等関数だけ）
+    /// 定数がすべて実数で、関数が初等関数だけか（区間演算・段差の枝・GLSL など、式の形を調べる所はこれを見る。代理があっても変わらない）
     real: bool,
+    /// まず実数だけで計算してみるか（`real` か、特殊関数が全部、実数の値の区間を持つ代理になっている）
+    try_real: bool,
+    /// 命令ごとの特殊関数の代理（`docs/plan-performance.md` の Q1。代理が無ければ空。あれば命令と同じ長さ）。
+    /// 命令そのもの（`ops`）は元のままなので、式の形を調べる所（区間演算・GLSL・因数分け・段差の枝）は代理に気づかない。
+    /// 代理を使うのは点の値の計算（[`Code::chunk_real`]・[`Code::chunk_complex`]）だけ
+    proxies: Vec<Option<ProxyAt>>,
 }
 
 impl Code {
     /// 結果に使われない命令（畳み込まれた定数の引数など）を捨てて、命令列を仕上げる
     fn new(b: Builder, outs: Vec<usize>) -> Code {
+        let proxied = b.proxies;
         let ops = b.ops;
         let mut used = vec![false; ops.len()];
         for &o in &outs {
@@ -213,14 +282,34 @@ impl Code {
                 leaf => leaf,
             });
         }
-        let real = kept.iter().all(|op| match op {
-            Op::Const(c) => c.im == 0.0,
-            Op::Var(_) | Op::Neg(_) | Op::Bin(..) => true,
-            Op::Call1(f, _) => real_fn1(*f),
-            Op::Call2(f, _, _) => real_fn2(*f),
-            Op::CallN(f, _) => *f == Func::Piece,
-        });
-        Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real }
+        let real = kept.iter().all(op_real);
+        let mut code = Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real: real, proxies: Vec::new() };
+        code.set_proxies(proxied.into_iter().filter(|&(i, _)| at[i] != usize::MAX).map(|(i, p)| (at[i], p)));
+        code
+    }
+
+    /// 命令に代理を付けて、`try_real` を決め直す。代理にできない命令（定数に畳み込まれた・変数に依る引数が 1 つでない）の代理は捨てる。
+    /// 同じ命令に 2 つ来たら最初のもの
+    fn set_proxies(&mut self, list: impl Iterator<Item = (usize, Arc<Proxy>)>) {
+        for (i, proxy) in list {
+            let Some(arg) = varying_arg(&self.ops, i) else { continue };
+            if self.proxies.is_empty() {
+                self.proxies = vec![None; self.ops.len()];
+            }
+            if self.proxies[i].is_none() {
+                self.proxies[i] = Some(ProxyAt { proxy, arg });
+            }
+        }
+        self.try_real = self.real
+            || self.ops.iter().enumerate().all(|(i, op)| {
+                op_real(op) || self.proxies.get(i).and_then(Option::as_ref).is_some_and(|p| p.proxy.has_real())
+            });
+    }
+
+    /// 命令 i の代理
+    #[inline]
+    fn proxy_at(&self, i: usize) -> Option<&ProxyAt> {
+        self.proxies.get(i).and_then(Option::as_ref)
     }
 
     /// `n` 個の点でまとめて計算して、結果を `sink` に渡す。`inputs[k]` は k 番目の変数の値の列
@@ -241,7 +330,7 @@ impl Code {
         let mut re: Vec<f64> = SCRATCH_RE.with(|c| c.take());
         let mut cx: Vec<C> = SCRATCH_CX.with(|c| c.take());
         let mut cx_ready = false;
-        if self.real {
+        if self.try_real {
             re.clear();
             re.resize(m * w, 0.0);
             for (i, op) in self.ops.iter().enumerate() {
@@ -253,7 +342,7 @@ impl Code {
         let mut start = 0;
         while start < n {
             let len = w.min(n - start);
-            if self.real && self.chunk_real(inputs, start, len, w, &mut re) {
+            if self.try_real && self.chunk_real(inputs, start, len, w, &mut re) {
                 for (j, &o) in self.outs.iter().enumerate() {
                     sink.real(j, start, &re[o * w..o * w + len]);
                 }
@@ -287,6 +376,27 @@ impl Code {
             let (done, rest) = regs.split_at_mut(i * w);
             let dst = &mut rest[..len];
             let arg = |a: usize| &done[a * w..a * w + len];
+            // 特殊関数の代理（Q1）: 引数が実数で、代理の範囲の中なら代理の値。そうでなければ元の関数（ほかの引数は定数）。
+            // 引数が直前の点とビットまで同じなら、直前の値を使う（下の Call1 と同じ）
+            if let Some(px) = self.proxy_at(i) {
+                let mut prev: Option<((u64, u64), C)> = None;
+                for (j, (d, z)) in dst.iter_mut().zip(arg(px.arg)).enumerate() {
+                    let bits = (z.re.to_bits(), z.im.to_bits());
+                    *d = match prev {
+                        Some((b, v)) if b == bits => v,
+                        _ => {
+                            let v = match (z.im == 0.0).then(|| px.proxy.lookup(z.re)) {
+                                Some(Lookup::Real(v)) => C::new(v, 0.0),
+                                Some(Lookup::Complex(v)) => v,
+                                _ => exact_call(op, |k| done[k * w + j]),
+                            };
+                            prev = Some((bits, v));
+                            v
+                        }
+                    };
+                }
+                continue;
+            }
             match op {
                 Op::Const(_) => {}
                 Op::Var(k) => {
@@ -636,6 +746,36 @@ impl Code {
                         dst[j] = $f(a[j], b[j]);
                     }
                 }};
+            }
+            // 特殊関数の代理（Q1）: 実数の値の区間なら代理の値。範囲の外・exact の区間は元の関数（実数にならなければ、複素数で計算し直す）。
+            // 値が複素数の区間なら、複素数で計算し直す。引数が直前の点とビットまで同じなら、直前の値を使う
+            if let Some(px) = self.proxy_at(i) {
+                let mut prev: Option<(u64, f64)> = None;
+                for (j, (d, &x)) in dst.iter_mut().zip(arg(px.arg)).enumerate() {
+                    let bits = x.to_bits();
+                    *d = match prev {
+                        Some((b, v)) if b == bits => v,
+                        _ => {
+                            let v = match px.proxy.lookup(x) {
+                                Lookup::Real(v) => v,
+                                Lookup::Complex(_) => return false,
+                                Lookup::Exact => {
+                                    let z = exact_call(op, |k| C::new(done[k * w + j], 0.0));
+                                    if z.im != 0.0 {
+                                        return false;
+                                    }
+                                    z.re
+                                }
+                            };
+                            prev = Some((bits, v));
+                            v
+                        }
+                    };
+                }
+                if !all_finite(dst) {
+                    return false;
+                }
+                continue;
             }
             match op {
                 Op::Const(_) => continue,
@@ -1012,6 +1152,82 @@ impl Program {
         self.code.ops.len()
     }
 
+    /// 特殊関数を代理（区間ごとのチェビシェフ補間。[`crate::proxy`]、`docs/plan-performance.md` の Q1）で計算する式にしたもの。
+    ///
+    /// 代理にするのは、特殊関数の呼び出しのうち、引数が 1 つだけ変数に依り（残りは定数）、その引数の値の範囲が、
+    /// 変数の範囲 `boxes` から区間演算で求まるもの（引数に特殊関数が入れ子なら求まらないので諦める）。
+    /// `points` はこの式で計算する点の数の見積もり（格子の点の数）。作る価値の見積もりとして、代理を作るのに使う評価の回数の合計を
+    /// `points / 20` までにする（2D の数点だけの計算などで、作るほうが遅くならないように）。代理を作れなければ元のまま。
+    ///
+    /// 命令そのものは変えないので、区間演算・GLSL・式の形を調べる所は元のまま。変わるのは点の値の計算だけ（D7）
+    pub fn with_proxies(&self, boxes: &[Interval], points: usize) -> Program {
+        if boxes.len() != self.vars.len() {
+            return self.clone();
+        }
+        let mut budget = points / crate::proxy::WORTH;
+        let ops = &self.code.ops;
+        let mut made: Vec<(usize, Arc<Proxy>)> = Vec::new();
+        for i in 0..ops.len() {
+            if budget < crate::proxy::NODES {
+                break;
+            }
+            if self.code.proxy_at(i).is_some() {
+                continue;
+            }
+            let Some(a) = varying_arg(ops, i) else { continue };
+            let Some(r) = self.op_interval(a, boxes) else { continue };
+            if !(r.lo.is_finite() && r.hi.is_finite() && r.lo < r.hi) {
+                continue;
+            }
+            let op = &ops[i];
+            let value = |x: f64| {
+                exact_call(op, |k| match ops[k] {
+                    Op::Const(c) => c,
+                    _ => C::new(x, 0.0),
+                })
+            };
+            let (proxy, used) = crate::proxy::build_counted(&value, r.lo, r.hi, crate::proxy::TOL, budget);
+            budget -= used;
+            if let Some(p) = proxy {
+                made.push((i, Arc::new(p)));
+            }
+        }
+        let mut p = self.clone();
+        if !made.is_empty() {
+            p.code.set_proxies(made.into_iter());
+        }
+        p
+    }
+
+    /// 代理にした特殊関数の呼び出しの数（[`Program::with_proxies`]）
+    pub fn proxy_count(&self) -> usize {
+        self.code.proxies.iter().filter(|p| p.is_some()).count()
+    }
+
+    /// 代理（[`Program::with_proxies`]）の一覧（テスト・記録用）
+    pub fn proxies(&self) -> Vec<Arc<Proxy>> {
+        self.code.proxies.iter().flatten().map(|p| p.proxy.clone()).collect()
+    }
+
+    /// 代理を外した式（同じ命令で、点の値はいつも元の関数で計算する）
+    pub fn without_proxies(&self) -> Program {
+        let mut p = self.clone();
+        p.code.proxies.clear();
+        p.code.try_real = p.code.real;
+        p
+    }
+
+    /// 命令 `root` の値の範囲（変数の範囲 `boxes` の上の区間演算）。区間演算が使えない部分（特殊関数など）を含めば None
+    fn op_interval(&self, root: usize, boxes: &[Interval]) -> Option<Interval> {
+        let mut b = Builder::default();
+        let at = b.append(&self.code.ops, &Op::Var);
+        let code = Code::new(b, vec![at[root]]);
+        if !code.real {
+            return None;
+        }
+        code.interval(boxes)
+    }
+
     /// 区間演算が使える式か（定数がすべて実数で、関数が初等関数だけ。特殊関数・虚数の定数を使う式は使えない）
     pub fn supports_interval(&self) -> bool {
         self.code.real
@@ -1046,6 +1262,7 @@ impl Program {
     fn complex_only(&self) -> Program {
         let mut p = self.clone();
         p.code.real = false;
+        p.code.try_real = false;
         p
     }
 }
@@ -1122,7 +1339,7 @@ impl ProgramSet {
     /// `progs`（変数の並びが同じ式）を1つにまとめる
     pub fn new(progs: &[Program]) -> ProgramSet {
         let mut b = Builder::default();
-        let outs = progs.iter().map(|p| b.append(&p.code.ops, &Op::Var)[p.code.outs[0]]).collect();
+        let outs = progs.iter().map(|p| b.append_code(&p.code, &Op::Var)[p.code.outs[0]]).collect();
         ProgramSet { code: Code::new(b, outs), nvars: progs.first().map_or(0, |p| p.vars.len()) }
     }
 
@@ -1139,7 +1356,7 @@ impl ProgramSet {
     /// 固定した変数だけで決まる部分は、ここで計算して定数にする
     pub fn bind(&self, fixed: &[(usize, f64)]) -> ProgramSet {
         let mut b = Builder::default();
-        let at = b.append(&self.code.ops, &|k| match fixed.iter().find(|(v, _)| *v == k) {
+        let at = b.append_code(&self.code, &|k| match fixed.iter().find(|(v, _)| *v == k) {
             Some(&(_, x)) => Op::Const(C::new(x, 0.0)),
             None => Op::Var(k),
         });
@@ -1153,7 +1370,7 @@ impl ProgramSet {
     pub fn eval_point(&self, vars: &[f64], regs: &mut Vec<f64>, out: &mut [f64]) {
         assert_eq!(vars.len(), self.nvars);
         let inputs: Vec<&[f64]> = vars.chunks(1).collect();
-        if self.code.real {
+        if self.code.try_real {
             let m = self.code.ops.len();
             if regs.len() != m {
                 regs.clear();
