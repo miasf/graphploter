@@ -707,3 +707,122 @@ export async function runFogCheck(host: BenchHost, show: (text: string) => void)
   ;(globalThis as { __benchResults?: unknown }).__benchResults = { fog: results, text }
   return results
 }
+
+// ---- 2D で画面を動かしたときの計測（?bench=1&set=view2d。文書 10 の VW2） ----
+//
+// 決まった 6 式を 1 つずつ 2D で描き、(a) 4 秒かけて横に画面 3 つ分移動、(b) 4 秒かけて 100 倍に拡大、(c) 4 秒かけて 100 倍に縮小する。
+// その間のコマの間隔（中央値・95 % の値）、計算の依頼の数（動かしている間・止まった後）、止まってから最後の返事（絵）までの時間を表にする。
+// URL の引数: only（式の名前にこの文字を含むものだけ）、seconds（動かす秒数。既定 4）
+
+/** 2D の計測のために画面側が用意する操作 */
+export type View2dHost = {
+  viewer: Viewer
+  /** 今の式を全部消して、2D・表示範囲 ±5 にして、この式だけを描き、計算が全部終わるまで待つ */
+  load(latex: string): Promise<void>
+  /** 計算が全部終わるまで待つ */
+  idle(): Promise<void>
+  /** 今までの計算の依頼の数（全部の式の合計） */
+  requests(): number
+}
+
+export const VIEW2D_CASES: { label: string; latex: string }[] = [
+  { label: 'y = sin x', latex: 'y=\\sin x' },
+  { label: 'x^2 + y^2 = 4', latex: 'x^2+y^2=4' },
+  { label: 'z = sin x cos y', latex: 'z=\\sin x\\cos y' },
+  { label: 'y ≤ x^2, x^2 + y^2 ≤ 9', latex: 'y\\le x^2,x^2+y^2\\le9' },
+  { label: '(2 cos t, 2 sin t)', latex: '\\left(2\\cos t,2\\sin t\\right)' },
+  { label: '(−y, x)', latex: '\\left(-y,x\\right)' },
+]
+
+type View2dMotion = 'pan' | 'zoomIn' | 'zoomOut'
+type View2dResult = {
+  label: string
+  motion: View2dMotion
+  frames: number
+  median: number | null
+  p95: number | null
+  max: number | null
+  /** 動かしている間・止まった後の依頼の数 */
+  movingRequests: number
+  afterRequests: number
+  /** 動かし終えてから最後の返事が届くまで（ms。止まった判定の 150 ms を含む。返事が無ければ null） */
+  settle: number | null
+}
+
+const MOTION_NAME: Record<View2dMotion, string> = { pan: '横に 3 画面', zoomIn: '100 倍に拡大', zoomOut: '100 倍に縮小' }
+
+export function formatView2d(results: View2dResult[]): string {
+  const out: string[] = ['# 2D の画面を動かす計測（?bench=1&set=view2d）', '']
+  out.push('| 式 | 動き | コマ数 | 間隔 中央値 | 95 % | 最大 | 依頼 動かしている間 / 止まった後 | 止まってから最後の絵 |')
+  out.push('|' + '---|'.repeat(8))
+  for (const r of results) {
+    out.push(`| ${r.label} | ${MOTION_NAME[r.motion]} | ${r.frames} | ${f1(r.median)} | ${f1(r.p95)} | ${f1(r.max)} | ${r.movingRequests} / ${r.afterRequests} | ${r.settle === null ? '—' : f1(r.settle)} |`)
+  }
+  return out.join('\n')
+}
+
+/** 今の 2D の画面から、seconds 秒かけて動かす（毎コマ setFlatView）。コマの間隔を返す */
+async function moveView(viewer: Viewer, motion: View2dMotion, seconds: number): Promise<number[]> {
+  const v0 = viewer.flatView()
+  if (!v0) return []
+  const cx = (v0.x0 + v0.x1) / 2
+  const cy = (v0.y0 + v0.y1) / 2
+  const w = v0.x1 - v0.x0
+  const h = v0.y1 - v0.y0
+  const intervals: number[] = []
+  const t0 = await frame()
+  let prev = t0
+  for (;;) {
+    const now = await frame()
+    intervals.push(now - prev)
+    prev = now
+    const s = Math.min(1, (now - t0) / (seconds * 1000))
+    if (motion === 'pan') viewer.setFlatView({ cx: cx + 3 * w * s, cy, height: h })
+    else viewer.setFlatView({ cx, cy, height: h * 100 ** (motion === 'zoomIn' ? -s : s) })
+    if (s >= 1) break
+  }
+  return intervals
+}
+
+export async function runView2d(host: View2dHost, show: (text: string) => void): Promise<View2dResult[]> {
+  const q = new URLSearchParams(location.search)
+  const only = q.get('only')
+  const seconds = Math.max(1, Number(q.get('seconds')) || 4)
+  const cases = VIEW2D_CASES.filter((c) => !only || only.split('|').some((o) => c.label.includes(o)))
+  const results: View2dResult[] = []
+  for (const [n, c] of cases.entries()) {
+    for (const motion of ['pan', 'zoomIn', 'zoomOut'] as const) {
+      show(`${n + 1} / ${cases.length}: ${c.label}（${MOTION_NAME[motion]}）\n\n${formatView2d(results)}`)
+      await host.load(c.latex)
+      await sleep(300)
+      const replies: number[] = []
+      const listen = () => replies.push(performance.now())
+      breakdownListeners.add(listen)
+      const r0 = host.requests()
+      const intervals = await moveView(host.viewer, motion, seconds)
+      const stopAt = performance.now()
+      const r1 = host.requests()
+      // 止まった判定（150 ms）と、その後の細かい計算を待つ
+      await sleep(400)
+      await host.idle()
+      breakdownListeners.delete(listen)
+      const after = replies.filter((t) => t >= stopAt)
+      results.push({
+        label: c.label,
+        motion,
+        frames: intervals.length,
+        median: quantile(intervals, 0.5),
+        p95: quantile(intervals, 0.95),
+        max: intervals.length ? Math.max(...intervals) : null,
+        movingRequests: r1 - r0,
+        afterRequests: host.requests() - r1,
+        settle: after.length ? Math.max(...after) - stopAt : null,
+      })
+    }
+  }
+  const text = formatView2d(results)
+  show(`終わりました（${cases.length} 個の式）\n\n${text}`)
+  console.log(JSON.stringify({ view2d: results }))
+  ;(globalThis as { __benchResults?: unknown }).__benchResults = { view2d: results, text }
+  return results
+}

@@ -51,6 +51,7 @@
 } from './lib/types'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
+  import { FlatCompute, marginResolution, planeDomain, view2dEnabled, type Rect, type ViewItem } from './lib/flatView'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import type { MotionMode } from './lib/motionQuality'
 
@@ -171,6 +172,8 @@
       viewer = noDrawViewer()
     }
     viewer.onPick = handlePick
+    // 2D で画面を動かした・止めたとき: 計算する範囲を決め直す（文書 10 の VW2）
+    viewer.onViewRect = onViewRect
     // 描画の土台（WebGL）が失われて戻ったとき: 光線の描き方などは作り直しが要るので、全部の式を描き直す
     viewer.onContextRestored = () => {
       if (loaded) redrawAll(false)
@@ -995,12 +998,71 @@
    * 毎コマ作り直しになるのに、細かさを下げずに頼み続けて激重になっていた
    */
   const upgradeMissed = new Set<number>()
-  const isCoarse = () => pointerOnControl || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0
+  const isCoarse = () => pointerOnControl || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || viewMoving
 
   function refine() {
     viewer?.setBusy(isCoarse())
     if (isCoarse()) return
     for (const it of items) if (coarseItems.has(it.id)) schedule(it, 0)
+  }
+
+  // ---- 2D: 画面の範囲で計算し直す（文書 10 の VW2）----
+  // 2D では、計算エンジンに渡す横・奥の範囲を、設定の表示範囲ではなく「画面の範囲 V を 1.5 倍に広げた計算する範囲 R」にする（2.1・2.2）。
+  // 少しの移動では頼まない（余白の中）。動かしている間は粗く、止まったら細かく。画素ごとに描けている式は、動かしている間は頼まない。
+  // `?view2d=0` なら前の動き（R = 設定の表示範囲）
+
+  /** 画面に合わせる 2D か（`?view2d=0` で切る。D16。目盛りと同じ切り替え） */
+  const VIEW2D = view2dEnabled()
+  /** 計算する範囲 R と、画像の層の式の範囲（flatView.ts） */
+  const flatCompute = new FlatCompute()
+  /** 今の 2D の画面の範囲（VW4 の設定の欄にも出す） */
+  let viewRect: Rect | null = null
+  /** 2D の画面を動かしている最中か（その間は粗く計算する） */
+  let viewMoving = false
+  /** 式ごとの計算の依頼の数（確かめる用。`?framestats` で window.__view2d）と、そのうち 2D の画面を動かしている間のもの */
+  const plotRequests = new Map<number, number>()
+  const plotRequestsMoving = new Map<number, number>()
+
+  /** 流れの絵の画像の層を頼む式か（flowFor が null でない式）。画像は止まっているとき余白なしで頼む */
+  const isImageItem = (it: PlotItem) => !!(it.ftle || it.basin || (it.field?.draw ?? 'arrows') !== 'arrows')
+
+  /** 依頼に渡す表示範囲（1 か所。VW2）: 2D で画面に合わせるときは横・奥が計算する範囲、縦は設定の箱。それ以外は設定の表示範囲 */
+  function plotDomain(item: PlotItem, coarse: boolean): Domain {
+    if (!flat || !VIEW2D) return domain
+    const r = flatCompute.rectFor(item.id, isImageItem(item), viewRect, coarse)
+    return r ? planeDomain(r, domain) : domain
+  }
+
+  /** 2D の画面の範囲が変わった・止まった・跳んだ（Viewer から）。計算する範囲を決め直し、要る式だけ頼み直す */
+  function onViewRect(v: Rect, moving: boolean) {
+    viewRect = v
+    const stopped = viewMoving && !moving
+    viewMoving = moving
+    const list = (): ViewItem[] => items.filter((it) => !it.param).map((it) => ({ id: it.id, gpu: !!viewer?.gpuShown(it.id), image: isImageItem(it) }))
+    const { again, ids } = flatCompute.onView(v, moving, list)
+    if (again) viewer?.setFlatCompute(flatCompute.computed)
+    // 開いた直後（保存した状態を読み込む途中）は、読み込みの後で全部を頼むので、ここでは範囲だけ決める
+    if (!loaded && !BENCH) return
+    for (const id of ids) {
+      const it = items.find((x) => x.id === id)
+      if (!it) continue
+      if (it.visible) schedule(it, 0)
+      else it.stale = true // 表示したときに計算し直す
+    }
+    // 止まったら、動かしている間に粗く計算した式を細かく（スライダーなどで粗く頼んだものも）
+    if (stopped) refine()
+  }
+
+  if (new URLSearchParams(location.search).has('framestats')) {
+    ;(window as unknown as { __view2d: () => unknown }).__view2d = () => ({
+      requests: Object.fromEntries(plotRequests),
+      movingRequests: Object.fromEntries(plotRequestsMoving),
+      computed: flatCompute.computed,
+      lastCoarse: flatCompute.lastCoarse,
+      view: viewRect,
+      moving: viewMoving,
+      ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewer?.gpuShown(it.id) })),
+    })
   }
 
   window.addEventListener('pointerdown', (e) => {
@@ -1298,8 +1360,11 @@
     fineNext.delete(item.id)
     // 細かさに掛ける倍率。再生・ドラッグ中は持ち時間に収まる倍率。止まっているときは 1 だが、
     // 細かい計算が長くかかりそうな式は、先に粗い版（preview）を出してから細かく計算し直す
-    const sizes = { res: resolution, ires: implicitResolution }
     const coarse = isCoarse()
+    // 2D で画面に合わせるときは、計算する範囲が画面の 1.5 倍なので、細かさも（上限まで）1.5 倍にして画面の上での細かさを保つ（VW2 の 5）。
+    // 細かさによらない曲線（陽関数・媒介変数の曲線）は上げない。重くなる分は 2 段階の表示・操作中の倍率に任せる
+    const grow = flat && VIEW2D && flatCompute.computed !== null && budget.costOf(item.id) !== 'curve'
+    const sizes = grow ? { res: marginResolution(resolution, 300), ires: marginResolution(implicitResolution, 160) } : { res: resolution, ires: implicitResolution }
     const preview = !coarse && !full ? budget.previewScale(item.id, sizes) : null
     const keepFine = coarse && reusable.has(item.id)
     if (keepFine) upgrading.add(item.id)
@@ -1311,7 +1376,7 @@
     lastScale.set(item.id, scale)
     // 粗くするときも、細かすぎない下限（陽関数など 20、陰関数 16）は保つ
     const scaled = (n: number, min: number) => (scale === 1 ? n : Math.min(n, Math.max(min, Math.round(n * scale))))
-    const used = { res: scaled(resolution, 20), ires: scaled(implicitResolution, 16) }
+    const used = { res: scaled(sizes.res, 20), ires: scaled(sizes.ires, 16) }
 
     // 数式入力欄の LaTeX を、計算エンジン用の式に変換する
     let source: string
@@ -1362,10 +1427,12 @@
     const rotationGroup = groupIdOf(item)
     const pose = rotationIn(rotationGroup)
     const sequenceTableFlag = item.showSequenceTable ? PLOT_SEQUENCE_TABLE : 0
+    plotRequests.set(item.id, (plotRequests.get(item.id) ?? 0) + 1)
+    if (viewMoving) plotRequestsMoving.set(item.id, (plotRequestsMoving.get(item.id) ?? 0) + 1)
     const res = await requestPlot(
       item.id,
       source,
-      domain,
+      plotDomain(item, coarse),
       used.res,
       used.ires,
       ranges,
@@ -3596,6 +3663,32 @@
       )
       return
     }
+    // ?bench=1&set=view2d: 2D で画面を動かしたときのコマの間隔・依頼の数（文書 10 の VW2）
+    if (set === 'view2d') {
+      const { runView2d } = await import('./lib/bench')
+      await runView2d(
+        {
+          viewer: v,
+          idle: benchIdle,
+          requests: () => [...plotRequests.values()].reduce((a, b) => a + b, 0),
+          async load(latex) {
+            for (const it of [...items]) removeItem(it)
+            folders = []
+            for (const c of [...coordSystems]) removeCoord(c.id)
+            resolution = 150
+            implicitResolution = 80
+            if (!flat) setFlat(true)
+            applyView({ dims: 3, half: 5 })
+            await benchIdle()
+            pushItem(newItem(latex))
+            schedule(items[items.length - 1], 0)
+            await benchIdle()
+          },
+        },
+        (text) => (benchText = text),
+      )
+      return
+    }
     const { runBench, runFogCheck } = await import('./lib/bench')
     // ?bench=1&set=fog: 霧の歩幅可変の比べ（docs/plan-performance.md の Q7。tools/fog-check）
     await (set === 'fog' ? runFogCheck : runBench)(
@@ -3793,6 +3886,10 @@
   // ---- 2D 表示 ----
 
   function setFlat(on: boolean) {
+    // 計算する範囲は、2D に入るたびに画面から決め直す（viewer.setFlat の視点のリセットが onViewRect を呼ぶ。VW2）
+    flatCompute.reset()
+    viewMoving = false
+    viewRect = null
     flat = on
     viewer?.clearRotationTrails()
     viewer?.setFlat(on)

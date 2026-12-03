@@ -8,12 +8,12 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
-import { besideAxis, tickLines, view2dEnabled, viewTicks, visibleRect, type Rect, type ViewTicks } from './flatView'
+import { besideAxis, clampZoom, tickLines, view2dEnabled, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { MotionQuality, pickLod, type MotionMode, type Stage } from './motionQuality'
 import { SurfaceTransparency } from './SurfaceTransparency'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
-import { gpu2dMaterial, gpu2dMesh, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
+import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { decideAuto, deviceAuto, FRAME_BUDGET_MS, perPixelCost, wantGpu, type AutoChoice } from './renderMode'
 import { mergeProbe, probeLayer, type ProbeResult, type ProbeTarget } from './gpuProbe'
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
@@ -321,6 +321,18 @@ export class Viewer {
   private flatLabelCache = new Map<string, FlatLabel>()
   /** 2D の枠を作った回数・数字のテクスチャを作った数・枠の置き直しの時間（ms）とその回数（確かめる用。`?framestats` で window.__flatFrame） */
   private flatStats = { builds: 0, textures: 0, ms: 0, updates: 0 }
+  /**
+   * 2D で計算する範囲（文書 10 の VW2。App が画面の範囲から決めて setFlatCompute で渡す）。表示範囲の外を切る横・奥の平面と、
+   * 画素ごとに描く四角形をここに置く。null なら設定の表示範囲（3D・`?view2d=0`・まだ決まっていないとき）
+   */
+  private flatCompute: Rect | null = null
+  /** 2D の画面の範囲の動きを見張る（変わったコマ・止まったときに onViewRect を呼ぶ） */
+  private readonly viewWatch = new ViewWatch()
+  /**
+   * 2D で画面の範囲が変わったとき（VW2）。moving は動かしている最中か（押している・ホイールのならしの残り・慣性。
+   * 最後の動きから 150 ms で止まったとみなし、moving = false で 1 回呼ぶ）。視点のリセットは moving = false で、その場で呼ぶ
+   */
+  onViewRect: ((view: Rect, moving: boolean) => void) | null = null
   private domain: Domain | null = null
   /** 画面の横・奥・縦の軸の名前（4次元以上で w などを表示するとき変わる） */
   private axisNames = ['x', 'y', 'z']
@@ -1100,12 +1112,19 @@ export class Viewer {
     const floor = size * NEAR_FRACTION
     // 2D 表示: 平面を通り抜けると何も見えなくなる（カメラが平面の向こうへ出て、描く奥行きの範囲からも外れる）。
     // 通り抜けずに、注視点に向かって倍率どおりに近づく。近づける下限は、32 ビットの浮動小数点数で座標の違いが
-    // 見分けられる所まで（1 画素が表示範囲の大きさの FLAT_MIN_PIXEL 倍）
+    // 見分けられる所まで（画面に合わせる 2D では画面の中の座標の大きさから。`?view2d=0` では 1 画素が表示範囲の大きさの FLAT_MIN_PIXEL 倍）
     if (this.flat) {
-      const dist = eye.distanceTo(target)
-      const minDist = (size * FLAT_MIN_PIXEL) / (this.pixelAt(dist) / dist)
-      const next = THREE.MathUtils.clamp(dist * factor, minDist, (size * 200) / this.perspective)
-      const f = next / dist
+      let f: number
+      if (this.view2d && this.viewW > 0) {
+        // 文書 10 の VW2: zoomLimits（原点の近くは深く拡大でき、遠い所では浅い。縮小は画面の幅 1e30 まで）
+        f = clampZoom(this.flatViewRect(), factor, this.viewW, [pivot.x, pivot.y])
+        if (factor < 1 && f > factor) this.showZoomLimit()
+      } else {
+        const dist = eye.distanceTo(target)
+        const minDist = (size * FLAT_MIN_PIXEL) / (this.pixelAt(dist) / dist)
+        const next = THREE.MathUtils.clamp(dist * factor, minDist, (size * 200) / this.perspective)
+        f = next / dist
+      }
       eye.sub(pivot).multiplyScalar(f).add(pivot)
       target.sub(pivot).multiplyScalar(f).add(pivot)
       this.dirty = true
@@ -1368,6 +1387,7 @@ export class Viewer {
     this.stepWheelZoom()
     // カメラが動いたか（慣性で動き続けている間も true）
     if (this.controls.update()) this.dirty = true
+    this.watchView()
     // 目に見えるほど動いたか。慣性の終わりのごくわずかな動きは「止まった」とみなす
     const dist = this.camera.position.distanceTo(this.controls.target)
     // OrbitControls の update() は、動いた距離が決まった値（0.001）を超えたときだけ true を返す。
@@ -1752,7 +1772,9 @@ export class Viewer {
   /** カメラが描く奥行きの範囲を、今の距離に合わせる（平行投影に近いとカメラがとても遠くなるため） */
   private updateClipRange() {
     const dist = this.camera.position.distanceTo(this.controls.target)
-    const size = this.sceneSize()
+    // 画面に合わせる 2D（VW2）は表示範囲よりずっと遠くまで縮小できる。奥行きの範囲が距離に比べて狭すぎると、
+    // 32 ビットの奥行きの計算で図形が消えるので、画面の高さより狭くしない（ふつうの拡大では表示範囲の大きさのまま）
+    const size = this.flat && this.view2d ? Math.max(this.sceneSize(), 2 * dist * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) : this.sceneSize()
     const near = Math.max(dist - 2 * size, dist * 1e-3)
     const far = dist + 4 * size
     if (near !== this.camera.near || far !== this.camera.far) {
@@ -1813,15 +1835,10 @@ export class Viewer {
 
     // 範囲の外を切り落とす6枚の平面。ほんの少し（範囲の 1e-5 倍）外に置く: ちょうど端の高さにある平らな面
     // （階段 z = ⌊x⌋/2 + ⌊y⌋/4 の z = 6 の段など）が、切る面と重なって、残る所と消える所の砂嵐のような模様になるため
-    const ex = (d.xmax - d.xmin) * 1e-5
-    const ey = (d.ymax - d.ymin) * 1e-5
     const ez = (d.zmax - d.zmin) * 1e-5
-    this.boxPlanes = [
-      new THREE.Plane(new THREE.Vector3(1, 0, 0), -d.xmin + ex),
-      new THREE.Plane(new THREE.Vector3(-1, 0, 0), d.xmax + ex),
-      new THREE.Plane(new THREE.Vector3(0, 1, 0), -d.ymin + ey),
-      new THREE.Plane(new THREE.Vector3(0, -1, 0), d.ymax + ey),
-    ]
+    this.boxPlanes = [new THREE.Plane(), new THREE.Plane(), new THREE.Plane(), new THREE.Plane()]
+    // 横・奥は、2D で画面に合わせて計算する範囲があれば、その範囲（VW2）
+    this.placeSidePlanes(this.planeRect() ?? d)
     // 2D 表示では、図形は z = 0 の平面にあるので z の範囲では切らない
     if (!this.flat) {
       this.boxPlanes.push(
@@ -1848,6 +1865,9 @@ export class Viewer {
   setFlat(on: boolean) {
     if (this.flat === on) return
     this.flat = on
+    // 計算する範囲は 2D に入るたびに画面から決め直す（App が resetCamera の知らせで決める。VW2）
+    this.flatCompute = null
+    this.viewWatch.reset()
     for (const points of this.holeMarks.values()) {
       points.material.uniforms.uFlat.value = on
       points.material.depthTest = on
@@ -1910,6 +1930,7 @@ export class Viewer {
       this.camera.position.copy(c).add(new THREE.Vector3(0, 0, half / this.verticalHalfAngleTan()))
       this.camera.lookAt(c)
       this.updateClipRange()
+      this.viewJump()
       return
     }
     const center = new THREE.Vector3((d.xmin + d.xmax) / 2, (d.ymin + d.ymax) / 2, (d.zmin + d.zmax) / 2)
@@ -1970,6 +1991,124 @@ export class Viewer {
     const t = this.controls.target
     const halfH = this.camera.position.distanceTo(t) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)
     return visibleRect(t.x, t.y, halfH, this.camera.aspect)
+  }
+
+  // ---- 画面の範囲で計算し直す（文書 10 の VW2）----
+
+  /** 画面の範囲を知らせる道が使えるか（2D・`?view2d=0` でない・描く所の大きさが分かっている） */
+  private watchingView(): boolean {
+    return this.flat && this.view2d && this.onViewRect !== null && this.viewW > 0 && this.viewH > 0
+  }
+
+  /** 毎コマ: 2D の画面の範囲が変わった・止まったら onViewRect を呼ぶ */
+  private watchView() {
+    if (!this.watchingView()) return
+    const held = this.interacting || this.wheelPending !== 0
+    const r = this.viewWatch.update(this.flatViewRect(), this.viewW, held, performance.now())
+    if (r) this.onViewRect?.(r.view, r.moving)
+  }
+
+  /** 視点が跳んだ（⟲・2D への切り替え・表示範囲を変えた）: 止まった画面として、その場で知らせる（後から届く依頼に間に合うように） */
+  private viewJump() {
+    if (!this.watchingView()) return
+    const r = this.viewWatch.jump(this.flatViewRect())
+    this.onViewRect?.(r.view, r.moving)
+  }
+
+  /** 表示範囲の外を切る横・奥の平面と、画素ごとに描く四角形を置く長方形（2D で計算する範囲があればそれ、無ければ設定の表示範囲） */
+  private planeRect(): { xmin: number; xmax: number; ymin: number; ymax: number } | null {
+    const r = this.flat && this.view2d ? this.flatCompute : null
+    return r ? { xmin: r.x0, xmax: r.x1, ymin: r.y0, ymax: r.y1 } : this.domain
+  }
+
+  /**
+   * 切る平面の横・奥の 4 枚を長方形 d に合わせる（平面はそのまま、位置だけを変える。材質の作り直しは要らない）。
+   * ほんの少し（範囲の 1e-5 倍）外に置く: ちょうど端の高さにある平らな面が、切る面と重なって砂嵐のような模様になるため
+   */
+  private placeSidePlanes(d: { xmin: number; xmax: number; ymin: number; ymax: number }) {
+    const ex = (d.xmax - d.xmin) * 1e-5
+    const ey = (d.ymax - d.ymin) * 1e-5
+    const [a, b, c, e] = this.boxPlanes
+    a?.set(new THREE.Vector3(1, 0, 0), -d.xmin + ex)
+    b?.set(new THREE.Vector3(-1, 0, 0), d.xmax + ex)
+    c?.set(new THREE.Vector3(0, 1, 0), -d.ymin + ey)
+    e?.set(new THREE.Vector3(0, -1, 0), d.ymax + ey)
+  }
+
+  /**
+   * 2D で計算する範囲 R を設定する（App が画面の範囲から決める。VW2）。切る平面の横・奥の 4 枚と、画素ごとに描く四角形を R に置き直す
+   * （画素ごとの式は計算し直さず、自動の判定も測り直さない）。届いた結果が古い R のものでも、そのまま描く（次の結果で置き換わる）。null で設定の表示範囲に戻す
+   */
+  setFlatCompute(r: Rect | null) {
+    this.flatCompute = r ? { ...r } : null
+    if (!this.flat || !this.view2d) return
+    const d = this.planeRect()
+    if (!d) return
+    this.placeSidePlanes(d)
+    const key = `${d.xmin},${d.xmax},${d.ymin},${d.ymax}`
+    for (const g of this.gpu2d.values()) {
+      if (g.key === key) continue
+      setGpu2dRect(g.mesh, d)
+      g.key = key
+    }
+    this.dirty = true
+  }
+
+  /** 式 id を、画素ごとの 2D の層で描いているか（出ている。VW2: 画面を動かしている間は計算し直さなくてよい） */
+  gpuShown(id: number): boolean {
+    const g = this.gpu2d.get(id)
+    return this.flat && !!g && g.ready && !g.deciding
+  }
+
+  /**
+   * 2D の画面を、中心 (cx, cy)・画面の縦に height が映る所に動かす（跳びではなく動きとして知らせる。`set=view2d` の計測・VW4 の開き直し）。
+   * 遠近感は今のまま（2D ではほぼ平行投影）
+   */
+  setFlatView(v: { cx: number; cy: number; height: number }) {
+    if (!this.flat || !(v.height > 0) || !Number.isFinite(v.cx + v.cy + v.height)) return
+    const c = new THREE.Vector3(v.cx, v.cy, 0)
+    this.controls.target.copy(c)
+    this.camera.position.copy(c).add(new THREE.Vector3(0, 0, v.height / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)))
+    this.camera.lookAt(c)
+    this.updateClipRange()
+    this.dirty = true
+  }
+
+  /** 2D の画面の範囲（確かめる用。2D でなければ null） */
+  flatView(): Rect | null {
+    return this.flat ? this.flatViewRect() : null
+  }
+
+  /** 「これ以上は拡大できません」（32 ビットの座標の限度。文書 3 の K0 が入るまで。6 章の 4） */
+  private zoomNote: HTMLDivElement | null = null
+  private zoomNoteTimer: ReturnType<typeof setTimeout> | undefined
+  private showZoomLimit() {
+    if (!this.zoomNote) {
+      const n = document.createElement('div')
+      n.className = 'zoom-limit-note'
+      n.textContent = 'これ以上は拡大できません（座標の精度の限度）'
+      Object.assign(n.style, {
+        position: 'absolute',
+        left: '50%',
+        bottom: '16px',
+        transform: 'translateX(-50%)',
+        pointerEvents: 'none',
+        padding: '4px 10px',
+        borderRadius: '6px',
+        font: '13px/1.4 system-ui, sans-serif',
+        background: 'var(--panel, #fff)',
+        color: 'var(--text, #222)',
+        boxShadow: '0 1px 4px rgba(0, 0, 0, 0.25)',
+        zIndex: '2',
+      })
+      this.container.appendChild(n)
+      this.zoomNote = n
+    }
+    this.zoomNote.hidden = false
+    clearTimeout(this.zoomNoteTimer)
+    this.zoomNoteTimer = setTimeout(() => {
+      if (this.zoomNote) this.zoomNote.hidden = true
+    }, 1500)
   }
 
   /** 2D の枠を今の画面に合わせる。線は目盛りの間隔が変わったか、引いた範囲から画面が出たときだけ作り直し、数字は位置だけ毎回置き直す */
@@ -2581,7 +2720,8 @@ export class Viewer {
     // 自動のときに、メッシュに決まった式（端末で決まった・前に測った同じ GLSL）
     if (info && !forced && this.autoRejected(id, info.glsl, '2d')) info = undefined
     const old = this.gpu2d.get(id)
-    const d = this.domain
+    // 四角形は表示範囲（2D で画面に合わせるときは計算する範囲。VW2）
+    const d = this.planeRect()
     if (!info || !d) {
       if (old) this.removeGpu2d(id)
       return
@@ -2589,11 +2729,8 @@ export class Viewer {
     const key = `${d.xmin},${d.xmax},${d.ymin},${d.ymax}`
     if (old && old.glsl === info.glsl) {
       if (old.key !== key) {
-        if (old.ready) this.scene.remove(old.mesh)
-        old.mesh.geometry.dispose()
-        old.mesh = gpu2dMesh(old.mat, d)
+        setGpu2dRect(old.mesh, d)
         old.key = key
-        if (old.ready) this.scene.add(old.mesh)
       }
       // 回転・断面・パラメータは uniform（GLSL は同じ）
       setGpu2dUniforms(old.mat.uniforms as Gpu2dUniforms, info)
