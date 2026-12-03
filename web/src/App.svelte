@@ -3559,8 +3559,9 @@
       )
       return
     }
-    const { runBench } = await import('./lib/bench')
-    await runBench(
+    const { runBench, runFogCheck } = await import('./lib/bench')
+    // ?bench=1&set=fog: 霧の歩幅可変の比べ（docs/plan-performance.md の Q7。tools/fog-check）
+    await (set === 'fog' ? runFogCheck : runBench)(
       {
         viewer: v,
         idle: benchIdle,

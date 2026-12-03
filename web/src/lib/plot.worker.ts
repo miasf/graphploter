@@ -46,6 +46,7 @@ import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDG
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
 import { proxyOff, wasmSource } from './wasmLoad'
+import { regionNormals } from './regionNormals'
 
 /** 特殊関数の代理（docs/plan-performance.md の Q1）を使うか。画面の ?proxy=0 で切る（Worker の名前で渡る） */
 const PROXY = !proxyOff()
@@ -642,7 +643,17 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const transform = transformOnly ? new Float64Array(r.transform) : localTransform
     const vr = r.value_range()
     const volumeN = r.volume_n()
-    const volume = volumeN > 0 ? { n: volumeN, values: r.take_volume() } : undefined
+    const volumeValues = volumeN > 0 ? r.take_volume() : null
+    // 不等式の領域の霧（値の範囲が無い格子）は、点ごとの境目の向きも作る（霧の陰影の法線。画面のスレッドで作ると n = 128 で数十 ms 止まる。Q7）
+    const volume = volumeValues
+      ? {
+          n: volumeN,
+          values: volumeValues,
+          ...(vr.length !== 2
+            ? { normals: regionNormals(volumeValues, volumeN, [0, 1, 2].map((a) => (domainArr[2 * a + 1] - domainArr[2 * a]) / (volumeN - 1)) as [number, number, number]) }
+            : {}),
+        }
+      : undefined
     const outline = r.take_outline()
     const outlineDashed = r.take_outline_dashed()
     const outlineValues = r.take_outline_values()
@@ -804,6 +815,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ...(res.sequenceTable ? [res.sequenceTable.buffer as ArrayBuffer] : []),
         ...(res.limit?.samples.length ? [res.limit.samples.buffer as ArrayBuffer] : []),
         ...(res.mesh.volume ? [res.mesh.volume.values.buffer] : []),
+        ...(res.mesh.volume?.normals ? [res.mesh.volume.normals.buffer as ArrayBuffer] : []),
         ...(res.mesh.outline ? [res.mesh.outline.buffer] : []),
         ...(res.mesh.outlineDashed ? [res.mesh.outlineDashed.buffer] : []),
         ...(res.mesh.outlineValues ? [res.mesh.outlineValues.buffer] : []),

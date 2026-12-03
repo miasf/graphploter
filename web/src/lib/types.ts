@@ -614,8 +614,11 @@ export interface MeshData {
   transformOnly: boolean
   /** 表示していない座標の値で色を付けるなら [最小, 最大]（値は complexValues の 1 つ目）。付けないなら null */
   valueRange: [number, number] | null
-  /** 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる）での値。無ければ省略 */
-  volume?: { n: number; values: Float32Array }
+  /**
+   * 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる）での値。無ければ省略。
+   * normals は不等式の領域の霧（valueRange が null）だけ: 点ごとの境目の向き（regionNormals。霧の陰影の法線を 1 回の読みで取る。Q7）
+   */
+  volume?: { n: number; values: Float32Array; normals?: Uint8Array }
   /** 2D 表示の曲線・不等式の領域を画素ごとに描くための GLSL（計画 12 章の G4）。GPU に移せない式では省略 */
   gpu2d?: import('./gpu2dMaterial').Gpu2dInfo
   /** 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では省略 */
