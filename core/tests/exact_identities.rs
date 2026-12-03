@@ -38,8 +38,8 @@ fn squares() {
     assert_eq!(found("3sin(1)^2+2cos(1)^2"), r"2+\sin^{2} 1");
     assert_eq!(found("cosh(1)^2-sinh(1)^2"), "1");
     assert_eq!(found("1+tan(1)^2-1/cos(1)^2"), "0");
-    // cos²u − sin²u は 1 にしない（cos 2u の形のまま）
-    assert_eq!(found("cos(1)^2-sin(1)^2"), r"\cos^{2} 1-\sin^{2} 1");
+    // cos²u − sin²u は 1 にしない。簡約の探索（EX9）が 2 倍角を減らす向きにして cos 2u
+    assert_eq!(found("cos(1)^2-sin(1)^2"), r"\cos 2");
 }
 
 #[test]
@@ -75,8 +75,9 @@ fn logarithms() {
 #[test]
 fn missed_identities_are_guesses() {
     // 規則では簡単にならないが、値が簡単な数に一致するもの: 入力を書き直しただけの答えは出さず、推定にする
-    assert_eq!(guess("2sin(1)cos(1)-sin(2)"), "0");
-    assert_eq!(guess("cos^(2)(1)-sin^(2)(1)-cos(2)"), "0");
+    // 2 倍角の式は、簡約の探索（EX9）が 2 倍角を減らす向きに変形して 0 を示す（推定ではなく見つかった答え）
+    assert_eq!(found("2sin(1)cos(1)-sin(2)"), "0");
+    assert_eq!(found("cos^(2)(1)-sin^(2)(1)-cos(2)"), "0");
     assert_eq!(guess("arctan(1)+arctan(2)+arctan(3)"), r"\pi");
     assert_eq!(guess("4arctan(1/5)-arctan(1/239)"), r"\frac{\pi}{4}");
     assert_eq!(guess("arcsin(1/3)+arccos(1/3)"), r"\frac{\pi}{2}");

@@ -35,6 +35,7 @@ pub mod recurrence;
 pub mod roots;
 pub mod sequential;
 pub mod series;
+pub mod simplify;
 pub mod solve;
 pub mod term;
 pub mod values;
@@ -171,11 +172,13 @@ pub struct Report {
     pub truth: Option<boolean::Truth>,
     /// 論理式の行の「詳しく」の欄（真理値表と形の一覧。[`logic_json::encode`] の JSON。文書 9 の BL2）
     pub logic: Option<String>,
+    /// 答えに添える条件（簡約の約分で消えた分母の条件 `x != 1`。EX9）。`latex` にも「（… のとき）」として入っている
+    pub conditions: Vec<assume::Condition>,
 }
 
 impl Report {
     fn new(outcome: Outcome) -> Report {
-        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, truth: None, logic: None }
+        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, truth: None, logic: None, conditions: Vec::new() }
     }
 }
 
@@ -218,7 +221,7 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         Err(Stop::TimeUp) => return Report { work, ..Report::new(Outcome::NotFound("時間切れ".into())) },
     };
     let mut rep = Report { decimal: c.decimal, uses_ln: c.uses_ln, work, ..Report::new(Outcome::NotFound(String::new())) };
-    let t = c.term;
+    let mut t = c.term;
     // 組・リスト（成分が全部数）は成分ごとに照らし合わせる
     let items: Option<Vec<Term>> = match &t {
         Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) if v.iter().all(Term::is_number) => Some(v.clone()),
@@ -226,6 +229,13 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     };
     // 不定積分: 微分して中身に戻ることを、いくつかの点の値で確かめる（計画の 2.4 の 5）
     if let Some((f, x)) = &c.antiderivative {
+        // 簡約（EX9）。原始関数の約分の条件は付けない（中身の定義域の話なので）。確かめは簡約した式で微分して戻ること
+        let s = simplify::simplify_full(&t, &assume::Assumptions::new(), simplify::Prefer::Any, &Budget::new(simplify_budget(work_limit)));
+        rep.work += s.work;
+        if s.changed {
+            rep.rules.push("簡約の探索で形を選んだ");
+            t = s.term;
+        }
         match check::antiderivative(&t, f, x) {
             check::Check::Agree => {
                 let st = latex::Style { decimal: c.decimal, input: false };
@@ -275,6 +285,15 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
             return rep;
         }
     }
+    if items.is_none() {
+        // 簡約（EX9）: 数の答えは対数をまとめる・2 倍角を減らすなど。値が同じことは simplify の中で高い精度で確かめる
+        let s = simplify::simplify_full(&t, &assume::Assumptions::new(), simplify::Prefer::Any, &Budget::new(simplify_budget(work_limit)));
+        rep.work += s.work;
+        if s.changed {
+            rep.rules.push("簡約の探索で形を選んだ");
+            t = s.term;
+        }
+    }
     if items.is_some() {
         rep.latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: false });
         rep.input_latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: true });
@@ -307,7 +326,11 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     rep
 }
 
-/// 行がまるごと命令 `@factor(…)`・`@expand(…)`・`@apart(…)` なら、その答え（文書 8 の SC2）。命令の行でなければ None
+/// 簡約（EX9）に使ってよい仕事の量: 1 問の予算の 30%（計画の EX9 の完了の条件）
+pub fn simplify_budget(work_limit: u64) -> u64 {
+    work_limit / 10 * 3
+}
+
 /// 式に関数の呼び出しが残っているか
 fn has_call(t: &Term) -> bool {
     match t {
@@ -365,6 +388,7 @@ fn missed_identity(t: &Term) -> Option<Term> {
     (b.contains_zero() && b.mag().add(b.rad).log2() < -300.0).then_some(c)
 }
 
+/// 行がまるごと命令 `@factor(…)`・`@expand(…)`・`@apart(…)` なら、その答え（文書 8 の SC2）。命令の行でなければ None
 fn command_report(source: &str, params: &Params, work_limit: u64) -> Option<Report> {
     let defs = crate::expand::current_defs();
     let names = defs.names();
@@ -459,5 +483,10 @@ impl Budget {
 
     pub fn used(&self) -> u64 {
         self.used.get()
+    }
+
+    /// 残りの量
+    pub fn remaining(&self) -> u64 {
+        self.limit.saturating_sub(self.used.get())
     }
 }

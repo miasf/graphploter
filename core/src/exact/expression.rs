@@ -172,7 +172,19 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
         let t = assume::refine(&t, &c.assume);
         Ok((t, c.decimal, c.antiderivative.is_some(), c.assume))
     });
-    let (t, decimal, antiderivative, assumptions) = r.ok()?;
+    let (mut t, decimal, antiderivative, assumptions) = r.ok()?;
+    // 定義した関数を使わない式は、簡約の探索（EX9）で形を選ぶ（約分 (x² − 1)/(x − 1) → x + 1（x ≠ 1 のとき）、対数をまとめる など）。
+    // 定義した関数の行は「代入しただけ」の形のまま。多項式の行（y = x² + 2x + 1）は因数分解して出さない（もともと簡単な行）
+    let mut conditions = Vec::new();
+    let mut extra_work = 0;
+    if simplify && !antiderivative && super::simplify::worth_trying(&t) {
+        let s = super::simplify::simplify_full(&t, &assumptions, super::simplify::Prefer::Any, &super::Budget::new(super::simplify_budget(work)));
+        extra_work = s.work;
+        if s.changed {
+            t = s.term;
+            conditions = s.conditions;
+        }
+    }
     // 不定積分の行は、原始関数の道（+ C と、微分して戻る確かめ）に任せる
     if antiderivative {
         return None;
@@ -191,7 +203,7 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     } else if !vs.iter().any(|v| !params.contains_key(v)) {
         return None;
     }
-    let mut rep = Report { decimal, work: used, ..Report::new(Outcome::NotFound(String::new())) };
+    let mut rep = Report { decimal, work: used + extra_work, ..Report::new(Outcome::NotFound(String::new())) };
     if let Err(why) = check(&t, &body, params, &assumptions) {
         rep.outcome = Outcome::Rejected(format!("代入した式が元の式と同じ値になりません（{why}）"));
         return Some(rep);
@@ -199,7 +211,8 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     let st = Style { decimal, input: false };
     let sti = Style { decimal, input: true };
     let head_latex = head.as_ref().map(|h| format!("{h}=")).unwrap_or_default();
-    rep.latex = to_latex(&t, &st);
+    rep.latex = super::simplify::with_conditions(&to_latex(&t, &st), &conditions);
+    rep.conditions = conditions;
     rep.input_latex = format!("{head_latex}{}", to_latex(&t, &sti));
     rep.engine = format!("{head_latex}{}", to_engine(&t));
     rep.rules.push(if simplify { "正規化で簡単になった形を、いくつかの点で今の道と比べた" } else { "定義した関数に引数を代入し、いくつかの点で今の道と比べた" });

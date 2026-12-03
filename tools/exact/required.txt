@@ -12,6 +12,7 @@
 @int(x) 1/(x ln(x))
 @int(x) 1/(1+x^2)
 @int(x) x/(x^2-3x+2)
+@int(x) 1/(x^2-1)
 @int(x) cos(x)^2
 @int(x) tan(x)
 @int(x) x cos(x)
