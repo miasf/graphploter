@@ -991,7 +991,9 @@ fn region_boundary_through_poles_and_jumps() {
 fn flat_region_outline_at_poles() {
     let radii = |v: &[f32]| -> Vec<f32> { v.chunks_exact(3).filter(|q| q[0].is_finite()).map(|q| (q[0] * q[0] + q[1] * q[1]).sqrt()).collect() };
     let len_near = |v: &[f32], r: f32| -> f64 {
-        v.chunks_exact(9)
+        // 線は NaN で区切った折れ線（文書 11 の BD2 から。前は 1 本ずつの線分）
+        v.windows(6)
+            .step_by(3)
             .filter(|s| s[0].is_finite() && s[3].is_finite())
             .filter(|s| ((((s[0] + s[3]) / 2.0).powi(2) + ((s[1] + s[4]) / 2.0).powi(2)).sqrt() - r).abs() < 0.05)
             .map(|s| (((s[0] - s[3]).powi(2) + (s[1] - s[4]).powi(2)) as f64).sqrt())

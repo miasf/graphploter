@@ -378,6 +378,9 @@ pub enum Plot {
         /// 不等式だけの領域で、回転が表示中の座標どうしだけなら、回す前の形（[`LocalRegion`]）。
         /// 回転の再生・ドラッグ中は、これで作った面を回すだけで描く（陰関数の `local` と同じ）
         local: Option<Box<LocalRegion>>,
+        /// 論理式・集合の書き方から作った 2D の領域の所属の式（文書 11 の BD2。線の種類はこれで決める。
+        /// 原子の変数は `cuts` と同じ表示中の 3 つの座標）。無ければ `lib.rs` が `cuts`・`strict` から作る
+        scene: Option<Box<crate::boundary::SetScene>>,
     },
 }
 
@@ -1546,6 +1549,52 @@ fn planar_set(set: &crate::parser::SetE, params: &Params, space: &Space) -> Resu
     crate::set_image::compile(&point, &condition, params, space)
 }
 
+/// 2 成分の集合の所属の条件（[`planar_set`] と同じ置き換え）。2D 表示で、領域として描くときに使う（文書 11 の BD2）
+fn planar_condition(set: &crate::parser::SetE, space: &Space) -> Result<crate::parser::Formula, String> {
+    let names = [" set planar first", " set planar second"];
+    let at = Expr::Tuple(names.iter().map(|n| Expr::Var((*n).into())).collect());
+    let condition = crate::logic::member(&at, set, &crate::expand::set_def)?;
+    let shown = space.shown();
+    Ok(crate::logic::substitute(&condition, &|name| {
+        if let Some(i) = names.iter().position(|n| *n == name) {
+            Some(Expr::Var(shown[i].clone()))
+        } else {
+            coord_index(name).filter(|_| name != shown[0] && name != shown[1]).map(|_| Expr::Num(0.0))
+        }
+    }))
+}
+
+/// 2D の不等式の領域（[`Plot::System`] の等式なし）に、所属の式を持たせる（文書 11 の BD2）。原子は `cuts` と同じく、
+/// 座標系の名前・回転・隠れた座標の値を入れて、表示中の 3 つの座標の式にする。作れなければそのまま
+fn with_scene(mut plot: Plot, clauses: &[Vec<crate::logic::Lit>], params: &Params, space: &Space) -> Plot {
+    let Plot::System { eqs, scene, .. } = &mut plot else { return plot };
+    if !eqs.is_empty() {
+        return plot;
+    }
+    let compile = |e: &Expr| shown_program(e, params, space);
+    if let Ok(s) = crate::boundary::SetScene::from_lits(clauses, 2, &compile) {
+        *scene = Some(Box::new(s));
+    }
+    plot
+}
+
+/// 式を、座標系の名前・回転・隠れた座標の値を入れて、表示中の 3 つの座標の式にする（`cuts` と同じ）
+fn shown_program(e: &Expr, params: &Params, space: &Space) -> Result<Program, String> {
+    let shown = space.shown();
+    let refs: [&str; 3] = [&shown[0], &shown[1], &shown[2]];
+    let e = rename_coords(e, space);
+    let e = match space.rotation_matrix() {
+        Some(m) => rotate_coords(&e, &m, space),
+        None => e,
+    };
+    Program::compile_with(&e, &refs, &space.with_hidden(params))
+}
+
+/// 式が縦の座標（表示中の 3 つ目）を使うか。コンパイルできなければ使うとみなす
+fn uses_vertical(e: &Expr, params: &Params, space: &Space) -> bool {
+    shown_program(e, params, space).map_or(true, |p| p.uses_var_index(2))
+}
+
 /// 論理式・集合を描く（[`compile_logic`] の本体）
 fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Plot, String> {
     use crate::logic::{Lit, Op};
@@ -1569,6 +1618,16 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let has_plane = arities.contains(&Some(2));
     if !images && has_plane && arities.iter().all(|a| matches!(a, Some(0 | 2))) {
         if let Some(set) = crate::logic::as_set(&Formula::Or(parts.clone())) {
+            // 2D 表示では、像集合でなく所属の条件の領域として描く（境目の線の種類が付く。文書 11 の BD2・#128）
+            // 等式のある条件（整数の点・曲線と領域の和）は、今までどおり像集合の道（点・曲線の描き方がそちらにある）
+            if flat_view() && !space.complex_coords {
+                let condition = planar_condition(&set, space)?;
+                let shown: Vec<String> = space.shown().to_vec();
+                let regions = crate::logic::clauses(&condition, &shown, &lookup).is_ok_and(|cs| cs.iter().flatten().all(|l| l.op != Op::Eq));
+                if regions {
+                    return compile_formula(&condition, params, space);
+                }
+            }
             return planar_set(&set, params, space);
         }
     }
@@ -1578,12 +1637,19 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     }
     let shown: Vec<String> = space.shown().to_vec();
     let clauses = crate::logic::clauses(&formula, &shown, &lookup)?;
+    // 2D 表示では、所属の式（≠ も原子にしたもの）から境目の線を作る（文書 11 の BD2）
+    let flat = flat_view() && !space.complex_coords;
     // 原子の式を展開する（関数・Σ など）
     let mut expanded: Vec<Vec<Lit>> = Vec::with_capacity(clauses.len());
+    let mut whole: Vec<Vec<Lit>> = Vec::with_capacity(clauses.len());
     for c in clauses {
         let mut out = Vec::new();
+        let mut all = Vec::new();
         for l in c {
             if l.op == Op::Ne {
+                if flat {
+                    all.push(Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? });
+                }
                 // ≠ は面積・長さの無い所を除くだけなので、形は変えずに、除いた所を白丸・点線で示す（lib.rs の mark_excluded）
                 let h = Expr::Bin(BinOp::Sub, Box::new(crate::expand::expand(&l.l, params)?), Box::new(crate::expand::expand(&l.r, params)?));
                 // 2D の切り口の位置 c: 除いた所も、式と同じく元の座標をずらす（切り口の点は縦 = 0 の平面で調べる。文書 10 の SL1）
@@ -1603,13 +1669,17 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
                 let refs: [&str; 3] = [&shown[0], &shown[1], &shown[2]];
                 match Program::compile_with(&rotated, &refs, &space.with_hidden(params)) {
                     Ok(p) if p.vars().len() == 3 => crate::expand::add_excluded(h, p),
+                    _ if flat => {}
                     _ => crate::expand::add_note("≠ は描き方が変わらないので無視"),
                 }
                 continue;
             }
-            out.push(Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? });
+            let lit = Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? };
+            all.push(lit.clone());
+            out.push(lit);
         }
         expanded.push(out);
+        whole.push(all);
     }
     if expanded.is_empty() {
         crate::expand::add_note("空集合");
@@ -1631,8 +1701,24 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let everything = || Chain { exprs: vec![minus_one.clone(), Expr::Num(0.0)], rels: vec![Rel::Le], pos: vec![0, 0] };
     if expanded.len() == 1 {
         let c = &expanded[0];
-        let chains = if c.is_empty() { vec![everything()] } else { c.iter().map(chain_of).collect() };
-        return compile_chains(chains, params, space);
+        // 2D 表示では、≠ も塗りに入れる（0 < |左 − 右|。面積のある所を除く ≠ も正しく抜ける）。
+        // 塗りの値が飛ぶ所を詰めるのは 1 本目の不等式だけ（mesh::Field::cap_jumps）なので、≠ を先に置く
+        // 等式のある条件（曲線の白丸）・縦の座標を使う条件（3D の図形を平らにする道）は今までどおり
+        let planar = flat && whole[0].iter().all(|l| l.op != Op::Eq && !uses_vertical(&l.l, params, space) && !uses_vertical(&l.r, params, space));
+        let mut chains: Vec<Chain> = whole[0]
+            .iter()
+            .filter(|l| planar && l.op == Op::Ne)
+            .map(|l| {
+                let h = Expr::Bin(BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
+                Chain { exprs: vec![Expr::Num(0.0), Expr::Call(crate::functions::Func::Abs, vec![h])], rels: vec![Rel::Lt], pos: vec![0, 0] }
+            })
+            .collect();
+        chains.extend(c.iter().map(chain_of));
+        if chains.is_empty() {
+            chains.push(everything());
+        }
+        let plot = compile_chains(chains, params, space)?;
+        return Ok(if planar { with_scene(plot, &whole, params, space) } else { plot });
     }
     let (regions, surfaces): (Vec<&Vec<Lit>>, Vec<&Vec<Lit>>) = expanded.iter().partition(|c| c.iter().all(|l| l.op != Op::Eq));
     let mut plots = Vec::new();
@@ -1646,7 +1732,9 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
         let strict = regions.iter().all(|c| !c.is_empty() && c.iter().all(|l| l.op == Op::Lt));
         let g = fold(parts, crate::functions::Func::Min).unwrap_or(minus_one.clone());
         let chain = Chain { exprs: vec![g, Expr::Num(0.0)], rels: vec![if strict { Rel::Lt } else { Rel::Le }], pos: vec![0, 0] };
-        plots.push(compile_chains(vec![chain], params, space)?);
+        let plot = compile_chains(vec![chain], params, space)?;
+        // 線は、まとめた 1 本の不等式でなく所属の式から作る（かたまりの継ぎ目の偽の線・混ざった不等号。文書 11 の BD2）
+        plots.push(if flat && surfaces.is_empty() { with_scene(plot, &whole, params, space) } else { plot });
     }
     for c in surfaces {
         plots.push(compile_chains(c.iter().map(chain_of).collect(), params, space)?);
@@ -2546,6 +2634,20 @@ fn epicycle_samples(gamma: &Expr, params: &Params, m: usize) -> Result<Vec<C>, S
         return Err("周転円の曲線に、値の無い時刻（0 ≤ t < 2π の中）があります".into());
     }
     Ok(samples)
+}
+
+thread_local! {
+    /// 今の `plot` が 2D 表示か（[`set_flat_view`]。集合の書き方の 2D の領域を、像集合でなく所属の式で描く。文書 11 の BD2）
+    static FLAT_VIEW: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 今の `plot` が 2D 表示か（`lib.rs` の `plot` が、コンパイルの前に入れる）
+pub fn set_flat_view(flat: bool) {
+    FLAT_VIEW.with(|f| f.set(flat));
+}
+
+fn flat_view() -> bool {
+    FLAT_VIEW.with(|f| f.get())
 }
 
 thread_local! {
@@ -3630,7 +3732,7 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
     } else {
         None
     };
-    Ok(Plot::System { base, eqs, cuts, strict, faces, exact: [exact3, exact2], gpu, local })
+    Ok(Plot::System { base, eqs, cuts, strict, faces, exact: [exact3, exact2], gpu, local, scene: None })
 }
 
 /// 連立方程式・不等式の、GPU の描き方の式（[`GpuSystem`]）。どれかの式がコンパイルできなければ None（今までどおり、式に畳み込んだ形で描く）

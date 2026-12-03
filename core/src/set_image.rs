@@ -18,6 +18,17 @@ pub struct Image {
     arity: usize,
     inputs: usize,
     uses: Vec<String>,
+    /// 1 対 1 のアフィン写像の像（座標そのままの集合を含む）のときの、入力側の所属の式と写像の係数（文書 11 の BD2）。
+    /// 境界の線（実線・破線）と白丸・黒丸を入力側で作って写す。折り返す写像では境界の像が像の境界にならないので作らない
+    boundary: Option<Box<Boundary>>,
+}
+
+/// [`Image::boundary`]
+struct Boundary {
+    /// 入力側の所属の式（`dims` は入力の数 1 か 2）
+    scene: crate::boundary::SetScene,
+    /// 像の成分ごとの [x, y, z, 1] の係数
+    affine: Vec<[f64; 4]>,
 }
 
 struct Part {
@@ -159,6 +170,7 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         }
     };
     maps.iter().chain(&color).flat_map(Program::used_params).for_each(|n| record(n));
+    let boundary = boundary_of(&items, &clauses, names.len(), color_item.is_some(), &prepare, &coords, &consts);
     let mut parts = Vec::new();
     'clause: for clause in clauses {
         let mut chains = Vec::new();
@@ -258,7 +270,112 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         arity,
         inputs: names.len(),
         uses,
+        boundary,
     })))
+}
+
+/// 1 対 1 のアフィン写像の像なら、入力側の所属の式（[`Image::boundary`]）。等式を含む条件（曲線・点）は作らない
+fn boundary_of(
+    items: &[Expr],
+    clauses: &[Vec<crate::logic::Lit>],
+    inputs: usize,
+    colored: bool,
+    prepare: &dyn Fn(&Expr) -> Expr,
+    coords: &[String; 3],
+    consts: &Params,
+) -> Option<Box<Boundary>> {
+    if colored || !(1..=2).contains(&inputs) || items.len() != inputs || clauses.iter().flatten().any(|l| l.op == Op::Eq) {
+        return None;
+    }
+    let affine: Vec<[f64; 4]> = items.iter().map(|e| affine(&prepare(e), coords, consts)).collect::<Option<_>>()?;
+    let det = if inputs == 1 { affine[0][0] } else { affine[0][0] * affine[1][1] - affine[0][1] * affine[1][0] };
+    if !(det.abs() > 1e-12 && det.is_finite()) || affine.iter().any(|a| a[2] != 0.0) {
+        return None;
+    }
+    let prepared: Vec<Vec<crate::logic::Lit>> = clauses
+        .iter()
+        .map(|c| c.iter().map(|l| crate::logic::Lit { l: prepare(&l.l), op: l.op, r: prepare(&l.r) }).collect())
+        .collect();
+    let refs = coords.each_ref().map(String::as_str);
+    let scene = crate::boundary::SetScene::from_lits(&prepared, inputs, &|e: &Expr| Program::compile_with(e, &refs, consts)).ok()?;
+    Some(Box::new(Boundary { scene, affine }))
+}
+
+/// 入力側の境界の線・印を作って写す（[`Image::boundary`]）。戻り値は (実線, 破線, 白丸, 黒丸)（表示の座標）
+fn boundary_lines(bd: &Boundary, set: &ProgramSet, arity: usize, ctx: &Ctx) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<f32>) {
+    let a = &bd.affine;
+    let map = |pts: &[f32]| -> Vec<f32> { project(&evaluate_map(set, pts), arity, ctx) };
+    // 表示範囲の、入力側の範囲（アフィン写像の逆で角を戻した箱）
+    let (lo, hi) = (ctx.dom.lo, ctx.dom.hi);
+    let corners: Vec<[f64; 2]> = if arity == 1 {
+        vec![[(lo[0] - a[0][3]) / a[0][0], 0.0], [(hi[0] - a[0][3]) / a[0][0], 0.0]]
+    } else {
+        let det = a[0][0] * a[1][1] - a[0][1] * a[1][0];
+        [[lo[0], lo[1]], [hi[0], lo[1]], [lo[0], hi[1]], [hi[0], hi[1]]]
+            .iter()
+            .map(|q| {
+                let (u, v) = (q[0] - a[0][3], q[1] - a[1][3]);
+                [(a[1][1] * u - a[0][1] * v) / det, (a[0][0] * v - a[1][0] * u) / det]
+            })
+            .collect()
+    };
+    let mut dom = ctx.dom;
+    for c in 0..arity {
+        dom.lo[c] = corners.iter().map(|p| p[c]).fold(f64::INFINITY, f64::min);
+        dom.hi[c] = corners.iter().map(|p| p[c]).fold(f64::NEG_INFINITY, f64::max);
+    }
+    let mut scene = bd.scene.clone();
+    scene.set_view(&dom);
+    if arity == 2 {
+        let res = (ctx.implicit_resolution * 4).clamp(8, 1200);
+        let o = crate::boundary::outline_2d(&scene, dom, res);
+        return (map(&o.solid), map(&o.dashed), map(&o.holes), map(&o.marks));
+    }
+    // 数直線: 原子の符号・定義されるかが変わる所（4096 等分と二分法 64 回。いちばん短い小数に寄せる）で、中心と両隣の所属を見る
+    let n = 4096;
+    let (x0, x1) = (dom.lo[0], dom.hi[0]);
+    let xs: Vec<[f64; 3]> = (0..=n).map(|i| [x0 + (x1 - x0) * i as f64 / n as f64, 0.0, 0.0]).collect();
+    let class = |v: f64| if !v.is_finite() { 3u8 } else if v < 0.0 { 0 } else if v == 0.0 { 1 } else { 2 };
+    let mut points: Vec<f64> = Vec::new();
+    for k in 0..scene.atoms.len() {
+        let v = crate::boundary::atom_values_at(&scene, k, &xs);
+        for i in 0..n {
+            if class(v[i]) == 1 {
+                points.push(xs[i][0]);
+            }
+            if class(v[i]) == class(v[i + 1]) || class(v[i]) == 1 || class(v[i + 1]) == 1 {
+                continue;
+            }
+            let (mut l, mut r) = (xs[i][0], xs[i + 1][0]);
+            let left = class(v[i]);
+            for _ in 0..64 {
+                let m = 0.5 * (l + r);
+                if class(crate::boundary::atom_values_at(&scene, k, &[[m, 0.0, 0.0]])[0]) == left {
+                    l = m;
+                } else {
+                    r = m;
+                }
+            }
+            points.push(crate::boundary::shortest(l, r));
+        }
+    }
+    points.sort_by(f64::total_cmp);
+    points.dedup_by(|p, q| (*p - *q).abs() <= 1e-9 * scene.size);
+    let delta = 1e-4 * scene.size;
+    let (mut holes, mut marks) = (Vec::new(), Vec::new());
+    for x in points {
+        let p = [x, 0.0, 0.0];
+        let pt = scene.point_type_at(p, &scene.atoms_zero_at(p), &[], &[], delta);
+        // まわりの 16 方向は、偶数番目が +δ、奇数番目が −δ
+        let (right, left) = (pt.ring[0], pt.ring[1]);
+        let at = [x as f32, 0.0, 0.0];
+        if !pt.center && (left || right) {
+            holes.extend_from_slice(&at);
+        } else if pt.center && !left && !right {
+            marks.extend_from_slice(&at);
+        }
+    }
+    (Vec::new(), Vec::new(), map(&holes), map(&marks))
 }
 
 /// sin(π x)（x ∈ ℤ を書き直した式の左辺）の x が座標なら、その番号
@@ -610,6 +727,11 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         uses_vertical = slice;
     }
     let lines = if ctx.flat { crate::flat_finish(lines, true, false, 0.0) } else { lines };
+    // 境界の線・白丸・黒丸（文書 11 の BD2。1 対 1 のアフィン写像の像だけ）
+    let (solid, dashed, holes, marks) = match &image.boundary {
+        Some(bd) if image.arity == image.inputs => boundary_lines(bd, &set, image.arity, ctx),
+        _ => Default::default(),
+    };
     // 点の色の値: 0 を中心にした発散型の色（青 −q 〜 白 0 〜 赤 q。q は |値| の 95 % の点が入る値）
     let value_range = color_set.as_ref().map(|_| {
         let q = crate::curvature::color_range(&color_values);
@@ -626,6 +748,9 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         diverging: value_range.is_some(),
         value_range,
         uses_vertical,
+        outline: if surface { (solid, dashed) } else { Default::default() },
+        holes,
+        marks: (marks.clone(), marks),
         ..Default::default()
     })
 }

@@ -9191,6 +9191,130 @@ pub fn jump_curve_2d(prog: &Program, dom: Domain, n: usize) -> (Vec<f32>, Vec<f3
     (poles, steps)
 }
 
+/// 2D 表示の定義域の縁: G の値が有限の所と、そうでない所（NaN・無限大・虚数）の境の線（文書 11 の BD2。`y ≤ √x` の x = 0）。
+/// 「有限か」の 0・1 でマーチング・スクエア法、辺の上の境は二分法 20 回。線分ごとに 2 点と NaN。
+/// 表示範囲の全部で G が定義されていると区間演算で分かる式は、空を返す。格子は [`jump_curve_2d`] と同じく少しずらす
+/// （1/x の x = 0 のような、定義されない 1 本の線の上に格子点を乗せない）
+pub fn domain_edge_2d(prog: &Program, dom: Domain, n: usize) -> Vec<f32> {
+    indicator_edge_2d(prog, dom, n, false)
+}
+
+/// 2D 表示の、G がちょうど 0 の所（面積のある零点の集まり。`mod(⌊3x⌋, 3) − 1` の帯 1/3 ≤ x < 2/3）の縁（文書 11 の BD2）。
+/// 0 になる格子点が無ければ空。[`domain_edge_2d`] と同じ作り方
+pub fn zero_region_edge_2d(prog: &Program, dom: Domain, n: usize) -> Vec<f32> {
+    indicator_edge_2d(prog, dom, n, true)
+}
+
+/// [`domain_edge_2d`]（`zero` が偽: 値が有限か）と [`zero_region_edge_2d`]（真: 値がちょうど 0 か）の本体
+fn indicator_edge_2d(prog: &Program, dom: Domain, n: usize, zero: bool) -> Vec<f32> {
+    use crate::interval::{Dec, Interval};
+    let n = n.max(2);
+    let nv = prog.vars().len();
+    if !zero && (nv == 2 || nv == 3) {
+        let mut boxes = vec![Interval::new(dom.lo[0], dom.hi[0]), Interval::new(dom.lo[1], dom.hi[1])];
+        if nv == 3 {
+            boxes.push(Interval::new(0.0, 0.0));
+        }
+        if prog.eval_interval_dec(&boxes).dec >= Dec::Def {
+            return Vec::new();
+        }
+    }
+    let m = n + 1;
+    let step = [0, 1].map(|a| (dom.hi[a] - dom.lo[a]) / n as f64);
+    let (dx, dy) = (0.0123 * step[0], 0.0171 * step[1]);
+    let mut xs = Vec::with_capacity(m * m);
+    let mut ys = Vec::with_capacity(m * m);
+    for j in 0..m {
+        for i in 0..m {
+            xs.push(dom.at(0, i as f64, n) + dx);
+            ys.push(dom.at(1, j as f64, n) + dy);
+        }
+    }
+    let mut buf = Vec::new();
+    let mut eval = |x: &[f64], y: &[f64]| -> Vec<bool> {
+        buf.resize(x.len(), C::new(0.0, 0.0));
+        match nv {
+            0 => prog.eval_batch(&[], &mut buf),
+            1 => prog.eval_batch(&[x], &mut buf),
+            2 => prog.eval_batch(&[x, y], &mut buf),
+            _ => {
+                let z = vec![0.0; x.len()];
+                prog.eval_batch(&[x, y, &z], &mut buf)
+            }
+        }
+        buf.iter().map(|v| if zero { as_real(*v) == 0.0 } else { as_real(*v).is_finite() }).collect()
+    };
+    let ok = eval(&xs, &ys);
+    if ok.iter().all(|&b| b) || ok.iter().all(|&b| !b) {
+        return Vec::new();
+    }
+    // 有限かが変わる辺: (小さい番号, 大きい番号) → 境の位置（小さい番号の格子点から測った割合）
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    for k in 0..m * m {
+        let (i, j) = (k % m, k / m);
+        if i + 1 < m && ok[k] != ok[k + 1] {
+            edges.push((k, k + 1));
+        }
+        if j + 1 < m && ok[k] != ok[k + m] {
+            edges.push((k, k + m));
+        }
+    }
+    let (mut lo, mut hi) = (vec![0.0f64; edges.len()], vec![1.0f64; edges.len()]);
+    for _ in 0..20 {
+        let ts: Vec<f64> = lo.iter().zip(&hi).map(|(a, b)| 0.5 * (a + b)).collect();
+        let px: Vec<f64> = edges.iter().zip(&ts).map(|(&(a, b), t)| xs[a] + (xs[b] - xs[a]) * t).collect();
+        let py: Vec<f64> = edges.iter().zip(&ts).map(|(&(a, b), t)| ys[a] + (ys[b] - ys[a]) * t).collect();
+        let v = eval(&px, &py);
+        for (e, &(a, _)) in edges.iter().enumerate() {
+            if v[e] == ok[a] {
+                lo[e] = ts[e];
+            } else {
+                hi[e] = ts[e];
+            }
+        }
+    }
+    let at: crate::adaptive::HashMap<(usize, usize), [f64; 2]> = edges
+        .iter()
+        .enumerate()
+        .map(|(e, &(a, b))| {
+            let t = 0.5 * (lo[e] + hi[e]);
+            ((a, b), [xs[a] + (xs[b] - xs[a]) * t, ys[a] + (ys[b] - ys[a]) * t])
+        })
+        .collect();
+    let mut out = Vec::new();
+    for j in 0..n {
+        for i in 0..n {
+            let ks = [j * m + i, j * m + i + 1, (j + 1) * m + i + 1, (j + 1) * m + i];
+            let mut cross: Vec<[f64; 2]> = Vec::with_capacity(4);
+            for e in 0..4 {
+                let (a, b) = (ks[e], ks[(e + 1) % 4]);
+                if ok[a] != ok[b] {
+                    if let Some(p) = at.get(&(a.min(b), a.max(b))) {
+                        cross.push(*p);
+                    }
+                }
+            }
+            let pairs: &[(usize, usize)] = match cross.len() {
+                2 => &[(0, 1)],
+                // 鞍点: 有限な角どうしをつながないほう（角 0 が有限なら、角 0 を切り離す組）
+                4 => {
+                    if ok[ks[0]] {
+                        &[(0, 3), (1, 2)]
+                    } else {
+                        &[(0, 1), (2, 3)]
+                    }
+                }
+                _ => &[],
+            };
+            for &(a, b) in pairs {
+                let (p, q) = (cross[a], cross[b]);
+                out.extend_from_slice(&[p[0] as f32, p[1] as f32, 0.0, q[0] as f32, q[1] as f32, 0.0, f32::NAN, f32::NAN, f32::NAN]);
+            }
+        }
+    }
+    out
+}
+
 fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let n = n.max(2);
     let scale = ((dom.hi[0] - dom.lo[0]) + (dom.hi[1] - dom.lo[1])) as f32;

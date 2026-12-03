@@ -734,6 +734,11 @@ export interface MeshData {
   geodesicVars?: string[]
   /** 同じく、厳密な不等式（`<`・`>`）の境目の線（点線で描く） */
   outlineDashed?: Float32Array
+  /**
+   * 集合の境界の数（文書 11 の BD2。2D の領域だけ）: [開閉 (0 開かつ閉 / 1 開 / 2 閉 / 3 どちらでもない), 境界の長さ, そのうち集合に入る分,
+   * 薄い部分の長さ, 切れ目の長さ, 白丸の数, 黒丸の数, 表示範囲の端で切れたか 0/1]。文にするのは PT0
+   */
+  setInfo?: number[]
   /** 座標系で移した先 T(q)（頂点ごとに 3 つ。座標系を使う式だけ。無ければ省略）。描画側が移行のスライダーで positions と混ぜる */
   target?: Float32Array
   /** outline・outlineDashed を座標系で移した先 */

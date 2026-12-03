@@ -160,6 +160,8 @@ pub struct MeshResult {
     source_dashed: Vec<f64>,
     /// 極限の行の数値結果と、近づく点での定義値を示す点の座標
     limit: Option<LimitMesh>,
+    /// 集合の境界の数（文書 11 の BD2。2D の領域の線を所属の式で作ったとき。[開閉, 境界の長さ, V に入る分, 薄い部分, 切れ目, 白丸, 黒丸, 端で切れたか]）。無ければ空
+    set_info: Vec<f64>,
 }
 
 struct LimitMesh {
@@ -205,6 +207,7 @@ impl MeshResult {
             flat,
             flat_slice: false,
             uses_vertical: last_uses_vertical(),
+            set_info: Vec::new(),
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -423,6 +426,11 @@ impl MeshResult {
     /// 塗った丸の印の移した先
     pub fn take_marks_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.marks_target)
+    }
+    /// 集合の境界の数（文書 11 の BD2）: [開閉 (0 開かつ閉 / 1 開 / 2 閉 / 3 どちらでもない), 境界の長さ, そのうち V に入る分,
+    /// 薄い部分の長さ, 切れ目の長さ, 白丸の数, 黒丸の数, 表示範囲の端で切れたか 0/1]。2D の領域でなければ空
+    pub fn set_info(&self) -> Vec<f64> {
+        self.set_info.clone()
     }
     pub fn take_holes_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.holes_target)
@@ -756,6 +764,7 @@ pub fn coord_grid(
         source_holes: Vec::new(),
         source_dashed: Vec::new(),
         limit: None,
+        set_info: Vec::new(),
     })
 }
 
@@ -1155,6 +1164,7 @@ pub fn plot(
     let flow = FLOW_STYLE.with(|s| s.borrow_mut().take());
     let ftle_opt = FTLE_STYLE.with(|s| s.replace(FtleStyle::default()));
     let _ = equation::take_flat_gpu();
+    equation::set_flat_view(flat);
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
     // 2D の切り口の位置でずらした式の、ずらす前の式（画素ごとの描き方の式を作る。文書 10 の SL1）
     let flat_gpu = equation::take_flat_gpu();
@@ -1638,6 +1648,7 @@ pub fn plot(
         source_holes,
         source_dashed,
         limit,
+        set_info: built.set_info,
     })
 }
 
@@ -3400,6 +3411,8 @@ struct Built {
     gpu2d: Option<gpu2d::Scene2d>,
     /// 2D の切り口で、形が縦の座標（切り口の位置）による（[`MeshResult`] の `uses_vertical`。文書 10 の SL1）
     uses_vertical: bool,
+    /// 集合の境界の数（文書 11 の BD2。`boundary::Outline2d::info`）。無ければ空
+    set_info: Vec<f64>,
 }
 
 impl Built {
@@ -4467,39 +4480,30 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.inner = flat_finish(inner.inner, inner.curve, ctx.flat_slice, ctx.flat_pos());
         }
         // 縦の座標 = 0 の 2 次元の問題として描く（切り口、または縦の座標を使わない式）
-        P::System { eqs, cuts, strict, gpu, exact, .. } => match eqs.len() {
+        P::System { eqs, cuts, strict, gpu, exact, scene, .. } => match eqs.len() {
             0 => {
                 b.kind = "不等式の領域（2D）".into();
                 b.inner = mesh::Field::region_strict(cuts, strict).cap(dom, 2, 0.0, true, res2 / 2);
                 b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
-                // 境目の線: 不等式ごとに G_i = 0 の線を、ほかの不等式で切る。厳密な不等式（< ・ >）の分は点線。
-                // 厳密な不等式 G < 0 は G ≤ −ε で切る（x > 0.3, x ≤ 0.3 の x = 0.3 の線を残さない。#139）
-                let margins: Vec<f64> = cuts.iter().zip(strict).map(|(g, &s)| if s { strict_margin(g, dom) } else { 0.0 }).collect();
-                for (i, g) in cuts.iter().enumerate() {
-                    // G_i が 0 を通らずに符号を変える線（極・値が飛ぶ所。(x² + y² − 1)/(x² + y² − 4) > 0 の円 x² + y² = 4）も境目。
-                    // 極の上は G_i が定義されないので、不等式の向きによらず点線（領域に入らない）。値が飛ぶだけの段差は、不等式の向きのまま
-                    let (poles, steps) = mesh::jump_curve_2d(g, dom, res2);
-                    for (mut line, dashed) in [(mesh::implicit_curve_2d(g, dom, res2).positions, strict[i]), (steps, strict[i]), (poles, true)] {
-                        if line.is_empty() {
-                            continue;
-                        }
-                        for (j, other) in cuts.iter().enumerate() {
-                            if j != i {
-                                let eps = margins[j];
-                                let mut value = system::values_of(other);
-                                system::clip_segments(&mut line, &mut |p: &[[f64; 3]]| value(p).into_iter().map(|v| v + eps).collect(), 12);
-                            }
-                        }
-                        // 厳密な不等式の境目は、すぐ近くに領域があるときだけ（x² + y² < 0 の原点・y > x², y < x² の放物線は、空集合の境目）
-                        if dashed {
-                            keep_region_edges(&mut line, cuts, strict, dom);
-                        }
-                        let out = if dashed { &mut b.outline.1 } else { &mut b.outline.0 };
-                        if !out.is_empty() && out.last().is_some_and(|v| v.is_finite()) {
-                            out.extend_from_slice(&[f32::NAN; 3]);
-                        }
-                        out.extend(line);
-                    }
+                // 境目の線は、所属の式の点の型で決める（文書 11 の BD2）: 集合に入る境界は実線、入らない境界は破線、
+                // 境界でない零点（y² ≥ 0 の y = 0）・かたまりの継ぎ目は引かない。抜けた点は白丸、破線の側で集合に入る点は黒丸。
+                // 所属の式が無い行（ふつうの不等式の行）は、不等式の「かつ」として作る
+                let from_cuts = scene.is_none();
+                let mut set = match scene {
+                    Some(s) => (**s).clone(),
+                    None => boundary::SetScene::from_cuts(cuts, strict),
+                };
+                set.dims = 2;
+                set.set_view(&dom);
+                let o = boundary::outline_2d(&set, dom, res2);
+                b.outline = (o.solid, o.dashed);
+                b.holes = o.holes;
+                b.marks = (o.marks.clone(), o.marks);
+                b.set_info = o.info.to_vec();
+                // GPU が引く実線は、全部が「含む縁」の ≤ の不等式だけ（所属の式から作った行は、不等式とまとめた式の番号が合わないのでメッシュの線）
+                let lines = if from_cuts { o.gpu_lines } else { 0 };
+                if let Some(g) = &mut b.gpu2d {
+                    gpu2d::set_lines(g, lines);
                 }
             }
             1 => {
@@ -4689,32 +4693,6 @@ fn strict_margin(g: &eval::Program, dom: mesh::Domain) -> f64 {
     let pts: Vec<[f64; 3]> = (0..n * n).map(|k| [at(0, k % n), at(1, k / n), 0.0]).collect();
     let max = system::values_of(g)(&pts).into_iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
     (1e-6 * max).max(1e-300)
-}
-
-/// 厳密な不等式の境目の線から、まわり（表示範囲の対角線の 10⁻⁴ 倍の 8 方向）に領域の点が無い頂点を除く。
-/// 領域は全部の不等式 G_j < 0（厳密）・G_j ≤ 0。まわりの点は境目から離れているので、余裕 ε は使わない
-fn keep_region_edges(line: &mut [f32], cuts: &[eval::Program], strict: &[bool], dom: mesh::Domain) {
-    let size = ((dom.hi[0] - dom.lo[0]).powi(2) + (dom.hi[1] - dom.lo[1]).powi(2)).sqrt();
-    let r = 1e-4 * size;
-    let verts: Vec<usize> = (0..line.len() / 3).filter(|&k| line[3 * k].is_finite() && line[3 * k + 1].is_finite()).collect();
-    let mut pts = Vec::with_capacity(verts.len() * 8);
-    for &k in &verts {
-        for d in 0..8 {
-            let a = std::f64::consts::TAU * d as f64 / 8.0;
-            pts.push([line[3 * k] as f64 + r * a.cos(), line[3 * k + 1] as f64 + r * a.sin(), 0.0]);
-        }
-    }
-    let mut inside = vec![true; pts.len()];
-    for (g, &s) in cuts.iter().zip(strict) {
-        for (ok, v) in inside.iter_mut().zip(system::values_of(g)(&pts)) {
-            *ok &= if s { v < 0.0 } else { v <= 0.0 };
-        }
-    }
-    for (n, &k) in verts.iter().enumerate() {
-        if !inside[8 * n..8 * n + 8].iter().any(|&b| b) {
-            line[3 * k..3 * k + 3].fill(f32::NAN);
-        }
-    }
 }
 
 /// 3D の陰関数を光線で描くためのもの（[`Gpu3d`]）と、使えないときの理由（2D 表示では、画素ごとの描き方を使えない理由）。
@@ -5142,6 +5120,7 @@ impl Shape {
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,
+            set_info: Vec::new(),
         }
     }
 }
@@ -5264,6 +5243,7 @@ impl CapSource {
             source_holes: Vec::new(),
             source_dashed: Vec::new(),
             limit: None,
+            set_info: Vec::new(),
         })
     }
 }

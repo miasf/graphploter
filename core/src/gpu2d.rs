@@ -37,6 +37,17 @@ fn strict_mask(strict: &[bool]) -> u32 {
     strict.iter().enumerate().filter(|(_, s)| **s).fold(0u32, |m, (k, _)| m | (1 << k))
 }
 
+/// 境目を実線で引く不等式のビットを入れ替える（文書 11 の BD2: 所属の式の点の型で、全部が「含む縁」の `≤` の不等式だけ）。
+/// 塗りの GLSL は変えない（`#define G_LINES` の行だけ）
+pub fn set_lines(s: &mut Scene2d, lines: u32) {
+    if s.eq != 0 || s.lines == lines {
+        return;
+    }
+    let old = format!("#define G_LINES {}\n", s.lines);
+    s.glsl = s.glsl.replacen(&old, &format!("#define G_LINES {lines}\n"), 1);
+    s.lines = lines;
+}
+
 /// 等式の上限（0 か 1）と不等式の上限。多いと、画素ごとの計算が重い
 pub const MAX_CUTS: usize = 8;
 

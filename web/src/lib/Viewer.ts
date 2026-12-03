@@ -3517,7 +3517,7 @@ export class Viewer {
     }
   }
 
-  /** 画素ごとの描き方の見た目。メッシュの線・面（と実線の境目）は隠し、点線の境目だけ残す */
+  /** 画素ごとの描き方の見た目。メッシュの線・面（と GPU が引く実線の境目）は隠し、ほかの境目の線は残す */
   private styleGpu2d(id: number, style: PlotStyle) {
     const p = this.plots.get(id)
     const layer = this.gpu2d.get(id)
@@ -3528,7 +3528,7 @@ export class Viewer {
       p.line.visible = visible && !g
     } else {
       p.group.children[0].visible = !g
-      for (const l of p.outlines) l.visible = !g || l.userData.dashed === true
+      for (const l of p.outlines) l.visible = !g || l.userData.gpuDrawn !== true
     }
     if (!layer) return
     layer.mesh.visible = visible
@@ -4085,6 +4085,8 @@ export class Viewer {
       line.frustumCulled = false // 表示範囲の中の線（視錐台の判定のための外接球を求めない）
       if (dashed) line.computeLineDistances()
       line.userData.dashed = dashed
+      // GPU の画素ごとの描き方が同じ線を引くか（文書 11 の BD2: 実線を引く不等式のビットがあるときだけ。無ければメッシュの線を残す）
+      line.userData.gpuDrawn = !dashed && (mesh.gpu2d?.lines ?? 0) !== 0
       line.userData.vectorShaft = mesh.vectorArrows === true
       // ベクトル場の流線: 点ごとの大きさで色を付ける（色は setStyle で塗る）
       const vr = mesh.valueRange

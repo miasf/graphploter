@@ -127,30 +127,29 @@ rows! {
     closed_disk_is_solid => row("x^2+y^2<=1", "", 2.0 * PI, 0.0);
     annulus_inequalities => row("1<x^2+y^2<=4", "", 4.0 * PI, 2.0 * PI);
     thin_circle_is_solid => row("(x^2+y^2-1)^2<=0", "", 2.0 * PI, 0.0);
-    #[ignore = "BD2"] open_union_is_dashed => row("x^2+y^2<1∨x^2+y^2>1", "", 0.0, 2.0 * PI);
+    open_union_is_dashed => row("x^2+y^2<1∨x^2+y^2>1", "", 0.0, 2.0 * PI);
     hyperbola_and_pole => row("y<=1/x", "", hyperbola_arc(), 6.0);
 
     // 集合の書き方・名前の集合は、今は像集合の道で線が無い
-    #[ignore = "BD2"] open_disk_set_builder => row("⦃(x,y)∣x^2+y^2<1⦄", "", 0.0, 2.0 * PI);
-    #[ignore = "BD2"] closed_disk_set_builder => row("⦃(x,y)∣x^2+y^2<=1⦄", "", 2.0 * PI, 0.0);
-    #[ignore = "BD2"] annulus_set_builder => row("⦃(x,y)∣1<x^2+y^2<=4⦄", "", 4.0 * PI, 2.0 * PI);
-    #[ignore = "BD2"] annulus_difference => row("A∖B", RING_DEFS, 4.0 * PI, 2.0 * PI);
+    open_disk_set_builder => row("⦃(x,y)∣x^2+y^2<1⦄", "", 0.0, 2.0 * PI);
+    closed_disk_set_builder => row("⦃(x,y)∣x^2+y^2<=1⦄", "", 2.0 * PI, 0.0);
+    annulus_set_builder => row("⦃(x,y)∣1<x^2+y^2<=4⦄", "", 4.0 * PI, 2.0 * PI);
+    annulus_difference => row("A∖B", RING_DEFS, 4.0 * PI, 2.0 * PI);
     annulus_membership => row("(x,y)∈A∖B", RING_DEFS, 4.0 * PI, 2.0 * PI);
     // 角を除いた正方形・原点を除いた円板
-    #[ignore = "BD2"] square_minus_corner_set => Row2d { holes: vec![[0.0, 0.0]], ..row("⦃(x,y)∣0<=x<=1,0<=y<=1⦄∖⦃(0,0)⦄", "", 4.0, 0.0) };
-    #[ignore = "BD2"] square_minus_corner_neq => Row2d { holes: vec![[0.0, 0.0]], ..row("0<=x<=1,0<=y<=1,x^2+y^2≠0", "", 4.0, 0.0) };
-    #[ignore = "BD2"] punctured_disk_boundary => Row2d { holes: vec![[0.0, 0.0]], ..row("0<x^2+y^2<=1", "", 2.0 * PI, 0.0) };
+    square_minus_corner_set => Row2d { holes: vec![[0.0, 0.0]], ..row("⦃(x,y)∣0<=x<=1,0<=y<=1⦄∖⦃(0,0)⦄", "", 4.0, 0.0) };
+    square_minus_corner_neq => Row2d { holes: vec![[0.0, 0.0]], ..row("0<=x<=1,0<=y<=1,x^2+y^2≠0", "", 4.0, 0.0) };
+    punctured_disk_boundary => Row2d { holes: vec![[0.0, 0.0]], ..row("0<x^2+y^2<=1", "", 2.0 * PI, 0.0) };
     // 境界でない零点・混ざった不等号・かたまりの継ぎ目
-    #[ignore = "BD2"] square_everywhere_has_no_boundary => row("y^2>=0", "", 0.0, 0.0);
-    #[ignore = "BD2"] half_open_disk => Row2d { no_line_on_x0: true, ..row("(x^2+y^2<=1∧x>=0)∨(x^2+y^2<1∧x<0)", "", PI, PI) };
-    #[ignore = "BD2"] union_of_closed_and_open_disks => Row2d { marks: vec![[0.5, 3f64.sqrt() / 2.0], [0.5, -(3f64.sqrt()) / 2.0]], ..row("x^2+y^2<1∨(x-1)^2+y^2<=1", "", 4.0 * PI / 3.0, 4.0 * PI / 3.0) };
-    #[ignore = "BD2"] neq_cut_line => row("x≠0", "", 0.0, 6.0);
-    #[ignore = "BD2"] sqrt_domain_edge => row("y<=sqrt(x)", "", sqrt_arc() + 3.0, 0.0);
+    square_everywhere_has_no_boundary => row("y^2>=0", "", 0.0, 0.0);
+    half_open_disk => Row2d { no_line_on_x0: true, ..row("(x^2+y^2<=1∧x>=0)∨(x^2+y^2<1∧x<0)", "", PI, PI) };
+    union_of_closed_and_open_disks => Row2d { marks: vec![[0.5, 3f64.sqrt() / 2.0], [0.5, -(3f64.sqrt()) / 2.0]], ..row("x^2+y^2<1∨(x-1)^2+y^2<=1", "", 4.0 * PI / 3.0, 4.0 * PI / 3.0) };
+    neq_cut_line => row("x≠0", "", 0.0, 6.0);
+    sqrt_domain_edge => row("y<=sqrt(x)", "", sqrt_arc() + 3.0, 0.0);
 }
 
 /// `0<=x<=1,mod(floor(3x),3)≠1`: `≠` を捨てず、帯 [0,1/3) と [2/3,1] だけを塗る（面積 6 × 2/3 = 4）
 #[test]
-#[ignore = "BD2"]
 fn stripes_with_neq_fill_two_thirds() {
     let m = draw("0<=x<=1,mod(floor(3x),3)≠1", "", true);
     let a = area(&m);

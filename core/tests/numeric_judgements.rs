@@ -293,9 +293,15 @@ fn empty_strict_regions() {
     // 対照: ≤ どうしは直線 x = 0.3、x² + y² ≤ 0 は原点の点、x² + y² > 0 は原点を除いた平面（原点に点線の印）
     let (_, solid, _) = region("x>=0.3,x<=0.3", true);
     assert!(solid > 0, "x ≥ 0.3, x ≤ 0.3 の直線");
-    assert!(region("x^(2)+y^(2)<=0", true).1 > 0, "原点");
-    let (fill, _, dashed) = region("x^(2)+y^(2)>0", true);
-    assert!(fill > 0 && dashed > 0, "原点を除いた平面: {fill} {dashed}");
+    // 原点だけの集合は、黒丸の印（文書 11 の BD2 から。前は長さ 0 の実線）
+    let mut m = graph_core::plot("x^(2)+y^(2)<=0", &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 60, 40, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0).ok().unwrap();
+    let marks = m.take_marks();
+    assert!(marks.len() == 3 && marks.iter().all(|v| v.abs() < 1e-6), "原点: {marks:?}");
+    // 原点を除いた平面は、原点に白丸（文書 11 の BD2 から。前は長さ 0 の点線）
+    let (fill, _, _) = region("x^(2)+y^(2)>0", true);
+    let mut m = graph_core::plot("x^(2)+y^(2)>0", &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 60, 40, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0).ok().unwrap();
+    let holes = m.take_holes();
+    assert!(fill > 0 && holes.len() == 3 && holes.iter().all(|v| v.abs() < 1e-6), "原点を除いた平面: {fill} {holes:?}");
     let (fill, _, dashed) = region("x>0", true);
     assert!(fill > 0 && dashed > 0, "x > 0 の半平面と点線の境目");
     assert!(region("0<z<=0.3", true).0 > 0, "0 < z ≤ 0.3 の投影");
