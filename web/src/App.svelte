@@ -24,7 +24,7 @@
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { buildPlotRequest, requestCap, requestCoordGrid, requestPoiOnly, restartWorkers, sendPlotRequest } from './lib/plotClient'
-  import { PICK_KEY_2D, PICK_KEY_3D, loadPickSetting, pickNum, poiLabel } from './lib/poiText'
+  import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, loadPickSetting, pickNum, poiLabel } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
   import type {
@@ -339,6 +339,8 @@
   let pickedId: number | null = null
   /** 押した順の番号（古い計算の結果を捨てる） */
   let pickSeq = 0
+  /** 選んだ行の注目する点を、画面の中で上限（100 個。D13）で切った（札に「多すぎるので途中まで」） */
+  let poiCut = false
 
   function clearPick() {
     if (flat && pickedId !== null) viewer?.setPoi(pickedId, undefined)
@@ -346,6 +348,7 @@
     pickSeq++
     poiSeq++
     snapTo = null
+    poiCut = false
     viewer?.showPick(null)
   }
 
@@ -401,7 +404,7 @@
       if (res.ok) poiLastMs = res.ms
       const again = poiAgain
       poiAgain = false
-      if (!again && res.ok && seq === poiSeq && pickedId === item.id && flat && items.includes(item)) applyPoi(item, res.poi)
+      if (!again && res.ok && seq === poiSeq && pickedId === item.id && flat && items.includes(item)) applyPoi(item, res.poi, res.info)
       if (again) {
         const it = items.find((x) => x.id === pickedId)
         if (it) requestPoi(it)
@@ -410,8 +413,9 @@
   }
 
   /** 届いた注目する点を出す。曲線を押して選んだ行なら、押した所の近くの点へ札を寄せる */
-  function applyPoi(item: PlotItem, poi: Float64Array) {
+  function applyPoi(item: PlotItem, poi: Float64Array, info: Float64Array) {
     if (!viewer) return
+    poiCut = info[0] === 1
     viewer.selectRow(item.id)
     viewer.setPoi(item.id, poi)
     const s = snapTo
@@ -430,6 +434,7 @@
     pickSeq++
     poiSeq++
     snapTo = null
+    poiCut = false
     requestPoi(item)
     return true
   }
@@ -444,21 +449,24 @@
    * 札の文（poiText.ts）。2D の座標の桁の幅は画面 V の幅。縦の座標を使う行は (x, y, 0)（D5）、
    * z = f(x, y) の 2D の塗り分けは、次の行に z の値（D23）
    */
-  function pointLabel(item: PlotItem, pt: [number, number, number], kinds: number[] | undefined, zValue?: number): string {
+  function pointLabel(item: PlotItem, pt: [number, number, number], kinds: number[] | undefined, zValue?: number, filled = true): string {
     const names = axisNames
     const v = flat ? viewRect : null
     const spans = [v ? v.x1 - v.x0 : domain.xmax - domain.xmin, v ? v.y1 - v.y0 : domain.ymax - domain.ymin, domain.zmax - domain.zmin]
     const nums = (flat ? [0, 1] : [0, 1, 2]).map((k) => pickNum(pt[k], spans[k]))
     if (flat && usesVertical.has(item.id) && !heatRows.has(item.id)) nums.push('0')
     const notes = zValue !== undefined && Number.isFinite(zValue) ? [`${prettyName(names[2])} = ${pickNum(zValue, spans[2])}`] : []
-    return poiLabel(kinds ?? [], true, `(${nums.join(', ')})`, notes, { h: prettyName(names[0]), v: prettyName(names[flat ? 1 : 2]) })
+    // 2D で選んだ行の注目する点を上限で切ったとき（D13）
+    if (flat && kinds !== undefined && poiCut && pickedId === item.id) notes.push(POI_CUT_NOTE)
+    const r = item.autoCoord ? 'r' : undefined
+    return poiLabel(kinds ?? [], filled, `(${nums.join(', ')})`, notes, { h: prettyName(names[0]), v: prettyName(names[flat ? 1 : 2]), r })
   }
 
   /** マウスで注目する点に乗ったときの薄い札（D17） */
   function hoverLabel(r: PickResult): string | null {
     const item = items.find((it) => it.id === r.id)
     if (!item || !pickOn()) return null
-    return pointLabel(item, r.point, r.kinds ?? (r.poi === undefined ? [] : [r.poi]), flat && heatRows.has(item.id) ? r.point[2] : undefined)
+    return pointLabel(item, r.point, r.kinds ?? (r.poi === undefined ? [] : [r.poi]), flat && heatRows.has(item.id) ? r.point[2] : undefined, r.filled ?? true)
   }
 
   /**
@@ -487,7 +495,7 @@
     const heat = flat && heatRows.has(item.id)
     let zValue = heat && r.poi !== undefined ? pt[2] : undefined
     const kinds = r.poi === undefined ? undefined : (r.kinds ?? [r.poi])
-    const show = () => viewer?.showPick(pt, pointLabel(item, pt, kinds, zValue), item.color, item.id, r.poi === undefined ? null : (r.index ?? null))
+    const show = () => viewer?.showPick(pt, pointLabel(item, pt, kinds, zValue, r.filled ?? true), item.color, item.id, r.poi === undefined ? null : (r.index ?? null))
     show()
     if (r.poi !== undefined) return
     // 陽関数の行なら、縦の座標を式から計算し直す（2D の z = f(x, y) の塗り分けは、押した所の z の値を札の次の行に）

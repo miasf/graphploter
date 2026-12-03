@@ -1,18 +1,18 @@
 //! 注目する点の物差し（文書 15 の PI0）。「この式を選ぶと、この点がこの種類で出る」という答えの表。
 //! 今通る行は普通のテスト。通らない行は `#[ignore = "PI3"]` のように、通すステップの名前を付ける。
 //! 通らない行の一覧: `cargo test --release --test points_of_interest -- --ignored`
-//! 時間の行（名前が `time_`）も `#[ignore]` で、同じ引数で流す。
+//! 時間の行（名前が `time_`）は、通すステップが済んだら普通のテスト（PI3 の 4 行）。まだのものは `#[ignore]` で、同じ引数で流す。
 //!
 //! 表の 1 行 = 選んだ行の式・相手の行の式・画面 V・正解の点（x, y, z・種類・● か ○・相手）・許し。
 //! 計算する範囲 R は V を中心から 1.5 倍にしたもの。結果の点は V の中のものだけを比べる（文書 15 の D8）。
 //! 点の比べ: 正解の点ごとに、許し以内の結果の点が 1 つあり、正解に書いた種類を全部含み、塗りが同じ。
 //! 行に個数（`exactly`・`kind_count`）があれば、結果の点の数も比べる（余計な点が無い）。`none_of` の種類は 1 つも出ない。
 
-use graph_core::{definitions, last_poi, last_uses_vertical, plot, poi_spec};
+use graph_core::{coord_system, definitions, last_poi, last_poi_info, last_uses_vertical, plot, poi_spec};
 use std::time::Instant;
 
-/// 1 点の長さ。今は [x, y, z, 種類]。PI3 で [x, y, z, 種類, 塗り(1 = ●, 0 = ○), 相手の行の id（無ければ -1)] の 6 に変える
-const STRIDE: usize = 4;
+/// 1 点の長さ: [x, y, z, 種類, 塗り(1 = ●, 0 = ○), 相手の行の id（無ければ -1)]（PI3 で 4 から 6 に）
+const STRIDE: usize = 6;
 
 // 種類の番号（文書 15 の 2.6。0〜5 は今のまま）
 const MAX: u8 = 0;
@@ -81,7 +81,8 @@ struct Row {
     slice: Option<(usize, f64)>,
     /// 媒介変数 t の範囲（`plot` の `ranges`。媒介変数の行だけ使う）
     t: [f64; 2],
-    /// 座標系の行（2D の極座標。r・theta の範囲と座標系の渡し方は PI3 で決める。今は頼めない）
+    /// 座標系の行（2D の極座標）。画面と同じく、座標系 `(x cos(y), x sin(y), z)`・名前 `r,theta,z` を渡し、
+    /// 範囲は座標の値の範囲（r は R の角までの距離の ±、θ は `t` の範囲。既定の 0〜5 なら 0〜2π）
     polar: bool,
 }
 
@@ -148,20 +149,31 @@ struct Found {
 }
 
 /// 画面と同じ入口（`sets_and_slices.rs` の `draw` と同じ引数、flags = 16）で、選んだ行の注目する点を求める。
-/// R = V を中心から 1.5 倍。相手の行（`poi_spec` の `partners`）・断面は PI2・PI4・PI6 で足すので、それまでは panic
+/// R = V を中心から 1.5 倍。画面 V は `poi_spec` で渡す（画面の 2D の頼みと同じ。計算エンジンは V の中の点だけを返す）。
+/// 相手の行（`poi_spec` の `partners`）・断面は PI4・PI6 で足すので、それまでは panic
 fn poi(r: &Row) -> Vec<Found> {
     poi_in(r, true)
 }
 
-/// `only_view` が偽なら、計算する範囲 R の全部の点（`none_of` は R の中のどこにも出ないことを見る）
+/// `only_view` が偽なら、V を渡さずに計算する範囲 R の全部の点（`none_of` は R の中のどこにも出ないことを見る）
 fn poi_in(r: &Row, only_view: bool) -> Vec<Found> {
     assert!(r.partners.is_empty(), "{}: 相手の行を渡す poi_spec がまだ無い（PI4）", r.src);
     assert!(r.slice.is_none(), "{}: 断面の頼みがまだ無い（PI6）", r.src);
-    assert!(!r.polar, "{}: 座標系の行の頼み方がまだ無い（PI3。文書 15 の D30）", r.src);
     let [x0, x1, y0, y1] = r.view;
     let (cx, cy, hx, hy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (x1 - x0) * 0.75, (y1 - y0) * 0.75);
-    let dom = [cx - hx, cx + hx, cy - hy, cy + hy, -3.0, 3.0];
+    let mut dom = [cx - hx, cx + hx, cy - hy, cy + hy, -3.0, 3.0];
     definitions("");
+    if r.polar {
+        // 画面の 2D の自動の極座標と同じ（web/src/lib/coords.ts の autoCoord・autoRadius）
+        coord_system("(x cos(y), x sin(y), z)", "r,theta,z");
+        let reach = (cx.abs() + hx).hypot(cy.abs() + hy).ceil();
+        let t = if r.t == [0.0, 5.0] { [0.0, std::f64::consts::TAU] } else { r.t };
+        dom = [-reach, reach, t[0], t[1], -3.0, 3.0];
+    }
+    // 画面の 2D の頼み（requestPoiOnly）と同じく、注目する点だけを求めて図形は作らない（時間の行も注目する点だけの時間）
+    if only_view {
+        poi_spec("", &r.view, true);
+    }
     plot(r.src, &dom, 150, 80, "t", &r.t, "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 16)
         .unwrap_or_else(|_| panic!("{} が描けない", r.src));
     let raw = last_poi();
@@ -193,13 +205,9 @@ fn show(found: &[Found]) -> String {
     found.iter().map(|f| format!("({}, {}, {}) {:?}{}", f.x, f.y, f.z, f.kinds, if f.filled { "" } else { " ○" })).collect::<Vec<_>>().join("\n  ")
 }
 
-/// `last_poi_info`（PI3 で足す）。それまでは切った印・重なりを比べる行は通らない
-fn info_missing(r: &Row) -> ! {
-    panic!("{}: last_poi_info がまだ無い（切った印・重なり。PI3・PI4）", r.src)
-}
-
 fn check(r: &Row) {
     let found = poi(r);
+    let info = last_poi_info();
     for e in &r.pts {
         let near: Vec<&Found> = found.iter().filter(|f| (f.x - e.x).abs() <= r.tol && (f.y - e.y).abs() <= r.tol && (f.z - e.z).abs() <= r.tol).collect();
         assert_eq!(near.len(), 1, "{}: 正解の点 ({}, {}, {}) の近くの結果が {} 個。結果:\n  {}", r.src, e.x, e.y, e.z, near.len(), show(&found));
@@ -224,17 +232,25 @@ fn check(r: &Row) {
             assert!(!f.kinds.contains(k), "{}: 出てはいけない種類 {k} が ({}, {}) に出ている", r.src, f.x, f.y);
         }
     }
-    if r.cut.is_some() || r.overlap.is_some() {
-        info_missing(r);
+    if let Some(c) = r.cut {
+        assert_eq!(info.first().copied(), Some(if c { 1.0 } else { 0.0 }), "{}: last_poi_info の切った印: {info:?}", r.src);
+    }
+    if r.overlap.is_some() {
+        panic!("{}: 重なり（last_poi_info の相手の欄）はまだ無い（PI4）", r.src);
     }
 }
 
-/// 時間の行: まず正解を比べ（空の結果で通らないように）、温まった後の 1 回の時間を測る
+/// 時間の行: まず正解を比べ（空の結果で通らないように）、温まった後の 3 回のうち一番短い時間を測る
+/// （ほかのビルドで PC が忙しいと、1 回だけでは Windows の切り替え（約 15 ms）が入って 20 ms を超えることがあった。PI3）
 fn timed(r: &Row, ms: f64) {
     check(r);
-    let t = Instant::now();
-    let _ = poi(r);
-    let got = t.elapsed().as_secs_f64() * 1e3;
+    let got = (0..3)
+        .map(|_| {
+            let t = Instant::now();
+            let _ = poi(r);
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .fold(f64::INFINITY, f64::min);
     assert!(got <= ms, "{}: {got:.1} ms（上限 {ms} ms）", r.src);
 }
 
@@ -283,6 +299,15 @@ fn bessel_points() -> Vec<P> {
 
 const V3: [f64; 4] = [-3.0, 3.0, -3.0, 3.0];
 
+/// r = 1 + 0.5 cos θ の y の極大: y′ = cos θ + 0.5 cos 2θ = 0 から cos θ = (√3 − 1)/2（指示書の 8 桁の数 (0.43301270, 1.10091737) は
+/// 許し 1e-9 より粗いので、ここで計算する）
+const LIMACON_TOP: (f64, f64) = {
+    let c = (S3 - 1.0) / 2.0;
+    let r = 1.0 + 0.5 * c;
+    // sin θ = √(1 − c²) = √(√3/2)（1 − c² = (2√3)/4）
+    (r * c, r * 0.9306048591020997)
+};
+
 // ---------------------------------------------------------------- 1. 今通る行（文書 15 の 1.2。陽関数）
 
 rows! {
@@ -301,34 +326,37 @@ rows! {
 // ---------------------------------------------------------------- 2. PI3: 陰関数・媒介変数・極座標・平らな区間・縦の座標を使う行
 
 rows! {
-    #[ignore = "PI3"] circle => row("x^2+y^2=4", V3, vec![
+    circle => row("x^2+y^2=4", V3, vec![
         p(2.0, 0.0, &[XINT, XMAX]), p(-2.0, 0.0, &[XINT, XMIN]), p(0.0, 2.0, &[YINT, YMAX]), p(0.0, -2.0, &[YINT, YMIN]),
     ]).exactly();
-    #[ignore = "PI3"] ellipse => row("x^2/4+y^2=1", V3, vec![
+    ellipse => row("x^2/4+y^2=1", V3, vec![
         p(2.0, 0.0, &[XINT, XMAX]), p(-2.0, 0.0, &[XINT, XMIN]), p(0.0, 1.0, &[YINT, YMAX]), p(0.0, -1.0, &[YINT, YMIN]),
     ]).exactly();
-    #[ignore = "PI3"] lemniscate => row("(x^2+y^2)^2=2(x^2-y^2)", [-2.0, 2.0, -2.0, 2.0], vec![
+    lemniscate => row("(x^2+y^2)^2=2(x^2-y^2)", [-2.0, 2.0, -2.0, 2.0], vec![
         p(0.0, 0.0, &[SELF, XINT, YINT]), p(S2, 0.0, &[XINT, XMAX]), p(-S2, 0.0, &[XINT, XMIN]),
         p(S3 / 2.0, 0.5, &[YMAX]), p(-S3 / 2.0, 0.5, &[YMAX]), p(S3 / 2.0, -0.5, &[YMIN]), p(-S3 / 2.0, -0.5, &[YMIN]),
     ]).exactly();
     // 媒介変数の曲線は「(式, 式)」で、t の範囲は `plot` の `ranges`（`.t(a, b)`）。閉じた曲線なので端点は出ない。相手の媒介変数も同じ範囲で頼む
-    #[ignore = "PI3"] lissajous => row("(cos(t), sin(2t))", [-2.0, 2.0, -2.0, 2.0], vec![
-        p(0.70710678, 1.0, &[YMAX]), p(-0.70710678, 1.0, &[YMAX]), p(0.70710678, -1.0, &[YMIN]), p(-0.70710678, -1.0, &[YMIN]),
+    lissajous => row("(cos(t), sin(2t))", [-2.0, 2.0, -2.0, 2.0], vec![
+        p(S2 / 2.0, 1.0, &[YMAX]), p(-S2 / 2.0, 1.0, &[YMAX]), p(S2 / 2.0, -1.0, &[YMIN]), p(-S2 / 2.0, -1.0, &[YMIN]),
         p(1.0, 0.0, &[XMAX, XINT]), p(-1.0, 0.0, &[XMIN, XINT]), p(0.0, 0.0, &[SELF]),
     ]).exactly().t(0.0, 2.0 * PI);
-    #[ignore = "PI3"] parametric_parabola => row("(t, t^2)", [-5.0, 5.0, -5.0, 5.0], vec![
+    parametric_parabola => row("(t, t^2)", [-5.0, 5.0, -5.0, 5.0], vec![
         p(-2.0, 4.0, &[END]), p(2.0, 4.0, &[END]), p(0.0, 0.0, &[YMIN, XINT, YINT]),
     ]).exactly().t(-2.0, 2.0);
-    #[ignore = "PI3"] polar_limacon => row("r=1+0.5cos(theta)", [-2.0, 2.0, -2.0, 2.0], vec![
-        p(1.5, 0.0, &[RMAX]), p(-0.5, 0.0, &[RMIN]), p(0.0, 1.0, &[YINT]), p(0.0, -1.0, &[YINT]),
-        p(0.43301270, 1.10091737, &[YMAX]), p(0.43301270, -1.10091737, &[YMIN]),
+    // (−0.5, 0) の x の極小は 2 階の導関数が 0 の平らな極値（$x + 0.5 \propto (	heta - \pi)^4$。PI3 で、符号の変わる向きで決めるようにした）
+    polar_limacon => row("r=1+0.5cos(theta)", [-2.0, 2.0, -2.0, 2.0], vec![
+        p(1.5, 0.0, &[RMAX, XMAX, XINT]), p(-0.5, 0.0, &[RMIN, XMIN, XINT]), p(0.0, 1.0, &[YINT]), p(0.0, -1.0, &[YINT]),
+        p(LIMACON_TOP.0, LIMACON_TOP.1, &[YMAX]), p(LIMACON_TOP.0, -LIMACON_TOP.1, &[YMIN]),
     ]).exactly().polar();
-    #[ignore = "PI3"] vertical_coordinate_used => row("y=x^2+z", [-2.0, 2.0, -1.0, 3.0], vec![p3(0.0, 0.0, 0.0, &[MIN, ZERO, YINT])]).exactly();
+    vertical_coordinate_used => row("y=x^2+z", [-2.0, 2.0, -1.0, 3.0], vec![p3(0.0, 0.0, 0.0, &[MIN, ZERO, YINT])]).exactly();
     // 平らな区間の上に停留点（種類 5）が並ばない
-    #[ignore = "PI3"] floor_has_no_stationary_points => row("y=floor(x)", V3, vec![]).none_of(&[STATIONARY]);
-    #[ignore = "PI3"] sqrt_over_sqrt_has_no_stationary_points => row("y=sqrt(x)/sqrt(x)", V3, vec![]).none_of(&[STATIONARY]);
+    floor_has_no_stationary_points => row("y=floor(x)", V3, vec![]).none_of(&[STATIONARY]);
+    // 値が 0 で一定の区間（[0, 1)）に零点が並ばない（PI3 で見つけた。前は標本の点ごとに零点が出ていた）
+    floor_has_no_zero_run => row("y=floor(x)", V3, vec![]).kind_count(ZERO, 0);
+    sqrt_over_sqrt_has_no_stationary_points => row("y=sqrt(x)/sqrt(x)", V3, vec![]).none_of(&[STATIONARY]);
     // V = ±30（R = ±45）の中の点を 100 個で切り、切った印が立つ。零点は 191 個ある
-    #[ignore = "PI3"] too_many_points_are_cut => row("y=sin(10x)", [-30.0, 30.0, -2.0, 2.0], vec![]).count(100).cut(true);
+    too_many_points_are_cut => row("y=sin(10x)", [-30.0, 30.0, -2.0, 2.0], vec![]).count(100).cut(true);
 }
 
 // ---------------------------------------------------------------- 3. PI4: 別の行との交点
@@ -407,31 +435,27 @@ rows! {
     ]).slice(2, 1.0).exactly();
 }
 
-// ---------------------------------------------------------------- 6. 時間の行（`-- --ignored` で流す。上限はネイティブの --release）
+// ---------------------------------------------------------------- 6. 時間の行（上限はネイティブの --release。PI4 の行は `-- --ignored` で流す）
 
 /// 多項式の相手 10 行（傾き 0.2〜2 の直線）
 const TEN_LINES: [&str; 10] = ["y=0.2x", "y=0.4x", "y=0.6x", "y=0.8x", "y=x", "y=1.2x", "y=1.4x", "y=1.6x", "y=1.8x", "y=2x"];
 
 #[test]
-#[ignore = "PI3 時間: 30 ms 以内（今は 533 ms）"]
 fn time_bessel_j0() {
     timed(&row("y=besselJ(0,x)", [-10.0, 10.0, -2.0, 2.0], bessel_points()).exactly().tol(1e-8), 30.0);
 }
 
 #[test]
-#[ignore = "PI3 時間: 10 ms 以内"]
 fn time_circle() {
     timed(&row("x^2+y^2=4", V3, vec![p(2.0, 0.0, &[XINT, XMAX]), p(-2.0, 0.0, &[XINT, XMIN]), p(0.0, 2.0, &[YINT, YMAX]), p(0.0, -2.0, &[YINT, YMIN])]).exactly(), 10.0);
 }
 
 #[test]
-#[ignore = "PI3 時間: 5 ms 以内"]
 fn time_lissajous() {
     timed(&row("(cos(t), sin(2t))", [-2.0, 2.0, -2.0, 2.0], vec![p(1.0, 0.0, &[XMAX, XINT]), p(-1.0, 0.0, &[XMIN, XINT]), p(0.0, 0.0, &[SELF])]).count(7).t(0.0, 2.0 * PI), 5.0);
 }
 
 #[test]
-#[ignore = "PI3 時間: 5 ms 以内（今は 321 ms）"]
 fn time_sqrt_over_sqrt() {
     timed(&row("y=sqrt(x)/sqrt(x)", V3, vec![]).none_of(&[STATIONARY]), 5.0);
 }

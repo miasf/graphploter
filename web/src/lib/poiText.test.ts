@@ -1,5 +1,5 @@
 // 注目する点の札の文と、「グラフを押したら値を出す」の設定の読み替え（文書 15 の PI2）のテスト
-import { PICK_KEY_2D, PICK_KEY_3D, PICK_KEY_OLD, POI_KIND_NAMES, loadPickSetting, orderKinds, pickNum, poiKindName, poiLabel, readPickSetting } from './poiText.ts'
+import { PICK_KEY_2D, PICK_KEY_3D, PICK_KEY_OLD, POI_CUT_NOTE, POI_KIND_NAMES, loadPickSetting, orderKinds, pickNum, poiKindName, poiLabel, readPickSetting } from './poiText.ts'
 
 function check(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -30,6 +30,12 @@ check(poiLabel([14], false, '(0, 0)', [], xy), '端点（含まない）\n(0, 0)
 // 種類が無い（曲線の上の点）・注意の行（z = f(x, y) の 2D は z の値。D23）
 check(poiLabel([], true, '(1, 1, 0)', [], xy), '(1, 1, 0)')
 check(poiLabel([1], true, '(0, 0)', ['z = −1'], xy), '極小\n(0, 0)\nz = −1')
+
+// PI3: 陰関数・媒介変数・極座標の種類（円の (2, 0)・リサジューの原点・極座標の一番遠い点）と、上限で切った注意（D13）
+check(poiLabel([6, 7], true, '(2, 0)', [], xy), 'x 切片・x の極大\n(2, 0)')
+check(poiLabel([4, 6, 16], true, '(0, 0)', [], xy), '自分と交わる点・y 切片・x 切片\n(0, 0)')
+check(poiLabel([11, 6, 7], true, '(1.5, 0)', [], { h: 'x', v: 'y', r: 'r' }), 'x 切片・x の極大・r の極大\n(1.5, 0)')
+check(poiLabel([3], true, '(0.314159, 0)', [POI_CUT_NOTE], xy), '零点\n(0.314159, 0)\n多すぎるので途中まで（画面の中心に近い 100 個）')
 
 // 数の桁
 check(pickNum(0, 20), '0')

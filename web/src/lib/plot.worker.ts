@@ -31,6 +31,7 @@ import init, {
   coord_grid,
   definitions,
   last_poi,
+  last_poi_info,
   last_uses_vertical,
   poi_spec,
   take_sequence_table,
@@ -484,8 +485,9 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       const w0 = performance.now()
       callPlot((req.flags & ~(PLOT_LOCAL | PLOT_NO_REFINE)) | PLOT_POI, req.poiOnly.view).free()
       const poi = new Float64Array(last_poi())
-      const out: PoiResponse = { requestId, ok: true, poi, ms: performance.now() - w0 }
-      reply(out, [poi.buffer as ArrayBuffer])
+      const info = new Float64Array(last_poi_info())
+      const out: PoiResponse = { requestId, ok: true, poi, info, ms: performance.now() - w0 }
+      reply(out, [poi.buffer as ArrayBuffer, info.buffer as ArrayBuffer])
       return
     }
     // 流れの絵を帯に分ける途中の段階（計画・帯の行。文書 4 の B8）: 計算エンジンは図形を作らず、数の配列だけを返す

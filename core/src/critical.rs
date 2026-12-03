@@ -119,8 +119,31 @@ fn sign_text(v: f64) -> &'static str {
     }
 }
 
+/// [`find_with`] の頼み方
+#[derive(Debug, Clone, Copy)]
+pub struct FindOpts {
+    /// 見つける停留点の数の上限（超えたら `more`）
+    pub limit: usize,
+    /// 探す段（種からのニュートン法）だけ、特殊関数を代理（[`Program::with_proxies`]。文書 5 の Q1）で計算し、
+    /// 見つけた点は本物の式で詰め直す（文書 15 の D32）
+    pub proxy: bool,
+    /// 1 変数で、値が一定の区間（`floor(x)`・`√x/√x`）の上の「停留点」を捨てる（文書 15 の PI3）
+    pub drop_flat: bool,
+}
+
+impl Default for FindOpts {
+    fn default() -> Self {
+        FindOpts { limit: MAX_POINTS, proxy: false, drop_flat: false }
+    }
+}
+
 /// 1〜3 変数の f の、箱 `boxes` の中の停留点
 pub fn find(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Params) -> Result<Found, String> {
+    find_with(f, vars, boxes, params, FindOpts::default())
+}
+
+/// [`find`] の頼み方つき（上限・特殊関数の代理・平らな区間）
+pub fn find_with(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Params, opts: FindOpts) -> Result<Found, String> {
     let k = vars.len();
     assert!((1..=3).contains(&k) && boxes.len() == k);
     let names: Vec<&str> = vars.iter().map(|s| s.as_str()).collect();
@@ -152,6 +175,22 @@ pub fn find(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Params) ->
     }
     let size: Vec<f64> = boxes.iter().map(|(lo, hi)| (hi - lo).abs().max(1e-300)).collect();
     let diag = size.iter().map(|s| s * s).sum::<f64>().sqrt();
+    // 探す段の式（代理を使うなら、種のニュートン法の評価の回数を見込んで作る。作れなければ元の式）
+    let (gp_all, hp_all) = (gp.clone(), hp.clone());
+    let (gp, hp) = if opts.proxy {
+        let ib: Vec<crate::interval::Interval> = boxes.iter().map(|&(lo, hi)| crate::interval::Interval::new(lo.min(hi), lo.max(hi))).collect();
+        let budget = total * 60;
+        (gp.iter().map(|p| p.with_proxies(&ib, budget)).collect::<Vec<_>>(), hp.iter().map(|p| p.with_proxies(&ib, budget)).collect::<Vec<_>>())
+    } else {
+        (gp, hp)
+    };
+    // 平らな区間を見分けるための、値の幅（種の値の最大 − 最小）
+    let vrange = if opts.drop_flat && k == 1 {
+        let v: Vec<f64> = real(&fp, &xs).into_iter().filter(|v| v.is_finite()).collect();
+        v.iter().fold(f64::NEG_INFINITY, |a, &b| a.max(b)) - v.iter().fold(f64::INFINITY, |a, &b| a.min(b))
+    } else {
+        f64::NAN
+    };
     // 勾配の大きさの目安（収束の判定に使う）
     let g0: Vec<Vec<f64>> = gp.iter().map(|p| real(p, &xs)).collect();
     let mut gscale = 0.0f64;
@@ -249,7 +288,7 @@ pub fn find(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Params) ->
                 }
             }
             None => {
-                if found.len() >= MAX_POINTS {
+                if found.len() >= opts.limit {
                     more = true;
                     break;
                 }
@@ -257,8 +296,33 @@ pub fn find(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Params) ->
             }
         }
     }
+    let (gp, hp) = (gp_all, hp_all);
     if k >= 2 {
         polish(&mut found, &gp, &hp, k, diag);
+    } else if opts.proxy {
+        // 代理で探した点を、本物の式のニュートン法で詰め直す（|f′| が小さくなるときだけ動かす）
+        for (p, gn, _) in found.iter_mut() {
+            let mut x = p[0];
+            let mut g = real(&gp[0], &[vec![x]])[0].abs();
+            for _ in 0..8 {
+                let (g1, h1) = (real(&gp[0], &[vec![x]])[0], real(&hp[0], &[vec![x]])[0]);
+                let q = x - g1 / h1;
+                if !(q.is_finite() && (q - x).abs() <= 1e-4 * diag) {
+                    break;
+                }
+                let gq = real(&gp[0], &[vec![q]])[0].abs();
+                if !(gq <= g) {
+                    break;
+                }
+                let step = (q - x).abs();
+                (x, g) = (q, gq);
+                if step <= 1e-15 * diag {
+                    break;
+                }
+            }
+            p[0] = x;
+            *gn = g;
+        }
     }
     // 小さい誤差を丸める（0 の近く、整数の近く）
     for (p, _, _) in &mut found {
@@ -271,6 +335,27 @@ pub fn find(f: &Expr, vars: &[String], boxes: &[(f64, f64)], params: &Params) ->
         }
     }
     found.sort_by(|a, b| a.0.iter().zip(&b.0).map(|(x, y)| x.total_cmp(y)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal));
+    // 平らな区間（1 変数）: 隣り合う 2 つの停留点で、両端と真ん中の値の差が値の幅の 10⁻¹² 以下なら、区間で一定なので両方捨てる。
+    // なめらかな f では、隣り合う停留点の値が同じなら間にもう 1 つ停留点があるはずなので、本当の極値どうしは隣り合っても値が違う
+    if opts.drop_flat && k == 1 && found.len() >= 2 {
+        let tol = 1e-12 * if vrange.is_finite() { vrange } else { 0.0 };
+        let at = |x: f64| real(&fp, &[vec![x]])[0];
+        let vals: Vec<f64> = found.iter().map(|(p, _, _)| at(p[0])).collect();
+        let mut flat = vec![false; found.len()];
+        for i in 0..found.len() - 1 {
+            let (a, b) = (found[i].0[0], found[i + 1].0[0]);
+            let mid = at(0.5 * (a + b));
+            if (vals[i] - vals[i + 1]).abs() <= tol && (vals[i] - mid).abs() <= tol {
+                flat[i] = true;
+                flat[i + 1] = true;
+            }
+        }
+        let mut i = 0;
+        found.retain(|_| {
+            i += 1;
+            !flat[i - 1]
+        });
+    }
 
     // 分ける
     let pts: Vec<Vec<f64>> = (0..k).map(|a| found.iter().map(|(p, _, _)| p[a]).collect()).collect();
@@ -488,6 +573,34 @@ pub const POI_OTHER: f64 = 5.0;
 /// 1 変数なら極値・零点・縦軸との交点、2 変数なら停留点（極大・極小・鞍点）。
 /// 結果は表示中の座標の点と種類の並び [p₀, p₁, p₂, 種類, …]。`flat`（2D 表示）なら奥の座標は 0
 pub fn points_of_interest(axis: usize, e: &Expr, shown: &[String; 3], domain: &[f64; 6], params: &Params, flat: bool) -> Vec<f64> {
+    points_of_interest_with(axis, e, shown, domain, params, flat, PoiOpts::default())
+}
+
+/// [`points_of_interest_with`] の頼み方
+#[derive(Debug, Clone, Copy)]
+pub struct PoiOpts {
+    /// 停留点・零点の数の上限（それぞれ）
+    pub limit: usize,
+    /// 停留点・零点を探す段だけ特殊関数の代理を使う（文書 15 の D32）
+    pub proxy: bool,
+}
+
+impl Default for PoiOpts {
+    fn default() -> Self {
+        PoiOpts { limit: 60, proxy: false }
+    }
+}
+
+/// [`points_of_interest`] の頼み方つき。値が一定の区間の上の停留点は出さない（`floor(x)`。文書 15 の PI3）。
+/// 2D（`flat`）で縦の座標を使う式（`y = x^2 + z`）は、縦の座標に 0 を入れた式として求める（文書 15 の 2.2）
+pub fn points_of_interest_with(axis: usize, e: &Expr, shown: &[String; 3], domain: &[f64; 6], params: &Params, flat: bool, opts: PoiOpts) -> Vec<f64> {
+    let zeroed;
+    let e = if flat && axis != 2 && e.uses_var(&shown[2]) {
+        zeroed = e.substitute(&|v: &str| (v == shown[2]).then_some(Expr::Num(0.0)));
+        &zeroed
+    } else {
+        e
+    };
     let others: Vec<usize> = (0..3).filter(|&k| k != axis).collect();
     let used: Vec<usize> = others.iter().copied().filter(|&k| e.uses_var(&shown[k])).collect();
     let range = |k: usize| (domain[2 * k].min(domain[2 * k + 1]), domain[2 * k].max(domain[2 * k + 1]));
@@ -516,8 +629,9 @@ pub fn points_of_interest(axis: usize, e: &Expr, shown: &[String; 3], domain: &[
     }
     let vars: Vec<String> = used.iter().map(|&k| shown[k].clone()).collect();
     let boxes: Vec<(f64, f64)> = used.iter().map(|&k| range(k)).collect();
-    if let Ok(found) = find(e, &vars, &boxes, params) {
-        for c in found.points.iter().take(60) {
+    let fopts = FindOpts { limit: opts.limit.max(MAX_POINTS), proxy: opts.proxy, drop_flat: true };
+    if let Ok(found) = find_with(e, &vars, &boxes, params, fopts) {
+        for c in found.points.iter().take(opts.limit) {
             if !in_view(c.value) {
                 continue;
             }
@@ -534,19 +648,28 @@ pub fn points_of_interest(axis: usize, e: &Expr, shown: &[String; 3], domain: &[
     if used.len() == 1 {
         let k = used[0];
         let Ok(prog) = Program::compile_with(e, &[vars[0].as_str()], params) else { return out };
+        let (lo, hi) = boxes[0];
+        let m = 1600;
+        let xs: Vec<f64> = (0..=m).map(|i| lo + (hi - lo) * i as f64 / m as f64).collect();
         let f = |x: f64| -> f64 {
             let mut o = [C::new(0.0, 0.0)];
             prog.eval_batch(&[&[x]], &mut o);
             as_real(o[0])
         };
-        let (lo, hi) = boxes[0];
+        // 符号の変わり目を探す段は代理（作れれば）、詰める二分法は本物の式
+        let search = if opts.proxy { Some(prog.with_proxies(&[crate::interval::Interval::new(lo, hi)], 20 * (m + 1))) } else { None };
+        let ys: Vec<f64> = match search.filter(|p| p.proxy_count() > 0) {
+            Some(p) => {
+                let mut o = vec![C::new(0.0, 0.0); xs.len()];
+                p.eval_batch(&[&xs], &mut o);
+                o.into_iter().map(as_real).collect()
+            }
+            None => xs.iter().map(|&x| f(x)).collect(),
+        };
         // 零点: 符号が変わる所を二分法で詰める（極をはさむ所は、詰めても値が小さくならないので捨てる）
-        let m = 1600;
-        let xs: Vec<f64> = (0..=m).map(|i| lo + (hi - lo) * i as f64 / m as f64).collect();
-        let ys: Vec<f64> = xs.iter().map(|&x| f(x)).collect();
         let mut zeros = 0;
         for i in 0..m {
-            if zeros >= 60 {
+            if zeros >= opts.limit {
                 break;
             }
             let (y0, y1) = (ys[i], ys[i + 1]);
@@ -554,6 +677,10 @@ pub fn points_of_interest(axis: usize, e: &Expr, shown: &[String; 3], domain: &[
                 continue;
             }
             if y0 == 0.0 {
+                // 続けて 0 の所（floor(x) の [0, 1) のような、値が 0 で一定の区間）は零点にしない
+                if (i > 0 && ys[i - 1] == 0.0) || ys[i + 1] == 0.0 {
+                    continue;
+                }
                 push(&[(k, xs[i])], 0.0, POI_ZERO, &mut out);
                 zeros += 1;
                 continue;
@@ -591,7 +718,7 @@ pub fn points_of_interest(axis: usize, e: &Expr, shown: &[String; 3], domain: &[
                 zeros += 1;
             }
         }
-        if ys[m] == 0.0 {
+        if ys[m] == 0.0 && ys[m - 1] != 0.0 {
             push(&[(k, xs[m])], 0.0, POI_ZERO, &mut out);
         }
         // 縦の軸との交点（変数 = 0 での値）
