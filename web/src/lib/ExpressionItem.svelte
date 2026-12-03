@@ -624,6 +624,24 @@
   }
   /** 色の帯の数（有効数字 3 桁） */
   const ftleNum = (v: number) => (Number.isFinite(v) ? Number(v.toPrecision(3)).toString() : '—')
+
+  // ⚙ を開いている間は、式の下の説明（計算の結果の文・誤り）の高さを縮めない。⚙ の項目を変えると文がすぐ短くなり
+  // （FTLE を外すと 3 行）、下の ⚙ の欄が上へずれて、続けて押した指が別の項目に当たった。計算の後で伸びるときも、
+  // 前の高さまでは場所が残っているので、ずれない。⚙ を閉じたとき・式を書き換えたときに戻す
+  let statusEl = $state<HTMLElement>()
+  let statusMin = $state(0)
+  $effect(() => {
+    const el = statusEl
+    void item.latex
+    statusMin = 0
+    if (!el || !item.showSettings) return
+    const ro = new ResizeObserver(() => {
+      const h = el.getBoundingClientRect().height
+      if (h > statusMin) statusMin = h
+    })
+    ro.observe(el)
+    return () => ro.disconnect()
+  })
   const canWall = $derived(isExplicit && /^[^陰]* = f\(/.test(item.kind ?? '') && !/塗り分け/.test(item.kind ?? ''))
   const COMPLEX_MODES: { mode: ComplexMode; label: string }[] = [
     { mode: 'off', label: 'しない' },
@@ -1276,6 +1294,7 @@
         allowed={paramAllowed}
       />
     {/if}
+    <div class="status" bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if item.error}
       <p class="error">{item.error}</p>
       {#if missing}
@@ -1300,6 +1319,7 @@
         {/if}
       </p>
     {/if}
+    </div>
 
     {#if item.topology && item.topologyAvailable && item.topologyResult && !item.error}
       <p class="info topology" aria-label="位相">
@@ -1989,14 +2009,16 @@
                   <span class="ftle-swatch" style="background:#2856c9"></span>青い線: 後ろ向きの FTLE が大きい所（まわりの点が、時間がたつとこの線に集まる）。
                   両方を見るには、向きを「両方」に。矢印・流線は、線とまぎれないように紫〜黄（viridis。明るいほど速い）で塗る
                 </p>
-              {:else if item.ftleRange}
+              {:else if item.ftleRange || flatView}
+                <!-- 計算が終わる前（2D 表示）も場所を取っておく（後から帯が出ると下の項目がずれて、押した指が別の項目に当たった） -->
+                {@const backward = item.ftleRange ? item.ftleRange.backward : item.ftle.dir === 'backward'}
                 <div class="ftle-bar" aria-label="FTLE の色の帯">
-                  <span>{ftleNum(item.ftleRange.lo)}</span>
+                  <span>{item.ftleRange ? ftleNum(item.ftleRange.lo) : '…'}</span>
                   <span class="ftle-gradient"></span>
-                  <span>{ftleNum(item.ftleRange.hi)}</span>
+                  <span>{item.ftleRange ? ftleNum(item.ftleRange.hi) : '…'}</span>
                 </div>
                 <p class="hint">
-                  明るい（黄色い）ほど、そこにいた近くの点どうしが速く引き離されます（{item.ftleRange.backward ? '後ろ向き: 時間を戻したとき' : '前向き'}。値は 1 時間あたりの指数の率）。
+                  明るい（黄色い）ほど、そこにいた近くの点どうしが速く引き離されます（{backward ? '後ろ向き: 時間を戻したとき' : '前向き'}。値は 1 時間あたりの指数の率）。
                   明るい線が、流れの分かれ目です
                 </p>
               {/if}
