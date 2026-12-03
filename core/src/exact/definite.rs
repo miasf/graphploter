@@ -10,6 +10,7 @@
 //! 原始関数は、中身が区間の中で連続なら連続な形で作る（$\ln\lvert u\rvert$・1 次式の中身の $\arctan$）。
 //! $\tan\frac{x}{2}$ の置換（区間の中で不連続になる原始関数）は使わない
 
+use super::assume::Assumptions;
 use super::limit::{limit, Lim, Point};
 use super::num::{self, Int, Nat, Rat};
 use super::poly;
@@ -308,8 +309,8 @@ fn is_odd(f: &Term, x: &str) -> bool {
     add(vec![m, f.clone()]).is_zero()
 }
 
-/// $\int_a^b f\,dx$
-pub fn definite(f: &Term, x: &str, a: &Point, b: &Point) -> Result<Term, Stop> {
+/// $\int_a^b f\,dx$（`asm` は文字の性質。原始関数の場合分けに使う。文書 7 の EX8）
+pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> Result<Term, Stop> {
     let (lo, hi) = (to_f64(a), to_f64(b));
     if lo.is_nan() || hi.is_nan() {
         return Err(nf("積分の端の値が決まりません"));
@@ -318,7 +319,7 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point) -> Result<Term, Stop> {
         return Ok(Term::zero());
     }
     if lo > hi {
-        return definite(f, x, b, a).map(neg);
+        return definite(f, x, b, a, asm).map(neg);
     }
     if let Some(v) = table(f, x, a, b)? {
         return Ok(v);
@@ -356,7 +357,7 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point) -> Result<Term, Stop> {
         } else {
             resolve_abs(f, x, &midpoint(pa, pb))
         };
-        let g = super::integrate::antiderivative(&piece, x)?.ok_or_else(|| nf("原始関数が見つかりません"))?;
+        let g = super::integrate::antiderivative_with(&piece, x, asm)?.ok_or_else(|| nf("原始関数が見つかりません"))?;
         let vb = end_value(&g, x, pb, -1, *sb)?;
         let va = end_value(&g, x, pa, 1, *sa)?;
         total.push(add(vec![vb, neg(va)]));

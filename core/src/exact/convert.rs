@@ -6,7 +6,12 @@
 //! - 定義した関数の呼び出し `f(2)` は、定義の本体に引数を入れる（再帰は深さ 32 まで）
 //! - スライダーの文字は今の値（最短の 10 進表記の分数）、座標と媒介変数は文字 `Sym`、束縛された変数（Σ の添字）はその値
 //! - 記法（`Binder`・`Op`）は [`handler`] の表にあるものだけ。表に無い記法は「まだ厳密に計算できません」
+//! - 文字の性質（文書 7 の EX8・計画の 2.9）は式の形から決める: 座標と媒介変数は実数、∞ までの Σ の添字は整数、
+//!   n → ∞ の数列の極限の n は自然数、定積分の変数は区間の中の実数、極限の変数は近づく先のそばの実数。
+//!   束縛した中身は、その性質で書き換えてから（[`super::assume::refine`]）記法の計算に渡す。
+//!   微分・不定積分・`@at` の変数には性質を付けない（`@at` で複素数の点に入れることがあるため）
 
+use super::assume::{self, Props, Sign};
 use super::num::{self, Int, Rat};
 use dashu::base::{Abs, BitTest, UnsignedAbs};
 use super::term::{add, call, div, mul, neg, pow, sub, Atom, Term};
@@ -39,6 +44,8 @@ pub struct Converter<'a> {
     pub beyond_f64: bool,
     /// スライダーの文字を今の値にせず、文字 `Sym` のままにする（式の表示 `f(x+2)` → $a(x+2)^2$。`expression.rs`）
     pub keep_params: bool,
+    /// 文字の性質（EX8）。座標・媒介変数は出てきたときに実数、束縛した文字は記法ごとに決めて、束縛の外で戻す
+    pub assume: assume::Assumptions,
 }
 
 /// 記法の厳密な計算（文書 8 の各ステップが 1 つずつ足す）
@@ -71,7 +78,7 @@ fn handler(op: &str) -> Option<Handler> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, decimal: false, analytic: false, uses_ln: false, antiderivative: None, keep_params: false, beyond_f64: false }
+        Converter { defs, params, frames: Vec::new(), depth: 0, decimal: false, analytic: false, uses_ln: false, antiderivative: None, keep_params: false, beyond_f64: false, assume: assume::Assumptions::new() }
     }
 
     fn lookup(&self, name: &str) -> Option<Term> {
@@ -233,6 +240,10 @@ impl<'a> Converter<'a> {
         }
         let is_param_var = matches!(name, "t" | "u" | "v") || name.strip_prefix('t').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()));
         if crate::equation::coord_index(name).is_some() || is_param_var {
+            // 座標と媒介変数は実数（計画の 2.9）
+            if self.assume.get(name) == Props::NONE {
+                self.assume.set(name, Props::REAL);
+            }
             return Ok(Term::Sym(name.to_string()));
         }
         Err(Stop::NotFound(format!("変数 '{name}' はここでは使えません（パラメータとして定義してください）")))
@@ -287,9 +298,14 @@ impl<'a> Converter<'a> {
             let Expr::Var(name) = &args[k] else { return Err(Stop::NotFound("点での値の変数が名前ではありません".into())) };
             pairs.push((name.clone(), self.term(&args[k + 1])?));
         }
+        // 入れる値は複素数のこともあるので、文字には性質を付けない（EX8）
+        let saved: Vec<(String, Option<Props>)> = pairs.iter().map(|(n, _)| (n.clone(), self.assume.set(n, Props::NONE))).collect();
         self.frames.push(Frame { vars: pairs.iter().map(|(n, _)| (n.clone(), Term::Sym(n.clone()))).collect(), barrier: false });
         let body = self.term(&args[0]);
         self.frames.pop();
+        for (n, old) in saved.into_iter().rev() {
+            self.assume.restore(&n, old);
+        }
         let body = body?;
         let mut t = body.clone();
         let mut divides_by_zero = false;
@@ -389,6 +405,30 @@ impl<'a> Converter<'a> {
         r
     }
 
+    /// 文字 `var` に性質 `props` を付けて `f` を動かし、終わったら前の性質に戻す（EX8）
+    fn under<T>(&mut self, var: &str, props: Props, f: impl FnOnce(&mut Self) -> Result<T, Stop>) -> Result<T, Stop> {
+        let old = self.assume.set(var, props);
+        let r = f(self);
+        self.assume.restore(var, old);
+        r
+    }
+
+    /// 束縛した文字 `var` を文字 `Sym` のまま中身を変換し、今の性質で書き換える
+    fn symbol_body(&mut self, var: &str, body: &Expr) -> Result<Term, Stop> {
+        let t = self.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;
+        Ok(assume::refine(&t, &self.assume))
+    }
+
+    /// 端（数か ±∞）の符号。実数と分からなければ None
+    fn end_sign(&self, p: &super::limit::Point) -> Option<Sign> {
+        use super::limit::Point;
+        match p {
+            Point::PlusInf => Some(Sign::Pos),
+            Point::MinusInf => Some(Sign::Neg),
+            Point::Finite(t) => assume::is_real(t, &self.assume).then(|| assume::sign(t, &self.assume)),
+        }
+    }
+
     /// 整数になる式（Σ の範囲など）
     fn integer(&mut self, e: &Expr, what: &str) -> Result<Int, Stop> {
         let t = self.term(e)?;
@@ -413,9 +453,9 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
         if !sum {
             return Err(Stop::NotFound("∞ までの積はまだ厳密に計算できません".into()));
         }
-        // ∞ までの和（文書 8 の SR1）
+        // ∞ までの和（文書 8 の SR1）。添字は下端以上の整数（EX8）
         let a = c.integer(lo, "Σ の下端")?;
-        let t = c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;
+        let t = c.under(var, assume::index_props(&a), |c| c.symbol_body(var, body))?;
         c.analytic = true;
         return super::infinite_sum::infinite_sum(&t, var, &a);
     }
@@ -439,7 +479,16 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
 fn evaluation_difference(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
     use super::limit::{limit, Lim, Point};
     let [lo, hi] = args else { return Err(Stop::NotFound("評価の角括弧に下端と上端を付けてください".into())) };
-    let body = c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;
+    // 変数は両端の値だけを取る: 両端が実数なら、その間の実数とみなしてよい（EX8）
+    let ends = [lo, hi].map(|e| match e.infinity_sign() {
+        Some(s) => Some(if s > 0 { Point::PlusInf } else { Point::MinusInf }),
+        None => c.term(e).ok().map(Point::Finite),
+    });
+    let props = match ends.each_ref().map(|p| p.as_ref().and_then(|p| c.end_sign(p))) {
+        [Some(a), Some(b)] => assume::interval_props(a, b),
+        _ => Props::NONE,
+    };
+    let body = c.under(var, props, |c| c.symbol_body(var, body))?;
     let mut at = |bound: &Expr| {
         if let Some(sign) = bound.infinity_sign() {
             c.analytic = true;
@@ -458,11 +507,12 @@ fn evaluation_difference(c: &mut Converter, var: &str, args: &[Expr], body: &Exp
 
 /// 積分 `@int(x) 項`（不定積分。IG0）・`@int(x, a, b) 項`（定積分。IG2）
 fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
-    let f = c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;
-    c.analytic = true;
     match args {
         [] => {
-            let g = super::integrate::antiderivative(&f, var)?.ok_or_else(|| Stop::NotFound("原始関数が見つかりません".into()))?;
+            // 不定積分の変数には性質を付けない（`@at` で複素数の点に入れることがあるため）
+            let f = c.under(var, Props::NONE, |c| c.symbol_body(var, body))?;
+            c.analytic = true;
+            let g = super::integrate::antiderivative_with(&f, var, &c.assume)?.ok_or_else(|| Stop::NotFound("原始関数が見つかりません".into()))?;
             c.antiderivative = Some((f, var.to_string()));
             Ok(g)
         }
@@ -475,7 +525,16 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
                 })
             };
             let (a, b) = (bound(c, lo)?, bound(c, hi)?);
-            super::definite::definite(&f, var, &a, &b)
+            // 変数は区間の中の実数（EX8。端が実数と分からなければ性質を付けない）
+            let props = match (c.end_sign(&a), c.end_sign(&b)) {
+                (Some(sa), Some(sb)) => assume::interval_props(sa, sb),
+                _ => Props::NONE,
+            };
+            c.under(var, props, |c| {
+                let f = c.symbol_body(var, body)?;
+                c.analytic = true;
+                super::definite::definite(&f, var, &a, &b, &c.assume)
+            })
         }
         _ => Err(Stop::NotFound("積分の書き方はまだ厳密に計算できません".into())),
     }
@@ -503,7 +562,18 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
         Expr::Neg(e) if matches!(&**e, Expr::Num(v) if v.is_infinite()) => Point::MinusInf,
         other => Point::Finite(c.term(other)?),
     };
-    let t = c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;
+    // n → ∞ は数列の極限（今の道と同じく、`@seqlim` か変数の名前が n）。添字は自然数、ほかは近づく先のそばの実数（EX8）
+    let sequence = sequence || (var == "n" && matches!(point, Point::PlusInf));
+    let props = if sequence {
+        Props::NATURAL
+    } else {
+        match &point {
+            Point::PlusInf => assume::limit_props(Sign::Pos, true, side),
+            Point::MinusInf => assume::limit_props(Sign::Neg, true, side),
+            p => c.end_sign(p).map_or(Props::NONE, |s| assume::limit_props(s, false, side)),
+        }
+    };
+    let t = c.under(var, props, |c| c.symbol_body(var, body))?;
     c.analytic = true;
     match limit(&t, var, &point, side) {
         Ok(Lim::Value(v)) => Ok(v),
@@ -524,7 +594,8 @@ fn derivative(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Resul
         }
         _ => return Err(Stop::NotFound("微分の書き方が違います".into())),
     };
-    let t = c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;
+    // 微分の変数には性質を付けない（`@at` で複素数の点に入れることがあるため。EX8）
+    let t = c.under(var, Props::NONE, |c| c.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body)))?;
     let mut d = t;
     for _ in 0..k {
         d = super::diff::diff(&d, var)?;

@@ -8,6 +8,7 @@
 //! - [`ball`]: 誤差の幅つきの高い精度の値・0 の判定、[`consts`]: 定数と特殊関数の値（EX3）
 
 pub mod algebraic;
+pub mod assume;
 pub mod ball;
 pub mod bool_forms;
 pub mod bool_notation;
@@ -372,20 +373,20 @@ fn command_report(source: &str, params: &Params, work_limit: u64) -> Option<Repo
     if !commands::COMMANDS.contains(&op.as_str()) || args.len() != 1 {
         return None;
     }
-    let (r, work) = with_work_limit(work_limit, || -> Result<(commands::Shaped, bool, Term), Stop> {
+    let (r, work) = with_work_limit(work_limit, || -> Result<(commands::Shaped, bool, Term, assume::Assumptions), Stop> {
         let mut c = convert::Converter::new(&defs, params);
         let t = c.term(&args[0])?;
         let shaped = commands::run(op, &t, c.decimal, &Budget::new(work_limit))?;
-        Ok((shaped, c.decimal, t))
+        Ok((shaped, c.decimal, t, c.assume))
     });
-    let (shaped, decimal, inner) = match r {
+    let (shaped, decimal, inner, assumptions) = match r {
         Ok(v) => v,
         Err(Stop::NotFound(s)) => return Some(Report { work, ..Report::new(Outcome::NotFound(s)) }),
         Err(Stop::NotExist(s)) => return Some(Report { work, ..Report::new(Outcome::NotExist(s)) }),
         Err(Stop::TimeUp) => return Some(Report { work, ..Report::new(Outcome::NotFound("時間切れ".into())) }),
     };
     let mut rep = Report { decimal, work, ..Report::new(Outcome::NotFound(String::new())) };
-    // 照らし合わせ: 答えのエンジンの文字列を読み直した式が、中身と同じ値（文字の式は 4 つの有理数の点で）
+    // 照らし合わせ: 答えのエンジンの文字列を読み直した式が、中身と同じ値（文字の式は、性質に合う 4 組の有理数の点で。EX8）
     let back = match convert_source(&shaped.engine, params).0 {
         Ok(b) => b.term,
         Err(_) => {
@@ -399,10 +400,10 @@ fn command_report(source: &str, params: &Params, work_limit: u64) -> Option<Repo
     let same = if vars.is_empty() {
         ball::is_zero(&diff, &mut rep.rules) == Some(true)
     } else {
-        [(3i64, 7u64), (-5, 3), (11, 4), (2, 9)].iter().all(|&(n, d)| {
+        assume::sample_points(&vars, &assumptions, 4).iter().all(|point| {
             let mut t = diff.clone();
-            for v in &vars {
-                t = diff::subst(&t, v, &Term::rat(n, d));
+            for (v, value) in point {
+                t = diff::subst(&t, v, value);
             }
             ball::is_zero(&t, &mut Vec::new()) == Some(true)
         })

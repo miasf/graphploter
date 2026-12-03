@@ -31,8 +31,8 @@ fn substituted_forms() {
     assert_eq!(shown("f(x,y) = x^2+y^2", &[], "f(x+1, y-1)"), r"\left(x+1\right)^{2}+\left(y-1\right)^{2}");
     // 数どうしは正規化でまとまる
     assert_eq!(shown("f(x) = 1/(x-1)", &[], "f(x+1)"), r"\frac{1}{x}");
-    // 定義域を変える変形はしない（√(x²) は x でない）
-    assert_eq!(shown("f(x) = sqrt(x)", &[], "f(x^2)"), r"\sqrt{x^{2}}");
+    // 定義域を変える変形はしない（√(x²) は x でない。座標は実数なので |x|。文書 7 の EX8）
+    assert_eq!(shown("f(x) = sqrt(x)", &[], "f(x^2)"), r"\left|x\right|");
     // 微分した関数も
     assert_eq!(shown(f, &[], "f'(x)"), "2x");
     // 小数の定義は小数で
