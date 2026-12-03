@@ -1,12 +1,10 @@
-//! 断面の物差し（文書 10 の SL0）。「平面 = 位置で切ると、この形になるはず」という答えの表を先にテストにする。
-//! 今通る行は普通のテスト。通らない行は `#[ignore = "SL1: …"]` のように、通すステップと理由を付ける。
-//! 通らない行の一覧: `cargo test --release --test slices -- --ignored`
+//! 断面の物差し（文書 10 の SL0・SL1）。「平面 = 位置で切ると、この形になるはず」という答えの表のテスト。
 //!
-//! SL1 の前の `run`: 位置 0 は今の `plot`（`flat`・`flat_slice`）。位置 ≠ 0 は、4 次元にして縦の座標を隠し、
-//! 断面の値にその位置を入れる回り道（文書 10 の 1.2）。
-//! SL1 の後は `graph_core::flat_position(pos)` を呼んでから `plot` する形に直し、回り道の分岐を消す（`DETOUR` を false にして `flat_position` を呼ぶ）。
+//! `run` は、`graph_core::flat_position(pos)` を呼んでから画面と同じ入口の `plot`（`flat`・`flat_slice`）を呼ぶ（SL1）。
+//! SL0 で使った 4 次元の回り道（縦の座標を隠して断面の値に位置を入れる）は消した。
+//! 表の後ろに、SL1 の完了の条件（位置を渡さなければ今と同じ・GLSL が位置によらない・時間・継ぎ目の上の切り口）を足した。
 
-use graph_core::{definitions, equation, plot};
+use graph_core::{definitions, equation, flat_position, plot};
 use std::f64::consts::{PI, TAU};
 
 const DOM: f64 = 3.0;
@@ -32,19 +30,6 @@ impl Plane {
             Plane::Zx => [2, 0, 1],
             Plane::Xy => [0, 1, 2],
         }
-    }
-    /// 縦（切る平面に垂直）の座標の番号
-    fn vertical(self) -> usize {
-        match self {
-            Plane::Yz => 0,
-            Plane::Zx => 1,
-            Plane::Xy => 2,
-        }
-    }
-    /// 回り道（4 次元）の `axes`: 縦の座標を隠し、4 番目の座標 w（値 0）を縦にする
-    fn axes4(self) -> [u32; 3] {
-        let a = self.axes3();
-        [a[0], a[1], 3]
     }
 }
 
@@ -76,34 +61,39 @@ struct Case {
     want: Want,
 }
 
-/// SL1 の前は、位置 ≠ 0 を 4 次元の回り道で渡す。SL1 の後は false にして `flat_position` を使う
-const DETOUR: bool = true;
-
-/// 画面と同じ入口で 2D の切り口を出し、頂点（x, y）と三角形の索引を返す。誤りになったら Err
+/// 画面と同じ入口で 2D の切り口を出し、頂点（x, y）と三角形の索引を返す。誤りになったら Err。
+/// 位置は `flat_position` で渡す（SL1。SL0 の 4 次元の回り道は消した）
 fn run(c: &Case) -> Result<(Vec<[f64; 2]>, Vec<[f64; 2]>, usize, f32), String> {
+    run_with(c, V0, true)
+}
+
+/// `run` の、媒介変数 v の範囲の始まりと、`flat_position` を呼ぶか（false なら呼ばない。位置 0 の行と比べる）を選べる版
+fn run_with(c: &Case, v0: f64, call_position: bool) -> Result<(Vec<[f64; 2]>, Vec<[f64; 2]>, usize, f32), String> {
+    let m = plot_case(c, v0, call_position)?;
+    Ok(vertices_of(m))
+}
+
+fn plot_case(c: &Case, v0: f64, call_position: bool) -> Result<graph_core::MeshResult, String> {
     definitions("");
-    let detour = DETOUR && c.pos != 0.0;
-    let (dims, axes, slice) = if detour {
-        let mut s = vec![0.0; 4];
-        s[c.plane.vertical()] = c.pos;
-        (4u32, c.plane.axes4(), s)
-    } else {
-        (3, c.plane.axes3(), vec![0.0; 3])
-    };
+    let (dims, axes, slice) = (3u32, c.plane.axes3(), vec![0.0; 3]);
     let rd = equation::rot_dims(dims as usize);
     let mut rotation = vec![0.0; rd * (rd - 1) / 2];
     if let Some((k, a)) = c.rot {
         rotation[k] = a;
     }
     let src = c.src;
-    let m = std::panic::catch_unwind(|| {
+    let pos = c.pos;
+    std::panic::catch_unwind(|| {
+        if call_position {
+            flat_position(pos);
+        }
         plot(
             src,
             &[-DOM, DOM, -DOM, DOM, -DOM, DOM],
             150,
             80,
             "u,v",
-            &[0.0, TAU, V0, V0 + TAU],
+            &[0.0, TAU, v0, v0 + TAU],
             "",
             &[],
             "",
@@ -126,7 +116,10 @@ fn run(c: &Case) -> Result<(Vec<[f64; 2]>, Vec<[f64; 2]>, usize, f32), String> {
         )
     })
     .map_err(|_| format!("{src}: panic"))?
-    .map_err(|_| format!("{src}: 誤り"))?;
+    .map_err(|_| format!("{src}: 誤り"))
+}
+
+fn vertices_of(m: graph_core::MeshResult) -> (Vec<[f64; 2]>, Vec<[f64; 2]>, usize, f32) {
     let pos = m.positions();
     let mut pts: Vec<[f64; 2]> = vec![];
     for p in pos.chunks_exact(3) {
@@ -152,7 +145,7 @@ fn run(c: &Case) -> Result<(Vec<[f64; 2]>, Vec<[f64; 2]>, usize, f32), String> {
             }
         }
     }
-    Ok((pts, line_pts, idx.len() / 3, tri as f32))
+    (pts, line_pts, idx.len() / 3, tri as f32)
 }
 
 fn vertices(c: &Case) -> Vec<[f64; 2]> {
@@ -302,7 +295,6 @@ fn r7_torus_xy_c0() {
     check(&case(TORUS, Plane::Xy, 0.0, Want::Circles(&[1.5, 2.5])));
 }
 #[test]
-#[ignore = "SL1: 媒介変数の曲面は 4 次元の回り道で隠せない。slice_mesh(&m, c) で通る"]
 fn r7_torus_xy_c03() {
     check(&case(TORUS, Plane::Xy, 0.3, Want::Circles(&[1.6, 2.4])));
 }
@@ -321,7 +313,6 @@ fn r9_disk_on_the_plane_c0() {
     check(&case("z=0,x^2+y^2<=1", Plane::Xy, 0.0, Want::Area(PI)));
 }
 #[test]
-#[ignore = "SL1: 回り道では z = 0 が定数の式になり誤りになる。式の縦の座標を c に置き換えると空になる"]
 fn r9_disk_on_the_plane_c01() {
     check(&case("z=0,x^2+y^2<=1", Plane::Xy, 0.1, Want::Empty));
 }
@@ -352,4 +343,100 @@ fn r10_cylinder_ignores_the_position() {
 fn r11_rotated_sphere_xy_c05() {
     let c = Case { src: "(x-1)^2+y^2+z^2=1", plane: Plane::Xy, pos: 0.5, rot: Some((1, PI / 2.0)), want: Want::Circle { r: 0.75f64.sqrt() } };
     check(&c);
+}
+
+// ---------------------------------------------------------------- SL1 の完了の条件
+
+/// 頂点・索引・線のビット
+fn bits(m: graph_core::MeshResult) -> (Vec<u32>, Vec<u32>, Vec<u32>, Vec<u32>, String) {
+    let mut m = m;
+    let kind = m.kind();
+    let p = m.positions().iter().map(|v| v.to_bits()).collect();
+    let i = m.indices();
+    let o = m.take_outline().iter().map(|v| v.to_bits()).collect();
+    let d = m.take_outline_dashed().iter().map(|v| v.to_bits()).collect();
+    (p, i, o, d, kind)
+}
+
+/// 位置を渡さないときと 0 を渡すときで、結果がビットまで同じ。位置は次の 1 回の plot だけに効く
+#[test]
+fn position_zero_is_bit_identical() {
+    graph_core::mesh::set_fixed_timing(true);
+    let srcs = [SPHERE, ELLIPSOID, PARABOLOID, BALL, TORUS, "z=0,x^2+y^2<=1", "x^2+y^2=4", "y=sin(x)", "(cos(t),sin(t),t)", "x^2+y^2+z^2<=4, z>=x"];
+    for src in srcs {
+        for plane in [Plane::Xy, Plane::Yz] {
+            let c = case(src, plane, 0.0, Want::Empty);
+            let a = bits(plot_case(&c, V0, false).unwrap());
+            let b = bits(plot_case(&c, V0, true).unwrap());
+            assert!(a == b, "{src}: flat_position(0) で変わった");
+            // 位置 1 を渡した次の plot は、位置 0 に戻る
+            let one = case(src, plane, 1.0, Want::Empty);
+            let _ = plot_case(&one, V0, true);
+            let again = bits(plot_case(&c, V0, false).unwrap());
+            assert!(a == again, "{src}: 位置が次の plot に残った");
+        }
+    }
+}
+
+/// GPU の式は位置によらない（GLSL は同じ文字列、1 次式は同じ数）。GLSL に uPos がある
+#[test]
+fn gpu_glsl_does_not_depend_on_the_position() {
+    for (src, plane, other) in [(SPHERE, Plane::Xy, 1.7), (PARABOLOID, Plane::Xy, 1.0), (BALL, Plane::Xy, 1.0), (ELLIPSOID, Plane::Yz, 0.5), ("x^2+y^2+z^2=4, y>=0", Plane::Xy, 1.0)] {
+        let m0 = plot_case(&case(src, plane, 0.0, Want::Empty), V0, true).unwrap();
+        let m1 = plot_case(&case(src, plane, other, Want::Empty), V0, true).unwrap();
+        let (g0, g1) = (m0.gpu2d_glsl(), m1.gpu2d_glsl());
+        assert!(!g0.is_empty(), "{src}: GPU の式が無い");
+        assert!(g0.contains("uPos"), "{src}: GLSL に uPos が無い");
+        assert_eq!(g0, g1, "{src}: 位置で GLSL が変わった");
+        assert_eq!(m0.gpu2d_affine(), m1.gpu2d_affine(), "{src}: 位置で 1 次式が変わった");
+        assert_eq!(m0.gpu2d_info(), m1.gpu2d_info(), "{src}");
+    }
+    // 回した球も（1 次式は回転で決まり、位置によらない）
+    let rot = |pos| Case { src: "(x-1)^2+y^2+z^2=1", plane: Plane::Xy, pos, rot: Some((1, PI / 2.0)), want: Want::Empty };
+    let (m0, m1) = (plot_case(&rot(0.0), V0, true).unwrap(), plot_case(&rot(0.5), V0, true).unwrap());
+    assert!(!m0.gpu2d_glsl().is_empty());
+    assert_eq!(m0.gpu2d_glsl(), m1.gpu2d_glsl());
+    assert_eq!(m0.gpu2d_affine(), m1.gpu2d_affine());
+    // 数だけになる行がある式（z = 0 の上の円板）は、位置 ≠ 0 では GPU の式を作らない（c を畳み込んだ式になるため）
+    let disk = plot_case(&case("z=0,x^2+y^2<=1", Plane::Xy, 0.1, Want::Empty), V0, true).unwrap();
+    assert!(disk.gpu2d_glsl().is_empty());
+}
+
+/// 形が切り口の位置によるか（MeshResult::uses_vertical）
+#[test]
+fn uses_vertical_flags() {
+    for (src, want) in [(SPHERE, true), (PARABOLOID, true), (BALL, true), (TORUS, true), ("x^2+y^2=4", false), ("y=sin(x)", false), ("(cos(t),sin(t),t)", false)] {
+        let m = plot_case(&case(src, Plane::Xy, 0.5, Want::Empty), V0, true).unwrap();
+        assert_eq!(m.uses_vertical(), want, "{src}");
+    }
+}
+
+/// 時間: 球の切り口（陰関数の細かさ 80）が、位置 1 で 12 ms 以内（位置 0 は 9.3 ms。文書 10 の 1.2）。
+/// ほかのビルドで PC が忙しいと落ちることがあるので、位置 0 の 1.3 倍以内でもよい
+#[test]
+fn sphere_slice_is_fast() {
+    let best = |pos: f64| {
+        (0..5)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                plot_case(&case(SPHERE, Plane::Xy, pos, Want::Empty), V0, true).unwrap();
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let (t0, t1) = (best(0.0), best(1.0));
+    println!("球の切り口: 位置 0 で {t0:.2} ms、位置 1 で {t1:.2} ms");
+    assert!(t1 <= 12.0 || t1 <= 1.3 * t0, "位置 1 で {t1:.2} ms（位置 0 は {t0:.2} ms）");
+}
+
+/// トーラスの継ぎ目（v = 0 と 2π）の上の切り口: v の範囲を [0, 2π] にしても、外側の円（半径 2.5）が出る
+#[test]
+fn torus_seam_on_the_plane() {
+    for (pos, rs) in [(0.0, &[1.5, 2.5][..]), (0.3, &[1.6, 2.4][..])] {
+        let c = case(TORUS, Plane::Xy, pos, Want::Empty);
+        let (v, ..) = run_with(&c, 0.0, true).unwrap();
+        for r in rs {
+            assert!(v.iter().any(|p| (p[0].hypot(p[1]) - r).abs() < MESH_TOL), "位置 {pos}: 半径 {r} の頂点が無い");
+        }
+    }
 }

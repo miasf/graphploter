@@ -96,6 +96,9 @@ pub struct MeshResult {
     flat: bool,
     /// 2D 表示の切り口（射影し直すときも、平面との交わりの線にする）
     flat_slice: bool,
+    /// 2D の切り口で、形が切り口の位置（縦の座標）による（媒介変数表示の曲面・縦の座標を使う式は真。曲線・点・ベクトル場は偽。文書 10 の SL1）。
+    /// 偽なら、位置を変えても頼み直さなくてよい
+    uses_vertical: bool,
     /// 2D 表示の不等式の領域の境目の線（実線・点線。線分ごとに 2 点と NaN、または点の列）。ふつうは空
     outline: (Vec<f32>, Vec<f32>),
     /// 実線の点ごとの値（ベクトル場の流線の大きさ）。ふつうは空
@@ -201,6 +204,7 @@ impl MeshResult {
             solid: false,
             flat,
             flat_slice: false,
+            uses_vertical: last_uses_vertical(),
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -258,6 +262,11 @@ impl MeshResult {
     /// 同じく、表示中の 3 つの座標の番号
     pub fn gpu3d_axes(&self) -> Vec<u32> {
         self.gpu3d.as_ref().map_or(Vec::new(), |g| g.axes.map(|a| a as u32).to_vec())
+    }
+    /// 2D の切り口で、形が切り口の位置（[`flat_position`]）によるか。偽なら、位置を変えても同じ形
+    #[wasm_bindgen(getter)]
+    pub fn uses_vertical(&self) -> bool {
+        self.uses_vertical
     }
     /// GPU の描き方を使えない理由。使えるなら空
     #[wasm_bindgen(getter)]
@@ -714,6 +723,7 @@ pub fn coord_grid(
         solid: false,
         flat,
         flat_slice: false,
+        uses_vertical: false,
         outline: Default::default(),
         outline_values: Vec::new(),
         vector_arrows: false,
@@ -1052,6 +1062,7 @@ pub fn plot(
     let home = HOME_BOX.with(|h| h.take());
     // 持ち上げの高さの切り詰めの幅（IV3）。誤りで途中で返っても次の呼び出しに残らないよう、最初に取り出す
     let tall = INTEGRAL_TALL.with(|s| s.replace(0.0));
+    let flat_pos = take_flat_pos();
     // 流れの絵を帯に分けて計算する段階（B8）。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す
     let raster_mode = RASTER_MODE.with(|m| std::mem::replace(&mut *m.borrow_mut(), RasterMode::Normal));
     RASTER_OUT.with(|o| o.borrow_mut().clear());
@@ -1108,6 +1119,7 @@ pub fn plot(
         lift_param: complex_mode == mesh::ComplexMode::Param,
         complex_params: split(complex_params),
         flat_slice: flat && flat_slice,
+        flat_pos: if flat && flat_slice { flat_pos } else { 0.0 },
         complex_coords,
         coord_names: None,
     };
@@ -1142,7 +1154,10 @@ pub fn plot(
     // 流れの絵（B0）。build の後にこれを見て画像を作る（LIC は B3、吸引域は B5）
     let flow = FLOW_STYLE.with(|s| s.borrow_mut().take());
     let ftle_opt = FTLE_STYLE.with(|s| s.replace(FtleStyle::default()));
+    let _ = equation::take_flat_gpu();
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
+    // 2D の切り口の位置でずらした式の、ずらす前の式（画素ごとの描き方の式を作る。文書 10 の SL1）
+    let flat_gpu = equation::take_flat_gpu();
     // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし
     let values = {
         let mut ps = consts.clone();
@@ -1266,6 +1281,13 @@ pub fn plot(
     if proxied.is_some() {
         expand::add_note(PROXY_NOTE);
     }
+    // 2D の切り口の位置 c で式をずらしたとき: 画素ごとの描き方の式は、ずらす前の式から作る（c は uniform の uPos で渡すので、
+    // GLSL は c によらない）。ずらした式から作った GLSL は c を畳み込んであり uPos と合わないので、作れなければ使わない（メッシュで描く）
+    if ctx.flat_pos() != 0.0 && built.gpu2d.is_some() {
+        if let (true, source) = &flat_gpu {
+            built.gpu2d = source.as_ref().and_then(|s| unshifted_gpu2d(s, &plot, &ctx));
+        }
+    }
     // 流れの絵（文書 4 の B3 LIC・B4 FTLE・B5 吸引域）: 画素ごとの値の画像。2D 表示だけ。
     // 帯に分けて計算するとき（B8）は、計画・帯の行の段階では画像を作らず、数の配列を RASTER_OUT に置く
     let mut raster_out = None;
@@ -1338,7 +1360,7 @@ pub fn plot(
         Some(sh) => {
             let mut m = mesh::project(sh, &ctx.view, dom);
             if flat {
-                m = flat_finish(m, built.curve, ctx.flat_slice);
+                m = flat_finish(m, built.curve, ctx.flat_slice, ctx.flat_pos());
             }
             m
         }
@@ -1346,6 +1368,8 @@ pub fn plot(
     };
     // 2D の切り口で、射影してから線にした媒介変数表示の曲面
     let curve = built.curve || (ctx.flat_slice && built.shape.is_some());
+    // 2D の切り口で、形が切り口の位置によるか（点を作ってから切る曲面・縦の座標を使う式）
+    let uses_vertical = ctx.flat_slice && (built.uses_vertical || (built.shape.is_some() && !built.curve));
     // 表示範囲の箱の中だけを残す図形（ker・Im の直線・平面。計画 M7）。回転が変わったら作り直すので、射影する前の形は返さない
     let trimmed = expand::trim_requested();
     if trimmed && coord.is_none() {
@@ -1414,7 +1438,7 @@ pub fn plot(
             if *rotated {
                 source_holes.extend(mesh::points_in_axes(marks, space.axes, &space.slice));
             } else {
-                append_visible_holes(&mut holes, marks, dom, flat, ctx.flat_slice, ctx.size);
+                append_visible_holes(&mut holes, marks, dom, flat, ctx.flat_slice, 0.0, ctx.size);
             }
         }
     } else if let equation::Plot::Implicit { slice_source: Some(source), .. } = &plot {
@@ -1424,7 +1448,7 @@ pub fn plot(
             let marks = holes::surface(expr, prog, names, *axis, &params, ext, &excluded);
             let local = mesh::points_in_axes(marks, space.axes, &space.slice);
             let mut exact = Vec::new();
-            append_visible_holes(&mut exact, local.chunks_exact(n).map(|p| ctx.view.apply(p)), dom, flat, true, ctx.size);
+            append_visible_holes(&mut exact, local.chunks_exact(n).map(|p| ctx.view.apply(p)), dom, flat, true, 0.0, ctx.size);
             if ctx.complex_mode == mesh::ComplexMode::Off {
                 let lines = holes::extruded_lines(expr, prog, names, *axis, &params, ext, false);
                 let positions = line_in_axes(&lines, &space);
@@ -1440,7 +1464,7 @@ pub fn plot(
                     let t = a[2] / (a[2] - b[2]);
                     Some([a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0.0])
                 });
-                append_visible_holes(&mut exact, intersections, dom, flat, true, ctx.size);
+                append_visible_holes(&mut exact, intersections, dom, flat, true, 0.0, ctx.size);
             }
             if !exact.is_empty() {
                 // A tessellated slice can have crossings on both sides of the same tangent point.
@@ -1456,7 +1480,7 @@ pub fn plot(
     }
     if !fully_excluded {
         let marks = source_holes.chunks_exact(n).map(|p| ctx.view.apply(p));
-        append_visible_holes(&mut holes, marks, dom, flat, ctx.flat_slice && !built.curve, ctx.size);
+        append_visible_holes(&mut holes, marks, dom, flat, ctx.flat_slice && !built.curve, ctx.flat_pos(), ctx.size);
         if !curve {
             outline.1.extend(project_dashed(&source_dashed, n, &ctx.view, dom, flat));
         }
@@ -1489,6 +1513,8 @@ pub fn plot(
     // 写像の行（文書 4 の C0）は、添えの線（族 1）の移した先を作るときに求めてある
     let mut extra_target = std::mem::take(&mut built.extra_target);
     if let Some(c) = &coord {
+        // 2D の切り口の位置 c: 座標の値の空間の点は、縦 = c の平面の上にある（2D の頂点は縦 = 0 に置いてある）
+        lift_to_slice(&mut [&mut inner.positions, &mut outline.0, &mut outline.1, &mut holes, &mut extra], ctx.flat_pos());
         extra_target = c.apply_line(&mut extra, flat);
         // 作る範囲からはみ出した所を落とす（媒介変数表示は、範囲が媒介変数で決まるので切らない）
         let parametric = built.shape.is_some() && !built.rotated_explicit;
@@ -1518,6 +1544,7 @@ pub fn plot(
         inner,
         flat,
         flat_slice: ctx.flat_slice,
+        uses_vertical,
         outline,
         outline_target,
         extra,
@@ -2728,6 +2755,8 @@ pub fn hidden_style(values: Vec<f64>) {
 thread_local! {
     /// 次の [`plot`] だけに効く設定の箱（[`home_box`]）
     static HOME_BOX: std::cell::Cell<Option<[f64; 6]>> = const { std::cell::Cell::new(None) };
+    /// 次の [`plot`]（か [`Shape::project`]）だけに効く、2D の切り口の平面の位置（[`flat_position`]）
+    static FLAT_POS: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
 }
 
 /// 次の [`plot`] で使う「設定の箱」（表示範囲の設定の 6 つの数。文書 10 の VW3。その 1 回だけ効く）。
@@ -2737,6 +2766,19 @@ thread_local! {
 pub fn home_box(domain: &[f64]) {
     let b = <[f64; 6]>::try_from(domain).ok().filter(|b| b.iter().all(|v| v.is_finite()));
     HOME_BOX.with(|h| h.set(b));
+}
+
+/// 次の [`plot`]（か [`Shape::project`]）で、2D の切り口の平面を「縦の座標 = `pos`」にする（その 1 回だけ。呼ばなければ 0 で、今までと同じ。
+/// 文書 10 の SL1）。2D 表示の切り口（`flat`・`flat_slice`）のときだけ効く。数でなければ 0。
+/// 関係の行（陰関数・陽関数・連立・不等式・集合）は式の縦の座標をずらしてから「縦 = 0」の道を通し、媒介変数表示などは点を作ってから平面で切る。
+/// 画素ごとの描き方（`gpu2d_glsl`）の式には位置を入れない（uniform の `uPos` で渡す）
+#[wasm_bindgen]
+pub fn flat_position(pos: f64) {
+    FLAT_POS.with(|p| p.set(if pos.is_finite() { pos } else { 0.0 }));
+}
+
+fn take_flat_pos() -> f64 {
+    FLAT_POS.with(|p| p.replace(0.0))
 }
 
 thread_local! {
@@ -3160,21 +3202,41 @@ pub fn field_mode_reset() {
 }
 
 /// 2D 表示で、3次元に射影した形を平面に描く形にする。
-/// 「切り口」なら曲面と平面（縦の座標 = 0）の交わりの線、「投影」なら縦の座標を 0 にした形
-fn flat_finish(mut m: mesh::Mesh, curve: bool, slice: bool) -> mesh::Mesh {
+/// 「切り口」なら曲面と平面（縦の座標 = `pos`）の交わりの線、「投影」なら縦の座標を 0 にした形。
+/// 切り口の線の縦の座標も 0 にする（2D の頂点は、どれも縦 = 0 の平面に置く）
+fn flat_finish(mut m: mesh::Mesh, curve: bool, slice: bool, pos: f64) -> mesh::Mesh {
     if slice && !curve {
-        return mesh::slice_mesh(&m, 0.0);
+        let mut s = mesh::slice_mesh(&m, pos as f32);
+        if pos != 0.0 {
+            for z in s.positions.iter_mut().skip(2).step_by(3).filter(|z| z.is_finite()) {
+                *z = 0.0;
+            }
+        }
+        return s;
     }
     mesh::flatten(&mut m, curve);
     m
 }
 
+/// 2D の切り口の位置 `pos` が 0 でなければ、点（3 つずつ）の縦の座標を `pos` にする（座標系で移す前。座標の値の空間の切り口の平面）
+fn lift_to_slice(lists: &mut [&mut Vec<f32>], pos: f64) {
+    if pos == 0.0 {
+        return;
+    }
+    for v in lists.iter_mut() {
+        for z in v.iter_mut().skip(2).step_by(3).filter(|z| z.is_finite()) {
+            *z = pos as f32;
+        }
+    }
+}
+
+/// 白丸の印 `marks` のうち、表示範囲の中のものを足す。`slice` なら、縦の座標が `level`（切り口の平面）の上のものだけ
 fn append_visible_holes(
     holes: &mut Vec<f32>, marks: impl IntoIterator<Item = [f64; 3]>,
-    dom: mesh::Domain, flat: bool, slice: bool, size: f64,
+    dom: mesh::Domain, flat: bool, slice: bool, level: f64, size: f64,
 ) {
     for mut p in marks {
-        if !p.iter().all(|v| v.is_finite()) || (slice && p[2].abs() > size * 1e-9) {
+        if !p.iter().all(|v| v.is_finite()) || (slice && (p[2] - level).abs() > size * 1e-9) {
             continue;
         }
         if flat {
@@ -3282,6 +3344,18 @@ struct Ctx<'a> {
     tall: f64,
 }
 
+impl Ctx<'_> {
+    /// 2D の切り口の平面の位置 c（切り口でなければ 0）。点を作ってから切る図形（媒介変数表示など）は、この平面で切る。
+    /// 関係の行は式の段でずらしてある（[`equation::Space::flat_shift`]）ので、その図形の点・白丸は縦 = 0 の平面で見る
+    fn flat_pos(&self) -> f64 {
+        if self.flat_slice {
+            self.space.flat_pos
+        } else {
+            0.0
+        }
+    }
+}
+
 /// 作った図形。媒介変数表示などは、回転・射影する前の n 次元の点（`shape`）で持つ
 #[derive(Default)]
 struct Built {
@@ -3324,6 +3398,8 @@ struct Built {
     volume: Option<(Vec<f32>, usize)>,
     /// 2D 表示で、画素ごとに描くための GLSL
     gpu2d: Option<gpu2d::Scene2d>,
+    /// 2D の切り口で、形が縦の座標（切り口の位置）による（[`MeshResult`] の `uses_vertical`。文書 10 の SL1）
+    uses_vertical: bool,
 }
 
 impl Built {
@@ -3700,6 +3776,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         let kind = format!("{} × {}", parts.first().map_or(String::new(), |b| b.kind.clone()), parts.len());
         let rotated_explicit = parts.iter().any(|b| b.rotated_explicit);
         let parts_curve_raw = parts.first().is_some_and(|b| b.curve);
+        let uses_vertical = parts.iter().any(|b| b.uses_vertical || (ctx.flat_slice && b.shape.is_some() && !b.curve));
         let fields = parts.iter().flat_map(|b| b.fields.iter().cloned()).collect();
         let outline = (
             parts.iter().flat_map(|b| b.outline.0.iter().copied()).collect(),
@@ -3715,7 +3792,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             if let Some(shape) = mesh::merge_shapes(shapes.clone()) {
                 // 切り口の線にするのは射影した後（plot・Shape::project）なので、ここでは元の種類のままにする
                 let curve = parts_curve_raw;
-                return Ok(Built { shape: Some(shape), source_holes, source_dashed, fields, curve, kind, rotated_explicit, outline, extra, ..Default::default() });
+                return Ok(Built { shape: Some(shape), source_holes, source_dashed, fields, curve, kind, rotated_explicit, outline, extra, uses_vertical, ..Default::default() });
             }
             // つなげられない（点の並べ方が違う）ときは、射影してからつなげる
             let meshes = shapes
@@ -3723,15 +3800,15 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 .map(|sh| {
                     let m = mesh::project(sh, &ctx.view, ctx.dom);
                     if ctx.flat {
-                        flat_finish(m, curve, ctx.flat_slice)
+                        flat_finish(m, curve, ctx.flat_slice, ctx.flat_pos())
                     } else {
                         m
                     }
                 })
                 .collect();
             let marks = source_holes.chunks_exact(ctx.space.dims).map(|p| ctx.view.apply(p));
-            append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.size);
-            return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, extra, ..Default::default() });
+            append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.flat_pos(), ctx.size);
+            return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, extra, uses_vertical, ..Default::default() });
         }
         let meshes = parts
             .into_iter()
@@ -3739,7 +3816,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 Some(sh) => {
                     let m = mesh::project(sh, &ctx.view, ctx.dom);
                     if ctx.flat {
-                        flat_finish(m, curve, ctx.flat_slice)
+                        flat_finish(m, curve, ctx.flat_slice, ctx.flat_pos())
                     } else {
                         m
                     }
@@ -3748,8 +3825,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             })
             .collect();
         let marks = source_holes.chunks_exact(ctx.space.dims).map(|p| ctx.view.apply(p));
-        append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.size);
-        return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, extra, ..Default::default() });
+        append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.flat_pos(), ctx.size);
+        return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, extra, uses_vertical, ..Default::default() });
     }
     if let Some(mut b) = field_built(plot, ctx) {
         if let P::Limit { report, .. } = plot {
@@ -4156,12 +4233,10 @@ fn sheets(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut St
     mesh::parametric_sheets_nd(sets, &ranges, ctx.layers, ctx.resolution)
 }
 
-/// 2D 表示の図形を作る（[`plot`] の `flat` を参照）
-fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
+/// 縦の座標を使っているか（使っていなければ、投影も切り口も同じ形になる）
+fn plot_uses_vertical(plot: &equation::Plot) -> bool {
     use equation::Plot as P;
-    let (space, dom) = (ctx.space, ctx.dom);
-    // 縦の座標を使っているか（使っていなければ、投影も切り口も同じ形になる）
-    let uses_vertical = match plot {
+    match plot {
         P::Explicit { axis: 2, .. } => true,
         // y = f(x, z) などの f の変数は、残り2つの表示中の座標（2つ目が縦）
         P::Explicit { prog, .. } => prog.uses_var_index(1),
@@ -4170,8 +4245,69 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Tilted { .. } => true,
         P::System { eqs, cuts, .. } => eqs.iter().chain(cuts).any(|p| p.uses_var_index(2)),
         _ => false,
-    };
-    LAST_USES_VERTICAL.with(|c| c.set(uses_vertical));
+    }
+}
+
+/// 2D 表示の図形を作る（[`plot`] の `flat` を参照）。切り口の形が縦の座標（切り口の位置）によるかも付ける
+fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
+    // 注目する点の札の z を出すか（文書 15 の PI2。誤りで返っても前の値が残らないよう、先に入れる）
+    LAST_USES_VERTICAL.with(|c| c.set(plot_uses_vertical(plot)));
+    let mut b = build_2d_inner(plot, ctx)?;
+    // 点を作ってから切る図形（媒介変数表示の曲面・立体）は、切り口の位置で形が変わる
+    b.uses_vertical |= plot_uses_vertical(plot) || (b.shape.is_some() && !b.curve);
+    LAST_USES_VERTICAL.with(|c| c.set(b.uses_vertical));
+    Ok(b)
+}
+
+/// 2D の切り口の陽関数 縦 = f(横, 奥) を、画素ごとに描く式: 陰関数 f − 縦 = 0（縦の座標は uniform の uPos。文書 10 の SL1）。
+/// 縦の座標を変数にしておくと、切り口の位置を変えても GLSL を作り直さない
+fn explicit_slice_gpu(expr: &parser::Expr, names: &[String; 3], ctx: &Ctx) -> Option<gpu2d::Scene2d> {
+    use parser::{BinOp, Expr};
+    let f = Expr::Bin(BinOp::Sub, Box::new(expr.clone()), Box::new(Expr::Var(names[2].clone())));
+    let refs = [names[0].as_str(), names[1].as_str(), names[2].as_str()];
+    let prog = eval::Program::compile_with(&f, &refs, &ctx.space.with_hidden(ctx.params)).ok()?;
+    gpu2d::scene(Some(&prog), &[], &[]).ok()
+}
+
+/// 陰関数の、画素ごとに描く式（回転・断面・パラメータを uniform で渡せる形があればそれ、無ければ畳み込んだ式）
+fn implicit_gpu(prog: &eval::Program, gpu: &Option<Box<equation::GpuImplicit>>, space: &equation::Space) -> Option<gpu2d::Scene2d> {
+    match gpu {
+        Some(g) => gpu2d::scene_affine(Some(&g.prog), &[], &[], g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
+        None => gpu2d::scene(Some(prog), &[], &[]).ok(),
+    }
+}
+
+/// 連立（等式 0 本か 1 本と不等式）の、画素ごとに描く式
+fn system_gpu(
+    eqs: &[eval::Program], cuts: &[eval::Program], strict: &[bool], gpu: &Option<Box<equation::GpuSystem>>, space: &equation::Space,
+) -> Option<gpu2d::Scene2d> {
+    match (eqs.len(), gpu) {
+        (0, Some(g)) => gpu2d::scene_affine(None, &g.cuts, strict, g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
+        (0, None) => gpu2d::scene(None, cuts, strict).ok(),
+        (1, Some(g)) => gpu2d::scene_affine(g.eqs.first(), &g.cuts, strict, g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
+        (1, None) => gpu2d::scene(Some(&eqs[0]), cuts, strict).ok(),
+        _ => None,
+    }
+}
+
+/// 2D の切り口の位置 c でずらした図形 `shifted` の、画素ごとに描く式を、ずらす前の図形 `source` から作る
+/// （[`equation::take_flat_gpu`]。c は uniform の uPos で渡すので、GLSL は c によらない）。2 つの種類が合わなければ None
+fn unshifted_gpu2d(source: &equation::Plot, shifted: &equation::Plot, ctx: &Ctx) -> Option<gpu2d::Scene2d> {
+    use equation::Plot as P;
+    match (source, shifted) {
+        (P::Explicit { axis: 2, rotated: false, expr, names, .. }, P::Explicit { axis: 2, rotated: false, .. }) => explicit_slice_gpu(expr, names, ctx),
+        (P::Implicit { prog, gpu, .. }, P::Implicit { .. }) => implicit_gpu(prog, gpu, ctx.space),
+        (P::System { eqs, cuts, strict, gpu, .. }, P::System { eqs: e1, cuts: c1, .. }) if eqs.len() == e1.len() && cuts.len() == c1.len() => {
+            system_gpu(eqs, cuts, strict, gpu, ctx.space)
+        }
+        _ => None,
+    }
+}
+
+fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
+    use equation::Plot as P;
+    let (space, dom) = (ctx.space, ctx.dom);
+    let uses_vertical = plot_uses_vertical(plot);
     // 回した陽関数: 回す前の形を n 次元の点で作り、回して射影してから平面に描く（plot・Shape::project）
     if let P::Explicit { axis, prog, names, expr, rotated: true } = plot {
         if *axis == 2 || uses_vertical {
@@ -4228,11 +4364,12 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     let mut b = Built { kind: plot.kind_label(), ..Default::default() };
     match plot {
         // 切り口: z = f(x, y) と平面 z = 0 の交わりは、曲線 f(x, y) = 0
-        P::Explicit { axis: 2, prog, names, .. } if ctx.flat_slice => {
+        P::Explicit { axis: 2, prog, names, expr, .. } if ctx.flat_slice => {
             b.curve = true;
             b.kind = format!("{} = f({}, {}) の切り口（f = 0）", names[2], names[0], names[1]);
             b.inner = mesh::implicit_curve_2d(prog, dom, res2);
-            b.gpu2d = gpu2d::scene(Some(prog), &[], &[]).ok();
+            // f − 縦 の陰関数（縦は uPos）。作れなければ今までどおり f（切り口の位置 0 のときだけ正しい。0 でなければ plot が作り直す）
+            b.gpu2d = explicit_slice_gpu(expr, names, ctx).or_else(|| gpu2d::scene(Some(prog), &[], &[]).ok());
         }
         P::Explicit { axis: 2, prog, names, expr, .. } => {
             b.kind = format!("{} の値で塗り分け", names[2]);
@@ -4286,10 +4423,7 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             };
             (b.inner, b.extra) = mesh::implicit_curve_2d_parts(prog, dom, res2);
             // 回転・断面・パラメータを uniform で渡せる形（元の座標の式）があればそれ、無ければ畳み込んだ式
-            b.gpu2d = match gpu {
-                Some(g) => gpu2d::scene_affine(Some(&g.prog), &[], &[], g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
-                None => gpu2d::scene(Some(prog), &[], &[]).ok(),
-            };
+            b.gpu2d = implicit_gpu(prog, gpu, space);
         }
         P::Solid { prog, ranges, .. } => {
             b.kind = "範囲で重ねた領域".into();
@@ -4325,17 +4459,15 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let inner = build(plot, &ctx3)?.settle();
             b.kind = inner.kind;
             b.curve = inner.curve || ctx.flat_slice;
-            b.inner = flat_finish(inner.inner, inner.curve, ctx.flat_slice);
+            b.uses_vertical = ctx.flat_slice && !inner.curve;
+            b.inner = flat_finish(inner.inner, inner.curve, ctx.flat_slice, ctx.flat_pos());
         }
         // 縦の座標 = 0 の 2 次元の問題として描く（切り口、または縦の座標を使わない式）
         P::System { eqs, cuts, strict, gpu, exact, .. } => match eqs.len() {
             0 => {
                 b.kind = "不等式の領域（2D）".into();
                 b.inner = mesh::Field::region_strict(cuts, strict).cap(dom, 2, 0.0, true, res2 / 2);
-                b.gpu2d = match gpu {
-                    Some(g) => gpu2d::scene_affine(None, &g.cuts, strict, g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
-                    None => gpu2d::scene(None, cuts, strict).ok(),
-                };
+                b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
                 // 境目の線: 不等式ごとに G_i = 0 の線を、ほかの不等式で切る。厳密な不等式（< ・ >）の分は点線。
                 // 厳密な不等式 G < 0 は G ≤ −ε で切る（x > 0.3, x ≤ 0.3 の x = 0.3 の線を残さない。#139）
                 let margins: Vec<f64> = cuts.iter().zip(strict).map(|(g, &s)| if s { strict_margin(g, dom) } else { 0.0 }).collect();
@@ -4370,10 +4502,7 @@ fn build_2d(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 b.curve = true;
                 b.kind = "陰関数の曲線（不等式で切り取り）".into();
                 (b.inner, b.extra) = mesh::implicit_curve_2d_parts(&eqs[0], dom, res2);
-                b.gpu2d = match gpu {
-                    Some(g) => gpu2d::scene_affine(g.eqs.first(), &g.cuts, strict, g.dims, g.params.len()).ok().map(|s| with_affine(s, space, &g.params)),
-                    None => gpu2d::scene(Some(&eqs[0]), cuts, strict).ok(),
-                };
+                b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
                 let whole = b.inner.positions.clone();
                 for g in cuts {
                     system::clip_segments(&mut b.inner.positions, &mut system::values_of(g), 12);
@@ -4870,6 +4999,9 @@ impl Shape {
     ) -> Result<MeshResult, JsError> {
         let start = timing::now_ms();
         timing::reset();
+        // 2D の切り口の位置（[`flat_position`]。plot と同じく、この 1 回だけ）。媒介変数表示の形は、射影した後でこの平面で切る
+        let pos = take_flat_pos();
+        let pos = if self.flat && self.flat_slice { pos } else { 0.0 };
         let (view, dom) = self.view_for(domain, dims, axes, rotation, center, perspective)?;
         let (mut inner, field, solid) = match (&self.inner, &self.local) {
             (Some(sh), _) => (mesh::project(sh, &view, dom), None, sh.solid),
@@ -4880,7 +5012,7 @@ impl Shape {
             (None, None) => return Err(JsError::new("RECOMPUTE")),
         };
         if self.flat {
-            inner = flat_finish(inner, self.curve, self.flat_slice);
+            inner = flat_finish(inner, self.curve, self.flat_slice, pos);
         }
         let curve = self.curve || self.flat_slice;
         let (field, solid) = if let Some(c) = &self.coord {
@@ -4888,6 +5020,7 @@ impl Shape {
             if self.explicit_used.is_some() {
                 coords::trim_to_domain(&mut inner, dom, curve, self.flat);
             }
+            lift_to_slice(&mut [&mut inner.positions], pos);
             c.apply(&mut inner, curve, self.flat);
             (None, false)
         } else {
@@ -4901,11 +5034,12 @@ impl Shape {
         let mut result = self.result(inner, field, solid && !self.flat, None);
         let marks = self.source_holes.chunks_exact(dims as usize).map(|p| view.apply(p));
         let size = (0..3).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
-        append_visible_holes(&mut result.holes, marks, dom, self.flat, self.flat_slice && !self.curve, size);
+        append_visible_holes(&mut result.holes, marks, dom, self.flat, self.flat_slice && !self.curve, pos, size);
         if !curve {
             result.outline.1 = project_dashed(&self.source_dashed, dims as usize, &view, dom, self.flat);
         }
         if let Some(c) = &self.coord {
+            lift_to_slice(&mut [&mut result.holes], pos);
             result.holes_target = c.apply_line(&mut result.holes, self.flat);
             result.outline_target.1 = c.apply_line(&mut result.outline.1, self.flat);
         }
@@ -4956,6 +5090,8 @@ impl Shape {
             inner,
             flat: self.flat,
             flat_slice: self.flat_slice,
+            // 点を作ってから切る形（曲面）なら、切り口の位置による
+            uses_vertical: self.flat && self.flat_slice && !self.curve,
             outline: (lines, Vec::new()),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -5091,6 +5227,7 @@ impl CapSource {
             solid: false,
             flat: false,
             flat_slice: false,
+            uses_vertical: false,
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,

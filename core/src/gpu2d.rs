@@ -7,7 +7,8 @@
 //!
 //! 画面側（`web/src/lib/gpu2dMaterial.ts`）は、ここで作った GLSL の決まった名前の関数を呼ぶ:
 //! `float gF(int f, vec2 q)`（値）、`vec4 gFD(int f, vec2 q)`（値と、横・奥の座標についての勾配）、
-//! `Div gFI(int f, vec2 lo, vec2 hi)`（矩形の上の飾り付きの区間）。`q` は表示中の (横, 奥) の座標で、縦の座標は 0。
+//! `Div gFI(int f, vec2 lo, vec2 hi)`（矩形の上の飾り付きの区間）。`q` は表示中の (横, 奥) の座標で、縦の座標は uniform の `uPos`
+//! （2D の切り口の平面の位置。文書 10 の SL1。GLSL に位置を入れないので、位置を変えても作り直さない）。
 //! 関数の数は `#define G_EQ`・`G_CUTS`・`G_LINES`（境目の線を引く不等式）・`G_STRICT`（厳密な不等式）で渡す。
 
 use crate::eval::{glsl_bundle, Program};
@@ -24,7 +25,7 @@ pub struct Scene2d {
     pub cuts: usize,
     /// 境目を実線で引く不等式（ビット k が不等式 k）
     pub lines: u32,
-    /// [`scene_affine`] で作ったとき: 画素の座標 q = (横, 奥, 0) から式の座標への 1 次式（座標ごとに [A_k0, A_k1, A_k2, b_k]）と、
+    /// [`scene_affine`] で作ったとき: 画素の座標 q = (横, 奥, uPos) から式の座標への 1 次式（座標ごとに [A_k0, A_k1, A_k2, b_k]）と、
     /// uniform にしたパラメータの名前・値。[`scene`] で作ったとき（パラメータを畳み込んだ式）は空
     pub affine: Vec<f64>,
     pub params: Vec<String>,
@@ -40,7 +41,7 @@ fn strict_mask(strict: &[bool]) -> u32 {
 pub const MAX_CUTS: usize = 8;
 
 /// 2D の図形の GLSL を作る。`eq` は等式 F = 0（無ければ None）、`cuts` は不等式 G ≤ 0、`strict` は不等式ごとに厳密か。
-/// 式の変数は表示中の座標（2 つか 3 つ。3 つ目の縦の座標は 0 にする）。GPU に移せない式なら Err
+/// 式の変数は表示中の座標（2 つか 3 つ。3 つ目の縦の座標は uniform の `uPos`）。GPU に移せない式なら Err
 pub fn scene(eq: Option<&Program>, cuts: &[Program], strict: &[bool]) -> Result<Scene2d, String> {
     if eq.is_none() && cuts.is_empty() {
         return Err("描く物がありません".into());
@@ -69,8 +70,9 @@ pub fn scene(eq: Option<&Program>, cuts: &[Program], strict: &[bool]) -> Result<
     };
     let mut s = format!("#define G_EQ {}\n#define G_CUTS {}\n#define G_LINES {lines}\n#define G_FUNCS {}\n", eq.is_some() as usize, cuts.len(), items.len());
     let _ = writeln!(s, "#define G_STRICT {}", strict_mask(strict));
+    s.push_str("uniform float uPos;\n");
     s.push_str(&body);
-    // 引数の配列を作る（横 q.x、奥 q.y、縦 0）
+    // 引数の配列を作る（横 q.x、奥 q.y、縦 uPos）
     let fill = |out: &mut String, n: usize, ty: &str, vals: [&str; 3]| {
         let _ = writeln!(out, "    {ty} p[{n}];");
         for (k, v) in vals.iter().enumerate().take(n) {
@@ -82,13 +84,13 @@ pub fn scene(eq: Option<&Program>, cuts: &[Program], strict: &[bool]) -> Result<
     let mut inter = String::from("Div gFI(int f, vec2 lo, vec2 hi) {\n");
     for (k, ((_, name), &n)) in items.iter().zip(&lens).enumerate() {
         let _ = writeln!(val, "  if (f == {k}) {{");
-        fill(&mut val, n, "float", ["q.x", "q.y", "0.0"]);
+        fill(&mut val, n, "float", ["q.x", "q.y", "uPos"]);
         let _ = writeln!(val, "    return {name}(p);\n  }}");
         let _ = writeln!(dual, "  if (f == {k}) {{");
-        fill(&mut dual, n, "vec4", ["vec4(q.x, 1.0, 0.0, 0.0)", "vec4(q.y, 0.0, 1.0, 0.0)", "vec4(0.0)"]);
+        fill(&mut dual, n, "vec4", ["vec4(q.x, 1.0, 0.0, 0.0)", "vec4(q.y, 0.0, 1.0, 0.0)", "vec4(uPos, 0.0, 0.0, 0.0)"]);
         let _ = writeln!(dual, "    return {name}d(p);\n  }}");
         let _ = writeln!(inter, "  if (f == {k}) {{");
-        fill(&mut inter, n, "vec2", ["vec2(lo.x, hi.x)", "vec2(lo.y, hi.y)", "vec2(0.0)"]);
+        fill(&mut inter, n, "vec2", ["vec2(lo.x, hi.x)", "vec2(lo.y, hi.y)", "vec2(uPos)"]);
         let _ = writeln!(inter, "    return {name}i(p);\n  }}");
     }
     val.push_str("  return 0.0;\n}\n");
@@ -102,7 +104,7 @@ pub fn scene(eq: Option<&Program>, cuts: &[Program], strict: &[bool]) -> Result<
 
 /// [`scene`] の、回転・断面・パラメータを uniform で渡す版（計画 12 章の G7。3D の光線の描き方と同じ考え方）。
 /// 式は元の座標 x, y, z, w, …（`dims` 個）の式で、その後の `n_params` 個の変数がスライダーのパラメータ（`uParam`）。
-/// 画素の座標 q = (横, 奥, 0) から元の座標への 1 次式 P_k = uPA[k] · q + uPb[k] も uniform。
+/// 画素の座標 q = (横, 奥, uPos) から元の座標への 1 次式 P_k = uPA[k] · q + uPb[k] も uniform（uPos は 2D の切り口の平面の位置）。
 /// 回転・断面・スライダーを動かしても GLSL を作り直さない（[`Scene2d`] の `affine`・`values` だけが変わる）
 pub fn scene_affine(eq: Option<&Program>, cuts: &[Program], strict: &[bool], dims: usize, n_params: usize) -> Result<Scene2d, String> {
     if eq.is_none() && cuts.is_empty() {
@@ -129,16 +131,16 @@ pub fn scene_affine(eq: Option<&Program>, cuts: &[Program], strict: &[bool], dim
     let lines = if eq.is_none() { strict.iter().enumerate().filter(|(_, s)| !**s).fold(0u32, |m, (k, _)| m | (1 << k)) } else { 0 };
     let mut s = format!("#define G_EQ {}\n#define G_CUTS {}\n#define G_LINES {lines}\n#define G_FUNCS {}\n", eq.is_some() as usize, cuts.len(), items.len());
     let _ = writeln!(s, "#define G_STRICT {}", strict_mask(strict));
-    let _ = writeln!(s, "#define G_N {dims}\nuniform vec3 uPA[G_N];\nuniform float uPb[G_N];");
+    let _ = writeln!(s, "#define G_N {dims}\nuniform vec3 uPA[G_N];\nuniform float uPb[G_N];\nuniform float uPos;");
     if n_params > 0 {
         let _ = writeln!(s, "uniform float uParam[{n_params}];");
     }
     s.push_str(&body);
-    let mut val = String::from("float gF(int f, vec2 q) {\n  float p[G_N];\n  for (int k = 0; k < G_N; k++) p[k] = dot(uPA[k], vec3(q, 0.0)) + uPb[k];\n");
-    let mut dual = String::from("vec4 gFD(int f, vec2 q) {\n  vec4 p[G_N];\n  for (int k = 0; k < G_N; k++) p[k] = vec4(dot(uPA[k], vec3(q, 0.0)) + uPb[k], uPA[k]);\n");
-    // 矩形の上の箱: 1 次式の横・奥の項の範囲を足す
+    let mut val = String::from("float gF(int f, vec2 q) {\n  float p[G_N];\n  for (int k = 0; k < G_N; k++) p[k] = dot(uPA[k], vec3(q, uPos)) + uPb[k];\n");
+    let mut dual = String::from("vec4 gFD(int f, vec2 q) {\n  vec4 p[G_N];\n  for (int k = 0; k < G_N; k++) p[k] = vec4(dot(uPA[k], vec3(q, uPos)) + uPb[k], uPA[k]);\n");
+    // 矩形の上の箱: 1 次式の横・奥の項の範囲を足す（縦の項 uPA[k].z × uPos は 1 つの数）
     let mut inter = String::from(
-        "Div gFI(int f, vec2 lo, vec2 hi) {\n  vec2 p[G_N];\n  for (int k = 0; k < G_N; k++) {\n    vec2 ax = uPA[k].x * vec2(lo.x, hi.x);\n    vec2 ay = uPA[k].y * vec2(lo.y, hi.y);\n    p[k] = vec2(min(ax.x, ax.y) + min(ay.x, ay.y), max(ax.x, ax.y) + max(ay.x, ay.y)) + uPb[k];\n  }\n",
+        "Div gFI(int f, vec2 lo, vec2 hi) {\n  vec2 p[G_N];\n  for (int k = 0; k < G_N; k++) {\n    vec2 ax = uPA[k].x * vec2(lo.x, hi.x);\n    vec2 ay = uPA[k].y * vec2(lo.y, hi.y);\n    p[k] = vec2(min(ax.x, ax.y) + min(ay.x, ay.y), max(ax.x, ax.y) + max(ay.x, ay.y)) + (uPA[k].z * uPos + uPb[k]);\n  }\n",
     );
     for (k, (_, name)) in items.iter().enumerate() {
         let _ = writeln!(val, "  if (f == {k}) return {name}(p);");
@@ -169,8 +171,20 @@ mod tests {
         assert_eq!((s.eq, s.cuts, s.lines), (1, 0, 0));
         assert!(s.glsl.starts_with("#define G_EQ 1\n#define G_CUTS 0\n#define G_LINES 0\n#define G_FUNCS 1\n"), "{}", s.glsl);
         assert!(s.glsl.contains("float gE0(float p[3])"));
-        assert!(s.glsl.contains("    p[2] = 0.0;\n    return gE0(p);"), "{}", s.glsl);
+        // 縦の座標は 2D の切り口の平面の位置（uniform。文書 10 の SL1）
+        assert!(s.glsl.contains("uniform float uPos;\n"), "{}", s.glsl);
+        assert!(s.glsl.contains("    p[2] = uPos;\n    return gE0(p);"), "{}", s.glsl);
         assert!(s.glsl.contains("Div gFI(int f, vec2 lo, vec2 hi)"));
+    }
+
+    /// 1 次式で受け取る形も、縦の座標は uPos（値・二重数・区間の 3 つとも）
+    #[test]
+    fn affine_scene_uses_the_position() {
+        let s = scene_affine(Some(&prog("x^2 + y^2 + z^2 - 4", &["x", "y", "z"])), &[], &[], 3, 0).unwrap();
+        assert!(s.glsl.contains("uniform float uPos;\n"), "{}", s.glsl);
+        assert_eq!(s.glsl.matches("vec3(q, uPos)").count(), 2, "{}", s.glsl);
+        assert!(s.glsl.contains("uPA[k].z * uPos + uPb[k]"), "{}", s.glsl);
+        assert!(!s.glsl.contains("vec3(q, 0.0)"), "{}", s.glsl);
     }
 
     #[test]

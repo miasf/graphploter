@@ -49,15 +49,31 @@ fn sign_change(vals: &[f64]) -> bool {
 
 /// 2D: 矩形 [x0, x1] × [y0, y1] を、`depth` 段まで 4 分割しながら判定する。`prog` の変数は (横, 奥)
 pub fn classify_rect(prog: &Program, rect: [f64; 4], depth: u32) -> Cell {
+    classify_rect_in(prog, rect, depth, None)
+}
+
+/// [`classify_rect`] の、2D の切り口の平面の位置 `pos` を渡す版（文書 10 の SL1。GPU の `uPos` と同じ）。
+/// `prog` の変数は (横, 奥, 縦) で、縦の座標を `pos` にして判定する
+pub fn classify_rect_at(prog: &Program, rect: [f64; 4], depth: u32, pos: f64) -> Cell {
+    classify_rect_in(prog, rect, depth, Some(pos))
+}
+
+fn classify_rect_in(prog: &Program, rect: [f64; 4], depth: u32, pos: Option<f64>) -> Cell {
     let [x0, x1, y0, y1] = rect;
-    let d = prog.eval_interval_dec(&[Interval::new(x0, x1), Interval::new(y0, y1)]);
+    let mut boxes = vec![Interval::new(x0, x1), Interval::new(y0, y1)];
+    boxes.extend(pos.map(|c| Interval::new(c, c)));
+    let d = prog.eval_interval_dec(&boxes);
     if d.is_empty() || !d.may_contain_zero() {
         return Cell::None;
     }
     if d.dec >= Dec::Dac {
         // 4 隅と中心の 5 点
         let (xm, ym) = (0.5 * (x0 + x1), 0.5 * (y0 + y1));
-        let vals: Vec<f64> = [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [xm, ym]].iter().map(|p| value_at(prog, p)).collect();
+        let at = |x: f64, y: f64| match pos {
+            Some(c) => value_at(prog, &[x, y, c]),
+            None => value_at(prog, &[x, y]),
+        };
+        let vals: Vec<f64> = [[x0, y0], [x1, y0], [x0, y1], [x1, y1], [xm, ym]].iter().map(|p| at(p[0], p[1])).collect();
         if sign_change(&vals) {
             return Cell::Sure;
         }
@@ -68,7 +84,7 @@ pub fn classify_rect(prog: &Program, rect: [f64; 4], depth: u32) -> Cell {
     let (xm, ym) = (0.5 * (x0 + x1), 0.5 * (y0 + y1));
     let mut best = Cell::None;
     for r in [[x0, xm, y0, ym], [xm, x1, y0, ym], [x0, xm, ym, y1], [xm, x1, ym, y1]] {
-        let c = classify_rect(prog, r, depth - 1);
+        let c = classify_rect_in(prog, r, depth - 1, pos);
         best = match (best, c) {
             (_, Cell::Sure) => return Cell::Sure,
             (Cell::MaybeContinuous, _) | (_, Cell::MaybeContinuous) => Cell::MaybeContinuous,
@@ -263,6 +279,19 @@ mod tests {
         let step = prog("floor(x) - y", &["x", "y"]);
         assert!(!classify_rect(&step, [0.999, 1.001, 0.4, 0.6], 6).drawn());
         assert!(classify_rect(&step, [0.4, 0.6, 0.999, 1.001], 6).drawn() || classify_rect(&step, [0.4, 0.6, -0.001, 0.001], 6).drawn());
+    }
+
+    /// 2D の切り口の位置 c（文書 10 の SL1）: 球 x² + y² + z² = 4 の z = 1 の切り口は、半径 √3 の円
+    #[test]
+    fn rect_at_position() {
+        let sphere = prog("x^2 + y^2 + z^2 - 4", &["x", "y", "z"]);
+        let r = 3f64.sqrt();
+        assert_eq!(classify_rect_at(&sphere, [r - 0.05, r + 0.05, -0.05, 0.05], 4, 1.0), Cell::Sure);
+        // 半径 2（位置 0 の円）の所は、位置 1 では通らない
+        assert_eq!(classify_rect_at(&sphere, [1.95, 2.05, -0.05, 0.05], 4, 1.0), Cell::None);
+        assert_eq!(classify_rect_at(&sphere, [1.95, 2.05, -0.05, 0.05], 4, 0.0), Cell::Sure);
+        // 球の外（位置 2.5）は何も無い
+        assert_eq!(classify_rect_at(&sphere, [-3.0, 3.0, -3.0, 3.0], 6, 2.5), Cell::None);
     }
 
     #[test]

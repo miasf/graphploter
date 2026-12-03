@@ -59,6 +59,9 @@ pub struct Space {
     /// 点を計算して回すのではなく、陰関数として計算し直す（式から直接、縦の座標 = 0 の曲線を求める。
     /// 0 に接するだけの所も見つけられ、格子点の誤差でできる余計な線も出ない）
     pub flat_slice: bool,
+    /// 2D の切り口の平面の位置 c（縦の座標 = c。文書 10 の SL1）。`flat_slice` のときだけ意味がある（ほかは 0）。
+    /// 0 でなければ、関係の行は式の座標をずらしてから「縦 = 0」の道を通す（[`compile_chains`]）
+    pub flat_pos: f64,
     /// 座標を複素数にする: 式の x, y, z を x + i w, y + i w₂, z + i w₃ に置き換える（6 次元以上で使う。[`complexify_coords`]）
     pub complex_coords: bool,
     /// 座標系の座標の名前（計画 9 章の S38。例: r, theta, phi）。式の中のこの名前を、表示中の 3 つの座標に置き換える（[`rename_coords`]）。
@@ -87,8 +90,20 @@ impl Space {
             lift_param: false,
             complex_params: Vec::new(),
             flat_slice: false,
+            flat_pos: 0.0,
             complex_coords: false,
             coord_names: None,
+        }
+    }
+
+    /// 2D の切り口の位置 c で、元の座標 k をずらす量（p_k を p_k + shift[k] に置き換える。文書 10 の 2.7）。
+    /// 回転 q = R(p − m) + m で、p = p' + c Rᵀ e_縦 と置くと q(p) = q(p') + c e_縦 なので、
+    /// 平面 q_縦 = c の上の図形は、F(p' + c Rᵀ e_縦) の「縦 = 0」の切り口と同じ（横・奥の位置は変わらない）
+    pub fn flat_shift(&self) -> Vec<f64> {
+        let c = self.flat_pos;
+        match self.rotation_matrix() {
+            None => (0..self.dims).map(|k| if k == self.axes[2] { c } else { 0.0 }).collect(),
+            Some(m) => (0..rot_dims(self.dims)).map(|k| c * m[self.axes[2]][k]).collect(),
         }
     }
 
@@ -1571,6 +1586,16 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
             if l.op == Op::Ne {
                 // ≠ は面積・長さの無い所を除くだけなので、形は変えずに、除いた所を白丸・点線で示す（lib.rs の mark_excluded）
                 let h = Expr::Bin(BinOp::Sub, Box::new(crate::expand::expand(&l.l, params)?), Box::new(crate::expand::expand(&l.r, params)?));
+                // 2D の切り口の位置 c: 除いた所も、式と同じく元の座標をずらす（切り口の点は縦 = 0 の平面で調べる。文書 10 の SL1）
+                let h = if space.flat_slice && space.flat_pos != 0.0 {
+                    let shift = space.flat_shift();
+                    h.substitute(&|v: &str| {
+                        let s = coord_index(v).and_then(|k| shift.get(k).copied()).filter(|&s| s != 0.0)?;
+                        Some(Expr::Bin(BinOp::Add, Box::new(Expr::Var(v.to_string())), Box::new(Expr::Num(s))))
+                    })
+                } else {
+                    h
+                };
                 let rotated = match space.rotation_matrix() {
                     Some(m) => rotate_coords(&h, &m, space),
                     None => h.clone(),
@@ -1693,7 +1718,6 @@ fn slice_into_plane(chains: &[crate::parser::Chain], params: &Params, space: &Sp
 }
 
 pub(crate) fn compile_chains(mut chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> Result<Plot, String> {
-    let shown = space.shown();
     for chain in &mut chains {
         for e in &mut chain.exprs {
             *e = rename_coords(e, space);
@@ -1710,6 +1734,123 @@ pub(crate) fn compile_chains(mut chains: Vec<crate::parser::Chain>, params: &Par
     chains = crate::parser::expand_shared_bounds(chains);
     // ベクトル = ベクトルは、成分ごとの等式の連立（(x, y, z) = (1, 2, 3) は x = 1, y = 2, z = 3）。計画 M6
     chains = split_vector_relations(chains)?;
+    // 2D の切り口の位置 c（文書 10 の SL1）: 関係の行は、元の座標をずらしてから、今の「縦 = 0」の道を通す
+    if space.flat_slice && space.flat_pos != 0.0 {
+        if let Some(shifted) = shift_chains(&chains, params, space) {
+            return compile_shifted(chains, shifted, params, space);
+        }
+    }
+    compile_prepared(chains, params, space)
+}
+
+thread_local! {
+    /// 2D の切り口の位置 c でずらした式の、ずらす前の式（GPU の画素ごとの描き方の式を作るため。[`take_flat_gpu`]）と、
+    /// ずらした回数（1 回のときだけ使う。リストの部分ごとなど、何回もずらした式は、どれの式か分からない）
+    static FLAT_GPU: std::cell::RefCell<(u32, Option<Plot>)> = const { std::cell::RefCell::new((0, None)) };
+}
+
+/// 2D の切り口の位置 c でずらした式（[`compile_chains`]）の、ずらす前の式を取り出す（`lib.rs` の [`crate::plot`] が、
+/// GPU の式を c によらない形で作るのに使う。c は uniform `uPos` で渡す）。
+/// 1 つ目はずらしたか。2 つ目はずらす前の式（ずらしていない・何回もずらした・GPU で描けない式なら None）
+pub fn take_flat_gpu() -> (bool, Option<Plot>) {
+    FLAT_GPU.with(|g| {
+        let (n, p) = std::mem::take(&mut *g.borrow_mut());
+        (n > 0, p.filter(|_| n == 1))
+    })
+}
+
+/// 2D の切り口の位置 c で、関係の行の元の座標をずらした行（[`Space::flat_shift`]）。
+/// 媒介変数表示・ベクトル場の組を含む行は、点を作ってから切るので、ずらさない（None）。
+/// 「座標 = 式」の形の座標（陽関数の z = f(x, y) など）は、その座標をずらす代わりに反対の側から引く（z = f(x, y) − c。陽関数のまま）。
+/// 関係の無い 1 つの式（z = 式 の略記）は、「縦 = 式」の行にしてからずらす
+fn shift_chains(chains: &[crate::parser::Chain], params: &Params, space: &Space) -> Option<Vec<crate::parser::Chain>> {
+    use crate::parser::Chain;
+    let has_tuple = |e: &Expr| {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            if matches!(x, Expr::Tuple(_)) {
+                found.set(true);
+            }
+            None
+        });
+        found.get()
+    };
+    if chains.iter().any(|c| c.exprs.iter().any(has_tuple)) {
+        return None;
+    }
+    let shift = space.flat_shift();
+    let amount = |name: &str| coord_index(name).and_then(|k| shift.get(k).copied()).filter(|&s| s != 0.0);
+    let shown = space.shown();
+    let mut out = Vec::with_capacity(chains.len());
+    for c in chains {
+        // = の無い式は「縦の座標 = 式」（compile_chains と同じ読み方。縦の座標を使う式・複素平面の図形・行列はそのまま）
+        let c = if c.rels.is_empty()
+            && c.exprs.len() == 1
+            && !matches!(c.exprs[0], Expr::Matrix { .. })
+            && !c.exprs[0].uses_var(&shown[2])
+            && matches!(complex_plane(&c.exprs[0], params, space), Ok(None))
+        {
+            Chain { exprs: vec![Expr::Var(shown[2].clone()), c.exprs[0].clone()], rels: vec![Rel::Eq], pos: vec![c.pos.first().copied().unwrap_or(0); 2] }
+        } else {
+            c.clone()
+        };
+        // 「座標 = 式」の座標（その座標がちょうど 1 つの側だけにあり、その側が座標そのもの）
+        let lone = c.exprs.iter().enumerate().find_map(|(i, e)| match e {
+            Expr::Var(v) if amount(v).is_some() && c.exprs.iter().enumerate().all(|(j, f)| j == i || !f.uses_var(v)) => Some((i, v.clone())),
+            _ => None,
+        });
+        let moved = |e: &Expr| {
+            e.substitute(&|v: &str| {
+                if lone.as_ref().is_some_and(|(_, l)| l == v) {
+                    return None;
+                }
+                amount(v).map(|s| Expr::Bin(BinOp::Add, Box::new(Expr::Var(v.to_string())), Box::new(Expr::Num(s))))
+            })
+        };
+        let exprs = c
+            .exprs
+            .iter()
+            .enumerate()
+            .map(|(i, e)| match &lone {
+                Some((j, _)) if *j == i => e.clone(),
+                Some((_, v)) => Expr::Bin(BinOp::Sub, Box::new(moved(e)), Box::new(Expr::Num(amount(v).unwrap_or(0.0)))),
+                None => moved(e),
+            })
+            .collect();
+        out.push(Chain { exprs, rels: c.rels.clone(), pos: c.pos.clone() });
+    }
+    Some(out)
+}
+
+/// ずらした行 `shifted` で図形を作り、GPU の式のために、ずらす前の行 `chains` の図形も覚えておく（[`take_flat_gpu`]）。
+/// 縦の座標に数を入れて数だけになる行がある（[`slice_into_plane`]）とき・GPU で描かない種類の図形のときは、覚えない
+fn compile_shifted(
+    chains: Vec<crate::parser::Chain>, shifted: Vec<crate::parser::Chain>, params: &Params, space: &Space,
+) -> Result<Plot, String> {
+    let mut at0 = space.clone();
+    at0.flat_pos = 0.0;
+    let sliced = slice_into_plane(&shifted, params, &at0).is_some() || slice_into_plane(&chains, params, &at0).is_some();
+    let plot = compile_prepared(shifted, params, &at0)?;
+    let source = if !sliced && matches!(plot, Plot::Explicit { .. } | Plot::Implicit { .. } | Plot::System { .. }) {
+        // ずらす前の式を作っても、最後に作った陽関数（注目する点に使う）は、ずらした式のままにする
+        let last = take_last_explicit();
+        let p = compile_prepared(chains, params, &at0).ok();
+        LAST_EXPLICIT.with(|l| *l.borrow_mut() = last);
+        p
+    } else {
+        None
+    };
+    FLAT_GPU.with(|g| {
+        let mut g = g.borrow_mut();
+        g.0 += 1;
+        g.1 = source;
+    });
+    Ok(plot)
+}
+
+/// [`compile_chains`] の、座標の名前の置き換え・ベクトルの関係を分けた後
+fn compile_prepared(mut chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> Result<Plot, String> {
+    let shown = space.shown();
     // 2D の切り口（縦の座標 = 0 の平面との交わり）: 回していなければ、縦の座標に 0 を入れて 2D として描くのと同じ。
     // 交わりを 3D の形から求めると、z = 0 と重なる図形（z = 0 の平面・その上の円板・円）が消えた（#162）
     if let Some(sliced) = slice_into_plane(&chains, params, space) {

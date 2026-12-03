@@ -60,6 +60,8 @@ export interface Gpu2dUniforms {
   uPA: { value: THREE.Vector3[] }
   uPb: { value: number[] }
   uParam: { value: number[] }
+  /** 2D の切り口の平面の位置 c（縦の座標。計算エンジンの GLSL が宣言する。文書 10 の SL1。呼ばなければ 0） */
+  uPos: { value: number }
 }
 
 /** 計算エンジンが返した 1 次式・パラメータの値を uniform にする（1 次式が無い、畳み込んだ式なら何もしない） */
@@ -362,6 +364,7 @@ export function gpu2dMaterial(info: Gpu2dInfo): THREE.ShaderMaterial {
     uPA: { value: [] },
     uPb: { value: [] },
     uParam: { value: [] },
+    uPos: { value: 0 },
   }
   return new THREE.ShaderMaterial({
     uniforms,
