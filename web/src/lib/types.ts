@@ -708,7 +708,7 @@ export interface MeshData {
   raster?: import('./rasterColor').RasterInfo
   /** GPU の描き方を使えない理由（式の ⚙ に出す）。使えるなら空 */
   gpuReason?: string
-  /** 陽関数の注目する点（[x, y, z, 種類, …]。種類は 0: 極大, 1: 極小, 2: 鞍点, 3: 零点, 4: 縦軸との交点, 5: そのほかの停留点）。無ければ省略 */
+  /** 陽関数の注目する点（[x, y, z, 種類, 塗り, 相手, …] の 1 点 6 個。種類は 0: 極大, 1: 極小, 2: 鞍点, 3: 零点, 4: 縦軸との交点, 5: そのほかの停留点。poiText.ts）。無ければ省略 */
   poi?: Float64Array
   /** 2D 表示で、縦の座標を使う行か（y = x^2 + z など。札の座標を (x, y, 0) にする。文書 15 の D5） */
   usesVertical?: boolean
@@ -983,8 +983,11 @@ export type CoordGridResponse =
   | { requestId: number; ok: true; positions: Float32Array; target: Float32Array }
   | { requestId: number; ok: false; error: string }
 
-/** 注目する点だけの頼み（PlotRequest の poiOnly）の返事。poi は [x, y, z, 種類, …]（無ければ空） */
-export type PoiResponse = { requestId: number; ok: true; poi: Float64Array; ms: number } | { requestId: number; ok: false; error: string }
+/**
+ * 注目する点だけの頼み（PlotRequest の poiOnly）の返事。poi は [x, y, z, 種類, 塗り, 相手の行の id, …]（1 点 6 個。無ければ空）、
+ * info は [自分の点を上限で切った(0/1), 相手の数, …]（計算エンジンの last_poi_info。文書 15 の 2.7）
+ */
+export type PoiResponse = { requestId: number; ok: true; poi: Float64Array; info: Float64Array; ms: number } | { requestId: number; ok: false; error: string }
 
 export type PlotResponse =
   | {

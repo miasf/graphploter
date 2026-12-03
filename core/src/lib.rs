@@ -37,6 +37,7 @@ pub mod mesh;
 pub mod ode;
 pub mod bvp;
 pub mod pixel;
+pub mod poi;
 pub mod groebner;
 pub mod quad;
 pub mod breakpoints;
@@ -957,6 +958,8 @@ const FLAG_VALUE_COLOR: u32 = 512;
 thread_local! {
     /// 最後の [`plot`] で求めた注目する点（[`last_poi`]）
     static LAST_POI: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// 最後の [`plot`] の注目する点の付けたし（[`last_poi_info`]）
+    static LAST_POI_INFO: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) };
     static LAST_SEQUENCE_TABLE: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) };
     /// 次の [`plot`] だけに効く、注目する点の頼み方（[`poi_spec`]）
     static POI_SPEC: std::cell::RefCell<Option<PoiSpec>> = const { std::cell::RefCell::new(None) };
@@ -981,6 +984,53 @@ pub fn poi_spec(partners: &str, view: &[f64], only: bool) {
     POI_SPEC.with(|p| *p.borrow_mut() = Some(PoiSpec { partners: partners.to_string(), view: view.to_vec(), only }));
 }
 
+/// 2D の注目する点（文書 15 の PI3）: 選んだ行の曲線の種類ごとに求め、同じ場所をまとめ、画面 V（あれば）の中の 100 個まで。
+/// 戻り値は（[`last_poi`] の形, V の中を上限で切ったか）
+#[allow(clippy::too_many_arguments)]
+fn flat_points_of_interest(
+    plot: &equation::Plot, coord_src: &str, d: &[f64; 6], view: Option<[f64; 4]>, consts: &eval::Params, space: &equation::Space, proxy: bool,
+    range: &dyn Fn(&str) -> (f64, f64),
+) -> (Vec<f64>, bool) {
+    use equation::{Plot as P, ShapeExpr};
+    let opts = critical::PoiOpts { limit: 2000, proxy };
+    let r4 = [d[0], d[1], d[2], d[3]];
+    let size = view.map_or((d[1] - d[0]).max(d[3] - d[2]), |v| (v[1] - v[0]).max(v[3] - v[2]));
+    let pts = if !coord_src.trim().is_empty() {
+        // 座標系の行（D30）: 座標の値の空間の陽関数 shown[axis] = e(shown[k]) を、座標系の式で写した曲線
+        match (plot, equation::take_last_explicit(), equation::coord_map_exprs(coord_src, consts, space)) {
+            (P::Explicit { rotated: false, .. }, Some((axis, e, shown)), Some(map)) => {
+                let used: Vec<usize> = (0..3).filter(|&k| k != axis && e.uses_var(&shown[k])).collect();
+                match used.as_slice() {
+                    [k] if *k != 2 || axis == 2 => poi::coord_points(axis, *k, &e, &shown, &map, d, consts, opts),
+                    _ => Vec::new(),
+                }
+            }
+            _ => Vec::new(),
+        }
+    } else {
+        match plot {
+            P::Explicit { rotated: false, .. } => match equation::take_last_explicit() {
+                Some((axis, e, shown)) => poi::from_raw(&critical::points_of_interest_with(axis, &e, &shown, d, consts, true, opts)),
+                None => Vec::new(),
+            },
+            P::Implicit { .. } => match equation::take_last_shape() {
+                Some(ShapeExpr::Implicit(f, shown)) => poi::implicit_points(&f, &shown, r4, consts),
+                _ => Vec::new(),
+            },
+            P::Curve { .. } => match equation::take_last_shape() {
+                Some(ShapeExpr::Curve(items, var)) if items.len() >= 2 => {
+                    // 縦の成分を使う曲線は、2D では縦の成分を捨てて描く（切り口でない投影）。注目する点も横・奥の成分で求める
+                    poi::param_points([&items[0], &items[1]], &var, range(&var), consts)
+                }
+                _ => Vec::new(),
+            },
+            _ => Vec::new(),
+        }
+    };
+    let found = poi::finish(pts, view, 1e-7 * size);
+    (found.flatten(), found.cut)
+}
+
 /// 最後の 2D の [`plot`] の行が、縦の座標を使ったか（`y = x^2 + z` など。札の座標を (x, y, 0) にする。文書 15 の D5）。
 /// 文書 10 の SL1 の `MeshResult::uses_vertical` と同じ意味（SL1 がマージされたらそちらに寄せる）
 #[wasm_bindgen]
@@ -988,12 +1038,21 @@ pub fn last_uses_vertical() -> bool {
     LAST_USES_VERTICAL.with(|c| c.get())
 }
 
-/// 最後の [`plot`] で求めた、陽関数の注目する点（極値・零点・縦軸との交点・停留点）。
-/// [点の 3 つの座標, 種類, …]。種類は 0: 極大, 1: 極小, 2: 鞍点, 3: 零点, 4: 縦軸との交点, 5: そのほかの停留点。
-/// `plot` の `flags` のビット 4 を立てたときだけ求める（無ければ空）
+/// 最後の [`plot`] で求めた注目する点。1 点 6 個 [x, y, z, 種類, 塗り(1 = ●, 0 = ○), 相手の行の id（無ければ −1)] の並び（文書 15 の 2.7）。
+/// 同じ場所に種類がいくつもある点は、種類ごとに同じ座標で並べる。種類の番号は文書 15 の 2.6（0: 極大, 1: 極小, 2: 鞍点, 3: 零点,
+/// 4: 縦軸との交点, 5: そのほかの停留点, 6: x 切片, 7・8: x の極大・極小, 9・10: y の極大・極小, 11・12: r の極大・極小, 14: 端点,
+/// 16: 自分と交わる点, 17: 孤立した点 ほか）。
+/// `plot` の `flags` のビット 4 を立てたときだけ求める（無ければ空）。3D は陽関数だけ、2D は陽関数・陰関数・媒介変数の曲線・極座標などの曲線（PI3）。
+/// 2D で [`poi_spec`] の画面 V を渡したときは、V の中の点だけ（100 個まで。D13）
 #[wasm_bindgen]
 pub fn last_poi() -> Vec<f64> {
     LAST_POI.with(|p| p.borrow().clone())
+}
+
+/// 最後の [`plot`] の注目する点の付けたし: [自分の点を上限で切った(0/1), 相手の数 m, (相手の id, 切った(0/1), 重なり) × m]（文書 15 の 2.7。相手は PI4）
+#[wasm_bindgen]
+pub fn last_poi_info() -> Vec<f64> {
+    LAST_POI_INFO.with(|p| p.borrow().clone())
 }
 
 /// 最後の描画で要求した数列表を、項ごとの [添字, 実部, 虚部, 規則へ渡した添字] として返す。
@@ -1064,7 +1123,9 @@ pub fn plot(
     let start = timing::now_ms();
     timing::reset();
     // 注目する点の頼み方（その 1 回だけ効く。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す）
-    let poi_only = POI_SPEC.with(|p| p.borrow_mut().take()).is_some_and(|s| s.only);
+    let poi_spec = POI_SPEC.with(|p| p.borrow_mut().take());
+    let poi_only = poi_spec.as_ref().is_some_and(|s| s.only);
+    let poi_view: Option<[f64; 4]> = poi_spec.as_ref().and_then(|s| <[f64; 4]>::try_from(s.view.as_slice()).ok()).filter(|v| v.iter().all(|x| x.is_finite()));
     LAST_USES_VERTICAL.with(|c| c.set(false));
     let hidden = HIDDEN_STYLE.with(|h| std::mem::take(&mut *h.borrow_mut()));
     // 設定の箱（文書 10 の VW3。その 1 回だけ効く）
@@ -1143,6 +1204,8 @@ pub fn plot(
 
     let _defs = take_definitions(&consts);
     LAST_POI.with(|p| p.borrow_mut().clear());
+    LAST_POI_INFO.with(|p| p.borrow_mut().clear());
+    let _ = equation::take_last_shape();
     LAST_SEQUENCE_TABLE.with(|p| p.borrow_mut().clear());
     let _ = equation::take_last_explicit();
     let _ = value::take();
@@ -1185,13 +1248,28 @@ pub fn plot(
             LAST_SEQUENCE_TABLE.with(|p| *p.borrow_mut() = sequence.table(&consts));
         }
     }
-    // 注目する点（陽関数の極値・零点など。点を押すと値が出る機能）: 画面側が頼んだとき（ビット 4。動かしている間は頼まない）
-    if flags & 16 != 0 && coord_src.trim().is_empty() {
-        if let (equation::Plot::Explicit { rotated: false, .. }, Some((axis, e, shown))) = (&plot, equation::take_last_explicit()) {
-            let d = [domain[0], domain[1], domain[2], domain[3], domain[4], domain[5]];
-            let poi = critical::points_of_interest(axis, &e, &shown, &d, &consts, flat);
-            LAST_POI.with(|p| *p.borrow_mut() = poi);
-        }
+    // 注目する点（点を押すと値が出る機能）: 画面側が頼んだとき（ビット 4。動かしている間は頼まない）。
+    // 3D は陽関数だけ（前からの道）、2D は陰関数・媒介変数の曲線・座標系の行も（文書 15 の PI3）
+    if flags & 16 != 0 {
+        let d = [domain[0], domain[1], domain[2], domain[3], domain[4], domain[5]];
+        let (poi, cut) = if flat {
+            let proxy = PERF_PROXY.with(|p| p.get()) && !expand::numeric_used();
+            let range = |name: &str| {
+                expand::param_range(name)
+                    .or_else(|| space.param_ranges.iter().chain(range_of.iter()).find(|(n, _, _)| n == name).map(|(_, a, b)| (*a, *b)))
+                    .unwrap_or((0.0, std::f64::consts::TAU))
+            };
+            flat_points_of_interest(&plot, &coord_src, &d, poi_view, &consts, &space, proxy, &range)
+        } else if coord_src.trim().is_empty() {
+            match (&plot, equation::take_last_explicit()) {
+                (equation::Plot::Explicit { rotated: false, .. }, Some((axis, e, shown))) => (poi::widen(&critical::points_of_interest(axis, &e, &shown, &d, &consts, flat)), false),
+                _ => (Vec::new(), false),
+            }
+        } else {
+            (Vec::new(), false)
+        };
+        LAST_POI.with(|p| *p.borrow_mut() = poi);
+        LAST_POI_INFO.with(|p| *p.borrow_mut() = vec![if cut { 1.0 } else { 0.0 }, 0.0]);
     }
     // 注目する点だけの頼み（PI2）: 図形は作らずに返す
     if poi_only {

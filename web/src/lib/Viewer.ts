@@ -22,6 +22,7 @@ import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_M
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { bandStep, bandValue, bandT } from './bands'
 import { DOT_PX, POI_COLOR, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
+import { POI_STRIDE } from './poiText'
 import { heightRange, liftBase, liftScale } from './lift'
 import { buildCurtain, curtainMesh, type Curtain } from './curtain'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
@@ -133,8 +134,10 @@ export interface PickResult {
   poi?: number
   /** 同じ点にある注目する点の種類（全部） */
   kinds?: number[]
-  /** 注目する点の、並び（1 点 4 個）の中の番号（乗った・押した様子に使う） */
+  /** 注目する点の、並び（1 点 POI_STRIDE 個）の中の番号（乗った・押した様子に使う） */
   index?: number
+  /** 注目する点の塗り（● なら true、○ なら false。文書 15 の 2.3） */
+  filled?: boolean
   /** 押した所（clientX, clientY）。選んでいない行を押したとき、点が届いた後で近くの注目する点へ札を寄せる（D11） */
   screen?: [number, number]
 }
@@ -705,7 +708,7 @@ export class Viewer {
   // グラフをクリック（タップ）すると、押した所に一番近い曲線の点・曲面の点・注目する点（極値・零点など）を探して、
   // onPick で画面側に知らせる。画面側は値を計算して showPick で印と札を出す。ドラッグ（視点の操作）は押したことにしない
 
-  /** 式ごとの、注目する点（[x, y, z, 種類, …]）と、曲線の点の列（途切れる所に NaN） */
+  /** 式ごとの、注目する点（[x, y, z, 種類, 塗り, 相手, …]。1 点 POI_STRIDE 個）と、曲線の点の列（途切れる所に NaN） */
   private poiData = new Map<number, Float64Array>()
   private curvePts = new Map<number, Float32Array>()
   /** 押した点の印（3D は球、2D は平らな円） */
@@ -742,11 +745,11 @@ export class Viewer {
   }
 
   /**
-   * 式の注目する点（[x, y, z, 種類, …]）を置き換える（無ければ消す）。2D では画面側が選んだ行だけを頼んで渡す（文書 15 の PI2）。
+   * 式の注目する点（[x, y, z, 種類, 塗り, 相手, …]）を置き換える（無ければ消す）。2D では画面側が選んだ行だけを頼んで渡す（文書 15 の PI2）。
    * 印を出している式なら点を置き直し、押した点の様子は同じ場所の点に付け直す（並びが変わることがあるため）
    */
   setPoi(id: number, poi: Float64Array | undefined) {
-    if (poi && poi.length >= 4) this.poiData.set(id, poi)
+    if (poi && poi.length >= POI_STRIDE) this.poiData.set(id, poi)
     else this.poiData.delete(id)
     if (this.pickFor !== id) return
     this.poiStates.clear()
@@ -754,9 +757,9 @@ export class Viewer {
     const p = this.pickAt
     if (p && poi) {
       const tol = 1e-7 * (1 + Math.abs(p.x) + Math.abs(p.y))
-      for (let k = 0; k + 3 < poi.length; k += 4) {
+      for (let k = 0; k + POI_STRIDE <= poi.length; k += POI_STRIDE) {
         if (Math.abs(poi[k] - p.x) <= tol && Math.abs(poi[k + 1] - p.y) <= tol && (this.flat || Math.abs(poi[k + 2] - p.z) <= tol)) {
-          this.poiStates.set(k / 4, 'pressed')
+          this.poiStates.set(k / POI_STRIDE, 'pressed')
           break
         }
       }
@@ -802,7 +805,7 @@ export class Viewer {
     const sx = clientX - rect.left
     const sy = clientY - rect.top
     let best: { k: number; d: number } | null = null
-    for (let k = 0; k + 3 < poi.length; k += 4) {
+    for (let k = 0; k + POI_STRIDE <= poi.length; k += POI_STRIDE) {
       const q = this.toScreen(new THREE.Vector3(poi[k], poi[k + 1], this.flat ? 0 : poi[k + 2]))
       if (!q) continue
       const d = Math.hypot(q.x - sx, q.y - sy)
@@ -811,15 +814,15 @@ export class Viewer {
     return best ? this.poiResult(id, poi, best.k) : null
   }
 
-  /** 注目する点の並びの k 番目（1 点 4 個の先頭の位置）の結果。同じ点にある種類をまとめる（原点が零点でも縦軸との交点でもある、など） */
+  /** 注目する点の並びの k 番目（1 点 POI_STRIDE 個の先頭の位置）の結果。同じ点にある種類をまとめる（原点が零点でも縦軸との交点でもある、など） */
   private poiResult(id: number, poi: Float64Array, k: number): PickResult {
     const [x, y, z] = [poi[k], poi[k + 1], poi[k + 2]]
     const kinds: number[] = []
-    for (let j = 0; j + 3 < poi.length; j += 4) {
+    for (let j = 0; j + POI_STRIDE <= poi.length; j += POI_STRIDE) {
       const same = Math.abs(poi[j] - x) + Math.abs(poi[j + 1] - y) + Math.abs(poi[j + 2] - z) <= 1e-9 * (1 + Math.abs(x) + Math.abs(y) + Math.abs(z))
       if (same && !kinds.includes(poi[j + 3])) kinds.push(poi[j + 3])
     }
-    return { id, point: [x, y, z], poi: poi[k + 3], kinds: kinds.sort((a, b) => a - b), index: k / 4 }
+    return { id, point: [x, y, z], poi: poi[k + 3], kinds: kinds.sort((a, b) => a - b), index: k / POI_STRIDE, filled: poi[k + 4] !== 0 }
   }
 
   /** 乗った様子と薄い札を消す */
@@ -933,7 +936,7 @@ export class Viewer {
     for (const [id, poi] of this.poiData) {
       if (!shown(id)) continue
       const near = id === this.pickFor ? 12 : 6
-      for (let k = 0; k + 3 < poi.length; k += 4) {
+      for (let k = 0; k + POI_STRIDE <= poi.length; k += POI_STRIDE) {
         const p = new THREE.Vector3(poi[k], poi[k + 1], this.flat ? 0 : poi[k + 2])
         const q = this.toScreen(p)
         if (!q) continue
@@ -1117,13 +1120,14 @@ export class Viewer {
     }
     const poi = this.pickFor === null ? undefined : this.poiData.get(this.pickFor)
     if (!poi) return
-    const n = Math.floor(poi.length / 4)
+    const S = POI_STRIDE
+    const n = Math.floor(poi.length / S)
     if (this.flat) {
       const dots = makeFlatDots(
         Array.from({ length: n }, (_, i) => ({
-          p: [poi[4 * i], poi[4 * i + 1], 0] as [number, number, number],
+          p: [poi[S * i], poi[S * i + 1], 0] as [number, number, number],
           px: this.poiStates.has(i) ? DOT_PX.active : DOT_PX.poi,
-          filled: true,
+          filled: poi[S * i + 4] !== 0,
           color: POI_COLOR,
           ring: POI_COLOR,
         })),
@@ -1141,7 +1145,7 @@ export class Viewer {
     const r = this.markRadius(0.008)
     const m = new THREE.Matrix4()
     for (let i = 0; i < n; i++) {
-      m.makeScale(r, r, r).setPosition(poi[4 * i], poi[4 * i + 1], this.flat ? 0.0005 : poi[4 * i + 2])
+      m.makeScale(r, r, r).setPosition(poi[S * i], poi[S * i + 1], this.flat ? 0.0005 : poi[S * i + 2])
       dots.setMatrixAt(i, m)
     }
     dots.instanceMatrix.needsUpdate = true

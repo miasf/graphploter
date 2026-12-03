@@ -1922,8 +1922,10 @@ fn compile_shifted(
     let source = if !sliced && matches!(plot, Plot::Explicit { .. } | Plot::Implicit { .. } | Plot::System { .. }) {
         // ずらす前の式を作っても、最後に作った陽関数（注目する点に使う）は、ずらした式のままにする
         let last = take_last_explicit();
+        let shape = take_last_shape();
         let p = compile_prepared(chains, params, &at0).ok();
         LAST_EXPLICIT.with(|l| *l.borrow_mut() = last);
+        LAST_SHAPE.with(|l| *l.borrow_mut() = shape);
         p
     } else {
         None
@@ -3877,6 +3879,7 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
     }
     let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
     let prog = Program::compile_with(&f, &shown_refs, &consts)?;
+    LAST_SHAPE.with(|s| *s.borrow_mut() = Some(ShapeExpr::Implicit(f.clone(), shown.clone())));
     // 線・点だけの解として描く式・複素数の陰関数（i を含む式）は、回す前の形（面のメッシュを 3D オブジェクトとして回す）を使わない
     let local = local.filter(|_| prog.common_zero_sets().is_none() && prog.lower_dim_parts().is_none() && !prog.has_complex_const());
     // GPU の描き方の F: 回転・断面を入れる前の、元の座標 x, y, z, w, … の式。実数のスライダーのパラメータも変数として残す
@@ -4234,7 +4237,11 @@ fn parametric(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Pl
 
     let var_refs: Vec<&str> = vars.iter().map(|s| s.as_str()).collect();
     let mut sets = Vec::new();
-    for variant in expand_lists(&items)? {
+    let variants = expand_lists(&items)?;
+    if vars.len() == 1 && variants.len() == 1 {
+        LAST_SHAPE.with(|s| *s.borrow_mut() = Some(ShapeExpr::Curve(variants[0].clone(), vars[0].clone())));
+    }
+    for variant in variants {
         let mut progs = Vec::with_capacity(variant.len());
         for e in &variant {
             // 組の中の t, u, v は媒介変数なので、同じ名前のパラメータより優先される
@@ -4501,11 +4508,37 @@ pub fn eval_constant_with(source: &str, params: &Params) -> Result<(f64, Vec<Str
 thread_local! {
     /// 最後に作った陽関数の (縦の軸, 式, 表示中の座標の名前)。点を押したときの「注目する点」（極値・零点）を求めるため（[`take_last_explicit`]）
     static LAST_EXPLICIT: std::cell::RefCell<Option<(usize, Expr, [String; 3])>> = const { std::cell::RefCell::new(None) };
+    /// 最後に作った陰関数・媒介変数表示の曲線の式（2D の注目する点。文書 15 の PI3。[`take_last_shape`]）
+    static LAST_SHAPE: std::cell::RefCell<Option<ShapeExpr>> = const { std::cell::RefCell::new(None) };
 }
 
 /// 最後に作った陽関数の式を取り出す（`lib.rs` の [`crate::plot`] が、計算の前に空にしてから使う）
 pub fn take_last_explicit() -> Option<(usize, Expr, [String; 3])> {
     LAST_EXPLICIT.with(|l| l.borrow_mut().take())
+}
+
+/// 陰関数・媒介変数表示の曲線の式（記号微分して注目する点を求めるため。`crate::poi`）
+#[derive(Debug, Clone)]
+pub enum ShapeExpr {
+    /// 陰関数 F = 0 の F（変数は表示中の 3 つの座標の名前）
+    Implicit(Expr, [String; 3]),
+    /// 媒介変数表示の曲線の成分（次元の数）と媒介変数の名前（リストを使わない 1 本の曲線だけ）
+    Curve(Vec<Expr>, String),
+}
+
+/// 最後に作った陰関数・媒介変数表示の曲線の式を取り出す（[`take_last_explicit`] と同じ使い方）
+pub fn take_last_shape() -> Option<ShapeExpr> {
+    LAST_SHAPE.with(|l| l.borrow_mut().take())
+}
+
+/// 座標系の式 `(X, Y, Z)` を、表示中の座標の名前の式 3 つにしたもの（[`compile_coord_map`] と同じ読み方。写像の行は None）。
+/// 極座標などの曲線を媒介変数表示に写して注目する点を求めるため（文書 15 の D30）
+pub fn coord_map_exprs(source: &str, params: &Params, space: &Space) -> Option<[Expr; 3]> {
+    if source.trim_start().starts_with("@conformal") {
+        return None;
+    }
+    let Expr::Tuple(items) = rename_coords(&parse_at(source, 0, params).ok()?, space) else { return None };
+    items.try_into().ok()
 }
 
 fn explicit(axis: usize, e: &Expr, shown: &[String; 3], consts: &Params) -> Result<Plot, String> {
