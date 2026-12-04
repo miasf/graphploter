@@ -1142,6 +1142,8 @@ pub fn plot(
     let home = HOME_BOX.with(|h| h.take());
     // 持ち上げの高さの切り詰めの幅（IV3）。誤りで途中で返っても次の呼び出しに残らないよう、最初に取り出す
     let tall = INTEGRAL_TALL.with(|s| s.replace(0.0));
+    // 像集合の曲面の入力側の位置を返すか（IV8）。同じく最初に取り出す
+    let keep_source = INTEGRAL_KEEP_SOURCE.with(|s| s.replace(false));
     let flat_pos = take_flat_pos();
     // 流れの絵を帯に分けて計算する段階（B8）。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す
     let raster_mode = RASTER_MODE.with(|m| std::mem::replace(&mut *m.borrow_mut(), RasterMode::Normal));
@@ -1352,6 +1354,7 @@ pub fn plot(
         view: space.view(perspective),
         region_fog: !flat && hidden.first().is_some_and(|&m| m == 6.0),
         tall,
+        keep_source,
         paint_pos: if flat { flat_pos } else { 0.0 },
         home: match home {
             Some(h) => mesh::Domain { lo: [h[0], h[2], h[4]], hi: [h[1], h[3], h[5]] },
@@ -1899,14 +1902,19 @@ thread_local! {
 thread_local! {
     /// 次の [`plot`] の、陽関数の曲面の高さの切り詰めの幅（[`integral_view_style`]。0 なら今のまま）
     static INTEGRAL_TALL: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+    /// 次の [`plot`] で、像集合の曲面の入力側の位置を `Mesh::target` に入れるか（[`integral_view_style`]）
+    static INTEGRAL_KEEP_SOURCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// 次の [`plot`] だけに効く、積分の見せ方（文書 12）の設定。
 /// `tall`: 陽関数の曲面 z = f(x, y)（3D 表示）の高さの切り詰めを、箱の高さの何倍まで広げるか（IV3 の持ち上げ。1 以下なら今のまま = 1 倍）。
-/// 縦の表示範囲 [lo, hi] を、基準の高さ z₀（0 を範囲に収めた値。画面の持ち上げの基準と同じ）を中心に `tall` 倍した範囲までを描く
+/// 縦の表示範囲 [lo, hi] を、基準の高さ z₀（0 を範囲に収めた値。画面の持ち上げの基準と同じ）を中心に `tall` 倍した範囲までを描く。
+/// `keep_source`: 媒介変数 2 つの像集合の曲面 {r(u, v) | …} で、頂点ごとの入力側の位置 (u, v, 0) を `Mesh::target`
+/// （[`MeshResult::take_target`]）に入れる（IV8 の「曲面を (u, v) の平面へ広げる」。画面は位置と混ぜて描く）
 #[wasm_bindgen]
-pub fn integral_view_style(tall: f64) {
+pub fn integral_view_style(tall: f64, keep_source: bool) {
     INTEGRAL_TALL.with(|s| s.set(if tall.is_finite() { tall.clamp(0.0, 64.0) } else { 0.0 }));
+    INTEGRAL_KEEP_SOURCE.with(|s| s.set(keep_source));
 }
 
 thread_local! {
@@ -3555,6 +3563,8 @@ struct Ctx<'a> {
     region_fog: bool,
     /// 陽関数の曲面 z = f の高さの切り詰めを、箱の高さの何倍まで広げるか（[`integral_view_style`]。1 以下なら今のまま）
     tall: f64,
+    /// 像集合の曲面（入力 2 つ）の入力側の位置 (u, v, 0) を `Mesh::target` に入れるか（[`integral_view_style`]。IV8）
+    keep_source: bool,
     /// 2D の値の塗り（3 変数の関数など。文書 10 の SL3）の断面の位置 c（縦の座標 = c）。投影・切り口によらない（2.4）。3D では 0
     paint_pos: f64,
     /// 値の塗りの色の範囲を決める箱（設定の箱 [`home_box`]。無ければ表示範囲。2.6）

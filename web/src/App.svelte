@@ -38,6 +38,7 @@
     GridStyle,
     HeightColor,
     HiddenStyle,
+    MeshData,
     OdeBasin,
     OdeSection,
     OdeSectionRequest,
@@ -59,6 +60,9 @@
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
+  import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
+  import { liftBase } from './lib/lift'
+  import type { IntegralValueKind } from './lib/latex'
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import type { MotionMode } from './lib/motionQuality'
@@ -772,6 +776,8 @@
       // 色の段（IV2。D16: 行の設定なので保存する）
       bands: it.bands || undefined,
       integralBands: it.integralBands || undefined,
+      // 面積分の曲面の色の種類（IV8。D16: 行の設定なので保存する。選んだときだけ）
+      integralValueKind: it.integralValueKind,
       // 高さの色・z = f の行の持ち上げ（IV3。行の設定なので保存する）
       heightColor: it.heightColor,
       lift: it.lift,
@@ -914,6 +920,7 @@
       integralProgress: typeof p === 'number' && Number.isFinite(p) ? Math.min(1, Math.max(0, p)) : undefined,
       integralColor: si.integralColor === true || undefined,
       integralBands: savedBands(si.integralBands),
+      integralValueKind: savedValueKind(si.integralValueKind),
     }
   }
 
@@ -1842,7 +1849,7 @@
       item.conformalThin = true
       if (item.lineWidth === 3) item.lineWidth = 2
     }
-    viewer.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? conformalMorph(mapRow) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : 0))
+    viewer.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? conformalMorph(mapRow) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : flattenOf(item) ?? 0))
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
     // FTLE（文書 4 の B4）: ⚙ の色の帯の両端（Viewer と同じ rasterDefaults の決め方）
     if (!res.mesh.transformOnly) {
@@ -1865,7 +1872,7 @@
     // 幕を広げる（IV5）: 今の μ で組み立てる（進み具合・表示範囲で作り直しても、広げたまま）。
     // 通して再生（IV6）の途中なら、今の経路の割合 upTo でも
     if (item.curtain) viewer.setCurtain(item.id, unrollOf(item), storyUpTo(item))
-    if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
+    if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // 線積分の幕（IV4）: 色の帯の目盛りは幕の高さの色の範囲。幕の面積は、積分の値と比べる（節が足りない形の「幕は近似です」）
     if (item.curtain && !res.mesh.transformOnly) {
       item.auxColorScale = viewer.heightScale(item.id) ?? item.auxColorScale
@@ -2564,6 +2571,7 @@
       item.integralTarget ?? 0,
       accumAt(item),
       shownAxes()[0],
+      valueKindOf(item.integralValueKind, item.integralFlatten),
     )
     const failed = d === null ? '積分がありません' : 'error' in d ? d.error : undefined
     const ok = d !== null && !('error' in d) ? d : null
@@ -2600,6 +2608,8 @@
     // 被積分関数の曲面と通して再生（IV6）: 出せる図のときだけ
     view.auxSurface = ok?.surface
     view.auxStory = ok?.story
+    // 面積分の曲面を平らに広げる（IV8）: 媒介変数で書いた曲面のときだけ
+    view.auxFlatten = ok?.flatten
     // 持ち上げ（IV3）: 図の高さが縦の向き（3D 表示の幕・立体）なら、スライダーを出す
     view.auxLift = ok?.lift || undefined
     view.auxSweep = ok?.sweep
@@ -2761,7 +2771,10 @@
   /** 持ち上げを使う z = f の行（一度でも動かした行。3D 表示）は、高さを箱の 16 倍まで作る（IV3。箱の外の高い所が、縮めると箱の中へ入ってくる） */
   function tallFor(item: PlotItem): PlotRequest['integralView'] | null {
     // 被積分関数の曲面の行（IV6）も、図と一緒に持ち上げるので広く作る
-    return !flat && ((item.integralOf === undefined && item.lift !== undefined) || item.auxSurfaceRow) ? { tall: LIFT_TALL } : null
+    const tall = !flat && ((item.integralOf === undefined && item.lift !== undefined) || item.auxSurfaceRow)
+    // 面積分の曲面を平らに広げる（IV8）: 一度でも動かした図の行は、頂点ごとの入力側の位置 (u, v) も返してもらう
+    const keepSource = flattenOf(item) !== undefined
+    return tall || keepSource ? { ...(tall ? { tall: LIFT_TALL } : {}), ...(keepSource ? { keepSource: true } : {}) } : null
   }
   const LIFT_TALL = 16
 
@@ -2789,6 +2802,57 @@
   function setIntegralUnroll(item: PlotItem, v: number) {
     item.integralUnroll = Math.min(1, Math.max(0, v))
     for (const it of items) if (it.integralOf === item.id && it.curtain) viewer?.setCurtain(it.id, item.integralUnroll)
+  }
+
+  /**
+   * 面積分の曲面を平らに広げる割合 s（IV8）。積分を描くための行（図そのもの）で、曲面を広げられる図のとき、元の式の integralFlatten
+   * （一度も動かしていなければ undefined: 入力側の位置を頼まない = 今までの図）。ほかは undefined
+   */
+  function flattenOf(it: PlotItem): number | undefined {
+    if (it.integralOf === undefined || it.integralRole !== undefined || !it.auxFlatten) return undefined
+    return items.find((x) => x.id === it.integralOf)?.integralFlatten
+  }
+
+  /**
+   * 届いた面積分の曲面（IV8）の入力側の位置 (u, v, 0) を、表示範囲の真ん中に長方形の真ん中が来るよう平行移動する（高さは持ち上げの
+   * 基準 z₀。2D 表示は 0。拡大はしない）。色が面積の伸び J なら、発散型でなく viridis・範囲 0〜最大で塗る（J は 0 以上。D15）
+   */
+  function flatMesh(view: PlotItem, mesh: MeshData): MeshData {
+    let out = mesh
+    if (mesh.target && mesh.target.length === mesh.positions.length) {
+      const z0 = flat ? 0 : liftBase(domain.zmin, domain.zmax)
+      out = { ...out, target: placeFlat(mesh.target, [(domain.xmin + domain.xmax) / 2, (domain.ymin + domain.ymax) / 2], z0) }
+    }
+    if (view.auxFlatten?.kind === 'stretch' && mesh.valueRange) {
+      const max = stretchMax(mesh.complexValues)
+      out = { ...out, diverging: false, valueRange: [0, max] }
+      view.auxColorScale = max
+    }
+    return out
+  }
+
+  /**
+   * 面積分の曲面を平らに広げる割合を変える（IV8）。初めて動かしたときだけ、入力側の位置を頼んで作り直す（色の種類を選んでいなければ、
+   * そのとき f · J にする）。その後は位置を混ぜるだけで、計算し直さない（plot の依頼は 0 回）
+   */
+  function setIntegralFlatten(item: PlotItem, v: number) {
+    const first = item.integralFlatten === undefined
+    item.integralFlatten = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
+    const view = integralItem(item)
+    if (first) updateIntegral(item, 0)
+    else if (view) viewer?.setMorph(view.id, item.integralFlatten)
+  }
+
+  /** 面積分の曲面の色の種類を変える（IV8。D15）。色の値の式が変わるので計算し直す */
+  function setIntegralValueKind(item: PlotItem, k: IntegralValueKind) {
+    if (valueKindOf(item.integralValueKind, item.integralFlatten) === k && item.integralValueKind === k) return
+    item.integralValueKind = k
+    updateIntegral(item, 0)
+  }
+
+  /** 平らに広げるの再生: 0 から 1 まで PARAM_PLAY_SECONDS 秒で動かして止まる（1 のとき押すと 0 から。もう一度押すと止める） */
+  function togglePlayFlatten(item: PlotItem) {
+    playSlider(`flatten:${item.id}`, item, () => item.integralFlatten ?? 0, (v) => setIntegralFlatten(item, v))
   }
 
   /** 持ち上げ・広げるを再生している式の id（z = f の行は 'row'、積分の図の持ち上げは 'integral'、広げるは 'unroll' を付けて区別する） */
@@ -3116,7 +3180,7 @@
               error: it.auxError ?? it.error,
               sweep: it.auxSweep,
               valueColor: it.auxColorChoice ? !!it.valueColor && !it.curtain : undefined,
-              colorScale: it.valueColor ? it.auxColorScale : undefined,
+              colorScale: it.valueColor && it.auxFlatten?.kind !== 'stretch' ? it.auxColorScale : undefined,
               bands: it.valueColor ? it.bands : undefined,
               lift: it.auxLift && !flat && source ? (source.integralLift ?? 1) : undefined,
               liftPlaying: source ? playingLift.includes(`integral:${source.id}`) : false,
@@ -3133,6 +3197,15 @@
                 : undefined,
               // 被積分関数の曲面の濃さと通して再生（IV6）
               surface: it.auxSurface && source ? (source.integralSurface ?? 0) : undefined,
+              // 面積分の曲面を平らに広げる（IV8）: 媒介変数で書いた曲面のとき
+              flatten: it.auxFlatten && source
+                ? {
+                    s: source.integralFlatten ?? 0,
+                    playing: playingLift.includes(`flatten:${source.id}`),
+                    kind: it.auxFlatten.kind,
+                    stretchMax: it.auxFlatten.kind === 'stretch' ? it.auxColorScale : undefined,
+                  }
+                : undefined,
               story:
                 source && it.auxStory && (it.auxStory === 'double' || it.curtain)
                   ? { playing: playingStory[source.id] !== undefined, speed: source.integralStorySpeed ?? 1, stage: playingStory[source.id]?.stage, waiting: playingStory[source.id]?.waiting }
@@ -4999,6 +5072,12 @@
               stopStory(item)
               setIntegralSurface(item, v)
             }}
+            onIntegralFlatten={(v) => {
+              playingLift = playingLift.filter((k) => k !== `flatten:${item.id}`)
+              setIntegralFlatten(item, v)
+            }}
+            onIntegralFlattenPlay={() => togglePlayFlatten(item)}
+            onIntegralValueKind={(k) => setIntegralValueKind(item, k)}
             onIntegralStory={() => togglePlayStory(item)}
             onIntegralStorySpeed={(v) => setStorySpeed(item, v)}
             onRiemann={(m, n) => setRiemann(item, m, n)}

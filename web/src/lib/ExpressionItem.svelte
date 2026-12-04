@@ -149,6 +149,12 @@
     onIntegralUnroll?: (v: number) => void
     /** 幕を広げるの再生・停止 */
     onIntegralUnrollPlay?: () => void
+    /** 面積分の曲面を (u, v) の長方形へ平らに広げる割合を変える（IV8） */
+    onIntegralFlatten?: (v: number) => void
+    /** 平らに広げるを 0 → 1 で再生する・止める（IV8） */
+    onIntegralFlattenPlay?: () => void
+    /** 面積分の曲面の色の種類を変える（f・面積の伸び J・f · J。IV8） */
+    onIntegralValueKind?: (k: import('./latex').IntegralValueKind) => void
     /** 被積分関数の曲面の濃さを変える（IV6。計算し直さない） */
     onIntegralSurface?: (v: number) => void
     /** 通して再生の再生・停止（IV6） */
@@ -298,6 +304,9 @@
     onIntegralLiftPlay,
     onIntegralUnroll,
     onIntegralUnrollPlay,
+    onIntegralFlatten,
+    onIntegralFlattenPlay,
+    onIntegralValueKind,
     onIntegralSurface,
     onIntegralStory,
     onIntegralStorySpeed,
@@ -1351,6 +1360,58 @@
             title={integralView.liftPlaying ? '止める' : '0（平ら）から 1（元の高さ）まで 4 秒で動かす'}>{integralView.liftPlaying ? '❚❚' : '▶'}</button
           >
         </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.flatten && onIntegralFlatten}
+        {@const fl = integralView.flatten}
+        <!-- 面積分の曲面を (u, v) の長方形へ平らに広げる（IV8）: 頂点の位置を混ぜるだけで、計算し直さない。色は f・J・f · J（D15） -->
+        <div class="riemann-methods" role="group" aria-label="面積分の曲面の色の種類">
+          <span class="riemann-title">色</span>
+          {#each [{ k: 'f', label: 'f', title: '被積分関数 f の値の色（F · dS なら法線の成分 F · n）' }, { k: 'stretch', label: '伸び J', title: '面積の伸び J = |r_u × r_v|: (u, v) の小さな升が、曲面の上で何倍の面積になるか（紫は 0、黄ほど大きい）' }, { k: 'both', label: 'f · J', title: 'f と面積の伸び J の積。(u, v) の長方形の上で du dv について足すと、面積分の値' }] as const as c (c.k)}
+            <button class="riemann-chip" class:on={fl.kind === c.k} aria-pressed={fl.kind === c.k} title={c.title} onclick={() => onIntegralValueKind?.(c.k)}>{c.label}</button>
+          {/each}
+        </div>
+        {#if fl.kind === 'stretch' && fl.stretchMax !== undefined}
+          <!-- 面積の伸び J は 0 以上なので、viridis で 0〜最大 -->
+          <div class="color-scale" aria-label="面積の伸び J の色: 紫が 0、黄が {scaleLabel(fl.stretchMax)}">
+            <div class="color-bar" style:background={valueGradient('viridis', item.color)}></div>
+            <div class="color-labels">
+              <span>0</span>
+              <span>{scaleLabel(fl.stretchMax / 2)}</span>
+              <span>{scaleLabel(fl.stretchMax)}</span>
+            </div>
+          </div>
+        {/if}
+        <div class="integral-sweep">
+          <span class="sweep-name" title="曲面を、媒介変数 (u, v) の長方形へ平らに戻す（0 で元の曲面、1 で長方形）">平らに広げる</span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.005"
+            value={fl.s}
+            aria-label="面積分の曲面を (u, v) の長方形へ平らに広げる割合（0 で元の曲面、1 で長方形）"
+            oninput={(e) => onIntegralFlatten(e.currentTarget.valueAsNumber)}
+          />
+          <span class="sweep-pct">{fl.s.toFixed(2)}</span>
+          <button
+            class="sweep-play"
+            class:on={fl.playing}
+            onclick={() => onIntegralFlattenPlay?.()}
+            aria-label={fl.playing ? '止める' : '平らに広げるのを再生する'}
+            title={fl.playing ? '止める' : '0（元の曲面）から 1（(u, v) の長方形）まで 4 秒で動かす'}>{fl.playing ? '❚❚' : '▶'}</button
+          >
+        </div>
+        {#if fl.s > 0}
+          <div class="integral-value unroll-values">
+            {#if fl.kind === 'f'}
+              <span class="sweep-hint">平らに広げると面積が変わるので、長方形の上の色の合計は積分の値になりません（色を f · J にすると合います）</span>
+            {:else if fl.kind === 'both'}
+              <span class="sweep-hint">長方形の上で f · J を du dv について足すと、面積分の値（平らに広げると面積が変わる分を、伸び J で戻している）</span>
+            {:else}
+              <span class="sweep-hint">長方形の上で J を du dv について足すと、曲面の面積（明るい所ほど、曲面の上で大きく伸びていた）</span>
+            {/if}
+          </div>
+        {/if}
       {/if}
       {#if integralView && !integralView.error && integralView.unroll && onIntegralUnroll}
         {@const un = integralView.unroll}

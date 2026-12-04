@@ -359,6 +359,18 @@ export interface PlotItem extends PlotStyle {
   integralSurface?: number
   /** 積分の式（元の式）: 通して再生の速さ（½・1・2。無ければ 1。IV6）。保存しない */
   integralStorySpeed?: number
+  /**
+   * 積分の式（元の式）: 面積分の曲面を (u, v) の長方形へ平らに広げる割合（0〜1。IV8。無ければ入力側の位置を頼まない = 今までの図）。
+   * 保存しない（D16）
+   */
+  integralFlatten?: number
+  /**
+   * 積分の式（元の式）: 面積分の曲面の色の種類（被積分関数 f・面積の伸び J・f · J。IV8 の D15）。保存する。
+   * 無ければ f（平らに広げるを一度でも動かした後は f · J）
+   */
+  integralValueKind?: import('./latex').IntegralValueKind
+  /** 積分を描くための行: 面積分の曲面を平らに広げられる（IV8。面積の伸び J の LaTeX と、今の色の種類） */
+  auxFlatten?: { stretch: string; kind: import('./latex').IntegralValueKind }
   /** 積分を描くための行: 被積分関数の曲面 z = f(x, y) の LaTeX（出せる図のときだけ。IV6） */
   auxSurface?: string
   /** 積分を描くための行: 通して再生の段の組（幕・2 重積分の図のとき。IV6） */
@@ -625,6 +637,11 @@ export interface IntegralViewInfo {
   /** 被積分関数の曲面の濃さ（IV6。曲面を出せる図のときだけ。0〜1） */
   surface?: number
   /**
+   * 面積分の曲面を (u, v) の長方形へ平らに広げる（IV8）: 割合 s・再生しているか・色の種類。色が J のときの色の範囲の最大
+   * （J は 0 以上なので viridis で 0〜最大。無ければ ±q の色の帯）
+   */
+  flatten?: { s: number; playing: boolean; kind: import('./latex').IntegralValueKind; stretchMax?: number }
+  /**
    * 通して再生（IV6。幕・2 重積分の図のとき）: 再生しているか・速さ・今の段の名前（再生中だけ）・図が描けるのを待っているか
    */
   story?: { playing: boolean; speed: number; stage?: string; waiting?: boolean }
@@ -885,8 +902,11 @@ export interface PlotRequest {
   epicyclesByK?: boolean
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
-  /** 積分の見せ方（文書 12）の設定。tall: 持ち上げを使う z = f の行の高さの切り詰めを、箱の高さの何倍まで広げるか（IV3。無ければ今のまま） */
-  integralView?: { tall?: number }
+  /**
+   * 積分の見せ方（文書 12）の設定。tall: 持ち上げを使う z = f の行の高さの切り詰めを、箱の高さの何倍まで広げるか（IV3。無ければ今のまま）。
+   * keepSource: 像集合の曲面の頂点ごとの入力側の位置 (u, v, 0) を mesh.target に入れる（IV8 の「平らに広げる」）
+   */
+  integralView?: { tall?: number; keepSource?: boolean }
   /**
    * 座標系（計算エンジン用の式。無ければ直交座標）。map は組 (X, Y, Z) の式、ranges は作る範囲 [最小, 最大] × 3（式）、
    * names は座標の名前 3 つ（カンマ区切り。r,theta,phi など。空なら x, y, z だけ）。

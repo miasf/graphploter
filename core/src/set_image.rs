@@ -581,6 +581,7 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
             local: false,
             region_fog: false,
             complex_mode: mesh::ComplexMode::Off,
+            keep_source: false,
             ..ctx.clone()
         };
         let source = match &part.source {
@@ -683,7 +684,9 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
                         .copied()
                         .collect();
                 }
-                let mut mapped = finite_triangles(mapped, indices, colors.as_deref());
+                // 曲面を (u, v) の平面へ広げる（文書 12 の IV8）: 頂点ごとの入力側の位置 (u, v, 0) を移した先に入れる
+                let source = (ctx.keep_source && image.inputs == 2 && flat).then_some(inner.positions.as_slice());
+                let mut mapped = finite_triangles(mapped, indices, colors.as_deref(), source);
                 if let Some(curves) = mesh::collapsed_triangles(&mapped) {
                     outline.push(curves);
                 } else {
@@ -711,7 +714,17 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
     }
     let surface = !meshes.is_empty();
     let mut inner = if surface {
-        mesh::merge(meshes, false)
+        // 入力側の位置（IV8）: merge は頂点を順につなぐだけなので、同じ順につなぐ（merge は移した先を持ち越さない）
+        let target: Vec<f32> = if meshes.iter().all(|m| m.target.len() == m.positions.len()) {
+            meshes.iter().flat_map(|m| m.target.iter().copied()).collect()
+        } else {
+            Vec::new()
+        };
+        let mut m = mesh::merge(meshes, false);
+        if target.len() == m.positions.len() {
+            m.target = target;
+        }
+        m
     } else {
         mesh::merge(std::mem::take(&mut outline), true)
     };
@@ -820,12 +833,25 @@ fn color_triple(v: f64) -> [f32; 3] {
     [if v.is_finite() { v as f32 } else { 0.0 }, 0.0, 0.0]
 }
 
-fn finite_triangles(positions: Vec<f32>, indices: Vec<u32>, colors: Option<&[f64]>) -> Mesh {
+/// 位置が有限な頂点と、その頂点だけでできた三角形を残す（`colors` は頂点ごとの色の値）。
+/// `source` があれば、残した頂点ごとの入力側の位置 (u, v, 0) を [`Mesh::target`] に入れる（IV8。長さは位置と同じ）
+fn finite_triangles(positions: Vec<f32>, indices: Vec<u32>, colors: Option<&[f64]>, source: Option<&[f32]>) -> Mesh {
+    let flat_source = |k: usize, out: &mut Vec<f32>| {
+        if let Some(src) = source {
+            out.extend_from_slice(&[src[3 * k], src[3 * k + 1], 0.0]);
+        }
+    };
     if positions.iter().all(|v| v.is_finite()) {
+        let mut target = Vec::new();
+        if source.is_some() {
+            target.reserve(positions.len());
+            (0..positions.len() / 3).for_each(|k| flat_source(k, &mut target));
+        }
         return Mesh {
             positions,
             indices,
             complex: colors.map_or_else(Vec::new, |c| c.iter().flat_map(|&v| color_triple(v)).collect()),
+            target,
             ..Default::default()
         };
     }
@@ -838,6 +864,7 @@ fn finite_triangles(positions: Vec<f32>, indices: Vec<u32>, colors: Option<&[f64
             if let Some(c) = colors {
                 out.complex.extend(color_triple(c[k]));
             }
+            flat_source(k, &mut out.target);
             i
         });
         remap.push(index);
