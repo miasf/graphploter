@@ -1,10 +1,11 @@
 import { createRequire } from 'node:module'
 import { dirname, resolve } from 'node:path'
 import { svelte } from '@sveltejs/vite-plugin-svelte'
-import { defineConfig, normalizePath, type Plugin } from 'vite'
+import { defineConfig, normalizePath, searchForWorkspaceRoot, type Plugin } from 'vite'
 
 const require = createRequire(import.meta.url)
-const mathlive = normalizePath(resolve(dirname(require.resolve('mathlive')), 'mathlive.mjs'))
+const mathliveDir = dirname(require.resolve('mathlive'))
+const mathlive = normalizePath(resolve(mathliveDir, 'mathlive.mjs'))
 
 function closedIntegralMetrics(): Plugin {
   return {
@@ -33,6 +34,8 @@ export default defineConfig({
   base: './',
   // Web Worker の中でも import を使えるようにする（WASM を読み込むため）
   worker: { format: 'es' },
+  // git worktree では node_modules が本体へのリンクで、MathLive のフォントがこの外の場所になる。配信を許して 403 にしない
+  server: { fs: { allow: [searchForWorkspaceRoot(process.cwd()), mathliveDir] } },
   // Three.js が大きいため、警告の基準を少し上げる
   build: { chunkSizeWarningLimit: 1000 },
 })
