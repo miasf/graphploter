@@ -232,6 +232,7 @@ fn rotated_scalar() {
 
 /// 時間: 密度の 2D の塗り（細かさ 150）が 3 ms 以内（文書 10 の 1.2 の回り道で 1.5 ms）。PC が忙しいと落ちることがある
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn density_paint_is_fast() {
     let best = (0..7)
         .map(|_| {

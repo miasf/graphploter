@@ -115,6 +115,7 @@ fn errors() {
 /// 時間はリリースだけで測る（デバッグでは何倍も遅い）
 #[test]
 #[cfg_attr(debug_assertions, ignore)]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn time_n50() {
     let start = Instant::now();
     let xs: Vec<f64> = (0..2000).map(|i| -PI + 2.0 * PI * i as f64 / 2000.0).collect();
@@ -252,6 +253,7 @@ fn epicycle_rows() {
 /// 時間はリリースだけで測る（デバッグでは何倍も遅い）
 #[test]
 #[cfg_attr(debug_assertions, ignore)]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn epicycles_time_n200() {
     let square = [[1.0, 1.0], [-1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]];
     let samples = fourier::resample_polygon(&square, fourier::EPICYCLE_SAMPLES).unwrap();

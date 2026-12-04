@@ -61,6 +61,7 @@ fn lorenz_plane() {
 /// 時間の条件はリリースの組み立てで（CI のデバッグの組み立てでは遅い）
 #[test]
 #[cfg_attr(debug_assertions, ignore)]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn lorenz_time() {
     let p = rhs(&LORENZ, &["x", "y", "z"]);
     let kind = SectionKind::Plane { coord: 2, value: 27.0, both: false };
@@ -296,6 +297,7 @@ fn step_limit() {
 
 #[test]
 #[cfg_attr(debug_assertions, ignore)]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn duffing_256_squared_is_fast() {
     // ダフィング x″ = −0.25x′ + x − x³ の 256² 点を t = 40 まで（1.2 では 1 点ずつ 18 秒。目標 1.5 秒）
     let rhs = system(&["y", "-0.25 y + x - x^3"], &["x", "y"]);
@@ -632,6 +634,7 @@ fn gyre(eps: &str) -> Vec<Program> {
 
 #[test]
 #[cfg_attr(debug_assertions, ignore)]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn ftle_double_gyre_is_fast() {
     // 時間に依るダブルジャイア（ε = 0.25・ω = 2π/10）の 256 × 128 画素・T = 15 が 3 秒以内
     let p = gyre("0.25");
@@ -897,6 +900,7 @@ fn sheet_stays_even_in_an_area_preserving_flow() {
 
 #[test]
 #[cfg_attr(debug_assertions, ignore)]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn flow_frames_is_fast() {
     // 時間で動くダブルジャイア（ε = 0.25）・T = 15・4,095 点: flow_frames が 0.25 秒以内で、flow_blobs の半分以下
     let p = gyre("0.25");
@@ -1305,6 +1309,7 @@ fn basin_plan_reuse_while_dragging() {
 
 #[test]
 #[cfg_attr(debug_assertions, ignore)]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn basin_duffing_512_is_fast() {
     // B8 の表の 1 行目: ダフィング x″ = x − x³ − 0.3x′（[−10, 10] × [−6, 6]・512 × 307・T = 30）。B8 の前は 1 つのスレッドで 2.1 秒。
     // 画面の 4 つの Worker と同じ分け方（帯 28 行）で、4 つのスレッドで並べると 0.7 秒以内。答えは分けないときと同じ

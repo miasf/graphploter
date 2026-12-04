@@ -430,6 +430,7 @@ fn undefined_points() {
 
 /// 原子 8 個・点 4,096 個の型が 2 ms 以内（リリースのビルド。7 回の最小）
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn triples_are_fast() {
     let s = scene("x^2+y^2<=4∧x<=1.9∧-1.9<=x∧y<=1.9∧-1.9<=y∧x+y<=2.7∧y-x<=2.7∧x^2-y^2<=3");
     assert_eq!(s.atoms.len(), 8);
@@ -794,6 +795,7 @@ fn boundary_of_curves_is_an_error_but_surface_edges_are_integrated() {
 /// 時間（ネイティブの --release。ほかのビルドで忙しい PC では落ちることがあるので、3 回の最小）:
 /// 2D の行は 20 ms・球は 300 ms・殻は 1 秒以内
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn boundary_integral_times() {
     let best = |src: &str| -> f64 {
         (0..3)
@@ -998,6 +1000,7 @@ fn reversed_orientation_marks() {
 
 /// 縁の積分の時間（ネイティブの --release。3 回の最小）: 1 次式に解ける等式・媒介変数は 100 ms、解けない等式（球面）は 1 秒以内
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn surface_edge_times() {
     let mut slow = vec![];
     for &(point, cond, _, _, _) in STOKES_ROWS {

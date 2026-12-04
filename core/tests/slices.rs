@@ -415,6 +415,7 @@ fn uses_vertical_flags() {
 /// 時間: 球の切り口（陰関数の細かさ 80）が、位置 1 で 12 ms 以内（位置 0 は 9.3 ms。文書 10 の 1.2）。
 /// ほかのビルドで PC が忙しいと落ちることがあるので、位置 0 の 1.3 倍以内でもよい
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn sphere_slice_is_fast() {
     let best = |pos: f64| {
         (0..5)
@@ -601,6 +602,7 @@ fn sl6_empty_and_not_a_target() {
 
 /// 時間: f = 1 − r²/4 の球体で、最初の 9 点が 50 ms 以内、65 点（何も覚えていない所から）が 0.5 秒以内
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn sl6_is_fast() {
     let src = "@cases(1-(x^2+y^2+z^2)/4, x^2+y^2+z^2<=4) = 0";
     // 覚えた値を使わないよう、範囲を少しずつ変える（鍵に範囲が入る）

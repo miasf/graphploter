@@ -176,7 +176,7 @@ fn measure_from_triangles_directly() {
 }
 
 #[test]
-#[cfg_attr(debug_assertions, ignore)] // 時間の条件はリリースの組み立てで（CI のデバッグの組み立てでは遅い）
+#[cfg_attr(any(debug_assertions, not(feature = "timing")), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn measuring_is_fast() {
     // 頂点 10 万個ほど（316 × 316）のトーラスで、測る分の時間が 30 ms 以内（リリースのビルド。5 回ずつ測った最小どうしの差）。
     // 計画の目標は 20 ms。前は 1 回ごとの差の最小を見ていて、片方の描画の揺れで低く出ることがあり、20 ms の前後で落ちたり通ったりした。

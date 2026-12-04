@@ -191,6 +191,7 @@ fn locus_now_handle_follows_the_curve() {
 }
 
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn drag_update_is_fast() {
     // ドラッグの 1 回の更新（取っ手を求め直し、粗い描画で描き直す）が、L0 の 1 行目の軌跡で 50 ms 以内
     let defs = "A=(2,0)\nP=(cos(t),sin(t))\nM=(A+P)/2";

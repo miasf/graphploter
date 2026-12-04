@@ -37,6 +37,10 @@
 
 ## 知っている揺れ
 
-- 時間を測るテスト（`core/tests/topology.rs` の `measuring_is_fast` など）は、ほかの作業で PC が忙しいと落ちることがある。
-  落ちたら単独で流し直し、続けて落ちるなら変更を外して比べる（`measuring_is_fast` は 2026-12-03 に測り方を直し、上限を 30 ms にした。`docs/debug-log.md`）
+- 時間だけを測るテスト（`measuring_is_fast`・`lic_time`・`sl6_is_fast` など）は、ふだんの `cargo test` では飛ばす
+  （`#[cfg_attr(not(feature = "timing"), ignore = …)]`。2026-12-04 に利用者が決めた。作業者が何人も同時にビルドすると CPU が埋まって落ち、流し直しが無駄だったため）。
+  区切りの静かなときに `cargo test --release --features timing` で流す。新しく時間だけを測るテストを足すときも、同じ印を付ける。
+  正しさのテストの中でついでに時間を見ているもの（`completion_problems_agree_to_60_digits` など）は飛ばさない。落ちたら単独で流し直す
+- 作業者は、途中では触った所のテストだけを流し、全体（`cargo test --release --no-fail-fast`・`npm run check`・`npm test`）は最後に 1 回だけ流す。
+  マージの後に本体でもう一度全体を流す
 - 時間で描き方を変える所（`mesh.rs` の `base_ms`）があるので、2 つのメッシュを比べるテストは `graph_core::mesh::set_fixed_timing(true)` を立てる

@@ -154,7 +154,7 @@ fn coarse_grids_have_no_false_holes() {
 }
 
 #[test]
-#[cfg_attr(debug_assertions, ignore)] // 時間の条件はリリースの組み立てで（CI のデバッグの組み立てでは遅い）
+#[cfg_attr(any(debug_assertions, not(feature = "timing")), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn fast_enough() {
     let w = make("@weierstrass(1, z)", false, &Params::new());
     let mut best = f64::INFINITY;

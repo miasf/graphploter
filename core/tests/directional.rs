@@ -321,6 +321,7 @@ fn surfaces_are_not_checked() {
 }
 
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn one_point_within_20ms() {
     // 8 方向を含めて 1 つの点で 20 ms 以内（式の読み・展開・記号微分も含めた 1 行のコンパイル。5 回の最小）
     let _d = expand::install(expand::Defs::parse(CASES_X2Y, &Default::default()));

@@ -126,6 +126,7 @@ fn noise_is_white() {
 /// 時間の条件はリリースの組み立てで（CI のデバッグの組み立てでは遅い）
 #[test]
 #[cfg_attr(debug_assertions, ignore)]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn lic_time() {
     let p = field(["y", "-sin(x)-0.2*y"], "z");
     let rect = [-2.0 * PI, 2.0 * PI, -3.0, 3.0];

@@ -610,31 +610,37 @@ const R375: f64 = 1.9364916731037085;
 const TEN_LINES: [&str; 10] = ["y=0.2x", "y=0.4x", "y=0.6x", "y=0.8x", "y=x", "y=1.2x", "y=1.4x", "y=1.6x", "y=1.8x", "y=2x"];
 
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn time_bessel_j0() {
     timed(&row("y=besselJ(0,x)", [-10.0, 10.0, -2.0, 2.0], bessel_points()).exactly().tol(1e-8), 30.0);
 }
 
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn time_circle() {
     timed(&row("x^2+y^2=4", V3, vec![p(2.0, 0.0, &[XINT, XMAX]), p(-2.0, 0.0, &[XINT, XMIN]), p(0.0, 2.0, &[YINT, YMAX]), p(0.0, -2.0, &[YINT, YMIN])]).exactly(), 10.0);
 }
 
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn time_lissajous() {
     timed(&row("(cos(t), sin(2t))", [-2.0, 2.0, -2.0, 2.0], vec![p(1.0, 0.0, &[XMAX, XINT]), p(-1.0, 0.0, &[XMIN, XINT]), p(0.0, 0.0, &[SELF])]).count(7).t(0.0, 2.0 * PI), 5.0);
 }
 
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn time_sqrt_over_sqrt() {
     timed(&row("y=sqrt(x)/sqrt(x)", V3, vec![]).none_of(&[STATIONARY]), 5.0);
 }
 
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn time_many_crossings() {
     timed(&row("y=sin(10x)", [-30.0, 30.0, -2.0, 2.0], vec![]).with(&["y=0"]).kind_count(CROSS, 100), 100.0);
 }
 
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn time_ten_polynomial_partners() {
     timed(&row("x^2+y^2=4", V3, vec![]).with(&TEN_LINES).kind_count(CROSS, 20), 100.0);
 }
