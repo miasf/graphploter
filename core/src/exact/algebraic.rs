@@ -136,6 +136,11 @@ impl QRad {
         if d.sign() > 0 { sa } else { sb }
     }
 
+    /// 有理数の係数の分母の最小公倍数（0 なら 1）
+    pub fn denominator_lcm(&self) -> Int {
+        self.0.values().fold(Int::ONE, |l, q| num::lcm(&l, &Int::from(q.denominator().clone())))
+    }
+
     /// 有理数なら、その値
     pub fn as_rational(&self) -> Option<Rat> {
         match self.0.len() {

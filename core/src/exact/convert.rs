@@ -39,6 +39,8 @@ pub struct Converter<'a> {
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）。答えは原始関数で、微分して戻ることで確かめ、書き出しで + C を足す
     pub antiderivative: Option<(Term, String)>,
+    /// 不定積分で使った規則の名前（文書 7 の D4）
+    pub integral_rules: Vec<&'static str>,
     /// 2^53 を超える整数を、値が跳ぶ整数の関数（`mod`・`gcd` など）に渡した。今の道の f64 は下の桁を持てないので、
     /// 照らし合わせの相手にならない（文書 8 の DM0）
     pub beyond_f64: bool,
@@ -92,7 +94,7 @@ pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
 
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
-        Converter { defs, params, frames: Vec::new(), depth: 0, decimal: false, analytic: false, uses_ln: false, antiderivative: None, keep_params: false, beyond_f64: false, assume: assume::Assumptions::new() }
+        Converter { defs, params, frames: Vec::new(), depth: 0, decimal: false, analytic: false, uses_ln: false, antiderivative: None, integral_rules: Vec::new(), keep_params: false, beyond_f64: false, assume: assume::Assumptions::new() }
     }
 
     fn lookup(&self, name: &str) -> Option<Term> {
@@ -531,8 +533,9 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
             // 不定積分の変数には性質を付けない（`@at` で複素数の点に入れることがあるため）
             let f = c.under(var, Props::NONE, |c| c.symbol_body(var, body))?;
             c.analytic = true;
-            let g = super::integrate::antiderivative_with(&f, var, &c.assume)?.ok_or_else(|| Stop::NotFound("原始関数が見つかりません".into()))?;
+            let (g, rules) = super::integrate::antiderivative_traced(&f, var, &c.assume)?.ok_or_else(|| Stop::NotFound("原始関数が見つかりません".into()))?;
             c.antiderivative = Some((f, var.to_string()));
+            c.integral_rules = rules;
             Ok(g)
         }
         [lo, hi] => {

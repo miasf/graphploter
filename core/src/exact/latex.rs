@@ -161,7 +161,8 @@ fn split_rest(rest: &Term) -> (Term, Term) {
     let mut den_f = Vec::new();
     for f in fs {
         match &f {
-            Term::Pow(b, e) if e.as_rat().is_some_and(|q| num::sign(q) < 0 && num::as_int(q).is_some()) => {
+            // 負の整数乗と、文字を含む底の負の分数乗（$\frac{1}{3(x^2+4)^{3/2}}$。前は $(x^2+4)^{-\frac32}$。IG0）
+            Term::Pow(b, e) if e.as_rat().is_some_and(|q| num::sign(q) < 0 && (num::as_int(q).is_some() || !b.is_number())) => {
                 let k = -e.as_rat().unwrap().clone();
                 den_f.push(if k == Rat::ONE { (**b).clone() } else { Term::Pow(b.clone(), Box::new(Term::Num(k))) });
             }
@@ -366,21 +367,79 @@ fn monomial(t: &Term) -> Option<Vec<(String, i64)>> {
     Some(out)
 }
 
-/// 和の項を並べる鍵（小さいほど先）: (0 = 単項式 / 1 = ほか / 2 = 数, −座標の次数, 座標の順の (文字, −指数))
-fn term_order(t: &Term) -> (u8, i64, Vec<(usize, i64)>) {
-    if t.is_number() {
-        return (2, 0, Vec::new());
+/// 座標の文字を含むか
+fn has_coordinate(t: &Term) -> bool {
+    match t {
+        Term::Sym(s) => coordinate(s),
+        Term::Num(_) | Term::Atom(_) => false,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(has_coordinate),
+        Term::Pow(b, e) => has_coordinate(b) || has_coordinate(e),
     }
-    let Some(m) = monomial(t) else { return (1, 0, Vec::new()) };
+}
+
+/// 「単項式 × 座標の関数」の項（$x\ln x$・$x^2\cos x$・$\frac{x\sqrt{1-x^2}}{2}$）の、単項式の次数。そうでなければ None
+fn monomial_times_function(t: &Term) -> Option<i64> {
+    let Term::Mul(v) = t else { return None };
+    let mut deg = 0;
+    let mut other = false;
+    for f in v {
+        match f {
+            Term::Num(_) => {}
+            Term::Sym(s) if coordinate(s) => deg += 1,
+            Term::Pow(b, e) if matches!(&**b, Term::Sym(s) if coordinate(s)) && e.as_rat().and_then(num::as_int).is_some_and(|k| k > Int::ZERO) => {
+                deg += e.as_rat().and_then(num::as_int).and_then(|k| i64::try_from(&k).ok()).unwrap_or(1);
+            }
+            // 多項式の因子（$\frac{(x^3+1)\ln(x+1)}{3}$）は最高次の次数
+            Term::Add(w) if w.iter().all(|t| t.is_number() || monomial(t).is_some()) && has_coordinate(f) => {
+                deg += w.iter().filter_map(monomial).map(|m| m.iter().map(|(_, k)| *k).sum::<i64>()).max().unwrap_or(0);
+            }
+            f if has_coordinate(f) => other = true,
+            _ => {}
+        }
+    }
+    (deg > 0 && other).then_some(deg)
+}
+
+/// 「多項式 × 関数の呼び出し（の正の整数乗）」の項か（部分積分の $-x^2\cos x$・$-\frac{(x^2+4x-3)\cos 2x}{2}$。
+/// 根号・負のべきの付いた $x\sqrt{1-x^2}$・$\frac{x}{\tan x}$ は違う）
+fn poly_times_call(t: &Term) -> bool {
+    let Term::Mul(v) = t else { return false };
+    let mut poly = false;
+    let mut call = false;
+    for f in v {
+        match f {
+            Term::Num(_) => {}
+            Term::Fn(..) => call = true,
+            Term::Pow(b, e) if matches!(&**b, Term::Fn(..)) && e.as_rat().and_then(num::as_int).is_some_and(|k| k > Int::ZERO) => call = true,
+            f if monomial(f).is_some_and(|m| !m.is_empty()) => poly = true,
+            Term::Add(w) if w.iter().all(|t| t.is_number() || monomial(t).is_some()) && has_coordinate(f) => poly = true,
+            _ => return false,
+        }
+    }
+    poly && call
+}
+
+/// 和の項を並べる鍵（小さいほど先）: (0 = 単項式と「単項式 × 関数」/ 2 = ほか / 3 = 数, −座標の次数,
+/// 0 = 単項式 × 関数 / 1 = 単項式, 座標の順の (文字, −指数))。次数の高い順で、同じ次数なら関数の付いた項が先。
+/// 原始関数の $x\ln^2x - 2x\ln x + 2x$・$x\ln(x^2+1) - 2x + 2\arctan x$・$\frac{(x^3+1)\ln(x+1)}{3} - \frac{x^3}{9} + \frac{x^2}{6} - \frac{x}{3}$ の順（IG0）
+fn term_order(t: &Term) -> (u8, i64, u8, Vec<(usize, i64)>) {
+    if t.is_number() {
+        return (3, 0, 0, Vec::new());
+    }
+    if let Some(d) = monomial_times_function(t) {
+        return (0, -d, 0, Vec::new());
+    }
+    let Some(m) = monomial(t) else { return (2, 0, 0, Vec::new()) };
     let rank = |s: &str| crate::equation::coord_index(s).unwrap_or(100 + s.chars().next().map_or(0, |c| c as usize));
     let mut lex: Vec<(usize, i64)> = m.iter().map(|(s, k)| (rank(s), -*k)).collect();
     lex.sort();
-    (0, -m.iter().map(|(_, k)| *k).sum::<i64>(), lex)
+    (0, -m.iter().map(|(_, k)| *k).sum::<i64>(), 1, lex)
 }
 
 /// 和の項を、教科書の順にするか（座標の 1 次以上の単項式があるときだけ。$\frac{\pi}{6} + 2\pi n$ のような和は正規の順のまま）
 fn reorder_sum(v: &[Term]) -> bool {
-    v.iter().any(|t| monomial(t).is_some_and(|m| !m.is_empty()))
+    // 「単項式 × 関数」の項だけの和も（$x^3\sin x + 3x^2\cos x - 6x\sin x - 6\cos x$。IG0）
+    v.iter().any(|t| monomial(t).is_some_and(|m| !m.is_empty()) || monomial_times_function(t).is_some())
 }
 
 /// 一般の式（文字を含む式・根号の和の中など）。文書 8 の各ステップで形を整える
@@ -416,8 +475,16 @@ fn generic(t: &Term, style: &Style) -> String {
             if reorder_sum(v) {
                 order.sort_by(|a, b| term_order(a).cmp(&term_order(b)));
             }
+            // 多項式で最高次の係数が負なら、次数の低い順（$1 + x - x^2$、$3 - 2x - x^2$。前は $x - x^2 + 1$。IG0）
+            let poly_only = order.iter().all(|t| t.is_number() || monomial(t).is_some());
+            if poly_only && reorder_sum(v) && order.first().is_some_and(|t| num::sign(&split_coeff(t).0) < 0) && order.iter().any(|t| num::sign(&split_coeff(t).0) > 0) {
+                order.reverse();
+            }
+            // 先頭の負の項の後ろへ正の項を回す。ただし次数の順に並べた「単項式 × 関数」が先頭なら、負のまま
+            // （部分積分の $-x^2\cos x + 2x\sin x + 2\cos x$。IG0）
+            let pf_first = reorder_sum(v) && order.first().is_some_and(|t| poly_times_call(t));
             let mut parts: Vec<String> = order.into_iter().map(|x| to_latex(x, style)).collect();
-            if parts.first().is_some_and(|p| p.starts_with('-')) {
+            if !pf_first && parts.first().is_some_and(|p| p.starts_with('-')) {
                 if let Some(pos) = parts.iter().position(|p| !p.starts_with('-')) {
                     let first = parts.remove(pos);
                     parts.insert(0, first);
@@ -435,21 +502,22 @@ fn generic(t: &Term, style: &Style) -> String {
         Term::Mul(_) => {
             let (c, rest) = split_coeff(t);
             let (nf, df) = split_rest(&rest);
-            // 文字の分母があって、分子が分数の係数の和なら、係数の分母を外に出す（分数を重ねない: -\frac{2x+1}{2\left(x-1\right)^{2}}。
-            // 前は \frac{-x-\frac{1}{2}}{\left(x-1\right)^{2}}。IG1）。項が全部負なら符号も外に出す
-            let (c, nf) = match &nf {
-                Term::Add(v) if !df.is_one() => {
-                    let coefs: Vec<Rat> = v.iter().map(|x| split_coeff(x).0).collect();
-                    let k = coefs.iter().fold(Int::ONE, |acc, q| num::lcm(&acc, &Int::from(q.denominator().clone())));
-                    if k == Int::ONE {
-                        (c, nf)
-                    } else {
-                        let k = Rat::from(if coefs.iter().all(|q| num::sign(q) < 0) { -k } else { k });
-                        (c / k.clone(), Term::Add(v.iter().map(|x| super::term::mul(vec![Term::Num(k.clone()), x.clone()])).collect()))
-                    }
+            // 係数が数の和（根号の和）なら、係数として前に出す: -\frac{3\sqrt{2}+2\sqrt{3}}{48}\ln\left|…\right|（前は括弧に入れた負の分数。IG0）
+            if df.is_one() {
+                let fs: Vec<Term> = match &nf {
+                    Term::Mul(v) => v.clone(),
+                    other => vec![other.clone()],
+                };
+                let (sums, others): (Vec<Term>, Vec<Term>) = fs.into_iter().partition(|f| matches!(f, Term::Add(_)) && f.is_number());
+                if sums.len() == 1 && !others.is_empty() {
+                    let coef = to_latex(&super::term::mul(vec![Term::Num(c.clone()), sums[0].clone()]), style);
+                    let body = factors(&pack(others), style);
+                    return if single_fraction(&coef) { format!("{coef}{body}") } else { format!("\\left({coef}\\right){body}") };
                 }
-                _ => (c, nf),
-            };
+            }
+            // 和の因子の分数の係数と、全部負の符号を外に出す（分数を重ねない: -\frac{2x+1}{2\left(x-1\right)^{2}}、
+            // \frac{\left(x^{2}-1\right)e^{x^{2}}}{2}、-\frac{e^{-x}\left(\sin x+\cos x\right)}{2}。IG1・IG0）
+            let (c, nf) = pull_content(c, nf);
             let body = factors(&nf, style);
             if df.is_one() && *c.denominator() == Nat::ONE {
                 return coef_times(c.numerator(), &body);
@@ -487,6 +555,68 @@ fn generic(t: &Term, style: &Style) -> String {
             format!("\\begin{{pmatrix}}{}\\end{{pmatrix}}", rows.join("\\\\"))
         }
     }
+}
+
+/// 因子を積に（正規化しない: 係数を配らない）
+fn pack(v: Vec<Term>) -> Term {
+    match v.len() {
+        0 => Term::one(),
+        1 => v.into_iter().next().unwrap(),
+        _ => Term::Mul(v),
+    }
+}
+
+/// 文字列全体が 1 つの分数 `\frac{…}{…}`（前に − があってもよい）か
+fn single_fraction(s: &str) -> bool {
+    let Some(rest) = s.trim_start_matches('-').strip_prefix("\\frac") else { return false };
+    let mut depth = 0;
+    let mut groups = 0;
+    for (i, ch) in rest.char_indices() {
+        match ch {
+            '{' => depth += 1,
+            '}' => {
+                depth -= 1;
+                if depth == 0 {
+                    groups += 1;
+                    if groups == 2 {
+                        return i + 1 == rest.len();
+                    }
+                }
+            }
+            _ if depth == 0 => return false,
+            _ => {}
+        }
+    }
+    false
+}
+
+/// 分子の因子の和（文字を含むもの）から、係数の分母の最小公倍数と、項が全部負なら符号を、係数 c に移す
+fn pull_content(mut c: Rat, nf: Term) -> (Rat, Term) {
+    let fs: Vec<Term> = match nf {
+        Term::Mul(v) => v,
+        other => vec![other],
+    };
+    let mut out = Vec::with_capacity(fs.len());
+    for f in fs {
+        if let Term::Add(v) = &f {
+            if !f.is_number() {
+                let coefs: Vec<Rat> = v.iter().map(|x| split_coeff(x).0).collect();
+                let den = coefs.iter().fold(Int::ONE, |acc, q| num::lcm(&acc, &Int::from(q.denominator().clone())));
+                let numer = coefs.iter().fold(Int::ZERO, |acc, q| num::gcd(&acc, q.numerator()));
+                let negative = coefs.iter().all(|q| num::sign(q) < 0);
+                if den != Int::ONE || numer != Int::ONE || negative {
+                    // f = k · (f / k)、k = ±(分子の gcd)/(分母の lcm)。(2\sqrt{x}-2)e^{\sqrt{x}} は 2(\sqrt{x}-1)e^{\sqrt{x}}
+                    let k = Rat::from_parts_signed(if negative { -numer } else { numer }, den);
+                    c *= k.clone();
+                    let inv_k = Rat::ONE / k;
+                    out.push(super::term::add(v.iter().map(|x| super::term::mul(vec![Term::Num(inv_k.clone()), x.clone()])).collect()));
+                    continue;
+                }
+            }
+        }
+        out.push(f);
+    }
+    (c, pack(out))
 }
 
 /// 和の全部の項に共通の e^u（u は文字を含む）
@@ -532,10 +662,26 @@ fn factors(t: &Term, style: &Style) -> String {
         Term::Mul(v) => v.clone(),
         other => vec![other.clone()],
     };
-    // 掛ける順: 多項式の和（括弧）→ ほかの因子 → 多項式でない和（e^x(\sin x − \cos x)）
-    let is_poly_sum = |f: &Term| matches!(f, Term::Add(_)) && !has_fn(f);
-    let mut fs: Vec<Term> = fs.iter().filter(|f| is_poly_sum(f)).cloned().chain(fs.iter().filter(|f| !matches!(f, Term::Add(_))).cloned()).chain(fs.iter().filter(|f| matches!(f, Term::Add(_)) && !is_poly_sum(f)).cloned()).collect();
-    let _ = &mut fs;
+    // 掛ける順: 数（根号・定数。2.6 の「数・根号・定数・文字の順」: \sqrt{2}x）→ 多項式の和（括弧）→ ほかの因子 →
+    // 多項式でない和（e^x(\sin x − \cos x)）。関数の無い和（e^x + 1 も）は前に: (e^{x}+1)\ln(e^{x}+1)（IG0）
+    fn has_call(t: &Term) -> bool {
+        match t {
+            Term::Fn(..) => true,
+            Term::Pow(b, e) => has_call(b) || has_call(e),
+            Term::Add(v) | Term::Mul(v) => v.iter().any(has_call),
+            _ => false,
+        }
+    }
+    let is_poly_sum = |f: &Term| matches!(f, Term::Add(_)) && !has_call(f);
+    let is_const = |f: &Term| f.is_number() && !matches!(f, Term::Add(_));
+    let fs: Vec<Term> = fs
+        .iter()
+        .filter(|f| is_const(f))
+        .cloned()
+        .chain(fs.iter().filter(|f| is_poly_sum(f)).cloned())
+        .chain(fs.iter().filter(|f| !matches!(f, Term::Add(_)) && !is_const(f)).cloned())
+        .chain(fs.iter().filter(|f| matches!(f, Term::Add(_)) && !is_poly_sum(f)).cloned())
+        .collect();
     let mut s = String::new();
     for f in fs {
         let p = match &f {
@@ -604,8 +750,13 @@ fn power(b: &Term, e: &Term, style: &Style) -> String {
         // 負の整数乗は分数に
         if num::sign(q) < 0 && num::as_int(q).is_some() {
             let k = -q.clone();
-            let den = if k != Rat::ONE { power(b, &Term::Num(k), style) } else if matches!(b, Term::Add(_)) { to_latex(b, style) } else { power_base(b, style) };
+            // 底が和・関数なら括弧なし（\frac{1}{x+1}、\frac{1}{\cos x}。前は \frac{1}{\left(\cos x\right)}）
+            let den = if k != Rat::ONE { power(b, &Term::Num(k), style) } else if matches!(b, Term::Add(_) | Term::Fn(..)) { to_latex(b, style) } else { power_base(b, style) };
             return format!("\\frac{{1}}{{{den}}}");
+        }
+        // 文字を含む底の負の分数乗も分数に（\frac{1}{\sqrt{x^{2}+1}}。IG0）
+        if num::sign(q) < 0 && !b.is_number() {
+            return format!("\\frac{{1}}{{{}}}", power(b, &Term::Num(-q.clone()), style));
         }
         // 1/n 乗は根号に
         if *q.numerator() == Int::ONE {

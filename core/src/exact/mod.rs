@@ -31,6 +31,7 @@ pub mod latex;
 pub mod limit;
 pub mod logic_json;
 pub mod matrix;
+pub mod mpoly;
 pub mod num;
 pub mod poly;
 pub mod pslq;
@@ -43,6 +44,7 @@ pub mod simplify;
 pub mod solve;
 pub mod term;
 pub mod values;
+pub mod zero_test;
 
 use crate::eval::Params;
 use std::cell::Cell;
@@ -101,6 +103,8 @@ pub struct Converted {
     pub uses_ln: bool,
     /// 行が不定積分だけなら（中身, 変数）
     pub antiderivative: Option<(Term, String)>,
+    /// 不定積分で使った規則の名前（D4）
+    pub integral_rules: Vec<&'static str>,
     /// 2^53 を超える整数を整数の関数に渡した（今の道の f64 は相手にならない）
     pub beyond_f64: bool,
 }
@@ -124,7 +128,7 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         if exhausted() {
             return Err(Stop::TimeUp);
         }
-        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), beyond_f64: c.beyond_f64 })
+        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64 })
     })
 }
 
@@ -242,9 +246,15 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         // 簡約（EX9）。原始関数の約分の条件は付けない（中身の定義域の話なので）。確かめは簡約した式で微分して戻ること
         let s = simplify::simplify_full(&t, &assume::Assumptions::new(), simplify::Prefer::Any, &Budget::new(simplify_budget(work_limit)));
         rep.work += s.work;
-        if s.changed {
+        // 書き出した形が短くなるときだけ使う（根号の中を因数分解した $\sqrt{-(x-1)(x+3)}$ は $\sqrt{3-2x-x^2}$ より長い。IG0）
+        let st = latex::Style { decimal: c.decimal, input: false };
+        let simplified = integrate::together_logs(&s.term, x);
+        // 項の和を 1 本の分数線にまとめた形（$\frac{3-4\cos^2x}{24\cos^8x}$、対数まで分子に入った形）は、短くても採らない
+        if s.changed && !(matches!(&t, Term::Add(v) if v.len() >= 2) && single_fraction(&simplified, x))
+            && latex::to_latex(&simplified, &st).len() < latex::to_latex(&t, &st).len()
+        {
             rep.rules.push("簡約の探索で形を選んだ");
-            t = s.term;
+            t = simplified;
         }
         // 中身が有理関数なら、記号でも確かめる（微分した式を根号の係数の有理関数に直し、中身との差がちょうど 0。IG1）
         if let Some((n, d)) = poly::to_rational(f, x) {
@@ -253,13 +263,27 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
                 return rep;
             }
         }
-        match check::antiderivative(&t, f, x) {
+        rep.rules.extend(c.integral_rules.iter().copied());
+        // 微分して戻ること: まず記号で（IG0 の 7）、示せなければ有理数の点の値で
+        let verdict = match zero_test::derivative_is(&t, f, x) {
+            zero_test::Verdict::Zero => {
+                rep.rules.push("不定積分: 微分して戻ることを記号で確かめた");
+                check::Check::Agree
+            }
+            zero_test::Verdict::NotShown(_) => {
+                let v = check::antiderivative(&t, f, x);
+                if v == check::Check::Agree {
+                    rep.rules.push("不定積分: 微分して戻ることを値で確かめた");
+                }
+                v
+            }
+        };
+        match verdict {
             check::Check::Agree => {
                 let st = latex::Style { decimal: c.decimal, input: false };
                 rep.latex = format!("{}+C", latex::to_latex(&t, &st));
                 rep.input_latex = latex::to_latex(&t, &latex::Style { decimal: c.decimal, input: true });
                 rep.engine = latex::to_engine(&t);
-                rep.rules.push("不定積分: 微分して戻ることを確かめた");
                 rep.outcome = Outcome::Found(t);
             }
             other => {
@@ -414,6 +438,15 @@ fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Rep
 /// 簡約（EX9）に使ってよい仕事の量: 1 問の予算の 30%（計画の EX9 の完了の条件）
 pub fn simplify_budget(work_limit: u64) -> u64 {
     work_limit / 10 * 3
+}
+
+/// 1 本の分数線の形（係数 × x を含む和 × x を含む式の負のべき）か
+fn single_fraction(t: &Term, x: &str) -> bool {
+    let (_, s) = term::split_coeff(t);
+    let Term::Mul(v) = &s else { return false };
+    let dep = |u: &Term| integrate::has(u, x);
+    v.iter().any(|f| matches!(f, Term::Add(_)) && dep(f))
+        && v.iter().any(|f| matches!(f, Term::Pow(b, e) if dep(b) && e.as_rat().is_some_and(|q| num::sign(q) < 0)))
 }
 
 /// 式に関数の呼び出しが残っているか

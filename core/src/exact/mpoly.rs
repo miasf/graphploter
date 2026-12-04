@@ -1,0 +1,281 @@
+//! 多変数の多項式（係数は有理数）と、その分数（文書 8 の IG0）。
+//!
+//! 不定積分の答えを微分して中身に戻ることを記号で確かめる（[`super::zero_test`]）ときと、
+//! 三角関数の有理式の置換（$\sin x$・$\cos x$ の 2 変数の有理式。[`super::integrate`]）に使う。
+//! 分数は約分しない（0 かどうかを見るだけなので、分子が 0 になれば足りる）。大きさは仕事の量で数え、上限を超えたら [`Big`]
+
+use super::num::Rat;
+use super::poly::Poly;
+use std::collections::BTreeMap;
+
+/// 式が大きくなりすぎた（項の数の上限を超えた）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Big;
+
+/// 1 つの多項式の項の数の上限
+const MAX_TERMS: usize = 20_000;
+
+/// 多変数の多項式。鍵は変数ごとの指数（長さは変数の数）
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MPoly {
+    pub n: usize,
+    pub t: BTreeMap<Vec<u32>, Rat>,
+}
+
+impl MPoly {
+    pub fn zero(n: usize) -> MPoly {
+        MPoly { n, t: BTreeMap::new() }
+    }
+
+    pub fn constant(n: usize, c: Rat) -> MPoly {
+        let mut p = MPoly::zero(n);
+        if !c.is_zero() {
+            p.t.insert(vec![0; n], c);
+        }
+        p
+    }
+
+    pub fn one(n: usize) -> MPoly {
+        MPoly::constant(n, Rat::ONE)
+    }
+
+    /// 変数 i
+    pub fn var(n: usize, i: usize) -> MPoly {
+        let mut e = vec![0; n];
+        e[i] = 1;
+        let mut p = MPoly::zero(n);
+        p.t.insert(e, Rat::ONE);
+        p
+    }
+
+    pub fn is_zero(&self) -> bool {
+        self.t.is_empty()
+    }
+
+    /// 定数なら、その値
+    pub fn as_constant(&self) -> Option<Rat> {
+        if self.t.is_empty() {
+            return Some(Rat::ZERO);
+        }
+        if self.t.len() == 1 {
+            let (e, c) = self.t.iter().next().unwrap();
+            if e.iter().all(|k| *k == 0) {
+                return Some(c.clone());
+            }
+        }
+        None
+    }
+
+    pub fn len(&self) -> usize {
+        self.t.len()
+    }
+
+    fn check(self) -> Result<MPoly, Big> {
+        super::spend(self.t.len() as u64);
+        if self.t.len() > MAX_TERMS {
+            Err(Big)
+        } else {
+            Ok(self)
+        }
+    }
+
+    pub fn add(&self, o: &MPoly) -> Result<MPoly, Big> {
+        let mut t = self.t.clone();
+        for (e, c) in &o.t {
+            let v = t.entry(e.clone()).or_insert(Rat::ZERO);
+            *v += c;
+            if v.is_zero() {
+                t.remove(e);
+            }
+        }
+        MPoly { n: self.n, t }.check()
+    }
+
+    pub fn neg(&self) -> MPoly {
+        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), -c.clone())).collect() }
+    }
+
+    pub fn sub(&self, o: &MPoly) -> Result<MPoly, Big> {
+        self.add(&o.neg())
+    }
+
+    pub fn scale(&self, c: &Rat) -> MPoly {
+        if c.is_zero() {
+            return MPoly::zero(self.n);
+        }
+        MPoly { n: self.n, t: self.t.iter().map(|(e, v)| (e.clone(), v.clone() * c)).collect() }
+    }
+
+    pub fn mul(&self, o: &MPoly) -> Result<MPoly, Big> {
+        if self.t.len().saturating_mul(o.t.len()) > MAX_TERMS * 8 {
+            return Err(Big);
+        }
+        let mut t: BTreeMap<Vec<u32>, Rat> = BTreeMap::new();
+        for (e1, c1) in &self.t {
+            for (e2, c2) in &o.t {
+                let e: Vec<u32> = e1.iter().zip(e2).map(|(a, b)| a + b).collect();
+                let v = t.entry(e).or_insert(Rat::ZERO);
+                *v += c1.clone() * c2;
+            }
+        }
+        t.retain(|_, c| !c.is_zero());
+        MPoly { n: self.n, t }.check()
+    }
+
+    pub fn pow(&self, k: u32) -> Result<MPoly, Big> {
+        let mut acc = MPoly::one(self.n);
+        for _ in 0..k {
+            acc = acc.mul(self)?;
+        }
+        Ok(acc)
+    }
+
+    /// 変数 i の次数
+    pub fn deg_in(&self, i: usize) -> u32 {
+        self.t.keys().map(|e| e[i]).max().unwrap_or(0)
+    }
+
+    /// 変数 i を −(変数 i) にする
+    pub fn flip(&self, i: usize) -> MPoly {
+        MPoly { n: self.n, t: self.t.iter().map(|(e, c)| (e.clone(), if e[i] % 2 == 1 { -c.clone() } else { c.clone() })).collect() }
+    }
+
+    /// 変数 i の指数が全部偶数か
+    pub fn even_in(&self, i: usize) -> bool {
+        self.t.keys().all(|e| e[i] % 2 == 0)
+    }
+
+    /// 変数 i の指数が全部奇数か（0 の多項式は真）
+    pub fn odd_in(&self, i: usize) -> bool {
+        self.t.keys().all(|e| e[i] % 2 == 1)
+    }
+
+    /// 変数 i で 1 回割る（全部の項が i を含むときだけ）
+    pub fn div_var(&self, i: usize) -> Option<MPoly> {
+        let mut t = BTreeMap::new();
+        for (e, c) in &self.t {
+            if e[i] == 0 {
+                return None;
+            }
+            let mut e = e.clone();
+            e[i] -= 1;
+            t.insert(e, c.clone());
+        }
+        Some(MPoly { n: self.n, t })
+    }
+
+    /// 関係 $v_i^k = r$（r の変数 i の次数は k 未満）で、変数 i の次数を k 未満にする
+    pub fn reduce(&self, i: usize, k: u32, r: &MPoly) -> Result<MPoly, Big> {
+        let mut cur = self.clone();
+        for _ in 0..64 {
+            if cur.deg_in(i) < k {
+                return Ok(cur);
+            }
+            let mut keep = MPoly::zero(self.n);
+            let mut acc = MPoly::zero(self.n);
+            for (e, c) in &cur.t {
+                if e[i] >= k {
+                    let mut e2 = e.clone();
+                    e2[i] -= k;
+                    let mut m = MPoly::zero(self.n);
+                    m.t.insert(e2, c.clone());
+                    acc = acc.add(&m.mul(r)?)?;
+                } else {
+                    keep.t.insert(e.clone(), c.clone());
+                }
+            }
+            cur = keep.add(&acc)?;
+        }
+        Err(Big)
+    }
+
+    /// 1 変数の有理関数に直す: 変数 j の $v_j^k$ を `f(j, k)`（分子, 分母）で置き換える
+    pub fn to_univariate(&self, f: &dyn Fn(usize, u32) -> Option<(Poly, Poly)>) -> Option<(Poly, Poly)> {
+        // 項ごとに (分子, 分母) を作り、分母が同じものは足す
+        let mut groups: Vec<(Poly, Poly)> = Vec::new();
+        for (e, c) in &self.t {
+            let mut n = Poly::constant(c.clone());
+            let mut d = Poly::constant(Rat::ONE);
+            for (j, k) in e.iter().enumerate() {
+                if *k == 0 {
+                    continue;
+                }
+                let (a, b) = f(j, *k)?;
+                n = n.mul(&a);
+                d = d.mul(&b);
+            }
+            match groups.iter_mut().find(|(_, gd)| *gd == d) {
+                Some(g) => g.0 = g.0.add(&n),
+                None => groups.push((n, d)),
+            }
+            super::spend(1);
+        }
+        let mut n = Poly::zero();
+        let mut d = Poly::constant(Rat::ONE);
+        for (gn, gd) in groups {
+            n = n.mul(&gd).add(&gn.mul(&d));
+            d = d.mul(&gd);
+        }
+        Some((n, d))
+    }
+}
+
+/// 多項式の分数（約分しない）
+#[derive(Debug, Clone)]
+pub struct Frac {
+    pub num: MPoly,
+    pub den: MPoly,
+}
+
+impl Frac {
+    pub fn of(p: MPoly) -> Frac {
+        let n = p.n;
+        Frac { num: p, den: MPoly::one(n) }
+    }
+
+    pub fn constant(n: usize, c: Rat) -> Frac {
+        Frac::of(MPoly::constant(n, c))
+    }
+
+    /// 分母が定数なら分子に入れる
+    fn tidy(self) -> Frac {
+        if let Some(c) = self.den.as_constant() {
+            if !c.is_zero() && c != Rat::ONE {
+                let n = self.num.n;
+                return Frac { num: self.num.scale(&(Rat::ONE / c)), den: MPoly::one(n) };
+            }
+        }
+        self
+    }
+
+    pub fn add(&self, o: &Frac) -> Result<Frac, Big> {
+        if self.den == o.den {
+            return Ok(Frac { num: self.num.add(&o.num)?, den: self.den.clone() }.tidy());
+        }
+        Ok(Frac { num: self.num.mul(&o.den)?.add(&o.num.mul(&self.den)?)?, den: self.den.mul(&o.den)? }.tidy())
+    }
+
+    pub fn mul(&self, o: &Frac) -> Result<Frac, Big> {
+        Ok(Frac { num: self.num.mul(&o.num)?, den: self.den.mul(&o.den)? }.tidy())
+    }
+
+    pub fn inv(&self) -> Option<Frac> {
+        if self.num.is_zero() {
+            return None;
+        }
+        Some(Frac { num: self.den.clone(), den: self.num.clone() }.tidy())
+    }
+
+    pub fn pow(&self, k: i64) -> Result<Option<Frac>, Big> {
+        let base = if k < 0 {
+            match self.inv() {
+                Some(b) => b,
+                None => return Ok(None),
+            }
+        } else {
+            self.clone()
+        };
+        let k = k.unsigned_abs() as u32;
+        Ok(Some(Frac { num: base.num.pow(k)?, den: base.den.pow(k)? }.tidy()))
+    }
+}

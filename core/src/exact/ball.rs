@@ -626,6 +626,14 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
             let c = call(Func::Cos, args, p)?;
             Ok(mul(&s, &inv(&c)?))
         }
+        // sec・csc・cot（不定積分の中身に出る。文書 8 の IG0）
+        Func::Sec => inv(&call(Func::Cos, args, p)?),
+        Func::Csc => inv(&call(Func::Sin, args, p)?),
+        Func::Cot => {
+            let s = call(Func::Sin, args, p)?;
+            let c = call(Func::Cos, args, p)?;
+            Ok(mul(&c, &inv(&s)?))
+        }
         Func::Atan => real_lipschitz1(&one()?, |x| x.atan()),
         Func::Asin | Func::Acos => {
             let z = one()?;

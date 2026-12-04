@@ -19,10 +19,397 @@
 @int(x) x cos(x)	x\sin x+\cos x+C	-	不定積分	自作	必須
 @int(x) ln(x)	x\ln x-x+C	-	不定積分	自作	必須
 @int(x) arctan(x)	x\arctan x-\frac{\ln\left(x^{2}+1\right)}{2}+C	-	不定積分	自作	必須
+@int(x) 1/cos(x)	\ln\left|\frac{1}{\cos x}+\tan x\right|+C	-	不定積分	自作	必須
 @int(x) x^4/(x^2-1)	\frac{x^{3}}{3}+x+\frac{1}{2}\ln\left|\frac{x-1}{x+1}\right|+C	-	不定積分	自作	必須
-@int(x) 1/(x^3+1)	\frac{\sqrt{3}\arctan\left(\frac{\left(2x-1\right)\sqrt{3}}{3}\right)}{3}-\frac{\ln\left(x^{2}-x+1\right)}{6}+\frac{\ln\left|x+1\right|}{3}+C	-	不定積分	自作	必須
+@int(x) 1/(x^3+1)	\frac{\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2x-1\right)}{3}\right)}{3}-\frac{\ln\left(x^{2}-x+1\right)}{6}+\frac{\ln\left|x+1\right|}{3}+C	-	不定積分	自作	必須
 @int(x) 1/(x^2+1)^2	\frac{x}{2\left(x^{2}+1\right)}+\frac{\arctan x}{2}+C	-	不定積分	自作	必須
-@int(x) 1/(x^4+1)	\frac{\sqrt{2}\arctan\left(x\sqrt{2}-1\right)}{4}+\frac{\sqrt{2}\arctan\left(x\sqrt{2}+1\right)}{4}-\frac{\sqrt{2}\ln\left(x^{2}-x\sqrt{2}+1\right)}{8}+\frac{\sqrt{2}\ln\left(x^{2}+x\sqrt{2}+1\right)}{8}+C	-	不定積分	自作	必須
+@int(x) 1/(x^4+1)	\frac{\sqrt{2}\arctan\left(\sqrt{2}x-1\right)}{4}+\frac{\sqrt{2}\arctan\left(\sqrt{2}x+1\right)}{4}-\frac{\sqrt{2}\ln\left(x^{2}-\sqrt{2}x+1\right)}{8}+\frac{\sqrt{2}\ln\left(x^{2}+\sqrt{2}x+1\right)}{8}+C	-	不定積分	自作	必須
 @int(x) x/(x^4+1)	\frac{\arctan\left(x^{2}\right)}{2}+C	-	不定積分	自作	必須
 @int(x) (x+2)/(x-1)^3	-\frac{2x+1}{2\left(x-1\right)^{2}}+C	-	不定積分	自作	必須
 @int(x) 1/(x^3+x+1)	\sum_{\omega^{3}+\omega+1=0}\frac{\ln\left(x-\omega\right)}{3\omega^{2}+1}+C	-	不定積分	自作	必須
+@int(x) e^(x)	e^{x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)	-\cos x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(x)	\sin x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sec(x)^2	\tan x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) csc(x)^2	-\frac{1}{\tan x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)*sec(x)	\frac{1}{\cos x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cot(x)*csc(x)	-\frac{1}{\sin x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sinh(x)	\cosh x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cosh(x)	\sinh x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cot(x)	\ln\left|\sin x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*sin(x)	-x\cos x+\sin x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*e^(2*x)	\frac{\left(2x-1\right)e^{2x}}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*sin(4*x)	-\frac{x\cos 4x}{4}+\frac{\sin 4x}{16}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*cos(3*x)	\frac{x^{2}\sin 3x}{3}+\frac{2x\cos 3x}{9}-\frac{2\sin 3x}{27}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*sin(2*x)	-\frac{x^{2}\cos 2x}{2}+\frac{x\sin 2x}{2}+\frac{\cos 2x}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) ln(x)^2	x\ln^{2} x-2x\ln x+2x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) arcsin(x)	x\arcsin x+\sqrt{1-x^{2}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*sin(x)*cos(x)	-\frac{x\cos 2x}{4}+\frac{\sin 2x}{8}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*sec(x)^2	x\tan x+\ln\left|\cos x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*ln(x)	\frac{x^{3}\ln x}{3}-\frac{x^{3}}{9}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3*e^(x)	\left(x^{3}-3x^{2}+6x-6\right)e^{x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(2*x)*sin(3*x)	\frac{e^{2x}\left(2\sin 3x-3\cos 3x\right)}{13}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(-x)*cos(3*x)	\frac{e^{-x}\left(3\sin 3x-\cos 3x\right)}{10}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*sinh(x)	x\cosh x-\sinh x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*e^(-x)	-\left(x+1\right)e^{-x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(x)*ln(x)	\frac{2x^{\frac{3}{2}}\ln x}{3}-\frac{4x^{\frac{3}{2}}}{9}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*cos(2*x)	\frac{x\sin 2x}{2}+\frac{\cos 2x}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*e^(-x)	-\left(x^{2}+2x+2\right)e^{-x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) arccos(x)	x\arccos x-\sqrt{1-x^{2}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*csc(x)^2	\ln\left|\sin x\right|-\frac{x}{\tan x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(3*x)*cos(5*x)	\frac{\cos 2x}{4}-\frac{\cos 8x}{16}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(2*x)*sin(4*x)	\frac{\sin 2x}{4}-\frac{\sin 6x}{12}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) ln(sin(x))*cos(x)	\sin x\ln\left(\sin x\right)-\sin x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3*e^(x^2)	\frac{\left(x^{2}-1\right)e^{x^{2}}}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (2*x + 3)*e^(x)	\left(2x+1\right)e^{x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 5^x*x	\frac{x\cdot 5^{x}}{\ln 5}-\frac{5^{x}}{\ln^{2} 5}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(ln(x))	\frac{x\left(\sin\left(\ln x\right)+\cos\left(\ln x\right)\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(sqrt(x))	2\left(\sqrt{x}-1\right)e^{\sqrt{x}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) ln(sqrt(x))	x\ln\left(\sqrt{x}\right)-\frac{x}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(ln(x))	\frac{x\left(\sin\left(\ln x\right)-\cos\left(\ln x\right)\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(sqrt(x))	2\sin\left(\sqrt{x}\right)-2\sqrt{x}\cos\left(\sqrt{x}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^5*cos(x^3)	\frac{x^{3}\sin\left(x^{3}\right)+\cos\left(x^{3}\right)}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^5*e^(x^2)	\frac{\left(x^{4}-2x^{2}+2\right)e^{x^{2}}}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*arctan(x)	\frac{\left(x^{2}+1\right)\arctan x-x}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*cos(π*x)	\frac{x\sin\left(\pi x\right)}{\pi}+\frac{\cos\left(\pi x\right)}{\pi^{2}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(3*x)^2	\frac{x}{2}-\frac{\sin 6x}{12}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(x)^4	\frac{3x}{8}+\frac{\sin 2x}{4}+\frac{\sin 4x}{32}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^3*cos(x)^4	\frac{\cos^{7} x}{7}-\frac{\cos^{5} x}{5}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^4*cos(x)^3	\frac{\sin^{5} x}{5}-\frac{\sin^{7} x}{7}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^4*cos(x)^2	\frac{x}{16}-\frac{\sin^{3} 2x}{48}-\frac{\sin 4x}{64}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^2*cos(x)^2	\frac{x}{8}-\frac{\sin 4x}{32}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (1 - sin(2*x))^2	\frac{3x}{2}-\frac{\sin 4x}{8}+\cos 2x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x + π/6)*cos(x)	\frac{x-\cos\left(2x+\frac{\pi}{6}\right)}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^5*cos(x)^5	\frac{\cos^{8} x}{4}-\frac{\cos^{6} x}{6}-\frac{\cos^{10} x}{10}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^6	\frac{5x}{16}+\frac{\sin^{3} 2x}{48}-\frac{\sin 2x}{4}+\frac{3\sin 4x}{64}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(x)^6	\frac{5x}{16}-\frac{\sin^{3} 2x}{48}+\frac{\sin 2x}{4}+\frac{3\sin 4x}{64}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(2*x)^2*cos(2*x)^4	\frac{x}{16}+\frac{\sin^{3} 4x}{96}-\frac{\sin 8x}{128}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^5	\frac{2\cos^{3} x}{3}-\frac{\cos^{5} x}{5}-\cos x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^4*cos(x)^4	\frac{3x}{128}-\frac{\sin 4x}{128}+\frac{\sin 8x}{1024}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^3*sqrt(cos(x))	\frac{2\left(\cos x\right)^{\frac{7}{2}}}{7}-\frac{2\left(\cos x\right)^{\frac{3}{2}}}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(sin(x))*cos(x)^3	\frac{2\left(\sin x\right)^{\frac{3}{2}}}{3}-\frac{2\left(\sin x\right)^{\frac{7}{2}}}{7}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(sqrt(x))^2/sqrt(x)	\sqrt{x}+\frac{\sin\left(2\sqrt{x}\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*sin(x^2)^3	\frac{\cos^{3}\left(x^{2}\right)}{6}-\frac{\cos\left(x^{2}\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(x)^2*tan(x)^3	\frac{\cos^{2} x}{2}-\ln\left|\cos x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^2*cot(x)^5	\frac{\sin^{2} x}{2}-\frac{1}{2\sin^{2} x}-2\ln\left|\sin x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (1 - sin(x))/cos(x)	\ln\left|\sin x+1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(1 - sin(x))	\frac{1}{\cos x}+\tan x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^2	\tan x-x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^4	x+\frac{\tan^{3} x}{3}-\tan x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sec(x)^4	\frac{\tan^{3} x}{3}+\tan x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sec(x)^6	\frac{2\tan^{3} x}{3}+\frac{\tan^{5} x}{5}+\tan x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^4*sec(x)^2	\frac{\tan^{5} x}{5}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^2*sec(x)^4	\frac{\tan^{3} x}{3}+\frac{\tan^{5} x}{5}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)*sec(x)^3	\frac{1}{3\cos^{3} x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^3*sec(x)^3	\frac{1}{5\cos^{5} x}-\frac{1}{3\cos^{3} x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^5	\frac{\tan^{4} x}{4}-\frac{\tan^{2} x}{2}-\ln\left|\cos x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^6	\frac{\tan^{5} x}{5}-x-\frac{\tan^{3} x}{3}+\tan x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^5*sec(x)	\frac{1}{5\cos^{5} x}-\frac{2}{3\cos^{3} x}+\frac{1}{\cos x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^5*sec(x)^3	\frac{1}{7\cos^{7} x}-\frac{2}{5\cos^{5} x}+\frac{1}{3\cos^{3} x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)*sec(x)^6	\frac{1}{6\cos^{6} x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^3*sec(x)^6	\frac{1}{8\cos^{8} x}-\frac{1}{6\cos^{6} x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sec(x)^2/cot(x)	\frac{\tan^{2} x}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^2*sec(x)	\frac{\sin x}{2\cos^{2} x}-\frac{1}{2}\ln\left|\frac{1}{\cos x}+\tan x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cot(x)^2	-x-\frac{1}{\tan x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cot(x)^3	-\frac{1}{2\sin^{2} x}-\ln\left|\sin x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cot(x)^4*csc(x)^4	-\frac{1}{7\tan^{7} x}-\frac{1}{5\tan^{5} x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cot(x)^3*csc(x)^4	\frac{1}{4\sin^{4} x}-\frac{1}{6\sin^{6} x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) csc(x)	\ln\left|\tan\left(\frac{x}{2}\right)\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) csc(x)^3	\frac{1}{2}\ln\left|\tan\left(\frac{x}{2}\right)\right|-\frac{\cos x}{2\sin^{2} x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(x)^2/sin(x)	\cos x+\ln\left|\tan\left(\frac{x}{2}\right)\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^(-4)	-\frac{1}{3\tan^{3} x}-\frac{1}{\tan x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(2*x)*sin(5*x)	\frac{\sin 3x}{6}-\frac{\sin 7x}{14}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(3*x)*cos(x)	-\frac{\cos 2x}{4}-\frac{\cos 4x}{8}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(3*x)*cos(4*x)	\frac{\sin x}{2}+\frac{\sin 7x}{14}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(3*x)*sin(6*x)	\frac{\sin 3x}{6}-\frac{\sin 9x}{18}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)*cos(x)^5	-\frac{\cos^{6} x}{6}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(x)*cos(2*x)*cos(3*x)	\frac{x}{4}+\frac{\sin 2x}{8}+\frac{\sin 4x}{16}+\frac{\sin 6x}{24}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (1 - tan(x)^2)/sec(x)^2	\frac{\sin 2x}{2}+C	-	不定積分	Rubi（Stewart）	目標
+@int(x) (sin(x) + cos(x))/sin(2*x)	\frac{1}{2}\ln\left|\tan\left(\frac{x}{2}\right)\left(\frac{1}{\cos x}+\tan x\right)\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(9 - x^2)/x^2	-\frac{\sqrt{9-x^{2}}}{x}-\arcsin\left(\frac{x}{3}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^2*sqrt(x^2 + 4))	-\frac{\sqrt{x^{2}+4}}{4x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/sqrt(x^2 + 4)	\sqrt{x^{2}+4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3/(4*x^2 + 9)^(3/2)	\frac{9}{16\sqrt{4x^{2}+9}}+\frac{\sqrt{4x^{2}+9}}{16}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/sqrt(-x^2 - 2*x + 3)	-\sqrt{3-2x-x^{2}}-\arcsin\left(\frac{x+1}{2}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^2*sqrt(1 - x^2))	-\frac{\sqrt{1-x^{2}}}{x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3*sqrt(4 - x^2)	\frac{\left(4-x^{2}\right)^{\frac{5}{2}}}{5}-\frac{4\left(4-x^{2}\right)^{\frac{3}{2}}}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/sqrt(1 - x^2)	-\sqrt{1-x^{2}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*sqrt(4 - x^2)	-\frac{\left(4-x^{2}\right)^{\frac{3}{2}}}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(1 - 4*x^2)	\frac{x\sqrt{1-4x^{2}}}{2}+\frac{\arcsin 2x}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3/sqrt(x^2 + 4)	\frac{\left(x^{2}+4\right)^{\frac{3}{2}}}{3}-4\sqrt{x^{2}+4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/sqrt(x^2 + 9)	\ln\left(x+\sqrt{x^{2}+9}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(x^2 + 1)	\frac{x\sqrt{x^{2}+1}+\ln\left(x+\sqrt{x^{2}+1}\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^3*sqrt(x^2 - 16))	\frac{\sqrt{x^{2}-16}}{32x^{2}}+\frac{1}{128}\arctan\left(\frac{\sqrt{x^{2}-16}}{4}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(9*x^2 - 4)/x	\sqrt{9x^{2}-4}-2\arctan\left(\frac{\sqrt{9x^{2}-4}}{2}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^2*sqrt(16*x^2 - 9))	\frac{\sqrt{16x^{2}-9}}{9x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2/sqrt(5 - x^2)	\frac{5\arcsin\left(\frac{\sqrt{5}x}{5}\right)-x\sqrt{5-x^{2}}}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x*sqrt(x^2 + 3))	\frac{\sqrt{3}}{6}\ln\left|\frac{\sqrt{x^{2}+3}-\sqrt{3}}{\sqrt{x^{2}+3}+\sqrt{3}}\right|+C	-	不定積分	Rubi（Stewart）	目標
+@int(x) x/(x^2 + 4)^(5/2)	-\frac{1}{3\left(x^{2}+4\right)^{\frac{3}{2}}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3*sqrt(4 - 9*x^2)	\frac{\left(4-9x^{2}\right)^{\frac{5}{2}}}{405}-\frac{4\left(4-9x^{2}\right)^{\frac{3}{2}}}{243}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*sqrt(9 - x^2)	\frac{\left(2x^{3}-9x\right)\sqrt{9-x^{2}}}{8}+\frac{81}{8}\arcsin\left(\frac{x}{3}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 5*x*sqrt(x^2 + 1)	\frac{5\left(x^{2}+1\right)^{\frac{3}{2}}}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (4*x^2 - 25)^(-3/2)	-\frac{x}{25\sqrt{4x^{2}-25}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(-x^2 + 2*x)	\frac{\left(x-1\right)\sqrt{2x-x^{2}}}{2}+\frac{\arcsin\left(x-1\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/sqrt(x^2 + 4*x + 8)	\ln\left(x+\sqrt{x^{2}+4x+8}+2\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/sqrt(9*x^2 + 6*x - 8)	\frac{\ln\left|3x+\sqrt{9x^{2}+6x-8}+1\right|}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2/sqrt(-x^2 + 4*x)	6\arcsin\left(\frac{x}{2}-1\right)-\frac{\left(x+6\right)\sqrt{4x-x^{2}}}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^2 + 2*x + 2)^(-2)	\frac{x+1}{2\left(x^{2}+2x+2\right)}+\frac{\arctan\left(x+1\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (-x^2 - 4*x + 5)^(-5/2)	\frac{38+3x-12x^{2}-2x^{3}}{243\left(5-4x-x^{2}\right)^{\frac{3}{2}}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(9 - e^(2*x))*e^(x)	\frac{e^{x}\sqrt{9-e^{2x}}+9\arcsin\left(\frac{e^{x}}{3}\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(e^(2*x) - 9)	\sqrt{e^{2x}-9}-3\arctan\left(\frac{\sqrt{e^{2x}-9}}{3}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x + 5)/(x^2 + x - 2)	2\ln\left|x-1\right|-\ln\left|x+2\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 + x)/(x - 1)	\frac{x^{3}}{3}+\frac{x^{2}}{2}+2x+2\ln\left|x-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^2 + 2*x - 1)/(2*x^3 + 3*x^2 - 2*x)	\frac{\ln\left|x\right|}{2}+\frac{1}{10}\ln\left|\frac{2x-1}{x+2}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^4 - 2*x^2 + 4*x + 1)/(x^3 - x^2 - x + 1)	\frac{x^{2}}{2}+x-\frac{2}{x-1}+\ln\left|\frac{x-1}{x+1}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (2*x^2 - x + 4)/(x^3 + 4*x)	\frac{\ln\left(x^{2}+4\right)}{2}-\frac{1}{2}\arctan\left(\frac{x}{2}\right)+\ln\left|x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (4*x^2 - 3*x + 2)/(4*x^2 - 4*x + 3)	x-\frac{\sqrt{2}\arctan\left(\frac{\sqrt{2}\left(2x-1\right)}{2}\right)}{8}+\frac{\ln\left(4x^{2}-4x+3\right)}{8}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 + x^2 + 1)/(x*(x - 1)*(x^2 + 1)^3*(x^2 + x + 1))	\frac{9x^{3}-6x^{2}+11x-4}{16\left(x^{2}+1\right)^{2}}-\frac{\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2x+1\right)}{3}\right)}{3}+\frac{7\arctan x}{16}-\frac{\ln\left(x^{2}+x+1\right)}{2}+\frac{15\ln\left(x^{2}+1\right)}{16}-\ln\left|x\right|+\frac{\ln\left|x-1\right|}{8}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (-x^3 + 2*x^2 - 3*x + 1)/(x*(x^2 + 1)^2)	\ln\left|x\right|-\frac{2x+1}{2\left(x^{2}+1\right)}-2\arctan x-\frac{\ln\left(x^{2}+1\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/((x - 1)*(x + 2))	\frac{1}{3}\ln\left|\frac{x-1}{x+2}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 7/(2*x^2 + 5*x - 12)	\frac{7}{11}\ln\left|\frac{2x-3}{x+4}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^2 + 3*x - 4)/((2*x - 1)^2*(2*x + 3))	\frac{9}{32\left(2x-1\right)}+\frac{41\ln\left|2x-1\right|}{128}-\frac{25\ln\left|2x+3\right|}{128}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 - x^2)/((x - 6)*(5*x + 3)^3)	\frac{3\left(335x+157\right)}{15125\left(5x+3\right)^{2}}+\frac{20\ln\left|x-6\right|}{3993}+\frac{1493\ln\left|5x+3\right|}{499125}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^4 - x^3)	\frac{2x+1}{2x^{2}}+\ln\left|\frac{x-1}{x}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^4 + x^3 - x^2 - x + 1)/(x^3 - x)	\frac{x^{2}}{2}+x-\ln\left|x\right|+\frac{\ln\left|x^{2}-1\right|}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^2 - 2)/(x*(x^2 + 2))	\ln\left(x^{2}+2\right)-\ln\left|x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 - 4*x^2 + 2)/((x^2 + 1)*(x^2 + 2))	6\arctan x-5\sqrt{2}\arctan\left(\frac{\sqrt{2}x}{2}\right)-\frac{\ln\left(x^{2}+1\right)}{2}+\ln\left(x^{2}+2\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^4 + x^2 + 1)/((x^2 + 1)*(x^2 + 4)^2)	\frac{\arctan x}{9}-\frac{13x}{24\left(x^{2}+4\right)}+\frac{25}{144}\arctan\left(\frac{x}{2}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (16*x + 1)/((x + 5)^2*(2*x - 3)*(x^2 + x + 1))	\frac{451\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2x+1\right)}{3}\right)}{8379}-\frac{79}{273\left(x+5\right)}-\frac{481\ln\left(x^{2}+x+1\right)}{5586}+\frac{2731\ln\left|x+5\right|}{24843}+\frac{200\ln\left|2x-3\right|}{3211}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^4/(x^2 + 9)^3	\frac{1}{8}\arctan\left(\frac{x}{3}\right)-\frac{5x^{3}+27x}{8\left(x^{2}+9\right)^{2}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 19*x/((x - 1)^3*(4*x^2 + 5*x + 3)^2)	\frac{19\left(7x-10\right)}{864\left(x-1\right)^{2}}+\frac{19\left(2204x+975\right)}{39744\left(4x^{2}+5x+3\right)}+\frac{114437\sqrt{23}\arctan\left(\frac{\sqrt{23}\left(8x+5\right)}{23}\right)}{1218816}-\frac{209\ln\left(4x^{2}+5x+3\right)}{4608}+\frac{209\ln\left|x-1\right|}{2304}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 + x^2 + 1)/(x^4 + x^3 + 2*x^2)	\frac{\sqrt{7}\arctan\left(\frac{\sqrt{7}\left(2x+1\right)}{7}\right)}{28}-\frac{1}{2x}+\frac{5\ln\left(x^{2}+x+2\right)}{8}-\frac{\ln\left|x\right|}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^6 - x^3)	\frac{1}{2x^{2}}-\frac{\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2x+1\right)}{3}\right)}{3}-\frac{\ln\left(x^{2}+x+1\right)}{6}+\frac{\ln\left|x-1\right|}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2/(x + 1)	\frac{x^{2}}{2}-x+\ln\left|x+1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/(x - 5)	x+5\ln\left|x-5\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (4*x - 1)/((x - 1)*(x + 2))	\ln\left|x-1\right|+3\ln\left|x+2\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/((x + 1)*(x + 2))	\ln\left|\frac{x+1}{x+2}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (6*x - 5)/(2*x + 3)	3x-7\ln\left|2x+3\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^2 + 1)/(x^2 - x)	x-\ln\left|x\right|+2\ln\left|x-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 + x^2 - 12*x + 1)/(x^2 + x - 12)	\frac{x^{2}}{2}+\frac{1}{7}\ln\left|\frac{x-3}{x+4}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (2*x + 3)/(x + 1)^2	2\ln\left|x+1\right|-\frac{1}{x+1}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x*(x + 1)*(2*x + 3))	\frac{\ln\left|x\right|}{3}-\ln\left|x+1\right|+\frac{2\ln\left|2x+3\right|}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (6*x^2 + 5*x - 3)/(x^3 + 2*x^2 - 3*x)	\ln\left|x\right|+2\ln\left|x-1\right|+3\ln\left|x+3\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/(x^2 + 4*x + 4)	\frac{2}{x+2}+\ln\left|x+2\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/((x - 1)^2*(x + 4))	\frac{1}{25}\ln\left|\frac{x+4}{x-1}\right|-\frac{1}{5\left(x-1\right)}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2/((x - 3)*(x + 2)^2)	\frac{4}{5\left(x+2\right)}+\frac{9\ln\left|x-3\right|}{25}+\frac{16\ln\left|x+2\right|}{25}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (5*x^2 + 3*x - 2)/(x^3 + 2*x^2)	\frac{1}{x}+2\ln\left|x\right|+3\ln\left|x+2\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (-4*x^2 - 2*x + 18)/(x^3 + 4*x^2 + x - 6)	\ln\left|x-1\right|-2\ln\left|x+2\right|-3\ln\left|x+3\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^2 + 2*x)/(x^3 + 3*x^2 + 4)	\frac{\ln\left|x^{3}+3x^{2}+4\right|}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^2*(x - 1)^2)	2\ln\left|\frac{x}{x-1}\right|-\frac{1}{x}-\frac{1}{x-1}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2/(x + 1)^3	\frac{4x+3}{2\left(x+1\right)^{2}}+\ln\left|x+1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^4 - x^2)	\frac{1}{x}+\frac{1}{2}\ln\left|\frac{x-1}{x+1}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (2*x^3 - x)/(x^4 - x^2 + 1)	\frac{\ln\left(x^{4}-x^{2}+1\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3/(x^2 + 1)	\frac{x^{2}-\ln\left(x^{2}+1\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x - 1)/(x^2 + 2*x + 2)	\frac{\ln\left(x^{2}+2x+2\right)}{2}-2\arctan\left(x+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/(x^2 + x + 1)	\frac{\ln\left(x^{2}+x+1\right)}{2}-\frac{\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2x+1\right)}{3}\right)}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (4*x^2 + 5*x + 7)/(4*x^2 + 4*x + 5)	x+\frac{3}{8}\arctan\left(x+\frac{1}{2}\right)+\frac{\ln\left(4x^{2}+4x+5\right)}{8}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (3*x^2 - 4*x + 5)/((x - 1)*(x^2 + 1))	\frac{\ln\left(x^{2}+1\right)}{2}-3\arctan x+2\ln\left|x-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (2*x + 3)/(x^3 + 3*x)	\frac{2\sqrt{3}\arctan\left(\frac{\sqrt{3}x}{3}\right)}{3}-\frac{\ln\left(x^{2}+3\right)}{2}+\ln\left|x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^3 - 1)	\frac{\ln\left|x-1\right|}{3}-\frac{\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2x+1\right)}{3}\right)}{3}-\frac{\ln\left(x^{2}+x+1\right)}{6}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3/(x^3 + 1)	x-\frac{\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2x-1\right)}{3}\right)}{3}+\frac{\ln\left(x^{2}-x+1\right)}{6}-\frac{\ln\left|x+1\right|}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^2 - 2*x - 1)/((x - 1)^2*(x^2 + 1))	\frac{1}{x-1}+\arctan x-\frac{\ln\left(x^{2}+1\right)}{2}+\ln\left|x-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^4/(x^4 - 1)	x-\frac{\arctan x}{2}+\frac{1}{4}\ln\left|\frac{x-1}{x+1}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (3*x^3 - x^2 + 6*x - 4)/((x^2 + 1)*(x^2 + 2))	\sqrt{2}\arctan\left(\frac{\sqrt{2}x}{2}\right)-3\arctan x+\frac{3\ln\left(x^{2}+1\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 - 2*x^2 + x + 1)/(x^4 + 5*x^2 + 4)	\arctan x-\frac{3}{2}\arctan\left(\frac{x}{2}\right)+\frac{\ln\left(x^{2}+4\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x - 3)/(x^2 + 2*x + 4)^2	-\frac{4x+7}{6\left(x^{2}+2x+4\right)}-\frac{2\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(x+1\right)}{3}\right)}{9}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^4 + 1)/(x*(x^2 + 1)^2)	\frac{1}{x^{2}+1}+\ln\left|x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (2*sin(x) - 3)*cos(x)/(sin(x)^2 - 3*sin(x) + 2)	\ln\left|\sin^{2} x-3\sin x+2\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)*cos(x)^2/(cos(x)^2 + 5)	\sqrt{5}\arctan\left(\frac{\sqrt{5}\cos x}{5}\right)-\cos x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^2 + 2*x - 3)	\frac{1}{4}\ln\left|\frac{x-1}{x+3}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^2 - 2*x)	\frac{1}{2}\ln\left|\frac{x-2}{x}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (2*x + 1)/(4*x^2 + 12*x - 7)	\frac{\ln\left|2x-1\right|+3\ln\left|2x+7\right|}{8}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/(x^2 + x - 1)	\frac{\ln\left|x^{2}+x-1\right|}{2}-\frac{\sqrt{5}}{10}\ln\left|\frac{2x+1-\sqrt{5}}{2x+1+\sqrt{5}}\right|+C	-	不定積分	Rubi（Stewart）	目標
+@int(x) (4*x^3 - 27*x^2 + 5*x - 32)/(30*x^5 - 13*x^4 + 50*x^3 - 286*x^2 - 299*x - 70)	\frac{3988\sqrt{19}\arctan\left(\frac{\sqrt{19}\left(2x+1\right)}{19}\right)}{260015}+\frac{11049\ln\left(x^{2}+x+5\right)}{260015}-\frac{334\ln\left|2x+1\right|}{323}-\frac{3146\ln\left|3x-7\right|}{80155}+\frac{4822\ln\left|5x+2\right|}{4879}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (12*x^5 - 7*x^3 - 13*x^2 + 8)/(100*x^6 - 80*x^5 + 116*x^4 - 80*x^3 + 41*x^2 - 20*x + 4)	\frac{503\sqrt{2}\arctan\left(\sqrt{2}x\right)}{15972}-\frac{502x+313}{1452\left(2x^{2}+1\right)}-\frac{5828}{9075\left(5x-2\right)}+\frac{2843\ln\left(2x^{2}+1\right)}{7986}-\frac{59096\ln\left|5x-2\right|}{99825}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(x + 4)/x	2\sqrt{x+4}-2\ln\left(\sqrt{x+4}+2\right)+2\ln\left|\sqrt{x+4}-2\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(3*sin(x) - 4*cos(x))	\frac{1}{5}\ln\left|\frac{2\tan\left(\frac{x}{2}\right)-1}{\tan\left(\frac{x}{2}\right)+2}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(sqrt(x) + 1)	2\sqrt{x}-2\ln\left(\sqrt{x}+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(1 + x^(-1/3))	x+3x^{\frac{1}{3}}-\frac{3x^{\frac{2}{3}}}{2}-3\ln\left|x^{\frac{1}{3}}+1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(x)/(x + 1)	2\sqrt{x}-2\arctan\left(\sqrt{x}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x*sqrt(x + 1))	\ln\left|\sqrt{x+1}-1\right|-\ln\left(\sqrt{x+1}+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(-x^(1/3) + x)	\frac{3}{2}\ln\left|x^{\frac{2}{3}}-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x - sqrt(x + 2))	\frac{2\ln\left(\sqrt{x+2}+1\right)+4\ln\left|\sqrt{x+2}-2\right|}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2/sqrt(x - 1)	2\sqrt{x-1}+\frac{4\left(x-1\right)^{\frac{3}{2}}}{3}+\frac{2\left(x-1\right)^{\frac{5}{2}}}{5}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(x - 1)/(x + 1)	2\sqrt{x-1}-2\sqrt{2}\arctan\left(\frac{\sqrt{2}\sqrt{x-1}}{2}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/sqrt(sqrt(x) + 1)	\frac{4\left(\sqrt{x}+1\right)^{\frac{3}{2}}}{3}-4\sqrt{\sqrt{x}+1}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(x)/(x^2 + x)	2\arctan\left(\sqrt{x}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (sqrt(x) + 1)/(sqrt(x) - 1)	x+4\sqrt{x}+4\ln\left|\sqrt{x}-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (1 + x^(-1/3))/(-1 + x^(-1/3))	-x-6x^{\frac{1}{3}}-3x^{\frac{2}{3}}-6\ln\left|x^{\frac{1}{3}}-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3/(x^2 + 1)^(1/3)	\frac{3\left(x^{2}+1\right)^{\frac{5}{3}}}{10}-\frac{3\left(x^{2}+1\right)^{\frac{2}{3}}}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(sqrt(x) + x^(-1/4))	2\sqrt{x}-\frac{4\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2\sqrt[4]{x}-1\right)}{3}\right)}{3}-\frac{2\ln\left(\sqrt{x}-\sqrt[4]{x}+1\right)}{3}+\frac{4\ln\left|\sqrt[4]{x}+1\right|}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^(-1/3) + x^(-1/4))	12\sqrt[12]{x}-x-6\sqrt[6]{x}+4\sqrt[4]{x}-3x^{\frac{1}{3}}+\frac{12x^{\frac{5}{12}}}{5}-2\sqrt{x}+\frac{12x^{\frac{7}{12}}}{7}-\frac{3x^{\frac{2}{3}}}{2}+\frac{4x^{\frac{3}{4}}}{3}-\frac{6x^{\frac{5}{6}}}{5}+\frac{12x^{\frac{11}{12}}}{11}+\frac{12x^{\frac{13}{12}}}{13}-\frac{6x^{\frac{7}{6}}}{7}+\frac{4x^{\frac{5}{4}}}{5}-12\ln\left|\sqrt[12]{x}+1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt((1 - x)/x)	\sqrt{x-x^{2}}+\arcsin\left(\sqrt{x}\right)+C	-	不定積分	Rubi（Stewart）	目標
+@int(x) cos(x)/(sin(x)^2 + sin(x))	\ln\left|\frac{\sin x}{\sin x+1}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(2*x)/(e^(2*x) + 3*e^(x) + 2)	2\ln\left(e^{x}+2\right)-\ln\left(e^{x}+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/sqrt(e^(x) + 1)	\ln\left|\sqrt{e^{x}+1}-1\right|-\ln\left(\sqrt{e^{x}+1}+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(1 - e^(x))	2\sqrt{1-e^{x}}-\ln\left(\sqrt{1-e^{x}}+1\right)+\ln\left|\sqrt{1-e^{x}}-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(3 - 5*sin(x))	\frac{1}{4}\ln\left|\frac{\tan\left(\frac{x}{2}\right)-3}{3\tan\left(\frac{x}{2}\right)-1}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(sin(x) + cos(x))	\frac{\sqrt{2}}{2}\ln\left|\tan\left(\frac{x}{2}+\frac{\pi}{8}\right)\right|+C	-	不定積分	Rubi（Stewart）	目標
+@int(x) 1/(sin(x) - cos(x) + 1)	\ln\left|\frac{\tan\left(\frac{x}{2}\right)}{\tan\left(\frac{x}{2}\right)+1}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(3*sin(x) + 4*cos(x))	\frac{1}{5}\ln\left|\frac{2\tan\left(\frac{x}{2}\right)+1}{\tan\left(\frac{x}{2}\right)-2}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(sin(x) + tan(x))	\frac{1}{2}\ln\left|\tan\left(\frac{x}{2}\right)\right|-\frac{1}{2\left(\cos x+1\right)}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(2*sin(x) + sin(2*x))	\frac{1}{4\left(\cos x+1\right)}+\frac{1}{4}\ln\left|\tan\left(\frac{x}{2}\right)\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sec(x)/(sin(x) + 1)	\frac{1}{2}\ln\left|\frac{1}{\cos x}+\tan x\right|-\frac{1}{2\left(\sin x+1\right)}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/(x^2 - 1)	\frac{\ln\left|x^{2}-1\right|}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(x)*(sqrt(x) + 1)	\frac{x^{2}}{2}+\frac{2x^{\frac{3}{2}}}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(1 - cos(x))	-\frac{1}{\tan\left(\frac{x}{2}\right)}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^5 + 1)/(x^3 - 3*x^2 - 10*x)	\frac{x^{3}}{3}+\frac{3x^{2}}{2}+19x-\frac{\ln\left|x\right|}{10}+\frac{3126\ln\left|x-5\right|}{35}-\frac{31\ln\left|x+2\right|}{14}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x*sqrt(ln(x)))	2\sqrt{\ln x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (2*x + 5)/(x - 3)	2x+11\ln\left|x-3\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(x + e^(x))	e^{e^{x}}+C	-	不定積分	Rubi（Stewart）	目標
+@int(x) (sin(x) - cos(x))/(sin(x) + cos(x))	-\ln\left|\sin x+\cos x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3*ln(x)	\frac{x^{4}\ln x}{4}-\frac{x^{4}}{16}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(x - 2)/(x + 2)	2\sqrt{x-2}-4\arctan\left(\frac{\sqrt{x-2}}{2}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) ln(x^2 + 1)	x\ln\left(x^{2}+1\right)-2x+2\arctan x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(ln(x) + 1)/(x*ln(x))	2\sqrt{\ln x+1}-\ln\left(\sqrt{\ln x+1}+1\right)+\ln\left|\sqrt{\ln x+1}-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (sqrt(x) + 1)^8	\frac{\left(\sqrt{x}+1\right)^{10}}{5}-\frac{2\left(\sqrt{x}+1\right)^{9}}{9}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^3*sec(x)^4	\frac{\tan^{4} x}{4}+\frac{\tan^{6} x}{6}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/(x^2 - 2*x + 2)	\arctan\left(x-1\right)+\frac{\ln\left(x^{2}-2x+2\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*arcsin(x)	\frac{\left(2x^{2}-1\right)\arcsin x+x\sqrt{1-x^{2}}}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(9 - x^2)/x	\sqrt{9-x^{2}}-\frac{3\ln\left(\sqrt{9-x^{2}}+3\right)}{2}+\frac{3\ln\left|\sqrt{9-x^{2}}-3\right|}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/(x^2 + 3*x + 2)	2\ln\left|x+2\right|-\ln\left|x+1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*cosh(x)	x^{2}\sinh x-2x\cosh x+2\sinh x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 + x + 1)/(x^4 + 2*x^2 + 4*x)	\frac{\ln\left|x^{4}+2x^{2}+4x\right|}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(x)/(sin(x)^2 + 1)	\arctan\left(\sin x\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(sqrt(x))	2\sqrt{x}\sin\left(\sqrt{x}\right)+2\cos\left(\sqrt{x}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(π*x)	-\frac{\cos\left(\pi x\right)}{\pi}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(2*x)/(e^(x) + 1)	e^{x}-\ln\left(e^{x}+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(3*x)*cos(5*x)	\frac{e^{3x}\left(5\sin 5x+3\cos 5x\right)}{34}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(3*x)*cos(5*x)	\frac{\sin 2x}{4}+\frac{\sin 8x}{16}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^3 + x^2 + x + 1)	\frac{\arctan x}{2}-\frac{\ln\left(x^{2}+1\right)}{4}+\frac{\ln\left|x+1\right|}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*ln(x + 1)	\frac{\left(x^{3}+1\right)\ln\left(x+1\right)}{3}-\frac{x^{3}}{9}+\frac{x^{2}}{6}-\frac{x}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^5*e^(-x^3)	-\frac{\left(x^{3}+1\right)e^{-x^{3}}}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(4*x)^2	\frac{\tan 4x}{4}-x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/sqrt(9*x^2 + 12*x - 5)	\frac{\ln\left|3x+\sqrt{9x^{2}+12x-5}+2\right|}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*arctan(x)	\frac{x^{3}\arctan x}{3}-\frac{x^{2}}{6}+\frac{\ln\left(x^{2}+1\right)}{6}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (1 - sqrt(x))/x^(1/3)	\frac{3x^{\frac{2}{3}}}{2}-\frac{6x^{\frac{7}{6}}}{7}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(e^(x) - e^(-x))	\frac{\ln\left|e^{x}-1\right|-\ln\left(e^{x}+1\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/(x^4 + 2*x^2 + 10)	\frac{1}{6}\arctan\left(\frac{x^{2}+1}{3}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x + x^(-1/3))	\frac{3}{4}\ln\left(x^{\frac{4}{3}}+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^2*cos(x)^4	\frac{x}{16}+\frac{\sin^{3} 2x}{48}-\frac{\sin 4x}{64}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/sqrt(-x^2 - 4*x + 5)	\arcsin\left(\frac{x+2}{3}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/(-x^2 + sqrt(1 - x^2) + 1)	-\ln\left(\sqrt{1-x^{2}}+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (cos(x) + 1)*csc(x)	\ln\left|\cos x-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x^3 - 8)	\frac{\ln\left|x-2\right|}{12}-\frac{\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(x+1\right)}{3}\right)}{12}-\frac{\ln\left(x^{2}+2x+4\right)}{24}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^5*cosh(x)	x^{5}\sinh x-5x^{4}\cosh x+20x^{3}\sinh x-60x^{2}\cosh x+120x\sinh x-120\cosh x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) ln(tan(x))/(sin(x)*cos(x))	\frac{\ln^{2}\left(\tan x\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 + x^2 - 2*x)	\frac{x^{4}}{4}+\frac{x^{3}}{3}-x^{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (e^(x) + 1)/(1 - e^(x))	x-2\ln\left|e^{x}-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x/((x^2 + 1)*(x^2 + 4))	\frac{\ln\left(x^{2}+1\right)-\ln\left(x^{2}+4\right)}{6}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(4 - 5*sin(x))	\frac{1}{3}\ln\left|\frac{\tan\left(\frac{x}{2}\right)-2}{2\tan\left(\frac{x}{2}\right)-1}\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(x^(1/3))	3\left(x^{\frac{2}{3}}-2x^{\frac{1}{3}}+2\right)e^{x^{\frac{1}{3}}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x + sqrt(x + 1) + 4)	\ln\left(x+\sqrt{x+1}+4\right)-\frac{2\sqrt{11}\arctan\left(\frac{\sqrt{11}\left(2\sqrt{x+1}+1\right)}{11}\right)}{11}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^3 + 1)/(x^3 - x^2)	x+\frac{1}{x}-\ln\left|x\right|+2\ln\left|x-1\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x^2 + 4*x - 3)*sin(2*x)	-\frac{\left(x^{2}+4x-3\right)\cos 2x}{2}+\frac{x\sin 2x}{2}+\sin 2x+\frac{\cos 2x}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)*cos(cos(x))	-\sin\left(\cos x\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/sqrt(16 - x^2)	\arcsin\left(\frac{x}{4}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3/(x + 1)^10	-\frac{84x^{3}+36x^{2}+9x+1}{504\left(x+1\right)^{9}}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cot(2*x)^3*csc(2*x)^3	\frac{1}{6\sin^{3} 2x}-\frac{1}{10\sin^{5} 2x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x + sin(x))^2	\frac{x^{3}}{3}-2x\cos x+\frac{x}{2}+2\sin x-\frac{\sin 2x}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(arctan(x))/(x^2 + 1)	e^{\arctan x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x*(x^4 + 1))	\ln\left|x\right|-\frac{\ln\left(x^{4}+1\right)}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3*e^(-2*x)	-\frac{\left(4x^{3}+6x^{2}+6x+3\right)e^{-2x}}{8}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(x)/(x^(1/3) + 1)	2\sqrt{x}-6\sqrt[6]{x}-\frac{6x^{\frac{5}{6}}}{5}+\frac{6x^{\frac{7}{6}}}{7}+6\arctan\left(\sqrt[6]{x}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)*sin(2*x)*sin(3*x)	\frac{\cos 6x}{24}-\frac{\cos 2x}{8}-\frac{\cos 4x}{16}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) ln(x/2)	x\ln\left(\frac{x}{2}\right)-x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*ln(x)/sqrt(x^2 - 1)	\sqrt{x^{2}-1}\ln x-\sqrt{x^{2}-1}+\arctan\left(\sqrt{x^{2}-1}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(-x^2 + x + 1)	\frac{\left(2x-1\right)\sqrt{1+x-x^{2}}}{4}+\frac{5}{8}\arcsin\left(\frac{\sqrt{5}\left(2x-1\right)}{5}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^4/(x^10 + 16)	\frac{1}{20}\arctan\left(\frac{x^{5}}{4}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (x + 2)/(x^2 + x + 2)	\frac{3\sqrt{7}\arctan\left(\frac{\sqrt{7}\left(2x+1\right)}{7}\right)}{7}+\frac{\ln\left(x^{2}+x+2\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*tan(x)*sec(x)	\frac{x}{\cos x}-\ln\left|\frac{1}{\cos x}+\tan x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(sqrt(x) + sqrt(x + 1))	\frac{2\left(x+1\right)^{\frac{3}{2}}}{3}-\frac{2x^{\frac{3}{2}}}{3}+C	-	不定積分	Rubi（Stewart）	目標
+@int(x) 1/(2*e^(x) + 1 - e^(-x))	\frac{\ln\left|2e^{x}-1\right|-\ln\left(e^{x}+1\right)}{3}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) arctan(sqrt(x))/sqrt(x)	2\sqrt{x}\arctan\left(\sqrt{x}\right)-\ln\left(x+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) ln(x + 1)/x^2	\ln\left|x\right|-\frac{\ln\left(x+1\right)}{x}-\ln\left(x+1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(e^(3*x) - e^(x))	e^{-x}-\frac{\ln\left(e^{x}+1\right)}{2}+\frac{\ln\left|e^{x}-1\right|}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) (cos(x)^2 + 1)/(1 - cos(x)^2)	-x-\frac{2}{\tan x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) 1/(x*sqrt(2*x - 25))	\frac{2}{5}\arctan\left(\frac{\sqrt{2x-25}}{5}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(2*x)/sqrt(9 - cos(x)^4)	-\arcsin\left(\frac{\cos^{2} x}{3}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2/sqrt(5 - 4*x^2)	\frac{5}{16}\arcsin\left(\frac{2\sqrt{5}x}{5}\right)-\frac{x\sqrt{5-4x^{2}}}{8}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3*sin(x)	-x^{3}\cos x+3x^{2}\sin x+6x\cos x-6\sin x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*sqrt(x^2 + 2*x + 4)	\frac{\left(2x^{2}+x+5\right)\sqrt{x^{2}+2x+4}}{6}-\frac{3\ln\left(x+\sqrt{x^{2}+2x+4}+1\right)}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*(x^2 + 5)^8	\frac{\left(x^{2}+5\right)^{9}}{18}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^5*cos(x)^2	\frac{2\cos^{5} x}{5}-\frac{\cos^{3} x}{3}-\frac{\cos^{7} x}{7}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(-3*x)*cos(4*x)	\frac{e^{-3x}\left(4\sin 4x-3\cos 4x\right)}{25}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) csc(x/2)^3	\ln\left|\tan\left(\frac{x}{4}\right)\right|-\frac{\cos\left(\frac{x}{2}\right)}{\sin^{2}\left(\frac{x}{2}\right)}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(9*x^2 - 1)/x^2	3\ln\left|3x+\sqrt{9x^{2}-1}\right|-\frac{\sqrt{9x^{2}-1}}{x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(4 - 3*x^2)/x	\sqrt{4-3x^{2}}-\ln\left(\sqrt{4-3x^{2}}+2\right)+\ln\left|\sqrt{4-3x^{2}}-2\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*e^(3*x)	\frac{\left(9x^{2}-6x+2\right)e^{3x}}{27}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)*cos(x)/sqrt(sin(x) + 1)	\frac{2\left(\sin x+1\right)^{\frac{3}{2}}}{3}-2\sqrt{\sin x+1}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*arcsin(x^2)	\frac{x^{2}\arcsin\left(x^{2}\right)+\sqrt{1-x^{4}}}{2}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^3*arcsin(x^2)	\frac{\left(2x^{4}-1\right)\arcsin\left(x^{2}\right)+x^{2}\sqrt{1-x^{4}}}{8}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(-x^2 - 4*x + 5)	\frac{\left(x+2\right)\sqrt{5-4x-x^{2}}}{2}+\frac{9}{2}\arcsin\left(\frac{x+2}{3}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^5/(x^2 + sqrt(2))	\frac{x^{4}}{4}-\frac{\sqrt{2}x^{2}}{2}+\ln\left(x^{2}+\sqrt{2}\right)+C	-	不定積分	Rubi（Stewart）	目標
+@int(x) sec(x)^5	\frac{\sin x}{4\cos^{4} x}+\frac{3\sin x}{8\cos^{2} x}+\frac{3}{8}\ln\left|\frac{1}{\cos x}+\tan x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(2*x)^6	\frac{5x}{16}+\frac{\sin^{3} 4x}{96}-\frac{\sin 4x}{8}+\frac{3\sin 8x}{128}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) ln(sin(x))*sin(x)^2*cos(x)	\frac{\sin^{3} x\ln\left(\sin x\right)}{3}-\frac{\sin^{3} x}{9}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(-x)/(2*e^(x) + 1)	2\ln\left(2e^{x}+1\right)-2x-e^{-x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(3*cos(x) + 2)*tan(x)	\sqrt{2}\ln\left|\frac{\sqrt{3\cos x+2}+\sqrt{2}}{\sqrt{3\cos x+2}-\sqrt{2}}\right|-2\sqrt{3\cos x+2}+C	-	不定積分	Rubi（Stewart）	目標
+@int(x) x/sqrt(x^2 - 4*x)	\sqrt{x^{2}-4x}+2\ln\left|x+\sqrt{x^{2}-4x}-2\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) cos(x)^5	\frac{\sin^{5} x}{5}-\frac{2\sin^{3} x}{3}+\sin x+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^4*e^(-x)	-\left(x^{4}+4x^{3}+12x^{2}+24x+24\right)e^{-x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^4/sqrt(x^10 - 2)	\frac{\ln\left|x^{5}+\sqrt{x^{10}-2}\right|}{5}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(x)*cos(3*x + 4)	\frac{e^{x}\left(3\sin\left(3x+4\right)+\cos\left(3x+4\right)\right)}{10}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(x)*ln(e^(x) + 1)	\left(e^{x}+1\right)\ln\left(e^{x}+1\right)-e^{x}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sqrt(e^(2*x) - 1)	\sqrt{e^{2x}-1}-\arctan\left(\sqrt{e^{2x}-1}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) e^(sin(x))*sin(2*x)	2e^{\sin x}\left(\sin x-1\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*sqrt(5 - x^2)	\frac{\left(2x^{3}-5x\right)\sqrt{5-x^{2}}}{8}+\frac{25}{8}\arcsin\left(\frac{\sqrt{5}x}{5}\right)+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^2*(x^3 + 1)^4	\frac{\left(x^{3}+1\right)^{5}}{15}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^3*cos(x)^3	\frac{\cos^{6} x}{6}-\frac{\cos^{4} x}{4}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x*sqrt(2*x + 1)	\frac{\left(2x+1\right)^{\frac{5}{2}}}{10}-\frac{\left(2x+1\right)^{\frac{3}{2}}}{6}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sin(x)^4	\frac{3x}{8}-\frac{\sin 2x}{4}+\frac{\sin 4x}{32}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) tan(x)^3	\frac{\tan^{2} x}{2}+\ln\left|\cos x\right|+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) x^5*sqrt(x^2 + 1)	\frac{\left(x^{2}+1\right)^{\frac{3}{2}}}{3}-\frac{2\left(x^{2}+1\right)^{\frac{5}{2}}}{5}+\frac{\left(x^{2}+1\right)^{\frac{7}{2}}}{7}+C	-	不定積分	Rubi（Stewart）	必須
+@int(x) sec(x)^3	\frac{\sin x}{2\cos^{2} x}+\frac{1}{2}\ln\left|\frac{1}{\cos x}+\tan x\right|+C	-	不定積分	自作	必須
+@int(x) sin(x)^2	\frac{x}{2}-\frac{\sin 2x}{4}+C	-	不定積分	自作	必須
+@int(x) sin(x)^2 cos(x)^3	\frac{\sin^{3} x}{3}-\frac{\sin^{5} x}{5}+C	-	不定積分	自作	必須
+@int(x) sin(2x) cos(3x)	\frac{\cos x}{2}-\frac{\cos 5x}{10}+C	-	不定積分	自作	必須
+@int(x) sin(x) cos(x)	-\frac{\cos^{2} x}{2}+C	-	不定積分	自作	必須
+@int(x) 1/(1+cos(x))	\tan\left(\frac{x}{2}\right)+C	-	不定積分	自作	必須
+@int(x) 1/(2+cos(x))	\frac{2\sqrt{3}\arctan\left(\frac{\sqrt{3}\tan\left(\frac{x}{2}\right)}{3}\right)}{3}+C	-	不定積分	自作	必須
+@int(x) 1/(1+sin(x))	\tan x-\frac{1}{\cos x}+C	-	不定積分	自作	必須
+@int(x) sqrt(4-x^2)	\frac{x\sqrt{4-x^{2}}}{2}+2\arcsin\left(\frac{x}{2}\right)+C	-	不定積分	自作	必須
+@int(x) 1/sqrt(4-x^2)	\arcsin\left(\frac{x}{2}\right)+C	-	不定積分	自作	必須
+@int(x) sqrt(x^2-1)	\frac{x\sqrt{x^{2}-1}-\ln\left|x+\sqrt{x^{2}-1}\right|}{2}+C	-	不定積分	自作	必須
+@int(x) 1/sqrt(x^2-1)	\ln\left|x+\sqrt{x^{2}-1}\right|+C	-	不定積分	自作	必須
+@int(x) 1/sqrt(x^2+4)	\ln\left(x+\sqrt{x^{2}+4}\right)+C	-	不定積分	自作	必須
+@int(x) sqrt(x^2+4)	\frac{x\sqrt{x^{2}+4}}{2}+2\ln\left(x+\sqrt{x^{2}+4}\right)+C	-	不定積分	自作	必須
+@int(x) x^2/sqrt(1-x^2)	\frac{\arcsin x-x\sqrt{1-x^{2}}}{2}+C	-	不定積分	自作	必須
+@int(x) 1/(x^2 sqrt(x^2+1))	-\frac{\sqrt{x^{2}+1}}{x}+C	-	不定積分	自作	必須
+@int(x) sqrt(x+1)	\frac{2\left(x+1\right)^{\frac{3}{2}}}{3}+C	-	不定積分	自作	必須
+@int(x) x sqrt(x+1)	\frac{2\left(x+1\right)^{\frac{5}{2}}}{5}-\frac{2\left(x+1\right)^{\frac{3}{2}}}{3}+C	-	不定積分	自作	必須
+@int(x) x/sqrt(x+1)	\frac{2\left(x+1\right)^{\frac{3}{2}}}{3}-2\sqrt{x+1}+C	-	不定積分	自作	必須
+@int(x) 1/sqrt(2x-x^2)	\arcsin\left(x-1\right)+C	-	不定積分	自作	必須
+@int(x) 1/(x^2+4)	\frac{1}{2}\arctan\left(\frac{x}{2}\right)+C	-	不定積分	自作	必須
+@int(x) 1/(x^2+2x+5)	\frac{1}{2}\arctan\left(\frac{x+1}{2}\right)+C	-	不定積分	自作	必須
+@int(x) e^x/(1+e^x)	\ln\left(e^{x}+1\right)+C	-	不定積分	自作	必須
+@int(x) e^x/(1+e^(2x))	\arctan\left(e^{x}\right)+C	-	不定積分	自作	必須
+@int(x) 1/(1+e^x)	x-\ln\left(e^{x}+1\right)+C	-	不定積分	自作	必須
+@int(x) x e^(x^2)	\frac{e^{x^{2}}}{2}+C	-	不定積分	自作	必須
+@int(x) ln(x)/x	\frac{\ln^{2} x}{2}+C	-	不定積分	自作	必須
+@int(x) ln(x)/x^2	-\frac{\ln x}{x}-\frac{1}{x}+C	-	不定積分	自作	必須
+@int(x) e^(2x) cos(3x)	\frac{e^{2x}\left(3\sin 3x+2\cos 3x\right)}{13}+C	-	不定積分	自作	必須
+@int(x) e^(-x) sin(x)	-\frac{e^{-x}\left(\sin x+\cos x\right)}{2}+C	-	不定積分	自作	必須
+@int(x) x sin(x)^2	\frac{x^{2}}{4}-\frac{x\sin 2x}{4}-\frac{\cos 2x}{8}+C	-	不定積分	自作	必須
+@int(x) x^2 sin(x)	-x^{2}\cos x+2x\sin x+2\cos x+C	-	不定積分	自作	必須
+@int(x) x e^x sin(x)	\frac{e^{x}\left(x\sin x-x\cos x+\cos x\right)}{2}+C	-	不定積分	自作	必須
+@int(x) sinh(x)^2	\frac{\sinh 2x}{4}-\frac{x}{2}+C	-	不定積分	自作	必須
+@int(x) tanh(x)	\ln\left(\cosh x\right)+C	-	不定積分	自作	必須
+@int(x) 1/(x(x+1))	\ln\left|\frac{x}{x+1}\right|+C	-	不定積分	自作	必須
+@int(x) 2^x	\frac{2^{x}}{\ln 2}+C	-	不定積分	自作	必須
+@int(x) x 2^x	\frac{x\cdot 2^{x}}{\ln 2}-\frac{2^{x}}{\ln^{2} 2}+C	-	不定積分	自作	必須
+@int(x) cos(x)^3	\sin x-\frac{\sin^{3} x}{3}+C	-	不定積分	自作	必須
+@int(x) sin(x)^3 cos(x)^2	\frac{\cos^{5} x}{5}-\frac{\cos^{3} x}{3}+C	-	不定積分	自作	必須
+@int(x) cos(x) e^(sin(x))	e^{\sin x}+C	-	不定積分	自作	必須
+@int(x) (2x+1)/(x^2+x+1)	\ln\left(x^{2}+x+1\right)+C	-	不定積分	自作	必須
+@int(x) x/(x^2+1)	\frac{\ln\left(x^{2}+1\right)}{2}+C	-	不定積分	自作	必須
+@int(x) 1/(x sqrt(x^2-1))	\arctan\left(\sqrt{x^{2}-1}\right)+C	-	不定積分	自作	必須
+@int(x) 1/(x^2-4)	\frac{1}{4}\ln\left|\frac{x-2}{x+2}\right|+C	-	不定積分	自作	必須
+@int(x) 1/(sin(x)cos(x))	\ln\left|\tan x\right|+C	-	不定積分	自作	必須
+@int(x) (ln(x))^3/x	\frac{\ln^{4} x}{4}+C	-	不定積分	自作	必須
+@int(x) arctan(x)/(1+x^2)	\frac{\arctan^{2} x}{2}+C	-	不定積分	自作	必須
+@int(x) 1/sqrt(1-x^2)	\arcsin x+C	-	不定積分	自作	必須
+@int(x) x (x^2+1)^5	\frac{\left(x^{2}+1\right)^{6}}{12}+C	-	不定積分	自作	必須
+@int(x) (3x+2)^7	\frac{\left(3x+2\right)^{8}}{24}+C	-	不定積分	自作	必須
+@int(x) 1/(3x+2)	\frac{\ln\left|3x+2\right|}{3}+C	-	不定積分	自作	必須
+@int(x) sqrt(3x+2)	\frac{2\left(3x+2\right)^{\frac{3}{2}}}{9}+C	-	不定積分	自作	必須

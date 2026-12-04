@@ -114,12 +114,17 @@ pub fn against_hiprec(t: &Term, b: &super::hiprec::HiValue) -> Check {
 
 /// 原始関数 g を微分した式と、中身 f の差が、いくつかの点で 0 か（値が計算できる点が 3 つ以上要る）
 pub fn antiderivative(g: &Term, f: &Term, x: &str) -> Check {
+    antiderivative_at(g, f, x, &[(3, 7), (5, 8), (4, 5), (7, 5), (11, 5), (13, 4), (-2, 3), (-9, 4)])
+}
+
+/// [`antiderivative`] を、点 $\frac{n}{d}$ を選んで（定義域の狭い中身を、テストで多くの点で確かめるため。IG0）
+pub fn antiderivative_at(g: &Term, f: &Term, x: &str, points: &[(i64, u64)]) -> Check {
     let d = match super::diff::diff(g, x) {
         Ok(d) => super::term::add(vec![d, super::term::neg(f.clone())]),
         Err(e) => return Check::NoValue(format!("{e:?}")),
     };
     let mut ok = 0;
-    for (n, dd) in [(3i64, 7u64), (5, 8), (4, 5), (7, 5), (11, 5), (13, 4), (-2, 3), (-9, 4)] {
+    for &(n, dd) in points {
         let v = Term::rat(n, dd);
         let Ok(t) = super::diff::subst_checked(&d, x, &v) else { continue };
         if !t.is_number() {
