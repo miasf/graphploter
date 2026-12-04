@@ -2259,6 +2259,11 @@ impl<'a> Expander<'a> {
             }
             _ => 1.0,
         };
+        if sequence {
+            if let Some(result) = self.partial_sum_limit(&body, &local, var, graph, start) {
+                return result;
+            }
+        }
         let stack_len = self.stack.len();
         let int_depth = self.int_depth;
         let previous_probe = std::mem::replace(&mut self.probing_limit, true);
@@ -2300,6 +2305,37 @@ impl<'a> Expander<'a> {
             None
         };
         Ok((curve, report))
+    }
+
+    /// 数列の極限の中身が、上の端が極限の変数の Σ（`@sum(k, a, n) 項`。項は n を使わない）なら、項の `Program` を 1 つ作り、
+    /// 部分和を累積で求めて（[`crate::convergence::PartialSums`]）、添字 $2^{20}$ まで調べる（計画 `docs/plan-analysis.md` の X2）。
+    /// 項が n を使う・項を添字の変数だけの式にできない（数列の項 `a_(k)` など）ときは None（今までの道で調べる）
+    fn partial_sum_limit(
+        &mut self,
+        body: &Expr,
+        local: &str,
+        var: &str,
+        graph: bool,
+        start: f64,
+    ) -> Option<Result<(Option<crate::limit::Graph>, crate::limit::Report), String>> {
+        let Expr::Binder { op, var: index, args, body: term } = body else { return None };
+        let [lo, Expr::Var(hi)] = args.as_slice() else { return None };
+        if op != "sum" || hi != local || lo.uses_var(local) || term.uses_var(local) {
+            return None;
+        }
+        let stack_len = self.stack.len();
+        let int_depth = self.int_depth;
+        let prog = self.integer(lo, "Σ の範囲").ok().and_then(|lo| {
+            let term = self.scalar(term).ok()?;
+            Some((lo, crate::eval::Program::compile_with(&term, &[index], self.params).ok()?))
+        });
+        self.stack.truncate(stack_len);
+        self.int_depth = int_depth;
+        let (lo, prog) = prog?;
+        prog.used_params().iter().for_each(|p| note_param(p));
+        let mut sums = crate::convergence::PartialSums::new(&prog, lo);
+        let mut sample = |ns: &[f64]| Ok(sums.values(ns));
+        Some(crate::limit::partial_sums(&mut sample, var, graph, start))
     }
 
     fn limit_samples(&mut self, body: &Expr, var: &str, xs: &[f64]) -> Result<Vec<f64>, String> {
