@@ -30,6 +30,8 @@ export interface RasterInfo {
   blobs?: Float32Array
   /** 点ごとの市松の組（0・1。B9 の「一面に」）。無い・空ならかたまり（全部の点が白） */
   blobClass?: Uint8Array
+  /** 3 次元の流れの絵の断面（文書 10 の SL9）なら、断面の縦の座標。2 次元の絵は無し */
+  slice?: number
 }
 
 /** 点のかたまりのコマの数（計算エンジンの ftle::BLOB_FRAMES と同じ） */

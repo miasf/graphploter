@@ -44,13 +44,15 @@ pub struct Raster {
     pub blobs: Vec<f32>,
     /// 点ごとの市松の組（0・1。B9 の「一面に」）。空なら全部 1 色（かたまり）
     pub blob_class: Vec<u8>,
+    /// 3 次元の流れの絵の断面（文書 10 の SL9）なら、断面の縦の座標（画面は位置を動かす間、断面の積み重ねから切って塗る）。2 次元の絵は None
+    pub slice: Option<f64>,
 }
 
 impl Raster {
     /// 値が全部 NaN の画像
     pub fn new(kind: RasterKind, rect: [f64; 4], w: usize, h: usize, channels: usize) -> Raster {
         assert!((1..=2).contains(&channels));
-        Raster { kind, w, h, rect, channels, data: vec![f32::NAN; w * h * channels], labels: Vec::new(), blobs: Vec::new(), blob_class: Vec::new() }
+        Raster { kind, w, h, rect, channels, data: vec![f32::NAN; w * h * channels], labels: Vec::new(), blobs: Vec::new(), blob_class: Vec::new(), slice: None }
     }
 
     /// 画素 (i, j) の中心の平面の座標
@@ -72,10 +74,12 @@ impl Raster {
         (xs, ys)
     }
 
-    /// 画面に渡す形: [種類, w, h, x0, x1, y0, y1, channels]
+    /// 画面に渡す形: [種類, w, h, x0, x1, y0, y1, channels]（3 次元の断面なら、後ろに断面の縦の座標）
     pub fn info(&self) -> Vec<f64> {
         let [x0, x1, y0, y1] = self.rect;
-        vec![self.kind.code() as f64, self.w as f64, self.h as f64, x0, x1, y0, y1, self.channels as f64]
+        let mut v = vec![self.kind.code() as f64, self.w as f64, self.h as f64, x0, x1, y0, y1, self.channels as f64];
+        v.extend(self.slice);
+        v
     }
 }
 

@@ -2,7 +2,7 @@
   // アプリの画面全体。左に式の一覧、右に3D表示。
   import { onMount, tick, untrack } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
-  import { onlyColorKeys, rasterDefaults, sheetCount } from './lib/rasterColor'
+  import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
@@ -23,7 +23,7 @@
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, requestSliceVolume, restartWorkers, sendPlotRequest, whenIdle } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestFlowStack, requestInsetShape, requestPoiOnly, requestSliceArea, requestSliceVolume, restartWorkers, sendPlotRequest, whenIdle } from './lib/plotClient'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, loadPickSetting, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
@@ -64,6 +64,7 @@
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
+  import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
@@ -1238,6 +1239,11 @@
       volumeSuspect.add(item.id)
       viewer?.showSliceVolume(item.id, false)
     }
+    // 断面の積み重ね（SL9）も同じ: 依頼を作るまで出さない
+    if (!keepVolume && flowStacks.has(item.id)) {
+      flowSuspect.add(item.id)
+      viewer?.showFlowStack(item.id, false)
+    }
     clearTimeout(timers.get(item.id))
     pendingPlot.add(item.id)
     timers.set(item.id, setTimeout(() => replot(item), delay))
@@ -1423,6 +1429,16 @@
         hold: [...volumeHold],
         meshPaint: Object.fromEntries([...meshPaint].map(([id, m]) => [id, { pos: m.pos, fine: m.fine, current: m.key === volumes.get(id)?.key }])),
         pos: currentFlatPos(),
+      },
+      // 流れの絵の断面の積み重ね（SL9）: 頼みの数（段ごと）・式ごとの段・段ごとの時間・鍵が今のものか・層・出している式・画像の層の位置
+      flowStack: {
+        requests: flowStackRequests,
+        rows: Object.fromEntries(
+          [...flowStacks].map(([id, s]) => [id, { n: s.n, w: s.w, h: s.h, busy: s.busy, ms: s.ms, error: s.error, current: s.key === flowStackKeys.get(id), suspect: flowSuspect.has(id) }]),
+        ),
+        layers: viewer?.flowStackStats() ?? {},
+        hold: [...flowHold],
+        exact: Object.fromEntries([...flowExact].map(([id, e]) => [id, { pos: e.pos, fine: e.fine, current: e.key === flowStacks.get(id)?.key }])),
       },
     })
   }
@@ -1731,7 +1747,8 @@
     const grow = flat && VIEW2D && flatCompute.computed !== null && budget.costOf(item.id) !== 'curve'
     const sizes = grow ? { res: marginResolution(resolution, 300), ires: marginResolution(implicitResolution, 160) } : { res: resolution, ires: implicitResolution }
     // ためた格子の層（SL5）を出している式は、粗い版を挟まずに細かく計算する（格子の絵の方が粗い版より正確。正確な 1 枚が早く届く）
-    const preview = !coarse && !full && !volumeHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
+    // 断面の積み重ねの層（SL9）を出している式も同じ
+    const preview = !coarse && !full && !volumeHold.has(item.id) && !flowHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
     const keepFine = coarse && reusable.has(item.id)
     if (keepFine) upgrading.add(item.id)
     const scale = keepFine ? 1 : coarse ? budget.scaleFor(item.id, sizes) : (preview ?? 1)
@@ -1841,6 +1858,9 @@
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
     const vKey = flat ? volumeKeyOf(req) : ''
     noteVolumeKey(item, vKey)
+    // 断面の積み重ねの鍵（SL9）: 前の積み重ねの鍵と違えば、すぐ捨てる
+    const fKey = flat ? flowStackKey(req) : ''
+    noteFlowKey(item, fKey)
     // 表示していない座標の速い道（SL5 の 5）: 画面の層が合わせる断面の値を、この依頼の値にする（前の値で作った返事が後から届いても、今の値に直して描く）
     viewer.setGpuSlice(item.id, req.space.slice, -1)
     const res = await sendPlotRequest(req)
@@ -1993,7 +2013,8 @@
     if (!res.mesh.transformOnly) {
       const r = res.mesh.raster
       if (item.ftle && r && r.kind === 1) {
-        const d = rasterDefaults(r, 'smooth')
+        // 断面の積み重ね（SL9）がある間は、積み重ねの範囲（Viewer が両方の層をこの範囲で塗る）
+        const d = rasterDefaults(viewer.flowStackSample(item.id) ?? r, 'smooth')
         const range = d.channel === 1 ? d.range2 : d.range
         item.ftleRange = { lo: range[0], hi: range[1], backward: d.channel === 1 }
       } else item.ftleRange = undefined
@@ -2013,6 +2034,8 @@
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // ためた格子（SL5）: メッシュの塗りを作った位置と鍵を覚え、重い値の塗りなら格子を頼み、格子の層を出すかを決め直す
     if (!res.mesh.transformOnly) afterPaint(item, req, res.mesh.valuePaint === true, flatPos, vKey, coarse, preview === null && !coarse, sizes)
+    // 流れの絵の断面の積み重ね（SL9）: 画像の層の位置と鍵を覚え、3 次元の断面なら積み重ねを頼み、積み重ねの層を出すかを決め直す
+    if (!res.mesh.transformOnly) afterFlow(item, req, res.mesh.raster, fKey, preview === null && !coarse)
     // 線積分の幕（IV4）: 色の帯の目盛りは幕の高さの色の範囲。幕の面積は、積分の値と比べる（節が足りない形の「幕は近似です」）
     if (item.curtain && !res.mesh.transformOnly) {
       item.auxColorScale = viewer.heightScale(item.id) ?? item.auxColorScale
@@ -4896,6 +4919,8 @@
       for (const id of [...volumes.keys()]) dropVolume(id)
       meshPaint.clear()
       volumeHold.clear()
+      for (const id of [...flowStacks.keys()]) dropFlowStack(id)
+      flowExact.clear()
     }
     viewer?.clearRotationTrails()
     // 2D の箱は断面の平面に合わせて巡回させたもの（SL2）。setFlat の視点のリセットがこの箱を使う
@@ -4980,6 +5005,13 @@
       // ためた格子がある式は、格子の層を出し（メッシュの塗りは前の位置のもの）、動かしている間は頼まない（道 3。SL5 の 4）
       syncVolume(it)
       if (coarse && volumeUsable(it)) {
+        flatPosStale.add(it.id)
+        continue
+      }
+      // 流れの絵の断面の積み重ねがある式も同じ（SL9。積み重ねから切って塗る）。ただし矢印も描くベクトル場（FTLE と矢印・LIC と矢印）は
+      // 矢印が位置で変わる（SL8）ので、今までどおり粗く頼む（画像は積み重ねの層の下に隠れたまま。止まったら正確な 1 枚）
+      syncFlowStack(it)
+      if (coarse && flowStackUsable(it) && !flowStackArrows(it)) {
         flatPosStale.add(it.id)
         continue
       }
@@ -5279,6 +5311,150 @@
       const ids = new Set(rows.map((r) => r.id))
       for (const id of [...volumes.keys()]) if (!ids.has(id)) dropVolume(id)
       for (const r of rows) if (!r.visible) dropVolume(r.id)
+    })
+  })
+
+  // ---- 流れの絵の断面の積み重ね（文書 10 の SL9）----
+  // 3 次元の流れの絵の断面（3 成分の場の LIC・FTLE、3 つの状態の式の吸引域・FTLE。画像に断面の位置があるもの）は、細かい正確な 1 枚が
+  // 届いた後、位置の範囲（設定の箱の縦）を等分した断面を 17 → 33 → 65 枚頼んで積み重ね（flowStack.ts）、断面の位置を動かしている間は
+  // そこから切って塗る（Viewer の積み重ねの層）。止まって今の位置の細かい正確な 1 枚が届いたら画像の層に戻す。
+  // 鍵（flowStackKey）は、依頼から位置・細かさ・画面の大きさ・計算する範囲を抜いたもの。鍵が変わる頼み直し（schedule）をしたら、
+  // 依頼を作るまで積み重ねの層を出さず、作った依頼の鍵が違えば捨てる（式・パラメータを変えた後に古い断面を出さない）。
+  // 画面を動かした後は、細かい正確な 1 枚の範囲が積み重ねの範囲と違うので、捨てて作り直す
+
+  /** 式ごとの積み重ね（鍵・届いた断面の数・頼んでいる最中か・段ごとの時間・断面 1 枚の画素・誤り・届いた積み重ね） */
+  type FlowStackState = { key: string; n: number; w: number; h: number; busy: boolean; ms: Record<number, number>; perSlice?: number; error?: string; data: FlowStackData | null }
+  const flowStacks = new Map<number, FlowStackState>()
+  /** 式ごとの今の鍵（最後に作った描く依頼の） */
+  const flowStackKeys = new Map<number, string>()
+  /** 鍵が変わる頼み直しをして、まだ依頼を作っていない式（積み重ねの層を出さない） */
+  const flowSuspect = new Set<number>()
+  /** 式ごとの、画像の層（正確な 1 枚）の断面の位置と鍵と、細かい計算か */
+  const flowExact = new Map<number, { pos: number; key: string; fine: boolean; rect: [number, number, number, number] }>()
+  /** 積み重ねの層を出している式（今の位置の細かい正確な 1 枚が届くまで出し続ける） */
+  const flowHold = new Set<number>()
+  /** 積み重ねの頼みの数（段ごと。確かめる用。?framestats の __view2d） */
+  let flowStackRequests = 0
+
+  /** 描く依頼を作った: 鍵が決まった。前の積み重ねの鍵と違えば捨てる */
+  function noteFlowKey(item: PlotItem, key: string) {
+    flowStackKeys.set(item.id, key)
+    flowSuspect.delete(item.id)
+    const st = flowStacks.get(item.id)
+    if (st && st.key !== key) dropFlowStack(item.id)
+    syncFlowStack(item)
+  }
+
+  /** 式 id の積み重ねを捨てる（鍵が変わった・画面を動かした・式を消した・隠した・誤り・3D） */
+  function dropFlowStack(id: number) {
+    flowSuspect.delete(id)
+    flowHold.delete(id)
+    if (!flowStacks.delete(id)) return
+    viewer?.setFlowStack(id, null)
+  }
+
+  /** 断面の位置を動かしている間、頼まずに積み重ねの層で描ける式か */
+  const flowStackUsable = (it: PlotItem) => {
+    const st = flowStacks.get(it.id)
+    return flat && flatSlice && it.visible && !!st && st.n > 0 && st.key === flowStackKeys.get(it.id) && !flowSuspect.has(it.id)
+  }
+
+  /** 積み重ねのほかに、位置で変わる矢印も描く式か（ベクトル場で、描き方が LIC だけでない。常微分方程式の解曲線は位置によらない） */
+  const flowStackArrows = (it: PlotItem) => !it.odeStates && it.field?.draw !== 'lic'
+
+  /**
+   * 積み重ねの層を出すか: 積み重ねの鍵が今の鍵で、画像の層が今の位置のものでない（位置を動かした）間と、その後、今の位置の細かい正確な 1 枚が
+   * 届くまで。画面を動かしただけ（位置は同じ）なら出さない
+   */
+  function syncFlowStack(item: PlotItem) {
+    if (!viewer) return
+    const usable = flowStackUsable(item)
+    const ex = flowExact.get(item.id)
+    if (!usable || !ex) flowHold.delete(item.id)
+    else if (ex.pos !== currentFlatPos() || ex.key !== flowStacks.get(item.id)?.key) flowHold.add(item.id)
+    else if (ex.fine) flowHold.delete(item.id)
+    viewer.showFlowStack(item.id, usable && flowHold.has(item.id))
+  }
+
+  /**
+   * 描く依頼の返事を出した後: 画像の層の断面の位置と鍵を覚える。3 次元の断面の細かい 1 枚なら、積み重ねを頼む（画面を動かして範囲が
+   * 変わっていたら、捨てて作り直す）。3 次元の断面でなければ捨てる
+   */
+  function afterFlow(item: PlotItem, req: PlotRequest, raster: RasterInfo | undefined, key: string, fine: boolean) {
+    if (!flat || !flatSlice || !raster || raster.slice === undefined) {
+      flowExact.delete(item.id)
+      dropFlowStack(item.id)
+      return
+    }
+    flowExact.set(item.id, { pos: raster.slice, key, fine, rect: raster.rect })
+    const st = flowStacks.get(item.id)
+    if (fine && st?.data && st.data.rect.some((v, k) => v !== raster.rect[k])) dropFlowStack(item.id)
+    if (fine && item.visible) void buildFlowStack(item, req, key, raster.kind)
+    syncFlowStack(item)
+  }
+
+  /** 積み重ねを、届いた段の次から頼み、届いたら層に置く。次の段は計算担当が全部空いてから（鍵が変わった・式が消えたらやめる） */
+  async function buildFlowStack(item: PlotItem, base: PlotRequest, key: string, kind: RasterInfo['kind']) {
+    let st = flowStacks.get(item.id)
+    if (st && st.key !== key) {
+      dropFlowStack(item.id)
+      st = undefined
+    }
+    if (st?.error || st?.busy) return
+    if (!st) {
+      st = { key, n: 0, w: 0, h: 0, busy: false, ms: {}, data: null }
+      flowStacks.set(item.id, st)
+    }
+    const now = st
+    const gone = () => flowStacks.get(item.id) !== now || !items.includes(item) || flowStackKeys.get(item.id) !== key
+    const req = flowStackRequest(base, viewer ? viewer.viewSize() : [800, 600])
+    const rect: [number, number, number, number] = [base.domain.xmin, base.domain.xmax, base.domain.ymin, base.domain.ymax]
+    const [z0, z1] = [base.domain.zmin, base.domain.zmax]
+    if (!(z1 > z0)) return
+    for (let first = true; ; first = false) {
+      const next = nextFlowStage(now.n, now.perSlice)
+      if (next === null) return
+      now.busy = true
+      // 2 段目からは、計算担当が全部空いてから（描く依頼の邪魔をしない）
+      if (!first) await whenIdle()
+      if (gone()) return
+      const all = stackPositions(next, z0, z1)
+      const fresh = newSlices(now.n, next)
+      flowStackRequests++
+      const res = await requestFlowStack(req, fresh.map((k) => all[k]), gone)
+      now.busy = false
+      if (gone()) return
+      if (!res.ok || (now.n > 0 && (res.w !== now.w || res.h !== now.h))) {
+        now.error = res.ok ? '断面の画像の大きさが変わった' : res.error
+        return
+      }
+      now.ms[next] = Math.round(res.ms)
+      now.perSlice = res.ms / fresh.length
+      now.w = res.w
+      now.h = res.h
+      const size = res.w * res.h * 2
+      const data: FlowStackData = { kind, w: res.w, h: res.h, rect, n: next, z0, z1, data: mergeStack(now.data?.data ?? null, now.n, next, res.slices, size) }
+      now.n = next
+      now.data = data
+      viewer?.setFlowStack(item.id, data, key)
+      // FTLE の色の帯の目盛りは、積み重ねの範囲（Viewer が両方の層をこの範囲で塗る）
+      const sample = viewer?.flowStackSample(item.id)
+      if (item.ftle && sample && kind === 1) {
+        const d = rasterDefaults(sample, 'smooth')
+        const range = d.channel === 1 ? d.range2 : d.range
+        item.ftleRange = { lo: range[0], hi: range[1], backward: d.channel === 1 }
+      }
+      syncFlowStack(item)
+    }
+  }
+
+  // 表示・非表示: 隠した式の積み重ねは捨てる
+  $effect(() => {
+    const rows = items.map((it) => ({ id: it.id, visible: it.visible }))
+    untrack(() => {
+      const ids = new Set(rows.map((r) => r.id))
+      for (const id of [...flowStacks.keys()]) if (!ids.has(id)) dropFlowStack(id)
+      for (const r of rows) if (!r.visible) dropFlowStack(r.id)
     })
   })
 

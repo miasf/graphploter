@@ -22,7 +22,8 @@ import {
 export { rasterColor, rasterDefaults, type RasterInfo, type RasterOptions, type RasterKind } from './rasterColor'
 
 /** 値が無い所（NaN）の代わりに入れる数。テクスチャを半精度にしても表せ（最大 65504）、本物の値（FTLE・濃さ・‖F‖・番号）には出てこない */
-const MISSING = -6e4
+export const RASTER_MISSING = -6e4
+const MISSING = RASTER_MISSING
 
 export interface RasterUniforms {
   [k: string]: THREE.IUniform
@@ -40,8 +41,10 @@ export interface RasterUniforms {
 
 const srgb = (c: [number, number, number]) => `vec3(${c.map((v) => Math.pow(v, 2.2).toFixed(6)).join(', ')})`
 
-const FRAGMENT = /* glsl */ `
-uniform sampler2D uData;
+/**
+ * 色の付け方の GLSL（uniform・定数と rasterColor。画像の層と、断面の積み重ねの層（flowStackMaterial.ts。文書 10 の SL9）が同じものを使う）
+ */
+export const RASTER_COLOR_GLSL = /* glsl */ `
 uniform float uKind;
 uniform vec4 uRange;
 uniform float uMono;
@@ -49,7 +52,6 @@ uniform float uStyle;
 uniform float uChannel;
 uniform float uShade;
 uniform float uChannels;
-varying vec2 vUv;
 ${COLORMAP_GLSL}
 const vec3 CLASS_COLORS[8] = vec3[8](${CLASS_COLORS.map(srgb).join(', ')});
 const vec3 ESCAPE = ${srgb(ESCAPE_COLOR)};
@@ -92,6 +94,12 @@ vec4 rasterColor(float a, float b) {
   vec3 c = (colormap(clamp(unit(b, uRange.zw), 0.0, 1.0), 3.0, vec3(0.0)) + 1.0) * 0.5;
   return vec4(c * (0.15 + 0.85 * g), 1.0);
 }
+`
+
+const FRAGMENT = /* glsl */ `
+uniform sampler2D uData;
+varying vec2 vUv;
+${RASTER_COLOR_GLSL}
 void main() {
   vec4 d = texture2D(uData, vUv);
   vec4 c = rasterColor(d.r, d.g);
@@ -101,7 +109,7 @@ void main() {
 }
 `
 
-const VERTEX = /* glsl */ `
+export const RASTER_VERTEX = /* glsl */ `
 varying vec2 vUv;
 void main() {
   vUv = uv;
@@ -148,7 +156,7 @@ export function rasterMaterial(info: RasterInfo, tex: THREE.DataTexture): THREE.
   }
   return new THREE.ShaderMaterial({
     uniforms,
-    vertexShader: VERTEX,
+    vertexShader: RASTER_VERTEX,
     fragmentShader: FRAGMENT,
     // 不透明の扱い（three.js は不透明な物を先に描くので、renderOrder −5 で床の格子の後・式の線の前に描ける）。
     // 半透明にすると、不透明な線を全部描いた後に上から塗ってしまう。半分透ける塗り方（分かれ目の線）だけ setRasterOptions で半透明にする
