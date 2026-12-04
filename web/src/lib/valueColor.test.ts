@@ -36,7 +36,8 @@ const BASES: [number, number, number][] = [
   [0.9, 0.2, 0.05], // 赤
   [0.5, 0.5, 0.5], // 灰
 ]
-const MAPS: ValueColormap[] = ['viridis', 'turbo', 'shade']
+// facing: ベクトル場の断面の面に垂直な成分（文書 10 の SL8）
+const MAPS: ValueColormap[] = ['viridis', 'turbo', 'shade', 'facing']
 
 let n = 0
 for (const which of MAPS) {
@@ -65,6 +66,15 @@ ok(n === MAPS.length * RANGES.length * 6 * BASES.length, '数')
 for (const which of MAPS) {
   check(valueColor(-100, [0, 1], which, BASES[0]), valueColor(0, [0, 1], which, BASES[0]), `${which} 下`)
   check(valueColor(100, [0, 1], which, BASES[0]), valueColor(1, [0, 1], which, BASES[0]), `${which} 上`)
+}
+// facing の端と真ん中（SL8）: 奥（−）は青、手前（+）は赤、0 は灰（どの成分も同じ）
+{
+  const [r0, g0, b0] = valueColor(-1, [-1, 1], 'facing', BASES[0])
+  const [r1, g1, b1] = valueColor(1, [-1, 1], 'facing', BASES[0])
+  const [rm, gm, bm] = valueColor(0, [-1, 1], 'facing', BASES[0])
+  ok(b0 > 3 * r0 && b0 > 3 * g0, `facing の奥（−）は青 ${[r0, g0, b0]}`)
+  ok(r1 > 5 * g1 && r1 > 5 * b1, `facing の手前（+）は赤 ${[r1, g1, b1]}`)
+  ok(Math.abs(rm - gm) < 1e-9 && Math.abs(gm - bm) < 1e-9 && rm > 0.1 && rm < 0.4, `facing の 0 は中くらいの灰 ${[rm, gm, bm]}`)
 }
 // viridis の端（多項式の近似の端の色: 紫と黄）
 {

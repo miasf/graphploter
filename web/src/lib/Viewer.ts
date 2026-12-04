@@ -5319,7 +5319,8 @@ export class Viewer {
     const [mesh0] = p.group.children as THREE.Mesh[]
     ;(mesh0.material as THREE.MeshStandardMaterial).color.copy(c)
     // ベクトル場の矢印・流線は鮮やかな色（赤〜青）。FTLE を「分かれ目の線」（赤と青の線）で塗っている間だけは、線とまぎれないように viridis にする
-    const fieldMap = this.rasters.get(id)?.info.kind === RASTER_VALUE && style.ftle?.ridge ? 'viridis' : 'vivid'
+    // 2D で面に垂直な成分を色にした矢印（文書 10 の SL8。計算エンジンが diverging を立てる）は、奥の青〜手前の赤
+    const fieldMap = p.vivid && p.diverging ? 'facing' : this.rasters.get(id)?.info.kind === RASTER_VALUE && style.ftle?.ridge ? 'viridis' : 'vivid'
     p.grid.uColormap.value = COLORMAP_INDEX[p.vivid ? fieldMap : p.diverging ? (style.valueColor ? 'signed' : 'diverge') : (style.hidden?.colormap ?? 'viridis')]
     // 曲率の色は 0 を中心に等間隔（表示していない座標の対数の目盛りは使わない）
     p.grid.uValueLog.value = style.hidden?.log && !p.diverging ? 1 : 0

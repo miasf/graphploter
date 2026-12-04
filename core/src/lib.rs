@@ -2259,15 +2259,16 @@ pub fn ode_init(src: &str) {
 
 thread_local! {
     /// 次の [`plot`] だけに効く、ベクトル場の矢印の数と、長さをそろえるか（[`field_style`]）
-    static FIELD_STYLE: std::cell::Cell<(u32, bool, u32, f64)> = const { std::cell::Cell::new((0, false, 0, 0.0)) };
+    static FIELD_STYLE: std::cell::Cell<(u32, bool, u32, f64, bool)> = const { std::cell::Cell::new((0, false, 0, 0.0, true)) };
 }
 
 /// 次の [`plot`] で、ベクトル場の矢印をどう描くかを決める（その 1 回だけ）。`count` は各軸の矢印の数（0 なら既定: 3D で 9、2D で 18）、
 /// `unit` なら長さをそろえる。`stream` は流線の始点の各軸の数（0 なら流線なし。計画 M9）。
-/// `view` は 2D の画面の横の幅（文書 10 の VW3。矢印・流線の始点の格子の間隔を「幅 / 本数」から決める。0 なら表示範囲の横の幅）
+/// `view` は 2D の画面の横の幅（文書 10 の VW3。矢印・流線の始点の格子の間隔を「幅 / 本数」から決める。0 なら表示範囲の横の幅）。
+/// `normal` は、2D で面に垂直な成分を色にするか（文書 10 の SL8。既定は入。垂直な成分がどこも 0 の場は、入でも大きさの色）
 #[wasm_bindgen]
-pub fn field_style(count: u32, unit: bool, stream: u32, view: f64) {
-    FIELD_STYLE.with(|f| f.set((count, unit, stream, view)));
+pub fn field_style(count: u32, unit: bool, stream: u32, view: f64, normal: bool) {
+    FIELD_STYLE.with(|f| f.set((count, unit, stream, view, normal)));
 }
 
 /// 1 つの点での右辺（状態と独立変数 → 状態の導関数）
@@ -2972,7 +2973,7 @@ impl Drop for ValueColorReset {
 struct FieldStyleReset;
 impl Drop for FieldStyleReset {
     fn drop(&mut self) {
-        FIELD_STYLE.with(|f| f.set((0, false, 0, 0.0)));
+        FIELD_STYLE.with(|f| f.set((0, false, 0, 0.0, true)));
     }
 }
 
@@ -3023,15 +3024,29 @@ fn c_kind(c: &conformal::Conformal, ctx: &Ctx) -> String {
 
 fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
     match plot {
-        equation::Plot::Field { progs, rot, .. } => {
-            let (count, unit, stream, view) = FIELD_STYLE.with(|f| f.get());
+        equation::Plot::Field { progs, rot, vertical, .. } => {
+            let (count, unit, stream, view, normal) = FIELD_STYLE.with(|f| f.get());
             let count = if count == 0 { if ctx.flat { 18 } else { 9 } } else { count.clamp(4, 24) as usize };
-            let a = field::field(progs, *rot, ctx.dom, field::Style { count, unit, flat: ctx.flat, view });
-            let n = a.count;
-            let mut b = arrows_built(a, format!("ベクトル場 · {n} 本の矢印"));
+            // 2D の切り口では、点は平面 縦 = c の上（文書 10 の SL8。投影・3D は 0）。垂直な成分の色の範囲は設定の箱から
+            let pos = if ctx.flat { ctx.flat_pos() } else { 0.0 };
+            let style = field::Style { count, unit, flat: ctx.flat, view, plane_pos: pos, normal_color: normal, home: ctx.home };
+            let a = field::field(progs, *rot, ctx.dom, style);
+            let (n, dots, normal_max) = (a.count, a.dots, a.normal_max);
+            let mut b = arrows_built(a, if dots > 0 { format!("ベクトル場 · {n} 本の矢印・{dots} 個の点") } else { format!("ベクトル場 · {n} 本の矢印") });
             b.vivid = true;
+            // 面に垂直な成分の色（手前 + が赤・奥 − が青）。画面は発散型の色の対応表で塗る
+            b.diverging = normal_max > 0.0;
+            if normal_max > 0.0 {
+                b.kind.push_str("（色は面に垂直な成分）");
+            }
+            // 2D の切り口で、形が位置 c によるか（成分が縦の座標を使うか、成分が 3 つ）。投影では位置を使わない
+            b.uses_vertical = ctx.flat && ctx.flat_slice && *vertical;
+            // 画面（plot.worker.ts）は last_uses_vertical で位置を変えたら頼み直すかを決める。矢印は build_2d を通らないので、ここで立てる
+            if b.uses_vertical {
+                LAST_USES_VERTICAL.with(|c| c.set(true));
+            }
             if stream > 0 {
-                let (lines, mags) = field::streamlines(progs, *rot, ctx.dom, stream as usize, ctx.flat, view);
+                let (lines, mags) = field::streamlines(progs, *rot, ctx.dom, stream as usize, ctx.flat, view, pos, normal_max > 0.0);
                 if !lines.is_empty() {
                     b.outline.0 = lines;
                     b.outline_values = mags;

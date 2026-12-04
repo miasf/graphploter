@@ -119,8 +119,23 @@ vec3 cmapSigned(float t) {
   if (x < 5.0) return mix(s4, s5, x - 4.0);
   return mix(s5, s6, x - 5.0);
 }
+// 面に垂直な成分（ベクトル場の断面の矢印。文書 10 の SL8）: 奥（−）の青 → 灰 → 手前（+）の赤。
+// 真ん中を中くらいの灰にして、0 に近い矢印も明るい背景・暗い背景のどちらでも見えるように
+vec3 cmapFacing(float t) {
+  const vec3 s0 = vec3(0.12, 0.30, 0.95);
+  const vec3 s1 = vec3(0.38, 0.50, 0.86);
+  const vec3 s2 = vec3(0.50, 0.50, 0.50);
+  const vec3 s3 = vec3(0.86, 0.44, 0.36);
+  const vec3 s4 = vec3(0.92, 0.10, 0.10);
+  float x = t * 4.0;
+  if (x < 1.0) return mix(s0, s1, x);
+  if (x < 2.0) return mix(s1, s2, x - 1.0);
+  if (x < 3.0) return mix(s2, s3, x - 2.0);
+  return mix(s3, s4, x - 3.0);
+}
 vec3 colormap(float t, float which, vec3 base) {
   t = clamp(t, 0.0, 1.0);
+  if (which > 5.5) return pow(cmapFacing(t), vec3(2.2));
   if (which > 4.5) return pow(cmapSigned(t), vec3(2.2));
   if (which > 3.5) return pow(cmapDiverge(t), vec3(2.2));
   if (which > 2.5) return pow(cmapVivid(t), vec3(2.2));
@@ -160,15 +175,24 @@ export const SIGNED_STOPS = [
   [0.533, 0.055, 0.149],
 ]
 
+/** COLORMAP_GLSL の cmapFacing の色の点（sRGB。面に垂直な成分: 奥の青 → 灰 → 手前の赤。SL8） */
+export const FACING_STOPS = [
+  [0.12, 0.3, 0.95],
+  [0.38, 0.5, 0.86],
+  [0.5, 0.5, 0.5],
+  [0.86, 0.44, 0.36],
+  [0.92, 0.1, 0.1],
+]
+
 /** 色の対応表の番号（シェーダーの uColormap） */
-export const COLORMAP_INDEX = { viridis: 0, turbo: 1, shade: 2, vivid: 3, diverge: 4, signed: 5 } as const
+export const COLORMAP_INDEX = { viridis: 0, turbo: 1, shade: 2, vivid: 3, diverge: 4, signed: 5, facing: 6 } as const
 
 export function colormapColor(t: number, which: keyof typeof COLORMAP_INDEX, base: THREE.Color, out: THREE.Color): THREE.Color {
   t = Math.min(1, Math.max(0, t))
   if (which === 'shade') return shadeColor(t, base, out)
   let r: number, g: number, b: number
-  if (which === 'vivid' || which === 'diverge' || which === 'signed') {
-    const stops = which === 'vivid' ? VIVID_STOPS : which === 'signed' ? SIGNED_STOPS : DIVERGE_STOPS
+  if (which === 'vivid' || which === 'diverge' || which === 'signed' || which === 'facing') {
+    const stops = which === 'vivid' ? VIVID_STOPS : which === 'signed' ? SIGNED_STOPS : which === 'facing' ? FACING_STOPS : DIVERGE_STOPS
     const x = t * (stops.length - 1)
     const k = Math.min(stops.length - 2, Math.floor(x))
     const f = x - k

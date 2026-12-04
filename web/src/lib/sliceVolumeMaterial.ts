@@ -177,7 +177,7 @@ export function sliceVolumeMaterial(grid: GridUniforms, u: SliceVolumeUniforms):
       // 符号付きの値の色（積分の図）は、メッシュの塗りと同じく少し自分で光らせる
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nif (uValue > 0.5 && uColormap > 4.5) totalEmissiveRadiance += 0.3 * diffuseColor.rgb;',
+        '#include <emissivemap_fragment>\nif (uValue > 0.5 && uColormap > 4.5 && uColormap < 5.5) totalEmissiveRadiance += 0.3 * diffuseColor.rgb;',
       )
   }
   m.customProgramCacheKey = () => 'slice-volume'

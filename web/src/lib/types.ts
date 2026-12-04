@@ -99,6 +99,8 @@ export type FieldOptions = {
   licLength?: number
   /** LIC を白黒だけで塗る（無ければ大きさ |F| の色を重ねる） */
   licMono?: boolean
+  /** 2D で、面に垂直な成分を色にしない（無ければ色にする: 手前が赤・奥が青。文書 10 の SL8。成分が 3 つの場だけ効く） */
+  normalOff?: boolean
 }
 
 export interface PlotStyle {
@@ -876,9 +878,10 @@ export interface PlotRequest {
   complexCoords: boolean
   /**
    * ベクトル場の矢印の数（0 なら既定）と、長さをそろえるか。view は 2D の画面の横の幅（文書 10 の VW3。
-   * 矢印・流線の始点を、間隔「画面の幅 / 本数」の平面に固定した格子に置く。無ければ表示範囲の横の幅）
+   * 矢印・流線の始点を、間隔「画面の幅 / 本数」の平面に固定した格子に置く。無ければ表示範囲の横の幅）。
+   * normal は 2D で面に垂直な成分を色にするか（文書 10 の SL8。無ければ入）
    */
-  arrows?: { count: number; unit: boolean; stream: number; view?: number }
+  arrows?: { count: number; unit: boolean; stream: number; view?: number; normal?: boolean }
   /**
    * 設定の箱（文書 10 の VW3。2D で domain が画面に合わせた計算する範囲のときだけ）。常微分方程式の解・流れの絵の
    * 「止める箱」を、この箱と domain を合わせた箱から決める（拡大しても解曲線が途中で切れない）

@@ -215,7 +215,7 @@ export function buildPlotRequest(
   complexCoords = false,
   coord: PlotRequest['coord'] = null,
   definitions = '',
-  field: { count: number; unit: boolean; stream: number; view?: number } | null = null,
+  field: { count: number; unit: boolean; stream: number; view?: number; normal?: boolean } | null = null,
   odeInit: string[] = [],
   odeStart: { src: string; legacy: boolean } = { src: '', legacy: false },
   geodesic = '',
