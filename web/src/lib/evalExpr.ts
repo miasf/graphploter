@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { definitions, eval_range } from '../wasm-core/graph_core.js'
+import init, { definitions, drag_handles, eval_range, pick_onto, pick_vars } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
@@ -11,24 +11,28 @@ let wasm: 'none' | 'loading' | 'ready' = 'none'
 /** 読み込み中に値を頼んだ所（読み込み終わったら全部呼ぶ。前は最初の 1 つだけを呼んでいたので、ほかの欄は計算中のままになった） */
 const waiting = new Set<() => void>()
 
+/** WASM の準備ができているか（まだなら読み込みを始め、できたら onReady を呼ぶ） */
+function ready(onReady: () => void): boolean {
+  if (wasm === 'ready') return true
+  waiting.add(onReady)
+  if (wasm === 'none') {
+    wasm = 'loading'
+    init({ module_or_path: wasmSource() }).then(() => {
+      wasm = 'ready'
+      const all = [...waiting]
+      waiting.clear()
+      for (const f of all) f()
+    })
+  }
+  return false
+}
+
 /** 式の値。WASM の準備がまだなら null（準備ができたら onReady を呼ぶ） */
 function evaluate(latex: string, params: Record<string, ParamValue>, onReady: () => void, defs = ''): number | null {
   const text = latexToText(latex).trim()
   if (text === '') throw new Error('値を入れてください')
   if (/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(text)) return Number(text)
-  if (wasm !== 'ready') {
-    waiting.add(onReady)
-    if (wasm === 'none') {
-      wasm = 'loading'
-      init({ module_or_path: wasmSource() }).then(() => {
-        wasm = 'ready'
-        const all = [...waiting]
-        waiting.clear()
-        for (const f of all) f()
-      })
-    }
-    return null
-  }
+  if (!ready(onReady)) return null
   const names = Object.keys(params).join(',')
   const values = new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im]))
   if (defs !== '') definitions(defs)
@@ -107,5 +111,74 @@ export function evalValue(
     return { value }
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+/**
+ * 押した点・取っ手を計算するときの表示の設定（文書 6 の N4）。座標は全部「表示中の座標」。
+ * ranges は媒介変数の範囲（数にしたもの）、size は表示範囲の対角線の長さ
+ */
+export interface PickView {
+  source: string
+  /** ほかの行の定義（計算エンジン用の文字列を改行でつないだもの） */
+  defs: string
+  params: Record<string, ParamValue>
+  ranges: Record<string, [number, number]>
+  dims: number
+  axes: number[]
+  slice: number[]
+  rotation: number[]
+  center: number[]
+  perspective: number
+  flat: boolean
+  size: number
+}
+
+function pickArgs(v: PickView) {
+  definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
+  return [
+    v.source,
+    Object.keys(v.params).join(','),
+    new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im])),
+    Object.keys(v.ranges).join(','),
+    new Float64Array(Object.values(v.ranges).flat()),
+    v.dims,
+    new Uint32Array(v.axes),
+    new Float64Array(v.slice),
+    new Float64Array(v.rotation),
+    new Float64Array(v.center),
+    v.perspective,
+    v.flat,
+    v.size,
+  ] as const
+}
+
+/**
+ * 押した点 p を式（陰関数・媒介変数の曲線と曲面・軌跡）の上の正確な点に戻す（文書 6 の N4。画面のスレッドの WASM で 1 点だけ）。
+ * 結果: 戻した点と媒介変数（名前と値。陰関数なら空）/ 戻せない（'none'）/ WASM の準備待ち（null）
+ */
+export function pickOnto(v: PickView, p: [number, number, number], tol: number, onReady: () => void): { point: [number, number, number]; vars: [string, number][] } | 'none' | null {
+  if (!ready(onReady)) return null
+  try {
+    const out = pick_onto(...pickArgs(v), new Float64Array(p), tol)
+    if (out.length < 4) return 'none'
+    const names = pick_vars().split(',').filter((s) => s !== '')
+    return { point: [out[0], out[1], out[2]], vars: names.map((n, k) => [n, out[4 + k]] as [string, number]) }
+  } catch {
+    return 'none'
+  }
+}
+
+/**
+ * 行のドラッグの取っ手（文書 6 の N4。計算エンジンの形のまま。dragPoints.ts の decodeHandles で読む）。
+ * sliders はスライダーの名前と範囲。WASM の準備待ちなら null
+ */
+export function dragHandleData(v: PickView, sliders: { name: string; min: number; max: number }[], onReady: () => void): Float64Array | null {
+  if (!ready(onReady)) return null
+  try {
+    const [source, pn, pv, ...rest] = pickArgs(v)
+    return drag_handles(source, pn, pv, sliders.map((s) => s.name).join(','), new Float64Array(sliders.flatMap((s) => [s.min, s.max])), ...rest)
+  } catch {
+    return new Float64Array(0)
   }
 }

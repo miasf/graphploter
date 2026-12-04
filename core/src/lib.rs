@@ -64,6 +64,7 @@ pub mod ftle;
 pub mod raster;
 pub mod value;
 pub mod locus;
+pub mod pick;
 
 use wasm_bindgen::prelude::*;
 
@@ -870,6 +871,145 @@ pub fn eval_range(source: &str, param_names: &str, param_values: &[f64]) -> Resu
     LAST_USED.with(|u| *u.borrow_mut() = used.join(","));
     LAST_USED_DEFS.with(|u| *u.borrow_mut() = expand::used().join(","));
     Ok(v)
+}
+
+// ---- 押した点を式の上へ戻す・ドラッグの取っ手（文書 6 の N4）----
+
+thread_local! {
+    /// 直前の [`pick_onto`] で戻した点の媒介変数の名前（カンマ区切り）
+    static PICK_VARS: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+}
+
+/// [`pick_onto`]・[`drag_handles`] の表示の設定を作って `f` に渡す（定義は [`definitions`] で先に渡す）
+#[allow(clippy::too_many_arguments)]
+fn with_pick_setting<R>(
+    param_names: &str,
+    param_values: &[f64],
+    range_names: &str,
+    ranges: &[f64],
+    dims: u32,
+    axes: &[u32],
+    slice: &[f64],
+    rotation: &[f64],
+    center: &[f64],
+    perspective: f64,
+    flat: bool,
+    size: f64,
+    f: impl FnOnce(&pick::Setting) -> R,
+) -> Option<R> {
+    let n = dims as usize;
+    let split = |s: &str| -> Vec<String> { s.split(',').filter(|s| !s.is_empty()).map(String::from).collect() };
+    let names = split(param_names);
+    let rnames = split(range_names);
+    if n < 3
+        || axes.len() != 3
+        || axes.iter().any(|&a| a as usize >= n)
+        || slice.len() != n
+        || param_values.len() != 2 * names.len()
+        || ranges.len() != 2 * rnames.len()
+        || rotation.len() != equation::rot_dims(n) * (equation::rot_dims(n) - 1) / 2
+        || center.len() != equation::rot_dims(n)
+    {
+        return None;
+    }
+    let consts: eval::Params = names
+        .iter()
+        .enumerate()
+        .map(|(k, name)| (name.clone(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1])))
+        .collect();
+    let mut space = equation::Space::basic(n, [axes[0] as usize, axes[1] as usize, axes[2] as usize], slice.to_vec());
+    space.rotation = rotation.to_vec();
+    space.center = center.to_vec();
+    let _defs = take_definitions(&consts);
+    equation::set_flat_view(flat);
+    let range = |name: &str| {
+        if let Some(r) = expand::param_range(name) {
+            return r;
+        }
+        rnames.iter().position(|m| m == name).map_or((0.0, std::f64::consts::TAU), |k| (ranges[2 * k], ranges[2 * k + 1]))
+    };
+    let setting = pick::Setting { params: &consts, space: &space, view: space.view(perspective), flat, size, range: &range };
+    Some(f(&setting))
+}
+
+/// 押した点 p（表示中の座標）を、`source` の図形（陰関数・媒介変数の曲線と曲面・軌跡）の上の正確な点に戻す（文書 6 の N4）。
+/// 戻り値は [x, y, z, 種類, 媒介変数の値…]（種類 0: 陰関数、1: 曲線（t）、2: 曲面（u, v））。戻せなければ空。
+/// 媒介変数の名前は [`pick_vars`]。`tol` は寄せた点を使う、押した点からの距離の上限（画面の 3 画素ほど）。
+/// 定義は先に [`definitions`] で渡す。1 点だけの計算なので、画面のスレッドの WASM から呼ぶ
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn pick_onto(
+    source: &str,
+    param_names: &str,
+    param_values: &[f64],
+    range_names: &str,
+    ranges: &[f64],
+    dims: u32,
+    axes: &[u32],
+    slice: &[f64],
+    rotation: &[f64],
+    center: &[f64],
+    perspective: f64,
+    flat: bool,
+    size: f64,
+    p: &[f64],
+    tol: f64,
+) -> Vec<f64> {
+    PICK_VARS.with(|v| v.borrow_mut().clear());
+    let Ok(p) = <[f64; 3]>::try_from(p) else { return Vec::new() };
+    let found = with_pick_setting(param_names, param_values, range_names, ranges, dims, axes, slice, rotation, center, perspective, flat, size, |s| {
+        pick::onto(source, s, p, tol)
+    });
+    let Some(Ok(Some((q, kind, vars)))) = found else { return Vec::new() };
+    PICK_VARS.with(|v| *v.borrow_mut() = vars.join(","));
+    let mut out = q.to_vec();
+    match kind {
+        pick::Onto::Implicit => out.push(0.0),
+        pick::Onto::Curve { t } => out.extend([1.0, t]),
+        pick::Onto::Surface { u, v } => out.extend([2.0, u, v]),
+    }
+    out
+}
+
+/// 直前の [`pick_onto`] で戻した点の媒介変数の名前（カンマ区切り。陰関数なら空）
+#[wasm_bindgen]
+pub fn pick_vars() -> String {
+    PICK_VARS.with(|v| v.borrow().clone())
+}
+
+/// 行のドラッグの取っ手（文書 6 の N4・D5。点の行・点の定義の行・軌跡の今の点）。形は [`locus::encode_handles`]。
+/// `slider_names`・`slider_ranges` はスライダーの名前と [最小, 最大]。定義は先に [`definitions`] で渡す
+#[wasm_bindgen]
+#[allow(clippy::too_many_arguments)]
+pub fn drag_handles(
+    source: &str,
+    param_names: &str,
+    param_values: &[f64],
+    slider_names: &str,
+    slider_ranges: &[f64],
+    range_names: &str,
+    ranges: &[f64],
+    dims: u32,
+    axes: &[u32],
+    slice: &[f64],
+    rotation: &[f64],
+    center: &[f64],
+    perspective: f64,
+    flat: bool,
+    size: f64,
+) -> Vec<f64> {
+    let names: Vec<&str> = slider_names.split(',').filter(|s| !s.is_empty()).collect();
+    if slider_ranges.len() != 2 * names.len() {
+        return Vec::new();
+    }
+    let sliders: Vec<(String, f64, f64)> = names.iter().enumerate().map(|(k, n)| (n.to_string(), slider_ranges[2 * k], slider_ranges[2 * k + 1])).collect();
+    let found = with_pick_setting(param_names, param_values, range_names, ranges, dims, axes, slice, rotation, center, perspective, flat, size, |s| {
+        locus::handles_of(source, s, &sliders)
+    });
+    match found {
+        Some(Ok(h)) => locus::encode_handles(&h, &sliders),
+        _ => Vec::new(),
+    }
 }
 
 thread_local! {
