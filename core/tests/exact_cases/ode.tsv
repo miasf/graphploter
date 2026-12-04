@@ -1,0 +1,55 @@
+# 入力	期待する答え（LaTeX）	近似値	分野	出典	印  （tools/exact/cases.py が作る。手で直さない）
+y'=2x y	y=C_1e^{x^{2}}	-	微分方程式	自作	必須
+y'=y^2	y=-\frac{1}{x+C_1},\ y=0	-	微分方程式	自作	必須
+y'+y=y^2	y=\frac{1}{1+C_1e^{x}},\ y=0	-	微分方程式	自作	必須
+y'=y	y=C_1e^{x}	-	微分方程式	SymPy（ode）	必須
+y'+y=0	y=C_1e^{-x}	-	微分方程式	SymPy（ode）	必須
+x y'=y	y=C_1x	-	微分方程式	SymPy（ode）	必須
+y'+sin(x)=0	y=\cos x+C_1	-	微分方程式	SymPy（ode）	必須
+(x^2+1)y'=y^2+1	y=\tan\left(\arctan x+C_1\right)	-	微分方程式	SymPy（ode）	必須
+y'=tan(x)(y+2)	y=\frac{C_1}{\cos x}-2	-	微分方程式	SymPy（ode）	必須
+y'=y tan(x)	y=\frac{C_1}{\cos x}	-	微分方程式	SymPy（ode）	必須
+y'=-x(y+1)	y=C_1e^{-\frac{x^{2}}{2}}-1	-	微分方程式	SymPy（ode）	必須
+y'=x/y	y^{2}=x^{2}+C_1	-	微分方程式	自作	必須
+y'=-x/y	x^{2}+y^{2}=C_1	-	微分方程式	自作	必須
+y'=x y^2	y=-\frac{2}{x^{2}+C_1},\ y=0	-	微分方程式	自作	必須
+y'=e^(x-y)	y=\ln\left(e^{x}+C_1\right)	-	微分方程式	自作	必須
+y'=e^(x+y)	y=-\ln\left(C_1-e^{x}\right)	-	微分方程式	SymPy（ode）	必須
+y'=1+y^2	y=\tan\left(x+C_1\right)	-	微分方程式	自作	必須
+y'=y(1-y)	y=\frac{1}{1+C_1e^{-x}},\ y=0	-	微分方程式	自作	必須
+y'=y^2-1	y=\frac{1+C_1e^{2x}}{1-C_1e^{2x}},\ y=-1	-	微分方程式	自作	必須
+x y'+1-y^2=0	y=\frac{1+C_1x^{2}}{1-C_1x^{2}},\ y=-1	-	微分方程式	SymPy（ode）	必須
+y'=cos(x)/sin(y)	\sin x+\cos y=C_1	-	微分方程式	自作	必須
+y'=2sqrt(y)	\sqrt{y}=x+C_1,\ y=0	-	微分方程式	自作	必須
+y'+y=x	y=x-1+C_1e^{-x}	-	微分方程式	自作	必須
+y'-y=e^(2x)	y=e^{2x}+C_1e^{x}	-	微分方程式	自作	必須
+y'+2x y=x	y=\frac{1}{2}+C_1e^{-x^{2}}	-	微分方程式	自作	必須
+x y'+y=x^2	y=\frac{x^{2}}{3}+\frac{C_1}{x}	-	微分方程式	自作	必須
+y'+y tan(x)=1/cos(x)	y=\sin x+C_1\cos x	-	微分方程式	自作	必須
+y'-2y=4	y=C_1e^{2x}-2	-	微分方程式	自作	必須
+y'=x+y	y=C_1e^{x}-x-1	-	微分方程式	自作	必須
+y'+y=sin(x)	y=\frac{\sin x-\cos x}{2}+C_1e^{-x}	-	微分方程式	自作	必須
+x y'-2y=x^3	y=x^{3}+C_1x^{2}	-	微分方程式	自作	必須
+y'=(x+y)/x	y=x\ln\left|x\right|+C_1x	-	微分方程式	自作	必須
+y'+(3+2y)/(x+3)=0	y=\frac{C_1}{\left(x+3\right)^{2}}-\frac{3}{2}	-	微分方程式	SymPy（ode）	必須
+y'=0.5y	y=C_1e^{0.5x}	-	微分方程式	自作	必須
+y'+y/x=x y^2	y=-\frac{1}{x^{2}+C_1x},\ y=0	-	微分方程式	自作	必須
+x y'+y=y^2	y=\frac{1}{1+C_1x},\ y=0	-	微分方程式	SymPy（ode）	必須
+y y'=1	y^{2}=2x+C_1	-	微分方程式	SymPy（ode）	必須
+y'=(x^2+y^2)/(x y)	y^{2}=2x^{2}\ln\left|x\right|+C_1x^{2}	-	微分方程式	自作	必須
+2x y y'=x^2+y^2	y^{2}=x^{2}+C_1x	-	微分方程式	SymPy（ode）	必須
+y'=y/x+tan(y/x)	y=x\arcsin\left(C_1x\right)	-	微分方程式	自作	必須
+x y'=y+x sin(y/x)	y=2x\arctan\left(C_1x\right)	-	微分方程式	SymPy（ode）	必須
+(2x y+1)+(x^2+2y)y'=0	x^{2}y+x+y^{2}=C_1	-	微分方程式	自作	必須
+2x y+(x^2+y^2)y'=0	3x^{2}y+y^{3}=C_1	-	微分方程式	SymPy（ode）	必須
+cos(y)-(x sin(y)-y^2)y'=0	3x\cos y+y^{3}=C_1	-	微分方程式	SymPy（ode）	必須
+2x+y cos(x)+(2y+sin(x)-sin(y))y'=0	x^{2}+y^{2}+y\sin x+\cos y=C_1	-	微分方程式	SymPy（ode）	必須
+(3x y+y^2)+(x^2+x y)y'=0	2x^{3}y+x^{2}y^{2}=C_1	-	微分方程式	自作	必須
+y'+y=x, y(0)=1	y=x-1+2e^{-x}\quad\left(\text{一般解 }y=x-1+C_1e^{-x}\right)	-	微分方程式	自作	必須
+y'=2x y, y(0)=3	y=3e^{x^{2}}\quad\left(\text{一般解 }y=C_1e^{x^{2}}\right)	-	微分方程式	自作	必須
+y'=y^2, y(0)=1	y=\frac{1}{1-x}\quad\left(\text{一般解 }y=-\frac{1}{x+C_1},\ y=0\right)	-	微分方程式	自作	必須
+y'=y^2, y(0)=0	y=0\quad\left(\text{一般解 }y=-\frac{1}{x+C_1},\ y=0\right)	-	微分方程式	自作	必須
+y'+y/x=1, y(1)=2	y=\frac{x}{2}+\frac{3}{2x}\quad\left(\text{一般解 }y=\frac{x}{2}+\frac{C_1}{x}\right)	-	微分方程式	自作	必須
+y'=y(1-y), y(0)=1/2	y=\frac{1}{e^{-x}+1}\quad\left(\text{一般解 }y=\frac{1}{1+C_1e^{-x}},\ y=0\right)	-	微分方程式	自作	必須
+(2x y+1)+(x^2+2y)y'=0, y(0)=1	x^{2}y+x+y^{2}=1\quad\left(\text{一般解 }x^{2}y+x+y^{2}=C_1\right)	-	微分方程式	自作	必須
+x'=-2x, x(0)=5	x=5e^{-2t}\quad\left(\text{一般解 }x=C_1e^{-2t}\right)	-	微分方程式	自作	必須

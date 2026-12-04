@@ -1,16 +1,50 @@
 # 例題の表の出典とライセンス
 
 `*.tsv` は `tools/exact/cases.py` が作る（手で直さない）。答えは SymPy 1.13.3 と mpmath で 30 桁まで確かめてある
-（不定積分は、答えを微分して中身と 3 点で一致することを確かめる。「存在しない」の行は確かめない）。
+（不定積分は、答えを微分して中身と 3 点で一致することを確かめる。微分方程式は、答えを方程式に入れて 0 になることを
+定数と点の値の組で確かめる。「存在しない」の行は確かめない）。
 
 | 出典 | 意味 | ライセンス |
 |---|---|---|
 | 自作 | この表のために作った問題（教科書によくある型の数を変えたものを含む） | このリポジトリと同じ |
 | Rubi（Stewart） | 不定積分の例題。Rubi の `MathematicaSyntaxTestSuite` の `0 Independent test suites/Stewart Problems.m`（James Stewart, Calculus (1987) の問題を Rubi が集めたもの）から、教養の範囲（初等関数で答えが書けるもの）を抜き出した。問題の式は写し、答えの形は教科書の形（文書 7 の D5）に書き直した。`sech` の行と、5 乗根の和の 2 問は除いた | MIT（下） |
+| SymPy（ode） | 1 階の微分方程式の例題（文書 8 の OD0）。SymPy の `sympy/solvers/ode/tests/test_single.py`（変数分離形・1 階線形・ベルヌーイ形・同次形・完全微分形の例）から、初等関数で解が書けるものを選んだ。方程式は写し（$y'$ について解いた形や移項した形に書き換えたものを含む）、答えの形は教科書の形（積分定数 $C_1$ を和の最後に・失う解を添える）に書き直した | BSD-3（下） |
 
 外から写した行を足すときは、出典の列にその名前を書き、下にライセンスの文を残す。
 
 - SymPy のテスト（`sympy/*/tests/`）: BSD-3（Copyright (c) 2006-2023 SymPy Development Team）
+
+  ```text
+  Copyright (c) 2006-2023 SymPy Development Team
+
+  All rights reserved.
+
+  Redistribution and use in source and binary forms, with or without
+  modification, are permitted provided that the following conditions are met:
+
+    a. Redistributions of source code must retain the above copyright notice,
+       this list of conditions and the following disclaimer.
+    b. Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+    c. Neither the name of SymPy nor the names of its contributors
+       may be used to endorse or promote products derived from this software
+       without specific prior written permission.
+
+
+  THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS"
+  AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE
+  IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE
+  ARE DISCLAIMED. IN NO EVENT SHALL THE REGENTS OR CONTRIBUTORS BE LIABLE FOR
+  ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL
+  DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR
+  SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER
+  CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT
+  LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY
+  OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH
+  DAMAGE.
+  ```
+
 - Rubi の `MathematicaSyntaxTestSuite`: MIT（https://github.com/RuleBasedIntegration/MathematicaSyntaxTestSuite）
 
   ```text

@@ -586,6 +586,8 @@ export interface ExactReply {
   work: number
   /** 方程式の行の解（latex は「x = …」の形） */
   equation?: boolean
+  /** 方程式の行の答えでも「行に追加」を出す（inputLatex を行にする。常微分方程式の解。文書 8 の OD0） */
+  addRow?: boolean
   /** 論理式の行の「詳しく」の欄（真理値表と形の一覧の JSON。core/src/exact/logic_json.rs。無ければ空。文書 9 の BL2） */
   logic?: string
 }

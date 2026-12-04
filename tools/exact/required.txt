@@ -805,6 +805,60 @@ A⊕B⊕C⊕D
 (¬A∧¬B∧¬C∧¬D)∨(¬A∧¬B∧C∧¬D)∨(A∧¬B∧¬C∧¬D)∨(A∧¬B∧C∧¬D)
 (¬A∧B∧¬C∧D)∨(¬A∧B∧C∧D)∨(A∧B∧¬C∧D)∨(A∧B∧C∧D)
 (¬A∧¬B∧¬C∧¬D∧¬E)∨(¬A∧¬B∧¬C∧D∧¬E)∨(¬A∧B∧¬C∧¬D∧¬E)∨(¬A∧B∧¬C∧D∧¬E)∨(A∧¬B∧¬C∧¬D∧¬E)∨(A∧¬B∧¬C∧D∧¬E)∨(A∧B∧¬C∧¬D∧¬E)∨(A∧B∧¬C∧D∧¬E)
+y'=2x y
+y'=y^2
+y'+y=y^2
+y'=y
+y'+y=0
+x y'=y
+y'+sin(x)=0
+(x^2+1)y'=y^2+1
+y'=tan(x)(y+2)
+y'=y tan(x)
+y'=-x(y+1)
+y'=x/y
+y'=-x/y
+y'=x y^2
+y'=e^(x-y)
+y'=e^(x+y)
+y'=1+y^2
+y'=y(1-y)
+y'=y^2-1
+x y'+1-y^2=0
+y'=cos(x)/sin(y)
+y'=2sqrt(y)
+y'+y=x
+y'-y=e^(2x)
+y'+2x y=x
+x y'+y=x^2
+y'+y tan(x)=1/cos(x)
+y'-2y=4
+y'=x+y
+y'+y=sin(x)
+x y'-2y=x^3
+y'=(x+y)/x
+y'+(3+2y)/(x+3)=0
+y'=0.5y
+y'+y/x=x y^2
+x y'+y=y^2
+y y'=1
+y'=(x^2+y^2)/(x y)
+2x y y'=x^2+y^2
+y'=y/x+tan(y/x)
+x y'=y+x sin(y/x)
+(2x y+1)+(x^2+2y)y'=0
+2x y+(x^2+y^2)y'=0
+cos(y)-(x sin(y)-y^2)y'=0
+2x+y cos(x)+(2y+sin(x)-sin(y))y'=0
+(3x y+y^2)+(x^2+x y)y'=0
+y'+y=x, y(0)=1
+y'=2x y, y(0)=3
+y'=y^2, y(0)=1
+y'=y^2, y(0)=0
+y'+y/x=1, y(1)=2
+y'=y(1-y), y(0)=1/2
+(2x y+1)+(x^2+2y)y'=0, y(0)=1
+x'=-2x, x(0)=5
 sin(0)
 cos(0)
 tan(0)

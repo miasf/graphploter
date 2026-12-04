@@ -213,3 +213,21 @@ export function rowWithStart(latex: string, at: string): string | null {
   for (const c of [...conds].reverse()) out = out.slice(0, c.atSpan[0]) + point + out.slice(c.atSpan[1])
   return out === latex ? null : out
 }
+
+/**
+ * 厳密値の道（文書 8 の OD0）に送る行: 1 階の常微分方程式（状態が 1 つ）で、行に条件が無く初期値の欄があれば、
+ * 欄の値を行の条件 `y(t0)=値` として後ろに足す（計算エンジンの厳密値の道は行の条件だけを読む）。そうでなければ `source` のまま
+ */
+export function exactOdeSource(source: string, latex: string, states: string[] | undefined, ode: OdeFields | undefined): string {
+  if (!states || states.length !== 1) return source
+  const label = states[0]
+  if (odeConditions(latex).some((c) => states.includes(c.label))) return source
+  const init = (ode?.init?.[0] ?? '').trim()
+  if (init === '') return source
+  const t0 = (ode?.t0 ?? '').trim()
+  try {
+    return `${source}, ${label}(${t0 === '' ? '0' : latexToText(t0)})=${latexToText(init)}`
+  } catch {
+    return source
+  }
+}

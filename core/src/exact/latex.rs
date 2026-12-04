@@ -436,6 +436,29 @@ fn term_order(t: &Term) -> (u8, i64, u8, Vec<(usize, i64)>) {
     (0, -m.iter().map(|(_, k)| *k).sum::<i64>(), 1, lex)
 }
 
+/// 積分定数 $C_1, C_2, \ldots$（常微分方程式の一般解。文書 8 の OD0）を含むか
+fn has_constant(t: &Term) -> bool {
+    match t {
+        Term::Sym(s) => s.strip_prefix("C_").is_some_and(|k| !k.is_empty() && k.chars().all(|c| c.is_ascii_digit())),
+        Term::Num(_) | Term::Atom(_) => false,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(has_constant),
+        Term::Pow(b, e) => has_constant(b) || has_constant(e),
+    }
+}
+
+/// 座標の文字（のべき）の因子なら、x, y, z の順の番号
+fn coordinate_rank(f: &Term) -> Option<usize> {
+    let rank = |s: &str| crate::equation::coord_index(s).unwrap_or(100 + s.chars().next().map_or(0, |c| c as usize));
+    match f {
+        Term::Sym(s) if coordinate(s) => Some(rank(s)),
+        Term::Pow(b, e) if e.as_rat().and_then(num::as_int).is_some_and(|k| k > Int::ZERO) => match &**b {
+            Term::Sym(s) if coordinate(s) => Some(rank(s)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// 和の項を、教科書の順にするか（座標の 1 次以上の単項式があるときだけ。$\frac{\pi}{6} + 2\pi n$ のような和は正規の順のまま）
 fn reorder_sum(v: &[Term]) -> bool {
     // 「単項式 × 関数」の項だけの和も（$x^3\sin x + 3x^2\cos x - 6x\sin x - 6\cos x$。IG0）
@@ -479,6 +502,11 @@ fn generic(t: &Term, style: &Style) -> String {
             let poly_only = order.iter().all(|t| t.is_number() || monomial(t).is_some());
             if poly_only && reorder_sum(v) && order.first().is_some_and(|t| num::sign(&split_coeff(t).0) < 0) && order.iter().any(|t| num::sign(&split_coeff(t).0) > 0) {
                 order.reverse();
+            }
+            // 積分定数（常微分方程式の一般解の C_1）を含む項は和の最後: x + C_1、1 + C_1e^{x}、\ln(e^{x} + C_1)（文書 8 の OD0）
+            if order.iter().any(|t| has_constant(t)) && order.iter().any(|t| !has_constant(t)) {
+                let (free, with): (Vec<&Term>, Vec<&Term>) = order.into_iter().partition(|t| !has_constant(t));
+                order = free.into_iter().chain(with).collect();
             }
             // 先頭の負の項の後ろへ正の項を回す。ただし次数の順に並べた「単項式 × 関数」が先頭なら、負のまま
             // （部分積分の $-x^2\cos x + 2x\sin x + 2\cos x$。IG0）
@@ -682,6 +710,14 @@ fn factors(t: &Term, style: &Style) -> String {
         .chain(fs.iter().filter(|f| !matches!(f, Term::Add(_)) && !is_const(f)).cloned())
         .chain(fs.iter().filter(|f| matches!(f, Term::Add(_)) && !is_poly_sum(f)).cloned())
         .collect();
+    // 座標の文字のべきは、同じ場所の中で x, y, z の順に（x^{2}y。正規の順では y が x^{2} より先。文書 8 の OD0）
+    let mut fs = fs;
+    let at: Vec<usize> = (0..fs.len()).filter(|&i| coordinate_rank(&fs[i]).is_some()).collect();
+    let mut coords: Vec<Term> = at.iter().map(|&i| fs[i].clone()).collect();
+    coords.sort_by_key(|f| coordinate_rank(f));
+    for (i, f) in at.into_iter().zip(coords) {
+        fs[i] = f;
+    }
     let mut s = String::new();
     for f in fs {
         let p = match &f {
