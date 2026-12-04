@@ -83,8 +83,12 @@ function toState(r: ExactReply): ExactState {
         const extra = fsm ? { fsm } : multi ? { multi } : { logic: parseLogic(r.logic) }
         return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: r.equation || undefined, ...extra }
       }
-      // 方程式の行の解は「x = …」をそのまま出す（前に「=」を付けない・近似値と「行に追加」は出さない）
-      if (r.equation) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: true }
+      // 方程式の行の解は「x = …」をそのまま出す（前に「=」を付けない・近似値は出さない）。
+      // 「行に追加」は出さないが、常微分方程式の解（addRow）だけは解の行（y = C_1e^{x^2}。C_1 はスライダーになる）を足せる（文書 8 の OD0・D7）
+      if (r.equation) {
+        const addable = !!r.addRow && r.inputLatex !== ''
+        return { kind: 'found', latex: r.latex, inputLatex: addable ? r.inputLatex : '', engine: r.engine, approx: [NaN, NaN], digits: '', addable, equation: true }
+      }
       return { kind: 'found', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits, addable: /[a-z]/.test(r.engine.replace(/\b(pi|eulergamma|catalan|sqrt|surd|cbrt|ln|log|sin|cos|tan|arcsin|arccos|arctan|sinh|cosh|tanh|exp|gamma|zeta|digamma|abs|e|i)\b/g, '')) }
     case 2:
       return { kind: 'guess', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits }

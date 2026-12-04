@@ -1,5 +1,5 @@
 // odeConditions.ts のテスト（#168）。実行: npm test
-import { fieldsFromRow, odeConditions, rowWithInit, rowWithStart } from './odeConditions.ts'
+import { exactOdeSource, fieldsFromRow, odeConditions, rowWithInit, rowWithStart } from './odeConditions.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -56,6 +56,14 @@ check('境界値問題は変えない', rowWithInit("y''+y=0,y(0)=1,y(\\pi)=0", 
 check('点を書き換える', rowWithStart("y''+y=0,y(0)=1,y'\\left(0\\right)=0", '1'), "y''+y=0,y(1)=1,y'\\left(1\\right)=0")
 check('空なら 0', rowWithStart("y'=y,y(2)=1", ''), "y'=y,y(0)=1")
 check('条件が無ければ null', rowWithStart("y'=y", '1'), null)
+
+// 厳密値の道に送る行（文書 8 の OD0）
+check('欄の初期値を条件として足す', exactOdeSource("y'+y=x", "y'+y=x", S1, { init: ['1'] }), "y'+y=x, y(0)=1")
+check('初期時刻の欄も', exactOdeSource("y'=y", "y'=y", S1, { init: ['2'], t0: '\\frac{1}{2}' }), "y'=y, y(((1)/(2)))=2")
+check('行に条件があれば足さない', exactOdeSource("y'=y,y(0)=1", "y'=y,y(0)=1", S1, { init: ['1'], t0: '0' }), "y'=y,y(0)=1")
+check('欄が空なら足さない', exactOdeSource("y'=y", "y'=y", S1, { init: [''] }), "y'=y")
+check('2 階は足さない', exactOdeSource("y''+y=0", "y''+y=0", S2, { init: ['1', '0'] }), "y''+y=0")
+check('常微分方程式でない行', exactOdeSource('x^2', 'x^2', undefined, undefined), 'x^2')
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('odeConditions.ts: すべて成功')

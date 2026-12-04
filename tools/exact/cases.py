@@ -2101,6 +2101,153 @@ for inp, inner, shaped, latex in [
     cmd_check(inp, inner, shaped, latex)
 
 
+# 微分方程式（文書 8 の OD0: 1 階）。答えの LaTeX は手で書き、SymPy で方程式に入れて確かめる:
+# 陽の形 y = φ(x, C₁) は φ′ − f(x, φ) を C₁ と x の値の組（実数で定義される所）で 0、陰の形 F(x, y) = C₁ は F_x + F_y f を (x, y) の組で 0。
+# 失う解（y = 0 など）も方程式を満たすこと、初期値の特殊解は初期値を通ることも確かめる
+_C1, _Y, _t = symbols("C_1 y t")
+_ODE_X = [Rational(3, 7), Rational(5, 8), Rational(4, 5), Rational(7, 5), Rational(11, 5), Rational(-2, 3), Rational(-9, 4)]
+_ODE_C = [Rational(1, 3), Integer(2), Rational(-5, 7)]
+_ODE_Y = [Rational(2, 5), Rational(7, 3), Rational(-3, 4), Rational(5, 2)]
+
+
+def _ode_real(v):
+    v = N(v, 30)
+    if v.has(oo, -oo) or v.has(S.ComplexInfinity) or v.has(S.NaN):
+        return None
+    if not v.is_number or abs(N(sp_im(v), 30)) > 1e-25:
+        return None
+    return v
+
+
+def _ode_explicit_ok(inp, f, phi, var):
+    """y = phi が y' = f を満たす（C₁ を含めば 3 つの値で）。4 点以上で確かめる"""
+    # 実数の文字で微分する（|x| の微分を sign(x) にするため）
+    xr = Symbol("xr", real=True)
+    phi, f, var = phi.subs(var, xr), f.subs(var, xr), xr
+    ok = 0
+    for c in (_ODE_C if phi.has(_C1) else [None]):
+        p = phi if c is None else phi.subs(_C1, c)
+        res = diff(p, var) - f.subs(_Y, p)
+        for pt in _ODE_X:
+            if _ode_real(p.subs(var, pt)) is None:
+                continue
+            r = N(res.subs(var, pt), 30)
+            assert abs(r) < 1e-20, (inp, c, pt, r)
+            ok += 1
+    assert ok >= 4, (inp, "確かめられた点が少ない", ok)
+
+
+def _ode_implicit_ok(inp, f, F, var):
+    """F(x, y) = C₁ が y' = f の解の族（F_x + F_y f = 0）。4 点以上で確かめる"""
+    xr, yr = Symbol("xr", real=True), Symbol("yr", real=True)
+    F, f = F.subs({var: xr, _Y: yr}), f.subs({var: xr, _Y: yr})
+    res = (diff(F, xr) + diff(F, yr) * f).subs({xr: var, yr: _Y})
+    F, f = F.subs({xr: var, yr: _Y}), f.subs({xr: var, yr: _Y})
+    ok = 0
+    for a in _ODE_X:
+        for b in _ODE_Y:
+            if _ode_real(F.subs({var: a, _Y: b})) is None or _ode_real(f.subs({var: a, _Y: b})) is None:
+                continue
+            r = N(res.subs({var: a, _Y: b}), 30)
+            assert abs(r) < 1e-20, (inp, a, b, r)
+            ok += 1
+    assert ok >= 4, (inp, "確かめられた点が少ない", ok)
+
+
+def ode_case(inp, f, latex, general=None, implicit=None, singular=(), particular=None, init=None, var=x, source="自作", mark="目標"):
+    """f: y' = f(x, y)（y は _Y）。general: 陽の一般解 φ(x, C₁)、implicit: 陰の一般解の F（F = C₁）。
+    particular: 特殊解（陽の式、または ("陰", F, 値)）と init = (x₀, y₀)"""
+    assert (general is None) != (implicit is None), inp
+    if general is not None:
+        _ode_explicit_ok(inp, f, general, var)
+    else:
+        _ode_implicit_ok(inp, f, implicit, var)
+    for s in singular:
+        _ode_explicit_ok(inp, f, s, var)
+    if particular is not None:
+        x0, y0 = init
+        if isinstance(particular, tuple):
+            _, F, val = particular
+            _ode_implicit_ok(inp, f, F, var)
+            assert abs(N(F.subs({var: x0, _Y: y0}) - val, 30)) < 1e-25, (inp, "初期値を通らない")
+        else:
+            _ode_explicit_ok(inp, f, particular, var)
+            assert abs(N(particular.subs(var, x0) - y0, 30)) < 1e-25, (inp, "初期値を通らない")
+    CASES.append(("微分方程式", inp, latex, "-", source, mark))
+
+
+_y = _Y
+_SY = "SymPy（ode）"
+# 変数分離形
+ode_case("y'=2x y", 2 * x * _y, r"y=C_1e^{x^{2}}", general=_C1 * exp(x**2))
+ode_case("y'=y^2", _y**2, r"y=-\frac{1}{x+C_1},\ y=0", general=-1 / (x + _C1), singular=[S.Zero])
+ode_case("y'+y=y^2", _y**2 - _y, r"y=\frac{1}{1+C_1e^{x}},\ y=0", general=1 / (1 + _C1 * exp(x)), singular=[S.Zero])
+ode_case("y'=y", _y, r"y=C_1e^{x}", general=_C1 * exp(x), source=_SY)
+ode_case("y'+y=0", -_y, r"y=C_1e^{-x}", general=_C1 * exp(-x), source=_SY)
+ode_case("x y'=y", _y / x, r"y=C_1x", general=_C1 * x, source=_SY)
+ode_case("y'+sin(x)=0", -sin(x), r"y=\cos x+C_1", general=cos(x) + _C1, source=_SY)
+ode_case("(x^2+1)y'=y^2+1", (_y**2 + 1) / (x**2 + 1), r"y=\tan\left(\arctan x+C_1\right)", general=tan(atan(x) + _C1), source=_SY)
+ode_case("y'=tan(x)(y+2)", tan(x) * (_y + 2), r"y=\frac{C_1}{\cos x}-2", general=_C1 / cos(x) - 2, source=_SY)
+ode_case("y'=y tan(x)", _y * tan(x), r"y=\frac{C_1}{\cos x}", general=_C1 / cos(x), source=_SY)
+ode_case("y'=-x(y+1)", -x * (_y + 1), r"y=C_1e^{-\frac{x^{2}}{2}}-1", general=_C1 * exp(-x**2 / 2) - 1, source=_SY)
+ode_case("y'=x/y", x / _y, r"y^{2}=x^{2}+C_1", implicit=_y**2 - x**2)
+ode_case("y'=-x/y", -x / _y, r"x^{2}+y^{2}=C_1", implicit=x**2 + _y**2)
+ode_case("y'=x y^2", x * _y**2, r"y=-\frac{2}{x^{2}+C_1},\ y=0", general=-2 / (x**2 + _C1), singular=[S.Zero])
+ode_case("y'=e^(x-y)", exp(x - _y), r"y=\ln\left(e^{x}+C_1\right)", general=log(exp(x) + _C1))
+ode_case("y'=e^(x+y)", exp(x + _y), r"y=-\ln\left(C_1-e^{x}\right)", general=-log(_C1 - exp(x)), source=_SY)
+ode_case("y'=1+y^2", 1 + _y**2, r"y=\tan\left(x+C_1\right)", general=tan(x + _C1))
+ode_case("y'=y(1-y)", _y * (1 - _y), r"y=\frac{1}{1+C_1e^{-x}},\ y=0", general=1 / (1 + _C1 * exp(-x)), singular=[S.Zero])
+ode_case("y'=y^2-1", _y**2 - 1, r"y=\frac{1+C_1e^{2x}}{1-C_1e^{2x}},\ y=-1", general=(1 + _C1 * exp(2 * x)) / (1 - _C1 * exp(2 * x)), singular=[-S.One])
+ode_case("x y'+1-y^2=0", (_y**2 - 1) / x, r"y=\frac{1+C_1x^{2}}{1-C_1x^{2}},\ y=-1", general=(1 + _C1 * x**2) / (1 - _C1 * x**2), singular=[-S.One], source=_SY)
+ode_case("y'=cos(x)/sin(y)", cos(x) / sin(_y), r"\sin x+\cos y=C_1", implicit=sin(x) + cos(_y))
+ode_case("y'=2sqrt(y)", 2 * sqrt(_y), r"\sqrt{y}=x+C_1,\ y=0", implicit=sqrt(_y) - x, singular=[S.Zero])
+# 1 階線形
+ode_case("y'+y=x", x - _y, r"y=x-1+C_1e^{-x}", general=x - 1 + _C1 * exp(-x))
+ode_case("y'-y=e^(2x)", exp(2 * x) + _y, r"y=e^{2x}+C_1e^{x}", general=exp(2 * x) + _C1 * exp(x))
+ode_case("y'+2x y=x", x - 2 * x * _y, r"y=\frac{1}{2}+C_1e^{-x^{2}}", general=Rational(1, 2) + _C1 * exp(-x**2))
+ode_case("x y'+y=x^2", (x**2 - _y) / x, r"y=\frac{x^{2}}{3}+\frac{C_1}{x}", general=x**2 / 3 + _C1 / x)
+ode_case("y'+y tan(x)=1/cos(x)", 1 / cos(x) - _y * tan(x), r"y=\sin x+C_1\cos x", general=sin(x) + _C1 * cos(x))
+ode_case("y'-2y=4", 4 + 2 * _y, r"y=C_1e^{2x}-2", general=_C1 * exp(2 * x) - 2)
+ode_case("y'=x+y", x + _y, r"y=C_1e^{x}-x-1", general=_C1 * exp(x) - x - 1)
+ode_case("y'+y=sin(x)", sin(x) - _y, r"y=\frac{\sin x-\cos x}{2}+C_1e^{-x}", general=(sin(x) - cos(x)) / 2 + _C1 * exp(-x))
+ode_case("x y'-2y=x^3", (x**3 + 2 * _y) / x, r"y=x^{3}+C_1x^{2}", general=x**3 + _C1 * x**2)
+ode_case("y'=(x+y)/x", (x + _y) / x, r"y=x\ln\left|x\right|+C_1x", general=x * log(Abs(x)) + _C1 * x)
+ode_case("y'+(3+2y)/(x+3)=0", -(3 + 2 * _y) / (x + 3), r"y=\frac{C_1}{\left(x+3\right)^{2}}-\frac{3}{2}", general=_C1 / (x + 3) ** 2 - Rational(3, 2), source=_SY)
+ode_case("y'=0.5y", _y / 2, r"y=C_1e^{0.5x}", general=_C1 * exp(x / 2))
+# ベルヌーイ形
+ode_case("y'+y/x=x y^2", x * _y**2 - _y / x, r"y=-\frac{1}{x^{2}+C_1x},\ y=0", general=-1 / (x**2 + _C1 * x), singular=[S.Zero])
+ode_case("x y'+y=y^2", (_y**2 - _y) / x, r"y=\frac{1}{1+C_1x},\ y=0", general=1 / (1 + _C1 * x), singular=[S.Zero], source=_SY)
+ode_case("y y'=1", 1 / _y, r"y^{2}=2x+C_1", implicit=_y**2 - 2 * x, source=_SY)
+ode_case("y'=(x^2+y^2)/(x y)", (x**2 + _y**2) / (x * _y), r"y^{2}=2x^{2}\ln\left|x\right|+C_1x^{2}", implicit=(_y**2 - 2 * x**2 * log(Abs(x))) / x**2)
+ode_case("2x y y'=x^2+y^2", (x**2 + _y**2) / (2 * x * _y), r"y^{2}=x^{2}+C_1x", implicit=(_y**2 - x**2) / x, source=_SY)
+# 同次形
+ode_case("y'=y/x+tan(y/x)", _y / x + tan(_y / x), r"y=x\arcsin\left(C_1x\right)", general=x * asin(_C1 * x))
+ode_case("x y'=y+x sin(y/x)", (_y + x * sin(_y / x)) / x, r"y=2x\arctan\left(C_1x\right)", general=2 * x * atan(_C1 * x), source=_SY)
+# 完全微分形
+ode_case("(2x y+1)+(x^2+2y)y'=0", -(2 * x * _y + 1) / (x**2 + 2 * _y), r"x^{2}y+x+y^{2}=C_1", implicit=x**2 * _y + x + _y**2)
+ode_case("2x y+(x^2+y^2)y'=0", -2 * x * _y / (x**2 + _y**2), r"3x^{2}y+y^{3}=C_1", implicit=3 * x**2 * _y + _y**3, source=_SY)
+ode_case("cos(y)-(x sin(y)-y^2)y'=0", cos(_y) / (x * sin(_y) - _y**2), r"3x\cos y+y^{3}=C_1", implicit=3 * x * cos(_y) + _y**3, source=_SY)
+ode_case("2x+y cos(x)+(2y+sin(x)-sin(y))y'=0", -(2 * x + _y * cos(x)) / (2 * _y + sin(x) - sin(_y)),
+         r"x^{2}+y^{2}+y\sin x+\cos y=C_1", implicit=x**2 + _y**2 + _y * sin(x) + cos(_y), source=_SY)
+ode_case("(3x y+y^2)+(x^2+x y)y'=0", -(3 * x * _y + _y**2) / (x**2 + x * _y), r"2x^{3}y+x^{2}y^{2}=C_1", implicit=2 * x**3 * _y + x**2 * _y**2)
+# 初期値
+ode_case("y'+y=x, y(0)=1", x - _y, r"y=x-1+2e^{-x}\quad\left(\text{一般解 }y=x-1+C_1e^{-x}\right)", general=x - 1 + _C1 * exp(-x),
+         particular=x - 1 + 2 * exp(-x), init=(0, 1))
+ode_case("y'=2x y, y(0)=3", 2 * x * _y, r"y=3e^{x^{2}}\quad\left(\text{一般解 }y=C_1e^{x^{2}}\right)", general=_C1 * exp(x**2), particular=3 * exp(x**2), init=(0, 3))
+ode_case("y'=y^2, y(0)=1", _y**2, r"y=\frac{1}{1-x}\quad\left(\text{一般解 }y=-\frac{1}{x+C_1},\ y=0\right)", general=-1 / (x + _C1), singular=[S.Zero],
+         particular=1 / (1 - x), init=(0, 1))
+ode_case("y'=y^2, y(0)=0", _y**2, r"y=0\quad\left(\text{一般解 }y=-\frac{1}{x+C_1},\ y=0\right)", general=-1 / (x + _C1), singular=[S.Zero],
+         particular=S.Zero, init=(0, 0))
+ode_case("y'+y/x=1, y(1)=2", 1 - _y / x, r"y=\frac{x}{2}+\frac{3}{2x}\quad\left(\text{一般解 }y=\frac{x}{2}+\frac{C_1}{x}\right)", general=x / 2 + _C1 / x,
+         particular=x / 2 + Rational(3, 2) / x, init=(1, 2))
+# 特殊解の和は式の表示の順（e^{-x} + 1。一般解は C_1 の項を最後に置くので 1 + C_1e^{-x}）
+ode_case("y'=y(1-y), y(0)=1/2", _y * (1 - _y), r"y=\frac{1}{e^{-x}+1}\quad\left(\text{一般解 }y=\frac{1}{1+C_1e^{-x}},\ y=0\right)",
+         general=1 / (1 + _C1 * exp(-x)), singular=[S.Zero], particular=1 / (1 + exp(-x)), init=(0, Rational(1, 2)))
+ode_case("(2x y+1)+(x^2+2y)y'=0, y(0)=1", -(2 * x * _y + 1) / (x**2 + 2 * _y), r"x^{2}y+x+y^{2}=1\quad\left(\text{一般解 }x^{2}y+x+y^{2}=C_1\right)",
+         implicit=x**2 * _y + x + _y**2, particular=("陰", x**2 * _y + x + _y**2, 1), init=(0, 1))
+ode_case("x'=-2x, x(0)=5", -2 * _y, r"x=5e^{-2t}\quad\left(\text{一般解 }x=C_1e^{-2t}\right)", general=_C1 * exp(-2 * _t), particular=5 * exp(-2 * _t), init=(0, 5), var=_t)
+
+
 REQUIRED_FILE = Path(__file__).with_name("required.txt")
 
 
@@ -2117,7 +2264,7 @@ def write():
         by_area.setdefault(row[0], []).append(row)
     names = {"論理": "logic", "学校": "school", "複素": "complex", "離散": "discrete", "線形": "linear", "微分": "derivative",
              "極限": "limits", "級数": "series", "積分": "integrals", "不定積分": "antiderivatives", "方程式": "equations", "命令": "commands",
-             "固有値": "eigen"}
+             "固有値": "eigen", "微分方程式": "ode"}
     files = {}
     for area, rows in by_area.items():
         lines = ["# 入力\t期待する答え（LaTeX）\t近似値\t分野\t出典\t印  （tools/exact/cases.py が作る。手で直さない）"]

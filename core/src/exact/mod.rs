@@ -33,6 +33,7 @@ pub mod logic_json;
 pub mod matrix;
 pub mod mpoly;
 pub mod num;
+pub mod ode;
 pub mod poly;
 pub mod pslq;
 pub mod rational_int;
@@ -176,6 +177,8 @@ pub struct Report {
     pub work: u64,
     /// 方程式の行の解（`latex` は `x = …` の形。画面では「=」を前に付けず、「行に追加」も出さない）
     pub equation: bool,
+    /// 方程式の行の答えでも「行に追加」を出す（`input_latex` を行にする。常微分方程式の解 $y = C_1e^{x^2}$。文書 8 の OD0・D7）
+    pub add_row: bool,
     /// 命題論理の式の行の真理値表（文書 8 の DM3。画面では「真理値表を開く」）
     pub truth: Option<boolean::Truth>,
     /// 論理式の行の「詳しく」の欄（真理値表と形の一覧。[`logic_json::encode`] の JSON。文書 9 の BL2）
@@ -186,7 +189,7 @@ pub struct Report {
 
 impl Report {
     fn new(outcome: Outcome) -> Report {
-        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, truth: None, logic: None, conditions: Vec::new() }
+        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, add_row: false, truth: None, logic: None, conditions: Vec::new() }
     }
 }
 
@@ -207,6 +210,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         return rep;
     }
     if let Some(rep) = recurrence::report(source, params, work_limit) {
+        return rep;
+    }
+    // 1 階の常微分方程式の行（文書 8 の OD0）。方程式の行より先に（y′ を含む行は方程式の解の道では読めない）
+    if let Some(rep) = ode::report(source, params, work_limit) {
         return rep;
     }
     if let Some(rep) = solve::equation_report(source, params, work_limit) {

@@ -860,6 +860,7 @@ pub struct ExactResult {
     decimal: bool,
     work: f64,
     equation: bool,
+    add_row: bool,
     logic: String,
 }
 
@@ -868,6 +869,10 @@ impl ExactResult {
     /// 方程式の行の解（`latex` は `x = …` の形）
     pub fn equation(&self) -> bool {
         self.equation
+    }
+    /// 方程式の行の答えでも「行に追加」を出す（常微分方程式の解。文書 8 の OD0）
+    pub fn add_row(&self) -> bool {
+        self.add_row
     }
     /// 0: 見つからない、1: 見つかった、2: 推定、3: 存在しない、4: 照らし合わせで捨てた
     pub fn status(&self) -> u8 {
@@ -941,6 +946,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
         decimal: r.decimal,
         work: r.work as f64,
         equation: r.equation,
+        add_row: r.add_row,
         logic: r.logic.clone().unwrap_or_default(),
     }
 }
