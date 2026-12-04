@@ -248,6 +248,30 @@ fn oscillates(samples: &[f64]) -> bool {
     directions.clone().zip(directions.skip(1)).filter(|(a, b)| a != b).count() >= 3
 }
 
+/// 対数の速さの発散（調和級数の部分和 $S_N = \ln N + \gamma + O(1/N)$ など）。添字を倍にするごとの増分
+/// $d_j = S_{2N} - S_N$ の列を [`finite_estimate`] で外挿し、正の定数 $c > 10^{-3} \max(1, |S|)$ に近づけば $+\infty$（負なら $-\infty$）。
+/// `a`・`b` は、添字を倍々にした 2 つの列（[`growing`] の `logarithmic` は増分が相対 10⁻⁶ で一定であることを求めるので、
+/// $O(1/N)$ の残りがある調和級数は $N = 4096$ では通らなかった。計画の X2）
+fn logarithmic(a: &[f64], b: &[f64]) -> Option<f64> {
+    let increments = |s: &[f64]| -> Vec<f64> { s.windows(2).map(|w| w[1] - w[0]).collect() };
+    let c = finite_estimate(&increments(a), &increments(b))?;
+    let last = *a.last()?;
+    (last.is_finite() && c.signum() == last.signum() && c.abs() > 1e-3 * last.abs().max(1.0))
+        .then_some(last.signum() * f64::INFINITY)
+}
+
+/// 部分和の列（添字を倍々にした $S_N$）の外挿。項が $C k^{-p}$ のようにふるまうと $S_N = L + c_1 N^{1-p} + c_2 N^{-p} + \cdots$ で、
+/// 添字を倍にするごとに比 $2^{1-p}, 2^{-p}, \ldots$ の等比の和になる。Aitken の Δ² を 2 回重ねて初めの 2 つを消し
+/// （$p$ が整数でない $\sum k^{-1.5}$ は、1/n の整数べきの外挿でも、1 回の Δ² でも合わない）、
+/// 最後の 8 個から作った 4 個ずつの値が 2 つの列でそろうときだけ返す
+fn series_extrapolate(a: &[f64], b: &[f64]) -> Option<f64> {
+    let level = |ys: &[f64]| -> Option<Vec<f64>> { ys.windows(3).map(|w| extrapolate([w[0], w[1], w[2]])).collect() };
+    let twice = |ys: &[f64]| level(&level(ys.get(ys.len().checked_sub(8)?..)?)?);
+    let (a, b) = (twice(a)?, twice(b)?);
+    let estimate = *a.last()?;
+    a.iter().chain(&b).all(|&v| v.is_finite() && (v - estimate).abs() <= 1e-9 * estimate.abs().max(1.0)).then_some(estimate)
+}
+
 /// 1/n の整数べきで近づく列を外挿する。各列の添字は倍々なので、補正の係数は 2^k になる。
 fn sequence_extrapolate(a: &[f64], b: &[f64]) -> Option<f64> {
     let extrapolate_tail = |ys: &[f64]| {
@@ -347,16 +371,28 @@ pub(crate) fn sequence(
     graph: bool,
     start: f64,
 ) -> Result<(Option<Graph>, Report), String> {
-    match sequence_through(sample, variable, graph, start, 4_096) {
+    match sequence_through(sample, variable, graph, start, 4_096, false) {
         Err(e) if e.contains("項が多すぎます") || e.contains("項の数を減らしてください") => {
-            sequence_through(sample, variable, graph, start, 512)
+            sequence_through(sample, variable, graph, start, 512, false)
         }
         result => result,
     }
 }
 
+/// 部分和の列 $S_n$（[`crate::convergence::PartialSums`] で累積したもの）の極限。添字は $2^{20}$ まで調べ、
+/// 部分和の外挿（[`series_extrapolate`]）も使う。判定の言葉は数列と同じ
+pub(crate) fn partial_sums(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    variable: &str,
+    graph: bool,
+    start: f64,
+) -> Result<(Option<Graph>, Report), String> {
+    sequence_through(sample, variable, graph, start, crate::convergence::MAX_TERMS as usize, true)
+}
+
 fn sequence_through(
     sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, variable: &str, graph: bool, start: f64, last: usize,
+    series: bool,
 ) -> Result<(Option<Graph>, Report), String> {
     const BLOCK: usize = 24;
     let offset = start - 1.0;
@@ -376,6 +412,7 @@ fn sequence_through(
     });
     let finite = plateau.or_else(|| finite_estimate(&a, &b))
         .or_else(|| sequence_extrapolate(&a, &b))
+        .or_else(|| series.then(|| series_extrapolate(&a, &b)).flatten())
         .filter(|&v| {
             let previous = max_error(&earlier, v);
             let last = max_error(&near, v);
@@ -385,8 +422,8 @@ fn sequence_through(
         });
     let width = |v: &[f64]| max_error(v, v[0]);
     let divergent = || {
-        let sign = growing(&a, 32.0)?;
-        if growing(&b, 32.0)? != sign { return None; }
+        let fast = || growing(&a, 32.0).filter(|&sign| growing(&b, 32.0) == Some(sign));
+        let sign = fast().or_else(|| logarithmic(&a, &b))?;
         let bound = a.iter().rev().find(|y| y.is_finite())?.abs() / 4.0;
         near.iter().all(|v| v.signum() == sign.signum() && v.abs() > bound).then_some(sign)
     };

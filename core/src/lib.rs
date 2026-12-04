@@ -16,6 +16,7 @@ pub mod apollonius;
 pub mod basin;
 pub mod boundary;
 pub mod coords;
+pub mod convergence;
 pub mod accurate;
 pub mod critical;
 pub mod curvature;
