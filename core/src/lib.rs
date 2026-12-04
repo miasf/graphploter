@@ -296,9 +296,9 @@ impl MeshResult {
     pub fn gpu2d_values(&self) -> Vec<f64> {
         self.gpu2d.as_ref().map_or(Vec::new(), |g| g.values.clone())
     }
-    /// 同じく [等式の数, 不等式の数, 実線を引く不等式のビット]。無ければ空
+    /// 同じく [等式の数, 不等式の数, 実線を引く不等式のビット, 値の塗りか（1 なら関数 0 を値の色で塗る。文書 10 の SL4）]。無ければ空
     pub fn gpu2d_info(&self) -> Vec<u32> {
-        self.gpu2d.as_ref().map_or(Vec::new(), |g| vec![g.eq as u32, g.cuts as u32, g.lines])
+        self.gpu2d.as_ref().map_or(Vec::new(), |g| vec![g.eq as u32, g.cuts as u32, g.lines, g.value as u32])
     }
     /// 画素ごとの値の画像（文書 4 の B0）の [種類, w, h, x0, x1, y0, y1, channels]。種類は 0 分類・1 値・2 筋。無ければ空
     pub fn raster_info(&self) -> Vec<f64> {
@@ -1388,7 +1388,8 @@ pub fn plot(
     }
     // 2D の切り口の位置 c で式をずらしたとき: 画素ごとの描き方の式は、ずらす前の式から作る（c は uniform の uPos で渡すので、
     // GLSL は c によらない）。ずらした式から作った GLSL は c を畳み込んであり uPos と合わないので、作れなければ使わない（メッシュで描く）
-    if ctx.flat_pos() != 0.0 && built.gpu2d.is_some() {
+    // 値の塗り（SL4）の式は、はじめからずらす前の式で作ってある（位置 c は uPos）
+    if ctx.flat_pos() != 0.0 && built.gpu2d.is_some() && !built.value_paint {
         if let (true, source) = &flat_gpu {
             built.gpu2d = source.as_ref().and_then(|s| unshifted_gpu2d(s, &plot, &ctx));
         }
@@ -3019,7 +3020,7 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
             if ctx.flat {
                 let (a, b) = range_of(k);
                 let range = if a < b { (a, b) } else { scalar_range(&f, ctx.home) };
-                return Ok(value_paint(&f, ctx, range, format!("{name} の値の断面の塗り")));
+                return Ok(value_paint(&f, ctx, range, format!("{name} の値の断面の塗り"), value_gpu(&f, None, space)));
             }
             if mode == 2 {
                 // 平面は平らなので、陽関数の細かさの半分で足りる（色は頂点の間でなめらかに補間される）。
@@ -3072,14 +3073,14 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
             own.flat_slice = false;
             own.flat_pos = 0.0;
             let compiled = equation::compile_with(source, params, &own)?;
-            let equation::Plot::Implicit { prog, .. } = &compiled else {
+            let equation::Plot::Implicit { prog, gpu, .. } = &compiled else {
                 return Err("F の値の伝達関数は、陰関数 F(x, y, z) = 0 のときだけ使えます".into());
             };
             // 2D: 断面の上の F の値の塗り（文書 10 の SL3。3 重積分の図も。領域の外は F が定義されないので塗らない）。
             // 色の範囲は 3D と同じ決め方（|F| の 9 割の値 q で [−q, q]）を、設定の箱の全体の粗い格子で
             if ctx.flat {
                 let q = abs_quantile(prog, ctx.home);
-                return Ok(value_paint(prog, ctx, (-q, q), "陰関数の F の値の断面の塗り".into()));
+                return Ok(value_paint(prog, ctx, (-q, q), "陰関数の F の値の断面の塗り".into(), value_gpu(prog, gpu.as_deref(), &own)));
             }
             let n = ctx.implicit_resolution.clamp(24, 128);
             // 値が複素数の陰関数: 実部・虚部の組で返し、色を偏角、不透明度を |F| で決める（|F| の範囲は [0, q]）
@@ -3245,15 +3246,41 @@ fn abs_quantile_uncached(f: &eval::Program, home: mesh::Domain) -> f64 {
 }
 
 /// 2D の値の塗り（文書 10 の SL3）: 断面「縦の座標 = 位置 c」の上の `f`（変数は表示中の 3 つの座標）の値で、計算する範囲を塗る。
-/// 色の範囲 `range` は設定の箱の全体で決めたもの（c・画面の範囲によらない）
-fn value_paint(f: &eval::Program, ctx: &Ctx, range: (f64, f64), kind: String) -> Built {
+/// 色の範囲 `range` は設定の箱の全体で決めたもの（c・画面の範囲によらない）。
+/// `gpu` は同じ値を画素ごとに塗る式（SL4。[`value_gpu`]。c は uniform の uPos で渡すので、GLSL は c によらない）。無ければメッシュだけ
+fn value_paint(f: &eval::Program, ctx: &Ctx, range: (f64, f64), kind: String, gpu: Result<gpu2d::Scene2d, String>) -> Built {
+    let (gpu2d, gpu3d_off) = match gpu {
+        Ok(g) => (Some(g), None),
+        Err(e) => (None, Some(e)),
+    };
     Built {
         inner: mesh::value_plane(f, ctx.dom, ctx.resolution, ctx.paint_pos),
         value_range: Some(range),
         value_paint: true,
         uses_vertical: true,
         kind,
+        gpu2d,
+        gpu3d_off,
         ..Default::default()
+    }
+}
+
+/// 値の塗りを画素ごとに描く式（文書 10 の SL4）。`gpu` があれば元の座標の式（回転・断面・パラメータを uniform で渡す）、
+/// 無ければ表示中の座標の式 `prog`（パラメータは畳み込み。縦の座標は uniform の uPos）。
+/// 場合分けが 1 つだけの式（3 重積分の図 `cases(f, 領域)`）は、値 f と領域の不等式に分ける（不等式の中だけ塗る）。
+/// GLSL に移せなければ、その理由
+fn value_gpu(prog: &eval::Program, gpu: Option<&equation::GpuImplicit>, space: &equation::Space) -> Result<gpu2d::Scene2d, String> {
+    let split = |p: &eval::Program| p.single_case().unwrap_or_else(|| (p.clone(), Vec::new(), Vec::new()));
+    let folded = || {
+        let (v, cuts, strict) = split(prog);
+        gpu2d::value_scene(&v, &cuts, &strict)
+    };
+    match gpu {
+        Some(g) => {
+            let (v, cuts, strict) = split(&g.prog);
+            gpu2d::value_scene_affine(&v, &cuts, &strict, g.dims, g.params.len()).map(|s| with_affine(s, space, &g.params)).or_else(|_| folded())
+        }
+        None => folded(),
     }
 }
 
@@ -4543,8 +4570,8 @@ fn unshifted_gpu2d(source: &equation::Plot, shifted: &equation::Plot, ctx: &Ctx)
 fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     use equation::Plot as P;
     // 3 変数の関数は、投影・切り口によらず断面（縦の座標 = 位置 c）の値の塗り（文書 10 の 2.4・SL3）
-    if let P::Scalar { prog, .. } = plot {
-        return Ok(value_paint(prog, ctx, scalar_range(prog, ctx.home), "3 変数の関数の断面の値".into()));
+    if let P::Scalar { prog, gpu, .. } = plot {
+        return Ok(value_paint(prog, ctx, scalar_range(prog, ctx.home), "3 変数の関数の断面の値".into(), value_gpu(prog, gpu.as_deref(), ctx.space)));
     }
     let (space, dom) = (ctx.space, ctx.dom);
     let uses_vertical = plot_uses_vertical(plot);

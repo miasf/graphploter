@@ -741,7 +741,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         : undefined
     const gi = r.gpu2d_info()
     const gpu2d =
-      gi.length === 3
+      gi.length >= 3
         ? {
             glsl: r.gpu2d_glsl(),
             eq: gi[0],
@@ -750,6 +750,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             affine: Array.from(r.gpu2d_affine()),
             params: r.gpu2d_params().split(',').filter((s) => s !== ''),
             values: Array.from(r.gpu2d_values()),
+            // 値の塗り（文書 10 の SL4）
+            ...(gi[3] === 1 ? { fill: 'value' as const } : {}),
           }
         : undefined
     const mesh = {

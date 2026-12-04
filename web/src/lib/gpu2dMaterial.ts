@@ -34,6 +34,8 @@ export interface Gpu2dInfo {
   affine: number[]
   params: string[]
   values: number[]
+  /** 'value' なら関数 0 を曲線ではなく値の色で塗る（不等式があれば、その中だけ。value2dMaterial.ts。文書 10 の SL4） */
+  fill?: 'value'
 }
 
 export interface Gpu2dUniforms {

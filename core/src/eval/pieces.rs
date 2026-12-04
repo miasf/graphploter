@@ -152,6 +152,36 @@ impl Program {
         (ids.into_iter().map(|i| self.sub_program(i)).collect(), true)
     }
 
+    /// 場合分けが 1 つだけの式 `cases(v, 条件…)`（条件を満たさない所では定義されない。3 重積分の図の式）なら、値の式 v と、
+    /// 条件を不等式 G_k ≤ 0（条件の余裕 m_k の符号を変えた G_k = −m_k）にしたものと、不等式ごとに厳密（m_k > 0 の条件）か。
+    /// 0 を足し引きした形（`cases(…) − 0`）も同じ。それ以外（場合が 2 つ以上・条件の無い場合・場合分けでない式）は None。
+    /// 画素ごとの値の塗り（文書 10 の SL4）で、領域の不等式の中だけを値の色で塗るのに使う
+    pub fn single_case(&self) -> Option<(Program, Vec<Program>, Vec<bool>)> {
+        let mut i = self.code.outs[0];
+        loop {
+            match &self.code.ops[i] {
+                Op::Bin(BinOp::Sub | BinOp::Add, a, b) if self.is_zero_op(*b) => i = *a,
+                Op::Bin(BinOp::Add, a, b) if self.is_zero_op(*a) => i = *b,
+                _ => break,
+            }
+        }
+        let Op::CallN(Func::Piece, args) = &self.code.ops[i] else { return None };
+        let n = self.real_const(*args.first()?)?;
+        let mask = self.real_const(*args.get(1)?)?;
+        if !(n >= 1.0 && n.fract() == 0.0 && mask >= 0.0 && mask.fract() == 0.0) {
+            return None;
+        }
+        let n = n as usize;
+        if args.len() != n + 3 {
+            return None;
+        }
+        let mask = mask as u64;
+        let value = self.sub_program(args[2 + n]);
+        let cuts = (0..n).map(|j| self.sub_program(args[2 + j]).negated()).collect();
+        let strict = (0..n).map(|j| j < 64 && mask >> j & 1 == 1).collect();
+        Some((value, cuts, strict))
+    }
+
     /// 虚部が 0 でない定数（虚数単位 i・複素数のパラメータの値）を含むか
     pub fn has_complex_const(&self) -> bool {
         self.code.ops.iter().any(|o| matches!(o, Op::Const(c) if c.im != 0.0))

@@ -865,8 +865,10 @@ export const SLICES_CASES: { label: string; latex: string }[] = [
   { label: 'ジャイロイド', latex: '\\sin x\\cos y+\\sin y\\cos z+\\sin z\\cos x=0' },
   { label: 'トーラス（媒介変数）', latex: '\\left(\\left(2+\\cos v\\right)\\cos u,\\left(2+\\cos v\\right)\\sin u,\\sin v\\right)' },
   { label: 'besselJ(0, r) = 0.3', latex: '\\operatorname{besselJ}\\left(0,\\sqrt{x^2+y^2+z^2}\\right)=0.3' },
-  // 3 変数の関数（文書 10 の SL3）: 断面の値の塗り。画素ごとの層は無いので道 2（計算担当が毎コマ）
+  // 3 変数の関数（文書 10 の SL3）: 断面の値の塗り。SL4 から画素ごとの層（道 1）
   { label: '密度 1−(x²+y²+z²)/4', latex: '1-\\frac{x^2+y^2+z^2}{4}' },
+  // 3 重積分（SL4）: 図の行（領域の中の値の塗り）が画素ごとの層（道 1）
+  { label: '3 重積分 ∭_{r≤2}(1−r²/4)dV', latex: '\\iiint_{x^2+y^2+z^2\\le4}\\left(1-\\frac{x^2+y^2+z^2}{4}\\right)dV' },
 ]
 
 type SlicesResult = {

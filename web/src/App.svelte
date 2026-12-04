@@ -224,7 +224,7 @@
       viewer?.setPerspective(flat ? 0 : perspective / 100)
       viewer?.setFlat(flat)
       viewer?.setDomain(viewerDomain(), true)
-      viewer?.setFlatPos(flatRequest().pos)
+      syncViewerFlatPos()
       viewer?.setCut(cutRequest())
       loaded = true
       updateSpaceRangeErrors()
@@ -4429,7 +4429,7 @@
     viewer?.clearRotationTrails()
     // 2D の箱は断面の平面に合わせて巡回させたもの（SL2）。setFlat の視点のリセットがこの箱を使う
     viewer?.setDomain(viewerDomain())
-    viewer?.setFlatPos(flatRequest().pos)
+    syncViewerFlatPos()
     viewer?.setFlat(on)
     viewer?.setCut(cutRequest())
     // 2D は真上からほぼ平行に見る。3D に戻したら元の遠近感にする
@@ -4460,6 +4460,11 @@
   /** 位置を変えた回数（確かめる用。?framestats の __view2d） */
   let flatPosChanges = 0
 
+  /** Viewer の画素ごとの層の位置: 切り口なら今の位置（投影は 0）、値の塗りの層は 2D ならいつも今の位置（SL4） */
+  function syncViewerFlatPos() {
+    viewer?.setFlatPos(flatRequest().pos, flat ? currentFlatPos() : 0)
+  }
+
   /** 今の平面の位置（再生中は再生の位置） */
   function currentFlatPos(): number {
     return flatLive ?? positionOf(space)
@@ -4486,17 +4491,12 @@
       }
     }
     if (!flat) return
-    // 投影: 位置で変わるのは値の塗り（3 変数の関数など。SL3）だけ。画素ごとの層の uPos は 0 のまま
-    if (!flatSlice) {
-      flatPosChanges++
-      for (const it of items) if (it.valuePaint && usesVertical.has(it.id)) schedule(it, 0)
-      return
-    }
     flatPosChanges++
-    viewer?.setFlatPos(c)
+    // 投影: 位置で変わるのは値の塗り（3 変数の関数など。SL3）だけ。画素ごとの層の uPos は 0 のまま（値の塗りの層は位置。SL4）
+    viewer?.setFlatPos(flatSlice ? c : 0, c)
     const coarse = isCoarse()
     for (const it of items) {
-      if (!usesVertical.has(it.id)) continue
+      if (!usesVertical.has(it.id) || (!flatSlice && !it.valuePaint)) continue
       // 画素ごとに描けている式は、動かしている間は頼まない（道 1）
       if (coarse && viewer?.gpuShown(it.id)) {
         flatPosStale.add(it.id)
@@ -4519,7 +4519,7 @@
     flatCompute.reset()
     computedRect = null
     viewRect = null
-    viewer?.setFlatPos(flatRequest().pos)
+    syncViewerFlatPos()
     viewer?.setDomain(viewerDomain(), true)
     replotAll(0)
   }
@@ -4529,7 +4529,7 @@
     if (flatSlice === on) return
     flatSlice = on
     if (!on) stopFlatPlay()
-    viewer?.setFlatPos(flatRequest().pos)
+    syncViewerFlatPos()
     replotAll(0)
   }
 
