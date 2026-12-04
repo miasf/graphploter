@@ -2211,7 +2211,18 @@ export interface IntegralView {
   surface?: string
   /** 通して再生（IV6）の段の組（幕・2 重積分の図のとき。integralStory.ts） */
   story?: import('./integralStory').StoryKind
+  /**
+   * 媒介変数 2 つの曲面の上の面積分（文書 12 の IV8）: 曲面を (u, v) の長方形へ平らに広げられる。stretch は面積の伸び
+   * J = |r_u × r_v| の LaTeX、kind は今の色の種類（座標の形 f dx dy・等式で書いた曲面には付けない）
+   */
+  flatten?: { stretch: string; kind: IntegralValueKind }
 }
+
+/**
+ * 面積分の曲面の色の種類（IV8。D15）: 被積分関数 f（F · dS は F · n）・面積の伸び J = |r_u × r_v|・その積 f · J
+ * （f · J を (u, v) の長方形の上で du dv について足すと面積分の値）
+ */
+export type IntegralValueKind = 'f' | 'stretch' | 'both'
 
 /** 累積関数の図の、今の x₀ での値の式など（#167） */
 export interface IntegralAccum {
@@ -2915,6 +2926,7 @@ export function integralDisplay(
   which = 0,
   at?: number,
   xRange: [number, number] = [-5, 5],
+  valueKind: IntegralValueKind = 'f',
 ): IntegralView | { error: string } | null {
   if (!hasIntegral(latex)) return null
   const toks = tokenize(latex)
@@ -2923,7 +2935,7 @@ export function integralDisplay(
   if (i < 0) return null
   try {
     const accum = { at, xRange, drawn: rowDrawsIntegral(toks, integralPositions(toks)[index]) }
-    return { ...integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate, accum), target: { index, count, label } }
+    return { ...integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate, accum, valueKind), target: { index, count, label } }
   } catch (e) {
     if (e instanceof LatexError) return { error: e.message }
     throw e
@@ -3340,7 +3352,17 @@ function fieldOf(body: Token[], vector: boolean): Token[] | null {
   return k === 0 && !nameOnly(body.slice(2)) ? body.slice(2) : null
 }
 
-function integralView(toks: Token[], i: number, progress: number, scale: number, flat = true, color = false, evaluate?: NumberEval, accum?: AccumOptions): IntegralView {
+function integralView(
+  toks: Token[],
+  i: number,
+  progress: number,
+  scale: number,
+  flat = true,
+  color = false,
+  evaluate?: NumberEval,
+  accum?: AccumOptions,
+  valueKind: IntegralValueKind = 'f',
+): IntegralView {
   const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
   const head0 = limitsAt(toks, i)
   // 曲線の上の (P dx + Q dy) の括弧は、計算と同じく外す（#207）
@@ -3675,8 +3697,21 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
   const du = (p: Token) => `\\left(\\frac{\\partial}{\\partial ${joinToks([p])}}${r}\\right)`
   const cross = `${du(params[0])}\\times ${du(params[1])}`
   const normal = `\\frac{${cross}}{\\left|${cross}\\right|}`
-  if (span.vector) return colored(`${value}\\cdot ${paren(normal)}`, `曲面を、F の法線の向きの成分 F · n の値の色で塗る（n は r_u × r_v の向き）${COLOR_NOTE}`)
-  return colored(value, `曲面を、被積分関数の値の色で塗る${COLOR_NOTE}`)
+  const f = span.vector ? `${value}\\cdot ${paren(normal)}` : value
+  const fNote = span.vector ? `曲面を、F の法線の向きの成分 F · n の値の色で塗る（n は r_u × r_v の向き）${COLOR_NOTE}` : `曲面を、被積分関数の値の色で塗る${COLOR_NOTE}`
+  // 座標の形 ∬ f dx dy は、伸びが符号付きの (r_u × r_v)_z なので広げない（色は今までどおり f）
+  if (span.vars.length > 0 && span.vars.every((v) => COORD_LETTERS.has(v))) return colored(f, fNote)
+  // 曲面を (u, v) の長方形へ平らに広げる（IV8）: 色は f・面積の伸び J = |r_u × r_v|・f · J から選ぶ（D15）
+  const stretch = `\\left|${cross}\\right|`
+  const flatten = { flatten: { stretch, kind: valueKind } }
+  if (valueKind === 'stretch') {
+    return { ...colored(stretch, '曲面を、面積の伸び J = |r_u × r_v|（(u, v) の小さな升が、曲面の上で何倍の面積になるか）の色で塗る（紫は 0、黄ほど大きい）'), ...flatten }
+  }
+  if (valueKind === 'both') {
+    const fName = span.vector ? '(F · n)' : 'f'
+    return { ...colored(`${paren(f)}\\cdot ${stretch}`, `曲面を、${fName} · J（面積の伸び J = |r_u × r_v| を掛けた値）の色で塗る${COLOR_NOTE}`), ...flatten }
+  }
+  return { ...colored(f, fNote), ...flatten }
 }
 
 /** 正の寄与（積分の図そのもの）と負の寄与（添えの行 negative）の色（SIGNED_STOPS の杏〜紅と青。D4） */

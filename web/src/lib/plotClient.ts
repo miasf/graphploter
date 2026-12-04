@@ -192,7 +192,7 @@ export function buildPlotRequest(
     ...(weierstrassPolar ? { weierstrassPolar } : {}),
     ...(conformal ? { conformal: { ...conformal } } : {}),
     ...(epicyclesByK ? { epicyclesByK } : {}),
-    ...(integralView?.tall ? { integralView: { ...integralView } } : {}),
+    ...(integralView?.tall || integralView?.keepSource ? { integralView: { ...integralView } } : {}),
     ...(section ? { section: { ...section } } : {}),
     ...(flow ? { flow: { ...flow, px: [flow.px[0], flow.px[1]] as [number, number], ...(flow.ftle ? { ftle: { ...flow.ftle } } : {}) } } : {}),
     geodesic,

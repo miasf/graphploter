@@ -192,7 +192,7 @@ fn lift_widens_height_clamp() {
     graph_core::definitions("");
     let (top0, tris0) = surface3d("z=x^(2)+y^(2)-3");
     assert!((top0 - 15.0).abs() < 0.01, "設定なしの最大は 15（箱の上の端 + 箱の高さ）: {top0}");
-    graph_core::integral_view_style(16.0);
+    graph_core::integral_view_style(16.0, false);
     let (top, tris) = surface3d("z=x^(2)+y^(2)-3");
     assert!((top - 47.0).abs() < 0.01, "tall = 16 の最大は本当の最大 47: {top}");
     assert!(tris >= 3000, "tall = 16 の三角形は 3,000 個以上: {tris}（設定なしは {tris0}）");
@@ -201,8 +201,88 @@ fn lift_widens_height_clamp() {
     assert!((top1 - 15.0).abs() < 0.01 && tris1 == tris0, "設定は 1 回だけ効く: {top1}, {tris1}");
     // 広げた所は細かくしない（表示範囲の高さの中だけ細かくする）ので、三角形はふつうの数倍まで
     let (_, plain) = surface3d("z=((x^(2))/(5))+((y)/(2))");
-    graph_core::integral_view_style(16.0);
+    graph_core::integral_view_style(16.0, false);
     let (_, wide) = surface3d("z=((x^(2))/(5))+((y)/(2))");
     eprintln!("x²+y²−3: {tris0} → {tris}、x²/5 + y/2: {plain} → {wide}");
     assert!(wide <= 4 * plain, "x²/5 + y/2 の三角形が増えすぎる: {plain} → {wide}");
+}
+
+/// 像集合の曲面を 3D 表示（表示範囲 ±5）で値の色（flags 512）で描いたときの、位置・入力側の位置（take_target）・色の値・三角形
+fn source_surface(src: &str) -> (Vec<f32>, Vec<f32>, Vec<f32>, Vec<u32>) {
+    let dom = [-5.0, 5.0, -5.0, 5.0, -5.0, 5.0];
+    let mut m = graph_core::plot(
+        src, &dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+        false, false, 1, false, 512,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"));
+    assert!(!m.curve(), "{src} が曲面で返らない");
+    let target = m.take_target();
+    (m.positions(), target, m.complex_values(), m.indices())
+}
+
+/// 平らな側（入力側の位置）の三角形ごとの、面積の和と（色の値の平均 × 面積）の和
+fn flat_sums(target: &[f32], values: &[f32], indices: &[u32]) -> (f64, f64) {
+    let (mut area, mut weighted) = (0.0, 0.0);
+    for t in indices.chunks_exact(3) {
+        let p = |k: u32| [target[3 * k as usize] as f64, target[3 * k as usize + 1] as f64];
+        let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+        let s = 0.5 * ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs();
+        let mean = t.iter().map(|&k| values[3 * k as usize] as f64).sum::<f64>() / 3.0;
+        area += s;
+        weighted += mean * s;
+    }
+    (area, weighted)
+}
+
+/// IV8: 面積分の曲面を (u, v) の平面へ広げる。integral_view_style の keep_source で、像集合の曲面の頂点ごとの入力側の位置 (u, v, 0)
+/// を移した先に入れる（次の plot には効かない）。色を面積の伸び J = |r_u × r_v| にすると、平らな側で足して球の面積 4π、
+/// f · J（f = z²）で面積分の値 4π/3
+#[test]
+fn surface_flatten_keeps_source() {
+    graph_core::definitions("");
+    let sphere = "( sin u cos v, sin u sin v, cos u";
+    let range = "∣0<=u<= pi ,0<=v<=2 pi⦄";
+    let cross = "( @diff(u) ( sin u cos v, sin u sin v, cos u))×( @diff(v) ( sin u cos v, sin u sin v, cos u))";
+    let f = format!("⦃{sphere},(( cos u)^(2))){range}");
+    // 設定を呼ばなければ target は空（今と同じ）
+    let (_, plain, _, _) = source_surface(&f);
+    assert!(plain.is_empty(), "設定なしで target がある: {}", plain.len());
+    graph_core::integral_view_style(0.0, true);
+    let (pos, target, values, indices) = source_surface(&f);
+    assert_eq!(target.len(), pos.len(), "target の長さが位置と同じ");
+    assert!(!indices.is_empty());
+    // 全部の頂点で、target の (u, v) を式に入れた点が位置と 10⁻⁵ 以内（target の z は 0）
+    let mut worst = 0.0f64;
+    for (p, q) in pos.chunks_exact(3).zip(target.chunks_exact(3)) {
+        let (u, v) = (q[0] as f64, q[1] as f64);
+        let r = [u.sin() * v.cos(), u.sin() * v.sin(), u.cos()];
+        let d = (0..3).map(|a| (r[a] - p[a] as f64).abs()).fold(0.0, f64::max);
+        worst = worst.max(d);
+        assert_eq!(q[2], 0.0, "target の z は 0");
+    }
+    assert!(worst < 1e-5, "target の (u, v) の点と位置の差 {worst}");
+    let (area, _) = flat_sums(&target, &values, &indices);
+    let rect = 2.0 * std::f64::consts::PI.powi(2);
+    eprintln!("球: 頂点 {}・三角形 {}、平らな側の面積 {area}（2π² = {rect}）", pos.len() / 3, indices.len() / 3);
+    assert!((area - rect).abs() < 1e-3, "平らな側の面積 {area}（2π² のはず）");
+    // 次の plot には効かない
+    let (_, again, _, _) = source_surface(&f);
+    assert!(again.is_empty(), "設定は 1 回だけ効く");
+    // 色を J にすると、平らな側で（色の値 × 面積）を足して球の面積 4π
+    graph_core::integral_view_style(0.0, true);
+    let (_, target, values, indices) = source_surface(&format!("⦃{sphere}, abs({cross})){range}"));
+    let (_, j) = flat_sums(&target, &values, &indices);
+    eprintln!("J の和 {j}（4π = {}）", 4.0 * std::f64::consts::PI);
+    assert!((j - 4.0 * std::f64::consts::PI).abs() < 1e-2, "J の和 {j}（4π のはず）");
+    // f · J（f = z²）で 4π/3
+    graph_core::integral_view_style(0.0, true);
+    let (_, target, values, indices) = source_surface(&format!("⦃{sphere},((( cos u)^(2)))* abs({cross})){range}"));
+    let (_, fj) = flat_sums(&target, &values, &indices);
+    eprintln!("f · J の和 {fj}（4π/3 = {}）", 4.0 * std::f64::consts::PI / 3.0);
+    assert!((fj - 4.0 * std::f64::consts::PI / 3.0).abs() < 1e-2, "f · J の和 {fj}（4π/3 のはず）");
+    close(
+        "@intset((u,v),0<=u<= pi ,0<=v<=2 pi)((( cos u)^(2))* abs(( @diff(u) ( sin u cos v, sin u sin v, cos u))×( @diff(v) ( sin u cos v, sin u sin v, cos u))))",
+        4.0 * std::f64::consts::PI / 3.0,
+        1e-6,
+    );
 }
