@@ -14,6 +14,7 @@ import type {
   ParamValue,
   PlotRequest,
   PlotResponse,
+  PoiPartner,
   PoiResponse,
   Space,
   StripStageResponse,
@@ -106,14 +107,14 @@ export function sendPlotRequest(req: PlotRequest): Promise<PlotResponse> {
  * 注目する点だけを頼む（文書 15 の PI2・D11。2D で選んだ行だけ）。`base` はその行の最後の描く依頼（式・パラメータ・定義などをそのまま使う）、
  * `domain` は計算する範囲 R、`view` は画面 V。その行の担当の Worker に頼む（描く依頼の後ろに並ぶ）。図形は作らない
  */
-export function requestPoiOnly(base: PlotRequest, domain: Domain, view: [number, number, number, number]): Promise<PoiResponse> {
+export function requestPoiOnly(base: PlotRequest, domain: Domain, view: [number, number, number, number], partners: PoiPartner[] = []): Promise<PoiResponse> {
   const { field: _f, strip: _s, ...rest } = base
   const req: PlotRequest = {
     ...rest,
     requestId: nextId++,
     domain: { ...domain },
     flags: base.flags & ~(PLOT_NO_REFINE | PLOT_PREVIEW | PLOT_LOCAL),
-    poiOnly: { view },
+    poiOnly: partners.length > 0 ? { view, partners } : { view },
   }
   return send<PoiResponse>(base.itemId % WORKERS, req)
 }

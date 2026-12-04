@@ -47,7 +47,7 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiResponse, StripStageResponse } from './types'
+import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, StripStageResponse } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
@@ -121,6 +121,25 @@ function range(
   } catch (e) {
     throw new Error(`${name} の範囲: ${e instanceof Error ? e.message : e}`)
   }
+}
+
+/**
+ * 交点の相手の行 1 つを、計算エンジンの poi_spec の partners の 1 行にする（文書 15 の PI4）:
+ * id・座標系の式・座標の名前・式・作る範囲（6 つの数。座標系の行は座標の値の範囲、ほかは選んだ行の計算する範囲 R）・
+ * 媒介変数の名前・その範囲を、欄の区切り（U+001F）でつなぐ。範囲の式は選んだ行と同じパラメータ・定義で数にする
+ */
+function partnerLine(p: PoiPartner, domain: Float64Array, params: PlotRequest['params']): string {
+  const used = new Set<string>()
+  let dom = Array.from(domain)
+  if (p.coord) {
+    dom = p.coord.ranges.flatMap((r, k) => {
+      const [a, b] = range(`座標系の ${'xyz'[k]}`, r, params, used)
+      return [a, a < b ? b : a + 1]
+    })
+  }
+  const names = Object.keys(p.ranges)
+  const values = names.flatMap((n) => range(n, p.ranges[n], params, used))
+  return [String(p.id), p.coord?.map ?? '', p.coord?.names ?? '', p.source, dom.join(','), names.join(','), values.join(',')].join('\u001f')
 }
 
 /**
@@ -427,8 +446,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             }).flat(),
           ])
         : new Float64Array(0)
-    /** `only` を渡すと、注目する点だけを求める（その画面 V。図形は作らない。PI2） */
-    const callPlot = (flags = req.flags & ~PLOT_LOCAL, only?: [number, number, number, number]) => {
+    /** `only` を渡すと、注目する点だけを求める（その画面 V。図形は作らない。PI2）。`partners` は交点の相手の行（PI4。poi_spec の形） */
+    const callPlot = (flags = req.flags & ~PLOT_LOCAL, only?: [number, number, number, number], partners = '') => {
       hidden_style(hiddenStyle)
       field_style(req.arrows?.count ?? 0, req.arrows?.unit ?? false, req.arrows?.stream ?? 0, req.arrows?.view ?? 0)
       // 設定の箱（文書 10 の VW3。止める箱に使う）。座標系の式は domain の代わりに座標の値の範囲で作るので渡さない
@@ -449,7 +468,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       coord_system(req.coord?.map ?? '', req.coord?.names ?? '')
       // ほかの行の定義と、この式そのもの（定義の行なら、自分の定義が要る）
       definitions(req.definitions ? `${req.definitions}\n${source}` : source)
-      if (only) poi_spec('', new Float64Array(only), true)
+      if (only) poi_spec(partners, new Float64Array(only), true)
       // 2D の切り口の平面の位置（文書 10 の SL2。この plot の 1 回だけ効く。切り口でなければ計算エンジンが読まない）
       flat_position(req.flatPos ?? 0)
       return plot(
@@ -487,7 +506,18 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     // 注目する点だけの頼み（2D で選んだ行だけ。D11）: 図形は作らず、注目する点だけを返す
     if (req.poiOnly) {
       const w0 = performance.now()
-      callPlot((req.flags & ~(PLOT_LOCAL | PLOT_NO_REFINE)) | PLOT_POI, req.poiOnly.view).free()
+      // 交点の相手の行（PI4）: 範囲を数にして 1 行 1 つの文字列に（範囲が計算できない行は相手にしない）
+      const partners = (req.poiOnly.partners ?? [])
+        .map((p) => {
+          try {
+            return partnerLine(p, domainArr, params)
+          } catch {
+            return null
+          }
+        })
+        .filter((s): s is string => s !== null)
+        .join('\u001e')
+      callPlot((req.flags & ~(PLOT_LOCAL | PLOT_NO_REFINE)) | PLOT_POI, req.poiOnly.view, partners).free()
       const poi = new Float64Array(last_poi())
       const info = new Float64Array(last_poi_info())
       const out: PoiResponse = { requestId, ok: true, poi, info, ms: performance.now() - w0 }
