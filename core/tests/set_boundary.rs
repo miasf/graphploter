@@ -1449,7 +1449,7 @@ fn outside_is_the_complement_in_the_view() {
         ("0<=x<=1,0<=y<=1", "", 1.0),
         ("y^2>=0", "", 36.0),
     ] {
-        graph_core::boundary_style(true, "");
+        graph_core::boundary_style(true, false, "");
         let mut m = draw(src, defs, true);
         let a = outside_area(&m.take_set_outside());
         let want = 36.0 - inner;
@@ -1459,7 +1459,7 @@ fn outside_is_the_complement_in_the_view() {
         assert!(m.take_set_outside().is_empty(), "{src}: 2 回目にも外部がある");
     }
     // 3D 表示では作らない
-    graph_core::boundary_style(true, "");
+    graph_core::boundary_style(true, false, "");
     let mut m = draw("x^2+y^2<=1", "", false);
     assert!(m.take_set_outside().is_empty());
 }
@@ -1468,7 +1468,7 @@ fn outside_is_the_complement_in_the_view() {
 
 /// 点を調べた結果（`set_probe` の並び）。`probe` は欄（点・半径・距離の種類を改行でつないだもの）。パラメータ a の値も渡せる
 fn probe_in(src: &str, defs: &str, probe: &str, flat: bool, a: Option<f64>) -> (Vec<f64>, MeshResult) {
-    graph_core::boundary_style(false, probe);
+    graph_core::boundary_style(false, false, probe);
     definitions(defs);
     let (names, values) = match a {
         Some(v) => ("a", vec![v, 0.0]), // 実部と虚部
@@ -1615,7 +1615,7 @@ fn probe_fields() {
     // 調べない行・次の 1 回には効かない
     let (info, m) = probe_in("x^2+y^2<=1", "", "", true, None);
     assert!(info.is_empty() && m.probe_available());
-    graph_core::boundary_style(false, "(0,0)\n0.5\n2");
+    graph_core::boundary_style(false, false, "(0,0)\n0.5\n2");
     let _ = draw("x^2+y^2<=1", "", true);
     let m = draw("x^2+y^2<=1", "", true);
     assert!(m.set_probe().is_empty(), "2 回目にも結果がある");
@@ -1628,7 +1628,7 @@ fn probe_fields() {
 #[test]
 fn probe_ball_overlap() {
     let fill = |src: &str, probe: &str| {
-        graph_core::boundary_style(false, probe);
+        graph_core::boundary_style(false, false, probe);
         let mut m = draw(src, "", true);
         outside_area(&m.take_set_probe_fill())
     };
@@ -1666,4 +1666,149 @@ fn probe_in_3d() {
     // 2 成分の点は 3D では誤り
     let (info, m) = probe_in("x^2+y^2+z^2<=1", "", "(1,0)\n0.5\n2", false, None);
     assert!(info.is_empty() && m.kind().contains("点を調べる"), "{info:?} {}", m.kind());
+}
+
+// ---------------------------------------------------------------- PT2: 連結成分の数と色分け
+
+/// 連結成分を数えた結果（`set_components` の並び: [成分, 穴, 端で切れた成分, 小さすぎる部分, 横の升, 縦の升]）と、成分ごとの色の画像。
+/// 表示範囲は ±r（2D）。パラメータ a の値も渡せる。`flags` = 1 は動かしている間（細かくしない）
+fn components_in(src: &str, defs: &str, r: f64, a: Option<f64>, flags: u32) -> (Vec<f64>, MeshResult) {
+    graph_core::boundary_style(false, true, "");
+    definitions(defs);
+    let (names, values) = match a {
+        Some(v) => ("a", vec![v, 0.0]),
+        None => ("", vec![]),
+    };
+    let dom = [-r, r, -r, r, -r, r];
+    let m = plot(src, &dom, 150, 80, "t", &[0.0, 5.0], names, &values, "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, flags)
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+    (m.set_components(), m)
+}
+
+/// 完了の条件の表（PT2）: 成分・穴・端で切れた成分の数
+#[test]
+fn components_table() {
+    // (式, 定義, 表示範囲 ±r, 成分, 穴, 端で切れた成分)
+    let rows: &[(&str, &str, f64, f64, f64, f64)] = &[
+        ("x^2+y^2<=1", "", 3.0, 1.0, 0.0, 0.0),
+        ("x^2+y^2<1", "", 3.0, 1.0, 0.0, 0.0),
+        ("1<x^2+y^2<=4", "", 3.0, 1.0, 1.0, 0.0),
+        ("A∖B", RING_DEFS, 3.0, 1.0, 1.0, 0.0),
+        ("⦃(x,y)∣1<x^2+y^2<=4⦄", "", 3.0, 1.0, 1.0, 0.0),
+        ("(x-1.5)^2+y^2<=1∨(x+1.5)^2+y^2<=1", "", 3.0, 2.0, 0.0, 0.0),
+        // 切れ目で分かれる（升の中心は x = 0 に乗らないが、切れ目の線を横切るつながりを切る）
+        ("x^2+y^2<=1,x≠0", "", 3.0, 2.0, 0.0, 0.0),
+        // 切れ目の輪: 円板から円を抜くと、中の円板と外の輪の 2 個・穴 1 個（抜いた円が穴）
+        ("x^2+y^2<=4,x^2+y^2≠1", "", 3.0, 2.0, 1.0, 0.0),
+        // 端で切れる成分。±3 では x > 0, y > 0 と x < 0, y < 0 の 2 個（文書の「4 個」は ±3 では誤り。0 章）
+        ("sin(x)sin(y)>0", "", 3.0, 2.0, 0.0, 2.0),
+        // ±5 では 8 個（−π < x < 0 と 0 < x < π の 2 × 2 の 2 個は端に触れない）
+        ("sin(x)sin(y)>0", "", 5.0, 8.0, 0.0, 6.0),
+        // 全体と空集合
+        ("y^2>=0", "", 3.0, 1.0, 0.0, 1.0),
+        ("x^2+y^2<0", "", 3.0, 0.0, 0.0, 0.0),
+        // 角を除いた正方形・点を抜いた円板（点は升に乗らないので穴に数えない。近似）
+        ("0<=x<=1,0<=y<=1,¬(x=0∧y=0)", "", 3.0, 1.0, 0.0, 0.0),
+        ("0<x^2+y^2<=1", "", 3.0, 1.0, 0.0, 0.0),
+        // 穴 2 個の板
+        ("x^2/4+y^2<=2,(x-1)^2+y^2>=0.25,(x+1)^2+y^2>=0.25", "", 3.0, 1.0, 2.0, 0.0),
+    ];
+    for &(src, defs, r, count, holes, cut) in rows {
+        let (info, m) = components_in(src, defs, r, None, 0);
+        assert!(m.components_available(), "{src}");
+        assert_eq!(info.len(), 6, "{src}: {info:?}");
+        assert_eq!((info[0], info[1], info[2], info[3]), (count, holes, cut, 0.0), "{src}（±{r}）: {info:?}");
+        assert_eq!((info[4], info[5]), (512.0, 512.0), "{src}");
+    }
+}
+
+/// 成分ごとの色の画像: 分類の画像（番号 0〜7・その他 −3・集合の外 NaN）で、升の数は 512 × 512（動かしている間は 128 × 128）
+#[test]
+fn components_raster() {
+    let (info, mut m) = components_in("(x-1.5)^2+y^2<=1∨(x+1.5)^2+y^2<=1", "", 3.0, None, 0);
+    assert_eq!(info[0], 2.0);
+    let ri = m.raster_info();
+    assert_eq!(ri, vec![0.0, 512.0, 512.0, -3.0, 3.0, -3.0, 3.0, 1.0]);
+    let data = m.take_raster();
+    assert_eq!(data.len(), 512 * 512);
+    let at = |x: f64, y: f64| {
+        let (i, j) = (((x + 3.0) / 6.0 * 512.0) as usize, ((y + 3.0) / 6.0 * 512.0) as usize);
+        data[j * 512 + i]
+    };
+    // 真ん中からの距離が同じなら、左の円板が先（左下から行ごとに見て、最初の升が先）
+    assert_eq!((at(-1.5, 0.0), at(1.5, 0.0)), (0.0, 1.0));
+    assert!(at(0.0, 0.0).is_nan() && at(2.9, 2.9).is_nan());
+    let mut area = [0usize; 2];
+    for v in &data {
+        if *v == 0.0 || *v == 1.0 {
+            area[*v as usize] += 1;
+        }
+    }
+    let cell = (6.0f64 / 512.0).powi(2);
+    for a in area {
+        assert!((a as f64 * cell - PI).abs() < 0.02 * PI, "面積 {}", a as f64 * cell);
+    }
+    // 9 個目からは「その他」（−3）: 3 × 3 の 9 個の小さい円板
+    let (info, mut m) = components_in("(mod(x+1,2)-1)^2+(mod(y+1,2)-1)^2<=0.25", "", 3.0, None, 0);
+    assert_eq!(info[0], 9.0, "{info:?}");
+    let data = m.take_raster();
+    assert!(data.iter().any(|v| *v == -3.0) && data.iter().any(|v| *v == 7.0) && !data.iter().any(|v| *v >= 8.0));
+    // 色は真ん中に近い成分から: 原点の円板が 0、隅の 4 つ（(±2, ±2)）は 9 個目以降で「その他」
+    assert_eq!((data[256 * 512 + 256], data[(256 + 171) * 512 + 256 + 171]), (0.0, -3.0));
+    // 動かしている間（細かくしない）は 128 × 128
+    let (info, mut m) = components_in("x^2+y^2<=1", "", 3.0, None, 1);
+    assert_eq!((info[0], info[4], info[5]), (1.0, 128.0, 128.0));
+    assert_eq!(m.take_raster().len(), 128 * 128);
+}
+
+/// 2 つの円板が近づいて重なると 2 個 → 1 個（中心の距離のスライダー a）
+#[test]
+fn components_merge_when_discs_overlap() {
+    let src = "(x-a/2)^2+y^2<=1∨(x+a/2)^2+y^2<=1";
+    for (a, want) in [(3.0, 2.0), (2.1, 2.0), (1.9, 1.0), (1.0, 1.0), (0.0, 1.0)] {
+        let (info, _) = components_in(src, "", 3.0, Some(a), 0);
+        assert_eq!(info[0], want, "a = {a}: {info:?}");
+    }
+    // 小さすぎる部分（升 4 個以下）は別に数える: 半径 0.006 の円板（升の幅 6/512 ≈ 0.0117 の半分ほど）
+    let (info, _) = components_in("x^2+y^2<=1∨(x-2.5)^2+(y-2.5)^2<=0.0001", "", 3.0, None, 0);
+    assert_eq!((info[0], info[3]), (1.0, 1.0), "{info:?}");
+}
+
+/// 次の 1 回だけ効く・3D と曲線の集合・境界だけの行では数えない
+#[test]
+fn components_only_when_asked() {
+    let (info, _) = components_in("x^2+y^2<=1", "", 3.0, None, 0);
+    assert_eq!(info[0], 1.0);
+    let mut m = draw("x^2+y^2<=1", "", true);
+    assert!(m.set_components().is_empty() && m.raster_info().is_empty() && m.take_raster().is_empty());
+    assert!(m.components_available());
+    // 3D 表示
+    graph_core::boundary_style(false, true, "");
+    let m = draw("x^2+y^2<=1", "", false);
+    assert!(m.set_components().is_empty() && m.raster_info().is_empty() && !m.components_available());
+    // 境界だけの行（∂A）は数えない（升より細い）
+    let (info, m) = components_in("∂A", RING_DEFS, 3.0, None, 0);
+    assert!(info.is_empty() && !m.components_available(), "{info:?}");
+    // 閉包は中身の塗りで数える
+    let (info, _) = components_in("@cl(⦃(x,y)∣x^2+y^2<=1,x≠0⦄)", "", 3.0, None, 0);
+    assert_eq!(info[0], 1.0, "閉包: {info:?}");
+}
+
+/// 時間（PT2 の完了の条件）: 512 × 512 で 15 ms 以内（成分の数え方だけ。3 回の最小）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn components_are_fast() {
+    for src in ["1<x^2+y^2<=4", "(x-1.5)^2+y^2<=1∨(x+1.5)^2+y^2<=1", "sin(x)sin(y)>0"] {
+        let set = scene_in(src, &["x", "y"]);
+        let best = (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                let c = graph_core::boundary::components_2d(&set, [-3.0, 3.0, -3.0, 3.0], 512, 512, &[]);
+                assert!(c.count > 0);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min);
+        eprintln!("連結成分 {src}: {best:.2} ms");
+        assert!(best < 15.0, "{src}: {best:.1} ms");
+    }
 }

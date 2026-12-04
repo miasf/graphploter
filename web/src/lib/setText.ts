@@ -4,7 +4,7 @@
  *
  * set_info の並び: [開閉 (0 開かつ閉 / 1 開 / 2 閉 / 3 どちらでもない), 境界の長さ, そのうち集合に入る分,
  *                  薄い部分の長さ, 切れ目の長さ, 白丸の数, 黒丸の数, 表示範囲の端で切れたか 0/1, …（PT2 で足す）]
- * 点を調べた結果（PT1）は別の並び MeshResult.set_probe（[[`probeText`]]）
+ * 点を調べた結果（PT1）は別の並び MeshResult.set_probe（[[`probeText`]]）、連結成分（PT2）は MeshResult.set_components（[[`componentsText`]]）
  */
 
 /** 判定はいつも数値なので、文の最後に必ず付ける（2.7） */
@@ -28,10 +28,14 @@ function num(v: number): string {
 /**
  * 集合の境界の文（行ごと）。`paint`（⚙「内部・境界・外部を塗り分ける」）なら長さ・印・薄い部分・端で切れたかも出し、
  * そうでなければ、集合の書き方の行（`isSetRow`）にだけ 1 行目（開・閉）を出す。ふつうの不等式の行で塗り分けもしないなら空。
- * `probe`（⚙「点を調べる」の結果。MeshResult.set_probe の並び。PT1）があれば、その文（[[`probeText`]]）を後ろに足す（3D は判定の文が無く、こちらだけ）
+ * `components`（⚙「連結成分を数える」の結果。MeshResult.set_components の並び。PT2）があれば、その文（[[`componentsText`]]）を、
+ * `probe`（⚙「点を調べる」の結果。MeshResult.set_probe の並び。PT1）があれば、その文（[[`probeText`]]）を後ろに足す（3D は判定の文が無く、点の文だけ）
  */
-export function setText(info: ArrayLike<number> | undefined, opts: { paint: boolean; isSetRow: boolean; probe?: ArrayLike<number> }): string[] {
-  const lines = [...openClosedLines(info, opts), ...probeText(opts.probe)]
+export function setText(
+  info: ArrayLike<number> | undefined,
+  opts: { paint: boolean; isSetRow: boolean; probe?: ArrayLike<number>; components?: ArrayLike<number> },
+): string[] {
+  const lines = [...openClosedLines(info, opts), ...componentsText(opts.components), ...probeText(opts.probe)]
   if (lines.length > 0) lines[lines.length - 1] += SET_TEXT_NOTE
   return lines
 }
@@ -53,6 +57,20 @@ function openClosedLines(info: ArrayLike<number> | undefined, opts: { paint: boo
     if (crack > 0) lines.push('集合から抜いた線があります（破線だけで、両側は集合の中）')
     if (cut === 1) lines.push('表示範囲の端で切れています（端は境界に数えていません）')
   }
+  return lines
+}
+
+/**
+ * 連結成分の文（文書 11 の PT2・D13。最後の注は付けない）。`comp` は MeshResult.set_components の並び:
+ * [成分の数, 穴の数, 表示範囲の端で切れている成分の数, 小さすぎて数えていない部分の数, 横の升の数, 縦の升の数]
+ */
+export function componentsText(comp: ArrayLike<number> | undefined): string[] {
+  if (!comp || comp.length < 6) return []
+  const [count, holes, cut, tiny, w, h] = Array.from(comp, (v) => Math.round(v))
+  const lines = [`連結成分 ${count} 個・穴 ${holes} 個（升 ${w} × ${h} で数えた近似）`]
+  if (count > 8) lines.push(`9 個目からの成分は、同じ薄い灰色で塗っています`)
+  if (cut > 0) lines.push(`表示範囲の端で切れている成分 ${cut} 個（表示範囲の外でつながっているかもしれません）`)
+  if (tiny > 0) lines.push(`小さすぎて数えていない部分 ${tiny} 個（升 4 個以下。薄い灰色）`)
   return lines
 }
 

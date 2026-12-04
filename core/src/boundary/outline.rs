@@ -23,6 +23,8 @@ pub struct Outline2d {
     pub solid: Vec<f32>,
     /// 破線（含まない縁・切れ目）
     pub dashed: Vec<f32>,
+    /// 破線のうち切れ目（両側が V で、線の上は V でない）だけの折れ線（文書 11 の PT2。升の連結成分を切れ目で分ける）
+    pub cracks: Vec<f32>,
     /// 白丸（線・塗りの側なのに V に入らない点）
     pub holes: Vec<f32>,
     /// 黒丸（破線・塗っていない側なのに V に入る点）
@@ -547,6 +549,9 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                         push(&mut out.solid, run);
                     } else if is_dashed(kind) {
                         push(&mut out.dashed, run);
+                    }
+                    if kind == EdgeKind::Crack {
+                        push(&mut out.cracks, run);
                     }
                 };
                 // 線分ごとに、切れ目で分けた小片 (始め, 終わり, 種類) を順に足す

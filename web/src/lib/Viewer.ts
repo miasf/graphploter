@@ -188,6 +188,8 @@ type PlotObject = { isLimit?: boolean } & (
       /** 内部・境界・外部の塗り分け（文書 11 の PT0）の、外部の灰色の塗り（group の子。メッシュの描き方のとき）と、塗り分けを頼んだか */
       outside?: THREE.Mesh | null
       setPaint?: boolean
+      /** 連結成分の色分け（文書 11 の PT2）: 成分ごとの色の画像（raster）を置くので、領域の塗り（メッシュ・画素ごと）は隠し、線だけ残す */
+      setComponents?: boolean
       /** ベクトル場（矢印・流線を、鮮やかな色の対応表で塗る） */
       vivid: boolean
       /** 曲率の色分け（0 を中心にした発散型の色の対応表で塗る。計画 N2） */
@@ -3855,7 +3857,8 @@ export class Viewer {
     if (p.kind === 'curve') {
       p.line.visible = visible && !g
     } else {
-      p.group.children[0].visible = !g
+      // 連結成分の色分け（PT2）では、塗りは成分ごとの色の画像に任せる（メッシュの塗りは隠し、画素ごとの描き方は uFill = 0）
+      p.group.children[0].visible = !g && !p.setComponents
       for (const l of p.outlines) l.visible = !g || l.userData.gpuDrawn !== true
       if (p.outside) p.outside.visible = !g
     }
@@ -3878,7 +3881,7 @@ export class Viewer {
     u.uOutside.value.set(oc.r, oc.g, oc.b, paint && layer.eq === 0 ? SET_OUTSIDE_ALPHA : 0)
     // 面の材質は光が当たって明るくなる分、同じ不透明度でも濃く見える。それに近い濃さにする
     const opacity = Math.min(1, Math.max(0, style.opacity))
-    u.uFill.value = opacity * 0.88
+    u.uFill.value = p.kind === 'surface' && p.setComponents ? 0 : opacity * 0.88
     const gs = style.grid
     const sp = (v: number) => (gs.enabled && Number.isFinite(v) && v > 0 ? v : 0)
     u.uGridSpacing.value.set(sp(gs.x), sp(gs.y))
@@ -4403,6 +4406,7 @@ export class Viewer {
     }
     p.outlines = []
     this.setOutside(p, mesh)
+    if (p.kind === 'surface') p.setComponents = !!mesh.setComponents && mesh.raster !== undefined
     const d = this.domain
     // 点線の長さは表示範囲の大きさに合わせる（LineMaterial の点線は空間の長さで決まる）
     const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin) : 20

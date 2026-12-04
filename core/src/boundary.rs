@@ -19,9 +19,11 @@ use crate::logic::{SetLookup, MAX_CLAUSES};
 use crate::mesh::Domain;
 use crate::parser::{BinOp, Expr, Formula};
 
+pub mod components;
 pub mod integral;
 mod outline;
 pub mod probe;
+pub use components::{components_2d, Components};
 pub use integral::{boundary_parts, BoundaryParts, Piece};
 pub use outline::{atom_values_at, outline_2d, shortest, Outline2d};
 pub use probe::{probe, probe_3d, Probe};
@@ -709,6 +711,27 @@ impl SetScene {
     pub fn member(&self, pts: &[[f64; 3]]) -> Vec<bool> {
         let vals = self.values(pts);
         (0..pts.len()).map(|i| truth(&self.root, &|l: Lit| l.holds(vals[l.atom][i]))).collect()
+    }
+
+    /// [`SetScene::member`] と同じ所属を、座標の列（x・y・z の 3 列。同じ長さ）で調べる（升の中心のように点が多いとき。文書 11 の PT2）。
+    /// 根が「かつ」のかたまりの「または」だけなら、かたまりごとに列のまま判定する
+    pub fn member_cols(&self, cols: &[Vec<f64>; 3]) -> Vec<bool> {
+        let n = cols[0].len();
+        let vals: Vec<Vec<f64>> = (0..self.atoms.len()).map(|j| self.atom_values(j, cols, n)).collect();
+        match &self.root {
+            Node::Dnf(cs) => {
+                let mut out = vec![false; n];
+                for c in cs {
+                    for (i, o) in out.iter_mut().enumerate() {
+                        if !*o && c.iter().all(|l| l.holds(vals[l.atom][i])) {
+                            *o = true;
+                        }
+                    }
+                }
+                out
+            }
+            root => (0..n).map(|i| truth(root, &|l: Lit| l.holds(vals[l.atom][i]))).collect(),
+        }
     }
 
     /// 相対位相の面（曲線）の上の点での所属（面の等式の原子は「ちょうど 0」として。点は面の上にあること）。

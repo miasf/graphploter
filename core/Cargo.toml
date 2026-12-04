@@ -8,6 +8,10 @@ description = "グラフソフトの計算エンジン（数式の解析・評�
 # cdylib: WASM 用 / rlib: `cargo test` 用
 crate-type = ["cdylib", "rlib"]
 
+[features]
+# 時間だけを測るテストを流す（ふだんは飛ばす。区切りの静かなときに cargo test --release --features timing。CLAUDE.md）
+timing = []
+
 [dependencies]
 wasm-bindgen = "0.2"
 num-complex = "0.4"

@@ -870,6 +870,7 @@
       topology: it.topology || undefined,
       setPaint: it.setPaint || undefined,
       setProbe: it.setProbe,
+      setComponents: it.setComponents || undefined,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
       section: it.section,
@@ -1851,7 +1852,10 @@
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
     // 点を調べる（文書 11 の PT1。2D・3D の領域の行。計算エンジンが判定・距離・球と集合の重なりを返す）
     const probe = probeFor(item)
-    if ((flat && item.setPaint) || probe) req.boundary = { paint: flat && !!item.setPaint, ...(probe ? { probe } : {}) }
+    // 連結成分を数える（文書 11 の PT2。2D の領域の行。計算エンジンが成分ごとの色の画像を返す）
+    const components = flat && !!item.setComponents
+    if ((flat && item.setPaint) || probe || components)
+      req.boundary = { paint: flat && !!item.setPaint, ...(probe ? { probe } : {}), ...(components ? { components } : {}) }
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     const res = await sendPlotRequest(req)
@@ -1983,6 +1987,8 @@
       item.setInfo = res.mesh.setInfo
       item.setProbeResult = res.mesh.setProbe
       item.setProbeAvailable = res.mesh.setProbeAvailable ?? false
+      item.setComponentsResult = res.mesh.setComponents
+      item.setComponentsAvailable = res.mesh.setComponentsAvailable ?? false
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
       // 自動のときにメッシュに回した式（Viewer が端末・測った速さ・打ち切りで決めた）
@@ -3678,6 +3684,12 @@
     schedule(item, 0)
   }
 
+  /** 連結成分を数える・やめるとき（文書 11 の PT2。成分ごとの色の画像は計算エンジンが作るので、計算し直す） */
+  function setSetComponents(item: PlotItem, on: boolean) {
+    item.setComponents = on || undefined
+    schedule(item, 0)
+  }
+
   /** 保存した「点を調べる」の欄（壊れた・別の版の保存データは捨てる。文書 11 の PT1） */
   function savedProbe(p: unknown): PlotItem['setProbe'] {
     if (!p || typeof p !== 'object') return undefined
@@ -5347,6 +5359,7 @@
             onTopology={(on) => setTopology(item, on)}
             onSetPaint={(on) => setSetPaint(item, on)}
             onSetProbe={(p) => setSetProbe(item, p)}
+            onSetComponents={(on) => setSetComponents(item, on)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false
               schedule(item, 0)

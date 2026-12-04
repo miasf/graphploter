@@ -1,5 +1,5 @@
 // setText.ts のテスト（文書 11 の PT0・PT1）。実行: npm test
-import { isSetRow, probeText, setText, SET_TEXT_NOTE } from './setText.ts'
+import { componentsText, isSetRow, probeText, setText, SET_TEXT_NOTE } from './setText.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -115,5 +115,26 @@ check('3D は点の文だけ', setText(undefined, { paint: false, isSetRow: fals
   'p = (0, 0, 0) は境界点（集合に入らない）。どんなに小さい ε でも、B(p, ε) は V の点と V でない点を含む',
   `今の ε = 0.5: B(p, ε) は V の点と V でない点を含む${N}`,
 ])
+
+// ---- 連結成分（PT2）: [成分, 穴, 端で切れた成分, 小さすぎる部分, 横の升, 縦の升]
+check('円板', componentsText([1, 0, 0, 0, 512, 512]), ['連結成分 1 個・穴 0 個（升 512 × 512 で数えた近似）'])
+check('円環', componentsText([1, 1, 0, 0, 512, 512]), ['連結成分 1 個・穴 1 個（升 512 × 512 で数えた近似）'])
+check('端で切れた成分', componentsText([2, 0, 2, 0, 512, 512]), [
+  '連結成分 2 個・穴 0 個（升 512 × 512 で数えた近似）',
+  '表示範囲の端で切れている成分 2 個（表示範囲の外でつながっているかもしれません）',
+])
+check('小さすぎる部分・動かしている間', componentsText([1, 0, 0, 3, 128, 128]), [
+  '連結成分 1 個・穴 0 個（升 128 × 128 で数えた近似）',
+  '小さすぎて数えていない部分 3 個（升 4 個以下。薄い灰色）',
+])
+check('9 個以上', componentsText([9, 0, 0, 0, 512, 512])[1], '9 個目からの成分は、同じ薄い灰色で塗っています')
+check('結果なし', componentsText(undefined), [])
+check('短い並び', componentsText([1, 0]), [])
+// setText に足す: 判定の文 → 成分の文 → 点の文の順、注は最後に 1 回。ふつうの不等式の行でも成分の文は出す
+check('setText と成分の文', setText([2, 6.2832, 6.2832, 0, 0, 0, 0, 0], { paint: false, isSetRow: true, components: [2, 0, 0, 0, 512, 512] }), [
+  '閉集合（境界を全部含む）',
+  `連結成分 2 個・穴 0 個（升 512 × 512 で数えた近似）${N}`,
+])
+check('成分と点の文', setText(ring, { paint: false, isSetRow: false, components: [1, 1, 0, 0, 512, 512], probe: probe(1, 0, 0.5, 2, 1, 0, 1) }).length, 3)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

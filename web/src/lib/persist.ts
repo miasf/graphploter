@@ -55,6 +55,8 @@ export interface SavedItem {
   setPaint?: boolean
   /** 点を調べる欄（文書 11 の PT1。古い保存データには無い。無ければ調べない） */
   setProbe?: { point: string; eps: string; metric: 2 | 1 | 0 }
+  /** 2D の領域の連結成分を数えて色分けするか（文書 11 の PT2。古い保存データには無い。無ければしない） */
+  setComponents?: boolean
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean
