@@ -812,6 +812,7 @@ fn sl8_two_components_and_3d_are_unchanged() {
 /// 時間（文書 10 の SL8 のやることの 4）: 細かさの既定（18 本）で、画面の 1.5 倍の範囲の矢印を作る 1 回の時間。
 /// 動かしている間は道 2（毎コマ頼む）なので、持ち時間 12 ms に収まるか
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn sl8_field_is_fast() {
     let best = (0..5)
         .map(|k| {

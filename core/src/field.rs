@@ -634,7 +634,7 @@ mod tests {
         }
         // 1 本ずつ: 半径が変わらない（円）
         let mut cur: Vec<[f32; 3]> = Vec::new();
-        let mut check = |c: &Vec<[f32; 3]>| {
+        let check = |c: &Vec<[f32; 3]>| {
             if let Some(f) = c.first() {
                 let r0 = (f[0] * f[0] + f[1] * f[1]).sqrt();
                 assert!(c.iter().all(|p| ((p[0] * p[0] + p[1] * p[1]).sqrt() - r0).abs() < 1e-3 && p[2] == f[2]));

@@ -1319,6 +1319,7 @@ fn theorem_partners_agree() {
 
 /// 向きの矢印の行の時間（値の計算と同じ道。矢印を選ぶのは軽い）
 #[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn orientation_arrows_are_fast() {
     let rows = [
         ("@orient((x,y),(x,y)∈∂(⦃(x,y)∣1<=x^2+y^2<=4⦄); {vec},{d_r})((0,0))", true, 100.0),
