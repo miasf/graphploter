@@ -4010,7 +4010,64 @@ function convertLatex(latex: string): string {
     if (anon[1] !== 'z') throw new LatexError('写像の行は z ↦ f(z) の形で書いてください')
     return `@conformal(${new Converter(tokenize(anon[2])).run()})`
   }
+  // Desmos の範囲の波括弧 y=x^2\{0<x\le1\} は、y=x^2, 0<x<=1（文書 15 の D26。後ろから 1 つずつ外す）
+  const ranged = peelRangeBraces(latex)
+  if (ranged) return `${convertLatex(ranged.body)}, ${new Converter(tokenize(ranged.cond)).run()}`
   return new Converter(tokenize(latex)).run()
+}
+
+/** 範囲の波括弧の中身にあれば、条件とみなす関係の記号 */
+const RANGE_RELATIONS = new Set(['<', '>', '=', '\\le', '\\leq', '\\leqslant', '\\ge', '\\geq', '\\geqslant', '\\lt', '\\gt', '≤', '≥'])
+/** 範囲の波括弧の中身にあれば、条件でない（集合の書き方・場合分け）記号 */
+const RANGE_STOPS = new Set(['\\mid', ':', '|', '\\vert', '\\colon', '\\middle', '∣', '\\{', '\\lbrace'])
+/** 範囲の波括弧の前にあれば、波括弧は式の一部（集合・ベクトルの値・引数）とみなす記号 */
+const RANGE_BEFORE = new Set([
+  '=', '<', '>', '\\le', '\\leq', '\\ge', '\\geq', '\\lt', '\\gt', '\\ne', '\\neq', '\\in', '\\notin', '\\subset', '\\subseteq',
+  '\\cup', '\\cap', '\\setminus', '\\times', '\\cdot', '+', '-', ',', '(', '[', '{', '^', '_', '\\left', '\\middle',
+])
+
+/**
+ * 式の最後の `\{…\}`・`\left\{…\right\}`（`\lbrace`・`\rbrace` も）で、中身が条件（`<`・`\le`・`>`・`\ge`・`=` を含み、
+ * `\mid`・`:`・縦線を含まない）だけのものを外す（Desmos の範囲の書き方。文書 15 の D26）。
+ * 前が空・関係の記号・演算の記号なら外さない（`v=\{1,2,3\}`・`S=\{x>0\}` は今のまま）
+ */
+function peelRangeBraces(latex: string): { body: string; cond: string } | null {
+  // 字句と、元の文字列の中の位置
+  const toks: { t: string; at: number }[] = []
+  for (let i = 0; i < latex.length; ) {
+    const c = latex[i]
+    if (/\s/.test(c)) {
+      i++
+      continue
+    }
+    let j = i + 1
+    if (c === '\\') {
+      if (j < latex.length && /[a-zA-Z]/.test(latex[j])) while (j < latex.length && /[a-zA-Z]/.test(latex[j])) j++
+      else j++
+    }
+    toks.push({ t: latex.slice(i, j), at: i })
+    i = j
+  }
+  while (toks.length > 0 && SPACES.has(toks[toks.length - 1].t)) toks.pop()
+  const n = toks.length
+  const isClose = (t: string) => t === '\\}' || t === '\\rbrace'
+  const isOpen = (t: string) => t === '\\{' || t === '\\lbrace'
+  if (n < 3 || !isClose(toks[n - 1].t)) return null
+  const lr = toks[n - 2]?.t === '\\right'
+  // 対応する開きの波括弧（中の波括弧は条件でないので、入れ子は考えない）
+  let k = n - (lr ? 3 : 2)
+  while (k >= 0 && !isOpen(toks[k].t) && !isClose(toks[k].t)) k--
+  if (k < 0 || !isOpen(toks[k].t)) return null
+  if (lr !== (toks[k - 1]?.t === '\\left')) return null
+  const start = lr ? k - 1 : k
+  const inner = toks.slice(k + 1, n - (lr ? 2 : 1))
+  if (start <= 0 || inner.length === 0) return null
+  if (!inner.some((x) => RANGE_RELATIONS.has(x.t)) || inner.some((x) => RANGE_STOPS.has(x.t))) return null
+  let b = start - 1
+  while (b >= 0 && SPACES.has(toks[b].t)) b--
+  if (b < 0 || RANGE_BEFORE.has(toks[b].t)) return null
+  const innerEnd = toks[n - (lr ? 2 : 1)].at
+  return { body: latex.slice(0, toks[start].at), cond: latex.slice(toks[k].at + toks[k].t.length, innerEnd) }
 }
 
 /** 裸の床・天井の括弧（\left / \right の付いていないもの）の開き → 閉じ */

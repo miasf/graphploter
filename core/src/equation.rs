@@ -1582,22 +1582,30 @@ fn with_scene(mut plot: Plot, clauses: &[Vec<crate::logic::Lit>], params: &Param
         return plot;
     }
     let compile = |e: &Expr| shown_program(e, params, space);
-    if let Ok(s) = crate::boundary::SetScene::from_lits(clauses, 2, &compile) {
+    if let Ok(mut s) = crate::boundary::SetScene::from_lits(clauses, 2, &compile) {
+        // 原子の式も、`g` と同じ表示中の 3 つの座標の式にしておく（注目する点で記号微分する。文書 15 の PI5）
+        for a in &mut s.atoms {
+            a.expr = a.expr.as_ref().map(|e| shown_expr(e, space));
+        }
         *scene = Some(Box::new(s));
     }
     plot
+}
+
+/// 式を、座標系の名前・回転を入れて、表示中の 3 つの座標の式にする（[`shown_program`] の式の側）
+fn shown_expr(e: &Expr, space: &Space) -> Expr {
+    let e = rename_coords(e, space);
+    match space.rotation_matrix() {
+        Some(m) => rotate_coords(&e, &m, space),
+        None => e,
+    }
 }
 
 /// 式を、座標系の名前・回転・隠れた座標の値を入れて、表示中の 3 つの座標の式にする（`cuts` と同じ）
 fn shown_program(e: &Expr, params: &Params, space: &Space) -> Result<Program, String> {
     let shown = space.shown();
     let refs: [&str; 3] = [&shown[0], &shown[1], &shown[2]];
-    let e = rename_coords(e, space);
-    let e = match space.rotation_matrix() {
-        Some(m) => rotate_coords(&e, &m, space),
-        None => e,
-    };
-    Program::compile_with(&e, &refs, &space.with_hidden(params))
+    Program::compile_with(&shown_expr(e, space), &refs, &space.with_hidden(params))
 }
 
 /// 式が縦の座標（表示中の 3 つ目）を使うか。コンパイルできなければ使うとみなす
@@ -2048,9 +2056,11 @@ fn compile_shifted(
         // ずらす前の式を作っても、最後に作った陽関数（注目する点に使う）は、ずらした式のままにする
         let last = take_last_explicit();
         let shape = take_last_shape();
+        let system = take_last_system();
         let p = compile_prepared(chains, params, &at0).ok();
         LAST_EXPLICIT.with(|l| *l.borrow_mut() = last);
         LAST_SHAPE.with(|l| *l.borrow_mut() = shape);
+        LAST_SYSTEM.with(|l| *l.borrow_mut() = system);
         p
     } else {
         None
@@ -3756,6 +3766,15 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
         Program::compile_with(&Expr::Bin(BinOp::Sub, Box::new(a), Box::new(b)), &shown_refs, &consts)
     };
     let diff = |a: &Expr, b: &Expr| diff_with(a, b, &rot);
+    // 左辺 − 右辺の式（`diff` と同じ。注目する点で記号微分するため。[`take_last_system`]）
+    let diff_expr = |a: &Expr, b: &Expr| -> Expr {
+        let (a, b) = match &rot {
+            Some(m) => (rotate_coords(a, m, space), rotate_coords(b, m, space)),
+            None => (a.clone(), b.clone()),
+        };
+        Expr::Bin(BinOp::Sub, Box::new(a), Box::new(b))
+    };
+    let mut last = SystemExpr { eqs: Vec::new(), cuts: Vec::new(), shown: shown.clone() };
     let (mut eqs, mut cuts, mut strict) = (Vec::new(), Vec::new(), Vec::new());
     let mut faces = Vec::new();
     let mut eq_rows = Vec::new();
@@ -3791,14 +3810,17 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
             Rel::Eq => {
                 eqs.push(diff(l, r)?);
                 eq_rows.push((l.clone(), r.clone()));
+                last.eqs.push(diff_expr(l, r));
             }
             Rel::Le | Rel::Lt => {
                 cuts.push(diff(l, r)?);
                 faces.push(solve_face(l, r));
+                last.cuts.push(diff_expr(l, r));
             }
             Rel::Ge | Rel::Gt => {
                 cuts.push(diff(r, l)?);
                 faces.push(solve_face(r, l));
+                last.cuts.push(diff_expr(r, l));
             }
         }
         if *rel != Rel::Eq {
@@ -3863,6 +3885,7 @@ fn system_of(rels: Vec<(Expr, Rel, Expr)>, params: &Params, space: &Space) -> Re
     } else {
         None
     };
+    LAST_SYSTEM.with(|s| *s.borrow_mut() = Some(last));
     Ok(Plot::System { base, eqs, cuts, strict, faces, exact: [exact3, exact2], gpu, local, scene: None })
 }
 
@@ -4682,6 +4705,24 @@ thread_local! {
     static LAST_EXPLICIT: std::cell::RefCell<Option<(usize, Expr, [String; 3])>> = const { std::cell::RefCell::new(None) };
     /// 最後に作った陰関数・媒介変数表示の曲線の式（2D の注目する点。文書 15 の PI3。[`take_last_shape`]）
     static LAST_SHAPE: std::cell::RefCell<Option<ShapeExpr>> = const { std::cell::RefCell::new(None) };
+    /// 最後に作った連立方程式・不等式の行の式（2D の注目する点。文書 15 の PI5。[`take_last_system`]）
+    static LAST_SYSTEM: std::cell::RefCell<Option<SystemExpr>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 連立方程式・不等式の行（[`Plot::System`]）の式。変数は表示中の 3 つの座標の名前で、回転は代入済み（`eqs`・`cuts` の `Program` と同じ式・同じ並び）。
+/// 範囲つきの曲線の端点・不等式の領域の境界の点を、記号微分して求めるため（文書 15 の PI5）
+#[derive(Debug, Clone)]
+pub struct SystemExpr {
+    /// 等式 F_i = 0 の F_i
+    pub eqs: Vec<Expr>,
+    /// 不等式 G_j ≤ 0（`<`・`>` なら < 0）の G_j
+    pub cuts: Vec<Expr>,
+    pub shown: [String; 3],
+}
+
+/// 最後に作った連立方程式・不等式の行の式を取り出す（[`take_last_shape`] と同じ使い方）
+pub fn take_last_system() -> Option<SystemExpr> {
+    LAST_SYSTEM.with(|l| l.borrow_mut().take())
 }
 
 /// 最後に作った陽関数の式を取り出す（`lib.rs` の [`crate::plot`] が、計算の前に空にしてから使う）

@@ -19,9 +19,13 @@ use crate::eval::{as_real, Params, Program};
 use crate::parser::Expr;
 use num_complex::Complex64 as C;
 
+mod range;
+pub use range::{boundary_curve, domain_ends, Judge, Probe};
+
 // 種類の番号（画面の poiText.ts と同じ。文書 15 の 2.6）
 pub const MAX: u8 = 0;
 pub const MIN: u8 = 1;
+pub const ZERO: u8 = 3;
 pub const YINT: u8 = 4;
 pub const XINT: u8 = 6;
 pub const XMAX: u8 = 7;
@@ -32,6 +36,7 @@ pub const RMAX: u8 = 11;
 pub const RMIN: u8 = 12;
 pub const CROSS: u8 = 13;
 pub const END: u8 = 14;
+pub const CORNER: u8 = 15;
 pub const SELF: u8 = 16;
 pub const ISOLATED: u8 = 17;
 
@@ -45,15 +50,18 @@ pub const STRIDE: usize = 6;
 pub struct Poi {
     pub p: [f64; 3],
     pub kinds: Vec<u8>,
-    /// ●（集合に入る）か ○ か。PI3・PI4 の点は全部 ●
+    /// ●（集合に入る）か ○ か。範囲の判定（PI5 の [`Judge`]）の前は、求めた側が分かる所属（媒介変数の曲線の、定義されない点の極限は ○）。
+    /// 判定の後は、BD1 の所属とその「かつ」
     pub filled: bool,
     /// 交点（種類 13）の相手の行の id（同じ点で相手がいくつもあれば全部。PI4）
     pub partners: Vec<i32>,
+    /// 定義域の縁・跳びの端点（D25。[`domain_ends`]）。● なら、軸の上の端に零点・切片を足す（`y = \sqrt x` の原点）
+    pub edge: bool,
 }
 
 impl Poi {
     fn new(x: f64, y: f64, kind: u8) -> Poi {
-        Poi { p: [x, y, 0.0], kinds: vec![kind], filled: true, partners: Vec::new() }
+        Poi { p: [x, y, 0.0], kinds: vec![kind], filled: true, partners: Vec::new(), edge: false }
     }
 }
 
@@ -111,7 +119,7 @@ pub fn widen(raw: &[f64]) -> Vec<f64> {
 
 /// 前からの形の点を [`Poi`] にする（まとめるのは [`finish`]）
 pub fn from_raw(raw: &[f64]) -> Vec<Poi> {
-    raw.chunks_exact(4).map(|c| Poi { p: [c[0], c[1], c[2]], kinds: vec![c[3] as u8], filled: true, partners: Vec::new() }).collect()
+    raw.chunks_exact(4).map(|c| Poi { p: [c[0], c[1], c[2]], kinds: vec![c[3] as u8], filled: true, partners: Vec::new(), edge: false }).collect()
 }
 
 /// 同じ場所（`tol` 以内）の点をまとめ、V（あれば）の中だけにし、上限で切る
@@ -133,6 +141,8 @@ pub fn finish(points: Vec<Poi>, view: Option<[f64; 4]>, tol: f64) -> Found {
                         m.partners.push(id);
                     }
                 }
+                m.filled &= q.filled;
+                m.edge |= q.edge;
             }
             None => merged.push(q),
         }
@@ -827,7 +837,7 @@ pub fn cross_points(a: &Curve, b: &Curve, id: i32, rbox: [f64; 4], view: Option<
         uniq.truncate(LIMIT);
     }
     uniq.sort_by(|a, b| a[0].total_cmp(&b[0]).then(a[1].total_cmp(&b[1])));
-    let points = uniq.into_iter().map(|p| Poi { p: [p[0], p[1], 0.0], kinds: vec![CROSS], filled: true, partners: vec![id] }).collect();
+    let points = uniq.into_iter().map(|p| Poi { p: [p[0], p[1], 0.0], kinds: vec![CROSS], filled: true, partners: vec![id], edge: false }).collect();
     Cross { points, cut, overlap }
 }
 

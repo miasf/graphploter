@@ -461,28 +461,82 @@ fn crossing_lists_every_partner() {
 const V_UNIT: [f64; 4] = [-1.0, 2.0, -1.0, 2.0];
 
 rows! {
-    #[ignore = "PI5"] range_open_closed => row("y=x^2, 0<x<=1", V_UNIT, vec![open(0.0, 0.0, &[END]), p(1.0, 1.0, &[END])]).exactly().none_of(&[MIN, ZERO, YINT]);
-    #[ignore = "PI5"] range_closed_both => row("y=x^2, -1<=x<=1", V_UNIT, vec![p(-1.0, 1.0, &[END]), p(1.0, 1.0, &[END]), p(0.0, 0.0, &[MIN, ZERO, YINT])]).exactly();
-    #[ignore = "PI5"] corners_closed => row("y<=x, y>=x^2", V_UNIT, vec![p(0.0, 0.0, &[CORNER]), p(1.0, 1.0, &[CORNER])]).kind_count(CORNER, 2);
-    #[ignore = "PI5"] corners_open => row("y<x, y>x^2", V_UNIT, vec![open(0.0, 0.0, &[CORNER]), open(1.0, 1.0, &[CORNER])]).kind_count(CORNER, 2);
-    #[ignore = "PI5"] corners_half_open => row("y<=x, y>x^2", V_UNIT, vec![open(0.0, 0.0, &[CORNER]), open(1.0, 1.0, &[CORNER])]).kind_count(CORNER, 2);
-    #[ignore = "PI5"] open_region_boundary_point => row("y<x^2", V_UNIT, vec![open(0.0, 0.0, &[MIN, ZERO, YINT])]).exactly();
-    #[ignore = "PI5"] disk_and_axis => row("x^2+y^2<=4", V3, vec![cross(2.0, 0.0, 0, &[CROSS]), cross(-2.0, 0.0, 0, &[CROSS])]).with(&["y=0"]).kind_count(CROSS, 2);
-    #[ignore = "PI5"] upper_half_circle_closed => row("x^2+y^2=4, y>=0", V3, vec![
+    range_open_closed => row("y=x^2, 0<x<=1", V_UNIT, vec![open(0.0, 0.0, &[END]), p(1.0, 1.0, &[END])]).exactly().none_of(&[MIN, ZERO, YINT]);
+    range_closed_both => row("y=x^2, -1<=x<=1", V_UNIT, vec![p(-1.0, 1.0, &[END]), p(1.0, 1.0, &[END]), p(0.0, 0.0, &[MIN, ZERO, YINT])]).exactly();
+    corners_closed => row("y<=x, y>=x^2", V_UNIT, vec![p(0.0, 0.0, &[CORNER]), p(1.0, 1.0, &[CORNER])]).kind_count(CORNER, 2);
+    corners_open => row("y<x, y>x^2", V_UNIT, vec![open(0.0, 0.0, &[CORNER]), open(1.0, 1.0, &[CORNER])]).kind_count(CORNER, 2);
+    corners_half_open => row("y<=x, y>x^2", V_UNIT, vec![open(0.0, 0.0, &[CORNER]), open(1.0, 1.0, &[CORNER])]).kind_count(CORNER, 2);
+    open_region_boundary_point => row("y<x^2", V_UNIT, vec![open(0.0, 0.0, &[MIN, ZERO, YINT])]).exactly();
+    disk_and_axis => row("x^2+y^2<=4", V3, vec![cross(2.0, 0.0, 0, &[CROSS]), cross(-2.0, 0.0, 0, &[CROSS])]).with(&["y=0"]).kind_count(CROSS, 2);
+    upper_half_circle_closed => row("x^2+y^2=4, y>=0", V3, vec![
         p(2.0, 0.0, &[END, XINT]), p(-2.0, 0.0, &[END, XINT]), p(0.0, 2.0, &[YINT, YMAX]),
     ]).exactly();
     // y > 0 では (±2, 0) は ○ の端点だけで、x 切片は付かない
-    #[ignore = "PI5"] upper_half_circle_open => row("x^2+y^2=4, y>0", V3, vec![
+    upper_half_circle_open => row("x^2+y^2=4, y>0", V3, vec![
         open(2.0, 0.0, &[END]), open(-2.0, 0.0, &[END]), p(0.0, 2.0, &[YINT, YMAX]),
     ]).exactly().none_of(&[XINT]);
-    #[ignore = "PI5"] sqrt_end_is_filled => row("y=sqrt(x)", [-1.0, 3.0, -1.0, 3.0], vec![p(0.0, 0.0, &[END, ZERO, YINT])]).exactly();
-    #[ignore = "PI5"] removable_singularity_end_is_open => row("y=sqrt(x)/sqrt(x)", [-1.0, 3.0, -1.0, 3.0], vec![open(0.0, 1.0, &[END])]).exactly();
+    sqrt_end_is_filled => row("y=sqrt(x)", [-1.0, 3.0, -1.0, 3.0], vec![p(0.0, 0.0, &[END, ZERO, YINT])]).exactly();
+    removable_singularity_end_is_open => row("y=sqrt(x)/sqrt(x)", [-1.0, 3.0, -1.0, 3.0], vec![open(0.0, 1.0, &[END])]).exactly();
     // 跳び: x = 1 の左の極限 (1, 0) は ○、右の値 (1, 1) は ●（V に整数は 1 つだけ）
-    #[ignore = "PI5"] floor_jump => row("y=floor(x)", [0.5, 1.5, -1.0, 2.0], vec![open(1.0, 0.0, &[END]), p(1.0, 1.0, &[END])]).exactly();
+    floor_jump => row("y=floor(x)", [0.5, 1.5, -1.0, 2.0], vec![open(1.0, 0.0, &[END]), p(1.0, 1.0, &[END])]).exactly();
     // 値が発散する切れ目は端点にしない（今は端点が無いので通る。PI5 で端点を足すときに壊さない見張り）
     reciprocal_has_no_end => row("y=1/x", V3, vec![]).none_of(&[END]);
     // 範囲の外の交点（1 ± √2 のうち、範囲の外のもの）は出ない
-    #[ignore = "PI5"] crossing_outside_range_is_dropped => row("y=x^2, 0<x<=1", V_PARABOLA, vec![]).with(&["y=2x+1"]).none_of(&[CROSS]);
+    crossing_outside_range_is_dropped => row("y=x^2, 0<x<=1", V_PARABOLA, vec![]).with(&["y=2x+1"]).none_of(&[CROSS]);
+    // 相手の行が範囲つき・領域（PI5 で相手にした）: 相手の範囲の外・領域の境界でない所の交点は出ない
+    ranged_partner_drops_outside => row("y=2x+1", V_PARABOLA, vec![]).with(&["y=x^2, 0<x<=1"]).none_of(&[CROSS]);
+    region_partner_boundary => row("y=0", V3, vec![cross(2.0, 0.0, 0, &[CROSS]), cross(-2.0, 0.0, 0, &[CROSS])]).with(&["x^2+y^2<4"]).kind_count(CROSS, 2);
+    // 範囲の境目に接するだけ（y = x² と y ≥ 0）: 原点は範囲の中の点で、端点ではない
+    range_touching_is_not_an_end => row("y=x^2, y>=0", V_UNIT, vec![p(0.0, 0.0, &[MIN, ZERO, YINT])]).exactly().none_of(&[END]);
+    // 媒介変数の曲線を切り取る: 端点は範囲の境目と t の範囲の端
+    ranged_parametric => row("(t, t^2), x>=0", [-3.0, 3.0, -1.0, 5.0], vec![p(0.0, 0.0, &[END]), p(2.0, 4.0, &[END])]).exactly().t(-2.0, 2.0);
+}
+
+/// BD2 の白丸・黒丸（文書 11）と、注目する点の塗りが同じ（同じ BD1 の所属の中心で決める。文書 15 の PI5 の完了の条件）。
+/// 白丸の所の点は ○、黒丸の所の点は ●。正解の角は、○ なら BD2 の白丸、● なら黒丸の所にある（`y<=x, y>x^2` の角は白丸・`x^2+y^2≠0` で抜いた角も白丸・
+/// 開いた円板と閉じた円板の和の交わりは黒丸）
+#[test]
+fn region_fill_matches_bd2_marks() {
+    // 抜いた角の行は V3（V_UNIT（R = [−1.75, 2.75]）では BD2 の白丸が出ない。docs/debug-log.md の PI5）
+    let rows: [(&str, [f64; 4], Vec<P>); 3] = [
+        ("y<=x, y>x^2", V_UNIT, vec![open(0.0, 0.0, &[CORNER]), open(1.0, 1.0, &[CORNER])]),
+        ("0<=x<=1,0<=y<=1,x^2+y^2≠0", V3, vec![open(0.0, 0.0, &[CORNER])]),
+        ("x^2+y^2<1∨(x-1)^2+y^2<=1", V_UNIT, vec![p(0.5, S3 / 2.0, &[CORNER]), p(0.5, -S3 / 2.0, &[CORNER])]),
+    ];
+    for (src, view, want) in rows {
+        let r = row(src, view, want.clone());
+        check(&r);
+        let found = poi(&r);
+        let [x0, x1, y0, y1] = r.view;
+        let (cx, cy, hx, hy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (x1 - x0) * 0.75, (y1 - y0) * 0.75);
+        let dom = [cx - hx, cx + hx, cy - hy, cy + hy, -3.0, 3.0];
+        definitions("");
+        let mut m = plot(src, &dom, 150, 80, "t", &r.t, "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+            .unwrap_or_else(|_| panic!("{src} が描けない"));
+        let (holes, marks) = (m.take_holes(), m.take_marks());
+        let near = |pts: &[f32], f: &Found| pts.chunks_exact(3).any(|q| (q[0] as f64 - f.x).abs() < 1e-3 && (q[1] as f64 - f.y).abs() < 1e-3);
+        for e in &want {
+            let at = |pts: &[f32]| pts.chunks_exact(3).any(|q| (q[0] as f64 - e.x).abs() < 1e-3 && (q[1] as f64 - e.y).abs() < 1e-3);
+            let (mark, name) = if e.filled { (&marks, "黒丸") } else { (&holes, "白丸") };
+            assert!(at(mark), "{src}: ({}, {}) に BD2 の{name}が無い: 白丸 {holes:?} 黒丸 {marks:?}", e.x, e.y);
+        }
+        for f in &found {
+            if near(&holes, f) {
+                assert!(!f.filled, "{src}: BD2 の白丸 ({}, {}) の点が ●", f.x, f.y);
+            }
+            if near(&marks, f) {
+                assert!(f.filled, "{src}: BD2 の黒丸 ({}, {}) の点が ○", f.x, f.y);
+            }
+        }
+        // 白丸・黒丸の所には、点がある（角・境界の線の点）
+        for q in holes.chunks_exact(3).chain(marks.chunks_exact(3)) {
+            let (x, y) = (q[0] as f64, q[1] as f64);
+            if x < x0 || x > x1 || y < y0 || y > y1 {
+                continue;
+            }
+            assert!(found.iter().any(|f| (x - f.x).abs() < 1e-3 && (y - f.y).abs() < 1e-3), "{src}: BD2 の印 ({x}, {y}) に点が無い:\n  {}", show(&found));
+        }
+    }
 }
 
 // ---------------------------------------------------------------- 5. PI6: 断面
@@ -568,3 +622,4 @@ fn uses_vertical_in_2d() {
         assert_eq!(last_uses_vertical(), want, "{src}");
     }
 }
+

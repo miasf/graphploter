@@ -104,13 +104,14 @@ export function readPoiInfo(info: ArrayLike<number>): { cut: boolean; partners: 
 /**
  * 交点の相手にする行の種類か（D12。式の欄の下の説明の先頭の種類で見る）。点の行・連立の点・2D の塗り分け・ベクトル場・画像の層・
  * 写像の行・パラメータなどは相手にしない（計算エンジンも曲線の行だけを相手にするが、重い行を読ませないために画面でも先に外す）。
- * 不等式の領域・範囲つきの行の境界は PI5
+ * 範囲つきの行（「（不等式で切り取り）」）は範囲の中の交点、2D の不等式の領域は境界の線との交点の相手にする（PI5。縦の座標を使う領域の投影は外す）
  */
 export function partnerKind(info: string | undefined): boolean {
   const kind = (info ?? '').split(' · ')[0].trim()
   if (kind === '') return false
-  if (/^(パラメータ|ベクトル|常微分|数列|極限|等角写像|連立方程式|範囲で重ねた|3 変数|不等式の領域|複素数)/.test(kind)) return false
-  if (/(の値で塗り分け|の値の|塗らない|体積のある|面積のある|恒等式|不等式で切り取り)/.test(kind)) return false
+  if (/^(パラメータ|ベクトル|常微分|数列|極限|等角写像|連立方程式|範囲で重ねた|3 変数|複素数)/.test(kind)) return false
+  if (/(の値で塗り分け|の値の|塗らない|体積のある|面積のある|恒等式)/.test(kind)) return false
+  if (kind.startsWith('不等式の領域')) return kind === '不等式の領域（2D）'
   return /^(陰関数|媒介変数表示の曲線|\S+ = f\()/.test(kind)
 }
 

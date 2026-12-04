@@ -1099,18 +1099,27 @@ fn poi_curve(
     }
 }
 
-/// 交点の相手の行を、`plot` と同じ道（同じパラメータ・定義・空間）で読み、曲線にする。座標系・媒介変数の範囲はその行のもの
-fn partner_curve(spec: &PartnerSpec, consts: &eval::Params, space: &equation::Space, d: &[f64; 6]) -> Option<poi::Curve> {
+/// 交点の相手の行の形（[`partner_pieces`]）: 曲線（領域の行は境界の原子ごと）と、範囲つきの行・領域の行の判定（PI5）
+struct Pieces {
+    curves: Vec<poi::Curve>,
+    judge: Option<poi::Judge>,
+}
+
+/// 交点の相手の行を、`plot` と同じ道（同じパラメータ・定義・空間）で読み、曲線にする。座標系・媒介変数の範囲はその行のもの。
+/// 範囲つきの行は範囲の無い曲線と判定、領域の行は境界の原子ごとの曲線と判定（PI5。相手の範囲の外・領域の境界でない所の交点は出さない）
+fn partner_pieces(spec: &PartnerSpec, consts: &eval::Params, space: &equation::Space, d: &[f64; 6]) -> Option<Pieces> {
     let mut sp = space.clone();
     let names: Vec<String> = spec.coord_names.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
     let coord = !spec.coord_map.trim().is_empty();
     sp.coord_names = if coord { <[String; 3]>::try_from(names).ok() } else { None };
     let _ = equation::take_last_explicit();
     let _ = equation::take_last_shape();
+    let _ = equation::take_last_system();
     expand::clear_param_ranges();
     let plot = equation::compile_with(&spec.src, consts, &sp).ok()?;
     let explicit = equation::take_last_explicit();
     let shape = equation::take_last_shape();
+    let system = equation::take_last_system();
     let map = if coord { Some(equation::coord_map_exprs(&spec.coord_map, consts, &sp)?) } else { None };
     let d = spec.domain.unwrap_or(*d);
     let range = |name: &str| {
@@ -1118,11 +1127,93 @@ fn partner_curve(spec: &PartnerSpec, consts: &eval::Params, space: &equation::Sp
             .or_else(|| spec.ranges.iter().find(|(n, _, _)| n == name).map(|(_, a, b)| (*a, *b)))
             .unwrap_or((0.0, std::f64::consts::TAU))
     };
-    poi_curve(&plot, explicit, shape, map, &d, &range)
+    let hidden = sp.with_hidden(consts);
+    let dom = mesh::Domain { lo: [d[0], d[2], d[4]], hi: [d[1], d[3], d[5]] };
+    let r4 = [d[0], d[1], d[2], d[3]];
+    if map.is_none() {
+        if let Some((atoms, judge)) = region_atoms(&plot, system.as_ref(), &hidden, &dom, &d) {
+            return Some(Pieces { curves: atoms.into_iter().map(|(c, _)| c).collect(), judge: Some(judge) });
+        }
+    }
+    let inner = match &plot {
+        equation::Plot::System { base: Some(b), .. } if map.is_none() => &**b,
+        p => p,
+    };
+    let curve = poi_curve(inner, explicit.clone(), shape.clone(), map, &d, &range)?;
+    let judge = match &plot {
+        equation::Plot::System { .. } => curve_judge(&plot, inner, explicit.as_ref(), shape.as_ref(), Some(&curve), &hidden, &dom, r4),
+        _ => None,
+    };
+    Some(Pieces { curves: vec![curve], judge })
 }
 
-/// 2D の注目する点（文書 15 の PI3・PI4）: 選んだ行の曲線の種類ごとに求め、同じ場所をまとめ、画面 V（あれば）の中の 100 個まで。
+/// 不等式の領域の行（`Plot::System` の等式なし）なら、境界の原子ごとの曲線（陽関数にできれば、その式も）と、領域の判定（PI5）。
+/// 所属の式は BD2 の線と同じもの（論理式・集合の書き方の行は `scene`、ふつうの不等式の行は `cuts`・`strict` の「かつ」）
+#[allow(clippy::type_complexity)]
+fn region_atoms(
+    plot: &equation::Plot, system: Option<&equation::SystemExpr>, hidden: &eval::Params, dom: &mesh::Domain, d: &[f64; 6],
+) -> Option<(Vec<(poi::Curve, Option<parser::Expr>)>, poi::Judge)> {
+    let equation::Plot::System { base: None, eqs, cuts, strict, scene, .. } = plot else { return None };
+    if !eqs.is_empty() {
+        return None;
+    }
+    let system = system?;
+    let mut set = match scene {
+        Some(s) => (**s).clone(),
+        None => boundary::SetScene::from_cuts(cuts, strict),
+    };
+    let exprs: Vec<Option<parser::Expr>> = match scene {
+        Some(s) => s.atoms.iter().map(|a| a.expr.clone()).collect(),
+        None if system.cuts.len() == cuts.len() => system.cuts.iter().cloned().map(Some).collect(),
+        None => return None,
+    };
+    set.dims = 2;
+    set.set_view(dom);
+    let atoms = exprs.iter().flatten().map(|g| poi::boundary_curve(g, &system.shown, d, hidden)).collect();
+    Some((atoms, poi::Judge::region(set)))
+}
+
+/// 曲線の行（範囲つきの行も）の判定（PI5）: 等式 1 本（陽関数は y − f(x)、陰関数は F）と範囲の不等式の [`boundary::SetScene::from_system`]。
+/// `inner` は範囲つきの行なら範囲の無い曲線の形（`plot` の `base`）、そうでなければ `plot`。判定できない行は None
+#[allow(clippy::too_many_arguments)]
+fn curve_judge(
+    plot: &equation::Plot, inner: &equation::Plot, explicit: Option<&(usize, parser::Expr, [String; 3])>, shape: Option<&equation::ShapeExpr>,
+    curve: Option<&poi::Curve>, hidden: &eval::Params, dom: &mesh::Domain, r4: [f64; 4],
+) -> Option<poi::Judge> {
+    use equation::{Plot as P, ShapeExpr};
+    use parser::Expr;
+    let compile = |e: &Expr, shown: &[String; 3]| eval::Program::compile_with(e, &[&shown[0], &shown[1], &shown[2]], hidden).ok();
+    let (mut scene, n_eqs) = match plot {
+        P::System { base: Some(_), eqs, cuts, strict, .. } if eqs.len() <= 1 => (boundary::SetScene::from_system(eqs, cuts, strict), eqs.len()),
+        P::System { .. } => return None,
+        P::Explicit { rotated: false, .. } => {
+            let (axis, e, shown) = explicit?;
+            if *axis == 2 {
+                return None;
+            }
+            let g = compile(&Expr::Bin(parser::BinOp::Sub, Box::new(Expr::Var(shown[*axis].clone())), Box::new(e.clone())), shown)?;
+            (boundary::SetScene::from_system(&[g], &[], &[]), 1)
+        }
+        P::Implicit { .. } => match shape? {
+            ShapeExpr::Implicit(f, shown) => (boundary::SetScene::from_system(&[compile(f, shown)?], &[], &[]), 1),
+            _ => return None,
+        },
+        P::Curve { .. } => (boundary::SetScene::from_cuts(&[], &[]), 0),
+        _ => return None,
+    };
+    scene.dims = 2;
+    scene.set_view(dom);
+    let probe = curve.map_or(poi::Probe::None, |c| poi::Probe::of(c, hidden, r4));
+    let axis = match inner {
+        P::Explicit { rotated: false, .. } => explicit.map(|(a, _, _)| *a),
+        _ => None,
+    };
+    Some(poi::Judge::curve(scene, n_eqs, probe, axis))
+}
+
+/// 2D の注目する点（文書 15 の PI3・PI4・PI5）: 選んだ行の曲線の種類ごとに求め、同じ場所をまとめ、画面 V（あれば）の中の 100 個まで。
 /// `partners`（[`parse_partners`] の形。空でなければ）の行との交点も、相手ごとに V の中の 100 個まで足す。
+/// 範囲つきの行は範囲の無い曲線の点に端点の候補を足し、領域の行は境界の線の点と角を求めて、BD1 の所属で出すかと ● ・○ を決める（PI5）。
 /// 戻り値は（[`last_poi`] の形, [`last_poi_info`] の形）
 #[allow(clippy::too_many_arguments)]
 fn flat_points_of_interest(
@@ -1133,14 +1224,30 @@ fn flat_points_of_interest(
     let opts = critical::PoiOpts { limit: 2000, proxy };
     let r4 = [d[0], d[1], d[2], d[3]];
     let size = view.map_or((d[1] - d[0]).max(d[3] - d[2]), |v| (v[1] - v[0]).max(v[3] - v[2]));
+    let rsize = (d[1] - d[0]).max(d[3] - d[2]);
     let explicit = equation::take_last_explicit();
     let shape = equation::take_last_shape();
+    let system = equation::take_last_system();
     let coord = !coord_src.trim().is_empty();
     let map = if coord { equation::coord_map_exprs(coord_src, consts, space) } else { None };
     if coord && map.is_none() {
         return (Vec::new(), vec![0.0, 0.0]);
     }
-    let pts = if let Some(map) = &map {
+    let hidden = space.with_hidden(consts);
+    let dom = mesh::Domain { lo: [d[0], d[2], d[4]], hi: [d[1], d[3], d[5]] };
+    // 不等式の領域の行（PI5）
+    if map.is_none() {
+        if let Some((atoms, judge)) = region_atoms(plot, system.as_ref(), &hidden, &dom, d) {
+            let shown = system.as_ref().map_or_else(|| space.shown(), |s| s.shown.clone());
+            return region_points_of_interest(&atoms, &judge, &shown, d, view, consts, space, opts, partners, size);
+        }
+    }
+    // 範囲つきの行（PI5）: 範囲の無い曲線の形で点を求め、後で範囲の判定をかける
+    let inner = match plot {
+        P::System { base: Some(b), .. } if map.is_none() => &**b,
+        p => p,
+    };
+    let mut pts = if let Some(map) = &map {
         // 座標系の行（D30）: 座標の値の空間の陽関数 shown[axis] = e(shown[k]) を、座標系の式で写した曲線
         match (plot, &explicit) {
             (P::Explicit { rotated: false, .. }, Some((axis, e, shown))) => match coord_param_axis(*axis, e, shown) {
@@ -1150,7 +1257,7 @@ fn flat_points_of_interest(
             _ => Vec::new(),
         }
     } else {
-        match plot {
+        match inner {
             P::Explicit { rotated: false, .. } => match &explicit {
                 Some((axis, e, shown)) => poi::from_raw(&critical::points_of_interest_with(*axis, e, shown, d, consts, true, opts)),
                 None => Vec::new(),
@@ -1169,6 +1276,48 @@ fn flat_points_of_interest(
             _ => Vec::new(),
         }
     };
+    let curve = poi_curve(inner, explicit.clone(), shape.clone(), map.clone(), d, range);
+    // 範囲と ● ・○（PI5。座標系の行はまだ）: 端点の候補を足し、BD1 の所属で出すかと塗りを決める
+    let judge = if map.is_none() { curve_judge(plot, inner, explicit.as_ref(), shape.as_ref(), curve.as_ref(), &hidden, &dom, r4) } else { None };
+    if let Some(judge) = &judge {
+        // (a) 範囲の不等式の原子の符号の変わり目（曲線と、原子の 0 の線の交点）
+        if let (P::System { .. }, Some(sys), Some(c)) = (plot, &system, &curve) {
+            for g in &sys.cuts {
+                let (b, _) = poi::boundary_curve(g, &sys.shown, d, &hidden);
+                let cross = poi::cross_points(c, &b, -1, r4, None, &hidden);
+                pts.extend(cross.points.into_iter().map(|mut q| {
+                    q.kinds = vec![poi::END];
+                    q.partners.clear();
+                    q
+                }));
+            }
+        }
+        // (b) 定義域の縁・跳び（D25）
+        if let Some(pc) = curve.as_ref().and_then(|c| c.param.as_ref()) {
+            pts.extend(poi::domain_ends(pc, &hidden, r4));
+        }
+        // 陽関数の抜けた点（白丸と同じ `holes`。0/0 の約せる点など、標本の間に落ちる 1 点）と、1 点だけ定義された値（黒丸）
+        if let P::Explicit { axis, prog, names, expr, rotated: false } = inner {
+            if *axis < 2 {
+                let at = |v: f64, x: f64| if *axis == 1 { [x, v, 0.0] } else { [v, x, 0.0] };
+                let (cx, cy) = ((d[0] + d[1]) / 2.0, (d[2] + d[3]) / 2.0);
+                let far = |p: &[f64; 3]| (p[0] - cx).abs().max((p[1] - cy).abs()) > 10.0 * rsize;
+                for b in explicit_curve_breaks(expr, prog, names, *axis, &hidden, dom) {
+                    for v in b.sides.into_iter().flatten() {
+                        let p = at(v, b.x);
+                        if !far(&p) {
+                            pts.push(poi::Poi { p, kinds: vec![poi::END], filled: false, partners: Vec::new(), edge: true });
+                        }
+                    }
+                    if let Some(v) = b.value {
+                        pts.push(poi::Poi { p: at(v, b.x), kinds: vec![poi::ISOLATED], filled: true, partners: Vec::new(), edge: false });
+                    }
+                }
+            }
+        }
+        // 同じ場所の候補をまとめてから（R の大きさの 10⁻⁷）、種類ごとに判定する
+        pts = judge.keep(poi::finish(pts, None, 1e-7 * rsize).points, rsize);
+    }
     let mut found = poi::finish(pts, view, 1e-7 * size);
     let mut info = vec![if found.cut { 1.0 } else { 0.0 }, 0.0];
     if partners.trim().is_empty() {
@@ -1183,14 +1332,106 @@ fn flat_points_of_interest(
         _ if coord => return (found.flatten(), info),
         _ => r4,
     };
-    let Some(curve) = poi_curve(plot, explicit, shape, map, d, range) else { return (found.flatten(), info) };
+    let Some(curve) = curve else { return (found.flatten(), info) };
     let mut m = 0;
     for spec in parse_partners(partners) {
-        let Some(other) = partner_curve(&spec, consts, space, d) else { continue };
-        let cross = poi::cross_points(&curve, &other, spec.id, rbox, view, consts);
-        info.extend_from_slice(&[spec.id as f64, if cross.cut { 1.0 } else { 0.0 }, cross.overlap as f64]);
+        let Some(other) = partner_pieces(&spec, consts, space, d) else { continue };
+        let (mut cut, mut overlap) = (false, 0u8);
+        let mut points = Vec::new();
+        for oc in &other.curves {
+            let cross = poi::cross_points(&curve, oc, spec.id, rbox, view, consts);
+            cut |= cross.cut;
+            overlap = overlap.max(cross.overlap);
+            points.extend(cross.points.into_iter().filter_map(|mut q| {
+                // 選んだ行の範囲・相手の行の範囲（領域なら境界）の外の交点は出さない。塗りは選んだ行に入るか（PI5）
+                if let Some(j) = &other.judge {
+                    j.admit(q.p)?;
+                }
+                if let Some(j) = &judge {
+                    q.filled = j.admit(q.p)?;
+                }
+                Some(q)
+            }));
+        }
+        if other.curves.len() > 1 {
+            overlap = overlap.min(1); // 領域の境界の一部の原子との重なりは、境界全体との重なりではない
+        }
+        info.extend_from_slice(&[spec.id as f64, if cut { 1.0 } else { 0.0 }, overlap as f64]);
         m += 1;
-        found.add_crossings(cross.points, 1e-7 * size);
+        found.add_crossings(points, 1e-7 * size);
+    }
+    info[1] = m as f64;
+    (found.flatten(), info)
+}
+
+/// 不等式の領域の行の注目する点（PI5）: 境界の原子ごとの線の点（陽関数にできる線は陽関数の点と定義域の縁、ほかは陰関数の点。D27）、
+/// 同じ行の 2 つの原子の線の交点（角。D28）を、境界点（`place` が `Boundary`）だけ残し、集合に入れば ●。
+/// 別の行との交点は、境界の原子ごとの線との交点のうち境界点のもの
+#[allow(clippy::too_many_arguments)]
+fn region_points_of_interest(
+    atoms: &[(poi::Curve, Option<parser::Expr>)], judge: &poi::Judge, shown: &[String; 3], d: &[f64; 6], view: Option<[f64; 4]>, consts: &eval::Params,
+    space: &equation::Space, opts: critical::PoiOpts, partners: &str, size: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let hidden = &space.with_hidden(consts);
+    let r4 = [d[0], d[1], d[2], d[3]];
+    let rsize = (d[1] - d[0]).max(d[3] - d[2]);
+    let mut pts = Vec::new();
+    for (c, f) in atoms {
+        match f {
+            Some(f) => {
+                pts.extend(poi::from_raw(&critical::points_of_interest_with(1, f, shown, d, hidden, true, opts)));
+                if let Some(pc) = &c.param {
+                    pts.extend(poi::domain_ends(pc, hidden, r4));
+                }
+            }
+            None => {
+                if let Some((g, _)) = &c.implicit {
+                    pts.extend(poi::implicit_points(g, shown, r4, hidden));
+                }
+            }
+        }
+    }
+    for i in 0..atoms.len() {
+        for j in i + 1..atoms.len() {
+            let cross = poi::cross_points(&atoms[i].0, &atoms[j].0, -1, r4, None, hidden);
+            pts.extend(cross.points.into_iter().map(|mut q| {
+                q.kinds = vec![poi::CORNER];
+                q.partners.clear();
+                q
+            }));
+        }
+    }
+    let pts = judge.keep(poi::finish(pts, None, 1e-7 * rsize).points, rsize);
+    let mut found = poi::finish(pts, view, 1e-7 * size);
+    let mut info = vec![if found.cut { 1.0 } else { 0.0 }, 0.0];
+    if partners.trim().is_empty() {
+        return (found.flatten(), info);
+    }
+    let mut m = 0;
+    for spec in parse_partners(partners) {
+        let Some(other) = partner_pieces(&spec, consts, space, d) else { continue };
+        let (mut cut, mut overlap) = (false, 0u8);
+        let mut points = Vec::new();
+        for (c, _) in atoms {
+            for oc in &other.curves {
+                let cross = poi::cross_points(c, oc, spec.id, r4, view, hidden);
+                cut |= cross.cut;
+                overlap = overlap.max(cross.overlap);
+                points.extend(cross.points.into_iter().filter_map(|mut q| {
+                    if let Some(j) = &other.judge {
+                        j.admit(q.p)?;
+                    }
+                    q.filled = judge.admit(q.p)?;
+                    Some(q)
+                }));
+            }
+        }
+        if atoms.len() > 1 || other.curves.len() > 1 {
+            overlap = overlap.min(1);
+        }
+        info.extend_from_slice(&[spec.id as f64, if cut { 1.0 } else { 0.0 }, overlap as f64]);
+        m += 1;
+        found.add_crossings(points, 1e-7 * size);
     }
     info[1] = m as f64;
     (found.flatten(), info)
@@ -1375,6 +1616,7 @@ pub fn plot(
     LAST_POI.with(|p| p.borrow_mut().clear());
     LAST_POI_INFO.with(|p| p.borrow_mut().clear());
     let _ = equation::take_last_shape();
+    let _ = equation::take_last_system();
     LAST_SEQUENCE_TABLE.with(|p| p.borrow_mut().clear());
     let _ = equation::take_last_explicit();
     let _ = value::take();

@@ -630,10 +630,15 @@ pub fn points_of_interest_with(axis: usize, e: &Expr, shown: &[String; 3], domai
     let vars: Vec<String> = used.iter().map(|&k| shown[k].clone()).collect();
     let boxes: Vec<(f64, f64)> = used.iter().map(|&k| range(k)).collect();
     let fopts = FindOpts { limit: opts.limit.max(MAX_POINTS), proxy: opts.proxy, drop_flat: true };
+    // 値が 0 の停留点（符号が変わらない零点。y = x² の原点。下の符号の変わり目では、格子の点がちょうど 0 に当たらないと見つからない。文書 15 の PI5）
+    let mut touching: Vec<f64> = Vec::new();
     if let Ok(found) = find_with(e, &vars, &boxes, params, fopts) {
         for c in found.points.iter().take(opts.limit) {
             if !in_view(c.value) {
                 continue;
+            }
+            if used.len() == 1 && c.value.abs() <= 1e-9 * (vhi - vlo).abs() {
+                touching.push(c.point[0]);
             }
             let kind = match c.class {
                 Class::Max => POI_MAX,
@@ -720,6 +725,15 @@ pub fn points_of_interest_with(axis: usize, e: &Expr, shown: &[String; 3], domai
         }
         if ys[m] == 0.0 && ys[m - 1] != 0.0 {
             push(&[(k, xs[m])], 0.0, POI_ZERO, &mut out);
+        }
+        // 値が 0 の停留点（符号の変わり目の段で見つけた零点と同じ所は足さない）
+        let near = 1e-7 * (hi - lo);
+        for x in touching {
+            let found = out.chunks_exact(4).any(|c| c[3] == POI_ZERO && (c[k] - x).abs() <= near);
+            if zeros < opts.limit && !found {
+                push(&[(k, x)], 0.0, POI_ZERO, &mut out);
+                zeros += 1;
+            }
         }
         // 縦の軸との交点（変数 = 0 での値）
         if lo <= 0.0 && 0.0 <= hi {

@@ -145,7 +145,7 @@ pub fn shortest(a: f64, b: f64) -> f64 {
 }
 
 /// 挟んだ区間 [lo, hi] の中の、簡単な数（[`snap_jumps`] の説明）。`size` は表示範囲の対角線
-fn snap_between(lo: f64, hi: f64, size: f64) -> f64 {
+pub fn snap_between(lo: f64, hi: f64, size: f64) -> f64 {
     let w = 1e-12 * size;
     let (l, h) = (lo.min(hi) - w, lo.max(hi) + w);
     let mid = 0.5 * (l + h);
