@@ -494,6 +494,8 @@ export interface PlotItem extends PlotStyle {
   limit?: LimitResult
   /** 定数の式の値（計算エンジンが f64 で返したもの。文書 2 の V1。保存しない） */
   value?: ShownValue
+  /** 点での方向微分を定義の極限でも確かめた結果（文書 2 の W1。値の下に説明を出す。保存しない） */
+  directional?: DirectionalReport
   /** スライダーの値の条件の行（ab > 1 のような、パラメータだけの不等式）なら true。図形は描かない。保存しない */
   condition?: boolean
   /** 座標系の番号（CoordSystem.id。無ければ直交座標） */
@@ -1129,6 +1131,8 @@ export type PlotResponse =
       limit?: LimitResult
       /** 定数の式の値（座標・媒介変数を使う式では無い） */
       value?: ShownValue
+      /** 点での方向微分の確かめ（点での方向微分を使う式だけ。文書 2 の W1） */
+      directional?: DirectionalReport
       ms: number
       usedParams: string[]
       /** この式が使った定義（関数）の名前 */
@@ -1166,6 +1170,35 @@ export interface ShownValue {
   numeric: boolean
   /** 将来の厳密値（LaTeX）。今は使わない */
   exact?: string[][]
+}
+
+/**
+ * 点での方向微分 $D_{\mathbf u} f(\mathbf a)$ を、記号微分の $\nabla f \cdot \hat{\mathbf u}$ と定義の極限の両方で求めた結果
+ * （計算エンジンの `MeshResult::ddir_report()`。文書 2 の W1。文は valueText.ts の `directionalNotes`）
+ */
+export interface DirectionalReport {
+  /** 記号微分の値 ∇f·û（計算できなければ NaN） */
+  symbolic: number
+  /** 両側の定義の極限: 判定できない・値（±∞ も）・振動・左右が違う・f(a) が定義されない */
+  twoSided: 'unknown' | 'value' | 'oscillating' | 'split' | 'undefined'
+  /** 両側の極限の値（twoSided が value のとき） */
+  limit: number
+  /** 右（h → 0⁺）の極限の値（求まったときだけ。±∞ も） */
+  right?: number
+  /** 方向微分が向きについて 1 次か（2 変数で、8 方向の極限が全部求まったときだけ。分からなければ null） */
+  linear: boolean | null
+  /** 値の欄に出したもの: 無い・記号の値・定義の極限・記号の値（極限で確かめられない）・判定できない（値を出さない） */
+  shown: 'none' | 'symbolic' | 'limit' | 'unchecked' | 'undecided'
+  /** 「この点で f は微分可能ではありません」と言える理由（言えなければ none） */
+  reason: 'none' | 'infinite' | 'gradient' | 'nonlinear' | 'direction'
+  /** 偏微分（定義の極限）から作った ∇f·û（無ければ NaN） */
+  gradient: number
+  /** reason が direction のときの向き: 2 変数は θ = kπ/4 の k、3 変数は座標の番号 */
+  direction: number
+  /** 変数の数（2 か 3） */
+  dims: number
+  /** 中身の関数の名前（説明の文に使う。D_u g(1, 2) なら g、式に掛けたなら f） */
+  name: string
 }
 
 export type LimitBehavior =

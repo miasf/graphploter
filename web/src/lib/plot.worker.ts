@@ -51,7 +51,7 @@ import type { Cost } from './budget'
 import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
-import { shownValue } from './valueText'
+import { directionalReport, shownValue } from './valueText'
 import { proxyOff, wasmSource } from './wasmLoad'
 import { regionNormals } from './regionNormals'
 
@@ -740,6 +740,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const holes = r.take_holes()
     const limit = limitResult(r)
     const value = shownValue(r.values())
+    // 点での方向微分の確かめ（文書 2 の W1）
+    const directional = directionalReport(r.ddir_report(), r.ddir_name())
     const limitPoint = limit ? r.take_limit_point() : undefined
     const limitSource = limit ? r.take_limit_source() : undefined
     const limitSourceTarget = limit ? r.take_limit_source_target() : undefined
@@ -898,7 +900,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed])]
-    res = { requestId, ok: true, mesh, kind, limit, value, ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, value, directional, ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()

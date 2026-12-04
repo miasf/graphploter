@@ -1888,6 +1888,7 @@
       item.error = undefined
       item.limit = undefined
       item.value = undefined
+      item.directional = undefined
       refreshConditions()
       return
     }
@@ -1956,6 +1957,7 @@
       item.error = undefined
       item.limit = undefined
       item.value = undefined
+      item.directional = undefined
       item.info = undefined
       item.usedParams = []
       dropParam(item)
@@ -2024,6 +2026,7 @@
       item.sequenceTable = undefined
       item.limit = undefined
       item.value = undefined
+      item.directional = undefined
       item.valuePaint = undefined
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
@@ -2039,6 +2042,7 @@
     item.error = undefined
     item.limit = item.latex === inputLatex ? res.limit : undefined
     item.value = item.latex === inputLatex ? res.value : undefined
+    item.directional = item.latex === inputLatex ? res.directional : undefined
     if (!res.defName || !/（数列の(?:点|軌道)/.test(res.kind)) item.showSequenceTable = false
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
@@ -2686,6 +2690,7 @@
     item.sequenceTable = undefined
     item.limit = undefined
     item.value = undefined
+    item.directional = undefined
     // 初めて出てきた範囲の名前（∬_D の D）には、範囲の欄に雛形を入れておく
     for (const r of regionsUsed(latex)) {
       if (!(r.name in regions)) regions[r.name] = r.template

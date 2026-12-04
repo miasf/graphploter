@@ -781,6 +781,8 @@ thread_local! {
     static APPROX: RefCell<bool> = const { RefCell::new(false) };
     /// 数値の手続き（定積分・極限・∞ までの和・表の無い関数の差分の導関数）を通ったか。値の表示で「≈」にする（文書 2 の V0）
     static NUMERIC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 点での方向微分を定義の極限でも確かめた結果（文書 2 の W1。行の中で最初のもの。`lib.rs` が `MeshResult::ddir_report` にする）
+    static DIRECTIONAL: RefCell<Option<crate::directional::DirReport>> = const { RefCell::new(None) };
     /// 展開の途中で値を使ったパラメータ（Σ の範囲の N など。展開した式には残らないので、別に覚えておく）
     static USED_PARAMS: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
     /// 直前にコンパイルした行が定義の行なら、その名前と、描いたものの説明（`y = f(x)` など。描かないなら None）
@@ -940,6 +942,7 @@ pub fn install(defs: Defs) -> Installed {
     USED_PARAMS.with(|u| u.borrow_mut().clear());
     APPROX.with(|a| *a.borrow_mut() = false);
     NUMERIC.with(|n| n.set(false));
+    DIRECTIONAL.with(|d| *d.borrow_mut() = None);
     NOTES.with(|n| n.borrow_mut().clear());
     EXCLUDED.with(|n| n.borrow_mut().clear());
     PARAM_RANGES.with(|r| r.borrow_mut().clear());
@@ -1050,6 +1053,11 @@ pub fn numeric_used() -> bool {
 /// 数値の手続きを通った印を立てる（定積分・極限・∞ までの和・差分の導関数）
 pub(crate) fn mark_numeric() {
     NUMERIC.with(|n| n.set(true));
+}
+
+/// 点での方向微分の確かめの結果（[`install`] の後。文書 2 の W1）
+pub fn directional_report() -> Option<crate::directional::DirReport> {
+    DIRECTIONAL.with(|d| d.borrow().clone())
 }
 
 /// 展開の途中で値を使ったパラメータ（[`install`] の後。Σ の範囲など、展開した式に残らないもの）
@@ -1192,6 +1200,9 @@ fn nested_tuple(e: &Expr, top: bool) -> bool {
         _ => false,
     }
 }
+
+/// 方向微分の座標（向きの成分の数だけ先頭から使う。文書 2 の W0・W1）
+const DIRECTIONAL_XYZ: [&str; 3] = ["x", "y", "z"];
 
 /// 式が、定義された名前を（呼び出しでなく）使っているか
 fn mentions_defs(e: &Expr) -> bool {
@@ -1519,8 +1530,19 @@ impl<'a> Expander<'a> {
                     Val::S(s) => s,
                     Val::Fn { arity, body } => field_at_xyz(arity, &body).ok_or_else(|| fn_as_value_error(&args[0]))?,
                 };
-                self.check_kinks_at(&body, &names, &values)?;
-                Val::S(body.substitute(&|v: &str| names.iter().position(|n| n == v).map(|k| values[k].clone())))
+                // 点での方向微分 D_u f(a)（文書 2 の W1）: 点と向きが数なら、定義の極限でも求めて記号の値とくらべる
+                // （折れ目の確かめ check_kinks_at の代わり。食い違えば極限の値、両側の極限が無ければ値なし）
+                let checked = match &args[0] {
+                    Expr::Op { op, args: d } if op == "ddir" && d.len() == 2 => self.directional_at(&d[0], &d[1], &body, &names, &values)?,
+                    _ => None,
+                };
+                match checked {
+                    Some(v) => Val::S(v),
+                    None => {
+                        self.check_kinks_at(&body, &names, &values)?;
+                        Val::S(body.substitute(&|v: &str| names.iter().position(|n| n == v).map(|k| values[k].clone())))
+                    }
+                }
             }
             // 形を指定する命令 `@factor(式)`・`@expand`・`@apart`（文書 8 の SC2）: 今の道では中身そのもの（形は厳密値の道が変える）
             Expr::Op { op, args } if matches!(op.as_str(), "factor" | "expand" | "apart") && args.len() == 1 => self.val(&args[0])?,
@@ -2950,24 +2972,7 @@ impl<'a> Expander<'a> {
     /// u は単位ベクトルに直して計算する（単位ベクトルでなければ説明に書く）。点での値は外側の `@at` が入れる
     fn directional(&mut self, u: &Expr, body: &Expr) -> Result<Expr, String> {
         use crate::diff::{add, diff_n_marked, div, mul, pow};
-        const XYZ: [&str; 3] = ["x", "y", "z"];
-        let comps = match self.val(u)? {
-            Val::S(Expr::Tuple(c)) if (2..=3).contains(&c.len()) => c,
-            _ => return Err("方向微分 D_u の向きは、2 つか 3 つの成分のベクトルで書いてください（例: D_{(1, 2)} f・D_{\\mathbf{u}} f）".into()),
-        };
-        let n = comps.len();
-        let f = match self.val(body)? {
-            Val::S(Expr::Tuple(_)) => return Err("方向微分 D_u はスカラーの式（関数）に使ってください".into()),
-            Val::S(s) => s,
-            Val::Fn { arity, body: b } if arity == n => apply_body(&b, &XYZ[..n].iter().map(|c| Expr::Var((*c).into())).collect::<Vec<_>>()),
-            Val::Fn { arity, .. } => {
-                let name = match body {
-                    Expr::Var(v) => v.clone(),
-                    _ => "関数".into(),
-                };
-                return Err(format!("{name} は {arity} 変数ですが、向きは {n} 次元です"));
-            }
-        };
+        let (comps, f) = self.directional_parts(u, body)?;
         // 長さ。成分が全部実数の定数なら値を確かめる（0 なら誤り、1 なら割らない）
         let norm = match self.real_values(&comps) {
             Some(v) => {
@@ -2987,10 +2992,89 @@ impl<'a> Expander<'a> {
             add_note("向きは単位ベクトル û = u / ‖u‖ に直して計算");
         }
         let mut s = Expr::Num(0.0);
-        for (c, x) in comps.iter().zip(XYZ) {
+        for (c, x) in comps.iter().zip(DIRECTIONAL_XYZ) {
             s = add(s, mul(diff_n_marked(&f, x, 1)?, c.clone()));
         }
         Ok(div(s, norm))
+    }
+
+    /// 方向微分の向きの成分（2 つか 3 つ）と、中身の式（座標 x, y（, z）の式。関数の名前なら座標に当てはめる）
+    fn directional_parts(&mut self, u: &Expr, body: &Expr) -> Result<(Vec<Expr>, Expr), String> {
+        // 名前だけの向き・中身が、定義もパラメータも無い名前のまま残ったら、そう言う（W0 では「成分のベクトルで書いてください」・
+        // 値 0 になっていた。D_{\mathbf{v}} f の v の行が無い・f の行が無いとき）
+        let undefined = |e: &Expr, v: &Val, params: &Params| match (e, v) {
+            (Expr::Var(name), Val::S(Expr::Var(got))) if name == got && !params.contains_key(name) && !DIRECTIONAL_XYZ.contains(&name.as_str()) => {
+                Some(name.clone())
+            }
+            _ => None,
+        };
+        let uv = self.val(u)?;
+        if let Some(name) = undefined(u, &uv, self.params) {
+            let v = name.strip_prefix("vec_").unwrap_or(&name);
+            return Err(format!("方向微分の向きのベクトル {v} が定義されていません（{v} を (3, 4) のような組で定義する行を足してください）"));
+        }
+        let comps = match uv {
+            Val::S(Expr::Tuple(c)) if (2..=3).contains(&c.len()) => c,
+            _ => return Err("方向微分 D_u の向きは、2 つか 3 つの成分のベクトルで書いてください（例: D_{(1, 2)} f・D_{\\mathbf{u}} f）".into()),
+        };
+        let n = comps.len();
+        let bv = self.val(body)?;
+        if let Some(name) = undefined(body, &bv, self.params) {
+            return Err(format!("{name} は定義されていません（方向微分は、{name}(x, y) = … と定義した関数か、x, y の式に使ってください）"));
+        }
+        let f = match bv {
+            Val::S(Expr::Tuple(_)) => return Err("方向微分 D_u はスカラーの式（関数）に使ってください".into()),
+            Val::S(s) => s,
+            Val::Fn { arity, body: b } if arity == n => apply_body(&b, &DIRECTIONAL_XYZ[..n].iter().map(|c| Expr::Var((*c).into())).collect::<Vec<_>>()),
+            Val::Fn { arity, .. } => {
+                let name = match body {
+                    Expr::Var(v) => v.clone(),
+                    _ => "関数".into(),
+                };
+                return Err(format!("{name} は {arity} 変数ですが、向きは {n} 次元です"));
+            }
+        };
+        Ok((comps, f))
+    }
+
+    /// 点での方向微分 `@at(@ddir(u) f, x, a, y, b)`（文書 2 の W1）。点と向きがどれも数で、点の名前が座標 x, y（, z）のちょうど全部なら、
+    /// 定義の極限 $\lim_{h\to0} (f(\mathbf a + h\hat{\mathbf u}) - f(\mathbf a))/h$ でも求めて記号の値 $S$（`body` に点を入れたもの）とくらべ、
+    /// 出す値の式を返す（一致: 点を入れた `body`、食い違い: 極限の値、無い・判定できない: NaN）。確かめられない形なら None（W0 のまま）
+    fn directional_at(&mut self, u: &Expr, inner: &Expr, body: &Expr, names: &[String], values: &[Expr]) -> Result<Option<Expr>, String> {
+        let (comps, f) = self.directional_parts(u, inner)?;
+        let n = comps.len();
+        let xyz = &DIRECTIONAL_XYZ[..n];
+        let Some(order) = xyz.iter().map(|c| names.iter().position(|m| m == c)).collect::<Option<Vec<usize>>>() else { return Ok(None) };
+        if names.len() != n {
+            return Ok(None);
+        }
+        let Some(point) = self.real_values(values) else { return Ok(None) };
+        let Some(dir) = self.real_values(&comps) else { return Ok(None) };
+        let a: Vec<f64> = order.iter().map(|&k| point[k]).collect();
+        let norm = crate::accurate::norm(&dir);
+        if !(norm.is_finite() && norm > 0.0) {
+            return Ok(None);
+        }
+        let u_hat: Vec<f64> = dir.iter().map(|c| c / norm).collect();
+        let at = body.substitute(&|v: &str| names.iter().position(|m| m == v).map(|k| values[k].clone()));
+        let symbolic = self.numeric_value(&at).map_or(f64::NAN, |c| if c.im == 0.0 { c.re } else { f64::NAN });
+        let Ok((mut report, used)) = crate::directional::check(&f, xyz, &a, &u_hat, symbolic, self.params) else { return Ok(None) };
+        // 説明の文に使う関数の名前（D_u g(1, 2) の g。式に掛けたときは f のまま）
+        if let Expr::Var(name) = inner {
+            report.name = name.clone();
+        }
+        record_used_params(&used);
+        let value = match report.shown {
+            crate::directional::Shown::Symbolic | crate::directional::Shown::Unchecked => at,
+            _ => {
+                mark_numeric();
+                Expr::Num(report.value())
+            }
+        };
+        DIRECTIONAL.with(|d| {
+            d.borrow_mut().get_or_insert(report);
+        });
+        Ok(Some(value))
     }
 
     /// 点を媒介変数の式で書いた集合の上の積分（線積分・面積分・体積分）。被積分関数の座標 `coords`（ふつうは x, y, z）に点の成分を入れ、

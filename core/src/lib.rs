@@ -63,6 +63,7 @@ pub mod lic;
 pub mod ftle;
 pub mod raster;
 pub mod value;
+pub mod directional;
 pub mod locus;
 pub mod pick;
 
@@ -147,6 +148,8 @@ pub struct MeshResult {
     raster: Option<raster::Raster>,
     /// 定数の式の値（文書 2 の V0。[`value::flatten`] の並び）。座標を使う式では空
     values: Vec<f64>,
+    /// 点での方向微分の確かめ（文書 2 の W1）。点での方向微分を使わない式では None
+    ddir: Option<directional::DirReport>,
     /// 位相（文書 1 の U0。[`topology::Topology::flatten`] の並び）。ビット 13 が無い・測れない図形では空
     topology: Vec<f64>,
     /// 位相を測れる図形か（画面の ⚙ に「位相を調べる」を出す）
@@ -256,6 +259,7 @@ impl MeshResult {
             gpu3d: None,
             raster: None,
             values: Vec::new(),
+            ddir: None,
             topology: Vec::new(),
             topology_available: false,
             gpu_reason: String::new(),
@@ -449,6 +453,17 @@ impl MeshResult {
     /// 座標・媒介変数を使う式では空
     pub fn values(&self) -> Vec<f64> {
         self.values.clone()
+    }
+
+    /// 点での方向微分の確かめ（文書 2 の W1）: `[S, 両側の状態, 両側の値, 右の状態, 右の値, 1 次か, 出した値, 理由, 偏微分からの ∇f·û, 理由の向き, 変数の数]`
+    /// （[`directional::DirReport::flatten`]）。点での方向微分 $D_{\mathbf u} f(\mathbf a)$ を使わない式では空
+    pub fn ddir_report(&self) -> Vec<f64> {
+        self.ddir.as_ref().map_or_else(Vec::new, |r| r.flatten())
+    }
+
+    /// 点での方向微分の中身の関数の名前（`D_u g(1, 2)` の `g`。式に掛けたときは `f`）。点での方向微分を使わない式では空
+    pub fn ddir_name(&self) -> String {
+        self.ddir.as_ref().map_or_else(String::new, |r| r.name.clone())
     }
 
     /// 位相（文書 1 の U0）: 連結成分ごとに `[V, E, F, χ, 縁の輪, 向き付け可能 (0/1), 3 枚以上が使う辺, 箱で切れた (0/1)]` の 8 個ずつ。
@@ -649,6 +664,7 @@ impl MeshResult {
             coord: self.coord.clone(),
             gpu3d: self.gpu3d.clone(),
             values: self.values.clone(),
+            ddir: self.ddir.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
         })
@@ -818,6 +834,7 @@ pub fn coord_grid(
         gpu3d: None,
         raster: None,
         values: Vec::new(),
+        ddir: None,
         topology: Vec::new(),
         topology_available: false,
         gpu_reason: String::new(),
@@ -1875,6 +1892,8 @@ pub fn plot(
         };
         value::flatten(v.as_ref())
     };
+    // 点での方向微分の確かめ（文書 2 の W1）
+    let ddir = expand::directional_report();
     if flags & FLAG_SEQUENCE_TABLE != 0 {
         if let equation::Plot::Points { sequence: Some(sequence), .. } = &plot {
             LAST_SEQUENCE_TABLE.with(|p| *p.borrow_mut() = sequence.table(&consts));
@@ -2367,6 +2386,7 @@ pub fn plot(
         // 画素ごとの値の画像（LIC・FTLE・吸引域）
         raster: raster_out,
         values,
+        ddir,
         topology,
         topology_available,
         gpu_reason: gpu3d.1,
@@ -5904,6 +5924,8 @@ pub struct Shape {
     gpu3d: Option<Gpu3d>,
     /// 定数の式の値（[`MeshResult::values`]）。射影し直しても同じ
     values: Vec<f64>,
+    /// 点での方向微分の確かめ（[`MeshResult::ddir_report`]）。射影し直しても同じ
+    ddir: Option<directional::DirReport>,
     /// 位相（[`MeshResult::topology`]）。射影し直しても同じ
     topology: Vec<f64>,
     topology_available: bool,
@@ -6067,6 +6089,7 @@ impl Shape {
             gpu3d: self.gpu3d.clone(),
             raster: None,
             values: self.values.clone(),
+            ddir: self.ddir.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
             gpu_reason: String::new(),
@@ -6193,6 +6216,7 @@ impl CapSource {
             gpu3d: None,
             raster: None,
             values: Vec::new(),
+            ddir: None,
             topology: Vec::new(),
             topology_available: false,
             gpu_reason: String::new(),
