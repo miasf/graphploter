@@ -22,7 +22,9 @@ import { hiddenHas, hiddenOffsets, volumeBytes, volumeRect, type Plane, type Sli
 import { decideAuto, deviceAuto, FRAME_BUDGET_MS, perPixelCost, wantGpu, type AutoChoice } from './renderMode'
 import { mergeProbe, probeLayer, type ProbeResult, type ProbeTarget } from './gpuProbe'
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
-import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE, SHEET_ORANGE, SHEET_WHITE } from './rasterColor'
+import { flowStackMaterial, flowStackTexture, setFlowStackPos } from './flowStackMaterial'
+import { stackSample, type FlowStackData } from './flowStack'
+import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE, SHEET_ORANGE, SHEET_WHITE, type RasterOptions } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { levelStep, validRange } from './valueColor'
@@ -392,6 +394,11 @@ export class Viewer {
    */
   /** 画素ごとの値の画像の層（文書 4 の B0。2D 表示だけ） */
   private rasters = new Map<number, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; tex: THREE.DataTexture; info: RasterInfo }>()
+  /**
+   * 流れの絵の断面の積み重ねの層（文書 10 の SL9。式ごと）。sample は色の範囲を決める画素（最初の段から間引いたもの。正確な 1 枚の層も、
+   * 積み重ねがある間はこの範囲で塗る: 差し替えで色が跳ばない）。shown の間は画像の層を隠す。ready はシェーダーを組み立て終えたか
+   */
+  private flowStacks = new Map<number, { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; tex: THREE.Data3DTexture; data: FlowStackData; sample: RasterInfo; defaults: Map<string, RasterOptions>; key: string; shown: boolean; ready: boolean }>()
   /**
    * 流した点のかたまり（文書 4 の B4。FTLE の見方を伝える絵）。式の番号 → 点（黒い縁の白い点: 大きい黒の上に小さい白）と、全部のコマの位置。
    * コマは setBlobFrame で選ぶ（計算し直さない）
@@ -2512,6 +2519,7 @@ export class Viewer {
     // 画像の層は 2D 表示だけ（3D に戻すときは捨てる。2D に切り替えたら、届いた結果で作る）
     if (!on) for (const id of [...this.rasters.keys()]) this.removeRaster(id)
     if (!on) for (const id of [...this.volumes.keys()]) this.removeVolume(id)
+    if (!on) for (const id of [...this.flowStacks.keys()]) this.removeFlowStack(id)
     if (!on) {
       for (const id of [...this.gpu2d.keys()]) {
         this.removeGpu2d(id)
@@ -2711,7 +2719,109 @@ export class Viewer {
     this.paintPos = w
     for (const g of this.gpu2d.values()) (g.mat.uniforms as Gpu2dUniforms).uPos.value = g.value ? w : v
     for (const l of this.volumes.values()) l.u.uPos.value = w
+    for (const l of this.flowStacks.values()) setFlowStackPos(l.mat, v)
     this.dirty = true
+  }
+
+  // ---- 流れの絵の断面の積み重ねの層（文書 10 の SL9）----
+
+  /**
+   * 式 id の断面の積み重ねを置く・差し替える（null で捨てる）。2D 表示だけ。層は出さないまま置き、出すかは showFlowStack で決める
+   * （差し替え（次の段）のときは今の出し方のまま。色の範囲は最初の段のまま）。key は App の鍵（確かめる用）
+   */
+  setFlowStack(id: number, s: FlowStackData | null, key = '') {
+    const old = this.flowStacks.get(id)
+    if (!s || !this.flat) {
+      if (old) this.removeFlowStack(id)
+      return
+    }
+    const tex = flowStackTexture(s, this.renderer.extensions.has('OES_texture_float_linear'))
+    if (old && old.key === key && old.data.kind === s.kind) {
+      old.tex.dispose()
+      old.tex = tex
+      const u = old.mat.uniforms
+      u.uStack.value = tex
+      u.uSlices.value = s.n
+      u.uZ.value.set(s.z0, s.z1)
+      if (old.data.rect.some((v, k) => v !== s.rect[k])) {
+        old.mesh.geometry.dispose()
+        old.mesh.geometry = rasterMesh(old.mat, s.rect).geometry
+      }
+      old.data = s
+      this.dirty = true
+      return
+    }
+    if (old) this.removeFlowStack(id)
+    const mat = flowStackMaterial(s, tex, this.flatPos)
+    const mesh = rasterMesh(mat, s.rect)
+    mesh.visible = false
+    const layer = { mesh, mat, tex, data: s, sample: stackSample(s), defaults: new Map<string, RasterOptions>(), key, shown: false, ready: false }
+    this.flowStacks.set(id, layer)
+    this.scene.add(mesh)
+    // 色の範囲: 積み重ねと正確な 1 枚の層の両方を、積み重ねの範囲にする
+    this.applyRasterOptions(mat, layer.sample, this.styles.get(id))
+    const r = this.rasters.get(id)
+    if (r) this.applyRasterOptions(r.mat, r.info, this.styles.get(id), id)
+    const done = () => {
+      if (this.flowStacks.get(id) !== layer) return
+      layer.ready = true
+      this.styleFlowStack(id)
+    }
+    // 組み立てる間だけ見えるようにする（three.js は見えない物を組み立てない）
+    mesh.visible = true
+    this.compileAsync(mesh, false).then(done, done)
+    mesh.visible = false
+  }
+
+  /** 式 id の積み重ねの層を出す・隠す（出している間は画像の層を隠す） */
+  showFlowStack(id: number, on: boolean) {
+    const l = this.flowStacks.get(id)
+    if (!l || l.shown === on) return
+    l.shown = on
+    this.styleFlowStack(id)
+  }
+
+  /** 積み重ねの層を出しているか（確かめる用にも使う） */
+  flowStackShown(id: number): boolean {
+    const l = this.flowStacks.get(id)
+    return !!l && l.shown && l.ready && l.mesh.visible
+  }
+
+  /** 積み重ねの色の範囲を決めた画素（App の色の帯の目盛り。無ければ undefined） */
+  flowStackSample(id: number): RasterInfo | undefined {
+    return this.flowStacks.get(id)?.sample
+  }
+
+  /** 積み重ねの層の、式ごとの [断面の数, 画素, バイト数, 出しているか]（確かめる用。?framestats） */
+  flowStackStats(): Record<number, { n: number; w: number; h: number; bytes: number; shown: boolean; key: string }> {
+    const out: Record<number, { n: number; w: number; h: number; bytes: number; shown: boolean; key: string }> = {}
+    for (const [id, l] of this.flowStacks) out[id] = { n: l.data.n, w: l.data.w, h: l.data.h, bytes: l.data.data.length * 4, shown: this.flowStackShown(id), key: l.key }
+    return out
+  }
+
+  /** 積み重ねの層と画像の層の出し方（式を隠していれば両方隠す。積み重ねを出す間は画像の層を隠す） */
+  private styleFlowStack(id: number) {
+    const visible = this.styles.get(id)?.visible !== false
+    const l = this.flowStacks.get(id)
+    const stack = !!l && l.shown && l.ready
+    if (l) l.mesh.visible = stack && visible
+    const r = this.rasters.get(id)
+    if (r) r.mesh.visible = visible && !stack
+    this.dirty = true
+  }
+
+  private removeFlowStack(id: number) {
+    const l = this.flowStacks.get(id)
+    if (!l) return
+    this.scene.remove(l.mesh)
+    l.mesh.geometry.dispose()
+    l.mat.dispose()
+    l.tex.dispose()
+    this.flowStacks.delete(id)
+    // 画像の層を出し、色の範囲を自分の画像のものに戻す
+    const r = this.rasters.get(id)
+    if (r) this.applyRasterOptions(r.mat, r.info, this.styles.get(id), id)
+    this.styleFlowStack(id)
   }
 
   // ---- ためた格子の層（文書 10 の SL5。道 3）----
@@ -4006,12 +4116,14 @@ export class Viewer {
     if (!info || info.w <= 0 || info.h <= 0) return
     const tex = rasterTexture(info, this.renderer.extensions.has('OES_texture_float_linear'))
     const mat = rasterMaterial(info, tex)
-    this.applyRasterOptions(mat, info, this.styles.get(id))
+    this.applyRasterOptions(mat, info, this.styles.get(id), id)
     const m = rasterMesh(mat, info.rect)
     m.visible = this.styles.get(id)?.visible !== false
     this.rasters.set(id, { mesh: m, mat, tex, info })
     this.scene.add(m)
     this.syncBlobs(id, info)
+    // 断面の積み重ねを出している間は隠す（SL9）
+    if (this.flowStacks.has(id)) this.styleFlowStack(id)
     this.dirty = true
   }
 
@@ -4092,9 +4204,20 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** 画像の塗り方: 既定（rasterDefaults）に、式の設定（LIC の白黒だけ）を足す */
-  private applyRasterOptions(mat: THREE.ShaderMaterial, info: RasterInfo, style: PlotStyle | undefined) {
-    const opt = rasterDefaults(info, info.kind === RASTER_VALUE && style?.ftle?.ridge ? 'ridge' : 'smooth')
+  /**
+   * 画像の塗り方: 既定（rasterDefaults）に、式の設定（LIC の白黒だけ）を足す。式 id に同じ種類の断面の積み重ね（SL9）があれば、
+   * 範囲は積み重ねの画素で決める（位置を動かす間と止まった後の色を合わせる）
+   */
+  private applyRasterOptions(mat: THREE.ShaderMaterial, info: RasterInfo, style: PlotStyle | undefined, id?: number) {
+    const stack = id !== undefined ? this.flowStacks.get(id) : undefined
+    const valueStyle = info.kind === RASTER_VALUE && style?.ftle?.ridge ? 'ridge' : 'smooth'
+    let opt: RasterOptions
+    if (stack && stack.data.kind === info.kind) {
+      // 積み重ねの画素（最大 20 万）の分位点は、積み重ねごとに 1 回だけ求める（動かしている間の粗い返事のたびに並べ替えない）
+      const cached = stack.defaults.get(valueStyle) ?? rasterDefaults(stack.sample, valueStyle)
+      stack.defaults.set(valueStyle, cached)
+      opt = { ...cached }
+    } else opt = rasterDefaults(info, valueStyle)
     if (info.kind === RASTER_STREAK && style?.field?.licMono) opt.mono = true
     setRasterOptions(mat, opt)
   }
@@ -5759,10 +5882,15 @@ export class Viewer {
     const r = this.rasters.get(id)
     if (r) {
       r.mesh.visible = style.visible !== false
-      this.applyRasterOptions(r.mat, r.info, style)
+      this.applyRasterOptions(r.mat, r.info, style, id)
       const b = this.blobs.get(id)
       if (b) b.group.visible = style.visible !== false
       this.dirty = true
+    }
+    const fs = this.flowStacks.get(id)
+    if (fs) {
+      this.applyRasterOptions(fs.mat, fs.sample, style)
+      this.styleFlowStack(id)
     }
   }
 
@@ -5940,6 +6068,7 @@ export class Viewer {
     this.removeVolume(id)
     this.gpuSlices.delete(id)
     this.removeRaster(id)
+    this.removeFlowStack(id)
     this.gpuRejected.delete(id)
     const p = this.plots.get(id)
     if (!p) return

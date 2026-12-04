@@ -12,6 +12,7 @@ import init, {
   raster_mode_plan,
   raster_mode_reset,
   raster_mode_rows,
+  raster_mode_slice,
   take_raster_out,
   hidden_style,
   field_style,
@@ -190,7 +191,10 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const { source, domain, ranges, params, stacks, space } = req
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.section ?? null, req.flow ?? null, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY]
+  // 流れの絵（吸引域・FTLE）の 3 次元の断面（文書 10 の SL9）は、切り口の位置で画像が変わる。覚えた解曲線を新しい位置で切り直すだけ
+  // （下の project）では画像が付かないので、切り口のときは位置も入れる（2 つの状態の式は位置で頼み直されないので、今と同じ）
+  const flowPos = req.flow && req.flat && req.flatSlice ? (req.flatPos ?? 0) : null
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY]
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -578,6 +582,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       let stage: StripStageResponse
       try {
         if (req.strip.mode === 'plan') raster_mode_plan(req.strip.prev ?? new Float64Array(0))
+        else if (req.strip.mode === 'slice') raster_mode_slice(req.strip.plan)
         else raster_mode_rows(req.strip.from, req.strip.to, req.strip.plan)
         callPlot().free()
         stage = { requestId, ok: true, out: take_raster_out(), ms: performance.now() - w0 }
@@ -834,10 +839,10 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         }
       : undefined
     const gpuReason = r.gpu_reason
-    // 画素ごとの値の画像（文書 4 の B0）: [種類, w, h, x0, x1, y0, y1, channels]
+    // 画素ごとの値の画像（文書 4 の B0）: [種類, w, h, x0, x1, y0, y1, channels]（3 次元の断面なら、後ろに断面の縦の座標。SL9）
     const ri = r.raster_info()
     const raster =
-      ri.length === 8
+      ri.length === 8 || ri.length === 9
         ? {
             kind: ri[0] as 0 | 1 | 2,
             w: ri[1],
@@ -848,6 +853,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             labels: r.raster_labels().split('\n').filter((s) => s !== ''),
             blobs: r.take_raster_blobs(),
             blobClass: r.take_raster_blob_class(),
+            ...(ri.length === 9 ? { slice: ri[8] } : {}),
           }
         : undefined
     const gi = r.gpu2d_info()

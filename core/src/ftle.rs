@@ -81,6 +81,103 @@ fn value(a: f64, b: f64, c: f64, e: f64, t: f64) -> f32 {
     ((lam.ln() + 2.0 * m.ln()) / (2.0 * t.abs())) as f32
 }
 
+/// 3 つの状態の流れの FTLE を、画面の断面（縦の座標 = `pos`）の画素ごとに（文書 10 の SL9）。画像の行 `rows` の分だけ（帯に分けて計算するとき。B8）。
+/// 状態の成分 k は画面の軸 `order[k]`（0 横・1 奥・2 縦）。面の中の 2 方向は [`ftle_rows`] と同じく画素の中心を 1 画素外まで広げた格子の中心差分、
+/// 垂直の 1 方向は画素の中心から上下に `dz`（画素の大きさ。横と縦の平均）ずらした 2 点の中心差分で 3 × 3 の変形の勾配 J を作り、
+/// $\frac{1}{2\lvert T\rvert}\ln\lambda_{\max}(J^\top J)$。点の座標は画像全体の番号で決めるので、帯ごとに求めてつないでも同じ値。
+/// 流す点は 2 次元の格子に、画素ごとの上下の 2 点を足した数（画素の数のおよそ 3 倍）
+#[allow(clippy::too_many_arguments)]
+pub fn ftle_rows_3d(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, rows: Range<usize>, pos: f64, t0: f64, t: f64, limit: f64, order: [usize; 3]) -> Vec<f32> {
+    assert_eq!(sys.dims, 3);
+    let (dx, dy) = ((rect[1] - rect[0]) / w as f64, (rect[3] - rect[2]) / h as f64);
+    let dz = 0.5 * (dx.abs() + dy.abs());
+    let r0 = rows.start.min(h);
+    let r1 = rows.end.min(h).max(r0);
+    let state = |s: [f64; 3]| -> Vec<f64> { order.iter().map(|&a| s[a]).collect() };
+    // 画素の中心を 1 画素外まで広げた格子（横 w + 2）の行 r0..r1 + 2（画像の行 j は格子の行 j + 1）と、画素ごとの上下の 2 点
+    let nx = w + 2;
+    let (g0, g1) = (r0, r1 + 2);
+    let mut starts = Vec::with_capacity(nx * (g1 - g0) + 2 * w * (r1 - r0));
+    for j in g0..g1 {
+        let y = rect[2] + (j as f64 - 0.5) * dy;
+        for i in 0..nx {
+            starts.push(state([rect[0] + (i as f64 - 0.5) * dx, y, pos]));
+        }
+    }
+    let sheet = starts.len();
+    for j in r0..r1 {
+        let y = rect[2] + (j as f64 + 0.5) * dy;
+        for i in 0..w {
+            let x = rect[0] + (i as f64 + 0.5) * dx;
+            starts.push(state([x, y, pos - dz]));
+            starts.push(state([x, y, pos + dz]));
+        }
+    }
+    let ends = flow_batch(sys, &starts, FlowOptions::new(t0, t0 + t, limit), &mut |_, _, _, _| false);
+    let end = |k: usize| -> Option<[f64; 3]> {
+        let e = &ends[k];
+        (e.stop == Stop::Reached).then(|| [e.state[0], e.state[1], e.state[2]])
+    };
+    let at = |i: usize, j: usize| (j - g0) * nx + i;
+    let mut out = Vec::with_capacity(w * (r1 - r0));
+    for j in r0 + 1..=r1 {
+        for i in 1..=w {
+            let p = (j - 1 - r0) * w + (i - 1);
+            let v = match (end(at(i + 1, j)), end(at(i - 1, j)), end(at(i, j + 1)), end(at(i, j - 1)), end(sheet + 2 * p), end(sheet + 2 * p + 1)) {
+                (Some(r), Some(l), Some(u), Some(d), Some(b), Some(a)) => {
+                    // 状態の成分 k（行）を、画面の (横, 奥, 縦)（列）で微分した行列。行・列の並べ替えで特異値は変わらない
+                    let j3: [f64; 9] = std::array::from_fn(|q| {
+                        let (k, c) = (q / 3, q % 3);
+                        match c {
+                            0 => (r[k] - l[k]) / (2.0 * dx),
+                            1 => (u[k] - d[k]) / (2.0 * dy),
+                            _ => (a[k] - b[k]) / (2.0 * dz),
+                        }
+                    });
+                    value3(&j3, t)
+                }
+                _ => f32::NAN,
+            };
+            out.push(v);
+        }
+    }
+    out
+}
+
+/// 3 × 3 の $D\Phi$（行ごとの 9 個）から $\frac{1}{2\lvert T\rvert}\ln\lambda_{\max}(D\Phi^\top D\Phi)$（[`value`] の 3 次元の形）。
+/// あふれないよう、いちばん大きい成分 $m$ で割ってから求め、$2\ln m$ を足す
+pub fn value3(j: &[f64; 9], t: f64) -> f32 {
+    let m = j.iter().fold(0.0f64, |m, v| m.max(v.abs()));
+    if !(m.is_finite() && m > 0.0) {
+        return f32::NAN;
+    }
+    let a: [f64; 9] = std::array::from_fn(|q| j[q] / m);
+    // C = AᵀA（対称）
+    let c = |p: usize, q: usize| a[p] * a[q] + a[3 + p] * a[3 + q] + a[6 + p] * a[6 + q];
+    let lam = sym3_max([c(0, 0), c(0, 1), c(0, 2), c(1, 1), c(1, 2), c(2, 2)]);
+    if !(lam > 0.0) {
+        return f32::NAN;
+    }
+    ((lam.ln() + 2.0 * m.ln()) / (2.0 * t.abs())) as f32
+}
+
+/// 対称な 3 × 3 の行列 [c00, c01, c02, c11, c12, c22] のいちばん大きい固有値（三角関数の解の公式）
+fn sym3_max(c: [f64; 6]) -> f64 {
+    let [a, b, d, e, f, g] = c;
+    let p1 = b * b + d * d + f * f;
+    if p1 == 0.0 {
+        return a.max(e).max(g);
+    }
+    let q = (a + e + g) / 3.0;
+    let p2 = (a - q).powi(2) + (e - q).powi(2) + (g - q).powi(2) + 2.0 * p1;
+    let p = (p2 / 6.0).sqrt();
+    let (ba, be, bg, bb, bd, bf) = ((a - q) / p, (e - q) / p, (g - q) / p, b / p, d / p, f / p);
+    let det = ba * (be * bg - bf * bf) - bb * (bb * bg - bf * bd) + bd * (bb * bf - be * bd);
+    let r = (det / 2.0).clamp(-1.0, 1.0);
+    let phi = r.acos() / 3.0;
+    q + 2.0 * p * phi.cos()
+}
+
 /// 1 つのかたまりの点の数のおよそ（円板の中の格子。半径を 10 等分）
 pub const BLOB_STEPS: i32 = 10;
 /// かたまりを流すコマの数（初めの位置を含む）

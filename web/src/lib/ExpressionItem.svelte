@@ -2833,7 +2833,7 @@
               </p>
             {/if}
           {/if}
-          {#if onBasin && item.odeStates && item.odeStates.length === 2}
+          {#if onBasin && item.odeStates && (item.odeStates.length === 2 || item.odeStates.length === 3)}
             <!-- 吸引域（文書 4 の B5・D5）。2D 表示で、平面の点ごとに、そこから動き始めた解が落ち着く先で塗り分ける -->
             <label class="check">
               <input type="checkbox" checked={item.basin !== undefined} onchange={(e) => onBasin(e.currentTarget.checked ? {} : null)} />
@@ -2862,9 +2862,12 @@
                 初期時刻から T だけ流して、行き先を決めます。行き先が空なら、最後の状態の近いものどうしをまとめます（平衡点も、周期的な動きも 1 つ）。(1, 0), (−1, 0) のように点を書けば、その点に近づいた所で止めて番号にします（引き寄せる点を書きます。鞍点を書くと、そばを通っただけの解もその色になります）。
                 色は行き先ごと（8 つまで）で、落ち着くまで長くかかった所ほど暗くなります。黒は無限へ、灰は打ち切り、薄い灰はその他
               </p>
+              {#if item.odeStates.length === 3}
+                <p class="hint">状態が 3 つの式は、2D 表示の切り口で今の断面を描きます（行き先は (1, 0, 0) のように 3 つの成分で書きます）</p>
+              {/if}
             {/if}
           {/if}
-          {#if onFtle && (isField || item.odeStates?.length === 2)}
+          {#if onFtle && (isField || item.odeStates?.length === 2 || item.odeStates?.length === 3)}
             <!-- FTLE（文書 4 の B4・D9・D17）。見方を伝えるため、点のかたまりを置いて流す絵も一緒に（0 章の B2 の (8)） -->
             <label class="check">
               <input type="checkbox" checked={item.ftle !== undefined} onchange={(e) => onFtle(e.currentTarget.checked ? {} : null)} />

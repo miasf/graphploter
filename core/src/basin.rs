@@ -29,6 +29,12 @@
 //!
 //! 番号はまとまりの大きい順に 0〜7、残りは「その他」（$-3$）。無限へ（箱を出た・値が有限でない）は $-1$、打ち切りは $-2$、
 //! 初めの点で右辺が定義されない画素は NaN（塗らない）。
+//!
+//! **3 つの状態の式の断面**（文書 10 の SL9）: 状態の数 `D` を型の引数にした（既定は 2。2 つの状態の計算は 1 ビットも変えない）。
+//! 3 つの状態では、画像は画面の断面（縦の座標 = [`BasinPlan::pos`]）の上で、画素の中心 (横, 奥, pos) から流す。行き先は
+//! [`basin_plan_3d`] が**設定の箱の粗い 3 次元の格子**で決め（画面の範囲・断面の位置によらない）、番号も計画のまま使う
+//! （[`basin_finish`] が断面ごとに大きい順に並べ直さない）ので、断面どうしで同じ行き先は同じ番号（同じ色）になる。
+//! 距離（まとめる・近くに入る）は 3 次元の距離、ε₂ は設定の箱の対角線の $10^{-2}$ 倍。安定かは 3 × 3 のヤコビ行列のラウス・フルビッツの条件
 
 use crate::eval::Program;
 use crate::flowmap::{flow_batch_with, FlowEnd, FlowOptions, FlowSystem, Stop};
@@ -44,25 +50,25 @@ pub const ESCAPED: f32 = -1.0;
 pub const TRUNCATED: f32 = -2.0;
 pub const OTHER: f32 = -3.0;
 
-/// 吸引域の設定
+/// 吸引域の設定（`D` は状態の数: 2 か 3（3 つの状態の式の断面。SL9））
 #[derive(Debug, Clone, PartialEq)]
-pub struct BasinOptions {
+pub struct BasinOptions<const D: usize = 2> {
     pub t0: f64,
     /// 流す時間 $T$（$t_0$ から $t_0 + T$ まで）
     pub time: f64,
     /// 状態の成分の絶対値がこれを超えたら「無限へ」（`ode_built` と同じ、表示範囲の 8 倍の箱）
     pub limit: f64,
-    /// 画像の横が状態の 2 つ目の成分（縦が 1 つ目）なら真
+    /// 画像の横が状態の 2 つ目の成分（縦が 1 つ目）なら真（2 つの状態だけ。3 つの状態の並びは [`BasinPlan::order`]）
     pub swap: bool,
     /// 行き先の点のリスト（状態の座標）。None なら自動
-    pub targets: Option<Vec<[f64; 2]>>,
+    pub targets: Option<Vec<[f64; D]>>,
 }
 
 /// 1 つの行き先
 #[derive(Debug, Clone, PartialEq)]
-pub struct Destination {
+pub struct Destination<const D: usize = 2> {
     /// まとまりの重心（リストなら、その点。状態の座標）
-    pub center: [f64; 2],
+    pub center: [f64; D],
     /// この行き先の画素の数
     pub pixels: usize,
     /// 平衡点か（まとまりの広がりが $\varepsilon_2$ の 10 倍より小さい）。偽なら周期的な動きなど
@@ -71,11 +77,11 @@ pub struct Destination {
 
 /// 吸引域の結果
 #[derive(Debug, Clone)]
-pub struct BasinResult {
+pub struct BasinResult<const D: usize = 2> {
     /// 分類の画像（チャンネル 1 は番号、2 は落ち着くまでの時間 / T）。`labels` は番号ごとの説明
     pub raster: Raster,
     /// 行き先（大きい順。画像の番号 k は `dests[k]`。9 つ目からは画像では「その他」）
-    pub dests: Vec<Destination>,
+    pub dests: Vec<Destination<D>>,
     /// 画素ごとの行き先の番号（`dests` の番号。8 つで切らない。行き先の無い画素は −1）
     pub dest_of: Vec<i32>,
     /// 画素の数: 無限へ・打ち切り・その他（リストのどれにも行かなかった）・初めの点で右辺が定義されない
@@ -97,25 +103,77 @@ pub const LEVELS: [usize; 3] = [4, 2, 1];
 /// 調べて止めなかった点を、次に調べるまでの受け入れた歩の数（[`Settle`]）
 const SETTLE_WAIT: u8 = 8;
 
-/// 点の群れ（行き先の、最後の状態の点）の近くかを速く調べるための升目（1 辺 r/2）。
-/// 流す点ごと・1 歩ごとに調べるので、ハッシュ表ではなく、群れを囲む範囲だけの配列にする（ほとんどの点は範囲の外で、すぐ答えが出る）。
-/// 「近い」は、点の升とまわり 8 升のどれかに群れの点があること（距離にして r の 0.5〜1.4 倍。止める目安なので、おおまかでよい）
-struct Cloud {
-    cell: f64,
-    pts: Vec<([f64; 2], usize)>,
-    /// [x0, y0]（升の番号 0 の左下）・升の数・升ごとの行き先の番号（−1 は無し）
-    origin: [f64; 2],
-    nx: usize,
-    ny: usize,
-    grid: Vec<i32>,
+/// 2 点の距離。2 つの状態は B5 からの式（`hypot` 1 回）のまま、3 つ目の成分は `hypot` を重ねる
+fn dist(a: &[f64], b: &[f64]) -> f64 {
+    let mut d = (a[0] - b[0]).hypot(a[1] - b[1]);
+    for k in 2..a.len().min(b.len()) {
+        d = d.hypot(a[k] - b[k]);
+    }
+    d
 }
 
-impl Cloud {
+/// ベクトルの長さ（[`dist`] と同じ重ね方）
+fn norm(v: &[f64]) -> f64 {
+    let mut d = v[0].hypot(v[1]);
+    for x in &v[2..] {
+        d = d.hypot(*x);
+    }
+    d
+}
+
+/// 列 `v` の初めの `D` 個
+fn head<const D: usize>(v: &[f64]) -> [f64; D] {
+    std::array::from_fn(|k| v[k])
+}
+
+/// 点の群れ（行き先の、最後の状態の点）の近くかを速く調べるための升目（1 辺 r/2。`D` 次元）。
+/// 流す点ごと・1 歩ごとに調べるので、ハッシュ表ではなく、群れを囲む範囲だけの配列にする（ほとんどの点は範囲の外で、すぐ答えが出る）。
+/// 「近い」は、点の升とまわりの升（2 次元は 8、3 次元は 26）のどれかに群れの点があること（距離にして r の 0.5〜1.4（3 次元は 1.7）倍。
+/// 止める目安なので、おおまかでよい）
+struct Cloud<const D: usize> {
+    cell: f64,
+    pts: Vec<([f64; D], usize)>,
+    /// 升の番号 0 の角・軸ごとの升の数・升ごとの行き先の番号（−1 は無し。最初の軸が最も速く変わる）
+    origin: [f64; D],
+    n: [usize; D],
+    grid: Vec<i32>,
+    /// まわりの升を調べる順（点の升からのずれ + 1）
+    around: Vec<[usize; D]>,
+}
+
+/// 点の升のまわりの升を調べる順（ずれ + 1）。2 次元は B5 の順（上下左右、次にななめ）。3 次元は面で接する升、辺で接する升、角で接する升の順
+fn around<const D: usize>() -> Vec<[usize; D]> {
+    let mut v: Vec<[usize; D]> = Vec::new();
+    if D == 2 {
+        for (di, dj) in [(0, 1), (2, 1), (1, 0), (1, 2), (0, 0), (2, 0), (0, 2), (2, 2)] {
+            let mut o = [1usize; D];
+            o[0] = di;
+            o[1] = dj;
+            v.push(o);
+        }
+        return v;
+    }
+    for m in 0..3usize.pow(D as u32) {
+        let mut o = [0usize; D];
+        let mut r = m;
+        for a in (0..D).rev() {
+            o[a] = r % 3;
+            r /= 3;
+        }
+        if o != [1; D] {
+            v.push(o);
+        }
+    }
+    v.sort_by_key(|o| o.iter().filter(|&&x| x != 1).count());
+    v
+}
+
+impl<const D: usize> Cloud<D> {
     /// 点（と行き先の番号）の群れから作る。有限でない点は入れない
-    fn from_points(r: f64, points: &[([f64; 2], usize)]) -> Cloud {
-        let mut c = Cloud { cell: r / 2.0, pts: Vec::new(), origin: [0.0; 2], nx: 0, ny: 0, grid: Vec::new() };
+    fn from_points(r: f64, points: &[([f64; D], usize)]) -> Cloud<D> {
+        let mut c = Cloud { cell: r / 2.0, pts: Vec::new(), origin: [0.0; D], n: [0; D], grid: Vec::new(), around: around::<D>() };
         for &(p, id) in points {
-            if p[0].is_finite() && p[1].is_finite() {
+            if p.iter().all(|v| v.is_finite()) {
                 c.pts.push((p, id));
             }
         }
@@ -127,45 +185,60 @@ impl Cloud {
         if self.pts.is_empty() {
             return;
         }
-        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        let (mut lo, mut hi) = ([f64::INFINITY; D], [f64::NEG_INFINITY; D]);
         for (p, _) in &self.pts {
-            for a in 0..2 {
+            for a in 0..D {
                 lo[a] = lo[a].min(p[a]);
                 hi[a] = hi[a].max(p[a]);
             }
         }
-        while ((hi[0] - lo[0]) / self.cell + 3.0) * ((hi[1] - lo[1]) / self.cell + 3.0) > 4e6 {
+        let cells = |cell: f64| (0..D).map(|a| (hi[a] - lo[a]) / cell + 3.0).product::<f64>();
+        while cells(self.cell) > 4e6 {
             self.cell *= 2.0;
         }
-        self.origin = [lo[0] - self.cell, lo[1] - self.cell];
-        self.nx = ((hi[0] - self.origin[0]) / self.cell) as usize + 2;
-        self.ny = ((hi[1] - self.origin[1]) / self.cell) as usize + 2;
-        self.grid = vec![-1; self.nx * self.ny];
+        for a in 0..D {
+            self.origin[a] = lo[a] - self.cell;
+            self.n[a] = ((hi[a] - self.origin[a]) / self.cell) as usize + 2;
+        }
+        self.grid = vec![-1; self.n.iter().product()];
         for &(p, id) in &self.pts {
-            let (i, j) = (((p[0] - self.origin[0]) / self.cell) as usize, ((p[1] - self.origin[1]) / self.cell) as usize);
-            let g = &mut self.grid[j * self.nx + i];
+            let mut k = 0;
+            for a in (0..D).rev() {
+                k = k * self.n[a] + ((p[a] - self.origin[a]) / self.cell) as usize;
+            }
+            let g = &mut self.grid[k];
             if *g < 0 {
                 *g = id as i32;
             }
         }
     }
-    /// 近くの群れの行き先の番号（点の升を先に見て、次にまわり 8 升）
-    fn near(&self, p: [f64; 2]) -> Option<usize> {
+    /// 近くの群れの行き先の番号（点の升を先に見て、次にまわりの升）。`p` は状態（初めの `D` 個を使う）
+    fn near(&self, p: &[f64]) -> Option<usize> {
         if self.grid.is_empty() {
             return None;
         }
-        let (fx, fy) = ((p[0] - self.origin[0]) / self.cell, (p[1] - self.origin[1]) / self.cell);
-        // 範囲の外（NaN も）
-        if !(fx >= 1.0 && fy >= 1.0 && fx < (self.nx - 1) as f64 && fy < (self.ny - 1) as f64) {
-            return None;
+        let mut c = [0usize; D];
+        for a in 0..D {
+            let f = (p[a] - self.origin[a]) / self.cell;
+            // 範囲の外（NaN も）
+            if !(f >= 1.0 && f < (self.n[a] - 1) as f64) {
+                return None;
+            }
+            c[a] = f as usize;
         }
-        let (i, j) = (fx as usize, fy as usize);
-        let at = |i: usize, j: usize| self.grid[j * self.nx + i];
-        if at(i, j) >= 0 {
-            return Some(at(i, j) as usize);
+        let at = |o: &[usize; D]| {
+            let mut k = 0;
+            for a in (0..D).rev() {
+                k = k * self.n[a] + c[a] + o[a] - 1;
+            }
+            self.grid[k]
+        };
+        let own = at(&[1; D]);
+        if own >= 0 {
+            return Some(own as usize);
         }
-        for (di, dj) in [(0, 1), (2, 1), (1, 0), (1, 2), (0, 0), (2, 0), (0, 2), (2, 2)] {
-            let g = at(i + di - 1, j + dj - 1);
+        for o in &self.around {
+            let g = at(o);
             if g >= 0 {
                 return Some(g as usize);
             }
@@ -176,23 +249,41 @@ impl Cloud {
 
 /// 吸引域の計画（1 段目の答え）。帯を計算する Worker に、数の配列（[`BasinPlan::encode`]）にして渡す
 #[derive(Debug, Clone, PartialEq)]
-pub struct BasinPlan {
+pub struct BasinPlan<const D: usize = 2> {
     /// 画像の範囲 [x0, x1, y0, y1]（横・縦）と画素の数
     pub rect: [f64; 4],
     pub w: usize,
     pub h: usize,
-    pub opt: BasinOptions,
-    /// 行き先（番号は計画のもの。[`basin_finish`] で大きい順に付け直す）
-    pub dests: Vec<Destination>,
+    pub opt: BasinOptions<D>,
+    /// 行き先（番号は計画のもの。2 つの状態は [`basin_finish`] で大きい順に付け直す。3 つの状態は計画の番号のまま）
+    pub dests: Vec<Destination<D>>,
     /// 行き先の点の群れ（状態の座標と、行き先の番号）。2 段目は、この近くに入った所で止める
-    pub cloud: Vec<([f64; 2], usize)>,
+    pub cloud: Vec<([f64; D], usize)>,
     /// 画素を求める間隔（[`LEVELS`]）
     pub levels: Vec<usize>,
+    /// 状態の成分 k を置く画面の軸（0 横・1 奥・2 縦）。2 つの状態は `opt.swap` と同じ（[0, 1] か [1, 0]）
+    pub order: [usize; D],
+    /// 断面の縦の座標（3 つの状態。2 つの状態は 0）
+    pub pos: f64,
+    /// 距離の目安（ε₂ = 10⁻² · diag）: 2 つの状態は画像の範囲の対角線、3 つの状態は設定の箱の対角線（断面の位置・画面によらない）
+    pub diag: f64,
 }
 
-impl BasinPlan {
+impl BasinPlan<2> {
+    /// [`BasinPlan::encode`] の配列から戻す（2 つの状態）。形が合わなければ None
+    pub fn decode(v: &[f64]) -> Option<BasinPlan<2>> {
+        Self::decode_dims(v)
+    }
+}
+
+impl<const D: usize> BasinPlan<D> {
     fn eps2(&self) -> f64 {
-        1e-2 * (self.rect[1] - self.rect[0]).hypot(self.rect[3] - self.rect[2])
+        1e-2 * self.diag
+    }
+
+    /// 同じ行き先で、画像（範囲・画素の数・断面の位置）だけを変えた計画（3 つの状態の行き先は画像によらない。SL9）
+    pub fn with_image(&self, rect: [f64; 4], w: usize, h: usize, pos: f64) -> BasinPlan<D> {
+        BasinPlan { rect, w, h, pos, ..self.clone() }
     }
 
     /// 帯の上下に重ねて求める行の数（最初の段の画素は、後ろの段の間隔の和だけ外の行まで要る）
@@ -200,10 +291,10 @@ impl BasinPlan {
         self.levels[1..].iter().sum()
     }
 
-    /// 数の配列にする（[`BasinPlan::decode`] で戻る）
+    /// 数の配列にする（[`BasinPlan::decode`] で戻る）。初めは状態の数
     pub fn encode(&self) -> Vec<f64> {
         let o = &self.opt;
-        let mut v = vec![self.w as f64, self.h as f64];
+        let mut v = vec![D as f64, self.w as f64, self.h as f64];
         v.extend(self.rect);
         v.extend([o.t0, o.time, o.limit, o.swap as u8 as f64, self.levels.len() as f64]);
         v.extend(self.levels.iter().map(|&s| s as f64));
@@ -216,19 +307,23 @@ impl BasinPlan {
                 }
             }
         }
+        v.extend(self.order.iter().map(|&a| a as f64));
+        v.extend([self.pos, self.diag]);
         v.push(self.dests.len() as f64);
         for d in &self.dests {
-            v.extend([d.center[0], d.center[1], d.equilibrium as u8 as f64, d.pixels as f64]);
+            v.extend(d.center);
+            v.extend([d.equilibrium as u8 as f64, d.pixels as f64]);
         }
         v.push(self.cloud.len() as f64);
         for (p, k) in &self.cloud {
-            v.extend([p[0], p[1], *k as f64]);
+            v.extend(p);
+            v.push(*k as f64);
         }
         v
     }
 
-    /// [`BasinPlan::encode`] の配列から戻す。形が合わなければ None
-    pub fn decode(v: &[f64]) -> Option<BasinPlan> {
+    /// [`BasinPlan::encode`] の配列から戻す（状態の数が `D` の計画）。形が合わなければ None
+    pub fn decode_dims(v: &[f64]) -> Option<BasinPlan<D>> {
         let mut at = 0;
         let mut next = || -> Option<f64> {
             let x = *v.get(at)?;
@@ -236,6 +331,9 @@ impl BasinPlan {
             Some(x)
         };
         let count = |x: f64| (x >= 0.0 && x.fract() == 0.0 && x < 1e9).then_some(x as usize);
+        if count(next()?)? != D {
+            return None;
+        }
         let (w, h) = (count(next()?)?, count(next()?)?);
         let rect = [next()?, next()?, next()?, next()?];
         let (t0, time, limit, swap) = (next()?, next()?, next()?, next()? != 0.0);
@@ -245,39 +343,46 @@ impl BasinPlan {
             return None;
         }
         let nt = next()?;
-        let targets = if nt < 0.0 {
-            None
-        } else {
-            Some((0..count(nt)?).map(|_| Some([next()?, next()?])).collect::<Option<Vec<[f64; 2]>>>()?)
+        let point = |next: &mut dyn FnMut() -> Option<f64>| -> Option<[f64; D]> {
+            let mut p = [0.0; D];
+            for x in p.iter_mut() {
+                *x = next()?;
+            }
+            Some(p)
         };
+        let targets = if nt < 0.0 { None } else { Some((0..count(nt)?).map(|_| point(&mut next)).collect::<Option<Vec<[f64; D]>>>()?) };
+        let mut order = [0usize; D];
+        for a in order.iter_mut() {
+            *a = count(next()?).filter(|&a| a < 3)?;
+        }
+        let (pos, diag) = (next()?, next()?);
         let nd = count(next()?)?;
         let dests = (0..nd)
             .map(|_| {
-                let (x, y, eq, px) = (next()?, next()?, next()?, next()?);
-                Some(Destination { center: [x, y], equilibrium: eq != 0.0, pixels: count(px)? })
+                let center = point(&mut next)?;
+                let (eq, px) = (next()?, next()?);
+                Some(Destination { center, equilibrium: eq != 0.0, pixels: count(px)? })
             })
             .collect::<Option<Vec<_>>>()?;
         let nc = count(next()?)?;
         let cloud = (0..nc)
             .map(|_| {
-                let (x, y, k) = (next()?, next()?, count(next()?)?);
-                (k < nd).then_some(([x, y], k))
+                let p = point(&mut next)?;
+                let k = count(next()?)?;
+                (k < nd).then_some((p, k))
             })
             .collect::<Option<Vec<_>>>()?;
         if at != v.len() {
             return None;
         }
-        Some(BasinPlan { rect, w, h, opt: BasinOptions { t0, time, limit, swap, targets }, dests, cloud, levels })
+        Some(BasinPlan { rect, w, h, opt: BasinOptions { t0, time, limit, swap, targets }, dests, cloud, levels, order, pos, diag })
     }
 
-    /// 画素 (i, j) の中心を初めの状態にしたもの
+    /// 画素 (i, j) の中心を初めの状態にしたもの（画面の点 (横, 縦) か (横, 奥, pos) の成分を、状態の並び `order` に）
     fn start(&self, i: usize, j: usize) -> Vec<f64> {
         let (x, y) = pixel_center(self.rect, self.w, self.h, i, j);
-        if self.opt.swap {
-            vec![y, x]
-        } else {
-            vec![x, y]
-        }
+        let s = [x, y, self.pos];
+        self.order.iter().map(|&a| s[a]).collect()
     }
 }
 
@@ -293,8 +398,8 @@ pub enum PixelEnd {
     Copied,
     /// 計画の行き先 k の近くに入って止めた（その時刻）
     Hit(usize, f64),
-    /// T までにどの行き先の近くにも入らなかった（最後の状態）
-    Left([f64; 2]),
+    /// T までにどの行き先の近くにも入らなかった（最後の状態。2 つの状態は 3 つ目の成分が 0）
+    Left([f64; 3]),
     /// 箱を出た・途中で値が有限でなくなった（無限へ）
     Escaped,
     /// 初めの点で右辺が定義されない
@@ -311,7 +416,7 @@ impl PixelEnd {
         out.extend(match *self {
             PixelEnd::Copied => [0.0, 0.0, 0.0, 0.0],
             PixelEnd::Hit(k, t) => [1.0, k as f64, t, 0.0],
-            PixelEnd::Left(s) => [2.0, s[0], s[1], 0.0],
+            PixelEnd::Left(s) => [2.0, s[0], s[1], s[2]],
             PixelEnd::Escaped => [4.0, 0.0, 0.0, 0.0],
             PixelEnd::Undefined => [5.0, 0.0, 0.0, 0.0],
             PixelEnd::Truncated => [6.0, 0.0, 0.0, 0.0],
@@ -322,7 +427,7 @@ impl PixelEnd {
         Some(match (v[0], v[1], v[2], v[3]) {
             (c, _, _, _) if c == 0.0 => PixelEnd::Copied,
             (c, k, t, _) if c == 1.0 && k >= 0.0 && k.fract() == 0.0 => PixelEnd::Hit(k as usize, t),
-            (c, x, y, _) if c == 2.0 => PixelEnd::Left([x, y]),
+            (c, x, y, z) if c == 2.0 => PixelEnd::Left([x, y, z]),
             (c, _, _, _) if c == 4.0 => PixelEnd::Escaped,
             (c, _, _, _) if c == 5.0 => PixelEnd::Undefined,
             (c, _, _, _) if c == 6.0 => PixelEnd::Truncated,
@@ -340,44 +445,88 @@ impl PixelEnd {
     }
 }
 
-/// 時間に依らない（右辺が t を使わない）2 成分の式か。平衡点を探せるのはこのときだけ
-/// （変数は状態の 2 つと t。式が使う所までの先頭の変数を持つので、t を持っていても使っていなければよい）
-fn autonomous(sys: &FlowSystem) -> bool {
-    sys.dims == 2 && sys.rhs.len() == 2 && sys.rhs.iter().all(|p| p.vars().len() <= 3 && (p.vars().len() <= 2 || !p.uses_var_index(2)))
+/// 時間に依らない（右辺が t を使わない）`d` 成分の式か。平衡点を探せるのはこのときだけ
+/// （変数は状態の d 個と t。式が使う所までの先頭の変数を持つので、t を持っていても使っていなければよい）
+fn autonomous(sys: &FlowSystem, d: usize) -> bool {
+    sys.dims == d && sys.rhs.len() == d && sys.rhs.iter().all(|p| p.vars().len() <= d + 1 && (p.vars().len() <= d || !p.uses_var_index(d)))
 }
 
-/// 右辺を点の列でまとめて計算する（時間に依らない式だけ。t の列は使われないので 0）
-fn rhs_batch(rhs: &[Program], xs: &[f64], ys: &[f64]) -> (Vec<f64>, Vec<f64>) {
-    let ts = vec![0.0; xs.len()];
-    let cols: [&[f64]; 3] = [xs, ys, &ts];
-    let (mut a, mut b) = (vec![0.0; xs.len()], vec![0.0; xs.len()]);
-    rhs[0].eval_batch_real(&cols[..rhs[0].vars().len()], &mut a);
-    rhs[1].eval_batch_real(&cols[..rhs[1].vars().len()], &mut b);
-    (a, b)
+/// 右辺を点の列（成分ごとの列 `cols`）でまとめて計算する（時間に依らない式だけ。t の列は使われないので 0）。成分ごとの列を返す
+fn rhs_batch(rhs: &[Program], cols: &[&[f64]]) -> Vec<Vec<f64>> {
+    let n = cols[0].len();
+    let ts = vec![0.0; n];
+    let mut all: Vec<&[f64]> = cols.to_vec();
+    all.push(&ts);
+    rhs.iter()
+        .map(|p| {
+            let mut out = vec![0.0; n];
+            p.eval_batch_real(&all[..p.vars().len()], &mut out);
+            out
+        })
+        .collect()
 }
 
-/// 点の列でのヤコビ行列 [∂f₀/∂x, ∂f₀/∂y, ∂f₁/∂x, ∂f₁/∂y]（前進差分。`f0`・`f1` はその点での右辺）
-fn jacobians(rhs: &[Program], xs: &[f64], ys: &[f64], f0: &[f64], f1: &[f64], scale: f64) -> Vec<[f64; 4]> {
-    let dx: Vec<f64> = xs.iter().map(|v| 1e-7 * v.abs().max(scale)).collect();
-    let dy: Vec<f64> = ys.iter().map(|v| 1e-7 * v.abs().max(scale)).collect();
-    let xp: Vec<f64> = xs.iter().zip(&dx).map(|(v, d)| v + d).collect();
-    let yp: Vec<f64> = ys.iter().zip(&dy).map(|(v, d)| v + d).collect();
-    let (a0, a1) = rhs_batch(rhs, &xp, ys);
-    let (b0, b1) = rhs_batch(rhs, xs, &yp);
-    (0..xs.len()).map(|r| [(a0[r] - f0[r]) / dx[r], (b0[r] - f0[r]) / dy[r], (a1[r] - f1[r]) / dx[r], (b1[r] - f1[r]) / dy[r]]).collect()
+/// 点の列でのヤコビ行列（行ごと: [∂f₀/∂x₀, ∂f₀/∂x₁, …, ∂f₁/∂x₀, …]。前進差分。`f` はその点での右辺の列）。
+/// 2 つの状態は [∂f₀/∂x, ∂f₀/∂y, ∂f₁/∂x, ∂f₁/∂y]（B8 と同じ並び・同じ計算）
+fn jacobians(rhs: &[Program], cols: &[Vec<f64>], f: &[Vec<f64>], scale: f64) -> Vec<[f64; 9]> {
+    let d = cols.len();
+    let n = cols[0].len();
+    let mut jac = vec![[0.0; 9]; n];
+    for j in 0..d {
+        let step: Vec<f64> = cols[j].iter().map(|v| 1e-7 * v.abs().max(scale)).collect();
+        let moved: Vec<f64> = cols[j].iter().zip(&step).map(|(v, e)| v + e).collect();
+        let mut c: Vec<&[f64]> = cols.iter().map(|c| &c[..]).collect();
+        c[j] = &moved;
+        let g = rhs_batch(rhs, &c);
+        for r in 0..n {
+            for i in 0..d {
+                jac[r][i * d + j] = (g[i][r] - f[i][r]) / step[r];
+            }
+        }
+    }
+    jac
 }
 
-/// 固有値の実部が両方負（トレース < 0・行列式 > 0）。鞍点（行列式 < 0）・渦の中心（トレース 0）は偽
-fn stable(j: &[f64; 4]) -> bool {
-    let (tr, det) = (j[0] + j[3], j[0] * j[3] - j[1] * j[2]);
-    tr < 0.0 && det > 0.0
+/// 3 × 3 の行列式（行ごとの 9 個）
+fn det3(j: &[f64; 9]) -> f64 {
+    j[0] * (j[4] * j[8] - j[5] * j[7]) - j[1] * (j[3] * j[8] - j[5] * j[6]) + j[2] * (j[3] * j[7] - j[4] * j[6])
 }
 
-/// ニュートン法の 1 歩 −J⁻¹f（行列式が 0・有限でなければ None）
-fn newton_step(j: &[f64; 4], f: [f64; 2]) -> Option<[f64; 2]> {
-    let det = j[0] * j[3] - j[1] * j[2];
-    let d = [-(j[3] * f[0] - j[1] * f[1]) / det, -(-j[2] * f[0] + j[0] * f[1]) / det];
-    (d[0].is_finite() && d[1].is_finite()).then_some(d)
+/// 固有値の実部がどれも負。2 つの状態はトレース < 0・行列式 > 0（鞍点（行列式 < 0）・渦の中心（トレース 0）は偽）。
+/// 3 つの状態は特性多項式 λ³ + a₁λ² + a₂λ + a₃ のラウス・フルビッツの条件 a₁ > 0・a₃ > 0・a₁a₂ > a₃
+fn stable(j: &[f64; 9], d: usize) -> bool {
+    if d == 2 {
+        let (tr, det) = (j[0] + j[3], j[0] * j[3] - j[1] * j[2]);
+        return tr < 0.0 && det > 0.0;
+    }
+    let tr = j[0] + j[4] + j[8];
+    let minors = (j[0] * j[4] - j[1] * j[3]) + (j[0] * j[8] - j[2] * j[6]) + (j[4] * j[8] - j[5] * j[7]);
+    let (a1, a2, a3) = (-tr, minors, -det3(j));
+    a1 > 0.0 && a3 > 0.0 && a1 * a2 > a3
+}
+
+/// ニュートン法の 1 歩 −J⁻¹f（行列式が 0・有限でなければ None。2 つの状態は 3 つ目が 0）
+fn newton_step(j: &[f64; 9], f: &[f64], d: usize) -> Option<[f64; 3]> {
+    if d == 2 {
+        let det = j[0] * j[3] - j[1] * j[2];
+        let s = [-(j[3] * f[0] - j[1] * f[1]) / det, -(-j[2] * f[0] + j[0] * f[1]) / det];
+        return (s[0].is_finite() && s[1].is_finite()).then_some([s[0], s[1], 0.0]);
+    }
+    let det = det3(j);
+    // 余因子の行列（転置したもの）で解く
+    let inv = [
+        j[4] * j[8] - j[5] * j[7],
+        j[2] * j[7] - j[1] * j[8],
+        j[1] * j[5] - j[2] * j[4],
+        j[5] * j[6] - j[3] * j[8],
+        j[0] * j[8] - j[2] * j[6],
+        j[2] * j[3] - j[0] * j[5],
+        j[3] * j[7] - j[4] * j[6],
+        j[1] * j[6] - j[0] * j[7],
+        j[0] * j[4] - j[1] * j[3],
+    ];
+    let s: [f64; 3] = std::array::from_fn(|i| -(inv[3 * i] * f[0] + inv[3 * i + 1] * f[1] + inv[3 * i + 2] * f[2]) / det);
+    s.iter().all(|v| v.is_finite()).then_some(s)
 }
 
 /// 安定な平衡点の近くで早く止める判定（B8 の 4。1 段目で使う）。流す点ごとに、右辺の大きさが ε₂（時間 1 あたり）より小さくなったら
@@ -386,32 +535,32 @@ fn newton_step(j: &[f64; 4], f: [f64; 2]) -> Option<[f64; 2]> {
 /// 両方負なら、次に受け入れた歩で止める（p* の近くへ落ち着く）。鞍点の近くでは行列式が負なので止めない。平衡点の無い所
 /// （ゆっくり動くだけの所）ではニュートン法が収まらないので止めない。止めなかった点は [`SETTLE_WAIT`] 歩の後にまた調べる。
 /// 判定はその点の状態だけで決まるので、ほかの点によらない
-struct Settle<'a> {
+struct Settle<'a, const D: usize> {
     rhs: &'a [Program],
     eps2: f64,
     limit: f64,
     /// 点ごとの、次に調べるまでの歩数
     wait: Vec<u8>,
     /// 調べる点（番号・状態・右辺）
-    queue: Vec<(usize, [f64; 2], [f64; 2])>,
+    queue: Vec<(usize, [f64; D], [f64; D])>,
     /// 点ごとの判定: 落ち着く先の平衡点
-    found: Vec<Option<[f64; 2]>>,
+    found: Vec<Option<[f64; D]>>,
 }
 
-impl<'a> Settle<'a> {
+impl<'a, const D: usize> Settle<'a, D> {
     /// 時間に依る式なら None（平衡点が決まらない）
-    fn new(sys: &FlowSystem<'a>, points: usize, eps2: f64, limit: f64) -> Option<Settle<'a>> {
-        autonomous(sys).then(|| Settle { rhs: sys.rhs, eps2, limit, wait: vec![0; points], queue: Vec::new(), found: vec![None; points] })
+    fn new(sys: &FlowSystem<'a>, points: usize, eps2: f64, limit: f64) -> Option<Settle<'a, D>> {
+        autonomous(sys, D).then(|| Settle { rhs: sys.rhs, eps2, limit, wait: vec![0; points], queue: Vec::new(), found: vec![None; points] })
     }
 
     /// 受け入れた歩ごとに呼ぶ。止めるなら、落ち着く先の平衡点
-    fn on_step(&mut self, i: usize, y: &[f64], f: &[f64]) -> Option<[f64; 2]> {
+    fn on_step(&mut self, i: usize, y: &[f64], f: &[f64]) -> Option<[f64; D]> {
         if let Some(p) = self.found[i] {
             return Some(p);
         }
-        if f[0].hypot(f[1]) < self.eps2 {
+        if norm(&f[..D]) < self.eps2 {
             if self.wait[i] == 0 {
-                self.queue.push((i, [y[0], y[1]], [f[0], f[1]]));
+                self.queue.push((i, head(y), head(f)));
                 self.wait[i] = SETTLE_WAIT;
             } else {
                 self.wait[i] -= 1;
@@ -421,44 +570,43 @@ impl<'a> Settle<'a> {
     }
 
     /// 歩の間に、たまった点をまとめて調べる: その点から（まとめて）ニュートン法を回し、6 回までに収まって、
-    /// 収まった点 p* が ε₂ 以内・箱の中で、p* のヤコビ行列の固有値の実部が両方負なら、次に受け入れた歩で止める
+    /// 収まった点 p* が ε₂ 以内・箱の中で、p* のヤコビ行列の固有値の実部がどれも負なら、次に受け入れた歩で止める
     fn check(&mut self) {
         if self.queue.is_empty() {
             return;
         }
         let q = std::mem::take(&mut self.queue);
-        // live: まだ回している点（q の番号）と、今の点・その右辺
+        // live: まだ回している点（q の番号）と、今の点・その右辺（成分ごとの列）
         let mut live: Vec<usize> = (0..q.len()).collect();
-        let mut px: Vec<f64> = q.iter().map(|e| e.1[0]).collect();
-        let mut py: Vec<f64> = q.iter().map(|e| e.1[1]).collect();
-        let mut f0: Vec<f64> = q.iter().map(|e| e.2[0]).collect();
-        let mut f1: Vec<f64> = q.iter().map(|e| e.2[1]).collect();
+        let mut p: Vec<Vec<f64>> = (0..D).map(|a| q.iter().map(|e| e.1[a]).collect()).collect();
+        let mut f: Vec<Vec<f64>> = (0..D).map(|a| q.iter().map(|e| e.2[a]).collect()).collect();
         for _ in 0..6 {
-            let jac = jacobians(self.rhs, &px, &py, &f0, &f1, self.eps2);
-            let mut keep = Vec::with_capacity(live.len());
+            let jac = jacobians(self.rhs, &p, &f, self.eps2);
+            let mut keep: Vec<(usize, [f64; D])> = Vec::with_capacity(live.len());
             for (r, j) in jac.iter().enumerate() {
-                let Some(d) = newton_step(j, [f0[r], f1[r]]) else { continue };
-                let (x, y) = (px[r] + d[0], py[r] + d[1]);
+                let fr: [f64; D] = std::array::from_fn(|a| f[a][r]);
+                let Some(d) = newton_step(j, &fr, D) else { continue };
+                let x: [f64; D] = std::array::from_fn(|a| p[a][r] + d[a]);
                 let start = q[live[r]].1;
-                if !((x - start[0]).hypot(y - start[1]) <= self.eps2 && x.abs() < self.limit && y.abs() < self.limit) {
+                if !(dist(&x, &start) <= self.eps2 && x.iter().all(|v| v.abs() < self.limit)) {
                     continue;
                 }
-                if d[0].hypot(d[1]) <= 1e-9 * self.eps2 {
+                if norm(&d[..D]) <= 1e-9 * self.eps2 {
                     // 収まった: 鞍点（固有値の実部の符号が違う）・不安定な点では止めない
-                    if stable(j) {
-                        self.found[q[live[r]].0] = Some([x, y]);
+                    if stable(j, D) {
+                        self.found[q[live[r]].0] = Some(x);
                     }
                     continue;
                 }
-                keep.push((r, x, y));
+                keep.push((r, x));
             }
             if keep.is_empty() {
                 return;
             }
-            live = keep.iter().map(|&(r, _, _)| live[r]).collect();
-            px = keep.iter().map(|&(_, x, _)| x).collect();
-            py = keep.iter().map(|&(_, _, y)| y).collect();
-            (f0, f1) = rhs_batch(self.rhs, &px, &py);
+            live = keep.iter().map(|&(r, _)| live[r]).collect();
+            p = (0..D).map(|a| keep.iter().map(|(_, x)| x[a]).collect()).collect();
+            let cols: Vec<&[f64]> = p.iter().map(|c| &c[..]).collect();
+            f = rhs_batch(self.rhs, &cols);
         }
     }
 }
@@ -466,7 +614,7 @@ impl<'a> Settle<'a> {
 /// 画素 `list`（番号は画像全体の i + j·w）を流し、行き先の点の群れの近くに入った所で止める。結果は `list` と同じ順。
 /// 安定な平衡点の近くで止める判定（[`Settle`]）は、ここでは使わない: 1 段目で止めた点も群れに入るので、群れの近くに入るほうが先に来る
 /// （測ると、使うと判定の分だけ 1 割ほど遅くなり、止まる時刻は変わらなかった）
-fn run_pixels(sys: &FlowSystem, plan: &BasinPlan, cloud: &Cloud, list: &[usize]) -> Vec<PixelEnd> {
+fn run_pixels<const D: usize>(sys: &FlowSystem, plan: &BasinPlan<D>, cloud: &Cloud<D>, list: &[usize]) -> Vec<PixelEnd> {
     if list.is_empty() {
         return Vec::new();
     }
@@ -479,7 +627,7 @@ fn run_pixels(sys: &FlowSystem, plan: &BasinPlan, cloud: &Cloud, list: &[usize])
         sys,
         &starts,
         fopt,
-        &mut |r, y, t, _| match cloud.near([y[0], y[1]]) {
+        &mut |r, y, t, _| match cloud.near(y) {
             Some(k) => {
                 hit[r] = Some((k, t));
                 true
@@ -492,7 +640,7 @@ fn run_pixels(sys: &FlowSystem, plan: &BasinPlan, cloud: &Cloud, list: &[usize])
         .enumerate()
         .map(|(r, e)| match e.stop {
             Stop::Asked => hit[r].map_or(PixelEnd::Truncated, |(k, t)| PixelEnd::Hit(k, t)),
-            Stop::Reached => PixelEnd::Left([e.state[0], e.state[1]]),
+            Stop::Reached => PixelEnd::Left([e.state[0], e.state[1], if D > 2 { e.state[2] } else { 0.0 }]),
             Stop::Escaped => PixelEnd::Escaped,
             Stop::NotFinite if e.steps > 0 => PixelEnd::Escaped,
             Stop::NotFinite => PixelEnd::Undefined,
@@ -537,7 +685,8 @@ pub fn basin_plan(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt: &Ba
 pub fn basin_plan_with(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt: &BasinOptions, levels: Vec<usize>, settle: bool) -> BasinPlan {
     assert_eq!(sys.dims, 2);
     assert!(valid_levels(&levels), "{levels:?}");
-    let eps2 = 1e-2 * (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
+    let diag = (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
+    let eps2 = 1e-2 * diag;
     let n = w * h;
     let mut dests: Vec<Destination> = Vec::new();
     let mut cloud: Vec<([f64; 2], usize)> = Vec::new();
@@ -564,7 +713,7 @@ pub fn basin_plan_with(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt
             })
             .collect();
         let fopt = FlowOptions::new(opt.t0, opt.t0 + opt.time, opt.limit);
-        let ends = if settle { flow_until_settled(sys, &starts, fopt, eps2) } else { flow_batch_with(sys, &starts, fopt, &mut |_, _, _, _| false, &mut || {}).into_iter().map(|e| (e, None)).collect() };
+        let ends = if settle { settle_flow::<2>(sys, &starts, fopt, eps2) } else { flow_batch_with(sys, &starts, fopt, &mut |_, _, _, _| false, &mut || {}).into_iter().map(|e| (e, None)).collect() };
         // T に着いた点と、安定な平衡点の近くで止めた点の、最後の状態。止めた点は、行き先の中心には落ち着く先の平衡点 p* を使う
         // （止めた所は p* から ε₂ ほど離れているので、重心がずれて「(2π, 0)」が「(6.32, 0)」になる）。
         // 群れには止めた所を入れる（2 段目は、その近くに入った所で止まる）
@@ -583,13 +732,18 @@ pub fn basin_plan_with(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt
         let ids = cluster(&finals, eps2, (finals.len() / 2000).max(5));
         add_clusters(&finals, &centers, &ids, eps2, &mut dests, &mut cloud);
     }
-    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels }
+    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels, order: if opt.swap { [1, 0] } else { [0, 1] }, pos: 0.0, diag }
 }
 
 /// 点 `starts` を流し、安定な平衡点の近くに落ち着いた点は早く止める（1 段目。B8 の 4。[`Settle`]。`eps2` は ε₂）。
 /// 点ごとの結果（止めた点は [`Stop::Asked`]）と、止めたなら落ち着く先の平衡点。時間に依る式では止めない
 pub fn flow_until_settled(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, eps2: f64) -> Vec<(FlowEnd, Option<[f64; 2]>)> {
-    let st = Settle::new(sys, starts.len(), eps2, opt.limit).map(RefCell::new);
+    settle_flow::<2>(sys, starts, opt, eps2)
+}
+
+/// [`flow_until_settled`] の、状態の数 `D` の形
+fn settle_flow<const D: usize>(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, eps2: f64) -> Vec<(FlowEnd, Option<[f64; D]>)> {
+    let st = Settle::<D>::new(sys, starts.len(), eps2, opt.limit).map(RefCell::new);
     let ends = flow_batch_with(
         sys,
         starts,
@@ -614,61 +768,151 @@ pub fn flow_until_settled(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOption
 /// （平衡点が消えた・安定でなくなった・2 つが同じ点になった・時間に依る式）なら None（1 段目からやり直す）
 pub fn basin_plan_reuse(sys: &FlowSystem, prev: &BasinPlan, rect: [f64; 4], w: usize, h: usize, opt: &BasinOptions) -> Option<BasinPlan> {
     let same = prev.rect == rect && prev.opt.t0 == opt.t0 && prev.opt.time == opt.time && prev.opt.swap == opt.swap && prev.opt.limit == opt.limit;
-    if !same || opt.targets.is_some() || prev.opt.targets.is_some() || prev.dests.is_empty() || !autonomous(sys) {
+    if !same || opt.targets.is_some() || prev.opt.targets.is_some() || prev.dests.is_empty() || !autonomous(sys, 2) {
         return None;
     }
     let eps2 = 1e-2 * (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
-    let mut moved: Vec<[f64; 2]> = Vec::with_capacity(prev.dests.len());
+    let (dests, cloud) = moved_dests(sys, prev, eps2, opt.limit)?;
+    Some(BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: prev.levels.clone(), order: prev.order, pos: 0.0, diag: prev.diag })
+}
+
+/// 前の計画の行き先（全部が平衡点）を、今の式の平衡点へニュートン法で直す（[`basin_plan_reuse`]・[`basin_plan_3d_reuse`]）。
+/// 点の群れは、行き先が動いた分だけずらす。どれかが直せない・2 つが同じ点になったら None
+fn moved_dests<const D: usize>(sys: &FlowSystem, prev: &BasinPlan<D>, eps2: f64, limit: f64) -> Option<(Vec<Destination<D>>, Vec<([f64; D], usize)>)> {
+    let mut moved: Vec<[f64; D]> = Vec::with_capacity(prev.dests.len());
     for d in &prev.dests {
         if !d.equilibrium {
             return None;
         }
-        let p = equilibrium_near(sys.rhs, d.center, eps2, opt.limit)?;
-        if moved.iter().any(|q| (q[0] - p[0]).hypot(q[1] - p[1]) <= eps2) {
+        let p = equilibrium_near::<D>(sys.rhs, d.center, eps2, limit)?;
+        if moved.iter().any(|q| dist(q, &p) <= eps2) {
             return None;
         }
         moved.push(p);
     }
     let dests = prev.dests.iter().zip(&moved).map(|(d, &p)| Destination { center: p, pixels: d.pixels, equilibrium: true }).collect();
-    let cloud = prev
-        .cloud
-        .iter()
-        .map(|&(q, k)| ([q[0] + (moved[k][0] - prev.dests[k].center[0]), q[1] + (moved[k][1] - prev.dests[k].center[1])], k))
-        .collect();
-    Some(BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: prev.levels.clone() })
+    let cloud = prev.cloud.iter().map(|&(q, k)| (std::array::from_fn(|a| q[a] + (moved[k][a] - prev.dests[k].center[a])), k)).collect();
+    Some((dests, cloud))
 }
 
 /// 点 `p` から始めたニュートン法で、安定な平衡点を探す（20 回まで。箱の外・遠くへ行った・安定でないなら None）
-fn equilibrium_near(rhs: &[Program], p: [f64; 2], eps2: f64, limit: f64) -> Option<[f64; 2]> {
+fn equilibrium_near<const D: usize>(rhs: &[Program], p: [f64; D], eps2: f64, limit: f64) -> Option<[f64; D]> {
     let mut q = p;
+    let at = |q: &[f64; D]| -> Vec<Vec<f64>> { q.iter().map(|&v| vec![v]).collect() };
+    let rhs_at = |c: &Vec<Vec<f64>>| {
+        let cols: Vec<&[f64]> = c.iter().map(|v| &v[..]).collect();
+        rhs_batch(rhs, &cols)
+    };
     for _ in 0..20 {
-        let (f0, f1) = rhs_batch(rhs, &[q[0]], &[q[1]]);
-        let j = jacobians(rhs, &[q[0]], &[q[1]], &f0, &f1, eps2)[0];
-        let d = newton_step(&j, [f0[0], f1[0]])?;
-        q = [q[0] + d[0], q[1] + d[1]];
-        if !(q[0].abs() < limit && q[1].abs() < limit) || (q[0] - p[0]).hypot(q[1] - p[1]) > 100.0 * eps2 {
+        let c = at(&q);
+        let f = rhs_at(&c);
+        let j = jacobians(rhs, &c, &f, eps2)[0];
+        let fr: Vec<f64> = f.iter().map(|v| v[0]).collect();
+        let d = newton_step(&j, &fr, D)?;
+        q = std::array::from_fn(|a| q[a] + d[a]);
+        if !q.iter().all(|v| v.abs() < limit) || dist(&q, &p) > 100.0 * eps2 {
             return None;
         }
-        if d[0].hypot(d[1]) <= 1e-12 * eps2.max(q[0].abs()).max(q[1].abs()) {
-            let (g0, g1) = rhs_batch(rhs, &[q[0]], &[q[1]]);
-            let j = jacobians(rhs, &[q[0]], &[q[1]], &g0, &g1, eps2)[0];
-            return stable(&j).then_some(q);
+        if norm(&d[..D]) <= 1e-12 * q.iter().fold(eps2, |m, v| m.max(v.abs())) {
+            let c = at(&q);
+            let g = rhs_at(&c);
+            let j = jacobians(rhs, &c, &g, eps2)[0];
+            return stable(&j, D).then_some(q);
         }
     }
     None
 }
 
+/// 3 つの状態の式の断面の計画（文書 10 の SL9）: 行き先は、設定の箱 `home`（画面の軸の順 [横の最小, 最大, 奥の…, 縦の…]）を
+/// 各軸 16 等分した粗い格子（[`SCOUT_POINTS`] 点）を T まで流してまとめる（安定な平衡点の近くで早く止める）。画面の範囲・断面の位置に
+/// よらないので、全部の断面で同じ行き先・同じ番号になる。番号は 1 段目のまとまりの大きい順（大きさが同じくらいなら位置の順）。
+/// ε₂ は設定の箱の対角線の 10⁻² 倍。画像は範囲 `rect` を `w` × `h` 画素、断面の縦の座標 `pos`。状態の成分 k は画面の軸 `order[k]`
+#[allow(clippy::too_many_arguments)]
+pub fn basin_plan_3d(sys: &FlowSystem, home: [f64; 6], order: [usize; 3], rect: [f64; 4], w: usize, h: usize, pos: f64, opt: &BasinOptions<3>) -> BasinPlan<3> {
+    assert_eq!(sys.dims, 3);
+    let diag = (home[1] - home[0]).hypot(home[3] - home[2]).hypot(home[5] - home[4]);
+    let eps2 = 1e-2 * diag;
+    let mut dests: Vec<Destination<3>> = Vec::new();
+    let mut cloud: Vec<([f64; 3], usize)> = Vec::new();
+    if let Some(list) = &opt.targets {
+        for (k, &c) in list.iter().enumerate() {
+            dests.push(Destination { center: c, pixels: 0, equilibrium: true });
+            cloud.push((c, k));
+        }
+    } else {
+        let n = (SCOUT_POINTS as f64).cbrt().round() as usize;
+        let side = |a: usize, i: usize| home[2 * a] + (i as f64 + 0.5) * (home[2 * a + 1] - home[2 * a]) / n as f64;
+        let mut starts: Vec<Vec<f64>> = Vec::with_capacity(n * n * n);
+        for k in 0..n {
+            for j in 0..n {
+                for i in 0..n {
+                    let s = [side(0, i), side(1, j), side(2, k)];
+                    starts.push(order.iter().map(|&a| s[a]).collect());
+                }
+            }
+        }
+        let fopt = FlowOptions::new(opt.t0, opt.t0 + opt.time, opt.limit);
+        let ends = settle_flow::<3>(sys, &starts, fopt, eps2);
+        let mut finals: Vec<[f64; 3]> = Vec::new();
+        let mut centers: Vec<[f64; 3]> = Vec::new();
+        for (e, p_star) in &ends {
+            let p = head::<3>(&e.state);
+            if matches!(e.stop, Stop::Reached | Stop::Asked) {
+                finals.push(p);
+                centers.push(p_star.unwrap_or(p));
+            }
+        }
+        let ids = cluster(&finals, eps2, (finals.len() / 2000).max(5));
+        add_clusters(&finals, &centers, &ids, eps2, &mut dests, &mut cloud);
+        // 番号を大きい順（同じくらいなら位置の順）に付け直す（断面ごとには並べ直さないので、ここで決めた番号が色になる）
+        let mut by: Vec<usize> = (0..dests.len()).collect();
+        by.sort_by(|&a, &b| dests[b].pixels.cmp(&dests[a].pixels).then(a.cmp(&b)));
+        same_size_by_position(&mut by, &dests);
+        let mut new_id = vec![0usize; dests.len()];
+        for (k, &o) in by.iter().enumerate() {
+            new_id[o] = k;
+        }
+        dests = by.iter().map(|&o| dests[o].clone()).collect();
+        for c in cloud.iter_mut() {
+            c.1 = new_id[c.1];
+        }
+    }
+    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: LEVELS.to_vec(), order, pos, diag }
+}
+
+/// 3 つの状態の断面で、前の計画 `prev` の行き先を使い回す（SL9）。`exact` なら式・パラメータが同じ（画像だけが違う）ので行き先をそのまま、
+/// でなければ（スライダーを動かしている間）今の式の平衡点へニュートン法で直す（B8 の 3 と同じ）。
+/// 設定の箱・T・初期時刻・状態の並び・止める箱・行き先のリストのどれかが違う・直せないなら None（1 段目からやり直す）
+#[allow(clippy::too_many_arguments)]
+pub fn basin_plan_3d_reuse(
+    sys: &FlowSystem, prev: &BasinPlan<3>, home: [f64; 6], order: [usize; 3], rect: [f64; 4], w: usize, h: usize, pos: f64, opt: &BasinOptions<3>, exact: bool,
+) -> Option<BasinPlan<3>> {
+    let diag = (home[1] - home[0]).hypot(home[3] - home[2]).hypot(home[5] - home[4]);
+    let same = prev.diag == diag && prev.order == order && prev.opt == *opt && prev.levels == LEVELS;
+    if !same || sys.dims != 3 {
+        return None;
+    }
+    if exact {
+        return Some(prev.with_image(rect, w, h, pos));
+    }
+    if opt.targets.is_some() || prev.dests.is_empty() || !autonomous(sys, 3) {
+        return None;
+    }
+    let (dests, cloud) = moved_dests(sys, prev, 1e-2 * diag, opt.limit)?;
+    Some(BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: prev.levels.clone(), order, pos, diag })
+}
+
 /// 画像の行 `rows` だけを求める（画素ごとの答え。行ごと、下の行から）。帯に分けて計算するとき、Worker ごとに呼ぶ。
 /// 写すかの判定に上下の行の画素が要るので、上下 [`BasinPlan::halo`] 行も求め、返すのは `rows` の分だけ
-pub fn basin_rows(sys: &FlowSystem, plan: &BasinPlan, rows: Range<usize>) -> Vec<PixelEnd> {
-    assert_eq!(sys.dims, 2);
+pub fn basin_rows<const D: usize>(sys: &FlowSystem, plan: &BasinPlan<D>, rows: Range<usize>) -> Vec<PixelEnd> {
+    assert_eq!(sys.dims, D);
     let (w, h) = (plan.w, plan.h);
     let r0 = rows.start.min(h);
     let r1 = rows.end.min(h).max(r0);
     if r0 == r1 {
         return Vec::new();
     }
-    let cloud = Cloud::from_points(plan.eps2(), &plan.cloud);
+    let cloud = Cloud::<D>::from_points(plan.eps2(), &plan.cloud);
     let levels = &plan.levels;
     let halo = plan.halo();
     let lo = r0.saturating_sub(halo);
@@ -706,17 +950,17 @@ pub fn basin_rows(sys: &FlowSystem, plan: &BasinPlan, rows: Range<usize>) -> Vec
 }
 
 /// 全部の行の答え `ends`（[`basin_rows`] をつないだもの。w·h 個）から、行き先の番号を付けて画像にする
-pub fn basin_finish(plan: &BasinPlan, ends: &[PixelEnd]) -> BasinResult {
+pub fn basin_finish<const D: usize>(plan: &BasinPlan<D>, ends: &[PixelEnd]) -> BasinResult<D> {
     let (w, h, rect) = (plan.w, plan.h, plan.rect);
     let n = w * h;
     assert_eq!(ends.len(), n);
     let opt = &plan.opt;
-    let diag = (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
+    let diag = plan.diag;
     // eps は行き先の名前で 0 とみなす大きさ
     let (eps, eps2) = (1e-3 * diag, 1e-2 * diag);
     let mut raster = Raster::new(RasterKind::Class, rect, w, h, 2);
     let mut dests = plan.dests.clone();
-    let cloud = Cloud::from_points(eps2, &plan.cloud);
+    let cloud = Cloud::<D>::from_points(eps2, &plan.cloud);
 
     let (mut escaped, mut truncated, mut other, mut undefined) = (0, 0, 0, 0);
     let mut dest_of = vec![-1i32; n];
@@ -750,7 +994,7 @@ pub fn basin_finish(plan: &BasinPlan, ends: &[PixelEnd]) -> BasinResult {
             escaped += 1;
         }
     }
-    let finals: Vec<[f64; 2]> = left.iter().map(|&i| if let PixelEnd::Left(s) = ends[i] { s } else { [f64::NAN; 2] }).collect();
+    let finals: Vec<[f64; D]> = left.iter().map(|&i| if let PixelEnd::Left(s) = ends[i] { head(&s) } else { [f64::NAN; D] }).collect();
     if let Some(list) = &opt.targets {
         // 最後の状態から eps2 以内の、いちばん近い行き先（無ければ、その他）
         for (r, &i) in left.iter().enumerate() {
@@ -758,7 +1002,7 @@ pub fn basin_finish(plan: &BasinPlan, ends: &[PixelEnd]) -> BasinResult {
             dest_of[i] = list
                 .iter()
                 .enumerate()
-                .map(|(k, q)| (k, (q[0] - p[0]).hypot(q[1] - p[1])))
+                .map(|(k, q)| (k, dist(q, &p)))
                 .filter(|&(_, d)| d <= eps2)
                 .min_by(|a, b| a.1.total_cmp(&b.1))
                 .map_or(-1, |(k, _)| k as i32);
@@ -771,17 +1015,20 @@ pub fn basin_finish(plan: &BasinPlan, ends: &[PixelEnd]) -> BasinResult {
         for (r, &i) in left.iter().enumerate() {
             dest_of[i] = if ids[r] >= 0 {
                 (before + ids[r] as usize) as i32
-            } else if let Some(k) = cloud.near(finals[r]) {
+            } else if let Some(k) = cloud.near(&finals[r]) {
                 k as i32
             } else {
                 let p = finals[r];
-                dests.iter().enumerate().min_by(|a, b| (a.1.center[0] - p[0]).hypot(a.1.center[1] - p[1]).total_cmp(&(b.1.center[0] - p[0]).hypot(b.1.center[1] - p[1]))).map_or(-1, |(k, _)| k as i32)
+                dests.iter().enumerate().min_by(|a, b| dist(&a.1.center, &p).total_cmp(&dist(&b.1.center, &p))).map_or(-1, |(k, _)| k as i32)
             };
         }
-        // 1 段目と同じ行き先（中心が eps2 以内）なら、1 つにまとめる
+        // 1 段目と同じ行き先（中心が eps2 以内）なら、1 つにまとめる。3 つの状態の断面（SL9）は、計画の平衡点の 5 ε₂ 以内もまとめる
+        // （ゆっくり回りながら近づく点が T までに入らず、少し手前に別のまとまりを作る。粗い格子の群れは 2 次元より疎らなので、断面ごとに
+        // 番号の増えた行き先が出ていた）
+        let reach = |j: usize| if D > 2 && dests[j].equilibrium { 5.0 * eps2 } else { eps2 };
         let mut same: Vec<usize> = (0..dests.len()).collect();
         for k in before..dests.len() {
-            if let Some(j) = (0..before).find(|&j| (dests[j].center[0] - dests[k].center[0]).hypot(dests[j].center[1] - dests[k].center[1]) <= eps2) {
+            if let Some(j) = (0..before).find(|&j| dist(&dests[j].center, &dests[k].center) <= reach(j)) {
                 same[k] = j;
             }
         }
@@ -795,11 +1042,21 @@ pub fn basin_finish(plan: &BasinPlan, ends: &[PixelEnd]) -> BasinResult {
     for &d in dest_of.iter().filter(|d| **d >= 0) {
         dests[d as usize].pixels += 1;
     }
-    // 自動は大きい順に番号を付け直し、画素の無い行き先を落とす（リストは書いた順のまま）
+    // 自動は大きい順に番号を付け直し、画素の無い行き先を落とす（リストは書いた順のまま）。
+    // 3 つの状態の断面（SL9）は、計画の行き先を計画の番号のまま（断面どうしで同じ番号）にし、この断面で新しく見つかった行き先だけを後ろに大きい順に
     if opt.targets.is_none() {
-        let mut order: Vec<usize> = (0..dests.len()).filter(|&k| dests[k].pixels > 0).collect();
-        order.sort_by(|&a, &b| dests[b].pixels.cmp(&dests[a].pixels).then(a.cmp(&b)));
-        same_size_by_position(&mut order, &dests);
+        let mut order: Vec<usize>;
+        if D > 2 {
+            let base = plan.dests.len();
+            order = (0..base).collect();
+            let mut extra: Vec<usize> = (base..dests.len()).filter(|&k| dests[k].pixels > 0).collect();
+            extra.sort_by(|&a, &b| dests[b].pixels.cmp(&dests[a].pixels).then(a.cmp(&b)));
+            order.extend(extra);
+        } else {
+            order = (0..dests.len()).filter(|&k| dests[k].pixels > 0).collect();
+            order.sort_by(|&a, &b| dests[b].pixels.cmp(&dests[a].pixels).then(a.cmp(&b)));
+            same_size_by_position(&mut order, &dests);
+        }
         let mut new_id = vec![-1i32; dests.len()];
         for (k, &o) in order.iter().enumerate() {
             new_id[o] = k as i32;
@@ -840,7 +1097,15 @@ pub fn basin_finish(plan: &BasinPlan, ends: &[PixelEnd]) -> BasinResult {
     raster.labels = dests
         .iter()
         .take(MAX_CLASSES)
-        .map(|d| if d.equilibrium { format!("{} の近く", point_text(d.center, opt.swap, eps)) } else { "周期的な動き".to_string() })
+        .map(|d| {
+            if !d.equilibrium {
+                "周期的な動き".to_string()
+            } else if D == 2 {
+                format!("{} の近く", point_text([d.center[0], d.center[1]], opt.swap, eps))
+            } else {
+                format!("{} の近く", point_text_in(&d.center, &(0..D).collect::<Vec<_>>(), eps))
+            }
+        })
         .collect();
     BasinResult { raster, dests, dest_of, escaped, truncated, other, undefined }
 }
@@ -860,12 +1125,19 @@ pub fn basin(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt: &BasinOp
 /// 大きさが同じくらい（いちばん大きいものの [`SAME_SIZE`] 以内）の行き先の並びを、位置の順（状態の 1 つ目の成分、次に 2 つ目）にする。
 /// `order` は大きい順に並べた番号。左右対称な系（二重井戸・振り子の左右の谷）では、どちらの画素が多いかが表示範囲・スライダーの値で
 /// 揺れるので、大きさだけで番号（= 色）を決めると、スライダーを動かすたびに色が入れ替わる
-fn same_size_by_position(order: &mut [usize], dests: &[Destination]) {
+fn same_size_by_position<const D: usize>(order: &mut [usize], dests: &[Destination<D>]) {
     let mut start = 0;
     while start < order.len() {
         let big = dests[order[start]].pixels as f64;
         let end = start + order[start..].iter().take_while(|&&k| dests[k].pixels as f64 >= (1.0 - SAME_SIZE) * big).count();
-        order[start..end].sort_by(|&a, &b| dests[a].center[0].total_cmp(&dests[b].center[0]).then(dests[a].center[1].total_cmp(&dests[b].center[1])));
+        order[start..end].sort_by(|&a, &b| {
+            let (p, q) = (&dests[a].center, &dests[b].center);
+            let mut o = p[0].total_cmp(&q[0]).then(p[1].total_cmp(&q[1]));
+            for k in 2..D {
+                o = o.then(p[k].total_cmp(&q[k]));
+            }
+            o
+        });
         start = end;
     }
 }
@@ -876,24 +1148,25 @@ const SAME_SIZE: f64 = 0.05;
 /// まとめた点（`ids` は [`cluster`] の番号）を行き先にして `dests` の後ろに足し、点を `cloud` に入れる（番号は `dests` の番号）。
 /// 行き先の中心は `centers`（点ごとの、中心に使う点。ふつうは `pts` と同じ）の重心。
 /// 平衡点か: まとまりの点の重心からの広がりが `eps2` の 10 倍より小さい
-fn add_clusters(pts: &[[f64; 2]], centers_of: &[[f64; 2]], ids: &[i32], eps2: f64, dests: &mut Vec<Destination>, cloud: &mut Vec<([f64; 2], usize)>) {
+fn add_clusters<const D: usize>(pts: &[[f64; D]], centers_of: &[[f64; D]], ids: &[i32], eps2: f64, dests: &mut Vec<Destination<D>>, cloud: &mut Vec<([f64; D], usize)>) {
     let base = dests.len();
     let count = ids.iter().filter(|&&c| c >= 0).map(|&c| c as usize + 1).max().unwrap_or(0);
-    let mut sum = vec![[0.0f64; 2]; count];
+    let mut sum = vec![[0.0f64; D]; count];
     let mut num = vec![0usize; count];
     for (p, &c) in centers_of.iter().zip(ids) {
         if c >= 0 {
-            sum[c as usize][0] += p[0];
-            sum[c as usize][1] += p[1];
+            for a in 0..D {
+                sum[c as usize][a] += p[a];
+            }
             num[c as usize] += 1;
         }
     }
-    let centers: Vec<[f64; 2]> = sum.iter().zip(&num).map(|(s, &m)| [s[0] / m as f64, s[1] / m as f64]).collect();
+    let centers: Vec<[f64; D]> = sum.iter().zip(&num).map(|(s, &m)| std::array::from_fn(|a| s[a] / m as f64)).collect();
     let mut spread = vec![0.0f64; count];
     for (p, &c) in pts.iter().zip(ids) {
         if c >= 0 {
             let q = centers[c as usize];
-            spread[c as usize] = spread[c as usize].max((p[0] - q[0]).hypot(p[1] - q[1]));
+            spread[c as usize] = spread[c as usize].max(dist(p, &q));
             cloud.push((*p, base + c as usize));
         }
     }
@@ -904,6 +1177,11 @@ fn add_clusters(pts: &[[f64; 2]], centers_of: &[[f64; 2]], ids: &[i32], eps2: f6
 pub fn point_text(p: [f64; 2], swap: bool, tiny: f64) -> String {
     let (a, b) = if swap { (p[1], p[0]) } else { (p[0], p[1]) };
     format!("({}, {})", num(a, tiny), num(b, tiny))
+}
+
+/// 状態の点を、成分 `order[0]`, `order[1]`, … の順の文字にする（[`point_text`] の一般の形。3 つの状態の断面の行き先の名前。SL9）
+pub fn point_text_in(p: &[f64], order: &[usize], tiny: f64) -> String {
+    format!("({})", order.iter().map(|&k| num(p[k], tiny)).collect::<Vec<_>>().join(", "))
 }
 
 fn num(v: f64, tiny: f64) -> String {
@@ -924,26 +1202,47 @@ fn num(v: f64, tiny: f64) -> String {
 }
 
 /// 点を、距離 `eps` 以内どうしでつないでまとめる。まわりの `eps` 以内に（自分を含めて）`min_pts` 個以上の点がある点（芯）どうしだけをつなぎ、
-/// 芯でない点は `eps` 以内に芯があればそのまとまりに入れる。まとまりの番号は大きい順に 0, 1, …、どこにも入らない点（と有限でない点）は −1
-pub fn cluster(pts: &[[f64; 2]], eps: f64, min_pts: usize) -> Vec<i32> {
+/// 芯でない点は `eps` 以内に芯があればそのまとまりに入れる。まとまりの番号は大きい順に 0, 1, …、どこにも入らない点（と有限でない点）は −1。
+/// 点は `D` 次元（2 か 3。SL9）
+pub fn cluster<const D: usize>(pts: &[[f64; D]], eps: f64, min_pts: usize) -> Vec<i32> {
     let n = pts.len();
     let mut out = vec![-1i32; n];
     if n == 0 || !(eps > 0.0) {
         return out;
     }
-    // 升の 1 辺は eps/√2（同じ升の 2 点は eps 以内）。eps 以内の点は、となり 2 升まで（5 × 5）
-    let cs = eps / std::f64::consts::SQRT_2;
-    let key = |p: &[f64; 2]| ((p[0] / cs).floor() as i64, (p[1] / cs).floor() as i64);
-    let mut cells: HashMap<(i64, i64), Vec<usize>> = HashMap::new();
+    // 升の 1 辺は eps/√D（同じ升の 2 点は eps 以内）。eps 以内の点は、となり 2 升まで（2 次元は 5 × 5、3 次元は 5 × 5 × 5）
+    let cs = if D == 2 { eps / std::f64::consts::SQRT_2 } else { eps / (D as f64).sqrt() };
+    let key = |p: &[f64; D]| -> [i64; D] { std::array::from_fn(|a| (p[a] / cs).floor() as i64) };
+    let mut cells: HashMap<[i64; D], Vec<usize>> = HashMap::new();
     for (i, p) in pts.iter().enumerate() {
-        if p[0].is_finite() && p[1].is_finite() {
+        if p.iter().all(|v| v.is_finite()) {
             cells.entry(key(p)).or_default().push(i);
         }
     }
-    let near = |i: usize, j: usize| (pts[i][0] - pts[j][0]).powi(2) + (pts[i][1] - pts[j][1]).powi(2) <= eps * eps;
+    let near = |i: usize, j: usize| {
+        let (a, b) = (&pts[i], &pts[j]);
+        let mut d2 = (a[0] - b[0]).powi(2) + (a[1] - b[1]).powi(2);
+        for k in 2..D {
+            d2 += (a[k] - b[k]).powi(2);
+        }
+        d2 <= eps * eps
+    };
+    // となりの升のずれ（−2〜2。辞書の順: 最初の軸が外側）
+    let offsets: Vec<[i64; D]> = (0..5usize.pow(D as u32))
+        .map(|m| {
+            let mut o = [0i64; D];
+            let mut r = m;
+            for a in (0..D).rev() {
+                o[a] = (r % 5) as i64 - 2;
+                r /= 5;
+            }
+            o
+        })
+        .collect();
+    let shift = |c: &[i64; D], o: &[i64; D]| -> [i64; D] { std::array::from_fn(|a| c[a] + o[a]) };
     // 芯
     let mut core = vec![false; n];
-    for (&(cx, cy), members) in &cells {
+    for (c, members) in &cells {
         if members.len() >= min_pts {
             for &i in members {
                 core[i] = true;
@@ -952,15 +1251,13 @@ pub fn cluster(pts: &[[f64; 2]], eps: f64, min_pts: usize) -> Vec<i32> {
         }
         for &i in members {
             let mut count = 0;
-            'look: for dx in -2..=2 {
-                for dy in -2..=2 {
-                    if let Some(m) = cells.get(&(cx + dx, cy + dy)) {
-                        for &j in m {
-                            if near(i, j) {
-                                count += 1;
-                                if count >= min_pts {
-                                    break 'look;
-                                }
+            'look: for o in &offsets {
+                if let Some(m) = cells.get(&shift(c, o)) {
+                    for &j in m {
+                        if near(i, j) {
+                            count += 1;
+                            if count >= min_pts {
+                                break 'look;
                             }
                         }
                     }
@@ -978,30 +1275,28 @@ pub fn cluster(pts: &[[f64; 2]], eps: f64, min_pts: usize) -> Vec<i32> {
         }
         i
     }
-    let cores: HashMap<(i64, i64), Vec<usize>> =
+    let cores: HashMap<[i64; D], Vec<usize>> =
         cells.iter().map(|(k, m)| (*k, m.iter().copied().filter(|&i| core[i]).collect::<Vec<_>>())).filter(|(_, m): &(_, Vec<usize>)| !m.is_empty()).collect();
-    let mut keys: Vec<(i64, i64)> = cores.keys().copied().collect();
+    let mut keys: Vec<[i64; D]> = cores.keys().copied().collect();
     keys.sort();
-    for &(cx, cy) in &keys {
-        let m = &cores[&(cx, cy)];
+    for c in &keys {
+        let m = &cores[c];
         for &i in &m[1..] {
             let (a, b) = (find(&mut parent, m[0]), find(&mut parent, i));
             parent[a] = b;
         }
-        for dx in -2..=2i64 {
-            for dy in -2..=2i64 {
-                // 組を 1 回だけ見る（辞書の順で後ろの升だけ）
-                if (dx, dy) <= (0, 0) {
-                    continue;
-                }
-                let Some(o) = cores.get(&(cx + dx, cy + dy)) else { continue };
-                if find(&mut parent, m[0]) == find(&mut parent, o[0]) {
-                    continue;
-                }
-                if m.iter().any(|&i| o.iter().any(|&j| near(i, j))) {
-                    let (a, b) = (find(&mut parent, m[0]), find(&mut parent, o[0]));
-                    parent[a] = b;
-                }
+        for o in &offsets {
+            // 組を 1 回だけ見る（辞書の順で後ろの升だけ）
+            if *o <= [0; D] {
+                continue;
+            }
+            let Some(other) = cores.get(&shift(c, o)) else { continue };
+            if find(&mut parent, m[0]) == find(&mut parent, other[0]) {
+                continue;
+            }
+            if m.iter().any(|&i| other.iter().any(|&j| near(i, j))) {
+                let (a, b) = (find(&mut parent, m[0]), find(&mut parent, other[0]));
+                parent[a] = b;
             }
         }
     }
@@ -1012,15 +1307,13 @@ pub fn cluster(pts: &[[f64; 2]], eps: f64, min_pts: usize) -> Vec<i32> {
             root[i] = find(&mut parent, i);
         }
     }
-    for (&(cx, cy), members) in &cells {
+    for (c, members) in &cells {
         for &i in members.iter().filter(|&&i| !core[i]) {
-            'find: for dx in -2..=2 {
-                for dy in -2..=2 {
-                    if let Some(m) = cores.get(&(cx + dx, cy + dy)) {
-                        if let Some(&j) = m.iter().find(|&&j| near(i, j)) {
-                            root[i] = root[j];
-                            break 'find;
-                        }
+            for o in &offsets {
+                if let Some(m) = cores.get(&shift(c, o)) {
+                    if let Some(&j) = m.iter().find(|&&j| near(i, j)) {
+                        root[i] = root[j];
+                        break;
                     }
                 }
             }

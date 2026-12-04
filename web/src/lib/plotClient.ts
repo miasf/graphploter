@@ -462,12 +462,61 @@ function dispatch(n: number, stale: () => boolean, run: (k: number, worker: numb
   })
 }
 
+/**
+ * 計画を作るときに渡す前の計画: 動かしている間は同じ鍵の前の計画（吸引域の行き先を直して使い回す。B8 の 3）。
+ * 3 つの状態の断面の吸引域（計画の 6 つ目が 3。SL9）は止まっているときも渡す（計算エンジンが右辺の指紋を比べ、式・パラメータ・設定の箱が
+ * 同じなら行き先をそのまま使う。断面の位置・画面の範囲によらない）
+ */
+function planToReuse(req: PlotRequest, key: string, last: { key: string; plan: Float64Array } | undefined): Float64Array | null {
+  if (!last) return null
+  if ((req.flags & PLOT_NO_REFINE) !== 0 && last.key === key) return last.plan
+  return last.plan[0] === 3 && last.plan[5] === 3 ? last.plan : null
+}
+
+/**
+ * 断面の積み重ね（文書 10 の SL9）の断面を頼む。依頼 req（flowStackRequest で作ったもの）の計画を担当の Worker に 1 回だけ頼み、
+ * 計画の 5 つ目（断面の縦の座標）を positions の値に書き換えた断面を、空いている Worker に配る（dispatch）。
+ * stale() が真になったら残りは配らずに失敗にする。3 次元の断面でない（計画の画像に断面の位置が無い）なら失敗。
+ * 返すのは断面ごとの画素の値（1 画素 2 つ。positions の順）と画像の大きさ。式ごとの最新の番号・前の計画の記録には触らない
+ */
+export async function requestFlowStack(
+  req: PlotRequest,
+  positions: number[],
+  stale: () => boolean,
+): Promise<{ ok: true; w: number; h: number; slices: Float32Array[]; ms: number } | { ok: false; error: string }> {
+  const t0 = performance.now()
+  const owner = req.itemId % WORKERS
+  const last = lastPlan.get(req.itemId)
+  const prev = last && last.plan[0] === 3 && last.plan[5] === 3 ? last.plan : null
+  const planned = await send<StripStageResponse>(owner, { ...req, requestId: nextId++, strip: { mode: 'plan', prev } })
+  if (stale()) return { ok: false, error: '新しい依頼があるので中止しました' }
+  if (!planned.ok) return { ok: false, error: planned.error }
+  const plan = planned.out
+  if (plan.length < 6) return { ok: false, error: '流れの絵の計画が無い' }
+  const [, w, h] = plan
+  const slices: Float32Array[] = new Array(positions.length)
+  let error = ''
+  const ok = await dispatch(positions.length, stale, async (k, worker) => {
+    const one = plan.slice()
+    one[4] = positions[k]
+    const r = await send<StripStageResponse>(worker, { ...req, requestId: nextId++, strip: { mode: 'slice', plan: one } })
+    if (!r.ok || r.out.length !== w * h * 2) {
+      error = r.ok ? '断面の画像の大きさが合わない' : r.error
+      return false
+    }
+    slices[k] = Float32Array.from(r.out)
+    return true
+  })
+  if (!ok) return { ok: false, error: error || '新しい依頼があるので中止しました' }
+  return { ok: true, w, h, slices, ms: performance.now() - t0 }
+}
+
 /** 流れの絵を帯に分けて計算する。流れの絵を作らない式・途中で失敗したら null（ふつうに計算する） */
 async function stripPlot(req: PlotRequest, owner: number): Promise<PlotResponse | null> {
   const t0 = performance.now()
   const key = stripKey(req)
   const last = lastPlan.get(req.itemId)
-  const prev = (req.flags & PLOT_NO_REFINE) !== 0 && last?.key === key ? last.plan : null
+  const prev = planToReuse(req, key, last)
   const stale = () => latestOf.get(req.itemId) !== req.requestId
   const superseded = (): PlotResponse => ({ requestId: req.requestId, ok: false, error: '新しい依頼があるので中止しました' })
   const planned = await send<StripStageResponse>(owner, { ...req, requestId: nextId++, strip: { mode: 'plan', prev } })

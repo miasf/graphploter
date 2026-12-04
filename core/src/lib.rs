@@ -2132,7 +2132,7 @@ pub fn plot(
         return Err(err("座標系を使う式では、伝達関数・霧の見せ方は使えません"));
     }
     // 流れの絵を帯に分けて計算する途中の段階（計画・帯の行）では、図形は作らない（返す結果は捨てられる。B8）
-    let quick = flow.is_some() && matches!(raster_mode, RasterMode::Plan { .. } | RasterMode::Rows { .. });
+    let quick = flow.is_some() && matches!(raster_mode, RasterMode::Plan { .. } | RasterMode::Rows { .. } | RasterMode::Slice { .. });
     // 特殊関数の代理（Q1）: 形を作る式だけを差し替えて作る。ほかの所（区間演算・GLSL・除外の印・曲率・定数の値）は元の式。
     // 数値の手続き（定積分・極限・∞ までの和・差分の導関数）を通った式は使わない（D7。積分は和に展開されて命令に混ざり、
     // 差分の導関数は代理の誤差を 1/h 倍に広げる）
@@ -2171,11 +2171,11 @@ pub fn plot(
                 Ok(Some((r, text, marks))) => {
                     match target {
                         // time は「矢印も描くか」（1 なら LIC と矢印、0 なら LIC だけ。D8）
-                        FlowTarget::Lic(_) if style.time <= 0.5 => {
+                        FlowTarget::Lic(..) if style.time <= 0.5 => {
                             built.inner = mesh::Mesh::default();
                             built.kind = if built.outline.0.is_empty() { format!("{text}とベクトル場") } else { format!("{text}とベクトル場・流線") };
                         }
-                        FlowTarget::Basin(..) => {
+                        FlowTarget::Basin(..) | FlowTarget::Basin3(..) => {
                             built.kind = format!("{text}と{}", built.kind);
                             built.marks = (marks.clone(), marks);
                         }
@@ -2186,6 +2186,13 @@ pub fn plot(
                 Ok(None) => {}
                 Err(e) => expand::add_note(&e),
             },
+        }
+        // 3 次元の場・3 つの状態の式の断面は、断面の位置で絵が変わる（画面は位置を変えたら頼み直す。SL9）
+        if let Some(Ok(target)) = flow_target(&plot, &ctx, style) {
+            if target.sliced() {
+                built.uses_vertical = true;
+                LAST_USES_VERTICAL.with(|c| c.set(true));
+            }
         }
     }
     // 曲率の色分け（計画 N2）: 3D の曲面（陽関数・陰関数・媒介変数の曲面）の頂点に、ガウス曲率・平均曲率を付ける
@@ -2853,7 +2860,10 @@ pub(crate) fn ode_rhs(rhs: &[eval::Program]) -> impl FnMut(f64, &[f64], &mut [f6
 
 /// 常微分方程式の行が、状態が 2 つで横・縦の座標のものなら、状態の順が（縦, 横）か（吸引域・FTLE の画像を作れる行）
 fn ode_plane(o: &equation::Ode, ctx: &Ctx, what: &str) -> Result<bool, String> {
-    let which = format!("{what}は、状態が 2 つで、どちらも横・縦の座標の常微分方程式（x' = …, y' = …）で描けます");
+    let mut which = format!("{what}は、状態が 2 つで、どちらも横・縦の座標の常微分方程式（x' = …, y' = …）で描けます");
+    if o.rhs.len() == 3 && o.one.is_none() {
+        which.push_str("（状態が 3 つで、どれも表示中の座標の式は、2D の切り口で断面を描きます）");
+    }
     if o.rhs.len() != 2 || o.one.is_some() {
         return Err(which);
     }
@@ -2864,6 +2874,19 @@ fn ode_plane(o: &equation::Ode, ctx: &Ctx, what: &str) -> Result<bool, String> {
         (Some(1), Some(0)) => Ok(true),
         _ => Err(which),
     }
+}
+
+/// 常微分方程式の行が、状態が 3 つで、どれも表示中の 3 つの座標（横・奥・縦）のものなら、状態の成分 k を置く画面の軸
+/// （3 次元の流れの絵の断面を作れる行。文書 10 の SL9）
+fn ode_space(o: &equation::Ode, ctx: &Ctx) -> Option<[usize; 3]> {
+    if o.rhs.len() != 3 || o.one.is_some() {
+        return None;
+    }
+    let ax = |k: usize| o.coords.get(k).copied().flatten().and_then(|c| ctx.space.axes.iter().position(|&a| a == c));
+    let order = [ax(0)?, ax(1)?, ax(2)?];
+    let mut sorted = order;
+    sorted.sort_unstable();
+    (sorted == [0, 1, 2]).then_some(order)
 }
 
 /// 常微分方程式の行の初期時刻: 欄の値（空なら 0）。範囲によらない（#131）。
@@ -2893,48 +2916,81 @@ const FTLE_SIDE: usize = 256;
 
 /// 流れの絵の画像を作る相手（式の右辺と、状態の順）
 enum FlowTarget<'a> {
-    /// LIC（B3）: ベクトル場の成分の式
-    Lic(&'a [eval::Program]),
+    /// LIC（B3）: ベクトル場の成分の式（変数は表示中の横・奥・縦）と、断面の場か（2D の切り口で、成分が 3 つか縦の座標を使う場。
+    /// 縦の座標に切り口の位置を入れて読む。文書 10 の SL9。偽なら今までどおり縦 0）
+    Lic(&'a [eval::Program], bool),
     /// FTLE（B4）: 右辺・状態の順が（縦, 横）か・初期時刻
     Ftle(&'a [eval::Program], bool, f64),
+    /// 3 次元の FTLE の断面（SL9）: 右辺（3 つの状態）・状態の成分 k を置く画面の軸・初期時刻
+    Ftle3(&'a [eval::Program], [usize; 3], f64),
     /// 吸引域（B5）: 常微分方程式の行・状態の順が（縦, 横）か・初期時刻
     Basin(&'a equation::Ode, bool, f64),
+    /// 3 つの状態の吸引域の断面（SL9）: 常微分方程式の行・状態の成分 k を置く画面の軸・初期時刻
+    Basin3(&'a equation::Ode, [usize; 3], f64),
+}
+
+impl FlowTarget<'_> {
+    /// 断面の位置で絵が変わるか（3 次元の断面。SL9）
+    fn sliced(&self) -> bool {
+        matches!(self, FlowTarget::Lic(_, true) | FlowTarget::Ftle3(..) | FlowTarget::Basin3(..))
+    }
 }
 
 /// 流れの絵の計画。帯に分けて計算するときは、数の配列（[`FlowPlan::encode`]）にして Worker の間で受け渡す
 #[derive(Debug, Clone, PartialEq)]
 enum FlowPlan {
-    Lic { rect: [f64; 4], w: usize, h: usize, length: usize, pad: usize },
+    /// `pos`: 断面の場の縦の座標（断面の場でなければ 0。SL9）
+    Lic { rect: [f64; 4], w: usize, h: usize, length: usize, pad: usize, pos: f64 },
     Ftle { rect: [f64; 4], w: usize, h: usize, t0: f64, time: f64, limit: f64, swap: bool, fwd: bool, bwd: bool },
+    /// 3 次元の FTLE の断面（SL9）: 状態の成分 k は画面の軸 `order[k]`、断面の縦の座標 `pos`
+    Ftle3 { rect: [f64; 4], w: usize, h: usize, t0: f64, time: f64, limit: f64, order: [usize; 3], fwd: bool, bwd: bool, pos: f64 },
     Basin(basin::BasinPlan),
+    /// 3 つの状態の吸引域の断面（SL9。断面の縦の座標は計画の `pos`）と、右辺の指紋（[`system_print`]。前の計画の行き先を
+    /// そのまま使えるか: 式・パラメータが同じか）
+    Basin3(basin::BasinPlan<3>, f64),
 }
+
+/// 流れの絵の計画の数の配列の、断面の縦の座標の場所（画面は積み重ねの断面ごとに、ここだけを書き換えて頼む。SL9）
+const FLOW_PLAN_POS: usize = 4;
 
 impl FlowPlan {
     /// 画像の画素の数
     fn size(&self) -> (usize, usize) {
         match self {
-            FlowPlan::Lic { w, h, .. } | FlowPlan::Ftle { w, h, .. } => (*w, *h),
+            FlowPlan::Lic { w, h, .. } | FlowPlan::Ftle { w, h, .. } | FlowPlan::Ftle3 { w, h, .. } => (*w, *h),
             FlowPlan::Basin(p) => (p.w, p.h),
+            FlowPlan::Basin3(p, _) => (p.w, p.h),
         }
     }
 
     /// 帯の答えの、1 画素の数の個数
     fn width(&self) -> usize {
         match self {
-            FlowPlan::Lic { .. } | FlowPlan::Ftle { .. } => 2,
-            FlowPlan::Basin(_) => basin::PixelEnd::WIDTH,
+            FlowPlan::Lic { .. } | FlowPlan::Ftle { .. } | FlowPlan::Ftle3 { .. } => 2,
+            FlowPlan::Basin(_) | FlowPlan::Basin3(..) => basin::PixelEnd::WIDTH,
         }
     }
 
-    /// [種類（1 LIC・2 FTLE・3 吸引域）, 横の画素の数, 縦の画素の数, 1 画素の答えの数の個数, …]（画面は最初の 4 つを読む）
+    /// 断面の縦の座標（2 次元の絵は 0）
+    fn pos(&self) -> f64 {
+        match self {
+            FlowPlan::Lic { pos, .. } | FlowPlan::Ftle3 { pos, .. } => *pos,
+            FlowPlan::Ftle { .. } | FlowPlan::Basin(_) => 0.0,
+            FlowPlan::Basin3(p, _) => p.pos,
+        }
+    }
+
+    /// [種類（1 LIC・2 FTLE・3 吸引域）, 横の画素の数, 縦の画素の数, 1 画素の答えの数の個数, 断面の縦の座標, 状態の数（2・3）, …]
+    /// （画面は最初の 4 つを読み、積み重ね（SL9）では 5 つ目を書き換える）
     fn encode(&self) -> Vec<f64> {
         let (w, h) = self.size();
         let kind = match self {
             FlowPlan::Lic { .. } => 1.0,
-            FlowPlan::Ftle { .. } => 2.0,
-            FlowPlan::Basin(_) => 3.0,
+            FlowPlan::Ftle { .. } | FlowPlan::Ftle3 { .. } => 2.0,
+            FlowPlan::Basin(_) | FlowPlan::Basin3(..) => 3.0,
         };
-        let mut v = vec![kind, w as f64, h as f64, self.width() as f64];
+        let dims = if matches!(self, FlowPlan::Ftle3 { .. } | FlowPlan::Basin3(..)) { 3.0 } else { 2.0 };
+        let mut v = vec![kind, w as f64, h as f64, self.width() as f64, self.pos(), dims];
         match self {
             FlowPlan::Lic { rect, length, pad, .. } => {
                 v.extend(rect);
@@ -2944,20 +3000,35 @@ impl FlowPlan {
                 v.extend(rect);
                 v.extend([*t0, *time, *limit, *swap as u8 as f64, *fwd as u8 as f64, *bwd as u8 as f64]);
             }
+            FlowPlan::Ftle3 { rect, t0, time, limit, order, fwd, bwd, .. } => {
+                v.extend(rect);
+                v.extend([*t0, *time, *limit]);
+                v.extend(order.map(|a| a as f64));
+                v.extend([*fwd as u8 as f64, *bwd as u8 as f64]);
+            }
             FlowPlan::Basin(p) => v.extend(p.encode()),
+            FlowPlan::Basin3(p, print) => {
+                v.push(*print);
+                v.extend(p.encode());
+            }
         }
         v
     }
 
     fn decode(v: &[f64]) -> Option<FlowPlan> {
         let count = |x: f64| (x >= 0.0 && x.fract() == 0.0 && x < 1e9).then_some(x as usize);
-        let head = v.get(..4)?;
+        let head = v.get(..6)?;
         let (w, h) = (count(head[1])?, count(head[2])?);
-        let rest = &v[4..];
+        let (pos, dims) = (head[FLOW_PLAN_POS], count(head[5])?);
+        if !pos.is_finite() {
+            return None;
+        }
+        let rest = &v[6..];
         let rect = |r: &[f64]| -> Option<[f64; 4]> { Some([*r.first()?, *r.get(1)?, *r.get(2)?, *r.get(3)?]) };
-        let plan = match head[0] {
-            k if k == 1.0 && rest.len() == 6 => FlowPlan::Lic { rect: rect(rest)?, w, h, length: count(rest[4])?, pad: count(rest[5])? },
-            k if k == 2.0 && rest.len() == 10 => FlowPlan::Ftle {
+        let axis = |x: f64| count(x).filter(|&a| a < 3);
+        let plan = match (head[0], dims) {
+            (k, 2) if k == 1.0 && rest.len() == 6 => FlowPlan::Lic { rect: rect(rest)?, w, h, length: count(rest[4])?, pad: count(rest[5])?, pos },
+            (k, 2) if k == 2.0 && rest.len() == 10 => FlowPlan::Ftle {
                 rect: rect(rest)?,
                 w,
                 h,
@@ -2968,7 +3039,24 @@ impl FlowPlan {
                 fwd: rest[8] != 0.0,
                 bwd: rest[9] != 0.0,
             },
-            k if k == 3.0 => FlowPlan::Basin(basin::BasinPlan::decode(rest)?),
+            (k, 3) if k == 2.0 && rest.len() == 12 => FlowPlan::Ftle3 {
+                rect: rect(rest)?,
+                w,
+                h,
+                t0: rest[4],
+                time: rest[5],
+                limit: rest[6],
+                order: [axis(rest[7])?, axis(rest[8])?, axis(rest[9])?],
+                fwd: rest[10] != 0.0,
+                bwd: rest[11] != 0.0,
+                pos,
+            },
+            (k, 2) if k == 3.0 => FlowPlan::Basin(basin::BasinPlan::decode(rest)?),
+            (k, 3) if k == 3.0 && !rest.is_empty() => {
+                let mut p = basin::BasinPlan::<3>::decode_dims(&rest[1..])?;
+                p.pos = pos;
+                FlowPlan::Basin3(p, rest[0])
+            }
             _ => return None,
         };
         (plan.size() == (w, h) && w > 0 && h > 0 && count(head[3]) == Some(plan.width())).then_some(plan)
@@ -2978,23 +3066,31 @@ impl FlowPlan {
 /// 流れの絵を作る相手を、式と設定から決める。作らない式なら None、作れない（説明に出す）なら Err
 fn flow_target<'a>(plot: &'a equation::Plot, ctx: &Ctx, style: &raster::FlowStyle) -> Option<Result<FlowTarget<'a>, String>> {
     let flat = ctx.flat;
+    // 3 次元の場・3 つの状態の式は、2D の切り口でだけ断面にする（投影・成分が 2 つで縦の座標を使わない場は、今までどおり縦 0 の平面。SL9）
+    let slice = ctx.flat_slice;
     match (style.kind, plot) {
-        (1, equation::Plot::Field { progs, rot, .. }) => Some(if !flat || rot.is_some() {
+        (1, equation::Plot::Field { progs, rot, vertical, .. }) => Some(if !flat || rot.is_some() {
             Err("LIC は 2D 表示で、回転・座標系を使わない場だけ描きます".into())
         } else {
-            Ok(FlowTarget::Lic(progs))
+            Ok(FlowTarget::Lic(progs, slice && *vertical))
         }),
         (3, equation::Plot::Ode(o)) => Some(if !flat {
             Err("吸引域は 2D 表示で描きます".into())
+        } else if let Some(order) = ode_space(o, ctx).filter(|_| slice) {
+            Ok(FlowTarget::Basin3(o, order, ode_start_time(o, ctx)))
         } else {
             ode_plane(o, ctx, "吸引域").map(|swap| FlowTarget::Basin(o, swap, ode_start_time(o, ctx)))
         }),
-        // FTLE: ベクトル場（回転していないもの）と、状態が 2 つの常微分方程式の行
+        // FTLE: ベクトル場（回転していないもの）と、状態が 2 つの常微分方程式の行（2D の切り口では、3 次元の場・3 つの状態の式の断面も）
         (2, _) => {
             let found = match plot {
+                equation::Plot::Field { progs, rot: None, vertical: true, .. } if slice => Some(Ok(FlowTarget::Ftle3(&progs[..], [0, 1, 2], 0.0))),
                 equation::Plot::Field { flat: f, .. } if !f.is_empty() => Some(Ok(FlowTarget::Ftle(&f[..], false, 0.0))),
                 equation::Plot::Field { .. } => Some(Err("回転した場では、FTLE は描きません".to_string())),
-                equation::Plot::Ode(o) => Some(ode_plane(o, ctx, "FTLE").map(|swap| FlowTarget::Ftle(&o.rhs[..], swap, ode_start_time(o, ctx)))),
+                equation::Plot::Ode(o) => Some(match ode_space(o, ctx).filter(|_| slice) {
+                    Some(order) => Ok(FlowTarget::Ftle3(&o.rhs[..], order, ode_start_time(o, ctx))),
+                    None => ode_plane(o, ctx, "FTLE").map(|swap| FlowTarget::Ftle(&o.rhs[..], swap, ode_start_time(o, ctx))),
+                }),
                 _ => None,
             };
             match found {
@@ -3015,26 +3111,52 @@ fn flow_plan(target: &FlowTarget, ctx: &Ctx, style: &raster::FlowStyle, ftle_opt
     let (w, h) = raster::raster_size(rect, style.px, coarse);
     // 止める箱は、設定の箱と表示範囲を合わせた箱の 8 倍（文書 10 の VW3）
     let limit = 8.0 * ctx.stop_reach.max(1.0);
+    // 断面の縦の座標（3 次元の断面だけ。2D の絵は 0。SL9）
+    let pos = if target.sliced() { ctx.flat_pos() } else { 0.0 };
+    // FTLE の画素の数（画素ごとに T まで流すので、長いほうを FTLE_SIDE まで）
+    let ftle_size = || {
+        let (mut w, mut h) = (w, h);
+        let side = if coarse { FTLE_SIDE / 2 } else { FTLE_SIDE };
+        let long = w.max(h);
+        if long > side {
+            w = (w * side / long).max(1);
+            h = (h * side / long).max(1);
+        }
+        (w, h)
+    };
+    let ftle_time = if style.time.is_finite() && style.time > 0.0 { style.time } else { 10.0 };
+    let basin_time = if style.time.is_finite() && style.time > 0.0 { style.time } else { 50.0 };
     Ok(match *target {
-        FlowTarget::Lic(_) => {
+        FlowTarget::Lic(..) => {
             let length = if style.length.is_finite() && style.length > 0.0 { (style.length.round() as usize).clamp(5, 60) } else { 20 };
-            FlowPlan::Lic { rect, w, h, length, pad: lic::pad_for(length) }
+            FlowPlan::Lic { rect, w, h, length, pad: lic::pad_for(length), pos }
         }
         FlowTarget::Ftle(_, swap, t0) => {
-            let (mut w, mut h) = (w, h);
-            let side = if coarse { FTLE_SIDE / 2 } else { FTLE_SIDE };
-            let long = w.max(h);
-            if long > side {
-                w = (w * side / long).max(1);
-                h = (h * side / long).max(1);
-            }
-            let time = if style.time.is_finite() && style.time > 0.0 { style.time } else { 10.0 };
-            FlowPlan::Ftle { rect, w, h, t0, time, limit, swap, fwd: ftle_opt.dir & 1 != 0, bwd: ftle_opt.dir & 2 != 0 }
+            let (w, h) = ftle_size();
+            FlowPlan::Ftle { rect, w, h, t0, time: ftle_time, limit, swap, fwd: ftle_opt.dir & 1 != 0, bwd: ftle_opt.dir & 2 != 0 }
+        }
+        FlowTarget::Ftle3(_, order, t0) => {
+            let (w, h) = ftle_size();
+            FlowPlan::Ftle3 { rect, w, h, t0, time: ftle_time, limit, order, fwd: ftle_opt.dir & 1 != 0, bwd: ftle_opt.dir & 2 != 0, pos }
+        }
+        FlowTarget::Basin3(o, order, t0) => {
+            let targets = if style.targets.trim().is_empty() { None } else { Some(point_list_n::<3>(&style.targets, consts, "吸引域の行き先")?) };
+            let opt = basin::BasinOptions { t0, time: basin_time, limit, swap: false, targets };
+            let sys = flowmap::FlowSystem { rhs: &o.rhs, dims: 3 };
+            let home = ctx.home;
+            let home = [home.lo[0], home.hi[0], home.lo[1], home.hi[1], home.lo[2], home.hi[2]];
+            // 行き先は設定の箱だけで決まる（画面・断面の位置によらない）。前の計画と式・パラメータが同じ（右辺の値の指紋が同じ）なら
+            // そのまま、動かしている間なら平衡点を直して使い回す
+            let print = system_print(&sys, &home, t0, basin_time);
+            let reused = match FlowPlan::decode(prev) {
+                Some(FlowPlan::Basin3(p, was)) if was == print || coarse => basin::basin_plan_3d_reuse(&sys, &p, home, order, rect, w, h, pos, &opt, was == print),
+                _ => None,
+            };
+            FlowPlan::Basin3(reused.unwrap_or_else(|| basin::basin_plan_3d(&sys, home, order, rect, w, h, pos, &opt)), print)
         }
         FlowTarget::Basin(o, swap, t0) => {
-            let time = if style.time.is_finite() && style.time > 0.0 { style.time } else { 50.0 };
             let targets = if style.targets.trim().is_empty() { None } else { Some(basin_targets(&style.targets, consts)?) };
-            let opt = basin::BasinOptions { t0, time, limit, swap, targets };
+            let opt = basin::BasinOptions { t0, time: basin_time, limit, swap, targets };
             let sys = flowmap::FlowSystem { rhs: &o.rhs, dims: 2 };
             let reused = match FlowPlan::decode(prev) {
                 Some(FlowPlan::Basin(p)) if coarse => basin::basin_plan_reuse(&sys, &p, rect, w, h, &opt),
@@ -3048,9 +3170,9 @@ fn flow_plan(target: &FlowTarget, ctx: &Ctx, style: &raster::FlowStyle, ftle_opt
 /// 計画 `plan` の、画像の行 `rows` の答え（画素ごとに [`FlowPlan::width`] 個の数。行ごと、下の行から）
 fn flow_rows(target: &FlowTarget, plan: &FlowPlan, rows: std::ops::Range<usize>) -> Result<Vec<f64>, String> {
     match (target, plan) {
-        (FlowTarget::Lic(progs), FlowPlan::Lic { rect, w, h, length, pad }) => {
-            // 縦の成分は捨てる（2D の矢印と同じ。z は 0）。チャンネル 2 は画素の中心の |F|（角の 4 点の平均の大きさ）
-            let grid = lic::sample_field_rows(&progs[..2], *rect, *w, *h, 0.0, *pad, rows);
+        (FlowTarget::Lic(progs, _), FlowPlan::Lic { rect, w, h, length, pad, pos }) => {
+            // 縦の成分は捨てる（2D の矢印と同じ）。縦の座標は 0（3 次元の場の断面は、断面の位置 c。SL9）。チャンネル 2 は画素の中心の |F|（角の 4 点の平均の大きさ）
+            let grid = lic::sample_field_rows(&progs[..2], *rect, *w, *h, *pos, *pad, rows);
             let img = lic::lic(&grid, *length);
             let band = grid.image_rows();
             Ok(img.iter().enumerate().flat_map(|(k, &v)| [v as f64, grid.magnitude(k % w, band.start + k / w) as f64]).collect())
@@ -3063,8 +3185,23 @@ fn flow_rows(target: &FlowTarget, plan: &FlowPlan, rows: std::ops::Range<usize>)
             let (f, b) = (dir(*fwd, *time), dir(*bwd, -*time));
             Ok(f.iter().zip(&b).flat_map(|(a, b)| [*a as f64, *b as f64]).collect())
         }
+        (FlowTarget::Ftle3(rhs, ..), FlowPlan::Ftle3 { rect, w, h, t0, time, limit, order, fwd, bwd, pos }) => {
+            let sys = flowmap::FlowSystem { rhs, dims: 3 };
+            let n = w * (rows.end.min(*h) - rows.start.min(*h).min(rows.end.min(*h)));
+            let dir = |on: bool, t: f64| if on { ftle::ftle_rows_3d(&sys, *rect, *w, *h, rows.clone(), *pos, *t0, t, *limit, *order) } else { vec![f32::NAN; n] };
+            let (f, b) = (dir(*fwd, *time), dir(*bwd, -*time));
+            Ok(f.iter().zip(&b).flat_map(|(a, b)| [*a as f64, *b as f64]).collect())
+        }
         (FlowTarget::Basin(o, ..), FlowPlan::Basin(p)) => {
             let ends = basin::basin_rows(&flowmap::FlowSystem { rhs: &o.rhs, dims: 2 }, p, rows);
+            let mut out = Vec::with_capacity(ends.len() * basin::PixelEnd::WIDTH);
+            for e in &ends {
+                e.encode(&mut out);
+            }
+            Ok(out)
+        }
+        (FlowTarget::Basin3(o, ..), FlowPlan::Basin3(p, _)) => {
+            let ends = basin::basin_rows(&flowmap::FlowSystem { rhs: &o.rhs, dims: 3 }, p, rows);
             let mut out = Vec::with_capacity(ends.len() * basin::PixelEnd::WIDTH);
             for e in &ends {
                 e.encode(&mut out);
@@ -3095,27 +3232,25 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
         return Err("内部エラー: 流れの絵の答えの数が合いません".into());
     }
     match (target, plan) {
-        (FlowTarget::Lic(_), FlowPlan::Lic { rect, length, .. }) => {
+        (FlowTarget::Lic(_, sliced), FlowPlan::Lic { rect, length, .. }) => {
             let mut r = raster::Raster::new(raster::RasterKind::Streak, *rect, w, h, 2);
             for (d, &v) in r.data.iter_mut().zip(parts) {
                 *d = v as f32;
             }
-            Ok((r, format!("LIC（筋の長さ {length}）"), Vec::new()))
+            Ok((r, if *sliced { format!("LIC（3 次元の場の断面。筋の長さ {length}）") } else { format!("LIC（筋の長さ {length}）") }, Vec::new()))
+        }
+        (FlowTarget::Ftle3(..), FlowPlan::Ftle3 { rect, time, fwd, bwd, .. }) => {
+            let (r, maxes) = ftle_raster(*rect, w, h, parts, *fwd, *bwd);
+            let mut text = format!("FTLE（3 次元の断面。近似。格子の幅で差分。T = {}・{}", crate::critical::num_text(*time), maxes.join("・"));
+            if ftle_opt.blobs {
+                text.push_str("。点は断面では流しません");
+            }
+            text.push('）');
+            Ok((r, text, Vec::new()))
         }
         (FlowTarget::Ftle(rhs, ..), FlowPlan::Ftle { rect, t0, time, limit, swap, fwd, bwd, .. }) => {
             let (rect, time, fwd) = (*rect, *time, *fwd);
-            let mut r = raster::Raster::new(raster::RasterKind::Value, rect, w, h, 2);
-            for (d, &v) in r.data.iter_mut().zip(parts) {
-                *d = v as f32;
-            }
-            let mut maxes = Vec::new();
-            for (c, on) in [(0, fwd), (1, *bwd)] {
-                if !on {
-                    continue;
-                }
-                let mx = (0..w * h).map(|k| r.data[2 * k + c]).filter(|x| x.is_finite()).fold(f32::NEG_INFINITY, f32::max);
-                maxes.push(format!("{}{}", if c == 0 { "前向き" } else { "後ろ向き" }, if mx.is_finite() { format!(" 最大 {}", sig3(mx as f64)) } else { String::new() }));
-            }
+            let (mut r, maxes) = ftle_raster(rect, w, h, parts, fwd, *bwd);
             let mut text = format!("FTLE（近似。格子の幅で差分。T = {}・{}", crate::critical::num_text(time), maxes.join("・"));
             if ftle_opt.blobs && ftle_opt.sheet > 0 {
                 // 「一面に」（B9）: 表示範囲に格子に並べた点を、初めの位置の市松の組と一緒に、かたまりと同じ向き・時間・箱で流す
@@ -3170,32 +3305,79 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
             }
             let eq: Vec<String> = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium).map(|d| basin::point_text(d.center, swap, tiny)).collect();
             let cycles = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| !d.equilibrium).count();
-            let mut parts = Vec::new();
-            if !eq.is_empty() {
-                parts.push(format!("{} の近く", eq.join("・")));
+            let text = basin_text(&eq, cycles, res.dests.len(), res.other, p.opt.targets.is_some(), res.escaped, res.truncated, p.opt.time, "");
+            Ok((res.raster, text, marks))
+        }
+        (FlowTarget::Basin3(o, ..), FlowPlan::Basin3(p, _)) => {
+            let ends = parts.chunks_exact(basin::PixelEnd::WIDTH).map(basin::PixelEnd::decode).collect::<Option<Vec<_>>>().ok_or("内部エラー: 吸引域の答えが読めません")?;
+            let mut res = basin::basin_finish(p, &ends);
+            // 名前は座標の順（x, y, z）。行き先の印は、断面の平面へ真っすぐ落とした所（画面の横・奥）
+            let mut show: Vec<usize> = (0..3).collect();
+            show.sort_by_key(|&k| o.coords[k]);
+            let tiny = 1e-3 * p.diag;
+            let mut marks = Vec::new();
+            for d in res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium) {
+                let mut s = [0.0; 3];
+                for k in 0..3 {
+                    s[p.order[k]] = d.center[k];
+                }
+                marks.extend([s[0] as f32, s[1] as f32, 0.0]);
             }
-            if cycles > 0 {
-                parts.push(if cycles == 1 { "周期的な動き".to_string() } else { format!("周期的な動き {cycles} つ") });
-            }
-            let shown = res.dests.len().min(basin::MAX_CLASSES);
-            let mut text = if shown == 0 { "吸引域（行き先なし".to_string() } else { format!("吸引域（{shown} つの行き先: {}", parts.join("・")) };
-            if res.dests.len() > basin::MAX_CLASSES {
-                text.push_str(&format!("・ほか {} つは薄い灰", res.dests.len() - basin::MAX_CLASSES));
-            }
-            if res.other > 0 && p.opt.targets.is_some() {
-                text.push_str(&format!("・どこにも着かない {} 画素（薄い灰）", fourier::grouped(res.other)));
-            }
-            if res.escaped > 0 {
-                text.push_str(&format!("・無限へ {} 画素（黒）", fourier::grouped(res.escaped)));
-            }
-            if res.truncated > 0 {
-                text.push_str(&format!("・打ち切り {} 画素（灰）", fourier::grouped(res.truncated)));
-            }
-            text.push_str(&format!("。T = {}）", crate::critical::num_text(p.opt.time)));
+            let name = |d: &basin::Destination<3>| if d.equilibrium { format!("{} の近く", basin::point_text_in(&d.center, &show, tiny)) } else { "周期的な動き".to_string() };
+            res.raster.labels = res.dests.iter().take(basin::MAX_CLASSES).map(name).collect();
+            let eq: Vec<String> = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium).map(|d| basin::point_text_in(&d.center, &show, tiny)).collect();
+            let cycles = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| !d.equilibrium).count();
+            let text = basin_text(&eq, cycles, res.dests.len(), res.other, p.opt.targets.is_some(), res.escaped, res.truncated, p.opt.time, "3 次元の断面。");
             Ok((res.raster, text, marks))
         }
         _ => Err("内部エラー: 流れの絵の計画が式と合いません".into()),
     }
+}
+
+/// FTLE の答え（1 画素 2 つ: 前向き・後ろ向き）の画像と、求めた向きの最大の文（「前向き 最大 0.52」）
+fn ftle_raster(rect: [f64; 4], w: usize, h: usize, parts: &[f64], fwd: bool, bwd: bool) -> (raster::Raster, Vec<String>) {
+    let mut r = raster::Raster::new(raster::RasterKind::Value, rect, w, h, 2);
+    for (d, &v) in r.data.iter_mut().zip(parts) {
+        *d = v as f32;
+    }
+    let mut maxes = Vec::new();
+    for (c, on) in [(0, fwd), (1, bwd)] {
+        if !on {
+            continue;
+        }
+        let mx = (0..w * h).map(|k| r.data[2 * k + c]).filter(|x| x.is_finite()).fold(f32::NEG_INFINITY, f32::max);
+        maxes.push(format!("{}{}", if c == 0 { "前向き" } else { "後ろ向き" }, if mx.is_finite() { format!(" 最大 {}", sig3(mx as f64)) } else { String::new() }));
+    }
+    (r, maxes)
+}
+
+/// 吸引域の説明の文（「吸引域（2 つの行き先: (1, 0)・(−1, 0) の近く。T = 50）」）。`eq` は平衡点の名前、`cycles` は周期的な動きの数、
+/// `count` は行き先の数（8 色を超えた分は薄い灰）、`head` は括弧の初めに足す文（3 次元の断面）
+#[allow(clippy::too_many_arguments)]
+fn basin_text(eq: &[String], cycles: usize, count: usize, other: usize, targets: bool, escaped: usize, truncated: usize, time: f64, head: &str) -> String {
+    let mut parts = Vec::new();
+    if !eq.is_empty() {
+        parts.push(format!("{} の近く", eq.join("・")));
+    }
+    if cycles > 0 {
+        parts.push(if cycles == 1 { "周期的な動き".to_string() } else { format!("周期的な動き {cycles} つ") });
+    }
+    let shown = count.min(basin::MAX_CLASSES);
+    let mut text = if shown == 0 { format!("吸引域（{head}行き先なし") } else { format!("吸引域（{head}{shown} つの行き先: {}", parts.join("・")) };
+    if count > basin::MAX_CLASSES {
+        text.push_str(&format!("・ほか {} つは薄い灰", count - basin::MAX_CLASSES));
+    }
+    if other > 0 && targets {
+        text.push_str(&format!("・どこにも着かない {} 画素（薄い灰）", fourier::grouped(other)));
+    }
+    if escaped > 0 {
+        text.push_str(&format!("・無限へ {} 画素（黒）", fourier::grouped(escaped)));
+    }
+    if truncated > 0 {
+        text.push_str(&format!("・打ち切り {} 画素（灰）", fourier::grouped(truncated)));
+    }
+    text.push_str(&format!("。T = {}）", crate::critical::num_text(time)));
+    text
 }
 
 /// 流れの絵を、plot の段階（[`RasterMode`]）に合わせて作る。画像を仕上げたら Some（画像・説明の文・行き先の印）。
@@ -3215,7 +3397,7 @@ fn flow_picture(
         RasterMode::Normal => {
             let plan = flow_plan(target, ctx, style, ftle_opt, consts, coarse, &[])?;
             let parts = flow_rows(target, &plan, 0..plan.size().1)?;
-            flow_finish(target, &plan, &parts, ftle_opt, consts, coarse).map(Some)
+            flow_finish(target, &plan, &parts, ftle_opt, consts, coarse).map(|f| Some(mark_slice(target, &plan, f)))
         }
         RasterMode::Plan { prev } => {
             let plan = flow_plan(target, ctx, style, ftle_opt, consts, coarse, &prev)?;
@@ -3227,13 +3409,124 @@ fn flow_picture(
             RASTER_OUT.with(|o| *o.borrow_mut() = part);
             Ok(None)
         }
-        RasterMode::Given { plan, parts } => flow_finish(target, &given(&plan)?, &parts, ftle_opt, consts, coarse).map(Some),
+        RasterMode::Given { plan, parts } => {
+            let plan = given(&plan)?;
+            flow_finish(target, &plan, &parts, ftle_opt, consts, coarse).map(|f| Some(mark_slice(target, &plan, f)))
+        }
+        RasterMode::Slice { plan } => {
+            let plan = given(&plan)?;
+            let parts = flow_rows(target, &plan, 0..plan.size().1)?;
+            // 積み重ねの 1 枚は画素の値だけ（かたまりは流さない）
+            let quiet = FtleStyle { blobs: false, ..ftle_opt.clone() };
+            let (r, _, _) = flow_finish(target, &plan, &parts, &quiet, consts, coarse)?;
+            RASTER_OUT.with(|o| *o.borrow_mut() = r.data.iter().map(|&v| v as f64).collect());
+            Ok(None)
+        }
     }
+}
+
+/// 3 次元の断面の画像に、断面の縦の座標を付ける（[`raster::Raster::slice`]）
+fn mark_slice(target: &FlowTarget, plan: &FlowPlan, mut f: (raster::Raster, String, Vec<f32>)) -> (raster::Raster, String, Vec<f32>) {
+    if target.sliced() {
+        f.0.slice = Some(plan.pos());
+    }
+    f
+}
+
+/// 流れの式の右辺の指紋（SL9）: 設定の箱 `home` の中の決まった 16 点・時刻での右辺の値と、箱・時刻のビットを混ぜたもの
+/// （52 ビットの整数。式・パラメータ・箱が変われば、まず変わる）。前の計画の行き先をそのまま使えるかを決める
+fn system_print(sys: &flowmap::FlowSystem, home: &[f64; 6], t0: f64, time: f64) -> f64 {
+    const N: usize = 16;
+    let frac = |k: usize, a: usize| ((k * 7 + a * 13 + 1) as f64 * 0.618_033_988_749_894_9).fract();
+    let mut cols: Vec<Vec<f64>> = (0..sys.dims).map(|a| (0..N).map(|k| home[2 * a] + frac(k, a) * (home[2 * a + 1] - home[2 * a])).collect()).collect();
+    cols.push((0..N).map(|k| t0 + frac(k, 7) * time).collect());
+    let mut hash = 0xcbf2_9ce4_8422_2325u64;
+    let mut mix = |v: f64| {
+        for b in v.to_bits().to_le_bytes() {
+            hash = (hash ^ b as u64).wrapping_mul(0x0100_0000_01b3);
+        }
+    };
+    home.iter().chain([t0, time].iter()).for_each(|&v| mix(v));
+    let all: Vec<&[f64]> = cols.iter().map(|c| &c[..]).collect();
+    for p in sys.rhs {
+        let mut out = vec![0.0; N];
+        p.eval_batch_real(&all[..p.vars().len().min(all.len())], &mut out);
+        out.iter().for_each(|&v| mix(v));
+    }
+    (hash >> 12) as f64
 }
 
 /// 吸引域の行き先の点のリスト「(1, 0), (−1, 0)」（式の文字列）を、点にする
 fn basin_targets(text: &str, consts: &eval::Params) -> Result<Vec<[f64; 2]>, String> {
     point_list(text, consts, "吸引域の行き先")
+}
+
+/// 3 つの成分の点のリスト「(1, 0, 0), (−1, 0, 0)」（式の文字列）を、点にする（3 つの状態の吸引域の行き先。SL9）
+fn point_list_n<const D: usize>(text: &str, consts: &eval::Params, what: &str) -> Result<Vec<[f64; D]>, String> {
+    let zeros = vec!["0"; D - 1].join(", ");
+    let form = format!("{what}は (1, {zeros}), (−1, {zeros}) のように、成分が {D} つの点を並べて書いてください");
+    let mut items = Vec::new();
+    let (mut depth, mut start) = (0i32, None);
+    for (i, ch) in text.char_indices() {
+        match ch {
+            '(' | '[' => {
+                if depth == 0 {
+                    start = Some(i + ch.len_utf8());
+                }
+                depth += 1;
+            }
+            ')' | ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    items.push(&text[start.take().ok_or(form.clone())?..i]);
+                } else if depth < 0 {
+                    return Err(form);
+                }
+            }
+            ',' | ' ' if depth == 0 => {}
+            _ if depth == 0 => return Err(form),
+            _ => {}
+        }
+    }
+    if depth != 0 || items.is_empty() {
+        return Err(form);
+    }
+    items
+        .iter()
+        .map(|item| {
+            // 中の一番外のコンマで分ける
+            let mut d = 0i32;
+            let mut pieces = Vec::new();
+            let mut from = 0;
+            for (i, c) in item.char_indices() {
+                match c {
+                    '(' | '[' | '{' => d += 1,
+                    ')' | ']' | '}' => d -= 1,
+                    ',' if d == 0 => {
+                        pieces.push(&item[from..i]);
+                        from = i + 1;
+                    }
+                    _ => {}
+                }
+            }
+            pieces.push(&item[from..]);
+            if pieces.len() != D {
+                return Err(form.clone());
+            }
+            let mut p = [0.0; D];
+            for (x, src) in p.iter_mut().zip(&pieces) {
+                let prog = equation::compile_vars(src, &[], consts).map_err(|e| format!("{what}: {e}"))?;
+                let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+                prog.eval_batch(&[], &mut out);
+                let v = eval::as_real(out[0]);
+                if !v.is_finite() {
+                    return Err(format!("{what}が実数になりません"));
+                }
+                *x = v;
+            }
+            Ok(p)
+        })
+        .collect()
 }
 
 /// 点のリスト「(1, 0), (−1, 0)」（式の文字列）を、点にする。`what` は誤りの文の主語（「吸引域の行き先」・「かたまりの中心」）
@@ -4348,7 +4641,7 @@ fn plane_by_value(m: &mut mesh::Mesh, f: &eval::Program, dom: mesh::Domain, axis
 // ---- 流れの絵（LIC・FTLE・吸引域）の画像を、横の帯に分けていくつかの Worker で計算する（文書 4 の B8） ----
 // 使い方（Worker 側。どれも flow_style などをいつもどおり呼んでから plot(…)）:
 // 担当の Worker は raster_mode_plan(前の計画) → plot(…) → take_raster_out() で計画を受け取る（空なら、帯に分けられない: ふつうに計算する）。
-// 計画の最初の 4 つは [種類, 横の画素の数, 縦の画素の数, 1 画素の答えの数の個数]。
+// 計画の最初の 6 つは [種類, 横の画素の数, 縦の画素の数, 1 画素の答えの数の個数, 断面の縦の座標, 状態の数]。
 // 帯を計算する Worker は raster_mode_rows(行の始め, 行の終わり, 計画) → plot(…) → take_raster_out()。
 // 担当の Worker は全部の帯の答えを行の順につないで raster_mode_given(計画, 答え) → plot(…) で画像を仕上げる。
 // 計画・帯の行の段階の plot は図形を作らず、その結果（空のメッシュ）は捨てる
@@ -4363,6 +4656,9 @@ enum RasterMode {
     Rows { from: usize, to: usize, plan: Vec<f64> },
     /// 全部の行の答え `parts`（帯の答えを行の順につないだもの）で、画像を仕上げる
     Given { plan: Vec<f64>, parts: Vec<f64> },
+    /// 計画 `plan`（断面の縦の座標を書き換えたもの）の画像を全部の行で作って仕上げ、画素の値（[`raster::Raster`] の `data`）だけを返す
+    /// （断面の積み重ねの 1 枚。文書 10 の SL9）
+    Slice { plan: Vec<f64> },
 }
 
 thread_local! {
@@ -4376,6 +4672,13 @@ thread_local! {
 #[wasm_bindgen]
 pub fn raster_mode_plan(prev: Vec<f64>) {
     RASTER_MODE.with(|m| *m.borrow_mut() = RasterMode::Plan { prev });
+}
+
+/// 次の [`plot`] では、計画 `plan` の画像を全部の行で作って仕上げ、画素の値（1 画素 2 つ）だけを [`take_raster_out`] に置く。
+/// 断面の積み重ね（文書 10 の SL9）の 1 枚: 画面は計画の 5 つ目（断面の縦の座標）を書き換えて、断面ごとに頼む
+#[wasm_bindgen]
+pub fn raster_mode_slice(plan: Vec<f64>) {
+    RASTER_MODE.with(|m| *m.borrow_mut() = RasterMode::Slice { plan });
 }
 
 /// 次の [`plot`] では、計画 `plan` の画像の行 `from..to` の答えだけを計算する（[`take_raster_out`] で受け取る）

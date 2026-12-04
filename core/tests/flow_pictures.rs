@@ -1359,3 +1359,380 @@ fn basin_duffing_512_is_fast() {
     eprintln!("ダフィング 512 × 307: 1 つのスレッド {one:.3} 秒・帯 {rows} 行を 4 つのスレッドで {four:.3} 秒");
     assert!(four < 0.7, "{four:.3} 秒");
 }
+
+// ---- 流れの絵の断面（文書 10 の SL9） ----
+
+/// 数の列の指紋（FNV-1a。f32 のビットで）
+fn fnv(h: &mut u64, bytes: &[u8]) {
+    for &b in bytes {
+        *h ^= b as u64;
+        *h = h.wrapping_mul(0x100_0000_01b3);
+    }
+}
+
+/// 2D の流れの絵の結果の指紋（画像の大きさと範囲・画像・番号ごとの説明・行き先の印・点のかたまり・市松の組・説明の文・縦の座標を使うか）
+fn picture_print(m: &mut graph_core::MeshResult) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325u64;
+    for v in m.raster_info() {
+        fnv(&mut h, &v.to_bits().to_le_bytes());
+    }
+    for v in m.take_raster() {
+        fnv(&mut h, &v.to_bits().to_le_bytes());
+    }
+    fnv(&mut h, m.raster_labels().as_bytes());
+    for v in m.take_marks() {
+        fnv(&mut h, &v.to_bits().to_le_bytes());
+    }
+    for v in m.take_raster_blobs() {
+        fnv(&mut h, &v.to_bits().to_le_bytes());
+    }
+    fnv(&mut h, &m.take_raster_blob_class());
+    fnv(&mut h, m.kind().as_bytes());
+    fnv(&mut h, &[m.uses_vertical() as u8]);
+    h
+}
+
+/// 2 成分の場・2 つの状態の式の流れの絵（SL9 の前のコードで描いた指紋と、ビットまで同じ）。止まっているとき・動かしている間・切り口の位置 c ≠ 0・
+/// 帯に分ける段階（計画 → 帯 → 仕上げ。動かしている間の行き先の使い回しも）
+#[test]
+fn sl9_two_dims_are_bit_identical() {
+    // (式, 範囲, 種類, T・矢印, 歩数, 行き先, 画面, 一面に, 切り口, 位置)
+    type Case = (&'static str, [f64; 6], u32, f64, f64, &'static str, (u32, u32), u32, bool, f64);
+    let cases: [Case; 12] = [
+        ("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -1.0, 1.0], 3, 30.0, 0.0, "", (800, 600), 0, false, 0.0),
+        ("x'=y, y'=x-x^3-0.25y", [-3.0, 3.0, -3.0, 3.0, -1.0, 1.0], 3, 30.0, 0.0, "", (600, 600), 0, false, 0.0),
+        ("x'=y, y'=x-x^3-0.25y", [-3.0, 3.0, -3.0, 3.0, -1.0, 1.0], 3, 30.0, 0.0, "", (600, 600), 0, true, 0.7),
+        ("x'=y, y'=x-x^3-0.3y", [-3.0, 3.0, -3.0, 3.0, -1.0, 1.0], 3, 30.0, 0.0, "(1, 0), (-1, 0)", (600, 600), 0, false, 0.0),
+        ("y'=x, x'=-y-0.1x", [-3.0, 3.0, -2.0, 2.0, -1.0, 1.0], 3, 20.0, 0.0, "", (400, 300), 0, false, 0.0),
+        ("(-0.1 pi sin(pi x) cos(pi y), 0.1 pi cos(pi x) sin(pi y))", [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], 2, 5.0, 0.0, "", (300, 300), 0, false, 0.0),
+        ("(-0.1 pi sin(pi x) cos(pi y), 0.1 pi cos(pi x) sin(pi y))", [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], 2, 5.0, 0.0, "", (300, 300), 1024, true, 0.5),
+        ("x'=y, y'=-x-0.2y+0.3 cos(t)", [-2.0, 2.0, -1.0, 1.0, -1.0, 1.0], 2, 3.0, 0.0, "", (300, 200), 0, false, 0.0),
+        ("x'=y, y'=-x-0.2y+0.3 cos(t)", [-2.0, 2.0, -1.0, 1.0, -1.0, 1.0], 2, 3.0, 0.0, "", (300, 200), 300, true, -0.4),
+        ("(y, -sin(x) - 0.2y)", [-5.0, 5.0, -3.0, 3.0, -1.0, 1.0], 1, 1.0, 20.0, "", (800, 600), 0, false, 0.0),
+        ("(y, -sin(x) - 0.2y)", [-5.0, 5.0, -3.0, 3.0, -1.0, 1.0], 1, 0.0, 12.0, "", (800, 600), 0, true, 0.9),
+        ("(-y, x)", [-2.0, 2.0, -2.0, 2.0, -1.0, 1.0], 1, 0.0, 20.0, "", (400, 400), 0, true, 0.3),
+    ];
+    let plot = |src: &str, dom: &[f64; 6], slice: bool, pos: f64, flags: u32| {
+        if slice {
+            graph_core::flat_position(pos);
+        }
+        graph_core::plot(
+            src, dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+            false, true, 1, slice, flags,
+        )
+        .unwrap_or_else(|_| panic!("{src} が描けない"))
+    };
+    let mut got = Vec::new();
+    for (src, dom, kind, time, length, targets, px, sheet, slice, pos) in cases {
+        let style = || {
+            graph_core::definitions("");
+            graph_core::flow_style(kind, time, length, targets, px.0, px.1);
+            if kind == 2 {
+                graph_core::ftle_style(3, true, "", sheet);
+            }
+        };
+        for flags in [0, 1] {
+            style();
+            let mut whole = plot(src, &dom, slice, pos, flags);
+            let mut prints = vec![picture_print(&mut whole)];
+            // 帯に分ける段階（動かしている間は、同じ式の前の計画を渡す: 行き先の使い回し）
+            style();
+            graph_core::raster_mode_plan(Vec::new());
+            plot(src, &dom, slice, pos, 0);
+            let prev = graph_core::take_raster_out();
+            style();
+            graph_core::raster_mode_plan(if flags == 1 { prev } else { Vec::new() });
+            plot(src, &dom, slice, pos, flags);
+            let plan = graph_core::take_raster_out();
+            let (w, h, width) = (plan[1] as usize, plan[2] as usize, plan[3] as usize);
+            let mut parts = Vec::new();
+            for r in bands(h, &[h / 3, h / 2 + 1]) {
+                style();
+                graph_core::raster_mode_rows(r.start as u32, r.end as u32, plan.clone());
+                plot(src, &dom, slice, pos, flags);
+                let p = graph_core::take_raster_out();
+                assert_eq!(p.len(), w * r.len() * width, "{src} {r:?}");
+                parts.extend(p);
+            }
+            style();
+            graph_core::raster_mode_given(plan.clone(), parts);
+            let mut split = plot(src, &dom, slice, pos, flags);
+            prints.push(picture_print(&mut split));
+            got.push(prints);
+        }
+    }
+    // SL9 の前のコード（905a301）で描いた指紋（式ごとに、止まっているとき・動かしている間の順。2 つ目は帯に分けた段階。
+    // 吸引域の動かしている間は、帯に分ける段階だけが前の計画の行き先を使い回すので、ふつうの plot と違う）
+    let want: [[u64; 2]; 24] = [
+        [0xb44cca7fde109b24, 0xb44cca7fde109b24],
+        [0x35b71500fb80362c, 0x716553ce66b20472],
+        [0x38671ed9cd8bc58f, 0x38671ed9cd8bc58f],
+        [0x4884e9d37eb3e101, 0xd8c4ba1527387017],
+        [0x38671ed9cd8bc58f, 0x38671ed9cd8bc58f],
+        [0x4884e9d37eb3e101, 0xd8c4ba1527387017],
+        [0xb825aa5ddce305aa, 0xb825aa5ddce305aa],
+        [0x83f92c07b1c836b7, 0x83f92c07b1c836b7],
+        [0x6f11eead482c6df1, 0x6f11eead482c6df1],
+        [0x0e533dfea75ea851, 0x0e533dfea75ea851],
+        [0x66a2c719f003bb8b, 0x66a2c719f003bb8b],
+        [0x5486d2923de64796, 0x5486d2923de64796],
+        [0xea4a224c5e9bc325, 0xea4a224c5e9bc325],
+        [0x52cd31735174f68e, 0x52cd31735174f68e],
+        [0xffafb94903bf18cd, 0xffafb94903bf18cd],
+        [0xd3ab64532a766b70, 0xd3ab64532a766b70],
+        [0x20e4ca683ca9e3ba, 0x20e4ca683ca9e3ba],
+        [0xc282904950fdadc1, 0xc282904950fdadc1],
+        [0xe3f88459c889dfe0, 0xe3f88459c889dfe0],
+        [0xcaab77483368a829, 0xcaab77483368a829],
+        [0x967365ee35a20da2, 0x967365ee35a20da2],
+        [0x9003b5ebf979e438, 0x9003b5ebf979e438],
+        [0x6c1807c0a4a8eac1, 0x6c1807c0a4a8eac1],
+        [0x9f5bc8c1c3e6fac7, 0x9f5bc8c1c3e6fac7],
+    ];
+    let got: Vec<[u64; 2]> = got.iter().map(|p| [p[0], p[1]]).collect();
+    assert_eq!(got, want.to_vec());
+}
+
+/// 2D の切り口（位置 `pos`）の流れの絵（種類 `kind`: 1 LIC・2 FTLE（前向き・かたまり無し）・3 吸引域）。`axes` は表示する座標（断面の平面の巡回）。
+/// 段階 `mode`: None ならふつう、Some(計画) なら積み重ねの 1 枚（[`graph_core::raster_mode_slice`]。答えは画素の値だけ）
+#[allow(clippy::too_many_arguments)]
+fn plot_slice(src: &str, dom: &[f64; 6], axes: &[u32; 3], kind: u32, time: f64, px: (u32, u32), pos: f64, flags: u32, mode: Option<Vec<f64>>) -> graph_core::MeshResult {
+    graph_core::definitions("");
+    graph_core::flow_style(kind, time, 20.0, "", px.0, px.1);
+    if kind == 2 {
+        graph_core::ftle_style(1, false, "", 0);
+    }
+    graph_core::flat_position(pos);
+    if let Some(plan) = mode {
+        graph_core::raster_mode_slice(plan);
+    }
+    graph_core::plot(
+        src, dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, axes, &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false,
+        true, 1, true, flags,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+/// 計画だけを作る（[`graph_core::raster_mode_plan`]。前の計画 `prev`）
+#[allow(clippy::too_many_arguments)]
+fn slice_plan(src: &str, dom: &[f64; 6], axes: &[u32; 3], kind: u32, time: f64, px: (u32, u32), pos: f64, flags: u32, prev: Vec<f64>) -> Vec<f64> {
+    graph_core::raster_mode_plan(prev);
+    // flow_style などは plot_slice の中で呼ぶので、段階は flow_style の後に効く（どれも次の plot だけ）
+    let _ = plot_slice(src, dom, axes, kind, time, px, pos, flags, None);
+    graph_core::take_raster_out()
+}
+
+const XYZ: [u32; 3] = [0, 1, 2];
+
+#[test]
+fn sl9_lic_of_a_rotation_is_the_same_on_every_slice() {
+    // (−y, x, 0): 縦の座標によらない場。LIC は平面の格子に固定した雑音で作るので、どの断面でも同じ（1% 以内。実際はビットまで同じ）、
+    // 成分が 2 つの場 (−y, x) の今の LIC とも同じ
+    let dom = [-2.0, 2.0, -2.0, 2.0, -1.0, 1.0];
+    let flat = |src: &str, pos: f64| {
+        let mut m = plot_slice(src, &dom, &XYZ, 1, 0.0, (400, 400), pos, 0, None);
+        (m.take_raster(), m.kind().to_string(), m.uses_vertical())
+    };
+    let (base, kind0, _) = flat("(-y, x)", 0.0);
+    assert!(!base.is_empty());
+    let range = base.iter().step_by(2).fold(f32::NEG_INFINITY, |a, &b| a.max(b)) - base.iter().step_by(2).fold(f32::INFINITY, |a, &b| a.min(b));
+    assert!(!kind0.contains("断面"), "{kind0}");
+    for pos in [-1.0, -0.43, 0.0, 0.5, 1.0] {
+        let (v, kind, vertical) = flat("(-y, x, 0)", pos);
+        assert!(kind.contains("3 次元の場の断面"), "{kind}");
+        assert!(vertical, "位置を変えたら頼み直す");
+        assert_eq!(v.len(), base.len());
+        let worst = v.iter().zip(&base).step_by(2).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+        assert!(worst <= 0.01 * range, "c = {pos}: 差 {worst}（幅 {range}）");
+        assert_eq!(bits(&v), bits(&base), "c = {pos}");
+    }
+    // 縦の座標を使う場は、断面の位置で変わる（(−y + z, x, 0) の c = 0 は (−y, x) と同じ、c = 1 は違う）
+    let (at0, _, _) = flat("(-y + z, x, 0)", 0.0);
+    let (at1, _, _) = flat("(-y + z, x, 0)", 1.0);
+    assert_eq!(bits(&at0), bits(&base));
+    assert_ne!(bits(&at1), bits(&base));
+}
+
+#[test]
+fn sl9_ftle_of_a_saddle_is_one_on_every_slice() {
+    // (x, −y, 0) と x′ = x, y′ = −y, z′ = −2z: 流れの写像の微分は diag(e^T, e^−T, ·) で、どの断面でも FTLE = 1（T = 2）。
+    // 平面の巡回（表示する座標が y, z, x）でも、状態の成分を画面の軸に置き直して同じ
+    let dom = [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0];
+    let cases: [(&str, [u32; 3]); 4] = [
+        ("(x, -y, 0)", XYZ),
+        ("x' = x, y' = -y, z' = -2z", XYZ),
+        ("x' = x, y' = -y, z' = -2z", [1, 2, 0]),
+        ("x' = -2x, y' = y, z' = -z", [1, 2, 0]),
+    ];
+    for (src, axes) in cases {
+        for pos in [-0.9, 0.0, 0.35, 1.0] {
+            let mut m = plot_slice(src, &dom, &axes, 2, 2.0, (200, 200), pos, 0, None);
+            let kind = m.kind().to_string();
+            assert!(kind.contains("3 次元の断面"), "{src}: {kind}");
+            assert!(m.uses_vertical());
+            let v = m.take_raster();
+            let fwd: Vec<f32> = v.iter().step_by(2).copied().collect();
+            assert!(fwd.len() >= 100 * 100, "{src}: {} 画素", fwd.len());
+            let bad = fwd.iter().filter(|x| !((**x - 1.0).abs() < 5e-4)).count();
+            assert_eq!(bad, 0, "{src} c = {pos}: 1.000 でない画素 {bad}（例 {:?}）", fwd.iter().find(|x| !((**x - 1.0).abs() < 5e-4)));
+        }
+    }
+    // 2 成分の場 (x, −y) は今までどおり 2 次元の FTLE（説明に「断面」は無い）
+    let mut m = plot_slice("(x, -y)", &dom, &XYZ, 2, 2.0, (200, 200), 0.5, 0, None);
+    assert!(!m.kind().contains("断面"));
+    assert!(m.take_raster().iter().step_by(2).all(|x| (x - 1.0).abs() < 5e-4));
+}
+
+/// 吸引域の画素ごとの行き先の x の符号（番号の説明「(1, 0) の近く」の初めの符号。行き先でなければ 0）
+fn basin_sides(m: &mut graph_core::MeshResult) -> (Vec<i8>, Vec<String>) {
+    let labels: Vec<String> = m.raster_labels().split('\n').map(str::to_string).collect();
+    let sign: Vec<i8> = labels.iter().map(|l| if l.starts_with("(−") { -1 } else { 1 }).collect();
+    let v = m.take_raster();
+    let sides = v.iter().step_by(2).map(|&c| if c >= 0.0 && (c as usize) < sign.len() { sign[c as usize] } else { 0 }).collect();
+    (sides, labels)
+}
+
+#[test]
+fn sl9_basin_of_a_double_well_with_a_falling_z() {
+    // x′ = y, y′ = x − x³ − 0.25y, z′ = −z: z は 0 へ落ちるだけなので、どの断面 z = c でも 2 次元の二重井戸と同じ分け方（99% 以上の画素）。
+    // 行き先は設定の箱の粗い格子で 1 回だけ決めるので、断面ごとに番号（色）が入れ替わらない
+    let dom = [-3.0, 3.0, -3.0, 3.0, -1.0, 1.0];
+    let mut flat = plot_slice("x' = y, y' = x - x^3 - 0.25y", &dom, &XYZ, 3, 30.0, (400, 400), 0.0, 0, None);
+    let (want, labels2) = basin_sides(&mut flat);
+    assert_eq!(labels2.len(), 2, "{labels2:?}");
+    let mut first: Option<Vec<String>> = None;
+    for pos in [-1.0, -0.5, 0.0, 0.25, 0.8, 1.0] {
+        let mut m = plot_slice("x' = y, y' = x - x^3 - 0.25y, z' = -z", &dom, &XYZ, 3, 30.0, (400, 400), pos, 0, None);
+        assert!(m.kind().contains("3 次元の断面"), "{}", m.kind());
+        assert!(m.uses_vertical());
+        // 行き先の印は 2 つ（(±1, 0, 0) を断面へ落とした所）
+        let marks = m.take_marks();
+        assert_eq!(marks.len(), 6, "{marks:?}");
+        let (got, labels) = basin_sides(&mut m);
+        assert_eq!(labels, ["(−1, 0, 0) の近く", "(1, 0, 0) の近く"], "c = {pos}");
+        if let Some(f) = &first {
+            assert_eq!(&labels, f, "c = {pos}: 番号が入れ替わった");
+        }
+        first = Some(labels);
+        assert_eq!(got.len(), want.len());
+        let same = got.iter().zip(&want).filter(|(a, b)| a == b).count();
+        eprintln!("c = {pos}: 2 次元の二重井戸と同じ {same} / {}", want.len());
+        assert!(same as f64 >= 0.99 * want.len() as f64, "c = {pos}: {same} / {}", want.len());
+    }
+    // 状態が 3 つの式は、投影（切り口でない 2D）では今までどおり描かない（誤りの文に「状態が 2 つ」と、切り口のこと）
+    graph_core::definitions("");
+    graph_core::flow_style(3, 30.0, 20.0, "", 400, 400);
+    let m = graph_core::plot(
+        "x' = y, y' = x - x^3 - 0.25y, z' = -z", &dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &XYZ, &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+        &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .unwrap();
+    assert!(m.raster_info().is_empty());
+    let notes = m.kind();
+    assert!(notes.contains("状態が 2 つ") && notes.contains("切り口"), "{notes}");
+}
+
+#[test]
+fn sl9_basin_targets_with_three_numbers() {
+    // 行き先のリストは成分が 3 つの点（2 つの成分は誤り）
+    let dom = [-3.0, 3.0, -3.0, 3.0, -1.0, 1.0];
+    let src = "x' = y, y' = x - x^3 - 0.25y, z' = -z";
+    let run = |targets: &str| {
+        graph_core::definitions("");
+        graph_core::flow_style(3, 30.0, 20.0, targets, 200, 200);
+        graph_core::flat_position(0.3);
+        graph_core::plot(
+            src, &dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &XYZ, &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+            false, true, 1, true, 0,
+        )
+        .unwrap()
+    };
+    let mut m = run("(1, 0, 0), (-1, 0, 0)");
+    assert_eq!(m.raster_labels(), "(1, 0, 0) の近く\n(−1, 0, 0) の近く");
+    let v = m.take_raster();
+    assert!(v.iter().step_by(2).filter(|&&c| c == 0.0 || c == 1.0).count() as f64 > 0.95 * (v.len() / 2) as f64);
+    let m = run("(1, 0), (-1, 0)");
+    assert!(m.raster_info().is_empty());
+    assert!(m.kind().contains("成分が 3 つ"), "{}", m.kind());
+}
+
+#[test]
+fn sl9_slices_strips_and_stack_match_whole() {
+    // 断面の位置 c ≠ 0 で、帯に分けて計算してつないだ画像（動かしている間の前の計画の使い回しを含む）が、分けない画像とビットまで同じ。
+    // 積み重ねの 1 枚（計画の位置だけを書き換えて頼む）も、その位置で分けずに描いた画像と同じ
+    let dom = [-3.0, 3.0, -2.0, 2.0, -1.5, 1.5];
+    let cases: [(&str, [u32; 3], u32, f64); 5] = [
+        ("(-y + 0.5 z, x - z^2, 0.3)", XYZ, 1, 0.0),
+        ("x' = y, y' = -x - 0.2y + z, z' = -0.5 z", XYZ, 2, 3.0),
+        ("x' = y, y' = -x - 0.2y + z, z' = -0.5 z", [2, 0, 1], 2, -2.0),
+        ("x' = y, y' = x - x^3 - 0.25y, z' = -z", XYZ, 3, 20.0),
+        ("x' = y, y' = x - x^3 - 0.25y + 0.2 z, z' = -z", [1, 2, 0], 3, 20.0),
+    ];
+    for (src, axes, kind, time) in cases {
+        let px = (180, 140);
+        for (pos, flags) in [(0.6, 0), (-0.85, 1)] {
+            let whole = plot_slice(src, &dom, &axes, kind, time, px, pos, flags, None).take_raster();
+            assert!(!whole.is_empty(), "{src}");
+            let prev = if flags == 1 { slice_plan(src, &dom, &axes, kind, time, px, 0.2, 0, Vec::new()) } else { Vec::new() };
+            let plan = slice_plan(src, &dom, &axes, kind, time, px, pos, flags, prev);
+            assert_eq!(plan[4], pos, "{src}: 計画の 5 つ目は断面の位置");
+            assert_eq!(plan[5], if kind == 1 { 2.0 } else { 3.0 });
+            let (w, h, width) = (plan[1] as usize, plan[2] as usize, plan[3] as usize);
+            let mut parts = Vec::new();
+            for r in bands(h, &[h / 3, h / 2 + 1]) {
+                graph_core::raster_mode_rows(r.start as u32, r.end as u32, plan.clone());
+                let _ = plot_slice(src, &dom, &axes, kind, time, px, 123.0, flags, None);
+                let p = graph_core::take_raster_out();
+                assert_eq!(p.len(), w * r.len() * width, "{src} {r:?}");
+                parts.extend(p);
+            }
+            graph_core::raster_mode_given(plan.clone(), parts);
+            let split = plot_slice(src, &dom, &axes, kind, time, px, pos, flags, None).take_raster();
+            assert_eq!(bits(&split), bits(&whole), "{src} c = {pos} flags {flags}");
+            // 積み重ねの 1 枚: 計画（止まっているときのもの）の位置を c′ に書き換える
+            if flags == 0 {
+                for other in [-1.5, 0.05] {
+                    let mut p = plan.clone();
+                    p[4] = other;
+                    let _ = plot_slice(src, &dom, &axes, kind, time, px, 777.0, 0, Some(p));
+                    let one: Vec<f32> = graph_core::take_raster_out().iter().map(|&v| v as f32).collect();
+                    let exact = plot_slice(src, &dom, &axes, kind, time, px, other, 0, None).take_raster();
+                    assert_eq!(bits(&one), bits(&exact), "{src}: 積み重ねの c = {other}");
+                }
+            }
+        }
+    }
+}
+
+#[test]
+#[cfg_attr(any(debug_assertions, not(feature = "timing")), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn sl9_stack_of_a_double_well_is_fast() {
+    // 二重井戸 z′ = −z の 17 枚の積み重ね（画面 1000 × 700 の 1/4 の画素: 250 × 175）。画面の 4 つの Worker と同じく、
+    // 計画を 1 回作り、断面を 4 つのスレッドに配る。2 秒以内（文書 10 の SL9 の完了の条件）
+    let src = "x' = y, y' = x - x^3 - 0.25y, z' = -z";
+    let dom = [-3.0, 3.0, -3.0, 3.0, -1.0, 1.0];
+    let px = (500, 350);
+    let mut best = f64::INFINITY;
+    for _ in 0..3 {
+        let t = Instant::now();
+        let plan = slice_plan(src, &dom, &XYZ, 3, 30.0, px, 0.0, 0, Vec::new());
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| loop {
+                    let k = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if k >= 17 {
+                        break;
+                    }
+                    let mut p = plan.clone();
+                    p[4] = -1.0 + 2.0 * k as f64 / 16.0;
+                    let _ = plot_slice(src, &dom, &XYZ, 3, 30.0, px, 0.0, 0, Some(p));
+                    assert_eq!(graph_core::take_raster_out().len(), 2 * plan[1] as usize * plan[2] as usize);
+                });
+            }
+        });
+        best = best.min(t.elapsed().as_secs_f64());
+    }
+    eprintln!("二重井戸の 17 枚の積み重ね: {best:.3} 秒");
+    assert!(best < 2.0, "{best:.3} 秒");
+}
