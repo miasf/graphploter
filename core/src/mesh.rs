@@ -2361,6 +2361,129 @@ pub fn implicit_jumps(prog: &Program, dom: Domain, n: usize) -> Mesh {
     implicit_solid_with(prog, shifted, n, &[], 0, false, Refine::Off)
 }
 
+/// 3D の定義域の縁: G の値が有限の所と、そうでない所（NaN・無限大・虚数）の境の面（文書 11 の BD4。`z ≤ √x` の x = 0）。
+/// 「有限か」の 0・1 で Surface Nets（[`nets_on_grid`]。有限の側を負とする）、辺の上の境は二分法 40 回（有限の側の端）。
+/// 頂点（セルの中の境の点の平均）が有限でない側に落ちたら、法線の向きに有限の側へ寄せる（くぼんだ縁）。
+/// 表示範囲の全部で G が定義されていると区間演算で分かる式は、空を返す。格子は [`implicit_jumps`] と同じく
+/// 表示範囲より 1 マス外まで、少しずらす（1/x の x = 0 のような、定義されない 1 枚の面の上に格子点を乗せない）
+pub fn domain_edge_3d(prog: &Program, dom: Domain, n: usize) -> Mesh {
+    use crate::interval::{Dec, Interval};
+    let n = n.max(2);
+    if prog.vars().len() == 3 {
+        let boxes: Vec<Interval> = (0..3)
+            .map(|a| {
+                let step = (dom.hi[a] - dom.lo[a]) / n as f64;
+                Interval::new(dom.lo[a] - 2.0 * step, dom.hi[a] + 2.0 * step)
+            })
+            .collect();
+        if prog.eval_interval_dec(&boxes).dec >= Dec::Def {
+            return Mesh::default();
+        }
+    }
+    let cells = n + 2;
+    let m = cells + 1;
+    let mut grid = dom;
+    for (a, frac) in [0.0123, 0.0171, 0.0137].into_iter().enumerate() {
+        let step = (dom.hi[a] - dom.lo[a]) / n as f64;
+        grid.lo[a] = dom.lo[a] - step + frac * step;
+        grid.hi[a] = dom.hi[a] + step + frac * step;
+    }
+    let coord = |a: usize, k: f64| grid.lo[a] + (grid.hi[a] - grid.lo[a]) * k / cells as f64;
+    let idx = |p: [usize; 3]| p[0] + m * (p[1] + m * p[2]);
+    let point = |l: usize| [coord(0, (l % m) as f64), coord(1, (l / m % m) as f64), coord(2, (l / (m * m)) as f64)];
+    let finite = |pts: &[[f64; 3]]| -> Vec<bool> {
+        crate::system::values_at(prog, &crate::system::cols_of(pts)).iter().map(|v| v.is_finite()).collect()
+    };
+    // 先に 1 つおきの格子点だけ調べ、全部有限なら空（極 1/x のように、区間演算では分からないが縁の無い式で、格子全部を計算しない。
+    // 2 マスより細い、定義されない所は見落とす）
+    let coarse: Vec<[f64; 3]> = (0..m * m * m).filter(|&l| l % m % 2 == 0 && l / m % m % 2 == 0 && l / (m * m) % 2 == 0).map(point).collect();
+    if finite(&coarse).iter().all(|&b| b) {
+        return Mesh::default();
+    }
+    // 格子点ごとに有限か（1 枚ずつ計算する）
+    let mut ok = Vec::with_capacity(m * m * m);
+    for k in 0..m {
+        let slab: Vec<[f64; 3]> = (k * m * m..(k + 1) * m * m).map(point).collect();
+        ok.extend(finite(&slab));
+    }
+    if ok.iter().all(|&b| b) || !ok.iter().any(|&b| b) {
+        return Mesh::default();
+    }
+    // 有限かが変わる辺（始点, 軸）と、その両端（有限の端, 有限でない端）
+    let mut edges: Vec<(usize, usize)> = Vec::new();
+    let mut ends: Vec<([f64; 3], [f64; 3])> = Vec::new();
+    for l in 0..m * m * m {
+        let p = [l % m, l / m % m, l / (m * m)];
+        for a in 0..3 {
+            if p[a] + 1 < m {
+                let mut q = p;
+                q[a] += 1;
+                if ok[l] != ok[idx(q)] {
+                    edges.push((l, a));
+                    let (u, v) = (point(l), point(idx(q)));
+                    ends.push(if ok[l] { (u, v) } else { (v, u) });
+                }
+            }
+        }
+    }
+    let lerp = |a: [f64; 3], b: [f64; 3], t: f64| [0, 1, 2].map(|c| a[c] + t * (b[c] - a[c]));
+    // 有限の端 f から有限でない端 u へ二分法（有限の側の端の比を返す）
+    let bisect = |pairs: &[([f64; 3], [f64; 3])], rounds: usize| -> Vec<f64> {
+        let (mut lo, mut hi) = (vec![0.0f64; pairs.len()], vec![1.0f64; pairs.len()]);
+        for _ in 0..rounds {
+            let mids: Vec<[f64; 3]> = pairs.iter().zip(lo.iter().zip(&hi)).map(|(&(f, u), (l, h))| lerp(f, u, 0.5 * (l + h))).collect();
+            let v = finite(&mids);
+            for e in 0..pairs.len() {
+                let t = 0.5 * (lo[e] + hi[e]);
+                if v[e] {
+                    lo[e] = t;
+                } else {
+                    hi[e] = t;
+                }
+            }
+        }
+        lo
+    };
+    let ts = bisect(&ends, 40);
+    // 始点から測った比
+    let at: crate::adaptive::HashMap<(usize, usize), f64> =
+        edges.iter().zip(&ts).map(|(&(l, a), &t)| ((l, a), if ok[l] { t } else { 1.0 - t })).collect();
+    let cross = |p: [usize; 3], a: usize| -> Option<(f64, bool)> { at.get(&(idx(p), a)).map(|&t| (t, ok[idx(p)])) };
+    let pos = |p: [f64; 3]| [coord(0, p[0]), coord(1, p[1]), coord(2, p[2])];
+    let mut mesh = nets_on_grid([cells; 3], |_| true, |c| if ok[idx(c)] { -1.0 } else { 1.0 }, cross, pos);
+    // 有限でない側に落ちた頂点を、法線の向き（どちらか）に有限の側へ寄せる
+    let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n as f64).fold(f64::INFINITY, f64::min);
+    let verts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let fin = finite(&verts);
+    let mut bad: Vec<usize> = (0..verts.len()).filter(|&i| !fin[i]).collect();
+    let normal = |i: usize| [0, 1, 2].map(|c| mesh.normals.get(3 * i + c).copied().unwrap_or(0.0) as f64);
+    let mut found: Vec<(usize, [f64; 3])> = Vec::new();
+    for s in [1e-3, -1e-3, 1e-2, -1e-2, 0.1, -0.1, 0.5, -0.5] {
+        if bad.is_empty() {
+            break;
+        }
+        let tries: Vec<[f64; 3]> = bad.iter().map(|&i| lerp(verts[i], [0, 1, 2].map(|c| verts[i][c] + normal(i)[c]), s * h)).collect();
+        let v = finite(&tries);
+        let mut rest = Vec::new();
+        for (k, &i) in bad.iter().enumerate() {
+            if v[k] {
+                found.push((i, tries[k]));
+            } else {
+                rest.push(i);
+            }
+        }
+        bad = rest;
+    }
+    let pairs: Vec<([f64; 3], [f64; 3])> = found.iter().map(|&(i, f)| (f, verts[i])).collect();
+    for (&(i, _), (&(f, u), t)) in found.iter().zip(pairs.iter().zip(bisect(&pairs, 40))) {
+        let q = lerp(f, u, t);
+        for c in 0..3 {
+            mesh.positions[3 * i + c] = q[c] as f32;
+        }
+    }
+    mesh
+}
+
 /// [`implicit_solid`] の本体。`all_blocks` なら区間演算を使わず、全部のブロックを「ある」にする（テストで比べるため）
 fn implicit_solid_with(
     prog: &Program,

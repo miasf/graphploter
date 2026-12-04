@@ -556,18 +556,19 @@ fn shell_surface_area() {
 }
 
 #[test]
-#[ignore = "BD4"]
 fn whole_space_has_no_faces() {
     let m = solid("z^2>=0");
     assert_eq!(m.indices().len(), 0, "三角形 {} 枚", m.indices().len() / 3);
 }
 
 #[test]
-#[ignore = "BD4"]
 fn sqrt_domain_edge_wall_in_3d() {
     let m = solid("z<=sqrt(x)");
     let n = m.positions().chunks_exact(3).filter(|p| (p[0] as f64).abs() < 0.05 && (p[2] as f64) < -0.5).count();
     assert!(n > 0, "x = 0 の壁の頂点が無い");
+    // 壁は z ≤ 0 だけ（z > 0 の x = 0 は境界でない。z = √x の面は x = 0 の近くで z < 0.25）
+    let up = m.positions().chunks_exact(3).filter(|p| (p[0] as f64).abs() < 1e-3 && (p[2] as f64) > 0.3).count();
+    assert_eq!(up, 0, "z > 0 にも壁がある");
 }
 
 // ---------------------------------------------------------------- 4. 積分の表（BD5・BD6）
@@ -1811,4 +1812,152 @@ fn components_are_fast() {
         eprintln!("連結成分 {src}: {best:.2} ms");
         assert!(best < 15.0, "{src}: {best:.1} ms");
     }
+}
+
+// ---------------------------------------------------------------- BD4: 3D の面の型
+
+/// 3D の絵（`flags` は `plot` の印。8192 は位相を調べる）
+fn solid_with(src: &str, defs: &str, flags: u32) -> MeshResult {
+    definitions(defs);
+    plot(src, &DOM, 150, 80, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, flags)
+        .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+/// 面の型と関係の無い式は、型を使っても使わなくても同じメッシュ（BD4 の完了の条件: 三角形の数が前と ±1 %。ここでは全く同じ）
+#[test]
+fn faces_unchanged_where_types_do_not_matter() {
+    graph_core::mesh::set_fixed_timing(true);
+    for src in [
+        "x^2+y^2+z^2<=4",
+        "x^2+y^2+z^2<4",
+        "1<=x^2+y^2+z^2<=4",
+        "1/x<=z",
+        "x^2+y^2<=1,0<=z<=x^3+y^3",
+        "1<=x^2+y^2+z^2<=1.0001",
+        "abs(x)<=2,abs(y)<=2,abs(z)<=2",
+        "(x^2+y^2+z^2-1)^2<=0",
+        "0<=x*y<=x,z<=1",
+    ] {
+        graph_core::boundary::faces::set_face_types(false);
+        let before = solid(src);
+        graph_core::boundary::faces::set_face_types(true);
+        let after = solid(src);
+        assert!(!before.indices().is_empty(), "{src}: 面が無い");
+        assert_eq!(before.indices(), after.indices(), "{src}: 三角形 {} → {}", before.indices().len() / 3, after.indices().len() / 3);
+        assert_eq!(before.positions(), after.positions(), "{src}: 頂点");
+    }
+    graph_core::mesh::set_fixed_timing(false);
+}
+
+/// 型で捨てる面: z² ≥ 0（全体）・z² < 0（空）の z = 0、和集合の継ぎ目。残す面: 切れ目 z² > 0、薄い球面
+#[test]
+fn faces_dropped_and_kept_by_type() {
+    assert_eq!(solid("z^2<0").indices().len(), 0, "空集合の z = 0");
+    // 切れ目 (1,0,1)（V から抜いた面）は残す（面は表示範囲の 1 マス外まで作り、端は描く側で切る）
+    let a = area(&solid("z^2>0"));
+    assert!(a > 0.99 * 36.0 && a < 6.2 * 6.2, "z² > 0 の z = 0: {a}");
+    // 和集合の継ぎ目（x = 0 の円板）は描かない: 球面だけ
+    for src in ["(x^2+y^2+z^2<=1∧x>=0)∨(x^2+y^2+z^2<=1∧x<0)", "(x^2+y^2+z^2<=1∧x>=0)∨(x^2+y^2+z^2<1∧x<0)"] {
+        let a = area(&solid(src));
+        assert!((a - 4.0 * PI).abs() < 0.01 * 4.0 * PI, "{src}: {a}（球面 4π）");
+    }
+    let a = area(&solid("(x^2+y^2+z^2-1)^2<=0"));
+    assert!((a - 4.0 * PI).abs() < 0.01 * 4.0 * PI, "薄い球面: {a}");
+}
+
+/// 定義域の縁の面は、ほかの不等式の面と重ねない（x ≥ 0 の x = 0 で描く）。√ の外の式の縁は、領域に接する所だけ
+#[test]
+fn domain_edges_in_3d() {
+    // x = 0 の面（z ≤ 0 の所、6 × 3 = 18）が 1 枚だけ
+    let m = solid("x>=0,z<=sqrt(x)");
+    let (pos, idx) = (m.positions(), m.indices());
+    let on_wall: f64 = idx
+        .chunks_exact(3)
+        .filter(|t| t.iter().all(|&k| (pos[k as usize * 3] as f64).abs() < 1e-4))
+        .map(|t| {
+            let p = |k: u32| [pos[k as usize * 3] as f64, pos[k as usize * 3 + 1] as f64, pos[k as usize * 3 + 2] as f64];
+            let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+            let (u, v) = ([b[0] - a[0], b[1] - a[1], b[2] - a[2]], [c[0] - a[0], c[1] - a[1], c[2] - a[2]]);
+            let n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+            0.5 * (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt()
+        })
+        .sum();
+    assert!((on_wall - 18.0).abs() < 0.02 * 18.0, "x = 0 の面の面積 {on_wall}（18）");
+    // 定義域の縁が領域に接しない式（√x + 1 ≤ 0 は空）は描かない
+    assert_eq!(solid("sqrt(x)+1<=0").indices().len(), 0);
+}
+
+/// 殻 1 ≤ r² ≤ 4 の ∂（BD0 の 3 の表）: 面積 20π ± 1 %、U0 で成分 2 つ・どちらも χ = 2。端のふたは作らない
+#[test]
+fn boundary_of_shell_in_3d() {
+    for (src, defs) in [("∂⦃(x,y,z)∣1<=x^2+y^2+z^2<=4⦄", ""), ("∂A", "A = ⦃(x,y,z)∣1<=x^2+y^2+z^2<=4⦄")] {
+        let mut m = solid_with(src, defs, 8192);
+        let a = area(&m);
+        assert!((a - 20.0 * PI).abs() < 0.01 * 20.0 * PI, "{src}: 面積 {a}（20π）");
+        assert!(m.kind().contains("集合の境界（面）"), "{src}: {}", m.kind());
+        assert!(m.topology_available(), "{src}: 位相を測れない");
+        let t = m.topology();
+        assert_eq!(t.len(), 16, "{src}: 成分 {t:?}");
+        for c in t.chunks_exact(8) {
+            assert_eq!((c[3], c[4]), (2.0, 0.0), "{src}: χ・縁 {c:?}");
+        }
+        assert!(m.take_field().is_none(), "{src}: 端のふたの元がある");
+    }
+}
+
+/// 閉包・内部は V と同じ絵で、文で含む・含まないを示す。V の行は、含む面と含まない面が混ざれば「境界の一部を含みません」
+#[test]
+fn closure_interior_notes_in_3d() {
+    let defs = "A = ⦃(x,y,z)∣1<x^2+y^2+z^2<=4⦄";
+    for (src, label, note) in [("@cl(A)", "閉包", "境界を全部含みます"), ("A^(°)", "内部", "境界を含みません"), ("@ext(A)", "外部", "境界を含みません")] {
+        let m = solid_with(src, defs, 0);
+        let a = area(&m);
+        assert!((a - 20.0 * PI).abs() < 0.01 * 20.0 * PI, "{src}: 面積 {a}（20π）");
+        assert!(m.kind().contains(label) && m.kind().contains(note), "{src}: {}", m.kind());
+    }
+    for src in ["x^2+y^2+z^2<=4,z<1", "(x^2+y^2+z^2<1∧x<0)∨(x^2+y^2+z^2<=1∧x>=0)", "A"] {
+        let m = solid_with(src, defs, 0);
+        assert!(m.kind().contains("境界の一部を含みません"), "{src}: {}", m.kind());
+    }
+    for src in ["x^2+y^2+z^2<=4", "x^2+y^2+z^2<4", "⦃(x,y,z)∣x^2+y^2+z^2<=4⦄"] {
+        let m = solid_with(src, "", 0);
+        assert!(!m.kind().contains("含"), "{src}: {}", m.kind());
+    }
+}
+
+/// ∂ の面: 定義域の縁（z ≤ √x の x = 0 の壁）・入れ子（閉包から内部を除く）・表示範囲の中に境界が無い
+#[test]
+fn boundary_faces_in_3d() {
+    let m = solid_with("∂⦃(x,y,z)∣z<=sqrt(x)⦄", "", 0);
+    let wall = m.positions().chunks_exact(3).filter(|p| (p[0] as f64).abs() < 0.05 && (p[2] as f64) < -0.5).count();
+    assert!(wall > 0, "∂ に x = 0 の壁が無い");
+    let defs = "A = ⦃(x,y,z)∣1<x^2+y^2+z^2<=4⦄";
+    let a = area(&solid_with("@cl(A)∖A^(°)", defs, 0));
+    assert!((a - 20.0 * PI).abs() < 0.01 * 20.0 * PI, "閉包 ∖ 内部: {a}（20π）");
+    let m = solid_with("∂⦃(x,y,z)∣x^2+y^2+z^2<=100⦄", "", 0);
+    assert!(m.indices().is_empty() && m.kind().contains("表示範囲の中に境界はありません"), "{}", m.kind());
+}
+
+/// 時間（BD4 の完了の条件）: 球・殻の 3D の描画が、型を使わないときの 1.15 倍以下（5 回の最小）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn typed_faces_are_fast() {
+    graph_core::mesh::set_fixed_timing(true);
+    for src in ["x^2+y^2+z^2<=4", "1<=x^2+y^2+z^2<=4"] {
+        let best = |on: bool| {
+            graph_core::boundary::faces::set_face_types(on);
+            (0..5)
+                .map(|_| {
+                    let t = std::time::Instant::now();
+                    solid(src);
+                    t.elapsed().as_secs_f64() * 1e3
+                })
+                .fold(f64::INFINITY, f64::min)
+        };
+        let (before, after) = (best(false), best(true));
+        eprintln!("{src}: {before:.1} → {after:.1} ms");
+        assert!(after <= 1.15 * before + 1.0, "{src}: {before:.1} → {after:.1} ms");
+    }
+    graph_core::boundary::faces::set_face_types(true);
+    graph_core::mesh::set_fixed_timing(false);
 }

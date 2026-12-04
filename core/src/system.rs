@@ -48,7 +48,7 @@ pub fn contour_on_mesh(positions: &[[f64; 3]], indices: &[u32], values: &[f64]) 
 }
 
 /// 式 `prog`（変数は 3 つの座標）の、点ごとの値（実数でなければ NaN）
-fn values_at(prog: &Program, cols: &[Vec<f64>; 3]) -> Vec<f64> {
+pub(crate) fn values_at(prog: &Program, cols: &[Vec<f64>; 3]) -> Vec<f64> {
     let mut out = vec![C::new(0.0, 0.0); cols[0].len()];
     prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
     out.into_iter().map(as_real).collect()
@@ -174,7 +174,7 @@ pub fn newton_onto_in(progs: &[&Program], points: &[[f64; 3]], h: f64, dims: usi
 }
 
 /// 格子の 1 マスの幅（いちばん狭い軸）
-fn cell(dom: Domain, n: usize) -> f64 {
+pub(crate) fn cell(dom: Domain, n: usize) -> f64 {
     (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min)
 }
 
@@ -767,7 +767,14 @@ pub fn trim_mesh(mesh: &mut Mesh, value: &mut dyn FnMut(&[[f64; 3]]) -> Vec<f64>
     if inside.iter().all(|&b| b) {
         return;
     }
-    // 中と外を結ぶ辺（中の頂点, 外の頂点）
+    let (edges, edge_id) = crossing_edges(mesh, &inside);
+    let ends: Vec<_> = edges.iter().map(|&(a, b)| (pos[a as usize], pos[b as usize], g[a as usize], g[b as usize])).collect();
+    let ts = edge_cuts(&ends, value, rounds);
+    rebuild_trimmed(mesh, &inside, &edges, &edge_id, &ts);
+}
+
+/// 中と外を結ぶ辺（中の頂点, 外の頂点）と、その番号
+fn crossing_edges(mesh: &Mesh, inside: &[bool]) -> (Vec<(u32, u32)>, crate::adaptive::HashMap<(u32, u32), usize>) {
     let mut edge_id: crate::adaptive::HashMap<(u32, u32), usize> = Default::default();
     let mut edges: Vec<(u32, u32)> = Vec::new();
     for t in mesh.indices.chunks_exact(3) {
@@ -781,8 +788,58 @@ pub fn trim_mesh(mesh: &mut Mesh, value: &mut dyn FnMut(&[[f64; 3]]) -> Vec<f64>
             }
         }
     }
-    let ends: Vec<_> = edges.iter().map(|&(a, b)| (pos[a as usize], pos[b as usize], g[a as usize], g[b as usize])).collect();
-    let ts = edge_cuts(&ends, value, rounds);
+    (edges, edge_id)
+}
+
+/// [`trim_mesh`] の、点ごとに残すか（`keep`。点と、そこでの向き = 頂点の法線を辺の上で補間したもの）で切る版（文書 11 の BD4: 3D の面を型で切る）。
+/// 境目は辺の上の二分法（`rounds` 回）。粗い版（`lod`・`lod_mesh`）は捨てる（後で作り直す）
+pub fn trim_mesh_by(mesh: &mut Mesh, keep: &mut dyn FnMut(&[[f64; 3]], &[[f64; 3]]) -> Vec<bool>, rounds: usize) {
+    mesh.lod_mesh = None;
+    mesh.lod.clear();
+    let count = mesh.positions.len() / 3;
+    if count == 0 || mesh.indices.is_empty() {
+        return;
+    }
+    let pos: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let unit = |n: [f64; 3]| {
+        let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+        if len > 0.0 && len.is_finite() {
+            n.map(|v| v / len)
+        } else {
+            [0.0; 3]
+        }
+    };
+    let nrm: Vec<[f64; 3]> = if mesh.normals.len() == mesh.positions.len() {
+        mesh.normals.chunks_exact(3).map(|n| unit([n[0] as f64, n[1] as f64, n[2] as f64])).collect()
+    } else {
+        vec![[0.0; 3]; count]
+    };
+    let inside = keep(&pos, &nrm);
+    if inside.iter().all(|&b| b) {
+        return;
+    }
+    let (edges, edge_id) = crossing_edges(mesh, &inside);
+    let (mut lo, mut hi) = (vec![0.0f64; edges.len()], vec![1.0f64; edges.len()]);
+    for _ in 0..rounds {
+        let ts: Vec<f64> = lo.iter().zip(&hi).map(|(a, b)| 0.5 * (a + b)).collect();
+        let lerp = |a: [f64; 3], b: [f64; 3], t: f64| [0, 1, 2].map(|c| a[c] + t * (b[c] - a[c]));
+        let pts: Vec<[f64; 3]> = edges.iter().zip(&ts).map(|(&(a, b), &t)| lerp(pos[a as usize], pos[b as usize], t)).collect();
+        let ns: Vec<[f64; 3]> = edges.iter().zip(&ts).map(|(&(a, b), &t)| unit(lerp(nrm[a as usize], nrm[b as usize], t))).collect();
+        let k = keep(&pts, &ns);
+        for e in 0..edges.len() {
+            if k[e] {
+                lo[e] = ts[e];
+            } else {
+                hi[e] = ts[e];
+            }
+        }
+    }
+    rebuild_trimmed(mesh, &inside, &edges, &edge_id, &lo);
+}
+
+/// [`trim_mesh`] の後半: 中の頂点と、中と外を結ぶ辺の上の境目の点（中の頂点から比 `ts`）で、メッシュを組み直す
+fn rebuild_trimmed(mesh: &mut Mesh, inside: &[bool], edges: &[(u32, u32)], edge_id: &crate::adaptive::HashMap<(u32, u32), usize>, ts: &[f64]) {
+    let count = mesh.positions.len() / 3;
     // 残す頂点に新しい番号を付け、境目の点を足す
     let mut out = Mesh { keep_full: mesh.keep_full, note: mesh.note.clone(), stats: mesh.stats, ..Default::default() };
     let has_n = mesh.normals.len() == mesh.positions.len();
@@ -919,12 +976,12 @@ pub fn clip_segments(positions: &mut Vec<f32>, value: &mut dyn FnMut(&[[f64; 3]]
     *positions = out;
 }
 
-fn cols_of(pts: &[[f64; 3]]) -> [Vec<f64>; 3] {
+pub(crate) fn cols_of(pts: &[[f64; 3]]) -> [Vec<f64>; 3] {
     [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect())
 }
 
 /// 点 p での G の勾配（中心差分。幅 δ）
-fn gradients(g: &Program, pts: &[[f64; 3]], delta: f64) -> Vec<[f64; 3]> {
+pub(crate) fn gradients(g: &Program, pts: &[[f64; 3]], delta: f64) -> Vec<[f64; 3]> {
     let mut out = vec![[0.0; 3]; pts.len()];
     for a in 0..3 {
         let shifted = |s: f64| -> Vec<f64> {
@@ -945,7 +1002,7 @@ fn gradients(g: &Program, pts: &[[f64; 3]], delta: f64) -> Vec<[f64; 3]> {
 
 /// 面 G = 0 の上の点を、G < 0 の側へ 10⁻³ マスだけずらす（勾配が 0・計算できない所は、ずらさない）
 /// 点を面 G = 0 の上へ寄せる（ニュートン法を 2 回。勾配が無い・値が無い点はそのまま）
-fn onto_surface(g: &Program, pts: &[[f64; 3]], h: f64) -> Vec<[f64; 3]> {
+pub(crate) fn onto_surface(g: &Program, pts: &[[f64; 3]], h: f64) -> Vec<[f64; 3]> {
     let mut out = pts.to_vec();
     for _ in 0..2 {
         let v = values_at(g, &cols_of(&out));
@@ -1127,7 +1184,7 @@ fn drop_off_surface(m: &mut Mesh, g: &Program) {
 
 /// 面 `own` = 0 の三角形のうち、ほかの面 G = 0 と重なるもの（重心を `own` = 0 の上へ寄せた点で、G = 0 からの距離の見積もり
 /// |G| / |∇G| が 10⁻⁹ マスより近い）を消す。寄せてから比べるので、すぐ近くの別の面（厚さ 5×10⁻⁵ の殻の外側。#143）は消さない
-fn drop_on_surface(m: &mut Mesh, own: &Program, g: &Program, h: f64) {
+pub(crate) fn drop_on_surface(m: &mut Mesh, own: &Program, g: &Program, h: f64) {
     if let Some(l) = m.lod_mesh.as_deref_mut() {
         drop_on_surface(l, own, g, h);
     }
@@ -1158,6 +1215,24 @@ fn drop_on_surface(m: &mut Mesh, own: &Program, g: &Program, h: f64) {
 /// 陽関数の道（`resolution`。適応的に細かくする）で作る: 格子の粗さで面と切り取った縁がギザギザにならない
 /// （`x² + y² ≤ 1, 0 ≤ z ≤ x³ + y³` の上の面 z = x³ + y³ と、円柱 x = ±√(1 − y²)）
 pub fn region_faces(cuts: &[Program], faces: &[Vec<(usize, Program)>], dom: Domain, n: usize, resolution: usize, refine: Refine, explicit_refine: bool) -> Mesh {
+    region_faces_typed(cuts, &[], faces, dom, n, resolution, refine, explicit_refine, None)
+}
+
+/// [`region_faces`] の、面の型（文書 11 の BD4。[`crate::boundary::FaceTyping`]）で「境界でない」三角形を捨て、定義域の縁の面
+/// （[`mesh::domain_edge_3d`]。`z ≤ √x` の x = 0）を足すもの（`types` が None なら [`region_faces`] と同じ）。`strict` は不等式ごとに厳密か。
+/// 型で捨てるのは、切り取りでは消えない所（G_i が 0 に接するだけの面の両側とも中・外の所、和集合の継ぎ目）だけ
+#[allow(clippy::too_many_arguments)]
+pub fn region_faces_typed(
+    cuts: &[Program],
+    strict: &[bool],
+    faces: &[Vec<(usize, Program)>],
+    dom: Domain,
+    n: usize,
+    resolution: usize,
+    refine: Refine,
+    explicit_refine: bool,
+    types: Option<&crate::boundary::FaceTyping>,
+) -> Mesh {
     if mesh::field_mode_is_split() {
         mesh::mark_unsplittable();
         return Mesh::default();
@@ -1216,6 +1291,11 @@ pub fn region_faces(cuts: &[Program], faces: &[Vec<(usize, Program)>], dom: Doma
         // 頂点が全部中でも、中身が外の三角形を消す。頂点で切り取るので、ほかの G_j が面の上の線で 0 になる所
         // （z = 1 のふたの上の x = 0, y < 0 の線。xy が 0）では、線に沿った細い三角形が残る
         drop_outside(&mut m, g, cuts, i, h);
+        // 面の型（BD4）: G_i が 0 に接するだけの所（z² ≥ 0 の z = 0）・和集合の継ぎ目で、両側とも中か外の三角形を捨てる
+        let strict_i = strict.get(i).copied().unwrap_or(false);
+        if let Some(t) = types {
+            t.drop_none(&mut m, g, strict_i, false, h);
+        }
         // ほかの面 G_j = 0（j < i）と重なる所は、その面で描いてあるので消す（重ねると、半透明の濃さが変わる）
         for other in &cuts[..i] {
             drop_on_surface(&mut m, g, other, h);
@@ -1232,7 +1312,29 @@ pub fn region_faces(cuts: &[Program], faces: &[Vec<(usize, Program)>], dom: Doma
                     trim_mesh(&mut jumps, &mut values_of(other), 8);
                 }
             }
+            if let Some(t) = types {
+                t.drop_none(&mut jumps, g, strict_i, true, h);
+            }
             m = mesh::merge(vec![m, jumps], false);
+        }
+        // 定義域の縁（BD4。8.4 の 24 番の残り）: G_i の値が有限の所とそうでない所の境の面。頂点は有限の側にあるので、
+        // 自分も含めた全部の G_j ≤ 0 で切り取る（有限の側が領域に入る所だけ残る）。ほかの面 G_j = 0 と重なる所はそちらで描く
+        if let Some(t) = types {
+            let mut edge = mesh::domain_edge_3d(g, dom, n);
+            if !edge.indices.is_empty() {
+                for other in cuts {
+                    trim_mesh(&mut edge, &mut values_of(other), 8);
+                }
+                for (j, other) in cuts.iter().enumerate() {
+                    if j != i {
+                        crate::boundary::faces::drop_on_zero(&mut edge, other, h);
+                    }
+                }
+                t.drop_none(&mut edge, g, strict_i, true, h);
+                if !edge.indices.is_empty() {
+                    m = mesh::merge(vec![m, edge], false);
+                }
+            }
         }
         lods.push(m.lod_mesh.take());
         parts.push(m);
