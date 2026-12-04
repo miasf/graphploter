@@ -183,3 +183,267 @@ fn partial_sums_are_fast() {
         assert!(ms < 100.0, "{src}: {ms:.1} ms");
     }
 }
+
+// ---------------------------------------------------------------- X3: 級数・広義積分を極限の仲間として出す
+
+/// 級数・広義積分の行の結果: 極限のパネルの数（[`limit`] と同じ 8 個）と、判定の目安（`convergence` の並び）
+struct Shown {
+    limit: Vec<f64>,
+    head: Vec<f64>,
+    /// (種類, 値, 値 2, 安定, 向き, 端)
+    hints: Vec<[f64; 6]>,
+    kind: String,
+    sequence: bool,
+    samples: Vec<f64>,
+}
+
+impl Shown {
+    /// 右（∞ の端・下の端）か左（−∞ の端・上の有限の端）の状態と値（0 判定できない・1 有限・2 無限・3 振動）
+    fn verdict(&self) -> (f64, f64) {
+        let left = self.limit[0] == f64::NEG_INFINITY || self.limit[1] < 0.0;
+        if left { (self.limit[2], self.limit[3]) } else { (self.limit[4], self.limit[5]) }
+    }
+    fn hint(&self, kind: f64) -> Option<[f64; 6]> {
+        self.hints.iter().copied().find(|h| h[0] == kind)
+    }
+    /// 「収束の目安」（向き 1）か「収束」（ライプニッツ）を出したか
+    fn says_converges(&self) -> bool {
+        self.hints.iter().any(|h| h[4] == 1.0 || (h[0] == 4.0 && h[1] == 1.0))
+    }
+    /// 「発散の目安」（向き −1）か「項が 0 に近づかない」を出したか
+    fn says_diverges(&self) -> bool {
+        self.hints.iter().any(|h| h[4] == -1.0 || h[0] == 1.0)
+    }
+}
+
+const TERM_NOT_ZERO: f64 = 1.0;
+const RATIO: f64 = 2.0;
+const POWER: f64 = 3.0;
+const ALTERNATING: f64 = 4.0;
+const END_POWER: f64 = 5.0;
+
+fn shown(src: &str) -> Shown {
+    let mut m = run(src, &[]);
+    let limit = m.limit_values();
+    assert_eq!(limit.len(), 8, "{src}: 極限のパネルが無い（{}）", m.kind());
+    let c = m.convergence();
+    assert!(c.len() >= 4, "{src}: 判定の目安が無い");
+    let hints = c[4..].chunks_exact(6).map(|h| [h[0], h[1], h[2], h[3], h[4], h[5]]).collect();
+    Shown { limit, head: c[..4].to_vec(), hints, kind: m.kind(), sequence: m.limit_sequence(), samples: m.take_limit_samples() }
+}
+
+/// 値が出る行は今と同じ（値だけ。パネルは出さない）
+fn value_only(src: &str, expected: f64, tol: f64) {
+    let m = run(src, &[]);
+    assert!(m.limit_values().is_empty() && m.convergence().is_empty(), "{src}: 値が出るのにパネルが出た");
+    let v = m.values();
+    assert_eq!(v.len(), 7, "{src}: 値が無い {v:?}");
+    assert!((v[5] - expected).abs() <= tol, "{src}: {} ≠ {expected}", v[5]);
+}
+
+/// 今までの誤りのまま（`plot` は誤りを JsError にするので、`compile_with` で確かめる）
+fn still_refused(src: &str, why: &str) {
+    match graph_core::equation::compile_with(src, &graph_core::eval::Params::new(), &graph_core::equation::Space::standard()) {
+        Ok(p) => panic!("{src}: 誤りのはずが {} になった", p.kind_label()),
+        Err(e) => assert!(e.contains(why), "{src}: 「{e}」（{why}と出すはず）"),
+    }
+}
+
+/// 計画の完了の条件の表（文書 2 の X3）
+#[test]
+fn series_and_integrals_of_the_plan() {
+    // Σ 1/k: +∞ に発散、p ≈ 1.00（発散の目安）
+    let s = shown("@sum(k,1,∞) 1/k");
+    assert_eq!(s.verdict(), (2.0, f64::INFINITY), "Σ 1/k: {:?}", s.limit);
+    let p = s.hint(POWER).expect("Σ 1/k: べきの目安が無い");
+    assert!((p[2] - 1.0).abs() < 1e-3 && p[3] == 1.0 && p[4] == -1.0, "Σ 1/k: {p:?}");
+    assert!(s.hint(RATIO).is_some_and(|r| r[4] == 0.0), "Σ 1/k: 比は 1（比では決まらない）");
+    assert_eq!(s.head[..2], [1.0, 1.0]);
+    assert!(s.sequence && s.kind.starts_with("級数"), "{}", s.kind);
+    // Σ (−1)^k: 振動、項が 0 に近づかない（確かな理由があれば、目安は出さない）
+    let s = shown("@sum(k,1,∞) (-1)^k");
+    assert_eq!(s.verdict().0, 3.0, "Σ (−1)^k: {:?}", s.limit);
+    assert_eq!(s.hints.len(), 1);
+    assert_eq!(s.hints[0][..2], [TERM_NOT_ZERO, 1.0]);
+    // Σ 1/k^1.01: 判定できない（値は出ない）、p = 1.01 ± 0.005（収束の目安）
+    let s = shown("@sum(k,1,∞) 1/k^1.01");
+    assert_eq!(s.verdict().0, 0.0, "Σ 1/k^1.01: {:?}", s.limit);
+    assert!(s.limit[7].is_nan());
+    let p = s.hint(POWER).expect("Σ 1/k^1.01: べきの目安が無い");
+    assert!((p[2] - 1.01).abs() <= 0.005 && p[3] == 1.0 && p[4] == 1.0, "Σ 1/k^1.01: {p:?}");
+    // Σ_{k≥2} 1/(k ln k): 収束と言わない・収束の目安を出さない
+    let s = shown("@sum(k,2,∞) 1/(k ln(k))");
+    assert_ne!(s.verdict().0, 1.0, "Σ 1/(k ln k): {:?}", s.limit);
+    assert!(!s.says_converges(), "Σ 1/(k ln k): 収束の目安を出した {:?}", s.hints);
+    let p = s.hint(POWER).expect("Σ 1/(k ln k): べきの目安が無い");
+    assert!(p[3] == 0.0 || p[4] == -1.0, "Σ 1/(k ln k): {p:?}");
+    // Σ 1/(k ln(k+1)²): 収束と言わない（値が出ない）。収束の目安は出してよい
+    let s = shown("@sum(k,1,∞) 1/(k ln(k+1)^2)");
+    assert_ne!(s.verdict().0, 1.0, "Σ 1/(k ln² (k+1)): {:?}", s.limit);
+    assert!(!s.says_diverges(), "Σ 1/(k ln² (k+1)): 発散の目安を出した {:?}", s.hints);
+    // Σ (−1)^(k+1)/k・Σ 1/k²・∫_0^∞ sin x / x: 値（今と同じ。パネルは出さない）
+    value_only("@sum(k,1,∞) (-1)^(k+1)/k", std::f64::consts::LN_2, 1e-10);
+    value_only("@sum(k,1,∞) 1/k^2", std::f64::consts::PI.powi(2) / 6.0, 1e-10);
+    value_only("@int(x,0,∞) sin(x)/x", std::f64::consts::FRAC_PI_2, 1e-8);
+    // ∫_1^∞ dx/x・∫_0^1 dx/x: +∞ に発散、p ≈ 1
+    for src in ["@int(x,1,∞) 1/x", "@int(x,0,1) 1/x"] {
+        let s = shown(src);
+        assert_eq!(s.verdict(), (2.0, f64::INFINITY), "{src}: {:?}", s.limit);
+        let p = s.hint(END_POWER).expect("端のべきが無い");
+        assert!((p[2] - 1.0).abs() < 1e-3 && p[4] == -1.0, "{src}: {p:?}");
+        assert!(!s.sequence && s.kind.starts_with("広義積分"), "{src}: {}", s.kind);
+    }
+    // 下の端 0 を R にする（右から近づく）
+    assert_eq!(shown("@int(x,0,1) 1/x").limit[..2], [0.0, 1.0]);
+    // ∫_1^∞ x^(−1.01): 判定できない、p ≈ 1.01（収束の目安）
+    let s = shown("@int(x,1,∞) x^(-1.01)");
+    assert_eq!(s.verdict().0, 0.0, "∫ x^(−1.01): {:?}", s.limit);
+    let p = s.hint(END_POWER).expect("∫ x^(−1.01): 端のべきが無い");
+    assert!((p[2] - 1.01).abs() <= 0.005 && p[4] == 1.0, "∫ x^(−1.01): {p:?}");
+    // ∫_0^∞ sin x: 振動
+    for src in ["@int(x,0,∞) sin(x)", "@int(t,0,∞) cos(t)"] {
+        let s = shown(src);
+        assert_eq!(s.verdict().0, 3.0, "{src}: {:?}", s.limit);
+    }
+}
+
+/// 落とし穴: とても遅く発散するものに「収束」「収束の目安」を出さない（p の推定がずれる。計画の 6 章）
+#[test]
+fn slow_divergence_is_not_called_convergent() {
+    for src in [
+        "@sum(k,2,∞) 1/(k ln(k))",
+        "@sum(k,2,∞) 1/(k sqrt(ln(k)))",
+        "@sum(k,2,∞) 1/(k ln(k)^0.2)",
+        "@sum(k,3,∞) 1/(k ln(k) ln(ln(k)))",
+        "@sum(k,1,∞) 1/(k-0.5)",
+        "@sum(k,1,∞) 1/sqrt(k)",
+        "@sum(k,1,∞) k/(k^2+1)",
+        "@int(x,2,∞) 1/(x ln(x))",
+        "@int(x,2,∞) 1/(x sqrt(ln(x)))",
+        "@int(x,0,0.5) 1/(x sqrt(abs(ln(x))))",
+        "@int(x,0,1) 1/x",
+        "@int(x,0,∞) 1/x",
+        "@int(x,1,∞) 1/sqrt(x)",
+    ] {
+        let s = shown(src);
+        assert_ne!(s.verdict().0, 1.0, "{src}: 収束と出た {:?}", s.limit);
+        assert!(!s.says_converges(), "{src}: 収束の目安を出した {:?}", s.hints);
+    }
+    // 発散の向き
+    assert_eq!(shown("@sum(k,1,∞) -1/k").verdict(), (2.0, f64::NEG_INFINITY));
+    assert_eq!(shown("@int(x,0,∞) 1/x").verdict(), (2.0, f64::INFINITY));
+    assert_eq!(shown("@int(x,-∞,0) e^(-x)").verdict(), (2.0, f64::INFINITY), "あふれる中身");
+    assert_eq!(shown("@int(x,1,∞) 1/sqrt(x)").verdict(), (2.0, f64::INFINITY));
+}
+
+/// 落とし穴: ゆっくり収束するものに「発散」「振動」「項が 0 に近づかない」「発散の目安」を出さない
+#[test]
+fn slow_convergence_is_not_called_divergent() {
+    for src in [
+        "@sum(k,1,∞) 1/k^1.01",
+        "@sum(k,1,∞) (-1)^k/k^0.01",
+        "@sum(k,1,∞) (-1)^k/ln(k+1)",
+        "@sum(k,1,∞) sin(k)/k^0.01",
+        "@sum(k,1,∞) cos(k)/ln(k+1)",
+        "@int(x,1,∞) x^(-1.01)",
+        "@int(x,0,1) x^(-0.97)",
+        "@int(t,1,∞) sin(t)/t^0.1",
+    ] {
+        let s = shown(src);
+        assert!(![2.0, 3.0].contains(&s.verdict().0), "{src}: 発散・振動と出た {:?}", s.limit);
+        assert!(!s.says_diverges(), "{src}: 発散の目安を出した {:?}", s.hints);
+    }
+    // 交代級数: 符号が交互で |a_k| は減るが、0 に近づくかは確かめられない（k^{0.01}）
+    let s = shown("@sum(k,1,∞) (-1)^k/k^0.01");
+    assert_eq!(s.hint(ALTERNATING).map(|h| h[1]), Some(0.0), "{:?}", s.hints);
+    // 項の符号が変わるので、|a_k| の p ≤ 1 から発散とは言わない
+    assert!(s.hint(POWER).is_some_and(|h| h[3] == 1.0 && h[4] == 0.0), "{:?}", s.hints);
+    // 振動し続けるものは振動のまま（幅が縮まない）
+    for src in ["@sum(k,1,∞) sin(k)", "@sum(k,1,∞) (-1)^k (1+1/k)", "@sum(k,1,∞) (-1)^k k"] {
+        let s = shown(src);
+        assert_eq!(s.verdict().0, 3.0, "{src}: {:?}", s.limit);
+        assert_eq!(s.hint(TERM_NOT_ZERO).map(|h| h[0]), Some(TERM_NOT_ZERO), "{src}: {:?}", s.hints);
+    }
+}
+
+/// X3 の道に入らない行: 値が出る・区間の中の特異点・初めの項が実数でない・eval_constant（`core/tests/improper.rs` と同じ誤り）
+#[test]
+fn other_lines_keep_their_errors() {
+    still_refused("@int(x,-1,1) 1/x", "発散");
+    still_refused("@int(x,0,2) tan(x)", "発散");
+    still_refused("@int(x,0,∞) 1/(x-1)^2", "発散");
+    still_refused("@sum(k,1,∞) 1/(k-5)", "実数");
+    // eval_constant は今のまま誤り
+    for src in ["@sum(k,1,∞) 1/k", "@int(x,1,∞) 1/x", "@int(x,0,∞) sin(x)", "@sum(k,1,∞) (-1)^k"] {
+        assert!(graph_core::equation::eval_constant(src).is_err(), "{src}: eval_constant が値を返した");
+    }
+    // 式の中の ∞ の和・広義積分は今までの誤り（1 行に Σ^∞・広義積分だけの行ではない）
+    still_refused("1 + @sum(k,1,∞) 1/k", "Σ");
+    // 極限の行は今までの道（目安は出さない）
+    let m = run("@lim(n,∞) @sum(k,1,n) 1/k", &[]);
+    assert!(m.convergence().is_empty());
+}
+
+/// 結果のパネルの中身: 部分和の点（N = 2^20 まで）、F(R) の線、変数の名前、両方の端が広義の積分を分けた点
+#[test]
+fn panel_contents() {
+    let s = shown("@sum(k,1,∞) 1/k");
+    assert!(s.samples.chunks_exact(2).any(|p| p[0] == 1_048_576.0), "2^20 の部分和が無い");
+    assert!(s.samples.chunks_exact(2).all(|p| p[0].fract() == 0.0));
+    assert_eq!(run("@sum(k,1,∞) 1/k", &[]).limit_variable(), "n");
+    assert_eq!(run("@sum(k,1,∞) 1/k", &[]).convergence_index(), "k");
+    // 添字が n・項に n を使えば、別の文字
+    assert_eq!(run("@sum(n,1,∞) 1/n", &[]).limit_variable(), "m");
+    assert_eq!(run("@sum(k,1,∞) 1/(k+n)", &[("n", 1.0)]).limit_variable(), "m");
+    let s = shown("@int(t,1,∞) 1/t");
+    assert!(s.samples.is_empty(), "積分には学習表示の標本を出さない");
+    assert_eq!(s.head[..2], [2.0, 1.0]);
+    assert!(s.head[2].is_nan(), "分けていない積分");
+    let m = run("@int(t,1,∞) 1/t", &[]);
+    assert_eq!((m.limit_variable(), m.convergence_index()), ("R".to_string(), "t".to_string()));
+    // 両方の端が広義: 1 で分ける（∫_0^∞ dx/x は両方の端で発散。上の端を見せる）
+    let s = shown("@int(x,0,∞) 1/x");
+    assert_eq!(s.head[..3], [2.0, 1.0, 1.0]);
+    assert_eq!(s.hints.iter().filter(|h| h[0] == END_POWER).count(), 2);
+    // 両方の端が広義で、一方だけ発散: 発散する端を見せる（∫_0^∞ e^{−x}/x は 0 の端で発散）
+    let s = shown("@int(x,0,∞) e^(-x)/x");
+    assert_eq!((s.limit[0], s.head[1]), (0.0, -1.0), "{:?} {:?}", s.limit, s.head);
+    assert_eq!(s.verdict(), (2.0, f64::INFINITY));
+    // スライダーを使えば、使ったパラメータに数える
+    let m = run("@sum(k,1,∞) 1/k^a", &[("a", 1.0)]);
+    assert_eq!(m.used_params(), "a");
+}
+
+/// X2 の道（数列の極限）も、振動の幅が縮む部分和を「振動」と言わない
+#[test]
+fn shrinking_oscillation_of_partial_sums_is_unknown() {
+    let v = limit("@lim(n,∞) @sum(k,1,n) (-1)^k/ln(k+1)");
+    assert_eq!(v[4], 0.0, "{v:?}");
+    assert_eq!(limit("@lim(n,∞) @sum(k,1,n) (-1)^k")[4], 3.0);
+    assert_eq!(limit("@lim(n,∞) @sum(k,1,n) sin(k)")[4], 3.0);
+}
+
+/// 計画の完了の条件の時間（1 行 200 ms 以内）
+#[test]
+#[cfg_attr(any(debug_assertions, not(feature = "timing")), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn convergence_lines_are_fast() {
+    for src in [
+        "@sum(k,1,∞) 1/k",
+        "@sum(k,1,∞) (-1)^k",
+        "@sum(k,1,∞) 1/k^1.01",
+        "@sum(k,2,∞) 1/(k ln(k))",
+        "@sum(k,1,∞) 1/(k ln(k+1)^2)",
+        "@int(x,1,∞) 1/x",
+        "@int(x,0,1) 1/x",
+        "@int(x,1,∞) x^(-1.01)",
+        "@int(x,0,∞) sin(x)",
+        "@int(x,2,∞) 1/(x ln(x))",
+    ] {
+        run(src, &[]);
+        let t = std::time::Instant::now();
+        run(src, &[]);
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        println!("{src}: {ms:.1} ms");
+        assert!(ms < 200.0, "{src}: {ms:.1} ms");
+    }
+}

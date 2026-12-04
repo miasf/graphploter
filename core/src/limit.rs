@@ -41,6 +41,8 @@ pub struct Report {
     pub(crate) defined: Option<f64>,
     pub(crate) sequence: bool,
     pub(crate) lesson: Vec<[f64; 2]>,
+    /// 1 行に Σ^∞・広義積分だけを書いた行で、値が出なかったときの判定の目安（文書 2 の X3）。ほかの極限では None
+    pub(crate) convergence: Option<Box<crate::convergence::Convergence>>,
 }
 
 #[derive(Clone)]
@@ -352,7 +354,9 @@ pub(crate) fn analyze(
     } else {
         None
     };
-    let mut report = Report { variable: variable.to_string(), target, side, left, right, defined, sequence: false, lesson: Vec::new() };
+    let mut report = Report {
+        variable: variable.to_string(), target, side, left, right, defined, sequence: false, lesson: Vec::new(), convergence: None,
+    };
     if graph && finite {
         let radius = (target.abs() / 8.0).max(1.0);
         let xs: Vec<_> = (-64i32..=64).filter(|&i| i != 0)
@@ -388,6 +392,16 @@ pub(crate) fn partial_sums(
     start: f64,
 ) -> Result<(Option<Graph>, Report), String> {
     sequence_through(sample, variable, graph, start, crate::convergence::MAX_TERMS as usize, true)
+}
+
+/// 部分和と同じ形で近づく列（広義積分の $F(R)$ を、$R$ を添字 $n$ の関数として並べたもの。文書 2 の X3）の極限。
+/// 添字は `last` まで調べ、部分和の外挿も使う。判定の言葉は数列と同じ
+pub(crate) fn accumulated(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    variable: &str,
+    last: usize,
+) -> Result<(Option<Graph>, Report), String> {
+    sequence_through(sample, variable, true, 1.0, last, true)
 }
 
 fn sequence_through(
@@ -436,7 +450,7 @@ fn sequence_through(
     };
     let mut report = Report {
         variable: variable.to_string(), target: f64::INFINITY, side: 0, left: Behavior::Unknown, right, defined: None,
-        sequence: true, lesson: Vec::new(),
+        sequence: true, lesson: Vec::new(), convergence: None,
     };
     if !graph {
         return Ok((None, report));

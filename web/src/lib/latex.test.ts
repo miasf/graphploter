@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner } from './latex.ts'
+import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner, partialLatex } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 
 let failures = 0
@@ -1255,6 +1255,15 @@ check('#125 \\limits・n∈ℕ', limitBody(String.raw`\lim\limits_{n\to\infty,\ 
 check('#125 外の括弧', limitBody(String.raw`\left(\lim_{n\to\infty}\frac{1}{n}\right)`), String.raw`\frac {1}{n}`)
 check('#125 極限の行でない', limitBody(String.raw`b_n=\left(-1\right)^n`), null)
 check('#125 lim だけ（書いている途中）', limitBody(String.raw`\lim_{n\to\infty}`), null)
+
+// 級数・広義積分の行の部分和 S_n・F(R)（文書 2 の X3）
+check('X3 部分和', partialLatex(String.raw`\sum_{k=1}^{\infty}\frac{1}{k}`, true, 1, undefined, 'n'), String.raw`\sum_{k=1}^{n}\frac {1}{k}`)
+check('X3 部分和（\\limits・外の括弧）', partialLatex(String.raw`\left(\sum\limits_{k=2}^\infty\frac{1}{k\ln k}\right)`, true, 1, undefined, 'n'), String.raw`\sum_{k=2}^{n}\frac {1}{k\ln k}`)
+check('X3 上の端を R', partialLatex(String.raw`\int_1^{\infty}\frac{dx}{x}`, false, 1, undefined, 'R'), String.raw`\int_{1}^{R}\frac {dx}{x}`)
+check('X3 下の端を R', partialLatex(String.raw`\int_0^1\frac{1}{x}\,dx`, false, -1, undefined, 'R'), String.raw`\int_{R}^{1}\frac {1}{x}\,dx`)
+check('X3 分けた積分', partialLatex(String.raw`\int_0^\infty\frac{dx}{x}`, false, -1, '1', 'R'), String.raw`\int_{R}^{1}\frac {dx}{x}`)
+check('X3 Σ の行でない', partialLatex(String.raw`\int_0^1 x\,dx`, true, 1, undefined, 'N'), null)
+check('X3 端の無い Σ', partialLatex(String.raw`\sum a_k`, true, 1, undefined, 'N'), null)
 
 // ∃・∀ の頭: 普通の括弧・半開区間・\lbrack・区切りの無い形も、自動拡大括弧と同じに読む（文書 13 の RL0。#145）
 const quant = (s: string) => latexToText(s).replace(/\s+/g, '')

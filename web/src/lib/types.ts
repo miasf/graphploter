@@ -1313,6 +1313,38 @@ export interface LimitResult {
   value?: number
   sequence: boolean
   samples: Float64Array
+  /** 1 行に Σ^∞・広義積分だけを書いて値が出なかった行（文書 2 の X3）なら、判定の目安など。ほかの極限では無い */
+  convergence?: ConvergenceInfo
+}
+
+/**
+ * 級数・広義積分の判定の目安 1 つ（文書 2 の X3。計算エンジンの `convergence::Hint`）。
+ * term: 項が 0 に近づかない（確かな理由。value は |a_k| の行き先、振動なら NaN）、ratio: 比 ρ、power: |a_k| ≈ C k^{−p}（value・value2 は 2 つの範囲の p）、
+ * alternating: 符号が交互で |a_k| が単調に減る（value が 1 なら |a_k| → 0 も確かめた）、end-power: 積分の端 at での |f| のべき
+ */
+export interface ConvergenceHint {
+  kind: 'term' | 'ratio' | 'power' | 'alternating' | 'end-power'
+  value: number
+  value2: number
+  /** 2 つの範囲の p がそろったか（べきだけ） */
+  stable: boolean
+  /** 1: 収束の目安、−1: 発散の目安、0: 目安では決まらない */
+  toward: number
+  /** 積分の端（end-power だけ。±∞ か有限の端） */
+  at: number
+}
+
+/** 級数・広義積分の行の、判定に添えるもの（文書 2 の X3） */
+export interface ConvergenceInfo {
+  /** 級数（部分和 S_N）なら true、広義積分（F(R)）なら false */
+  series: boolean
+  /** 積分で R にした端（−1: 下の端、1: 上の端）。級数は 1 */
+  moving: number
+  /** 両方の端が広義の積分を分けた点（F(R) はこの点と R の間の積分）。分けていなければ無い */
+  split?: number
+  hints: ConvergenceHint[]
+  /** 和の添字・積分の変数の名前（目安の文の aₖ・x → ∞ に使う） */
+  index: string
 }
 
 /**

@@ -2595,6 +2595,31 @@ export function limitBody(latex: string): string | null {
   return body.length > 0 ? joinToks(body) : null
 }
 
+/**
+ * 1 行に Σ^∞・広義積分だけを書いた行（文書 2 の X3）の、部分和 S_n・F(R) の LaTeX。上の端（∞）か、R にした端を `variable` にする
+ * （`\sum_{k=1}^{\infty}\frac1k` → `\sum_{k=1}^{N}\frac1k`、`\int_0^1\frac{dx}{x}`（下の端を R に）→ `\int_{R}^{1}\frac{dx}{x}`）。
+ * `moving`: 積分で R にした端（−1 下・1 上）。`split`: 両方の端が広義の積分を分けた点（もう一方の端をこの数にする）。書けなければ null
+ */
+export function partialLatex(latex: string, series: boolean, moving: number, split: string | undefined, variable: string): string | null {
+  const toks = rawTokenize(latex)
+  let k = 0
+  while (toks[k] === '(' || toks[k] === '\\left') k++
+  const opened = toks.slice(0, k).filter((t) => t === '(').length
+  if (toks[k] !== (series ? '\\sum' : '\\int')) return null
+  const { sub, sup, k: after } = limitsAt(toks, k)
+  if (!sub || !sup) return null
+  let body = toks.slice(after)
+  for (let n = 0; n < opened && body.at(-1) === ')'; n++) body = body.slice(0, body.at(-2) === '\\right' ? -2 : -1)
+  if (body.length === 0) return null
+  const head = toks[k]
+  const group = (ts: Token[]) => `{${joinToks(ts)}}`
+  if (series) return `${head}_${group(sub)}^{${variable}}${joinToks(body)}`
+  const other = split === undefined ? null : `{${split}}`
+  const lower = moving < 0 ? `{${variable}}` : (other ?? group(sub))
+  const upper = moving > 0 ? `{${variable}}` : (other ?? group(sup))
+  return `${head}_${lower}^${upper}${joinToks(body)}`
+}
+
 const LIMIT_ARROWS = new Map([
   ['\\to', 0], ['\\rightarrow', 0], ['\\longrightarrow', 0], ['→', 0],
   ['\\uparrow', -1], ['↑', -1], ['\\downarrow', 1], ['↓', 1],

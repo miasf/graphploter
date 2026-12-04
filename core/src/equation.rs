@@ -470,7 +470,11 @@ impl Plot {
             Plot::Oriented { .. } => "向きの矢印".into(),
             Plot::Points { line: true, .. } => "数列の軌道（複素平面）".into(),
             Plot::Points { .. } => "数列の点".into(),
-            Plot::Limit { .. } => "極限".into(),
+            Plot::Limit { report, .. } => match report.convergence.as_deref() {
+                Some(c) if c.series => "級数（部分和の極限）".into(),
+                Some(_) => "広義積分（積分の端の極限）".into(),
+                None => "極限".into(),
+            },
             Plot::Multi(ps) => format!("{} × {}", ps.first().map_or(String::new(), |p| p.kind_label()), ps.len()),
             Plot::SetImage(image) => image.label().into(),
             Plot::ComplexPlane { label, .. } => label.clone(),
@@ -742,6 +746,18 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(plot) = limit_line(source, params)? {
         return Ok(plot);
     }
+    match compile_plain(source, params, space) {
+        // 1 行に Σ^∞・広義積分だけを書いて値が出なかった行は、部分和・F(R) の極限として出す（文書 2 の X3。D10）
+        Err(e) => match convergence_line(source, params) {
+            Some(Ok(plot)) => Ok(plot),
+            _ => Err(e),
+        },
+        ok => ok,
+    }
+}
+
+/// [`compile_with`] の、極限だけの行より後の道
+fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     // 境界・縁の上の積分の向きの矢印（文書 11 の BD7）。中の ∈・∂ は積分の範囲なので、論理式の道より先に受ける
     if source.trim_start().starts_with("@orient(") {
         return orient_line(source, params);
@@ -899,6 +915,23 @@ fn limit_line(source: &str, params: &Params) -> Result<Option<Plot>, String> {
     }
     let (graph, report) = crate::expand::limit_line(op, var, args, body, params)?;
     Ok(Some(Plot::Limit { graph, report }))
+}
+
+/// 1 行に $\sum_{k=a}^{\infty}$ か広義積分 $\int_a^b$ だけがある行（値が出なかったとき。文書 2 の X3）: 級数は部分和 $S_n$、
+/// 積分は $F(R)$ の極限として、極限と同じ結果パネルに出す。当てはまらなければ None（今までの誤りのまま）
+fn convergence_line(source: &str, params: &Params) -> Option<Result<Plot, String>> {
+    let chains = parse_system_with(source, &crate::expand::names()).ok()?;
+    let [chain] = chains.as_slice() else { return None };
+    let ([], [e @ Expr::Binder { op, .. }]) = (chain.rels.as_slice(), chain.exprs.as_slice()) else { return None };
+    if !matches!(op.as_str(), "sum" | "int") {
+        return None;
+    }
+    let result = crate::expand::convergence_line(e, params)?;
+    if result.is_ok() {
+        // 値を出そうとした道の注意（「積分の誤差の見積もりが目標に届いていません」など）は、この行の説明にしない
+        crate::expand::clear_notes();
+    }
+    Some(result.map(|(graph, report)| Plot::Limit { graph, report }))
 }
 
 /// 値だけの式（定積分など）と同じ高さの面。
