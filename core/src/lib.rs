@@ -182,6 +182,12 @@ pub struct MeshResult {
     locus: LocusMesh,
     /// 外部の塗り（文書 11 の PT0。[`boundary_style`] の `paint` のときだけ）: 領域の外（表示範囲の中）の三角形を 3 頂点ずつ並べたもの
     set_outside: Vec<f32>,
+    /// 点を調べた結果（文書 11 の PT1。[`MeshResult::set_probe`]）
+    set_probe: Vec<f64>,
+    /// 球と集合の重なり B(p, ε) ∩ V の三角形（PT1。2D だけ）
+    set_probe_fill: Vec<f32>,
+    /// 「点を調べる」を使える行か（2D・3D の不等式の領域）
+    probe_available: bool,
 }
 
 /// 軌跡の行（文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0）
@@ -285,6 +291,9 @@ impl MeshResult {
             uses_vertical: last_uses_vertical(),
             set_info: Vec::new(),
             set_outside: Vec::new(),
+            set_probe: Vec::new(),
+            set_probe_fill: Vec::new(),
+            probe_available: false,
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -617,6 +626,21 @@ impl MeshResult {
     /// 外部の塗り（文書 11 の PT0）: 領域の外（表示範囲の中）の三角形の頂点 (x, y, 0) を 3 つずつ。[`boundary_style`] の `paint` でなければ空
     pub fn take_set_outside(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.set_outside)
+    }
+    /// 点を調べた結果（文書 11 の PT1。[`boundary_style`] の `probe` のときだけ。無ければ空）:
+    /// [p の x, y, z, 半径 ε, 距離の種類 (2 / 1 / 0), 位置 (0 内点 / 1 境界点 / 2 外点), 境界までの距離（無ければ Infinity）,
+    /// p が V に入るか 0/1, 次元 2/3, 距離が近似か 0/1]
+    pub fn set_probe(&self) -> Vec<f64> {
+        self.set_probe.clone()
+    }
+    /// 球と集合の重なり B(p, ε) ∩ V（PT1。2D の不等式の領域で、点を調べるときだけ）: 三角形の頂点 (x, y, 0) を 3 つずつ
+    pub fn take_set_probe_fill(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.set_probe_fill)
+    }
+    /// 「点を調べる」（PT1）を使える行か（2D・3D の不等式の領域）
+    #[wasm_bindgen(getter)]
+    pub fn probe_available(&self) -> bool {
+        self.probe_available
     }
     pub fn take_holes_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.holes_target)
@@ -958,6 +982,9 @@ pub fn coord_grid(
         limit: None,
         set_info: Vec::new(),
         set_outside: Vec::new(),
+        set_probe: Vec::new(),
+        set_probe_fill: Vec::new(),
+        probe_available: false,
     })
 }
 
@@ -1875,6 +1902,8 @@ pub fn plot(
     let keep_source = INTEGRAL_KEEP_SOURCE.with(|s| s.replace(false));
     // 内部・境界・外部の塗り分け（文書 11 の PT0）。同じく最初に取り出す
     let set_paint = BOUNDARY_PAINT.with(|s| s.replace(false));
+    // 点を調べる（文書 11 の PT1）。同じく最初に取り出す
+    let probe_src = BOUNDARY_PROBE.with(|s| std::mem::take(&mut *s.borrow_mut()));
     let flat_pos = take_flat_pos();
     // 断面の積分だけの頼み（SL6。その 1 回だけ効く）
     let slice_spec = SLICE_AREA_SPEC.with(|s| s.take());
@@ -2088,6 +2117,12 @@ pub fn plot(
             .map(|(_, a, b)| (*a, *b))
             .unwrap_or((0.0, std::f64::consts::TAU))
     };
+    // 点を調べる（PT1）の欄: 欄の誤りは説明に出して、図形は描く
+    let probe = if probe_src.is_empty() {
+        None
+    } else {
+        probe_spec(&probe_src, &consts, if flat { 2 } else { 3 }).map_err(|e| expand::add_note(&format!("点を調べる: {e}"))).ok()
+    };
     let ctx = Ctx {
         params: &consts,
         space: &space,
@@ -2117,6 +2152,7 @@ pub fn plot(
         tall,
         keep_source,
         set_paint: flat && set_paint,
+        probe,
         paint_pos: if flat { flat_pos } else { 0.0 },
         volume: if flat { volume_spec.map(|(n, z0, z1)| (n as usize, z0 as usize, z1 as usize)) } else { None },
         home: match home {
@@ -2542,6 +2578,9 @@ pub fn plot(
         limit,
         set_info: built.set_info,
         set_outside: built.set_outside,
+        set_probe: built.set_probe,
+        set_probe_fill: built.set_probe_fill,
+        probe_available: built.probe_available,
     })
 }
 
@@ -2758,14 +2797,109 @@ pub fn ftle_style(dir: u32, blobs: bool, centers: &str, sheet: u32) {
 thread_local! {
     /// 次の [`plot`] の、集合の内部・境界・外部の塗り分け（[`boundary_style`]）
     static BOUNDARY_PAINT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 次の [`plot`] の、点を調べる欄（[`boundary_style`]。空なら調べない）
+    static BOUNDARY_PROBE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
-/// 次の [`plot`] だけに効く、集合の見せ方（文書 11 の PT0・D11）。`paint` なら、2D 表示の不等式の領域で、
+/// 次の [`plot`] だけに効く、集合の見せ方（文書 11 の PT0・D11・PT1・D12）。`paint` なら、2D 表示の不等式の領域で、
 /// 領域の外（表示範囲の中）の三角形も作る（[`MeshResult::take_set_outside`]。画面が灰色の薄い塗りにする。
-/// 画素ごとの描き方では画面が uniform の uOutside で塗るので、使わない）
+/// 画素ごとの描き方では画面が uniform の uOutside で塗るので、使わない）。
+/// `probe` は「点を調べる」の欄（点の式・半径 ε の式・距離の種類 2|1|0 を `\n` でつないだもの。空なら調べない。
+/// 点の欄が空なら原点、半径の欄が空なら 0.5）。結果は [`MeshResult::set_probe`]・[`MeshResult::take_set_probe_fill`]
 #[wasm_bindgen]
-pub fn boundary_style(paint: bool) {
+pub fn boundary_style(paint: bool, probe: &str) {
     BOUNDARY_PAINT.with(|s| s.set(paint));
+    BOUNDARY_PROBE.with(|s| *s.borrow_mut() = probe.to_string());
+}
+
+/// 点を調べる（PT1）の欄を読んだもの
+#[derive(Clone, Copy, Debug)]
+struct ProbeSpec {
+    p: [f64; 3],
+    eps: f64,
+    metric: u32,
+}
+
+/// 点を調べる欄（[`boundary_style`] の `probe`）を読む。点は組 `(a, b)`（3D は 3 成分）か、定義した点の名前。
+/// 使ったパラメータは `used_params` に足す（スライダーで描き直される）
+fn probe_spec(src: &str, params: &eval::Params, dims: usize) -> Result<ProbeSpec, String> {
+    let mut parts = src.split('\n');
+    let (point, eps, metric) = (parts.next().unwrap_or("").trim(), parts.next().unwrap_or("").trim(), parts.next().unwrap_or("").trim());
+    let mut p = [0.0; 3];
+    if !point.is_empty() {
+        let (v, used) = equation::eval_point_with(point, params).map_err(|e| format!("点 p: {e}"))?;
+        expand::note_params(&used);
+        if v.len() != dims && !(dims == 2 && v.len() == 3) {
+            return Err(format!("点 p は {dims} 成分の組 (…) で書いてください（{} 成分）", v.len()));
+        }
+        for (a, x) in p.iter_mut().zip(&v).take(dims) {
+            *a = *x;
+        }
+    }
+    let eps = if eps.is_empty() {
+        0.5
+    } else {
+        let (v, used) = equation::eval_values_with(eps, params).map_err(|e| format!("半径 ε: {e}"))?;
+        expand::note_params(&used);
+        match v.as_slice() {
+            [e] if *e > 0.0 => *e,
+            [_] => return Err("半径 ε は正の数にしてください".into()),
+            _ => return Err("半径 ε は数 1 つにしてください".into()),
+        }
+    };
+    let metric = match metric {
+        "1" => boundary::probe::METRIC_TAXI,
+        "0" => boundary::probe::METRIC_MAX,
+        _ => boundary::probe::METRIC_EUCLID,
+    };
+    Ok(ProbeSpec { p, eps, metric })
+}
+
+/// 球 B(p, ε) の中が負になる式（d₂: |q − p|² − ε²、d₁: Σ|q_i − p_i| − ε、d∞: max|q_i − p_i| − ε）。変数は `vars` の初めの `dims` 個
+fn ball_program(pr: &ProbeSpec, vars: &[String], dims: usize) -> Option<eval::Program> {
+    use parser::{BinOp, Expr};
+    let bin = |op, a: Expr, b: Expr| Expr::Bin(op, Box::new(a), Box::new(b));
+    let comps: Vec<Expr> = (0..dims).map(|a| Some(bin(BinOp::Sub, Expr::Var(vars.get(a)?.clone()), Expr::Num(pr.p[a])))).collect::<Option<_>>()?;
+    let abs = |e: Expr| Expr::Call(functions::Func::Abs, vec![e]);
+    let sum = |es: Vec<Expr>| es.into_iter().reduce(|a, b| bin(BinOp::Add, a, b)).unwrap_or(Expr::Num(0.0));
+    let body = match pr.metric {
+        boundary::probe::METRIC_TAXI => bin(BinOp::Sub, sum(comps.into_iter().map(abs).collect()), Expr::Num(pr.eps)),
+        boundary::probe::METRIC_MAX => bin(BinOp::Sub, Expr::Call(functions::Func::Max, comps.into_iter().map(abs).collect()), Expr::Num(pr.eps)),
+        _ => bin(BinOp::Sub, sum(comps.into_iter().map(|c| bin(BinOp::Pow, c, Expr::Num(2.0))).collect()), Expr::Num(pr.eps * pr.eps)),
+    };
+    let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+    eval::Program::compile_with(&body, &names, &eval::Params::new()).ok()
+}
+
+/// 球と集合の重なり B(p, ε) ∩ V の三角形（PT1 の 4。2D）: 塗りの不等式に「球の中」を足した領域を、球を囲む箱の中で作る
+fn probe_fill(cuts: &[eval::Program], strict: &[bool], pr: &ProbeSpec, dom: mesh::Domain) -> Vec<f32> {
+    let Some(ball) = cuts.first().and_then(|g| ball_program(pr, g.vars(), 2)) else { return Vec::new() };
+    let mut lo = dom.lo;
+    let mut hi = dom.hi;
+    for a in 0..2 {
+        lo[a] = lo[a].max(pr.p[a] - pr.eps);
+        hi[a] = hi[a].min(pr.p[a] + pr.eps);
+        if lo[a] >= hi[a] {
+            return Vec::new();
+        }
+    }
+    let mut cs = cuts.to_vec();
+    cs.push(ball);
+    let mut st = strict.to_vec();
+    st.resize(cuts.len(), false);
+    st.push(true);
+    let m = mesh::Field::region_strict(&cs, &st).cap(mesh::Domain { lo, hi }, 2, 0.0, true, 96);
+    let mut out = Vec::with_capacity(m.indices.len() * 3);
+    for &k in &m.indices {
+        let k = k as usize * 3;
+        out.extend_from_slice(&[m.positions[k], m.positions[k + 1], 0.0]);
+    }
+    out
+}
+
+/// 点を調べた結果を [`MeshResult::set_probe`] の並びにする
+fn probe_info(pr: &ProbeSpec, r: &boundary::Probe, dims: usize, approx: bool) -> Vec<f64> {
+    vec![pr.p[0], pr.p[1], pr.p[2], pr.eps, f64::from(pr.metric), r.place.code(), r.dist, f64::from(u8::from(r.member)), dims as f64, f64::from(u8::from(approx))]
 }
 
 /// 次の [`plot`] だけに効く、周転円 `epicycles(γ, N, τ)` の並べ方（文書 4 の E1・D14）。
@@ -4894,6 +5028,8 @@ struct Ctx<'a> {
     keep_source: bool,
     /// 2D 表示の不等式の領域で、外部の塗りの三角形も作るか（[`boundary_style`]。文書 11 の PT0）
     set_paint: bool,
+    /// 点を調べる（[`boundary_style`] の `probe`。文書 11 の PT1）。無ければ調べない
+    probe: Option<ProbeSpec>,
     /// 2D の値の塗り（3 変数の関数など。文書 10 の SL3）の断面の位置 c（縦の座標 = c）。投影・切り口によらない（2.4）。3D では 0
     paint_pos: f64,
     /// 2D の値の塗りの代わりに、ためた格子を返す（文書 10 の SL5。[`slice_volume`]。1 辺の点の数・作る層の始め・終わり）。2D でなければ None
@@ -4968,6 +5104,10 @@ struct Built {
     locus: Option<LocusMesh>,
     /// 外部の塗りの三角形（文書 11 の PT0。[`MeshResult`] の `set_outside`）
     set_outside: Vec<f32>,
+    /// 点を調べた結果・球と集合の重なり・使えるか（文書 11 の PT1。[`MeshResult`] の同じ名前）
+    set_probe: Vec<f64>,
+    set_probe_fill: Vec<f32>,
+    probe_available: bool,
 }
 
 impl Built {
@@ -5798,8 +5938,23 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind.push_str(&format!("（霧、{n}³）"));
             b.volume = Some((region_distance(&g, dom, n), n));
         }
-        P::System { eqs, cuts, faces, strict, .. } if eqs.is_empty() => {
+        P::System { eqs, cuts, faces, strict, scene, .. } if eqs.is_empty() => {
             b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| system::region_faces(cuts, faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine));
+            // 点を調べる（文書 11 の PT1 の 6）: 内点・境界点・外点と、境界の面のメッシュの頂点までの距離（近似。表示範囲の端のふたは除く）
+            b.probe_available = true;
+            if let Some(pr) = &ctx.probe {
+                let mut set = match scene {
+                    Some(s) => (**s).clone(),
+                    None => boundary::SetScene::from_cuts(cuts, strict),
+                };
+                set.dims = 3;
+                set.set_view(&dom);
+                let tol = 1e-6 * ctx.size;
+                let on_box = |c: &[f32]| (0..3).any(|a| (c[a] as f64 - dom.lo[a]).abs() <= tol || (c[a] as f64 - dom.hi[a]).abs() <= tol);
+                let verts: Vec<f32> = b.inner.positions.chunks_exact(3).filter(|c| !on_box(c)).flatten().copied().collect();
+                let r = boundary::probe_3d(&set, &verts, pr.p, pr.metric, 1e-4 * set.size);
+                b.set_probe = probe_info(pr, &r, 3, true);
+            }
             b.fields.push(mesh::Field::region_strict(cuts, strict));
             let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / ctx.implicit_resolution.max(2) as f64).fold(f64::INFINITY, f64::min);
             if let Some(t) = system::thin_region(cuts, &b.inner, h) {
@@ -6093,6 +6248,13 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 set.dims = 2;
                 set.set_view(&dom);
                 let o = boundary::outline_2d(&set, dom, res2);
+                // 点を調べる（文書 11 の PT1）: 内点・境界点・外点と境界までの距離、球と集合の重なり
+                b.probe_available = true;
+                if let Some(pr) = &ctx.probe {
+                    let r = boundary::probe(&set, &o, pr.p, pr.metric, 1e-4 * set.size);
+                    b.set_probe = probe_info(pr, &r, 2, false);
+                    b.set_probe_fill = probe_fill(cuts, strict, pr, dom);
+                }
                 // ∂・閉包・内部・外部（文書 11 の BD3）: 分類の文と、境界が無い・曲線の端の説明
                 if let Some(label) = set.topology_label() {
                     b.kind = format!("{label}（2D）");
@@ -6746,6 +6908,9 @@ impl Shape {
             limit: None,
             set_info: Vec::new(),
             set_outside: Vec::new(),
+            set_probe: Vec::new(),
+            set_probe_fill: Vec::new(),
+            probe_available: false,
         }
     }
 }
@@ -6875,6 +7040,9 @@ impl CapSource {
             limit: None,
             set_info: Vec::new(),
             set_outside: Vec::new(),
+            set_probe: Vec::new(),
+            set_probe_fill: Vec::new(),
+            probe_available: false,
         })
     }
 }

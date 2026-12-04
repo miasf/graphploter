@@ -22,7 +22,7 @@
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
-  import { isSetRow, setText } from './setText'
+  import { isSetRow, setText, PROBE_METRICS } from './setText'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { directionalNotes, formatNumber, valueText } from './valueText'
   import { hintLines } from './convergenceText'
@@ -140,6 +140,8 @@
     onLessonTheta?: (theta: number) => void
     /** 2D の領域の内部・境界・外部を塗り分ける・やめるとき（文書 11 の PT0） */
     onSetPaint?: (on: boolean) => void
+    /** 点を調べる・やめる、欄を変えたとき（文書 11 の PT1） */
+    onSetProbe?: (p: PlotItem['setProbe']) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
     onSurfaceModel?: (on: boolean) => void
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
@@ -333,6 +335,7 @@
     onDirectionalLesson,
     onLessonTheta,
     onSetPaint,
+    onSetProbe,
     onSurfaceModel,
     onWeierstrassPolar,
     onEpicyclesByK,
@@ -1988,9 +1991,13 @@
     {/if}
     </div>
 
-    {#if flatView && item.setInfo && !item.error}
-      {@const paintOn = !!item.setPaint}
-      {@const lines = setText(item.setInfo, { paint: paintOn, isSetRow: isSetRow(item.latex) })}
+    {#if ((flatView && item.setInfo) || (item.setProbe && item.setProbeResult)) && !item.error}
+      {@const paintOn = flatView && !!item.setPaint}
+      {@const lines = setText(flatView ? item.setInfo : undefined, {
+        paint: paintOn,
+        isSetRow: isSetRow(item.latex),
+        probe: item.setProbe ? item.setProbeResult : undefined,
+      })}
       {#if lines.length > 0}
         <div class="set-text">
           {#if paintOn}
@@ -2500,6 +2507,45 @@
               <p class="hint">
                 内部は式の色、境界は太い線（集合に入る境界は実線、入らない境界は破線）、外部は灰色で塗ります。
                 境界が全部実線なら閉集合、全部破線なら開集合、混ざっていればどちらでもありません（表示範囲の中で・数値で判定）
+              </p>
+            {/if}
+          {/if}
+          {#if onSetProbe && (item.setProbeAvailable || item.setProbe)}
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={!!item.setProbe}
+                onchange={(e) => onSetProbe(e.currentTarget.checked ? { point: '', eps: '', metric: 2 } : undefined)}
+              />
+              点を調べる（近傍 B(p, ε)）
+            </label>
+            {#if item.setProbe}
+              {@const pr = item.setProbe}
+              <div class="param-range">
+                <span>点 p =</span>
+                <MathInput small value={pr.point} placeholder={flatView ? '(0, 0)' : '(0, 0, 0)'} label="調べる点 p" onInput={(v) => onSetProbe({ ...pr, point: v })} />
+              </div>
+              <div class="param-range">
+                <span>半径 ε =</span>
+                <MathInput small value={pr.eps} placeholder="0.5" label="近傍の半径 ε" onInput={(v) => onSetProbe({ ...pr, eps: v })} />
+              </div>
+              <div class="complex-mode">
+                <span class="label">距離</span>
+                <select
+                  value={String(pr.metric)}
+                  aria-label="距離の種類"
+                  onchange={(e) => onSetProbe({ ...pr, metric: Number(e.currentTarget.value) as 2 | 1 | 0 })}
+                >
+                  {#each PROBE_METRICS as m (m.value)}
+                    <option value={String(m.value)}>{m.name}（{flatView ? m.shape2 : m.shape3}）</option>
+                  {/each}
+                </select>
+              </div>
+              <p class="hint">
+                点 p のまわりの半径 ε の{flatView ? '円' : '球'} B(p, ε)（境界を含まないので{flatView ? '破線' : '半透明'}）を描き{flatView ? '、集合 V と重なる所を濃く塗り' : ''}ます。
+                ε を小さくしていって、B(p, ε) がまるごと V に入るなら内点、まるごと V の外なら外点、どんなに小さくしても両方にまたがるなら境界点です
+                （内点は ●、境界点は ◎、外点は ○）。点の欄には組 {flatView ? '(a, b)' : '(a, b, c)'} か定義した点の名前を書きます。パラメータを使えばスライダーで動かせます。
+                距離の種類を替えても、内点・境界点・外点は変わりません（変わるのは距離の数と球の形だけ）{flatView ? '' : '。3D の境界までの距離は、面のメッシュの頂点までの近似'}
               </p>
             {/if}
           {/if}

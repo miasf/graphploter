@@ -4732,6 +4732,33 @@ pub fn eval_values_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<
     Ok((vals, used))
 }
 
+/// 点の欄（組 `(a, b)`・定義した点の名前）の成分の実数の値と、使ったパラメータの名前（文書 11 の PT1「点を調べる」）。
+/// 組でない式（数 1 つ）は長さ 1
+pub fn eval_point_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<String>), String> {
+    let items = match parse_at(source, 0, params)? {
+        Expr::Tuple(items) => items,
+        Expr::List(_) => return Err("点は組 (a, b) で書いてください（リストは使えません）".into()),
+        e => vec![e],
+    };
+    let (mut vals, mut used) = (Vec::new(), Vec::new());
+    for it in &items {
+        let prog = Program::compile_with(it, &[], params).map_err(|_| "数値と、pi などの定数・パラメータだけで書いてください".to_string())?;
+        let mut out = [C::new(0.0, 0.0)];
+        prog.eval_batch(&[], &mut out);
+        let v = crate::eval::as_real(out[0]);
+        if !v.is_finite() {
+            return Err("実数の値になりません".into());
+        }
+        vals.push(v);
+        for n in prog.used_params() {
+            if !used.contains(n) {
+                used.push(n.clone());
+            }
+        }
+    }
+    Ok((vals, used))
+}
+
 /// 定数の式の値を、組・リストなら成分ごとに（厳密値の道の照らし合わせの相手）。数 1 つなら長さ 1
 pub fn eval_constant_items(source: &str, params: &Params) -> Result<Vec<C>, String> {
     let items = match parse_at(source, 0, params)? {

@@ -194,7 +194,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   // 流れの絵（吸引域・FTLE）の 3 次元の断面（文書 10 の SL9）は、切り口の位置で画像が変わる。覚えた解曲線を新しい位置で切り直すだけ
   // （下の project）では画像が付かないので、切り口のときは位置も入れる（2 つの状態の式は位置で頼み直されないので、今と同じ）
   const flowPos = req.flow && req.flat && req.flatSlice ? (req.flatPos ?? 0) : null
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY]
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -472,7 +472,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       weierstrass_style(req.weierstrassPolar ?? false)
       conformal_style(req.conformal?.polar ?? false, req.conformal?.lines ?? 16)
       epicycles_style(req.epicyclesByK ?? false)
-      boundary_style(req.boundary?.paint ?? false)
+      boundary_style(req.boundary?.paint ?? false, req.boundary?.probe ?? '')
       integral_view_style(req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false)
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
@@ -788,6 +788,9 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const marksTarget = r.take_marks_target()
     const setInfo = Array.from(r.set_info())
     const setOutside = r.take_set_outside()
+    const setProbe = Array.from(r.set_probe())
+    const setProbeFill = r.take_set_probe_fill()
+    const setProbeAvailable = r.probe_available
     const limitPointTarget = limit ? r.take_limit_point_target() : undefined
     const vivid = r.vivid
     const diverging = r.diverging
@@ -897,6 +900,9 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(marks.length > 0 ? { marks, marksTarget } : {}),
       ...(setInfo.length > 0 ? { setInfo } : {}),
       ...(setInfo.length > 0 && req.boundary?.paint ? { setPaint: true, setOutside } : {}),
+      ...(setProbe.length > 0 ? { setProbe } : {}),
+      ...(setProbeFill.length > 0 ? { setProbeFill } : {}),
+      ...(setProbeAvailable ? { setProbeAvailable } : {}),
       ...(limitPointTarget?.length ? { limitPointTarget } : {}),
       ...(vivid ? { vivid } : {}),
       ...(diverging ? { diverging } : {}),
@@ -982,6 +988,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ...(res.mesh.outlineValues ? [res.mesh.outlineValues.buffer] : []),
         ...(res.mesh.holes ? [res.mesh.holes.buffer] : []),
         ...(res.mesh.setOutside ? [res.mesh.setOutside.buffer as ArrayBuffer] : []),
+        ...(res.mesh.setProbeFill ? [res.mesh.setProbeFill.buffer as ArrayBuffer] : []),
         ...(res.mesh.limitPoint ? [res.mesh.limitPoint.buffer] : []),
         ...(res.mesh.limitSource ? [res.mesh.limitSource.buffer] : []),
         ...(res.mesh.limitSourceTarget ? [res.mesh.limitSourceTarget.buffer] : []),
