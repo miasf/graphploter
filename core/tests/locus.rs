@@ -498,15 +498,231 @@ fn envelope_of_lines() {
     check_curve(&case("直線 y = 2ax"), None);
 }
 
-/// L5: 除く所（表の excluded と、点は 1e-9 以内、部分は条件をみたす点だけ）。
 /// L6: 0 ≤ a ≤ 1 での通過領域の境目が y = x²（0 ≤ x ≤ 1）、y = 0、y = 2x − 1
 #[test]
-#[ignore = "L5・L6（除く所・通過領域）"]
-fn excluded_parts() {
-    for c in cases() {
-        let _ = c.excluded.len();
+#[ignore = "L6（通過領域）"]
+fn passing_region_boundary() {
+    unimplemented!("L6 の通過領域の境目ができてから書く");
+}
+
+// ---- L5: 除く所 ----
+
+/// 除く所のデータ（`locus_excluded` の [種類, n, 点…]）: 孤立した点・部分（点線の点の列）・白抜きの丸
+struct Excluded {
+    points: Vec<[f64; 2]>,
+    parts: Vec<Vec<[f64; 2]>>,
+    holes: Vec<[f64; 2]>,
+    text: String,
+}
+
+fn excluded_of(m: &MeshResult) -> Excluded {
+    let d = m.locus_excluded();
+    let mut out = Excluded { points: Vec::new(), parts: Vec::new(), holes: Vec::new(), text: m.locus_excluded_text() };
+    let mut k = 0;
+    while k < d.len() {
+        let (kind, n) = (d[k], d[k + 1] as usize);
+        let pts: Vec<[f64; 2]> = d[k + 2..k + 2 + 2 * n].chunks(2).map(|c| [c[0], c[1]]).collect();
+        match kind as u32 {
+            0 => out.points.extend(pts),
+            1 => out.parts.push(pts),
+            _ => out.holes.extend(pts),
+        }
+        k += 2 + 2 * n;
     }
-    unimplemented!("L5 の getter ができてから書く");
+    out
+}
+
+/// 軌跡の行を、方程式と除く所を付けて描く（範囲の欄は `range`）
+fn excluded_run(src: &str, defs: &str, range: [f64; 2]) -> Excluded {
+    let m = run_flags(src, defs, range, &[], false, EQUATION).unwrap();
+    assert_eq!(m.locus_equation_state(), 1, "{src}: {}", m.locus_equation_note());
+    excluded_of(&m)
+}
+
+fn has_point(ps: &[[f64; 2]], q: [f64; 2]) -> bool {
+    ps.iter().any(|p| (p[0] - q[0]).abs() <= 1e-9 && (p[1] - q[1]).abs() <= 1e-9)
+}
+
+/// 点から部分（折れ線の列）までの距離
+fn to_parts(q: [f64; 2], parts: &[Vec<[f64; 2]>]) -> f64 {
+    parts
+        .iter()
+        .map(|p| {
+            let flat: Vec<f32> = p.iter().flat_map(|v| [v[0] as f32, v[1] as f32, 0.0]).collect();
+            if p.len() == 1 { (p[0][0] - q[0]).hypot(p[0][1] - q[1]) } else { to_polyline(q, &flat) }
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// L5 の完了の条件: L0 の表の「除く所」の列（軌跡の行の 1〜5 行目。6 行目（条件の行）は軌跡の行でないので除く所は無く、
+/// 7・8 行目は L6）。点は 10⁻⁹ 以内、部分は、点線のどの点も条件をみたし（端の境目は 10⁻⁹ の許し）、条件をみたす正解の曲線の点
+/// （表示範囲の中）は点線から 10⁻³ 以内（見落としが無い）。表の「s ∈ ℝ」と、(t², t⁴)・頂点の行の「t（a）が動く」は、範囲を実数全体にして書く
+#[test]
+fn excluded_parts() {
+    let lower: Vec<[f64; 2]> = circle(1.0, 0.0, 0.5, PI, 2.0 * PI);
+    let left: Vec<[f64; 2]> = (0..=400).map(|k| -1.7 + 1.7 * k as f64 / 400.0).filter(|x| *x < -1e-3).map(|x| [x, x * x]).collect();
+    let rows: [(&str, &str, &[[f64; 2]], &str); 5] = [
+        ("A(2,0)", "@locus(M, t)", &[], ""),
+        ("同じ。ただし", "@locus(M, t, 0<t<pi)", &lower, "ただし $y > 0$ の部分"),
+        ("((1−s²)", "@locus(((1-t^2)/(1+t^2), 2t/(1+t^2)), t, -∞<t<∞)", &[], "ただし点 $(-1, 0)$ を除く"),
+        ("(t², t⁴)", "@locus((t^2, t^4), t, t∈ℝ)", &left, "ただし $x \\ge 0$ の部分"),
+        ("放物線", "@locus(V, a, -∞, ∞)", &[], ""),
+    ];
+    for (what, src, truth, text) in rows {
+        let c = case(what);
+        let ex = excluded_run(src, c.defs, c.range);
+        assert_eq!(ex.text, text, "{}", c.what);
+        if c.excluded.is_empty() {
+            assert!(ex.points.is_empty() && ex.parts.is_empty() && ex.holes.is_empty(), "{}: 除く所が無いはず {:?} {:?}", c.what, ex.points, ex.parts.len());
+        }
+        for e in c.excluded {
+            match e {
+                Excl::Point(x, y) => {
+                    assert!(has_point(&ex.points, [*x, *y]), "{}: 点 ({x}, {y}) が無い {:?}", c.what, ex.points);
+                    assert!(ex.parts.is_empty() && ex.points.len() == 1, "{}: ほかの除く所がある", c.what);
+                    assert!(has_point(&ex.holes, [*x, *y]), "{}: 白抜きの丸が無い", c.what);
+                }
+                Excl::Part(cond) => {
+                    assert!(!ex.parts.is_empty() && ex.points.is_empty(), "{}: 部分が無い", c.what);
+                    for part in &ex.parts {
+                        for q in part {
+                            let ok = [(0.0, 0.0), (1e-9, 0.0), (-1e-9, 0.0), (0.0, 1e-9), (0.0, -1e-9)].iter().any(|d| cond(q[0] + d.0, q[1] + d.1));
+                            assert!(ok, "{}: 点線の点 {q:?} が条件をみたさない", c.what);
+                            assert!((c.truth)(q[0], q[1]).abs() < 1e-9 * (1.0 + q[0].abs() + q[1].abs()).powi(4), "{}: 点線の点 {q:?} が曲線の上に無い", c.what);
+                        }
+                    }
+                    for q in truth {
+                        let d = to_parts(*q, &ex.parts);
+                        assert!(d <= 1e-3, "{}: 正解の除く部分の点 {q:?} が点線から {d} 離れている", c.what);
+                    }
+                }
+            }
+        }
+    }
+    // 2 行目の端の 2 点 (1/2, 0)・(3/2, 0) は除く（点線に含まれ、白抜きの丸を置く）
+    let ex = excluded_run("@locus(M, t, 0<t<pi)", MID_DEFS, [0.0, 1.0]);
+    assert!(has_point(&ex.holes, [0.5, 0.0]) && has_point(&ex.holes, [1.5, 0.0]) && ex.holes.len() == 2, "{:?}", ex.holes);
+    // (t², t⁴) の原点は届く（白抜きの丸は無い）
+    assert!(excluded_run("@locus((t^2, t^4), t, t∈ℝ)", "", [0.0, 1.0]).holes.is_empty());
+}
+
+/// 範囲の書き方（端を含むか・片側・∈ ℝ・逆向き）と、範囲が有限のときの除く所（範囲の外の部分も、正確な端の値で書く）
+#[test]
+fn excluded_with_ranges() {
+    let text = |src: &str, defs: &str| excluded_run(src, defs, [0.0, 2.0 * PI]).text;
+    // 閉じた半円: 端は届く（白抜きの丸は無い）
+    let ex = excluded_run("@locus(M, t, 0, pi)", MID_DEFS, [0.0, 1.0]);
+    assert_eq!(ex.text, "ただし $y \\ge 0$ の部分");
+    assert!(ex.holes.is_empty(), "{:?}", ex.holes);
+    // 同じ半円を、ほかの書き方で
+    assert_eq!(text("@locus(M, t, pi > t > 0)", MID_DEFS), "ただし $y > 0$ の部分");
+    // LaTeX から変えた形（web の latex.ts の答え。<= と空白入りの pi）
+    assert_eq!(text("@locus (M,t,0<t< pi )", MID_DEFS), "ただし $y > 0$ の部分");
+    assert_eq!(text("@locus (M,t, pi >t>0)", MID_DEFS), "ただし $y > 0$ の部分");
+    assert_eq!(text("@locus (M,t,0<=t< pi )", MID_DEFS), "ただし $y \\ge 0$ の部分（点 $(\\frac{1}{2}, 0)$ を除く）");
+    assert_eq!(text("@locus ((t^(2),t^(4)),t,t>=0)", ""), "ただし $x \\ge 0$ の部分");
+    assert_eq!(text("@locus (((1-s^(2))/(1+s^(2)),(2 s)/(1+s^(2))),s,-∞<s<∞)", ""), "ただし点 $(-1, 0)$ を除く");
+    assert_eq!(text("@locus (((1-s^(2))/(1+s^(2)),(2 s)/(1+s^(2))),s,s∈ℝ)", ""), "ただし点 $(-1, 0)$ を除く");
+    // 片方の端だけ含む半円は、y ≥ 0 から含まない端 (1/2, 0) を除いた所。含まない端だけに白抜きの丸
+    let ex = excluded_run("@locus(M, t, 0 ≤ t < pi)", MID_DEFS, [0.0, 1.0]);
+    assert_eq!(ex.text, "ただし $y \\ge 0$ の部分（点 $(\\frac{1}{2}, 0)$ を除く）");
+    assert!(has_point(&ex.holes, [0.5, 0.0]) && ex.holes.len() == 1, "{:?}", ex.holes);
+    // 1 周の開区間は、始めの 1 点を除く
+    let ex = excluded_run("@locus(M, t, 0<t<2pi)", MID_DEFS, [0.0, 1.0]);
+    assert_eq!(ex.text, "ただし点 $(\\frac{3}{2}, 0)$ を除く");
+    assert!(has_point(&ex.points, [1.5, 0.0]));
+    // 1 周を超える・半開区間の 1 周は、除く所なし
+    assert_eq!(text("@locus(M, t, 0 ≤ t < 2pi)", MID_DEFS), "");
+    assert_eq!(text("@locus(M, t, -1, 7)", MID_DEFS), "");
+    // 範囲が有限: (t², t⁴) は 0 ≤ x ≤ 9/4、頂点は −3 ≤ x ≤ 3、s ∈ [−60, 60] は (−1, 0) の近くの短い弧
+    assert_eq!(text("@locus((t^2, t^4), t, -1.5, 1.5)", ""), "ただし $0 \\le x \\le \\frac{9}{4}$ の部分");
+    assert_eq!(text("@locus(V, a, -3, 3)", "V=(-a, a-a^2)"), "ただし $-3 \\le x \\le 3$ の部分");
+    assert_eq!(text("@locus(((1-t^2)/(1+t^2), 2t/(1+t^2)), t, -60, 60)", ""), "ただし $x \\ge -\\frac{3599}{3601}$ の部分");
+    // 片側の範囲: t ≥ 0 の (t², t⁴) は除く所なし…ではなく、x ≥ 0 の部分（t < 0 の像は同じ枝なので、除くのは x < 0）
+    assert_eq!(text("@locus((t^2, t^4), t, t ≥ 0)", ""), "ただし $x \\ge 0$ の部分");
+    assert_eq!(text("@locus((t, t^2), t, t > 1)", ""), "ただし $x > 1$ の部分");
+    // 指数関数・双曲線関数: e^t > 0、cosh t ≥ 1
+    assert_eq!(text("@locus((e^t, e^(-t)), t, t∈ℝ)", ""), "ただし $x > 0$ の部分");
+    assert_eq!(text("@locus((cosh(t), sinh(t)), t, -∞, ∞)", ""), "ただし $x \\ge 1$ の部分");
+    // 座標 1 つで書けない部分は点線だけ
+    assert_eq!(text("@locus((cos(t), sin(t)), t, 0, pi/2)", ""), "ただし点線の部分を除く");
+    // 書き方の誤り
+    let err = |src: &str| {
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(MID_DEFS, &Default::default()));
+        match graph_core::equation::compile(src) {
+            Err(e) => e,
+            Ok(_) => panic!("{src} が誤りにならない"),
+        }
+    };
+    assert!(err("@locus(M, t, 0<s<1)").contains("動かす文字"));
+    assert!(err("@locus(M, t, 1<t<0)").contains("始め < 終わり"));
+}
+
+/// 孤立した点（実数の媒介変数では届かない、方程式の実数の点）: (t² + 1, t(t² + 1)) の y² = x³ − x² の原点
+#[test]
+fn isolated_point_of_the_equation() {
+    let ex = excluded_run("@locus((t^2+1, t(t^2+1)), t, t∈ℝ)", "", [0.0, 1.0]);
+    assert_eq!(ex.text, "ただし点 $(0, 0)$ を除く");
+    assert!(has_point(&ex.points, [0.0, 0.0]) && has_point(&ex.holes, [0.0, 0.0]));
+    // 結び目（2 つの t で同じ点）は届く: (t² − 1, t(t² − 1)) の原点は t = ±1
+    let ex = excluded_run("@locus((t^2-1, t(t^2-1)), t, t∈ℝ)", "", [0.0, 1.0]);
+    assert_eq!(ex.text, "");
+    // t ∈ [0, 2] では t = −1 の側の枝は届かないが、原点は t = 1 で届く（白抜きの丸を置かない）
+    let ex = excluded_run("@locus((t^2-1, t(t^2-1)), t, 0, 2)", "", [0.0, 1.0]);
+    assert!(!ex.parts.is_empty() && !has_point(&ex.holes, [0.0, 0.0]), "{:?}", ex.holes);
+}
+
+/// 動かしている間は覚えた答え（方程式と同じ）。点線と白抜きの丸も出す。空間の曲線は調べない
+#[test]
+fn excluded_while_moving_and_in_space() {
+    let defs = "A=(2,0)\nP=(cos(t),sin(t))\nM=(A+P)/2";
+    let m = run_flags("@locus(M, t, 0<t<pi)", defs, [0.0, 1.0], &[("t", 0.3)], true, EQUATION).unwrap();
+    assert_eq!(m.locus_excluded_text(), "ただし $y > 0$ の部分");
+    let lines = m.locus_excluded_lines();
+    assert!(lines.len() > 30 && lines.chunks(3).filter(|p| p[0].is_finite()).all(|p| p[1] <= 1e-6 && p[2] == 0.0), "2D の点線");
+    let m = run_flags("@locus(M, t, 0<t<pi)", defs, [0.0, 1.0], &[("t", 1.3)], true, EQUATION | MOVING).unwrap();
+    assert_eq!(m.locus_excluded_text(), "ただし $y > 0$ の部分");
+    assert!(!m.locus_excluded_lines().is_empty());
+    let m = run_flags("@locus(M, t, 0<t<pi)", "A=(0,0,2)\nP=(cos(t),sin(t),0)\nM= @mid (A,P)", [0.0, 1.0], &[], false, EQUATION).unwrap();
+    assert_eq!(m.locus_equation_state(), 1);
+    assert!(m.locus_excluded_text().is_empty() && m.locus_excluded().is_empty());
+}
+
+/// 範囲が実数全体の曲線を描く（t = tan τ）。円の s ∈ ℝ は (−1, 0) のすぐ近くまで描く
+#[test]
+fn infinite_range_draws_the_curve() {
+    let c = case("((1−s²)");
+    let m = run("@locus(((1-t^2)/(1+t^2), 2t/(1+t^2)), t, -∞<t<∞)", "", [0.0, 1.0]).unwrap();
+    let pts = points(&m);
+    assert!(on_curve(&pts, c.truth) < 1e-6);
+    assert!(coverage(&pts, &circle(0.0, 0.0, 1.0, 0.0, 2.0 * PI)) < 5e-3);
+    assert_eq!(m.params(), "", "範囲の欄は出さない");
+    // (t², t⁴) は直線に近い所の頂点が粗い（t = tan τ の刻み）ので、頂点ではなく線分までの距離で見る
+    let m = run("@locus((t^2, t^4), t, t∈ℝ)", "", [0.0, 1.0]).unwrap();
+    let truth: Vec<[f64; 2]> = (0..=200).map(|k| 1.7 * k as f64 / 200.0).map(|x| [x, x * x]).collect();
+    assert!(on_curve(&points(&m), |x, y| y - x * x) < 1e-6);
+    assert!(coverage_by_segments(&m, &truth) < 1e-3, "{}", coverage_by_segments(&m, &truth));
+}
+
+/// 見落とし（線分までの距離）: 正解の点から、描いた線（NaN で切れる頂点の列）の線分までの距離の最大を、表示範囲の幅で割った値
+fn coverage_by_segments(m: &MeshResult, truth_pts: &[[f64; 2]]) -> f64 {
+    let v: Vec<[f64; 2]> = m.positions().chunks(3).map(|p| [p[0] as f64, p[1] as f64]).collect();
+    let seg = |a: [f64; 2], b: [f64; 2], q: [f64; 2]| {
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = dx * dx + dy * dy;
+        let s = if l2 > 0.0 { (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        (a[0] + s * dx - q[0]).hypot(a[1] + s * dy - q[1])
+    };
+    truth_pts
+        .iter()
+        .map(|&q| {
+            v.windows(2)
+                .filter(|w| w.iter().all(|p| p[0].is_finite() && p[1].is_finite()))
+                .map(|w| seg(w[0], w[1], q))
+                .fold(f64::INFINITY, f64::min)
+        })
+        .fold(0.0, f64::max)
+        / WIDTH
 }
 
 // ---- L4: 軌跡の方程式 ----
@@ -715,3 +931,21 @@ fn heavy_equation_stops() {
     }
 }
 
+
+/// 除く所の時間（方程式と合わせた 1 回目。ネイティブ）。L5_TIME を付けると内訳も出す
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間だけ測る（--features timing）")]
+fn excluded_time() {
+    for (src, defs) in [
+        ("@locus(M, t, 0<t<pi)", MID_DEFS),
+        ("@locus((cos(t)^3, sin(t)^3), t, 0<t<pi)", ""),
+        ("@locus((cos(3t), sin(2t)), t, 0, pi)", ""),
+        ("@locus(((1+cos(t))cos(t), (1+cos(t))sin(t)), t, 0<t<pi)", ""),
+        ("@locus((t^2+1, t(t^2+1)), t, t∈ℝ)", ""),
+        ("@locus((cos(2t), sin(3t)), t, 0, 1)", ""),
+    ] {
+        let t0 = std::time::Instant::now();
+        let ex = excluded_run(src, defs, [0.0, 1.0]);
+        eprintln!("{src}: {:.1} ms「{}」", t0.elapsed().as_secs_f64() * 1e3, ex.text);
+    }
+}

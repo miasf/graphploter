@@ -871,6 +871,8 @@ export interface LocusData {
   ts: Float32Array
   /** 軌跡の方程式（文書 6 の L4。PLOT_LOCUS_EQUATION を付けたときだけ） */
   equation?: LocusEquation
+  /** 除く所の部分（文書 6 の L5）の点線（表示中の座標の点を 3 つずつ。NaN で線を切る）。無ければ無し */
+  excluded?: Float32Array
 }
 
 /**
@@ -881,6 +883,15 @@ export interface LocusEquation {
   state: 'found' | 'failed' | 'pending'
   latex: string[]
   note: string
+  /**
+   * 除く所（文書 6 の L5）の文章（「ただし点 $(-1, 0)$ を除く」。`$…$` の中は LaTeX）。除く所が無ければ空か無し。
+   * excludedNote は、除く所を調べられなかった理由
+   */
+  excluded?: string
+  excludedNote?: string
+  /** 動かしている間で、除く所をまだ調べていない（止まったら調べる）。excludedStale は、前の範囲の除く所を薄く出したまま */
+  excludedPending?: boolean
+  excludedStale?: boolean
 }
 
 // ---- Web Worker とのやりとり ----

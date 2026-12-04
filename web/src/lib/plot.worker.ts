@@ -745,6 +745,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const locusNow = Array.from(r.locus_now())
     const locusNamed = r.locus_named()
     const locusTs = r.locus_ts()
+    // 除く所の点線（文書 6 の L5）
+    const locusExcluded = r.locus_excluded_lines()
     // 軌跡の方程式（文書 6 の L4。PLOT_LOCUS_EQUATION を付けたときだけ）: 状態 1 求めた・2 求められない・3 まだ
     const eqState = r.locus_equation_state()
     const locusEquation: LocusEquation | undefined =
@@ -754,6 +756,9 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             state: eqState === 1 ? 'found' : eqState === 2 ? 'failed' : 'pending',
             latex: r.locus_equation().split('\n').filter((s) => s !== ''),
             note: r.locus_equation_note(),
+            excluded: r.locus_excluded_text(),
+            excludedNote: r.locus_excluded_note(),
+            ...(r.locus_excluded_pending() ? { excludedPending: true } : {}),
           }
     const locus =
       locusNow.length > 0 || locusNamed.length > 0 || locusTs.length > 0 || locusEquation
@@ -764,6 +769,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             construction: r.construction(),
             ts: locusTs,
             ...(locusEquation ? { equation: locusEquation } : {}),
+            ...(locusExcluded.length > 0 ? { excluded: locusExcluded } : {}),
           }
         : undefined
     const outlineDashedTarget = r.take_outline_dashed_target()
@@ -926,7 +932,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ...(res.mesh.outlineDashedTarget ? [res.mesh.outlineDashedTarget.buffer] : []),
         ...(res.mesh.extra ? [res.mesh.extra.buffer] : []),
         ...(res.mesh.extraTarget ? [res.mesh.extraTarget.buffer] : []),
-        ...(res.mesh.locus ? [res.mesh.locus.named.buffer, res.mesh.locus.construction.buffer, res.mesh.locus.ts.buffer] : []),
+        ...(res.mesh.locus ? [res.mesh.locus.named.buffer, res.mesh.locus.construction.buffer, res.mesh.locus.ts.buffer, ...(res.mesh.locus.excluded ? [res.mesh.locus.excluded.buffer] : [])] : []),
         ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
         ...(res.mesh.raster ? [res.mesh.raster.data.buffer as ArrayBuffer, ...(res.mesh.raster.blobs ? [res.mesh.raster.blobs.buffer as ArrayBuffer] : []), ...(res.mesh.raster.blobClass ? [res.mesh.raster.blobClass.buffer as ArrayBuffer] : [])] : []),
         ...capTransfer(res.mesh.lod),

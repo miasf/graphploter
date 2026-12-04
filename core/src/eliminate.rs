@@ -16,7 +16,9 @@
 //!        定数倍を除いて 1 つ）で作り直す（余分な因子を捨てるのと同じ）
 //!    (c) 元の式（三角関数のまま）で計算した曲線の点を代入して、相対的に 10⁻⁹ 以内。三角関数の置き換えの誤りも、ここで見つかる
 //!
-//! 方程式は「媒介変数がすべての複素数を動いたとき」の図形（ザリスキ閉包）。範囲の制限で届かない所は L5 で調べる。
+//! 方程式は「媒介変数がすべての複素数を動いたとき」の図形（ザリスキ閉包）。範囲の制限で届かない所は L5 で調べる（[`excluded`]）。
+
+pub mod excluded;
 
 use crate::eval::{Params, Program};
 use crate::exact::num::{self, Int, Nat, Rat};
@@ -40,6 +42,20 @@ pub struct Equation {
     pub alt: Option<String>,
     /// 計算エンジンの文字列（多項式。連立は改行で区切る。テストと、行に足す用）
     pub text: String,
+    /// 媒介変数の置き換え（除く所 [`excluded`] で使う。平面の曲線で、1 点でないときだけ）
+    param: Option<Param>,
+}
+
+/// 媒介変数の置き換え（L4 の 1. の結果。除く所（L5）が、媒介変数の範囲を u の範囲に直して使う）
+#[derive(Clone, Debug)]
+struct Param {
+    /// 成分の u の有理関数
+    xs: Vec<RatFn>,
+    mode: Mode,
+    /// 基本の周波数 g（三角関数は θ = g t で u = tan(θ/2)、指数関数は u = e^{g t}）
+    base: f64,
+    /// u から曲線の点への写像の次数 k
+    degree: i64,
 }
 
 /// 消去の手間の上限（作った項の数と係数の 64 ビットの語の数の和）。ネイティブで約 0.5 秒（交点の [`crate::groebner::SOLVE_WORK`] の 5 倍）
@@ -481,8 +497,8 @@ impl Convert<'_> {
     }
 }
 
-/// 成分を、1 つの文字 u の有理関数にする
-fn rationalize(items: &[Expr], var: &str, params: &Params) -> Result<(Vec<RatFn>, Mode), String> {
+/// 成分を、1 つの文字 u の有理関数にする（と、媒介変数の入り方・基本の周波数 g）
+fn rationalize(items: &[Expr], var: &str, params: &Params) -> Result<(Vec<RatFn>, Mode, Rat), String> {
     let mut cv = Convert { var, params, mode: None, freqs: Vec::new(), base: Rat::ONE };
     for e in items {
         cv.scan(e)?;
@@ -504,7 +520,7 @@ fn rationalize(items: &[Expr], var: &str, params: &Params) -> Result<(Vec<RatFn>
         cv.base = Rat::from_parts_signed(n, d);
     }
     let fns = items.iter().map(|e| cv.to_fn(e)).collect::<Result<Vec<_>, _>>()?;
-    Ok((fns, cv.mode.unwrap_or(Mode::Plain)))
+    Ok((fns, cv.mode.unwrap_or(Mode::Plain), cv.base))
 }
 
 // ---- 2. 消去 ----
@@ -666,10 +682,20 @@ fn by_coefficients(xs: &[RatFn], dx: u16, dy: u16, budget: &Budget, deadline: f6
         let (i, j) = (i as usize, j as usize);
         polys.push(p1[i].mul(&q1[dx as usize - i]).mul(&p2[j]).mul(&q2[dy as usize - j]));
     }
+    let sol = null_vector(&polys, budget, deadline)?;
+    let l = sol.iter().fold(Int::ONE, |l, c| num::lcm(&l, &Int::from(c.denominator().clone())));
+    let ints: Vec<Int> = sol.iter().map(|c| num::as_int(&(c.clone() * Rat::from(l.clone()))).unwrap()).collect();
+    let f: CPoly = cols.iter().zip(ints).filter(|(_, c)| *c != Int::ZERO).map(|(&(i, j), c)| ([i, j, 0], c)).collect();
+    Some(normalize(f))
+}
+
+/// 1 変数の多項式の列 `polys`（列ごと）の 1 次結合で 0 になる係数（定数倍を除いて 1 つに決まるときだけ。自由な列を 1 にした解）。
+/// 未定係数の 1 次方程式（[`by_coefficients`]、除く所の ψ（`excluded.rs`））
+fn null_vector(polys: &[UPoly], budget: &Budget, deadline: f64) -> Option<Vec<Rat>> {
     let rows = polys.iter().map(|p| p.0.len()).max().unwrap_or(0);
     let mut a: Vec<Vec<Rat>> = (0..rows).map(|r| polys.iter().map(|p| p.0.get(r).cloned().unwrap_or(Rat::ZERO)).collect()).collect();
     // 行の簡約形（ガウスの消去）
-    let n = cols.len();
+    let n = polys.len();
     let mut pivots: Vec<usize> = Vec::new();
     let mut r = 0;
     for c in 0..n {
@@ -703,10 +729,7 @@ fn by_coefficients(xs: &[RatFn], dx: u16, dy: u16, budget: &Budget, deadline: f6
     for (row, &pc) in pivots.iter().enumerate() {
         sol[pc] = -a[row][*fc].clone();
     }
-    let l = sol.iter().fold(Int::ONE, |l, c| num::lcm(&l, &Int::from(c.denominator().clone())));
-    let ints: Vec<Int> = sol.iter().map(|c| num::as_int(&(c.clone() * Rat::from(l.clone()))).unwrap()).collect();
-    let f: CPoly = cols.iter().zip(ints).filter(|(_, c)| *c != Int::ZERO).map(|(&(i, j), c)| ([i, j, 0], c)).collect();
-    Some(normalize(f))
+    Some(sol)
 }
 
 /// 項を表示の順（全体の次数の高い順、x・y・z の次数の高い順）に並べ、係数の最大公約数で割り、先頭を正にする
@@ -872,11 +895,11 @@ fn alt_form(f: &CPoly) -> Option<String> {
     None
 }
 
-fn equation_of(polys: Vec<CPoly>, plane: bool) -> Equation {
+fn equation_of(polys: Vec<CPoly>, plane: bool, param: Option<Param>) -> Equation {
     let latex = polys.iter().map(|f| format!("{}=0", poly_latex(f))).collect::<Vec<_>>().join(",\\quad ");
     let alt = if plane { polys.first().and_then(alt_form) } else { None };
     let text = polys.iter().map(poly_text).collect::<Vec<_>>().join("\n");
-    Equation { polys, latex, alt, text }
+    Equation { polys, latex, alt, text, param }
 }
 
 /// 点の成分 `items`（座標の順。`given` 個は書いた成分。平面の曲線は 2、空間は 3）の媒介変数 `var` を消した方程式。
@@ -886,7 +909,7 @@ pub fn eliminate(items: &[Expr], var: &str, params: &Params, samples: &[Vec<f64>
     if !(2..=3).contains(&n) {
         return Err("方程式は、平面と空間の曲線だけ求めます".into());
     }
-    let (xs, _mode) = rationalize(items, var, params)?;
+    let (xs, mode, base) = rationalize(items, var, params)?;
     let budget = Budget::new(ELIMINATE_WORK);
     // 1 点（どの成分も媒介変数によらない）
     if xs.iter().all(RatFn::is_constant) {
@@ -901,7 +924,7 @@ pub fn eliminate(items: &[Expr], var: &str, params: &Params, samples: &[Vec<f64>
                 normalize(vec![(m, num::as_int(&d).unwrap()), ([0; 3], -num::as_int(&(c * d)).unwrap())])
             })
             .collect();
-        return Ok(equation_of(polys, false));
+        return Ok(equation_of(polys, false, None));
     }
     let big = || "計算が大きすぎるので、方程式は求められません".to_string();
     let basis = crate::groebner::reduced_basis(ideal(&xs), &budget, deadline, 200);
@@ -910,9 +933,11 @@ pub fn eliminate(items: &[Expr], var: &str, params: &Params, samples: &[Vec<f64>
         return Err(big());
     }
     let elim: Vec<CPoly> = basis.iter().flatten().filter_map(coords_only).map(normalize).collect();
+    let mut degree = 1;
     let polys = if n == 2 {
         // 平面の曲線: 消去イデアルは素で単項（既約な多項式 1 つ）。次数で余分な因子が無いことを確かめ、合わなければ作り直す
         let k = map_degree(&xs).ok_or_else(|| "媒介変数を消せませんでした".to_string())?;
+        degree = k;
         let (deg_x, deg_y) = (xs[0].degree(), xs[1].degree());
         if k <= 0 || deg_x % k != 0 || deg_y % k != 0 {
             return Err("媒介変数を消せませんでした（写像の次数が合いません）".into());
@@ -952,7 +977,8 @@ pub fn eliminate(items: &[Expr], var: &str, params: &Params, samples: &[Vec<f64>
     if checked < 8 {
         return Err("曲線の点が少ないので、方程式を確かめられません".into());
     }
-    Ok(equation_of(polys, n == 2))
+    let param = (n == 2).then(|| Param { xs, mode, base: base.to_f64().value(), degree });
+    Ok(equation_of(polys, n == 2, param))
 }
 
 // ---- 覚えておく（同じ式・同じスライダーの値なら計算し直さない。動かしている間はここだけ見る）----
@@ -972,6 +998,27 @@ pub fn memo_key(items: &[Expr], var: &str, params: &Params) -> String {
     }
     let vals: Vec<String> = vars.iter().filter(|v| *v != var).filter_map(|v| params.get(v).map(|c| format!("{v}={:?},{:?}", c.re, c.im))).collect();
     format!("{items:?}|{var}|{}", vals.join(";"))
+}
+
+thread_local! {
+    /// 除く所（L5）の覚えた答え（方程式の鍵と範囲で）
+    static MEMO_EXCLUDED: RefCell<Vec<(String, Option<Result<excluded::Excluded, String>>)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 除く所の覚えた答え（覚えていなければ None。求めて「平面の曲線でない」なら Some(None)）
+pub fn recall_excluded(key: &str) -> Option<Option<Result<excluded::Excluded, String>>> {
+    MEMO_EXCLUDED.with(|m| m.borrow().iter().find(|(k, _)| k == key).map(|(_, v)| v.clone()))
+}
+
+pub fn remember_excluded(key: String, value: Option<Result<excluded::Excluded, String>>) {
+    MEMO_EXCLUDED.with(|m| {
+        let mut m = m.borrow_mut();
+        m.retain(|(k, _)| *k != key);
+        if m.len() >= MEMO_SIZE {
+            drop(m.remove(0));
+        }
+        m.push((key, value));
+    });
 }
 
 pub fn recall(key: &str) -> Option<Result<Equation, String>> {
@@ -1072,7 +1119,7 @@ mod tests {
     /// 余分な因子があっても（次数が合わなくても）、未定係数で曲線に乗る多項式だけを作り直す
     #[test]
     fn extra_factor_is_dropped() {
-        let (xs, _) = rationalize(&[parse("(2 + cos(t))/2").unwrap(), parse("sin(t)/2").unwrap()], "t", &Params::new()).unwrap();
+        let (xs, _, _) = rationalize(&[parse("(2 + cos(t))/2").unwrap(), parse("sin(t)/2").unwrap()], "t", &Params::new()).unwrap();
         assert_eq!(map_degree(&xs), Some(1));
         let budget = Budget::new(ELIMINATE_WORK);
         let f = by_coefficients(&xs, 2, 2, &budget, f64::INFINITY).unwrap();

@@ -7873,6 +7873,42 @@ pub fn parametric_curve_nd_ts(sets: &[Vec<Program>], t: (f64, f64), n: usize, to
     (NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false }, params)
 }
 
+/// [`parametric_curve_nd_ts`] の、媒介変数を t = warp(τ) と置き換えて τ ∈ `tau` で描く版（文書 6 の L5: 範囲の端が ±∞ の軌跡を
+/// t = tan τ で描く）。返す値は t。表示範囲の 100 倍（`tol` の 10⁶ 倍）より遠い点は描かない（NaN。無限の遠くまで細かくしない）
+pub fn parametric_curve_nd_ts_warped(sets: &[Vec<Program>], tau: (f64, f64), n: usize, tol: f64, warp: &dyn Fn(f64) -> f64) -> (NdShape, Vec<f64>) {
+    let dims = sets.first().map_or(0, |p| p.len());
+    let far = tol * 1e6;
+    let mut points = Vec::new();
+    let mut params = Vec::new();
+    for (k, progs) in sets.iter().enumerate() {
+        if k > 0 {
+            points.extend(std::iter::repeat_n(f64::NAN, dims));
+            params.push(f64::NAN);
+        }
+        let set = ProgramSet::new(progs);
+        let eval = |taus: &[f64]| {
+            let ts: Vec<f64> = taus.iter().map(|&s| warp(s)).collect();
+            let mut out = eval_nd(&set, &[ts.as_slice()], ts.len());
+            for p in out.chunks_exact_mut(dims.max(1)) {
+                if p.iter().any(|v| v.abs() > far) {
+                    p.fill(f64::NAN);
+                }
+            }
+            out
+        };
+        let (p, taus) = curve_nd_ts(&eval, progs.len(), tau, n, tol);
+        points.extend(p);
+        params.extend(taus.into_iter().map(|s| if s.is_nan() { s } else { warp(s) }));
+    }
+    (NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false }, params)
+}
+
+/// 曲線の点（適応サンプリング。[`curve_nd`] と同じ）を、`eval`（媒介変数の値の列 → d 次元の点を並べたもの）から作る。
+/// 点と、点ごとの媒介変数の値（線の切れ目は NaN）。軌跡の除く所（文書 6 の L5）の点線を描く
+pub fn curve_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64) -> (Vec<f64>, Vec<f64>) {
+    curve_nd_ts(eval, d, t, n, tol)
+}
+
 /// 1本の曲線の点（適応サンプリング）。`eval` は媒介変数の値の列から、d 次元の点を並べたものを計算する
 fn curve_nd(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64) -> Vec<f64> {
     curve_nd_ts(eval, d, t, n, tol).0
