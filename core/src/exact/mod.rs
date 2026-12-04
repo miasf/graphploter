@@ -22,6 +22,7 @@ pub mod definite;
 pub mod diff;
 pub mod eigen;
 pub mod expression;
+pub mod hiprec;
 pub mod identities;
 pub mod infinite_sum;
 pub mod integrate;
@@ -256,10 +257,23 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         return rep;
     }
     let tol = if c.analytic { check::F64_TOLERANCE } else { check::F64_TOLERANCE_ARITHMETIC };
+    // 照らし合わせの相手（計画の 2.4 の 2）: 元の積分・∞ までの和・極限を、規則を使わずに高い精度の数値で計算した値（EX10）が
+    // あればそれ（基準 10^{−30}）、無ければ今の f64 の道（基準 10^{−8}）。数値の道の無い記法（微分など）を含む式は f64 の道
+    let hi = if c.analytic && !c.beyond_f64 && items.is_none() {
+        let budget = Budget::new(hiprec_budget(work_limit));
+        let v = hiprec::evaluate(source, params, hiprec::DIGITS, &budget);
+        rep.work += budget.used();
+        v
+    } else {
+        None
+    };
     let verdict = if c.beyond_f64 {
         // 2^53 を超える整数を mod・gcd などに渡すと、今の道の f64 は下の桁を失った数の余りを出す（mod(3^40, 7) で 6。本当は 4）。
         // 大きな整数の計算は四則と整数の関数だけなら、相手なしで採る（規則の誤りが入る余地がないため。解析の規則を使ったら捨てる）
         check::Check::NoPartner("2^53 を超える整数を整数の関数に渡すので、f64 の道とは比べられません".into())
+    } else if let Some(h) = &hi {
+        rep.rules.push("元の問題の高い精度の数値と 10^{-30} まで照らし合わせた");
+        check::against_hiprec(&t, h)
     } else {
         check::with_tolerance(tol, || match &items {
             Some(v) => check::items_against_f64(v, source, params),
@@ -324,6 +338,11 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     rep.engine = latex::to_engine(&t);
     rep.outcome = Outcome::Found(t);
     rep
+}
+
+/// 照らし合わせの高い精度の数値（EX10）に使ってよい仕事の量: 1 問の予算の 40%（計画の EX10 の「1 問 1 秒以内」）
+pub fn hiprec_budget(work_limit: u64) -> u64 {
+    work_limit / 10 * 4
 }
 
 /// 簡約（EX9）に使ってよい仕事の量: 1 問の予算の 30%（計画の EX9 の完了の条件）

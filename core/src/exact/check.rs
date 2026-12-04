@@ -1,7 +1,8 @@
 //! 照らし合わせ（計画 `docs/plan-exact-core.md` の 2.4）。
 //!
-//! 厳密値の道が出した答えを、元の問題を別の道で計算した値と比べる。相手は今の f64 の道（`equation::eval_constant_complex`）。
-//! EX10 の後は、高い精度の数値（元の積分・和・極限を規則を使わずに数値で計算したもの）も相手にする。
+//! 厳密値の道が出した答えを、元の問題を別の道で計算した値と比べる。相手は、元の積分・∞ までの和・極限を規則を使わずに
+//! 高い精度の数値で計算した値（EX10。[`against_hiprec`]。基準 $10^{-30}$）があればそれ、無ければ今の f64 の道
+//! （`equation::eval_constant_complex`。基準 $10^{-8}$）。
 
 use super::ball;
 use super::term::Term;
@@ -86,6 +87,28 @@ pub fn against_f64(t: &Term, source: &str, params: &Params) -> Check {
         Check::Agree
     } else {
         Check::Disagree { exact: a, other: b }
+    }
+}
+
+/// 高い精度の相手（EX10）との一致の基準: $|A - B| \le 10^{-30}\max(1, |B|)$（計画の 2.4 の 3）
+pub const HIPREC_TOLERANCE: f64 = 1e-30;
+
+/// 答え `t`（文字を含まない）を、元の問題の高い精度の数値 `b`（EX10）と比べる。
+/// 両方の誤差（答えの半径・数値の誤差の見積もり）を足した上で、差が $10^{-30}\max(1, |B|)$ 以下なら一致
+pub fn against_hiprec(t: &Term, b: &super::hiprec::HiValue) -> Check {
+    let a = match ball::value(t, 256) {
+        Ok(a) => a,
+        Err(e) => return Check::NoValue(format!("{e:?}")),
+    };
+    let bb = ball::Ball::new(b.re.clone(), b.im.clone(), b.err, 256);
+    let d = ball::add(&a, &ball::neg(&bb));
+    let one = ball::Mag::from_f64(1.0);
+    let scale = if bb.mag().lt(&one) { one } else { bb.mag() };
+    let tol = scale.mul(ball::Mag::from_f64(HIPREC_TOLERANCE)).add(d.rad);
+    if d.mag().lt(&tol) || d.mag().is_zero() {
+        Check::Agree
+    } else {
+        Check::Disagree { exact: a.to_f64(), other: b.to_f64() }
     }
 }
 
