@@ -3064,6 +3064,16 @@ impl<'a> Expander<'a> {
             report.name = name.clone();
         }
         record_used_params(&used);
+        // 学習表示の標本（文書 2 の W2。画面がビット 1024 で頼んだときだけ。行の最初の点での方向微分だけ）
+        if let Some(radius) = crate::directional::lesson_radius().filter(|_| n == 2 && DIRECTIONAL.with(|d| d.borrow().is_none())) {
+            let mut symbolic = [f64::NAN; 2];
+            for (s, x) in symbolic.iter_mut().zip(xyz) {
+                let Ok(d) = crate::diff::diff(&f, x) else { continue };
+                let d = d.substitute(&|v: &str| xyz.iter().position(|c| *c == v).map(|k| Expr::Num(a[k])));
+                *s = self.numeric_value(&d).map_or(f64::NAN, |c| if c.im == 0.0 { c.re } else { f64::NAN });
+            }
+            report.lesson = crate::directional::lesson(&f, [a[0], a[1]], [u_hat[0], u_hat[1]], radius, &report, symbolic, self.params).ok().flatten();
+        }
         let value = match report.shown {
             crate::directional::Shown::Symbolic | crate::directional::Shown::Unchecked => at,
             _ => {

@@ -4,6 +4,11 @@ use graph_core::eval::{Params, Program};
 use graph_core::{definitions, expand, parser, plot, MeshResult};
 
 fn run(src: &str, defs: &str) -> Option<MeshResult> {
+    run_flags(src, defs, 0)
+}
+
+/// `plot` を、表示範囲 [−3, 3]³・ビット `flags` で呼ぶ
+fn run_flags(src: &str, defs: &str, flags: u32) -> Option<MeshResult> {
     definitions(defs);
     plot(
         src,
@@ -30,7 +35,7 @@ fn run(src: &str, defs: &str) -> Option<MeshResult> {
         false,
         1,
         false,
-        0,
+        flags,
     )
     .ok()
 }
@@ -355,4 +360,141 @@ fn undefined_names_in_directional() {
     assert!(e.contains("f は定義されていません"), "{e}");
     // 座標 x・パラメータは今までどおり（D_{(1,0)} x = 1、パラメータの方向微分は 0）
     assert_eq!(value("@at(@ddir((1,0)) x,x,0,y,0)", ""), 1.0);
+}
+
+// ---- W2: 方向微分の学習表示の標本（`MeshResult::ddir_lesson`。ビット 1024） ----
+
+/// ビット 1024（`PLOT_DIRECTIONAL`）
+const LESSON: u32 = 1024;
+const ANGLES: usize = 72;
+const STEPS: usize = 65;
+
+/// `ddir_lesson` を読んだもの
+#[derive(Debug)]
+struct LessonData {
+    radius: f64,
+    point: [f64; 2],
+    fa: f64,
+    u_hat: [f64; 2],
+    gradient: Option<[f64; 2]>,
+    values: Vec<f64>,
+    slopes: Vec<f64>,
+    right: Vec<f64>,
+}
+
+fn lesson(src: &str, defs: &str) -> Option<LessonData> {
+    let l = run_flags(src, defs, LESSON).unwrap_or_else(|| panic!("{src} が描けない")).ddir_lesson();
+    if l.is_empty() {
+        return None;
+    }
+    assert_eq!((l[9], l[10]), (ANGLES as f64, STEPS as f64));
+    assert_eq!(l.len(), 11 + ANGLES * STEPS + 2 * ANGLES);
+    let at = 11 + ANGLES * STEPS;
+    Some(LessonData {
+        radius: l[0],
+        point: [l[1], l[2]],
+        fa: l[3],
+        u_hat: [l[4], l[5]],
+        gradient: (l[6] == 1.0).then_some([l[7], l[8]]),
+        values: l[11..at].to_vec(),
+        slopes: l[at..at + ANGLES].to_vec(),
+        right: l[at + ANGLES..].to_vec(),
+    })
+}
+
+fn angle(j: usize) -> f64 {
+    (5 * j) as f64 * std::f64::consts::PI / 180.0
+}
+
+#[test]
+fn lesson_samples_of_a_smooth_function() {
+    // x²y、点 (1, 2)、u = (3, 4): ∇f = (4, 1)。傾きは 4 cos θ + sin θ（最大 √17 は θ = atan2(1, 4)。画面の計算は directionalLesson.test.ts）
+    let l = lesson("@at(@ddir({vec_u}) f,x,1,y,2)", "f(x,y) = x^2 y
+{vec_u} = (3,4)").expect("標本が無い");
+    assert_eq!(l.radius, 1.5, "表示範囲 [−3, 3] の横の幅の 1/4");
+    assert_eq!(l.point, [1.0, 2.0]);
+    assert_eq!(l.fa, 2.0);
+    assert!((l.u_hat[0] - 0.6).abs() < 1e-15 && (l.u_hat[1] - 0.8).abs() < 1e-15, "{:?}", l.u_hat);
+    let [a, b] = l.gradient.expect("1 次の形");
+    assert!((a - 4.0).abs() < 1e-12 && (b - 1.0).abs() < 1e-12, "{a} {b}");
+    for j in 0..ANGLES {
+        let (s, c) = angle(j).sin_cos();
+        assert!((l.slopes[j] - (4.0 * c + s)).abs() < 1e-12);
+        assert_eq!(l.slopes[j], l.right[j]);
+        // 切り口の点は曲面の上（標本の θ_j で 10⁻¹²）
+        for k in 0..STEPS {
+            let r = -1.5 + 3.0 * k as f64 / 64.0;
+            let (x, y) = (1.0 + r * c, 2.0 + r * s);
+            let z = l.values[j * STEPS + k];
+            assert!((z - x * x * y).abs() < 1e-12, "θ_{j}, r = {r}: {z} と {}", x * x * y);
+        }
+        // r = 0 は点 a
+        assert!((l.values[j * STEPS + 32] - 2.0).abs() < 1e-15);
+    }
+    // 定義の極限の値は、記号微分の値に近い（同じとみなす幅の中）
+    let d = ddir("@at(@ddir((1,0)) f,x,1,y,2)", "f(x,y) = x^2 y");
+    assert!((d.value - 4.0).abs() < 1e-12);
+}
+
+#[test]
+fn lesson_does_not_change_the_rest() {
+    // ビット 1024 を立てても、図形・値・確かめの結果は同じ（立てないときは標本が空）
+    let src = "@at(@ddir({vec_u}) f,x,1,y,2)";
+    let defs = "f(x,y) = x^2 y
+{vec_u} = (3,4)";
+    let off = run_flags(src, defs, 0).unwrap();
+    let on = run_flags(src, defs, LESSON).unwrap();
+    assert!(off.ddir_lesson().is_empty());
+    assert!(!on.ddir_lesson().is_empty());
+    assert_eq!(off.values(), on.values());
+    assert_eq!(format!("{:?}", off.ddir_report()), format!("{:?}", on.ddir_report()));
+    assert_eq!(off.positions(), on.positions());
+    // 点での方向微分の無い式では、立てても何も作らない
+    assert!(run_flags("x^2 y", "", LESSON).unwrap().ddir_lesson().is_empty());
+}
+
+#[test]
+fn lesson_at_a_non_differentiable_point() {
+    // x²y/(x²+y²)（原点は 0）: どの向きにも両側の方向微分 cos²θ sin θ があるが、1 次でない。標本は 72 の向きの定義の極限
+    let l = lesson("@at(@ddir((cos(1),sin(1))) f,x,0,y,0)", CASES_X2Y).expect("標本が無い");
+    assert!(l.gradient.is_none(), "1 次の形にしない");
+    for j in 0..ANGLES {
+        let (s, c) = angle(j).sin_cos();
+        let want = c * c * s;
+        assert!((l.slopes[j] - want).abs() < 1e-8, "θ_{j}: {} と {want}", l.slopes[j]);
+        assert!((l.right[j] - want).abs() < 1e-8);
+    }
+}
+
+#[test]
+fn lesson_with_only_one_sided_derivatives() {
+    // |x| + |y|、原点: 両側の方向微分はどの向きにも無い（NaN）。片側は |cos θ| + |sin θ|
+    let l = lesson("@at(@ddir((cos(1),sin(1))) f,x,0,y,0)", "f(x,y) = abs(x)+abs(y)").expect("標本が無い");
+    assert!(l.gradient.is_none());
+    for j in 0..ANGLES {
+        let (s, c) = angle(j).sin_cos();
+        assert!(l.slopes[j].is_nan(), "θ_{j}: {}", l.slopes[j]);
+        assert!((l.right[j] - (c.abs() + s.abs())).abs() < 1e-8, "θ_{j}: {}", l.right[j]);
+    }
+}
+
+#[test]
+fn no_lesson_without_a_picture() {
+    // 3 変数（図は 2 変数だけ）・f(a) が定義されない点では標本を作らない
+    assert!(lesson("@at(@ddir((1,1,1)) f,x,1,y,2,z,3)", "f(x,y,z) = x y z").is_none());
+    assert!(lesson("@at(@ddir((1,0)) f,x,0,y,1)", "f(x,y) = 1/x").is_none());
+}
+
+#[test]
+fn lesson_is_quick() {
+    // 72 の向きの定義の極限（1 次でない点）でも、1 回の計算は 100 ms 以内（release。debug では測らない）
+    if cfg!(debug_assertions) {
+        return;
+    }
+    let t = std::time::Instant::now();
+    let l = lesson("@at(@ddir((cos(1),sin(1))) f,x,0,y,0)", CASES_X2Y);
+    let ms = t.elapsed().as_secs_f64() * 1e3;
+    assert!(l.is_some());
+    eprintln!("1 次でない点の学習表示の標本: {ms:.2} ms");
+    assert!(ms < 100.0, "{ms} ms");
 }

@@ -13,11 +13,14 @@
 //!
 //! 極限の標本には、`removable_quotient`（Taylor 係数の商）を使わない。Taylor 係数は記号微分と同じ計算なので、
 //! 微分可能でない点で $S$ と同じ（間違った）値を返し、食い違いを隠してしまう。
+//!
+//! 学習表示（W2）の標本 [`Lesson`] もここで作る: 点の周りの 72 本の切り口の曲線の値と、72 の向きの方向微分。
 
 use crate::eval::{Params, Program};
 use crate::limit::{self, Behavior};
 use crate::parser::{BinOp, Expr};
 use num_complex::Complex64 as C;
+use std::cell::Cell;
 use std::f64::consts::FRAC_1_SQRT_2;
 
 /// 2 つの値を同じとみなす幅（相対。小さい値では絶対の 10⁻⁶）。極限の外挿の確かさ（`limit.rs` の close の 10⁻⁹）の 1000 倍で、
@@ -105,6 +108,10 @@ pub struct DirReport {
     /// 微分可能でないと言える理由
     pub broken: Option<Broken>,
     pub shown: Shown,
+    /// 偏微分（座標の軸の向きの、両側の定義の極限）。どれかが有限の値でなければ None
+    pub partials: Option<Vec<f64>>,
+    /// 学習表示の標本（W2。2 変数で、画面が [`set_lesson`] で頼んだときだけ）
+    pub lesson: Option<Lesson>,
 }
 
 impl DirReport {
@@ -229,37 +236,20 @@ pub fn check(f: &Expr, vars: &[&str], a: &[f64], u_hat: &[f64], symbolic: f64, p
         linear: None,
         broken: None,
         shown: Shown::Nothing,
+        partials: None,
+        lesson: None,
     };
     if !report.defined {
         return Ok((report, used));
     }
-    // q(h) = (f(a + h c) − f(a)) / h（c は向き。変数は h と c の成分）
-    let h = Expr::Var(H.into());
-    let shifted = f.substitute(&|v: &str| {
-        let i = vars.iter().position(|x| *x == v)?;
-        let step = Expr::Bin(BinOp::Mul, Box::new(h.clone()), Box::new(Expr::Var(DIR[i].into())));
-        Some(Expr::Bin(BinOp::Add, Box::new(Expr::Num(a[i])), Box::new(step)))
-    });
-    let q = Expr::Bin(BinOp::Div, Box::new(Expr::Bin(BinOp::Sub, Box::new(shifted), Box::new(Expr::Num(fa)))), Box::new(h));
-    let names: Vec<&str> = std::iter::once(H).chain(DIR[..n].iter().copied()).collect();
-    let q = Program::compile_with(&q, &names, params)?;
+    let q = quotient(f, vars, a, fa, params)?;
     for p in q.used_params() {
         if !used.contains(p) {
             used.push(p.clone());
         }
     }
-    let limit_along = |c: &[f64]| -> Result<(Along, Side), String> {
-        let mut sample = |hs: &[f64]| -> Result<Vec<f64>, String> {
-            let fixed: Vec<Vec<f64>> = c.iter().map(|ci| vec![*ci; hs.len()]).collect();
-            let inputs: Vec<&[f64]> = std::iter::once(hs).chain(fixed.iter().map(Vec::as_slice)).collect();
-            let mut out = vec![C::default(); hs.len()];
-            q.eval_batch(&inputs, &mut out);
-            Ok(out.into_iter().map(limit::real_sample).collect())
-        };
-        let r = limit::analyze(&mut sample, H, 0.0, 0, None, false)?;
-        Ok((along(r.left, r.right), r.right.into()))
-    };
-    let (main, right) = limit_along(u_hat)?;
+    let along_dir = |c: &[f64]| limit_along(&q, c);
+    let (main, right) = along_dir(u_hat)?;
     report.along = main;
     report.right = right;
     if !matches!(main, Along::Split { .. } | Along::Oscillates) {
@@ -269,10 +259,11 @@ pub fn check(f: &Expr, vars: &[&str], a: &[f64], u_hat: &[f64], symbolic: f64, p
         } else {
             (0..3).map(|i| (0..3).map(|j| if i == j { 1.0 } else { 0.0 }).collect()).collect()
         };
-        let others = directions.iter().map(|c| limit_along(c).map(|r| r.0)).collect::<Result<Vec<_>, _>>()?;
+        let others = directions.iter().map(|c| along_dir(c).map(|r| r.0)).collect::<Result<Vec<_>, _>>()?;
         // 偏微分（x・y・z の向きの定義の極限）
         let partials: Vec<Along> = if n == 2 { vec![others[0], others[2]] } else { others.clone() };
-        report.gradient = partials.iter().map(|p| finite(*p)).collect::<Option<Vec<f64>>>().map(|p| crate::accurate::dot(&p, u_hat));
+        report.partials = partials.iter().map(|p| finite(*p)).collect::<Option<Vec<f64>>>();
+        report.gradient = report.partials.as_ref().map(|p| crate::accurate::dot(p, u_hat));
         if n == 2 {
             report.linear = others.iter().map(|o| finite(*o)).collect::<Option<Vec<f64>>>().map(|l| linear(&l));
         }
@@ -291,6 +282,181 @@ pub fn check(f: &Expr, vars: &[&str], a: &[f64], u_hat: &[f64], symbolic: f64, p
         Along::Value(_) => Shown::Limit,
     };
     Ok((report, used))
+}
+
+/// 差分商 $q(h) = (f(\mathbf a + h\mathbf c) - f(\mathbf a)) / h$ のプログラム（変数は h と向き c の成分。`fa` は f(a)）
+fn quotient(f: &Expr, vars: &[&str], a: &[f64], fa: f64, params: &Params) -> Result<Program, String> {
+    let n = vars.len();
+    let h = Expr::Var(H.into());
+    let shifted = f.substitute(&|v: &str| {
+        let i = vars.iter().position(|x| *x == v)?;
+        let step = Expr::Bin(BinOp::Mul, Box::new(h.clone()), Box::new(Expr::Var(DIR[i].into())));
+        Some(Expr::Bin(BinOp::Add, Box::new(Expr::Num(a[i])), Box::new(step)))
+    });
+    let q = Expr::Bin(BinOp::Div, Box::new(Expr::Bin(BinOp::Sub, Box::new(shifted), Box::new(Expr::Num(fa)))), Box::new(h));
+    let names: Vec<&str> = std::iter::once(H).chain(DIR[..n].iter().copied()).collect();
+    Program::compile_with(&q, &names, params)
+}
+
+/// 向き `c` の、両側と右の定義の極限（`q` は [`quotient`]）
+fn limit_along(q: &Program, c: &[f64]) -> Result<(Along, Side), String> {
+    let mut sample = |hs: &[f64]| -> Result<Vec<f64>, String> {
+        let fixed: Vec<Vec<f64>> = c.iter().map(|ci| vec![*ci; hs.len()]).collect();
+        let inputs: Vec<&[f64]> = std::iter::once(hs).chain(fixed.iter().map(Vec::as_slice)).collect();
+        let mut out = vec![C::default(); hs.len()];
+        q.eval_batch(&inputs, &mut out);
+        Ok(out.into_iter().map(limit::real_sample).collect())
+    };
+    let r = limit::analyze(&mut sample, H, 0.0, 0, None, false)?;
+    Ok((along(r.left, r.right), r.right.into()))
+}
+
+thread_local! {
+    /// 学習表示の標本を作るときの半径 R（[`set_lesson`]。`plot` の 1 回だけ効く）
+    static LESSON: Cell<Option<f64>> = const { Cell::new(None) };
+}
+
+/// 学習表示（W2）の標本を頼む・やめる。`radius` は切り口の曲線の半径 R（表示範囲の横の幅の 1/4）。
+/// `lib.rs` の `plot` がビット 1024 から毎回決める
+pub fn set_lesson(radius: Option<f64>) {
+    LESSON.with(|l| l.set(radius.filter(|r| r.is_finite() && *r > 0.0)));
+}
+
+/// 頼まれている学習表示の半径（頼まれていなければ None）
+pub fn lesson_radius() -> Option<f64> {
+    LESSON.with(|l| l.get())
+}
+
+/// 学習表示の向きの数（θ_j = 5° × j）と、1 本の切り口の点の数（r は [−R, R] の等分）
+pub const LESSON_ANGLES: usize = 72;
+pub const LESSON_STEPS: usize = 65;
+
+/// 方向微分の学習表示（W2）の標本。画面は θ を動かしてもエンジンに頼まず、隣の θ_j の間で補間する
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lesson {
+    /// 切り口の曲線の半径 R
+    pub radius: f64,
+    /// 点 a と f(a)
+    pub point: [f64; 2],
+    pub fa: f64,
+    /// 式に書いた向き û（最初の θ）
+    pub u_hat: [f64; 2],
+    /// 方向微分が ∇f·û = A cos θ + B sin θ の形なら (A, B)（W1 で 1 次と確かめ、微分可能でない理由が無いときだけ。
+    /// 記号微分の偏微分が定義の極限の偏微分と合えば記号微分の値、合わなければ定義の極限の値）
+    pub gradient: Option<[f64; 2]>,
+    /// 切り口の曲線 f(a + r_k (cos θ_j, sin θ_j))（j ごとに 65 個。r_k = −R + 2R k / 64）
+    pub values: Vec<f64>,
+    /// θ_j の向きの両側の方向微分（無い・判定できないなら NaN。±∞ もある）
+    pub slopes: Vec<f64>,
+    /// θ_j の向きの片側（h → 0⁺）の方向微分（無い・判定できないなら NaN）
+    pub right: Vec<f64>,
+}
+
+impl Lesson {
+    /// θ_j（ラジアン）
+    pub fn angle(j: usize) -> f64 {
+        (5 * j) as f64 * std::f64::consts::PI / 180.0
+    }
+
+    /// r_k
+    pub fn step(&self, k: usize) -> f64 {
+        -self.radius + 2.0 * self.radius * k as f64 / (LESSON_STEPS - 1) as f64
+    }
+
+    /// 画面に渡す並び（`MeshResult::ddir_lesson`）:
+    /// `[R, a₁, a₂, f(a), û₁, û₂, 形 (1: A cos θ + B sin θ / 0: 標本), A, B, 向きの数 72, 点の数 65, 72 × 65 の f の値, 72 の両側の傾き, 72 の片側の傾き]`
+    pub fn flatten(&self) -> Vec<f64> {
+        let [ga, gb] = self.gradient.unwrap_or([f64::NAN; 2]);
+        let mut out = vec![
+            self.radius,
+            self.point[0],
+            self.point[1],
+            self.fa,
+            self.u_hat[0],
+            self.u_hat[1],
+            if self.gradient.is_some() { 1.0 } else { 0.0 },
+            ga,
+            gb,
+            LESSON_ANGLES as f64,
+            LESSON_STEPS as f64,
+        ];
+        out.extend_from_slice(&self.values);
+        out.extend_from_slice(&self.slopes);
+        out.extend_from_slice(&self.right);
+        out
+    }
+}
+
+/// 学習表示の標本を作る（2 変数だけ。`report` は [`check`] の結果、`symbolic` は記号微分の偏微分 (∂f/∂x, ∂f/∂y) の点での値）。
+/// f(a) が定義されなければ None
+pub fn lesson(f: &Expr, a: [f64; 2], u_hat: [f64; 2], radius: f64, report: &DirReport, symbolic: [f64; 2], params: &Params) -> Result<Option<Lesson>, String> {
+    if report.dims != 2 || !report.defined {
+        return Ok(None);
+    }
+    let vars = ["x", "y"];
+    let prog = Program::compile_with(f, &vars, params)?;
+    let mut lesson = Lesson {
+        radius,
+        point: a,
+        fa: f64::NAN,
+        u_hat,
+        gradient: None,
+        values: Vec::with_capacity(LESSON_ANGLES * LESSON_STEPS),
+        slopes: vec![f64::NAN; LESSON_ANGLES],
+        right: vec![f64::NAN; LESSON_ANGLES],
+    };
+    // 切り口の曲線: 72 × 65 点（と最後に f(a)）を 1 回で計算する
+    let mut xs = Vec::with_capacity(LESSON_ANGLES * LESSON_STEPS + 1);
+    let mut ys = Vec::with_capacity(LESSON_ANGLES * LESSON_STEPS + 1);
+    for j in 0..LESSON_ANGLES {
+        let (s, c) = Lesson::angle(j).sin_cos();
+        for k in 0..LESSON_STEPS {
+            let r = lesson.step(k);
+            xs.push(a[0] + r * c);
+            ys.push(a[1] + r * s);
+        }
+    }
+    xs.push(a[0]);
+    ys.push(a[1]);
+    let mut out = vec![C::default(); xs.len()];
+    prog.eval_batch(&[&xs, &ys], &mut out);
+    let mut values: Vec<f64> = out.into_iter().map(limit::real_sample).collect();
+    lesson.fa = values.pop().unwrap_or(f64::NAN);
+    lesson.values = values;
+    if !lesson.fa.is_finite() {
+        return Ok(None);
+    }
+    // 1 次（W1 の 8 方向）で、微分可能でない理由が無い: 傾きは A cos θ + B sin θ（偏微分の値）
+    if report.linear == Some(true) && report.broken.is_none() {
+        if let Some(p) = report.partials.as_deref().filter(|p| p.len() == 2) {
+            let agree = symbolic.iter().zip(p).all(|(s, l)| s.is_finite() && same(*s, *l));
+            lesson.gradient = Some(if agree { symbolic } else { [p[0], p[1]] });
+        }
+    }
+    if let Some([ga, gb]) = lesson.gradient {
+        for j in 0..LESSON_ANGLES {
+            let (s, c) = Lesson::angle(j).sin_cos();
+            let v = ga * c + gb * s;
+            lesson.slopes[j] = v;
+            lesson.right[j] = v;
+        }
+        return Ok(Some(lesson));
+    }
+    // そうでなければ 72 の向きの定義の極限（両側と片側）
+    let q = quotient(f, &vars, &a, lesson.fa, params)?;
+    for j in 0..LESSON_ANGLES {
+        let (s, c) = Lesson::angle(j).sin_cos();
+        let (two, right) = limit_along(&q, &[c, s])?;
+        lesson.slopes[j] = match two {
+            Along::Value(v) => v,
+            _ => f64::NAN,
+        };
+        lesson.right[j] = match right {
+            Side::Value(v) => v,
+            _ => f64::NAN,
+        };
+    }
+    Ok(Some(lesson))
 }
 
 /// θ_k = kπ/4（k = 0〜3）の方向微分 `l` と、その反対の向き（−1 倍）の 8 つを、A cos θ + B sin θ に最小二乗で合わせ、

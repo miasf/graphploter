@@ -13,6 +13,7 @@
   import MiniGraph from './MiniGraph.svelte'
   import MathInput from './MathInput.svelte'
   import LimitLesson from './LimitLesson.svelte'
+  import DirectionalLesson from './DirectionalLesson.svelte'
   import ExactValue from './ExactValue.svelte'
   import ParamControl from './ParamControl.svelte'
   import RotationPanel from './RotationPanel.svelte'
@@ -122,6 +123,10 @@
     onGeodesic?: (g: PlotItem['geodesic']) => void
     /** 位相を調べる・やめるとき（文書 1 の U0） */
     onTopology?: (on: boolean) => void
+    /** 方向微分の学習表示を入れる・やめるとき（文書 2 の W2） */
+    onDirectionalLesson?: (on: boolean) => void
+    /** 学習表示の向き θ を変えたとき（計算し直さない） */
+    onLessonTheta?: (theta: number) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
     onSurfaceModel?: (on: boolean) => void
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
@@ -307,6 +312,8 @@
     onCurvature,
     onGeodesic,
     onTopology,
+    onDirectionalLesson,
+    onLessonTheta,
     onSurfaceModel,
     onWeierstrassPolar,
     onEpicyclesByK,
@@ -1902,6 +1909,10 @@
           {#each notes as line, k (k)}<span>{line}</span>{/each}
         </p>
       {/if}
+      {#if item.directionalLesson && onLessonTheta}
+        <!-- 方向微分の学習表示（文書 2 の W2。⚙ で入れる） -->
+        <DirectionalLesson report={item.directional} data={item.directionalLessonData} theta={item.directionalLesson.theta} {flatView} onTheta={onLessonTheta} />
+      {/if}
     {/if}
 
     {#if item.exact && !item.error && !item.param}
@@ -2324,6 +2335,12 @@
                 媒介変数の曲面は 3 次元に入れる前の形で数えるので、自分と交わって見えても数は変わりません
               </p>
             {/if}
+          {/if}
+          {#if onDirectionalLesson && (item.directional || item.directionalLesson)}
+            <label class="check">
+              <input type="checkbox" checked={!!item.directionalLesson} onchange={(e) => onDirectionalLesson(e.currentTarget.checked)} />
+              方向微分の学習表示（向きを回して、切り口と接線を見る）
+            </label>
           {/if}
           {#if onGeodesic && !flatView && (item.geodesicVars?.length || item.geodesic)}
             <label class="check">
