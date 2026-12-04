@@ -179,6 +179,8 @@ pub struct Report {
     pub equation: bool,
     /// 方程式の行の答えでも「行に追加」を出す（`input_latex` を行にする。常微分方程式の解 $y = C_1e^{x^2}$。文書 8 の OD0・D7）
     pub add_row: bool,
+    /// 常微分方程式の行の、描き替えに使う陽の形の特殊解（[`ode::plot_spec`]。無ければ空。文書 8 の OD2）
+    pub ode_plot: String,
     /// 命題論理の式の行の真理値表（文書 8 の DM3。画面では「真理値表を開く」）
     pub truth: Option<boolean::Truth>,
     /// 論理式の行の「詳しく」の欄（真理値表と形の一覧。[`logic_json::encode`] の JSON。文書 9 の BL2）
@@ -189,7 +191,7 @@ pub struct Report {
 
 impl Report {
     fn new(outcome: Outcome) -> Report {
-        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, add_row: false, truth: None, logic: None, conditions: Vec::new() }
+        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, add_row: false, ode_plot: String::new(), truth: None, logic: None, conditions: Vec::new() }
     }
 }
 

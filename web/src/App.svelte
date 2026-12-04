@@ -280,11 +280,21 @@
     }
     for (const it of items) {
       it.exactKey = undefined
-      if (!on) it.exact = undefined
+      if (!on) {
+        it.exact = undefined
+        // 厳密解で描いていた常微分方程式の行は、数値解に戻す（文書 8 の OD2）
+        if (it.odePlot) {
+          it.odePlot = undefined
+          it.odeFade = false
+          if (it.visible && it.latex.trim() !== '') schedule(it, 0)
+        }
+      }
       else if (it.visible && it.latex.trim() !== '') schedule(it, 0)
     }
   }
   const exactTimers = new Map<number, ReturnType<typeof setTimeout>>()
+  /** 常微分方程式の解曲線を厳密解で描いた（計算エンジンの説明の言葉。文書 8 の OD2） */
+  const EXACT_DRAWN = /厳密解で描いています）/
 
   /**
    * 行の厳密値を、止まってから 300 ms 後に別の Worker で計算する（スライダーを動かしている間は頼まない。計画の D6）。
@@ -318,6 +328,13 @@
         if (item.exactKey !== key || !items.includes(item)) return
         // 見つからない結果は、元の問題の高い精度の数値（50 桁。文書 7 の D9）があるときだけ持つ（値の行の 3 段目に使う）
         item.exact = state && (state.kind !== 'notFound' || state.digits) ? state : undefined
+        // 常微分方程式の特殊解が出たら、厳密解で描き直す（文書 8 の OD2。数値解から 300 ms で重ねて切り替える。D8）
+        const odePlot = state?.kind === 'found' ? state.odePlot : undefined
+        if ((odePlot ?? '') !== (item.odePlot ?? '')) {
+          item.odePlot = odePlot
+          item.odeFade = !!odePlot
+          schedule(item, 0)
+        }
       }, 300),
     )
   }
@@ -1696,6 +1713,8 @@
       saved: savedView,
       moving: viewMoving,
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewer?.gpuShown(it.id) })),
+      // 数値解から厳密解へ重ねて切り替えている途中の行（文書 8 の OD2・D8）
+      fading: items.filter((it) => viewer?.fading(it.id)).map((it) => it.id),
       // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
       flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical], tilt: currentTilt(), tiltActive: tiltActive(), tiltChanges: flatTiltChanges, tiltPlaying: playingTilt, range: flatRange(), planeText: planeTextShown(), planeError, tiltRequests: Object.fromEntries(tiltRequests) },
       // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
@@ -2158,6 +2177,8 @@
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
     viewer.setTiltFrame(item.id, tiltFrame)
+    // 常微分方程式の厳密解の一覧（文書 8 の OD2。計算エンジンが初期値で突き合わせ、数値解と合う解曲線だけを厳密解で描く）
+    if (item.odePlot) req.odeExact = item.odePlot
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -2353,6 +2374,11 @@
     if (item.curtain) viewer.setCurtain(item.id, unrollOf(item), storyUpTo(item))
     // 画素ごとの層の 1 次式を作った傾き（SL10。画面が今の傾きに直す）
     if (res.mesh.gpu2d && tiltFrame) res.mesh.gpu2d.frame = tiltFrame
+    // 数値解から厳密解へ（文書 8 の OD2・D8）: 厳密解の一覧が届いて初めて厳密解で描けたら、古い曲線を 300 ms で薄くしながら消す
+    if (req.odeExact && !res.mesh.transformOnly) {
+      if (item.odeFade && EXACT_DRAWN.test(res.kind)) viewer.crossfade(item.id, 300)
+      item.odeFade = false
+    }
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // 方向微分の学習表示（文書 2 の W2）: 届いた標本で、今の θ の切り口を置く（setPlot が種類の変わった図形を消すので、その後）
     placeLesson(item)

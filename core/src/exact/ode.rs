@@ -61,6 +61,9 @@ pub struct OdeAnswer {
     pub singular: Vec<Term>,
     /// 初期値の特殊解と、決めた C₁ の値（一般解に入らない解なら None）
     pub particular: Option<(Sol, Option<Term>)>,
+    /// 描き替えに使う、陽の形の特殊解（文書 8 の OD2）: 初期値ごとに (x₀, y₀, φ, C₁ の値)。
+    /// 初期値が 1 つなら `particular` と同じ解、リストなら値ごとに解いたもの（見つかった値だけ）
+    pub curves: Vec<(Term, Term, Term, Option<Term>)>,
     /// 型の名前
     pub method: &'static str,
     /// 初期値があったが特殊解を出さなかった理由
@@ -81,6 +84,8 @@ pub struct Problem {
     pub init: Option<(Term, Term)>,
     /// 初期値の値がリスト（解曲線が何本も。特殊解は出さない）
     pub init_list: bool,
+    /// 初期値の値がリストのときの、値ごとの初期値 $y(x_0) = y_k$（描き替えにだけ使う。文書 8 の OD2）
+    pub init_values: Vec<(Term, Term)>,
     pub decimal: bool,
 }
 
@@ -203,17 +208,26 @@ impl Parsed {
         // 初期値（未知関数の 0 階の条件が 1 つだけのとき）
         let mut init = None;
         let mut init_list = false;
+        let mut init_values = Vec::new();
         let mine: Vec<&(String, u8, Expr, Expr)> = self.conds.iter().filter(|k| k.0 == *y).collect();
         if let [k] = mine.as_slice() {
             if k.1 == 0 {
                 let at = c.term(&k.2)?;
                 match &k.3 {
-                    Expr::List(_) | Expr::Tuple(_) => init_list = true,
+                    Expr::List(items) | Expr::Tuple(items) => {
+                        init_list = true;
+                        // 値ごとの特殊解は描き替えにだけ使う（読めない値は飛ばす）
+                        for v in items.iter().take(MAX_CURVES) {
+                            if let Ok(t) = c.term(v) {
+                                init_values.push((at.clone(), t));
+                            }
+                        }
+                    }
                     v => init = Some((at, c.term(v)?)),
                 }
             }
         }
-        Ok(Problem { x: x.clone(), y: y.clone(), a, b, f, init, init_list, decimal: c.decimal })
+        Ok(Problem { x: x.clone(), y: y.clone(), a, b, f, init, init_list, init_values, decimal: c.decimal })
     }
 }
 
@@ -989,10 +1003,14 @@ fn defined_on(p: &Problem, s: &Term) -> bool {
 // ---------------------------------------------------------------- 数値解との照らし合わせ
 
 /// 今の道の数値解（行の初期値から）の、点 xs での値（解けない点は None）。行が今の道で常微分方程式にならなければ None
-fn numeric_values(source: &str, params: &crate::eval::Params, xs: &[f64]) -> Option<Vec<Option<f64>>> {
+fn numeric_values(source: &str, params: &crate::eval::Params, xs: &[f64], y0: Option<f64>) -> Option<Vec<Option<f64>>> {
     let plot = crate::equation::compile_with(source, params, &crate::equation::Space::standard()).ok()?;
     let crate::equation::Plot::Ode(o) = plot else { return None };
-    let init = o.inits.first()?.clone();
+    // 初期値がリストなら、y₀ の値の組（OD2）
+    let init = match y0 {
+        Some(v) => o.inits.iter().find(|i| i.len() == 1 && (i[0] - v).abs() <= 1e-9 * v.abs().max(1.0))?.clone(),
+        None => o.inits.first()?.clone(),
+    };
     if init.len() != 1 || o.rhs.len() != 1 {
         return None;
     }
@@ -1014,12 +1032,13 @@ fn numeric_values(source: &str, params: &crate::eval::Params, xs: &[f64]) -> Opt
 /// 特殊解を、今の数値解と 5 点で比べる（初期値の点から 0.1 ずつ先へ、届かなければ後ろへ）。
 /// `c` は陰の形の定数の値（第一積分 F(x, y) = c）
 fn matches_numeric(p: &Problem, s: &Sol, c: Option<&Term>, source: &str, params: &crate::eval::Params) -> bool {
-    let Some((x0, _)) = &p.init else { return false };
+    let Some((x0, y0)) = &p.init else { return false };
     let Some(x0f) = real_value(x0) else { return false };
+    let y0f = if p.init_values.is_empty() { None } else { real_value(y0) };
     for step in [Term::rat(1, 10), Term::rat(1, 50)] {
         let pts: Vec<Term> = (1..=5).chain(-5..=-1).map(|k| add(vec![x0.clone(), mul(vec![Term::int(k), step.clone()])])).collect();
         let xs: Vec<f64> = pts.iter().map(|t| real_value(t).unwrap_or(x0f)).collect();
-        let Some(ys) = numeric_values(source, params, &xs) else { return false };
+        let Some(ys) = numeric_values(source, params, &xs, y0f) else { return false };
         let mut ok = 0;
         for (xt, yn) in pts.iter().zip(&ys) {
             if ok >= 5 {
@@ -1186,13 +1205,32 @@ pub fn solve_problem(p: &Problem, source: &str, params: &crate::eval::Params, bu
     }
     let mut particular = None;
     let mut no_particular = None;
+    let mut curves = Vec::new();
     if p.init_list {
         no_particular = Some("初期値がリストなので一般解だけ出します".to_string());
+        // 描き替え（OD2）には、値ごとに定数を決めて数値解と照らし合わせた陽の形の特殊解を使う
+        for (x0, y0) in &p.init_values {
+            let q = Problem { init: Some((x0.clone(), y0.clone())), ..p.clone() };
+            if let Ok(cands) = particular_candidates(&q, &general, &singular, budget) {
+                if let Some((Sol::Explicit(phi), c)) = cands.into_iter().find(|(s, c)| matches!(s, Sol::Explicit(_)) && matches_numeric(&q, s, c.as_ref(), source, params)) {
+                    curves.push((x0.clone(), y0.clone(), phi, c));
+                }
+            }
+            if super::exhausted() {
+                return Err(Stop::TimeUp);
+            }
+        }
+        if !curves.is_empty() {
+            rules.push("常微分方程式: 初期値のリストの値ごとに定数を決め、今の数値解と照らし合わせた（描き替えに使う）");
+        }
     } else if p.init.is_some() {
         match particular_candidates(p, &general, &singular, budget) {
             Ok(cands) => {
                 for (s, c) in cands {
                     if matches_numeric(p, &s, c.as_ref(), source, params) {
+                        if let (Sol::Explicit(phi), Some((x0, y0))) = (&s, &p.init) {
+                            curves.push((x0.clone(), y0.clone(), phi.clone(), c.clone()));
+                        }
                         particular = Some((s, c));
                         rules.push("常微分方程式: 初期値で定数を決め、今の数値解と 5 点で照らし合わせた");
                         break;
@@ -1205,7 +1243,7 @@ pub fn solve_problem(p: &Problem, source: &str, params: &crate::eval::Params, bu
             Err(e) => no_particular = Some(if e.is_empty() { "初期値で定数を決められません".into() } else { e }),
         }
     }
-    Ok(Some((OdeAnswer { general, singular, particular, method, no_particular }, rules)))
+    Ok(Some((OdeAnswer { general, singular, particular, curves, method, no_particular }, rules)))
 }
 
 // ---------------------------------------------------------------- 書き出し
@@ -1359,6 +1397,29 @@ pub fn row_latex(p: &Problem, a: &OdeAnswer) -> Option<String> {
     })
 }
 
+/// 描き替えの解曲線の数の上限（初期値のリストの値。今の道の組み合わせの上限 64 より小さくする）
+const MAX_CURVES: usize = 16;
+
+/// 描き替え（文書 8 の OD2）に渡す、陽の形の特殊解の一覧。1 行に 1 本で、タブ区切りの
+/// 「未知関数, 独立変数, x₀, y₀, φ のエンジンの文字列, `y = φ` の LaTeX」（x₀・y₀ は f64 の 10 進。今の道の初期値と値で突き合わせる）
+pub fn plot_spec(p: &Problem, a: &OdeAnswer) -> String {
+    let st = latex::Style { decimal: p.decimal, input: false };
+    let mut out = String::new();
+    for (x0, y0, phi, c) in &a.curves {
+        let (Some(x0f), Some(y0f)) = (real_value(x0), real_value(y0)) else { continue };
+        let engine = latex::to_engine(phi);
+        if engine.contains(['\t', '\n']) || has(phi, C1) {
+            continue;
+        }
+        let body = match (c, &a.general) {
+            (Some(c), Sol::Explicit(g)) => particular_latex(g, c, &p.x, &st),
+            _ => explicit_latex(phi, &p.x, &st),
+        };
+        out.push_str(&format!("{}\t{}\t{x0f:?}\t{y0f:?}\t{engine}\t{}={}\n", p.y, p.x, p.y, body.replace(['\t', '\n'], " ")));
+    }
+    out
+}
+
 /// 常微分方程式の行（1 階・1 本）なら、その答え。そうでなければ None（ほかの道に任せる）
 pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<Report> {
     let parsed = parse(source)?;
@@ -1376,6 +1437,7 @@ pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<R
                 rep.add_row = true;
             }
             rep.decimal = p.decimal;
+            rep.ode_plot = plot_spec(&p, &a);
             rep.latex = latex;
             rep.engine = engine;
             rep.rules = rules;
