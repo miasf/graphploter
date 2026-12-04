@@ -153,6 +153,8 @@ export interface PickResult {
   index?: number
   /** 注目する点の塗り（● なら true、○ なら false。文書 15 の 2.3） */
   filled?: boolean
+  /** 交点の相手の行の id（同じ点の交点の全部。文書 15 の PI4） */
+  partners?: number[]
   /** 押した所（clientX, clientY）。選んでいない行を押したとき、点が届いた後で近くの注目する点へ札を寄せる（D11） */
   screen?: [number, number]
 }
@@ -847,11 +849,22 @@ export class Viewer {
   private poiResult(id: number, poi: Float64Array, k: number): PickResult {
     const [x, y, z] = [poi[k], poi[k + 1], poi[k + 2]]
     const kinds: number[] = []
+    const partners: number[] = []
     for (let j = 0; j + POI_STRIDE <= poi.length; j += POI_STRIDE) {
       const same = Math.abs(poi[j] - x) + Math.abs(poi[j + 1] - y) + Math.abs(poi[j + 2] - z) <= 1e-9 * (1 + Math.abs(x) + Math.abs(y) + Math.abs(z))
       if (same && !kinds.includes(poi[j + 3])) kinds.push(poi[j + 3])
+      // 交点（種類 13）は相手ごとに 1 つずつ並ぶ（PI4）
+      if (same && poi[j + 3] === 13 && poi[j + 5] >= 0 && !partners.includes(poi[j + 5])) partners.push(poi[j + 5])
     }
-    return { id, point: [x, y, z], poi: poi[k + 3], kinds: kinds.sort((a, b) => a - b), index: k / POI_STRIDE, filled: poi[k + 4] !== 0 }
+    return {
+      id,
+      point: [x, y, z],
+      poi: poi[k + 3],
+      kinds: kinds.sort((a, b) => a - b),
+      index: k / POI_STRIDE,
+      filled: poi[k + 4] !== 0,
+      ...(partners.length > 0 ? { partners } : {}),
+    }
   }
 
   /** 乗った様子と薄い札を消す */
@@ -974,32 +987,13 @@ export class Viewer {
       }
     }
     if (best) return best.r
-    // 曲線（10 画素以内の、一番近い線分の上の点）
-    for (const [id, pts] of this.curvePts) {
-      const obj = this.plots.get(id)
-      if (!shown(id) || !obj || obj.kind !== 'curve') continue
-      obj.line.updateMatrixWorld()
-      const m = obj.line.matrixWorld
-      let prev: { p: THREE.Vector3; q: { x: number; y: number } | null } | null = null
-      for (let k = 0; k + 2 < pts.length; k += 3) {
-        if (!(Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2]))) {
-          prev = null
-          continue
-        }
-        const p = new THREE.Vector3(pts[k], pts[k + 1], pts[k + 2]).applyMatrix4(m)
-        const q = this.toScreen(p)
-        if (prev && prev.q && q && inside(p)) {
-          const [ax, ay, bx, by] = [prev.q.x, prev.q.y, q.x, q.y]
-          const L = (bx - ax) ** 2 + (by - ay) ** 2
-          const t = L > 0 ? Math.min(1, Math.max(0, ((sx - ax) * (bx - ax) + (sy - ay) * (by - ay)) / L)) : 0
-          const d = Math.hypot(ax + t * (bx - ax) - sx, ay + t * (by - ay) - sy)
-          if (d <= 10 && (!best || d < best.d)) {
-            const w = prev.p.clone().lerp(p, t)
-            best = { r: { id, point: [w.x, w.y, w.z] }, d }
-          }
-        }
-        prev = { p, q }
-      }
+    // 曲線（10 画素以内の、一番近い線分の上の点）。選んだ行は 2 画素ひいきする（重なった 2 本の線の上で、選んだ行のまま「重なっている」と出す。PI4）
+    for (const id of this.curvePts.keys()) {
+      if (!shown(id)) continue
+      const hit = this.curveHit(id, sx, sy, inside)
+      if (!hit || hit.d > 10) continue
+      const d = id === this.pickFor ? Math.max(0, hit.d - 2) : hit.d
+      if (!best || d < best.d) best = { r: { id, point: hit.point }, d }
     }
     if (best) return best.r
     // 曲面（視線と三角形の交点のうち、表示範囲の中で一番手前）
@@ -1018,6 +1012,48 @@ export class Viewer {
       if (id !== undefined) return { id, point: [hit.point.x, hit.point.y, hit.point.z] }
     }
     return null
+  }
+
+  /** 式 `id` の曲線の、画面の点 (sx, sy)（描く所の左上から）に一番近い線分の上の点と距離（CSS ピクセル）。曲線でなければ null */
+  private curveHit(id: number, sx: number, sy: number, inside: (p: THREE.Vector3) => boolean): { d: number; point: [number, number, number] } | null {
+    const pts = this.curvePts.get(id)
+    const obj = this.plots.get(id)
+    if (!pts || !obj || obj.kind !== 'curve') return null
+    obj.line.updateMatrixWorld()
+    const m = obj.line.matrixWorld
+    let best: { d: number; point: [number, number, number] } | null = null
+    let prev: { p: THREE.Vector3; q: { x: number; y: number } | null } | null = null
+    for (let k = 0; k + 2 < pts.length; k += 3) {
+      if (!(Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2]))) {
+        prev = null
+        continue
+      }
+      const p = new THREE.Vector3(pts[k], pts[k + 1], pts[k + 2]).applyMatrix4(m)
+      const q = this.toScreen(p)
+      if (prev && prev.q && q && inside(p)) {
+        const [ax, ay, bx, by] = [prev.q.x, prev.q.y, q.x, q.y]
+        const L = (bx - ax) ** 2 + (by - ay) ** 2
+        const t = L > 0 ? Math.min(1, Math.max(0, ((sx - ax) * (bx - ax) + (sy - ay) * (by - ay)) / L)) : 0
+        const d = Math.hypot(ax + t * (bx - ax) - sx, ay + t * (by - ay) - sy)
+        if (!best || d < best.d) {
+          const w = prev.p.clone().lerp(p, t)
+          best = { d, point: [w.x, w.y, w.z] }
+        }
+      }
+      prev = { p, q }
+    }
+    return best
+  }
+
+  /**
+   * 式 `id` の曲線から、画面の (clientX, clientY) までの距離（CSS ピクセル。見えていない・曲線でなければ Infinity）。
+   * 選んだ行の曲線を押したとき、重なっている相手の行の曲線が近いかを見る（文書 15 の PI4・D14）
+   */
+  curveDistancePx(id: number, clientX: number, clientY: number): number {
+    if (!mainPlotVisible(this.plots.get(id), this.styles.get(id))) return Infinity
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    const inside = (pt: THREE.Vector3) => this.clipPlanes.every((pl) => pl.distanceToPoint(pt) >= -1e-6)
+    return this.curveHit(id, clientX - rect.left, clientY - rect.top, inside)?.d ?? Infinity
   }
 
   /** 表示範囲の大きさから決める、印の球の半径 */

@@ -24,7 +24,7 @@
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { buildPlotRequest, requestCap, requestCoordGrid, requestPoiOnly, restartWorkers, sendPlotRequest } from './lib/plotClient'
-  import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, loadPickSetting, pickNum, poiLabel } from './lib/poiText'
+  import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, loadPickSetting, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
   import type {
@@ -45,6 +45,7 @@
     ParamValue,
     PlotItem,
     PlotRequest,
+    PoiPartner,
     RotationGroup,
     SliderStyle,
     Space,
@@ -343,8 +344,10 @@
   let pickedId: number | null = null
   /** 押した順の番号（古い計算の結果を捨てる） */
   let pickSeq = 0
-  /** 選んだ行の注目する点を、画面の中で上限（100 個。D13）で切った（札に「多すぎるので途中まで」） */
+  /** 選んだ行の注目する点を、画面の中で上限（100 個。D13）で切った（札に「多すぎるので途中まで」。相手との交点を切ったときも） */
   let poiCut = false
+  /** 選んだ行と相手の行の重なり（最後に届いた注目する点の付けたし。文書 15 の PI4・D14） */
+  let poiPartnerInfo: PoiPartnerInfo[] = []
 
   function clearPick() {
     if (flat && pickedId !== null) viewer?.setPoi(pickedId, undefined)
@@ -353,6 +356,7 @@
     poiSeq++
     snapTo = null
     poiCut = false
+    poiPartnerInfo = []
     viewer?.showPick(null)
   }
 
@@ -375,11 +379,48 @@
   let poiRequestMoving = 0
   /** 最後の注目する点の頼みに計算担当がかかった時間（ms。確かめる用） */
   let poiLastMs = 0
-  /** 選んでいない行の曲線を押したとき: 点が届いたら、押した所の 12 px 以内の注目する点へ札を寄せる（D11） */
-  let snapTo: { id: number; x: number; y: number } | null = null
+  /**
+   * 選んでいない行の曲線を押したとき: 点が届いたら、押した所の 12 px 以内の注目する点へ札を寄せる（D11）。
+   * 近くに点が無ければ、押した曲線の点の札を出し直す（届いた重なりで「式 3 と重なっている」を付ける。PI4）
+   */
+  let snapTo: { id: number; x: number; y: number; r: PickResult } | null = null
   /** 2D で縦の座標を使う行（札を (x, y, 0) に。D5）・2D で値の色に塗り分けた z = f(x, y) の行（札に z の値。D23） */
   const usesVertical = new Set<number>()
   const heatRows = new Set<number>()
+
+  /**
+   * 交点の相手の行（文書 15 の PI4・D12）: 見えている曲線の行のうち、選んだ行と同じ平面（表示中の軸・回転・断面・切り口の位置）のもの。
+   * 式・座標系・媒介変数の範囲は、その行の最後の描く依頼のまま
+   */
+  function poiPartners(item: PlotItem, base: PlotRequest): PoiPartner[] {
+    const out: PoiPartner[] = []
+    for (const it of items) {
+      if (it.id === item.id || !it.visible || it.param || it.error || isAux(it) || heatRows.has(it.id) || !partnerKind(it.info)) continue
+      const b = poiBase.get(it.id)
+      if (!b || !b.flat || !samePlane(b, base)) continue
+      out.push({ id: it.id, source: b.source, coord: b.coord, ranges: b.ranges })
+    }
+    return out
+  }
+  /** 相手の行の形の目印（式・座標系・範囲。座標系の作る範囲は画面で変わるので入れない）。変わったら頼み直す（PI4 の 6） */
+  const partnerKey = (list: PoiPartner[]) => JSON.stringify(list.map((p) => [p.id, p.source, p.coord?.map ?? '', p.coord?.names ?? '', p.ranges]))
+  /** 最後に頼んだ相手の行の目印 */
+  let poiPartnerKey = ''
+  let partnersTimer: ReturnType<typeof setTimeout> | null = null
+  /**
+   * 相手の行が変わったかもしれない（ほかの行の細かい描き直しが届いた・表示を切り替えた・消した）: 選んだ行の相手が変わっていれば、
+   * 少し待って（続けて届く描き直しを 1 回にまとめて）選んだ行の注目する点を頼み直す（PI4 の 6）
+   */
+  function partnersChanged() {
+    if (!flat || pickedId === null || partnersTimer !== null) return
+    partnersTimer = setTimeout(() => {
+      partnersTimer = null
+      const it = items.find((x) => x.id === pickedId)
+      const base = it && poiBase.get(it.id)
+      if (!it || !base || viewMoving) return
+      if (partnerKey(poiPartners(it, base)) !== poiPartnerKey) requestPoi(it)
+    }, 40)
+  }
 
   /** 選んだ行の注目する点を頼む（2D・設定が入・動かしていない・描く依頼があるときだけ） */
   function requestPoi(item: PlotItem) {
@@ -404,7 +445,9 @@
     const box = viewerDomain()
     const view: [number, number, number, number] = v ? [v.x0, v.x1, v.y0, v.y1] : [box.xmin, box.xmax, box.ymin, box.ymax]
     const R = VIEW2D && flatCompute.computed ? planeDomain(flatCompute.computed, domain) : domain
-    requestPoiOnly(base, R, view).then((res) => {
+    const partners = poiPartners(item, base)
+    poiPartnerKey = partnerKey(partners)
+    requestPoiOnly(base, R, view, partners).then((res) => {
       poiBusy = false
       if (res.ok) poiLastMs = res.ms
       const again = poiAgain
@@ -420,7 +463,9 @@
   /** 届いた注目する点を出す。曲線を押して選んだ行なら、押した所の近くの点へ札を寄せる */
   function applyPoi(item: PlotItem, poi: Float64Array, info: Float64Array) {
     if (!viewer) return
-    poiCut = info[0] === 1
+    const inf = readPoiInfo(info)
+    poiCut = inf.cut
+    poiPartnerInfo = inf.partners
     viewer.selectRow(item.id)
     viewer.setPoi(item.id, poi)
     const s = snapTo
@@ -428,6 +473,7 @@
       snapTo = null
       const r = viewer.poiAt(s.x, s.y, 12)
       if (r) handlePick(r)
+      else if (inf.partners.some((p) => p.overlap > 0)) handlePick(s.r)
     }
   }
 
@@ -440,6 +486,7 @@
     poiSeq++
     snapTo = null
     poiCut = false
+    poiPartnerInfo = []
     requestPoi(item)
     return true
   }
@@ -454,7 +501,7 @@
    * 札の文（poiText.ts）。2D の座標の桁の幅は画面 V の幅。縦の座標を使う行は (x, y, 0)（D5）、
    * z = f(x, y) の 2D の塗り分けは、次の行に z の値（D23）
    */
-  function pointLabel(item: PlotItem, pt: [number, number, number], kinds: number[] | undefined, zValue?: number, filled = true): string {
+  function pointLabel(item: PlotItem, pt: [number, number, number], kinds: number[] | undefined, zValue?: number, filled = true, partners: number[] = [], extra: string[] = []): string {
     const names = screenNames
     const v = flat ? viewRect : null
     const d = viewerDomain()
@@ -467,16 +514,19 @@
     }
     const notes = zValue !== undefined && Number.isFinite(zValue) ? [`${prettyName(names[2])} = ${pickNum(zValue, spans[2])}`] : []
     // 2D で選んだ行の注目する点を上限で切ったとき（D13）
+    notes.push(...extra)
     if (flat && kinds !== undefined && poiCut && pickedId === item.id) notes.push(POI_CUT_NOTE)
     const r = item.autoCoord ? 'r' : undefined
-    return poiLabel(kinds ?? [], filled, `(${nums.join(', ')})`, notes, { h: prettyName(names[0]), v: prettyName(names[flat ? 1 : 2]), r })
+    // 交点の相手は、式の欄の左の番号で（PI4。消えた行は出さない）
+    const crossWith = partners.map((id) => items.findIndex((it) => it.id === id) + 1).filter((n) => n > 0)
+    return poiLabel(kinds ?? [], filled, `(${nums.join(', ')})`, notes, { h: prettyName(names[0]), v: prettyName(names[flat ? 1 : 2]), r }, crossWith)
   }
 
   /** マウスで注目する点に乗ったときの薄い札（D17） */
   function hoverLabel(r: PickResult): string | null {
     const item = items.find((it) => it.id === r.id)
     if (!item || !pickOn()) return null
-    return pointLabel(item, r.point, r.kinds ?? (r.poi === undefined ? [] : [r.poi]), flat && heatRows.has(item.id) ? r.point[2] : undefined, r.filled ?? true)
+    return pointLabel(item, r.point, r.kinds ?? (r.poi === undefined ? [] : [r.poi]), flat && heatRows.has(item.id) ? r.point[2] : undefined, r.filled ?? true, r.partners)
   }
 
   /**
@@ -496,8 +546,19 @@
       clearPick()
       return
     }
+    // 選んだ行の曲線を押した: 重なっている相手（PI4・D14）の曲線が 2 px 以内なら「式 3 と重なっている」
+    let overlapNotes: string[] = []
     if (flat) {
-      if (selectForPoi(item) && r.poi === undefined && r.screen) snapTo = { id: item.id, x: r.screen[0], y: r.screen[1] }
+      if (selectForPoi(item)) {
+        if (r.poi === undefined && r.screen) snapTo = { id: item.id, x: r.screen[0], y: r.screen[1], r }
+      } else if (r.poi === undefined && r.screen && viewer) {
+        const [sx, sy] = r.screen
+        overlapNotes = poiPartnerInfo
+          .filter((p) => p.overlap > 0 && viewer!.curveDistancePx(p.id, sx, sy) <= 2)
+          .map((p) => items.findIndex((it) => it.id === p.id) + 1)
+          .filter((n) => n > 0)
+          .map(overlapNote)
+      }
     } else pickedId = item.id
     const seq = ++pickSeq
     const names = screenNames
@@ -505,7 +566,7 @@
     const heat = flat && heatRows.has(item.id)
     let zValue = heat && r.poi !== undefined ? pt[2] : undefined
     const kinds = r.poi === undefined ? undefined : (r.kinds ?? [r.poi])
-    const show = () => viewer?.showPick(pt, pointLabel(item, pt, kinds, zValue, r.filled ?? true), item.color, item.id, r.poi === undefined ? null : (r.index ?? null))
+    const show = () => viewer?.showPick(pt, pointLabel(item, pt, kinds, zValue, r.filled ?? true, r.partners, overlapNotes), item.color, item.id, r.poi === undefined ? null : (r.index ?? null))
     show()
     if (r.poi !== undefined) return
     // 陽関数の行なら、縦の座標を式から計算し直す（2D の z = f(x, y) の塗り分けは、押した所の z の値を札の次の行に）
@@ -1279,6 +1340,9 @@
       poiState: { busy: poiBusy, again: poiAgain, waiting: poiWaiting, base: pickedId !== null && poiBase.has(pickedId) },
       infos: items.map((it) => it.info ?? ''),
       picked: pickedId,
+      // 選んだ行の交点の相手の付けたし（PI4）と、最後に頼んだ相手の目印
+      poiPartners: poiPartnerInfo,
+      poiPartnerKey,
       computed: flatCompute.computed,
       lastCoarse: flatCompute.lastCoarse,
       view: viewRect,
@@ -1869,8 +1933,10 @@
     else usesVertical.delete(item.id)
     if (flat && res.mesh.heat) heatRows.add(item.id)
     else heatRows.delete(item.id)
-    // 選んだ行の細かい描き直しが届いた: 注目する点を頼み直す（文書 15 の 2.4 の (c)。粗い版・動かしている間は頼まない）
+    // 選んだ行の細かい描き直しが届いた: 注目する点を頼み直す（文書 15 の 2.4 の (c)。粗い版・動かしている間は頼まない）。
+    // ほかの行なら、選んだ行の交点の相手が変わったかを見る（PI4 の 6）
     if (flat && pickedId === item.id && !coarse && preview === null) requestPoi(item)
+    else if (flat && pickedId !== null && !coarse && preview === null) partnersChanged()
     else viewer.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
     viewer.setPlotTransform(item.id, res.mesh.transform)
     viewer.setCap(item.id, res.cap, item)
@@ -2140,6 +2206,8 @@
     delete playing[-item.id]
     if (trailGroups.includes(-item.id)) trailGroups = trailGroups.filter((id) => id !== -item.id)
     items.splice(items.indexOf(item), 1)
+    poiBase.delete(item.id)
+    partnersChanged()
     if (item.param) paramsChanged([item.param.name])
     if (item.def) defsChanged([item.def])
     lastDefSource.delete(item.id)
@@ -3352,6 +3420,7 @@
   function toggle(item: PlotItem) {
     item.visible = !item.visible
     viewer?.setStyle(item.id, item)
+    partnersChanged()
     // 非表示の間に変わっていたら、表示したときに計算し直す
     if (item.visible && item.stale) schedule(item, 0)
   }

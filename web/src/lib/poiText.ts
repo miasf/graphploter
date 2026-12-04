@@ -1,4 +1,4 @@
-// 注目する点の札の文と、「グラフを押したら値を出す」の設定（文書 15 の PI2）。
+// 注目する点の札の文と、「グラフを押したら値を出す」の設定（文書 15 の PI2）、交点の相手の行の選び方と付けたしの読み方（PI4）。
 // three.js も Svelte も読まない純粋な関数だけ（poiText.test.ts で試す）
 
 /**
@@ -35,6 +35,9 @@ export const POI_STRIDE = 6
 /** 選んだ行の注目する点を上限（画面の中で 100 個。D13）で切ったときの、札の注意 */
 export const POI_CUT_NOTE = '多すぎるので途中まで（画面の中心に近い 100 個）'
 
+/** 交点の種類の番号 */
+export const POI_CROSS = 13
+
 /** 場所の種類（札で先に並べる。角・端点・交点・自分と交わる点・孤立した点の順。2.6） */
 const PLACE_KINDS = [15, 14, 13, 16, 17]
 
@@ -60,16 +63,66 @@ export function orderKinds(kinds: readonly number[]): number[] {
 }
 
 /**
- * 札の文（2.6・D15）。1 行目に種類（「・」でつなぐ。○ の点は後に「（含まない）」）、2 行目に座標、3 行目から注意（相手の行・z の値など）。
- * 種類が無い（曲線・曲面の上の点）なら、座標から始める
+ * 札の文（2.6・D15）。1 行目に種類（「・」でつなぐ。○ の点は後に「（含まない）」）、2 行目に座標、3 行目から注意（z の値・重なり・上限など）。
+ * 種類が無い（曲線・曲面の上の点）なら、座標から始める。`crossWith` は交点の相手の式の番号（式の欄の左の数）で、
+ * 交点の名前を「交点（式 3）」「交点（式 2・式 3）」にする（PI4）
  */
-export function poiLabel(kinds: readonly number[], filled: boolean, coords: string, notes: readonly string[], names: PoiNames): string {
+export function poiLabel(kinds: readonly number[], filled: boolean, coords: string, notes: readonly string[], names: PoiNames, crossWith: readonly number[] = []): string {
   const head = orderKinds(kinds)
-    .map((k) => poiKindName(k, names))
+    .map((k) => (k === POI_CROSS && crossWith.length > 0 ? `交点（${crossWith.map((n) => `式 ${n}`).join('・')}）` : poiKindName(k, names)))
     .filter((s) => s !== '')
     .join('・')
   const lines = head === '' ? [] : [head + (filled ? '' : '（含まない）')]
   return [...lines, coords, ...notes].join('\n')
+}
+
+/** 重なりの上を押した札の注意（PI4・D14） */
+export function overlapNote(n: number): string {
+  return `式 ${n} と重なっている`
+}
+
+/** 相手ごとの付けたし（計算エンジンの last_poi_info の相手の欄） */
+export interface PoiPartnerInfo {
+  id: number
+  /** 画面の中の交点を上限で切った */
+  cut: boolean
+  /** 0: 重ならない、1: 一部が重なる、2: 全体が重なる（D14） */
+  overlap: 0 | 1 | 2
+}
+
+/** last_poi_info の形 [自分の点を上限で切った(0/1), 相手の数 m, (相手の id, 切った(0/1), 重なり) × m] を読む（2.7） */
+export function readPoiInfo(info: ArrayLike<number>): { cut: boolean; partners: PoiPartnerInfo[] } {
+  const m = Math.max(0, Math.floor(info[1] ?? 0))
+  const partners: PoiPartnerInfo[] = []
+  for (let j = 0; j < m && 2 + 3 * j + 2 < info.length; j++) {
+    const o = info[2 + 3 * j + 2]
+    partners.push({ id: info[2 + 3 * j], cut: info[2 + 3 * j + 1] === 1, overlap: o === 2 ? 2 : o === 1 ? 1 : 0 })
+  }
+  return { cut: info[0] === 1 || partners.some((p) => p.cut), partners }
+}
+
+/**
+ * 交点の相手にする行の種類か（D12。式の欄の下の説明の先頭の種類で見る）。点の行・連立の点・2D の塗り分け・ベクトル場・画像の層・
+ * 写像の行・パラメータなどは相手にしない（計算エンジンも曲線の行だけを相手にするが、重い行を読ませないために画面でも先に外す）。
+ * 不等式の領域・範囲つきの行の境界は PI5
+ */
+export function partnerKind(info: string | undefined): boolean {
+  const kind = (info ?? '').split(' · ')[0].trim()
+  if (kind === '') return false
+  if (/^(パラメータ|ベクトル|常微分|数列|極限|等角写像|連立方程式|範囲で重ねた|3 変数|不等式の領域|複素数)/.test(kind)) return false
+  if (/(の値で塗り分け|の値の|塗らない|体積のある|面積のある|恒等式|不等式で切り取り)/.test(kind)) return false
+  return /^(陰関数|媒介変数表示の曲線|\S+ = f\()/.test(kind)
+}
+
+/** 同じ平面か（D12: 表示中の軸・回転・断面の位置・切り口の位置が同じ）。描く依頼の space などの一部 */
+export interface PlaneKey {
+  space: { dims: number; axes: readonly number[]; rotation: readonly number[]; center: readonly number[]; slice: readonly number[] }
+  flatSlice: boolean
+  flatPos?: number
+}
+export function samePlane(a: PlaneKey, b: PlaneKey): boolean {
+  const key = (p: PlaneKey) => JSON.stringify([p.space.dims, p.space.axes, p.space.rotation, p.space.center, p.space.slice, p.flatSlice, p.flatPos ?? 0])
+  return key(a) === key(b)
 }
 
 /** 札に出す数（有効 6 桁。幅 span の 1e-9 より小さい数は 0。負の符号は −）。2D の幅は画面 V の幅（2.6） */

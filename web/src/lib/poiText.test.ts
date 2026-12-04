@@ -1,5 +1,5 @@
 // 注目する点の札の文と、「グラフを押したら値を出す」の設定の読み替え（文書 15 の PI2）のテスト
-import { PICK_KEY_2D, PICK_KEY_3D, PICK_KEY_OLD, POI_CUT_NOTE, POI_KIND_NAMES, loadPickSetting, orderKinds, pickNum, poiKindName, poiLabel, readPickSetting } from './poiText.ts'
+import { PICK_KEY_2D, PICK_KEY_3D, PICK_KEY_OLD, POI_CUT_NOTE, POI_KIND_NAMES, loadPickSetting, orderKinds, overlapNote, partnerKind, pickNum, poiKindName, poiLabel, readPickSetting, readPoiInfo, samePlane } from './poiText.ts'
 
 function check(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -77,3 +77,48 @@ check(readPickSetting(() => null), { pick2d: true, pick3d: false, migrate: false
 check(readPickSetting((k) => (k === PICK_KEY_OLD ? '0' : null)), { pick2d: true, pick3d: false, migrate: true })
 
 console.log('poiText.test.ts: ok')
+
+// ---- PI4: 交点の相手・付けたし ----
+
+// 交点の札: 「交点（式 3）」、同じ点で相手が 2 つなら「交点（式 2・式 3）」。ほかの種類と並ぶ（円と y = 0 の (2, 0)）
+check(poiLabel([13], true, '(1, 1)', [], xy, [3]), '交点（式 3）\n(1, 1)')
+check(poiLabel([13], true, '(1, 1)', [], xy, [2, 3]), '交点（式 2・式 3）\n(1, 1)')
+check(poiLabel([6, 7, 13], true, '(2, 0)', [], xy, [2]), '交点（式 2）・x 切片・x の極大\n(2, 0)')
+// 相手が分からない（番号が無い）ときは名前だけ
+check(poiLabel([13], true, '(1, 1)', [], xy), '交点\n(1, 1)')
+// 重なりの上を押した札
+check(poiLabel([], true, '(1, 1)', [overlapNote(2)], xy), '(1, 1)\n式 2 と重なっている')
+
+// last_poi_info の読み方: 自分の点を切った印・相手ごとの (id, 切った, 重なり)。相手の交点を切っても「切った」
+check(readPoiInfo([0, 0]), { cut: false, partners: [] })
+check(readPoiInfo(new Float64Array([1, 0])), { cut: true, partners: [] })
+check(readPoiInfo([0, 2, 7, 0, 1, 9, 1, 2]), { cut: true, partners: [{ id: 7, cut: false, overlap: 1 }, { id: 9, cut: true, overlap: 2 }] })
+check(readPoiInfo([]), { cut: false, partners: [] })
+
+// 相手にする行の種類（D12。説明の先頭の種類）
+for (const info of ['y = f(x) · 401 点 · 2 ms', 'y = f(x, z)', 'r = f(θ) · 3 ms', '陰関数の曲線 · 1,200 点', '陰関数', '媒介変数表示の曲線 · 401 点']) {
+  check([info, partnerKind(info)], [info, true])
+}
+for (const info of [
+  '数列の点 · 10 点',
+  'ベクトル場',
+  'パラメータ',
+  '連立方程式の点（2 個）',
+  'z の値で塗り分け',
+  '不等式の領域（2D）',
+  '陰関数の曲線（不等式で切り取り）',
+  '常微分方程式の解曲線',
+  '等角写像 w = z^2（格子 17 + 17 本）',
+  '',
+  undefined,
+]) {
+  check([info, partnerKind(info)], [info, false])
+}
+
+// 同じ平面か（D12。回転・表示中の軸・断面・切り口の位置）
+const plane = { space: { dims: 3, axes: [0, 1, 2], rotation: [0, 0, 0], center: [0, 0, 0], slice: [0, 0, 0] }, flatSlice: false }
+check(samePlane(plane, { ...plane }), true)
+check(samePlane(plane, { ...plane, flatPos: 0 }), true)
+check(samePlane(plane, { ...plane, space: { ...plane.space, rotation: [0.5, 0, 0] } }), false)
+check(samePlane(plane, { ...plane, space: { ...plane.space, axes: [0, 2, 1] } }), false)
+check(samePlane(plane, { ...plane, flatSlice: true, flatPos: 1 }), false)

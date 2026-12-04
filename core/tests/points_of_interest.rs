@@ -150,29 +150,56 @@ struct Found {
 
 /// 画面と同じ入口（`sets_and_slices.rs` の `draw` と同じ引数、flags = 16）で、選んだ行の注目する点を求める。
 /// R = V を中心から 1.5 倍。画面 V は `poi_spec` で渡す（画面の 2D の頼みと同じ。計算エンジンは V の中の点だけを返す）。
-/// 相手の行（`poi_spec` の `partners`）・断面は PI4・PI6 で足すので、それまでは panic
+/// 相手の行は `poi_spec` の `partners`（id は `partners` の番号）。断面は PI6 で足すので、それまでは panic
 fn poi(r: &Row) -> Vec<Found> {
     poi_in(r, true)
 }
 
-/// `only_view` が偽なら、V を渡さずに計算する範囲 R の全部の点（`none_of` は R の中のどこにも出ないことを見る）
+/// 極座標の行か（`r=…`。画面の 2D の自動の極座標と同じく、座標系の行として頼む）
+fn is_polar(src: &str) -> bool {
+    src.trim_start().starts_with("r=")
+}
+
+/// 画面の 2D の自動の極座標の作る範囲（web/src/lib/coords.ts の autoCoord・autoRadius）: r は R の角までの距離の ±、θ は `t`（既定の 0〜5 なら 0〜2π）
+fn polar_domain(dom: &[f64; 6], t: [f64; 2]) -> [f64; 6] {
+    let reach = dom[0].abs().max(dom[1].abs()).hypot(dom[2].abs().max(dom[3].abs())).ceil();
+    let t = if t == [0.0, 5.0] { [0.0, std::f64::consts::TAU] } else { t };
+    [-reach, reach, t[0], t[1], -3.0, 3.0]
+}
+
+/// `poi_spec` の `partners` の文字列（画面の plot.worker.ts と同じ形。id は `partners` の番号、媒介変数 t の範囲は選んだ行と同じ）
+fn partners_text(r: &Row, dom: &[f64; 6]) -> String {
+    let nums = |v: &[f64]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(",");
+    r.partners
+        .iter()
+        .enumerate()
+        .map(|(j, src)| {
+            let (map, names, d) = if is_polar(src) { ("(x cos(y), x sin(y), z)", "r,theta,z", polar_domain(dom, r.t)) } else { ("", "", *dom) };
+            [j.to_string(), map.into(), names.into(), src.to_string(), nums(&d), "t".into(), nums(&r.t)].join("\u{1f}")
+        })
+        .collect::<Vec<_>>()
+        .join("\u{1e}")
+}
+
+/// `only_view` が偽なら、V を渡さずに計算する範囲 R の全部の点（`none_of` は R の中のどこにも出ないことを見る。
+/// 相手の行は only の頼みでだけ読むので、相手のある行は V に R そのものを渡す）
 fn poi_in(r: &Row, only_view: bool) -> Vec<Found> {
-    assert!(r.partners.is_empty(), "{}: 相手の行を渡す poi_spec がまだ無い（PI4）", r.src);
     assert!(r.slice.is_none(), "{}: 断面の頼みがまだ無い（PI6）", r.src);
     let [x0, x1, y0, y1] = r.view;
     let (cx, cy, hx, hy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (x1 - x0) * 0.75, (y1 - y0) * 0.75);
     let mut dom = [cx - hx, cx + hx, cy - hy, cy + hy, -3.0, 3.0];
     definitions("");
+    let partners = partners_text(r, &dom);
     if r.polar {
         // 画面の 2D の自動の極座標と同じ（web/src/lib/coords.ts の autoCoord・autoRadius）
         coord_system("(x cos(y), x sin(y), z)", "r,theta,z");
-        let reach = (cx.abs() + hx).hypot(cy.abs() + hy).ceil();
-        let t = if r.t == [0.0, 5.0] { [0.0, std::f64::consts::TAU] } else { r.t };
-        dom = [-reach, reach, t[0], t[1], -3.0, 3.0];
+        dom = polar_domain(&dom, r.t);
     }
     // 画面の 2D の頼み（requestPoiOnly）と同じく、注目する点だけを求めて図形は作らない（時間の行も注目する点だけの時間）
     if only_view {
-        poi_spec("", &r.view, true);
+        poi_spec(&partners, &r.view, true);
+    } else if !r.partners.is_empty() {
+        poi_spec(&partners, &[cx - hx, cx + hx, cy - hy, cy + hy], true);
     }
     plot(r.src, &dom, 150, 80, "t", &r.t, "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 16)
         .unwrap_or_else(|_| panic!("{} が描けない", r.src));
@@ -235,8 +262,11 @@ fn check(r: &Row) {
     if let Some(c) = r.cut {
         assert_eq!(info.first().copied(), Some(if c { 1.0 } else { 0.0 }), "{}: last_poi_info の切った印: {info:?}", r.src);
     }
-    if r.overlap.is_some() {
-        panic!("{}: 重なり（last_poi_info の相手の欄）はまだ無い（PI4）", r.src);
+    if let Some((j, o)) = r.overlap {
+        // [切った, 相手の数 m, (相手の id, 切った, 重なり) × m]
+        let row = info.get(2..).unwrap_or(&[]).chunks_exact(3).find(|c| c[0] == j as f64);
+        let row = row.unwrap_or_else(|| panic!("{}: last_poi_info に相手 {j} が無い: {info:?}", r.src));
+        assert_eq!(row[2], o as f64, "{}: 相手 {j} との重なり（0 なし・1 一部・2 全体）: {info:?}", r.src);
     }
 }
 
@@ -364,36 +394,65 @@ rows! {
 const V_PARABOLA: [f64; 4] = [-3.0, 3.0, -1.0, 7.0];
 
 rows! {
-    #[ignore = "PI4"] parabola_and_line => row("y=x^2", V_PARABOLA, vec![
+    parabola_and_line => row("y=x^2", V_PARABOLA, vec![
         cross(1.0 - S2, 3.0 - 2.0 * S2, 0, &[CROSS]), cross(1.0 + S2, 3.0 + 2.0 * S2, 0, &[CROSS]), p(0.0, 0.0, &[MIN, ZERO, YINT]),
     ]).with(&["y=2x+1"]).exactly();
-    #[ignore = "PI4"] circle_and_diagonal => row("x^2+y^2=4", V3, vec![
+    circle_and_diagonal => row("x^2+y^2=4", V3, vec![
         cross(S2, S2, 0, &[CROSS]), cross(-S2, -S2, 0, &[CROSS]),
         p(2.0, 0.0, &[XINT, XMAX]), p(-2.0, 0.0, &[XINT, XMIN]), p(0.0, 2.0, &[YINT, YMAX]), p(0.0, -2.0, &[YINT, YMIN]),
     ]).with(&["y=x"]).exactly();
-    #[ignore = "PI4"] circle_and_x_axis => row("x^2+y^2=4", V3, vec![
+    circle_and_x_axis => row("x^2+y^2=4", V3, vec![
         cross(2.0, 0.0, 0, &[CROSS, XINT, XMAX]), cross(-2.0, 0.0, 0, &[CROSS, XINT, XMIN]),
         p(0.0, 2.0, &[YINT, YMAX]), p(0.0, -2.0, &[YINT, YMIN]),
     ]).with(&["y=0"]).exactly();
-    #[ignore = "PI4"] circle_and_parabola => row("x^2+y^2=4", V3, vec![
+    circle_and_parabola => row("x^2+y^2=4", V3, vec![
         cross(1.51748991, 1.30277564, 0, &[CROSS]), cross(-1.51748991, 1.30277564, 0, &[CROSS]),
         p(2.0, 0.0, &[XINT, XMAX]), p(-2.0, 0.0, &[XINT, XMIN]), p(0.0, 2.0, &[YINT, YMAX]), p(0.0, -2.0, &[YINT, YMIN]),
     ]).with(&["y=x^2-1"]).exactly().tol(1e-8);
     // 接点（符号が変わらない 0）。許しは V の幅の 1e-6
-    #[ignore = "PI4"] tangent_point => row("y=cos(x)", [-3.0, 3.0, -2.0, 2.0], vec![
+    tangent_point => row("y=cos(x)", [-3.0, 3.0, -2.0, 2.0], vec![
         cross(0.0, 1.0, 0, &[CROSS, MAX, YINT]), p(PI / 2.0, 0.0, &[ZERO]), p(-PI / 2.0, 0.0, &[ZERO]),
     ]).with(&["y=1"]).exactly().tol(1e-6);
     // 6 重根の接点。2 つとも多項式なので厳密な点で置き換わり、1 点になる
-    #[ignore = "PI4"] sixfold_tangent => row("y=(x-1)^6", [-1.0, 3.0, -1.0, 2.0], vec![cross(1.0, 0.0, 0, &[CROSS, MIN, ZERO])]).with(&["y=0"]).kind_count(CROSS, 1).tol(1e-6);
+    sixfold_tangent => row("y=(x-1)^6", [-1.0, 3.0, -1.0, 2.0], vec![cross(1.0, 0.0, 0, &[CROSS, MIN, ZERO])]).with(&["y=0"]).kind_count(CROSS, 1).tol(1e-6);
     // 重なり: 重なりの中の符号の変わり目は捨て、重なりの端も点にしない。重なりは last_poi_info（0 なし・1 一部・2 全体）
-    #[ignore = "PI4"] abs_and_line_overlap_partly => row("y=abs(x)", V3, vec![]).with(&["y=x"]).none_of(&[CROSS]).overlap(0, 1);
-    #[ignore = "PI4"] line_and_same_line_overlap_fully => row("y=x", V3, vec![]).with(&["2y=2x"]).none_of(&[CROSS]).overlap(0, 2);
-    #[ignore = "PI4"] circle_and_polar_circle_overlap_fully => row("x^2+y^2=4", V3, vec![]).with(&["r=2"]).none_of(&[CROSS]).overlap(0, 2);
-    #[ignore = "PI4"] parametric_parabola_and_line => row("(t, t^2)", [-5.0, 5.0, -5.0, 5.0], vec![
+    abs_and_line_overlap_partly => row("y=abs(x)", V3, vec![]).with(&["y=x"]).none_of(&[CROSS]).overlap(0, 1);
+    line_and_same_line_overlap_fully => row("y=x", V3, vec![]).with(&["2y=2x"]).none_of(&[CROSS]).overlap(0, 2);
+    circle_and_polar_circle_overlap_fully => row("x^2+y^2=4", V3, vec![]).with(&["r=2"]).none_of(&[CROSS]).overlap(0, 2);
+    parametric_parabola_and_line => row("(t, t^2)", [-5.0, 5.0, -5.0, 5.0], vec![
         cross(1.0 - S2, 3.0 - 2.0 * S2, 0, &[CROSS]), p(-2.0, 4.0, &[END]), p(2.0, 4.0, &[END]), p(0.0, 0.0, &[YMIN, XINT, YINT]),
     ]).with(&["(t, 2t+1)"]).exactly().t(-2.0, 2.0);
     // 相手ごとに 100 個で切る（191 個ある）。自分の点（極値）も 100 個で切られるので、交点だけ数える
-    #[ignore = "PI4"] too_many_crossings_are_cut => row("y=sin(10x)", [-30.0, 30.0, -2.0, 2.0], vec![]).with(&["y=0"]).kind_count(CROSS, 100).cut(true);
+    too_many_crossings_are_cut => row("y=sin(10x)", [-30.0, 30.0, -2.0, 2.0], vec![]).with(&["y=0"]).kind_count(CROSS, 100).cut(true);
+    // 陰関数どうし（多項式でないので厳密な点を使わない道。折れ線の上の符号の変わり目 → (F_A, F_B) のニュートン法）
+    implicit_pair_numeric => row("x^2+y^2=4", V3, vec![cross(S2, S2, 0, &[CROSS]), cross(-S2, -S2, 0, &[CROSS])]).with(&["exp(x-y)=1"]).kind_count(CROSS, 2);
+    // 陰関数どうしの全体の重なり（多項式でも、重なれば厳密な点を使わない）
+    circle_and_scaled_circle_overlap_fully => row("x^2+y^2=4", V3, vec![]).with(&["2x^2+2y^2=8"]).none_of(&[CROSS]).overlap(0, 2);
+    // 媒介変数どうしの全体の重なり（相手の曲線までの距離）
+    parametric_circles_overlap_fully => row("(2cos(t), 2sin(t))", V3, vec![]).with(&["(2cos(-t), 2sin(-t))"]).none_of(&[CROSS]).overlap(0, 2).t(0.0, 2.0 * PI);
+    // 極（y = 1/x と y = 0 の符号の変わり目）・跳び（floor）は交点にしない
+    pole_is_not_a_crossing => row("y=1/x", V3, vec![]).with(&["y=0"]).none_of(&[CROSS]);
+    jump_is_not_a_crossing => row("y=floor(x)", V3, vec![]).with(&["y=0.5"]).none_of(&[CROSS]);
+    // 2 つの相手が同じ点を通る: 1 つの点に相手が 2 つ（札は「交点（式 2・式 3）」）
+    two_partners_same_point => row("y=x^2", V_PARABOLA, vec![cross(1.0, 1.0, 0, &[CROSS])]).with(&["y=1", "x=1"]).kind_count(CROSS, 2);
+}
+
+/// 点の行・2D の塗り分けは相手にならない（D12。last_poi_info の相手の数 m に入らない）
+#[test]
+fn non_curve_rows_are_not_partners() {
+    let r = row("y=x", V3, vec![]).with(&["(1, 1)", "z=x^2+y^2"]).none_of(&[CROSS]);
+    check(&r);
+    assert_eq!(last_poi_info().get(1).copied(), Some(0.0), "相手の数: {:?}", last_poi_info());
+}
+
+/// 同じ点に相手が 2 つあれば、last_poi に交点が相手ごとに 1 つずつ並ぶ（画面の札が「交点（式 2・式 3）」にする）
+#[test]
+fn crossing_lists_every_partner() {
+    let r = row("y=x^2", V_PARABOLA, vec![]).with(&["y=1", "x=1"]);
+    poi(&r);
+    let raw = last_poi();
+    let ids: Vec<f64> = raw.chunks_exact(STRIDE).filter(|c| c[3] as u8 == CROSS && (c[0] - 1.0).abs() < 1e-9 && (c[1] - 1.0).abs() < 1e-9).map(|c| c[5]).collect();
+    assert_eq!(ids, vec![0.0, 1.0], "{raw:?}");
 }
 
 // ---------------------------------------------------------------- 4. PI5: 範囲と ● ・○
@@ -461,13 +520,11 @@ fn time_sqrt_over_sqrt() {
 }
 
 #[test]
-#[ignore = "PI4 時間: 100 ms 以内"]
 fn time_many_crossings() {
     timed(&row("y=sin(10x)", [-30.0, 30.0, -2.0, 2.0], vec![]).with(&["y=0"]).kind_count(CROSS, 100), 100.0);
 }
 
 #[test]
-#[ignore = "PI4 時間: 多項式の相手 10 行で 100 ms 以内"]
 fn time_ten_polynomial_partners() {
     timed(&row("x^2+y^2=4", V3, vec![]).with(&TEN_LINES).kind_count(CROSS, 20), 100.0);
 }

@@ -841,9 +841,9 @@ export interface PlotRequest {
   home?: Domain
   /**
    * 注目する点だけの頼み（文書 15 の PI2・D11。2D で選んだ行だけ）。計算担当は図形を作らず、注目する点だけを PoiResponse で返す。
-   * view は画面 V [横の最小, 最大, 奥の最小, 最大]（PI3 の上限で使う）
+   * view は画面 V [横の最小, 最大, 奥の最小, 最大]（PI3 の上限で使う）。partners は交点の相手の行（PI4。同じ平面の、見えている曲線の行。D12）
    */
-  poiOnly?: { view: [number, number, number, number] }
+  poiOnly?: { view: [number, number, number, number]; partners?: PoiPartner[] }
   /** 常微分方程式の初期値（計算エンジン用の式。成分ごと。空なら既定） */
   odeInit?: string[]
   /** 常微分方程式の初期時刻（計算エンジン用の式。空なら 0）と、前の保存データか（#131） */
@@ -1010,6 +1010,17 @@ export type CoordGridResponse =
  * 注目する点だけの頼み（PlotRequest の poiOnly）の返事。poi は [x, y, z, 種類, 塗り, 相手の行の id, …]（1 点 6 個。無ければ空）、
  * info は [自分の点を上限で切った(0/1), 相手の数, …]（計算エンジンの last_poi_info。文書 15 の 2.7）
  */
+/**
+ * 交点の相手の行（文書 15 の PI4）: その行の最後の描く依頼の式・座標系・媒介変数の範囲。
+ * 計算担当が範囲を数にして、計算エンジンの poi_spec の partners の 1 行にする（plot.worker.ts の partnerLine）
+ */
+export interface PoiPartner {
+  id: number
+  source: string
+  coord: PlotRequest['coord']
+  ranges: ParamRanges
+}
+
 export type PoiResponse = { requestId: number; ok: true; poi: Float64Array; info: Float64Array; ms: number } | { requestId: number; ok: false; error: string }
 
 export type PlotResponse =

@@ -978,8 +978,7 @@ thread_local! {
 }
 
 /// 注目する点の頼み方（文書 15 の PI2）。`view` は画面 V [横の最小, 最大, 奥の最小, 最大]（PI3 の上限で使う）、
-/// `partners` は交点の相手の行（PI4）。`only` なら注目する点だけを求め、図形は作らない
-#[allow(dead_code)]
+/// `partners` は交点の相手の行（PI4。[`parse_partners`]）。`only` なら注目する点だけを求め、図形は作らない
 struct PoiSpec {
     partners: String,
     view: Vec<f64>,
@@ -988,57 +987,213 @@ struct PoiSpec {
 
 /// 次の [`plot`] 1 回だけの、注目する点の頼み方（文書 15 の PI2・2.7）。
 /// `only` が真なら、`flags` のビット 4 で注目する点を求めた直後に、空の結果（メッシュなし）を返す（2D で選んだ行だけを別に頼む道。D11）。
-/// `view` は画面 V [横の最小, 最大, 奥の最小, 最大]（PI3 の上限で使う。ここでは受け取るだけ）、`partners` は交点の相手の行（PI4 で使う）
+/// `view` は画面 V [横の最小, 最大, 奥の最小, 最大]（V の中の点だけを返し、上限で切る。PI3）、
+/// `partners` は交点の相手の行（PI4。1 行 1 つを `\u{1e}` で、欄を `\u{1f}` で区切る: id・座標系の式・座標の名前・式・作る範囲（6 つの数）・
+/// 媒介変数の名前・その範囲。[`parse_partners`]）。相手は 2D の `only` の頼みのときだけ読む（相手の行を読むと、この行の式の覚えが変わるため）
 #[wasm_bindgen]
 pub fn poi_spec(partners: &str, view: &[f64], only: bool) {
     POI_SPEC.with(|p| *p.borrow_mut() = Some(PoiSpec { partners: partners.to_string(), view: view.to_vec(), only }));
 }
 
-/// 2D の注目する点（文書 15 の PI3）: 選んだ行の曲線の種類ごとに求め、同じ場所をまとめ、画面 V（あれば）の中の 100 個まで。
-/// 戻り値は（[`last_poi`] の形, V の中を上限で切ったか）
+/// 交点の相手の行（文書 15 の PI4。[`poi_spec`] の `partners` の 1 行）
+struct PartnerSpec {
+    id: i32,
+    /// 座標系の式（無ければ空）と座標の名前（カンマ区切り）
+    coord_map: String,
+    coord_names: String,
+    src: String,
+    /// その行の作る範囲（座標系の行は座標の値の範囲。陽関数の横の範囲もこれ）
+    domain: Option<[f64; 6]>,
+    /// 媒介変数の範囲（その行の範囲の設定）
+    ranges: Vec<(String, f64, f64)>,
+}
+
+/// `partners`: 1 行 1 つの相手を `\u{1e}` で区切り、欄を `\u{1f}` で区切る:
+/// id・座標系の式・座標の名前・式・作る範囲（6 つの数をカンマで。無ければ空）・媒介変数の名前（カンマ）・その範囲（2 つずつの数をカンマで）
+fn parse_partners(text: &str) -> Vec<PartnerSpec> {
+    let nums = |s: &str| -> Vec<f64> { s.split(',').filter(|v| !v.trim().is_empty()).map(|v| v.trim().parse::<f64>().unwrap_or(f64::NAN)).collect() };
+    text.split('\u{1e}')
+        .filter_map(|row| {
+            let f: Vec<&str> = row.split('\u{1f}').collect();
+            if f.len() < 4 {
+                return None;
+            }
+            let id = f[0].trim().parse::<i32>().ok()?;
+            let domain = f.get(4).and_then(|d| <[f64; 6]>::try_from(nums(d)).ok()).filter(|d| d.iter().all(|v| v.is_finite()));
+            let names: Vec<String> = f.get(5).map_or(Vec::new(), |s| s.split(',').map(|v| v.trim().to_string()).filter(|v| !v.is_empty()).collect());
+            let vals = f.get(6).map_or(Vec::new(), |s| nums(s));
+            let ranges = names.into_iter().enumerate().filter_map(|(k, n)| Some((n, *vals.get(2 * k)?, *vals.get(2 * k + 1)?))).collect();
+            Some(PartnerSpec { id, coord_map: f[1].to_string(), coord_names: f[2].to_string(), src: f[3].to_string(), domain, ranges })
+        })
+        .collect()
+}
+
+/// 座標系の行の陽関数 shown[axis] = e(…) の媒介変数にする座標（D30）: e が使う表示中の座標が 1 つならそれ、
+/// 何も使わない（`r = 2`）なら平面のもう 1 つの座標
+fn coord_param_axis(axis: usize, e: &parser::Expr, shown: &[String; 3]) -> Option<usize> {
+    let used: Vec<usize> = (0..3).filter(|&k| k != axis && e.uses_var(&shown[k])).collect();
+    match used.as_slice() {
+        [k] if *k != 2 || axis == 2 => Some(*k),
+        [] if axis < 2 => Some(1 - axis),
+        _ => None,
+    }
+}
+
+/// 行の形から、交点を求めるための曲線（[`poi::Curve`]）。2D の曲線の行（陽関数・陰関数・媒介変数の 1 本の曲線・座標系の陽関数）だけ。
+/// 2D の塗り分け（z = f(x, y)）・点の行・連立・不等式の行などは None（D12。範囲つきの行・領域の境界は PI5）
+fn poi_curve(
+    plot: &equation::Plot, explicit: Option<(usize, parser::Expr, [String; 3])>, shape: Option<equation::ShapeExpr>, map: Option<[parser::Expr; 3]>,
+    d: &[f64; 6], range: &dyn Fn(&str) -> (f64, f64),
+) -> Option<poi::Curve> {
+    use equation::{Plot as P, ShapeExpr};
+    use parser::Expr;
+    let zero = |e: &Expr, name: &str| e.substitute(&|v: &str| (v == name).then_some(Expr::Num(0.0)));
+    if let Some(map) = map {
+        // 座標系の行: 座標の値の空間の陽関数を、座標系の式で写した媒介変数の曲線（poi::coord_points と同じ）
+        let (P::Explicit { rotated: false, .. }, Some((axis, e, shown))) = (plot, explicit) else { return None };
+        let k = coord_param_axis(axis, &e, &shown)?;
+        let rest = 3 - axis - k;
+        let e0 = zero(&e, &shown[rest]);
+        let comp = |m: &Expr| {
+            m.substitute(&|v: &str| {
+                if v == shown[axis] {
+                    Some(e0.clone())
+                } else if v == shown[rest] {
+                    Some(Expr::Num(0.0))
+                } else {
+                    None
+                }
+            })
+        };
+        let range = (d[2 * k].min(d[2 * k + 1]), d[2 * k].max(d[2 * k + 1]));
+        return Some(poi::Curve { implicit: None, param: Some(poi::ParamCurve { comps: [comp(&map[0]), comp(&map[1])], var: shown[k].clone(), range }) });
+    }
+    match plot {
+        P::Explicit { rotated: false, .. } => {
+            let (axis, e, shown) = explicit?;
+            if axis == 2 {
+                return None; // 2D の塗り分け
+            }
+            let e = zero(&e, &shown[2]);
+            let f = Expr::Bin(parser::BinOp::Sub, Box::new(Expr::Var(shown[axis].clone())), Box::new(e.clone()));
+            let other = 1 - axis;
+            let t = Expr::Var(shown[other].clone());
+            let comps = if axis == 1 { [t, e] } else { [e, t] };
+            Some(poi::Curve {
+                implicit: Some((f, [shown[0].clone(), shown[1].clone()])),
+                param: Some(poi::ParamCurve { comps, var: shown[other].clone(), range: (d[2 * other], d[2 * other + 1]) }),
+            })
+        }
+        P::Implicit { .. } => match shape? {
+            ShapeExpr::Implicit(f, shown) => Some(poi::Curve { implicit: Some((zero(&f, &shown[2]), [shown[0].clone(), shown[1].clone()])), param: None }),
+            _ => None,
+        },
+        P::Curve { .. } => match shape? {
+            ShapeExpr::Curve(items, var) if items.len() >= 2 && (items[0].uses_var(&var) || items[1].uses_var(&var)) => {
+                let range = range(&var);
+                Some(poi::Curve { implicit: None, param: Some(poi::ParamCurve { comps: [items[0].clone(), items[1].clone()], var, range }) })
+            }
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 交点の相手の行を、`plot` と同じ道（同じパラメータ・定義・空間）で読み、曲線にする。座標系・媒介変数の範囲はその行のもの
+fn partner_curve(spec: &PartnerSpec, consts: &eval::Params, space: &equation::Space, d: &[f64; 6]) -> Option<poi::Curve> {
+    let mut sp = space.clone();
+    let names: Vec<String> = spec.coord_names.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    let coord = !spec.coord_map.trim().is_empty();
+    sp.coord_names = if coord { <[String; 3]>::try_from(names).ok() } else { None };
+    let _ = equation::take_last_explicit();
+    let _ = equation::take_last_shape();
+    expand::clear_param_ranges();
+    let plot = equation::compile_with(&spec.src, consts, &sp).ok()?;
+    let explicit = equation::take_last_explicit();
+    let shape = equation::take_last_shape();
+    let map = if coord { Some(equation::coord_map_exprs(&spec.coord_map, consts, &sp)?) } else { None };
+    let d = spec.domain.unwrap_or(*d);
+    let range = |name: &str| {
+        expand::param_range(name)
+            .or_else(|| spec.ranges.iter().find(|(n, _, _)| n == name).map(|(_, a, b)| (*a, *b)))
+            .unwrap_or((0.0, std::f64::consts::TAU))
+    };
+    poi_curve(&plot, explicit, shape, map, &d, &range)
+}
+
+/// 2D の注目する点（文書 15 の PI3・PI4）: 選んだ行の曲線の種類ごとに求め、同じ場所をまとめ、画面 V（あれば）の中の 100 個まで。
+/// `partners`（[`parse_partners`] の形。空でなければ）の行との交点も、相手ごとに V の中の 100 個まで足す。
+/// 戻り値は（[`last_poi`] の形, [`last_poi_info`] の形）
 #[allow(clippy::too_many_arguments)]
 fn flat_points_of_interest(
     plot: &equation::Plot, coord_src: &str, d: &[f64; 6], view: Option<[f64; 4]>, consts: &eval::Params, space: &equation::Space, proxy: bool,
-    range: &dyn Fn(&str) -> (f64, f64),
-) -> (Vec<f64>, bool) {
+    range: &dyn Fn(&str) -> (f64, f64), partners: &str,
+) -> (Vec<f64>, Vec<f64>) {
     use equation::{Plot as P, ShapeExpr};
     let opts = critical::PoiOpts { limit: 2000, proxy };
     let r4 = [d[0], d[1], d[2], d[3]];
     let size = view.map_or((d[1] - d[0]).max(d[3] - d[2]), |v| (v[1] - v[0]).max(v[3] - v[2]));
-    let pts = if !coord_src.trim().is_empty() {
+    let explicit = equation::take_last_explicit();
+    let shape = equation::take_last_shape();
+    let coord = !coord_src.trim().is_empty();
+    let map = if coord { equation::coord_map_exprs(coord_src, consts, space) } else { None };
+    if coord && map.is_none() {
+        return (Vec::new(), vec![0.0, 0.0]);
+    }
+    let pts = if let Some(map) = &map {
         // 座標系の行（D30）: 座標の値の空間の陽関数 shown[axis] = e(shown[k]) を、座標系の式で写した曲線
-        match (plot, equation::take_last_explicit(), equation::coord_map_exprs(coord_src, consts, space)) {
-            (P::Explicit { rotated: false, .. }, Some((axis, e, shown)), Some(map)) => {
-                let used: Vec<usize> = (0..3).filter(|&k| k != axis && e.uses_var(&shown[k])).collect();
-                match used.as_slice() {
-                    [k] if *k != 2 || axis == 2 => poi::coord_points(axis, *k, &e, &shown, &map, d, consts, opts),
-                    _ => Vec::new(),
-                }
-            }
+        match (plot, &explicit) {
+            (P::Explicit { rotated: false, .. }, Some((axis, e, shown))) => match coord_param_axis(*axis, e, shown) {
+                Some(k) => poi::coord_points(*axis, k, e, shown, map, d, consts, opts),
+                None => Vec::new(),
+            },
             _ => Vec::new(),
         }
     } else {
         match plot {
-            P::Explicit { rotated: false, .. } => match equation::take_last_explicit() {
-                Some((axis, e, shown)) => poi::from_raw(&critical::points_of_interest_with(axis, &e, &shown, d, consts, true, opts)),
+            P::Explicit { rotated: false, .. } => match &explicit {
+                Some((axis, e, shown)) => poi::from_raw(&critical::points_of_interest_with(*axis, e, shown, d, consts, true, opts)),
                 None => Vec::new(),
             },
-            P::Implicit { .. } => match equation::take_last_shape() {
-                Some(ShapeExpr::Implicit(f, shown)) => poi::implicit_points(&f, &shown, r4, consts),
+            P::Implicit { .. } => match &shape {
+                Some(ShapeExpr::Implicit(f, shown)) => poi::implicit_points(f, shown, r4, consts),
                 _ => Vec::new(),
             },
-            P::Curve { .. } => match equation::take_last_shape() {
+            P::Curve { .. } => match &shape {
                 Some(ShapeExpr::Curve(items, var)) if items.len() >= 2 => {
                     // 縦の成分を使う曲線は、2D では縦の成分を捨てて描く（切り口でない投影）。注目する点も横・奥の成分で求める
-                    poi::param_points([&items[0], &items[1]], &var, range(&var), consts)
+                    poi::param_points([&items[0], &items[1]], var, range(var), consts)
                 }
                 _ => Vec::new(),
             },
             _ => Vec::new(),
         }
     };
-    let found = poi::finish(pts, view, 1e-7 * size);
-    (found.flatten(), found.cut)
+    let mut found = poi::finish(pts, view, 1e-7 * size);
+    let mut info = vec![if found.cut { 1.0 } else { 0.0 }, 0.0];
+    if partners.trim().is_empty() {
+        return (found.flatten(), info);
+    }
+    // 別の行との交点（PI4）。計算する範囲 R（座標系の行は d が座標の値の範囲なので、画面 V の 1.5 倍）
+    let rbox = match view {
+        Some([x0, x1, y0, y1]) if coord => {
+            let (cx, cy, hx, hy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, 0.75 * (x1 - x0), 0.75 * (y1 - y0));
+            [cx - hx, cx + hx, cy - hy, cy + hy]
+        }
+        _ if coord => return (found.flatten(), info),
+        _ => r4,
+    };
+    let Some(curve) = poi_curve(plot, explicit, shape, map, d, range) else { return (found.flatten(), info) };
+    let mut m = 0;
+    for spec in parse_partners(partners) {
+        let Some(other) = partner_curve(&spec, consts, space, d) else { continue };
+        let cross = poi::cross_points(&curve, &other, spec.id, rbox, view, consts);
+        info.extend_from_slice(&[spec.id as f64, if cross.cut { 1.0 } else { 0.0 }, cross.overlap as f64]);
+        m += 1;
+        found.add_crossings(cross.points, 1e-7 * size);
+    }
+    info[1] = m as f64;
+    (found.flatten(), info)
 }
 
 /// 最後の 2D の [`plot`] の行が、縦の座標を使ったか（`y = x^2 + z` など。札の座標を (x, y, 0) にする。文書 15 の D5）。
@@ -1059,7 +1214,8 @@ pub fn last_poi() -> Vec<f64> {
     LAST_POI.with(|p| p.borrow().clone())
 }
 
-/// 最後の [`plot`] の注目する点の付けたし: [自分の点を上限で切った(0/1), 相手の数 m, (相手の id, 切った(0/1), 重なり) × m]（文書 15 の 2.7。相手は PI4）
+/// 最後の [`plot`] の注目する点の付けたし: [自分の点を上限で切った(0/1), 相手の数 m, (相手の id, 切った(0/1), 重なり(0 なし・1 一部・2 全体)) × m]
+/// （文書 15 の 2.7・PI4。m は曲線として読めた相手の数）
 #[wasm_bindgen]
 pub fn last_poi_info() -> Vec<f64> {
     LAST_POI_INFO.with(|p| p.borrow().clone())
@@ -1136,6 +1292,7 @@ pub fn plot(
     let poi_spec = POI_SPEC.with(|p| p.borrow_mut().take());
     let poi_only = poi_spec.as_ref().is_some_and(|s| s.only);
     let poi_view: Option<[f64; 4]> = poi_spec.as_ref().and_then(|s| <[f64; 4]>::try_from(s.view.as_slice()).ok()).filter(|v| v.iter().all(|x| x.is_finite()));
+    let poi_partners = poi_spec.as_ref().filter(|s| s.only).map_or(String::new(), |s| s.partners.clone());
     LAST_USES_VERTICAL.with(|c| c.set(false));
     let hidden = HIDDEN_STYLE.with(|h| std::mem::take(&mut *h.borrow_mut()));
     // 設定の箱（文書 10 の VW3。その 1 回だけ効く）
@@ -1262,24 +1419,24 @@ pub fn plot(
     // 3D は陽関数だけ（前からの道）、2D は陰関数・媒介変数の曲線・座標系の行も（文書 15 の PI3）
     if flags & 16 != 0 {
         let d = [domain[0], domain[1], domain[2], domain[3], domain[4], domain[5]];
-        let (poi, cut) = if flat {
+        let (poi, info) = if flat {
             let proxy = PERF_PROXY.with(|p| p.get()) && !expand::numeric_used();
             let range = |name: &str| {
                 expand::param_range(name)
                     .or_else(|| space.param_ranges.iter().chain(range_of.iter()).find(|(n, _, _)| n == name).map(|(_, a, b)| (*a, *b)))
                     .unwrap_or((0.0, std::f64::consts::TAU))
             };
-            flat_points_of_interest(&plot, &coord_src, &d, poi_view, &consts, &space, proxy, &range)
+            flat_points_of_interest(&plot, &coord_src, &d, poi_view, &consts, &space, proxy, &range, &poi_partners)
         } else if coord_src.trim().is_empty() {
             match (&plot, equation::take_last_explicit()) {
-                (equation::Plot::Explicit { rotated: false, .. }, Some((axis, e, shown))) => (poi::widen(&critical::points_of_interest(axis, &e, &shown, &d, &consts, flat)), false),
-                _ => (Vec::new(), false),
+                (equation::Plot::Explicit { rotated: false, .. }, Some((axis, e, shown))) => (poi::widen(&critical::points_of_interest(axis, &e, &shown, &d, &consts, flat)), vec![0.0, 0.0]),
+                _ => (Vec::new(), vec![0.0, 0.0]),
             }
         } else {
-            (Vec::new(), false)
+            (Vec::new(), vec![0.0, 0.0])
         };
         LAST_POI.with(|p| *p.borrow_mut() = poi);
-        LAST_POI_INFO.with(|p| *p.borrow_mut() = vec![if cut { 1.0 } else { 0.0 }, 0.0]);
+        LAST_POI_INFO.with(|p| *p.borrow_mut() = info);
     }
     // 注目する点だけの頼み（PI2）: 図形は作らずに返す
     if poi_only {

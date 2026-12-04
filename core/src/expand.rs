@@ -991,6 +991,11 @@ pub fn set_param_range(name: &str, lo: f64, hi: f64) {
     PARAM_RANGES.with(|r| r.borrow_mut().push((name.to_string(), lo, hi)));
 }
 
+/// [`set_param_range`] で決めた範囲を忘れる（交点の相手の行を読む前。文書 15 の PI4）
+pub fn clear_param_ranges() {
+    PARAM_RANGES.with(|r| r.borrow_mut().clear());
+}
+
 /// [`set_param_range`] で決めた媒介変数の範囲
 pub fn param_range(name: &str) -> Option<(f64, f64)> {
     PARAM_RANGES.with(|r| r.borrow().iter().find(|(n, _, _)| n == name).map(|(_, a, b)| (*a, *b)))
