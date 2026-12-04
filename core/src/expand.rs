@@ -1498,6 +1498,8 @@ impl<'a> Expander<'a> {
                 }
             }
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") => Val::S(self.vector_operator(op, &args[0])?),
+            // 方向微分 `@ddir(u) f`（文書 2 の W0）
+            Expr::Op { op, args } if op == "ddir" && args.len() == 2 => Val::S(self.directional(&args[0], &args[1])?),
             // 点での値 `@at(式, x, a, y, b, …)`（LaTeX の \left.式\right|_{x=a, y=b}）: 式を展開してから、変数に値を一度に入れる
             // （∇ × F⃗ のように、展開してはじめて x, y, z が出てくる式にも効く）
             Expr::Op { op, args } if op == "at" => {
@@ -2939,6 +2941,54 @@ impl<'a> Expander<'a> {
             }
             _ => return Err(format!("{name} は 2 成分か 3 成分のベクトル場 (P, Q, R) に使ってください")),
         })
+    }
+
+    /// 方向微分 $D_{\mathbf u} f = \sum_i \frac{\partial f}{\partial x_i} \frac{u_i}{\lVert\mathbf u\rVert}$（文書 2 の W0。D5・D6）。
+    /// 座標は x, y, z の先頭 n 個（n は u の成分の数 = 2 か 3）。中身が関数の名前なら、座標に当てはめる。
+    /// u は単位ベクトルに直して計算する（単位ベクトルでなければ説明に書く）。点での値は外側の `@at` が入れる
+    fn directional(&mut self, u: &Expr, body: &Expr) -> Result<Expr, String> {
+        use crate::diff::{add, diff_n_marked, div, mul, pow};
+        const XYZ: [&str; 3] = ["x", "y", "z"];
+        let comps = match self.val(u)? {
+            Val::S(Expr::Tuple(c)) if (2..=3).contains(&c.len()) => c,
+            _ => return Err("方向微分 D_u の向きは、2 つか 3 つの成分のベクトルで書いてください（例: D_{(1, 2)} f・D_{\\mathbf{u}} f）".into()),
+        };
+        let n = comps.len();
+        let f = match self.val(body)? {
+            Val::S(Expr::Tuple(_)) => return Err("方向微分 D_u はスカラーの式（関数）に使ってください".into()),
+            Val::S(s) => s,
+            Val::Fn { arity, body: b } if arity == n => apply_body(&b, &XYZ[..n].iter().map(|c| Expr::Var((*c).into())).collect::<Vec<_>>()),
+            Val::Fn { arity, .. } => {
+                let name = match body {
+                    Expr::Var(v) => v.clone(),
+                    _ => "関数".into(),
+                };
+                return Err(format!("{name} は {arity} 変数ですが、向きは {n} 次元です"));
+            }
+        };
+        // 長さ。成分が全部実数の定数なら値を確かめる（0 なら誤り、1 なら割らない）
+        let norm = match self.real_values(&comps) {
+            Some(v) => {
+                let r = crate::accurate::norm(&v);
+                if r == 0.0 {
+                    return Err("方向微分の向きのベクトルが 0 です".into());
+                }
+                if !r.is_finite() {
+                    return Err("方向微分の向きのベクトルの長さが有限ではありません".into());
+                }
+                // (0.6, 0.8) の長さは 1 から 1 ulp ずれることがある。そのくらいなら単位ベクトルとして扱う
+                Expr::Num(if (r - 1.0).abs() <= 4.0 * f64::EPSILON { 1.0 } else { r })
+            }
+            None => pow(comps.iter().fold(Expr::Num(0.0), |s, c| add(s, mul(c.clone(), c.clone()))), Expr::Num(0.5)),
+        };
+        if norm != Expr::Num(1.0) {
+            add_note("向きは単位ベクトル û = u / ‖u‖ に直して計算");
+        }
+        let mut s = Expr::Num(0.0);
+        for (c, x) in comps.iter().zip(XYZ) {
+            s = add(s, mul(diff_n_marked(&f, x, 1)?, c.clone()));
+        }
+        Ok(div(s, norm))
     }
 
     /// 点を媒介変数の式で書いた集合の上の積分（線積分・面積分・体積分）。被積分関数の座標 `coords`（ふつうは x, y, z）に点の成分を入れ、

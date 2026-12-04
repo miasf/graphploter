@@ -661,6 +661,42 @@ class Converter {
     return /^'+$/.test(primes) ? primes : `^(${exp})`
   }
 
+  /**
+   * 方向微分 D_{向き}（D の直後の _ を見る）。向きが太字・矢印の名前 {vec_u} か組 (1, 2) でなければ何もせず false（数列の項 D_n）。
+   * 直後が「1 文字の名前 + 括弧の引数 2〜3 個」（f\left(1,2\right)）なら、関数の点での値 @at(@ddir(U) f, x, 1, y, 2)（f'(2) と同じ読み方。
+   * \frac{\partial f}{\partial x}(1,2) が関数 × 組になる落とし穴を繰り返さない）。それ以外は @ddir(U) を前に置き、直後の項に掛ける（d/dx と同じ）
+   */
+  private directional(): boolean {
+    const start = this.i
+    this.i++ // '_'
+    let dir: string
+    try {
+      dir = this.arg().replace(/\s+/g, '')
+    } catch {
+      this.i = start
+      return false
+    }
+    if (!/^\{vec_[A-Za-z]\}$/.test(dir) && !isTupleText(dir)) {
+      this.i = start
+      return false
+    }
+    let k = this.i
+    while (SPACES.has(this.toks[k] ?? '') || this.toks[k] === '~') k++
+    const name = this.toks[k]
+    if (name !== undefined && /^[A-Za-z]$/.test(name)) {
+      const args = bracketSpan(this.toks, k + 1, ['('])
+      const parts = args ? splitTop(args.inner, (t) => t === ',') : []
+      if (args && (parts.length === 2 || parts.length === 3) && parts.every((p) => p.length > 0)) {
+        const point = parts.map((p, j) => `${'xyz'[j]},${new Converter(p).run()}`).join(',')
+        this.out += ` @at(@ddir(${dir}) ${name},${point}) `
+        this.i = args.next
+        return true
+      }
+    }
+    this.out += ` @ddir(${dir}) `
+    return true
+  }
+
   /** [F]_a^b・\left[F\right]_{x=a}^{x=b} → @evaldiff(F,a,b[,x]) */
   private evaluationBracket(scalable: boolean): boolean {
     const start = this.i
@@ -755,6 +791,8 @@ class Converter {
       }
       return
     }
+    // 方向微分 D_{\mathbf u} f・D_{\vec u} f・D_{(1, 2)} f（下付きが太字・矢印・組のときだけ。D_n・D_{u} は数列の項のまま。文書 2 の W0・D5）
+    if (t === 'D' && this.peek() === '_' && this.directional()) return
     if (!t.startsWith('\\')) {
       this.out += t
       return
@@ -2412,6 +2450,21 @@ function bracketSpan(toks: Token[], k: number, opens: Token[] = ['[', '(', '\\lb
     if (depth === 0) return { inner: toks.slice(start, j), next: j + 1 }
   }
   return null
+}
+
+/** 変換した後の文字列が、外側の括弧 1 組で包んだ組 (a, b)・(a, b, c) か（方向微分の向き D_{(1, 2)}） */
+function isTupleText(s: string): boolean {
+  if (!s.startsWith('(') || !s.endsWith(')')) return false
+  let depth = 0
+  let commas = 0
+  for (let k = 0; k < s.length; k++) {
+    const c = s[k]
+    if ('([{⟦'.includes(c)) depth++
+    else if (')]}⟧'.includes(c)) depth--
+    if (depth === 0 && k < s.length - 1) return false // 外側の括弧が途中で閉じた（(a)+(b)）
+    if (depth === 1 && c === ',') commas++
+  }
+  return commas > 0
 }
 
 /** 外側の括弧 \left( … \right)・( … ) を 1 組外す */
