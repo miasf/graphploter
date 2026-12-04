@@ -88,7 +88,7 @@ export function restartWorkers() {
  * 4次元の遠近法の強さ（0〜100）→ 視点までの距離。強さ 100% で、表示範囲の半分の 0.6 倍の距離
  * （表示範囲 −5〜5 なら 3）。距離が近いほど、奥（w の小さい側）の部分が小さく描かれる
  */
-function perspectiveDistance(strength: number, d: Domain): number {
+export function perspectiveDistance(strength: number, d: Domain): number {
   if (strength <= 0) return 0
   const half = Math.max(d.xmax - d.xmin, d.ymax - d.ymin, d.zmax - d.zmin) / 2
   return (half * 0.6) / (strength / 100)
@@ -135,6 +135,14 @@ export function requestSliceArea(base: PlotRequest, area: { lo: number; hi: numb
     sliceArea: { ...area },
   }
   return send<SliceAreaResponse>(base.itemId % WORKERS, req)
+}
+
+/**
+ * どこの断面かの小さな図の粗い形を頼む（文書 10 の SL7。依頼は sliceInset.ts の insetRequest で作る）。元の式の担当の Worker に頼む
+ * （本体の依頼の後ろに並ぶ）。式ごとの最新の番号（latestOf）・回転だけの印・F の計算を分ける仕組みには乗せない
+ */
+export function requestInsetShape(req: PlotRequest, baseItemId: number): Promise<PlotResponse> {
+  return send<PlotResponse>(baseItemId % WORKERS, { ...req, requestId: nextId++ })
 }
 
 /** 曲面の計算の依頼を作る（requestPlot と同じ引数。頼むのは sendPlotRequest） */

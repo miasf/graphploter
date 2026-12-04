@@ -23,7 +23,7 @@
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { buildPlotRequest, requestCap, requestCoordGrid, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest } from './lib/plotClient'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, loadPickSetting, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
@@ -62,6 +62,7 @@
   import { domainWithView, sameView2d, savedView2d, screenAxes, view2dOf, viewText, type View2d } from './lib/view2dSave'
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
+  import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
@@ -873,6 +874,8 @@
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
       view2d: flat && savedView ? savedView : undefined,
       flatSlice,
+      // どこの断面かの小さな図を畳んだか（SL7。開いているなら無し）
+      sliceInset: insetOpen ? undefined : false,
       controlMode,
       // 今の式で使っている範囲だけを残す
       regionsShown: (() => {
@@ -956,6 +959,7 @@
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
     restoredView = flat ? savedView2d(s.view2d) : undefined
     flatSlice = s.flatSlice ?? false
+    insetOpen = s.sliceInset !== false
     groups = (s.groups ?? []).map((g) => ({ ...g, ...fitRotation(g.rotation, g.center, dims) }))
     folders = s.folders ?? []
     nextFolderId = Math.max(0, ...folders.map((f) => f.id)) + 1
@@ -1393,6 +1397,7 @@
       // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
       flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical] },
       // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
+      inset: { requests: insetRequests, open: insetOpen, active: insetActive, ms: Object.fromEntries(insetMs), slow: [...insetSlow].map((k) => Number(k.split('\u0000')[0])) },
       sliceArea: { requests: sliceAreaRequests, rows: Object.fromEntries(Object.entries(sliceAreas).map(([id, s]) => [id, { stage: s.stage, total: s.data?.total, support: s.data?.support, error: s.error }])) },
     })
   }
@@ -1983,6 +1988,11 @@
     }
     if (res.mesh.usesVertical) usesVertical.add(item.id)
     else usesVertical.delete(item.id)
+    // 隅の小さな図（SL7）に入れる式かは 2D の返事だけで決める（3D の返事は縦の座標を使うかを調べないので、3D を挟んでも頼み直さない）
+    if (req.flat && !res.mesh.transformOnly) {
+      if (res.mesh.usesVertical) insetVertical.add(item.id)
+      else insetVertical.delete(item.id)
+    }
     if (flat && res.mesh.heat) heatRows.add(item.id)
     else heatRows.delete(item.id)
     // 選んだ行の細かい描き直しが届いた: 注目する点を頼み直す（文書 15 の 2.4 の (c)。粗い版・動かしている間は頼まない）。
@@ -2016,6 +2026,8 @@
     } else item.info = [res.kind, size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
+    // どこの断面かの小さな図の粗い形（SL7）: 鍵が変わったときだけ頼む（位置・画面だけなら頼まない）
+    refreshInsetShape(item)
     // 写像の行を選んだのに、その行が無い・誤りがある（文書 4 の C2）
     if (!res.mesh.transformOnly && item.mapCoord !== undefined && !mapRow) {
       const m = items.find((it) => it.id === item.mapCoord)
@@ -2261,6 +2273,8 @@
     if (trailGroups.includes(-item.id)) trailGroups = trailGroups.filter((id) => id !== -item.id)
     items.splice(items.indexOf(item), 1)
     poiBase.delete(item.id)
+    dropInsetShape(item.id)
+    insetVertical.delete(item.id)
     partnersChanged()
     if (item.param) paramsChanged([item.param.name])
     if (item.def) defsChanged([item.def])
@@ -4857,6 +4871,7 @@
   /** Viewer の画素ごとの層の位置: 切り口なら今の位置（投影は 0）、値の塗りの層は 2D ならいつも今の位置（SL4） */
   function syncViewerFlatPos() {
     viewer?.setFlatPos(flatRequest().pos, flat ? currentFlatPos() : 0)
+    viewer?.setInsetPlane(planeOf(space), currentFlatPos())
   }
 
   /** 今の平面の位置（再生中は再生の位置） */
@@ -4886,6 +4901,8 @@
     }
     if (!flat) return
     flatPosChanges++
+    // 隅の小さな図の面（SL7）: 同じコマで動かす（面の行列だけ）
+    viewer?.setInsetPlane(planeOf(space), c)
     // 投影: 位置で変わるのは値の塗り（3 変数の関数など。SL3）だけ。画素ごとの層の uPos は 0 のまま（値の塗りの層は位置。SL4）
     viewer?.setFlatPos(flatSlice ? c : 0, c)
     const coarse = isCoarse()
@@ -4954,6 +4971,103 @@
     const r = bounceStep(currentFlatPos(), flatDir, min, max, playStep(min, max, dt, flatSpeed))
     flatDir = r.dir
     setFlatPos(r.pos, true)
+  }
+
+  // ---- どこの断面かの小さな 3D の図と、設定の箱の輪郭（文書 10 の SL7・D7 の b と c）----
+  // 2D で断面を見ている（位置のスライダーが出ている）間、画面の右下に設定の箱・軸・今の平面の半透明の面を小さく描き、2D の図に設定の箱の輪郭を点線で描く。
+  // 面は位置に合わせて毎コマ動く（Viewer の行列だけ。計算担当に頼まない）。縦の座標を使う面の図形は、3D・粗い細かさで 1 回だけ頼んで重ねる
+  // （鍵は式・定義・パラメータ・設定の箱・軸・隠れた座標・回転。位置・画面では頼み直さない）。30 ms を超えた式は次から入れない
+
+  /** 隅の図を開いているか（右上の小さなボタンで畳む。保存する） */
+  let insetOpen = $state(true)
+  /** 狭い画面か（図を小さくする） */
+  let narrowNow = $state(narrow.matches)
+  narrow.addEventListener('change', (e) => (narrowNow = e.matches))
+  /** 図と輪郭を出す場面か: 2D で断面を見ている（切り口、または値の塗りがある投影） */
+  const insetActive = $derived(flat && (flatSlice || paintShown))
+  const insetPx = $derived(insetSize(narrowNow))
+  /** 式ごとの粗い形の鍵（頼んだもの）・頼んでいる最中か・その間に鍵が変わったか */
+  const insetShapes = new Map<number, { key: string; busy: boolean; again: boolean }>()
+  /** 30 ms を超えた式（式の番号と式の文字。式を書き換えたら、もう一度だけ試す） */
+  const insetSlow = new Set<string>()
+  /** 粗い形の頼みの数（確かめる用。?framestats の __view2d） */
+  let insetRequests = 0
+  /** 2D の最後の返事で、縦の座標を使っていた式（usesVertical と同じだが、3D の返事では変えない） */
+  const insetVertical = new Set<number>()
+  /** 式ごとの、最後の粗い形の計算の時間（ms。確かめる用） */
+  const insetMs = new Map<number, number>()
+
+  $effect(() => {
+    viewer?.setSliceInset(insetActive && insetOpen, insetPx)
+    viewer?.setBoxOutline(insetActive)
+  })
+  $effect(() => {
+    viewer?.setInsetBox({ ...domain }, axisNames.map(prettyName) as [string, string, string])
+  })
+  // 表示・非表示・色・図を出す場面が変わったとき: 粗い形を頼む・消す・色を変える
+  $effect(() => {
+    const active = insetActive && insetOpen
+    const rows = items.map((it) => ({ it, visible: it.visible, color: it.color }))
+    untrack(() => {
+      const ids = new Set(rows.map((r) => r.it.id))
+      for (const id of [...insetShapes.keys()]) if (!ids.has(id)) dropInsetShape(id)
+      for (const r of rows) {
+        if (insetShapes.has(r.it.id)) viewer?.setInsetShapeColor(r.it.id, r.color)
+        if (active) refreshInsetShape(r.it)
+      }
+    })
+  })
+
+  /** 式 id の粗い形を消す */
+  function dropInsetShape(id: number) {
+    insetShapes.delete(id)
+    viewer?.setInsetShape(id, null, '')
+  }
+
+  /** 粗い形を入れる式か: 見えている・誤りが無い・パラメータや添え物の行でない・縦の座標を使う・値の塗りでない */
+  const insetTarget = (it: PlotItem) => it.visible && !it.error && !it.param && !isAux(it) && insetVertical.has(it.id) && !it.valuePaint
+
+  /** 式 it の粗い形を、鍵が変わっていれば頼む（図を出す場面でない・畳んでいるときは何もしない。消しもしない） */
+  async function refreshInsetShape(it: PlotItem) {
+    if (!insetActive || !insetOpen) return
+    if (!insetTarget(it)) {
+      if (insetShapes.has(it.id)) dropInsetShape(it.id)
+      return
+    }
+    const base = poiBase.get(it.id)
+    if (!base) return
+    const req = insetRequest(base, domain, space.axes, perspectiveDistance(space.perspective, domain))
+    const key = insetKey(req)
+    const st = insetShapes.get(it.id)
+    if (st?.key === key) return
+    // 前に 30 ms を超えた式: 鍵が変わったら（今の形はもう合わない）消し、頼み直さない（箱と面だけ）
+    if (insetSlow.has(`${it.id}\u0000${base.source}`)) {
+      if (st) dropInsetShape(it.id)
+      return
+    }
+    if (st?.busy) {
+      st.again = true
+      return
+    }
+    const now = { key, busy: true, again: false }
+    insetShapes.set(it.id, now)
+    insetRequests++
+    const res = await requestInsetShape(req, it.id)
+    now.busy = false
+    if (insetShapes.get(it.id) !== now || !items.includes(it)) return
+    if (res.ok) insetMs.set(it.id, Math.round(res.ms * 10) / 10)
+    if (!res.ok) viewer?.setInsetShape(it.id, null, '')
+    else {
+      // 30 ms を超えた式は、次（鍵が変わったとき）から頼まない。今届いた形は出す（計算はもう済んでいる）
+      if (res.ms > INSET_SHAPE_BUDGET_MS) insetSlow.add(`${it.id}\u0000${base.source}`)
+      const m = res.mesh
+      // 面の図形だけ（曲線・値の塗り・霧だけの式は入れない）
+      viewer?.setInsetShape(it.id, !m.curve && !m.valuePaint && !m.raster && m.indices.length > 0 ? m : null, it.color)
+    }
+    if (now.again) {
+      now.again = false
+      refreshInsetShape(it)
+    }
   }
 
   // ---- 断面の積分のグラフ A(c)（文書 10 の SL6・D6）----
@@ -5457,6 +5571,16 @@
           グラフを見るには、ブラウザの設定でハードウェアアクセラレーション（WebGL）を有効にするか、別のブラウザで開いてください。</p>
         <p class="detail">{viewerError}</p>
       </div>
+    {/if}
+    <!-- どこの断面かの小さな 3D の図（SL7）: 図そのものは Viewer が画面の右下に描く。ここは枠と畳む・開くボタンだけ（図の上の操作はグラフに通す） -->
+    {#if insetActive && !viewerError}
+      {#if insetOpen}
+        <div class="slice-inset" style:width="{insetPx}px" style:height="{insetPx}px" style:right="{INSET_MARGIN}px" style:bottom="{INSET_MARGIN}px">
+          <button class="inset-fold" title="どこの断面かの小さな図を畳む" aria-label="どこの断面かの図を畳む" onclick={() => (insetOpen = false)}>−</button>
+        </div>
+      {:else}
+        <button class="inset-open" style:right="{INSET_MARGIN}px" style:bottom="{INSET_MARGIN}px" title="どこの断面かの小さな 3D の図を出す" onclick={() => (insetOpen = true)}>▣ 断面の図</button>
+      {/if}
     {/if}
   </main>
   {#if BENCH}
@@ -6519,6 +6643,41 @@
     position: relative;
     overflow: hidden;
     min-height: 0;
+  }
+  /* どこの断面かの小さな図（SL7）の枠。中身は WebGL で描く（枠の中の操作はグラフに通す） */
+  .slice-inset {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    border: 1px solid var(--border-strong);
+    pointer-events: none;
+  }
+  .inset-fold {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 16px;
+    cursor: pointer;
+    pointer-events: auto;
+  }
+  .inset-open {
+    position: absolute;
+    z-index: 2;
+    padding: 4px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
   }
   .conflict {
     position: fixed;
