@@ -16,6 +16,7 @@ import type {
   PlotResponse,
   PoiPartner,
   PoiResponse,
+  SliceAreaResponse,
   Space,
   StripStageResponse,
 } from './types'
@@ -117,6 +118,23 @@ export function requestPoiOnly(base: PlotRequest, domain: Domain, view: [number,
     poiOnly: partners.length > 0 ? { view, partners } : { view },
   }
   return send<PoiResponse>(base.itemId % WORKERS, req)
+}
+
+/**
+ * 断面の積分 A(c) だけを頼む（文書 10 の SL6）。`base` はその行の最後の描く依頼（式・パラメータ・定義・軸・設定の箱をそのまま使う）。
+ * `source` を渡せば式だけ置き換える（3 重積分の行は、図の式 cases(f, 領域) = 0）。その行の担当の Worker に頼む（点を増やして頼み直すと、
+ * 計算担当が覚えた値を使う）。図形は作らない
+ */
+export function requestSliceArea(base: PlotRequest, area: { lo: number; hi: number; n: number }, source?: string): Promise<SliceAreaResponse> {
+  const { field: _f, strip: _s, poiOnly: _p, ...rest } = base
+  const req: PlotRequest = {
+    ...rest,
+    ...(source !== undefined ? { source } : {}),
+    requestId: nextId++,
+    flags: 0,
+    sliceArea: { ...area },
+  }
+  return send<SliceAreaResponse>(base.itemId % WORKERS, req)
 }
 
 /** 曲面の計算の依頼を作る（requestPlot と同じ引数。頼むのは sendPlotRequest） */

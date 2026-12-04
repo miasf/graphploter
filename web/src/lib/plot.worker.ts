@@ -33,6 +33,7 @@ import init, {
   flat_position,
   last_poi,
   last_poi_info,
+  slice_area_spec,
   last_uses_vertical,
   poi_spec,
   take_sequence_table,
@@ -47,7 +48,7 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, StripStageResponse } from './types'
+import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
@@ -447,7 +448,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
           ])
         : new Float64Array(0)
     /** `only` を渡すと、注目する点だけを求める（その画面 V。図形は作らない。PI2）。`partners` は交点の相手の行（PI4。poi_spec の形） */
-    const callPlot = (flags = req.flags & ~PLOT_LOCAL, only?: [number, number, number, number], partners = '') => {
+    const callPlot = (flags = req.flags & ~PLOT_LOCAL, only?: [number, number, number, number], partners = '', area?: { lo: number; hi: number; n: number }) => {
       hidden_style(hiddenStyle)
       field_style(req.arrows?.count ?? 0, req.arrows?.unit ?? false, req.arrows?.stream ?? 0, req.arrows?.view ?? 0)
       // 設定の箱（文書 10 の VW3。止める箱に使う）。座標系の式は domain の代わりに座標の値の範囲で作るので渡さない
@@ -471,6 +472,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       if (only) poi_spec(partners, new Float64Array(only), true)
       // 2D の切り口の平面の位置（文書 10 の SL2。この plot の 1 回だけ効く。切り口でなければ計算エンジンが読まない）
       flat_position(req.flatPos ?? 0)
+      // 断面の積分だけ（SL6。この plot の 1 回だけ効く）
+      if (area) slice_area_spec(area.lo, area.hi, area.n)
       return plot(
         source,
         domainArr,
@@ -522,6 +525,21 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       const info = new Float64Array(last_poi_info())
       const out: PoiResponse = { requestId, ok: true, poi, info, ms: performance.now() - w0 }
       reply(out, [poi.buffer as ArrayBuffer, info.buffer as ArrayBuffer])
+      return
+    }
+    // 断面の積分 A(c) だけの頼み（文書 10 の SL6）: 図形は作らず、点ごとの値だけを返す。覚えている形・回す前の形の予約には触らない
+    if (req.sliceArea) {
+      const w0 = performance.now()
+      let out: SliceAreaResponse
+      try {
+        const r = callPlot(0, undefined, '', req.sliceArea)
+        const data = new Float64Array(r.take_slice_area())
+        r.free()
+        out = { requestId, ok: true, data, ms: performance.now() - w0 }
+      } catch (e) {
+        out = { requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
+      }
+      reply(out, out.ok ? [out.data.buffer as ArrayBuffer] : [])
       return
     }
     // 流れの絵を帯に分ける途中の段階（計画・帯の行。文書 4 の B8）: 計算エンジンは図形を作らず、数の配列だけを返す

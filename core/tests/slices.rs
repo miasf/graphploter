@@ -3,8 +3,9 @@
 //! `run` は、`graph_core::flat_position(pos)` を呼んでから画面と同じ入口の `plot`（`flat`・`flat_slice`）を呼ぶ（SL1）。
 //! SL0 で使った 4 次元の回り道（縦の座標を隠して断面の値に位置を入れる）は消した。
 //! 表の後ろに、SL1 の完了の条件（位置を渡さなければ今と同じ・GLSL が位置によらない・時間・継ぎ目の上の切り口）を足した。
+//! 最後に、SL6 の断面の積分 A(c)（`slice_area_spec` を呼んでから `plot`）を、真の値と照らし合わせるテスト。
 
-use graph_core::{definitions, equation, flat_position, plot};
+use graph_core::{definitions, equation, flat_position, home_box, plot, slice_area_spec};
 use std::f64::consts::{PI, TAU};
 
 const DOM: f64 = 3.0;
@@ -440,3 +441,178 @@ fn torus_seam_on_the_plane() {
         }
     }
 }
+
+// ---- SL6: 断面の積分 A(c) ----
+
+/// 断面の積分の結果（`MeshResult::take_slice_area` を読んだもの）
+#[derive(Debug, Clone)]
+struct Area {
+    support: Option<(f64, f64)>,
+    total: f64,
+    approximate: bool,
+    c: Vec<f64>,
+    a: Vec<f64>,
+}
+
+/// 画面と同じ入口で断面の積分を求める。設定の箱は各軸 [-box, box]（`home_box`）、縦の座標の範囲 [lo, hi]、点 n 個。
+/// 2D の切り口（平面 `plane`、位置 `pos`）で頼む（位置は結果に関わらないはず）
+fn slice_area_of(src: &str, plane: Plane, half: f64, lo: f64, hi: f64, n: u32, pos: f64) -> Result<Area, String> {
+    definitions("");
+    let axes = plane.axes3();
+    let rd = equation::rot_dims(3);
+    let src = src.to_string();
+    let mut m = std::panic::catch_unwind(|| {
+        let b = [-half, half, -half, half, -half, half];
+        home_box(&b);
+        flat_position(pos);
+        slice_area_spec(lo, hi, n);
+        plot(
+            &src,
+            // 2D の計算する範囲（画面）。設定の箱とは違う小さな範囲でも、結果は設定の箱で決まる
+            &[-1.0, 1.0, -1.0, 1.0, -half, half],
+            150,
+            80,
+            "",
+            &[],
+            "",
+            &[],
+            "",
+            3,
+            &axes,
+            &[0.0; 3],
+            &[f64::NAN; 6],
+            "",
+            &[],
+            16,
+            &vec![0.0; rd * (rd - 1) / 2],
+            &vec![0.0; rd],
+            0.0,
+            0,
+            false,
+            true,
+            1,
+            true,
+            0,
+        )
+    })
+    .map_err(|_| "panic".to_string())?
+    .map_err(|_| "誤り".to_string())?;
+    let v = m.take_slice_area();
+    assert!(v.len() >= 5, "{v:?}");
+    let k = v[4] as usize;
+    assert_eq!(v.len(), 5 + 2 * k);
+    Ok(Area {
+        support: v[0].is_finite().then_some((v[0], v[1])),
+        total: v[2],
+        approximate: v[3] != 0.0,
+        c: v[5..5 + k].to_vec(),
+        a: v[5 + k..].to_vec(),
+    })
+}
+
+/// A(c) が真の値 `want` と相対 `tol` 以内（真の値の最大で割る）、合計が `total` と相対 `ttol` 以内
+fn check_area(r: &Area, want: impl Fn(f64) -> f64, total: f64, tol: f64, ttol: f64) {
+    let scale = r.c.iter().map(|&c| want(c).abs()).fold(0.0, f64::max).max(1e-300);
+    for (c, a) in r.c.iter().zip(&r.a) {
+        assert!((a - want(*c)).abs() <= tol * scale, "c = {c}: A = {a}、真の値 {}", want(*c));
+    }
+    assert!((r.total - total).abs() <= ttol * total.abs(), "合計 {}、真の値 {total}", r.total);
+}
+
+/// 球体 x² + y² + z² ≤ 4・f = 1（不等式の領域・3 重積分の図の式の両方）: A(c) = π(4 − c²)、∫A dc = 32π/3。
+/// 縦の範囲は設定の箱の [-5, 5] で、点は領域の広がり [-2, 2] に置く
+#[test]
+fn sl6_ball_cross_section() {
+    for src in [BALL, "@cases(1, x^2+y^2+z^2<=4) = 0"] {
+        let r = slice_area_of(src, Plane::Xy, 5.0, -5.0, 5.0, 65, 0.0).unwrap();
+        let (a, b) = r.support.unwrap();
+        assert!((a + 2.0).abs() < 1e-6 && (b - 2.0).abs() < 1e-6, "{src}: 範囲 {a} 〜 {b}");
+        assert_eq!(r.c.len(), 65);
+        assert!(!r.approximate, "{src}");
+        check_area(&r, |c| PI * (4.0 - c * c), 32.0 * PI / 3.0, 1e-6, 1e-5);
+        println!("{src}: 合計 {}（真の値 {}）", r.total, 32.0 * PI / 3.0);
+    }
+}
+
+/// 同じ球体・f = 1 − (x² + y² + z²)/4（3 重積分の図の式）: A(c) = π(4 − c²)²/8（A(0) = 2π）、∫A dc = 64π/15
+#[test]
+fn sl6_ball_density() {
+    let r = slice_area_of("@cases(1-(x^2+y^2+z^2)/4, x^2+y^2+z^2<=4) = 0", Plane::Xy, 5.0, -5.0, 5.0, 65, 0.0).unwrap();
+    check_area(&r, |c| PI * (4.0 - c * c).powi(2) / 8.0, 64.0 * PI / 15.0, 1e-6, 1e-5);
+    let mid = r.c.iter().position(|c| c.abs() < 1e-12).unwrap();
+    assert!((r.a[mid] - TAU).abs() < 1e-6 * TAU);
+}
+
+/// 立方体 [-1, 1]³・f = xyz + 1: A(c) = 4、合計 8
+#[test]
+fn sl6_cube() {
+    let r = slice_area_of("@cases(x y z+1, -1<=x<=1, -1<=y<=1, -1<=z<=1) = 0", Plane::Xy, 5.0, -5.0, 5.0, 33, 0.0).unwrap();
+    let (a, b) = r.support.unwrap();
+    assert!((a + 1.0).abs() < 1e-6 && (b - 1.0).abs() < 1e-6, "範囲 {a} 〜 {b}");
+    check_area(&r, |_| 4.0, 8.0, 1e-6, 1e-5);
+}
+
+/// 3 変数の関数（領域は設定の箱 [-1, 1]³）: A(c) = ∬(1 − (x² + y² + c²)/4) = 10/3 − c²、合計 6
+#[test]
+fn sl6_scalar_in_the_box() {
+    let r = slice_area_of("1-(x^2+y^2+z^2)/4", Plane::Xy, 1.0, -1.0, 1.0, 17, 0.0).unwrap();
+    assert_eq!(r.support, Some((-1.0, 1.0)));
+    check_area(&r, |c| 10.0 / 3.0 - c * c, 6.0, 1e-8, 1e-8);
+}
+
+/// 平面が yz（縦 = x）: 箱 [0, 1] × [0, 2] × [0, 3] の上の f = x は A(c) = 6c（c ∈ [0, 1]）、合計 3。
+/// 不等式の領域は設定の箱で切る（半空間 z ≤ x は箱の中だけ。zx 平面（縦 = y）で A(c) = ∬_{[-1,1]², z ≤ x} 1 = 2）
+#[test]
+fn sl6_other_planes() {
+    let r = slice_area_of("@cases(x, 0<=x<=1, 0<=y<=2, 0<=z<=3) = 0", Plane::Yz, 5.0, -5.0, 5.0, 17, 0.0).unwrap();
+    let (a, b) = r.support.unwrap();
+    assert!(a.abs() < 1e-6 && (b - 1.0).abs() < 1e-6, "範囲 {a} 〜 {b}");
+    check_area(&r, |c| 6.0 * c, 3.0, 1e-6, 1e-5);
+    let r = slice_area_of("z<=x", Plane::Zx, 1.0, -1.0, 1.0, 9, 0.0).unwrap();
+    check_area(&r, |_| 2.0, 4.0, 1e-6, 1e-6);
+}
+
+/// 断面の位置・画面の範囲によらない（同じ値。位置は結果に関わらない）。点を 9 → 17 と増やすと、前の点の値はビットまで同じ
+#[test]
+fn sl6_position_and_refinement() {
+    let src = "@cases(1-(x^2+y^2+z^2)/4, x^2+y^2+z^2<=4) = 0";
+    let r9 = slice_area_of(src, Plane::Xy, 5.0, -5.0, 5.0, 9, 0.0).unwrap();
+    let r9b = slice_area_of(src, Plane::Xy, 5.0, -5.0, 5.0, 9, 1.3).unwrap();
+    assert_eq!(r9.a.iter().map(|v| v.to_bits()).collect::<Vec<_>>(), r9b.a.iter().map(|v| v.to_bits()).collect::<Vec<_>>());
+    let r17 = slice_area_of(src, Plane::Xy, 5.0, -5.0, 5.0, 17, 0.0).unwrap();
+    for (c, a) in r9.c.iter().zip(&r9.a) {
+        let j = r17.c.iter().position(|x| x.to_bits() == c.to_bits()).unwrap_or_else(|| panic!("c = {c} が 17 点に無い"));
+        assert_eq!(r17.a[j].to_bits(), a.to_bits());
+    }
+    // A(c) は c の 4 次式なので、9 点でも合計は正確
+    assert!((r9.total - 64.0 * PI / 15.0).abs() < 1e-6 * r9.total);
+}
+
+/// 領域が縦の範囲の外（空）なら A ≡ 0・合計 0。対象でない式（陽関数）は誤り
+#[test]
+fn sl6_empty_and_not_a_target() {
+    let r = slice_area_of("@cases(1, x^2+y^2+(z-10)^2<=1) = 0", Plane::Xy, 5.0, -5.0, 5.0, 9, 0.0).unwrap();
+    assert_eq!(r.support, None);
+    assert_eq!(r.total, 0.0);
+    assert!(r.c.is_empty());
+    assert!(slice_area_of("z = x^2", Plane::Xy, 5.0, -5.0, 5.0, 9, 0.0).is_err());
+    assert!(slice_area_of("x^2+y^2+z^2=4", Plane::Xy, 5.0, -5.0, 5.0, 9, 0.0).is_err());
+}
+
+/// 時間: f = 1 − r²/4 の球体で、最初の 9 点が 50 ms 以内、65 点（何も覚えていない所から）が 0.5 秒以内
+#[test]
+fn sl6_is_fast() {
+    let src = "@cases(1-(x^2+y^2+z^2)/4, x^2+y^2+z^2<=4) = 0";
+    // 覚えた値を使わないよう、範囲を少しずつ変える（鍵に範囲が入る）
+    let time = |n: u32, hi: f64| {
+        let t = std::time::Instant::now();
+        slice_area_of(src, Plane::Xy, 5.0, -5.0, hi, n, 0.0).unwrap();
+        t.elapsed().as_secs_f64() * 1e3
+    };
+    let t9 = (0..3).map(|k| time(9, 5.0 + 1e-9 * (k + 1) as f64)).fold(f64::INFINITY, f64::min);
+    let t65 = (0..2).map(|k| time(65, 5.0 + 1e-6 * (k + 1) as f64)).fold(f64::INFINITY, f64::min);
+    println!("断面の積分: 9 点 {t9:.1} ms、65 点 {t65:.1} ms");
+    assert!(t9 <= 50.0, "9 点 {t9:.1} ms");
+    assert!(t65 <= 500.0, "65 点 {t65:.1} ms");
+}
+

@@ -412,6 +412,16 @@ const integrals: [string, string | null][] = [
   ['z=x^2', null],
 ]
 for (const [latex, want] of integrals) check(`積分を描く式 ${latex}`, drawn(latex), want)
+// 断面の積分 A(c)（文書 10 の SL6）を頼む式: 3 重積分なら、被積分関数が定数でも cases(f, 領域) = 0（変数は x, y, z）。2 重積分には無い
+{
+  const cases = (latex: string) => {
+    const v = integralDisplay(latex)
+    return v && !('error' in v) && v.cases ? latexToText(v.cases) : undefined
+  }
+  check('断面の積分の式（3 重積分）', cases('\\iiint_{V}abc\\,dV'), drawn('\\iiint_{V}abc\\,dV')?.replace('[色] ', ''))
+  check('断面の積分の式（定数）', cases('\\iiint_{V}2\\,dV'), '@cases(2, 0<=x<=1,0<=y<=x,0<=z<=2) =0')
+  check('断面の積分の式（2 重積分）', cases('\\iint_{D}xy\\,dA'), undefined)
+}
 // 面積分: 曲面を、被積分関数の値（F · dS は法線の成分 F · n）の色で塗る
 check('積分を描く式（面積分）', drawn('\\iint_{S}z^2\\,dS'), '⦃( sin u cos v, sin u sin v, cos u,(( cos u)^(2)))∣0<=u<= pi ,0<=v<=2 pi⦄')
 check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\left(x,y,z\\right)\\cdot d\\mathbf{S}')?.startsWith('⦃( sin u cos v, sin u sin v, cos u,((( sin u cos v),( sin u sin v),( cos u)))*(((( @diff(u)'), true)
