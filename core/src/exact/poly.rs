@@ -274,7 +274,7 @@ pub fn rational_roots(p: &Poly, budget: &Budget) -> Result<Vec<Rat>, TimeUp> {
 }
 
 /// ラグランジュの補間（点 xs で値 ys の、次数 xs.len() − 1 以下の多項式）
-fn interpolate(xs: &[Rat], ys: &[Rat]) -> Poly {
+pub fn interpolate(xs: &[Rat], ys: &[Rat]) -> Poly {
     let mut acc = Poly::zero();
     for i in 0..xs.len() {
         let mut term = Poly::constant(ys[i].clone());
@@ -436,6 +436,11 @@ pub fn apart(num: &Poly, den: &Poly, budget: &Budget) -> Option<(Poly, Vec<(Poly
     if !fac.complete {
         return None;
     }
+    apart_factored(num, den, &fac)
+}
+
+/// [`apart`] の、分母の因数分解 `fac` を渡す版（分解しきれていない因数があってもよい。その因数はそのまま分母に使う。IG1）
+pub fn apart_factored(num: &Poly, den: &Poly, fac: &Factored) -> Option<(Poly, Vec<(Poly, Poly, u32)>)> {
     let (q, mut r) = num.divrem(den);
     r = r.scale(&(Rat::ONE / fac.unit.clone()));
     // den / unit = ∏ F_i（F_i = f_i^{k_i}）

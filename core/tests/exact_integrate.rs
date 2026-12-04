@@ -29,8 +29,10 @@ fn antiderivatives() {
     // 有理関数（IG1）: 1/(x³ + 1) は ln と arctan
     let l = latex("@int(x) 1/(x^3+1)");
     assert!(l.contains(r"\arctan") && l.contains(r"\ln\left|x+1\right|"), "{l}");
-    // 1/(x⁴ + 1) は有理数の上で分解できない 4 次なので、まだ見つからない（値を間違えない）
-    assert!(matches!(run("@int(x) 1/(x^4+1)").0, Outcome::NotFound(_)));
+    // 1/(x⁴ + 1) は有理数の上で分解できない 4 次だが、留数が Q(i, √2) の中なので ln と arctan の実数の形（IG1 の Rothstein–Trager と Rioboo。
+    // 前は「見つからない」だった）
+    let l = latex("@int(x) 1/(x^4+1)");
+    assert!(l.contains(r"\arctan") && l.contains(r"\ln") && !l.contains(r"\sum"), "{l}");
 }
 
 #[test]

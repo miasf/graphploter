@@ -427,6 +427,11 @@ impl<'a> Converter<'a> {
         r
     }
 
+    /// 不定積分の中身（`var` は性質なしの文字のまま）。有理関数の積分の根の和の答え（`rational_int::report`）が使う
+    pub fn integrand(&mut self, var: &str, body: &Expr) -> Result<Term, Stop> {
+        self.under(var, Props::NONE, |c| c.symbol_body(var, body))
+    }
+
     /// 束縛した文字 `var` を文字 `Sym` のまま中身を変換し、今の性質で書き換える
     fn symbol_body(&mut self, var: &str, body: &Expr) -> Result<Term, Stop> {
         let t = self.with_bound(var, Term::Sym(var.to_string()), |c| c.term(body))?;

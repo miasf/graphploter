@@ -2,7 +2,8 @@
 //!
 //! 規則を上から順に当てる（SymPy の manualintegrate・Rubi の考え方）。答えは必ず微分して戻ることを、呼ぶ側（`mod.rs`）が値で確かめる:
 //! 1. 定数・和・定数倍
-//! 2. 有理関数（IG1）: 部分分数にして、$\frac{c}{(x+a)^j}$ は $\ln\lvert x+a\rvert$ かべき、既約な 2 次式は $\ln$ と $\arctan$
+//! 2. 有理関数（IG1。`rational_int.rs`）: 部分分数にして、$\frac{c}{(x+a)^j}$ は $\ln\lvert x+a\rvert$ かべき、2 次以上の因数は
+//!    Hermite の簡約と Rothstein–Trager（留数が根号で書ければ $\ln$ と $\arctan$、書けなければ分母の根の和）
 //! 3. 中身が 1 次式 $u = ax + b$ の基本の関数の表（$u^n$・$e^u$・$\sin u$・$\cos u$・$\sinh u$ など）
 //! 4. 三角関数のべき $\sin^m\cos^n$（奇数のべきは置換、偶数どうしは半角の公式）
 //! 5. 根号の型（$\sqrt{a^2 - x^2}$・$\frac{1}{\sqrt{a^2 - x^2}}$・$\frac{1}{\sqrt{x^2 + c}}$・$\sqrt{x^2 + c}$）
@@ -191,64 +192,12 @@ fn integrate(f: &Term, x: &str, asm: &Assumptions, depth: usize) -> Result<Optio
     Ok(None)
 }
 
-/// 有理関数の積分（IG1）
+/// 有理関数の積分（IG1。[`super::rational_int`]: 部分分数・Hermite の簡約・Rothstein–Trager と Rioboo の arctan）。
+/// 答えに分母の根の和（留数を根号で書けない対数の部分）が要るものは式で書けないので、ここでは出さない（`rational_int::report` が出す）
 fn rational(n: &Poly, d: &Poly, x: &str) -> Result<Option<Term>, Stop> {
     let budget = Budget::new(5_000_000);
-    let xs = Term::Sym(x.into());
-    if d.deg() == 0 {
-        // 多項式
-        let c = d.0[0].clone();
-        let p = n.scale(&(Rat::ONE / c));
-        let integ = Poly::new(std::iter::once(Rat::ZERO).chain(p.0.iter().enumerate().map(|(k, a)| a.clone() / Rat::from(Int::from(k as i64 + 1)))).collect());
-        return Ok(Some(poly::from_poly(&integ, x)));
-    }
-    let Some((q, parts)) = poly::apart(n, d, &budget) else { return Ok(None) };
-    let mut out = Vec::new();
-    if !q.is_zero() {
-        let integ = Poly::new(std::iter::once(Rat::ZERO).chain(q.0.iter().enumerate().map(|(k, a)| a.clone() / Rat::from(Int::from(k as i64 + 1)))).collect());
-        out.push(poly::from_poly(&integ, x));
-    }
-    for (numer, factor, j) in parts {
-        let fx = poly::from_poly(&factor, x);
-        match factor.deg() {
-            1 => {
-                // numer / (p1 x + p0)^j
-                let p1 = factor.0[1].clone();
-                let c = numer.0.first().cloned().unwrap_or(Rat::ZERO);
-                if j == 1 {
-                    out.push(mul(vec![Term::Num(c / p1), ln_abs(fx)]));
-                } else {
-                    let k = Rat::from(Int::from(j as i64 - 1));
-                    out.push(mul(vec![Term::Num(-c / (p1 * k.clone())), pow(fx, Term::Num(-k))]));
-                }
-            }
-            2 if j == 1 => {
-                // (p x + r) / (α x² + β x + γ) = A q'/q + B/q
-                let (g0, g1, g2) = (factor.0[0].clone(), factor.0[1].clone(), factor.0[2].clone());
-                let p = numer.0.get(1).cloned().unwrap_or(Rat::ZERO);
-                let r = numer.0.first().cloned().unwrap_or(Rat::ZERO);
-                let a = p / (Rat::from(Int::from(2)) * &g2);
-                let b = r - a.clone() * &g1;
-                if !a.is_zero() {
-                    // 既約な 2 次式は符号が一定。α > 0 なら正
-                    let lnq = if num::sign(&g2) > 0 { call(Func::Ln, vec![fx.clone()]) } else { ln_abs(fx.clone()) };
-                    out.push(mul(vec![Term::Num(a), lnq]));
-                }
-                if !b.is_zero() {
-                    // ∫ 1/q = 2/√D arctan((2αx + β)/√D)、D = 4αγ − β²
-                    let dd = Rat::from(Int::from(4)) * &g2 * &g0 - g1.clone() * &g1;
-                    if num::sign(&dd) <= 0 {
-                        return Ok(None);
-                    }
-                    let sd = pow(Term::Num(dd), Term::rat(1, 2));
-                    let arg = mul(vec![add(vec![mul(vec![Term::Num(Rat::from(Int::from(2)) * g2), xs.clone()]), Term::Num(g1)]), pow(sd.clone(), Term::int(-1))]);
-                    out.push(mul(vec![Term::Num(b * Rat::from(Int::from(2))), pow(sd, Term::int(-1)), call(Func::Atan, vec![arg])]));
-                }
-            }
-            _ => return Ok(None),
-        }
-    }
-    Ok(Some(add(out)))
+    let r = super::rational_int::integrate_rational(n, d, x, &budget)?;
+    Ok(r.sums.is_empty().then_some(r.term))
 }
 
 /// 中身が 1 次式の基本の関数

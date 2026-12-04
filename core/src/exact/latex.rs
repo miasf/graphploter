@@ -398,8 +398,10 @@ fn generic(t: &Term, style: &Style) -> String {
                     return generic(&Term::Mul(vec![rest, common]), style);
                 }
             }
-            // 項の分母（係数の分母）が全部同じ 2 以上なら、1 本の分数線にまとめる: (x√(1 − x²) + arcsin x)/2
-            if v.len() >= 2 && !t.is_number() {
+            // 項の分母（係数の分母）が全部同じ 2 以上なら、1 本の分数線にまとめる: (x√(1 − x²) + arcsin x)/2。
+            // 文字の分母を持つ項があればまとめない（分数を重ねない: \frac{x}{2(x^2+1)} + \frac{\arctan x}{2}。IG1）
+            let symbolic_den = v.iter().any(|x| !split_rest(&split_coeff(x).1).1.is_one());
+            if v.len() >= 2 && !t.is_number() && !symbolic_den {
                 let dens: Vec<Int> = v.iter().map(|x| Int::from(split_coeff(x).0.denominator().clone())).collect();
                 if dens[0] > Int::ONE && dens.iter().all(|d| *d == dens[0]) {
                     let d = Rat::from(dens[0].clone());
@@ -433,6 +435,21 @@ fn generic(t: &Term, style: &Style) -> String {
         Term::Mul(_) => {
             let (c, rest) = split_coeff(t);
             let (nf, df) = split_rest(&rest);
+            // 文字の分母があって、分子が分数の係数の和なら、係数の分母を外に出す（分数を重ねない: -\frac{2x+1}{2\left(x-1\right)^{2}}。
+            // 前は \frac{-x-\frac{1}{2}}{\left(x-1\right)^{2}}。IG1）。項が全部負なら符号も外に出す
+            let (c, nf) = match &nf {
+                Term::Add(v) if !df.is_one() => {
+                    let coefs: Vec<Rat> = v.iter().map(|x| split_coeff(x).0).collect();
+                    let k = coefs.iter().fold(Int::ONE, |acc, q| num::lcm(&acc, &Int::from(q.denominator().clone())));
+                    if k == Int::ONE {
+                        (c, nf)
+                    } else {
+                        let k = Rat::from(if coefs.iter().all(|q| num::sign(q) < 0) { -k } else { k });
+                        (c / k.clone(), Term::Add(v.iter().map(|x| super::term::mul(vec![Term::Num(k.clone()), x.clone()])).collect()))
+                    }
+                }
+                _ => (c, nf),
+            };
             let body = factors(&nf, style);
             if df.is_one() && *c.denominator() == Nat::ONE {
                 return coef_times(c.numerator(), &body);
@@ -451,8 +468,13 @@ fn generic(t: &Term, style: &Style) -> String {
             // 分子が和 1 つで係数が ±1 なら括弧を付けない: \frac{2x+1}{x\left(x+1\right)}（EX9 の通分）
             let body = if p == Int::ONE && matches!(nf, Term::Add(_)) && !df.is_one() { to_latex(&nf, style) } else { body };
             let top = if body.is_empty() { int_text(&p) } else { coef_times(&p, &body) };
-            let den = if matches!(df, Term::Add(_)) { to_latex(&df, style) } else { den_factors(&df, style) };
             let q = c.denominator();
+            // 分母が和 1 つ: 係数の分母が 1 なら括弧なし（\frac{1}{x^2+1}）、あれば括弧（\frac{1}{2\left(x^2+1\right)}。前は 2x^2+1 と読めた）
+            let den = match &df {
+                Term::Add(_) if *q == Nat::ONE => to_latex(&df, style),
+                Term::Add(_) => format!("\\left({}\\right)", to_latex(&df, style)),
+                _ => den_factors(&df, style),
+            };
             let bottom = format!("{}{}", if *q == Nat::ONE { String::new() } else { q.to_string() }, den);
             format!("{}\\frac{{{top}}}{{{bottom}}}", if num::sign(&c) < 0 { "-" } else { "" })
         }

@@ -60,6 +60,82 @@ impl QRad {
         self.0.is_empty()
     }
 
+    /// $-a$
+    pub fn neg(&self) -> QRad {
+        QRad(self.0.iter().map(|(k, v)| (k.clone(), -v.clone())).collect())
+    }
+
+    /// $a - b$
+    pub fn sub(&self, o: &QRad) -> QRad {
+        self.add(&o.neg())
+    }
+
+    /// 有理数倍
+    pub fn scale(&self, q: &Rat) -> QRad {
+        if q.is_zero() {
+            return QRad::rational(Rat::ZERO);
+        }
+        QRad(self.0.iter().map(|(k, v)| (k.clone(), v.clone() * q)).collect())
+    }
+
+    /// $\sqrt q$（$q \ge 0$ の有理数。分子・分母の素因数分解が予算の中で終わらなければ None）
+    pub fn sqrt_rational(q: &Rat) -> Option<QRad> {
+        if num::sign(q) < 0 {
+            return None;
+        }
+        if q.is_zero() {
+            return Some(QRad::rational(Rat::ZERO));
+        }
+        // √(n/d) = √(n d) / d、n d = t² s（s は平方因子なし）
+        let d = Int::from(q.denominator().clone());
+        let nd = q.numerator().clone() * &d;
+        let budget = Budget::new(200_000);
+        let (fs, rest) = num::factor_int(&nd, &budget).ok()?;
+        if rest.is_some() {
+            return None;
+        }
+        let (mut t, mut s) = (Int::ONE, Vec::new());
+        for (p, e) in fs {
+            for _ in 0..e / 2 {
+                t *= &p;
+            }
+            if e % 2 == 1 {
+                s.push(u64::try_from(&p).ok()?);
+            }
+        }
+        s.sort();
+        let mut m = BTreeMap::new();
+        m.insert(s, Rat::from_parts_signed(t, d));
+        Some(QRad(m))
+    }
+
+    /// 符号（−1, 0, 1）。ちょうど決める: いちばん大きい素数 p で $a + b\sqrt p$ に分け、$a$ と $b$ の符号が違えば $a^2 - b^2 p$ の符号で決める
+    pub fn sign(&self) -> i32 {
+        let ps = self.primes();
+        let Some(&p) = ps.last() else {
+            return self.0.get(&Vec::new()).map(num::sign).unwrap_or(0);
+        };
+        let (mut a, mut b) = (BTreeMap::new(), BTreeMap::new());
+        for (k, v) in &self.0 {
+            if k.contains(&p) {
+                b.insert(k.iter().copied().filter(|q| *q != p).collect::<Vec<u64>>(), v.clone());
+            } else {
+                a.insert(k.clone(), v.clone());
+            }
+        }
+        let (a, b) = (QRad(a), QRad(b));
+        let (sa, sb) = (a.sign(), b.sign());
+        if sb == 0 {
+            return sa;
+        }
+        if sa == 0 || sa == sb {
+            return sb;
+        }
+        // a と b√p の符号が違う: |a| と |b|√p の大きさを比べる
+        let d = a.mul(&a).sub(&b.mul(&b).scale(&Rat::from(Int::from(p))));
+        if d.sign() > 0 { sa } else { sb }
+    }
+
     /// 有理数なら、その値
     pub fn as_rational(&self) -> Option<Rat> {
         match self.0.len() {

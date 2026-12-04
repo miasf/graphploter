@@ -34,6 +34,7 @@ pub mod matrix;
 pub mod num;
 pub mod poly;
 pub mod pslq;
+pub mod rational_int;
 pub mod recurrence;
 pub mod roots;
 pub mod sequential;
@@ -219,7 +220,13 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     let (r, work) = convert_source_with(source, params, work_limit);
     let c = match r {
         Ok(c) => c,
-        Err(Stop::NotFound(s)) => return numeric_fallback(source, params, work_limit, Report { work, ..Report::new(Outcome::NotFound(s)) }),
+        Err(Stop::NotFound(s)) => {
+            // 有理関数の不定積分で、対数の部分の留数を根号で書けないもの（IG1）: 分母の根の和の形で出す
+            if let Some(rep) = rational_int::report(source, params, work_limit) {
+                return rep;
+            }
+            return numeric_fallback(source, params, work_limit, Report { work, ..Report::new(Outcome::NotFound(s)) });
+        }
         Err(Stop::NotExist(s)) => return Report { work, ..Report::new(Outcome::NotExist(s)) },
         Err(Stop::TimeUp) => return numeric_fallback(source, params, work_limit, Report { work, ..Report::new(Outcome::NotFound("時間切れ".into())) }),
     };
@@ -238,6 +245,13 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         if s.changed {
             rep.rules.push("簡約の探索で形を選んだ");
             t = s.term;
+        }
+        // 中身が有理関数なら、記号でも確かめる（微分した式を根号の係数の有理関数に直し、中身との差がちょうど 0。IG1）
+        if let Some((n, d)) = poly::to_rational(f, x) {
+            if rational_int::check_symbolic(&t, &[], &n, &d, x) == rational_int::Symbolic::NonZero {
+                rep.outcome = Outcome::Rejected("原始関数を微分しても中身に戻りません（記号の確かめ）".into());
+                return rep;
+            }
         }
         match check::antiderivative(&t, f, x) {
             check::Check::Agree => {
