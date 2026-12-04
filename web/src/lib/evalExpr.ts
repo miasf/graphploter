@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { definitions, drag_handles, eval_range, pick_onto, pick_vars } from '../wasm-core/graph_core.js'
+import init, { definitions, drag_handles, eval_range, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
@@ -180,5 +180,22 @@ export function dragHandleData(v: PickView, sliders: { name: string; min: number
     return drag_handles(source, pn, pv, sliders.map((s) => s.name).join(','), new Float64Array(sliders.flatMap((s) => [s.min, s.max])), ...rest)
   } catch {
     return new Float64Array(0)
+  }
+}
+
+/**
+ * 面の式の欄（文書 10 の SL10・D17）: 1 次式の面 a·p = d の係数 [a_1, a_2, a_3, d]（names は表示中の 3 つの座標の計算エンジンの名前。
+ * 設定の軸の順）。書いた文字は LaTeX（\sqrt{3} など）でも、そのままの文字（sqrt(3)）でもよい。
+ * 結果: 係数 / 誤りの説明 / WASM の準備待ち（null）
+ */
+export function evalPlane(text: string, names: readonly [string, string, string], onReady: () => void): { a: [number, number, number]; d: number } | { error: string } | null {
+  const src = (text.includes('\\') ? latexToText(text) : text).trim()
+  if (src === '') return { error: '1 次式で書いてください（例: x+y+z=0）' }
+  if (!ready(onReady)) return null
+  try {
+    const v = plane_of(src, names.join(','))
+    return { a: [v[0], v[1], v[2]], d: v[3] }
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) }
   }
 }

@@ -824,3 +824,253 @@ fn sl8_field_is_fast() {
     println!("ベクトル場の断面: 1 回 {best:.2} ms");
     assert!(best <= 12.0, "{best:.2} ms");
 }
+
+// ---------------------------------------------------------------- SL10: 斜めの断面
+
+/// 画面（web/src/lib/flatTilt.ts）と同じ傾きの回転 T（q0 = T q̂。中心は箱の中心 = 原点）。T = Sᵀ、S は縦の軸を法線へ倒す回転
+fn tilt_matrix(theta: f64, phi: f64) -> [[f64; 3]; 3] {
+    let (c, s) = (theta.to_radians().cos(), theta.to_radians().sin());
+    let (kx, ky) = (-phi.to_radians().sin(), phi.to_radians().cos());
+    let v = 1.0 - c;
+    let sm = [[c + v * kx * kx, v * kx * ky, s * ky], [v * kx * ky, c + v * ky * ky, -s * kx], [-s * ky, s * kx, c]];
+    [[sm[0][0], sm[1][0], sm[2][0]], [sm[0][1], sm[1][1], sm[2][1]], [sm[0][2], sm[1][2], sm[2][2]]]
+}
+
+/// 画面と同じ、回転行列を計算エンジンの回転角に分ける（flatTilt.ts の givensAngles）
+fn givens_angles(m: &[Vec<f64>]) -> Vec<f64> {
+    let n = m.len();
+    let mut x: Vec<Vec<f64>> = m.to_vec();
+    let mut out = Vec::new();
+    for i in 0..n {
+        for j in i + 1..n {
+            let a = (-x[i][j]).atan2(x[i][i]);
+            if a != 0.0 {
+                let (c, s) = (a.cos(), a.sin());
+                for row in x.iter_mut() {
+                    let (xi, xj) = (row[i], row[j]);
+                    row[i] = xi * c - xj * s;
+                    row[j] = xi * s + xj * c;
+                }
+            }
+            out.push(a);
+        }
+    }
+    out
+}
+
+/// 傾きの回転角（3 次元・回転なしの式。巡回させた軸 axes の所に T を埋め込む）
+fn tilt_rotation(plane: Plane, theta: f64, phi: f64) -> Vec<f64> {
+    let t = tilt_matrix(theta, phi);
+    let axes = plane.axes3();
+    let rd = equation::rot_dims(3);
+    let mut m: Vec<Vec<f64>> = (0..rd).map(|i| (0..rd).map(|j| (i == j) as u8 as f64).collect()).collect();
+    for a in 0..3 {
+        for b in 0..3 {
+            m[axes[a] as usize][axes[b] as usize] = t[a][b];
+        }
+    }
+    let angles = givens_angles(&m);
+    // 計算エンジンの回転行列が T と同じこと
+    let mut sp = equation::Space::basic(3, [axes[0] as usize, axes[1] as usize, axes[2] as usize], vec![0.0; 3]);
+    sp.rotation = angles.clone();
+    if theta != 0.0 {
+        let r = sp.rotation_matrix().unwrap();
+        for i in 0..rd {
+            for j in 0..rd {
+                assert!((r[i][j] - m[i][j]).abs() < 1e-14, "回転角に分けて戻した行列が違う");
+            }
+        }
+    }
+    angles
+}
+
+/// 斜めの断面（傾き θ・φ、位置 c）を画面と同じ入口で描く
+fn plot_tilted(src: &str, plane: Plane, theta: f64, phi: f64, c: f64) -> graph_core::MeshResult {
+    definitions("");
+    let rotation = tilt_rotation(plane, theta, phi);
+    let rd = equation::rot_dims(3);
+    flat_position(c);
+    plot(src, &[-DOM, DOM, -DOM, DOM, -DOM, DOM], 150, 160, "u,v", &[0.0, TAU, V0, V0 + TAU], "", &[], "", 3, &plane.axes3(), &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &rotation, &vec![0.0; rd], 0.0, 0, false, true, 1, true, 0)
+        .unwrap_or_else(|_| panic!("{src}: 誤り"))
+}
+
+/// 面の上の点 (u, v)（位置 c）の、元の座標（巡回を戻した x, y, z）
+fn to_space(plane: Plane, theta: f64, phi: f64, c: f64, p: [f64; 2]) -> [f64; 3] {
+    let t = tilt_matrix(theta, phi);
+    let q = [p[0], p[1], c];
+    let qh: Vec<f64> = (0..3).map(|i| (0..3).map(|k| t[k][i] * q[k]).sum()).collect();
+    let axes = plane.axes3();
+    let mut out = [0.0; 3];
+    for a in 0..3 {
+        out[axes[a] as usize] = qh[a];
+    }
+    out
+}
+
+/// 線の図形の頂点（面の上の 2D の座標）
+fn tilted_points(src: &str, plane: Plane, theta: f64, phi: f64, c: f64) -> Vec<[f64; 2]> {
+    let (mut a, b, _, _) = vertices_of(plot_tilted(src, plane, theta, phi, c));
+    a.extend(b);
+    a
+}
+
+/// 球 `x^2+y^2+z^2=4` を、どの傾きでも位置 c で切ると、半径 √(4 − c²) の円（中心は原点）
+#[test]
+fn sl10_tilted_sphere_is_a_circle() {
+    for (theta, phi, c) in [(30.0, 0.0, 1.0), (54.7356103172453, 45.0, 0.0), (75.0, -120.0, 1.5), (90.0, 10.0, -0.5), (12.5, 170.0, 1.9)] {
+        for plane in [Plane::Xy, Plane::Yz, Plane::Zx] {
+            let v = tilted_points(SPHERE, plane, theta, phi, c);
+            let r = (4.0f64 - c * c).sqrt();
+            assert!(v.len() > 20, "({theta}, {phi}, {c}): 頂点 {}", v.len());
+            for p in &v {
+                assert!((p[0].hypot(p[1]) - r).abs() < 1e-4, "({theta}, {phi}, {c}): {p:?} の半径が {r} でない");
+            }
+        }
+    }
+}
+
+/// 円錐 `x^2+y^2=z^2` を、面の傾きで切ると楕円（θ < 45°）・放物線（θ = 45°）・双曲線（θ > 45°）。
+/// どの頂点も、3D に戻すと円錐の上。楕円は閉じて箱の中、放物線・双曲線は箱の端まで続く（双曲線は 2 本）
+#[test]
+fn sl10_cone_sections() {
+    let cone = "x^2+y^2=z^2";
+    for (theta, kind) in [(20.0, "楕円"), (45.0, "放物線"), (60.0, "双曲線")] {
+        let (phi, c) = (20.0, 0.5);
+        let v = tilted_points(cone, Plane::Xy, theta, phi, c);
+        assert!(v.len() > 20, "{kind}: 頂点 {}", v.len());
+        for p in &v {
+            let q = to_space(Plane::Xy, theta, phi, c, *p);
+            assert!((q[0] * q[0] + q[1] * q[1] - q[2] * q[2]).abs() < 2e-3, "{kind}: {p:?} → {q:?} が円錐の上にない");
+        }
+        let far = v.iter().map(|p| p[0].abs().max(p[1].abs())).fold(0.0, f64::max);
+        // 円錐の頂点の側（v の負の側）と反対側に分かれる点（双曲線は 2 本: 面の中の、頂点を挟む両側）
+        let t = tilt_matrix(theta, phi);
+        // 面の中で、円錐の軸 (0, 0, 1) が向く向き
+        let axis = [t[0][2], t[1][2]];
+        let side = |p: &[f64; 2]| p[0] * axis[0] + p[1] * axis[1];
+        let (neg, pos) = (v.iter().filter(|p| side(p) < -1.0).count(), v.iter().filter(|p| side(p) > 1.0).count());
+        match kind {
+            "楕円" => {
+                // c = 0.5, θ = 20°: 楕円は面の中で −1.07 ≤ s ≤ 0.23（傾けた向き）に収まる
+                assert!(far < 2.9, "楕円が箱の端まで行った（{far}）");
+            }
+            "放物線" => {
+                assert!(far > 2.99, "放物線が箱の端まで続かない（{far}）");
+                assert!(neg == 0 || pos == 0, "放物線は 1 本（{neg}, {pos}）");
+            }
+            _ => {
+                assert!(far > 2.99, "双曲線が箱の端まで続かない（{far}）");
+                assert!(neg > 0 && pos > 0, "双曲線は 2 本（{neg}, {pos}）");
+            }
+        }
+    }
+}
+
+/// 立方体 |x|, |y|, |z| ≤ 1 を法線 (1, 1, 1)・c = 0 で切ると正六角形（頂点は辺の中点 (±1, ∓1, 0) など、辺の長さ √2、面積 3√3）。
+/// 平面 yz から測っても同じ六角形（面の中の向きは違ってよい）
+#[test]
+fn sl10_cube_hexagon() {
+    let theta = (1.0f64 / 3.0f64.sqrt()).acos().to_degrees();
+    for plane in [Plane::Xy, Plane::Yz] {
+        let m = plot_tilted("abs(x)<=1,abs(y)<=1,abs(z)<=1", plane, theta, 45.0, 0.0);
+        let (pts, lines, tris, area) = vertices_of(m);
+        assert!(tris > 0, "三角形が無い");
+        let want = 3.0 * 3.0f64.sqrt();
+        assert!((area as f64 - want).abs() < 0.01 * want, "面積 {area} が 3√3 でない");
+        // 六角形の頂点（面の上の座標）: 辺の中点 6 つを面に写したもの
+        let t = tilt_matrix(theta, 45.0);
+        let axes = plane.axes3();
+        let mids = [[1.0, -1.0, 0.0], [1.0, 0.0, -1.0], [0.0, 1.0, -1.0], [-1.0, 1.0, 0.0], [-1.0, 0.0, 1.0], [0.0, -1.0, 1.0]];
+        let hex: Vec<[f64; 2]> = mids
+            .iter()
+            .map(|p: &[f64; 3]| {
+                let q = [p[axes[0] as usize], p[axes[1] as usize], p[axes[2] as usize]];
+                let q0: Vec<f64> = (0..3).map(|i| (0..3).map(|k| t[i][k] * q[k]).sum()).collect();
+                assert!(q0[2].abs() < 1e-12, "辺の中点が面の上にない");
+                [q0[0], q0[1]]
+            })
+            .collect();
+        for k in 0..6 {
+            let (a, b) = (hex[k], hex[(k + 1) % 6]);
+            assert!(((a[0] - b[0]).hypot(a[1] - b[1]) - 2.0f64.sqrt()).abs() < 1e-12, "辺の長さ");
+        }
+        // 描いた頂点は全部六角形の中か縁（縁からの距離 2e-3 以内。角の所はメッシュの頂点が 1e-4〜5e-4 はみ出す。
+        // 辺の長さ √2 の 1e-12 は、上の、式で決めた六角形の頂点で確かめる）
+        let inside = |p: &[f64; 2]| {
+            (0..6).all(|k| {
+                let (a, b) = (hex[k], hex[(k + 1) % 6]);
+                let cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+                cross / 2.0f64.sqrt() > -2e-3
+            }) || (0..6).all(|k| {
+                let (a, b) = (hex[k], hex[(k + 1) % 6]);
+                let cross = (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+                cross / 2.0f64.sqrt() < 2e-3
+            })
+        };
+        let bad: Vec<_> = pts.iter().chain(&lines).filter(|p| !inside(p)).take(5).collect();
+        assert!(bad.is_empty(), "平面 {:?}: {bad:?} が六角形の外（六角形 {hex:?}）", plane.axes3());
+        // 六角形の 6 つの角の近く（1e-3 以内）に、描いた頂点がある
+        for h in &hex {
+            assert!(pts.iter().chain(&lines).any(|p| (p[0] - h[0]).hypot(p[1] - h[1]) < 1e-3), "角 {h:?} の近くに頂点が無い");
+        }
+    }
+}
+
+/// 傾き 0 は今の絵とビットまで同じ（回転角が全部 0 になる）
+#[test]
+fn sl10_zero_tilt_is_unchanged() {
+    assert!(tilt_rotation(Plane::Xy, 0.0, 37.0).iter().all(|&a| a == 0.0));
+    graph_core::mesh::set_fixed_timing(true);
+    let c = case(SPHERE, Plane::Xy, 1.0, Want::Empty);
+    let a = bits(plot_case(&c, V0, true).unwrap());
+    let b = bits(plot_case(&c, V0, true).unwrap());
+    assert!(a == b);
+}
+
+/// GLSL は傾きによらない（画素ごとの層は 1 次式だけを直す。SL10 の 4）。回転がある式の 1 次式は傾きで変わる
+#[test]
+fn sl10_glsl_does_not_depend_on_the_tilt() {
+    for src in [SPHERE, BALL, "x^2+y^2=z^2", "abs(x)<=1,abs(y)<=1,abs(z)<=1"] {
+        let a = plot_tilted(src, Plane::Xy, 20.0, 10.0, 0.5);
+        let b = plot_tilted(src, Plane::Xy, 70.0, -100.0, 0.5);
+        let z = plot_case(&case(src, Plane::Xy, 0.5, Want::Empty), V0, true).unwrap();
+        assert!(!a.gpu2d_glsl().is_empty(), "{src}: GPU の式が無い");
+        assert_eq!(a.gpu2d_glsl(), b.gpu2d_glsl(), "{src}: 傾きで GLSL が変わった");
+        // 立方体は、傾き 0 では縦の座標の行（|z| ≤ 1）が数だけになるので GPU の式を作らない（SL1 の #162 の形）。傾けると作る
+        if !src.starts_with("abs") {
+            assert_eq!(a.gpu2d_glsl(), z.gpu2d_glsl(), "{src}: 傾き 0 と GLSL が違う");
+        } else {
+            assert!(z.gpu2d_glsl().is_empty());
+        }
+        assert_ne!(a.gpu2d_affine(), b.gpu2d_affine(), "{src}");
+    }
+}
+
+/// 面の式の欄（D17）: 係数と定数項。誤りの文
+#[test]
+fn sl10_plane_of() {
+    let names = ["x".to_string(), "y".to_string(), "z".to_string()];
+    let p = |s: &str| equation::plane_of(s, &names);
+    assert_eq!(p("x+y+z=0").unwrap(), [1.0, 1.0, 1.0, 0.0]);
+    assert_eq!(p("-x-y-z=0").unwrap(), [-1.0, -1.0, -1.0, 0.0]);
+    let r = p("x+y+z=sqrt(3)").unwrap();
+    assert!((r[3] - 3.0f64.sqrt()).abs() < 1e-15 && r[..3] == [1.0, 1.0, 1.0]);
+    assert_eq!(p("2z=2").unwrap(), [0.0, 0.0, 2.0, 2.0]);
+    assert_eq!(p("x=y").unwrap(), [1.0, -1.0, 0.0, 0.0]);
+    assert_eq!(p("2x-z=1").unwrap(), [2.0, 0.0, -1.0, 1.0]);
+    let r = p("x+pi y=2pi").unwrap();
+    assert!((r[1] - std::f64::consts::PI).abs() < 1e-15 && (r[3] - TAU).abs() < 1e-15);
+    let lin = "1 次式で書いてください（例: x+y+z=0）";
+    assert_eq!(p("x^2+y=0").unwrap_err(), lin);
+    assert_eq!(p("xy=1").unwrap_err(), lin);
+    assert_eq!(p("x+y").unwrap_err(), lin);
+    assert_eq!(p("sin(x)=0").unwrap_err(), lin);
+    assert_eq!(p("x+y=1,z=0").unwrap_err(), lin);
+    assert_eq!(p("x<=1").unwrap_err(), lin);
+    assert_eq!(p("0x=1").unwrap_err(), "x, y, z のどれかを含めてください");
+    assert_eq!(p("x+y+z=a").unwrap_err(), "面の式には数だけを使ってください（動かすなら位置のスライダー）");
+    // 表示中の座標の名前で（4 次元で x, z, w を出しているとき）
+    let n4 = ["x".to_string(), "z".to_string(), "w".to_string()];
+    assert_eq!(equation::plane_of("w-x=1", &n4).unwrap(), [-1.0, 0.0, 1.0, 1.0]);
+    assert!(equation::plane_of("y=1", &n4).is_err());
+}

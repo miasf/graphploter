@@ -1001,6 +1001,15 @@ pub fn eval_constant(source: &str) -> Result<f64, JsError> {
     equation::eval_constant(source).map_err(|e| JsError::new(&e))
 }
 
+/// 面の式の欄（文書 10 の SL10・D17）: 1 次式の面 a·p = d の係数 [a_1, a_2, a_3, d]。`names` は表示中の 3 つの座標の名前
+/// （カンマ区切り。設定の軸の順で、巡回させる前）。1 次式でない・係数が全部 0・パラメータを使う式は Err（文は欄の下に出す）
+#[wasm_bindgen]
+pub fn plane_of(source: &str, names: &str) -> Result<Vec<f64>, JsError> {
+    let ns: Vec<String> = names.split(',').map(|s| s.trim().to_string()).collect();
+    let [a, b, c] = ns.as_slice() else { return Err(JsError::new("内部エラー: 座標の名前は 3 つです")) };
+    equation::plane_of(source, &[a.clone(), b.clone(), c.clone()]).map(|v| v.to_vec()).map_err(|e| JsError::new(&e))
+}
+
 /// パラメータを使ってよい式の値（媒介変数の範囲 0 ≤ t ≤ b など）。
 /// 戻り値は [値]。使ったパラメータの名前は `last_used_params` で取り出す
 #[wasm_bindgen]

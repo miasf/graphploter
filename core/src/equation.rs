@@ -4833,6 +4833,67 @@ pub fn eval_constant_with(source: &str, params: &Params) -> Result<(f64, Vec<Str
     }
 }
 
+/// 面の式の欄（文書 10 の SL10・D17）: 1 次式の面 `a·p = d` の係数 [a_1, a_2, a_3, d]。`names` は表示中の 3 つの座標の名前
+/// （設定の軸の順）。式を「左辺 − 右辺」にし、原点と 3 つの単位の点の値から係数を出し、別の 8 点で 1 次式との差が
+/// 10⁻⁹ (‖a‖‖p‖ + |d| + 1) 以内かを確かめる。使えるのは数と定数（π・√ など）だけ（パラメータは誤り）
+pub fn plane_of(source: &str, names: &[String; 3]) -> Result<[f64; 4], String> {
+    const NOT_LINEAR: &str = "1 次式で書いてください（例: x+y+z=0）";
+    const NO_PARAMS: &str = "面の式には数だけを使ってください（動かすなら位置のスライダー）";
+    let params = Params::new();
+    let chains = parse_system_with(source, &crate::expand::names()).map_err(|_| NOT_LINEAR.to_string())?;
+    let [chain] = chains.as_slice() else { return Err(NOT_LINEAR.into()) };
+    if chain.rels != [Rel::Eq] {
+        return Err(NOT_LINEAR.into());
+    }
+    let l = crate::expand::expand(&chain.exprs[0], &params).map_err(|_| NOT_LINEAR.to_string())?;
+    let r = crate::expand::expand(&chain.exprs[1], &params).map_err(|_| NOT_LINEAR.to_string())?;
+    let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
+    let mut used = Vec::new();
+    f.collect_vars(&mut used);
+    if used.iter().any(|v| !names.contains(v)) {
+        return Err(NO_PARAMS.into());
+    }
+    let refs = [names[0].as_str(), names[1].as_str(), names[2].as_str()];
+    let prog = Program::compile_with(&f, &refs, &params).map_err(|e| if e.starts_with("変数 '") { NO_PARAMS.to_string() } else { NOT_LINEAR.to_string() })?;
+    // 原点・単位の点 4 つと、確かめる 8 点
+    let pts: [[f64; 3]; 12] = [
+        [0.0, 0.0, 0.0],
+        [1.0, 0.0, 0.0],
+        [0.0, 1.0, 0.0],
+        [0.0, 0.0, 1.0],
+        [0.37, -1.3, 2.1],
+        [-2.7, 0.55, -0.8],
+        [3.1, 2.9, -1.7],
+        [-0.45, -2.2, 1.15],
+        [7.5, -3.25, 0.6],
+        [-1.9, 4.4, -5.3],
+        [0.013, 0.021, -0.017],
+        [12.0, 9.5, 11.0],
+    ];
+    let cols: Vec<Vec<f64>> = (0..3).map(|k| pts.iter().map(|p| p[k]).collect()).collect();
+    let mut out = vec![C::new(0.0, 0.0); pts.len()];
+    prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
+    let v: Vec<f64> = out.iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect();
+    if v.iter().any(|x| !x.is_finite()) {
+        return Err(NOT_LINEAR.into());
+    }
+    let f0 = v[0];
+    let a = [v[1] - f0, v[2] - f0, v[3] - f0];
+    let d = -f0;
+    let na = a.iter().map(|x| x * x).sum::<f64>().sqrt();
+    for (p, fv) in pts.iter().zip(&v).skip(4) {
+        let lin = a[0] * p[0] + a[1] * p[1] + a[2] * p[2] - d;
+        let np = p.iter().map(|x| x * x).sum::<f64>().sqrt();
+        if (fv - lin).abs() > 1e-9 * (na * np + d.abs() + 1.0) {
+            return Err(NOT_LINEAR.into());
+        }
+    }
+    if na == 0.0 {
+        return Err(format!("{}, {}, {} のどれかを含めてください", names[0], names[1], names[2]));
+    }
+    Ok([a[0], a[1], a[2], d])
+}
+
 thread_local! {
     /// 最後に作った陽関数の (縦の軸, 式, 表示中の座標の名前)。点を押したときの「注目する点」（極値・零点）を求めるため（[`take_last_explicit`]）
     static LAST_EXPLICIT: std::cell::RefCell<Option<(usize, Expr, [String; 3])>> = const { std::cell::RefCell::new(None) };
