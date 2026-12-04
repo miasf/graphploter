@@ -2872,7 +2872,8 @@ export class Viewer {
     const line = p.outlines.find((l) => !l.userData.dashed)
     if (!line) return
     const o = line.userData.curtain as { pts: Float32Array; values: Float32Array } | undefined
-    if (k.flat && o) {
+    // 被積分関数の曲面から色の範囲を借りている（曲面を同じ色で塗って出している。IV6）間は、縁の線を同じ色で塗っても見えないので式の色
+    if (k.flat && o && style.heightRangeOf === undefined) {
       // colorCurve は点ごとに 3 つの並びの 1 つ目を読む
       const v3 = new Float32Array(3 * o.values.length)
       for (let i = 0; i < o.values.length; i++) v3[3 * i] = o.values[i]
@@ -2921,7 +2922,8 @@ export class Viewer {
       gpu2d: undefined,
       gpu3d: undefined,
       raster: undefined,
-      outline: o.pts,
+      // 縁の線が空（通して再生の ② の始め。upTo = 0）でも線の物を作っておく（後で rebuildCurtain が形だけ差し替える。IV6）
+      outline: o.pts.length > 0 ? o.pts : new Float32Array([NaN, NaN, NaN]),
       outlineValues: undefined,
       outlineDashed: undefined,
       vectorArrows: false,
@@ -4164,6 +4166,8 @@ export class Viewer {
       else g.uHeatRange.value.set(d.zmin, d.zmax)
     }
     this.applyBands(g, style)
+    // 2D の平らな幕の縁の線（値の色）も、面と同じ範囲で塗り直す（範囲を借りる行が変わった・借りている行が作り直された。IV6）
+    if (this.curtains.has(id)) this.curtainLineColors(id)
   }
 
   /** 行 id の図形の高さ（格子用の座標の 3 つ目。2D の塗り分けは値、3D の曲面は z）の、縦の表示範囲に入る範囲（D7） */
@@ -4874,7 +4878,8 @@ export class Viewer {
     for (const l of p.outlines) {
       const material = l.material as LineMaterial
       material.color.copy(this.colorCurve(l, style, p.vivid ? fieldMap : undefined) ? new THREE.Color(1, 1, 1) : c)
-      if (l.userData.vectorShaft) {
+      // 被積分関数の曲面（IV6。behind）の縁の線も、面と一緒に薄くする（④ で曲面を薄くしたとき、箱で切った縁だけが濃く残らないように）
+      if (l.userData.vectorShaft || style.behind) {
         material.opacity = opacity
         material.depthWrite = opacity === 1
         if (material.transparent !== (opacity < 1)) {
@@ -4903,6 +4908,13 @@ export class Viewer {
       // 面の濃さ 0 なら、ふたも見えなくする（透明でも描いて、ステンシルは 0 に戻す）
       q.opacity = opacity
       q.depthWrite = !transparent
+    }
+    // ほぼ同じ所にある線・幕の縁より奥に描く（IV6 の被積分関数の曲面。深さの比べ方だけで、シェーダーは作り直さない）
+    const m0 = mesh0.material as THREE.MeshStandardMaterial
+    if (m0.polygonOffset !== !!style.behind) {
+      m0.polygonOffset = !!style.behind
+      m0.polygonOffsetFactor = style.behind ? 4 : 0
+      m0.polygonOffsetUnits = style.behind ? 16 : 0
     }
     for (const mesh of p.cap ? [mesh0, p.cap] : [mesh0]) {
       const m = mesh.material as THREE.MeshStandardMaterial

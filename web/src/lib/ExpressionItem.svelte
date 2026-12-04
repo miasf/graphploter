@@ -25,6 +25,7 @@
   import { SIGNED_STOPS } from './surfaceMaterial'
   import { valueGradient } from './valueColor'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
+  import { STORY_SPEEDS } from './integralStory'
 
   interface Props {
     item: PlotItem
@@ -148,6 +149,12 @@
     onIntegralUnroll?: (v: number) => void
     /** 幕を広げるの再生・停止 */
     onIntegralUnrollPlay?: () => void
+    /** 被積分関数の曲面の濃さを変える（IV6。計算し直さない） */
+    onIntegralSurface?: (v: number) => void
+    /** 通して再生の再生・停止（IV6） */
+    onIntegralStory?: () => void
+    /** 通して再生の速さ（IV6） */
+    onIntegralStorySpeed?: (v: number) => void
     /** 次元を n にする（「次元を 5 にする」ボタン・成分を足したとき） */
     onSetDims: (n: number) => void
     onLineWidth: (width: number) => void
@@ -291,6 +298,9 @@
     onIntegralLiftPlay,
     onIntegralUnroll,
     onIntegralUnrollPlay,
+    onIntegralSurface,
+    onIntegralStory,
+    onIntegralStorySpeed,
     onSetDims,
     onLineWidth,
     onRange,
@@ -1255,7 +1265,7 @@
           >
         </div>
       {/if}
-      {#if integralView && !integralView.error && integralView.colorScale !== undefined && onIntegralBands}
+      {#if integralView && !integralView.error && (integralView.colorScale !== undefined || integralView.surface !== undefined) && onIntegralBands}
         <!-- 値の色の段（IV2）: なめらかな色か、きりの良い値で区切った段（帯）か。形は作り直さない -->
         <div class="riemann-methods" role="group" aria-label="値の色の段">
           <span class="riemann-title">色</span>
@@ -1273,6 +1283,50 @@
             title="色をきりの良い値（1, 2, 2.5, 5 × 10ⁿ の倍数）で区切った段にし、境に細い線を引く（地図の等高線のように「ここから先は 0.5 以上」と読める）"
             onclick={() => onIntegralBands(BANDS_DEFAULT)}>帯</button
           >
+        </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.story && onIntegralStory}
+        {@const sto = integralView.story}
+        <!-- 通して再生（IV6）: 平面を塗る → 経路を引く → 持ち上げる → 曲面を薄くする → 広げる を 1 つの ▶ で。計算し直さない -->
+        <div class="riemann-methods story" role="group" aria-label="通して再生">
+          <button
+            class="sweep-play"
+            class:on={sto.playing}
+            onclick={() => onIntegralStory()}
+            aria-label={sto.playing ? '止める' : '通して再生する'}
+            title={sto.playing
+              ? '止める（持ち上げ・広げる・曲面の濃さは止めた所のまま）'
+              : '平面を被積分関数の色で塗る → 経路を引く → 値を高さにして持ち上げる → 曲面を薄くして幕だけ残す → 幕をまっすぐに広げる、を順に動かす（広げた図で止まる）'}>{sto.playing ? '❚❚' : '▶'}</button
+          >
+          <span class="riemann-title">通して再生</span>
+          {#each STORY_SPEEDS as v (v)}
+            <button
+              class="riemann-chip"
+              class:on={sto.speed === v}
+              aria-pressed={sto.speed === v}
+              title="再生の速さ {v === 0.5 ? '½' : v} 倍"
+              onclick={() => onIntegralStorySpeed?.(v)}>{v === 0.5 ? '½' : v}×</button
+            >
+          {/each}
+          {#if sto.playing}
+            <span class="story-stage">{sto.waiting ? '図を描いています…' : sto.stage}</span>
+          {/if}
+        </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.surface !== undefined && onIntegralSurface}
+        <!-- 被積分関数の曲面（IV6）: 濃さ 0 で出さない（既定）。幕・立体と同じ高さの色・同じ持ち上げ。計算し直さない -->
+        <div class="integral-sweep">
+          <span class="sweep-name" title="被積分関数 z = f(x, y) の曲面の濃さ（0 で出さない）。幕の上の縁・立体の上の面が、この曲面に乗る">曲面</span>
+          <input
+            type="range"
+            min="0"
+            max="1"
+            step="0.01"
+            value={integralView.surface}
+            aria-label="被積分関数の曲面の濃さ（0 で出さない）"
+            oninput={(e) => onIntegralSurface(e.currentTarget.valueAsNumber)}
+          />
+          <span class="sweep-pct">{integralView.surface.toFixed(2)}</span>
         </div>
       {/if}
       {#if integralView && !integralView.error && integralView.lift !== undefined && onIntegralLift}
@@ -3143,6 +3197,12 @@
     font-size: 12px;
     color: var(--muted);
     margin-right: 2px;
+  }
+  /* 通して再生（IV6）の今の段 */
+  .story-stage {
+    font-size: 12px;
+    color: var(--text);
+    margin-left: 4px;
   }
   .riemann-chip {
     font: inherit;
