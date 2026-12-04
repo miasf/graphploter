@@ -76,6 +76,20 @@ fn handler(op: &str) -> Option<Handler> {
     }
 }
 
+/// 記法の数値の道（EX10）: 厳密値の規則を使わずに、元の積分・和・極限を数値で計算する記法の表（[`super::hiprec`]）。
+/// 表に無い記法（微分・不定積分・評価の角括弧）を含む式は、高い精度の数値を出さない（照らし合わせは今の f64 の道に戻る）
+pub fn numeric_notation(op: &str) -> Option<super::hiprec::Notation> {
+    use super::hiprec::Notation;
+    match op {
+        "sum" => Some(Notation::Sum),
+        "prod" => Some(Notation::Prod),
+        "int" => Some(Notation::Integral),
+        "lim" => Some(Notation::Limit),
+        "seqlim" => Some(Notation::SeqLimit),
+        _ => None,
+    }
+}
+
 impl<'a> Converter<'a> {
     pub fn new(defs: &'a Defs, params: &'a Params) -> Self {
         Converter { defs, params, frames: Vec::new(), depth: 0, decimal: false, analytic: false, uses_ln: false, antiderivative: None, keep_params: false, beyond_f64: false, assume: assume::Assumptions::new() }

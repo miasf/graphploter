@@ -295,12 +295,12 @@ fn properties_from_the_form() {
     assert_eq!(found("@sum(k,0,∞) sin((2k+1)π/2)/(2k+1)"), r"\frac{\pi}{4}");
     // n → ∞ の n は自然数（数列の極限。今の道も n を自然数として計算する）
     assert_eq!(found("@lim(n,∞) cos(nπ)^2"), "1");
-    // sin nπ → 0 は厳密値の道では求まるが、今の道の f64 は sin(n·π) の丸めの誤差が n とともに育って「振動」と見るので、
-    // 照らし合わせの相手が無く出さない（EX10 の高い精度の数値で相手を作る）。前は「関数の極限は存在しない」で止まっていた
-    match run("@seqlim(n,∞) sin(nπ)").outcome {
-        Outcome::NotFound(why) => assert!(why.starts_with("照らし合わせの相手がありません"), "{why}"),
-        other => panic!("{other:?}"),
-    }
+    // sin nπ → 0。今の道の f64 は sin(n·π) の丸めの誤差が n とともに育って「振動」と見るので照らし合わせの相手にならないが、
+    // EX10 の高い精度の数値（元の数列を 60 桁で外挿した値）を相手にして出す。前は「関数の極限は存在しない」で止まっていた
+    let r = run("@seqlim(n,∞) sin(nπ)");
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
+    assert_eq!(r.latex, "0");
+    assert!(r.rules.iter().any(|s| s.contains("高い精度")), "{:?}", r.rules);
     // 実数の変数の極限では整数とみなさない（sin πx は振動する）
     assert!(matches!(run("@lim(x,∞) sin(πx)").outcome, Outcome::NotExist(_) | Outcome::NotFound(_)));
     // 積分の変数は積分の区間の中の実数

@@ -7,6 +7,7 @@
 //! - 関数: 引数の半径を、導関数の大きさの上限で伝える（$\exp$ は $|e^z|(e^r - 1)$、$\ln$ は $\frac{r}{|z| - r}$、$\sin$ は実数なら $r$）
 //! - 分岐のある関数（$\ln$・べき）は、ボールが分岐の切れ目（負の実軸）にかかったら「決まらない」
 //! - 定数（$\gamma$・$G$・$\zeta(n)$・$\Gamma$・$\psi$）は [`consts`](super::consts) の方法で、誤差が $2^{-p}$ より小さくなるように計算する
+//! - 文字は、[`with_values`] で値を入れたときだけ計算できる（EX10 の高い精度の数値: 積分の変数・Σ の添字に数を入れる）
 
 use super::num::{Int, Rat};
 use super::term::{Atom, Term};
@@ -146,8 +147,9 @@ pub fn mag_of(x: &F) -> Mag {
     let bits = s.clone().abs().bit_len() as i64;
     let shift = (bits - 60).max(0);
     let top: Int = Int::from(s.clone().abs()) >> shift as usize;
-    let topf = top.to_f64().value();
-    Mag::norm(topf + 1.0, r.exponent() as i64 + shift)
+    // 切り捨てた下の桁があるときだけ 1 を足す（ちょうどの 2^k を 2 倍に見積もらない。f64 にする丸めは Mag::norm の UP が覆う。EX10）
+    let topf = top.to_f64().value() + if shift > 0 { 1.0 } else { 0.0 };
+    Mag::norm(topf, r.exponent() as i64 + shift)
 }
 
 /// 丸めの誤差の上限（|x| × 2^{1−p}）
@@ -198,6 +200,26 @@ impl Ball {
         Ball { re: x, im: zero(p), rad, p }
     }
 
+    /// 中心 `re + i·im`・半径 `rad` のボール（作業の精度 `p`）
+    pub fn new(re: F, im: F, rad: Mag, p: usize) -> Ball {
+        Ball { re, im, rad, p }
+    }
+
+    /// 有理数のボール
+    pub fn rat(q: &Rat, p: usize) -> Ball {
+        Ball::of_rat(q, p)
+    }
+
+    /// 作業の精度（丸めの誤差の見積もりに使うビット数）
+    pub fn prec(&self) -> usize {
+        self.p
+    }
+
+    /// 値の大きさの上限 |中心| + 半径
+    pub fn abs_upper(&self) -> Mag {
+        self.mag().add(self.rad)
+    }
+
     fn of_rat(q: &Rat, p: usize) -> Ball {
         let x = fl_rat(q, p);
         let err = if *q.denominator() == dashu::integer::UBig::ONE && q.numerator().clone().abs().bit_len() <= p { Mag::ZERO } else { round_err(&x, p).scale(2.0) };
@@ -211,7 +233,7 @@ impl Ball {
 
     /// 中心の大きさの下限（半径を引く前）: max(|re|, |im|) ≤ |中心|。mag_of は上向きなので 1 段下げる。
     /// f64 にしないのは、高い精度（1000 ビット超）で 2^{−1022} より小さい値が 0 になり、半径が消えるため
-    fn mag_lower(&self) -> Mag {
+    pub(crate) fn mag_lower(&self) -> Mag {
         let (mr, mi) = (mag_of(&self.re), mag_of(&self.im));
         (if mr.lt(&mi) { mi } else { mr }).scale(0.5)
     }
@@ -310,10 +332,32 @@ pub fn powi(a: &Ball, k: i64) -> Result<Ball, Undecided> {
     Ok(acc.unwrap())
 }
 
+/// 実部の大きさがこれ以上の $e^z$ は dashu に渡さない（指数が WASM の 32 ビットの isize からあふれないように。EX10）
+const EXP_HUGE_LOG2: i64 = 25;
+
 /// $e^z$
 pub fn exp(z: &Ball) -> Result<Ball, Undecided> {
     let p = z.p;
-    let ea = z.re.exp();
+    if !mag_of(&z.re).lt(&Mag::pow2(EXP_HUGE_LOG2)) {
+        // とても大きい: 値を持てない。とても小さい: 中心 0、半径は |e^{z+δ}| ≤ e^{Re z + r} の上限（2 の指数で上向き）
+        if z.re.sign() == Sign::Positive {
+            return Err(Undecided::Precision);
+        }
+        let x = z.re.to_f64().value() + z.rad.to_f64();
+        if !(x < -1e6) {
+            return Err(Undecided::Precision);
+        }
+        let k = (x * std::f64::consts::LOG2_E).max(-1e15).ceil() as i64 + 1;
+        return Ok(Ball { re: zero(p), im: zero(p), rad: Mag::pow2(k), p });
+    }
+    // e^0 は精度の決まっていない 1 になるので、作業の精度にそろえる（決まっていない数どうしの割り算は dashu がパニックする）
+    let ea = if z.re.repr().significand().is_zero() {
+        fl_int(&Int::ONE, p)
+    } else {
+        let x = if z.re.precision() == 0 { z.re.clone().with_precision(p).value() } else { z.re.clone() };
+        let v = DASHU.with(|c| x.context().exp(x.repr(), Some(&mut c.borrow_mut())));
+        v.map_err(|_| Undecided::Precision)?.value().with_precision(p).value()
+    };
     let (re, im) = if z.is_real() {
         (ea.clone(), zero(p))
     } else {
@@ -380,6 +424,31 @@ fn real_with(z: &Ball, x: F, d: f64) -> Ball {
 
 thread_local! {
     static CONSTS: RefCell<HashMap<(String, usize), F>> = RefCell::new(HashMap::new());
+    /// dashu の定数（$\exp$ の引数を簡約する $\ln 2$ など）を覚えておく所（呼ぶたびに作り直さない。EX10）
+    static DASHU: RefCell<dashu::float::ConstCache> = RefCell::new(dashu::float::ConstCache::new());
+    /// 文字の値（[`with_values`] で入れる。後ろほど内側）
+    static VALUES: RefCell<Vec<(String, Ball)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 文字 `vars` に値を入れて `f` を動かす（入れ子にしてよい。同じ名前は内側の値を使う）。`f` が終わったら外す
+pub fn with_values<T>(vars: Vec<(String, Ball)>, f: impl FnOnce() -> T) -> T {
+    struct Pop(usize);
+    impl Drop for Pop {
+        fn drop(&mut self) {
+            VALUES.with(|v| {
+                let mut v = v.borrow_mut();
+                let len = v.len().saturating_sub(self.0);
+                v.truncate(len);
+            });
+        }
+    }
+    let _pop = Pop(vars.len());
+    VALUES.with(|v| v.borrow_mut().extend(vars));
+    f()
+}
+
+fn value_of(name: &str) -> Option<Ball> {
+    VALUES.with(|v| v.borrow().iter().rev().find(|(n, _)| n == name).map(|(_, b)| b.clone()))
 }
 
 /// 覚えておく定数の値
@@ -407,7 +476,7 @@ pub fn eval(t: &Term, p: usize) -> Result<Ball, Undecided> {
     match t {
         Term::Num(q) => Ok(Ball::of_rat(q, p)),
         Term::Atom(a) => Ok(constant(*a, p)),
-        Term::Sym(s) => Err(Undecided::Domain(format!("文字 {s}"))),
+        Term::Sym(s) => value_of(s).ok_or_else(|| Undecided::Domain(format!("文字 {s}"))),
         Term::Add(v) => {
             let mut acc = eval(&v[0], p)?;
             for x in &v[1..] {
@@ -429,6 +498,10 @@ pub fn eval(t: &Term, p: usize) -> Result<Ball, Undecided> {
 }
 
 fn pow(b: &Term, e: &Term, p: usize) -> Result<Ball, Undecided> {
+    // e^x（ln e を計算しない）
+    if matches!(b, Term::Atom(Atom::E)) {
+        return exp(&eval(e, p)?);
+    }
     if let Term::Num(q) = e {
         if *q.denominator() == dashu::integer::UBig::ONE {
             if let Ok(k) = i64::try_from(q.numerator()) {
@@ -450,10 +523,49 @@ fn pow(b: &Term, e: &Term, p: usize) -> Result<Ball, Undecided> {
                 }
             }
         }
+        // 正の実数の底の有理数乗は n 乗根の整数乗（ln・exp より速い。積分の中の √(1 − x²) など。EX10）
+        if let (Ok(m), Ok(n)) = (i64::try_from(q.numerator()), usize::try_from(q.denominator())) {
+            if n <= 64 && m.unsigned_abs() <= 1 << 20 {
+                let z = eval(b, p)?;
+                let lower = z.mag_lower();
+                if z.is_real() && z.re.sign() == Sign::Positive && z.rad.lt(&lower.scale(0.5)) {
+                    let c = if z.re.precision() == 0 { z.re.clone().with_precision(p).value() } else { z.re.clone() };
+                    let root = if n == 2 { c.sqrt() } else { c.nth_root(n) }.with_precision(p).value();
+                    // |(c+δ)^{1/n} − c^{1/n}| ≤ c^{1/n} · 2|δ/c| / n（|δ/c| ≤ 1/2）
+                    let rad = mag_of(&root).mul(z.rad.div(lower)).scale(2.0 / n as f64).add(round_err(&root, p).scale(2.0)).add(mag_of(&root).mul(Mag::pow2(2 - p as i64)));
+                    return powi(&Ball::real(root, rad, p), m);
+                }
+                return pow_general(b, e, p);
+            }
+        }
+    }
+    pow_general(b, e, p)
+}
+
+/// 一般のべき（指数がちょうどの整数なら整数乗、それ以外は主値の exp(e ln b)）
+fn pow_general(b: &Term, e: &Term, p: usize) -> Result<Ball, Undecided> {
+    let ev = eval(e, p)?;
+    // 指数の値がちょうどの整数（文字に整数を入れた (-1)^k。EX10）なら整数乗（分岐の切れ目を通らない）
+    if let Some(k) = small_int(&ev) {
+        return powi(&eval(b, p)?, k);
     }
     // 一般: b^e = exp(e ln b)（主値）
     let lb = ln(&eval(b, p)?)?;
-    exp(&mul(&eval(e, p)?, &lb))
+    exp(&mul(&ev, &lb))
+}
+
+/// 値がちょうど $|k| \le 2^{20}$ の整数なら k（文字に整数を入れた値。EX10）
+fn small_int(z: &Ball) -> Option<i64> {
+    near_int(z).filter(|(_, r)| r.is_zero()).map(|(k, _)| k)
+}
+
+/// 中心が $|k| \le 2^{20}$ の整数で、半径が $2^{-20}$ 未満なら (k, 半径)（文字に整数を入れて 1 を足した値など。EX10）
+fn near_int(z: &Ball) -> Option<(i64, Mag)> {
+    if !(z.is_real() && z.rad.lt(&Mag::pow2(-20)) && mag_of(&z.re).lt(&Mag::pow2(21))) {
+        return None;
+    }
+    let dashu::base::Approximation::Exact(k) = z.re.to_int() else { return None };
+    i64::try_from(&k).ok().filter(|k| k.unsigned_abs() <= 1 << 20).map(|k| (k, z.rad))
 }
 
 fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
@@ -547,21 +659,43 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
             Ok(Ball::real(n, rad, p))
         }
         Func::Gamma | Func::LogGamma | Func::Digamma | Func::Zeta => {
-            let [Term::Num(q)] = args else { return Err(Undecided::Domain(format!("{f:?} の引数が数でない"))) };
+            // 引数は数。文字に整数を入れた値（和の k! = Γ(k+1) など。EX10）なら、その整数 k で計算し（覚えておかない）、
+            // 引数の半径 r の分を導関数の上界で足す: |Γ'| ≤ |Γ(k)|(ln k + 2)·2、|(ln Γ)'| ≤ ln k + 2、|ψ'| ≤ 3、|ζ'| ≤ 1（k ≥ 1・r < 2^{−20}）
+            let (q, keep, r) = match args {
+                [Term::Num(q)] => (q.clone(), true, Mag::ZERO),
+                [a] => match near_int(&eval(a, p)?) {
+                    Some((k, r)) if k >= 1 || r.is_zero() => (Rat::from(Int::from(k)), false, r),
+                    _ => return Err(Undecided::Domain(format!("{f:?} の引数が数でない"))),
+                },
+                _ => return Err(Undecided::Domain(format!("{f:?} の引数の数"))),
+            };
+            let q = &q;
             let key = format!("{f:?}({q})");
+            let memo = |g: &dyn Fn() -> F| if keep { cached(&key, p, g) } else { g() };
             let v = match f {
-                Func::Gamma => cached(&key, p, || super::consts::gamma(q, p)),
-                Func::LogGamma => cached(&key, p, || super::consts::ln_gamma(q, p)),
-                Func::Digamma => cached(&key, p, || super::consts::digamma(q, p)),
+                Func::Gamma => memo(&|| super::consts::gamma(q, p)),
+                Func::LogGamma => memo(&|| super::consts::ln_gamma(q, p)),
+                Func::Digamma => memo(&|| super::consts::digamma(q, p)),
                 _ => {
                     let n = super::num::as_int(q).and_then(|n| i64::try_from(&n).ok()).filter(|n| *n >= 2).ok_or_else(|| Undecided::Domain("ζ の引数".into()))?;
-                    cached(&key, p, || super::consts::zeta(n as u64, p))
+                    memo(&|| super::consts::zeta(n as u64, p))
                 }
             };
             if !v.repr().is_finite() {
                 return Err(Undecided::Domain(format!("{f:?} の極")));
             }
-            Ok(Ball::real(v.clone(), mag_of(&v).mul(Mag::pow2(6 - p as i64)).add(Mag::pow2(6 - p as i64)), p))
+            let mut rad = mag_of(&v).mul(Mag::pow2(6 - p as i64)).add(Mag::pow2(6 - p as i64));
+            if !r.is_zero() {
+                let lnk = Mag::from_f64(super::num::as_int(q).map_or(0.0, |k| (k.to_f64().value()).ln().max(0.0)) + 2.0);
+                let d = match f {
+                    Func::Gamma => mag_of(&v).mul(lnk).scale(2.0),
+                    Func::LogGamma => lnk,
+                    Func::Digamma => Mag::from_f64(3.0),
+                    _ => Mag::from_f64(1.0),
+                };
+                rad = rad.add(d.mul(r).scale(2.0));
+            }
+            Ok(Ball::real(v.clone(), rad, p))
         }
         _ => Err(Undecided::Domain(format!("関数 {f:?} の高い精度の値はまだ計算できません"))),
     }
