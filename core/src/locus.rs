@@ -255,3 +255,148 @@ impl Walk<'_> {
         }
     }
 }
+
+// ---- ドラッグの取っ手（文書 6 の N4・D5）----
+
+/// ドラッグの取っ手（N4）。画面の点の位置と、動かしたときに変えるスライダー
+#[derive(Debug, Clone)]
+pub struct Handle {
+    /// 今の位置（表示中の座標。2D は縦 0）
+    pub at: [f64; 3],
+    pub kind: HandleKind,
+}
+
+#[derive(Debug, Clone)]
+pub enum HandleKind {
+    /// 1 つのパラメータで決まる点: その値を変えると曲線の上を動く。curve は (値, 点) を細かく取った列（線の切れ目は値も点も NaN）
+    Along { param: String, curve: Vec<(f64, [f64; 3])> },
+    /// 2 つ（3D は 3 つ）のパラメータの 1 次式で決まる点: p = p0 + J (a − a0)。`values` は今の値 a0、
+    /// `jacobian` は表示中の座標についての 3 × k の行列（行ごと）
+    Free { params: Vec<String>, values: Vec<f64>, jacobian: Vec<f64> },
+    /// 動かせない点（パラメータを 2 つ以上使う曲がった式・4 つ以上のパラメータ）。押すと札に理由を出す
+    Fixed { params: Vec<String> },
+}
+
+/// 曲線に沿って動く取っ手の、パラメータを動かす点の数
+const ALONG_SAMPLES: usize = 256;
+
+/// 行の取っ手（無ければ空）。点の行 `(a, b)`・点の定義の行 `A = (a, b)`・軌跡の行の今の点。
+/// `sliders` はスライダーの (名前, 最小, 最大)
+pub fn handles_of(source: &str, s: &crate::pick::Setting, sliders: &[(String, f64, f64)]) -> Result<Vec<Handle>, String> {
+    let slider = |n: &str| sliders.iter().find(|(m, _, _)| m == n);
+    let consts = s.params;
+    // 軌跡の行: 今の点は、軌跡の曲線に沿って動く（曲線は L2 と同じ道。頂点ごとの媒介変数の値も同じ）
+    if source.trim_start().starts_with("@locus") {
+        let Some(crate::equation::Plot::Locus(l)) = locus_line(source, consts, s.space)? else { return Ok(Vec::new()) };
+        let (Some(now), Some(_), Some(first)) = (l.now, slider(&l.var), l.sets.first()) else { return Ok(Vec::new()) };
+        let range = l.range.unwrap_or_else(|| (s.range)(&l.var));
+        let (shape, ts) = crate::mesh::parametric_curve_nd_ts(std::slice::from_ref(first), range, 400, s.size * 1e-4);
+        let d = shape.dims.max(1);
+        let curve = shape
+            .points
+            .chunks_exact(d)
+            .zip(&ts)
+            .map(|(p, &t)| if t.is_finite() && p.iter().all(|v| v.is_finite()) { (t, s.show(p)) } else { (f64::NAN, [f64::NAN; 3]) })
+            .collect();
+        let at = s.show(&Locus::eval(first, now));
+        return Ok(vec![Handle { at, kind: HandleKind::Along { param: l.var.clone(), curve } }]);
+    }
+    // 点の行・点の定義の行
+    let names = crate::expand::names();
+    let Ok(chains) = crate::parser::parse_system_with(source, &names) else { return Ok(Vec::new()) };
+    let [chain] = chains.as_slice() else { return Ok(Vec::new()) };
+    let point = match (chain.rels.as_slice(), chain.exprs.as_slice()) {
+        ([], [e]) => e,
+        ([crate::parser::Rel::Eq], [Expr::Var(n), e]) if crate::equation::coord_index(n).is_none() => e,
+        _ => return Ok(Vec::new()),
+    };
+    let Some(items) = point_items(point, consts, s.space) else { return Ok(Vec::new()) };
+    // リストの点（組み合わせが 2 つ以上）は動かさない
+    let Ok(variants) = crate::equation::expand_lists(&items) else { return Ok(Vec::new()) };
+    let [items] = variants.as_slice() else { return Ok(Vec::new()) };
+    let mut vars = Vec::new();
+    for e in items {
+        e.collect_vars(&mut vars);
+    }
+    // スライダーでない文字（座標・媒介変数）を使う行は、点ではなく曲線・図形
+    if vars.is_empty() || vars.iter().any(|v| slider(v).is_none()) {
+        return Ok(Vec::new());
+    }
+    // スライダーの順にそろえる
+    let params: Vec<String> = sliders.iter().map(|(n, _, _)| n.clone()).filter(|n| vars.contains(n)).collect();
+    let vs: Vec<&str> = params.iter().map(String::as_str).collect();
+    let progs = items.iter().map(|e| Program::compile_with(e, &vs, consts)).collect::<Result<Vec<_>, _>>()?;
+    let eval = |a: &[f64]| -> Vec<f64> {
+        let inputs: Vec<&[f64]> = a.iter().map(std::slice::from_ref).collect();
+        progs
+            .iter()
+            .map(|p| {
+                let mut o = [C::new(0.0, 0.0)];
+                p.eval_batch(&inputs, &mut o);
+                if o[0].im.abs() > 1e-9 * (1.0 + o[0].re.abs()) { f64::NAN } else { o[0].re }
+            })
+            .collect()
+    };
+    let now: Vec<f64> = params.iter().map(|n| consts.get(n).map_or(0.0, |c| c.re)).collect();
+    let p0 = eval(&now);
+    if p0.iter().any(|v| !v.is_finite()) {
+        return Ok(Vec::new());
+    }
+    let at = s.show(&p0);
+    if params.len() == 1 {
+        let (_, lo, hi) = slider(&params[0]).cloned().unwrap_or_default();
+        let curve = (0..ALONG_SAMPLES)
+            .map(|k| {
+                let a = lo + (hi - lo) * k as f64 / (ALONG_SAMPLES - 1) as f64;
+                let p = eval(&[a]);
+                if p.iter().all(|v| v.is_finite()) { (a, s.show(&p)) } else { (f64::NAN, [f64::NAN; 3]) }
+            })
+            .collect();
+        return Ok(vec![Handle { at, kind: HandleKind::Along { param: params[0].clone(), curve } }]);
+    }
+    // 2〜3 個: 成分がパラメータの 1 次式か（記号微分が、どのパラメータも使わない定数か）
+    let linear = params.len() <= 3
+        && items.iter().all(|e| {
+            params.iter().all(|p| match crate::diff::diff(e, p) {
+                Ok(d) => !params.iter().any(|q| d.uses_var(q)),
+                Err(_) => false,
+            })
+        });
+    if !linear {
+        return Ok(vec![Handle { at, kind: HandleKind::Fixed { params } }]);
+    }
+    // 表示中の座標についてのヤコビ行列（表示の写し方は 1 次なので、各パラメータを 1 だけ動かした差）
+    let k = params.len();
+    let mut jacobian = vec![0.0; 3 * k];
+    for c in 0..k {
+        let mut a = now.clone();
+        a[c] += 1.0;
+        let q = s.show(&eval(&a));
+        for r in 0..3 {
+            jacobian[r * k + c] = q[r] - at[r];
+        }
+    }
+    if jacobian.iter().any(|v| !v.is_finite()) {
+        return Ok(Vec::new());
+    }
+    Ok(vec![Handle { at, kind: HandleKind::Free { params, values: now, jacobian } }])
+}
+
+/// 取っ手を画面に渡す形にする: 取っ手ごとに [種類, x, y, z, パラメータの数 k, (スライダーの番号) × k, データの数 m, データ × m]。
+/// 種類 0: 曲線に沿って（データは [値, x, y, z] の列）、1: 自由（データは今の値 k 個とヤコビ行列 3k 個）、2: 動かせない（データなし）
+pub fn encode_handles(handles: &[Handle], sliders: &[(String, f64, f64)]) -> Vec<f64> {
+    let index = |n: &String| sliders.iter().position(|(m, _, _)| m == n).map_or(-1.0, |k| k as f64);
+    let mut out = Vec::new();
+    for h in handles {
+        let (kind, params, data): (f64, Vec<&String>, Vec<f64>) = match &h.kind {
+            HandleKind::Along { param, curve } => (0.0, vec![param], curve.iter().flat_map(|(v, p)| [*v, p[0], p[1], p[2]]).collect()),
+            HandleKind::Free { params, values, jacobian } => (1.0, params.iter().collect(), values.iter().chain(jacobian).copied().collect()),
+            HandleKind::Fixed { params } => (2.0, params.iter().collect(), Vec::new()),
+        };
+        out.extend([kind, h.at[0], h.at[1], h.at[2], params.len() as f64]);
+        out.extend(params.into_iter().map(index));
+        out.push(data.len() as f64);
+        out.extend(data);
+    }
+    out
+}

@@ -7,7 +7,8 @@
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
-  import { evalBounds, evalValue, exprError } from './lib/evalExpr'
+  import { dragHandleData, evalBounds, evalValue, exprError, pickOnto, type PickView } from './lib/evalExpr'
+  import { decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
   import { loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
@@ -189,6 +190,12 @@
     }
     viewer.onPick = handlePick
     viewer.onPoiHover = hoverLabel
+    // 点のドラッグ（文書 6 の N4）: 動かしている間は粗く描き、離したら細かく描き直す
+    viewer.onDragHandle = dragHandle
+    viewer.onDragState = (on) => {
+      draggingHandle = on
+      if (!on) refine()
+    }
     // 2D で画面を動かした・止めたとき: 計算する範囲を決め直す（文書 10 の VW2）
     viewer.onViewRect = onViewRect
     // 描画の土台（WebGL）が失われて戻ったとき: 光線の描き方などは作り直しが要るので、全部の式を描き直す
@@ -629,16 +636,42 @@
       }
     } else pickedId = item.id
     const seq = ++pickSeq
-    const names = screenNames
     const pt: [number, number, number] = [...r.point]
     const heat = flat && heatRows.has(item.id)
     let zValue = heat && r.poi !== undefined ? pt[2] : undefined
     const kinds = r.poi === undefined ? undefined : (r.kinds ?? [r.poi])
     pressedPoi = flat && kinds !== undefined ? { id: item.id, kinds, x: pt[0], y: pt[1] } : null
     const show = () => viewer?.showPick(pt, pointLabel(item, pt, kinds, zValue, r.filled ?? true, r.partners, overlapNotes), item.color, item.id, r.poi === undefined ? null : (r.index ?? null))
+    // 動かせない点（パラメータを 2 つ以上使う曲がった式）は、札に理由（文書 6 の D5）
+    const fixed = viewer?.handlesOf(item.id).map(fixedNote).find((t) => t !== null)
+    if (fixed) overlapNotes = [...overlapNotes, fixed]
     show()
     if (r.poi !== undefined) return
-    // 陽関数の行なら、縦の座標を式から計算し直す（2D の z = f(x, y) の塗り分けは、押した所の z の値を札の次の行に）
+    // 陰関数・媒介変数の曲線と曲面・軌跡なら、式の上の正確な点に戻す（文書 6 の N4。画面のスレッドの WASM で 1 点だけ）。
+    // 寄せた点が押した点から 3 画素より遠い（別の枝へ飛んだ）・戻せない式なら、下の陽関数の道へ
+    const base = overlapNotes
+    const onto = () => {
+      if (seq !== pickSeq || !viewer) return
+      const view = pickView(item, onto)
+      if (view === 'wait') return
+      const got = view && pickOnto(view, [r.point[0], r.point[1], flat ? 0 : r.point[2]], 3 * viewer.pixelSizeAt(r.point), onto)
+      if (got === null && view) return
+      if (got && got !== 'none') {
+        pt[0] = got.point[0]
+        pt[1] = got.point[1]
+        pt[2] = flat ? r.point[2] : got.point[2]
+        overlapNotes = [...base, ...got.vars.map(([n, v]) => `${prettyName(n)} = ${pickNum(v, 1)}`)]
+        show()
+        return
+      }
+      explicitPick(item, seq, pt, heat, show, (v) => (zValue = v))
+    }
+    onto()
+  }
+
+  /** 押した点の縦の座標を、陽関数の行なら式から計算し直す（handlePick の後半。2D の z = f(x, y) の塗り分けは、押した所の z の値を札の次の行に） */
+  function explicitPick(item: PlotItem, seq: number, pt: [number, number, number], heat: boolean, show: () => void, setZ: (v: number) => void) {
+    const names = screenNames
     const m = /^\s*([a-z])\s*=(.*)$/s.exec(item.latex)
     if (!m || item.integralOf !== undefined || item.regionName !== undefined) return
     const lhs = m[1]
@@ -655,7 +688,7 @@
       if (seq !== pickSeq) return
       const v = evalValue(at, currentParams(), run, currentDefinitions(item))
       if (!v || !('value' in v)) return
-      if (flat && axis === 2) zValue = v.value
+      if (flat && axis === 2) setZ(v.value)
       else {
         // 押した点から遠すぎる値（式の読み違い）は使わない
         if (Math.abs(v.value - pt[axis]) > 0.08 * Math.max(span, 1e-9)) return
@@ -664,6 +697,98 @@
       show()
     }
     run()
+  }
+
+  // ---- 点のドラッグ（文書 6 の N4・D5・D6）----
+  // 動かせる点（取っ手）は計算エンジンが行ごとに返す（画面のスレッドの WASM。描き直しの結果が届くたびに求め直す）。
+  // 動かすと、点 → スライダーの値（dragPoints.ts）に直して setParam に渡す（式の文字は変えない。2.5）。
+  // 常微分方程式の初期値の欄が数だけなら、その欄を書き換える（D5 の (3)）
+
+  /** 押した点・取っ手を計算するときの表示の設定（最後の描く依頼から）。範囲の式の計算が WASM の準備待ちなら 'wait'、使えなければ null */
+  function pickView(item: PlotItem, onReady: () => void): PickView | 'wait' | null {
+    const req = poiBase.get(item.id)
+    if (!req || req.coord || req.complexCoords || item.boolean) return null
+    const params = currentParams()
+    const defs = currentDefinitions(item)
+    const ranges: Record<string, [number, number]> = {}
+    for (const [k, r] of Object.entries(item.ranges)) {
+      const b = evalBounds(r, params, onReady, defs)
+      if (b === null) return 'wait'
+      if ('min' in b) ranges[k] = [b.min, b.max]
+    }
+    const d = req.domain
+    const sp = req.space
+    return {
+      source: req.source,
+      defs,
+      params,
+      ranges,
+      dims: sp.dims,
+      axes: sp.axes,
+      slice: sp.slice,
+      rotation: sp.rotation,
+      center: sp.center,
+      perspective: sp.perspective,
+      flat: req.flat,
+      size: Math.hypot(d.xmax - d.xmin, d.ymax - d.ymin, d.zmax - d.zmin),
+    }
+  }
+
+  /** 動かせるスライダー（実数のスライダー。範囲で重ねるものは除く） */
+  function dragSliders(): { name: string; min: number; max: number }[] {
+    return items.filter((it) => it.param && !it.error && !it.slider.complex && !it.slider.stack).map((it) => ({ name: it.param!.name, min: it.slider.min, max: it.slider.max }))
+  }
+
+  /** 計算エンジンに取っ手を聞く行か（点の行・点の定義の行・軌跡の行。ほかの行は聞かない） */
+  const HANDLE_ROW = /^\s*(@locus|\(|[A-Za-z]\w*\s*=)/
+
+  /** 行の取っ手を求め直して Viewer に置く（描き直しの結果が届いたとき） */
+  function refreshHandles(item: PlotItem) {
+    if (!viewer) return
+    const list: Handle[] = []
+    const req = poiBase.get(item.id)
+    if (req && !item.param && !isAux(item) && HANDLE_ROW.test(req.source)) {
+      const view = pickView(item, () => refreshHandles(item))
+      if (view === 'wait') return
+      const sliders = dragSliders()
+      if (view && sliders.length > 0) {
+        const data = dragHandleData(view, sliders, () => refreshHandles(item))
+        if (data === null) return
+        list.push(...decodeHandles(data, sliders.map((s) => s.name)))
+      }
+    }
+    // 常微分方程式の初期値（回していない・表示する軸を入れ替えていない画面だけ。欄の値がそのまま画面の座標）
+    const plain = space.rotation.every((a) => a === 0)
+    if (item.odeStates && plain) {
+      const h = odeFieldHandle(item.odeStates, item.odeVar, item.ode?.init ?? [], item.ode?.t0, lastOdeT0.get(item.id) ?? 0, flat ? screenNames.slice(0, 2) : screenNames, flat)
+      if (h) list.push(h)
+    }
+    viewer.setHandles(item.id, list)
+  }
+
+  /** 常微分方程式を解いた初期時刻（最後の結果。初期時刻の欄が空のときの取っ手の位置） */
+  const lastOdeT0 = new Map<number, number>()
+
+  /** 取っ手を動かしたとき: 点 → スライダー（欄）の値にして、今の入口から動かす */
+  function dragHandle(id: number, k: number, p: Vec3, pixel: number, span: number) {
+    const item = items.find((it) => it.id === id)
+    const h = viewer?.handlesOf(id)[k]
+    if (!item || !h) return
+    const now = Object.fromEntries(Object.entries(currentParams()).map(([n, v]) => [n, v.re]))
+    const v = valuesFor(h, p, now, pixel, span)
+    if (!v) return
+    if (h.kind === 'field') {
+      for (const [f, x] of Object.entries(v)) {
+        const text = fieldText(x, span)
+        if (f === 't0') setOdeStart(item, text)
+        else setOdeInit(item, Number(f.slice(5)), text)
+      }
+      return
+    }
+    for (const [name, x] of Object.entries(v)) {
+      const slider = items.find((it) => it.param?.name === name && !it.error)
+      if (slider && Number.isFinite(x) && x !== slider.param!.re) setParam(slider, x, 0)
+    }
   }
 
   // ---- 保存・共有 ----
@@ -1294,6 +1419,8 @@
   // 1回の計算が持ち時間（12 ms）に収まる細かさで計算する（lib/budget.ts。軽い式は細かいまま）。
   // 指を離したら、粗く計算した式だけを細かく計算し直す。
   let pointerOnControl = false
+  /** グラフの上で点（取っ手）を動かしている間（文書 6 の N4。スライダーを動かしているのと同じく粗く描く） */
+  let draggingHandle = false
   const coarseItems = new Set<number>()
   /** 式ごとの計算時間の見積もり */
   const budget = new Budget()
@@ -1315,7 +1442,7 @@
    * 毎コマ作り直しになるのに、細かさを下げずに頼み続けて激重になっていた
    */
   const upgradeMissed = new Set<number>()
-  const isCoarse = () => pointerOnControl || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || viewMoving
+  const isCoarse = () => pointerOnControl || draggingHandle || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || viewMoving
 
   function refine() {
     viewer?.setBusy(isCoarse())
@@ -1958,6 +2085,8 @@
       if (!prev || prev.name !== res.param.name || prev.re !== res.param.re || prev.im !== res.param.im) {
         paramsChanged(prev && prev.name !== res.param.name ? [prev.name, res.param.name] : [res.param.name], item)
       }
+      // スライダーが増えた・名前が変わった: ほかの行の取っ手（文書 6 の N4）を求め直す（その行の描き直しが先に届いていることがある）
+      if (!prev || prev.name !== res.param.name) for (const it of items) if (it !== item && !it.param) refreshHandles(it)
       return
     }
 
@@ -2058,6 +2187,9 @@
     if (res.mesh.locus?.now && item.locusTrail !== false && !res.mesh.transformOnly) {
       viewer.recordParamTrail(item.id, `${pose.rotation.join()}|${pose.center.join()}|${space.axes.join()}|${flat}`)
     }
+    // 点のドラッグの取っ手（文書 6 の N4）: 結果が届くたびに求め直す（1 点の計算なので軽い）
+    if (res.odeT0 !== undefined && Number.isFinite(res.odeT0)) lastOdeT0.set(item.id, res.odeT0)
+    refreshHandles(item)
     recordBreakdown(item.id, { ...res.timing, transfer, setPlot: performance.now() - s0, source, kind: res.kind, reprojected: !!res.reprojected, transformOnly: !!res.mesh.transformOnly, triangles: res.mesh.indices.length / 3 })
     // 複素平面の点は値を書く（回転・表示する座標の入れ替えで、画面の位置が値と違うときは書かない）
     const plain = space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)

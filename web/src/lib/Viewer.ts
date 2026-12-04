@@ -31,6 +31,7 @@ import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import type { CapData, CutRequest, Domain, LocusData, MeshData, ParamSpan, PlotStyle } from './types'
 import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
+import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -228,6 +229,8 @@ const FAR_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e30)
 const TRAIL_FRAMES = 80 // 約 1 回転分（再生は毎秒 30°）
 /** 軌跡の行の作図の点・線の色（文書 6 の L2） */
 const LOCUS_GRAY = '#7b8190'
+/** 動かせる点（取っ手）の輪の直径（CSS の画素。文書 6 の N4。点の行の点 8 px より大きく） */
+const HANDLE_PX = 15
 
 /** ホイールの1画素あたりの拡大縮小の量（距離の対数）。1目盛り（約 100 px）で e^0.22 ≈ 1.25 倍 */
 /** 拡大で中心の点にここまで（図形の大きさに対する割合）近づいたら、そこからは一定の速さで前に進む（通り抜けられる） */
@@ -477,6 +480,7 @@ export class Viewer {
     this.camera.up.set(0, 0, 1)
     this.controls = new OrbitControls(this.camera, this.renderer.domElement)
     this.setupFreehand() // なぞって描く状態は、ほかの操作より先に受け取る（文書 4 の E2）
+    this.setupHandleDrag() // 点の取っ手のドラッグ（文書 6 の N4）も、視点の操作より先に受け取る
     this.setupMouse()
     this.setupWheel()
     this.setupPick()
@@ -749,6 +753,202 @@ export class Viewer {
     }
     el.addEventListener('pointerup', end, { capture: true })
     el.addEventListener('pointercancel', end, { capture: true })
+  }
+
+  // ---- 点のドラッグ（文書 6 の N4・D6）----
+  //
+  // 動かせる点（取っ手。dragPoints.ts）を、式の色の丸に白い縁の輪で描く。輪の 12 画素（タッチは 20 画素）以内で押し始めたときだけ、
+  // 視点の操作（OrbitControls・setupMouse）に渡さずにドラッグにする。それ以外は今までどおりの視点の操作。
+  // 2 本目の指が触れたら、ドラッグをやめる（2 本指の操作は視点の操作。6 章）。動かすたびに onDragHandle で画面側に知らせる
+
+  /** 式ごとの取っ手と、その輪 */
+  private handleSets = new Map<number, { list: Handle[]; dots: THREE.Points | null }>()
+  /** つかんでいる取っ手（式・番号・指）と、カーソルの下の点を求める面（3D。2D は縦 0 の平面） */
+  private handleDrag: { id: number; k: number; pointer: number; plane: THREE.Plane | null; moved: boolean; x: number; y: number } | null = null
+  /** 取っ手を動かしたとき（p はカーソルの下の点、pixel は 1 画素の長さ、span は表示範囲の幅。どれも表示中の座標） */
+  onDragHandle: ((id: number, k: number, p: Vec3, pixel: number, span: number) => void) | null = null
+  /** 取っ手をつかんだ・離したとき */
+  onDragState: ((dragging: boolean) => void) | null = null
+
+  /** 取っ手を動かしている間か */
+  get draggingHandle(): boolean {
+    return this.handleDrag !== null
+  }
+
+  /** 式の取っ手を置き換える（空なら消す）。動かせない点（fixed）は輪を描かない */
+  setHandles(id: number, list: Handle[]) {
+    const old = this.handleSets.get(id)
+    if (old?.dots) {
+      this.scene.remove(old.dots)
+      old.dots.geometry.dispose()
+      ;(old.dots.material as THREE.Material).dispose()
+    }
+    if (list.length === 0) {
+      this.handleSets.delete(id)
+      this.dirty = true
+      return
+    }
+    const shown = list.filter(draggable)
+    let dots: THREE.Points | null = null
+    if (shown.length > 0) {
+      const color = new THREE.Color(this.styles.get(id)?.color ?? '#2b6cb0').getHex()
+      dots = makeFlatDots(
+        shown.map((h) => ({ p: [h.at[0], h.at[1], this.flat ? 0 : h.at[2]] as [number, number, number], px: HANDLE_PX, filled: true, color, ring: 0xffffff })),
+        this.theme.background,
+        1e6 + 1,
+      )
+      dots.visible = this.styles.get(id)?.visible !== false
+      this.scene.add(dots)
+    }
+    this.handleSets.set(id, { list, dots })
+    this.dirty = true
+  }
+
+  /** 式の取っ手（無ければ空） */
+  handlesOf(id: number): Handle[] {
+    return this.handleSets.get(id)?.list ?? []
+  }
+
+  /** 取っ手の輪の色・見せるか（式の色・表示が変わったとき） */
+  private styleHandles(id: number, style: PlotStyle) {
+    const h = this.handleSets.get(id)
+    if (!h?.dots) return
+    h.dots.visible = style.visible !== false
+    setAllDotColors(h.dots, style.color, 0xffffff)
+    this.dirty = true
+  }
+
+  /** 画面の (clientX, clientY) から px 以内で一番近い、動かせる取っ手（見えている式だけ） */
+  handleAt(clientX: number, clientY: number, px: number): { id: number; k: number } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    const sx = clientX - rect.left
+    const sy = clientY - rect.top
+    let best: { id: number; k: number; d: number } | null = null
+    for (const [id, set] of this.handleSets) {
+      if (!set.dots?.visible) continue
+      for (let k = 0; k < set.list.length; k++) {
+        const h = set.list[k]
+        if (!draggable(h)) continue
+        const q = this.toScreen(new THREE.Vector3(h.at[0], h.at[1], this.flat ? 0 : h.at[2]))
+        if (!q) continue
+        const d = Math.hypot(q.x - sx, q.y - sy)
+        if (d <= px && (!best || d < best.d)) best = { id, k, d }
+      }
+    }
+    return best && { id: best.id, k: best.k }
+  }
+
+  /** 点 p の所の、画面の 1 画素の長さ（表示中の座標で） */
+  pixelSizeAt(p: Vec3): number {
+    const a = new THREE.Vector3(p[0], p[1], this.flat ? 0 : p[2])
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).normalize()
+    const qa = this.toScreen(a)
+    const qb = this.toScreen(a.clone().add(right))
+    const d = qa && qb ? Math.hypot(qb.x - qa.x, qb.y - qa.y) : 0
+    return d > 0 ? 1 / d : this.markRadius(1) / Math.max(this.viewW, 1)
+  }
+
+  /** 表示範囲の幅（欄に書く刻みの元。2D は今の画面の横の幅） */
+  private viewSpan(): number {
+    const d = this.domain
+    if (this.flat) return this.pixelSizeAt([0, 0, 0]) * this.viewW
+    return d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin, d.zmax - d.zmin) : 10
+  }
+
+  /** カーソルの下の点（2D は縦 0 の平面、3D は取っ手を通るつかむ面） */
+  private dragPoint(clientX: number, clientY: number, plane: THREE.Plane | null): Vec3 | null {
+    if (this.flat || !plane) {
+      const q = this.flatPoint(clientX, clientY)
+      return q ? [q[0], q[1], 0] : null
+    }
+    const q = this.rayAt(clientX, clientY).ray.intersectPlane(plane, new THREE.Vector3())
+    return q && [q.x, q.y, q.z].every(Number.isFinite) ? [q.x, q.y, q.z] : null
+  }
+
+  private setupHandleDrag() {
+    const el = this.renderer.domElement
+    let touches = 0
+    let queued: { x: number; y: number } | null = null
+    const send = () => {
+      const g = this.handleDrag
+      const at = queued
+      queued = null
+      if (!g || !at) return
+      const h = this.handleSets.get(g.id)?.list[g.k]
+      const p = this.dragPoint(at.x, at.y, g.plane)
+      if (!h || !p) return
+      this.onDragHandle?.(g.id, g.k, p, this.pixelSizeAt(h.at), this.viewSpan())
+    }
+    const finish = (e: PointerEvent | null) => {
+      const g = this.handleDrag
+      if (!g) return
+      if (queued) send()
+      this.handleDrag = null
+      el.style.cursor = ''
+      this.onDragState?.(false)
+      // 動かさずに離したときは、押したことにする（取っ手の点の値の札。setupPick には pointerdown が届いていないため）
+      if (e && !g.moved && e.pointerType !== 'touch') {
+        const r = this.pickAtScreen(e.clientX, e.clientY)
+        this.onPick?.(r && { ...r, screen: [e.clientX, e.clientY] })
+      }
+    }
+    el.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (e.pointerType === 'touch') touches++
+        if (this.freehand) return
+        // 2 本目の指: ドラッグをやめ、視点の操作にする
+        if (this.handleDrag) {
+          if (e.pointerType === 'touch') finish(null)
+          return
+        }
+        if (touches > 1 || e.button !== 0 || e.shiftKey || e.ctrlKey || e.metaKey || e.altKey) return
+        const hit = this.handleAt(e.clientX, e.clientY, e.pointerType === 'touch' ? HANDLE_HIT_PX.touch : HANDLE_HIT_PX.mouse)
+        if (!hit) return
+        e.stopImmediatePropagation() // 視点の操作・点を押すことには渡さない
+        e.preventDefault()
+        el.setPointerCapture(e.pointerId)
+        this.stopInertia()
+        const h = this.handleSets.get(hit.id)!.list[hit.k]
+        const plane = this.flat ? null : this.grabPlane(new THREE.Vector3(...h.at))
+        this.handleDrag = { ...hit, pointer: e.pointerId, plane, moved: false, x: e.clientX, y: e.clientY }
+        el.style.cursor = 'grabbing'
+        this.onDragState?.(true)
+      },
+      { capture: true },
+    )
+    el.addEventListener(
+      'pointermove',
+      (e) => {
+        const g = this.handleDrag
+        if (!g) {
+          // マウスで取っ手に乗ったら、つかめる印のカーソル
+          if (e.pointerType === 'mouse' && e.buttons === 0 && !this.freehand && this.handleSets.size > 0) {
+            const over = this.handleAt(e.clientX, e.clientY, HANDLE_HIT_PX.mouse) !== null
+            const want = over ? 'grab' : ''
+            if (el.style.cursor !== want && (over || el.style.cursor === 'grab')) el.style.cursor = want
+          }
+          return
+        }
+        if (e.pointerId !== g.pointer) return
+        e.stopImmediatePropagation()
+        if (!g.moved && Math.hypot(e.clientX - g.x, e.clientY - g.y) < 2) return
+        g.moved = true
+        // 1 コマに 1 回だけ知らせる（最後の位置）
+        if (!queued) requestAnimationFrame(send)
+        queued = { x: e.clientX, y: e.clientY }
+      },
+      { capture: true },
+    )
+    const up = (e: PointerEvent) => {
+      if (e.pointerType === 'touch') touches = Math.max(0, touches - 1)
+      const g = this.handleDrag
+      if (!g || e.pointerId !== g.pointer) return
+      e.stopImmediatePropagation()
+      finish(e.type === 'pointerup' ? e : null)
+    }
+    el.addEventListener('pointerup', up, { capture: true })
+    el.addEventListener('pointercancel', up, { capture: true })
   }
 
   // ---- 点を押すと値が出る（学習用。計画のおすすめ 1）----
@@ -5064,6 +5264,7 @@ export class Viewer {
     }
     this.styleGeodesic(id, style)
     this.styleLocus(id, style)
+    this.styleHandles(id, style)
     const extra = this.extras.get(id)
     if (extra) {
       extra.line.visible = style.visible
@@ -5202,6 +5403,7 @@ export class Viewer {
   removePlot(id: number) {
     this.clearRotationTrail(id)
     this.setLocus(id)
+    this.setHandles(id, []) // つかんでいる間に消えても、ドラッグは続ける（描き直しの結果が届いたら画面側が置き直す）
     this.clearParamTrail(id)
     this.setLimitSource(id)
     this.setHoles(id, { holes: undefined } as MeshData)
