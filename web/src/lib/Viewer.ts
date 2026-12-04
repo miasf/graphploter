@@ -746,6 +746,8 @@ export class Viewer {
   private pickMarker: THREE.Mesh | THREE.Points | null = null
   /** 押した点の印の色（2D・3D を切り替えたとき作り直すため） */
   private pickColor = '#222222'
+  /** 押した注目する点が ○（集合に入らない点。文書 15 の PI5）なら、2D の押した印も ○ にする（● で ○ を隠さない） */
+  private pickOpen = false
   /** 印を出している式の注目する点（3D は灰色の球、2D は灰色の平らな円） */
   private poiDots: THREE.InstancedMesh | THREE.Points | null = null
   /** 注目する点の、乗った・押した様子（点の番号 → 様子。2D で大きく描く。PI2 がつなぐ） */
@@ -1085,6 +1087,8 @@ export class Viewer {
     this.pickColor = onSurface ? '#1b1b1f' : color
     this.poiStates.clear()
     if (poiIndex !== null) this.poiStates.set(poiIndex, 'pressed')
+    const poi = id === null ? undefined : this.poiData.get(id)
+    this.pickOpen = poiIndex !== null && !!poi && poi[POI_STRIDE * poiIndex + 4] === 0
     this.pickAt = p
     this.pickFor = id
     this.placePickMarker()
@@ -1137,10 +1141,12 @@ export class Viewer {
     const p = this.pickAt
     if (!p) return this.dropPickMarker()
     if (this.pickMarker && (this.pickMarker instanceof THREE.Points) !== this.flat) this.dropPickMarker()
+    // ● と ○ が変わったら作り直す（○ の注目する点を押したときは ○ の印。PI5）
+    if (this.pickMarker instanceof THREE.Points && this.pickMarker.geometry.getAttribute('aFilled').getX(0) > 0.5 === this.pickOpen) this.dropPickMarker()
     if (this.flat) {
       if (!this.pickMarker) {
         // 注目する点（1e6 − 1）より後に描く
-        this.pickMarker = makeFlatDots([{ p: [0, 0, 0], px: DOT_PX.pick, filled: true, color: 0, ring: 0 }], this.theme.background, 1e6)
+        this.pickMarker = makeFlatDots([{ p: [0, 0, 0], px: DOT_PX.pick, filled: !this.pickOpen, color: 0, ring: 0 }], this.theme.background, 1e6)
         this.scene.add(this.pickMarker)
       }
       setAllDotColors(this.pickMarker as THREE.Points, this.pickColor)

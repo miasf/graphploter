@@ -1193,17 +1193,16 @@ for (const bad of ['\\exists a,x=a', '\\exists a\\in[0,1]x=a', '\\exists a\\in[0
   check(`#145 誤り ${bad}`, message.startsWith('∃ の'), true)
 }
 
-// 文書 15 の PI5（D26）: Desmos の波括弧 `\{条件\}` を `, 条件` に読み替える。今は括弧のままなので、通すステップが済むまで飛ばす
-function pendingUntil(step: string, name: string, got: unknown, want: unknown) {
-  if (JSON.stringify(got) === JSON.stringify(want)) failures++, console.log(`NG  ${name}: ${step} の前なのに通った（飛ばしを外す）`)
-  else console.log(`skip ${name}（${step} で通す）`)
-}
-pendingUntil('PI5', 'D26 範囲の波括弧', latexToText(String.raw`y=x^2\{0<x\le1\}`), 'y=x^(2), 0<x<=1')
-pendingUntil('PI5', 'D26 left-right つきの波括弧', latexToText(String.raw`y=x^2\left\{0<x\le1\right\}`), 'y=x^(2), 0<x<=1')
-pendingUntil('PI5', 'D26 続けた波括弧', latexToText(String.raw`y=x\{x>0\}\{y<2\}`), 'y=x, x>0, y<2')
-// 読み替えない物（今も PI5 の後も同じ）
+// 文書 15 の PI5（D26）: Desmos の波括弧 `\{条件\}` を `, 条件` に読み替える
+check('D26 範囲の波括弧', latexToText(String.raw`y=x^2\{0<x\le1\}`), 'y=x^(2), 0<x<=1')
+check('D26 left-right つきの波括弧', latexToText(String.raw`y=x^2\left\{0<x\le1\right\}`), 'y=x^(2), 0<x<=1')
+check('D26 続けた波括弧', latexToText(String.raw`y=x\{x>0\}\{y<2\}`), 'y=x, x>0, y<2')
+check('D26 lbrace の波括弧', latexToText(String.raw`y=x\left\lbrace x\ge0\right\rbrace`), 'y=x, x>=0')
+check('D26 陰関数の範囲', latexToText(String.raw`x^2+y^2=4\{y\ge0\}`), 'x^(2)+y^(2)=4, y>=0')
+// 読み替えない物（中身が条件でない・前が関係の記号）
 check('D26 ベクトルの波括弧は変えない', latexToText(String.raw`v=\{1,2,3\}`), 'v=(1,2,3)')
 check('D26 集合の書き方は変えない', latexToText(String.raw`\{(x,y)\mid x<1\}`), '⦃(x,y)∣x<1⦄')
+check('D26 名前の後の集合は変えない', latexToText(String.raw`S=\{x>0\}`), latexToText(String.raw`S=\left(x>0\right)`))
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

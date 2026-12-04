@@ -20,7 +20,7 @@ use crate::mesh::Domain;
 use crate::parser::{BinOp, Expr, Formula};
 
 mod outline;
-pub use outline::{atom_values_at, outline_2d, shortest, Outline2d};
+pub use outline::{atom_values_at, outline_2d, shortest, snap_between, Outline2d};
 
 /// 原子の条件の関係（`logic::Op` と同じ。`>`・`≥` は [`Lit::flip`] で向きを持つ）
 pub type Rel = crate::logic::Op;
@@ -37,7 +37,8 @@ pub const RING: usize = 16;
 #[derive(Debug, Clone)]
 pub struct Atom {
     pub g: Program,
-    /// 式（`from_formula` で作ったとき。`from_cuts` では無い）
+    /// 式（`from_formula`・`from_lits` で作ったとき。`from_cuts`・`from_system` では無い）。2D の領域の行（`equation.rs` の `with_scene`）では、
+    /// `g` と同じ表示中の 3 つの座標の式（回転・座標系の名前を入れた後。注目する点の記号微分に使う。文書 15 の PI5）
     pub expr: Option<Expr>,
 }
 
@@ -391,6 +392,16 @@ fn triple_of(node: &Node, lit: &dyn Fn(Lit) -> Triple, unsure: &mut bool) -> Tri
     }
 }
 
+/// 入れ子の演算（閉包・内部・境界・外部）を含むか（含めば、中心の所属もまわりで決まる）
+fn nested(node: &Node) -> bool {
+    match node {
+        Node::Dnf(_) => false,
+        Node::Not(n) => nested(n),
+        Node::And(v) | Node::Or(v) => v.iter().any(nested),
+        Node::Closure(_) | Node::Interior(_) | Node::Boundary(_) | Node::Exterior(_) => true,
+    }
+}
+
 /// 特別な点での (中心, まわり)。入れ子の演算は、中の集合での点の位置（内点・境界点・外点）で中心を決め、まわりは塗る所と同じ
 fn local(node: &Node, center: &dyn Fn(Lit) -> bool, ring: &dyn Fn(usize, Lit) -> bool) -> (bool, [bool; RING]) {
     let place = |c: bool, r: &[bool; RING]| place_of(std::iter::once(c).chain(r.iter().copied()));
@@ -551,6 +562,28 @@ impl SetScene {
         SetScene { dims, atoms, root: Node::Dnf(vec![clause]), relative: Vec::new(), eps: vec![0.0; cuts.len()], size: 1.0 }
     }
 
+    /// 等式と不等式の「かつ」の行（文書 15 の PI5: 範囲つきの曲線 `y = x^2, 0 < x ≤ 1`・`x^2 + y^2 = 4, y ≥ 0`）。
+    /// 原子は等式 F_i（= 0）、不等式 G_j（< 0（厳密）か ≤ 0）の順。等式は全部のかたまりに共通なので相対位相（2.6）の面の等式にする
+    /// （等式が座標の数以上なら点の集まりなので相対位相にしない。[`SetScene::from_lits`] と同じ）。
+    /// `dims` は式の変数の数（2D の表示なら、呼ぶ側が `dims = 2` にしてから [`SetScene::set_view`] を呼ぶ。[`SetScene::from_cuts`] と同じ）
+    pub fn from_system(eqs: &[Program], cuts: &[Program], strict: &[bool]) -> SetScene {
+        let mut s = SetScene::from_cuts(cuts, strict);
+        if eqs.is_empty() {
+            return s;
+        }
+        let m = eqs.len();
+        let mut atoms: Vec<Atom> = eqs.iter().map(|g| Atom { g: g.clone(), expr: None }).collect();
+        atoms.append(&mut s.atoms);
+        let mut clause: Vec<Lit> = (0..m).map(|k| Lit { atom: k, rel: Rel::Eq, flip: false }).collect();
+        if let Node::Dnf(cs) = &s.root {
+            clause.extend(cs[0].iter().map(|l| Lit { atom: l.atom + m, ..*l }));
+        }
+        let dims = eqs[0].vars().len().clamp(1, 3);
+        let relative = if m < dims { (0..m).collect() } else { Vec::new() };
+        let n = atoms.len();
+        SetScene { dims, atoms, root: Node::Dnf(vec![clause]), relative, eps: vec![0.0; n], size: 1.0 }
+    }
+
     /// 表示範囲から、原子ごとの許し ε（|g| の最大の 10⁻⁶ 倍。2D は z = 0 の 33 × 33 点、3D は 17³ 点、1D は 257 点）と
     /// 対角線の長さを決める
     pub fn set_view(&mut self, dom: &Domain) {
@@ -672,8 +705,8 @@ impl SetScene {
         self.point_type_at(p, zero_atoms, &[], lines, delta)
     }
 
-    /// [`SetScene::point_type`] の、中心で定義されない原子（極の上。条件は全部偽）も渡せるもの（BD2）
-    pub fn point_type_at(&self, p: [f64; 3], zero_atoms: &[usize], undefined: &[usize], lines: &[Triple], delta: f64) -> PointType {
+    /// 中心での原子の値（定義されない原子は NaN、0 になる原子・面の等式・許しの中の原子は「ちょうど 0」）
+    fn center_values(&self, p: [f64; 3], zero_atoms: &[usize], undefined: &[usize]) -> Vec<Vec<f64>> {
         let mut center = self.values(&[p]);
         for (j, v) in center.iter_mut().enumerate() {
             if undefined.contains(&j) {
@@ -682,10 +715,26 @@ impl SetScene {
                 v[0] = 0.0;
             }
         }
+        center
+    }
+
+    /// [`SetScene::point_type`] の、中心で定義されない原子（極の上。条件は全部偽）も渡せるもの（BD2）
+    pub fn point_type_at(&self, p: [f64; 3], zero_atoms: &[usize], undefined: &[usize], lines: &[Triple], delta: f64) -> PointType {
+        let center = self.center_values(p, zero_atoms, undefined);
         let dirs = ring_dirs(&self.tangents(p));
         let ring = self.side_values(dirs.iter().map(|&d| axpy(p, delta, d)).collect());
         let (c, r) = local(&self.root, &|l| l.holds(center[l.atom][0]), &|k, l| l.holds(ring[l.atom][k]));
         PointType { center: c, ring: r, lines: lines.to_vec() }
+    }
+
+    /// 点 p が集合に入るか（[`SetScene::point_type_at`] の `center` と同じ答え。注目する点の ● と ○。文書 15 の PI5）。
+    /// 所属の式が入れ子の演算（閉包・内部・境界・外部）を含まなければ、まわりを調べずに中心だけで決める
+    pub fn center_at(&self, p: [f64; 3], zero_atoms: &[usize], undefined: &[usize], delta: f64) -> bool {
+        if nested(&self.root) {
+            return self.point_type_at(p, zero_atoms, undefined, &[], delta).center;
+        }
+        let center = self.center_values(p, zero_atoms, undefined);
+        truth(&self.root, &|l: Lit| l.holds(center[l.atom][0]))
     }
 
     /// 点 p は内点・境界点・外点のどれか。候補から遠い点（どの原子も 0 でなく、定義されている）は所属だけで、
