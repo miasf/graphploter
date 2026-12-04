@@ -2390,7 +2390,11 @@
     // 軌跡の方程式（文書 6 の L4）。動かしている間で、まだ求めていない（pending）なら、前の答えを薄くして出したままにする
     if (!res.mesh.transformOnly) {
       const eq = res.mesh.locus?.equation
+      const prev = item.locusEquationResult
       if (!eq) item.locusEquationResult = undefined
+      // 方程式は覚えていたが、この範囲の除く所（L5）はまだ: 前の除く所の文章を薄くして出したままにする
+      else if (eq.state === 'found' && eq.excludedPending && prev?.state === 'found')
+        item.locusEquationResult = { ...eq, excluded: prev.excluded, excludedNote: prev.excludedNote, excludedStale: true }
       else if (eq.state !== 'pending') item.locusEquationResult = eq
       else if (item.locusEquationResult && item.locusEquationResult.state !== 'pending') item.locusEquationResult = { ...item.locusEquationResult, stale: true }
       else item.locusEquationResult = eq

@@ -1014,7 +1014,31 @@ impl Parser<'_> {
 
     /// 関係の連鎖 `a ≤ b < c` を 1 つ読む（`Expr::Op { op: "rel:≤<", args: [a, b, c] }`。関係が無ければ誤り）
     fn relation_chain(&mut self, what: &str) -> Result<Expr, ParseError> {
-        let mut exprs = vec![self.expr()?];
+        let first = self.expr()?;
+        self.relation_chain_from(first, what)
+    }
+
+    /// 軌跡の引数 1 つ: 式か、範囲の関係の連鎖（`0 < t < π`・`t ≥ 0`）か、`t ∈ ℝ`（`-∞ < t < ∞` と同じ）
+    fn locus_arg(&mut self) -> Result<Expr, ParseError> {
+        let first = self.expr()?;
+        match self.peek() {
+            Tok::Rel(_) => self.relation_chain_from(first, "軌跡の範囲"),
+            Tok::Sym('∈') => {
+                self.next();
+                if self.sym() != Some('ℝ') {
+                    return err("軌跡の範囲は t ∈ ℝ か、0 < t < π のように書いてください", self.pos());
+                }
+                self.next();
+                let inf = Expr::Num(f64::INFINITY);
+                Ok(Expr::Op { op: "rel:<<".into(), args: vec![Expr::Neg(Box::new(inf.clone())), first, inf] })
+            }
+            _ => Ok(first),
+        }
+    }
+
+    /// 1 つ目の式 `first` を読んだ後の、関係の連鎖の残り
+    fn relation_chain_from(&mut self, first: Expr, what: &str) -> Result<Expr, ParseError> {
+        let mut exprs = vec![first];
         let mut rels = String::new();
         while let Tok::Rel(r) = *self.peek() {
             self.next();
@@ -1192,6 +1216,17 @@ impl Parser<'_> {
         }
         if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
             return err(format!("@{name} は条件・集合の中で使ってください"), pos);
+        }
+        // 軌跡 `@locus(M, t, 0 < t < π)`: 範囲は関係の連鎖（端を含まない < も書ける）か `t ∈ ℝ`（文書 6 の L5）
+        if name == "locus" {
+            self.expect(Tok::LParen, "@locus の後の '('")?;
+            let mut args = vec![self.locus_arg()?];
+            while *self.peek() == Tok::Comma {
+                self.next();
+                args.push(self.locus_arg()?);
+            }
+            self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+            return Ok(Expr::Op { op: name, args });
         }
         match op_kind(&name) {
             Some(OpKind::Binder) => {

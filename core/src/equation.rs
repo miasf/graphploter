@@ -691,8 +691,13 @@ fn logic_outside_integrals(source: &str) -> bool {
     while i < chars.len() {
         if chars[i] == '@' {
             let name: String = chars[i + 1..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == '_').collect();
-            let open = i + 1 + name.chars().count();
-            if name == "intset" && chars.get(open) == Some(&'(') {
+            let mut open = i + 1 + name.chars().count();
+            // LaTeX から変えた式は `@locus (…)` と空白を挟む
+            while chars.get(open).is_some_and(|c| c.is_whitespace()) {
+                open += 1;
+            }
+            // 軌跡の範囲 `t ∈ ℝ`（文書 6 の L5）も、その行の中だけの記号
+            if (name == "intset" || name == "locus") && chars.get(open) == Some(&'(') {
                 // 対応する ')' まで飛ばす
                 let mut depth = 0usize;
                 let mut j = open;

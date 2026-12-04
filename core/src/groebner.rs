@@ -515,7 +515,7 @@ fn eval1(c: &[f64], x: f64) -> f64 {
 
 /// 1 変数の多項式（係数は低い次数から）の、[−bound, bound] の中の実根。導関数の根で区間を分け、
 /// 区間ごとの符号の変化（はさみうちで詰める）と、導関数の根で値が 0 に触れる所（重根）から求める
-fn real_roots(c: &[f64]) -> Vec<f64> {
+pub(crate) fn real_roots(c: &[f64]) -> Vec<f64> {
     let mut c = c.to_vec();
     while c.len() > 1 && c.last() == Some(&0.0) {
         c.pop();
@@ -612,9 +612,9 @@ enum Basis {
     Finite(Vec<IPoly<3>>),
 }
 
-fn basis(qs: &[Poly<3>], budget: &Budget) -> Option<Basis> {
+fn basis(qs: &[Poly<3>], budget: &Budget, deadline: f64) -> Option<Basis> {
     let polys = qs.iter().map(IPoly::from_rational).collect::<Option<Vec<_>>>()?;
-    let g = groebner(polys, budget, SOLVE_LIMITS)?;
+    let g = groebner(polys, budget, Limits { deadline, ..SOLVE_LIMITS })?;
     if g.iter().any(|p| p.0.len() == 1 && p.lead_mono() == [0; 3]) {
         return Some(Basis::Empty);
     }
@@ -636,11 +636,29 @@ pub fn solve(eqs: &[Expr], names: &[&str], params: &Params) -> Option<Vec<[f64; 
     }
     let budget = Budget::new(SOLVE_WORK);
     let qs = eqs.iter().map(|e| from_expr(e, names, params)).collect::<Option<Vec<_>>>()?;
-    let Basis::Finite(g) = basis(&qs, &budget)? else { return Some(Vec::new()) };
+    solve_polys(&qs, n, &budget, f64::INFINITY)
+}
+
+/// 整数の係数の多項式（単項式は [x, y, z] の指数）の連立方程式 = 0 の実数の解（[`solve`] と同じ。変数は前から n 個）。
+/// 軌跡の方程式の特異点（f = f_x = f_y = 0。文書 6 の L5 の孤立した点）を求める。時刻 `deadline`（[`crate::timing::now_ms`]）を過ぎたら None
+pub(crate) fn solve_terms(polys: &[Terms<3>], n: usize, budget: &Budget, deadline: f64) -> Option<Vec<[f64; 3]>> {
+    if !(2..=3).contains(&n) || polys.len() < n {
+        return None;
+    }
+    let qs = polys
+        .iter()
+        .map(|t| Poly::normalize(t.iter().map(|(m, c)| (*m, Rat(Big::from(c.clone())))).collect()))
+        .collect::<Option<Vec<Poly<3>>>>()?;
+    solve_polys(&qs, n, budget, deadline)
+}
+
+/// [`solve`] の、式を多項式にした後
+fn solve_polys(qs: &[Poly<3>], n: usize, budget: &Budget, deadline: f64) -> Option<Vec<[f64; 3]>> {
+    let Basis::Finite(g) = basis(qs, budget, deadline)? else { return Some(Vec::new()) };
     // 最後の変数だけの式（係数は厳密な整数）の実根は、厳密に分離して求める（係数が大きいと f64 では桁落ちで偽の根が出る）
     let last = level(&g, n - 1)?;
     let common = last.iter().map(|p| to_univariate(p, n - 1)).reduce(|a, b| poly::gcd(&a, &b))?;
-    let mut sols: Vec<[f64; 3]> = crate::exact::roots::real_roots_f64(&common, &budget)
+    let mut sols: Vec<[f64; 3]> = crate::exact::roots::real_roots_f64(&common, budget)
         .ok()?
         .into_iter()
         .map(|r| {
@@ -677,7 +695,7 @@ pub fn solve(eqs: &[Expr], names: &[&str], params: &Params) -> Option<Vec<[f64; 
     }
     // 前の変数は f64 の代入で求めたので、係数の大きい基底では 10⁻⁵ ほどずれる。もとの式で磨く
     for p in &mut sols {
-        *p = polish(&qs, n, *p);
+        *p = polish(qs, n, *p);
     }
     Some(sols)
 }
@@ -762,7 +780,7 @@ pub fn solve_exact(eqs: &[Expr], names: &[&str], params: &Params, budget: &Budge
         return None;
     }
     let qs = eqs.iter().map(|e| from_expr(e, names, params)).collect::<Option<Vec<_>>>()?;
-    let Basis::Finite(g) = basis(&qs, budget)? else { return Some(Vec::new()) };
+    let Basis::Finite(g) = basis(&qs, budget, f64::INFINITY)? else { return Some(Vec::new()) };
     let zero = QRad::rational(Big::ZERO);
     let mut sols: Vec<Vec<QRad>> = vec![vec![zero.clone(), zero.clone(), zero]];
     for k in (0..n).rev() {

@@ -587,6 +587,8 @@
       return null
     }
   }
+  /** 除く所の文章（文書 6 の L5。「ただし点 $(-1, 0)$ を除く」）を、地の文と数式（`$…$` の中）に分ける */
+  const excludedPieces = (text: string) => text.split('$').map((s, k) => ({ math: k % 2 === 1, s })).filter((p) => p.s !== '')
 
   function setPart(k: number, value: string) {
     if (!parts) return
@@ -2032,6 +2034,17 @@
               {@const m = equationMarkup(l)}
               <span class="eq">{#if k > 0}<span class="eq-iff">⇔</span>{/if}{#if m}{@html m}{:else}{l}{/if}</span>
             {/each}
+            <!-- 除く所（文書 6 の L5）: 媒介変数の範囲で届かない所。図では点線・白抜きの丸 -->
+            {#if eq.excluded}
+              <span class="eq-excluded" class:stale={eq.excludedStale} aria-label="除く所">
+                {#each excludedPieces(eq.excluded) as piece, k (k)}
+                  {@const m = piece.math ? equationMarkup(piece.s) : null}
+                  {#if m}{@html m}{:else}{piece.s}{/if}
+                {/each}
+              </span>
+            {:else if eq.excludedNote}
+              <span class="eq-note">{eq.excludedNote}</span>
+            {/if}
           </span>
         {:else if eq.state === 'failed'}
           <span class="eq-label">方程式は求められません（図だけ）</span>
@@ -3466,8 +3479,14 @@
     color: var(--muted);
     margin-right: 0.4em;
   }
-  .locus-equation.stale .eq {
+  .locus-equation.stale .eq,
+  .locus-equation.stale .eq-excluded,
+  .locus-equation .eq-excluded.stale {
     opacity: 0.45;
+  }
+  .locus-equation .eq-excluded {
+    color: var(--text);
+    font-size: 13px;
   }
   .ms {
     display: inline-block;

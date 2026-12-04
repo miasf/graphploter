@@ -16,8 +16,10 @@ pub struct Locus {
     pub sets: Vec<Vec<Program>>,
     /// 媒介変数の名前
     pub var: String,
-    /// 引数で書いた範囲（無ければ範囲の欄）
+    /// 引数で書いた範囲（無ければ範囲の欄）。端は ±∞ でもよい（文書 6 の L5）
     pub range: Option<(f64, f64)>,
+    /// 範囲の端を含まないか（始め, 終わり）。`0 < t < π` と書いたとき・±∞ の端（文書 6 の L5）
+    pub open: (bool, bool),
     /// `var` と同じ名前のスライダーの値（無ければ None）
     pub now: Option<f64>,
     /// 作図の点（名前と、成分。変数は `var`）
@@ -56,9 +58,32 @@ impl Locus {
         out
     }
 
-    /// 作図の線と今の点を計算する媒介変数の値（スライダーが無ければ範囲の始め）
+    /// 作図の線と今の点を計算する媒介変数の値（スライダーが無ければ範囲の始め。始めが −∞ なら終わり、両方 ∞ なら 0）
     pub fn t_now(&self, range: (f64, f64)) -> f64 {
-        self.now.unwrap_or(range.0)
+        self.now.unwrap_or(if range.0.is_finite() {
+            range.0
+        } else if range.1.is_finite() {
+            range.1
+        } else {
+            0.0
+        })
+    }
+
+    /// 軌跡の曲線（[`crate::mesh::parametric_curve_nd_ts`] と同じ）。範囲の端が ±∞ なら、t = tan τ（|τ| < π/2）で描く
+    pub fn curve_ts(sets: &[Vec<Program>], range: (f64, f64), n: usize, tol: f64) -> (crate::mesh::NdShape, Vec<f64>) {
+        if range.0.is_finite() && range.1.is_finite() {
+            return crate::mesh::parametric_curve_nd_ts(sets, range, n, tol);
+        }
+        crate::mesh::parametric_curve_nd_ts_warped(sets, warp_range(range), n, tol, &|tau: f64| tau.tan())
+    }
+
+    /// 範囲の中の、割合 `frac`（0〜1）の所の媒介変数の値（端が ±∞ なら t = tan τ で）
+    pub fn t_at(range: (f64, f64), frac: f64) -> f64 {
+        if range.0.is_finite() && range.1.is_finite() {
+            return range.0 + (range.1 - range.0) * frac;
+        }
+        let (a, b) = warp_range(range);
+        (a + (b - a) * frac).tan()
     }
 
     /// 媒介変数の値 t での点（座標の順）。複素数の値・定義されない所は NaN
@@ -93,7 +118,7 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
     }
     let expr = crate::parser::parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
     let Expr::Op { op, args } = expr else { return Err(USAGE.into()) };
-    if op != "locus" || !(args.len() == 2 || args.len() == 4) {
+    if op != "locus" || !(2..=4).contains(&args.len()) {
         return Err(USAGE.into());
     }
     let Expr::Var(var) = &args[1] else { return Err(USAGE.into()) };
@@ -101,21 +126,34 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
         return Err(format!("座標の {var} は軌跡の動かす文字にできません（t・a など、ほかの文字にしてください）"));
     }
     let var = var.clone();
-    // 範囲（数とパラメータだけ）
-    let range = if args.len() == 4 {
-        let number = |e: &Expr, what: &str| -> Result<f64, String> {
-            let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("軌跡の範囲の{what}は、数とパラメータだけで書いてください"))?;
-            crate::expand::note_params(p.used_params());
-            let mut o = [C::new(0.0, 0.0)];
-            p.eval_batch(&[], &mut o);
-            if o[0].im.abs() > 1e-12 || !o[0].re.is_finite() {
-                return Err(format!("軌跡の範囲の{what}は実数にしてください"));
+    // 範囲（数とパラメータだけ。端は ±∞ でもよい）
+    let number = |e: &Expr, what: &str| -> Result<f64, String> {
+        if let Some(s) = e.infinity_sign() {
+            return Ok(s as f64 * f64::INFINITY);
+        }
+        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("軌跡の範囲の{what}は、数とパラメータだけで書いてください"))?;
+        crate::expand::note_params(p.used_params());
+        let mut o = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut o);
+        if o[0].im.abs() > 1e-12 || o[0].re.is_nan() {
+            return Err(format!("軌跡の範囲の{what}は実数にしてください"));
+        }
+        Ok(o[0].re)
+    };
+    let (range, open) = match args.len() {
+        4 => {
+            let (a, b) = (number(&args[2], "始め")?, number(&args[3], "終わり")?);
+            if !(a < b) {
+                return Err("軌跡の範囲は、始め < 終わり にしてください".into());
             }
-            Ok(o[0].re)
-        };
-        Some((number(&args[2], "始め")?, number(&args[3], "終わり")?))
-    } else {
-        None
+            // ±∞ の端は含まない
+            (Some((a, b)), (a.is_infinite(), b.is_infinite()))
+        }
+        3 => {
+            let (a, b, open) = range_chain(&args[2], &var, &number)?;
+            (Some((a, b)), open)
+        }
+        _ => (None, (false, false)),
     };
     // 点（名前なら定義の式の木を残す。作図の線に使う）
     let defs = crate::expand::current_defs();
@@ -155,7 +193,44 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
         named.push((name.clone(), progs));
     }
     let now = params.get(&var).map(|c| c.re).filter(|v| v.is_finite());
-    Ok(Some(crate::equation::Plot::Locus(Box::new(Locus { sets, var, range, now, named, segments: walk.segments, label, exprs, consts }))))
+    Ok(Some(crate::equation::Plot::Locus(Box::new(Locus { sets, var, range, open, now, named, segments: walk.segments, label, exprs, consts }))))
+}
+
+/// ±∞ の端のある範囲を描く τ の範囲（t = tan τ。端の ±π/2 は、t が大きくなりすぎないよう少し内側。t は ±10⁸ まで）
+fn warp_range(range: (f64, f64)) -> (f64, f64) {
+    const EDGE: f64 = std::f64::consts::FRAC_PI_2 - 1e-8;
+    (range.0.atan().max(-EDGE), range.1.atan().min(EDGE))
+}
+
+/// 範囲の関係の連鎖（`0 < t < π`・`0 ≤ t < 2π`・`t ≥ 0`・`π > t > 0`・`t ∈ ℝ` を読んだ `-∞ < t < ∞`）を、
+/// 始め・終わりと、端を含まないか（始め, 終わり）にする（文書 6 の L5）
+fn range_chain(e: &Expr, var: &str, number: &dyn Fn(&Expr, &str) -> Result<f64, String>) -> Result<(f64, f64, (bool, bool)), String> {
+    const CHAIN: &str = "軌跡の範囲は 0 < t < π・0 ≤ t ≤ 1・t ≥ 0 のように、動かす文字を真ん中（か片側）に書いてください";
+    let Expr::Op { op, args } = e else { return Err(USAGE.into()) };
+    let Some(rels) = op.strip_prefix("rel:") else { return Err(USAGE.into()) };
+    let rels: Vec<char> = rels.chars().collect();
+    let is_var = |e: &Expr| matches!(e, Expr::Var(n) if n == var);
+    // 小さい側から大きい側へ並べ直す（> の連鎖は逆向き）
+    let (lo_args, lo_rels): (Vec<&Expr>, Vec<char>) = if rels.iter().all(|r| matches!(r, '<' | '≤')) {
+        (args.iter().collect(), rels.clone())
+    } else if rels.iter().all(|r| matches!(r, '>' | '≥')) {
+        (args.iter().rev().collect(), rels.iter().rev().map(|r| if *r == '>' { '<' } else { '≤' }).collect())
+    } else {
+        return Err(CHAIN.into());
+    };
+    let strict = |r: char| r == '<';
+    let (a, b, open) = match (lo_args.as_slice(), lo_rels.as_slice()) {
+        ([a, t, b], [r1, r2]) if is_var(t) => (number(a, "始め")?, number(b, "終わり")?, (strict(*r1), strict(*r2))),
+        // 片側だけ: t < b・a < t
+        ([t, b], [r]) if is_var(t) => (f64::NEG_INFINITY, number(b, "終わり")?, (true, strict(*r))),
+        ([a, t], [r]) if is_var(t) => (number(a, "始め")?, f64::INFINITY, (strict(*r), true)),
+        _ => return Err(CHAIN.into()),
+    };
+    if !(a < b) {
+        return Err("軌跡の範囲は、始め < 終わり にしてください".into());
+    }
+    // ±∞ の端は含まない
+    Ok((a, b, (open.0 || a.is_infinite(), open.1 || b.is_infinite())))
 }
 
 /// 点の式を展開して、空間の次元の数の成分にする（組でなければ None）
@@ -305,7 +380,7 @@ pub fn handles_of(source: &str, s: &crate::pick::Setting, sliders: &[(String, f6
         let Some(crate::equation::Plot::Locus(l)) = locus_line(source, consts, s.space)? else { return Ok(Vec::new()) };
         let (Some(now), Some(_), Some(first)) = (l.now, slider(&l.var), l.sets.first()) else { return Ok(Vec::new()) };
         let range = l.range.unwrap_or_else(|| (s.range)(&l.var));
-        let (shape, ts) = crate::mesh::parametric_curve_nd_ts(std::slice::from_ref(first), range, 400, s.size * 1e-4);
+        let (shape, ts) = Locus::curve_ts(std::slice::from_ref(first), range, 400, s.size * 1e-4);
         let d = shape.dims.max(1);
         let curve = shape
             .points

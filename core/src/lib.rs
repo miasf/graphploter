@@ -205,6 +205,8 @@ struct LocusMesh {
     ts: Vec<f32>,
     /// 軌跡の方程式（L4。[`FLAG_LOCUS_EQUATION`] を付けたときだけ）
     equation: LocusEquation,
+    /// 除く所の点線（L5。表示中の座標の点の列。NaN で切る）
+    excluded_lines: Vec<f32>,
 }
 
 /// 軌跡の方程式（文書 6 の L4）の答え
@@ -217,6 +219,14 @@ struct LocusEquation {
     /// 計算エンジンの文字列（多項式。連立は改行で区切る）
     text: String,
     note: String,
+    /// 除く所（L5）の文章（`$…$` の中は LaTeX。除く所が無ければ空）
+    excluded_text: String,
+    /// 除く所（L5）を調べられなかった理由（調べられたら空）
+    excluded_note: String,
+    /// 動かしている間で、除く所をまだ調べていない（方程式は覚えていたが、この範囲の除く所は覚えていない）
+    excluded_pending: bool,
+    /// 除く所（L5）の点（座標 x, y）: [種類, 点の数 n, x₀, y₀, …] を続けて。種類 0: 孤立した点、1: 部分（点線の点の列）、2: 白抜きの丸
+    excluded: Vec<f64>,
 }
 
 impl From<Result<eliminate::Equation, String>> for LocusEquation {
@@ -226,7 +236,7 @@ impl From<Result<eliminate::Equation, String>> for LocusEquation {
                 state: 1,
                 latex: std::iter::once(e.latex).chain(e.alt).collect::<Vec<_>>().join("\n"),
                 text: e.text,
-                note: String::new(),
+                ..Default::default()
             },
             Err(note) => LocusEquation { state: 2, note, ..Default::default() },
         }
@@ -377,6 +387,27 @@ impl MeshResult {
     /// 同じく、求められない理由
     pub fn locus_equation_note(&self) -> String {
         self.locus.equation.note.clone()
+    }
+    /// 軌跡の除く所（文書 6 の L5。方程式と一緒に求める）の文章（「ただし点 $(-1, 0)$ を除く」。`$…$` の中は LaTeX）。無ければ空
+    pub fn locus_excluded_text(&self) -> String {
+        self.locus.equation.excluded_text.clone()
+    }
+    /// 同じく、除く所を調べられなかった理由（計算が大きすぎるなど）。調べられたら空
+    pub fn locus_excluded_note(&self) -> String {
+        self.locus.equation.excluded_note.clone()
+    }
+    /// 同じく、動かしている間で除く所をまだ調べていない（止まったら調べる）
+    pub fn locus_excluded_pending(&self) -> bool {
+        self.locus.equation.excluded_pending
+    }
+    /// 同じく、除く所の点（座標 x, y。表示中の座標ではない）: [種類, 点の数 n, x₀, y₀, …] を続けて。
+    /// 種類 0: 孤立した点、1: 部分（点線の点の列）、2: 白抜きの丸（孤立した点と、部分の端で届く所の境目の点）
+    pub fn locus_excluded(&self) -> Vec<f64> {
+        self.locus.equation.excluded.clone()
+    }
+    /// 同じく、点線（表示中の座標の点の列。NaN で線を切る）
+    pub fn locus_excluded_lines(&self) -> Vec<f32> {
+        self.locus.excluded_lines.clone()
     }
     /// 3D の陰関数を光線で描くための GLSL（[`MeshResult`] の `gpu3d`）。無ければ空
     pub fn gpu3d_glsl(&self) -> String {
@@ -2474,10 +2505,14 @@ pub fn plot(
         Some(l) if coord.is_none() => l,
         _ => LocusMesh::default(),
     };
-    // 軌跡の方程式（L4）。止まっているときだけ求める（動かしている間は覚えている答えだけ）
+    // 軌跡の方程式（L4）と除く所（L5）。止まっているときだけ求める（動かしている間は覚えている答えだけ）
     if flags & FLAG_LOCUS_EQUATION != 0 && coord.is_none() {
         if let equation::Plot::Locus(l) = &plot {
-            locus.equation = locus_equation(l, &ctx, flags & FLAG_NO_REFINE != 0);
+            let (eq, ex) = locus_equation(l, &ctx, flags & FLAG_NO_REFINE != 0);
+            locus.equation = eq;
+            if let Some(ex) = ex {
+                draw_excluded(&ex, l, &ctx, &mut locus, &mut holes);
+            }
         }
     }
     let has_locus = !locus.now.is_empty() || !locus.named.is_empty() || locus.equation.state != 0;
@@ -4073,7 +4108,7 @@ fn conformal_built(c: &conformal::Conformal, ctx: &Ctx) -> Built {
 fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
     let range = l.range.unwrap_or_else(|| (ctx.range)(&l.var));
     let tol = ctx.size * if ctx.flat { 1e-4 } else { 2e-4 };
-    let (shape, ts) = mesh::parametric_curve_nd_ts(&l.sets, range, 400, tol);
+    let (shape, ts) = locus::Locus::curve_ts(&l.sets, range, 400, tol);
     let t = l.t_now(range);
     let at = |progs: &[eval::Program]| -> [f64; 3] {
         let mut p = ctx.view.apply(&locus::Locus::eval(progs, t));
@@ -4099,26 +4134,90 @@ fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
     Built { shape: Some(shape), curve: true, kind: l.kind_label(), locus: Some(out), ..Default::default() }
 }
 
-/// 軌跡の方程式（文書 6 の L4）。`only_memo` なら（動かしている間）覚えている答えだけ。
+/// 軌跡の方程式（文書 6 の L4）と除く所（L5）。`only_memo` なら（動かしている間）覚えている答えだけ。
 /// 数値の確かめには、元の式（三角関数のまま）で計算した曲線の 48 点を使う
-fn locus_equation(l: &locus::Locus, ctx: &Ctx, only_memo: bool) -> LocusEquation {
+fn locus_equation(l: &locus::Locus, ctx: &Ctx, only_memo: bool) -> (LocusEquation, Option<eliminate::excluded::Excluded>) {
     let Some(items) = &l.exprs else {
-        return LocusEquation { state: 2, note: "リストで点が 2 つ以上あるので、方程式は求めません".into(), ..Default::default() };
+        return (LocusEquation { state: 2, note: "リストで点が 2 つ以上あるので、方程式は求めません".into(), ..Default::default() }, None);
     };
-    let key = eliminate::memo_key(items, &l.var, &l.consts);
-    if let Some(r) = eliminate::recall(&key) {
-        return r.into();
-    }
-    if only_memo {
-        return LocusEquation { state: 3, ..Default::default() };
-    }
     let range = l.range.unwrap_or_else(|| (ctx.range)(&l.var));
-    let Some(first) = l.sets.first() else { return LocusEquation::default() };
-    let given = &first[..items.len().min(first.len())];
-    let samples: Vec<Vec<f64>> = (0..48).map(|k| locus::Locus::eval(given, range.0 + (range.1 - range.0) * (k as f64 + 0.5) / 48.0)).collect();
-    let r = eliminate::eliminate(items, &l.var, &l.consts, &samples, timing::now_ms() + 1000.0);
-    eliminate::remember(key, r.clone());
-    r.into()
+    let key = eliminate::memo_key(items, &l.var, &l.consts);
+    let r = match eliminate::recall(&key) {
+        Some(r) => r,
+        None if only_memo => return (LocusEquation { state: 3, ..Default::default() }, None),
+        None => {
+            let Some(first) = l.sets.first() else { return (LocusEquation::default(), None) };
+            let given = &first[..items.len().min(first.len())];
+            let samples: Vec<Vec<f64>> = (0..48).map(|k| locus::Locus::eval(given, locus::Locus::t_at(range, (k as f64 + 0.5) / 48.0))).collect();
+            let r = eliminate::eliminate(items, &l.var, &l.consts, &samples, timing::now_ms() + 1000.0);
+            eliminate::remember(key.clone(), r.clone());
+            r
+        }
+    };
+    // 除く所（L5）: 方程式と範囲（端を含むか）で決まる。覚えた答えを、範囲の分だけ別に覚える
+    let mut pending = false;
+    let ex = match &r {
+        Ok(eq) => {
+            let ekey = format!("{key}|{range:?}|{:?}", l.open);
+            match eliminate::recall_excluded(&ekey) {
+                Some(x) => x,
+                None if only_memo => {
+                    pending = true;
+                    None
+                }
+                None => {
+                    let x = eliminate::excluded::excluded(eq, range, l.open, timing::now_ms() + 500.0);
+                    eliminate::remember_excluded(ekey, x.clone());
+                    x
+                }
+            }
+        }
+        Err(_) => None,
+    };
+    let mut out: LocusEquation = r.into();
+    out.excluded_pending = pending;
+    match ex {
+        Some(Ok(x)) => {
+            out.excluded_text = x.text.clone();
+            return (out, Some(x));
+        }
+        Some(Err(note)) => out.excluded_note = note,
+        None => {}
+    }
+    (out, None)
+}
+
+/// 除く所（L5）を描く: 部分は点線（式の色）、孤立した点と部分の端は白抜きの丸（`holes`）。座標は表示中の座標に移す
+fn draw_excluded(ex: &eliminate::excluded::Excluded, l: &locus::Locus, ctx: &Ctx, locus: &mut LocusMesh, holes: &mut Vec<f32>) {
+    let dims = l.sets.first().map_or(2, |p| p.len());
+    let show = |q: [f64; 2]| -> [f64; 3] {
+        let mut v = vec![0.0; dims.max(2)];
+        v[0] = q[0];
+        v[1] = q[1];
+        let mut p = ctx.view.apply(&v);
+        if ctx.flat {
+            p[2] = 0.0;
+        }
+        p
+    };
+    let tol = ctx.size * if ctx.flat { 1e-4 } else { 2e-4 };
+    let parts = ex.parts(tol, ctx.size * 100.0);
+    let data = &mut locus.equation.excluded;
+    for q in &ex.points {
+        data.extend([0.0, 1.0, q[0], q[1]]);
+    }
+    for part in &parts {
+        data.extend([1.0, part.len() as f64]);
+        data.extend(part.iter().flatten());
+        if !locus.excluded_lines.is_empty() {
+            locus.excluded_lines.extend([f32::NAN; 3]);
+        }
+        locus.excluded_lines.extend(part.iter().flat_map(|q| show(*q).map(|v| v as f32)));
+    }
+    for q in &ex.holes {
+        data.extend([2.0, 1.0, q[0], q[1]]);
+        holes.extend(show(*q).map(|v| v as f32));
+    }
 }
 
 fn c_kind(c: &conformal::Conformal, ctx: &Ctx) -> String {

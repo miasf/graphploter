@@ -834,7 +834,8 @@ export class Viewer {
     if (old?.dots) {
       this.scene.remove(old.dots)
       old.dots.geometry.dispose()
-      ;(old.dots.material as THREE.Material).dispose()
+      // 材質は次に描いた後で捨てる（retired。結果が届くたびに作り直すので、シェーダーを組み立て直さないように）
+      this.retired.push(old.dots.material as THREE.Material)
     }
     if (list.length === 0) {
       this.handleSets.delete(id)
@@ -1945,7 +1946,7 @@ export class Viewer {
     for (const { line } of this.limitSources.values()) line.material.resolution.set(w, h)
     for (const { line } of this.extras.values()) (line.material as LineMaterial).resolution.set(w, h)
     for (const line of this.geodesics.values()) (line.material as LineMaterial).resolution.set(w, h)
-    for (const m of this.locusMarks.values()) if (m.lines) (m.lines.material as LineMaterial).resolution.set(w, h)
+    for (const m of this.locusMarks.values()) for (const l of [m.lines, m.excluded]) if (l) (l.material as LineMaterial).resolution.set(w, h)
     for (const l of this.lessons.values()) for (const o of [l.curve, l.tangent]) (o.material as LineMaterial).resolution.set(w, h)
     for (const g of this.neighborhoods.values()) for (const o of g.children) if (o instanceof LineSegments2) o.material.resolution.set(w, h)
     this.updateProjection()
@@ -3981,7 +3982,7 @@ export class Viewer {
         const keep = !this.flat && prev instanceof THREE.InstancedMesh ? prev.material : null
         old.line.remove(prev)
         if (keep) prev.dispose()
-        else this.disposeDots(prev)
+        else this.disposeDots(prev, this.retired) // 材質は次に描いた後で捨てる（retired。▶ でシェーダーを組み立て直さないように）
         old.dots = this.makeDots(mesh.positions, () => keep ?? this.dotMaterial(), scale, color)
         old.line.add(old.dots)
       } else {
@@ -4755,7 +4756,7 @@ export class Viewer {
       ;(e.dots.material as THREE.Material).clippingPlanes = this.clipPlanes
     }
     for (const m of this.locusMarks.values()) {
-      for (const o of [m.now, m.named, m.lines]) if (o) (o.material as THREE.Material).clippingPlanes = this.clipPlanes
+      for (const o of [m.now, m.named, m.lines, m.excluded]) if (o) (o.material as THREE.Material).clippingPlanes = this.clipPlanes
     }
     for (const t of this.paramTrails.values()) {
       for (const o of t.group.children) ((o as THREE.Points).material as THREE.Material).clippingPlanes = this.clipPlanes
@@ -5583,7 +5584,7 @@ export class Viewer {
   // ---- 軌跡の行（文書 6 の L2）: 今の点・作図の点と線・スライダーの残像 ----
 
   /** 軌跡の行の今の点（式の色の大きい点）・作図の点（灰色の点）と線分（細い灰色の線） */
-  private locusMarks = new Map<number, { now?: Dots; named?: Dots; lines?: LineSegments2 }>()
+  private locusMarks = new Map<number, { now?: Dots; named?: Dots; lines?: LineSegments2; excluded?: LineSegments2 }>()
   /** 軌跡の行の、スライダーを動かしたときの今の点の残像（[`recordParamTrail`]） */
   private paramTrails = new Map<number, { data: ParamTrail; group: THREE.Group }>()
   /** 軌跡の行の今の点 [x, y, z, 媒介変数の値]（最後に届いた結果） */
@@ -5593,15 +5594,17 @@ export class Viewer {
   private setLocus(id: number, locus?: LocusData, style?: PlotStyle) {
     const old = this.locusMarks.get(id)
     if (old) {
+      // 材質は次に描いた後で捨てる（retired。▶ で結果が届くたびにシェーダーを組み立て直さないように）
       for (const d of [old.now, old.named]) {
         if (!d) continue
         this.scene.remove(d)
-        this.disposeDots(d)
+        this.disposeDots(d, this.retired)
       }
-      if (old.lines) {
-        this.scene.remove(old.lines)
-        old.lines.geometry.dispose()
-        ;(old.lines.material as THREE.Material).dispose()
+      for (const l of [old.lines, old.excluded]) {
+        if (!l) continue
+        this.scene.remove(l)
+        l.geometry.dispose()
+        this.retired.push(l.material as THREE.Material)
       }
       this.locusMarks.delete(id)
       this.dirty = true
@@ -5609,7 +5612,7 @@ export class Viewer {
     if (locus?.now) this.locusNow.set(id, locus.now)
     else this.locusNow.delete(id)
     if (!locus) return
-    const marks: { now?: Dots; named?: Dots; lines?: LineSegments2 } = {}
+    const marks: { now?: Dots; named?: Dots; lines?: LineSegments2; excluded?: LineSegments2 } = {}
     const color = style?.color ?? '#2b6cb0'
     if (locus.now) {
       marks.now = this.makeDotsAt(locus.now.slice(0, 3), () => {
@@ -5638,6 +5641,19 @@ export class Viewer {
       marks.lines.raycast = () => {}
       this.scene.add(marks.lines)
     }
+    if (locus.excluded && locus.excluded.length > 0) {
+      // 除く所の部分（文書 6 の L5）: 式の色の点線。点線の長さは表示範囲の大きさに合わせる（setOutlines と同じ）
+      const d = this.domain
+      const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin) : 20
+      const mat = new LineMaterial({ linewidth: 2.5, color, dashed: true, dashSize: span * 0.02, gapSize: span * 0.012, clippingPlanes: this.clipPlanes })
+      mat.resolution.set(this.viewW, this.viewH)
+      marks.excluded = new LineSegments2(this.curveGeometry(locus.excluded), mat)
+      if (marks.excluded.geometry.getAttribute('instanceStart')) marks.excluded.computeLineDistances()
+      else marks.excluded.geometry.instanceCount = 0
+      marks.excluded.frustumCulled = false
+      marks.excluded.raycast = () => {}
+      this.scene.add(marks.excluded)
+    }
     this.locusMarks.set(id, marks)
     if (style) this.styleLocus(id, style)
     this.dirty = true
@@ -5655,6 +5671,10 @@ export class Viewer {
       const construction = visible && style.locusConstruction !== false
       if (m.named) m.named.visible = construction
       if (m.lines) m.lines.visible = construction
+      if (m.excluded) {
+        m.excluded.visible = visible
+        ;(m.excluded.material as LineMaterial).color.set(style.color)
+      }
     }
     const trail = this.paramTrails.get(id)
     if (trail) {
@@ -5685,7 +5705,8 @@ export class Viewer {
       group.remove(o)
       const p = o as THREE.Points
       p.geometry.dispose()
-      ;(p.material as THREE.Material).dispose()
+      // 材質は次に描いた後で捨てる（retired。シェーダーを組み立て直さないように）
+      this.retired.push(p.material as THREE.Material)
     }
     for (const band of trailBands(trail)) {
       const geo = new THREE.BufferGeometry()
@@ -5953,7 +5974,8 @@ export class Viewer {
     if (old) {
       this.scene.remove(old)
       old.geometry.dispose()
-      ;(old.material as THREE.Material).dispose()
+      // 材質は次に描いた後で捨てる（retired。▶ で結果が届くたびにシェーダーを組み立て直さないように）
+      this.retired.push(old.material as THREE.Material)
       this.holeMarks.delete(id)
     }
     // 有限でない点は描かない（写像の行の極は、像が無限遠なので移行 s > 0 では NaN。文書 4 の C1）
