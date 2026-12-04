@@ -7851,20 +7851,35 @@ pub fn parametric_edges_nd(sets: &[Vec<Program>], r: &[(f64, f64)], n: usize, to
 }
 
 pub fn parametric_curve_nd(sets: &[Vec<Program>], t: (f64, f64), n: usize, tol: f64) -> NdShape {
+    parametric_curve_nd_ts(sets, t, n, tol).0
+}
+
+/// [`parametric_curve_nd`] と同じ曲線と、点ごとの媒介変数の値（点と同じ順。線の切れ目は NaN）。軌跡の行（L2）が、
+/// 曲線の頂点ごとの媒介変数の値を返す（N4 のドラッグで使う）
+pub fn parametric_curve_nd_ts(sets: &[Vec<Program>], t: (f64, f64), n: usize, tol: f64) -> (NdShape, Vec<f64>) {
     let dims = sets.first().map_or(0, |p| p.len());
     let mut points = Vec::new();
+    let mut params = Vec::new();
     for (k, progs) in sets.iter().enumerate() {
         if k > 0 {
             points.extend(std::iter::repeat_n(f64::NAN, dims)); // 曲線どうしの間で線を切る
+            params.push(f64::NAN);
         }
         let set = ProgramSet::new(progs);
-        points.extend(curve_nd(&|ts: &[f64]| eval_nd(&set, &[ts], ts.len()), progs.len(), t, n, tol));
+        let (p, ts) = curve_nd_ts(&|ts: &[f64]| eval_nd(&set, &[ts], ts.len()), progs.len(), t, n, tol);
+        points.extend(p);
+        params.extend(ts);
     }
-    NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false }
+    (NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false }, params)
 }
 
 /// 1本の曲線の点（適応サンプリング）。`eval` は媒介変数の値の列から、d 次元の点を並べたものを計算する
 fn curve_nd(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64) -> Vec<f64> {
+    curve_nd_ts(eval, d, t, n, tol).0
+}
+
+/// [`curve_nd`] の点と、点ごとの媒介変数の値（線の切れ目の点は NaN）
+fn curve_nd_ts(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64) -> (Vec<f64>, Vec<f64>) {
     const MAX_POINTS: usize = 200_000;
     const PASSES: usize = 14;
     let split = |flat: Vec<f64>| -> Vec<Vec<f64>> { flat.chunks_exact(d).map(|c| c.to_vec()).collect() };
@@ -7934,13 +7949,16 @@ fn curve_nd(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize
     // 分け直しきれなかった長い区間は、値が飛んでいる（例: tan t の極）とみなして線を切る
     let jump = tol * 200.0;
     let mut points = Vec::with_capacity(ps.len() * d);
+    let mut params = Vec::with_capacity(ps.len());
     for k in 0..ps.len() {
         if k > 0 && todo[k - 1] && finite(&ps[k - 1]) && finite(&ps[k]) && dist(&ps[k - 1], &ps[k]) > jump {
             points.extend(std::iter::repeat_n(f64::NAN, d));
+            params.push(f64::NAN);
         }
         points.extend_from_slice(&ps[k]);
+        params.push(ts[k]);
     }
-    points
+    (points, params)
 }
 
 /// いくつかのメッシュを1つにまとめる（リストで複数の図形になったとき）。曲線なら間に NaN を入れて線を切る

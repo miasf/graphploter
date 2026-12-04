@@ -14,10 +14,17 @@ const WIDTH: f64 = 6.0;
 
 /// 画面と同じ入口で描く。`t` の範囲は `range`
 fn run(src: &str, defs: &str, range: [f64; 2]) -> Result<MeshResult, String> {
+    run_with(src, defs, range, &[], false)
+}
+
+/// スライダー（名前と実数の値）と 2D 表示を付けて描く
+fn run_with(src: &str, defs: &str, range: [f64; 2], sliders: &[(&str, f64)], flat: bool) -> Result<MeshResult, String> {
     definitions(defs);
+    let names = sliders.iter().map(|s| s.0).collect::<Vec<_>>().join(",");
+    let values: Vec<f64> = sliders.iter().flat_map(|s| [s.1, 0.0]).collect();
     plot(
-        src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &range, "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
-        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, 0,
+        src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &range, &names, &values, "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
     )
     .map_err(|_| format!("{src} が描けない"))
 }
@@ -296,18 +303,163 @@ fn user_definition_wins_over_geometry_function() {
 
 // ---- まだ書けない行（各ステップで外す） ----
 
-/// L2: `@locus(M, t, 0, π)` が半円を描く
+/// L2: `@locus(M, t, 0, π)` が半円を描く（範囲の欄が 0〜2π でも、引数の範囲を使う）
 #[test]
-#[ignore = "L2"]
 fn locus_half_circle() {
-    check_curve(&case("同じ。ただし"), Some(&circle(1.0, 0.0, 0.5, 0.0, PI)));
+    let mut c = case("同じ。ただし");
+    c.range = [0.0, 2.0 * PI];
+    check_curve(&c, Some(&circle(1.0, 0.0, 0.5, 0.0, PI)));
+    // 下半分（y < 0）は描かない
+    let pts = points(&run(c.src, c.defs, c.range).unwrap());
+    assert!(pts.iter().all(|p| p[1] >= -1e-6), "下半分を描いている");
 }
 
 /// L2: 放物線の頂点の軌跡
 #[test]
-#[ignore = "L2"]
 fn locus_of_vertex() {
     check_curve(&case("放物線"), None);
+}
+
+// ---- L2: 軌跡の行 ----
+
+/// L2: 1 行目を `@locus(M, t)` で（範囲は範囲の欄）。2D 表示でも同じ曲線
+#[test]
+fn locus_uses_range_field() {
+    let mut c = case("A(2,0)");
+    c.src = "@locus(M, t)";
+    check_curve(&c, Some(&circle(1.0, 0.0, 0.5, 0.0, 2.0 * PI)));
+    let m = run_with(c.src, c.defs, c.range, &[], true).unwrap();
+    let pts = points(&m);
+    assert!(on_curve(&pts, c.truth) < 1e-6 && coverage(&pts, &circle(1.0, 0.0, 0.5, 0.0, 2.0 * PI)) < 5e-3, "2D の曲線");
+    assert_eq!(m.params(), "t", "範囲の欄を出す");
+    // 引数で範囲を書いたら、範囲の欄は出さない
+    assert_eq!(run("@locus(M, t, 0, pi)", MID_DEFS, [0.0, 1.0]).unwrap().params(), "");
+}
+
+/// 点から折れ線（頂点の列。NaN は切れ目）までの距離
+fn to_polyline(p: [f64; 2], line: &[f32]) -> f64 {
+    let v: Vec<[f64; 2]> = line.chunks(3).map(|q| [q[0] as f64, q[1] as f64]).collect();
+    let mut best = f64::INFINITY;
+    for w in v.windows(2) {
+        let (a, b) = (w[0], w[1]);
+        if !(a[0].is_finite() && b[0].is_finite()) {
+            continue;
+        }
+        let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+        let l2 = dx * dx + dy * dy;
+        let s = if l2 > 0.0 { (((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+        best = best.min((p[0] - a[0] - s * dx).hypot(p[1] - a[1] - s * dy));
+    }
+    best
+}
+
+/// L2 の完了の条件: スライダー t を ▶ で 1 周させたときの今の点（残像）が、曲線の折れ線から 1 画素（表示範囲の幅の 1/1000）以内。
+/// 2D 表示と 3D 表示の両方
+#[test]
+fn trail_lies_on_the_curve() {
+    for flat in [false, true] {
+        for (src, defs) in [("@locus(M, t)", MID_DEFS), ("@locus(M, t)", "A=(2,0)\nP=(cos(t),sin(t))\nM= @mid (A,P)")] {
+            // 曲線はスライダーの値によらない
+            let curve = run_with(src, defs, [0.0, 2.0 * PI], &[("t", 0.3)], flat).unwrap().positions();
+            // ▶ は最小値から最大値まで 4 秒（60 コマ / 秒で 240 コマ）。間引いて 97 コマ
+            for k in 0..=96 {
+                let t = 2.0 * PI * k as f64 / 96.0;
+                let m = run_with(src, defs, [0.0, 2.0 * PI], &[("t", t)], flat).unwrap();
+                let now = m.locus_now();
+                assert_eq!(now.len(), 4, "今の点が無い");
+                assert!((now[3] - t).abs() < 1e-12, "今の点の媒介変数 {}", now[3]);
+                // 今の点は M(t) = ((2 + cos t)/2, sin t / 2)
+                assert!((now[0] - (2.0 + t.cos()) / 2.0).abs() < 1e-12 && (now[1] - t.sin() / 2.0).abs() < 1e-12, "今の点 {now:?}");
+                if flat {
+                    assert_eq!(now[2], 0.0);
+                }
+                let d = to_polyline([now[0], now[1]], &curve);
+                assert!(d <= WIDTH / 1000.0, "t = {t}: 残像の点が曲線から {d} 離れている（2D: {flat}）");
+            }
+        }
+    }
+}
+
+/// スライダーが無ければ今の点は出さない。あれば、そのスライダーを使ったパラメータに数える（値が変わったら描き直す）
+#[test]
+fn now_point_only_with_slider() {
+    let m = run("@locus(M, t)", MID_DEFS, [0.0, 2.0 * PI]).unwrap();
+    assert!(m.locus_now().is_empty());
+    let m = run_with("@locus(M, t)", MID_DEFS, [0.0, 2.0 * PI], &[("t", 1.0)], false).unwrap();
+    assert!(m.used_params().split(',').any(|n| n == "t"), "{}", m.used_params());
+    // 動かす文字 a がスライダーでもある（放物線の頂点）
+    let m = run_with("@locus(V, a, -3, 3)", "V=(-a, a-a^2)", [0.0, 1.0], &[("a", 0.5)], false).unwrap();
+    let now = m.locus_now();
+    assert!((now[0] + 0.5).abs() < 1e-12 && (now[1] - 0.25).abs() < 1e-12, "{now:?}");
+    check_curve(&case("放物線"), None);
+}
+
+/// 作図の線の組の名前（"AP" など）
+fn segment_names(m: &MeshResult) -> Vec<String> {
+    let names: Vec<String> = m.locus_names().split(',').map(String::from).collect();
+    m.locus_segments().chunks(2).map(|s| format!("{}{}", names[s[0] as usize], names[s[1] as usize])).collect()
+}
+
+/// L2 の完了の条件: 作図の線の組が mid(A, P) で {AP}、meet(A, B, C, D) で {AB, CD}
+#[test]
+fn construction_segments_follow_the_definition() {
+    let m = run_with("@locus(M, t)", "A=(2,0)\nP=(cos(t),sin(t))\nM= @mid (A,P)", [0.0, 2.0 * PI], &[("t", PI / 2.0)], false).unwrap();
+    assert_eq!(segment_names(&m), ["AP"]);
+    assert_eq!(m.locus_names(), "A,P");
+    // 作図の点は t の今の値（π/2）で: A(2, 0)、P(0, 1)。線分 AP の端も同じ
+    let named = m.locus_named();
+    let want = [2.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+    assert!(named.iter().zip(want).all(|(g, w)| (*g as f64 - w).abs() < 1e-6), "{named:?}");
+    assert!(m.construction().iter().zip(want).all(|(g, w)| (*g as f64 - w).abs() < 1e-6), "{:?}", m.construction());
+    // 2 直線の交点: AB と CD
+    let defs = "A=(-2,0)\nB=(1,t)\nC=(0,-2)\nD=(1,1)\nM= @meet (A,B,C,D)";
+    let m = run("@locus(M, t, -2, 2)", defs, [0.0, 1.0]).unwrap();
+    assert_eq!(segment_names(&m), ["AB", "CD"]);
+    // 2 点の差 P − A は AP（定義の中の定義にも入る）
+    let m = run("@locus(M, t)", "A=(1,0)\nP=(cos(t),sin(t))\nQ=A+2(P-A)\nM=Q", [0.0, 2.0 * PI]).unwrap();
+    assert_eq!(m.locus_names(), "Q,A,P");
+    assert_eq!(segment_names(&m), ["AP"]);
+    // 中点を (A + P)/2 と書けば点だけ（結ぶ線は図形の関数・差から決める）
+    let m = run("@locus(M, t)", MID_DEFS, [0.0, 2.0 * PI]).unwrap();
+    assert_eq!(m.locus_names(), "A,P");
+    assert!(segment_names(&m).is_empty());
+    // 三角形の重心は 3 辺
+    let m = run("@locus(G, t)", "A=(0,0)\nB=(2,0)\nC=(cos(t),1+sin(t))\nG= @centroid (A,B,C)", [0.0, 2.0 * PI]).unwrap();
+    assert_eq!(segment_names(&m), ["AB", "BC", "CA"]);
+}
+
+/// 曲線の頂点ごとの媒介変数の値（N4 で使う）: 頂点と同じ数で、その値の点がその頂点
+#[test]
+fn curve_vertices_carry_their_parameter() {
+    for flat in [false, true] {
+        let m = run_with("@locus(M, t)", MID_DEFS, [0.0, 2.0 * PI], &[], flat).unwrap();
+        let (pos, ts) = (m.positions(), m.locus_ts());
+        assert_eq!(pos.len(), 3 * ts.len());
+        assert!(ts.first() == Some(&0.0) && (*ts.last().unwrap() as f64 - 2.0 * PI).abs() < 1e-6);
+        for (p, &t) in pos.chunks(3).zip(&ts) {
+            let t = t as f64;
+            assert!((p[0] as f64 - (2.0 + t.cos()) / 2.0).abs() < 1e-5 && (p[1] as f64 - t.sin() / 2.0).abs() < 1e-5, "t = {t}: {p:?}");
+        }
+    }
+}
+
+/// 3 次元の点の軌跡（3D 表示）と、書き方の誤り
+#[test]
+fn locus_in_space_and_errors() {
+    let m = run("@locus(M, t)", "A=(0,0,2)\nP=(cos(t),sin(t),0)\nM= @mid (A,P)", [0.0, 2.0 * PI]).unwrap();
+    let pos = m.positions();
+    assert!(pos.chunks(3).filter(|p| p[0].is_finite()).all(|p| (p[2] - 1.0).abs() < 1e-6 && ((p[0] as f64).hypot(p[1] as f64) - 0.5).abs() < 1e-5));
+    // 誤りは計算エンジンの内側の関数で見る（WASM の外では JsError を作れない）
+    let err = |src: &str| {
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(MID_DEFS, &Default::default()));
+        match graph_core::equation::compile(src) {
+            Err(e) => e,
+            Ok(_) => panic!("{src} が誤りにならない"),
+        }
+    };
+    assert!(err("@locus(M)").contains("locus(M, t)"));
+    assert!(err("@locus(M, x)").contains("座標"));
+    assert!(err("@locus(3, t)").contains("組"));
 }
 
 /// L3: アポロニウスの円

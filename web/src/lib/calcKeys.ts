@@ -334,6 +334,7 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('meet', '\\operatorname{meet}\\left(#?,#?,#?,#?\\right)', '2 直線の交点 meet(A, B, C, D)（直線 AB と CD。2 次元）'),
     { ...key('外心', '\\operatorname{circumcenter}\\left(#?,#?,#?\\right)', '外心 circumcenter(A, B, C)（長押しで内心・垂心）'), variants: ['\\operatorname{incenter}\\left(#?,#?,#?\\right)', '\\operatorname{orthocenter}\\left(#?,#?,#?\\right)'] },
     key('∠', '\\angle ', '角 ∠APB（{P | ∠APB = π/2} のように軌跡の条件に使える）'),
+    key('軌跡', '\\operatorname{locus}\\left(#?,t\\right)', '軌跡 locus(M, t)（点 M の t を動かした曲線。locus(M, t, a, b) で範囲。t のスライダーがあれば今の点と残像）'),
   ],
 ]
 

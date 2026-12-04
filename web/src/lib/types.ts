@@ -148,6 +148,8 @@ export interface PlotStyle {
   behind?: boolean
   /** 面を、ちょうど重なる面より手前に描く（深さをずらす。IV7 の 2 重積分の断面: 立体の x = x₀ の面に負けないように） */
   front?: boolean
+  /** 軌跡の行（文書 6 の L2）の作図の線（名前付きの点と線分）を描くか（⚙。無ければ描く）。計算し直さずに変わる。保存する */
+  locusConstruction?: boolean
   /**
    * 持ち上げ λ（0〜1。IV3）: 3D 表示で z = f(x, y) の曲面を、基準の高さ z₀ から縦に λ 倍して描く（0 で色の付いた平面、1 で曲面）。
    * 無ければ 1（今と同じ）。一度でも動かした行は、高さを広く作る（integral_view_style の tall）。z = f の行は保存する
@@ -456,6 +458,8 @@ export interface PlotItem extends PlotStyle {
   weierstrassPolar?: boolean
   /** 周転円 epicycles(γ, N, τ) を k = 1, −1, 2, −2, … の順に並べるか（文書 4 の E1・D14。無ければ半径の大きい順） */
   epicyclesByK?: boolean
+  /** 軌跡の行（文書 6 の L2）で、スライダーを動かしたときの今の点の残像を残すか（⚙。無ければ残す）。保存する */
+  locusTrail?: boolean
   /**
    * 写像の行 z ↦ f(z) の設定（文書 4 の C0・D2・D3）。polar: 極の格子 z = r e^{iθ}（無ければ長方形）、
    * lines: 範囲を何等分するか（無ければ 16）、morph: 移行 s（0〜1。無ければ 1）
@@ -846,6 +850,21 @@ export interface MeshData {
   /** 塗った丸の印（写像の行の等角でない点 f′ = 0。文書 4 の C1）と、その移した先 f(z₀) */
   marks?: Float32Array
   marksTarget?: Float32Array
+  /** 軌跡の行（文書 6 の L2）の今の点・作図の点と線・曲線の頂点ごとの媒介変数の値。軌跡の行でなければ無し */
+  locus?: LocusData
+}
+
+/** 軌跡の行（`\operatorname{locus}(M, t)`。文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0） */
+export interface LocusData {
+  /** 今の点 [x, y, z, 媒介変数の値]（媒介変数と同じ名前のスライダーがあるときだけ） */
+  now?: number[]
+  /** 作図の点（3 つずつ）と名前 */
+  named: Float32Array
+  names: string[]
+  /** 作図の線分の端（線分ごとに 6 個） */
+  construction: Float32Array
+  /** 曲線の頂点ごとの媒介変数の値（positions の頂点と同じ順。線の切れ目は NaN。N4 のドラッグで使う） */
+  ts: Float32Array
 }
 
 // ---- Web Worker とのやりとり ----

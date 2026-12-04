@@ -741,6 +741,20 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const outlineTarget = r.take_outline_target()
     const extra = r.take_extra()
     const extraTarget = r.take_extra_target()
+    // 軌跡の行（文書 6 の L2）
+    const locusNow = Array.from(r.locus_now())
+    const locusNamed = r.locus_named()
+    const locusTs = r.locus_ts()
+    const locus =
+      locusNow.length > 0 || locusNamed.length > 0 || locusTs.length > 0
+        ? {
+            ...(locusNow.length === 4 ? { now: locusNow } : {}),
+            named: locusNamed,
+            names: r.locus_names().split(',').filter((s) => s !== ''),
+            construction: r.construction(),
+            ts: locusTs,
+          }
+        : undefined
     const outlineDashedTarget = r.take_outline_dashed_target()
     const g3 = r.gpu3d_glsl()
     const gpu3d = g3
@@ -820,6 +834,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(outlineDashedTarget.length > 0 ? { outlineDashedTarget } : {}),
       ...(extra.length > 0 ? { extra } : {}),
       ...(extraTarget.length > 0 ? { extraTarget } : {}),
+      ...(locus ? { locus } : {}),
       positions: g.take_positions(),
       normals: g.take_normals(),
       indices: g.take_indices(),
@@ -900,6 +915,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ...(res.mesh.outlineDashedTarget ? [res.mesh.outlineDashedTarget.buffer] : []),
         ...(res.mesh.extra ? [res.mesh.extra.buffer] : []),
         ...(res.mesh.extraTarget ? [res.mesh.extraTarget.buffer] : []),
+        ...(res.mesh.locus ? [res.mesh.locus.named.buffer, res.mesh.locus.construction.buffer, res.mesh.locus.ts.buffer] : []),
         ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
         ...(res.mesh.raster ? [res.mesh.raster.data.buffer as ArrayBuffer, ...(res.mesh.raster.blobs ? [res.mesh.raster.blobs.buffer as ArrayBuffer] : []), ...(res.mesh.raster.blobClass ? [res.mesh.raster.blobClass.buffer as ArrayBuffer] : [])] : []),
         ...capTransfer(res.mesh.lod),

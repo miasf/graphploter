@@ -114,6 +114,10 @@
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
     onWeierstrassPolar?: (on: boolean) => void
     onEpicyclesByK?: (on: boolean) => void
+    /** 軌跡の行（文書 6 の L2）: 残像を残すか・作図の線を描くか・残像を消す */
+    onLocusTrail?: (on: boolean) => void
+    onLocusConstruction?: (on: boolean) => void
+    onClearLocusTrail?: () => void
     /** 常微分方程式のポアンカレ断面の設定を変えた（文書 4 の B6。null なら断面をやめる） */
     onSection?: (patch: Partial<OdeSection> | null) => void
     /** 常微分方程式の吸引域の設定を変えた（文書 4 の B5。null なら描かない） */
@@ -287,6 +291,9 @@
     onSurfaceModel,
     onWeierstrassPolar,
     onEpicyclesByK,
+    onLocusTrail,
+    onLocusConstruction,
+    onClearLocusTrail,
     onSection,
     onBasin,
     onFtle,
@@ -593,7 +600,8 @@
   const isEdges = $derived(item.params.length >= 3 && (item.edges ?? false))
   /** 写像の行 z ↦ f(z)（文書 4 の C0）。範囲の欄は 2 つあるが、描くのは方眼の線 */
   const isConformal = $derived(/^等角写像/.test(item.kind ?? ''))
-  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal)
+  // 軌跡の行（文書 6 の L2）は、範囲を引数で書くと範囲の欄（params）が無いが、曲線
+  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal || /^軌跡/.test(item.kind ?? ''))
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
   const isSurface = $derived(item.params.length >= 2 && !isEdges && !isConformal)
   /** 範囲の欄の名前（写像の行の長方形の格子は Re z・Im z） */
@@ -1916,6 +1924,21 @@
                 chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" min={0.5} max={20} onChange={onLineWidth} />
             </span>
           </div>
+          {#if onLocusTrail && /^軌跡/.test(item.kind ?? '')}
+            <label class="check">
+              <input type="checkbox" checked={item.locusTrail !== false} onchange={(e) => onLocusTrail(e.currentTarget.checked)} />
+              残像（動かす文字と同じ名前のスライダーを ▶ で動かすと、今の点の跡を残す）
+            </label>
+            {#if onClearLocusTrail}
+              <button type="button" class="locus-clear" onclick={() => onClearLocusTrail()}>残像を消す</button>
+            {/if}
+          {/if}
+          {#if onLocusConstruction && /^軌跡/.test(item.kind ?? '')}
+            <label class="check">
+              <input type="checkbox" checked={item.locusConstruction !== false} onchange={(e) => onLocusConstruction(e.currentTarget.checked)} />
+              作図の線（点の定義に出てくる名前付きの点と、mid(A, P) の AP などの線分）
+            </label>
+          {/if}
           {:else}
           <div class="sliders">
             <span class="label">面の濃さ</span>
@@ -3618,6 +3641,17 @@
   .freehand.on {
     background: var(--accent);
     color: #fff;
+  }
+  .locus-clear {
+    align-self: flex-start;
+    padding: 3px 10px;
+    border: 1px solid var(--border, #c8ccd4);
+    border-radius: 6px;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
   }
   .actions {
     grid-area: actions;

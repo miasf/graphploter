@@ -57,6 +57,9 @@ export interface SavedItem {
   weierstrassPolar?: boolean
   /** 周転円を k の順に並べるか（文書 4 の E1。古い保存データには無い。無ければ半径の大きい順） */
   epicyclesByK?: boolean
+  /** 軌跡の行の残像・作図の線（文書 6 の L2。古い保存データには無い。無ければどちらも出す） */
+  locusTrail?: boolean
+  locusConstruction?: boolean
   /** 常微分方程式のポアンカレ断面（文書 4 の B6。古い保存データには無い。無ければ描かない） */
   section?: OdeSection
   /** 常微分方程式の吸引域（文書 4 の B5。古い保存データには無い。無ければ描かない） */
