@@ -115,6 +115,9 @@ const cases: [string, string][] = [
   [String.raw`\operatorname{locus}\left(M,t,0\le t<\pi\right)`, '@locus (M,t,0<=t< pi )'],
   [String.raw`\operatorname{locus}\left(M,t,-\infty<t<\infty\right)`, '@locus (M,t,-∞<t<∞)'],
   [String.raw`\operatorname{locus}\left(M,t,t\in\mathbb{R}\right)`, '@locus (M,t,t∈ℝ)'],
+  // 包絡線（文書 6 の L6）
+  [String.raw`\operatorname{envelope}\left(y=2ax-a^2,a\right)`, '@envelope (y=2ax-a^(2),a)'],
+  [String.raw`\operatorname{envelope}\left(x\cos a+y\sin a=1,a,0\le a\le\pi\right)`, '@envelope (x cos a+y sin a=1,a,0<=a<= pi )'],
   ['\\operatorname{apollonius}\\left(5\\right)', '@apollonius (5)'],
   ['\\operatorname{weierstrass}\\left(1,z\\right)', '@weierstrass (1,z)'],
   ['\\operatorname{fourier}\\left(f,10\\right)', '@fourier (f,10)'],

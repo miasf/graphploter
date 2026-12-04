@@ -614,7 +614,7 @@
   /** 写像の行 z ↦ f(z)（文書 4 の C0）。範囲の欄は 2 つあるが、描くのは方眼の線 */
   const isConformal = $derived(/^等角写像/.test(item.kind ?? ''))
   // 軌跡の行（文書 6 の L2）は、範囲を引数で書くと範囲の欄（params）が無いが、曲線
-  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal || /^軌跡/.test(item.kind ?? ''))
+  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal || /^(軌跡|包絡線)/.test(item.kind ?? ''))
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
   const isSurface = $derived(item.params.length >= 2 && !isEdges && !isConformal)
   /** 範囲の欄の名前（写像の行の長方形の格子は Re z・Im z） */
@@ -1856,9 +1856,10 @@
     {#if item.locusEquationResult && item.locusEquation !== false && !item.error}
       {@const eq = item.locusEquationResult}
       <!-- 軌跡の方程式（文書 6 の L4）: 媒介変数を消した多項式と、読みやすい形（平方完成・y = …）。動かしている間は前の答えを薄く -->
-      <div class="locus-equation" class:stale={eq.stale} aria-label="軌跡の方程式" aria-live="polite">
+      {@const what = /^包絡線/.test(item.kind ?? '') ? '包絡線の方程式' : '軌跡の方程式'}
+      <div class="locus-equation" class:stale={eq.stale} aria-label={what} aria-live="polite">
         {#if eq.state === 'found'}
-          <span class="eq-label">軌跡の方程式</span>
+          <span class="eq-label">{what}</span>
           <span class="eq-forms">
             {#each eq.latex as l, k (k)}
               {@const m = equationMarkup(l)}
@@ -1969,7 +1970,7 @@
                 chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" min={0.5} max={20} onChange={onLineWidth} />
             </span>
           </div>
-          {#if onLocusTrail && /^軌跡/.test(item.kind ?? '')}
+          {#if onLocusTrail && /^(軌跡|包絡線)/.test(item.kind ?? '')}
             <label class="check">
               <input type="checkbox" checked={item.locusTrail !== false} onchange={(e) => onLocusTrail(e.currentTarget.checked)} />
               残像（動かす文字と同じ名前のスライダーを ▶ で動かすと、今の点の跡を残す）
@@ -1978,13 +1979,13 @@
               <button type="button" class="locus-clear" onclick={() => onClearLocusTrail()}>残像を消す</button>
             {/if}
           {/if}
-          {#if onLocusConstruction && /^軌跡/.test(item.kind ?? '')}
+          {#if onLocusConstruction && /^(軌跡|包絡線)/.test(item.kind ?? '')}
             <label class="check">
               <input type="checkbox" checked={item.locusConstruction !== false} onchange={(e) => onLocusConstruction(e.currentTarget.checked)} />
               作図の線（点の定義に出てくる名前付きの点と、mid(A, P) の AP などの線分）
             </label>
           {/if}
-          {#if onLocusEquation && /^軌跡/.test(item.kind ?? '')}
+          {#if onLocusEquation && /^(軌跡|包絡線)/.test(item.kind ?? '')}
             <label class="check">
               <input type="checkbox" checked={item.locusEquation !== false} onchange={(e) => onLocusEquation(e.currentTarget.checked)} />
               方程式を求める（媒介変数を消した多項式を式の下に出す。止まっているときだけ計算する）

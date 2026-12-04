@@ -18,6 +18,7 @@
 //!
 //! 方程式は「媒介変数がすべての複素数を動いたとき」の図形（ザリスキ閉包）。範囲の制限で届かない所は L5 で調べる（[`excluded`]）。
 
+pub mod envelope;
 pub mod excluded;
 
 use crate::eval::{Params, Program};
@@ -499,6 +500,21 @@ impl Convert<'_> {
 
 /// 成分を、1 つの文字 u の有理関数にする（と、媒介変数の入り方・基本の周波数 g）
 fn rationalize(items: &[Expr], var: &str, params: &Params) -> Result<(Vec<RatFn>, Mode, Rat), String> {
+    let cv = converter(items, var, params)?;
+    let fns = items.iter().map(|e| cv.to_fn(e)).collect::<Result<Vec<_>, _>>()?;
+    Ok((fns, cv.mode.unwrap_or(Mode::Plain), cv.base))
+}
+
+/// 成分が三角関数だけで媒介変数を使う（周期的な）とき、その周期 2π/g（g は周波数の最大公約数）。そうでなければ None
+/// （包絡線の接点の曲線を、実数全体ではなく 1 周期で描く。文書 6 の L6）
+pub fn period(items: &[Expr], var: &str, params: &Params) -> Option<f64> {
+    let cv = converter(items, var, params).ok()?;
+    let g = cv.base.to_f64().value().abs();
+    (cv.mode == Some(Mode::Trig) && g > 0.0).then(|| 2.0 * std::f64::consts::PI / g)
+}
+
+/// 式の並びを走査して、媒介変数の入り方と基本の周波数を決めた置き換え（[`rationalize`]・包絡線の族 [`envelope::Family`]）
+fn converter<'a>(items: &[Expr], var: &'a str, params: &'a Params) -> Result<Convert<'a>, String> {
     let mut cv = Convert { var, params, mode: None, freqs: Vec::new(), base: Rat::ONE };
     for e in items {
         cv.scan(e)?;
@@ -519,8 +535,7 @@ fn rationalize(items: &[Expr], var: &str, params: &Params) -> Result<(Vec<RatFn>
         }
         cv.base = Rat::from_parts_signed(n, d);
     }
-    let fns = items.iter().map(|e| cv.to_fn(e)).collect::<Result<Vec<_>, _>>()?;
-    Ok((fns, cv.mode.unwrap_or(Mode::Plain), cv.base))
+    Ok(cv)
 }
 
 // ---- 2. 消去 ----

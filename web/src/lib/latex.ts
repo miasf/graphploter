@@ -1086,7 +1086,7 @@ class Converter {
           this.out += ' @crit '
           return
         }
-        if (name === 'operatorname' && ['cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation', 'apollonius', 'weierstrass', 'fourier', 'epicycles', 'locus'].includes(s)) {
+        if (name === 'operatorname' && ['cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation', 'apollonius', 'weierstrass', 'fourier', 'epicycles', 'locus', 'envelope'].includes(s)) {
           this.out += ` @${s} `
           return
         }
