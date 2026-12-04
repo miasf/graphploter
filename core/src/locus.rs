@@ -26,6 +26,10 @@ pub struct Locus {
     pub segments: Vec<(usize, usize)>,
     /// 動く点の名前（組で書いたなら空）
     pub label: String,
+    /// 方程式（文書 6 の L4）を求める成分の式（展開した後。書いた成分の数だけ。リストで点が 2 つ以上なら None）
+    pub exprs: Option<Vec<Expr>>,
+    /// 方程式の式のパラメータの値（範囲で重ねるパラメータは除く）
+    pub consts: Params,
 }
 
 impl Locus {
@@ -126,14 +130,19 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
     for (n, _, _) in &space.param_ranges {
         consts.remove(n);
     }
-    let items = point_items(&args[0], params, space).ok_or_else(|| {
+    let (items, given) = point_items_given(&args[0], params, space).ok_or_else(|| {
         format!("軌跡の点には、組 (x, y) か、定義した点の名前（M = (A + P)/2 など）を書いてください（{} 次元まで）", space.dims)
     })?;
     if !items.iter().any(|e| e.uses_var(&var)) {
         crate::expand::add_note(&format!("点が {var} を使っていないので、軌跡は 1 点です"));
     }
+    let variants = crate::equation::expand_lists(&items)?;
+    let exprs = match variants.as_slice() {
+        [one] => Some(one[..given].to_vec()),
+        _ => None,
+    };
     let mut sets = Vec::new();
-    for variant in crate::equation::expand_lists(&items)? {
+    for variant in variants {
         // 動かす文字は変数なので、同じ名前のスライダーより優先される
         sets.push(variant.iter().map(|e| Program::compile_with(e, &[var.as_str()], &consts)).collect::<Result<Vec<_>, _>>()?);
     }
@@ -146,19 +155,25 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
         named.push((name.clone(), progs));
     }
     let now = params.get(&var).map(|c| c.re).filter(|v| v.is_finite());
-    Ok(Some(crate::equation::Plot::Locus(Box::new(Locus { sets, var, range, now, named, segments: walk.segments, label }))))
+    Ok(Some(crate::equation::Plot::Locus(Box::new(Locus { sets, var, range, now, named, segments: walk.segments, label, exprs, consts }))))
 }
 
 /// 点の式を展開して、空間の次元の数の成分にする（組でなければ None）
 fn point_items(e: &Expr, params: &Params, space: &crate::equation::Space) -> Option<Vec<Expr>> {
+    point_items_given(e, params, space).map(|(items, _)| items)
+}
+
+/// [`point_items`] と、書いた成分の数（足りない成分は 0 で埋める）
+fn point_items_given(e: &Expr, params: &Params, space: &crate::equation::Space) -> Option<(Vec<Expr>, usize)> {
     let Ok(Expr::Tuple(mut items)) = crate::expand::expand(e, params) else { return None };
     if items.len() < 2 || items.len() > space.dims {
         return None;
     }
+    let given = items.len();
     while items.len() < space.dims {
         items.push(Expr::Num(0.0));
     }
-    Some(items)
+    Some((items, given))
 }
 
 /// 作図の点と線分を集める（定義の式の木をたどる。名前付きの点の定義の中にも入る）

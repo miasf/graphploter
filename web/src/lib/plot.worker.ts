@@ -48,7 +48,7 @@ import init, {
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
 import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, StripStageResponse } from './types'
-import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
+import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_LOCUS_EQUATION, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, type LocusEquation } from './types'
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
 import { proxyOff, wasmSource } from './wasmLoad'
@@ -181,7 +181,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const { source, domain, ranges, params, stacks, space } = req
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_LOCUS_EQUATION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY]
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -745,14 +745,25 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const locusNow = Array.from(r.locus_now())
     const locusNamed = r.locus_named()
     const locusTs = r.locus_ts()
+    // 軌跡の方程式（文書 6 の L4。PLOT_LOCUS_EQUATION を付けたときだけ）: 状態 1 求めた・2 求められない・3 まだ
+    const eqState = r.locus_equation_state()
+    const locusEquation: LocusEquation | undefined =
+      eqState === 0
+        ? undefined
+        : {
+            state: eqState === 1 ? 'found' : eqState === 2 ? 'failed' : 'pending',
+            latex: r.locus_equation().split('\n').filter((s) => s !== ''),
+            note: r.locus_equation_note(),
+          }
     const locus =
-      locusNow.length > 0 || locusNamed.length > 0 || locusTs.length > 0
+      locusNow.length > 0 || locusNamed.length > 0 || locusTs.length > 0 || locusEquation
         ? {
             ...(locusNow.length === 4 ? { now: locusNow } : {}),
             named: locusNamed,
             names: r.locus_names().split(',').filter((s) => s !== ''),
             construction: r.construction(),
             ts: locusTs,
+            ...(locusEquation ? { equation: locusEquation } : {}),
           }
         : undefined
     const outlineDashedTarget = r.take_outline_dashed_target()

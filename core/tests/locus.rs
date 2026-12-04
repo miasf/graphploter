@@ -19,15 +19,25 @@ fn run(src: &str, defs: &str, range: [f64; 2]) -> Result<MeshResult, String> {
 
 /// スライダー（名前と実数の値）と 2D 表示を付けて描く
 fn run_with(src: &str, defs: &str, range: [f64; 2], sliders: &[(&str, f64)], flat: bool) -> Result<MeshResult, String> {
+    run_flags(src, defs, range, sliders, flat, 0)
+}
+
+/// `plot` の `flags` も付けて描く（ビット 12 = 4096 は軌跡の方程式、ビット 0 = 1 は動かしている間）
+fn run_flags(src: &str, defs: &str, range: [f64; 2], sliders: &[(&str, f64)], flat: bool, flags: u32) -> Result<MeshResult, String> {
     definitions(defs);
     let names = sliders.iter().map(|s| s.0).collect::<Vec<_>>().join(",");
     let values: Vec<f64> = sliders.iter().flat_map(|s| [s.1, 0.0]).collect();
     plot(
         src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &range, &names, &values, "", 3, &[0, 1, 2], &[0.0; 3],
-        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, flags,
     )
     .map_err(|_| format!("{src} が描けない"))
 }
+
+/// 軌跡の方程式のビット（文書 6 の L4）
+const EQUATION: u32 = 4096;
+/// 動かしている間のビット（細かくしない）
+const MOVING: u32 = 1;
 
 /// 描いた頂点の (x, y)
 fn points(m: &MeshResult) -> Vec<[f64; 2]> {
@@ -488,16 +498,220 @@ fn envelope_of_lines() {
     check_curve(&case("直線 y = 2ax"), None);
 }
 
-/// L4: 方程式（`MeshResult` の軌跡の方程式を、`same_poly` で表の equation と比べる）。
 /// L5: 除く所（表の excluded と、点は 1e-9 以内、部分は条件をみたす点だけ）。
 /// L6: 0 ≤ a ≤ 1 での通過領域の境目が y = x²（0 ≤ x ≤ 1）、y = 0、y = 2x − 1
 #[test]
-#[ignore = "L4・L5・L6（方程式・除く所・通過領域。画面への道ができてから書く）"]
-fn equations_and_excluded_parts() {
+#[ignore = "L5・L6（除く所・通過領域）"]
+fn excluded_parts() {
     for c in cases() {
-        // L4 で MeshResult の locus_equation を読んで same_poly(got, c.equation) を確かめる
-        let _ = (c.equation, c.excluded.len());
+        let _ = c.excluded.len();
     }
-    unimplemented!("L4・L5 の getter ができてから書く");
+    unimplemented!("L5 の getter ができてから書く");
+}
+
+// ---- L4: 軌跡の方程式 ----
+
+/// 多項式（計算エンジンの文字列。x, y の式）の値
+fn poly_value(p: &Program, x: f64, y: f64) -> f64 {
+    let mut o = [C::new(0.0, 0.0)];
+    p.eval_batch(&[&[x][..], &[y][..]], &mut o);
+    o[0].re
+}
+
+fn poly_program(src: &str) -> Program {
+    Program::compile_with(&parse(src).unwrap_or_else(|e| panic!("{src}: {e:?}")), &["x", "y"], &Params::new()).unwrap()
+}
+
+/// 点 (x, y) から、0 になる所までの距離の見積もり |f| / |∇f|（勾配は中心差分）
+fn distance_to_zero(f: &dyn Fn(f64, f64) -> f64, x: f64, y: f64) -> f64 {
+    let h = 1e-6;
+    let g = ((f(x + h, y) - f(x - h, y)) / (2.0 * h)).hypot((f(x, y + h) - f(x, y - h)) / (2.0 * h));
+    f(x, y).abs() / g.max(1e-12)
+}
+
+/// 多項式の曲線（0 になる所）の、表示範囲 [−3, 3]² の中の点: 横の線・縦の線（それぞれ 97 本）の上で符号が変わる所を二分法で詰める
+fn zero_set(f: &dyn Fn(f64, f64) -> f64) -> Vec<[f64; 2]> {
+    let mut out = Vec::new();
+    for line in 0..97 {
+        // 線の位置は、曲線の特別な点（接する所・尖点）に乗らないよう、少しずらす
+        let c = -3.0 + 6.0 * (line as f64 + 0.3713) / 97.0;
+        for horizontal in [true, false] {
+            let at = |s: f64| if horizontal { f(s, c) } else { f(c, s) };
+            let n = 2000;
+            for k in 0..n {
+                let (mut a, mut b) = (-3.0 + 6.0 * k as f64 / n as f64, -3.0 + 6.0 * (k + 1) as f64 / n as f64);
+                let (fa, fb) = (at(a), at(b));
+                if fa == 0.0 || fa.signum() == fb.signum() {
+                    continue;
+                }
+                for _ in 0..80 {
+                    let m = 0.5 * (a + b);
+                    if at(m).signum() == fa.signum() { a = m } else { b = m }
+                }
+                let s = 0.5 * (a + b);
+                out.push(if horizontal { [s, c] } else { [c, s] });
+            }
+        }
+    }
+    out
+}
+
+/// L4 の完了の条件: L0 の方程式の列（L3 の条件の行・L6 の包絡線の行を除く）が、定数倍を除いて一致。
+/// 出した多項式に、元の媒介変数の曲線の点（40 点）が 10⁻⁹ 以内で乗る。余分な成分が無い（多項式の曲線の点が、どれも正解の曲線の上）。
+/// 1・3・4 行目は軌跡の行 `@locus` に書き直す（方程式は軌跡の行だけで求める）
+#[test]
+fn locus_equations() {
+    type Param = fn(f64) -> (f64, f64);
+    let mid: Param = |t| ((2.0 + t.cos()) / 2.0, t.sin() / 2.0);
+    let rows: [(&str, &str, Param, [f64; 2]); 5] = [
+        ("A(2,0)", "@locus(M, t)", mid, [0.0, 2.0 * PI]),
+        ("同じ。ただし", "@locus(M, t, 0, pi)", mid, [0.0, PI]),
+        ("((1−s²)", "@locus(((1-t^2)/(1+t^2), 2t/(1+t^2)), t)", |s| ((1.0 - s * s) / (1.0 + s * s), 2.0 * s / (1.0 + s * s)), [-60.0, 60.0]),
+        ("(t², t⁴)", "@locus((t^2, t^4), t)", |t| (t * t, t.powi(4)), [-1.5, 1.5]),
+        ("放物線", "@locus(V, a, -3, 3)", |a| (-a, a - a * a), [-3.0, 3.0]),
+    ];
+    for (what, src, param, range) in rows {
+        let c = case(what);
+        let t0 = std::time::Instant::now();
+        let m = run_flags(src, c.defs, c.range, &[], false, EQUATION).unwrap();
+        let with_equation = t0.elapsed().as_secs_f64() * 1e3;
+        assert_eq!(m.locus_equation_state(), 1, "{}: {}", c.what, m.locus_equation_note());
+        let got = m.locus_equation_text();
+        assert!(same_poly(&got, c.equation), "{}: {got}（正解 {}）", c.what, c.equation);
+        let p = poly_program(&got);
+        let f = |x: f64, y: f64| poly_value(&p, x, y);
+        // 元の媒介変数の曲線の点（範囲の中の 40 点）が、出した多項式の曲線から 1e-9 以内
+        for k in 0..40 {
+            let t = range[0] + (range[1] - range[0]) * (k as f64 + 0.5) / 40.0;
+            let (x, y) = param(t);
+            let d = distance_to_zero(&f, x, y);
+            assert!(d <= 1e-9, "{}: t = {t} の点 ({x}, {y}) が方程式から {d} 離れている", c.what);
+        }
+        // 余分な成分が無い: 多項式の曲線（表示範囲の中）の点が、どれも正解の曲線から 1e-9 以内（乗りすぎる成分を見逃さない）
+        let zs = zero_set(&f);
+        assert!(zs.len() > 50, "{}: 方程式の曲線の点が少ない（{}）", c.what, zs.len());
+        for z in &zs {
+            let d = distance_to_zero(&|x, y| (c.truth)(x, y), z[0], z[1]);
+            assert!(d <= 1e-9, "{}: 方程式の曲線の点 {z:?} が正解の曲線から {d} 離れている（余分な成分）", c.what);
+        }
+        // 消去の時間（同じ行を方程式なしで描く時間との差）は 200 ms 以内
+        let t1 = std::time::Instant::now();
+        run_flags(src, c.defs, c.range, &[], false, 0).unwrap();
+        let plain = t1.elapsed().as_secs_f64() * 1e3;
+        assert!(with_equation - plain < 200.0, "{}: 消去に {} ms", c.what, with_equation - plain);
+    }
+}
+
+/// 式の下に出す形: 「= 0」の式と、平方完成した形（円）・y = …（放物線）
+#[test]
+fn equation_latex_forms() {
+    let m = run_flags("@locus(M, t)", MID_DEFS, [0.0, 2.0 * PI], &[], true, EQUATION).unwrap();
+    assert_eq!(m.locus_equation(), "4x^2+4y^2-8x+3=0\n\\left(x-1\\right)^2+y^2=\\frac{1}{4}");
+    let m = run_flags("@locus(V, a, -3, 3)", "V=(-a, a-a^2)", [0.0, 1.0], &[], true, EQUATION).unwrap();
+    assert_eq!(m.locus_equation(), "x^2+x+y=0\ny=-x^2-x");
+    // 2D 表示でも 3D 表示でも同じ（座標の名前で書く）
+    let m = run_flags("@locus(M, t)", MID_DEFS, [0.0, 2.0 * PI], &[], false, EQUATION).unwrap();
+    assert!(m.locus_equation().starts_with("4x^2+4y^2-8x+3=0"));
+}
+
+/// ⚙ の「方程式を求める」（ビット 12）がオフなら求めない。動かしている間（ビット 0）は覚えている答えだけ。
+/// スライダーの値（有限桁の小数）は分数のまま使う
+#[test]
+fn equation_only_when_stopped() {
+    let m = run_flags("@locus(M, t)", MID_DEFS, [0.0, 2.0 * PI], &[("t", 0.3)], false, 0).unwrap();
+    assert_eq!(m.locus_equation_state(), 0);
+    assert!(m.locus_equation().is_empty());
+    let defs = "A=(a,0)\nP=(cos(t),sin(t))\nM=(A+P)/2";
+    // 動かしている間で、まだ求めていない式（a = 2.5）は「まだ」
+    let m = run_flags("@locus(M, t)", defs, [0.0, 2.0 * PI], &[("a", 2.5), ("t", 0.3)], false, EQUATION | MOVING).unwrap();
+    assert_eq!(m.locus_equation_state(), 3);
+    // 止まったら求める: 中心 (5/4, 0)、半径 1/2 の円 (x − 5/4)² + y² = 1/4 → 16x² + 16y² − 40x + 21 = 0
+    let m = run_flags("@locus(M, t)", defs, [0.0, 2.0 * PI], &[("a", 2.5), ("t", 0.3)], false, EQUATION).unwrap();
+    assert_eq!(m.locus_equation_state(), 1);
+    assert_eq!(m.locus_equation_text(), "16*x^2+16*y^2-40*x+21");
+    // 動かす文字 t のスライダーを ▶ で動かしている間も、同じ式・同じ a なら覚えている答えを出す（方程式が消えない）
+    let m = run_flags("@locus(M, t)", defs, [0.0, 2.0 * PI], &[("a", 2.5), ("t", 1.7)], false, EQUATION | MOVING).unwrap();
+    assert_eq!(m.locus_equation_state(), 1);
+    assert_eq!(m.locus_equation_text(), "16*x^2+16*y^2-40*x+21");
+    // a を動かしている間は「まだ」
+    let m = run_flags("@locus(M, t)", defs, [0.0, 2.0 * PI], &[("a", 2.6), ("t", 1.7)], false, EQUATION | MOVING).unwrap();
+    assert_eq!(m.locus_equation_state(), 3);
+    // ▶ で動かした後の a（一番短い小数の表記が 17 桁。分母 10⁴ までの分数でも書けない）も、その小数を分数にして使う
+    let a = 2.9087654321098765;
+    let m = run_flags("@locus(M, t)", defs, [0.0, 2.0 * PI], &[("a", a), ("t", 1.7)], false, EQUATION).unwrap();
+    assert_eq!(m.locus_equation_state(), 1, "{}", m.locus_equation_note());
+    let p = poly_program(&m.locus_equation_text());
+    let f = |x: f64, y: f64| poly_value(&p, x, y);
+    for k in 0..40 {
+        let th = 0.1 + k as f64 * 0.157;
+        let (x, y) = ((a + th.cos()) / 2.0, th.sin() / 2.0);
+        assert!(distance_to_zero(&f, x, y) < 1e-9, "{}: ({x}, {y})", m.locus_equation_text());
+    }
+    // 足し算の誤差が付いた値（2.9047 + 9 × 10⁻¹⁵）は 2.9047 と読む: (x − 29047/20000)² + y² = 1/4
+    let m = run_flags("@locus(M, t)", defs, [0.0, 2.0 * PI], &[("a", 2.904700000000009), ("t", 1.7)], false, EQUATION).unwrap();
+    assert_eq!(m.locus_equation_text(), "400000000*x^2+400000000*y^2-1161880000*x+743728209");
+    // ▶ で往復した後の値（2.8785 − 6 × 10⁻¹²。Chrome で見た値）は 2.8785: (x − 5757/4000)² + y² = 1/4
+    let m = run_flags("@locus(M, t)", defs, [0.0, 2.0 * PI], &[("a", 2.8784999999940437), ("t", 1.7)], false, EQUATION).unwrap();
+    assert_eq!(m.locus_equation_text(), "16000000*x^2+16000000*y^2-46056000*x+29143049");
+    // 分母 10⁴ を超える小数に誤差が付いた値（1.07505 + 3 × 10⁻¹⁶。Chrome で見た値）は 1.07505: (x − 21501/40000)² + y² = 1/4
+    let m = run_flags("@locus(M, t)", defs, [0.0, 2.0 * PI], &[("a", 1.0750500000000003), ("t", 1.7)], false, EQUATION).unwrap();
+    assert_eq!(m.locus_equation_text(), "1600000000*x^2+1600000000*y^2-1720080000*x+62293001");
+}
+
+/// 求められない式は理由を出す（曲線は今までどおり描く）
+#[test]
+fn equation_not_found_has_reason() {
+    for (src, reason) in [
+        ("@locus((t, e^t), t)", "混ざった"),
+        ("@locus((cos(t), sin(sqrt(2) t)), t)", "1 次式"),
+        ("@locus((t, abs(t)), t, -1, 1)", "関数の中"),
+        ("@locus((cos(t+1), sin(t)), t)", "有理数でない"),
+    ] {
+        let m = run_flags(src, "", [0.0, 2.0 * PI], &[], false, EQUATION).unwrap();
+        assert_eq!(m.locus_equation_state(), 2, "{src}");
+        assert!(m.locus_equation_note().contains(reason), "{src}: {}", m.locus_equation_note());
+        assert!(points(&m).len() > 50, "{src}: 曲線を描いていない");
+    }
+}
+
+/// 空間の曲線は連立（どの式にも曲線が乗る）。z が一定なら z = 1 も
+#[test]
+fn space_locus_equation() {
+    let m = run_flags("@locus(M, t)", "A=(0,0,2)\nP=(cos(t),sin(t),0)\nM= @mid (A,P)", [0.0, 2.0 * PI], &[], false, EQUATION).unwrap();
+    assert_eq!(m.locus_equation_state(), 1, "{}", m.locus_equation_note());
+    let text = m.locus_equation_text();
+    let lines: Vec<&str> = text.lines().collect();
+    assert!(lines.contains(&"4*x^2+4*y^2-1") && lines.contains(&"z-1"), "{text}");
+    assert!(m.locus_equation().contains(",\\quad "), "{}", m.locus_equation());
+}
+
+/// 重い式（次数の高いリサージュ曲線）でも、1 秒ほどで打ち切る（求められたら正しい式）
+#[test]
+fn heavy_equation_stops() {
+    for src in ["@locus((cos(3t), sin(2t)), t)", "@locus((cos(7t), sin(11t)), t)", "@locus((cos(t)+cos(5t)/3, sin(t)-sin(5t)/3), t)"] {
+        let t0 = std::time::Instant::now();
+        let m = run_flags(src, "", [0.0, 2.0 * PI], &[], false, EQUATION).unwrap();
+        let ms = t0.elapsed().as_secs_f64() * 1e3;
+        assert!(ms < 3000.0, "{src}: {ms} ms");
+        let state = m.locus_equation_state();
+        assert!(state == 1 || state == 2, "{src}: {state}");
+        if state == 1 {
+            // 曲線の点が乗る（cos 3t、sin 2t は (cos 3t, sin 2t)）
+            let p = poly_program(m.locus_equation_text().lines().next().unwrap());
+            let (a, b): (f64, f64) = match src {
+                s if s.contains("3t") => (3.0, 2.0),
+                s if s.contains("7t") => (7.0, 11.0),
+                _ => (0.0, 0.0),
+            };
+            if a > 0.0 {
+                for k in 0..30 {
+                    let t = 0.1 + 0.2 * k as f64;
+                    let d = distance_to_zero(&|x, y| poly_value(&p, x, y), (a * t).cos(), (b * t).sin());
+                    assert!(d <= 1e-6, "{src}: t = {t} で {d}");
+                }
+            }
+        }
+        eprintln!("{src}: {ms:.0} ms 状態 {state} {}", m.locus_equation_note());
+    }
 }
 

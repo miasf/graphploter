@@ -56,7 +56,7 @@
   FtleOptions,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_LOCUS_EQUATION, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, type FlatPlane } from './lib/flatSlice'
@@ -741,6 +741,8 @@
 
   /** 計算エンジンに取っ手を聞く行か（点の行・点の定義の行・軌跡の行。ほかの行は聞かない） */
   const HANDLE_ROW = /^\s*(@locus|\(|[A-Za-z]\w*\s*=)/
+  /** 軌跡の行（方程式を頼む行。文書 6 の L4） */
+  const LOCUS_ROW = /^\s*@locus\s*\(/
 
   /** 行の取っ手を求め直して Viewer に置く（描き直しの結果が届いたとき） */
   function refreshHandles(item: PlotItem) {
@@ -1001,6 +1003,8 @@
       // 軌跡の行の残像・作図の線（L2）: 既定は出す。消したときだけ残す
       locusTrail: it.locusTrail === false ? false : undefined,
       locusConstruction: it.locusConstruction === false ? false : undefined,
+      // 軌跡の方程式（L4）: 既定は求める。消したときだけ残す
+      locusEquation: it.locusEquation === false ? false : undefined,
       section: it.section,
       basin: it.basin,
       ftle: it.ftle,
@@ -1966,7 +1970,7 @@
       item.walls ?? false,
       item.layers ?? 1,
       flatSlice,
-      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || flat || !pick3d ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0),
+      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || flat || !pick3d ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0) | (item.locusEquation !== false && LOCUS_ROW.test(source) ? PLOT_LOCUS_EQUATION : 0),
       hiddenRequest(item),
       item.complexCoords ?? false,
       coord,
@@ -2186,6 +2190,14 @@
     // 回転・表示する軸・2D が変わったら（表示中の座標が変わる）残像は初めから
     if (res.mesh.locus?.now && item.locusTrail !== false && !res.mesh.transformOnly) {
       viewer.recordParamTrail(item.id, `${pose.rotation.join()}|${pose.center.join()}|${space.axes.join()}|${flat}`)
+    }
+    // 軌跡の方程式（文書 6 の L4）。動かしている間で、まだ求めていない（pending）なら、前の答えを薄くして出したままにする
+    if (!res.mesh.transformOnly) {
+      const eq = res.mesh.locus?.equation
+      if (!eq) item.locusEquationResult = undefined
+      else if (eq.state !== 'pending') item.locusEquationResult = eq
+      else if (item.locusEquationResult && item.locusEquationResult.state !== 'pending') item.locusEquationResult = { ...item.locusEquationResult, stale: true }
+      else item.locusEquationResult = eq
     }
     // 点のドラッグの取っ手（文書 6 の N4）: 結果が届くたびに求め直す（1 点の計算なので軽い）
     if (res.odeT0 !== undefined && Number.isFinite(res.odeT0)) lastOdeT0.set(item.id, res.odeT0)
@@ -3761,6 +3773,13 @@
   function setLocusConstruction(item: PlotItem, on: boolean) {
     item.locusConstruction = on ? undefined : false
     viewer?.setStyle(item.id, item)
+  }
+
+  /** 軌跡の方程式を求めるか（文書 6 の L4。オフにしたら式の下の方程式も消す） */
+  function setLocusEquation(item: PlotItem, on: boolean) {
+    item.locusEquation = on ? undefined : false
+    if (!on) item.locusEquationResult = undefined
+    schedule(item, 0)
   }
 
   /** 周転円の並べ方（半径の大きい順・k の順）を変えたとき（文書 4 の E1・D14） */
@@ -5573,6 +5592,7 @@
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
             onLocusTrail={(on) => setLocusTrail(item, on)}
             onLocusConstruction={(on) => setLocusConstruction(item, on)}
+            onLocusEquation={(on) => setLocusEquation(item, on)}
             onClearLocusTrail={() => viewer?.clearParamTrail(item.id)}
             onSection={(patch) => setSection(item, patch)}
             onBasin={(patch) => setBasin(item, patch)}

@@ -118,6 +118,8 @@
     onLocusTrail?: (on: boolean) => void
     onLocusConstruction?: (on: boolean) => void
     onClearLocusTrail?: () => void
+    /** 軌跡の行（文書 6 の L4）: 方程式を求めるか */
+    onLocusEquation?: (on: boolean) => void
     /** 常微分方程式のポアンカレ断面の設定を変えた（文書 4 の B6。null なら断面をやめる） */
     onSection?: (patch: Partial<OdeSection> | null) => void
     /** 常微分方程式の吸引域の設定を変えた（文書 4 の B5。null なら描かない） */
@@ -294,6 +296,7 @@
     onLocusTrail,
     onLocusConstruction,
     onClearLocusTrail,
+    onLocusEquation,
     onSection,
     onBasin,
     onFtle,
@@ -519,6 +522,14 @@
     }
   }
   const showVertical = $derived(item.vertical && parts !== null && !editingLine)
+  /** 軌跡の方程式（文書 6 の L4）の式を数式で（書けなければ null で、LaTeX の文字のまま出す） */
+  const equationMarkup = (latex: string) => {
+    try {
+      return convertLatexToMarkup(latex, { macros: FIELD_MACROS })
+    } catch {
+      return null
+    }
+  }
 
   function setPart(k: number, value: string) {
     if (!parts) return
@@ -1840,6 +1851,27 @@
       </p>
     {/if}
 
+    {#if item.locusEquationResult && item.locusEquation !== false && !item.error}
+      {@const eq = item.locusEquationResult}
+      <!-- 軌跡の方程式（文書 6 の L4）: 媒介変数を消した多項式と、読みやすい形（平方完成・y = …）。動かしている間は前の答えを薄く -->
+      <div class="locus-equation" class:stale={eq.stale} aria-label="軌跡の方程式" aria-live="polite">
+        {#if eq.state === 'found'}
+          <span class="eq-label">軌跡の方程式</span>
+          <span class="eq-forms">
+            {#each eq.latex as l, k (k)}
+              {@const m = equationMarkup(l)}
+              <span class="eq">{#if k > 0}<span class="eq-iff">⇔</span>{/if}{#if m}{@html m}{:else}{l}{/if}</span>
+            {/each}
+          </span>
+        {:else if eq.state === 'failed'}
+          <span class="eq-label">方程式は求められません（図だけ）</span>
+          {#if eq.note}<span class="eq-note">{eq.note}</span>{/if}
+        {:else}
+          <span class="eq-label">方程式は、止まってから求めます</span>
+        {/if}
+      </div>
+    {/if}
+
     {#if item.value && !item.error && !item.param && item.exact?.kind !== 'found' && item.exact?.kind !== 'guess'}
       {@const shown = valueText(item.value, valueFull)}
       <p class="shown-row">
@@ -1937,6 +1969,12 @@
             <label class="check">
               <input type="checkbox" checked={item.locusConstruction !== false} onchange={(e) => onLocusConstruction(e.currentTarget.checked)} />
               作図の線（点の定義に出てくる名前付きの点と、mid(A, P) の AP などの線分）
+            </label>
+          {/if}
+          {#if onLocusEquation && /^軌跡/.test(item.kind ?? '')}
+            <label class="check">
+              <input type="checkbox" checked={item.locusEquation !== false} onchange={(e) => onLocusEquation(e.currentTarget.checked)} />
+              方程式を求める（媒介変数を消した多項式を式の下に出す。止まっているときだけ計算する）
             </label>
           {/if}
           {:else}
@@ -3095,6 +3133,37 @@
   }
   .topology span {
     display: block;
+  }
+  .locus-equation {
+    margin: 4px 0 0;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .locus-equation .eq-forms {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .locus-equation .eq {
+    color: var(--text);
+    font-size: 15px;
+    /* 長い式は横に送る（分数の高さで縦の送りが出ないように、縦は隠して余白を取る） */
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 0;
+    white-space: nowrap;
+  }
+  .locus-equation .eq-iff {
+    color: var(--muted);
+    margin-right: 0.4em;
+  }
+  .locus-equation.stale .eq {
+    opacity: 0.45;
   }
   .ms {
     display: inline-block;
