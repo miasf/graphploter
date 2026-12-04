@@ -10,6 +10,7 @@
 // - sin(1/x) = y: 落ちずに描ける。原点から離れた所の曲線は出る
 // - 不等式の領域: 中は塗り、外は塗らない。≤ の境目は実線、< の境目は描かない（点線はメッシュの線のまま）
 // - 2D の切り口の位置 c（uniform の uPos。文書 10 の SL1）: 球の z = 1 の切り口が半径 √3 の円
+// - 外部の塗り（uniform の uOutside。文書 11 の PT0）: 単位円板の外の画素が灰色、中は式の色で、uOutside = 0 の絵と同じ画素
 import { execFileSync } from 'child_process'
 import path from 'path'
 import { fileURLToPath, pathToFileURL } from 'url'
@@ -28,7 +29,7 @@ const N = 400
 const DOM = [-5, -5, 5, 5]
 
 /** ページの中で 1 つの図形を描き、画素ごとの不透明度（0〜255、下の行から）と時間を返す */
-function render({ glsl, frag, n, dom, width, affine, pos }) {
+function render({ glsl, frag, n, dom, width, affine, pos, color, outside, rgba }) {
   const canvas = document.createElement('canvas')
   canvas.width = n
   canvas.height = n
@@ -73,7 +74,10 @@ ${frag.replace('#include <colorspace_fragment>', '')}`
     gl.uniform3fv(u('uPA'), [1, 0, 0, 0, 1, 0, 0, 0, 1])
     gl.uniform1fv(u('uPb'), [0, 0, 0])
   }
-  gl.uniform3f(u('uColor'), 1, 1, 1)
+  const c = color ?? [1, 1, 1]
+  gl.uniform3f(u('uColor'), c[0], c[1], c[2])
+  // 外部の塗り（PT0）。渡さなければ uniform の既定の 0（塗らない）
+  if (outside) gl.uniform4f(u('uOutside'), outside[0], outside[1], outside[2], outside[3])
   gl.uniform1f(u('uWidth'), width)
   gl.uniform1f(u('uRatio'), 1)
   gl.uniform1f(u('uFill'), 0.5)
@@ -95,7 +99,7 @@ ${frag.replace('#include <colorspace_fragment>', '')}`
   const ms = performance.now() - t0
   const alpha = []
   for (let i = 0; i < n * n; i++) alpha.push(px[i * 4 + 3])
-  return { alpha, ms }
+  return rgba ? { alpha, ms, rgba: Array.from(px) } : { alpha, ms }
 }
 
 /** 座標 (x, y) の画素の不透明度（0〜1） */
@@ -176,6 +180,10 @@ const checks = {
     ['外は塗らない', at(a, 3, 3) === 0 && at(a, -2.5, 0) === 0],
     ['≤ の境目は実線', near(a, 2, 0) > 0.9],
   ],
+  'x^2+y^2 <= 1': (a) => [
+    ['中を塗る', at(a, 0, 0) > 0.3],
+    ['外は塗らない（uOutside = 0）', at(a, 2, 2) === 0 && at(a, -4, 0) === 0],
+  ],
   'x^2+y^2 <= 9, y > x': (a) => [
     ['両方を満たす所 (−1, 1) を塗る', at(a, -1, 1) > 0.3],
     ['片方だけの所 (1, −1)・(−4, 4) は塗らない', at(a, 1, -1) === 0 && at(a, -4, 4) === 0],
@@ -198,6 +206,46 @@ const checks = {
   ],
 }
 
+/** 座標 (x, y) の画素の RGBA（0〜255） */
+const rgbaAt = (px, x, y) => {
+  const i = Math.round(((x - DOM[0]) / (DOM[2] - DOM[0])) * N - 0.5)
+  const j = Math.round(((y - DOM[1]) / (DOM[3] - DOM[1])) * N - 0.5)
+  return px.slice((j * N + i) * 4, (j * N + i) * 4 + 4)
+}
+
+/**
+ * 外部の塗り（uOutside。文書 11 の PT0）: 単位円板を青で、外を灰色 (0.5, 0.5, 0.5)・濃さ 0.2 で描く。
+ * uOutside を渡さない絵・濃さ 0 の絵と、中の画素が同じか。[説明, 合格か] の列
+ */
+async function outsideChecks(page, c) {
+  const base = { glsl: c.glsl, frag: GPU2D_FRAGMENT, n: N, dom: DOM, width: 3, affine: c.affine, pos: c.pos, color: [0, 0, 1], rgba: true }
+  const plain = await page.evaluate(render, base)
+  const zero = await page.evaluate(render, { ...base, outside: [0.5, 0.5, 0.5, 0] })
+  const gray = await page.evaluate(render, { ...base, outside: [0.5, 0.5, 0.5, 0.2] })
+  if (plain.error || zero.error || gray.error) return [['コンパイル', false]]
+  const same = plain.rgba.length === zero.rgba.length && plain.rgba.every((v, i) => v === zero.rgba[i])
+  const out = [[2.5, 2.5], [-4, 0], [0, -4.5]].every(([x, y]) => {
+    const [r, g, b, al] = rgbaAt(gray.rgba, x, y)
+    return Math.abs(al - 51) <= 2 && Math.abs(r - 128) <= 3 && Math.abs(g - 128) <= 3 && Math.abs(b - 128) <= 3
+  })
+  // 中（境目の線の外側）は濃さ 0 の絵と同じ画素
+  let inside = true
+  for (const [x, y] of [[0, 0], [0.5, 0.3], [-0.4, -0.6]]) {
+    const a = rgbaAt(gray.rgba, x, y)
+    const b = rgbaAt(zero.rgba, x, y)
+    inside &&= a.every((v, i) => v === b[i]) && a[2] > a[0]
+  }
+  return [
+    ['uOutside = 0 の絵が、渡さない絵と全部の画素で同じ', same],
+    ['外部 (2.5, 2.5)・(−4, 0)・(0, −4.5) が灰色・濃さ 0.2', out],
+    ['中 (0, 0) などは式の色のまま（濃さ 0 の絵と同じ画素）', inside],
+    ['境目の線 (1, 0) は式の色', (() => {
+      const [r, , b, al] = rgbaAt(gray.rgba, 1, 0)
+      return al > 200 && b > 200 && r < 60
+    })()],
+  ]
+}
+
 const browser = await chromium.launch()
 const page = await browser.newPage()
 let failed = 0
@@ -210,7 +258,8 @@ for (const c of cases) {
     failed++
     continue
   }
-  for (const [what, ok] of (checks[c.src.replace('（1 次式）', '')] ?? (() => []))(r.alpha)) {
+  const extra = c.src.replace('（1 次式）', '') === 'x^2+y^2 <= 1' ? await outsideChecks(page, c) : []
+  for (const [what, ok] of [...(checks[c.src.replace('（1 次式）', '')] ?? (() => []))(r.alpha), ...extra]) {
     if (!ok) failed++
     console.log(`| \`${c.src}\` | ${what} | ${ok ? '○' : '✗'} | ${r.ms.toFixed(0)} |`)
   }

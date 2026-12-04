@@ -56,6 +56,8 @@ export interface SavedItem {
   topology?: boolean
   /** 方向微分の学習表示（文書 2 の W2。古い保存データには無い。無ければ出さない）。theta は向き（ラジアン。無ければ式の向き） */
   directionalLesson?: { theta?: number }
+  /** 2D の領域の内部・境界・外部を塗り分けるか（文書 11 の PT0。古い保存データには無い。無ければしない） */
+  setPaint?: boolean
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean

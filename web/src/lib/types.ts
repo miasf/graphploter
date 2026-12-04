@@ -485,6 +485,10 @@ export interface PlotItem extends PlotStyle {
   topologyAvailable?: boolean
   /** 最後に調べた位相（連結成分ごとの数。[[`topologyText`]] で文にする。保存しない） */
   topologyResult?: TopologyComponent[]
+  /** 2D の領域の行で、内部・境界・外部を塗り分けるか（文書 11 の PT0・D11。無ければしない） */
+  setPaint?: boolean
+  /** 最後の結果の、集合の境界の数（MeshData.setInfo。[[`setText`]] で文にする。2D の領域でなければ無し。保存しない） */
+  setInfo?: number[]
   /**
    * 曲面の上の測地線（計画 N3。無ければ描かない）。start は始点の座標の欄（geodesicVars の順）、theta は向き、length は弧長（どれも LaTeX。
    * 空欄は既定の値。リスト [a, b] なら何本も描く）
@@ -860,6 +864,10 @@ export interface MeshData {
    * 薄い部分の長さ, 切れ目の長さ, 白丸の数, 黒丸の数, 表示範囲の端で切れたか 0/1]。文にするのは PT0
    */
   setInfo?: number[]
+  /** 外部の塗り（文書 11 の PT0。依頼の boundary.paint のときだけ）: 領域の外（表示範囲の中）の三角形の頂点 (x, y, 0) を 3 つずつ */
+  setOutside?: Float32Array
+  /** 依頼で内部・境界・外部の塗り分けを頼んだか（境界の線を太く、画素ごとの描き方では外を uOutside で塗る） */
+  setPaint?: boolean
   /** 座標系で移した先 T(q)（頂点ごとに 3 つ。座標系を使う式だけ。無ければ省略）。描画側が移行のスライダーで positions と混ぜる */
   target?: Float32Array
   /** outline・outlineDashed を座標系で移した先 */
@@ -979,6 +987,8 @@ export interface PlotRequest {
   weierstrassPolar?: boolean
   /** 周転円を k の順に並べるか（文書 4 の E1。無ければ半径の大きい順） */
   epicyclesByK?: boolean
+  /** 集合の見せ方（文書 11 の PT0。paint: 2D の領域の内部・境界・外部を塗り分ける。無ければしない） */
+  boundary?: { paint: boolean }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /**

@@ -1064,6 +1064,7 @@
       curvature: it.curvature,
       topology: it.topology || undefined,
       directionalLesson: it.directionalLesson ? { theta: Number.isFinite(it.directionalLesson.theta) ? it.directionalLesson.theta : undefined } : undefined,
+      setPaint: it.setPaint || undefined,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
       // 軌跡の行の残像・作図の線（L2）: 既定は出す。消したときだけ残す
@@ -2110,6 +2111,8 @@
     // 2D ではいつも今の位置を送る（計算エンジンは、投影では値の塗りだけがこの位置を読む）
     const flatPos = flat ? currentFlatPos() : 0
     if (flatPos !== 0) req.flatPos = flatPos
+    // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
+    if (flat && item.setPaint) req.boundary = { paint: true }
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -2250,6 +2253,7 @@
       item.curvatureAvailable = res.mesh.curvatureAvailable ?? false
       item.topologyAvailable = res.mesh.topologyAvailable ?? false
       item.topologyResult = res.mesh.topology
+      item.setInfo = res.mesh.setInfo
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
       // 自動のときにメッシュに回した式（Viewer が端末・測った速さ・打ち切りで決めた）
@@ -4119,6 +4123,12 @@
     if (!item.directionalLesson) return
     item.directionalLesson = { theta: wrapAngle(theta) }
     placeLesson(item)
+  }
+
+  /** 内部・境界・外部の塗り分けを入れる・やめるとき（文書 11 の PT0。外部の三角形は計算エンジンが作るので、計算し直す） */
+  function setSetPaint(item: PlotItem, on: boolean) {
+    item.setPaint = on || undefined
+    schedule(item, 0)
   }
 
   /** 位相を調べる・やめるとき（文書 1 の U0。計算エンジンが測るので、計算し直す） */
@@ -6176,6 +6186,7 @@
             onTopology={(on) => setTopology(item, on)}
             onDirectionalLesson={(on) => setDirectionalLesson(item, on)}
             onLessonTheta={(t) => setLessonTheta(item, t)}
+            onSetPaint={(on) => setSetPaint(item, on)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false
               schedule(item, 0)

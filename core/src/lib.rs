@@ -179,6 +179,8 @@ pub struct MeshResult {
     set_info: Vec<f64>,
     /// 軌跡の行の今の点・作図の線（文書 6 の L2）。軌跡の行でなければ空
     locus: LocusMesh,
+    /// 外部の塗り（文書 11 の PT0。[`boundary_style`] の `paint` のときだけ）: 領域の外（表示範囲の中）の三角形を 3 頂点ずつ並べたもの
+    set_outside: Vec<f32>,
 }
 
 /// 軌跡の行（文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0）
@@ -253,6 +255,7 @@ impl MeshResult {
             flat_slice: false,
             uses_vertical: last_uses_vertical(),
             set_info: Vec::new(),
+            set_outside: Vec::new(),
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -552,6 +555,10 @@ impl MeshResult {
     /// 薄い部分の長さ, 切れ目の長さ, 白丸の数, 黒丸の数, 表示範囲の端で切れたか 0/1]。2D の領域でなければ空
     pub fn set_info(&self) -> Vec<f64> {
         self.set_info.clone()
+    }
+    /// 外部の塗り（文書 11 の PT0）: 領域の外（表示範囲の中）の三角形の頂点 (x, y, 0) を 3 つずつ。[`boundary_style`] の `paint` でなければ空
+    pub fn take_set_outside(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.set_outside)
     }
     pub fn take_holes_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.holes_target)
@@ -892,6 +899,7 @@ pub fn coord_grid(
         source_dashed: Vec::new(),
         limit: None,
         set_info: Vec::new(),
+        set_outside: Vec::new(),
     })
 }
 
@@ -1804,6 +1812,8 @@ pub fn plot(
     let tall = INTEGRAL_TALL.with(|s| s.replace(0.0));
     // 像集合の曲面の入力側の位置を返すか（IV8）。同じく最初に取り出す
     let keep_source = INTEGRAL_KEEP_SOURCE.with(|s| s.replace(false));
+    // 内部・境界・外部の塗り分け（文書 11 の PT0）。同じく最初に取り出す
+    let set_paint = BOUNDARY_PAINT.with(|s| s.replace(false));
     let flat_pos = take_flat_pos();
     // 断面の積分だけの頼み（SL6。その 1 回だけ効く）
     let slice_spec = SLICE_AREA_SPEC.with(|s| s.take());
@@ -2045,6 +2055,7 @@ pub fn plot(
         region_fog: !flat && hidden.first().is_some_and(|&m| m == 6.0),
         tall,
         keep_source,
+        set_paint: flat && set_paint,
         paint_pos: if flat { flat_pos } else { 0.0 },
         volume: if flat { volume_spec.map(|(n, z0, z1)| (n as usize, z0 as usize, z1 as usize)) } else { None },
         home: match home {
@@ -2456,6 +2467,7 @@ pub fn plot(
         source_dashed,
         limit,
         set_info: built.set_info,
+        set_outside: built.set_outside,
     })
 }
 
@@ -2667,6 +2679,19 @@ thread_local! {
 pub fn ftle_style(dir: u32, blobs: bool, centers: &str, sheet: u32) {
     let sheet = if sheet == 0 { 0 } else { sheet.clamp(64, 4096) };
     FTLE_STYLE.with(|s| *s.borrow_mut() = FtleStyle { dir: if (1..=3).contains(&dir) { dir } else { 1 }, blobs, centers: centers.to_string(), sheet });
+}
+
+thread_local! {
+    /// 次の [`plot`] の、集合の内部・境界・外部の塗り分け（[`boundary_style`]）
+    static BOUNDARY_PAINT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 次の [`plot`] だけに効く、集合の見せ方（文書 11 の PT0・D11）。`paint` なら、2D 表示の不等式の領域で、
+/// 領域の外（表示範囲の中）の三角形も作る（[`MeshResult::take_set_outside`]。画面が灰色の薄い塗りにする。
+/// 画素ごとの描き方では画面が uniform の uOutside で塗るので、使わない）
+#[wasm_bindgen]
+pub fn boundary_style(paint: bool) {
+    BOUNDARY_PAINT.with(|s| s.set(paint));
 }
 
 /// 次の [`plot`] だけに効く、周転円 `epicycles(γ, N, τ)` の並べ方（文書 4 の E1・D14）。
@@ -4475,6 +4500,8 @@ struct Ctx<'a> {
     tall: f64,
     /// 像集合の曲面（入力 2 つ）の入力側の位置 (u, v, 0) を `Mesh::target` に入れるか（[`integral_view_style`]。IV8）
     keep_source: bool,
+    /// 2D 表示の不等式の領域で、外部の塗りの三角形も作るか（[`boundary_style`]。文書 11 の PT0）
+    set_paint: bool,
     /// 2D の値の塗り（3 変数の関数など。文書 10 の SL3）の断面の位置 c（縦の座標 = c）。投影・切り口によらない（2.4）。3D では 0
     paint_pos: f64,
     /// 2D の値の塗りの代わりに、ためた格子を返す（文書 10 の SL5。[`slice_volume`]。1 辺の点の数・作る層の始め・終わり）。2D でなければ None
@@ -4547,6 +4574,8 @@ struct Built {
     set_info: Vec<f64>,
     /// 軌跡の行の今の点・作図の線（文書 6 の L2）
     locus: Option<LocusMesh>,
+    /// 外部の塗りの三角形（文書 11 の PT0。[`MeshResult`] の `set_outside`）
+    set_outside: Vec<f32>,
 }
 
 impl Built {
@@ -5444,6 +5473,25 @@ fn implicit_gpu(prog: &eval::Program, gpu: &Option<Box<equation::GpuImplicit>>, 
 }
 
 /// 連立（等式 0 本か 1 本と不等式）の、画素ごとに描く式
+/// 不等式の「かつ」G_1 ⋚ 0, …, G_k ⋚ 0 の補集合（表示範囲の中、縦の座標 0 の面）の三角形を、頂点 3 つずつ並べる（文書 11 の PT0）。
+/// 部分 i は「G_1〜G_{i−1} を満たし、G_i を満たさない」所で、部分どうしは重ならない（半透明の塗りが二重に濃くならない）。
+/// 式が定義されない所（√x の x < 0）は、どの部分にも入らない（画素ごとの描き方では、そこも外として塗る）
+fn outside_triangles(cuts: &[eval::Program], strict: &[bool], dom: mesh::Domain, n: usize) -> Vec<f32> {
+    let mut out = Vec::new();
+    for i in 0..cuts.len() {
+        let mut cs: Vec<eval::Program> = cuts[..i].to_vec();
+        cs.insert(0, cuts[i].negated());
+        let mut st: Vec<bool> = strict.iter().take(i).copied().collect();
+        st.insert(0, !strict.get(i).copied().unwrap_or(false));
+        let m = mesh::Field::region_strict(&cs, &st).cap(dom, 2, 0.0, true, n);
+        for &k in &m.indices {
+            let k = k as usize * 3;
+            out.extend_from_slice(&[m.positions[k], m.positions[k + 1], 0.0]);
+        }
+    }
+    out
+}
+
 fn system_gpu(
     eqs: &[eval::Program], cuts: &[eval::Program], strict: &[bool], gpu: &Option<Box<equation::GpuSystem>>, space: &equation::Space,
 ) -> Option<gpu2d::Scene2d> {
@@ -5670,6 +5718,12 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 b.holes = o.holes;
                 b.marks = (o.marks.clone(), o.marks);
                 b.set_info = o.info.to_vec();
+                // 外部の塗り（文書 11 の PT0）: 塗りの不等式の「かつ」の補集合を、重ならない部分に分けて作る
+                // （部分 i = 不等式 1〜i−1 を満たし、i を満たさない所。i の向きを逆にし、厳密かどうかも入れ替える）
+                // （線の下に隠れる外の縁は粗くてよいので、塗りの半分の細かさ。三角形の数は塗りの 1/4 ほど）
+                if ctx.set_paint {
+                    b.set_outside = outside_triangles(cuts, strict, dom, (res2 / 4).max(8));
+                }
                 // GPU が引く実線は、全部が「含む縁」の ≤ の不等式だけ（所属の式から作った行は、不等式とまとめた式の番号が合わないのでメッシュの線）
                 let lines = if from_cuts { o.gpu_lines } else { 0 };
                 if let Some(g) = &mut b.gpu2d {
@@ -6299,6 +6353,7 @@ impl Shape {
             source_dashed: Vec::new(),
             limit: None,
             set_info: Vec::new(),
+            set_outside: Vec::new(),
         }
     }
 }
@@ -6427,6 +6482,7 @@ impl CapSource {
             source_dashed: Vec::new(),
             limit: None,
             set_info: Vec::new(),
+            set_outside: Vec::new(),
         })
     }
 }

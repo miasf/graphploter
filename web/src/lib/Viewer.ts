@@ -166,6 +166,12 @@ export interface PickResult {
   screen?: [number, number]
 }
 
+/** 内部・境界・外部の塗り分け（文書 11 の PT0）の外部の色（sRGB の灰色 #808080）と濃さ。メッシュと画素ごとの描き方で同じ */
+const SET_OUTSIDE_COLOR = new THREE.Color().setRGB(0.5, 0.5, 0.5, THREE.SRGBColorSpace)
+const SET_OUTSIDE_ALPHA = 0.25
+/** 塗り分けのときの境界の線の太さ（ふつうの 2.5 の何倍か） */
+const SET_PAINT_WIDTH = 1.5
+
 /** 1つの式の描画物 */
 type PlotObject = { isLimit?: boolean } & (
   | {
@@ -185,6 +191,9 @@ type PlotObject = { isLimit?: boolean } & (
       order: number
       /** 2D 表示の不等式の領域の境目の線（実線・点線。group の子）。ベクトル場では流線 */
       outlines: LineSegments2[]
+      /** 内部・境界・外部の塗り分け（文書 11 の PT0）の、外部の灰色の塗り（group の子。メッシュの描き方のとき）と、塗り分けを頼んだか */
+      outside?: THREE.Mesh | null
+      setPaint?: boolean
       /** ベクトル場（矢印・流線を、鮮やかな色の対応表で塗る） */
       vivid: boolean
       /** 曲率の色分け（0 を中心にした発散型の色の対応表で塗る。計画 N2） */
@@ -4468,6 +4477,7 @@ export class Viewer {
     } else {
       p.group.children[0].visible = !g && !vol
       for (const l of p.outlines) l.visible = !vol && (!g || l.userData.gpuDrawn !== true)
+      if (p.outside) p.outside.visible = !g && !vol
     }
     if (!layer) return
     layer.mesh.visible = visible
@@ -4479,8 +4489,13 @@ export class Viewer {
     }
     const u = layer.mat.uniforms as Gpu2dUniforms
     u.uColor.value.set(style.color)
-    // 曲線は式の線の太さ、領域の境目はメッシュの道と同じ 2.5
-    u.uWidth.value = layer.eq === 1 ? style.lineWidth : 2.5
+    // 曲線は式の線の太さ、領域の境目はメッシュの道と同じ 2.5（内部・境界・外部の塗り分けでは 1.5 倍。PT0）
+    const paint = p.kind === 'surface' && p.setPaint === true
+    u.uWidth.value = layer.eq === 1 ? style.lineWidth : paint ? 2.5 * SET_PAINT_WIDTH : 2.5
+    // 外部の灰色の塗り（PT0）。0 なら今までと同じ絵
+    // （材質の色は線形の値。シェーダーの最後で sRGB に直る）
+    const oc = SET_OUTSIDE_COLOR
+    u.uOutside.value.set(oc.r, oc.g, oc.b, paint && layer.eq === 0 ? SET_OUTSIDE_ALPHA : 0)
     // 面の材質は光が当たって明るくなる分、同じ不透明度でも濃く見える。それに近い濃さにする
     const opacity = Math.min(1, Math.max(0, style.opacity))
     u.uFill.value = opacity * 0.88
@@ -4547,6 +4562,7 @@ export class Viewer {
         continue
       }
       ;((p.group.children[0] as THREE.Mesh).material as THREE.Material).clippingPlanes = this.clipPlanes
+      if (p.outside) (p.outside.material as THREE.Material).clippingPlanes = this.clipPlanes
       // ふたは切り口の平面の上にあるので、切り口の平面では切らない
       if (p.cap) (p.cap.material as THREE.Material).clippingPlanes = this.boxPlanes
       for (const l of p.outlines) (l.material as THREE.Material).clippingPlanes = this.clipPlanes
@@ -5013,6 +5029,7 @@ export class Viewer {
       p.group.remove(l)
     }
     p.outlines = []
+    this.setOutside(p, mesh)
     const d = this.domain
     // 点線の長さは表示範囲の大きさに合わせる（LineMaterial の点線は空間の長さで決まる）
     const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin) : 20
@@ -5022,7 +5039,8 @@ export class Viewer {
     ] as const) {
       if (!pts || pts.length === 0) continue
       const mat = new LineMaterial({
-        linewidth: mesh.vectorArrows ? 1.75 : 2.5,
+        // 内部・境界・外部の塗り分け（PT0）では、境界の線を 1.5 倍の太さにする
+        linewidth: mesh.vectorArrows ? 1.75 : mesh.setPaint ? 2.5 * SET_PAINT_WIDTH : 2.5,
         clippingPlanes: this.clipPlanes,
         dashed,
         dashSize: span * 0.02,
@@ -5059,6 +5077,40 @@ export class Viewer {
       p.outlines.push(line)
       p.group.add(line)
     }
+  }
+
+  /**
+   * 内部・境界・外部の塗り分け（文書 11 の PT0・D11）の外部: 計算エンジンが作った領域の外の三角形を、灰色の薄い塗りにする。
+   * 画素ごとの描き方（GPU）のときは、材質の uOutside で塗るので隠す（styleGpu2d）
+   */
+  private setOutside(p: PlotObject, mesh: MeshData) {
+    if (p.kind !== 'surface') return
+    if (p.outside) {
+      p.outside.geometry.dispose()
+      ;(p.outside.material as THREE.Material).dispose()
+      p.group.remove(p.outside)
+      p.outside = null
+    }
+    p.setPaint = mesh.setPaint === true
+    const tris = mesh.setOutside
+    if (!p.setPaint || !tris || tris.length < 9) return
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(tris, 3))
+    const mat = new THREE.MeshBasicMaterial({
+      color: SET_OUTSIDE_COLOR.clone(),
+      transparent: true,
+      opacity: SET_OUTSIDE_ALPHA,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      clippingPlanes: this.clipPlanes,
+    })
+    const m = new THREE.Mesh(geo, mat)
+    m.frustumCulled = false
+    m.raycast = () => {} // カーソルの下の図形には使わない（外部は式の図形ではない）
+    m.renderOrder = -1 // 式の塗り・線より先（重ならないが、線を上に）
+    m.userData.setOutside = true
+    p.outside = m
+    p.group.add(m)
   }
 
   /** 曲線の形。点の列を、隣り合う2点ずつの線分にする（NaN の所は線を切る） */
