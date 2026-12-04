@@ -2216,7 +2216,21 @@ export interface IntegralView {
    * J = |r_u × r_v| の LaTeX、kind は今の色の種類（座標の形 f dx dy・等式で書いた曲面には付けない）
    */
   flatten?: { stretch: string; kind: IntegralValueKind }
+  /**
+   * 2 重積分の薄切り（文書 12 の IV7。変数の組で書いた 2 重積分で、進み具合の変数があるとき）: 断面の位置 x₀ と断面積 A(x) の式。
+   * 断面積を出せない範囲（x の範囲の端が数でない）なら error
+   */
+  section?: IntegralSection
 }
+
+/**
+ * 2 重積分の薄切り（IV7）: variable は進み具合の変数（断面に垂直な軸）、at は今の位置 x₀（進み具合の位置）、range は x の範囲 [a, b]、
+ * area(x) は断面積 A(x)（内側の積分）の LaTeX、formula は値の行に出す A(x₀) = ∫ … dy の LaTeX、
+ * cannot は計算エンジンが内側の積分をどの x でも求められなかったときの説明
+ */
+export type IntegralSection =
+  | { variable: string; at: number; range: [number, number]; area: (x: number) => string; formula: string; cannot: string }
+  | { variable: string; error: string }
 
 /**
  * 面積分の曲面の色の種類（IV8。D15）: 被積分関数 f（F · dS は F · n）・面積の伸び J = |r_u × r_v|・その積 f · J
@@ -2244,14 +2258,14 @@ export interface IntegralAccum {
 }
 
 /** 積分の図に添える図形の役 */
-export type IntegralRole = 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann' | 'negative' | 'integrand' | 'accum' | 'guide'
+export type IntegralRole = 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann' | 'negative' | 'integrand' | 'accum' | 'guide' | 'section'
 
 /** 積分の図に添える図形 */
 export interface IntegralExtra {
   /**
    * path: 積分する経路・領域そのもの（範囲全体）、field: ベクトル場の矢印、point: 今の点、tangent: 接線（単位）、normal: 法線（単位）、vector: 場の向き、
    * component: 場の接線・法線の成分、riemann: リーマン和などの近似の図形、negative: 1 変数の定積分の負の寄与、integrand: 被積分関数の曲線、
-   * accum: 累積関数の曲線、guide: 上の端での高さの縦の線
+   * accum: 累積関数の曲線、guide: 上の端での高さの縦の線、section: 2 重積分の立体の断面（IV7）
    */
   role: IntegralRole
   latex: string
@@ -3258,9 +3272,9 @@ const numTex = (v: number) => {
 
 /**
  * 条件の中の「下の端 ≤ 変数 ≤ 上の端」を探す（names の順に、端にほかの変数を含まないものを優先）。
- * 見つかれば、その変数・条件の位置・両端
+ * 見つかれば、その変数・条件の位置・両端（parts は、その変数の範囲を書いている条件の番号。薄切り（IV7）で外す）
  */
-type Sweep = { name: string; lo: Token[]; hi: Token[]; with: (hi: Token[]) => Token[] }
+type Sweep = { name: string; lo: Token[]; hi: Token[]; with: (hi: Token[]) => Token[]; parts: number[] }
 
 function findSweep(cond: Token[], names: string[]): Sweep[] {
   const parts = splitTop(cond, (t) => t === ',')
@@ -3280,7 +3294,7 @@ function findSweep(cond: Token[], names: string[]): Sweep[] {
       // 下 ≤ 変数 ≤ 上（上 ≥ 変数 ≥ 下 も同じ）
       const [lo, hi] = less ? [pieces[0], pieces[2]] : [pieces[2], pieces[0]]
       const name = pieces[1][0]
-      found.push({ name, lo, hi, with: (h) => join(parts.map((q, j) => (j === k ? [...lo, '\\le', name, '\\le', ...h] : q))) })
+      found.push({ name, lo, hi, with: (h) => join(parts.map((q, j) => (j === k ? [...lo, '\\le', name, '\\le', ...h] : q))), parts: [k] })
       return
     }
     if (pieces.length !== 2 || !(less || more)) return
@@ -3299,7 +3313,7 @@ function findSweep(cond: Token[], names: string[]): Sweep[] {
     const u = upper.get(name)
     if (!u || found.some((f) => f.name === name)) continue
     // 上の端の条件だけを「変数 ≤ 途中」に書き換える
-    found.push({ name, lo: l.lo, hi: u.hi, with: (h) => join(parts.map((q, j) => (j === u.part ? [name, '\\le', ...h] : q))) })
+    found.push({ name, lo: l.lo, hi: u.hi, with: (h) => join(parts.map((q, j) => (j === u.part ? [name, '\\le', ...h] : q))), parts: [l.part, u.part] })
   }
   const free = (f: Sweep) => ![...f.lo, ...f.hi].some((t) => names.includes(t))
   return names.flatMap((n) => found.filter((f) => f.name === n)).sort((a, b) => Number(free(b)) - Number(free(a)))
@@ -3340,6 +3354,50 @@ function integrandSurface(body: Token[], from: string[]): string | undefined {
   const out = body.map((t) => to.get(t) ?? t)
   if (out.includes('z')) return undefined
   return `z=${joinToks(out)}`
+}
+
+/**
+ * 2 重積分の薄切り（文書 12 の IV7）: 進み具合の変数 sw（外側の変数 x）の位置 x₀ と、断面積 A(x) = ∫ f(x, y) dy の式を作る関数。
+ * 内側の積分は、領域の条件から x の範囲の条件を外し、残りの x に数を入れた 1 変数の積分（累次積分なら ∫_c^d、集合で書いた領域なら
+ * ∫_{\{y | 残りの条件\}}。集合は c > d の所が空なので、端の形でも集合のまま）。x の範囲の端が数でなければ（1 ≤ x ≤ y）断面積を出せない
+ */
+function sectionOf(names: string[], cond: Token[], body: Token[], sw: Sweep | undefined, progress: number, iterated: boolean, evaluate?: NumberEval): IntegralSection | undefined {
+  if (!sw) return undefined
+  const other = names.find((n) => n !== sw.name)!
+  const cannot = { variable: sw.name, error: `この範囲は断面積を出せません（内側の範囲を c ≤ ${other} ≤ d の形で書くと出せます）` }
+  const num = (ts: Token[]) => {
+    if (ts.some((t) => names.includes(t))) return null
+    const s = joinToks(ts)
+    const v = plainNumber(s) ?? evaluate?.(s) ?? null
+    return v !== null && Number.isFinite(v) ? v : null
+  }
+  const [a, b] = [num(sw.lo), num(sw.hi)]
+  if (a === null || b === null) return cannot
+  const trim = (p: Token[]) => {
+    let [s, e] = [0, p.length]
+    while (s < e && (SPACES.has(p[s]) || p[s] === ' ')) s++
+    while (e > s && (SPACES.has(p[e - 1]) || p[e - 1] === ' ')) e--
+    return p.slice(s, e)
+  }
+  const rest = splitTop(cond, (t) => t === ',').filter((_, k) => !sw.parts.includes(k)).map(trim)
+  if (!rest.some((p) => bareLetters(p).has(other))) return cannot
+  const inner = iterated && rest.length === 1 ? findSweep(rest[0], [other]).find((f) => f.name === other) : undefined
+  const areaAt = (to: Token[]) => {
+    const put = (ts: Token[]) => putLetter(ts, sw.name, to)
+    const f = joinToks(put(body))
+    if (inner) return `\\int_{${joinToks(tidyNumber(put(inner.lo)))}}^{${joinToks(tidyNumber(put(inner.hi)))}}${f}\\,d${other}`
+    const c = rest.map((p) => joinToks(put(p))).join(',')
+    return `\\int_{\\left\\{${other}\\mid ${c}\\right\\}}${f}\\,d${other}`
+  }
+  const numToks = (x: number) => tokenize(x < 0 ? numTex(x) : `\\left(${numTex(x)}\\right)`)
+  return {
+    variable: sw.name,
+    at: a + progress * (b - a),
+    range: [a, b],
+    area: (x: number) => areaAt(numToks(x)),
+    formula: `A\\left(${sw.name}_0\\right)=${areaAt([sw.name, '_', '0'])}`,
+    cannot: cannot.error,
+  }
 }
 
 /** 被積分関数がベクトル場の演算（∇ · 𝐅）なら、その場 𝐅（矢印で添える）。ベクトル場の積分なら中身そのもの */
@@ -3494,12 +3552,20 @@ function integralView(
     if (names.length === 2) {
       // 被積分関数の曲面（IV6）: 立体と同じ座標（外側の変数が x、内側が y）の z = f
       const surface = integrandSurface(body, names)
+      // 薄切り（IV7）: 進み具合の位置 x₀ の断面（立体の条件に x = x₀ を足した集合）と、断面積 A(x) の式
+      const section = sectionOf(names, region.cond, body, sw, progress, bounds.length === 2, evaluate)
+      const sectionExtra: IntegralExtra[] =
+        section && 'area' in section && progress > 0 && progress < 1
+          ? [{ role: 'section', latex: set(paren(`${names.join(',')},${extra[0]}`), `${joinToks(region.cond)},${sw!.name}=${numTex(section.at)},${betweenZero(extra[0])}`), label: `断面（${section.variable} = ${Number(section.at.toPrecision(4))}）` }]
+          : []
       return {
         latex: set(paren(`${names.join(',')},${extra[0]}`), `${joinToks(cond)},${betweenZero(extra[0])}`),
         note: '領域の上の、高さが被積分関数の立体（体積が積分の値。高さ 0 より下は負）',
         lift: true,
         ...(surface ? { surface, story: 'double' as const } : {}),
         ...swept,
+        ...(section ? { section } : {}),
+        extras: [...swept.extras, ...sectionExtra],
       }
     }
     if (names.length === 3 && !body.some((t) => names.includes(t)) && !field) {
@@ -3717,6 +3783,8 @@ function integralView(
 /** 正の寄与（積分の図そのもの）と負の寄与（添えの行 negative）の色（SIGNED_STOPS の杏〜紅と青。D4） */
 export const POSITIVE_COLOR = '#e8703f'
 export const NEGATIVE_COLOR = '#3f7fcc'
+/** 2 重積分の断面（IV7）と、断面積の小さなグラフの色（立体の杏〜紅・青と見分けられる濃い色） */
+export const SECTION_COLOR = '#5a1e5c'
 
 /**
  * 1 変数の定積分 ∫_a^b f dt の図（2D 表示は曲線と軸の間、3D 表示は軸の上に立てた幕）。

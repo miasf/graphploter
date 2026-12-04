@@ -3709,6 +3709,12 @@ impl<'a> Expander<'a> {
             // 端が外側の変数の式なら、下の端 > 上の端になる所（0 ≤ y ≤ sin x の sin x < 0 の所）は空。逆向きの積分（負の値）にしない
             if order.iter().any(|w| lo.uses_var(w) || hi.uses_var(w)) {
                 hi = Expr::Call(Func::Max, vec![lo.clone(), hi]);
+            } else if let (Some(a), Some(b)) = (self.constant_value(&lo), self.constant_value(&hi)) {
+                // 端が数（とパラメータ）で、下の端 > 上の端なら、集合は空（{y | 2 ≤ y ≤ 1} の積分は 0。逆向きの積分 −∫_1^2 にしない）。
+                // 2 重積分の薄切り（文書 12 の IV7）の断面 {y | x₀² ≤ y ≤ x₀} が x₀ > 1 で空になる所。端の式は変えない（厳密な値の道のため）
+                if a.im == 0.0 && b.im == 0.0 && a.re > b.re {
+                    hi = lo.clone();
+                }
             }
             f = Expr::Binder { op: "int".into(), var: v.clone(), args: vec![lo, hi], body: Box::new(f) };
         }
