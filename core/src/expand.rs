@@ -1013,6 +1013,11 @@ pub fn add_note(s: &str) {
     });
 }
 
+/// 式の説明に足した注意を消す（値が出ずに、別の道で描き直すとき。文書 2 の X3）
+pub(crate) fn clear_notes() {
+    NOTES.with(|n| n.borrow_mut().clear());
+}
+
 /// 式の説明に足す注意
 pub fn notes() -> Vec<String> {
     NOTES.with(|n| n.borrow().clone())
@@ -1185,6 +1190,12 @@ pub(crate) fn limit_line(
 ) -> Result<(crate::limit::Graph, crate::limit::Report), String> {
     let (graph, report) = Expander::new(&current(), params).limit_expression(op, var, args, body, true)?;
     Ok((graph.expect("極限だけの行にはグラフがある"), report))
+}
+
+/// 1 行に $\sum^{\infty}$・広義積分だけを書いて値が出なかった行を、部分和・$F(R)$ の極限として調べる（文書 2 の X3。
+/// [`Expander::convergence_line`]）。当てはまらなければ None
+pub(crate) fn convergence_line(e: &Expr, params: &Params) -> Option<Result<(crate::limit::Graph, crate::limit::Report), String>> {
+    Expander::new(&current(), params).convergence_line(e)
 }
 
 /// 式の途中（一番外でない所）に組があるか（ベクトルの計算。展開の段で成分の式にする）
@@ -2284,8 +2295,76 @@ impl<'a> Expander<'a> {
         let (lo, prog) = prog?;
         prog.used_params().iter().for_each(|p| note_param(p));
         let mut sums = crate::convergence::PartialSums::new(&prog, lo);
-        let mut sample = |ns: &[f64]| Ok(sums.values(ns));
-        Some(crate::limit::partial_sums(&mut sample, var, graph, start))
+        let result = {
+            let mut sample = |ns: &[f64]| Ok(sums.values(ns));
+            crate::limit::partial_sums(&mut sample, var, graph, start)
+        };
+        // 振動の幅が縮んでいく（ゆっくり収束しうる）列を「振動」と言わない（X3。Σ (−1)^k / ln(k + 1)）
+        Some(result.map(|(curve, mut report)| {
+            crate::convergence::settle_partial_sums(&mut report, &mut sums, start);
+            (curve, report)
+        }))
+    }
+
+    /// 1 行に $\sum_{k=a}^{\infty}$ か広義積分だけを書き、値が出なかった行（文書 2 の X3）: 部分和 $S_n$・$F(R)$ の極限として調べる。
+    /// 項・中身が添字・積分の変数とパラメータだけの式でない、初めの項が実数でない、区間の中に積分できない点がある、などは None（今までの誤り）
+    fn convergence_line(&mut self, e: &Expr) -> Option<Result<(crate::limit::Graph, crate::limit::Report), String>> {
+        use crate::eval::Program;
+        let Expr::Binder { op, var, args, body } = e else { return None };
+        let [lo, hi] = args.as_slice() else { return None };
+        // 結果の変数の名前（項・中身の文字と重ならないもの）
+        // 部分和は S_n（ε–N の学習表示の N と重ならないように、小文字の n）、積分は F(R)
+        let name = |names: &[&str]| names.iter().find(|n| *n != var && !body.uses_var(n)).map_or(names[0], |n| *n).to_string();
+        let real = |v: Option<num_complex::Complex64>| v.filter(|v| v.im == 0.0).map(|v| v.re);
+        match op.as_str() {
+            "sum" => {
+                if !matches!(self.scalar(hi).ok()?, Expr::Num(v) if v == f64::INFINITY) {
+                    return None;
+                }
+                let a = self.integer(lo, "Σ の範囲").ok()?;
+                let g = self.scalar(body).ok()?;
+                let f = Program::compile_with(&g, &[var], self.params).ok()?;
+                f.used_params().iter().for_each(|p| note_param(p));
+                // 初めの項が実数でない（極・複素数）なら、今までの「項が実数の値になりません」
+                let ks: Vec<f64> = (0..64).map(|i| (a + i) as f64).collect();
+                let mut first = vec![0.0; ks.len()];
+                f.eval_batch_real(&[&ks], &mut first);
+                if first.iter().any(|t| !t.is_finite()) {
+                    return None;
+                }
+                mark_numeric();
+                crate::convergence::series(&f, a, &name(&["n", "m", "N"]), var)
+            }
+            "int" => {
+                let end = |this: &Self, e: &Expr| -> Option<f64> {
+                    match e {
+                        Expr::Num(v) => Some(*v),
+                        Expr::Neg(a) if matches!(&**a, Expr::Num(v) if v.is_infinite()) => Some(f64::NEG_INFINITY),
+                        _ => real(this.constant_value(e)),
+                    }
+                };
+                let (lo, hi) = (self.scalar(lo).ok()?, self.scalar(hi).ok()?);
+                let (a, b) = (end(self, &lo)?, end(self, &hi)?);
+                let g = self.scalar(body).ok()?;
+                let f = Program::compile_with(&g, &[var], self.params).ok()?;
+                f.used_params().iter().for_each(|p| note_param(p));
+                // 区間の中の積分できない点（1/(x − 1) の 1・tan の π/2）があれば、今までの誤り（端の極限ではない）
+                let found = crate::breakpoints::find(&g, var, self.params, a, b);
+                if found.too_many_singular {
+                    return None;
+                }
+                let mut h = |ts: &[f64], out: &mut [f64]| f.eval_batch_real(&[ts], out);
+                for &p in found.points.iter().filter(|p| a < **p && **p < b) {
+                    let width = 1e-3 * p.abs().max(1.0);
+                    if [1.0, -1.0].iter().any(|&dir| crate::quad::end_check(&mut h, p, dir, width).is_some()) {
+                        return None;
+                    }
+                }
+                mark_numeric();
+                crate::convergence::improper(&f, a, b, &name(&["R", "T", "U"]), var, view_x())
+            }
+            _ => None,
+        }
     }
 
     fn limit_samples(&mut self, body: &Expr, var: &str, xs: &[f64]) -> Result<Vec<f64>, String> {
@@ -5116,24 +5195,29 @@ fn sum_to_infinity(f: &crate::eval::Program, a: i64) -> Result<f64, String> {
     // 3. オイラー・マクローリン（f′ と f‴ の補正まで。f‴ は中心差分）
     let half = eval(&[a as f64 + 0.5]);
     if half[0].is_finite() {
-        let mut rough = false;
-        let mut em = |n: i64| -> f64 {
+        // 和公式の値。数にならない・∫ が確かでない（回数を使い切った）なら None
+        let em = |n: i64| -> Option<f64> {
             let budget = crate::quad::Budget::new(300_000);
             let head: f64 = terms(a, (n - a) as usize).iter().sum();
             let mut g = |xs: &[f64], out: &mut [f64]| out.copy_from_slice(&eval(xs));
             let tail = crate::quad::integrate(&mut g, n as f64, f64::INFINITY, crate::quad::Tol { rel: 1e-12, panels: 1000, ends: false }, &budget);
-            rough |= budget.rough.get();
             let (x, h) = (n as f64, 0.05);
             let v = eval(&[x, x + h, x - h, x + 2.0 * h, x - 2.0 * h]);
             let d1 = (v[1] - v[2]) / (2.0 * h);
             let d3 = (v[3] - 2.0 * v[1] + 2.0 * v[2] - v[4]) / (2.0 * h * h * h);
-            head + tail + v[0] / 2.0 - d1 / 12.0 + d3 / 720.0
+            let s = head + tail + v[0] / 2.0 - d1 / 12.0 + d3 / 720.0;
+            (s.is_finite() && !budget.rough.get()).then_some(s)
         };
-        let (s1, s2) = (em(a + 1024), em(a + 4096));
+        // 1 つ目の N で数にならなければ、2 つ目は計算しない（発散する Σ 1/k では ∫ が振動の零点の探索で 30 万回を使い切り、
+        // 1 回で 100 ms ほどかかる。文書 2 の X3 で、1 行の時間を減らすため。結果は前と同じ）
         // 和公式の残りは N が大きいほど小さいので、差は大きい N の値の誤差の上限としては大きめに出る（sin(k)/k² で
         // 差 4e-11、大きい N の値の誤差 4e-12）。差が 1e-9 以内なら大きい N の値を返す
-        if s1.is_finite() && s2.is_finite() && !rough && (s1 - s2).abs() <= 1e-9 * s2.abs().max(1e-300) {
-            return Ok(s2);
+        if let Some(s1) = em(a + 1024) {
+            if let Some(s2) = em(a + 4096) {
+                if (s1 - s2).abs() <= 1e-9 * s2.abs().max(1e-300) {
+                    return Ok(s2);
+                }
+            }
         }
     }
     Err("Σ が収束しないようです（発散する・収束がとても遅い）".into())

@@ -4,7 +4,7 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, regionLabel, regionsUsed, splitTuple, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionLabel, regionsUsed, splitTuple, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
@@ -24,6 +24,7 @@
   import { topologyText } from './topologyText'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { directionalNotes, formatNumber, valueText } from './valueText'
+  import { hintLines } from './convergenceText'
   import { SIGNED_STOPS } from './surfaceMaterial'
   import { valueGradient } from './valueColor'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
@@ -880,6 +881,31 @@
       return null
     }
   })
+  /**
+   * 1 行に Σ^∞・広義積分だけを書いて値が出なかった行（文書 2 の X3）の、部分和 S_n・F(R) の式（数式の表示）。
+   * 書けなければ null（S_n・F(R) の記号だけ出す）
+   */
+  const partialMarkup = $derived.by(() => {
+    const c = item.limit?.convergence
+    if (!c || !item.limit) return null
+    const split = c.split === undefined ? undefined : formatNumber(c.split).replace('−', '-')
+    const tex = partialLatex(item.latex, c.series, c.moving, split, item.limit.variable)
+    if (!tex) return null
+    try {
+      return convertLatexToMarkup(fenceBareDelimiters(tex), { macros: FIELD_MACROS })
+    } catch {
+      return null
+    }
+  })
+  /** 部分和の記号 S_n（ε–N の学習表示の式） */
+  const partialSymbol = $derived.by(() => {
+    if (!item.limit?.convergence?.series) return null
+    try {
+      return convertLatexToMarkup(`S_{${item.limit.variable}}`, { macros: FIELD_MACROS })
+    } catch {
+      return null
+    }
+  })
   /** 誤差（小さい数は指数表記） */
   const formatError = (v: number) => {
     const a = Math.abs(v)
@@ -1077,11 +1103,12 @@
       {@const variable = prettyName(result.variable)}
       {@const target = limitNumber(result.target)}
       {@const finite = Number.isFinite(result.target)}
+      {@const conv = result.convergence}
       {#snippet limitSide(behavior: LimitBehavior, side: number)}
         <dt>
-          {finite ? (side > 0 ? '右極限' : '左極限') : result.sequence ? '数列の極限' : '極限'}
+          {conv ? (conv.series ? '級数' : '広義積分') : finite ? (side > 0 ? '右極限' : '左極限') : result.sequence ? '数列の極限' : '極限'}
           <span class="limit-formula">lim<sub>{variable} → {target}{finite ? (side > 0 ? '⁺' : '⁻') : ''}</sub>
-            {#if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{:else if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
+            {#if conv}{conv.series ? 'S' : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}{:else if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{:else if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
         </dt>
         <dd>
           {#if behavior.kind === 'finite'}
@@ -1100,11 +1127,29 @@
         <dl>
           {#if finite ? result.side >= 0 : result.target > 0}{@render limitSide(result.right, 1)}{/if}
           {#if finite ? result.side <= 0 : result.target < 0}{@render limitSide(result.left, -1)}{/if}
-          {#if finite}
+          {#if finite && !conv}
             <dt>f({target})</dt>
             <dd>{result.defined === undefined ? '未定義' : limitNumber(result.defined)}</dd>
           {/if}
         </dl>
+        {#if conv}
+          <!-- 級数は部分和 S_n、広義積分は F(R) の極限（文書 2 の X3） -->
+          <p class="partial">
+            <span class="limit-formula">{conv.series ? 'S' : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if} =</span>
+            {#if partialMarkup}<span class="limit-body">{@html partialMarkup}</span>{:else}{conv.series ? '部分和' : '端を R にした積分'}{/if}
+          </p>
+          {@const lines = hintLines(conv)}
+          {#if lines.length > 0}
+            <ul class="convergence-hints" aria-label="判定の理由と目安">
+              {#each lines as line, i (i)}
+                <li class:certain={line.certain}><span class="hint-kind">{line.certain ? '理由' : '目安'}</span>{line.text}</li>
+              {/each}
+            </ul>
+          {/if}
+          {#if lines.some((l) => !l.certain)}
+            <p class="hint">目安は証明ではありません（項・中身の大きさの数値の傾向から推したものです）</p>
+          {/if}
+        {/if}
         {#if finite && result.side === 0 && result.value === undefined}
           {#if 'value' in result.left && 'value' in result.right}
             <p>極限なし（左右で値が異なります）</p>
@@ -1125,12 +1170,17 @@
         <label>
           <input type="checkbox" checked={!item.limitSourceHidden} onchange={(e) => onLimitSource(e.currentTarget.checked)} />
           <i class="limit-key source-key" class:sequence-key={result.sequence} aria-hidden="true"></i>
-          {result.sequence ? '元の数列' : '元の関数'}
-          {#if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{/if}
+          {#if conv}
+            {conv.series ? '部分和' : '端を動かした積分'}
+            <span class="limit-formula">{conv.series ? 'S' : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}</span>
+          {:else}
+            {result.sequence ? '元の数列' : '元の関数'}
+            {#if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{/if}
+          {/if}
         </label>
       </div>
       {#if result.samples.length > 0}
-        <LimitLesson {result} {variable} body={limitBodyMarkup} />
+        <LimitLesson {result} {variable} body={conv ? partialSymbol : limitBodyMarkup} />
       {/if}
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
@@ -3633,6 +3683,38 @@
     margin: 0;
     font-size: 11px;
     color: var(--muted);
+  }
+  /* 級数・広義積分の判定の理由と目安（文書 2 の X3） */
+  .limit-result .partial {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-top: 2px;
+  }
+  .convergence-hints {
+    margin: 4px 0 2px;
+    padding: 0;
+    list-style: none;
+    display: grid;
+    gap: 2px;
+  }
+  .convergence-hints li {
+    display: flex;
+    gap: 6px;
+    align-items: baseline;
+  }
+  .hint-kind {
+    flex: none;
+    padding: 0 4px;
+    border: 1px solid var(--border, #c8ccd2);
+    border-radius: 3px;
+    font-size: 10px;
+    color: var(--muted);
+  }
+  .convergence-hints li.certain .hint-kind {
+    border-color: var(--accent);
+    color: var(--accent);
   }
   .freehand {
     align-self: flex-start;

@@ -439,6 +439,18 @@ impl MeshResult {
         vec![r.target, f64::from(r.side), ls, lv, rs, rv, r.defined.unwrap_or(f64::NAN), r.value().unwrap_or(f64::NAN)]
     }
 
+    /// 1 行に Σ^∞・広義積分だけを書いて値が出なかった行の、判定の目安（文書 2 の X3。[`convergence::Convergence::flatten`]）:
+    /// `[種類 (1 級数・2 積分), R にした端 (−1 下・1 上), 分けた点 (無ければ NaN), 目安の数, (種類, 値, 値 2, 安定, 向き, 端) × 目安の数]`。
+    /// ほかの行では空
+    pub fn convergence(&self) -> Vec<f64> {
+        self.limit.as_ref().and_then(|m| m.report.convergence.as_ref()).map_or_else(Vec::new, |c| c.flatten())
+    }
+
+    /// [`Self::convergence`] の行の、和の添字・積分の変数の名前（目安の文に使う）。ほかの行では空
+    pub fn convergence_index(&self) -> String {
+        self.limit.as_ref().and_then(|m| m.report.convergence.as_ref()).map_or_else(String::new, |c| c.index.clone())
+    }
+
     pub fn take_limit_point(&mut self) -> Vec<f32> {
         self.limit.as_mut().map_or_else(Vec::new, |m| std::mem::take(&mut m.point))
     }

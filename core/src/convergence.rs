@@ -2,8 +2,14 @@
 //!
 //! X2: $\lim_{n\to\infty}\sum_{k=a}^{n} t(k)$ の部分和 $S_n$ を、項を 1 回ずつだけ計算して累積で求める
 //! （今までは $S_n$ を添字ごとに $\Sigma$ を展開し直していたので、添字は 4,096 まで・項が 2,000 を超えると 512 までだった）。
+//!
+//! X3: 1 行に $\sum_{k=a}^{\infty}$・広義積分だけを書いて値が出なかったとき、級数は部分和 $S_n$ の $n \to \infty$ の極限、
+//! 広義積分は $F(R) = \int_a^R f\,dx$ の $R \to \infty$（有限の端 $c$ なら $R \to c$）の極限として、極限と同じパネルに出す
+//! （[`series`]・[`improper`]）。判定（収束・発散・振動・判定できない）に、判定の目安（[`Hint`]。比・べき $p$ など）を添える。
+//! 目安は証明ではない（$\sum \frac{1}{k \ln k}$ の項は 1 つの範囲では $k^{-1.1}$ に見える。2 つの範囲で $p$ がそろうことを求める）
 
 use crate::eval::Program;
+use crate::limit::{Behavior, Graph, Report};
 
 /// 部分和の極限で調べる上の端の添字の上限（$2^{20}$）
 pub(crate) const MAX_TERMS: u64 = 1 << 20;
@@ -127,4 +133,641 @@ impl<'a> PartialSums<'a> {
 pub fn partial_sums(term: &Program, start: i64, at: &[u64]) -> Vec<f64> {
     let ns: Vec<f64> = at.iter().map(|&n| n as f64).collect();
     PartialSums::new(term, start).values(&ns)
+}
+
+// ---------------------------------------------------------------- X3: 級数・広義積分の判定と目安
+
+/// 広義積分の $F(R)$ の $R$ の間隔の倍率（割り切れない 2 進の小数。整数の点だけで 0 になる $\sin 2\pi x$ のような見かけの収束を避ける。
+/// 厳密値の道の `exact::hiprec::C` と同じ数）
+const SPACING: f64 = 0.873_456_789_123_456_7;
+
+/// 広義積分の $F(R)$ を調べる添字の上限（$R = m + h n$ の $n$）の候補。いちばん遠い所まで積分できたものを使う（[`end_limit`]）
+const INTEGRAL_TERMS: [usize; 3] = [1 << 20, 1 << 12, 1 << 9];
+
+/// 広義積分の $F(R)$ の 1 つの区間を分ける数の上限
+const PIECE_PANELS: usize = 4096;
+
+/// 広義積分の $F(R)$ の計算で、中身を計算してよい回数（1 行の分）
+const INTEGRAL_EVALS: u64 = 3_000_000;
+
+/// べき $p$ の 2 つの範囲の差がこれ以下なら「そろう」（計画の X3）
+const POWER_AGREE: f64 = 0.02;
+
+/// 「収束の目安」の側（∞ の端で $p > 1$、有限の端で $p < 1$）では、2 つの範囲の差が $|p - 1|$ のこの倍以下であることも求める。
+/// $\frac{1}{k (\ln k)^q}$ の両対数の傾きは $1 + q / \ln k$ で、2 つの範囲の $p - 1$ の比はいつも 1.4 ほど（差は遠い範囲の $p - 1$ の 0.4 倍）。
+/// $\sum \frac{1}{k \sqrt{\ln k}}$（発散）は差が 0.017 で、差 0.02 だけでは「収束の目安」と出てしまう
+const POWER_DRIFT: f64 = 0.25;
+
+/// べきの当てはめの残り（$\ln|a_k|$ の差）の上限。項が $k^{-p}$ の形でない（$\frac{2 + \sin k}{k}$）なら、べきとは言わない
+const POWER_RESIDUAL: f64 = 0.05;
+
+/// $p$ と 1 をくらべる幅（純粋なべき $k^{-1.001}$ の当てはめの丸めは $10^{-12}$ ほど）
+const P_ONE: f64 = 1e-9;
+
+/// 比 $\rho$ と 1 をくらべる幅（外挿の確かさ $10^{-9}$ の 1000 倍）
+const RATIO_ONE: f64 = 1e-6;
+
+/// 振動の幅・項の大きさの包絡を見る、続く標本の数
+const WINDOW: usize = 256;
+
+/// 遠い所の振動の幅（項の大きさ）が、手前の所のこの倍より小さければ「縮んでいる」
+const NOT_SHRINKING: f64 = 0.99;
+
+/// 判定の目安（計画の D11）。`TermNotZero` と `Alternating { zero: true }` は確かな理由、ほかは目安
+#[derive(Clone, Debug, PartialEq)]
+pub enum Hint {
+    /// 項が 0 に近づかない（第 n 項判定法）。値は $|a_k|$ の行き先（$+\infty$、振動なら NaN）
+    TermNotZero(f64),
+    /// 比 $\rho = \lim |a_{k+1} / a_k|$
+    Ratio(f64),
+    /// $|a_k| \approx C k^{-p}$。`p` は $k \in [2^{10}, 2^{15}]$、`far` は $[2^{15}, 2^{20}]$ の両対数の傾き（符号を変えたもの）。
+    /// `signed`: 調べた項の符号が全部同じ
+    Power { p: f64, far: f64, stable: bool, signed: bool },
+    /// 符号が交互で $|a_k|$ が単調に減る。`zero`: $|a_k| \to 0$ も数値で確かめた（ライプニッツの判定法で収束）
+    Alternating { zero: bool },
+    /// 積分の端 `at`（$\pm\infty$ か有限の端 $c$）での $|f| \approx C |x|^{-p}$（有限の端では $C |x - c|^{-p}$）。
+    /// 範囲は $|x|$ が $2^{10}$〜$2^{15}$ と $2^{15}$〜$2^{20}$（有限の端は端からの距離が $L\,2^{-10}$〜$L\,2^{-15}$ と $L\,2^{-15}$〜$L\,2^{-20}$）
+    EndPower { at: f64, p: f64, far: f64, stable: bool, signed: bool },
+}
+
+impl Hint {
+    /// 目安の向き: `Some(true)` 収束の目安、`Some(false)` 発散の目安、`None` 決まらない（確かな理由の 2 つも None）
+    pub fn suggests(&self) -> Option<bool> {
+        match *self {
+            Hint::Ratio(r) if r < 1.0 - RATIO_ONE => Some(true),
+            Hint::Ratio(r) if r > 1.0 + RATIO_ONE => Some(false),
+            Hint::Power { far, stable: true, signed, .. } => {
+                // 符号が変わる項では、|a_k| の和が収束すれば（絶対収束）級数も収束するが、|a_k| の和の発散からは何も言えない
+                let converges = far > 1.0 + P_ONE;
+                (converges || signed).then_some(converges)
+            }
+            Hint::EndPower { at, far, stable: true, signed, .. } => {
+                let converges = if at.is_infinite() { far > 1.0 + P_ONE } else { far < 1.0 - P_ONE };
+                (converges || signed).then_some(converges)
+            }
+            _ => None,
+        }
+    }
+
+    /// `MeshResult::convergence` の 6 個: [種類, 値, 値 2, 安定 (0/1), 向き (1 収束の目安・−1 発散の目安・0 決まらない), 端]。
+    /// 種類は 1 項が 0 に近づかない・2 比・3 べき・4 交代・5 積分の端のべき
+    fn flatten(&self) -> [f64; 6] {
+        let toward = match self.suggests() {
+            Some(true) => 1.0,
+            Some(false) => -1.0,
+            None => 0.0,
+        };
+        let b = |x: bool| f64::from(u8::from(x));
+        match *self {
+            Hint::TermNotZero(v) => [1.0, v, f64::NAN, 1.0, 0.0, f64::NAN],
+            Hint::Ratio(r) => [2.0, r, f64::NAN, 1.0, toward, f64::NAN],
+            Hint::Power { p, far, stable, .. } => [3.0, p, far, b(stable), toward, f64::NAN],
+            Hint::Alternating { zero } => [4.0, b(zero), f64::NAN, 1.0, 0.0, f64::NAN],
+            Hint::EndPower { at, p, far, stable, .. } => [5.0, p, far, b(stable), toward, at],
+        }
+    }
+}
+
+/// 級数・広義積分の行の、判定に添えるもの（[`Report::convergence`]）
+#[derive(Clone, Debug)]
+pub struct Convergence {
+    /// 級数（部分和 $S_n$）か、広義積分（$F(R)$）か
+    pub series: bool,
+    /// 積分で $R$ にした端（−1 下の端、1 上の端）。級数は 1（上の端 $N$）
+    pub moving: i8,
+    /// 両方の端が広義の積分を分けた点（$F(R)$ はこの点と $R$ の間の積分）。分けていなければ NaN
+    pub split: f64,
+    pub hints: Vec<Hint>,
+    /// 和の添字・積分の変数の名前（目安の文の $a_k$・$x 	o \infty$ に使う）
+    pub index: String,
+}
+
+impl Convergence {
+    /// `MeshResult::convergence`: `[種類 (1 級数・2 積分), R にした端, 分けた点, 目安の数, (目安の 6 個) × 目安の数]`
+    pub fn flatten(&self) -> Vec<f64> {
+        let mut out = vec![if self.series { 1.0 } else { 2.0 }, f64::from(self.moving), self.split, self.hints.len() as f64];
+        out.extend(self.hints.iter().flat_map(Hint::flatten));
+        out
+    }
+}
+
+/// 項をまとめて計算する（実数にならない所は NaN）
+fn eval(f: &Program, xs: &[f64]) -> Vec<f64> {
+    let mut out = vec![0.0; xs.len()];
+    f.eval_batch_real(&[xs], &mut out);
+    out
+}
+
+/// 値の範囲（最大 − 最小）。有限でない値があれば NaN
+fn width(values: &[f64]) -> f64 {
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for &v in values {
+        if !v.is_finite() {
+            return f64::NAN;
+        }
+        (lo, hi) = (lo.min(v), hi.max(v));
+    }
+    hi - lo
+}
+
+/// 部分和・$F(R)$ の列の「振動」は、振動の幅が縮んでいないときだけにする。幅がゆっくり縮む振動（$\sum \frac{(-1)^k}{k^{0.01}}$・
+/// $\int_1^\infty \frac{\sin t}{t^{0.1}}\,dt$。どちらも収束する）は、数値では振動し続けるものと区別できないので「判定できない」。
+/// `far`・`near`: 遠い所と手前の所の、続く標本（遠い所の幅が手前の [`NOT_SHRINKING`] 倍より小さければ、縮んでいる）
+fn settle(report: &mut Report, far: &[f64], near: &[f64]) {
+    if matches!(report.right, Behavior::Oscillates) && !(width(far) >= NOT_SHRINKING * width(near)) {
+        report.right = Behavior::Unknown;
+    }
+}
+
+/// 数列の極限 $\lim_{n\to\infty} \sum_{k=a}^{n}$（X2 の道）の「振動」を、[`settle`] で確かめる。`first`: 数列の最初の添字
+pub(crate) fn settle_partial_sums(report: &mut Report, sums: &mut PartialSums, first: f64) {
+    if matches!(report.right, Behavior::Oscillates) {
+        let at = |from: f64| (0..WINDOW).map(|i| first - 1.0 + from + i as f64).collect::<Vec<_>>();
+        let far = sums.values(&at((MAX_TERMS as usize - WINDOW + 1) as f64));
+        let near = sums.values(&at(1024.0));
+        settle(report, &far, &near);
+    }
+}
+
+/// $\sum_{k=\text{start}}^{\infty} \text{term}(k)$ の部分和 $S_n$ の極限（X2 の道。添字 $2^{20}$ まで）と、判定の目安。
+/// グラフは部分和の点、変数の名前は `variable`（$n$。部分和 $S_n$）。$2^{20}$ 項までに実数でない項がある（部分和が NaN）なら None
+pub(crate) fn series(term: &Program, start: i64, variable: &str, index: &str) -> Option<Result<(Graph, Report), String>> {
+    let mut sums = PartialSums::new(term, start);
+    let first = start as f64;
+    if sums.values(&[first - 1.0 + MAX_TERMS as f64])[0].is_nan() {
+        return None;
+    }
+    let (graph, mut report) = {
+        let mut sample = |ns: &[f64]| Ok(sums.values(ns));
+        match crate::limit::partial_sums(&mut sample, variable, true, first) {
+            Ok(r) => r,
+            Err(e) => return Some(Err(e)),
+        }
+    };
+    settle_partial_sums(&mut report, &mut sums, first);
+    let hints = match series_hints(term, start) {
+        Ok(h) => h,
+        Err(e) => return Some(Err(e)),
+    };
+    report.convergence = Some(Box::new(Convergence { series: true, moving: 1, split: f64::NAN, hints, index: index.to_string() }));
+    Some(graph.ok_or_else(|| "部分和のグラフが作れません".to_string()).map(|g| (g, report)))
+}
+
+/// 両対数の傾きの当てはめ: $\ln|y|$ を $\ln|x|$ に最小二乗で合わせた傾きの −1 倍（$|y| \approx C|x|^{-p}$ の $p$）。
+/// 0・有限でない値がある、当てはめの残りが [`POWER_RESIDUAL`] を超えるなら None（べきの形ではない）
+fn power(points: &[(f64, f64)]) -> Option<f64> {
+    let logs: Vec<(f64, f64)> = points.iter().map(|&(x, y)| (x.abs().ln(), y.abs().ln())).collect();
+    if logs.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) || logs.len() < 3 {
+        return None;
+    }
+    let n = logs.len() as f64;
+    let (mx, my) = logs.iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + x / n, b + y / n));
+    let (sxy, sxx) = logs.iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + (x - mx) * (y - my), b + (x - mx) * (x - mx)));
+    let slope = sxy / sxx;
+    let residual = logs.iter().map(|(x, y)| (y - my - slope * (x - mx)).abs()).fold(0.0, f64::max);
+    (slope.is_finite() && residual <= POWER_RESIDUAL).then_some(-slope)
+}
+
+/// 2 つの範囲の $p$ がそろうか（[`POWER_AGREE`]・[`POWER_DRIFT`]）。`converging`: 遠い範囲の $p$ が「収束の目安」の側か
+fn power_stable(p: f64, far: f64, converging: bool) -> bool {
+    let d = (p - far).abs();
+    d <= POWER_AGREE && (!converging || d <= POWER_DRIFT * (far - 1.0).abs())
+}
+
+/// 2 つの範囲の点（[`power`] の範囲）: 2 のべき $2^j$（$j = $ `from`〜`to`）と、その 3/2 倍
+fn power_points(from: i32, to: i32) -> Vec<f64> {
+    (from..=to).flat_map(|j| [2f64.powi(j), 1.5 * 2f64.powi(j)]).collect()
+}
+
+/// 級数の判定の目安（計画の X3 の 3）
+fn series_hints(term: &Program, start: i64) -> Result<Vec<Hint>, String> {
+    // 項を調べる添字は、始まりの添字の手前から数える（始まりが 1 なら k = 2^j そのもの）
+    let base = (start - 1).max(0) as f64;
+    let at = |ks: &[f64]| -> Vec<f64> { ks.iter().map(|k| base + k).collect() };
+    let window = |from: f64| -> Vec<f64> { (0..WINDOW).map(|i| base + from + i as f64).collect() };
+    let magnitude = |ks: &[f64]| -> Vec<f64> { eval(term, ks).into_iter().map(f64::abs).collect() };
+    // 続く 256 項の |a_k| の最大（実数でない項があれば NaN）
+    let largest = |ks: &[f64]| {
+        let values = magnitude(ks);
+        if values.iter().all(|v| v.is_finite()) { values.into_iter().fold(0.0, f64::max) } else { f64::NAN }
+    };
+    // 項の大きさの包絡が縮んでいないか: 2^20 の所と 2^10 の所
+    let far = largest(&window(MAX_TERMS as f64 - WINDOW as f64));
+    let envelope = far >= NOT_SHRINKING * largest(&window(1024.0));
+    let mut hints = Vec::new();
+    // 項の極限（|a_k| の数列の極限。添字 4,096 まで）。0 でない有限の値・振動は、2^20 の所の項もその大きさのまま
+    // （包絡が縮んでいない）ときだけ「0 に近づかない」と言う（|sin k| / k^{0.01} は振動に見えるが、ゆっくり 0 に近づく）
+    let mut abs = |ns: &[f64]| Ok(magnitude(&at(ns)));
+    let (_, limit) = crate::limit::sequence(&mut abs, "k", false, 1.0)?;
+    let toward = match limit.right {
+        Behavior::Value(v) if v.is_infinite() => Some(v),
+        Behavior::Value(v) if v > 0.5 * far && envelope => Some(v),
+        Behavior::Oscillates if envelope => Some(f64::NAN),
+        _ => None,
+    };
+    let zero = matches!(limit.right, Behavior::Value(v) if v == 0.0 || v.abs() < 0.5 * far);
+    if let Some(v) = toward {
+        // 確かな理由があれば、目安は出さない（計画の表の Σ (−1)^k）
+        hints.push(Hint::TermNotZero(v));
+        return Ok(hints);
+    }
+    // 比 |a_{k+1} / a_k|
+    let mut ratio = |ns: &[f64]| {
+        let ks = at(ns);
+        let next: Vec<f64> = ks.iter().map(|k| k + 1.0).collect();
+        Ok(magnitude(&next).into_iter().zip(magnitude(&ks)).map(|(b, a)| b / a).collect())
+    };
+    let (_, rho) = crate::limit::sequence(&mut ratio, "k", false, 1.0)?;
+    if let Behavior::Value(r) = rho.right {
+        if r.is_finite() {
+            hints.push(Hint::Ratio(r));
+        }
+    }
+    // 続く 64 項の窓（2^10・2^15・2^20 の所）。符号の確かめに使う（べきの点は 2^j と 3·2^(j−1) で、全部偶数の添字になる。
+    // (−1)^k の符号の変わり方は、続く項でないと見えない）
+    let windows: Vec<Vec<f64>> = [1024.0, 32768.0, MAX_TERMS as f64 - 64.0]
+        .iter()
+        .map(|&from| eval(term, &(0..64).map(|i| base + from + i as f64).collect::<Vec<_>>()))
+        .collect();
+    // べき: 2 つの範囲の両対数の傾き
+    let range = |from, to| {
+        let ks = at(&power_points(from, to));
+        let values = eval(term, &ks);
+        (power(&ks.iter().copied().zip(values.iter().copied()).collect::<Vec<_>>()), values)
+    };
+    let ((p, first), (far, second)) = (range(10, 15), range(15, 20));
+    if let (Some(p), Some(far)) = (p, far) {
+        let sign = first[0].signum();
+        let signed = first.iter().chain(&second).chain(windows.iter().flatten()).all(|v| v.signum() == sign);
+        hints.push(Hint::Power { p, far, stable: power_stable(p, far, far > 1.0 + P_ONE), signed });
+    }
+    // 交代: 窓の中で符号が交互・|a_k| が真に減る。窓どうしでも減っている
+    let alternating = windows.iter().all(|w| {
+        w.iter().all(|v| v.is_finite() && *v != 0.0) && w.windows(2).all(|p| p[0].signum() != p[1].signum() && p[1].abs() < p[0].abs())
+    }) && windows.windows(2).all(|p| p[1][0].abs() < p[0][63].abs());
+    if alternating {
+        hints.push(Hint::Alternating { zero });
+    }
+    Ok(hints)
+}
+
+/// 広義積分の、R にする端の動き方: 添字 $n$ から $R$
+#[derive(Clone, Copy)]
+enum End {
+    /// $R = m + h n$（+∞ の端）
+    Up { m: f64, h: f64 },
+    /// $R = m - h n$（−∞ の端）
+    Down { m: f64, h: f64 },
+    /// $R = c + (m - c)\,C / n$（有限の端 $c$。$n = C$ で $R = m$）
+    Toward { c: f64, m: f64 },
+}
+
+impl End {
+    fn at(self, n: f64) -> f64 {
+        match self {
+            End::Up { m, h } => m + h * n,
+            End::Down { m, h } => m - h * n,
+            End::Toward { c, m } => c + (m - c) * (SPACING / n),
+        }
+    }
+
+    /// $R = m$ になる添字
+    fn origin(self) -> f64 {
+        match self {
+            End::Up { .. } | End::Down { .. } => 0.0,
+            End::Toward { .. } => SPACING,
+        }
+    }
+
+    /// 近づく先（$\pm\infty$ か $c$）
+    fn target(self) -> f64 {
+        match self {
+            End::Up { .. } => f64::INFINITY,
+            End::Down { .. } => f64::NEG_INFINITY,
+            End::Toward { c, .. } => c,
+        }
+    }
+
+    /// $R$ がこの端の側から近づく向き（パネルの向き。有限の端だけ ±1。下の端 c は右から、上の端は左から）
+    fn side(self) -> i8 {
+        match self {
+            End::Toward { c, m } if m > c => 1,
+            End::Toward { .. } => -1,
+            _ => 0,
+        }
+    }
+
+    /// 下の端か（$F(R) = \int_R^m f$）
+    fn lower(self) -> bool {
+        match self {
+            End::Up { .. } => false,
+            End::Down { .. } => true,
+            End::Toward { c, m } => c < m,
+        }
+    }
+}
+
+/// 広義積分の $F(R)$（$R$ にする端に向かう積分）を、$R$ の区間ごとの積分の和で求める。区間の端の値を覚えて、続きから足す
+struct Accumulated<'a> {
+    f: &'a Program,
+    end: End,
+    /// (n, F)（n の昇順）。最初は $(R = m$ の添字$, 0)$
+    known: Vec<(f64, f64)>,
+    /// 中身を計算してよい残りの回数
+    left: u64,
+}
+
+impl<'a> Accumulated<'a> {
+    fn new(f: &'a Program, end: End) -> Self {
+        Self { f, end, known: vec![(end.origin(), 0.0)], left: INTEGRAL_EVALS }
+    }
+
+    /// 添字 n ごとの $F(R(n))$。n が $R = m$ の添字より手前・計算の回数を使い切った・中身が定義されない所は NaN。
+    /// 中身があふれた（同じ符号の ∞）所から先は ±∞
+    fn values(&mut self, ns: &[f64]) -> Vec<f64> {
+        let mut order: Vec<usize> = (0..ns.len()).collect();
+        order.sort_by(|&i, &j| ns[i].total_cmp(&ns[j]));
+        let mut out = vec![f64::NAN; ns.len()];
+        for i in order {
+            let n = ns[i];
+            if !(n >= self.end.origin()) || !n.is_finite() {
+                continue;
+            }
+            let k = self.known.partition_point(|p| p.0 <= n) - 1;
+            let (from, base) = self.known[k];
+            if from == n {
+                out[i] = base;
+                continue;
+            }
+            let (r0, r1) = (self.end.at(from), self.end.at(n));
+            // あふれた F（±∞）の先も ±∞（逆向きの ∞ を足せば NaN）
+            let v = if base.is_nan() { f64::NAN } else { base + self.piece(r0.min(r1), r0.max(r1)) };
+            self.known.insert(k + 1, (n, v));
+            out[i] = v;
+        }
+        out
+    }
+
+    /// $[a, b]$ の積分（ガウス・クロンロッド 15 点の区間を、誤差の大きいものから半分に分けていく。誤差の見積もりは QUADPACK の qk15 と同じ）。
+    /// 誤差の合計が $\int |f|$ の $10^{-13}$ 倍以下で止める（打ち消し合って値が 0 に近い区間、$\sin$ の周期の整数倍でも、細かく分け続けない）。
+    /// 回数を使い切る・区間が [`PIECE_PANELS`] を超える・中身が有限でなければ NaN
+    fn piece(&mut self, a: f64, b: f64) -> f64 {
+        use crate::quad::{WG, WGK, XGK};
+        use std::collections::BinaryHeap;
+        if !(a < b) {
+            return if a == b { 0.0 } else { f64::NAN };
+        }
+        /// 区間 1 つ: (誤差, 値, |f| の積分, a, b)。誤差の大きい順に取り出す
+        #[derive(Clone, Copy)]
+        struct Panel(f64, f64, f64, f64, f64);
+        impl PartialEq for Panel {
+            fn eq(&self, other: &Self) -> bool {
+                self.0.total_cmp(&other.0).is_eq()
+            }
+        }
+        impl Eq for Panel {}
+        impl PartialOrd for Panel {
+            fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+        impl Ord for Panel {
+            fn cmp(&self, other: &Self) -> std::cmp::Ordering {
+                self.0.total_cmp(&other.0)
+            }
+        }
+        let rule = |f: &Program, left: &mut u64, a: f64, b: f64| -> Option<Panel> {
+            *left = left.checked_sub(15)?;
+            let (c, h) = (0.5 * (a + b), 0.5 * (b - a));
+            let mut xs = [c; 15];
+            for j in 0..7 {
+                xs[1 + 2 * j] = c - h * XGK[j];
+                xs[2 + 2 * j] = c + h * XGK[j];
+            }
+            let fs = eval(f, &xs);
+            if fs.iter().any(|v| v.is_nan()) {
+                return None;
+            }
+            if let Some(&inf) = fs.iter().find(|v| v.is_infinite()) {
+                // 中身があふれた（e^x の遠く）: 符号がそろっていれば、積分もあふれる（±∞）。そろわなければ求まらない
+                return fs.iter().all(|v| v.signum() == inf.signum() || *v == 0.0).then_some(Panel(0.0, inf, f64::INFINITY, a, b));
+            }
+            let (mut k, mut g, mut abs) = (WGK[7] * fs[0], WG[3] * fs[0], WGK[7] * fs[0].abs());
+            for j in 0..7 {
+                let (f1, f2) = (fs[1 + 2 * j], fs[2 + 2 * j]);
+                k += WGK[j] * (f1 + f2);
+                abs += WGK[j] * (f1.abs() + f2.abs());
+                if j % 2 == 1 {
+                    g += WG[j / 2] * (f1 + f2);
+                }
+            }
+            let mean = 0.5 * k;
+            let mut asc = WGK[7] * (fs[0] - mean).abs();
+            for j in 0..7 {
+                asc += WGK[j] * ((fs[1 + 2 * j] - mean).abs() + (fs[2 + 2 * j] - mean).abs());
+            }
+            let (asc, abs) = (asc * h.abs(), abs * h.abs());
+            let mut err = ((k - g) * h).abs();
+            if asc != 0.0 && err != 0.0 {
+                err = asc * (200.0 * err / asc).powf(1.5).min(1.0);
+            }
+            err = err.max(50.0 * f64::EPSILON * abs);
+            Some(Panel(err, k * h, abs, a, b))
+        };
+        let Some(first) = rule(self.f, &mut self.left, a, b) else { return f64::NAN };
+        if first.1.is_infinite() {
+            return first.1;
+        }
+        let mut heap = BinaryHeap::from([first]);
+        let (mut err, mut abs) = (first.0, first.2);
+        let mut splits = 0usize;
+        while err > 1e-13 * abs && err > f64::MIN_POSITIVE {
+            let Some(Panel(e, _, s, pa, pb)) = heap.pop() else { break };
+            let mid = 0.5 * (pa + pb);
+            if !(mid > pa && mid < pb) || heap.len() + 2 > PIECE_PANELS {
+                return f64::NAN;
+            }
+            let (Some(l), Some(r)) = (rule(self.f, &mut self.left, pa, mid), rule(self.f, &mut self.left, mid, pb)) else { return f64::NAN };
+            if let Some(inf) = [l.1, r.1].into_iter().find(|v| v.is_infinite()) {
+                return inf;
+            }
+            err += l.0 + r.0 - e;
+            abs += l.2 + r.2 - s;
+            heap.push(l);
+            heap.push(r);
+            splits += 1;
+            if splits % 64 == 0 {
+                // 足し引きの丸めがたまらないように、ときどき足し直す
+                (err, abs) = heap.iter().fold((0.0, 0.0), |t, p| (t.0 + p.0, t.1 + p.2));
+            }
+        }
+        heap.iter().map(|p| p.1).sum()
+    }
+}
+
+/// 広義積分の 1 つの端の $F(R)$ の極限（[`crate::limit::accumulated`]）。グラフの点 $(R, F(R))$ も返す。
+/// `view`: 表示範囲の横（$R$ が表示範囲に入る所は、グラフのために細かく計算する）。
+/// いちばん遠い $R$ までの積分が求まらない（中身が定義されない所がある・振動が速すぎて計算の回数が足りない）なら None
+fn end_limit(f: &Program, end: End, variable: &str, view: (f64, f64)) -> Result<Option<(Vec<[f64; 2]>, Report)>, String> {
+    let mut acc = Accumulated::new(f, end);
+    // 調べる添字の上限: 2^20 まで積分できればそこまで（対数の速さの発散 ∫ dx/x は、倍にするごとの増分 ln 2 + O(1/R) を外挿するので遠くまで要る）。
+    // 振動する中身（∫ sin x dx）は長い区間の積分が重いので 2^12、それでも求まらなければ 2^9。
+    // 中身があふれる（∫_{−∞}^0 e^{−x} dx）所から先は F = ±∞ で、数列の判定があふれる前の増え方から発散を見る
+    let Some(last) = INTEGRAL_TERMS.into_iter().find(|&n| !acc.values(&[n as f64])[0].is_nan()) else { return Ok(None) };
+    let (_, mut report) = {
+        let mut sample = |ns: &[f64]| Ok(acc.values(ns));
+        crate::limit::accumulated(&mut sample, variable, last)?
+    };
+    // 振動の幅を、最後の 24 個の添字の区間（と、その 1/32 の所）で細かく見る
+    if matches!(report.right, Behavior::Oscillates) {
+        let dense = |last: f64| -> Vec<f64> { (0..WINDOW).map(|i| last - 23.0 + 23.0 * i as f64 / (WINDOW - 1) as f64).collect() };
+        let far = acc.values(&dense(last as f64));
+        let near = acc.values(&dense(last as f64 / 32.0));
+        settle(&mut report, &far, &near);
+    }
+    // グラフ: 判定に使った点（添字 → R）と、表示範囲の中の 129 点
+    let m = end.at(end.origin());
+    let (lo, hi) = view;
+    let range = match end {
+        End::Up { .. } => (m, hi),
+        End::Down { .. } => (lo, m),
+        End::Toward { c, .. } => (c.min(m).max(lo), c.max(m).min(hi)),
+    };
+    let mut ns: Vec<f64> = std::mem::take(&mut report.lesson).into_iter().map(|p| p[0]).collect();
+    if range.0 < range.1 {
+        for i in 0..=128 {
+            let r = range.0 + (range.1 - range.0) * f64::from(i) / 128.0;
+            let n = match end {
+                End::Up { m, h } => (r - m) / h,
+                End::Down { m, h } => (m - r) / h,
+                End::Toward { c, m } => SPACING * (m - c) / (r - c),
+            };
+            if n.is_finite() && n >= end.origin() {
+                ns.push(n);
+            }
+        }
+    }
+    let values = acc.values(&ns);
+    let mut points: Vec<[f64; 2]> = ns.iter().zip(values).map(|(&n, v)| [end.at(n), v]).collect();
+    points.push([m, 0.0]);
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    points.dedup_by(|a, b| a[0] == b[0]);
+    // 近づく先と向き（+∞ 以外は数列の形の判定を、その端の言葉に直す）
+    let behavior = std::mem::replace(&mut report.right, Behavior::Unknown);
+    report.target = end.target();
+    report.side = end.side();
+    report.sequence = false;
+    if end.side() < 0 || end.target() == f64::NEG_INFINITY {
+        report.left = behavior;
+    } else {
+        report.right = behavior;
+    }
+    Ok(Some((points, report)))
+}
+
+/// 端の判定の悪さ（大きいほど先に見せる）: 発散 > 振動 > 判定できない > 収束
+fn rank(report: &Report) -> u8 {
+    match report.value() {
+        Ok(v) if v.is_finite() => 0,
+        Ok(_) => 3,
+        Err(_) if matches!(report.left, Behavior::Oscillates) || matches!(report.right, Behavior::Oscillates) => 2,
+        Err(_) => 1,
+    }
+}
+
+/// $\int_a^b f\,dx$ の広義の端（$\pm\infty$ か、中身が有限でない有限の端）ごとの $F(R)$ の極限と、端の $|f|$ のべきの目安。
+/// 広義の端が無ければ None（区間の中の特異点などは、今までの誤りのまま）。両方の端が広義なら、間の点 $m$ で分けて端ごとに調べ、
+/// 悪いほう（発散・振動・判定できない）の端を見せる。両方とも収束すれば、もう一方の値を足して積分全体の値にする
+pub(crate) fn improper(f: &Program, a: f64, b: f64, variable: &str, index: &str, view: (f64, f64)) -> Option<Result<(Graph, Report), String>> {
+    if !(a < b) {
+        return None;
+    }
+    let singular = |x: f64| x.is_infinite() || !eval(f, &[x])[0].is_finite();
+    let (lower, upper) = (singular(a), singular(b));
+    if !lower && !upper {
+        return None;
+    }
+    let m = match (lower, upper) {
+        (true, true) => match (a.is_finite(), b.is_finite()) {
+            (true, true) => 0.5 * (a + b),
+            (true, false) => a + a.abs().max(1.0),
+            (false, true) => b - b.abs().max(1.0),
+            (false, false) => 0.0,
+        },
+        (true, false) => b,
+        _ => a,
+    };
+    let make = |c: f64| -> End {
+        if c == f64::INFINITY {
+            End::Up { m, h: SPACING * m.abs().max(1.0) }
+        } else if c == f64::NEG_INFINITY {
+            End::Down { m, h: SPACING * m.abs().max(1.0) }
+        } else {
+            End::Toward { c, m }
+        }
+    };
+    let ends: Vec<End> = [(lower, a), (upper, b)].into_iter().filter(|e| e.0).map(|e| make(e.1)).collect();
+    let mut results = Vec::with_capacity(ends.len());
+    let mut hints = Vec::new();
+    for &end in &ends {
+        match end_limit(f, end, variable, view) {
+            Ok(Some(r)) => results.push(r),
+            Ok(None) => return None,
+            Err(e) => return Some(Err(e)),
+        }
+        hints.extend(end_power(f, end));
+    }
+    // 見せる端: 悪いほう（同じなら上の端）
+    let shown = (0..results.len()).max_by_key(|&i| rank(&results[i].1)).unwrap_or(0);
+    let (mut points, mut report) = results[shown].clone();
+    let mut split = if ends.len() == 2 { m } else { f64::NAN };
+    if ends.len() == 2 && results.iter().all(|r| rank(&r.1) == 0) {
+        // 両方の端で収束: もう一方の端の極限を足して、F(R) を積分の端から R までにする
+        let other = results[1 - shown].1.value().unwrap_or(f64::NAN);
+        for p in &mut points {
+            p[1] += other;
+        }
+        for b in [&mut report.left, &mut report.right] {
+            if let Behavior::Value(v) = b {
+                *v += other;
+            }
+        }
+        split = f64::NAN;
+    }
+    let end = ends[shown];
+    report.convergence = Some(Box::new(Convergence {
+        series: false, moving: if end.lower() { -1 } else { 1 }, split, hints, index: index.to_string(),
+    }));
+    Some(Ok((Graph::Sampled(points), report)))
+}
+
+/// 積分の端の $|f|$ のべき（計画の X3 の 3）。∞ の端は $|x| = 2^j$、有限の端 $c$ は端からの距離 $L\,2^{-j}$（$L = |m - c|$）。
+/// 中身の符号は、べきの点のほかに $2^{10}$・$2^{15}$・$2^{20}$ の所の 64 点ずつでも確かめる（$rac{\sin x}{x^2}$ のように符号が変わる中身では、
+/// $|f|$ の積分の収束（絶対収束）しか言えない）
+fn end_power(f: &Program, end: End) -> Option<Hint> {
+    let m = end.at(end.origin());
+    let at = end.target();
+    // 端からの「遠さ」d（∞ の端では |x|、有限の端では 1/距離 の倍率）を x にする
+    let x = |d: f64| match end {
+        End::Up { .. } => m.max(0.0) + d,
+        End::Down { .. } => m.min(0.0) - d,
+        End::Toward { c, m } => c + (m - c) / d,
+    };
+    let fit = |from: i32, to: i32| -> (Option<f64>, Vec<f64>) {
+        let xs: Vec<f64> = power_points(from, to).into_iter().map(x).collect();
+        let values = eval(f, &xs);
+        let points: Vec<(f64, f64)> = xs.iter().zip(&values).map(|(&x, &y)| (if at.is_finite() { x - at } else { x }, y)).collect();
+        (power(&points), values)
+    };
+    let ((p, first), (far, second)) = (fit(10, 15), fit(15, 20));
+    let (p, far) = (p?, far?);
+    let dense: Vec<f64> = [1024.0, 32768.0, MAX_TERMS as f64]
+        .iter()
+        .flat_map(|&d| (0..64).map(move |i| d * (1.0 + 0.5 * f64::from(i) / 63.0)))
+        .map(x)
+        .collect();
+    let sign = first[0].signum();
+    let signed = first.iter().chain(&second).chain(&eval(f, &dense)).all(|v| v.signum() == sign);
+    let converging = if at.is_finite() { far < 1.0 - P_ONE } else { far > 1.0 + P_ONE };
+    Some(Hint::EndPower { at, p, far, stable: power_stable(p, far, converging), signed })
 }

@@ -54,6 +54,7 @@ import { directionalReport, shownValue } from './valueText'
 import { lessonData, withReport } from './directionalLesson'
 import { proxyOff, wasmSource } from './wasmLoad'
 import { regionNormals } from './regionNormals'
+import { convergenceInfo } from './convergenceText'
 
 /** 特殊関数の代理（docs/plan-performance.md の Q1）を使うか。画面の ?proxy=0 で切る（Worker の名前で渡る） */
 const PROXY = !proxyOff()
@@ -79,6 +80,10 @@ function limitResult(result: MeshResult): LimitResult | undefined {
     value: Number.isNaN(value) ? undefined : value,
     sequence: result.limit_sequence(),
     samples: result.take_limit_samples(),
+    ...(() => {
+      const convergence = convergenceInfo(result.convergence(), result.convergence_index())
+      return convergence ? { convergence } : {}
+    })(),
   }
 }
 
