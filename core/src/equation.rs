@@ -723,6 +723,10 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(set) = crate::expand::set_def(name) {
         return compile_formula(&crate::parser::Formula::Set(set), params, space);
     }
+    // 閉包・内部・外部の、論理・集合の記号の無い行 @cl(A)・conj(A)・A^(°)（文書 11 の BD3）
+    if let Some(p) = topology_line(source, params, space)? {
+        return Ok(p);
+    }
     // 直交 u ⟂ v（u · v = 0）・平行 u ∥ v（u × v = 0）。計画 M13
     if let Some(p) = perp_line(source, params, space)? {
         return Ok(p);
@@ -1603,11 +1607,15 @@ fn uses_vertical(e: &Expr, params: &Params, space: &Space) -> bool {
 
 /// 論理式・集合を描く（[`compile_logic`] の本体）
 fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Plot, String> {
-    use crate::logic::{Lit, Op};
-    use crate::parser::{Chain, Formula};
+    use crate::logic::Op;
+    use crate::parser::Formula;
     let lookup = crate::expand::set_def;
     // ⋃・⋂ の各項にも、通常の集合と同じ次元の扱いを適用する。
     let formula = crate::expand::expand_big(formula, params)?;
+    // ∂・閉包・内部・外部（文書 11 の BD3）: 所属の式を木のまま持って描く
+    if crate::logic::has_topology(&formula, &lookup) {
+        return topology_formula(&formula, params, space);
+    }
     let formula = named_point_set(&formula, params);
     // 和と集合名を開き、像集合を含むときは枝ごとに描く。
     let mut parts = Vec::new();
@@ -1643,6 +1651,14 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     }
     let shown: Vec<String> = space.shown().to_vec();
     let clauses = crate::logic::clauses(&formula, &shown, &lookup)?;
+    compile_clauses(clauses, params, space)
+}
+
+/// 選言標準形の条件（[`crate::logic::clauses`]。左辺・右辺は展開する前でもよい）を描く（[`compile_formula`] の後半）
+fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space: &Space) -> Result<Plot, String> {
+    use crate::logic::{Lit, Op};
+    use crate::parser::Chain;
+    let shown: Vec<String> = space.shown().to_vec();
     // 2D 表示では、所属の式（≠ も原子にしたもの）から境目の線を作る（文書 11 の BD2）
     let flat = flat_view() && !space.complex_coords;
     // 原子の式を展開する（関数・Σ など）
@@ -1746,6 +1762,105 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
         plots.push(compile_chains(c.iter().map(chain_of).collect(), params, space)?);
     }
     Ok(if plots.len() == 1 { plots.pop().unwrap_or(Plot::Multi(Vec::new())) } else { Plot::Multi(plots) })
+}
+
+/// 論理・集合の記号の無い、閉包・内部・外部の行（`@cl(A)`・`@interior(A)`・`@ext(A)`、底が集合の `conj(A)`・`A^(°)`。
+/// 左辺が名前の定義の行 `B = conj(A)` も）。当てはまらなければ None（`conj(z)`・`30^(°)` は今までどおり共役・度）
+fn topology_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    if !["@cl", "@interior", "@ext", "conj", "°"].iter().any(|k| source.contains(k)) {
+        return Ok(None);
+    }
+    let names = crate::expand::names();
+    let lookup = crate::expand::set_def;
+    let read = |src: &str| crate::parser::parse_formula(src, &names).ok().filter(|f| crate::logic::topology_on_sets(f, &lookup));
+    let explicit = ["@cl", "@interior", "@ext"].iter().any(|k| source.contains(k));
+    if let Some((lhs, rhs)) = source.split_once('=') {
+        let name = lhs.trim().trim_start_matches('{').trim_end_matches('}');
+        if crate::expand::definable(name) && !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+            if let Some(f) = read(rhs) {
+                if !params.contains_key(name) {
+                    crate::expand::mark_def_line(name, None);
+                }
+                return compile_formula(&f, params, space).map(Some);
+            }
+        }
+        return Ok(None);
+    }
+    match read(source) {
+        Some(f) => compile_formula(&f, params, space).map(Some),
+        // @cl(x) のように中身が集合でない: 誤りを出す
+        None if explicit => match crate::parser::parse_formula(source, &names) {
+            Ok(f) => compile_formula(&f, params, space).map(Some),
+            Err(_) => Ok(None),
+        },
+        None => Ok(None),
+    }
+}
+
+/// ∂・閉包・内部・外部を含む集合を描く（文書 11 の BD3）。塗りは、∂ を空・閉包と内部を中身・外部を補集合にした式
+/// （[`crate::boundary::SetScene::fill_clauses`]）を今までの道で描き、線と印は位相の演算の木の所属の式（`scene`）で決める
+fn topology_formula(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Plot, String> {
+    use crate::logic::{Lit, Op};
+    use crate::parser::Chain;
+    let lookup = crate::expand::set_def;
+    let shown: Vec<String> = space.shown().to_vec();
+    let tree = crate::logic::topology(formula, &shown[..2], &lookup)?;
+    if !flat_view() || space.complex_coords {
+        return Err("∂・閉包・内部・外部は、今は 2D 表示で描けます（3D 表示ではまだ描けません）".into());
+    }
+    // 葉ごとに選言標準形にして、原子の式を展開する
+    let tree = tree.try_map(&mut |leaf: &crate::parser::Formula| {
+        let clauses = crate::logic::clauses(leaf, &shown, &lookup)?;
+        clauses
+            .into_iter()
+            .map(|c| {
+                c.into_iter()
+                    .map(|l| Ok(Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? }))
+                    .collect::<Result<Vec<_>, String>>()
+            })
+            .collect::<Result<Vec<_>, String>>()
+    })?;
+    let scene = crate::boundary::SetScene::from_topo(&tree, 2, &|e: &Expr| shown_program(e, params, space))?;
+    // 塗る所の式（原子の式 g に戻す。向きが逆の条件は −g）
+    let fill: Vec<Vec<Lit>> = scene
+        .fill_clauses()?
+        .iter()
+        .map(|c| {
+            c.iter()
+                .map(|l| {
+                    let g = scene.atoms[l.atom].expr.clone().unwrap_or(Expr::Num(0.0));
+                    let g = if l.flip { Expr::Neg(Box::new(g)) } else { g };
+                    Lit { l: g, op: l.rel, r: Expr::Num(0.0) }
+                })
+                .collect()
+        })
+        .collect();
+    let mut plot = if fill.is_empty() {
+        // 塗らない（∂A）: 線と印だけの領域。どこでも成り立たない不等式 0 < x − x − 1
+        let x = Expr::Var(shown[0].clone());
+        let minus_one = Expr::Bin(BinOp::Sub, Box::new(Expr::Bin(BinOp::Sub, Box::new(x.clone()), Box::new(x))), Box::new(Expr::Num(1.0)));
+        compile_chains(vec![Chain { exprs: vec![Expr::Num(0.0), minus_one], rels: vec![Rel::Lt], pos: vec![0, 0] }], params, space)?
+    } else {
+        compile_clauses(fill.clone(), params, space)?
+    };
+    // 塗りの領域の行に、木の所属の式を持たせる（等式のある塗り = 曲線の閉包などは、今までどおり曲線として描く）
+    let mut placed = false;
+    let mut put = |p: &mut Plot| {
+        if let Plot::System { eqs, scene: slot, .. } = p {
+            if eqs.is_empty() && !placed {
+                *slot = Some(Box::new(scene.clone()));
+                placed = true;
+            }
+        }
+    };
+    match &mut plot {
+        Plot::Multi(parts) => parts.iter_mut().for_each(&mut put),
+        p => put(p),
+    }
+    if !placed && fill.iter().all(|c| c.iter().all(|l| l.op != Op::Eq)) {
+        crate::expand::add_note("境界の線の種類を決められません");
+    }
+    Ok(plot)
 }
 
 /// 解析・展開した式（[`compile_with`]）をコンパイルする

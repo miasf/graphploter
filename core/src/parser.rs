@@ -359,6 +359,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "cases" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge" => OpKind::Func,
         // 底のある対数 `@logbase(b) x`（[`Parser::op`] で読む。#164）
         "logbase" => OpKind::Func,
+        // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（集合の式の中だけ。文書 11 の BD3）
+        "cl" | "interior" | "ext" => OpKind::Func,
         // ベクトルと行列（計画 M6・M7）
         "det" | "tr" | "inv" | "transpose" | "norm" | "dot" | "cross" | "angle" | "ker" | "im" | "dim" | "rank" | "eig" => OpKind::Func,
         // 図形の関数（L1。expand/geometry.rs）
@@ -693,7 +695,9 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             '∘' => Tok::Compose,
             '…' => Tok::Ellipsis,
             '∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∩' | '∪' | '∖' | '△' | '∈' | '∉' | '∋' | '≠' | '⊤' | '⊥' | '∅' | 'ℝ'
-            | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' => Tok::Sym(c),
+            | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' | '∂' => Tok::Sym(c),
+            // 度 x^(°)・x°（x·π/180。底が集合なら内部。文書 11 の BD3）
+            '°' => Tok::Sym(c),
             // 無限大（積分の端など）
             '∞' => Tok::Num(f64::INFINITY),
             '±' => Tok::PlusMinus,
@@ -881,6 +885,20 @@ impl Parser<'_> {
             self.next();
             let arg = Expr::Bin(BinOp::Add, Box::new(base), Box::new(Expr::Num(1.0)));
             base = Expr::Call(Func::Gamma, vec![arg]);
+        }
+        // 度 x^(°)・x^°・x°（x·π/180。LaTeX の x^{\circ}）。底が集合なら内部（[`set_of_expr`] が形で読み分ける。文書 11 の BD3）
+        loop {
+            let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+            let skip = match (at(0), at(1), at(2), at(3)) {
+                (Some(Tok::Sym('°')), ..) => 1,
+                (Some(Tok::Caret), Some(Tok::Sym('°')), ..) => 2,
+                (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Sym('°')), Some(Tok::RParen)) => 4,
+                _ => break,
+            };
+            for _ in 0..skip {
+                self.next();
+            }
+            base = degrees(base);
         }
         if *self.peek() == Tok::Caret {
             self.next();
@@ -1395,7 +1413,7 @@ pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, Pars
 // ---------------------------------------------------------------------------
 
 /// 論理・集合の記号（この文字を含む式は、論理式として読む）
-pub const LOGIC_CHARS: &str = "∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁";
+pub const LOGIC_CHARS: &str = "∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂";
 
 /// 論理式
 #[derive(Debug, Clone, PartialEq)]
@@ -1484,7 +1502,7 @@ impl SetE {
                 a.collect_vars(out);
                 b.collect_vars(out);
             }
-            SetE::Complement(a) => a.collect_vars(out),
+            SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => a.collect_vars(out),
             SetE::Named(_) | SetE::Numbers(_) | SetE::Empty => {}
         }
     }
@@ -1509,6 +1527,11 @@ pub enum SetE {
     Diff(Box<SetE>, Box<SetE>),
     SymDiff(Box<SetE>, Box<SetE>),
     Complement(Box<SetE>),
+    /// 境界 ∂A・閉包 Ā・内部 A°・外部 ext A（文書 11 の BD3。所属は点の近くを見て決まるので、点の条件の式にはしない）
+    Boundary(Box<SetE>),
+    Closure(Box<SetE>),
+    Interior(Box<SetE>),
+    Exterior(Box<SetE>),
     Empty,
 }
 
@@ -1648,7 +1671,20 @@ impl Parser<'_> {
                 return Ok(Formula::False);
             }
             Some('⦃' | '∅' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '∁') => return Ok(Formula::Set(self.set_factor()?)),
+            // ∂A の後に関係が続く（∂x < 1）のは、偏微分のつもりの書き方
+            Some('∂') => {
+                let pos = self.pos();
+                let s = self.set_factor()?;
+                if matches!(self.peek(), Tok::Rel(_)) {
+                    return err(NOT_A_SET_AFTER_PARTIAL, pos);
+                }
+                return Ok(Formula::Set(s));
+            }
             _ => {}
+        }
+        // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（文書 11 の BD3）
+        if matches!(self.peek(), Tok::Op(n) if TOPOLOGY_OPS.contains(&n.as_str())) {
+            return Ok(Formula::Set(self.set_factor()?));
         }
         if *self.peek() == Tok::LParen && self.paren_is_formula() {
             self.next();
@@ -1803,6 +1839,25 @@ impl Parser<'_> {
                 self.next();
                 SetE::Complement(Box::new(self.set_factor()?))
             }
+            // 境界 ∂A（文書 11 の BD3）。後ろが集合でなければ、偏微分と間違えていないかを伝える
+            (_, Some('∂')) => {
+                self.next();
+                let set_like = matches!(self.sym(), Some('⦃' | '∅' | 'ℝ' | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '∁' | '∂'));
+                match self.set_factor() {
+                    Ok(s) => SetE::Boundary(Box::new(s)),
+                    Err(e) if set_like => return Err(e),
+                    Err(_) => return err(NOT_A_SET_AFTER_PARTIAL, pos),
+                }
+            }
+            (Tok::Op(name), _) if TOPOLOGY_OPS.contains(&name.as_str()) => {
+                self.next();
+                let inner = Box::new(self.set_factor()?);
+                match name.as_str() {
+                    "cl" => SetE::Closure(inner),
+                    "interior" => SetE::Interior(inner),
+                    _ => SetE::Exterior(inner),
+                }
+            }
             (Tok::LParen | Tok::LBracket, _) if self.bracket_has_comma() => {
                 let lo_open = *self.peek() == Tok::LParen;
                 self.next();
@@ -1835,10 +1890,37 @@ impl Parser<'_> {
     }
 }
 
-/// 式として読んだものを集合にする（名前 `S`、補集合 `S^(c)`）
+/// 閉包・内部・外部の演算子の名前（`@cl(A)`・`@interior(A)`・`@ext(A)`。文書 11 の BD3）
+pub const TOPOLOGY_OPS: [&str; 3] = ["cl", "interior", "ext"];
+
+/// `∂` の後が集合でないときの誤り（文書 11 の BD3）
+pub const NOT_A_SET_AFTER_PARTIAL: &str = "∂ の後には集合を書いてください（偏微分は ∂/∂x の形で）";
+
+/// 度 x·π/180（[`Parser::after_primary`] が作り、[`set_of_expr`] が「底が集合なら内部」と読む）
+fn degrees(base: Expr) -> Expr {
+    let per = Expr::Bin(BinOp::Div, Box::new(Expr::Const(Constant::Pi)), Box::new(Expr::Num(180.0)));
+    Expr::Bin(BinOp::Mul, Box::new(base), Box::new(per))
+}
+
+/// [`degrees`] の形なら底
+fn degree_base(e: &Expr) -> Option<&Expr> {
+    match e {
+        Expr::Bin(BinOp::Mul, a, d) => match &**d {
+            Expr::Bin(BinOp::Div, p, n) if matches!(**p, Expr::Const(Constant::Pi)) && matches!(**n, Expr::Num(v) if v == 180.0) => Some(a),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// 式として読んだものを集合にする（名前 `S`、補集合 `S^(c)`、閉包 `conj(S)`（LaTeX の \overline{S}）、内部 `S^(°)`）
 fn set_of_expr(e: Expr, pos: usize) -> Result<SetE, ParseError> {
+    if let Some(a) = degree_base(&e) {
+        return Ok(SetE::Interior(Box::new(set_of_expr(a.clone(), pos)?)));
+    }
     match e {
         Expr::Var(n) => Ok(SetE::Named(n)),
+        Expr::Call(Func::Conj, mut args) if args.len() == 1 => Ok(SetE::Closure(Box::new(set_of_expr(args.remove(0), pos)?))),
         Expr::Bin(BinOp::Pow, a, c) if matches!(&*c, Expr::Var(v) if v == "c") => Ok(SetE::Complement(Box::new(set_of_expr(*a, pos)?))),
         _ => err("条件には、x < 1 のように =・< などを書いてください（集合なら、名前か {(x, y) | …} を書きます）", pos),
     }

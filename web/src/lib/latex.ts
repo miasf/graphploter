@@ -647,10 +647,10 @@ class Converter {
   }
 
   private superscript(): string {
-    // 度: x^{\circ} → x·(π/180)
+    // 度・内部: x^{\circ} → x^(°)（底が数なら x·π/180、集合なら内部 A°。計算エンジンが底で読み分ける。文書 11 の BD3）
     if (this.peek() === '\\circ' || (this.peek() === '{' && this.toks[this.i + 1] === '\\circ' && this.toks[this.i + 2] === '}')) {
       this.i += this.peek() === '{' ? 3 : 1
-      return '*(pi/180)'
+      return '^(°)'
     }
     const exp = this.arg()
     // 共役・補集合・転置・導関数の上付き記号
@@ -845,6 +845,14 @@ class Converter {
       this.i += 3
       return
     }
+    // 偏微分 \partial_x f → @diff(x) f（分数の形 \frac{\partial}{\partial x} は derivative。ほかの \partial は集合の境界 ∂。文書 11 の D1）
+    if (name === 'partial' && this.peek() === '_') {
+      this.i++
+      const v = this.arg().replace(/\s+/g, '')
+      if (!/^([A-Za-z]\w*|\{\w+\})$/.test(v)) throw new LatexError('\\partial_ の下には、偏微分する変数を書いてください（例: \\partial_x f）')
+      this.out += ` @diff(${v.replace(/[{}]/g, '')}) `
+      return
+    }
     if (name in SYMBOLS) {
       this.out += SYMBOLS[name]
       return
@@ -983,10 +991,13 @@ class Converter {
         return
       }
       case 'bar':
-      case 'overline':
-        // 共役（計画 M13）
-        this.out += ` conj(${this.arg()}) `
+      case 'overline': {
+        // 共役（計画 M13）。中に集合の記号があれば閉包 @cl(…)（文書 11 の BD3）。名前だけの \overline{A} は conj(A) のまま、
+        // 計算エンジンが「A が集合なら閉包」と読み分ける
+        const inner = this.arg()
+        this.out += /[⦃∣∪∩∖△∂∁ᶜ∅]|@(cl|interior|ext)\b/.test(inner) ? ` @cl(${inner}) ` : ` conj(${inner}) `
         return
+      }
       case 'binom':
       case 'dbinom':
       case 'tbinom': {
@@ -1021,6 +1032,14 @@ class Converter {
         if (name === 'mathbf' && /^[A-Za-z]$/.test(s)) {
           this.out += ` {vec_${s}} `
           return
+        }
+        // 集合の境界・閉包・内部・外部 bd A・cl A・int A・ext A（文書 11 の BD3。int は積分 \int とは別の内部）
+        if (name === 'operatorname' || name === 'mathrm') {
+          const topology: Record<string, string> = { bd: '∂', Bd: '∂', cl: '@cl', Cl: '@cl', int: '@interior', Int: '@interior', ext: '@ext', Ext: '@ext' }
+          if (s in topology) {
+            this.out += ` ${topology[s]} `
+            return
+          }
         }
         // 最小公倍数・最大公約数（計画 M13）
         if (s === 'lcm' || s === 'gcd') {

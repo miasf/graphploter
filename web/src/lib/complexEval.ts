@@ -5,7 +5,7 @@
 import type { ShownValue } from './types'
 
 /** 論理・集合の記号（core/src/parser.rs の LOGIC_CHARS と、関係の記号） */
-const NOT_A_VALUE = /[=<>≤≥≠;|∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁]/
+const NOT_A_VALUE = /[=<>≤≥≠;|∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂]/
 
 /**
  * 計算エンジン用の式 `text` に +0i を足した式。足せない形（関係・不等式・論理式、括弧の外の `,` がある組や連立、

@@ -67,7 +67,7 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
         },
         SetE::Product(parts) => parts.iter().map(|p| arity(p, sets)).sum::<Result<usize, _>>()?,
         SetE::Union(a, _) | SetE::Inter(a, _) | SetE::Diff(a, _) | SetE::SymDiff(a, _) => arity(a, sets)?,
-        SetE::Complement(a) => arity(a, sets)?,
+        SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => arity(a, sets)?,
         SetE::Empty => 0,
     })
 }
@@ -173,6 +173,10 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
         SetE::Diff(a, b) => Formula::And(vec![member(p, a, sets)?, Formula::Not(Box::new(member(p, b, sets)?))]),
         SetE::SymDiff(a, b) => Formula::Xor(Box::new(member(p, a, sets)?), Box::new(member(p, b, sets)?)),
         SetE::Complement(a) => Formula::Not(Box::new(member(p, a, sets)?)),
+        // 位相の演算は点の近くを見て決まるので、1 点の条件の式にならない（描くのは [`topology`] の木。文書 11 の BD3）
+        SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_) => {
+            return Err("∂・閉包・内部・外部は、ここでは使えません（2D 表示の集合の行で描けます）".into())
+        }
         SetE::Empty => Formula::False,
     })
 }
@@ -254,6 +258,10 @@ fn substitute_set(set: &SetE, s: &dyn Fn(&str) -> Option<Expr>) -> SetE {
         SetE::Diff(x, y) => SetE::Diff(b(x), b(y)),
         SetE::SymDiff(x, y) => SetE::SymDiff(b(x), b(y)),
         SetE::Complement(x) => SetE::Complement(b(x)),
+        SetE::Boundary(x) => SetE::Boundary(b(x)),
+        SetE::Closure(x) => SetE::Closure(b(x)),
+        SetE::Interior(x) => SetE::Interior(b(x)),
+        SetE::Exterior(x) => SetE::Exterior(b(x)),
         SetE::Finite(items) => SetE::Finite(items.iter().map(|e| e.substitute(s)).collect()),
         SetE::Named(_) | SetE::Numbers(_) | SetE::Empty => set.clone(),
     }
@@ -379,6 +387,271 @@ fn dnf(f: &Nnf) -> Result<Vec<Vec<Lit>>, String> {
 pub fn clauses(f: &Formula, coords: &[String], sets: SetLookup) -> Result<Vec<Vec<Lit>>, String> {
     let resolved = resolve(f, coords, sets)?;
     dnf(&nnf(&resolved, false))
+}
+
+/// 位相の演算（文書 11 の BD3）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TopoOp {
+    Closure,
+    Interior,
+    Boundary,
+    Exterior,
+}
+
+/// 位相の演算を含む集合の木（文書 11 の BD3）。葉は位相の演算を含まない条件（`L` は論理式か、その選言標準形）
+#[derive(Debug, Clone)]
+pub enum Topo<L> {
+    Leaf(L),
+    Not(Box<Topo<L>>),
+    And(Vec<Topo<L>>),
+    Or(Vec<Topo<L>>),
+    Op(TopoOp, Box<Topo<L>>),
+}
+
+impl<L> Topo<L> {
+    /// 葉を写す
+    pub fn try_map<M>(&self, f: &mut dyn FnMut(&L) -> Result<M, String>) -> Result<Topo<M>, String> {
+        Ok(match self {
+            Topo::Leaf(l) => Topo::Leaf(f(l)?),
+            Topo::Not(a) => Topo::Not(Box::new(a.try_map(f)?)),
+            Topo::And(v) => Topo::And(v.iter().map(|t| t.try_map(f)).collect::<Result<_, _>>()?),
+            Topo::Or(v) => Topo::Or(v.iter().map(|t| t.try_map(f)).collect::<Result<_, _>>()?),
+            Topo::Op(op, a) => Topo::Op(*op, Box::new(a.try_map(f)?)),
+        })
+    }
+
+    /// 根の位相の演算（無ければ None）
+    pub fn root_op(&self) -> Option<TopoOp> {
+        match self {
+            Topo::Op(op, _) => Some(*op),
+            _ => None,
+        }
+    }
+}
+
+/// 集合の定義をたどる深さの上限（循環した定義で止まらないように）
+const MAX_SET_DEPTH: usize = 32;
+
+/// 集合が位相の演算（∂・閉包・内部・外部）を含むか（名前の集合は定義をたどる）
+pub fn set_has_topology(s: &SetE, sets: SetLookup) -> bool {
+    fn go(s: &SetE, sets: SetLookup, depth: usize) -> bool {
+        if depth > MAX_SET_DEPTH {
+            return false;
+        }
+        match s {
+            SetE::Boundary(_) | SetE::Closure(_) | SetE::Interior(_) | SetE::Exterior(_) => true,
+            SetE::Named(n) => sets(n).is_some_and(|d| go(&d, sets, depth + 1)),
+            SetE::Builder { cond, .. } => formula_go(cond, sets, depth + 1),
+            SetE::Product(parts) => parts.iter().any(|p| go(p, sets, depth)),
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a, sets, depth) || go(b, sets, depth),
+            SetE::Complement(a) => go(a, sets, depth),
+            SetE::Finite(_) | SetE::Interval { .. } | SetE::Numbers(_) | SetE::Empty => false,
+        }
+    }
+    fn formula_go(f: &Formula, sets: SetLookup, depth: usize) -> bool {
+        match f {
+            Formula::In(_, s) | Formula::Set(s) => go(s, sets, depth),
+            Formula::Not(a) => formula_go(a, sets, depth),
+            Formula::And(v) | Formula::Or(v) => v.iter().any(|g| formula_go(g, sets, depth)),
+            Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => {
+                formula_go(a, sets, depth) || formula_go(b, sets, depth)
+            }
+            Formula::Big { cond, body, .. } => formula_go(cond, sets, depth) || formula_go(body, sets, depth),
+            Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) => false,
+        }
+    }
+    go(s, sets, 0)
+}
+
+/// 論理式が位相の演算を含むか
+pub fn has_topology(f: &Formula, sets: SetLookup) -> bool {
+    match f {
+        Formula::In(_, s) | Formula::Set(s) => set_has_topology(s, sets),
+        Formula::Not(a) => has_topology(a, sets),
+        Formula::And(v) | Formula::Or(v) => v.iter().any(|g| has_topology(g, sets)),
+        Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => {
+            has_topology(a, sets) || has_topology(b, sets)
+        }
+        Formula::Big { cond, body, .. } => has_topology(cond, sets) || has_topology(body, sets),
+        Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) => false,
+    }
+}
+
+/// 位相の演算の中身が、全部集合として読めるか（名前は集合の定義があること）。`conj(A)`・`A^(°)` の行を、
+/// 共役・度でなく閉包・内部として読んでよいかを決める（`conj(z)` の z が複素数の座標なら共役のまま）
+pub fn topology_on_sets(f: &Formula, sets: SetLookup) -> bool {
+    fn set_ok(s: &SetE, sets: SetLookup, under: bool) -> bool {
+        match s {
+            SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => set_ok(a, sets, true),
+            SetE::Named(n) => !under || sets(n).is_some(),
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => set_ok(a, sets, under) && set_ok(b, sets, under),
+            SetE::Complement(a) => set_ok(a, sets, under),
+            SetE::Product(parts) => parts.iter().all(|p| set_ok(p, sets, under)),
+            _ => true,
+        }
+    }
+    fn go(f: &Formula, sets: SetLookup) -> bool {
+        match f {
+            Formula::In(_, s) | Formula::Set(s) => set_ok(s, sets, false),
+            Formula::Not(a) => go(a, sets),
+            Formula::And(v) | Formula::Or(v) => v.iter().all(|g| go(g, sets)),
+            Formula::Xor(a, b) | Formula::Iff(a, b) | Formula::Implies(a, b) | Formula::Nand(a, b) | Formula::Nor(a, b) => go(a, sets) && go(b, sets),
+            _ => true,
+        }
+    }
+    has_topology(f, sets) && go(f, sets)
+}
+
+/// 位相の演算の中身が集合でないときの誤り
+fn not_a_set(op: TopoOp) -> String {
+    match op {
+        TopoOp::Boundary => crate::parser::NOT_A_SET_AFTER_PARTIAL.into(),
+        TopoOp::Closure => "閉包（\\overline{A}・cl A）の中には集合を書いてください".into(),
+        TopoOp::Interior => "内部（A^{\\circ}・int A）の中には集合を書いてください".into(),
+        TopoOp::Exterior => "外部（ext A）の中には集合を書いてください".into(),
+    }
+}
+
+/// 論理式を、位相の演算の木にする（文書 11 の BD3）。葉は位相の演算を含まない論理式（点 ∈ 集合 の形か、元の条件）。
+/// `coords` は、集合そのもの（`∂A`）が書かれたときの点の座標（2D 表示なら表示中の 2 つ）。集合の成分の数は `coords` の数と同じであること
+pub fn topology(f: &Formula, coords: &[String], sets: SetLookup) -> Result<Topo<Formula>, String> {
+    if !has_topology(f, sets) {
+        return Ok(Topo::Leaf(f.clone()));
+    }
+    let t = |g: &Formula| topology(g, coords, sets);
+    let not = |x: Topo<Formula>| Topo::Not(Box::new(x));
+    Ok(match f {
+        Formula::Not(a) => not(t(a)?),
+        Formula::And(v) => Topo::And(v.iter().map(t).collect::<Result<_, _>>()?),
+        Formula::Or(v) => Topo::Or(v.iter().map(t).collect::<Result<_, _>>()?),
+        Formula::Xor(a, b) | Formula::Iff(a, b) => {
+            let (x, y) = (t(a)?, t(b)?);
+            let xor = Topo::Or(vec![Topo::And(vec![x.clone(), not(y.clone())]), Topo::And(vec![not(x), y])]);
+            if matches!(f, Formula::Xor(..)) { xor } else { not(xor) }
+        }
+        Formula::Implies(a, b) => Topo::Or(vec![not(t(a)?), t(b)?]),
+        Formula::Nand(a, b) => not(Topo::And(vec![t(a)?, t(b)?])),
+        Formula::Nor(a, b) => not(Topo::Or(vec![t(a)?, t(b)?])),
+        Formula::In(p, s) => set_topology(p, s, sets, 0)?,
+        Formula::Set(s) => {
+            check_bases(s, sets)?;
+            let n = arity(s, sets)?;
+            if n != coords.len() {
+                return Err(match n {
+                    1 => "数直線の集合の ∂・閉包・内部は、まだ描けません（平面の集合 {(x, y) | …} で書いてください）".into(),
+                    3 => "空間の集合の ∂・閉包・内部は、まだ描けません（平面の集合 {(x, y) | …} で書いてください）".into(),
+                    _ => format!("∂・閉包・内部は、{} 成分の集合で使ってください（{n} 成分の集合です）", coords.len()),
+                });
+            }
+            let p = Expr::Tuple(coords.iter().map(|c| Expr::Var(c.clone())).collect());
+            set_topology(&p, s, sets, 0)?
+        }
+        Formula::Big { .. } => return Err("内部エラー: ⋃・⋂ が展開されていません".into()),
+        Formula::True | Formula::False | Formula::Chain(_) | Formula::Ne(..) => Topo::Leaf(f.clone()),
+    })
+}
+
+/// 位相の演算の中身が名前だけで、その名前が集合でなければ誤り（`∂x` は偏微分のつもりの書き方）
+fn check_bases(s: &SetE, sets: SetLookup) -> Result<(), String> {
+    match s {
+        SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => {
+            if let SetE::Named(n) = &**a {
+                if sets(n).is_none() {
+                    let op = match s {
+                        SetE::Boundary(_) => TopoOp::Boundary,
+                        SetE::Closure(_) => TopoOp::Closure,
+                        SetE::Interior(_) => TopoOp::Interior,
+                        _ => TopoOp::Exterior,
+                    };
+                    return Err(not_a_set(op));
+                }
+            }
+            check_bases(a, sets)
+        }
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => {
+            check_bases(a, sets)?;
+            check_bases(b, sets)
+        }
+        SetE::Complement(a) => check_bases(a, sets),
+        SetE::Product(parts) => parts.iter().try_for_each(|p| check_bases(p, sets)),
+        _ => Ok(()),
+    }
+}
+
+/// 点 p ∈ 集合 s の、位相の演算の木
+fn set_topology(p: &Expr, s: &SetE, sets: SetLookup, depth: usize) -> Result<Topo<Formula>, String> {
+    if !set_has_topology(s, sets) {
+        return Ok(Topo::Leaf(Formula::In(p.clone(), s.clone())));
+    }
+    if depth > MAX_SET_DEPTH {
+        return Err("集合の定義が循環しています".into());
+    }
+    let t = |x: &SetE| set_topology(p, x, sets, depth);
+    let not = |x: Topo<Formula>| Topo::Not(Box::new(x));
+    Ok(match s {
+        SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => {
+            let op = match s {
+                SetE::Boundary(_) => TopoOp::Boundary,
+                SetE::Closure(_) => TopoOp::Closure,
+                SetE::Interior(_) => TopoOp::Interior,
+                _ => TopoOp::Exterior,
+            };
+            if let SetE::Named(n) = &**a {
+                if sets(n).is_none() {
+                    return Err(not_a_set(op));
+                }
+            }
+            Topo::Op(op, Box::new(t(a)?))
+        }
+        SetE::Named(n) => match sets(n) {
+            Some(d) => set_topology(p, &d, sets, depth + 1)?,
+            None => return Err(undefined_set(n)),
+        },
+        SetE::Union(a, b) => Topo::Or(vec![t(a)?, t(b)?]),
+        SetE::Inter(a, b) => Topo::And(vec![t(a)?, t(b)?]),
+        SetE::Diff(a, b) => Topo::And(vec![t(a)?, not(t(b)?)]),
+        SetE::SymDiff(a, b) => {
+            let (x, y) = (t(a)?, t(b)?);
+            Topo::Or(vec![Topo::And(vec![x.clone(), not(y.clone())]), Topo::And(vec![not(x), y])])
+        }
+        SetE::Complement(a) => not(t(a)?),
+        // {点 | 条件} の条件の中の ∂（{(x, y) | (x, y) ∈ ∂A, x > 0}）: 点の変数を入れた条件の木
+        SetE::Builder { point, cond } => {
+            let qs = match point {
+                Expr::Tuple(items) => items.clone(),
+                e => vec![e.clone()],
+            };
+            let ps = match p {
+                Expr::Tuple(items) => items.clone(),
+                e => vec![e.clone()],
+            };
+            let plain = qs.iter().all(|q| matches!(q, Expr::Var(_)));
+            if !plain || qs.len() != ps.len() {
+                return Err("∂・閉包・内部を条件に含む集合は、点を (x, y) の形で書いてください".into());
+            }
+            let names: Vec<String> = qs.iter().filter_map(|q| if let Expr::Var(v) = q { Some(v.clone()) } else { None }).collect();
+            let cond = substitute(cond, &|v: &str| names.iter().position(|n| n == v).map(|k| ps[k].clone()));
+            topology_in(&cond, sets, depth + 1)?
+        }
+        SetE::Product(_) => return Err("直積の中の ∂・閉包・内部は、まだ使えません".into()),
+        SetE::Finite(_) | SetE::Interval { .. } | SetE::Numbers(_) | SetE::Empty => Topo::Leaf(Formula::In(p.clone(), s.clone())),
+    })
+}
+
+/// 条件の中の ∈ を木にする（[`set_topology`] の {点 | 条件}）
+fn topology_in(f: &Formula, sets: SetLookup, depth: usize) -> Result<Topo<Formula>, String> {
+    if !has_topology(f, sets) {
+        return Ok(Topo::Leaf(f.clone()));
+    }
+    let t = |g: &Formula| topology_in(g, sets, depth);
+    let not = |x: Topo<Formula>| Topo::Not(Box::new(x));
+    Ok(match f {
+        Formula::Not(a) => not(t(a)?),
+        Formula::And(v) => Topo::And(v.iter().map(t).collect::<Result<_, _>>()?),
+        Formula::Or(v) => Topo::Or(v.iter().map(t).collect::<Result<_, _>>()?),
+        Formula::In(p, s) => set_topology(p, s, sets, depth)?,
+        _ => return Err("∂・閉包・内部を含む条件には、∧・∨・¬ と ∈ だけを使ってください".into()),
+    })
 }
 
 /// 論理式を集合として読む（`S = A ∪ B` の右辺。集合と、その「または」「かつ」「否定」「XOR」だけ）

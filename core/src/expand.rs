@@ -209,6 +209,35 @@ impl Defs {
                 map.insert(name.to_string(), Def::Set(set));
             }
         }
+        // 閉包・内部・外部の、集合の記号の無い定義 `B = conj(A)`・`B = A^(°)`・`B = @cl(A)`（文書 11 の BD3）。
+        // 中身が集合の定義のときだけ（`w = conj(z)` は共役のまま）。定義が定義を使ってもよいように、増えなくなるまで繰り返す
+        for _ in 0..8 {
+            let before = map.len();
+            for line in &lines {
+                let Some((name, rhs)) = line.split_once('=') else { continue };
+                let name = name.trim().trim_start_matches('{').trim_end_matches('}');
+                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
+                if !simple || map.contains_key(name) || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
+                    continue;
+                }
+                if rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) || !["@cl", "@interior", "@ext", "conj", "°"].iter().any(|k| rhs.contains(k)) {
+                    continue;
+                }
+                let lookup = |n: &str| match map.get(n) {
+                    Some(Def::Set(s)) => Some(s.clone()),
+                    _ => None,
+                };
+                let Ok(f) = crate::parser::parse_formula(rhs, &names) else { continue };
+                if crate::logic::topology_on_sets(&f, &lookup) {
+                    if let Some(set) = crate::logic::as_set(&f) {
+                        map.insert(name.to_string(), Def::Set(set));
+                    }
+                }
+            }
+            if map.len() == before {
+                break;
+            }
+        }
         for (k, name, args) in heads {
             let Ok(chains) = parse_system_with(lines[k], &names) else { continue };
             let [chain] = chains.as_slice() else { continue };

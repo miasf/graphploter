@@ -290,6 +290,36 @@ fn canonical(p: Expr, q: Expr) -> (Expr, Expr, bool) {
     (p, q, flip)
 }
 
+/// 原子の表（[`SetScene::from_topo`]）。構文木が同じ・符号だけ違う原子は 1 つにまとめる
+struct AtomTable<'a> {
+    keys: Vec<(Expr, Expr)>,
+    atoms: Vec<Atom>,
+    compile: &'a dyn Fn(&Expr) -> Result<Program, String>,
+}
+
+impl AtomTable<'_> {
+    fn lit(&mut self, l: &crate::logic::Lit) -> Result<Lit, String> {
+        let (p, q, flip) = canonical(l.l.clone(), l.r.clone());
+        let found = self
+            .keys
+            .iter()
+            .position(|(a, b)| *a == p && *b == q)
+            .map(|k| (k, flip))
+            .or_else(|| self.keys.iter().position(|(a, b)| *a == q && *b == p).map(|k| (k, !flip)));
+        let (atom, flip) = match found {
+            Some(found) => found,
+            None => {
+                let expr = if is_zero(&q) { p.clone() } else { Expr::Bin(BinOp::Sub, Box::new(p.clone()), Box::new(q.clone())) };
+                let g = (self.compile)(&expr)?;
+                self.keys.push((p, q));
+                self.atoms.push(Atom { g, expr: Some(expr) });
+                (self.atoms.len() - 1, flip)
+            }
+        };
+        Ok(Lit { atom, rel: l.op, flip })
+    }
+}
+
 /// 全部のかたまりに共通の等式の原子
 fn common_equalities(dnf: &[Vec<Lit>]) -> Vec<usize> {
     let Some(first) = dnf.first() else { return Vec::new() };
@@ -505,39 +535,91 @@ impl SetScene {
     /// `Program` にする（`equation.rs` は、表示中の座標・回転・隠れた座標の値を入れたコンパイルを渡す。変数の並びは自由）。
     /// 構文木が同じ・符号だけ違う原子は 1 つにまとめる
     pub fn from_lits(clauses: &[Vec<crate::logic::Lit>], dims: usize, compile: &dyn Fn(&Expr) -> Result<Program, String>) -> Result<SetScene, String> {
-        let mut keys: Vec<(Expr, Expr)> = Vec::new();
-        let mut atoms: Vec<Atom> = Vec::new();
-        let mut dnf = Vec::with_capacity(clauses.len());
-        for c in clauses {
-            let mut out = Vec::with_capacity(c.len());
-            for l in c {
-                let (p, q, flip) = canonical(l.l.clone(), l.r.clone());
-                let found = keys
-                    .iter()
-                    .position(|(a, b)| *a == p && *b == q)
-                    .map(|k| (k, flip))
-                    .or_else(|| keys.iter().position(|(a, b)| *a == q && *b == p).map(|k| (k, !flip)));
-                let (atom, flip) = match found {
-                    Some(found) => found,
-                    None => {
-                        let expr = if is_zero(&q) { p.clone() } else { Expr::Bin(BinOp::Sub, Box::new(p.clone()), Box::new(q.clone())) };
-                        let g = compile(&expr)?;
-                        keys.push((p, q));
-                        atoms.push(Atom { g, expr: Some(expr) });
-                        (atoms.len() - 1, flip)
+        SetScene::from_topo(&crate::logic::Topo::Leaf(clauses.to_vec()), dims, compile)
+    }
+
+    /// 位相の演算（∂・閉包・内部・外部）を含む集合の木から作る（文書 11 の BD3）。葉は [`SetScene::from_lits`] と同じ、展開済みの選言標準形。
+    /// 原子は木の全部の葉で共有する。相対位相（2.6）の面は、否定の下に無い全部の葉の全部のかたまりに共通の等式
+    pub fn from_topo(
+        tree: &crate::logic::Topo<Vec<Vec<crate::logic::Lit>>>,
+        dims: usize,
+        compile: &dyn Fn(&Expr) -> Result<Program, String>,
+    ) -> Result<SetScene, String> {
+        use crate::logic::{Topo, TopoOp};
+        type Leaves = Vec<(Vec<Vec<Lit>>, bool)>;
+        fn build(t: &Topo<Vec<Vec<crate::logic::Lit>>>, table: &mut AtomTable, leaves: &mut Leaves, neg: bool) -> Result<Node, String> {
+            Ok(match t {
+                Topo::Leaf(cs) => {
+                    let dnf = cs.iter().map(|c| c.iter().map(|l| table.lit(l)).collect::<Result<Vec<_>, _>>()).collect::<Result<Vec<_>, _>>()?;
+                    leaves.push((dnf.clone(), neg));
+                    Node::Dnf(dnf)
+                }
+                Topo::Not(a) => Node::Not(Box::new(build(a, table, leaves, !neg)?)),
+                Topo::And(v) => Node::And(v.iter().map(|a| build(a, table, leaves, neg)).collect::<Result<_, _>>()?),
+                Topo::Or(v) => Node::Or(v.iter().map(|a| build(a, table, leaves, neg)).collect::<Result<_, _>>()?),
+                Topo::Op(op, a) => {
+                    let inner = Box::new(build(a, table, leaves, neg ^ (*op == TopoOp::Exterior))?);
+                    match op {
+                        TopoOp::Closure => Node::Closure(inner),
+                        TopoOp::Interior => Node::Interior(inner),
+                        TopoOp::Boundary => Node::Boundary(inner),
+                        TopoOp::Exterior => Node::Exterior(inner),
                     }
-                };
-                out.push(Lit { atom, rel: l.op, flip });
-            }
-            dnf.push(out);
+                }
+            })
         }
-        let mut relative = common_equalities(&dnf);
+        let mut table = AtomTable { keys: Vec::new(), atoms: Vec::new(), compile };
+        // (葉の選言標準形, 否定の下か)
+        let mut leaves: Leaves = Vec::new();
+        let root = build(tree, &mut table, &mut leaves, false)?;
+        // 相対位相の面: 否定の下に葉があれば作らない（補集合は面の外に広がる）
+        let mut relative: Vec<usize> = Vec::new();
+        if !leaves.iter().any(|l| l.1) {
+            let mut first = true;
+            for (dnf, _) in leaves.iter().filter(|l| !l.0.is_empty()) {
+                let eqs = common_equalities(dnf);
+                if first {
+                    relative = eqs;
+                    first = false;
+                } else {
+                    relative.retain(|a| eqs.contains(a));
+                }
+            }
+        }
         // 等式が座標の数以上なら点の集まり（面の中で考えても同じ）。相対位相にしない
         if relative.len() >= dims {
             relative.clear();
         }
+        let atoms = table.atoms;
         let n = atoms.len();
-        Ok(SetScene { dims, atoms, root: Node::Dnf(dnf), relative, eps: vec![0.0; n], size: 1.0 })
+        Ok(SetScene { dims, atoms, root, relative, eps: vec![0.0; n], size: 1.0 })
+    }
+
+    /// 根が位相の演算なら、その名前（式の下の分類の文。文書 11 の BD3）。木の途中にだけあれば「位相の演算をした集合」、無ければ None
+    pub fn topology_label(&self) -> Option<&'static str> {
+        fn has(n: &Node) -> bool {
+            match n {
+                Node::Dnf(_) => false,
+                Node::Not(a) => has(a),
+                Node::And(v) | Node::Or(v) => v.iter().any(has),
+                Node::Closure(_) | Node::Interior(_) | Node::Boundary(_) | Node::Exterior(_) => true,
+            }
+        }
+        Some(match &self.root {
+            Node::Boundary(_) if !self.relative.is_empty() => {
+                if self.dims == 2 {
+                    "曲線の端"
+                } else {
+                    "曲面の縁"
+                }
+            }
+            Node::Boundary(_) => "集合の境界",
+            Node::Closure(_) => "閉包",
+            Node::Interior(_) => "内部",
+            Node::Exterior(_) => "外部",
+            n if has(n) => "位相の演算をした集合",
+            _ => return None,
+        })
     }
 
     /// 「かつ」だけの行（今の `Plot::System` の `cuts`・`strict`）。G < 0（厳密）か G ≤ 0。
@@ -641,6 +723,9 @@ impl SetScene {
             }
         }
         let dirs = if self.relative.is_empty() { normals.to_vec() } else { self.along(pts, normals) };
+        // 位相の演算のある木（BD3）では、根の型は演算で薄い部分になる（∂ はいつも (0,1,0)）ので、調べ直すかは葉だけで決める。
+        // 根で決めると、δ を縮めたときに、折れ線の弦のたわみ（候補の線から δ/100 より離れる）で両側が同じ側に落ちる
+        let root_decides = self.topology_label().is_none();
         let mut out = vec![Triple::EMPTY; n];
         let mut todo: Vec<usize> = (0..n).collect();
         let mut d = delta;
@@ -653,7 +738,7 @@ impl SetScene {
                 let mut unsure = false;
                 let t = triple_of(&self.root, &lit, &mut unsure);
                 out[i] = t;
-                if (unsure || t.unsure()) && round < RETRIES {
+                if (unsure || (root_decides && t.unsure())) && round < RETRIES {
                     again.push(i);
                 }
             }

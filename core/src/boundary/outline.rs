@@ -358,6 +358,9 @@ fn refine(scene: &SetScene, p: P, zero: &[usize], cell: f64) -> P {
 
 /// 2D の線と印を作る（BD2）。`scene` は `dims = 2` で [`SetScene::set_view`] を済ませたもの。`res` は格子のマスの数
 pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
+    if !scene.relative.is_empty() {
+        return outline_on_curve(scene, dom, res.max(8));
+    }
     let res = res.max(8);
     let size = scene.size;
     let delta = 1e-4 * size;
@@ -738,5 +741,72 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
             out.gpu_lines = if covered { bits } else { 0 };
         }
     }
+    out
+}
+
+/// 曲線の中の相対位相（2.6・D6。文書 11 の BD3）: 全部のかたまりが同じ等式（曲線）を持つ集合の、曲線の上の端の点。
+/// 候補は、曲線に沿って、ほかの原子の符号（・定義されるか）が変わる点。そこで中心と曲線に沿った両隣の所属（[`SetScene::point_type_at`]）を調べ、
+/// 線の無い点の決まり（D4）で白丸・黒丸にする（∂S は端の点が全部 ∂S に入るので黒丸）。曲線そのものの線は作らない（塗りの道が曲線として描く）
+fn outline_on_curve(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
+    let mut out = Outline2d::default();
+    let size = scene.size;
+    let delta = 1e-4 * size;
+    let cell = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / res as f64).fold(f64::INFINITY, f64::min);
+    let r = scene.relative[0];
+    let raw = mesh::implicit_curve_2d(&scene.atoms[r].g, dom, res).positions;
+    let (lines, _) = chain(&raw, 1e-4 * cell);
+    let class = |v: f64| if !v.is_finite() { 3u8 } else if v < 0.0 { 0 } else if v == 0.0 { 1 } else { 2 };
+    let mut found: Vec<P> = Vec::new();
+    for k in (0..scene.atoms.len()).filter(|k| !scene.relative.contains(k)) {
+        for line in &lines {
+            let vals = atom_values_at(scene, k, line);
+            for i in 0..line.len().saturating_sub(1) {
+                let (ca, cb) = (class(vals[i]), class(vals[i + 1]));
+                if ca == cb {
+                    continue;
+                }
+                // 曲線の上へ寄せながら、線分の上で二分法（64 回）
+                let (mut a, mut b) = (line[i], line[i + 1]);
+                let mut p = lerp(a, b, 0.5);
+                for _ in 0..64 {
+                    let mut m = [lerp(a, b, 0.5)];
+                    scene.onto(&mut m);
+                    p = m[0];
+                    if class(atom_values_at(scene, k, &[p])[0]) == ca {
+                        a = lerp(a, b, 0.5);
+                    } else {
+                        b = lerp(a, b, 0.5);
+                    }
+                }
+                let snapped = [shortest(p[0] - 1e-12 * size, p[0] + 1e-12 * size), shortest(p[1] - 1e-12 * size, p[1] + 1e-12 * size), 0.0];
+                if !found.iter().any(|q| dist(*q, snapped) <= 0.05 * cell) {
+                    found.push(snapped);
+                }
+            }
+        }
+    }
+    let (mut holes, mut marks) = (0usize, 0usize);
+    for p in found {
+        if !(dom.lo[0]..=dom.hi[0]).contains(&p[0]) || !(dom.lo[1]..=dom.hi[1]).contains(&p[1]) {
+            continue;
+        }
+        let zero = scene.atoms_zero_at(p);
+        let pt = scene.point_type_at(p, &zero, &[], &[], delta);
+        let xyz = [p[0] as f32, p[1] as f32, 0.0];
+        if !pt.center && pt.ring.iter().all(|&b| b) {
+            out.holes.extend_from_slice(&xyz);
+            holes += 1;
+        } else if pt.center && !pt.ring.iter().any(|&b| b) {
+            out.marks.extend_from_slice(&xyz);
+            marks += 1;
+        }
+    }
+    let open_closed = match (marks > 0, holes > 0) {
+        (false, false) => 0.0,
+        (false, true) => 1.0,
+        (true, false) => 2.0,
+        (true, true) => 3.0,
+    };
+    out.info = [open_closed, 0.0, 0.0, 0.0, 0.0, holes as f64, marks as f64, 0.0];
     out
 }

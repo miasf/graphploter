@@ -4907,6 +4907,19 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 set.dims = 2;
                 set.set_view(&dom);
                 let o = boundary::outline_2d(&set, dom, res2);
+                // ∂・閉包・内部・外部（文書 11 の BD3）: 分類の文と、境界が無い・曲線の端の説明
+                if let Some(label) = set.topology_label() {
+                    b.kind = format!("{label}（2D）");
+                    let nothing = o.solid.is_empty() && o.dashed.is_empty() && o.holes.is_empty() && o.marks.is_empty();
+                    if matches!(set.root, boundary::Node::Boundary(_)) {
+                        if !set.relative.is_empty() {
+                            expand::add_note("ℝ² の集合としての境界は、曲線そのもの");
+                        }
+                        if nothing {
+                            expand::add_note("表示範囲の中に境界はありません");
+                        }
+                    }
+                }
                 b.outline = (o.solid, o.dashed);
                 b.holes = o.holes;
                 b.marks = (o.marks.clone(), o.marks);
