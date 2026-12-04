@@ -1,5 +1,5 @@
 // 注目する点の札の文と、「グラフを押したら値を出す」の設定の読み替え（文書 15 の PI2）のテスト
-import { PICK_KEY_2D, PICK_KEY_3D, PICK_KEY_OLD, POI_CUT_NOTE, POI_KIND_NAMES, loadPickSetting, orderKinds, overlapNote, partnerKind, pickNum, poiKindName, poiLabel, readPickSetting, readPoiInfo, samePlane } from './poiText.ts'
+import { PICK_KEY_2D, PICK_KEY_3D, PICK_KEY_OLD, POI_CUT_NOTE, POI_KIND_NAMES, loadPickSetting, orderKinds, overlapNote, partnerKind, pickNum, poiKindName, poiLabel, readPickSetting, readPoiInfo, samePlane, flatCoords, nearestSameKinds } from './poiText.ts'
 
 function check(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -126,3 +126,40 @@ check(samePlane(plane, { ...plane, flatPos: 0 }), true)
 check(samePlane(plane, { ...plane, space: { ...plane.space, rotation: [0.5, 0, 0] } }), false)
 check(samePlane(plane, { ...plane, space: { ...plane.space, axes: [0, 2, 1] } }), false)
 check(samePlane(plane, { ...plane, flatSlice: true, flatPos: 1 }), false)
+// 切り口の位置だけ違う依頼は同じ平面（相手の行も選んだ行の頼みの c で読む。PI6）
+check(samePlane({ ...plane, flatSlice: true, flatPos: 1 }, { ...plane, flatSlice: true, flatPos: 0 }), true)
+check(samePlane({ ...plane, flatSlice: true }, { ...plane, flatSlice: false }), false)
+
+// ---- 断面の札（PI6・D24）----
+const sp: [number, number, number] = [6, 6, 6]
+// x^2+y^2+z^2=4 の xy 平面 c = 1 の x 切片: 「x 切片・x の極大\n(1.73205, 0, 1)」
+check(poiLabel([6, 7], true, flatCoords(1.7320508075688772, 0, 1, 2, sp), [], xy), 'x 切片・x の極大\n(1.73205, 0, 1)')
+// yz 平面 c = 0.5（画面の横 = y・縦 = z）: 1 つ目の座標が c。種類の名前は画面の座標の名前
+check(poiLabel([6, 7], true, flatCoords(1.9364916731037085, 0, 0.5, 0, sp), [], { h: 'y', v: 'z' }), 'y 切片・y の極大\n(0.5, 1.93649, 0)')
+check(flatCoords(0, 1.9364916731037085, 0.5, 0, sp), '(0.5, 0, 1.93649)')
+// zx 平面 c = −1（画面の横 = z・縦 = x）: 2 つ目が c
+check(flatCoords(1.7320508075688772, 0, -1, 1, sp), '(0, −1, 1.73205)')
+check(flatCoords(0, 1.7320508075688772, -1, 1, sp), '(1.73205, −1, 0)')
+// 位置が無ければ（投影・縦の座標を使わない行）画面の（横, 縦）
+check(flatCoords(1, -2, null, 0, sp), '(1, −2)')
+// 小さな数は幅で 0 に（縦の幅で c を丸める）
+check(flatCoords(1e-12, 2, 1e-12, 2, sp), '(0, 2, 0)')
+
+// 位置を動かした後に札を出し直す点: 場所ごとの種類の集まりが同じで、一番近い点
+{
+  const S3 = Math.sqrt(3)
+  // 円の 4 点（x 切片・x の極大 / x 切片・x の極小 / y 切片・y の極大 / y 切片・y の極小）。同じ場所の種類は別々に並ぶ
+  const pts = [
+    [S3, 0, 0, 6, 1, -1], [S3, 0, 0, 7, 1, -1],
+    [-S3, 0, 0, 6, 1, -1], [-S3, 0, 0, 8, 1, -1],
+    [0, S3, 0, 4, 1, -1], [0, S3, 0, 9, 1, -1],
+    [0, -S3, 0, 4, 1, -1], [0, -S3, 0, 10, 1, -1],
+  ].flat()
+  // c = 0 の (2, 0)（x 切片・x の極大）を押していた → c = 1 の (√3, 0)（並びの 0 点目か 1 点目）
+  const i = nearestSameKinds(pts, [7, 6], 2, 0)
+  check(i === 0 || i === 1, true)
+  check(nearestSameKinds(pts, [8, 6], -2, 0), 2)
+  // 種類の集まりが違えば（x 切片だけ）出し直さない
+  check(nearestSameKinds(pts, [6], 2, 0), null)
+  check(nearestSameKinds([], [6], 0, 0), null)
+}

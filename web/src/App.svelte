@@ -24,7 +24,7 @@
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { buildPlotRequest, requestCap, requestCoordGrid, requestPoiOnly, restartWorkers, sendPlotRequest } from './lib/plotClient'
-  import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, loadPickSetting, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
+  import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
   import type {
@@ -58,7 +58,7 @@
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
-  import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
+  import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, type FlatPlane } from './lib/flatSlice'
   import { domainWithView, sameView2d, savedView2d, screenAxes, view2dOf, viewText, type View2d } from './lib/view2dSave'
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
@@ -366,6 +366,9 @@
     pickSeq++
     poiSeq++
     snapTo = null
+    pressedPoi = null
+    poiSliceHidden = false
+    poiSliceRepick = null
     poiCut = false
     poiPartnerInfo = []
     viewer?.showPick(null)
@@ -442,8 +445,17 @@
       return
     }
     poiWaiting = false
-    const base = poiBase.get(item.id)
-    if (!base || !item.visible || item.param || item.error) return
+    // 断面の位置を動かしている間・▶ の間は頼まない（点と札は隠してある。止まったら resumeSlicePoi が頼む。PI6・D6）
+    if (flat && flatSlice && (poiSliceHidden || playingFlat) && isCoarse()) {
+      poiSliceHidden = true
+      return
+    }
+    const last = poiBase.get(item.id)
+    if (!last || !item.visible || item.param || item.error) return
+    // 切り口の位置は今の位置（縦の座標を使わない行は、位置を動かしても描き直さないので、最後の描く依頼の位置が古いことがある。PI6）
+    const { flatPos: _oldPos, ...rest } = last
+    const pos = flat && flatSlice ? currentFlatPos() : (last.flatPos ?? 0)
+    const base: PlotRequest = pos !== 0 ? { ...rest, flatPos: pos } : rest
     if (poiBusy) {
       poiAgain = true
       return
@@ -479,6 +491,15 @@
     poiPartnerInfo = inf.partners
     viewer.selectRow(item.id)
     viewer.setPoi(item.id, poi)
+    // 断面の位置を動かす前に押していた注目する点: 同じ種類の一番近い点に札を出し直す（PI6）
+    poiSliceHidden = false
+    const again = poiSliceRepick
+    poiSliceRepick = null
+    if (again && again.id === item.id) {
+      const k = nearestSameKinds(poi, again.kinds, again.x, again.y)
+      const r = k === null ? null : viewer.poiByIndex(k)
+      if (r) handlePick(r)
+    }
     const s = snapTo
     if (s && s.id === item.id) {
       snapTo = null
@@ -486,6 +507,42 @@
       if (r) handlePick(r)
       else if (inf.partners.some((p) => p.overlap > 0)) handlePick(s.r)
     }
+  }
+
+  // ---- 2D の断面の注目する点（文書 15 の PI6・D6）----
+  // 切り口の位置 c を動かしている間（スライダーのドラッグ・▶）は、選んだ行の注目する点と札を隠し、頼まない。
+  // 止まったら 1 回だけ頼む（その行を描き直すなら、細かい描き直しが届いたときの (c) の 1 回。描き直さない行は resumeSlicePoi が直接）。
+  // 押していた注目する点は、届いた後に同じ種類の一番近い点に札を出し直す
+
+  /** 2D で押している注目する点（行・種類・平面の座標。押していなければ null） */
+  let pressedPoi: { id: number; kinds: number[]; x: number; y: number } | null = null
+  /** 断面の位置を動かして、選んだ行の注目する点を隠している（次の点が届くまで） */
+  let poiSliceHidden = false
+  /** 隠す前に押していた注目する点（届いた後に札を出し直す） */
+  let poiSliceRepick: { id: number; kinds: number[]; x: number; y: number } | null = null
+
+  /** 切り口の位置が変わった: 選んだ行の注目する点と札を隠し、頼んでいる途中の結果を捨てる */
+  function hideSlicePoi() {
+    if (pickedId === null || poiSliceHidden) return
+    poiSliceHidden = true
+    poiSliceRepick = pressedPoi && pressedPoi.id === pickedId ? pressedPoi : null
+    pressedPoi = null
+    poiSeq++
+    snapTo = null
+    poiWaiting = false
+    viewer?.setPoi(pickedId, undefined)
+    viewer?.showPick(null)
+  }
+
+  /**
+   * 止まった（スライダーを離した・▶ を止めた・数の欄に書いた）: 隠した点を 1 回頼む。
+   * 選んだ行をこれから描き直すなら、細かい描き直しが届いたときに頼む（2.4 の (c)。2 回頼まない）
+   */
+  function resumeSlicePoi() {
+    if (!poiSliceHidden || pickedId === null || isCoarse()) return
+    if (pendingPlot.has(pickedId) || running.has(pickedId)) return
+    const it = items.find((x) => x.id === pickedId)
+    if (it) requestPoi(it)
   }
 
   /** 行を選ぶ（2D）。選びが変わったら、前の行の点を消して、この行の点を頼む。変わったら true */
@@ -517,12 +574,12 @@
     const v = flat ? viewRect : null
     const d = viewerDomain()
     const spans = [v ? v.x1 - v.x0 : d.xmax - d.xmin, v ? v.y1 - v.y0 : d.ymax - d.ymin, d.zmax - d.zmin]
-    let nums = (flat ? [0, 1] : [0, 1, 2]).map((k) => pickNum(pt[k], spans[k]))
-    // 縦の座標を使う行は、縦の座標に切り口の位置（SL2。投影・位置 0 なら 0）。yz・zx 平面では巡回を戻して (x, y, z) の順に（6 章の 14）
-    if (flat && usesVertical.has(item.id) && !heatRows.has(item.id)) {
-      nums.push(pickNum(flatRequest().pos, spans[2]))
-      nums = uncycle(nums as [string, string, string], planeOf(space))
-    }
+    // 2D の切り口（断面。D24・PI6）では、どの行も 3 つの座標: 画面に垂直な座標に切り口の位置 c を入れ、yz・zx 平面では巡回を戻して (x, y, z) の順に。
+    // 投影では、縦の座標を使う行だけ 3 つ目に 0（D5）。z = f(x, y) の塗り分けは (x, y) と次の行に z の値（D23）
+    const third = flat && !heatRows.has(item.id) && (flatSlice || usesVertical.has(item.id))
+    const coords = flat
+      ? flatCoords(pt[0], pt[1], third ? flatRequest().pos : null, planeOf(space), [spans[0], spans[1], spans[2]])
+      : `(${[0, 1, 2].map((k) => pickNum(pt[k], spans[k])).join(', ')})`
     const notes = zValue !== undefined && Number.isFinite(zValue) ? [`${prettyName(names[2])} = ${pickNum(zValue, spans[2])}`] : []
     // 2D で選んだ行の注目する点を上限で切ったとき（D13）
     notes.push(...extra)
@@ -530,7 +587,7 @@
     const r = item.autoCoord ? 'r' : undefined
     // 交点の相手は、式の欄の左の番号で（PI4。消えた行は出さない）
     const crossWith = partners.map((id) => items.findIndex((it) => it.id === id) + 1).filter((n) => n > 0)
-    return poiLabel(kinds ?? [], filled, `(${nums.join(', ')})`, notes, { h: prettyName(names[0]), v: prettyName(names[flat ? 1 : 2]), r }, crossWith)
+    return poiLabel(kinds ?? [], filled, coords, notes, { h: prettyName(names[0]), v: prettyName(names[flat ? 1 : 2]), r }, crossWith)
   }
 
   /** マウスで注目する点に乗ったときの薄い札（D17） */
@@ -577,6 +634,7 @@
     const heat = flat && heatRows.has(item.id)
     let zValue = heat && r.poi !== undefined ? pt[2] : undefined
     const kinds = r.poi === undefined ? undefined : (r.kinds ?? [r.poi])
+    pressedPoi = flat && kinds !== undefined ? { id: item.id, kinds, x: pt[0], y: pt[1] } : null
     const show = () => viewer?.showPick(pt, pointLabel(item, pt, kinds, zValue, r.filled ?? true, r.partners, overlapNotes), item.color, item.id, r.poi === undefined ? null : (r.index ?? null))
     show()
     if (r.poi !== undefined) return
@@ -1261,6 +1319,7 @@
     if (isCoarse()) return
     for (const it of items) if (coarseItems.has(it.id) || flatPosStale.has(it.id)) schedule(it, 0)
     flatPosStale.clear()
+    resumeSlicePoi()
   }
 
   // ---- 2D: 画面の範囲で計算し直す（文書 10 の VW2）----
@@ -4984,6 +5043,8 @@
     flatPosChanges++
     // 投影: 位置で変わるのは値の塗り（3 変数の関数など。SL3）だけ。画素ごとの層の uPos は 0 のまま（値の塗りの層は位置。SL4）
     viewer?.setFlatPos(flatSlice ? c : 0, c)
+    // 選んだ行の注目する点と札は、位置が変わったら隠す（PI6）
+    hideSlicePoi()
     const coarse = isCoarse()
     for (const it of items) {
       if (!usesVertical.has(it.id) || (!flatSlice && !it.valuePaint)) continue
@@ -4995,6 +5056,8 @@
       flatPosStale.delete(it.id)
       schedule(it, 0)
     }
+    // 動かしていない（数の欄・⟲）: すぐ頼む（描き直す行なら、届いたときに）
+    if (!coarse) resumeSlicePoi()
   }
 
   /** 断面の平面を切り替える: 位置は平面ごと。カメラを設定の箱の（新しい横・奥の）長方形に合わせ直し、全部を頼み直す */

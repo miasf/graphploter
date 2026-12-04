@@ -1040,10 +1040,11 @@ fn coord_param_axis(axis: usize, e: &parser::Expr, shown: &[String; 3]) -> Optio
 }
 
 /// 行の形から、交点を求めるための曲線（[`poi::Curve`]）。2D の曲線の行（陽関数・陰関数・媒介変数の 1 本の曲線・座標系の陽関数）だけ。
-/// 2D の塗り分け（z = f(x, y)）・点の行・連立・不等式の行などは None（D12。範囲つきの行・領域の境界は PI5）
+/// 2D の塗り分け（z = f(x, y)）・点の行・連立・不等式の行などは None（D12。範囲つきの行・領域の境界は PI5）。
+/// 切り口（`slice`。文書 10 の SL1）の `縦 = f` は塗り分けでなく等高線 $f = c$ の曲線（式はもう「縦 = f − c」にずらしてあるので、$F = f - c$。PI6）
 fn poi_curve(
     plot: &equation::Plot, explicit: Option<(usize, parser::Expr, [String; 3])>, shape: Option<equation::ShapeExpr>, map: Option<[parser::Expr; 3]>,
-    d: &[f64; 6], range: &dyn Fn(&str) -> (f64, f64),
+    d: &[f64; 6], range: &dyn Fn(&str) -> (f64, f64), slice: bool,
 ) -> Option<poi::Curve> {
     use equation::{Plot as P, ShapeExpr};
     use parser::Expr;
@@ -1072,7 +1073,8 @@ fn poi_curve(
         P::Explicit { rotated: false, .. } => {
             let (axis, e, shown) = explicit?;
             if axis == 2 {
-                return None; // 2D の塗り分け
+                // 切り口なら等高線 e = 0（縦 = 0 の平面の上。e は c でずらした式）、投影なら 2D の塗り分け
+                return slice.then(|| poi::Curve { implicit: Some((zero(&e, &shown[2]), [shown[0].clone(), shown[1].clone()])), param: None });
             }
             let e = zero(&e, &shown[2]);
             let f = Expr::Bin(parser::BinOp::Sub, Box::new(Expr::Var(shown[axis].clone())), Box::new(e.clone()));
@@ -1139,9 +1141,9 @@ fn partner_pieces(spec: &PartnerSpec, consts: &eval::Params, space: &equation::S
         equation::Plot::System { base: Some(b), .. } if map.is_none() => &**b,
         p => p,
     };
-    let curve = poi_curve(inner, explicit.clone(), shape.clone(), map, &d, &range)?;
+    let curve = poi_curve(inner, explicit.clone(), shape.clone(), map, &d, &range, sp.flat_slice)?;
     let judge = match &plot {
-        equation::Plot::System { .. } => curve_judge(&plot, inner, explicit.as_ref(), shape.as_ref(), Some(&curve), &hidden, &dom, r4),
+        equation::Plot::System { .. } => curve_judge(&plot, inner, explicit.as_ref(), shape.as_ref(), Some(&curve), &hidden, &dom, r4, sp.flat_slice),
         _ => None,
     };
     Some(Pieces { curves: vec![curve], judge })
@@ -1174,11 +1176,12 @@ fn region_atoms(
 }
 
 /// 曲線の行（範囲つきの行も）の判定（PI5）: 等式 1 本（陽関数は y − f(x)、陰関数は F）と範囲の不等式の [`boundary::SetScene::from_system`]。
-/// `inner` は範囲つきの行なら範囲の無い曲線の形（`plot` の `base`）、そうでなければ `plot`。判定できない行は None
+/// `inner` は範囲つきの行なら範囲の無い曲線の形（`plot` の `base`）、そうでなければ `plot`。判定できない行は None。
+/// 切り口（`slice`）の `縦 = f` は等高線（縦 = 0 の平面の上で 縦 − f = 0。PI6）
 #[allow(clippy::too_many_arguments)]
 fn curve_judge(
     plot: &equation::Plot, inner: &equation::Plot, explicit: Option<&(usize, parser::Expr, [String; 3])>, shape: Option<&equation::ShapeExpr>,
-    curve: Option<&poi::Curve>, hidden: &eval::Params, dom: &mesh::Domain, r4: [f64; 4],
+    curve: Option<&poi::Curve>, hidden: &eval::Params, dom: &mesh::Domain, r4: [f64; 4], slice: bool,
 ) -> Option<poi::Judge> {
     use equation::{Plot as P, ShapeExpr};
     use parser::Expr;
@@ -1188,7 +1191,7 @@ fn curve_judge(
         P::System { .. } => return None,
         P::Explicit { rotated: false, .. } => {
             let (axis, e, shown) = explicit?;
-            if *axis == 2 {
+            if *axis == 2 && !slice {
                 return None;
             }
             let g = compile(&Expr::Bin(parser::BinOp::Sub, Box::new(Expr::Var(shown[*axis].clone())), Box::new(e.clone())), shown)?;
@@ -1205,7 +1208,7 @@ fn curve_judge(
     scene.set_view(dom);
     let probe = curve.map_or(poi::Probe::None, |c| poi::Probe::of(c, hidden, r4));
     let axis = match inner {
-        P::Explicit { rotated: false, .. } => explicit.map(|(a, _, _)| *a),
+        P::Explicit { rotated: false, .. } => explicit.map(|(a, _, _)| *a).filter(|&a| a < 2),
         _ => None,
     };
     Some(poi::Judge::curve(scene, n_eqs, probe, axis))
@@ -1259,6 +1262,8 @@ fn flat_points_of_interest(
     } else {
         match inner {
             P::Explicit { rotated: false, .. } => match &explicit {
+                // 切り口の `縦 = f` は等高線 f = c の曲線（式は c でずらしてあるので e = 0。PI6）
+                Some((2, e, shown)) if space.flat_slice => poi::implicit_points(e, shown, r4, consts),
                 Some((axis, e, shown)) => poi::from_raw(&critical::points_of_interest_with(*axis, e, shown, d, consts, true, opts)),
                 None => Vec::new(),
             },
@@ -1276,9 +1281,9 @@ fn flat_points_of_interest(
             _ => Vec::new(),
         }
     };
-    let curve = poi_curve(inner, explicit.clone(), shape.clone(), map.clone(), d, range);
+    let curve = poi_curve(inner, explicit.clone(), shape.clone(), map.clone(), d, range, space.flat_slice);
     // 範囲と ● ・○（PI5。座標系の行はまだ）: 端点の候補を足し、BD1 の所属で出すかと塗りを決める
-    let judge = if map.is_none() { curve_judge(plot, inner, explicit.as_ref(), shape.as_ref(), curve.as_ref(), &hidden, &dom, r4) } else { None };
+    let judge = if map.is_none() { curve_judge(plot, inner, explicit.as_ref(), shape.as_ref(), curve.as_ref(), &hidden, &dom, r4, space.flat_slice) } else { None };
     if let Some(judge) = &judge {
         // (a) 範囲の不等式の原子の符号の変わり目（曲線と、原子の 0 の線の交点）
         if let (P::System { .. }, Some(sys), Some(c)) = (plot, &system, &curve) {

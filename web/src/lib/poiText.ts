@@ -1,5 +1,8 @@
 // 注目する点の札の文と、「グラフを押したら値を出す」の設定（文書 15 の PI2）、交点の相手の行の選び方と付けたしの読み方（PI4）。
+// 断面の札の座標と、位置を動かした後に札を出し直す点の選び方（PI6）。
 // three.js も Svelte も読まない純粋な関数だけ（poiText.test.ts で試す）
+
+import { uncycle, type FlatPlane } from './flatSlice.ts'
 
 /**
  * 種類の番号 → 名前（文書 15 の 2.6。計算エンジンの last_poi の 4 つ目と同じ番号）。
@@ -115,15 +118,52 @@ export function partnerKind(info: string | undefined): boolean {
   return /^(陰関数|媒介変数表示の曲線|\S+ = f\()/.test(kind)
 }
 
-/** 同じ平面か（D12: 表示中の軸・回転・断面の位置・切り口の位置が同じ）。描く依頼の space などの一部 */
+/**
+ * 同じ平面か（D12: 表示中の軸（断面の平面の巡回の後）・回転・断面（表示していない座標）の値・投影か切り口かが同じ）。描く依頼の space などの一部。
+ * 切り口の位置 c は比べない（PI6）: 計算エンジンは相手の行の式も選んだ行の頼みの c で読むので、位置を動かした後に描き直していない
+ * 相手の行（縦の座標を使わない行）の依頼の c が古くても、同じ断面の相手になる
+ */
 export interface PlaneKey {
   space: { dims: number; axes: readonly number[]; rotation: readonly number[]; center: readonly number[]; slice: readonly number[] }
   flatSlice: boolean
   flatPos?: number
 }
 export function samePlane(a: PlaneKey, b: PlaneKey): boolean {
-  const key = (p: PlaneKey) => JSON.stringify([p.space.dims, p.space.axes, p.space.rotation, p.space.center, p.space.slice, p.flatSlice, p.flatPos ?? 0])
+  const key = (p: PlaneKey) => JSON.stringify([p.space.dims, p.space.axes, p.space.rotation, p.space.center, p.space.slice, p.flatSlice])
   return key(a) === key(b)
+}
+
+/**
+ * 2D の札の座標の文（D5・D24。数は pickNum）。`pos` が null なら画面の（横, 縦）の 2 つ。数なら、縦の座標（画面に垂直な座標）に pos を入れ、
+ * 断面の平面 `plane` の巡回を戻して (x, y, z) の順の 3 つ（xy なら (h, v, pos)、yz なら (pos, h, v)、zx なら (v, pos, h)）。
+ * `spans` は（横, 縦, 垂直な座標）の幅（0 にする小さな数の幅）
+ */
+export function flatCoords(h: number, v: number, pos: number | null, plane: FlatPlane, spans: readonly [number, number, number]): string {
+  const nums = [pickNum(h, spans[0]), pickNum(v, spans[1])]
+  if (pos === null) return `(${nums.join(', ')})`
+  return `(${uncycle([nums[0], nums[1], pickNum(pos, spans[2])], plane).join(', ')})`
+}
+
+/**
+ * 注目する点の並び `poi`（1 点 POI_STRIDE 個。同じ場所の種類は別々に並ぶ）のうち、場所ごとの種類の集まりが `kinds` と同じで、
+ * (x, y) に一番近い点の番号（並びの何点目か。無ければ null）。断面の位置を動かして隠した札を、止まった後の同じ種類の点に出し直す（PI6）
+ */
+export function nearestSameKinds(poi: ArrayLike<number>, kinds: readonly number[], x: number, y: number): number | null {
+  const want = JSON.stringify([...new Set(kinds)].sort((a, b) => a - b))
+  const n = Math.floor(poi.length / POI_STRIDE)
+  let best: { i: number; d: number } | null = null
+  for (let i = 0; i < n; i++) {
+    const [px, py] = [poi[POI_STRIDE * i], poi[POI_STRIDE * i + 1]]
+    const tol = 1e-9 * (1 + Math.abs(px) + Math.abs(py))
+    const here: number[] = []
+    for (let j = 0; j < n; j++) {
+      if (Math.abs(poi[POI_STRIDE * j] - px) + Math.abs(poi[POI_STRIDE * j + 1] - py) <= tol) here.push(poi[POI_STRIDE * j + 3])
+    }
+    if (JSON.stringify([...new Set(here)].sort((a, b) => a - b)) !== want) continue
+    const d = Math.hypot(px - x, py - y)
+    if (!best || d < best.d) best = { i, d }
+  }
+  return best ? best.i : null
 }
 
 /** 札に出す数（有効 6 桁。幅 span の 1e-9 より小さい数は 0。負の符号は −）。2D の幅は画面 V の幅（2.6） */
