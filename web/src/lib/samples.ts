@@ -34,6 +34,12 @@ export interface Sample {
   integral?: number
   /** 積分の図を出すとき、定積分の近似（リーマン和など）も出す */
   riemann?: { method: 'left' | 'right' | 'mid' | 'trap' | 'simpson'; n: number }
+  /** integral のとき、図を出す式の番号（items の何番目か）。省略なら積分のある式の全部 */
+  integralRows?: number[]
+  /** 範囲の欄の中身（名前 → LaTeX。例: { D: '\\{(x,y)\\mid x^2+y^2\\le1\\}' }）。同じ名前の範囲は上書きする */
+  regions?: Record<string, string>
+  /** 範囲の欄で「向きを逆にする」を入れておく範囲の名前（文書 11 の BD6） */
+  reversed?: string[]
   coord?: { preset: CoordPreset; morph: number; play?: boolean; flat?: boolean; ranges?: [[string, string], [string, string], [string, string]] }
 }
 
@@ -65,6 +71,10 @@ export interface SampleGroup {
 }
 
 const TWO_PI = ['0', '2\\pi'] as [string, string]
+
+/** 群「積分定理」の範囲（範囲の欄の中身） */
+const DISK_2D = '\\left\\{\\left(x,y\\right)\\mid x^2+y^2\\le1\\right\\}'
+const DISK_3D = '\\left\\{\\left(x,y,z\\right)\\mid z=0,x^2+y^2\\le1\\right\\}'
 
 /** n 次元の立方体 (t₁, …, tₙ)（各 −1〜1）。媒介変数が n 個なので、面をまとめて描く */
 function cube(n: number, color: string, opacity: number): SampleItem {
@@ -531,6 +541,90 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       {
         label: '最大公約数 z = gcd(x, y)/3',
         items: [{ latex: 'z=\\frac{\\gcd\\left(x,y\\right)}{3}', options: { color: '#fa7e19', walls: true } }],
+      },
+    ],
+  },
+  {
+    // 文書 11 の BD8（#166）。境界の上の積分（左辺）と中の積分（右辺）を同じ値で並べる。範囲は範囲の欄（regions）に入れ、
+    // 向きを逆にした例は reversed に入れる。範囲の名前は同じ名前が全部の式で同じ範囲になるので、例ごとに別の文字にする。
+    // 縁・境界の積分（左辺）の図は、名前のベクトル場 \vec{F} を式の中に入れると描けない（等式で書いた曲線・曲面の図の前からの限り。docs/debug-log.md）ので、
+    // グリーン・ガウスの左辺は成分を書く（ストークスの縁の図は名前でよい）
+    title: '積分定理',
+    samples: [
+      {
+        label: 'グリーンの定理 ∮_{∂D} F · dr = ∬_D ∇×F dA（単位円板。両辺 2π）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        integral: 1,
+        regions: { D: DISK_2D },
+        items: [
+          { latex: '\\vec{F}\\left(x,y\\right)=\\left(-y,x\\right)', options: { color: '#6042a6', opacity: 0.8 } },
+          { latex: '\\oint_{\\partial D}\\left(-y,x\\right)\\cdot d\\mathbf{r}', options: { color: '#388c46' } },
+          { latex: '\\iint_{D}\\nabla\\times\\vec{F}\\,dA', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'グリーンの定理（円環 1 ≤ r ≤ 2。外が反時計回り +8π・内が時計回り −2π、両辺 6π）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        integral: 1,
+        regions: { A: '\\left\\{\\left(x,y\\right)\\mid1\\le x^2+y^2\\le4\\right\\}' },
+        items: [
+          { latex: '\\vec{E}\\left(x,y\\right)=\\left(-y,x\\right)', options: { color: '#6042a6', opacity: 0.8 } },
+          { latex: '\\oint_{\\partial A}\\left(-y,x\\right)\\cdot d\\mathbf{r}', options: { color: '#388c46' } },
+          { latex: '\\iint_{A}\\nabla\\times\\vec{E}\\,dA', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'ストークスの定理 ∮_{∂S} F · dr = ∬_S (∇×F) · dS（円板 z = 0、法線 +z。両辺 2π）',
+        flat: false,
+        view: { dims: 3, half: 2 },
+        integral: 1,
+        regions: { S: DISK_3D },
+        items: [
+          { latex: '\\vec{H}\\left(x,y,z\\right)=\\left(-y,x,0\\right)', options: { color: '#6042a6', opacity: 0.8, visible: false } },
+          { latex: '\\oint_{\\partial S}\\vec{H}\\cdot d\\mathbf{r}', options: { color: '#388c46' } },
+          { latex: '\\iint_{S}\\left(\\nabla\\times\\vec{H}\\right)\\cdot d\\mathbf{S}', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'ストークスの定理（向きを逆に。法線 −z で縁は時計回り、両辺 −2π）',
+        flat: false,
+        view: { dims: 3, half: 2 },
+        integral: 1,
+        regions: { T: DISK_3D },
+        reversed: ['T'],
+        // 向きを逆にした面積分（右辺）の図はまだ描けないので、図は縁の積分（左辺）だけ。値は両辺とも計算する
+        integralRows: [1],
+        items: [
+          { latex: '\\vec{K}\\left(x,y,z\\right)=\\left(-y,x,0\\right)', options: { color: '#6042a6', opacity: 0.8, visible: false } },
+          { latex: '\\oint_{\\partial T}\\vec{K}\\cdot d\\mathbf{r}', options: { color: '#388c46' } },
+          { latex: '\\iint_{T}\\left(\\nabla\\times\\vec{K}\\right)\\cdot d\\mathbf{S}', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'ストークスの定理（半球 x²+y²+z²=1, z ≥ 0。円板と同じ縁なので同じ値 2π）',
+        flat: false,
+        view: { dims: 3, half: 2 },
+        integral: 1,
+        regions: { H: '\\left\\{\\left(x,y,z\\right)\\mid x^2+y^2+z^2=1,z\\ge0\\right\\}' },
+        items: [
+          { latex: '\\vec{L}\\left(x,y,z\\right)=\\left(-y,x,0\\right)', options: { color: '#6042a6', opacity: 0.8, visible: false } },
+          { latex: '\\oint_{\\partial H}\\vec{L}\\cdot d\\mathbf{r}', options: { color: '#388c46' } },
+          { latex: '\\iint_{H}\\left(\\nabla\\times\\vec{L}\\right)\\cdot d\\mathbf{S}', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'ガウスの発散定理 ∯_{∂V} G · dS = ∭_V ∇·G dV（殻 1 ≤ r ≤ 2。外 +32π・内 −4π、両辺 28π）',
+        flat: false,
+        view: { dims: 3, half: 2.5 },
+        integral: 1,
+        regions: { V: '\\left\\{\\left(x,y,z\\right)\\mid1\\le x^2+y^2+z^2\\le4\\right\\}' },
+        items: [
+          { latex: '\\vec{W}\\left(x,y,z\\right)=\\left(x,y,z\\right)', options: { color: '#6042a6', opacity: 0.8, visible: false } },
+          { latex: '\\oiint_{\\partial V}\\left(x,y,z\\right)\\cdot d\\mathbf{S}', options: { color: '#388c46' } },
+          { latex: '\\iiint_{V}\\nabla\\cdot\\vec{W}\\,dV', options: { color: '#c74440' } },
+        ],
       },
     ],
   },

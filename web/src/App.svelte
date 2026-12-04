@@ -4782,23 +4782,34 @@
       if (toFlat && !flat) setFlat(true)
     }
     if (sample.flat !== undefined && sample.flat !== flat) setFlat(sample.flat)
+    // 範囲の欄の中身と「向きを逆にする」（文書 11 の BD8）。式を足す前に入れる
+    for (const [name, latex] of Object.entries(sample.regions ?? {})) setRegion(name, latex)
+    for (const name of sample.reversed ?? []) if (!reversedRegions.includes(name)) setRegionReversed(name, true)
     // 写像の行を座標系に使う式（文書 4 の C2）は、その行の式の番号を覚えておく
     const added = new Map<SampleItem, PlotItem>()
     for (const si of adding) {
       // 次元・回転を変える例は、全体の回転で描く（例の回転・再生は全体の回転に入れる）
       const mapTo = si.mapRow === undefined ? undefined : added.get(sample.items[si.mapRow])?.id
-      pushItem(newItem(si.latex, { ...si.options, folder, ...(view ? { rotGroup: GLOBAL_GROUP } : {}), ...(coordSys !== undefined ? { coordSys } : {}), ...(mapTo !== undefined ? { mapCoord: mapTo } : {}) }))
-      added.set(si, items[items.length - 1])
-      if (!view) schedule(items[items.length - 1], 0)
+      const made = newItem(si.latex, { ...si.options, folder, ...(view ? { rotGroup: GLOBAL_GROUP } : {}), ...(coordSys !== undefined ? { coordSys } : {}), ...(mapTo !== undefined ? { mapCoord: mapTo } : {}) })
+      pushItem(made)
+      // 前の例の積分の図の行は一覧の最後にあり、式はその前に入る。最後の行ではなく id で探す
+      const row = items.find((x) => x.id === made.id)!
+      added.set(si, row)
+      if (!view) schedule(row, 0)
     }
     if (view) applyView(view)
     // 積分の図を出す例（学習用。進み具合を途中にしておく）
     if (sample.integral !== undefined) {
-      for (const it of items.slice(items.length - adding.length)) {
+      // （前の例の積分の図の行は一覧の最後にあるので、追加した式は added から取る）
+      const rows = adding.flatMap((si) => added.get(si) ?? [])
+      for (const [k, it] of rows.entries()) {
+        if (sample.integralRows && !sample.integralRows.includes(k)) continue
         if (!hasIntegral(it.latex) || integralItem(it)) continue
         toggleIntegral(it)
         setIntegralProgress(it, sample.integral)
         if (sample.riemann) setRiemann(it, sample.riemann.method, sample.riemann.n)
+        // 図を出すと行は隠れて値が出ないので、定理の相手側（文書 11 の BD7）の値と差はここで求める
+        updatePartner(it)
       }
     }
     // パラメータを再生する例
