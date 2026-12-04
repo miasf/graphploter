@@ -52,6 +52,8 @@ export interface SavedItem {
   curvature?: 'gauss' | 'mean'
   /** 曲面の位相を調べるか（文書 1 の U0。古い保存データには無い。無ければ調べない） */
   topology?: boolean
+  /** 方向微分の学習表示（文書 2 の W2。古い保存データには無い。無ければ出さない）。theta は向き（ラジアン。無ければ式の向き） */
+  directionalLesson?: { theta?: number }
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean

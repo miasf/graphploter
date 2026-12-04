@@ -1688,6 +1688,7 @@ export class Viewer {
     for (const { line } of this.limitSources.values()) line.material.resolution.set(w, h)
     for (const { line } of this.extras.values()) (line.material as LineMaterial).resolution.set(w, h)
     for (const line of this.geodesics.values()) (line.material as LineMaterial).resolution.set(w, h)
+    for (const l of this.lessons.values()) for (const o of [l.curve, l.tangent]) (o.material as LineMaterial).resolution.set(w, h)
     this.updateProjection()
   }
 
@@ -3931,6 +3932,7 @@ export class Viewer {
     this.openPlanes = this.clipPlanes.map((pl) => (pl === this.cutPlane ? pl : FAR_PLANE))
     for (const g of this.gpu3d.values()) this.applyRayCut(g.ray)
     for (const g of this.geodesics.values()) (g.material as THREE.Material).clippingPlanes = this.clipPlanes
+    for (const l of this.lessons.values()) for (const o of [l.plane, l.curve, l.tangent]) (o.material as THREE.Material).clippingPlanes = this.clipPlanes
     for (const e of this.extras.values()) {
       ;(e.line.material as THREE.Material).clippingPlanes = this.clipPlanes
       ;(e.dots.material as THREE.Material).clippingPlanes = this.clipPlanes
@@ -4718,6 +4720,83 @@ export class Viewer {
     this.dirty = true
   }
 
+  /** 方向微分の学習表示（文書 2 の W2）: 切り口の縦の平面・切り口の曲線・接線・点 (a, f(a))。式ごと */
+  private lessons = new Map<number, { group: THREE.Group; plane: THREE.Mesh; curve: LineSegments2; tangent: LineSegments2; point: THREE.Mesh }>()
+
+  /**
+   * 方向微分の学習表示を置く・置き直す（null なら消す。文書 2 の W2）。plane は縦の平面の 4 隅、curve は切り口の曲線の点の列
+   * （NaN で切れる）、tangent は接線の線分の両端の列、point は点 (a, f(a))。θ を動かすたびに呼ぶので、物は作り直さず形だけ差し替える
+   */
+  setDirectionalLesson(id: number, spec: { plane: number[]; curve: number[]; tangent: number[]; point: [number, number, number]; color: string } | null) {
+    let l = this.lessons.get(id)
+    if (!spec) {
+      if (!l) return
+      this.scene.remove(l.group)
+      for (const o of [l.plane, l.curve, l.tangent]) {
+        o.geometry.dispose()
+        ;(o.material as THREE.Material).dispose()
+      }
+      ;(l.point.material as THREE.Material).dispose() // 球の形は共有なので捨てない
+      this.lessons.delete(id)
+      this.dirty = true
+      return
+    }
+    if (!l) {
+      const plane = new THREE.Mesh(
+        new THREE.BufferGeometry(),
+        new THREE.MeshBasicMaterial({ color: 0x4a78b0, transparent: true, opacity: 0.24, side: THREE.DoubleSide, depthWrite: false, clippingPlanes: this.clipPlanes }),
+      )
+      plane.renderOrder = 4
+      const line = (width: number) => {
+        // 切り口の曲線は曲面のちょうど上にあり、奥行きで比べると半分ほど面に隠れる。接線も面を突き抜けるので、どちらも面の手前に描く
+        const mat = new LineMaterial({ linewidth: width, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true })
+        mat.resolution.set(this.viewW, this.viewH)
+        const o = new LineSegments2(new LineSegmentsGeometry(), mat)
+        o.frustumCulled = false
+        o.renderOrder = 1e6 - 3
+        return o
+      }
+      const curve = line(4)
+      const tangent = line(3)
+      // 点は面に埋まらないよう、いつも手前に描く（押した点の印と同じ）
+      const point = new THREE.Mesh(dotSphere(), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.05, depthTest: false, depthWrite: false, transparent: true }))
+      point.renderOrder = 1e6 - 2
+      const group = new THREE.Group()
+      for (const o of [plane, curve, tangent, point]) o.raycast = () => {}
+      group.add(plane, curve, tangent, point)
+      this.scene.add(group)
+      l = { group, plane, curve, tangent, point }
+      this.lessons.set(id, l)
+    }
+    const c = new THREE.Color(spec.color)
+    const hsl = { h: 0, s: 0, l: 0 }
+    c.getHSL(hsl, THREE.SRGBColorSpace)
+    // 切り口の曲線は式の色を濃くした色（曲面と重なっても見えるように）、接線は文字の色
+    ;(l.curve.material as LineMaterial).color.setHSL(hsl.h, Math.max(0.55, hsl.s), Math.min(0.42, hsl.l), THREE.SRGBColorSpace)
+    ;(l.tangent.material as LineMaterial).color.set(this.theme.text)
+    ;(l.point.material as THREE.MeshStandardMaterial).color.set(this.theme.text)
+    l.plane.geometry.dispose()
+    const pg = new THREE.BufferGeometry()
+    pg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(spec.plane), 3))
+    pg.setIndex([0, 1, 2, 0, 2, 3])
+    l.plane.geometry = pg
+    l.curve.geometry.dispose()
+    l.curve.geometry = this.curveGeometry(new Float32Array(spec.curve))
+    l.tangent.geometry.dispose()
+    const tg = new LineSegmentsGeometry()
+    const ok = spec.tangent.length >= 6 && spec.tangent.every(Number.isFinite)
+    if (ok) tg.setPositions(new Float32Array(spec.tangent))
+    l.tangent.geometry = tg
+    l.tangent.visible = ok
+    const r = this.markRadius(0.011)
+    l.point.scale.set(r, r, r)
+    l.point.position.set(...spec.point)
+    l.point.visible = spec.point.every(Number.isFinite)
+    const style = this.styles.get(id)
+    l.group.visible = style ? style.visible : true
+    this.dirty = true
+  }
+
   /** 曲面の上の測地線（[`MeshData.geodesic`]。計画 N3）。式の色を暗くした色の線。GPU で描く式でも隠さない */
   private geodesics = new Map<number, LineSegments2>()
 
@@ -4903,6 +4982,8 @@ export class Viewer {
       trail.dots.material.color.copy(c)
     }
     this.styleGeodesic(id, style)
+    const lesson = this.lessons.get(id)
+    if (lesson) lesson.group.visible = style.visible
     const extra = this.extras.get(id)
     if (extra) {
       extra.line.visible = style.visible
@@ -5044,6 +5125,7 @@ export class Viewer {
     this.setHoles(id, { holes: undefined } as MeshData)
     this.setExtras(id)
     this.setGeodesics(id)
+    this.setDirectionalLesson(id, null)
     this.setPoi(id, undefined)
     this.curvePts.delete(id)
     if (this.pickFor === id) this.showPick(null)

@@ -407,6 +407,12 @@ impl MeshResult {
         self.ddir.as_ref().map_or_else(Vec::new, |r| r.flatten())
     }
 
+    /// 方向微分の学習表示の標本（文書 2 の W2。ビット 1024 を立てた 2 変数の点での方向微分だけ。[`directional::Lesson::flatten`]）:
+    /// `[R, a₁, a₂, f(a), û₁, û₂, 形 (1: A cos θ + B sin θ / 0: 標本), A, B, 72, 65, 72 × 65 の f の値, 72 の両側の傾き, 72 の片側の傾き]`。無ければ空
+    pub fn ddir_lesson(&self) -> Vec<f64> {
+        self.ddir.as_ref().and_then(|r| r.lesson.as_ref()).map_or_else(Vec::new, |l| l.flatten())
+    }
+
     /// 点での方向微分の中身の関数の名前（`D_u g(1, 2)` の `g`。式に掛けたときは `f`）。点での方向微分を使わない式では空
     pub fn ddir_name(&self) -> String {
         self.ddir.as_ref().map_or_else(String::new, |r| r.name.clone())
@@ -981,6 +987,8 @@ const FLAG_SEQUENCE_TABLE: u32 = 32;
 const FLAG_TOPOLOGY: u32 = 8192;
 /// ビット 9: 像集合 {(x, y, z, f) | 条件} の最後の成分 f を、座標ではなく点の色の値にする（積分の図。[`set_image::set_value_color`]）
 const FLAG_VALUE_COLOR: u32 = 512;
+/// ビット 10: 点での方向微分の学習表示の標本を作る（文書 2 の W2。[`MeshResult::ddir_lesson`]）
+const FLAG_DIRECTIONAL: u32 = 1024;
 
 thread_local! {
     /// 最後の [`plot`] で求めた注目する点（[`last_poi`]）
@@ -1661,7 +1669,11 @@ pub fn plot(
     let ftle_opt = FTLE_STYLE.with(|s| s.replace(FtleStyle::default()));
     let _ = equation::take_flat_gpu();
     equation::set_flat_view(flat);
-    let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
+    // 方向微分の学習表示（文書 2 の W2）: 切り口の曲線の半径は表示範囲の横の幅の 1/4。この compile の間だけ効く
+    directional::set_lesson((flags & FLAG_DIRECTIONAL != 0).then(|| (domain[1] - domain[0]) / 4.0));
+    let compiled = equation::compile_with(source, &consts, &space);
+    directional::set_lesson(None);
+    let plot = compiled.map_err(|e| JsError::new(&e))?;
     // 2D の切り口の位置でずらした式の、ずらす前の式（画素ごとの描き方の式を作る。文書 10 の SL1）
     let flat_gpu = equation::take_flat_gpu();
     // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし

@@ -488,6 +488,13 @@ export interface PlotItem extends PlotStyle {
   value?: ShownValue
   /** 点での方向微分を定義の極限でも確かめた結果（文書 2 の W1。値の下に説明を出す。保存しない） */
   directional?: DirectionalReport
+  /**
+   * 方向微分の学習表示（文書 2 の W2。⚙ で入れる。無ければ出さない）。theta は今の向き û = (cos θ, sin θ) の θ（ラジアン。
+   * 無ければ式に書いた向き）。入れている間だけ計算エンジンに PLOT_DIRECTIONAL で標本を頼む
+   */
+  directionalLesson?: { theta?: number }
+  /** 最後の結果の、学習表示の標本（保存しない） */
+  directionalLessonData?: DirectionalLessonData
   /** スライダーの値の条件の行（ab > 1 のような、パラメータだけの不等式）なら true。図形は描かない。保存しない */
   condition?: boolean
   /** 座標系の番号（CoordSystem.id。無ければ直交座標） */
@@ -1011,6 +1018,11 @@ export const PLOT_CURVATURE_MEAN = 128
 export const PLOT_PREVIEW = 256
 /** ビット 9: 像集合 {(x, y, z, f) | 条件} の最後の成分 f を、座標ではなく点の色の値にする（積分の図: 曲面・曲線の上の値の色） */
 export const PLOT_VALUE_COLOR = 512
+/**
+ * ビット 10: 点での方向微分の学習表示の標本（点の周りの切り口の曲線と、72 の向きの方向微分）を作る（文書 2 の W2。
+ * ⚙ で学習表示を入れている間だけ。θ を動かしても頼み直さない）
+ */
+export const PLOT_DIRECTIONAL = 1024
 /** ビット 13: 曲面の位相（χ・縁・向き付け）を調べる（文書 1 の U0。計画のビット 8・9 は、計画を書く前から PLOT_PREVIEW・PLOT_VALUE_COLOR が使っていた） */
 export const PLOT_TOPOLOGY = 8192
 /** 曲面の連結成分 1 つの位相（計算エンジンの MeshResult.topology の 8 個ずつ） */
@@ -1096,6 +1108,8 @@ export type PlotResponse =
       value?: ShownValue
       /** 点での方向微分の確かめ（点での方向微分を使う式だけ。文書 2 の W1） */
       directional?: DirectionalReport
+      /** 方向微分の学習表示の標本（PLOT_DIRECTIONAL を立てた 2 変数の点での方向微分だけ。文書 2 の W2） */
+      directionalLesson?: DirectionalLessonData
       ms: number
       usedParams: string[]
       /** この式が使った定義（関数）の名前 */
@@ -1162,6 +1176,34 @@ export interface DirectionalReport {
   dims: number
   /** 中身の関数の名前（説明の文に使う。D_u g(1, 2) なら g、式に掛けたなら f） */
   name: string
+}
+
+/**
+ * 方向微分の学習表示の標本（計算エンジンの `MeshResult::ddir_lesson()`。文書 2 の W2。読むのは directionalLesson.ts の `lessonData`）
+ */
+export interface DirectionalLessonData {
+  /** 切り口の曲線の半径 R（表示範囲の横の幅の 1/4） */
+  radius: number
+  /** 点 a と f(a) */
+  point: [number, number]
+  fa: number
+  /** 式に書いた向き û */
+  uHat: [number, number]
+  /** 傾きが A cos θ + B sin θ の形なら [A, B]（W1 で 1 次と確かめ、微分可能でない理由が無いときだけ） */
+  gradient: [number, number] | null
+  /** 向きの数（θ_j = 2π j / angles）と、1 本の切り口の点の数（r_k = −R + 2R k / (steps − 1)） */
+  angles: number
+  steps: number
+  /** 切り口の曲線の f の値（angles × steps） */
+  values: Float64Array
+  /** θ_j の向きの両側の方向微分（無いなら NaN）と、片側 h → 0⁺ の方向微分 */
+  slopes: Float64Array
+  right: Float64Array
+  /**
+   * 式に書いた向き û での両側・片側の方向微分（W1 の定義の極限。無ければ NaN）。標本の補間でなく、この値を使う
+   * （計算担当が `withReport` で入れる。値の欄と学習表示の値が食い違わないように）
+   */
+  atU?: { slope: number; right: number }
 }
 
 export type LimitBehavior =

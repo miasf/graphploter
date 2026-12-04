@@ -55,7 +55,8 @@
   FtleOptions,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_DIRECTIONAL, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './lib/types'
+  import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, type FlatPlane } from './lib/flatSlice'
@@ -871,6 +872,7 @@
       edges: it.edges || undefined,
       curvature: it.curvature,
       topology: it.topology || undefined,
+      directionalLesson: it.directionalLesson ? { theta: Number.isFinite(it.directionalLesson.theta) ? it.directionalLesson.theta : undefined } : undefined,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
       section: it.section,
@@ -966,6 +968,9 @@
       newItem(si.latex, {
         ...si,
         ...savedIntegral(si),
+        directionalLesson: si.directionalLesson && typeof si.directionalLesson === 'object'
+          ? { theta: typeof si.directionalLesson.theta === 'number' && Number.isFinite(si.directionalLesson.theta) ? si.directionalLesson.theta : undefined }
+          : undefined,
         bands: savedBands(si.bands),
         heightColor: savedHeightColor(si.heightColor),
         lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
@@ -1838,7 +1843,7 @@
       item.walls ?? false,
       item.layers ?? 1,
       flatSlice,
-      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || flat || !pick3d ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0),
+      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || flat || !pick3d ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0) | (item.directionalLesson ? PLOT_DIRECTIONAL : 0),
       hiddenRequest(item),
       item.complexCoords ?? false,
       coord,
@@ -1895,6 +1900,7 @@
     item.limit = item.latex === inputLatex ? res.limit : undefined
     item.value = item.latex === inputLatex ? res.value : undefined
     item.directional = item.latex === inputLatex ? res.directional : undefined
+    item.directionalLessonData = item.latex === inputLatex && item.directionalLesson ? res.directionalLesson : undefined
     if (!res.defName || !/（数列の(?:点|軌道)/.test(res.kind)) item.showSequenceTable = false
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
@@ -2029,6 +2035,8 @@
     // 通して再生（IV6）の途中なら、今の経路の割合 upTo でも
     if (item.curtain) viewer.setCurtain(item.id, unrollOf(item), storyUpTo(item))
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
+    // 方向微分の学習表示（文書 2 の W2）: 届いた標本で、今の θ の切り口を置く（setPlot が種類の変わった図形を消すので、その後）
+    placeLesson(item)
     // 線積分の幕（IV4）: 色の帯の目盛りは幕の高さの色の範囲。幕の面積は、積分の値と比べる（節が足りない形の「幕は近似です」）
     if (item.curtain && !res.mesh.transformOnly) {
       item.auxColorScale = viewer.heightScale(item.id) ?? item.auxColorScale
@@ -3743,6 +3751,44 @@
     requestAnimationFrame(frame)
   }
 
+  /**
+   * 方向微分の学習表示（文書 2 の W2）の、今の θ の切り口の平面・曲線・接線・点を置く（標本が無い・2D 表示・隠した式なら消す）。
+   * θ を動かすたびに呼ぶ。計算エンジンには頼まない（標本の補間）
+   */
+  function placeLesson(item: PlotItem) {
+    if (!viewer) return
+    const data = item.directionalLessonData
+    if (!item.directionalLesson || !data || flat || item.error) {
+      viewer.setDirectionalLesson(item.id, null)
+      return
+    }
+    const theta = item.directionalLesson.theta ?? initialTheta(data)
+    viewer.setDirectionalLesson(item.id, {
+      plane: sectionPlane(data, theta, domain.zmin, domain.zmax),
+      curve: sectionCurve(data, theta),
+      tangent: tangentSegments(data, theta),
+      point: [data.point[0], data.point[1], data.fa],
+      color: item.color,
+    })
+  }
+
+  /** 方向微分の学習表示を入れる・やめる（文書 2 の W2。入れている間だけ計算エンジンに標本を頼むので、計算し直す） */
+  function setDirectionalLesson(item: PlotItem, on: boolean) {
+    item.directionalLesson = on ? { theta: item.directionalLesson?.theta } : undefined
+    if (!on) {
+      item.directionalLessonData = undefined
+      viewer?.setDirectionalLesson(item.id, null)
+    }
+    schedule(item, 0)
+  }
+
+  /** 学習表示の向き θ を変える（計算し直さない。保存はする） */
+  function setLessonTheta(item: PlotItem, theta: number) {
+    if (!item.directionalLesson) return
+    item.directionalLesson = { theta: wrapAngle(theta) }
+    placeLesson(item)
+  }
+
   /** 位相を調べる・やめるとき（文書 1 の U0。計算エンジンが測るので、計算し直す） */
   function setTopology(item: PlotItem, on: boolean) {
     item.topology = on || undefined
@@ -5417,6 +5463,8 @@
             onRender={(mode) => setRender(item, mode)}
             onCurvature={(mode) => setCurvature(item, mode)}
             onTopology={(on) => setTopology(item, on)}
+            onDirectionalLesson={(on) => setDirectionalLesson(item, on)}
+            onLessonTheta={(t) => setLessonTheta(item, t)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false
               schedule(item, 0)
