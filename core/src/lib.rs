@@ -130,6 +130,8 @@ pub struct MeshResult {
     /// 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる順）での値と n（[`hidden_style`]）。
     /// value_range が無ければ、不等式の領域の霧（値は G = max G_i。G ≤ 0 が中身）
     volume: Option<(Vec<f32>, usize)>,
+    /// 2D の値の塗りのためた格子（文書 10 の SL5。[`slice_volume`] を呼んだ plot だけ）
+    slice_volume: Option<SliceVolume>,
     /// 座標系（[`coord_system`]）。回転だけ変わったときの射影し直し（[`Shape::project`]）でも同じ写像をかける
     coord: Option<coords::CoordMap>,
     /// 座標系があるとき、`outline` の 2 本の線を移した先
@@ -213,6 +215,18 @@ struct Gpu3d {
     affine: Vec<f64>,
     /// 表示中の 3 つの座標の番号（回転だけが変わった結果の 1 次式 q = M p + t で、その行を書き換えるため）
     axes: [usize; 3],
+    /// 表示していない座標の速い道（[`MeshResult::gpu3d_hidden`]。[`equation::Space::gpu_hidden`]）
+    hidden: Vec<f64>,
+}
+
+/// 2D の値の塗りのためた格子（文書 10 の SL5。道 3）。設定の箱（[`home_box`]）を各軸 n 点に分けた格子の、z0 ≤ z < z1 の層の値
+struct SliceVolume {
+    data: Vec<f32>,
+    n: usize,
+    /// 1: 値だけ、2: 値と領域の G（3 重積分の図など。G ≤ 0 の所だけ塗る）
+    channels: usize,
+    z0: usize,
+    z1: usize,
 }
 
 impl MeshResult {
@@ -253,6 +267,7 @@ impl MeshResult {
             value_range: None,
             value_paint: false,
             slice_area: Vec::new(),
+            slice_volume: None,
             volume: None,
             defs: Default::default(),
             gpu2d: None,
@@ -394,6 +409,26 @@ impl MeshResult {
     /// 伝達関数の格子での値（Float32Array。x が最も速く変わり、次に y、z。定義されない所は NaN）
     pub fn take_volume(&mut self) -> Vec<f32> {
         self.volume.as_mut().map_or(Vec::new(), |v| std::mem::take(&mut v.0))
+    }
+    /// 2D の値の塗りのためた格子（文書 10 の SL5。[`slice_volume`] を呼んだ plot だけ）の [1 辺の点の数 n, チャンネルの数, 作った層の始め z0, 終わり z1]。
+    /// 値の塗りでなかった・頼んでいなければ空
+    pub fn slice_volume_info(&self) -> Vec<u32> {
+        self.slice_volume.as_ref().map_or(Vec::new(), |v| vec![v.n as u32, v.channels as u32, v.z0 as u32, v.z1 as u32])
+    }
+    /// 同じく、格子の値（Float32Array。点ごとにチャンネルの数だけ並べ、x が最も速く変わり、次に y、z（z0 の層から）。
+    /// チャンネル 0 は塗る値、2 つあれば 1 は領域の G = max G_i（G ≤ 0 が中身）。定義されない所は NaN）。取り出す（2 回目は空）
+    pub fn take_slice_volume(&mut self) -> Vec<f32> {
+        self.slice_volume.as_mut().map_or(Vec::new(), |v| std::mem::take(&mut v.data))
+    }
+    /// 画素ごとの 2D の描き方の、表示していない座標の速い道（文書 10 の SL5 の 5）: 座標ごとに [番号 j, 作ったときの断面の値 σ_j, m_j0, …, m_j(n−1)]
+    /// （n は次元。1 つの座標につき n + 2 個）。断面の値を σ′_j にしたときの 1 次式の定数項は b_k + Σ_j (σ′_j − σ_j) m_jk。
+    /// 1 次式が無い（畳み込んだ式）・表示していない座標が無ければ空
+    pub fn gpu2d_hidden(&self) -> Vec<f64> {
+        self.gpu2d.as_ref().map_or(Vec::new(), |g| g.hidden.clone())
+    }
+    /// 同じく、3D の光線の描き方（[`MeshResult::gpu3d_affine`]）の分
+    pub fn gpu3d_hidden(&self) -> Vec<f64> {
+        self.gpu3d.as_ref().map_or(Vec::new(), |g| g.hidden.clone())
     }
     /// 2D 表示の不等式の領域の境目の線のうち、実線（`≤`・`≥`）の分を取り出す（Float32Array。無ければ空）
     pub fn take_outline(&mut self) -> Vec<f32> {
@@ -834,6 +869,7 @@ pub fn coord_grid(
         value_range: None,
         value_paint: false,
         slice_area: Vec::new(),
+        slice_volume: None,
         volume: None,
         defs: Default::default(),
         gpu2d: None,
@@ -1770,6 +1806,8 @@ pub fn plot(
     let flat_pos = take_flat_pos();
     // 断面の積分だけの頼み（SL6。その 1 回だけ効く）
     let slice_spec = SLICE_AREA_SPEC.with(|s| s.take());
+    // ためた格子だけの頼み（SL5。その 1 回だけ効く）
+    let volume_spec = SLICE_VOLUME.with(|s| s.take());
     // 流れの絵を帯に分けて計算する段階（B8）。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す
     let raster_mode = RASTER_MODE.with(|m| std::mem::replace(&mut *m.borrow_mut(), RasterMode::Normal));
     RASTER_OUT.with(|o| o.borrow_mut().clear());
@@ -2007,6 +2045,7 @@ pub fn plot(
         tall,
         keep_source,
         paint_pos: if flat { flat_pos } else { 0.0 },
+        volume: if flat { volume_spec.map(|(n, z0, z1)| (n as usize, z0 as usize, z1 as usize)) } else { None },
         home: match home {
             Some(h) => mesh::Domain { lo: [h[0], h[2], h[4]], hi: [h[1], h[3], h[5]] },
             None => dom,
@@ -2331,6 +2370,7 @@ pub fn plot(
         value_range: built.value_range,
         value_paint: built.value_paint,
         slice_area: Vec::new(),
+        slice_volume: built.slice_volume,
         volume: built.volume,
         // 座標系を使う式では、切り口のふたの元と立体の印を返さない（座標の値の空間の平らなふたは、移した後の切り口に合わない）
         solid: built.shape.as_ref().is_some_and(|s| s.solid) && !flat && coord.is_none(),
@@ -3609,6 +3649,65 @@ pub fn slice_area_spec(lo: f64, hi: f64, n: u32) {
 }
 
 thread_local! {
+    /// 次の [`plot`] だけに効く、ためた格子の頼み（[`slice_volume`]）
+    static SLICE_VOLUME: std::cell::Cell<Option<(u32, u32, u32)>> = const { std::cell::Cell::new(None) };
+}
+
+/// 次の [`plot`] で、2D の値の塗り（3 変数の関数・`w = f` の値・陰関数の F の値・3 重積分の図）の代わりに、
+/// 設定の箱（[`home_box`]。無ければ plot の範囲）を各軸 `n` 点に分けた格子の値を返す（文書 10 の SL5。道 3。その 1 回だけ効く）。
+/// 作るのは z0 ≤ z < z1 の層だけ（いくつかの Worker で分けて作る。z1 は n で切る）。格子は表示中の座標（plot の axes の順）で、
+/// 断面の位置・画面の範囲によらない。値の塗りでない式なら何も足さない（[`MeshResult::slice_volume_info`] が空）。2D 表示のときだけ効く
+#[wasm_bindgen]
+pub fn slice_volume(n: u32, z0: u32, z1: u32) {
+    SLICE_VOLUME.with(|s| s.set(Some((n, z0, z1))));
+}
+
+/// ためた格子の 1 辺の点の数の上限（96³ の 2 チャンネルで 7 MB）
+const SLICE_VOLUME_MAX: usize = 128;
+
+/// 値の塗りの式 `f`（変数は表示中の 3 座標）の、箱 `home` の格子（1 辺 n 点）の z0 ≤ z < z1 の層の値（文書 10 の SL5）。
+/// 場合分けが 1 つだけの式（3 重積分の図 `cases(値, 領域)`）は、値と領域を分けて、チャンネル 0 に値（領域の外でも）、
+/// チャンネル 1 に G = max G_i（G ≤ 0 が中身）を入れる（画面は G を補間して、境目を格子の階段にせずに切る）。
+/// 定義されない・実数でない所は NaN（画面は、その点を除いた重みで補間する）
+fn slice_volume_grid(f: &eval::Program, home: mesh::Domain, n: usize, z0: usize, z1: usize) -> SliceVolume {
+    let n = n.clamp(2, SLICE_VOLUME_MAX);
+    let z1 = z1.min(n);
+    let z0 = z0.min(z1);
+    let (value, cuts, _) = f.single_case().unwrap_or_else(|| (f.clone(), Vec::new(), Vec::new()));
+    let channels = if cuts.is_empty() { 1 } else { 2 };
+    let at = |a: usize, i: usize| home.lo[a] + (home.hi[a] - home.lo[a]) * i as f64 / (n - 1) as f64;
+    let real = |z: num_complex::Complex64| if z.re.is_finite() && z.im.is_finite() { eval::as_real(z) as f32 } else { f32::NAN };
+    let layer = n * n;
+    let mut data = vec![f32::NAN; layer * (z1 - z0) * channels];
+    let xs: Vec<f64> = (0..layer).map(|k| at(0, k % n)).collect();
+    let ys: Vec<f64> = (0..layer).map(|k| at(1, k / n)).collect();
+    let mut out = vec![num_complex::Complex64::new(0.0, 0.0); layer];
+    for z in z0..z1 {
+        let zs = vec![at(2, z); layer];
+        let base = (z - z0) * layer * channels;
+        value.eval_batch(&[&xs, &ys, &zs], &mut out);
+        for k in 0..layer {
+            data[base + k * channels] = real(out[k]);
+        }
+        if channels == 2 {
+            let mut g = vec![f32::NEG_INFINITY; layer];
+            for c in &cuts {
+                c.eval_batch(&[&xs, &ys, &zs], &mut out);
+                for k in 0..layer {
+                    let v = real(out[k]);
+                    // 条件が決まらない所（NaN）は中身に入れない
+                    g[k] = if v.is_nan() || g[k].is_nan() { f32::NAN } else { g[k].max(v) };
+                }
+            }
+            for k in 0..layer {
+                data[base + k * channels + 1] = g[k];
+            }
+        }
+    }
+    SliceVolume { data, n, channels, z0, z1 }
+}
+
+thread_local! {
     /// 次の [`plot`] だけに効く「座標を複素数にする」（[`complex_coords`]）
     static COMPLEX_COORDS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -3733,8 +3832,8 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
             // 2D: 断面（縦の座標 = 位置 c）の上の値の塗り（文書 10 の SL3）。色の範囲は式の範囲の欄（3D と同じ色）。欄が 1 点なら設定の箱の全体から
             if ctx.flat {
                 let (a, b) = range_of(k);
-                let range = if a < b { (a, b) } else { scalar_range(&f, ctx.home) };
-                return Ok(value_paint(&f, ctx, range, format!("{name} の値の断面の塗り"), value_gpu(&f, None, space)));
+                let range = || if a < b { (a, b) } else { scalar_range(&f, ctx.home) };
+                return Ok(value_paint(&f, ctx, range, format!("{name} の値の断面の塗り"), || value_gpu(&f, None, space)));
             }
             if mode == 2 {
                 // 平面は平らなので、陽関数の細かさの半分で足りる（色は頂点の間でなめらかに補間される）。
@@ -3793,8 +3892,11 @@ fn build_hidden(h: &[f64], source: &str, params: &eval::Params, plot: &equation:
             // 2D: 断面の上の F の値の塗り（文書 10 の SL3。3 重積分の図も。領域の外は F が定義されないので塗らない）。
             // 色の範囲は 3D と同じ決め方（|F| の 9 割の値 q で [−q, q]）を、設定の箱の全体の粗い格子で
             if ctx.flat {
-                let q = abs_quantile(prog, ctx.home);
-                return Ok(value_paint(prog, ctx, (-q, q), "陰関数の F の値の断面の塗り".into(), value_gpu(prog, gpu.as_deref(), &own)));
+                let range = || {
+                    let q = abs_quantile(prog, ctx.home);
+                    (-q, q)
+                };
+                return Ok(value_paint(prog, ctx, range, "陰関数の F の値の断面の塗り".into(), || value_gpu(prog, gpu.as_deref(), &own)));
             }
             let n = ctx.implicit_resolution.clamp(24, 128);
             // 値が複素数の陰関数: 実部・虚部の組で返し、色を偏角、不透明度を |F| で決める（|F| の範囲は [0, q]）
@@ -3961,15 +4063,19 @@ fn abs_quantile_uncached(f: &eval::Program, home: mesh::Domain) -> f64 {
 
 /// 2D の値の塗り（文書 10 の SL3）: 断面「縦の座標 = 位置 c」の上の `f`（変数は表示中の 3 つの座標）の値で、計算する範囲を塗る。
 /// 色の範囲 `range` は設定の箱の全体で決めたもの（c・画面の範囲によらない）。
-/// `gpu` は同じ値を画素ごとに塗る式（SL4。[`value_gpu`]。c は uniform の uPos で渡すので、GLSL は c によらない）。無ければメッシュだけ
-fn value_paint(f: &eval::Program, ctx: &Ctx, range: (f64, f64), kind: String, gpu: Result<gpu2d::Scene2d, String>) -> Built {
-    let (gpu2d, gpu3d_off) = match gpu {
+/// `gpu` は同じ値を画素ごとに塗る式（SL4。[`value_gpu`]。c は uniform の uPos で渡すので、GLSL は c によらない）。無ければメッシュだけ。
+/// ためた格子の頼み（SL5。[`slice_volume`]）なら、メッシュ・色の範囲・GLSL は作らず、設定の箱の格子の値だけを返す
+fn value_paint(f: &eval::Program, ctx: &Ctx, range: impl FnOnce() -> (f64, f64), kind: String, gpu: impl FnOnce() -> Result<gpu2d::Scene2d, String>) -> Built {
+    if let Some((n, z0, z1)) = ctx.volume {
+        return Built { slice_volume: Some(slice_volume_grid(f, ctx.home, n, z0, z1)), value_paint: true, uses_vertical: true, kind, ..Default::default() };
+    }
+    let (gpu2d, gpu3d_off) = match gpu() {
         Ok(g) => (Some(g), None),
         Err(e) => (None, Some(e)),
     };
     Built {
         inner: mesh::value_plane(f, ctx.dom, ctx.resolution, ctx.paint_pos),
-        value_range: Some(range),
+        value_range: Some(range()),
         value_paint: true,
         uses_vertical: true,
         kind,
@@ -4300,6 +4406,8 @@ struct Ctx<'a> {
     keep_source: bool,
     /// 2D の値の塗り（3 変数の関数など。文書 10 の SL3）の断面の位置 c（縦の座標 = c）。投影・切り口によらない（2.4）。3D では 0
     paint_pos: f64,
+    /// 2D の値の塗りの代わりに、ためた格子を返す（文書 10 の SL5。[`slice_volume`]。1 辺の点の数・作る層の始め・終わり）。2D でなければ None
+    volume: Option<(usize, usize, usize)>,
     /// 値の塗りの色の範囲を決める箱（設定の箱 [`home_box`]。無ければ表示範囲。2.6）
     home: mesh::Domain,
 }
@@ -4358,6 +4466,8 @@ struct Built {
     value_paint: bool,
     /// 伝達関数の格子の値と、1 辺の点の数
     volume: Option<(Vec<f32>, usize)>,
+    /// 2D の値の塗りのためた格子（文書 10 の SL5）
+    slice_volume: Option<SliceVolume>,
     /// 2D 表示で、画素ごとに描くための GLSL
     gpu2d: Option<gpu2d::Scene2d>,
     /// 2D の切り口で、形が縦の座標（切り口の位置）による（[`MeshResult`] の `uses_vertical`。文書 10 の SL1）
@@ -5293,7 +5403,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     use equation::Plot as P;
     // 3 変数の関数は、投影・切り口によらず断面（縦の座標 = 位置 c）の値の塗り（文書 10 の 2.4・SL3）
     if let P::Scalar { prog, gpu, .. } = plot {
-        return Ok(value_paint(prog, ctx, scalar_range(prog, ctx.home), "3 変数の関数の断面の値".into(), value_gpu(prog, gpu.as_deref(), ctx.space)));
+        return Ok(value_paint(prog, ctx, || scalar_range(prog, ctx.home), "3 変数の関数の断面の値".into(), || value_gpu(prog, gpu.as_deref(), ctx.space)));
     }
     let (space, dom) = (ctx.space, ctx.dom);
     let uses_vertical = plot_uses_vertical(plot);
@@ -5724,7 +5834,7 @@ fn gpu3d_of(
     match g.prog.to_glsl(&eval::GlslOptions { name: "gR".into(), params: idx, ..Default::default() }) {
         Ok(code) => {
             let values = g.params.iter().map(|n| consts.get(n).map_or(0.0, |c| c.re)).collect();
-            (Some(Gpu3d { glsl: code.source(), params: g.params.clone(), values, affine: space.gpu_affine(), axes: space.axes }), String::new())
+            (Some(Gpu3d { glsl: code.source(), params: g.params.clone(), values, affine: space.gpu_affine(), axes: space.axes, hidden: space.gpu_hidden() }), String::new())
         }
         Err(e) => (None, e),
     }
@@ -5738,6 +5848,7 @@ fn prog_reason(prog: &eval::Program) -> String {
 /// [`gpu2d::scene_affine`] の図形に、画素の座標から式の座標への 1 次式とパラメータの名前を入れる（値は [`plot`] で入れる）
 fn with_affine(mut s: gpu2d::Scene2d, space: &equation::Space, params: &[String]) -> gpu2d::Scene2d {
     s.affine = space.gpu_affine();
+    s.hidden = space.gpu_hidden();
     s.params = params.to_vec();
     s
 }
@@ -6081,6 +6192,7 @@ impl Shape {
             value_range: None,
             value_paint: false,
             slice_area: Vec::new(),
+            slice_volume: None,
             volume: None,
             solid,
             field,
@@ -6222,6 +6334,7 @@ impl CapSource {
             value_range: None,
             value_paint: false,
             slice_area: Vec::new(),
+            slice_volume: None,
             volume: None,
             defs: Default::default(),
             gpu2d: None,

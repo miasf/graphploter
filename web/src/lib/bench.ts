@@ -856,6 +856,8 @@ export type SlicesHost = {
   position(): number
   /** 描いている式が画素ごとの層で出ているか */
   gpu(): boolean
+  /** ためた格子の層（文書 10 の SL5。道 3）を出しているか */
+  volume?(): boolean
 }
 
 export const SLICES_CASES: { label: string; latex: string }[] = [
@@ -869,12 +871,16 @@ export const SLICES_CASES: { label: string; latex: string }[] = [
   { label: '密度 1−(x²+y²+z²)/4', latex: '1-\\frac{x^2+y^2+z^2}{4}' },
   // 3 重積分（SL4）: 図の行（領域の中の値の塗り）が画素ごとの層（道 1）
   { label: '3 重積分 ∭_{r≤2}(1−r²/4)dV', latex: '\\iiint_{x^2+y^2+z^2\\le4}\\left(1-\\frac{x^2+y^2+z^2}{4}\\right)dV' },
+  // 重い式（SL5）: GLSL に移せない積分。ためた格子から切る（道 3）
+  { label: '重い積分 ∫₀¹cos(t r²)dt', latex: '\\int_0^1\\cos\\left(t\\left(x^2+y^2+z^2\\right)\\right)dt' },
 ]
 
 type SlicesResult = {
   label: string
-  /** 1: 画素ごと（GPU の式）、2: 計算担当が毎コマ */
-  path: 1 | 2
+  /** 1: 画素ごと（GPU の式）、2: 計算担当が毎コマ、3: ためた格子から切る（往復のコマの半分以上で格子の層を出した） */
+  path: 1 | 2 | 3
+  /** 道 3: 動かし始めてから格子の層が出るまで（ms。出なければ null） */
+  volumeMs: number | null
   frames: number
   median: number | null
   p95: number | null
@@ -892,11 +898,11 @@ type SlicesResult = {
 
 export function formatSlices(results: SlicesResult[]): string {
   const out: string[] = ['# 2D の断面を ▶ で 1 往復する計測（?bench=1&set=slices）', '']
-  out.push('| 式 | 道 | コマ数 | 間隔 中央値 | 95 % | 最大 | 依頼 動かしている間 / 止まった後 | 新しい絵のコマ | 1 コマの位置の変化の最大 | 位置の範囲 |')
-  out.push('|' + '---|'.repeat(10))
+  out.push('| 式 | 道 | コマ数 | 間隔 中央値 | 95 % | 最大 | 依頼 動かしている間 / 止まった後 | 新しい絵のコマ | 1 コマの位置の変化の最大 | 位置の範囲 | 格子の層が出るまで |')
+  out.push('|' + '---|'.repeat(11))
   for (const r of results) {
     out.push(
-      `| ${r.label} | ${r.path} | ${r.frames} | ${f1(r.median)} | ${f1(r.p95)} | ${f1(r.max)} | ${r.movingRequests} / ${r.afterRequests} | ${(r.freshRatio * 100).toFixed(0)} % | ${r.maxStep.toFixed(3)} | ${r.lo.toFixed(2)} 〜 ${r.hi.toFixed(2)} |`,
+      `| ${r.label} | ${r.path} | ${r.frames} | ${f1(r.median)} | ${f1(r.p95)} | ${f1(r.max)} | ${r.movingRequests} / ${r.afterRequests} | ${(r.freshRatio * 100).toFixed(0)} % | ${r.maxStep.toFixed(3)} | ${r.lo.toFixed(2)} 〜 ${r.hi.toFixed(2)} | ${r.volumeMs === null ? '—' : `${r.volumeMs.toFixed(0)} ms`} |`,
     )
   }
   return out.join('\n')
@@ -911,7 +917,9 @@ export async function runSlices(host: SlicesHost, show: (text: string) => void):
     show(`${n + 1} / ${cases.length}: ${c.label}\n\n${formatSlices(results)}`)
     await host.load(c.latex)
     await sleep(300)
-    const path: 1 | 2 = host.gpu() ? 1 : 2
+    const gpuPath = host.gpu()
+    let volumeFrames = 0
+    let volumeMs: number | null = null
     let replies = 0
     const listen = () => replies++
     breakdownListeners.add(listen)
@@ -937,15 +945,21 @@ export async function runSlices(host: SlicesHost, show: (text: string) => void):
       hi = Math.max(hi, p)
       if (replies > seen) fresh++
       seen = replies
+      if (host.volume?.()) {
+        volumeFrames++
+        if (volumeMs === null) volumeMs = now - t0
+      }
     }
     host.play(false)
     const r1 = host.requests()
     await sleep(400)
     await host.idle()
     breakdownListeners.delete(listen)
+    const path: 1 | 2 | 3 = gpuPath ? 1 : volumeFrames * 2 > intervals.length ? 3 : 2
     results.push({
       label: c.label,
       path,
+      volumeMs,
       frames: intervals.length,
       median: quantile(intervals, 0.5),
       p95: quantile(intervals, 0.95),
