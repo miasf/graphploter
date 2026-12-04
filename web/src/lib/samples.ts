@@ -34,7 +34,35 @@ export interface Sample {
   integral?: number
   /** 積分の図を出すとき、定積分の近似（リーマン和など）も出す */
   riemann?: { method: 'left' | 'right' | 'mid' | 'trap' | 'simpson'; n: number }
+  /** 追加したら、式の「z = f」の行を持ち上げる動き（0 → 1）を再生する（文書 12 の IV3） */
+  playLift?: boolean
+  /** 積分の図を、見どころの状態で開く（文書 12 の IV9。積分の図を出して、これらの設定にする。進み具合は integral（無ければ 1）） */
+  integralView?: IntegralViewSetting
   coord?: { preset: CoordPreset; morph: number; play?: boolean; flat?: boolean; ranges?: [[string, string], [string, string], [string, string]] }
+}
+
+/** 積分の図を開くときの設定（App.svelte の PlotItem の同名の項目へ写す。保存しない値も、開いたときの値として渡せる） */
+export interface IntegralViewSetting {
+  /** 何番目の積分を描くか（0 から。#198） */
+  target?: number
+  /** 色の段の数（無ければなめらか） */
+  bands?: number
+  /** 図の持ち上げ λ（0〜1） */
+  lift?: number
+  /** 幕を広げる割合 μ（0〜1） */
+  unroll?: number
+  /** 被積分関数の曲面の濃さ（0〜1） */
+  surface?: number
+  /** 累積関数の x₀ */
+  accumAt?: number
+  /** 面積分の曲面を平らに広げる割合（0〜1） */
+  flatten?: number
+  /** 面積分の曲面の色の種類（f・面積の伸び J・f · J） */
+  valueKind?: 'f' | 'stretch' | 'both'
+  /** 図が描けたら、通して再生を始める */
+  story?: boolean
+  /** 開いたら、この動きを再生する（広げる・持ち上げ・平らに広げる・累積関数の x₀） */
+  play?: 'unroll' | 'lift' | 'flatten' | 'accum'
 }
 
 /** サンプルと一緒に設定する見え方 */
@@ -531,6 +559,94 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       {
         label: '最大公約数 z = gcd(x, y)/3',
         items: [{ latex: 'z=\\frac{\\gcd\\left(x,y\\right)}{3}', options: { color: '#fa7e19', walls: true } }],
+      },
+    ],
+  },
+  {
+    title: '積分の見せ方',
+    samples: [
+      {
+        label: '線積分の幕を広げる — 半円の上の x² + y（値は π/2 + 2。▶ 通して再生で、平面を塗る → 経路 → 持ち上げ → 幕 → 広げる）',
+        flat: false,
+        view: { dims: 3, half: 1.5, xy: [-1.5, 3.5, -1.5, 1.5] },
+        integralView: { bands: 8, surface: 0.6 },
+        items: [{ latex: '\\int_{\\left\\{\\left(\\cos t,\\sin t\\right)\\mid0\\le t\\le\\pi\\right\\}}x^2+y\\,ds', options: { color: '#fa7e19' } }],
+      },
+      {
+        label: 'ベクトル場の線積分を広げる — 円と F = (−y, x)（高さ 1・長さ 2π の長方形。値は 2π）',
+        flat: false,
+        view: { dims: 3, half: 2, xy: [-2, 7, -2, 2] },
+        integralView: { unroll: 1 },
+        items: [{ latex: '\\oint_{\\left\\{\\left(\\cos t,\\sin t\\right)\\mid0\\le t\\le2\\pi\\right\\}}\\left(-y,x\\right)\\cdot d\\mathbf{r}', options: { color: '#388c46' } }],
+      },
+      {
+        label: 'ベクトル場の線積分を広げる — 円と F = (1, 0)（正と負が打ち消す。符号の色。値は 0）',
+        flat: false,
+        view: { dims: 3, half: 2, xy: [-2, 7, -2, 2] },
+        integralView: { unroll: 1 },
+        items: [{ latex: '\\oint_{\\left\\{\\left(\\cos t,\\sin t\\right)\\mid0\\le t\\le2\\pi\\right\\}}\\left(1,0\\right)\\cdot d\\mathbf{r}', options: { color: '#388c46' } }],
+      },
+      {
+        label: '折れ線の経路（角が開く）— {(t, |t|)} の上の x² + 1（▶ で広げる）',
+        flat: false,
+        view: { dims: 3, half: 2.5 },
+        integralView: { bands: 8, play: 'unroll' },
+        items: [{ latex: '\\int_{\\left\\{\\left(t,\\left|t\\right|\\right)\\mid-1\\le t\\le1\\right\\}}x^2+1\\,ds', options: { color: '#fa7e19' } }],
+      },
+      {
+        label: '持ち上げる — z = sin x cos y（平面の色が曲面になる。viridis・帯・持ち上げを再生）',
+        flat: false,
+        view: { dims: 3, half: 4 },
+        playLift: true,
+        items: [{ latex: 'z=\\sin x\\cos y', options: { color: '#2d70b3', heightColor: 'viridis', bands: 8 } }],
+      },
+      {
+        label: '累積関数 F(x) = ∫₀ˣ sin t dt（x₀ を再生。F = 1 − cos x）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-1, 7, -2, 2] },
+        integralView: { play: 'accum' },
+        items: [{ latex: 'y=\\int_0^x\\sin t\\,dt', options: { color: '#c74440' } }],
+      },
+      {
+        label: '累積関数 F(x) = ∫₁ˣ 1/t dt（x ≤ 0 は穴。F = ln x）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-3, 6, -3, 3] },
+        integralView: { accumAt: 3 },
+        items: [{ latex: 'y=\\int_1^x\\frac{1}{t}\\,dt', options: { color: '#2d70b3' } }],
+      },
+      {
+        label: '累積関数 F(x) = ∫₀ˣ cos(t²) dt（フレネル積分。式で書けない累積関数）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-4, 4, -1.5, 1.5] },
+        integralView: { accumAt: 3 },
+        items: [{ latex: 'y=\\int_0^x\\cos\\left(t^2\\right)dt', options: { color: '#6042a6' } }],
+      },
+      {
+        label: '1 行に複数の積分から選ぶ — ∫₀¹ t dt + ∫₀² t dt の 2 つ目（値は 2。式全体は 2.5）',
+        flat: true,
+        view: { dims: 3, half: 3, xy: [-0.5, 2.5, -0.5, 2.5] },
+        integralView: { target: 1 },
+        items: [{ latex: '\\int_0^1t\\,dt+\\int_0^2t\\,dt', options: { color: '#388c46' } }],
+      },
+      {
+        label: '薄切り — ∫₀¹∫₀ˣ xy dy dx（断面積 A(x) の小さなグラフ。進み具合 50 %）',
+        flat: false,
+        view: { dims: 3, half: 1.2, xy: [-0.2, 1.2, -0.2, 1.2] },
+        integral: 0.5,
+        integralView: {},
+        items: [{ latex: '\\int_0^1\\int_0^xxy\\,dy\\,dx', options: { color: '#6042a6' } }],
+      },
+      {
+        label: '平らに広げる — 球の上の z² dS（色は f · J。値は 4π/3）',
+        flat: false,
+        view: { dims: 3, half: 3.5 },
+        integralView: { valueKind: 'both', flatten: 1 },
+        items: [
+          {
+            latex: '\\iint_{\\left\\{\\left(\\sin u\\cos v,\\sin u\\sin v,\\cos u\\right)\\mid0\\le u\\le\\pi,0\\le v\\le2\\pi\\right\\}}z^2\\,dS',
+            options: { color: '#fa7e19' },
+          },
+        ],
       },
     ],
   },
