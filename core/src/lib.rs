@@ -1369,6 +1369,10 @@ pub fn plot(
     let _value_color = ValueColorReset;
     let complex_coords = COMPLEX_COORDS.with(|c| c.replace(false));
     let (coord_src, coord_names) = COORD_MAP.with(|c| std::mem::take(&mut *c.borrow_mut()));
+    // 座標面の断面（文書 10 の SL12。その 1 回だけ効く）
+    let surface_spec = FLAT_SURFACE.with(|s| s.borrow_mut().take());
+    SURFACE_RANGE.with(|r| *r.borrow_mut() = None);
+    let _ = equation::take_surface();
     let err = |m: &str| JsError::new(m);
     let mut complex_mode = mesh::ComplexMode::from_u32(complex_mode);
     let n = dims as usize;
@@ -1420,6 +1424,7 @@ pub fn plot(
         flat_pos: if flat && flat_slice { flat_pos } else { 0.0 },
         complex_coords,
         coord_names: None,
+        surface: None,
     };
     if space.axes.iter().any(|&a| a >= space.dims) {
         return Err(err("内部エラー: 表示する座標の番号が次元を超えています"));
@@ -1475,9 +1480,22 @@ pub fn plot(
         return Ok(m);
     }
     equation::set_flat_view(flat);
+    // 座標系の座標面で切る（SL12）: 座標系の式を作っておく（式は compile_chains が座標面の上の式にする）
+    if let Some((map, names, order)) = surface_spec.as_ref().filter(|_| space.flat_slice) {
+        // 座標系を選んだ式（自動の座標系・写像の行・ほかの座標系）は描かない。同じ座標系の式は、画面が座標系の式を送らずに名前だけを送る
+        if !coord_src.trim().is_empty() {
+            let mut m = MeshResult::blank(flat);
+            m.kind = "座標系を選んだ式（座標面の断面では描きません）".into();
+            return Ok(m);
+        }
+        let m = equation::compile_surface_map(map, names, order, &consts).map_err(|e| JsError::new(&e))?;
+        space.surface = Some(std::rc::Rc::new(m));
+    }
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
     // 2D の切り口の位置でずらした式の、ずらす前の式（画素ごとの描き方の式を作る。文書 10 の SL1）
     let flat_gpu = equation::take_flat_gpu();
+    // 座標面の断面で描いた行の記録（SL12）
+    let surface_done = space.surface.as_ref().map(|_| equation::take_surface());
     // 定数の式の値（文書 2 の V0）。範囲で重ねるパラメータは値が 1 つに決まらないので、使えば値なし
     let values = {
         let mut ps = consts.clone();
@@ -1490,6 +1508,31 @@ pub fn plot(
         };
         value::flatten(v.as_ref())
     };
+    // 座標面の断面（SL12）で、描く種類の行が無かった: 図形なし（値・パラメータの定義はそのまま）
+    if let Some(done) = surface_done.as_ref().filter(|d| d.count == 0) {
+        if !matches!(plot, equation::Plot::Param { .. }) {
+            let mut m = MeshResult::blank(flat);
+            m.kind = if values.is_empty() {
+                format!("{}（座標面の断面では描きません）", done.skipped.clone().unwrap_or_else(|| plot.kind_label()))
+            } else {
+                plot.kind_label()
+            };
+            m.values = values;
+            m.used_params = plot.used_params();
+            m.defs = (expand::used(), expand::def_line());
+            return Ok(m);
+        }
+    }
+    // 座標面の断面の式は、画面の位置に置いた座標系の座標の平面の式（回転・断面の値は代入済み）。描くのはその平面の上で
+    let orig_space = space.clone();
+    let surface_drawn = surface_done.as_ref().is_some_and(|d| d.count > 0);
+    let space = if surface_drawn { equation::surface_plane(&orig_space) } else { space };
+    if let Some(done) = surface_done.as_ref().filter(|_| surface_drawn) {
+        SURFACE_RANGE.with(|r| *r.borrow_mut() = done.range.clone());
+        if hidden.first().is_some_and(|&m| m == 2.0 || m == 3.0 || m == 5.0) {
+            expand::add_note("座標面の断面では、表示していない座標の値の見せ方は使いません");
+        }
+    }
     if flags & FLAG_SEQUENCE_TABLE != 0 {
         if let equation::Plot::Points { sequence: Some(sequence), .. } = &plot {
             LAST_SEQUENCE_TABLE.with(|p| *p.borrow_mut() = sequence.table(&consts));
@@ -1497,7 +1540,7 @@ pub fn plot(
     }
     // 注目する点（点を押すと値が出る機能）: 画面側が頼んだとき（ビット 4。動かしている間は頼まない）。
     // 3D は陽関数だけ（前からの道）、2D は陰関数・媒介変数の曲線・座標系の行も（文書 15 の PI3）
-    if flags & 16 != 0 {
+    if flags & 16 != 0 && !surface_drawn {
         let d = [domain[0], domain[1], domain[2], domain[3], domain[4], domain[5]];
         let (poi, info) = if flat {
             let proxy = PERF_PROXY.with(|p| p.get()) && !expand::numeric_used();
@@ -1591,7 +1634,8 @@ pub fn plot(
         tall,
         keep_source,
         paint_pos: if flat { flat_pos } else { 0.0 },
-        volume: if flat { volume_spec.map(|(n, z0, z1)| (n as usize, z0 as usize, z1 as usize)) } else { None },
+        // ためた格子（SL5）は座標面の断面では作らない（画素ごとの描き方が位置 c によらないので、位置を動かしても頼み直さない）
+        volume: if flat && !surface_drawn { volume_spec.map(|(n, z0, z1)| (n as usize, z0 as usize, z1 as usize)) } else { None },
         home: match home {
             Some(h) => mesh::Domain { lo: [h[0], h[2], h[4]], hi: [h[1], h[3], h[5]] },
             None => dom,
@@ -1600,7 +1644,8 @@ pub fn plot(
     // 表示していない座標の見せ方（2D 表示では今までどおり断面。ただし値の見せ方（断面の塗り分け・伝達関数・F の値）は、
     // 2D では断面の値の塗り。文書 10 の SL3）。3 変数の関数は見せ方によらず自分の描き方
     let hidden_on = hidden.first().is_some_and(|&m| m >= 1.0 && (!flat || m == 2.0 || m == 3.0 || m == 5.0))
-        && !matches!(plot, equation::Plot::Scalar { .. });
+        && !matches!(plot, equation::Plot::Scalar { .. })
+        && !surface_drawn;
     if coord.is_some() && hidden_on && hidden.first().is_some_and(|&m| m == 3.0 || m == 5.0 || m == 6.0) {
         return Err(err("座標系を使う式では、伝達関数・霧の見せ方は使えません"));
     }
@@ -1631,6 +1676,22 @@ pub fn plot(
     if ctx.flat_pos() != 0.0 && built.gpu2d.is_some() && !built.value_paint {
         if let (true, source) = &flat_gpu {
             built.gpu2d = source.as_ref().and_then(|s| unshifted_gpu2d(s, &plot, &ctx));
+        }
+    }
+    // 座標面の断面（SL12 の道 1）: 画素ごとの描き方は、代入する前の式と座標系の写像の GLSL にする（座標系・画面に置く座標の並び・
+    // 式だけで決まり、位置 c・回転・断面の値・スライダーは uniform）。恒等式（座標面がちょうど式の面）は、領域の塗りのまま。
+    // 代入した式が陽関数の曲線（円柱の r 一定で z = x → z = c cos θ）になって平面の道では GLSL が無いときも、代入する前の関係の行から作る
+    if let Some(done) = surface_done.as_ref().filter(|_| surface_drawn) {
+        let drawn = built.gpu2d.is_some() || built.value_paint || built.curve;
+        if let Some(g) = done.gpu.as_ref().filter(|g| drawn && (g.value == built.value_paint) && !built.kind.contains("恒等式")) {
+            if let Ok(s) = gpu2d::scene_mapped(g) {
+                built.gpu2d = Some(with_affine(s, &orig_space, &g.params));
+            }
+        }
+        if let Some(sm) = &orig_space.surface {
+            let mut label = space.clone();
+            label.coord_names = Some(sm.placed_names());
+            built.kind = equation::rename_kind(&built.kind, &label);
         }
     }
     // 流れの絵（文書 4 の B3 LIC・B4 FTLE・B5 吸引域）: 画素ごとの値の画像。2D 表示だけ。
@@ -2000,6 +2061,24 @@ pub fn plot(
         limit,
         set_info: built.set_info,
     })
+}
+
+thread_local! {
+    /// 次の [`plot`] だけに効く、座標系の座標面で切る設定（[`flat_surface`]）
+    static FLAT_SURFACE: std::cell::RefCell<Option<(String, String, Vec<u32>)>> = const { std::cell::RefCell::new(None) };
+    /// 今の [`plot`] の座標面の断面で、3 変数の関数の代入する前の式（色の範囲を直交座標の設定の箱で決める。文書 10 の 6 章 22）
+    static SURFACE_RANGE: std::cell::RefCell<Option<eval::Program>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 次の [`plot`] だけに効く、座標系の座標面で切る設定（文書 10 の SL12）。2D の切り口（`flat_slice`）のときだけ効く。
+/// `map` は座標系の写像の組 `(X, Y, Z)`（計算エンジンの式。座標の名前 `names` の式）、`names` はカンマ区切りの座標の名前（空なら x, y, z）、
+/// `order` は画面の横・奥・縦に置く座標の番号（縦が固定した座標で、切り口の位置 c はその座標の値）。`map` が空なら切らない（平面の切り口）。
+/// 関係の行と 3 変数の関数を、座標面の上の図形として描く（横・奥の座標は座標系の座標の値）。媒介変数表示・点・数列・常微分方程式・
+/// ベクトル場・写像の行・ほかの座標系の式は描かない（図形なしで、説明に「座標面の断面では描きません」）
+#[wasm_bindgen]
+pub fn flat_surface(map: &str, names: &str, order: &[u32]) {
+    let v = (!map.trim().is_empty()).then(|| (map.to_string(), names.to_string(), order.to_vec()));
+    FLAT_SURFACE.with(|s| *s.borrow_mut() = v);
 }
 
 thread_local! {
@@ -5221,7 +5300,10 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     use equation::Plot as P;
     // 3 変数の関数は、投影・切り口によらず断面（縦の座標 = 位置 c）の値の塗り（文書 10 の 2.4・SL3）
     if let P::Scalar { prog, gpu, .. } = plot {
-        return Ok(value_paint(prog, ctx, || scalar_range(prog, ctx.home), "3 変数の関数の断面の値".into(), || value_gpu(prog, gpu.as_deref(), ctx.space)));
+        // 座標面の断面（SL12）では、色の範囲は代入する前の式で、直交座標の設定の箱から決める（位置 c・座標系によらない）
+        let source = SURFACE_RANGE.with(|r| r.borrow().clone());
+        let range = || scalar_range(source.as_ref().unwrap_or(prog), ctx.home);
+        return Ok(value_paint(prog, ctx, range, "3 変数の関数の断面の値".into(), || value_gpu(prog, gpu.as_deref(), ctx.space)));
     }
     let (space, dom) = (ctx.space, ctx.dom);
     let uses_vertical = plot_uses_vertical(plot);
@@ -5333,7 +5415,9 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         // 恒等式（√x = √x・(x − 1)/(x − 1) = 1）: 定義される所の全体が解なので、領域として塗る（#206）
         P::Implicit { prog, from: None, .. } if identically_zero_2d(prog, dom) => {
             b.kind = "陰関数（恒等式: 定義される所の全体）".into();
-            b.inner = mesh::Field::region_strict(std::slice::from_ref(prog), &[false]).cap(dom, 2, 0.0, true, res2 / 2);
+            // 丸めの誤差で 0 から揺れる恒等式（座標面の上で代入した式。SL12）は、F ≤ 0 でなく「定義される所」を塗る
+            let fill = if exactly_zero_2d(prog, dom) { prog.clone() } else { prog.defined_marker() };
+            b.inner = mesh::Field::region_strict(std::slice::from_ref(&fill), &[false]).cap(dom, 2, 0.0, true, res2 / 2);
         }
         P::Implicit { prog, from, gpu, .. } => {
             b.curve = true;
@@ -5570,6 +5654,14 @@ fn identically_zero_2d(prog: &eval::Program, dom: mesh::Domain) -> bool {
     let vals = system::values_of(prog)(&pts);
     let defined: Vec<f64> = vals.into_iter().filter(|v| v.is_finite()).collect();
     !defined.is_empty() && defined.iter().all(|v| v.abs() <= 1e-13)
+}
+
+/// [`identically_zero_2d`] の格子の、定義される点の全部でちょうど 0 か（丸めの誤差も無い恒等式）
+fn exactly_zero_2d(prog: &eval::Program, dom: mesh::Domain) -> bool {
+    let n = 41;
+    let at = |a: usize, t: f64| dom.lo[a] + (dom.hi[a] - dom.lo[a]) * t;
+    let pts: Vec<[f64; 3]> = (0..n * n).map(|k| [at(0, (k % n) as f64 / (n - 1) as f64), at(1, (k / n) as f64 / (n - 1) as f64), 0.0]).collect();
+    system::values_of(prog)(&pts).into_iter().filter(|v| v.is_finite()).all(|v| v == 0.0)
 }
 
 /// 2D の曲線 F = 0（切り取る前の線 `whole`、切り取った後の線 `kept`）が、等号つきの不等式 G ≤ 0 の境目 G = 0 に接するだけの点

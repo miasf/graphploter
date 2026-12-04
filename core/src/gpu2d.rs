@@ -174,6 +174,73 @@ pub fn scene_affine(eq: Option<&Program>, cuts: &[Program], strict: &[bool], dim
     Ok(Scene2d { glsl: s, eq: eq.is_some() as usize, cuts: cuts.len(), lines, affine: Vec::new(), params: Vec::new(), values: Vec::new(), value: false, hidden: Vec::new() })
 }
 
+/// 座標系の座標面で切るときの GLSL（文書 10 の SL12 の道 1）。画素の座標 q = (横, 奥, uPos) は座標系の座標の値で、
+/// 写像の式 gT0〜gT2（[`crate::equation::SurfaceGpu`] の `map`）で表示中の 3 つの座標 s = T(q) に移し、
+/// 1 次式 P_k = uPA[k] · s + uPb[k] で元の座標にしてから、代入する前の式を計算する。
+/// GLSL は座標系・画面に置く座標の並び・式だけで決まる（位置 c・回転・断面の値・スライダーは uniform）。
+/// 区間は写像の区間に 1 次式をかけて作り、飾りは写像の飾りと合わせる（写像が定義されない所は、式の答えも保証しない）
+pub fn scene_mapped(g: &crate::equation::SurfaceGpu) -> Result<Scene2d, String> {
+    if g.eqs.len() > 1 {
+        return Err("等式が 2 本以上の式は、座標面の画素ごとの描き方では使えません".into());
+    }
+    let eq = g.eqs.first();
+    if eq.is_none() && g.cuts.is_empty() {
+        return Err("描く物がありません".into());
+    }
+    if g.cuts.len() > MAX_CUTS {
+        return Err(format!("不等式が {MAX_CUTS} 本を超える式は GPU の描き方では使えません"));
+    }
+    let (dims, n_params) = (g.dims, g.params.len());
+    let mut items: Vec<(&Program, String)> = g.map.iter().enumerate().map(|(k, p)| (p, format!("gT{k}"))).collect();
+    if let Some(e) = eq {
+        items.push((e, "gE0".into()));
+    }
+    for (k, c) in g.cuts.iter().enumerate() {
+        items.push((c, format!("gC{k}")));
+    }
+    for (p, _) in &items {
+        if p.vars().len() != dims + n_params {
+            return Err("内部エラー: 座標面の式の変数の数が合いません".into());
+        }
+    }
+    let idx: Vec<usize> = (dims..dims + n_params).collect();
+    let refs: Vec<(&Program, &str)> = items.iter().map(|(p, n)| (*p, n.as_str())).collect();
+    let (body, _) = glsl_bundle(&refs, &idx)?;
+    let lines = if eq.is_none() { g.strict.iter().enumerate().filter(|(_, s)| !**s).fold(0u32, |m, (k, _)| m | (1 << k)) } else { 0 };
+    let funcs = eq.is_some() as usize + g.cuts.len();
+    let mut s = format!("#define G_MAPPED 1\n#define G_EQ {}\n#define G_CUTS {}\n#define G_LINES {lines}\n#define G_FUNCS {funcs}\n", eq.is_some() as usize, g.cuts.len());
+    let _ = writeln!(s, "#define G_STRICT {}", strict_mask(&g.strict));
+    let _ = writeln!(s, "#define G_N {dims}\nuniform vec3 uPA[G_N];\nuniform float uPb[G_N];\nuniform float uPos;");
+    if n_params > 0 {
+        let _ = writeln!(s, "uniform float uParam[{n_params}];");
+    }
+    s.push_str(&body);
+    // 写像の区間の項 a [lo, hi]（係数 0 の項は 0。端が無限でも 0 × ∞ にしない）
+    s.push_str("vec2 gs_term(float a, Div s) {\n  if (a == 0.0) return vec2(0.0);\n  vec2 v = a * vec2(s.lo, s.hi);\n  return vec2(min(v.x, v.y), max(v.x, v.y));\n}\n");
+    let mut val = String::from(
+        "float gF(int f, vec2 q) {\n  float t[G_N];\n  for (int k = 0; k < G_N; k++) t[k] = 0.0;\n  t[0] = q.x; t[1] = q.y; t[2] = uPos;\n  vec3 s = vec3(gT0(t), gT1(t), gT2(t));\n  float p[G_N];\n  for (int k = 0; k < G_N; k++) p[k] = dot(uPA[k], s) + uPb[k];\n",
+    );
+    let mut dual = String::from(
+        "vec4 gFD(int f, vec2 q) {\n  vec4 t[G_N];\n  for (int k = 0; k < G_N; k++) t[k] = vec4(0.0);\n  t[0] = vec4(q.x, 1.0, 0.0, 0.0); t[1] = vec4(q.y, 0.0, 1.0, 0.0); t[2] = vec4(uPos, 0.0, 0.0, 0.0);\n  vec4 s0 = gT0d(t);\n  vec4 s1 = gT1d(t);\n  vec4 s2 = gT2d(t);\n  vec4 p[G_N];\n  for (int k = 0; k < G_N; k++) p[k] = uPA[k].x * s0 + uPA[k].y * s1 + uPA[k].z * s2 + vec4(uPb[k], 0.0, 0.0, 0.0);\n",
+    );
+    let mut inter = String::from(
+        "Div gFI(int f, vec2 lo, vec2 hi) {\n  vec2 t[G_N];\n  for (int k = 0; k < G_N; k++) t[k] = vec2(0.0);\n  t[0] = vec2(lo.x, hi.x); t[1] = vec2(lo.y, hi.y); t[2] = vec2(uPos);\n  Div s0 = gT0i(t);\n  Div s1 = gT1i(t);\n  Div s2 = gT2i(t);\n  if (gi_none(s0) || gi_none(s1) || gi_none(s2)) return gi_empty();\n  int dm = min(s0.d, min(s1.d, s2.d));\n  vec2 p[G_N];\n  for (int k = 0; k < G_N; k++) p[k] = gs_term(uPA[k].x, s0) + gs_term(uPA[k].y, s1) + gs_term(uPA[k].z, s2) + vec2(uPb[k]);\n",
+    );
+    for (k, (_, name)) in items.iter().skip(3).enumerate() {
+        let _ = writeln!(val, "  if (f == {k}) return {name}(p);");
+        let _ = writeln!(dual, "  if (f == {k}) return {name}d(p);");
+        let _ = writeln!(inter, "  if (f == {k}) return gi_wk({name}i(p), dm);");
+    }
+    val.push_str("  return 0.0;\n}\n");
+    dual.push_str("  return vec4(0.0);\n}\n");
+    inter.push_str("  return gi_empty();\n}\n");
+    s.push_str(&val);
+    s.push_str(&dual);
+    s.push_str(&inter);
+    let out = Scene2d { glsl: s, eq: eq.is_some() as usize, cuts: g.cuts.len(), lines, affine: Vec::new(), params: g.params.clone(), values: Vec::new(), value: false, hidden: Vec::new() };
+    Ok(if g.value { as_value(out) } else { out })
+}
+
 /// 値の塗りの印を付ける（`#define G_VALUE 1`。同じ式の曲線の GLSL と別のものにする: 画面の自動の判定は GLSL ごとに覚えるので）
 fn as_value(mut s: Scene2d) -> Scene2d {
     s.glsl = format!("#define G_VALUE 1

@@ -845,7 +845,7 @@ export async function runView2d(host: View2dHost, show: (text: string) => void):
 export type SlicesHost = {
   viewer: Viewer
   /** 今の式を全部消して、2D の切り口・xy 平面・位置 0・表示範囲 ±5 にして、この式だけを描き、計算が全部終わるまで待つ */
-  load(latex: string): Promise<void>
+  load(latex: string, surface?: SlicesSurface): Promise<void>
   /** 計算が全部終わるまで待つ */
   idle(): Promise<void>
   /** 今までの計算の依頼の数（全部の式の合計） */
@@ -860,7 +860,10 @@ export type SlicesHost = {
   volume?(): boolean
 }
 
-export const SLICES_CASES: { label: string; latex: string }[] = [
+/** 座標面で切る（文書 10 の SL12）: 座標系（用意した球・円柱座標、「曲面を書く…」のトーラス）と、横と奥を入れ替えるか。固定するのは座標 0（r・ρ・a） */
+export type SlicesSurface = { coord: 'sphere' | 'cylinder' | 'torus'; swap?: boolean }
+
+export const SLICES_CASES: { label: string; latex: string; surface?: SlicesSurface }[] = [
   { label: '球 x^2+y^2+z^2=4', latex: 'x^2+y^2+z^2=4' },
   { label: '球体 x^2+y^2+z^2≤4', latex: 'x^2+y^2+z^2\\le4' },
   { label: 'z = x^2+y^2（等高線）', latex: 'z=x^2+y^2' },
@@ -875,6 +878,12 @@ export const SLICES_CASES: { label: string; latex: string }[] = [
   { label: '重い積分 ∫₀¹cos(t r²)dt', latex: '\\int_0^1\\cos\\left(t\\left(x^2+y^2+z^2\\right)\\right)dt' },
   // ベクトル場（SL8）: 面の中の成分の矢印と垂直な成分の色。計算担当が毎コマ（道 2）
   { label: 'ベクトル場 (−yz, xz, x)', latex: '\\left(-yz,xz,x\\right)' },
+  // 座標面で切る（SL12）: 道 1 は座標系の写像と式の GLSL（位置 c は uPos）。道 2 は代入した式を計算担当が毎コマ
+  { label: '球 r=c ⇄ ジャイロイド', latex: '\\sin x\\cos y+\\sin y\\cos z+\\sin z\\cos x=0', surface: { coord: 'sphere', swap: true } },
+  { label: '球 r=c 密度', latex: '1-\\frac{x^2+y^2+z^2}{4}', surface: { coord: 'sphere' } },
+  { label: '円柱 ρ=c z=x', latex: 'z=x', surface: { coord: 'cylinder' } },
+  { label: 'トーラス a=c z=0.25', latex: 'z=0.25', surface: { coord: 'torus' } },
+  { label: 'トーラス a=c besselJ', latex: '\\operatorname{besselJ}\\left(0,\\sqrt{x^2+y^2+z^2}\\right)=0.3', surface: { coord: 'torus' } },
 ]
 
 type SlicesResult = {
@@ -917,7 +926,7 @@ export async function runSlices(host: SlicesHost, show: (text: string) => void):
   const results: SlicesResult[] = []
   for (const [n, c] of cases.entries()) {
     show(`${n + 1} / ${cases.length}: ${c.label}\n\n${formatSlices(results)}`)
-    await host.load(c.latex)
+    await host.load(c.latex, c.surface)
     await sleep(300)
     const gpuPath = host.gpu()
     let volumeFrames = 0

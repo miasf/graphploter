@@ -123,7 +123,12 @@ void main() {
   vec4 dv = vec4(0.0);
   vec3 acc = vec3(0.0);
   float n = 0.0;
-  bool sub = false;
+  // 画素の矩形の上の値の幅が色の範囲の 1/4 を超えたら、4 点の色の平均にする（縮小したときのちらつき）。
+  // gFI はループの外で呼ぶ（ループの中の分岐で呼ぶと、Windows の Chrome（Direct3D）のコンパイルが何倍も遅くなる:
+  // 三角関数の多い式で 14 秒 → 2 秒。座標面の断面（SL12）の写像の区間が加わると 17 秒 → 3 秒）
+  float span = abs(uRange.y - uRange.x);
+  Div r = gFI(0, vQ - 0.5 * px, vQ + 0.5 * px);
+  bool sub = span > 0.0 && !(r.hi - r.lo <= 0.25 * span);
   for (int it = 0; it < uIters; it++) {
     int f = 0;
     vec2 p = vQ;
@@ -151,10 +156,6 @@ void main() {
         cover = 0.0;
         break;
       }
-      // 画素の矩形の上の値の幅が色の範囲の 1/4 を超えたら、4 点の色の平均にする（縮小したときのちらつき）
-      float span = abs(uRange.y - uRange.x);
-      Div r = gFI(0, vQ - 0.5 * px, vQ + 0.5 * px);
-      sub = span > 0.0 && !(r.hi - r.lo <= 0.25 * span);
     } else if (d.x == d.x && abs(d.x) < 3.0e38) {
       acc += vColor(d.x);
       n += 1.0;
@@ -164,8 +165,13 @@ void main() {
   vec3 col = n > 0.0 ? acc / n : vColor(dv.x);
   // 1 画素で値がどれだけ変わるか（勾配の向きに）
   float g = gLen(dv.yz * px);
-  col *= 1.0 - 0.2 * vBand(dv.x, g, uBandStep, uRange);
-  float line = max(vLine(dv.x, g, uLevel), max(vGrid(vQ.x, uGridSpacing.x, px.x), vGrid(vQ.y, uGridSpacing.y, px.y)));
+  // 1 画素の変化 g（二重数）が、画素の矩形の上の区間の幅（打ち消し合う項の変化の和の目安）の 10⁻⁵ 倍より小さい所は、
+  // 32 ビットの丸めの雑音とみなして等値線・段の境の線を引かない。座標面がちょうど等値面のとき（球の中の密度を球面 r = c で切ると
+  // 値は一定。文書 10 の SL12）、項が打ち消し合った残りの丸めの雑音が線の模様になるため（区間が無限なら今までどおり引く）
+  float w = r.hi - r.lo;
+  bool level = !(w < 3.0e38) || g > 1e-5 * w;
+  col *= 1.0 - 0.2 * (level ? vBand(dv.x, g, uBandStep, uRange) : 0.0);
+  float line = max(level ? vLine(dv.x, g, uLevel) : 0.0, max(vGrid(vQ.x, uGridSpacing.x, px.x), vGrid(vQ.y, uGridSpacing.y, px.y)));
   col = mix(col, uGridColor, line * uGridStrength);
   float alpha = max(uFill, line) * cover;
   if (alpha <= 0.0) discard;

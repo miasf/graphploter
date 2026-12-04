@@ -960,6 +960,24 @@ impl Program {
         &self.vars
     }
 
+    /// 値が定義される所で −1、定義されない所で NaN になる式（0·F − 1）。恒等式の領域の塗り（2D）に使う:
+    /// 代入して作った恒等式（座標面の上の x² + y² + z² = 4 など。文書 10 の SL12）の F は丸めの誤差で ±10⁻¹⁶ ほど揺れ、F ≤ 0 は模様になる
+    pub fn defined_marker(&self) -> Program {
+        let mut p = self.clone();
+        let c = &mut p.code;
+        let Some(&out) = c.outs.first() else { return p };
+        let n = c.ops.len();
+        c.ops.push(Op::Const(C::new(0.0, 0.0)));
+        c.ops.push(Op::Bin(BinOp::Mul, n, out));
+        c.ops.push(Op::Const(C::new(1.0, 0.0)));
+        c.ops.push(Op::Bin(BinOp::Sub, n + 1, n + 2));
+        if !c.proxies.is_empty() {
+            c.proxies.extend([None, None, None, None]);
+        }
+        c.outs = vec![n + 3];
+        p
+    }
+
     /// k 番目の変数を使っているか（定数に畳み込まれて消えた変数は使っていない）
     pub fn uses_var_index(&self, k: usize) -> bool {
         self.code.ops.iter().any(|op| matches!(op, Op::Var(j) if *j == k))
