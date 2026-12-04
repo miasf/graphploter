@@ -48,6 +48,23 @@ struct Region {
     inner_bisections: usize,
     /// 標本の間隔より細い所を探すときの拡大の回数（[`ZOOMS`]。適応型の積分では、尖った先の近くの細い切り口も拾えるよう増やす）
     zooms: u32,
+    /// 条件の式の変数の並び（[`Input`]）。空なら、変数 k は箱の座標 k（今までの道）
+    inputs: Vec<Input>,
+    /// 一番内側でない座標の、切り口の端の二分法の回数（ふつうは [`BISECTIONS`]。断面の積分の c の範囲を探すときは減らす）
+    bisections: usize,
+    /// 適応型の積分の相対誤差の目標に掛ける数（ふつうは 1。断面の積分 A(c) は 100: 答えの目標が 10⁻⁶ で、端の近くの細い切り口で
+    /// 値の打ち消しのため 10⁻¹¹ に届かず、計算の回数の上限まで使い切っていた）
+    rel_scale: f64,
+    /// 箱を探す格子の分割数（ふつうは [`GRID`]。断面の積分の c の範囲を探すときは粗く）
+    grid: usize,
+}
+
+/// 条件の式の変数ごとの値の出どころ（断面の積分 A(c)。文書 10 の SL6）: 箱の座標の番号か、固定した数。
+/// 3 変数の条件を、縦の座標を c に固定した 2 変数の領域として積分する・縦の座標をいちばん外側にして切り口を探す、のに使う
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Input {
+    Coord(usize),
+    Fixed(f64),
 }
 
 /// 箱の座標 s から積分の変数 x への変換。端の書かれていない向きを、有限の箱に写す（[`integrate`] だけで使う）
@@ -83,6 +100,26 @@ impl Map {
 }
 
 impl Region {
+    /// 固定した数の列（[`Input::Fixed`] ごとに長さ len。ほかは空）
+    fn fixed_columns(&self, len: usize) -> Vec<Vec<f64>> {
+        self.inputs.iter().map(|i| if let Input::Fixed(v) = i { vec![*v; len] } else { Vec::new() }).collect()
+    }
+
+    /// 箱の座標の列 cols から、条件の式の変数の並びの列（[`Input`]）
+    fn program_inputs<'a>(&self, cols: &'a [Vec<f64>], consts: &'a [Vec<f64>]) -> Vec<&'a [f64]> {
+        if self.inputs.is_empty() {
+            return cols.iter().map(|c| c.as_slice()).collect();
+        }
+        self.inputs
+            .iter()
+            .zip(consts)
+            .map(|(i, c)| match i {
+                Input::Coord(k) => cols[*k].as_slice(),
+                Input::Fixed(_) => c.as_slice(),
+            })
+            .collect()
+    }
+
     /// d 番目の座標を ts に変えた点（ほかは p のまま）が、領域に入るか
     fn inside_line(&self, p: &[f64; 3], d: usize, ts: &[f64]) -> Vec<bool> {
         let cols: Vec<Vec<f64>> = (0..self.n).map(|k| if k == d { ts.to_vec() } else { vec![p[k]; ts.len()] }).collect();
@@ -97,7 +134,8 @@ impl Region {
             mapped = cols.iter().zip(&self.maps).map(|(c, m)| c.iter().map(|&s| m.x(s)).collect()).collect();
             &mapped
         };
-        let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+        let consts = self.fixed_columns(len);
+        let inputs = self.program_inputs(cols, &consts);
         let mut ok = vec![true; len];
         let mut out = vec![C::new(0.0, 0.0); len];
         for prog in &self.progs {
@@ -113,7 +151,8 @@ impl Region {
     /// 点 p（座標 d を t にしたもの）で、条件の値のいちばん小さいもの（領域に入れば 0 以上。計算できなければ NaN）
     fn margin(&self, p: &[f64; 3], d: usize, t: f64) -> f64 {
         let cols: Vec<Vec<f64>> = (0..self.n).map(|k| vec![self.maps[k].x(if k == d { t } else { p[k] })]).collect();
-        let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+        let consts = self.fixed_columns(1);
+        let inputs = self.program_inputs(&cols, &consts);
         let mut out = [C::new(0.0, 0.0)];
         let mut m = f64::INFINITY;
         for prog in &self.progs {
@@ -256,7 +295,7 @@ impl Region {
                     w = *p;
                     return (a, w);
                 }
-                for _ in 0..BISECTIONS {
+                for _ in 0..self.bisections {
                     let c = 0.5 * (a + b);
                     if c == a || c == b {
                         break;
@@ -428,14 +467,11 @@ impl Region {
     }
 }
 
-/// 領域 {p | すべての progs(p) ≥ 0} の上の積分の点と重み。progs の変数は積分の変数（n 個。3 個まで）。
-/// known は、条件に数で書かれている変数ごとの端（下・上。無ければ None）。
-/// 領域が見つからない・有界でないときは Err
-pub fn quadrature(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f64>)]) -> Result<Vec<([f64; 3], f64)>, String> {
-    assert!((1..=3).contains(&n) && known.len() == n);
-    let g = GRID[n - 1];
-    let mut region = Region { progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: BISECTIONS, zooms: ZOOMS };
-    // 1. 箱を探す: 端の書かれていない向きは、幅を 2 倍ずつ広げる。領域が箱の端（広げた向き）に触れなくなったら終わり
+/// 領域を囲む箱を探す（[`quadrature`] の 1）: 端の書かれていない向きは、幅を 2 倍ずつ広げる。領域が箱の端（広げた向き）に触れなくなったら終わり。
+/// 箱は `region.lo`・`region.hi` に入り、入る格子の点の番号の範囲を返す。空の領域なら Ok(None)。見つからない・有界でなければ Err
+fn find_box(region: &mut Region, known: &[(Option<f64>, Option<f64>)]) -> Result<Option<[(usize, usize); 3]>, String> {
+    let n = region.n;
+    let g = region.grid;
     let mut ext = None;
     let mut seen = false;
     for k in -3..=20 {
@@ -448,7 +484,7 @@ pub fn quadrature(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f
                 (None, None) => (-s, s),
             };
             if region.lo[i] >= region.hi[i] {
-                return Ok(Vec::new()); // 下の端 ≥ 上の端: 空の領域
+                return Ok(None); // 下の端 ≥ 上の端: 空の領域
             }
         }
         let open = known.iter().any(|(lo, hi)| lo.is_none() || hi.is_none());
@@ -465,18 +501,56 @@ pub fn quadrature(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f
             // 全部の端が書かれている: 箱はこれで決まり。入る点が無ければ空の領域（積分は 0）
             match found {
                 Some(e) => ext = Some(e),
-                None => return Ok(Vec::new()),
+                None => return Ok(None),
             }
             break;
         }
     }
-    let Some(ext) = ext else {
-        return Err(if seen {
+    match ext {
+        Some(e) => Ok(Some(e)),
+        None => Err(if seen {
             "積分する領域が、どこまでも続いているようです（変数の範囲を 0 ≤ x ≤ 1 のように書いてください）".into()
         } else {
-            "積分する領域が見つかりません（空か、とても小さいか、原点からとても遠くにあります。変数の範囲を 0 ≤ x ≤ 1 のように書いてください）".into()
-        });
+            NOT_FOUND.into()
+        }),
+    }
+}
+
+/// [`find_box`] の誤り: 広げた箱のどれにも格子の点が入らない
+const NOT_FOUND: &str = "積分する領域が見つかりません（空か、とても小さいか、原点からとても遠くにあります。変数の範囲を 0 ≤ x ≤ 1 のように書いてください）";
+
+/// 領域の広がり（[`extent`]）: 領域を囲む箱と、いちばん外側の座標（箱の座標 0）の切り口の区間
+pub struct Extent {
+    pub lo: [f64; 3],
+    pub hi: [f64; 3],
+    pub outer: Vec<(f64, f64)>,
+}
+
+/// 領域 {p | すべての progs ≥ 0} の広がり（断面の積分 A(c) の、c の範囲を決める。文書 10 の SL6）。
+/// `inputs` は条件の式の変数ごとの出どころ（箱の座標 0 をいちばん外側の座標にしたいときに並べ替える）。
+/// 箱の座標 0 の切り口は、端を二分法で詰めた区間（区間の端は領域のすぐ内側）。速さのため、箱を探す格子は粗く（24 分割）、
+/// 細い所を探す拡大は 2 回（標本の間隔の 1/64 まで）にする。なめらかな先（球の極など）では、端は本当の端より箱の幅の 10⁻⁶ ほど内側になる。
+/// 空の領域・広げた箱のどれにも格子の点が入らない（箱の外にしか無い）なら Ok(None)
+pub fn extent(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f64>)], inputs: Vec<Input>) -> Result<Option<Extent>, String> {
+    assert!((1..=3).contains(&n) && known.len() == n);
+    let mut region = Region { progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: BISECTIONS, zooms: 2, inputs, bisections: 20, rel_scale: 1.0, grid: GRID[n - 1].min(24) };
+    let ext = match find_box(&mut region, known) {
+        Err(e) if e == NOT_FOUND => return Ok(None),
+        r => r?,
     };
+    let Some(ext) = ext else { return Ok(None) };
+    region.shrink(ext, known);
+    let outer = region.sections(&mut [0.0; 3], 0, None).into_iter().filter(|s| s.b >= s.a).map(|s| (s.a, s.b)).collect();
+    Ok(Some(Extent { lo: region.lo, hi: region.hi, outer }))
+}
+
+/// 領域 {p | すべての progs(p) ≥ 0} の上の積分の点と重み。progs の変数は積分の変数（n 個。3 個まで）。
+/// known は、条件に数で書かれている変数ごとの端（下・上。無ければ None）。
+/// 領域が見つからない・有界でないときは Err
+pub fn quadrature(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f64>)]) -> Result<Vec<([f64; 3], f64)>, String> {
+    assert!((1..=3).contains(&n) && known.len() == n);
+    let mut region = Region { progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: BISECTIONS, zooms: ZOOMS, inputs: Vec::new(), bisections: BISECTIONS, rel_scale: 1.0, grid: GRID[n - 1] };
+    let Some(ext) = find_box(&mut region, known)? else { return Ok(Vec::new()) };
     region.shrink(ext, known);
     // 2・3. 切り口ごとに点を置く
     let mut out = Vec::new();
@@ -488,7 +562,7 @@ impl Region {
     /// 箱を領域に合わせて縮める（入る点の範囲の 3 マス外まで。書かれている端は越えない）。箱があまり縮まなくなったら終わり。
     /// 格子の点が領域の先の細い所（格子の間隔より細い）を外すので、余裕を持たせる。細い所は、後で線の上の標本と二分法で探す
     fn shrink(&mut self, mut ext: [(usize, usize); 3], known: &[(Option<f64>, Option<f64>)]) {
-        let (n, g) = (self.n, GRID[self.n - 1]);
+        let (n, g) = (self.n, self.grid);
         let region = self;
     for _ in 0..60 {
         let mut shrunk = false;
@@ -517,7 +591,7 @@ impl Region {
         let n = self.n;
         let innermost = d == n - 1;
         // 外側ほど目標を厳しくする（内側の積分の誤差は、外側の値の誤差として足される）。区間の数の上限は 3 重で控えめに
-        let tol = quad::Tol { rel: [[1e-10, 0.0, 0.0], [1e-9, 1e-11, 0.0], [1e-8, 1e-9, 1e-10]][n - 1][d], panels: [[400, 0, 0], [300, 150, 0], [40, 30, 30]][n - 1][d], ends: true };
+        let tol = quad::Tol { rel: self.rel_scale * [[1e-10, 0.0, 0.0], [1e-9, 1e-11, 0.0], [1e-8, 1e-9, 1e-10]][n - 1][d], panels: [[400, 0, 0], [300, 150, 0], [40, 30, 30]][n - 1][d], ends: true };
         let mut total = 0.0;
         let secs = self.sections(p, d, hint);
         for sec in secs {
@@ -581,8 +655,19 @@ pub fn program_integrand(f: &Program) -> impl Fn(&[&[f64]], &mut [f64]) + '_ {
 /// 計算の回数が上限を超えた・格子の点が 1 つも入らないときは None（呼び出し側が [`quadrature`] に戻す）。
 /// 誤差が目標に届かなかったかは `budget.rough`
 pub fn integrate(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f64>)], f: &Integrand, budget: &quad::Budget) -> Option<f64> {
+    integrate_in(progs, n, known, Vec::new(), 1.0, 0, f, budget).ok().flatten().filter(|&(_, done)| done).map(|(v, _)| v)
+}
+
+/// [`integrate`] の、条件の式の変数の並び（[`Input`]。断面の積分 A(c) で縦の座標を c に固定する）を選べる版。
+/// 格子の点が 1 つも入らないときは Err(())（[`integrate`] は None。断面の積分では、とても細い・空の切り口として 0 にする）。
+/// 値は (値, 計算の回数の上限の中で終わったか)。上限に届いても、値が有限なら返す（断面の積分は、近似の印を付けて使う）。
+/// `rel_scale` は相対誤差の目標に掛ける数（[`integrate`] は 1）。`grid` は箱を探す格子の分割数（0 なら [`GRID`]。粗いほど速いが、
+/// 格子より細い領域を見落として Err(()) になりやすい）
+#[allow(clippy::too_many_arguments)]
+pub fn integrate_in(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f64>)], inputs: Vec<Input>, rel_scale: f64, grid: usize, f: &Integrand, budget: &quad::Budget) -> Result<Option<(f64, bool)>, ()> {
     assert!((1..=3).contains(&n) && known.len() == n);
-    let mut region = Region { progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: 52, zooms: 7 };
+    let grid = if grid == 0 { GRID[n - 1] } else { grid };
+    let mut region = Region { progs, n, lo: [0.0; 3], hi: [0.0; 3], maps: [Map::Id; 3], inner_bisections: 52, zooms: 7, bisections: BISECTIONS, rel_scale, inputs, grid };
     let mut boxed = Vec::with_capacity(n);
     for (i, &(lo, hi)) in known.iter().enumerate() {
         let (m, a, b) = match (lo, hi) {
@@ -592,12 +677,12 @@ pub fn integrate(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f6
             (None, None) => (Map::Both, -1.0, 1.0),
         };
         if a >= b {
-            return Some(0.0); // 下の端 ≥ 上の端: 空の領域
+            return Ok(Some((0.0, true))); // 下の端 ≥ 上の端: 空の領域
         }
         (region.maps[i], region.lo[i], region.hi[i]) = (m, a, b);
         boxed.push((Some(a), Some(b)));
     }
-    let ext = region.grid_extent(GRID[n - 1])?;
+    let ext = region.grid_extent(grid).ok_or(())?;
     region.shrink(ext, &boxed);
     // 領域が無限遠まで届いているか（写した箱の、無限遠の側の端まで縮まなかった）
     let unbounded = (0..n).any(|i| match region.maps[i] {
@@ -616,7 +701,7 @@ pub fn integrate(progs: Vec<Program>, n: usize, known: &[(Option<f64>, Option<f6
     // 無限遠まで届く領域で誤差が目標に届かないのは、ほとんど積分が発散しているとき（帯 0 ≤ x + y ≤ 1 の上の 1 など）。
     // 数を返さず、今までの道（「どこまでも続いている」の誤り）に任せる
     if unbounded && budget.rough.get() {
-        return None;
+        return Ok(None);
     }
-    (!budget.exhausted() && v.is_finite()).then_some(v)
+    Ok(v.is_finite().then_some((v, !budget.exhausted())))
 }

@@ -126,6 +126,10 @@ export interface PlotStyle {
    * 無ければ計算エンジンが設定の箱の全体の値の 1 %〜99 % で決めた範囲。計算し直さずに変わる。保存する
    */
   paintRange?: [number, number]
+  /**
+   * 断面の積分のグラフ A(c)（文書 10 の SL6・D6。⚙ の入・切）。無ければ既定（3 重積分の行で入、不等式の領域・3 変数の関数で切）。保存する
+   */
+  sliceGraph?: boolean
   /** 描画の方法（無ければ自動） */
   render?: RenderMode
   /** 積分の図の値の色（0 を中心にした符号付きの色 signed・等値線で塗る） */
@@ -883,6 +887,11 @@ export interface PlotRequest {
    * view は画面 V [横の最小, 最大, 奥の最小, 最大]（PI3 の上限で使う）。partners は交点の相手の行（PI4。同じ平面の、見えている曲線の行。D12）
    */
   poiOnly?: { view: [number, number, number, number]; partners?: PoiPartner[] }
+  /**
+   * 断面の積分 A(c) だけの頼み（文書 10 の SL6）。計算担当は図形を作らず、縦の座標（axes[2]）を c ∈ [lo, hi] のチェビシェフ・ロバットの点 n 個に
+   * 固定した 2 重積分を SliceAreaResponse で返す（設定の箱は home。無ければ domain）
+   */
+  sliceArea?: { lo: number; hi: number; n: number }
   /** 常微分方程式の初期値（計算エンジン用の式。成分ごと。空なら既定） */
   odeInit?: string[]
   /** 常微分方程式の初期時刻（計算エンジン用の式。空なら 0）と、前の保存データか（#131） */
@@ -1062,6 +1071,9 @@ export interface PoiPartner {
   coord: PlotRequest['coord']
   ranges: ParamRanges
 }
+
+/** 断面の積分の返事（data は計算エンジンの列 [範囲の下, 上, 合計, 近似か, 点の数, c…, A…]。sliceArea.ts の readSliceArea で読む） */
+export type SliceAreaResponse = { requestId: number; ok: true; data: Float64Array; ms: number } | { requestId: number; ok: false; error: string }
 
 export type PoiResponse = { requestId: number; ok: true; poi: Float64Array; info: Float64Array; ms: number } | { requestId: number; ok: false; error: string }
 

@@ -58,6 +58,7 @@ pub mod weierstrass;
 pub mod conformal;
 pub mod fourier;
 pub mod section;
+pub mod slice_area;
 pub mod lic;
 pub mod ftle;
 pub mod raster;
@@ -121,6 +122,8 @@ pub struct MeshResult {
     /// 値の塗り（文書 10 の SL3）: 3 変数の関数・2D の断面の値の塗り（`w = f` の値・陰関数の F の値・3 重積分の図）。
     /// 色の範囲は設定の箱の全体で決めた `value_range`（断面の位置・画面の範囲によらない）。2D の格子用の座標の 3 つ目も値（等値線）
     value_paint: bool,
+    /// 断面の積分 A(c)（文書 10 の SL6。[`slice_area_spec`] を呼んだ plot だけ）: [範囲の下, 上, 合計, 近似か, 点の数, c…, A…]
+    slice_area: Vec<f64>,
     /// 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる順）での値と n（[`hidden_style`]）。
     /// value_range が無ければ、不等式の領域の霧（値は G = max G_i。G ≤ 0 が中身）
     volume: Option<(Vec<f32>, usize)>,
@@ -226,6 +229,7 @@ impl MeshResult {
             coord: None,
             value_range: None,
             value_paint: false,
+            slice_area: Vec::new(),
             volume: None,
             defs: Default::default(),
             gpu2d: None,
@@ -328,6 +332,11 @@ impl MeshResult {
     #[wasm_bindgen(getter)]
     pub fn value_paint(&self) -> bool {
         self.value_paint
+    }
+    /// 断面の積分 A(c)（文書 10 の SL6。[`slice_area_spec`] を呼んだ plot だけ。無ければ空）:
+    /// [範囲の下, 上, 合計, 近似か（1/0）, 点の数 n, c が n 個, A が n 個]。範囲が空（A ≡ 0）なら下・上は NaN で n = 0
+    pub fn take_slice_area(&mut self) -> Vec<f64> {
+        std::mem::take(&mut self.slice_area)
     }
     /// 伝達関数の格子の 1 辺の点の数（伝達関数でなければ 0）
     pub fn volume_n(&self) -> u32 {
@@ -756,6 +765,7 @@ pub fn coord_grid(
         coord: None,
         value_range: None,
         value_paint: false,
+        slice_area: Vec::new(),
         volume: None,
         defs: Default::default(),
         gpu2d: None,
@@ -1302,6 +1312,8 @@ pub fn plot(
     // 像集合の曲面の入力側の位置を返すか（IV8）。同じく最初に取り出す
     let keep_source = INTEGRAL_KEEP_SOURCE.with(|s| s.replace(false));
     let flat_pos = take_flat_pos();
+    // 断面の積分だけの頼み（SL6。その 1 回だけ効く）
+    let slice_spec = SLICE_AREA_SPEC.with(|s| s.take());
     // 流れの絵を帯に分けて計算する段階（B8）。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す
     let raster_mode = RASTER_MODE.with(|m| std::mem::replace(&mut *m.borrow_mut(), RasterMode::Normal));
     RASTER_OUT.with(|o| o.borrow_mut().clear());
@@ -1396,6 +1408,25 @@ pub fn plot(
     let flow = FLOW_STYLE.with(|s| s.borrow_mut().take());
     let ftle_opt = FTLE_STYLE.with(|s| s.replace(FtleStyle::default()));
     let _ = equation::take_flat_gpu();
+    // 断面の積分 A(c)（文書 10 の SL6）: 図形は作らず、3 次元の式として読んで（2D の切り口・位置を入れない）縦の座標ごとの 2 重積分だけ
+    if let Some((lo, hi, count)) = slice_spec {
+        let mut own = space.clone();
+        own.flat_slice = false;
+        own.flat_pos = 0.0;
+        equation::set_flat_view(false);
+        let compiled = equation::compile_with(source, &consts, &own).map_err(|e| JsError::new(&e))?;
+        let target = slice_area::target(&compiled).map_err(|e| JsError::new(&e))?;
+        let home_dom = match home {
+            Some(h) => mesh::Domain { lo: [h[0], h[2], h[4]], hi: [h[1], h[3], h[5]] },
+            None => mesh::Domain { lo: [domain[0], domain[2], domain[4]], hi: [domain[1], domain[3], domain[5]] },
+        };
+        let r = slice_area::slice_area(&target, home_dom, lo, hi, count as usize).map_err(|e| JsError::new(&e))?;
+        let mut m = MeshResult::blank(flat);
+        m.kind = format!("断面の積分（{}）", target.what);
+        m.slice_area = r.pack();
+        m.used_params = compiled.used_params();
+        return Ok(m);
+    }
     equation::set_flat_view(flat);
     let plot = equation::compile_with(source, &consts, &space).map_err(|e| JsError::new(&e))?;
     // 2D の切り口の位置でずらした式の、ずらす前の式（画素ごとの描き方の式を作る。文書 10 の SL1）
@@ -1829,6 +1860,7 @@ pub fn plot(
         geodesic_vars,
         value_range: built.value_range,
         value_paint: built.value_paint,
+        slice_area: Vec::new(),
         volume: built.volume,
         // 座標系を使う式では、切り口のふたの元と立体の印を返さない（座標の値の空間の平らなふたは、移した後の切り口に合わない）
         solid: built.shape.as_ref().is_some_and(|s| s.solid) && !flat && coord.is_none(),
@@ -3057,6 +3089,20 @@ pub fn flat_position(pos: f64) {
 
 fn take_flat_pos() -> f64 {
     FLAT_POS.with(|p| p.replace(0.0))
+}
+
+thread_local! {
+    /// 次の [`plot`] だけに効く、断面の積分の頼み（[`slice_area_spec`]）
+    static SLICE_AREA_SPEC: std::cell::Cell<Option<(f64, f64, u32)>> = const { std::cell::Cell::new(None) };
+}
+
+/// 次の [`plot`] で、図形を作らずに断面の積分 A(c)（文書 10 の SL6）だけを求める。縦の座標（`axes[2]`。2D の断面の平面に垂直な座標）を
+/// c ∈ [lo, hi] のチェビシェフ・ロバットの点 n 個に固定した 2 重積分。式・定義・パラメータ・次元・回転は plot と同じ道で渡す。
+/// 設定の箱は [`home_box`]（無ければ plot の範囲）。結果は [`MeshResult::take_slice_area`]。
+/// 点を 9 → 17 → 33 → 65 と増やして呼ぶと、前の点は覚えた値を使う（同じ式・箱・範囲の間）
+#[wasm_bindgen]
+pub fn slice_area_spec(lo: f64, hi: f64, n: u32) {
+    SLICE_AREA_SPEC.with(|s| s.set(Some((lo, hi, n))));
 }
 
 thread_local! {
@@ -5522,6 +5568,7 @@ impl Shape {
             coord: None,
             value_range: None,
             value_paint: false,
+            slice_area: Vec::new(),
             volume: None,
             solid,
             field,
@@ -5660,6 +5707,7 @@ impl CapSource {
             coord: None,
             value_range: None,
             value_paint: false,
+            slice_area: Vec::new(),
             volume: None,
             defs: Default::default(),
             gpu2d: None,

@@ -23,7 +23,7 @@
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { buildPlotRequest, requestCap, requestCoordGrid, requestPoiOnly, restartWorkers, sendPlotRequest } from './lib/plotClient'
+  import { buildPlotRequest, requestCap, requestCoordGrid, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest } from './lib/plotClient'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, loadPickSetting, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
@@ -61,6 +61,7 @@
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
   import { domainWithView, sameView2d, savedView2d, screenAxes, view2dOf, viewText, type View2d } from './lib/view2dSave'
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
+  import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
@@ -801,6 +802,7 @@
       // 断面のままでも、霧の濃さ・陰影などを変えていれば残す
       hidden: it.hidden && JSON.stringify(it.hidden) !== JSON.stringify(DEFAULT_HIDDEN) ? it.hidden : undefined,
       paintRange: validRange(it.paintRange),
+      sliceGraph: typeof it.sliceGraph === 'boolean' ? it.sliceGraph : undefined,
       complexCoords: it.complexCoords || undefined,
       complexEval: it.complexEval || undefined,
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
@@ -911,6 +913,7 @@
         heightColor: savedHeightColor(si.heightColor),
         lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
         paintRange: validRange(si.paintRange),
+        sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
@@ -1389,6 +1392,8 @@
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewer?.gpuShown(it.id) })),
       // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
       flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical] },
+      // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
+      sliceArea: { requests: sliceAreaRequests, rows: Object.fromEntries(Object.entries(sliceAreas).map(([id, s]) => [id, { stage: s.stage, total: s.data?.total, support: s.data?.support, error: s.error }])) },
     })
   }
 
@@ -2009,6 +2014,8 @@
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
     } else item.info = [res.kind, size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
+    refreshSliceArea(item)
     // 写像の行を選んだのに、その行が無い・誤りがある（文書 4 の C2）
     if (!res.mesh.transformOnly && item.mapCoord !== undefined && !mapRow) {
       const m = items.find((it) => it.id === item.mapCoord)
@@ -4949,6 +4956,85 @@
     setFlatPos(r.pos, true)
   }
 
+  // ---- 断面の積分のグラフ A(c)（文書 10 の SL6・D6）----
+  // 対象は 3 重積分の行（図の式 cases(f, 領域) = 0 で頼む）・不等式の領域（断面積）・3 変数の関数（領域は設定の箱）。
+  // 頼むのは式の行の細かい描き直しが届いたとき（式・パラメータ・定義・平面・設定の箱が変わった）と、グラフを出したとき。
+  // 鍵（sliceAreaKey）に位置・画面は入れないので、断面を動かしても頼まない（印は届いた点の補間多項式から毎コマ読む）。
+  // 点は 9 → 17 → 33 → 65 と増やして頼み、届いた分で線を引き直す（計算担当が前の点の値を覚えている）
+
+  /** 式ごとの断面の積分（鍵・届いた値・届いた点の数・誤り） */
+  let sliceAreas = $state<Record<number, { key: string; data: SliceAreaData | null; stage: number; error?: string }>>({})
+  /** 断面の積分の頼みの数（確かめる用。?framestats の __view2d） */
+  let sliceAreaRequests = 0
+
+  /** 断面の積分の対象の種類（対象でなければ null） */
+  function sliceKind(item: PlotItem): 'integral' | 'region' | 'scalar' | null {
+    if (item.param || item.error || isAux(item)) return null
+    if (hasIntegral(item.latex)) return integralCases(item) ? 'integral' : null
+    const info = item.info ?? ''
+    if (info.startsWith('3 変数の関数')) return 'scalar'
+    if (info.startsWith('不等式の領域')) return 'region'
+    return null
+  }
+
+  /** 3 重積分の行の、断面の積分を頼む式（cases(f, 領域) = 0。3 重積分でなければ undefined） */
+  function integralCases(item: PlotItem): string | undefined {
+    // 画面を描き直すたび（断面の再生中は毎コマ）に呼ばれるので、式ごとに覚える（範囲の欄の中身も鍵に入れる）
+    const memoKey = `${item.latex}\u0000${item.integralTarget ?? 0}\u0000${JSON.stringify(regions)}`
+    if (casesMemo.has(memoKey)) return casesMemo.get(memoKey)
+    const d = integralDisplay(item.latex, 1, 1, true, false, undefined, item.integralTarget ?? 0)
+    const cases = d && !('error' in d) ? d.cases : undefined
+    if (casesMemo.size > 200) casesMemo.clear()
+    casesMemo.set(memoKey, cases)
+    return cases
+  }
+  const casesMemo = new Map<string, string | undefined>()
+
+  /** ⚙ の「断面の積分のグラフ」が入か（無ければ既定: 3 重積分の行で入、ほかは切） */
+  const sliceGraphOn = (item: PlotItem) => item.sliceGraph ?? sliceKind(item) === 'integral'
+
+  /** グラフを出すか: 2D で断面を見ている（位置のスライダーが出ている）・行が見えている・入・対象 */
+  const sliceGraphShown = (item: PlotItem) => flat && (flatSlice || paintShown) && item.visible && sliceKind(item) !== null && sliceGraphOn(item)
+
+  /** 断面の積分を頼み直す（鍵が同じなら何もしない）。段ごとに頼み、鍵が変わったら途中でやめる */
+  async function refreshSliceArea(item: PlotItem) {
+    if (!sliceGraphShown(item)) return
+    const base = poiBase.get(item.id)
+    if (!base) return
+    let source: string | undefined
+    if (sliceKind(item) === 'integral') {
+      try {
+        source = latexToText(integralCases(item) ?? '')
+      } catch (e) {
+        sliceAreas[item.id] = { key: '', data: null, stage: 0, error: e instanceof Error ? e.message : String(e) }
+        return
+      }
+    }
+    const range = planeRange(domain, planeOf(space))
+    const key = sliceAreaKey({ ...base, source: source ?? base.source }, range)
+    if (sliceAreas[item.id]?.key === key) return
+    // 前の線は、新しい値が届くまで残す（点の数は 0 に戻して「細かくしています」）
+    const prev = sliceAreas[item.id]
+    sliceAreas[item.id] = { key, data: prev?.data ?? null, stage: 0 }
+    for (let n = nextStage(0); n !== undefined; n = nextStage(n)) {
+      sliceAreaRequests++
+      const res = await requestSliceArea(base, { lo: range[0], hi: range[1], n }, source)
+      const now = sliceAreas[item.id]
+      if (!now || now.key !== key || !items.includes(item)) return
+      if (!res.ok) {
+        sliceAreas[item.id] = { key, data: null, stage: 0, error: res.error.replace(/（\d+文字目）/g, '') }
+        return
+      }
+      sliceAreas[item.id] = { key, data: readSliceArea(res.data), stage: n }
+    }
+  }
+
+  /** ⚙ の「断面の積分のグラフ」 */
+  function setSliceGraph(item: PlotItem, on: boolean) {
+    item.sliceGraph = on === (sliceKind(item) === 'integral') ? undefined : on
+    refreshSliceArea(item)
+  }
+
   // ---- 立体の切り口 ----
 
   /** 陰関数・範囲で重ねた立体・不等式の領域の式（切り口のふたを計算担当が作る） */
@@ -5201,6 +5287,18 @@
             onGrid={(g) => setGrid(item, g)}
             onOpacity={(o) => setOpacity(item, o)}
             onPaintRange={(r) => setPaintRange(item, r)}
+            sliceGraphAvailable={flat && sliceKind(item) !== null ? sliceGraphOn(item) : undefined}
+            onSliceGraph={(on) => setSliceGraph(item, on)}
+            sliceGraph={sliceGraphShown(item)
+              ? {
+                  ...(sliceAreas[item.id] ?? { data: null, stage: 0 }),
+                  range: planeRange(domain, planeOf(space)),
+                  pos: flatLive ?? positionOf(space),
+                  name: prettyName(axisNames[planeOf(space)]),
+                  what: sliceKind(item) === 'region' ? '断面積' : '断面の積分',
+                }
+              : undefined}
+            onSlicePos={(c) => setFlatPos(c)}
             onComplexMode={(m) => setComplexMode(item, m)}
             onHidden={(patch) => setHidden(item, patch)}
             onComplexCoords={(on) => setComplexCoords(item, on)}

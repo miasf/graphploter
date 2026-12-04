@@ -2175,6 +2175,11 @@ export interface IntegralView {
   /** 3 重積分: 被積分関数の値を、領域の中の色（伝達関数）で描く */
   field?: boolean
   /**
+   * 3 重積分（変数が 3 つの範囲の積分）: 被積分関数と領域を、変数を x, y, z に直した `cases(f, 領域) = 0` の形にしたもの（LaTeX）。
+   * 被積分関数が定数で、図が領域そのものになるときも入れる。断面の積分 A(c)（文書 10 の SL6）を頼むのに使う
+   */
+  cases?: string
+  /**
    * 曲面・曲線の上を、被積分関数の値の色で塗る（latex は {(x, y, z, 値) | 条件} の形。最後の成分は座標ではなく色。
    * 計算エンジンには PLOT_VALUE_COLOR のビットで頼む）
    */
@@ -3502,22 +3507,25 @@ function integralView(
         ...swept,
       }
     }
+    // 値を色で塗る描き方（陰関数の F の値）は、名前を読み替えないので、変数を x, y, z に直す（断面の積分 A(c) も同じ形で頼む。SL6）
+    const to = new Map(names.map((n, k) => [n, 'xyz'[k]]))
+    const re = (ts: Token[]) => joinToks(ts.map((t) => to.get(t) ?? t))
+    const cases = names.length === 3 ? `\\begin{cases}${re(body)}&${re(cond)}\\end{cases}=0` : undefined
     if (names.length === 3 && !body.some((t) => names.includes(t)) && !field) {
       // 被積分関数が定数なら、色で塗っても一色になって形が分からない。領域そのもの（境目の面）を描く
       return {
         latex: set(paren(names.join(',')), joinToks(cond)),
         note: '被積分関数が定数なので、領域を描く（体積 × 値が積分の値）',
+        cases,
         ...swept,
       }
     }
     if (names.length === 3) {
-      // 値を色で塗る描き方（陰関数の F の値）は、名前を読み替えないので、変数を x, y, z に直す
-      const to = new Map(names.map((n, k) => [n, 'xyz'[k]]))
-      const re = (ts: Token[]) => joinToks(ts.map((t) => to.get(t) ?? t))
       return {
-        latex: `\\begin{cases}${re(body)}&${re(cond)}\\end{cases}=0`,
+        latex: cases!,
         note: '領域の中を、被積分関数の値の色で塗る（赤は正・青は負、|値| が大きいほど濃い）',
         field: true,
+        cases,
         ...swept,
       }
     }

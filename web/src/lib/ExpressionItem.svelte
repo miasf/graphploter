@@ -24,6 +24,8 @@
   import { formatNumber, valueText } from './valueText'
   import { SIGNED_STOPS } from './surfaceMaterial'
   import { valueGradient } from './valueColor'
+  import SliceGraph from './SliceGraph.svelte'
+  import type { SliceAreaData } from './sliceArea'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
   import { STORY_SPEEDS } from './integralStory'
 
@@ -73,6 +75,13 @@
     onOpacity: (opacity: number) => void
     /** 値の塗りの色の範囲を手で決める（undefined なら計算エンジンの範囲に戻す。文書 10 の 2.6） */
     onPaintRange?: (range: [number, number] | undefined) => void
+    /** 断面の積分のグラフ（文書 10 の SL6）の ⚙ の入・切の今の値（対象の行で、2D 表示のときだけ。それ以外は undefined で欄を出さない） */
+    sliceGraphAvailable?: boolean
+    onSliceGraph?: (on: boolean) => void
+    /** 断面の積分のグラフに出すもの（出さないなら undefined） */
+    sliceGraph?: { data: SliceAreaData | null; stage: number; error?: string; range: [number, number]; pos: number; name: string; what: string }
+    /** グラフを押した位置へ断面を動かす */
+    onSlicePos?: (c: number) => void
     onComplexMode: (mode: ComplexMode) => void
     /** 表示していない座標の見せ方を変えたとき（変えた所だけ） */
     onHidden: (patch: Partial<HiddenStyle>) => void
@@ -263,6 +272,10 @@
     onGrid,
     onOpacity,
     onPaintRange,
+    sliceGraphAvailable,
+    onSliceGraph,
+    sliceGraph,
+    onSlicePos,
     onComplexMode,
     onHidden,
     onComplexCoords,
@@ -1173,6 +1186,10 @@
         </div>
       </div>
     {/if}
+    <!-- 断面の積分のグラフ A(c)（文書 10 の SL6）: 横は断面の位置、縦は断面の上の積分。押すとその位置へ断面が動く -->
+    {#if sliceGraph && onSlicePos}
+      <SliceGraph {...sliceGraph} color={item.color} onPos={onSlicePos} />
+    {/if}
     <!-- 積分を描く: 被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形） -->
     {#if hasIntegral(item.latex) || integralView}
       <div class="integral">
@@ -1858,6 +1875,12 @@
           <span class="label">色</span>
           <ColorPicker value={item.color} onChange={onColor} />
         </div>
+          {#if sliceGraphAvailable !== undefined && onSliceGraph}
+            <label class="check">
+              <input type="checkbox" checked={sliceGraphAvailable} onchange={(e) => onSliceGraph(e.currentTarget.checked)} />
+              断面の積分のグラフ（断面の上の積分 A を、断面の位置のグラフにして式の下に出す。2D で断面を見ているとき）
+            </label>
+          {/if}
           <!-- 押しても位置が動かないように、曲線・面で同じ「色」のすぐ下（押すと面 ⇄ 複素平面の点で下の項目が入れ替わる） -->
           {#if onComplexEval && showComplexEval}
             <label class="check">

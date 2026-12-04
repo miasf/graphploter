@@ -26,6 +26,8 @@ export interface SavedItem {
   hidden?: HiddenStyle
   /** 値の塗りの色の範囲を手で書いたもの（文書 10 の SL3。無ければ自動） */
   paintRange?: [number, number]
+  /** 断面の積分のグラフの入・切（文書 10 の SL6。無ければ既定） */
+  sliceGraph?: boolean
   /** 座標を複素数にするか（古い保存データには無い） */
   complexCoords?: boolean
   /** 複素数として評価するか（#135。古い保存データには無い） */
