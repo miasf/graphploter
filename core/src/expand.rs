@@ -804,6 +804,53 @@ thread_local! {
     static ODE_SECTION: RefCell<Option<crate::section::SectionSrc>> = const { RefCell::new(None) };
     /// 解いた常微分方程式の独立変数の名前と初期時刻（説明・見出しに使う。#131）
     static ODE_SOLVED: RefCell<(String, f64)> = const { RefCell::new((String::new(), f64::NAN)) };
+    /// 向きの矢印を集めている間（`@orient` の行。文書 11 の BD7）は Some。境界・縁の上の積分が、値の代わりに点と向きを入れる
+    static ORIENT: RefCell<Option<Vec<Oriented>>> = const { RefCell::new(None) };
+}
+
+/// 境界・縁の上の点 1 つと、積分が使う向き（文書 11 の BD7 の向きの矢印）。`d` は単位ベクトルで、向きの符号（領域を左に見る・外向き・
+/// 右ねじ）と範囲の向きの反転（`{rev}`）を掛けてある。値の計算と同じ点・同じ符号から作るので、矢印と値の向きは食い違わない
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Oriented {
+    pub p: [f64; 3],
+    pub d: [f64; 3],
+    /// 曲面の法線なら true（矢印を面から立てる）、曲線の接線なら false（線の上に矢じり）
+    pub surface: bool,
+    /// 同じ部分（境界の部分・縁の部分・曲面）の点は同じ番号
+    pub group: usize,
+    /// 重み（弧長・面積）。矢印を部分に配る数を決める
+    pub w: f64,
+    /// 立体の中へ向く法線（向きを逆にした立体の境界）。立体の中に隠れないように、矢印は外から面へ刺さる形（先が点の上）に描く
+    pub into: bool,
+}
+
+/// 向きの矢印を集め始める（[`take_orientation`] で取り出すまで、境界・縁の上の積分は値を出さずに点と向きを入れる）
+pub fn begin_orientation() {
+    ORIENT.with(|o| *o.borrow_mut() = Some(Vec::new()));
+}
+
+/// 集めた向きの矢印を取り出し、集めるのをやめる
+pub fn take_orientation() -> Vec<Oriented> {
+    ORIENT.with(|o| o.borrow_mut().take()).unwrap_or_default()
+}
+
+fn orienting() -> bool {
+    ORIENT.with(|o| o.borrow().is_some())
+}
+
+/// 向きの矢印の点を足す。`d` は長さを 1 にし、`rev` なら逆にする（長さ 0・有限でない向きは捨てる）
+fn push_oriented(p: [f64; 3], d: [f64; 3], surface: bool, group: usize, w: f64, rev: bool, into: bool) {
+    let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+    if !(l > 0.0 && l.is_finite()) || !p.iter().all(|x| x.is_finite()) {
+        return;
+    }
+    let s = if rev { -1.0 / l } else { 1.0 / l };
+    let item = Oriented { p, d: [d[0] * s, d[1] * s, d[2] * s], surface, group, w, into };
+    ORIENT.with(|o| {
+        if let Some(v) = o.borrow_mut().as_mut() {
+            v.push(item);
+        }
+    });
 }
 
 /// 常微分方程式の初期値の欄の式を入れる（[`install`] の後）
@@ -952,6 +999,7 @@ pub fn install(defs: Defs) -> Installed {
     ODE_START.with(|x| *x.borrow_mut() = (String::new(), false));
     ODE_SECTION.with(|x| *x.borrow_mut() = None);
     ODE_SOLVED.with(|x| *x.borrow_mut() = (String::new(), f64::NAN));
+    ORIENT.with(|o| *o.borrow_mut() = None);
     Installed(Some(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), Rc::new(defs)))))
 }
 
@@ -3158,6 +3206,18 @@ impl<'a> Expander<'a> {
         }
         let parts = crate::boundary::boundary_parts(&mut scene, &names, self.params)?;
         record_used_params(&parts.used);
+        // 向きの矢印（BD7）: 値と同じ点・同じ符号の接線（平面）・法線（立体）
+        if orienting() {
+            for (j, piece) in parts.pieces.iter().enumerate() {
+                for (nd, &s) in piece.nodes.iter().zip(&piece.signs) {
+                    if s != 0.0 {
+                        let dir = if dims == 2 { nd.frame[0] } else { normal_of(dims, &nd.frame) };
+                        push_oriented(nd.u, [s * dir[0], s * dir[1], s * dir[2]], dims == 3, j, nd.w, rev, dims == 3 && rev);
+                    }
+                }
+            }
+            return Ok(Some(Expr::Num(0.0)));
+        }
         let k = dims - 1;
         let measure = self.measure_of(k, dims, diffs, vec_mode, &[], &names)?;
         let oriented = vec_mode || matches!(measure, Measure::Coord(_) | Measure::Form(..));
@@ -3232,7 +3292,40 @@ impl<'a> Expander<'a> {
         if orientation(rev, vec_mode, measure) == Some(true) {
             coefs.iter_mut().flatten().for_each(|c| *c = -*c);
         }
+        // 部分ごとの値（BD7）: 境界が 2 つ以上の連結成分で、向きのある積分の中身が数になるとき（外の円 +8π、内の円 −2π）
+        if oriented && !mixed && !parts.pieces.is_empty() {
+            if let Some(values) = self.boundary_contributions(&pts, &fields, &coefs, &names) {
+                let comps = parts.component_values(&values);
+                if comps.len() >= 2 {
+                    let (what, out, inn) = if dims == 2 { ("曲線", "外", "内") } else { ("曲面", "外", "内") };
+                    let list: Vec<String> = comps.iter().map(|(m, v)| format!("{} {}", if *m > 0.0 { out } else { inn }, signed_number(*v))).collect();
+                    let total: f64 = comps.iter().map(|c| c.1).sum();
+                    add_note(&format!("{what}ごとの値: {}（合計 {}）", list.join("、"), plain_number(total)));
+                }
+            }
+        }
         self.boundary_sum(&pts, &fields, &coefs, &names).map(Some)
+    }
+
+    /// 境界の点ごとの、積分への寄与 Σ_c 係数 · F_c(点)（[`Self::boundary_sum`] と同じ式。中身が座標とパラメータだけの式でなければ None）
+    fn boundary_contributions(&self, pts: &[[f64; 3]], fields: &[Expr], coefs: &[Vec<f64>], names: &[String]) -> Option<Vec<f64>> {
+        use crate::eval::Program;
+        let dims = names.len();
+        let vars: Vec<&str> = names.iter().map(String::as_str).collect();
+        let cols: Vec<Vec<f64>> = (0..dims).map(|l| pts.iter().map(|q| q[l]).collect()).collect();
+        let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+        let mut out = vec![0.0; pts.len()];
+        for (f, cs) in fields.iter().zip(coefs) {
+            let prog = Program::compile_with(f, &vars, self.params).ok()?;
+            let mut vals = vec![num_complex::Complex64::new(0.0, 0.0); pts.len()];
+            if !pts.is_empty() {
+                prog.eval_batch(&inputs, &mut vals);
+            }
+            for (o, (v, c)) in out.iter_mut().zip(vals.iter().zip(cs)) {
+                *o += crate::eval::as_real(*v) * c;
+            }
+        }
+        Some(out)
     }
 
     /// 境界の上の積分の中身（関数の名前なら座標に当てはめる）を、場の成分の並びにする（`vec` ならベクトル場の成分、ほかは 1 つ）
@@ -3363,8 +3456,26 @@ impl<'a> Expander<'a> {
                 [0.0; 3]
             }
         };
-        let parts = crate::boundary::integral::surface_edge_parts(&mut scene, &f, names, self.params, &unit, true)?;
+        let parts = crate::boundary::integral::surface_edge_parts(&mut scene, &f, names, self.params, &unit, !orienting())?;
         record_used_params(&parts.used);
+        // 向きの矢印（BD7）: 縁の接線（値と同じ符号）と、曲面の法線（面積分と同じ ∇F/|∇F|）
+        if orienting() {
+            for (j, piece) in parts.pieces.iter().enumerate() {
+                for (nd, &s) in piece.nodes.iter().zip(&piece.signs) {
+                    if s != 0.0 {
+                        let t = nd.frame[0];
+                        push_oriented(nd.u, [s * t[0], s * t[1], s * t[2]], false, j, nd.w, rev, false);
+                    }
+                }
+            }
+            if !parts.no_interior {
+                let group = parts.pieces.len();
+                for (p, n, w) in crate::boundary::integral::surface_samples(&scene, &f, names, self.params, &unit, parts.lo, parts.hi) {
+                    push_oriented(p, n, true, group, w, rev, false);
+                }
+            }
+            return Ok(Expr::Num(0.0));
+        }
         let measure = self.measure_of(1, 3, diffs, vec_mode, &[], names)?;
         let fields = self.boundary_fields(body, names, vec_mode)?;
         let mut pts: Vec<[f64; 3]> = Vec::new();
@@ -3479,6 +3590,20 @@ impl<'a> Expander<'a> {
         }
         let edge = crate::boundary::integral::param_edge(&mut dscene, &params, &comps, self.params)?;
         record_used_params(&edge.used);
+        // 向きの矢印（BD7）: 本当の縁・境界の点（継ぎ目・つぶれた辺は描かない）の向きと、曲面なら法線 r_u × r_v
+        if orienting() {
+            let surface_edge = k == 2 && dim == 3;
+            for nd in edge.nodes.iter().filter(|n| n.edge) {
+                push_oriented(nd.r, nd.v, k == 3, nd.piece, nd.w, rev, k == 3 && rev);
+            }
+            if surface_edge && !edge.parts.no_interior {
+                let group = edge.parts.pieces.len();
+                for (p, n, w) in crate::boundary::integral::param_surface_samples(&dscene, &params, &comps, self.params, edge.parts.lo, edge.parts.hi) {
+                    push_oriented(p, n, true, group, w, rev, false);
+                }
+            }
+            return Ok(Expr::Num(0.0));
+        }
         let measure = self.measure_of(k - 1, dim, diffs, vec_mode, &[], names)?;
         let fields = self.boundary_fields(body, names, vec_mode)?;
         if edge.parts.no_interior {
@@ -5394,6 +5519,28 @@ fn orientation(rev: bool, vec_mode: bool, measure: Measure) -> Option<bool> {
 }
 
 /// 縁の無い曲面（球面・トーラス）の説明（文書 11 の BD6）
+/// 説明の文の数（有効 7 桁。末尾の 0 は消す）
+fn plain_number(v: f64) -> String {
+    if v == 0.0 || !v.is_finite() {
+        return if v == 0.0 { "0".into() } else { v.to_string() };
+    }
+    let a = v.abs();
+    let s = if (1e-4..1e10).contains(&a) {
+        let digits = (7 - 1 - a.log10().floor() as i32).max(0) as usize;
+        let t = format!("{v:.digits$}");
+        if t.contains('.') { t.trim_end_matches('0').trim_end_matches('.').to_string() } else { t }
+    } else {
+        crate::sci2(v)
+    };
+    s.replace('-', "−")
+}
+
+/// 符号付きの数（+8.37758・−6.283185）
+fn signed_number(v: f64) -> String {
+    let s = plain_number(v);
+    if v > 0.0 { format!("+{s}") } else { s }
+}
+
 const NO_EDGE_NOTE: &str = "縁がありません（閉じた曲面。値は 0）";
 
 /// 曲面の縁の説明（文書 11 の BD6）

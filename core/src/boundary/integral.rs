@@ -150,6 +150,12 @@ impl BoundaryParts {
     /// 曲面の縁（[`BoundaryParts::surface_edge`]）は、成分ごとの長さ（正）。
     /// 升（箱の幅の 1/20）でつなぐので、升より近い 2 本の曲線は 1 本に数える
     pub fn components(&self) -> Vec<f64> {
+        self.component_values(&[]).into_iter().map(|(m, _)| m).collect()
+    }
+
+    /// [`Self::components`] と同じ連結成分ごとの (符号付きの面積・体積, 値の和)。`values` は、部分の点（向きの符号が 0 でないもの）を
+    /// 部分の順・点の順に並べたものごとの値（積分への寄与。文書 11 の BD7 の「部分ごとの値」）。足りなければ 0。並びは面積・体積の大きい順
+    pub fn component_values(&self, values: &[f64]) -> Vec<(f64, f64)> {
         use std::collections::HashMap;
         let n = self.dims;
         let span = (0..n).map(|a| self.hi[a] - self.lo[a]).fold(0.0f64, f64::max);
@@ -190,17 +196,21 @@ impl BoundaryParts {
                 }
             }
         }
-        let mut sums: HashMap<usize, f64> = HashMap::new();
+        let mut sums: HashMap<usize, (f64, f64)> = HashMap::new();
+        let mut k = 0usize;
         for p in &self.pieces {
             for (nd, s) in p.nodes.iter().zip(&p.signs) {
                 if *s == 0.0 {
                     continue;
                 }
+                let value = values.get(k).copied().unwrap_or(0.0);
+                k += 1;
                 let Some(&i) = cells.get(&key(nd.u)) else { continue };
                 let root = find(&mut parent, i);
+                sums.entry(root).or_insert((0.0, 0.0)).1 += value;
                 if self.surface_edge {
                     // 曲面の縁（空間の曲線）: 成分ごとの長さ（数を数えるだけ）
-                    *sums.entry(root).or_insert(0.0) += nd.w;
+                    sums.entry(root).or_insert((0.0, 0.0)).0 += nd.w;
                     continue;
                 }
                 let v = if n == 2 {
@@ -209,11 +219,11 @@ impl BoundaryParts {
                 } else {
                     dot(nd.u, normal_of(3, &nd.frame)) / 3.0
                 };
-                *sums.entry(root).or_insert(0.0) += s * nd.w * v;
+                sums.entry(root).or_insert((0.0, 0.0)).0 += s * nd.w * v;
             }
         }
-        let mut out: Vec<f64> = sums.into_values().collect();
-        out.sort_by(|a, b| b.total_cmp(a));
+        let mut out: Vec<(f64, f64)> = sums.into_values().collect();
+        out.sort_by(|a, b| b.0.total_cmp(&a.0));
         out
     }
 }
@@ -1351,4 +1361,135 @@ pub fn param_edge(dscene: &mut SetScene, params: &[String], comps: &[Expr], cons
     used.sort();
     used.dedup();
     Ok(ParamEdge { parts, nodes, edge_size, total_size, flipped, components, used })
+}
+
+// ---------------------------------------------------------------- 向きの矢印（文書 11 の BD7）
+
+/// 曲面 S = {F = 0, 条件}（[`surface_edge_parts`] と同じ所属 `scene`）の上の点と単位法線（`normal`。面積分と同じ向き）と重み。
+/// 箱 [lo, hi] の中を [`implicit::sample`] で粗く標本にし、S に入る点だけを残す（向きの矢印の法線の候補）
+pub fn surface_samples(
+    scene: &SetScene,
+    f: &Expr,
+    vars: &[String],
+    params: &Params,
+    normal: &dyn Fn([f64; 3], [f64; 3]) -> [f64; 3],
+    lo: [f64; 3],
+    hi: [f64; 3],
+) -> Vec<([f64; 3], [f64; 3], f64)> {
+    let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+    let Ok(fp) = Program::compile_with(f, &names, params) else { return Vec::new() };
+    let Ok(fg) = vars.iter().map(|v| crate::diff::diff(f, v).map_err(|e| e.to_string()).and_then(|d| Program::compile_with(&d, &names, params).map_err(|e| e.to_string()))).collect::<Result<Vec<_>, String>>() else {
+        return Vec::new();
+    };
+    if (0..3).any(|a| !(lo[a] < hi[a])) {
+        return Vec::new();
+    }
+    let m = Manifold { p: 3, eqs: vec![fp], grads: vec![fg.clone()], ineqs: Vec::new(), known: (0..3).map(|a| (Some(lo[a]), Some(hi[a]))).collect() };
+    let pts: Vec<[f64; 3]> = implicit::sample(&m, SURFACE_SAMPLE).into_iter().map(|s| s.u).collect();
+    let inside = scene.member_on(&pts);
+    let pts: Vec<[f64; 3]> = pts.into_iter().zip(inside).filter(|(_, b)| *b).map(|(p, _)| p).collect();
+    let gs = grad_at(&fg, &pts);
+    pts.iter().zip(gs).map(|(p, g)| (*p, normal(*p, g), 1.0)).collect()
+}
+
+/// 媒介変数の曲面 r(D)（D の所属は `dscene`、箱は [lo, hi]）の上の点と法線 r_u × r_v（面積分と同じ向き）と重み |r_u × r_v|。
+/// D の箱を 24 × 24 の格子にして、D に入る格子点を写す（向きの矢印の法線の候補）
+pub fn param_surface_samples(dscene: &SetScene, params: &[String], comps: &[Expr], consts: &Params, lo: [f64; 3], hi: [f64; 3]) -> Vec<([f64; 3], [f64; 3], f64)> {
+    if params.len() != 2 || comps.len() != 3 || (0..2).any(|a| !(lo[a] < hi[a])) {
+        return Vec::new();
+    }
+    let names: Vec<&str> = params.iter().map(String::as_str).collect();
+    let compile = |e: &Expr| Program::compile_with(e, &names, consts).ok();
+    let Some(cps) = comps.iter().map(compile).collect::<Option<Vec<_>>>() else { return Vec::new() };
+    let mut jac: Vec<Vec<Program>> = Vec::new();
+    for c in comps {
+        let row: Option<Vec<Program>> = params.iter().map(|p| crate::diff::diff(c, p).ok().and_then(|d| compile(&d))).collect();
+        let Some(row) = row else { return Vec::new() };
+        jac.push(row);
+    }
+    let n = SURFACE_SAMPLE;
+    let mut us: Vec<[f64; 3]> = Vec::with_capacity(n * n);
+    for i in 0..n {
+        for j in 0..n {
+            let a = (i as f64 + 0.5) / n as f64;
+            let b = (j as f64 + 0.5) / n as f64;
+            us.push([lo[0] + a * (hi[0] - lo[0]), lo[1] + b * (hi[1] - lo[1]), 0.0]);
+        }
+    }
+    let inside = dscene.member(&us);
+    let us: Vec<[f64; 3]> = us.into_iter().zip(inside).filter(|(_, b)| *b).map(|(u, _)| u).collect();
+    let rs: Vec<Vec<f64>> = cps.iter().map(|p| eval_at(p, &us)).collect();
+    let js: Vec<Vec<Vec<f64>>> = jac.iter().map(|row| row.iter().map(|p| eval_at(p, &us)).collect()).collect();
+    (0..us.len())
+        .filter_map(|i| {
+            let r = [rs[0][i], rs[1][i], rs[2][i]];
+            let ru = [js[0][0][i], js[1][0][i], js[2][0][i]];
+            let rv = [js[0][1][i], js[1][1][i], js[2][1][i]];
+            let nv = cross(ru, rv);
+            let w = dot(nv, nv).sqrt();
+            (w > 0.0 && w.is_finite() && r.iter().all(|x| x.is_finite())).then_some((r, nv, w))
+        })
+        .collect()
+}
+
+/// 向きの矢印を置く点を選ぶ（`width` は表示範囲の幅）。
+/// - 曲線の接線: 幅の 1/8 ずつ離れた点（出てきた順に、選んだ点から幅の 1/8 以上離れていれば選ぶ）。どの部分にも 1 つは置く
+/// - 曲面の法線: 部分ごとに、面積に比例して合わせて 9 本ほど（部分ごとに 2 本以上）。部分の重心に一番近い点から始めて、
+///   選んだ点から一番遠い点を足していく（面の上に均等に散らばる）
+pub fn pick_arrows(samples: &[crate::expand::Oriented], width: f64) -> Vec<crate::expand::Oriented> {
+    let dist2 = |a: [f64; 3], b: [f64; 3]| (0..3).map(|c| (a[c] - b[c]).powi(2)).sum::<f64>();
+    let mut out: Vec<crate::expand::Oriented> = Vec::new();
+    // 曲線
+    let spacing = width / 8.0;
+    let curves: Vec<&crate::expand::Oriented> = samples.iter().filter(|s| !s.surface).collect();
+    let mut chosen: Vec<crate::expand::Oriented> = Vec::new();
+    for s in &curves {
+        if chosen.iter().all(|c| dist2(c.p, s.p) >= spacing * spacing) {
+            chosen.push(**s);
+        }
+    }
+    let mut groups: Vec<usize> = curves.iter().map(|s| s.group).collect();
+    groups.sort_unstable();
+    groups.dedup();
+    for g in groups {
+        if chosen.iter().any(|c| c.group == g) {
+            continue;
+        }
+        let members: Vec<&&crate::expand::Oriented> = curves.iter().filter(|s| s.group == g).collect();
+        if let Some(s) = members.get(members.len() / 2) {
+            chosen.push(***s);
+        }
+    }
+    out.extend(chosen);
+    // 曲面
+    let surfaces: Vec<&crate::expand::Oriented> = samples.iter().filter(|s| s.surface).collect();
+    let mut groups: Vec<usize> = surfaces.iter().map(|s| s.group).collect();
+    groups.sort_unstable();
+    groups.dedup();
+    let weight = |g: usize| surfaces.iter().filter(|s| s.group == g).map(|s| s.w).sum::<f64>();
+    let total: f64 = groups.iter().map(|&g| weight(g)).sum();
+    for g in groups {
+        let members: Vec<&crate::expand::Oriented> = surfaces.iter().filter(|s| s.group == g).copied().collect();
+        let share = if total > 0.0 { 9.0 * weight(g) / total } else { 9.0 };
+        let count = (share.round() as usize).max(2).min(members.len());
+        if count == 0 {
+            continue;
+        }
+        let wsum: f64 = members.iter().map(|s| s.w).sum();
+        let center: [f64; 3] = std::array::from_fn(|c| if wsum > 0.0 { members.iter().map(|s| s.w * s.p[c]).sum::<f64>() / wsum } else { members[0].p[c] });
+        let first = (0..members.len()).min_by(|&i, &j| dist2(members[i].p, center).total_cmp(&dist2(members[j].p, center))).unwrap_or(0);
+        let mut near: Vec<f64> = members.iter().map(|s| dist2(s.p, members[first].p)).collect();
+        out.push(*members[first]);
+        for _ in 1..count {
+            let (k, d) = near.iter().enumerate().fold((0, -1.0), |m, (i, &d)| if d > m.1 { (i, d) } else { m });
+            if d <= 0.0 {
+                break;
+            }
+            out.push(*members[k]);
+            for (i, s) in members.iter().enumerate() {
+                near[i] = near[i].min(dist2(s.p, members[k].p));
+            }
+        }
+    }
+    out
 }

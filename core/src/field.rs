@@ -381,6 +381,15 @@ pub fn streamlines(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, m
     (out, mags)
 }
 
+/// 向きの矢印（文書 11 の BD7）。(尾, 先, 太さ・矢じりの大きさの基準) ごとに、ベクトル場の矢印と同じ形の矢印。色は行の色（値は 0）
+pub fn oriented(arrows: &[([f64; 3], [f64; 3], f64)], flat: bool) -> Arrows {
+    let mut b = Builder::new(flat, arrows.len());
+    for &(tail, tip, size) in arrows {
+        b.arrow(tail, tip, 0.0, size);
+    }
+    b.finish(None, arrows.len())
+}
+
 /// 原点からのベクトル。軸は線分、先端は表示範囲に合わせた小さな三角形・円錐。
 pub fn vectors(vs: &[[f64; 3]], flat: bool, span: f64) -> Mesh {
     let mut b = Builder::new(flat, vs.len());

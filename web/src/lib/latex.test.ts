@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets } from './latex.ts'
+import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 
 let failures = 0
@@ -1274,7 +1274,13 @@ setRegions({
   check('BD5 向きの説明（立体）', kinds[1]?.region, '空間の領域の境界 ∂V（外向きの法線）')
   check('BD5 直書きの範囲は ∂ の中の集合', inlineRegions(String.raw`\oint_{\partial\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}}1\,ds+\oint_{\partial D}1\,ds`).length, 1)
   const view = integralDisplay(String.raw`\oint_{\partial D}\left(-y,x\right)\cdot d\mathbf{r}`)
-  check('BD5 図はまだ', view !== null && 'error' in view && view.error.startsWith('境界 ∂ の上の積分は、まだ図にできません'), true)
+  // BD7: 図は境界の幕（単位円板は部分 1 つ）と、向きの矢印の行（同じ範囲・0 のベクトル場）
+  check('BD7 境界の図', view !== null && !('error' in view) && view.extras?.map((e) => e.role), ['path', 'field', 'orientation'])
+  check(
+    'BD7 向きの矢印の行',
+    view !== null && !('error' in view) ? view.extras?.find((e) => e.role === 'orientation')?.latex : null,
+    String.raw`\oint_{\partial D}\left(0,0\right)\cdot d\mathbf{r}`,
+  )
 }
 // 曲面の縁の上の積分 ∮_{∂S} と、向きの反転 −S・「向きを逆にする」（文書 11 の BD6）。計算エンジンの印は {rev}
 setRegions({
@@ -1334,6 +1340,122 @@ setRegions({
   check('BD6 −S の説明', kinds[3]?.region.endsWith('（向きを逆にした範囲: 向きのある積分は −1 倍、向きに依らない積分は同じ値）'), true)
   const view = integralDisplay(String.raw`\iint_{-S}${curl}`)
   check('BD6 向きを逆にした積分の図はまだ', view !== null && 'error' in view && view.error.startsWith('向きを逆にした範囲の積分は、まだ図にできません'), true)
+}
+
+// 定理の相手側と、境界の上の積分の図（文書 11 の BD7）
+setRegions({
+  D: String.raw`\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}`,
+  R: String.raw`\left\{\left(x,y\right)\mid1\le x^2+y^2\le4\right\}`,
+  V: String.raw`\left\{\left(x,y,z\right)\mid x^2+y^2+z^2\le1\right\}`,
+  S: String.raw`\left\{\left(x,y,z\right)\mid z=0,x^2+y^2\le1\right\}`,
+  U: String.raw`\left\{\left(x,y\right)\mid x^2+y^2\le4\right\}\setminus\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}`,
+})
+{
+  const disk = '(x,y),(x,y)∈∂(⦃(x,y)∣x^(2)+y^(2)<=1⦄)'
+  const edge = '(x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣z=0,x^(2)+y^(2)<=1⦄)'
+  const green = '@intset((x,y),x^(2)+y^(2)<=1; {d_A})(( @diff(x) (x)- @diff(y) (-y)))'
+  // (書いた式, 定理, 相手側の LaTeX, 相手側を latexToText に通した文字列)。文字列は core/tests/set_boundary.rs の theorem_partners_agree と同じ
+  const rows: [string, string, string, string][] = [
+    [
+      String.raw`\oint_{\partial D}\left(-y,x\right)\cdot d\mathbf{r}`,
+      'グリーンの定理',
+      String.raw`\iint_{D}\left(\frac{\partial}{\partial x}\left(x\right)-\frac{\partial}{\partial y}\left(-y\right)\right)dA`,
+      green,
+    ],
+    [String.raw`\oint_{\partial D}-y\,dx+x\,dy`, 'グリーンの定理', String.raw`\iint_{D}\left(\frac{\partial}{\partial x}\left(x\right)-\frac{\partial}{\partial y}\left(-y\right)\right)dA`, green],
+    [String.raw`\oint_{\partial D}\vec{F}\cdot d\mathbf{r}`, 'グリーンの定理', String.raw`\iint_{D}\nabla\times \vec {F}\,dA`, '@intset((x,y),x^(2)+y^(2)<=1; {d_A})(@rot {vec_F})'],
+    [
+      String.raw`\oiint_{\partial V}\left(x,y,z\right)\cdot d\mathbf{S}`,
+      'ガウスの発散定理',
+      String.raw`\iiint_{V}\left(\frac{\partial}{\partial x}\left(x\right)+\frac{\partial}{\partial y}\left(y\right)+\frac{\partial}{\partial z}\left(z\right)\right)dV`,
+      '@intset((x,y,z),x^(2)+y^(2)+z^(2)<=1; {d_V})(( @diff(x) (x)+ @diff(y) (y)+ @diff(z) (z)))',
+    ],
+    [String.raw`\oiint_{\partial V}\vec{G}\cdot d\mathbf{S}`, 'ガウスの発散定理', String.raw`\iiint_{V}\nabla\cdot \vec {G}\,dV`, '@intset((x,y,z),x^(2)+y^(2)+z^(2)<=1; {d_V})(@div {vec_G})'],
+    [
+      String.raw`\oint_{\partial S}\left(-y,x,0\right)\cdot d\mathbf{r}`,
+      'ストークスの定理',
+      String.raw`\iint_{S}\left(\frac{\partial}{\partial y}\left(0\right)-\frac{\partial}{\partial z}\left(x\right),\frac{\partial}{\partial z}\left(-y\right)-\frac{\partial}{\partial x}\left(0\right),\frac{\partial}{\partial x}\left(x\right)-\frac{\partial}{\partial y}\left(-y\right)\right)\cdot d\mathbf{S}`,
+      '@intset((x,y,z),z=0,x^(2)+y^(2)<=1; {vec},{d_S})(( @diff(y) (0)- @diff(z) (x), @diff(z) (-y)- @diff(x) (0), @diff(x) (x)- @diff(y) (-y)))',
+    ],
+    [String.raw`\oint_{\partial S}\vec{H}\cdot d\mathbf{r}`, 'ストークスの定理', String.raw`\iint_{S}\left(\nabla\times \vec {H}\right)\cdot d\mathbf{S}`, '@intset((x,y,z),z=0,x^(2)+y^(2)<=1; {vec},{d_S})(( @rot {vec_H} ))'],
+    [String.raw`\oint_{\partial(-S)}\vec{H}\cdot d\mathbf{r}`, 'ストークスの定理', String.raw`\iint_{-S}\left(\nabla\times \vec {H}\right)\cdot d\mathbf{S}`, '@intset((x,y,z),z=0,x^(2)+y^(2)<=1; {vec},{d_S},{rev})(( @rot {vec_H} ))'],
+    // 右側から左側へ
+    [String.raw`\iint_{D}\nabla\times\vec{F}\,dA`, 'グリーンの定理', String.raw`\oint_{\partial D}\vec {F}\cdot d\mathbf{r}`, `@intset(${disk}; {vec},{d_r})({vec_F})`],
+    [
+      String.raw`\iiint_{V}\nabla\cdot\vec{G}\,dV`,
+      'ガウスの発散定理',
+      String.raw`\oiint_{\partial V}\vec {G}\cdot d\mathbf{S}`,
+      '@intset((x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄); {vec},{d_S})({vec_G})',
+    ],
+    [String.raw`\iint_{S}\left(\nabla\times\vec{H}\right)\cdot d\mathbf{S}`, 'ストークスの定理', String.raw`\oint_{\partial S}\vec {H}\cdot d\mathbf{r}`, `@intset(${edge}; {vec},{d_r})({vec_H})`],
+    [String.raw`\iint_{-S}\left(\nabla\times\vec{H}\right)\cdot d\mathbf{S}`, 'ストークスの定理', String.raw`\oint_{\partial\left(-S\right)}\vec {H}\cdot d\mathbf{r}`, `@intset(${edge}; {vec},{d_r},{rev})({vec_H})`],
+  ]
+  for (const [latex, name, partner, text] of rows) {
+    const p = theoremPartner(latex)
+    check(`BD7 相手側 ${latex}`, [p?.name, p?.latex], [name, partner])
+    check(`BD7 相手側の変換 ${latex}`, p ? latexToText(p.latex) : null, text)
+  }
+  // 表に無い形は null（向きの無い積分・境界でない線積分・区間の直積の ∇×・中身が ∇ で始まらない）
+  for (const latex of [
+    String.raw`\oint_{\partial D}1\,ds`,
+    String.raw`\int_{\left\{\left(\cos t,\sin t\right)\mid0\le t\le\pi\right\}}\left(-y,x\right)\cdot d\mathbf{r}`,
+    String.raw`\iint_{[0,1]\times[0,1]}\nabla\times\vec{F}\,dA`,
+    String.raw`\iint_{D}x\,dA`,
+    String.raw`\iint_{S}\left(0,0,1\right)\cdot d\mathbf{S}`,
+  ]) {
+    check(`BD7 相手側なし ${latex}`, theoremPartner(latex), null)
+  }
+  // 「逆向き」の欄は名前に付くので、相手側の LaTeX は同じ（変換で両方に {rev} が付く）
+  setReversedRegions(['S'])
+  check('BD7 欄で逆に: 相手側', theoremPartner(String.raw`\oint_{\partial S}\vec{H}\cdot d\mathbf{r}`)?.latex, String.raw`\iint_{S}\left(\nabla\times \vec {H}\right)\cdot d\mathbf{S}`)
+  check('BD7 欄で逆に: 相手側の変換', latexToText(String.raw`\iint_{S}\left(\nabla\times \vec {H}\right)\cdot d\mathbf{S}`), '@intset((x,y,z),z=0,x^(2)+y^(2)<=1; {vec},{d_S},{rev})(( @rot {vec_H} ))')
+  setReversedRegions([])
+  // 向きに依らない側（∬ dA・∭ dV）は向きを逆にしても値が変わらないので、境界の向きが逆なら相手側に − を付ける（書いた −・欄の「逆向き」のどちらでも。両方なら元の向き）。
+  // 逆の向き（∬ dA → ∮）は、いつも領域を左に見る向き（欄で逆にした名前は ∂(−D) で打ち消す）
+  const gDA = String.raw`\iint_{D}\nabla\times \vec {F}\,dA`
+  check('BD7 書いた − のグリーン', theoremPartner(String.raw`\oint_{\partial(-D)}\vec{F}\cdot d\mathbf{r}`)?.latex, `-${gDA}`)
+  check('BD7 書いた − のガウス', theoremPartner(String.raw`\oiint_{-\partial V}\vec{G}\cdot d\mathbf{S}`)?.latex, String.raw`-\iiint_{V}\nabla\cdot \vec {G}\,dV`)
+  check('BD7 dA の側の − は向きに効かない', theoremPartner(String.raw`\iint_{-D}\nabla\times\vec{F}\,dA`)?.latex, String.raw`\oint_{\partial D}\vec {F}\cdot d\mathbf{r}`)
+  setReversedRegions(['D', 'V'])
+  check('BD7 欄で逆にしたグリーン', theoremPartner(String.raw`\oint_{\partial D}\left(-y,x\right)\cdot d\mathbf{r}`)?.latex.startsWith(String.raw`-\iint_{D}\left(`), true)
+  check('BD7 欄で逆にしたガウス', theoremPartner(String.raw`\oiint_{\partial V}\vec{G}\cdot d\mathbf{S}`)?.latex, String.raw`-\iiint_{V}\nabla\cdot \vec {G}\,dV`)
+  check('BD7 欄と書いた − で元の向き', theoremPartner(String.raw`\oint_{\partial(-D)}\vec{F}\cdot d\mathbf{r}`)?.latex, gDA)
+  const back = theoremPartner(String.raw`\iint_{D}\nabla\times\vec{F}\,dA`)?.latex ?? ''
+  check('BD7 欄で逆にした名前の ∬ dA の相手側', back, String.raw`\oint_{\partial\left(-D\right)}\vec {F}\cdot d\mathbf{r}`)
+  check('BD7 欄で逆にした名前の ∬ dA の相手側の変換（{rev} が付かない）', latexToText(back), `@intset(${disk}; {vec},{d_r})({vec_F})`)
+  setReversedRegions([])
+  // 分類の文は変わらない（定理の名前は相手側の表と同じ）
+  check('BD7 分類の文（グリーン）', integralKinds(String.raw`\oint_{\partial D}\vec{F}\cdot d\mathbf{r}`)[0]?.formula.startsWith('∮_{∂D} F · dr。グリーンの定理で ∬_D (∂Q/∂x − ∂P/∂y) dA と等しい。'), true)
+  check('BD7 分類の文（発散）', integralKinds(String.raw`\iiint_{V}\nabla\cdot\vec{G}\,dV`)[0]?.formula.endsWith('。ガウスの発散定理で、V の境界の面の外向きの面積分 ∯_{∂V} F · dS と等しい'), true)
+
+  // 図: 円環は境界の部分 2 つ（外の円が図、内の円が添えの行 piece:1）。向きは領域を左に見る向き（−R なら右）
+  const ring = integralDisplay(String.raw`\oint_{\partial R}\left(-y,x\right)\cdot d\mathbf{r}`)
+  const ok = ring !== null && !('error' in ring) ? ring : null
+  check('BD7 円環の図の行', ok?.extras?.map((e) => e.key ?? e.role), ['path', 'field', 'piece:1', 'orientation'])
+  check('BD7 円環の図の説明', ok?.note, '曲線の上の幕（高さは接線の向きの成分。向きは領域を左に見る向き（外側は反時計回り、穴は時計回り）。面積が積分の値）。境界は 2 つの部分')
+  check('BD7 円環の部分は図と同じ見た目', ok?.extras?.find((e) => e.role === 'piece')?.look, 'view')
+  // 部分の式: 外の円は x² + y² − 4（領域が {g ≤ 0} の側）。内の円は 1 − (x² + y²)
+  check('BD7 部分の等式', [ok?.latex.includes(String.raw`\left (1\right )-\left (x^2+y^2\right )`), ok?.extras?.find((e) => e.role === 'piece')?.latex.includes(String.raw`\left (x^2+y^2\right )-\left (4\right )`)], [true, true])
+  const rev = integralDisplay(String.raw`\oint_{\partial(-R)}\left(-y,x\right)\cdot d\mathbf{r}`)
+  check('BD7 逆向きの図の説明', rev !== null && !('error' in rev) && rev.note.includes('領域を右に見る向き（向きを逆にした範囲）'), true)
+  check(
+    'BD7 逆向きの矢印の行',
+    rev !== null && !('error' in rev) ? rev.extras?.find((e) => e.role === 'orientation')?.latex : null,
+    String.raw`\oint_{\partial (-R)}\left(0,0\right)\cdot d\mathbf{r}`,
+  )
+  // 立体の境界: 球面を外向きの法線の成分の値の色で
+  const ball = integralDisplay(String.raw`\oiint_{\partial V}\left(x,y,z\right)\cdot d\mathbf{S}`)
+  check('BD7 立体の境界の図', ball !== null && !('error' in ball) && ball.valueColor === true && ball.note.startsWith('曲面を、F の外向きの法線の向きの成分の値の色で塗る'), true)
+  check('BD7 立体の矢印の行', ball !== null && !('error' in ball) ? ball.extras?.find((e) => e.role === 'orientation')?.latex : null, String.raw`\oiint_{\partial V}\left(0,0,0\right)\cdot d\mathbf{S}`)
+  // 曲面の縁: 曲面そのもの（半透明）と、縁と法線の矢印
+  const stokes = integralDisplay(String.raw`\oint_{\partial S}\left(-y,x,0\right)\cdot d\mathbf{r}`)
+  check('BD7 曲面の縁の図', stokes !== null && !('error' in stokes) ? [stokes.latex, stokes.extras?.map((e) => e.role)] : null, [String.raw`\left\{\left(x,y,z\right)\mid z=0,x^2+y^2\le 1\right\}`, ['field', 'orientation']])
+  // ∖ でつないだ範囲: 幕は描かず、範囲と矢印だけ
+  const diff = integralDisplay(String.raw`\oint_{\partial U}\left(-y,x\right)\cdot d\mathbf{r}`)
+  check('BD7 ∖ の範囲は矢印だけ', diff !== null && !('error' in diff) ? [diff.extras?.map((e) => e.role), diff.note.startsWith('積分する範囲と、境界の向きの矢印')] : diff, [['field', 'orientation'], true])
+  // 境界でない積分の図は今までどおり（矢印の行は無い）
+  const plain = integralDisplay(String.raw`\iint_{D}x\,dA`)
+  check('BD7 境界でない積分の図', plain !== null && !('error' in plain) && !plain.extras?.some((e) => e.role === 'orientation' || e.role === 'piece'), true)
 }
 setRegions({})
 

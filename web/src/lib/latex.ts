@@ -2389,19 +2389,24 @@ export interface IntegralAccum {
 }
 
 /** 積分の図に添える図形の役 */
-export type IntegralRole = 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann' | 'negative' | 'integrand' | 'accum' | 'guide'
+export type IntegralRole = 'path' | 'field' | 'point' | 'tangent' | 'normal' | 'vector' | 'component' | 'riemann' | 'negative' | 'integrand' | 'accum' | 'guide' | 'piece' | 'orientation'
 
 /** 積分の図に添える図形 */
 export interface IntegralExtra {
   /**
    * path: 積分する経路・領域そのもの（範囲全体）、field: ベクトル場の矢印、point: 今の点、tangent: 接線（単位）、normal: 法線（単位）、vector: 場の向き、
    * component: 場の接線・法線の成分、riemann: リーマン和などの近似の図形、negative: 1 変数の定積分の負の寄与、integrand: 被積分関数の曲線、
-   * accum: 累積関数の曲線、guide: 上の端での高さの縦の線
+   * accum: 累積関数の曲線、guide: 上の端での高さの縦の線、piece: 境界の 2 つ目からの部分（図と同じ見た目。文書 11 の BD7）、
+   * orientation: 境界・縁の向きの矢印（`@orient` の行。計算と同じ点と向き。BD7）
    */
   role: IntegralRole
   latex: string
   /** 説明（式の下に色と一緒に出す） */
   label: string
+  /** 同じ役の行が 2 つ以上あるときの見分け（無ければ役の名前。piece:1 など） */
+  key?: string
+  /** view: 図そのものと同じ見た目（色・濃さ・値の色）で描く */
+  look?: 'view'
 }
 
 /** 式に積分記号があるか（「積分を描く」のボタンを出すかどうか） */
@@ -2922,8 +2927,8 @@ function classifyBoundary(bd: Token[], regions: Record<string, string>, multi: n
     const label = `∂${name !== null ? regionLabel(name) : 'S'}`
     const region = `曲面の縁 ${label}（向きは面の法線から右ねじ: 法線の先から見て反時計回り。法線は面積分 ∬_S F · dS と同じ）`
     const auto = `縁は曲面から自動で見つける（媒介変数の曲面の継ぎ目・つぶれた辺は打ち消し合う）`
-    if (vector) return { kind: 'ベクトル場の線積分（曲面の縁の上）', region, formula: `∮_{∂S} F · dr。ストークスの定理で ∬_S (∇ × F) · dS と等しい。${auto}${ring}` }
-    if (coordD) return { kind: '座標についての線積分（P dx + Q dy + R dz の形）', region, formula: `∮_{∂S} P dx + Q dy + R dz（ストークスの定理で、面積分 ∬_S (∇ × F) · dS と等しい）。${auto}${ring}` }
+    if (vector) return { kind: 'ベクトル場の線積分（曲面の縁の上）', region, formula: `∮_{∂S} F · dr。${THEOREM.stokes}で ∬_S (∇ × F) · dS と等しい。${auto}${ring}` }
+    if (coordD) return { kind: '座標についての線積分（P dx + Q dy + R dz の形）', region, formula: `∮_{∂S} P dx + Q dy + R dz（${THEOREM.stokes}で、面積分 ∬_S (∇ × F) · dS と等しい）。${auto}${ring}` }
     return { kind: 'スカラー場の線積分（弧長についての線積分）', region, formula: `∮_{∂S} f ds（向きに依らない。f = 1 なら縁の長さ）。${auto}${ring}` }
   }
   const label = `∂${name !== null ? regionLabel(name) : n === 3 ? 'V' : 'D'}`
@@ -2931,14 +2936,14 @@ function classifyBoundary(bd: Token[], regions: Record<string, string>, multi: n
   if (n === 2) {
     const region = `平面の領域の境界 ${label}（領域を左に見る向き: 外側の曲線は反時計回り、穴の曲線は時計回り）`
     if (vector) {
-      return { kind: 'ベクトル場の線積分（領域の境界の上）', region, formula: `∮_{∂D} F · dr。グリーンの定理で ∬_D (∂Q/∂x − ∂P/∂y) dA と等しい。${check}${ring}` }
+      return { kind: 'ベクトル場の線積分（領域の境界の上）', region, formula: `∮_{∂D} F · dr。${THEOREM.green}で ∬_D (∂Q/∂x − ∂P/∂y) dA と等しい。${check}${ring}` }
     }
-    if (coordD) return { kind: '座標についての線積分（P dx + Q dy の形）', region, formula: `∮_{∂D} P dx + Q dy（グリーンの定理で ∬_D (∂Q/∂x − ∂P/∂y) dA と等しい）。${check}${ring}` }
+    if (coordD) return { kind: '座標についての線積分（P dx + Q dy の形）', region, formula: `∮_{∂D} P dx + Q dy（${THEOREM.green}で ∬_D (∂Q/∂x − ∂P/∂y) dA と等しい）。${check}${ring}` }
     return { kind: 'スカラー場の線積分（弧長についての線積分）', region, formula: `∮_{∂D} f ds（向きに依らない。f = 1 なら境界の長さ）。${check}${ring}` }
   }
   const region = `空間の領域の境界 ${label}（外向きの法線）`
   if (vector) {
-    return { kind: 'ベクトル場の面積分（立体の境界の上）', region, formula: `∯_{∂V} F · dS。ガウスの発散定理で ∭_V ∇ · F dV と等しい。${check}${ring}` }
+    return { kind: 'ベクトル場の面積分（立体の境界の上）', region, formula: `∯_{∂V} F · dS。${THEOREM.gauss}で ∭_V ∇ · F dV と等しい。${check}${ring}` }
   }
   if (coordD) return { kind: '座標についての面積分（f dx dy の形）', region, formula: `∯_{∂V} f dx dy（向きのある面積分）。${check}${ring}` }
   return { kind: 'スカラー場の面積分（面積についての面積分）', region, formula: `∯_{∂V} f dS（向きに依らない。f = 1 なら境界の面積）。${check}${ring}` }
@@ -2961,6 +2966,181 @@ function setShape(set: Token[]): { n: number; k: number } | null {
   const isName = (t: Token) => (/^[A-Za-z]$/.test(t) && t !== 'e' && t !== 'i' && t !== 'd') || PARAM_GREEK.has(t)
   const inCond = new Set(cond.filter(isName))
   return { n, k: new Set(comps.flat().filter((t) => inCond.has(t))).size - eqs }
+}
+
+// ---- 定理の相手側（文書 11 の BD7）----
+// 境界の上の積分と、定理で等しくなる中の積分（グリーン・ガウス・ストークス）。式の下に相手側の値と差を出し、「行に追加」で行にする
+
+/** 定理の相手側の積分 */
+export interface TheoremPartner {
+  /** 定理の名前（「グリーンの定理」など） */
+  name: string
+  /** 相手側の積分の LaTeX（そのまま行に書ける形） */
+  latex: string
+}
+
+/** 定理の名前（integralKinds の説明の文と、相手側の表で同じもの） */
+const THEOREM = { green: 'グリーンの定理', gauss: 'ガウスの発散定理', stokes: 'ストークスの定理' } as const
+
+/** ベクトル場が名前だけ（F・\vec{F}・\mathbf{F}）か */
+function fieldName(ts: Token[]): boolean {
+  return (ts.length === 1 && /^[A-Za-z]$/.test(ts[0])) || (ts.length === 4 && ['\\vec', '\\mathbf', '\\boldsymbol'].includes(ts[0]) && ts[1] === '{' && ts[3] === '}')
+}
+
+/** 括弧で囲んだ組 (P, Q)・\left(P,Q,R\right) の成分（組でなければ null） */
+function tupleParts(ts: Token[]): Token[][] | null {
+  const inner = unwrapWhole(ts)
+  if (inner === null) return null
+  const parts = splitTop(inner, (t) => t === ',')
+  return parts.length >= 2 && parts.every((p) => p.length > 0) ? parts : null
+}
+
+const pdiff = (v: string, f: Token[] | string) => `\\frac{\\partial}{\\partial ${v}}\\left(${typeof f === 'string' ? f : joinToks(f)}\\right)`
+
+/**
+ * 積分の式（最初の積分）の、定理で等しくなる相手側の積分（文書 11 の BD7）。
+ *
+ * | 書いた式 | 相手側 | 定理 |
+ * |---|---|---|
+ * | ∮_{∂D} F · dr・∮_{∂D} P dx + Q dy（D は平面の領域） | ∬_D (∂Q/∂x − ∂P/∂y) dA（F が名前なら ∬_D ∇ × F dA） | グリーン |
+ * | ∯_{∂V} F · dS | ∭_V ∇ · F dV | ガウスの発散 |
+ * | ∮_{∂S} F · dr（S は曲面） | ∬_S (∇ × F) · dS | ストークス |
+ * | ∬_D ∇ × F dA・∭_V ∇ · F dV・∬_S (∇ × F) · dS | それぞれの左側 | 同じ |
+ *
+ * 範囲の向き（−S・∂(−S)）は相手側にも付ける（範囲の欄の「逆向き」は名前に付いているので、両方に効く）。表に無い形なら null
+ */
+export function theoremPartner(latex: string, regions: Record<string, string> = REGIONS): TheoremPartner | null {
+  if (!hasIntegral(latex)) return null
+  let toks: Token[]
+  try {
+    toks = tokenize(latex)
+  } catch {
+    return null
+  }
+  const first = integralPositions(toks)[0]
+  if (!first) return null
+  try {
+    return partnerAt(toks, first.at, regions)
+  } catch {
+    return null // 書いている途中
+  }
+}
+
+function partnerAt(toks: Token[], i: number, regions: Record<string, string>): TheoremPartner | null {
+  const sym = toks[i]
+  const multi = sym === '\\iint' || sym === '\\oiint' ? 2 : sym === '\\iiint' ? 3 : 1
+  const head0 = limitsAt(toks, i)
+  if (head0.sub === null || head0.sup !== null) return null
+  const ts = unwrapFormTokens(toks, head0.k, multi)
+  const head = limitsAt(ts, i)
+  const span = integrandSpan(ts, head.k, multi)
+  const body = ts.slice(head.k, span.end).filter((t) => t !== ' ')
+  // 書いた向き（−S・∂(−S)・−∂S）だけ。範囲の欄の「逆向き」は名前に付いているので、向きのある相手側（ストークス）にはそのまま効く。
+  // 向きに依らない側（dA・dV。グリーン・ガウス）は値が変わらないので、書いた向きと欄の向きを合わせた向き（full）で符号を付ける
+  const orient = regionOrientation(head.sub!, new Set())
+  const full = regionOrientation(head.sub!)
+  const sub = orient.sub.filter((t) => t !== ' ' && !SPACES.has(t))
+  const bd = boundaryTokens(sub)
+  if (bd !== null) {
+    if (bd.length === 0) return null
+    // 範囲の形（平面の領域・立体・曲面）
+    const name = regionNameOf(bd)
+    let set = bd
+    if (name !== null) {
+      const def = (regions[name] ?? '').trim()
+      if (def === '' || def.includes('\\placeholder')) return null
+      set = tokenize(def)
+    } else {
+      const parts = splitSetOps(bd).parts
+      if (parts.length > 1) {
+        const p0 = stripParens(parts[0])
+        const n0 = regionNameOf(p0)
+        set = n0 !== null ? tokenize(regions[n0] ?? '') : p0
+      }
+    }
+    const shape = setShape(stripParens(set))
+    const n = shape?.n ?? (sym === '\\oiint' ? 3 : 2)
+    const k = shape?.k ?? n
+    const region = orient.rev ? `-${regionWrap(bd)}` : joinToks(bd)
+    // 向きに依らない相手側（∬ dA・∭ dV）: 範囲はそのまま、境界の向きが逆なら −1 倍
+    const plain = joinToks(bd)
+    const sign = full.rev ? '-' : ''
+    if (sym === '\\oint' && n === 2 && k === 2) {
+      // グリーン: ∬_D (∂Q/∂x − ∂P/∂y) dA
+      let P: string | null = null
+      let Q: string | null = null
+      if (span.vector) {
+        if (fieldName(body)) return { name: THEOREM.green, latex: `${sign}\\iint_{${plain}}\\nabla\\times ${joinToks(body)}\\,dA` }
+        const cs = tupleParts(body)
+        if (cs === null || cs.length !== 2) return null
+        ;[P, Q] = cs.map(joinToks)
+      } else {
+        const v = span.vars[0]
+        if (span.vars.length !== 1 || (v !== 'x' && v !== 'y')) return null
+        const terms = [{ v, body: ts.slice(head.k, span.end) }, ...formTerms(ts, span.next, v).terms.map((t) => ({ v: t.v, body: [...(t.sign === '-' ? ['-'] : []), ...ts.slice(t.from, t.end)] }))]
+        if (terms.some((t) => t.v !== 'x' && t.v !== 'y')) return null
+        for (const t of terms) {
+          if (t.v === 'x') P = joinToks(t.body)
+          else Q = joinToks(t.body)
+        }
+      }
+      const parts = [...(Q !== null ? [pdiff('x', Q)] : []), ...(P !== null ? [`-${pdiff('y', P)}`] : [])]
+      if (parts.length === 0) return null
+      return { name: THEOREM.green, latex: `${sign}\\iint_{${plain}}\\left(${parts.join('')}\\right)dA` }
+    }
+    if (!span.vector) return null
+    if (sym === '\\oiint' && n === 3 && k === 3) {
+      // ガウス: ∭_V ∇ · F dV
+      if (fieldName(body)) return { name: THEOREM.gauss, latex: `${sign}\\iiint_{${plain}}\\nabla\\cdot ${joinToks(body)}\\,dV` }
+      const cs = tupleParts(body)
+      if (cs === null || cs.length !== 3) return null
+      const div = cs.map((c, j) => pdiff('xyz'[j], c)).join('+')
+      return { name: THEOREM.gauss, latex: `${sign}\\iiint_{${plain}}\\left(${div}\\right)dV` }
+    }
+    if (sym === '\\oint' && n === 3 && k === 2) {
+      // ストークス: ∬_S (∇ × F) · dS
+      if (fieldName(body)) return { name: THEOREM.stokes, latex: `\\iint_{${region}}\\left(\\nabla\\times ${joinToks(body)}\\right)\\cdot d\\mathbf{S}` }
+      const cs = tupleParts(body)
+      if (cs === null || cs.length !== 3) return null
+      const [P, Q, R] = cs
+      const curl = [`${pdiff('y', R)}-${pdiff('z', Q)}`, `${pdiff('z', P)}-${pdiff('x', R)}`, `${pdiff('x', Q)}-${pdiff('y', P)}`]
+      return { name: THEOREM.stokes, latex: `\\iint_{${region}}\\left(${curl.join(',')}\\right)\\cdot d\\mathbf{S}` }
+    }
+    return null
+  }
+  // 逆向き: 中の積分 → 境界の上の積分。範囲は名前か集合（区間の直積の境界は書けない）
+  const regionLike = regionNameOf(sub) !== null || sub[0] === '\\{' || sub[0] === '\\lbrace' || (sub[0] === '\\left' && sub[1] === '\\{')
+  if (!regionLike) return null
+  const target = orient.rev ? `\\partial\\left(-${regionWrap(sub)}\\right)` : `\\partial ${joinToks(sub)}`
+  // 向きに依らない左辺（∬ dA・∭ dV）の相手側は、いつも領域を左に見る向き・外向き。欄で逆にした名前は ∂(−D) と書いて打ち消す
+  const subName = regionNameOf(sub)
+  const plainTarget = subName !== null && REVERSED.has(subName) ? `\\partial\\left(-${regionWrap(sub)}\\right)` : `\\partial ${joinToks(sub)}`
+  const nablaOf = (ts2: Token[], op: string): Token[] | null => (ts2[0] === '\\nabla' && ts2[1] === op ? ts2.slice(2) : null)
+  const fieldOk = (f: Token[] | null): f is Token[] => f !== null && (fieldName(f) || tupleParts(f) !== null)
+  if (sym === '\\iint' && !span.vector) {
+    // ∬_D ∇ × F dA → ∮_{∂D} F · dr
+    const f = nablaOf(body, '\\times')
+    if (!fieldOk(f)) return null
+    return { name: THEOREM.green, latex: `\\oint_{${plainTarget}}${joinToks(f)}\\cdot d\\mathbf{r}` }
+  }
+  if (sym === '\\iiint' && !span.vector) {
+    const f = nablaOf(body, '\\cdot')
+    if (!fieldOk(f)) return null
+    return { name: THEOREM.gauss, latex: `\\oiint_{${plainTarget}}${joinToks(f)}\\cdot d\\mathbf{S}` }
+  }
+  if (sym === '\\iint' && span.vector) {
+    // ∬_S (∇ × F) · dS → ∮_{∂S} F · dr
+    const f = nablaOf(unwrapWhole(body) ?? body, '\\times')
+    if (!fieldOk(f)) return null
+    return { name: THEOREM.stokes, latex: `\\oint_{${target}}${joinToks(f)}\\cdot d\\mathbf{r}` }
+  }
+  return null
+}
+
+/** 範囲の名前・集合は、そのまま（− を付けても範囲として読める）。それ以外（∪・∖ でつないだもの）は括弧で囲む */
+function regionWrap(ts: Token[]): string {
+  const plain = regionNameOf(ts) !== null || ts[0] === '\\{' || ts[0] === '\\lbrace' || (ts[0] === '\\left' && ts[1] === '\\{')
+  return plain ? joinToks(ts) : `\\left(${joinToks(ts)}\\right)`
 }
 
 function classifyIntegral(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
@@ -3127,7 +3307,7 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
       region,
       formula:
         (how === 'param' ? '∭_V f dV = ∭ f(r(u, v, w)) |det J| du dv dw（変数変換。球座標なら |det J| = ρ² sin φ）' : '∭_V f dV（f = 1 なら V の体積。条件から累次積分にして計算する）') +
-        (divergence ? '。ガウスの発散定理で、V の境界の面の外向きの面積分 ∯_{∂V} F · dS と等しい' : ''),
+        (divergence ? `。${THEOREM.gauss}で、V の境界の面の外向きの面積分 ∯_{∂V} F · dS と等しい` : ''),
     }
   }
   return { kind: `${k} 次元の範囲の上の積分`, region, formula: '4 次元以上の範囲の積分は計算できません' }
@@ -3628,6 +3808,15 @@ function integralView(
       body = inner.tokens.slice(lim.k, span.end)
     }
     region = { names, cond }
+  } else if (head.sub !== null && boundaryTokens(regionOrientation(head.sub).sub) !== null) {
+    // 集合の境界・曲面の縁の上の積分（文書 11 の BD7）: 境界の部分ごとの図と、向きの矢印
+    if (body.length === 0) throw new LatexError('積分する式を書いてください')
+    const v = span.vars[0]
+    const forms =
+      !span.vector && span.vars.length === 1 && COORD_LETTERS.has(v)
+        ? [{ v, body }, ...formTerms(toks, span.next, v).terms.map((t) => ({ v: t.v, body: [...(t.sign === '-' ? ['-'] : []), ...toks.slice(t.from, t.end)] }))]
+        : null
+    return boundaryView(toks[i], head.sub, body, span.vector, forms, color)
   } else if (head.sub !== null) {
     region = integralRegion(head.sub, span.vars, multi)
   } else {
@@ -4199,6 +4388,123 @@ function implicitView(region: { names: string[]; eqs: Token[][]; cond: Token[] }
     latex: region0,
     note: '積分する曲線（この形の曲線は、値の色を塗れません。値は計算します）',
     extras: extras.slice(1),
+  }
+}
+
+/** 大きい方から書く不等号（≥・>）か（小さい方からは LESS） */
+const GREATER = new Set(['>', '\\gt', '\\ge', '\\geq', '\\geqslant', '\\geqq'])
+
+/**
+ * 集合 {(x, y) | 不等式, …}・{(x, y, z) | 不等式, …}（「かつ」だけ）の境界の部分: 不等式ごとの等式 g = 0 と、残りの不等式。
+ * g は集合が {g ≤ 0} の側になる向き（a ≤ b なら a − b、a ≥ b なら b − a）。等式・≠・論理記号のある集合は null
+ */
+function boundaryPieces(set: Token[]): { names: string[]; pieces: { g: Token[]; cond: Token[] }[] } | null {
+  const point = setPoint(set)
+  if (point === null) return null
+  const comps = splitTop(stripParens(point), (t) => t === ',')
+  if (!comps.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0]))) return null
+  const names = comps.map((c) => c[0])
+  const open = set[0] === '\\left' ? 2 : 1
+  const inner = set.slice(open, set.length - open)
+  const parts = splitTop(inner, (t) => t === '\\mid' || t === '|' || t === ':' || t === '\\vert' || t === '\\colon')
+  if (parts.length !== 2) return null
+  const cond = expandListedRanges(parts[1])
+  if (cond.some((t) => ['=', '\\ne', '\\neq', '\\lor', '\\land', '\\vee', '\\wedge', '\\lnot', '\\neg', '\\cup', '\\cap', '\\setminus', '\\in'].includes(t))) return null
+  const atoms: { a: Token[]; rel: Token; b: Token[] }[] = []
+  for (const part of splitTop(cond, (t) => t === ',')) {
+    // 括弧の外の関係で分ける（1 ≤ x² + y² ≤ 4 は 2 つの不等式）
+    const sides: Token[][] = [[]]
+    const top: Token[] = []
+    let depth = 0
+    for (const t of part) {
+      if (t === '\\left' || t === '(' || t === '{' || t === '[') depth++
+      else if (t === '\\right' || t === ')' || t === '}' || t === ']') depth--
+      if (depth === 0 && (LESS.has(t) || GREATER.has(t))) {
+        top.push(t)
+        sides.push([])
+      } else sides[sides.length - 1].push(t)
+    }
+    if (sides.length < 2 || sides.some((s) => s.length === 0) || top.length !== sides.length - 1) return null
+    for (let k = 0; k + 1 < sides.length; k++) atoms.push({ a: sides[k], rel: top[k], b: sides[k + 1] })
+  }
+  if (atoms.length === 0) return null
+  const paren = (ts: Token[]) => ['\\left', '(', ...ts, '\\right', ')']
+  const pieces = atoms.map((atom, k) => {
+    const [lo, hi] = LESS.has(atom.rel) ? [atom.a, atom.b] : [atom.b, atom.a]
+    const g = [...paren(lo), '-', ...paren(hi)]
+    const rest = atoms.filter((_, j) => j !== k).flatMap((o, j) => [...(j > 0 ? [','] : []), ...o.a, o.rel, ...o.b])
+    const eq = [...atom.a, '=', ...atom.b]
+    return { g, cond: rest.length > 0 ? [...eq, ',', ...rest] : eq }
+  })
+  return { names, pieces }
+}
+
+/**
+ * 集合の境界の上の積分（∮_{∂D}・∯_{∂V}・∮_{∂S}。文書 11 の BD7）の図。
+ * - 不等式の「かつ」で書いた平面の領域・立体: 境界の部分（不等式ごとの等式の曲線・曲面）ごとに、今の等式の曲線・曲面の図（幕・値の色）を作る。
+ *   最初の部分が図そのもの、ほかの部分は添えの行（role piece。図と同じ見た目）。向きは領域を左に見る向き・外向き（範囲を逆にすれば逆）
+ * - 曲面の縁 ∂S: 曲面そのもの（半透明）
+ * - それ以外の形（∪・∖・媒介変数の集合・シートの集合の名前）: 範囲そのもの
+ * どれにも、計算と同じ点・同じ向きの矢印の行（role orientation。`@orient`）を添える
+ */
+function boundaryView(
+  sym: Token,
+  rawSub: Token[],
+  body: Token[],
+  vector: boolean,
+  forms: { v: string; body: Token[] }[] | null,
+  color: boolean,
+): IntegralView {
+  const orient = regionOrientation(rawSub)
+  const bd = boundaryTokens(orient.sub) ?? []
+  if (bd.length === 0) throw new LatexError('∂ の後に、範囲の名前か集合を書いてください（例: \\partial D）')
+  const name = regionNameOf(bd)
+  let set = stripParens(bd)
+  if (name !== null) {
+    const def = (REGIONS[name] ?? '').trim()
+    if (def === '' || def.includes('\\placeholder')) throw new LatexError(`${regionLabel(name)} の範囲を、下の欄に書いてください`)
+    set = tokenize(def)
+  }
+  const shape = setShape(stripParens(set))
+  const n = shape?.n ?? (sym === '\\oiint' ? 3 : vector && tupleParts(body)?.length === 3 ? 3 : 2)
+  const k = shape?.k ?? n
+  // 向きの矢印: 範囲はそのまま（−S・範囲の欄の「逆向き」も同じ印になる）、中身は使わないので 0 のベクトル場
+  const zero = n === 3 ? '\\left(0,0,0\\right)' : '\\left(0,0\\right)'
+  const arrows: IntegralExtra = {
+    role: 'orientation',
+    latex: `${sym === '\\oiint' ? '\\oiint' : '\\oint'}_{${joinToks(rawSub)}}${zero}\\cdot d\\mathbf{${sym === '\\oiint' ? 'S' : 'r'}}`,
+    label: k === 2 && n === 3 ? '向き（縁を回る向きと曲面の法線。計算と同じ）' : n === 3 ? '向き（境界の外向きの法線。計算と同じ）' : '向き（境界を回る向き。計算と同じ）',
+  }
+  const field = fieldOf(body, vector)
+  const fieldExtra: IntegralExtra[] = field ? [{ role: 'field', latex: joinToks(field), label: 'ベクトル場' }] : []
+  const display = regionDisplayLatex(joinToks(stripParens(set)))
+  const reversed = orient.rev ? '（向きを逆にした範囲）' : ''
+  if (k === 2 && n === 3) {
+    if (!display) throw new LatexError('この曲面は描けません（値は計算します）')
+    return { latex: display, note: `曲面 S（半透明）と、縁を回る向き・法線の向きの矢印${reversed}。縁の向きは法線から右ねじ`, extras: [...fieldExtra, arrows] }
+  }
+  const split = boundaryPieces(stripParens(set))
+  if (split === null || split.names.length !== n || (n === 2 ? sym !== '\\oint' : sym !== '\\oiint')) {
+    if (!display) throw new LatexError('この形の境界は描けません（値は計算します）')
+    return { latex: display, note: `積分する範囲と、境界の向きの矢印${reversed}（この形の境界には、値の幕・色はまだ描けません。値は計算します）`, extras: [...fieldExtra, arrows] }
+  }
+  const neg = (g: Token[]) => ['-', '\\left', '(', ...g, '\\right', ')']
+  const views = split.pieces.map((p) => implicitView({ names: split.names, eqs: [orient.rev ? neg(p.g) : p.g], cond: p.cond }, body, vector, forms, color))
+  const [main, ...others] = views
+  const pieceExtras: IntegralExtra[] = others.map((v, j) => ({ role: 'piece', key: `piece:${j + 1}`, latex: v.latex, label: `境界の部分 ${j + 2}`, look: 'view' }))
+  const path: IntegralExtra[] = display ? [{ role: 'path', latex: display, label: n === 2 ? '積分する領域 D' : '積分する立体 V' }] : []
+  const how = orient.rev
+    ? n === 2
+      ? '領域を右に見る向き（向きを逆にした範囲）'
+      : '内向きの法線（向きを逆にした範囲）'
+    : n === 2
+      ? '領域を左に見る向き（外側は反時計回り、穴は時計回り）'
+      : '外向きの法線'
+  const note = main.note.replace(/向きは、左辺 < 右辺 の側を左に見る向き/, `向きは${how}`).replace(/F の法線（左辺 − 右辺 が増える向き）/, `F の${how}`)
+  return {
+    ...main,
+    note: `${note}${split.pieces.length > 1 ? `。境界は ${split.pieces.length} つの部分` : ''}`,
+    extras: [...path, ...fieldExtra, ...pieceExtras, arrows],
   }
 }
 

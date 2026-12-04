@@ -50,6 +50,15 @@
     reversedRegions?: string[]
     /** 範囲の欄の「逆向き」のチェックが切り替えられたとき */
     onRegionReverse?: (name: string, on: boolean) => void
+    /**
+     * 定理の相手側（文書 11 の BD7・D9）: 定理の名前・相手側の積分の LaTeX・その値・式の最初の積分の値・誤り。
+     * stale はスライダーを動かしている間（薄く出す）
+     */
+    partner?: { name: string; latex: string; value?: number; own?: number; error?: string; stale: boolean }
+    /** 定理の相手側の「行に追加」 */
+    onAddPartner?: () => void
+    /** 積分の図の、境界・縁の向きの矢印を出す・消す（BD7 の D10） */
+    onIntegralArrows?: (on: boolean) => void
     /** この式の積分を描いていれば、その色・説明・誤り（描いていなければ undefined） */
     integralView?: IntegralViewInfo
     /** 「積分を描く」ボタン（描く・消すを切り替える） */
@@ -254,6 +263,9 @@
     onRegionShow,
     reversedRegions = [],
     onRegionReverse,
+    partner,
+    onAddPartner,
+    onIntegralArrows,
     integralView,
     onIntegralShow,
     onIntegralProgress,
@@ -503,6 +515,8 @@
   const inlineNames = $derived(inlineRegions(item.latex).map((_, k) => `#${item.id}:${k}`))
   /** 式の中の積分の分類（何の積分か。範囲の書き方・次元と被積分関数の形から決める。範囲の欄が変われば変わる） */
   // 向きを逆にした範囲（reversedRegions）でも説明が変わるので、それも読む（文書 11 の BD6）
+  /** 定理の相手側の積分の表示（文書 11 の BD7） */
+  const partnerMarkup = $derived(partner ? convertLatexToMarkup(partner.latex, { macros: FIELD_MACROS }) : '')
   const kinds = $derived(hasIntegral(item.latex) && reversedRegions.length >= 0 ? integralKinds(item.latex, regions) : [])
   /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
   const targets = $derived(hasIntegral(item.latex) ? integralTargets(item.latex, regions) : [])
@@ -1176,6 +1190,26 @@
         {/each}
       </div>
     {/if}
+    <!-- 定理の相手側（文書 11 の BD7）: 境界の上の積分と中の積分を並べる。値は止まってから計算する（動かしている間は薄く） -->
+    {#if partner}
+      <div class="partner" class:stale={partner.stale} aria-live="polite" aria-label="{partner.name}の相手側">
+        <span class="partner-name">{partner.name}:</span>
+        <span class="partner-math" role="math">{@html partnerMarkup}</span>
+        {#if partner.value !== undefined}
+          <span class="partner-value">= {formatNumber(partner.value, 10)}</span>
+          {#if partner.own !== undefined}
+            <span class="partner-diff">（差 {formatNumber(Math.abs(partner.own - partner.value), Math.abs(partner.own - partner.value) >= 1e-4 ? 4 : 1)}）</span>
+          {/if}
+        {:else if partner.error}
+          <span class="partner-error">計算できません: {partner.error}</span>
+        {:else}
+          <span class="partner-diff">計算中…</span>
+        {/if}
+        {#if onAddPartner}
+          <button type="button" class="add-row" title="相手側の積分を、この行のすぐ下に新しい行として足す" onclick={onAddPartner}>行に追加</button>
+        {/if}
+      </div>
+    {/if}
     {#if paintRange && item.visible && !complexVolume}
       {@const r = paintRange}
       <!-- 値の塗りの色の帯（文書 10 の SL3）: 色と値の対応。両端は色の範囲（範囲の外の値は端の色） -->
@@ -1287,6 +1321,14 @@
             title="曲線を、被積分関数の値の色で塗る（赤は正・青は負、白は 0）"
             onclick={() => onIntegralColor(true)}>値の色</button
           >
+        </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.arrows !== undefined && onIntegralArrows}
+        <!-- 境界・縁の向きの矢印（文書 11 の BD7 の D10。計算と同じ点・向き） -->
+        <div class="riemann-methods" role="group" aria-label="向きの矢印">
+          <span class="riemann-title">向きの矢印</span>
+          <button class="riemann-chip" class:on={integralView.arrows} aria-pressed={integralView.arrows} title="境界を回る向き・面の法線の矢印を出す（値の計算と同じ向き）" onclick={() => onIntegralArrows(true)}>出す</button>
+          <button class="riemann-chip" class:on={!integralView.arrows} aria-pressed={!integralView.arrows} title="向きの矢印を消す" onclick={() => onIntegralArrows(false)}>消す</button>
         </div>
       {/if}
       {#if integralView && !integralView.error && (integralView.colorScale !== undefined || integralView.surface !== undefined) && onIntegralBands}
@@ -3195,6 +3237,37 @@
     border-color: var(--region-color);
     background: color-mix(in srgb, var(--region-color) 18%, transparent);
     color: var(--text);
+  }
+  .partner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--text);
+    transition: opacity 0.15s;
+  }
+  .partner.stale {
+    opacity: 0.4;
+  }
+  .partner-name {
+    font-weight: 600;
+  }
+  .partner-math {
+    font-size: 14px;
+  }
+  .partner-diff {
+    color: var(--muted);
+  }
+  .partner-error {
+    color: var(--error, #c0392b);
+  }
+  .partner .add-row {
+    font: inherit;
+    font-size: 0.8rem;
+    padding: 0.05rem 0.5rem;
+    cursor: pointer;
   }
   .region-rev {
     display: flex;

@@ -340,6 +340,8 @@ pub enum Plot {
     Field { progs: Vec<Program>, rot: Option<[[f64; 3]; 3]>, flat: Vec<Program> },
     /// 原点からのベクトルの矢印（行列の列ベクトル・ベクトルの定義。計画 M7・M8）
     Arrows { vectors: Vec<[f64; 3]> },
+    /// 境界・縁の上の積分の向きの矢印（`@orient(…)(…)` の行。文書 11 の BD7）。点は値の計算と同じもの（選ぶのは描くとき）
+    Oriented { samples: Vec<crate::expand::Oriented> },
     /// 点（数列の点 (n, aₙ)。`line` なら順に線で結ぶ: 複素数の数列の軌道）。表示中の座標の空間の点
     Points { points: Vec<[f64; 3]>, line: bool, sequence: Option<SequencePoints> },
     /// 極限だけの行。数値判定と、横を入力・縦を値とする関数のグラフ。
@@ -441,6 +443,7 @@ impl Plot {
             Plot::Ode(o) if o.one.is_some() => "常微分方程式の解曲線".into(),
             Plot::Ode(_) => "常微分方程式の解曲線".into(),
             Plot::Arrows { .. } => "ベクトル".into(),
+            Plot::Oriented { .. } => "向きの矢印".into(),
             Plot::Points { line: true, .. } => "数列の軌道（複素平面）".into(),
             Plot::Points { .. } => "数列の点".into(),
             Plot::Limit { .. } => "極限".into(),
@@ -517,7 +520,7 @@ impl Plot {
                 }
                 return out;
             }
-            Plot::Arrows { .. } | Plot::Points { .. } | Plot::Epicycles { .. } => return Vec::new(),
+            Plot::Arrows { .. } | Plot::Oriented { .. } | Plot::Points { .. } | Plot::Epicycles { .. } => return Vec::new(),
             Plot::ComplexPlane { inner, .. } => return inner.used_params(),
             Plot::SetImage(image) => return image.used_params(),
             Plot::System { base, eqs, cuts, .. } => {
@@ -710,6 +713,10 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(plot) = limit_line(source, params)? {
         return Ok(plot);
     }
+    // 境界・縁の上の積分の向きの矢印（文書 11 の BD7）。中の ∈・∂ は積分の範囲なので、論理式の道より先に受ける
+    if source.trim_start().starts_with("@orient(") {
+        return orient_line(source, params);
+    }
     // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
     if let Some(p) = quantified(source, params, space)? {
         return Ok(p);
@@ -818,6 +825,29 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         crate::value::remember(vec![e]);
     }
     compile_chains(chains, params, space)
+}
+
+/// 向きの矢印の行 `@orient(範囲; 印)(中身)`（文書 11 の BD7。画面が「∫ 積分を描く」の図に添える行）。`@intset` と同じ式を、
+/// 境界・縁の上の積分が値の代わりに点と向きを集める状態で展開する（値と同じ点・同じ向きの符号・`{rev}` の反転）。
+/// 中身は使わない。境界・縁の上の積分でなければ、矢印は 0 本
+fn orient_line(source: &str, params: &Params) -> Result<Plot, String> {
+    let text = source.replace("@orient(", "@intset(");
+    crate::expand::begin_orientation();
+    let expanded = parse_expanded(&text, params);
+    let samples = crate::expand::take_orientation();
+    expanded?;
+    let curves = samples.iter().any(|s| !s.surface);
+    let surfaces = samples.iter().any(|s| s.surface);
+    crate::expand::set_kind(
+        match (curves, surfaces) {
+            (true, true) => "向きの矢印（縁を回る向きと、曲面の法線）",
+            (true, false) => "向きの矢印（境界を回る向き）",
+            (false, true) => "向きの矢印（境界の曲面の外向きの法線）",
+            (false, false) => "向きの矢印（境界・縁の上の積分ではないので、矢印はありません）",
+        }
+        .into(),
+    );
+    Ok(Plot::Oriented { samples })
 }
 
 /// 極限だけの行には、極限の判定と関数のグラフを出す。

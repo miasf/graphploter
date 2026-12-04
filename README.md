@@ -1741,7 +1741,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   **自己検査**: 同じ点と重みで面積 $\oint_{\partial D} x\,dy$（立体は体積 $\tfrac13 \oiint_{\partial V} (x,y,z)\cdot d\mathbf S$）を求めて、集合を塗る所の求積で求めた
   面積・体積と比べ、境界が閉じているか（$\oint d\mathbf r = 0$・$\oiint d\mathbf S = 0$）も確かめる。合わなければ値に「精度に注意: 境界の検査が合いません。差 …」を付ける
   （黙って間違った値を出さない）。集合は有界にする（$y \ge x^2$ だけなら、不等式で区切るように言う）。
-  「∫ 積分を描く」の図はまだ（誤りの文を出す）。式の定義域の端だけでできた境界（$-1 \le y \le \sqrt x$ の $x = 0$ の線分）は部分として見つけない
+  式の定義域の端だけでできた境界（$-1 \le y \le \sqrt x$ の $x = 0$ の線分）は部分として見つけない
   （自己検査が合わないと出る。$0 \le y \le \sqrt x$ は $y = \sqrt x$ の線が $x = 0$ まで届くので正しい）
 - 曲面の縁の上の積分（文書 11 の BD6）: $S$ が曲面（等式のある空間の集合 `\{(x,y,z) \mid z = 0,\ x^2+y^2 \le 1\}`・
   `\{(x,y,z) \mid x^2+y^2+z^2 = 1,\ z \ge 0\}`、媒介変数 2 つの空間の点 `\{(\sin u\cos v, \sin u\sin v, \cos u) \mid \dots\}`）なら、
@@ -1757,6 +1757,20 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   $\oint_{\partial D}$・$\oiint_{\partial V}$ も同じ道（写像が向きを逆にすれば、境界を逆にたどる）。解けない等式の曲面は、縁を等式 2 本の曲線
   $\{F = 0,\ g_k = 0\}$ として `implicit.rs` で求め、面の外へ向く向き $\boldsymbol\nu$ と法線 $\mathbf n$ から接線の向き $\operatorname{sign}((\mathbf n \times \boldsymbol\nu) \cdot \mathbf T)$ を決める。
   自己検査は $\tfrac12 \oint \mathbf r \times d\mathbf r$ と曲面のベクトル面積 $\iint_S \mathbf n\,dS$ の比較と、縁が閉じているか。曲線の端（$\partial C$）は点なので誤り
+- 境界の上の積分の図と相方の定理（文書 11 の BD7）: 「∫ 積分を描く」で、不等式を「かつ」でつないだ領域・立体は境界を部分ごとの
+  曲線・曲面として描き（行の「部分 k」）、境界の向きの矢印を重ねる（平面の曲線は表示の幅の約 1/8 ごとに矢じり、曲面は法線を 9 本ほど。
+  $\partial S$ は曲面を半透明で描いて法線と縁の矢印）。矢印は計算エンジンの行 `@orient(…)(…)`（`@intset` と同じ式）で、値を求めるのと同じ点・
+  同じ符号から作るので、値の向きといつもそろう（向きを逆にすると矢印も逆）。積分の欄の「向きの矢印 出す/消す」で消せる。
+  $\cup$・媒介変数の集合は範囲の図と矢印だけ。説明に部分ごとの値（「曲線ごとの値: 外 +25.13274、内 −6.283185（合計 18.84956）」）。
+  式の下に相方の定理の式と値・差（「グリーンの定理: $\iint_D (\partial_x Q - \partial_y P)\,dA$ = 6.283185（差 3×10⁻¹³）」）と「行に追加」。相方は行の値が出てから 0.4 秒後に求め、スライダーを動かしている間は薄く出す
+  （`web/src/lib/latex.ts` の `theoremPartner`。下の表と、それぞれの逆向き（右の列から左の列））:
+
+  | 書いた式 | 相方 |
+  |---|---|
+  | $\oint_{\partial D} \mathbf F \cdot d\mathbf r$・$\oint_{\partial D} P\,dx + Q\,dy$ | $\iint_D (\partial_x Q - \partial_y P)\,dA$（グリーンの定理） |
+  | $\oiint_{\partial V} \mathbf F \cdot d\mathbf S$ | $\iiint_V \nabla \cdot \mathbf F\,dV$（ガウスの発散定理） |
+  | $\oint_{\partial S} \mathbf F \cdot d\mathbf r$ | $\iint_S (\nabla \times \mathbf F) \cdot d\mathbf S$（ストークスの定理） |
+
 - 向きの反転: 積分記号の下に `-C`・`-S`（`\int_{-C}`・`\iint_{-S}`・`\oint_{-\partial S}`・`\oint_{\partial(-S)}`）と書くか、範囲の欄の「逆向き」に
   チェックを入れる（その名前を使う全部の積分。保存される）。両方なら元の向き。向きのある積分（`F\cdot d\mathbf{r}`・`F\cdot d\mathbf{S}`・座標の
   `dx`・`dx\,dy`）は $-1$ 倍、向きに依らない積分（`ds`・`dS`・`dA`・`dV`）は値を変えずに「向きに依らない積分です」と説明する。
