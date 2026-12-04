@@ -3,7 +3,8 @@
   // 見つかった: 「= 厳密値」と小さく「≈ 近似値」（押すと 10 → 17 → 50 桁。D9）。答えが文字を含むなら「行に追加」（D2）。
   // 方程式の行の解（文書 8 の SC1）: 「x = ±√2」をそのまま（前に「=」を付けない）。
   // 命題論理の式（文書 8 の DM3）・論理回路の記法（文書 9）: 「= 最小の形」と「詳しく」（標準形・真理値表の欄が開く）。
-  // 推定: 「= 式 ？（推定）」を薄く（D8）。存在しない: 理由。見つからない: 何も出さない（近似値は今までどおり説明の行）
+  // 推定（EX11）: 「= 式 ？（推定）」を薄く（D8）。近似値は元の問題の高い精度の数値（押すと 50 桁まで）。
+  // 存在しない: 理由。見つからない: 何も出さない（近似値は今までどおり値の行。高い精度の数値があれば、そこで 50 桁まで）
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
   import type { ExactState } from './types'
@@ -23,7 +24,7 @@
     const [re, im] = exact.approx
     // 答えが文字を含む（不定積分の原始関数など）なら近似値は無い
     if (!Number.isFinite(re)) return ''
-    if (level === 2 && exact.kind === 'found' && exact.digits) return exact.digits
+    if (level === 2 && exact.digits) return exact.digits
     return formatApprox(re, im, level === 1 ? 17 : 10)
   })
   /** 論理式の「詳しく」の欄を開いているか（文書 9 の BL2） */
@@ -32,7 +33,7 @@
   const multi = $derived(exact.kind === 'found' ? exact.multi : undefined)
   const fsm = $derived(exact.kind === 'found' ? exact.fsm : undefined)
   function cycle() {
-    const max = exact.kind === 'found' && exact.digits ? 2 : 1
+    const max = (exact.kind === 'found' || exact.kind === 'guess') && exact.digits ? 2 : 1
     level = level >= max ? 0 : level + 1
   }
 </script>

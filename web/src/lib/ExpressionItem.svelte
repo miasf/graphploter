@@ -19,7 +19,7 @@
   import SequenceTable from './SequenceTable.svelte'
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { formatNumber, valueText } from './valueText'
@@ -362,8 +362,16 @@
 
   /** フォルダを選ぶ欄を開いているか */
   let choosingFolder = $state(false)
-  /** 値を 17 桁で出しているか（値を押すと切り替わる。文書 2 の V1） */
-  let valueFull = $state(false)
+  /** 値の桁: 0 は 10 桁、1 は 17 桁、2 は 50 桁（値を押すと切り替わる。文書 2 の V1、50 桁は文書 7 の D9。
+   *  厳密値が見つからず、元の問題の高い精度の数値があるときだけ 50 桁まで） */
+  let valueLevel = $state(0)
+  const valueDigits = $derived(item.exact?.kind === 'notFound' && (!item.value || item.value.shape === 'scalar') ? (item.exact.digits ?? '') : '')
+  /** 今の道（f64）の値が無い行（極限の収束を f64 で確かめられないなど）で、元の問題の高い精度の数値があれば、その値を値の行に出す */
+  const hiValue = $derived.by((): ShownValue | undefined => {
+    const e = item.exact
+    if (item.value || e?.kind !== 'notFound' || !e.digits || !e.approx) return undefined
+    return { shape: 'scalar', items: [[{ re: e.approx[0], im: e.approx[1] }]], total: 1, numeric: true }
+  })
   /** 値を長押し（0.5 秒）するとコピーする。押し終わったときに長押しだったら、桁の切り替えはしない */
   let valueTimer: ReturnType<typeof setTimeout> | undefined
   let valueHeld = false
@@ -390,7 +398,7 @@
       valueHeld = false
       return
     }
-    valueFull = !valueFull
+    valueLevel = valueLevel >= (valueDigits ? 2 : 1) ? 0 : valueLevel + 1
   }
 
 
@@ -1832,8 +1840,9 @@
       </p>
     {/if}
 
-    {#if item.value && !item.error && !item.param && item.exact?.kind !== 'found' && item.exact?.kind !== 'guess'}
-      {@const shown = valueText(item.value, valueFull)}
+    {#if (item.value || hiValue) && !item.error && !item.param && item.exact?.kind !== 'found' && item.exact?.kind !== 'guess'}
+      {@const base = valueText((item.value ?? hiValue)!, valueLevel >= 1)}
+      {@const shown = valueLevel === 2 && valueDigits ? { relation: '≈', text: valueDigits.replace('-', '−') } : base}
       <p class="shown-row">
         <output class="shown" aria-live="polite">
           {#if shown.relation}<span class="rel">{shown.relation}</span>{/if}

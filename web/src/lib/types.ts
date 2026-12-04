@@ -612,8 +612,9 @@ export interface TruthTable {
 export type ExactState =
   | { kind: 'computing' }
   | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport; multi?: MultiReport; fsm?: FsmReport }
-  | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number] }
-  | { kind: 'notFound'; reason: string }
+  | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string }
+  /** 見つからない。digits は元の問題の高い精度の数値の 10 進（50 桁まで。D9。無ければ空。値を押したときの 3 段目） */
+  | { kind: 'notFound'; reason: string; digits?: string; approx?: [number, number] }
   | { kind: 'notExist'; reason: string }
 
 /** 式の下に出す、積分の図の様子（App が作り、ExpressionItem が出す） */
