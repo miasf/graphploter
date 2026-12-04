@@ -241,7 +241,7 @@ export const FRAGMENT_APPLY = /* glsl */ `
       // 等間隔の目盛り: 値の塗りの色（valueColor.ts。画素ごと・格子の塗りと同じ GLSL）
       diffuseColor.rgb = valueColor(vb, uValueRange, uColormap, diffuseColor.rgb);
     }
-    if (uColormap > 4.5) {
+    if (uColormap > 4.5 && uColormap < 5.5) {
       // 符号付きの値（積分の図）: 範囲の 1/4 ごとに細い等値線、値 0 の所に少し濃い線（色の帯の目盛りと同じ所）。
       // 色の段があれば、1/4 ごとの等値線は段の境の線と重なるので引かない（0 の線は残す）
       float q = max(abs(uValueRange.x), abs(uValueRange.y));
@@ -332,7 +332,7 @@ export function createSurfaceMaterial(grid: GridUniforms, clippingPlanes: THREE.
       // 符号付きの値の色（積分の図）は、少し自分で光らせて、陰の側でも色がくすまないようにする
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\nif (uValue > 0.5 && uColormap > 4.5) totalEmissiveRadiance += 0.3 * diffuseColor.rgb;',
+        '#include <emissivemap_fragment>\nif (uValue > 0.5 && uColormap > 4.5 && uColormap < 5.5) totalEmissiveRadiance += 0.3 * diffuseColor.rgb;',
       )
   }
   m.customProgramCacheKey = () => 'surface-with-grid'

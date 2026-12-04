@@ -70,7 +70,7 @@ fn ode_is_not_cut_by_zooming_in() {
 
 /// 2D のベクトル場の矢印（1 本 = 頂点 8 個: 軸の帯 4 個・矢じり 4 個）の頂点の組を、ビットの並びで
 fn arrows(src: &str, domain: [f64; 6], unit: bool) -> Vec<Vec<u32>> {
-    field_style(0, unit, 0, 0.0);
+    field_style(0, unit, 0, 0.0, true);
     let m = flat_plot(src, domain, None, (0.0, 1.0));
     assert!(m.kind().contains("ベクトル場"), "{}", m.kind());
     let p = m.positions();
@@ -113,7 +113,7 @@ fn flat_arrows_stay_on_a_fixed_lattice() {
 #[test]
 fn flat_arrow_spacing_follows_the_screen_width() {
     // 画面の幅（field_style の view）を渡すと、間隔はその幅 / 本数（計算する範囲は画面の 1.5 倍でも、画面の上の本数は同じ）
-    field_style(0, false, 0, 10.0);
+    field_style(0, false, 0, 10.0, true);
     let m = flat_plot("(-y, x)", [-7.5, 7.5, -7.5, 7.5, -3.0, 3.0], None, (0.0, 1.0));
     // 10 / 18 → 0.5。[-7.5, 7.5] に 30 × 30 本（原点の矢印は無い。升の中心は原点を通らない）
     assert_eq!(m.positions().len() / 24, 30 * 30);

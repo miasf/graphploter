@@ -873,6 +873,8 @@ export const SLICES_CASES: { label: string; latex: string }[] = [
   { label: '3 重積分 ∭_{r≤2}(1−r²/4)dV', latex: '\\iiint_{x^2+y^2+z^2\\le4}\\left(1-\\frac{x^2+y^2+z^2}{4}\\right)dV' },
   // 重い式（SL5）: GLSL に移せない積分。ためた格子から切る（道 3）
   { label: '重い積分 ∫₀¹cos(t r²)dt', latex: '\\int_0^1\\cos\\left(t\\left(x^2+y^2+z^2\\right)\\right)dt' },
+  // ベクトル場（SL8）: 面の中の成分の矢印と垂直な成分の色。計算担当が毎コマ（道 2）
+  { label: 'ベクトル場 (−yz, xz, x)', latex: '\\left(-yz,xz,x\\right)' },
 ]
 
 type SlicesResult = {

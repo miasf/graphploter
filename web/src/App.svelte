@@ -2094,7 +2094,7 @@
       item.complexCoords ?? false,
       coord,
       currentDefinitions(item),
-      { count: item.field?.count ?? 0, unit: item.field?.unit ?? false, stream: item.field?.stream ?? 0, ...(flat && VIEW2D && flatCompute.viewWidth ? { view: flatCompute.viewWidth } : {}) },
+      { count: item.field?.count ?? 0, unit: item.field?.unit ?? false, stream: item.field?.stream ?? 0, ...(flat && VIEW2D && flatCompute.viewWidth ? { view: flatCompute.viewWidth } : {}), ...(item.field?.normalOff ? { normal: false } : {}) },
       odeInitFor(item),
       { src: (item.ode?.t0 ?? '').trim() === '' ? '' : latexToText(item.ode?.t0 ?? ''), legacy: item.odeLegacy ?? false },
       geodesicFor(item),

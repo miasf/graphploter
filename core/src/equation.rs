@@ -357,7 +357,9 @@ pub enum Plot {
     /// ベクトル場（計画 M8）。`progs` は 3 つの成分（変数は表示中の 3 つの座標。回転していれば、回した後の座標の式）。
     /// `rot` は、場の向きに掛ける行列（表示中の座標どうしの回転）
     /// `flat` は 2D の流れの絵（LIC 以外。FTLE）用: 横・縦の成分を、変数 x, y（z は 0）で読む式。回転した場は空
-    Field { progs: Vec<Program>, rot: Option<[[f64; 3]; 3]>, flat: Vec<Program> },
+    /// `progs` は表示中の座標（横・奥・縦）の順の 3 成分。`vertical` は、成分が 3 つか、どれかの成分が縦の座標を使うか
+    /// （2D の切り口で、矢印が断面の位置によるか。文書 10 の SL8）
+    Field { progs: Vec<Program>, rot: Option<[[f64; 3]; 3]>, flat: Vec<Program>, vertical: bool },
     /// 原点からのベクトルの矢印（行列の列ベクトル・ベクトルの定義。計画 M7・M8）
     Arrows { vectors: Vec<[f64; 3]> },
     /// 境界・縁の上の積分の向きの矢印（`@orient(…)(…)` の行。文書 11 の BD7）。点は値の計算と同じもの（選ぶのは描くとき）
@@ -4381,9 +4383,12 @@ fn is_field(items: &[Expr], space: &Space) -> bool {
     coord && !vars.iter().any(|v| is_param_var(v)) && items.len() <= 3
 }
 
-/// ベクトル場（[`Plot::Field`]）。成分は x, y, z の順（2 つなら、縦の成分は 0）。表示していない座標は断面の値
+/// ベクトル場（[`Plot::Field`]）。成分は x, y, z の順（2 つなら、縦の成分は 0）。表示していない座標は断面の値。
+/// 表示する座標が x, y, z の並べ替え（2D の断面の平面 yz・zx の巡回。文書 10 の 2.4）なら、成分も同じ順に並べ替える（SL8）
 fn field(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, String> {
-    if space.axes != [0, 1, 2] {
+    let mut sorted = space.axes;
+    sorted.sort_unstable();
+    if sorted != [0, 1, 2] {
         return Err("ベクトル場は、x, y, z を表示しているときに描けます（表示する座標を x, y, z にしてください）".into());
     }
     if space.complex_coords {
@@ -4396,12 +4401,14 @@ fn field(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, S
     if ranged.iter().any(|(n, _, _)| items.iter().any(|e| e.uses_var(n))) {
         return Err("ベクトル場では、範囲で重ねられません（断面にしてください）".into());
     }
+    let shown = space.shown();
+    let vertical = items.len() == 3 || items.iter().any(|e| e.uses_var(&shown[2]));
     while items.len() < 3 {
         items.push(Expr::Num(0.0));
     }
-    let shown = space.shown();
     let shown_refs: [&str; 3] = [&shown[0], &shown[1], &shown[2]];
     let consts = space.with_hidden(params);
+    let axes = space.axes;
     // 回転: 表示中の座標どうしだけなら、点と向きを回す
     let mut rot = None;
     if let Some(m) = space.rotation_matrix() {
@@ -4411,8 +4418,11 @@ fn field(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, S
             return Err("この回転ではベクトル場を描けません（表示中の座標どうしの回転だけにしてください）".into());
         }
         items = items.iter().map(|e| rotate_coords(e, &m, space)).collect();
-        rot = Some([0, 1, 2].map(|i| [0, 1, 2].map(|j| m[i][j])));
+        // 行列も表示中の座標の順に（並べ替えなしなら m の左上 3 × 3 のまま）
+        rot = Some([0, 1, 2].map(|i| [0, 1, 2].map(|j| m[axes[i]][axes[j]])));
     }
+    // 成分を表示中の座標の順に（横・奥・縦の成分）
+    let items: Vec<Expr> = axes.iter().map(|&a| items[a].clone()).collect();
     let progs = items.iter().map(|e| Program::compile_with(e, &shown_refs, &consts)).collect::<Result<Vec<_>, _>>()?;
     let flat = if rot.is_some() {
         Vec::new()
@@ -4422,7 +4432,7 @@ fn field(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, S
             .map(|e| Program::compile_with(&e.substitute(&|v: &str| (v == shown[2]).then_some(Expr::Num(0.0))), &[&shown[0], &shown[1]], &consts))
             .collect::<Result<Vec<_>, _>>()?
     };
-    Ok(Plot::Field { progs, rot, flat })
+    Ok(Plot::Field { progs, rot, flat, vertical })
 }
 
 /// 組 (a, b, c, …) を媒介変数表示としてコンパイルする。

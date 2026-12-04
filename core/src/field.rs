@@ -18,6 +18,12 @@ pub struct Style {
     pub flat: bool,
     /// 2D 表示の画面の横の幅（文書 10 の VW3。0 なら範囲の横の幅）。矢印の間隔は「幅 / 本数」を 1・2・5 × 10ⁿ に丸めたもの
     pub view: f64,
+    /// 2D の矢印の点の縦の座標（断面の位置 c。文書 10 の SL8）。3D・投影では 0
+    pub plane_pos: f64,
+    /// 2D で、面に垂直な成分を色にする（手前が赤・奥が青。SL8）。垂直な成分が `home` の中でどこも 0 なら、今までどおり大きさの色
+    pub normal_color: bool,
+    /// 垂直な成分の色の範囲を決める箱（設定の箱。2.6 と同じく位置 c では変えない）
+    pub home: Domain,
 }
 
 /// 2D の矢印・流線の始点の格子の間隔: `width / n` を 1・2・5 × 10ⁿ に丸める（対数で一番近いもの。文書 10 の VW3）
@@ -76,6 +82,10 @@ pub struct Arrows {
     pub range: Option<(f64, f64)>,
     /// 矢印の本数
     pub count: usize,
+    /// 面の中の成分が 0 で、垂直な成分だけがある点の丸の数（垂直な成分を色にするときだけ。SL8）
+    pub dots: usize,
+    /// 垂直な成分の色の範囲 ±normal_max（0 なら垂直な成分の色ではない: 頂点の値は大きさ ‖F‖）。SL8
+    pub normal_max: f64,
 }
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -225,28 +235,44 @@ impl Builder {
         }
     }
 
+    /// 2D の丸（中心 `c`・半径 `r`。垂直な成分だけの点。SL8）
+    fn dot(&mut self, c: [f64; 3], r: f64, value: f64) {
+        let up = [0.0, 0.0, 1.0];
+        let center = self.vertex(c, up, value);
+        const N: u32 = 12;
+        for k in 0..N {
+            let a = std::f64::consts::TAU * k as f64 / N as f64;
+            self.vertex(add(c, [r * a.cos(), r * a.sin(), 0.0]), up, value);
+        }
+        for k in 0..N {
+            self.mesh.indices.extend([center, center + 1 + k, center + 1 + (k + 1) % N]);
+        }
+    }
+
     fn finish(mut self, range: Option<(f64, f64)>, count: usize) -> Arrows {
         // 小さな矢じりの頂点をまとめる粗い版は作らない
         self.mesh.keep_full = true;
-        Arrows { mesh: self.mesh, range, count }
+        Arrows { mesh: self.mesh, range, count, dots: 0, normal_max: 0.0 }
     }
 }
 
 /// ベクトル場の矢印。`progs` は 3 つの成分（変数は表示中の 3 つの座標）。`rot` は、場の向きに掛ける行列
-/// （表示中の座標どうしの回転。式の座標は、もう回した後の座標の式になっている）
+/// （表示中の座標どうしの回転。式の座標は、もう回した後の座標の式になっている）。
+/// 2D（`style.flat`）では、点は平面 縦 = `plane_pos` の上（頂点は今までどおり縦 0 に置く）、矢印は面の中の 2 成分。
+/// `normal_color` なら、面に垂直な成分を頂点の値にし（範囲 ±`normal_max`）、面の中の成分が 0 の点には丸を置く（文書 10 の SL8）
 pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: Style) -> Arrows {
     let n = style.count.clamp(2, 64);
     let mut pts: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     let step: [f64; 3] = if style.flat {
         // 2D 表示: 平面に固定した格子（間隔は画面の幅 / 本数を 1・2・5 × 10ⁿ に丸めたもの）の升の中心。
-        // 範囲を動かしても矢印が泳がない（文書 10 の VW3）。縦の座標 0 の平面
+        // 範囲を動かしても矢印が泳がない（文書 10 の VW3）。縦の座標は断面の位置 c（SL8。今までは 0）
         let s = flat_step(dom, style.view, n);
         let (xs, ys) = (lattice(dom.lo[0], dom.hi[0], s), lattice(dom.lo[1], dom.hi[1], s));
         for &y in &ys {
             for &x in &xs {
                 pts[0].push(x);
                 pts[1].push(y);
-                pts[2].push(0.0);
+                pts[2].push(style.plane_pos);
             }
         }
         [s, s, s]
@@ -264,6 +290,72 @@ pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: 
         step
     };
     let total = pts[0].len();
+    let vecs3 = eval_field(progs, rot, &pts);
+    // 向き（2D 表示は縦の成分を 0 に。垂直な成分は色に使う）と大きさ
+    let mut vecs: Vec<[f64; 3]> = Vec::with_capacity(total);
+    let mut mags: Vec<f64> = Vec::with_capacity(total);
+    let mut normals: Vec<f64> = Vec::with_capacity(if style.flat { total } else { 0 });
+    for mut v in vecs3 {
+        if style.flat {
+            normals.push(v[2]);
+            v[2] = 0.0;
+        }
+        let m = len(v);
+        mags.push(if m.is_finite() { m } else { f64::NAN });
+        vecs.push(v);
+    }
+    // 垂直な成分の色の範囲（設定の箱の全体。位置 c では変えない）。どこも 0 なら大きさの色のまま
+    let normal_max = if style.flat && style.normal_color { normal_scale(progs, rot, style.home) } else { 0.0 };
+    let max = mags.iter().copied().filter(|m| m.is_finite()).fold(0.0, f64::max);
+    let mut b = Builder::new(style.flat, total);
+    if !(max > 0.0) && !(normal_max > 0.0) {
+        return b.finish(None, 0);
+    }
+    let cell = if style.flat { step[0].min(step[1]) } else { step[0].min(step[1]).min(step[2]) };
+    let mut count = 0;
+    let mut min = f64::INFINITY;
+    let mut dots = Vec::new();
+    for k in 0..total {
+        let m = mags[k];
+        if !m.is_finite() {
+            continue;
+        }
+        let c = [pts[0][k], pts[1][k], if style.flat { 0.0 } else { pts[2][k] }];
+        // 大きさが 0（最大の 10⁻⁹ 倍以下）の点は矢印を描かない（垂直な成分の色なら、垂直な成分があれば丸）
+        if !(max > 0.0) || m <= 1e-9 * max {
+            if normal_max > 0.0 && normals[k].is_finite() && normals[k].abs() > 1e-9 * normal_max {
+                dots.push((c, normals[k]));
+            }
+            continue;
+        }
+        // 最大の大きさの矢印が、格子の間隔の 0.9 倍、最小でも 0.3 倍（小さい矢印も見えるように。大きさの違いは色でも分かる）。
+        // 長さをそろえるなら、全部 0.7 倍
+        let l = if style.unit { 0.7 * cell } else { cell * (0.3 + 0.6 * m / max) };
+        let half = scale(vecs[k], 0.5 * l / m);
+        let value = if normal_max > 0.0 { normals[k] } else { m };
+        b.arrow(sub(c, half), add(c, half), value, cell);
+        min = min.min(m);
+        count += 1;
+    }
+    for &(c, v) in &dots {
+        b.dot(c, 0.12 * cell, v);
+    }
+    let range = if normal_max > 0.0 {
+        Some((-normal_max, normal_max))
+    } else if count > 0 {
+        Some((if min < max { min } else { 0.0 }, max))
+    } else {
+        None
+    };
+    let mut a = b.finish(range, count);
+    a.dots = dots.len();
+    a.normal_max = normal_max;
+    a
+}
+
+/// 点 `pts`（表示中の 3 つの座標の列）での場の値（回転を掛けた後。定義されない所は NaN を含む）
+fn eval_field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, pts: &[Vec<f64>; 3]) -> Vec<[f64; 3]> {
+    let total = pts[0].len();
     let inputs: [&[f64]; 3] = [&pts[0], &pts[1], &pts[2]];
     let mut comps: Vec<Vec<f64>> = Vec::with_capacity(3);
     let mut buf = vec![C::new(0.0, 0.0); total];
@@ -274,58 +366,74 @@ pub fn field(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, style: 
     while comps.len() < 3 {
         comps.push(vec![0.0; total]);
     }
-    // 向き（回転と、2D 表示の縦の成分）と大きさ
-    let mut vecs: Vec<[f64; 3]> = Vec::with_capacity(total);
-    let mut mags: Vec<f64> = Vec::with_capacity(total);
-    for k in 0..total {
-        let f = [comps[0][k], comps[1][k], comps[2][k]];
-        let mut v = match rot {
-            Some(m) => [0, 1, 2].map(|i| m[i][0] * f[0] + m[i][1] * f[1] + m[i][2] * f[2]),
-            None => f,
-        };
-        if style.flat {
-            v[2] = 0.0;
+    (0..total)
+        .map(|k| {
+            let f = [comps[0][k], comps[1][k], comps[2][k]];
+            match rot {
+                Some(m) => [0, 1, 2].map(|i| m[i][0] * f[0] + m[i][1] * f[1] + m[i][2] * f[2]),
+                None => f,
+            }
+        })
+        .collect()
+}
+
+/// 面に垂直な成分（縦の成分）の色の範囲: 箱 `home` の 16³ の升の中心での |F_縦| の 99 % の所（文書 10 の SL8。2.6 と同じく、
+/// 断面の位置では変えない）。99 % の所が 0 でも 0 でない点があれば、その最大。どこも 0 なら 0
+pub fn normal_scale(progs: &[Program], rot: Option<[[f64; 3]; 3]>, home: Domain) -> f64 {
+    const N: usize = 16;
+    let mut pts: [Vec<f64>; 3] = [Vec::new(), Vec::new(), Vec::new()];
+    let at = |a: usize, i: usize| home.lo[a] + (i as f64 + 0.5) / N as f64 * (home.hi[a] - home.lo[a]);
+    for k in 0..N {
+        for j in 0..N {
+            for i in 0..N {
+                pts[0].push(at(0, i));
+                pts[1].push(at(1, j));
+                pts[2].push(at(2, k));
+            }
         }
-        let m = len(v);
-        mags.push(if m.is_finite() { m } else { f64::NAN });
-        vecs.push(v);
     }
-    let max = mags.iter().copied().filter(|m| m.is_finite()).fold(0.0, f64::max);
-    let mut b = Builder::new(style.flat, total);
-    if !(max > 0.0) {
-        return b.finish(None, 0);
-    }
-    let cell = if style.flat { step[0].min(step[1]) } else { step[0].min(step[1]).min(step[2]) };
-    let mut count = 0;
-    let mut min = f64::INFINITY;
-    for k in 0..total {
-        let m = mags[k];
-        // 大きさが 0（最大の 10⁻⁹ 倍以下）・有限でない点は描かない
-        if !m.is_finite() || m <= 1e-9 * max {
-            continue;
+    let mut vals: Vec<f64> = if rot.is_none() {
+        // 回転が無ければ縦の成分の式だけ
+        match progs.get(2) {
+            None => return 0.0,
+            Some(p) => {
+                let inputs: [&[f64]; 3] = [&pts[0], &pts[1], &pts[2]];
+                let mut buf = vec![C::new(0.0, 0.0); pts[0].len()];
+                p.eval_batch(&inputs, &mut buf);
+                buf.iter().map(|z| as_real(*z).abs()).collect()
+            }
         }
-        // 最大の大きさの矢印が、格子の間隔の 0.9 倍、最小でも 0.3 倍（小さい矢印も見えるように。大きさの違いは色でも分かる）。
-        // 長さをそろえるなら、全部 0.7 倍
-        let l = if style.unit { 0.7 * cell } else { cell * (0.3 + 0.6 * m / max) };
-        let half = scale(vecs[k], 0.5 * l / m);
-        let c = [pts[0][k], pts[1][k], pts[2][k]];
-        b.arrow(sub(c, half), add(c, half), m, cell);
-        min = min.min(m);
-        count += 1;
+    } else {
+        eval_field(progs, rot, &pts).iter().map(|v| v[2].abs()).collect()
+    };
+    vals.retain(|v| v.is_finite());
+    if vals.is_empty() {
+        return 0.0;
     }
-    b.finish(Some((if min < max { min } else { 0.0 }, max)), count)
+    vals.sort_by(|a, b| a.total_cmp(b));
+    let q = vals[((vals.len() - 1) as f64 * 0.99).floor() as usize];
+    let top = vals[vals.len() - 1];
+    if q > 0.0 {
+        q
+    } else {
+        top
+    }
 }
 
 /// 流線（計画 M9）: 各軸 `m` 個の格子の点を始点に、$\mathbf x' = \mathbf F(\mathbf x)$ を前と後ろへ解いた曲線。
 /// 弧長は、それぞれの向きに表示範囲の対角線の 2 倍まで。表示範囲を出たら止める。点の列を NaN で区切って返す。
 /// 2 つ目は点ごとの大きさ ‖F‖（色を付けるため。区切りの所は NaN）
-/// 2D 表示（`flat`）では、始点は矢印と同じく平面に固定した格子（`view` は画面の横の幅。0 なら範囲の横の幅。文書 10 の VW3）
-pub fn streamlines(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, m: usize, flat: bool, view: f64) -> (Vec<f32>, Vec<f32>) {
+/// 2D 表示（`flat`）では、始点は矢印と同じく平面に固定した格子（`view` は画面の横の幅。0 なら範囲の横の幅。文書 10 の VW3）。
+/// 場は平面 縦 = `pos`（断面の位置。SL8）の上の値で、点は縦 0 に置く。2 つ目は、`normal` なら点ごとの面に垂直な成分（大きさの代わり）
+pub fn streamlines(
+    progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, m: usize, flat: bool, view: f64, pos: f64, normal: bool,
+) -> (Vec<f32>, Vec<f32>) {
     let m = m.clamp(1, 12);
     let diag = len(sub(dom.hi, dom.lo));
     let mut buf = [C::new(0.0, 0.0)];
+    let normal_at = std::cell::Cell::new(0.0);
     let mut f = |_: f64, y: &[f64], dy: &mut [f64]| {
-        let p = [[y[0]], [y[1]], [if flat { 0.0 } else { y[2] }]];
+        let p = [[y[0]], [y[1]], [if flat { pos } else { y[2] }]];
         let inputs: [&[f64]; 3] = [&p[0], &p[1], &p[2]];
         let mut v = [0.0; 3];
         for (k, prog) in progs.iter().take(3).enumerate() {
@@ -338,6 +446,8 @@ pub fn streamlines(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, m
         };
         dy.copy_from_slice(&v);
         if flat {
+            // 面に垂直な成分は、流す前に覚えておく（色にするとき）
+            normal_at.set(v[2]);
             dy[2] = 0.0;
         }
         // 表示範囲の外では止める（右辺を有限でなくすと、解法がそこで止まる）
@@ -373,7 +483,7 @@ pub fn streamlines(progs: &[Program], rot: Option<[[f64; 3]; 3]>, dom: Domain, m
             out.extend([y[0] as f32, y[1] as f32, if flat { 0.0 } else { y[2] as f32 }]);
             f(0.0, &y[..], &mut dy);
             // 表示範囲の端をわずかに出た最後の点は、1 つ前の値
-            let v = len(dy);
+            let v = if normal && dy[0].is_finite() { normal_at.get() } else { len(dy) };
             let prev = mags.last().copied().filter(|p| p.is_finite()).unwrap_or(0.0);
             mags.push(if v.is_finite() { v as f32 } else { prev });
         }
@@ -476,7 +586,7 @@ mod tests {
     #[test]
     fn arrows_follow_the_field() {
         let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
-        let a = field(&rotation_field(), None, dom, Style { count: 9, unit: false, flat: false, view: 0.0 });
+        let a = field(&rotation_field(), None, dom, Style { count: 9, unit: false, flat: false, view: 0.0, plane_pos: 0.0, normal_color: true, home: dom });
         // 9³ の格子のうち、z 軸の上（大きさ 0）の 9 点には矢印が無い
         assert_eq!(a.count, 9 * 9 * 9 - 9);
         for (c, dir, m) in arrow_axes(&a, false) {
@@ -495,7 +605,7 @@ mod tests {
         assert!(lo > 0.0 && (hi - (2.0 * (8.0f64 / 3.0).powi(2)).sqrt()).abs() < 1e-9);
         assert!(a.mesh.normals.iter().chain(&a.mesh.positions).all(|v| v.is_finite()));
         // 24³ 本でも 30 万枚程度
-        let big = field(&rotation_field(), None, dom, Style { count: 24, unit: true, flat: false, view: 0.0 });
+        let big = field(&rotation_field(), None, dom, Style { count: 24, unit: true, flat: false, view: 0.0, plane_pos: 0.0, normal_color: true, home: dom });
         assert!(big.mesh.indices.len() / 3 <= 320_000, "{}", big.mesh.indices.len() / 3);
     }
 
@@ -504,7 +614,7 @@ mod tests {
         // 大きさが 100 倍違う場でも、小さい矢印は最大の矢印の 1/3 以上の長さ
         let progs: Vec<Program> = ["x^3", "0 x", "0 x"].iter().map(|s| Program::compile(&crate::parser::parse(s).unwrap(), &["x", "y", "z"]).unwrap()).collect();
         let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
-        let a = field(&progs, None, dom, Style { count: 9, unit: false, flat: true, view: 0.0 });
+        let a = field(&progs, None, dom, Style { count: 9, unit: false, flat: true, view: 0.0, plane_pos: 0.0, normal_color: true, home: dom });
         let ls: Vec<f64> = arrow_axes(&a, true).iter().map(|(_, d, _)| len(*d)).collect();
         let (lo, hi) = ls.iter().fold((f64::INFINITY, 0.0f64), |(a, b), &l| (a.min(l), b.max(l)));
         assert!(lo > hi / 3.2, "{lo} {hi}");
@@ -513,7 +623,7 @@ mod tests {
     #[test]
     fn streamlines_of_rotation_are_circles() {
         let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
-        let (pts, mags) = streamlines(&rotation_field(), None, dom, 3, false, 0.0);
+        let (pts, mags) = streamlines(&rotation_field(), None, dom, 3, false, 0.0, 0.0, false);
         assert!(pts.len() > 300);
         assert_eq!(mags.len() * 3, pts.len());
         // 点ごとの値は、その点での大きさ（回転の場では、軸からの距離）
@@ -544,7 +654,7 @@ mod tests {
     #[test]
     fn flat_arrows_stay_in_the_plane() {
         let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
-        let a = field(&rotation_field(), None, dom, Style { count: 18, unit: false, flat: true, view: 0.0 });
+        let a = field(&rotation_field(), None, dom, Style { count: 18, unit: false, flat: true, view: 0.0, plane_pos: 0.0, normal_color: true, home: dom });
         // 間隔は 6 / 18 を 1・2・5 × 10ⁿ に丸めた 0.5。升の中心は 0.5 の整数倍 + 0.25 で、[-3, 3] に 12 × 12 個（文書 10 の VW3）
         assert_eq!(a.count, 12 * 12);
         for (c, _, _) in arrow_axes(&a, true) {

@@ -2161,6 +2161,20 @@
               <input type="checkbox" checked={item.field?.unit ?? false} onchange={(e) => onField({ unit: e.currentTarget.checked })} />
               矢印の長さをそろえる（向きだけを見る。色は大きさ）
             </label>
+            {#if flatView}
+              <!-- 面に垂直な成分の色（文書 10 の SL8）。成分が 3 つで、垂直な成分が 0 でない場だけ効く -->
+              <label class="check">
+                <input type="checkbox" checked={!(item.field?.normalOff ?? false)} onchange={(e) => onField({ normalOff: !e.currentTarget.checked || undefined })} />
+                垂直な成分を色で（手前が赤・奥が青）
+              </label>
+              {#if !(item.field?.normalOff ?? false) && /面に垂直な成分/.test(item.kind ?? '')}
+                <div class="color-bar" style:background={valueGradient('facing', item.color)} aria-label="垂直な成分の色: 奥（−）が青、0 が灰、手前（+）が赤"></div>
+                <p class="hint">
+                  矢印は面の中の 2 成分、色は面を突き抜ける成分（赤 = 手前、縦の座標が増える向き・青 = 奥）。色の範囲は設定の箱の全体で決め、断面を動かしても変えません。
+                  面の中の成分が 0 の点は、丸で示します
+                </p>
+              {/if}
+            {/if}
             {/if}
             <label class="check">
               <input
