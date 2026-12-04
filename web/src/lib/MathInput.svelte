@@ -841,6 +841,17 @@
     if (autoNaming) return
     pasteRejected = false
     if ((e as InputEvent).inputType === 'insertText' && el.value !== lastEmitted && el.selectionIsCollapsed) autoName()
+    // * は掛け算の点（·）になるが、上付きに 1 つだけ打った x^* は共役なので ∗ に戻す（同じ 1 要素なのでカーソルの位置は変わらない）
+    if (el.value.includes('^{\\cdot}')) {
+      const pos = el.position
+      autoNaming = true
+      try {
+        el.setValue(el.value.replaceAll('^{\\cdot}', '^{\\ast}'), { silenceNotifications: true })
+        el.position = pos
+      } finally {
+        autoNaming = false
+      }
+    }
     // エンター（改行）は式には入れず、新しい式を足す合図にする
     if ((e as InputEvent).inputType === 'insertLineBreak') {
       // 行列の中では、下に行を足す（数式キーボードの改行。物理キーボードは matrixKey）

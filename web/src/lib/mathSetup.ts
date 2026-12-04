@@ -36,6 +36,8 @@ export const SHORTCUTS: Record<string, string> = {
   tau: '\\tau',
   '<=': '\\le',
   '>=': '\\ge',
+  // キーボードの * は掛け算の点（·）にする（利用者の指定。2026-12-04）。上付きの x^* は共役のまま読む（latex.ts）
+  '*': '\\cdot',
   // 数学の記法（計画 docs/plan-math-notation.md）。"int" は e^{int}（フーリエ級数）を壊すので変換しない（∑∫∈ のタブから入れる）
   '!=': '\\ne',
   '=>': '\\Rightarrow',
