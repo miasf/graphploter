@@ -847,6 +847,14 @@ export class Viewer {
     return best ? this.poiResult(id, poi, best.k) : null
   }
 
+  /** 選んだ行の注目する点の i 点目（並びの番号）の結果（無ければ null。断面の位置を動かした後に札を出し直す。PI6） */
+  poiByIndex(i: number): PickResult | null {
+    const id = this.pickFor
+    const poi = id === null ? undefined : this.poiData.get(id)
+    if (id === null || !poi || i < 0 || POI_STRIDE * (i + 1) > poi.length) return null
+    return this.poiResult(id, poi, POI_STRIDE * i)
+  }
+
   /** 注目する点の並びの k 番目（1 点 POI_STRIDE 個の先頭の位置）の結果。同じ点にある種類をまとめる（原点が零点でも縦軸との交点でもある、など） */
   private poiResult(id: number, poi: Float64Array, k: number): PickResult {
     const [x, y, z] = [poi[k], poi[k + 1], poi[k + 2]]

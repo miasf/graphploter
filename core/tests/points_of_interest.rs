@@ -8,7 +8,7 @@
 //! 点の比べ: 正解の点ごとに、許し以内の結果の点が 1 つあり、正解に書いた種類を全部含み、塗りが同じ。
 //! 行に個数（`exactly`・`kind_count`）があれば、結果の点の数も比べる（余計な点が無い）。`none_of` の種類は 1 つも出ない。
 
-use graph_core::{coord_system, definitions, last_poi, last_poi_info, last_uses_vertical, plot, poi_spec};
+use graph_core::{coord_system, definitions, flat_position, last_poi, last_poi_info, last_uses_vertical, plot, poi_spec};
 use std::time::Instant;
 
 /// 1 点の長さ: [x, y, z, 種類, 塗り(1 = ●, 0 = ○), 相手の行の id（無ければ -1)]（PI3 で 4 から 6 に）
@@ -150,7 +150,9 @@ struct Found {
 
 /// 画面と同じ入口（`sets_and_slices.rs` の `draw` と同じ引数、flags = 16）で、選んだ行の注目する点を求める。
 /// R = V を中心から 1.5 倍。画面 V は `poi_spec` で渡す（画面の 2D の頼みと同じ。計算エンジンは V の中の点だけを返す）。
-/// 相手の行は `poi_spec` の `partners`（id は `partners` の番号）。断面は PI6 で足すので、それまでは panic
+/// 相手の行は `poi_spec` の `partners`（id は `partners` の番号）。断面（PI6）は画面と同じく、軸を平面に合わせて巡回させ
+/// （`web/src/lib/flatSlice.ts` の `cycle`）、`flat_position(c)` と切り口（`flat_slice`）で頼む。V・R は画面の（横, 縦）のまま。
+/// 結果の点は、計算エンジンの 2D の点（縦 = 0）の縦に c を入れ、巡回を戻した (x, y, z)（札と同じ。D24）
 fn poi(r: &Row) -> Vec<Found> {
     poi_in(r, true)
 }
@@ -184,7 +186,6 @@ fn partners_text(r: &Row, dom: &[f64; 6]) -> String {
 /// `only_view` が偽なら、V を渡さずに計算する範囲 R の全部の点（`none_of` は R の中のどこにも出ないことを見る。
 /// 相手の行は only の頼みでだけ読むので、相手のある行は V に R そのものを渡す）
 fn poi_in(r: &Row, only_view: bool) -> Vec<Found> {
-    assert!(r.slice.is_none(), "{}: 断面の頼みがまだ無い（PI6）", r.src);
     let [x0, x1, y0, y1] = r.view;
     let (cx, cy, hx, hy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0, (x1 - x0) * 0.75, (y1 - y0) * 0.75);
     let mut dom = [cx - hx, cx + hx, cy - hy, cy + hy, -3.0, 3.0];
@@ -201,7 +202,15 @@ fn poi_in(r: &Row, only_view: bool) -> Vec<Found> {
     } else if !r.partners.is_empty() {
         poi_spec(&partners, &[cx - hx, cx + hx, cy - hy, cy + hy], true);
     }
-    plot(r.src, &dom, 150, 80, "t", &r.t, "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 16)
+    // 断面: 平面 0 = yz（軸 (y, z, x)）・1 = zx（(z, x, y)）・2 = xy
+    let (axes, flat_slice) = match r.slice {
+        Some((plane, c)) => {
+            flat_position(c);
+            ([[1, 2, 0], [2, 0, 1], [0, 1, 2]][plane], true)
+        }
+        None => ([0, 1, 2], false),
+    };
+    plot(r.src, &dom, 150, 80, "t", &r.t, "", &[], "", 3, &axes, &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, flat_slice, 16)
         .unwrap_or_else(|_| panic!("{} が描けない", r.src));
     let raw = last_poi();
     assert_eq!(raw.len() % STRIDE, 0, "{}: last_poi の長さ {} が 1 点 {STRIDE} 個の倍数でない", r.src, raw.len());
@@ -215,6 +224,14 @@ fn poi_in(r: &Row, only_view: bool) -> Vec<Found> {
         if only_view && (x < x0 - m || x > x1 + m || y < y0 - m || y > y1 + m) {
             continue;
         }
+        // 断面: 縦に c を入れて巡回を戻す（flatSlice.ts の uncycle）
+        let (x, y, z) = match r.slice {
+            Some((plane, c)) => {
+                assert_eq!(z, 0.0, "{}: 2D の点の縦の座標は 0（画面の平面の上）", r.src);
+                [(c, x, y), (y, c, x), (x, y, c)][plane]
+            }
+            None => (x, y, z),
+        };
         match out.iter_mut().find(|f| (f.x - x).abs() <= merge && (f.y - y).abs() <= merge && (f.z - z).abs() <= merge) {
             Some(f) => {
                 if !f.kinds.contains(&kind) {
@@ -543,10 +560,49 @@ fn region_fill_matches_bd2_marks() {
 
 rows! {
     // x^2+y^2+z^2=4 の xy 平面 c = 1: 切り口は半径 √3 の円。札の 3 つ目の座標が c
-    #[ignore = "PI6"] sphere_xy_slice => row("x^2+y^2+z^2=4", V3, vec![
+    sphere_xy_slice => row("x^2+y^2+z^2=4", V3, vec![
+        p3(S3, 0.0, 1.0, &[XINT, XMAX]), p3(-S3, 0.0, 1.0, &[XINT, XMIN]), p3(0.0, S3, 1.0, &[YINT, YMAX]), p3(0.0, -S3, 1.0, &[YINT, YMIN]),
+    ]).slice(2, 1.0).exactly();
+    // c = 0 の切り口は、x^2+y^2=4 の行（PI3）と同じ点
+    sphere_xy_slice_at_zero => row("x^2+y^2+z^2=4", V3, vec![
+        p(2.0, 0.0, &[XINT, XMAX]), p(-2.0, 0.0, &[XINT, XMIN]), p(0.0, 2.0, &[YINT, YMAX]), p(0.0, -2.0, &[YINT, YMIN]),
+    ]).slice(2, 0.0).exactly();
+    // yz 平面 c = 0.5（画面の横 = y・縦 = z）: 半径 √3.75 の円。1 つ目の座標が c
+    sphere_yz_slice => row("x^2+y^2+z^2=4", V3, vec![
+        p3(0.5, R375, 0.0, &[XINT, XMAX]), p3(0.5, -R375, 0.0, &[XINT, XMIN]), p3(0.5, 0.0, R375, &[YINT, YMAX]), p3(0.5, 0.0, -R375, &[YINT, YMIN]),
+    ]).slice(0, 0.5).exactly();
+    // zx 平面 c = −1（画面の横 = z・縦 = x）: 2 つ目の座標が c
+    sphere_zx_slice => row("x^2+y^2+z^2=4", V3, vec![
+        p3(0.0, -1.0, S3, &[XINT, XMAX]), p3(0.0, -1.0, -S3, &[XINT, XMIN]), p3(S3, -1.0, 0.0, &[YINT, YMAX]), p3(-S3, -1.0, 0.0, &[YINT, YMIN]),
+    ]).slice(1, -1.0).exactly();
+    // 縦の座標を使う陽関数: c = 1 で y = x^2 + 1
+    explicit_uses_vertical_slice => row("y=x^2+z", V3, vec![p3(0.0, 1.0, 1.0, &[MIN, YINT])]).slice(2, 1.0).exactly();
+    // 切り口の z = f(x, y) は塗り分けでなく等高線 f = c（c = 1 で半径 1 の円。2D の塗り分けの極小は出ない）
+    paraboloid_slice_contour => row("z=x^2+y^2", V3, vec![
+        p3(1.0, 0.0, 1.0, &[XINT, XMAX]), p3(-1.0, 0.0, 1.0, &[XINT, XMIN]), p3(0.0, 1.0, 1.0, &[YINT, YMAX]), p3(0.0, -1.0, 1.0, &[YINT, YMIN]),
+    ]).slice(2, 1.0).exactly();
+    // 範囲つきの等高線（x ≥ 0 の半円。端点 (0, ±1, 1) は ●）
+    paraboloid_slice_contour_range => row("z=x^2+y^2, x>=0", V3, vec![
+        p3(1.0, 0.0, 1.0, &[XINT, XMAX]), p3(0.0, 1.0, 1.0, &[END]), p3(0.0, -1.0, 1.0, &[END]),
+    ]).slice(2, 1.0).exactly();
+    // 縦の座標を使わない行も、切り口では 3 つ目が c（形は c によらない）
+    explicit_flat_slice => row("y=x^2-1", V3, vec![p3(-1.0, 0.0, 2.0, &[ZERO]), p3(1.0, 0.0, 2.0, &[ZERO]), p3(0.0, -1.0, 2.0, &[MIN, YINT])]).slice(2, 2.0).exactly();
+    // 相手の行も同じ断面（c = 1 で y = z は y = 1）
+    sphere_slice_partner => row("x^2+y^2+z^2=4", V3, vec![
+        P { z: 1.0, ..cross(S2, 1.0, 0, &[CROSS]) }, P { z: 1.0, ..cross(-S2, 1.0, 0, &[CROSS]) },
+    ]).with(&["y=z"]).slice(2, 1.0).kind_count(CROSS, 2);
+    // 範囲つきの行も同じ断面（c = 1 で y ≥ 1。端点 (±√2, 1, 1) は ●）
+    sphere_slice_range => row("x^2+y^2+z^2=4, y>=z", V3, vec![
+        p3(S2, 1.0, 1.0, &[END]), p3(-S2, 1.0, 1.0, &[END]), p3(0.0, S3, 1.0, &[YINT, YMAX]),
+    ]).slice(2, 1.0).exactly();
+    // 不等式の領域の境界も同じ断面（c = 1 で半径 √3 の円板）
+    ball_slice_region => row("x^2+y^2+z^2<=4", V3, vec![
         p3(S3, 0.0, 1.0, &[XINT, XMAX]), p3(-S3, 0.0, 1.0, &[XINT, XMIN]), p3(0.0, S3, 1.0, &[YINT, YMAX]), p3(0.0, -S3, 1.0, &[YINT, YMIN]),
     ]).slice(2, 1.0).exactly();
 }
+
+/// √3.75（球 x^2+y^2+z^2=4 の x = 0.5 の切り口の半径）
+const R375: f64 = 1.9364916731037085;
 
 // ---------------------------------------------------------------- 6. 時間の行（上限はネイティブの --release。PI4 の行は `-- --ignored` で流す）
 
@@ -622,4 +678,3 @@ fn uses_vertical_in_2d() {
         assert_eq!(last_uses_vertical(), want, "{src}");
     }
 }
-
