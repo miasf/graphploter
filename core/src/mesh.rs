@@ -406,6 +406,40 @@ fn explicit_surface_scaled(
     explicit_surface_in(prog, dom, n, axis, mode, walls, refine, h, None)
 }
 
+/// 陽関数の曲面の格子を作る範囲: 幅の 1e-7 ほど内側に縮める（下端と上端で縮める量を変える）。格子の点が、0 や整数などの
+/// ちょうどの値に乗らないようにするため。乗ると、その線の上だけの値（`sign(x)` の x = 0 での 0、範囲の上端
+/// x = 10 での `floor(x)` の 10 など。両側と違う値）で、幅の無い細い帯を描いてしまう
+fn explicit_domain(dom: Domain, axis: usize) -> Domain {
+    let (ua, va) = others(axis);
+    let mut d = dom;
+    for a in [ua, va] {
+        let w = d.hi[a] - d.lo[a];
+        d.lo[a] += 1.3e-7 * w;
+        d.hi[a] -= 0.7e-7 * w;
+    }
+    d
+}
+
+/// 範囲 `dom`（[`explicit_domain`] で縮めたもの）の、1 辺 n + 1 点の格子の 2 つの座標（横が速く変わる順）
+fn explicit_grid(dom: Domain, n: usize, axis: usize) -> (Vec<f64>, Vec<f64>) {
+    let (ua, va) = others(axis);
+    let m = n + 1;
+    let mut us = Vec::with_capacity(m * m);
+    let mut vs = Vec::with_capacity(m * m);
+    for j in 0..m {
+        for i in 0..m {
+            us.push(dom.at(ua, i as f64, n));
+            vs.push(dom.at(va, j as f64, n));
+        }
+    }
+    (us, vs)
+}
+
+/// 陽関数の曲面（[`explicit_surface_opt`]）が最初に計算する格子の点（1 辺 n + 1 点。点ごとの極限の描かない点を数えるのに使う。文書 2 の X7）
+pub(crate) fn explicit_base_grid(dom: Domain, n: usize, axis: usize) -> (Vec<f64>, Vec<f64>) {
+    explicit_grid(explicit_domain(dom, axis), n.max(2), axis)
+}
+
 /// [`explicit_surface_scaled`] で、形が急に変わる所を細かくする高さの範囲 `shown` を別に指定するもの（無ければ `dom` の高さの範囲）
 #[allow(clippy::too_many_arguments)]
 fn explicit_surface_in(
@@ -422,28 +456,9 @@ fn explicit_surface_in(
     let n = n.max(2);
     let m = n + 1; // 1辺の頂点数
     let (ua, va) = others(axis);
-    // 計算する範囲を、幅の 1e-7 ほど内側に縮める（下端と上端で縮める量を変える）。格子の点が、0 や整数などの
-    // ちょうどの値に乗らないようにするため。乗ると、その線の上だけの値（`sign(x)` の x = 0 での 0、範囲の上端
-    // x = 10 での `floor(x)` の 10 など。両側と違う値）で、幅の無い細い帯を描いてしまう
-    let dom = {
-        let mut d = dom;
-        for a in [ua, va] {
-            let w = d.hi[a] - d.lo[a];
-            d.lo[a] += 1.3e-7 * w;
-            d.hi[a] -= 0.7e-7 * w;
-        }
-        d
-    };
-
+    let dom = explicit_domain(dom, axis);
     // 格子点の座標を用意
-    let mut us = Vec::with_capacity(m * m);
-    let mut vs = Vec::with_capacity(m * m);
-    for j in 0..m {
-        for i in 0..m {
-            us.push(dom.at(ua, i as f64, n));
-            vs.push(dom.at(va, j as f64, n));
-        }
-    }
+    let (us, vs) = explicit_grid(dom, n, axis);
 
     // まとめて計算
     let mut vals = vec![C::new(0.0, 0.0); m * m];
@@ -460,6 +475,9 @@ fn explicit_surface_in(
     let clamped = |z: C| height(z, mode).clamp(wlo, whi);
     // 切り分ける段差の高さ。再生・ドラッグ中は、候補が増えて遅くならないよう高めのまま
     let threshold = if refine { h * 0.005 } else { h * 0.03 };
+    // 点ごとの極限（文書 2 の X7）を含む式は、1 点ごとに極限を求めるので重い: 再生・ドラッグ中は段差も探さず最初の格子だけ。
+    // 止まったときも、格子より細い山・谷・極は探さない（段差の切り分けと細分はする）
+    let heavy = prog.has_pointwise();
 
     // 最初の格子の辺: 右 (i, j)–(i+1, j)、上 (i, j)–(i, j+1)、斜め (i, j)–(i+1, j+1)。番号の小さいほうが始点
     let mut grid_edges = Vec::with_capacity(3 * m * m);
@@ -482,13 +500,14 @@ fn explicit_surface_in(
     let mut base_jumps: crate::adaptive::HashMap<(u32, u32), Jump> = {
         let hs: Vec<f64> = vals.iter().map(|&z| clamped(z)).collect();
         let mut out: crate::adaptive::HashMap<(u32, u32), Jump> = Default::default();
+        let candidates: &[(usize, usize)] = if heavy && !refine { &[] } else { &grid_edges };
         for (e, jp) in find_jumps(
             prog,
             &us,
             &vs,
             &vals,
             &hs,
-            &grid_edges,
+            candidates,
             &clamped,
             threshold,
             &usable,
@@ -501,7 +520,7 @@ fn explicit_surface_in(
     };
 
     // 格子より細い山・谷・極の「種」（[`hidden_features`]）。再生・ドラッグ中は探さない
-    let mut seeds = if refine {
+    let mut seeds = if refine && !heavy {
         let hs: Vec<f64> = vals.iter().map(|&z| clamped(z)).collect();
         let interval = mode == ComplexMode::Off && prog.supports_interval();
         hidden_features(prog, dom, (ua, va), n, &hs, h, (dom.lo[axis], dom.hi[axis]), &clamped, interval, base_ms)
@@ -509,7 +528,7 @@ fn explicit_surface_in(
         SeedMap::default()
     };
     // 細い極の線: 最初の格子の辺の上で極の位置を探して、段差と同じように切り分ける（細分で追いかけない）。線に沿ってたどる
-    if refine {
+    if refine && !heavy {
         let hs: Vec<f64> = vals.iter().map(|&z| clamped(z)).collect();
         // 差が範囲の幅の 10% を超える段差（floor などのふつうの段差は、ふつうここまで大きくない）
         let known: Vec<(usize, usize)> = base_jumps
@@ -1602,6 +1621,9 @@ fn clip_to_height_range(
     let mut pid: Vec<u32> = index_of.to_vec();
     let mut level: Vec<Option<f64>> = vec![None; us.len()]; // 端の高さにちょうど置く点
     let defined = |val: &C| height(*val, mode).is_finite();
+    // 二分の回数。点ごとの極限（文書 2 の X7）を含む式は 1 点ごとに極限を求めるので重く、30 回では、表示範囲の上下に出る
+    // 曲面（z = 2xy）の切り口だけで 7,000 点ほどを計算していた。8 回（辺の 1/256。最初の格子の辺でも画面の 1 画素より細かい）にする
+    let rounds = if prog.has_pointwise() { 8 } else { 30 };
     // 辺 (a, b) の上で、条件 inside が成り立つ側（a の側）と成り立たない側の境目を、二分法でまとめて求めて点を足す
     let bisect = |pairs: &[(usize, usize)],
                       inside: &dyn Fn(&C) -> bool,
@@ -1617,7 +1639,7 @@ fn clip_to_height_range(
         let mut za: Vec<C> = pairs.iter().map(|&(a, _)| pval[a]).collect();
         let (mut mu, mut mv) = (vec![0.0; n], vec![0.0; n]);
         let mut out = vec![C::new(0.0, 0.0); n];
-        for _ in 0..30 {
+        for _ in 0..rounds {
             for (k, &(a, b)) in pairs.iter().enumerate() {
                 let t = 0.5 * (ta[k] + tb[k]);
                 mu[k] = pu[a] + (pu[b] - pu[a]) * t;
@@ -1897,6 +1919,7 @@ fn find_jumps_with(
     const EARLY_KEEP: f64 = 0.3;
     // 1 回目と 2 回目の二分の後、どちらも中点と両端の平均とのずれが、両端の差のこの倍より小さい候補は外す
     const MID_KEEP: f64 = 0.2;
+    let quick = early_exit && prog.has_pointwise();
     // 候補: 両端が使えて、高さの差が大きい辺
     struct Cand {
         id: usize,
@@ -1962,6 +1985,12 @@ fn find_jumps_with(
                 let smooth = hm.is_finite() && (hm - 0.5 * (ha + hb)).abs() < MID_KEEP * (hb - ha).abs();
                 if round == 0 {
                     c.smooth = smooth;
+                    // 点ごとの極限（文書 2 の X7）を含む重い式は、1 回目でなめらかなら外す（段差が 2 つ入った辺を見落とすことがあるが、
+                    // なめらかな斜面の辺ごとの 2 回目の計算（1 点ごとに極限を求める）を省く）
+                    if quick && smooth {
+                        *keep = false;
+                        continue;
+                    }
                 } else if smooth && c.smooth {
                     *keep = false;
                     continue;
@@ -7911,23 +7940,43 @@ pub fn curve_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n:
 
 /// 1本の曲線の点（適応サンプリング）。`eval` は媒介変数の値の列から、d 次元の点を並べたものを計算する
 fn curve_nd(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64) -> Vec<f64> {
-    curve_nd_ts(eval, d, t, n, tol).0
+    curve_nd_passes(eval, d, t, n, tol, CURVE_PASSES)
+}
+
+/// 曲線を細かくする回数の上限（[`curve_nd`]）
+const CURVE_PASSES: usize = 14;
+/// 2D の陽関数の曲線の、最初の等分の数（[`explicit_curve_with_holes`]）
+const EXPLICIT_CURVE_POINTS: usize = 400;
+
+/// [`curve_nd`] の最初の点（[t.0, t.1] の n 等分）
+fn curve_grid(t: (f64, f64), n: usize) -> Vec<f64> {
+    let n = n.max(2);
+    let mut ts: Vec<f64> = (0..=n).map(|k| t.0 + (t.1 - t.0) * k as f64 / n as f64).collect();
+    ts[n] = t.1;
+    ts
+}
+
+/// [`curve_nd`] で、細かくする回数の上限を `passes` にしたもの
+fn curve_nd_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64, passes: usize) -> Vec<f64> {
+    curve_nd_ts_passes(eval, d, t, n, tol, passes).0
 }
 
 /// [`curve_nd`] の点と、点ごとの媒介変数の値（線の切れ目の点は NaN）
 fn curve_nd_ts(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64) -> (Vec<f64>, Vec<f64>) {
+    curve_nd_ts_passes(eval, d, t, n, tol, CURVE_PASSES)
+}
+
+/// [`curve_nd_ts`] で、細かくする回数の上限を `passes` にしたもの
+fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64, passes: usize) -> (Vec<f64>, Vec<f64>) {
     const MAX_POINTS: usize = 200_000;
-    const PASSES: usize = 14;
     let split = |flat: Vec<f64>| -> Vec<Vec<f64>> { flat.chunks_exact(d).map(|c| c.to_vec()).collect() };
 
-    let n = n.max(2);
-    let mut ts: Vec<f64> = (0..=n).map(|k| t.0 + (t.1 - t.0) * k as f64 / n as f64).collect();
-    ts[n] = t.1;
+    let mut ts = curve_grid(t, n);
     let mut ps = split(eval(&ts));
     // 区間 [ts[k], ts[k+1]] をまだ分け直す必要があるか
     let mut todo = vec![true; ts.len() - 1];
 
-    for _ in 0..PASSES {
+    for _ in 0..passes {
         // 分け直す候補の区間の中点をまとめて計算する
         let cand: Vec<usize> =
             (0..todo.len()).filter(|&k| todo[k] && (finite(&ps[k]) || finite(&ps[k + 1]))).collect();
@@ -8446,6 +8495,19 @@ pub fn explicit_curve_2d(prog: &Program, axis: usize, dom: Domain, tol: f64) -> 
 pub(crate) fn explicit_curve_with_holes(
     prog: &Program, axis: usize, dom: Domain, tol: f64, breaks: &[crate::holes::Break],
 ) -> (Mesh, Vec<f32>) {
+    explicit_curve_passes(prog, axis, dom, tol, breaks, CURVE_PASSES)
+}
+
+/// 2D の陽関数の曲線の、最初の 400 等分の点（区切りの無いとき。[`curve_nd`] の最初の点と同じ。点ごとの極限の描かない点を数えるのに使う）
+pub(crate) fn explicit_curve_grid(dom: Domain, axis: usize) -> Vec<f64> {
+    let free = if axis == 0 { 1 } else { 0 };
+    curve_grid((dom.lo[free], dom.hi[free]), EXPLICIT_CURVE_POINTS)
+}
+
+/// [`explicit_curve_with_holes`] で、細かくする回数 `passes` を決めるもの（0 なら最初の 400 等分の点だけ。点ごとの極限の再生・ドラッグ中）
+pub(crate) fn explicit_curve_passes(
+    prog: &Program, axis: usize, dom: Domain, tol: f64, breaks: &[crate::holes::Break], passes: usize,
+) -> (Mesh, Vec<f32>) {
     let free = if axis == 0 { 1 } else { 0 };
     let point = |x, y: f64| {
         if !y.is_finite() {
@@ -8475,8 +8537,8 @@ pub(crate) fn explicit_curve_with_holes(
             if !positions.is_empty() {
                 positions.extend([f32::NAN; 3]);
             }
-            let n = (400.0 * ((right.0 - left.0) / (hi - lo))).ceil() as usize;
-            positions.extend(curve_nd(&eval, 3, (left.0, right.0), n, tol).into_iter().map(|v| v as f32));
+            let n = (EXPLICIT_CURVE_POINTS as f64 * ((right.0 - left.0) / (hi - lo))).ceil() as usize;
+            positions.extend(curve_nd_passes(&eval, 3, (left.0, right.0), n, tol, passes).into_iter().map(|v| v as f32));
         }
         if let Some(next) = next {
             for y in [right.1, next.1].into_iter().flatten() {

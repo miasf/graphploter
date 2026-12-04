@@ -748,7 +748,7 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         crate::expand::set_kind(label);
         return Ok(Plot::Multi(Vec::new()));
     }
-    if let Some(plot) = limit_line(source, params)? {
+    if let Some(plot) = limit_line(source, params, space)? {
         return Ok(plot);
     }
     match compile_plain(source, params, space) {
@@ -907,7 +907,9 @@ fn orient_line(source: &str, params: &Params) -> Result<Plot, String> {
 }
 
 /// 極限だけの行には、極限の判定と関数のグラフを出す。
-fn limit_line(source: &str, params: &Params) -> Result<Option<Plot>, String> {
+/// 座標を使う極限（$\lim_{t\to x}$・$\lim_{h\to0}\frac{f(x+h)-f(x)}{h}$。文書 2 の X7）は、座標の関数としてふつうの式の道で描く:
+/// 3D は「縦 = 式」の曲面。2D で横の座標だけを使うなら曲線 y = f(x)（= の無い式は 2D では塗り分けになるため、フーリエ級数の行と同じく y = を足す）
+fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     let start = source.trim_start_matches(|c: char| c.is_whitespace() || c == '(');
     if !start.starts_with("@lim") && !start.starts_with("@seqlim") {
         return Ok(None);
@@ -918,8 +920,18 @@ fn limit_line(source: &str, params: &Params) -> Result<Option<Plot>, String> {
     if !matches!(op.as_str(), "lim" | "seqlim") {
         return Ok(None);
     }
-    let (graph, report) = crate::expand::limit_line(op, var, args, body, params)?;
-    Ok(Some(Plot::Limit { graph, report }))
+    match crate::expand::limit_line(op, var, args, body, params)? {
+        crate::expand::LimitLine::Panel(graph, report) => Ok(Some(Plot::Limit { graph, report })),
+        crate::expand::LimitLine::Pointwise(names) => {
+            // 表示中の座標のうち、横の座標だけを使うか（表示していない座標・外の極限の変数などは数えない）
+            let shown = space.shown();
+            let uses = |k: usize| names.iter().any(|n| *n == shown[k]);
+            if flat_view() && space.coord_names.is_none() && uses(0) && !uses(1) && !uses(2) {
+                return compile_with(&format!("{} = {source}", shown[1]), params, space).map(Some);
+            }
+            Ok(None)
+        }
+    }
 }
 
 /// 1 行に $\sum_{k=a}^{\infty}$ か広義積分 $\int_a^b$ だけがある行（値が出なかったとき。文書 2 の X3）: 級数は部分和 $S_n$、

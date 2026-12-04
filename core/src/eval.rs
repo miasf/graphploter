@@ -50,6 +50,9 @@ enum Op {
     Call2(Func, usize, usize),
     /// 引数が3つ以上の関数
     CallN(Func, Vec<usize>),
+    /// 点ごとの極限（文書 2 の X7。[`crate::pointwise`]）。引数は極限が使う座標の値。値は実数（極限が有限でなければ NaN）。
+    /// 区間演算・GLSL・段差の枝は扱わない（この命令を含む式は `real` が偽）が、実数だけの計算（`try_real`）には入れる
+    Limit(Arc<crate::pointwise::PointwiseLimit>, Vec<usize>),
 }
 
 /// 同じ命令を見つけるためのキー（[`Op`] と同じ形。定数は値のビット）
@@ -62,6 +65,8 @@ enum OpKey {
     Call1(Func, usize),
     Call2(Func, usize, usize),
     CallN(Func, Vec<usize>),
+    /// 点ごとの極限は、同じ命令の実体（`Arc` の番地）と引数で見分ける
+    Limit(usize, Vec<usize>),
 }
 
 /// パラメータ（スライダーで値を決める文字）の名前と値
@@ -96,6 +101,11 @@ impl Builder {
                 let vals: Option<Vec<C>> = args.iter().map(|&a| self.const_of(a)).collect();
                 vals.map(|v| f.call(&v))
             }
+            // 座標が全部定数（使わない・固定した）なら、その 1 点の極限
+            Op::Limit(l, args) => {
+                let vals: Option<Vec<f64>> = args.iter().map(|&a| self.const_of(a).map(|c| if c.im == 0.0 { c.re } else { f64::NAN })).collect();
+                vals.map(|v| C::new(l.eval_one(&v), 0.0))
+            }
             _ => None,
         };
         let op = match folded {
@@ -111,6 +121,7 @@ impl Builder {
             Op::Call1(f, a) => OpKey::Call1(*f, *a),
             Op::Call2(f, a, b) => OpKey::Call2(*f, *a, *b),
             Op::CallN(f, args) => OpKey::CallN(*f, args.clone()),
+            Op::Limit(l, args) => OpKey::Limit(Arc::as_ptr(l) as usize, args.clone()),
         };
         if let Some(&k) = self.seen.get(&key) {
             return k;
@@ -140,6 +151,7 @@ impl Builder {
                 Op::Call1(f, a) => Op::Call1(*f, at[*a]),
                 Op::Call2(f, a, b) => Op::Call2(*f, at[*a], at[*b]),
                 Op::CallN(f, args) => Op::CallN(*f, args.iter().map(|&a| at[a]).collect()),
+                Op::Limit(l, args) => Op::Limit(l.clone(), args.iter().map(|&a| at[a]).collect()),
             };
             at.push(self.push(new));
         }
@@ -202,7 +214,13 @@ fn op_real(op: &Op) -> bool {
         Op::Call1(f, _) => real_fn1(*f),
         Op::Call2(f, _, _) => real_fn2(*f),
         Op::CallN(f, _) => *f == Func::Piece,
+        Op::Limit(..) => false,
     }
+}
+
+/// 実数だけの計算（[`Code::chunk_real`]）で試せる命令か（[`op_real`] に、点ごとの極限を足したもの。値は実数か NaN）
+fn op_try_real(op: &Op) -> bool {
+    op_real(op) || matches!(op, Op::Limit(..))
 }
 
 /// 実数だけの計算（[`Code::chunk_real`]）で扱える1引数の関数か
@@ -280,7 +298,7 @@ impl Code {
                     used[*a] = true;
                     used[*b] = true;
                 }
-                Op::CallN(_, args) => args.iter().for_each(|&a| used[a] = true),
+                Op::CallN(_, args) | Op::Limit(_, args) => args.iter().for_each(|&a| used[a] = true),
             }
         }
         let mut at = vec![usize::MAX; ops.len()];
@@ -296,11 +314,13 @@ impl Code {
                 Op::Call1(f, a) => Op::Call1(f, at[a]),
                 Op::Call2(f, a, b) => Op::Call2(f, at[a], at[b]),
                 Op::CallN(f, args) => Op::CallN(f, args.iter().map(|&a| at[a]).collect()),
+                Op::Limit(l, args) => Op::Limit(l, args.iter().map(|&a| at[a]).collect()),
                 leaf => leaf,
             });
         }
         let real = kept.iter().all(op_real);
-        let mut code = Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real: real, proxies: Vec::new() };
+        let try_real = kept.iter().all(op_try_real);
+        let mut code = Code { ops: kept, outs: outs.into_iter().map(|o| at[o]).collect(), real, try_real, proxies: Vec::new() };
         code.set_proxies(proxied.into_iter().filter(|&(i, _)| at[i] != usize::MAX).map(|(i, p)| (at[i], p)));
         code
     }
@@ -319,7 +339,7 @@ impl Code {
         }
         self.try_real = self.real
             || self.ops.iter().enumerate().all(|(i, op)| {
-                op_real(op) || self.proxies.get(i).and_then(Option::as_ref).is_some_and(|p| p.proxy.has_real())
+                op_try_real(op) || self.proxies.get(i).and_then(Option::as_ref).is_some_and(|p| p.proxy.has_real())
             });
     }
 
@@ -464,6 +484,19 @@ impl Code {
                         *d = f.call(&vals);
                     }
                 }
+                // 点ごとの極限: 座標が実数でない点は NaN（同じ塊を実数で計算した後なら、覚えた結果を読むだけ）
+                Op::Limit(l, args) => {
+                    let cols: Vec<Vec<f64>> = args
+                        .iter()
+                        .map(|&a| arg(a).iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect())
+                        .collect();
+                    let refs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+                    let mut vals = vec![0.0; len];
+                    l.eval(&refs, &mut vals);
+                    for (d, v) in dst.iter_mut().zip(vals) {
+                        *d = C::new(v, 0.0);
+                    }
+                }
             }
         }
     }
@@ -541,7 +574,7 @@ impl Code {
                     // mod は値が飛ぶ所が多いので、最初は扱わない
                     _ => return None,
                 },
-                Op::CallN(..) => return None,
+                Op::CallN(..) | Op::Limit(..) => return None,
             };
             regs.push(v);
         }
@@ -558,7 +591,7 @@ impl Code {
                 Op::Const(_) | Op::Var(_) => Vec::new(),
                 Op::Neg(a) | Op::Call1(_, a) => vec![*a],
                 Op::Bin(_, a, b) | Op::Call2(_, a, b) => vec![*a, *b],
-                Op::CallN(_, a) => a.clone(),
+                Op::CallN(_, a) | Op::Limit(_, a) => a.clone(),
             };
             // 引数のどれかが空なら空。結果の飾りは、引数の飾りの弱い方以下
             if args.iter().any(|&k| regs[k].is_empty()) {
@@ -709,8 +742,8 @@ impl Code {
                     },
                     _ => D::entire(Dec::Trv),
                 },
-                // 場合分けなど: 値の範囲は言えない
-                Op::CallN(..) => D::entire(Dec::Trv),
+                // 場合分け・点ごとの極限など: 値の範囲は言えない
+                Op::CallN(..) | Op::Limit(..) => D::entire(Dec::Trv),
             };
             regs.push(v.weaken(inherit));
         }
@@ -888,6 +921,10 @@ impl Code {
                     }
                 }
                 Op::CallN(..) => return false,
+                Op::Limit(l, args) => {
+                    let cols: Vec<&[f64]> = args.iter().map(|&a| arg(a)).collect();
+                    l.eval(&cols, dst);
+                }
             }
             // 有限でない値（0 での割り算・桁あふれなど）が1つでもあれば、v·0 の和が NaN になる。
             // 和を 8 本に分けて足す（1 本だと、足し算が前の足し算の結果を待つ鎖になり、命令ごとにこの確かめが
@@ -983,6 +1020,17 @@ impl Program {
             Op::Bin(BinOp::Pow, _, e) => !matches!(&ops[*e], Op::Const(c) if c.im == 0.0 && c.re.fract() == 0.0),
             _ => false,
         })
+    }
+
+    /// 点ごとの極限の命令（文書 2 の X7）を含むか
+    pub fn has_pointwise(&self) -> bool {
+        self.code.ops.iter().any(|op| matches!(op, Op::Limit(..)))
+    }
+
+    /// 点ごとの極限の命令が使う座標の数の最大（無ければ 0）。1 つの座標だけを使う極限（曲面 z = lim … の中身が x だけ）は、
+    /// 格子の同じ x の点を 1 回だけ計算するので軽い
+    pub fn pointwise_coords(&self) -> usize {
+        self.code.ops.iter().map(|op| if let Op::Limit(_, args) = op { args.len() } else { 0 }).max().unwrap_or(0)
     }
 
     /// この式で使われたパラメータの名前
@@ -1168,6 +1216,7 @@ impl Program {
                     Op::Call1(f, a) => Op::Call1(*f, at[*a]),
                     Op::Call2(f, a, c) => Op::Call2(*f, at[*a], at[*c]),
                     Op::CallN(f, args) => Op::CallN(*f, args.iter().map(|&a| at[a]).collect()),
+                    Op::Limit(l, args) => Op::Limit(l.clone(), args.iter().map(|&a| at[a]).collect()),
                 }
             };
             at.push(b.push(new));
@@ -1242,7 +1291,7 @@ impl Program {
     pub fn without_proxies(&self) -> Program {
         let mut p = self.clone();
         p.code.proxies.clear();
-        p.code.try_real = p.code.real;
+        p.code.try_real = p.code.ops.iter().all(op_try_real);
         p
     }
 
@@ -1297,6 +1346,54 @@ impl Program {
 }
 
 impl Compiler<'_> {
+    /// 点ごとの極限の節（`expand.rs` が作る。[`crate::pointwise::OP`]）: 中身と近づく先を、極限が使う座標の式にコンパイルして、
+    /// 1 つの命令にする。座標でもパラメータでもない名前は、ほかの式と同じ誤り（「変数 'q' はここでは使えません」）
+    fn pointwise(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<usize, String> {
+        let [target, Expr::Num(side), Expr::Num(sequence), Expr::Num(start)] = args else {
+            return Err("内部エラー: 点ごとの極限の形".into());
+        };
+        let mut names = Vec::new();
+        target.collect_vars(&mut names);
+        let mut inner = Vec::new();
+        body.collect_vars(&mut inner);
+        for n in inner {
+            if n != var && !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        // 座標は、この式の変数の順に並べる
+        let mut coords: Vec<&str> = Vec::new();
+        for name in &names {
+            // パラメータは使ったパラメータに数え、変数でも定数でもない名前は誤り
+            self.emit(&Expr::Var(name.clone()))?;
+        }
+        for v in self.vars {
+            if names.iter().any(|n| n == v) {
+                coords.push(v);
+            }
+        }
+        // 極限の変数が座標と同じ名前（定義 g(t) = lim_{u→t} sin u に、外の極限の変数を入れた g(x + a)）なら、中身の変数を別の名前にする。
+        // 中身の中では極限の変数が外の同じ名前を隠し、近づく先の同じ名前は外の変数（同じ名前のままだと、中身の変数が座標のほうに読まれる）
+        let mut fresh = var.to_string();
+        while coords.contains(&fresh.as_str()) || names.contains(&fresh) {
+            fresh.push('#');
+        }
+        let renamed;
+        let body = if fresh == var {
+            body
+        } else {
+            renamed = body.substitute(&|n| (n == var).then(|| Expr::Var(fresh.clone())));
+            &renamed
+        };
+        let target = Program::compile_with(target, &coords, self.params)?;
+        let mut inner_vars = coords.clone();
+        inner_vars.push(&fresh);
+        let body = Program::compile_with(body, &inner_vars, self.params)?;
+        let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
+        let limit = crate::pointwise::PointwiseLimit::new(body, target, *side as i8, *sequence != 0.0, *start);
+        Ok(self.b.push(Op::Limit(Arc::new(limit), ids)))
+    }
+
     fn emit(&mut self, e: &Expr) -> Result<usize, String> {
         Ok(match e {
             Expr::Num(n) => self.b.push(Op::Const(C::new(*n, 0.0))),
@@ -1355,6 +1452,7 @@ impl Compiler<'_> {
                     _ => self.b.push(Op::CallN(*f, ids)),
                 }
             }
+            Expr::Binder { op, var, args, body } if op == crate::pointwise::OP => return self.pointwise(var, args, body),
             Expr::Tuple(_) => return Err("組 (a, b, c) は式の中では使えません".into()),
             Expr::List(_) => {
                 return Err("リスト [a, b] は、今は媒介変数表示 ( … ) の中でだけ使えます".into())

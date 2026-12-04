@@ -82,6 +82,7 @@ impl Program {
                     Op::Call1(f, a) => Op::Call1(*f, at[*a]),
                     Op::Call2(f, a, c) => Op::Call2(*f, at[*a], at[*c]),
                     Op::CallN(f, args) => Op::CallN(*f, args.iter().map(|&a| at[a]).collect()),
+                    Op::Limit(l, args) => Op::Limit(l.clone(), args.iter().map(|&a| at[a]).collect()),
                 }
             };
             at.push(b.push(new));
@@ -499,6 +500,10 @@ impl Program {
                 Op::CallN(f, args) => {
                     let a: Option<Vec<usize>> = args.iter().map(|&x| ind(rep[x])).collect();
                     R::Ind(b.push(Op::CallN(*f, a?)))
+                }
+                Op::Limit(l, args) => {
+                    let a: Option<Vec<usize>> = args.iter().map(|&x| ind(rep[x])).collect();
+                    R::Ind(b.push(Op::Limit(l.clone(), a?)))
                 }
             };
             rep.push(r);
