@@ -199,7 +199,8 @@ fn poi(src: &str, flat: bool) -> Vec<[f64; 4]> {
     )
     .map_err(|_| ())
     .unwrap();
-    graph_core::last_poi().chunks(4).map(|c| [c[0], c[1], c[2], c[3]]).collect()
+    // 1 点 6 個（x, y, z, 種類, 塗り, 相手。PI3）
+    graph_core::last_poi().chunks(6).map(|c| [c[0], c[1], c[2], c[3]]).collect()
 }
 
 fn has(ps: &[[f64; 4]], x: f64, y: f64, kind: f64) -> bool {
