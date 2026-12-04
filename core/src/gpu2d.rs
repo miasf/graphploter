@@ -10,6 +10,9 @@
 //! `Div gFI(int f, vec2 lo, vec2 hi)`（矩形の上の飾り付きの区間）。`q` は表示中の (横, 奥) の座標で、縦の座標は uniform の `uPos`
 //! （2D の切り口の平面の位置。文書 10 の SL1。GLSL に位置を入れないので、位置を変えても作り直さない）。
 //! 関数の数は `#define G_EQ`・`G_CUTS`・`G_LINES`（境目の線を引く不等式）・`G_STRICT`（厳密な不等式）で渡す。
+//!
+//! 値の塗り（文書 10 の SL4。[`value_scene`]・[`value_scene_affine`]）も同じ形の GLSL: 関数 0 が塗る値 v（等式の場所）、その後が領域の不等式。
+//! 先頭に `#define G_VALUE 1` を付ける（画面は `web/src/lib/value2dMaterial.ts` で、線ではなく色に使う）。
 
 use crate::eval::{glsl_bundle, Program};
 use std::fmt::Write;
@@ -30,6 +33,8 @@ pub struct Scene2d {
     pub affine: Vec<f64>,
     pub params: Vec<String>,
     pub values: Vec<f64>,
+    /// 値の塗り（文書 10 の SL4）: 関数 0 を、曲線 F = 0 ではなく値の色として塗る（不等式があれば、その中だけ）
+    pub value: bool,
 }
 
 /// 厳密な不等式（G < 0）の番号のビット（`#define G_STRICT`。境目の上を中身に入れない。#139）
@@ -110,7 +115,7 @@ pub fn scene(eq: Option<&Program>, cuts: &[Program], strict: &[bool]) -> Result<
     s.push_str(&val);
     s.push_str(&dual);
     s.push_str(&inter);
-    Ok(Scene2d { glsl: s, eq: eq.is_some() as usize, cuts: cuts.len(), lines, affine: Vec::new(), params: Vec::new(), values: Vec::new() })
+    Ok(Scene2d { glsl: s, eq: eq.is_some() as usize, cuts: cuts.len(), lines, affine: Vec::new(), params: Vec::new(), values: Vec::new(), value: false })
 }
 
 /// [`scene`] の、回転・断面・パラメータを uniform で渡す版（計画 12 章の G7。3D の光線の描き方と同じ考え方）。
@@ -164,7 +169,26 @@ pub fn scene_affine(eq: Option<&Program>, cuts: &[Program], strict: &[bool], dim
     s.push_str(&val);
     s.push_str(&dual);
     s.push_str(&inter);
-    Ok(Scene2d { glsl: s, eq: eq.is_some() as usize, cuts: cuts.len(), lines, affine: Vec::new(), params: Vec::new(), values: Vec::new() })
+    Ok(Scene2d { glsl: s, eq: eq.is_some() as usize, cuts: cuts.len(), lines, affine: Vec::new(), params: Vec::new(), values: Vec::new(), value: false })
+}
+
+/// 値の塗りの印を付ける（`#define G_VALUE 1`。同じ式の曲線の GLSL と別のものにする: 画面の自動の判定は GLSL ごとに覚えるので）
+fn as_value(mut s: Scene2d) -> Scene2d {
+    s.glsl = format!("#define G_VALUE 1
+{}", s.glsl);
+    s.value = true;
+    s
+}
+
+/// 値の塗り（文書 10 の SL4）: 値 `value`（関数 0）を色で塗る GLSL。`cuts` は領域の不等式 G ≤ 0（その中だけ塗る。3 重積分の図）。
+/// 式の変数は [`scene`] と同じく表示中の座標（3 つ目の縦の座標は uniform の `uPos` = 断面の位置）
+pub fn value_scene(value: &Program, cuts: &[Program], strict: &[bool]) -> Result<Scene2d, String> {
+    scene(Some(value), cuts, strict).map(as_value)
+}
+
+/// [`value_scene`] の、回転・断面・パラメータを uniform で渡す版（[`scene_affine`] と同じ）
+pub fn value_scene_affine(value: &Program, cuts: &[Program], strict: &[bool], dims: usize, n_params: usize) -> Result<Scene2d, String> {
+    scene_affine(Some(value), cuts, strict, dims, n_params).map(as_value)
 }
 
 #[cfg(test)]
@@ -208,6 +232,25 @@ mod tests {
         // 2 つの変数の式（z = f(x, y) の切り口）は、配列の長さ 2
         let s = scene(Some(&prog("sin(x) - y", &["x", "y"])), &[], &[]).unwrap();
         assert!(s.glsl.contains("float p[2];") && !s.glsl.contains("p[2] ="), "{}", s.glsl);
+    }
+
+    /// 値の塗りの GLSL は、曲線の GLSL の先頭に `#define G_VALUE 1` を足したもの（関数 0 が値、その後が領域の不等式）
+    #[test]
+    fn value_scene_marks_the_glsl() {
+        let v = prog("1 - (x^2 + y^2 + z^2)/4", &["x", "y", "z"]);
+        let g = prog("x^2 + y^2 + z^2 - 4", &["x", "y", "z"]);
+        let curve = scene(Some(&v), std::slice::from_ref(&g), &[false]).unwrap();
+        let s = value_scene(&v, std::slice::from_ref(&g), &[false]).unwrap();
+        assert!(s.value && !curve.value);
+        assert_eq!((s.eq, s.cuts, s.lines), (1, 1, 0));
+        assert_eq!(s.glsl, format!("#define G_VALUE 1
+{}", curve.glsl));
+        let t = value_scene_affine(&v, &[], &[], 3, 0).unwrap();
+        assert!(t.value && t.glsl.starts_with("#define G_VALUE 1
+#define G_EQ 1
+#define G_CUTS 0
+"), "{}", t.glsl);
+        assert!(value_scene(&prog("gamma(x) + z", &["x", "y", "z"]), &[], &[]).is_err());
     }
 
     #[test]

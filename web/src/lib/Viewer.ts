@@ -14,6 +14,7 @@ import { MotionQuality, pickLod, type MotionMode, type Stage } from './motionQua
 import { SurfaceTransparency } from './SurfaceTransparency'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
+import { setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
 import { decideAuto, deviceAuto, FRAME_BUDGET_MS, perPixelCost, wantGpu, type AutoChoice } from './renderMode'
 import { mergeProbe, probeLayer, type ProbeResult, type ProbeTarget } from './gpuProbe'
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
@@ -286,9 +287,21 @@ const PROBE_RETRY_MS = 50
 
 /**
  * 画素ごとに描く 2D の平面・光線の箱。forced: ⚙ で画素ごと（GPU）を選んだ（自動の判定で測らない）。
- * deciding: 自動の判定の途中（測り直しを待っている。シーンには入れない）
+ * deciding: 自動の判定の途中（測り直しを待っている。シーンには入れない）。
+ * value: 値の塗り（value2dMaterial。文書 10 の SL4）。uPos は断面の位置（投影でも。paintPos）、色の範囲は paint
  */
-type Gpu2dLayer = { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; glsl: string; key: string; eq: number; ready: boolean; params: string[]; forced: boolean; deciding: boolean }
+type Gpu2dLayer = {
+  mesh: THREE.Mesh
+  mat: THREE.ShaderMaterial
+  glsl: string
+  key: string
+  eq: number
+  ready: boolean
+  params: string[]
+  forced: boolean
+  deciding: boolean
+  value: boolean
+}
 type Gpu3dLayer = {
   mesh: THREE.Mesh
   mat: THREE.MeshStandardMaterial
@@ -2383,16 +2396,21 @@ export class Viewer {
 
   /** 2D の切り口の平面の位置（文書 10 の SL2。画素ごとの層の uPos。切り口でなければ 0） */
   private flatPos = 0
+  /** 値の塗りの断面の位置（SL4。値の塗りは投影でも断面の値なので、切り口でなくても今の位置。2.4） */
+  private paintPos = 0
 
   /**
    * 2D の切り口の平面の位置を c にする（SL2 の速い道）。画素ごとに描いている式は、uniform を変えるだけで次のコマから新しい位置の絵になる
-   * （GLSL は位置によらない。計算担当に頼まない）。メッシュで描いている式は、App が頼み直す
+   * （GLSL は位置によらない。計算担当に頼まない）。メッシュで描いている式は、App が頼み直す。
+   * paint は値の塗りの層の位置（SL4。投影では c は 0 のまま、paint は今の位置。省けば c）
    */
-  setFlatPos(c: number) {
+  setFlatPos(c: number, paint = c) {
     const v = Number.isFinite(c) ? c : 0
-    if (v === this.flatPos) return
+    const w = Number.isFinite(paint) ? paint : 0
+    if (v === this.flatPos && w === this.paintPos) return
     this.flatPos = v
-    for (const g of this.gpu2d.values()) (g.mat.uniforms as Gpu2dUniforms).uPos.value = v
+    this.paintPos = w
+    for (const g of this.gpu2d.values()) (g.mat.uniforms as Gpu2dUniforms).uPos.value = g.value ? w : v
     this.dirty = true
   }
 
@@ -3348,11 +3366,12 @@ export class Viewer {
       return
     }
     if (old) this.removeGpu2d(id)
-    const mat = gpu2dMaterial(info)
+    const value = info.fill === 'value'
+    const mat = value ? value2dMaterial(info) : gpu2dMaterial(info)
     setGpu2dUniforms(mat.uniforms as Gpu2dUniforms, info)
-    ;(mat.uniforms as Gpu2dUniforms).uPos.value = this.flatPos
+    ;(mat.uniforms as Gpu2dUniforms).uPos.value = value ? this.paintPos : this.flatPos
     const m = gpu2dMesh(mat, d)
-    const layer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params, forced, deciding: false }
+    const layer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params, forced, deciding: false, value }
     this.gpu2d.set(id, layer)
     // GLSL が変わったとき（式を書き換えた・パラメータを畳み込んだ式でスライダーを動かした）は、コンパイルを裏で行い
     // （KHR_parallel_shader_compile。無い環境ではその場で）、終わるまでは今までのメッシュの線・面を見せる
@@ -3830,6 +3849,12 @@ export class Viewer {
     }
     if (!layer) return
     layer.mesh.visible = visible
+    if (layer.value) {
+      // 値の塗り（SL4）: メッシュの塗りと同じ色の範囲・等値線・色の段・格子線
+      const look = value2dLook(p.kind === 'surface' && p.paint ? p.paint : [0, 1], style)
+      setValue2dLook(layer.mat.uniforms as Value2dUniforms, look, style.color)
+      return
+    }
     const u = layer.mat.uniforms as Gpu2dUniforms
     u.uColor.value.set(style.color)
     // 曲線は式の線の太さ、領域の境目はメッシュの道と同じ 2.5
