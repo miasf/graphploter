@@ -3448,6 +3448,56 @@ impl Drop for FieldStyleReset {
     }
 }
 
+/// 表示範囲の幅（2D は横と縦、3D は 3 つの軸の長いほう）
+fn view_width(dom: mesh::Domain, flat: bool) -> f64 {
+    (0..if flat { 2 } else { 3 }).map(|a| dom.hi[a] - dom.lo[a]).fold(0.0, f64::max)
+}
+
+/// 向きの矢印（文書 11 の BD7）の (尾, 先, 太さの基準) を選ぶ。曲線の接線は線の上の矢じり（長さは表示範囲の幅の約 1/30）、
+/// 曲面の法線は面から立てた矢印（長さは幅の 1/8）。点は [`boundary::integral::pick_arrows`] で選ぶ
+pub fn orientation_arrows(samples: &[expand::Oriented], dom: mesh::Domain, flat: bool) -> Vec<([f64; 3], [f64; 3], f64)> {
+    let width = view_width(dom, flat);
+    if !(width > 0.0 && width.is_finite()) {
+        return Vec::new();
+    }
+    let head = width / 30.0;
+    let normal = width / 8.0;
+    boundary::integral::pick_arrows(samples, width)
+        .into_iter()
+        .map(|s| {
+            let (p, d) = if flat { ([s.p[0], s.p[1], 0.0], [s.d[0], s.d[1], 0.0]) } else { (s.p, s.d) };
+            if s.surface && s.into {
+                // 立体の中へ向く法線: 外から面へ刺さる形（先が点の上）
+                (std::array::from_fn(|c| p[c] - normal * d[c]), p, 0.45 * normal)
+            } else if s.surface {
+                (p, std::array::from_fn(|c| p[c] + normal * d[c]), 0.45 * normal)
+            } else {
+                // 矢じりだけ（軸は矢じりの長さの 2/3）。矢じりの真ん中が点の上
+                let l = head / 0.6;
+                (std::array::from_fn(|c| p[c] - 0.5 * l * d[c]), std::array::from_fn(|c| p[c] + 0.5 * l * d[c]), head / 0.34)
+            }
+        })
+        .collect()
+}
+
+/// 向きの矢印のメッシュと本数
+fn oriented_mesh(samples: &[expand::Oriented], dom: mesh::Domain, flat: bool) -> (field::Arrows, usize) {
+    let arrows = orientation_arrows(samples, dom, flat);
+    let n = arrows.len();
+    (field::oriented(&arrows, flat), n)
+}
+
+/// 境界・縁の上の積分の向きの矢印（`@orient(…)(…)` の行。文書 11 の BD7）を、定義 `defs` と表示範囲 `dom` で求める（テスト用。
+/// 画面は [`plot`] の同じ道で、矢じりのメッシュにする）。(尾, 先, 太さ)
+pub fn orientation_of(src: &str, defs: &str, dom: &[f64; 6], flat: bool) -> Result<Vec<([f64; 3], [f64; 3], f64)>, String> {
+    let params = eval::Params::new();
+    let _installed = expand::install(expand::Defs::parse(defs, &params));
+    let plot = equation::compile_with(src, &params, &equation::Space::standard())?;
+    let equation::Plot::Oriented { samples } = plot else { return Err("向きの矢印の行ではありません".into()) };
+    let dom = mesh::Domain { lo: [dom[0], dom[2], dom[4]], hi: [dom[1], dom[3], dom[5]] };
+    Ok(orientation_arrows(&samples, dom, flat))
+}
+
 /// 矢印を作り、`Built` にする（矢じりはメッシュ、軸は境目の線と同じ道で返す）
 fn arrows_built(a: field::Arrows, kind: String) -> Built {
     Built { inner: a.mesh, value_range: a.range, kind, ..Default::default() }
@@ -3547,6 +3597,11 @@ fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
             let axes = if ctx.flat { 2 } else { 3 };
             let span = (0..axes).map(|i| ctx.dom.hi[i] - ctx.dom.lo[i]).fold(0.0, f64::max);
             Some(Built { inner: field::vectors(vectors, ctx.flat, span), kind: plot.kind_label(), ..Default::default() })
+        }
+        equation::Plot::Oriented { samples } => {
+            let (heads, n) = oriented_mesh(samples, ctx.dom, ctx.flat);
+            let kind = expand::kind_label().unwrap_or_else(|| plot.kind_label());
+            Some(Built { inner: heads.mesh, kind: format!("{kind} · {n} 本"), ..Default::default() })
         }
         equation::Plot::Ode(o) => Some(ode_built(o, ctx)),
         equation::Plot::Conformal(c) => Some(conformal_built(c, ctx)),
@@ -5146,7 +5201,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -5555,7 +5610,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };

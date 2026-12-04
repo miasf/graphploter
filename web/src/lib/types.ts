@@ -339,6 +339,12 @@ export interface PlotItem extends PlotStyle {
    * 積分の図そのものの行は undefined
    */
   integralRole?: import('./latex').IntegralRole
+  /** 添えて描く行の見分け（同じ役の行が 2 つ以上あるとき。境界の部分 piece:1 など。文書 11 の BD7）。無ければ役の名前 */
+  integralKey?: string
+  /** 積分を描くための行: 境界・縁の向きの矢印を添えているか（文書 11 の BD7） */
+  auxArrows?: boolean
+  /** 元の式: 積分の図に、境界・縁の向きの矢印を添えるか（既定は添える。保存しない。文書 11 の BD7 の D10） */
+  integralArrows?: boolean
   /** 積分を描くための行: 進み具合のスライダーで動かす積分の変数（無ければスライダーを出さない） */
   auxSweep?: string
   /** 積分を描くための行: 端に x のある積分（累積関数）を、今の x₀ で描いた図の値の式など（#167） */
@@ -637,6 +643,8 @@ export type ExactState =
 /** 式の下に出す、積分の図の様子（App が作り、ExpressionItem が出す） */
 export interface IntegralViewInfo {
   color: string
+  /** 境界・縁の向きの矢印を出しているか（出せる図でなければ無い。文書 11 の BD7） */
+  arrows?: boolean
   note?: string
   error?: string
   /** 進み具合のスライダーで動かす変数（無ければスライダーを出さない） */

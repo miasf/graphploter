@@ -5,7 +5,7 @@
   import { onlyColorKeys, rasterDefaults, sheetCount } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { dragHandleData, evalBounds, evalValue, exprError, pickOnto, type PickView } from './lib/evalExpr'
   import { decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
@@ -318,6 +318,67 @@
         item.exact = state && (state.kind !== 'notFound' || state.digits) ? state : undefined
       }, 300),
     )
+  }
+
+  // ---- 定理の相手側（文書 11 の BD7・D9）----
+  /**
+   * 式 id → 定理の相手側の積分（グリーン・ガウス・ストークス）とその値。own は式の最初の積分の値（差を出す）。
+   * stale: スライダーを動かしている間・計算し直している間（薄く出す。止まってから計算する）
+   */
+  let partners = $state<Record<number, { name: string; latex: string; value?: number; own?: number; error?: string; stale: boolean }>>({})
+  const partnerJobs = new Map<number, ReturnType<typeof setTimeout>>()
+
+  /** 相手側の値の計算を予定し直す（行の値が出るたび。続けて出る間＝動かしている間は計算しない） */
+  function updatePartner(item: PlotItem) {
+    clearTimeout(partnerJobs.get(item.id))
+    const p = isAux(item) || item.param ? null : theoremPartner(item.latex, regions)
+    if (!p) {
+      dropPartner(item)
+      return
+    }
+    const old = partners[item.id]
+    partners[item.id] = old && old.latex === p.latex ? { ...old, name: p.name, stale: true } : { name: p.name, latex: p.latex, stale: true }
+    partnerJobs.set(
+      item.id,
+      setTimeout(() => runPartner(item), 400),
+    )
+  }
+
+  function dropPartner(item: PlotItem) {
+    clearTimeout(partnerJobs.get(item.id))
+    partnerJobs.delete(item.id)
+    if (item.id in partners) delete partners[item.id]
+  }
+
+  /** 相手側の値と、式の最初の積分の値（行が積分だけなら行の値。そうでなければ最初の積分だけを計算する）を、今の値の道（evalValue）で */
+  function runPartner(item: PlotItem) {
+    const cur = partners[item.id]
+    if (!cur || !items.includes(item)) return
+    const retry = () => runPartner(item)
+    const params = currentParams()
+    const defs = currentDefinitions(item)
+    const r = evalValue(cur.latex, params, retry, defs)
+    if (r === null) return
+    const targets = integralTargets(item.latex, regions)
+    const label = targets[0]?.label
+    const only = targets.length === 1 && label !== undefined && label.replace(/\s+/g, '') === item.latex.replace(/\s+/g, '')
+    const v = item.value
+    const rowValue = v && v.shape === 'scalar' && v.items[0]?.[0]?.im === 0 ? v.items[0][0].re : undefined
+    let own: number | undefined
+    // 隠した行（積分の図を出している間）は計算し直さないので、行の値は古いことがある。そのときは最初の積分を計算する
+    if (only && rowValue !== undefined && item.visible && !item.stale) own = rowValue
+    else if (label) {
+      const o = evalValue(label, params, retry, defs)
+      if (o === null) return
+      if ('value' in o) own = o.value
+    }
+    partners[item.id] = { ...cur, stale: false, value: 'value' in r ? r.value : undefined, error: 'error' in r ? r.error : undefined, own }
+  }
+
+  /** 定理の相手側の「行に追加」（D9）: 相手側の積分を、その行のすぐ下に足す */
+  function addPartnerRow(item: PlotItem) {
+    const p = partners[item.id]
+    if (p) addExactRow(item, p.latex)
   }
 
   /** 厳密値の「行に追加」: 答えの式を、その行のすぐ下に新しい行として足す（計画の D2） */
@@ -1820,6 +1881,12 @@
     for (const it of items) {
       if (it === except || skip.includes(it)) continue
       const uses = it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
+      // 定理の相手側（BD7）は、行の値が出直すまで薄くする
+      // 積分の図を出して隠した行は計算し直さない（値も出直さない）ので、相手側の計算をここで予定する
+      if (uses && partners[it.id]) {
+        if (it.visible) partners[it.id].stale = true
+        else updatePartner(it)
+      }
       const waiting = awaitingParam.delete(it.id)
       if (uses || it.error || waiting || running.has(it.id)) schedule(it, 0)
     }
@@ -1966,6 +2033,8 @@
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
       source = latexToText(item.boolean ? booleanLatex(initialLatex) : initialLatex)
       if (item.boolean && source.trim() !== '') source = `@boolean(${source})`
+      // 境界・縁の向きの矢印の行（文書 11 の BD7）: 同じ積分を、計算エンジンが点と向きを集める @orient で送る
+      else if (item.integralRole === 'orientation') source = source.replace(/^\s*@intset\(/, '@orient(')
       // ⚙「複素数として評価」（#135）: +0i を足す（足せない形の行はそのまま）
       else if (item.complexEval) source = complexEvalSource(source) ?? source
       // 辺の貼り合わせの行で「標準の形を描く」を切ったら、説明だけの @surfacetext(…) で送る
@@ -2076,6 +2145,7 @@
       if (looksLikeParam(item.latex)) for (const id of awaitingParam) retryAwaiting(id)
       // 誤りのある定義の行も定義の行のまま（左辺の形で決める）。定義が消えた・変わったら、使う式を計算し直す
       noteDefinition(item, source.match(DEF_HEAD)?.[1] ?? sequenceDefinitionName(source), source)
+      dropPartner(item)
       return
     }
 
@@ -2088,6 +2158,8 @@
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
     item.usedDefs = res.usedDefs
+    // 定理の相手側の値（文書 11 の BD7）: 行の値が出るたびに予定し直す（動かしている間は薄く、止まってから計算する）
+    if (item.latex === inputLatex) updatePartner(item)
     // 数列の定義の行（漸化式）は、厳密値の道が一般項を出す（文書 8 の DM2）。ほかの定義の行は値を出さない
     // ⚙「ブール代数として読む」の定義の行（F(A,B) = …）も、最小の形を出す（文書 9 の BL6）
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
@@ -2852,6 +2924,8 @@
       if (!regionsUsed(it.latex).some((r) => r.name === name)) continue
       schedule(it, 0)
       updateIntegral(it, 0)
+      // 隠した行（積分の図を出している間）は値が出直さないので、相手側（BD7）はここで計算し直す
+      if (!it.visible) updatePartner(it)
     }
   }
 
@@ -2877,6 +2951,8 @@
     guide: '#4a4a52',
     // 2 重積分の断面（IV7）: 立体（式の色・高さの色の杏と青）と見分けられる濃い色
     section: SECTION_COLOR,
+    piece: '#2d70b3',
+    orientation: '#d0336a',
   }
 
   /** 矢印の長さ（表示範囲の一番短い辺の 1/6。2D で画面に合わせるときは計算する範囲 R の。VW3） */
@@ -3095,24 +3171,30 @@
     // 1 変数の定積分は、図そのものが正の寄与（杏〜紅）、添えの行が負の寄与（青）。D4
     if (ok?.parts) view.color = POSITIVE_COLOR
     updateIntegralValue(item, ok?.partial, (ok?.target?.count ?? 0) > 1 && (item.integralProgress ?? 1) >= 1 && !ok?.accum, ok?.parts, curtain?.length)
+    // 境界・縁の向きの矢印（文書 11 の BD7。⚙ の「向きの矢印」で消せる）
+    view.auxArrows = ok?.extras?.some((e) => e.role === 'orientation') || undefined
     // 添えて描くもの（定積分の近似の図も、ここに足す）
-    const want: (IntegralExtra & { surface?: boolean })[] = [...(ok?.extras ?? [])]
+    const want: (IntegralExtra & { surface?: boolean })[] = (ok?.extras ?? []).filter((e) => e.role !== 'orientation' || item.integralArrows !== false)
     // 被積分関数の曲面（IV6）: 濃さを一度でも動かしたら行を作る（濃さ 0 は非表示。動かしていなければ今までと同じ行の数）
     if (ok?.surface && item.integralSurface !== undefined) want.push({ role: 'integrand', latex: ok.surface, label: '被積分関数の曲面 z = f(x, y)', surface: true })
     const rv = ok && item.riemann && ok.accum?.defined !== false ? riemannDisplay(item.latex, item.riemann.method, item.riemann.n, item.integralTarget ?? 0, accumAt(item)) : null
     // 上下の端が同じ（値は 0）なら、近似の図は出さない
     if (rv && !('error' in rv) && rv.latex) want.push({ role: 'riemann', latex: rv.latex, label: rv.label })
     updateRiemannValues(item, rv)
+    // 同じ役の行が 2 つ以上あるとき（境界の部分。BD7）は key で見分ける
+    const keyOf = (e: IntegralExtra) => e.key ?? e.role
+    const itemKey = (it: PlotItem) => it.integralKey ?? it.integralRole
     for (const old of integralExtras(item)) {
-      if (!want.some((e) => e.role === old.integralRole)) removeItem(old)
+      if (!want.some((e) => keyOf(e) === itemKey(old))) removeItem(old)
     }
     for (const e of want) {
-      let x = integralExtras(item).find((it) => it.integralRole === e.role)
+      let x = integralExtras(item).find((it) => itemKey(it) === keyOf(e))
       const fresh = !x
       if (!x) {
         x = newItem('', {
           integralOf: item.id,
           integralRole: e.role,
+          integralKey: e.key,
           vertical: false,
           color: EXTRA_COLORS[e.role],
           lineWidth: e.role === 'point' ? 7 : e.role === 'field' || e.role === 'path' || e.role === 'riemann' || e.role === 'negative' || e.role === 'accum' || e.role === 'section' ? 3 : e.role === 'integrand' || e.role === 'guide' ? 2 : 5,
@@ -3132,7 +3214,18 @@
         x = items[items.length - 1]
       }
       x.auxNote = e.label
-      if (x.latex !== e.latex || fresh) {
+      // 図と同じ見た目の行（境界の 2 つ目からの部分。BD7）: 図の色・濃さ・値の色に合わせる（値の色が変われば描き直す）
+      let restyled = false
+      if (e.look === 'view') {
+        restyled = (x.valueColor ?? false) !== (view.valueColor ?? false)
+        x.color = view.color
+        x.opacity = view.opacity
+        x.lineWidth = view.lineWidth
+        x.grid = { ...view.grid }
+        x.valueColor = view.valueColor
+        x.bands = view.bands
+      }
+      if (x.latex !== e.latex || fresh || restyled) {
         x.latex = e.latex
         schedule(x, fresh ? 0 : 60)
       }
@@ -3654,6 +3747,7 @@
             it.integralOf,
             {
               color: it.color,
+              arrows: it.auxArrows && source ? source.integralArrows !== false : undefined,
               note: curtainApprox(it, val) ? `${it.auxNote ?? ''}。幕は近似です（節の間を直線でつないだ幕の面積が、積分の値と 0.1% 以上ずれています）` : it.auxNote,
               error: it.auxError ?? it.error,
               sweep: it.auxSweep,
@@ -5973,6 +6067,12 @@
             onRegionShow={toggleRegion}
             {reversedRegions}
             onRegionReverse={setRegionReversed}
+            partner={partners[item.id]}
+            onAddPartner={() => addPartnerRow(item)}
+            onIntegralArrows={(on) => {
+              item.integralArrows = on ? undefined : false
+              updateIntegral(item, 0)
+            }}
             integralView={integralViews[item.id]}
             onIntegralShow={() => toggleIntegral(item)}
             onIntegralProgress={(v) => {

@@ -1146,3 +1146,211 @@ fn conjugate_degree_and_errors_unchanged() {
     // 共役 conj(z) の行（z は複素数の座標）・度の行は、集合として読まない
     assert!(graph_core::equation::compile("y = 30^(°) x").is_ok());
 }
+
+// ---------------------------------------------------------------- BD7: 両辺を並べる表示と、向きの矢印
+
+/// 向きの矢印の (点, 向き, 曲面か)。曲線の矢じりは尾と先の真ん中、曲面の矢印は尾
+fn arrows_of(src: &str, defs: &str, flat: bool) -> Vec<([f64; 3], [f64; 3], bool)> {
+    let a = graph_core::orientation_of(src, defs, &DOM, flat).unwrap_or_else(|e| panic!("{src}: {e}"));
+    a.into_iter()
+        .map(|(tail, tip, size)| {
+            let d = [tip[0] - tail[0], tip[1] - tail[1], tip[2] - tail[2]];
+            let l = (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt();
+            let surface = l > 0.5; // 曲面の法線の矢印は幅の 1/8（0.75）、曲線の矢じりは約 0.33
+            let p = if surface { tail } else { [0.5 * (tail[0] + tip[0]), 0.5 * (tail[1] + tip[1]), 0.5 * (tail[2] + tip[2])] };
+            let _ = size;
+            (p, [d[0] / l, d[1] / l, d[2] / l], surface)
+        })
+        .collect()
+}
+
+#[test]
+fn annulus_arrowheads_go_around_the_right_way() {
+    let src = "@orient((x,y),(x,y)∈∂(⦃(x,y)∣1<=x^2+y^2<=4⦄); {vec},{d_r})((-y,x))";
+    let arrows = arrows_of(src, "", true);
+    let (mut outer, mut inner) = (0, 0);
+    for (p, d, surface) in &arrows {
+        assert!(!surface);
+        let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
+        let dot = -p[1] * d[0] + p[0] * d[1];
+        if (r - 2.0).abs() < 0.05 {
+            outer += 1;
+            assert!(dot > 0.0, "外の円の矢じりが反時計回りでない: {p:?} {d:?}");
+        } else if (r - 1.0).abs() < 0.05 {
+            inner += 1;
+            assert!(dot < 0.0, "内の円の矢じりが時計回りでない: {p:?} {d:?}");
+        } else {
+            panic!("円の上に無い矢じり {p:?}");
+        }
+    }
+    eprintln!("外 {outer}・内 {inner}");
+    assert!(outer >= 6 && inner >= 3, "外 {outer}・内 {inner}");
+}
+
+/// 単位円板 S（z = 0、法線 +z）: 法線の矢印が全部 +z、縁の矢じりが反時計回り。「向きを逆にする」（{rev}）で両方が逆
+#[test]
+fn disk_surface_normals_and_edge_arrows() {
+    let edge = "⦃(x,y,z)∣z=0,x^2+y^2<=1⦄";
+    for rev in [false, true] {
+        let mark = if rev { "{vec},{d_r},{rev}" } else { "{vec},{d_r}" };
+        let src = format!("@orient((x,y,z),(x,y,z)∈∂({edge}); {mark})((0,0,0))");
+        let arrows = arrows_of(&src, "", false);
+        let sign = if rev { -1.0 } else { 1.0 };
+        let normals: Vec<_> = arrows.iter().filter(|a| a.2).collect();
+        let heads: Vec<_> = arrows.iter().filter(|a| !a.2).collect();
+        assert!((7..=12).contains(&normals.len()), "法線 {} 本", normals.len());
+        assert!(heads.len() >= 5, "矢じり {} 個", heads.len());
+        for (p, d, _) in &normals {
+            assert!(sign * d[2] > 0.999, "法線 {p:?} {d:?}（rev {rev}）");
+            assert!(p[0] * p[0] + p[1] * p[1] <= 1.0 + 1e-9 && p[2].abs() < 1e-9);
+        }
+        for (p, d, _) in &heads {
+            assert!(sign * (-p[1] * d[0] + p[0] * d[1]) > 0.0, "縁の矢じり {p:?} {d:?}（rev {rev}）");
+            assert!(((p[0] * p[0] + p[1] * p[1]).sqrt() - 1.0).abs() < 0.02);
+        }
+    }
+}
+
+/// 曲面のいろいろな書き方でも、法線と縁の向きが右ねじ（半球面は外向きの法線と、上から見て反時計回りの縁）。立体の境界は外向き
+#[test]
+fn orientation_arrows_of_other_surfaces() {
+    let ccw = |p: &[f64; 3], d: &[f64; 3]| -p[1] * d[0] + p[0] * d[1] > 0.0;
+    let surfaces = [
+        "⦃(x,y,z)∣x^2+y^2+z^2=1,z>=0⦄",
+        "⦃(sin(u)cos(v),sin(u)sin(v),cos(u))∣0<=u<=pi/2,0<=v<=2pi⦄",
+        "⦃(x,y,z)∣z=x^2+y^2,z<=1⦄",
+    ];
+    for (k, set) in surfaces.iter().enumerate() {
+        let src = format!("@orient((x,y,z),(x,y,z)∈∂({set}); {{vec}},{{d_r}})((0,0,0))");
+        let arrows = arrows_of(&src, "", false);
+        assert!(arrows.iter().any(|a| a.2) && arrows.iter().any(|a| !a.2), "{set}: {arrows:?}");
+        for (p, d, surface) in &arrows {
+            if *surface {
+                // 半球面は外向き（p · n > 0）、放物面 z = x² + y² は解いた座標の向き（+z の側。面積分と同じ）
+                let up = if k == 2 { d[2] > 0.0 } else { p[0] * d[0] + p[1] * d[1] + p[2] * d[2] > 0.0 };
+                assert!(up, "{set}: 法線 {p:?} {d:?}");
+            } else {
+                assert!(ccw(p, d), "{set}: 縁 {p:?} {d:?}");
+            }
+        }
+    }
+    // 立体の境界（殻）: 外の球面は外向き、内の球面は内向き（どちらも立体の外へ）
+    let shell = "@orient((x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣1<=x^2+y^2+z^2<=4⦄); {vec},{d_S})((0,0,0))";
+    let arrows = arrows_of(shell, "", false);
+    let (mut outer, mut inner) = (0, 0);
+    for (p, d, surface) in &arrows {
+        assert!(surface);
+        let r = (p[0] * p[0] + p[1] * p[1] + p[2] * p[2]).sqrt();
+        let radial = (p[0] * d[0] + p[1] * d[1] + p[2] * d[2]) / r;
+        if (r - 2.0).abs() < 0.05 {
+            outer += 1;
+            assert!(radial > 0.99, "外 {p:?} {d:?}");
+        } else {
+            inner += 1;
+            assert!((r - 1.0).abs() < 0.05 && radial < -0.99, "内 {p:?} {d:?}");
+        }
+    }
+    assert!(outer >= 5 && inner >= 2, "外 {outer}・内 {inner}");
+}
+
+/// 境界の上の積分でない積分の向きの矢印は 0 本（誤りにしない）。2D の円板は矢じりが全部 z = 0 の平面の上
+#[test]
+fn orientation_arrows_edge_cases() {
+    let none = graph_core::orientation_of("@orient((cos(t),sin(t)),0<=t<=pi; {vec},{d_r})((0,0))", "", &DOM, true).unwrap();
+    assert!(none.is_empty());
+    let disk = arrows_of("@orient((x,y),(x,y)∈∂(⦃(x,y)∣x^2+y^2<=1⦄); {vec},{d_r},{rev})((0,0))", "", true);
+    assert!(disk.len() >= 5);
+    for (p, d, _) in &disk {
+        assert!(p[2] == 0.0 && d[2] == 0.0);
+        assert!(-p[1] * d[0] + p[0] * d[1] < 0.0, "逆向きの円板は時計回り {p:?} {d:?}");
+    }
+    // 向きを逆にした球: 法線は内向き。球の中に隠れないように、矢印は外から面へ刺さる（先が球面の上、尾は外）
+    let ball = graph_core::orientation_of("@orient((x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣x^2+y^2+z^2<=1⦄); {vec},{d_S},{rev})((0,0,0))", "", &DOM, false).unwrap();
+    assert!(ball.len() >= 5, "{}", ball.len());
+    let norm = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+    for (tail, tip, _) in &ball {
+        let d = [tip[0] - tail[0], tip[1] - tail[1], tip[2] - tail[2]];
+        assert!((norm(*tip) - 1.0).abs() < 0.02 && norm(*tail) > 1.5, "逆向きの球の矢印 {tail:?} → {tip:?}");
+        assert!((tip[0] * d[0] + tip[1] * d[1] + tip[2] * d[2]) / norm(d) < -0.99, "内向き {tail:?} → {tip:?}");
+    }
+}
+
+/// 定理の相手側（latex.ts の theoremPartner が作る LaTeX を latexToText に通した文字列。latex.test.ts と同じ文字列）。
+/// 単位円板・単位円板の曲面で、両辺の差が 10⁻⁹ 未満（単位球は BD5 の許し 10⁻⁷。境界の求積の誤差 1.5 × 10⁻⁹）
+#[test]
+fn theorem_partners_agree() {
+    const DEFS: &str = "{vec_F} (x,y)=(-y,x)\n{vec_G} (x,y,z)=(x,y,z)\n{vec_H} (x,y,z)=(-y,x,0)";
+    let disk = "(x,y),(x,y)∈∂(⦃(x,y)∣x^(2)+y^(2)<=1⦄)";
+    let ball = "(x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄)";
+    let edge = "(x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣z=0,x^(2)+y^(2)<=1⦄)";
+    let rows: Vec<(String, String, f64, f64)> = vec![
+        // グリーン（成分で書いた場・P dx + Q dy は同じ相手側）
+        (format!("@intset({disk}; {{vec}},{{d_r}})((-y,x))"), "@intset((x,y),x^(2)+y^(2)<=1; {d_A})(( @diff(x) (x)- @diff(y) (-y)))".into(), 2.0 * PI, 1e-9),
+        (format!("( @intset({disk}; {{d_x}})(-y) + @intset({disk}; {{d_y}})(x) )"), "@intset((x,y),x^(2)+y^(2)<=1; {d_A})(( @diff(x) (x)- @diff(y) (-y)))".into(), 2.0 * PI, 1e-9),
+        // グリーン（名前の場）と、その逆向き
+        (format!("@intset({disk}; {{vec}},{{d_r}})({{vec_F}})"), "@intset((x,y),x^(2)+y^(2)<=1; {d_A})(@rot {vec_F})".into(), 2.0 * PI, 1e-9),
+        // ガウス
+        (format!("@intset({ball}; {{vec}},{{d_S}})((x,y,z))"), "@intset((x,y,z),x^(2)+y^(2)+z^(2)<=1; {d_V})(( @diff(x) (x)+ @diff(y) (y)+ @diff(z) (z)))".into(), 4.0 * PI, 1e-7),
+        (format!("@intset({ball}; {{vec}},{{d_S}})({{vec_G}})"), "@intset((x,y,z),x^(2)+y^(2)+z^(2)<=1; {d_V})(@div {vec_G})".into(), 4.0 * PI, 1e-7),
+        // ストークス（成分・名前・向きを逆に）
+        (
+            format!("@intset({edge}; {{vec}},{{d_r}})((-y,x,0))"),
+            "@intset((x,y,z),z=0,x^(2)+y^(2)<=1; {vec},{d_S})(( @diff(y) (0)- @diff(z) (x), @diff(z) (-y)- @diff(x) (0), @diff(x) (x)- @diff(y) (-y)))".into(),
+            2.0 * PI,
+            1e-9,
+        ),
+        (format!("@intset({edge}; {{vec}},{{d_r}})({{vec_H}})"), "@intset((x,y,z),z=0,x^(2)+y^(2)<=1; {vec},{d_S})(( @rot {vec_H} ))".into(), 2.0 * PI, 1e-9),
+        (format!("@intset({edge}; {{vec}},{{d_r}},{{rev}})({{vec_H}})"), "@intset((x,y,z),z=0,x^(2)+y^(2)<=1; {vec},{d_S},{rev})(( @rot {vec_H} ))".into(), -2.0 * PI, 1e-9),
+        // 境界の向きを逆に: 向きに依らない側（dA・dV）は − を付けた相手側（latex.ts の theoremPartner）
+        (format!("@intset({disk}; {{vec}},{{d_r}},{{rev}})({{vec_F}})"), "-@intset((x,y),x^(2)+y^(2)<=1; {d_A})(@rot {vec_F})".into(), -2.0 * PI, 1e-9),
+        (format!("@intset({ball}; {{vec}},{{d_S}},{{rev}})({{vec_G}})"), "-@intset((x,y,z),x^(2)+y^(2)+z^(2)<=1; {d_V})(@div {vec_G})".into(), -4.0 * PI, 1e-7),
+    ];
+    let mut bad = vec![];
+    for (l, r, want, tol) in rows {
+        let (lv, _) = boundary_value(&l, DEFS);
+        let (rv, _) = boundary_value(&r, DEFS);
+        match (lv, rv) {
+            (Ok(a), Ok(b)) if (a - want).abs() < tol * want.abs() && (b - want).abs() < tol * want.abs() && (a - b).abs() < tol * want.abs() => {}
+            (a, b) => bad.push(format!("{l} = {a:?}\n{r} = {b:?}（正解 {want}）")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// 向きの矢印の行の時間（値の計算と同じ道。矢印を選ぶのは軽い）
+#[test]
+fn orientation_arrows_are_fast() {
+    let rows = [
+        ("@orient((x,y),(x,y)∈∂(⦃(x,y)∣1<=x^2+y^2<=4⦄); {vec},{d_r})((0,0))", true, 100.0),
+        ("@orient((x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣z=0,x^2+y^2<=1⦄); {vec},{d_r})((0,0,0))", false, 100.0),
+        ("@orient((x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣x^2+y^2+z^2=1,z>=0⦄); {vec},{d_r})((0,0,0))", false, 1500.0),
+    ];
+    for (src, flat, limit) in rows {
+        let mut best = f64::INFINITY;
+        for _ in 0..3 {
+            let t = std::time::Instant::now();
+            graph_core::orientation_of(src, "", &DOM, flat).unwrap();
+            best = best.min(t.elapsed().as_secs_f64() * 1e3);
+        }
+        eprintln!("{src}: {best:.1} ms");
+        assert!(best < limit, "{src}: {best:.1} ms");
+    }
+}
+
+/// 説明の文に部分ごとの値と符号（円環: 外 +8π、内 −2π、合計 6π。立体の殻: 外 +32π、内 −4π）。向きを逆にすると符号が逆
+#[test]
+fn component_values_in_notes() {
+    let ring = boundary_integral("x,y", "⦃(x,y)∣1<=x^2+y^2<=4⦄", "{vec}", "(-y,x)");
+    let (v, notes) = boundary_value(&ring, "");
+    assert!((v.unwrap() - 6.0 * PI).abs() < 1e-7);
+    assert!(notes.iter().any(|n| n == "曲線ごとの値: 外 +25.13274、内 −6.283185（合計 18.84956）"), "{notes:?}");
+    let (_, notes) = boundary_value(&boundary_integral("x,y", "⦃(x,y)∣1<=x^2+y^2<=4⦄", "{vec},{rev}", "(-y,x)"), "");
+    assert!(notes.iter().any(|n| n == "曲線ごとの値: 外 −25.13274、内 +6.283185（合計 −18.84956）"), "{notes:?}");
+    let (_, notes) = boundary_value(&boundary_integral("x,y,z", "⦃(x,y,z)∣1<=x^2+y^2+z^2<=4⦄", "{vec}", "(x,y,z)"), "");
+    assert!(notes.iter().any(|n| n.starts_with("曲面ごとの値: 外 +100.53") && n.contains("内 −12.566")), "{notes:?}");
+    // 1 本だけの境界・向きの無い積分には出さない
+    let (_, notes) = boundary_value(&boundary_integral("x,y", disk(), "{vec}", "(-y,x)"), "");
+    assert!(!notes.iter().any(|n| n.contains("ごとの値")), "{notes:?}");
+    let (_, notes) = boundary_value(&boundary_integral("x,y", "⦃(x,y)∣1<=x^2+y^2<=4⦄", "{d_s}", "1"), "");
+    assert!(!notes.iter().any(|n| n.contains("ごとの値")), "{notes:?}");
+}
