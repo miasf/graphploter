@@ -1856,6 +1856,8 @@
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     // 持ち上げ（IV3）: z = f の行と、持ち上げられる積分の図の行（届いた図形の種類で決める。2D 表示では Viewer が 1 にする）
     viewer.setLift(item.id, liftOf(item, res.kind))
+    // 幕を広げる（IV5）: 今の μ で組み立てる（進み具合・表示範囲で作り直しても、広げたまま）
+    if (item.curtain) viewer.setCurtain(item.id, unrollOf(item))
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
     // 線積分の幕（IV4）: 色の帯の目盛りは幕の高さの色の範囲。幕の面積は、積分の値と比べる（節が足りない形の「幕は近似です」）
     if (item.curtain && !res.mesh.transformOnly) {
@@ -2468,7 +2470,7 @@
   }
 
   /** 積分の図の、進み具合までの積分の値（式の id → 値・誤り） */
-  let integralValues = $state<Record<number, { partial?: string; value?: number; error?: string; whole?: number; parts?: { positive: number; negative: number } }>>({})
+  let integralValues = $state<Record<number, { partial?: string; value?: number; error?: string; whole?: number; parts?: { positive: number; negative: number }; length?: number; lengthError?: string }>>({})
   /** 式ごとの、値の計算の予定・最後に計算した時刻・最後の計算にかかった時間 */
   const integralValueJobs = new Map<number, { timer?: ReturnType<typeof setTimeout>; last: number; cost: number }>()
 
@@ -2479,7 +2481,7 @@
    * withWhole なら式全体の値も計算する（積分が 2 つ以上の行で、進み具合が 1 のとき。値の行に並べる。#198）。
    * parts があれば、正の部分・負の部分の値も計算する（1 変数の定積分。D4）
    */
-  function updateIntegralValue(item: PlotItem, partial: string | undefined, withWhole = false, parts?: { positive: string; negative: string }) {
+  function updateIntegralValue(item: PlotItem, partial: string | undefined, withWhole = false, parts?: { positive: string; negative: string }, length?: string) {
     const job = integralValueJobs.get(item.id) ?? { last: -Infinity, cost: 0 }
     integralValueJobs.set(item.id, job)
     clearTimeout(job.timer)
@@ -2495,11 +2497,14 @@
       // 正の部分・負の部分（値が出たときだけ。合計と同じく、計算できなければ出さない）
       const pp = parts && r !== null && 'value' in r ? evalValue(parts.positive, currentParams(), run, currentDefinitions(item)) : undefined
       const pn = parts && pp && 'value' in pp ? evalValue(parts.negative, currentParams(), run, currentDefinitions(item)) : undefined
+      // 線積分の幕の曲線の長さ L = ∫|r′| dt（IV5。描いている所まで）
+      const len = length && r !== null ? evalValue(length, currentParams(), run, currentDefinitions(item)) : undefined
       job.cost = performance.now() - t0
-      if (r === null || w === null || pp === null || pn === null) return
+      if (r === null || w === null || pp === null || pn === null || len === null) return
       const whole = w && 'value' in w ? w.value : undefined
       const signed = pp && pn && 'value' in pp && 'value' in pn ? { positive: pp.value, negative: pn.value } : undefined
-      integralValues[item.id] = 'error' in r ? { partial, error: r.error } : { partial, value: r.value, whole, parts: signed }
+      const L = len ? ('value' in len ? { length: len.value } : { lengthError: len.error }) : {}
+      integralValues[item.id] = 'error' in r ? { partial, error: r.error, ...L } : { partial, value: r.value, whole, parts: signed, ...L }
     }
     const gap = Math.max(80, 2 * job.cost)
     const wait = Math.max(0, job.last + gap - performance.now())
@@ -2573,7 +2578,7 @@
       view.auxColorScale = undefined
     }
     view.valueColor = valueColor || undefined
-    view.curtain = curtain ? { e: curtain.e } : undefined
+    view.curtain = curtain ? { e: curtain.e, inPlane: curtain.inPlane } : undefined
     view.auxCurtain = curtain ? { length: curtain.length, inPlane: curtain.inPlane } : undefined
     view.heightColor = curtain ? 'signed' : undefined
     view.auxPartial = ok?.partial
@@ -2588,7 +2593,7 @@
     view.auxParts = ok?.parts
     // 1 変数の定積分は、図そのものが正の寄与（杏〜紅）、添えの行が負の寄与（青）。D4
     if (ok?.parts) view.color = POSITIVE_COLOR
-    updateIntegralValue(item, ok?.partial, (ok?.target?.count ?? 0) > 1 && (item.integralProgress ?? 1) >= 1 && !ok?.accum, ok?.parts)
+    updateIntegralValue(item, ok?.partial, (ok?.target?.count ?? 0) > 1 && (item.integralProgress ?? 1) >= 1 && !ok?.accum, ok?.parts, curtain?.length)
     // 添えて描くもの（定積分の近似の図も、ここに足す）
     const want = [...(ok?.extras ?? [])]
     const rv = ok && item.riemann && ok.accum?.defined !== false ? riemannDisplay(item.latex, item.riemann.method, item.riemann.n, item.integralTarget ?? 0, accumAt(item)) : null
@@ -2709,17 +2714,36 @@
     for (const it of items) if (it.integralOf === item.id) viewer?.setLift(it.id, liftOf(it))
   }
 
-  /** 持ち上げを再生している式の id（z = f の行は 'row'、積分の図は 'integral' を付けて区別する） */
+  /** 線積分の幕を広げる割合 μ（IV5）。積分を描くための行で、幕を描いているときだけ（元の式の integralUnroll）。ほかは undefined */
+  function unrollOf(it: PlotItem): number | undefined {
+    if (it.integralOf === undefined || !it.curtain) return undefined
+    return items.find((x) => x.id === it.integralOf)?.integralUnroll
+  }
+
+  /** 線積分の幕を広げる割合 μ を変える（IV5）。図の行の幕を組み立て直すだけで、計算し直さない（plot の依頼は 0 回） */
+  function setIntegralUnroll(item: PlotItem, v: number) {
+    item.integralUnroll = Math.min(1, Math.max(0, v))
+    for (const it of items) if (it.integralOf === item.id && it.curtain) viewer?.setCurtain(it.id, item.integralUnroll)
+  }
+
+  /** 持ち上げ・広げるを再生している式の id（z = f の行は 'row'、積分の図の持ち上げは 'integral'、広げるは 'unroll' を付けて区別する） */
   let playingLift = $state<string[]>([])
+  /** 幕を広げるの再生: 0 から 1 まで PARAM_PLAY_SECONDS 秒で動かして止まる（1 のとき押すと 0 から。もう一度押すと止める） */
+  function togglePlayUnroll(item: PlotItem) {
+    playSlider(`unroll:${item.id}`, item, () => item.integralUnroll ?? 0, (v) => setIntegralUnroll(item, v))
+  }
   /** 持ち上げの再生: 0 から 1 まで PARAM_PLAY_SECONDS 秒で動かして止まる（もう一度押すと止める） */
   function togglePlayLift(item: PlotItem, integral: boolean) {
-    const key = `${integral ? 'integral' : 'row'}:${item.id}`
+    const get = () => (integral ? item.integralLift : item.lift) ?? 1
+    const put = (v: number) => (integral ? setIntegralLift(item, v) : setLift(item, v))
+    playSlider(`${integral ? 'integral' : 'row'}:${item.id}`, item, get, put)
+  }
+  /** 0〜1 の値を 0 から 1 まで PARAM_PLAY_SECONDS 秒で動かして止まる（1 のときは 0 から。再生中にもう一度押すと止める） */
+  function playSlider(key: string, item: PlotItem, get: () => number, put: (v: number) => void) {
     if (playingLift.includes(key)) {
       playingLift = playingLift.filter((k) => k !== key)
       return
     }
-    const get = () => (integral ? item.integralLift : item.lift) ?? 1
-    const put = (v: number) => (integral ? setIntegralLift(item, v) : setLift(item, v))
     if (get() >= 1 - 1e-9) put(0)
     playingLift = [...playingLift, key]
     let last = performance.now()
@@ -2889,6 +2913,17 @@
               bands: it.valueColor ? it.bands : undefined,
               lift: it.auxLift && !flat && source ? (source.integralLift ?? 1) : undefined,
               liftPlaying: source ? playingLift.includes(`integral:${source.id}`) : false,
+              // 幕を広げる（IV5）: 幕の図のとき（値の色・平面の上に無い曲線では幕が無いので出さない）
+              unroll: it.curtain && it.auxCurtain && source
+                ? {
+                    mu: source.integralUnroll ?? 0,
+                    playing: playingLift.includes(`unroll:${source.id}`),
+                    inPlane: it.auxCurtain.inPlane,
+                    flat,
+                    length: val?.length,
+                    lengthError: val?.lengthError,
+                  }
+                : undefined,
               progress: source?.integralProgress ?? 1,
               playing: source ? playingIntegral.includes(source.id) : false,
               value: val?.value,
@@ -4733,6 +4768,11 @@
               setIntegralLift(item, v)
             }}
             onIntegralLiftPlay={() => togglePlayLift(item, true)}
+            onIntegralUnroll={(v) => {
+              playingLift = playingLift.filter((k) => k !== `unroll:${item.id}`)
+              setIntegralUnroll(item, v)
+            }}
+            onIntegralUnrollPlay={() => togglePlayUnroll(item)}
             onRiemann={(m, n) => setRiemann(item, m, n)}
             onIntegralTarget={(k) => setIntegralTarget(item, k)}
             paramAllowed={item.param ? allowedMask(item) : undefined}

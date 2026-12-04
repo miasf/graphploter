@@ -448,9 +448,17 @@ check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\
   const end = okh?.latex.match(/\\le u\\le (.*)\\right \\}$/)?.[1]
   check('途中までの幕の式', okh && latexToText(okh.latex).startsWith('⦃( cos u, sin u,(( cos u)^(2)+( sin u)))∣0<=u<='), true)
   check('途中までの長さの式', okh?.curtain?.length && end !== undefined && latexToText(okh.curtain.length) === `@int(t,0,${latexToText(end!)})(abs( @diff(t) ( cos t, sin t)))`, true)
-  // x = 0 の平面の上の曲線（幕は x の向き）は、横の軸の上に広げられない
+  // x = 0 の平面の上の曲線（幕は x の向き）も座標の平面の上（IV5: y 軸の上に広げる）
   const vert = integralDisplay('\\int_{\\{(0,\\cos t,\\sin t)\\mid 0\\le t\\le\\pi\\}}1\\,ds')
-  check('x = 0 の上の曲線の幕', vert && !('error' in vert) && [vert.curtain?.e, vert.curtain?.inPlane], [[1, 0, 0], false])
+  check('x = 0 の上の曲線の幕', vert && !('error' in vert) && [vert.curtain?.e, vert.curtain?.inPlane], [[1, 0, 0], true])
+}
+// 完了の条件（文書 12 の IV5）: 楕円 (2cos t, sin t) の曲線の長さ L の式（値 9.688448 は core/tests/integral_views.rs の
+// curtain_nodes_of_value_curve で、この式を計算エンジンで求めて確かめる）
+{
+  const v = integralDisplay('\\int_{\\{(2\\cos t,\\sin t)\\mid 0\\le t\\le 2\\pi\\}}x\\,ds')
+  const ok = v !== null && !('error' in v) ? v : null
+  check('楕円の幕', [ok?.curtain?.e, ok?.curtain?.inPlane], [[0, 0, 1], true])
+  check('楕円の長さの式', ok?.curtain?.length && latexToText(ok.curtain.length), '@int(t,0,2 pi)(abs( @diff(t) (2 cos t, sin t)))')
 }
 // 進み具合: 最初の媒介変数の範囲を途中までにし、途中までの積分の式と、今の点・矢印を添える
 {

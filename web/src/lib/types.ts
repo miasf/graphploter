@@ -149,9 +149,10 @@ export interface PlotStyle {
   lift?: number
   /**
    * 線積分の幕（文書 12 の IV4）: 値の色の曲線（節の位置と節ごとの値）を、高さが値の帯の形の幕として描く（Viewer が節の列から組み立てる。
-   * curtain.ts）。e は幕を立てる向き（単位ベクトル）。積分を描くための行だけ（保存しない）
+   * curtain.ts）。e は幕を立てる向き（単位ベクトル）。inPlane は曲線が座標の平面の上にあるか（IV5 の D10。座標軸の上に広げる。偽なら始点の接線の向きに広げる）。
+   * 積分を描くための行だけ（保存しない）
    */
-  curtain?: { e: [number, number, number] }
+  curtain?: { e: [number, number, number]; inPlane?: boolean }
 }
 
 /** 高さの色の対応表（D6: viridis・式の色の明暗・発散型（0 が白）。虹色は入れない） */
@@ -346,9 +347,11 @@ export interface PlotItem extends PlotStyle {
   integralBands?: number
   /** 積分の式（元の式）: 積分の図の持ち上げ λ（0〜1。IV3。無ければ 1）。保存しない（D16） */
   integralLift?: number
+  /** 積分の式（元の式）: 線積分の幕を広げる割合 μ（0〜1。0 が元の幕、1 がまっすぐ。無ければ 0。IV5）。保存しない（D16） */
+  integralUnroll?: number
   /** 積分を描くための行: 図の高さが縦（z）の向きで、持ち上げられる（3D 表示の幕・立体。IV3） */
   auxLift?: boolean
-  /** 積分を描くための行: 線積分の幕の、曲線の長さの式と、横の軸の上に広げられるか（IV4。広げるのは IV5） */
+  /** 積分を描くための行: 線積分の幕の、曲線の長さの式と、座標軸の上に広げられるか（IV4。広げるのは IV5） */
   auxCurtain?: { length: string; inPlane: boolean }
   /** 積分を描くための行: 今の図の、途中までの積分の式（幕の面積と積分の値を比べるとき、値がこの式のものかを確かめる。IV4） */
   auxPartial?: string
@@ -598,6 +601,11 @@ export interface IntegralViewInfo {
   lift?: number
   /** 持ち上げを再生しているか */
   liftPlaying?: boolean
+  /**
+   * 線積分の幕を広げる（IV5）: 割合 μ（幕の図のときだけ。無ければスライダーを出さない）・再生しているか・座標軸の上に広げるか
+   * （偽なら始点の接線の向き）・2D 表示か・曲線の長さ L（計算中・計算できなければ無い）
+   */
+  unroll?: { mu: number; playing: boolean; inPlane: boolean; flat: boolean; length?: number; lengthError?: string }
   /** 進み具合（0〜1） */
   progress: number
   playing: boolean

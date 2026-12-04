@@ -25,9 +25,23 @@ import { bandStep, bandValue, bandT } from './bands'
 import { DOT_PX, POI_COLOR, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
 import { POI_STRIDE } from './poiText'
 import { heightRange, liftBase, liftScale } from './lift'
-import { buildCurtain, curtainMesh, type Curtain } from './curtain'
+import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh, type UnrollTarget } from './curtain'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import type { CapData, CutRequest, Domain, MeshData, ParamSpan, PlotStyle } from './types'
+
+/** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
+interface CurtainState {
+  c: Curtain
+  /** 座標軸の上に広げられるか（latex.ts の curtain.inPlane。曲線が座標の平面の上） */
+  inPlane: boolean
+  /** 2D 表示で平らに組み立てるか */
+  flat: boolean
+  /** 広げた先（null なら始点の接線の向き） */
+  target: UnrollTarget | null
+  /** 今の形の μ と upTo */
+  mu: number
+  upTo: number
+}
 
 /**
  * 目盛りの数字・軸の名前の文字。文字を描いた小さな画像（スプライト）として WebGL で描く。
@@ -204,6 +218,8 @@ type RotationTrail = {
   center: number[]
   at: number
 } & (CurveTrail | { kind: 'surface'; surface: RotationSurfaceTrail })
+/** 何も切らない遠くの切り取り面（広げている幕の、表示範囲の箱の面の代わり。IV5 の D11） */
+const FAR_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e30)
 const TRAIL_FRAMES = 80 // 約 1 回転分（再生は毎秒 30°）
 
 /** ホイールの1画素あたりの拡大縮小の量（距離の対数）。1目盛り（約 100 px）で e^0.22 ≈ 1.25 倍 */
@@ -335,6 +351,8 @@ export class Viewer {
   private cut: CutRequest = null
   /** 曲面・曲線を切り落とす平面（表示範囲 + 切り口） */
   private clipPlanes: THREE.Plane[] = []
+  /** 広げている幕（IV5）の切り取り面: clipPlanes の箱の面を、何も切らない遠くの面に置き換えたもの（数は同じなのでシェーダーを作り直さない。切り口の面はそのまま） */
+  private openPlanes: THREE.Plane[] = []
   private nextOrder = 0
   /** 2D 表示（真上から見て、回転させない） */
   private flat = false
@@ -939,8 +957,8 @@ export class Viewer {
     const rect = this.renderer.domElement.getBoundingClientRect()
     const sx = clientX - rect.left
     const sy = clientY - rect.top
-    // 持ち上げている間（λ < 1。IV3）の行は探さない: 見えている位置と元の高さ・注目する点の位置がずれる
-    const shown = (id: number) => mainPlotVisible(this.plots.get(id), this.styles.get(id)) && !this.lifted(id)
+    // 持ち上げている間（λ < 1。IV3）・幕を広げている間（μ > 0。IV5）の行は探さない: 見えている位置と元の高さ・注目する点の位置がずれる
+    const shown = (id: number) => mainPlotVisible(this.plots.get(id), this.styles.get(id)) && !this.lifted(id) && !this.unrolled(id)
     const inside = (pt: THREE.Vector3) => this.clipPlanes.every((pl) => pl.distanceToPoint(pt) >= -1e-6)
     // 注目する点（印を出している式の点は灰色の球が見えているので 12 画素以内、ほかの式の点は 6 画素以内）
     let best: { r: PickResult; d: number } | null = null
@@ -2114,6 +2132,11 @@ export class Viewer {
       else this.placeDots(p.dots)
       this.applyLift(id)
     }
+    // 広げた先（横の軸の上。D10）は表示範囲で決まるので、決め直して組み立て直す（IV5）
+    for (const [id, k] of this.curtains) {
+      k.target = this.unrollTargetOf(k.c, k.inPlane)
+      if (k.mu > 0) this.rebuildCurtain(id, true)
+    }
     for (const e of this.extras.values()) this.placeDots(e.dots)
 
     this.buildFrame(d)
@@ -2679,29 +2702,54 @@ export class Viewer {
    * 移行のスライダーの値（[`setMorph`]）で位置を混ぜた形を描く
    */
   setPlot(id: number, mesh: MeshData, style: PlotStyle) {
-    // 線積分の幕（文書 12 の IV4）: 値の色の曲線の節の列（位置と節ごとの値）から、帯の形の幕を組み立てて曲面として描く
+    // 線積分の幕（文書 12 の IV4）: 値の色の曲線の節の列（位置と節ごとの値）から、帯の形の幕を組み立てて曲面として描く。
+    // 広げている（IV5）なら、覚えている μ・upTo で組み立てる（進み具合などで作り直しても、広げたまま）
     const curtain =
       style.curtain && mesh.curve && mesh.complexValues.length === mesh.positions.length ? buildCurtain(mesh.positions, mesh.complexValues, style.curtain.e, 3) : null
-    if (curtain) mesh = this.curtainData(mesh, curtain)
+    const state = curtain ? this.curtainState(id, curtain, style.curtain!.inPlane === true) : null
+    const edge = state ? this.curtainData(mesh, state) : null
+    if (edge) mesh = edge.mesh
     const source = (mesh.target?.length === mesh.positions.length || mesh.limitSourceTarget)
       ? { mesh, weld: null }
       : null
     if (source) mesh = this.morphed(id, source)
     this.applyPlot(id, mesh, style)
     // 節（幕）は id ごとに覚える（applyPlot が種類の変わった図形を消すときに忘れるので、その後で）。IV5 の広げるで組み立て直す
-    if (curtain) this.curtains.set(id, curtain)
+    if (state) this.curtains.set(id, state)
     else this.curtains.delete(id)
+    if (state && edge) {
+      const p = this.plots.get(id)
+      const line = p?.kind === 'surface' ? p.outlines.find((l) => !l.userData.dashed) : undefined
+      if (line) line.userData.curtain = edge.outline
+      this.curtainLineColors(id)
+      this.applyCurtainClip(id)
+    }
     if (source) this.morphSources.set(id, source)
     else this.morphSources.delete(id)
     this.notePickData(id, mesh)
   }
 
-  /** 線積分の幕の節（行の id → 節の列から作った幕。IV4） */
-  private curtains = new Map<number, Curtain>()
+  /** 線積分の幕の節と、今の組み立て方（行の id → 節の列から作った幕・広げた先・今の μ と upTo。IV4・IV5） */
+  private curtains = new Map<number, CurtainState>()
+  /** 幕を広げる割合 μ と、弧長の割合 upTo（行の id → 値。μ = 0・upTo = 1 の行は入れない。作り直した図形にも入れ直す。IV5） */
+  private unrolls = new Map<number, { mu: number; upTo: number }>()
+
+  /** 節の列から作った幕の、今の組み立て方（2D 表示で平らか・広げた先・μ・upTo） */
+  private curtainState(id: number, c: Curtain, inPlane: boolean): CurtainState {
+    const u = this.unrolls.get(id)
+    return { c, inPlane, flat: this.flat && Math.abs(c.e[2]) > 1 - 1e-9, target: this.unrollTargetOf(c, inPlane), mu: u?.mu ?? 0, upTo: u?.upTo ?? 1 }
+  }
+
+  /** 広げた先（D10）: 表示範囲から決める */
+  private unrollTargetOf(c: Curtain, inPlane: boolean): UnrollTarget | null {
+    const d = this.domain
+    if (!d) return null
+    return unrollTarget(c, inPlane, [d.xmin, d.ymin, d.zmin], [d.xmax, d.ymax, d.zmax])
+  }
 
   /** 行 id の幕の面積（符号付き。節の間を直線でつないだ台形の和）。幕でなければ undefined（IV4。積分の値と比べる） */
   curtainArea(id: number): number | undefined {
-    return this.curtains.get(id)?.area
+    return this.curtains.get(id)?.c.area
   }
 
   /** 行 id の高さの色の範囲 ±q の q（高さの色を使っていなければ undefined）。式の下の色の帯の目盛りにする（IV4 の幕） */
@@ -2713,28 +2761,146 @@ export class Viewer {
   }
 
   /**
-   * 幕（IV4）の曲面のメッシュ（広げる前 μ = 0）。2D 表示で幕が縦の向きなら、平面の中に作る（真上から見ると線）。
-   * 境目の線は、上の縁・底の縁（平面の中の幕は同じ線なので底だけ）と、走りの両端の縦の辺（今までの像集合の幕の縁と同じ）
+   * 幕を広げる（文書 12 の IV5）: 行 id の幕を、覚えてある節から割合 mu（0〜1。無ければ 0）・弧長の割合 upTo で組み立て直し、
+   * 形だけを差し替える（計算し直さない。節 2,000 個で 0.2 ms ほど）。値は覚えておき、作り直した図形にも入れる。
+   * 広げている間（μ > 0）は、その図だけ表示範囲の箱で切らない（D11。切り口の面では切る）
    */
-  private curtainData(src: MeshData, c: Curtain): MeshData {
-    const flat = this.flat && Math.abs(c.e[2]) > 1 - 1e-9
-    const m = curtainMesh(c, 0, null, flat)
-    const lines: number[] = []
-    const push = (a: Float32Array) => {
-      if (lines.length > 0) lines.push(NaN, NaN, NaN)
-      for (let i = 0; i < a.length; i++) lines.push(a[i])
+  setCurtain(id: number, mu: number | undefined, upTo = 1) {
+    const m = Math.min(1, Math.max(0, mu !== undefined && Number.isFinite(mu) ? mu : 0))
+    const t = Math.min(1, Math.max(0, Number.isFinite(upTo) ? upTo : 1))
+    if (m === 0 && t >= 1) this.unrolls.delete(id)
+    else this.unrolls.set(id, { mu: m, upTo: t })
+    this.rebuildCurtain(id)
+  }
+
+  /** 広げている（μ > 0 の）幕の行か。押して値を見るときは探さない（見えている位置と元の位置がずれる） */
+  private unrolled(id: number): boolean {
+    return this.curtains.has(id) && (this.unrolls.get(id)?.mu ?? 0) > 0
+  }
+
+  /** 覚えている μ・upTo・広げた先が、今の幕の形と違えば組み立て直す（形と縁の線だけを差し替える） */
+  private rebuildCurtain(id: number, force = false) {
+    const k = this.curtains.get(id)
+    const p = this.plots.get(id)
+    if (!k || p?.kind !== 'surface') return
+    const u = this.unrolls.get(id) ?? { mu: 0, upTo: 1 }
+    if (!force && k.mu === u.mu && k.upTo === u.upTo) return
+    k.mu = u.mu
+    k.upTo = u.upTo
+    const m = curtainMesh(k.c, k.mu, k.target, k.flat, k.upTo)
+    const geo = p.geo
+    const pos = geo.getAttribute('position') as THREE.BufferAttribute
+    const nrm = geo.getAttribute('normal') as THREE.BufferAttribute
+    if (pos.array.length === m.positions.length && geo.index?.array === m.indices && nrm !== pos) {
+      // 節の数が同じ（切らない幕）: 頂点の位置と法線だけを書き換える（三角形・格子用の座標は同じ配列）
+      ;(pos.array as Float32Array).set(m.positions)
+      ;(nrm.array as Float32Array).set(m.normals)
+      pos.needsUpdate = true
+      nrm.needsUpdate = true
+      geo.boundingSphere = null
+      geo.boundingBox = null
+    } else {
+      disposeGeometry(p.geo)
+      p.geo = this.surfaceGeometry({ positions: m.positions, normals: m.normals, indices: m.indices, gridCoords: m.gridCoords, complexValues: new Float32Array(0), lod: null, lodIndices: new Uint32Array(0) } as unknown as MeshData)
+      this.applyLod(p)
+      if (p.stencil) p.stencil.inc.geometry = p.stencil.dec.geometry = p.geo
+      this.applyHeat(id)
     }
-    push(m.bottom)
-    if (!flat) {
-      push(m.top)
+    const line = p.outlines.find((l) => !l.userData.dashed)
+    if (line) {
+      const o = this.curtainOutline(m, k.flat, k.mu)
+      line.geometry.dispose()
+      line.geometry = this.curveGeometry(o.pts)
+      line.userData.curtain = o
+    }
+    this.curtainLineColors(id)
+    this.applyCurtainClip(id)
+    this.sceneChanged = true
+    this.dirty = true
+  }
+
+  /**
+   * 幕の縁の線: 底の縁・上の縁と、走りの両端の縦の辺（今までの像集合の幕の縁と同じ）。2D 表示で平ら（flat）なら、μ = 0 では底だけ
+   * （上の縁と縦の辺は底に重なる）。values は点ごとの高さ（2D 表示では、縁の線を値の色で塗る。IV5 の 6）
+   */
+  private curtainOutline(m: CurtainMesh, flat: boolean, mu: number): { pts: Float32Array; values: Float32Array } {
+    const pts: number[] = []
+    const vals: number[] = []
+    const hs = m.gridCoords
+    // 縁の線の点 k の高さ: 縁の線は節ごとの点（走りの間は NaN）なので、NaN を数えずに節の番号を進める
+    const heights = (line: Float32Array) => {
+      const out: number[] = []
+      let node = 0
+      for (let k = 0; k < line.length; k += 3) {
+        if (!Number.isFinite(line[k])) out.push(NaN)
+        else out.push(hs[6 * node++ + 5])
+      }
+      return out
+    }
+    const hb = heights(m.bottom)
+    const push = (a: Float32Array, h: number[]) => {
+      if (pts.length > 0) {
+        pts.push(NaN, NaN, NaN)
+        vals.push(NaN)
+      }
+      for (let i = 0; i < a.length; i++) pts.push(a[i])
+      vals.push(...h)
+    }
+    push(m.bottom, hb)
+    if (!flat || mu > 0) {
+      push(m.top, hb)
       // 走りの両端の縦の辺（縁の線の NaN の区切りから走りの端を探す）
       const ok = (k: number) => Number.isFinite(m.bottom[k])
       for (let k = 0; k < m.bottom.length; k += 3) {
         if (!ok(k) || (k > 0 && ok(k - 3) && k + 3 < m.bottom.length && ok(k + 3))) continue
-        lines.push(NaN, NaN, NaN, m.bottom[k], m.bottom[k + 1], m.bottom[k + 2], m.top[k], m.top[k + 1], m.top[k + 2])
+        pts.push(NaN, NaN, NaN, m.bottom[k], m.bottom[k + 1], m.bottom[k + 2], m.top[k], m.top[k + 1], m.top[k + 2])
+        vals.push(NaN, hb[k / 3], hb[k / 3])
       }
     }
-    return {
+    return { pts: new Float32Array(pts), values: new Float32Array(vals) }
+  }
+
+  /**
+   * 幕の縁の線の色: 2D 表示で平らな幕は、縁の線を高さの値の色（発散型。面と同じ範囲・段）で塗る。μ = 0 では幕が線に重なるので、
+   * 値の色で塗った曲線に見える（IV5 の 6）。3D 表示は式の色のまま
+   */
+  private curtainLineColors(id: number) {
+    const k = this.curtains.get(id)
+    const p = this.plots.get(id)
+    const style = this.styles.get(id)
+    if (!k || p?.kind !== 'surface' || !style) return
+    const line = p.outlines.find((l) => !l.userData.dashed)
+    if (!line) return
+    const o = line.userData.curtain as { pts: Float32Array; values: Float32Array } | undefined
+    if (k.flat && o) {
+      // colorCurve は点ごとに 3 つの並びの 1 つ目を読む
+      const v3 = new Float32Array(3 * o.values.length)
+      for (let i = 0; i < o.values.length; i++) v3[3 * i] = o.values[i]
+      line.userData.values = { pts: o.pts, v: v3, range: this.heightRangeOf(id, true) ?? [-1, 1], diverging: true }
+    } else line.userData.values = null
+    const material = line.material as LineMaterial
+    material.color.copy(this.colorCurve(line, style) ? new THREE.Color(1, 1, 1) : new THREE.Color(style.color))
+    this.dirty = true
+  }
+
+  /** 広げている幕（μ > 0）は表示範囲の箱で切らない（D11）。切り取り面の数は変えず、箱の面だけを遠くの面に置き換える（シェーダーを作り直さない） */
+  private applyCurtainClip(id: number) {
+    const p = this.plots.get(id)
+    if (p?.kind !== 'surface' || !this.curtains.has(id)) return
+    const planes = this.unrolled(id) ? this.openPlanes : this.clipPlanes
+    ;((p.group.children[0] as THREE.Mesh).material as THREE.Material).clippingPlanes = planes
+    for (const l of p.outlines) (l.material as THREE.Material).clippingPlanes = planes
+    this.dirty = true
+  }
+
+  /**
+   * 幕（IV4）の曲面のメッシュ（覚えている μ・upTo で組み立てる。IV5）。2D 表示で幕が縦の向きなら、平面の中に作る（真上から見ると線）。
+   * 境目の線は curtainOutline
+   */
+  private curtainData(src: MeshData, k: CurtainState): { mesh: MeshData; outline: { pts: Float32Array; values: Float32Array } } {
+    const m = curtainMesh(k.c, k.mu, k.target, k.flat, k.upTo)
+    const o = this.curtainOutline(m, k.flat, k.mu)
+    const mesh: MeshData = {
       ...src,
       positions: m.positions,
       normals: m.normals,
@@ -2755,7 +2921,7 @@ export class Viewer {
       gpu2d: undefined,
       gpu3d: undefined,
       raster: undefined,
-      outline: new Float32Array(lines),
+      outline: o.pts,
       outlineValues: undefined,
       outlineDashed: undefined,
       vectorArrows: false,
@@ -2763,6 +2929,7 @@ export class Viewer {
       outlineTarget: undefined,
       outlineDashedTarget: undefined,
     }
+    return { mesh, outline: o }
   }
 
   /** 回転中の形を、表示座標で記録する。 */
@@ -3674,6 +3841,7 @@ export class Viewer {
   /** 曲面・曲線・ふたの材質に、切り落とす平面を設定し直す */
   private applyClipping() {
     this.clipPlanes = this.cutPlane ? [...this.boxPlanes, this.cutPlane] : this.boxPlanes
+    this.openPlanes = this.clipPlanes.map((pl) => (pl === this.cutPlane ? pl : FAR_PLANE))
     for (const g of this.gpu3d.values()) this.applyRayCut(g.ray)
     for (const g of this.geodesics.values()) (g.material as THREE.Material).clippingPlanes = this.clipPlanes
     for (const e of this.extras.values()) {
@@ -3697,6 +3865,7 @@ export class Viewer {
         ;(p.stencil.quad.material as THREE.Material).clippingPlanes = this.boxPlanes
       }
     }
+    for (const id of this.curtains.keys()) this.applyCurtainClip(id)
     for (const id of this.plots.keys()) this.updateStencil(id)
     for (const g of this.coordGrids.values()) (g.line.material as THREE.Material).clippingPlanes = this.clipPlanes
     for (const { line, dots } of this.limitSources.values()) {
@@ -4807,6 +4976,7 @@ export class Viewer {
     this.styles.delete(id)
     this.morphSources.delete(id)
     this.curtains.delete(id)
+    this.unrolls.delete(id)
   }
 }
 

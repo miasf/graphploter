@@ -215,6 +215,30 @@ export function buildCurtain(points: ArrayLike<number>, values: ArrayLike<number
   return { runs, e: ev, d1, d2, length, area }
 }
 
+/**
+ * 広げた先（D10・IV5）: inPlane（曲線が座標の平面の上。2D・z = c・y = c・x = c の平面）なら、平面の中の座標軸の上に並べる。
+ * z = c・y = c の平面（2D も）は横の軸 x の上に向き x̂、x = c の平面は（x 軸が平面に無いので）y 軸の上に向き ŷ。
+ * 始点の並べる軸の座標は、原点が表示範囲に入っていれば 0、入っていなければ小さいほうの端。幕を立てる向きの座標は曲線の平面の高さ
+ * （始点の B₀ · e）、残りの座標は 0 を表示範囲に収めた値（z = c の平面なら y、y = c・x = c の平面なら z）。
+ * inPlane でない（斜めの平面）・幕を立てる向きが座標軸でない・節が無いなら null（走りごとに、始点の接線の向きに広げる）
+ */
+export function unrollTarget(c: Curtain, inPlane: boolean, lo: V3, hi: V3): UnrollTarget | null {
+  if (!inPlane || c.runs.length === 0) return null
+  const k = [0, 1, 2].find((a) => Math.abs(c.e[a]) > 1 - 1e-9)
+  if (k === undefined) return null
+  // 並べる軸と、残りの座標
+  const along = k === 0 ? 1 : 0
+  const other = k === 2 ? 1 : 2
+  const B = c.runs[0].base
+  const origin: V3 = [0, 0, 0]
+  origin[along] = lo[along] <= 0 && 0 <= hi[along] ? 0 : lo[along]
+  origin[k] = B[k]
+  origin[other] = Math.min(hi[other], Math.max(lo[other], 0))
+  const dir: V3 = [0, 0, 0]
+  dir[along] = 1
+  return { origin, dir }
+}
+
 /** 走りごとの節の数・切り口（最後の区間の割合）・前の走りの長さの和 */
 type Plan = { run: CurtainRun; n: number; frac: number; S: number }[]
 
