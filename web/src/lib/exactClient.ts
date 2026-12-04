@@ -87,11 +87,11 @@ function toState(r: ExactReply): ExactState {
       if (r.equation) return { kind: 'found', latex: r.latex, inputLatex: '', engine: r.engine, approx: [NaN, NaN], digits: '', addable: false, equation: true }
       return { kind: 'found', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits, addable: /[a-z]/.test(r.engine.replace(/\b(pi|eulergamma|catalan|sqrt|surd|cbrt|ln|log|sin|cos|tan|arcsin|arccos|arctan|sinh|cosh|tanh|exp|gamma|zeta|digamma|abs|e|i)\b/g, '')) }
     case 2:
-      return { kind: 'guess', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx }
+      return { kind: 'guess', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits }
     case 3:
       return { kind: 'notExist', reason: r.reason }
     default:
-      return { kind: 'notFound', reason: r.reason }
+      return r.digits ? { kind: 'notFound', reason: r.reason, digits: r.digits, approx } : { kind: 'notFound', reason: r.reason }
   }
 }
 

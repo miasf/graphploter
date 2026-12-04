@@ -50,7 +50,8 @@ const VERDICTS: [(Verdict, &str); 6] = [
 /// 厳密値の道の答え（判定に使う形）
 enum Answer {
     Found { latex: String, approx: Option<(f64, f64)>, engine: String, points: Option<Vec<f64>> },
-    Guess,
+    /// 推定（EX11）。値（推定した式の値）が表の近似値と違えば間違い
+    Guess { latex: String, approx: Option<(f64, f64)> },
     NotFound,
     Rejected,
     NotExist,
@@ -81,7 +82,7 @@ fn evaluate(input: &str) -> Answer {
             });
             Answer::Found { latex: r.latex, approx: r.approx, engine: r.engine, points }
         }
-        Outcome::Guess(_) => Answer::Guess,
+        Outcome::Guess(t) => Answer::Guess { latex: r.latex, approx: graph_core::exact::ball::value(&t, 64).ok().map(|b| b.to_f64()) },
         Outcome::NotFound(_) => Answer::NotFound,
         Outcome::Rejected(_) => Answer::Rejected,
         Outcome::NotExist(_) => Answer::NotExist,
@@ -171,7 +172,15 @@ fn close(a: (f64, f64), b: (f64, f64)) -> bool {
 fn judge(c: &Case, a: &Answer) -> Verdict {
     match a {
         Answer::NotFound => Verdict::NotFound,
-        Answer::Guess => Verdict::Guess,
+        Answer::Guess { approx, .. } => {
+            if c.mark == Mark::NotExist {
+                return Verdict::Wrong;
+            }
+            match (c.approx, approx) {
+                (Some(want), Some(got)) if !close(*got, want) => Verdict::Wrong,
+                _ => Verdict::Guess,
+            }
+        }
         Answer::Rejected => Verdict::Rejected,
         Answer::NotExist => {
             if c.mark == Mark::NotExist {
@@ -254,6 +263,9 @@ fn table() {
         times.push(t0.elapsed().as_secs_f64());
         let v = judge(c, &a);
         verdicts.push(v);
+        if let (Verdict::Guess, Answer::Guess { latex, .. }) = (v, &a) {
+            println!("推定: {} → {} ？（表: {}）", c.input, latex, c.latex);
+        }
         if v == Verdict::WrongForm && std::env::var("EXACT_SHOW").is_ok() {
             if let Answer::Found { latex, .. } = &a {
                 println!("形が違う: {} → {} （表: {}）", c.input, latex, c.latex);

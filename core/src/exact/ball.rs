@@ -697,6 +697,25 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
             }
             Ok(Ball::real(v.clone(), rad, p))
         }
+        Func::NCr => {
+            // 二項係数: 引数がちょうどの整数（文字に整数を入れた値。和の項 nCr(2k, k) など。EX11）なら、ちょうどの整数で計算する
+            let [a, b] = args else { return Err(Undecided::Domain("nCr の引数の数".into())) };
+            let (Some((n, rn)), Some((k, rk))) = (near_int(&eval(a, p)?), near_int(&eval(b, p)?)) else {
+                return Err(Undecided::Domain("nCr の引数が整数でない".into()));
+            };
+            if n < 0 || k < 0 || k > n || n > 100_000 {
+                return Err(Undecided::Domain("nCr の引数が 0 ≤ k ≤ n の整数でない".into()));
+            }
+            let c = super::num::binomial(&Int::from(n), &Int::from(k), &super::Budget::unlimited()).map_err(|_| Undecided::Precision)?;
+            let b = Ball::of_rat(&Rat::from(c), p);
+            // 引数の半径 r の分（Γ と同じく導関数の上界で）: |∂C/∂n|, |∂C/∂k| ≤ C·(ln n + 2)·2
+            let r = rn.add(rk);
+            if r.is_zero() {
+                return Ok(b);
+            }
+            let d = b.mag().mul(Mag::from_f64(((n.max(1)) as f64).ln() + 2.0)).scale(2.0);
+            Ok(Ball::real(b.re.clone(), b.rad.add(d.mul(r).scale(2.0)), p))
+        }
         _ => Err(Undecided::Domain(format!("関数 {f:?} の高い精度の値はまだ計算できません"))),
     }
 }

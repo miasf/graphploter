@@ -6,6 +6,7 @@
 //! - [`num`]: 大きな整数・分数（dashu）と、整数の計算（EX1）
 //! - [`term`]: 式の形と自動の正規化、[`convert`]: 展開の前の構文木からの変換（EX2）
 //! - [`ball`]: 誤差の幅つきの高い精度の値・0 の判定、[`consts`]: 定数と特殊関数の値（EX3）
+//! - [`hiprec`]: 元の問題の高い精度の数値（EX10）、[`pslq`]: 形の推定（EX11）
 
 pub mod algebraic;
 pub mod assume;
@@ -32,6 +33,7 @@ pub mod logic_json;
 pub mod matrix;
 pub mod num;
 pub mod poly;
+pub mod pslq;
 pub mod recurrence;
 pub mod roots;
 pub mod sequential;
@@ -217,9 +219,9 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     let (r, work) = convert_source_with(source, params, work_limit);
     let c = match r {
         Ok(c) => c,
-        Err(Stop::NotFound(s)) => return Report { work, ..Report::new(Outcome::NotFound(s)) },
+        Err(Stop::NotFound(s)) => return numeric_fallback(source, params, work_limit, Report { work, ..Report::new(Outcome::NotFound(s)) }),
         Err(Stop::NotExist(s)) => return Report { work, ..Report::new(Outcome::NotExist(s)) },
-        Err(Stop::TimeUp) => return Report { work, ..Report::new(Outcome::NotFound("時間切れ".into())) },
+        Err(Stop::TimeUp) => return numeric_fallback(source, params, work_limit, Report { work, ..Report::new(Outcome::NotFound("時間切れ".into())) }),
     };
     let mut rep = Report { decimal: c.decimal, uses_ln: c.uses_ln, work, ..Report::new(Outcome::NotFound(String::new())) };
     let mut t = c.term;
@@ -290,6 +292,7 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         check::Check::NoPartner(e) => {
             if c.analytic {
                 rep.outcome = Outcome::NotFound(format!("照らし合わせの相手がありません（{e}）"));
+                // 高い精度の数値はもう試して出なかった（だから f64 の相手を使った）ので、推定はしない
                 return rep;
             }
             rep.rules.push("四則と整数の関数だけなので、相手なしで採った");
@@ -343,6 +346,55 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
 /// 照らし合わせの高い精度の数値（EX10）に使ってよい仕事の量: 1 問の予算の 40%（計画の EX10 の「1 問 1 秒以内」）
 pub fn hiprec_budget(work_limit: u64) -> u64 {
     work_limit / 10 * 4
+}
+
+/// 厳密値が見つからなかった問題の 60 桁の数値（50 桁の表示 D9）に使ってよい仕事の量: 1 問の予算の 40%（照らし合わせと同じ）。
+/// 推定（EX11）の 100 桁の数値は、その残り
+pub fn guess_budget(work_limit: u64) -> u64 {
+    work_limit / 10 * 4
+}
+
+/// 高い精度の値の 10 進（信用できる桁まで、多くて 50 桁。D9）
+fn hi_digits(v: &hiprec::HiValue) -> String {
+    let d = (v.digits as usize).min(50);
+    let re = ball::to_decimal(&v.re, d);
+    if v.im.repr().significand().is_zero() || ball::mag_of(&v.im).lt(&v.err) {
+        re
+    } else {
+        format!("{re} + ({}) i", ball::to_decimal(&v.im, d))
+    }
+}
+
+/// 厳密値が見つからなかったとき（`rep` は見つからない）: 元の問題を高い精度の数値で計算し（EX10）、近似値と 50 桁（D9）を付ける。
+/// 100 桁の値が出れば、形を推定する（EX11。受け入れの基準は [`pslq`]）。数値の道の無い問題（積分・∞ までの和・極限を含まない）はそのまま
+fn numeric_fallback(source: &str, params: &Params, work_limit: u64, mut rep: Report) -> Report {
+    if !matches!(rep.outcome, Outcome::NotFound(_)) {
+        return rep;
+    }
+    // まず 60 桁（発散・振動する問題はここで値なしになり、100 桁は計算しない）
+    let budget = Budget::new(guess_budget(work_limit).min(work_limit.saturating_sub(rep.work)));
+    let v = hiprec::evaluate(source, params, hiprec::DIGITS, &budget);
+    rep.work += budget.used();
+    let Some(v) = v else { return rep };
+    rep.approx = Some(v.to_f64());
+    rep.digits = Some(hi_digits(&v));
+    rep.rules.push("元の問題の高い精度の数値を出した");
+    // 推定には 100 桁の値が要る（計画の EX11 の 4）
+    // 1 問の予算の残りを全部使ってよい（重い中身の積分 ∫ arctan(x)/x は 100 桁に 700 万ほど要り、予算の中では推定できない）
+    let budget = Budget::new(work_limit.saturating_sub(rep.work));
+    let w = hiprec::evaluate_full(source, params, pslq::HI_DIGITS, &budget);
+    let g = w.ok().and_then(|w| pslq::guess(&w, pslq::Area::of_source(source), &budget).map(|g| (g, w)));
+    rep.work += budget.used();
+    let Some((g, w)) = g else { return rep };
+    rep.rules.push("元の問題の 100 桁の値から形を推定した（PSLQ）");
+    rep.rules.push(g.how);
+    rep.approx = Some(w.to_f64());
+    rep.digits = Some(hi_digits(&w));
+    rep.latex = latex::to_latex(&g.term, &latex::Style { decimal: rep.decimal, input: false });
+    rep.input_latex = latex::to_latex(&g.term, &latex::Style { decimal: false, input: true });
+    rep.engine = latex::to_engine(&g.term);
+    rep.outcome = Outcome::Guess(g.term);
+    rep
 }
 
 /// 簡約（EX9）に使ってよい仕事の量: 1 問の予算の 30%（計画の EX9 の完了の条件）

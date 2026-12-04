@@ -302,7 +302,8 @@
         const state = await requestExact(item.id, { source, defs, names, values })
         clearTimeout(slow)
         if (item.exactKey !== key || !items.includes(item)) return
-        item.exact = state && state.kind !== 'notFound' ? state : undefined
+        // 見つからない結果は、元の問題の高い精度の数値（50 桁。文書 7 の D9）があるときだけ持つ（値の行の 3 段目に使う）
+        item.exact = state && (state.kind !== 'notFound' || state.digits) ? state : undefined
       }, 300),
     )
   }
