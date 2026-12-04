@@ -188,6 +188,10 @@ pub struct MeshResult {
     set_probe_fill: Vec<f32>,
     /// 「点を調べる」を使える行か（2D・3D の不等式の領域）
     probe_available: bool,
+    /// 連結成分の数（文書 11 の PT2。[`MeshResult::set_components`]）
+    set_components: Vec<f64>,
+    /// 「連結成分を数える」を使える行か（2D の不等式の領域で、曲線・境界だけの行でないもの）
+    components_available: bool,
 }
 
 /// 軌跡の行（文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0）
@@ -304,6 +308,8 @@ impl MeshResult {
             set_probe: Vec::new(),
             set_probe_fill: Vec::new(),
             probe_available: false,
+            set_components: Vec::new(),
+            components_available: false,
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -673,6 +679,17 @@ impl MeshResult {
     pub fn probe_available(&self) -> bool {
         self.probe_available
     }
+    /// 連結成分を数えた結果（文書 11 の PT2。[`boundary_style`] の `components` のときだけ。無ければ空）:
+    /// [成分の数, 穴の数, 表示範囲の端で切れている成分の数, 小さすぎて数えていない部分の数, 横の升の数, 縦の升の数]。
+    /// 成分ごとの色の画像は [`MeshResult::raster_info`]・[`MeshResult::take_raster`]（分類の画像。番号 0〜7 は成分、−3 はその他、NaN は集合の外）
+    pub fn set_components(&self) -> Vec<f64> {
+        self.set_components.clone()
+    }
+    /// 「連結成分を数える」（PT2）を使える行か（2D の不等式の領域）
+    #[wasm_bindgen(getter)]
+    pub fn components_available(&self) -> bool {
+        self.components_available
+    }
     pub fn take_holes_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.holes_target)
     }
@@ -1016,6 +1033,8 @@ pub fn coord_grid(
         set_probe: Vec::new(),
         set_probe_fill: Vec::new(),
         probe_available: false,
+        set_components: Vec::new(),
+        components_available: false,
     })
 }
 
@@ -1950,6 +1969,8 @@ pub fn plot(
     let set_paint = BOUNDARY_PAINT.with(|s| s.replace(false));
     // 点を調べる（文書 11 の PT1）。同じく最初に取り出す
     let probe_src = BOUNDARY_PROBE.with(|s| std::mem::take(&mut *s.borrow_mut()));
+    // 連結成分を数える（文書 11 の PT2）。同じく最初に取り出す
+    let set_components = BOUNDARY_COMPONENTS.with(|s| s.replace(false));
     let flat_pos = take_flat_pos();
     // 断面の積分だけの頼み（SL6。その 1 回だけ効く）
     let slice_spec = SLICE_AREA_SPEC.with(|s| s.take());
@@ -2198,6 +2219,7 @@ pub fn plot(
         tall,
         keep_source,
         set_paint: flat && set_paint,
+        set_components: flat && set_components,
         probe,
         paint_pos: if flat { flat_pos } else { 0.0 },
         volume: if flat { volume_spec.map(|(n, z0, z1)| (n as usize, z0 as usize, z1 as usize)) } else { None },
@@ -2608,7 +2630,7 @@ pub fn plot(
         },
         gpu3d: gpu3d.0,
         // 画素ごとの値の画像（LIC・FTLE・吸引域）
-        raster: raster_out,
+        raster: raster_out.or(built.set_raster),
         values,
         ddir,
         topology,
@@ -2631,6 +2653,8 @@ pub fn plot(
         set_probe: built.set_probe,
         set_probe_fill: built.set_probe_fill,
         probe_available: built.probe_available,
+        set_components: built.set_components,
+        components_available: built.components_available,
     })
 }
 
@@ -2848,6 +2872,8 @@ thread_local! {
     /// 次の [`plot`] の、集合の内部・境界・外部の塗り分け（[`boundary_style`]）
     static BOUNDARY_PAINT: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 次の [`plot`] の、点を調べる欄（[`boundary_style`]。空なら調べない）
+    /// 次の [`plot`] の、連結成分を数えるか（[`boundary_style`]）
+    static BOUNDARY_COMPONENTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static BOUNDARY_PROBE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
 }
 
@@ -2856,9 +2882,11 @@ thread_local! {
 /// 画素ごとの描き方では画面が uniform の uOutside で塗るので、使わない）。
 /// `probe` は「点を調べる」の欄（点の式・半径 ε の式・距離の種類 2|1|0 を `\n` でつないだもの。空なら調べない。
 /// 点の欄が空なら原点、半径の欄が空なら 0.5）。結果は [`MeshResult::set_probe`]・[`MeshResult::take_set_probe_fill`]
+/// `components` なら、2D 表示の不等式の領域の連結成分を升で数え、成分ごとの色の画像を作る（PT2・D13。[`MeshResult::set_components`]）
 #[wasm_bindgen]
-pub fn boundary_style(paint: bool, probe: &str) {
+pub fn boundary_style(paint: bool, components: bool, probe: &str) {
     BOUNDARY_PAINT.with(|s| s.set(paint));
+    BOUNDARY_COMPONENTS.with(|s| s.set(components));
     BOUNDARY_PROBE.with(|s| *s.borrow_mut() = probe.to_string());
 }
 
@@ -2945,6 +2973,28 @@ fn probe_fill(cuts: &[eval::Program], strict: &[bool], pr: &ProbeSpec, dom: mesh
         out.extend_from_slice(&[m.positions[k], m.positions[k + 1], 0.0]);
     }
     out
+}
+
+/// 連結成分の升の数（PT2 の 1・5）: 512 × 512、動かしている間は 128 × 128。偶数にする（升の中心が対称な表示範囲の真ん中に乗らない）
+const COMPONENTS_GRID: usize = 512;
+const COMPONENTS_GRID_COARSE: usize = 128;
+
+/// 連結成分を数えて、[`MeshResult::set_components`] の並びと、成分ごとの色の画像（分類。番号 0〜7 は成分、8 個目からと
+/// 小さすぎる部分は −3（その他の色）、集合の外は NaN）を作る（文書 11 の PT2）
+fn components_picture(set: &boundary::SetScene, dom: mesh::Domain, cracks: &[f32], refine: bool) -> (Vec<f64>, Option<raster::Raster>) {
+    let n = if refine { COMPONENTS_GRID } else { COMPONENTS_GRID_COARSE };
+    let rect = [dom.lo[0], dom.hi[0], dom.lo[1], dom.hi[1]];
+    let c = boundary::components_2d(set, rect, n, n, cracks);
+    let mut r = raster::Raster::new(raster::RasterKind::Class, rect, n, n, 1);
+    for (d, &l) in r.data.iter_mut().zip(&c.labels) {
+        *d = match l {
+            -1 => f32::NAN,
+            0..=7 => l as f32,
+            _ => -3.0,
+        };
+    }
+    let info = vec![c.count as f64, c.holes as f64, c.cut_by_box as f64, c.tiny as f64, n as f64, n as f64];
+    (info, Some(r))
 }
 
 /// 点を調べた結果を [`MeshResult::set_probe`] の並びにする
@@ -5143,6 +5193,8 @@ struct Ctx<'a> {
     /// 2D 表示の不等式の領域で、外部の塗りの三角形も作るか（[`boundary_style`]。文書 11 の PT0）
     set_paint: bool,
     /// 点を調べる（[`boundary_style`] の `probe`。文書 11 の PT1）。無ければ調べない
+    /// 2D 表示の不等式の領域で、連結成分を数えるか（[`boundary_style`] の `components`。文書 11 の PT2）
+    set_components: bool,
     probe: Option<ProbeSpec>,
     /// 2D の値の塗り（3 変数の関数など。文書 10 の SL3）の断面の位置 c（縦の座標 = c）。投影・切り口によらない（2.4）。3D では 0
     paint_pos: f64,
@@ -5222,6 +5274,10 @@ struct Built {
     set_probe: Vec<f64>,
     set_probe_fill: Vec<f32>,
     probe_available: bool,
+    /// 連結成分の数・成分ごとの色の画像・使えるか（文書 11 の PT2。[`MeshResult`] の `set_components`・`raster`・`components_available`）
+    set_components: Vec<f64>,
+    set_raster: Option<raster::Raster>,
+    components_available: bool,
 }
 
 impl Built {
@@ -6382,6 +6438,11 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                         }
                     }
                 }
+                // 連結成分（文書 11 の PT2）: 升で数え、成分ごとの色の画像を塗りの代わりに置く（曲線の集合・境界だけの行は数えない）
+                b.components_available = set.relative.is_empty() && !matches!(set.root, boundary::Node::Boundary(_));
+                if ctx.set_components && b.components_available {
+                    (b.set_components, b.set_raster) = components_picture(&set, dom, &o.cracks, ctx.refine);
+                }
                 b.outline = (o.solid, o.dashed);
                 b.holes = o.holes;
                 b.marks = (o.marks.clone(), o.marks);
@@ -7025,6 +7086,8 @@ impl Shape {
             set_probe: Vec::new(),
             set_probe_fill: Vec::new(),
             probe_available: false,
+            set_components: Vec::new(),
+            components_available: false,
         }
     }
 }
@@ -7157,6 +7220,8 @@ impl CapSource {
             set_probe: Vec::new(),
             set_probe_fill: Vec::new(),
             probe_available: false,
+            set_components: Vec::new(),
+            components_available: false,
         })
     }
 }

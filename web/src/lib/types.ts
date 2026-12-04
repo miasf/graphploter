@@ -509,6 +509,12 @@ export interface PlotItem extends PlotStyle {
   setProbeResult?: number[]
   /** 最後の結果で「点を調べる」を使えたか（2D・3D の不等式の領域。保存しない） */
   setProbeAvailable?: boolean
+  /** 2D の領域の行で、連結成分を数えて成分ごとに色を変えるか（文書 11 の PT2・D13。無ければしない） */
+  setComponents?: boolean
+  /** 最後の結果の、連結成分を数えた結果（MeshData.setComponents。[[`componentsText`]] で文にする。保存しない） */
+  setComponentsResult?: number[]
+  /** 最後の結果で「連結成分を数える」を使えたか（2D の不等式の領域。保存しない） */
+  setComponentsAvailable?: boolean
   /**
    * 曲面の上の測地線（計画 N3。無ければ描かない）。start は始点の座標の欄（geodesicVars の順）、theta は向き、length は弧長（どれも LaTeX。
    * 空欄は既定の値。リスト [a, b] なら何本も描く）
@@ -899,6 +905,13 @@ export interface MeshData {
   setProbeFill?: Float32Array
   /** 「点を調べる」を使える行か（2D・3D の不等式の領域） */
   setProbeAvailable?: boolean
+  /**
+   * 連結成分を数えた結果（文書 11 の PT2。依頼の boundary.components のときだけ）: [成分の数, 穴の数, 表示範囲の端で切れている成分の数,
+   * 小さすぎて数えていない部分の数, 横の升の数, 縦の升の数]。成分ごとの色は raster（分類の画像）で、領域の塗りの代わりに置く
+   */
+  setComponents?: number[]
+  /** 「連結成分を数える」を使える行か（2D の不等式の領域で、境界だけ・曲線の集合でないもの） */
+  setComponentsAvailable?: boolean
   /** 座標系で移した先 T(q)（頂点ごとに 3 つ。座標系を使う式だけ。無ければ省略）。描画側が移行のスライダーで positions と混ぜる */
   target?: Float32Array
   /** outline・outlineDashed を座標系で移した先 */
@@ -1043,9 +1056,10 @@ export interface PlotRequest {
   epicyclesByK?: boolean
   /**
    * 集合の見せ方（文書 11 の PT0・PT1。paint: 2D の領域の内部・境界・外部を塗り分ける。
-   * probe: 点を調べる欄（点・半径・距離の種類を改行でつないだ計算エンジンの式。空なら調べない）。無ければどちらもしない）
+   * probe: 点を調べる欄（点・半径・距離の種類を改行でつないだ計算エンジンの式。空なら調べない）。
+   * components: 2D の領域の連結成分を数えて、成分ごとの色の画像を作る（PT2）。無ければどれもしない）
    */
-  boundary?: { paint: boolean; probe?: string }
+  boundary?: { paint: boolean; probe?: string; components?: boolean }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /**
