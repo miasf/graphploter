@@ -444,8 +444,14 @@ fn generic(t: &Term, style: &Style) -> String {
                 }
             }
             let p = c.numerator().clone().abs();
+            // 係数の分数 × 関数で、関数の引数が分数なら、分数を重ねない: \frac{1}{2}\ln\left|\frac{x-1}{x+1}\right|（EX9）
+            if df.is_one() && matches!(nf, Term::Fn(..)) && body.contains("\\frac") {
+                return format!("{}\\frac{{{}}}{{{}}}{body}", if num::sign(&c) < 0 { "-" } else { "" }, int_text(&p), c.denominator());
+            }
+            // 分子が和 1 つで係数が ±1 なら括弧を付けない: \frac{2x+1}{x\left(x+1\right)}（EX9 の通分）
+            let body = if p == Int::ONE && matches!(nf, Term::Add(_)) && !df.is_one() { to_latex(&nf, style) } else { body };
             let top = if body.is_empty() { int_text(&p) } else { coef_times(&p, &body) };
-            let den = if matches!(df, Term::Add(_)) { to_latex(&df, style) } else { factors(&df, style) };
+            let den = if matches!(df, Term::Add(_)) { to_latex(&df, style) } else { den_factors(&df, style) };
             let q = c.denominator();
             let bottom = format!("{}{}", if *q == Nat::ONE { String::new() } else { q.to_string() }, den);
             format!("{}\\frac{{{top}}}{{{bottom}}}", if num::sign(&c) < 0 { "-" } else { "" })
@@ -472,6 +478,28 @@ fn common_exp(v: &[Term]) -> Option<Term> {
     };
     let first = exps(v.first()?);
     first.into_iter().find(|c| v.iter().all(|t| exps(t).contains(c)))
+}
+
+/// 分母の因子。多項式の因子だけ（文字・文字のべき・多項式の和）なら、単項式を先に: x\left(x+1\right)（EX9 の通分）。ほかは [`factors`]
+fn den_factors(t: &Term, style: &Style) -> String {
+    if let Term::Mul(v) = t {
+        let poly_like = |f: &Term| !has_fn(f) && !f.is_number();
+        if v.iter().all(poly_like) && v.iter().any(|f| matches!(f, Term::Add(_))) {
+            let mut s = String::new();
+            for f in v.iter().filter(|f| !matches!(f, Term::Add(_))).chain(v.iter().filter(|f| matches!(f, Term::Add(_)))) {
+                let p = match f {
+                    Term::Add(_) => format!("\\left({}\\right)", to_latex(f, style)),
+                    _ => atom(f, style).0,
+                };
+                if needs_space(&s, &p) {
+                    s.push(' ');
+                }
+                s.push_str(&p);
+            }
+            return s;
+        }
+    }
+    factors(t, style)
 }
 
 fn factors(t: &Term, style: &Style) -> String {

@@ -303,6 +303,10 @@ fn table() {
     let n = cases.len();
     let exact = total.get(&Verdict::Exact).copied().unwrap_or(0);
     println!("合計 {n} 問、正しい形 {exact}（{:.0}%）", 100.0 * exact as f64 / n as f64);
+    // 時間のかかった行（簡約の探索の分も入る。EX9 で 1 問の時間を測るため）
+    let mut slow: Vec<(f64, &str)> = times.iter().zip(&cases).map(|(t, c)| (*t, c.input.as_str())).collect();
+    slow.sort_by(|a, b| b.0.total_cmp(&a.0));
+    println!("時間のかかった行: {}", slow.iter().take(5).map(|(t, s)| format!("{s}（{:.1} ms）", t * 1e3)).collect::<Vec<_>>().join("、"));
     times.sort_by(f64::total_cmp);
     println!("時間: 中央値 {:.3} ms、最大 {:.3} ms、合計 {:.2} s", times[n / 2] * 1e3, times[n - 1] * 1e3, start.elapsed().as_secs_f64());
     println!("今の f64 の道と表の近似値が違う行（{} 行）:", f64_differs.len());
