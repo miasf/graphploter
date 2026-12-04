@@ -156,6 +156,21 @@ fn stripes_with_neq_fill_two_thirds() {
     assert!((a - 4.0).abs() < 0.04, "面積 {a}（正解 4）");
 }
 
+/// `y >= sqrt(x)`: 定義域の縁 x = 0 と曲線 y = √x の角（原点）は集合に入るので、白丸も黒丸も付けない。
+/// 縁の上の種類の変わり目が、零点の幅の分だけ原点の下（y = −10⁻⁶ ほど）にずれて、範囲が正方形でないときに偽の白丸になっていた
+#[test]
+fn sqrt_corner_has_no_marks_in_any_view() {
+    definitions("");
+    for dom in [[-1.0, 1.0, -0.8, 0.8, -1.0, 1.0], [-4.6, 4.6, -3.68, 3.68, -4.6, 4.6], [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], [-1.5, 1.5, -1.2, 1.2, -1.5, 1.5], [-2.0, 3.0, -0.5, 1.7, -1.0, 1.0]] {
+        for res in [24u32, 40, 80, 150] {
+            let mut m = plot("y >= sqrt(x)", &dom, 40, res, "t", &[0.0, 1.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+                .unwrap_or_else(|_| panic!("{dom:?} {res}"));
+            assert!(m.take_holes().is_empty() && m.take_marks().is_empty(), "{dom:?} {res}");
+            assert!(length(&m.take_outline()) > 0.5, "{dom:?} {res}: 実線");
+        }
+    }
+}
+
 /// 折れ線の長さの測り方（NaN で区切る）の確かめ
 #[test]
 fn length_of_polylines_is_summed() {

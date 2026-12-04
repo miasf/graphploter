@@ -144,6 +144,61 @@ pub fn shortest(a: f64, b: f64) -> f64 {
     mid
 }
 
+/// 挟んだ区間 [lo, hi] の中の、簡単な数（[`snap_jumps`] の説明）。`size` は表示範囲の対角線
+fn snap_between(lo: f64, hi: f64, size: f64) -> f64 {
+    let w = 1e-12 * size;
+    let (l, h) = (lo.min(hi) - w, lo.max(hi) + w);
+    let mid = 0.5 * (l + h);
+    if l <= 0.0 && 0.0 <= h {
+        return 0.0;
+    }
+    for q in 1..=1000u32 {
+        let r = (mid * f64::from(q)).round() / f64::from(q);
+        if l <= r && r <= h {
+            return r;
+        }
+    }
+    let r = shortest(l, h);
+    let digits = format!("{:e}", r).split('e').next().map_or(17, |m| m.replace(['.', '-'], "").len());
+    if digits <= 6 {
+        r
+    } else {
+        shortest(lo, hi)
+    }
+}
+
+/// 飛ぶ所の線の上の種類の変わり目を、線に沿って、すぐ近くで符号が変わる原子の零点のちょうど上へ寄せる。
+/// 点の上の所属は「0 から eps 以内なら 0」で決まるので、二分法で求めた変わり目は零点から eps の分だけずれる
+/// （`y ≥ √x` の定義域の縁 x = 0 の上で y = −10⁻⁶ ほど。そこでは中心が V に入らず、偽の白丸になった）。
+/// `window` の中で符号が変わる原子が無ければ元の点
+fn onto_zero_along(scene: &SetScene, p: P, tangent: P, window: f64) -> P {
+    let len = tangent[0].hypot(tangent[1]);
+    if !(len > 0.0) {
+        return p;
+    }
+    let t = [tangent[0] / len * window, tangent[1] / len * window, 0.0];
+    let class = |v: f64| if !v.is_finite() { 3u8 } else if v < 0.0 { 0 } else if v == 0.0 { 1 } else { 2 };
+    // 0 に近いかは見ない（点の上の所属の幅と、atoms_zero_at の幅が同じとは限らない）。幅の中で符号が変わる原子を探す
+    for j in (0..scene.atoms.len()).filter(|j| !scene.relative.contains(j)) {
+        let (mut a, mut b) = (sub(p, t), [p[0] + t[0], p[1] + t[1], 0.0]);
+        let v = atom_values_at(scene, j, &[a, b]);
+        if !(v[0].is_finite() && v[1].is_finite() && v[0] * v[1] < 0.0) {
+            continue;
+        }
+        let ca = class(v[0]);
+        for _ in 0..64 {
+            let m = lerp(a, b, 0.5);
+            if class(atom_values_at(scene, j, &[m])[0]) == ca {
+                a = m;
+            } else {
+                b = m;
+            }
+        }
+        return [snap_between(a[0], b[0], scene.size), snap_between(a[1], b[1], scene.size), 0.0];
+    }
+    p
+}
+
 /// 段差・定義域の縁の点を、飛ぶ所のちょうど上に寄せる（モジュールの説明）。挟めなければ元の点
 pub(super) fn snap_jumps(scene: &SetScene, k: usize, pts: &[P], normals: &[P], delta: f64) -> Vec<P> {
     let n = pts.len();
@@ -169,27 +224,7 @@ pub(super) fn snap_jumps(scene: &SetScene, k: usize, pts: &[P], normals: &[P], d
     // 式の計算の丸めで、飛ぶ所が少しずれることがある（√x は x = −10⁻¹⁷ でも実数として計算され、⌊3x⌋ が 2 になるのは
     // x = 2/3 の 1 つ先の浮動小数点数のことがある）。対角線の 10⁻¹² 倍だけ広げた幅の中に、分母が 1000 までの分数（0・整数も）か
     // 有効数字 6 桁までの小数があれば、そこに寄せる。無ければ、挟んだ区間の中のいちばん短い小数
-    let w = 1e-12 * scene.size;
-    let snap = |lo: f64, hi: f64| -> f64 {
-        let (l, h) = (lo.min(hi) - w, lo.max(hi) + w);
-        let mid = 0.5 * (l + h);
-        if l <= 0.0 && 0.0 <= h {
-            return 0.0;
-        }
-        for q in 1..=1000u32 {
-            let r = (mid * f64::from(q)).round() / f64::from(q);
-            if l <= r && r <= h {
-                return r;
-            }
-        }
-        let r = shortest(l, h);
-        let digits = format!("{:e}", r).split('e').next().map_or(17, |m| m.replace(['.', '-'], "").len());
-        if digits <= 6 {
-            r
-        } else {
-            shortest(lo, hi)
-        }
-    };
+    let snap = |lo: f64, hi: f64| snap_between(lo, hi, scene.size);
     let mut out = pts.to_vec();
     for &i in &active {
         out[i] = [snap(a[i][0], b[i][0]), snap(a[i][1], b[i][1]), 0.0];
@@ -458,7 +493,13 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 } else {
                     cuts_at[s0 + i + 1].push((s - 0.5, right));
                 }
-                let pz = if matches!(cand, Cand::Jump(_)) { snap_jumps(scene, k, &[p], &[path(li, i, s).1], delta)[0] } else { p };
+                let pz = if matches!(cand, Cand::Jump(_)) {
+                    let n = path(li, i, s).1;
+                    let on = snap_jumps(scene, k, &[p], &[n], delta)[0];
+                    onto_zero_along(scene, on, [-n[1], n[0], 0.0], 1e-3 * cell)
+                } else {
+                    p
+                };
                 let mut zero = scene.atoms_zero_at(pz);
                 let mut undefined = Vec::new();
                 match cand {
