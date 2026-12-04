@@ -91,7 +91,8 @@ fn completion_problems_agree_to_60_digits() {
         assert!(v.digits >= 60, "{src}: {} 桁しかない", v.digits);
         assert!(log10(err) < -60.0, "{src}: 60 桁一致しない（実際の誤差 10^{:.1}）", log10(err));
         assert!(!v.err.lt(&err), "{src}: 見積もった誤差が実際の誤差より小さい");
-        if !cfg!(debug_assertions) {
+        // 時間の条件は、静かなときだけ（feature timing。CLAUDE.md の「知っている揺れ」）
+        if !cfg!(debug_assertions) && cfg!(feature = "timing") {
             assert!(secs < 1.0, "{src}: {secs:.2} 秒かかった");
         }
     }
