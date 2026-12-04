@@ -26,6 +26,7 @@ import init, {
   flow_style,
   ftle_style,
   ode_start,
+  ode_exact,
   complex_coords,
   coord_system,
   coord_grid,
@@ -181,7 +182,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   const { source, domain, ranges, params, stacks, space } = req
   // 回す前の形で作った陰関数（rigid）は、陽関数・媒介変数表示の細かさによらない（再生中は細かさが下がるので、入れると使い回せない）
   const resolution = rigid ? 0 : req.resolution
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.section ?? null, req.flow ?? null, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY]
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -455,6 +456,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       if (h && !req.coord) home_box(new Float64Array([h.xmin, h.xmax, h.ymin, h.ymax, h.zmin, h.zmax]))
       ode_init((req.odeInit ?? []).join('\n'))
       ode_start(req.odeStart?.src ?? '', req.odeStart?.legacy ?? false)
+      ode_exact(req.odeExact ?? '')
       geodesic_spec(req.geodesic ?? '')
       weierstrass_style(req.weierstrassPolar ?? false)
       conformal_style(req.conformal?.polar ?? false, req.conformal?.lines ?? 16)

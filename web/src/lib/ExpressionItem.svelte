@@ -570,6 +570,12 @@
 
   const paramNames = $derived(item.params.filter((n) => n in item.ranges))
   /** 複素平面の点（1 + 2i、複素数のパラメータ c など）。曲線と同じく線の太さ（点の大きさ）を選べる */
+  /** 常微分方程式の解曲線を厳密解で描いたなら、その式（厳密値の道の一覧の LaTeX の列。文書 8 の OD2） */
+  const exactDrawn = $derived.by(() => {
+    const e = item.exact
+    if (!/厳密解で描いています）/.test(item.kind ?? '') || e?.kind !== 'found' || !e.odePlot) return []
+    return e.odePlot.split('\n').map((l) => l.split('\t')[5] ?? '').filter((s) => s !== '')
+  })
   const isComplexPoint = $derived(/^複素平面の点/.test(item.kind ?? ''))
   /** ⚙「複素数として評価」（#135）が効く行か: +0i を足せる形（値の式）。定数の式（値が出る行）と、入れたままの行に出す */
   const complexEvalApplies = $derived.by(() => {
@@ -1827,7 +1833,7 @@
     {/if}
 
     {#if item.exact && !item.error && !item.param}
-      <ExactValue exact={item.exact} {onAddRow} />
+      <ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} />
     {/if}
 
     {#if hasSequenceTable && item.showSequenceTable}

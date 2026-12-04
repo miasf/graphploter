@@ -506,6 +506,13 @@ export interface PlotItem extends PlotStyle {
   exact?: ExactState
   /** 最後に厳密値を頼んだ式・定義・スライダーの値（同じなら頼み直さない。保存しない） */
   exactKey?: string
+  /**
+   * 常微分方程式の行の、厳密値の道が出した陽の形の特殊解の一覧（ExactResult.ode_plot。描く頼みの odeExact にする。文書 8 の OD2。保存しない）。
+   * 計算エンジンは初期値で突き合わせ、数値解と合う解曲線だけを厳密解で描くので、古い一覧のままでも偽の線は描かない
+   */
+  odePlot?: string
+  /** 次に厳密解で描けたら、数値解から 300 ms で重ねて切り替える（D8。保存しない） */
+  odeFade?: boolean
 }
 
 /** 厳密値の依頼（計画 docs/plan-exact-core.md の EX5） */
@@ -535,6 +542,8 @@ export interface ExactReply {
   equation?: boolean
   /** 方程式の行の答えでも「行に追加」を出す（inputLatex を行にする。常微分方程式の解。文書 8 の OD0） */
   addRow?: boolean
+  /** 常微分方程式の行の、描き替えに使う陽の形の特殊解の一覧（無ければ空。文書 8 の OD2） */
+  odePlot?: string
   /** 論理式の行の「詳しく」の欄（真理値表と形の一覧の JSON。core/src/exact/logic_json.rs。無ければ空。文書 9 の BL2） */
   logic?: string
 }
@@ -609,7 +618,7 @@ export interface TruthTable {
 /** 行の右下に出す厳密値の状態 */
 export type ExactState =
   | { kind: 'computing' }
-  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport; multi?: MultiReport; fsm?: FsmReport }
+  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport; multi?: MultiReport; fsm?: FsmReport; odePlot?: string }
   | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string }
   /** 見つからない。digits は元の問題の高い精度の数値の 10 進（50 桁まで。D9。無ければ空。値を押したときの 3 段目） */
   | { kind: 'notFound'; reason: string; digits?: string; approx?: [number, number] }
@@ -890,6 +899,11 @@ export interface PlotRequest {
   odeInit?: string[]
   /** 常微分方程式の初期時刻（計算エンジン用の式。空なら 0）と、前の保存データか（#131） */
   odeStart?: { src: string; legacy: boolean }
+  /**
+   * 常微分方程式の厳密解の一覧（厳密値の道の ode_plot。文書 8 の OD2）。初期値の合う解曲線を、数値解と照らし合わせてから厳密解の式の値で描く。
+   * 計画 2.5 の exactSource の代わり（傾きの場・吸引域・リストの初期値はそのままにするため、式を差し替えずに計算エンジンへ渡す）
+   */
+  odeExact?: string
   /** ポアンカレ断面（文書 4 の B6。計算エンジン用の式。無ければ描かない） */
   section?: OdeSectionRequest
   /**

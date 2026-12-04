@@ -5,6 +5,7 @@
   // 命題論理の式（文書 8 の DM3）・論理回路の記法（文書 9）: 「= 最小の形」と「詳しく」（標準形・真理値表の欄が開く）。
   // 推定（EX11）: 「= 式 ？（推定）」を薄く（D8）。近似値は元の問題の高い精度の数値（押すと 50 桁まで）。
   // 存在しない: 理由。見つからない: 何も出さない（近似値は今までどおり値の行。高い精度の数値があれば、そこで 50 桁まで）
+  // 常微分方程式の解曲線を厳密解で描いたら（文書 8 の OD2）: 「厳密解 y = … で描いています」
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
   import type { ExactState } from './types'
@@ -13,7 +14,9 @@
   import MultiOutputPanel from './MultiOutputPanel.svelte'
   import FsmPanel from './FsmPanel.svelte'
 
-  let { exact, onAddRow }: { exact: ExactState; onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void } = $props()
+  let { exact, onAddRow, drawn = [] }: { exact: ExactState; onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void; drawn?: string[] } = $props()
+  /** 厳密解で描いた解曲線の式（LaTeX。1 本なら y = …、リストなら値ごと） */
+  const drawnMarkup = $derived(drawn.length > 0 ? convertLatexToMarkup(drawn.join(',\\ ')) : '')
 
   /** 近似値の桁: 0 は 10 桁、1 は 17 桁、2 は 50 桁 */
   let level = $state(0)
@@ -59,6 +62,9 @@
       </button>
     {/if}
   </div>
+  {#if drawnMarkup}
+    <p class="exact drawn" aria-live="polite">厳密解 <span class="exact-math" role="math" aria-label={`厳密解 ${drawn.join(', ')}`}>{@html drawnMarkup}</span> で描いています</p>
+  {/if}
   {#if logic && logicOpen}
     <LogicPanel report={logic} {onAddRow} />
   {:else if multi && logicOpen}
@@ -81,6 +87,16 @@
     font-size: 0.85rem;
     line-height: 1.2;
     color: var(--text, inherit);
+  }
+  .drawn {
+    color: var(--muted, #777);
+    font-size: 0.8rem;
+  }
+  .drawn .exact-math {
+    font-size: 0.95rem;
+    /* 横だけ流す（縦のスクロールの印 ▲▼ を出さない） */
+    overflow-y: hidden;
+    padding-block: 0.15em;
   }
   .computing,
   .not-exist {

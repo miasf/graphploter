@@ -1709,6 +1709,7 @@ export class Viewer {
     if (counted && this.camMoving && dt <= 2500 && this.quality.frame(dt)) this.applyQuality()
     this.lastTickAt = now
     this.stepWheelZoom()
+    this.stepFades(now)
     // カメラが動いたか（慣性で動き続けている間も true）
     if (this.controls.update()) this.dirty = true
     this.watchView()
@@ -2765,6 +2766,87 @@ export class Viewer {
    * 式の形を描く。座標系を使う式（mesh.target がある）は、計算エンジンが返した形を覚えておき、
    * 移行のスライダーの値（[`setMorph`]）で位置を混ぜた形を描く
    */
+  // ---- 数値解から厳密解への切り替え（文書 8 の OD2・D8）----
+
+  /** 切り替えの途中の曲線: 式の id → 古い曲線の幽霊（薄くしながら消す）・始めた時刻・長さ・始まったか（材質を組み立て終えたか） */
+  private fades = new Map<number, { ghost: LineSegments2; start: number; ms: number; ready: boolean }>()
+
+  /**
+   * 次の setPlot の前に呼ぶ: 今の曲線（数値解）を ms ミリ秒で薄くしながら消し、新しい曲線（厳密解）を濃くする（文書 8 の D8）。
+   * 曲線でない・見えていないなら何もしない（すぐ切り替わる）。古い線の形は幽霊の線に渡し、曲線には空の形を入れる
+   * （setPlot が形を捨てて作り直すので）。半透明の線のシェーダーを裏で組み立ててから始める（画面を止めない）
+   */
+  crossfade(id: number, ms = 300) {
+    this.endFade(id)
+    const p = this.plots.get(id)
+    if (p?.kind !== 'curve' || !p.line.visible) return
+    const mat = (p.line.material as LineMaterial).clone()
+    mat.transparent = true
+    mat.depthWrite = false
+    mat.opacity = 1
+    const ghost = new LineSegments2(p.line.geometry as LineSegmentsGeometry, mat)
+    p.line.geometry = new LineSegmentsGeometry()
+    ghost.frustumCulled = false
+    ghost.raycast = () => {}
+    ghost.position.copy(p.line.position)
+    ghost.quaternion.copy(p.line.quaternion)
+    ghost.scale.copy(p.line.scale)
+    ghost.renderOrder = p.line.renderOrder + 1
+    const fade = { ghost, start: 0, ms, ready: false }
+    this.fades.set(id, fade)
+    void this.compileAsync(ghost).then(() => {
+      if (this.fades.get(id) !== fade) return
+      const now = this.plots.get(id)
+      if (now?.kind !== 'curve') return this.endFade(id)
+      this.scene.add(ghost)
+      const m = now.line.material as LineMaterial
+      m.transparent = true
+      m.opacity = 0
+      m.needsUpdate = true
+      fade.start = performance.now()
+      fade.ready = true
+      this.dirty = true
+    })
+  }
+
+  /** 切り替えの途中か（テスト・ベンチ用） */
+  fading(id: number): boolean {
+    return this.fades.has(id)
+  }
+
+  /** 切り替えを進める（毎コマ）。新しい曲線は前半で濃くなり、古い曲線は全体で薄くなる（途中で線が薄く見えないように） */
+  private stepFades(now: number) {
+    for (const [id, f] of this.fades) {
+      if (!f.ready) continue
+      const t = Math.min(1, Math.max(0, (now - f.start) / f.ms))
+      ;(f.ghost.material as LineMaterial).opacity = 1 - t
+      const p = this.plots.get(id)
+      if (p?.kind === 'curve') (p.line.material as LineMaterial).opacity = Math.min(1, 2 * t)
+      this.dirty = true
+      if (t >= 1) this.endFade(id)
+    }
+  }
+
+  /** 切り替えを終える（幽霊を捨て、新しい曲線を不透明に戻す） */
+  private endFade(id: number) {
+    const f = this.fades.get(id)
+    if (!f) return
+    this.fades.delete(id)
+    this.scene.remove(f.ghost)
+    f.ghost.geometry.dispose()
+    this.retired.push(f.ghost.material as THREE.Material)
+    const p = this.plots.get(id)
+    if (p?.kind === 'curve') {
+      const m = p.line.material as LineMaterial
+      m.opacity = 1
+      if (m.transparent) {
+        m.transparent = false
+        m.needsUpdate = true
+      }
+    }
+    this.dirty = true
+  }
+
   setPlot(id: number, mesh: MeshData, style: PlotStyle) {
     // 線積分の幕（文書 12 の IV4）: 値の色の曲線の節の列（位置と節ごとの値）から、帯の形の幕を組み立てて曲面として描く。
     // 広げている（IV5）なら、覚えている μ・upTo で組み立てる（進み具合などで作り直しても、広げたまま）
@@ -5023,6 +5105,7 @@ export class Viewer {
   }
 
   removePlot(id: number) {
+    this.endFade(id)
     this.clearRotationTrail(id)
     this.setLimitSource(id)
     this.setHoles(id, { holes: undefined } as MeshData)

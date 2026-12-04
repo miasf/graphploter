@@ -861,6 +861,7 @@ pub struct ExactResult {
     work: f64,
     equation: bool,
     add_row: bool,
+    ode_plot: String,
     logic: String,
 }
 
@@ -873,6 +874,11 @@ impl ExactResult {
     /// 方程式の行の答えでも「行に追加」を出す（常微分方程式の解。文書 8 の OD0）
     pub fn add_row(&self) -> bool {
         self.add_row
+    }
+    /// 常微分方程式の行の、描き替えに使う陽の形の特殊解（[`exact::ode::plot_spec`] の形。無ければ空。文書 8 の OD2）。
+    /// 画面は描く頼みにそのまま付ける（[`ode_exact`]）
+    pub fn ode_plot(&self) -> String {
+        self.ode_plot.clone()
     }
     /// 0: 見つからない、1: 見つかった、2: 推定、3: 存在しない、4: 照らし合わせで捨てた
     pub fn status(&self) -> u8 {
@@ -947,6 +953,7 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
         work: r.work as f64,
         equation: r.equation,
         add_row: r.add_row,
+        ode_plot: r.ode_plot.clone(),
         logic: r.logic.clone().unwrap_or_default(),
     }
 }
@@ -1387,6 +1394,7 @@ pub fn plot(
     expand::set_ode_init(ODE_INIT_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())).split('\n').map(String::from).collect());
     expand::set_ode_start_from(ODE_START_SRC.with(|s| std::mem::take(&mut *s.borrow_mut())));
     expand::set_ode_section(ODE_SECTION_SRC.with(|s| s.borrow_mut().take()));
+    ODE_EXACT.with(|x| *x.borrow_mut() = ode_exact_parse(&ODE_EXACT_SRC.with(|s| std::mem::take(&mut *s.borrow_mut()))));
     let geodesic_src = GEODESIC_SRC.with(|s| std::mem::take(&mut *s.borrow_mut()));
     // 原点を通る直線・平面（ker・Im）を、表示範囲の箱を覆う長さで作るための、原点から箱のいちばん遠い角までの距離
     expand::set_view_x(domain[0], domain[1]);
@@ -2157,6 +2165,96 @@ thread_local! {
     static ODE_INIT_SRC: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     static ODE_START_SRC: std::cell::RefCell<(String, bool)> = const { std::cell::RefCell::new((String::new(), false)) };
     static ODE_SECTION_SRC: std::cell::RefCell<Option<section::SectionSrc>> = const { std::cell::RefCell::new(None) };
+    /// 次の [`plot`] だけに効く、厳密解の一覧（[`ode_exact`]）。`plot` の始めに [`ODE_EXACT`] へ移す
+    static ODE_EXACT_SRC: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    /// 今の [`plot`] の厳密解の一覧（[`ode_built`] が読む）
+    static ODE_EXACT: std::cell::RefCell<Vec<OdeExact>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 次の [`plot`] だけに効く、常微分方程式の厳密解（文書 8 の OD2）。厳密値の道の [`ExactResult::ode_plot`] をそのまま渡す。
+/// 1 階・1 本の行で、初期値（初期時刻と値）が一覧の行と同じ解曲線は、数値解の代わりに厳密解の式の値で描く。
+/// 数値解と表示範囲の中で合わない・式が途中で定義されない解曲線は、数値解のまま（偽の線を描かない）
+#[wasm_bindgen]
+pub fn ode_exact(src: &str) {
+    ODE_EXACT_SRC.with(|s| *s.borrow_mut() = src.to_string());
+}
+
+/// 厳密解の一覧の 1 本（[`exact::ode::plot_spec`] の 1 行）
+#[derive(Debug, Clone)]
+struct OdeExact {
+    /// 未知関数・独立変数の名前
+    unknown: String,
+    var: String,
+    t0: f64,
+    y0: f64,
+    /// 解 φ（エンジンの文字列）
+    engine: String,
+}
+
+/// [`ode_exact`] の文字列を読む（読めない行は飛ばす）
+fn ode_exact_parse(src: &str) -> Vec<OdeExact> {
+    src.lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.split('\t').collect();
+            let [unknown, var, t0, y0, engine, ..] = f.as_slice() else { return None };
+            let (t0, y0) = (t0.trim().parse::<f64>().ok()?, y0.trim().parse::<f64>().ok()?);
+            (t0.is_finite() && y0.is_finite() && !engine.trim().is_empty())
+                .then(|| OdeExact { unknown: unknown.trim().to_string(), var: var.trim().to_string(), t0, y0, engine: engine.trim().to_string() })
+        })
+        .collect()
+}
+
+/// 数値解の点の列 `seq`（時刻の順）を、厳密解 φ の値に置き換える（文書 8 の OD2）。置き換えられなければ None（数値解のまま描く）。
+/// - φ が数値解と合わない点（表示範囲の中、または近く）が 1 つでもあれば None（違う枝・違う解の式で偽の線を描かない）
+/// - 初期時刻から外へ向かって、φ が定義されない点（解の定義域の端・極の向こう）に来たら、そこで切る。
+///   ただし切った先に数値解の点が 4 つ以上残るなら None（途中の穴かもしれない）
+/// 数値解は、解の爆発（止める箱を出た）・定義域の端で止まっているので、厳密解もそこまでしか描かない（計画の OD2 の 4）
+fn ode_exact_points(prog: &eval::Program, seq: &[(f64, f64)], t0: f64, dom: &mesh::Domain, iu: usize) -> Option<Vec<(f64, f64)>> {
+    if seq.is_empty() {
+        return None;
+    }
+    let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+    let ts: Vec<f64> = seq.iter().map(|p| p.0).collect();
+    let mut ys = vec![f64::NAN; ts.len()];
+    for (k, t) in ts.iter().enumerate() {
+        prog.eval_batch(&[&[*t][..]], &mut out);
+        let v = eval::as_real(out[0]);
+        // 虚部の残る値（実数で定義されない所）は定義されないとみなす
+        ys[k] = if out[0].im.abs() <= 1e-9 * out[0].re.abs().max(1.0) { v } else { f64::NAN };
+    }
+    // 縦の大きさ: 表示範囲の縦の幅。食い違いの許し: 画面の 1/2000 か、値の 1e-4 倍
+    let (lo, hi) = (dom.lo[iu].min(dom.hi[iu]), dom.lo[iu].max(dom.hi[iu]));
+    let height = (hi - lo).abs().max(1e-12);
+    let near = |y: f64| y >= lo - height && y <= hi + height;
+    let start = ts.iter().position(|t| *t >= t0).unwrap_or(ts.len() - 1);
+    // 初期時刻から外へ: 前へ・後ろへ、それぞれ φ が定義される所まで
+    let mut first = start;
+    let mut last = start;
+    if !ys[start].is_finite() {
+        return None;
+    }
+    while last + 1 < ts.len() && ys[last + 1].is_finite() {
+        last += 1;
+    }
+    while first > 0 && ys[first - 1].is_finite() {
+        first -= 1;
+    }
+    if ts.len() - 1 - last > 3 || first > 3 {
+        return None;
+    }
+    for k in first..=last {
+        let (yn, ye) = (seq[k].1, ys[k]);
+        if !yn.is_finite() {
+            return None;
+        }
+        if !(near(yn) || near(ye)) {
+            continue;
+        }
+        if (ye - yn).abs() > 5e-4 * height + 1e-4 * yn.abs() {
+            return None;
+        }
+    }
+    Some((first..=last).map(|k| (ts[k], ys[k])).collect())
 }
 
 /// 次の [`plot`] だけに効く、常微分方程式のポアンカレ断面（文書 4 の B6・D7）。`kind` は 0 = 断面なし、1 = 平面「`coord` = `value`」
@@ -2699,6 +2797,22 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     let mut stopped = f64::NAN;
     // ポアンカレ断面（文書 4 の B6）だけを描くなら、解曲線は描かない
     let draw_curves = o.section.as_ref().is_none_or(|s| s.curves);
+    // 厳密解（文書 8 の OD2）: 1 階・1 本の行で、未知関数と独立変数の名前が同じもの。式は解曲線ごとに初期値で突き合わせる
+    let exact_list: Vec<OdeExact> = match o.one {
+        Some((_, u)) if o.rhs.len() == 1 && o.section.is_none() && o.boundary.is_none() => {
+            let unknown = crate::equation::coord_name(u);
+            ODE_EXACT.with(|x| x.borrow().iter().filter(|e| e.unknown == unknown && e.var == var).cloned().collect())
+        }
+        _ => Vec::new(),
+    };
+    let exact_prog = |e: &OdeExact| -> Option<eval::Program> {
+        let ex = crate::parser::parse_with(&e.engine, &expand::names()).ok()?;
+        let ex = expand::expand(&ex, ctx.params).ok()?;
+        eval::Program::compile_with(&ex, &[var.as_str()], ctx.params).ok()
+    };
+    let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
+    // 厳密解で描いた解曲線の数
+    let mut exact_drawn = 0usize;
     for init in o.inits.iter().filter(|_| draw_curves) {
         if steps >= TOTAL_STEPS {
             truncated = true;
@@ -2742,7 +2856,33 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         if !points.is_empty() {
             points.extend(std::iter::repeat_n(f64::NAN, dims));
         }
-        for (t, y) in seq[first.saturating_sub(1)..(last + 2).min(seq.len())].iter().map(|p| (&p.0, &p.1)) {
+        let drawn = &seq[first.saturating_sub(1)..(last + 2).min(seq.len())];
+        // 厳密解があれば、同じ時刻の点を式の値に置き換える（数値解と合わなければ数値解のまま）
+        if let (Some((_, u)), [y0]) = (o.one, init.as_slice()) {
+            let found = exact_list.iter().find(|e| close(e.t0, t0) && close(e.y0, *y0)).and_then(|e| {
+                let prog = exact_prog(e)?;
+                let iu = space.axes.iter().position(|&a| a == u)?;
+                let numeric: Vec<(f64, f64)> = drawn.iter().map(|p| (p.0, p.1[0])).collect();
+                ode_exact_points(&prog, &numeric, t0, &dom, iu)
+            });
+            if let Some(pts) = found {
+                exact_drawn += 1;
+                for (t, y) in pts {
+                    let mut p = base.clone();
+                    for (k, c) in o.coords.iter().enumerate() {
+                        if let (Some(c), 0) = (c, k) {
+                            p[*c] = y;
+                        }
+                    }
+                    if let Some((x, _)) = o.one {
+                        p[x] = t;
+                    }
+                    points.extend(p);
+                }
+                continue;
+            }
+        }
+        for (t, y) in drawn.iter().map(|p| (&p.0, &p.1)) {
             let mut p = base.clone();
             for (k, c) in o.coords.iter().enumerate() {
                 if let Some(c) = c {
@@ -2862,6 +3002,10 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     };
     if n > 1 {
         kind.push_str(&format!("（{n} 本）"));
+    }
+    // 厳密解で描いた（文書 8 の OD2・D8。画面はこの言葉で、数値解から薄くしながら切り替える）
+    if exact_drawn > 0 {
+        kind.push_str(&if exact_drawn == n { "（厳密解で描いています）".to_string() } else { format!("（{n} 本のうち {exact_drawn} 本を厳密解で描いています）") });
     }
     // 境界値問題（#168）: 撃ち込み法の答え（解は 1 つ・無数・無し、見つからなかった）
     if let Some(note) = &o.boundary {

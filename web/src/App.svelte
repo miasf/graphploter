@@ -266,11 +266,21 @@
     }
     for (const it of items) {
       it.exactKey = undefined
-      if (!on) it.exact = undefined
+      if (!on) {
+        it.exact = undefined
+        // 厳密解で描いていた常微分方程式の行は、数値解に戻す（文書 8 の OD2）
+        if (it.odePlot) {
+          it.odePlot = undefined
+          it.odeFade = false
+          if (it.visible && it.latex.trim() !== '') schedule(it, 0)
+        }
+      }
       else if (it.visible && it.latex.trim() !== '') schedule(it, 0)
     }
   }
   const exactTimers = new Map<number, ReturnType<typeof setTimeout>>()
+  /** 常微分方程式の解曲線を厳密解で描いた（計算エンジンの説明の言葉。文書 8 の OD2） */
+  const EXACT_DRAWN = /厳密解で描いています）/
 
   /**
    * 行の厳密値を、止まってから 300 ms 後に別の Worker で計算する（スライダーを動かしている間は頼まない。計画の D6）。
@@ -304,6 +314,13 @@
         if (item.exactKey !== key || !items.includes(item)) return
         // 見つからない結果は、元の問題の高い精度の数値（50 桁。文書 7 の D9）があるときだけ持つ（値の行の 3 段目に使う）
         item.exact = state && (state.kind !== 'notFound' || state.digits) ? state : undefined
+        // 常微分方程式の特殊解が出たら、厳密解で描き直す（文書 8 の OD2。数値解から 300 ms で重ねて切り替える。D8）
+        const odePlot = state?.kind === 'found' ? state.odePlot : undefined
+        if ((odePlot ?? '') !== (item.odePlot ?? '')) {
+          item.odePlot = odePlot
+          item.odeFade = !!odePlot
+          schedule(item, 0)
+        }
       }, 300),
     )
   }
@@ -1388,6 +1405,8 @@
       saved: savedView,
       moving: viewMoving,
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewer?.gpuShown(it.id) })),
+      // 数値解から厳密解へ重ねて切り替えている途中の行（文書 8 の OD2・D8）
+      fading: items.filter((it) => viewer?.fading(it.id)).map((it) => it.id),
       // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
       flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical] },
     })
@@ -1798,6 +1817,8 @@
     // 2D ではいつも今の位置を送る（計算エンジンは、投影では値の塗りだけがこの位置を読む）
     const flatPos = flat ? currentFlatPos() : 0
     if (flatPos !== 0) req.flatPos = flatPos
+    // 常微分方程式の厳密解の一覧（文書 8 の OD2。計算エンジンが初期値で突き合わせ、数値解と合う解曲線だけを厳密解で描く）
+    if (item.odePlot) req.odeExact = item.odePlot
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     const res = await sendPlotRequest(req)
@@ -1967,6 +1988,11 @@
     // 幕を広げる（IV5）: 今の μ で組み立てる（進み具合・表示範囲で作り直しても、広げたまま）。
     // 通して再生（IV6）の途中なら、今の経路の割合 upTo でも
     if (item.curtain) viewer.setCurtain(item.id, unrollOf(item), storyUpTo(item))
+    // 数値解から厳密解へ（文書 8 の OD2・D8）: 厳密解の一覧が届いて初めて厳密解で描けたら、古い曲線を 300 ms で薄くしながら消す
+    if (req.odeExact && !res.mesh.transformOnly) {
+      if (item.odeFade && EXACT_DRAWN.test(res.kind)) viewer.crossfade(item.id, 300)
+      item.odeFade = false
+    }
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // 線積分の幕（IV4）: 色の帯の目盛りは幕の高さの色の範囲。幕の面積は、積分の値と比べる（節が足りない形の「幕は近似です」）
     if (item.curtain && !res.mesh.transformOnly) {
