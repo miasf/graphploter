@@ -1248,7 +1248,7 @@ class Converter {
         if (vector) {
           // ベクトル場の線積分 ∫_C F · dr・ベクトル場の面積分 ∬_S F · dS: 曲線・曲面を集合で書く
           if (subToks === null || hi !== null) throw new LatexError('F · dr・F · dS の積分は、下に曲線・曲面を {(cos t, sin t) | 0 ≤ t ≤ 2π} の形で書いてください')
-          const pieces = regionsOf(subToks, [], multi).map((r) => ` @intset(${r}; {vec},${marks(vars)})(${body}) `)
+          const pieces = regionsOf(subToks, [], multi, tupleSize(body)).map((r) => ` @intset(${r}; {vec},${marks(vars)})(${body}) `)
           this.out += pieces.length === 1 ? pieces[0] : ` (${pieces.join('+')}) `
           return
         }
@@ -1823,6 +1823,12 @@ export function inlineRegions(latex: string): string[] {
     if (!INTEGRALS.has(toks[i])) continue
     const { sub, sup, k } = limitsAt(toks, i)
     if (sub === null || sup !== null || sub.length === 0 || regionNameOf(sub) !== null) continue
+    // 境界の上の積分 ∮_{∂{…}} は、∂ の中の集合を範囲として描く（名前の ∂D は名前の範囲の欄で。文書 11 の BD5）
+    const bd = boundaryTokens(sub)
+    if (bd !== null) {
+      if (regionNameOf(bd) === null && bd.length > 0) out.push(joinToks(bd))
+      continue
+    }
     // 条件だけの書き方（∬_{x² + y² ≤ 1}）は、d の文字と積分記号の数から点を決めた集合にする
     const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
     let vars: string[] = []
@@ -1841,7 +1847,7 @@ const COORD_LETTERS = new Set(['x', 'y', 'z'])
 
 /** 積分記号の下が、集合か範囲の名前（区間の直積 [0,1]×[0,2] ではない）か。P dx + Q dy を曲線の上の積分として読むのはこのときだけ */
 function isCurveRegion(sub: Token[]): boolean {
-  if (regionNameOf(sub) !== null) return true
+  if (regionNameOf(sub) !== null || boundaryTokens(sub) !== null) return true
   return sub[0] === '\\{' || (sub[0] === '\\left' && sub[1] === '\\{')
 }
 
@@ -1942,11 +1948,85 @@ function splitSetOps(toks: Token[]): { parts: Token[][]; ops: Token[] } {
 }
 
 /**
+ * 積分記号の下が「∂ 集合」（\partial D・\partial\{…\}・\partial(A\setminus B)。文書 11 の D7）なら、∂ の後の字句
+ * （外側の括弧は外す）。そうでなければ null
+ */
+function boundaryTokens(sub: Token[]): Token[] | null {
+  const toks = sub.filter((t) => t !== ' ' && !SPACES.has(t))
+  if (toks[0] !== '\\partial' || toks[1] === '_') return null
+  const rest = toks.slice(1)
+  // \partial{D}（中括弧で囲んだ名前）
+  if (rest[0] === '{' && rest[rest.length - 1] === '}' && splitTop(rest, () => false).length === 1) {
+    const inner = rest.slice(1, -1)
+    if (regionNameOf(inner) !== null) return inner
+  }
+  return stripParens(rest)
+}
+
+/**
+ * 集合の境界の上の積分の範囲（\oint_{\partial D}・\oiint_{\partial V}）を、@intset の範囲の引数「点,点∈∂(集合)」にする（文書 11 の BD5）。
+ * 範囲の名前（D）はその欄の中身に置き換える（∪・∩・∖ でつないだ名前も。欄が空の名前は、シートの行で定義した集合の名前として渡す）。
+ * 点は集合の点（{(x, y) | …} の (x, y)）。集合の点が書かれていなければ、∯ とベクトル場の成分が 3 つなら (x, y, z)、ほかは (x, y)。
+ * ∂ の範囲でなければ null
+ */
+function boundaryRegion(sub: Token[], multi: number, components = 0): string | null {
+  const rest = boundaryTokens(sub)
+  if (rest === null) return null
+  if (rest.length === 0) throw new LatexError('∂ の後に、範囲の名前か集合を書いてください（例: \\partial D）')
+  const { parts, ops } = splitSetOps(rest)
+  const resolved = parts.map((part) => {
+    const name = regionNameOf(stripParens(part))
+    if (name === null) return part
+    const def = (REGIONS[name] ?? '').trim()
+    if (def === '' || def.includes('\\placeholder')) {
+      if (parts.length === 1) throw new LatexError(`${regionLabel(name)} の範囲を、下の欄に書いてください（例: {(x, y) | x² + y² ≤ 1}）`)
+      return part
+    }
+    const toks = regionTokens(tokenize(def), [], multi)
+    return parts.length === 1 ? toks : ['(', ...toks, ')']
+  })
+  const joined: Token[] = resolved.flatMap((p, k) => (k === 0 ? p : [ops[k - 1], ...p]))
+  // 点: どの部分も同じ変数の組の集合なら、その組
+  const points = resolved.map((p) => setPoint(stripParens(p)))
+  const comps = points.map((p) => (p === null ? null : splitTop(stripParens(p), (t) => t === ',')))
+  const plain = comps.every((cs) => cs !== null && cs.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0])))
+  const key = (cs: Token[][] | null) => (cs ?? []).map((c) => c[0]).join(',')
+  const names =
+    plain && comps.length > 0 && comps.every((cs) => key(cs) === key(comps[0]))
+      ? comps[0]!.map((c) => c[0])
+      : multi >= 2 || components === 3
+        ? ['x', 'y', 'z']
+        : ['x', 'y']
+  const point = `(${names.join(',')})`
+  return `${point},${point}∈∂(${new Converter(joined).run()})`
+}
+
+/** ベクトル場の式（計算エンジンの文字列 "(-y,x)"）の成分の数（組でなければ 0） */
+function tupleSize(body: string): number {
+  const t = body.replace(/\s+/g, '')
+  if (!t.startsWith('(') || !t.endsWith(')')) return 0
+  let depth = 0
+  let n = 1
+  for (let k = 1; k < t.length - 1; k++) {
+    const c = t[k]
+    if (c === '(' || c === '[' || c === '{') depth++
+    else if (c === ')' || c === ']' || c === '}') {
+      depth--
+      if (depth < 0) return 0
+    } else if (c === ',' && depth === 0) n++
+  }
+  return n
+}
+
+/**
  * 積分の範囲（積分記号の下）を、計算エンジンの @intset の範囲の引数の並びにする（足し合わせる範囲ごとに 1 つ）。
  * - 集合どうしの ∩・∪・∖（点が同じ変数の組）は、条件「(x, y) ∈ A ∩ B」の 1 つの範囲
  * - 媒介変数で書いた曲線・曲面どうしの ∪（折れ線の経路など）は、それぞれの範囲の積分の和
  */
-function regionsOf(sub: Token[], vars: string[], multi: number): string[] {
+function regionsOf(sub: Token[], vars: string[], multi: number, components = 0): string[] {
+  // 集合の境界 ∂D（文書 11 の BD5）
+  const bd = boundaryRegion(sub, multi, components)
+  if (bd !== null) return [bd]
   const toks = regionTokens(sub, vars, multi)
   const { parts, ops } = splitSetOps(toks)
   if (parts.length === 1) return [regionOf(toks, vars)]
@@ -1997,8 +2077,16 @@ export function regionsUsed(latex: string): { name: string; template: string }[]
         k = group(k)[1]
       }
     }
-    const name = sub && !upper ? regionNameOf(sub) : null
+    // 境界の上の積分 \oint_{\partial D} の D も範囲の名前（文書 11 の BD5）
+    const inner = sub && !upper ? boundaryTokens(sub) : null
+    const name = sub && !upper ? (inner !== null ? regionNameOf(inner) : regionNameOf(sub)) : null
     if (name === null || out.some((r) => r.name === name)) continue
+    if (inner !== null) {
+      // ∮_{∂D} の D は平面の領域、∯_{∂V} の V は空間の領域
+      const point = toks[i] === '\\oiint' || toks[i] === '\\iint' ? '\\left(x,y,z\\right)' : '\\left(x,y\\right)'
+      out.push({ name, template: `\\left\\{${point}\\mid\\placeholder{}\\right\\}` })
+      continue
+    }
     // 雛形: ∬ … dA は平面の領域、∭ は空間の領域、それ以外（線積分・面積分）は媒介変数で書いた曲線・曲面
     let end = toks.length
     for (let j = k; j < toks.length; j++) {
@@ -2438,6 +2526,8 @@ type IntegralRegion =
 
 /** 積分記号の下の範囲（名前なら範囲の欄の中身）を読む。vars は dx\,dy の変数（区間の直積の変数の名前に使う） */
 function integralRegion(sub: Token[], vars: string[], multi = 1): IntegralRegion {
+  // 集合の境界の上の積分（文書 11 の BD5）の図は、まだ無い（値は計算する。境界の矢印は BD7）
+  if (boundaryTokens(sub) !== null) throw new LatexError('境界 ∂ の上の積分は、まだ図にできません（値は計算します。「範囲を表示」で集合は描けます）')
   const toks = regionTokens(sub, vars, multi)
   if (splitSetOps(toks).parts.length > 1) throw new LatexError('∪・∩・∖ でつないだ範囲の積分は、まだ図にできません（値は計算します。「範囲を表示」で範囲は描けます）')
   const fenced = (open: Token[], close: Token[]) => open.every((t, k) => toks[k] === t) && close.every((t, k) => toks[toks.length - close.length + k] === t)
@@ -2763,6 +2853,41 @@ function integralAt(toks: Token[], which: number): { at: number; index: number; 
   return { at: p.at, index, count: ps.length, label: targetLabel(toks, p) }
 }
 
+/**
+ * 集合の境界の上の積分 ∮_{∂D}・∯_{∂V} の分類（文書 11 の BD5）。bd は ∂ の後の字句（範囲の名前か集合）。
+ * 平面の集合の境界は曲線（D を左に見る向き）、空間の集合の境界は曲面（外向きの法線）
+ */
+function classifyBoundary(bd: Token[], regions: Record<string, string>, multi: number, vector: boolean, ds: string[], ring: string): IntegralKind {
+  const name = regionNameOf(bd)
+  let set = bd
+  if (name !== null) {
+    const def = (regions[name] ?? '').trim()
+    if (def === '' || def.includes('\\placeholder')) {
+      return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です`, formula: '集合 {(x, y) | 不等式}（立体なら {(x, y, z) | 不等式}）で書けます' }
+    }
+    set = tokenize(def)
+  }
+  const point = setPoint(stripParens(set))
+  const n = point !== null ? splitTop(stripParens(point), (t) => t === ',').length : multi >= 2 ? 3 : 2
+  const label = `∂${name !== null ? regionLabel(name) : n === 3 ? 'V' : 'D'}`
+  const coordD = ds.length > 0 && ds.every((v) => COORD_LETTERS.has(v))
+  const check = `境界は集合から自動で見つけ、同じ点と重みで${n === 2 ? '面積' : '体積'}も計算して検査する`
+  if (n === 2) {
+    const region = `平面の領域の境界 ${label}（領域を左に見る向き: 外側の曲線は反時計回り、穴の曲線は時計回り）`
+    if (vector) {
+      return { kind: 'ベクトル場の線積分（領域の境界の上）', region, formula: `∮_{∂D} F · dr。グリーンの定理で ∬_D (∂Q/∂x − ∂P/∂y) dA と等しい。${check}${ring}` }
+    }
+    if (coordD) return { kind: '座標についての線積分（P dx + Q dy の形）', region, formula: `∮_{∂D} P dx + Q dy（グリーンの定理で ∬_D (∂Q/∂x − ∂P/∂y) dA と等しい）。${check}${ring}` }
+    return { kind: 'スカラー場の線積分（弧長についての線積分）', region, formula: `∮_{∂D} f ds（向きに依らない。f = 1 なら境界の長さ）。${check}${ring}` }
+  }
+  const region = `空間の領域の境界 ${label}（外向きの法線）`
+  if (vector) {
+    return { kind: 'ベクトル場の面積分（立体の境界の上）', region, formula: `∯_{∂V} F · dS。ガウスの発散定理で ∭_V ∇ · F dV と等しい。${check}${ring}` }
+  }
+  if (coordD) return { kind: '座標についての面積分（f dx dy の形）', region, formula: `∯_{∂V} f dx dy（向きのある面積分）。${check}${ring}` }
+  return { kind: 'スカラー場の面積分（面積についての面積分）', region, formula: `∯_{∂V} f dS（向きに依らない。f = 1 なら境界の面積）。${check}${ring}` }
+}
+
 function classifyIntegral(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
   const sym = toks[i]
   const multi = sym === '\\iint' || sym === '\\oiint' ? 2 : sym === '\\iiint' ? 3 : 1
@@ -2795,6 +2920,9 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
   // 範囲（名前なら、その欄の中身）
   if (head.sub === null) return null
   let sub: Token[] = head.sub
+  // 集合の境界の上の積分 ∮_{∂D}・∯_{∂V}（文書 11 の BD5）
+  const bdToks = boundaryTokens(sub)
+  if (bdToks !== null) return classifyBoundary(bdToks, regions, multi, span.vector, ds, ring)
   const name = regionNameOf(sub)
   if (name !== null) {
     const def = (regions[name] ?? '').trim()

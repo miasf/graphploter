@@ -1269,5 +1269,64 @@ check('D26 ベクトルの波括弧は変えない', latexToText(String.raw`v=\{
 check('D26 集合の書き方は変えない', latexToText(String.raw`\{(x,y)\mid x<1\}`), '⦃(x,y)∣x<1⦄')
 check('D26 名前の後の集合は変えない', latexToText(String.raw`S=\{x>0\}`), latexToText(String.raw`S=\left(x>0\right)`))
 
+// 集合の境界の上の積分 ∮_{∂D}・∯_{∂V}（文書 11 の BD5）。計算エンジンの @intset(点, 点∈∂(集合); 印)(中身) にする
+setRegions({
+  D: String.raw`\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}`,
+  V: String.raw`\left\{\left(x,y,z\right)\mid x^2+y^2+z^2\le1\right\}`,
+  A: String.raw`\left\{\left(x,y\right)\mid x^2+y^2\le4\right\}`,
+  B: String.raw`\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}`,
+  E: '',
+})
+{
+  const disk = '(x,y),(x,y)∈∂(⦃(x,y)∣x^(2)+y^(2)<=1⦄)'
+  check('BD5 ∮_{∂D} F·dr', latexToText(String.raw`\oint_{\partial D}\left(-y,x\right)\cdot d\mathbf{r}`), `@intset(${disk}; {vec},{d_r})((-y,x))`)
+  check('BD5 ∮_{∂{D}}', latexToText(String.raw`\oint_{\partial{D}}\left(-y,x\right)\cdot d\mathbf{r}`), `@intset(${disk}; {vec},{d_r})((-y,x))`)
+  check('BD5 ∮ P dx + Q dy', latexToText(String.raw`\oint_{\partial D}-y\,dx+x\,dy`), `( @intset(${disk}; {d_x})(-y) + @intset(${disk}; {d_y})(x) )`)
+  check('BD5 ∮ ds', latexToText(String.raw`\oint_{\partial D}1\,ds`), `@intset(${disk}; {d_s})(1)`)
+  check(
+    'BD5 ∯_{∂V} F·dS',
+    latexToText(String.raw`\oiint_{\partial V}\left(x,y,z\right)\cdot d\mathbf{S}`),
+    '@intset((x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<=1⦄); {vec},{d_S})((x,y,z))',
+  )
+  check(
+    'BD5 ∂ の後に集合',
+    latexToText(String.raw`\oint_{\partial\left\{\left(x,y\right)\mid1\le x^2+y^2\le4\right\}}\left(-y,x\right)\cdot d\mathbf{r}`),
+    '@intset((x,y),(x,y)∈∂(⦃(x,y)∣1<=x^(2)+y^(2)<=4⦄); {vec},{d_r})((-y,x))',
+  )
+  check(
+    'BD5 ∂(A∖B)（範囲の名前）',
+    latexToText(String.raw`\oint_{\partial\left(A\setminus B\right)}\left(-y,x\right)\cdot d\mathbf{r}`),
+    '@intset((x,y),(x,y)∈∂(( ⦃(x,y)∣x^(2)+y^(2)<=4⦄ )∖( ⦃(x,y)∣x^(2)+y^(2)<=1⦄ )); {vec},{d_r})((-y,x))',
+  )
+  // 欄の無い名前はシートの行の集合として渡す（点は ∯・場の成分の数から）
+  check('BD5 ∂(P∖Q)（シートの集合）', latexToText(String.raw`\oint_{\partial\left(P\setminus Q\right)}\left(-y,x,0\right)\cdot d\mathbf{r}`), '@intset((x,y,z),(x,y,z)∈∂(P∖Q); {vec},{d_r})((-y,x,0))')
+  let message = ''
+  try {
+    latexToText(String.raw`\oint_{\partial E}\left(-y,x\right)\cdot d\mathbf{r}`)
+  } catch (e) {
+    message = (e as Error).message
+  }
+  check('BD5 欄が空', message.startsWith('E の範囲を、下の欄に'), true)
+  // 偏微分の書き方は今までどおり
+  check('BD5 偏微分はそのまま', [latexToText(String.raw`\partial_x f`), latexToText(String.raw`\frac{\partial f}{\partial x}`)], ['@diff(x) f', '@diff(x) f'])
+  check(
+    'BD5 範囲の名前',
+    regionsUsed(String.raw`\oint_{\partial D}\left(-y,x\right)\cdot d\mathbf{r}+\oiint_{\partial W}\left(x,y,z\right)\cdot d\mathbf{S}+\iint_{D}1\,dA`).map((r) => `${r.name}=${r.template}`),
+    ['D=\\left\\{\\left(x,y\\right)\\mid\\placeholder{}\\right\\}', 'W=\\left\\{\\left(x,y,z\\right)\\mid\\placeholder{}\\right\\}'],
+  )
+  const kinds = integralKinds(String.raw`\oint_{\partial D}\left(-y,x\right)\cdot d\mathbf{r}+\oiint_{\partial V}\left(x,y,z\right)\cdot d\mathbf{S}+\oint_{\partial D}1\,ds+\oint_{\partial D}-y\,dx+x\,dy`)
+  check(
+    'BD5 分類',
+    kinds.map((k) => k.kind),
+    ['ベクトル場の線積分（領域の境界の上）', 'ベクトル場の面積分（立体の境界の上）', 'スカラー場の線積分（弧長についての線積分）', '座標についての線積分（P dx + Q dy の形）'],
+  )
+  check('BD5 向きの説明', kinds[0]?.region, '平面の領域の境界 ∂D（領域を左に見る向き: 外側の曲線は反時計回り、穴の曲線は時計回り）')
+  check('BD5 向きの説明（立体）', kinds[1]?.region, '空間の領域の境界 ∂V（外向きの法線）')
+  check('BD5 直書きの範囲は ∂ の中の集合', inlineRegions(String.raw`\oint_{\partial\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}}1\,ds+\oint_{\partial D}1\,ds`).length, 1)
+  const view = integralDisplay(String.raw`\oint_{\partial D}\left(-y,x\right)\cdot d\mathbf{r}`)
+  check('BD5 図はまだ', view !== null && 'error' in view && view.error.startsWith('境界 ∂ の上の積分は、まだ図にできません'), true)
+}
+setRegions({})
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

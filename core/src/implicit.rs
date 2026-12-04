@@ -155,6 +155,58 @@ impl Solver<'_> {
                 }
             }
         }
+        // 定義域の縁（隣の標本の片方だけが NaN）: 縁を二分法で詰め、縁の値の符号が隣の標本と違えば、その間を挟む
+        // （y = √x の x = 0 の近くを y について解く切り口。縁を見ないと、根が縁と最初の標本の間にあるとき落ちる。文書 11 の BD5）
+        {
+            // （種, 定義される側, NaN の側, 定義される側の標本の値, 定義される側の標本の位置）
+            let mut edge: Vec<(usize, f64, f64, f64, f64)> = Vec::new();
+            for s in 0..seeds.len() {
+                for j in 0..ns - 1 {
+                    let (va, vb) = (vals[s * ns + j], vals[s * ns + j + 1]);
+                    if va.is_finite() && va != 0.0 && vb.is_nan() {
+                        edge.push((s, at(j), at(j + 1), va, at(j)));
+                    } else if va.is_nan() && vb.is_finite() && vb != 0.0 {
+                        edge.push((s, at(j + 1), at(j), vb, at(j + 1)));
+                    }
+                }
+            }
+            let put = |s: usize, x: f64| {
+                let mut q = seeds[s];
+                q[c] = x;
+                q
+            };
+            for _ in 0..60 {
+                if edge.is_empty() {
+                    break;
+                }
+                let mids: Vec<[f64; 3]> = edge.iter().map(|e| put(e.0, 0.5 * (e.1 + e.2))).collect();
+                for (e, v) in edge.iter_mut().zip(eval(f, &mids, p)) {
+                    let m = 0.5 * (e.1 + e.2);
+                    if m == e.1 || m == e.2 {
+                        continue;
+                    }
+                    if v.is_nan() {
+                        e.2 = m;
+                    } else {
+                        e.1 = m;
+                    }
+                }
+            }
+            let ends: Vec<[f64; 3]> = edge.iter().map(|e| put(e.0, e.1)).collect();
+            for (e, v) in edge.iter().zip(eval(f, &ends, p)) {
+                if v == 0.0 {
+                    out[e.0].push(put(e.0, e.1));
+                    continue;
+                }
+                if !(v.is_finite() && (v < 0.0) != (e.3 < 0.0)) {
+                    continue;
+                }
+                let (a, b, fa, fb) = if e.1 < e.2 { (e.4, e.1, e.3, v) } else { (e.1, e.4, v, e.3) };
+                if a < b {
+                    br.push((e.0, a, b, fa, fb, fa.abs().max(fb.abs())));
+                }
+            }
+        }
         // 近い 2 つの根（標本の 1 区間に 2 つ入り、両端の符号が同じ。円錐の頂点の近く・細い所）: |F| が標本で極小になる所で、
         // F を c で微分した値が 0 になる点（F の山・谷）を二分法で探し、そこで符号が変われば、2 つの区間に分けて挟む
         let dfc = &self.m.grads[0][c];
@@ -696,9 +748,14 @@ impl Solver<'_> {
 
     /// 粗い標本の点（箱を決めるため）
     fn coarse(&self) -> Vec<[f64; 3]> {
+        self.coarse_n(48, 20)
+    }
+
+    /// 粗い標本の点。射影ごとに、曲線は `curve` 個、曲面は `surface` × `surface` 個の種から
+    fn coarse_n(&self, curve: usize, surface: usize) -> Vec<[f64; 3]> {
         let mut pts = Vec::new();
         for chart in &self.charts {
-            let n = if chart.sweep.len() == 1 { 48 } else { 20 };
+            let n = if chart.sweep.len() == 1 { curve } else { surface };
             let mut seeds = Vec::new();
             let grid = |a: usize, i: usize| self.lo[a] + (self.hi[a] - self.lo[a]) * (i as f64 + 0.5) / n as f64;
             if chart.sweep.len() == 1 {
@@ -723,6 +780,38 @@ impl Solver<'_> {
     }
 }
 
+/// 射影の組（曲線は動かす座標 1 つ、曲面は 2 つ）
+fn charts_of(p: usize, q: usize) -> Vec<Chart> {
+    if p - q == 1 {
+        (0..p).map(|a| Chart { sweep: vec![a], free: (0..p).filter(|&b| b != a).collect() }).collect()
+    } else {
+        (0..3).map(|c| Chart { sweep: (0..3).filter(|&b| b != c).collect(), free: vec![c] }).collect()
+    }
+}
+
+/// 集合の上の粗い標本の点（重み w は 0。枠は [`Node::frame`] と同じ向き）。変数の端が全部数で書かれていること
+/// （`known` が全部 `Some`。書かれていなければ空）。`n` は射影ごとの種の数（曲線は n 個、曲面は n × n 個）。
+/// 同じ点が 2 つの射影から重ねて出ることがある。境界の上の積分（文書 11 の BD5）が、部分に分ける前の符号の組を調べるのに使う
+pub fn sample(m: &Manifold, n: usize) -> Vec<Node> {
+    let p = m.p;
+    let q = m.eqs.len();
+    if !(2..=3).contains(&p) || q == 0 || q >= p {
+        return Vec::new();
+    }
+    let mut s = Solver { m, q, lo: [0.0; 3], hi: [0.0; 3], charts: charts_of(p, q) };
+    for a in 0..p {
+        let (Some(l), Some(h)) = m.known[a] else { return Vec::new() };
+        if l.is_nan() || h.is_nan() || l >= h {
+            return Vec::new();
+        }
+        s.lo[a] = l;
+        s.hi[a] = h;
+    }
+    let pts = s.coarse_n(n, n);
+    let frames = s.frames(&pts);
+    pts.into_iter().zip(frames).filter_map(|(u, f)| f.map(|frame| Node { u, w: 0.0, frame })).collect()
+}
+
 /// 集合の上の積分の点と重み。集合が空・限りなく続く・次元が合わないなら、その説明
 pub fn nodes(m: &Manifold) -> Result<Vec<Node>, String> {
     let p = m.p;
@@ -730,13 +819,7 @@ pub fn nodes(m: &Manifold) -> Result<Vec<Node>, String> {
     if !(2..=3).contains(&p) || q == 0 || q >= p {
         return Err("内部エラー: 等式で書いた集合の次元".into());
     }
-    let k = p - q;
-    let charts: Vec<Chart> = if k == 1 {
-        (0..p).map(|a| Chart { sweep: vec![a], free: (0..p).filter(|&b| b != a).collect() }).collect()
-    } else {
-        (0..3).map(|c| Chart { sweep: (0..3).filter(|&b| b != c).collect(), free: vec![c] }).collect()
-    };
-    let mut s = Solver { m, q, lo: [0.0; 3], hi: [0.0; 3], charts };
+    let mut s = Solver { m, q, lo: [0.0; 3], hi: [0.0; 3], charts: charts_of(p, q) };
     // 箱: 数で書かれた端はそのまま、無い向きは原点のまわりから広げる
     let mut open = [[false; 2]; 3];
     for a in 0..p {

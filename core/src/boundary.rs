@@ -19,7 +19,9 @@ use crate::logic::{SetLookup, MAX_CLAUSES};
 use crate::mesh::Domain;
 use crate::parser::{BinOp, Expr, Formula};
 
+pub mod integral;
 mod outline;
+pub use integral::{boundary_parts, BoundaryParts, Piece};
 pub use outline::{atom_values_at, outline_2d, shortest, snap_between, Outline2d};
 
 /// 原子の条件の関係（`logic::Op` と同じ。`>`・`≥` は [`Lit::flip`] で向きを持つ）
