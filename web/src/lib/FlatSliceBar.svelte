@@ -1,7 +1,8 @@
 <script lang="ts">
   // 2D の断面の平面のボタンと、位置のスライダー・▶（往復）・速さ・⟲（文書 10 の SL2。2.4・D7・D14）。
   // 平面のボタンは、今の軸の名前で「xy」「yz」「zx」。投影のときは平面のボタンだけ出す。
-  // スライダーは刻みを付けない（step="any"。表示する数だけ丸める）。数は押して書き換えられる（範囲の外の値も入れられる）
+  // スライダーは刻みを付けない（step="any"。表示する数だけ丸める）。数は押して書き換えられる（範囲の外の値も入れられる）。
+  // 切り口では、面の傾き θ・φ のスライダーと ▶（θ の往復）・⟲、面の式の欄（文書 10 の SL10・D17）も出す
   import EditableValue from './EditableValue.svelte'
   import { FLAT_PLAY_SECONDS, FLAT_SPEEDS, planeName, type FlatPlane } from './flatSlice'
 
@@ -21,8 +22,25 @@
     onPlay: () => void
     onSpeed: (s: number) => void
     onReset: () => void
+    /** 傾きと面の式の欄を出すか（切り口のときだけ。投影は縦の向きに押しつぶすので傾けない） */
+    tiltShown: boolean
+    /** 面の傾き [θ, φ]（度。SL10）と、その ▶（θ を 0〜90° で往復） */
+    tilt: [number, number]
+    tiltPlaying: boolean
+    onTilt: (t: [number, number]) => void
+    onTiltPlay: () => void
+    onTiltReset: () => void
+    /** 面の式の欄に出す文字（書いた式、無ければ今の面の式）と、それが書いた式か（違えば灰色） */
+    planeText: string
+    planeTextUser: boolean
+    /** 面の式の誤り（欄の下に出す。無ければ空） */
+    planeError: string
+    onPlaneText: (text: string) => void
   }
-  let { names, plane, pos, range, slice, playing, speed, onPlane, onPos, onPlay, onSpeed, onReset }: Props = $props()
+  let {
+    names, plane, pos, range, slice, playing, speed, onPlane, onPos, onPlay, onSpeed, onReset,
+    tiltShown, tilt, tiltPlaying, onTilt, onTiltPlay, onTiltReset, planeText, planeTextUser, planeError, onPlaneText,
+  }: Props = $props()
 
   const PLANES: FlatPlane[] = [2, 0, 1]
   /** 垂直な座標の名前（「z = 0.50」の z） */
@@ -30,6 +48,9 @@
   /** 表示する数の桁: 範囲の 1/1000 ほど（数だけ丸める。位置そのものは丸めない） */
   const digits = $derived(Math.max(0, Math.min(6, Math.ceil(-Math.log10(Math.max(1e-9, (range[1] - range[0]) / 1000))))))
   const show = (v: number) => (Math.abs(v) < 1e-12 ? 0 : v).toFixed(digits)
+  const deg = (v: number) => `${(Math.abs(v) < 0.05 ? 0 : v).toFixed(1)}°`
+  /** 面の式の欄を書いている間の文字（書いていなければ null。出す文字は planeText） */
+  let editing = $state<string | null>(null)
   const nextSpeed = $derived(FLAT_SPEEDS[(FLAT_SPEEDS.indexOf(speed as (typeof FLAT_SPEEDS)[number]) + 1) % FLAT_SPEEDS.length])
 </script>
 
@@ -63,6 +84,50 @@
       <button class="mini" disabled={pos === 0 && !playing} onclick={onReset}
         aria-label="断面の位置を 0 に戻す" title="0 に戻す（再生も止める）">⟲</button>
     </div>
+    {#if tiltShown}
+    <div class="pos tilt">
+      <span class="label" title="面の傾き（{normal} の軸から倒す角度）">θ</span>
+      <input type="range" min="0" max="90" step="any" value={tilt[0]} aria-label="面の傾き θ"
+        oninput={(e) => onTilt([e.currentTarget.valueAsNumber, tilt[1]])} />
+      <span class="deg">{deg(tilt[0])}</span>
+      <span class="label" title="倒す向き（横の軸から測る）">φ</span>
+      <input type="range" min="-180" max="180" step="any" value={tilt[1]} aria-label="面の傾きの向き φ"
+        oninput={(e) => onTilt([tilt[0], e.currentTarget.valueAsNumber])} />
+      <span class="deg">{deg(tilt[1])}</span>
+      <button class="mini" class:on={tiltPlaying} onclick={onTiltPlay}
+        aria-label="面の傾きを{tiltPlaying ? '止める' : '自動で動かす'}"
+        title={tiltPlaying ? '止める' : `傾き θ を自動で動かす（0° → 90° → 0° の往復。片道 ${FLAT_PLAY_SECONDS / speed} 秒）`}>{tiltPlaying ? '❚❚' : '▶'}</button>
+      <button class="mini" disabled={tilt[0] === 0 && tilt[1] === 0 && !tiltPlaying} onclick={onTiltReset}
+        aria-label="面の傾きを 0 に戻す" title="傾きを 0 に戻す（{planeName(names, plane)} 平面に平行。再生も止める）">⟲</button>
+    </div>
+    <div class="pos plane-text">
+      <span class="label">面</span>
+      <input
+        type="text"
+        class:auto={!planeTextUser && editing === null}
+        value={editing ?? planeText}
+        spellcheck="false"
+        aria-label="面の式（1 次式。例: x+y+z=0）"
+        title="面を 1 次式で書いて Enter（例: x+y+z=0、2x-z=1、x=y）"
+        onfocus={(e) => (editing = planeTextUser ? planeText : e.currentTarget.value)}
+        oninput={(e) => (editing = e.currentTarget.value)}
+        onblur={() => (editing = null)}
+        onkeydown={(e) => {
+          if (e.key === 'Enter') {
+            onPlaneText(e.currentTarget.value)
+            editing = null
+            e.currentTarget.blur()
+          } else if (e.key === 'Escape') {
+            editing = null
+            e.currentTarget.blur()
+          }
+        }}
+      />
+    </div>
+    {#if planeError}
+      <div class="plane-error" role="alert">{planeError}</div>
+    {/if}
+    {/if}
   {/if}
 </div>
 
@@ -109,6 +174,39 @@
   }
   .pos input[type='range'] {
     width: 180px;
+  }
+  .tilt input[type='range'] {
+    width: 84px;
+  }
+  .label {
+    font: italic 600 12px 'Times New Roman', serif;
+    color: var(--muted);
+  }
+  .deg {
+    font: 11px var(--mono);
+    color: var(--text);
+    min-width: 42px;
+    text-align: right;
+  }
+  .plane-text input {
+    width: 230px;
+    padding: 2px 6px;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+    background: var(--bg);
+    color: var(--text);
+    font: 12px var(--mono);
+  }
+  .plane-text input.auto {
+    color: var(--muted);
+  }
+  .plane-error {
+    max-width: 300px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: var(--panel);
+    color: #c0392b;
+    font-size: 12px;
   }
   .value {
     font: 12px var(--mono);

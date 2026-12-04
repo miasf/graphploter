@@ -19,6 +19,8 @@
  */
 import * as THREE from 'three'
 
+import type { TiltFrame } from './flatTilt'
+
 export interface Gpu2dInfo {
   glsl: string
   /** 等式の数（0 か 1） */
@@ -38,6 +40,8 @@ export interface Gpu2dInfo {
   fill?: 'value'
   /** 表示していない座標の速い道（文書 10 の SL5 の 5。sliceVolume.ts の hiddenOffsets）。無ければ省略 */
   hidden?: number[]
+  /** この 1 次式を作った依頼の、斜めの断面の傾き（文書 10 の SL10。画面が今の傾きに直す。flatTilt.ts）。無ければ傾きなし */
+  frame?: TiltFrame
 }
 
 export interface Gpu2dUniforms {

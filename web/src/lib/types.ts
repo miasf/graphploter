@@ -208,6 +208,13 @@ export interface Space {
   flatPlane?: 0 | 1 | 2
   /** 2D の切り口の、平面ごとの位置（縦の座標の値。無ければ 0。flatSlice.ts の positionsOf） */
   flatPos?: [number, number, number]
+  /**
+   * 2D の切り口の面の傾き [θ, φ]（度。文書 10 の SL10）: 今の平面の縦の軸を、φ の向きに θ だけ倒した向きが面の法線。
+   * 無ければ [0, 0]（今の平面のまま。flatTilt.ts の tiltOf）。平面ごとには持たない（今の平面の縦から測る）
+   */
+  flatTilt?: [number, number]
+  /** 面の式の欄に書いた文字（表示だけ。D17）。スライダーを動かしたら消す（無ければ今の面の式を灰色で出す） */
+  flatPlaneText?: string
 }
 
 /**

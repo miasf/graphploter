@@ -16,6 +16,7 @@ import { SurfaceTransparency } from './SurfaceTransparency'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
+import { retiltAffine, type TiltFrame, type V3 } from './flatTilt'
 import { setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
 import { setSliceVolumePlane, setSliceVolumeUniforms, sliceVolumeMaterial, sliceVolumeMesh, sliceVolumeQuad, sliceVolumeTexture, sliceVolumeUniforms, type SliceVolumeUniforms } from './sliceVolumeMaterial'
 import { hiddenHas, hiddenOffsets, volumeBytes, volumeRect, type Plane, type SliceVolumeData } from './sliceVolume'
@@ -311,6 +312,9 @@ type Gpu2dLayer = {
   hidden: number[]
   dims: number
   shift: number[]
+  /** 届いた 1 次式（直す前）と、それを作った依頼の斜めの断面の傾き（文書 10 の SL10。今の傾きに画面で直す） */
+  base: number[]
+  frame: TiltFrame | null
 }
 /**
  * ためた格子の層（文書 10 の SL5。道 3）。shown: App が出すと決めた（断面の位置を動かしていて、メッシュの塗りが古い）。
@@ -2473,6 +2477,47 @@ export class Viewer {
   /** 値の塗りの断面の位置（SL4。値の塗りは投影でも断面の値なので、切り口でなくても今の位置。2.4） */
   private paintPos = 0
 
+  /** 式ごとの、今の斜めの断面の傾き（文書 10 の SL10。無ければ傾きなし）。画素ごとの層の 1 次式をこれに直す */
+  private tiltFrames = new Map<number, TiltFrame>()
+
+  /**
+   * 層の 1 次式 uPA・uPb を、届いた 1 次式（base）を今の傾きに直したものにする（表示していない座標の足し分は入れない。
+   * 呼んだ後に resetGpuHidden か、足し分を足し直す）
+   */
+  private applyTiltAffine(id: number, g: Gpu2dLayer) {
+    if (g.base.length === 0) return
+    const to = this.tiltFrames.get(id) ?? null
+    const a = g.frame || to ? retiltAffine(g.base, g.frame, to) : g.base
+    const u = g.mat.uniforms as Gpu2dUniforms
+    const n = Math.floor(a.length / 4)
+    u.uPA.value = Array.from({ length: n }, (_, k) => new THREE.Vector3(a[4 * k], a[4 * k + 1], a[4 * k + 2]))
+    u.uPb.value = Array.from({ length: n }, (_, k) => a[4 * k + 3])
+  }
+
+  /** 式 id の今の傾き（依頼を作るとき。同じ傾きで作った返事は直さずに使う） */
+  setTiltFrame(id: number, frame: TiltFrame | null) {
+    if (frame) this.tiltFrames.set(id, frame)
+    else this.tiltFrames.delete(id)
+  }
+
+  /**
+   * 斜めの断面の傾きを変える（文書 10 の SL10 の 4。道 1）: 画素ごとの層の 1 次式を、依頼を待たずに画面で直す（GLSL は作り直さない）。
+   * frames は式ごとの今の傾き（null は傾きなし）。戻り値: 今の層だけで新しい傾きの絵を描ける式（1 次式があり、出ている層）
+   */
+  setFlatTilt(frames: Map<number, TiltFrame | null>): Set<number> {
+    for (const [id, f] of frames) this.setTiltFrame(id, f)
+    const covered = new Set<number>()
+    for (const [id, g] of this.gpu2d) {
+      if (g.base.length === 0) continue
+      this.applyTiltAffine(id, g)
+      const pb = (g.mat.uniforms as Gpu2dUniforms).uPb.value as number[]
+      for (let k = 0; k < g.dims && k < pb.length; k++) pb[k] += g.shift[k] ?? 0
+      if (this.flat && g.ready && !g.deciding) covered.add(id)
+    }
+    this.dirty = true
+    return covered
+  }
+
   /**
    * 2D の切り口の平面の位置を c にする（SL2 の速い道）。画素ごとに描いている式は、uniform を変えるだけで次のコマから新しい位置の絵になる
    * （GLSL は位置によらない。計算担当に頼まない）。メッシュで描いている式は、App が頼み直す。
@@ -2766,8 +2811,8 @@ export class Viewer {
   }
 
   /** 隅の図の面（設定の座標 plane = pos の平面）。面の行列だけを変える（毎コマ呼んでよい） */
-  setInsetPlane(plane: InsetPlane, pos: number) {
-    if (this.ensureInset().setPlane(plane, pos) && this.insetShown) this.dirty = true
+  setInsetPlane(plane: InsetPlane, pos: number, poly: V3[] | null = null) {
+    if (this.ensureInset().setPlane(plane, pos, false, poly) && this.insetShown) this.dirty = true
   }
 
   /** 隅の図の、式 id の粗い形（3D の粗いメッシュ。null で消す） */
@@ -2817,13 +2862,25 @@ export class Viewer {
     this.dirty = true
   }
 
+  /** 斜めの断面（SL10）で、設定の箱を面で切った多角形（面の上の座標。まわる順）。null なら今までの長方形 */
+  private boxOutlinePoly: [number, number][] | null = null
+  setBoxOutlinePolygon(poly: [number, number][] | null) {
+    const same = poly === this.boxOutlinePoly || (!!poly && !!this.boxOutlinePoly && poly.length === this.boxOutlinePoly.length && poly.every((p, k) => p[0] === this.boxOutlinePoly![k][0] && p[1] === this.boxOutlinePoly![k][1]))
+    if (same) return
+    this.boxOutlinePoly = poly
+    this.placeBoxOutline()
+    this.dirty = true
+  }
+
   /**
    * 設定の箱の輪郭を置く（2D の箱 = 平面に合わせて巡回させた設定の箱の、横・奥の長方形）。頂点は長方形の中心からの差で持つ
    * （方眼と同じ。原点から遠い所でも線がずれないように）。方眼・軸の上、図形の下に描き、計算する範囲では切らない
    */
   private placeBoxOutline() {
     const d = this.domain
-    const show = this.flat && this.view2d && this.boxOutlineOn && !!d && d.xmax > d.xmin && d.ymax > d.ymin
+    // 傾けた面が箱に当たらない（SL10。多角形が空）なら出さない
+    const empty = this.boxOutlinePoly !== null && this.boxOutlinePoly.length < 3
+    const show = this.flat && this.view2d && this.boxOutlineOn && !empty && !!d && d.xmax > d.xmin && d.ymax > d.ymin
     if (!show) {
       if (this.boxOutline) this.boxOutline.visible = false
       return
@@ -2842,8 +2899,27 @@ export class Viewer {
     const cx = (d!.xmin + d!.xmax) / 2
     const cy = (d!.ymin + d!.ymax) / 2
     const x0 = d!.xmin - cx, x1 = d!.xmax - cx, y0 = d!.ymin - cy, y1 = d!.ymax - cy
-    const pos = this.boxOutline.geometry.getAttribute('position') as THREE.BufferAttribute
-    ;(pos.array as Float32Array).set([x0, y0, 0, x1, y0, 0, x1, y0, 0, x1, y1, 0, x1, y1, 0, x0, y1, 0, x0, y1, 0, x0, y0, 0])
+    let pos = this.boxOutline.geometry.getAttribute('position') as THREE.BufferAttribute
+    const poly = this.boxOutlinePoly
+    if (poly && poly.length >= 3) {
+      // 斜めの断面（SL10）: 箱を面で切った多角形（最大 6 辺）。辺ごとに 2 点
+      const a: number[] = []
+      poly.forEach((p, k) => {
+        const q = poly[(k + 1) % poly.length]
+        a.push(p[0] - cx, p[1] - cy, 0, q[0] - cx, q[1] - cy, 0)
+      })
+      if (pos.count !== a.length / 3) {
+        this.boxOutline.geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(a.length), 3))
+        pos = this.boxOutline.geometry.getAttribute('position') as THREE.BufferAttribute
+      }
+      ;(pos.array as Float32Array).set(a)
+    } else {
+      if (pos.count !== 8) {
+        this.boxOutline.geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(24), 3))
+        pos = this.boxOutline.geometry.getAttribute('position') as THREE.BufferAttribute
+      }
+      ;(pos.array as Float32Array).set([x0, y0, 0, x1, y0, 0, x1, y0, 0, x1, y1, 0, x1, y1, 0, x0, y1, 0, x0, y1, 0, x0, y0, 0])
+    }
     pos.needsUpdate = true
     this.boxOutline.computeLineDistances()
     this.boxOutline.position.set(cx, cy, 0)
@@ -3808,6 +3884,9 @@ export class Viewer {
       }
       // 回転・断面・パラメータは uniform（GLSL は同じ）
       setGpu2dUniforms(old.mat.uniforms as Gpu2dUniforms, info)
+      old.base = info.affine.slice()
+      old.frame = info.frame ?? null
+      this.applyTiltAffine(id, old)
       this.resetGpuHidden(id, old, info.hidden, info.affine.length, (old.mat.uniforms as Gpu2dUniforms).uPb)
       old.params = info.params
       old.forced = forced
@@ -3829,7 +3908,8 @@ export class Viewer {
     setGpu2dUniforms(mat.uniforms as Gpu2dUniforms, info)
     ;(mat.uniforms as Gpu2dUniforms).uPos.value = value ? this.paintPos : this.flatPos
     const m = gpu2dMesh(mat, d)
-    const layer: Gpu2dLayer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params, forced, deciding: false, value, hidden: [], dims: 0, shift: [] }
+    const layer: Gpu2dLayer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params, forced, deciding: false, value, hidden: [], dims: 0, shift: [], base: info.affine.slice(), frame: info.frame ?? null }
+    this.applyTiltAffine(id, layer)
     this.resetGpuHidden(id, layer, info.hidden, info.affine.length, (mat.uniforms as Gpu2dUniforms).uPb)
     this.gpu2d.set(id, layer)
     // GLSL が変わったとき（式を書き換えた・パラメータを畳み込んだ式でスライダーを動かした）は、コンパイルを裏で行い

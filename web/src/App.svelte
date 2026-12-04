@@ -7,7 +7,8 @@
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
-  import { evalBounds, evalValue, exprError } from './lib/evalExpr'
+  import { evalBounds, evalPlane, evalValue, exprError } from './lib/evalExpr'
+  import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
   import { loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
@@ -521,8 +522,13 @@
     const d = viewerDomain()
     const spans = [v ? v.x1 - v.x0 : d.xmax - d.xmin, v ? v.y1 - v.y0 : d.ymax - d.ymin, d.zmax - d.zmin]
     let nums = (flat ? [0, 1] : [0, 1, 2]).map((k) => pickNum(pt[k], spans[k]))
+    // 斜めの断面（SL10）: 面の上の点 (u, v) を元の座標に戻して (x, y, z) の順に
+    if (flat && tiltActive() && !heatRows.has(item.id)) {
+      const [th, ph] = currentTilt()
+      const q = planeToSpace(tiltMatrix(th, ph), boxCenter(tiltBox()), pt[0], pt[1], currentFlatPos())
+      nums = uncycle(q.map((v, k) => pickNum(v, spans[k])) as [string, string, string], planeOf(space))
+    } else if (flat && usesVertical.has(item.id) && !heatRows.has(item.id)) {
     // 縦の座標を使う行は、縦の座標に切り口の位置（SL2。投影・位置 0 なら 0）。yz・zx 平面では巡回を戻して (x, y, z) の順に（6 章の 14）
-    if (flat && usesVertical.has(item.id) && !heatRows.has(item.id)) {
       nums.push(pickNum(flatRequest().pos, spans[2]))
       nums = uncycle(nums as [string, string, string], planeOf(space))
     }
@@ -583,7 +589,8 @@
     const show = () => viewer?.showPick(pt, pointLabel(item, pt, kinds, zValue, r.filled ?? true, r.partners, overlapNotes), item.color, item.id, r.poi === undefined ? null : (r.index ?? null))
     show()
     if (r.poi !== undefined) return
-    // 陽関数の行なら、縦の座標を式から計算し直す（2D の z = f(x, y) の塗り分けは、押した所の z の値を札の次の行に）
+    // 陽関数の行なら、縦の座標を式から計算し直す（2D の z = f(x, y) の塗り分けは、押した所の z の値を札の次の行に）。斜めの断面ではしない（SL10）
+    if (flat && tiltActive()) return
     const m = /^\s*([a-z])\s*=(.*)$/s.exec(item.latex)
     if (!m || item.integralOf !== undefined || item.regionName !== undefined) return
     const lhs = m[1]
@@ -952,6 +959,9 @@
       // 2D の断面の平面と位置（SL2）。古い保存データには無いので xy・0
       flatPlane: planeOf(s.space),
       flatPos: positionsOf(s.space),
+      // 斜めの断面（SL10）。古い保存データには無いので傾きなし
+      flatTilt: tiltOf(s.space),
+      flatPlaneText: typeof s.space.flatPlaneText === 'string' && s.space.flatPlaneText !== '' ? s.space.flatPlaneText : undefined,
     }
     for (const it of items) {
       if (it.rotation) Object.assign(it, fitRotation(it.rotation, it.center, dims))
@@ -1275,7 +1285,7 @@
    * 毎コマ作り直しになるのに、細かさを下げずに頼み続けて激重になっていた
    */
   const upgradeMissed = new Set<number>()
-  const isCoarse = () => pointerOnControl || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || viewMoving
+  const isCoarse = () => pointerOnControl || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || viewMoving
 
   function refine() {
     viewer?.setBusy(isCoarse())
@@ -1413,7 +1423,7 @@
       moving: viewMoving,
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewer?.gpuShown(it.id) })),
       // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
-      flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical] },
+      flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical], tilt: currentTilt(), tiltActive: tiltActive(), tiltChanges: flatTiltChanges, tiltPlaying: playingTilt, range: flatRange(), planeText: planeTextShown(), planeError, tiltRequests: Object.fromEntries(tiltRequests) },
       // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
       inset: { requests: insetRequests, open: insetOpen, active: insetActive, ms: Object.fromEntries(insetMs), slow: [...insetSlow].map((k) => Number(k.split('\u0000')[0])) },
       sliceArea: { requests: sliceAreaRequests, rows: Object.fromEntries(Object.entries(sliceAreas).map(([id, s]) => [id, { stage: s.stage, total: s.data?.total, support: s.data?.support, error: s.error }])) },
@@ -1853,6 +1863,10 @@
     // 2D ではいつも今の位置を送る（計算エンジンは、投影では値の塗りだけがこの位置を読む）
     const flatPos = flat ? currentFlatPos() : 0
     if (flatPos !== 0) req.flatPos = flatPos
+    // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
+    untiltedSpace.set(item.id, req.space)
+    const tiltFrame = applyTilt(req)
+    viewer.setTiltFrame(item.id, tiltFrame)
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -2031,6 +2045,8 @@
     // 幕を広げる（IV5）: 今の μ で組み立てる（進み具合・表示範囲で作り直しても、広げたまま）。
     // 通して再生（IV6）の途中なら、今の経路の割合 upTo でも
     if (item.curtain) viewer.setCurtain(item.id, unrollOf(item), storyUpTo(item))
+    // 画素ごとの層の 1 次式を作った傾き（SL10。画面が今の傾きに直す）
+    if (res.mesh.gpu2d && tiltFrame) res.mesh.gpu2d.frame = tiltFrame
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // ためた格子（SL5）: メッシュの塗りを作った位置と鍵を覚え、重い値の塗りなら格子を頼み、格子の層を出すかを決め直す
     if (!res.mesh.transformOnly) afterPaint(item, req, res.mesh.valuePaint === true, flatPos, vKey, coarse, preview === null && !coarse, sizes)
@@ -3847,6 +3863,7 @@
     perspective: PERSPECTIVE_4D,
     flatPlane: 2,
     flatPos: [0, 0, 0],
+    flatTilt: [0, 0],
   })
   /** 画面の横・奥・縦の軸に表示している座標の名前 */
   const axisNames = $derived(space.axes.map(coordName))
@@ -3860,7 +3877,9 @@
   $effect(() => setKeyboardDims(space.dims))
 
   $effect(() => {
-    viewer?.setAxisNames(screenNames.map(prettyName))
+    // 斜めの断面（SL10）の 2D の軸は、面の中の座標 u・v（目盛りは面の中の距離）
+    const tilted = flat && flatSlice && isTilted(flatTiltView)
+    viewer?.setAxisNames(tilted ? ['u', 'v', prettyName(screenNames[2])] : screenNames.map(prettyName))
   })
 
   function setLayout(next: Space) {
@@ -4504,7 +4523,7 @@
 
   let animating = false
   function animationChanged() {
-    const any = anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat
+    const any = anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt
     if (any && !animating) {
       animating = true
       viewer?.setBusy(true)
@@ -4522,7 +4541,8 @@
     }
     playingSlices = playingSlices.filter(isFixedCoord)
     if (playingFlat && !(flat && (flatSlice || paintShown))) stopFlatPlay()
-    if (!anyRotPlaying() && playingParams.length === 0 && playingSlices.length === 0 && !playingFlat) {
+    if (playingTilt && !(flat && flatSlice)) stopTiltPlay()
+    if (!anyRotPlaying() && playingParams.length === 0 && playingSlices.length === 0 && !playingFlat && !playingTilt) {
       animating = false
       refine() // 止まったら、細かく計算し直す
       return
@@ -4552,6 +4572,8 @@
     }
     // 2D の断面の位置: 往復（刻みに丸めない。D14）
     if (playingFlat) flatPlayFrame(dt)
+    // 面の傾き θ: 0° → 90° → 0° の往復（SL10）
+    if (playingTilt) tiltPlayFrame(dt)
     for (const id of playingParams) {
       const it = items.find((x) => x.id === id)
       if (!it || it.error) {
@@ -4959,8 +4981,10 @@
   /** Viewer の画素ごとの層の位置: 切り口なら今の位置（投影は 0）、値の塗りの層は 2D ならいつも今の位置（SL4） */
   function syncViewerFlatPos() {
     viewer?.setFlatPos(flatRequest().pos, flat ? currentFlatPos() : 0)
-    viewer?.setInsetPlane(planeOf(space), currentFlatPos())
+    viewer?.setInsetPlane(planeOf(space), currentFlatPos(), insetPolygon(currentFlatPos()))
     viewer?.setSliceVolumePlane(planeOf(space))
+    syncTiltOutline(currentFlatPos())
+    viewer?.setFlatTilt(tiltFrames())
   }
 
   /** 今の平面の位置（再生中は再生の位置） */
@@ -4988,10 +5012,13 @@
         space.flatPos = pos
       }
     }
+    // 面の式の欄（SL10）: 書いた式は、位置・傾きを動かしたら今の面の式（灰色）に変わる
+    if (!fromPlay && space.flatPlaneText !== undefined) space.flatPlaneText = undefined
     if (!flat) return
     flatPosChanges++
-    // 隅の小さな図の面（SL7）: 同じコマで動かす（面の行列だけ）
-    viewer?.setInsetPlane(planeOf(space), c)
+    // 隅の小さな図の面（SL7）: 同じコマで動かす（面の行列だけ）。斜めの断面なら箱を切った多角形（SL10）
+    viewer?.setInsetPlane(planeOf(space), c, insetPolygon(c))
+    syncTiltOutline(c)
     // 投影: 位置で変わるのは値の塗り（3 変数の関数など。SL3）だけ。画素ごとの層の uPos は 0 のまま（値の塗りの層は位置。SL4）
     viewer?.setFlatPos(flatSlice ? c : 0, c)
     const coarse = isCoarse()
@@ -5029,6 +5056,9 @@
     viewer?.clearPoi()
     space.flatPlane = p
     space.flatPos = positionsOf(space)
+    // 傾きは新しい平面の縦から測る（SL10）ので、書いた面の式は合わなくなる
+    space.flatPlaneText = undefined
+    planeError = ''
     flatCompute.reset()
     computedRect = null
     viewRect = null
@@ -5068,12 +5098,200 @@
 
   /** 再生の 1 コマ（playFrame から）: 往復で進める（D14） */
   function flatPlayFrame(dt: number) {
-    const [min, max] = planeRange(domain, planeOf(space))
+    const [min, max] = flatRange()
     if (!(min < max)) return
     const r = bounceStep(currentFlatPos(), flatDir, min, max, playStep(min, max, dt, flatSpeed))
     flatDir = r.dir
     setFlatPos(r.pos, true)
   }
+
+  // ---- 斜めの断面（文書 10 の SL10・D8・D17）----
+  // 面の法線を、今の平面の縦の軸から φ の向きに θ だけ倒す。依頼の回転に傾きの回転を掛ける（計算エンジンから見るとただの回転。flatTilt.ts）。
+  // 画素ごとに描けている式（道 1）は、1 次式を画面で直すだけ（Viewer.setFlatTilt。GLSL も依頼も無し）。ほかの式は位置と同じく粗く頼み、
+  // 止まったら細かく（ためた格子（SL5）・断面の積み重ね（SL9）は鍵に回転が入っているので、傾けると作り直す）。
+  // 位置 c は傾き 0 のときの縦の座標の値と同じ物差し（面は n·(q̂ − B) = c − B縦。B は設定の箱の中心）
+
+  /** 面の傾きの ▶（θ を 0° → 90° → 0° で往復）を再生中か・向き */
+  let playingTilt = $state(false)
+  let tiltDir: 1 | -1 = 1
+  /** 再生中の傾き（space に書かない。止めたときに入れる。flatLive と同じ） */
+  let tiltLive = $state<[number, number] | null>(null)
+  /** 面の式の欄の誤り（欄の下に出す） */
+  let planeError = $state('')
+  /** 傾きを変えた回数・式ごとの傾けた依頼の数（確かめる用。?framestats の __view2d） */
+  let flatTiltChanges = 0
+  const tiltRequests = new Map<number, number>()
+  /** 式ごとの、傾きを掛ける前の依頼の空間（隅の図の粗い形は傾けない） */
+  const untiltedSpace = new Map<number, PlotRequest['space']>()
+
+  /** 今の傾き（再生中は再生の傾き） */
+  function currentTilt(): [number, number] {
+    return tiltLive ?? tiltOf(space)
+  }
+  const flatTiltView = $derived<[number, number]>(tiltLive ?? tiltOf(space))
+  /** 斜めの断面か（2D の切り口で θ ≠ 0） */
+  function tiltActive(): boolean {
+    return flat && flatSlice && isTilted(currentTilt())
+  }
+  /** 巡回させた設定の箱 */
+  const tiltBox = (): Domain => flatRequest().domain
+
+  /** 位置のスライダーの範囲（傾けたら、箱の中心から角までの法線の向きの距離） */
+  function flatRange(): [number, number] {
+    const t = currentTilt()
+    return flat && flatSlice && isTilted(t) ? tiltRange(tiltBox(), t[0], t[1]) : planeRange(domain, planeOf(space))
+  }
+  const flatRangeView = $derived.by(() => {
+    void [flatTiltView, domain, space.flatPlane, space.axes, flat, flatSlice]
+    return untrack(flatRange)
+  })
+
+  /** 面の式の欄に出す文字: 書いた式、無ければ今の面の式（灰色。D17） */
+  function planeTextShown(): string {
+    if (space.flatPlaneText !== undefined) return space.flatPlaneText
+    const [th, ph] = currentTilt()
+    return planeTextOf(th, ph, currentFlatPos(), planeOf(space), axisNames as [string, string, string], boxCenter(tiltBox()))
+  }
+  const planeTextView = $derived.by(() => {
+    void [flatTiltView, domain, space.flatPlane, space.flatPos, space.flatPlaneText, space.axes, flatLive]
+    return untrack(planeTextShown)
+  })
+
+  /** 依頼に傾きを掛ける（斜めの断面のときだけ）。依頼の位置は c + delta（回す中心が箱の中心でない式だけ delta ≠ 0）。掛けた枠を返す */
+  function applyTilt(req: PlotRequest): TiltFrame | null {
+    if (!tiltActive()) return null
+    const [th, ph] = currentTilt()
+    const r = composeTilt(req.space.rotation, req.space.center, req.space.axes as [number, number, number], tiltMatrix(th, ph), boxCenter(tiltBox()))
+    req.space = { ...req.space, rotation: r.rotation, center: r.center }
+    const c = currentFlatPos() + r.frame.delta
+    if (c !== 0) req.flatPos = c
+    else delete req.flatPos
+    tiltRequests.set(req.itemId, (tiltRequests.get(req.itemId) ?? 0) + 1)
+    return r.frame
+  }
+
+  /** 式ごとの今の傾きの枠（傾けていなければ null）。Viewer が画素ごとの層の 1 次式を直す */
+  function tiltFrames(): Map<number, TiltFrame | null> {
+    const out = new Map<number, TiltFrame | null>()
+    const on = tiltActive()
+    const [th, ph] = currentTilt()
+    const T = on ? tiltMatrix(th, ph) : null
+    const B = on ? boxCenter(tiltBox()) : null
+    const axes = flatRequest().axes
+    for (const it of items) {
+      if (!T || !B) out.set(it.id, null)
+      else {
+        const pose = rotationOf(it)
+        out.set(it.id, tiltFrameOf(pose.rotation.map((d: number) => (d * Math.PI) / 180), pose.center, axes, T, B))
+      }
+    }
+    return out
+  }
+
+  /** 隅の図の面（斜めの断面なら、設定の箱を面で切った多角形。設定の座標。傾けていなければ null = 平面の長方形） */
+  function insetPolygon(c: number): V3[] | null {
+    if (!tiltActive()) return null
+    const [th, ph] = currentTilt()
+    const plane = planeOf(space)
+    return slicePolygon(tiltBox(), th, ph, c).pts.map((p) => uncycle(p, plane))
+  }
+
+  /** 2D の設定の箱の輪郭（D7 の c）: 斜めの断面なら箱を面で切った多角形 */
+  function syncTiltOutline(c: number) {
+    if (!tiltActive()) return viewer?.setBoxOutlinePolygon(null)
+    const [th, ph] = currentTilt()
+    viewer?.setBoxOutlinePolygon(slicePolygon(tiltBox(), th, ph, c).uv)
+  }
+
+  /** 面の傾きを t にする（スライダー・再生・面の式の欄・⟲） */
+  function setFlatTilt(t: [number, number], fromPlay = false) {
+    const next: [number, number] = [Math.min(90, Math.max(0, Number.isFinite(t[0]) ? t[0] : 0)), wrapDegrees(t[1])]
+    if (fromPlay || playingTilt) tiltLive = next
+    else space.flatTilt = next
+    if (!fromPlay && space.flatPlaneText !== undefined) space.flatPlaneText = undefined
+    planeError = ''
+    if (!flat || !flatSlice) return
+    flatTiltChanges++
+    tiltChanged()
+  }
+
+  /** 傾きが変わった後: 隅の図・輪郭・画素ごとの層の 1 次式を同じコマで直し、直せない式を頼む（SL10 の 4） */
+  function tiltChanged() {
+    const c = currentFlatPos()
+    viewer?.setInsetPlane(planeOf(space), c, insetPolygon(c))
+    syncTiltOutline(c)
+    const covered = viewer?.setFlatTilt(tiltFrames()) ?? new Set<number>()
+    const coarse = isCoarse()
+    for (const it of items) {
+      if (it.param) continue
+      // 画素ごとに描けている式は、動かしている間は頼まない（道 1）。止まったら裏のメッシュを作り直す
+      if (coarse && covered.has(it.id)) {
+        flatPosStale.add(it.id)
+        continue
+      }
+      flatPosStale.delete(it.id)
+      schedule(it, 0)
+    }
+  }
+
+  function toggleTiltPlay() {
+    if (playingTilt) return stopTiltPlay()
+    tiltLive = currentTilt()
+    space.flatPlaneText = undefined
+    playingTilt = true
+    animationChanged()
+  }
+
+  /** 傾きの再生を止める（傾きを space に入れる）。止まったら、細かく計算し直す */
+  function stopTiltPlay() {
+    if (!playingTilt && tiltLive === null) return
+    if (tiltLive !== null) {
+      space.flatTilt = tiltLive
+      tiltLive = null
+    }
+    playingTilt = false
+    animationChanged()
+  }
+
+  /** 傾きの再生の 1 コマ: θ を 0〜90° で往復（片道 4 秒 ÷ 速さ。φ はそのまま） */
+  function tiltPlayFrame(dt: number) {
+    const t = currentTilt()
+    const r = bounceStep(t[0], tiltDir, 0, 90, playStep(0, 90, dt, flatSpeed))
+    tiltDir = r.dir
+    setFlatTilt([r.pos, t[1]], true)
+  }
+
+  /** 面の式の欄（D17）: 1 次式から傾きと位置を決める（角度は丸めない）。誤りなら面は動かさない */
+  function applyPlaneText(text: string) {
+    const r = evalPlane(text, axisNames as [string, string, string], () => applyPlaneText(text))
+    if (r === null) return
+    if ('error' in r) {
+      planeError = r.error
+      return
+    }
+    const plane = planeOf(space)
+    const f = planeFromCoefficients(r.a, r.d, plane, currentTilt()[1], boxCenter(tiltBox()))
+    stopTiltPlay()
+    stopFlatPlay()
+    planeError = ''
+    space.flatTilt = f.tilt
+    setFlatPos(f.pos)
+    space.flatPlaneText = text.trim()
+    if (flat && flatSlice) {
+      flatTiltChanges++
+      tiltChanged()
+    }
+  }
+
+  // 箱・平面・位置・傾きが変わったら、隅の図の面と輪郭の多角形を合わせる（setFlatPos・setFlatTilt は同じコマで先に直す）
+  $effect(() => {
+    void [domain, flatTiltView, flat, flatSlice, space.flatPlane, space.flatPos, flatLive, space.axes]
+    untrack(() => {
+      const c = currentFlatPos()
+      viewer?.setInsetPlane(planeOf(space), c, insetPolygon(c))
+      syncTiltOutline(c)
+    })
+  })
 
   // ---- どこの断面かの小さな 3D の図と、設定の箱の輪郭（文書 10 の SL7・D7 の b と c）----
   // 2D で断面を見ている（位置のスライダーが出ている）間、画面の右下に設定の箱・軸・今の平面の半透明の面を小さく描き、2D の図に設定の箱の輪郭を点線で描く。
@@ -5136,8 +5354,10 @@
       if (insetShapes.has(it.id)) dropInsetShape(it.id)
       return
     }
-    const base = poiBase.get(it.id)
-    if (!base) return
+    const tilted = poiBase.get(it.id)
+    if (!tilted) return
+    // 隅の図の形は傾けない（傾けるのは面だけ。SL10）: 傾きを掛ける前の回転で頼む
+    const base = { ...tilted, space: untiltedSpace.get(it.id) ?? tilted.space }
     const req = insetRequest(base, domain, space.axes, perspectiveDistance(space.perspective, domain))
     const key = insetKey(req)
     const st = insetShapes.get(it.id)
@@ -5496,7 +5716,8 @@
   const sliceGraphOn = (item: PlotItem) => item.sliceGraph ?? sliceKind(item) === 'integral'
 
   /** グラフを出すか: 2D で断面を見ている（位置のスライダーが出ている）・行が見えている・入・対象 */
-  const sliceGraphShown = (item: PlotItem) => flat && (flatSlice || paintShown) && item.visible && sliceKind(item) !== null && sliceGraphOn(item)
+  // 斜めの断面（SL10）では出さない（A(c) は縦の座標で切った断面の積分。傾けた面の向きの積分はまだ無い。0 章）
+  const sliceGraphShown = (item: PlotItem) => flat && (flatSlice || paintShown) && !(flatSlice && isTilted(flatTiltView)) && item.visible && sliceKind(item) !== null && sliceGraphOn(item)
 
   /** 断面の積分を頼み直す（鍵が同じなら何もしない）。段ごとに頼み、鍵が変わったら途中でやめる */
   async function refreshSliceArea(item: PlotItem) {
@@ -6498,7 +6719,7 @@
       names={axisNames.map(prettyName) as [string, string, string]}
       plane={planeOf(space)}
       pos={flatLive ?? positionOf(space)}
-      range={planeRange(domain, planeOf(space))}
+      range={flatRangeView}
       slice={flatSlice || paintShown}
       playing={playingFlat}
       speed={flatSpeed}
@@ -6510,6 +6731,19 @@
         stopFlatPlay()
         setFlatPos(0)
       }}
+      tiltShown={flatSlice}
+      tilt={flatTiltView}
+      tiltPlaying={playingTilt}
+      onTilt={(t) => setFlatTilt(t)}
+      onTiltPlay={toggleTiltPlay}
+      onTiltReset={() => {
+        stopTiltPlay()
+        setFlatTilt([0, 0])
+      }}
+      planeText={planeTextView}
+      planeTextUser={space.flatPlaneText !== undefined}
+      {planeError}
+      onPlaneText={applyPlaneText}
     />
   {/if}
   <button

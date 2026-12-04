@@ -190,6 +190,13 @@ export class SliceInset {
   private theme: InsetTheme = { background: 0xf7f7f4, box: 0x9a9aa2, text: '#1f1f24' }
   private planeIndex: InsetPlane = 2
   private pos = 0
+  /** 斜めの断面（文書 10 の SL10）の面: 設定の箱を面で切った多角形（設定の座標）。null なら平面の長方形 */
+  private poly: V3[] | null = null
+  private quadGeo: THREE.BufferGeometry
+  private loopGeo: THREE.BufferGeometry
+  /** 多角形の面と縁（6 角まで。使わない頂点は描かない） */
+  private polyGeo: THREE.BufferGeometry
+  private polyLoopGeo: THREE.BufferGeometry
   private lastSize = 0
   private readonly tmp = { vp: new THREE.Vector4(), sc: new THREE.Vector4(), color: new THREE.Color() }
 
@@ -201,12 +208,19 @@ export class SliceInset {
     const quad = new THREE.BufferGeometry()
     quad.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3))
     quad.setIndex([0, 1, 2, 0, 2, 3])
+    this.quadGeo = quad
+    this.polyGeo = new THREE.BufferGeometry()
+    this.polyGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(18), 3))
+    this.polyGeo.setIndex([0, 1, 2, 0, 2, 3, 0, 3, 4, 0, 4, 5])
+    this.polyLoopGeo = new THREE.BufferGeometry()
+    this.polyLoopGeo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(18), 3))
     this.planeMat = new THREE.MeshBasicMaterial({ color: AXIS_COLORS[2], transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false })
     this.plane = new THREE.Mesh(quad, this.planeMat)
     this.plane.matrixAutoUpdate = false
     this.plane.renderOrder = 2
     const loop = new THREE.BufferGeometry()
     loop.setAttribute('position', new THREE.Float32BufferAttribute([-0.5, -0.5, 0, 0.5, -0.5, 0, 0.5, 0.5, 0, -0.5, 0.5, 0], 3))
+    this.loopGeo = loop
     this.edgeMat = new THREE.LineBasicMaterial({ color: AXIS_COLORS[2] })
     this.edge = new THREE.LineLoop(loop, this.edgeMat)
     this.edge.matrixAutoUpdate = false
@@ -289,26 +303,56 @@ export class SliceInset {
     this.camera.far = dist + r * 2
     this.camera.lookAt(0, 0, 0)
     this.camera.updateProjectionMatrix()
-    this.setPlane(this.planeIndex, this.pos, true)
+    this.setPlane(this.planeIndex, this.pos, true, this.poly)
   }
 
-  /** 今の平面と位置（面の行列だけを変える。毎コマ呼んでよい）。変わったら true */
-  setPlane(plane: InsetPlane, pos: number, force = false): boolean {
-    if (!force && plane === this.planeIndex && pos === this.pos) return false
+  /**
+   * 今の平面と位置（面の行列だけを変える。毎コマ呼んでよい）。変わったら true。
+   * poly があれば（斜めの断面。SL10）、平面の長方形の代わりに、設定の箱を面で切った多角形（設定の座標）を描く
+   */
+  setPlane(plane: InsetPlane, pos: number, force = false, poly: V3[] | null = null): boolean {
+    const samePoly = poly === this.poly || (!!poly && !!this.poly && poly.length === this.poly.length && poly.every((p, k) => p.every((v, j) => v === this.poly![k][j])))
+    if (!force && plane === this.planeIndex && pos === this.pos && samePoly) return false
     const colorChanged = plane !== this.planeIndex || force
     this.planeIndex = plane
     this.pos = pos
+    this.poly = poly && poly.length >= 3 ? poly.map((p) => [...p] as V3) : null
     if (colorChanged) {
       this.planeMat.color.setHex(AXIS_COLORS[plane])
       this.edgeMat.color.setHex(AXIS_COLORS[plane])
     }
-    if (!this.box || !Number.isFinite(pos)) {
+    // 傾けた面が箱に当たらない（SL10）: 面を出さない
+    if (!this.box || !Number.isFinite(pos) || (poly !== null && poly.length < 3)) {
       this.plane.visible = false
       this.edge.visible = false
       return true
     }
     this.plane.visible = true
     this.edge.visible = true
+    if (this.poly) {
+      const box = this.box
+      const at = this.poly.map((p) => toInset(box, p))
+      const a = this.polyGeo.getAttribute('position') as THREE.BufferAttribute
+      const b = this.polyLoopGeo.getAttribute('position') as THREE.BufferAttribute
+      for (let k = 0; k < 6; k++) {
+        const p = at[Math.min(k, at.length - 1)]
+        a.setXYZ(k, p[0], p[1], p[2])
+        b.setXYZ(k, p[0], p[1], p[2])
+      }
+      a.needsUpdate = true
+      b.needsUpdate = true
+      this.polyGeo.setDrawRange(0, 3 * (at.length - 2))
+      this.polyLoopGeo.setDrawRange(0, at.length)
+      this.plane.geometry = this.polyGeo
+      this.edge.geometry = this.polyLoopGeo
+      this.plane.matrix.identity()
+      this.edge.matrix.identity()
+      this.plane.matrixWorldNeedsUpdate = true
+      this.edge.matrixWorldNeedsUpdate = true
+      return true
+    }
+    this.plane.geometry = this.quadGeo
+    this.edge.geometry = this.loopGeo
     planeMatrix(this.box, plane, pos, this.plane.matrix)
     this.edge.matrix.copy(this.plane.matrix)
     this.plane.matrixWorldNeedsUpdate = true
@@ -321,7 +365,8 @@ export class SliceInset {
     this.plane.updateMatrixWorld(true)
     const pos = this.plane.geometry.getAttribute('position')
     const out: V3[] = []
-    for (let i = 0; i < pos.count; i++) {
+    const count = this.poly ? this.poly.length : pos.count
+    for (let i = 0; i < count; i++) {
       const v = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(this.plane.matrixWorld)
       out.push([v.x, v.y, v.z])
     }
