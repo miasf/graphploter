@@ -5661,6 +5661,12 @@ fn topology_source(plot: &equation::Plot, built: &Built) -> Option<TopologySourc
     if parametric {
         return built.shape.as_ref().is_some_and(|s| s.grid.is_some() && !s.solid).then_some(TopologySource::Shape);
     }
+    // 3D の ∂V の行（文書 11 の BD4）: 面のメッシュで測る（面の成分・χ）
+    if let P::System { eqs, scene: Some(s), .. } = plot {
+        if eqs.is_empty() && s.relative.is_empty() && matches!(s.root, boundary::Node::Boundary(_)) {
+            return Some(TopologySource::Mesh);
+        }
+    }
     let implicit = match plot {
         P::Multi(ps) => !ps.is_empty() && ps.iter().all(|p| matches!(p, P::Implicit { .. })),
         p => matches!(p, P::Implicit { .. }),
@@ -5997,10 +6003,12 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         // 不等式の領域の回す前の形（陰関数の上と同じ）: 回す前の不等式で、回転の中心から表示範囲の角までの距離 ρ の立方体に作る。
         // 小さい領域は fit_to_shape で領域の周りだけの格子にするので、回転の再生・ドラッグ中も止まったときと同じ細かさで回る
         // （前は再生のたびに格子 16 ほどで作り直して、境目がぎざぎざに崩れて見えた）
-        P::System { eqs, local: Some(lr), .. } if ctx.local && eqs.is_empty() => {
+        P::System { eqs, local: Some(lr), strict, .. } if ctx.local && eqs.is_empty() => {
             let ext = rotated_domain(space, dom);
+            // 面の型（文書 11 の BD4）も、止まったときと同じに（回す前の不等式の「かつ」で）
+            let typing = boundary::faces::face_types_on().then(|| boundary::FaceTyping::new(boundary::SetScene::from_cuts(&lr.cuts, strict), &ext));
             let mut m = fit_to_shape(ext, ctx.implicit_resolution, |d| {
-                system::region_faces(&lr.cuts, &lr.faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine)
+                system::region_faces_typed(&lr.cuts, strict, &lr.faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref())
             });
             mesh::add_cluster_lod(&mut m);
             let local = mesh::LocalMesh { mesh: m, prog: lr.max.clone(), dims: space.dims, axes: space.axes, slice: space.slice.clone() };
@@ -6269,7 +6277,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         // 霧: G = max G_i（全部の不等式を満たす所が G ≤ 0）を格子で返す。面を作らないので、境目の面を作るより軽い
         // （面は G_i ごとに格子で計算した上で、細分・切り取り・ふたを作る）
-        P::System { eqs, cuts, .. } if eqs.is_empty() && ctx.region_fog => {
+        // ∂V など、塗りの領域に入らない面のある行（文書 11 の BD4）は霧にしない
+        P::System { eqs, cuts, scene, .. } if eqs.is_empty() && ctx.region_fog && !scene.as_deref().is_some_and(boundary::faces::has_thin_faces) => {
             let n = ctx.implicit_resolution.clamp(24, 128);
             let mut g = grid_values(&cuts[0], dom, n);
             for c in &cuts[1..] {
@@ -6282,7 +6291,24 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.volume = Some((region_distance(&g, dom, n), n));
         }
         P::System { eqs, cuts, faces, strict, scene, .. } if eqs.is_empty() => {
-            b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| system::region_faces(cuts, faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine));
+            // 面の型（文書 11 の BD4）: 所属の式（論理式・集合の書き方・∂ などの木。無ければ不等式の「かつ」）で、境界でない面を捨てる。
+            // 位相の演算のある木は、塗りの領域の面に入らない面（薄い部分・切れ目。∂V はこれだけ）を原子ごとの候補の面から足す
+            let typing = boundary::faces::face_types_on().then(|| {
+                let set = match scene {
+                    Some(s) => (**s).clone(),
+                    None => boundary::SetScene::from_cuts(cuts, strict),
+                };
+                boundary::FaceTyping::new(set, &dom)
+            });
+            let thin = typing.as_ref().is_some_and(|t| boundary::faces::has_thin_faces(&t.scene));
+            let boundary_only = typing.as_ref().is_some_and(|t| matches!(t.scene.root, boundary::Node::Boundary(_)));
+            b.inner = fit_to_shape(dom, ctx.implicit_resolution, |d| {
+                let m = system::region_faces_typed(cuts, strict, faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref());
+                match &typing {
+                    Some(t) if thin => mesh::merge(vec![m, t.thin_faces(d, ctx.implicit_resolution, ctx.implicit_refine)], false),
+                    _ => m,
+                }
+            });
             // 点を調べる（文書 11 の PT1 の 6）: 内点・境界点・外点と、境界の面のメッシュの頂点までの距離（近似。表示範囲の端のふたは除く）
             b.probe_available = true;
             if let Some(pr) = &ctx.probe {
@@ -6298,10 +6324,28 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 let r = boundary::probe_3d(&set, &verts, pr.p, pr.metric, 1e-4 * set.size);
                 b.set_probe = probe_info(pr, &r, 3, true);
             }
-            b.fields.push(mesh::Field::region_strict(cuts, strict));
+            // ∂V の行は面だけ（表示範囲の端のふたを作らない。2.5）
+            if !boundary_only {
+                b.fields.push(mesh::Field::region_strict(cuts, strict));
+            }
+            let label = typing.as_ref().and_then(|t| t.scene.topology_label());
             let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / ctx.implicit_resolution.max(2) as f64).fold(f64::INFINITY, f64::min);
-            if let Some(t) = system::thin_region(cuts, &b.inner, h) {
-                b.kind = format!("{}（厚さ約 {}。格子より薄い）", b.kind, critical::num_text(t));
+            if label.is_none() {
+                if let Some(t) = system::thin_region(cuts, &b.inner, h) {
+                    b.kind = format!("{}（厚さ約 {}。格子より薄い）", b.kind, critical::num_text(t));
+                }
+            }
+            // 分類の文（BD4 の 3・4）: ∂V は「集合の境界（面）」、閉包・内部は V と同じ絵で、含む・含まないを文で
+            if let Some(t) = &typing {
+                if let Some(label) = label {
+                    b.kind = if boundary_only { format!("{label}（面）") } else { label.to_string() };
+                    if boundary_only && b.inner.indices.is_empty() {
+                        expand::add_note("表示範囲の中に境界はありません");
+                    }
+                }
+                if let Some(note) = t.note() {
+                    expand::add_note(note);
+                }
             }
         }
         P::SetImage(_) => unreachable!("set images are built before the 2D/3D split"),

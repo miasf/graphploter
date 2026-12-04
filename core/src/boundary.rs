@@ -20,10 +20,12 @@ use crate::mesh::Domain;
 use crate::parser::{BinOp, Expr, Formula};
 
 pub mod components;
+pub mod faces;
 pub mod integral;
 mod outline;
 pub mod probe;
 pub use components::{components_2d, Components};
+pub use faces::FaceTyping;
 pub use integral::{boundary_parts, BoundaryParts, Piece};
 pub use outline::{atom_values_at, outline_2d, shortest, snap_between, Outline2d};
 pub use probe::{probe, probe_3d, Probe};
@@ -715,7 +717,7 @@ impl SetScene {
     }
 
     /// 全部の原子の値（原子ごとに、点の数だけ）
-    fn values(&self, pts: &[[f64; 3]]) -> Vec<Vec<f64>> {
+    pub(crate) fn values(&self, pts: &[[f64; 3]]) -> Vec<Vec<f64>> {
         let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|p| p[c]).collect());
         (0..self.atoms.len()).map(|j| self.atom_values(j, &cols, pts.len())).collect()
     }
@@ -796,7 +798,6 @@ impl SetScene {
     /// 相対位相（2.6）では、法線を面に沿わせ、ずらした点を面の上へ寄せる
     pub fn triples(&self, cand: Cand, pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64) -> Vec<Triple> {
         assert_eq!(pts.len(), normals.len());
-        let n = pts.len();
         // 点の上: 候補の零点の原子は「ちょうど 0」、面の等式も「ちょうど 0」、ほかは許しの中なら「ちょうど 0」
         let mut on = self.values(pts);
         for (j, vs) in on.iter_mut().enumerate() {
@@ -809,6 +810,14 @@ impl SetScene {
                 vs.iter_mut().filter(|v| v.abs() <= e).for_each(|v| *v = 0.0);
             }
         }
+        self.triples_on(&on, pts, normals, delta)
+    }
+
+    /// [`SetScene::triples`] の、点の上の原子の値（原子ごとに点の数だけ。「ちょうど 0」は 0、定義されないは NaN）を
+    /// 先に決めて渡す版（3D の面の三角形の型。文書 11 の BD4）
+    pub(crate) fn triples_on(&self, on: &[Vec<f64>], pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64) -> Vec<Triple> {
+        assert_eq!(pts.len(), normals.len());
+        let n = pts.len();
         let dirs = if self.relative.is_empty() { normals.to_vec() } else { self.along(pts, normals) };
         // 位相の演算のある木（BD3）では、根の型は演算で薄い部分になる（∂ はいつも (0,1,0)）ので、調べ直すかは葉だけで決める。
         // 根で決めると、δ を縮めたときに、折れ線の弦のたわみ（候補の線から δ/100 より離れる）で両側が同じ側に落ちる

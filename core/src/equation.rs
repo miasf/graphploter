@@ -1689,15 +1689,15 @@ fn planar_condition(set: &crate::parser::SetE, space: &Space) -> Result<crate::p
     }))
 }
 
-/// 2D の不等式の領域（[`Plot::System`] の等式なし）に、所属の式を持たせる（文書 11 の BD2）。原子は `cuts` と同じく、
-/// 座標系の名前・回転・隠れた座標の値を入れて、表示中の 3 つの座標の式にする。作れなければそのまま
-fn with_scene(mut plot: Plot, clauses: &[Vec<crate::logic::Lit>], params: &Params, space: &Space) -> Plot {
+/// 不等式の領域（[`Plot::System`] の等式なし）に、所属の式を持たせる（文書 11 の BD2。3D の面の型は BD4。`dims` は表示の次元）。
+/// 原子は `cuts` と同じく、座標系の名前・回転・隠れた座標の値を入れて、表示中の 3 つの座標の式にする。作れなければそのまま
+fn with_scene(mut plot: Plot, clauses: &[Vec<crate::logic::Lit>], params: &Params, space: &Space, dims: usize) -> Plot {
     let Plot::System { eqs, scene, .. } = &mut plot else { return plot };
     if !eqs.is_empty() {
         return plot;
     }
     let compile = |e: &Expr| shown_program(e, params, space);
-    if let Ok(mut s) = crate::boundary::SetScene::from_lits(clauses, 2, &compile) {
+    if let Ok(mut s) = crate::boundary::SetScene::from_lits(clauses, dims, &compile) {
         // 原子の式も、`g` と同じ表示中の 3 つの座標の式にしておく（注目する点で記号微分する。文書 15 の PI5）
         for a in &mut s.atoms {
             a.expr = a.expr.as_ref().map(|e| shown_expr(e, space));
@@ -1863,7 +1863,15 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
             chains.push(everything());
         }
         let plot = compile_chains(chains, params, space)?;
-        return Ok(if planar { with_scene(plot, &whole, params, space) } else { plot });
+        // 3D 表示の不等式だけの条件も、所属の式で面の型を決める（文書 11 の BD4。3D では ≠ は塗りに入れないので、`whole` は `cuts` と同じ条件）
+        let solid = !flat && !space.complex_coords && whole[0].iter().all(|l| l.op != Op::Eq);
+        return Ok(if planar {
+            with_scene(plot, &whole, params, space, 2)
+        } else if solid {
+            with_scene(plot, &whole, params, space, 3)
+        } else {
+            plot
+        });
     }
     let (regions, surfaces): (Vec<&Vec<Lit>>, Vec<&Vec<Lit>>) = expanded.iter().partition(|c| c.iter().all(|l| l.op != Op::Eq));
     let mut plots = Vec::new();
@@ -1879,7 +1887,12 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
         let chain = Chain { exprs: vec![g, Expr::Num(0.0)], rels: vec![if strict { Rel::Lt } else { Rel::Le }], pos: vec![0, 0] };
         let plot = compile_chains(vec![chain], params, space)?;
         // 線は、まとめた 1 本の不等式でなく所属の式から作る（かたまりの継ぎ目の偽の線・混ざった不等号。文書 11 の BD2）
-        plots.push(if flat && surfaces.is_empty() { with_scene(plot, &whole, params, space) } else { plot });
+        // 3D 表示でも、かたまりの継ぎ目の面を型で捨てる（BD4）
+        plots.push(if surfaces.is_empty() && !space.complex_coords {
+            with_scene(plot, &whole, params, space, if flat { 2 } else { 3 })
+        } else {
+            plot
+        });
     }
     for c in surfaces {
         plots.push(compile_chains(c.iter().map(chain_of).collect(), params, space)?);
@@ -1927,10 +1940,13 @@ fn topology_formula(formula: &crate::parser::Formula, params: &Params, space: &S
     use crate::parser::Chain;
     let lookup = crate::expand::set_def;
     let shown: Vec<String> = space.shown().to_vec();
-    let tree = crate::logic::topology(formula, &shown[..2], &lookup)?;
-    if !flat_view() || space.complex_coords {
-        return Err("∂・閉包・内部・外部は、今は 2D 表示で描けます（3D 表示ではまだ描けません）".into());
+    // 3D 表示（文書 11 の BD4）: 座標は 3 つ。面は型で決める（lib.rs の `FaceTyping`）
+    let flat = flat_view();
+    let dims = if flat { 2 } else { 3 };
+    if space.complex_coords {
+        return Err("∂・閉包・内部・外部は、複素数の座標では描けません".into());
     }
+    let tree = crate::logic::topology(formula, &shown[..dims], &lookup)?;
     // 葉ごとに選言標準形にして、原子の式を展開する
     let tree = tree.try_map(&mut |leaf: &crate::parser::Formula| {
         let clauses = crate::logic::clauses(leaf, &shown, &lookup)?;
@@ -1943,7 +1959,10 @@ fn topology_formula(formula: &crate::parser::Formula, params: &Params, space: &S
             })
             .collect::<Result<Vec<_>, String>>()
     })?;
-    let scene = crate::boundary::SetScene::from_topo(&tree, 2, &|e: &Expr| shown_program(e, params, space))?;
+    let scene = crate::boundary::SetScene::from_topo(&tree, dims, &|e: &Expr| shown_program(e, params, space))?;
+    if !flat && !scene.relative.is_empty() && matches!(scene.root, crate::boundary::Node::Boundary(_)) {
+        return Err("曲面の縁 ∂S は、今は 3D 表示で描けません（積分の範囲には使えます）".into());
+    }
     // 塗る所の式（原子の式 g に戻す。向きが逆の条件は −g）
     let fill: Vec<Vec<Lit>> = scene
         .fill_clauses()?
@@ -1969,10 +1988,12 @@ fn topology_formula(formula: &crate::parser::Formula, params: &Params, space: &S
     // 塗りの領域の行に、木の所属の式を持たせる（等式のある塗り = 曲線の閉包などは、今までどおり曲線として描く）
     let mut placed = false;
     let mut put = |p: &mut Plot| {
-        if let Plot::System { eqs, scene: slot, .. } = p {
+        if let Plot::System { eqs, scene: slot, local, .. } = p {
             if eqs.is_empty() && !placed {
                 *slot = Some(Box::new(scene.clone()));
                 placed = true;
+                // 回す前の形（`local`）は不等式の「かつ」だけで作るので、木の面（∂V の薄い部分）が描けない。回転のたびに作り直す
+                *local = None;
             }
         }
     };
