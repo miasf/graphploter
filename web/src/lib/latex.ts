@@ -2185,6 +2185,13 @@ export interface IntegralView {
    * inPlane は曲線が座標の平面（2D・x = c・y = c・z = c）の上にあるか（広げた先を座標軸の上にできる。D10。curtain.ts の unrollTarget）
    */
   curtain?: { e: [number, number, number]; length: string; inPlane: boolean }
+  /**
+   * 被積分関数の曲面 z = f(x, y) の LaTeX（文書 12 の IV6。平面の曲線の上のスカラーの線積分・2 重積分で、被積分関数が平面の点の関数のとき）。
+   * 画面は添えの行（役 integrand）として、濃さのスライダーで出す
+   */
+  surface?: string
+  /** 通して再生（IV6）の段の組（幕・2 重積分の図のとき。integralStory.ts） */
+  story?: import('./integralStory').StoryKind
 }
 
 /** 累積関数の図の、今の x₀ での値の式など（#167） */
@@ -3289,6 +3296,21 @@ const between = (lo: Token[], hi: Token[], s: number): string => {
   return `\\left(${a}\\right)+${numTex(s)}\\left(\\left(${b}\\right)-\\left(${a}\\right)\\right)`
 }
 
+/** 展開してはじめて x, y が出てくる記号（∇ · 𝐅・定義したベクトル場の名前）。被積分関数の曲面にはしない */
+const OPAQUE_BODY = new Set(['\nabla', '\vec', '\mathbf', '\boldsymbol', '\mathbb'])
+
+/**
+ * 被積分関数の曲面 z = f(x, y)（文書 12 の IV6）。from の 2 つの変数を x・y に読み替える（2 重積分の立体と同じ座標）。
+ * 展開の要る記号（∇・𝐅）や、読み替えた後に z が残る中身は描かない（undefined）
+ */
+function integrandSurface(body: Token[], from: string[]): string | undefined {
+  if (body.length === 0 || body.some((t) => OPAQUE_BODY.has(t))) return undefined
+  const to = new Map(from.map((n, k) => [n, 'xy'[k]]))
+  const out = body.map((t) => to.get(t) ?? t)
+  if (out.includes('z')) return undefined
+  return `z=${joinToks(out)}`
+}
+
 /** 被積分関数がベクトル場の演算（∇ · 𝐅）なら、その場 𝐅（矢印で添える）。ベクトル場の積分なら中身そのもの */
 function fieldOf(body: Token[], vector: boolean): Token[] | null {
   // 定義した場の名前だけ（F・𝐅）なら、定義の行がもう矢印を描いているので、重ねない
@@ -3429,10 +3451,13 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       }
     }
     if (names.length === 2) {
+      // 被積分関数の曲面（IV6）: 立体と同じ座標（外側の変数が x、内側が y）の z = f
+      const surface = integrandSurface(body, names)
       return {
         latex: set(paren(`${names.join(',')},${extra[0]}`), `${joinToks(cond)},${betweenZero(extra[0])}`),
         note: '領域の上の、高さが被積分関数の立体（体積が積分の値。高さ 0 より下は負）',
         lift: true,
+        ...(surface ? { surface, story: 'double' as const } : {}),
         ...swept,
       }
     }
@@ -3495,6 +3520,8 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       ? `\\left.${joinToks(body)}\\right|_{${pt.map((c, k) => `${'xyz'[k]}=${c}`).join(',')}}`
       : paren(substitute(body, pt.map((c) => tokenize(c))))
   const value = valueAt(comps.map(joinToks))
+  /** 被積分関数の曲面（IV6）にできない中身（展開の要る記号・定義した関数の名前だけ。x・y だけの中身はそのまま曲面にできる） */
+  const opaqueSurface = opaque && !(body.length === 1 && (body[0] === 'x' || body[0] === 'y'))
   const range = `${joinToks(cond)},0\\le ${s}\\le 1`
   const finish = (latex: string) => joinToks(tokenize(latex).map((t) => rename.get(t) ?? t))
 
@@ -3588,28 +3615,40 @@ function integralView(toks: Token[], i: number, progress: number, scale: number,
       ...swept,
     })
     if (dim === 2) {
-      // 平面の曲線: 高さが被積分関数の幕（z の向き）。F · dr は接線の向きの成分 F · r′ / |r′|
+      // 平面の曲線: 高さが被積分関数の幕（z の向き）。F · dr は接線の向きの成分 F · r′ / |r′|。
+      // スカラーの線積分で、被積分関数が平面の点の関数なら、被積分関数の曲面 z = f(x, y) も出せる（IV6。幕の上の縁が曲面に乗る）
+      // （P dx の形は、高さが中身そのものでないので出さない）
+      const form = span.vars.length === 1 && COORD_LETTERS.has(span.vars[0])
+      const surface = span.vector || form || usesParams || opaqueSurface ? undefined : integrandSurface(body, ['x', 'y'])
       return {
         ...curtain([0, 0, 1], true, span.vector ? '曲線の上の幕（高さは F の接線の向きの成分。面積が積分の値）' : '曲線の上の幕（高さが被積分関数。面積が積分の値）'),
         lift: true,
+        ...(surface ? { surface } : {}),
+        story: surface ? 'scalarLine' : 'vectorLine',
       }
     }
     // 平面の上の空間の曲線: 平面に垂直な向き e（座標の平面なら座標軸）に立てた幕。座標の平面なら座標軸の上に広げる
     // （z = c・y = c の平面は x 軸、x = c の平面は y 軸。斜めの平面は、始点の接線の向きに広げる。D10）
     const e: [number, number, number] = fixed !== undefined ? [0, 1, 2].map((k) => (k === fixed ? 1 : 0)) as [number, number, number] : normal!
     const toward = fixed !== undefined ? `${'xyz'[fixed]} 軸の向き` : '曲線が乗っている平面に垂直な向き'
-    return curtain(
-      e,
-      fixed !== undefined,
-      span.vector ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）` : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
-    )
+    // 空間の曲線の幕は、被積分関数の曲面を出さない（通して再生は ② 経路を引く・⑤ 広げる・⑥ だけ）
+    return {
+      ...curtain(
+        e,
+        fixed !== undefined,
+        span.vector ? `曲線の上の幕（${toward}の高さは F の接線の向きの成分。面積が積分の値）` : `曲線の上の幕（${toward}の高さが被積分関数。面積が積分の値）`,
+      ),
+      story: 'vectorLine',
+    }
   }
   if (dim === 2) {
     if (span.vector) throw new LatexError('平面の領域の上の F · dS は描けません')
+    const surface = usesParams || opaqueSurface ? undefined : integrandSurface(body, ['x', 'y'])
     return {
       latex: finish(set(paren(`${comps.map(joinToks).join(',')},${s}${value}`), range)),
       note: '領域の上の、高さが被積分関数の立体（体積が積分の値）',
       lift: true,
+      ...(surface ? { surface, story: 'double' as const } : {}),
       ...swept,
     }
   }

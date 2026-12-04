@@ -5,7 +5,7 @@
   import { onlyColorKeys, rasterDefaults, sheetCount } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
   import NumberInput from './lib/NumberInput.svelte'
@@ -59,6 +59,7 @@
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
+  import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import type { MotionMode } from './lib/motionQuality'
   import { fieldsFromRow, rowWithInit, rowWithStart } from './lib/odeConditions'
@@ -1139,10 +1140,13 @@
   const again = new Set<number>()
   /** 最後に計算を頼んだ・計算が終わった時刻（ベンチマークが、計算が全部終わるのを待つのに使う） */
   let lastPlotActivity = 0
+  /** 計算を頼む予定があって、まだ始まっていない式（通して再生（IV6）が、図が描けるのを待つのに使う） */
+  const pendingPlot = new Set<number>()
 
   function schedule(item: PlotItem, delay = 200) {
     lastPlotActivity = performance.now()
     clearTimeout(timers.get(item.id))
+    pendingPlot.add(item.id)
     timers.set(item.id, setTimeout(() => replot(item), delay))
   }
 
@@ -1306,10 +1310,12 @@
 
   /** `full` なら、2段階の表示をせずに細かく計算する（2段階の表示の2回目） */
   async function replot(item: PlotItem, full = false) {
+    pendingPlot.delete(item.id)
     // 非表示の式は計算しない（表示したときに計算する）。パラメータの行は、ほかの式が使うので計算する
     // （item.param は計算した後に入るので、保存から開いた直後の非表示のスライダーの行は、文字の形で見分ける。
-    // 見分けないと、一度も計算されず、そのパラメータを使う式が「変数 'c' はここでは使えません」になる）
-    if (!item.visible && !item.param && !looksLikeParam(item.latex)) {
+    // 見分けないと、一度も計算されず、そのパラメータを使う式が「変数 'c' はここでは使えません」になる）。
+    // 被積分関数の曲面の行（IV6）は、濃さ 0 で隠している間も計算しておく（濃さを上げたときに作り直さない）
+    if (!item.visible && !item.param && !looksLikeParam(item.latex) && !item.auxSurfaceRow) {
       item.stale = true
       item.sequenceTable = undefined
       const previous = sourceDefinitionName(lastDefSource.get(item.id) ?? '')
@@ -1856,14 +1862,20 @@
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     // 持ち上げ（IV3）: z = f の行と、持ち上げられる積分の図の行（届いた図形の種類で決める。2D 表示では Viewer が 1 にする）
     viewer.setLift(item.id, liftOf(item, res.kind))
-    // 幕を広げる（IV5）: 今の μ で組み立てる（進み具合・表示範囲で作り直しても、広げたまま）
-    if (item.curtain) viewer.setCurtain(item.id, unrollOf(item))
+    // 幕を広げる（IV5）: 今の μ で組み立てる（進み具合・表示範囲で作り直しても、広げたまま）。
+    // 通して再生（IV6）の途中なら、今の経路の割合 upTo でも
+    if (item.curtain) viewer.setCurtain(item.id, unrollOf(item), storyUpTo(item))
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, res.mesh, item)
     // 線積分の幕（IV4）: 色の帯の目盛りは幕の高さの色の範囲。幕の面積は、積分の値と比べる（節が足りない形の「幕は近似です」）
     if (item.curtain && !res.mesh.transformOnly) {
       item.auxColorScale = viewer.heightScale(item.id) ?? item.auxColorScale
       const area = viewer.curtainArea(item.id)
       item.auxCurtainArea = area !== undefined ? { latex: inputLatex, area } : undefined
+    }
+    // 被積分関数の曲面（IV6）の形が変わった: 色の範囲を借りている幕の、色の帯の目盛りを決め直す
+    if (item.auxSurfaceRow && !res.mesh.transformOnly) {
+      const view = items.find((x) => x.integralOf === item.integralOf && x.integralRole === undefined)
+      if (view?.curtain && view.heightRangeOf === item.id) view.auxColorScale = viewer.heightScale(view.id) ?? view.auxColorScale
     }
     if (res.mesh.usesVertical) usesVertical.add(item.id)
     else usesVertical.delete(item.id)
@@ -2585,6 +2597,9 @@
     view.auxColorChoice = ok?.colorChoice || undefined
     // 値の色の段（IV2）: 元の式の設定を、図の行の見た目にする（形は変わらない）
     view.bands = valueColor ? item.integralBands : undefined
+    // 被積分関数の曲面と通して再生（IV6）: 出せる図のときだけ
+    view.auxSurface = ok?.surface
+    view.auxStory = ok?.story
     // 持ち上げ（IV3）: 図の高さが縦の向き（3D 表示の幕・立体）なら、スライダーを出す
     view.auxLift = ok?.lift || undefined
     view.auxSweep = ok?.sweep
@@ -2595,7 +2610,9 @@
     if (ok?.parts) view.color = POSITIVE_COLOR
     updateIntegralValue(item, ok?.partial, (ok?.target?.count ?? 0) > 1 && (item.integralProgress ?? 1) >= 1 && !ok?.accum, ok?.parts, curtain?.length)
     // 添えて描くもの（定積分の近似の図も、ここに足す）
-    const want = [...(ok?.extras ?? [])]
+    const want: (IntegralExtra & { surface?: boolean })[] = [...(ok?.extras ?? [])]
+    // 被積分関数の曲面（IV6）: 濃さを一度でも動かしたら行を作る（濃さ 0 は非表示。動かしていなければ今までと同じ行の数）
+    if (ok?.surface && item.integralSurface !== undefined) want.push({ role: 'integrand', latex: ok.surface, label: '被積分関数の曲面 z = f(x, y)', surface: true })
     const rv = ok && item.riemann && ok.accum?.defined !== false ? riemannDisplay(item.latex, item.riemann.method, item.riemann.n, item.integralTarget ?? 0, accumAt(item)) : null
     // 上下の端が同じ（値は 0）なら、近似の図は出さない
     if (rv && !('error' in rv) && rv.latex) want.push({ role: 'riemann', latex: rv.latex, label: rv.label })
@@ -2617,6 +2634,11 @@
           // 負の寄与は、図そのもの（正の寄与）と同じ濃さ
           opacity: e.role === 'field' ? 0.8 : e.role === 'path' ? 0.45 : e.role === 'riemann' ? 0.6 : e.role === 'negative' ? (view.opacity ?? 0.55) : 1,
           ranges: { t: ['0', '1'], u: ['0', '1'], v: ['0', '1'] },
+          // 被積分関数の曲面（IV6）: 幕と同じ高さの色（発散型）。濃さは applySurface が入れる
+          // 格子線は引かない（面を薄くしても線は不透明で残り、④ で「曲面が消えて幕が残る」にならない）
+          ...(e.surface
+            ? { auxSurfaceRow: true, heightColor: 'signed' as const, behind: true, opacity: 0, visible: false, grid: { enabled: false, x: 1, y: 1, z: 0, u: 24, v: 24, w: 24, width: 1 } }
+            : {}),
         })
         items.push(x)
         x = items[items.length - 1]
@@ -2627,6 +2649,49 @@
         schedule(x, fresh ? 0 : 60)
       }
     }
+    applySurface(item)
+  }
+
+  /** 被積分関数の曲面の行の不透明度の上限（濃さ 1 のとき）。1 未満にして、濃さを動かしても半透明の描き方を切り替えない（シェーダーを作り直さない） */
+  const SURFACE_OPACITY = 0.85
+
+  /**
+   * 被積分関数の曲面（IV6）の濃さ・色の段を、曲面の行に入れる（計算し直さない）。曲面を出している間は、幕・立体の高さの色の範囲を曲面から借り
+   * （縁で色をそろえる。6 章）、2 重積分の立体も高さの色にする。曲面を出していなければ今までの図の見た目
+   */
+  function applySurface(item: PlotItem) {
+    const view = integralItem(item)
+    const row = integralExtras(item).find((it) => it.auxSurfaceRow)
+    const s = item.integralSurface ?? 0
+    const shown = row !== undefined && s > 0
+    if (row) {
+      const o = SURFACE_OPACITY * s
+      if (row.opacity !== o || row.visible !== shown || row.bands !== item.integralBands) {
+        row.opacity = o
+        row.visible = shown
+        row.bands = item.integralBands
+        viewer?.setStyle(row.id, row)
+      }
+    }
+    if (!view) return
+    const hc = view.curtain || shown ? ('signed' as const) : undefined
+    const from = shown ? row.id : undefined
+    const bands = view.valueColor || hc ? item.integralBands : undefined
+    if (view.heightColor !== hc || view.heightRangeOf !== from || view.bands !== bands) {
+      view.heightColor = hc
+      view.heightRangeOf = from
+      view.bands = bands
+      viewer?.setStyle(view.id, view)
+      if (view.curtain) view.auxColorScale = viewer?.heightScale(view.id) ?? view.auxColorScale
+    }
+  }
+
+  /** 被積分関数の曲面の濃さを変える（IV6）。初めて動かしたときだけ曲面の行を作って計算し、その後は見た目だけ（計算し直さない） */
+  function setIntegralSurface(item: PlotItem, v: number) {
+    const first = item.integralSurface === undefined
+    item.integralSurface = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
+    if (first) updateIntegral(item, 0)
+    else applySurface(item)
   }
 
   /** 定積分の近似の値（式の id → 近似の値・正確な値・誤り） */
@@ -2663,6 +2728,7 @@
 
   /** 線積分の図を、図形（幕）と値の色で塗った曲線とで切り替える */
   function setIntegralColor(item: PlotItem, on: boolean) {
+    stopStory(item)
     item.integralColor = on || undefined
     updateIntegral(item, 0)
   }
@@ -2670,10 +2736,8 @@
   /** 値の色で塗った積分の図の、色の段（IV2）を変える（n が無ければなめらか）。計算し直さず、図の行の見た目だけを変える */
   function setIntegralBands(item: PlotItem, n: number | undefined) {
     item.integralBands = n
-    const view = items.find((it) => it.integralOf === item.id && it.integralRole === undefined)
-    if (!view) return
-    view.bands = view.valueColor ? n : undefined
-    viewer?.setStyle(view.id, view)
+    // 図の行（値の色・高さの色のとき）と、被積分関数の曲面の行（IV6）
+    applySurface(item)
   }
 
   /** 行の高さの色（IV3。⚙ の「高さの色」）を変える（無ければ今までの塗り方）。計算し直さない */
@@ -2696,7 +2760,8 @@
 
   /** 持ち上げを使う z = f の行（一度でも動かした行。3D 表示）は、高さを箱の 16 倍まで作る（IV3。箱の外の高い所が、縮めると箱の中へ入ってくる） */
   function tallFor(item: PlotItem): PlotRequest['integralView'] | null {
-    return !flat && item.integralOf === undefined && item.lift !== undefined ? { tall: LIFT_TALL } : null
+    // 被積分関数の曲面の行（IV6）も、図と一緒に持ち上げるので広く作る
+    return !flat && ((item.integralOf === undefined && item.lift !== undefined) || item.auxSurfaceRow) ? { tall: LIFT_TALL } : null
   }
   const LIFT_TALL = 16
 
@@ -2762,6 +2827,147 @@
     requestAnimationFrame(frame)
   }
 
+  // ---- 通して再生（文書 12 の IV6）----
+  // 線積分 ∫_C f ds の説明（① 平面を塗る → ② 経路を引く → ③ 持ち上げる → ④ 曲面を薄くする → ⑤ 広げる → ⑥ 止まる）を 1 つの ▶ で動かす。
+  // 時間 → 状態は integralStory.ts。毎コマ、持ち上げ・曲面の濃さ・広げる・経路の割合を Viewer に渡すだけで、計算し直さない（plot の依頼 0 回）
+
+  /** 通して再生している式の id → 段の組・持ち上げを使うか・速さ 1 に直した経過時間・前のコマの時刻・図が描けたか・最後に入れた状態 */
+  const stories = new Map<number, { kind: StoryKind; lift: boolean; base: number; last: number; ready: boolean; state?: StoryState; faded?: number }>()
+  /** 通して再生している式の id → 今の段の名前・図が描けるのを待っているか（画面に出す） */
+  let playingStory = $state<Record<number, { stage?: string; waiting: boolean }>>({})
+
+  /** 式 item の積分の図で、通して再生できる段の組（幕・2 重積分の図のとき。値の色の曲線・描けない図では null） */
+  function storyOf(item: PlotItem): { kind: StoryKind; lift: boolean } | null {
+    const view = integralItem(item)
+    const kind = view?.auxStory
+    if (!view || !kind || view.auxError) return null
+    // 幕の段（経路を引く・広げる）は、節の列から組み立てる幕のときだけ
+    if (kind !== 'double' && !view.curtain) return null
+    return { kind, lift: !flat && !!view.auxLift }
+  }
+
+  /** 積分の図の行の、通して再生の途中の経路の割合（幕を曲線に沿って伸ばす割合。再生していなければ 1） */
+  function storyUpTo(view: PlotItem): number {
+    return view.integralOf === undefined ? 1 : (stories.get(view.integralOf)?.state?.upTo ?? 1)
+  }
+
+  /** ①② の間はまだ出さない行（経路・領域・今の点と矢印。2 重積分は立体も。ベクトル場の矢印と被積分関数の曲面は出したまま） */
+  function storyFadeRows(item: PlotItem, kind: StoryKind): PlotItem[] {
+    const rows = integralExtras(item).filter((it) => !it.auxSurfaceRow && it.integralRole !== 'field')
+    const view = integralItem(item)
+    if (kind === 'double' && view) rows.push(view)
+    return rows
+  }
+
+  /** 行を割合 f の濃さで描く（f = 1 で元の見た目。行の設定は書き換えず、Viewer に渡す見た目だけ） */
+  function fadeRows(rows: PlotItem[], f: number) {
+    for (const r of rows) viewer?.setStyle(r.id, f >= 1 ? r : { ...r, visible: r.visible && f > 0, opacity: r.opacity * f })
+  }
+
+  /** 通して再生の状態 s を図に入れる（前のコマから変わった値だけ） */
+  function applyStory(item: PlotItem, s: StoryState) {
+    const run = stories.get(item.id)
+    if (!run) return
+    const prev = run.state
+    run.state = s
+    const view = integralItem(item)
+    if (run.lift && s.lift !== prev?.lift) setIntegralLift(item, s.lift)
+    if (run.kind !== 'vectorLine' && s.surface !== prev?.surface) {
+      item.integralSurface = s.surface
+      applySurface(item)
+    }
+    if (view?.curtain && (s.unroll !== prev?.unroll || s.upTo !== prev?.upTo)) {
+      item.integralUnroll = s.unroll
+      viewer?.setCurtain(view.id, s.unroll, s.upTo)
+    }
+    // 幕の図は、経路を引き終わるまで経路の行を隠す（幕の底の縁が経路を引く）。2 重積分は、領域と立体を ② で濃くする。
+    // applySurface が図の行の見た目を入れ直すことがあるので、途中の間は毎コマ入れる
+    const f = run.kind === 'double' ? s.upTo : s.upTo >= 1 ? 1 : 0
+    if (f < 1 || run.faded !== f) fadeRows(storyFadeRows(item, run.kind), f)
+    run.faded = f
+    const shown = playingStory[item.id]
+    const stage = STORY_STAGE_NAMES[s.stage]
+    if (shown && (shown.stage !== stage || shown.waiting !== !run.ready)) playingStory[item.id] = { waiting: !run.ready, stage }
+  }
+
+  /** 通して再生に要る行（図・経路・被積分関数の曲面）が描けているか（頼んだ計算が終わり、幕は節の列から組み立ててある） */
+  function storyReady(item: PlotItem): boolean {
+    const view = integralItem(item)
+    if (!view) return false
+    const rows = [view, ...integralExtras(item)]
+    if (!rows.every((it) => !pendingPlot.has(it.id) && !running.has(it.id) && !again.has(it.id))) return false
+    return !view.curtain || view.error !== undefined || viewer?.curtainArea(view.id) !== undefined
+  }
+
+  /** 通して再生を止める。経路の割合と隠していた行は元に戻し、持ち上げ・広げる・濃さは止めた所の値のまま（スライダーで続きを動かせる） */
+  function stopStory(item: PlotItem) {
+    const run = stories.get(item.id)
+    if (!run) return
+    stories.delete(item.id)
+    delete playingStory[item.id]
+    const view = integralItem(item)
+    if (view?.curtain) viewer?.setCurtain(view.id, item.integralUnroll ?? 0, 1)
+    fadeRows(storyFadeRows(item, run.kind), 1)
+  }
+
+  /**
+   * 通して再生（▶。再生中に押すと止める）。進み具合を 1 にし、被積分関数の曲面の行を作り、描けるのを待ってから時間を進める。
+   * 最後は ⑤ の状態（広げた図）で止まる（D13）。同じ値を動かす持ち上げ・広げるの ▶ は止め、進み具合・近似・パラメータ・回転の再生は止めない
+   */
+  function togglePlayStory(item: PlotItem) {
+    if (stories.has(item.id)) {
+      stopStory(item)
+      return
+    }
+    const st = storyOf(item)
+    if (!st) return
+    playingLift = playingLift.filter((k) => k !== `integral:${item.id}` && k !== `unroll:${item.id}`)
+    let refill = false
+    if ((item.integralProgress ?? 1) < 1) {
+      playingIntegral = playingIntegral.filter((x) => x !== item.id)
+      item.integralProgress = 1
+      refill = true
+    }
+    if (st.kind !== 'vectorLine' && item.integralSurface === undefined) {
+      item.integralSurface = 0
+      refill = true
+    }
+    if (refill) updateIntegral(item, 0)
+    const run = { ...st, base: 0, last: performance.now(), ready: false }
+    stories.set(item.id, run)
+    playingStory[item.id] = { waiting: true }
+    applyStory(item, storyState(st.kind, 0, 1, st.lift))
+    const frame = (now: number) => {
+      if (stories.get(item.id) !== run) return
+      if (!items.includes(item) || !storyOf(item)) {
+        stopStory(item)
+        return
+      }
+      const dt = Math.min(0.1, (now - run.last) / 1000)
+      run.last = now
+      if (!run.ready) {
+        run.ready = storyReady(item)
+        if (!run.ready) {
+          requestAnimationFrame(frame)
+          return
+        }
+      } else run.base += dt * (item.integralStorySpeed ?? 1)
+      const s = storyState(run.kind, run.base, 1, run.lift)
+      applyStory(item, s)
+      if (s.done) {
+        stopStory(item)
+        return
+      }
+      requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }
+
+  /** 通して再生の速さ（½・1・2 倍）。再生中に変えても、そこから速さだけが変わる */
+  function setStorySpeed(item: PlotItem, v: number) {
+    item.integralStorySpeed = v === 1 ? undefined : v
+  }
+
   /** 行の色の段（IV2。⚙ の「色の段」）を変える（n が無ければなめらか）。計算し直さない */
   function setBands(item: PlotItem, n: number | undefined) {
     item.bands = n
@@ -2774,6 +2980,7 @@
    */
   function setIntegralTarget(item: PlotItem, k: number) {
     if ((item.integralTarget ?? 0) === k) return
+    stopStory(item)
     item.integralTarget = k > 0 ? k : undefined
     playingIntegral = playingIntegral.filter((x) => x !== item.id)
     item.integralProgress = 1
@@ -2924,6 +3131,12 @@
                     lengthError: val?.lengthError,
                   }
                 : undefined,
+              // 被積分関数の曲面の濃さと通して再生（IV6）
+              surface: it.auxSurface && source ? (source.integralSurface ?? 0) : undefined,
+              story:
+                source && it.auxStory && (it.auxStory === 'double' || it.curtain)
+                  ? { playing: playingStory[source.id] !== undefined, speed: source.integralStorySpeed ?? 1, stage: playingStory[source.id]?.stage, waiting: playingStory[source.id]?.waiting }
+                  : undefined,
               progress: source?.integralProgress ?? 1,
               playing: source ? playingIntegral.includes(source.id) : false,
               value: val?.value,
@@ -4746,6 +4959,7 @@
             onIntegralShow={() => toggleIntegral(item)}
             onIntegralProgress={(v) => {
               playingIntegral = playingIntegral.filter((x) => x !== item.id)
+              stopStory(item)
               setIntegralProgress(item, v)
             }}
             onIntegralPlay={() => togglePlayIntegral(item)}
@@ -4765,14 +4979,28 @@
             playingLift={playingLift.includes(`row:${item.id}`)}
             onIntegralLift={(v) => {
               playingLift = playingLift.filter((k) => k !== `integral:${item.id}`)
+              stopStory(item)
               setIntegralLift(item, v)
             }}
-            onIntegralLiftPlay={() => togglePlayLift(item, true)}
+            onIntegralLiftPlay={() => {
+              stopStory(item)
+              togglePlayLift(item, true)
+            }}
             onIntegralUnroll={(v) => {
               playingLift = playingLift.filter((k) => k !== `unroll:${item.id}`)
+              stopStory(item)
               setIntegralUnroll(item, v)
             }}
-            onIntegralUnrollPlay={() => togglePlayUnroll(item)}
+            onIntegralUnrollPlay={() => {
+              stopStory(item)
+              togglePlayUnroll(item)
+            }}
+            onIntegralSurface={(v) => {
+              stopStory(item)
+              setIntegralSurface(item, v)
+            }}
+            onIntegralStory={() => togglePlayStory(item)}
+            onIntegralStorySpeed={(v) => setStorySpeed(item, v)}
             onRiemann={(m, n) => setRiemann(item, m, n)}
             onIntegralTarget={(k) => setIntegralTarget(item, k)}
             paramAllowed={item.param ? allowedMask(item) : undefined}

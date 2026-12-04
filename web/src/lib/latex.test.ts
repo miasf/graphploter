@@ -460,6 +460,35 @@ check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\
   check('楕円の幕', [ok?.curtain?.e, ok?.curtain?.inPlane], [[0, 0, 1], true])
   check('楕円の長さの式', ok?.curtain?.length && latexToText(ok.curtain.length), '@int(t,0,2 pi)(abs( @diff(t) (2 cos t, sin t)))')
 }
+// 完了の条件（文書 12 の IV6）: 被積分関数の曲面 z = f(x, y) と、通して再生の段の組
+{
+  const ok = (l: string) => {
+    const v = integralDisplay(l)
+    return v !== null && !('error' in v) ? v : null
+  }
+  const semi = ok(String.raw`\int_{\{(\cos t,\sin t)\mid 0\le t\le\pi\}}x^2+y\,ds`)
+  check('半円の線積分の曲面', [semi?.surface, semi?.story], ['z=x^2+y', 'scalarLine'])
+  check('3D 表示でも同じ曲面', (() => { const v = integralDisplay(String.raw`\int_{\{(\cos t,\sin t)\mid 0\le t\le\pi\}}x^2+y\,ds`, 1, 1, false); return v && !('error' in v) && v.surface })(), 'z=x^2+y')
+  const work = ok(String.raw`\oint_{\{(\cos t,\sin t)\mid 0\le t\le 2\pi\}}\left(-y,x\right)\cdot d\mathbf{r}`)
+  check('F · dr には曲面が無い', [work?.surface, work?.story, !!work?.curtain], [undefined, 'vectorLine', true])
+  const dbl = ok(String.raw`\int_0^1\int_0^x xy\,dy\,dx`)
+  check('2 重積分の曲面', [dbl?.surface, dbl?.story], ['z=xy', 'double'])
+  // 外側の変数が横の軸（x）: ∫∫ … dx dy は y が横なので、曲面も読み替える（立体と同じ座標）
+  check('外側が y の 2 重積分', ok(String.raw`\int_0^1\int_0^{2}y^2x\,dx\,dy`)?.surface, 'z=x^2y')
+  check('媒介変数で書いた領域の 2 重積分', ok(String.raw`\iint_{\{(r\cos t,r\sin t)\mid 0\le r\le1,0\le t\le 2\pi\}}x^2\,dA`)?.surface, 'z=x^2')
+  // 被積分関数が媒介変数そのもの・P dx の形（高さが中身そのものでない）・空間の曲線は、曲面を出さない（幕の再生は ②⑤⑥）
+  const param = ok(String.raw`\int_{\{(t,t+1)\mid 0\le t\le 1\}}t\,ds`)
+  check('媒介変数の中身は曲面なし', [param?.surface, param?.story], [undefined, 'vectorLine'])
+  check('P dx は曲面なし', ok(String.raw`\int_{\{(\cos t,\sin t)\mid 0\le t\le\pi\}}y\,dx`)?.surface, undefined)
+  const space = ok(String.raw`\int_{\{(\cos t,\sin t,1)\mid 0\le t\le 2\pi\}}x\,ds`)
+  check('空間の曲線は曲面なし', [space?.surface, space?.story], [undefined, 'vectorLine'])
+  check('x だけの中身は曲面 z = x', ok(String.raw`\int_{\{(\cos t,\sin t)\mid 0\le t\le\pi\}}x\,ds`)?.surface, 'z=x')
+  // 1 変数の定積分・値の色の曲線には付けない
+  const single = ok(String.raw`\int_0^1x^2\,dx`)
+  check('1 変数の定積分は曲面なし', [single?.surface, single?.story], [undefined, undefined])
+  const colored = integralDisplay(String.raw`\int_{\{(\cos t,\sin t)\mid 0\le t\le\pi\}}x^2+y\,ds`, 1, 1, true, true)
+  check('値の色の曲線は曲面なし', colored && !('error' in colored) && [colored.surface, colored.story], [undefined, undefined])
+}
 // 進み具合: 最初の媒介変数の範囲を途中までにし、途中までの積分の式と、今の点・矢印を添える
 {
   const v = integralDisplay('\\oint_{H}\\vec{F}\\cdot d\\mathbf{r}', 0.5, 2)

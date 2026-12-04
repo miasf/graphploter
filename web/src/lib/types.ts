@@ -143,6 +143,10 @@ export interface PlotStyle {
   /** 高さの色の範囲を借りる行の id（幕と曲面で色をそろえる。IV6）。無ければ自分の高さの範囲 */
   heightRangeOf?: number
   /**
+   * 面を、ほぼ同じ所にある線・幕より奥に描く（深さをずらす。IV6 の被積分関数の曲面: 持ち上げ 0 で平らになった曲面が、その上に引く経路・幕の縁を隠さないように）
+   */
+  behind?: boolean
+  /**
    * 持ち上げ λ（0〜1。IV3）: 3D 表示で z = f(x, y) の曲面を、基準の高さ z₀ から縦に λ 倍して描く（0 で色の付いた平面、1 で曲面）。
    * 無ければ 1（今と同じ）。一度でも動かした行は、高さを広く作る（integral_view_style の tall）。z = f の行は保存する
    */
@@ -349,6 +353,18 @@ export interface PlotItem extends PlotStyle {
   integralLift?: number
   /** 積分の式（元の式）: 線積分の幕を広げる割合 μ（0〜1。0 が元の幕、1 がまっすぐ。無ければ 0。IV5）。保存しない（D16） */
   integralUnroll?: number
+  /**
+   * 積分の式（元の式）: 被積分関数の曲面の濃さ（0〜1。IV6。無ければ曲面の行を作らない = 今までの図。0 は行を非表示）。保存しない（D16）
+   */
+  integralSurface?: number
+  /** 積分の式（元の式）: 通して再生の速さ（½・1・2。無ければ 1。IV6）。保存しない */
+  integralStorySpeed?: number
+  /** 積分を描くための行: 被積分関数の曲面 z = f(x, y) の LaTeX（出せる図のときだけ。IV6） */
+  auxSurface?: string
+  /** 積分を描くための行: 通して再生の段の組（幕・2 重積分の図のとき。IV6） */
+  auxStory?: import('./integralStory').StoryKind
+  /** 添えて描く行: 被積分関数の曲面の行（IV6。濃さ 0 で非表示の間も計算しておく。3D 表示では高さを箱の 16 倍まで作る） */
+  auxSurfaceRow?: boolean
   /** 積分を描くための行: 図の高さが縦（z）の向きで、持ち上げられる（3D 表示の幕・立体。IV3） */
   auxLift?: boolean
   /** 積分を描くための行: 線積分の幕の、曲線の長さの式と、座標軸の上に広げられるか（IV4。広げるのは IV5） */
@@ -606,6 +622,12 @@ export interface IntegralViewInfo {
    * （偽なら始点の接線の向き）・2D 表示か・曲線の長さ L（計算中・計算できなければ無い）
    */
   unroll?: { mu: number; playing: boolean; inPlane: boolean; flat: boolean; length?: number; lengthError?: string }
+  /** 被積分関数の曲面の濃さ（IV6。曲面を出せる図のときだけ。0〜1） */
+  surface?: number
+  /**
+   * 通して再生（IV6。幕・2 重積分の図のとき）: 再生しているか・速さ・今の段の名前（再生中だけ）・図が描けるのを待っているか
+   */
+  story?: { playing: boolean; speed: number; stage?: string; waiting?: boolean }
   /** 進み具合（0〜1） */
   progress: number
   playing: boolean
