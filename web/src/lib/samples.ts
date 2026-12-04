@@ -1144,6 +1144,58 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    // 文書 15 の PI7。2D の曲線を押すと注目する点が出る（⚙「操作」の 2D の設定が入のとき）。選ぶ行は 1 本目（相手の行は 2 本目）
+    title: '注目する点',
+    samples: [
+      {
+        label: '極大・極小・零点 y = x³ − 3x（曲線を押す）',
+        flat: true,
+        items: [{ latex: 'y=x^3-3x', options: { color: '#2d70b3', lineWidth: 3 } }],
+      },
+      {
+        label: '円と直線の交点 x² + y² = 4 と y = x（円を選ぶと交点が出る）',
+        flat: true,
+        items: [
+          { latex: 'x^2+y^2=4', options: { color: '#c74440', lineWidth: 3 } },
+          { latex: 'y=x', options: { color: '#2d70b3', lineWidth: 3 } },
+        ],
+      },
+      {
+        label: 'リサジュー図形 (cos t, sin 2t)（x・y の極値と自分と交わる点）',
+        flat: true,
+        items: [{ latex: '\\left(\\cos t,\\sin 2t\\right)', options: { color: '#6042a6', lineWidth: 3, ranges: { t: TWO_PI } } }],
+      },
+      {
+        label: 'リマソン r = 1 + 0.5 cos θ（極座標の x・y・r の極値）',
+        flat: true,
+        items: [{ latex: 'r=1+0.5\\cos\\theta', options: { color: '#388c46', lineWidth: 3 } }],
+      },
+      {
+        label: '範囲つきの放物線 y = x²｛0 < x ≤ 1｝（端点は ○ と ●）',
+        flat: true,
+        items: [{ latex: 'y=x^2\\left\\{0<x\\le1\\right\\}', options: { color: '#c74440', lineWidth: 3 } }],
+      },
+      {
+        label: '領域 y ≤ x, y ≥ x²（角は ●）',
+        flat: true,
+        items: [{ latex: 'y\\le x,y\\ge x^2', options: { color: '#2d70b3' } }],
+      },
+      {
+        label: '領域 y < x, y > x²（角は ○）',
+        flat: true,
+        items: [{ latex: 'y<x,y>x^2', options: { color: '#fa7e19' } }],
+      },
+      {
+        label: '重なる線 y = |x| と y = x（x ≥ 0 は重なり。押すと「式 N と重なっている」）',
+        flat: true,
+        items: [
+          { latex: 'y=\\left|x\\right|', options: { color: '#c74440', lineWidth: 3 } },
+          { latex: 'y=x', options: { color: '#2d70b3', lineWidth: 3 } },
+        ],
+      },
+    ],
+  },
+  {
     title: '座標系',
     samples: [
       {
