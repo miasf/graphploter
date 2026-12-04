@@ -26,7 +26,7 @@ from pathlib import Path
 from sympy import (
     Abs, Add, Catalan, E, EulerGamma, I, Integer, Matrix, Mul, Pow, Rational, S, Symbol, atan, acos, asin, binomial, cos,
     diff, exp, factorial, gcd, ilcm, igcd, integrate, limit, log, nsimplify, oo, pi, sin, sqrt, symbols, tan, zeta, N,
-    Sum, cbrt, harmonic, zeros,
+    Sum, cbrt, harmonic, zeros, Lambda, PurePoly, RootSum,
 )
 
 x, k, n = symbols("x k n")
@@ -999,6 +999,25 @@ for inp, f, latex, ans in [
     ("@int(x) x cos(x)", x * cos(x), r"x\sin x+\cos x+C", x * sin(x) + cos(x)),
     ("@int(x) ln(x)", log(x), r"x\ln x-x+C", x * log(x) - x),
     ("@int(x) arctan(x)", atan(x), r"x\arctan x-\frac{\ln\left(x^{2}+1\right)}{2}+C", x * atan(x) - log(x**2 + 1) / 2),
+]:
+    add_symbolic("不定積分", inp, f, latex, ans)
+
+# 有理関数の不定積分（文書 8 の IG1: Hermite の簡約・Rothstein–Trager・Rioboo。留数を根号で書けなければ分母の根の和）
+_w = symbols("omega")
+for inp, f, latex, ans in [
+    ("@int(x) x^4/(x^2-1)", x**4 / (x**2 - 1), r"\frac{x^{3}}{3}+x+\frac{1}{2}\ln\left|\frac{x-1}{x+1}\right|+C",
+     x**3 / 3 + x + log((x - 1) / (x + 1)) / 2),
+    ("@int(x) 1/(x^3+1)", 1 / (x**3 + 1),
+     r"\frac{\sqrt{3}\arctan\left(\frac{\left(2x-1\right)\sqrt{3}}{3}\right)}{3}-\frac{\ln\left(x^{2}-x+1\right)}{6}+\frac{\ln\left|x+1\right|}{3}+C",
+     sqrt(3) * atan((2 * x - 1) * sqrt(3) / 3) / 3 - log(x**2 - x + 1) / 6 + log(x + 1) / 3),
+    ("@int(x) 1/(x^2+1)^2", 1 / (x**2 + 1) ** 2, r"\frac{x}{2\left(x^{2}+1\right)}+\frac{\arctan x}{2}+C", x / (2 * (x**2 + 1)) + atan(x) / 2),
+    ("@int(x) 1/(x^4+1)", 1 / (x**4 + 1),
+     r"\frac{\sqrt{2}\arctan\left(x\sqrt{2}-1\right)}{4}+\frac{\sqrt{2}\arctan\left(x\sqrt{2}+1\right)}{4}-\frac{\sqrt{2}\ln\left(x^{2}-x\sqrt{2}+1\right)}{8}+\frac{\sqrt{2}\ln\left(x^{2}+x\sqrt{2}+1\right)}{8}+C",
+     sqrt(2) * (2 * atan(x * sqrt(2) - 1) + 2 * atan(x * sqrt(2) + 1) - log(x**2 - x * sqrt(2) + 1) + log(x**2 + x * sqrt(2) + 1)) / 8),
+    ("@int(x) x/(x^4+1)", x / (x**4 + 1), r"\frac{\arctan\left(x^{2}\right)}{2}+C", atan(x**2) / 2),
+    ("@int(x) (x+2)/(x-1)^3", (x + 2) / (x - 1) ** 3, r"-\frac{2x+1}{2\left(x-1\right)^{2}}+C", -(2 * x + 1) / (2 * (x - 1) ** 2)),
+    ("@int(x) 1/(x^3+x+1)", 1 / (x**3 + x + 1), r"\sum_{\omega^{3}+\omega+1=0}\frac{\ln\left(x-\omega\right)}{3\omega^{2}+1}+C",
+     RootSum(PurePoly(_w**3 + _w + 1, _w), Lambda(_w, log(x - _w) / (3 * _w**2 + 1)))),
 ]:
     add_symbolic("不定積分", inp, f, latex, ans)
 
