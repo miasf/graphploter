@@ -472,6 +472,10 @@ export interface PlotItem extends PlotStyle {
   epicyclesByK?: boolean
   /** 軌跡の行（文書 6 の L2）で、スライダーを動かしたときの今の点の残像を残すか（⚙。無ければ残す）。保存する */
   locusTrail?: boolean
+  /** 軌跡の行（文書 6 の L4）の方程式を求めるか（⚙ の「方程式を求める」。無ければ求める）。保存する */
+  locusEquation?: boolean
+  /** 最後に求めた軌跡の方程式（式の下に出す。保存しない）。stale は、動かしている間で前の答えのまま */
+  locusEquationResult?: LocusEquation & { stale?: boolean }
   /**
    * 写像の行 z ↦ f(z) の設定（文書 4 の C0・D2・D3）。polar: 極の格子 z = r e^{iθ}（無ければ長方形）、
    * lines: 範囲を何等分するか（無ければ 16）、morph: 移行 s（0〜1。無ければ 1）
@@ -899,6 +903,18 @@ export interface LocusData {
   construction: Float32Array
   /** 曲線の頂点ごとの媒介変数の値（positions の頂点と同じ順。線の切れ目は NaN。N4 のドラッグで使う） */
   ts: Float32Array
+  /** 軌跡の方程式（文書 6 の L4。PLOT_LOCUS_EQUATION を付けたときだけ） */
+  equation?: LocusEquation
+}
+
+/**
+ * 軌跡の方程式（媒介変数を消した多項式。文書 6 の L4）。state: found は求めた、failed は求められない（note に理由）、
+ * pending は動かしている間で、まだ求めていない（止まったら求める）。latex は「… = 0」の式と、あれば読みやすい形（平方完成など）
+ */
+export interface LocusEquation {
+  state: 'found' | 'failed' | 'pending'
+  latex: string[]
+  note: string
 }
 
 // ---- Web Worker とのやりとり ----
@@ -1087,6 +1103,11 @@ export const PLOT_VALUE_COLOR = 512
 export const PLOT_DIRECTIONAL = 1024
 /** ビット 13: 曲面の位相（χ・縁・向き付け）を調べる（文書 1 の U0。計画のビット 8・9 は、計画を書く前から PLOT_PREVIEW・PLOT_VALUE_COLOR が使っていた） */
 export const PLOT_TOPOLOGY = 8192
+/**
+ * ビット 12: 軌跡の行の方程式（媒介変数を消した多項式。文書 6 の L4）を求める（⚙ の「方程式を求める」がオンの軌跡の行だけ）。
+ * PLOT_NO_REFINE（動かしている間）と一緒なら、計算エンジンは覚えている答えだけを使う（無ければ pending）
+ */
+export const PLOT_LOCUS_EQUATION = 4096
 /** 曲面の連結成分 1 つの位相（計算エンジンの MeshResult.topology の 8 個ずつ） */
 export interface TopologyComponent {
   v: number

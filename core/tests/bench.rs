@@ -258,3 +258,87 @@ fn bench_report() {
         .collect();
     println!("- z = abs(gamma(x + i y))（細かさ 150）の極の周りで z ≥ 5 の頂点: {}", counts.join(", "));
 }
+
+/// 式を 1 回計算する時間（ms）の、`n` 回のうちの最小
+fn min_ms(n: usize, mut f: impl FnMut()) -> f64 {
+    (0..n)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            f();
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// 多項式の計算（グレブナー基底）: 交点（`groebner::solve`）と、軌跡の方程式（文書 6 の L4。媒介変数の消去）。
+/// `cargo test --release --test bench -- --ignored --nocapture bench_algebra`
+#[test]
+#[ignore]
+fn bench_algebra() {
+    use graph_core::eval::Params;
+    use graph_core::parser::parse;
+    println!("\n## 交点（groebner::solve）。時間は ms（10 回の最小）\n");
+    println!("| {:<60} | {:>8} | {:>4} |", "連立方程式", "時間", "解");
+    println!("|---|---|---|");
+    let systems: [&[&str]; 5] = [
+        &["x^2 + y^2 - 1", "(x - 1)^2 + y^2 - 1"],
+        &["y - x^2", "y"],
+        &["x^3 - 7y z + 13", "y^3 - 11x z - 17", "z^3 - 19x y + 23"],
+        &["x^2 y + 31z^2 - 17", "y^3 - 23x z + 43", "z^2 x + 19y^2 - 71x - 3"],
+        &["x^2 + y^2 + z^2 - 1000003", "x y + y z + z x - 7777", "x y z - 123457"],
+    ];
+    for srcs in systems {
+        let eqs: Vec<_> = srcs.iter().map(|s| parse(s).unwrap()).collect();
+        let names: &[&str] = if srcs.len() == 2 { &["x", "y"] } else { &["x", "y", "z"] };
+        let mut count = 0;
+        let ms = min_ms(10, || count = graph_core::groebner::solve(&eqs, names, &Params::new()).map_or(0, |s| s.len()));
+        println!("| {:<60} | {:>8.3} | {:>4} |", srcs.join(", "), ms, count);
+    }
+}
+
+/// 軌跡の方程式（文書 6 の L4）の消去の時間。L0 の 1 行目（単位円の上の点と A(2, 0) の中点）と 5 行目（放物線の頂点）、
+/// 重い例（リサージュ曲線）。`cargo test --release --test bench -- --ignored --nocapture bench_elimination`
+#[test]
+#[ignore]
+fn bench_elimination() {
+    use graph_core::eval::{Params, Program};
+    use graph_core::parser::parse;
+    use num_complex::Complex64 as C;
+    println!("\n## 軌跡の方程式（媒介変数の消去）。時間は ms（5 回の最小）\n");
+    println!("| {:<44} | {:>9} | {:<40} |", "点", "時間", "方程式");
+    println!("|---|---|---|");
+    let rows: [(&str, &[&str], &str); 5] = [
+        ("L0 の 1 行目 M = (A + P)/2", &["(2 + cos(t))/2", "(0 + sin(t))/2"], "t"),
+        ("L0 の 5 行目 頂点 (−a, a − a²)", &["-a", "a - a^2"], "a"),
+        ("アステロイド (cos³t, sin³t)", &["cos(t)^3", "sin(t)^3"], "t"),
+        ("リサージュ (cos 3t, sin 2t)", &["cos(3t)", "sin(2t)"], "t"),
+        ("リサージュ (cos 7t, sin 11t)", &["cos(7t)", "sin(11t)"], "t"),
+    ];
+    for (label, srcs, var) in rows {
+        let items: Vec<_> = srcs.iter().map(|s| parse(s).unwrap()).collect();
+        let progs: Vec<Program> = items.iter().map(|e| Program::compile_with(e, &[var], &Params::new()).unwrap()).collect();
+        let samples: Vec<Vec<f64>> = (0..48)
+            .map(|k| {
+                let t = 0.05 + 0.13 * k as f64;
+                progs
+                    .iter()
+                    .map(|p| {
+                        let mut o = [C::new(0.0, 0.0)];
+                        p.eval_batch(&[&[t][..]], &mut o);
+                        o[0].re
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut out = String::new();
+        let ms = min_ms(5, || {
+            let deadline = graph_core::timing::now_ms() + 1000.0;
+            out = match graph_core::eliminate::eliminate(&items, var, &Params::new(), &samples, deadline) {
+                Ok(e) => e.text.replace('\n', ", "),
+                Err(e) => format!("（{e}）"),
+            };
+        });
+        let shown: String = out.chars().take(40).collect();
+        println!("| {:<44} | {:>9.3} | {:<40} |", label, ms, shown);
+    }
+}

@@ -66,6 +66,7 @@ pub mod raster;
 pub mod value;
 pub mod directional;
 pub mod locus;
+pub mod eliminate;
 pub mod pick;
 
 use wasm_bindgen::prelude::*;
@@ -196,6 +197,34 @@ struct LocusMesh {
     construction: Vec<f32>,
     /// 曲線の頂点ごとの媒介変数の値（頂点と同じ順。線の切れ目は NaN。N4 のドラッグで使う）
     ts: Vec<f32>,
+    /// 軌跡の方程式（L4。[`FLAG_LOCUS_EQUATION`] を付けたときだけ）
+    equation: LocusEquation,
+}
+
+/// 軌跡の方程式（文書 6 の L4）の答え
+#[derive(Default, Clone)]
+struct LocusEquation {
+    /// 0: 頼まれていない、1: 求めた、2: 求められない（`note` に理由）、3: 動かしている間で、まだ求めていない
+    state: u32,
+    /// LaTeX（「… = 0」の式と、あれば読みやすい形。改行で区切る）
+    latex: String,
+    /// 計算エンジンの文字列（多項式。連立は改行で区切る）
+    text: String,
+    note: String,
+}
+
+impl From<Result<eliminate::Equation, String>> for LocusEquation {
+    fn from(r: Result<eliminate::Equation, String>) -> Self {
+        match r {
+            Ok(e) => LocusEquation {
+                state: 1,
+                latex: std::iter::once(e.latex).chain(e.alt).collect::<Vec<_>>().join("\n"),
+                text: e.text,
+                note: String::new(),
+            },
+            Err(note) => LocusEquation { state: 2, note, ..Default::default() },
+        }
+    }
 }
 
 struct LimitMesh {
@@ -322,6 +351,23 @@ impl MeshResult {
     /// 同じく、曲線の頂点ごとの媒介変数の値（`positions` の頂点と同じ順。線の切れ目は NaN）
     pub fn locus_ts(&self) -> Vec<f32> {
         self.locus.ts.clone()
+    }
+    /// 軌跡の方程式（文書 6 の L4。[`plot`] の `flags` のビット 12）の状態。0: 頼まれていない・軌跡の行でない、1: 求めた、
+    /// 2: 求められない（[`Self::locus_equation_note`] に理由）、3: 動かしている間で、まだ求めていない（止まったら求める）
+    pub fn locus_equation_state(&self) -> u32 {
+        self.locus.equation.state
+    }
+    /// 同じく、LaTeX（「4x^2+4y^2-8x+3=0」と、あれば読みやすい形「(x-1)^2+y^2=1/4」の LaTeX を改行で区切る）
+    pub fn locus_equation(&self) -> String {
+        self.locus.equation.latex.clone()
+    }
+    /// 同じく、計算エンジンの文字列の多項式（「4*x^2+4*y^2-8*x+3」。空間の曲線の連立は改行で区切る）
+    pub fn locus_equation_text(&self) -> String {
+        self.locus.equation.text.clone()
+    }
+    /// 同じく、求められない理由
+    pub fn locus_equation_note(&self) -> String {
+        self.locus.equation.note.clone()
     }
     /// 3D の陰関数を光線で描くための GLSL（[`MeshResult`] の `gpu3d`）。無ければ空
     pub fn gpu3d_glsl(&self) -> String {
@@ -1229,6 +1275,9 @@ const FLAG_TOPOLOGY: u32 = 8192;
 const FLAG_VALUE_COLOR: u32 = 512;
 /// ビット 10: 点での方向微分の学習表示の標本を作る（文書 2 の W2。[`MeshResult::ddir_lesson`]）
 const FLAG_DIRECTIONAL: u32 = 1024;
+/// ビット 12: 軌跡の行の方程式（媒介変数を消した多項式。文書 6 の L4）を求める。ビット 0（動かしている間）と一緒なら、
+/// 覚えている答え（同じ式・同じパラメータの値）だけを使い、無ければ「まだ」（状態 3）にする
+const FLAG_LOCUS_EQUATION: u32 = 4096;
 
 thread_local! {
     /// 最後の [`plot`] で求めた注目する点（[`last_poi`]）
@@ -2357,11 +2406,17 @@ pub fn plot(
     let uncached_exclusion = coord.is_none() && !excluded.is_empty()
         && !matches!(plot, equation::Plot::Explicit { rotated: true, .. });
     // 軌跡の行（L2）の今の点・作図の線。座標系で移す形には合わせないので、座標系を選んだら出さない
-    let locus = match built.locus.take() {
+    let mut locus = match built.locus.take() {
         Some(l) if coord.is_none() => l,
         _ => LocusMesh::default(),
     };
-    let has_locus = !locus.now.is_empty() || !locus.named.is_empty();
+    // 軌跡の方程式（L4）。止まっているときだけ求める（動かしている間は覚えている答えだけ）
+    if flags & FLAG_LOCUS_EQUATION != 0 && coord.is_none() {
+        if let equation::Plot::Locus(l) = &plot {
+            locus.equation = locus_equation(l, &ctx, flags & FLAG_NO_REFINE != 0);
+        }
+    }
+    let has_locus = !locus.now.is_empty() || !locus.named.is_empty() || locus.equation.state != 0;
     Ok(MeshResult {
         locus,
         inner,
@@ -3594,6 +3649,28 @@ fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
         out.construction.extend(named[a].iter().chain(&named[b]).map(|&v| v as f32));
     }
     Built { shape: Some(shape), curve: true, kind: l.kind_label(), locus: Some(out), ..Default::default() }
+}
+
+/// 軌跡の方程式（文書 6 の L4）。`only_memo` なら（動かしている間）覚えている答えだけ。
+/// 数値の確かめには、元の式（三角関数のまま）で計算した曲線の 48 点を使う
+fn locus_equation(l: &locus::Locus, ctx: &Ctx, only_memo: bool) -> LocusEquation {
+    let Some(items) = &l.exprs else {
+        return LocusEquation { state: 2, note: "リストで点が 2 つ以上あるので、方程式は求めません".into(), ..Default::default() };
+    };
+    let key = eliminate::memo_key(items, &l.var, &l.consts);
+    if let Some(r) = eliminate::recall(&key) {
+        return r.into();
+    }
+    if only_memo {
+        return LocusEquation { state: 3, ..Default::default() };
+    }
+    let range = l.range.unwrap_or_else(|| (ctx.range)(&l.var));
+    let Some(first) = l.sets.first() else { return LocusEquation::default() };
+    let given = &first[..items.len().min(first.len())];
+    let samples: Vec<Vec<f64>> = (0..48).map(|k| locus::Locus::eval(given, range.0 + (range.1 - range.0) * (k as f64 + 0.5) / 48.0)).collect();
+    let r = eliminate::eliminate(items, &l.var, &l.consts, &samples, timing::now_ms() + 1000.0);
+    eliminate::remember(key, r.clone());
+    r.into()
 }
 
 fn c_kind(c: &conformal::Conformal, ctx: &Ctx) -> String {

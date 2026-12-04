@@ -121,34 +121,35 @@ impl Rat {
     }
 }
 
-/// 単項式の指数（変数 0, 1, 2）
-type Mono = [u16; 3];
+/// 単項式の指数（変数 0, 1, …, N − 1）。交点（[`solve`]）は N = 3、軌跡の方程式（`eliminate.rs`。文書 6 の L4）は
+/// 消す変数 2 つと座標 3 つの N = 5。どちらも同じ関数を N ごとに作るので、交点の計算は前と同じ速さ
+type Mono<const N: usize> = [u16; N];
 
-/// 辞書式順序（変数 0 > 1 > 2）
-fn lex(a: &Mono, b: &Mono) -> Ordering {
+/// 辞書式順序（変数 0 > 1 > …）
+fn lex<const N: usize>(a: &Mono<N>, b: &Mono<N>) -> Ordering {
     a.cmp(b)
 }
 
 /// 係数が有理数の多項式（式からの変換と多項式の積分。項は単項式の大きい順。係数は 0 でない）
 #[derive(Clone, Debug, PartialEq)]
-struct Poly(Vec<(Mono, Rat)>);
+struct Poly<const N: usize>(Vec<(Mono<N>, Rat)>);
 
-impl Poly {
-    fn zero() -> Poly {
+impl<const N: usize> Poly<N> {
+    fn zero() -> Self {
         Poly(Vec::new())
     }
-    fn constant(c: Rat) -> Poly {
-        if c.is_zero() { Poly::zero() } else { Poly(vec![([0; 3], c)]) }
+    fn constant(c: Rat) -> Self {
+        if c.is_zero() { Poly::zero() } else { Poly(vec![([0; N], c)]) }
     }
-    fn var(k: usize) -> Poly {
-        let mut m = [0; 3];
+    fn var(k: usize) -> Self {
+        let mut m = [0; N];
         m[k] = 1;
         Poly(vec![(m, Rat::one())])
     }
     /// 項を並べ直して、同じ単項式をまとめる
-    fn normalize(mut terms: Vec<(Mono, Rat)>) -> Option<Poly> {
+    fn normalize(mut terms: Vec<(Mono<N>, Rat)>) -> Option<Self> {
         terms.sort_by(|a, b| lex(&b.0, &a.0));
-        let mut out: Vec<(Mono, Rat)> = Vec::with_capacity(terms.len());
+        let mut out: Vec<(Mono<N>, Rat)> = Vec::with_capacity(terms.len());
         for (m, c) in terms {
             match out.last_mut() {
                 Some(last) if last.0 == m => last.1 = last.1.add(&c)?,
@@ -158,11 +159,11 @@ impl Poly {
         out.retain(|t| !t.1.is_zero());
         Some(Poly(out))
     }
-    fn add(&self, o: &Poly) -> Option<Poly> {
+    fn add(&self, o: &Self) -> Option<Self> {
         Poly::normalize(self.0.iter().chain(&o.0).cloned().collect())
     }
     /// self − o（どちらも項は大きい順なので、並べ直さずに合わせる）
-    fn sub(&self, o: &Poly) -> Option<Poly> {
+    fn sub(&self, o: &Self) -> Option<Self> {
         let (a, b) = (&self.0, &o.0);
         let mut out = Vec::with_capacity(a.len() + b.len());
         let (mut i, mut j) = (0, 0);
@@ -193,43 +194,51 @@ impl Poly {
         }
         Some(Poly(out))
     }
-    fn mul(&self, o: &Poly) -> Option<Poly> {
+    fn mul(&self, o: &Self) -> Option<Self> {
         let mut terms = Vec::with_capacity(self.0.len() * o.0.len());
         for (m1, c1) in &self.0 {
             for (m2, c2) in &o.0 {
-                let m = [m1[0].checked_add(m2[0])?, m1[1].checked_add(m2[1])?, m1[2].checked_add(m2[2])?];
+                let mut m = [0; N];
+                for k in 0..N {
+                    m[k] = m1[k].checked_add(m2[k])?;
+                }
                 terms.push((m, c1.mul(c2)?));
             }
         }
         Poly::normalize(terms)
     }
     /// 単項式 m・係数 c を掛ける
-    fn scale(&self, m: Mono, c: &Rat) -> Option<Poly> {
-        let terms = self.0.iter().map(|(mm, cc)| Some(([mm[0] + m[0], mm[1] + m[1], mm[2] + m[2]], cc.mul(c)?))).collect::<Option<Vec<_>>>()?;
+    fn scale(&self, m: Mono<N>, c: &Rat) -> Option<Self> {
+        let terms = self.0.iter().map(|(mm, cc)| Some((up(mm, &m), cc.mul(c)?))).collect::<Option<Vec<_>>>()?;
         Some(Poly(terms))
     }
 }
 
-fn divides(a: &Mono, b: &Mono) -> bool {
-    (0..3).all(|k| a[k] <= b[k])
+fn divides<const N: usize>(a: &Mono<N>, b: &Mono<N>) -> bool {
+    (0..N).all(|k| a[k] <= b[k])
 }
 
-fn lcm_mono(a: &Mono, b: &Mono) -> Mono {
-    [a[0].max(b[0]), a[1].max(b[1]), a[2].max(b[2])]
+fn lcm_mono<const N: usize>(a: &Mono<N>, b: &Mono<N>) -> Mono<N> {
+    std::array::from_fn(|k| a[k].max(b[k]))
 }
 
-fn shift(a: &Mono, b: &Mono) -> Mono {
-    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+fn shift<const N: usize>(a: &Mono<N>, b: &Mono<N>) -> Mono<N> {
+    std::array::from_fn(|k| a[k] - b[k])
+}
+
+/// 単項式の積（指数の和）
+fn up<const N: usize>(a: &Mono<N>, b: &Mono<N>) -> Mono<N> {
+    std::array::from_fn(|k| a[k] + b[k])
 }
 
 /// 係数が整数の多項式（項は単項式の大きい順。係数は 0 でない）。基底の計算はこの形で、分母を作らない
 /// （分数の係数で 1 にそろえると、途中の分母が大きくなって遅い。計画の EX12 の 0 章）
 #[derive(Clone, Debug, PartialEq)]
-struct IPoly(Vec<(Mono, Int)>);
+struct IPoly<const N: usize>(Vec<(Mono<N>, Int)>);
 
-impl IPoly {
+impl<const N: usize> IPoly<N> {
     /// 分母を払って原始的にする
-    fn from_rational(p: &Poly) -> Option<IPoly> {
+    fn from_rational(p: &Poly<N>) -> Option<Self> {
         let mut l = Int::ONE;
         for (_, c) in &p.0 {
             l = crate::exact::num::lcm(&l, &Int::from(c.0.denominator().clone()));
@@ -240,14 +249,14 @@ impl IPoly {
     fn is_zero(&self) -> bool {
         self.0.is_empty()
     }
-    fn lead_mono(&self) -> Mono {
+    fn lead_mono(&self) -> Mono<N> {
         self.0[0].0
     }
     fn lead_coef(&self) -> &Int {
         &self.0[0].1
     }
     /// 係数の最大公約数で割り、先頭の係数を正にする
-    fn primitive(mut self) -> IPoly {
+    fn primitive(mut self) -> Self {
         let Some(first) = self.0.first() else { return self };
         let mut g = first.1.clone();
         for (_, c) in &self.0[1..] {
@@ -268,9 +277,7 @@ impl IPoly {
         self
     }
     /// α·x^sa·self − β·x^sb·q（どちらも項は大きい順なので、並べ直さずに合わせる）
-    fn lincomb(&self, alpha: &Int, sa: Mono, q: &IPoly, beta: &Int, sb: Mono, budget: &Budget) -> Option<IPoly> {
-
-        let up = |m: &Mono, s: &Mono| [m[0] + s[0], m[1] + s[1], m[2] + s[2]];
+    fn lincomb(&self, alpha: &Int, sa: Mono<N>, q: &Self, beta: &Int, sb: Mono<N>, budget: &Budget) -> Option<Self> {
         let (a, b) = (&self.0, &q.0);
         let mut out = Vec::with_capacity(a.len() + b.len());
         let (mut i, mut j) = (0, 0);
@@ -321,15 +328,15 @@ impl IPoly {
     }
 }
 
-/// p の、g の並びによる正規形（全部の項を簡約する。結果は原始的）
-fn reduce(p: &IPoly, g: &[IPoly], budget: &Budget) -> Option<IPoly> {
+/// p の、g の並びによる正規形（全部の項を簡約する。結果は原始的）。時刻 `deadline` を過ぎたら None（32 回ごとに見る）
+fn reduce<const N: usize>(p: &IPoly<N>, g: &[IPoly<N>], budget: &Budget, deadline: f64) -> Option<IPoly<N>> {
     let mut p = p.clone();
     // 簡約し終えた項の数（p の先頭から）
     let mut done = 0;
     let mut steps = 0;
     while done < p.0.len() {
         steps += 1;
-        if steps > 20_000 {
+        if steps > 20_000 || (deadline.is_finite() && steps % 32 == 0 && crate::timing::now_ms() > deadline) {
             return None;
         }
         let (m, c) = (p.0[done].0, p.0[done].1.clone());
@@ -338,7 +345,7 @@ fn reduce(p: &IPoly, g: &[IPoly], budget: &Budget) -> Option<IPoly> {
                 let a = q.lead_coef();
                 let d = crate::exact::num::gcd(a, &c);
                 let (alpha, beta) = (a / &d, &c / &d);
-                p = p.lincomb(&alpha, [0; 3], q, &beta, shift(&m, &q.lead_mono()), budget)?;
+                p = p.lincomb(&alpha, [0; N], q, &beta, shift(&m, &q.lead_mono()), budget)?;
                 if steps % 8 == 0 {
                     p = p.primitive();
                 }
@@ -349,7 +356,7 @@ fn reduce(p: &IPoly, g: &[IPoly], budget: &Budget) -> Option<IPoly> {
     Some(p.primitive())
 }
 
-fn s_poly(f: &IPoly, g: &IPoly, budget: &Budget) -> Option<IPoly> {
+fn s_poly<const N: usize>(f: &IPoly<N>, g: &IPoly<N>, budget: &Budget) -> Option<IPoly<N>> {
     let (fm, gm) = (f.lead_mono(), g.lead_mono());
     let l = lcm_mono(&fm, &gm);
     let (a, b) = (f.lead_coef(), g.lead_coef());
@@ -357,16 +364,31 @@ fn s_poly(f: &IPoly, g: &IPoly, budget: &Budget) -> Option<IPoly> {
     f.lincomb(&(b / &d), shift(&l, &fm), g, &(a / &d), shift(&l, &gm), budget)
 }
 
+/// 基底の計算の上限（予算のほかに）
+#[derive(Clone, Copy)]
+struct Limits {
+    /// 基底の元の数
+    len: usize,
+    /// 打ち切る時刻（[`crate::timing::now_ms`]。無限大なら時刻を見ない）
+    deadline: f64,
+}
+
+/// 交点（[`solve`]・[`solve_exact`]）の上限
+const SOLVE_LIMITS: Limits = Limits { len: 60, deadline: f64::INFINITY };
+
 /// 辞書式順序の被約グレブナー基底（Buchberger 法。組は lcm の次数の小さい順に選び、Buchberger の第 2 基準で飛ばす）。
-/// 大きくなりすぎる・係数が大きすぎる・予算を超えるときは None
-fn groebner(fs: Vec<IPoly>, budget: &Budget) -> Option<Vec<IPoly>> {
-    let mut g: Vec<IPoly> = fs.into_iter().filter(|p| !p.is_zero()).collect();
+/// 大きくなりすぎる・係数が大きすぎる・予算や時刻を超えるときは None
+fn groebner<const N: usize>(fs: Vec<IPoly<N>>, budget: &Budget, limits: Limits) -> Option<Vec<IPoly<N>>> {
+    let mut g: Vec<IPoly<N>> = fs.into_iter().filter(|p| !p.is_zero()).collect();
     let mut pairs: Vec<(usize, usize)> = (0..g.len()).flat_map(|j| (0..j).map(move |i| (i, j))).collect();
     let mut rounds = 0;
-    let deg = |m: &Mono| m.iter().map(|&e| e as u32).sum::<u32>();
+    let deg = |m: &Mono<N>| m.iter().map(|&e| e as u32).sum::<u32>();
     while !pairs.is_empty() {
         rounds += 1;
-        if rounds > 3000 || g.len() > 60 {
+        if rounds > 3000 || g.len() > limits.len {
+            return None;
+        }
+        if limits.deadline.is_finite() && crate::timing::now_ms() > limits.deadline {
             return None;
         }
         // lcm の次数のいちばん小さい組（同じなら辞書式で小さい組）
@@ -378,7 +400,7 @@ fn groebner(fs: Vec<IPoly>, budget: &Budget) -> Option<Vec<IPoly>> {
         let (i, j) = pairs.swap_remove(at);
         let (a, b) = (g[i].lead_mono(), g[j].lead_mono());
         // 先頭項が互いに素なら、S 多項式は 0 に簡約される（Buchberger の第 1 基準）
-        if (0..3).all(|k| a[k] == 0 || b[k] == 0) {
+        if (0..N).all(|k| a[k] == 0 || b[k] == 0) {
             continue;
         }
         // 第 2 基準: 先頭項が lcm を割る k で、(i, k)・(j, k) がもう調べ終わっているなら飛ばす
@@ -387,7 +409,7 @@ fn groebner(fs: Vec<IPoly>, budget: &Budget) -> Option<Vec<IPoly>> {
         if (0..g.len()).any(|k| k != i && k != j && divides(&g[k].lead_mono(), &l) && !pending(i, k) && !pending(j, k)) {
             continue;
         }
-        let r = reduce(&s_poly(&g[i], &g[j], budget)?, &g, budget)?;
+        let r = reduce(&s_poly(&g[i], &g[j], budget)?, &g, budget, limits.deadline)?;
         if !r.is_zero() {
             g.push(r);
             let n = g.len() - 1;
@@ -395,7 +417,7 @@ fn groebner(fs: Vec<IPoly>, budget: &Budget) -> Option<Vec<IPoly>> {
         }
     }
     // 最小の基底（先頭項がほかの先頭項で割り切れるものを除く）にして、互いに簡約する
-    let mut min: Vec<IPoly> = Vec::new();
+    let mut min: Vec<IPoly<N>> = Vec::new();
     for (k, p) in g.iter().enumerate() {
         let m = p.lead_mono();
         let redundant = g.iter().enumerate().any(|(j, q)| j != k && divides(&q.lead_mono(), &m) && (q.lead_mono() != m || j < k));
@@ -405,8 +427,11 @@ fn groebner(fs: Vec<IPoly>, budget: &Budget) -> Option<Vec<IPoly>> {
     }
     let mut out = Vec::with_capacity(min.len());
     for k in 0..min.len() {
-        let others: Vec<IPoly> = min.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, p)| p.clone()).collect();
-        let r = reduce(&min[k], &others, budget)?;
+        if limits.deadline.is_finite() && crate::timing::now_ms() > limits.deadline {
+            return None;
+        }
+        let others: Vec<IPoly<N>> = min.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, p)| p.clone()).collect();
+        let r = reduce(&min[k], &others, budget, limits.deadline)?;
         if !r.is_zero() {
             out.push(r);
         }
@@ -415,8 +440,32 @@ fn groebner(fs: Vec<IPoly>, budget: &Budget) -> Option<Vec<IPoly>> {
     Some(out)
 }
 
+/// 係数が整数の多項式の項（単項式の指数と係数）。軌跡の方程式（`eliminate.rs`）とのやりとりの形
+pub(crate) type Terms<const N: usize> = Vec<([u16; N], Int)>;
+
+/// 辞書式順序（変数 0 > 1 > … > N − 1）の被約グレブナー基底（係数は整数で原始的。先頭の係数は正）。
+/// 前の変数を消す消去（消去定理: 基底のうち前の変数を含まない元が、消去イデアルの基底）に使う（文書 6 の L4）。
+/// 予算・時刻（`deadline`、[`crate::timing::now_ms`] の値）・元の数 `max_len` を超えたら None
+pub(crate) fn reduced_basis<const N: usize>(fs: Vec<Terms<N>>, budget: &Budget, deadline: f64, max_len: usize) -> Option<Vec<Terms<N>>> {
+    let mut polys = Vec::with_capacity(fs.len());
+    for mut t in fs {
+        t.sort_by(|a, b| lex(&b.0, &a.0));
+        let mut out: Terms<N> = Vec::with_capacity(t.len());
+        for (m, c) in t {
+            match out.last_mut() {
+                Some(last) if last.0 == m => last.1 += c,
+                _ => out.push((m, c)),
+            }
+        }
+        out.retain(|t| t.1 != Int::ZERO);
+        polys.push(IPoly(out).primitive());
+    }
+    let g = groebner(polys, budget, Limits { len: max_len, deadline })?;
+    Some(g.into_iter().map(|p| p.0).collect())
+}
+
 /// 式を多項式にする（変数は names の順に 0, 1, 2）。多項式でない・係数が分数にならないときは None
-fn from_expr(e: &Expr, names: &[&str], params: &Params) -> Option<Poly> {
+fn from_expr<const N: usize>(e: &Expr, names: &[&str], params: &Params) -> Option<Poly<N>> {
     match e {
         Expr::Num(v) => Some(Poly::constant(Rat::from_f64(*v)?)),
         Expr::Var(n) => match names.iter().position(|m| m == n) {
@@ -437,10 +486,10 @@ fn from_expr(e: &Expr, names: &[&str], params: &Params) -> Option<Poly> {
                 BinOp::Div => {
                     // 定数で割る
                     let pb = from_expr(b, names, params)?;
-                    if pb.0.len() != 1 || pb.0[0].0 != [0; 3] {
+                    if pb.0.len() != 1 || pb.0[0].0 != [0; N] {
                         return None;
                     }
-                    pa.scale([0; 3], &Rat::one().div(&pb.0[0].1)?)
+                    pa.scale([0; N], &Rat::one().div(&pb.0[0].1)?)
                 }
                 BinOp::Pow => {
                     let k = match &**b {
@@ -527,7 +576,7 @@ fn real_roots(c: &[f64]) -> Vec<f64> {
 
 /// 多項式に、変数 k より後ろの変数の値を入れて、変数 k の 1 次元の多項式（係数は低い次数から）にする。
 /// 係数が f64 に収まらないほど大きくても、いちばん大きい係数で割ってから f64 にする（根は変わらない）
-fn univariate(p: &IPoly, k: usize, vals: &[f64; 3]) -> Vec<f64> {
+fn univariate(p: &IPoly<3>, k: usize, vals: &[f64; 3]) -> Vec<f64> {
     let top = p.0.iter().map(|t| t.1.bit_len() as i64).max().unwrap_or(0);
     let mut c = vec![0.0; p.degree_in(k) as usize + 1];
     for (m, r) in &p.0 {
@@ -543,7 +592,7 @@ fn univariate(p: &IPoly, k: usize, vals: &[f64; 3]) -> Vec<f64> {
 /// 式 e が変数 `var` の多項式（係数は有理数。パラメータは値を入れる）なら、その定積分 ∫_a^b e d var を有理数で正確に求めた値（#204）。
 /// (t + 10¹⁶) − 10¹⁶ は t、∫_{−1}^{1} (10¹⁶ t + 1) dt は 2。多項式でない・端が有理数で表せない・途中であふれるなら None
 pub(crate) fn polynomial_integral(e: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Option<f64> {
-    let p = from_expr(e, &[var], params)?;
+    let p: Poly<1> = from_expr(e, &[var], params)?;
     let (ra, rb) = (Rat::from_f64(a)?, Rat::from_f64(b)?);
     let pow = |r: &Rat, k: u32| -> Option<Rat> { (0..k).try_fold(Rat::one(), |acc, _| acc.mul(r)) };
     let mut total = Rat::zero();
@@ -560,12 +609,12 @@ pub(crate) fn polynomial_integral(e: &Expr, var: &str, params: &Params, a: f64, 
 enum Basis {
     /// 基底が {1}: 解が無い
     Empty,
-    Finite(Vec<IPoly>),
+    Finite(Vec<IPoly<3>>),
 }
 
-fn basis(qs: &[Poly], budget: &Budget) -> Option<Basis> {
+fn basis(qs: &[Poly<3>], budget: &Budget) -> Option<Basis> {
     let polys = qs.iter().map(IPoly::from_rational).collect::<Option<Vec<_>>>()?;
-    let g = groebner(polys, budget)?;
+    let g = groebner(polys, budget, SOLVE_LIMITS)?;
     if g.iter().any(|p| p.0.len() == 1 && p.lead_mono() == [0; 3]) {
         return Some(Basis::Empty);
     }
@@ -573,8 +622,8 @@ fn basis(qs: &[Poly], budget: &Budget) -> Option<Basis> {
 }
 
 /// 有限個の解のとき、どの変数 k にも、それより前の変数を含まない式で、先頭が x_k の純粋なべきのものがある。その段の式の並び
-fn level(g: &[IPoly], k: usize) -> Option<Vec<&IPoly>> {
-    let ps: Vec<&IPoly> = g.iter().filter(|p| (0..k).all(|j| !p.uses(j)) && p.uses(k)).collect();
+fn level(g: &[IPoly<3>], k: usize) -> Option<Vec<&IPoly<3>>> {
+    let ps: Vec<&IPoly<3>> = g.iter().filter(|p| (0..k).all(|j| !p.uses(j)) && p.uses(k)).collect();
     ps.iter().any(|p| { let m = p.lead_mono(); m[k] > 0 && (0..3).all(|j| j == k || m[j] == 0) }).then_some(ps)
 }
 
@@ -634,7 +683,7 @@ pub fn solve(eqs: &[Expr], names: &[&str], params: &Params) -> Option<Vec<[f64; 
 }
 
 /// 多項式 q の点 p での値と勾配
-fn eval_grad(q: &Poly, p: &[f64; 3]) -> (f64, [f64; 3], f64) {
+fn eval_grad(q: &Poly<3>, p: &[f64; 3]) -> (f64, [f64; 3], f64) {
     let (mut v, mut g, mut size) = (0.0, [0.0; 3], 0.0);
     for (m, c) in &q.0 {
         let c = c.f();
@@ -651,7 +700,7 @@ fn eval_grad(q: &Poly, p: &[f64; 3]) -> (f64, [f64; 3], f64) {
 }
 
 /// もとの式 qs = 0 のガウス・ニュートン法で点を磨く（残りが小さくなる歩みだけ採る）
-fn polish(qs: &[Poly], n: usize, mut p: [f64; 3]) -> [f64; 3] {
+fn polish(qs: &[Poly<3>], n: usize, mut p: [f64; 3]) -> [f64; 3] {
     let residual = |p: &[f64; 3]| qs.iter().map(|q| { let (v, _, s) = eval_grad(q, p); (v / s.max(f64::MIN_POSITIVE)).powi(2) }).sum::<f64>();
     let mut r = residual(&p);
     for _ in 0..8 {
@@ -737,7 +786,7 @@ pub fn solve_exact(eqs: &[Expr], names: &[&str], params: &Params, budget: &Budge
 }
 
 /// 変数 k だけの式を、1 変数の多項式にする
-fn to_univariate(p: &IPoly, k: usize) -> poly::Poly {
+fn to_univariate(p: &IPoly<3>, k: usize) -> poly::Poly {
     let mut c = vec![Big::ZERO; p.degree_in(k) as usize + 1];
     for (m, a) in &p.0 {
         c[m[k] as usize] += Big::from(a.clone());
@@ -746,7 +795,7 @@ fn to_univariate(p: &IPoly, k: usize) -> poly::Poly {
 }
 
 /// [`univariate`] の厳密な版（後ろの変数の値は平方根の数）
-fn univariate_exact(p: &IPoly, k: usize, vals: &[QRad]) -> Vec<QRad> {
+fn univariate_exact(p: &IPoly<3>, k: usize, vals: &[QRad]) -> Vec<QRad> {
     let mut c = vec![QRad::rational(Big::ZERO); p.degree_in(k) as usize + 1];
     for (m, r) in &p.0 {
         let mut v = QRad::rational(Big::from(r.clone()));
@@ -909,7 +958,7 @@ mod tests {
             assert_eq!(s.len(), count, "{srcs:?} {s:?}");
             for p in &s {
                 for e in &eqs {
-                    let q = from_expr(e, &["x", "y", "z"], &Params::new()).unwrap();
+                    let q: Poly<3> = from_expr(e, &["x", "y", "z"], &Params::new()).unwrap();
                     let v: f64 = q.0.iter().map(|(m, c)| c.f() * (0..3).map(|k| p[k].powi(m[k] as i32)).product::<f64>()).sum();
                     let size: f64 = q.0.iter().map(|(m, c)| (c.f() * (0..3).map(|k| p[k].powi(m[k] as i32)).product::<f64>()).abs()).sum();
                     assert!(v.abs() <= 1e-7 * size, "{srcs:?} {p:?} {v}");
