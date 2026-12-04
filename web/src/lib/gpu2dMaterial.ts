@@ -36,6 +36,8 @@ export interface Gpu2dInfo {
   values: number[]
   /** 'value' なら関数 0 を曲線ではなく値の色で塗る（不等式があれば、その中だけ。value2dMaterial.ts。文書 10 の SL4） */
   fill?: 'value'
+  /** 表示していない座標の速い道（文書 10 の SL5 の 5。sliceVolume.ts の hiddenOffsets）。無ければ省略 */
+  hidden?: number[]
 }
 
 export interface Gpu2dUniforms {

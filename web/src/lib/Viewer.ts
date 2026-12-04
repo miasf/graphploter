@@ -17,6 +17,8 @@ import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from '
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
+import { setSliceVolumePlane, setSliceVolumeUniforms, sliceVolumeMaterial, sliceVolumeMesh, sliceVolumeQuad, sliceVolumeTexture, sliceVolumeUniforms, type SliceVolumeUniforms } from './sliceVolumeMaterial'
+import { hiddenHas, hiddenOffsets, volumeBytes, volumeRect, type Plane, type SliceVolumeData } from './sliceVolume'
 import { decideAuto, deviceAuto, FRAME_BUDGET_MS, perPixelCost, wantGpu, type AutoChoice } from './renderMode'
 import { mergeProbe, probeLayer, type ProbeResult, type ProbeTarget } from './gpuProbe'
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
@@ -303,6 +305,26 @@ type Gpu2dLayer = {
   forced: boolean
   deciding: boolean
   value: boolean
+  /** 表示していない座標の速い道（文書 10 の SL5 の 5）: 計算エンジンの列・式の座標の数・今 uPb に足してある分 */
+  hidden: number[]
+  dims: number
+  shift: number[]
+}
+/**
+ * ためた格子の層（文書 10 の SL5。道 3）。shown: App が出すと決めた（断面の位置を動かしていて、メッシュの塗りが古い）。
+ * 出している間はメッシュの塗りを隠す。材質は式のメッシュと同じ光の当たり方・同じ格子線の uniform（grid。式のメッシュを作り直したら材質も作り直す）。
+ * ready: シェーダーを組み立て終えた。key は App の鍵（確かめる用）
+ */
+type SliceVolumeLayer = {
+  mesh: THREE.Mesh
+  mat: THREE.MeshStandardMaterial
+  u: SliceVolumeUniforms
+  tex: THREE.Data3DTexture
+  grid: GridUniforms | null
+  data: SliceVolumeData
+  key: string
+  shown: boolean
+  ready: boolean
 }
 type Gpu3dLayer = {
   mesh: THREE.Mesh
@@ -316,6 +338,9 @@ type Gpu3dLayer = {
   heavy: boolean
   forced: boolean
   deciding: boolean
+  hidden: number[]
+  dims: number
+  shift: number[]
 }
 
 export class Viewer {
@@ -339,6 +364,12 @@ export class Viewer {
    * あるときは、plots の線・面を隠して（カーソルの下の点にはそれを使う）、こちらを描く
    */
   private gpu2d = new Map<number, Gpu2dLayer>()
+  /** ためた格子の層（文書 10 の SL5。2D 表示だけ。式ごとに 1 つ） */
+  private volumes = new Map<number, SliceVolumeLayer>()
+  /** ためた格子の層の平面（App の setFlatPlane。テクスチャの軸との対応） */
+  private volumePlane: Plane = 2
+  /** 式ごとの、表示していない座標の今の断面の値（速い道。setGpuSlice） */
+  private gpuSlices = new Map<number, number[]>()
 
   /**
    * 3D の陰関数を光線で描く箱（計画 12 章の G5）。式の番号 → 箱と材質と、その GLSL・表示範囲。
@@ -2251,6 +2282,7 @@ export class Viewer {
     }
     // 画像の層は 2D 表示だけ（3D に戻すときは捨てる。2D に切り替えたら、届いた結果で作る）
     if (!on) for (const id of [...this.rasters.keys()]) this.removeRaster(id)
+    if (!on) for (const id of [...this.volumes.keys()]) this.removeVolume(id)
     if (!on) {
       for (const id of [...this.gpu2d.keys()]) {
         this.removeGpu2d(id)
@@ -2445,6 +2477,148 @@ export class Viewer {
     this.flatPos = v
     this.paintPos = w
     for (const g of this.gpu2d.values()) (g.mat.uniforms as Gpu2dUniforms).uPos.value = g.value ? w : v
+    for (const l of this.volumes.values()) l.u.uPos.value = w
+    this.dirty = true
+  }
+
+  // ---- ためた格子の層（文書 10 の SL5。道 3）----
+
+  /**
+   * 式 id のためた格子を置く・差し替える（null で捨てる）。2D 表示だけ。層は出さないまま置き、出すかは showSliceVolume で決める
+   * （差し替えのときは今の出し方のまま）。key は App の鍵（確かめる用）
+   */
+  setSliceVolume(id: number, v: SliceVolumeData | null, key = '') {
+    const old = this.volumes.get(id)
+    if (!v || !this.flat) {
+      if (old) this.removeVolume(id)
+      return
+    }
+    const tex = sliceVolumeTexture(v)
+    const rect = volumeRect(v.box, this.volumePlane)
+    if (old) {
+      old.tex.dispose()
+      old.tex = tex
+      old.data = v
+      old.key = key
+      setSliceVolumeUniforms(old.u, v, tex, this.volumePlane)
+      old.mesh.geometry.dispose()
+      old.mesh.geometry = sliceVolumeQuad(rect)
+      this.dirty = true
+      return
+    }
+    const u = sliceVolumeUniforms()
+    setSliceVolumeUniforms(u, v, tex, this.volumePlane)
+    u.uPos.value = this.paintPos
+    const mesh = sliceVolumeMesh(new THREE.MeshStandardMaterial(), u, rect)
+    mesh.visible = false
+    const layer: SliceVolumeLayer = { mesh, mat: mesh.material as THREE.MeshStandardMaterial, u, tex, grid: null, data: v, key, shown: false, ready: false }
+    this.volumes.set(id, layer)
+    this.scene.add(mesh)
+    const st = this.styles.get(id)
+    if (st) this.styleVolume(id, st)
+  }
+
+  /** 格子の層の材質を、式のメッシュの格子線の uniform で作り直す（初めて・式のメッシュを作り直したとき）。組み立ては裏で行い、終わるまで出さない */
+  private rebuildVolumeMaterial(id: number, l: SliceVolumeLayer, grid: GridUniforms) {
+    l.mat.dispose()
+    l.grid = grid
+    l.ready = false
+    l.mat = sliceVolumeMaterial(grid, l.u)
+    l.mesh.material = l.mat
+    // 組み立てる間は、式のメッシュの塗り（古い位置の絵でも）を出しておく
+    const st0 = this.styles.get(id)
+    if (st0) this.styleGpu2d(id, st0)
+    const done = () => {
+      if (this.volumes.get(id) !== l || l.grid !== grid) return
+      l.ready = true
+      const st = this.styles.get(id)
+      if (st) {
+        this.styleGpu2d(id, st)
+        this.styleVolume(id, st)
+      }
+      this.dirty = true
+    }
+    // 組み立てる間だけ見えるようにする（three.js は見えない物を組み立てない）。画面には出さない（ready まで styleVolume が隠す）
+    const was = l.mesh.visible
+    l.mesh.visible = true
+    this.compileAsync(l.mesh).then(done, done)
+    l.mesh.visible = was
+  }
+
+  /** 式 id のためた格子の層を出す・隠す（出している間はメッシュの塗りを隠す） */
+  showSliceVolume(id: number, on: boolean) {
+    const l = this.volumes.get(id)
+    if (!l || l.shown === on) return
+    l.shown = on
+    const st = this.styles.get(id)
+    if (st) {
+      this.styleGpu2d(id, st)
+      this.styleVolume(id, st)
+    }
+    this.dirty = true
+  }
+
+  /** ためた格子の層を出しているか（確かめる用にも使う） */
+  sliceVolumeShown(id: number): boolean {
+    const l = this.volumes.get(id)
+    return !!l && l.shown && l.ready && l.mesh.visible
+  }
+
+  /** ためた格子の層の平面（xy・yz・zx）を変える（テクスチャの軸との対応と、貼る長方形） */
+  setSliceVolumePlane(plane: Plane) {
+    if (plane === this.volumePlane) return
+    this.volumePlane = plane
+    for (const l of this.volumes.values()) {
+      setSliceVolumePlane(l.u, plane)
+      l.mesh.geometry.dispose()
+      l.mesh.geometry = sliceVolumeQuad(volumeRect(l.data.box, plane))
+    }
+    this.dirty = true
+  }
+
+  /** ためた格子の層の、式ごとの [1 辺の点の数, チャンネルの数, バイト数, 出しているか]（確かめる用。?framestats） */
+  sliceVolumeStats(): Record<number, { n: number; channels: number; bytes: number; shown: boolean; key: string }> {
+    const out: Record<number, { n: number; channels: number; bytes: number; shown: boolean; key: string }> = {}
+    for (const [id, l] of this.volumes) out[id] = { n: l.data.n, channels: l.data.channels, bytes: volumeBytes(l.data.n, l.data.channels), shown: this.sliceVolumeShown(id), key: l.key }
+    return out
+  }
+
+  private removeVolume(id: number) {
+    const l = this.volumes.get(id)
+    if (!l) return
+    this.scene.remove(l.mesh)
+    l.mesh.geometry.dispose()
+    l.mat.dispose()
+    l.tex.dispose()
+    this.volumes.delete(id)
+    const st = this.styles.get(id)
+    if (st && l.shown) this.styleGpu2d(id, st)
+    this.dirty = true
+  }
+
+  /**
+   * ためた格子の層の見た目: 式のメッシュの塗りと同じ（格子線・色の範囲・色の段の uniform は同じもの。色・不透明かは材質から写す）。
+   * 式のメッシュが無い（面でない）間は出さない
+   */
+  private styleVolume(id: number, style: PlotStyle) {
+    const l = this.volumes.get(id)
+    if (!l) return
+    const p = this.plots.get(id)
+    if (!p || p.kind !== 'surface') {
+      l.mesh.visible = false
+      return
+    }
+    if (l.grid !== p.grid) this.rebuildVolumeMaterial(id, l, p.grid)
+    const src = (p.group.children[0] as THREE.Mesh).material as THREE.MeshStandardMaterial
+    l.mat.color.copy(src.color)
+    l.mat.emissive.copy(src.emissive)
+    l.mat.opacity = src.opacity
+    l.mat.depthWrite = src.depthWrite
+    if (l.mat.transparent !== src.transparent) {
+      l.mat.transparent = src.transparent
+      l.mat.needsUpdate = true
+    }
+    l.mesh.visible = l.shown && l.ready && mainPlotVisible(p, style)
     this.dirty = true
   }
 
@@ -2580,6 +2754,11 @@ export class Viewer {
   gpuShown(id: number): boolean {
     const g = this.gpu2d.get(id)
     return this.flat && !!g && g.ready && !g.deciding
+  }
+
+  /** 式 id の 2D の画素ごとの層があるか（組み立て中・測っている途中も。ためた格子を頼まない。SL5 の 1） */
+  hasGpu2d(id: number): boolean {
+    return this.flat && this.gpu2d.has(id)
   }
 
   /**
@@ -3519,6 +3698,7 @@ export class Viewer {
       }
       // 回転・断面・パラメータは uniform（GLSL は同じ）
       setGpu2dUniforms(old.mat.uniforms as Gpu2dUniforms, info)
+      this.resetGpuHidden(id, old, info.hidden, info.affine.length, (old.mat.uniforms as Gpu2dUniforms).uPb)
       old.params = info.params
       old.forced = forced
       this.dirty = true
@@ -3539,7 +3719,8 @@ export class Viewer {
     setGpu2dUniforms(mat.uniforms as Gpu2dUniforms, info)
     ;(mat.uniforms as Gpu2dUniforms).uPos.value = value ? this.paintPos : this.flatPos
     const m = gpu2dMesh(mat, d)
-    const layer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params, forced, deciding: false, value }
+    const layer: Gpu2dLayer = { mesh: m, mat, glsl: info.glsl, key, eq: info.eq, ready: false, params: info.params, forced, deciding: false, value, hidden: [], dims: 0, shift: [] }
+    this.resetGpuHidden(id, layer, info.hidden, info.affine.length, (mat.uniforms as Gpu2dUniforms).uPb)
     this.gpu2d.set(id, layer)
     // GLSL が変わったとき（式を書き換えた・パラメータを畳み込んだ式でスライダーを動かした）は、コンパイルを裏で行い
     // （KHR_parallel_shader_compile。無い環境ではその場で）、終わるまでは今までのメッシュの線・面を見せる
@@ -3734,6 +3915,7 @@ export class Viewer {
         if (old.ready) this.scene.add(old.mesh)
       }
       setUniforms(old.ray)
+      this.resetGpuHidden(id, old, info.hidden, info.affine.length, old.ray.uPb)
       old.axes = info.axes
       old.forced = forced
       this.dirty = true
@@ -3763,7 +3945,8 @@ export class Viewer {
     mat.depthWrite = src.depthWrite
     mat.alphaToCoverage = !src.transparent
     const m = raycastMesh(mat, ray, d)
-    const layer = { mesh: m, mat, ray, glsl, key, ready: false, axes: info.axes, params: info.params, heavy: glsl.split('\n').length > RAY_HEAVY_LINES, forced, deciding: false }
+    const layer: Gpu3dLayer = { mesh: m, mat, ray, glsl, key, ready: false, axes: info.axes, params: info.params, heavy: glsl.split('\n').length > RAY_HEAVY_LINES, forced, deciding: false, hidden: [], dims: 0, shift: [] }
+    this.resetGpuHidden(id, layer, info.hidden, info.affine.length, ray.uPb)
     this.gpu3d.set(id, layer)
     this.applyRayCut(layer.ray)
     // コンパイルは裏で行い、終わるまでは今までのメッシュの面を見せる
@@ -3938,6 +4121,49 @@ export class Viewer {
   dropPixelLayers(_id: number) {}
 
   /**
+   * 届いた 1 次式で uPb を入れ直した後（setGpu2dUniforms・setRayAffine）: 表示していない座標の列を覚え直し、足してある分を 0 にしてから、
+   * 今の断面の値（setGpuSlice で受け取った最後の値）に合わせ直す（動かしている間に、前の値で計算した結果が届いても、今の値の絵のまま）
+   */
+  private resetGpuHidden(id: number, layer: { hidden: number[]; dims: number; shift: number[] }, hidden: number[] | undefined, affineLength: number, pb: { value: number[] }) {
+    layer.dims = Math.floor(affineLength / 4)
+    layer.hidden = hidden && layer.dims > 0 && hidden.length % (layer.dims + 2) === 0 ? hidden.slice() : []
+    layer.shift = new Array(layer.dims).fill(0)
+    const slice = this.gpuSlices.get(id)
+    if (slice) this.shiftGpuHidden(layer, slice, pb)
+  }
+
+  /** 1 次式の定数項 uPb を、断面の値 slice のときの値にする（足してある分との差だけ足す） */
+  private shiftGpuHidden(layer: { hidden: number[]; dims: number; shift: number[] }, slice: readonly number[], pb: { value: number[] }) {
+    if (layer.hidden.length === 0 || pb.value.length < layer.dims) return
+    const next = hiddenOffsets(layer.hidden, slice, layer.dims)
+    for (let k = 0; k < layer.dims; k++) pb.value[k] += next[k] - (layer.shift[k] ?? 0)
+    layer.shift = next
+    this.dirty = true
+  }
+
+  /**
+   * 表示していない座標の速い道（文書 10 の SL5 の 5・D10）: 式 id の表示していない座標の断面の値（座標の番号ごと）を、画素ごとの層（2D の gpu2d・
+   * 値の塗り、3D の光線）の 1 次式の定数項 uPb に入れる（GLSL も 1 次式も頼み直さない）。
+   * 戻り値: 座標 k を動かしたとき、計算し直しを待たずに今の層だけで描けるか（出している層が、座標 k の列を持っている）
+   */
+  setGpuSlice(id: number, slice: readonly number[], k: number): boolean {
+    this.gpuSlices.set(id, slice.slice())
+    let covered = false
+    const g2 = this.gpu2d.get(id)
+    if (g2) {
+      this.shiftGpuHidden(g2, slice, (g2.mat.uniforms as Gpu2dUniforms).uPb)
+      if (this.flat && g2.ready && !g2.deciding && hiddenHas(g2.hidden, k, g2.dims)) covered = true
+    }
+    const g3 = this.gpu3d.get(id)
+    if (g3) {
+      this.shiftGpuHidden(g3, slice, g3.ray.uPb)
+      // 大きな式（RAY_HEAVY_LINES）は動かしている間はメッシュの面を見せるので、計算し直しを待つ
+      if (!this.flat && g3.ready && !g3.deciding && !g3.heavy && hiddenHas(g3.hidden, k, g3.dims)) covered = true
+    }
+    return covered
+  }
+
+  /**
    * スライダーのパラメータの値（名前 → 値）を、光線で描く式の uniform に入れる。計算し直しの結果を待たずに描き直せる
    * （その式が使っていない名前は無視する）
    */
@@ -4009,11 +4235,14 @@ export class Viewer {
     const g = layer?.ready ? layer : undefined
     if (!p) return
     const visible = mainPlotVisible(p, style)
+    // ためた格子の層（SL5）を出している間は、メッシュの塗り（古い位置の絵）と、その境目の線を隠す
+    const vl = this.volumes.get(id)
+    const vol = !!vl && vl.shown && vl.ready
     if (p.kind === 'curve') {
       p.line.visible = visible && !g
     } else {
-      p.group.children[0].visible = !g
-      for (const l of p.outlines) l.visible = !g || l.userData.gpuDrawn !== true
+      p.group.children[0].visible = !g && !vol
+      for (const l of p.outlines) l.visible = !vol && (!g || l.userData.gpuDrawn !== true)
     }
     if (!layer) return
     layer.mesh.visible = visible
@@ -5021,6 +5250,7 @@ export class Viewer {
     this.setStyleInner(id, style)
     this.styleGpu2d(id, style)
     this.styleGpu3d(id, style)
+    this.styleVolume(id, style)
     const r = this.rasters.get(id)
     if (r) {
       r.mesh.visible = style.visible !== false
@@ -5191,6 +5421,8 @@ export class Viewer {
     if (this.pickFor === id) this.showPick(null)
     this.removeGpu2d(id)
     this.removeGpu3d(id)
+    this.removeVolume(id)
+    this.gpuSlices.delete(id)
     this.removeRaster(id)
     this.gpuRejected.delete(id)
     const p = this.plots.get(id)

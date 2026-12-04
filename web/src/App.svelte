@@ -23,7 +23,7 @@
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, requestSliceVolume, restartWorkers, sendPlotRequest, whenIdle } from './lib/plotClient'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, loadPickSetting, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
@@ -63,6 +63,7 @@
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
+  import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
@@ -1227,8 +1228,16 @@
   /** 計算を頼む予定があって、まだ始まっていない式（通して再生（IV6）が、図が描けるのを待つのに使う） */
   const pendingPlot = new Set<number>()
 
-  function schedule(item: PlotItem, delay = 200) {
+  /**
+   * keepVolume: 鍵（式・パラメータ・設定の箱など。SL5）を変えない頼み直し（断面の位置・画面の範囲・止まったときの細かい描き直し）。
+   * それ以外は、依頼を作るまで、ためた格子の層を出さない（次のコマに古い格子の絵が出ないように）
+   */
+  function schedule(item: PlotItem, delay = 200, keepVolume = false) {
     lastPlotActivity = performance.now()
+    if (!keepVolume && volumes.has(item.id)) {
+      volumeSuspect.add(item.id)
+      viewer?.showSliceVolume(item.id, false)
+    }
     clearTimeout(timers.get(item.id))
     pendingPlot.add(item.id)
     timers.set(item.id, setTimeout(() => replot(item), delay))
@@ -1265,8 +1274,11 @@
   function refine() {
     viewer?.setBusy(isCoarse())
     if (isCoarse()) return
-    for (const it of items) if (coarseItems.has(it.id) || flatPosStale.has(it.id)) schedule(it, 0)
+    for (const it of items) if (coarseItems.has(it.id) || flatPosStale.has(it.id)) schedule(it, 0, !sliceStale.has(it.id))
     flatPosStale.clear()
+    // 表示していない座標の速い道（SL5 の 5）で頼まなかった式（隠したメッシュ・説明・注目する点を今の値で作り直す）
+    for (const it of items) if (sliceStale.has(it.id)) schedule(it, 0)
+    sliceStale.clear()
   }
 
   // ---- 2D: 画面の範囲で計算し直す（文書 10 の VW2）----
@@ -1359,7 +1371,7 @@
     for (const id of ids) {
       const it = items.find((x) => x.id === id)
       if (!it) continue
-      if (it.visible) schedule(it, 0)
+      if (it.visible) schedule(it, 0, true)
       else it.stale = true // 表示したときに計算し直す
     }
     // 止まったら、動かしている間に粗く計算した式を細かく（スライダーなどで粗く頼んだものも）
@@ -1399,6 +1411,19 @@
       // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
       inset: { requests: insetRequests, open: insetOpen, active: insetActive, ms: Object.fromEntries(insetMs), slow: [...insetSlow].map((k) => Number(k.split('\u0000')[0])) },
       sliceArea: { requests: sliceAreaRequests, rows: Object.fromEntries(Object.entries(sliceAreas).map(([id, s]) => [id, { stage: s.stage, total: s.data?.total, support: s.data?.support, error: s.error }])) },
+      // ためた格子（SL5）: 頼みの数（段ごと）・式ごとの段・段ごとの時間・鍵が今のものか・層（大きさ・出しているか）。表示していない座標の速い道で頼まなかった回数
+      volume: {
+        requests: volumeRequests,
+        rows: Object.fromEntries(
+          [...volumes].map(([id, s]) => [id, { n: s.n, channels: s.channels, busy: s.busy, ms: s.ms, error: s.error, current: s.key === volumeKeys.get(id), suspect: volumeSuspect.has(id), bytes: s.n > 0 ? volumeBytes(s.n, s.channels) : 0 }]),
+        ),
+        layers: viewer?.sliceVolumeStats() ?? {},
+        sliceFastSkips,
+        sliceStale: [...sliceStale],
+        hold: [...volumeHold],
+        meshPaint: Object.fromEntries([...meshPaint].map(([id, m]) => [id, { pos: m.pos, fine: m.fine, current: m.key === volumes.get(id)?.key }])),
+        pos: currentFlatPos(),
+      },
     })
   }
 
@@ -1586,11 +1611,11 @@
    * パラメータ names が変わった・増えた・消えたとき、それを使う式を計算し直す。
    * エラーの式（未定義だった文字が定義されたかもしれない）と、計算中の式（古い値で計算している）も含める
    */
-  function paramsChanged(names: string[], except?: PlotItem) {
+  function paramsChanged(names: string[], except?: PlotItem, skip: PlotItem[] = []) {
     updateSliderBounds()
     updateSpaceRangeErrors()
     for (const it of items) {
-      if (it === except) continue
+      if (it === except || skip.includes(it)) continue
       const uses = it.usedParams.some((n) => names.includes(n)) || it.params.some((n) => names.includes(n))
       const waiting = awaitingParam.delete(it.id)
       if (uses || it.error || waiting || running.has(it.id)) schedule(it, 0)
@@ -1687,6 +1712,7 @@
     item.condition = isCondition(item)
     if (item.condition) {
       viewer.removePlot(item.id)
+      dropVolume(item.id)
       item.error = undefined
       item.limit = undefined
       item.value = undefined
@@ -1704,7 +1730,8 @@
     // 細かさによらない曲線（陽関数・媒介変数の曲線）は上げない。重くなる分は 2 段階の表示・操作中の倍率に任せる
     const grow = flat && VIEW2D && flatCompute.computed !== null && budget.costOf(item.id) !== 'curve'
     const sizes = grow ? { res: marginResolution(resolution, 300), ires: marginResolution(implicitResolution, 160) } : { res: resolution, ires: implicitResolution }
-    const preview = !coarse && !full ? budget.previewScale(item.id, sizes) : null
+    // ためた格子の層（SL5）を出している式は、粗い版を挟まずに細かく計算する（格子の絵の方が粗い版より正確。正確な 1 枚が早く届く）
+    const preview = !coarse && !full && !volumeHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
     const keepFine = coarse && reusable.has(item.id)
     if (keepFine) upgrading.add(item.id)
     const scale = keepFine ? 1 : coarse ? budget.scaleFor(item.id, sizes) : (preview ?? 1)
@@ -1747,6 +1774,7 @@
       coord = coordRequest(item)
     } catch (e) {
       viewer.removePlot(item.id)
+      dropVolume(item.id)
       item.error = e instanceof Error ? e.message : String(e)
       item.info = undefined
       dropParam(item)
@@ -1755,6 +1783,7 @@
 
     if (source === '') {
       viewer.removePlot(item.id)
+      dropVolume(item.id)
       item.error = undefined
       item.limit = undefined
       item.value = undefined
@@ -1809,6 +1838,11 @@
     if (flatPos !== 0) req.flatPos = flatPos
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
+    // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
+    const vKey = flat ? volumeKeyOf(req) : ''
+    noteVolumeKey(item, vKey)
+    // 表示していない座標の速い道（SL5 の 5）: 画面の層が合わせる断面の値を、この依頼の値にする（前の値で作った返事が後から届いても、今の値に直して描く）
+    viewer.setGpuSlice(item.id, req.space.slice, -1)
     const res = await sendPlotRequest(req)
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
@@ -1823,6 +1857,7 @@
         return
       }
       viewer.removePlot(item.id)
+      dropVolume(item.id)
       item.sequenceTable = undefined
       item.limit = undefined
       item.value = undefined
@@ -1877,6 +1912,7 @@
     if (res.param) {
       // パラメータの定義（a = 1 など）: グラフは描かず、値を覚えてスライダーを出す
       viewer.removePlot(item.id)
+      dropVolume(item.id)
       // 同じ名前を上の行ですでに定義していたら、この行はエラーにする（使われない値のスライダーを出さない）
       const name = res.param.name
       const k = items.indexOf(item)
@@ -1975,6 +2011,8 @@
     // 通して再生（IV6）の途中なら、今の経路の割合 upTo でも
     if (item.curtain) viewer.setCurtain(item.id, unrollOf(item), storyUpTo(item))
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
+    // ためた格子（SL5）: メッシュの塗りを作った位置と鍵を覚え、重い値の塗りなら格子を頼み、格子の層を出すかを決め直す
+    if (!res.mesh.transformOnly) afterPaint(item, req, res.mesh.valuePaint === true, flatPos, vKey, coarse, preview === null && !coarse, sizes)
     // 線積分の幕（IV4）: 色の帯の目盛りは幕の高さの色の範囲。幕の面積は、積分の値と比べる（節が足りない形の「幕は近似です」）
     if (item.curtain && !res.mesh.transformOnly) {
       item.auxColorScale = viewer.heightScale(item.id) ?? item.auxColorScale
@@ -2274,6 +2312,11 @@
     items.splice(items.indexOf(item), 1)
     poiBase.delete(item.id)
     dropInsetShape(item.id)
+    dropVolume(item.id)
+    volumeKeys.delete(item.id)
+    meshPaint.delete(item.id)
+    volumeHold.delete(item.id)
+    sliceStale.delete(item.id)
     insetVertical.delete(item.id)
     partnersChanged()
     if (item.param) paramsChanged([item.param.name])
@@ -4598,6 +4641,7 @@
           },
           position: currentFlatPos,
           gpu: () => items.some((it) => it.latex !== '' && !!viewer?.gpuShown(it.id)),
+          volume: () => items.some((it) => !!viewer?.sliceVolumeShown(it.id)),
           async load(latex) {
             stopFlatPlay()
             for (const it of [...items]) removeItem(it)
@@ -4816,7 +4860,20 @@
   /** 表示しない座標の断面の値を変えたとき: その座標を使う式だけを計算し直す */
   function setSlice(k: number, value: number) {
     space.slice[k] = value
-    paramsChanged([coordName(k)])
+    // 表示していない座標の速い道（SL5 の 5・D10）: 画素ごとの層の 1 次式の定数項だけを今の値にする。動かしている間に、その層だけで描ける式は頼まない
+    const coarse = isCoarse()
+    const skip: PlotItem[] = []
+    for (const it of items) {
+      if (!viewer) break
+      const covered = viewer.setGpuSlice(it.id, sliceFor(it), k)
+      // この式だけの断面の値（⚙）で決めている座標は、全体のスライダーでは変わらない
+      if (covered && coarse && it.slice?.[coordName(k)] === undefined) skip.push(it)
+    }
+    for (const it of skip) {
+      sliceStale.add(it.id)
+      sliceFastSkips++
+    }
+    paramsChanged([coordName(k)], undefined, skip)
   }
 
   // ---- 2D 表示 ----
@@ -4834,6 +4891,12 @@
     viewer?.clearPoi()
     flat = on
     if (!on) stopFlatPlay()
+    // ためた格子（SL5）は 2D だけ
+    if (!on) {
+      for (const id of [...volumes.keys()]) dropVolume(id)
+      meshPaint.clear()
+      volumeHold.clear()
+    }
     viewer?.clearRotationTrails()
     // 2D の箱は断面の平面に合わせて巡回させたもの（SL2）。setFlat の視点のリセットがこの箱を使う
     viewer?.setDomain(viewerDomain())
@@ -4872,6 +4935,7 @@
   function syncViewerFlatPos() {
     viewer?.setFlatPos(flatRequest().pos, flat ? currentFlatPos() : 0)
     viewer?.setInsetPlane(planeOf(space), currentFlatPos())
+    viewer?.setSliceVolumePlane(planeOf(space))
   }
 
   /** 今の平面の位置（再生中は再生の位置） */
@@ -4913,8 +4977,14 @@
         flatPosStale.add(it.id)
         continue
       }
+      // ためた格子がある式は、格子の層を出し（メッシュの塗りは前の位置のもの）、動かしている間は頼まない（道 3。SL5 の 4）
+      syncVolume(it)
+      if (coarse && volumeUsable(it)) {
+        flatPosStale.add(it.id)
+        continue
+      }
       flatPosStale.delete(it.id)
-      schedule(it, 0)
+      schedule(it, 0, true)
     }
   }
 
@@ -5069,6 +5139,148 @@
       refreshInsetShape(it)
     }
   }
+
+  // ---- ためた格子から切る（文書 10 の SL5。道 3）----
+  // GLSL に移せない重い値の塗り（積分・級数・特殊関数を含む式）は、正確な 1 枚が届いた後、設定の箱の格子（32³ → 64³ → 96³）を頼んでおき、
+  // 断面の位置を動かしている間は、そこから切り出した絵（Viewer の格子の層）を出す。止まって正確な 1 枚が届いたらメッシュの塗りに戻す。
+  // 鍵（sliceVolume.ts の volumeKey）は、依頼から位置・画面の範囲・細かさを抜いたもの。鍵が変わる頼み直し（schedule）をしたら、
+  // 依頼を作るまで格子の層を出さず、作った依頼の鍵が違えば格子を捨てる（次のコマに古い式の絵が出ない）
+
+  /** 式ごとのためた格子（鍵・届いた段・頼んでいる最中か・段ごとの時間 ms・誤り） */
+  type VolumeState = { key: string; n: number; channels: number; busy: boolean; moving: boolean; ms: Record<number, number>; error?: string }
+  const volumes = new Map<number, VolumeState>()
+  /** 式ごとの今の鍵（最後に作った描く依頼の） */
+  const volumeKeys = new Map<number, string>()
+  /** 鍵が変わる頼み直しをして、まだ依頼を作っていない式（格子の層を出さない） */
+  const volumeSuspect = new Set<number>()
+  /** 式ごとの、メッシュの塗りを作った断面の位置と鍵と、細かい計算か（粗い版・操作中の粗い計算でない。届いた描く依頼の） */
+  const meshPaint = new Map<number, { pos: number; key: string; fine: boolean }>()
+  /** 断面の位置を動かして格子の層を出した式（今の位置の細かいメッシュの塗りが届くまで出し続ける。粗い版・画面を動かした粗い計算では戻さない） */
+  const volumeHold = new Set<number>()
+  /** 格子の頼みの数（段ごと。確かめる用。?framestats の __view2d） */
+  let volumeRequests = 0
+  /** 表示していない座標の速い道（SL5 の 5）で、動かしている間に頼まなかった式（止まったら頼み直す） */
+  const sliceStale = new Set<number>()
+  /** 速い道で頼まなかった回数（確かめる用） */
+  let sliceFastSkips = 0
+
+  /** 依頼 req の格子の鍵（設定の箱・巡回させない軸・設定の箱で決めた 4 次元の遠近法） */
+  function volumeKeyOf(req: PlotRequest): string {
+    return volumeKey(volumeRequest(req, domain, space.axes, perspectiveDistance(space.perspective, domain)))
+  }
+
+  /** 描く依頼を作った: 鍵が決まった。前の格子の鍵と違えば捨てる */
+  function noteVolumeKey(item: PlotItem, key: string) {
+    volumeKeys.set(item.id, key)
+    volumeSuspect.delete(item.id)
+    const st = volumes.get(item.id)
+    if (st && st.key !== key) dropVolume(item.id)
+    syncVolume(item)
+  }
+
+  /** 式 id のためた格子を捨てる（鍵が変わった・式を消した・隠した・誤り・3D） */
+  function dropVolume(id: number) {
+    volumeSuspect.delete(id)
+    volumeHold.delete(id)
+    if (!volumes.delete(id)) return
+    viewer?.setSliceVolume(id, null)
+  }
+
+  /**
+   * 格子の層を出すか: 格子の鍵が今の鍵で、メッシュの塗りが今の位置のものでない（位置を動かした）間と、その後、今の位置の細かいメッシュの塗り
+   * （正確な 1 枚）が届くまで（SL5 の 4）。画面を動かしただけ（位置は同じ）なら出さない（粗いメッシュのまま。格子は設定の箱の中だけなので）
+   */
+  function syncVolume(item: PlotItem) {
+    if (!viewer) return
+    const usable = volumeUsable(item)
+    const mp = meshPaint.get(item.id)
+    const key = volumes.get(item.id)?.key
+    if (!usable || !mp) volumeHold.delete(item.id)
+    else if (mp.pos !== currentFlatPos() || mp.key !== key) volumeHold.add(item.id)
+    else if (mp.fine) volumeHold.delete(item.id)
+    viewer.showSliceVolume(item.id, usable && volumeHold.has(item.id))
+  }
+
+  /** 断面の位置を動かしている間、頼まずに格子の層で描ける式か */
+  const volumeUsable = (it: PlotItem) => {
+    const st = volumes.get(it.id)
+    return flat && it.visible && !!st && st.n > 0 && st.key === volumeKeys.get(it.id) && !volumeSuspect.has(it.id)
+  }
+
+  /**
+   * 描く依頼の返事を出した後（メッシュの塗りの位置と鍵を覚える）。値の塗りで、道 1（画素ごと）が使えず、
+   * 最後の 1 枚の計算の見積もりが 12 ms を超えた式なら、格子を頼む（SL5 の 1。鍵が毎コマ変わる操作中は 32³ だけ）
+   */
+  function afterPaint(item: PlotItem, req: PlotRequest, paint: boolean, pos: number, key: string, coarse: boolean, fine: boolean, sizes: { res: number; ires: number }) {
+    if (!flat || !paint) {
+      meshPaint.delete(item.id)
+      volumeHold.delete(item.id)
+      dropVolume(item.id)
+      return
+    }
+    meshPaint.set(item.id, { pos, key, fine })
+    const est = budget.estimate(item.id, sizes)
+    const heavy = est !== null && est > VOLUME_MIN_MS
+    if (item.visible && heavy && !viewer?.hasGpu2d(item.id) && volumeBoxOk(domain)) void buildVolume(item, req, key, coarse)
+    else if (viewer?.hasGpu2d(item.id)) dropVolume(item.id)
+    syncVolume(item)
+  }
+
+  /** 格子を、届いた段の次から頼み、届いたら層に置く。次の段は計算担当が全部空いてから（鍵が変わった・式が消えたらやめる） */
+  async function buildVolume(item: PlotItem, base: PlotRequest, key: string, moving: boolean) {
+    let st = volumes.get(item.id)
+    if (st && st.key !== key) {
+      dropVolume(item.id)
+      st = undefined
+    }
+    if (st?.error) return
+    if (st?.busy) {
+      // 頼んでいる最中: 次の段へ進むかだけを今の頼み方にする（止まった後の細かい描き直しなら、96³ まで進む）
+      st.moving = moving
+      return
+    }
+    if (!st) {
+      st = { key, n: 0, channels: 0, busy: false, moving, ms: {} }
+      volumes.set(item.id, st)
+    }
+    st.moving = moving
+    const now = st
+    const gone = () => volumes.get(item.id) !== now || !items.includes(item) || volumeKeys.get(item.id) !== key
+    const box = { ...domain }
+    const req = volumeRequest(base, box, space.axes, perspectiveDistance(space.perspective, box))
+    for (let first = true; ; first = false) {
+      const n = nextVolumeStage(now.n, now.moving, now.ms[64])
+      if (n === null) return
+      now.busy = true
+      // 2 段目からは、計算担当が全部空いてから（描く依頼の邪魔をしない）
+      if (!first) await whenIdle()
+      if (gone()) return
+      volumeRequests++
+      const res = await requestSliceVolume(req, n, gone)
+      now.busy = false
+      if (gone()) return
+      if (!res.ok) {
+        now.error = res.error
+        return
+      }
+      now.ms[n] = Math.round(res.ms * 10) / 10
+      now.n = n
+      now.channels = res.channels
+      const data: SliceVolumeData = { n, channels: res.channels, data: res.data, box }
+      viewer?.setSliceVolume(item.id, data, key)
+      syncVolume(item)
+    }
+  }
+
+  // 表示・非表示: 隠した式の格子は捨てる（表示したときに計算し直して、頼み直す）
+  $effect(() => {
+    const rows = items.map((it) => ({ id: it.id, visible: it.visible }))
+    untrack(() => {
+      const ids = new Set(rows.map((r) => r.id))
+      for (const id of [...volumes.keys()]) if (!ids.has(id)) dropVolume(id)
+      for (const r of rows) if (!r.visible) dropVolume(r.id)
+    })
+  })
 
   // ---- 断面の積分のグラフ A(c)（文書 10 の SL6・D6）----
   // 対象は 3 重積分の行（図の式 cases(f, 領域) = 0 で頼む）・不等式の領域（断面積）・3 変数の関数（領域は設定の箱）。

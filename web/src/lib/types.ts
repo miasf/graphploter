@@ -723,6 +723,8 @@ export interface Gpu3dInfo {
   affine: number[]
   /** 表示中の 3 つの座標の番号（回転だけが変わった結果で、その行を書き換える） */
   axes: number[]
+  /** 表示していない座標の速い道（文書 10 の SL5 の 5。sliceVolume.ts の hiddenOffsets）。無ければ省略 */
+  hidden?: number[]
 }
 
 export interface MeshData {
@@ -897,6 +899,11 @@ export interface PlotRequest {
    * （式ごとの覚えた形・回す前の形の予約を、本体の依頼と別の番号でも持ち続けないように）
    */
   inset?: boolean
+  /**
+   * ためた格子の頼み（文書 10 の SL5。道 3）。計算担当は値の塗りの代わりに、設定の箱（domain）を各軸 n 点に分けた格子の z0 ≤ z < z1 の層の値を
+   * SliceVolumeResponse で返す（作った形・覚えた形には触らない）。依頼は sliceVolume.ts の volumeRequest で作る
+   */
+  volume?: { n: number; z0: number; z1: number }
   /** 常微分方程式の初期値（計算エンジン用の式。成分ごと。空なら既定） */
   odeInit?: string[]
   /** 常微分方程式の初期時刻（計算エンジン用の式。空なら 0）と、前の保存データか（#131） */
@@ -1079,6 +1086,13 @@ export interface PoiPartner {
 
 /** 断面の積分の返事（data は計算エンジンの列 [範囲の下, 上, 合計, 近似か, 点の数, c…, A…]。sliceArea.ts の readSliceArea で読む） */
 export type SliceAreaResponse = { requestId: number; ok: true; data: Float64Array; ms: number } | { requestId: number; ok: false; error: string }
+
+/**
+ * ためた格子の返事（文書 10 の SL5）。data は点ごとに channels 個（x が最も速く、次に y、z。z0 の層から）。値の塗りでない式なら n = 0
+ */
+export type SliceVolumeResponse =
+  | { requestId: number; ok: true; n: number; channels: number; z0: number; z1: number; data: Float32Array; ms: number }
+  | { requestId: number; ok: false; error: string }
 
 export type PoiResponse = { requestId: number; ok: true; poi: Float64Array; info: Float64Array; ms: number } | { requestId: number; ok: false; error: string }
 

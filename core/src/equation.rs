@@ -231,6 +231,26 @@ impl Space {
         out
     }
 
+    /// 表示していない座標の速い道（文書 10 の SL5 の 5）: [`gpu_affine`](Space::gpu_affine) の定数項 b_k のうち、
+    /// 表示していない座標 j（次元の中で、範囲で重ねていないもの）の断面の値 σ_j が効く分 m[j][k] σ_j の係数。
+    /// 座標ごとに [j, σ_j, m_j0, …, m_j(n−1)]（n は次元。n + 2 個ずつ）。断面の値を σ′_j にしたときの定数項は
+    /// b_k + Σ_j (σ′_j − σ_j) m_jk なので、画面は GLSL も 1 次式も頼み直さずに uniform の uPb だけを直せる
+    pub fn gpu_hidden(&self) -> Vec<f64> {
+        let n = self.dims;
+        let rn = rot_dims(n);
+        let m = self.rotation_matrix().unwrap_or_else(|| (0..rn).map(|i| (0..rn).map(|j| (i == j) as u8 as f64).collect()).collect());
+        let mut out = Vec::new();
+        for j in 0..n {
+            if self.axes.contains(&j) || self.ranges.get(j).copied().flatten().is_some() {
+                continue;
+            }
+            out.push(j as f64);
+            out.push(self.slice.get(j).copied().unwrap_or(0.0));
+            out.extend((0..n).map(|k| m[j][k]));
+        }
+        out
+    }
+
     /// 表示中の座標の名前（横・奥・縦の順）
     pub(crate) fn shown(&self) -> [String; 3] {
         self.axes.map(coord_name)

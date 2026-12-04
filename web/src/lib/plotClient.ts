@@ -17,12 +17,14 @@ import type {
   PoiPartner,
   PoiResponse,
   SliceAreaResponse,
+  SliceVolumeResponse,
   Space,
   StripStageResponse,
 } from './types'
 import PlotWorker from './plot.worker.ts?worker'
 import { PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW } from './types'
 import { workerName } from './wasmLoad'
+import { volumeSlabs } from './sliceVolume.ts'
 
 /**
  * 計算担当の Worker を CPU のコア数に合わせて最大4つ用意し、式ごとに担当を決めて並列に計算する。
@@ -143,6 +145,52 @@ export function requestSliceArea(base: PlotRequest, area: { lo: number; hi: numb
  */
 export function requestInsetShape(req: PlotRequest, baseItemId: number): Promise<PlotResponse> {
   return send<PlotResponse>(baseItemId % WORKERS, { ...req, requestId: nextId++ })
+}
+
+/**
+ * ためた格子を頼む（文書 10 の SL5。依頼は sliceVolume.ts の volumeRequest で作る）。z の層を区切って、空いている Worker に配り（dispatch）、
+ * 届いた層をつないで返す。stale() が真になったら残りは配らずに失敗にする（鍵が変わった・式が消えた）。式ごとの最新の番号・覚えた形には触らない。
+ * ms は頼んでから全部の層が届くまでの時間
+ */
+export async function requestSliceVolume(req: PlotRequest, n: number, stale: () => boolean): Promise<SliceVolumeResponse> {
+  const t0 = performance.now()
+  const requestId = nextId++
+  // 32³ は Worker の数に、細かい段は 3 倍に分ける（ほかの依頼が来たとき、その Worker の待ちが短いように）
+  const slabs = volumeSlabs(n, n <= 32 ? WORKERS : 3 * WORKERS)
+  const out: { data: Float32Array | null; channels: number; error: string } = { data: null, channels: 0, error: '' }
+  const ok = await dispatch(slabs.length, stale, async (k, worker) => {
+    const [z0, z1] = slabs[k]
+    const res = await send<SliceVolumeResponse>(worker, { ...req, requestId: nextId++, volume: { n, z0, z1 } })
+    if (!res.ok) {
+      out.error = res.error
+      return false
+    }
+    if (!out.data) {
+      out.channels = res.channels
+      out.data = new Float32Array(n * n * n * res.channels)
+    }
+    if (res.channels !== out.channels || res.n !== n) {
+      out.error = '格子の大きさが合わない'
+      return false
+    }
+    out.data.set(res.data, res.z0 * n * n * out.channels)
+    return true
+  })
+  if (!ok || !out.data) return { requestId, ok: false, error: out.error || '新しい依頼があるので中止しました' }
+  return { requestId, ok: true, n, channels: out.channels, z0: 0, z1: n, data: out.data, ms: performance.now() - t0 }
+}
+
+/** 計算担当が全部空く（返事を待っている依頼が無くなる）まで待つ（ためた格子の次の段は、空いているときだけ頼む。SL5 の 1） */
+export function whenIdle(): Promise<void> {
+  return new Promise((resolve) => {
+    const check = () => {
+      if (pending.size > 0) return
+      freed.delete(check)
+      resolve()
+    }
+    freed.add(check)
+    check()
+  })
 }
 
 /** 曲面の計算の依頼を作る（requestPlot と同じ引数。頼むのは sendPlotRequest） */

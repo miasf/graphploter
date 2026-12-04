@@ -34,6 +34,7 @@ import init, {
   last_poi,
   last_poi_info,
   slice_area_spec,
+  slice_volume,
   last_uses_vertical,
   poi_spec,
   take_sequence_table,
@@ -48,7 +49,7 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse } from './types'
+import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, SliceVolumeResponse, StripStageResponse } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
@@ -448,7 +449,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
           ])
         : new Float64Array(0)
     /** `only` を渡すと、注目する点だけを求める（その画面 V。図形は作らない。PI2）。`partners` は交点の相手の行（PI4。poi_spec の形） */
-    const callPlot = (flags = req.flags & ~PLOT_LOCAL, only?: [number, number, number, number], partners = '', area?: { lo: number; hi: number; n: number }) => {
+    const callPlot = (flags = req.flags & ~PLOT_LOCAL, only?: [number, number, number, number], partners = '', area?: { lo: number; hi: number; n: number }, volume?: { n: number; z0: number; z1: number }) => {
       hidden_style(hiddenStyle)
       field_style(req.arrows?.count ?? 0, req.arrows?.unit ?? false, req.arrows?.stream ?? 0, req.arrows?.view ?? 0)
       // 設定の箱（文書 10 の VW3。止める箱に使う）。座標系の式は domain の代わりに座標の値の範囲で作るので渡さない
@@ -474,6 +475,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       flat_position(req.flatPos ?? 0)
       // 断面の積分だけ（SL6。この plot の 1 回だけ効く）
       if (area) slice_area_spec(area.lo, area.hi, area.n)
+      // ためた格子だけ（SL5。この plot の 1 回だけ効く）
+      if (volume) slice_volume(volume.n, volume.z0, volume.z1)
       return plot(
         source,
         domainArr,
@@ -536,6 +539,25 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         const data = new Float64Array(r.take_slice_area())
         r.free()
         out = { requestId, ok: true, data, ms: performance.now() - w0 }
+      } catch (e) {
+        out = { requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
+      }
+      reply(out, out.ok ? [out.data.buffer as ArrayBuffer] : [])
+      return
+    }
+    // ためた格子だけの頼み（文書 10 の SL5。道 3）: 図形は作らず、設定の箱の格子の z0〜z1 の層の値だけを返す。覚えている形には触らない
+    if (req.volume) {
+      const w0 = performance.now()
+      let out: SliceVolumeResponse
+      try {
+        const r = callPlot(0, undefined, '', undefined, req.volume)
+        const info = r.slice_volume_info()
+        const data = r.take_slice_volume()
+        r.free()
+        out =
+          info.length === 4
+            ? { requestId, ok: true, n: info[0], channels: info[1], z0: info[2], z1: info[3], data, ms: performance.now() - w0 }
+            : { requestId, ok: false, error: '値の塗りの式ではない' }
       } catch (e) {
         out = { requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
       }
@@ -768,6 +790,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
           values: Array.from(r.gpu3d_values()),
           affine: Array.from(r.gpu3d_affine()),
           axes: Array.from(r.gpu3d_axes()),
+          // 表示していない座標の速い道（文書 10 の SL5 の 5）
+          hidden: Array.from(r.gpu3d_hidden()),
         }
       : undefined
     const gpuReason = r.gpu_reason
@@ -798,6 +822,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             affine: Array.from(r.gpu2d_affine()),
             params: r.gpu2d_params().split(',').filter((s) => s !== ''),
             values: Array.from(r.gpu2d_values()),
+            // 表示していない座標の速い道（文書 10 の SL5 の 5）
+            hidden: Array.from(r.gpu2d_hidden()),
             // 値の塗り（文書 10 の SL4）
             ...(gi[3] === 1 ? { fill: 'value' as const } : {}),
           }
