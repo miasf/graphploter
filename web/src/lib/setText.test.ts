@@ -1,5 +1,5 @@
-// setText.ts のテスト（文書 11 の PT0）。実行: npm test
-import { isSetRow, setText, SET_TEXT_NOTE } from './setText.ts'
+// setText.ts のテスト（文書 11 の PT0・PT1）。実行: npm test
+import { isSetRow, probeText, setText, SET_TEXT_NOTE } from './setText.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -72,5 +72,48 @@ for (const s of [
 for (const s of ['y<x^2', 'x^2+y^2\\le1', '1<x^2+y^2\\le4', 'x\\ne0', 'x^2+y^2<1\\lor x>0', 'y<\\frac{\\partial}{\\partial x}x^2', 'y\\le\\sin\\left(x\\right)', 'y<\\infty']) {
   check(`集合の書き方でない ${s}`, isSetRow(s), false)
 }
+
+// ---- PT1: 点を調べる（MeshResult.set_probe の並び: [x, y, z, ε, 距離の種類, 位置, 距離, 入るか, 次元, 近似か]）
+const probe = (x: number, y: number, eps: number, metric: number, place: number, dist: number, member: number, dims = 2, approx = 0, z = 0) => [
+  x, y, z, eps, metric, place, dist, member, dims, approx,
+]
+// 内点: ε が距離以下なら球がまるごと V の中、大きければ V でない点も含む
+check('内点・ε が小さい', probeText(probe(0.5, 0.5, 0.2, 2, 0, 0.29289, 1)), [
+  'p = (0.5, 0.5) は内点（集合に入る）。境界までの距離 0.2929（ε ≤ 0.2929 なら B(p, ε) ⊂ V）',
+  '今の ε = 0.2: B(p, ε) ⊂ V',
+])
+check('内点・ε が大きい', probeText(probe(0.5, 0.5, 0.5, 2, 0, 0.29289, 1))[1], '今の ε = 0.5: B(p, ε) は V でない点も含む（ε が境界までの距離より大きい）')
+check('内点・d∞', probeText(probe(0.5, 0.5, 0.1, 0, 0, 0.20711, 1)), [
+  'p = (0.5, 0.5) は内点（集合に入る）。境界までの距離（d∞） 0.2071（ε ≤ 0.2071 なら B(p, ε) ⊂ V）',
+  '今の ε = 0.1（d∞）: B(p, ε) ⊂ V',
+])
+check('内点・境界が無い', probeText(probe(1, 0, 0.5, 2, 0, Infinity, 1)), ['p = (1, 0) は内点（集合に入る）。表示範囲の中に境界は無い', '今の ε = 0.5: B(p, ε) ⊂ V'])
+// 境界点: 入る・入らない
+check('境界点・入る', probeText(probe(1, 0, 0.5, 2, 1, 0, 1)), [
+  'p = (1, 0) は境界点（集合に入る）。どんなに小さい ε でも、B(p, ε) は V の点と V でない点を含む',
+  '今の ε = 0.5: B(p, ε) は V の点と V でない点を含む',
+])
+check('境界点・入らない', probeText(probe(0, 0, 0.01, 1, 1, 0, 0))[0], 'p = (0, 0) は境界点（集合に入らない）。どんなに小さい ε でも、B(p, ε) は V の点と V でない点を含む')
+// 外点
+check('外点・交わらない', probeText(probe(2, 0, 0.5, 2, 2, 1, 0)), [
+  'p = (2, 0) は外点（集合に入らない）。境界までの距離 1（ε ≤ 1 なら B(p, ε) は V と交わらない）',
+  '今の ε = 0.5: B(p, ε) は V と交わらない',
+])
+check('外点・ε が大きい', probeText(probe(2, 0, 1.5, 2, 2, 1, 0))[1], '今の ε = 1.5: B(p, ε) は V の点も含む（ε が境界までの距離より大きい）')
+// 3D（面のメッシュの頂点までの距離は近似）
+check('3D の内点', probeText(probe(0, 0, 0.5, 2, 0, 0.99812, 1, 3, 1))[0], 'p = (0, 0, 0) は内点（集合に入る）。境界までの距離 約 0.9981（境界の面のメッシュの頂点まで。近似）（ε ≤ 0.9981 なら B(p, ε) ⊂ V）')
+check('結果なし', probeText(undefined), [])
+check('短い並び', probeText([1, 2, 3]), [])
+// setText に足す: 判定の文の後ろに点の文、注は最後に 1 回。3D（set_info なし）は点の文だけ
+check('setText と点の文', setText([2, 6.2832, 6.2832, 0, 0, 0, 0, 0], { paint: false, isSetRow: true, probe: probe(2, 0, 0.5, 2, 2, 1, 0) }), [
+  '閉集合（境界を全部含む）',
+  'p = (2, 0) は外点（集合に入らない）。境界までの距離 1（ε ≤ 1 なら B(p, ε) は V と交わらない）',
+  `今の ε = 0.5: B(p, ε) は V と交わらない${N}`,
+])
+check('ふつうの不等式の行でも点の文は出す', setText(ring, { paint: false, isSetRow: false, probe: probe(1, 0, 0.5, 2, 1, 0, 1) }).length, 2)
+check('3D は点の文だけ', setText(undefined, { paint: false, isSetRow: false, probe: probe(0, 0, 0.5, 2, 1, 0, 0, 3, 1) }), [
+  'p = (0, 0, 0) は境界点（集合に入らない）。どんなに小さい ε でも、B(p, ε) は V の点と V でない点を含む',
+  `今の ε = 0.5: B(p, ε) は V の点と V でない点を含む${N}`,
+])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

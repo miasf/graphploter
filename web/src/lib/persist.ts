@@ -53,6 +53,8 @@ export interface SavedItem {
   topology?: boolean
   /** 2D の領域の内部・境界・外部を塗り分けるか（文書 11 の PT0。古い保存データには無い。無ければしない） */
   setPaint?: boolean
+  /** 点を調べる欄（文書 11 の PT1。古い保存データには無い。無ければ調べない） */
+  setProbe?: { point: string; eps: string; metric: 2 | 1 | 0 }
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean

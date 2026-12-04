@@ -476,6 +476,15 @@ export interface PlotItem extends PlotStyle {
   /** 最後の結果の、集合の境界の数（MeshData.setInfo。[[`setText`]] で文にする。2D の領域でなければ無し。保存しない） */
   setInfo?: number[]
   /**
+   * ⚙「点を調べる」（文書 11 の PT1・D12。無ければ調べない）。point は点の欄（`(a,b)`・定義した点の名前。3D は 3 成分。空欄は原点）、
+   * eps は半径 ε の欄（空欄は 0.5）、metric は距離の種類（2: d₂ の円・球、1: d₁ のひし形、0: d∞ の正方形）。欄は LaTeX
+   */
+  setProbe?: { point: string; eps: string; metric: 2 | 1 | 0 }
+  /** 最後の結果の、点を調べた結果（MeshData.setProbe。[[`probeText`]] で文にする。保存しない） */
+  setProbeResult?: number[]
+  /** 最後の結果で「点を調べる」を使えたか（2D・3D の不等式の領域。保存しない） */
+  setProbeAvailable?: boolean
+  /**
    * 曲面の上の測地線（計画 N3。無ければ描かない）。start は始点の座標の欄（geodesicVars の順）、theta は向き、length は弧長（どれも LaTeX。
    * 空欄は既定の値。リスト [a, b] なら何本も描く）
    */
@@ -828,6 +837,15 @@ export interface MeshData {
   setOutside?: Float32Array
   /** 依頼で内部・境界・外部の塗り分けを頼んだか（境界の線を太く、画素ごとの描き方では外を uOutside で塗る） */
   setPaint?: boolean
+  /**
+   * 点を調べた結果（文書 11 の PT1。依頼の boundary.probe のときだけ）: [p の x, y, z, 半径 ε, 距離の種類, 位置 (0 内点 / 1 境界点 / 2 外点),
+   * 境界までの距離（無ければ Infinity）, 入るか 0/1, 次元 2/3, 距離が近似か 0/1]
+   */
+  setProbe?: number[]
+  /** 球と集合の重なり B(p, ε) ∩ V の三角形（PT1。2D だけ）: 頂点 (x, y, 0) を 3 つずつ */
+  setProbeFill?: Float32Array
+  /** 「点を調べる」を使える行か（2D・3D の不等式の領域） */
+  setProbeAvailable?: boolean
   /** 座標系で移した先 T(q)（頂点ごとに 3 つ。座標系を使う式だけ。無ければ省略）。描画側が移行のスライダーで positions と混ぜる */
   target?: Float32Array
   /** outline・outlineDashed を座標系で移した先 */
@@ -916,8 +934,11 @@ export interface PlotRequest {
   weierstrassPolar?: boolean
   /** 周転円を k の順に並べるか（文書 4 の E1。無ければ半径の大きい順） */
   epicyclesByK?: boolean
-  /** 集合の見せ方（文書 11 の PT0。paint: 2D の領域の内部・境界・外部を塗り分ける。無ければしない） */
-  boundary?: { paint: boolean }
+  /**
+   * 集合の見せ方（文書 11 の PT0・PT1。paint: 2D の領域の内部・境界・外部を塗り分ける。
+   * probe: 点を調べる欄（点・半径・距離の種類を改行でつないだ計算エンジンの式。空なら調べない）。無ければどちらもしない）
+   */
+  boundary?: { paint: boolean; probe?: string }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /**

@@ -869,6 +869,7 @@
       curvature: it.curvature,
       topology: it.topology || undefined,
       setPaint: it.setPaint || undefined,
+      setProbe: it.setProbe,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
       section: it.section,
@@ -973,6 +974,7 @@
         heightColor: savedHeightColor(si.heightColor),
         lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
         paintRange: validRange(si.paintRange),
+        setProbe: savedProbe(si.setProbe),
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
@@ -1847,7 +1849,9 @@
     const flatPos = flat ? currentFlatPos() : 0
     if (flatPos !== 0) req.flatPos = flatPos
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
-    if (flat && item.setPaint) req.boundary = { paint: true }
+    // 点を調べる（文書 11 の PT1。2D・3D の領域の行。計算エンジンが判定・距離・球と集合の重なりを返す）
+    const probe = probeFor(item)
+    if ((flat && item.setPaint) || probe) req.boundary = { paint: flat && !!item.setPaint, ...(probe ? { probe } : {}) }
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     const res = await sendPlotRequest(req)
@@ -1977,6 +1981,8 @@
       item.topologyAvailable = res.mesh.topologyAvailable ?? false
       item.topologyResult = res.mesh.topology
       item.setInfo = res.mesh.setInfo
+      item.setProbeResult = res.mesh.setProbe
+      item.setProbeAvailable = res.mesh.setProbeAvailable ?? false
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
       // 自動のときにメッシュに回した式（Viewer が端末・測った速さ・打ち切りで決めた）
@@ -3672,6 +3678,27 @@
     schedule(item, 0)
   }
 
+  /** 保存した「点を調べる」の欄（壊れた・別の版の保存データは捨てる。文書 11 の PT1） */
+  function savedProbe(p: unknown): PlotItem['setProbe'] {
+    if (!p || typeof p !== 'object') return undefined
+    const { point, eps, metric } = p as Record<string, unknown>
+    return { point: typeof point === 'string' ? point : '', eps: typeof eps === 'string' ? eps : '', metric: metric === 1 || metric === 0 ? metric : 2 }
+  }
+
+  /** 点を調べる欄を計算エンジン用にする（調べないなら空の文字列。点・半径・距離の種類を改行でつなぐ。文書 11 の PT1） */
+  function probeFor(item: PlotItem): string {
+    const p = item.setProbe
+    if (!p) return ''
+    const text = (s: string) => (s.trim() === '' ? '' : latexToText(s))
+    return [text(p.point), text(p.eps), String(p.metric)].join('\n')
+  }
+
+  /** 点を調べる・やめる、欄を変えたとき（計算し直す。文書 11 の PT1） */
+  function setSetProbe(item: PlotItem, p: PlotItem['setProbe']) {
+    item.setProbe = p
+    schedule(item, 0)
+  }
+
   /** 位相を調べる・やめるとき（文書 1 の U0。計算エンジンが測るので、計算し直す） */
   function setTopology(item: PlotItem, on: boolean) {
     item.topology = on || undefined
@@ -5319,6 +5346,7 @@
             onCurvature={(mode) => setCurvature(item, mode)}
             onTopology={(on) => setTopology(item, on)}
             onSetPaint={(on) => setSetPaint(item, on)}
+            onSetProbe={(p) => setSetProbe(item, p)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false
               schedule(item, 0)

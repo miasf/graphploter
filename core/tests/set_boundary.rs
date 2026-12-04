@@ -1449,7 +1449,7 @@ fn outside_is_the_complement_in_the_view() {
         ("0<=x<=1,0<=y<=1", "", 1.0),
         ("y^2>=0", "", 36.0),
     ] {
-        graph_core::boundary_style(true);
+        graph_core::boundary_style(true, "");
         let mut m = draw(src, defs, true);
         let a = outside_area(&m.take_set_outside());
         let want = 36.0 - inner;
@@ -1459,7 +1459,211 @@ fn outside_is_the_complement_in_the_view() {
         assert!(m.take_set_outside().is_empty(), "{src}: 2 回目にも外部がある");
     }
     // 3D 表示では作らない
-    graph_core::boundary_style(true);
+    graph_core::boundary_style(true, "");
     let mut m = draw("x^2+y^2<=1", "", false);
     assert!(m.take_set_outside().is_empty());
+}
+
+// ---------------------------------------------------------------- PT1: 近傍（点を調べる）
+
+/// 点を調べた結果（`set_probe` の並び）。`probe` は欄（点・半径・距離の種類を改行でつないだもの）。パラメータ a の値も渡せる
+fn probe_in(src: &str, defs: &str, probe: &str, flat: bool, a: Option<f64>) -> (Vec<f64>, MeshResult) {
+    graph_core::boundary_style(false, probe);
+    definitions(defs);
+    let (names, values) = match a {
+        Some(v) => ("a", vec![v, 0.0]), // 実部と虚部
+        None => ("", vec![]),
+    };
+    let mut m = plot(src, &DOM, 150, 80, "t", &[0.0, 5.0], names, &values, "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0)
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+    let info = m.set_probe();
+    let _ = m.take_set_probe_fill();
+    (info, m)
+}
+
+const INTERIOR: f64 = 0.0;
+const BOUNDARY: f64 = 1.0;
+const EXTERIOR: f64 = 2.0;
+
+/// 2D の点 p の判定（位置・集合に入るか）と、境界までの距離（`dist` が負なら見ない。許し `tol`）
+fn probe_2d(src: &str, defs: &str, p: [f64; 2], metric: u32, place: f64, member: bool, dist: f64, tol: f64) {
+    let (info, _) = probe_in(src, defs, &format!("({},{})\n0.5\n{metric}", p[0], p[1]), true, None);
+    assert_eq!(info.len(), 10, "{src} {p:?}: set_probe {info:?}");
+    let what = ["内点", "境界点", "外点"];
+    assert_eq!(info[5], place, "{src} {p:?}: {}（正解 {}）{info:?}", what[info[5] as usize], what[place as usize]);
+    assert_eq!(info[7] == 1.0, member, "{src} {p:?}: 集合に入るか {info:?}");
+    if dist >= 0.0 {
+        assert!((info[6] - dist).abs() <= tol, "{src} {p:?} d{metric}: 境界までの距離 {}（正解 {dist}）", info[6]);
+    }
+    if place == BOUNDARY {
+        assert!(info[6] <= 1e-3, "{src} {p:?}: 境界点なのに境界までの距離が {}", info[6]);
+    }
+}
+
+/// 完了の条件の表（PT1）: 単位円板・開いた円板・y² ≥ 0・角を除いた正方形・原点を除いた円板
+#[test]
+fn probe_places_of_points() {
+    let d = 1e-3;
+    probe_2d("x^2+y^2<=1", "", [0.5, 0.0], 2, INTERIOR, true, 0.5, d);
+    probe_2d("x^2+y^2<=1", "", [1.0, 0.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d("x^2+y^2<=1", "", [2.0, 0.0], 2, EXTERIOR, false, 1.0, d);
+    probe_2d("x^2+y^2<1", "", [1.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+    probe_2d("⦃(x,y)∣x^2+y^2<1⦄", "", [1.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+    // 境界でない零点 y = 0 の上は内点（境界が無いので距離は無限大）
+    probe_2d("y^2>=0", "", [1.0, 0.0], 2, INTERIOR, true, -1.0, d);
+    let (info, _) = probe_in("y^2>=0", "", "(1,0)\n0.5\n2", true, None);
+    assert!(info[6].is_infinite(), "y^2>=0: 境界までの距離 {}", info[6]);
+    // 角を除いた正方形（2 つの書き方）の角 (0,0)、原点を除いた円板の原点
+    probe_2d("0<=x<=1,0<=y<=1,x^2+y^2≠0", "", [0.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+    probe_2d("⦃(x,y)∣0<=x<=1,0<=y<=1⦄∖⦃(0,0)⦄", "", [0.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+    probe_2d("0<x^2+y^2<=1", "", [0.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+    probe_2d("0<x^2+y^2<=1", "", [0.5, 0.0], 2, INTERIOR, true, 0.5, d);
+}
+
+/// 紛らわしい所: 角・穴（円環の中の穴）・抜いた線・薄い円・定義域の縁・極・黒丸・∂ の行
+#[test]
+fn probe_tricky_points() {
+    let d = 2e-3;
+    // 閉じた正方形の角と辺、角を除いた正方形のほかの角（集合に入る）
+    probe_2d("0<=x<=1,0<=y<=1", "", [1.0, 1.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d("0<=x<=1,0<=y<=1", "", [0.5, 0.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d("0<=x<=1,0<=y<=1,x^2+y^2≠0", "", [1.0, 1.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d("0<=x<=1,0<=y<=1,x^2+y^2≠0", "", [0.25, 0.5], 2, INTERIOR, true, 0.25, d);
+    // 円環: 穴の中は外点、内の円は入らない境界点、外の円は入る境界点
+    probe_2d("1<x^2+y^2<=4", "", [0.0, 0.0], 2, EXTERIOR, false, 1.0, d);
+    probe_2d("1<x^2+y^2<=4", "", [1.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+    probe_2d("1<x^2+y^2<=4", "", [0.0, -2.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d("A∖B", RING_DEFS, [1.5, 0.0], 2, INTERIOR, true, 0.5, d);
+    probe_2d("A∖B", RING_DEFS, [-1.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+    // 抜いた線 x = 0 の上は境界点（入らない）、線の脇は内点で、距離は線まで
+    probe_2d("x≠0", "", [0.0, 1.0], 2, BOUNDARY, false, 0.0, d);
+    probe_2d("x≠0", "", [0.5, 1.0], 2, INTERIOR, true, 0.5, d);
+    probe_2d("x^2+y^2<=4∧x≠0", "", [0.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+    // 薄い円（集合が境界そのもの）
+    probe_2d("(x^2+y^2-1)^2<=0", "", [1.0, 0.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d("(x^2+y^2-1)^2<=0", "", [0.5, 0.0], 2, EXTERIOR, false, 0.5, d);
+    // 定義域の縁: y ≤ √x の x = 0 の上（y < 0）は入る境界点。x < 0 は外点（式が定義されない）
+    probe_2d("y<=sqrt(x)", "", [0.0, -1.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d("y<=sqrt(x)", "", [-1.0, -1.0], 2, EXTERIOR, false, 1.0, d);
+    probe_2d("y<=sqrt(x)", "", [1.0, -1.0], 2, INTERIOR, true, 1.0, d);
+    // 極 x = 0 の上は入らない境界点
+    probe_2d("y<=1/x", "", [0.0, 1.0], 2, BOUNDARY, false, 0.0, d);
+    // 左半分だけ開いた円板: 右の弧は入る・左の弧は入らない。y 軸の上の中は内点（かたまりの継ぎ目は境界でない）
+    let half = "(x^2+y^2<=1∧x>=0)∨(x^2+y^2<1∧x<0)";
+    probe_2d(half, "", [1.0, 0.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d(half, "", [-1.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+    probe_2d(half, "", [0.0, 0.5], 2, INTERIOR, true, 0.5, d);
+    // 開いた円板と閉じた円板の和の黒丸（破線の交点で、集合に入る）
+    probe_2d("x^2+y^2<1∨(x-1)^2+y^2<=1", "", [0.5, 3f64.sqrt() / 2.0], 2, BOUNDARY, true, 0.0, d);
+    // ∂A（円環の境界 = 2 つの円。閉集合）: 円の上は入る境界点、円の間は外点
+    probe_2d("∂A", ANNULUS_DEF, [1.0, 0.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d("∂A", ANNULUS_DEF, [1.5, 0.0], 2, EXTERIOR, false, 0.5, d);
+    // 閉包・内部
+    probe_2d("@cl(A)", ANNULUS_DEF, [1.0, 0.0], 2, BOUNDARY, true, 0.0, d);
+    probe_2d("A^(°)", ANNULUS_DEF, [2.0, 0.0], 2, BOUNDARY, false, 0.0, d);
+}
+
+/// 距離の種類（d₂・d∞・d₁）。単位円板の (0.5, 0.5) から円まで: d₂ = 1 − 1/√2、
+/// d∞ = 1/√2 − 1/2（p を中心にした正方形の角 (0.5+s, 0.5+s) が円に触れる）、d₁ = (√3 − 1)/2（ひし形の頂点 (0.5+r, 0.5) が円に触れる）。
+/// どの距離でも内点・境界点・外点は同じ
+#[test]
+fn probe_distances_by_metric() {
+    let d = 2e-3;
+    let h = 0.5f64.sqrt();
+    probe_2d("x^2+y^2<=1", "", [0.5, 0.5], 2, INTERIOR, true, 1.0 - h, d);
+    probe_2d("x^2+y^2<=1", "", [0.5, 0.5], 0, INTERIOR, true, h - 0.5, d);
+    probe_2d("x^2+y^2<=1", "", [0.5, 0.5], 1, INTERIOR, true, (3f64.sqrt() - 1.0) / 2.0, d);
+    // 外点・境界点でも、距離の種類によらず同じ判定
+    for metric in [2, 1, 0] {
+        probe_2d("x^2+y^2<=1", "", [2.0, 0.0], metric, EXTERIOR, false, 1.0, d);
+        probe_2d("x^2+y^2<1", "", [0.0, 1.0], metric, BOUNDARY, false, 0.0, d);
+        // 正方形の角 (1,1) まで: d₂ = √2、d₁ = 2、d∞ = 1
+        let corner = match metric {
+            2 => 2f64.sqrt(),
+            1 => 2.0,
+            _ => 1.0,
+        };
+        probe_2d("0<=x<=1,0<=y<=1", "", [2.0, 2.0], metric, EXTERIOR, false, corner, d);
+    }
+    // 線分までの距離（d∞・d₁ は折れ目で最小）
+    use graph_core::boundary::probe::{segment_distance, METRIC_MAX, METRIC_TAXI};
+    let seg = |p: [f64; 2], m| segment_distance([p[0], p[1], 0.0], [0.0, 0.0, 0.0], [2.0, 1.0, 0.0], m);
+    assert!((seg([1.0, 1.0], METRIC_MAX) - 1.0 / 3.0).abs() < 1e-12, "{}", seg([1.0, 1.0], METRIC_MAX));
+    assert!((seg([1.0, 1.0], METRIC_TAXI) - 0.5).abs() < 1e-12, "{}", seg([1.0, 1.0], METRIC_TAXI));
+    assert!((seg([3.0, 1.0], METRIC_MAX) - 1.0).abs() < 1e-12);
+}
+
+/// 欄: 定義した点の名前・パラメータ（使ったパラメータは used_params に入る）・空欄は原点と 0.5・誤りは説明に出して図形は描く
+#[test]
+fn probe_fields() {
+    let (info, _) = probe_in("x^2+y^2<=1", "P = (2, 0)", "P\n1\n2", true, None);
+    assert_eq!((info[0], info[1], info[3], info[5]), (2.0, 0.0, 1.0, EXTERIOR), "点の名前 P: {info:?}");
+    let (info, m) = probe_in("x^2+y^2<=1", "", "(a,0)\na/2\n2", true, Some(1.0));
+    assert_eq!((info[0], info[3], info[5]), (1.0, 0.5, BOUNDARY), "パラメータ a = 1: {info:?}");
+    assert!(m.used_params().split(',').any(|n| n == "a"), "used_params {}", m.used_params());
+    let (info, _) = probe_in("x^2+y^2<=1", "", "(a,0)\n0.5\n2", true, Some(0.999));
+    assert_eq!(info[5], INTERIOR, "a = 0.999: {info:?}");
+    let (info, _) = probe_in("x^2+y^2<=1", "", "(a,0)\n0.5\n2", true, Some(1.001));
+    assert_eq!(info[5], EXTERIOR, "a = 1.001: {info:?}");
+    let (info, _) = probe_in("x^2+y^2<=1", "", "\n\n", true, None);
+    assert_eq!((info[0], info[1], info[3], info[4], info[5]), (0.0, 0.0, 0.5, 2.0, INTERIOR), "空欄: {info:?}");
+    for bad in ["(1,0)\n-1\n2", "(1,0,0,0)\n0.5\n2", "(1,\n0.5\n2"] {
+        let (info, m) = probe_in("x^2+y^2<=1", "", bad, true, None);
+        assert!(info.is_empty(), "{bad:?}: {info:?}");
+        assert!(m.kind().contains("点を調べる"), "{bad:?}: 説明 {}", m.kind());
+    }
+    // 調べない行・次の 1 回には効かない
+    let (info, m) = probe_in("x^2+y^2<=1", "", "", true, None);
+    assert!(info.is_empty() && m.probe_available());
+    graph_core::boundary_style(false, "(0,0)\n0.5\n2");
+    let _ = draw("x^2+y^2<=1", "", true);
+    let m = draw("x^2+y^2<=1", "", true);
+    assert!(m.set_probe().is_empty(), "2 回目にも結果がある");
+    // 領域でない行では使えない
+    let (info, m) = probe_in("y=x^2", "", "(0,0)\n0.5\n2", true, None);
+    assert!(info.is_empty() && !m.probe_available());
+}
+
+/// 球と集合の重なり B(p, ε) ∩ V（2D）の面積
+#[test]
+fn probe_ball_overlap() {
+    let fill = |src: &str, probe: &str| {
+        graph_core::boundary_style(false, probe);
+        let mut m = draw(src, "", true);
+        outside_area(&m.take_set_probe_fill())
+    };
+    // 中の点: 球まるごと（円 π/4・正方形 1・ひし形 1/2）
+    for (metric, want) in [(2, PI / 4.0), (0, 1.0), (1, 0.5)] {
+        let a = fill("x^2+y^2<=1", &format!("(0,0)\n0.5\n{metric}"));
+        assert!((a - want).abs() < 0.01 * want, "d{metric}: 重なり {a}（正解 {want}）");
+    }
+    // 境界点 (1,0) の半径 0.5 の円と単位円板の重なり（レンズ形）
+    let lens = 0.25 * 0.25f64.acos() + 0.875f64.acos() - 0.5 * 0.9375f64.sqrt();
+    let a = fill("x^2+y^2<=1", "(1,0)\n0.5\n2");
+    assert!((a - lens).abs() < 0.02 * lens, "レンズ {a}（正解 {lens}）");
+    // 外点で、球が集合に届かない: 重なりなし
+    assert_eq!(fill("x^2+y^2<=1", "(2.5,0)\n0.5\n2"), 0.0);
+}
+
+/// 3D: 点と球（面までの距離は、境界の面のメッシュの頂点までの最小。近似）
+#[test]
+fn probe_in_3d() {
+    let check = |src: &str, p: [f64; 3], place: f64, member: bool, dist: f64| {
+        let (info, m) = probe_in(src, "", &format!("({},{},{})\n0.5\n2", p[0], p[1], p[2]), false, None);
+        assert!(m.probe_available(), "{src}");
+        assert_eq!(info.len(), 10, "{src} {p:?}: {info:?}");
+        assert_eq!((info[5], info[7] == 1.0, info[8], info[9]), (place, member, 3.0, 1.0), "{src} {p:?}: {info:?}");
+        if dist >= 0.0 {
+            assert!((info[6] - dist).abs() < 0.03, "{src} {p:?}: 面までの距離 {}（正解 {dist}）", info[6]);
+        }
+    };
+    check("x^2+y^2+z^2<=1", [0.0, 0.0, 0.0], INTERIOR, true, 1.0);
+    check("x^2+y^2+z^2<=1", [1.0, 0.0, 0.0], BOUNDARY, true, 0.0);
+    check("x^2+y^2+z^2<=1", [0.0, 2.0, 0.0], EXTERIOR, false, 1.0);
+    check("x^2+y^2+z^2<1", [0.0, 0.0, 1.0], BOUNDARY, false, 0.0);
+    check("1<x^2+y^2+z^2<=4", [0.0, 0.0, 0.0], EXTERIOR, false, 1.0);
+    check("0<x^2+y^2+z^2<=1", [0.0, 0.0, 0.0], BOUNDARY, false, -1.0);
+    // 2 成分の点は 3D では誤り
+    let (info, m) = probe_in("x^2+y^2+z^2<=1", "", "(1,0)\n0.5\n2", false, None);
+    assert!(info.is_empty() && m.kind().contains("点を調べる"), "{info:?} {}", m.kind());
 }

@@ -21,8 +21,10 @@ use crate::parser::{BinOp, Expr, Formula};
 
 pub mod integral;
 mod outline;
+pub mod probe;
 pub use integral::{boundary_parts, BoundaryParts, Piece};
 pub use outline::{atom_values_at, outline_2d, shortest, Outline2d};
+pub use probe::{probe, probe_3d, Probe};
 
 /// 原子の条件の関係（`logic::Op` と同じ。`>`・`≥` は [`Lit::flip`] で向きを持つ）
 pub type Rel = crate::logic::Op;
@@ -34,6 +36,8 @@ const SHRINK: f64 = 1e-2;
 const RETRIES: usize = 2;
 /// 特別な点のまわりを調べる方向の数（2.3）
 pub const RING: usize = 16;
+/// 点を調べる（PT1）: 候補の線（BD2 の線・印）までの距離がこの倍率 × 対角線より近ければ、候補の上の点として型で決める
+pub const PROBE_NEAR: f64 = 1e-6;
 
 /// 原子 g（左辺 − 右辺）。変数は表示中の座標
 #[derive(Debug, Clone)]
@@ -803,24 +807,57 @@ impl SetScene {
     /// 点 p は内点・境界点・外点のどれか。候補から遠い点（どの原子も 0 でなく、定義されている）は所属だけで、
     /// 候補の上の点は、中心とまわり 16 方向（[`SetScene::point_type`]）で決める
     pub fn place(&self, p: [f64; 3], delta: f64) -> Place {
+        self.locate(p, delta, false).0
+    }
+
+    /// 点 p の位置（内点・境界点・外点）と、p が V に入るか（PT1）。`on_line` は、点が候補の線（BD2 の線・印）から
+    /// 対角線の 10⁻⁶ 倍より近いと分かっているとき: 原子の値が許しより大きくても候補の上の点として、中心とまわり 16 方向で決める
+    /// （√x の定義域の縁 x = 0 の上の点は、原子の値が有限で 0 でもないので、値だけでは候補の上と分からない）。
+    /// そのとき、値が |∇g| × 対角線の 10⁻⁶ 倍より 0 に近い原子も「ちょうど 0」とする（急な式の零点の線の上）
+    pub fn locate(&self, p: [f64; 3], delta: f64, on_line: bool) -> (Place, bool) {
         let vals = self.values(&[p]);
         let mut zero = Vec::new();
-        let mut near = !self.relative.is_empty();
+        let mut near = on_line || !self.relative.is_empty();
+        let reach = PROBE_NEAR * self.size;
         for (j, v) in vals.iter().enumerate() {
             if self.relative.contains(&j) {
                 continue;
             }
-            if !v[0].is_finite() {
+            let v = v[0];
+            if !v.is_finite() {
                 near = true;
-            } else if v[0].abs() <= self.eps[j] {
+            } else if v.abs() <= self.eps[j] || (on_line && v.abs() <= self.slope(j, p) * reach) {
                 near = true;
                 zero.push(j);
             }
         }
         if !near {
-            return if self.member(&[p])[0] { Place::Interior } else { Place::Exterior };
+            let m = self.member(&[p])[0];
+            return (if m { Place::Interior } else { Place::Exterior }, m);
         }
-        self.point_type(p, &zero, &[], delta).place()
+        let t = self.point_type(p, &zero, &[], delta);
+        (t.place(), t.center)
+    }
+
+    /// 原子 j の点 p での勾配の大きさ（中心差分。定義されなければ 0）
+    fn slope(&self, j: usize, p: [f64; 3]) -> f64 {
+        let h = 1e-6 * self.size;
+        let mut pts = Vec::with_capacity(6);
+        for a in 0..self.dims.min(3) {
+            let (mut hi, mut lo) = (p, p);
+            hi[a] += h;
+            lo[a] -= h;
+            pts.push(hi);
+            pts.push(lo);
+        }
+        let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| pts.iter().map(|q| q[c]).collect());
+        let v = self.atom_values(j, &cols, pts.len());
+        let g2: f64 = v.chunks_exact(2).map(|d| ((d[0] - d[1]) / (2.0 * h)).powi(2)).sum();
+        if g2.is_finite() {
+            g2.sqrt()
+        } else {
+            0.0
+        }
     }
 
     /// 塗る所の式（∂ → 空、閉包・内部 → 中身、外部 → 補集合 にした選言標準形）。かたまりが 16 個を超えれば誤り

@@ -1682,6 +1682,7 @@ export class Viewer {
     for (const { line } of this.limitSources.values()) line.material.resolution.set(w, h)
     for (const { line } of this.extras.values()) (line.material as LineMaterial).resolution.set(w, h)
     for (const line of this.geodesics.values()) (line.material as LineMaterial).resolution.set(w, h)
+    for (const g of this.neighborhoods.values()) for (const o of g.children) if (o instanceof LineSegments2) o.material.resolution.set(w, h)
     this.updateProjection()
   }
 
@@ -3256,6 +3257,7 @@ export class Viewer {
     this.setHoles(id, mesh)
     this.setExtras(id, mesh.extra, mesh.extraLight)
     this.setGeodesics(id, mesh.geodesic)
+    this.setNeighborhood(id, mesh)
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
     this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'), style.render === 'gpu')
     this.syncGpu3d(id, mesh, wantGpu(style.render, '3d'), style.render === 'gpu')
@@ -4746,6 +4748,105 @@ export class Viewer {
     this.dirty = true
   }
 
+  /** 点を調べる（文書 11 の PT1）の点・球・球と集合の重なり（式ごと）。GPU で描く式でも隠さない */
+  private neighborhoods = new Map<number, THREE.Group>()
+
+  /**
+   * 点を調べる（[`MeshData.setProbe`]。文書 11 の PT1・D12）の図を作り直す（無ければ消す）。点は内点 ●・境界点 ◎・外点 ○（文字の色）。
+   * 2D: 球 B(p, ε)（開いた球なので破線。d₂ は円、d₁ はひし形、d∞ は正方形）と、球と集合の重なり（式の色で濃く）。
+   * 3D: 半透明の球（d₁ は八面体、d∞ は立方体）
+   */
+  private setNeighborhood(id: number, mesh?: MeshData) {
+    const old = this.neighborhoods.get(id)
+    if (old) {
+      this.scene.remove(old)
+      old.traverse((o) => {
+        const m = o as THREE.Mesh
+        if (m.geometry) m.geometry.dispose()
+        if (m.material) (m.material as THREE.Material).dispose()
+      })
+      this.neighborhoods.delete(id)
+    }
+    const pr = mesh?.setProbe
+    if (!mesh || !pr || pr.length < 10 || !pr.slice(0, 4).every((v) => Number.isFinite(v))) return
+    const [x, y, z, eps, metric, place] = pr
+    const style = this.styles.get(id)
+    const ink = new THREE.Color(this.theme.text)
+    const group = new THREE.Group()
+    group.userData.neighborhood = true
+    if (this.flat) {
+      // 球と集合の重なり: 式の色の薄い塗りを、式の塗りの上に重ねる（濃く見える）
+      const fill = mesh.setProbeFill
+      if (fill && fill.length >= 9) {
+        const geo = new THREE.BufferGeometry()
+        geo.setAttribute('position', new THREE.BufferAttribute(fill, 3))
+        const mat = new THREE.MeshBasicMaterial({
+          color: new THREE.Color(style?.color ?? '#2b6cb0'),
+          transparent: true,
+          opacity: 0.45,
+          depthTest: false,
+          depthWrite: false,
+          side: THREE.DoubleSide,
+        })
+        const m = new THREE.Mesh(geo, mat)
+        m.frustumCulled = false
+        m.raycast = () => {}
+        m.renderOrder = 5
+        m.userData.probeFill = true
+        group.add(m)
+      }
+      // 球の縁（破線）
+      const pts: number[] = []
+      const corners = metric === 2 ? 128 : 4
+      for (let k = 0; k <= corners; k++) {
+        const t = (2 * Math.PI * k) / corners + (metric === 0 ? Math.PI / 4 : 0)
+        // d∞ の正方形は角 (±ε, ±ε) を通るように、半径 ε√2 の 4 角形
+        const r = metric === 0 ? eps * Math.SQRT2 : eps
+        pts.push(x + r * Math.cos(t), y + r * Math.sin(t), 0)
+      }
+      const d = this.domain
+      const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin) : 20
+      const mat = new LineMaterial({ linewidth: 2, color: ink, dashed: true, dashSize: span * 0.012, gapSize: span * 0.008, depthTest: false })
+      mat.resolution.set(this.viewW, this.viewH)
+      const line = new LineSegments2(this.curveGeometry(new Float32Array(pts)), mat)
+      line.computeLineDistances()
+      line.frustumCulled = false
+      line.raycast = () => {}
+      line.renderOrder = 6
+      line.userData.probeBall = true
+      group.add(line)
+    } else {
+      const geo = metric === 1 ? new THREE.OctahedronGeometry(eps) : metric === 0 ? new THREE.BoxGeometry(2 * eps, 2 * eps, 2 * eps) : new THREE.SphereGeometry(eps, 48, 24)
+      const mat = new THREE.MeshBasicMaterial({ color: ink, transparent: true, opacity: 0.18, depthWrite: false, side: THREE.DoubleSide })
+      const ball = new THREE.Mesh(geo, mat)
+      ball.position.set(x, y, z)
+      ball.raycast = () => {}
+      ball.renderOrder = 6
+      ball.userData.probeBall = true
+      group.add(ball)
+    }
+    // 点: 内点 ●、境界点 ◎（白丸の中に小さな ●）、外点 ○
+    const bg = this.theme.background
+    const inkHex = ink.getHex()
+    const p: [number, number, number] = [x, y, this.flat ? 0 : z]
+    const dots =
+      place === 0
+        ? [{ p, px: 12, filled: true, color: inkHex, ring: inkHex }]
+        : place === 1
+          ? [
+              { p, px: 16, filled: false, color: bg, ring: inkHex },
+              { p, px: 7, filled: true, color: inkHex, ring: inkHex },
+            ]
+          : [{ p, px: 12, filled: false, color: bg, ring: inkHex }]
+    const marker = makeFlatDots(dots, bg, 1e5 + 1)
+    marker.userData.probePoint = place
+    group.add(marker)
+    group.visible = style?.visible ?? true
+    this.neighborhoods.set(id, group)
+    this.scene.add(group)
+    this.dirty = true
+  }
+
   /** 曲面の上の測地線（[`MeshData.geodesic`]。計画 N3）。式の色を暗くした色の線。GPU で描く式でも隠さない */
   private geodesics = new Map<number, LineSegments2>()
 
@@ -4943,6 +5044,8 @@ export class Viewer {
       extra.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)
       this.placeDots(extra.dots)
     }
+    const nb = this.neighborhoods.get(id)
+    if (nb) nb.visible = style.visible
     const holes = this.holeMarks.get(id)
     const showLimitSource = style.visible && !style.limitSourceHidden
     const source = this.limitSources.get(id)
@@ -5070,6 +5173,7 @@ export class Viewer {
     this.setHoles(id, { holes: undefined } as MeshData)
     this.setExtras(id)
     this.setGeodesics(id)
+    this.setNeighborhood(id)
     this.setPoi(id, undefined)
     this.curvePts.delete(id)
     if (this.pickFor === id) this.showPick(null)
