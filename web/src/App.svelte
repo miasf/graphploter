@@ -5,7 +5,7 @@
   import { onlyColorKeys, rasterDefaults, sheetCount } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
   import NumberInput from './lib/NumberInput.svelte'
@@ -953,6 +953,11 @@
         const kept = Object.entries(regions).filter(([name, v]) => used.has(name) && v.trim() !== '')
         return kept.length > 0 ? Object.fromEntries(kept) : undefined
       })(),
+      reversedRegions: (() => {
+        const used = new Set(items.flatMap((it) => regionsUsed(it.latex).map((r) => r.name)))
+        const kept = reversedRegions.filter((name) => used.has(name))
+        return kept.length > 0 ? kept : undefined
+      })(),
       rotOwn: true,
       odeT0: true,
     })
@@ -966,6 +971,8 @@
     graphTitle = typeof s.title === 'string' && s.title.trim() ? s.title : UNTITLED
     regions = { ...(s.regions ?? {}) }
     setRegions(regions)
+    reversedRegions = [...(s.reversedRegions ?? [])]
+    setReversedRegions(reversedRegions)
     // 古い保存データでは、グループに入っていない式は全体の回転で描いていた
     hiddenForIntegral.clear()
     items = s.items.map(({ integralAutoHidden: _hidden, mapCoordRow: _row, inlineRegionsShown: _inline, ...si }) =>
@@ -2552,6 +2559,8 @@
   // ---- 名前で書いた積分の範囲（∬_D f dA の D）----
   /** 範囲の名前 → 範囲（LaTeX）。同じ名前は、どの式でも同じ範囲 */
   let regions = $state<Record<string, string>>({})
+  /** 範囲の欄で「向きを逆にする」を入れた範囲の名前（文書 11 の BD6。同じ名前を使う全部の積分で逆になる） */
+  let reversedRegions = $state<string[]>([])
 
   /** 積分の範囲・積分を描くための行（式の一覧に出さず、保存もしない。一覧の最後に置く） */
   const isAux = (it: PlotItem) => it.regionName !== undefined || it.integralOf !== undefined
@@ -2630,6 +2639,17 @@
       if (!regionsUsed(it.latex).some((r) => r.name === name)) continue
       schedule(it, 300)
       updateIntegral(it, 300)
+    }
+  }
+
+  /** 範囲の欄の「逆向き」のチェック: その範囲を使う式を全部計算し直す */
+  function setRegionReversed(name: string, on: boolean) {
+    reversedRegions = on ? [...reversedRegions.filter((n) => n !== name), name] : reversedRegions.filter((n) => n !== name)
+    setReversedRegions(reversedRegions)
+    for (const it of items) {
+      if (!regionsUsed(it.latex).some((r) => r.name === name)) continue
+      schedule(it, 0)
+      updateIntegral(it, 0)
     }
   }
 
@@ -5442,6 +5462,8 @@
             onRegion={setRegion}
             {regionViews}
             onRegionShow={toggleRegion}
+            {reversedRegions}
+            onRegionReverse={setRegionReversed}
             integralView={integralViews[item.id]}
             onIntegralShow={() => toggleIntegral(item)}
             onIntegralProgress={(v) => {

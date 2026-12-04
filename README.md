@@ -1814,9 +1814,27 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   内部の無い線・点（$(x^2+y^2-1)^2 \le 0$・抜いた線）は行きと帰りで打ち消すので入れず、そう説明する（内部が無ければ値は 0）。
   **自己検査**: 同じ点と重みで面積 $\oint_{\partial D} x\,dy$（立体は体積 $\tfrac13 \oiint_{\partial V} (x,y,z)\cdot d\mathbf S$）を求めて、集合を塗る所の求積で求めた
   面積・体積と比べ、境界が閉じているか（$\oint d\mathbf r = 0$・$\oiint d\mathbf S = 0$）も確かめる。合わなければ値に「精度に注意: 境界の検査が合いません。差 …」を付ける
-  （黙って間違った値を出さない）。集合は有界にする（$y \ge x^2$ だけなら、不等式で区切るように言う）。曲面の縁 $\partial S$ の上の積分と、
+  （黙って間違った値を出さない）。集合は有界にする（$y \ge x^2$ だけなら、不等式で区切るように言う）。
   「∫ 積分を描く」の図はまだ（誤りの文を出す）。式の定義域の端だけでできた境界（$-1 \le y \le \sqrt x$ の $x = 0$ の線分）は部分として見つけない
   （自己検査が合わないと出る。$0 \le y \le \sqrt x$ は $y = \sqrt x$ の線が $x = 0$ まで届くので正しい）
+- 曲面の縁の上の積分（文書 11 の BD6）: $S$ が曲面（等式のある空間の集合 `\{(x,y,z) \mid z = 0,\ x^2+y^2 \le 1\}`・
+  `\{(x,y,z) \mid x^2+y^2+z^2 = 1,\ z \ge 0\}`、媒介変数 2 つの空間の点 `\{(\sin u\cos v, \sin u\sin v, \cos u) \mid \dots\}`）なら、
+  `\oint_{\partial S} F\cdot d\mathbf{r}`・`\oint_{\partial S} P\,dx + Q\,dy + R\,dz`・`\oint_{\partial S} f\,ds` は縁の曲線の上の線積分。
+  **向き**は面の法線から**右ねじ**（法線の先から見て反時計回り）。法線は面積分 $\iint_S \mathbf F \cdot d\mathbf S$ と同じもの
+  （媒介変数は $\mathbf r_u \times \mathbf r_v$、1 次式に解ける等式は解いた後の媒介変数の向き、解けない等式は $\nabla F$）なので、ストークスの定理
+  $\oint_{\partial S} \mathbf F \cdot d\mathbf r = \iint_S (\nabla \times \mathbf F) \cdot d\mathbf S$ の両辺の向きがいつもそろう
+  （$z = 0$ と $0 = z$・$-z = 0$ は同じ向き。$1 = x^2+y^2+z^2$ と書くと $\nabla F$ が内向きなので、両辺とも符号が変わる）。
+  媒介変数の曲面・1 次式に解ける等式は、媒介変数の領域 $D$ の境界（上の BD5 の道。$D$ を左に見る向き）を $\mathbf r$ で写して
+  $\sum w\,\mathbf F(\mathbf r) \cdot (\mathbf r_u\,du + \mathbf r_v\,dv)$ を足す。球の継ぎ目（$v = 0$ と $2\pi$）は行きと帰りで、極（1 点につぶれる辺）は長さ 0 で
+  打ち消し合うので値はそのまま正しく、縁の無い曲面（球面）は 0 と「縁がありません（閉じた曲面。値は 0）」。向きに依らない $\oint f\,ds$ は、
+  写した点を升に入れて継ぎ目を見分け、本当の縁だけを足す。極座標で書いた平面の領域 $\{(r\cos\theta, r\sin\theta) \mid \dots\}$・球座標の立体の
+  $\oint_{\partial D}$・$\oiint_{\partial V}$ も同じ道（写像が向きを逆にすれば、境界を逆にたどる）。解けない等式の曲面は、縁を等式 2 本の曲線
+  $\{F = 0,\ g_k = 0\}$ として `implicit.rs` で求め、面の外へ向く向き $\boldsymbol\nu$ と法線 $\mathbf n$ から接線の向き $\operatorname{sign}((\mathbf n \times \boldsymbol\nu) \cdot \mathbf T)$ を決める。
+  自己検査は $\tfrac12 \oint \mathbf r \times d\mathbf r$ と曲面のベクトル面積 $\iint_S \mathbf n\,dS$ の比較と、縁が閉じているか。曲線の端（$\partial C$）は点なので誤り
+- 向きの反転: 積分記号の下に `-C`・`-S`（`\int_{-C}`・`\iint_{-S}`・`\oint_{-\partial S}`・`\oint_{\partial(-S)}`）と書くか、範囲の欄の「逆向き」に
+  チェックを入れる（その名前を使う全部の積分。保存される）。両方なら元の向き。向きのある積分（`F\cdot d\mathbf{r}`・`F\cdot d\mathbf{S}`・座標の
+  `dx`・`dx\,dy`）は $-1$ 倍、向きに依らない積分（`ds`・`dS`・`dA`・`dV`）は値を変えずに「向きに依らない積分です」と説明する。
+  計算エンジンでは `@intset` の印 `{rev}`。向きを逆にした積分の「∫ 積分を描く」の図はまだ
 - 集合と論理: 内包的表記 `\left\{(x,y,z) \mid x^2+y^2<1,\ 0 \le z \le 2\right\}`（点の名前は自由。表示中の座標に順に読み替える）、
   条件の `-1 \le x, y \le 1`・`-1 \le x, y, z \le 1` は、並べた文字のどれもが $-1$ 以上 $1$ 以下（`-1 \le x \le 1, -1 \le y \le 1` と同じ。
   集合の中でも、積分の範囲でも、連立の不等式の行でも同じ。不等号の向きがそろっていて、両端に並べた文字や座標が無いときだけ。

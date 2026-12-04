@@ -1791,13 +1791,14 @@ impl Parser<'_> {
         Ok(if parts.len() == 1 { parts.pop().unwrap_or(SetE::Empty) } else { SetE::Product(parts) })
     }
 
-    /// `(` か `[` の後に、深さ 1 のカンマがあるか（区間）
+    /// `(` か `[` の後に、深さ 1 のカンマがあるか（区間）。集合の括弧 ⦃ ⦄ の中のカンマは数えない
+    /// （`∂(⦃(x, y, z) ∣ z = 0, x² + y² ≤ 1⦄)` を区間と読まない。文書 11 の BD6）
     fn bracket_has_comma(&self) -> bool {
         let mut depth = 0;
         for t in &self.toks[self.i..] {
             match &t.tok {
-                Tok::LParen | Tok::LBracket | Tok::LMat => depth += 1,
-                Tok::RParen | Tok::RBracket | Tok::RMat => {
+                Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Sym('⦃') => depth += 1,
+                Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Sym('⦄') => {
                     depth -= 1;
                     if depth == 0 {
                         return false;

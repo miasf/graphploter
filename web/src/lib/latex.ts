@@ -1275,6 +1275,13 @@ class Converter {
           else if (t2 === '^') hi = this.arg()
         }
         if (subToks !== null && hi === null) this.unwrapForm(multi)
+        // 範囲の向き（−C・−S と、範囲の欄の「向きを逆にする」。文書 11 の BD6）は、計算エンジンの印 {rev}
+        let rev = ''
+        if (subToks !== null && hi === null) {
+          const o = regionOrientation(subToks)
+          subToks = o.sub
+          if (o.rev) rev = ',{rev}'
+        }
         const integrand = this.integrand(multi)
         const { body, vector } = integrand
         const vars = integrand.vars.map(engineVar)
@@ -1286,7 +1293,7 @@ class Converter {
         if (vector) {
           // ベクトル場の線積分 ∫_C F · dr・ベクトル場の面積分 ∬_S F · dS: 曲線・曲面を集合で書く
           if (subToks === null || hi !== null) throw new LatexError('F · dr・F · dS の積分は、下に曲線・曲面を {(cos t, sin t) | 0 ≤ t ≤ 2π} の形で書いてください')
-          const pieces = regionsOf(subToks, [], multi, tupleSize(body)).map((r) => ` @intset(${r}; {vec},${marks(vars)})(${body}) `)
+          const pieces = regionsOf(subToks, [], multi, tupleSize(body)).map((r) => ` @intset(${r}; {vec},${marks(vars)}${rev})(${body}) `)
           this.out += pieces.length === 1 ? pieces[0] : ` (${pieces.join('+')}) `
           return
         }
@@ -1305,7 +1312,7 @@ class Converter {
         if (subToks === null) throw new LatexError('積分の範囲を書いてください（∫ の下と上）')
         // 範囲が曲線・曲面の和（∪）なら、範囲ごとの積分の和
         const regions = regionsOf(subToks, vars, multi)
-        const over = (b: string, vs: string[]) => regions.map((r) => `@intset(${r}; ${marks(vs)})(${b})`).join(' + ')
+        const over = (b: string, vs: string[]) => regions.map((r) => `@intset(${r}; ${marks(vs)}${rev})(${b})`).join(' + ')
         let sum = ` ${over(body, vars)} `
         let terms = regions.length
         // 曲線の上の P dx + Q dy (+ R dz): 続く「± 中身 d座標」も、同じ曲線の上の積分にして足す
@@ -1859,7 +1866,8 @@ export function inlineRegions(latex: string): string[] {
   const out: string[] = []
   for (let i = 0; i < toks.length; i++) {
     if (!INTEGRALS.has(toks[i])) continue
-    const { sub, sup, k } = limitsAt(toks, i)
+    const { sub: raw, sup, k } = limitsAt(toks, i)
+    const sub = raw === null || sup !== null ? raw : regionOrientation(raw).sub
     if (sub === null || sup !== null || sub.length === 0 || regionNameOf(sub) !== null) continue
     // 境界の上の積分 ∮_{∂{…}} は、∂ の中の集合を範囲として描く（名前の ∂D は名前の範囲の欄で。文書 11 の BD5）
     const bd = boundaryTokens(sub)
@@ -1885,6 +1893,7 @@ const COORD_LETTERS = new Set(['x', 'y', 'z'])
 
 /** 積分記号の下が、集合か範囲の名前（区間の直積 [0,1]×[0,2] ではない）か。P dx + Q dy を曲線の上の積分として読むのはこのときだけ */
 function isCurveRegion(sub: Token[]): boolean {
+  sub = regionOrientation(sub).sub
   if (regionNameOf(sub) !== null || boundaryTokens(sub) !== null) return true
   return sub[0] === '\\{' || (sub[0] === '\\left' && sub[1] === '\\{')
 }
@@ -1900,6 +1909,51 @@ let REGIONS: Record<string, string> = {}
 export function setRegions(regions: Record<string, string>) {
   REGIONS = regions
   textCache.clear() // 範囲の中身で変換の結果が変わるので、覚えた結果を捨てる
+}
+
+/** 範囲の欄で「向きを逆にする」を入れた範囲の名前（文書 11 の BD6 の D8） */
+let REVERSED: Set<string> = new Set()
+
+/** 「向きを逆にする」を入れた範囲の名前を知らせる（同じ名前を使う全部の積分に、計算エンジンの印 {rev} を付ける） */
+export function setReversedRegions(names: Iterable<string>) {
+  REVERSED = new Set(names)
+  textCache.clear()
+}
+
+/**
+ * 積分記号の下の範囲の向き（文書 11 の BD6 の D8）。先頭の −（\int_{-C}・\iint_{-S}・\oint_{-\partial S}・\oint_{\partial(-S)}）を外し、
+ * 範囲の欄で「向きを逆にする」を入れた名前なら、もう一度逆にする（−S の S に入れていれば元の向き）。
+ * sub は − を外した字句、rev は向きを逆にするか。− の後が範囲の名前・集合・∂ でなければ（∬_{−x ≤ y} などの条件）外さない
+ */
+export function regionOrientation(sub: string[], reversed: Set<string> = REVERSED): { sub: string[]; rev: boolean } {
+  const solid = (ts: Token[]) => ts.filter((t) => t !== ' ' && !SPACES.has(t))
+  const minus = (t: Token | undefined) => t === '-' || t === '−'
+  const regionLike = (ts: Token[]) => {
+    const t = solid(ts)
+    return regionNameOf(t) !== null || t[0] === '\\{' || t[0] === '\\lbrace' || (t[0] === '\\left' && t[1] === '\\{') || (t[0] === '\\partial' && t[1] !== '_')
+  }
+  let toks = sub
+  let rev = false
+  const lead = solid(sub)
+  if (minus(lead[0]) && regionLike(lead.slice(1))) {
+    rev = true
+    toks = lead.slice(1)
+  }
+  const bd = boundaryTokens(toks)
+  if (bd !== null) {
+    let inner = bd
+    if (minus(inner[0]) && regionLike(inner.slice(1))) {
+      rev = !rev
+      inner = inner.slice(1)
+      toks = ['\\partial', '(', ...inner, ')']
+    }
+    const name = regionNameOf(inner)
+    if (name !== null && reversed.has(name)) rev = !rev
+    return { sub: toks, rev }
+  }
+  const name = regionNameOf(solid(toks))
+  if (name !== null && reversed.has(name)) rev = !rev
+  return { sub: toks, rev }
 }
 
 /**
@@ -2029,10 +2083,12 @@ function boundaryRegion(sub: Token[], multi: number, components = 0): string | n
   const comps = points.map((p) => (p === null ? null : splitTop(stripParens(p), (t) => t === ',')))
   const plain = comps.every((cs) => cs !== null && cs.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0])))
   const key = (cs: Token[][] | null) => (cs ?? []).map((c) => c[0]).join(',')
+  // 媒介変数で書いた集合（{(cos t, sin t, z) | …}）は、点の成分の数（曲面の縁なら 3 つ。文書 11 の BD6）
+  const sizes = comps.filter((cs) => cs !== null).map((cs) => cs!.length)
   const names =
     plain && comps.length > 0 && comps.every((cs) => key(cs) === key(comps[0]))
       ? comps[0]!.map((c) => c[0])
-      : multi >= 2 || components === 3
+      : multi >= 2 || components === 3 || sizes.includes(3)
         ? ['x', 'y', 'z']
         : ['x', 'y']
   const point = `(${names.join(',')})`
@@ -2115,7 +2171,8 @@ export function regionsUsed(latex: string): { name: string; template: string }[]
         k = group(k)[1]
       }
     }
-    // 境界の上の積分 \oint_{\partial D} の D も範囲の名前（文書 11 の BD5）
+    // 境界の上の積分 \oint_{\partial D} の D も範囲の名前（文書 11 の BD5）。向きを逆にする −C・∂(−S) の名前も（BD6）
+    if (sub && !upper) sub = regionOrientation(sub).sub
     const inner = sub && !upper ? boundaryTokens(sub) : null
     const name = sub && !upper ? (inner !== null ? regionNameOf(inner) : regionNameOf(sub)) : null
     if (name === null || out.some((r) => r.name === name)) continue
@@ -2584,6 +2641,10 @@ type IntegralRegion =
 
 /** 積分記号の下の範囲（名前なら範囲の欄の中身）を読む。vars は dx\,dy の変数（区間の直積の変数の名前に使う） */
 function integralRegion(sub: Token[], vars: string[], multi = 1): IntegralRegion {
+  // 向きを逆にした範囲（−C・「向きを逆にする」。文書 11 の BD6）の図は、まだ無い（幕の高さ F · T の符号と矢印は BD7）
+  const orient = regionOrientation(sub)
+  if (orient.rev) throw new LatexError('向きを逆にした範囲の積分は、まだ図にできません（値は計算します。「範囲を表示」で範囲は描けます）')
+  sub = orient.sub
   // 集合の境界の上の積分（文書 11 の BD5）の図は、まだ無い（値は計算する。境界の矢印は BD7）
   if (boundaryTokens(sub) !== null) throw new LatexError('境界 ∂ の上の積分は、まだ図にできません（値は計算します。「範囲を表示」で集合は描けます）')
   const toks = regionTokens(sub, vars, multi)
@@ -2925,10 +2986,19 @@ function classifyBoundary(bd: Token[], regions: Record<string, string>, multi: n
     }
     set = tokenize(def)
   }
-  const point = setPoint(stripParens(set))
-  const n = point !== null ? splitTop(stripParens(point), (t) => t === ',').length : multi >= 2 ? 3 : 2
-  const label = `∂${name !== null ? regionLabel(name) : n === 3 ? 'V' : 'D'}`
+  const shape = setShape(stripParens(set))
+  const n = shape !== null ? shape.n : multi >= 2 ? 3 : 2
   const coordD = ds.length > 0 && ds.every((v) => COORD_LETTERS.has(v))
+  // 曲面（等式のある空間の集合・媒介変数 2 つの空間の点）の縁（文書 11 の BD6）
+  if (shape !== null && shape.n === 3 && shape.k === 2) {
+    const label = `∂${name !== null ? regionLabel(name) : 'S'}`
+    const region = `曲面の縁 ${label}（向きは面の法線から右ねじ: 法線の先から見て反時計回り。法線は面積分 ∬_S F · dS と同じ）`
+    const auto = `縁は曲面から自動で見つける（媒介変数の曲面の継ぎ目・つぶれた辺は打ち消し合う）`
+    if (vector) return { kind: 'ベクトル場の線積分（曲面の縁の上）', region, formula: `∮_{∂S} F · dr。ストークスの定理で ∬_S (∇ × F) · dS と等しい。${auto}${ring}` }
+    if (coordD) return { kind: '座標についての線積分（P dx + Q dy + R dz の形）', region, formula: `∮_{∂S} P dx + Q dy + R dz（ストークスの定理で、面積分 ∬_S (∇ × F) · dS と等しい）。${auto}${ring}` }
+    return { kind: 'スカラー場の線積分（弧長についての線積分）', region, formula: `∮_{∂S} f ds（向きに依らない。f = 1 なら縁の長さ）。${auto}${ring}` }
+  }
+  const label = `∂${name !== null ? regionLabel(name) : n === 3 ? 'V' : 'D'}`
   const check = `境界は集合から自動で見つけ、同じ点と重みで${n === 2 ? '面積' : '体積'}も計算して検査する`
   if (n === 2) {
     const region = `平面の領域の境界 ${label}（領域を左に見る向き: 外側の曲線は反時計回り、穴の曲線は時計回り）`
@@ -2946,7 +3016,36 @@ function classifyBoundary(bd: Token[], regions: Record<string, string>, multi: n
   return { kind: 'スカラー場の面積分（面積についての面積分）', region, formula: `∯_{∂V} f dS（向きに依らない。f = 1 なら境界の面積）。${check}${ring}` }
 }
 
+/**
+ * 集合の形（点の成分の数 n と、範囲の次元 k）。{(x, y, z) | 等式, …} は等式の数だけ次元が下がり、{r(u, v) | …}（媒介変数の点）は
+ * 条件に出てくる媒介変数の数。集合でなければ null（文書 11 の BD6: 曲面の縁の分類）
+ */
+function setShape(set: Token[]): { n: number; k: number } | null {
+  const point = setPoint(set)
+  if (point === null) return null
+  const comps = splitTop(stripParens(point), (t) => t === ',')
+  const open = set[0] === '\\left' ? 2 : 1
+  const inner = set.slice(open, set.length - open)
+  const cond = splitTop(inner, (t) => t === '\\mid' || t === '|' || t === ':' || t === '\\vert' || t === '\\colon').slice(1).flat()
+  const eqs = splitTop(cond, (t) => t === ',').reduce((s, p) => s + splitTop(p, (t) => t === '=').length - 1, 0)
+  const n = comps.length
+  if (comps.every((c) => c.length === 1 && /^[A-Za-z]$/.test(c[0]))) return { n, k: n - eqs }
+  const isName = (t: Token) => (/^[A-Za-z]$/.test(t) && t !== 'e' && t !== 'i' && t !== 'd') || PARAM_GREEK.has(t)
+  const inCond = new Set(cond.filter(isName))
+  return { n, k: new Set(comps.flat().filter((t) => inCond.has(t))).size - eqs }
+}
+
 function classifyIntegral(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
+  const kind = classifyIntegralOf(toks, i, regions)
+  const head = limitsAt(toks, i)
+  // 向きを逆にした範囲（−C・範囲の欄の「向きを逆にする」。文書 11 の BD6）
+  if (kind && head.sub !== null && head.sup === null && regionOrientation(head.sub).rev) {
+    return { ...kind, region: `${kind.region}（向きを逆にした範囲: 向きのある積分は −1 倍、向きに依らない積分は同じ値）` }
+  }
+  return kind
+}
+
+function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
   const sym = toks[i]
   const multi = sym === '\\iint' || sym === '\\oiint' ? 2 : sym === '\\iiint' ? 3 : 1
   const closed = sym === '\\oint' || sym === '\\oiint'
@@ -2977,7 +3076,7 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
   }
   // 範囲（名前なら、その欄の中身）
   if (head.sub === null) return null
-  let sub: Token[] = head.sub
+  let sub: Token[] = regionOrientation(head.sub).sub
   // 集合の境界の上の積分 ∮_{∂D}・∯_{∂V}（文書 11 の BD5）
   const bdToks = boundaryTokens(sub)
   if (bdToks !== null) return classifyBoundary(bdToks, regions, multi, span.vector, ds, ring)

@@ -780,13 +780,15 @@ fn boundary_self_check_flags_missing_parts() {
     }
 }
 
-/// 曲面・曲線（等式のある集合）の ∂ は縁（BD6）。今は誤りで、黙って 0 にしない
+/// 曲線（等式のある 2D の集合）の ∂ は端の点なので誤り（黙って 0 にしない）。曲面の ∂ は縁で、値が出る（BD6）
 #[test]
-fn boundary_of_curves_and_surfaces_is_not_yet_integrated() {
-    let e = graph_core::equation::eval_constant(&boundary_integral("x,y,z", "⦃(x,y,z)∣z=0,x^2+y^2<=1⦄", "{vec}", "(-y,x,0)")).expect_err("曲面の縁");
-    assert!(e.contains("曲面の縁"), "{e}");
+fn boundary_of_curves_is_an_error_but_surface_edges_are_integrated() {
     let e = graph_core::equation::eval_constant(&boundary_integral("x,y", "⦃(x,y)∣y=x^2,0<=x<=1⦄", "{vec}", "(-y,x)")).expect_err("曲線の端");
     assert!(e.contains("曲線の端"), "{e}");
+    let e = graph_core::equation::eval_constant(&boundary_integral("x,y,z", "⦃(cos(t),sin(t),t)∣0<=t<=1⦄", "{vec}", "(-y,x,0)")).expect_err("曲線の端");
+    assert!(e.contains("曲線の端"), "{e}");
+    let v = graph_core::equation::eval_constant(&boundary_integral("x,y,z", "⦃(x,y,z)∣z=0,x^2+y^2<=1⦄", "{vec}", "(-y,x,0)")).expect("曲面の縁");
+    assert!((v - 2.0 * PI).abs() < 1e-9, "{v}");
 }
 
 /// 時間（ネイティブの --release。ほかのビルドで忙しい PC では落ちることがあるので、3 回の最小）:
@@ -823,31 +825,196 @@ fn boundary_integral_times() {
     assert!(slow.is_empty(), "{}", slow.join("\n"));
 }
 
-/// 曲面 S の縁の上の積分と面積分（F = (-y, x, 0)、∇×F = (0,0,2)）。(曲面の集合の式, 縁の値, 面積分の値, 許し)
-const STOKES_ROWS: &[(&str, f64, f64, f64)] = &[
-    ("⦃(x,y,z)∣z=0,x^2+y^2<=1⦄", 2.0 * PI, 2.0 * PI, 1e-9),
-    ("⦃(x,y,z)∣0=z,x^2+y^2<=1⦄", 2.0 * PI, 2.0 * PI, 1e-9),
-    ("⦃(x,y,z)∣-z=0,x^2+y^2<=1⦄", 2.0 * PI, 2.0 * PI, 1e-9),
-    ("⦃(x,y,z)∣z=0,1<=x^2+y^2<=4⦄", 6.0 * PI, 6.0 * PI, 1e-7),
-    ("⦃(x,y,z)∣x^2+y^2+z^2=1,z>=0⦄", 2.0 * PI, 2.0 * PI, 1e-7),
-    ("⦃(x,y,z)∣z=x^2+y^2,z<=1⦄", 2.0 * PI, 2.0 * PI, 1e-7),
+/// 曲面 S の縁の上の積分と面積分（F = (-y, x, 0)、∇×F = (0,0,2)）。(曲面の点, 曲面の条件, 縁の値, 面積分の値, 許し)。
+/// 面積分は、LaTeX の変換が書くのと同じ形（`@intset(点, 条件; {vec})`。集合 `∈⦃…⦄` の形は面積分にならない）
+const STOKES_ROWS: &[(&str, &str, f64, f64, f64)] = &[
+    ("(x,y,z)", "z=0,x^2+y^2<=1", 2.0 * PI, 2.0 * PI, 1e-9),
+    // 書き方では反転しない（今の面積分と同じ）
+    ("(x,y,z)", "0=z,x^2+y^2<=1", 2.0 * PI, 2.0 * PI, 1e-9),
+    ("(x,y,z)", "-z=0,x^2+y^2<=1", 2.0 * PI, 2.0 * PI, 1e-9),
+    // 縁は外 8π・内 −2π
+    ("(x,y,z)", "z=0,1<=x^2+y^2<=4", 6.0 * PI, 6.0 * PI, 1e-7),
+    ("(x,y,z)", "x^2+y^2+z^2=1,z>=0", 2.0 * PI, 2.0 * PI, 1e-7),
+    ("(x,y,z)", "z=x^2+y^2,z<=1", 2.0 * PI, 2.0 * PI, 1e-7),
+    ("(sin(u)cos(v),sin(u)sin(v),cos(u))", "0<=u<=pi/2,0<=v<=2pi", 2.0 * PI, 2.0 * PI, 1e-8),
+    // 1 次式に解けない等式の向きは ∇F（F = 左辺 − 右辺。今の面積分と同じ）なので、この書き方は内向きの法線: 両辺とも −2π
+    ("(x,y,z)", "1=x^2+y^2+z^2,z>=0", -2.0 * PI, -2.0 * PI, 1e-7),
+    // 縁が 2 本（z = 0 と z = 1 の円が逆向き）で打ち消し合う円柱の側面・縁が z 軸に垂直でない面
+    ("(cos(v),sin(v),z)", "0<=z<=1,0<=v<=2pi", 0.0, 0.0, 1e-9),
+    ("(x,y,z)", "y=0,x^2+z^2<=1", 0.0, 0.0, 1e-9),
 ];
 
+/// ストークスの定理の両辺 (∮_{∂S} F · dr, ∬_S (∇×F) · dS)。`rev` なら両方に向きの反転の印 {rev}
+fn stokes_sides(point: &str, cond: &str, rev: bool) -> (String, String) {
+    let mark = if rev { "{vec},{rev}" } else { "{vec}" };
+    (boundary_integral("x,y,z", &format!("⦃{point}∣{cond}⦄"), mark, "(-y,x,0)"), format!("@intset({point}, {cond}; {mark})((0,0,2))"))
+}
+
+/// どの行でも、縁の積分と面積分が正解に合い、両辺の差が許しの中。向きを逆にすると、両辺の符号が一緒に変わる
 #[test]
-#[ignore = "BD6"]
 fn stokes_both_sides_agree() {
     let mut bad = vec![];
-    for (set, edge, surface, tol) in STOKES_ROWS {
-        let l = boundary_integral("x,y,z", set, "{vec}", "(-y,x,0)");
-        let r = format!("@intset((x,y,z), (x,y,z)∈{set}; {{vec}})((0,0,2))");
-        for (src, want) in [(l, edge), (r, surface)] {
-            match graph_core::equation::eval_constant(&src) {
-                Ok(v) if (v - want).abs() <= tol * want.abs().max(1.0) => {}
-                res => bad.push(format!("{src} = {res:?}（正解 {want}）")),
+    for &(point, cond, edge, surface, tol) in STOKES_ROWS {
+        for rev in [false, true] {
+            let sign = if rev { -1.0 } else { 1.0 };
+            let (l, r) = stokes_sides(point, cond, rev);
+            let lv = graph_core::equation::eval_constant(&l);
+            let rv = graph_core::equation::eval_constant(&r);
+            let (Ok(lv), Ok(rv)) = (&lv, &rv) else {
+                bad.push(format!("{l} = {lv:?}\n{r} = {rv:?}"));
+                continue;
+            };
+            let scale = edge.abs().max(1.0);
+            if (lv - sign * edge).abs() > tol * scale || (rv - sign * surface).abs() > tol * scale || (lv - rv).abs() > tol * scale {
+                bad.push(format!("{l} = {lv}（正解 {}）\n{r} = {rv}（正解 {}）", sign * edge, sign * surface));
             }
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// LaTeX の変換が書く形 `∂(⦃…⦄)`（括弧つき）: 条件のカンマを区間のカンマと読まない（BD5 の円板は条件が 1 つなので通っていた）
+#[test]
+fn latex_forms_of_boundary_integrals() {
+    let rows = [
+        ("@intset((x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣z=0,x^(2)+y^(2)<=1⦄); {vec},{d_r})((-y,x,0))", 2.0 * PI),
+        ("@intset((x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣z=0,x^(2)+y^(2)<=1⦄); {vec},{d_r},{rev})((-y,x,0))", -2.0 * PI),
+        ("@intset((x,y),(x,y)∈∂(⦃(x,y)∣0<=x<=1,0<=y<=1⦄); {vec},{d_r})((-y,x))", 2.0),
+        ("@intset((x,y),(x,y)∈∂(⦃(r cos theta ,r sin theta )∣0<=r<=1,0<= theta <=2 pi⦄); {vec},{d_r})((-y,x))", 2.0 * PI),
+        ("@intset((x,y,z),(x,y,z)∈∂(⦃( sin u cos v, sin u sin v, cos u)∣0<=u<=((pi)/(2)),0<=v<=2 pi⦄); {vec},{d_r})((-y,x,0))", 2.0 * PI),
+    ];
+    for (src, want) in rows {
+        let v = graph_core::equation::eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!((v - want).abs() < 1e-8, "{src} = {v}（正解 {want}）");
+    }
+}
+
+/// 縁の無い曲面（球面）: 値は 0 と「縁がありません」。媒介変数の球の継ぎ目（v = 0 と 2π）・極は打ち消し合う
+#[test]
+fn closed_surfaces_have_no_edge() {
+    for set in ["⦃(sin(u)cos(v),sin(u)sin(v),cos(u))∣0<=u<=pi,0<=v<=2pi⦄", "⦃(x,y,z)∣x^2+y^2+z^2=1⦄"] {
+        let (v, notes) = boundary_value(&boundary_integral("x,y,z", set, "{vec}", "(-y,x,0)"), "");
+        let v = v.unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!(v.abs() < 1e-9, "{set} = {v}");
+        assert!(notes.iter().any(|n| n == "縁がありません（閉じた曲面。値は 0）"), "{set}: {notes:?}");
+        // 向きに依らない積分（縁の長さ）も 0
+        let (v, _) = boundary_value(&boundary_integral("x,y,z", set, "{d_s}", "1"), "");
+        assert!(v.as_ref().is_ok_and(|v| v.abs() < 1e-9), "{set}: 長さ {v:?}");
+    }
+    let r = graph_core::equation::eval_constant("@intset((sin(u)cos(v),sin(u)sin(v),cos(u)), 0<=u<=pi,0<=v<=2pi; {vec})((0,0,2))").expect("面積分");
+    assert!(r.abs() < 1e-9, "{r}");
+}
+
+/// 媒介変数で書いた平面の領域の境界（極座標の円板）: 向きは写した領域を左に見る向き。写像が向きを逆にしても（θ ↦ −θ）同じ値
+#[test]
+fn boundary_of_parametric_plane_regions() {
+    for (set, flipped) in [("⦃(r cos(t), r sin(t))∣0<=r<=1,0<=t<=2pi⦄", false), ("⦃(r cos(t), -r sin(t))∣0<=r<=1,0<=t<=2pi⦄", true)] {
+        let (v, notes) = boundary_value(&boundary_integral("x,y", set, "{vec}", "(-y,x)"), "");
+        let v = v.unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!((v - 2.0 * PI).abs() < 1e-9, "{set} = {v}");
+        assert!(notes.iter().any(|n| n == "境界は 1 本の曲線（写した領域を左に見る向き）"), "{set}: {notes:?}");
+        assert_eq!(notes.iter().any(|n| n.contains("写像が向きを逆にする")), flipped, "{set}: {notes:?}");
+        assert!(notes.iter().any(|n| n.contains("継ぎ目")), "{set}: {notes:?}");
+        // 円周の長さ: 継ぎ目（θ = 0 と 2π の線分）と中心（r = 0）は入れない
+        let (v, _) = boundary_value(&boundary_integral("x,y", set, "{d_s}", "1"), "");
+        let v = v.unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!((v - 2.0 * PI).abs() < 1e-9, "{set}: 長さ {v}");
+    }
+    // 球座標で書いた球の表面: ∯ (x, y, z) · dS = 3 · 体積 = 4π、面積 4π（継ぎ目の面・つぶれた面は入れない）
+    let ball = "⦃(r sin(u)cos(v),r sin(u)sin(v),r cos(u))∣0<=r<=1,0<=u<=pi,0<=v<=2pi⦄";
+    for (mark, body) in [("{vec}", "(x,y,z)"), ("{d_S}", "1")] {
+        let (v, notes) = boundary_value(&boundary_integral("x,y,z", ball, mark, body), "");
+        let v = v.unwrap_or_else(|e| panic!("{mark}: {e}"));
+        assert!((v - 4.0 * PI).abs() < 1e-7, "{mark}: {v}");
+        assert!(notes.iter().any(|n| n.starts_with("境界は 1 枚の曲面")), "{mark}: {notes:?}");
+    }
+}
+
+/// 曲面の縁の説明（縁の本数・向き・継ぎ目）と、向きに依らない積分（縁の長さ ∮ ds）
+#[test]
+fn surface_edge_notes_and_lengths() {
+    let rows: &[(&str, usize, bool, f64)] = &[
+        ("⦃(x,y,z)∣z=0,x^2+y^2<=1⦄", 1, false, 2.0 * PI),
+        ("⦃(x,y,z)∣z=0,1<=x^2+y^2<=4⦄", 2, false, 6.0 * PI),
+        ("⦃(x,y,z)∣x^2+y^2+z^2=1,z>=0⦄", 1, false, 2.0 * PI),
+        ("⦃(sin(u)cos(v),sin(u)sin(v),cos(u))∣0<=u<=pi/2,0<=v<=2pi⦄", 1, true, 2.0 * PI),
+        ("⦃(cos(v),sin(v),z)∣0<=z<=1,0<=v<=2pi⦄", 2, true, 4.0 * PI),
+    ];
+    for &(set, n, seams, length) in rows {
+        let (v, notes) = boundary_value(&boundary_integral("x,y,z", set, "{vec}", "(-y,x,0)"), "");
+        assert!(v.is_ok(), "{set}: {v:?}");
+        let want = format!("曲面の縁は {n} 本の曲線: 向きは面の法線から右ねじ（法線の先から見て反時計回り）");
+        assert!(notes.iter().any(|x| *x == want), "{set}: {notes:?}");
+        assert_eq!(notes.iter().any(|x| x.contains("継ぎ目")), seams, "{set}: {notes:?}");
+        assert!(!notes.iter().any(|x| x.contains("精度に注意")), "{set}: {notes:?}");
+        let (v, _) = boundary_value(&boundary_integral("x,y,z", set, "{d_s}", "1"), "");
+        let v = v.unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!((v - length).abs() < 1e-7 * length, "{set}: 長さ {v}（正解 {length}）");
+    }
+}
+
+/// 向きの反転の印 {rev}: 向きのある積分（F · dr・F · dS・座標の dx）は −1 倍、向きに依らない積分（ds・dS・dA）は同じ値と説明
+#[test]
+fn reversed_orientation_marks() {
+    let oriented = [
+        ("@intset((cos(t),sin(t)), 0<=t<=pi; {vec})((-y,x))", PI),
+        ("@intset((x,y), y=x^2,0<=x<=1; {vec})((1,1))", 2.0),
+        // ∮ dx = x(π) − x(0)（d の文字が媒介変数そのものなら ∫ f dt で、向きの無い積分）
+        ("@intset((cos(t),sin(t)), 0<=t<=pi; {d_x})(1)", -2.0),
+        ("@intset((x,y,z), x^2+y^2+z^2=1; {vec})((x,y,z))", 4.0 * PI),
+        (&*boundary_integral("x,y", disk(), "{vec}", "(-y,x)"), 2.0 * PI),
+        (&*boundary_integral("x,y", disk(), "{d_y}", "x"), PI),
+    ];
+    for (src, want) in oriented {
+        let rev = src.replacen("; {", "; {rev},{", 1);
+        let (v, _) = boundary_value(src, "");
+        let (w, notes) = boundary_value(&rev, "");
+        let (v, w) = (v.unwrap_or_else(|e| panic!("{src}: {e}")), w.unwrap_or_else(|e| panic!("{rev}: {e}")));
+        assert!((v - want).abs() < 1e-7 * want.abs(), "{src} = {v}（正解 {want}）");
+        assert_eq!(w, -v, "{rev}: {w}（反転しない値 {v}）");
+        assert!(!notes.iter().any(|n| n.contains("向きに依らない")), "{rev}: {notes:?}");
+    }
+    let unoriented = [
+        ("@intset((cos(t),sin(t)), 0<=t<=pi; {d_s})(1)", PI),
+        ("@intset((x,y,z), z=0,x^2+y^2<=1; {d_S})(1)", PI),
+        ("@intset((x,y), x^2+y^2<=1; {d_A})(1)", PI),
+        ("@intset((x,y), y=x^2,0<=x<=1; {d_x})(1)", 1.0),
+        (&*boundary_integral("x,y", disk(), "{d_s}", "1"), 2.0 * PI),
+    ];
+    for (src, want) in unoriented {
+        let rev = src.replacen("; {", "; {rev},{", 1);
+        let (v, _) = boundary_value(src, "");
+        let (w, notes) = boundary_value(&rev, "");
+        let (v, w) = (v.unwrap_or_else(|e| panic!("{src}: {e}")), w.unwrap_or_else(|e| panic!("{rev}: {e}")));
+        assert!((v - want).abs() < 1e-7 * want, "{src} = {v}（正解 {want}）");
+        assert_eq!(w, v, "{rev}");
+        assert!(notes.iter().any(|n| n == "向きに依らない積分です（範囲の向きを逆にしても値は変わりません）"), "{rev}: {notes:?}");
+    }
+    // 2 回逆にすると元に戻る
+    let twice = boundary_integral("x,y", disk(), "{rev},{rev},{vec}", "(-y,x)");
+    let v = graph_core::equation::eval_constant(&twice).expect("2 回");
+    assert!((v - 2.0 * PI).abs() < 1e-9, "{v}");
+}
+
+/// 縁の積分の時間（ネイティブの --release。3 回の最小）: 1 次式に解ける等式・媒介変数は 100 ms、解けない等式（球面）は 1 秒以内
+#[test]
+fn surface_edge_times() {
+    let mut slow = vec![];
+    for &(point, cond, _, _, _) in STOKES_ROWS {
+        let (l, _) = stokes_sides(point, cond, false);
+        let t = (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                assert!(graph_core::equation::eval_constant(&l).is_ok(), "{l}");
+                t.elapsed().as_secs_f64()
+            })
+            .fold(f64::INFINITY, f64::min);
+        let limit = if cond.contains("x^2+y^2+z^2") { 1.0 } else { 0.1 };
+        if t > limit {
+            slow.push(format!("{l}: {:.1} ms（上限 {:.0} ms）", t * 1e3, limit * 1e3));
+        }
+    }
+    assert!(slow.is_empty(), "{}", slow.join("\n"));
 }
 
 // ---------------------------------------------------------------- BD3: ∂V・V̄・V° の記法と 2D の絵

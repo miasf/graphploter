@@ -740,6 +740,31 @@ impl SetScene {
         (0..pts.len()).map(|i| truth(&self.root, &|l: Lit| l.holds(vals[l.atom][i]))).collect()
     }
 
+    /// 相対位相の面（曲線）の上の点での所属（面の等式の原子は「ちょうど 0」として。点は面の上にあること）。
+    /// 曲面の縁の上の積分（文書 11 の BD6）が、曲面を囲む箱を探すのに使う
+    pub fn member_on(&self, pts: &[[f64; 3]]) -> Vec<bool> {
+        let mut vals = self.values(pts);
+        for &j in &self.relative {
+            vals[j].fill(0.0);
+        }
+        (0..pts.len()).map(|i| truth(&self.root, &|l: Lit| l.holds(vals[l.atom][i]))).collect()
+    }
+
+    /// 条件の左辺・右辺 (l, r)（展開済み）が原子 j の条件なら、その向き [`Lit::flip`]（[`SetScene::from_topo`] と同じ鍵で比べる）。
+    /// 曲面の縁の上の積分（BD6）が、面の等式を書いたとおりの向き（左辺 − 右辺）で取り出すのに使う
+    pub fn lit_atom(&self, j: usize, l: &Expr, r: &Expr) -> Option<bool> {
+        let own = self.atoms.get(j)?.expr.as_ref()?;
+        let (p, q, flip) = canonical(l.clone(), r.clone());
+        let expr = |a: &Expr, b: &Expr| if is_zero(b) { a.clone() } else { Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone())) };
+        if expr(&p, &q) == *own {
+            Some(flip)
+        } else if expr(&q, &p) == *own {
+            Some(!flip)
+        } else {
+            None
+        }
+    }
+
     /// 候補の上の点の型（2.2）。`normals` は単位法線（2D は線分を 90° 回した向きでよい）。
     /// 相対位相（2.6）では、法線を面に沿わせ、ずらした点を面の上へ寄せる
     pub fn triples(&self, cand: Cand, pts: &[[f64; 3]], normals: &[[f64; 3]], delta: f64) -> Vec<Triple> {

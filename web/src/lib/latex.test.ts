@@ -1,5 +1,5 @@
 // latex.ts のテスト。実行: npm test
-import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, splitTuple, integralDisplay, integralTargets } from './latex.ts'
+import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
 
 let failures = 0
@@ -1353,6 +1353,65 @@ setRegions({
   check('BD5 直書きの範囲は ∂ の中の集合', inlineRegions(String.raw`\oint_{\partial\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}}1\,ds+\oint_{\partial D}1\,ds`).length, 1)
   const view = integralDisplay(String.raw`\oint_{\partial D}\left(-y,x\right)\cdot d\mathbf{r}`)
   check('BD5 図はまだ', view !== null && 'error' in view && view.error.startsWith('境界 ∂ の上の積分は、まだ図にできません'), true)
+}
+// 曲面の縁の上の積分 ∮_{∂S} と、向きの反転 −S・「向きを逆にする」（文書 11 の BD6）。計算エンジンの印は {rev}
+setRegions({
+  S: String.raw`\left\{\left(x,y,z\right)\mid z=0,x^2+y^2\le1\right\}`,
+  H: String.raw`\left\{\left(\sin u\cos v,\sin u\sin v,\cos u\right)\mid0\le u\le\frac{\pi}{2},0\le v\le2\pi\right\}`,
+  P: String.raw`\left\{\left(r\cos\theta,r\sin\theta\right)\mid0\le r\le1,0\le\theta\le2\pi\right\}`,
+  C: String.raw`\left\{\left(\cos t,\sin t\right)\mid0\le t\le\pi\right\}`,
+})
+{
+  const edge = '(x,y,z),(x,y,z)∈∂(⦃(x,y,z)∣z=0,x^(2)+y^(2)<=1⦄)'
+  const flux = '@intset((x,y,z),z=0,x^(2)+y^(2)<=1; {vec},{d_S}'
+  const F = String.raw`\left(-y,x,0\right)\cdot d\mathbf{r}`
+  const curl = String.raw`\left(0,0,2\right)\cdot d\mathbf{S}`
+  check('BD6 ∮_{∂S}（曲面の縁。点は (x, y, z)）', latexToText(String.raw`\oint_{\partial S}${F}`), `@intset(${edge}; {vec},{d_r})((-y,x,0))`)
+  check('BD6 ∬_S（面積分は今と同じ）', latexToText(String.raw`\iint_{S}${curl}`), `${flux})((0,0,2))`)
+  check('BD6 ∬_{−S}', latexToText(String.raw`\iint_{-S}${curl}`), `${flux},{rev})((0,0,2))`)
+  for (const sub of [String.raw`\partial(-S)`, String.raw`\partial\left(-S\right)`, String.raw`-\partial S`]) {
+    check(`BD6 ∮_{${sub}}`, latexToText(String.raw`\oint_{${sub}}${F}`), `@intset(${edge}; {vec},{d_r},{rev})((-y,x,0))`)
+  }
+  check('BD6 2 回逆にすると元の向き', latexToText(String.raw`\oint_{-\partial(-S)}${F}`), `@intset(${edge}; {vec},{d_r})((-y,x,0))`)
+  check('BD6 ∫_{−C}', latexToText(String.raw`\int_{-C}\left(-y,x\right)\cdot d\mathbf{r}`), '@intset(( cos t, sin t),0<=t<= pi; {vec},{d_r},{rev})((-y,x))')
+  check('BD6 向きに依らない積分にも印（値は計算エンジンが変えない）', latexToText(String.raw`\int_{-C}1\,ds`), '@intset(( cos t, sin t),0<=t<= pi; {d_s},{rev})(1)')
+  check('BD6 条件の先頭の − は向きでない', latexToText(String.raw`\iint_{-x+y\le1}1\,dA`), '@intset((x,y),-x+y<=1; {d_A})(1)')
+  check(
+    'BD6 媒介変数の曲面の縁',
+    latexToText(String.raw`\oint_{\partial H}${F}`),
+    '@intset((x,y,z),(x,y,z)∈∂(⦃( sin u cos v, sin u sin v, cos u)∣0<=u<=((pi)/(2)),0<=v<=2 pi⦄); {vec},{d_r})((-y,x,0))',
+  )
+  check(
+    'BD6 極座標で書いた円板の境界（点は (x, y)）',
+    latexToText(String.raw`\oint_{\partial P}\left(-y,x\right)\cdot d\mathbf{r}`),
+    '@intset((x,y),(x,y)∈∂(⦃(r cos theta ,r sin theta )∣0<=r<=1,0<= theta <=2 pi⦄); {vec},{d_r})((-y,x))',
+  )
+  // 範囲の欄の「向きを逆にする」: その名前を使う全部の積分に印。−S と両方なら元の向き
+  setReversedRegions(['S'])
+  check('BD6 欄で逆に: ∬_S', latexToText(String.raw`\iint_{S}${curl}`), `${flux},{rev})((0,0,2))`)
+  check('BD6 欄で逆に: ∮_{∂S}', latexToText(String.raw`\oint_{\partial S}${F}`), `@intset(${edge}; {vec},{d_r},{rev})((-y,x,0))`)
+  check('BD6 欄で逆に: ∬_{−S} は元の向き', latexToText(String.raw`\iint_{-S}${curl}`), `${flux})((0,0,2))`)
+  check('BD6 欄で逆に: 分類の説明', integralKinds(String.raw`\iint_{S}${curl}`)[0]?.region.endsWith('（向きを逆にした範囲: 向きのある積分は −1 倍、向きに依らない積分は同じ値）'), true)
+  setReversedRegions([])
+  check('BD6 欄を戻す', latexToText(String.raw`\iint_{S}${curl}`), `${flux})((0,0,2))`)
+  check('BD6 範囲の名前（− を外す）', regionsUsed(String.raw`\iint_{-S}1\,dS+\oint_{\partial(-T)}1\,ds+\oint_{-\partial W}1\,ds`).map((r) => r.name), ['S', 'T', 'W'])
+  const kinds = integralKinds(String.raw`\oint_{\partial S}${F}+\oint_{\partial H}1\,ds+\oint_{\partial S}-y\,dx+x\,dy+\iint_{-S}${curl}+\oint_{\partial P}\left(-y,x\right)\cdot d\mathbf{r}`)
+  check(
+    'BD6 分類',
+    kinds.map((k) => k.kind),
+    [
+      'ベクトル場の線積分（曲面の縁の上）',
+      'スカラー場の線積分（弧長についての線積分）',
+      '座標についての線積分（P dx + Q dy + R dz の形）',
+      'ベクトル場の面積分',
+      'ベクトル場の線積分（領域の境界の上）',
+    ],
+  )
+  check('BD6 縁の向きの説明', kinds[0]?.region, '曲面の縁 ∂S（向きは面の法線から右ねじ: 法線の先から見て反時計回り。法線は面積分 ∬_S F · dS と同じ）')
+  check('BD6 ストークスの定理', kinds[0]?.formula.startsWith('∮_{∂S} F · dr。ストークスの定理で ∬_S (∇ × F) · dS と等しい。'), true)
+  check('BD6 −S の説明', kinds[3]?.region.endsWith('（向きを逆にした範囲: 向きのある積分は −1 倍、向きに依らない積分は同じ値）'), true)
+  const view = integralDisplay(String.raw`\iint_{-S}${curl}`)
+  check('BD6 向きを逆にした積分の図はまだ', view !== null && 'error' in view && view.error.startsWith('向きを逆にした範囲の積分は、まだ図にできません'), true)
 }
 setRegions({})
 
