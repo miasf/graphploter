@@ -1,0 +1,271 @@
+//! 極限の書き方の広さ（文書 2 `docs/plan-analysis.md` の X7）: 近づく先・中身に座標を置いた極限を、座標の関数として描く。
+//! 画面と同じ入口（`graph_core::plot`）で描いて、説明・描かない点の数を確かめ、値は式の命令列（f64）で格子の点ごとに比べる
+//! （頂点の座標は f32 なので、10⁻⁸ の比較には使えない）
+
+use graph_core::eval::{Params, Program};
+use graph_core::{definitions, equation, expand, plot, MeshResult};
+use num_complex::Complex64 as C;
+
+/// 再生・ドラッグ中の印（`lib.rs` の FLAG_NO_REFINE）
+const NO_REFINE: u32 = 1;
+
+/// 表示範囲 [−3, 3]³・細かさ 40（3D の曲面は 1 辺 41 点）で描く。`flat` は 2D 表示
+fn run(src: &str, defs: &str, params: &[(&str, f64)], flat: bool, flags: u32) -> MeshResult {
+    definitions(defs);
+    let names: Vec<&str> = params.iter().map(|p| p.0).collect();
+    let values: Vec<f64> = params.iter().flat_map(|p| [p.1, 0.0]).collect();
+    plot(
+        src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], &names.join(","), &values, "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, flags,
+    )
+    .ok()
+    .unwrap_or_else(|| panic!("{src} が描けない"))
+}
+
+/// 時間で描き方を変えずに描く（2 つのメッシュ・頂点の数を比べるテスト）
+fn fixed(src: &str, defs: &str, params: &[(&str, f64)], flat: bool, flags: u32) -> MeshResult {
+    graph_core::mesh::set_fixed_timing(true);
+    run(src, defs, params, flat, flags)
+}
+
+/// 式の行を、描くときと同じ命令列にする（陽関数の行だけ）
+fn compile(src: &str, defs: &str, params: &[(&str, f64)], flat: bool) -> Result<Program, String> {
+    let ps: Params = params.iter().map(|(n, v)| (n.to_string(), C::new(*v, 0.0))).collect();
+    let _d = expand::install(expand::Defs::parse(defs, &ps));
+    equation::set_flat_view(flat);
+    let p = equation::compile_with(src, &ps, &equation::Space::standard());
+    equation::set_flat_view(false);
+    match p? {
+        equation::Plot::Explicit { prog, .. } => Ok(prog),
+        _ => Err(format!("{src} が陽関数にならない")),
+    }
+}
+
+fn program(src: &str, defs: &str, flat: bool) -> Program {
+    compile(src, defs, &[], flat).unwrap_or_else(|e| panic!("{src}: {e}"))
+}
+
+/// 点 (xs[i], ys[i]) での値（実数でなければ NaN）
+fn values(prog: &Program, xs: &[f64], ys: &[f64]) -> Vec<f64> {
+    let mut out = vec![C::default(); xs.len()];
+    prog.eval_batch(&[xs, ys], &mut out);
+    out.into_iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect()
+}
+
+/// 2D の陽関数の曲線が最初に計算する 401 点（`mesh.rs` の `explicit_curve_grid`）
+fn curve_grid() -> Vec<f64> {
+    (0..=400).map(|k| -3.0 + 6.0 * f64::from(k) / 400.0).collect()
+}
+
+/// 3D の陽関数の曲面の最初の格子（1 辺 41 点。`mesh.rs` の `explicit_base_grid`: 範囲を少し縮めた格子）
+fn surface_grid() -> (Vec<f64>, Vec<f64>) {
+    let (lo, hi) = (-3.0 + 1.3e-7 * 6.0, 3.0 - 0.7e-7 * 6.0);
+    let g: Vec<f64> = (0..=40).map(|k| lo + (hi - lo) * f64::from(k) / 40.0).collect();
+    let xs = g.iter().flat_map(|_| g.iter().copied()).collect();
+    let ys = g.iter().flat_map(|&y| g.iter().map(move |_| y)).collect();
+    (xs, ys)
+}
+
+/// 曲線の値が `want` から `tol`（`rel` なら相対。0 の近くは絶対 10⁻¹²）以内
+fn assert_curve(src: &str, defs: &str, want: impl Fn(f64) -> f64, tol: f64, rel: bool) {
+    let xs = curve_grid();
+    let got = values(&program(src, defs, true), &xs, &vec![0.0; xs.len()]);
+    for (x, v) in xs.iter().zip(got) {
+        let w = want(*x);
+        let bound = if rel { tol * w.abs() + 1e-12 } else { tol };
+        assert!((v - w).abs() <= bound, "{src}: x = {x} で {v}（期待 {w}）");
+    }
+}
+
+/// [点の数, 極限が無い点, 判定できない点, 近づく先が実数にならない点]
+fn counts(m: &MeshResult) -> [f64; 4] {
+    m.pointwise().try_into().unwrap_or_else(|_| panic!("点ごとの極限の数が無い: {:?}", m.pointwise()))
+}
+
+#[test]
+fn difference_quotients_draw_the_derivative() {
+    // 2D: lim_{t→x} (sin t − sin x)/(t − x) = cos x。x ≈ ±π/2（極限が 0 に近い所）も穴にしない
+    let m = fixed("@lim(t,x) (sin(t)-sin(x))/(t-x)", "", &[], true, 0);
+    assert!(m.curve(), "曲線で描く");
+    assert!(m.kind().contains("点ごとの極限"), "説明: {}", m.kind());
+    assert_eq!(counts(&m), [401.0, 0.0, 0.0, 0.0], "{}", m.kind());
+    assert_curve("@lim(t,x) (sin(t)-sin(x))/(t-x)", "", f64::cos, 1e-8, false);
+
+    // f(x) = x³ の差分商の極限は、記号微分の f' と相対 10⁻⁸ で同じ
+    let defs = "f(x) = x^3";
+    let derivative = program("y = f'(x)", defs, true);
+    let xs = curve_grid();
+    let zeros = vec![0.0; xs.len()];
+    let want = values(&derivative, &xs, &zeros);
+    let got = values(&program("@lim(h,0) (f(x+h)-f(x))/h", defs, true), &xs, &zeros);
+    for ((x, v), w) in xs.iter().zip(got).zip(want) {
+        assert!((v - w).abs() <= 1e-8 * w.abs() + 1e-12, "x = {x} で {v}（f' は {w}）");
+    }
+    let m = fixed("@lim(h,0) (f(x+h)-f(x))/h", defs, &[], true, 0);
+    assert_eq!(counts(&m), [401.0, 0.0, 0.0, 0.0], "{}", m.kind());
+
+    // 3D: lim_{h→0} ((x+h)² y − x² y)/h = 2xy（曲面の最初の格子 41 × 41 点）
+    let src = "z = @lim(h,0) ((x+h)^2 y - x^2 y)/h";
+    let m = fixed(src, "", &[], false, 0);
+    assert!(!m.curve() && !m.positions().is_empty());
+    assert!(m.kind().starts_with("z = f(x, y)（点ごとの極限"), "説明: {}", m.kind());
+    assert_eq!(counts(&m), [1681.0, 0.0, 0.0, 0.0], "{}", m.kind());
+    let (xs, ys) = surface_grid();
+    for ((x, y), v) in xs.iter().zip(&ys).zip(values(&program(src, "", false), &xs, &ys)) {
+        assert!((v - 2.0 * x * y).abs() <= 1e-8, "({x}, {y}) で {v}");
+    }
+}
+
+#[test]
+fn pointwise_limits_in_the_body() {
+    // lim_{t→0} sin(xt)/t = x
+    assert_curve("@lim(t,0) sin(x t)/t", "", |x| x, 1e-12, false);
+    // lim_{t→x} (t² − x²)/(t − x) = 2x
+    assert_curve("@lim(t,x) (t^2-x^2)/(t-x)", "", |x| 2.0 * x, 1e-8, false);
+    // 式の中に組み込める（y = 1 + lim…・z = y + lim…）
+    assert_curve("y = 1 + @lim(t,0) sin(x t)/t", "", |x| 1.0 + x, 1e-12, false);
+    let src = "z = y + @lim(t,0) sin(x t)/t";
+    let (xs, ys) = surface_grid();
+    for ((x, y), v) in xs.iter().zip(&ys).zip(values(&program(src, "", false), &xs, &ys)) {
+        assert!((v - (x + y)).abs() <= 1e-12, "({x}, {y}) で {v}");
+    }
+    // 入れ子: 中の極限の近づく先が外の極限の変数を使う（lim_{u→2t} u = 2t。中と外の変数を取り違えると t になる）
+    assert_curve("@lim(t,x) (@lim(u,2 t) u)", "", |x| 2.0 * x, 1e-9, false);
+    // 定義の中の極限（g(s) = lim_{u→s} u²）に、外の極限の変数を入れる: lim_{t→x} g(2t) = 4x²
+    assert_curve("@lim(t,x) g(2 t)", "g(s) = @lim(u,s) u^2", |x| 4.0 * x * x, 1e-8, true);
+    // 右からだけ: lim_{t→0⁺} (sqrt(t) + x) = x（左側は定義されないが、右からの極限はある）
+    assert_curve("@lim(t,0,1) (sqrt(t) + x)", "", |x| x, 1e-9, false);
+    // 陰関数に書いても描ける（メッシュの道。区間演算・GPU は使わない）: x² + (lim sin(yt)/t)² = 4 は半径 2 の円
+    let m = fixed("x^2 + (@lim(t,0) sin(y t)/t)^2 = 4", "", &[], true, 0);
+    let p = m.positions();
+    assert!(p.len() > 30);
+    for v in p.chunks_exact(3).filter(|v| v[0].is_finite()) {
+        let r = f64::from(v[0]).hypot(f64::from(v[1]));
+        assert!((r - 2.0).abs() < 1e-3, "円の上にない点 ({}, {})", v[0], v[1]);
+    }
+    // 中身に、極限の変数を使う積分は、まだ書けない（言葉で知らせる）
+    let e = compile("@lim(h,0) (@int(t,x,x+h) cos(t))/h", "", &[], true).unwrap_err();
+    assert!(e.contains("まだ書けません"), "{e}");
+}
+
+#[test]
+fn pointwise_sequences() {
+    // (1 + x/n)^n → e^x（|x| ≤ 3 で相対 10⁻⁶）
+    assert_curve("@lim(n,∞) (1+x/n)^n", "", f64::exp, 1e-6, true);
+    let m = fixed("@lim(n,∞) (1+x/n)^n", "", &[], true, 0);
+    assert_eq!(counts(&m), [401.0, 0.0, 0.0, 0.0], "{}", m.kind());
+
+    // x^n: |x| ≤ 0.999 で 0（0.9^4096 ≈ 10⁻¹⁸⁸ のような値も 0 と見る）、x = 1 で 1、|x| > 1 と x = −1 は描かない（収束の境目 |x| ≈ 1 の近くは比べない）
+    let prog = program("@lim(n,∞) x^n", "", true);
+    let xs = [-3.0, -2.0, -1.5, -1.01, -1.0, -0.999, -0.9, -0.5, 0.0, 0.5, 0.9, 0.999, 1.0, 1.01, 1.5, 2.0, 3.0];
+    let got = values(&prog, &xs, &[0.0; 17]);
+    for (x, v) in xs.iter().zip(got) {
+        match x.abs() {
+            a if a < 1.0 => assert!(v.abs() <= 1e-12, "x = {x} で {v}"),
+            _ if *x == 1.0 => assert_eq!(v, 1.0),
+            _ => assert!(v.is_nan(), "x = {x} で {v}（描かない）"),
+        }
+    }
+    // 格子の 401 点のうち、|x| > 1 の 268 点（x = ±1 は格子に乗らない）は極限が無い（x > 1 は +∞、x < −1 は符号が入れ替わって大きくなる）
+    let m = fixed("@lim(n,∞) x^n", "", &[], true, 0);
+    assert_eq!(counts(&m), [401.0, 268.0, 0.0, 0.0], "{}", m.kind());
+    assert!(m.kind().contains("格子の 401 点のうち、極限が無い点 268 個は描かない"), "説明: {}", m.kind());
+}
+
+#[test]
+fn points_without_limits_are_holes() {
+    // 振動・発散する中身は、どの点も描かない（外挿でそろって見える値を拾わない）。x(t − x) sin(1/(t − x)) のように 0 に近づくものは描く
+    let xs = curve_grid();
+    let zeros = vec![0.0; xs.len()];
+    for src in ["@lim(h,0) (sin(1/h)/h + x)", "@lim(t,0) (sin(1/t) + x)", "@lim(h,0) (1/h + x)", "@lim(t,x) 1/(t-x)"] {
+        assert!(values(&program(src, "", true), &xs, &zeros).iter().all(|v| v.is_nan()), "{src}");
+        let [n, none, unknown, bad] = counts(&fixed(src, "", &[], true, 0));
+        assert_eq!((n, none + unknown, bad), (401.0, 401.0, 0.0), "{src}");
+    }
+    assert_curve("@lim(t,x) sin(1/(t-x)) (t-x) + x", "", |x| x, 1e-9, false);
+}
+
+#[test]
+fn binding_follows_d15() {
+    // 左に出る文字だけを束縛する: lim_{t→x} の x は座標、lim_{x→1} の x は束縛（今と同じ 1 つの数）
+    let m = fixed("@lim(x,1) x^2", "", &[], true, 0);
+    assert!((m.limit_values()[7] - 1.0).abs() < 1e-9);
+    assert!(m.pointwise().is_empty());
+    // lim_{x→x} は誤り
+    let e = compile("@lim(x,x) x^2", "", &[], true).unwrap_err();
+    assert!(e.contains("近づく先にも使っています"), "{e}");
+    // 座標でも定義でもない名前は、今までどおり誤り
+    assert!(compile("@lim(t,0) q t + x", "", &[], true).is_err());
+    // 数列の添字に座標を使うと、数列の極限にしない
+    assert!(compile("@lim(n,∞) n x", "", &[], true).is_ok());
+}
+
+#[test]
+fn scalar_limits_are_unchanged() {
+    // 近づく先にスライダーを使う式: 結果パネル（左右の極限・値）は今までどおり
+    let m = fixed("@lim(t,a) t^2", "", &[("a", 1.5)], true, 0);
+    let r = m.limit_values();
+    assert_eq!([r[0], r[1], r[2], r[4]], [1.5, 0.0, 1.0, 1.0]);
+    assert!([r[3], r[5], r[6], r[7]].iter().all(|v| (v - 2.25).abs() < 1e-9), "{r:?}");
+    assert!(m.pointwise().is_empty());
+    assert_eq!(m.used_params(), "a");
+    // 座標を使わない極限 + 座標: 今と同じメッシュ
+    let a = fixed("z = @lim(t,0) sin(t)/t + x", "", &[], false, 0);
+    let b = fixed("z = 1 + x", "", &[], false, 0);
+    assert_eq!(a.positions(), b.positions());
+    assert_eq!(a.indices(), b.indices());
+    assert!(a.pointwise().is_empty());
+}
+
+#[test]
+fn dragging_draws_only_the_first_grid() {
+    // 再生・ドラッグ中は、最初の 401 点だけ（細かくしない）
+    let m = fixed("@lim(t,x) (sin(t)-sin(x))/(t-x)", "", &[], true, NO_REFINE);
+    assert_eq!(m.positions().len() / 3, 401);
+    assert_eq!(counts(&m)[0], 401.0);
+    let m = fixed("z = @lim(h,0) ((x+h)^2 y - x^2 y)/h", "", &[], false, NO_REFINE);
+    assert_eq!(counts(&m), [1681.0, 0.0, 0.0, 0.0]);
+}
+
+/// 多変数の極限の点ごと（文書 2 の X7 の 5）。多変数の極限（`@mlim`。X0）がまだ無い
+#[test]
+#[ignore = "多変数の極限（X0 の @mlim）の後に足す（文書 2 の X7 の 5）。今は @mlim が書けない"]
+fn multivariable_pointwise_after_x0() {
+    let src = "z = @mlim((h,k),(0,0)) (sin(x+h) cos(y+k) - sin(x) cos(y) - h cos(x) cos(y) + k sin(x) sin(y))/sqrt(h^2+k^2)";
+    let m = run(src, "", &[], false, 0);
+    let (xs, ys) = surface_grid();
+    let prog = program(src, "", false);
+    assert!(values(&prog, &xs, &ys).iter().all(|v| v.abs() < 1e-6));
+    assert_eq!(counts(&m)[1..], [0.0, 0.0, 0.0]);
+}
+
+/// 時間: 2D の曲線 100 ms・3D の曲面（1 辺 41 点）300 ms 以内（文書 2 の X7 の完了の条件）。
+/// 画面と同じく時間で描き方を変える（set_fixed_timing を立てない）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn pointwise_limits_are_fast() {
+    graph_core::mesh::set_fixed_timing(false);
+    let cases = [
+        ("@lim(t,x) (sin(t)-sin(x))/(t-x)", "", true, 100.0),
+        ("@lim(h,0) (f(x+h)-f(x))/h", "f(x) = x^3", true, 100.0),
+        ("@lim(n,∞) (1+x/n)^n", "", true, 100.0),
+        ("@lim(t,0) sin(x t)/t", "", true, 100.0),
+        ("@lim(n,∞) x^n", "", true, 100.0),
+        ("z = @lim(h,0) ((x+h)^2 y - x^2 y)/h", "", false, 300.0),
+        ("z = @lim(t,x) (sin(t)-sin(x))/(t-x)", "", false, 300.0),
+    ];
+    for (src, defs, flat, limit) in cases {
+        // 1 回目は式の組み立てと覚えた点の無い状態。3 回の中の最短
+        let best = (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                let m = run(src, defs, &[], flat, 0);
+                assert!(!m.positions().is_empty());
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min);
+        assert!(best <= limit, "{src}: {best:.1} ms（上限 {limit} ms）");
+    }
+}
+
+

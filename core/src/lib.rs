@@ -63,6 +63,7 @@ pub mod lic;
 pub mod ftle;
 pub mod raster;
 pub mod value;
+pub mod pointwise;
 pub mod directional;
 
 use wasm_bindgen::prelude::*;
@@ -170,6 +171,8 @@ pub struct MeshResult {
     limit: Option<LimitMesh>,
     /// 集合の境界の数（文書 11 の BD2。2D の領域の線を所属の式で作ったとき。[開閉, 境界の長さ, V に入る分, 薄い部分, 切れ目, 白丸, 黒丸, 端で切れたか]）。無ければ空
     set_info: Vec<f64>,
+    /// 点ごとの極限（文書 2 の X7）の、最初の格子の点の数と描かない点の数。点ごとの極限を使わない式では None
+    pointwise: Option<pointwise::Counts>,
 }
 
 struct LimitMesh {
@@ -216,6 +219,7 @@ impl MeshResult {
             flat_slice: false,
             uses_vertical: last_uses_vertical(),
             set_info: Vec::new(),
+            pointwise: None,
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -475,6 +479,11 @@ impl MeshResult {
     /// 薄い部分の長さ, 切れ目の長さ, 白丸の数, 黒丸の数, 表示範囲の端で切れたか 0/1]。2D の領域でなければ空
     pub fn set_info(&self) -> Vec<f64> {
         self.set_info.clone()
+    }
+    /// 点ごとの極限（文書 2 の X7。座標を使う極限）: [格子の点の数, 極限が無い点, 判定できない点, 近づく先が実数にならない点]
+    /// （[`pointwise::Counts::flatten`]）。点ごとの極限を使わない式では空
+    pub fn pointwise(&self) -> Vec<f64> {
+        self.pointwise.as_ref().map_or_else(Vec::new, |c| c.flatten())
     }
     pub fn take_holes_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.holes_target)
@@ -812,6 +821,7 @@ pub fn coord_grid(
         source_dashed: Vec::new(),
         limit: None,
         set_info: Vec::new(),
+        pointwise: None,
     })
 }
 
@@ -2047,6 +2057,22 @@ pub fn plot(
             outline.1.extend(project_dashed(&source_dashed, n, &ctx.view, dom, flat));
         }
     }
+    // 点ごとの極限（文書 2 の X7）: 描かない点を、最初の格子の点で理由ごとに数えて説明に出す（形を作るときに計算して覚えてあるので軽い）
+    let pointwise = match &plot {
+        equation::Plot::Explicit { axis, prog, rotated: false, .. } if !hidden_on && prog.has_pointwise() => {
+            let counts = if built.curve {
+                let ts = mesh::explicit_curve_grid(dom, *axis);
+                let zeros = vec![0.0; ts.len()];
+                pointwise::count(prog, &[&ts, &zeros])
+            } else {
+                let (us, vs) = mesh::explicit_base_grid(dom, pointwise::surface_resolution(prog, ctx.resolution), *axis);
+                pointwise::count(prog, &[&us, &vs])
+            };
+            expand::add_note(&counts.note());
+            Some(counts)
+        }
+        _ => None,
+    };
     let limit = if let equation::Plot::Limit { report, .. } = &plot {
         let (open, mut point) = report.marks();
         let mut source = built.limit_source;
@@ -2203,6 +2229,7 @@ pub fn plot(
         source_dashed,
         limit,
         set_info: built.set_info,
+        pointwise,
     })
 }
 
@@ -4589,10 +4616,12 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Explicit { axis, prog, names, expr, .. } => {
             // 持ち上げ（文書 12 の IV3）を使う z = f の行は、縦を縮めると箱の外の高い所が箱の中へ入ってくるので、高さを広く作る
+            // 2 つの座標を使う点ごとの極限（文書 2 の X7）は、最初の格子を 1 辺 41 点までにする（pointwise::SURFACE_N）
+            let n = pointwise::surface_resolution(prog, ctx.resolution);
             b.inner = if ctx.tall > 1.0 && *axis == 2 && !ctx.flat {
-                mesh::explicit_surface_tall(prog, dom, ctx.resolution, *axis, ctx.complex_mode, ctx.walls, ctx.refine, ctx.tall)
+                mesh::explicit_surface_tall(prog, dom, n, *axis, ctx.complex_mode, ctx.walls, ctx.refine, ctx.tall)
             } else {
-                mesh::explicit_surface_opt(prog, dom, ctx.resolution, *axis, ctx.complex_mode, ctx.walls, ctx.refine)
+                mesh::explicit_surface_opt(prog, dom, n, *axis, ctx.complex_mode, ctx.walls, ctx.refine)
             };
             if ctx.complex_mode == mesh::ComplexMode::Off {
                 b.outline.1 = holes::extruded_lines(expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, false);
@@ -5107,6 +5136,13 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             if ctx.complex_mode == mesh::ComplexMode::Off {
                 b.outline.1 = holes::extruded_lines(expr, prog, names, 2, &space.with_hidden(ctx.params), dom, true);
             }
+        }
+        // 点ごとの極限（文書 2 の X7）の曲線は、再生・ドラッグ中は最初の 400 等分の点だけ（1 点ごとに極限を求めるので重い）
+        P::Explicit { axis, prog, names, .. } if prog.has_pointwise() && !ctx.refine => {
+            b.curve = true;
+            let other = if *axis == 0 { &names[1] } else { &names[0] };
+            b.kind = format!("{} = f({})", names[*axis], other);
+            (b.inner, b.holes) = mesh::explicit_curve_passes(prog, *axis, dom, ctx.size * 1e-4, &[], 0);
         }
         P::Explicit { axis, prog, names, expr, .. } => {
             b.curve = true;
@@ -5851,6 +5887,7 @@ impl Shape {
             source_dashed: Vec::new(),
             limit: None,
             set_info: Vec::new(),
+            pointwise: None,
         }
     }
 }
@@ -5976,6 +6013,7 @@ impl CapSource {
             source_dashed: Vec::new(),
             limit: None,
             set_info: Vec::new(),
+            pointwise: None,
         })
     }
 }

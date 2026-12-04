@@ -1185,11 +1185,36 @@ pub fn expand(e: &Expr, params: &Params) -> Result<Expr, String> {
     Ok(out)
 }
 
-pub(crate) fn limit_line(
-    op: &str, var: &str, args: &[Expr], body: &Expr, params: &Params,
-) -> Result<(crate::limit::Graph, crate::limit::Report), String> {
-    let (graph, report) = Expander::new(&current(), params).limit_expression(op, var, args, body, true)?;
-    Ok((graph.expect("極限だけの行にはグラフがある"), report))
+/// 極限の計算の結果（[`Expander::limit_form`]）
+enum LimitForm {
+    /// 定数の極限: グラフ（極限だけの行のとき）と判定
+    Report(Option<crate::limit::Graph>, crate::limit::Report),
+    /// 座標を使う極限（文書 2 の X7）: 点ごとの極限の節と、使う座標などの名前
+    Pointwise(Expr, Vec<String>),
+}
+
+/// 極限だけの行の結果（[`limit_line`]）
+pub(crate) enum LimitLine {
+    /// 極限のパネル（グラフと判定）
+    Panel(crate::limit::Graph, crate::limit::Report),
+    /// 座標を使う極限（文書 2 の X7）: 座標の関数として描く。使う座標などの名前
+    Pointwise(Vec<String>),
+}
+
+pub(crate) fn limit_line(op: &str, var: &str, args: &[Expr], body: &Expr, params: &Params) -> Result<LimitLine, String> {
+    Ok(match Expander::new(&current(), params).limit_form(op, var, args, body, true)? {
+        LimitForm::Report(graph, report) => LimitLine::Panel(graph.expect("極限だけの行にはグラフがある"), report),
+        LimitForm::Pointwise(_, names) => LimitLine::Pointwise(names),
+    })
+}
+
+/// 点ごとの極限の中身を展開できなかったときの誤り（標本ごとに調べる目印の誤りを、言葉にする）
+fn pointwise_body_error(e: &str) -> String {
+    if e == LIMIT_INTEGRAL_SAMPLE || e == LIMIT_INDEX_SAMPLE {
+        "座標を使う極限の中身に、極限の変数を使う積分・数列の項は、まだ書けません".into()
+    } else {
+        e.to_string()
+    }
 }
 
 /// 1 行に $\sum^{\infty}$・広義積分だけを書いて値が出なかった行を、部分和・$F(R)$ の極限として調べる（文書 2 の X3。
@@ -1470,8 +1495,7 @@ impl<'a> Expander<'a> {
                 let expanded = self.scalar(&inner)?;
                 let mut at = |bound: &Expr| {
                     if bound.infinity_sign().is_some() {
-                        let (_, report) = self.limit_expression("lim", var, std::slice::from_ref(bound), body, false)?;
-                        return Ok(Expr::Num(report.value()?));
+                        return self.limit_value("lim", var, std::slice::from_ref(bound), body);
                     }
                     let value = self.scalar(bound)?;
                     self.check_kinks_at(&expanded, std::slice::from_ref(&local), std::slice::from_ref(&value))?;
@@ -1481,9 +1505,10 @@ impl<'a> Expander<'a> {
             }
             Expr::Binder { op, var, args, body } if op == "pvint" => Val::S(self.principal_value(var, args, body)?),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => {
-                let (_, report) = self.limit_expression(op, var, args, body, false)?;
-                Val::S(Expr::Num(report.value()?))
+                Val::S(self.limit_value(op, var, args, body)?)
             }
+            // 展開した点ごとの極限の節（もう一度展開されたとき）は、そのまま
+            Expr::Binder { op, .. } if op == crate::pointwise::OP => Val::S(e.clone()),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min" | "sup" | "inf") => {
                 Val::S(self.extremum(matches!(op.as_str(), "max" | "sup"), var, args, body)?)
             }
@@ -2174,14 +2199,45 @@ impl<'a> Expander<'a> {
     }
 
     /// 1 変数の実数の極限。近づく先と中身には、スライダーや定義を使える。
-    fn limit_expression(
+    /// 極限の値の式: 定数の極限はその値（判定できなければ誤り）、座標を使う極限は点ごとの極限の節（[`crate::pointwise::OP`]）
+    fn limit_value(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        Ok(match self.limit_form(op, var, args, body, false)? {
+            LimitForm::Report(_, report) => Expr::Num(report.value()?),
+            LimitForm::Pointwise(node, _) => node,
+        })
+    }
+
+    /// 式の中の、束縛していない名前（パラメータと `skip` を除く）。残るのは座標・入れ子の外の極限の変数・関数の仮引数で、
+    /// 極限を点ごとの極限にする（文書 2 の X7。D14・D15）
+    fn free_names(&self, e: &Expr, skip: &str) -> Vec<String> {
+        let mut names = Vec::new();
+        e.collect_vars(&mut names);
+        names.retain(|n| n != skip && !self.params.contains_key(n));
+        names
+    }
+
+    /// 中身を、極限の変数 `local` の式に展開する（定積分・数列の項は標本ごとに調べる目印の誤りにする）
+    fn limit_body(&mut self, body: &Expr) -> Result<Expr, String> {
+        let stack_len = self.stack.len();
+        let int_depth = self.int_depth;
+        let previous_probe = std::mem::replace(&mut self.probing_limit, true);
+        let expanded = self.scalar(body);
+        self.probing_limit = previous_probe;
+        self.stack.truncate(stack_len);
+        self.int_depth = int_depth;
+        expanded
+    }
+
+    /// 1 変数の実数の極限。近づく先と中身には、スライダーや定義を使える。
+    /// 近づく先か中身が座標（束縛していない名前）を使うなら、点ごとの極限の節（[`LimitForm::Pointwise`]）
+    fn limit_form(
         &mut self,
         op: &str,
         var: &str,
         args: &[Expr],
         body: &Expr,
         graph: bool,
-    ) -> Result<(Option<crate::limit::Graph>, crate::limit::Report), String> {
+    ) -> Result<LimitForm, String> {
         use crate::{eval::Program, limit::{self, Graph}};
         mark_numeric();
         let (target, side) = match args {
@@ -2191,6 +2247,38 @@ impl<'a> Expander<'a> {
             _ => return Err("極限の近づく先と向きを確かめてください（x → a、x → a⁺、x → a⁻）".into()),
         };
         let target_expr = self.scalar(target)?;
+        // 中身の変数は、同じ名前の定義・パラメータを隠す。入れ子の外側の変数とも区別する。
+        // 近づく先に外側の極限の変数が入る（g(t) = lim_{u→t} sin u の g(x + a) を lim_{x→0} で調べる）ときも、別の名前にする
+        // （同じ名前だと、点ごとの極限の中身が外側の変数を極限の変数と取り違え、lim_{x→0} sin(x) = 0 になっていた）
+        let mut local = "#limit".to_string();
+        while body.uses_var(&local) || target_expr.uses_var(&local) {
+            local.push('#');
+        }
+        let pointwise = |target: Expr, sequence: bool, start: f64, local: &str, body: Expr| Expr::Binder {
+            op: crate::pointwise::OP.into(),
+            var: local.to_string(),
+            args: vec![target, Expr::Num(f64::from(side)), Expr::Num(if sequence { 1.0 } else { 0.0 }), Expr::Num(start)],
+            body: Box::new(body),
+        };
+        // 近づく先が座標を使う（\lim_{t\to x}）: 点ごとの極限（D14）。→ の左の文字だけを束縛する（D15。\lim_{x\to x} は誤り）
+        let target_free = self.free_names(&target_expr, "");
+        if !target_free.is_empty() {
+            if target_free.iter().any(|n| n == var) {
+                return Err(format!("極限の変数 {var} を、近づく先にも使っています（t → {var} のように、別の文字で近づけてください）"));
+            }
+            if op == "seqlim" {
+                return Err("自然数の添字の極限は n → ∞ の形で書いてください".into());
+            }
+            let renamed = body.substitute(&|name| (name == var).then(|| Expr::Var(local.clone())));
+            let expanded = self.limit_body(&renamed).map_err(|e| pointwise_body_error(&e))?;
+            let mut names = target_free;
+            for n in self.free_names(&expanded, &local) {
+                if !names.contains(&n) {
+                    names.push(n);
+                }
+            }
+            return Ok(LimitForm::Pointwise(pointwise(target_expr, false, 1.0, &local, expanded), names));
+        }
         let infinity = matches!(&target_expr, Expr::Num(v) if v.is_infinite())
             || matches!(&target_expr, Expr::Neg(e) if matches!(&**e, Expr::Num(v) if v.is_infinite()));
         let target = Program::compile_with(&target_expr, &[], self.params)?;
@@ -2205,11 +2293,6 @@ impl<'a> Expander<'a> {
             return Err("自然数の添字の極限は n → ∞ の形で書いてください".into());
         }
 
-        // 中身の変数は、同じ名前の定義・パラメータを隠す。入れ子の外側の変数とも区別する。
-        let mut local = "#limit".to_string();
-        while body.uses_var(&local) {
-            local.push('#');
-        }
         let body = body.substitute(&|name| (name == var).then(|| Expr::Var(local.clone())));
         let sequence = point == f64::INFINITY && (op == "seqlim" || var == "n");
         let start = match &body {
@@ -2220,30 +2303,33 @@ impl<'a> Expander<'a> {
             }
             _ => 1.0,
         };
+        let done = |(graph, report): (Option<Graph>, limit::Report)| LimitForm::Report(graph, report);
         if sequence {
             if let Some(result) = self.partial_sum_limit(&body, &local, var, graph, start) {
-                return result;
+                return result.map(done);
             }
         }
-        let stack_len = self.stack.len();
-        let int_depth = self.int_depth;
-        let previous_probe = std::mem::replace(&mut self.probing_limit, true);
-        let symbolic = self.scalar(&body).and_then(|expanded| {
+        let expanded = self.limit_body(&body);
+        // 中身が座標を使う（\lim_{h\to0} \frac{f(x+h)-f(x)}{h}）: 点ごとの極限（D14）
+        if let Ok(expanded) = &expanded {
+            let names = self.free_names(expanded, &local);
+            if !names.is_empty() {
+                return Ok(LimitForm::Pointwise(pointwise(target_expr, sequence, start, &local, expanded.clone()), names));
+            }
+        }
+        let symbolic = expanded.and_then(|expanded| {
             let prog = Program::compile_with(&expanded, &[&local], self.params)?;
             Ok((expanded, prog))
         });
-        self.probing_limit = previous_probe;
-        self.stack.truncate(stack_len);
-        self.int_depth = int_depth;
         if let Ok((expanded, prog)) = symbolic {
             prog.used_params().iter().for_each(|p| note_param(p));
             let mut sample = |xs: &[f64]| Ok(limit::program_samples(&prog, xs));
             if sequence {
-                return limit::sequence(&mut sample, var, graph, start);
+                return limit::sequence(&mut sample, var, graph, start).map(done);
             }
             let removable = limit::removable_quotient(&expanded, &local, point, self.params);
             let report = limit::analyze(&mut sample, var, point, side, removable, graph)?;
-            return Ok((graph.then_some(Graph::Function(prog)), report));
+            return Ok(LimitForm::Report(graph.then_some(Graph::Function(prog)), report));
         }
         let error = symbolic.err().unwrap();
         let indexed = error == LIMIT_INDEX_SAMPLE;
@@ -2252,11 +2338,14 @@ impl<'a> Expander<'a> {
         {
             return Err(error);
         }
+        // 標本ごとに調べる中身が座標を使う（h → 0 での (1/h)∫_x^{x+h} f など）: 点ごとの極限ではまだ扱えない（文書 2 の X7）
+        let coordinates = !self.free_names(&body, &local).is_empty();
+        let unsupported = |e: String| if coordinates { pointwise_body_error(LIMIT_INTEGRAL_SAMPLE) } else { e };
         let mut sample = |xs: &[f64]| self.limit_samples(&body, &local, xs);
         if sequence || (indexed && point == f64::INFINITY) {
-            return limit::sequence(&mut sample, var, graph, start);
+            return limit::sequence(&mut sample, var, graph, start).map(done).map_err(unsupported);
         }
-        let report = limit::analyze(&mut sample, var, point, side, None, graph)?;
+        let report = limit::analyze(&mut sample, var, point, side, None, graph).map_err(unsupported)?;
         let curve = if graph {
             let (lo, hi) = view_x();
             let xs: Vec<_> = (0..=128).map(|i| lo + (hi - lo) * f64::from(i) / 128.0).collect();
@@ -2265,7 +2354,7 @@ impl<'a> Expander<'a> {
         } else {
             None
         };
-        Ok((curve, report))
+        Ok(LimitForm::Report(curve, report))
     }
 
     /// 数列の極限の中身が、上の端が極限の変数の Σ（`@sum(k, a, n) 項`。項は n を使わない）なら、項の `Program` を 1 つ作り、

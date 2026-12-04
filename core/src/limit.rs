@@ -4,7 +4,7 @@ use crate::eval::{Params, Program};
 use crate::parser::{BinOp, Expr};
 use num_complex::Complex64;
 
-const STEPS: usize = 48;
+pub(crate) const STEPS: usize = 48;
 const WINDOW: usize = 6;
 
 #[derive(Clone, Copy)]
@@ -29,6 +29,17 @@ impl Behavior {
             Self::Unknown => [0.0, f64::NAN],
         }
     }
+}
+
+/// 極限の結果の分類（[`Report::outcome`]）
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Outcome {
+    /// 有限の値に近づく
+    Finite(f64),
+    /// 有限の極限が無い（±∞・振動・左右の極限が違う）
+    NoLimit,
+    /// 判定できない
+    Unknown,
 }
 
 #[derive(Clone)]
@@ -74,6 +85,28 @@ impl Report {
             Behavior::Value(v) => Ok(v),
             Behavior::Oscillates => Err("振動のため、極限値を求められません".into()),
             Behavior::Unknown => Err("極限の収束を数値計算で確認できません".into()),
+        }
+    }
+
+    /// 極限の結果の分類（[`Report::value`] と同じ判定。点ごとの極限が、穴の理由を数えるのに使う。文書 2 の X7）
+    pub(crate) fn outcome(&self) -> Outcome {
+        let finite = |v: f64| if v.is_finite() { Outcome::Finite(v) } else { Outcome::NoLimit };
+        let behavior = match self.side {
+            -1 => self.left,
+            1 => self.right,
+            _ if self.target.is_infinite() => if self.target.is_sign_negative() { self.left } else { self.right },
+            _ => match (self.left.value(), self.right.value()) {
+                (Some(left), Some(right)) if left == right => return finite(left),
+                (Some(left), Some(right)) if close(left, right) => return Outcome::Finite(0.5 * left + 0.5 * right),
+                (Some(_), Some(_)) => return Outcome::NoLimit,
+                _ if matches!(self.left, Behavior::Oscillates) || matches!(self.right, Behavior::Oscillates) => Behavior::Oscillates,
+                _ => Behavior::Unknown,
+            },
+        };
+        match behavior {
+            Behavior::Value(v) => finite(v),
+            Behavior::Oscillates => Outcome::NoLimit,
+            Behavior::Unknown => Outcome::Unknown,
         }
     }
 
@@ -289,28 +322,45 @@ fn sequence_extrapolate(a: &[f64], b: &[f64]) -> Option<f64> {
     a.iter().chain(&b).all(|&v| close(v, estimate)).then_some(estimate)
 }
 
-fn from_side(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
-    point: f64,
-    dir: f64,
-) -> Result<Behavior, String> {
-    let mut samples = [[0.0; STEPS]; 2];
+/// 片側の極限（[`from_side`]）が調べる 2 つの標本の位置の列（近づく先 `point`、向き `dir`）。
+/// 点ごとの極限（[`crate::pointwise`]。文書 2 の X7）が、全部の点の標本を先にまとめて計算するのにも使う
+pub(crate) fn side_inputs(point: f64, dir: f64) -> [[f64; STEPS]; 2] {
     // 有限の点 a では、a ± h が丸めなしで表せる h を使う（#205）: 2 のべき H と、その 181/128 倍（√2 に近い、短い仮数の数）。
     // a = 10¹⁶ のような点で a ± h が丸められると、標本の間隔が等比でなくなり、丸めの雑音を極限として外挿していた
     let base = 2.0_f64.powi((0.25 * point.abs().max(1.0)).log2().floor() as i32);
-    for (values, scale) in samples.iter_mut().zip([1.0, 181.0 / 128.0]) {
-        let inputs = std::array::from_fn::<_, STEPS, _>(|k| {
+    [1.0, 181.0 / 128.0].map(|scale| {
+        std::array::from_fn::<_, STEPS, _>(|k| {
             let step = 2.0_f64.powi(k as i32);
             if point.is_infinite() {
                 dir * scale * step
             } else {
                 point + dir * (base * (scale / step))
             }
-        });
+        })
+    })
+}
+
+/// 片側の 2 つの標本の列（[`side_inputs`] の位置。近づく先そのもの・有限でない位置は NaN）
+fn side_samples(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    point: f64,
+    dir: f64,
+) -> Result<[[f64; STEPS]; 2], String> {
+    let mut samples = [[0.0; STEPS]; 2];
+    for (values, inputs) in samples.iter_mut().zip(side_inputs(point, dir)) {
         for ((v, x), y) in values.iter_mut().zip(inputs).zip(sample(&inputs)?) {
             *v = if x != point && x.is_finite() { y } else { f64::NAN };
         }
     }
+    Ok(samples)
+}
+
+fn from_side(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    point: f64,
+    dir: f64,
+) -> Result<Behavior, String> {
+    let samples = side_samples(sample, point, dir)?;
     let [a, b] = &samples;
     let value = finite_estimate(a, b).or_else(|| {
         let inf = growing(a, 1e6)?;
@@ -404,19 +454,148 @@ pub(crate) fn accumulated(
     sequence_through(sample, variable, true, 1.0, last, true)
 }
 
-fn sequence_through(
-    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, variable: &str, graph: bool, start: f64, last: usize,
-    series: bool,
-) -> Result<(Option<Graph>, Report), String> {
+/// 点ごとの数列の極限（[`crate::pointwise`]。文書 2 の X7）が、ほかの数列と同じ添字 4,096 までで有限の値が出なかったときに調べる添字の上限。
+/// 部分和（X2）と同じ $2^{20}$（$\lim_{n\to\infty} x^n$ の $x = 0.999$ は、添字 4,096 では $0.999^{4096} \approx 0.017$ で、0 に近づくと言えない）。
+/// 初めから $2^{20}$ にしないのは、$\left(1 + \frac{x}{n}\right)^n$ の $x = 0.015$ のように、$n$ を大きくすると丸めの雑音（$n$ に比例）が
+/// 近づく量（$\frac{x^2}{2n}$）を上回り、振動と判定される列があるため
+pub(crate) const POINTWISE_LAST: usize = 1 << 20;
+
+/// 数列の極限（[`sequence_through`]）が調べる添字の 4 つの列: 倍々の添字、その 3/4 倍の添字、最後の続く 24 個、その 1/4 の所の続く 24 個。
+/// 点ごとの極限（[`crate::pointwise`]）が、全部の点の標本を先にまとめて計算するのにも使う
+pub(crate) fn sequence_inputs(start: f64, last: usize) -> [Vec<f64>; 4] {
     const BLOCK: usize = 24;
     let offset = start - 1.0;
     let indices: Vec<f64> = (2..=last.ilog2()).map(|k| offset + f64::from(1 << k)).collect();
     let shifted: Vec<f64> = (2..=last.ilog2()).map(|k| offset + f64::from(3 << (k - 2))).collect();
     let tail = |end: usize| -> Vec<f64> { (end - BLOCK + 1..=end).map(|n| offset + n as f64).collect() };
+    [indices, shifted, tail(last), tail(last / 4)]
+}
+
+/// なめらかな式の片側の極限の外挿（点ごとの極限が、[`analyze`] の判定を調べ直すのに使う。文書 2 の X7）。
+/// 標本 $s_k = f(a \pm H 2^{-k})$ が $L + c_1 h + c_2 h^2 + c_3 h^3 + \cdots$ のように $h$ の整数べきで近づくとき、
+/// Richardson の外挿を 3 回重ねて $h, h^2, h^3$ の項を消し、続けて 6 個の値が 2 つの列でそろう所を探す。
+/// 近づく先が ∞ の列（$t = 2^k$）も、$1/t$ の整数べきなら同じ形になる。
+///
+/// [`finite_estimate`] は一致を、窓の中のばらつき（$h$ に比例して縮む）に対して見る。極限が 0 に近い所
+/// （$x \approx \pi/2$ での $\frac{\sin t - \sin x}{t - x}$）では、桁落ちの雑音と $h^2$ の残りのどちらかが必ず許す幅を超え、
+/// 判定できない点が曲線の途中に穴として並んだ。ここでは一致を、**窓までの列（浅い所から窓の終わりまで）のばらつき**に対して見る
+/// （小さい振幅の振動 $10^{-9} \sin(1/x)$ は、外挿の値がそろわないので通らない）。列全体のばらつきにしないのは、
+/// 深い所で限りなく大きくなる振動（$\frac{1}{h} \sin \frac{1}{h}$）では、全体のばらつきが大きすぎて、浅い窓のずれが許す幅に入るため
+pub(crate) fn smooth_estimate(a: &[f64], b: &[f64]) -> Option<f64> {
+    let richardson = |s: &[f64]| -> Vec<f64> {
+        let mut values = s.to_vec();
+        for order in 1..=3 {
+            let factor = f64::from((1u32 << order) - 1);
+            values = values.windows(2).map(|w| w[1] + (w[1] - w[0]) / factor).collect();
+        }
+        values
+    };
+    let (ra, rb) = (richardson(a), richardson(b));
+    // spread[k]: 浅い所から元の標本 k + 1 個までのばらつき（有限の値が無ければ −∞）
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    let spread: Vec<f64> = a
+        .iter()
+        .zip(b)
+        .map(|(&u, &v)| {
+            for w in [u, v].into_iter().filter(|w| w.is_finite()) {
+                (lo, hi) = (lo.min(w), hi.max(w));
+            }
+            hi - lo
+        })
+        .collect();
+    // 窓を深い所から浅い所まで全部見て、12 個の値のずれがいちばん小さい窓を使う（深い窓は丸めの雑音、浅い窓は消し残した
+    // 高いべきの項でずれる。最初に許す幅に入った窓を使うと、雑音が許す幅いっぱいの値になり、左右の値が 10⁻⁹ の差で一致しなかった）
+    // 近づく先のすぐそばの窓は、丸めで値が刻みに乗り（差の商は 2^{-16} などの刻みになる）、同じ値が並ぶ。刻みの上の値
+    // （2xy ≈ 17.99999 の近くの 18）がそろうと、ずれ 0 の窓に見えて、偽の値を選んでいた。窓の元の標本に同じ値が 2 つあれば使わない
+    let repeats = |s: &[f64], i: usize| {
+        let raw = &s[i..(i + WINDOW + 3).min(s.len())];
+        raw.iter().enumerate().any(|(k, v)| raw[k + 1..].contains(v))
+    };
+    let mut best: Option<(f64, f64)> = None;
+    for i in 0..ra.len().min(rb.len()).saturating_sub(WINDOW - 1) {
+        let window = || ra[i..i + WINDOW].iter().chain(&rb[i..i + WINDOW]);
+        if window().any(|v| !v.is_finite()) || repeats(a, i) || repeats(b, i) {
+            continue;
+        }
+        let estimate = window().sum::<f64>() / (2 * WINDOW) as f64;
+        let deviation = window().fold(0.0_f64, |m, v| m.max((v - estimate).abs()));
+        let scale = spread[(i + WINDOW + 2).min(spread.len() - 1)];
+        if scale.is_finite() && deviation <= 1e-9 * scale.max(estimate.abs()) && best.is_none_or(|(d, _)| deviation < d) {
+            best = Some((deviation, estimate));
+        }
+    }
+    best.map(|(_, estimate)| estimate)
+}
+
+/// 点ごとの極限の 1 点（文書 2 の X7）: [`analyze`] の判定を、なめらかな式の外挿（[`smooth_estimate`]）で調べ直す。
+/// - 判定できなかった側・振動と判定した側・左右が一致しなかった両側は、外挿の値が出ればそれにする
+///   （極限が 0 に近い所では、丸めの雑音が [`finite_estimate`] の許す幅を超えて、片側が振動と出ることがある。x ≈ π/2 での (sin t − sin x)/(t − x)）
+/// - 有限の値が出た側は、外挿の値がそれと一致する（[`close`]）ときだけ置き換える（精度を上げるだけ）。[`analyze`] の値は、
+///   値がそろった所の標本そのものなので、$h$ の項が 10⁻⁹ ほど残る（$x = -0.105$ での $\frac{(x+h)^3 - x^3}{h}$ が相対 1.2 × 10⁻⁸ ずれた）
+/// - ±∞ と判定した側は調べ直さない。外挿の値が出なければ、[`analyze`] の判定のまま
+pub(crate) fn pointwise_analyze(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    target: f64,
+    side: i8,
+) -> Result<Report, String> {
+    let mut report = analyze(sample, "", target, side, None, false)?;
+    let disagree = side == 0
+        && target.is_finite()
+        && matches!((report.left, report.right), (Behavior::Value(l), Behavior::Value(r)) if l.is_finite() && r.is_finite() && !close(l, r));
+    let before = (report.left, report.right, matches!(report.outcome(), Outcome::Finite(_)));
+    for dir in [-1.0, 1.0] {
+        // analyze が調べた側だけ（近づく先が ∞ なら、その向きの 1 本）
+        let looked = if target.is_finite() { side == 0 || f64::from(side) == dir } else { target == dir * f64::INFINITY };
+        let behavior = if dir < 0.0 { &mut report.left } else { &mut report.right };
+        if !looked || matches!(*behavior, Behavior::Value(v) if !v.is_finite()) {
+            continue;
+        }
+        let [a, b] = side_samples(sample, target, dir)?;
+        let Some(v) = smooth_estimate(&a, &b) else { continue };
+        match *behavior {
+            Behavior::Value(old) if !disagree && !close(old, v) => {}
+            _ => *behavior = Behavior::Value(v),
+        }
+    }
+    // 片側だけ置き換えると、左右がそれぞれ 10⁻⁹ ずれて一致しなくなることがある（x = −0.945 での (t² − x²)/(t − x)）。
+    // 有限の極限だった点は、有限の極限のままにする
+    if before.2 && !matches!(report.outcome(), Outcome::Finite(_)) {
+        (report.left, report.right) = (before.0, before.1);
+    }
+    Ok(report)
+}
+
+/// 点ごとの数列の極限で、先に調べる添字の上限（ほかの数列の極限 [`sequence`] と同じ）
+pub(crate) const POINTWISE_FIRST: usize = 4_096;
+
+/// 点ごとの数列の極限（文書 2 の X7）: 添字 [`POINTWISE_FIRST`] までで有限の値が出れば、それ（ほかの数列の極限と同じ判定）。
+/// 出なければ [`POINTWISE_LAST`] まで調べ直す。それでも判定できず、$\lvert a_n\rvert$ が限りなく大きくなる（符号が入れ替わる
+/// $(-2)^n$。同じ符号の $2^n$ は ∞ と判定される）なら、有限の極限は無い（振動）
+pub(crate) fn pointwise_sequence(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64) -> Result<Report, String> {
+    let (_, first) = sequence_through(sample, "", false, start, POINTWISE_FIRST, false)?;
+    if matches!(first.outcome(), Outcome::Finite(_)) {
+        return Ok(first);
+    }
+    let (_, mut report) = sequence_through(sample, "", false, start, POINTWISE_LAST, false)?;
+    if report.outcome() == Outcome::Unknown {
+        let [indices, shifted, ..] = sequence_inputs(start, POINTWISE_LAST);
+        let mut size = |xs: &[f64]| -> Result<Vec<f64>, String> { Ok(sample(xs)?.into_iter().map(f64::abs).collect()) };
+        if growing(&size(&indices)?, 1e6).is_some() && growing(&size(&shifted)?, 1e6).is_some() {
+            report.right = Behavior::Oscillates;
+        }
+    }
+    Ok(report)
+}
+
+fn sequence_through(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, variable: &str, graph: bool, start: f64, last: usize,
+    series: bool,
+) -> Result<(Option<Graph>, Report), String> {
+    let [indices, shifted, near_at, earlier_at] = sequence_inputs(start, last);
     let a = sample(&indices)?;
     let b = sample(&shifted)?;
-    let near = sample(&tail(last))?;
-    let earlier = sample(&tail(last / 4))?;
+    let near = sample(&near_at)?;
+    let earlier = sample(&earlier_at)?;
     let max_error = |ys: &[f64], value: f64| {
         ys.iter().map(|y| if y.is_finite() { (y - value).abs() } else { f64::INFINITY }).fold(0.0, f64::max)
     };
@@ -457,7 +636,7 @@ fn sequence_through(
     }
     let xs: Vec<_> = (0..256).map(|i| start + f64::from(i)).collect();
     let mut shown: Vec<_> = sample(&xs)?.into_iter().zip(xs).map(|(y, x)| [x, y]).collect();
-    for (xs, ys) in [(indices, a), (shifted, b), (tail(last / 4), earlier), (tail(last), near)] {
+    for (xs, ys) in [(indices, a), (shifted, b), (earlier_at, earlier), (near_at, near)] {
         shown.extend(xs.into_iter().zip(ys).map(|(x, y)| [x, y]));
     }
     shown.sort_by(|a, b| a[0].total_cmp(&b[0]));
