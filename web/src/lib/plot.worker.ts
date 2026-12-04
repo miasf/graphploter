@@ -940,6 +940,13 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ...capTransfer(res.cap),
       ]
     : []
+  // どこの断面かの小さな図の粗い形（文書 10 の SL7）: 1 回きりの頼みなので、作った形・回す前の形の予約・式の覚えを持ち続けない
+  if (req.inset) {
+    forget(itemId)
+    localJobs.delete(itemId)
+    verticalOf.delete(itemId)
+    lastDefs.delete(itemId)
+  }
   reply(res, transfer)
   // 返した後で、回す前の形を作る（届いている次の依頼を先に処理する。その依頼が同じ式なら、予約は消える）
   const job = localJobs.get(req.itemId)

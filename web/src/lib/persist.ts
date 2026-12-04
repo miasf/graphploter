@@ -140,6 +140,8 @@ export interface SavedState {
   coordSystems?: CoordSystem[]
   /** 2D 表示を切り口で描くか（古い保存データには無い。無ければ投影） */
   flatSlice?: boolean
+  /** どこの断面かの小さな 3D の図を畳んだか（文書 10 の SL7。畳んだときだけ false。無ければ開く） */
+  sliceInset?: boolean
   /** フォルダ（古い保存データには無い） */
   folders?: Folder[]
   /** 名前で書いた積分の範囲（∬_D の D → 範囲の LaTeX。古い保存データには無い） */
@@ -209,6 +211,7 @@ export function isState(x: unknown): x is SavedState {
     if (v) s.view2d = v
     else delete s.view2d
   }
+  if ('sliceInset' in s && typeof s.sliceInset !== 'boolean') delete s.sliceInset
   if ('regions' in s && (typeof s.regions !== 'object' || s.regions === null || Array.isArray(s.regions))) delete s.regions
   if ('reversedRegions' in s) {
     if (Array.isArray(s.reversedRegions)) s.reversedRegions = s.reversedRegions.filter((n) => typeof n === 'string')

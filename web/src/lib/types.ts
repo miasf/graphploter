@@ -930,6 +930,11 @@ export interface PlotRequest {
    * 固定した 2 重積分を SliceAreaResponse で返す（設定の箱は home。無ければ domain）
    */
   sliceArea?: { lo: number; hi: number; n: number }
+  /**
+   * どこの断面かの小さな 3D の図の粗い形の頼み（文書 10 の SL7）。計算担当はふつうに 3D の形を作って返すが、作った形を覚えない
+   * （式ごとの覚えた形・回す前の形の予約を、本体の依頼と別の番号でも持ち続けないように）
+   */
+  inset?: boolean
   /** 常微分方程式の初期値（計算エンジン用の式。成分ごと。空なら既定） */
   odeInit?: string[]
   /** 常微分方程式の初期時刻（計算エンジン用の式。空なら 0）と、前の保存データか（#131） */

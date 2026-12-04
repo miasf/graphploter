@@ -62,5 +62,13 @@ const view = { cx: 1.9937718294715, cy: -0.0123456789012345, height: 0.021337000
   ok(isState(extra), '余計な欄')
   check((extra as SavedState).view2d, { cx: 1, cy: 2, height: 3 })
 
+  // どこの断面かの小さな図を畳んだ（SL7）: 共有リンクを往復しても残る。壊れた値は捨てる（開く）
+  const folded = await decodeState(await encodeState({ ...base(), sliceInset: false }))
+  ok(isState(folded) && (folded as SavedState).sliceInset === false, '畳んだ図')
+  for (const bad of ['no', 0, null, {}]) {
+    const t = { ...base(), sliceInset: bad } as unknown
+    ok(isState(t) && !('sliceInset' in (t as object) && typeof (t as SavedState).sliceInset !== 'boolean'), `壊れた sliceInset ${JSON.stringify(bad)}`)
+  }
+
   console.log('persist.test.ts: ok')
 }

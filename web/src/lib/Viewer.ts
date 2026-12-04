@@ -13,6 +13,7 @@ import { flatCameraDistance, flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { MotionQuality, pickLod, type MotionMode, type Stage } from './motionQuality'
 import { SurfaceTransparency } from './SurfaceTransparency'
+import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
@@ -500,6 +501,7 @@ export class Viewer {
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('framestats')) {
       ;(window as unknown as { __flatFrame: () => unknown }).__flatFrame = () => this.flatFrameStats()
       ;(window as unknown as { __flatDots: () => unknown }).__flatDots = () => this.flatDotsStats()
+      ;(window as unknown as { __inset: () => unknown }).__inset = () => this.insetStats()
     }
 
     // WebGL のコンテキストが失われて戻ったとき（スマホでアプリを切り替えて戻った、GPU がリセットされたなど）は、
@@ -1532,6 +1534,7 @@ export class Viewer {
     this.resizeObserver.disconnect()
     this.controls.dispose()
     this.transparency.dispose()
+    this.inset?.dispose()
     this.renderer.dispose()
     this.container.replaceChildren()
   }
@@ -1764,7 +1767,7 @@ export class Viewer {
     this.notMotionLastTick = this.notMotion
     this.notMotion = false
     if (this.frameLog) this.renderMeasured(renderedBefore ? dt : null)
-    else this.renderScene()
+    else this.renderScene(true)
     this.placePickLabel()
   }
   private renderedLastTick = false
@@ -1774,6 +1777,20 @@ export class Viewer {
   private notMotionLastTick = false
   private readonly transparency: SurfaceTransparency
 
+  // ---- どこの断面かの小さな 3D の図と、設定の箱の輪郭（文書 10 の SL7・D7 の b と c）----
+  /** 隅の図（初めて出すときに作る） */
+  private inset: SliceInset | null = null
+  /** 隅の図を出すか（App が決める: 2D で断面を見ている・畳んでいない）と大きさ（CSS px） */
+  private insetShown = false
+  private insetPx = 160
+  /** 隅の図の箱の鍵（変わったときだけ作り直す） */
+  private insetBoxKey = ''
+  /** 隅の図の 1 コマの描画の時間（ms。直近 120 コマ。確かめる用） */
+  private insetTimes: number[] = []
+  /** 2D の設定の箱の輪郭（点線）を描くか（App が決める: 切り口・スカラー場のとき）と、その線 */
+  private boxOutlineOn = false
+  private boxOutline: THREE.LineSegments | null = null
+
   /**
    * 次に描いた後で捨てる材質。枠の線・目盛りの文字は表示範囲が変わるたびに作り直すが、古い材質をすぐ捨てると three.js がシェーダーも消し、
    * 新しい材質の最初のコマで画面のスレッドを止めて組み立て直す。ふだんは数 ms だが、GPU のプロセスが重いシェーダー（コーヒーカップの光線の
@@ -1781,14 +1798,21 @@ export class Viewer {
    */
   private retired: THREE.Material[] = []
 
-  private renderScene() {
-    if (this.flat) this.renderer.render(this.scene, this.camera)
-    else {
+  /**
+   * 本体を描く。withInset なら続けて隅の小さな図も描く（画面に出すコマだけ。小さな絵・ベンチマークの絵・自動の判定の測りでは描かない。SL7）。
+   * 隅の図は本体の描画（3D なら SurfaceTransparency の重ね方）がすべて終わった後に、画面へ直接描く
+   */
+  private renderScene(withInset = false) {
+    if (this.flat) {
+      this.updateBoxOutlineDash()
+      this.renderer.render(this.scene, this.camera)
+    } else {
       const markers = Array.from(this.holeMarks.values()).filter((points) => points.visible)
       this.targetsInUse = this.transparency.usesTargets(this.scene, markers)
       if (this.targetsInUse) this.ensureTargetShaders()
       this.transparency.render(this.scene, this.camera, this.camera.position.distanceTo(this.controls.target), this.sceneSize(), markers)
     }
+    if (withInset) this.renderInset()
     for (const m of this.retired) m.dispose()
     this.retired.length = 0
   }
@@ -1864,7 +1888,7 @@ export class Viewer {
     const q = ext && this.pendingQueries.length < 8 ? gl.createQuery() : null
     if (q) gl.beginQuery(ext!.TIME_ELAPSED_EXT, q)
     const t0 = performance.now()
-    this.renderScene()
+    this.renderScene(true)
     const cpu = performance.now() - t0
     if (q) {
       gl.endQuery(ext!.TIME_ELAPSED_EXT)
@@ -1912,6 +1936,7 @@ export class Viewer {
    * stage が null なら止まっているときの絵、そうでなければ動かしている間にその描き方で描いた絵
    */
   benchCapture(stage: Stage | null, w: number, h: number): Uint8ClampedArray {
+    if (this.flat && this.insetShown) this.dirty = true // 隅の図（SL7）は次のコマで描き直す
     const saved = { stage: this.benchStage, moving: this.camMoving }
     this.benchStage = stage
     this.camMoving = stage !== null
@@ -2006,6 +2031,8 @@ export class Viewer {
    * 描けなければ null
    */
   thumbnail(w = 192): string | null {
+    // 小さな絵には隅の図（SL7）を入れないので、画面には次のコマで入れて描き直す
+    if (this.flat && this.insetShown) this.dirty = true
     try {
       this.controls.update()
       this.updateClipRange()
@@ -2171,6 +2198,8 @@ export class Viewer {
     })
     if (this.domain) this.buildFrame(this.domain)
     for (const g of this.coordGrids.values()) (g.line.material as THREE.LineBasicMaterial).color.set(this.theme.box)
+    this.inset?.setTheme(this.insetTheme())
+    if (this.boxOutline) (this.boxOutline.material as THREE.LineDashedMaterial).color.set(this.theme.box)
   }
 
   /** 表示範囲を設定し、軸・目盛り・枠を作り直す */
@@ -2209,6 +2238,7 @@ export class Viewer {
     for (const m of this.locusMarks.values()) for (const d of [m.now, m.named]) if (d) this.placeDots(d)
 
     this.buildFrame(d)
+    this.placeBoxOutline()
     if (first || resetCamera) this.resetCamera()
   }
 
@@ -2301,7 +2331,7 @@ export class Viewer {
     const size = this.sceneSize()
     // 縦長の画面（スマホ）では横幅に収まるよう、その分だけ遠くから見る
     const dist = (size * 0.56) / this.perspective / Math.min(1, this.camera.aspect)
-    const direction = keepDirection ? this.camera.position.clone().sub(this.controls.target) : new THREE.Vector3(1.1, -1.5, 0.9)
+    const direction = keepDirection ? this.camera.position.clone().sub(this.controls.target) : new THREE.Vector3(...HOME_VIEW_DIRECTION)
     this.controls.target.copy(center)
     this.camera.position.copy(center).add(direction.setLength(dist))
     this.updateClipRange()
@@ -2439,6 +2469,134 @@ export class Viewer {
     this.paintPos = w
     for (const g of this.gpu2d.values()) (g.mat.uniforms as Gpu2dUniforms).uPos.value = g.value ? w : v
     this.dirty = true
+  }
+
+  // ---- どこの断面かの小さな 3D の図（文書 10 の SL7）----
+
+  /** 隅の図の色（明るい・暗い背景） */
+  private insetTheme() {
+    return { background: this.theme.background, box: this.theme.box, text: this.theme.text }
+  }
+
+  private ensureInset(): SliceInset {
+    if (!this.inset) {
+      this.inset = new SliceInset()
+      this.inset.setTheme(this.insetTheme())
+    }
+    return this.inset
+  }
+
+  /** 隅の図を出すか（2D で断面を見ていて、畳んでいないとき）と大きさ（CSS px）。3D 表示では出さない */
+  setSliceInset(show: boolean, size: number) {
+    if (show === this.insetShown && size === this.insetPx) return
+    this.insetShown = show
+    this.insetPx = size
+    if (show) this.ensureInset()
+    this.dirty = true
+  }
+
+  /** 隅の図の箱（設定の箱。巡回させない）と座標の名前（横, 奥, 縦）。変わったときだけ作り直す */
+  setInsetBox(box: Domain, names: [string, string, string]) {
+    const key = JSON.stringify([box, names])
+    if (key === this.insetBoxKey) return
+    this.insetBoxKey = key
+    this.ensureInset().setBox(box, names)
+    if (this.insetShown) this.dirty = true
+  }
+
+  /** 隅の図の面（設定の座標 plane = pos の平面）。面の行列だけを変える（毎コマ呼んでよい） */
+  setInsetPlane(plane: InsetPlane, pos: number) {
+    if (this.ensureInset().setPlane(plane, pos) && this.insetShown) this.dirty = true
+  }
+
+  /** 隅の図の、式 id の粗い形（3D の粗いメッシュ。null で消す） */
+  setInsetShape(id: number, mesh: MeshData | null, color: string) {
+    if (!this.inset && !mesh) return
+    this.ensureInset().setShape(id, mesh, color)
+    if (this.insetShown) this.dirty = true
+  }
+
+  /** 隅の図の粗い形の色だけを変える */
+  setInsetShapeColor(id: number, color: string) {
+    this.inset?.setShapeColor(id, color)
+    if (this.insetShown) this.dirty = true
+  }
+
+  /** 隅の図の状態（確かめる用。?framestats の __inset）: 出ているか・面の 4 隅（図の座標）・粗い形のある式・描画の時間 */
+  insetStats() {
+    const t = [...this.insetTimes].sort((a, b) => a - b)
+    const q = (p: number) => (t.length ? t[Math.min(t.length - 1, Math.floor(p * t.length))] : null)
+    return {
+      shown: this.flat && this.insetShown,
+      size: this.insetPx,
+      corners: this.inset?.planeWorldCorners() ?? null,
+      shapes: this.inset?.shapeIds() ?? [],
+      frames: t.length,
+      median: q(0.5),
+      p95: q(0.95),
+      outline: !!this.boxOutline?.visible,
+    }
+  }
+
+  /** 隅の図を描く（本体を描いた後。3D 表示・畳んだときは描かない） */
+  private renderInset() {
+    if (!this.flat || !this.insetShown || !this.inset) return
+    const size = this.insetPx
+    const t0 = performance.now()
+    this.inset.render(this.renderer, this.viewW - size - INSET_MARGIN, INSET_MARGIN, size)
+    this.insetTimes.push(performance.now() - t0)
+    if (this.insetTimes.length > 120) this.insetTimes.shift()
+  }
+
+  /** 2D に設定の箱の輪郭（点線）を描くか（切り口・スカラー場のとき。D7 の c） */
+  setBoxOutline(on: boolean) {
+    if (on === this.boxOutlineOn) return
+    this.boxOutlineOn = on
+    this.placeBoxOutline()
+    this.dirty = true
+  }
+
+  /**
+   * 設定の箱の輪郭を置く（2D の箱 = 平面に合わせて巡回させた設定の箱の、横・奥の長方形）。頂点は長方形の中心からの差で持つ
+   * （方眼と同じ。原点から遠い所でも線がずれないように）。方眼・軸の上、図形の下に描き、計算する範囲では切らない
+   */
+  private placeBoxOutline() {
+    const d = this.domain
+    const show = this.flat && this.view2d && this.boxOutlineOn && !!d && d.xmax > d.xmin && d.ymax > d.ymin
+    if (!show) {
+      if (this.boxOutline) this.boxOutline.visible = false
+      return
+    }
+    if (!this.boxOutline) {
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(24), 3))
+      const m = new THREE.LineDashedMaterial({ color: this.theme.box, dashSize: 1, gapSize: 1 })
+      m.depthTest = false
+      m.depthWrite = false
+      this.boxOutline = new THREE.LineSegments(geo, m)
+      this.boxOutline.renderOrder = -9999
+      this.boxOutline.frustumCulled = false
+      this.scene.add(this.boxOutline)
+    }
+    const cx = (d!.xmin + d!.xmax) / 2
+    const cy = (d!.ymin + d!.ymax) / 2
+    const x0 = d!.xmin - cx, x1 = d!.xmax - cx, y0 = d!.ymin - cy, y1 = d!.ymax - cy
+    const pos = this.boxOutline.geometry.getAttribute('position') as THREE.BufferAttribute
+    ;(pos.array as Float32Array).set([x0, y0, 0, x1, y0, 0, x1, y0, 0, x1, y1, 0, x1, y1, 0, x0, y1, 0, x0, y1, 0, x0, y0, 0])
+    pos.needsUpdate = true
+    this.boxOutline.computeLineDistances()
+    this.boxOutline.position.set(cx, cy, 0)
+    this.boxOutline.visible = true
+  }
+
+  /** 点線の長さを画面の画素で一定にする（2D の毎コマ。拡大しても 6 px の線・4 px の間） */
+  private updateBoxOutlineDash() {
+    const o = this.boxOutline
+    if (!o?.visible || !this.viewH) return
+    const pix = flatViewHeight(this.camera.position.distanceTo(this.controls.target), this.camera.fov) / this.viewH
+    const m = o.material as THREE.LineDashedMaterial
+    m.dashSize = 6 * pix
+    m.gapSize = 4 * pix
   }
 
   /** 式 id を、画素ごとの 2D の層で描いているか（出ている。VW2: 画面を動かしている間は計算し直さなくてよい） */
@@ -3773,7 +3931,7 @@ export class Viewer {
     this.dirty = true
     if (retry) {
       // 左下を塗ったので、ふつうの絵で描き直してから待つ（待つ間はメッシュのまま）
-      this.renderScene()
+      this.renderScene(true)
       setTimeout(() => {
         if (!this.stopped && alive()) this.autoDecide(id, glsl, t, kind, alive, done, tries + 1, m)
       }, PROBE_RETRY_MS)
