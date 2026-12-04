@@ -18,7 +18,7 @@
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, snapToStep } from './lib/params'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
-  import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleView } from './lib/samples'
+  import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleView, type IntegralViewSetting } from './lib/samples'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
@@ -4868,14 +4868,20 @@
       if (!view) schedule(items[items.length - 1], 0)
     }
     if (view) applyView(view)
-    // 積分の図を出す例（学習用。進み具合を途中にしておく）
-    if (sample.integral !== undefined) {
+    // 積分の図を出す例（学習用。進み具合を途中にしておく）。integralView は、見せ方の設定（文書 12 の IV9）も開いたときの値にする
+    if (sample.integral !== undefined || sample.integralView) {
+      const iv = sample.integralView
       for (const it of items.slice(items.length - adding.length)) {
         if (!hasIntegral(it.latex) || integralItem(it)) continue
         toggleIntegral(it)
-        setIntegralProgress(it, sample.integral)
+        if (sample.integral !== undefined) setIntegralProgress(it, sample.integral)
         if (sample.riemann) setRiemann(it, sample.riemann.method, sample.riemann.n)
+        if (iv) openIntegralView(it, iv)
       }
+    }
+    if (sample.playLift) {
+      const row = items.slice(items.length - adding.length).find((it) => it.kind === 'z = f(x, y)' || /^\s*z\s*=/.test(it.latex))
+      if (row) togglePlayLift(row, false)
     }
     // パラメータを再生する例
     if (sample.play) {
@@ -4885,6 +4891,26 @@
     // 追加した式が見えるところまで一覧を動かす
     await tick()
     listEl.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
+
+  /** 積分の図を、サンプルの設定（見どころの状態）で開く。順番は、計算し直す設定（対象・色の種類・曲面・平らに広げる）を先に、動かすだけの設定を後に */
+  function openIntegralView(item: PlotItem, iv: IntegralViewSetting) {
+    if (iv.target) setIntegralTarget(item, iv.target)
+    if (iv.bands !== undefined) setIntegralBands(item, iv.bands)
+    if (iv.accumAt !== undefined) setAccumAt(item, iv.accumAt)
+    if (iv.valueKind) {
+      if (iv.flatten !== undefined) item.integralValueKind = iv.valueKind
+      else setIntegralValueKind(item, iv.valueKind)
+    }
+    if (iv.flatten !== undefined) setIntegralFlatten(item, iv.flatten)
+    if (iv.surface !== undefined) setIntegralSurface(item, iv.surface)
+    if (iv.lift !== undefined) setIntegralLift(item, iv.lift)
+    if (iv.unroll !== undefined) setIntegralUnroll(item, iv.unroll)
+    if (iv.play === 'unroll') togglePlayUnroll(item)
+    else if (iv.play === 'lift') togglePlayLift(item, true)
+    else if (iv.play === 'flatten') togglePlayFlatten(item)
+    else if (iv.play === 'accum') togglePlayIntegral(item)
+    if (iv.story) togglePlayStory(item)
   }
 
   /** 「a=1」のような式なら、そのパラメータの名前（まだ計算していない式のため、文字の形だけで調べる） */
