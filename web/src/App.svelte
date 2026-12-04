@@ -59,6 +59,7 @@
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
   import { bounceStep, cycle, cycleDomain, flatRequestSpace, planeOf, planeRange, playStep, positionOf, positionsOf, uncycle, type FlatPlane } from './lib/flatSlice'
+  import { domainWithView, sameView2d, savedView2d, screenAxes, view2dOf, viewText, type View2d } from './lib/view2dSave'
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
@@ -230,6 +231,10 @@
       viewer?.setPerspective(flat ? 0 : perspective / 100)
       viewer?.setFlat(flat)
       viewer?.setDomain(viewerDomain(), true)
+      // 保存した 2D の画面（VW4）: 設定の箱 → 2D → カメラの順に置く（setDomain の視点のリセットの後で、跳びとして。R もここで決まる）
+      if (flat && restoredView) viewer?.setFlatView(restoredView, true)
+      savedView = flat && VIEW2D ? restoredView : undefined
+      restoredView = undefined
       syncViewerFlatPos()
       viewer?.setCut(cutRequest())
       loaded = true
@@ -863,6 +868,8 @@
       space,
       cut,
       flat,
+      // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
+      view2d: flat && savedView ? savedView : undefined,
       flatSlice,
       controlMode,
       // 今の式で使っている範囲だけを残す
@@ -943,6 +950,8 @@
     }
     if (s.cut) cut = s.cut
     flat = s.flat ?? false
+    // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
+    restoredView = flat ? savedView2d(s.view2d) : undefined
     flatSlice = s.flatSlice ?? false
     groups = (s.groups ?? []).map((g) => ({ ...g, ...fitRotation(g.rotation, g.center, dims) }))
     folders = s.folders ?? []
@@ -1266,6 +1275,15 @@
   const flatCompute = new FlatCompute()
   /** 今の 2D の画面の範囲（VW4 の設定の欄にも出す） */
   let viewRect: Rect | null = null
+  /** 止まった・跳んだときの 2D の画面の範囲（設定の「表示範囲」の欄の「今の画面」。毎コマは変えない。VW4） */
+  let shownRect = $state.raw<Rect | null>(null)
+  /**
+   * 保存する 2D の画面（VW4・D11）。利用者が拡大・移動して止めたときに決め、跳んだ（⟲・2D への切り替え・平面の切り替え・表示範囲の欄・サンプル）ら無しに戻す
+   * （無しなら設定の箱の長方形で開く）。開き直したときは保存したものをそのまま使い、測り直した最後の桁のずれでは書き換えない
+   */
+  let savedView = $state.raw<View2d | undefined>(undefined)
+  /** 開くときに読んだ 2D の画面（restore → 開く処理の最後で Viewer に置く） */
+  let restoredView: View2d | undefined
   /** 最後に作った計算する範囲 R（flatCompute.computed と同じもの。座標系の範囲・格子が R に従って描き直されるよう、$state に写す。VW3） */
   let computedRect = $state.raw<Rect | null>(null)
   /** 2D の画面を動かしている最中か（その間は粗く計算する） */
@@ -1311,8 +1329,16 @@
   }
 
   /** 2D の画面の範囲が変わった・止まった・跳んだ（Viewer から）。計算する範囲を決め直し、要る式だけ頼み直す */
-  function onViewRect(v: Rect, moving: boolean) {
+  function onViewRect(v: Rect, moving: boolean, jumped: boolean) {
     viewRect = v
+    if (!moving) {
+      shownRect = v
+      if (jumped) savedView = undefined
+      else {
+        const nv = view2dOf(v)
+        if (!savedView || !sameView2d(savedView, nv)) savedView = nv
+      }
+    }
     const stopped = viewMoving && !moving
     viewMoving = moving
     const list = (): ViewItem[] => items.filter((it) => !it.param).map((it) => ({ id: it.id, gpu: !!viewer?.gpuShown(it.id), image: isImageItem(it) }))
@@ -1357,6 +1383,8 @@
       computed: flatCompute.computed,
       lastCoarse: flatCompute.lastCoarse,
       view: viewRect,
+      // 保存する 2D の画面（VW4）
+      saved: savedView,
       moving: viewMoving,
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewer?.gpuShown(it.id) })),
       // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
@@ -4741,6 +4769,8 @@
     const [xmin, xmax, ymin, ymax] = view.xy ?? [-h, h, -h, h]
     domain = { xmin, xmax, ymin, ymax, zmin: -h, zmax: h }
     domainError = ''
+    // 2D の画面も設定の箱の長方形に戻す（VW4。視点のリセットの跳びでも無しになるが、画面の大きさが分からない間も確実に）
+    savedView = undefined
     viewer?.setDomain(viewerDomain(), true)
     updateSpaceRangeErrors()
     replotAll(0)
@@ -4776,6 +4806,8 @@
     computedRect = null
     viewMoving = false
     viewRect = null
+    shownRect = null
+    savedView = undefined
     // 選びと注目する点は、2D と 3D で求め方が違うので消す（2D は選んだ行だけ・3D は描き直しの頼みで全部の行）
     clearPick()
     viewer?.clearPoi()
@@ -4961,10 +4993,23 @@
       return
     }
     domainError = ''
-    viewer?.setDomain(viewerDomain())
-    viewer?.fitDomainIfNeeded()
+    // 2D で画面の横・縦の欄を書き換えたら、いつも画面をその範囲に合わせる（D12。平面に垂直な座標の欄は画面を動かさない）。3D は今までどおり、はみ出すときだけ
+    const fit = flat && (screenAxes(planeOf(space)) as string[]).includes(key.slice(0, 1))
+    viewer?.setDomain(viewerDomain(), fit)
+    if (!flat) viewer?.fitDomainIfNeeded()
     replotAll(300)
     // 積分の図の矢印の長さは表示範囲で決めるので、作り直す
+    for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 300)
+  }
+
+  /** 「今の画面を表示範囲にする」（D12）: 設定の箱の、画面の横・縦の座標の範囲を今の画面にする（書く桁に丸める）。画面は動かさない */
+  function useViewAsDomain() {
+    const r = viewer?.flatView() ?? shownRect
+    if (!flat || !r) return
+    domain = domainWithView(domain, r, planeOf(space))
+    domainError = ''
+    viewer?.setDomain(viewerDomain())
+    replotAll(300)
     for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 300)
   }
 </script>
@@ -5506,6 +5551,11 @@
               {/each}
             </div>
             {#if domainError}<p class="error">{domainError}</p>{/if}
+            {#if flat && shownRect}
+              {@const [h, v] = cycle([0, 1, 2] as const, planeOf(space))}
+              <p class="view-now">今の画面: {viewText(shownRect, prettyName(axisNames[h]), prettyName(axisNames[v]))}</p>
+              <button class="secondary" onclick={useViewAsDomain} title="設定の表示範囲の横・縦を、今 2D の画面に映っている範囲にする（3D の箱・⟲ で戻る画面になる）">今の画面を表示範囲にする</button>
+            {/if}
 
 
           {:else if settingsCat === 'detail'}
@@ -6257,6 +6307,11 @@
   .ranges {
     display: grid;
     gap: 6px;
+  }
+  .view-now {
+    margin: 8px 0 4px;
+    font-size: 0.9em;
+    opacity: 0.8;
   }
   .range-row {
     display: grid;

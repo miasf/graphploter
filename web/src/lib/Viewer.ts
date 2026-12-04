@@ -9,6 +9,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
 import { besideAxis, clampZoom, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
+import { flatCameraDistance, flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { MotionQuality, pickLod, type MotionMode, type Stage } from './motionQuality'
 import { SurfaceTransparency } from './SurfaceTransparency'
@@ -397,7 +398,7 @@ export class Viewer {
    * 2D で画面の範囲が変わったとき（VW2）。moving は動かしている最中か（押している・ホイールのならしの残り・慣性。
    * 最後の動きから 150 ms で止まったとみなし、moving = false で 1 回呼ぶ）。視点のリセットは moving = false で、その場で呼ぶ
    */
-  onViewRect: ((view: Rect, moving: boolean) => void) | null = null
+  onViewRect: ((view: Rect, moving: boolean, jumped: boolean) => void) | null = null
   private domain: Domain | null = null
   /** 画面の横・奥・縦の軸の名前（4次元以上で w などを表示するとき変わる） */
   private axisNames = ['x', 'y', 'z']
@@ -2329,7 +2330,7 @@ export class Viewer {
   /** 2D で画面に映っている長方形（平面の座標）。注視点・距離・視野角・縦横比から */
   private flatViewRect(): Rect {
     const t = this.controls.target
-    const halfH = this.camera.position.distanceTo(t) * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)
+    const halfH = flatViewHeight(this.camera.position.distanceTo(t), this.camera.fov) / 2
     return visibleRect(t.x, t.y, halfH, this.camera.aspect)
   }
 
@@ -2345,14 +2346,17 @@ export class Viewer {
     if (!this.watchingView()) return
     const held = this.interacting || this.wheelPending !== 0
     const r = this.viewWatch.update(this.flatViewRect(), this.viewW, held, performance.now())
-    if (r) this.onViewRect?.(r.view, r.moving)
+    // 止まった: 慣性の残り（1 コマ 0.01 画素より小さい動きが続く。合わせて 0.1 画素ほど）を止める。
+    // 知らせた画面が最後の画面になり、保存した画面（VW4）・計算する範囲がずれない
+    if (r && !r.moving) this.stopInertia()
+    if (r) this.onViewRect?.(r.view, r.moving, false)
   }
 
   /** 視点が跳んだ（⟲・2D への切り替え・表示範囲を変えた）: 止まった画面として、その場で知らせる（後から届く依頼に間に合うように） */
   private viewJump() {
     if (!this.watchingView()) return
     const r = this.viewWatch.jump(this.flatViewRect())
-    this.onViewRect?.(r.view, r.moving)
+    this.onViewRect?.(r.view, r.moving, true)
   }
 
   /** 表示範囲の外を切る横・奥の平面と、画素ごとに描く四角形を置く長方形（2D で計算する範囲があればそれ、無ければ設定の表示範囲） */
@@ -2421,17 +2425,23 @@ export class Viewer {
   }
 
   /**
-   * 2D の画面を、中心 (cx, cy)・画面の縦に height が映る所に動かす（跳びではなく動きとして知らせる。`set=view2d` の計測・VW4 の開き直し）。
+   * 2D の画面を、中心 (cx, cy)・画面の縦に height が映る所に動かす（resetCamera の 2D の枝と同じ置き方）。
+   * jump が偽なら動きとして知らせる（`set=view2d` の計測）。真なら跳びとして、止まった画面をその場で知らせる（VW4 の開き直し。後から届く依頼に間に合うように）。
    * 遠近感は今のまま（2D ではほぼ平行投影）
    */
-  setFlatView(v: { cx: number; cy: number; height: number }) {
+  setFlatView(v: { cx: number; cy: number; height: number }, jump = false) {
     if (!this.flat || !(v.height > 0) || !Number.isFinite(v.cx + v.cy + v.height)) return
     const c = new THREE.Vector3(v.cx, v.cy, 0)
     this.controls.target.copy(c)
-    this.camera.position.copy(c).add(new THREE.Vector3(0, 0, v.height / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)))
+    this.camera.position.copy(c).add(new THREE.Vector3(0, 0, flatCameraDistance(v.height, this.camera.fov)))
     this.camera.lookAt(c)
     this.updateClipRange()
     this.dirty = true
+    if (jump) {
+      this.wheelPending = 0
+      this.notMotion = true
+      this.viewJump()
+    }
   }
 
   /** 2D の画面の範囲（確かめる用。2D でなければ null） */

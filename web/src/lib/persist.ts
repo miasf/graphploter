@@ -2,7 +2,8 @@
 // - ブラウザ（localStorage）のグラフの一覧（lib/library.ts）に自動で保存し、次に開いたときは最後に開いたグラフに戻す
 // - 「共有リンク」: 状態を圧縮して URL の # の後ろに入れる（サーバーは使わない）。開くと、一覧に新しいグラフとして入る
 
-import { importGraph, lastGraphId, loadGraph, migrate, newId, setCurrent } from './library'
+import { importGraph, lastGraphId, loadGraph, migrate, newId, setCurrent } from './library.ts'
+import { savedView2d, type View2d } from './view2dSave.ts'
 import type { RiemannMethod } from './latex'
 import type { ComplexMode, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
 
@@ -123,6 +124,11 @@ export interface SavedState {
   cut?: CutStyle
   /** 2D 表示（古い保存データには無い） */
   flat?: boolean
+  /**
+   * 2D で拡大・移動した画面（画面の中心と、映っている高さ。文書 10 の VW4・D11）。2D で設定の箱の長方形から動かしたときだけ。
+   * 古い保存データ・⟲ の後には無い（無ければ設定の箱の長方形で開く）
+   */
+  view2d?: View2d
   /** 回転のグループ（古い保存データには無い） */
   groups?: RotationGroup[]
   /** 座標系（古い保存データには無い） */
@@ -190,6 +196,12 @@ export function isState(x: unknown): x is SavedState {
   for (const key of ['groups', 'folders', 'coordSystems', 'regionsShown'] as const) {
     if (key in s && !Array.isArray(s[key])) delete s[key]
   }
+  // 2D の画面（VW4）: 数が 3 つそろい、高さが正のときだけ残す
+  if ('view2d' in s) {
+    const v = savedView2d(s.view2d)
+    if (v) s.view2d = v
+    else delete s.view2d
+  }
   if ('regions' in s && (typeof s.regions !== 'object' || s.regions === null || Array.isArray(s.regions))) delete s.regions
   // 座標の範囲: 古い保存データでは数値 [最小, 最大] だった。式（文字列）にそろえる。2 つそろっていないものは「範囲なし」
   if (Array.isArray(s.space.ranges)) {
@@ -207,10 +219,19 @@ function validDomain(d: unknown): d is Domain {
   return ['x', 'y', 'z'].every((a) => num(a + 'min') && num(a + 'max') && (v[a + 'min'] as number) < (v[a + 'max'] as number))
 }
 
+/** 状態 → 共有リンクの # の後ろに入れる文字（圧縮して base64） */
+export async function encodeState(state: SavedState): Promise<string> {
+  return toBase64Url(await compress(JSON.stringify(state)))
+}
+
+/** encodeState の逆（形は確かめない。isState で確かめる） */
+export async function decodeState(text: string): Promise<unknown> {
+  return JSON.parse(await decompress(fromBase64Url(text)))
+}
+
 /** 共有リンク（今のページの URL の # の後ろに状態を入れたもの）を作る */
 export async function shareUrl(state: SavedState): Promise<string> {
-  const data = toBase64Url(await compress(JSON.stringify(state)))
-  return `${location.origin}${location.pathname}${HASH_PREFIX}${data}`
+  return `${location.origin}${location.pathname}${HASH_PREFIX}${await encodeState(state)}`
 }
 
 /** 最初に開くグラフ: id と状態（新しいグラフなら状態は null）。`shared` は共有リンクから開いたか */
@@ -228,7 +249,7 @@ export async function loadInitial(): Promise<Initial> {
   migrate()
   if (location.hash.startsWith(HASH_PREFIX)) {
     try {
-      const s = JSON.parse(await decompress(fromBase64Url(location.hash.slice(HASH_PREFIX.length))))
+      const s = await decodeState(location.hash.slice(HASH_PREFIX.length))
       // 共有リンクの状態は一度読み込んだら URL から消す（以後は一覧のグラフとして保存を続ける）
       history.replaceState(null, '', location.pathname + location.search)
       if (isState(s)) {

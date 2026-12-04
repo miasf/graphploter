@@ -1,0 +1,66 @@
+// persist.ts のテスト（保存データ・共有リンクの 2D の画面。文書 10 の VW4）。実行: npm test
+import { decodeState, encodeState, isState, type SavedState } from './persist.ts'
+import { loadGraph, saveGraph, useStore } from './library.ts'
+
+function ok(cond: boolean, msg: string) {
+  if (!cond) throw new Error(msg)
+}
+function check(actual: unknown, expected: unknown) {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${JSON.stringify(actual)} → expected ${JSON.stringify(expected)}`)
+}
+
+const mem = new Map<string, string>()
+useStore({ getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => void mem.set(k, v), removeItem: (k) => void mem.delete(k) })
+
+const base = (): SavedState =>
+  ({
+    version: 1,
+    title: '円',
+    items: [{ latex: 'x^2+y^2=4' }],
+    domain: { xmin: -10, xmax: 10, ymin: -10, ymax: 10, zmin: -6, zmax: 6 },
+    resolution: 150,
+    implicitResolution: 200,
+    perspective: 30,
+    dark: false,
+    space: { dims: 3, axes: [0, 1, 2], slice: [0, 0, 0], ranges: [null, null, null], rotation: [0, 0, 0], center: [0, 0, 0], perspective: 0, flatPlane: 2, flatPos: [0, 0, 0] },
+    flat: true,
+  }) as unknown as SavedState
+
+// 拡大・移動した 2D の画面（最後の桁まで残ることを見るため、2 進で切りのよくない数）
+const view = { cx: 1.9937718294715, cy: -0.0123456789012345, height: 0.0213370000000001 }
+
+{
+  // 共有リンク: 圧縮して戻すと、2D の画面がビットまで同じ
+  const s = { ...base(), view2d: { ...view } }
+  const back = await decodeState(await encodeState(s))
+  ok(isState(back), '共有リンクの状態')
+  check((back as SavedState).view2d, view)
+  ok((back as SavedState).view2d!.cx === view.cx && (back as SavedState).view2d!.height === view.height, 'ビットまで同じ')
+
+  // ブラウザへの保存（一覧）でも同じ
+  ok(saveGraph('g1', s), '保存')
+  const loaded = loadGraph('g1')
+  ok(isState(loaded), '保存した状態')
+  check((loaded as SavedState).view2d, view)
+
+  // 古い保存データ・古い共有リンク（view2d なし）: そのまま開け、view2d は無い（設定の箱の長方形で開く）
+  const old = base()
+  const oldBack = await decodeState(await encodeState(old))
+  ok(isState(oldBack), '古い共有リンク')
+  ok(!('view2d' in (oldBack as object)), '古いデータに view2d が足されない')
+  check(oldBack, old)
+
+  // 壊れた view2d は捨てて、ほかは開く（共有リンクは外から来る）
+  for (const bad of [{ cx: 1, cy: 2 }, { cx: 1, cy: 2, height: 0 }, { cx: 'a', cy: 2, height: 1 }, null, 'x', [1, 2, 3]]) {
+    const t = { ...base(), view2d: bad } as unknown
+    ok(isState(t), `壊れた view2d でも開く ${JSON.stringify(bad)}`)
+    ok(!('view2d' in (t as object)), `壊れた view2d は捨てる ${JSON.stringify(bad)}`)
+    check((t as SavedState).items.length, 1)
+  }
+  // 余計な欄は落とす
+  const extra = { ...base(), view2d: { cx: 1, cy: 2, height: 3, zoom: 9 } } as unknown
+  ok(isState(extra), '余計な欄')
+  check((extra as SavedState).view2d, { cx: 1, cy: 2, height: 3 })
+
+  console.log('persist.test.ts: ok')
+}
