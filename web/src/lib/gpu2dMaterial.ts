@@ -64,6 +64,8 @@ export interface Gpu2dUniforms {
   uParam: { value: number[] }
   /** 2D の切り口の平面の位置 c（縦の座標。計算エンジンの GLSL が宣言する。文書 10 の SL1。呼ばなければ 0） */
   uPos: { value: number }
+  /** 領域の外（外部）の塗りの色と濃さ（文書 11 の PT0。w = 0 なら塗らない = 今までと同じ絵） */
+  uOutside: { value: THREE.Vector4 }
 }
 
 /** 計算エンジンが返した 1 次式・パラメータの値を uniform にする（1 次式が無い、畳み込んだ式なら何もしない） */
@@ -96,6 +98,8 @@ uniform vec2 uQ0;
 uniform vec2 uC;
 uniform vec2 uDx;
 uniform vec2 uDy;
+// 領域の外（外部）の塗り: 色 (x, y, z) と濃さ w（文書 11 の PT0。w = 0 なら塗らない。不等式の領域のときだけ使う）
+uniform vec4 uOutside;
 // ループの回数の上限。いつも 400 だが、uniform にしておくと、GLSL を Direct3D に変換するときにループを展開しない
 uniform int uIters;
 // 画素の中心の平面の座標。四角形の上の補間（32 ビットで、表示範囲全体の大きさに比例した誤差が出る）ではなく、
@@ -318,6 +322,8 @@ void main() {
   bool regAll;
   gWork(vQ, px, hw, line, regOut, regAll);
   float fill = 0.0;
+  // 外部の塗り（PT0）: 画素のうち領域の外の割合 × 濃さ。式が定義されない所も外
+  float outside = 0.0;
 #if G_EQ == 0
   if (!regOut) {
     if (regAll) {
@@ -331,6 +337,7 @@ void main() {
       }
     }
   }
+  outside = (1.0 - fill) * uOutside.w;
   fill *= uFill;
 #endif
   vec3 fillRgb = uColor;
@@ -340,9 +347,9 @@ void main() {
     fillRgb = mix(uColor, uGridColor, gl * uGridStrength);
     fill = max(fill, gl * fill / max(uFill, 1e-3));
   }
-  float alpha = line + (1.0 - line) * fill;
+  float alpha = line + (1.0 - line) * (fill + outside);
   if (alpha <= 0.0) discard;
-  gl_FragColor = vec4((line * uColor + (1.0 - line) * fill * fillRgb) / alpha, alpha);
+  gl_FragColor = vec4((line * uColor + (1.0 - line) * (fill * fillRgb + outside * uOutside.xyz)) / alpha, alpha);
   #include <colorspace_fragment>
 }
 `
@@ -367,6 +374,7 @@ export function gpu2dMaterial(info: Gpu2dInfo): THREE.ShaderMaterial {
     uPb: { value: [] },
     uParam: { value: [] },
     uPos: { value: 0 },
+    uOutside: { value: new THREE.Vector4(0.5, 0.5, 0.5, 0) },
   }
   return new THREE.ShaderMaterial({
     uniforms,

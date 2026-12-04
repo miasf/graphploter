@@ -868,6 +868,7 @@
       edges: it.edges || undefined,
       curvature: it.curvature,
       topology: it.topology || undefined,
+      setPaint: it.setPaint || undefined,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
       section: it.section,
@@ -1845,6 +1846,8 @@
     // 2D ではいつも今の位置を送る（計算エンジンは、投影では値の塗りだけがこの位置を読む）
     const flatPos = flat ? currentFlatPos() : 0
     if (flatPos !== 0) req.flatPos = flatPos
+    // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
+    if (flat && item.setPaint) req.boundary = { paint: true }
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     const res = await sendPlotRequest(req)
@@ -1973,6 +1976,7 @@
       item.curvatureAvailable = res.mesh.curvatureAvailable ?? false
       item.topologyAvailable = res.mesh.topologyAvailable ?? false
       item.topologyResult = res.mesh.topology
+      item.setInfo = res.mesh.setInfo
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
       // 自動のときにメッシュに回した式（Viewer が端末・測った速さ・打ち切りで決めた）
@@ -3662,6 +3666,12 @@
     requestAnimationFrame(frame)
   }
 
+  /** 内部・境界・外部の塗り分けを入れる・やめるとき（文書 11 の PT0。外部の三角形は計算エンジンが作るので、計算し直す） */
+  function setSetPaint(item: PlotItem, on: boolean) {
+    item.setPaint = on || undefined
+    schedule(item, 0)
+  }
+
   /** 位相を調べる・やめるとき（文書 1 の U0。計算エンジンが測るので、計算し直す） */
   function setTopology(item: PlotItem, on: boolean) {
     item.topology = on || undefined
@@ -5308,6 +5318,7 @@
             onRender={(mode) => setRender(item, mode)}
             onCurvature={(mode) => setCurvature(item, mode)}
             onTopology={(on) => setTopology(item, on)}
+            onSetPaint={(on) => setSetPaint(item, on)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false
               schedule(item, 0)

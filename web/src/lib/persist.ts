@@ -51,6 +51,8 @@ export interface SavedItem {
   curvature?: 'gauss' | 'mean'
   /** 曲面の位相を調べるか（文書 1 の U0。古い保存データには無い。無ければ調べない） */
   topology?: boolean
+  /** 2D の領域の内部・境界・外部を塗り分けるか（文書 11 の PT0。古い保存データには無い。無ければしない） */
+  setPaint?: boolean
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean

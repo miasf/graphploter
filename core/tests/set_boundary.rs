@@ -1351,3 +1351,115 @@ fn component_values_in_notes() {
     let (_, notes) = boundary_value(&boundary_integral("x,y", "⦃(x,y)∣1<=x^2+y^2<=4⦄", "{d_s}", "1"), "");
     assert!(!notes.iter().any(|n| n.contains("ごとの値")), "{notes:?}");
 }
+
+// ---------------------------------------------------------------- PT0: 開・閉の判定と外部の塗り
+
+/// `set_info` の 1 つ目（0 開かつ閉 / 1 開 / 2 閉 / 3 どちらでもない）と、境界の長さ・そのうち集合に入る分（±1 %）。
+/// 長さが負なら見ない
+fn judge(src: &str, defs: &str, want: f64, len: f64, inside: f64) {
+    let m = draw(src, defs, true);
+    let info = m.set_info();
+    assert!(info.len() >= 8, "{src}: set_info が無い {info:?}");
+    assert_eq!(info[0], want, "{src}: 判定 {}（正解 {want}）{info:?}", info[0]);
+    if len >= 0.0 {
+        assert!(near_len(info[1], len), "{src}: 境界の長さ {}（正解 {len}）", info[1]);
+        assert!(near_len(info[2], inside), "{src}: 集合に入る分 {}（正解 {inside}）", info[2]);
+    }
+}
+
+const OPEN: f64 = 1.0;
+const CLOSED: f64 = 2.0;
+const NEITHER: f64 = 3.0;
+const BOTH: f64 = 0.0;
+
+#[test]
+fn open_sets_are_open() {
+    judge("x^2+y^2<1", "", OPEN, 2.0 * PI, 0.0);
+    judge("⦃(x,y)∣x^2+y^2<1⦄", "", OPEN, 2.0 * PI, 0.0);
+    judge("x≠0", "", OPEN, 6.0, 0.0);
+    judge("x^2+y^2<1∨x^2+y^2>1", "", OPEN, 2.0 * PI, 0.0);
+    judge("A^(°)", ANNULUS_DEF, OPEN, 6.0 * PI, 0.0);
+    judge("@ext(A)", ANNULUS_DEF, OPEN, 6.0 * PI, 0.0);
+}
+
+#[test]
+fn closed_sets_are_closed() {
+    judge("x^2+y^2<=1", "", CLOSED, 2.0 * PI, 2.0 * PI);
+    judge("⦃(x,y)∣x^2+y^2<=1⦄", "", CLOSED, 2.0 * PI, 2.0 * PI);
+    // 内部の無い円（集合が境界そのもの）・点だけの集合（黒丸）・定義域の縁のある集合
+    judge("(x^2+y^2-1)^2<=0", "", CLOSED, 2.0 * PI, 2.0 * PI);
+    judge("x^2+y^2<=0", "", CLOSED, 0.0, 0.0);
+    judge("y<=sqrt(x)", "", CLOSED, -1.0, 0.0);
+    // 境界・閉包は閉集合
+    judge("∂A", ANNULUS_DEF, CLOSED, 6.0 * PI, 6.0 * PI);
+    judge("@cl(A)", ANNULUS_DEF, CLOSED, 6.0 * PI, 6.0 * PI);
+    // 半平面: 境界 y = 0 は実線（表示範囲の端で切れているが、端は境界に数えない）
+    let m = draw("y>=0", "", true);
+    let info = m.set_info();
+    assert_eq!((info[0], info[7]), (CLOSED, 1.0), "y>=0: {info:?}");
+}
+
+#[test]
+fn half_open_sets_are_neither() {
+    judge("1<x^2+y^2<=4", "", NEITHER, 6.0 * PI, 4.0 * PI);
+    judge("⦃(x,y)∣1<x^2+y^2<=4⦄", "", NEITHER, 6.0 * PI, 4.0 * PI);
+    judge("A∖B", RING_DEFS, NEITHER, 6.0 * PI, 4.0 * PI);
+    judge("(x^2+y^2<=1∧x>=0)∨(x^2+y^2<1∧x<0)", "", NEITHER, 2.0 * PI, PI);
+    // 白丸だけが「入らない」部分（実線は全部入る）でも、どちらでもない
+    judge("0<x^2+y^2<=1", "", NEITHER, 2.0 * PI, 2.0 * PI);
+    judge("0<=x<=1,0<=y<=1,x^2+y^2≠0", "", NEITHER, 4.0, 4.0);
+    // 黒丸だけが「入る」部分（破線の交点）でも、どちらでもない
+    judge("x^2+y^2<1∨(x-1)^2+y^2<=1", "", NEITHER, 8.0 * PI / 3.0, 4.0 * PI / 3.0);
+    judge("y<=1/x", "", NEITHER, -1.0, 0.0);
+}
+
+#[test]
+fn whole_and_empty_are_both_open_and_closed() {
+    // 全体（表示範囲の端で切れている）
+    let m = draw("y^2>=0", "", true);
+    let info = m.set_info();
+    assert_eq!((info[0], info[1], info[7]), (BOTH, 0.0, 1.0), "y^2>=0: {info:?}");
+    // 空集合（端で切れていない）
+    for src in ["x^2+y^2<0", "⦃(x,y)∣x^2+y^2<0⦄", "x>0∧x<0"] {
+        let m = draw(src, "", true);
+        let info = m.set_info();
+        assert_eq!((info[0], info[1], info[7]), (BOTH, 0.0, 0.0), "{src}: {info:?}");
+    }
+}
+
+/// 外部の三角形の面積の和（頂点 3 つずつ）
+fn outside_area(tris: &[f32]) -> f64 {
+    tris.chunks_exact(9)
+        .map(|t| {
+            let (ax, ay, bx, by, cx, cy) = (t[0] as f64, t[1] as f64, t[3] as f64, t[4] as f64, t[6] as f64, t[7] as f64);
+            0.5 * ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax)).abs()
+        })
+        .sum()
+}
+
+/// `boundary_style(true)` の次の 1 回だけ、領域の外（表示範囲 36 の中）の三角形が来る。面積は 36 − 領域の面積
+#[test]
+fn outside_is_the_complement_in_the_view() {
+    for (src, defs, inner) in [
+        ("x^2+y^2<=1", "", PI),
+        ("x^2+y^2<1", "", PI),
+        ("1<x^2+y^2<=4", "", 3.0 * PI),
+        ("⦃(x,y)∣1<x^2+y^2<=4⦄", "", 3.0 * PI),
+        ("A∖B", RING_DEFS, 3.0 * PI),
+        ("0<=x<=1,0<=y<=1", "", 1.0),
+        ("y^2>=0", "", 36.0),
+    ] {
+        graph_core::boundary_style(true);
+        let mut m = draw(src, defs, true);
+        let a = outside_area(&m.take_set_outside());
+        let want = 36.0 - inner;
+        assert!((a - want).abs() <= 0.01 * want + 1e-3, "{src}: 外部の面積 {a}（正解 {want}）");
+        // 次の 1 回には効かない
+        let mut m = draw(src, defs, true);
+        assert!(m.take_set_outside().is_empty(), "{src}: 2 回目にも外部がある");
+    }
+    // 3D 表示では作らない
+    graph_core::boundary_style(true);
+    let mut m = draw("x^2+y^2<=1", "", false);
+    assert!(m.take_set_outside().is_empty());
+}

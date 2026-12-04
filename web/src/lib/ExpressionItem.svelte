@@ -20,6 +20,7 @@
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
+  import { isSetRow, setText } from './setText'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { formatNumber, valueText } from './valueText'
   import { SIGNED_STOPS } from './surfaceMaterial'
@@ -121,6 +122,8 @@
     onGeodesic?: (g: PlotItem['geodesic']) => void
     /** 位相を調べる・やめるとき（文書 1 の U0） */
     onTopology?: (on: boolean) => void
+    /** 2D の領域の内部・境界・外部を塗り分ける・やめるとき（文書 11 の PT0） */
+    onSetPaint?: (on: boolean) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
     onSurfaceModel?: (on: boolean) => void
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
@@ -301,6 +304,7 @@
     onCurvature,
     onGeodesic,
     onTopology,
+    onSetPaint,
     onSurfaceModel,
     onWeierstrassPolar,
     onEpicyclesByK,
@@ -1856,6 +1860,26 @@
     {/if}
     </div>
 
+    {#if flatView && item.setInfo && !item.error}
+      {@const paintOn = !!item.setPaint}
+      {@const lines = setText(item.setInfo, { paint: paintOn, isSetRow: isSetRow(item.latex) })}
+      {#if lines.length > 0}
+        <div class="set-text">
+          {#if paintOn}
+            <!-- 塗り分けの凡例（文書 11 の PT0 の 4）: 内部は式の色、境界は式の色の線、外部は灰色の薄い塗り -->
+            <span class="set-legend" aria-label="塗り分けの凡例" style:--c={item.color}>
+              <span><i class="swatch inside"></i>内部</span>
+              <span><i class="swatch edge"></i>境界</span>
+              <span><i class="swatch outside"></i>外部</span>
+            </span>
+          {/if}
+          <p class="info set-info" aria-label="開・閉の判定">
+            {#each lines as line, k (k)}<span>{line}</span>{/each}
+          </p>
+        </div>
+      {/if}
+    {/if}
+
     {#if item.topology && item.topologyAvailable && item.topologyResult && !item.error}
       <p class="info topology" aria-label="位相">
         {#each topologyText(item.topologyResult) as line, k (k)}<span>{line}</span>{/each}
@@ -2260,6 +2284,18 @@
               分類した曲面のおなじみの形: 球、穴 g 個のトーラス（トーラスを横に並べてつなぐ。g ≤ 6）、射影平面はクロスキャップ、
               クラインの壺（この 2 つは 3 次元では自分と交わります）。クロスキャップ 3 個以上は描きません
             </p>
+          {/if}
+          {#if onSetPaint && flatView && (item.setInfo || item.setPaint)}
+            <label class="check">
+              <input type="checkbox" checked={item.setPaint ?? false} onchange={(e) => onSetPaint(e.currentTarget.checked)} />
+              内部・境界・外部を塗り分ける
+            </label>
+            {#if item.setPaint}
+              <p class="hint">
+                内部は式の色、境界は太い線（集合に入る境界は実線、入らない境界は破線）、外部は灰色で塗ります。
+                境界が全部実線なら閉集合、全部破線なら開集合、混ざっていればどちらでもありません（表示範囲の中で・数値で判定）
+              </p>
+            {/if}
           {/if}
           {#if onTopology && !flatView && (item.topologyAvailable || item.topology)}
             <label class="check">
@@ -3102,6 +3138,43 @@
   }
   .topology span {
     display: block;
+  }
+  .set-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 2px 10px;
+  }
+  .set-info span {
+    display: block;
+  }
+  .set-legend {
+    display: inline-flex;
+    gap: 8px;
+    margin-top: 5px;
+    font-size: 12px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .set-legend .swatch {
+    display: inline-block;
+    width: 12px;
+    height: 10px;
+    margin-right: 3px;
+    vertical-align: -1px;
+    border-radius: 2px;
+  }
+  .set-legend .inside {
+    background: color-mix(in srgb, var(--c) 55%, transparent);
+  }
+  .set-legend .edge {
+    height: 0;
+    border-top: 3px solid var(--c);
+    border-radius: 0;
+    vertical-align: 3px;
+  }
+  .set-legend .outside {
+    background: rgba(128, 128, 128, 0.35);
   }
   .ms {
     display: inline-block;
