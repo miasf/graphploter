@@ -4,12 +4,13 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, regionLabel, regionsUsed, splitTuple, integralTargets, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, regionLabel, regionsUsed, splitTuple, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
+  import MiniGraph from './MiniGraph.svelte'
   import MathInput from './MathInput.svelte'
   import LimitLesson from './LimitLesson.svelte'
   import ExactValue from './ExactValue.svelte'
@@ -1570,6 +1571,32 @@
             途中までの積分を計算中…
           {/if}
         </div>
+      {/if}
+      {#if integralView && !integralView.error && integralView.section}
+        {@const sec = integralView.section}
+        <!-- 2 重積分の薄切り（IV7）: 今の x₀ の断面積 A(x₀) と、A(x) の小さなグラフ（塗りは下の端から x₀ まで = 途中までの積分） -->
+        {#if sec.error}
+          <div class="integral-value section-values"><span class="sweep-hint">{sec.error}</span></div>
+        {:else}
+          {@const fm = sec.formula ? targetMarkup(sec.formula) : null}
+          {@const x0 = `${sweepName(sec.variable)}₀`}
+          <div class="integral-value section-values">
+            <span>
+              断面積 {#if fm}<span class="target-label">{@html fm}</span>{:else}A({x0}){/if}
+              {#if sec.valueError}
+                は計算できません（{sec.valueError}）
+              {:else if sec.value !== undefined}
+                = <b>{formatValue(sec.value)}</b>
+              {:else}
+                を計算中…
+              {/if}
+              <span class="sweep-hint">（{x0} = {formatValue(sec.at)}。体積 = A を {sweepName(sec.variable)} で積分した値）</span>
+            </span>
+          </div>
+          {#if sec.xs.length > 1}
+            <MiniGraph xs={sec.xs} ys={sec.ys} at={sec.at} value={sec.value ?? null} color={SECTION_COLOR} label="断面積 A({sweepName(sec.variable)})。塗りは {x0} までの積分" />
+          {/if}
+        {/if}
       {/if}
       {#if integralView && !integralView.error && integralView.parts}
         {@const ps = integralView.parts}

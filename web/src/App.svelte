@@ -5,7 +5,7 @@
   import { onlyColorKeys, rasterDefaults, sheetCount } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { evalBounds, evalValue, exprError } from './lib/evalExpr'
   import NumberInput from './lib/NumberInput.svelte'
@@ -63,7 +63,8 @@
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
   import { placeFlat, savedValueKind, stretchMax, valueKindOf } from './lib/flatten'
   import { liftBase } from './lib/lift'
-  import type { IntegralValueKind } from './lib/latex'
+  import type { IntegralSection, IntegralValueKind } from './lib/latex'
+  import { sectionXs } from './lib/sectionGraph'
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import type { MotionMode } from './lib/motionQuality'
@@ -2548,6 +2549,8 @@
     integrand: '#4a4a52',
     accum: '#1f8a5b',
     guide: '#4a4a52',
+    // 2 重積分の断面（IV7）: 立体（式の色・高さの色の杏と青）と見分けられる濃い色
+    section: SECTION_COLOR,
   }
 
   /** 矢印の長さ（表示範囲の一番短い辺の 1/6。2D で画面に合わせるときは計算する範囲 R の。VW3） */
@@ -2627,6 +2630,82 @@
     }
   }
 
+  /**
+   * 2 重積分の薄切り（IV7）の断面積 A(x): 式の id → 65 点の値（undefined は求めていない、null は値なし）・A(x₀)。
+   * key（パラメータ・定義・断面積の式・範囲）が変われば捨てて求め直す
+   */
+  let sectionCurves = $state<Record<number, { key: string; xs: number[]; ys: (number | null | undefined)[]; failed: number; at?: number; value?: number; valueError?: string }>>({})
+  /** 断面積の値（パラメータ・定義・式ごと。integralNumbers と同じ覚え方。誤りは説明の文字） */
+  const sectionNumbers = new Map<string, number | string>()
+  /** 断面積を求めている式（1 コマに 8 点ずつ。式が変わったら古い予定は捨てる） */
+  const sectionJobs = new Map<number, string>()
+  const SECTION_PER_FRAME = 8
+
+  /** 断面積 1 点（覚えていれば覚えた値。WASM の準備がまだなら undefined で、準備ができたら again を呼ぶ） */
+  function sectionValue(item: PlotItem, prefix: string, latex: string, again: () => void): number | string | undefined {
+    const key = prefix + latex
+    const hit = sectionNumbers.get(key)
+    if (hit !== undefined) return hit
+    const r = evalValue(latex, currentParams(), again, currentDefinitions(item))
+    if (r === null) return undefined
+    const v = 'value' in r ? r.value : r.error
+    if (sectionNumbers.size > 20000) sectionNumbers.clear()
+    sectionNumbers.set(key, v)
+    return v
+  }
+
+  /** 薄切りの断面積を求め直す（A(x₀) はすぐ、グラフの 65 点は 1 コマに 8 点ずつ。進み具合を動かしても 65 点は求め直さない） */
+  function updateSection(item: PlotItem, sec: IntegralSection | undefined) {
+    if (!sec || !('area' in sec)) {
+      sectionJobs.delete(item.id)
+      if (sectionCurves[item.id]) delete sectionCurves[item.id]
+      return
+    }
+    const prefix = `${JSON.stringify(currentParams())}\u0000${currentDefinitions(item)}\u0000`
+    const key = `${prefix}${sec.formula}\u0000${sec.range.join(',')}`
+    let cur = sectionCurves[item.id]
+    if (!cur || cur.key !== key) {
+      const xs = sectionXs(sec.range[0], sec.range[1])
+      sectionCurves[item.id] = { key, xs, ys: xs.map(() => undefined), failed: 0 }
+      cur = sectionCurves[item.id]
+      sectionJobs.set(item.id, key)
+      const area = sec.area
+      const frame = () => {
+        if (sectionJobs.get(item.id) !== key || !items.includes(item) || !integralItem(item)) return
+        const now = sectionCurves[item.id]
+        if (!now || now.key !== key) return
+        const ys = [...now.ys]
+        let failed = now.failed
+        let fresh = 0
+        let waiting = false
+        for (let k = 0; k < ys.length; k++) {
+          if (ys[k] !== undefined) continue
+          const latex = area(now.xs[k])
+          const cached = sectionNumbers.has(prefix + latex)
+          if (!cached && fresh >= SECTION_PER_FRAME) break
+          const v = sectionValue(item, prefix, latex, () => requestAnimationFrame(frame))
+          if (v === undefined) {
+            waiting = true
+            break
+          }
+          if (!cached) fresh++
+          if (typeof v === 'number') ys[k] = v
+          else {
+            ys[k] = null
+            failed++
+          }
+        }
+        sectionCurves[item.id] = { ...now, ys, failed }
+        if (!waiting && ys.some((y) => y === undefined)) requestAnimationFrame(frame)
+      }
+      requestAnimationFrame(frame)
+    }
+    // 今の x₀ の断面積（値の行と、グラフの点）
+    const at = sec.at
+    const v = sectionValue(item, prefix, sec.area(at), () => updateIntegral(item, 0))
+    sectionCurves[item.id] = { ...cur, at, value: typeof v === 'number' ? v : undefined, valueError: typeof v === 'string' ? v : undefined }
+  }
+
   /** 積分を描くための行 view の中身を、元の式 item から作り直す（添えて描く行も、足す・消す・作り直す） */
   function fillIntegral(view: PlotItem, item: PlotItem) {
     const d = integralDisplay(
@@ -2678,6 +2757,9 @@
     view.auxStory = ok?.story
     // 面積分の曲面を平らに広げる（IV8）: 媒介変数で書いた曲面のときだけ
     view.auxFlatten = ok?.flatten
+    // 2 重積分の薄切り（IV7）: 断面積 A(x₀) と、小さなグラフの 65 点
+    view.auxSection = ok?.section
+    updateSection(item, ok?.section)
     // 持ち上げ（IV3）: 図の高さが縦の向き（3D 表示の幕・立体）なら、スライダーを出す
     view.auxLift = ok?.lift || undefined
     view.auxSweep = ok?.sweep
@@ -2707,10 +2789,12 @@
           integralRole: e.role,
           vertical: false,
           color: EXTRA_COLORS[e.role],
-          lineWidth: e.role === 'point' ? 7 : e.role === 'field' || e.role === 'path' || e.role === 'riemann' || e.role === 'negative' || e.role === 'accum' ? 3 : e.role === 'integrand' || e.role === 'guide' ? 2 : 5,
+          lineWidth: e.role === 'point' ? 7 : e.role === 'field' || e.role === 'path' || e.role === 'riemann' || e.role === 'negative' || e.role === 'accum' || e.role === 'section' ? 3 : e.role === 'integrand' || e.role === 'guide' ? 2 : 5,
           // 経路・領域は、積分の図の下に薄く（曲線はくっきり、面は透かす）。近似の長方形は、積分の図と重なっても見分けられる濃さ。
-          // 負の寄与は、図そのもの（正の寄与）と同じ濃さ
+          // 負の寄与は、図そのもの（正の寄与）と同じ濃さ。2 重積分の断面（IV7）は不透明にして、半透明の立体の x = x₀ の面より手前に描く
+          // （0.9 の半透明では、同じ所にある立体の面と混ざって断面の色が見えなかった）
           opacity: e.role === 'field' ? 0.8 : e.role === 'path' ? 0.45 : e.role === 'riemann' ? 0.6 : e.role === 'negative' ? (view.opacity ?? 0.55) : 1,
+          ...(e.role === 'section' ? { front: true } : {}),
           ranges: { t: ['0', '1'], u: ['0', '1'], v: ['0', '1'] },
           // 被積分関数の曲面（IV6）: 幕と同じ高さの色（発散型）。濃さは applySurface が入れる
           // 格子線は引かない（面を薄くしても線は不透明で残り、④ で「曲面が消えて幕が残る」にならない）
@@ -3278,6 +3362,25 @@
                 source && it.auxStory && (it.auxStory === 'double' || it.curtain)
                   ? { playing: playingStory[source.id] !== undefined, speed: source.integralStorySpeed ?? 1, stage: playingStory[source.id]?.stage, waiting: playingStory[source.id]?.waiting }
                   : undefined,
+              // 2 重積分の薄切り（IV7）: 断面積の値と小さなグラフ（出せない範囲なら説明だけ）
+              section: it.auxSection && source
+                ? 'area' in it.auxSection
+                  ? (() => {
+                      const sc = sectionCurves[source.id]
+                      const at = it.auxSection.at
+                      return {
+                        variable: it.auxSection.variable,
+                        at,
+                        formula: it.auxSection.formula,
+                        xs: sc?.xs ?? [],
+                        ys: sc ? sc.ys.map((y) => y ?? null) : [],
+                        value: sc?.at === at ? sc.value : undefined,
+                        valueError: sc?.at === at ? sc.valueError : undefined,
+                        error: sc && sc.failed === sc.xs.length && sc.valueError ? it.auxSection.cannot : undefined,
+                      }
+                    })()
+                  : { variable: it.auxSection.variable, at: 0, xs: [], ys: [], error: it.auxSection.error }
+                : undefined,
               progress: source?.integralProgress ?? 1,
               playing: source ? playingIntegral.includes(source.id) : false,
               value: val?.value,

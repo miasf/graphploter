@@ -503,6 +503,57 @@ check('積分を描く式（ベクトル場の面積分）', drawn('\\iint_{S}\\
   const colored = integralDisplay(String.raw`\int_{\{(\cos t,\sin t)\mid 0\le t\le\pi\}}x^2+y\,ds`, 1, 1, true, true)
   check('値の色の曲線は曲面なし', colored && !('error' in colored) && [colored.surface, colored.story], [undefined, undefined])
 }
+// 完了の条件（文書 12 の IV7）: 2 重積分の薄切り。断面の条件に x = x₀、断面積 A(x) は内側の積分
+// （値 0.0625 = 0.5³/2 と、65 点の x³/2 は core/tests/integral_views.rs の section_areas で、ここで作る式を計算エンジンに入れて確かめる）
+{
+  const view = (l: string, p = 0.5, flat = false) => {
+    const v = integralDisplay(l, p, 1, flat)
+    return v !== null && !('error' in v) ? v : null
+  }
+  const sec = (v: ReturnType<typeof view>) => (v?.section && 'area' in v.section ? v.section : null)
+  const tri = view(String.raw`\int_0^1\int_0^x xy\,dy\,dx`)
+  const s = sec(tri)
+  check('IV7 進み具合 0.5 の断面の位置', [s?.variable, s?.at, s?.range], ['x', 0.5, [0, 1]])
+  const cut = tri?.extras?.find((e) => e.role === 'section')
+  check('IV7 断面の条件に x=0.5', cut && latexToText(cut.latex), '⦃(x,y,z)∣0<=x<=1,0<=y<=x,x=0.5, min (0,xy)<=z<= max (0,xy)⦄')
+  check('IV7 断面積 A(0.5) は内側の積分', s && latexToText(s.area(0.5)), '@int(y,0,0.5)((0.5)y)')
+  check('IV7 負の x は括弧', s && latexToText(s.area(-0.25)), '@int(y,0,(-0.25))((-0.25)y)')
+  check('IV7 値の行の式', s?.formula, String.raw`A\left(x_0\right)=\int_{0}^{x_0}x_0y\,dy`)
+  // 進み具合が 0・1 のときは断面を出さない（断面積の式・グラフは出す）
+  for (const p of [0, 1]) {
+    const v = view(String.raw`\int_0^1\int_0^x xy\,dy\,dx`, p)
+    check(`IV7 進み具合 ${p} は断面なし`, [v?.extras?.some((e) => e.role === 'section'), sec(v)?.at], [false, p])
+  }
+  check('IV7 2D 表示でも断面', view(String.raw`\int_0^1\int_0^x xy\,dy\,dx`, 0.25, true)?.extras?.find((e) => e.role === 'section')?.label, '断面（x = 0.25）')
+  // 長方形の上の x + y: 集合のまま A(x) = ∫_{\{y | 0 ≤ y ≤ 2\}} (x + y) dy = 2x + 2
+  const rect = sec(view(String.raw`\iint_{[0,1]\times[0,2]}x+y\,dA`, 0.3))
+  check('IV7 長方形の断面積', rect && [rect.at, latexToText(rect.area(0.3))], [0.3, '@intset(y,0<=y<=2; {d_y})((0.3)+y)'])
+  // 集合で書いた領域: x の範囲の条件だけを外し、残りの条件に x₀ を入れる（端の形でも集合のまま。c > d の所は空）
+  const lens = sec(view(String.raw`\iint_{\{(x,y)\mid 0\le x\le 1,\ x^2\le y\le x\}}xy\,dA`))
+  check('IV7 集合の領域の断面積', lens && latexToText(lens.area(0.5)), '@intset(y,(0.5)^(2)<=y<=(0.5); {d_y})((0.5)y)')
+  check('IV7 集合の領域の式に余計な空白なし', lens?.formula, String.raw`A\left(x_0\right)=\int_{\left\{y\mid x_0^2\le y\le x_0\right\}}x_0y\,dy`)
+  // 外側が y（dx dy）: 断面は y = y₀、内側は x の積分
+  const yx = sec(view(String.raw`\int_0^1\int_0^{2}y^2x\,dx\,dy`))
+  check('IV7 外側が y', yx && [yx.variable, latexToText(yx.area(0.5))], ['y', '@int(x,0,2)((0.5)^(2)x)'])
+  // 片側ずつの条件（0 ≤ x・x ≤ 2）も x の範囲として外す
+  const sides = sec(view(String.raw`\iint_{\{(x,y)\mid 0\le x,x\le 2,0\le y\le x\}}1\,dA`))
+  check('IV7 片側ずつの条件', sides && [sides.range, latexToText(sides.area(1))], [[0, 2], '@intset(y,0<=y<=(1); {d_y})(1)'])
+  // x の範囲の端に y がある（1 ≤ x ≤ y, y ≤ 3）: 進み具合の位置が断面にならないので、断面積を出せない
+  const odd = view(String.raw`\iint_{\{(x,y)\mid 1\le x\le y,\ y\le 3\}}xy\,dA`)
+  check('IV7 端の形でない範囲', odd?.section && 'error' in odd.section ? odd.section.error : null, 'この範囲は断面積を出せません（内側の範囲を c ≤ y ≤ d の形で書くと出せます）')
+  check('IV7 端の形でない範囲は断面なし', odd?.extras?.some((e) => e.role === 'section'), false)
+  // 端が数の式（π）・パラメータ（evaluate で数にする）
+  const pi = sec(view(String.raw`\int_0^{\pi}\int_0^{1}\sin x\,dy\,dx`))
+  check('IV7 端が π', pi && Math.abs(pi.at - Math.PI / 2) < 1e-12, true)
+  const ev: NumberEval = (l) => (l === 'a' ? 2 : null)
+  const par = integralDisplay(String.raw`\int_0^{a}\int_0^{1}x\,dy\,dx`, 0.5, 1, false, false, ev)
+  check('IV7 端がパラメータ', par && !('error' in par) && par.section && 'area' in par.section ? par.section.range : null, [0, 2])
+  // 2 重積分でない図・媒介変数で書いた領域・3 重積分には付けない
+  check('IV7 1 変数の定積分は無し', view(String.raw`\int_0^1x^2\,dx`)?.section, undefined)
+  check('IV7 媒介変数の領域は無し', view(String.raw`\iint_{\{(r\cos t,r\sin t)\mid 0\le r\le1,0\le t\le 2\pi\}}x^2\,dA`)?.section, undefined)
+  check('IV7 3 重積分は無し', view(String.raw`\int_0^1\int_0^1\int_0^1 xyz\,dz\,dy\,dx`)?.section, undefined)
+  check('IV7 進み具合の無い円板は無し', view(String.raw`\iint_{\{(x,y)\mid x^2+y^2\le 1\}}1\,dA`)?.section, undefined)
+}
 // 進み具合: 最初の媒介変数の範囲を途中までにし、途中までの積分の式と、今の点・矢印を添える
 {
   const v = integralDisplay('\\oint_{H}\\vec{F}\\cdot d\\mathbf{r}', 0.5, 2)

@@ -146,6 +146,8 @@ export interface PlotStyle {
    * 面を、ほぼ同じ所にある線・幕より奥に描く（深さをずらす。IV6 の被積分関数の曲面: 持ち上げ 0 で平らになった曲面が、その上に引く経路・幕の縁を隠さないように）
    */
   behind?: boolean
+  /** 面を、ちょうど重なる面より手前に描く（深さをずらす。IV7 の 2 重積分の断面: 立体の x = x₀ の面に負けないように） */
+  front?: boolean
   /**
    * 持ち上げ λ（0〜1。IV3）: 3D 表示で z = f(x, y) の曲面を、基準の高さ z₀ から縦に λ 倍して描く（0 で色の付いた平面、1 で曲面）。
    * 無ければ 1（今と同じ）。一度でも動かした行は、高さを広く作る（integral_view_style の tall）。z = f の行は保存する
@@ -371,6 +373,8 @@ export interface PlotItem extends PlotStyle {
   integralValueKind?: import('./latex').IntegralValueKind
   /** 積分を描くための行: 面積分の曲面を平らに広げられる（IV8。面積の伸び J の LaTeX と、今の色の種類） */
   auxFlatten?: { stretch: string; kind: import('./latex').IntegralValueKind }
+  /** 積分を描くための行: 2 重積分の薄切り（IV7。断面の位置・断面積 A(x) の式。出せない範囲なら error。保存しない） */
+  auxSection?: import('./latex').IntegralSection
   /** 積分を描くための行: 被積分関数の曲面 z = f(x, y) の LaTeX（出せる図のときだけ。IV6） */
   auxSurface?: string
   /** 積分を描くための行: 通して再生の段の組（幕・2 重積分の図のとき。IV6） */
@@ -645,6 +649,20 @@ export interface IntegralViewInfo {
    * 通して再生（IV6。幕・2 重積分の図のとき）: 再生しているか・速さ・今の段の名前（再生中だけ）・図が描けるのを待っているか
    */
   story?: { playing: boolean; speed: number; stage?: string; waiting?: boolean }
+  /**
+   * 2 重積分の薄切り（IV7）: 進み具合の変数・今の位置 x₀・x の範囲、断面積の式（値の行）、65 点の A(x)（求めていない・値の無い点は null）、
+   * A(x₀) の値。error は断面積を出せない範囲（グラフを出さず、説明だけ）
+   */
+  section?: {
+    variable: string
+    at: number
+    formula?: string
+    xs: number[]
+    ys: (number | null)[]
+    value?: number
+    valueError?: string
+    error?: string
+  }
   /** 進み具合（0〜1） */
   progress: number
   playing: boolean
