@@ -1711,6 +1711,14 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - ベクトル場の演算子（座標は x, y, z）: 勾配 `\nabla f`、発散 `\nabla\cdot F`、回転 `\nabla\times F`（2 成分なら $\partial_x Q - \partial_y P$）、
   ラプラシアン `\nabla^{2} f`・`\Delta f`。`\operatorname{grad}`・`div`・`rot`・`curl` でもよい。直後の項に掛かる（$\sum$ と同じ）ので、
   $\nabla f$ と別のベクトルの内積は `\left(\nabla f\right)\cdot v` と括弧で囲む。定義した関数 `F(x, y, z) = (…)` の名前にも使える
+- 方向微分（計画 `docs/plan-analysis.md` の W0）: `D_{\mathbf{u}} f`・`D_{\vec{u}} f`・`D_{\left(1,2\right)} f`（計算エンジンでは `@ddir(u) f`）。
+  $D_{\mathbf u} f$ は、点から向き $\mathbf u$ に進んだときの $f$ の増え方（坂の傾き）で、$\mathbf u = (1, 0)$ なら $\partial f / \partial x$、$\mathbf u = (0, 1)$ なら $\partial f / \partial y$。
+  記号微分で $\nabla f \cdot \hat{\mathbf u}$ を作るので、`D_{\left(1,1\right)}\left(x^2y\right)` は曲面 $z = (2xy + x^2)/\sqrt2$ として描ける。
+  向きは単位ベクトル $\hat{\mathbf u} = \mathbf u / \lVert\mathbf u\rVert$ に直して計算する（直したときは説明に出す。長さ 0 の向きは誤り）。
+  向きの成分の数（2 か 3）で座標 x, y（, z）が決まり、定義した関数の引数の数と合わなければ誤り（「f は 2 変数ですが、向きは 3 次元です」）。
+  直後に関数の名前と括弧の引数を書いた `D_{\mathbf{u}} f\left(1,2\right)` は、関数の点での値（`f'(2)` と同じ読み方。`@at(@ddir(u) f, x, 1, y, 2)`）。
+  ほかの書き方では直後の項に掛かる（$\frac{d}{dx}$ と同じ）。下付きが太字・矢印・組でない `D_n`・`D_{u}` は今までどおり数列 $D$ の項。
+  微分可能でない点での確かめ（定義の極限）はまだしない
 - 積分の全体像（数学としての組み立て）: 定積分・2 重積分・3 重積分・線積分・面積分は、どれも
   「$k$ 次元の範囲 $M$（$\mathbb R^n$ の中の区間・曲線・曲面・領域）の上で、$k$ 次元の大きさ（長さ・面積・体積）について足し合わせる」
   $\int_M f\,d\mu$ の場合分けにすぎない。$M$ を媒介変数 $\mathbf r: D \subset \mathbb R^k \to \mathbb R^n$ で書くと、大きさの要素は

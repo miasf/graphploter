@@ -197,6 +197,21 @@ const cases: [string, string][] = [
   ["y=f^{\\prime}\\left(x\\right)", "y=f'(x)"],
   ["y=f''\\left(x\\right)", "y=f''(x)"],
   ['\\frac{d}{2}', '((d)/(2))'],
+  // 方向微分（文書 2 の W0・D5）: 下付きが太字・矢印・組のときだけ。関数 + 括弧の引数は点での値（@at）
+  [String.raw`D_{\left(1,1\right)}\left(x^2y\right)`, '@ddir((1,1)) (x^(2)y)'],
+  [String.raw`D_{\mathbf{u}}f\left(1,2\right)`, '@at(@ddir({vec_u}) f,x,1,y,2)'],
+  [String.raw`D_{\left(1,1,1\right)}f\left(1,2,3\right)`, '@at(@ddir((1,1,1)) f,x,1,y,2,z,3)'],
+  [String.raw`D_{\vec{u}}f`, '@ddir({vec_u}) f'],
+  [String.raw`D_{\vec u}\,f\left(a,b\right)`, '@at(@ddir({vec_u}) f,x,a,y,b)'],
+  [String.raw`D_{\boldsymbol{v}}\sin\left(xy\right)`, '@ddir({vec_v}) sin (xy)'],
+  [String.raw`z=D_{\left(0,0\right)}f`, 'z= @ddir((0,0)) f'],
+  [String.raw`2D_{(1,2)}g(x,y)+1`, '2 @at(@ddir((1,2)) g,x,x,y,y) +1'],
+  // 数列の項 D_n・D_{u}・D_{n+1}・行列の成分 D_{1,2} は今のまま
+  [String.raw`D_{n}=\frac{1}{n}`, 'D_(n)=((1)/(n))'],
+  [String.raw`D_n+D_{u}`, 'D_(n)+D_(u)'],
+  [String.raw`D_{n+1}=D_n+1`, 'D_(n+1)=D_(n)+1'],
+  [String.raw`D_{1,2}`, 'D_(1,2)'],
+  [String.raw`D_{\left(n\right)}`, 'D_((n))'],
   // 座標の名前（座標系。計画 S38）
   ['r=\\cos\\left(2\\theta\\right)', 'r= cos (2 theta )'],
   ['\\rho\\sin\\varphi+\\vartheta', 'rho sin phi + theta'],

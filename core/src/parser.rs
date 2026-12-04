@@ -340,6 +340,8 @@ pub enum OpKind {
     Prefix,
     /// `@det(A)`: ふつうの関数と同じ形
     Func,
+    /// `@ddir(u) 項`: 括弧の中は式 1 つ（変数の名前でなくてよい）、中身は直後の項（方向微分 $D_{\mathbf u}$。文書 2 の W0）
+    Directed,
 }
 
 /// `@名前` の演算子が、変数を本当に束縛するか（Σ・Π・積分は束縛する。微分・差分は、結果がその変数の式なので束縛しない）
@@ -393,6 +395,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "at" | "evaldiff" => OpKind::Func,
         // ベクトル場の演算子: 勾配・発散・回転・ラプラシアン（直後の項に掛かる）
         "grad" | "div" | "rot" | "curl" | "lap" => OpKind::Prefix,
+        // 方向微分 `@ddir(u) f`（LaTeX の D_{\mathbf u} f。文書 2 の W0）
+        "ddir" => OpKind::Directed,
         _ => return None,
     })
 }
@@ -1210,6 +1214,14 @@ impl Parser<'_> {
                 Ok(Expr::Binder { op: name, var, args, body: Box::new(body) })
             }
             Some(OpKind::Prefix) => Ok(Expr::Op { op: name, args: vec![self.term()?] }),
+            Some(OpKind::Directed) => {
+                self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+                let dir = self.expr()?;
+                self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+                // 中身は直後の項（d/dx と同じ）
+                let body = self.term()?;
+                Ok(Expr::Op { op: name, args: vec![dir, body] })
+            }
             // 行列の演算子は、括弧が無ければ直後の 1 つに掛かる（det A・dim ker A。sin x と同じ読み方）
             Some(OpKind::Func) if matches!(name.as_str(), "det" | "tr" | "ker" | "im" | "dim" | "rank" | "eig" | "diagonalize" | "jordan" | "crit") && *self.peek() != Tok::LParen => {
                 Ok(Expr::Op { op: name, args: vec![self.power()?] })
