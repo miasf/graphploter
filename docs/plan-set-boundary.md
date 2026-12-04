@@ -528,7 +528,7 @@ impl Triple { pub fn kind(self) -> EdgeKind; pub fn closure(self) -> Triple; pub
      `\operatorname{bd}`・`Bd`・`\operatorname{cl}`・`Cl`・`\operatorname{int}`・`Int`・`\operatorname{ext}` も読む（`\operatorname{int}` は積分の `@int` と別の `@interior`）
   4. 描く: `SetScene::from_formula` が `SetE` の 4 つの演算を `Node` にする。塗りは `fill_clauses`、線は BD2。$\partial V$ は線だけ（説明は「集合の境界」）、$\overline V$ は全部の線が実線、$V^\circ$ は全部が破線になる（規則から自然に出る）
   5. 入れ子・集合の演算の中（`\partial A \cap B`・`\overline{A^\circ}`・`\overline{A}\setminus A^\circ`）も、2.2 の規則のまま通す
-  6. 等式のある集合（2.6・D6）: `relative` を使い、説明に「曲線の端」「曲面の縁（$\mathbb R^3$ の集合としての境界は、曲面そのもの）」。2D の曲線なら $\partial$ は端の点（黒丸か白丸）
+  6. 等式のある集合（2.6・D6）: `relative` を使い、説明に「曲線の端」「曲面の縁（$\mathbb R^3$ の集合としての境界は、曲面そのもの）」。2D の曲線なら $\partial$ は端の点（端は全部 $\partial S$ に入るので黒丸）
   7. 条件の中の `p ∈ ∂A`（点が境界の上か）は、**面積の無い条件**として `=` と同じ扱い（線として描く）。値を使う式（`\iint_{\partial A}`）は BD5
   8. 数式キーボードの「集合」のページに $\partial$・$\overline{\square}$・$\square^\circ$ のキー
 - **実装の土台**
@@ -548,7 +548,9 @@ impl Triple { pub fn kind(self) -> EdgeKind; pub fn closure(self) -> Triple; pub
 - **完了の条件**
   - `∂A`・`@cl(A)`・`A^(°)`・`conj(A)`（$A$: $1 < r^2 \le 4$）: $\partial A$ は塗りなし・実線 $6\pi$。閉包は実線 $6\pi$・破線 0。内部は実線 0・破線 $6\pi$。3 つとも塗りの面積 $3\pi$（$\partial$ は 0）
   - `@cl(A)∖A^(°)` が `∂A` と同じ線（長さが $\pm 0.5\%$）。`∂∂A` も同じ。`∂(y^2>=0 の集合)` は何も描かず、説明に「境界はありません」
-  - `∂⦃(x,y)∣y=x^2,0<=x<1⦄`: 点 2 つ（$(0,0)$ に黒丸、$(1,1)$ に白丸）と、説明に「曲線の端」
+  - `∂⦃(x,y)∣y=x^2,0<=x<1⦄`: 点 2 つ（$(0,0)$ と $(1,1)$ の**両方に黒丸**）と、説明に「曲線の端」。
+    $\partial S$ は閉集合で、端の点は $S$ に入るかによらず両方 $\partial S$ に入る（$\partial A$ の円が全部実線になるのと同じ決まり。2026-12-04 に決めた。
+    初めの案の「$(1,1)$ に白丸」は $S$ に入るかを示していて、$\partial S$ の所属とずれていた。$(1,1)$ が $S$ に入らないことは $S$ そのものの絵で見る）
   - 今までどおり: `conj(x+i y)` の値、`30^(°)` = $\pi/6$（`eval_constant` で $10^{-15}$）、`\frac{\partial}{\partial x}` の微分。`latex.test.ts` に、`\partial V`・`\overline{V}`・`V^{\circ}`・`\overline{z}`・`30^{\circ}`・`\frac{\partial f}{\partial x}` の変換
   - 誤り: `∂x`（集合でない）は「∂ の後には集合を書いてください（偏微分は ∂/∂x の形で）」
 - **壊してはいけないもの**: 共役・度・偏微分・補集合の読み方。M11 の文法

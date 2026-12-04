@@ -653,3 +653,130 @@ fn stokes_both_sides_agree() {
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
+
+// ---------------------------------------------------------------- BD3: ∂V・V̄・V° の記法と 2D の絵
+
+/// 円環 A: 1 < r² ≤ 4（外の円は A に入り、内の円は入らない）
+const ANNULUS_DEF: &str = "A = ⦃(x,y)∣1<x^2+y^2<=4⦄";
+
+/// (実線の長さ, 破線の長さ, 白丸, 黒丸, 塗りの面積, 分類の文)
+fn picture(src: &str, defs: &str) -> (f64, f64, Vec<f32>, Vec<f32>, f64, String) {
+    let mut m = draw(src, defs, true);
+    let (s, d) = (length(&m.take_outline()), length(&m.take_outline_dashed()));
+    let (h, k) = (m.take_holes(), m.take_marks());
+    (s, d, h, k, area(&m), m.kind())
+}
+
+/// 長さ ±0.5 %
+fn near_half_percent(got: f64, want: f64) -> bool {
+    (got - want).abs() <= 0.005 * want + 1e-3
+}
+
+/// ∂A は塗りなし・実線 6π、閉包は実線 6π・破線 0、内部は実線 0・破線 6π。閉包と内部の塗りは 3π（A と同じ）
+#[test]
+fn boundary_closure_interior_of_annulus() {
+    let six_pi = 6.0 * PI;
+    let three_pi = 3.0 * PI;
+    for (src, solid, dashed, fill, label) in [
+        ("∂A", six_pi, 0.0, 0.0, "集合の境界"),
+        ("@cl(A)", six_pi, 0.0, three_pi, "閉包"),
+        ("conj(A)", six_pi, 0.0, three_pi, "閉包"),
+        ("@cl A", six_pi, 0.0, three_pi, "閉包"),
+        ("A^(°)", 0.0, six_pi, three_pi, "内部"),
+        ("@interior(A)", 0.0, six_pi, three_pi, "内部"),
+        ("(x,y)∈∂A", six_pi, 0.0, 0.0, "集合の境界"),
+    ] {
+        let (s, d, h, k, a, kind) = picture(src, ANNULUS_DEF);
+        assert!(near_half_percent(s, solid), "{src}: 実線 {s}（正解 {solid}）");
+        assert!(near_half_percent(d, dashed), "{src}: 破線 {d}（正解 {dashed}）");
+        assert!(h.is_empty() && k.is_empty(), "{src}: 丸 {h:?} {k:?}");
+        assert!((a - fill).abs() <= 0.01 * fill + 1e-6, "{src}: 塗り {a}（正解 {fill}）");
+        assert!(kind.contains(label), "{src}: 分類 {kind}");
+    }
+}
+
+/// 外部 ext A: 塗りは A の補集合（表示範囲 36 − 3π）、線は全部が入らない縁（破線）。外の円の外側は塗る、内の円板は塗る
+#[test]
+fn exterior_of_annulus() {
+    let (s, d, h, k, a, kind) = picture("@ext(A)", ANNULUS_DEF);
+    assert!(near_half_percent(d, 6.0 * PI) && s < 1e-3, "実線 {s}・破線 {d}");
+    assert!(h.is_empty() && k.is_empty());
+    let want = 36.0 - 3.0 * PI;
+    assert!((a - want).abs() <= 0.01 * want, "塗り {a}（正解 {want}）");
+    assert!(kind.contains("外部"), "{kind}");
+}
+
+/// V̄ ∖ V° = ∂V・∂∂V = ∂V・V° の閉包（入れ子と集合の演算の中も 2.2 の規則のまま）
+#[test]
+fn nested_operations_match_boundary() {
+    let (s0, d0, ..) = picture("∂A", ANNULUS_DEF);
+    for src in ["@cl(A)∖A^(°)", "conj(A)∖A^(°)", "∂∂A", "∂(∂A)", "(x,y)∈∂∂A"] {
+        let (s, d, h, k, a, _) = picture(src, ANNULUS_DEF);
+        assert!(near_half_percent(s, s0) && near_half_percent(d, d0), "{src}: 実線 {s}・破線 {d}（∂A は {s0}・{d0}）");
+        assert!(h.is_empty() && k.is_empty() && a < 1e-6, "{src}: 丸 {h:?} {k:?}・塗り {a}");
+    }
+    // 内部の閉包は閉じた円環（全部実線）、閉包の内部は開いた円環（全部破線）
+    let (s, d, ..) = picture("@cl(A^(°))", ANNULUS_DEF);
+    assert!(near_half_percent(s, 6.0 * PI) && d < 1e-3, "内部の閉包: {s} {d}");
+    let (s, d, ..) = picture("@interior(@cl(A))", ANNULUS_DEF);
+    assert!(near_half_percent(d, 6.0 * PI) && s < 1e-3, "閉包の内部: {s} {d}");
+    // ∂A ∩ {x ≥ 0}: 2 つの円の右半分（実線 3π）。端は ∂A ∩ B に入るので丸なし
+    let (s, d, h, k, ..) = picture("∂A∩⦃(x,y)∣x>=0⦄", ANNULUS_DEF);
+    assert!(near_half_percent(s, 3.0 * PI) && d < 1e-3, "∂A ∩ B: {s} {d}");
+    assert!(h.is_empty() && k.is_empty(), "∂A ∩ B: {h:?} {k:?}");
+}
+
+/// 名前を付けた ∂A・閉包の定義の行（B = ∂A・B = conj(A)）を、ほかの行から名前で使える
+#[test]
+fn named_topology_sets() {
+    let defs = format!("{ANNULUS_DEF}\nB = ∂A\nC = conj(A)\nD = A^(°)");
+    let (s, d, ..) = picture("B", &defs);
+    assert!(near_half_percent(s, 6.0 * PI) && d < 1e-3, "B = ∂A: {s} {d}");
+    let (s, d, _, _, a, _) = picture("C", &defs);
+    assert!(near_half_percent(s, 6.0 * PI) && d < 1e-3 && (a - 3.0 * PI).abs() < 0.03 * PI, "C = conj(A): {s} {d} {a}");
+    let (s, d, ..) = picture("C∖D", &defs);
+    assert!(near_half_percent(s, 6.0 * PI) && d < 1e-3, "C ∖ D: {s} {d}");
+}
+
+/// 境界の無い集合（平面全体 y² ≥ 0）の ∂ は何も描かず、説明に「境界はありません」
+#[test]
+fn boundary_of_whole_plane_is_empty() {
+    let (s, d, h, k, a, kind) = picture("∂⦃(x,y)∣y^2>=0⦄", "");
+    assert!(s < 1e-3 && d < 1e-3 && h.is_empty() && k.is_empty() && a < 1e-6, "{s} {d} {h:?} {k:?} {a}");
+    assert!(kind.contains("境界はありません"), "{kind}");
+}
+
+/// 曲線 y = x²（0 ≤ x < 1）の ∂ は、曲線の中の相対位相の端の 2 点（2.6・D6）。説明に「曲線の端」。
+/// **計画との違い**: 指示書は (0,0) に黒丸・(1,1) に白丸だが、∂S は閉集合で 2 つの端は両方 ∂S に入るので、両方黒丸
+/// （∂A の円が A に入るかによらず全部実線になるのと同じ決まり。(1,1) が S に入らないことは S そのものの絵で見る）
+#[test]
+fn boundary_of_curve_is_its_ends() {
+    let (s, d, h, k, a, kind) = picture("∂⦃(x,y)∣y=x^2,0<=x<1⦄", "");
+    assert!(s < 1e-3 && d < 1e-3 && a < 1e-6, "線・塗りは無い: {s} {d} {a}");
+    assert!(h.is_empty(), "白丸 {h:?}");
+    assert_eq!(k.len(), 6, "黒丸 {k:?}");
+    assert!(has_point(&k, [0.0, 0.0]) && has_point(&k, [1.0, 1.0]), "黒丸 {k:?}");
+    assert!(kind.contains("曲線の端"), "{kind}");
+}
+
+/// 今までどおり: 共役・度・偏微分。∂ の後が集合でなければ誤り
+#[test]
+fn conjugate_degree_and_errors_unchanged() {
+    definitions("");
+    let c = graph_core::equation::eval_constant_complex("conj(3+4i)", &Params::new()).expect("conj の値");
+    assert!((c.re - 3.0).abs() < 1e-15 && (c.im + 4.0).abs() < 1e-15, "{c:?}");
+    for src in ["30^(°)", "30^°", "30°"] {
+        let v = graph_core::equation::eval_constant(src).expect("度");
+        assert!((v - PI / 6.0).abs() < 1e-15, "{src} = {v}");
+    }
+    let v = graph_core::equation::eval_constant("2*30^(°)+1").expect("度の式");
+    assert!((v - (PI / 3.0 + 1.0)).abs() < 1e-15, "{v}");
+    let v = graph_core::equation::eval_constant("@at(@diff(x) sin(x y), x, 0, y, 2)").expect("偏微分");
+    assert!((v - 2.0).abs() < 1e-9, "{v}");
+    for src in ["∂x", "∂(x+1)", "∂x<1"] {
+        let e = graph_core::equation::compile(src).err().unwrap_or_else(|| panic!("{src} が通った"));
+        assert!(e.contains("∂ の後には集合を書いてください（偏微分は ∂/∂x の形で）"), "{src}: {e}");
+    }
+    // 共役 conj(z) の行（z は複素数の座標）・度の行は、集合として読まない
+    assert!(graph_core::equation::compile("y = 30^(°) x").is_ok());
+}
