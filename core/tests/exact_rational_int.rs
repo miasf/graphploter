@@ -181,24 +181,28 @@ fn random_rational_functions_differentiate_back() {
 
 #[test]
 fn exact_forms() {
-    // 画面に出る形（ふつうの教科書の形に近いこと）
+    // 画面に出る形（ふつうの教科書の形に近いこと）。違う行を全部出す
+    let mut bad = Vec::new();
     for (src, want) in [
         ("@int(x) x^4/(x^2-1)", r"\frac{x^{3}}{3}+x+\frac{1}{2}\ln\left|\frac{x-1}{x+1}\right|+C"),
         ("@int(x) 1/(x^2+1)^2", r"\frac{x}{2\left(x^{2}+1\right)}+\frac{\arctan x}{2}+C"),
-        ("@int(x) 1/(x^2+1)^3", r"\frac{\left(3x^{2}+5\right)x}{8\left(x^{2}+1\right)^{2}}+\frac{3\arctan x}{8}+C"),
+        // IG0: EX9 の簡約は書き出しが短いときだけ（前は \left(3x^{2}+5\right)x）
+        ("@int(x) 1/(x^2+1)^3", r"\frac{3x^{3}+5x}{8\left(x^{2}+1\right)^{2}}+\frac{3\arctan x}{8}+C"),
+        // IG0: 数の根号を文字の前に（前は \left(2x-1\right)\sqrt{3}、x\sqrt{2}）
         (
             "@int(x) 1/(x^3+1)",
-            r"\frac{\sqrt{3}\arctan\left(\frac{\left(2x-1\right)\sqrt{3}}{3}\right)}{3}-\frac{\ln\left(x^{2}-x+1\right)}{6}+\frac{\ln\left|x+1\right|}{3}+C",
+            r"\frac{\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2x-1\right)}{3}\right)}{3}-\frac{\ln\left(x^{2}-x+1\right)}{6}+\frac{\ln\left|x+1\right|}{3}+C",
         ),
         (
             "@int(x) 1/(x^4+1)",
-            r"\frac{\sqrt{2}\arctan\left(x\sqrt{2}-1\right)}{4}+\frac{\sqrt{2}\arctan\left(x\sqrt{2}+1\right)}{4}-\frac{\sqrt{2}\ln\left(x^{2}-x\sqrt{2}+1\right)}{8}+\frac{\sqrt{2}\ln\left(x^{2}+x\sqrt{2}+1\right)}{8}+C",
+            r"\frac{\sqrt{2}\arctan\left(\sqrt{2}x-1\right)}{4}+\frac{\sqrt{2}\arctan\left(\sqrt{2}x+1\right)}{4}-\frac{\sqrt{2}\ln\left(x^{2}-\sqrt{2}x+1\right)}{8}+\frac{\sqrt{2}\ln\left(x^{2}+\sqrt{2}x+1\right)}{8}+C",
         ),
         ("@int(x) x/(x^4+1)", r"\frac{\arctan\left(x^{2}\right)}{2}+C"),
-        ("@int(x) 1/(x^2+x+1)", r"\frac{2\sqrt{3}\arctan\left(\frac{\left(2x+1\right)\sqrt{3}}{3}\right)}{3}+C"),
+        ("@int(x) 1/(x^2+x+1)", r"\frac{2\sqrt{3}\arctan\left(\frac{\sqrt{3}\left(2x+1\right)}{3}\right)}{3}+C"),
         ("@int(x) (2x+3)/(x^2+2x+5)", r"\frac{1}{2}\arctan\left(\frac{x+1}{2}\right)+\ln\left(x^{2}+2x+5\right)+C"),
         ("@int(x) 1/(2x^2+2x+1)", r"\arctan\left(2x+1\right)+C"),
-        ("@int(x) (3x^2+1)/(x^3+x)", r"\ln\left(x^{2}+1\right)+\ln\left|x\right|+C"),
+        // IG0: 分子が分母の微分なら対数微分の形（前は部分分数の \ln\left(x^{2}+1\right)+\ln\left|x\right|）
+        ("@int(x) (3x^2+1)/(x^3+x)", r"\ln\left|x^{3}+x\right|+C"),
         ("@int(x) 1/(x(x^2+1)^2)", r"\frac{1}{2\left(x^{2}+1\right)}-\frac{\ln\left(x^{2}+1\right)}{2}+\ln\left|x\right|+C"),
         // 1 次の因数の重なり: 分数を重ねない（前は \frac{-x-\frac{1}{2}}{(x-1)^2}）
         ("@int(x) (x+2)/(x-1)^3", r"-\frac{2x+1}{2\left(x-1\right)^{2}}+C"),
@@ -206,8 +210,12 @@ fn exact_forms() {
         ("@int(x) x^2/(x^3+x+1)", r"\sum_{\omega^{3}+\omega+1=0}\frac{\omega^{2}\ln\left(x-\omega\right)}{3\omega^{2}+1}+C"),
         ("@int(x) 1/(x^4-2)", r"\sum_{\omega^{4}-2=0}\frac{\ln\left(x-\omega\right)}{4\omega^{3}}+C"),
     ] {
-        assert_eq!(latex(src), want, "{src}");
+        let got = latex(src);
+        if got != want {
+            bad.push(format!("{src}\n  出た: {got}\n  表:   {want}"));
+        }
     }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
 }
 
 #[test]

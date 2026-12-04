@@ -359,6 +359,13 @@ fn qpoly_term(p: &FPoly<QRad>, x: &str, drop_const: bool) -> Term {
             }
             return mul(vec![lead.scale(&content).to_term(), poly::from_poly(&prim, x)]);
         }
+        if drop_const {
+            // 最高次の係数を 1 にしてから、係数の分母を払う（$\ln\left|2x + 1 - \sqrt5\right|$。前は $x + \frac12 - \frac{\sqrt5}{2}$）
+            let monic: Vec<QRad> = p.0.iter().map(|c| c.mul(&inv)).collect();
+            let l = Rat::from(monic.iter().fold(Int::ONE, |l, c| num::lcm(&l, &c.denominator_lcm())));
+            let xs = Term::Sym(x.into());
+            return add(monic.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(k, c)| mul(vec![c.scale(&l).to_term(), pow(xs.clone(), Term::int(k as i64))])).collect());
+        }
     }
     let xs = Term::Sym(x.into());
     add(p.0.iter().enumerate().filter(|(_, c)| !c.is_zero()).map(|(k, c)| mul(vec![c.to_term(), pow(xs.clone(), Term::int(k as i64))])).collect())
