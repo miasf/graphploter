@@ -607,7 +607,6 @@ fn integral_rows() -> Vec<(String, f64, f64)> {
 }
 
 #[test]
-#[ignore = "BD5"]
 fn boundary_integrals_of_regions() {
     let mut bad = vec![];
     for (src, want, tol) in integral_rows() {
@@ -620,11 +619,208 @@ fn boundary_integrals_of_regions() {
 }
 
 #[test]
-#[ignore = "BD5"]
 fn unbounded_region_boundary_is_an_error() {
     let src = boundary_integral("x,y", "⦃(x,y)∣y>=x^2⦄", "{vec}", "(-y,x)");
     let e = graph_core::equation::eval_constant(&src).expect_err("限りなく続く集合は誤り");
     assert!(e.contains("不等式で区切"), "{e}");
+}
+
+/// 定義 `defs`（集合の名前の行）を入れて値と注意（式の下の説明に足すもの）を返す
+fn boundary_value(src: &str, defs: &str) -> (Result<f64, String>, Vec<String>) {
+    let params = Params::new();
+    let _installed = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &params));
+    let v = graph_core::equation::eval_constant(src);
+    (v, graph_core::expand::notes())
+}
+
+/// 円環の境界の部分ごとの値: 外の円 8π（反時計回り）・内の円 −2π（時計回り）。部分を直接作って確かめる
+#[test]
+fn annulus_boundary_pieces_have_their_own_values() {
+    use graph_core::parser::{parse_formula, Formula};
+    let coords = vec!["x".to_string(), "y".to_string()];
+    for src in ["1<=x^2+y^2<=4", "1<x^2+y^2∧x^2+y^2<=4", "(x,y)∈A∖B"] {
+        let defs = "A = ⦃(x,y)∣x^2+y^2<=4⦄\nB = ⦃(x,y)∣x^2+y^2<=1⦄";
+        let params = Params::new();
+        let _installed = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &params));
+        let f: Formula = parse_formula(src, &graph_core::expand::names()).expect("式");
+        let mut scene = SetScene::from_formula(&f, &coords, &params, &graph_core::expand::set_def).expect("集合");
+        let parts = graph_core::boundary::boundary_parts(&mut scene, &coords, &params).expect("境界");
+        let mut values: Vec<f64> = parts
+            .pieces
+            .iter()
+            .map(|p| p.nodes.iter().zip(&p.signs).map(|(n, s)| s * n.w * (-n.u[1] * n.frame[0][0] + n.u[0] * n.frame[0][1])).sum())
+            .collect();
+        values.sort_by(f64::total_cmp);
+        assert_eq!(values.len(), 2, "{src}: 部分 {values:?}");
+        assert!((values[0] + 2.0 * PI).abs() < 1e-9 && (values[1] - 8.0 * PI).abs() < 1e-9, "{src}: {values:?}");
+        assert!(parts.pieces.iter().all(|p| !p.mixed), "{src}");
+        // 連結成分: 外向き（正）1 つ・穴（負）1 つ
+        let comps = parts.components();
+        assert_eq!(comps.len(), 2, "{src}: {comps:?}");
+        assert!(comps[0] > 0.0 && comps[1] < 0.0, "{src}: {comps:?}");
+    }
+}
+
+/// 名前を付けた集合 A∖B（同じ円環）と、パラメータを使う集合
+#[test]
+fn boundary_integrals_of_named_sets_and_parameters() {
+    let defs = "A = ⦃(x,y)∣x^2+y^2<=4⦄\nB = ⦃(x,y)∣x^2+y^2<=1⦄\nD = ⦃(x,y)∣x^2+y^2<=1⦄";
+    for (set, want) in [("(A∖B)", 6.0 * PI), ("A", 8.0 * PI), ("D", 2.0 * PI), ("(A∩D)", 2.0 * PI)] {
+        let (v, notes) = boundary_value(&boundary_integral("x,y", set, "{vec}", "(-y,x)"), defs);
+        let v = v.unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!((v - want).abs() < 1e-7 * want, "{set} = {v}（正解 {want}）");
+        assert!(!notes.iter().any(|n| n.contains("精度に注意")), "{set}: {notes:?}");
+    }
+    let mut params = Params::new();
+    params.insert("a".into(), num_complex::Complex64::new(1.5, 0.0));
+    let src = boundary_integral("x,y", "⦃(x,y)∣x^2+y^2<=a^2⦄", "{vec}", "(-y,x)");
+    let (v, mut used) = graph_core::equation::eval_constant_with(&src, &params).expect("パラメータの集合");
+    // 値が数になる積分は、展開の途中で使ったパラメータに記録する（画面の `eval_range` と同じく合わせて見る）
+    used.extend(graph_core::expand::used_params());
+    assert!((v - 2.0 * PI * 2.25).abs() < 1e-8, "{v}");
+    assert!(used.iter().any(|u| u == "a"), "使ったパラメータ {used:?}");
+}
+
+/// 向きは、不等式の書き方（左右・符号）に依らない（等式の書き方で向きが変わる今の道に巻き込まれない。2.8）
+#[test]
+fn boundary_orientation_ignores_how_the_set_is_written() {
+    for set in [
+        "⦃(x,y)∣x^2+y^2<=1⦄",
+        "⦃(x,y)∣1>=x^2+y^2⦄",
+        "⦃(x,y)∣-x^2-y^2>=-1⦄",
+        "⦃(x,y)∣0<=1-x^2-y^2⦄",
+        "⦃(x,y)∣¬(x^2+y^2>1)⦄",
+    ] {
+        let (v, _) = boundary_value(&boundary_integral("x,y", set, "{vec}", "(-y,x)"), "");
+        let v = v.unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!((v - 2.0 * PI).abs() < 1e-9, "{set} = {v}");
+    }
+    for set in ["⦃(x,y)∣0<=x<=1,0<=y<=1⦄", "⦃(x,y)∣-x<=0,x-1<=0,0<=y,1>=y⦄", "⦃(x,y)∣0<=x∧x<=1∧-y<=0∧y<=1⦄"] {
+        let (v, _) = boundary_value(&boundary_integral("x,y", set, "{vec}", "(-y,x)"), "");
+        let v = v.unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!((v - 2.0).abs() < 1e-10, "{set} = {v}");
+    }
+    for set in ["⦃(x,y,z)∣x^2+y^2+z^2<=1⦄", "⦃(x,y,z)∣1>=x^2+y^2+z^2⦄"] {
+        let (v, _) = boundary_value(&boundary_integral("x,y,z", set, "{vec}", "(x,y,z)"), "");
+        let v = v.unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!((v - 4.0 * PI).abs() < 1e-7 * 4.0 * PI, "{set} = {v}");
+    }
+}
+
+/// 印 ds・dx・dy・dS・dx dy は、ほかの範囲の積分と同じ決まり（ds・dS は向きに依らない）
+#[test]
+fn boundary_integral_marks() {
+    let disk = disk();
+    let rows: Vec<(String, f64, f64)> = vec![
+        // 円周の長さ
+        (boundary_integral("x,y", disk, "{d_s}", "1"), 2.0 * PI, 1e-9),
+        // 円環の境界の長さ（外 4π + 内 2π。向きに依らない）
+        (boundary_integral("x,y", "⦃(x,y)∣1<=x^2+y^2<=4⦄", "{d_s}", "1"), 6.0 * PI, 1e-8),
+        // P dx + Q dy = −y dx + x dy
+        (format!("{}+{}", boundary_integral("x,y", disk, "{d_x}", "-y"), boundary_integral("x,y", disk, "{d_y}", "x")), 2.0 * PI, 1e-9),
+        // ∮ x dy = 面積
+        (boundary_integral("x,y", "⦃(x,y)∣0<=x<=2,0<=y<=3⦄", "{d_y}", "x"), 6.0, 1e-10),
+        // 球面の面積・∯ z dx dy = 体積
+        (boundary_integral("x,y,z", "⦃(x,y,z)∣x^2+y^2+z^2<=1⦄", "{d_S}", "1"), 4.0 * PI, 1e-7),
+        (boundary_integral("x,y,z", "⦃(x,y,z)∣x^2+y^2+z^2<=1⦄", "{d_x},{d_y}", "z"), 4.0 * PI / 3.0, 1e-7),
+        // 中身がほかの変数を含まない関数でも（ベクトル場の名前は使わない書き方）
+        (boundary_integral("x,y", disk, "{vec}", "(x^2-y,x+y^3)"), 2.0 * PI, 1e-9),
+    ];
+    let mut bad = vec![];
+    for (src, want, tol) in rows {
+        match boundary_value(&src, "").0 {
+            Ok(v) if (v - want).abs() <= tol * want.abs().max(1.0) => {}
+            r => bad.push(format!("{src} = {r:?}（正解 {want}）")),
+        }
+    }
+    assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// 説明の文: 境界の曲線・曲面の数と向き、入れなかった薄い部分・切れ目
+#[test]
+fn boundary_integral_notes() {
+    let (v, notes) = boundary_value(&boundary_integral("x,y", "⦃(x,y)∣1<=x^2+y^2<=4⦄", "{vec}", "(-y,x)"), "");
+    assert!(v.is_ok());
+    assert!(notes.iter().any(|n| n == "境界は 2 本の曲線: 外 1 本は反時計回り、内 1 本は時計回り（領域を左に見る向き）"), "{notes:?}");
+    let (_, notes) = boundary_value(&boundary_integral("x,y,z", "⦃(x,y,z)∣1<=x^2+y^2+z^2<=4⦄", "{vec}", "(x,y,z)"), "");
+    assert!(notes.iter().any(|n| n.starts_with("境界は 2 枚の曲面: 外 1 枚は外向き、内 1 枚は内向き")), "{notes:?}");
+    let (_, notes) = boundary_value(&boundary_integral("x,y", disk(), "{d_s}", "1"), "");
+    assert!(notes.iter().any(|n| n == "境界は 1 本の曲線"), "{notes:?}");
+    // 内部の無い円（薄い部分だけ）: 0 と説明
+    let (v, notes) = boundary_value(&boundary_integral("x,y", "⦃(x,y)∣(x^2+y^2-1)^2<=0⦄", "{vec}", "(-y,x)"), "");
+    assert_eq!(v, Ok(0.0));
+    assert!(notes.iter().any(|n| n.contains("内部") && n.contains("打ち消す")), "{notes:?}");
+    // 切れ目（x ≠ 0 で抜いた線）と、円板にはみ出した線分（薄い部分）は入れない
+    for set in ["⦃(x,y)∣x^2+y^2<=1∧x≠0⦄", "⦃(x,y)∣x^2+y^2<=1∨(y=0∧0<=x<=2)⦄"] {
+        let (v, notes) = boundary_value(&boundary_integral("x,y", set, "{vec}", "(-y,x)"), "");
+        let v = v.unwrap_or_else(|e| panic!("{set}: {e}"));
+        assert!((v - 2.0 * PI).abs() < 1e-9, "{set} = {v}");
+        assert!(notes.iter().any(|n| n == "内部の無い線・抜いた線は、行きと帰りで打ち消すので入れていません"), "{set}: {notes:?}");
+        assert!(!notes.iter().any(|n| n.contains("精度に注意")), "{set}: {notes:?}");
+    }
+}
+
+/// 自己検査: 境界の一部（√x の定義域の縁 x = 0）を見つけられない集合は、値に注意を付ける（黙って間違った値を出さない）
+#[test]
+fn boundary_self_check_flags_missing_parts() {
+    // 正しい境界は、y = −1・x = 1・y = √x と、x = 0（−1 ≤ y ≤ 0。定義域の縁で、原子の零点ではない）
+    let src = boundary_integral("x,y", "⦃(x,y)∣-1<=y,y<=sqrt(x),x<=1⦄", "{vec}", "(-y,x)");
+    let (v, notes) = boundary_value(&src, "");
+    assert!(v.is_ok(), "{v:?}");
+    assert!(notes.iter().any(|n| n.starts_with("精度に注意: 境界の検査が合いません。差 ")), "{notes:?}");
+    // 正しく見つかる集合には付かない
+    for (vars, set, f) in [
+        ("x,y", "⦃(x,y)∣0<=y,y<=sqrt(x),x<=1⦄", "(-y,x)"),
+        ("x,y", "⦃(x,y)∣abs(x)+abs(y)<=1⦄", "(-y,x)"),
+        ("x,y,z", "⦃(x,y,z)∣x^2+y^2<=1,0<=z<=1⦄", "(x,y,z)"),
+    ] {
+        let (v, notes) = boundary_value(&boundary_integral(vars, set, "{vec}", f), "");
+        assert!(v.is_ok(), "{set}: {v:?}");
+        assert!(!notes.iter().any(|n| n.contains("精度に注意")), "{set}: {notes:?}");
+    }
+}
+
+/// 曲面・曲線（等式のある集合）の ∂ は縁（BD6）。今は誤りで、黙って 0 にしない
+#[test]
+fn boundary_of_curves_and_surfaces_is_not_yet_integrated() {
+    let e = graph_core::equation::eval_constant(&boundary_integral("x,y,z", "⦃(x,y,z)∣z=0,x^2+y^2<=1⦄", "{vec}", "(-y,x,0)")).expect_err("曲面の縁");
+    assert!(e.contains("曲面の縁"), "{e}");
+    let e = graph_core::equation::eval_constant(&boundary_integral("x,y", "⦃(x,y)∣y=x^2,0<=x<=1⦄", "{vec}", "(-y,x)")).expect_err("曲線の端");
+    assert!(e.contains("曲線の端"), "{e}");
+}
+
+/// 時間（ネイティブの --release。ほかのビルドで忙しい PC では落ちることがあるので、3 回の最小）:
+/// 2D の行は 20 ms・球は 300 ms・殻は 1 秒以内
+#[test]
+fn boundary_integral_times() {
+    let best = |src: &str| -> f64 {
+        (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                let r = boundary_value(src, "").0;
+                assert!(r.is_ok(), "{src}: {r:?}");
+                t.elapsed().as_secs_f64()
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let rows = integral_rows();
+    let mut slow = vec![];
+    for (src, _, _) in &rows {
+        let limit = if src.contains("x^2+y^2+z^2<=1⦄") {
+            0.3
+        } else if src.contains("1<=x^2+y^2+z^2<=4") {
+            1.0
+        } else if src.contains("(x,y,z)") {
+            1.0
+        } else {
+            0.02
+        };
+        let t = best(src);
+        if t > limit {
+            slow.push(format!("{src}: {:.1} ms（上限 {:.0} ms）", t * 1e3, limit * 1e3));
+        }
+    }
+    assert!(slow.is_empty(), "{}", slow.join("\n"));
 }
 
 /// 曲面 S の縁の上の積分と面積分（F = (-y, x, 0)、∇×F = (0,0,2)）。(曲面の集合の式, 縁の値, 面積分の値, 許し)
