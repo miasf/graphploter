@@ -46,6 +46,10 @@
     regionViews: Record<string, { color: string; error?: string }>
     /** 範囲の欄の「表示」ボタン（描く・消すを切り替える） */
     onRegionShow: (name: string) => void
+    /** 範囲の欄で「向きを逆にする」を入れた範囲の名前（文書 11 の BD6） */
+    reversedRegions?: string[]
+    /** 範囲の欄の「逆向き」のチェックが切り替えられたとき */
+    onRegionReverse?: (name: string, on: boolean) => void
     /** この式の積分を描いていれば、その色・説明・誤り（描いていなければ undefined） */
     integralView?: IntegralViewInfo
     /** 「積分を描く」ボタン（描く・消すを切り替える） */
@@ -248,6 +252,8 @@
     onRegion,
     regionViews,
     onRegionShow,
+    reversedRegions = [],
+    onRegionReverse,
     integralView,
     onIntegralShow,
     onIntegralProgress,
@@ -496,7 +502,8 @@
   /** 積分記号の下に直接書いた範囲を描くための名前（App の inlineKey と同じ形） */
   const inlineNames = $derived(inlineRegions(item.latex).map((_, k) => `#${item.id}:${k}`))
   /** 式の中の積分の分類（何の積分か。範囲の書き方・次元と被積分関数の形から決める。範囲の欄が変われば変わる） */
-  const kinds = $derived(hasIntegral(item.latex) ? integralKinds(item.latex, regions) : [])
+  // 向きを逆にした範囲（reversedRegions）でも説明が変わるので、それも読む（文書 11 の BD6）
+  const kinds = $derived(hasIntegral(item.latex) && reversedRegions.length >= 0 ? integralKinds(item.latex, regions) : [])
   /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
   const targets = $derived(hasIntegral(item.latex) ? integralTargets(item.latex, regions) : [])
   const targetIndex = $derived(Math.min(item.integralTarget ?? 0, Math.max(0, targets.length - 1)))
@@ -1144,6 +1151,14 @@
           aria-pressed={name in regionViews}
           title={name in regionViews ? 'この範囲をグラフから消す' : 'この範囲をグラフに描く'}
           onclick={() => onRegionShow(name)}>{name in regionViews ? '表示中' : '表示'}</button>
+        <label class="region-rev" title="この範囲の向きを逆にする（向きのある積分 ∫_C F · dr・∬_S F · dS・∮_∂S は −1 倍。式に −{regionLabel(name)} と書いても同じ）">
+          <input
+            type="checkbox"
+            checked={reversedRegions.includes(name)}
+            aria-label="範囲 {regionLabel(name)} の向きを逆にする"
+            onchange={(e) => onRegionReverse?.(name, e.currentTarget.checked)}
+          />逆向き
+        </label>
       </div>
       {#if regionViews[name]?.error}
         <div class="region-error">{regionLabel(name)} を描けません: {regionViews[name].error}</div>
@@ -3181,6 +3196,15 @@
     background: color-mix(in srgb, var(--region-color) 18%, transparent);
     color: var(--text);
   }
+  .region-rev {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    color: var(--muted);
+    font-size: 12px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
   .region-error {
     margin-top: 2px;
     color: var(--error, #c0392b);
@@ -3410,7 +3434,7 @@
   }
   .region {
     display: grid;
-    grid-template-columns: auto 1fr auto;
+    grid-template-columns: auto 1fr auto auto;
     align-items: center;
     gap: 6px;
     margin-top: 4px;

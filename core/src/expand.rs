@@ -44,6 +44,8 @@ pub const MAX_NODES: usize = 1_500_000;
 const MAX_TERMS: usize = 2_000;
 const LIMIT_INDEX_SAMPLE: &str = "数列の添字を標本ごとに評価します";
 const LIMIT_INTEGRAL_SAMPLE: &str = "積分を標本ごとに評価します";
+/// 向きを逆にした範囲（`; {rev}`。文書 11 の BD6）の上の、向きの無い積分（ds・dS・dA・dV）の説明
+pub const UNORIENTED_NOTE: &str = "向きに依らない積分です（範囲の向きを逆にしても値は変わりません）";
 
 fn uses_internal_var(expr: &Expr, except: Option<&str>) -> bool {
     let mut vars = Vec::new();
@@ -2946,7 +2948,9 @@ impl<'a> Expander<'a> {
     /// $\mathbf F \cdot (\mathbf r_u \times \mathbf r_v)$）を掛けて、媒介変数の領域の上の積分にする。
     /// 媒介変数 `params` を渡さなければ、条件に出てくる名前のうち点の式に出てくるもの（出てくる順。面の向き $\mathbf r_u \times \mathbf r_v$ もこの順）。
     /// 条件の等式（`y = x^2`・`x = y = z`）は、媒介変数のどれかについて解いて点の式に入れる（[`Self::eliminate`]）。
-    /// `diffs` は積分の記号の d の後の文字（ds・dS・dV・dx …）。範囲の次元と合わなければ誤り（[`Self::measure_of`]）
+    /// `diffs` は積分の記号の d の後の文字（ds・dS・dV・dx …）。範囲の次元と合わなければ誤り（[`Self::measure_of`]）。
+    /// `rev` は範囲の向きを逆にする印（`; {rev}`。文書 11 の BD6）: 向きのある積分（F · dr・F · dS・座標の dx・dx dy）は −1 倍、
+    /// 向きの無い積分は値をそのままにして、説明に「向きに依らない積分です」
     #[allow(clippy::too_many_arguments)]
     fn parametric_integral(
         &mut self,
@@ -2957,6 +2961,7 @@ impl<'a> Expander<'a> {
         params: Option<Vec<String>>,
         coords: &[String],
         body: &Expr,
+        rev: bool,
     ) -> Result<Expr, String> {
         use crate::diff::{add, diff, mul, neg, sub};
         let mut comps: Vec<Expr> = match self.scalar(point)? {
@@ -2979,17 +2984,7 @@ impl<'a> Expander<'a> {
                         e => e.collect_vars(&mut in_cond),
                     }
                 }
-                let mut ps: Vec<String> = Vec::new();
-                for c in &comps {
-                    let mut vs = Vec::new();
-                    c.collect_vars(&mut vs);
-                    for v in vs {
-                        if in_cond.contains(&v) && !self.params.contains_key(&v) && !self.defs.map.contains_key(&v) && !ps.contains(&v) {
-                            ps.push(v);
-                        }
-                    }
-                }
-                ps
+                self.image_params(&comps, &in_cond)
             }
         };
         // 等式の条件を解いて、点の式に入れる。残りの条件は媒介変数の範囲
@@ -3002,7 +2997,7 @@ impl<'a> Expander<'a> {
             params = rest;
             // 1 次式に解けない等式（x² + y² = 1・x² + y² + z² = 1）が残れば、点を数値で探す
             if !unsolved.is_empty() {
-                return self.implicit_integral(&comps, &chains, &unsolved, &params, vec_mode, diffs, coords, body);
+                return self.implicit_integral(&comps, &chains, &unsolved, &params, vec_mode, diffs, coords, body, rev);
             }
         }
         let k = params.len();
@@ -3067,16 +3062,39 @@ impl<'a> Expander<'a> {
         let mut args = vec![Expr::Tuple(params.iter().map(|p| Expr::Var(p.clone())).collect())];
         args.extend(chains);
         args.push(integrand);
-        self.region_integral(&args)
+        let value = self.region_integral(&args)?;
+        Ok(match orientation(rev, vec_mode, measure) {
+            Some(true) => neg(value),
+            _ => value,
+        })
     }
 
-    /// 集合の境界の上の積分 `@intset((x, y), (x, y) ∈ ∂D; 印)(中身)`・`@intset((x, y, z), (x, y, z) ∈ ∂V; {vec})(F)`（文書 11 の BD5）。
+    /// 媒介変数の点の式 `comps` の媒介変数: 条件に出てくる名前 `in_cond`（パラメータ・定義の名前は除く）のうち、点の式に出てくるもの
+    /// （出てくる順）。面積分の面の向き r_u × r_v はこの順で、曲面の縁の上の積分（文書 11 の BD6）も同じ順で決める
+    fn image_params(&self, comps: &[Expr], in_cond: &[String]) -> Vec<String> {
+        let mut ps: Vec<String> = Vec::new();
+        for c in comps {
+            let mut vs = Vec::new();
+            c.collect_vars(&mut vs);
+            for v in vs {
+                if in_cond.contains(&v) && !self.params.contains_key(&v) && !self.defs.map.contains_key(&v) && !ps.contains(&v) {
+                    ps.push(v);
+                }
+            }
+        }
+        ps
+    }
+
+    /// 集合の境界の上の積分 `@intset((x, y), (x, y) ∈ ∂D; 印)(中身)`・`@intset((x, y, z), (x, y, z) ∈ ∂V; {vec})(F)`（文書 11 の BD5）と、
+    /// 曲面の縁の上の積分 `@intset((x, y, z), (x, y, z) ∈ ∂S; {vec})(F)`（S は等式のある集合か、媒介変数で書いた曲面。BD6）。
     /// 条件が「点 ∈ ∂（集合）」の 1 つだけのときに使う（当てはまらなければ None）。境界は集合から自動で見つけ
-    /// （[`crate::boundary::boundary_parts`]）、向きは文書 11 の 2.8 の決まり（平面の領域は D を左に見る向き、立体は外向きの法線）。
-    /// 等式の書き方・解いた座標の向きには依らない。印 `{vec}`・`{d_s}`・`{d_x}`・`{d_S}` は、ほかの範囲の積分と同じ決まり。
-    /// 自己検査: 同じ点と重みで、面積 ∮ x dy（立体は体積 ⅓∯ (x, y, z) · dS）を今の重積分と、∮ dr = 0（∯ dS = 0）を比べ、
-    /// 合わなければ値に注意を付ける（黙って間違った値を出さない）
-    fn boundary_integral(&mut self, vars_e: &Expr, chains: &[Expr], vec_mode: bool, diffs: &[String], body: &Expr) -> Result<Option<Expr>, String> {
+    /// （[`crate::boundary::boundary_parts`]）、向きは文書 11 の 2.8 の決まり（平面の領域は D を左に見る向き、立体は外向きの法線、
+    /// 曲面の縁は面の法線から右ねじ）。等式の書き方・解いた座標の向きには依らない（曲面の法線は、面積分と同じ決め方）。
+    /// 印 `{vec}`・`{d_s}`・`{d_x}`・`{d_S}` は、ほかの範囲の積分と同じ決まり。`rev` は範囲の向きを逆にする印（BD6）。
+    /// 自己検査: 同じ点と重みで、面積 ∮ x dy（立体は体積 ⅓∯ (x, y, z) · dS、曲面の縁は ½∮ r × dr = ∬_S n dS）と、
+    /// ∮ dr = 0（∯ dS = 0）を比べ、合わなければ値に注意を付ける（黙って間違った値を出さない）
+    #[allow(clippy::too_many_arguments)]
+    fn boundary_integral(&mut self, vars_e: &Expr, chains: &[Expr], vec_mode: bool, diffs: &[String], body: &Expr, rev: bool) -> Result<Option<Expr>, String> {
         use crate::boundary::integral::normal_of;
         use crate::eval::Program;
         use crate::logic::{Topo, TopoOp};
@@ -3096,6 +3114,10 @@ impl<'a> Expander<'a> {
             }
             _ => return Ok(None),
         };
+        // 媒介変数で書いた集合 ⦃r(u, v) ∣ 条件⦄ の境界（曲面なら縁）は、媒介変数の領域の境界を写したもの（BD6）
+        if let Some((point, cond)) = boundary_of_image(f, &lookup) {
+            return self.image_boundary_integral(&names, &point, &cond, vec_mode, diffs, body, rev).map(Some);
+        }
         let tree = crate::logic::topology(f, &names, &lookup)?;
         let Topo::Op(TopoOp::Boundary, inner) = tree else { return Ok(None) };
         let dims = names.len();
@@ -3126,45 +3148,32 @@ impl<'a> Expander<'a> {
             Ok(p)
         };
         let mut scene = crate::boundary::SetScene::from_topo(&tree, dims, &compile)?;
+        record_used_params(&used.borrow());
         if !scene.relative.is_empty() {
-            return Err(if dims == 3 {
-                "曲面の縁 ∂S の上の積分は、まだ計算できません（∂ は、体積のある集合 {(x, y, z) | 不等式} に使ってください）".into()
-            } else {
-                "曲線の端は点なので、その上の線積分はできません（∂ は、面積のある集合 {(x, y) | 不等式} に使ってください）".into()
-            });
+            // 等式のある集合: 曲面の縁（BD6）。曲線の端・点は誤り
+            if dims == 3 && scene.relative.len() == 1 {
+                return self.surface_boundary_integral(scene, &tree, &names, vec_mode, diffs, body, rev).map(Some);
+            }
+            return Err("曲線の端は点なので、その上の線積分はできません（∂ は、面積のある集合 {(x, y) | 不等式}・曲面 {(x, y, z) | 等式, 不等式} に使ってください）".into());
         }
         let parts = crate::boundary::boundary_parts(&mut scene, &names, self.params)?;
-        record_used_params(&used.borrow());
         record_used_params(&parts.used);
         let k = dims - 1;
         let measure = self.measure_of(k, dims, diffs, vec_mode, &[], &names)?;
         let oriented = vec_mode || matches!(measure, Measure::Coord(_) | Measure::Form(..));
-        // 被積分関数（関数の名前なら座標に当てはめる）
-        let coord_vars: Vec<Expr> = names.iter().map(|c| Expr::Var(c.clone())).collect();
-        let g = match self.val(body)? {
-            Val::S(s) => s,
-            Val::Fn { arity, body } if arity <= dims => apply_body(&body, &coord_vars[..arity]),
-            Val::Fn { .. } => return Err(fn_as_value_error(body)),
-        };
-        let fields: Vec<Expr> = match (&g, vec_mode) {
-            (Expr::Tuple(f), true) if f.len() == dims => f.clone(),
-            (Expr::Tuple(f), true) => return Err(format!("ベクトル場の成分の数（{}）を、点の成分の数（{dims}）にそろえてください", f.len())),
-            (_, true) => return Err("F · dr・F · dS の F はベクトル場 (P, Q, R) にしてください".into()),
-            (Expr::Tuple(_), false) => return Err("ベクトル場を積分するなら F · dr・F · dS の形で書いてください".into()),
-            (_, false) => vec![g.clone()],
-        };
+        let fields = self.boundary_fields(body, &names, vec_mode)?;
         if parts.no_interior {
             add_note(if dims == 2 {
                 "集合に内部（面積のある所）が見つかりません。内部の無い線・点の上は、行きと帰りで打ち消すので入れていません（値は 0）"
             } else {
                 "集合に内部（体積のある所）が見つかりません。内部の無い面・線の上は、表と裏で打ち消すので入れていません（値は 0）"
             });
+            orientation(rev, vec_mode, measure);
             return Ok(Some(Expr::Num(0.0)));
         }
-        // 点ごとに、場の成分ごとの係数（向きの符号 × 重み × 接線・法線の成分）と、自己検査の和
+        // 点ごとに、場の成分ごとの係数（向きの符号 × 重み × 接線・法線の成分）
         let mut pts: Vec<[f64; 3]> = Vec::new();
         let mut coefs: Vec<Vec<f64>> = vec![Vec::new(); fields.len()];
-        let (mut own, mut size, mut closure) = (0.0, 0.0, [0.0f64; 3]);
         for piece in &parts.pieces {
             for (nd, &s) in piece.nodes.iter().zip(&piece.signs) {
                 if s == 0.0 {
@@ -3174,11 +3183,6 @@ impl<'a> Expander<'a> {
                 let n = normal_of(dims, &nd.frame);
                 let dir = if dims == 2 { t } else { n };
                 pts.push(nd.u);
-                own += s * nd.w * if dims == 2 { nd.u[0] * t[1] } else { (nd.u[0] * n[0] + nd.u[1] * n[1] + nd.u[2] * n[2]) / 3.0 };
-                size += nd.w;
-                for (c, v) in closure.iter_mut().enumerate() {
-                    *v += s * nd.w * dir[c];
-                }
                 if vec_mode {
                     for (c, cv) in coefs.iter_mut().enumerate() {
                         cv.push(s * nd.w * dir[c]);
@@ -3192,20 +3196,8 @@ impl<'a> Expander<'a> {
                 });
             }
         }
-        // 自己検査 1: 面積・体積を、集合の領域の求積（塗る所の式。[`crate::boundary::BoundaryParts::measure`]）と比べる
-        let reference = parts.measure;
-        let mut off: Option<f64> = None;
-        if let Some(r) = reference {
-            let d = (own - r).abs();
-            if d > 1e-5 * r.abs().max(1e-300) {
-                off = Some(d);
-            }
-        }
-        // 自己検査 2: 閉じた境界の上では ∮ dr = 0（∯ dS = 0）
-        let gap = closure.iter().map(|v| v * v).sum::<f64>().sqrt();
-        if gap > 1e-6 * size.max(1e-300) {
-            off = Some(off.map_or(gap, |d| d.max(gap)));
-        }
+        // 自己検査: 面積・体積を集合の領域の求積（塗る所の式）と、∮ dr = 0（∯ dS = 0）を比べる
+        let off = crate::boundary::integral::self_check(&parts);
         // 説明
         let mixed = parts.pieces.iter().any(|p| p.mixed);
         if !mixed && !parts.pieces.is_empty() {
@@ -3236,7 +3228,37 @@ impl<'a> Expander<'a> {
         if let Some(d) = off {
             add_note(&format!("精度に注意: 境界の検査が合いません。差 {}", crate::sci2(d)));
         }
-        // 被積分関数が変数とパラメータだけの式なら、点で計算して足す（数になる）。そうでなければ Σ 係数 · f(点)
+        // 範囲の向きを逆にする印（BD6）
+        if orientation(rev, vec_mode, measure) == Some(true) {
+            coefs.iter_mut().flatten().for_each(|c| *c = -*c);
+        }
+        self.boundary_sum(&pts, &fields, &coefs, &names).map(Some)
+    }
+
+    /// 境界の上の積分の中身（関数の名前なら座標に当てはめる）を、場の成分の並びにする（`vec` ならベクトル場の成分、ほかは 1 つ）
+    fn boundary_fields(&mut self, body: &Expr, names: &[String], vec_mode: bool) -> Result<Vec<Expr>, String> {
+        let dims = names.len();
+        let coord_vars: Vec<Expr> = names.iter().map(|c| Expr::Var(c.clone())).collect();
+        let g = match self.val(body)? {
+            Val::S(s) => s,
+            Val::Fn { arity, body } if arity <= dims => apply_body(&body, &coord_vars[..arity]),
+            Val::Fn { .. } => return Err(fn_as_value_error(body)),
+        };
+        Ok(match (&g, vec_mode) {
+            (Expr::Tuple(f), true) if f.len() == dims => f.clone(),
+            (Expr::Tuple(f), true) => return Err(format!("ベクトル場の成分の数（{}）を、点の成分の数（{dims}）にそろえてください", f.len())),
+            (_, true) => return Err("F · dr・F · dS の F はベクトル場 (P, Q, R) にしてください".into()),
+            (Expr::Tuple(_), false) => return Err("ベクトル場を積分するなら F · dr・F · dS の形で書いてください".into()),
+            (_, false) => vec![g.clone()],
+        })
+    }
+
+    /// 境界の点 `pts`（座標 `names`）と、場の成分ごとの係数 `coefs` から値を作る。被積分関数が座標とパラメータだけの式なら、
+    /// 点で計算して足す（数になる）。そうでなければ Σ 係数 · f(点) の式
+    fn boundary_sum(&self, pts: &[[f64; 3]], fields: &[Expr], coefs: &[Vec<f64>], names: &[String]) -> Result<Expr, String> {
+        use crate::eval::Program;
+        let dims = names.len();
+        let vars: Vec<&str> = names.iter().map(String::as_str).collect();
         let at = |prog: &Program| -> Vec<f64> {
             let cols: Vec<Vec<f64>> = (0..dims).map(|l| pts.iter().map(|q| q[l]).collect()).collect();
             let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
@@ -3249,15 +3271,15 @@ impl<'a> Expander<'a> {
         let progs: Option<Vec<Program>> = fields.iter().map(|f| Program::compile_with(f, &vars, self.params).ok()).collect();
         if let Some(progs) = progs {
             let mut total = 0.0;
-            for (prog, cs) in progs.iter().zip(&coefs) {
+            for (prog, cs) in progs.iter().zip(coefs) {
                 record_used_params(prog.used_params());
                 total += at(prog).iter().zip(cs).map(|(f, c)| f * c).sum::<f64>();
             }
-            return Ok(Some(Expr::Num(total)));
+            return Ok(Expr::Num(total));
         }
         let mut terms = Vec::new();
         let mut count = 0;
-        for (f, cs) in fields.iter().zip(&coefs) {
+        for (f, cs) in fields.iter().zip(coefs) {
             for (u, c) in pts.iter().zip(cs) {
                 let put = f.substitute(&|v: &str| names.iter().position(|w| w == v).map(|l| Expr::Num(u[l])));
                 let term = Expr::Bin(BinOp::Mul, Box::new(Expr::Num(*c)), Box::new(put));
@@ -3268,7 +3290,251 @@ impl<'a> Expander<'a> {
                 terms.push(term);
             }
         }
-        Ok(Some(if terms.is_empty() { Expr::Num(0.0) } else { balanced(terms, BinOp::Add) }))
+        Ok(if terms.is_empty() { Expr::Num(0.0) } else { balanced(terms, BinOp::Add) })
+    }
+
+    /// 等式のある集合 S = {等式 F = 0, 条件}（空間の曲面）の縁 ∂S の上の積分（文書 11 の BD6）。`scene` は S の所属の式
+    /// （相対位相の面が F の原子 1 つ）、`tree` はその葉の選言標準形（展開済み）。
+    ///
+    /// **曲面の向きは、面積分 ∬_S F · dS と同じ決め方**（`parametric_integral` と同じ媒介変数 [`Self::image_params`] と
+    /// [`Self::eliminate`]）:
+    /// - F が 1 次式に解ける（z = 0・z = x² + y²）なら、解いた座標を残りの座標 (p₀, p₁) の式にした媒介変数の曲面
+    ///   r(p₀, p₁)（法線 r_{p₀} × r_{p₁}）。縁は (p₀, p₁) の平面の領域 D の境界を写したもの（[`Self::param_boundary`]。等式の書き方
+    ///   z = 0・0 = z・−z = 0 で向きは変わらない。面積分と同じ）
+    /// - 解けない（球面 x² + y² + z² = 1）なら法線は ∇F/|∇F|（F = 左辺 − 右辺。`implicit_integral` と同じ）。縁は等式 2 本の
+    ///   空間の曲線で、点ごとに T = n × ν の向きにそろえる（[`crate::boundary::integral::surface_edge_parts`]）
+    #[allow(clippy::too_many_arguments)]
+    fn surface_boundary_integral(
+        &mut self,
+        mut scene: crate::boundary::SetScene,
+        tree: &crate::logic::Topo<Vec<Vec<crate::logic::Lit>>>,
+        names: &[String],
+        vec_mode: bool,
+        diffs: &[String],
+        body: &Expr,
+        rev: bool,
+    ) -> Result<Expr, String> {
+        use crate::logic::{Lit, Op, Topo};
+        let rel = scene.relative[0];
+        // 葉の条件（出てきた順）
+        fn leaves<'t>(t: &'t Topo<Vec<Vec<Lit>>>, out: &mut Vec<&'t Lit>) {
+            match t {
+                Topo::Leaf(cs) => cs.iter().flatten().for_each(|l| out.push(l)),
+                Topo::Not(a) | Topo::Op(_, a) => leaves(a, out),
+                Topo::And(v) | Topo::Or(v) => v.iter().for_each(|a| leaves(a, out)),
+            }
+        }
+        let mut lits: Vec<&Lit> = Vec::new();
+        leaves(tree, &mut lits);
+        let is_surface = |l: &Lit| l.op == Op::Eq && scene.lit_atom(rel, &l.l, &l.r).is_some();
+        // 面の等式を、書いたとおりの (左辺, 右辺) で
+        let Some(eq) = lits.iter().find(|l| is_surface(l)) else { return Err("内部エラー: 曲面の等式が見つかりません".into()) };
+        let (l, r) = (eq.l.clone(), eq.r.clone());
+        let mut in_cond: Vec<String> = Vec::new();
+        for lit in &lits {
+            lit.l.collect_vars(&mut in_cond);
+            lit.r.collect_vars(&mut in_cond);
+        }
+        let coords: Vec<Expr> = names.iter().map(|v| Expr::Var(v.clone())).collect();
+        let ps = self.image_params(&coords, &in_cond);
+        let (solved, rest, unsolved) = self.eliminate(&ps, &[(l.clone(), r.clone())])?;
+        if unsolved.is_empty() && solved.len() == 1 && rest.len() == 2 {
+            // 1 次式に解ける等式: 媒介変数の曲面 r(p₀, p₁) と、その領域 D の境界
+            let back = |v: &str| solved.iter().find(|(w, _)| w == v).map(|(_, e)| e.clone());
+            let comps: Vec<Expr> = coords.iter().map(|c| c.substitute(&back)).collect();
+            let dtree = tree.try_map(&mut |cs: &Vec<Vec<Lit>>| {
+                Ok(cs
+                    .iter()
+                    .map(|c| c.iter().filter(|l| !is_surface(l)).map(|l| Lit { l: l.l.substitute(&back), op: l.op, r: l.r.substitute(&back) }).collect())
+                    .collect::<Vec<Vec<Lit>>>())
+            })?;
+            return self.param_boundary(comps, rest, &dtree, names, vec_mode, diffs, body, rev);
+        }
+        if ps.len() != 3 || !unsolved.is_empty() && unsolved.len() != 1 {
+            return Err("曲面の縁の上の積分は、等式 1 つと不等式で書いた曲面 {(x, y, z) | 等式, 不等式} で使ってください".into());
+        }
+        // 1 次式に解けない等式: 法線は ∇F/|∇F|（F = 左辺 − 右辺）
+        let f = crate::diff::sub(l, r);
+        let unit = |_: [f64; 3], g: [f64; 3]| -> [f64; 3] {
+            let n = (g[0] * g[0] + g[1] * g[1] + g[2] * g[2]).sqrt();
+            if n.is_finite() && n > 0.0 {
+                [g[0] / n, g[1] / n, g[2] / n]
+            } else {
+                [0.0; 3]
+            }
+        };
+        let parts = crate::boundary::integral::surface_edge_parts(&mut scene, &f, names, self.params, &unit, true)?;
+        record_used_params(&parts.used);
+        let measure = self.measure_of(1, 3, diffs, vec_mode, &[], names)?;
+        let fields = self.boundary_fields(body, names, vec_mode)?;
+        let mut pts: Vec<[f64; 3]> = Vec::new();
+        let mut coefs: Vec<Vec<f64>> = vec![Vec::new(); fields.len()];
+        for piece in &parts.pieces {
+            for (nd, &s) in piece.nodes.iter().zip(&piece.signs) {
+                if s == 0.0 {
+                    continue;
+                }
+                let t = nd.frame[0];
+                pts.push(nd.u);
+                if vec_mode {
+                    for (c, cv) in coefs.iter_mut().enumerate() {
+                        cv.push(s * nd.w * t[c]);
+                    }
+                    continue;
+                }
+                coefs[0].push(match measure {
+                    Measure::Coord(j) => s * nd.w * t[j],
+                    _ => nd.w,
+                });
+            }
+        }
+        if parts.no_interior {
+            add_note("曲面が見つかりません（等式と条件を満たす点がありません）");
+        } else if parts.pieces.is_empty() {
+            add_note(NO_EDGE_NOTE);
+        } else {
+            let mixed = parts.pieces.iter().any(|p| p.mixed);
+            if mixed {
+                add_note("縁の一部は近似");
+            } else {
+                add_note(&edge_note(parts.components().len()));
+            }
+            if parts.thin || parts.crack {
+                add_note("曲面から抜いた線・はみ出した線は、行きと帰りで打ち消すので入れていません");
+            }
+            if let Some(d) = crate::boundary::integral::self_check(&parts) {
+                add_note(&format!("精度に注意: 縁の検査が合いません。差 {}", crate::sci2(d)));
+            }
+        }
+        if orientation(rev, vec_mode, measure) == Some(true) {
+            coefs.iter_mut().flatten().for_each(|c| *c = -*c);
+        }
+        self.boundary_sum(&pts, &fields, &coefs, names)
+    }
+
+    /// 媒介変数で書いた集合 ⦃`point` ∣ `cond`⦄ の境界の上の積分（文書 11 の BD6）。曲面なら縁、平面の領域・立体なら境界。
+    /// 媒介変数は面積分と同じ決め方（[`Self::image_params`]: 条件に出てくる名前のうち、点の式に出てくるもの。出てくる順）
+    #[allow(clippy::too_many_arguments)]
+    fn image_boundary_integral(
+        &mut self,
+        names: &[String],
+        point: &Expr,
+        cond: &crate::parser::Formula,
+        vec_mode: bool,
+        diffs: &[String],
+        body: &Expr,
+        rev: bool,
+    ) -> Result<Expr, String> {
+        let comps: Vec<Expr> = match self.scalar(point)? {
+            Expr::Tuple(items) => items,
+            e => vec![e],
+        };
+        if comps.len() != names.len() {
+            return Err(format!("点の成分の数（{}）を、集合の点の成分の数（{}）にそろえてください", names.len(), comps.len()));
+        }
+        let mut in_cond: Vec<String> = Vec::new();
+        cond.collect_vars(&mut in_cond);
+        let params = self.image_params(&comps, &in_cond);
+        let lookup = |n: &str| set_def(n);
+        let clauses = crate::logic::clauses(cond, &params, &lookup)?;
+        let leaf = clauses
+            .into_iter()
+            .map(|c| c.into_iter().map(|l| Ok(crate::logic::Lit { l: self.scalar(&l.l)?, op: l.op, r: self.scalar(&l.r)? })).collect::<Result<Vec<_>, String>>())
+            .collect::<Result<Vec<_>, String>>()?;
+        self.param_boundary(comps, params, &crate::logic::Topo::Leaf(leaf), names, vec_mode, diffs, body, rev)
+    }
+
+    /// 媒介変数 `params` の領域 D（所属は `tree`。展開済みの選言標準形）を写像 `comps` で写した集合 r(D) の境界・縁の上の積分
+    /// （文書 11 の BD6。[`crate::boundary::integral::param_edge`]）。曲面の縁は ∂D を写したもので、向きは法線 r_{p₀} × r_{p₁} から
+    /// 右ねじ（面積分と同じ法線）。平面の領域・立体は、写像が向きを逆にすれば逆にたどる
+    #[allow(clippy::too_many_arguments)]
+    fn param_boundary(
+        &mut self,
+        comps: Vec<Expr>,
+        params: Vec<String>,
+        tree: &crate::logic::Topo<Vec<Vec<crate::logic::Lit>>>,
+        names: &[String],
+        vec_mode: bool,
+        diffs: &[String],
+        body: &Expr,
+        rev: bool,
+    ) -> Result<Expr, String> {
+        use crate::eval::Program;
+        let (k, dim) = (params.len(), comps.len());
+        if k == 1 {
+            return Err("曲線の端は点なので、その上の線積分はできません（∂ は、曲面・平面の領域・立体に使ってください）".into());
+        }
+        let vars: Vec<&str> = params.iter().map(String::as_str).collect();
+        let consts = self.params;
+        let used: RefCell<Vec<String>> = RefCell::new(Vec::new());
+        let compile = |e: &Expr| -> Result<Program, String> {
+            let p = Program::compile_with(e, &vars, consts).map_err(|_| format!("媒介変数の範囲は、媒介変数 {} とパラメータだけの式で書いてください", params.join(", ")))?;
+            used.borrow_mut().extend(p.used_params().iter().cloned());
+            Ok(p)
+        };
+        let mut dscene = crate::boundary::SetScene::from_topo(tree, k, &compile)?;
+        record_used_params(&used.borrow());
+        if !dscene.relative.is_empty() {
+            return Err("媒介変数の範囲に等式があると、境界の上の積分はできません（媒介変数の範囲は不等式で書いてください）".into());
+        }
+        let edge = crate::boundary::integral::param_edge(&mut dscene, &params, &comps, self.params)?;
+        record_used_params(&edge.used);
+        let measure = self.measure_of(k - 1, dim, diffs, vec_mode, &[], names)?;
+        let fields = self.boundary_fields(body, names, vec_mode)?;
+        if edge.parts.no_interior {
+            add_note("媒介変数の範囲に内部（面積・体積のある所）が見つかりません（値は 0）");
+            orientation(rev, vec_mode, measure);
+            return Ok(Expr::Num(0.0));
+        }
+        let len = |v: [f64; 3]| (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        let mut pts: Vec<[f64; 3]> = Vec::with_capacity(edge.nodes.len());
+        let mut coefs: Vec<Vec<f64>> = vec![Vec::with_capacity(edge.nodes.len()); fields.len()];
+        for nd in &edge.nodes {
+            pts.push(nd.r);
+            if vec_mode {
+                for (c, cv) in coefs.iter_mut().enumerate() {
+                    cv.push(nd.w * nd.v[c]);
+                }
+                continue;
+            }
+            coefs[0].push(match measure {
+                Measure::Coord(j) => nd.w * nd.v[j],
+                Measure::Form(j, pos) => nd.w * if pos { nd.v[j] } else { -nd.v[j] },
+                // 向きに依らない積分（∮ f ds）は継ぎ目の行きと帰りが打ち消さないので、本当の縁の点だけ
+                Measure::Natural | Measure::Plain => {
+                    if nd.edge {
+                        nd.w * len(nd.v)
+                    } else {
+                        0.0
+                    }
+                }
+            });
+        }
+        // 説明
+        let seams = edge.total_size - edge.edge_size > 1e-6 * edge.total_size.max(1e-300);
+        if k == 2 && dim == 3 {
+            if edge.edge_size <= 1e-6 * edge.total_size || edge.total_size == 0.0 {
+                add_note(NO_EDGE_NOTE);
+            } else {
+                add_note(&edge_note(edge.components));
+            }
+        } else {
+            let what = if k == 2 { "曲線（写した領域を左に見る向き）" } else { "曲面（写した立体の外向きの法線）" };
+            add_note(&format!("境界は {} {}の{what}", edge.components, if k == 2 { "本" } else { "枚" }));
+            if edge.flipped {
+                add_note("写像が向きを逆にするので、媒介変数の範囲の境界を逆向きにたどります");
+            }
+        }
+        if seams {
+            add_note("継ぎ目（行きと帰り）と 1 点につぶれた辺は、打ち消し合います");
+        }
+        if let Some(d) = crate::boundary::integral::self_check(&edge.parts) {
+            add_note(&format!("精度に注意: 媒介変数の範囲の境界の検査が合いません。差 {}", crate::sci2(d)));
+        }
+        if orientation(rev, vec_mode, measure) == Some(true) {
+            coefs.iter_mut().flatten().for_each(|c| *c = -*c);
+        }
+        self.boundary_sum(&pts, &fields, &coefs, names)
     }
 
     /// 1 次式に解けない等式で書いた曲線・曲面（`{(x, y) | x² + y² = 1}`・`{(x, y, z) | x² + y² + z² = 1, z ≥ 0}`）の上の積分。
@@ -3288,6 +3554,7 @@ impl<'a> Expander<'a> {
         diffs: &[String],
         coords: &[String],
         body: &Expr,
+        rev: bool,
     ) -> Result<Expr, String> {
         use crate::diff::{diff, sub};
         use crate::eval::{as_real, Program};
@@ -3417,6 +3684,10 @@ impl<'a> Expander<'a> {
                 }
             };
             coefs[0].push(n.w * c);
+        }
+        // 範囲の向きを逆にする印（文書 11 の BD6）
+        if orientation(rev, vec_mode, measure) == Some(true) {
+            coefs.iter_mut().flatten().for_each(|c| *c = -*c);
         }
         // 被積分関数が変数とパラメータだけの式なら、点で計算して足す（数になる）。そうでなければ Σ 係数 · f(点)
         let progs: Option<Vec<Program>> = fields.iter().map(|f| Program::compile_with(f, &names, self.params).ok()).collect();
@@ -3758,12 +4029,16 @@ impl<'a> Expander<'a> {
         let (Some(vars_e), Some(body)) = (args.first(), args.last()) else { return Err("内部エラー: 領域の積分の形".into()) };
         // 点が変数の組でなければ（媒介変数の式）、線積分・面積分・体積分。`; {vec}`・`; {d_s}` の印も、ここで取り出す
         let mut vec_mode = false;
+        // `; {rev}`: 範囲の向きを逆にする（文書 11 の BD6。範囲の欄の「向きを逆にする」と、書き方 −S・−C）
+        let mut rev = false;
         let mut diffs: Vec<String> = Vec::new();
         for a in &args[1..args.len() - 1] {
             let Expr::Op { op, .. } = a else { continue };
             let Some(m) = op.strip_prefix("mode:") else { continue };
             if m == "vec" {
                 vec_mode = true;
+            } else if m == "rev" {
+                rev = !rev;
             } else if let Some(d) = m.strip_prefix("d_") {
                 diffs.push(d.to_string());
             } else {
@@ -3780,14 +4055,14 @@ impl<'a> Expander<'a> {
             let n = if let Expr::Tuple(items) = e { items.len() } else { 1 };
             names.len() == n && (1..names.len()).all(|i| !names[..i].contains(&names[i]))
         };
-        // 条件が「点 ∈ ∂（集合）」だけなら、集合の境界の上の積分（文書 11 の BD5）
-        if let Some(e) = self.boundary_integral(vars_e, &chains, vec_mode, &diffs, body)? {
+        // 条件が「点 ∈ ∂（集合）」だけなら、集合の境界の上の積分（文書 11 の BD5・BD6）
+        if let Some(e) = self.boundary_integral(vars_e, &chains, vec_mode, &diffs, body, rev)? {
             return Ok(e);
         }
         const XYZ: [&str; 3] = ["x", "y", "z"];
         if vec_mode || !plain_vars(vars_e) {
             let coords: Vec<String> = XYZ.iter().map(|c| c.to_string()).collect();
-            return self.parametric_integral(vars_e, &chains, vec_mode, &diffs, None, &coords, body);
+            return self.parametric_integral(vars_e, &chains, vec_mode, &diffs, None, &coords, body, rev);
         }
         // 変数の組 (x, y, z) の範囲: 等式の条件（y = x², x = y = z）があれば、解いて曲線・曲面の積分にする。
         // 無ければ、積分の d の文字が範囲の次元と合うかだけ確かめて、今までの重積分
@@ -3797,7 +4072,11 @@ impl<'a> Expander<'a> {
             _ => Vec::new(),
         };
         if !split_equalities(&chains).0.is_empty() {
-            return self.parametric_integral(vars_e, &chains, false, &diffs, Some(names.clone()), &names, body);
+            return self.parametric_integral(vars_e, &chains, false, &diffs, Some(names.clone()), &names, body, rev);
+        }
+        // 平面の領域・立体の上の重積分は、向きに依らない
+        if rev {
+            add_note(UNORIENTED_NOTE);
         }
         if !diffs.is_empty() {
             match self.measure_of(names.len(), names.len(), &diffs, false, &names, &names)? {
@@ -5098,6 +5377,52 @@ enum Measure {
     Coord(usize),
     /// 曲面の上の dx dy: 法線 r_u × r_v の i 番目の成分（false なら向きが逆）
     Form(usize, bool),
+}
+
+/// 範囲の向きを逆にする印 `; {rev}`（文書 11 の BD6）の扱い。印が無ければ None。向きのある積分（F · dr・F · dS・曲線の上の dx・
+/// 曲面の上の dx dy）なら Some(true)（値を −1 倍する）。向きの無い積分（ds・dS・dA・dV・媒介変数の d）なら、値はそのままで
+/// 説明「向きに依らない積分です」を足して Some(false)
+fn orientation(rev: bool, vec_mode: bool, measure: Measure) -> Option<bool> {
+    if !rev {
+        return None;
+    }
+    let oriented = vec_mode || matches!(measure, Measure::Coord(_) | Measure::Form(..));
+    if !oriented {
+        add_note(UNORIENTED_NOTE);
+    }
+    Some(oriented)
+}
+
+/// 縁の無い曲面（球面・トーラス）の説明（文書 11 の BD6）
+const NO_EDGE_NOTE: &str = "縁がありません（閉じた曲面。値は 0）";
+
+/// 曲面の縁の説明（文書 11 の BD6）
+fn edge_note(curves: usize) -> String {
+    format!("曲面の縁は {curves} 本の曲線: 向きは面の法線から右ねじ（法線の先から見て反時計回り）")
+}
+
+/// 条件が「点 ∈ ∂（媒介変数で書いた集合 ⦃r(u, v) ∣ 条件⦄）」なら、その点の式と条件（文書 11 の BD6）。
+/// 名前の集合は定義をたどる。点が変数の組（⦃(x, y, z) ∣ …⦄）の集合は None（等式・不等式で書いた集合の道）
+fn boundary_of_image(f: &crate::parser::Formula, sets: crate::logic::SetLookup) -> Option<(Expr, crate::parser::Formula)> {
+    use crate::parser::{Formula, SetE};
+    let Formula::In(_, SetE::Boundary(inner)) = f else { return None };
+    let mut s: SetE = (**inner).clone();
+    for _ in 0..32 {
+        match s {
+            SetE::Named(n) => s = sets(&n)?,
+            SetE::Builder { point, cond } => {
+                let items: Vec<&Expr> = match &point {
+                    Expr::Tuple(items) => items.iter().collect(),
+                    e => vec![e],
+                };
+                let plain = items.iter().all(|e| matches!(e, Expr::Var(_)))
+                    && (1..items.len()).all(|i| !items[..i].iter().any(|e| *e == items[i]));
+                return (!plain).then(|| (point.clone(), *cond));
+            }
+            _ => return None,
+        }
+    }
+    None
 }
 
 /// 媒介変数 k 個・点の成分 dim 個の範囲の呼び名

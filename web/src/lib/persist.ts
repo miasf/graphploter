@@ -135,6 +135,8 @@ export interface SavedState {
   regions?: Record<string, string>
   /** グラフに描いている積分の範囲の名前（古い保存データには無い） */
   regionsShown?: string[]
+  /** 範囲の欄で「向きを逆にする」を入れた範囲の名前（文書 11 の BD6。古い保存データには無い） */
+  reversedRegions?: string[]
   /** 積分を描いている式の番号（items の中の位置。古い保存データには無い） */
   integralsShown?: number[]
   /** マウスの操作モード（古い保存データには無い） */
@@ -191,6 +193,10 @@ export function isState(x: unknown): x is SavedState {
     if (key in s && !Array.isArray(s[key])) delete s[key]
   }
   if ('regions' in s && (typeof s.regions !== 'object' || s.regions === null || Array.isArray(s.regions))) delete s.regions
+  if ('reversedRegions' in s) {
+    if (Array.isArray(s.reversedRegions)) s.reversedRegions = s.reversedRegions.filter((n) => typeof n === 'string')
+    else delete s.reversedRegions
+  }
   // 座標の範囲: 古い保存データでは数値 [最小, 最大] だった。式（文字列）にそろえる。2 つそろっていないものは「範囲なし」
   if (Array.isArray(s.space.ranges)) {
     const end = (v: unknown) => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v))
