@@ -1,5 +1,5 @@
 // valueText.ts のテスト（文書 2 の V1）。実行: npm test
-import { formatApprox, formatNumber, shownValue, valueText } from './valueText.ts'
+import { directionalNotes, directionalReport, formatApprox, formatNumber, shownValue, valueText } from './valueText.ts'
 import type { ShownValue } from './types.ts'
 
 let failures = 0
@@ -68,6 +68,46 @@ check('shownValue 組', shownValue([2, 1, 3, 0, 1, 4, 0, 1, 0, 0, 0]), tuple([4,
 check('shownValue リスト', shownValue([3, 3, 1, 0, 3, 1, 0, 4, 0, 9, 0]), list([1, 4, 9]))
 check('shownValue 組のリスト', shownValue([4, 2, 2, 0, 2, 1, 0, 2, 0, 3, 0, 4, 0])?.items.length, 2)
 check('shownValue 長さが合わない', shownValue([1, 1, 1, 0, 1, 3]), undefined)
+
+// 点での方向微分の説明（文書 2 の W1）。並びは core/tests/directional.rs と同じ
+const ddir = (flat: number[]) => {
+  const r = directionalReport(flat)
+  return r ? directionalNotes(r) : undefined
+}
+const N = NaN
+check('方向微分 空', directionalReport([]), undefined)
+check('方向微分 一致', ddir([3.2, 1, 3.2, 1, 3.2, 1, 1, 0, 3.2, N, 2]), [])
+check('方向微分 読み', directionalReport([0, 1, 0.25, 1, 0.25, 0, 2, 2, 0, N, 2]), {
+  symbolic: 0, twoSided: 'value', limit: 0.25, right: 0.25, linear: false, shown: 'limit', reason: 'gradient', gradient: 0, direction: N, dims: 2, name: 'f',
+})
+// 関数の名前（D_u g(0, 0) なら g）
+check('方向微分 関数の名前', directionalNotes(directionalReport([0, 1, 0.24564774821694, 1, 0.24564774821694, 0, 2, 2, 0, N, 2], 'g')!), [
+  'この点で g は微分可能ではないので、∇g·û は使えません（定義の極限で計算）',
+  '方向微分が向き u について 1 次ではありません（8 方向の値が A cos θ + B sin θ の形になりません）',
+  '偏微分から作った ∇g·û ≈ 0 と、定義の極限が違います',
+])
+check('方向微分 微分可能でない（x²y/(x²+y²)）', ddir([0, 1, 0.24564774821694, 1, 0.24564774821694, 0, 2, 2, 0, N, 2]), [
+  'この点で f は微分可能ではないので、∇f·û は使えません（定義の極限で計算）',
+  '方向微分が向き u について 1 次ではありません（8 方向の値が A cos θ + B sin θ の形になりません）',
+  '偏微分から作った ∇f·û ≈ 0 と、定義の極限が違います',
+])
+check('方向微分 片側だけ（|x| + |y|）', ddir([0, 4, N, 1, 1.3817732907229655, 2, 0, 0, N, N, 2]), ['両側の方向微分はありません（h → 0⁺ の片側なら ≈ 1.381773291）'])
+check('方向微分 片側も無い', ddir([N, 4, N, 0, N, 2, 0, 0, N, N, 2]), ['両側の方向微分はありません'])
+check('方向微分 f(a) が無い', ddir([N, 5, N, 0, N, 2, 0, 0, N, N, 2]), ['この点で f が定義されていないので、方向微分はありません'])
+check('方向微分 記号微分の取り違え', ddir([0, 1, 1.4142135623730951, 1, 1.4142135623730951, 1, 2, 0, 1.4142135623730951, N, 2]), [
+  '記号微分の ∇f·û ≈ 0 が定義の極限と合わないので、定義の極限で計算しました',
+])
+check('方向微分 ほかの向き', ddir([N, 1, 0, 1, 0, 2, 2, 4, 0, 1, 2])?.[1], 'θ = π/4 の向きでは、両側の方向微分がありません')
+check('方向微分 3 変数の軸', ddir([N, 1, 0, 1, 0, 2, 2, 4, 0, 2, 3])?.[1], 'z 軸の向きでは、両側の方向微分がありません')
+check('方向微分 値は一致・1 次でない', ddir([0, 1, 0, 1, 0, 0, 1, 3, 0, N, 2]), [
+  '値は定義の極限と一致しますが、この点で f は微分可能ではありません',
+  '方向微分が向き u について 1 次ではありません（8 方向の値が A cos θ + B sin θ の形になりません）',
+])
+check('方向微分 確かめられない', ddir([2, 0, N, 0, N, 2, 3, 0, N, N, 2]), ['定義の極限を数値で確かめられませんでした（値は記号微分の ∇f·û）'])
+check('方向微分 判定できない・片側だけ（√x の原点）', ddir([Infinity, 0, N, 2, Infinity, 2, 4, 0, N, N, 2]), [
+  '方向微分の値は判定できません（記号微分でも定義の極限でも求まりません）',
+  'h → 0⁺ の片側の極限は ≈ ∞',
+])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('valueText.ts: すべて成功')

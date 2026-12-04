@@ -1,6 +1,6 @@
 // 値の書式（計画 docs/plan-analysis.md の V1）。エンジン（core/src/value.rs の `flatten`）が f64 で返した値を、画面の文字にする。
 // 近似値の表示だけを受け持つ（厳密値は ExactValue.svelte）。頂点の座標（f32）から値を読む道は使わない
-import type { ShownValue } from './types'
+import type { DirectionalReport, ShownValue } from './types'
 
 const SUP: Record<string, string> = { '-': '⁻', '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹' }
 
@@ -109,4 +109,85 @@ export function shownValue(flat: ArrayLike<number>): ShownValue | undefined {
     items.push(row)
   }
   return { shape, items, total: flat[4], numeric: flat[3] === 1 }
+}
+
+const TWO_SIDED = ['unknown', 'value', 'value', 'oscillating', 'split', 'undefined'] as const
+const DIR_SHOWN = ['none', 'symbolic', 'limit', 'unchecked', 'undecided'] as const
+const DIR_REASON = ['none', 'infinite', 'gradient', 'nonlinear', 'direction'] as const
+
+/**
+ * エンジンの `MeshResult::ddir_report()` の並び（文書 2 の W1。core/src/directional.rs の `flatten`）
+ * `[S, 両側の状態, 両側の値, 右の状態, 右の値, 1 次か, 出した値, 理由, 偏微分からの ∇f·û, 理由の向き, 変数の数]` を読む。空なら undefined
+ */
+export function directionalReport(flat: ArrayLike<number>, name = 'f'): DirectionalReport | undefined {
+  if (flat.length !== 11) return undefined
+  const twoSided = TWO_SIDED[flat[1]]
+  const shown = DIR_SHOWN[flat[6]]
+  const reason = DIR_REASON[flat[7]]
+  if (!twoSided || !shown || !reason) return undefined
+  return {
+    symbolic: flat[0],
+    twoSided,
+    limit: flat[2],
+    // 右の状態 1（有限）・2（無限）のときだけ値がある
+    right: flat[3] === 1 || flat[3] === 2 ? flat[4] : undefined,
+    linear: flat[5] === 0 ? false : flat[5] === 1 ? true : null,
+    shown,
+    reason,
+    gradient: flat[8],
+    direction: flat[9],
+    dims: flat[10],
+    name: name || 'f',
+  }
+}
+
+const ANGLES = ['0', 'π/4', 'π/2', '3π/4']
+
+/** 微分可能でない理由の文（2.3。理由に使った数を添える） */
+function brokenText(r: DirectionalReport): string[] {
+  const out: string[] = []
+  // 1 次でないことは、ほかの理由が先に立っても添える（2.4 の 8 方向の確かめ）
+  if (r.reason === 'nonlinear' || r.linear === false) out.push('方向微分が向き u について 1 次ではありません（8 方向の値が A cos θ + B sin θ の形になりません）')
+  if (r.reason === 'infinite') out.push('方向微分が有限ではありません')
+  if (r.reason === 'gradient') out.push(`偏微分から作った ∇${r.name}·û ≈ ${formatNumber(r.gradient)} と、定義の極限が違います`)
+  if (r.reason === 'direction') {
+    const where = r.dims === 2 ? `θ = ${ANGLES[r.direction] ?? '?'} の向き` : `${'xyz'[r.direction] ?? '?'} 軸の向き`
+    out.push(`${where}では、両側の方向微分がありません`)
+  }
+  return out
+}
+
+/**
+ * 点での方向微分の説明（値の欄の下に出す文。文書 2 の 2.3 の言葉）。
+ * 記号の値と定義の極限が一致し、微分可能でない理由も無ければ空（値だけ。「微分可能です」とは言わない）
+ */
+export function directionalNotes(r: DirectionalReport): string[] {
+  const f = r.name
+  switch (r.shown) {
+    case 'none':
+      if (r.twoSided === 'undefined') return [`この点で ${f} が定義されていないので、方向微分はありません`]
+      if (r.twoSided === 'oscillating') return ['定義の極限 h → 0 が振動するので、方向微分はありません']
+      return [`両側の方向微分はありません${r.right !== undefined ? `（h → 0⁺ の片側なら ≈ ${formatNumber(r.right)}）` : ''}`]
+    case 'symbolic':
+      return r.reason === 'none' ? [] : [`値は定義の極限と一致しますが、この点で ${f} は微分可能ではありません`, ...brokenText(r)]
+    case 'limit':
+      if (r.reason !== 'none') return [`この点で ${f} は微分可能ではないので、∇${f}·û は使えません（定義の極限で計算）`, ...brokenText(r)]
+      // 記号微分が場合分けの境目・0 割りで正しい ∇f·û にならなかった（微分可能でないとは言えない）
+      return [
+        Number.isNaN(r.symbolic)
+          ? `記号微分の ∇${f}·û がこの点で計算できない（0 で割るなど）ので、定義の極限で計算しました`
+          : `記号微分の ∇${f}·û ≈ ${formatNumber(r.symbolic)} が定義の極限と合わないので、定義の極限で計算しました`,
+      ]
+    case 'unchecked':
+      return [`定義の極限を数値で確かめられませんでした（値は記号微分の ∇${f}·û）`, ...oneSided(r)]
+    case 'undecided':
+      return r.reason === 'none'
+        ? ['方向微分の値は判定できません（記号微分でも定義の極限でも求まりません）', ...oneSided(r)]
+        : [`方向微分の値は判定できません。この点で ${f} は微分可能ではありません`, ...brokenText(r), ...oneSided(r)]
+  }
+}
+
+/** 両側の極限が判定できなくても、右の極限が求まっていれば添える（D7。√x の原点の x の向きのように、片側でしか f が定義されないとき） */
+function oneSided(r: DirectionalReport): string[] {
+  return r.twoSided === 'unknown' && r.right !== undefined ? [`h → 0⁺ の片側の極限は ≈ ${formatNumber(r.right)}`] : []
 }

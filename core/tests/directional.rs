@@ -133,3 +133,225 @@ fn sequence_terms_named_d_are_unchanged() {
     assert!((seq("D_(3)").unwrap() - 1.0 / 3.0).abs() <= 1e-15);
     assert!((seq("D_(2)+D_(4)").unwrap() - 0.75).abs() <= 1e-15);
 }
+
+// ---------------------------------------------------------------------------
+// W1: 点での方向微分を、定義の極限でも求める（文書 2 の W1。2.3・2.4）
+// ---------------------------------------------------------------------------
+
+/// 点での方向微分の確かめ（`MeshResult::ddir_report`）を読んだもの
+#[derive(Debug)]
+struct Ddir {
+    /// 式の値（V0 の値の欄。値なしは NaN）
+    value: f64,
+    symbolic: f64,
+    /// 両側の状態: 0 判定できない、1 有限、2 無限、3 振動、4 左右が違う、5 f(a) が定義されない
+    state: u8,
+    limit: f64,
+    right_state: u8,
+    right: f64,
+    /// 0 いいえ、1 はい、2 分からない
+    linear: u8,
+    /// 0 無い、1 記号の値、2 定義の極限、3 記号の値（確かめられない）、4 判定できない
+    shown: u8,
+    /// 微分可能でない理由: 0 言えない、1 有限でない、2 偏微分の ∇f·û と違う、3 1 次でない、4 ほかの向き
+    reason: u8,
+    gradient: f64,
+    direction: f64,
+    numeric: bool,
+}
+
+fn ddir(src: &str, defs: &str) -> Ddir {
+    let m = run(src, defs).unwrap_or_else(|| panic!("{src} が描けない"));
+    let v = m.values();
+    assert_eq!(&v[..3], &[1.0, 1.0, 1.0], "{src}: 数 1 つではない {v:?}");
+    let r = m.ddir_report();
+    assert_eq!(r.len(), 11, "{src}: 確かめの結果が無い {r:?}");
+    Ddir {
+        value: v[5],
+        symbolic: r[0],
+        state: r[1] as u8,
+        limit: r[2],
+        right_state: r[3] as u8,
+        right: r[4],
+        linear: r[5] as u8,
+        shown: r[6] as u8,
+        reason: r[7] as u8,
+        gradient: r[8],
+        direction: r[9],
+        numeric: v[3] == 1.0,
+    }
+}
+
+const CASES_X2Y: &str = "f(x,y) = @cases((x^2 y)/(x^2+y^2), x^2+y^2>0; 0)";
+
+#[test]
+fn differentiable_point_agrees() {
+    // x² y、(1, 2)、u = (3, 4): 値 3.2、記号と極限が 10⁻⁸ で一致、1 次
+    let d = ddir("@at(@ddir({vec_u}) f,x,1,y,2)", "f(x,y) = x^2 y\n{vec_u} = (3,4)");
+    assert!((d.value - 3.2).abs() <= 1e-12, "{d:?}");
+    assert!((d.symbolic - d.limit).abs() <= 1e-8, "{d:?}");
+    assert_eq!((d.state, d.shown, d.linear, d.reason), (1, 1, 1, 0), "{d:?}");
+    // 偏微分 (4, 1) から作った ∇f·û も 3.2
+    assert!((d.gradient - 3.2).abs() <= 1e-8, "{d:?}");
+    // 記号の値をそのまま出すので「≈」にしない（V0 の numeric）
+    assert!(!d.numeric, "{d:?}");
+    // sin x e^y、原点、(1, 1): 1/√2
+    let d = ddir("@at(@ddir((1,1)) f,x,0,y,0)", "f(x,y) = sin(x) e^y");
+    assert!((d.value - std::f64::consts::FRAC_1_SQRT_2).abs() <= 1e-12, "{d:?}");
+    assert_eq!((d.state, d.shown, d.linear, d.reason), (1, 1, 1, 0), "{d:?}");
+    // 3 変数（xyz、(1, 2, 3)、(1, 1, 1)）: 11/√3。1 次かは調べない（2）
+    let d = ddir("@at(@ddir((1,1,1)) f,x,1,y,2,z,3)", "f(x,y,z) = x y z");
+    let want = 11.0 / 3f64.sqrt();
+    assert!((d.value - want).abs() <= 1e-12 * want, "{d:?}");
+    assert_eq!((d.state, d.shown, d.linear, d.reason), (1, 1, 2, 0), "{d:?}");
+    assert!((d.gradient - want).abs() <= 1e-8 * want, "{d:?}");
+}
+
+#[test]
+fn not_differentiable_but_every_direction_exists() {
+    // f = x² y / (x² + y²)（原点では 0）、原点、(cos 1, sin 1): 記号の値は 0（点の側の式 0 の導関数）、
+    // 定義の極限は cos²1 sin 1。値は極限、「微分可能ではない」、1 次でない
+    let d = ddir("@at(@ddir((cos(1),sin(1))) f,x,0,y,0)", CASES_X2Y);
+    let want = 1f64.cos().powi(2) * 1f64.sin();
+    assert!((want - 0.24564774821694).abs() <= 1e-13);
+    assert!((d.value - want).abs() <= 1e-8, "{d:?}");
+    assert_eq!(d.symbolic, 0.0, "{d:?}");
+    assert_eq!((d.state, d.shown, d.linear), (1, 2, 0), "{d:?}");
+    assert_ne!(d.reason, 0, "{d:?}");
+    // 偏微分は両方 0 なので、偏微分から作った ∇f·û は 0（定義の極限と違う）
+    assert_eq!(d.reason, 2, "{d:?}");
+    assert!(d.gradient.abs() <= 1e-9, "{d:?}");
+    // 定義の極限で求めた値は「≈」
+    assert!(d.numeric, "{d:?}");
+    // 同じ関数の x の向き: 記号の値 0 と極限 0 は一致するので値は 0。ただし 1 次でないので「微分可能ではない」は言う
+    let d = ddir("@at(@ddir((1,0)) f,x,0,y,0)", CASES_X2Y);
+    assert_eq!(d.value, 0.0, "{d:?}");
+    assert_eq!((d.state, d.shown, d.linear, d.reason), (1, 1, 0, 3), "{d:?}");
+}
+
+#[test]
+fn only_one_sided() {
+    // |x| + |y|、原点、(cos 1, sin 1): 値なし（両側なし）、h → 0⁺ なら cos 1 + sin 1
+    let d = ddir("@at(@ddir((cos(1),sin(1))) f,x,0,y,0)", "f(x,y) = abs(x)+abs(y)");
+    assert!(d.value.is_nan(), "{d:?}");
+    assert_eq!((d.state, d.shown, d.right_state), (4, 0, 1), "{d:?}");
+    let want = 1f64.cos() + 1f64.sin();
+    assert!((want - 1.3817732907).abs() <= 1e-10);
+    assert!((d.right - want).abs() <= 1e-9, "{d:?}");
+    // √(x² + y²)、原点、(1, 0): 値なし、h → 0⁺ なら 1
+    let d = ddir("@at(@ddir((1,0)) f,x,0,y,0)", "f(x,y) = sqrt(x^2+y^2)");
+    assert!(d.value.is_nan(), "{d:?}");
+    assert_eq!((d.state, d.shown, d.right_state), (4, 0, 1), "{d:?}");
+    assert!((d.right - 1.0).abs() <= 1e-9, "{d:?}");
+    // √|xy|、原点、(1, 1): 片側だけ（h → 0⁺ なら 1/√2）
+    let d = ddir("@at(@ddir((1,1)) f,x,0,y,0)", "f(x,y) = sqrt(abs(x y))");
+    assert!(d.value.is_nan(), "{d:?}");
+    assert_eq!((d.state, d.shown, d.right_state), (4, 0, 1), "{d:?}");
+    assert!((d.right - std::f64::consts::FRAC_1_SQRT_2).abs() <= 1e-9, "{d:?}");
+}
+
+#[test]
+fn sqrt_abs_xy_along_an_axis() {
+    // √|xy|、原点、(1, 0): 記号の値は 0 割り（NaN）、定義の極限は 0。偏微分 (0, 0) とは合うが、
+    // θ = π/4 の向きに両側の方向微分が無いので「微分可能ではない」（理由 4、向き k = 1）
+    let d = ddir("@at(@ddir((1,0)) f,x,0,y,0)", "f(x,y) = sqrt(abs(x y))");
+    assert!(d.symbolic.is_nan(), "{d:?}");
+    assert_eq!(d.value, 0.0, "{d:?}");
+    assert_eq!((d.state, d.shown, d.linear, d.reason), (1, 2, 2, 4), "{d:?}");
+    assert_eq!(d.direction, 1.0, "{d:?}");
+}
+
+#[test]
+fn undefined_at_the_point() {
+    // 1/x、(0, 1): f(a) が定義されていない
+    let d = ddir("@at(@ddir((1,0)) f,x,0,y,1)", "f(x,y) = 1/x");
+    assert!(d.value.is_nan(), "{d:?}");
+    assert_eq!((d.state, d.shown), (5, 0), "{d:?}");
+}
+
+#[test]
+fn symbolic_slip_is_not_called_non_differentiable() {
+    // 原点だけ 0 と書いた x + y（どこでも x + y と同じなので微分可能）: 記号微分は原点の側の式 0 の導関数で 0 を返すが、
+    // 定義の極限は √2。値は極限で、「微分可能ではない」とは言わない（偏微分も 1、1 次）
+    let d = ddir("@at(@ddir((1,1)) f,x,0,y,0)", "f(x,y) = @cases(x+y, x^2+y^2>0; 0)");
+    assert_eq!(d.symbolic, 0.0, "{d:?}");
+    assert!((d.value - 2f64.sqrt()).abs() <= 1e-9, "{d:?}");
+    assert_eq!((d.state, d.shown, d.linear, d.reason), (1, 2, 1, 0), "{d:?}");
+    // ∛(x³) = x（微分可能）: 記号の値は 0 割りで計算できないが、極限は 1。「微分可能ではない」とは言わない
+    // （θ = 3π/4 の向きは ∛ の丸め誤差だけの 0 で、極限は「判定できない」になるので、1 次かは分からない（2）。言い過ぎないこと）
+    let d = ddir("@at(@ddir((1,0)) f,x,0,y,0)", "f(x,y) = cbrt(x^3) + y");
+    assert!((d.value - 1.0).abs() <= 1e-9, "{d:?}");
+    assert_eq!((d.state, d.shown, d.reason), (1, 2, 0), "{d:?}");
+    assert_ne!(d.linear, 0, "{d:?}");
+}
+
+#[test]
+fn smooth_point_with_zero_gradient() {
+    // x² + y² の原点: どの向きの極限も 0（丸め誤差の 10⁻¹⁵ ほど）。1 次でない・微分可能でないとは言わない
+    let d = ddir("@at(@ddir((1,0)) f,x,0,y,0)", "f(x,y) = x^2+y^2");
+    assert_eq!(d.value, 0.0, "{d:?}");
+    assert_eq!((d.state, d.shown, d.linear, d.reason), (1, 1, 1, 0), "{d:?}");
+}
+
+#[test]
+fn infinite_directional_derivative() {
+    // ∛x + y、原点、(1, 0): 定義の極限は +∞（両側とも）。値は ∞ で、「微分可能ではない」（有限でない）
+    let d = ddir("@at(@ddir((1,0)) f,x,0,y,0)", "f(x,y) = cbrt(x) + y");
+    assert_eq!(d.value, f64::INFINITY, "{d:?}");
+    assert_eq!((d.state, d.reason), (2, 1), "{d:?}");
+}
+
+#[test]
+fn function_name_for_the_notes() {
+    // 説明の文に使う関数の名前: D_u g(0, 0) なら g、式に掛けたなら f
+    let m = run("@at(@ddir((1,0)) g,x,0,y,0)", "g(x,y) = x^2 + y").unwrap();
+    assert_eq!(m.ddir_name(), "g");
+    let m = run("@at(@ddir((1,0)) (x^2 y),x,1,y,2)", "").unwrap();
+    assert_eq!(m.ddir_name(), "f");
+    assert_eq!(m.ddir_report().len(), 11);
+}
+
+#[test]
+fn surfaces_are_not_checked() {
+    // 点を決めない方向微分（曲面）・点が座標の式では、確かめない（結果は空）
+    let m = run("@ddir((1,1)) (x^2 y)", "").unwrap();
+    assert!(m.ddir_report().is_empty());
+    let m = run("@ddir((1,1)) (x^2 y) + 1", "").unwrap();
+    assert!(m.ddir_report().is_empty());
+}
+
+#[test]
+fn one_point_within_20ms() {
+    // 8 方向を含めて 1 つの点で 20 ms 以内（式の読み・展開・記号微分も含めた 1 行のコンパイル。5 回の最小）
+    let _d = expand::install(expand::Defs::parse(CASES_X2Y, &Default::default()));
+    let mut best = f64::INFINITY;
+    for _ in 0..5 {
+        let t = std::time::Instant::now();
+        graph_core::equation::compile("@at(@ddir((cos(1),sin(1))) f,x,0,y,0)").unwrap();
+        best = best.min(t.elapsed().as_secs_f64() * 1e3);
+    }
+    eprintln!("点での方向微分の確かめ（8 方向を含む 1 行のコンパイル）: {best:.2} ms");
+    assert!(best <= 20.0, "{best} ms");
+}
+
+#[test]
+fn defined_on_one_side_only() {
+    // √x + y、原点、(1, 0): 左（x < 0）で f が定義されないので両側の極限は判定できない。記号の値も ∞（0 割り）なので値は出さず、
+    // 右の極限 +∞ を添える（画面の文は「方向微分の値は判定できません」「h → 0⁺ の片側の極限は ≈ ∞」）
+    let d = ddir("@at(@ddir((1,0)) f,x,0,y,0)", "f(x,y) = sqrt(x) + y");
+    assert!(d.value.is_nan(), "{d:?}");
+    assert_eq!((d.state, d.shown, d.right_state), (0, 4, 2), "{d:?}");
+    assert_eq!(d.right, f64::INFINITY, "{d:?}");
+}
+
+#[test]
+fn undefined_names_in_directional() {
+    // 向きの名前の行が無い（W0 では「成分のベクトルで書いてください」）
+    let e = error_of("@ddir({vec_v}) f", "f(x,y) = x^2 y");
+    assert!(e.contains("ベクトル v が定義されていません"), "{e}");
+    // 関数の行が無い（W0 では値 0 になっていた）
+    let e = error_of("@at(@ddir((1,0)) f,x,0,y,0)", "");
+    assert!(e.contains("f は定義されていません"), "{e}");
+    // 座標 x・パラメータは今までどおり（D_{(1,0)} x = 1、パラメータの方向微分は 0）
+    assert_eq!(value("@at(@ddir((1,0)) x,x,0,y,0)", ""), 1.0);
+}

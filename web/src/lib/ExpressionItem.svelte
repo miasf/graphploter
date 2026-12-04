@@ -22,7 +22,7 @@
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
   import { complexEvalSource, hasNonReal } from './complexEval'
-  import { formatNumber, valueText } from './valueText'
+  import { directionalNotes, formatNumber, valueText } from './valueText'
   import { SIGNED_STOPS } from './surfaceMaterial'
   import { valueGradient } from './valueColor'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
@@ -1832,7 +1832,8 @@
       </p>
     {/if}
 
-    {#if item.value && !item.error && !item.param && item.exact?.kind !== 'found' && item.exact?.kind !== 'guess'}
+    <!-- 点での方向微分で、値が判定できないとき（文書 2 の W1）は「定義されません」を出さず、下の説明だけ -->
+    {#if item.value && !item.error && !item.param && item.exact?.kind !== 'found' && item.exact?.kind !== 'guess' && item.directional?.shown !== 'undecided'}
       {@const shown = valueText(item.value, valueFull)}
       <p class="shown-row">
         <output class="shown" aria-live="polite">
@@ -1842,6 +1843,16 @@
             onclick={valueToggle}>{valueCopied ? 'コピーしました' : shown.text}</button>
         </output>
       </p>
+    {/if}
+
+    {#if item.directional && !item.error && !item.param}
+      <!-- 点での方向微分: 記号の値 ∇f·û と定義の極限をくらべた結果（文書 2 の W1。2.3 の言葉） -->
+      {@const notes = directionalNotes(item.directional)}
+      {#if notes.length > 0}
+        <p class="info directional" aria-label="方向微分の確かめ">
+          {#each notes as line, k (k)}<span>{line}</span>{/each}
+        </p>
+      {/if}
     {/if}
 
     {#if item.exact && !item.error && !item.param}
@@ -3070,7 +3081,8 @@
     margin: 0 3px 0 4px;
     vertical-align: middle;
   }
-  .topology span {
+  .topology span,
+  .directional span {
     display: block;
   }
   .ms {
