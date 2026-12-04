@@ -876,6 +876,9 @@
       topology: it.topology || undefined,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
+      // 軌跡の行の残像・作図の線（L2）: 既定は出す。消したときだけ残す
+      locusTrail: it.locusTrail === false ? false : undefined,
+      locusConstruction: it.locusConstruction === false ? false : undefined,
       section: it.section,
       basin: it.basin,
       ftle: it.ftle,
@@ -2056,6 +2059,11 @@
     if (!isAux(item) && trailGroups.includes(rotationGroup) && groupIdOf(item) === rotationGroup) {
       viewer.recordRotationTrail(item.id, pose.rotation, pose.center)
     }
+    // 軌跡の行（文書 6 の L2）: スライダー（媒介変数と同じ名前）の値が変わった描き直しなら、今の点を残像に足す。
+    // 回転・表示する軸・2D が変わったら（表示中の座標が変わる）残像は初めから
+    if (res.mesh.locus?.now && item.locusTrail !== false && !res.mesh.transformOnly) {
+      viewer.recordParamTrail(item.id, `${pose.rotation.join()}|${pose.center.join()}|${space.axes.join()}|${flat}`)
+    }
     recordBreakdown(item.id, { ...res.timing, transfer, setPlot: performance.now() - s0, source, kind: res.kind, reprojected: !!res.reprojected, transformOnly: !!res.mesh.transformOnly, triangles: res.mesh.indices.length / 3 })
     // 複素平面の点は値を書く（回転・表示する座標の入れ替えで、画面の位置が値と違うときは書かない）
     const plain = space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)
@@ -2520,6 +2528,7 @@
       } else clearPick()
     }
     viewer?.clearRotationTrail(item.id)
+    viewer?.clearParamTrail(item.id)
     item.latex = latex
     item.sequenceTable = undefined
     item.limit = undefined
@@ -3617,6 +3626,18 @@
       drawingFor = null
     }
   })
+
+  /** 軌跡の行の残像を残すか（文書 6 の L2。オフにしたら今の残像も消す） */
+  function setLocusTrail(item: PlotItem, on: boolean) {
+    item.locusTrail = on ? undefined : false
+    if (!on) viewer?.clearParamTrail(item.id)
+  }
+
+  /** 軌跡の行の作図の線（名前付きの点と線分）を描くか（計算し直さない） */
+  function setLocusConstruction(item: PlotItem, on: boolean) {
+    item.locusConstruction = on ? undefined : false
+    viewer?.setStyle(item.id, item)
+  }
 
   /** 周転円の並べ方（半径の大きい順・k の順）を変えたとき（文書 4 の E1・D14） */
   function setEpicyclesByK(item: PlotItem, on: boolean) {
@@ -5517,6 +5538,9 @@
             }}
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
+            onLocusTrail={(on) => setLocusTrail(item, on)}
+            onLocusConstruction={(on) => setLocusConstruction(item, on)}
+            onClearLocusTrail={() => viewer?.clearParamTrail(item.id)}
             onSection={(patch) => setSection(item, patch)}
             onBasin={(patch) => setBasin(item, patch)}
             onFtle={(patch) => setFtle(item, patch)}

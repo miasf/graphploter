@@ -107,6 +107,9 @@ const cases: [string, string][] = [
   ['z=\\angle\\left(u,v\\right)', 'z= @angle (u,v)'],
   // 図形の関数と、3 つの点の角（軌跡の L1・L3）
   ['M=\\operatorname{mid}\\left(A,P\\right)', 'M= @mid (A,P)'],
+  // 軌跡（文書 6 の L2）
+  ['\\operatorname{locus}\\left(M,t\\right)', '@locus (M,t)'],
+  ['\\operatorname{locus}\\left(M,t,0,\\pi\\right)', '@locus (M,t,0, pi )'],
   ['\\operatorname{apollonius}\\left(5\\right)', '@apollonius (5)'],
   ['\\operatorname{weierstrass}\\left(1,z\\right)', '@weierstrass (1,z)'],
   ['\\operatorname{fourier}\\left(f,10\\right)', '@fourier (f,10)'],

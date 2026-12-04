@@ -63,6 +63,7 @@ pub mod lic;
 pub mod ftle;
 pub mod raster;
 pub mod value;
+pub mod locus;
 
 use wasm_bindgen::prelude::*;
 
@@ -169,6 +170,23 @@ pub struct MeshResult {
     limit: Option<LimitMesh>,
     /// 集合の境界の数（文書 11 の BD2。2D の領域の線を所属の式で作ったとき。[開閉, 境界の長さ, V に入る分, 薄い部分, 切れ目, 白丸, 黒丸, 端で切れたか]）。無ければ空
     set_info: Vec<f64>,
+    /// 軌跡の行の今の点・作図の線（文書 6 の L2）。軌跡の行でなければ空
+    locus: LocusMesh,
+}
+
+/// 軌跡の行（文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0）
+#[derive(Default, Clone)]
+struct LocusMesh {
+    /// 今の点 [x, y, z, 媒介変数の値]。媒介変数と同じ名前のスライダーが無ければ空
+    now: Vec<f64>,
+    /// 作図の点（3 つずつ。`names` の順）と名前
+    named: Vec<f32>,
+    names: Vec<String>,
+    /// 作図の線分（`named` の番号の組）と、その端の座標（線分ごとに 6 個）
+    segments: Vec<u32>,
+    construction: Vec<f32>,
+    /// 曲線の頂点ごとの媒介変数の値（頂点と同じ順。線の切れ目は NaN。N4 のドラッグで使う）
+    ts: Vec<f32>,
 }
 
 struct LimitMesh {
@@ -197,6 +215,7 @@ impl MeshResult {
     /// 何も無い結果（注目する点だけの頼み。文書 15 の PI2）
     fn blank(flat: bool) -> MeshResult {
         MeshResult {
+            locus: LocusMesh::default(),
             inner: mesh::Mesh::default(),
             kind: String::new(),
             params: Vec::new(),
@@ -255,6 +274,31 @@ impl MeshResult {
 
 #[wasm_bindgen]
 impl MeshResult {
+    /// 軌跡の行（文書 6 の L2）の今の点 [x, y, z, 媒介変数の値]（表示中の座標。2D は縦 0）。
+    /// 媒介変数と同じ名前のスライダーが無い・軌跡の行でなければ空
+    pub fn locus_now(&self) -> Vec<f64> {
+        self.locus.now.clone()
+    }
+    /// 同じく、作図の点（3 つずつ。[`Self::locus_names`] の順）
+    pub fn locus_named(&self) -> Vec<f32> {
+        self.locus.named.clone()
+    }
+    /// 同じく、作図の点の名前（カンマ区切り）
+    pub fn locus_names(&self) -> String {
+        self.locus.names.join(",")
+    }
+    /// 同じく、作図の線分（作図の点の番号の組。2 つずつ）
+    pub fn locus_segments(&self) -> Vec<u32> {
+        self.locus.segments.clone()
+    }
+    /// 同じく、作図の線分の端の座標（線分ごとに 6 個）
+    pub fn construction(&self) -> Vec<f32> {
+        self.locus.construction.clone()
+    }
+    /// 同じく、曲線の頂点ごとの媒介変数の値（`positions` の頂点と同じ順。線の切れ目は NaN）
+    pub fn locus_ts(&self) -> Vec<f32> {
+        self.locus.ts.clone()
+    }
     /// 3D の陰関数を光線で描くための GLSL（[`MeshResult`] の `gpu3d`）。無ければ空
     pub fn gpu3d_glsl(&self) -> String {
         self.gpu3d.as_ref().map_or(String::new(), |g| g.glsl.clone())
@@ -734,6 +778,7 @@ pub fn coord_grid(
     let target = c.apply_line(&mut positions, flat);
     let inner = mesh::Mesh { positions, target, ..Default::default() };
     Ok(MeshResult {
+        locus: LocusMesh::default(),
         inner,
         kind: String::new(),
         params: Vec::new(),
@@ -2089,7 +2134,14 @@ pub fn plot(
     // 表示中の形だけから求めた除外印は、元の形を使い回すときも計算し直す。
     let uncached_exclusion = coord.is_none() && !excluded.is_empty()
         && !matches!(plot, equation::Plot::Explicit { rotated: true, .. });
+    // 軌跡の行（L2）の今の点・作図の線。座標系で移す形には合わせないので、座標系を選んだら出さない
+    let locus = match built.locus.take() {
+        Some(l) if coord.is_none() => l,
+        _ => LocusMesh::default(),
+    };
+    let has_locus = !locus.now.is_empty() || !locus.named.is_empty();
     Ok(MeshResult {
+        locus,
         inner,
         flat,
         flat_slice: ctx.flat_slice,
@@ -2113,7 +2165,8 @@ pub fn plot(
         solid: built.shape.as_ref().is_some_and(|s| s.solid) && !flat && coord.is_none(),
         // 添えの線・点のある式は、回転だけ変わったときも作り直す（射影し直す形を返さない）
         // 曲率で色分けした式も（射影し直すと、頂点の値と色の範囲が付かない）
-        shape: if trimmed || uncached_exclusion || fully_excluded || has_extra || curvature_on || geodesic_on {
+        // 軌跡の今の点・作図の線も、射影した後の点なので同じ
+        shape: if trimmed || uncached_exclusion || fully_excluded || has_extra || has_locus || curvature_on || geodesic_on {
             None
         } else {
             built.shape
@@ -3223,6 +3276,37 @@ fn conformal_built(c: &conformal::Conformal, ctx: &Ctx) -> Built {
     Built { inner, curve: true, kind: c_kind(c, ctx), extra: s1, extra_target: t1, holes, holes_target, marks, ..Default::default() }
 }
 
+/// 軌跡の行（文書 6 の L2）を作る。曲線は媒介変数表示の曲線と同じ道（範囲は引数か、範囲の欄）。
+/// 今の点と作図の点は、スライダーの値（無ければ範囲の始め）で計算して、表示中の座標に移す
+fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
+    let range = l.range.unwrap_or_else(|| (ctx.range)(&l.var));
+    let tol = ctx.size * if ctx.flat { 1e-4 } else { 2e-4 };
+    let (shape, ts) = mesh::parametric_curve_nd_ts(&l.sets, range, 400, tol);
+    let t = l.t_now(range);
+    let at = |progs: &[eval::Program]| -> [f64; 3] {
+        let mut p = ctx.view.apply(&locus::Locus::eval(progs, t));
+        if ctx.flat {
+            p[2] = 0.0;
+        }
+        p
+    };
+    let mut out = LocusMesh { ts: ts.iter().map(|&v| v as f32).collect(), ..Default::default() };
+    if l.now.is_some() {
+        if let Some(first) = l.sets.first() {
+            let p = at(first);
+            out.now = vec![p[0], p[1], p[2], t];
+        }
+    }
+    let named: Vec<[f64; 3]> = l.named.iter().map(|(_, progs)| at(progs)).collect();
+    out.named = named.iter().flat_map(|p| p.map(|v| v as f32)).collect();
+    out.names = l.named.iter().map(|(n, _)| n.clone()).collect();
+    for &(a, b) in &l.segments {
+        out.segments.extend([a as u32, b as u32]);
+        out.construction.extend(named[a].iter().chain(&named[b]).map(|&v| v as f32));
+    }
+    Built { shape: Some(shape), curve: true, kind: l.kind_label(), locus: Some(out), ..Default::default() }
+}
+
 fn c_kind(c: &conformal::Conformal, ctx: &Ctx) -> String {
     let kind = equation::Plot::Conformal(Box::new(c.clone())).kind_label();
     if ctx.flat { kind } else { format!("{kind}（縦 0 の平面）") }
@@ -4108,6 +4192,8 @@ struct Built {
     uses_vertical: bool,
     /// 集合の境界の数（文書 11 の BD2。`boundary::Outline2d::info`）。無ければ空
     set_info: Vec<f64>,
+    /// 軌跡の行の今の点・作図の線（文書 6 の L2）
+    locus: Option<LocusMesh>,
 }
 
 impl Built {
@@ -4463,6 +4549,10 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     if let P::SetImage(image) = plot {
         return set_image::build(image, ctx);
     }
+    // 軌跡の行（L2）: 曲線と、今の点・作図の線
+    if let P::Locus(l) = plot {
+        return Ok(locus_built(l, ctx));
+    }
     // 複素平面の図形は、中身の媒介変数表示として作る（説明だけ差し替える）
     if let P::ComplexPlane { inner, label } = plot {
         let mut b = build(inner, ctx)?;
@@ -4774,7 +4864,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -5183,7 +5273,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
@@ -5796,6 +5886,7 @@ impl Shape {
     ) -> MeshResult {
         let lines = std::mem::take(&mut inner.edge_lines);
         MeshResult {
+            locus: LocusMesh::default(),
             inner,
             flat: self.flat,
             flat_slice: self.flat_slice,
@@ -5923,6 +6014,7 @@ impl CapSource {
         let end = timing::now_ms();
         record_stats(&mut inner, start, end, end);
         Ok(MeshResult {
+            locus: LocusMesh::default(),
             inner,
             kind: String::new(),
             params: Vec::new(),

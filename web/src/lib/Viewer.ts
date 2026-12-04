@@ -29,7 +29,8 @@ import { POI_STRIDE } from './poiText'
 import { heightRange, liftBase, liftScale } from './lift'
 import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh, type UnrollTarget } from './curtain'
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
-import type { CapData, CutRequest, Domain, MeshData, ParamSpan, PlotStyle } from './types'
+import type { CapData, CutRequest, Domain, LocusData, MeshData, ParamSpan, PlotStyle } from './types'
+import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -225,6 +226,8 @@ type RotationTrail = {
 /** 何も切らない遠くの切り取り面（広げている幕の、表示範囲の箱の面の代わり。IV5 の D11） */
 const FAR_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e30)
 const TRAIL_FRAMES = 80 // 約 1 回転分（再生は毎秒 30°）
+/** 軌跡の行の作図の点・線の色（文書 6 の L2） */
+const LOCUS_GRAY = '#7b8190'
 
 /** ホイールの1画素あたりの拡大縮小の量（距離の対数）。1目盛り（約 100 px）で e^0.22 ≈ 1.25 倍 */
 /** 拡大で中心の点にここまで（図形の大きさに対する割合）近づいたら、そこからは一定の速さで前に進む（通り抜けられる） */
@@ -1688,6 +1691,7 @@ export class Viewer {
     for (const { line } of this.limitSources.values()) line.material.resolution.set(w, h)
     for (const { line } of this.extras.values()) (line.material as LineMaterial).resolution.set(w, h)
     for (const line of this.geodesics.values()) (line.material as LineMaterial).resolution.set(w, h)
+    for (const m of this.locusMarks.values()) if (m.lines) (m.lines.material as LineMaterial).resolution.set(w, h)
     this.updateProjection()
   }
 
@@ -2202,6 +2206,7 @@ export class Viewer {
       if (k.mu > 0) this.rebuildCurtain(id, true)
     }
     for (const e of this.extras.values()) this.placeDots(e.dots)
+    for (const m of this.locusMarks.values()) for (const d of [m.now, m.named]) if (d) this.placeDots(d)
 
     this.buildFrame(d)
     if (first || resetCamera) this.resetCamera()
@@ -2245,6 +2250,10 @@ export class Viewer {
     // 点の印を、2D は平らな円・3D は球に作り直す（届いた結果を待つ間も、今の種類で見えるように。文書 15 の PI1）
     for (const p of this.plots.values()) if (p.kind === 'curve') p.dots = this.remakeDots(p.dots, this.dotMaterial)
     for (const e of this.extras.values()) e.dots = this.remakeDots(e.dots, this.dotMaterial)
+    for (const m of this.locusMarks.values()) {
+      if (m.now) m.now = this.remakeDots(m.now, this.dotMaterial)
+      if (m.named) m.named = this.remakeDots(m.named, this.dotMaterial)
+    }
     for (const s of this.limitSources.values()) s.dots = this.remakeDots(s.dots, this.limitDotMaterial)
     this.placePickMarker()
     this.placePoiDots()
@@ -3270,6 +3279,7 @@ export class Viewer {
     this.setLimitSource(id, mesh.limitSource)
     this.setHoles(id, mesh)
     this.setExtras(id, mesh.extra, mesh.extraLight)
+    this.setLocus(id, mesh.locus, style)
     this.setGeodesics(id, mesh.geodesic)
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
     this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'), style.render === 'gpu')
@@ -3934,6 +3944,12 @@ export class Viewer {
     for (const e of this.extras.values()) {
       ;(e.line.material as THREE.Material).clippingPlanes = this.clipPlanes
       ;(e.dots.material as THREE.Material).clippingPlanes = this.clipPlanes
+    }
+    for (const m of this.locusMarks.values()) {
+      for (const o of [m.now, m.named, m.lines]) if (o) (o.material as THREE.Material).clippingPlanes = this.clipPlanes
+    }
+    for (const t of this.paramTrails.values()) {
+      for (const o of t.group.children) ((o as THREE.Points).material as THREE.Material).clippingPlanes = this.clipPlanes
     }
     for (const p of this.plots.values()) {
       if (p.kind === 'curve') {
@@ -4718,6 +4734,150 @@ export class Viewer {
     this.dirty = true
   }
 
+  // ---- 軌跡の行（文書 6 の L2）: 今の点・作図の点と線・スライダーの残像 ----
+
+  /** 軌跡の行の今の点（式の色の大きい点）・作図の点（灰色の点）と線分（細い灰色の線） */
+  private locusMarks = new Map<number, { now?: Dots; named?: Dots; lines?: LineSegments2 }>()
+  /** 軌跡の行の、スライダーを動かしたときの今の点の残像（[`recordParamTrail`]） */
+  private paramTrails = new Map<number, { data: ParamTrail; group: THREE.Group }>()
+  /** 軌跡の行の今の点 [x, y, z, 媒介変数の値]（最後に届いた結果） */
+  private locusNow = new Map<number, number[]>()
+
+  /** 軌跡の今の点・作図の点と線を作り直す（無ければ消す） */
+  private setLocus(id: number, locus?: LocusData, style?: PlotStyle) {
+    const old = this.locusMarks.get(id)
+    if (old) {
+      for (const d of [old.now, old.named]) {
+        if (!d) continue
+        this.scene.remove(d)
+        this.disposeDots(d)
+      }
+      if (old.lines) {
+        this.scene.remove(old.lines)
+        old.lines.geometry.dispose()
+        ;(old.lines.material as THREE.Material).dispose()
+      }
+      this.locusMarks.delete(id)
+      this.dirty = true
+    }
+    if (locus?.now) this.locusNow.set(id, locus.now)
+    else this.locusNow.delete(id)
+    if (!locus) return
+    const marks: { now?: Dots; named?: Dots; lines?: LineSegments2 } = {}
+    const color = style?.color ?? '#2b6cb0'
+    if (locus.now) {
+      marks.now = this.makeDotsAt(locus.now.slice(0, 3), () => {
+        const m = this.dotMaterial()
+        m.color.set(color)
+        return m
+      }, 1.7, color)
+      marks.now.renderOrder = 2
+      this.scene.add(marks.now)
+    }
+    if (locus.named.length > 0) {
+      marks.named = this.makeDotsAt(Array.from(locus.named), () => {
+        const m = this.dotMaterial()
+        m.color.set(LOCUS_GRAY)
+        return m
+      }, 1.1, LOCUS_GRAY)
+      this.scene.add(marks.named)
+    }
+    if (locus.construction.length > 0) {
+      const mat = new LineMaterial({ linewidth: 1.5, color: LOCUS_GRAY, clippingPlanes: this.clipPlanes })
+      mat.resolution.set(this.viewW, this.viewH)
+      const geo = new LineSegmentsGeometry()
+      geo.setPositions(locus.construction)
+      marks.lines = new LineSegments2(geo, mat)
+      marks.lines.frustumCulled = false
+      marks.lines.raycast = () => {}
+      this.scene.add(marks.lines)
+    }
+    this.locusMarks.set(id, marks)
+    if (style) this.styleLocus(id, style)
+    this.dirty = true
+  }
+
+  /** 軌跡の今の点の色・見せるか（式を隠せば全部、作図の線を消せば作図の点と線を隠す） */
+  private styleLocus(id: number, style: PlotStyle) {
+    const m = this.locusMarks.get(id)
+    const visible = style.visible !== false
+    if (m) {
+      if (m.now) {
+        m.now.visible = visible
+        this.colorDots(m.now, new THREE.Color(style.color))
+      }
+      const construction = visible && style.locusConstruction !== false
+      if (m.named) m.named.visible = construction
+      if (m.lines) m.lines.visible = construction
+    }
+    const trail = this.paramTrails.get(id)
+    if (trail) {
+      trail.group.visible = visible
+      for (const o of trail.group.children) ((o as THREE.Points).material as THREE.PointsMaterial).color.set(style.color)
+    }
+    this.dirty = true
+  }
+
+  /**
+   * 軌跡の今の点を残像に足す（スライダーの値が変わった描き直しが届いたとき）。key は表示中の座標を変える設定（回転・表示する軸）で、
+   * 変わったら初めから。今の点が無い・媒介変数の値が前と同じなら足さない。足したら true
+   */
+  recordParamTrail(id: number, key: string): boolean {
+    const plot = this.plots.get(id)
+    const style = this.styles.get(id)
+    const now = this.locusNow.get(id)
+    if (!plot || !style || !now) return false
+    const old = this.paramTrails.get(id)
+    const { trail, added } = addTrailPoint(old?.data, now, key)
+    if (!added) return false
+    let group = old?.group
+    if (!group) {
+      group = new THREE.Group()
+      this.scene.add(group)
+    }
+    for (const o of [...group.children]) {
+      group.remove(o)
+      const p = o as THREE.Points
+      p.geometry.dispose()
+      ;(p.material as THREE.Material).dispose()
+    }
+    for (const band of trailBands(trail)) {
+      const geo = new THREE.BufferGeometry()
+      geo.setAttribute('position', new THREE.BufferAttribute(band.positions, 3))
+      const mat = new THREE.PointsMaterial({ color: style.color, size: 5, sizeAttenuation: false, transparent: true, opacity: band.opacity, depthWrite: false, clippingPlanes: this.clipPlanes })
+      const points = new THREE.Points(geo, mat)
+      points.frustumCulled = false
+      points.raycast = () => {}
+      group.add(points)
+    }
+    group.visible = style.visible !== false
+    this.paramTrails.set(id, { data: trail, group })
+    this.dirty = true
+    return true
+  }
+
+  /** 残像の点の数（画面で確かめる用） */
+  paramTrailCount(id: number): number {
+    return this.paramTrails.get(id)?.data.values.length ?? 0
+  }
+
+  clearParamTrail(id: number) {
+    const t = this.paramTrails.get(id)
+    if (!t) return
+    this.scene.remove(t.group)
+    for (const o of t.group.children) {
+      const p = o as THREE.Points
+      p.geometry.dispose()
+      ;(p.material as THREE.Material).dispose()
+    }
+    this.paramTrails.delete(id)
+    this.dirty = true
+  }
+
+  clearParamTrails() {
+    for (const id of [...this.paramTrails.keys()]) this.clearParamTrail(id)
+  }
+
   /** 曲面の上の測地線（[`MeshData.geodesic`]。計画 N3）。式の色を暗くした色の線。GPU で描く式でも隠さない */
   private geodesics = new Map<number, LineSegments2>()
 
@@ -4903,6 +5063,7 @@ export class Viewer {
       trail.dots.material.color.copy(c)
     }
     this.styleGeodesic(id, style)
+    this.styleLocus(id, style)
     const extra = this.extras.get(id)
     if (extra) {
       extra.line.visible = style.visible
@@ -5040,6 +5201,8 @@ export class Viewer {
 
   removePlot(id: number) {
     this.clearRotationTrail(id)
+    this.setLocus(id)
+    this.clearParamTrail(id)
     this.setLimitSource(id)
     this.setHoles(id, { holes: undefined } as MeshData)
     this.setExtras(id)

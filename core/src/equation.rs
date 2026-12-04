@@ -360,6 +360,8 @@ pub enum Plot {
     Epicycles { curve: Vec<f32>, extra: Vec<f32>, label: String },
     /// 複素平面の図形（[`complex_plane`]）。中身は媒介変数表示 (Re f, Im f, 縦の値) で、`label` は画面に出す説明
     ComplexPlane { inner: Box<Plot>, label: String },
+    /// 軌跡の行 `@locus(M, t)`（文書 6 の L2。[`crate::locus`]）: 曲線・今の点・作図の線
+    Locus(Box<crate::locus::Locus>),
     /// 連立方程式・不等式（[`system`]）: 等式 F_i = 0 と不等式 G_j ≤ 0 を全部満たす所。
     /// 3 次元では、等式の数 m が 0 なら領域、1 なら曲面、2 なら曲線、3 なら点
     System {
@@ -447,6 +449,7 @@ impl Plot {
             Plot::Multi(ps) => format!("{} × {}", ps.first().map_or(String::new(), |p| p.kind_label()), ps.len()),
             Plot::SetImage(image) => image.label().into(),
             Plot::ComplexPlane { label, .. } => label.clone(),
+            Plot::Locus(l) => l.kind_label(),
             Plot::Weierstrass(w) if w.label.is_empty() => "極小曲面（ワイエルシュトラス・エンネパー）".into(),
             Plot::Weierstrass(w) => format!("極小曲面（ワイエルシュトラス・エンネパー、{}）", w.label),
             Plot::Epicycles { label, .. } => label.clone(),
@@ -483,6 +486,9 @@ impl Plot {
             // 点（媒介変数を使わない）なら、範囲の欄を出さない
             Plot::ComplexPlane { label, .. } if label.starts_with("複素平面の点") => Vec::new(),
             Plot::ComplexPlane { inner, .. } => inner.param_vars(),
+            // 範囲を引数で書いた軌跡は、範囲の欄を出さない
+            Plot::Locus(l) if l.range.is_some() => Vec::new(),
+            Plot::Locus(l) => vec![l.var.clone()],
             Plot::System { base: Some(b), .. } => b.param_vars(),
             _ => Vec::new(),
         }
@@ -519,6 +525,7 @@ impl Plot {
             }
             Plot::Arrows { .. } | Plot::Points { .. } | Plot::Epicycles { .. } => return Vec::new(),
             Plot::ComplexPlane { inner, .. } => return inner.used_params(),
+            Plot::Locus(l) => return l.used_params(),
             Plot::SetImage(image) => return image.used_params(),
             Plot::System { base, eqs, cuts, .. } => {
                 let mut out: Vec<String> = base.as_ref().map_or(Vec::new(), |b| b.used_params());
@@ -749,6 +756,12 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
             "@weierstrass" => return weierstrass_line(source, params, space),
             "@conformal" => return conformal_line(source, params),
             "@epicycles" => return epicycles_line(source, params),
+            // 軌跡（文書 6 の L2）
+            "@locus" => {
+                if let Some(p) = crate::locus::locus_line(source, params, space)? {
+                    return Ok(p);
+                }
+            }
             "@surface" => return surface_line(source, Some((params, space))),
             "@surfacetext" => return surface_line(&source.replacen("@surfacetext", "@surface", 1), None),
             _ => {}

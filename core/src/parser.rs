@@ -375,6 +375,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "fourier" => OpKind::Func,
         // 周転円 @epicycles(γ, N, τ)（1 行にそれだけ。文書 4 の E1）
         "epicycles" => OpKind::Func,
+        // 軌跡 @locus(M, t)・@locus(M, t, a, b)（1 行にそれだけ。文書 6 の L2）
+        "locus" => OpKind::Func,
         // 形を指定する命令 @factor(式)・@expand・@apart（文書 8 の SC2。今の道では中身そのもの）
         "factor" | "expand" | "apart" => OpKind::Func,
         // 論理回路の記法（文書 9 の BL1）: 行を包む @boolean(…) と、最小項・最大項・ドントケアの番号 @minterms(1, 3)・@maxterms・@dontcare
