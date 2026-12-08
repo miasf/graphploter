@@ -1,11 +1,12 @@
 <script lang="ts">
-  // 多変数の極限の結果（文書 2 docs/plan-analysis.md の X0）。結論・違う値の 2 本の経路の式と値・経路の一覧（折りたたみ）。
+  // 多変数の極限の結果（文書 2 docs/plan-analysis.md の X0・X1）。結論・違う値の 2 本の経路の式と値・極座標の図（X1。折りたたみ）・経路の一覧（折りたたみ）。
   // 言葉は 2.3 の表だけを使う（「存在します」とは言わない。multiLimitText.ts）
   import * as THREE from 'three'
   import { untrack } from 'svelte'
   import type { MultiLimitResult } from './types'
   import { approachText, multiLimitSummary, pathValueText } from './multiLimitText'
   import { colormapColor } from './valueColor'
+  import MultiLimitRadial from './MultiLimitRadial.svelte'
 
   let {
     result,
@@ -45,6 +46,8 @@
     return values.map((v) => (Number.isFinite(v) ? `#${colormapColor(hi > lo ? (v - lo) / (hi - lo) : 0.5, 'viridis', gray, tmp).getHexString()}` : '#888888'))
   })
   const counted = $derived(result.paths.filter((p) => p.state.kind !== 'undefined').length)
+  /** 極座標の図を開いているか（閉じている間は描かない。▶ の間の手間を増やさない） */
+  let radialOpen = $state(false)
 </script>
 
 <div class="multi-limit" aria-label="多変数の極限の数値判定" aria-live="polite">
@@ -59,6 +62,12 @@
   {#each summary.notes as note (note)}
     <p class="hint">{note}</p>
   {/each}
+  {#if result.radial}
+    <details class="radial" bind:open={radialOpen}>
+      <summary>極座標の図（円の上の差）</summary>
+      {#if radialOpen}<MultiLimitRadial radial={result.radial} />{/if}
+    </details>
+  {/if}
   {#if result.paths.length > 0}
     <details class="paths">
       <summary>調べた経路（{counted} 本）</summary>
@@ -74,7 +83,7 @@
       <p class="hint">図の線は、経路に沿った値で色分けしています（小さい値が紫、大きい値が黄。値の無い経路は灰色）</p>
     </details>
   {/if}
-  <p class="hint">数値判定（経路ごとに 1 変数の極限）</p>
+  <p class="hint">数値判定（経路ごとに 1 変数の極限{#if result.radial}・円の上の差の最大{/if}）</p>
 </div>
 
 <style>
@@ -110,7 +119,8 @@
     font-size: 11px;
     color: var(--muted);
   }
-  .paths summary {
+  .paths summary,
+  .radial summary {
     cursor: pointer;
     color: var(--accent);
   }

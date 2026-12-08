@@ -1,5 +1,5 @@
 // 多変数の極限の結果の読み取りと文（文書 2 `docs/plan-analysis.md` の X0。言葉は 2.3 の表だけを使う）
-import type { LimitBehavior, MultiLimitPath, MultiLimitResult } from './types'
+import type { LimitBehavior, MultiLimitPath, MultiLimitRadial, MultiLimitResult } from './types'
 import { formatNumber } from './valueText.ts'
 
 const VERDICTS = ['unknown', 'looks', 'differ', 'oscillates', 'infinite'] as const
@@ -28,7 +28,7 @@ export function multiLimitInfo(flat: ArrayLike<number>, vars: string, texts: str
   const paths: MultiLimitPath[] = []
   for (let i = 0; i < count; i++) {
     const o = at + 5 + 8 * i
-    paths.push({ text: lines[i] ?? '', kind: flat[o] === 1 ? 'line' : 'power', state: pathState(flat[o + 6], flat[o + 7]) })
+    paths.push({ text: lines[i] ?? '', kind: flat[o] === 1 ? 'line' : flat[o] === 3 ? 'traced' : 'power', state: pathState(flat[o + 6], flat[o + 7]) })
   }
   return {
     vars: vars.split(',').filter((v) => v !== ''),
@@ -38,6 +38,69 @@ export function multiLimitInfo(flat: ArrayLike<number>, vars: string, texts: str
     a: flat[at + 2],
     b: flat[at + 3],
     paths,
+  }
+}
+
+const RADIAL_STATES = [undefined, 'shrinks', 'stays', 'unclear'] as const
+
+/**
+ * 極座標の円の上の差の最大（計算エンジンの `MeshResult::multi_limit_radial`。`[状態, L, p, C, 追った経路, J, U, K, (r, M, θ) × J]`）と、
+ * 極座標の図の格子（`take_multi_radial_grid`）を読む。調べていなければ undefined（文書 2 の X1）
+ */
+export function multiRadialInfo(flat: ArrayLike<number>, grid?: Float32Array): MultiLimitRadial | undefined {
+  const state = RADIAL_STATES[flat[0]]
+  if (flat.length < 8 || !state) return undefined
+  const count = flat[5]
+  const level = (k: number) => Array.from({ length: count }, (_, j) => flat[8 + 3 * j + k])
+  return {
+    state,
+    limit: flat[1],
+    p: flat[2],
+    c: flat[3],
+    traced: flat[4],
+    radii: level(0),
+    sup: level(1),
+    tops: level(2),
+    usable: flat[6],
+    angles: flat[7],
+    ...(grid && grid.length === count * flat[7] ? { grid } : {}),
+  }
+}
+
+/** 有効 3 桁（「0.167」「1.00」） */
+function digits3(v: number): string {
+  if (v === 0 || !Number.isFinite(v)) return formatNumber(v)
+  // 先に有効 3 桁に丸めてから桁の位置を決める（0.99999… が「1.000」にならないように）
+  const places = Math.min(12, Math.max(0, 2 - Math.floor(Math.log10(Math.abs(Number(v.toPrecision(3)))))))
+  return Math.abs(v) >= 1e-4 && Math.abs(v) < 1e10 ? v.toFixed(places).replace('-', '−') : formatNumber(v, 3)
+}
+
+/** 使えた段の最後の M(r) */
+function lastSup(r: MultiLimitRadial): number {
+  return r.usable > 0 ? r.sup[r.usable - 1] : NaN
+}
+
+/**
+ * 円の上の差の最大の文（「円の上の差の最大も M(r) ≈ 0.167 r^4.00 で縮んで見えます」）。調べていなければ null。
+ * 縮むと言えるのは数値の上だけなので、「存在する」とは言わない（2.3）
+ */
+export function radialNote(r: MultiLimitResult): string | null {
+  const q = r.radial
+  if (!q) return null
+  switch (q.state) {
+    case 'shrinks':
+      return Number.isFinite(q.p)
+        ? `円の上の差の最大も M(r) ≈ ${digits3(q.c)} r^${q.p.toFixed(2)} で縮んで見えます`
+        : '円の上の差の最大も、計算の精度の中で 0 です'
+    case 'stays': {
+      const m = `円の上の差の最大 M(r) が ≈ ${formatNumber(lastSup(q), 3)} のまま縮みません`
+      const traced = r.paths[q.traced]
+      if (!traced) return `${m}（山の頂上を追えませんでした）`
+      if (r.verdict === 'differ' && r.b === q.traced) return `${m}。山の頂上を追った経路で、違う値が見つかりました`
+      return `${m}（山の頂上を追った経路: ${traced.text} に沿うと ${reasonValue(traced.state)}）`
+    }
+    default:
+      return '円の上の差の最大 M(r) が縮むか、数値では確かめられません'
   }
 }
 
@@ -99,9 +162,15 @@ export function multiLimitSummary(r: MultiLimitResult): { headline: string; reas
       else if (unknown > 0) {
         reason = `判定できない経路が ${unknown} 本あります`
         if (Number.isFinite(r.value)) reason += `（判定できた経路はどれも ≈ ${formatNumber(r.value)}）`
+      } else if (r.radial && r.radial.state !== 'shrinks') {
+        // どの経路でも同じ値なのに、円の上の差の最大が縮まない・縮むか確かめられない（文書 2 の X1）
+        reason = `どの経路でも ≈ ${formatNumber(r.radial.limit)} ですが、円の上では ${formatNumber(r.radial.limit)} から離れた所が残ります`
+        if (r.radial.state === 'unclear') reason = `どの経路でも ≈ ${formatNumber(r.radial.limit)} ですが、円の上の差の最大が縮むか確かめられません`
       }
     }
   }
+  const note = radialNote(r)
+  if (note) notes.push(note)
   if (skipped > 0) notes.push(`標本が取れない経路 ${skipped} 本（定義されない・点の近くを細かく表せない）は数えていません`)
   return { headline, reason, notes, exists: r.verdict === 'looks' }
 }
