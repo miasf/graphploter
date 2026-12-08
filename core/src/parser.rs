@@ -697,7 +697,7 @@ fn chain_of_rel(e: Expr) -> Chain {
 }
 
 /// [`chain_of_rel`] の逆
-fn rel_of_chain(c: Chain) -> Expr {
+pub(crate) fn rel_of_chain(c: Chain) -> Expr {
     let rels: String = c
         .rels
         .iter()
