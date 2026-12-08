@@ -2861,8 +2861,14 @@
    * 条件の並びの成り立ち（params の値で）。true / false。計算エンジンの準備中なら null、
    * 値が計算できない（座標を使う・0 で割る・√ の中が負など）なら 'error'（#192: 準備中と、定義されない値を分ける）
    */
-  function conditionValue(conds: ParamCondition[], params: Record<string, ParamValue>, item?: PlotItem, onReady: () => void = () => {}): boolean | null | 'error' {
-    const defs = item ? currentDefinitions(item) : ''
+  function conditionValue(
+    conds: ParamCondition[],
+    params: Record<string, ParamValue>,
+    item?: PlotItem,
+    onReady: () => void = () => {},
+    /** 定義の行（同じ条件を何度も計算するときは、先に作って渡す） */
+    defs = item ? currentDefinitions(item) : '',
+  ): boolean | null | 'error' {
     let all = true
     for (const c of conds) {
       const vals: number[] = []
@@ -2914,7 +2920,8 @@
     const holding = conds.filter((c) => conditionValue(c.conds, base, c.item) === true)
     if (holding.length === 0) return free
     // 成り立たない値と、条件の値が計算できない値（0 で割るなど）へは動かさない。準備中（null）は止めない
-    const ok = (v: number) => holding.every((c) => conditionAllows(conditionValue(c.conds, at(v), c.item)))
+    const defs = holding.map((c) => currentDefinitions(c.item))
+    const ok = (v: number) => holding.every((c, j) => conditionAllows(conditionValue(c.conds, at(v), c.item, undefined, defs[j])))
     if (ok(re)) return free
     // 前の値（成り立つ）と新しい値の間を詰める
     let good = item.param!.re
@@ -2953,6 +2960,13 @@
     }
   }
 
+  /**
+   * allowedMask の覚え（パラメータの行ごと）。画面の paramAllowed から、パラメータが変わるたびに（▶ の間は毎コマ）全部のスライダーの分が呼ばれる。
+   * 自分の値は 48 点で置き換えるので、自分以外の値・範囲・条件・定義が同じなら作り直さない（ワイエルシュトラウス関数の a の ▶ で、
+   * 条件の式の計算（1 回ごとに計算エンジンが式を読み直す）が 5 秒に約 1 秒あった）
+   */
+  const maskMemo = new Map<number, { key: string; mask: boolean[] }>()
+
   /** パラメータの行ごとの、スライダーの範囲の点（48 等分）でその値にできるか（条件の行が無ければ無い） */
   function allowedMask(item: PlotItem): boolean[] | undefined {
     const name = item.param?.name
@@ -2964,11 +2978,25 @@
     if (holding.length === 0) return undefined
     const n = 48
     const { min, max } = item.slider
-    return Array.from({ length: n }, (_, k) => {
+    const defs = holding.map((c) => currentDefinitions(c.item))
+    const others = Object.entries(base).filter(([k]) => k !== name).map(([k, v]) => `${k}=${v.re},${v.im},${v.complex}`)
+    const key = [min, max, ...holding.map((c, j) => `${c.item.id}:${c.item.latex}:${defs[j]}`), ...others].join('\n')
+    const memo = maskMemo.get(item.id)
+    if (memo?.key === key) return memo.mask
+    // 計算エンジンの準備中（null）の点があれば覚えない（準備ができたら計算し直す）
+    let pending = false
+    const mask = Array.from({ length: n }, (_, k) => {
       const v = min + ((k + 0.5) / n) * (max - min)
       const ps = { ...base, [name]: { re: v, im: 0, complex: false } }
-      return holding.every((c) => conditionAllows(conditionValue(c.conds, ps, c.item)))
+      return holding.every((c, j) => {
+        const r = conditionValue(c.conds, ps, c.item, undefined, defs[j])
+        if (r === null) pending = true
+        return conditionAllows(r)
+      })
     })
+    if (pending) maskMemo.delete(item.id)
+    else maskMemo.set(item.id, { key, mask })
+    return mask
   }
 
   function setParam(item: PlotItem, re: number, im: number, fromPlay = false) {
