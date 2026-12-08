@@ -940,7 +940,8 @@ check(
     [raw`\lim_{x\to(2),\, x<2}x^2`, '@lim(x,(2),-1)x^(2)'],
     [raw`\lim_{\substack{x\to0\\x<0}}\frac{|x|}{x}`, '@lim(x,0,-1)((abs(x))/(x))'],
     [raw`\lim_{n\to\infty,n\in\mathbb N}\frac{1}{n}`, '@seqlim(n,∞)((1)/(n))'],
-    [raw`\lim_{x\to-0}x`, '@lim(x,-0)x'],
+    // 日本式の片側極限 x → −0 は左から（2026-12-08 の Q9。前は 0 への両側の極限）
+    [raw`\lim_{x\to-0}x`, '@lim(x,0,-1)x'],
   ]
   for (const [latex, expected] of limits) check(latex, compact(latex), expected)
   for (const latex of [raw`\lim_{x\downarrow0^-}x`, raw`\lim_{x\to0,\,x<1}x`, raw`\lim^2_{x\to0}x`]) {
