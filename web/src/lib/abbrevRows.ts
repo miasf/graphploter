@@ -1,7 +1,7 @@
 // 略した書き方の行の、画面の側の扱い（2026-12-08 の AB2b。調べた表は「略した書き方の調査」の Q1・Q2・Q6・Q8）:
 // 1 行に 2 つ以上の定義を書いた行を分ける（Q1）・範囲の条件の行の名前（Q2）・log の底の説明（Q6）・dy/dx の案内（Q8）
 
-import { latexToText, type ParamCondition } from './latex.ts'
+import { isPointRow, latexToText, type ParamCondition } from './latex.ts'
 import { isReserved } from './params.ts'
 
 /** LaTeX の文字列を、括弧（{}・()・[]・\left…\right）の外にある文字 sep で分ける */
@@ -109,6 +109,11 @@ export function splitDefinitions(latex: string): SplitRows | null {
   let pairs: [string, string][] | null = null
   const eqs = splitTopLatex(s, '=')
   const commas = splitTopLatex(s, ',')
+  // 点の名前を並べた行 \mathrm{A}(1,2),\ \mathrm{B}(3,4)（2026-12-09 の AB2c の Q7）
+  if (commas.length >= 2 && commas.every(isPointRow)) {
+    const shown = commas.map((c) => plain(c.replace(/\\(?:mathrm|textrm|mathup|textup)\s*\{([^{}]*)\}/g, '$1')))
+    return { lines: commas, message: `点の定義は、1 行に 1 つだけ書いてください（「${shown.join('」と「')}」の ${commas.length} 行に分けられます）` }
+  }
   if (commas.length >= 2 && commas.every((c) => splitTopLatex(c, '=').length === 2)) {
     // a = 1, b = 2・f(x) = …, g(x) = …・a_{n+1} = …, a_1 = 1
     pairs = commas.map((c) => splitTopLatex(c, '=') as [string, string])

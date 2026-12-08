@@ -344,15 +344,8 @@ check('∬_D（括弧なし）', latexToText('\\iint_Dxy\\,dA'), '@intset((x,y),
 check('∮_C F·dr', latexToText('\\oint_{C}\\left(-y,x\\right)\\cdot d\\mathbf{r}'), '@intset(( cos t, sin t),0<=t<=2 pi; {vec},{d_r})((-y,x))')
 check('∫_Ω dx dy', latexToText('\\int_{\\Omega}xy\\,dx\\,dy'), '@intset((x,y),0<=x<=1,0<=y<=2; {d_x},{d_y})(xy)')
 check('定積分はそのまま', latexToText('\\int_{a}^{b}t\\,dt'), '@int(t,a,b)(t)')
-for (const name of ['E', 'G']) {
-  let message = ''
-  try {
-    latexToText(`\\iint_{${name}}xy\\,dA`)
-  } catch (e) {
-    message = e instanceof Error ? e.message : String(e)
-  }
-  check(`範囲 ${name} が空`, message.startsWith(`${name} の範囲を、下の欄に`), true)
-}
+// 欄が空の名前は、シートの行で定義した集合として計算エンジンに渡す（AB2c。定義も無ければ計算エンジンが「欄に書くか、行で定義して」と言う）
+for (const name of ['E', 'G']) check(`範囲 ${name} が空`, latexToText(`\\iint_{${name}}xy\\,dA`), `@intset((x,y),(x,y)∈${name}; {d_A})(xy)`)
 check(
   '使っている範囲',
   regionsUsed('\\iint_{D}x\\,dA+\\int_{C}x\\,ds+\\iiint_{V}1\\,dV+\\iint_{S}F\\cdot d\\mathbf{S}+\\int_{a}^{b}t\\,dt+\\iint_{D}y\\,dA').map((r) => `${r.name}=${r.template}`),
@@ -430,7 +423,8 @@ const integrals: [string, string | null][] = [
   ['\\int_{H}1\\,ds', '⦃( cos u, sin u,u,(1))∣0<=u<=2 pi⦄'],
   // 点を式で書いた平面の領域（極座標）: 高さが被積分関数の立体
   ['\\iint_{P}x^2+y^2\\,dA', '⦃(u cos v,u sin v,t((u cos v)^(2)+(u sin v)^(2)))∣0<=u<=1,0<=v<=2 pi ,0<=t<=1⦄'],
-  ['\\iint_{E}xy\\,dA', 'error: E の範囲を、下の欄に書'],
+  // 欄が空の名前（シートの行の集合。AB2c）
+  ['\\iint_{E}xy\\,dA', '⦃(x,y,z)∣(x,y)∈E, min (0,xy)<=z<= max (0,xy)⦄'],
   ['\\int x^2\\,dx', 'error: 不定積分は描けません（範'],
   ['z=x^2', null],
 ]
@@ -1404,13 +1398,8 @@ setRegions({
   )
   // 欄の無い名前はシートの行の集合として渡す（点は ∯・場の成分の数から）
   check('BD5 ∂(P∖Q)（シートの集合）', latexToText(String.raw`\oint_{\partial\left(P\setminus Q\right)}\left(-y,x,0\right)\cdot d\mathbf{r}`), '@intset((x,y,z),(x,y,z)∈∂(P∖Q); {vec},{d_r})((-y,x,0))')
-  let message = ''
-  try {
-    latexToText(String.raw`\oint_{\partial E}\left(-y,x\right)\cdot d\mathbf{r}`)
-  } catch (e) {
-    message = (e as Error).message
-  }
-  check('BD5 欄が空', message.startsWith('E の範囲を、下の欄に'), true)
+  // 欄が空の名前 1 つも、シートの行の集合として渡す（AB2c）
+  check('BD5 欄が空', latexToText(String.raw`\oint_{\partial E}\left(-y,x\right)\cdot d\mathbf{r}`), '@intset((x,y),(x,y)∈∂(E); {vec},{d_r})((-y,x))')
   // 偏微分の書き方は今までどおり
   check('BD5 偏微分はそのまま', [latexToText(String.raw`\partial_x f`), latexToText(String.raw`\frac{\partial f}{\partial x}`)], ['@diff(x) f', '@diff(x) f'])
   check(

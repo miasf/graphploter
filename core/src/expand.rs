@@ -150,6 +150,17 @@ pub struct Defs {
     seqs: BTreeMap<String, Seq>,
 }
 
+/// 集合の定義の行の左辺の名前（`S`・`{ell}`・添字の数字の付いた `C_1` は `C1`。式の中の `C_1` と同じ名前。2026-12-09 の AB2c）
+pub fn set_def_name(lhs: &str) -> String {
+    let name = lhs.trim().trim_start_matches('{').trim_end_matches('}');
+    match name.split_once('_') {
+        Some((head, digits)) if !head.is_empty() && head.chars().all(|c| c.is_ascii_alphabetic()) && !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit()) => {
+            format!("{head}{digits}")
+        }
+        _ => name.to_string(),
+    }
+}
+
 /// 定義にできる名前か（計画 2.4）: 座標（x, y, z, w, w₂, …）・e・i・媒介変数（t, u, v, t₁, …）・座標系の座標の名前は不可
 pub fn definable(name: &str) -> bool {
     let is_param_var = matches!(name, "t" | "u" | "v")
@@ -206,7 +217,7 @@ impl Defs {
         // 集合の定義 `S = …`（右辺に論理・集合の記号がある行）
         for line in &lines {
             let Some((name, rhs)) = line.split_once('=') else { continue };
-            let name = name.trim().trim_start_matches('{').trim_end_matches('}');
+            let name = &set_def_name(name);
             let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
             if !simple || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
                 continue;
@@ -224,9 +235,9 @@ impl Defs {
             let before = map.len();
             for line in &lines {
                 let Some((name, rhs)) = line.split_once('=') else { continue };
-                let name = name.trim().trim_start_matches('{').trim_end_matches('}');
+                let name = &set_def_name(name);
                 let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
-                if !simple || map.contains_key(name) || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
+                if !simple || map.contains_key(name.as_str()) || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
                     continue;
                 }
                 if rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) || !["@cl", "@interior", "@ext", "conj", "°"].iter().any(|k| rhs.contains(k)) {
@@ -1033,6 +1044,21 @@ pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
         Some(Def::Set(s)) => {
             note_used(name);
             Some(s.clone())
+        }
+        _ => None,
+    }
+}
+
+/// 点の定義（`A = (1, 2)`・`\mathrm{A}(1, 2)`。値が組の、引数の無い定義）なら、その組（中の定義は展開する。パラメータは名前のまま）。
+/// `A ∈ C`・`A ∈ ⦃(x, y) ∣ …⦄` の点の名前を組にするため（2026-12-09 の AB2c。Q7・Q10）。使ったら、使った定義に数える
+pub fn defined_point(name: &str) -> Option<Expr> {
+    if !matches!(current().get(name), Some(Def::Value(_))) {
+        return None;
+    }
+    match expand(&Expr::Var(name.to_string()), &Params::default()) {
+        Ok(t @ Expr::Tuple(_)) => {
+            note_used(name);
+            Some(t)
         }
         _ => None,
     }
@@ -5315,6 +5341,13 @@ impl<'a> Expander<'a> {
             let n = if let Expr::Tuple(items) = e { items.len() } else { 1 };
             names.len() == n && (1..names.len()).all(|i| !names[..i].contains(&names[i]))
         };
+        // 条件が名前の集合の所属 `(x, y) ∈ C` だけで、C が曲線・曲面（シートの行の C: x² + y² = 1・C = ⦃(cos t, sin t) ∣ …⦄）なら、
+        // 定義の点と条件の範囲にする（範囲の欄が空の ∮_C。2026-12-09 の AB2c の Q10）
+        if let Some((point, conds)) = named_region(vars_e, &chains, &plain_vars)? {
+            let marks = args[1..args.len() - 1].iter().filter(|a| matches!(a, Expr::Op { op, .. } if op.starts_with("mode:"))).cloned();
+            let args: Vec<Expr> = std::iter::once(point).chain(conds).chain(marks).chain(std::iter::once(body.clone())).collect();
+            return self.region_integral(&args);
+        }
         // 条件が「点 ∈ ∂（集合）」だけなら、集合の境界の上の積分（文書 11 の BD5・BD6）
         if let Some(e) = self.boundary_integral(vars_e, &chains, vec_mode, &diffs, body, rev)? {
             return Ok(e);
@@ -6781,6 +6814,55 @@ fn shape_name(k: usize, dim: usize) -> &'static str {
 }
 
 /// 範囲の条件を、等式（左, 右）とそれ以外に分ける。`x = y = z` は x = y と y = z、`0 ≤ x = y` は 0 ≤ x と x = y
+/// 論理式を、積分の範囲の条件の並び（関係の連鎖は `rel:…`、ほかは `Expr::Cond`）にする
+fn formula_conditions(f: crate::parser::Formula, out: &mut Vec<Expr>) {
+    use crate::parser::Formula;
+    match f {
+        Formula::And(v) => v.into_iter().for_each(|g| formula_conditions(g, out)),
+        Formula::True => {}
+        Formula::Chain(c) if !c.rels.is_empty() => out.push(crate::parser::rel_of_chain(c)),
+        f => out.push(Expr::Cond(Box::new(f))),
+    }
+}
+
+/// 積分の範囲が名前の集合の所属 `(x, y) ∈ C` だけのとき（latex.ts は範囲の欄が空の名前をこの形で渡す。2026-12-09 の AB2c の Q10）、
+/// C の定義の点と条件。C が曲線・曲面（等式のある `⦃(x, y) ∣ x² + y² = 1⦄`、媒介変数の `⦃(cos t, sin t) ∣ 0 ≤ t ≤ 2π⦄`）のときだけ。
+/// 点の変数は範囲の点に付け替える（成分の数が違えば x, y, z の先頭）。領域（等式の無い集合）は None（今までどおり ∈ の条件で積分する）。
+/// C が定義されていなければ、範囲の欄か定義の行を書くように言う
+fn named_region(vars_e: &Expr, chains: &[Expr], plain_vars: &dyn Fn(&Expr) -> bool) -> Result<Option<(Expr, Vec<Expr>)>, String> {
+    use crate::parser::{Formula, SetE};
+    let [Expr::Cond(f)] = chains else { return Ok(None) };
+    let Formula::In(p, SetE::Named(name)) = &**f else { return Ok(None) };
+    if p != vars_e {
+        return Ok(None);
+    }
+    let Some(set) = set_def(name) else {
+        return Err(format!("{name} の範囲を、下の欄に書くか、{name}: x^2 + y^2 = 1・{name} = {{(x, y) | …}} のような行で定義してください"));
+    };
+    let SetE::Builder { point, cond } = &set else { return Ok(None) };
+    if !plain_vars(point) {
+        // 媒介変数で書いた曲線・曲面
+        let mut conds = Vec::new();
+        formula_conditions((**cond).clone(), &mut conds);
+        return Ok(Some((point.clone(), conds)));
+    }
+    let k = if let Expr::Tuple(items) = point { items.len() } else { 1 };
+    let n = if let Expr::Tuple(items) = vars_e { items.len() } else { 1 };
+    let target = if k == n {
+        vars_e.clone()
+    } else if k <= 3 && k >= 2 {
+        Expr::Tuple(["x", "y", "z"][..k].iter().map(|c| Expr::Var((*c).into())).collect())
+    } else {
+        return Ok(None);
+    };
+    let mut conds = Vec::new();
+    formula_conditions(crate::logic::member(&target, &set, &set_def)?, &mut conds);
+    if split_equalities(&conds).0.is_empty() {
+        return Ok(None);
+    }
+    Ok(Some((target, conds)))
+}
+
 fn split_equalities(chains: &[Expr]) -> (Vec<(Expr, Expr)>, Vec<Expr>) {
     let mut eqs = Vec::new();
     let mut rest = Vec::new();

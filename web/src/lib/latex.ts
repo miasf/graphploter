@@ -275,6 +275,19 @@ function normalizeStyles(toks: Token[]): Token[] {
   for (let k = 0; k < toks.length; k++) {
     const t = toks[k]
     if (MATH_STYLES.has(t)) continue
+    // 立体の点の名前に添字 \mathrm{P}_1・\mathrm{P_1} は、名前 P_1（点の定義 \mathrm{P}_1(3,4) の名前。2026-12-09 の AB2c）
+    if ((t === '\\mathrm' || t === '\\textrm') && toks[k + 1] === '{' && /^[A-Z]$/.test(toks[k + 2] ?? '')) {
+      if (toks[k + 3] === '}' && toks[k + 4] === '_') {
+        out.push(toks[k + 2])
+        k += 3
+        continue
+      }
+      if (toks[k + 3] === '_' && /^\d$/.test(toks[k + 4] ?? '') && toks[k + 5] === '}') {
+        out.push(toks[k + 2], '_', toks[k + 4])
+        k += 5
+        continue
+      }
+    }
     if (fonts.has(t) && toks[k + 1] === '{' && toks[k + 2] === 'd') {
       if (toks[k + 3] === '}') {
         out.push('\\mathrm', '{', 'd', '}')
@@ -2091,8 +2104,7 @@ function regionOf(toks: Token[], vars: string[]): string {
   const name = regionNameOf(toks)
   if (name !== null) {
     const def = (REGIONS[name] ?? '').trim()
-    if (def === '' || def.includes('\\placeholder')) throw new LatexError(`${regionLabel(name)} の範囲を、下の欄に書いてください（例: {(x, y) | x² + y² < 1}、曲線なら {(cos t, sin t) | 0 ≤ t ≤ 2π}）`)
-    toks = tokenize(def)
+    toks = def === '' || def.includes('\\placeholder') ? namedSetTokens(toks, vars, 1) : tokenize(def)
   }
   // 集合の括弧を外す
   let inner = toks
@@ -2326,7 +2338,9 @@ function regionTokens(sub: Token[], vars: string[], multi: number): Token[] {
   const name = regionNameOf(sub)
   if (name !== null) {
     const def = (REGIONS[name] ?? '').trim()
-    if (def === '' || def.includes('\\placeholder')) throw new LatexError(`${regionLabel(name)} の範囲を、下の欄に書いてください（例: {(x, y) | x² + y² < 1}、曲線なら {(cos t, sin t) | 0 ≤ t ≤ 2π}）`)
+    // 欄が空の名前は、シートの行で定義した集合（C: x^2+y^2=1・C=\{…\}）として計算エンジンに渡す（2026-12-09 の AB2c の Q10）。
+    // 定義も無ければ、計算エンジンが「欄に書くか、行で定義してください」と言う
+    if (def === '' || def.includes('\\placeholder')) return namedSetTokens(sub, vars, multi)
     toks = tokenize(def)
   }
   const isSet = toks[0] === '\\{' || (toks[0] === '\\left' && toks[1] === '\\{')
@@ -2339,6 +2353,16 @@ function regionTokens(sub: Token[], vars: string[], multi: number): Token[] {
     return ['\\left', '\\{', '\\left', '(', ...point, '\\right', ')', '\\mid', ...toks, '\\right', '\\}']
   }
   return toks
+}
+
+/**
+ * 範囲の欄が空の名前 C の範囲: 集合 `\{(x,y) \mid (x,y) \in C\}`（計算エンジンが、シートの行の C の定義を引く。2026-12-09 の AB2c の Q10）。
+ * 点は d の文字が座標 2 つ以上ならその組、∭ なら (x, y, z)、ほかは (x, y)（C が空間の集合なら、計算エンジンが (x, y, z) にする）
+ */
+function namedSetTokens(name: Token[], vars: string[], multi: number): Token[] {
+  const names = vars.length >= 2 && vars.every((v) => COORD_LETTERS.has(v)) ? vars : multi >= 3 ? ['x', 'y', 'z'] : ['x', 'y']
+  const point = ['\\left', '(', ...names.flatMap((v, k) => (k === 0 ? [v] : [',', v])), '\\right', ')']
+  return ['\\left', '\\{', ...point, '\\mid', ...point, '\\in', ...name, '\\right', '\\}']
 }
 
 /** 集合の演算の記号（積分の範囲・範囲の図で、集合どうしをつなぐもの） */
@@ -2402,10 +2426,8 @@ function boundaryRegion(sub: Token[], multi: number, components = 0): string | n
     const name = regionNameOf(stripParens(part))
     if (name === null) return part
     const def = (REGIONS[name] ?? '').trim()
-    if (def === '' || def.includes('\\placeholder')) {
-      if (parts.length === 1) throw new LatexError(`${regionLabel(name)} の範囲を、下の欄に書いてください（例: {(x, y) | x² + y² ≤ 1}）`)
-      return part
-    }
+    // 欄が空の名前は、シートの行で定義した集合の名前として渡す（1 つだけでも。2026-12-09 の AB2c）
+    if (def === '' || def.includes('\\placeholder')) return part
     const toks = regionTokens(tokenize(def), [], multi)
     return parts.length === 1 ? toks : ['(', ...toks, ')']
   })
@@ -3465,7 +3487,7 @@ function classifyBoundary(bd: Token[], regions: Record<string, string>, multi: n
   if (name !== null) {
     const def = (regions[name] ?? '').trim()
     if (def === '' || def.includes('\\placeholder')) {
-      return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です`, formula: '集合 {(x, y) | 不等式}（立体なら {(x, y, z) | 不等式}）で書けます' }
+      return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です（シートの行に ${regionLabel(name)}: … か ${regionLabel(name)} = {…} の定義があれば、その集合を使います）`, formula: '集合 {(x, y) | 不等式}（立体なら {(x, y, z) | 不等式}）で書けます' }
     }
     set = tokenize(def)
   }
@@ -3836,7 +3858,7 @@ function classifyIntegralOf(toks: Token[], i: number, regions: Record<string, st
   if (name !== null) {
     const def = (regions[name] ?? '').trim()
     if (def === '' || def.includes('\\placeholder')) {
-      return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です`, formula: '集合 {(x, y) | 条件} か、媒介変数表示 {(x(t), y(t)) | a ≤ t ≤ b} で書けます' }
+      return { kind: '範囲を書くと決まります', region: `${regionLabel(name)} の範囲（下の欄）がまだ空です（シートの行に ${regionLabel(name)}: … か ${regionLabel(name)} = {…} の定義があれば、その集合を使います）`, formula: '集合 {(x, y) | 条件} か、媒介変数表示 {(x(t), y(t)) | a ≤ t ≤ b} で書けます' }
     }
     sub = tokenize(def)
   }
@@ -5239,6 +5261,8 @@ export function latexToText(latex: string): string {
 
 function convertLatex(latex: string): string {
   latex = normalizeExternalLatex(latex)
+  // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
+  latex = namedFigureLatex(latex) ?? latex
   // a ≡ b \pmod{n} は、mod(a − b, n) = 0（計画 M13。行の中・集合の中のどこでも。rowAbbreviations の pmodItems）
   // 写像の書き方 f\colon x\mapsto x^2 は、関数の定義 f(x)=x^2 と同じ
   const map = latex.match(/^\s*([A-Za-z])\s*(?:\\colon|:)\s*([A-Za-z])\s*\\mapsto(.*)$/s)
@@ -5683,6 +5707,119 @@ function rowAbbreviations(toks: Token[]): Token[] {
     if (tail) toks = parametricRange(tail.body, tail.cond) ?? [...tail.body, ',', ...tail.cond]
   }
   return integerFamily(toks) ?? listedValues(toks, false)
+}
+
+// ---- 点の名前・図形の名前の行（2026-12-09 の AB2c。調べた表は「略した書き方の調査」の J6・J6'、決めごとは Q7・Q10）----
+
+/** 立体の文字の書体（点の名前 \mathrm{A}。斜体の A(1,2) は関数の呼び出しのまま） */
+const UPRIGHT_FONTS = new Set(['\\mathrm', '\\textrm', '\\mathup', '\\textup'])
+
+/** 図形の名前にしない名前（座標・e・i・媒介変数・極座標の名前。計算エンジンの definable と同じ） */
+const FIGURE_RESERVED = new Set(['x', 'y', 'z', 'w', 'e', 'i', 't', 'u', 'v', '\\theta', '\\vartheta', '\\phi', '\\varphi', '\\rho'])
+
+/** 名前の後の数字の添字 _1・_{12}（toks[k] から）。数字と次の位置。添字が無ければ空の数字、数字でない添字なら null */
+function digitSubscript(toks: Token[], k: number): { digits: string; next: number } | null {
+  if (toks[k] !== '_') return { digits: '', next: k }
+  if (/^\d$/.test(toks[k + 1] ?? '')) return { digits: toks[k + 1], next: k + 2 }
+  if (toks[k + 1] !== '{') return null
+  let j = k + 2
+  while (/^\d$/.test(toks[j] ?? '')) j++
+  return toks[j] === '}' && j > k + 2 ? { digits: toks.slice(k + 2, j).join(''), next: j + 1 } : null
+}
+
+/** 字句 from から最後までが 1 組の括弧 (…)・\left(…\right) なら、その中身。そうでなければ null */
+function wholeParens(toks: Token[], from: number): Token[] | null {
+  const lr = toks[from] === '\\left'
+  const open = lr ? from + 1 : from
+  if (toks[open] !== '(') return null
+  let depth = 0
+  for (let k = from; k < toks.length; k++) {
+    const t = toks[k]
+    if (t === '\\left' || t === '\\right') {
+      depth += t === '\\left' ? 1 : -1
+      k++
+    } else if (t === '(' || t === '[' || t === '{' || t === '\\{') depth++
+    else if (t === ')' || t === ']' || t === '}' || t === '\\}') depth--
+    if (depth === 0) return k === toks.length - 1 && (!lr || toks[k - 1] === '\\right') ? toks.slice(open + 1, lr ? k - 1 : k) : null
+  }
+  return null
+}
+
+/**
+ * 点の名前の行（Q7）: 行がまるごと立体の名前と座標の組 `\mathrm{A}(1,2)`・`\mathrm{P}_1(3,4)`・`\mathrm{B}(1,2,3)` なら、
+ * 点の定義 `A=\left(1,2\right)` の LaTeX。名前は大文字 1 つ（添字は数字）。座標 x・y・z を使った組（動く点）は誤り。当てはまらなければ null
+ */
+function pointRowLatex(toks: Token[]): string | null {
+  if (!UPRIGHT_FONTS.has(toks[0])) return null
+  let letter: Token
+  let k: number
+  let sub = ''
+  if (toks[1] === '{') {
+    letter = toks[2]
+    const inside = digitSubscript(toks, 3)
+    if (!inside || toks[inside.next] !== '}') return null
+    sub = inside.digits
+    k = inside.next + 1
+  } else {
+    letter = toks[1]
+    k = 2
+  }
+  if (!/^[A-Z]$/.test(letter ?? '')) return null
+  const after = digitSubscript(toks, k)
+  if (!after || (sub && after.digits)) return null
+  sub ||= after.digits
+  const inner = wholeParens(toks, after.next)
+  if (!inner) return null
+  const items = splitTop(inner, (t) => t === ',')
+  if (items.length < 2 || items.length > 3 || items.some((it) => it.length === 0)) return null
+  const name = sub ? `${letter}_{${sub}}` : letter
+  const coords = inner.filter((t, j) => COORD_LETTERS.has(t) && inner[j + 1] !== '_' && !UPRIGHT_FONTS.has(inner[j - 2] ?? ''))
+  if (coords.length > 0) {
+    const shown = sub ? `${letter}${sub}` : letter
+    throw new LatexError(
+      `点 ${shown} の座標に ${[...new Set(coords)].join(', ')}（表示中の座標）は使えません。動く点は ${shown} = (cos t, sin t) のように媒介変数で定義し、軌跡は locus(${shown}, t) で描けます`,
+    )
+  }
+  return `${name}=\\left(${joinToks(inner)}\\right)`
+}
+
+/** 関係の記号のほかに、図形の名前の行の右側にあってはいけない記号（写像の宣言 f: A → B・名前の無い写像・比 a:b） */
+const FIGURE_STOPS = new Set([':', '\\colon', '\\to', '\\rightarrow', '\\longrightarrow', '\\mapsto', '\\longmapsto'])
+
+/**
+ * 図形の名前の行（Q10）: `\ell: y=2x+1`・`C: x^2+y^2=1`・`C\colon …`・`C_1: …` なら、名前の点の集合の定義
+ * `\ell=\left\{\left(x,y\right)\mid y=2x+1\right\}`（z を使えば (x, y, z)）の LaTeX。
+ * 右側に関係の記号と座標が要る。`\to` のある行は写像の宣言（文書 13 の RL2）なので読まない。当てはまらなければ null
+ */
+function figureRowLatex(toks: Token[]): string | null {
+  const head = toks[0]
+  if (head === undefined || FIGURE_RESERVED.has(head)) return null
+  if (!/^[A-Za-z]$/.test(head) && !(head.startsWith('\\') && isNameCommand(head.slice(1)))) return null
+  const sub = digitSubscript(toks, 1)
+  if (!sub || (toks[sub.next] !== ':' && toks[sub.next] !== '\\colon')) return null
+  // 命令の名前の添字 \ell_1 は、計算エンジンがまだ名前として読めない
+  if (head.startsWith('\\') && sub.digits) return null
+  const body = toks.slice(sub.next + 1)
+  const top = topTokens(body)
+  if (top.some((t) => FIGURE_STOPS.has(t)) || !top.some(isRelationTok) || !body.some((t) => COORD_LETTERS.has(t))) return null
+  const name = sub.digits ? `${head}_{${sub.digits}}` : head
+  const point = body.includes('z') ? '\\left(x,y,z\\right)' : '\\left(x,y\\right)'
+  return `${name}=\\left\\{${point}\\mid ${joinToks(body)}\\right\\}`
+}
+
+/** 点の名前・図形の名前の行を、定義の行の LaTeX にする（[`pointRowLatex`]・[`figureRowLatex`]）。どちらでもなければ null */
+export function namedFigureLatex(latex: string): string | null {
+  const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
+  return pointRowLatex(toks) ?? figureRowLatex(toks)
+}
+
+/** 行が点の名前の行 `\mathrm{A}(1,2)` か（1 行に並べた `\mathrm{A}(1,2),\ \mathrm{B}(3,4)` を分けるのに使う。abbrevRows.ts） */
+export function isPointRow(latex: string): boolean {
+  try {
+    return pointRowLatex(rawTokenize(latex).filter((t) => !SPACES.has(t))) !== null
+  } catch {
+    return false
+  }
 }
 
 /** 裸の床・天井の括弧（\left / \right の付いていないもの）の開き → 閉じ */

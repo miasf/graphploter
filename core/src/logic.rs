@@ -78,6 +78,12 @@ fn undefined_set(n: &str) -> String {
 
 /// 点 p が集合 s に属するという条件
 pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
+    // 点の名前（定義 A = (1, 2)）は、その組の所属（A ∈ C。2026-12-09 の AB2c）
+    if let Expr::Var(n) = p {
+        if let Some(t) = crate::expand::defined_point(n) {
+            return member(&t, s, sets);
+        }
+    }
     let comps = |e: &Expr| -> Vec<Expr> {
         match e {
             Expr::Tuple(items) => items.clone(),

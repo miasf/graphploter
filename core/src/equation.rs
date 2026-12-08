@@ -1654,7 +1654,9 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     let names = crate::expand::names();
     // 同じ集合名が別の行にあっても、定義の行はその行の右辺を描く。
     if let Some((lhs, rhs)) = source.split_once('=') {
-        let name = lhs.trim().trim_start_matches('{').trim_end_matches('}');
+        // 添字の付いた名前 C_1 は、式の中と同じ C1（AB2c）
+        let name = crate::expand::set_def_name(lhs);
+        let name = name.as_str();
         if crate::expand::definable(name) && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
             if let Ok(f) = crate::parser::parse_formula(rhs, &names) {
                 if crate::logic::as_set(&f).is_some() {
@@ -1672,7 +1674,68 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         return Ok(Plot::Multi(Vec::new()));
     }
     let formula = crate::parser::parse_formula(source, &names).map_err(|e| e.to_string())?;
+    if let Some(plot) = constant_membership(&formula, params) {
+        return plot;
+    }
     compile_formula(&formula, params, space)
+}
+
+/// 座標を使わない点の所属の行 `A ∈ C`・`(1, 0) ∈ C`・`A ∉ C`（A は点の定義。2026-12-09 の AB2c の Q7・Q10）:
+/// 成り立つかを説明に出し、図形は描かない（点 A・図形 C はそれぞれの行が描く）。当てはまらなければ None
+fn constant_membership(f: &crate::parser::Formula, params: &Params) -> Option<Result<Plot, String>> {
+    use crate::logic::Op;
+    use crate::parser::Formula;
+    let (p, set, negated) = match f {
+        Formula::In(p, s) => (p, s, false),
+        Formula::Not(g) => match &**g {
+            Formula::In(p, s) => (p, s, true),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    let point = match p {
+        Expr::Var(n) => crate::expand::defined_point(n)?,
+        Expr::Tuple(_) => p.clone(),
+        _ => return None,
+    };
+    let mut vars = Vec::new();
+    point.collect_vars(&mut vars);
+    if vars.iter().any(|v| coord_index(v).is_some() || is_param_var(v)) {
+        return None;
+    }
+    let lookup = crate::expand::set_def;
+    let truth = (|| -> Result<Option<bool>, String> {
+        let cond = crate::logic::member(&point, set, &lookup)?;
+        let clauses = crate::logic::clauses(&cond, &[], &lookup)?;
+        let mut any = false;
+        for clause in clauses {
+            let mut all = true;
+            for lit in clause {
+                let (l, r) = (crate::expand::expand(&lit.l, params)?, crate::expand::expand(&lit.r, params)?);
+                // 座標・媒介変数が残る（集合の条件が点の外の変数を使う）なら、決められない
+                let Some(v) = crate::expand::numbers(&[l, r], params) else { return Ok(None) };
+                let (a, b) = (v[0], v[1]);
+                // 等号は丸めの誤差を許す（(cos 1, sin 1) ∈ x² + y² = 1）
+                let tol = 1e-9 * (1.0 + a.abs().max(b.abs()));
+                let holds = match lit.op {
+                    Op::Lt => a < b - tol,
+                    Op::Le => a <= b + tol,
+                    Op::Eq => (a - b).abs() <= tol,
+                    Op::Ne => (a - b).abs() > tol,
+                };
+                all &= holds;
+            }
+            any |= all;
+        }
+        Ok(Some(any))
+    })();
+    let holds = match truth {
+        Ok(Some(t)) => t != negated,
+        Ok(None) => return None,
+        Err(e) => return Some(Err(e)),
+    };
+    crate::expand::set_kind(if holds { "成り立つ（真）".into() } else { "成り立たない（偽）".into() });
+    Some(Ok(Plot::Multi(Vec::new())))
 }
 
 /// 条件で決まる軌跡（`docs/plan-locus-complex-integral.md` の L3）: `⦃P ∣ |P − A| = 2|P − B|⦄` の点の名前 P が、
