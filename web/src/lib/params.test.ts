@@ -1,5 +1,5 @@
 // params.ts のテスト。実行: npm test
-import { complexLatex, fitRotation, formatNumber, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex } from './params.ts'
+import { complexLatex, fitRotation, formatNumber, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex, stopValue } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -9,6 +9,12 @@ function check(name: string, got: unknown, want: unknown) {
   }
 }
 
+
+// ▶ を止めた値は刻みにそろえる（行の LaTeX・保存と同じ値。文書 6 の L4 の続き）
+check('止めた値: 自動の刻み 0.1', stopValue(-3.7265000000000033, { min: -10, max: 10 }), -3.7)
+check('止めた値: 決めた刻み 0.25', stopValue(1.07505, { min: 0, max: 5, step: 0.25 }), 1)
+check('止めた値: 最大値を越えない', stopValue(9.99, { min: 0, max: 10, step: 3 }), 9)
+check('止めた値: 最小値から数える刻み', stopValue(0.74, { min: 0.5, max: 2, step: 0.5 }), 0.5)
 check('スライダーの範囲に出すギリシャ文字', prettyName('sigma'), 'σ')
 
 // スライダーの値を式に書く形

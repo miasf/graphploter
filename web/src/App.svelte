@@ -20,7 +20,7 @@
     UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
-  import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, snapToStep } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, snapToStep, stopValue } from './lib/params'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleView, type IntegralViewSetting } from './lib/samples'
@@ -5426,9 +5426,13 @@
 
   function togglePlayParam(item: PlotItem) {
     playPos.delete(item.id)
-    playingParams = playingParams.includes(item.id)
+    const stopping = playingParams.includes(item.id)
+    playingParams = stopping
       ? playingParams.filter((id) => id !== item.id)
       : [...playingParams, item.id]
+    // 止めたら、値を刻み（自動の刻みも）にそろえる。行の LaTeX は刻みの桁で書くので、そろえないと
+    // 使っている値（-3.7265000000000033）と行・保存（-3.7）が食い違う（文書 6 の L4 の続き。2026-12-08 に決定）
+    if (stopping && item.param && item.param.im === 0) setParam(item, stopValue(item.param.re, item.slider), 0)
     animationChanged()
   }
 

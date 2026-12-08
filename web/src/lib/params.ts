@@ -254,6 +254,15 @@ export function sliderStep(slider: { min: number; max: number; step?: number }):
   return slider.max > slider.min ? niceStep(slider.max - slider.min, 200) : 0.01
 }
 
+/**
+ * ▶ を止めた値: 刻み（決めていなければ自動の刻み `sliderStep`）の整数倍の所にそろえ、最小値〜最大値に収める。
+ * 行の LaTeX は刻みの桁で書くので、使っている値と行・保存の値がこれで一致する（文書 6 の L4 の続き）
+ */
+export function stopValue(v: number, slider: { min: number; max: number; step?: number }): number {
+  const s = snapToStep(v, { min: slider.min, step: sliderStep(slider) })
+  return Math.min(slider.max, Math.max(slider.min, s))
+}
+
 /** 刻みを決めたスライダーの値を、最小値から刻みの整数倍の所にそろえる（刻みが自動ならそのまま） */
 export function snapToStep(v: number, slider: { min: number; step?: number }): number {
   if (!slider.step || !(slider.step > 0)) return v
