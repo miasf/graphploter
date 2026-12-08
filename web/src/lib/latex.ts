@@ -606,6 +606,44 @@ class Converter {
     return s
   }
 
+  /**
+   * \mathcal{L} の直後の [f]・\{f\}・\left[f\right]（前に ^{-1} があれば逆変換）を @laplace(t)(f)・@ilaplace(s)(F) にする。
+   * 括弧が続かなければ null（何も読まない）
+   */
+  private laplace(): string | null {
+    let k = this.i
+    let inverse = false
+    const tk = (n: number) => this.toks[k + n]
+    if (tk(0) === '^' && tk(1) === '{' && tk(2) === '-' && tk(3) === '1' && tk(4) === '}') {
+      inverse = true
+      k += 5
+    } else if (tk(0) === '^' && tk(1) === '-' && tk(2) === '1') {
+      inverse = true
+      k += 3
+    }
+    while (SPACES.has(this.toks[k])) k++
+    const left = this.toks[k] === '\\left'
+    if (left) k++
+    if (!LAPLACE_OPEN.has(this.toks[k] ?? '')) return null
+    let depth = 0
+    let end = -1
+    for (let j = k + 1; j < this.toks.length; j++) {
+      const t = this.toks[j]
+      const opens = left ? t === '\\left' : LAPLACE_OPEN.has(t)
+      const closes = left ? t === '\\right' : LAPLACE_CLOSE.has(t)
+      if (opens) depth++
+      else if (closes && depth-- === 0) {
+        end = j
+        break
+      }
+    }
+    if (end < 0) throw new LatexError('括弧が閉じていません')
+    const inner = new Converter(this.toks.slice(k + 1, end)).run()
+    if (!inner) throw new LatexError(inverse ? '逆ラプラス変換の括弧の中に式を書いてください' : 'ラプラス変換の括弧の中に式を書いてください')
+    this.i = end + (left ? 2 : 1)
+    return inverse ? ` @ilaplace(s)(${inner}) ` : ` @laplace(t)(${inner}) `
+  }
+
   /** surface の括弧の中の辺の文字の並び（a・b^{-1}・b'）を、文字コード（逆向きは負）にする */
   private surfaceWord(): number[] {
     const usage = 'surface の中は aba^{-1}b^{-1} のような、辺の文字（逆向きは ^{-1}）の並びで書いてください'
@@ -985,6 +1023,15 @@ class Converter {
       case 'mathsf':
       case 'mathtt': {
         const c = this.rawGroup(true)
+        // ラプラス変換 \mathcal{L}\left[f\right] → @laplace(t)(f)、逆変換 \mathcal{L}^{-1}\left[F\right] → @ilaplace(s)(F)（文書 8 の OD1）。
+        // 括弧が続かない \mathcal{L} は、今までどおり名前
+        if (name === 'mathcal' && c === 'L') {
+          const lap = this.laplace()
+          if (lap !== null) {
+            this.out += lap
+            return
+          }
+        }
         const n = engineNameOf(name, c)
         if (!n) throw new LatexError(`\\${name}{ } の中には、英字を 1 つ書いてください`)
         this.out += ` {${n}} `
@@ -1553,6 +1600,10 @@ function derivative(a: string, b: string): string | null {
 }
 
 /** 間に入ってよい空白の命令 */
+/** ラプラス変換の括弧（\mathcal{L}[f]・\mathcal{L}\{f\}） */
+const LAPLACE_OPEN = new Set(['[', '\\lbrack', '\\{', '\\lbrace'])
+const LAPLACE_CLOSE = new Set([']', '\\rbrack', '\\}', '\\rbrace'])
+
 const SPACES = new Set(['\\,', '\\;', '\\:', '\\ ', '\\!', '\\quad', '\\qquad', '\\thinspace', '\\medspace', '\\thickspace', '\\enspace', '\\negthinspace'])
 
 /** 積分の d の後に書けるギリシャ文字（極座標の dθ、面積要素の dσ など） */

@@ -1860,7 +1860,7 @@
     // 数列の定義の行（漸化式）は、厳密値の道が一般項を出す（文書 8 の DM2）。ほかの定義の行は値を出さない
     // ⚙「ブール代数として読む」の定義の行（F(A,B) = …）も、最小の形を出す（文書 9 の BL6）
     const recurrenceRow = !!res.defName && sequenceDefinitionName(source) !== null
-    // 1 階の常微分方程式の行は、初期値の欄も行の条件として送る（厳密値の道が特殊解を出す。文書 8 の OD0）
+    // 常微分方程式の行は、初期値の欄も行の条件として送る（厳密値の道が特殊解を出す。文書 8 の OD0・OD1。2 階以上・連立は全部の成分を同じ点で）
     const exactSource = exactOdeSource(source, inputLatex, res.odeStates, item.ode)
     scheduleExact(item, exactSource, (!!res.defName && !recurrenceRow && !item.boolean) || !!res.param)
     item.odeStates = res.odeStates && res.odeStates.length > 0 ? res.odeStates : undefined

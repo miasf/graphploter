@@ -92,7 +92,7 @@ pub struct Problem {
 // ---------------------------------------------------------------- 行を読む
 
 /// d/dx y（\frac{dy}{dx}）を y′ にする（`equation.rs` の常微分方程式の行と同じ）
-fn to_prime(e: &Expr) -> Expr {
+pub(crate) fn to_prime(e: &Expr) -> Expr {
     let is_coord = |v: &str| crate::equation::coord_index(v).is_some();
     e.rewrite(&|n| match n {
         Expr::Binder { op, var, args, body } if op == "diff" => match (&**body, args.as_slice()) {
@@ -111,7 +111,7 @@ fn to_prime(e: &Expr) -> Expr {
 }
 
 /// 連鎖が条件 `u(a) = v` なら (u, a, v)（`equation.rs` の `ode_condition` と同じ形。導関数の条件は階数 1 以上）
-fn condition(c: &crate::parser::Chain) -> Option<(String, u8, Expr, Expr)> {
+pub(crate) fn condition(c: &crate::parser::Chain) -> Option<(String, u8, Expr, Expr)> {
     if c.rels != [Rel::Eq] {
         return None;
     }
@@ -312,7 +312,7 @@ fn integrate(f: &Term, x: &str) -> Result<Option<Term>, Stop> {
 }
 
 /// 数の値（実数で有限のときだけ）
-fn real_value(t: &Term) -> Option<f64> {
+pub(crate) fn real_value(t: &Term) -> Option<f64> {
     if !t.is_number() || t.has_division_by_zero() {
         return None;
     }
@@ -1249,7 +1249,7 @@ pub fn solve_problem(p: &Problem, source: &str, params: &crate::eval::Params, bu
 // ---------------------------------------------------------------- 書き出し
 
 /// 和の 2 つの部分の LaTeX をつなぐ
-fn join(a: String, b: String) -> String {
+pub(crate) fn join(a: String, b: String) -> String {
     if a.is_empty() {
         b
     } else if b.is_empty() {

@@ -215,18 +215,33 @@ export function rowWithStart(latex: string, at: string): string | null {
 }
 
 /**
- * 厳密値の道（文書 8 の OD0）に送る行: 1 階の常微分方程式（状態が 1 つ）で、行に条件が無く初期値の欄があれば、
- * 欄の値を行の条件 `y(t0)=値` として後ろに足す（計算エンジンの厳密値の道は行の条件だけを読む）。そうでなければ `source` のまま
+ * 厳密値の道（文書 8 の OD0・OD1）に送る行。計算エンジンの厳密値の道は行の条件だけを読むので、今の道（数値解）と同じ初期値問題にする:
+ * - 行に同じ点の条件があれば、条件の無い成分を欄の値（空欄は既定の値: 状態は 1、導関数は 0）で同じ点に足す
+ * - 行に条件が無く、初期値の欄が 1 つでも埋まっていれば、全部の成分を欄の値（空欄は既定の値）で `y(t0)=値` として足す
+ * - そのほか（条件の点が 2 つ以上の境界値問題・欄が全部空）は `source` のまま（欄が全部空なら一般解だけ）
  */
 export function exactOdeSource(source: string, latex: string, states: string[] | undefined, ode: OdeFields | undefined): string {
-  if (!states || states.length !== 1) return source
-  const label = states[0]
-  if (odeConditions(latex).some((c) => states.includes(c.label))) return source
-  const init = (ode?.init?.[0] ?? '').trim()
-  if (init === '') return source
-  const t0 = (ode?.t0 ?? '').trim()
+  if (!states || states.length === 0) return source
+  const conds = odeConditions(latex).filter((c) => states.includes(c.label))
+  const field = (k: number) => (ode?.init?.[k] ?? '').trim()
+  const fallback = (label: string) => (label.endsWith("'") ? '0' : '1')
+  let point: string
+  let missing: number[]
   try {
-    return `${source}, ${label}(${t0 === '' ? '0' : latexToText(t0)})=${latexToText(init)}`
+    if (conds.length > 0) {
+      const common = commonPoint(conds)
+      if (common === null) return source
+      point = latexToText(common)
+      missing = states.map((_, k) => k).filter((k) => !conds.some((c) => c.label === states[k]))
+    } else {
+      if (states.every((_, k) => field(k) === '')) return source
+      const t0 = (ode?.t0 ?? '').trim()
+      point = t0 === '' ? '0' : latexToText(t0)
+      missing = states.map((_, k) => k)
+    }
+    if (missing.length === 0) return source
+    const added = missing.map((k) => `${states[k]}(${point})=${field(k) === '' ? fallback(states[k]) : latexToText(field(k))}`)
+    return `${source}, ${added.join(', ')}`
   } catch {
     return source
   }

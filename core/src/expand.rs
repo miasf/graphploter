@@ -1438,6 +1438,7 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } if op == "ellipsis" => return Err("… はリスト [1, 2, …, 10] の中で使ってください".into()),
             Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),
             Expr::Binder { op, var, args, body } if op == "int" => Val::S(self.integral(var, args, body)?),
+            Expr::Binder { op, var, args, body } if op == "laplace" || op == "ilaplace" => Val::S(self.laplace(op == "ilaplace", var, args, body)?),
             Expr::Binder { op, var, args, body } if op == "evaldiff" => {
                 let [lo, hi] = args.as_slice() else { return Err("評価の角括弧に下端と上端を付けてください".into()) };
                 let mut local = "#evaldiff".to_string();
@@ -2278,6 +2279,44 @@ impl<'a> Expander<'a> {
     /// 端 a, b は式のまま（x を使ってよい）。∞ の端は変数変換で有限の区間にする:
     /// $[a, \infty)$ は $t = a + \frac{s}{1-s}$、$(-\infty, b]$ は $t = b - \frac{s}{1-s}$（$s \in [0, 1)$）、
     /// $(-\infty, \infty)$ は $(-\infty, 0]$ と $[0, \infty)$ に分ける
+    /// ラプラス変換 `@laplace(t) f`・逆変換 `@ilaplace(s) F`（文書 8 の OD1）。答えは x の関数（横軸を s・t として描く）。
+    /// 厳密値の道で変換できれば、その式（変換は収束する x > σ だけ）。できなければ、変換は $\int_0^\infty e^{-xt}f\,dt$ の数値積分、
+    /// 逆変換はエラー（数値の逆変換は振動する関数で誤った線を描くので使わない）
+    fn laplace(&mut self, inverse: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        if !args.is_empty() {
+            return Err(if inverse { "逆ラプラス変換は @ilaplace(s) F の形で書いてください" } else { "ラプラス変換は @laplace(t) f の形で書いてください" }.into());
+        }
+        if body.uses_var("x") {
+            return Err("ラプラス変換の中では x を使えません（答えを x の関数として描きます）".into());
+        }
+        let mut local = "#laplace".to_string();
+        while body.uses_var(&local) {
+            local.push('#');
+        }
+        let inner = body.substitute(&|name| (name == var).then(|| Expr::Var(local.clone())));
+        let expanded = self.scalar(&inner)?;
+        if let Some((value, sigma)) = crate::exact::laplace::numeric_form(&expanded, &local, inverse, self.params) {
+            let engine = crate::exact::latex::to_engine(&value);
+            if let Ok(parsed) = crate::parser::parse(&engine) {
+                let f = self.scalar(&parsed)?;
+                return Ok(match sigma {
+                    // x > σ だけで値を出す（[`Func::Guard`] は 2 つ目が 0 以上のときだけ値を通す）
+                    Some(s) => {
+                        let margin = crate::diff::sub(crate::diff::sub(Expr::Var("x".into()), Expr::Num(s.to_f64().value())), Expr::Num(1e-300));
+                        Expr::Call(crate::functions::Func::Guard, vec![f, margin])
+                    }
+                    None => f,
+                });
+            }
+        }
+        if inverse {
+            return Err("逆ラプラス変換は、s の有理関数（分子の次数が分母より小さい）だけ描けます".into());
+        }
+        let kernel = Expr::Call(crate::functions::Func::Exp, vec![Expr::Neg(Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Var("x".into())), Box::new(Expr::Var(local.clone())))))]);
+        let integrand = Expr::Bin(BinOp::Mul, Box::new(kernel), Box::new(expanded));
+        self.integral(&local, &[Expr::Num(0.0), Expr::Num(f64::INFINITY)], &integrand)
+    }
+
     fn integral(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
         if args.is_empty() {
             return self.indefinite(var, body);

@@ -2248,6 +2248,355 @@ ode_case("(2x y+1)+(x^2+2y)y'=0, y(0)=1", -(2 * x * _y + 1) / (x**2 + 2 * _y), r
 ode_case("x'=-2x, x(0)=5", -2 * _y, r"x=5e^{-2t}\quad\left(\text{一般解 }x=C_1e^{-2t}\right)", general=_C1 * exp(-2 * _t), particular=5 * exp(-2 * _t), init=(0, 5), var=_t)
 
 
+# 2 階以上の線形・連立（文書 8 の OD1）。答えの LaTeX は厳密値の道の形（同次解を根の順に → 特殊解。積分定数は C_1, C_2, …）。
+# SymPy で確かめる: 一般解 φ(x, C_1, …) を、定数の値の組 3 つと x の値 6 つで方程式に入れて 0（30 桁）。
+# 定数の数は階数（連立なら状態の数）と同じで、全部が答えに出ること。初期値・境界の条件の特殊解は、方程式と条件を満たすことも確かめる
+_CS = symbols("C_1:7")
+_ODE_XP = [Rational(3, 7), Rational(5, 8), Rational(4, 5), Rational(7, 5), Rational(11, 5), Rational(13, 4)]
+
+
+def _eng(src, var=x):
+    """厳密値の道のエンジンの文字列（`((C_1*cos(x))+(C_2*sin(x)))`）を SymPy の式に。表の答えの式は、厳密値の道の答えをそのまま SymPy で確かめる"""
+    from sympy.parsing.sympy_parser import parse_expr, standard_transformations
+    names = {"e": E, "pi": pi, "ln": log, "abs": Abs, "exp": exp, "sqrt": sqrt, "cos": cos, "sin": sin, "tan": tan, "cosh": cosh, "sinh": sinh,
+             "arctan": atan, "arcsin": asin, "x": x, "t": _t}
+    names.update({f"C_{i + 1}": c for i, c in enumerate(_CS)})
+    return parse_expr(src.replace("^", "**"), local_dict=names, transformations=standard_transformations)
+
+
+def _ode_n_ok(inp, op, phis, var, nconst):
+    """phis（成分の式の並び）が op(成分の並び, 変数) = 残りの並び を 0 にする（定数 C_1..C_nconst は 3 組の値で）"""
+    xr = Symbol("xr", positive=True)
+    # |u| は √(u²) に（2 回微分しても sign の導関数が残らないように。u は実数）
+    ps0 = [p.subs(var, xr).replace(Abs, lambda a: sqrt(a**2)) for p in phis]
+    used = set().union(*[p.free_symbols for p in ps0]) & set(_CS)
+    assert used == set(_CS[:nconst]), (inp, "定数の数が合わない", used)
+    ok = 0
+    for c in range(3 if nconst else 1):
+        cv = {_CS[i]: Rational(i + 2 + c, 3 + 2 * c) for i in range(nconst)}
+        ps = [p.subs(cv) for p in ps0]
+        res = op(ps, xr)
+        for pt in _ODE_XP:
+            vals = [_ode_real(p.subs(xr, pt)) for p in ps]
+            if any(v is None for v in vals):
+                continue
+            scale = max([1] + [abs(v) for v in vals])
+            for r in res:
+                rv = N(r.subs(xr, pt), 30)
+                assert abs(rv) < 1e-20 * scale, (inp, cv, pt, rv)
+            ok += 1
+    assert ok >= 6, (inp, "確かめられた点が少ない", ok)
+
+
+def ode_n_case(inp, op, latex, general, order, particular=None, conds=(), var=x, source="自作", mark="目標"):
+    """1 本の n 階の行。op(u, 変数): 方程式の残り（u は解の候補）。general: 一般解。
+    particular: 特殊解と conds = [(微分の回数, 点, 値), …]"""
+    _ode_n_ok(inp, lambda ps, v: [op(ps[0], v)], [general], var, order)
+    if particular is not None:
+        _ode_n_ok(inp, lambda ps, v: [op(ps[0], v)], [particular], var, 0)
+        for kk, at, val in conds:
+            got = N(diff(particular, var, kk).subs(var, at) - val, 30) if kk else N(particular.subs(var, at) - val, 30)
+            assert abs(got) < 1e-25, (inp, "条件を満たさない", kk, at, val)
+    CASES.append(("微分方程式", inp, latex, "-", source, mark))
+
+
+def odesys_case(inp, op, latex, general, particular=None, conds=(), var=_t, source="自作", mark="目標"):
+    """連立の行。op(成分の並び, 変数): 方程式の残りの並び。general: 成分ごとの一般解（定数は状態の数だけ）。
+    particular: 成分ごとの特殊解と conds = [(成分の番号, 点, 値), …]"""
+    nstates = len(set().union(*[g.free_symbols for g in general]) & set(_CS))
+    _ode_n_ok(inp, op, general, var, nstates)
+    if particular is not None:
+        _ode_n_ok(inp, op, particular, var, 0)
+        for i, at, val in conds:
+            got = N(particular[i].subs(var, at) - val, 30)
+            assert abs(got) < 1e-25, (inp, "条件を満たさない", i, at, val)
+    CASES.append(("微分方程式", inp, latex, "-", source, mark))
+
+
+def _split_top(src):
+    """括弧の外の , で分ける"""
+    out, depth, cur = [], 0, ""
+    for ch in src:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        if ch == "," and depth == 0:
+            out.append(cur.strip())
+            cur = ""
+        else:
+            cur += ch
+    out.append(cur.strip())
+    return out
+
+
+def _ode_read(inp):
+    """行（`y''+2y'+y=0, y(0)=1, y'(0)=0`・`x'=-y, y'=x`）を SymPy で読む:
+    (未知関数の並び, 独立変数, 方程式の残りの並び（i 番目の未知関数の k 階の導関数は記号 QQiKk）, 条件 [(未知関数の番号, 階, 点, 値の式の文字列)])"""
+    from sympy.parsing.sympy_parser import parse_expr, standard_transformations, implicit_multiplication_application, convert_xor
+    parts = _split_top(inp)
+    conds = [q for q in parts if re_mod.match(r"^[a-z]'*\(", q)]
+    eqs = [q for q in parts if q not in conds]
+    unknowns = []
+    for q in eqs:
+        for u in re_mod.findall(r"(?<![a-z])([a-z])'", q):
+            if u not in unknowns:
+                unknowns.append(u)
+    var = _t if "x" in unknowns else x
+    tr = standard_transformations + (implicit_multiplication_application, convert_xor)
+    names = {"e": E, "pi": pi, "ln": log, "abs": Abs, "exp": exp, "sqrt": sqrt, "cos": cos, "sin": sin, "tan": tan, "cosh": cosh, "sinh": sinh,
+             "x": x, "t": _t}
+    res = []
+    for q in eqs:
+        for u in unknowns:
+            for kk in range(4, -1, -1):
+                pat = r"(?<![a-z])" + u + "'" * kk + (r"(?!['a-z])" if kk == 0 else r"(?!')")
+                q = re_mod.sub(pat, f" (QQ{unknowns.index(u)}K{kk}) ", q)
+        lhs, rhs = q.split("=")
+        local = dict(names)
+        local.update({f"QQ{i}K{kk}": Symbol(f"QQ{i}K{kk}") for i in range(len(unknowns)) for kk in range(5)})
+        res.append(parse_expr(lhs, local_dict=local, transformations=tr) - parse_expr(rhs, local_dict=local, transformations=tr))
+    cs = []
+    for q in conds:
+        m = re_mod.match(r"^([a-z])('*)\((.*)\)=(.*)$", q)
+        cs.append((unknowns.index(m.group(1)), len(m.group(2)), m.group(3), m.group(4)))
+    return unknowns, var, res, cs
+
+
+def _ode_op(unknowns, res):
+    """方程式の残りを、成分の式の並びに入れる関数"""
+    indep = _t if "x" in unknowns else x
+
+    def op(ps, v):
+        sub = {Symbol(f"QQ{i}K{kk}"): diff(ps[i], v, kk) for i in range(len(unknowns)) for kk in range(5)}
+        return [r.xreplace({indep: v}).xreplace(sub) for r in res]
+    return op
+
+
+def ode_row(inp, latex, general, particular=None, source="自作", mark="目標"):
+    """行を読んで確かめる（1 本でも連立でも）。general・particular は厳密値の道のエンジンの文字列（連立は成分ごとの並び）"""
+    unknowns, var, res, conds = _ode_read(inp)
+    op = _ode_op(unknowns, res)
+    gen = [_eng(g) for g in (general if isinstance(general, list) else [general])]
+    assert len(gen) == len(unknowns), (inp, "成分の数")
+    if len(unknowns) == 1:
+        order = max(kk for kk in range(5) for r in res if r.has(Symbol(f"QQ0K{kk}")))
+        nconst = order
+    else:
+        nconst = sum(max(kk for kk in range(5) for r in res if r.has(Symbol(f"QQ{i}K{kk}"))) for i in range(len(unknowns)))
+    _ode_n_ok(inp, op, gen, var, nconst)
+    if particular is not None:
+        par = [_eng(g) for g in (particular if isinstance(particular, list) else [particular])]
+        _ode_n_ok(inp, op, par, var, 0)
+        for i, kk, at, val in conds:
+            at_v, val_v = S(at.replace("^", "**")), S(val.replace("^", "**"))
+            got = N(diff(par[i], var, kk).subs(var, at_v) - val_v if kk else par[i].subs(var, at_v) - val_v, 30)
+            assert abs(got) < 1e-25, (inp, "条件を満たさない", i, kk, at, val)
+    CASES.append(("微分方程式", inp, latex, "-", source, mark))
+
+
+def ode_n_none(inp, latex, reason, source="自作", mark="目標"):
+    """厳密値の道で出ない（はずの）行。答えは手で書いて、SymPy の dsolve と照らし合わせない（理由を書く）"""
+    assert reason
+    CASES.append(("微分方程式", inp, latex, "-", source, mark))
+
+
+# ラプラス変換（文書 8 の OD1）: $\int_0^\infty e^{-st}f(t)\,dt$ を mpmath の数値積分で 3 点（収束の境 σ の右）、答えと相対 1e-15 で比べる
+_s = Symbol("s")
+
+
+def laplace_case(inp, f, F, latex, sigma=0, source="自作", mark="目標"):
+    """f(t) と F(s)（変換でも逆変換でも、f が時間の式・F が s の式）"""
+    import mpmath
+    from sympy import lambdify
+    mpmath.mp.dps = 30
+    for s0 in [sigma + 1, sigma + 2, Rational(2 * sigma + 7, 2)]:
+        fn = lambdify(_t, f * exp(-s0 * _t), "mpmath")
+        val = mpmath.quad(fn, [0, 1, 10, mpmath.inf])
+        want = mpmath.mpf(str(N(F.subs(_s, s0), 30)))
+        assert abs(val - want) < mpmath.mpf("1e-15") * max(1, abs(want)), (inp, s0, val, want)
+    CASES.append(("ラプラス変換", inp, latex, "-", source, mark))
+
+from sympy import gamma as _gamma  # noqa: E402
+
+# 2 階以上・連立の行（ode.tsv）。答えの LaTeX は厳密値の道の形。一般解・特殊解のエンジンの文字列を SymPy で方程式と条件に入れて確かめる。
+# 厳密値の道で出ない・形が違う行（目標）は、教科書の形の答えを SymPy で確かめて書く
+ode_row("y''+2y'+y=0", r"y=\left(C_1+C_2x\right)e^{-x}", '((C_1*(e)^(((-1)*x)))+(C_2*x*(e)^(((-1)*x))))', source="自作")
+ode_row("y''+4y=sin(x)", r"y=C_1\cos 2x+C_2\sin 2x+\frac{\sin x}{3}", '((C_1*cos((2*x)))+(C_2*sin((2*x)))+((1/3)*sin(x)))', source="自作")
+ode_row("y''+y=sin(x)", r"y=C_1\cos x+C_2\sin x-\frac{x\cos x}{2}", '((C_1*cos(x))+(C_2*sin(x))+((-1/2)*x*cos(x)))', source="自作")
+ode_row("x^2y''-2y=0", r"y=C_1x^{2}+\frac{C_2}{x}", '((C_1*(x)^(2))+(C_2*(x)^((-1))))', source="自作")
+ode_row("y''''+y=0", r"y=e^{\frac{\sqrt{2}x}{2}}\left(C_1\cos\left(\frac{\sqrt{2}x}{2}\right)+C_2\sin\left(\frac{\sqrt{2}x}{2}\right)\right)+e^{-\frac{\sqrt{2}x}{2}}\left(C_3\cos\left(\frac{\sqrt{2}x}{2}\right)+C_4\sin\left(\frac{\sqrt{2}x}{2}\right)\right)", '((C_1*(e)^(((1/2)*x*(2)^((1/2))))*cos(((1/2)*x*(2)^((1/2)))))+(C_2*(e)^(((1/2)*x*(2)^((1/2))))*sin(((1/2)*x*(2)^((1/2)))))+(C_3*(e)^(((-1/2)*x*(2)^((1/2))))*cos(((1/2)*x*(2)^((1/2)))))+(C_4*(e)^(((-1/2)*x*(2)^((1/2))))*sin(((1/2)*x*(2)^((1/2))))))', source="自作")
+ode_row("y''+2y'=0", r"y=C_1+C_2e^{-2x}", '(C_1+(C_2*(e)^(((-2)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''-3y'+2y=0", r"y=C_1e^{x}+C_2e^{2x}", '((C_1*(e)^(x))+(C_2*(e)^((2*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y'''+y''-6y'=0", r"y=C_1+C_2e^{2x}+C_3e^{-3x}", '(C_1+(C_2*(e)^((2*x)))+(C_3*(e)^(((-3)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("6y''-11y'+4y=0", r"y=C_1e^{\frac{x}{2}}+C_2e^{\frac{4x}{3}}", '((C_1*(e)^(((1/2)*x)))+(C_2*(e)^(((4/3)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''+2y'-y=0", r"y=C_1e^{\left(\sqrt{2}-1\right)x}+C_2e^{\left(-1-\sqrt{2}\right)x}", '((C_1*(e)^((x*((2)^((1/2))+(-1)))))+(C_2*(e)^((x*(((-1)*(2)^((1/2)))+(-1))))))', source="SymPy（ode 2 階以上）")
+ode_row("y'''+y''-10y'-6y=0", r"y=C_1e^{\left(\sqrt{2}-2\right)x}+C_2e^{\left(-2-\sqrt{2}\right)x}+C_3e^{3x}", '((C_1*(e)^((x*((2)^((1/2))+(-2)))))+(C_2*(e)^((x*(((-1)*(2)^((1/2)))+(-2)))))+(C_3*(e)^((3*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''-y'''-4y''+4y'=0", r"y=C_1+C_2e^{x}+C_3e^{2x}+C_4e^{-2x}", '(C_1+(C_2*(e)^(x))+(C_3*(e)^((2*x)))+(C_4*(e)^(((-2)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''=0", r"y=C_1+C_2x+C_3x^{2}+C_4x^{3}", '(C_1+(C_2*x)+(C_3*(x)^(2))+(C_4*(x)^(3)))', source="SymPy（ode 2 階以上）")
+ode_row("y''+4y'+4y=0", r"y=\left(C_1+C_2x\right)e^{-2x}", '((C_1*(e)^(((-2)*x)))+(C_2*x*(e)^(((-2)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("3y'''+5y''+y'-y=0", r"y=C_1e^{\frac{x}{3}}+\left(C_2+C_3x\right)e^{-x}", '((C_1*(e)^(((1/3)*x)))+(C_2*(e)^(((-1)*x)))+(C_3*x*(e)^(((-1)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y'''-6y''+12y'-8y=0", r"y=\left(C_1+C_2x+C_3x^{2}\right)e^{2x}", '((C_1*(e)^((2*x)))+(C_2*x*(e)^((2*x)))+(C_3*(e)^((2*x))*(x)^(2)))', source="SymPy（ode 2 階以上）")
+ode_row("y''''+3y'''=0", r"y=C_1+C_2x+C_3x^{2}+C_4e^{-3x}", '(C_1+(C_2*x)+(C_3*(x)^(2))+(C_4*(e)^(((-3)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''-2y''=0", r"y=C_1+C_2x+C_3e^{\sqrt{2}x}+C_4e^{-\sqrt{2}x}", '(C_1+(C_2*x)+(C_3*(e)^((x*(2)^((1/2)))))+(C_4*(e)^(((-1)*x*(2)^((1/2))))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''+2y'''-11y''-12y'+36y=0", r"y=\left(C_1+C_2x\right)e^{2x}+\left(C_3+C_4x\right)e^{-3x}", '((C_1*(e)^((2*x)))+(C_2*x*(e)^((2*x)))+(C_3*(e)^(((-3)*x)))+(C_4*x*(e)^(((-3)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("36y''''-37y''+4y'+5y=0", r"y=C_1e^{-\frac{x}{3}}+C_2e^{\frac{x}{2}}+C_3e^{\frac{5x}{6}}+C_4e^{-x}", '((C_1*(e)^(((-1/3)*x)))+(C_2*(e)^(((1/2)*x)))+(C_3*(e)^(((5/6)*x)))+(C_4*(e)^(((-1)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''-8y''+16y=0", r"y=\left(C_1+C_2x\right)e^{2x}+\left(C_3+C_4x\right)e^{-2x}", '((C_1*(e)^((2*x)))+(C_2*x*(e)^((2*x)))+(C_3*(e)^(((-2)*x)))+(C_4*x*(e)^(((-2)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''-2y'+5y=0", r"y=e^{x}\left(C_1\cos 2x+C_2\sin 2x\right)", '((C_1*(e)^(x)*cos((2*x)))+(C_2*(e)^(x)*sin((2*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''-y'+y=0", r"y=e^{\frac{x}{2}}\left(C_1\cos\left(\frac{\sqrt{3}x}{2}\right)+C_2\sin\left(\frac{\sqrt{3}x}{2}\right)\right)", '((C_1*(e)^(((1/2)*x))*cos(((1/2)*x*(3)^((1/2)))))+(C_2*(e)^(((1/2)*x))*sin(((1/2)*x*(3)^((1/2))))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''+5y''+6y=0", r"y=C_1\cos\left(\sqrt{2}x\right)+C_2\sin\left(\sqrt{2}x\right)+C_3\cos\left(\sqrt{3}x\right)+C_4\sin\left(\sqrt{3}x\right)", '((C_1*cos((x*(2)^((1/2)))))+(C_2*sin((x*(2)^((1/2)))))+(C_3*cos((x*(3)^((1/2)))))+(C_4*sin((x*(3)^((1/2))))))', source="SymPy（ode 2 階以上）")
+ode_row("y''-4y'+20y=0", r"y=e^{2x}\left(C_1\cos 4x+C_2\sin 4x\right)", '((C_1*(e)^((2*x))*cos((4*x)))+(C_2*(e)^((2*x))*sin((4*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''+4y''+4y=0", r"y=\left(C_1+C_2x\right)\cos\left(\sqrt{2}x\right)+\left(C_3+C_4x\right)\sin\left(\sqrt{2}x\right)", '((C_1*cos((x*(2)^((1/2)))))+(C_2*x*cos((x*(2)^((1/2)))))+(C_3*sin((x*(2)^((1/2)))))+(C_4*x*sin((x*(2)^((1/2))))))', source="SymPy（ode 2 階以上）")
+ode_row("y'''+8y=0", r"y=C_1e^{-2x}+e^{x}\left(C_2\cos\left(\sqrt{3}x\right)+C_3\sin\left(\sqrt{3}x\right)\right)", '((C_1*(e)^(((-2)*x)))+(C_2*(e)^(x)*cos((x*(3)^((1/2)))))+(C_3*(e)^(x)*sin((x*(3)^((1/2))))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''+4y''=0", r"y=C_1+C_2x+C_3\cos 2x+C_4\sin 2x", '(C_1+(C_2*x)+(C_3*cos((2*x)))+(C_4*sin((2*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''+y''+y=0", r"y=e^{\frac{x}{2}}\left(C_1\cos\left(\frac{\sqrt{3}x}{2}\right)+C_2\sin\left(\frac{\sqrt{3}x}{2}\right)\right)+e^{-\frac{x}{2}}\left(C_3\cos\left(\frac{\sqrt{3}x}{2}\right)+C_4\sin\left(\frac{\sqrt{3}x}{2}\right)\right)", '((C_1*(e)^(((1/2)*x))*cos(((1/2)*x*(3)^((1/2)))))+(C_2*(e)^(((1/2)*x))*sin(((1/2)*x*(3)^((1/2)))))+(C_3*(e)^(((-1/2)*x))*cos(((1/2)*x*(3)^((1/2)))))+(C_4*(e)^(((-1/2)*x))*sin(((1/2)*x*(3)^((1/2))))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''+4y''+y=0", r"y=C_1\cos\left(\frac{\sqrt{6}-\sqrt{2}}{2}x\right)+C_2\sin\left(\frac{\sqrt{6}-\sqrt{2}}{2}x\right)+C_3\cos\left(\frac{\sqrt{2}+\sqrt{6}}{2}x\right)+C_4\sin\left(\frac{\sqrt{2}+\sqrt{6}}{2}x\right)", '((C_1*cos((x*(((-1/2)*(2)^((1/2)))+((1/2)*(6)^((1/2)))))))+(C_2*sin((x*(((-1/2)*(2)^((1/2)))+((1/2)*(6)^((1/2)))))))+(C_3*cos((x*(((1/2)*(2)^((1/2)))+((1/2)*(6)^((1/2)))))))+(C_4*sin((x*(((1/2)*(2)^((1/2)))+((1/2)*(6)^((1/2))))))))', source="SymPy（ode 2 階以上）")
+ode_row("9y''+y=0", r"y=C_1\cos\left(\frac{x}{3}\right)+C_2\sin\left(\frac{x}{3}\right)", '((C_1*cos(((1/3)*x)))+(C_2*sin(((1/3)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("9y''=y", r"y=C_1e^{\frac{x}{3}}+C_2e^{-\frac{x}{3}}", '((C_1*(e)^(((1/3)*x)))+(C_2*(e)^(((-1/3)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''+2y'+3y=0", r"y=e^{-x}\left(C_1\cos\left(\sqrt{2}x\right)+C_2\sin\left(\sqrt{2}x\right)\right)", '((C_1*(e)^(((-1)*x))*cos((x*(2)^((1/2)))))+(C_2*(e)^(((-1)*x))*sin((x*(2)^((1/2))))))', source="SymPy（ode 2 階以上）")
+ode_row("y''+3y'+2y=4", r"y=C_1e^{-x}+C_2e^{-2x}+2", '((C_1*(e)^(((-1)*x)))+(C_2*(e)^(((-2)*x)))+2)', source="SymPy（ode 2 階以上）")
+ode_row("y''+3y'+2y=12e^x", r"y=C_1e^{-x}+C_2e^{-2x}+2e^{x}", '((C_1*(e)^(((-1)*x)))+(C_2*(e)^(((-2)*x)))+(2*(e)^(x)))', source="SymPy（ode 2 階以上）")
+ode_row("y''+3y'+2y=sin(x)", r"y=C_1e^{-x}+C_2e^{-2x}+\frac{\sin x-3\cos x}{10}", '((C_1*(e)^(((-1)*x)))+(C_2*(e)^(((-2)*x)))+((1/10)*sin(x))+((-3/10)*cos(x)))', source="SymPy（ode 2 階以上）")
+ode_row("y''+3y'+2y=cos(x)", r"y=C_1e^{-x}+C_2e^{-2x}+\frac{3\sin x+\cos x}{10}", '((C_1*(e)^(((-1)*x)))+(C_2*(e)^(((-2)*x)))+((3/10)*sin(x))+((1/10)*cos(x)))', source="SymPy（ode 2 階以上）")
+ode_row("y''+3y'+2y=8+6e^x+2sin(x)", r"y=C_1e^{-x}+C_2e^{-2x}+e^{x}+\frac{\sin x}{5}-\frac{3\cos x}{5}+4", '((C_1*(e)^(((-1)*x)))+(C_2*(e)^(((-2)*x)))+(e)^(x)+((1/5)*sin(x))+((-3/5)*cos(x))+4)', source="SymPy（ode 2 階以上）")
+ode_row("y''+y'+y=x^2", r"y=e^{-\frac{x}{2}}\left(C_1\cos\left(\frac{\sqrt{3}x}{2}\right)+C_2\sin\left(\frac{\sqrt{3}x}{2}\right)\right)+x^{2}-2x", '(((-2)*x)+(C_1*(e)^(((-1/2)*x))*cos(((1/2)*x*(3)^((1/2)))))+(C_2*(e)^(((-1/2)*x))*sin(((1/2)*x*(3)^((1/2)))))+(x)^(2))', source="SymPy（ode 2 階以上）")
+ode_row("y''-2y'-8y=9x e^x+10e^(-x)", r"y=C_1e^{-2x}+C_2e^{4x}-xe^{x}-2e^{-x}", '((C_1*(e)^(((-2)*x)))+(C_2*(e)^((4*x)))+((-1)*x*(e)^(x))+((-2)*(e)^(((-1)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''-3y'=2e^(2x)sin(x)", r"y=C_1+C_2e^{3x}-\frac{e^{2x}\left(3\sin x+\cos x\right)}{5}", '(C_1+(C_2*(e)^((3*x)))+((-3/5)*(e)^((2*x))*sin(x))+((-1/5)*(e)^((2*x))*cos(x)))', source="SymPy（ode 2 階以上）")
+ode_row("y''''-2y''+y=x-sin(x)", r"y=\left(C_1+C_2x\right)e^{x}+\left(C_3+C_4x\right)e^{-x}+x-\frac{\sin x}{4}", '(x+(C_1*(e)^(x))+(C_2*x*(e)^(x))+(C_3*(e)^(((-1)*x)))+(C_4*x*(e)^(((-1)*x)))+((-1/4)*sin(x)))', source="SymPy（ode 2 階以上）")
+ode_row("y''+y'=x^2+2x", r"y=C_1+C_2e^{-x}+\frac{x^{3}}{3}", '(C_1+(C_2*(e)^(((-1)*x)))+((1/3)*(x)^(3)))', source="SymPy（ode 2 階以上）")
+ode_row("y''+y'=x+sin(2x)", r"y=C_1+C_2e^{-x}+\frac{x^{2}}{2}-x-\frac{\sin 2x}{5}-\frac{\cos 2x}{10}", '(C_1+((-1)*x)+(C_2*(e)^(((-1)*x)))+((1/2)*(x)^(2))+((-1/5)*sin((2*x)))+((-1/10)*cos((2*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''+y=4x sin(x)", r"y=C_1\cos x+C_2\sin x-x^{2}\cos x+x\sin x", '((C_1*cos(x))+(C_2*sin(x))+(x*sin(x))+((-1)*(x)^(2)*cos(x)))', source="SymPy（ode 2 階以上）")
+ode_row("y''+4y=x sin(2x)", r"y=C_1\cos 2x+C_2\sin 2x-\frac{x^{2}\cos 2x}{8}+\frac{x\sin 2x}{16}", '((C_1*cos((2*x)))+(C_2*sin((2*x)))+((1/16)*x*sin((2*x)))+((-1/8)*(x)^(2)*cos((2*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''+2y'+y=x^2e^(-x)", r"y=\left(C_1+C_2x\right)e^{-x}+\frac{x^{4}e^{-x}}{12}", '((C_1*(e)^(((-1)*x)))+(C_2*x*(e)^(((-1)*x)))+((1/12)*(e)^(((-1)*x))*(x)^(4)))', source="SymPy（ode 2 階以上）")
+ode_row("y'''+3y''+3y'+y=2e^(-x)-x^2e^(-x)", r"y=\left(C_1+C_2x+C_3x^{2}\right)e^{-x}+\frac{\left(20x^{3}-x^{5}\right)e^{-x}}{60}", '((C_1*(e)^(((-1)*x)))+(C_2*x*(e)^(((-1)*x)))+(C_3*(e)^(((-1)*x))*(x)^(2))+((1/3)*(e)^(((-1)*x))*(x)^(3))+((-1/60)*(e)^(((-1)*x))*(x)^(5)))', source="SymPy（ode 2 階以上）")
+ode_row("y''+3y'+2y=e^(-2x)+x^2", r"y=C_1e^{-x}+C_2e^{-2x}+\frac{x^{2}}{2}-xe^{-2x}-\frac{3x}{2}+\frac{7}{4}", '(((-3/2)*x)+(C_1*(e)^(((-1)*x)))+(C_2*(e)^(((-2)*x)))+((-1)*x*(e)^(((-2)*x)))+((1/2)*(x)^(2))+(7/4))', source="SymPy（ode 2 階以上）")
+ode_row("y''-3y'+2y=x e^(-x)", r"y=C_1e^{x}+C_2e^{2x}+\frac{\left(6x+5\right)e^{-x}}{36}", '((C_1*(e)^(x))+(C_2*(e)^((2*x)))+((1/6)*x*(e)^(((-1)*x)))+((5/36)*(e)^(((-1)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''+y'-6y=x+e^(2x)", r"y=C_1e^{2x}+C_2e^{-3x}+\frac{xe^{2x}}{5}-\frac{x}{6}-\frac{1}{36}", '(((-1/6)*x)+(C_1*(e)^((2*x)))+(C_2*(e)^(((-3)*x)))+((1/5)*x*(e)^((2*x)))+(-1/36))', source="SymPy（ode 2 階以上）")
+ode_row("y''+y=sin(x)+e^(-x)", r"y=C_1\cos x+C_2\sin x+\frac{-x\cos x+e^{-x}}{2}", '((C_1*cos(x))+(C_2*sin(x))+((-1/2)*x*cos(x))+((1/2)*(e)^(((-1)*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y'''-3y''+3y'-y=e^x", r"y=\left(C_1+C_2x+C_3x^{2}\right)e^{x}+\frac{x^{3}e^{x}}{6}", '((C_1*(e)^(x))+(C_2*x*(e)^(x))+(C_3*(e)^(x)*(x)^(2))+((1/6)*(e)^(x)*(x)^(3)))', source="SymPy（ode 2 階以上）")
+ode_row("y''+y=1/2+cos(2x)/2", r"y=C_1\cos x+C_2\sin x+\frac{1}{2}-\frac{\cos 2x}{6}", '((C_1*cos(x))+(C_2*sin(x))+((-1/6)*cos((2*x)))+(1/2))', source="SymPy（ode 2 階以上）")
+ode_row("y''+y=cos(x)/2-cos(3x)/2", r"y=C_1\cos x+C_2\sin x+\frac{x\sin x}{4}+\frac{\cos 3x}{16}", '((C_1*cos(x))+(C_2*sin(x))+((1/4)*x*sin(x))+((1/16)*cos((3*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''-2y'+y=sin(x)", r"y=\left(C_1+C_2x\right)e^{x}+\frac{\cos x}{2}", '((C_1*(e)^(x))+(C_2*x*(e)^(x))+((1/2)*cos(x)))', source="SymPy（ode 2 階以上）")
+ode_row("y''-y=e^(x-1)", r"y=C_1e^{x}+C_2e^{-x}+\frac{xe^{x-1}}{2}", '((C_1*(e)^(x))+(C_2*(e)^(((-1)*x)))+((1/2)*x*(e)^((x+(-1)))))', source="SymPy（ode 2 階以上）")
+ode_row("y''+2y'+y=e^(-x)/x", r"y=\left(C_1+C_2x\right)e^{-x}+xe^{-x}\ln\left|x\right|", '((C_1*(e)^(((-1)*x)))+(C_2*x*(e)^(((-1)*x)))+(x*(e)^(((-1)*x))*ln(abs(x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''+y=1/(sin(x)cos(x))", r"y=C_1\cos x+C_2\sin x+\sin x\ln\left|\tan\left(\frac{x}{2}\right)\right|-\cos x\ln\left|\frac{1}{\cos x}+\tan x\right|", '((C_1*cos(x))+(C_2*sin(x))+(sin(x)*ln(abs(tan(((1/2)*x)))))+((-1)*cos(x)*ln(abs(((cos(x))^((-1))+tan(x))))))', source="SymPy（ode 2 階以上）")
+ode_row("y''+y=tan(x)", r"y=C_1\cos x+C_2\sin x-\cos x\ln\left|\frac{1}{\cos x}+\tan x\right|", '((C_1*cos(x))+(C_2*sin(x))+((-1)*cos(x)*ln(abs(((cos(x))^((-1))+tan(x))))))', source="自作")
+ode_row("y''-2y'+y=e^x/x", r"y=\left(C_1+C_2x\right)e^{x}+xe^{x}\ln\left|x\right|", '((C_1*(e)^(x))+(C_2*x*(e)^(x))+(x*(e)^(x)*ln(abs(x))))', source="自作")
+ode_row("2x^2y''-3x y'=0", r"y=C_1+C_2x^{\frac{5}{2}}", '(C_1+(C_2*(x)^((5/2))))', source="SymPy（ode 2 階以上）")
+ode_row("2x^2y''-5x y'+3y=0", r"y=C_1\sqrt{x}+C_2x^{3}", '((C_1*(x)^((1/2)))+(C_2*(x)^(3)))', source="SymPy（ode 2 階以上）")
+ode_row("x^2y''+5x y'+4y=0", r"y=\left(C_1+C_2\ln\left|x\right|\right)\frac{1}{x^{2}}", '((C_1*(x)^((-2)))+(C_2*(x)^((-2))*ln(abs(x))))', source="SymPy（ode 2 階以上）")
+ode_row("x^3y'''+x^2y''-6x y'+6y=0", r"y=C_1x+C_2x^{3}+\frac{C_3}{x^{2}}", '((C_1*x)+(C_2*(x)^(3))+(C_3*(x)^((-2))))', source="SymPy（ode 2 階以上）")
+ode_row("x^3y'''-12x^2y''+61x y'-125y=0", r"y=\left(C_1+C_2\ln\left|x\right|+C_3\ln^{2}\left|x\right|\right)x^{5}", '((C_1*(x)^(5))+(C_2*(x)^(5)*ln(abs(x)))+(C_3*(x)^(5)*(ln(abs(x)))^(2)))', source="SymPy（ode 2 階以上）")
+ode_row("x^2y''+x y'-9y=0", r"y=C_1x^{3}+\frac{C_2}{x^{3}}", '((C_1*(x)^(3))+(C_2*(x)^((-3))))', source="SymPy（ode 2 階以上）")
+ode_row("x^2y''+x y'=1", r"y=C_1+C_2\ln\left|x\right|+\frac{\ln^{2}\left|x\right|}{2}", '(C_1+(C_2*ln(abs(x)))+((1/2)*(ln(abs(x)))^(2)))', source="SymPy（ode 2 階以上）")
+ode_row("x^2y''-2x y'+2y=x^3", r"y=C_1x+C_2x^{2}+\frac{x^{3}}{2}", '((C_1*x)+(C_2*(x)^(2))+((1/2)*(x)^(3)))', source="SymPy（ode 2 階以上）")
+ode_row("x^2y''-2x y'+2y=x^4", r"y=C_1x+C_2x^{2}+\frac{x^{4}}{6}", '((C_1*x)+(C_2*(x)^(2))+((1/6)*(x)^(4)))', source="SymPy（ode 2 階以上）")
+ode_row("x^2y''+x y'+4y=1/x", r"y=C_1\cos\left(2\ln\left|x\right|\right)+C_2\sin\left(2\ln\left|x\right|\right)+\frac{1}{5x}", '((C_1*cos((2*ln(abs(x)))))+(C_2*sin((2*ln(abs(x)))))+((1/5)*(x)^((-1))))', source="SymPy（ode 2 階以上）")
+ode_row("x^2y''+x y'+y=0", r"y=C_1\cos\left(\ln\left|x\right|\right)+C_2\sin\left(\ln\left|x\right|\right)", '((C_1*cos(ln(abs(x))))+(C_2*sin(ln(abs(x)))))', source="自作")
+ode_row("x^2y''-3x y'+4y=0", r"y=\left(C_1+C_2\ln\left|x\right|\right)x^{2}", '((C_1*(x)^(2))+(C_2*(x)^(2)*ln(abs(x))))', source="自作")
+ode_row("x^2y''+x y'-y=0", r"y=C_1x+\frac{C_2}{x}", '((C_1*x)+(C_2*(x)^((-1))))', source="自作")
+ode_row("y''+y=0, y(0)=1, y'(0)=0", r"y=\cos x\quad\left(\text{一般解 }y=C_1\cos x+C_2\sin x\right)", '((C_1*cos(x))+(C_2*sin(x)))', particular='cos(x)', source="自作")
+ode_row("y''+4y=sin(x), y(0)=0, y'(0)=0", r"y=-\frac{\sin 2x}{6}+\frac{\sin x}{3}\quad\left(\text{一般解 }y=C_1\cos 2x+C_2\sin 2x+\frac{\sin x}{3}\right)", '((C_1*cos((2*x)))+(C_2*sin((2*x)))+((1/3)*sin(x)))', particular='(((1/3)*sin(x))+((-1/6)*sin((2*x))))', source="自作")
+ode_row("y''+2y'+y=0, y(0)=1, y'(0)=0", r"y=\left(1+x\right)e^{-x}\quad\left(\text{一般解 }y=\left(C_1+C_2x\right)e^{-x}\right)", '((C_1*(e)^(((-1)*x)))+(C_2*x*(e)^(((-1)*x))))', particular='((x*(e)^(((-1)*x)))+(e)^(((-1)*x)))', source="自作")
+ode_row("y''-y=0, y(0)=1, y'(0)=0", r"y=\frac{e^{x}}{2}+\frac{e^{-x}}{2}\quad\left(\text{一般解 }y=C_1e^{x}+C_2e^{-x}\right)", '((C_1*(e)^(x))+(C_2*(e)^(((-1)*x))))', particular='(((1/2)*(e)^(x))+((1/2)*(e)^(((-1)*x))))', source="自作")
+ode_row("y''+y=0, y(0)=0, y(pi/2)=1", r"y=\sin x\quad\left(\text{一般解 }y=C_1\cos x+C_2\sin x\right)", '((C_1*cos(x))+(C_2*sin(x)))', particular='sin(x)', source="自作")
+ode_row("x^2y''-2y=0, y(1)=1, y'(1)=0", r"y=\frac{x^{2}}{3}+\frac{2}{3x}\quad\left(\text{一般解 }y=C_1x^{2}+\frac{C_2}{x}\right)", '((C_1*(x)^(2))+(C_2*(x)^((-1))))', particular='(((2/3)*(x)^((-1)))+((1/3)*(x)^(2)))', source="自作")
+ode_row("y''+y=sin(x), y(0)=0, y'(0)=1", r"y=\frac{3\sin x}{2}-\frac{x\cos x}{2}\quad\left(\text{一般解 }y=C_1\cos x+C_2\sin x-\frac{x\cos x}{2}\right)", '((C_1*cos(x))+(C_2*sin(x))+((-1/2)*x*cos(x)))', particular='(((-1/2)*x*cos(x))+((3/2)*sin(x)))', source="自作")
+ode_row("y'''-y'=0, y(0)=1, y'(0)=0, y''(0)=1", r"y=\frac{e^{x}}{2}+\frac{e^{-x}}{2}\quad\left(\text{一般解 }y=C_1+C_2e^{x}+C_3e^{-x}\right)", '(C_1+(C_2*(e)^(x))+(C_3*(e)^(((-1)*x))))', particular='(((1/2)*(e)^(x))+((1/2)*(e)^(((-1)*x))))', source="自作")
+ode_row("y''+y=0, y(0)=[1,2], y'(0)=0", r"y=C_1\cos x+C_2\sin x", '((C_1*cos(x))+(C_2*sin(x)))', source="自作")
+ode_row("x'=x, y'=y", r"x=C_1e^{t},\ y=C_2e^{t}", ['(C_1*(e)^(t))', '(C_2*(e)^(t))'], source="SymPy（連立）")
+ode_row("x'=2x, y'=3y", r"x=C_1e^{2t},\ y=C_2e^{3t}", ['(C_1*(e)^((2*t)))', '(C_2*(e)^((3*t)))'], source="SymPy（連立）")
+ode_row("x'=-y, y'=x", r"x=C_1\cos t+C_2\sin t,\ y=-C_2\cos t+C_1\sin t", ['((C_1*cos(t))+(C_2*sin(t)))', '((C_1*sin(t))+((-1)*C_2*cos(t)))'], source="SymPy（連立）")
+ode_row("x'=-2y, y'=2x", r"x=C_1\cos 2t+C_2\sin 2t,\ y=-C_2\cos 2t+C_1\sin 2t", ['((C_1*cos((2*t)))+(C_2*sin((2*t))))', '((C_1*sin((2*t)))+((-1)*C_2*cos((2*t))))'], source="自作")
+ode_row("x'=x+y, y'=x-y", r"x=\left(1-\sqrt{2}\right)C_1e^{-\sqrt{2}t}+\left(1+\sqrt{2}\right)C_2e^{\sqrt{2}t},\ y=C_1e^{-\sqrt{2}t}+C_2e^{\sqrt{2}t}", ['((C_1*(((-1)*(2)^((1/2)))+1)*(e)^(((-1)*t*(2)^((1/2)))))+(C_2*((2)^((1/2))+1)*(e)^((t*(2)^((1/2))))))', '((C_1*(e)^(((-1)*t*(2)^((1/2)))))+(C_2*(e)^((t*(2)^((1/2))))))'], source="SymPy（連立）")
+ode_row("x'=x+y, y'=x+y", r"x=-C_1+C_2e^{2t},\ y=C_1+C_2e^{2t}", ['(((-1)*C_1)+(C_2*(e)^((2*t))))', '(C_1+(C_2*(e)^((2*t))))'], source="SymPy（連立）")
+ode_row("x'=2x+y, y'=-x+2y", r"x=e^{2t}\left(C_1\cos t+C_2\sin t\right),\ y=e^{2t}\left(C_2\cos t-C_1\sin t\right)", ['((C_1*(e)^((2*t))*cos(t))+(C_2*(e)^((2*t))*sin(t)))', '(((-1)*C_1*(e)^((2*t))*sin(t))+(C_2*(e)^((2*t))*cos(t)))'], source="SymPy（連立）")
+ode_row("x'=x+y+9, y'=2x+5y+23", r"x=\left(-2-\sqrt{6}\right)C_1e^{\left(3-\sqrt{6}\right)t}+\left(\sqrt{6}-2\right)C_2e^{\left(3+\sqrt{6}\right)t}-\frac{22}{3},\ y=2C_1e^{\left(3-\sqrt{6}\right)t}+2C_2e^{\left(3+\sqrt{6}\right)t}-\frac{5}{3}", ['((C_1*(((-1)*(6)^((1/2)))+(-2))*(e)^((t*(((-1)*(6)^((1/2)))+3))))+(C_2*((6)^((1/2))+(-2))*(e)^((t*((6)^((1/2))+3))))+(-22/3))', '((2*C_1*(e)^((t*(((-1)*(6)^((1/2)))+3))))+(2*C_2*(e)^((t*((6)^((1/2))+3))))+(-5/3))'], source="SymPy（連立）")
+ode_row("x'=y, y'=z, z'=x", r"x=C_1e^{t}+e^{-\frac{t}{2}}\left(C_2\cos\left(\frac{\sqrt{3}t}{2}\right)+C_3\sin\left(\frac{\sqrt{3}t}{2}\right)\right),\ y=C_1e^{t}+e^{-\frac{t}{2}}\left(\frac{\left(\sqrt{3}C_3-C_2\right)\cos\left(\frac{\sqrt{3}t}{2}\right)}{2}-\frac{\left(C_3+\sqrt{3}C_2\right)\sin\left(\frac{\sqrt{3}t}{2}\right)}{2}\right),\ z=C_1e^{t}+e^{-\frac{t}{2}}\left(-\frac{\left(C_2+\sqrt{3}C_3\right)\cos\left(\frac{\sqrt{3}t}{2}\right)}{2}+\frac{\left(\sqrt{3}C_2-C_3\right)\sin\left(\frac{\sqrt{3}t}{2}\right)}{2}\right)", ['((C_1*(e)^(t))+(C_2*(e)^(((-1/2)*t))*cos(((1/2)*t*(3)^((1/2)))))+(C_3*(e)^(((-1/2)*t))*sin(((1/2)*t*(3)^((1/2))))))', '((C_1*(e)^(t))+((((-1/2)*C_2)+((1/2)*C_3*(3)^((1/2))))*(e)^(((-1/2)*t))*cos(((1/2)*t*(3)^((1/2)))))+((((-1/2)*C_3)+((-1/2)*C_2*(3)^((1/2))))*(e)^(((-1/2)*t))*sin(((1/2)*t*(3)^((1/2))))))', '((C_1*(e)^(t))+((((-1/2)*C_2)+((-1/2)*C_3*(3)^((1/2))))*(e)^(((-1/2)*t))*cos(((1/2)*t*(3)^((1/2)))))+((((-1/2)*C_3)+((1/2)*C_2*(3)^((1/2))))*(e)^(((-1/2)*t))*sin(((1/2)*t*(3)^((1/2))))))'], source="自作")
+ode_row("x''=-x", r"x=C_1\cos t+C_2\sin t", '((C_1*cos(t))+(C_2*sin(t)))', source="自作")
+ode_row("x''=y, y''=x", r"x=-C_1e^{-t}+C_2e^{t}+C_3\cos t+C_4\sin t,\ y=-C_1e^{-t}+C_2e^{t}-C_3\cos t-C_4\sin t", ['(((-1)*C_1*(e)^(((-1)*t)))+(C_2*(e)^(t))+(C_3*cos(t))+(C_4*sin(t)))', '(((-1)*C_1*(e)^(((-1)*t)))+(C_2*(e)^(t))+((-1)*C_3*cos(t))+((-1)*C_4*sin(t)))'], source="自作")
+ode_row("x'=-y, y'=x, x(0)=1, y(0)=0", r"x=\cos t,\ y=\sin t\quad\left(\text{一般解 }x=C_1\cos t+C_2\sin t,\ y=-C_2\cos t+C_1\sin t\right)", ['((C_1*cos(t))+(C_2*sin(t)))', '((C_1*sin(t))+((-1)*C_2*cos(t)))'], particular=['cos(t)', 'sin(t)'], source="自作")
+ode_row("x'=y, y'=-x+sin(2t)", r"x=C_1\cos t+C_2\sin t-\frac{\sin 2t}{3},\ y=C_2\cos t-C_1\sin t-\frac{2\cos 2t}{3}", ['((C_1*cos(t))+(C_2*sin(t))+((-1/3)*sin((2*t))))', '(((-1)*C_1*sin(t))+(C_2*cos(t))+((-2/3)*cos((2*t))))'], source="自作")
+ode_row("x'=3x-4y, y'=x-y", r"x=\left(2C_1+C_2+2C_2t\right)e^{t},\ y=\left(C_1+C_2t\right)e^{t}", ['((2*C_2*t*(e)^(t))+(((2*C_1)+C_2)*(e)^(t)))', '((C_1*(e)^(t))+(C_2*t*(e)^(t)))'], source="自作")
+ode_row("x'=-x+y, y'=-y, x(0)=1, y(0)=1", r"x=\left(1+t\right)e^{-t},\ y=e^{-t}\quad\left(\text{一般解 }x=\left(C_1+C_2t\right)e^{-t},\ y=C_2e^{-t}\right)", ['((C_1*(e)^(((-1)*t)))+(C_2*t*(e)^(((-1)*t))))', '(C_2*(e)^(((-1)*t)))'], particular=['((t*(e)^(((-1)*t)))+(e)^(((-1)*t)))', '(e)^(((-1)*t))'], source="自作")
+ode_row("x'=x-2y, y'=3x-4y", r"x=2C_1e^{-2t}+C_2e^{-t},\ y=3C_1e^{-2t}+C_2e^{-t}", ['((2*C_1*(e)^(((-2)*t)))+(C_2*(e)^(((-1)*t))))', '((3*C_1*(e)^(((-2)*t)))+(C_2*(e)^(((-1)*t))))'], source="自作")
+ode_row("x'=y+z, y'=x+z, z'=x+y", r"x=-\left(C_1+C_2\right)e^{-t}+C_3e^{2t},\ y=C_1e^{-t}+C_3e^{2t},\ z=C_2e^{-t}+C_3e^{2t}", ['((C_3*(e)^((2*t)))+((((-1)*C_1)+((-1)*C_2))*(e)^(((-1)*t))))', '((C_1*(e)^(((-1)*t)))+(C_3*(e)^((2*t))))', '((C_2*(e)^(((-1)*t)))+(C_3*(e)^((2*t))))'], source="自作")
+ode_row("x'=4x-y, y'=2x+y", r"x=C_1e^{2t}+C_2e^{3t},\ y=2C_1e^{2t}+C_2e^{3t}", ['((C_1*(e)^((2*t)))+(C_2*(e)^((3*t))))', '((2*C_1*(e)^((2*t)))+(C_2*(e)^((3*t))))'], source="自作")
+ode_row("x^2y''-x y'-3y=ln(x)/x", r"y=C_1x^{3}+\frac{C_2}{x}-\frac{\ln^{2}\left|x\right|}{8x}-\frac{\ln\left|x\right|}{16x}", '((C_1*(x)^(3))+(C_2*(x)^((-1)))+((-1/8)*(x)^((-1))*(ln(abs(x)))^(2))+((-1/16)*(x)^((-1))*ln(abs(x))))', source="SymPy（ode 2 階以上）")
+ode_row("x^2y''+3x y'-8y=ln(x)^3-ln(x)", r"y=C_1x^{2}+\frac{C_2}{x^{4}}-\frac{3\ln^{2}\left|x\right|}{32}-\frac{\ln^{3}\left|x\right|}{8}-\frac{\ln\left|x\right|}{64}-\frac{7}{256}", '((C_1*(x)^(2))+(C_2*(x)^((-4)))+((-3/32)*(ln(abs(x)))^(2))+((-1/8)*(ln(abs(x)))^(3))+((-1/64)*ln(abs(x)))+(-7/256))', source="SymPy（ode 2 階以上）")
+ode_row("x^3y'''-3x^2y''+6x y'-6y=ln(x)", r"y=C_1x+C_2x^{2}+C_3x^{3}-\frac{\ln\left|x\right|}{6}-\frac{11}{36}", '((C_1*x)+(C_2*(x)^(2))+(C_3*(x)^(3))+((-1/6)*ln(abs(x)))+(-11/36))', source="SymPy（ode 2 階以上）")
+ode_row("x^2y''-2x y'+2y=ln(x)", r"y=C_1x+C_2x^{2}+\frac{\ln\left|x\right|}{2}+\frac{3}{4}", '((C_1*x)+(C_2*(x)^(2))+((1/2)*ln(abs(x)))+(3/4))', source="SymPy（ode 2 階以上）")
+ode_row("y'''-y'=sinh(x)", r"y=C_1+C_2e^{x}+C_3e^{-x}+\frac{x\sinh x}{2}", '(C_1+(C_2*(e)^(x))+(C_3*(e)^(((-1)*x)))+((1/2)*x*sinh(x)))', source="SymPy（ode 2 階以上）")
+ode_row("y''-49y=sinh(3x)", r"y=C_1e^{7x}+C_2e^{-7x}-\frac{\sinh 3x}{40}", '((C_1*(e)^((7*x)))+(C_2*(e)^(((-7)*x)))+((-1/40)*sinh((3*x))))', source="SymPy（ode 2 階以上）")
+ode_row("y''''+y''=x", r"y=C_1+C_2x+C_3\cos x+C_4\sin x+\frac{x^{3}}{6}", '(C_1+(C_2*x)+(C_3*cos(x))+(C_4*sin(x))+((1/6)*(x)^(3)))', source="自作")
+ode_row("x'=x+y, y'=y", r"x=\left(C_1+C_2t\right)e^{t},\ y=C_2e^{t}", ['((C_1*(e)^(t))+(C_2*t*(e)^(t)))', '(C_2*(e)^(t))'], source="自作")
+ode_row("y''+y=x sin(x-2)", r"y=C_1\cos x+C_2\sin x-\frac{x^{2}\cos\left(x-2\right)}{4}+\frac{x\sin\left(x-2\right)}{4}", 'C_1*cos(x)+C_2*sin(x)-x**2*cos(x-2)/4+x*sin(x-2)/4', source="SymPy（ode 2 階以上）")
+ode_row("y''''=1/x", r"y=C_1+C_2x+C_3x^{2}+C_4x^{3}+\frac{x^{3}\ln\left|x\right|}{6}", 'C_1+C_2*x+C_3*x**2+C_4*x**3+x**3*ln(abs(x))/6', source="SymPy（ode 2 階以上）")
+ode_row("y''+9y=1/cos(x)", r"y=C_1\cos 3x+C_2\sin 3x-\frac{x\sin 3x}{3}-\frac{\cos 3x\ln\left|\cos x\right|}{3}+\frac{\cos x}{3}", 'C_1*cos(3*x)+C_2*sin(3*x)-x*sin(3*x)/3-cos(3*x)*ln(abs(cos(x)))/3+cos(x)/3', source="SymPy（ode 2 階以上）")
+ode_row("x'=y, y'=-x+cos(t)", r"x=C_1\cos t+C_2\sin t+\frac{t\sin t}{2},\ y=C_2\cos t-C_1\sin t+\frac{t\cos t+\sin t}{2}", ['C_1*cos(t)+C_2*sin(t)+t*sin(t)/2', 'C_2*cos(t)-C_1*sin(t)+(t*cos(t)+sin(t))/2'], source="自作")
+
+# ラプラス変換の行（laplace.tsv）: 変換は f → F、逆変換は F → f。どちらも f(t) と F(s) を数値積分で照らし合わせる
+laplace_case("@laplace(t)(1)", S(1), 1/_s, r"\frac{1}{s}", sigma=0, source="自作")
+laplace_case("@laplace(t)(t)", _t, 1/_s**2, r"\frac{1}{s^{2}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(t^2)", _t**2, 2/_s**3, r"\frac{2}{s^{3}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(t^3)", _t**3, 6/_s**4, r"\frac{6}{s^{4}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(e^(2t))", exp(2*_t), 1/(_s-2), r"\frac{1}{s-2}", sigma=2, source="自作")
+laplace_case("@laplace(t)(e^(-3t))", exp(-3*_t), 1/(_s+3), r"\frac{1}{s+3}", sigma=-3, source="自作")
+laplace_case("@laplace(t)(t e^t)", _t*exp(_t), 1/(_s-1)**2, r"\frac{1}{\left(s-1\right)^{2}}", sigma=1, source="自作")
+laplace_case("@laplace(t)(t^2e^(-3t))", _t**2*exp(-3*_t), 2/(_s+3)**3, r"\frac{2}{\left(s+3\right)^{3}}", sigma=-3, source="自作")
+laplace_case("@laplace(t)(sin(2t))", sin(2*_t), 2/(_s**2+4), r"\frac{2}{s^{2}+4}", sigma=0, source="自作")
+laplace_case("@laplace(t)(cos(3t))", cos(3*_t), _s/(_s**2+9), r"\frac{s}{s^{2}+9}", sigma=0, source="自作")
+laplace_case("@laplace(t)(sinh(2t))", sinh(2*_t), 2/(_s**2-4), r"\frac{2}{s^{2}-4}", sigma=2, source="自作")
+laplace_case("@laplace(t)(cosh(t))", cosh(_t), _s/(_s**2-1), r"\frac{s}{s^{2}-1}", sigma=1, source="自作")
+laplace_case("@laplace(t)(e^(-2t)cos(3t))", exp(-2*_t)*cos(3*_t), (_s+2)/((_s+2)**2+9), r"\frac{s+2}{\left(s+2\right)^{2}+9}", sigma=-2, source="自作")
+laplace_case("@laplace(t)(e^t sin(t))", exp(_t)*sin(_t), 1/((_s-1)**2+1), r"\frac{1}{\left(s-1\right)^{2}+1}", sigma=1, source="自作")
+laplace_case("@laplace(t)(t sin(t))", _t*sin(_t), 2*_s/(_s**2+1)**2, r"\frac{2s}{\left(s^{2}+1\right)^{2}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(t cos(2t))", _t*cos(2*_t), (_s**2-4)/(_s**2+4)**2, r"\frac{s^{2}-4}{\left(s^{2}+4\right)^{2}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(sqrt(t))", sqrt(_t), sqrt(pi)/(2*_s**Rational(3,2)), r"\frac{\sqrt{\pi}}{2s^{\frac{3}{2}}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(1/sqrt(t))", 1/sqrt(_t), sqrt(pi)/sqrt(_s), r"\frac{\sqrt{\pi}}{\sqrt{s}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(t^(3/2))", _t**Rational(3,2), 3*sqrt(pi)/(4*_s**Rational(5,2)), r"\frac{3\sqrt{\pi}}{4s^{\frac{5}{2}}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(3+2t)", 3+2*_t, 3/_s+2/_s**2, r"\frac{2}{s^{2}}+\frac{3}{s}", sigma=0, source="自作")
+laplace_case("@laplace(t)(e^(-2t)(cos(3t)+sin(3t)))", exp(-2*_t)*(cos(3*_t)+sin(3*_t)), (_s+5)/((_s+2)**2+9), r"\frac{s+5}{\left(s+2\right)^{2}+9}", sigma=-2, source="自作")
+laplace_case("@laplace(t)(sin(t)^2)", sin(_t)**2, 2/(_s*(_s**2+4)), r"\frac{2}{s\left(s^{2}+4\right)}", sigma=0, source="自作")
+laplace_case("@laplace(t)(t e^(-t)sin(t))", _t*exp(-_t)*sin(_t), 2*(_s+1)/((_s+1)**2+1)**2, r"\frac{2\left(s+1\right)}{\left(\left(s+1\right)^{2}+1\right)^{2}}", sigma=-1, source="自作")
+laplace_case("@laplace(t)(e^(3t)-e^(-t))", exp(3*_t)-exp(-_t), 1/(_s-3)-1/(_s+1), r"\frac{1}{s-3}-\frac{1}{s+1}", sigma=3, source="自作")
+laplace_case("@laplace(t)(t^(1/3))", _t**Rational(1,3), _gamma(Rational(4,3))/_s**Rational(4,3), r"\frac{\Gamma\left(\frac{4}{3}\right)}{s^{\frac{4}{3}}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(t^3e^(2t))", _t**3*exp(2*_t), 6/(_s-2)**4, r"\frac{6}{\left(s-2\right)^{4}}", sigma=2, source="自作")
+laplace_case("@laplace(t)(e^(-t)sinh(2t))", exp(-_t)*sinh(2*_t), 2/((_s+1)**2-4), r"\frac{2}{\left(s+1\right)^{2}-4}", sigma=1, source="自作")
+laplace_case("@laplace(t)(t cosh(t))", _t*cosh(_t), (_s**2+1)/(_s**2-1)**2, r"\frac{s^{2}+1}{\left(s^{2}-1\right)^{2}}", sigma=1, source="自作")
+laplace_case("@laplace(t)(t^2 sin(t))", _t**2*sin(_t), (6*_s**2-2)/(_s**2+1)**3, r"\frac{2\left(3s^{2}-1\right)}{\left(s^{2}+1\right)^{3}}", sigma=0, source="自作")
+laplace_case("@laplace(t)(cos(t)^2)", cos(_t)**2, (_s**2+2)/(_s*(_s**2+4)), r"\frac{s^{2}+2}{s\left(s^{2}+4\right)}", sigma=0, source="自作")
+laplace_case("@laplace(t)(sin(t)cos(t))", sin(_t)*cos(_t), 1/(_s**2+4), r"\frac{1}{s^{2}+4}", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(1/s)", S(1), 1/_s, r"1", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(1/s^2)", _t, 1/_s**2, r"t", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(2/(s+3)^3)", _t**2*exp(-3*_t), 2/(_s+3)**3, r"t^{2}e^{-3t}", sigma=-3, source="自作")
+laplace_case("@ilaplace(s)(1/(s-2))", exp(2*_t), 1/(_s-2), r"e^{2t}", sigma=2, source="自作")
+laplace_case("@ilaplace(s)(1/(s^2+4))", sin(2*_t)/2, 1/(_s**2+4), r"\frac{\sin 2t}{2}", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(s/(s^2+9))", cos(3*_t), _s/(_s**2+9), r"\cos 3t", sigma=0, source="自作")
+laplace_case("@ilaplace(s)((s+1)/(s^2+4s+13))", exp(-2*_t)*(cos(3*_t)-sin(3*_t)/3), (_s+1)/(_s**2+4*_s+13), r"e^{-2t}\left(\cos 3t-\frac{\sin 3t}{3}\right)", sigma=-2, source="自作")
+laplace_case("@ilaplace(s)(1/(s(s+1)))", 1-exp(-_t), 1/(_s*(_s+1)), r"1-e^{-t}", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(1/(s^2-1))", sinh(_t), 1/(_s**2-1), r"\sinh t", sigma=1, source="自作")
+laplace_case("@ilaplace(s)(s/(s^2-4))", cosh(2*_t), _s/(_s**2-4), r"\cosh 2t", sigma=2, source="自作")
+laplace_case("@ilaplace(s)(1/((s+1)(s+2)))", exp(-_t)-exp(-2*_t), 1/((_s+1)*(_s+2)), r"e^{-t}-e^{-2t}", sigma=-1, source="自作")
+laplace_case("@ilaplace(s)((2s+3)/(s^2+2s+5))", exp(-_t)*(2*cos(2*_t)+sin(2*_t)/2), (2*_s+3)/(_s**2+2*_s+5), r"e^{-t}\left(2\cos 2t+\frac{\sin 2t}{2}\right)", sigma=-1, source="自作")
+laplace_case("@ilaplace(s)(1/(s^2+2))", sin(sqrt(2)*_t)/sqrt(2), 1/(_s**2+2), r"\frac{\sqrt{2}\sin\left(\sqrt{2}t\right)}{2}", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(1/s^3)", _t**2/2, 1/_s**3, r"\frac{t^{2}}{2}", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(1/(s^2(s+1)))", _t-1+exp(-_t), 1/(_s**2*(_s+1)), r"-1+t+e^{-t}", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(1/(s^4-1))", (sinh(_t)-sin(_t))/2, 1/(_s**4-1), r"\frac{\sinh t}{2}-\frac{\sin t}{2}", sigma=1, source="自作")
+laplace_case("@ilaplace(s)(5/(s^2+2s+2))", 5*exp(-_t)*sin(_t), 5/(_s**2+2*_s+2), r"5e^{-t}\sin t", sigma=-1, source="自作")
+laplace_case("@ilaplace(s)(s/(s^2+1)^2)", _t*sin(_t)/2, _s/(_s**2+1)**2, r"\frac{t\sin t}{2}", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(1/(s^2-2s-1))", exp(_t)*sinh(sqrt(2)*_t)/sqrt(2), 1/(_s**2-2*_s-1), r"\frac{\sqrt{2}e^{t}\sinh\left(\sqrt{2}t\right)}{2}", sigma=3, source="自作")
+laplace_case("@ilaplace(s)(1/(s^2-4))", sinh(2*_t)/2, 1/(_s**2-4), r"\frac{\sinh 2t}{2}", sigma=2, source="自作")
+laplace_case("@ilaplace(s)((3s+1)/((s-1)(s^2+1)))", 2*exp(_t)-2*cos(_t)+sin(_t), (3*_s+1)/((_s-1)*(_s**2+1)), r"2e^{t}-2\cos t+\sin t", sigma=1, source="自作")
+laplace_case("@ilaplace(s)(1/(s(s^2+4)))", (1-cos(2*_t))/4, 1/(_s*(_s**2+4)), r"\frac{1}{4}-\frac{\cos 2t}{4}", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(1/(s+1)^2)", _t*exp(-_t), 1/(_s+1)**2, r"te^{-t}", sigma=-1, source="自作")
+laplace_case("@ilaplace(s)((s-2)/((s-2)^2+9))", exp(2*_t)*cos(3*_t), (_s-2)/((_s-2)**2+9), r"e^{2t}\cos 3t", sigma=2, source="自作")
+laplace_case("@ilaplace(s)(6/s^4)", _t**3, 6/_s**4, r"t^{3}", sigma=0, source="自作")
+laplace_case("@ilaplace(s)(1/(s^2(s^2+1)))", _t-sin(_t), 1/(_s**2*(_s**2+1)), r"t-\sin t", sigma=0, source="自作")
+laplace_case("@ilaplace(s)((s^2+1)/(s^3-s))", -1+cosh(_t)*2, (_s**2+1)/(_s**3-_s), r"-1+2\cosh t", sigma=1, source="自作")
+laplace_case("@ilaplace(s)(1/(s^3+1))", exp(-_t)/3-exp(_t/2)*(cos(sqrt(3)*_t/2)-sqrt(3)*sin(sqrt(3)*_t/2))/3, 1/(_s**3+1), r"\frac{e^{-t}}{3}+e^{\frac{t}{2}}\left(-\frac{1}{3}\cos\left(\frac{\sqrt{3}t}{2}\right)+\frac{\sqrt{3}\sin\left(\frac{\sqrt{3}t}{2}\right)}{3}\right)", sigma=1, source="自作")
+
+
 REQUIRED_FILE = Path(__file__).with_name("required.txt")
 
 
@@ -2264,7 +2613,7 @@ def write():
         by_area.setdefault(row[0], []).append(row)
     names = {"論理": "logic", "学校": "school", "複素": "complex", "離散": "discrete", "線形": "linear", "微分": "derivative",
              "極限": "limits", "級数": "series", "積分": "integrals", "不定積分": "antiderivatives", "方程式": "equations", "命令": "commands",
-             "固有値": "eigen", "微分方程式": "ode"}
+             "固有値": "eigen", "微分方程式": "ode", "ラプラス変換": "laplace"}
     files = {}
     for area, rows in by_area.items():
         lines = ["# 入力\t期待する答え（LaTeX）\t近似値\t分野\t出典\t印  （tools/exact/cases.py が作る。手で直さない）"]

@@ -53,3 +53,116 @@ y'+y/x=1, y(1)=2	y=\frac{x}{2}+\frac{3}{2x}\quad\left(\text{一般解 }y=\frac{x
 y'=y(1-y), y(0)=1/2	y=\frac{1}{e^{-x}+1}\quad\left(\text{一般解 }y=\frac{1}{1+C_1e^{-x}},\ y=0\right)	-	微分方程式	自作	必須
 (2x y+1)+(x^2+2y)y'=0, y(0)=1	x^{2}y+x+y^{2}=1\quad\left(\text{一般解 }x^{2}y+x+y^{2}=C_1\right)	-	微分方程式	自作	必須
 x'=-2x, x(0)=5	x=5e^{-2t}\quad\left(\text{一般解 }x=C_1e^{-2t}\right)	-	微分方程式	自作	必須
+y''+2y'+y=0	y=\left(C_1+C_2x\right)e^{-x}	-	微分方程式	自作	必須
+y''+4y=sin(x)	y=C_1\cos 2x+C_2\sin 2x+\frac{\sin x}{3}	-	微分方程式	自作	必須
+y''+y=sin(x)	y=C_1\cos x+C_2\sin x-\frac{x\cos x}{2}	-	微分方程式	自作	必須
+x^2y''-2y=0	y=C_1x^{2}+\frac{C_2}{x}	-	微分方程式	自作	必須
+y''''+y=0	y=e^{\frac{\sqrt{2}x}{2}}\left(C_1\cos\left(\frac{\sqrt{2}x}{2}\right)+C_2\sin\left(\frac{\sqrt{2}x}{2}\right)\right)+e^{-\frac{\sqrt{2}x}{2}}\left(C_3\cos\left(\frac{\sqrt{2}x}{2}\right)+C_4\sin\left(\frac{\sqrt{2}x}{2}\right)\right)	-	微分方程式	自作	必須
+y''+2y'=0	y=C_1+C_2e^{-2x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-3y'+2y=0	y=C_1e^{x}+C_2e^{2x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y'''+y''-6y'=0	y=C_1+C_2e^{2x}+C_3e^{-3x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+6y''-11y'+4y=0	y=C_1e^{\frac{x}{2}}+C_2e^{\frac{4x}{3}}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+2y'-y=0	y=C_1e^{\left(\sqrt{2}-1\right)x}+C_2e^{\left(-1-\sqrt{2}\right)x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y'''+y''-10y'-6y=0	y=C_1e^{\left(\sqrt{2}-2\right)x}+C_2e^{\left(-2-\sqrt{2}\right)x}+C_3e^{3x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''-y'''-4y''+4y'=0	y=C_1+C_2e^{x}+C_3e^{2x}+C_4e^{-2x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''=0	y=C_1+C_2x+C_3x^{2}+C_4x^{3}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+4y'+4y=0	y=\left(C_1+C_2x\right)e^{-2x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+3y'''+5y''+y'-y=0	y=C_1e^{\frac{x}{3}}+\left(C_2+C_3x\right)e^{-x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y'''-6y''+12y'-8y=0	y=\left(C_1+C_2x+C_3x^{2}\right)e^{2x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''+3y'''=0	y=C_1+C_2x+C_3x^{2}+C_4e^{-3x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''-2y''=0	y=C_1+C_2x+C_3e^{\sqrt{2}x}+C_4e^{-\sqrt{2}x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''+2y'''-11y''-12y'+36y=0	y=\left(C_1+C_2x\right)e^{2x}+\left(C_3+C_4x\right)e^{-3x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+36y''''-37y''+4y'+5y=0	y=C_1e^{-\frac{x}{3}}+C_2e^{\frac{x}{2}}+C_3e^{\frac{5x}{6}}+C_4e^{-x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''-8y''+16y=0	y=\left(C_1+C_2x\right)e^{2x}+\left(C_3+C_4x\right)e^{-2x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-2y'+5y=0	y=e^{x}\left(C_1\cos 2x+C_2\sin 2x\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-y'+y=0	y=e^{\frac{x}{2}}\left(C_1\cos\left(\frac{\sqrt{3}x}{2}\right)+C_2\sin\left(\frac{\sqrt{3}x}{2}\right)\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''+5y''+6y=0	y=C_1\cos\left(\sqrt{2}x\right)+C_2\sin\left(\sqrt{2}x\right)+C_3\cos\left(\sqrt{3}x\right)+C_4\sin\left(\sqrt{3}x\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-4y'+20y=0	y=e^{2x}\left(C_1\cos 4x+C_2\sin 4x\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''+4y''+4y=0	y=\left(C_1+C_2x\right)\cos\left(\sqrt{2}x\right)+\left(C_3+C_4x\right)\sin\left(\sqrt{2}x\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+y'''+8y=0	y=C_1e^{-2x}+e^{x}\left(C_2\cos\left(\sqrt{3}x\right)+C_3\sin\left(\sqrt{3}x\right)\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''+4y''=0	y=C_1+C_2x+C_3\cos 2x+C_4\sin 2x	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''+y''+y=0	y=e^{\frac{x}{2}}\left(C_1\cos\left(\frac{\sqrt{3}x}{2}\right)+C_2\sin\left(\frac{\sqrt{3}x}{2}\right)\right)+e^{-\frac{x}{2}}\left(C_3\cos\left(\frac{\sqrt{3}x}{2}\right)+C_4\sin\left(\frac{\sqrt{3}x}{2}\right)\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''+4y''+y=0	y=C_1\cos\left(\frac{\sqrt{6}-\sqrt{2}}{2}x\right)+C_2\sin\left(\frac{\sqrt{6}-\sqrt{2}}{2}x\right)+C_3\cos\left(\frac{\sqrt{2}+\sqrt{6}}{2}x\right)+C_4\sin\left(\frac{\sqrt{2}+\sqrt{6}}{2}x\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+9y''+y=0	y=C_1\cos\left(\frac{x}{3}\right)+C_2\sin\left(\frac{x}{3}\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+9y''=y	y=C_1e^{\frac{x}{3}}+C_2e^{-\frac{x}{3}}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+2y'+3y=0	y=e^{-x}\left(C_1\cos\left(\sqrt{2}x\right)+C_2\sin\left(\sqrt{2}x\right)\right)	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+3y'+2y=4	y=C_1e^{-x}+C_2e^{-2x}+2	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+3y'+2y=12e^x	y=C_1e^{-x}+C_2e^{-2x}+2e^{x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+3y'+2y=sin(x)	y=C_1e^{-x}+C_2e^{-2x}+\frac{\sin x-3\cos x}{10}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+3y'+2y=cos(x)	y=C_1e^{-x}+C_2e^{-2x}+\frac{3\sin x+\cos x}{10}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+3y'+2y=8+6e^x+2sin(x)	y=C_1e^{-x}+C_2e^{-2x}+e^{x}+\frac{\sin x}{5}-\frac{3\cos x}{5}+4	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y'+y=x^2	y=e^{-\frac{x}{2}}\left(C_1\cos\left(\frac{\sqrt{3}x}{2}\right)+C_2\sin\left(\frac{\sqrt{3}x}{2}\right)\right)+x^{2}-2x	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-2y'-8y=9x e^x+10e^(-x)	y=C_1e^{-2x}+C_2e^{4x}-xe^{x}-2e^{-x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-3y'=2e^(2x)sin(x)	y=C_1+C_2e^{3x}-\frac{e^{2x}\left(3\sin x+\cos x\right)}{5}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''-2y''+y=x-sin(x)	y=\left(C_1+C_2x\right)e^{x}+\left(C_3+C_4x\right)e^{-x}+x-\frac{\sin x}{4}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y'=x^2+2x	y=C_1+C_2e^{-x}+\frac{x^{3}}{3}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y'=x+sin(2x)	y=C_1+C_2e^{-x}+\frac{x^{2}}{2}-x-\frac{\sin 2x}{5}-\frac{\cos 2x}{10}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y=4x sin(x)	y=C_1\cos x+C_2\sin x-x^{2}\cos x+x\sin x	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+4y=x sin(2x)	y=C_1\cos 2x+C_2\sin 2x-\frac{x^{2}\cos 2x}{8}+\frac{x\sin 2x}{16}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+2y'+y=x^2e^(-x)	y=\left(C_1+C_2x\right)e^{-x}+\frac{x^{4}e^{-x}}{12}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y'''+3y''+3y'+y=2e^(-x)-x^2e^(-x)	y=\left(C_1+C_2x+C_3x^{2}\right)e^{-x}+\frac{\left(20x^{3}-x^{5}\right)e^{-x}}{60}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+3y'+2y=e^(-2x)+x^2	y=C_1e^{-x}+C_2e^{-2x}+\frac{x^{2}}{2}-xe^{-2x}-\frac{3x}{2}+\frac{7}{4}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-3y'+2y=x e^(-x)	y=C_1e^{x}+C_2e^{2x}+\frac{\left(6x+5\right)e^{-x}}{36}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y'-6y=x+e^(2x)	y=C_1e^{2x}+C_2e^{-3x}+\frac{xe^{2x}}{5}-\frac{x}{6}-\frac{1}{36}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y=sin(x)+e^(-x)	y=C_1\cos x+C_2\sin x+\frac{-x\cos x+e^{-x}}{2}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y'''-3y''+3y'-y=e^x	y=\left(C_1+C_2x+C_3x^{2}\right)e^{x}+\frac{x^{3}e^{x}}{6}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y=1/2+cos(2x)/2	y=C_1\cos x+C_2\sin x+\frac{1}{2}-\frac{\cos 2x}{6}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y=cos(x)/2-cos(3x)/2	y=C_1\cos x+C_2\sin x+\frac{x\sin x}{4}+\frac{\cos 3x}{16}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-2y'+y=sin(x)	y=\left(C_1+C_2x\right)e^{x}+\frac{\cos x}{2}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-y=e^(x-1)	y=C_1e^{x}+C_2e^{-x}+\frac{xe^{x-1}}{2}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+2y'+y=e^(-x)/x	y=\left(C_1+C_2x\right)e^{-x}+xe^{-x}\ln\left|x\right|	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y=1/(sin(x)cos(x))	y=C_1\cos x+C_2\sin x+\sin x\ln\left|\tan\left(\frac{x}{2}\right)\right|-\cos x\ln\left|\frac{1}{\cos x}+\tan x\right|	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+y=tan(x)	y=C_1\cos x+C_2\sin x-\cos x\ln\left|\frac{1}{\cos x}+\tan x\right|	-	微分方程式	自作	必須
+y''-2y'+y=e^x/x	y=\left(C_1+C_2x\right)e^{x}+xe^{x}\ln\left|x\right|	-	微分方程式	自作	必須
+2x^2y''-3x y'=0	y=C_1+C_2x^{\frac{5}{2}}	-	微分方程式	SymPy（ode 2 階以上）	必須
+2x^2y''-5x y'+3y=0	y=C_1\sqrt{x}+C_2x^{3}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^2y''+5x y'+4y=0	y=\left(C_1+C_2\ln\left|x\right|\right)\frac{1}{x^{2}}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^3y'''+x^2y''-6x y'+6y=0	y=C_1x+C_2x^{3}+\frac{C_3}{x^{2}}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^3y'''-12x^2y''+61x y'-125y=0	y=\left(C_1+C_2\ln\left|x\right|+C_3\ln^{2}\left|x\right|\right)x^{5}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^2y''+x y'-9y=0	y=C_1x^{3}+\frac{C_2}{x^{3}}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^2y''+x y'=1	y=C_1+C_2\ln\left|x\right|+\frac{\ln^{2}\left|x\right|}{2}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^2y''-2x y'+2y=x^3	y=C_1x+C_2x^{2}+\frac{x^{3}}{2}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^2y''-2x y'+2y=x^4	y=C_1x+C_2x^{2}+\frac{x^{4}}{6}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^2y''+x y'+4y=1/x	y=C_1\cos\left(2\ln\left|x\right|\right)+C_2\sin\left(2\ln\left|x\right|\right)+\frac{1}{5x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^2y''+x y'+y=0	y=C_1\cos\left(\ln\left|x\right|\right)+C_2\sin\left(\ln\left|x\right|\right)	-	微分方程式	自作	必須
+x^2y''-3x y'+4y=0	y=\left(C_1+C_2\ln\left|x\right|\right)x^{2}	-	微分方程式	自作	必須
+x^2y''+x y'-y=0	y=C_1x+\frac{C_2}{x}	-	微分方程式	自作	必須
+y''+y=0, y(0)=1, y'(0)=0	y=\cos x\quad\left(\text{一般解 }y=C_1\cos x+C_2\sin x\right)	-	微分方程式	自作	必須
+y''+4y=sin(x), y(0)=0, y'(0)=0	y=-\frac{\sin 2x}{6}+\frac{\sin x}{3}\quad\left(\text{一般解 }y=C_1\cos 2x+C_2\sin 2x+\frac{\sin x}{3}\right)	-	微分方程式	自作	必須
+y''+2y'+y=0, y(0)=1, y'(0)=0	y=\left(1+x\right)e^{-x}\quad\left(\text{一般解 }y=\left(C_1+C_2x\right)e^{-x}\right)	-	微分方程式	自作	必須
+y''-y=0, y(0)=1, y'(0)=0	y=\frac{e^{x}}{2}+\frac{e^{-x}}{2}\quad\left(\text{一般解 }y=C_1e^{x}+C_2e^{-x}\right)	-	微分方程式	自作	必須
+y''+y=0, y(0)=0, y(pi/2)=1	y=\sin x\quad\left(\text{一般解 }y=C_1\cos x+C_2\sin x\right)	-	微分方程式	自作	必須
+x^2y''-2y=0, y(1)=1, y'(1)=0	y=\frac{x^{2}}{3}+\frac{2}{3x}\quad\left(\text{一般解 }y=C_1x^{2}+\frac{C_2}{x}\right)	-	微分方程式	自作	必須
+y''+y=sin(x), y(0)=0, y'(0)=1	y=\frac{3\sin x}{2}-\frac{x\cos x}{2}\quad\left(\text{一般解 }y=C_1\cos x+C_2\sin x-\frac{x\cos x}{2}\right)	-	微分方程式	自作	必須
+y'''-y'=0, y(0)=1, y'(0)=0, y''(0)=1	y=\frac{e^{x}}{2}+\frac{e^{-x}}{2}\quad\left(\text{一般解 }y=C_1+C_2e^{x}+C_3e^{-x}\right)	-	微分方程式	自作	必須
+y''+y=0, y(0)=[1,2], y'(0)=0	y=C_1\cos x+C_2\sin x	-	微分方程式	自作	必須
+x'=x, y'=y	x=C_1e^{t},\ y=C_2e^{t}	-	微分方程式	SymPy（連立）	必須
+x'=2x, y'=3y	x=C_1e^{2t},\ y=C_2e^{3t}	-	微分方程式	SymPy（連立）	必須
+x'=-y, y'=x	x=C_1\cos t+C_2\sin t,\ y=-C_2\cos t+C_1\sin t	-	微分方程式	SymPy（連立）	必須
+x'=-2y, y'=2x	x=C_1\cos 2t+C_2\sin 2t,\ y=-C_2\cos 2t+C_1\sin 2t	-	微分方程式	自作	必須
+x'=x+y, y'=x-y	x=\left(1-\sqrt{2}\right)C_1e^{-\sqrt{2}t}+\left(1+\sqrt{2}\right)C_2e^{\sqrt{2}t},\ y=C_1e^{-\sqrt{2}t}+C_2e^{\sqrt{2}t}	-	微分方程式	SymPy（連立）	必須
+x'=x+y, y'=x+y	x=-C_1+C_2e^{2t},\ y=C_1+C_2e^{2t}	-	微分方程式	SymPy（連立）	必須
+x'=2x+y, y'=-x+2y	x=e^{2t}\left(C_1\cos t+C_2\sin t\right),\ y=e^{2t}\left(C_2\cos t-C_1\sin t\right)	-	微分方程式	SymPy（連立）	必須
+x'=x+y+9, y'=2x+5y+23	x=\left(-2-\sqrt{6}\right)C_1e^{\left(3-\sqrt{6}\right)t}+\left(\sqrt{6}-2\right)C_2e^{\left(3+\sqrt{6}\right)t}-\frac{22}{3},\ y=2C_1e^{\left(3-\sqrt{6}\right)t}+2C_2e^{\left(3+\sqrt{6}\right)t}-\frac{5}{3}	-	微分方程式	SymPy（連立）	必須
+x'=y, y'=z, z'=x	x=C_1e^{t}+e^{-\frac{t}{2}}\left(C_2\cos\left(\frac{\sqrt{3}t}{2}\right)+C_3\sin\left(\frac{\sqrt{3}t}{2}\right)\right),\ y=C_1e^{t}+e^{-\frac{t}{2}}\left(\frac{\left(\sqrt{3}C_3-C_2\right)\cos\left(\frac{\sqrt{3}t}{2}\right)}{2}-\frac{\left(C_3+\sqrt{3}C_2\right)\sin\left(\frac{\sqrt{3}t}{2}\right)}{2}\right),\ z=C_1e^{t}+e^{-\frac{t}{2}}\left(-\frac{\left(C_2+\sqrt{3}C_3\right)\cos\left(\frac{\sqrt{3}t}{2}\right)}{2}+\frac{\left(\sqrt{3}C_2-C_3\right)\sin\left(\frac{\sqrt{3}t}{2}\right)}{2}\right)	-	微分方程式	自作	必須
+x''=-x	x=C_1\cos t+C_2\sin t	-	微分方程式	自作	必須
+x''=y, y''=x	x=-C_1e^{-t}+C_2e^{t}+C_3\cos t+C_4\sin t,\ y=-C_1e^{-t}+C_2e^{t}-C_3\cos t-C_4\sin t	-	微分方程式	自作	必須
+x'=-y, y'=x, x(0)=1, y(0)=0	x=\cos t,\ y=\sin t\quad\left(\text{一般解 }x=C_1\cos t+C_2\sin t,\ y=-C_2\cos t+C_1\sin t\right)	-	微分方程式	自作	必須
+x'=y, y'=-x+sin(2t)	x=C_1\cos t+C_2\sin t-\frac{\sin 2t}{3},\ y=C_2\cos t-C_1\sin t-\frac{2\cos 2t}{3}	-	微分方程式	自作	必須
+x'=3x-4y, y'=x-y	x=\left(2C_1+C_2+2C_2t\right)e^{t},\ y=\left(C_1+C_2t\right)e^{t}	-	微分方程式	自作	必須
+x'=-x+y, y'=-y, x(0)=1, y(0)=1	x=\left(1+t\right)e^{-t},\ y=e^{-t}\quad\left(\text{一般解 }x=\left(C_1+C_2t\right)e^{-t},\ y=C_2e^{-t}\right)	-	微分方程式	自作	必須
+x'=x-2y, y'=3x-4y	x=2C_1e^{-2t}+C_2e^{-t},\ y=3C_1e^{-2t}+C_2e^{-t}	-	微分方程式	自作	必須
+x'=y+z, y'=x+z, z'=x+y	x=-\left(C_1+C_2\right)e^{-t}+C_3e^{2t},\ y=C_1e^{-t}+C_3e^{2t},\ z=C_2e^{-t}+C_3e^{2t}	-	微分方程式	自作	必須
+x'=4x-y, y'=2x+y	x=C_1e^{2t}+C_2e^{3t},\ y=2C_1e^{2t}+C_2e^{3t}	-	微分方程式	自作	必須
+x^2y''-x y'-3y=ln(x)/x	y=C_1x^{3}+\frac{C_2}{x}-\frac{\ln^{2}\left|x\right|}{8x}-\frac{\ln\left|x\right|}{16x}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^2y''+3x y'-8y=ln(x)^3-ln(x)	y=C_1x^{2}+\frac{C_2}{x^{4}}-\frac{3\ln^{2}\left|x\right|}{32}-\frac{\ln^{3}\left|x\right|}{8}-\frac{\ln\left|x\right|}{64}-\frac{7}{256}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^3y'''-3x^2y''+6x y'-6y=ln(x)	y=C_1x+C_2x^{2}+C_3x^{3}-\frac{\ln\left|x\right|}{6}-\frac{11}{36}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x^2y''-2x y'+2y=ln(x)	y=C_1x+C_2x^{2}+\frac{\ln\left|x\right|}{2}+\frac{3}{4}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y'''-y'=sinh(x)	y=C_1+C_2e^{x}+C_3e^{-x}+\frac{x\sinh x}{2}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''-49y=sinh(3x)	y=C_1e^{7x}+C_2e^{-7x}-\frac{\sinh 3x}{40}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''+y''=x	y=C_1+C_2x+C_3\cos x+C_4\sin x+\frac{x^{3}}{6}	-	微分方程式	自作	必須
+x'=x+y, y'=y	x=\left(C_1+C_2t\right)e^{t},\ y=C_2e^{t}	-	微分方程式	自作	必須
+y''+y=x sin(x-2)	y=C_1\cos x+C_2\sin x-\frac{x^{2}\cos\left(x-2\right)}{4}+\frac{x\sin\left(x-2\right)}{4}	-	微分方程式	SymPy（ode 2 階以上）	目標
+y''''=1/x	y=C_1+C_2x+C_3x^{2}+C_4x^{3}+\frac{x^{3}\ln\left|x\right|}{6}	-	微分方程式	SymPy（ode 2 階以上）	目標
+y''+9y=1/cos(x)	y=C_1\cos 3x+C_2\sin 3x-\frac{x\sin 3x}{3}-\frac{\cos 3x\ln\left|\cos x\right|}{3}+\frac{\cos x}{3}	-	微分方程式	SymPy（ode 2 階以上）	目標
+x'=y, y'=-x+cos(t)	x=C_1\cos t+C_2\sin t+\frac{t\sin t}{2},\ y=C_2\cos t-C_1\sin t+\frac{t\cos t+\sin t}{2}	-	微分方程式	自作	目標
