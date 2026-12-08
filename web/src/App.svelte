@@ -1582,7 +1582,13 @@
    * 毎コマ作り直しになるのに、細かさを下げずに頼み続けて激重になっていた
    */
   const upgradeMissed = new Set<number>()
-  const isCoarse = () => pointerOnControl || draggingHandle || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || viewMoving
+  /**
+   * 形が変わり続けている間（スライダー・点のドラッグ・再生）。この間の計算の依頼は粗く（PLOT_NO_REFINE・持ち時間の細かさ）、止まったら細かく頼み直す。
+   * 2D の画面を動かしているだけ（viewMoving）は入れない（2026-12-08）: 形は変わらないので、前の形をそのまま動かして見せ、
+   * 新しい範囲は細かいまま頼んで、届いたら差し替える（粗い形で置き換えると、動かすたびに形がぼろぼろになっていた）
+   */
+  const shapeChanging = () => pointerOnControl || draggingHandle || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt
+  const isCoarse = () => shapeChanging() || viewMoving
 
   function refine() {
     viewer?.setBusy(isCoarse())
@@ -1624,6 +1630,8 @@
   /** 式ごとの計算の依頼の数（確かめる用。`?framestats` で window.__view2d）と、そのうち 2D の画面を動かしている間のもの */
   const plotRequests = new Map<number, number>()
   const plotRequestsMoving = new Map<number, number>()
+  /** 2D の画面を動かしている間の依頼のうち、粗く頼んだものの数（確かめる用。画面を動かしているだけなら 0 のはず） */
+  let coarseRequestsMoving = 0
 
   /** 流れの絵の画像の層を頼む式か（flowFor が null でない式）。画像は止まっているとき余白なしで頼む */
   const isImageItem = (it: PlotItem) => !!(it.ftle || it.basin || (it.field?.draw ?? 'arrows') !== 'arrows')
@@ -1717,6 +1725,7 @@
     ;(window as unknown as { __view2d: () => unknown }).__view2d = () => ({
       requests: Object.fromEntries(plotRequests),
       movingRequests: Object.fromEntries(plotRequestsMoving),
+      coarseMoving: coarseRequestsMoving,
       poiRequests: poiRequestCount,
       poiRequestsMoving: poiRequestMoving,
       poiLastMs,
@@ -2072,15 +2081,16 @@
     item.stale = false
     fineNext.delete(item.id)
     // 細かさに掛ける倍率。再生・ドラッグ中は持ち時間に収まる倍率。止まっているときは 1 だが、
-    // 細かい計算が長くかかりそうな式は、先に粗い版（preview）を出してから細かく計算し直す
-    const coarse = isCoarse()
+    // 細かい計算が長くかかりそうな式は、先に粗い版（preview）を出してから細かく計算し直す。
+    // 2D の画面を動かしているだけのときは、粗くせず、粗い版も挟まない（届くまで前の形を見せる。shapeChanging）
+    const coarse = shapeChanging()
     // 2D で画面に合わせるときは、計算する範囲が画面の 1.5 倍なので、細かさも（上限まで）1.5 倍にして画面の上での細かさを保つ（VW2 の 5）。
     // 細かさによらない曲線（陽関数・媒介変数の曲線）は上げない。重くなる分は 2 段階の表示・操作中の倍率に任せる
     const grow = flat && VIEW2D && flatCompute.computed !== null && budget.costOf(item.id) !== 'curve'
     const sizes = grow ? { res: marginResolution(resolution, 300), ires: marginResolution(implicitResolution, 160) } : { res: resolution, ires: implicitResolution }
     // ためた格子の層（SL5）を出している式は、粗い版を挟まずに細かく計算する（格子の絵の方が粗い版より正確。正確な 1 枚が早く届く）
     // 断面の積み重ねの層（SL9）を出している式も同じ
-    const preview = !coarse && !full && !volumeHold.has(item.id) && !flowHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
+    const preview = !coarse && !full && !viewMoving && !volumeHold.has(item.id) && !flowHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
     const keepFine = coarse && reusable.has(item.id)
     if (keepFine) upgrading.add(item.id)
     const scale = keepFine ? 1 : coarse ? budget.scaleFor(item.id, sizes) : (preview ?? 1)
@@ -2152,6 +2162,7 @@
     const sequenceTableFlag = item.showSequenceTable ? PLOT_SEQUENCE_TABLE : 0
     plotRequests.set(item.id, (plotRequests.get(item.id) ?? 0) + 1)
     if (viewMoving) plotRequestsMoving.set(item.id, (plotRequestsMoving.get(item.id) ?? 0) + 1)
+    if (viewMoving && coarse) coarseRequestsMoving++
     const req = buildPlotRequest(
       item.id,
       source,
