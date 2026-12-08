@@ -68,6 +68,7 @@ pub mod value;
 pub mod pointwise;
 pub mod directional;
 pub mod locus;
+pub mod contour;
 pub mod eliminate;
 pub mod pick;
 
