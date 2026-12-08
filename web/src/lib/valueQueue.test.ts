@@ -1,5 +1,5 @@
 // valueQueue.ts のテスト。実行: npm test
-import { CACHE_SIZE, ValueQueue, type ValueQueueJob } from './valueQueue.ts'
+import { CACHE_SIZE, FAILURE_MS, Generations, ValueQueue, type ValueQueueJob } from './valueQueue.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -88,6 +88,73 @@ const job = (text: string): ValueQueueJob => ({ text, names: '', values: new Flo
   check('誤りで終わる', q.cached('a'), { error: '壊れた' })
   check('呼び戻し', got, 1)
   check('次を頼む', posted, ['a', 'b'])
+}
+
+// 頼む側の形（App.svelte の updateIntegralValue・updateRiemannValues）: run は頼んだときの式を閉じ込め、
+// 届いたらもう一度呼ばれる。古い呼び戻しが後から古い値で上書きして残らないこと（▶・n のスライダーを止めた後に、今の図と違う値が出たままになっていた）
+{
+  const run = (useGenerations: boolean) => {
+    const posted: string[] = []
+    const q = new ValueQueue((key) => posted.push(key))
+    const gens = new Generations<number>()
+    let shown: unknown
+    const update = (x: string) => {
+      const g = gens.next(1)
+      const go = () => {
+        if (useGenerations && !gens.current(1, g)) return
+        const r = q.cached(x)
+        if (r === undefined) q.request(x, job(x), go, 'slot')
+        else shown = r
+      }
+      go()
+    }
+    update('x1') // 計算中になる
+    update('x2') // 待つ
+    update('x3') // x2 を置き換える（x2 の呼び戻しを引き継ぐ）
+    q.finish('x1', { value: 1 })
+    q.finish('x3', { value: 3 })
+    // 世代が無いと、x2 の呼び戻しが x3 の後に呼ばれて x2 を頼み直す
+    if (q.running !== null) q.finish(q.running, { value: 2 })
+    return { shown, posted }
+  }
+  check('世代が無いと古い値が残る（このテストが再発を捕まえられることの確かめ）', run(false).shown, { value: 2 })
+  check('世代があれば今の値', run(true).shown, { value: 3 })
+  check('置き換えた途中の値は計算し直さない', run(true).posted, ['x1', 'x3'])
+}
+
+// 世代: 進めると前の番号は古い。式ごとに別
+{
+  const gens = new Generations<number>()
+  const a = gens.next(1)
+  const b = gens.next(2)
+  check('今の世代', gens.current(1, a), true)
+  gens.next(1)
+  check('進めた後は古い', gens.current(1, a), false)
+  check('別の式はそのまま', gens.current(2, b), true)
+}
+
+// 式のせいでない失敗（時間切れ・Worker の誤り）は覚えず、少しの間だけ返す
+{
+  let now = 0
+  const posted: string[] = []
+  const q = new ValueQueue((key) => posted.push(key), () => now)
+  let got: unknown
+  q.request('a', job('a'), () => (got = q.cached('a')))
+  q.fail('時間切れ')
+  check('呼び戻しは失敗を受け取る', got, { error: '時間切れ' })
+  now += FAILURE_MS - 1
+  check('少しの間は返す', q.cached('a'), { error: '時間切れ' })
+  now += 2
+  check('その後は覚えていない', q.cached('a'), undefined)
+  q.request('a', job('a'), () => {})
+  check('頼めば計算し直す', posted, ['a', 'a'])
+  q.finish('a', { value: 5 })
+  check('計算し直した値を覚える', q.cached('a'), { value: 5 })
+  // remember = false の返事（計算エンジンの読み込みの失敗）も同じ
+  q.request('b', job('b'), () => {})
+  q.finish('b', { error: '読み込めない' }, false)
+  now += FAILURE_MS
+  check('読み込みの失敗も覚えない', q.cached('b'), undefined)
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
