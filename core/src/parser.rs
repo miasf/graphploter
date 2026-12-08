@@ -455,7 +455,25 @@ pub enum Rel {
 /// 変数だけの行が無い `0 ≤ x, y ≤ 1` は、今までどおり 2 つの条件（x ≥ 0 と y ≤ 1）。
 /// 集合の条件 `{(x, y, z) | −1 ≤ x, y, z ≤ 1}` でも同じ（[`Parser::formula`]）
 pub fn expand_shared_bounds(chains: Vec<Chain>) -> Vec<Chain> {
-    let bare = |c: &Chain| c.rels.is_empty() && matches!(c.exprs.as_slice(), [Expr::Var(_)]);
+    expand_shared_bounds_with(chains, false)
+}
+
+/// [`expand_shared_bounds`]。`exprs` が true なら、変数の名前でない式（`|x|, |y| ≤ 1` の `|x|`。文字を含むもの）も並べられる。
+/// そのときだけ、組にする隣の端も、文字を含む式でよい（並びが名前だけなら、隣の端は今までどおり名前だけ）
+fn expand_shared_bounds_with(chains: Vec<Chain>, exprs: bool) -> Vec<Chain> {
+    let has_vars = |e: &Expr| {
+        let mut v = Vec::new();
+        e.collect_vars(&mut v);
+        !v.is_empty()
+    };
+    let bare = |c: &Chain| {
+        c.rels.is_empty()
+            && match c.exprs.as_slice() {
+                [Expr::Var(_)] => true,
+                [e] => exprs && has_vars(e),
+                _ => false,
+            }
+    };
     if !chains.iter().any(bare) {
         return chains;
     }
@@ -472,15 +490,21 @@ pub fn expand_shared_bounds(chains: Vec<Chain>) -> Vec<Chain> {
         while j < chains.len() && bare(&chains[j]) {
             j += 1;
         }
+        let loose = chains[i..j].iter().any(|c| !matches!(c.exprs[0], Expr::Var(_)));
+        let end_ok = |e: Option<&Expr>| match e {
+            Some(Expr::Var(_)) => true,
+            Some(e) => loose && has_vars(e),
+            None => false,
+        };
         let mut vars: Vec<(Expr, usize)> = chains[i..j].iter().map(|c| (c.exprs[0].clone(), c.pos[0])).collect();
         // 前の行（関係があり、最後が変数）を、範囲の左側として使う
-        let left = out.last().filter(|c| !c.rels.is_empty() && matches!(c.exprs.last(), Some(Expr::Var(_)))).cloned();
+        let left = out.last().filter(|c| !c.rels.is_empty() && end_ok(c.exprs.last())).cloned();
         if let Some(l) = &left {
             out.pop();
             vars.insert(0, (l.exprs.last().cloned().unwrap_or(Expr::Num(0.0)), *l.pos.last().unwrap_or(&0)));
         }
         // 次の行（関係があり、最初が変数）を、範囲の右側として使う
-        let right = chains.get(j).filter(|c| !c.rels.is_empty() && matches!(c.exprs.first(), Some(Expr::Var(_)))).cloned();
+        let right = chains.get(j).filter(|c| !c.rels.is_empty() && end_ok(c.exprs.first())).cloned();
         if let Some(r) = &right {
             vars.push((r.exprs[0].clone(), r.pos[0]));
             j += 1;
@@ -513,37 +537,217 @@ pub fn expand_shared_bounds(chains: Vec<Chain>) -> Vec<Chain> {
     out
 }
 
+/// 条件の並び（`,` で区切ったもの）の 1 つ（[`shared_bounds_in_formulas`] に渡す）
+enum CondPart {
+    F(Formula),
+    /// 関係の無い式だけ（名前 `x`・`|x|`・`±1`）。略の一部にならなければ、名前は集合の名前（点がその集合に入る）、
+    /// ほかは `err`（読んだときの誤り）
+    Bare { e: Expr, pos: usize, err: Option<ParseError> },
+}
 
-/// 条件の並び（`,` で区切ったもの）の中の、範囲を共有する略記 `−1 ≤ x, y, z ≤ 1` を変数ごとの条件に分ける
-/// （[`expand_shared_bounds`]）。変数 1 つだけの条件は集合の名前（`Formula::Set(SetE::Named)`）として読まれているので、
-/// 隣に範囲（変数で終わる・始まる関係の連鎖）があるときだけ、その変数の範囲にする
-fn shared_bounds_in_formulas(parts: Vec<Formula>) -> Vec<Formula> {
-    let bare = |f: &Formula| matches!(f, Formula::Set(SetE::Named(_)));
-    if !parts.iter().any(bare) || !parts.iter().any(|f| matches!(f, Formula::Chain(_))) {
-        return parts;
-    }
-    let mut out = Vec::new();
-    let mut run: Vec<Chain> = Vec::new();
-    let flush = |run: &mut Vec<Chain>, out: &mut Vec<Formula>| {
-        for c in expand_shared_bounds(std::mem::take(run)) {
-            out.push(match (c.rels.is_empty(), c.exprs.as_slice()) {
-                (true, [Expr::Var(n)]) => Formula::Set(SetE::Named(n.clone())),
-                _ => Formula::Chain(c),
-            });
-        }
+/// `f` が「式 ∈ 集合」「式 ∉ 集合」「式 ≠ 値」なら、左の式を `listed` のそれぞれにした条件
+/// （`x, y ∈ S` の `x`。名前が重なれば略にしない: `t, t ∈ ℝ`）
+fn distribute(f: &Formula, listed: &[Expr]) -> Option<Vec<Formula>> {
+    let head = match f {
+        Formula::In(h, _) | Formula::Ne(h, _) => h,
+        Formula::Not(g) => match &**g {
+            Formula::In(h, _) => h,
+            _ => return None,
+        },
+        _ => return None,
     };
-    for f in parts {
-        match f {
-            Formula::Chain(c) => run.push(c),
-            Formula::Set(SetE::Named(n)) => run.push(Chain { exprs: vec![Expr::Var(n)], rels: Vec::new(), pos: vec![0] }),
-            other => {
-                flush(&mut run, &mut out);
+    if listed.is_empty() || matches!(head, Expr::Tuple(_)) || listed.iter().any(|e| matches!(e, Expr::Tuple(_))) {
+        return None;
+    }
+    for (k, e) in listed.iter().enumerate() {
+        if e == head || listed[..k].contains(e) {
+            return None;
+        }
+    }
+    Some(
+        listed
+            .iter()
+            .map(|e| match f {
+                Formula::In(_, s) => Formula::In(e.clone(), s.clone()),
+                Formula::Ne(_, r) => Formula::Ne(e.clone(), r.clone()),
+                Formula::Not(g) => match &**g {
+                    Formula::In(_, s) => Formula::Not(Box::new(Formula::In(e.clone(), s.clone()))),
+                    g => g.clone(),
+                },
+                g => g.clone(),
+            })
+            .collect(),
+    )
+}
+
+/// 条件の並び（`,` で区切ったもの）の中の、まとめて書いた略記を、式ごとの条件に分ける:
+///
+/// - `x, y ∈ S`・`x, y ∉ S`・`x, y ≠ 0` → 名前ごとの ∈・∉・≠（`c₁, c₂ ∈ ℝ`・`s, t ∈ [0, 1]`）
+/// - `x ≠ 0, ±1`・`x ≠ 0, 1, 2` → `x ≠ 0, x ≠ ±1`（≠ の後ろに、文字を含まない値だけを並べたもの）
+/// - `−1 ≤ x, y, z ≤ 1`・`|x|, |y| ≤ 1` → 式ごとの範囲（[`expand_shared_bounds`]）
+///
+/// 関係の無い式だけの条件は、名前なら集合の名前（`Formula::Set(SetE::Named)`）として読まれているので、
+/// 隣に ∈・≠・範囲があるときだけ略にする。行・集合の条件・Σ の条件・`@intset` の範囲が全部ここを通る
+fn shared_bounds_in_formulas(parts: Vec<CondPart>) -> Result<Vec<Formula>, ParseError> {
+    let no_vars = |e: &Expr| {
+        let mut v = Vec::new();
+        e.collect_vars(&mut v);
+        v.is_empty()
+    };
+    // 1. ∈・∉・≠ の前に並べた式と、≠ の後ろに並べた値
+    let mut mid: Vec<CondPart> = Vec::new();
+    let mut run: Vec<CondPart> = Vec::new();
+    // 直前の ≠ の左辺（後ろに並べた値を、それぞれの ≠ にする）
+    let mut ne_left: Vec<Expr> = Vec::new();
+    for p in parts {
+        match p {
+            CondPart::Bare { e, pos, err } => {
+                if run.is_empty() && !ne_left.is_empty() && no_vars(&e) {
+                    mid.extend(ne_left.iter().map(|l| CondPart::F(Formula::Ne(l.clone(), e.clone()))));
+                    continue;
+                }
+                ne_left.clear();
+                run.push(CondPart::Bare { e, pos, err });
+            }
+            CondPart::F(f) => {
+                let listed: Vec<Expr> = run
+                    .iter()
+                    .filter_map(|b| match b {
+                        CondPart::Bare { e, .. } => Some(e.clone()),
+                        CondPart::F(_) => None,
+                    })
+                    .collect();
+                ne_left.clear();
+                match distribute(&f, &listed) {
+                    Some(fs) => {
+                        run.clear();
+                        mid.extend(fs.into_iter().map(CondPart::F));
+                        if matches!(f, Formula::Ne(..)) {
+                            ne_left = listed;
+                        }
+                    }
+                    None => mid.append(&mut run),
+                }
+                if let Formula::Ne(l, _) = &f {
+                    ne_left.push(l.clone());
+                }
+                mid.push(CondPart::F(f));
+            }
+        }
+    }
+    mid.append(&mut run);
+    // 2. 範囲を共有する略記（関係の連鎖と、式だけの条件の並び）
+    let mut errs: Vec<(usize, ParseError)> = Vec::new();
+    let mut out = Vec::new();
+    let mut chains: Vec<Chain> = Vec::new();
+    let flush = |chains: &mut Vec<Chain>, out: &mut Vec<Formula>, errs: &mut Vec<(usize, ParseError)>| -> Result<(), ParseError> {
+        for c in expand_shared_bounds_with(std::mem::take(chains), true) {
+            if !c.rels.is_empty() {
+                out.push(Formula::Chain(c));
+                continue;
+            }
+            match c.exprs.as_slice() {
+                [Expr::Var(n)] => out.push(Formula::Set(SetE::Named(n.clone()))),
+                [e] => {
+                    let at = c.pos[0];
+                    if let Some(k) = errs.iter().position(|(p, _)| *p == at) {
+                        return Err(errs.swap_remove(k).1);
+                    }
+                    out.push(Formula::Set(set_of_expr(e.clone(), at)?));
+                }
+                _ => out.push(Formula::Chain(c)),
+            }
+        }
+        Ok(())
+    };
+    for p in mid {
+        match p {
+            CondPart::F(Formula::Chain(c)) => chains.push(c),
+            CondPart::Bare { e, pos, err } => {
+                if let Some(err) = err {
+                    errs.push((pos, err));
+                }
+                chains.push(Chain { exprs: vec![e], rels: Vec::new(), pos: vec![pos] });
+            }
+            CondPart::F(other) => {
+                flush(&mut chains, &mut out, &mut errs)?;
                 out.push(other);
             }
         }
     }
-    flush(&mut run, &mut out);
-    out
+    flush(&mut chains, &mut out, &mut errs)?;
+    Ok(out)
+}
+
+/// `@intset` の範囲の関係の連鎖 `Expr::Op { op: "rel:≤<", … }`（[`Parser::relation_chain`]）を [`Chain`] にする
+fn chain_of_rel(e: Expr) -> Chain {
+    let Expr::Op { op, args } = e else { return Chain { pos: vec![0], exprs: vec![e], rels: Vec::new() } };
+    let rels = op
+        .trim_start_matches("rel:")
+        .chars()
+        .map(|c| match c {
+            '=' => Rel::Eq,
+            '<' => Rel::Lt,
+            '≤' => Rel::Le,
+            '>' => Rel::Gt,
+            _ => Rel::Ge,
+        })
+        .collect();
+    Chain { pos: vec![0; args.len()], exprs: args, rels }
+}
+
+/// [`chain_of_rel`] の逆
+fn rel_of_chain(c: Chain) -> Expr {
+    let rels: String = c
+        .rels
+        .iter()
+        .map(|r| match r {
+            Rel::Eq => '=',
+            Rel::Lt => '<',
+            Rel::Le => '≤',
+            Rel::Gt => '>',
+            Rel::Ge => '≥',
+        })
+        .collect();
+    Expr::Op { op: format!("rel:{rels}"), args: c.exprs }
+}
+
+/// 虚数単位 i を、添字の名前 i にする（添字に i がある Σ・⋃ の条件と中身。[`Parser::index_set`]）
+fn imaginary_to_index(e: &Expr) -> Option<Expr> {
+    matches!(e, Expr::Const(Constant::I)).then(|| Expr::Var("i".into()))
+}
+
+/// 添字 `vars` が名前 1 つで、条件の連鎖の内側にあれば、その連鎖の内側の名前を全部添字にする
+/// （`@sumset(i; 1 ≤ i < j ≤ n)` の添字は (i, j)。両端はパラメータ。2026-12-08 の Q4）。内側に名前でない式があれば今のまま
+fn chain_inner_indices(vars: Expr, cond: &Formula) -> Expr {
+    let is_name = |e: &Expr| matches!(e, Expr::Var(_) | Expr::Const(Constant::I));
+    if !is_name(&vars) {
+        return vars;
+    }
+    let parts: Vec<&Formula> = match cond {
+        Formula::And(v) => v.iter().collect(),
+        f => vec![f],
+    };
+    for f in parts {
+        let Formula::Chain(c) = f else { continue };
+        if c.exprs.len() < 4 {
+            continue;
+        }
+        let inner = &c.exprs[1..c.exprs.len() - 1];
+        if !inner.contains(&vars) || !inner.iter().all(is_name) {
+            continue;
+        }
+        let mut names: Vec<Expr> = Vec::new();
+        for e in inner {
+            if !names.contains(e) {
+                names.push(e.clone());
+            }
+        }
+        if names.len() > 1 {
+            return Expr::Tuple(names);
+        }
+    }
+    vars
 }
 
 /// 関係の連鎖 `a ∘₁ b ∘₂ c …`（`exprs` は `rels` より 1 つ多い。関係が無ければ式 1 つ）
@@ -1114,14 +1318,30 @@ impl Parser<'_> {
         Ok(Expr::Op { op: format!("rel:{rels}"), args: exprs })
     }
 
-    /// 添字と条件 `(n; 条件)`（`@名前` は読んだ後）
-    fn index_set(&mut self, name: &str) -> Result<(Expr, Formula), ParseError> {
+    /// 添字と条件 `(n; 条件)`（`@名前` は読んだ後）。3 つ目は、添字に i があるか（中身の i も、虚数単位でなく添字にする）。
+    ///
+    /// - 添字の i（`@sumset(i; 1 ≤ i ≤ 4) i`）は、字句では虚数単位なので変数にする（Binder の Σ_{i=1}^{n} と同じ。#163）
+    /// - 連鎖の内側の名前は全部添字（`@sumset(i; 1 ≤ i < j ≤ n)` は (i, j) の和。両端の名前はパラメータ。2026-12-08 に利用者が決めた Q4）
+    fn index_set(&mut self, name: &str) -> Result<(Expr, Formula, bool), ParseError> {
         self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
         let vars = self.expr()?;
         self.expect(Tok::Semi, "';'")?;
         let cond = self.formula()?;
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
-        Ok((vars, cond))
+        let vars = chain_inner_indices(vars, &cond);
+        let as_var = |e: &Expr| if matches!(e, Expr::Const(Constant::I)) { Expr::Var("i".into()) } else { e.clone() };
+        let imaginary = match &vars {
+            Expr::Tuple(items) => items.iter().any(|e| matches!(e, Expr::Const(Constant::I))),
+            e => matches!(e, Expr::Const(Constant::I)),
+        };
+        if !imaginary {
+            return Ok((vars, cond, false));
+        }
+        let vars = match &vars {
+            Expr::Tuple(items) => Expr::Tuple(items.iter().map(as_var).collect()),
+            e => as_var(e),
+        };
+        Ok((vars, cond.rewrite_exprs(&imaginary_to_index), true))
     }
 
     /// 領域の上の積分 `@intset((x, y), 条件, 条件, …)(中身)`（`@intset(` は読んだ後）。中身は直後の項。
@@ -1129,26 +1349,54 @@ impl Parser<'_> {
     fn intset(&mut self) -> Result<Expr, ParseError> {
         let vars = self.expr()?;
         let mut args = vec![vars];
+        // 条件の並び。式だけのもの（`x, y ∈ [0, 1]` の `x`・`|x|, |y| ≤ 1` の `|x|`）があれば、まとめて書いた略記として分ける
+        let mut parts: Vec<CondPart> = Vec::new();
+        let ends = |p: &Self| matches!(p.peek(), Tok::Comma | Tok::Semi | Tok::RParen);
         while *self.peek() == Tok::Comma {
             self.next();
             // ふつうは関係の連鎖。「または」「否定」などの論理式（x² + y² ≤ 1 ∨ (x − 1)² + y² ≤ 1・¬(x² + y² < 1)）なら、
             // 読み直して論理式として持つ
             let start = self.i;
+            let pos = self.pos();
             match self.relation_chain("積分する領域の条件") {
-                Ok(chain) if matches!(self.peek(), Tok::Comma | Tok::Semi | Tok::RParen) => args.push(chain),
+                Ok(chain) if ends(self) => parts.push(CondPart::F(Formula::Chain(chain_of_rel(chain)))),
                 first => {
                     self.i = start;
                     match self.equivalence() {
-                        Ok(f) if matches!(self.peek(), Tok::Comma | Tok::Semi | Tok::RParen) => args.push(Expr::Cond(Box::new(f))),
-                        // 論理式としても読めなければ、関係の連鎖としての誤りを出す
+                        Ok(Formula::Set(SetE::Named(n))) if ends(self) => parts.push(CondPart::Bare { e: Expr::Var(n), pos, err: None }),
+                        Ok(f) if ends(self) => parts.push(CondPart::F(f)),
+                        // 論理式としても読めなければ、関係の連鎖としての誤りを出す（式だけなら、略記の候補）
                         _ => {
                             self.i = start;
-                            first?;
-                            args.push(self.relation_chain("積分する領域の条件")?);
+                            let first = match first {
+                                Err(e) => e,
+                                // 関係の連鎖として読めて、後ろに続きがある: 今までどおり（後で閉じ括弧の誤りになる）
+                                Ok(_) => {
+                                    let chain = self.relation_chain("積分する領域の条件")?;
+                                    parts.push(CondPart::F(Formula::Chain(chain_of_rel(chain))));
+                                    break;
+                                }
+                            };
+                            match self.expr() {
+                                Ok(e) if ends(self) => parts.push(CondPart::Bare { e, pos, err: Some(first) }),
+                                _ => return Err(first),
+                            }
                         }
                     }
                 }
             }
+        }
+        let bare = parts.iter().any(|p| matches!(p, CondPart::Bare { .. }));
+        let parts = if bare {
+            shared_bounds_in_formulas(parts)?
+        } else {
+            parts.into_iter().filter_map(|p| if let CondPart::F(f) = p { Some(f) } else { None }).collect()
+        };
+        for f in parts {
+            args.push(match f {
+                Formula::Chain(c) if !c.rels.is_empty() => rel_of_chain(c),
+                f => Expr::Cond(Box::new(f)),
+            });
         }
         // `; {vec}`: ベクトル場と向きの付いた要素の内積（F · dr、F · dS）。`; {d_s}`・`; {d_x}, {d_y}` は積分の記号の d の後の文字
         // （弧長 ds・面積 dS・dA・体積 dV・座標 dx。範囲の次元と合っているかを確かめる）。`,` で区切って並べられる
@@ -1265,8 +1513,9 @@ impl Parser<'_> {
         }
         if name == "sumset" || name == "prodset" {
             // 集合の上の総和・総積 `@sumset(n; 条件) 項`（添字は変数か変数の組）
-            let (vars, cond) = self.index_set(&name)?;
+            let (vars, cond, imaginary) = self.index_set(&name)?;
             let body = self.term()?;
+            let body = if imaginary { body.rewrite(&imaginary_to_index) } else { body };
             return Ok(Expr::Op { op: name, args: vec![vars, Expr::Cond(Box::new(cond)), body] });
         }
         if matches!(name.as_str(), "exists" | "forall") {
@@ -1699,9 +1948,51 @@ impl Formula {
             }
         }
     }
+
+    /// 中の式を全部 [`Expr::rewrite`] で置き換えた論理式（集合の端・要素・内包の点と条件も）
+    pub fn rewrite_exprs(&self, f: &dyn Fn(&Expr) -> Option<Expr>) -> Formula {
+        let bx = |g: &Formula| Box::new(g.rewrite_exprs(f));
+        match self {
+            Formula::True | Formula::False => self.clone(),
+            Formula::Chain(c) => Formula::Chain(Chain { exprs: c.exprs.iter().map(|e| e.rewrite(f)).collect(), rels: c.rels.clone(), pos: c.pos.clone() }),
+            Formula::Ne(a, b) => Formula::Ne(a.rewrite(f), b.rewrite(f)),
+            Formula::Not(a) => Formula::Not(bx(a)),
+            Formula::And(v) => Formula::And(v.iter().map(|g| g.rewrite_exprs(f)).collect()),
+            Formula::Or(v) => Formula::Or(v.iter().map(|g| g.rewrite_exprs(f)).collect()),
+            Formula::Xor(a, b) => Formula::Xor(bx(a), bx(b)),
+            Formula::Iff(a, b) => Formula::Iff(bx(a), bx(b)),
+            Formula::Implies(a, b) => Formula::Implies(bx(a), bx(b)),
+            Formula::Nand(a, b) => Formula::Nand(bx(a), bx(b)),
+            Formula::Nor(a, b) => Formula::Nor(bx(a), bx(b)),
+            Formula::In(p, s) => Formula::In(p.rewrite(f), s.rewrite_exprs(f)),
+            Formula::Set(s) => Formula::Set(s.rewrite_exprs(f)),
+            Formula::Big { or, vars, cond, body } => Formula::Big { or: *or, vars: vars.rewrite(f), cond: bx(cond), body: bx(body) },
+        }
+    }
 }
 
 impl SetE {
+    /// 中の式を全部 [`Expr::rewrite`] で置き換えた集合（[`Formula::rewrite_exprs`]）
+    pub fn rewrite_exprs(&self, f: &dyn Fn(&Expr) -> Option<Expr>) -> SetE {
+        let bx = |s: &SetE| Box::new(s.rewrite_exprs(f));
+        match self {
+            SetE::Builder { point, cond } => SetE::Builder { point: point.rewrite(f), cond: Box::new(cond.rewrite_exprs(f)) },
+            SetE::Named(_) | SetE::Numbers(_) | SetE::Empty => self.clone(),
+            SetE::Finite(items) => SetE::Finite(items.iter().map(|e| e.rewrite(f)).collect()),
+            SetE::Interval { lo, hi, lo_open, hi_open } => SetE::Interval { lo: lo.rewrite(f), hi: hi.rewrite(f), lo_open: *lo_open, hi_open: *hi_open },
+            SetE::Product(parts) => SetE::Product(parts.iter().map(|p| p.rewrite_exprs(f)).collect()),
+            SetE::Union(a, b) => SetE::Union(bx(a), bx(b)),
+            SetE::Inter(a, b) => SetE::Inter(bx(a), bx(b)),
+            SetE::Diff(a, b) => SetE::Diff(bx(a), bx(b)),
+            SetE::SymDiff(a, b) => SetE::SymDiff(bx(a), bx(b)),
+            SetE::Complement(a) => SetE::Complement(bx(a)),
+            SetE::Boundary(a) => SetE::Boundary(bx(a)),
+            SetE::Closure(a) => SetE::Closure(bx(a)),
+            SetE::Interior(a) => SetE::Interior(bx(a)),
+            SetE::Exterior(a) => SetE::Exterior(bx(a)),
+        }
+    }
+
     fn collect_vars(&self, out: &mut Vec<String>) {
         match self {
             SetE::Builder { point, cond } => {
@@ -1769,13 +2060,36 @@ impl Parser<'_> {
     /// 論理式（弱い順に `,` < ⇔ < ⇒・⇐ < ∨・∪・⊕・△・⊽ < ∧・∩・∖・⊼ < ¬ < 原子）。
     /// `,` は条件の区切り（かつ）で、いちばん弱い: `x < 0 ∨ y < 0, z > 0` は (x < 0 ∨ y < 0) ∧ z > 0
     fn formula(&mut self) -> Result<Formula, ParseError> {
-        let mut parts = vec![self.equivalence()?];
+        let mut parts = vec![self.cond_part(false)?];
         while *self.peek() == Tok::Comma {
             self.next();
-            parts.push(self.equivalence()?);
+            parts.push(self.cond_part(true)?);
         }
-        let mut parts = shared_bounds_in_formulas(parts);
+        let mut parts = shared_bounds_in_formulas(parts)?;
         Ok(if parts.len() == 1 { parts.pop().unwrap_or(Formula::True) } else { Formula::And(parts) })
+    }
+
+    /// 条件の並びの 1 つ。名前だけ（`x`）と、論理式として読めない式だけ（`|x|, |y| ≤ 1` の `|x|`・`x ≠ 0, ±1` の `±1`）は、
+    /// 隣と組にする略記の候補として持つ（[`shared_bounds_in_formulas`]。組にならなければ、読んだときの誤りを出す）
+    fn cond_part(&mut self, after_comma: bool) -> Result<CondPart, ParseError> {
+        let start = self.i;
+        let pos = self.pos();
+        match self.equivalence() {
+            Ok(Formula::Set(SetE::Named(n))) => Ok(CondPart::Bare { e: Expr::Var(n), pos, err: None }),
+            Ok(f) => Ok(CondPart::F(f)),
+            Err(first) => {
+                self.i = start;
+                match self.expr() {
+                    Ok(e) if *self.peek() == Tok::Comma || (after_comma && self.ends_condition()) => Ok(CondPart::Bare { e, pos, err: Some(first) }),
+                    _ => Err(first),
+                }
+            }
+        }
+    }
+
+    /// 条件の並びの終わり（`)`・`;`・`⦄`・`∣`・行の終わり）
+    fn ends_condition(&self) -> bool {
+        matches!(self.peek(), Tok::RParen | Tok::Semi | Tok::Eof | Tok::Sym('⦄' | '∣'))
     }
 
     fn equivalence(&mut self) -> Result<Formula, ParseError> {
@@ -1879,8 +2193,9 @@ impl Parser<'_> {
         if let Tok::Op(name) = self.peek().clone() {
             if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
                 self.next();
-                let (vars, cond) = self.index_set(&name)?;
+                let (vars, cond, imaginary) = self.index_set(&name)?;
                 let body = self.negation()?;
+                let body = if imaginary { body.rewrite_exprs(&imaginary_to_index) } else { body };
                 return Ok(Formula::Big { or: name == "bigcup" || name == "bigvee", vars, cond: Box::new(cond), body: Box::new(body) });
             }
         }
