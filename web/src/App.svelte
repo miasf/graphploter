@@ -26,7 +26,8 @@
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, requestSliceVolume, whenIdle, requestFlowStack } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape } from './lib/plotClient'
+  import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
   import { Budget } from './lib/budget'
@@ -1736,6 +1737,7 @@
       flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical], tilt: currentTilt(), tiltActive: tiltActive(), tiltChanges: flatTiltChanges, tiltPlaying: playingTilt, range: flatRange(), planeText: planeTextShown(), planeError, tiltRequests: Object.fromEntries(tiltRequests), surface: surfaceSys() ? { coord: space.flatCoord, state: coordStateOf(space), domain: flatRequest().domain } : null },
       // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
       inset: { requests: insetRequests, open: insetOpen, active: insetActive, ms: Object.fromEntries(insetMs), slow: [...insetSlow].map((k) => Number(k.split('\u0000')[0])) },
+      surfaceShape: { requests: surfaceShapeRequests, ready: !!surfaceShape, distortion: surfaceDistortion, scale: viewer?.flatScaleNow() ?? null, unrollable: surfaceUnrollable },
       sliceArea: { requests: sliceAreaRequests, rows: Object.fromEntries(Object.entries(sliceAreas).map(([id, s]) => [id, { stage: s.stage, total: s.data?.total, support: s.data?.support, error: s.error }])) },
       // ためた格子（SL5）: 頼みの数（段ごと）・式ごとの段・段ごとの時間・鍵が今のものか・層（大きさ・出しているか）。表示していない座標の速い道で頼まなかった回数
       volume: {
@@ -4499,7 +4501,11 @@
     const tilted = flat && flatSlice && isTilted(flatTiltView)
     // 座標面（SL12）の 2D の軸は、画面に置いた座標系の座標の名前
     const sv = surfaceView
-    viewer?.setAxisNames(sv ? sv.placed : tilted ? ['u', 'v', prettyName(screenNames[2])] : screenNames.map(prettyName))
+    // 長さで開いた図（SL13）の横・奥は、倍率の元の名前を付けた長さ（円柱の「ρθ」）
+    const shape = surfaceShape
+    const open = !!sv && !!shape && surfaceUnrollable && sv.st.unroll !== false
+    const placed = sv && open && shape ? [unrolledName(shape, 0, sv.placed[0], sv.names[sv.st.plane]), unrolledName(shape, 1, sv.placed[1], sv.names[sv.st.plane]), sv.placed[2]] : sv?.placed
+    viewer?.setAxisNames(placed ? placed : tilted ? ['u', 'v', prettyName(screenNames[2])] : screenNames.map(prettyName))
   })
 
   function setLayout(next: Space) {
@@ -5659,6 +5665,7 @@
   function syncViewerFlatPos() {
     viewer?.setFlatPos(flatRequest().pos, flat ? currentFlatPos() : 0)
     viewer?.setInsetPlane(planeOf(space), currentFlatPos(), insetPolygon(currentFlatPos()))
+    syncSurfaceAt(currentFlatPos())
     viewer?.setSliceVolumePlane(planeOf(space))
     syncTiltOutline(currentFlatPos())
     viewer?.setFlatTilt(tiltFrames())
@@ -5826,10 +5833,142 @@
     flatCompute.reset()
     computedRect = null
     viewRect = null
+    // 前の座標系・並びのゆがみ・曲面は使わない（届くまで、倍率 1・印なし・隅の図の面なし）
+    if (surfaceShape && surfaceShapeKeyNow() !== surfaceShapeReqKey) {
+      surfaceShape = null
+      viewer?.setInsetSurface(null, 0, 1)
+    }
     syncViewerFlatPos()
     viewer?.setDomain(viewerDomain(), true)
+    refreshSurfaceShape()
     replotAll(0)
   }
+
+  // ---- 曲がった断面のゆがみ（文書 10 の SL13・D21・D24・D25）----
+  // 座標系・並び・範囲・パラメータが変わったときだけ、計算担当に c の 65 点のゆがみの種類と、隅の図の 17 枚の曲面を頼む（'surface'）。
+  // 位置を動かしている間は頼まず、届いた点から: 長さで開く倍率（両隣の線形補間。Viewer.setFlatScale）・継ぎ目と極の印（setSurfaceMarks）・
+  // ゆがみの 1 行（一番近い点）・隅の図の曲面（両隣の枚の補間。sliceInset）
+
+  /** 届いたゆがみの種類と曲面（今の座標系・並び・範囲のもの。違えば null） */
+  let surfaceShape = $state.raw<SurfaceShapeData | null>(null)
+  /** 頼んだ（届いた）鍵と、頼みの数（確かめる用） */
+  let surfaceShapeReqKey = ''
+  let surfaceShapeRequests = 0
+  /** ゆがみの 1 行（今の c） */
+  let surfaceDistortion = $state('')
+
+  /** 今の座標面の形の頼み（座標面でなければ null） */
+  function surfaceShapeRequest() {
+    const sys = surfaceSys()
+    if (!sys) return null
+    try {
+      const st = coordStateOf(space)
+      const order = surfaceOrder(st.plane, st.swap[st.plane])
+      const d = surfaceDomain(surfaceRanges(sys), order)
+      return {
+        map: surfaceMapText(sys),
+        names: coordNames(sys),
+        order,
+        ranges: [d.xmin, d.xmax, d.ymin, d.ymax, d.zmin, d.zmax] as [number, number, number, number, number, number],
+        params: currentParams(),
+        definitions: currentDefinitions({} as PlotItem),
+        cs: surfaceNodes(d.zmin, d.zmax),
+      }
+    } catch {
+      return null
+    }
+  }
+  function surfaceShapeKeyNow(): string {
+    const r = surfaceShapeRequest()
+    return r ? surfaceShapeKey(r) : ''
+  }
+
+  /** 鍵が変わっていれば、ゆがみの種類と曲面を頼み直す */
+  async function refreshSurfaceShape() {
+    const req = surfaceShapeRequest()
+    const key = req ? surfaceShapeKey(req) : ''
+    if (key === surfaceShapeReqKey) return
+    surfaceShapeReqKey = key
+    if (!req) {
+      surfaceShape = null
+      viewer?.setInsetSurface(null, 0, 1)
+      syncSurfaceAt(currentFlatPos())
+      return
+    }
+    surfaceShapeRequests++
+    const res = await requestSurfaceShape(req)
+    if (surfaceShapeReqKey !== key) return
+    const infos = res.ok ? readSurfaceInfo(res.info, req.cs) : null
+    if (!res.ok || !infos) {
+      surfaceShape = null
+      viewer?.setInsetSurface(null, 0, 1)
+    } else {
+      surfaceShape = { cs: req.cs, infos, layers: res.layers, lo: req.ranges[4], hi: req.ranges[5] }
+      viewer?.setInsetSurface(res.layers, req.ranges[4], req.ranges[5])
+    }
+    viewer?.setInsetPlane(planeOf(space), currentFlatPos(), insetPolygon(currentFlatPos()))
+    const before = viewer?.flatScaleNow().join(',')
+    syncSurfaceAt(currentFlatPos())
+    // 長さで開いた図に初めて切り替わった: 開いた長方形に視点を合わせ直す（保存した画面があれば、その座標の範囲の中心・高さ）
+    if (viewer && before !== viewer.flatScaleNow().join(',') && before === '1,1') {
+      const sv = savedView
+      if (sv) viewer.setFlatView(sv, true)
+      else refitUnrolled()
+    }
+  }
+
+  /** 長さで開くか（座標面の状態。既定は入）と、今の座標面が開けるか */
+  const unrollOn = () => coordStateOf(space).unroll !== false
+  const surfaceUnrollable = $derived(!!surfaceView && unrollable(surfaceShape))
+
+  /** 今の c の長さで開く倍率（開かないなら null） */
+  function unrollNow(c: number): [number, number] | null {
+    if (!surfaceSys() || !surfaceShape || !unrollOn() || !unrollable(surfaceShape)) return null
+    return unrollScale(surfaceShape, c)
+  }
+
+  /** 位置 c のゆがみを画面に: 長さで開く倍率・継ぎ目と極の印・ゆがみの 1 行（毎コマ呼んでよい。頼まない） */
+  function syncSurfaceAt(c: number) {
+    const sys = surfaceSys()
+    const info = sys && surfaceShape ? infoAt(surfaceShape, c) : null
+    const s = unrollNow(c)
+    viewer?.setFlatScale(s ? s[0] : 1, s ? s[1] : 1)
+    viewer?.setSurfaceMarks(surfaceMarks(info))
+    const fixed = surfaceView ? surfaceView.names[surfaceView.st.plane] : ''
+    const text = sys ? distortionText(info, !!s, fixed) : ''
+    if (text !== surfaceDistortion) surfaceDistortion = text
+  }
+
+  /** 開いた図・開かない図に切り替えた: 視点を新しい長方形に合わせ直し、計算する範囲を決め直す */
+  function refitUnrolled() {
+    flatCompute.reset()
+    computedRect = null
+    viewRect = null
+    viewer?.setDomain(viewerDomain(), true)
+  }
+
+  /** 「長さで開く」の入・切（座標系ごとに保存） */
+  function toggleUnroll() {
+    const id = space.flatCoord
+    if (id === undefined) return
+    const st = coordStateOf(space)
+    if (st.unroll === false) delete st.unroll
+    else st.unroll = false
+    space.flatCoordState = withCoordState(space, id, st)
+    syncSurfaceAt(currentFlatPos())
+    refitUnrolled()
+  }
+
+  // パラメータ・定義・箱が変わったら頼み直す（鍵が同じなら何もしない）
+  // （位置を動かしても surfaceView は作り直されるので、鍵は位置を除いた文字にする）
+  const surfaceShapeDeps = $derived(
+    surfaceView ? JSON.stringify([surfaceView.sys.id, surfaceView.sys.map, surfaceView.sys.names, surfaceView.sys.ranges, surfaceView.sys.follow, surfaceView.st.plane, surfaceView.st.swap[surfaceView.st.plane]]) : '',
+  )
+  const surfaceParamDeps = $derived(items.map((it) => (it.param ? `${it.param.name}=${it.param.re}` : '')).join(','))
+  $effect(() => {
+    void [surfaceShapeDeps, surfaceParamDeps, domain]
+    untrack(() => refreshSurfaceShape())
+  })
 
   /** 「曲面を書く…」: トーラスの型（名前 a, u, v。a を固定する座標）の自作の座標系を作る（D25） */
   function createSurfaceCoord(): number {
@@ -5864,9 +6003,11 @@
     if (!fromPlay && space.flatPlaneText !== undefined) space.flatPlaneText = undefined
     if (!flat) return
     flatPosChanges++
-    // 隅の小さな図の面（SL7）: 同じコマで動かす（面の行列だけ）。斜めの断面なら箱を切った多角形（SL10）
+    // 隅の小さな図の面（SL7）: 同じコマで動かす（面の行列だけ）。斜めの断面なら箱を切った多角形（SL10）。座標面なら曲面（SL13）
     viewer?.setInsetPlane(planeOf(space), c, insetPolygon(c))
     syncTiltOutline(c)
+    // 座標面のゆがみ（SL13）: 長さで開く倍率・継ぎ目と極の印・ゆがみの 1 行を、同じコマで（頼まない）
+    syncSurfaceAt(c)
     // 投影: 位置で変わるのは値の塗り（3 変数の関数など。SL3）だけ。画素ごとの層の uPos は 0 のまま（値の塗りの層は位置。SL4）
     viewer?.setFlatPos(flatSlice ? c : 0, c)
     // 選んだ行の注目する点と札は、位置が変わったら隠す（PI6）
@@ -6048,7 +6189,7 @@
 
   /** 隅の図の面（斜めの断面なら、設定の箱を面で切った多角形。設定の座標。傾けていなければ null = 平面の長方形） */
   function insetPolygon(c: number): V3[] | null {
-    // 座標面（SL12）: 隅の図には面を出さない（空の多角形。座標面の形を出すのは SL13）
+    // 座標面: 平面は出さない（空の多角形）。曲面は届いた 17 枚から隅の図が補間する（SL13・setInsetSurface）
     if (surfaceSys()) return []
     if (!tiltActive()) return null
     const [th, ph] = currentTilt()
@@ -6583,7 +6724,8 @@
 
   /** グラフを出すか: 2D で断面を見ている（位置のスライダーが出ている）・行が見えている・入・対象 */
   // 斜めの断面（SL10）では出さない（A(c) は縦の座標で切った断面の積分。傾けた面の向きの積分はまだ無い。0 章）
-  const sliceGraphShown = (item: PlotItem) => flat && (flatSlice || paintShown) && !(flatSlice && isTilted(flatTiltView)) && !surfaceView && item.visible && sliceKind(item) !== null && sliceGraphOn(item)
+  // 座標面（SL13）では、面積要素を掛けた本当の面積の積分（計算エンジンの slice_area_on_surface）
+  const sliceGraphShown = (item: PlotItem) => flat && (flatSlice || paintShown) && !(flatSlice && isTilted(flatTiltView)) && item.visible && sliceKind(item) !== null && sliceGraphOn(item)
 
   /** 断面の積分を頼み直す（鍵が同じなら何もしない）。段ごとに頼み、鍵が変わったら途中でやめる */
   async function refreshSliceArea(item: PlotItem) {
@@ -6599,15 +6741,18 @@
         return
       }
     }
-    const range = planeRange(domain, planeOf(space))
-    const key = sliceAreaKey({ ...base, source: source ?? base.source }, range)
+    // 座標面（SL13）: c の範囲は固定した座標の作る範囲、横・奥は座標の作る範囲の全体（依頼の範囲で渡す。画面の範囲では切らない）
+    const surface = !!surfaceSys() && !!base.surface
+    const range: [number, number] = surface ? flatRange() : planeRange(domain, planeOf(space))
+    const req = surface ? { ...base, domain: viewerDomain() } : base
+    const key = sliceAreaKey({ ...req, source: source ?? base.source }, range)
     if (sliceAreas[item.id]?.key === key) return
     // 前の線は、新しい値が届くまで残す（点の数は 0 に戻して「細かくしています」）
     const prev = sliceAreas[item.id]
     sliceAreas[item.id] = { key, data: prev?.data ?? null, stage: 0 }
     for (let n = nextStage(0); n !== undefined; n = nextStage(n)) {
       sliceAreaRequests++
-      const res = await requestSliceArea(base, { lo: range[0], hi: range[1], n }, source)
+      const res = await requestSliceArea(req, { lo: range[0], hi: range[1], n }, source)
       const now = sliceAreas[item.id]
       if (!now || now.key !== key || !items.includes(item)) return
       if (!res.ok) {
@@ -6885,14 +7030,14 @@
             onGrid={(g) => setGrid(item, g)}
             onOpacity={(o) => setOpacity(item, o)}
             onPaintRange={(r) => setPaintRange(item, r)}
-            sliceGraphAvailable={flat && !surfaceView && sliceKind(item) !== null ? sliceGraphOn(item) : undefined}
+            sliceGraphAvailable={flat && sliceKind(item) !== null ? sliceGraphOn(item) : undefined}
             onSliceGraph={(on) => setSliceGraph(item, on)}
             sliceGraph={sliceGraphShown(item)
               ? {
                   ...(sliceAreas[item.id] ?? { data: null, stage: 0 }),
-                  range: planeRange(domain, planeOf(space)),
-                  pos: flatLive ?? positionOf(space),
-                  name: prettyName(axisNames[planeOf(space)]),
+                  range: surfaceView ? flatRangeView : planeRange(domain, planeOf(space)),
+                  pos: flatLive ?? (surfaceView ? surfaceView.st.pos[surfaceView.st.plane] : positionOf(space)),
+                  name: surfaceView ? surfaceView.names[surfaceView.st.plane] : prettyName(axisNames[planeOf(space)]),
                   what: sliceKind(item) === 'region' ? '断面積' : '断面の積分',
                 }
               : undefined}
@@ -7627,6 +7772,10 @@
       swapped={surfaceView ? surfaceView.st.swap[surfaceView.st.plane] : false}
       onSwap={setFlatSwap}
       note={surfaceView && surfaceNoVertical ? `この曲面は ${surfaceView.names[surfaceView.st.plane]} によりません` : ''}
+      distortion={surfaceView ? surfaceDistortion : ''}
+      unrollShown={surfaceUnrollable}
+      unrolled={!!surfaceView && surfaceView.st.unroll !== false}
+      onUnroll={toggleUnroll}
       tiltShown={flatSlice && !surfaceView}
       tilt={flatTiltView}
       tiltPlaying={playingTilt}

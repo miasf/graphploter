@@ -8,12 +8,17 @@
 //! - $c$ の点は、領域が縦の座標で広がる範囲（切り口の端を二分法で詰めたもの）と $[lo, hi]$（設定の箱の縦の範囲）の重なりの上の、
 //!   チェビシェフ・ロバットの点 $n$ 個。点の数を 9 → 17 → 33 → 65 と増やすと、前の点は全部次の点に含まれる（覚えた値を使う）
 //! - $\int A\,dc$ は、その点の補間多項式の積分（クレンショウ・カーティス）。範囲の外では $A = 0$
+//! - 座標系の座標面（SL13・D24。[`slice_area_on_surface`]）: 変数は座標系の座標の値 (横 u, 奥 v, 縦 c)。
+//!   $A(c) = \iint_{D_c} f(\mathbf T)\,\lVert\mathbf T_u \times \mathbf T_v\rVert\,du\,dv$（本当の面積の積分）。合計は、$c$ が面からの距離なら
+//!   $\int A\,dc$、そうでなければ $\int B\,dc$（$B$ は体積要素 $\lvert\det D\mathbf T\rvert$ を掛けたもの。範囲の中の 3 重積分）
 
 use crate::equation::Plot;
 use crate::eval::{as_real, Program};
 use crate::mesh::Domain;
 use crate::quad;
 use crate::region::{self, Input};
+use crate::surface::{self, Jacobian};
+use std::rc::Rc;
 
 type C = num_complex::Complex64;
 
@@ -26,7 +31,16 @@ const EDGE_BUDGET: u64 = 2_000;
 /// 2 重積分の相対誤差の目標に掛ける数（[`region::integrate_in`]。外側 10⁻⁷・内側 10⁻⁹。A(c) の目標は 10⁻⁶）
 const REL_SCALE: f64 = 100.0;
 
+/// 座標面の上の積分で、中身に掛ける要素（SL13）
+#[derive(Clone)]
+pub struct Weight {
+    jac: Rc<Jacobian>,
+    /// 体積要素 |det DT|（偽なら面積要素 |T_u × T_v|）
+    det: bool,
+}
+
 /// 何を積分するか（[`target`]）
+#[derive(Clone)]
 pub struct Target {
     /// 中身 $f$（変数は表示中の 3 つの座標。無ければ 1）
     f: Option<Program>,
@@ -36,6 +50,8 @@ pub struct Target {
     clip: bool,
     /// 説明（「3 重積分」など）
     pub what: &'static str,
+    /// 中身に掛ける要素（座標面の上の積分。SL13）
+    weight: Option<Weight>,
 }
 
 /// 式の図形から、断面の積分の対象を取り出す。対象でなければ Err（理由）
@@ -43,16 +59,25 @@ pub fn target(plot: &Plot) -> Result<Target, String> {
     match plot {
         // 3 重積分の図（cases(f, 領域) = 0）。値 f と、領域の不等式 G ≤ 0（中は −G ≥ 0）
         Plot::Implicit { prog, .. } => match prog.single_case() {
-            Some((f, cuts, _)) => Ok(Target { f: Some(f), conds: cuts.iter().map(Program::negated).collect(), clip: false, what: "3 重積分" }),
+            Some((f, cuts, _)) => Ok(Target { f: Some(f), conds: cuts.iter().map(Program::negated).collect(), clip: false, what: "3 重積分", weight: None }),
             None => Err(NOT_TARGET.into()),
         },
         // 不等式だけの領域: 断面積（f = 1）
         Plot::System { eqs, cuts, .. } if eqs.is_empty() && !cuts.is_empty() => {
-            Ok(Target { f: None, conds: cuts.iter().map(Program::negated).collect(), clip: true, what: "不等式の領域" })
+            Ok(Target { f: None, conds: cuts.iter().map(Program::negated).collect(), clip: true, what: "不等式の領域", weight: None })
         }
-        Plot::Scalar { prog, .. } => Ok(Target { f: Some(prog.clone()), conds: Vec::new(), clip: true, what: "3 変数の関数" }),
+        Plot::Scalar { prog, .. } => Ok(Target { f: Some(prog.clone()), conds: Vec::new(), clip: true, what: "3 変数の関数", weight: None }),
         _ => Err(NOT_TARGET.into()),
     }
+}
+
+/// 合計の種類（SL13・D24）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum TotalKind {
+    /// $\int A(c)\,dc$（平面の断面と、c が面からの距離の座標面）
+    AreaIntegral,
+    /// $\iiint f\,dV$（c が長さでない座標面。A を積分しても体積にならない）
+    Volume,
 }
 
 const NOT_TARGET: &str = "断面の積分は、3 重積分・不等式の領域・3 変数の関数で計算できます";
@@ -69,15 +94,23 @@ pub struct SliceArea {
     pub total: f64,
     /// 誤差が目標に届かなかった点があるか
     pub approximate: bool,
+    /// 合計の種類
+    pub total_kind: TotalKind,
+    /// 座標面の上の積分か（[`Self::pack`] の最後に合計の種類を足す）
+    pub surface: bool,
 }
 
 impl SliceArea {
-    /// 画面に渡す形: [範囲の下, 上, 合計, 近似か, 点の数, c…, A…]（範囲が空なら下・上は NaN）
+    /// 画面に渡す形: [範囲の下, 上, 合計, 近似か, 点の数, c…, A…]（範囲が空なら下・上は NaN）。
+    /// 座標面の上の積分（SL13）は最後に合計の種類（0: ∫A dc、1: ∭ f dV）を足す
     pub fn pack(&self) -> Vec<f64> {
         let (a, b) = self.support.unwrap_or((f64::NAN, f64::NAN));
         let mut v = vec![a, b, self.total, if self.approximate { 1.0 } else { 0.0 }, self.c.len() as f64];
         v.extend(&self.c);
         v.extend(&self.a);
+        if self.surface {
+            v.push(if self.total_kind == TotalKind::Volume { 1.0 } else { 0.0 });
+        }
         v
     }
 }
@@ -91,8 +124,21 @@ struct Reach {
 
 thread_local! {
     /// 覚えた値（文書 10 の SL6 の 2: 点を 9 → 17 → 33 → 65 と増やす間、前の点を計算し直さない）。
-    /// 鍵は対象の式（コンパイル済みの命令列。パラメータの値を含む）・設定の箱・c の範囲。断面の位置・画面の範囲は入れない
-    static MEMO: std::cell::RefCell<Option<(String, Reach, Vec<(f64, f64, bool)>)>> = const { std::cell::RefCell::new(None) };
+    /// 鍵は対象の式（コンパイル済みの命令列。パラメータの値を含む）・設定の箱・c の範囲。断面の位置・画面の範囲は入れない。
+    /// 座標面の上の積分（SL13）は面積要素と体積要素の 2 つを交互に求めるので、4 つまで覚える（古いものから捨てる）
+    static MEMO: std::cell::RefCell<Vec<(String, Reach, Vec<(f64, f64, bool)>)>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 覚えた値を置く（同じ鍵は置き換え、4 つを超えたら古いものから捨てる）
+fn remember(key: String, reach: Reach, vals: Vec<(f64, f64, bool)>) {
+    MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        m.retain(|(k, ..)| *k != key);
+        m.push((key, reach, vals));
+        if m.len() > 4 {
+            m.remove(0);
+        }
+    })
 }
 
 /// 断面の積分 A(c) を、c ∈ [lo, hi] のチェビシェフ・ロバットの点 n 個（2 以上）で求める。`home` は設定の箱（表示中の座標の順。
@@ -102,15 +148,16 @@ pub fn slice_area(t: &Target, home: Domain, lo: f64, hi: f64, n: usize) -> Resul
         return Err("断面を動かす範囲（縦の座標の設定の箱）が空です".into());
     }
     let n = n.clamp(2, 1025);
-    let key = format!("{:?}|{:?}|{}|{:?}|{:?}|{lo}|{hi}", t.f, t.conds, t.clip, home.lo, home.hi);
-    let memo = MEMO.with(|m| m.borrow().as_ref().filter(|(k, ..)| *k == key).map(|(_, r, v)| (r.clone(), v.clone())));
+    let weight = t.weight.as_ref().map(|w| format!("{:?}|{}", w.jac, w.det)).unwrap_or_default();
+    let key = format!("{:?}|{:?}|{}|{:?}|{:?}|{lo}|{hi}|{weight}", t.f, t.conds, t.clip, home.lo, home.hi);
+    let memo = MEMO.with(|m| m.borrow().iter().find(|(k, ..)| *k == key).map(|(_, r, v)| (r.clone(), v.clone())));
     let (reach, mut known_vals) = match memo {
         Some(m) => m,
         None => (reach(t, home, lo, hi)?, Vec::new()),
     };
     let Some((a, b)) = reach.support else {
-        MEMO.with(|m| *m.borrow_mut() = Some((key, reach, Vec::new())));
-        return Ok(SliceArea { support: None, c: Vec::new(), a: Vec::new(), total: 0.0, approximate: false });
+        remember(key, reach, Vec::new());
+        return Ok(SliceArea { support: None, c: Vec::new(), a: Vec::new(), total: 0.0, approximate: false, total_kind: TotalKind::AreaIntegral, surface: false });
     };
     let (mid, half) = (0.5 * (a + b), 0.5 * (b - a));
     let m = n - 1;
@@ -134,13 +181,37 @@ pub fn slice_area(t: &Target, home: Domain, lo: f64, hi: f64, n: usize) -> Resul
         cs.push(c);
         vals.push(v);
     }
-    MEMO.with(|mm| *mm.borrow_mut() = Some((key, reach, known_vals)));
+    remember(key, reach, known_vals);
     // 誤差の目標に届かなかった点でも、値が全体の 10⁻⁸ より小さい点（領域の端の近くの細い切り口。値の打ち消しで相対誤差が目標に届かない）は数えない
     let peak = vals.iter().filter(|v| v.is_finite()).fold(0.0f64, |m, v| m.max(v.abs()));
     approximate = cs.iter().zip(&vals).zip(&roughs).any(|((_, v), &r)| r && !(v.abs() <= 1e-8 * peak));
     let w = clenshaw_curtis(m);
     let total = if vals.iter().all(|v| v.is_finite()) { half * w.iter().zip(&vals).map(|(w, v)| w * v).sum::<f64>() } else { f64::NAN };
-    Ok(SliceArea { support: Some((a, b)), c: cs, a: vals, total, approximate })
+    Ok(SliceArea { support: Some((a, b)), c: cs, a: vals, total, approximate, total_kind: TotalKind::AreaIntegral, surface: false })
+}
+
+/// 座標系の座標面の上の断面の積分（SL13・D24）。`t` は座標系の座標の値 (横, 奥, 縦) の式にした対象（`lib.rs` が座標面の写像を代入して作る）、
+/// `jac` は写像 T とその偏微分、`home` は座標の作る範囲の箱（横, 奥, 縦）、[lo, hi] は縦（固定した座標）の範囲。
+/// 領域は作る範囲の中だけ（引き戻した領域と作る範囲の重なり）。c が面からの距離でなければ、合計は体積要素を掛けた 3 重積分
+pub fn slice_area_on_surface(t: &Target, jac: Jacobian, home: Domain, lo: f64, hi: f64, n: usize) -> Result<SliceArea, String> {
+    let ranges = [(home.lo[0], home.hi[0]), (home.lo[1], home.hi[1]), (home.lo[2], home.hi[2])];
+    // c が面からの距離か: c の範囲を 8 等分した 9 枚の全部で
+    let distance = (0..=8).all(|k| surface::surface_info(&jac, ranges, lo + (hi - lo) * k as f64 / 8.0).distance);
+    let jac = Rc::new(jac);
+    let mut ta = t.clone();
+    ta.clip = true;
+    ta.weight = Some(Weight { jac: jac.clone(), det: false });
+    let mut r = slice_area(&ta, home, lo, hi, n)?;
+    r.surface = true;
+    if !distance {
+        let mut tb = ta;
+        tb.weight = Some(Weight { jac, det: true });
+        let b = slice_area(&tb, home, lo, hi, n)?;
+        r.total = b.total;
+        r.approximate |= b.approximate;
+        r.total_kind = TotalKind::Volume;
+    }
+    Ok(r)
 }
 
 /// 領域の広がり: 縦の座標の範囲（[lo, hi] との重なり）と、横・奥の箱
@@ -245,17 +316,25 @@ fn area_at(t: &Target, known: &[(Option<f64>, Option<f64>); 2], c: f64, budget: 
     }
     let budget = quad::Budget::new(budget);
     let integrand = |inputs: &[&[f64]], out: &mut [f64]| {
-        let Some(f) = &t.f else {
-            out.fill(1.0);
-            return;
-        };
         let len = out.len();
         let cc = vec![c; len];
-        let ins = [inputs[0], inputs[1], cc.as_slice()];
-        let mut vals = vec![C::new(0.0, 0.0); len];
-        f.eval_batch(&ins, &mut vals);
-        for (o, v) in out.iter_mut().zip(&vals) {
-            *o = as_real(*v);
+        match &t.f {
+            None => out.fill(1.0),
+            Some(f) => {
+                let ins = [inputs[0], inputs[1], cc.as_slice()];
+                let mut vals = vec![C::new(0.0, 0.0); len];
+                f.eval_batch(&ins, &mut vals);
+                for (o, v) in out.iter_mut().zip(&vals) {
+                    *o = as_real(*v);
+                }
+            }
+        }
+        // 座標面の上（SL13）: 面積要素（または体積要素）を掛ける
+        if let Some(w) = &t.weight {
+            let jv = w.jac.eval(inputs[0], inputs[1], &cc);
+            for (k, o) in out.iter_mut().enumerate() {
+                *o *= surface::element(&jv, k, w.det);
+            }
         }
     };
     // 箱を探す格子は、まず粗く（速い）。点が 1 つも入らなければ（範囲の端の近くの細い切り口）、いつもの細かさで探し直す

@@ -81,6 +81,9 @@ pub struct SurfaceMap {
     pub names: [String; 3],
     /// 画面の横・奥・縦に置く座標の番号（縦が固定した座標）
     pub order: [usize; 3],
+    /// 断面の積分（文書 10 の SL13）の読み方: 平面の切り口（縦 = 位置 c に固定）ではなく、横・奥・縦 = 座標系の座標の値の 3 変数の式にする
+    /// （[`compile_on_surface`] が代入した式を、回転なしの 3 次元の空間で読む）
+    pub volume: bool,
 }
 
 impl SurfaceMap {
@@ -2120,7 +2123,7 @@ fn slice_into_plane(chains: &[crate::parser::Chain], params: &Params, space: &Sp
 
 pub(crate) fn compile_chains(mut chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> Result<Plot, String> {
     // 座標系の座標面で切る（文書 10 の SL12）: 元の座標に座標系の写像を代入した式を、平面の上で描く
-    if let Some(map) = space.surface.clone().filter(|_| space.flat_slice) {
+    if let Some(map) = space.surface.clone().filter(|m| space.flat_slice || m.volume) {
         return compile_on_surface(chains, params, space, &map);
     }
     for chain in &mut chains {
@@ -2212,7 +2215,7 @@ pub fn compile_surface_map(map: &str, names: &str, order: &[u32], params: &Param
             return Err(format!("座標系の式の {v} が決まっていません（座標の名前は {}）", names.join(", ")));
         }
     }
-    Ok(SurfaceMap { exprs, names, order })
+    Ok(SurfaceMap { exprs, names, order, volume: false })
 }
 
 /// 座標面の断面を描く平面の空間（文書 10 の SL12）: 横・奥・縦 = 画面の位置に置いた座標系の座標の値（縦 = 位置 c）。
@@ -2247,7 +2250,15 @@ fn compile_on_surface(chains: Vec<crate::parser::Chain>, params: &Params, space:
     use crate::parser::Chain;
     let mut plain = space.clone();
     plain.surface = None;
-    let flat = surface_plane(space);
+    // 断面の積分（SL13）では、縦も変数のまま（横・奥・縦 = 座標系の座標の値）。描くときは平面「縦 = c」
+    let flat = if map.volume {
+        let mut v = Space::basic(3, [0, 1, 2], vec![0.0; 3]);
+        v.complex_params = space.complex_params.clone();
+        v.complex_height = space.complex_height;
+        v
+    } else {
+        surface_plane(space)
+    };
     let xyz = ["x", "y", "z"];
     let slot = |k: usize| Expr::Var(xyz[map.order.iter().position(|&o| o == k).unwrap_or(k)].to_string());
     let bump = |gpu: Option<SurfaceGpu>, range: Option<Program>| {

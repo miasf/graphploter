@@ -60,6 +60,7 @@ pub mod conformal;
 pub mod fourier;
 pub mod section;
 pub mod slice_area;
+pub mod surface;
 pub mod lic;
 pub mod ftle;
 pub mod raster;
@@ -2100,13 +2101,40 @@ pub fn plot(
         own.flat_slice = false;
         own.flat_pos = 0.0;
         equation::set_flat_view(false);
-        let compiled = equation::compile_with(source, &consts, &own).map_err(|e| JsError::new(&e))?;
-        let target = slice_area::target(&compiled).map_err(|e| JsError::new(&e))?;
-        let home_dom = match home {
-            Some(h) => mesh::Domain { lo: [h[0], h[2], h[4]], hi: [h[1], h[3], h[5]] },
-            None => mesh::Domain { lo: [domain[0], domain[2], domain[4]], hi: [domain[1], domain[3], domain[5]] },
+        // 座標系の座標面（SL13・D24）: 式に座標面の写像を代入し、横・奥・縦 = 座標系の座標の値の 3 変数の式にする。
+        // 範囲は座標の作る範囲（plot の範囲 = 横, 奥, 縦）。面積要素を掛けた本当の面積の積分
+        let surf = match surface_spec.as_ref().filter(|_| space.flat_slice) {
+            Some((map, names, order)) => {
+                if !coord_src.trim().is_empty() {
+                    return Err(err("座標系を選んだ式の、座標面の断面の積分は計算できません"));
+                }
+                let mut m = equation::compile_surface_map(map, names, order, &consts).map_err(|e| JsError::new(&e))?;
+                m.volume = true;
+                Some(std::rc::Rc::new(m))
+            }
+            None => None,
         };
-        let r = slice_area::slice_area(&target, home_dom, lo, hi, count as usize).map_err(|e| JsError::new(&e))?;
+        own.surface = surf.clone();
+        let compiled = equation::compile_with(source, &consts, &own).map_err(|e| JsError::new(&e))?;
+        let done = equation::take_surface();
+        if surf.is_some() && done.count == 0 {
+            return Err(err("この式は、座標面の断面の積分を計算できません"));
+        }
+        let target = slice_area::target(&compiled).map_err(|e| JsError::new(&e))?;
+        let plot_dom = mesh::Domain { lo: [domain[0], domain[2], domain[4]], hi: [domain[1], domain[3], domain[5]] };
+        let home_dom = match home {
+            Some(h) if surf.is_none() => mesh::Domain { lo: [h[0], h[2], h[4]], hi: [h[1], h[3], h[5]] },
+            _ => plot_dom,
+        };
+        let r = match &surf {
+            Some(m) => {
+                let ranges = [(domain[0], domain[1]), (domain[2], domain[3]), (domain[4], domain[5])];
+                let jac = surface::Jacobian::new(m, &consts, ranges).map_err(|e| JsError::new(&e))?;
+                slice_area::slice_area_on_surface(&target, jac, home_dom, lo, hi, count as usize)
+            }
+            None => slice_area::slice_area(&target, home_dom, lo, hi, count as usize),
+        }
+        .map_err(|e| JsError::new(&e))?;
         let mut m = MeshResult::blank(flat);
         m.kind = format!("断面の積分（{}）", target.what);
         m.slice_area = r.pack();
@@ -2774,6 +2802,38 @@ thread_local! {
 pub fn flat_surface(map: &str, names: &str, order: &[u32]) {
     let v = (!map.trim().is_empty()).then(|| (map.to_string(), names.to_string(), order.to_vec()));
     FLAT_SURFACE.with(|s| *s.borrow_mut() = v);
+}
+
+/// 座標面の写像と範囲・パラメータを読む（[`surface_info_at`]・[`surface_layers_of`]）。`ranges` は (横, 奥, 縦) の 6 つの数、
+/// パラメータは [`plot`] と同じ形（名前のカンマ区切りと、実部・虚部の組。虚部は捨てる）
+fn surface_jacobian(map: &str, names: &str, order: &[u32], ranges: &[f64], param_names: &str, param_values: &[f64]) -> Result<(surface::Jacobian, [(f64, f64); 3]), JsError> {
+    if ranges.len() != 6 {
+        return Err(JsError::new("内部エラー: 座標面の範囲は 6 つの数にしてください"));
+    }
+    let names_p: Vec<&str> = param_names.split(',').filter(|s| !s.is_empty()).collect();
+    if param_values.len() != 2 * names_p.len() {
+        return Err(JsError::new("内部エラー: 名前と値の数が合っていません"));
+    }
+    let params: eval::Params = names_p.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], 0.0))).collect();
+    let m = equation::compile_surface_map(map, names, order, &params).map_err(|e| JsError::new(&e))?;
+    let r = [(ranges[0], ranges[1]), (ranges[2], ranges[3]), (ranges[4], ranges[5])];
+    let jac = surface::Jacobian::new(&m, &params, r).map_err(|e| JsError::new(&e))?;
+    Ok((jac, r))
+}
+
+/// 座標面のゆがみの種類（文書 10 の SL13・D21・D24）を、縦（固定した座標）の値 `cs` ごとに求める。名前・並びは [`flat_surface`] と同じ、
+/// `ranges` は (横, 奥, 縦) の作る範囲。返すのは c ごとに [`surface::INFO_LEN`] 個の数（[`surface::SurfaceInfo::pack`]）
+#[wasm_bindgen]
+pub fn surface_info_at(map: &str, names: &str, order: &[u32], ranges: &[f64], param_names: &str, param_values: &[f64], cs: &[f64]) -> Result<Vec<f64>, JsError> {
+    let (jac, r) = surface_jacobian(map, names, order, ranges, param_names, param_values)?;
+    Ok(cs.iter().flat_map(|&c| surface::surface_info(&jac, r, c).pack()).collect())
+}
+
+/// 隅の小さな 3D の図の曲面（文書 10 の SL13・D25）: 縦の範囲を 16 等分した 17 枚 × 33 × 33 点の T（3D の表示の座標）。[`surface::surface_layers`]
+#[wasm_bindgen]
+pub fn surface_layers_of(map: &str, names: &str, order: &[u32], ranges: &[f64], param_names: &str, param_values: &[f64]) -> Result<Vec<f32>, JsError> {
+    let (jac, r) = surface_jacobian(map, names, order, ranges, param_names, param_values)?;
+    Ok(surface::surface_layers(&jac, r))
 }
 
 thread_local! {

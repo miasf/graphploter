@@ -18,17 +18,27 @@ export interface SliceAreaData {
   /** 点の位置（小さい順）と値（計算できない点は NaN） */
   c: number[]
   a: number[]
+  /**
+   * 座標面の上の積分（文書 10 の SL13・D24）の合計の種類: 'area' は ∫A dc（c が面からの距離）、'volume' は ∭ f dV（c が長さでない。
+   * A を積分しても体積にならない）。平面の断面では無い
+   */
+  totalKind?: 'area' | 'volume'
 }
 
-/** 計算エンジンの返した列（[範囲の下, 上, 合計, 近似か, 点の数, c…, A…]）を読む。形が合わなければ null */
+/**
+ * 計算エンジンの返した列（[範囲の下, 上, 合計, 近似か, 点の数, c…, A…]。座標面の上の積分は最後に合計の種類（0: ∫A dc、1: ∭ f dV）。SL13）を読む。
+ * 形が合わなければ null
+ */
 export function readSliceArea(v: ArrayLike<number>): SliceAreaData | null {
   if (v.length < 5) return null
   const n = v[4]
-  if (!Number.isInteger(n) || n < 0 || v.length !== 5 + 2 * n) return null
+  if (!Number.isInteger(n) || n < 0 || (v.length !== 5 + 2 * n && v.length !== 6 + 2 * n)) return null
   const c = Array.from({ length: n }, (_, k) => v[5 + k])
   const a = Array.from({ length: n }, (_, k) => v[5 + n + k])
   const support: [number, number] | null = Number.isFinite(v[0]) && Number.isFinite(v[1]) && n > 0 ? [v[0], v[1]] : null
-  return { support, total: v[2], approximate: v[3] !== 0, c, a }
+  const out: SliceAreaData = { support, total: v[2], approximate: v[3] !== 0, c, a }
+  if (v.length === 6 + 2 * n) out.totalKind = v[5 + 2 * n] === 1 ? 'volume' : 'area'
+  return out
 }
 
 /** 次に頼む点の数（もう最後の段なら undefined） */
@@ -137,7 +147,13 @@ export function sliceAreaKey(req: {
   home?: unknown
   complexMode?: unknown
   complexCoords?: unknown
+  /** 座標面（SL13）: 写像・名前・並びと、座標の作る範囲（依頼の範囲） */
+  surface?: unknown
+  domain?: unknown
 }, range: [number, number]): string {
-  const { source, params, definitions, space, stacks, ranges, coord, home, complexMode, complexCoords } = req
-  return JSON.stringify([source, params, definitions ?? '', space, stacks ?? {}, ranges ?? {}, coord ?? null, home ?? null, complexMode ?? null, complexCoords ?? false, range])
+  const { source, params, definitions, space, stacks, ranges, coord, home, complexMode, complexCoords, surface, domain } = req
+  const key = [source, params, definitions ?? '', space, stacks ?? {}, ranges ?? {}, coord ?? null, home ?? null, complexMode ?? null, complexCoords ?? false, range]
+  // 座標面のときだけ足す（平面の断面の鍵は今までと同じ）
+  if (surface) key.push(surface, domain ?? null)
+  return JSON.stringify(key)
 }

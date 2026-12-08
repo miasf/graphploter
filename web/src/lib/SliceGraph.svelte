@@ -67,9 +67,15 @@
   <div class="head">
     <span class="title">{what} A({name})</span>
     {#if data}
-      <span class="total" title="A({name}) を {name} で積分した値（補間多項式の積分。クレンショウ・カーティス）。立体を薄い板の重ね合わせとして見た 3 重積分（カヴァリエリ）">
-        ∫A d{name} {data.approximate || stage < last ? '≈' : '='} {Number.isFinite(data.total) ? show(data.total) : '計算できません'}
-      </span>
+      {#if data.totalKind === 'volume'}
+        <span class="total" title="範囲の中の 3 重積分（体積要素 |det DT| を掛けたもの）。{name} が長さではないので、A({name}) を {name} で積分しても体積になりません">
+          ∭ f dV {data.approximate || stage < last ? '≈' : '='} {Number.isFinite(data.total) ? show(data.total) : '計算できません'}
+        </span>
+      {:else}
+        <span class="total" title="A({name}) を {name} で積分した値（補間多項式の積分。クレンショウ・カーティス）。立体を薄い板の重ね合わせとして見た 3 重積分（カヴァリエリ）">
+          ∫A d{name} {data.approximate || stage < last ? '≈' : '='} {Number.isFinite(data.total) ? show(data.total) : '計算できません'}
+        </span>
+      {/if}
     {/if}
   </div>
   {#if error}
@@ -119,6 +125,11 @@
       {/if}
       <span>{show(range[1])}</span>
     </div>
+    {#if data?.totalKind === 'volume'}
+      <p class="hint">{name} が長さではないので、A({name}) を積分しても体積になりません（右上は 3 重積分）</p>
+    {:else if data?.totalKind}
+      <p class="hint">A は曲面の上の本当の面積で積分した値です（2D の図の見た目の広さとは違います）</p>
+    {/if}
     {#if data && stage < last}
       <p class="hint">細かくしています（{stage} / {last} 点）</p>
     {:else if data?.approximate}

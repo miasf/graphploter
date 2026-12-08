@@ -380,6 +380,8 @@ export class Viewer {
   private camera = new THREE.PerspectiveCamera(45, 1, 0.01, 1000)
   private controls: OrbitControls
   private frame = new THREE.Group() // 軸・目盛り・枠
+  /** 図形を置く入れ物（2D の長さで開く倍率を持つ。文書 10 の SL13。3D・ふつうの 2D では倍率 1 で、何も変えない） */
+  private root = new THREE.Group()
   private plots = new Map<number, PlotObject>() // 式ごとの曲面・曲線
   private rotationTrails = new Map<number, RotationTrail>()
   /**
@@ -554,11 +556,13 @@ export class Viewer {
     head.position.set(3, 4, 0)
     head.target.position.set(0, 0, -10)
     this.camera.add(head, head.target)
-    this.scene.add(this.camera, this.frame)
+    // 図形は root の下に置く（2D の「長さで開く」（文書 10 の SL13）で、図形だけを横・奥に伸ばす。ほかのときは倍率 1）
+    this.scene.add(this.camera, this.frame, this.root)
     if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('framestats')) {
       ;(window as unknown as { __flatFrame: () => unknown }).__flatFrame = () => this.flatFrameStats()
       ;(window as unknown as { __flatDots: () => unknown }).__flatDots = () => this.flatDotsStats()
       ;(window as unknown as { __inset: () => unknown }).__inset = () => this.insetStats()
+      ;(window as unknown as { __surfaceMarks: () => unknown }).__surfaceMarks = () => this.surfaceMarkStats()
     }
 
     // WebGL のコンテキストが失われて戻ったとき（スマホでアプリを切り替えて戻った、GPU がリセットされたなど）は、
@@ -1410,7 +1414,7 @@ export class Viewer {
   private dropPickMarker() {
     const m = this.pickMarker
     if (!m) return
-    this.scene.remove(m)
+    this.root.remove(m)
     if (m instanceof THREE.Points) m.geometry.dispose() // 球の形は共有なので捨てない
     ;(m.material as THREE.Material).dispose()
     this.pickMarker = null
@@ -1428,7 +1432,7 @@ export class Viewer {
       if (!this.pickMarker) {
         // 注目する点（1e6 − 1）より後に描く
         this.pickMarker = makeFlatDots([{ p: [0, 0, 0], px: DOT_PX.pick, filled: !this.pickOpen, color: 0, ring: 0 }], this.theme.background, 1e6)
-        this.scene.add(this.pickMarker)
+        this.root.add(this.pickMarker)
       }
       setAllDotColors(this.pickMarker as THREE.Points, this.pickColor)
     } else {
@@ -1437,7 +1441,7 @@ export class Viewer {
         // （半透明の扱いにして、ほかの全部を描いた後に描く。不透明のままだと、後から描く面に上書きされる）
         this.pickMarker = new THREE.Mesh(dotSphere(), new THREE.MeshStandardMaterial({ roughness: 0.4, metalness: 0.05, depthTest: false, depthWrite: false, transparent: true }))
         this.pickMarker.renderOrder = 1e6
-        this.scene.add(this.pickMarker)
+        this.root.add(this.pickMarker)
       }
       ;(this.pickMarker.material as THREE.MeshStandardMaterial).color.set(this.pickColor)
       const r = this.markRadius(0.012)
@@ -1463,7 +1467,7 @@ export class Viewer {
   /** 印を出している式の注目する点を置く（3D は灰色の小さな球、2D は灰色の平らな ● 9 px） */
   private placePoiDots() {
     if (this.poiDots) {
-      this.scene.remove(this.poiDots)
+      this.root.remove(this.poiDots)
       if (this.poiDots instanceof THREE.InstancedMesh) this.poiDots.dispose()
       else this.poiDots.geometry.dispose()
       ;(this.poiDots.material as THREE.Material).dispose()
@@ -1486,7 +1490,7 @@ export class Viewer {
         this.theme.background,
         1e6 - 1,
       )
-      this.scene.add(dots)
+      this.root.add(dots)
       this.poiDots = dots
       this.dirty = true
       return
@@ -1501,7 +1505,7 @@ export class Viewer {
       dots.setMatrixAt(i, m)
     }
     dots.instanceMatrix.needsUpdate = true
-    this.scene.add(dots)
+    this.root.add(dots)
     this.poiDots = dots
     this.dirty = true
   }
@@ -2062,8 +2066,10 @@ export class Viewer {
   private renderScene(withInset = false) {
     if (this.flat) {
       this.updateBoxOutlineDash()
+      this.updateSurfaceMarks()
       this.renderer.render(this.scene, this.camera)
     } else {
+      this.updateSurfaceMarks()
       const markers = Array.from(this.holeMarks.values()).filter((points) => points.visible)
       this.targetsInUse = this.transparency.usesTargets(this.scene, markers)
       if (this.targetsInUse) this.ensureTargetShaders()
@@ -2506,6 +2512,11 @@ export class Viewer {
   setFlat(on: boolean) {
     if (this.flat === on) return
     this.flat = on
+    // 長さで開く倍率は 2D の座標面だけ（App が毎回渡し直す）
+    if (!on) {
+      this.flatScale = [1, 1]
+      this.root.scale.set(1, 1, 1)
+    }
     // 計算する範囲は 2D に入るたびに画面から決め直す（App が resetCamera の知らせで決める。VW2）
     this.flatCompute = null
     this.viewWatch.reset()
@@ -2576,9 +2587,10 @@ export class Viewer {
     const d = this.domain
     if (!d) return
     if (this.flat) {
-      // 表示範囲の長方形が画面に収まる距離（縦長の画面では横幅に合わせる）
-      const c = new THREE.Vector3((d.xmin + d.xmax) / 2, (d.ymin + d.ymax) / 2, 0)
-      const half = Math.max((d.ymax - d.ymin) / 2, (d.xmax - d.xmin) / 2 / this.camera.aspect) * 1.12
+      // 表示範囲の長方形が画面に収まる距離（縦長の画面では横幅に合わせる）。長さで開いた図（SL13）は倍率を掛けた長方形
+      const [hu, hv] = this.flatScale
+      const c = new THREE.Vector3(((d.xmin + d.xmax) / 2) * hu, ((d.ymin + d.ymax) / 2) * hv, 0)
+      const half = Math.max(((d.ymax - d.ymin) / 2) * hv, ((d.xmax - d.xmin) / 2) * hu / this.camera.aspect) * 1.12
       this.controls.target.copy(c)
       this.camera.position.copy(c).add(new THREE.Vector3(0, 0, half / this.verticalHalfAngleTan()))
       this.camera.lookAt(c)
@@ -2646,6 +2658,43 @@ export class Viewer {
     return visibleRect(t.x, t.y, halfH, this.camera.aspect)
   }
 
+  /**
+   * 2D で画面に映っている長方形を、図形の座標（長さで開く倍率で割った座標の値。SL13）で。倍率 1 なら flatViewRect と同じ。
+   * App に知らせる画面の範囲（計算する範囲・保存する画面）はこちら
+   */
+  private coordViewRect(): Rect {
+    const v = this.flatViewRect()
+    const [hu, hv] = this.flatScale
+    if (hu === 1 && hv === 1) return v
+    return { x0: v.x0 / hu, x1: v.x1 / hu, y0: v.y0 / hv, y1: v.y1 / hv }
+  }
+
+  // ---- 長さで開く（文書 10 の SL13・D24）----
+
+  /** 2D の図形の横・奥の倍率（長さで開く。1, 1 なら今までと同じ） */
+  private flatScale: [number, number] = [1, 1]
+
+  /**
+   * 2D の図形の親（root）を横 hu 倍・奥 hv 倍に表示する（座標面の「長さで開く」。毎コマ呼んでよい）。目盛り・方眼は倍率を掛けた長さになり、
+   * 画素 → 座標の 1 次式・計算する範囲・App に知らせる画面の範囲は倍率で割った座標の値のまま。1, 1 で今と同じ。3D では使わない
+   */
+  setFlatScale(hu: number, hv: number) {
+    const ok = (v: number) => Number.isFinite(v) && v > 0
+    const s: [number, number] = this.flat && ok(hu) && ok(hv) ? [hu, hv] : [1, 1]
+    if (s[0] === this.flatScale[0] && s[1] === this.flatScale[1]) return
+    this.flatScale = s
+    this.root.scale.set(s[0], s[1], 1)
+    const d = this.planeRect()
+    if (d) this.placeSidePlanes(d)
+    this.placeBoxOutline()
+    this.dirty = true
+  }
+
+  /** 今の長さで開く倍率（確かめる用） */
+  flatScaleNow(): [number, number] {
+    return [...this.flatScale]
+  }
+
   // ---- 画面の範囲で計算し直す（文書 10 の VW2）----
 
   /** 画面の範囲を知らせる道が使えるか（2D・`?view2d=1`・描く所の大きさが分かっている） */
@@ -2657,7 +2706,7 @@ export class Viewer {
   private watchView() {
     if (!this.watchingView()) return
     const held = this.interacting || this.wheelPending !== 0
-    const r = this.viewWatch.update(this.flatViewRect(), this.viewW, held, performance.now())
+    const r = this.viewWatch.update(this.coordViewRect(), this.viewW, held, performance.now())
     // 止まった: 慣性の残り（1 コマ 0.01 画素より小さい動きが続く。合わせて 0.1 画素ほど）を止める。
     // 知らせた画面が最後の画面になり、保存した画面（VW4）・計算する範囲がずれない
     if (r && !r.moving) this.stopInertia()
@@ -2667,7 +2716,7 @@ export class Viewer {
   /** 視点が跳んだ（⟲・2D への切り替え・表示範囲を変えた）: 止まった画面として、その場で知らせる（後から届く依頼に間に合うように） */
   private viewJump() {
     if (!this.watchingView()) return
-    const r = this.viewWatch.jump(this.flatViewRect())
+    const r = this.viewWatch.jump(this.coordViewRect())
     this.onViewRect?.(r.view, r.moving, true)
   }
 
@@ -2685,10 +2734,12 @@ export class Viewer {
     const ex = (d.xmax - d.xmin) * 1e-5
     const ey = (d.ymax - d.ymin) * 1e-5
     const [a, b, c, e] = this.boxPlanes
-    a?.set(new THREE.Vector3(1, 0, 0), -d.xmin + ex)
-    b?.set(new THREE.Vector3(-1, 0, 0), d.xmax + ex)
-    c?.set(new THREE.Vector3(0, 1, 0), -d.ymin + ey)
-    e?.set(new THREE.Vector3(0, -1, 0), d.ymax + ey)
+    // 切る平面は画面（世界）の座標: 長さで開く倍率を掛ける（SL13。倍率 1 なら今まで）
+    const [hu, hv] = this.flatScale
+    a?.set(new THREE.Vector3(1, 0, 0), (-d.xmin + ex) * hu)
+    b?.set(new THREE.Vector3(-1, 0, 0), (d.xmax + ex) * hu)
+    c?.set(new THREE.Vector3(0, 1, 0), (-d.ymin + ey) * hv)
+    e?.set(new THREE.Vector3(0, -1, 0), (d.ymax + ey) * hv)
   }
 
   /**
@@ -2807,7 +2858,7 @@ export class Viewer {
     mesh.visible = false
     const layer = { mesh, mat, tex, data: s, sample: stackSample(s), defaults: new Map<string, RasterOptions>(), key, shown: false, ready: false }
     this.flowStacks.set(id, layer)
-    this.scene.add(mesh)
+    this.root.add(mesh)
     // 色の範囲: 積み重ねと正確な 1 枚の層の両方を、積み重ねの範囲にする
     this.applyRasterOptions(mat, layer.sample, this.styles.get(id))
     const r = this.rasters.get(id)
@@ -2863,7 +2914,7 @@ export class Viewer {
   private removeFlowStack(id: number) {
     const l = this.flowStacks.get(id)
     if (!l) return
-    this.scene.remove(l.mesh)
+    this.root.remove(l.mesh)
     l.mesh.geometry.dispose()
     l.mat.dispose()
     l.tex.dispose()
@@ -2906,7 +2957,7 @@ export class Viewer {
     mesh.visible = false
     const layer: SliceVolumeLayer = { mesh, mat: mesh.material as THREE.MeshStandardMaterial, u, tex, grid: null, data: v, key, shown: false, ready: false }
     this.volumes.set(id, layer)
-    this.scene.add(mesh)
+    this.root.add(mesh)
     const st = this.styles.get(id)
     if (st) this.styleVolume(id, st)
   }
@@ -2979,7 +3030,7 @@ export class Viewer {
   private removeVolume(id: number) {
     const l = this.volumes.get(id)
     if (!l) return
-    this.scene.remove(l.mesh)
+    this.root.remove(l.mesh)
     l.mesh.geometry.dispose()
     l.mat.dispose()
     l.tex.dispose()
@@ -3053,6 +3104,13 @@ export class Viewer {
     if (this.ensureInset().setPlane(plane, pos, false, poly) && this.insetShown) this.dirty = true
   }
 
+  /** 隅の図の座標面の曲面（文書 10 の SL13・D25。null で平面に戻す）。位置は setInsetPlane の pos */
+  setInsetSurface(layers: Float32Array | null, lo: number, hi: number) {
+    if (!this.inset && !layers) return
+    this.ensureInset().setSurfaceLayers(layers, lo, hi)
+    if (this.insetShown) this.dirty = true
+  }
+
   /** 隅の図の、式 id の粗い形（3D の粗いメッシュ。null で消す） */
   setInsetShape(id: number, mesh: MeshData | null, color: string) {
     if (!this.inset && !mesh) return
@@ -3074,6 +3132,7 @@ export class Viewer {
       shown: this.flat && this.insetShown,
       size: this.insetPx,
       corners: this.inset?.planeWorldCorners() ?? null,
+      surface: ((p) => (p ? Array.from(p) : null))(this.inset?.surfacePoints() ?? null),
       shapes: this.inset?.shapeIds() ?? [],
       frames: t.length,
       median: q(0.5),
@@ -3119,6 +3178,7 @@ export class Viewer {
     // 傾けた面が箱に当たらない（SL10。多角形が空）なら出さない
     const empty = this.boxOutlinePoly !== null && this.boxOutlinePoly.length < 3
     const show = this.flat && this.view2d && this.boxOutlineOn && !empty && !!d && d.xmax > d.xmin && d.ymax > d.ymin
+    this.placeSurfaceMarks(show)
     if (!show) {
       if (this.boxOutline) this.boxOutline.visible = false
       return
@@ -3134,9 +3194,11 @@ export class Viewer {
       this.boxOutline.frustumCulled = false
       this.scene.add(this.boxOutline)
     }
-    const cx = (d!.xmin + d!.xmax) / 2
-    const cy = (d!.ymin + d!.ymax) / 2
-    const x0 = d!.xmin - cx, x1 = d!.xmax - cx, y0 = d!.ymin - cy, y1 = d!.ymax - cy
+    // 長さで開いた図（SL13）は倍率を掛けた長方形（点線の長さを画素でそろえるため、線そのものを画面の座標で持つ）
+    const [hu, hv] = this.flatScale
+    const cx = ((d!.xmin + d!.xmax) / 2) * hu
+    const cy = ((d!.ymin + d!.ymax) / 2) * hv
+    const x0 = d!.xmin * hu - cx, x1 = d!.xmax * hu - cx, y0 = d!.ymin * hv - cy, y1 = d!.ymax * hv - cy
     let pos = this.boxOutline.geometry.getAttribute('position') as THREE.BufferAttribute
     const poly = this.boxOutlinePoly
     if (poly && poly.length >= 3) {
@@ -3144,7 +3206,7 @@ export class Viewer {
       const a: number[] = []
       poly.forEach((p, k) => {
         const q = poly[(k + 1) % poly.length]
-        a.push(p[0] - cx, p[1] - cy, 0, q[0] - cx, q[1] - cy, 0)
+        a.push(p[0] * hu - cx, p[1] * hv - cy, 0, q[0] * hu - cx, q[1] * hv - cy, 0)
       })
       if (pos.count !== a.length / 3) {
         this.boxOutline.geometry.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(a.length), 3))
@@ -3164,6 +3226,185 @@ export class Viewer {
     this.boxOutline.visible = true
   }
 
+  // ---- 座標面の継ぎ目と極の印（文書 10 の SL13・D21）----
+
+  /** 継ぎ目（横・奥の両端がつながる）と極（横の最小・最大・奥の最小・最大の縁が 1 点）。null なら印なし */
+  private surfaceMarks: { seam: [boolean, boolean]; pole: [boolean, boolean, boolean, boolean] } | null = null
+  /** 継ぎ目の点線（色つき）・極の太い点線（点の列）・印の文字（HTML） */
+  private seamLine: THREE.LineSegments | null = null
+  private poleDots: THREE.Points | null = null
+  private markLabels: HTMLDivElement[] = []
+  /** 極の点の列を置いた画面（画素の大きさ・見えている範囲。変わったら置き直す） */
+  private poleKey = ''
+
+  /**
+   * 2D の範囲の縁の印（D21。設定の箱の輪郭と同じ所）: 継ぎ目は色つきの点線と「↔ つながる」、極は太い点線と「1 点」。null で消す。
+   * 縁は 2D の箱（setDomain の横・奥の範囲）の 4 辺
+   */
+  setSurfaceMarks(m: { seam: [boolean, boolean]; pole: [boolean, boolean, boolean, boolean] } | null) {
+    const same = JSON.stringify(m) === JSON.stringify(this.surfaceMarks)
+    if (same) return
+    this.surfaceMarks = m ? { seam: [...m.seam], pole: [...m.pole] } : null
+    this.poleKey = ''
+    this.placeBoxOutline()
+    this.dirty = true
+  }
+
+  /** 印の状態（確かめる用。?framestats の __surfaceMarks）: 印・見えている文字 */
+  surfaceMarkStats() {
+    return {
+      marks: this.surfaceMarks,
+      seamShown: !!this.seamLine?.visible,
+      poleDots: this.poleDots?.visible ? this.poleDots.geometry.drawRange.count : 0,
+      labels: this.markLabels.filter((l) => l.style.display !== 'none').map((l) => l.textContent),
+      scale: this.flatScale,
+    }
+  }
+
+  /** 箱の 4 辺（画面の座標。長さで開く倍率を掛けたもの）: [横の最小の辺, 横の最大, 奥の最小, 奥の最大]、各辺は [始点, 終点] */
+  private markEdges(): [number, number][][] | null {
+    const d = this.domain
+    if (!d) return null
+    const [hu, hv] = this.flatScale
+    const x0 = d.xmin * hu, x1 = d.xmax * hu, y0 = d.ymin * hv, y1 = d.ymax * hv
+    return [
+      [[x0, y0], [x0, y1]],
+      [[x1, y0], [x1, y1]],
+      [[x0, y0], [x1, y0]],
+      [[x0, y1], [x1, y1]],
+    ]
+  }
+
+  /** 継ぎ目の線を置く（極の点の列は毎コマ updateSurfaceMarks で） */
+  private placeSurfaceMarks(show: boolean) {
+    const m = show ? this.surfaceMarks : null
+    const edges = m ? this.markEdges() : null
+    if (!m || !edges) {
+      if (this.seamLine) this.seamLine.visible = false
+      if (this.poleDots) this.poleDots.visible = false
+      for (const l of this.markLabels) l.style.display = 'none'
+      return
+    }
+    const seg: number[] = []
+    for (const k of [0, 1] as const) {
+      if (!m.seam[k]) continue
+      for (const e of [edges[2 * k], edges[2 * k + 1]]) {
+        // 極でもある辺は極の印だけ
+        if (m.pole[edges.indexOf(e)]) continue
+        seg.push(e[0][0], e[0][1], 0, e[1][0], e[1][1], 0)
+      }
+    }
+    if (!this.seamLine) {
+      const mat = new THREE.LineDashedMaterial({ color: 0x2d70b3, dashSize: 1, gapSize: 1 })
+      mat.depthTest = false
+      mat.depthWrite = false
+      this.seamLine = new THREE.LineSegments(new THREE.BufferGeometry(), mat)
+      this.seamLine.renderOrder = -9998
+      this.seamLine.frustumCulled = false
+      this.scene.add(this.seamLine)
+    }
+    this.seamLine.geometry.dispose()
+    this.seamLine.geometry = new THREE.BufferGeometry()
+    this.seamLine.geometry.setAttribute('position', new THREE.Float32BufferAttribute(seg, 3))
+    this.seamLine.computeLineDistances()
+    this.seamLine.visible = seg.length > 0
+    this.poleKey = ''
+  }
+
+  /** 毎コマ（2D）: 極の太い点線（画面で 9 px おきの点）と、印の文字の位置 */
+  private updateSurfaceMarks() {
+    const m = this.surfaceMarks
+    const on = !!m && this.flat && this.view2d && this.boxOutlineOn && !!this.domain
+    if (!on || !this.viewH) {
+      if (this.poleDots) this.poleDots.visible = false
+      for (const l of this.markLabels) l.style.display = 'none'
+      return
+    }
+    const edges = this.markEdges()!
+    const pix = flatViewHeight(this.camera.position.distanceTo(this.controls.target), this.camera.fov) / this.viewH
+    const v = this.flatViewRect()
+    // 極の点の列: 見えている部分だけ、9 px おき
+    const key = JSON.stringify([pix, v, edges, m])
+    if (key !== this.poleKey) {
+      this.poleKey = key
+      const pts: number[] = []
+      edges.forEach((e, k) => {
+        if (!m!.pole[k]) return
+        const [[ax, ay], [bx, by]] = e
+        const len = Math.hypot(bx - ax, by - ay)
+        if (!(len > 0)) return
+        const step = 9 * pix
+        // 見えている範囲に切る（縁は軸に平行）
+        const horiz = ay === by
+        const lo = horiz ? Math.max(Math.min(ax, bx), v.x0) : Math.max(Math.min(ay, by), v.y0)
+        const hi = horiz ? Math.min(Math.max(ax, bx), v.x1) : Math.min(Math.max(ay, by), v.y1)
+        if (!(hi > lo) || (hi - lo) / step > 4000) return
+        const start = Math.ceil(lo / step) * step
+        for (let t = start; t <= hi; t += step) pts.push(horiz ? t : ax, horiz ? ay : t, 0)
+      })
+      if (!this.poleDots) {
+        const mat = new THREE.PointsMaterial({ color: 0xc0392b, size: 4.5, sizeAttenuation: false, depthTest: false, depthWrite: false })
+        this.poleDots = new THREE.Points(new THREE.BufferGeometry(), mat)
+        this.poleDots.renderOrder = -9997
+        this.poleDots.frustumCulled = false
+        this.scene.add(this.poleDots)
+      }
+      this.poleDots.geometry.dispose()
+      this.poleDots.geometry = new THREE.BufferGeometry()
+      this.poleDots.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
+      this.poleDots.visible = pts.length > 0
+    }
+    // 文字: 辺の真ん中（見えている部分の真ん中）の内側に
+    const texts: { text: string; x: number; y: number; side: number }[] = []
+    edges.forEach((e, k) => {
+      const seam = m!.seam[k >> 1] && !m!.pole[k]
+      if (!seam && !m!.pole[k]) return
+      const [[ax, ay], [bx, by]] = e
+      const horiz = ay === by
+      const lo = horiz ? Math.max(Math.min(ax, bx), v.x0) : Math.max(Math.min(ay, by), v.y0)
+      const hi = horiz ? Math.min(Math.max(ax, bx), v.x1) : Math.min(Math.max(ay, by), v.y1)
+      if (!(hi > lo)) return
+      const mid = (lo + hi) / 2
+      texts.push({ text: m!.pole[k] ? '1 点' : '↔ つながる', x: horiz ? mid : ax, y: horiz ? ay : mid, side: k })
+    })
+    while (this.markLabels.length < texts.length) {
+      const el = document.createElement('div')
+      el.className = 'surface-mark'
+      Object.assign(el.style, {
+        position: 'absolute',
+        pointerEvents: 'none',
+        font: '11px/1.3 system-ui, sans-serif',
+        padding: '0 4px',
+        borderRadius: '4px',
+        background: 'var(--panel, #fff)',
+        whiteSpace: 'nowrap',
+        zIndex: '1',
+      })
+      this.container.appendChild(el)
+      this.markLabels.push(el)
+    }
+    const p = new THREE.Vector3()
+    this.markLabels.forEach((el, j) => {
+      const t = texts[j]
+      if (!t) {
+        el.style.display = 'none'
+        return
+      }
+      p.set(t.x, t.y, 0).project(this.camera)
+      const sx = ((p.x + 1) / 2) * this.viewW
+      const sy = ((1 - p.y) / 2) * this.viewH
+      el.textContent = t.text
+      el.style.color = t.text === '1 点' ? '#c0392b' : '#2d70b3'
+      el.style.display = ''
+      // 箱の内側へ寄せる（左の辺なら右へ、下の辺なら上へ）
+      const tx = t.side === 0 ? '6px' : t.side === 1 ? 'calc(-100% - 6px)' : '-50%'
+      const ty = t.side === 2 ? 'calc(-100% - 4px)' : t.side === 3 ? '4px' : '-50%'
+      el.style.left = `${sx}px`
+      el.style.top = `${sy}px`
+      el.style.transform = `translate(${tx}, ${ty})`
+    })
+  }
+
   /** 点線の長さを画面の画素で一定にする（2D の毎コマ。拡大しても 6 px の線・4 px の間） */
   private updateBoxOutlineDash() {
     const o = this.boxOutline
@@ -3172,6 +3413,12 @@ export class Viewer {
     const m = o.material as THREE.LineDashedMaterial
     m.dashSize = 6 * pix
     m.gapSize = 4 * pix
+    // 継ぎ目の点線（SL13）も同じ長さ
+    if (this.seamLine?.visible) {
+      const sm = this.seamLine.material as THREE.LineDashedMaterial
+      sm.dashSize = 6 * pix
+      sm.gapSize = 4 * pix
+    }
   }
 
   /** 式 id を、画素ごとの 2D の層で描いているか（出ている。VW2: 画面を動かしている間は計算し直さなくてよい） */
@@ -3192,9 +3439,11 @@ export class Viewer {
    */
   setFlatView(v: { cx: number; cy: number; height: number }, jump = false) {
     if (!this.flat || !(v.height > 0) || !Number.isFinite(v.cx + v.cy + v.height)) return
-    const c = new THREE.Vector3(v.cx, v.cy, 0)
+    // 画面は座標の値で受け取る（長さで開いた図では倍率を掛ける。SL13）
+    const [hu, hv] = this.flatScale
+    const c = new THREE.Vector3(v.cx * hu, v.cy * hv, 0)
     this.controls.target.copy(c)
-    this.camera.position.copy(c).add(new THREE.Vector3(0, 0, flatCameraDistance(v.height, this.camera.fov)))
+    this.camera.position.copy(c).add(new THREE.Vector3(0, 0, flatCameraDistance(v.height * hv, this.camera.fov)))
     this.camera.lookAt(c)
     this.updateClipRange()
     this.dirty = true
@@ -3207,7 +3456,7 @@ export class Viewer {
 
   /** 2D の画面の範囲（確かめる用。2D でなければ null） */
   flatView(): Rect | null {
-    return this.flat ? this.flatViewRect() : null
+    return this.flat ? this.coordViewRect() : null
   }
 
   /** 「これ以上は拡大できません」（32 ビットの座標の限度。文書 3 の K0 が入るまで。6 章の 4） */
@@ -3866,7 +4115,7 @@ export class Viewer {
         ? regionTrailTriangles(volume)
         : undefined
       if (!surface.record(mesh, geo, plot.cap, region, style.color, this.clipPlanes, this.transparency)) return
-      if (!surface.group.parent) this.scene.add(surface.group)
+      if (!surface.group.parent) this.root.add(surface.group)
       this.rotationTrails.set(id, { kind: 'surface', surface, angles: [...angles], center: [...center], at: now })
       this.dirty = true
       return
@@ -3903,7 +4152,7 @@ export class Viewer {
       const strokes = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial(appearance))
       const points = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ ...appearance, size: 3, sizeAttenuation: false }))
       strokes.raycast = points.raycast = () => {}
-      this.scene.add(strokes, points)
+      this.root.add(strokes, points)
       trail = { kind: 'curve', lines: strokes, dots: points, frames: [], angles, center, at: now }
       this.rotationTrails.set(id, trail)
     }
@@ -3932,11 +4181,11 @@ export class Viewer {
     const trail = this.rotationTrails.get(id)
     if (!trail) return
     if (trail.kind === 'surface') {
-      this.scene.remove(trail.surface.group)
+      this.root.remove(trail.surface.group)
       trail.surface.dispose()
     } else {
       for (const object of [trail.lines, trail.dots]) {
-        this.scene.remove(object)
+        this.root.remove(object)
         object.geometry.dispose()
         object.material.dispose()
       }
@@ -3975,7 +4224,7 @@ export class Viewer {
     if (old) {
       old.line.geometry.dispose()
       ;(old.line.material as THREE.Material).dispose()
-      this.scene.remove(old.line)
+      this.root.remove(old.line)
       this.coordGrids.delete(cid)
     }
     this.dirty = true
@@ -3984,7 +4233,7 @@ export class Viewer {
     const line = new THREE.LineSegments(new THREE.BufferGeometry(), mat)
     line.raycast = () => {} // 視点の操作の「カーソルの下の図形」には使わない
     line.frustumCulled = false
-    this.scene.add(line)
+    this.root.add(line)
     const g = { line, q, target, s: -1 }
     this.coordGrids.set(cid, g)
     this.setCoordGridMorph(cid, s)
@@ -4158,13 +4407,13 @@ export class Viewer {
     for (const [id, layer] of this.gpu3d) {
       if (!layer.ready || !layer.mesh.visible || this.targetReady.has(layer.mat)) continue
       layer.ready = false
-      this.scene.remove(layer.mesh)
+      this.root.remove(layer.mesh)
       const st = this.styles.get(id)
       if (st) this.styleGpu3d(id, st)
       const show = () => {
         if (this.gpu3d.get(id) !== layer || layer.ready) return
         layer.ready = true
-        this.scene.add(layer.mesh)
+        this.root.add(layer.mesh)
         const s = this.styles.get(id)
         if (s) this.setStyle(id, s)
         this.dirty = true
@@ -4216,7 +4465,7 @@ export class Viewer {
       else if (!forced && old.ready && !this.gpuAccepted.has(old.glsl)) {
         // 画素ごと（GPU）から自動に戻した: まだ測っていない GLSL なら、出すのをやめて測る
         old.ready = false
-        this.scene.remove(old.mesh)
+        this.root.remove(old.mesh)
         const st = this.styles.get(id)
         if (st) this.setStyle(id, st)
         this.settleGpu2d(id, old)
@@ -4265,7 +4514,7 @@ export class Viewer {
   private showGpu2d(id: number, layer: Gpu2dLayer, probed: boolean) {
     layer.deciding = false
     layer.ready = true
-    this.scene.add(layer.mesh)
+    this.root.add(layer.mesh)
     const st = this.styles.get(id)
     if (st) this.styleGpu2d(id, st)
     // 測ったときは左下を塗ったので、画面に出る前に、ふつうの絵で描き直す
@@ -4287,7 +4536,7 @@ export class Viewer {
     const m = rasterMesh(mat, info.rect)
     m.visible = this.styles.get(id)?.visible !== false
     this.rasters.set(id, { mesh: m, mat, tex, info })
-    this.scene.add(m)
+    this.root.add(m)
     this.syncBlobs(id, info)
     // 断面の積み重ねを出している間は隠す（SL9）
     if (this.flowStacks.has(id)) this.styleFlowStack(id)
@@ -4332,7 +4581,7 @@ export class Viewer {
     const b = { group, geo, data, n, frame }
     this.blobs.set(id, b)
     this.placeBlobs(b)
-    this.scene.add(group)
+    this.root.add(group)
   }
 
   private placeBlobs(b: { geo: THREE.BufferGeometry; data: Float32Array; n: number; frame: number }) {
@@ -4364,7 +4613,7 @@ export class Viewer {
   private removeBlobs(id: number) {
     const b = this.blobs.get(id)
     if (!b) return
-    this.scene.remove(b.group)
+    this.root.remove(b.group)
     b.geo.dispose()
     for (const c of b.group.children) ((c as THREE.Points).material as THREE.Material).dispose()
     this.blobs.delete(id)
@@ -4392,7 +4641,7 @@ export class Viewer {
   private removeRaster(id: number) {
     const r = this.rasters.get(id)
     if (!r) return
-    this.scene.remove(r.mesh)
+    this.root.remove(r.mesh)
     r.mesh.geometry.dispose()
     r.mat.dispose()
     r.tex.dispose()
@@ -4404,7 +4653,7 @@ export class Viewer {
   private removeGpu2d(id: number) {
     const g = this.gpu2d.get(id)
     if (!g) return
-    if (g.ready) this.scene.remove(g.mesh)
+    if (g.ready) this.root.remove(g.mesh)
     g.mesh.geometry.dispose()
     g.mat.dispose()
     this.gpu2d.delete(id)
@@ -4432,11 +4681,11 @@ export class Viewer {
     const key = `,,,,,`
     if (old && old.glsl === glsl) {
       if (old.key !== key) {
-        if (old.ready) this.scene.remove(old.mesh)
+        if (old.ready) this.root.remove(old.mesh)
         old.mesh.geometry.dispose()
         old.mesh = raycastMesh(old.mat, old.ray, d)
         old.key = key
-        if (old.ready) this.scene.add(old.mesh)
+        if (old.ready) this.root.add(old.mesh)
       }
       setUniforms(old.ray)
       this.resetGpuHidden(id, old, info.hidden, info.affine.length, old.ray.uPb)
@@ -4447,7 +4696,7 @@ export class Viewer {
       else if (!forced && old.ready && !this.gpuAccepted.has(glsl)) {
         // 画素ごと（GPU）から自動に戻した: まだ測っていない GLSL なら、出すのをやめて測る
         old.ready = false
-        this.scene.remove(old.mesh)
+        this.root.remove(old.mesh)
         this.quality.forget()
         const st = this.styles.get(id)
         if (st) this.setStyle(id, st)
@@ -4505,7 +4754,7 @@ export class Viewer {
   private showGpu3d(id: number, layer: Gpu3dLayer, probed: boolean) {
     layer.deciding = false
     layer.ready = true
-    this.scene.add(layer.mesh)
+    this.root.add(layer.mesh)
     this.quality.forget()
     const st = this.styles.get(id)
     if (st) this.setStyle(id, st)
@@ -4631,7 +4880,7 @@ export class Viewer {
     const g = this.gpu3d.get(id)
     if (!g) return
     this.quality.forget()
-    if (g.ready) this.scene.remove(g.mesh)
+    if (g.ready) this.root.remove(g.mesh)
     g.mesh.geometry.dispose()
     g.mat.dispose()
     this.gpu3d.delete(id)
@@ -4738,12 +4987,12 @@ export class Viewer {
       m.needsUpdate = true
       this.targetReady.delete(m)
       layer.ready = false
-      this.scene.remove(layer.mesh)
+      this.root.remove(layer.mesh)
       main.visible = true
       const show = () => {
         if (this.gpu3d.get(id) !== layer || layer.ready) return
         layer.ready = true
-        this.scene.add(layer.mesh)
+        this.root.add(layer.mesh)
         const st = this.styles.get(id)
         if (st) this.styleGpu3d(id, st)
         this.dirty = true
@@ -5109,7 +5358,7 @@ export class Viewer {
     this.applyLod(this.plots.get(id)!)
     this.setOutlines(this.plots.get(id)!, mesh)
     this.setVolume(this.plots.get(id)!, mesh)
-    this.scene.add(group)
+    this.root.add(group)
   }
 
   /** 頂点の値の色付け: 表示していない座標の値（valueRange があるとき）か、複素数の偏角 */
@@ -5545,7 +5794,7 @@ export class Viewer {
     const dots = this.makeDots(pts, this.dotMaterial)
     line.add(dots)
     this.plots.set(id, { kind: 'curve', line, dots })
-    this.scene.add(line)
+    this.root.add(line)
   }
 
   /**
@@ -5611,7 +5860,7 @@ export class Viewer {
   private setLimitSource(id: number, positions?: Float32Array) {
     const old = this.limitSources.get(id)
     if (old) {
-      this.scene.remove(old.line)
+      this.root.remove(old.line)
       old.line.geometry.dispose()
       old.line.material.dispose()
       this.disposeDots(old.dots)
@@ -5635,7 +5884,7 @@ export class Viewer {
     const dots = this.makeDots(positions, this.limitDotMaterial, 1, this.theme.text)
     line.add(dots)
     this.limitSources.set(id, { line, dots })
-    this.scene.add(line)
+    this.root.add(line)
   }
 
   /** 穴と定義値の丸印（式ごと）。曲線を GPU で描くときも見えるよう、図形とは別に置く */
@@ -5647,7 +5896,7 @@ export class Viewer {
   private setExtras(id: number, pts?: Float32Array, light = false) {
     const old = this.extras.get(id)
     if (old) {
-      this.scene.remove(old.line)
+      this.root.remove(old.line)
       old.line.geometry.dispose()
       ;(old.line.material as THREE.Material).dispose()
       this.disposeDots(old.dots)
@@ -5663,7 +5912,7 @@ export class Viewer {
     const dots = this.makeDots(pts, this.dotMaterial)
     line.add(dots)
     this.extras.set(id, { line, dots })
-    this.scene.add(line)
+    this.root.add(line)
     this.dirty = true
   }
 
@@ -6014,7 +6263,7 @@ export class Viewer {
   private setGeodesics(id: number, pts?: Float32Array) {
     const old = this.geodesics.get(id)
     if (old) {
-      this.scene.remove(old)
+      this.root.remove(old)
       old.geometry.dispose()
       ;(old.material as THREE.Material).dispose()
       this.geodesics.delete(id)
@@ -6026,7 +6275,7 @@ export class Viewer {
     line.frustumCulled = false
     line.raycast = () => {}
     this.geodesics.set(id, line)
-    this.scene.add(line)
+    this.root.add(line)
     const style = this.styles.get(id)
     if (style) this.styleGeodesic(id, style)
     this.dirty = true
@@ -6058,7 +6307,7 @@ export class Viewer {
   private setHoles(id: number, mesh: MeshData) {
     const old = this.holeMarks.get(id)
     if (old) {
-      this.scene.remove(old)
+      this.root.remove(old)
       old.geometry.dispose()
       // 材質は次に描いた後で捨てる（retired。▶ で結果が届くたびにシェーダーを組み立て直さないように）
       this.retired.push(old.material as THREE.Material)
@@ -6159,7 +6408,7 @@ export class Viewer {
     pts.raycast = () => {}
     pts.visible = this.styles.get(id)?.visible ?? true
     this.holeMarks.set(id, pts)
-    this.scene.add(pts)
+    this.root.add(pts)
   }
 
   /** 色・表示/非表示・格子線などの見た目だけを変える（計算し直さない） */
@@ -6372,7 +6621,7 @@ export class Viewer {
       p.line.geometry.dispose()
       this.retired.push(p.line.material as THREE.Material)
       this.disposeDots(p.dots, this.retired)
-      this.scene.remove(p.line)
+      this.root.remove(p.line)
     } else {
       for (const o of p.group.children as THREE.Mesh[]) {
         // ステンシルの inc / dec は曲面と形のデータを共有しているので、材質だけを捨てる
@@ -6381,7 +6630,7 @@ export class Viewer {
       }
       p.volume?.u.uTex.value.dispose()
       disposeGeometry(p.geo) // 粗い版を描いている最中でも、両方の版を捨てる
-      this.scene.remove(p.group)
+      this.root.remove(p.group)
     }
     this.plots.delete(id)
     this.styles.delete(id)

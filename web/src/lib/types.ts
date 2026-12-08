@@ -239,6 +239,8 @@ export interface FlatCoordState {
   pos: [number, number, number]
   /** 座標ごとに、残りの 2 つの横と奥を入れ替えるか（⇄） */
   swap: [boolean, boolean, boolean]
+  /** 長さで開く（文書 10 の SL13・D24。長さを保って開ける面のとき。無ければ入） */
+  unroll?: boolean
 }
 
 /**
@@ -1274,6 +1276,25 @@ export interface PoiPartner {
   coord: PlotRequest['coord']
   ranges: ParamRanges
 }
+
+/**
+ * 座標面の形の頼み（文書 10 の SL13。計算担当の 'surface'）: 縦の値 cs ごとのゆがみの種類（surface_info_at）と、
+ * 隅の小さな 3D の図の 17 枚 × 33 × 33 点の面（surface_layers_of）。ranges は (横, 奥, 縦) の作る範囲
+ */
+export interface SurfaceShapeRequest {
+  type: 'surface'
+  requestId: number
+  map: string
+  names: string
+  order: [number, number, number]
+  ranges: [number, number, number, number, number, number]
+  params: Record<string, ParamValue>
+  definitions?: string
+  cs: number[]
+}
+
+/** 座標面の形の返事: info は c ごとに 13 個（surfaceShape.ts の readSurfaceInfo）、layers は 17 × 33 × 33 × 3 */
+export type SurfaceShapeResponse = { requestId: number; ok: true; info: Float64Array; layers: Float32Array } | { requestId: number; ok: false; error: string }
 
 /** 断面の積分の返事（data は計算エンジンの列 [範囲の下, 上, 合計, 近似か, 点の数, c…, A…]。sliceArea.ts の readSliceArea で読む） */
 export type SliceAreaResponse = { requestId: number; ok: true; data: Float64Array; ms: number } | { requestId: number; ok: false; error: string }
