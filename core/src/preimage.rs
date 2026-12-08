@@ -169,15 +169,20 @@ pub fn preimages_1d(g: &Program, dg: Option<&Program>, a: f64, side: i8, var: &s
             if zl && zr {
                 continue;
             }
-            // 0 の続く所の端（max(x, 0) → 0 の x = 0）: 反対の隣が格子の外なら、続く所の途中。
-            // 隣の値が丸めの大きさなら、丸めでちょうど a になっただけ（行き先は ±∞ の方で調べる）
-            if zl || zr {
-                match if zl { right } else { left } {
-                    Some(v) if v.is_nan() || v.abs() > tiny => {}
-                    _ => continue,
-                }
+            // 隣の 0 でない値（0 の続く所の端（max(x, 0) → 0 の x = 0）なら反対の隣、1 つだけの 0 なら両隣）が丸めの大きさなら、
+            // 丸めでちょうど a になっただけ（行き先は ±∞ の方で調べる。WASM では x = −710 … −744 の整数で e^x がちょうど 0 になり、
+            // 非正規化数の間に 0 が 1 つずつ並んだ）。格子の外の隣は数えない（0 の続く所が格子の端まで続くなら、端は解でない）
+            let real = |v: Option<f64>| matches!(v, Some(v) if v.is_nan() || v.abs() > tiny);
+            let ok = if zl {
+                real(right)
+            } else if zr {
+                real(left)
+            } else {
+                real(left) || real(right)
+            };
+            if ok {
+                found.push(xs[i]);
             }
-            found.push(xs[i]);
         }
         for i in 0..GRID {
             let (u, v) = (ds[i], ds[i + 1]);

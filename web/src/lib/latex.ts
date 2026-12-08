@@ -1260,7 +1260,7 @@ class Converter {
         }
         const { variable, target, side, sequence } = limitApproach(sub, sup)
         this.i = k
-        // → の左が式 \lim_{2x	o1}・\lim_{x^2	o0^+}（文書 2 の X5。D12）: 左の式が近づく先に近づく近づき方すべて。
+        // → の左が式 \lim_{2x\to1}・\lim_{x^2\to0^+}（文書 2 の X5。D12）: 左の式が近づく先に近づく近づき方すべて。
         // 変数（左の式の文字のうち、定義・パラメータでないもの）は計算エンジンが決める
         if (!LIMIT_VARIABLE.test(variable)) {
           if (sequence) throw new LatexError('→ の左が式の極限には、n ∈ ℕ の条件は付けられません')

@@ -655,6 +655,7 @@ fn preimage_limits_are_fast() {
                 t.elapsed().as_secs_f64() * 1e3
             })
             .fold(f64::INFINITY, f64::min);
+        eprintln!("{src}: {best:.1} ms");
         assert!(best <= limit, "{src}: {best:.1} ms（上限 {limit} ms）");
     }
 }
