@@ -167,6 +167,27 @@ fn systems() {
     assert_eq!(latex("x'=x+y, y'=y"), r"x=\left(C_1+C_2t\right)e^{t},\ y=C_2e^{t}");
 }
 
+/// OD1 の続き: 三角関数の中身のずらし・n 階の定数変化法・同次解に入る項を落とす簡約・連立の共鳴
+#[test]
+fn od1_followup() {
+    // sin(x − 2) のずらしは解の三角関数の中身に戻す（前は sin 2・cos 2 を含む 6 項）
+    assert_eq!(latex("y''+y=x sin(x-2)"), r"y=C_1\cos x+C_2\sin x+\frac{-x^{2}\cos\left(x-2\right)+x\sin\left(x-2\right)}{4}");
+    assert_eq!(latex("y''+4y=cos(2x+1)"), r"y=C_1\cos 2x+C_2\sin 2x+\frac{x\sin\left(2x+1\right)}{4}");
+    // 定数変化法の積和を指数多項式にまとめて、同次解の cos 3x を落とす
+    assert_eq!(latex("y''+9y=1/cos(x)"), r"y=C_1\cos 3x+C_2\sin 3x+\frac{-x\sin 3x-\cos 3x\ln\left|\cos x\right|+\cos x}{3}");
+    // 4 階の定数変化法（ロンスキアンの余因子）。x³ の項は同次解に入る
+    assert_eq!(latex("y''''=1/x"), r"y=C_1+C_2x+C_3x^{2}+C_4x^{3}+\frac{x^{3}\ln\left|x\right|}{6}");
+    let r = run("y'''+y'=1/cos(x)");
+    assert!(matches!(r.outcome, Outcome::Found(_)) && r.rules.iter().any(|s| s.contains("定数変化法")), "{r:?}");
+    // 連立の共鳴: (λI − A) が正則でない λ も、多項式の係数の連立 1 次方程式で
+    assert_eq!(latex("x'=y, y'=-x+cos(t)"), r"x=C_1\cos t+C_2\sin t+\frac{t\sin t}{2},\ y=C_2\cos t-C_1\sin t+\frac{t\cos t+\sin t}{2}");
+    assert_eq!(latex("x'=x, y'=x+y+e^t"), r"x=C_2e^{t},\ y=\left(C_1+C_2t\right)e^{t}+te^{t}");
+    // 共鳴の連立の初期値問題も、数値解と照らし合わせて特殊解を出す
+    let r = run("x'=y, y'=-x+cos(t), x(0)=0, y(0)=0");
+    assert!(r.latex.starts_with(r"x=\frac{t\sin t}{2},\ y=\frac{t\cos t+\sin t}{2}\quad"), "{}", r.latex);
+    assert!(!r.ode_plot.is_empty());
+}
+
 /// スライダーの文字は値を入れて解く
 #[test]
 fn parameters() {

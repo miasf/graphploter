@@ -1027,6 +1027,10 @@ y'''-y'=sinh(x)
 y''-49y=sinh(3x)
 y''''+y''=x
 x'=x+y, y'=y
+y''+y=x sin(x-2)
+y''''=1/x
+y''+9y=1/cos(x)
+x'=y, y'=-x+cos(t)
 sin(0)
 cos(0)
 tan(0)

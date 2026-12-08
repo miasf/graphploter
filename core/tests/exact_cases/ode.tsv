@@ -162,7 +162,7 @@ y'''-y'=sinh(x)	y=C_1+C_2e^{x}+C_3e^{-x}+\frac{x\sinh x}{2}	-	微分方程式	Sy
 y''-49y=sinh(3x)	y=C_1e^{7x}+C_2e^{-7x}-\frac{\sinh 3x}{40}	-	微分方程式	SymPy（ode 2 階以上）	必須
 y''''+y''=x	y=C_1+C_2x+C_3\cos x+C_4\sin x+\frac{x^{3}}{6}	-	微分方程式	自作	必須
 x'=x+y, y'=y	x=\left(C_1+C_2t\right)e^{t},\ y=C_2e^{t}	-	微分方程式	自作	必須
-y''+y=x sin(x-2)	y=C_1\cos x+C_2\sin x-\frac{x^{2}\cos\left(x-2\right)}{4}+\frac{x\sin\left(x-2\right)}{4}	-	微分方程式	SymPy（ode 2 階以上）	目標
-y''''=1/x	y=C_1+C_2x+C_3x^{2}+C_4x^{3}+\frac{x^{3}\ln\left|x\right|}{6}	-	微分方程式	SymPy（ode 2 階以上）	目標
-y''+9y=1/cos(x)	y=C_1\cos 3x+C_2\sin 3x-\frac{x\sin 3x}{3}-\frac{\cos 3x\ln\left|\cos x\right|}{3}+\frac{\cos x}{3}	-	微分方程式	SymPy（ode 2 階以上）	目標
-x'=y, y'=-x+cos(t)	x=C_1\cos t+C_2\sin t+\frac{t\sin t}{2},\ y=C_2\cos t-C_1\sin t+\frac{t\cos t+\sin t}{2}	-	微分方程式	自作	目標
+y''+y=x sin(x-2)	y=C_1\cos x+C_2\sin x+\frac{-x^{2}\cos\left(x-2\right)+x\sin\left(x-2\right)}{4}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''''=1/x	y=C_1+C_2x+C_3x^{2}+C_4x^{3}+\frac{x^{3}\ln\left|x\right|}{6}	-	微分方程式	SymPy（ode 2 階以上）	必須
+y''+9y=1/cos(x)	y=C_1\cos 3x+C_2\sin 3x+\frac{-x\sin 3x-\cos 3x\ln\left|\cos x\right|+\cos x}{3}	-	微分方程式	SymPy（ode 2 階以上）	必須
+x'=y, y'=-x+cos(t)	x=C_1\cos t+C_2\sin t+\frac{t\sin t}{2},\ y=C_2\cos t-C_1\sin t+\frac{t\cos t+\sin t}{2}	-	微分方程式	自作	必須
