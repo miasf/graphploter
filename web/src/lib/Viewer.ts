@@ -4276,12 +4276,16 @@ export class Viewer {
       // s = 1 では、周期のある座標の継ぎ目（φ = 0 と 2π）で同じ点になる頂点の法線をそろえる
       if (s >= 1) weldNormals(normals, (m.weld ??= weldGroups(target, mesh.indices)))
     }
+    // 粗い版は「軽さ優先」（とベンチマーク）でしか描かないので、ほかの設定では混ぜずに捨てる（平らに広げるの ▶ で 1 コマごとに法線まで作っていた）
+    const lodUsed = this.quality.mode === 'light' || this.benchStage !== null
     const lod =
       mesh.lod && mesh.lod.target && mesh.lod.target.length === mesh.lod.positions.length && s > 0
-        ? (() => {
-            const lp = mixPositions(mesh.lod.positions, mesh.lod.target, s)
-            return { ...mesh.lod, positions: lp, normals: vertexNormals(lp, mesh.lod.indices) }
-          })()
+        ? lodUsed
+          ? (() => {
+              const lp = mixPositions(mesh.lod.positions, mesh.lod.target, s)
+              return { ...mesh.lod, positions: lp, normals: vertexNormals(lp, mesh.lod.indices) }
+            })()
+          : null
         : mesh.lod
     const mix = (q?: Float32Array, t?: Float32Array) => (q && t ? mixPositions(q, t, s) : q)
     return {
