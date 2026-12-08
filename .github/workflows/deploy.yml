@@ -36,7 +36,9 @@ jobs:
           tool: wasm-pack
 
       - name: Rust のテスト
-        run: cargo test
+        # 手元と同じ --release で流す（デバッグのビルドはスタックの枠が大きく、700 項の式のテスト
+        # huge_expressions_are_errors がテストのスレッドの 2 MB を超えて落ちた。2026-12-08）
+        run: cargo test --release
         working-directory: core
 
       - name: Node.js を用意
