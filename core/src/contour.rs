@@ -12,6 +12,30 @@
 //! - 折れ線 `@intset([z₀, z₁, …]; {d_z})(f)`
 //! - 名前で定義した経路 `@intset({gamma}; {d_z})(f)`（`γ(t) = …` の定義。範囲は $0 \le t \le 2\pi$）
 //! - 弧長 `|dz|` は印 `{absd_z}`
+//!
+//! ## 特異点を探す（Z2。Z3 の留数・回転数、Z4 の印がつなぐ所。中身はこのファイルの最後の 1 か所）
+//!
+//! - [`near_path`]`(f: &Expr, var: &str, c: &Contour, params: &Params) -> Option<Vec<NearSingularity>>`:
+//!   経路 `c` の近くにある、式 `f`（複素数の変数 `var` の式。展開した後のもの）の特異点。経路からの距離の順。
+//!   `f` か経路を数にできない（座標など、パラメータ以外の文字を使う）ときは None（探せない）
+//! - [`singularities`]`(f: &Expr, var: &str, params: &Params, seeds: &[C], scale: f64) -> Option<Vec<Singularity>>`:
+//!   種の点 `seeds` から探す形（経路が無いとき。留数の半径 ρ を決める「a の周りのほかの特異点」は、a の周りの点を種にする）。
+//!   `scale` は長さの目安（まとめる距離 $10^{-9}$ scale・確かめる円の半径 $10^{-3}$ scale・種から 0.5 scale より遠くへは行かない）
+//! - 返す型: [`Singularity`] `{ z: C, kind: SingularKind }`。[`SingularKind`] は `Pole(m)`（m 位の極）か
+//!   `Other`（真性特異点・分岐点・正則でない関数の特異点か、極かどうか確かめられなかったもの）。
+//!   [`NearSingularity`] `{ s: Singularity, piece: usize, t: f64, dist: f64, on_path: bool, rounding: f64 }`（一番近い経路の点の片の番号・
+//!   媒介変数・距離。`on_path` は距離 ≤ [`ON_PATH`]（$10^{-10}$）× 経路の長さ。`rounding` はその特異点のために積分の値に出うる丸めの誤差の目安）
+//! - [`Traced`]`::new(c, params) -> Option<Traced>`: 経路を数にしたもの（`pieces[k].points` に (t, γ(t)) の 513 点、`length`、
+//!   `at(片, t)`、`closest(s) -> (片, t, 距離)`）。回転数・描き方の点の列に使える
+//! - [`seam_terms`]`(f, var, c, params, arc) -> Option<C>`: 片のつなぎ目・閉じた経路の始めと終わりの、t の丸めの隙間（$10^{-16}$）を閉じる項
+//!   （特異点がつなぎ目の近くにあると、隙間の分 $10^{-16}/\delta^m$ が抜ける。`contour_integral` が積分の値に足す）
+//!
+//! 探し方: 経路の点の列で |f| が両隣より大きい点（大きい順に 32 個）と、そこから法線の向きに ±(長さの 1/64) ずらした点を種にして、
+//! $g = 1/f$ の零点を複素数のニュートン法で探し、周りの 3 つの円（半径 r, r/4, r/16）の上の |f| の比 $4^m$ で極と位数を確かめる。
+//! 見つかるのは $g = 1/f$ がニュートン法で 0 に収束する特異点（極）と、種がちょうど乗った点だけ。
+//! 真性特異点（$e^{1/z}$ の 0）・分岐点（$1/\sqrt z$ の 0）は、種がちょうど乗らない限り見つからない（Z3 で留数を出す点は、利用者が書く）。
+//! 積分（`expand.rs` の `contour_integral`）は、経路の上の極を誤りにし、近くの特異点の t で区間を分ける。
+//! 見つからなかった特異点は、適応型の求積（`quad::integrate_split_c`）の端の検査・誤差の見積もりで「…の近くに特異点がある可能性」の誤りになる
 
 use crate::diff::{add, diff, div, mul, sub};
 use crate::functions::Func;
@@ -130,4 +154,371 @@ pub fn integrand(c: &Contour, body: &Expr, zvar: &str, arc: bool) -> Vec<(Expr, 
             (mul(f, d), p.a.clone(), p.b.clone())
         })
         .collect()
+}
+
+// ---- 経路の近く・上の特異点（文書 6 の Z2。Z3 の留数・回転数、Z4 の印も使う。使い方は頭の説明） ----
+
+use crate::eval::{Params, Program};
+use num_complex::Complex64 as C;
+
+/// 特異点が経路の上にあるとみなす距離（経路の長さに対する比）。これより近い極は「経路の上の特異点」の誤り
+pub const ON_PATH: f64 = 1e-10;
+
+/// 特異点の種類
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SingularKind {
+    /// 極。位数 m ≥ 1（$z_0$ の周りの小さな円の上で、|f| が半径の −m 乗に比例する）
+    Pole(u32),
+    /// 極ではない特異点（真性特異点・分岐点・正則でない関数の特異点）か、極かどうかを確かめられなかったもの
+    Other,
+}
+
+/// 見つけた特異点
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Singularity {
+    pub z: C,
+    pub kind: SingularKind,
+}
+
+/// 経路の近くの特異点（[`near_path`] の結果）: 特異点と、それに一番近い経路の点（片の番号・媒介変数 t）・その距離
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct NearSingularity {
+    pub s: Singularity,
+    pub piece: usize,
+    pub t: f64,
+    pub dist: f64,
+    /// 経路の上（距離 ≤ [`ON_PATH`] × 経路の長さ）
+    pub on_path: bool,
+    /// この特異点のために積分の値に出うる、丸めの誤差の目安 $4\,\lvert f(\gamma(t))\gamma'(t)\rvert\,\varepsilon \max(\lvert a\rvert, \lvert b\rvert)$
+    /// （求積の点 t は片の端の大きさの ε 倍の間隔でしか置けないので、特異点に一番近い所の大きな値が、その分ずれた点で計算される。
+    /// 円 |z| = 1 の始点の近くの 2 位の極（距離 10⁻⁵）で 10⁻⁵ 程度）
+    pub rounding: f64,
+}
+
+/// 数にした経路の 1 片
+pub struct TracedPiece {
+    gamma: Program,
+    dgamma: Program,
+    pub a: f64,
+    pub b: f64,
+    /// 細かく取った点 (t, γ(t))（[`TRACE_STEPS`] 等分）
+    pub points: Vec<(f64, C)>,
+}
+
+/// 数にした経路（片ごとの γ・γ′ の Program、範囲の両端の値、点の列）
+pub struct Traced {
+    pub pieces: Vec<TracedPiece>,
+    /// 経路の長さ（点の列の折れ線の長さ）
+    pub length: f64,
+}
+
+/// 経路の片を細かく取る数
+pub const TRACE_STEPS: usize = 512;
+
+fn eval1(p: &Program, t: f64) -> C {
+    let mut o = [C::new(0.0, 0.0)];
+    p.eval_batch(&[&[t]], &mut o);
+    o[0]
+}
+
+fn c_finite(v: C) -> bool {
+    v.re.is_finite() && v.im.is_finite()
+}
+
+impl Traced {
+    /// 経路を数にする。範囲の端・γ が、座標などパラメータ以外の文字を使う（値が 1 つに決まらない）ときは None
+    pub fn new(c: &Contour, params: &Params) -> Option<Traced> {
+        let mut pieces = Vec::with_capacity(c.pieces.len());
+        let mut length = 0.0;
+        for p in &c.pieces {
+            let end = |e: &Expr| -> Option<f64> {
+                let prog = Program::compile_with(e, &[], params).ok()?;
+                let mut o = [C::new(0.0, 0.0)];
+                prog.eval_batch(&[], &mut o);
+                (o[0].im == 0.0 && o[0].re.is_finite()).then_some(o[0].re)
+            };
+            let (a, b) = (end(&p.a)?, end(&p.b)?);
+            let gamma = Program::compile_with(&p.gamma, &[p.var.as_str()], params).ok()?;
+            let dgamma = Program::compile_with(&p.dgamma, &[p.var.as_str()], params).ok()?;
+            let ts: Vec<f64> = (0..=TRACE_STEPS).map(|k| a + (b - a) * k as f64 / TRACE_STEPS as f64).collect();
+            let mut zs = vec![C::new(0.0, 0.0); ts.len()];
+            gamma.eval_batch(&[&ts], &mut zs);
+            if !zs.iter().all(|z| c_finite(*z)) {
+                return None;
+            }
+            length += zs.windows(2).map(|w| (w[1] - w[0]).norm()).sum::<f64>();
+            pieces.push(TracedPiece { gamma, dgamma, a, b, points: ts.into_iter().zip(zs).collect() });
+        }
+        Some(Traced { pieces, length })
+    }
+
+    /// 片 `piece` の t での点 γ(t)
+    pub fn at(&self, piece: usize, t: f64) -> C {
+        eval1(&self.pieces[piece].gamma, t)
+    }
+
+    /// 点 s に一番近い経路の点の (片の番号, t, 距離)。点の列で一番近い点を探し、その両隣の間で
+    /// $\operatorname{Re}((\gamma(t) - s)\overline{\gamma'(t)}) = 0$（距離の 2 乗の微分）を二分法で詰める
+    /// （距離の 2 乗の最小を探すより正確: 経路の上の点の距離が $10^{-16}$ の桁まで 0 になる）
+    pub fn closest(&self, s: C) -> (usize, f64, f64) {
+        let mut best = (0, 0, f64::INFINITY);
+        for (k, p) in self.pieces.iter().enumerate() {
+            for (j, (_, z)) in p.points.iter().enumerate() {
+                let d = (z - s).norm();
+                if d < best.2 {
+                    best = (k, j, d);
+                }
+            }
+        }
+        let (k, j, _) = best;
+        let p = &self.pieces[k];
+        let n = p.points.len() - 1;
+        let (lo, hi) = (p.points[j.saturating_sub(1)].0, p.points[(j + 1).min(n)].0);
+        let phi = |t: f64| ((eval1(&p.gamma, t) - s) * eval1(&p.dgamma, t).conj()).re;
+        let dist = |t: f64| (eval1(&p.gamma, t) - s).norm();
+        // 向き（a > b の範囲もある）に合わせて、φ が負から正に変わる区間を作る
+        let (mut l, mut h) = if lo <= hi { (lo, hi) } else { (hi, lo) };
+        let (fl, fh) = (phi(l), phi(h));
+        let mut cands = vec![p.points[j].0, l, h];
+        if fl < 0.0 && fh > 0.0 {
+            for _ in 0..80 {
+                let m = 0.5 * (l + h);
+                if m <= l || m >= h {
+                    break;
+                }
+                if phi(m) < 0.0 { l = m } else { h = m }
+            }
+            cands.push(0.5 * (l + h));
+        } else {
+            // 角・端の近く: 細かく取った点で一番近い所
+            cands.extend((1..64).map(|q| l + (h - l) * q as f64 / 64.0));
+        }
+        let (t, d) = cands.into_iter().map(|t| (t, dist(t))).fold((p.points[j].0, f64::INFINITY), |acc, x| if x.1 < acc.1 { x } else { acc });
+        (k, t, d)
+    }
+}
+
+/// 特異点を探す式（`var` を $x + iy$ に置き換えて、2 つの実数の変数の Program にしたもの）
+struct Field {
+    prog: Program,
+}
+
+const FX: &str = "#sx";
+const FY: &str = "#sy";
+
+impl Field {
+    fn new(f: &Expr, var: &str, params: &Params) -> Option<Field> {
+        let z = add(Expr::Var(FX.into()), mul(i(), Expr::Var(FY.into())));
+        let fz = f.substitute(&|v: &str| (v == var).then(|| z.clone()));
+        Some(Field { prog: Program::compile_with(&fz, &[FX, FY], params).ok()? })
+    }
+
+    fn at(&self, z: C) -> C {
+        let mut o = [C::new(0.0, 0.0)];
+        self.prog.eval_batch(&[&[z.re], &[z.im]], &mut o);
+        o[0]
+    }
+
+    fn many(&self, zs: &[C]) -> Vec<C> {
+        let (xs, ys): (Vec<f64>, Vec<f64>) = zs.iter().map(|z| (z.re, z.im)).unzip();
+        let mut o = vec![C::new(0.0, 0.0); zs.len()];
+        self.prog.eval_batch(&[&xs, &ys], &mut o);
+        o
+    }
+}
+
+/// $g = 1/f$ の零点を、複素数のニュートン法 $z \leftarrow z - m\,g(z)/g'(z)$ で探す（m は極の位数。分からなければ 1。
+/// m ≥ 2 の極にも 1 で収束するが、遅い）。$g'$ は中心差分 $(g(z + h) - g(z - h))/2h$（正則なら向きによらない）で、h は直前の歩幅の
+/// $10^{-3}$ 倍（極に近づいても差分の誤差が歩幅より小さい）。f の値が数でない点に着いたら、その点を返す（特異点の上にちょうど乗った。
+/// 本当に特異点かは [`classify`] で確かめる）。f = 0（零点）・種から `reach` より遠くへ行く・収束しないときは None
+fn newton(field: &Field, seed: C, scale: f64, m: f64, reach: f64, iters: usize) -> Option<C> {
+    let mut z = seed;
+    let mut step = 1e-3 * scale;
+    let mut last = f64::INFINITY;
+    for _ in 0..iters {
+        let f0 = field.at(z);
+        if !c_finite(f0) {
+            return Some(z);
+        }
+        if f0.norm() == 0.0 {
+            return None;
+        }
+        let size = z.norm() + scale;
+        let h = (1e-3 * step).clamp(1e-15 * size, 1e-6 * size);
+        let (fp, fm) = (field.at(z + h), field.at(z - h));
+        if !c_finite(fp) || !c_finite(fm) {
+            return Some(z);
+        }
+        if fp.norm() == 0.0 || fm.norm() == 0.0 {
+            return None;
+        }
+        let dg = (1.0 / fp - 1.0 / fm) / (2.0 * h);
+        let dz = m * (1.0 / f0) / dg;
+        if !c_finite(dz) {
+            return None;
+        }
+        z -= dz;
+        if (z - seed).norm() > reach {
+            return None;
+        }
+        last = dz.norm();
+        if last <= 1e-14 * size {
+            return Some(z);
+        }
+        step = last;
+    }
+    // 位数の高い極（ゆっくり収束する）: 最後の歩幅が十分小さければ採る（位数を知った後で [`search`] が詰め直す）
+    (last <= 1e-9 * (z.norm() + scale)).then_some(z)
+}
+
+/// 点 z₀ が特異点か・その種類。半径 r, r/4, r/16 の円の上の 16 点の |f| の平均 M の比 $4^m$ から位数 m を見積もり、
+/// 3 つの円でそろった整数 m ≥ 1 で、いちばん小さい円の上で |f| がほぼ一定なら極。|f| が大きくなっていくが極の形でなければ Other。
+/// 大きくならなければ特異点ではない（None。取り除ける特異点 sin z / z の 0 など）
+fn classify(field: &Field, z0: C, r: f64) -> Option<SingularKind> {
+    let ring = |r: f64| -> Vec<C> {
+        let zs: Vec<C> = (0..16).map(|k| z0 + C::from_polar(r, 0.1 + std::f64::consts::TAU * k as f64 / 16.0)).collect();
+        field.many(&zs)
+    };
+    let rings: Vec<Vec<C>> = [r, r / 4.0, r / 16.0].iter().map(|&r| ring(r)).collect();
+    let counts: Vec<usize> = rings.iter().map(|v| v.iter().filter(|f| c_finite(**f)).count()).collect();
+    let mean = |v: &[C]| v.iter().filter(|f| c_finite(**f)).map(|f| f.norm()).sum::<f64>() / v.len() as f64;
+    let biggest = |v: &[C]| v.iter().filter(|f| c_finite(**f)).fold(0.0f64, |m, f| m.max(f.norm()));
+    if counts.iter().any(|&c| c == 0) {
+        // 周りで値が出ない（複素数の引数に対応していない関数を、実軸から外して計算した）: 特異点かどうか分からないので採らない
+        return None;
+    }
+    if counts.iter().any(|&c| c < 16) {
+        // 小さな円の上の一部で値が数でない: 円を小さくするほど数でない点が増えるか、|f| が大きくなっていくなら特異点
+        // （真性特異点 e^{1/z} の近くで大きくなりすぎる）
+        return (counts[2] < counts[0] || biggest(&rings[2]) > 2.0 * biggest(&rings[0])).then_some(SingularKind::Other);
+    }
+    let (m0, m1, m2) = (mean(&rings[0]), mean(&rings[1]), mean(&rings[2]));
+    if !(m0 > 0.0 && m1 > 0.0 && m2 > 0.0) {
+        return None;
+    }
+    let (o1, o2) = ((m1 / m0).log(4.0), (m2 / m1).log(4.0));
+    let k = o2.round();
+    let least = rings[2].iter().fold(f64::INFINITY, |m, f| m.min(f.norm()));
+    if k >= 1.0 && k <= 16.0 && (o1 - k).abs() < 0.1 && (o2 - k).abs() < 0.02 && biggest(&rings[2]) <= 1.5 * least {
+        return Some(SingularKind::Pole(k as u32));
+    }
+    (m2 > 2.0 * m0).then_some(SingularKind::Other)
+}
+
+/// 種の点からニュートン法で特異点を探し、近い点（`scale` の $10^{-9}$ 倍）をまとめ、[`classify`] で確かめる
+fn search(field: &Field, seeds: &[C], scale: f64) -> Vec<Singularity> {
+    let reach = 0.5 * scale;
+    let mut found: Vec<C> = Vec::new();
+    for &s in seeds {
+        if let Some(z) = newton(field, s, scale, 1.0, reach, 100) {
+            if !found.iter().any(|w| (w - z).norm() <= 1e-9 * scale) {
+                found.push(z);
+            }
+        }
+    }
+    let mut out: Vec<Singularity> = Vec::new();
+    for (k, &z) in found.iter().enumerate() {
+        // 確かめる円の半径: 長さの目安の 10⁻³ 倍か、ほかの候補までの距離の 1/4 の小さい方
+        let other = found.iter().enumerate().filter(|(j, _)| *j != k).map(|(_, w)| (w - z).norm()).fold(f64::INFINITY, f64::min);
+        let r = (1e-3 * scale).min(0.25 * other);
+        let Some(kind) = classify(field, z, r) else { continue };
+        // 位数 m ≥ 2 の極は、m を使ったニュートン法で詰め直す（2 乗で収束する）
+        let z = match kind {
+            SingularKind::Pole(m) if m >= 2 => newton(field, z, scale, m as f64, r, 30).unwrap_or(z),
+            _ => z,
+        };
+        if !out.iter().any(|s| (s.z - z).norm() <= 1e-9 * scale) {
+            out.push(Singularity { z, kind });
+        }
+    }
+    out
+}
+
+/// 式 `f`（複素数の変数 `var` の式。展開した後のもの）の特異点を、種の点 `seeds` からニュートン法で探す。
+/// `scale` は長さの目安（収束の判定・まとめる距離・確かめる円の半径に使う。経路の長さなど）。
+/// f を $x + iy$ の 2 変数の Program にできない（座標など、パラメータ以外の文字を使う）ときは None
+pub fn singularities(f: &Expr, var: &str, params: &Params, seeds: &[C], scale: f64) -> Option<Vec<Singularity>> {
+    if !(scale > 0.0 && scale.is_finite()) {
+        return None;
+    }
+    let field = Field::new(f, var, params)?;
+    Some(search(&field, seeds, scale))
+}
+
+/// 経路 `c` の近くにある、式 `f`（変数 `var`）の特異点。種は、経路の点の列で |f| が両隣より大きい点（数でない点を含む。大きい順に 32 個まで）と、
+/// そこから法線の向きに ±(経路の長さの 1/64) ずらした点。結果は経路からの距離の順。
+/// 経路か f を数にできないときは None（探せない。呼ぶ側は今の適応型の求積のまま、値が有限でなければ誤りにする）
+pub fn near_path(f: &Expr, var: &str, c: &Contour, params: &Params) -> Option<Vec<NearSingularity>> {
+    let traced = Traced::new(c, params)?;
+    let scale = traced.length;
+    if !(scale > 0.0 && scale.is_finite()) {
+        return None;
+    }
+    let field = Field::new(f, var, params)?;
+    // 種の候補 (|f|, 点, 法線)
+    let mut peaks: Vec<(f64, C, C)> = Vec::new();
+    for p in &traced.pieces {
+        let zs: Vec<C> = p.points.iter().map(|(_, z)| *z).collect();
+        let size: Vec<f64> = field.many(&zs).iter().map(|v| if c_finite(*v) { v.norm() } else { f64::INFINITY }).collect();
+        let n = zs.len();
+        for k in 0..n {
+            let left = if k > 0 { size[k - 1] } else { 0.0 };
+            let right = if k + 1 < n { size[k + 1] } else { 0.0 };
+            if size[k].is_nan() || !(size[k] > left && size[k] >= right) {
+                continue;
+            }
+            let d = eval1(&p.dgamma, p.points[k].0);
+            let normal = if d.norm() > 0.0 && c_finite(d) { C::new(0.0, 1.0) * d / d.norm() } else { C::new(0.0, 0.0) };
+            peaks.push((size[k], zs[k], normal));
+        }
+    }
+    peaks.sort_by(|a, b| b.0.total_cmp(&a.0));
+    peaks.truncate(32);
+    let off = scale / 64.0;
+    let mut seeds = Vec::with_capacity(3 * peaks.len());
+    for (_, z, nrm) in peaks {
+        seeds.push(z);
+        if nrm.norm() > 0.0 {
+            seeds.push(z + nrm * off);
+            seeds.push(z - nrm * off);
+        }
+    }
+    let mut out: Vec<NearSingularity> = search(&field, &seeds, scale)
+        .into_iter()
+        .map(|s| {
+            let (piece, t, dist) = traced.closest(s.z);
+            let p = &traced.pieces[piece];
+            let peak = (field.at(eval1(&p.gamma, t)) * eval1(&p.dgamma, t)).norm();
+            let rounding = if peak.is_finite() { 4.0 * peak * f64::EPSILON * p.a.abs().max(p.b.abs()) } else { f64::INFINITY };
+            NearSingularity { s, piece, t, dist, on_path: dist <= ON_PATH * scale, rounding }
+        })
+        .collect();
+    out.sort_by(|a, b| a.dist.total_cmp(&b.dist));
+    Some(out)
+}
+
+/// 経路の片のつなぎ目の、浮動小数点の隙間を閉じる項。片 k の終わり $\gamma_k(b_k)$ と次の片の始め $\gamma_{k+1}(a_{k+1})$（閉じた経路なら、
+/// 最後の片の終わりと最初の片の始め）は数学では同じ点だが、t の丸め（2π が正確に表せない）で $10^{-16}$ ほど離れる。特異点がつなぎ目の
+/// 近く（距離 δ）にあると、隙間の分 $|f| \times 10^{-16}$（1 位の極で $10^{-16}/\delta$、2 位の極で $10^{-16}/\delta^2$）が抜ける
+/// （円 |z| = 1 と極 1 − 10⁻⁶ の 2 位の極で 10⁻⁴）。隙間を線分とみなして f(中点) × 隙間（`arc` なら × |隙間|）を足す。
+/// 隙間が経路の長さの 10⁻¹² 倍より大きい（閉じていない経路の始めと終わり）所は足さない。f か経路を数にできなければ None
+pub fn seam_terms(f: &Expr, var: &str, c: &Contour, params: &Params, arc: bool) -> Option<C> {
+    let traced = Traced::new(c, params)?;
+    let field = Field::new(f, var, params)?;
+    let ends: Vec<(C, C)> = traced.pieces.iter().map(|p| (p.points[0].1, p.points[p.points.len() - 1].1)).collect();
+    let n = ends.len();
+    let mut sum = C::new(0.0, 0.0);
+    for k in 0..n {
+        let (from, to) = (ends[k].1, ends[(k + 1) % n].0);
+        let gap = to - from;
+        if gap.norm() == 0.0 || gap.norm() > 1e-12 * traced.length {
+            continue;
+        }
+        let v = field.at(0.5 * (from + to));
+        if !c_finite(v) {
+            return None;
+        }
+        sum += if arc { v * gap.norm() } else { v * gap };
+    }
+    Some(sum)
 }

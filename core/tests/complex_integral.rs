@@ -144,25 +144,22 @@ fn manual_parametrisations_today() {
     }
 }
 
-/// Z2: 極が経路に近い（今は NaN）
+/// Z2: 極が経路に近い（Z2 の前は NaN）
 #[test]
-#[ignore = "Z2"]
 fn pole_near_the_path() {
     let r = manual_row(r"\oint_{|z|=1}\frac{1}{z-0.999}\,dz");
     check(r.manual.unwrap(), &r.want, r.tol).unwrap();
 }
 
-/// Z2: 極が経路の上（今は主値 πi を黙って返す）
+/// Z2: 極が経路の上（Z2 の前は主値 πi を黙って返した）
 #[test]
-#[ignore = "Z2"]
 fn pole_on_the_path_is_an_error() {
     let r = manual_row(r"\oint_{|z|=1}\frac{1}{z-1}\,dz");
     check(r.manual.unwrap(), &r.want, r.tol).unwrap();
 }
 
-/// Z2: 中の極が 3 つの 1/sin z（|z| = 4。今は値が複素数の決まった点数の求積で NaN）
+/// Z2: 中の極が 3 つの 1/sin z（|z| = 4。Z2 の前は値が複素数の決まった点数の求積で NaN）
 #[test]
-#[ignore = "Z2"]
 fn sine_poles_inside() {
     let r = manual_row(r"\oint_{|z|=4}\frac{1}{\sin z}\,dz");
     check(r.manual.unwrap(), &r.want, r.tol).unwrap();

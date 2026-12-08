@@ -9,6 +9,7 @@
 //! - 無限の区間は変数変換で有限にする: $[a, \infty)$ は $t = a + s/(1-s)$、$(-\infty, \infty)$ は $[0, \infty)$ と $(-\infty, 0]$ に分ける
 //! - 関数の値の計算の回数に上限を付ける（[`Budget`]）。超えたら諦めて、呼び出し側が今までの方法に戻す
 
+use num_complex::Complex64 as C;
 use std::cell::Cell;
 use std::collections::BinaryHeap;
 
@@ -604,6 +605,221 @@ pub fn integrate_split(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, cu
             Trouble::Unsure { power, oscillating, .. } => Trouble::Unsure { at: c, power, oscillating },
             t => t,
         })?;
+    }
+    Ok(total)
+}
+
+// ---- 値が複素数の積分（文書 6 の Z2。複素積分 ∮ f(z) dz を媒介変数にした 1 変数の積分） ----
+
+/// 15 点の複素数の値から、積分の値・誤差の見積もり・|f| の積分。誤差は実部・虚部それぞれの QUADPACK の見積もり（[`rule15`]）の大きい方
+fn rule15_c(a: f64, b: f64, f: &[C; 15]) -> (C, f64, f64) {
+    let re: [f64; 15] = std::array::from_fn(|k| f[k].re);
+    let im: [f64; 15] = std::array::from_fn(|k| f[k].im);
+    let (vr, er, _) = rule15(a, b, &re);
+    let (vi, ei, _) = rule15(a, b, &im);
+    let size = 0.5 * (b - a).abs() * (WGK[7] * f[0].norm() + (0..7).map(|j| WGK[j] * (f[1 + 2 * j].norm() + f[2 + 2 * j].norm())).sum::<f64>());
+    (C::new(vr, vi), er.max(ei), size)
+}
+
+fn c_finite(v: C) -> bool {
+    v.re.is_finite() && v.im.is_finite()
+}
+
+/// [`finite`] の複素数の版（折れ目の探しは無し）。[a, b]（有限）の上の f の積分。値が有限でなければ NaN。
+/// 止める条件は、誤差の合計 ≤ 目標 × max(|値の合計|, 10⁻³ ∫|f|)（複素数の大きさ。実部か虚部の片方が 0 の値 2πi でも、相手の大きさで止まる。
+/// 打ち消し合って 0 になる区間（$\int_{\pi/2}^{\pi} e^{4it}\,dt$）は、丸めの誤差（QUADPACK の見積もりの下限 50ε ∫|f|）の 10 倍の
+/// 絶対の誤差 10⁻¹³ ∫|f| で止める。実数の版のように区間の数の上限まで分け続けて「届かない」にしない）
+fn finite_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, b: f64, tol: Tol, budget: &Budget) -> C {
+    let zero = C::new(0.0, 0.0);
+    let nan = C::new(f64::NAN, f64::NAN);
+    if a == b {
+        return zero;
+    }
+    let mut xs = [0.0; 15];
+    let mut fs = [zero; 15];
+    // 区間 (a, b, 値, 誤差, |f| の積分)。関数が有限でない点に当たった区間は、値 0・誤差 ∞ にして分け直す
+    let mut panel = |a: f64, b: f64| -> Option<(f64, f64, C, f64, f64)> {
+        if !budget.take(15) {
+            return None;
+        }
+        nodes15(a, b, &mut xs);
+        f(&xs, &mut fs);
+        let (v, e, size) = rule15_c(a, b, &fs);
+        Some(if c_finite(v) && e.is_finite() && size.is_finite() { (a, b, v, e, size) } else { (a, b, zero, f64::INFINITY, 0.0) })
+    };
+    let split = a + (b - a) * 0.534_726_195_3;
+    let (Some(l), Some(r)) = (panel(a, split), panel(split, b)) else { return nan };
+    let mut panels: Vec<(f64, f64, C, f64, f64)> = vec![l, r];
+    let mut heap: BinaryHeap<ByErr> = BinaryHeap::from([ByErr(l.3, 0), ByErr(r.3, 1)]);
+    let sums = |ps: &[(f64, f64, C, f64, f64)]| {
+        let total: C = ps.iter().map(|p| p.2).sum();
+        let err: f64 = ps.iter().map(|p| p.3).sum();
+        let size: f64 = ps.iter().map(|p| p.4).sum();
+        (total, err, size)
+    };
+    let goal = |total: C, size: f64| tol.rel * total.norm().max(1e-3 * size);
+    let (mut total, mut err, mut size) = sums(&panels);
+    let mut steps = 0usize;
+    loop {
+        if steps % 64 == 0 || !err.is_finite() {
+            (total, err, size) = sums(&panels);
+        }
+        if err <= goal(total, size) || err <= f64::MIN_POSITIVE {
+            return sums(&panels).0;
+        }
+        let k = loop {
+            let Some(ByErr(e, k)) = heap.pop() else { return sums(&panels).0 };
+            if e.to_bits() == panels[k].3.to_bits() {
+                break k;
+            }
+        };
+        let (pa, pb, pv, pe, ps) = panels[k];
+        let mid = 0.5 * (pa + pb);
+        if panels.len() >= tol.panels || mid <= pa || mid >= pb {
+            let (total, err, size) = sums(&panels);
+            if !err.is_finite() {
+                return nan;
+            }
+            if err > 1e3 * goal(total, size) {
+                budget.rough.set(true);
+            }
+            return total;
+        }
+        let (Some(l), Some(r)) = (panel(pa, mid), panel(mid, pb)) else { return nan };
+        total += l.2 + r.2 - pv;
+        err += l.3 + r.3 - pe;
+        size += l.4 + r.4 - ps;
+        panels[k] = l;
+        panels.push(r);
+        heap.push(ByErr(l.3, k));
+        heap.push(ByErr(r.3, panels.len() - 1));
+        steps += 1;
+    }
+}
+
+/// [`toward_end`] の複素数の版: 端 `a` から内側へ幅 h の積分を、端に向かって幅を半分ずつにした区間に分けて求め、区間ごとの |f| の最大の
+/// 増え方から端での振る舞い $\lvert f\rvert \approx C \lvert t - a\rvert^p$ の p を見積もる。p ≤ −1 なら発散（経路の上の極）、
+/// −1 < p ≤ −0.956 などは確かめられない（[`Trouble`]）。端の近くで激しく振動する関数の加速（実数の版の `reciprocal`）は無い
+fn toward_end_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, dir: f64, h: f64, tol: Tol, budget: &Budget) -> Result<C, Trouble> {
+    const SHELLS: usize = 60;
+    let nan = C::new(f64::NAN, f64::NAN);
+    let min_width = 1e-12 * a.abs();
+    // 区間ごとの (積分, 幅, |f| の最大)
+    let mut shells: Vec<(C, f64, f64)> = Vec::with_capacity(SHELLS);
+    let mut sum = C::new(0.0, 0.0);
+    for k in 0..SHELLS {
+        let outer = h * 0.5f64.powi(k as i32);
+        let inner = 0.5 * outer;
+        if inner < min_width || inner < f64::MIN_POSITIVE * 1e10 {
+            break;
+        }
+        let shell_tol = Tol { rel: tol.rel, panels: (tol.panels >> k.min(20)).max(200), ends: false };
+        let (lo, hi) = if dir > 0.0 { (a + inner, a + outer) } else { (a - outer, a - inner) };
+        let mut big = 0.0f64;
+        let mut g = |ts: &[f64], out: &mut [C]| {
+            f(ts, out);
+            for v in out.iter() {
+                if c_finite(*v) {
+                    big = big.max(v.norm());
+                }
+            }
+        };
+        let c = finite_c(&mut g, lo, hi, shell_tol, budget);
+        if !c_finite(c) || budget.exhausted() {
+            return Ok(nan);
+        }
+        sum += c;
+        shells.push((c, outer - inner, big));
+        if k >= 8 && big <= 2.0 * shells[k - 4].2 && 2.0 * (outer - inner) * big <= 1e-4 * tol.rel * sum.norm() {
+            break;
+        }
+    }
+    // 打ち切った先の分: 最後の 2 区間の比を公比とする等比級数（端で f が有限なら、公比はほぼ 1/2 の実数）
+    let geometric_tail = |shells: &[(C, f64, f64)]| -> C {
+        let n = shells.len();
+        if n < 2 || shells[n - 2].0.norm() == 0.0 {
+            return C::new(0.0, 0.0);
+        }
+        let r = shells[n - 1].0 / shells[n - 2].0;
+        if c_finite(r) && r.im.abs() < 0.1 && r.re > 0.0 && r.re < 0.9 { shells[n - 1].0 * r / (1.0 - r) } else { C::new(0.0, 0.0) }
+    };
+    let n = shells.len();
+    if n < 8 || (2.0 * shells[n - 1].1 * shells[n - 1].2 <= 1e-4 * tol.rel * sum.norm() && n < SHELLS) {
+        return Ok(sum + geometric_tail(&shells));
+    }
+    let slope = |from: usize, to: usize| -> Option<f64> {
+        let pts: Vec<(f64, f64)> = (from..to).filter(|&k| shells[k].2 > 0.0).map(|k| (k as f64, shells[k].2.log2())).collect();
+        if pts.len() < 3 {
+            return None;
+        }
+        let m = pts.len() as f64;
+        let (sx, sy) = pts.iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + x, b + y));
+        let (mx, my) = (sx / m, sy / m);
+        let (num, den) = pts.iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + (x - mx) * (y - my), b + (x - mx) * (x - mx)));
+        Some(num / den)
+    };
+    let last = n.saturating_sub(16);
+    let mid = (n / 2).saturating_sub(4);
+    let (Some(all), Some(middle), Some(second)) = (slope(last, n), slope(mid, (mid + 8).min(n)), slope(n - 8, n)) else {
+        return Ok(sum + geometric_tail(&shells));
+    };
+    let (p, p_first) = (-second, -middle);
+    let cancel = shells[last..].iter().filter(|(c, w, m)| c.norm() < 0.1 * w * m).count();
+    let oscillating = cancel * 2 > n - last;
+    if p <= -0.999 || -all <= -0.999 {
+        return Err(if oscillating { Trouble::Unsure { at: a, power: p, oscillating } } else { Trouble::Diverges { at: a, power: p.min(-all) } });
+    }
+    if oscillating || p < -0.956 || (p < -0.5 && (p - p_first).abs() > 0.01) {
+        return Err(Trouble::Unsure { at: a, power: p, oscillating });
+    }
+    // 最後の 3 区間で |f| がほぼ一定（極が端のすぐ近く、端からの距離 δ より区間が細かくなった）なら、残り（端から最後の区間の内側まで）は
+    // 直接積分する。8 区間の傾きの p は 1/t から一定への移り目にまたがって 0 からずれ、等比級数の残りが合わない
+    // （端 2π の 10⁻¹² 倍までしか分けないので、経路から 10⁻⁹ の極で 10⁻³ ずれた）
+    let local = (shells[n - 1].2 / shells[n - 3].2).log2() / 2.0;
+    if local.abs() < 0.1 {
+        let w = shells[n - 1].1;
+        let (lo, hi) = if dir > 0.0 { (a, a + w) } else { (a - w, a) };
+        let rest = finite_c(f, lo, hi, Tol { rel: tol.rel, panels: 200, ends: false }, budget);
+        if c_finite(rest) {
+            return Ok(sum + rest);
+        }
+    }
+    let r = 2f64.powf(-(p + 1.0));
+    Ok(sum + shells[n - 1].0 * (r / (1.0 - r)))
+}
+
+/// [`integrate_split`] の、値が複素数の版（文書 6 の Z2）。有限の区間 [a, b]（a > b なら符号を変える）を点 `cuts`（経路の近くの特異点に
+/// 一番近い t）で分け、小区間の両端から [`toward_end_c`] で積分する（端・分けた点で発散しないかも確かめる）。
+/// 端が有限でなければ NaN（∞ までの複素数の積分は、今までの道）
+pub fn integrate_split_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, b: f64, cuts: &[f64], tol: Tol, budget: &Budget) -> Result<C, Trouble> {
+    if !(a.is_finite() && b.is_finite()) {
+        return Ok(C::new(f64::NAN, f64::NAN));
+    }
+    if a > b {
+        return integrate_split_c(f, b, a, cuts, tol, budget).map(|v| -v);
+    }
+    if a == b {
+        return Ok(C::new(0.0, 0.0));
+    }
+    let tiny = 1e-12 * (b - a).max(a.abs()).max(b.abs());
+    let mut points = vec![a];
+    let mut inner: Vec<f64> = cuts.iter().copied().filter(|c| c.is_finite() && *c > a + tiny && *c < b - tiny).collect();
+    inner.sort_by(f64::total_cmp);
+    inner.dedup_by(|x, y| (*x - *y).abs() <= tiny);
+    if inner.len() > crate::breakpoints::MAX_POINTS {
+        return Err(Trouble::TooManyPoints);
+    }
+    points.extend(inner);
+    points.push(b);
+    let mut total = C::new(0.0, 0.0);
+    for w in points.windows(2) {
+        let (x0, x1) = (w[0], w[1]);
+        let h = 0.5 * (x1 - x0);
+        total += toward_end_c(f, x0, 1.0, h, tol, budget)?;
+        total += toward_end_c(f, x1, -1.0, h, tol, budget)?;
+        if !c_finite(total) {
+            return Ok(C::new(f64::NAN, f64::NAN));
+        }
     }
     Ok(total)
 }
