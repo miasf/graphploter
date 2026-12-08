@@ -745,6 +745,122 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    // 文書 11 の PT4。⚙ の項目（塗り分け setPaint・点を調べる setProbe・位相を調べる topology）を入れた状態で開く。
+    // 集合の名前は、ほかの群と被りにくい文字にする（同じ名前は全部の式で同じものになる）。7 の説明（弧状連結）はエンジンが判定しないので、名前に固定の文で書く
+    title: '点集合位相',
+    samples: [
+      {
+        label: '開・閉・どちらでもない（開いた円板・閉じた円板・左半分の縁だけ含まない円板。塗り分け）',
+        flat: true,
+        view: { dims: 3, half: 4.5, xy: [-4.6, 4.6, -1.8, 1.8] },
+        items: [
+          { latex: '\\left\\{\\left(x,y\\right)\\mid\\left(x+3\\right)^2+y^2<1\\right\\}', options: { color: '#c74440', setPaint: true } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid x^2+y^2\\le1\\right\\}', options: { color: '#2d70b3', setPaint: true } },
+          {
+            latex: '\\left\\{\\left(x,y\\right)\\mid\\left(x-3\\right)^2+y^2<1\\right\\}\\cup\\left\\{\\left(x,y\\right)\\mid\\left(x-3\\right)^2+y^2\\le1,x\\ge3\\right\\}',
+            options: { color: '#388c46', setPaint: true },
+          },
+        ],
+      },
+      {
+        label: '境界は「= 0 の線」とは限らない（y² ≥ 0 は境界なし・(r² − 1)² ≤ 0 は集合が境界そのもの・0 < r² ≤ 1 は境界が円と原点）',
+        flat: true,
+        view: { dims: 3, half: 3.5, xy: [-3.6, 3.6, -1.6, 1.6] },
+        items: [
+          { latex: '\\left\\{\\left(x,y\\right)\\mid y^2\\ge0\\right\\}', options: { color: '#6042a6', opacity: 0.25, setPaint: true } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid\\left(\\left(x+2\\right)^2+y^2-1\\right)^2\\le0\\right\\}', options: { color: '#c74440', setPaint: true } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid0<\\left(x-2\\right)^2+y^2\\le1\\right\\}', options: { color: '#2d70b3', setPaint: true } },
+        ],
+      },
+      {
+        label: 'U と ∂U・閉包・内部（円環 1 < r² ≤ 4。表示を切り替えて見比べる）',
+        flat: true,
+        view: { dims: 3, half: 2.5 },
+        items: [
+          // ∂U・閉包・内部は隠して開く（全部の線が実線の ∂U を重ねると、U の内側の破線が見えなくなる）。表示を切り替えて見比べる
+          { latex: 'U=\\left\\{\\left(x,y\\right)\\mid1<x^2+y^2\\le4\\right\\}', options: { color: '#2d70b3', opacity: 0.5, setPaint: true } },
+          { latex: '\\partial U', options: { color: '#c74440', visible: false } },
+          { latex: '\\overline{U}', options: { color: '#388c46', visible: false } },
+          { latex: 'U^{\\circ}', options: { color: '#6042a6', visible: false } },
+        ],
+      },
+      {
+        label: '近傍 B(p, ε)（角 (0, 0) を除いた正方形。点 p = (a, b) と ε をスライダーで。p が角なら境界点で、集合に入らない）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 1.2, xy: [-0.7, 1.7, -0.7, 1.7] },
+        items: [
+          { latex: 'a=0', param: 'a', options: { slider: { min: -0.5, max: 1.5, complex: false, stack: false } } },
+          { latex: 'b=0', param: 'b', options: { slider: { min: -0.5, max: 1.5, complex: false, stack: false } } },
+          { latex: '\\varepsilon=0.3', param: 'varepsilon', options: { slider: { min: 0.05, max: 1.5, step: 0.05, complex: false, stack: false } } },
+          {
+            latex: '\\left\\{\\left(x,y\\right)\\mid0\\le x\\le1,0\\le y\\le1,x^2+y^2\\ne0\\right\\}',
+            options: { color: '#2d70b3', setPaint: true, setProbe: { point: '\\left(a,b\\right)', eps: '\\varepsilon', metric: 2 } },
+          },
+        ],
+      },
+      {
+        label: '距離で球の形が変わる |x|ᵖ + |y|ᵖ < 1（p を ▶。d₁ のひし形 ⊂ d₂ の円 ⊂ d∞ の正方形と、1/√2 倍の円・1/2 倍の正方形の入れ子 = 同じ開集合を作る）',
+        flat: true,
+        openFolder: true,
+        play: 'p',
+        view: { dims: 3, half: 1.4 },
+        items: [
+          { latex: 'p=1', param: 'p', options: { slider: { min: 1, max: 20, complex: false, stack: false } } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid\\left|x\\right|^p+\\left|y\\right|^p<1\\right\\}', options: { color: '#c74440', opacity: 0.35 } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid\\max\\left(\\left|x\\right|,\\left|y\\right|\\right)<1\\right\\}', options: { color: '#6042a6', opacity: 0.12 } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid\\left|x\\right|+\\left|y\\right|<1\\right\\}', options: { color: '#2d70b3', opacity: 0.12 } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid x^2+y^2<\\frac{1}{2}\\right\\}', options: { color: '#388c46', opacity: 0.2 } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid\\max\\left(\\left|x\\right|,\\left|y\\right|\\right)<\\frac{1}{2}\\right\\}', options: { color: '#6042a6', opacity: 0.2 } },
+        ],
+      },
+      {
+        label: '数列の集積点（{(1/n, 0)} と閉包、{((−1)ⁿ(1 + 1/n), 0)}。集積点は白丸、閉包で足した点は塗った丸）',
+        flat: true,
+        view: { dims: 3, half: 2.4, xy: [-2.4, 2.4, -1, 1] },
+        items: [
+          { latex: '\\left\\{\\left(\\frac{1}{n},0\\right)\\mid n\\in\\mathbb{N}\\right\\}', options: { color: '#2d70b3' } },
+          { latex: '\\overline{\\left\\{\\left(\\frac{1}{n},0\\right)\\mid n\\in\\mathbb{N}\\right\\}}', options: { color: '#c74440' } },
+          { latex: '\\left\\{\\left(\\left(-1\\right)^n\\left(1+\\frac{1}{n}\\right),0\\right)\\mid n\\in\\mathbb{N}\\right\\}', options: { color: '#388c46' } },
+        ],
+      },
+      {
+        label: '位相幾何学者の正弦曲線 S と閉包（S は連結で、弧状連結でもある。閉包も連結だが、弧状連結でない: 線分の点から曲線の点へ、途切れずに行く道が無い）',
+        flat: true,
+        view: { dims: 3, half: 1.3, xy: [-0.25, 1.1, -1.3, 1.3] },
+        items: [
+          { latex: '\\left\\{\\left(x,\\sin\\frac{1}{x}\\right)\\mid0<x\\le1\\right\\}', options: { color: '#2d70b3' } },
+          { latex: '\\overline{\\left\\{\\left(x,\\sin\\frac{1}{x}\\right)\\mid0<x\\le1\\right\\}}', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'カントール集合（深さ n: 区間 2ⁿ 個・長さ (2/3)ⁿ。深さを増やすと内部が無くなるが、点は残る: 閉集合で、内部が空で、孤立点が無い）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 0.6, xy: [-0.1, 1.1, -0.6, 0.6] },
+        items: [
+          { latex: 'n=3', param: 'n', options: { slider: { min: 0, max: 6, step: 1, stepExpr: '1', complex: false, stack: false } } },
+          {
+            latex: '\\left\\{\\left(x,y\\right)\\mid0\\le x\\le1\\right\\}\\cap\\bigcap_{k=0}^{n-1}\\left\\{\\left(x,y\\right)\\mid\\left|\\operatorname{mod}\\left(3^{k+1}x,3\\right)-\\frac{3}{2}\\right|\\ge\\frac{1}{2}\\right\\}',
+            options: { color: '#2d70b3' },
+          },
+        ],
+      },
+      {
+        label: '集合の境界と曲面の縁（球面は縁 0 本・半球は縁 1 本 = 円。⚙「位相を調べる」で数える。ℝ³ の集合としての境界は、どちらも曲面そのもの）',
+        view: { dims: 3, half: 2.4 },
+        // 縁の数は ⚙「位相を調べる」（文書 1 の U0）で出す。不等式で切り取った陰関数の曲面は調べられないので、半球は媒介変数で書く
+        items: [
+          { latex: '\\left(x+1.2\\right)^2+y^2+z^2=1', options: { color: '#2d70b3', opacity: 0.6, topology: true } },
+          {
+            latex: '\\left(1.2+\\sin u\\cos v,\\sin u\\sin v,\\cos u\\right)',
+            options: { color: '#c74440', opacity: 0.85, topology: true, ranges: { u: ['0', '\\frac{\\pi}{2}'], v: TWO_PI } },
+          },
+        ],
+      },
+    ],
+  },
+  {
     title: 'ベクトル・行列',
     samples: [
       { label: '回転する場 (−y, x, 0)', items: [{ latex: '\\left(-y,x,0\\right)', options: { color: '#2d70b3' } }] },
