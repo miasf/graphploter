@@ -1247,6 +1247,20 @@ struct Expander<'a> {
     probing_limit: bool,
     limit_sample_depth: usize,
     limit_samples_left: usize,
+    /// 複素積分の経路の片を積分している間だけ（文書 6 の Z2。[`Expander::contour_integral`] が立て、
+    /// [`Expander::closed_integral_value`] の値が複素数の道が読む）
+    contour_piece: Option<PieceInfo>,
+}
+
+/// 積分している経路の片（文書 6 の Z2）
+#[derive(Clone)]
+struct PieceInfo {
+    /// 区間を分ける点（経路の近くの特異点に一番近い t）。特異点を探せなかった（式を複素平面で計算できない）なら None
+    cuts: Option<Vec<f64>>,
+    /// γ(t)（文言に出す z の値）
+    gamma: Expr,
+    /// 経路のすぐ近く（長さの 1/100 以内）の特異点の説明（「z ≈ 0.999（1 位の極、距離 0.001）」）。値を確かめられないときの文言に使う
+    near: Option<String>,
 }
 
 /// 式を展開して、今までの節だけの式にする。新しい節を使っていない式は、そのまま返す
@@ -1446,6 +1460,7 @@ impl<'a> Expander<'a> {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
+            contour_piece: None,
         }
     }
 
@@ -3240,9 +3255,9 @@ impl<'a> Expander<'a> {
                 return Ok(Expr::Num(value));
             }
         }
-        // 値が定数になる積分は、適応型の積分で 1 つの数にする（決まった点の和より、ずっと正確）
+        // 値が定数になる積分は、適応型の積分で 1 つの数にする（決まった点の和より、ずっと正確）。値が複素数のこともある（文書 6 の Z2）
         if let Some(v) = self.closed_integral(var, &lo, &hi, body)? {
-            return Ok(Expr::Num(v));
+            return Ok(if v.im == 0.0 { Expr::Num(v.re) } else { crate::diff::add(Expr::Num(v.re), crate::diff::mul(Expr::Num(v.im), Expr::Const(crate::parser::Constant::I))) });
         }
         let inf = |e: &Expr| match e {
             Expr::Num(v) if v.is_infinite() => Some(v.signum()),
@@ -3527,7 +3542,8 @@ impl<'a> Expander<'a> {
         let [lo, hi] = args else { return Err("主値（PV）は、∫_a^b … dt の形の定積分に付けてください".into()) };
         let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
         match self.closed_integral_pv(var, &lo, &hi, body, true)? {
-            Some(v) => Ok(Expr::Num(v)),
+            // 主値は実数の道だけ（値が複素数の道は主値を取らない）
+            Some(v) => Ok(Expr::Num(v.re)),
             None => Err("主値（PV）は、値が定数になる定積分（端と中身が、積分の変数とパラメータだけの式）だけ計算できます".into()),
         }
     }
@@ -3559,12 +3575,12 @@ impl<'a> Expander<'a> {
     /// すぐ内側に続く積分 ∫∫∫（内側の端は外側の積分の変数の式でよい）も、まとめて入れ子のまま計算する
     /// （内側を決まった点の和にすると、内側の誤差がそのまま残る）。定数にならない・計算が多すぎるときは None
     /// （今までの、点の和の式にする道に任せる）
-    fn closed_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<f64>, String> {
+    fn closed_integral(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr) -> Result<Option<num_complex::Complex64>, String> {
         self.closed_integral_pv(var, lo, hi, body, false)
     }
 
     /// [`Self::closed_integral`]。`pv` ならコーシーの主値（区間の中の特異点の両側を、等しい距離でまとめて積分する）
-    fn closed_integral_pv(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Result<Option<f64>, String> {
+    fn closed_integral_pv(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Result<Option<num_complex::Complex64>, String> {
         // 端に ∞ がある積分で誤差が目標に届かないのは、ほとんど発散しているとき（∫₀^∞ 1 dt など）
         match self.closed_integral_value(var, lo, hi, body, pv) {
             Some(Err(e)) => Err(e),
@@ -3574,8 +3590,10 @@ impl<'a> Expander<'a> {
         }
     }
 
-    /// [`Self::closed_integral`] の本体。(値, 誤差が目標に届かなかったか, 端に ∞ があるか)。値を出せない理由が分かれば Err
-    fn closed_integral_value(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Option<Result<(f64, bool, bool), String>> {
+    /// [`Self::closed_integral`] の本体。(値, 誤差が目標に届かなかったか, 端に ∞ があるか)。値を出せない理由が分かれば Err。
+    /// 値は、中身が複素数の 1 重の定積分（文書 6 の Z2）だけ複素数で、ほかは実数
+    fn closed_integral_value(&mut self, var: &str, lo: &Expr, hi: &Expr, body: &Expr, pv: bool) -> Option<Result<(num_complex::Complex64, bool, bool), String>> {
+        let real = |v: f64| num_complex::Complex64::new(v, 0.0);
         use crate::eval::Program;
         let mut levels: Vec<(String, Expr, Expr)> = vec![(var.to_string(), lo.clone(), hi.clone())];
         let mut inner = body;
@@ -3632,25 +3650,37 @@ impl<'a> Expander<'a> {
                 }
             };
             let (a, b) = (at(&bounds[0].0), at(&bounds[0].1));
+            // 中身の値が複素数（文書 6 の Z2。複素積分を媒介変数にしたもの）: 実部と虚部を同時に積む適応型の求積
+            // （実数の道は as_real で NaN にして、決まった点の数の和に落ちる。1.2 の調べ）
+            let complex = !pv && a.is_finite() && b.is_finite();
+            if complex && complex_valued(&f, a, b) {
+                return Some(self.complex_closed(&g, &f, var, a, b));
+            }
             // 多項式なら有理数で正確に（被積分関数の値そのものが丸めで 1 や t を失う (t + 10¹⁶) − 10¹⁶ など。#204）
             if !pv && a.is_finite() && b.is_finite() {
                 if let Some(v) = crate::groebner::polynomial_integral(&g, var, self.params, a, b) {
-                    return Some(Ok((v, false, false)));
+                    return Some(Ok((real(v), false, false)));
                 }
             }
             let found = crate::breakpoints::find(&g, var, self.params, a, b);
             if found.too_many_singular {
                 return Some(Err(trouble_message(var, crate::quad::Trouble::TooManyPoints)));
             }
+            // 値が複素数の点に当たったか（区間の一部だけ複素数の中身。調べた 33 点に入らなかった）
+            let saw_complex = std::cell::Cell::new(false);
             let mut h = |ts: &[f64], out: &mut [f64]| {
                 let mut vals = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
                 f.eval_batch(&[ts], &mut vals);
                 for (o, v) in out.iter_mut().zip(&vals) {
                     *o = crate::eval::as_real(*v);
+                    if o.is_nan() && v.re.is_finite() && v.im.is_finite() {
+                        saw_complex.set(true);
+                    }
                 }
             };
             let tol = crate::quad::Tol { rel: 1e-10, panels: 20_000, ends: false };
             match crate::quad::integrate_split(&mut h, a, b, &found.points, pv, tol, &budget) {
+                Ok(v) if complex && !v.is_finite() && saw_complex.get() => return Some(self.complex_closed(&g, &f, var, a, b)),
                 Ok(_) if budget.exhausted() => {
                     // 今までの点の和の式に戻すと、意味の無い数になることがある（端の近くで激しく振動する関数など）
                     return Some(Err("計算の回数の上限に届いたので、積分の値を確かめられません（中身が激しく振動する・発散しうる所が多いなど）".into()));
@@ -3665,7 +3695,7 @@ impl<'a> Expander<'a> {
             nested_integral(&bounds, &f, 0, [0.0; 3], &budget, limit_sample)
         };
         if limit_sample && (budget.exhausted() || budget.rough.get() || !v.is_finite()) {
-            return Some(Ok((f64::NAN, true, infinite)));
+            return Some(Ok((real(f64::NAN), true, infinite)));
         }
         if budget.nondecay.get() {
             return Some(Err("振動が小さくならないので、積分は収束しません（上の端までの積分が振動し続けて、極限がありません）".into()));
@@ -3678,13 +3708,89 @@ impl<'a> Expander<'a> {
         }
         if !v.is_finite() {
             // 端に ∞ があって有限の値にならない: 発散している（今までの点の和にすると、意味の無い数になる）
-            return infinite.then_some(Ok((v, true, true)));
+            return infinite.then_some(Ok((real(v), true, true)));
         }
         let rough = budget.rough.get();
         if rough {
             add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
         }
-        Some(Ok((v, rough, infinite)))
+        Some(Ok((real(v), rough, infinite)))
+    }
+
+    /// 中身の値が複素数の 1 重の定積分 $\int_a^b g(t)\,dt$（文書 6 の Z2。`f` は g を `var` の Program にしたもの）。
+    /// 区間を分ける点は、複素積分の経路の片なら [`Self::contour_integral`] が探した特異点の t、ふつうの積分なら `var` を複素数にして
+    /// 実軸の区間 [a, b] の近くの特異点を探す（同じ [`crate::contour::near_path`]）。[`crate::quad::integrate_split_c`] で積み、
+    /// 端・分けた点で発散すれば「…の上に特異点」、収束を確かめられない・誤差が目標に届かない・値が有限でなければ
+    /// 「…の近くに特異点がある可能性」の誤り（値を黙って返さない。担当 A の理由）
+    fn complex_closed(&mut self, g: &Expr, f: &crate::eval::Program, var: &str, a: f64, b: f64) -> Result<(num_complex::Complex64, bool, bool), String> {
+        use crate::contour::SingularKind;
+        use crate::quad::Trouble;
+        // 経路の片の積分（中身の中の別の積分は、経路の片ではない）
+        let piece = if var == crate::contour::PATH_VAR { self.contour_piece.clone() } else { None };
+        let place = if piece.is_some() { "経路" } else { "積分の範囲" };
+        // 文言の点: 経路なら z = γ(t)、ふつうの積分なら積分の変数の値
+        let gamma = piece.as_ref().and_then(|p| crate::eval::Program::compile_with(&p.gamma, &[crate::contour::PATH_VAR], self.params).ok());
+        let point = |t: f64| -> String {
+            match &gamma {
+                Some(p) => {
+                    let mut o = [num_complex::Complex64::new(0.0, 0.0)];
+                    p.eval_batch(&[&[t]], &mut o);
+                    format!("z ≈ {}", complex_text(o[0]))
+                }
+                None => format!("{var} ≈ {}", short_number(t)),
+            }
+        };
+        let mut close = piece.as_ref().and_then(|p| p.near.clone());
+        // ふつうの積分で見つけた特異点（値の丸めの誤差の確かめに使う。経路の片は contour_integral が全体で確かめる）
+        let mut found: Vec<crate::contour::NearSingularity> = Vec::new();
+        let cuts: Vec<f64> = match piece.as_ref().and_then(|p| p.cuts.clone()) {
+            Some(c) => c,
+            None => {
+                let seg = crate::contour::param(&Expr::Var(var.into()), var, Expr::Num(a), Expr::Num(b), crate::contour::Shape::Segment)?;
+                match crate::contour::near_path(g, var, &seg, self.params) {
+                    Some(near) => {
+                        if let Some(n) = near.iter().find(|n| n.on_path && matches!(n.s.kind, SingularKind::Pole(_))) {
+                            return Err(format!(
+                                "{place}の上に中身の特異点（{}）があります（{}）。そこで中身が発散するので、積分は発散します",
+                                singular_kind_text(n.s.kind),
+                                point(n.t)
+                            ));
+                        }
+                        if let Some(n) = near.iter().find(|n| n.dist < 1e-2 * (b - a)) {
+                            close = Some(near_text(var, n));
+                        }
+                        let cuts = near.iter().filter(|n| n.dist <= 0.25 * (b - a)).map(|n| n.t).collect();
+                        found = near;
+                        cuts
+                    }
+                    None => Vec::new(),
+                }
+            }
+        };
+        let budget = crate::quad::Budget::new(CLOSED_BUDGET);
+        let tol = crate::quad::Tol { rel: 1e-10, panels: 20_000, ends: false };
+        let mut h = |ts: &[f64], out: &mut [num_complex::Complex64]| f.eval_batch(&[ts], out);
+        let maybe = |why: String| match &close {
+            // 特異点が見つかっていて、とても近い: 丸めの誤差で値を確かめられない
+            Some(c) => format!("{place}のすぐ近くに特異点 {c}があり、{why}。値を出しません（{place}を少しずらしてください）"),
+            None => format!("{place}の近くに特異点がある可能性があります（{why}）。値を出しません（{place}を少しずらして確かめてください）"),
+        };
+        match crate::quad::integrate_split_c(&mut h, a, b, &cuts, tol, &budget) {
+            // 見つけた特異点がすぐ近くにある（上ではない）: 端の近くまで分けきれずに発散に見えた
+            Err(Trouble::Diverges { .. }) if close.is_some() => {
+                Err(maybe(format!("{} の近くで中身が大きくなりすぎて、積分が収束するかを確かめられません", point(cuts_near(&cuts, a, b)))))
+            }
+            Err(Trouble::Diverges { at, .. }) => Err(format!("{place}の上に特異点があります（{} の近くで中身が発散します）。積分は発散します", point(at))),
+            Err(Trouble::Unsure { at, .. }) => Err(maybe(format!("{} の近くで中身が大きくなり、積分が収束するかを確かめられません", point(at)))),
+            Err(Trouble::TooManyPoints) => Err(maybe("中身が発散しうる点が多すぎて、区間を分けきれません".into())),
+            Ok(_) if budget.exhausted() => Err(maybe("計算の回数の上限に届きました".into())),
+            Ok(v) if !(v.re.is_finite() && v.im.is_finite()) => Err(maybe("値が有限になりません".into())),
+            Ok(_) if budget.rough.get() => Err(maybe("積分の誤差の見積もりが目標（10⁻¹⁰）に届きません".into())),
+            Ok(v) => {
+                check_rounding(v, &found, place, var, b - a)?;
+                Ok((v, false, false))
+            }
+        }
     }
 
     /// 添字つきの最大・最小 $\max_{t \in [a, b]} g(t)$（計画 M12）: 範囲を 64 等分した 65 点での値の max・min（近似）
@@ -5278,15 +5384,63 @@ impl<'a> Expander<'a> {
         if matches!(g, Expr::Tuple(_) | Expr::List(_)) {
             return Err("複素積分の中身は、数の値の式（f(z)）にしてください".into());
         }
+        // 経路の近く・上の特異点（文書 6 の Z2）: 経路の上の極は誤り、近くの特異点はその点に一番近い t で区間を分ける
+        let length = crate::contour::Traced::new(c, self.params).map_or(0.0, |t| t.length);
+        let near = self.contour_singularities(c, &g, zvar)?;
+        let close = near.as_ref().and_then(|v| v.iter().find(|n| n.dist < 1e-2 * length)).map(|n| near_text("z", n));
         let mut total: Option<Expr> = None;
-        for (f, a, b) in crate::contour::integrand(c, &g, zvar, arc) {
-            let v = self.integral(crate::contour::PATH_VAR, &[a, b], &f)?;
+        for (k, (f, a, b)) in crate::contour::integrand(c, &g, zvar, arc).into_iter().enumerate() {
+            let cuts = near.as_ref().map(|v| v.iter().filter(|n| n.piece == k).map(|n| n.t).collect());
+            let prev = self.contour_piece.replace(PieceInfo { cuts, gamma: c.pieces[k].gamma.clone(), near: close.clone() });
+            let v = self.integral(crate::contour::PATH_VAR, &[a, b], &f);
+            self.contour_piece = prev;
+            let v = v?;
             total = Some(match total {
                 None => v,
                 Some(s) => crate::diff::add(s, v),
             });
         }
-        total.ok_or_else(|| "内部エラー: 経路の片が無い".into())
+        let mut total = total.ok_or_else(|| "内部エラー: 経路の片が無い".to_string())?;
+        // 値が数のとき（座標を使う積分は、点ごとの和の式のまま）
+        let mut left = Vec::new();
+        total.collect_vars(&mut left);
+        if let (Some(near), true) = (&near, left.is_empty()) {
+            // 片のつなぎ目・閉じた経路の始めと終わりの、t の丸めの隙間（10⁻¹⁶）を閉じる（特異点がつなぎ目の近くにあると、隙間の分が抜ける）
+            if let Some(s) = crate::contour::seam_terms(&g, zvar, c, self.params, arc).filter(|s| s.norm() > 0.0) {
+                total = crate::diff::add(total, crate::diff::add(Expr::Num(s.re), crate::diff::mul(Expr::Num(s.im), Expr::Const(crate::parser::Constant::I))));
+            }
+            if let Some(v) = self.constant_value(&total) {
+                check_rounding(v, near, "経路", "z", length)?;
+            }
+        }
+        Ok(total)
+    }
+
+    /// 複素積分の中身 g（`zvar` の式）の、経路の近くの特異点（文書 6 の Z2。[`crate::contour::near_path`]）。
+    /// 経路の上の極は誤り（積分は発散する。決めたこと D4）。
+    /// 式か経路を数にできない（座標を使う）ときは None（今の適応型の求積のまま。値が有限でなければ誤り）
+    fn contour_singularities(&self, c: &crate::contour::Contour, g: &Expr, zvar: &str) -> Result<Option<Vec<crate::contour::NearSingularity>>, String> {
+        use crate::contour::SingularKind;
+        // パラメータを使っていれば、スライダーが動いたら計算し直す（経路の上の誤りの行も）
+        let mut used = Vec::new();
+        g.collect_vars(&mut used);
+        for p in &c.pieces {
+            for e in [&p.gamma, &p.a, &p.b] {
+                e.collect_vars(&mut used);
+            }
+        }
+        for v in used.iter().filter(|v| self.params.contains_key(v.as_str())) {
+            note_param(v);
+        }
+        let Some(near) = crate::contour::near_path(g, zvar, c, self.params) else { return Ok(None) };
+        if let Some(n) = near.iter().find(|n| n.on_path && matches!(n.s.kind, SingularKind::Pole(_))) {
+            return Err(format!(
+                "経路の上に特異点（{}）があります（z ≈ {}）。経路の上に極があると、積分は発散します（経路を少しずらしてください）",
+                singular_kind_text(n.s.kind),
+                complex_text(n.s.z)
+            ));
+        }
+        Ok(Some(near))
     }
 
     fn region_integral(&mut self, args: &[Expr]) -> Result<Expr, String> {
@@ -6614,12 +6768,79 @@ fn has_integral(e: &Expr) -> bool {
     }
 }
 
+/// 複素数の短い文字列（文言に出す。0.999・1 + 2i・−i）
+fn complex_text(z: num_complex::Complex64) -> String {
+    let tiny = 1e-9 * z.norm();
+    let (re, im) = (if z.re.abs() <= tiny { 0.0 } else { z.re }, if z.im.abs() <= tiny { 0.0 } else { z.im });
+    let imag = |v: f64| {
+        let s = short_number(v.abs());
+        if s == "1" { "i".to_string() } else { format!("{s}i") }
+    };
+    match (re == 0.0, im == 0.0) {
+        (_, true) => short_number(re),
+        (true, false) => format!("{}{}", if im < 0.0 { "−" } else { "" }, imag(im)),
+        _ => format!("{} {} {}", short_number(re), if im < 0.0 { "−" } else { "+" }, imag(im)),
+    }
+}
+
+/// 経路のすぐ近くの特異点のための、丸めの誤差の目安（[`crate::contour::NearSingularity::rounding`]）を確かめて、説明を 1 つ書く（文書 6 の Z2）。
+/// 値の大きさ（1 より小さければ 1）の 10⁻⁴ 倍より大きければ、値は意味が無いので誤り。10⁻⁸ 倍（極が経路に近い所の目標）より大きければ、
+/// 説明に誤差を書く（値を黙って返さない）。そうでなく、経路の長さの 1/100 より近い特異点があれば、そこで区間を分けたと書く
+fn check_rounding(v: num_complex::Complex64, near: &[crate::contour::NearSingularity], place: &str, var: &str, length: f64) -> Result<(), String> {
+    let Some(n) = near.iter().filter(|n| !n.on_path).max_by(|a, b| a.rounding.total_cmp(&b.rounding)) else { return Ok(()) };
+    let scale = v.norm().max(1.0);
+    if n.rounding > 1e-4 * scale {
+        return Err(format!(
+            "{place}のすぐ近くに特異点 {}があり、丸めの誤差（{} 程度）が大きすぎて値を確かめられません。値を出しません（{place}を少しずらしてください）",
+            near_text(var, n),
+            crate::sci2(n.rounding)
+        ));
+    }
+    if n.rounding > 1e-8 * scale {
+        add_note(&format!("{place}のすぐ近くに特異点 {}があるので、値の誤差は ±{} 程度です（丸めの限界）", near_text(var, n), crate::sci2(n.rounding)));
+    } else if let Some(n) = near.iter().find(|n| !n.on_path && n.dist < 1e-2 * length) {
+        add_note(&format!("{place}のすぐ近くに特異点 {}があります。その点で積分の区間を分けて計算しました", near_text(var, n)));
+    }
+    Ok(())
+}
+
+/// 分けた点のうち区間の真ん中に近いもの（無ければ端 a）。文言の点に使う
+fn cuts_near(cuts: &[f64], a: f64, b: f64) -> f64 {
+    cuts.iter().copied().filter(|t| *t > a && *t < b).next().unwrap_or(a)
+}
+
+/// 見つけた特異点の説明（「z ≈ 0.999（1 位の極、距離 0.001）」）
+fn near_text(var: &str, n: &crate::contour::NearSingularity) -> String {
+    format!(
+        "{var} ≈ {}（{}、距離 {}）",
+        complex_text(n.s.z),
+        singular_kind_text(n.s.kind),
+        if n.dist >= 1e-4 { short_number(n.dist) } else { crate::sci2(n.dist) }
+    )
+}
+
+/// 特異点の種類の文字（「1 位の極」）
+fn singular_kind_text(k: crate::contour::SingularKind) -> String {
+    match k {
+        crate::contour::SingularKind::Pole(m) => format!("{m} 位の極"),
+        crate::contour::SingularKind::Other => "極でない特異点".into(),
+    }
+}
+
 /// 数を短く書く（0.3・1.5708・−2）
 fn short_number(v: f64) -> String {
     let s = format!("{:.6}", v);
     let s = s.trim_end_matches('0').trim_end_matches('.');
     let s = if s == "-0" { "0" } else { s };
     s.replace('-', "−")
+}
+
+/// 中身の値が複素数か（区間 [a, b] の中の 33 点のどれかで、値が数で、虚部が [`crate::eval::as_real`] で捨てられない大きさ）。文書 6 の Z2
+fn complex_valued(f: &crate::eval::Program, a: f64, b: f64) -> bool {
+    let ts: Vec<f64> = (0..33).map(|k| a + (b - a) * (k as f64 + 0.371) / 33.0).collect();
+    let mut vals = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
+    f.eval_batch(&[&ts], &mut vals);
+    vals.iter().any(|v| v.re.is_finite() && v.im.is_finite() && crate::eval::as_real(*v).is_nan())
 }
 
 /// 端の検査で値を出せないときの、理由の文（計画 stage2b の 2.2。決めたこと 2: 確かめられないときは、そう書く）
