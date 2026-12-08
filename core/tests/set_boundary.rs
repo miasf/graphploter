@@ -794,7 +794,8 @@ fn boundary_of_curves_is_an_error_but_surface_edges_are_integrated() {
 }
 
 /// 時間（ネイティブの --release。ほかのビルドで忙しい PC では落ちることがあるので、3 回の最小）:
-/// 2D の行は 20 ms・球は 300 ms・殻は 1 秒以内
+/// 2D の行は 20 ms（円環の 2 行は 30 ms）・球は 300 ms・殻は 1 秒以内。
+/// 円環は BD5 の精密な境界の検査（面積の求積）を残すと決めた（2026-12-08、利用者「おすすめどおり」）ので、静かな PC でも 21〜22 ms かかる
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn boundary_integral_times() {
@@ -817,6 +818,8 @@ fn boundary_integral_times() {
             1.0
         } else if src.contains("(x,y,z)") {
             1.0
+        } else if src.contains("1<=x^2+y^2<=4") || src.contains("x^2+y^2<=1⦄)") {
+            0.03
         } else {
             0.02
         };
