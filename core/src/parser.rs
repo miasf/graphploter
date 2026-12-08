@@ -583,9 +583,36 @@ fn named_tokens() -> Vec<(&'static str, Tok)> {
     v
 }
 
+/// [`named_tokens`] を、読むときに使う形にした表（最初の 1 回だけ作る）。
+/// 前は [`tokenize`] のたびに作り直して並べ替えていた（数百の名前。画面の条件・スライダーの範囲の式を毎コマ計算すると、読む時間の約 8 割）
+struct NameTable {
+    /// 名前の最初の文字 → その文字で始まる名前（文字の並び）と字句。長い名前から順（同じ長さは [`named_tokens`] の順）
+    by_first: std::collections::HashMap<char, Vec<(Vec<char>, Tok)>>,
+    /// 数字を含む名前（hyp2F1 など。英字の並びの外まで見て探す）。順は [`named_tokens`] と同じ
+    with_digits: Vec<(Vec<char>, Tok)>,
+}
+
+fn name_table() -> &'static NameTable {
+    static TABLE: std::sync::OnceLock<NameTable> = std::sync::OnceLock::new();
+    TABLE.get_or_init(|| {
+        let mut by_first: std::collections::HashMap<char, Vec<(Vec<char>, Tok)>> = std::collections::HashMap::new();
+        let mut with_digits = Vec::new();
+        for (name, tok) in named_tokens() {
+            let cs: Vec<char> = name.chars().collect();
+            if cs.iter().any(|d| d.is_ascii_digit()) {
+                with_digits.push((cs.clone(), tok.clone()));
+            }
+            if let Some(&c) = cs.first() {
+                by_first.entry(c).or_default().push((cs, tok));
+            }
+        }
+        NameTable { by_first, with_digits }
+    })
+}
+
 pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
     let chars: Vec<char> = src.chars().collect();
-    let names = named_tokens();
+    let names = name_table();
     let mut out = Vec::new();
     let mut i = 0;
 
@@ -618,22 +645,19 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
         if letter(c) {
             while i < chars.len() && letter(chars[i]) {
                 // 数字を含む名前（hyp2F1 など）は英字の並びの外まで見て探す
-                let full: String = chars[i..].iter().collect();
-                if let Some((name, tok)) =
-                    names.iter().find(|(n, _)| n.chars().any(|d| d.is_ascii_digit()) && full.starts_with(n))
-                {
+                if let Some((name, tok)) = names.with_digits.iter().find(|(n, _)| chars[i..].starts_with(n)) {
                     out.push(Token { tok: tok.clone(), pos: i });
-                    i += name.chars().count();
+                    i += name.len();
                     continue;
                 }
                 let mut end = i;
                 while end < chars.len() && letter(chars[end]) {
                     end += 1;
                 }
-                let rest: String = chars[i..end].iter().collect();
-                if let Some((name, tok)) = names.iter().find(|(n, _)| rest.starts_with(n)) {
+                let rest = &chars[i..end];
+                if let Some((name, tok)) = names.by_first.get(&chars[i]).and_then(|l| l.iter().find(|(n, _)| rest.starts_with(n))) {
                     out.push(Token { tok: tok.clone(), pos: i });
-                    i += name.chars().count();
+                    i += name.len();
                 } else {
                     out.push(Token { tok: Tok::Var(chars[i].to_string()), pos: i });
                     i += 1;
