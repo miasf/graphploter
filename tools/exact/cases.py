@@ -2530,9 +2530,9 @@ ode_row("y'''-y'=sinh(x)", r"y=C_1+C_2e^{x}+C_3e^{-x}+\frac{x\sinh x}{2}", '(C_1
 ode_row("y''-49y=sinh(3x)", r"y=C_1e^{7x}+C_2e^{-7x}-\frac{\sinh 3x}{40}", '((C_1*(e)^((7*x)))+(C_2*(e)^(((-7)*x)))+((-1/40)*sinh((3*x))))', source="SymPy（ode 2 階以上）")
 ode_row("y''''+y''=x", r"y=C_1+C_2x+C_3\cos x+C_4\sin x+\frac{x^{3}}{6}", '(C_1+(C_2*x)+(C_3*cos(x))+(C_4*sin(x))+((1/6)*(x)^(3)))', source="自作")
 ode_row("x'=x+y, y'=y", r"x=\left(C_1+C_2t\right)e^{t},\ y=C_2e^{t}", ['((C_1*(e)^(t))+(C_2*t*(e)^(t)))', '(C_2*(e)^(t))'], source="自作")
-ode_row("y''+y=x sin(x-2)", r"y=C_1\cos x+C_2\sin x-\frac{x^{2}\cos\left(x-2\right)}{4}+\frac{x\sin\left(x-2\right)}{4}", 'C_1*cos(x)+C_2*sin(x)-x**2*cos(x-2)/4+x*sin(x-2)/4', source="SymPy（ode 2 階以上）")
+ode_row("y''+y=x sin(x-2)", r"y=C_1\cos x+C_2\sin x+\frac{-x^{2}\cos\left(x-2\right)+x\sin\left(x-2\right)}{4}", 'C_1*cos(x)+C_2*sin(x)-x**2*cos(x-2)/4+x*sin(x-2)/4', source="SymPy（ode 2 階以上）")
 ode_row("y''''=1/x", r"y=C_1+C_2x+C_3x^{2}+C_4x^{3}+\frac{x^{3}\ln\left|x\right|}{6}", 'C_1+C_2*x+C_3*x**2+C_4*x**3+x**3*ln(abs(x))/6', source="SymPy（ode 2 階以上）")
-ode_row("y''+9y=1/cos(x)", r"y=C_1\cos 3x+C_2\sin 3x-\frac{x\sin 3x}{3}-\frac{\cos 3x\ln\left|\cos x\right|}{3}+\frac{\cos x}{3}", 'C_1*cos(3*x)+C_2*sin(3*x)-x*sin(3*x)/3-cos(3*x)*ln(abs(cos(x)))/3+cos(x)/3', source="SymPy（ode 2 階以上）")
+ode_row("y''+9y=1/cos(x)", r"y=C_1\cos 3x+C_2\sin 3x+\frac{-x\sin 3x-\cos 3x\ln\left|\cos x\right|+\cos x}{3}", 'C_1*cos(3*x)+C_2*sin(3*x)-x*sin(3*x)/3-cos(3*x)*ln(abs(cos(x)))/3+cos(x)/3', source="SymPy（ode 2 階以上）")
 ode_row("x'=y, y'=-x+cos(t)", r"x=C_1\cos t+C_2\sin t+\frac{t\sin t}{2},\ y=C_2\cos t-C_1\sin t+\frac{t\cos t+\sin t}{2}", ['C_1*cos(t)+C_2*sin(t)+t*sin(t)/2', 'C_2*cos(t)-C_1*sin(t)+(t*cos(t)+sin(t))/2'], source="自作")
 
 # ラプラス変換の行（laplace.tsv）: 変換は f → F、逆変換は F → f。どちらも f(t) と F(s) を数値積分で照らし合わせる

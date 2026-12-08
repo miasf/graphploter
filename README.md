@@ -1414,12 +1414,14 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       複素数の根 $a \pm bi$ は $e^{ax}(C_1\cos bx + C_2\sin bx)$、重根は $x$ のべきを掛ける（根を根号で書けない 5 次などは出さない）。
       右辺が多項式・指数関数・三角関数・双曲線関数の積の和なら未定係数法（`y''+4y=\sin x` → $y = C_1\cos 2x + C_2\sin 2x + \frac{\sin x}{3}$。
       右辺が同次解と重なる共鳴は $x$ のべきが掛かる: `y''+y=\sin x` → $y = C_1\cos x + C_2\sin x - \frac{x\cos x}{2}$。
-      右辺が $\sinh$・$\cosh$ なら特殊解も $\sinh$・$\cosh$ で: `y''-49y=\sinh 3x` → $y = C_1e^{7x} + C_2e^{-7x} - \frac{\sinh 3x}{40}$）、それ以外の右辺は 2 階なら定数変化法
-      （`y''+y=\frac{1}{\cos x}` → $y = C_1\cos x + C_2\sin x + x\sin x + \cos x\ln\lvert\cos x\rvert$。積分は不定積分の道）
+      右辺が $\sinh$・$\cosh$ なら特殊解も $\sinh$・$\cosh$ で: `y''-49y=\sinh 3x` → $y = C_1e^{7x} + C_2e^{-7x} - \frac{\sinh 3x}{40}$。
+      三角関数の中身のずらしはそのまま: `y''+y=x\sin(x-2)` → $y = C_1\cos x + C_2\sin x + \frac{-x^2\cos(x-2) + x\sin(x-2)}{4}$）、それ以外の右辺は定数変化法
+      （`y''+y=\frac{1}{\cos x}` → $y = C_1\cos x + C_2\sin x + x\sin x + \cos x\ln\lvert\cos x\rvert$、`y''''=\frac1x` → $y = C_1 + C_2x + C_3x^2 + C_4x^3 + \frac{x^3\ln\lvert x\rvert}{6}$。
+      積分は不定積分の道。同次解に入る項（三角関数の積和で出る $\cos 3x$ など）は定数に入れて落とす）
     - オイラー型（$x^2y'' + axy' + by = f$。係数が $x$ のべきでそろう 2〜4 階。`x^2y''-2y=0` → $y = C_1x^2 + \frac{C_2}{x}$）: $x = e^u$ で定数係数にし、
       重根は $\ln\lvert x\rvert$、複素数の根は $\cos(b\ln\lvert x\rvert)$。右辺の $\ln x$ は $\ln\lvert x\rvert$ として解く（$x > 0$ で同じ値）
     - 連立の定数係数（行ごとに `x'=…`。高い階の行 `x''=-x` は状態に直す。状態は 6 個まで）: 行列の固有値とジョルダン鎖で、
-      `x'=-y,\ y'=x` → $x = C_1\cos t + C_2\sin t,\ y = -C_2\cos t + C_1\sin t$。右辺の $t$ の項は未定係数法（$\lambda$ が固有値と重なる共鳴はまだ出さない）
+      `x'=-y,\ y'=x` → $x = C_1\cos t + C_2\sin t,\ y = -C_2\cos t + C_1\sin t$。右辺の $t$ の項は未定係数法（$\lambda$ が固有値と重なる共鳴も: `x'=y,\ y'=-x+\cos t` → $x = C_1\cos t + C_2\sin t + \frac{t\sin t}{2}$, …）
     - 同じ点の初期値（`y''+y=0,\ y(0)=1,\ y'(0)=0`、または下の欄。空欄は既定の値）があれば定数を決めて特殊解を出し、一般解を括弧に添える。
       点の違う条件（`y''+y=0,\ y(0)=0,\ y\left(\frac{\pi}{2}\right)=1`。境界値問題）は、定数の連立 1 次方程式を解く（決まらなければ一般解だけ）。
       一般解は方程式に入れて記号で 0 になることを確かめ、特殊解は今の数値解と 5 点で照らし合わせてから出す。積分定数は $C_1, C_2, \ldots$ で、

@@ -6,9 +6,11 @@
 //!      実根は $e^{\lambda x}$、共役な複素数の根 $a \pm bi$ は $e^{ax}\cos bx$・$e^{ax}\sin bx$、重根は $x^j$ を掛ける
 //!   2. 右辺が「多項式 × 指数関数 × 三角関数・双曲線関数」の和なら、未定係数法を演算子で:
 //!      $e^{\lambda x}$ の部分は $p(D + \lambda)Q = R$ を $D$ のべき級数の逆で解く（$\lambda$ が $m$ 重の根なら $D^{-m}$。共鳴で $x^m$ が掛かる）
-//!   3. それ以外の右辺は、2 階なら定数変化法（ロンスキアンはアーベルの公式。積分は IG0）
+//!   3. それ以外の右辺は定数変化法（ロンスキアンの余因子。ロンスキアンはアーベルの公式、積分は IG0）。
+//!      同次解に入る項は、指数多項式にまとめて落とす（[`drop_homogeneous`]）
 //! - **連立の定数係数** $\mathbf x' = A\mathbf x + \mathbf b(t)$（行ごとに `x' = …`。高い階の行は状態に直す）: 固有値とジョルダン鎖（LA1）で
-//!   $e^{\lambda t}\left(\mathbf v_i + t\mathbf v_{i-1} + \cdots\right)$、複素数の固有値は実部と虚部。右辺は未定係数法（$(\lambda I - A)$ が正則なとき）
+//!   $e^{\lambda t}\left(\mathbf v_i + t\mathbf v_{i-1} + \cdots\right)$、複素数の固有値は実部と虚部。右辺は未定係数法（$(\lambda I - A)$ が正則なら逆行列、
+//!   正則でない（共鳴）なら多項式の係数の連立 1 次方程式。[`resonant_poly`]）
 //!
 //! 初期値（同じ点の $y(x_0), y'(x_0), \ldots$）は、基底を $x - x_0$ にずらして（定数係数の解の空間はずらしても同じ）、
 //! 根号の体（[`QRad`]）の上の連立 1 次方程式で定数を決める。点が違う条件（境界値問題）は、式の行列式（クラメルの公式）で。
@@ -988,12 +990,19 @@ impl Parsed {
 
 /// 右辺 g の特殊解（未定係数法を演算子で。オイラー型は u = ln|x| の上で）。右辺の形が合わなければ None
 fn particular_operator(p: &Poly, g: &Term, x: &str, euler: bool) -> Option<Term> {
-    let parts = exppoly_terms(g, x, euler)?;
+    // 項ごとに、三角関数の中身のずらし $\sin(bx + c)$ の c を外す（解の三角関数の中身に戻す）
+    let mut parts: Vec<(Term, ExpPoly, Option<Term>)> = Vec::new();
+    for t in terms_of(&super::commands::expand(g)) {
+        let (t, phase) = if euler { (t, None) } else { phase_split(&t, x)? };
+        for (k, ep) in exppoly_terms(&t, x, euler)? {
+            parts.push((k, ep, phase.clone()));
+        }
+    }
     let ind = Ind::new(euler, x, None);
     // 右辺が sinh・cosh で書いてあれば、特殊解の e^{cx} と e^{−cx} の組も cosh・sinh で書く（y″ − 49y = sinh 3x → −sinh(3x)/40）
     let hyper = !euler && has_hyperbolic(g);
     let mut out = Vec::new();
-    for (konst, ep) in parts {
+    for (konst, ep, phase) in parts {
         let lams = ep.rates();
         for lam in &lams {
             if num::sign(&lam.im) < 0 {
@@ -1033,13 +1042,53 @@ fn particular_operator(p: &Poly, g: &Term, x: &str, euler: bool) -> Option<Term>
             if lam.im.is_zero() {
                 out.push(mul(vec![konst.clone(), e, poly(false)]));
             } else {
-                let arg = mul(vec![Term::Num(lam.im.clone()), ind.u.clone()]);
+                let mut arg = mul(vec![Term::Num(lam.im.clone()), ind.u.clone()]);
+                if let Some(c) = &phase {
+                    arg = add(vec![arg, c.clone()]);
+                }
                 let body = sub(mul(vec![poly(false), call(Func::Cos, vec![arg.clone()])]), mul(vec![poly(true), call(Func::Sin, vec![arg])]));
                 out.push(mul(vec![Term::int(2), konst.clone(), e, body]));
             }
         }
     }
     Some(tidy(&add(out)))
+}
+
+/// 項の中の $\sin(bx + c)$・$\cos(bx + c)$（c は x を含まない 0 でない定数）を $\sin bx$・$\cos bx$（$b > 0$）にして、c を返す。
+/// $e^{i(bx + c)} = e^{ic}e^{ibx}$ の $e^{ic}$ は演算子と入れ替わるので、解の $\cos bx$・$\sin bx$ の中身を $bx + c$ に戻せばよい。
+/// x を含む三角関数・双曲線関数の因子がほかにある項は、周波数が混ざるので None（ずらしの無い項はそのまま）
+fn phase_split(t: &Term, x: &str) -> Option<(Term, Option<Term>)> {
+    let (q, rest) = split_coeff(t);
+    let fs = match &rest {
+        Term::Mul(v) => v.clone(),
+        o => vec![o.clone()],
+    };
+    let wave = |f: &Term| has(f, x) && (matches!(f, Term::Fn(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, _)) || matches!(f, Term::Pow(b, _) if matches!(**b, Term::Fn(Func::Sin | Func::Cos | Func::Sinh | Func::Cosh, _))));
+    let mut found: Option<(usize, Func, Rat, Term)> = None;
+    for (i, f) in fs.iter().enumerate() {
+        if let Term::Fn(g @ (Func::Sin | Func::Cos), a) = f {
+            if a.len() == 1 && has(f, x) {
+                if let Some((b, c)) = linear_in(&a[0], x) {
+                    if !c.is_zero() && !has(&c, x) && !b.is_zero() {
+                        if found.is_some() {
+                            return None;
+                        }
+                        found = Some((i, *g, b, c));
+                    }
+                }
+            }
+        }
+    }
+    let Some((i, g, b, c)) = found else { return Some((t.clone(), None)) };
+    if fs.iter().enumerate().any(|(j, f)| j != i && wave(f)) {
+        return None;
+    }
+    // b < 0 は sin(bx + c) = −sin(−bx − c)、cos(bx + c) = cos(−bx − c)
+    let (b, c, sign) = if num::sign(&b) < 0 { (-b, neg(c), if g == Func::Sin { -1 } else { 1 }) } else { (b, c, 1) };
+    let mut out = fs.clone();
+    out[i] = call(g, vec![mul(vec![Term::Num(b), Term::Sym(x.into())])]);
+    out.push(Term::Num(q * rat(sign)));
+    Some((mul(out), Some(super::commands::expand(&c))))
 }
 
 /// sinh・cosh を含むか
@@ -1059,41 +1108,212 @@ fn tidy(t: &Term) -> Term {
     e
 }
 
-/// 定数変化法（2 階）: $y_p = -\varphi_1\int\frac{\varphi_2 h}{W} + \varphi_2\int\frac{\varphi_1 h}{W}$
-fn variation_of_parameters(s: &Scalar, units: &[Unit], basis: &[Term], w0: &QRad) -> Result<Option<Term>, Stop> {
-    if s.n != 2 || basis.len() != 2 {
+/// 定数変化法: $y_p = \sum_i \varphi_i\int\frac{W_i h}{W}$（$W_i$ はロンスキアンの行列の最後の行の余因子。2 階は
+/// $-\varphi_1\int\frac{\varphi_2 h}{W} + \varphi_2\int\frac{\varphi_1 h}{W}$）。W はアーベルの公式（定数係数: $W(0)e^{-p_{n-1}x}$、
+/// オイラー型: $W(1)x^{-a_{n-1}}$）で、行列式と記号で同じかを確かめる
+fn variation_of_parameters(s: &Scalar, units: &[Unit], basis: &[Term]) -> Result<Option<Term>, Stop> {
+    let n = s.n;
+    if basis.len() != n {
         return Ok(None);
     }
     let xs = Term::Sym(s.x.clone());
-    // 正規化した方程式 y″ + … = h
-    let h = if s.euler { div(s.g.clone(), pow(xs.clone(), Term::int(2))) } else { s.g.clone() };
-    // ロンスキアン: アーベルの公式（定数係数: W(0) e^{−p₁x}。オイラー型: W(1) x^{−a}、a = p₁ + 1）
-    let p1 = s.p.0.get(1).cloned().unwrap_or(Rat::ZERO);
+    // 正規化した方程式 y⁽ⁿ⁾ + … = h
+    let h = if s.euler { div(s.g.clone(), pow(xs.clone(), Term::int(n as i64))) } else { s.g.clone() };
+    // ロンスキアンの行列（行 = 微分の階、列 = 基底）
+    let mut rows: Vec<Vec<Term>> = vec![basis.to_vec()];
+    for k in 1..n {
+        let prev = &rows[k - 1];
+        rows.push(prev.iter().map(|t| super::diff::diff(t, &s.x)).collect::<Result<Vec<_>, _>>()?);
+    }
+    let emat = |rs: &[Vec<Term>]| super::matrix::EMat { rows: rs.len(), cols: rs.first().map_or(0, Vec::len), a: rs.iter().flatten().cloned().collect() };
+    let direct = super::matrix::det(&emat(&rows))?;
+    // アーベルの公式
+    let p_top = s.p.0.get(n - 1).cloned().unwrap_or(Rat::ZERO);
+    let at = if s.euler { Term::one() } else { Term::zero() };
+    let w_at = super::diff::subst_checked(&direct, &s.x, &at).map_err(|_| nf("ロンスキアンが定義されません"))?;
+    let w_at = super::commands::expand(&w_at);
     let w = if s.euler {
-        // u の上の W_u = W₀ e^{−p₁u}、x の上は W_u / x
-        mul(vec![w0.to_term(), pow(xs.clone(), Term::Num(-p1 - Rat::ONE))])
+        // u の上の W_u = W₀ e^{−p_{n−1}u}、x の上は W_u x^{−n(n−1)/2}
+        let e = -p_top - rat((n * (n - 1) / 2) as i64);
+        mul(vec![w_at, pow(xs.clone(), Term::Num(e))])
     } else {
-        mul(vec![w0.to_term(), pow(Term::Atom(Atom::E), mul(vec![Term::Num(-p1), xs.clone()]))])
+        mul(vec![w_at, pow(Term::Atom(Atom::E), mul(vec![Term::Num(-p_top), xs.clone()]))])
     };
     let _ = units;
-    // 確かめ: W = φ₁φ₂′ − φ₁′φ₂
-    let direct = sub(mul(vec![basis[0].clone(), super::diff::diff(&basis[1], &s.x)?]), mul(vec![super::diff::diff(&basis[0], &s.x)?, basis[1].clone()]));
-    if !zero(&sub(direct, w.clone()), &s.x) {
+    if w.is_zero() || !zero(&sub(direct, w.clone()), &s.x) {
         return Ok(None);
     }
-    let i1 = super::integrate::antiderivative(&super::commands::expand(&div(mul(vec![basis[1].clone(), h.clone()]), w.clone())), &s.x)?;
-    let i2 = super::integrate::antiderivative(&super::commands::expand(&div(mul(vec![basis[0].clone(), h]), w)), &s.x)?;
-    let (Some(i1), Some(i2)) = (i1, i2) else { return Ok(None) };
-    let yp = super::commands::expand(&sub(mul(vec![basis[1].clone(), i2]), mul(vec![basis[0].clone(), i1])));
-    // 同次解の定数倍の項は落とす（定数に入る）
-    let keep: Vec<Term> = terms_of(&yp)
-        .into_iter()
-        .filter(|t| {
-            let body = split_coeff(t).1;
-            !basis.iter().any(|b| split_coeff(&super::commands::expand(b)).1 == body)
-        })
-        .collect();
-    Ok(Some(add(keep)))
+    let mut parts = Vec::new();
+    for (i, phi) in basis.iter().enumerate() {
+        // 最後の行 (n − 1, i) の余因子
+        let minor: Vec<Vec<Term>> = rows[..n - 1].iter().map(|r| r.iter().enumerate().filter(|(j, _)| *j != i).map(|(_, t)| t.clone()).collect()).collect();
+        let cof = if n == 1 { Term::one() } else { super::matrix::det(&emat(&minor))? };
+        let cof = if (n - 1 + i) % 2 == 1 { neg(cof) } else { cof };
+        if cof.is_zero() {
+            continue;
+        }
+        let Some(ui) = super::integrate::antiderivative(&super::commands::expand(&div(mul(vec![cof, h.clone()]), w.clone())), &s.x)? else { return Ok(None) };
+        parts.push(mul(vec![phi.clone(), ui]));
+    }
+    let yp = super::commands::expand(&add(parts));
+    Ok(Some(drop_homogeneous(&yp, &s.x, units, basis, s.euler)))
+}
+
+/// 項を指数多項式に（$\tan = \sin/\cos$・$\cot = \cos/\sin$ にして、同じ関数のべきをまとめ、負のべきが残らなければ）。有理数の係数の項だけ
+fn term_exppoly(t: &Term, x: &str) -> Option<ExpPoly> {
+    let (q, rest) = split_coeff(t);
+    let fs = match &rest {
+        Term::Mul(v) => v.clone(),
+        o => vec![o.clone()],
+    };
+    // (関数・中身) → べき
+    let mut pw: Vec<(Func, Term, i64)> = Vec::new();
+    let mut bump = |f: Func, a: &Term, e: i64| match pw.iter_mut().find(|p| p.0 == f && p.1 == *a) {
+        Some(p) => p.2 += e,
+        None => pw.push((f, a.clone(), e)),
+    };
+    let mut others = Vec::new();
+    for f in fs {
+        if f.is_one() {
+            continue;
+        }
+        if !has(&f, x) {
+            return None;
+        }
+        let (base, e) = match &f {
+            Term::Pow(b, e) => match e.as_rat().and_then(num::as_int).and_then(|n| i64::try_from(&n).ok()) {
+                Some(k) if matches!(**b, Term::Fn(..)) => ((**b).clone(), k),
+                _ => (f.clone(), 1),
+            },
+            _ => (f.clone(), 1),
+        };
+        match &base {
+            Term::Fn(Func::Tan, a) if a.len() == 1 => {
+                bump(Func::Sin, &a[0], e);
+                bump(Func::Cos, &a[0], -e);
+            }
+            Term::Fn(Func::Cot, a) if a.len() == 1 => {
+                bump(Func::Cos, &a[0], e);
+                bump(Func::Sin, &a[0], -e);
+            }
+            Term::Fn(Func::Sec, a) if a.len() == 1 => bump(Func::Cos, &a[0], -e),
+            Term::Fn(Func::Csc, a) if a.len() == 1 => bump(Func::Sin, &a[0], -e),
+            Term::Fn(g @ (Func::Sin | Func::Cos), a) if a.len() == 1 => bump(*g, &a[0], e),
+            _ => others.push(f.clone()),
+        }
+    }
+    let mut ep = ExpPoly::default();
+    ep.push(0, G::zero(), G::real(q));
+    for f in others {
+        let (p, c) = factor_exppoly(&f, x, false)?;
+        if c.is_some() {
+            return None;
+        }
+        ep = ep.mul(&p);
+    }
+    for (g, a, e) in pw {
+        if e < 0 {
+            return None;
+        }
+        if e == 0 {
+            continue;
+        }
+        let (p, c) = factor_exppoly(&call(g, vec![a]), x, false)?;
+        if c.is_some() {
+            return None;
+        }
+        ep = ep.mul(&p.pow(e as u32));
+    }
+    Some(ep)
+}
+
+/// 実数の値の指数多項式を、$e^{ax}\left(P\cos bx - Q\sin bx\right)$ の和の式に（共役の組がそろわなければ None）
+fn exppoly_real(ep: &ExpPoly, x: &str) -> Option<Term> {
+    let xs = Term::Sym(x.into());
+    let lams = ep.rates();
+    let mut out = Vec::new();
+    for lam in &lams {
+        let r = ep.poly_at(lam);
+        let poly = |im: bool, k2: i64| add(r.iter().enumerate().map(|(k, c)| mul(vec![Term::Num((if im { c.im.clone() } else { c.re.clone() }) * rat(k2)), pow(xs.clone(), Term::int(k as i64))])).collect());
+        let e = if lam.re.is_zero() { Term::one() } else { pow(Term::Atom(Atom::E), mul(vec![Term::Num(lam.re.clone()), xs.clone()])) };
+        match num::sign(&lam.im) {
+            0 => {
+                if r.iter().any(|c| !c.im.is_zero()) {
+                    return None;
+                }
+                out.push(mul(vec![e, poly(false, 1)]));
+            }
+            s if s > 0 => {
+                let conj = ep.poly_at(&lam.conj());
+                if conj.len() != r.len() || conj.iter().zip(&r).any(|(a, b)| *a != b.conj()) {
+                    return None;
+                }
+                let arg = mul(vec![Term::Num(lam.im.clone()), xs.clone()]);
+                out.push(mul(vec![e, sub(mul(vec![poly(false, 2), call(Func::Cos, vec![arg.clone()])]), mul(vec![poly(true, 2), call(Func::Sin, vec![arg])]))]));
+            }
+            _ => {
+                if !lams.contains(&lam.conj()) {
+                    return None;
+                }
+            }
+        }
+    }
+    Some(super::commands::expand(&add(out)))
+}
+
+/// 特殊解から同次解に入る項を落とす（定数 $C_k$ に入る）。三角関数・指数関数・多項式の積の項は指数多項式にまとめ
+/// （$2\cos^2x\sin 3x\tan x = \cos 2x - \cos 4x$ のような積和）、特性方程式の m 重の根 λ の $x^je^{\lambda x}$（$j < m$）を落とす。
+/// まとめられない項は、基底の定数倍のときだけ落とす
+fn drop_homogeneous(yp: &Term, x: &str, units: &[Unit], basis: &[Term], euler: bool) -> Term {
+    let is_basis = |t: &Term| {
+        let body = split_coeff(t).1;
+        basis.iter().any(|b| split_coeff(&super::commands::expand(b)).1 == body)
+    };
+    let mut keep: Vec<Term> = Vec::new();
+    let mut ep = ExpPoly::default();
+    let mut any = false;
+    for t in terms_of(yp) {
+        if t.is_zero() {
+            continue;
+        }
+        match (!euler).then(|| term_exppoly(&t, x)).flatten() {
+            Some(e) => {
+                any = true;
+                for (k, l, c) in e.0 {
+                    ep.push(k, l, c);
+                }
+            }
+            None => {
+                if !is_basis(&t) {
+                    keep.push(t);
+                }
+            }
+        }
+    }
+    if any {
+        // 特性方程式の有理数（Q(i)）の根と重複度
+        let roots: Vec<(G, usize)> = units
+            .iter()
+            .filter_map(|u| match &u.root {
+                Root::Real(l) => Some(vec![(G::real(l.to_term().as_rat()?.clone()), u.mult)]),
+                Root::Complex(a, b) => {
+                    let (a, b) = (a.to_term().as_rat()?.clone(), b.to_term().as_rat()?.clone());
+                    Some(vec![(G::new(a.clone(), b.clone()), u.mult), (G::new(a, -b), u.mult)])
+                }
+                Root::Hyper(..) => None,
+            })
+            .flatten()
+            .collect();
+        ep.0.retain(|(k, l, _)| !roots.iter().any(|(r, m)| r == l && (*k as usize) < *m));
+        match exppoly_real(&ep, x) {
+            Some(t) => keep.push(t),
+            // 実数の形に戻せなければ、まとめずに元の項（基底の定数倍だけ落とす）
+            None => {
+                return add(terms_of(yp).into_iter().filter(|t| !is_basis(t)).collect());
+            }
+        }
+    }
+    super::commands::expand(&add(keep))
 }
 
 /// 基底の行列（u = 0 での 0〜n−1 階の微分。根号の体）
@@ -1247,7 +1467,12 @@ fn system_particular(sys: &System, t: &str) -> Result<Option<Vec<Term>>, Stop> {
                 let r = ep.poly_at(lam);
                 let d = r.len() - 1;
                 let Some(minv) = g_inverse(&sys.a, lam) else {
-                    return Err(nf("右辺が同次解と重なる（共鳴の）連立は、まだ解けません"));
+                    // 共鳴: λ が固有値。Q′ + (λI − A)Q = R を多項式で解く
+                    let Some(q) = resonant_poly(&sys.a, lam, row, &r) else {
+                        return Err(nf("右辺が同次解と重なる（共鳴の）連立の特殊解が見つかりません"));
+                    };
+                    push_system_part(&mut out, &q, &konst, lam, &ts);
+                    continue;
                 };
                 // Q = Σ_j (−1)^j M^{−(j+1)} R^{(j)}（R は row の成分だけ）
                 let mut q: Vec<Vec<G>> = vec![vec![G::zero(); d + 1]; n];
@@ -1267,21 +1492,98 @@ fn system_particular(sys: &System, t: &str) -> Result<Option<Vec<Term>>, Stop> {
                         }
                     }
                 }
-                let e = if lam.re.is_zero() { Term::one() } else { pow(Term::Atom(Atom::E), mul(vec![Term::Num(lam.re.clone()), ts.clone()])) };
-                for i in 0..n {
-                    let poly = |im: bool| add(q[i].iter().enumerate().map(|(k, c)| mul(vec![Term::Num(if im { c.im.clone() } else { c.re.clone() }), pow(ts.clone(), Term::int(k as i64))])).collect());
-                    let comp = if lam.im.is_zero() {
-                        mul(vec![konst.clone(), e.clone(), poly(false)])
-                    } else {
-                        let arg = mul(vec![Term::Num(lam.im.clone()), ts.clone()]);
-                        mul(vec![Term::int(2), konst.clone(), e.clone(), sub(mul(vec![poly(false), call(Func::Cos, vec![arg.clone()])]), mul(vec![poly(true), call(Func::Sin, vec![arg])]))])
-                    };
-                    out[i] = add(vec![out[i].clone(), comp]);
-                }
+                push_system_part(&mut out, &q, &konst, lam, &ts);
             }
         }
     }
     Ok(Some(out.iter().map(tidy).collect()))
+}
+
+/// 成分ごとの $e^{\lambda t}Q_i(t)$ の実数の形（複素数の λ は共役の組の 2 倍の実部）を足す
+fn push_system_part(out: &mut [Term], q: &[Vec<G>], konst: &Term, lam: &G, ts: &Term) {
+    let e = if lam.re.is_zero() { Term::one() } else { pow(Term::Atom(Atom::E), mul(vec![Term::Num(lam.re.clone()), ts.clone()])) };
+    for (i, o) in out.iter_mut().enumerate() {
+        let poly = |im: bool| add(q[i].iter().enumerate().map(|(k, c)| mul(vec![Term::Num(if im { c.im.clone() } else { c.re.clone() }), pow(ts.clone(), Term::int(k as i64))])).collect());
+        let comp = if lam.im.is_zero() {
+            mul(vec![konst.clone(), e.clone(), poly(false)])
+        } else {
+            let arg = mul(vec![Term::Num(lam.im.clone()), ts.clone()]);
+            mul(vec![Term::int(2), konst.clone(), e.clone(), sub(mul(vec![poly(false), call(Func::Cos, vec![arg.clone()])]), mul(vec![poly(true), call(Func::Sin, vec![arg])]))])
+        };
+        *o = add(vec![o.clone(), comp]);
+    }
+}
+
+/// 共鳴の連立の右辺 $e^{\lambda t}R(t)\mathbf e_{\text{row}}$ の特殊解 $e^{\lambda t}\mathbf Q(t)$（$\lambda$ は A の固有値）。
+/// $\mathbf Q' + (\lambda I - A)\mathbf Q = R\,\mathbf e_{\text{row}}$ を、次数 $\deg R + n$ までの多項式の係数の連立 1 次方程式として解く
+/// （1 本の行の演算子 $p(D + \lambda)$ の逆と同じことを、$(\lambda I - A)$ が正則でないときに）。
+/// 解は 1 つに決まらない（同次解を足せる）ので、自由な未知数は 0 にする。未知数は次数の高い順・成分の後ろから並べ、
+/// 消去で軸にならずに残る（0 にする）のが、次数の低い係数の前の成分（$x$ の定数の部分）になるようにする
+fn resonant_poly(a: &[Vec<Rat>], lam: &G, row: usize, r: &[G]) -> Option<Vec<Vec<G>>> {
+    let n = a.len();
+    let deg = r.len() - 1 + n;
+    let nv = (deg + 1) * n;
+    // 未知数 q_{k,i} の列の番号
+    let col = |k: usize, i: usize| (deg - k) * n + (n - 1 - i);
+    let b = |i: usize, j: usize| (if i == j { lam.clone() } else { G::zero() }).sub(&G::real(a[i][j].clone()));
+    // 式: k 次の成分 i: (k + 1) q_{k+1,i} + Σ_j B_ij q_{k,j} = [i = row] r_k
+    let mut m: Vec<Vec<G>> = Vec::new();
+    for k in 0..=deg {
+        for i in 0..n {
+            let mut eq = vec![G::zero(); nv + 1];
+            if k < deg {
+                eq[col(k + 1, i)] = G::real(rat((k + 1) as i64));
+            }
+            for j in 0..n {
+                let v = b(i, j);
+                eq[col(k, j)] = eq[col(k, j)].add(&v);
+            }
+            if i == row && k < r.len() {
+                eq[nv] = r[k].clone();
+            }
+            m.push(eq);
+        }
+    }
+    // ガウス・ジョルダンの消去
+    let mut pivots: Vec<(usize, usize)> = Vec::new();
+    let mut prow = 0;
+    for c in 0..nv {
+        let Some(p) = (prow..m.len()).find(|&rr| !m[rr][c].is_zero()) else { continue };
+        m.swap(prow, p);
+        let inv = m[prow][c].inv()?;
+        for v in m[prow].iter_mut() {
+            *v = v.mul(&inv);
+        }
+        for rr in 0..m.len() {
+            if rr != prow && !m[rr][c].is_zero() {
+                let f = m[rr][c].clone();
+                let pivot = m[prow].clone();
+                for (v, pv) in m[rr].iter_mut().zip(&pivot) {
+                    *v = v.sub(&f.mul(pv));
+                }
+            }
+        }
+        pivots.push((prow, c));
+        prow += 1;
+        if prow == m.len() {
+            break;
+        }
+    }
+    // 解けるか（0 = 0 でない行が無いか）
+    if m[prow..].iter().any(|row| !row[nv].is_zero()) {
+        return None;
+    }
+    let mut sol = vec![G::zero(); nv];
+    for (pr, c) in pivots {
+        sol[c] = m[pr][nv].clone();
+    }
+    let mut q = vec![vec![G::zero(); deg + 1]; n];
+    for (i, qi) in q.iter_mut().enumerate() {
+        for (k, v) in qi.iter_mut().enumerate() {
+            *v = sol[col(k, i)].clone();
+        }
+    }
+    Some(q)
 }
 
 /// 連立の同次解: 根のまとまりと、実数の解のベクトル（定数 $C_k$ の順）
@@ -1477,15 +1779,7 @@ fn solve_scalar(s: &Scalar, conds: &[Cond], budget: &Budget) -> Result<Answer, S
         rules.push("常微分方程式: 未定係数法（演算子 p(D + λ) の逆）");
         t
     } else {
-        let w0 = {
-            // W(0)（2 × 2）
-            if s.n == 2 && m0.len() == 2 {
-                m0[0][0].mul(&m0[1][1]).sub(&m0[0][1].mul(&m0[1][0]))
-            } else {
-                q0()
-            }
-        };
-        match variation_of_parameters(s, &units, &basis, &w0)? {
+        match variation_of_parameters(s, &units, &basis)? {
             Some(t) => {
                 rules.push("常微分方程式: 定数変化法");
                 t
