@@ -294,9 +294,16 @@ export function levelStep(range: readonly [number, number] | null | undefined, l
   const w = range[1] - range[0]
   if (!(w > 0) || !Number.isFinite(w)) return 0
   const raw = w / lines
-  const p = 10 ** Math.floor(Math.log10(raw))
-  const m = raw / p
-  return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p
+  // 10 の負のべきは割り算で作る（10 ** -4 は V8 の版・OS によって 0.00009999999999999999 になり、
+  // 間隔が 0.00019999999999999998 のような半端な数になる。GitHub の Linux・Node 22 で落ちていた）
+  const e = Math.floor(Math.log10(raw))
+  const k = (m: number) => (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10)
+  if (e >= 0) {
+    const p = 10 ** e
+    return k(raw / p) * p
+  }
+  const q = 10 ** -e
+  return k(raw * q) / q
 }
 
 /** 手で書いた色の範囲（⚙ の最小・最大の欄。保存データ）として使えるか: 数 2 つで、最小 < 最大 */
