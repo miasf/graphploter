@@ -103,7 +103,20 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             };
             substitute(cond, &|v: &str| names.iter().position(|n| n == v).map(|k| values[k].clone()))
         }
-        SetE::Named(n) => member(p, &sets(n).ok_or_else(|| undefined_set(n))?, sets)?,
+        SetE::Named(n) => {
+            let s = sets(n).ok_or_else(|| undefined_set(n))?;
+            match member(p, &s, sets) {
+                Ok(f) => f,
+                // 数 1 つの ∈ で、集合が平面・空間の点の集合（x, y ∈ D の略を名前ごとに読んだもの。2026-12-08 の Q3）
+                Err(e) => match arity(&s, sets) {
+                    Ok(k @ 2..) if !matches!(p, Expr::Tuple(_)) => {
+                        let names = ["x", "y", "z", "w"].iter().take(k.min(4)).copied().collect::<Vec<_>>().join(", ");
+                        return Err(format!("{n} は {k} 次元の点の集合です。点の所属は ({names}) ∈ {n} のように組で書いてください"));
+                    }
+                    _ => return Err(e),
+                },
+            }
+        }
         // 有限集合: どれかの要素と等しい
         SetE::Finite(items) => {
             let ps = comps(p);
