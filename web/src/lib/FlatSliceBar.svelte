@@ -60,13 +60,19 @@
     unrollShown?: boolean
     unrolled?: boolean
     onUnroll?: () => void
+    /** 狭い画面（スマホ）か。傾き・面の式の 2 行を畳み、位置の行の ∠ で開く（グラフを覆わないように） */
+    compact?: boolean
   }
   let {
     names, plane, pos, range, slice, playing, speed, onPlane, onPos, onPlay, onSpeed, onReset,
     tiltShown, tilt, tiltPlaying, onTilt, onTiltPlay, onTiltReset, planeText, planeTextUser, planeError, onPlaneText,
     coordOptions = [], coordId = null, onCoord, coordNames = null, swapped = false, onSwap, note = '', resetTo = 0,
-    distortion = '', unrollShown = false, unrolled = false, onUnroll,
+    distortion = '', unrollShown = false, unrolled = false, onUnroll, compact = false,
   }: Props = $props()
+  /** 狭い画面で、傾き・面の式の 2 行を開いているか（広い画面では常に出す） */
+  let tiltOpen = $state(false)
+  const tiltRows = $derived(tiltShown && (!compact || tiltOpen || planeError !== ''))
+  const tilted = $derived(tilt[0] !== 0 || tilt[1] !== 0)
 
   const PLANES: FlatPlane[] = [2, 0, 1]
   /** 垂直な座標の名前（「z = 0.50」の z。座標面なら固定した座標の名前「r = 1.50」） */
@@ -82,7 +88,7 @@
   const nextSpeed = $derived(FLAT_SPEEDS[(FLAT_SPEEDS.indexOf(speed as (typeof FLAT_SPEEDS)[number]) + 1) % FLAT_SPEEDS.length])
 </script>
 
-<div class="flat-slice" role="group" aria-label="2D の断面">
+<div class="flat-slice" class:compact role="group" aria-label="2D の断面">
   <div class="plane-row">
     {#if slice && onCoord && (coordOptions.length > 0 || coordId !== null)}
       <select class="coord" aria-label="切る面の座標系" title="平面（直交座標）で切るか、座標系の座標面（r = 一定 など）で切るか"
@@ -143,8 +149,15 @@
         aria-label="再生の速さ（今 {speed} 倍）" title="再生の速さ（押すと {nextSpeed} 倍）">{speed}×</button>
       <button class="mini" disabled={pos === resetTo && !playing} onclick={onReset}
         aria-label="断面の位置を {show(resetTo)} に戻す" title="{show(resetTo)} に戻す（再生も止める）">⟲</button>
+      {#if compact && tiltShown}
+        <!-- 狭い画面: 傾き・面の式の 2 行を開く・畳む（この行の右端に置き、押しても位置が変わらない）。傾けているときは色で知らせる -->
+        <button class="mini tilt-toggle" class:on={tiltOpen} class:tilted={tilted && !tiltOpen} aria-expanded={tiltOpen}
+          aria-label="面の傾きと面の式を{tiltOpen ? '畳む' : '出す'}"
+          title={tiltOpen ? '傾き・面の式を畳む' : `傾き・面の式を出す${tilted ? `（今 θ ${deg(tilt[0])}・φ ${deg(tilt[1])}）` : ''}`}
+          onclick={() => (tiltOpen = !tiltOpen)}>∠</button>
+      {/if}
     </div>
-    {#if tiltShown}
+    {#if tiltRows}
     <div class="pos tilt">
       <span class="label" title="面の傾き（{normal} の軸から倒す角度）">θ</span>
       <input type="range" min="0" max="90" step="any" value={tilt[0]} aria-label="面の傾き θ"
@@ -309,6 +322,31 @@
     color: var(--muted);
     font-size: 10px;
     cursor: pointer;
+  }
+  .mini.tilt-toggle {
+    font-size: 13px;
+  }
+  .mini.tilt-toggle.tilted {
+    border-color: #2d70b3;
+    color: #2d70b3;
+  }
+  /* 狭い画面: スライダーと面の式の欄を短くして、グラフを覆う幅を減らす */
+  .flat-slice.compact {
+    right: 8px;
+    gap: 4px;
+  }
+  .compact .pos {
+    padding: 2px 6px;
+    gap: 4px;
+  }
+  .compact .pos input[type='range'] {
+    width: 110px;
+  }
+  .compact .tilt input[type='range'] {
+    width: 64px;
+  }
+  .compact .plane-text input {
+    width: 170px;
   }
   .mini.speed {
     min-width: 30px;

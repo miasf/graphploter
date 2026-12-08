@@ -7920,6 +7920,7 @@
       planeTextUser={space.flatPlaneText !== undefined}
       {planeError}
       onPlaneText={applyPlaneText}
+      compact={narrowNow}
     />
   {/if}
   <button
