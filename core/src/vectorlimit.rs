@@ -33,7 +33,7 @@ pub enum State {
 }
 
 impl State {
-    fn code(self) -> f64 {
+    pub(crate) fn code(self) -> f64 {
         match self {
             State::Unknown => 0.0,
             State::Finite(_) => 1.0,
@@ -43,7 +43,7 @@ impl State {
         }
     }
 
-    fn value(self) -> f64 {
+    pub(crate) fn value(self) -> f64 {
         match self {
             State::Finite(v) | State::Diverges(v) => v,
             _ => f64::NAN,
@@ -98,7 +98,7 @@ impl Part {
     }
 
     /// 有限の値に近づかない成分の、理由の文（多変数は根拠の経路と値。1 変数は空: 画面が左右の値を出す）
-    fn detail(&self) -> String {
+    pub(crate) fn detail(&self) -> String {
         match self {
             Part::Multi(m) => m.value().err().unwrap_or_default(),
             Part::One(_) => String::new(),
@@ -106,7 +106,7 @@ impl Part {
     }
 
     /// [左の状態, 左の値, 右の状態, 右の値]（[`Behavior::pair`]。多変数は NaN）
-    fn sides(&self) -> [f64; 4] {
+    pub(crate) fn sides(&self) -> [f64; 4] {
         match self {
             Part::One(r) => {
                 let [ls, lv] = r.left.pair();

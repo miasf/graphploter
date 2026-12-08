@@ -1301,6 +1301,20 @@ pub(crate) fn multi_limit_line(var: &str, args: &[Expr], body: &Expr, params: &P
     })
 }
 
+/// → の左が式の極限だけの行の結果（[`preimage_limit_line`]。文書 2 の X5）
+pub(crate) struct PreimagePanel {
+    pub limit: crate::preimage::PreimageLimit,
+    /// 展開した中身の式（変数は `locals`）
+    pub expr: Expr,
+    /// 中身の中の極限の変数の名前（書いた名前と重ならないもの）
+    pub locals: Vec<String>,
+}
+
+/// → の左が式の極限だけの行（`@mlim((2x),(1)) 中身`。文書 2 の X5）
+pub(crate) fn preimage_limit_line(var: &str, args: &[Expr], body: &Expr, params: &Params) -> Result<Box<PreimagePanel>, String> {
+    Expander::new(&current(), params).preimage_limit_form(var, args, body)
+}
+
 /// ベクトルの極限の値の式（文書 2 の X6）: 全部の成分が有限の値に近づくならその組、そうでなければ成分を名指しした誤り
 fn vector_value(v: &crate::vectorlimit::VectorLimit) -> Result<Expr, String> {
     Ok(Expr::Tuple(v.value()?.into_iter().map(Expr::Num).collect()))
@@ -1612,6 +1626,9 @@ impl<'a> Expander<'a> {
             // 多変数の極限（文書 2 の X0）
             Expr::Binder { op, var, args, body } if op == crate::parser::MLIM => Val::S(self.multi_limit_value(var, args, body)?),
             Expr::Binder { op, .. } if op == crate::parser::MLIM_INNER => return Err("内部エラー: 多変数の極限の形".into()),
+            // → の左が式の極限（文書 2 の X5）
+            Expr::Binder { op, var, args, body } if op == crate::parser::PLIM => Val::S(self.preimage_limit_value(var, args, body)?),
+            Expr::Op { op, .. } if op == crate::parser::PLIM_PAIR => return Err("内部エラー: → の左が式の極限の形".into()),
             // 展開した点ごとの極限の節（もう一度展開されたとき）は、そのまま
             Expr::Binder { op, .. } if op == crate::pointwise::OP || op == crate::pointwise::OP_MULTI => Val::S(e.clone()),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min" | "sup" | "inf") => {
@@ -2402,6 +2419,147 @@ impl<'a> Expander<'a> {
         prog.used_params().iter().for_each(|p| note_param(p));
         let report = crate::multilimit::analyze(&prog, &vars, &point);
         Ok(MultiForm::Report(Box::new(MultiPanel { report, body: prog, expr: expanded, locals })))
+    }
+
+    /// → の左が式の極限の値の式（文書 2 の X5）: 全部の行き先で同じ値に近づくならその値、そうでなければ理由の誤り
+    fn preimage_limit_value(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        Ok(Expr::Num(self.preimage_limit_form(var, args, body)?.limit.value()?))
+    }
+
+    /// → の左が式の極限 $\lim_{g(x) \to a} f(x)$・$\lim_{G(\mathbf x) \to \mathbf a} f(\mathbf x)$（文書 2 の X5。D12・D15。[`crate::parser::PLIM`] の節）。
+    /// 束縛するのは → の左の式の文字のうちパラメータ・定義でないもの（解析器は定義を除いてある）で、数は成分の数と同じ。
+    /// 行き先（$g = a$ の解と ±∞。[`crate::preimage`]）ごとに、1 変数は今の極限（[`crate::limit::analyze`]。片側の行き先は片側の極限）、
+    /// 多変数は X0 の経路の極限（[`crate::multilimit::analyze`]）を求める。座標を使う形（点ごと）・中身や左が組の形は、まだ誤り
+    fn preimage_limit_form(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Box<PreimagePanel>, String> {
+        use crate::eval::Program;
+        use crate::preimage::{BranchLimit, Dest, PreimageLimit};
+        use crate::vectorlimit::Part;
+        mark_numeric();
+        let internal = || "内部エラー: → の左が式の極限の形".to_string();
+        let (all, inner) = crate::parser::unroll_mlim(var, body);
+        let Expr::Op { op, args: pair } = inner else { return Err(internal()) };
+        let (Some((side, targets)), Some((body, lefts))) = (args.split_last(), pair.split_last()) else { return Err(internal()) };
+        if op != crate::parser::PLIM_PAIR || lefts.len() != targets.len() {
+            return Err(internal());
+        }
+        let side: i8 = match side {
+            Expr::Num(v) if *v > 0.0 => 1,
+            Expr::Num(v) if *v < 0.0 => -1,
+            _ => 0,
+        };
+        // D15: パラメータ・定義の名前は束縛しない
+        let vars: Vec<String> = all.into_iter().filter(|v| !self.params.contains_key(v) && self.defs.get(v).is_none()).collect();
+        if vars.len() != lefts.len() {
+            return Err(if vars.is_empty() {
+                "近づける変数が決まりません（→ の左の式に、変数がありません）".into()
+            } else {
+                format!("近づける変数が決まりません（→ の左の変数 {} の数と、成分の数 {} が違います）", vars.join(", "), lefts.len())
+            });
+        }
+        if let Some(v) = vars.iter().find(|v| targets.iter().any(|t| t.uses_var(v))) {
+            return Err(format!("極限の変数 {v} を、近づく先にも使っています（→ の右には、{v} を使わない値を書いてください）"));
+        }
+        let targets: Vec<Expr> = targets.iter().map(|t| self.scalar(t)).collect::<Result<_, _>>()?;
+        let locals: Vec<String> = (0..vars.len())
+            .map(|i| {
+                let mut l = format!("#plim{i}");
+                while body.uses_var(&l) || lefts.iter().any(|g| g.uses_var(&l)) {
+                    l.push('#');
+                }
+                l
+            })
+            .collect();
+        let rename = |e: &Expr| e.substitute(&|name| vars.iter().position(|v| v == name).map(|i| Expr::Var(locals[i].clone())));
+        let readable = |e: String| -> String {
+            if e == LIMIT_INTEGRAL_SAMPLE || e == LIMIT_INDEX_SAMPLE {
+                return "→ の左が式の極限に、極限の変数を使う積分・Σ・数列の項は、まだ使えません".into();
+            }
+            locals.iter().zip(&vars).rev().fold(e, |e, (l, v)| e.replace(l.as_str(), v))
+        };
+        let gs: Vec<Expr> = lefts.iter().map(|g| self.limit_body(&rename(g)).map_err(readable)).collect::<Result<_, _>>()?;
+        let expanded = self.limit_body(&rename(body)).map_err(readable)?;
+        if gs.iter().chain(std::iter::once(&expanded)).any(|e| matches!(e, Expr::Tuple(_))) {
+            return Err("→ の左が式の極限の中身・左の成分に、組は書けません".into());
+        }
+        let coordinates = targets.iter().chain(&gs).chain(std::iter::once(&expanded))
+            .flat_map(|e| self.free_names(e, ""))
+            .any(|n| !locals.contains(&n));
+        if coordinates {
+            return Err("座標を使う、→ の左が式の極限は、まだ書けません（→ の左・右・中身には、極限の変数とパラメータだけを使ってください）".into());
+        }
+        let mut point = Vec::with_capacity(targets.len());
+        for t in &targets {
+            let p = Program::compile_with(t, &[], self.params)?;
+            p.used_params().iter().for_each(|p| note_param(p));
+            let mut value = [num_complex::Complex64::default()];
+            p.eval_batch(&[], &mut value);
+            if value[0].im != 0.0 || !value[0].re.is_finite() {
+                return Err("→ の左が式の極限の近づく先には、実数を書いてください（∞ はまだ使えません）".into());
+            }
+            point.push(value[0].re);
+        }
+        let names: Vec<&str> = locals.iter().map(String::as_str).collect();
+        let compile = |e: &Expr| -> Result<Program, String> {
+            let p = Program::compile_with(e, &names, self.params).map_err(readable)?;
+            p.used_params().iter().for_each(|p| note_param(p));
+            Ok(p)
+        };
+        let gprogs: Vec<Program> = gs.iter().map(compile).collect::<Result<_, _>>()?;
+        let prog = compile(&expanded)?;
+        let mut branches = Vec::new();
+        let truncated;
+        if vars.len() == 1 {
+            let dg = crate::diff::diff(&gs[0], &locals[0]).ok().and_then(|e| Program::compile_with(&e, &names, self.params).ok());
+            let found = crate::preimage::preimages_1d(&gprogs[0], dg.as_ref(), point[0], side, &vars[0]);
+            if found.branches.is_empty() {
+                let mark = match side {
+                    1 => "⁺",
+                    -1 => "⁻",
+                    _ => "",
+                };
+                return Err(format!(
+                    "→ の左の式が {}{mark} に近づくような {} の近づき方が見つかりません（行き先がありません）",
+                    crate::multilimit::num(point[0]),
+                    vars[0]
+                ));
+            }
+            truncated = found.truncated;
+            for b in found.branches {
+                let mut sample = |xs: &[f64]| Ok(crate::limit::program_samples(&prog, xs));
+                let report = match &b.dest {
+                    Dest::At(p) => {
+                        let removable = crate::limit::removable_quotient(&expanded, &locals[0], p[0], self.params);
+                        crate::limit::analyze(&mut sample, &vars[0], p[0], b.side, removable, false)?
+                    }
+                    Dest::PlusInf => crate::limit::analyze(&mut sample, &vars[0], f64::INFINITY, 0, None, false)?,
+                    Dest::MinusInf => crate::limit::analyze(&mut sample, &vars[0], f64::NEG_INFINITY, 0, None, false)?,
+                };
+                branches.push(BranchLimit { branch: b, part: Part::One(report) });
+            }
+        } else {
+            // ヤコビ行列 ∂G_i/∂x_j（記号微分。作れなければ差分）
+            let jac: Option<Vec<Program>> = gs
+                .iter()
+                .flat_map(|g| locals.iter().map(move |l| (g, l)))
+                .map(|(g, l)| crate::diff::diff(g, l).ok().and_then(|e| Program::compile_with(&e, &names, self.params).ok()))
+                .collect();
+            let (points, cut) = crate::preimage::preimages_nd(&gprogs, jac.as_deref(), &point)?;
+            if points.is_empty() {
+                let shown: Vec<String> = point.iter().map(|v| crate::multilimit::num(*v)).collect();
+                return Err(format!(
+                    "→ の左の式が ({}) に近づくような ({}) の近づき方が見つかりません（行き先がありません）",
+                    shown.join(", "),
+                    vars.join(", ")
+                ));
+            }
+            truncated = cut;
+            for p in points {
+                let report = crate::multilimit::analyze(&prog, &vars, &p);
+                branches.push(BranchLimit { branch: crate::preimage::Branch { dest: Dest::At(p), side: 0 }, part: Part::Multi(report) });
+            }
+        }
+        let limit = PreimageLimit { vars, target: point, side, branches, truncated, body: prog, surface: None };
+        Ok(Box::new(PreimagePanel { limit, expr: expanded, locals }))
     }
 
     /// ベクトルの名前の変数の多変数の極限 `@mlim({vec_x}, 近づく先) 中身`（文書 2 の X6。D13）を、変数の組の形

@@ -15,6 +15,7 @@
   import LimitLesson from './LimitLesson.svelte'
   import MultiLimitPanel from './MultiLimitPanel.svelte'
   import VectorLimitPanel from './VectorLimitPanel.svelte'
+  import PreimageLimitPanel from './PreimageLimitPanel.svelte'
   import DirectionalLesson from './DirectionalLesson.svelte'
   import ExactValue from './ExactValue.svelte'
   import ParamControl from './ParamControl.svelte'
@@ -973,7 +974,7 @@
   const limitNumber = (v: number) => Number.isFinite(v) ? formatNumber(v) : v < 0 ? '−∞' : '+∞'
   /** 極限の行の、lim の後に書いた式（数式の表示。#125）。書けなければ null（aₙ・f(x) と出す） */
   const limitBodyMarkup = $derived.by(() => {
-    if (!item.limit && !item.multiLimit) return null
+    if (!item.limit && !item.multiLimit && !item.preimageLimit) return null
     const body = limitBody(item.latex)
     if (!body) return null
     try {
@@ -1305,6 +1306,10 @@
     {#if !item.error && item.vectorLimit}
       <!-- 中身がベクトルの極限（文書 2 の X6） -->
       <VectorLimitPanel result={item.vectorLimit} components={vectorComponentsMarkup} sourceHidden={item.limitSourceHidden} onSource={onLimitSource} />
+    {/if}
+    {#if !item.error && item.preimageLimit}
+      <!-- → の左が式の極限（文書 2 の X5） -->
+      <PreimageLimitPanel result={item.preimageLimit} body={limitBodyMarkup} sourceHidden={item.limitSourceHidden} onSource={onLimitSource} />
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}

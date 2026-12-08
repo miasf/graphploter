@@ -426,3 +426,235 @@ fn vector_bodies_several_variables() {
     assert!(r.texts[2].contains("y = x（x > 0） に沿うと 0.5"), "{}", r.texts[2]);
     assert!(m.values().is_empty());
 }
+
+// ---- → の左が式の極限（文書 2 の X5。D12・D15）----
+
+/// → の左が式の極限の結果（`MeshResult::preimage_limit` を読んだもの）
+struct Preimage {
+    /// 判定（0 判定できない, 1 値, 2 違う値, 3 極限が無い行き先, 4 発散）と値
+    verdict: u8,
+    value: f64,
+    /// 行き先ごとの (種類 (0 点・1 +∞・−1 −∞), 点, 使う側 (−1・0 両側・1), 状態, 値)。状態は 0 判定できない, 1 有限, 2 発散, 3 振動, 4 違う値
+    branches: Vec<(i8, Vec<f64>, i8, u8, f64)>,
+    /// 結論の文（値があれば空）
+    conclusion: String,
+    /// 行き先が多すぎて打ち切ったときの知らせ（無ければ空）
+    truncated: String,
+    /// 行き先ごとの文（「x → 1⁻」「(x, y) → (1, 1)」）
+    dests: Vec<String>,
+}
+
+fn preimage(m: &MeshResult) -> Preimage {
+    let f = m.preimage_limit();
+    assert!(!f.is_empty(), "→ の左が式の極限の結果が無い（{}）", m.kind());
+    let n = f[0] as usize;
+    let at = 1 + n + 1;
+    let count = f[at + 4] as usize;
+    let size = n + 8;
+    let branches = (0..count)
+        .map(|i| {
+            let o = at + 5 + size * i;
+            (f[o] as i8, f[o + 1..o + 1 + n].to_vec(), f[o + 1 + n] as i8, f[o + 2 + n] as u8, f[o + 3 + n])
+        })
+        .collect();
+    let texts: Vec<String> = m.preimage_limit_texts().split('\n').map(String::from).collect();
+    assert_eq!(texts.len(), 2 + 2 * count, "文の数: {texts:?}");
+    let dests = (0..count).map(|i| texts[2 + 2 * i].clone()).collect();
+    Preimage { verdict: f[at] as u8, value: f[at + 1], branches, conclusion: texts[0].clone(), truncated: texts[1].clone(), dests }
+}
+
+/// 値の欄（V0）の数（`[形 1, 個数 1, 長さ 1, numeric, 全部の個数, re, im]`）。数でなければ None
+fn shown_number(m: &MeshResult) -> Option<f64> {
+    let v = m.values();
+    (v.len() == 7 && v[0] == 1.0).then(|| {
+        assert_eq!(v[3], 1.0, "数値の手続きを通った値（≈）");
+        v[5]
+    })
+}
+
+/// 行き先の点（1 変数）
+fn dest_points(r: &Preimage) -> Vec<f64> {
+    r.branches.iter().filter(|b| b.0 == 0).map(|b| b.1[0]).collect()
+}
+
+#[test]
+fn preimage_one_variable() {
+    // lim_{2x→1} x² = 1/4（行き先 x → ½。両側）
+    let m = run("@mlim((2x),(1)) x^2", "", &[], true, 0);
+    assert_eq!(m.kind(), "極限（→ の左が式）");
+    let r = preimage(&m);
+    assert_eq!(r.branches.len(), 1);
+    assert_eq!((r.branches[0].0, r.branches[0].2), (0, 0), "点 ½ の両側");
+    assert_eq!(r.branches[0].1, [0.5]);
+    assert_eq!(r.dests, ["x → 0.5"]);
+    assert_eq!((r.verdict, r.conclusion.as_str(), r.truncated.as_str()), (1, "", ""));
+    assert!((r.value - 0.25).abs() < 1e-9, "{}", r.value);
+    assert!((shown_number(&m).expect("値の欄") - 0.25).abs() < 1e-9);
+
+    // lim_{2x→0} sin 2x / 2x = 1
+    let m = run("@mlim((2x),(0)) (sin(2x))/(2x)", "", &[], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 1.0).abs() < 1e-9);
+
+    // lim_{x²→1} x³: x → 1 で 1、x → −1 で −1（存在しない。値なし）
+    let m = run("@mlim((x^2),(1)) x^3", "", &[], true, 0);
+    let r = preimage(&m);
+    assert_eq!(dest_points(&r), [1.0, -1.0]);
+    assert_eq!(r.verdict, 2);
+    assert!(r.conclusion.starts_with("極限は存在しません"), "{}", r.conclusion);
+    assert!(r.conclusion.contains("x → 1 で 1") && r.conclusion.contains("x → −1 で −1"), "{}", r.conclusion);
+    assert!(m.values().is_empty(), "{:?}", m.values());
+
+    // lim_{x²→1} (x² + 1) = 2（どちらの行き先でも 2）
+    let m = run("@mlim((x^2),(1)) (x^2+1)", "", &[], true, 0);
+    assert_eq!(dest_points(&preimage(&m)), [1.0, -1.0]);
+    assert!((shown_number(&m).expect("値の欄") - 2.0).abs() < 1e-9);
+
+    // lim_{x²→0} |x|/x: 接するだけの解 x = 0 を見落とさない。左右で −1 と 1（存在しない）
+    let m = run("@mlim((x^2),(0)) (abs(x))/x", "", &[], true, 0);
+    let r = preimage(&m);
+    assert_eq!(dest_points(&r), [0.0]);
+    assert_eq!((r.branches[0].2, r.branches[0].3), (0, 4), "両側で、左右が違う");
+    assert!(r.conclusion.contains("x → 0⁻ で −1") && r.conclusion.contains("x → 0⁺ で 1"), "{}", r.conclusion);
+    assert!(m.values().is_empty());
+    // 接するだけの解（点が格子に乗らない）: (x − 1/3)² → 0 は x → 1/3
+    let r = preimage(&run("@mlim(((x-1/3)^2),(0)) x", "", &[], true, 0));
+    assert_eq!(r.branches.len(), 1);
+    assert!((r.branches[0].1[0] - 1.0 / 3.0).abs() < 1e-12 && (r.value - 1.0 / 3.0).abs() < 1e-9, "{:?}", r.branches);
+
+    // lim_{x²→1⁻} x: x² < 1 の側から。x → 1⁻ で 1、x → −1⁺ で −1
+    let m = run("@mlim((x^2),(1),-1) x", "", &[], true, 0);
+    let r = preimage(&m);
+    let sides: Vec<(f64, i8)> = r.branches.iter().map(|b| (b.1[0], b.2)).collect();
+    assert_eq!(sides, [(1.0, -1), (-1.0, 1)]);
+    assert_eq!(r.dests, ["x → 1⁻", "x → −1⁺"]);
+    assert!(r.conclusion.contains("x → 1⁻ で 1") && r.conclusion.contains("x → −1⁺ で −1"), "{}", r.conclusion);
+    // 右から（g → a⁺）: √x → 0 は x → 0⁺ だけ（左は定義されない）
+    let m = run("@mlim((sqrt(x)),(0)) (sin(x))/x", "", &[], true, 0);
+    let r = preimage(&m);
+    assert_eq!((r.branches.len(), r.branches[0].2), (1, 1));
+    assert!((shown_number(&m).expect("値の欄") - 1.0).abs() < 1e-9);
+    // 行き先が無い（x² < 0 にはならない）
+    let e = line_error("@mlim((x^2),(0),-1) x", "").expect("誤り");
+    assert!(e.contains("見つかりません"), "{e}");
+}
+
+#[test]
+fn preimage_at_infinity_and_many() {
+    // lim_{e^x→0} x e^x = 0（行き先 x → −∞ だけ）
+    let m = run("@mlim((e^x),(0)) x e^x", "", &[], true, 0);
+    let r = preimage(&m);
+    assert_eq!(r.branches.iter().map(|b| b.0).collect::<Vec<_>>(), [-1], "{:?}", r.dests);
+    assert_eq!(r.dests, ["x → −∞"]);
+    assert!(shown_number(&m).expect("値の欄").abs() < 1e-9);
+
+    // lim_{1/x→0⁺} x sin(1/x) = 1（行き先 x → +∞ だけ。x → −∞ では 1/x < 0）
+    let m = run("@mlim((1/x),(0),1) x sin(1/x)", "", &[], true, 0);
+    let r = preimage(&m);
+    assert_eq!(r.branches.iter().map(|b| b.0).collect::<Vec<_>>(), [1], "{:?}", r.dests);
+    assert!((shown_number(&m).expect("値の欄") - 1.0).abs() < 1e-9);
+
+    // lim_{sin x→0} cos x: x = kπ で ±1（存在しない）。行き先が多すぎるので打ち切ったと知らせる
+    let m = run("@mlim((sin(x)),(0)) cos(x)", "", &[], true, 0);
+    let r = preimage(&m);
+    assert_eq!(r.verdict, 2);
+    assert!(r.conclusion.starts_with("極限は存在しません"), "{}", r.conclusion);
+    assert!(r.truncated.starts_with("行き先が多すぎます"), "{}", r.truncated);
+    assert!(r.branches.len() <= 64 && r.branches.len() >= 3);
+    for b in &r.branches {
+        let k = (b.1[0] / std::f64::consts::PI).round();
+        assert!((b.1[0] - k * std::f64::consts::PI).abs() < 1e-9, "x = kπ: {}", b.1[0]);
+        assert!((b.4 - if k as i64 % 2 == 0 { 1.0 } else { -1.0 }).abs() < 1e-9);
+    }
+    assert!(m.values().is_empty());
+}
+
+#[test]
+fn preimage_several_variables() {
+    // lim_{(x+y, x−y)→(2,0)} xy: 行き先 (1, 1) で 1 に近づいて見える
+    let m = run("@mlim((x+y,x-y),(2,0)) x y", "", &[], false, 0);
+    assert_eq!(m.kind(), "極限（→ の左が式）");
+    let r = preimage(&m);
+    assert_eq!(r.branches.len(), 1);
+    assert_eq!(r.branches[0].1, [1.0, 1.0]);
+    assert_eq!(r.dests, ["(x, y) → (1, 1)"]);
+    assert_eq!(r.verdict, 1);
+    assert!((shown_number(&m).expect("値の欄") - 1.0).abs() < 1e-9);
+
+    // lim_{(x², y)→(1,0)} (x + y): (1, 0) で 1、(−1, 0) で −1（存在しない）
+    let m = run("@mlim((x^2,y),(1,0)) (x+y)", "", &[], false, 0);
+    let r = preimage(&m);
+    let mut points: Vec<Vec<f64>> = r.branches.iter().map(|b| b.1.clone()).collect();
+    points.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    assert_eq!(points, [vec![-1.0, 0.0], vec![1.0, 0.0]]);
+    assert_eq!(r.verdict, 2);
+    assert!(r.conclusion.contains("(x, y) → (1, 0) で 1") && r.conclusion.contains("(x, y) → (−1, 0) で −1"), "{}", r.conclusion);
+    assert!(m.values().is_empty());
+
+    // 解が線の上に並ぶ（x + y = 0）: 点に決まらない
+    let e = line_error("@mlim((x+y,2x+2y),(0,0)) x", "").expect("誤り");
+    assert!(e.contains("線の上に並ぶ"), "{e}");
+    // 無限遠への近づき方（e^x → 0）はまだ使えない
+    let e = line_error("@mlim((e^x,y),(0,0)) y", "").expect("誤り");
+    assert!(e.contains("無限遠"), "{e}");
+    // 3 変数: (x + y, y + z, z + x) → (2, 2, 2) は (1, 1, 1)
+    let r = preimage(&run("@mlim((x+y,y+z,z+x),(2,2,2)) (x y z)", "", &[], false, 0));
+    assert_eq!(r.branches.len(), 1);
+    assert!(r.branches[0].1.iter().all(|v| (v - 1.0).abs() < 1e-12), "{:?}", r.branches[0].1);
+    assert!((r.value - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn preimage_binding_follows_d15() {
+    // 左のパラメータは束縛しない: a = 2 なら lim_{ax→1} x² = 1/4
+    let m = run("@mlim((a x),(1)) x^2", "", &[("a", 2.0)], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 0.25).abs() < 1e-9);
+    assert_eq!(m.used_params(), "a");
+    // 左の文字がパラメータだけ・変数の数と成分の数が違う: 近づける変数が決まらない
+    let ps = graph_core::eval::Params::from([("a".to_string(), C::new(2.0, 0.0))]);
+    let e = equation::compile_with("@mlim((2a),(1)) x", &ps, &equation::Space::standard()).err().expect("誤り");
+    assert!(e.contains("近づける変数が決まりません"), "{e}");
+    let e = line_error("@mlim((x y),(1)) x", "").expect("誤り");
+    assert!(e.contains("近づける変数が決まりません"), "{e}");
+    // 近づく先に極限の変数は使えない
+    let e = line_error("@mlim((2x),(x)) x", "").expect("誤り");
+    assert!(e.contains("近づく先にも使っています"), "{e}");
+    // 式の中に組み込める（1 + lim = 1.25）。存在しないときは、その文の誤り
+    let m = run("1 + @mlim((2x),(1)) x^2", "", &[], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 1.25).abs() < 1e-9);
+    let e = line_error("1 + @mlim((x^2),(1)) x^3", "").expect("誤り");
+    assert!(e.contains("存在しません"), "{e}");
+    // 変数の名前 1 つ・名前の組は今までどおり（@mlim((x),(1)) は 1 変数の極限と同じ値）
+    let m = run("@mlim((x),(1)) x^2", "", &[], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 1.0).abs() < 1e-9);
+    let m = run("@mlim((x,y),(0,0)) (x y)/(x^2+y^2)", "", &[], false, 0);
+    assert_eq!(m.kind(), "多変数の極限");
+}
+
+/// 時間: 1 変数 50 ms・多変数 500 ms 以内（文書 2 の X5 の完了の条件。3 回の中の最短）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn preimage_limits_are_fast() {
+    graph_core::mesh::set_fixed_timing(false);
+    let cases = [
+        ("@mlim((2x),(1)) x^2", true, 50.0),
+        ("@mlim((x^2),(1)) x^3", true, 50.0),
+        ("@mlim((x^2),(0)) (abs(x))/x", true, 50.0),
+        ("@mlim((e^x),(0)) x e^x", true, 50.0),
+        ("@mlim((1/x),(0),1) x sin(1/x)", true, 50.0),
+        ("@mlim((sin(x)),(0)) cos(x)", true, 50.0),
+        ("@mlim((x+y,x-y),(2,0)) x y", false, 500.0),
+        ("@mlim((x^2,y),(1,0)) (x+y)", false, 500.0),
+        ("@mlim((x+y,y+z,z+x),(2,2,2)) (x y z)", false, 500.0),
+    ];
+    for (src, flat, limit) in cases {
+        let best = (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                let m = run(src, "", &[], flat, 0);
+                assert!(!m.preimage_limit().is_empty());
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min);
+        assert!(best <= limit, "{src}: {best:.1} ms（上限 {limit} ms）");
+    }
+}

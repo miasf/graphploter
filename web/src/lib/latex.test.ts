@@ -1664,5 +1664,28 @@ setRegions({})
   check('X6 片側は誤り', message, '多変数の極限には、片側の向き（⁺・⁻）は付けられません')
 }
 
+// → の左が式の極限（文書 2 の X5。D12）: \lim_{2x\to1} → @mlim((2x),(1))。片側は 3 つ目、組の左に式があれば組のまま
+{
+  const raw = String.raw
+  check('X5 1 次式', latexToText(raw`\lim_{2x\to1}x^2`), '@mlim((2x),(1)) x^(2)')
+  check('X5 2 乗と片側', latexToText(raw`\lim_{x^2\to0^+}\frac{\sin x}{x}`), '@mlim((x^(2)),(0),1) ((sin x)/(x))')
+  check('X5 矢印で片側', latexToText(raw`\lim_{x^2\uparrow1}x`), '@mlim((x^(2)),(1),-1) x')
+  check('X5 関数の左', latexToText(raw`\lim_{\sin x\to0}\cos x`), '@mlim((sin x),(0)) cos x')
+  check('X5 組の左に式', latexToText(raw`\lim_{\left(x+y,\,x-y\right)\to\left(2,0\right)}xy`), '@mlim((x+y,x-y),(2,0)) xy')
+  check('X5 3 成分', latexToText(raw`\lim_{(x+y,y+z,z+x)\to(2,2,2)}xyz`), '@mlim((x+y,y+z,z+x),(2,2,2)) xyz')
+  check('X5 lim の後の式', limitBody(raw`\lim_{2x\to1}x^2`), 'x^2')
+  const message = (src: string) => {
+    try {
+      latexToText(src)
+      return ''
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e)
+    }
+  }
+  check('X5 数列の条件は誤り', message(raw`\lim_{2n\to\infty,\,n\in\mathbb{N}}a_n`) !== '', true)
+  check('X5 組の左の片側は誤り', message(raw`\lim_{(x+y,x-y)\downarrow(2,0)}xy`), '多変数の極限には、片側の向き（⁺・⁻）は付けられません')
+  check('X5 左が空', message(raw`\lim_{\to1}x`), 'lim の下に x → a の形で変数と近づく先を書いてください')
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

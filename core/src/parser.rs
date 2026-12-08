@@ -350,6 +350,14 @@ pub const MLIM: &str = "mlim";
 /// 多変数の極限の 2 つ目以降の変数を束縛する節（[`MLIM`] の中だけ。`#` で始まるので入力からは書けない）
 pub const MLIM_INNER: &str = "#mlim";
 
+/// → の左が式の極限の節（`\lim_{2x\to1}`・`\lim_{(x+y,\,x-y)\to(2,0)}`。文書 2 の X5。D12・D15）:
+/// `Expr::Binder { op: PLIM, var: 1 つ目の変数, args: [近づく先の成分…, 向き (0・1・−1)], body: 2 つ目以降の変数の [`MLIM_INNER`] の節 }`。
+/// いちばん内側は [`PLIM_PAIR`] の節 `Op { args: [→ の左の成分…, 中身] }`（左も中身も変数の束縛の中に置く）。
+/// 束縛するのは → の左の式の文字のうち定義の名前でないもの。パラメータは解析器では分からないので、展開（`Expander::preimage_limit_form`）が外す
+pub const PLIM: &str = "#plim";
+/// → の左が式の極限のいちばん内側の節（[`PLIM`]）
+pub const PLIM_PAIR: &str = "#plim_pair";
+
 /// 多変数の極限の節（[`MLIM`] の `var` と `body`）から、変数の名前の列と中身を取り出す
 pub fn unroll_mlim<'a>(var: &str, body: &'a Expr) -> (Vec<String>, &'a Expr) {
     let mut vars = vec![var.to_string()];
@@ -1332,20 +1340,36 @@ impl Parser<'_> {
         let left = self.expr()?;
         self.expect(Tok::Comma, "近づく先の前の ','")?;
         let right = self.expr()?;
-        if *self.peek() == Tok::Comma {
-            return err("多変数の極限には、片側の向き（⁺・⁻）は付けられません", pos);
-        }
+        // 片側の向き（→ の左が式で、成分が 1 つのときだけ。文書 2 の X5）
+        let side = if *self.peek() == Tok::Comma {
+            self.next();
+            Some(self.expr()?)
+        } else {
+            None
+        };
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
         let body = self.term()?;
+        let one_sided = || err("多変数の極限には、片側の向き（⁺・⁻）は付けられません", pos);
         // ベクトルの名前の変数 `@mlim({vec_x}, 近づく先)`（\lim_{\mathbf x\to\mathbf a}。文書 2 の X6）: 成分の数は展開のときに決める
         // （近づく先が組・ベクトルの名前・0）。変数 1 つの節にしておき、展開（`Expander::vector_variable`）が変数の組の形に読み替える
         if let Expr::Var(v) = &left {
             if v.starts_with("vec_") {
+                if side.is_some() {
+                    return one_sided();
+                }
                 if right.uses_var(v) {
                     return err("極限の変数を、近づく先にも使っています", pos);
                 }
                 return Ok(Expr::Binder { op: MLIM.into(), var: v.clone(), args: vec![right], body: Box::new(body) });
             }
+        }
+        // → の左が変数の名前の組でなければ、左が式の極限（文書 2 の X5）
+        let names_only = matches!(&left, Expr::Tuple(items) if items.iter().all(|i| matches!(i, Expr::Var(_))));
+        if !names_only {
+            return self.preimage_limit(left, right, side, body, pos);
+        }
+        if side.is_some() {
+            return one_sided();
         }
         let (Expr::Tuple(names), Expr::Tuple(targets)) = (&left, &right) else {
             return err("多変数の極限は (x, y) → (a, b) の形で書いてください", pos);
@@ -1369,6 +1393,57 @@ impl Parser<'_> {
             inner = Expr::Binder { op: MLIM_INNER.into(), var: v.clone(), args: Vec::new(), body: Box::new(inner) };
         }
         Ok(Expr::Binder { op: MLIM.into(), var: vars[0].clone(), args: targets.clone(), body: Box::new(inner) })
+    }
+
+    /// → の左が式の極限 `@mlim((2x),(1)) 中身`・`@mlim((x^2),(1),-1) 中身`・`@mlim((x+y,x-y),(2,0)) 中身`（文書 2 の X5。D12・D15）を
+    /// [`PLIM`] の節にする。束縛するのは左の式の文字のうち、定義の名前でないもの（出てきた順）。左が変数の名前 1 つなら 1 変数の極限
+    fn preimage_limit(&mut self, left: Expr, right: Expr, side: Option<Expr>, body: Expr, pos: usize) -> Result<Expr, ParseError> {
+        let side = match side {
+            None => 0.0,
+            Some(Expr::Num(v)) if v == 1.0 => 1.0,
+            Some(s) if s.is_minus_one() => -1.0,
+            Some(_) => return err("極限の近づく向きを確かめてください（x → a、x → a⁺、x → a⁻）", pos),
+        };
+        if let Expr::Var(v) = &left {
+            let mut args = vec![right];
+            if side != 0.0 {
+                args.push(Expr::Num(side));
+            }
+            return Ok(Expr::Binder { op: "lim".into(), var: v.clone(), args, body: Box::new(body) });
+        }
+        let lefts = match left {
+            Expr::Tuple(items) => items,
+            e => vec![e],
+        };
+        let targets = match right {
+            Expr::Tuple(items) => items,
+            e => vec![e],
+        };
+        if lefts.len() > 3 {
+            return err("多変数の極限は、変数 2 つか 3 つで書いてください", pos);
+        }
+        if targets.len() != lefts.len() {
+            return err(format!("→ の左の成分の数（{}）と、近づく先の成分の数（{}）が違います", lefts.len(), targets.len()), pos);
+        }
+        if side != 0.0 && lefts.len() > 1 {
+            return err("多変数の極限には、片側の向き（⁺・⁻）は付けられません", pos);
+        }
+        let mut vars: Vec<String> = Vec::new();
+        for l in &lefts {
+            l.collect_vars(&mut vars);
+        }
+        vars.retain(|v| !self.names.contains(v));
+        if vars.is_empty() {
+            return err("近づける変数が決まりません（→ の左の式に、変数がありません）", pos);
+        }
+        // 近づく先に極限の変数を使っていないかは、パラメータを外してから展開で調べる
+        let mut inner = Expr::Op { op: PLIM_PAIR.into(), args: lefts.into_iter().chain(std::iter::once(body)).collect() };
+        for v in vars[1..].iter().rev() {
+            inner = Expr::Binder { op: MLIM_INNER.into(), var: v.clone(), args: Vec::new(), body: Box::new(inner) };
+        }
+        let mut args = targets;
+        args.push(Expr::Num(side));
+        Ok(Expr::Binder { op: PLIM.into(), var: vars[0].clone(), args, body: Box::new(inner) })
     }
 
     /// 行列 `⟦a, b; c, d⟧`（`⟦` は読んだ後）

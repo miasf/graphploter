@@ -414,6 +414,8 @@ pub enum Plot {
     MultiLimit(Box<crate::multilimit::MultiLimit>),
     /// 中身がベクトルの極限だけの行（文書 2 の X6）。成分ごとの判定と、1 変数なら曲線 $t \mapsto \mathbf F(t)$ と極限の点
     VectorLimit(Box<crate::vectorlimit::VectorLimit>),
+    /// → の左が式の極限だけの行（文書 2 の X5）。行き先ごとの判定と、図（1 変数は元の関数の点線と行き先の白丸、2 変数の 3D は中身の曲面）
+    PreimageLimit(Box<crate::preimage::PreimageLimit>),
     /// 常微分方程式（計画 M9）。状態 $\mathbf y$ の右辺 `rhs`（変数は状態の名前と独立変数）、初期値の組（組み合わせの数だけ解く）
     Ode(Box<Ode>),
     /// パラメータの定義 `name = value`。`uses` は右辺で使われたほかのパラメータ。
@@ -525,6 +527,7 @@ impl Plot {
             },
             Plot::MultiLimit(_) => "多変数の極限".into(),
             Plot::VectorLimit(_) => "ベクトルの極限".into(),
+            Plot::PreimageLimit(_) => "極限（→ の左が式）".into(),
             Plot::Multi(ps) => format!("{} × {}", ps.first().map_or(String::new(), |p| p.kind_label()), ps.len()),
             Plot::SetImage(image) => image.label().into(),
             Plot::ComplexPlane { label, .. } => label.clone(),
@@ -582,6 +585,15 @@ impl Plot {
             Plot::MultiLimit(m) => {
                 let mut out = m.body.used_params().to_vec();
                 for n in m.surface.iter().flat_map(|s| s.used_params()) {
+                    if !out.contains(&n) {
+                        out.push(n);
+                    }
+                }
+                return out;
+            }
+            Plot::PreimageLimit(p) => {
+                let mut out = p.body.used_params().to_vec();
+                for n in p.surface.iter().flat_map(|s| s.used_params()) {
                     if !out.contains(&n) {
                         out.push(n);
                     }
@@ -986,6 +998,9 @@ fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     if op == crate::parser::MLIM {
         return multi_limit_line(source, var, args, body, params, space);
     }
+    if op == crate::parser::PLIM {
+        return preimage_limit_line(var, args, body, params, space).map(Some);
+    }
     if !matches!(op.as_str(), "lim" | "seqlim") {
         return Ok(None);
     }
@@ -1033,6 +1048,22 @@ fn multi_limit_line(source: &str, var: &str, args: &[Expr], body: &Expr, params:
             Ok(None)
         }
     }
+}
+
+/// → の左が式の極限だけの行（文書 2 の X5）: 行き先ごとの判定のパネルと図。3D 表示の 2 変数は、中身の曲面
+/// （極限の変数を表示中の横・奥の座標にした陽関数。回転・座標系・座標の複素数化をしていないときだけ）も描く
+fn preimage_limit_line(var: &str, args: &[Expr], body: &Expr, params: &Params, space: &Space) -> Result<Plot, String> {
+    let panel = *crate::expand::preimage_limit_line(var, args, body, params)?;
+    let mut limit = panel.limit;
+    let plain = space.rotation_matrix().is_none() && !space.complex_coords && space.coord_names.is_none();
+    if panel.locals.len() == 2 && !flat_view() && plain {
+        let shown = space.shown();
+        let at = |name: &str| panel.locals.iter().position(|l| l == name).map(|i| Expr::Var(shown[i].clone()));
+        let height = panel.expr.substitute(&at);
+        let chain = crate::parser::Chain { exprs: vec![Expr::Var(shown[2].clone()), height], rels: vec![Rel::Eq], pos: vec![0, 0] };
+        limit.surface = compile_chains(vec![chain], params, space).ok().filter(|p| matches!(p, Plot::Explicit { .. })).map(Box::new);
+    }
+    Ok(Plot::PreimageLimit(Box::new(limit)))
 }
 
 /// 1 行に $\sum_{k=a}^{\infty}$ か広義積分 $\int_a^b$ だけがある行（値が出なかったとき。文書 2 の X3）: 級数は部分和 $S_n$、

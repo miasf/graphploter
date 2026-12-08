@@ -73,6 +73,7 @@ pub mod eliminate;
 pub mod pick;
 pub mod multilimit;
 pub mod vectorlimit;
+pub mod preimage;
 
 use wasm_bindgen::prelude::*;
 
@@ -205,8 +206,11 @@ pub struct MeshResult {
     multi: Option<MultiMesh>,
     /// 中身がベクトルの極限だけの行（文書 2 の X6）の結果。ほかの行では None
     vector: Option<vectorlimit::VectorLimit>,
-    /// ベクトルの極限の曲線（点線。[`MeshResult::take_limit_source`]）
+    /// ベクトルの極限の曲線・→ の左が式の極限の元の関数（点線。[`MeshResult::take_limit_source`]）
     vector_source: Vec<f32>,
+    /// → の左が式の極限だけの行（文書 2 の X5）の結果: [`preimage::PreimageLimit::flatten`]、変数の名前、[`preimage::PreimageLimit::texts`]。
+    /// ほかの行では None
+    preimage: Option<(Vec<f64>, String, String)>,
 }
 
 /// 軌跡の行（文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0）
@@ -337,6 +341,7 @@ impl MeshResult {
             multi: None,
             vector: None,
             vector_source: Vec::new(),
+            preimage: None,
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -714,6 +719,22 @@ impl MeshResult {
     /// ベクトルの極限の結論の文（全部の成分が有限の値に近づけば空）と、成分ごとの理由の文（改行区切り）。ほかの行では空
     pub fn vector_limit_texts(&self) -> String {
         self.vector.as_ref().map_or_else(String::new, vectorlimit::VectorLimit::texts)
+    }
+
+    /// → の左が式の極限だけの行（文書 2 の X5。[`preimage::PreimageLimit::flatten`]）: `[変数の数 n, 近づく先 × n, 向き, 判定, 値,
+    /// 根拠の行き先 a, b, 行き先の数 B, (種類, 点 × n, 使う側, 状態, 値, 左の状態, 左の値, 右の状態, 右の値) × B]`。ほかの行では空
+    pub fn preimage_limit(&self) -> Vec<f64> {
+        self.preimage.as_ref().map_or_else(Vec::new, |p| p.0.clone())
+    }
+
+    /// → の左が式の極限の変数の名前（カンマ区切り）。ほかの行では空
+    pub fn preimage_limit_vars(&self) -> String {
+        self.preimage.as_ref().map_or_else(String::new, |p| p.1.clone())
+    }
+
+    /// → の左が式の極限の文（改行区切り。結論、打ち切りの知らせ、行き先ごとの文と理由）。ほかの行では空
+    pub fn preimage_limit_texts(&self) -> String {
+        self.preimage.as_ref().map_or_else(String::new, |p| p.2.clone())
     }
 
     pub fn take_limit_source_target(&mut self) -> Vec<f32> {
@@ -1128,6 +1149,7 @@ pub fn coord_grid(
         multi: None,
         vector: None,
         vector_source: Vec::new(),
+        preimage: None,
     })
 }
 
@@ -2259,6 +2281,8 @@ pub fn plot(
             equation::Plot::MultiLimit(m) => m.report.value().ok().map(|v| value::real(v, true)),
             // ベクトルの極限: 全部の成分が有限の値に近づくときだけ、その組（文書 2 の X6）
             equation::Plot::VectorLimit(v) => v.values(),
+            // → の左が式の極限: 全部の行き先で同じ値に近づくときだけ、その値（文書 2 の X5）
+            equation::Plot::PreimageLimit(p) => p.value().ok().map(|v| value::real(v, true)),
             _ => value::of_exprs(&value::take(), &ps, expand::numeric_used()),
         };
         value::flatten(v.as_ref())
@@ -2697,6 +2721,12 @@ pub fn plot(
     } else {
         (None, Vec::new())
     };
+    // → の左が式の極限（文書 2 の X5）: 元の関数の点線は、ベクトルの極限の曲線と同じ欄で渡す
+    let (preimage, vector_source) = if let equation::Plot::PreimageLimit(p) = &plot {
+        (Some((p.flatten(), p.vars.join(","), p.texts())), std::mem::take(&mut built.limit_source))
+    } else {
+        (None, vector_source)
+    };
     let limit = if let equation::Plot::Limit { report, .. } = &plot {
         let (open, mut point) = report.marks();
         let mut source = built.limit_source;
@@ -2888,6 +2918,7 @@ pub fn plot(
         multi,
         vector,
         vector_source,
+        preimage,
     })
 }
 
@@ -6118,6 +6149,24 @@ pub(crate) fn sig3(x: f64) -> String {
     }
 }
 
+/// → の左が式の極限だけの行（文書 2 の X5）: 3D の 2 変数は中身の曲面（[`preimage::PreimageLimit::surface`]）、それ以外は形なし。
+/// 回転・座標系・座標の複素数化をしていない表示では、1 変数は元の関数 y = f(x) の点線と行き先ごとの極限の白丸、
+/// 多変数は行き先の白丸（2 変数の 3D は (p, 値)）を添える
+fn preimage_built(p: &preimage::PreimageLimit, ctx: &Ctx) -> Built {
+    let mut b = match &p.surface {
+        Some(surface) => build(surface, ctx).unwrap_or_else(|_| Built { curve: true, ..Default::default() }),
+        None => Built { curve: true, ..Default::default() },
+    };
+    b.kind = "極限（→ の左が式）".into();
+    let space = ctx.space;
+    if space.rotation_matrix().is_none() && !space.complex_coords && space.coord_names.is_none() {
+        let (lo, hi) = (ctx.dom.lo, ctx.dom.hi);
+        b.limit_source = p.curve_points(lo[0], hi[0], ctx.size);
+        b.holes.extend(p.marks(ctx.flat, lo, hi));
+    }
+    b
+}
+
 /// 式の種類ごとに図形を作る。リストで複数の図形になったもの（[`equation::Plot::Multi`]）は、まとめて1つにする
 fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     use equation::Plot as P;
@@ -6146,6 +6195,9 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.holes = v.mark(ctx.flat);
         }
         return Ok(b);
+    }
+    if let P::PreimageLimit(p) = plot {
+        return Ok(preimage_built(p, ctx));
     }
     // 複素平面の図形は、中身の媒介変数表示として作る（説明だけ差し替える）
     if let P::ComplexPlane { inner, label } = plot {
@@ -6462,7 +6514,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::Conformal(_) | P::Epicycles { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -6962,7 +7014,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
@@ -7672,6 +7724,7 @@ impl Shape {
             multi: None,
             vector: None,
             vector_source: Vec::new(),
+            preimage: None,
         }
     }
 }
@@ -7811,6 +7864,7 @@ impl CapSource {
             multi: None,
             vector: None,
             vector_source: Vec::new(),
+            preimage: None,
         })
     }
 }

@@ -560,6 +560,8 @@ export interface PlotItem extends PlotStyle {
   multiLimit?: MultiLimitResult
   /** 中身がベクトルの極限だけの行の結果（文書 2 の X6。保存しない） */
   vectorLimit?: VectorLimitResult
+  /** → の左が式の極限だけの行の結果（文書 2 の X5。保存しない） */
+  preimageLimit?: PreimageLimitResult
   /** 定数の式の値（計算エンジンが f64 で返したもの。文書 2 の V1。保存しない） */
   value?: ShownValue
   /** 点での方向微分を定義の極限でも確かめた結果（文書 2 の W1。値の下に説明を出す。保存しない） */
@@ -1340,6 +1342,8 @@ export type PlotResponse =
       multiLimit?: MultiLimitResult
       /** 中身がベクトルの極限だけの行の結果（文書 2 の X6） */
       vectorLimit?: VectorLimitResult
+      /** → の左が式の極限だけの行の結果（文書 2 の X5） */
+      preimageLimit?: PreimageLimitResult
       /** 定数の式の値（座標・媒介変数を使う式では無い） */
       value?: ShownValue
       /** 点での方向微分の確かめ（点での方向微分を使う式だけ。文書 2 の W1） */
@@ -1499,6 +1503,46 @@ export interface VectorLimitResult {
   failed: number
   /** 結論の文（「2 つ目の成分が発散するので、極限はありません」。全部有限なら空） */
   reason: string
+}
+
+/** → の左が式の極限の 1 つの行き先（文書 2 の X5。$g(x) = a$ の解と、そこへ近づく側） */
+export interface PreimageLimitBranch {
+  /** 0: 点、1: +∞、−1: −∞（1 変数だけ） */
+  kind: number
+  /** 行き先の点（±∞ なら ±Infinity） */
+  point: number[]
+  /** 1 変数で使う側（−1 左・0 両側・1 右）。多変数は 0 */
+  side: number
+  /** 行き先での中身の極限（VectorLimitPart と同じ分類） */
+  state: VectorLimitPart['state']
+  value: number
+  /** 1 変数の左右の極限（多変数は無い） */
+  left?: LimitBehavior
+  right?: LimitBehavior
+  /** 行き先の文（「x → 0.5」「x → 1⁻」「(x, y) → (1, 1)」） */
+  text: string
+  /** 理由の文（多変数で有限の値に近づいて見えないとき、根拠の経路。ほかは空） */
+  detail: string
+}
+
+/** → の左が式の極限だけの行の結果（文書 2 の X5。D12） */
+export interface PreimageLimitResult {
+  /** 近づける変数の名前（左の式の文字のうち、定義・パラメータでないもの） */
+  vars: string[]
+  /** 近づく先（→ の右の値） */
+  target: number[]
+  /** 片側（→ a⁺ は 1、a⁻ は −1） */
+  side: number
+  /** MultiLimitResult と同じ。a・b は根拠の行き先の番号 */
+  verdict: MultiLimitResult['verdict']
+  value: number
+  a: number
+  b: number
+  branches: PreimageLimitBranch[]
+  /** 結論の文（値が出れば空） */
+  reason: string
+  /** 行き先が多すぎて打ち切った知らせ（打ち切らなければ空） */
+  truncated: string
 }
 
 export interface LimitResult {

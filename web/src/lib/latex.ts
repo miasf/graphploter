@@ -1260,6 +1260,13 @@ class Converter {
         }
         const { variable, target, side, sequence } = limitApproach(sub, sup)
         this.i = k
+        // → の左が式 \lim_{2x	o1}・\lim_{x^2	o0^+}（文書 2 の X5。D12）: 左の式が近づく先に近づく近づき方すべて。
+        // 変数（左の式の文字のうち、定義・パラメータでないもの）は計算エンジンが決める
+        if (!LIMIT_VARIABLE.test(variable)) {
+          if (sequence) throw new LatexError('→ の左が式の極限には、n ∈ ℕ の条件は付けられません')
+          this.out += ` @mlim((${variable}),(${target})${side ? ',' + side : ''}) `
+          return
+        }
         // ベクトルの名前の変数 \lim_{\mathbf x\to\mathbf a}（文書 2 の X6。D13）: 多変数の極限。成分の数は、計算エンジンが近づく先
         // （組・ベクトルの名前。\mathbf 0 なら中身の f(\mathbf x) の引数の数）から決める
         if (/^\{vec_[A-Za-z]\}$/.test(variable)) {
@@ -2864,9 +2871,11 @@ function multiLimitApproach(sub: Token[] | null, sup: Token[] | null): { variabl
   const right = splitTop(stripParens(parts[1]), (t) => t === ',')
   if (sup !== null || LIMIT_ARROWS.get(conditions[parts[0].length]) !== 0) throw new LatexError('多変数の極限には、片側の向き（⁺・⁻）は付けられません')
   const variables = left.map((v) => new Converter(v).run().trim())
-  if (variables.some((v) => !LIMIT_VARIABLE.test(v))) throw new LatexError('多変数の極限の → の左には、変数の名前の組 (x, y) を書いてください')
+  // 左の成分に式がある (x+y, x-y) → (2, 0) は、→ の左が式の極限（文書 2 の X5。D12）。変数は計算エンジンが決める
+  const names = variables.every((v) => LIMIT_VARIABLE.test(v))
+  if (variables.some((v) => v === '')) throw new LatexError('多変数の極限の → の左の成分を書いてください')
   if (variables.length > 3) throw new LatexError('多変数の極限は、変数 2 つか 3 つで書いてください')
-  if (new Set(variables).size !== variables.length) throw new LatexError('多変数の極限の変数が重なっています')
+  if (names && new Set(variables).size !== variables.length) throw new LatexError('多変数の極限の変数が重なっています')
   if (right.length !== variables.length || stripParens(parts[1]).length === parts[1].length) {
     throw new LatexError(`多変数の極限の変数の数（${variables.length}）と、近づく先の成分の数を合わせてください（(x, y) → (0, 0) の形）`)
   }
@@ -2889,7 +2898,7 @@ function limitApproach(sub: Token[] | null, sup: Token[] | null) {
   const suffix = /(?:\^\(\s*([+\-−])\s*\)|([+\-−])\s*0?)$/.exec(approach)
   const mark = suffix?.index ? suffix : null
   const target = (mark ? approach.slice(0, mark.index) : approach).trim()
-  if (!LIMIT_VARIABLE.test(variable) || !target) throw invalid()
+  if (!variable.trim() || !target) throw invalid()
   const sign = (s: string) => s === '+' ? 1 : s === '-' || s === '−' ? -1 : 0
   const markedSide = sup === null ? 0 : sign(new Converter(sup).run())
   if (sup !== null && !markedSide) throw invalid()
@@ -2908,7 +2917,7 @@ function limitApproach(sub: Token[] | null, sup: Token[] | null) {
   }
   const sides = [arrow, sign(mark?.[1] ?? mark?.[2] ?? ''), markedSide, restrictedSide].filter(Boolean)
   if ((sequence && sides.length > 0) || sides.some((side) => side !== sides[0])) throw new LatexError('極限の近づく向きが一致していません')
-  return { variable, target, side: sides[0] ?? 0, sequence }
+  return { variable: variable.trim(), target, side: sides[0] ?? 0, sequence }
 }
 
 /**
