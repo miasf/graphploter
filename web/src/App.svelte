@@ -1323,12 +1323,23 @@
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   /** まだ保存していない最新の状態 */
   let unsaved: SavedState | null = null
+  /** 見張りが「変わった」と見つけ、まだ写していない（保存のときに今の状態を写す） */
+  let saveDirty = false
+  /** 変わったかの見張り（$effect.root の後始末）。変わったら止め、保存した後で見張り直す */
+  let stopSaveWatch: (() => void) | null = null
   function flushSave() {
     clearTimeout(saveTimer)
     saveTimer = undefined
+    if (saveDirty) {
+      saveDirty = false
+      if (loaded) unsaved = snapshot()
+    }
     if (unsaved && graphId) {
       // 別のタブで変わった・消された: 上書きしない（どうするかを選ぶまで、変更はこのタブに残す）
-      if (checkConflict()) return
+      if (checkConflict()) {
+        watchSave(true)
+        return
+      }
       // 開いただけの空のグラフは一覧に入れない（式を書いたら入る）
       if (!isEmptyState(unsaved) || listGraphs().some((m) => m.id === graphId)) {
         saveFailed = !saveGraph(graphId, unsaved)
@@ -1338,12 +1349,34 @@
       }
     }
     unsaved = null
+    watchSave(true)
   }
-  $effect(() => {
-    if (!loaded) return
-    unsaved = snapshot() // ここで読んだ値が変わると、この処理がもう一度動く
-    saveTimer ??= setTimeout(flushSave, 500)
-  })
+  /**
+   * 保存する状態が変わったかを見張る（snapshot で読んだ値が変わると動く）。変わったら見張りを止めて 0.5 秒後に保存し、保存の後で見張り直す。
+   * 前は変わるたびに状態を全部写していた（$state.snapshot の深い複製。▶ の間は毎コマ。点 3 つの ▶ でも 4 秒に 180 ms、式が多いほど重い）。
+   * skipFirst: 見張り始めの 1 回目（今の状態を読むだけ）は「変わった」としない（保存した直後に見張り直すとき）
+   */
+  function watchSave(skipFirst: boolean) {
+    if (stopSaveWatch) return
+    let skip = skipFirst
+    stopSaveWatch = $effect.root(() => {
+      $effect(() => {
+        if (!loaded) return
+        snapshot() // ここで読んだ値が変わると、この処理がもう一度動く
+        if (skip) {
+          skip = false
+          return
+        }
+        saveDirty = true
+        saveTimer ??= setTimeout(flushSave, 500)
+        // 保存するまで見張らない（後始末は、この処理が終わってから）
+        const stop = stopSaveWatch
+        stopSaveWatch = null
+        queueMicrotask(() => stop?.())
+      })
+    })
+  }
+  watchSave(false)
   // タブを閉じる・別のアプリに切り替えるときは、待たずに保存する
   window.addEventListener('pagehide', flushSave)
   document.addEventListener('visibilitychange', () => {
