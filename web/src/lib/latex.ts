@@ -5430,6 +5430,115 @@ function parametricRange(body: Token[], cond: Token[]): Token[] | null {
 }
 
 /**
+ * 範囲の欄で描く媒介変数の行（2026-12-09 の AB3）: `(\cos t,\sin t)\ (0\le t\le\pi)`・`(s,t,st)\ (0\le s,t\le1)`。
+ * 画面は行を書いたまま、本体 body を普通の媒介変数の曲線・曲面として、範囲を行の範囲の欄に入れて描く（像集合の点で描かない）
+ */
+export interface ParamRangeRow {
+  /** 行の本体（LaTeX）。媒介変数の名前は、計算エンジンが読める t・u・v に付け替えてある */
+  body: string
+  /** 欄の名前（t・u・v。行に書いた順）→ [最小, 最大]（LaTeX） */
+  ranges: Record<string, [string, string]>
+  /** 欄の名前 → 端を含まない（< で書いた）か [最小の側, 最大の側] */
+  strict: Record<string, [boolean, boolean]>
+  /** 欄の名前 → 行に書いた名前（LaTeX。\theta・s） */
+  written: Record<string, string>
+}
+
+/**
+ * 行が「媒介変数の組 (後ろの括弧に媒介変数ごとの範囲)」なら、その本体と範囲（AB3）。
+ * 条件が名前ごとの区間（a ≤ t ≤ b・t ∈ [a, b]・並べた名前の略）だけで、端が媒介変数を使わないときだけ。ほかは null（今までの集合の読み）
+ */
+export function paramRangeRow(latex: string): ParamRangeRow | null {
+  if (!latex.includes(')')) return null
+  let toks: Token[]
+  try {
+    toks = tokenize(normalizeExternalLatex(latex))
+  } catch {
+    return null
+  }
+  if (toks.some((t) => t === '\\exists' || t === '\\forall' || t === '\\pmod') || inlineCases(toks)) return null
+  const tail = trailingCondition(toks)
+  if (!tail || !parametricRange(tail.body, tail.cond)) return null
+  const conds = paramConditions(joinToks(tail.cond))
+  if (!conds) return null
+  let b = tail.body.length
+  while (b > 0 && SPACES.has(tail.body[b - 1])) b--
+  const body = tail.body.slice(0, b)
+  const isName = (t: Token) => (/^[A-Za-z]$/.test(t) && !COORD_LETTERS.has(t) && t !== 'e' && t !== 'i' && t !== 'd') || PARAM_GREEK.has(t)
+  const found: { name: Token; lo: string; hi: string; strict: [boolean, boolean] }[] = []
+  for (const c of conds) {
+    if (c.parts.length !== 3 || c.integer !== undefined) return null
+    const less = c.rels.every((r) => r === '<' || r === '<=')
+    if (!less && !c.rels.every((r) => r === '>' || r === '>=')) return null
+    const name = c.parts[1].trim()
+    if (!isName(name) || found.some((f) => f.name === name)) return null
+    const [lo, hi] = less ? [c.parts[0], c.parts[2]] : [c.parts[2], c.parts[0]]
+    const strict = c.rels.map((r) => r === '<' || r === '>') as [boolean, boolean]
+    found.push({ name, lo: lo.trim(), hi: hi.trim(), strict: less ? strict : [strict[1], strict[0]] })
+  }
+  const names = found.map((f) => f.name)
+  // 端に媒介変数（長方形でない範囲 0 ≤ s ≤ t）・本体に使っていない名前は、集合の読みのまま
+  if (found.some((f) => rawTokenize(`${f.lo} ${f.hi}`).some((t) => names.includes(t)))) return null
+  if (found.length === 0 || found.length > 3 || names.some((n) => !body.includes(n))) return null
+  // 媒介変数の名前を t・u・v に付け替える（集合の読みと同じ: 1 つなら t、2 つ以上なら u, v, t）。本体の付け替え先の文字が媒介変数でなければ、集合の読みのまま
+  const targets = names.length === 1 ? ['t'] : ['u', 'v', 't'].slice(0, Math.max(names.length, 2))
+  if (body.some((t) => ['t', 'u', 'v'].includes(t) && !names.includes(t))) return null
+  const free = targets.filter((n) => !names.includes(n))
+  const rename = new Map<Token, Token>(names.map((n) => [n, targets.includes(n) ? n : free.shift()!]))
+  if ([...rename.values()].some((v) => v === undefined)) return null
+  const row: ParamRangeRow = { body: joinToks(body.map((t) => rename.get(t) ?? t)).trim(), ranges: {}, strict: {}, written: {} }
+  for (const f of found) {
+    const k = rename.get(f.name)!
+    row.ranges[k] = [f.lo, f.hi]
+    row.strict[k] = f.strict
+    row.written[k] = f.name
+  }
+  return row
+}
+
+/**
+ * 範囲の欄で描く媒介変数の行（paramRangeRow）の後ろの括弧を、範囲 ranges（欄の名前 → [最小, 最大]）で書き直した行（AB3。欄を手で変えたとき）。
+ * 本体と括弧の書き方（\left( … \right) か ( … )）はそのまま。範囲が全部同じなら並べた名前の略（0 ≤ s, t ≤ 1）。当てはまらなければ null
+ */
+export function withParamRanges(latex: string, ranges: Record<string, [string, string]>): string | null {
+  const row = paramRangeRow(latex)
+  if (!row) return null
+  // 行の最後の括弧（同じ深さ）を、文字の位置で探す
+  const re = /\\left\s*\(|\\right\s*\)|\\[A-Za-z]+|\\.|[()]/g
+  const marks: { s: number; e: number; open: boolean; lr: boolean }[] = []
+  for (const m of latex.matchAll(re)) {
+    const t = m[0]
+    if (t === '(' || t === ')' || /^\\(left|right)\s*[()]$/.test(t)) marks.push({ s: m.index, e: m.index + t.length, open: t.endsWith('('), lr: t.startsWith('\\') })
+  }
+  const end = marks.at(-1)
+  if (!end || end.open || latex.slice(end.e).trim() !== '') return null
+  let depth = 0
+  let start = -1
+  for (let k = marks.length - 1; k >= 0; k--) {
+    depth += marks[k].open ? -1 : 1
+    if (depth === 0) {
+      start = k
+      break
+    }
+  }
+  if (start < 0) return null
+  const open = marks[start]
+  const keys = Object.keys(row.ranges)
+  const rel = (strict: boolean) => (strict ? '<' : '\\le ')
+  const item = (k: string, names: string) => {
+    const [lo, hi] = ranges[k] ?? row.ranges[k]
+    const [sl, sh] = row.strict[k]
+    return `${lo}${rel(sl)}${names}${rel(sh)}${hi}`
+  }
+  const same = keys.every((k) => JSON.stringify([ranges[k] ?? row.ranges[k], row.strict[k]]) === JSON.stringify([ranges[keys[0]] ?? row.ranges[keys[0]], row.strict[keys[0]]]))
+  const cond = keys.length > 1 && same ? item(keys[0], keys.map((k) => row.written[k].trim()).join(',')) : keys.map((k) => item(k, row.written[k].trim())).join(',\\ ')
+  const out = `${latex.slice(0, open.e)}${cond}${latex.slice(end.s)}`
+  // 書き直した行が同じ本体・範囲に読めなければ書き直さない（[0, 1) のような括弧で位置がずれたとき）
+  const back = paramRangeRow(out)
+  return back && back.body === row.body && Object.keys(back.ranges).join() === keys.join() ? out : null
+}
+
+/**
  * 一般解の整数のパラメータ `x=\frac{\pi}{2}+k\pi,\ k\in\mathbb Z`（J3。後ろの括弧 `(k\in\mathbb Z)` も J4 でこの形になる）:
  * 平面の点の集合 `\{(x,y)\mid x=\frac{\pi}{2}+k\pi,\ k\in\mathbb Z\}`（k ごとの図形を全部描く）。座標 z を使う行・集合の行・k を使わない行はそのまま
  */

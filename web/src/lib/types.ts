@@ -349,6 +349,9 @@ export interface PlotItem extends PlotStyle {
   info?: string
   /** 媒介変数の範囲 */
   ranges: ParamRanges
+  /** 行の後ろの括弧の範囲 `(\cos t,\sin t)\ (0\le t\le\pi)` を、最後に範囲の欄へ写したときの範囲（JSON。保存しない。AB3）。
+   *  行の括弧が変わったときだけ欄へ写す（欄を打っている途中の値を消さない） */
+  rangeRowSynced?: string
   /** 最後に描けたときの媒介変数の名前（範囲の入力欄を出すのに使う）。例: ['t'], ['u', 'v'] */
   params: string[]
   /** 媒介変数 u, v（立体なら3つ目の w も）の範囲の長さ（格子線の分割に使う） */

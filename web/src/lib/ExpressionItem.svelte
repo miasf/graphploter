@@ -214,6 +214,8 @@
     onSetDims: (n: number) => void
     onLineWidth: (width: number) => void
     onRange: (name: string, side: 0 | 1, value: string) => void
+    /** 範囲の欄の名前（t・u・v）→ 行に書いた媒介変数の名前（theta・s）。後ろの括弧の範囲 `(s,t,st)\ (0\le s,t\le1)` で付け替えた名前（AB3） */
+    rangeLabels?: Record<string, string>
     /** θ・φ を使うので自動で使っている座標系の名前（極座標など。使っていなければ undefined） */
     autoCoordName?: string
     /** 自動の座標系の角度と、その範囲（LaTeX） */
@@ -383,6 +385,7 @@
     onSetDims,
     onLineWidth,
     onRange,
+    rangeLabels,
     autoCoordName,
     autoAngles = [],
     onAngleRange,
@@ -709,7 +712,7 @@
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
   const isSurface = $derived(item.params.length >= 2 && !isEdges && !isConformal)
   /** 範囲の欄の名前（写像の行の長方形の格子は Re z・Im z） */
-  const rangeName = (name: string) => (isConformal && name === 're' ? 'Re z' : isConformal && name === 'im' ? 'Im z' : prettyName(name))
+  const rangeName = (name: string) => (isConformal && name === 're' ? 'Re z' : isConformal && name === 'im' ? 'Im z' : prettyName(rangeLabels?.[name] ?? name))
   /** 媒介変数が4つ以上の図形（媒介変数を2つずつ動かした面の集まり） */
   const isSheets = $derived(item.params.length >= 4)
   /** 媒介変数ごとの格子線の分割数の設定の名前（立体なら3つ目は w。面の集まりは、どの面も同じ分割にする） */
@@ -1973,14 +1976,14 @@
         <MathInput
           small
           value={item.ranges[name][0]}
-          label="{name} の最小値"
+          label="{rangeName(name)} の最小値"
           onInput={(v) => onRange(name, 0, v)}
         />
         <span>≤ {rangeName(name)} ≤</span>
         <MathInput
           small
           value={item.ranges[name][1]}
-          label="{name} の最大値"
+          label="{rangeName(name)} の最大値"
           onInput={(v) => onRange(name, 1, v)}
         />
       </div>

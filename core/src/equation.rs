@@ -756,7 +756,7 @@ fn check_dims(e: &Expr, space: &Space) -> Result<(), String> {
     Ok(())
 }
 
-/// 論理・集合の記号が、`@intset(…)`（積分する領域）の引数の外にあるか
+/// 論理・集合の記号が、`@intset(…)`（積分する領域）・`@sumset(…)`・`@prodset(…)`（Σ・Π の添字の集合）・軌跡の範囲の引数の外にあるか
 fn logic_outside_integrals(source: &str) -> bool {
     let chars: Vec<char> = source.chars().collect();
     let mut i = 0;
@@ -768,8 +768,9 @@ fn logic_outside_integrals(source: &str) -> bool {
             while chars.get(open).is_some_and(|c| c.is_whitespace()) {
                 open += 1;
             }
-            // 軌跡の範囲 `t ∈ ℝ`（文書 6 の L5）も、その行の中だけの記号
-            if (name == "intset" || name == "locus" || name == "envelope") && chars.get(open) == Some(&'(') {
+            // 軌跡の範囲 `t ∈ ℝ`（文書 6 の L5）も、その行の中だけの記号。
+            // 集合の上の Σ・Π の添字の条件 `@sumset(n; n ∈ ⦃1, 4, 9⦄)` も、その和の中だけの記号（行を論理式にしない。2026-12-09 の AB3）
+            if matches!(name.as_str(), "intset" | "locus" | "envelope" | "sumset" | "prodset") && chars.get(open) == Some(&'(') {
                 // 対応する ')' まで飛ばす
                 let mut depth = 0usize;
                 let mut j = open;

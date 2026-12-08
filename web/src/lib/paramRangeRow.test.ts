@@ -1,0 +1,49 @@
+// 範囲の欄で描く媒介変数の行（2026-12-09 の AB3）: `(\cos t,\sin t)\ (0\le t\le\pi)` は、行を書いたまま、
+// 本体を普通の媒介変数の曲線（範囲は行の範囲の欄）として描く。欄を手で変えたら、行の後ろの括弧も書き直す。実行: npm test
+import { latexToText, paramRangeRow, withParamRanges } from './latex.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+const raw = String.raw
+const row = (latex: string) => {
+  const r = paramRangeRow(latex)
+  return r && { body: latexToText(r.body).replace(/\s+/g, ''), ranges: r.ranges, written: r.written }
+}
+
+// ---- 読み取り ----
+check('曲線', row(raw`(\cos t,\sin t)\ (0\le t\le\pi)`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
+check('\\left( \\right) の括弧', row(raw`\left(\cos t,\sin t\right)\ \left(0\le t\le\pi\right)`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
+check('曲面（並べた名前の略・付け替え）', row(raw`(s,t,st)\ (0\le s,t\le1)`), { body: '(u,v,uv)', ranges: { u: ['0', '1'], v: ['0', '1'] }, written: { u: 's', v: 't' } })
+check('曲面（名前ごと）', row(raw`(u,v,uv)\ (0\le u\le1,\ 0<v<2\pi)`), { body: '(u,v,uv)', ranges: { u: ['0', '1'], v: ['0', '2\\pi'] }, written: { u: 'u', v: 'v' } })
+check('ギリシャの名前と ∈', row(raw`(\cos\theta,\sin\theta)\ (\theta\in[0,\pi])`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: '\\theta' } })
+check('大きい方から', row(raw`(\cos t,\sin t)\ (\pi\ge t\ge0)`), { body: '(cost,sint)', ranges: { t: ['0', '\\pi'] }, written: { t: 't' } })
+check('端にスライダー', row(raw`(\cos t,a\sin t)\ (-a\le t\le a)`), { body: '(cost,asint)', ranges: { t: ['-a', 'a'] }, written: { t: 't' } })
+
+// ---- 範囲の欄にしないもの（今までの集合の読みのまま） ----
+check('長方形でない範囲', row(raw`(s,t,st)\ (0\le s\le t)`), null)
+check('本体に使っていない媒介変数', row(raw`(t,u)\ (0\le t\le1)`), null)
+check('座標の条件', row(raw`y=x^2\ (0\le x\le2)`), null)
+check('座標の組', row(raw`(x,y)\ (0\le t\le1)`), null)
+check('範囲でない条件', row(raw`(\cos t,\sin t)\ (t\ne0)`), null)
+check('整数', row(raw`(t,t^2)\ (t\in\mathbb Z)`), null)
+check('括弧の無い行', row(raw`(\cos t,\sin t)`), null)
+check('組でない', row(raw`f(t)\ (0\le t\le1)`), null)
+// 集合の読み（像集合）は変わらない
+check('集合の読み', latexToText(raw`(\cos t,\sin t)\ (0\le t\le\pi)`).replace(/\s+/g, ''), '⦃(cost,sint)∣0<=t<=pi⦄')
+
+// ---- 欄を手で変えたときの書き直し ----
+check('最大を変える', withParamRanges(raw`(\cos t,\sin t)\ (0\le t\le\pi)`, { t: ['0', raw`2\pi`] }), raw`(\cos t,\sin t)\ (0\le t\le 2\pi)`)
+check('\\left( は残す', withParamRanges(raw`\left(\cos t,\sin t\right)\ \left(0\le t\le\pi\right)`, { t: ['-1', raw`\pi`] }), raw`\left(\cos t,\sin t\right)\ \left(-1\le t\le \pi\right)`)
+check('並べた略から名前ごとへ', withParamRanges(raw`(s,t,st)\ (0\le s,t\le1)`, { u: ['0', '2'] }), raw`(s,t,st)\ (0\le s\le 2,\ 0\le t\le 1)`)
+check('同じ範囲なら並べた略', withParamRanges(raw`(s,t,st)\ (0\le s\le 2,\ 0\le t\le 1)`, { u: ['0', '1'] }), raw`(s,t,st)\ (0\le s,t\le 1)`)
+check('< は残す・名前は行の名前', withParamRanges(raw`(\cos\theta,\sin\theta)\ (0<\theta<\pi)`, { t: ['0', '1'] }), raw`(\cos\theta,\sin\theta)\ (0<\theta<1)`)
+check('書き直した行も同じに読める', row(withParamRanges(raw`(s,t,st)\ (0\le s,t\le1)`, { v: ['-1', '1'] })!), { body: '(u,v,uv)', ranges: { u: ['0', '1'], v: ['-1', '1'] }, written: { u: 's', v: 't' } })
+check('範囲の欄の行でなければ書き直さない', withParamRanges(raw`y=x^2\ (0\le x\le2)`, { t: ['0', '1'] }), null)
+
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('paramRangeRow: すべて成功')
