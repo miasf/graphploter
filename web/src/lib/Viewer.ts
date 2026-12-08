@@ -1917,7 +1917,7 @@ export class Viewer {
     this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, !this.flat && this.gpu3d.size > 0)
   }
 
-  /** 動かしている間の画質の設定（auto・sharp・full。motionQuality.ts の MotionMode） */
+  /** 動かしている間の画質の設定（keep・light・full。motionQuality.ts の MotionMode） */
   setMotionMode(mode: MotionMode) {
     this.quality.setMode(mode)
     this.sceneChanged = true
