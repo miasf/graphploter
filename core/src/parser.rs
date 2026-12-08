@@ -387,6 +387,10 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "sum" | "prod" | "int" | "pvint" | "lim" | "seqlim" | "diff" | "fdiff" | "bdiff" | "cdiff" | "max" | "min" | "sup" | "inf" | "laplace" | "ilaplace" => OpKind::Binder,
         // 多変数の極限 `@mlim((x, y), (a, b)) 中身`（LaTeX の \lim_{(x,y)\to(a,b)}。文書 2 の X0。[`Parser::op`] で読む）
         "mlim" => OpKind::Binder,
+        // 留数 `@res(z, a) f`（\operatorname{Res}_{z=a} f。文書 6 の Z3）
+        "res" => OpKind::Binder,
+        // 回転数 `@ind(経路; a)`（\operatorname{ind}_\gamma(a)。経路は @intset の範囲と同じ書き方。[`Parser::winding_number`] で読む。文書 6 の Z3）
+        "ind" => OpKind::Func,
         // ∃・∀（行の先頭だけ。equation.rs が行ごと読む。計画 M12）
         "exists" | "forall" => OpKind::Func,
         "cases" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge" => OpKind::Func,
@@ -1347,6 +1351,39 @@ impl Parser<'_> {
     /// 領域の上の積分 `@intset((x, y), 条件, 条件, …)(中身)`（`@intset(` は読んだ後）。中身は直後の項。
     /// `Expr::Op { op: "intset", args: [変数の組, 関係の連鎖…, 中身] }`
     fn intset(&mut self) -> Result<Expr, ParseError> {
+        let mut args = self.region_args()?;
+        // `; {vec}`: ベクトル場と向きの付いた要素の内積（F · dr、F · dS）。`; {d_s}`・`; {d_x}, {d_y}` は積分の記号の d の後の文字
+        // （弧長 ds・面積 dS・dA・体積 dV・座標 dx。範囲の次元と合っているかを確かめる）。`,` で区切って並べられる
+        if *self.peek() == Tok::Semi {
+            self.next();
+            loop {
+                match self.next().tok {
+                    Tok::Var(m) => args.push(Expr::Op { op: format!("mode:{m}"), args: Vec::new() }),
+                    _ => return err("; の後には {vec} か {d_s} のように書いてください", self.pos()),
+                }
+                if *self.peek() != Tok::Comma {
+                    break;
+                }
+                self.next();
+            }
+        }
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        args.push(self.term()?);
+        Ok(Expr::Op { op: "intset".into(), args })
+    }
+
+    /// 回転数 `@ind(経路; a)`（`@ind(` は読んだ後。文書 6 の Z3）。経路は `@intset` の範囲と同じ書き方（`(z), abs(z) = 1`・
+    /// `[0, 1, i, 0]`・`{gamma}`・`e^(it), 0 ≤ t ≤ 2π`）。`Expr::Op { op: "ind", args: [点, 条件…, a] }`
+    fn winding_number(&mut self) -> Result<Expr, ParseError> {
+        let mut args = self.region_args()?;
+        self.expect(Tok::Semi, "回転数の点の前の ';'（@ind(経路; a)）")?;
+        args.push(self.expr()?);
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        Ok(Expr::Op { op: "ind".into(), args })
+    }
+
+    /// `@intset(` の範囲の部分: 変数の組（か点・経路の式）と、`,` で続く条件の並び
+    fn region_args(&mut self) -> Result<Vec<Expr>, ParseError> {
         let vars = self.expr()?;
         let mut args = vec![vars];
         // 条件の並び。式だけのもの（`x, y ∈ [0, 1]` の `x`・`|x|, |y| ≤ 1` の `|x|`）があれば、まとめて書いた略記として分ける
@@ -1398,24 +1435,7 @@ impl Parser<'_> {
                 f => Expr::Cond(Box::new(f)),
             });
         }
-        // `; {vec}`: ベクトル場と向きの付いた要素の内積（F · dr、F · dS）。`; {d_s}`・`; {d_x}, {d_y}` は積分の記号の d の後の文字
-        // （弧長 ds・面積 dS・dA・体積 dV・座標 dx。範囲の次元と合っているかを確かめる）。`,` で区切って並べられる
-        if *self.peek() == Tok::Semi {
-            self.next();
-            loop {
-                match self.next().tok {
-                    Tok::Var(m) => args.push(Expr::Op { op: format!("mode:{m}"), args: Vec::new() }),
-                    _ => return err("; の後には {vec} か {d_s} のように書いてください", self.pos()),
-                }
-                if *self.peek() != Tok::Comma {
-                    break;
-                }
-                self.next();
-            }
-        }
-        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
-        args.push(self.term()?);
-        Ok(Expr::Op { op: "intset".into(), args })
+        Ok(args)
     }
 
     /// 場合分け `@cases(値, 条件, 条件; 値, 条件; それ以外の値)`（`@cases(` は読んだ後）。
@@ -1469,6 +1489,10 @@ impl Parser<'_> {
         if name == "intset" {
             self.expect(Tok::LParen, "@intset の後の '('")?;
             return self.intset();
+        }
+        if name == "ind" {
+            self.expect(Tok::LParen, "@ind の後の '('")?;
+            return self.winding_number();
         }
         // 評価の角括弧 [F]_a^b。端点の外側の変数と、中身の変数を区別する。
         if name == "evaldiff" {

@@ -69,6 +69,7 @@ pub mod pointwise;
 pub mod directional;
 pub mod locus;
 pub mod contour;
+pub mod residue;
 pub mod eliminate;
 pub mod pick;
 pub mod multilimit;

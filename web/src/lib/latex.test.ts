@@ -1656,6 +1656,31 @@ setRegions({})
   check('Z1 図はまだ',view !== null && 'error' in view && view.error.startsWith('複素積分の図'), true)
 }
 
+// 留数・回転数（文書 6 の Z3）。留数の 2 行は core/tests/complex_integral.rs の表の engine と同じ
+{
+  const raw = String.raw
+  const forms: [string, string][] = [
+    [raw`\operatorname{Res}_{z=i}\frac{1}{1+z^2}`, '@res(z,i) ((1)/(1+z^(2)))'],
+    [raw`\operatorname{Res}_{z=0}e^{1/z}`, '@res(z,0) e^(1/z)'],
+    [raw`\mathrm{Res}_{z=\pi}\frac{1}{\sin z}+1`, '@res(z,pi) ((1)/(sin z))+1'],
+    [raw`\operatorname{Res}_{w=a}f`, '@res(w,a) f'],
+    [raw`\operatorname{ind}_{|z|=1}\left(\frac{1}{2}\right)`, '@ind((z),abs(z)=1; ((1)/(2)))'],
+    [raw`\operatorname{ind}_{0\to1\to1+i\to i\to0}(0.5+0.5i)`, '@ind([0,1,1+i,i,0]; 0.5+0.5i)'],
+    [raw`\operatorname{ind}_{\gamma}(0)`, '@ind({gamma}; 0)'],
+    [raw`\operatorname{Ind}_{\{e^{2it}\mid 0\le t\le 2\pi\}}(0)`, '@ind(e^(2it),0<=t<=2 pi; 0)'],
+  ]
+  for (const [latex, want] of forms) check(`Z3 ${latex}`, latexToText(latex), want)
+  for (const bad of [raw`\operatorname{Res}_{0}\frac{1}{z}`, raw`\operatorname{ind}_{|z|=1}0`]) {
+    let threw = false
+    try {
+      latexToText(bad)
+    } catch {
+      threw = true
+    }
+    check(`Z3 誤り ${bad}`, threw, true)
+  }
+}
+
 // 多変数の極限（文書 2 の X0）: \lim_{(x,y)\to(a,b)} → @mlim((x,y),(a,b))
 {
   const raw = String.raw
