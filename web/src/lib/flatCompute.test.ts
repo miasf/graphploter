@@ -121,14 +121,15 @@ function simulate(fc: FlatCompute, from: Rect, to: Rect, frames: number, list: (
     const r = simulate(f, v0, shift(v0, 2), 30, items([{}]))
     check([r.moving.get(1) ?? 0, r.after.get(1) ?? 0], [0, 0], '10 % の移動')
   }
-  // 60 % の移動: 動かしている間 1〜2 回 + 止まった後 1 回。画素ごとに描いている式は、動かしている間 0 回・止まった後 1 回（裏のメッシュ）
+  // 60 % の移動: 動かしている間 1〜2 回（細かいまま）。止まった画面が R の中心の近くなので、止まった後は頼まない（細かい計算を 2 回にしない）。
+  // 画素ごとに描いている式は、動かしている間 0 回・止まった後 1 回（裏のメッシュ）
   {
     const f = new FlatCompute()
     f.onView(v0, false, items([{}, { gpu: true }]))
     const r = simulate(f, v0, shift(v0, 12), 60, items([{}, { gpu: true }]))
     const m = r.moving.get(1) ?? 0
     ok(m >= 1 && m <= 2, `60 % の移動で、動かしている間 ${m} 回`)
-    check(r.after.get(1) ?? 0, 1, '60 % の移動で、止まった後')
+    check(r.after.get(1) ?? 0, 0, '60 % の移動で、止まった後')
     check(r.moving.get(2) ?? 0, 0, '画素ごとの式は動かしている間 0 回')
     check(r.after.get(2) ?? 0, 1, '画素ごとの式は止まった後 1 回')
     ok(!f.lastCoarse, '止まった後は細かい')
@@ -168,6 +169,40 @@ function simulate(fc: FlatCompute, from: Rect, to: Rect, frames: number, list: (
     ok((r.moving.get(1) ?? 0) >= 1, '縮小で頼む')
     check(r.after.get(1) ?? 0, 1, '縮小の後')
     ok(contains(f.computed!, to), '縮小の後、R が画面を含む')
+  }
+  // 動かしている間に R を作り直して止めたとき（検査の指摘: 前は止まると必ず全部の式を細かくもう一度頼み、重い陰関数で細かい計算が 2 回になっていた）
+  {
+    const list = items([{}, { gpu: true }, { image: true }])
+    // (a) 止まった画面が R の中心の近く: R はそのまま。ふつうの式は頼まず、画素ごとの式（裏のメッシュ）と、はみ出した画像だけ
+    const f = new FlatCompute()
+    f.onView(v0, false, list)
+    f.rectFor(3, true, v0, false)
+    const moved = shift(v0, 12)
+    const m = f.onView(moved, true, list)
+    check([m.again, m.ids], [true, [1]], '動かしている間に R を作り直す（ふつうの式だけ）')
+    const R = f.computed
+    const a = f.onView(moved, false, list)
+    check([a.again, a.ids], [true, [2, 3]], '止まったら、画素ごとの式と画像だけ')
+    check(f.computed, R, 'R はそのまま')
+    ok(!f.lastCoarse, '止まった後')
+    f.rectFor(3, true, moved, false)
+    check(f.onView(moved, false, list).ids, [], 'もう一度知らせても頼まない')
+    // (b) R を作り直した後、R の中で中心から 15 % 以上ずらして止めた: R を作り直して全部の式
+    const g = new FlatCompute()
+    g.onView(v0, false, list)
+    g.onView(moved, true, list)
+    const far = shift(moved, 4)
+    check(g.onView(far, true, list).again, false, 'R の中の移動では作り直さない')
+    const b2 = g.onView(far, false, list)
+    check([b2.again, b2.ids], [true, [1, 2, 3]], '中心から大きくずれて止めたら全部')
+    check(g.computed, computeRect(far))
+    // (c) R を作り直さない小さな移動の後: 画素ごとの式も頼まない（again も偽）
+    const h = new FlatCompute()
+    h.onView(v0, false, list)
+    h.rectFor(3, true, v0, false)
+    h.onView(shift(v0, 0.5), true, list)
+    const c = h.onView(shift(v0, 0.5), false, list)
+    check([c.again, c.ids], [false, [3]], '小さな移動は画像だけ（はみ出した分）')
   }
   // reset（2D をやめた・切り替えた）の後は R が無い
   fc.reset()

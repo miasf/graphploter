@@ -228,13 +228,17 @@ function needsImage(view: Rect, last: { rect: Rect; coarse: boolean } | undefine
  * 2D で計算する範囲 R（2.1・2.2）と、画面が動いたときに頼み直す式を決める（VW2）。
  * 動かしている間は R からはみ出した・拡大で粗くなったときだけ R を作り直して、画素ごとに描けている式・画像の層以外を頼む
  * （2026-12-08 から、細かさは止まっているときと同じ。届くまでは前の形をそのまま動かして見せ、届いたら差し替える。粗い形にしない）。
- * 止まったら、R を動かしている間に作った・中心や幅が大きくずれたときに作り直して全部の式を（画素ごとの式は裏のメッシュを）頼む。
+ * 止まったら、中心や幅が大きくずれたときだけ R を作り直して全部の式を（画素ごとの式は裏のメッシュを）頼む。動かしている間に作り直した R のままなら、
+ * 画素ごとの式の裏のメッシュだけを頼む（ふつうの式は動かしている間に細かく頼んである）。
  * 画像の層（流れの絵。重い）は、動かしている間は頼まずに前の画像を残し、止まったら余白なし（画面の範囲）で頼むので、少し動かして止めても頼み直す
  */
 export class FlatCompute {
   /** 最後に作った計算する範囲（無ければ null: 2D でない・まだ画面が分からない） */
   computed: Rect | null = null
-  /** computed を作ったのが動かしている間だったか（止まったら細かく作り直す） */
+  /**
+   * computed を作ったのが動かしている間だったか（名前は前のまま。2026-12-08 から動かしている間も細かく頼むので、粗くはない）。
+   * 止まったら、その R のまま画素ごとの式（裏のメッシュ）を頼む
+   */
   lastCoarse = false
   /**
    * computed を作ったときの画面の横の幅（VW3。2D のベクトル場の矢印の間隔を「画面の幅 / 本数」から決める。
@@ -244,21 +248,39 @@ export class FlatCompute {
   /** 画像の層の式ごとの、最後に頼んだ範囲と粗さ */
   private images = new Map<number, { rect: Rect; coarse: boolean }>()
 
-  /** 画面の範囲 view が変わったとき。R を作り直したか（again）と、頼み直す式の番号 */
+  /**
+   * 画面の範囲 view が変わったとき。R を作り直したか（again。止まったときは「動かしている間に作り直した R を、止まって初めて使う」も含む）と、
+   * 頼み直す式の番号
+   */
   onView(view: Rect, moving: boolean, items: () => ViewItem[]): { again: boolean; ids: number[] } {
-    const again = moving ? needsRecompute(view, this.computed) : needsRefine(view, this.computed, this.lastCoarse)
-    if (again) {
-      this.computed = computeRect(view)
-      this.lastCoarse = moving
-      this.viewWidth = view.x1 - view.x0
-    }
     const ids: number[] = []
-    if (again) {
-      for (const it of items()) if (!(moving && (it.gpu || it.image))) ids.push(it.id)
-    } else if (!moving) {
-      for (const it of items()) if (it.image && needsImage(view, this.images.get(it.id))) ids.push(it.id)
+    if (moving) {
+      const again = needsRecompute(view, this.computed)
+      if (again) {
+        this.remake(view)
+        this.lastCoarse = true
+        for (const it of items()) if (!it.gpu && !it.image) ids.push(it.id)
+      }
+      return { again, ids }
     }
-    return { again, ids }
+    // 止まった: 中心・幅が大きくずれていれば R を作り直して全部の式を頼む
+    const movedR = this.lastCoarse
+    this.lastCoarse = false
+    if (needsRefine(view, this.computed, false)) {
+      this.remake(view)
+      for (const it of items()) ids.push(it.id)
+      return { again: true, ids }
+    }
+    // 動かしている間に作り直した R のまま: ふつうの式は動かしている間に細かく頼んであるので頼まない（重い陰関数の細かい計算を 2 回にしない）。
+    // 画素ごとの式は裏のメッシュを、画像の層は画面の範囲で頼む（どちらも動かしている間は頼んでいない）
+    for (const it of items()) if ((movedR && it.gpu) || (it.image && needsImage(view, this.images.get(it.id)))) ids.push(it.id)
+    return { again: movedR, ids }
+  }
+
+  /** 計算する範囲 R を画面 view に合わせて作り直す */
+  private remake(view: Rect) {
+    this.computed = computeRect(view)
+    this.viewWidth = view.x1 - view.x0
   }
 
   /**
