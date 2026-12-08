@@ -63,6 +63,7 @@ pub mod ftle;
 pub mod raster;
 pub mod value;
 pub mod locus;
+pub mod contour;
 pub mod eliminate;
 pub mod pick;
 

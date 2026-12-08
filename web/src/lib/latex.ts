@@ -206,7 +206,58 @@ const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylim
 
 function tokenize(src: string): Token[] {
   const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(rawTokenize(src)))))
-  return normalizeLeadingDifferentials(toks)
+  return normalizeLeadingDifferentials(fractionDifferentials(toks))
+}
+
+/** toks[open] の '{' に対応する '}' の位置（無ければ −1） */
+function closingBrace(toks: Token[], open: number): number {
+  let depth = 0
+  for (let k = open; k < toks.length; k++) {
+    if (toks[k] === '{') depth++
+    else if (toks[k] === '}' && --depth === 0) return k
+  }
+  return -1
+}
+
+/**
+ * 積分の中の分子に d の文字がある分数 \frac{dz}{z}・\frac{e^z\,dz}{z-1} を、\frac{1}{z}\,dz・\frac{e^z}{z-1}\,dz にする（文書 6 の Z1）。
+ * 分母が d で始まる分数（微分 \frac{dy}{dx}）は変えない。積分記号より後の分数だけ
+ */
+function fractionDifferentials(toks: Token[]): Token[] {
+  if (!toks.some((t) => INTEGRALS.has(t))) return toks
+  const out: Token[] = []
+  let seen = false
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k]
+    if (INTEGRALS.has(t)) seen = true
+    if (seen && (t === '\\frac' || t === '\\dfrac' || t === '\\tfrac') && toks[k + 1] === '{') {
+      const numEnd = closingBrace(toks, k + 1)
+      const denEnd = numEnd > 0 && toks[numEnd + 1] === '{' ? closingBrace(toks, numEnd + 1) : -1
+      if (denEnd > 0) {
+        const num = toks.slice(k + 2, numEnd)
+        const den = toks.slice(numEnd + 2, denEnd)
+        let q = num.length
+        while (q > 0 && SPACES.has(num[q - 1])) q--
+        const at = [q - 2, q - 5].find((p) => {
+          if (p < 0) return false
+          const d = differentialAt(num, p)
+          return d !== null && !d.vector && p + d.len + 1 === q
+        })
+        const first = den.find((x) => !SPACES.has(x))
+        const derivative = first === 'd' || first === '\\partial' || first === '\\mathrm' || first === '\\operatorname'
+        if (at !== undefined && !derivative) {
+          let r = at
+          while (r > 0 && SPACES.has(num[r - 1])) r--
+          const rest = num.slice(0, r)
+          out.push(t, '{', ...(rest.length > 0 ? rest : ['1']), '}', '{', ...den, '}', '\\,', ...num.slice(at, q))
+          k = denEnd
+          continue
+        }
+      }
+    }
+    out.push(t)
+  }
+  return out
 }
 
 /** 表示の大きさだけを変える指定（#187。計算には関係ないので読み飛ばす） */
@@ -1243,8 +1294,31 @@ class Converter {
         if (pv && (subToks === null || hi === null || multi > 1 || vars.length !== 1 || vector)) {
           throw new LatexError('主値（PV）は、∫_a^b … dt の形の 1 重の定積分に付けてください')
         }
-        /** 積分の d の後の文字（計算エンジンが、範囲の次元と合うかを確かめる。ds の範囲が曲面なら誤り） */
-        const marks = (vs: string[]) => vs.map((v) => `{d_${v}}`).join(',')
+        // 複素積分（文書 6 の Z1）: 弧長 |dz|・折れ線 0 → 1 → 1 + i・名前で定義した経路 ∮_γ（γ(t) = … の行）
+        const arc = integrand.arc
+        const complexOnly = '複素数の経路の上の 1 重の積分（∮_{|z|=1} f(z) dz など）'
+        if (arc && (multi > 1 || vars.length !== 1 || vars[0] !== 'z' || pv)) throw new LatexError(`弧長 |dz| は、${complexOnly}で使えます`)
+        if (arc && subToks === null) throw new LatexError('|dz| の積分には、経路を下に書いてください（例: ∮_{|z|=1} f |dz|）')
+        /** 積分の d の後の文字（計算エンジンが、範囲の次元と合うかを確かめる。ds の範囲が曲面なら誤り）。|dz| は {absd_z} */
+        const marks = (vs: string[]) => (arc ? `{absd_${vs[0]}}` : vs.map((v) => `{d_${v}}`).join(','))
+        if (arc && subToks !== null && hi !== null) {
+          // ∫_a^b f |dz|: a から b への線分
+          this.out += ` @intset([${new Converter(subToks).run()},${hi.trim()}]; ${marks(vars)})(${body}) `
+          return
+        }
+        const path = subToks !== null && hi === null && multi === 1 && !vector ? complexPathOf(subToks) : null
+        if (path !== null && 'points' in path) {
+          if (vars.length !== 1 || vars[0] !== 'z') throw new LatexError(`折れ線の経路（0 → 1 → 1 + i）は、${complexOnly}で使えます（d の文字は z）`)
+          const pts = path.points.map((p) => new Converter(p).run().trim())
+          if (pts.some((p) => p === '')) throw new LatexError('折れ線の経路の点を書いてください（例: 0 → 1 → 1 + i）')
+          this.out += ` @intset([${pts.join(',')}]; ${marks(vars)})(${body}) `
+          return
+        }
+        if (path !== null && vars.length === 1 && vars[0] === 'z') {
+          // 範囲の欄が空の名前 ∮_γ … dz: 計算エンジンが定義 γ(t) = … を引く（範囲は 0 ≤ t ≤ 2π）
+          this.out += ` @intset(${new Converter(subToks!).run().trim()}; ${marks(vars)})(${body}) `
+          return
+        }
         if (vector) {
           // ベクトル場の線積分 ∫_C F · dr・ベクトル場の面積分 ∬_S F · dS: 曲線・曲面を集合で書く
           if (subToks === null || hi !== null) throw new LatexError('F · dr・F · dS の積分は、下に曲線・曲面を {(cos t, sin t) | 0 ≤ t ≤ 2π} の形で書いてください')
@@ -1271,7 +1345,7 @@ class Converter {
         let sum = ` ${over(body, vars)} `
         let terms = regions.length
         // 曲線の上の P dx + Q dy (+ R dz): 続く「± 中身 d座標」も、同じ曲線の上の積分にして足す
-        if (vars.length === 1 && COORD_LETTERS.has(vars[0]) && isCurveRegion(subToks)) {
+        if (!arc && vars.length === 1 && COORD_LETTERS.has(vars[0]) && isCurveRegion(subToks)) {
           const more = formTerms(this.toks, this.i, vars[0])
           for (const t of more.terms) {
             const term = new Converter(this.toks.slice(t.from, t.end)).run()
@@ -1510,16 +1584,18 @@ class Converter {
    * 積分の中身と、その後の「d + 文字」の並び（dx\,dy など）を読む。中身は、同じ深さで最初に出てくる「d + 文字」の手前まで。
    * 中身の中の積分（入れ子）の「d + 文字」は、その積分のものとして飛ばす（∫∫ … dy dx の内側の dy を、外側の物と取り違えない）
    */
-  private integrand(multi: number): { body: string; vars: string[]; vector: boolean } {
+  private integrand(multi: number): { body: string; vars: string[]; vector: boolean; arc: boolean } {
     const span = integrandSpan(this.toks, this.i, multi)
     const tokens = this.toks.slice(this.i, span.end)
     const first = tokens.findIndex((t) => !SPACES.has(t))
     const square = ['[', '\\lbrack'].includes(tokens[first + (tokens[first] === '\\left' ? 1 : 0)])
     const nested = square ? nestedBoundedIntegral(tokens) : null
-    const body = new Converter(nested?.tokens ?? tokens).run()
+    let body = new Converter(nested?.tokens ?? tokens).run()
+    // ∮ |dz| だけ（経路の長さ）は、中身 1
+    if (body.trim() === '' && span.arc) body = '1'
     if (body === '') throw new LatexError('積分する式を書いてください')
     this.i = span.next
-    return { body, vars: span.vars, vector: span.vector }
+    return { body, vars: span.vars, vector: span.vector, arc: span.arc === true }
   }
 
   /** '{' を読んだ直後から、対応する '}' までを変換して返す */
@@ -1672,15 +1748,39 @@ function unitVectorBefore(toks: Token[], start: number, end: number): { letter: 
   return { letter, at: k - 1 }
 }
 
+/** toks[p] から弧長の要素 |dz|・\left|dz\right|・\lvert dz\rvert（文字と、読む字句の数）。無ければ null */
+function arcDifferentialAt(toks: Token[], p: number): { v: string; len: number } | null {
+  const left = toks[p] === '\\left' ? 1 : 0
+  if (!['|', '\\vert', '\\lvert'].includes(toks[p + left])) return null
+  const d = differentialAt(toks, p + left + 1)
+  if (!d || d.vector) return null
+  const after = p + left + 1 + d.len + 1
+  const right = left ? (toks[after] === '\\right' ? 1 : -1) : 0
+  if (right < 0 || !['|', '\\vert', '\\rvert'].includes(toks[after + right])) return null
+  return { v: d.v, len: after + right + 1 - p }
+}
+
 /**
  * 積分の中身の範囲。toks[start..end) が中身、vars はその後の「d + 文字」の変数、next は読み終わった位置。
  * 中身は、同じ深さで最初に出てくる「d + 文字」の手前まで。中身の中の積分（入れ子）の「d + 文字」は、その積分のものとして飛ばす
  */
-function integrandSpan(toks: Token[], start: number, multi: number): { end: number; vars: string[]; vector: boolean; next: number } {
+function integrandSpan(toks: Token[], start: number, multi: number): { end: number; vars: string[]; vector: boolean; next: number; arc?: boolean } {
   let depth = 0
   let pending = 0
   for (let p = start; p < toks.length; p++) {
     const t2 = toks[p]
+    // 弧長 |dz|（複素数の経路の上。文書 6 の Z1）
+    const arc = depth === 0 ? arcDifferentialAt(toks, p) : null
+    if (arc) {
+      if (pending > 0) {
+        pending--
+        p += arc.len - 1
+        continue
+      }
+      let end = p
+      while (end > start && SPACES.has(toks[end - 1])) end--
+      return { end, vars: [arc.v], vector: false, next: p + arc.len, arc: true }
+    }
     if (t2 === '\\left' || t2 === '\\right') {
       if (t2 === '\\right' && depth === 0) break
       depth += t2 === '\\left' ? 1 : -1
@@ -1833,7 +1933,10 @@ export function inlineRegions(latex: string): string[] {
     const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
     let vars: string[] = []
     try {
-      vars = integrandSpan(toks, k, multi).vars
+      const span = integrandSpan(toks, k, multi)
+      vars = span.vars
+      // 複素積分の経路（|z| = 1・0 → 1 + i）は、平面の範囲として描けない（経路の図は文書 6 の Z4）
+      if (classifyComplex({ sub, sup: null }, span, REGIONS, multi) !== null) continue
     } catch {
       // d が無い（書いている途中）
     }
@@ -1844,6 +1947,30 @@ export function inlineRegions(latex: string): string[] {
 
 /** 曲線の上の dx・dy・dz として読む文字 */
 const COORD_LETTERS = new Set(['x', 'y', 'z'])
+
+/** 折れ線の矢印（0 \to 1 \to 1+i） */
+const PATH_ARROWS = new Set(['\\to', '\\rightarrow', '\\longrightarrow'])
+
+/**
+ * 積分記号の下が、複素積分の経路の書き方のうち、計算エンジンの範囲の形（集合・等式）で書けないもの（文書 6 の Z1）:
+ * 折れ線 0 \to 1 \to 1+i と点の並び [0, 1, 1+i]（3 点以上。2 点の [a, b] は区間のまま）は points、
+ * 範囲の欄が空の名前（∮_γ。定義 γ(t) = … を使う）は name。どれでもなければ null
+ */
+function complexPathOf(sub: Token[]): { points: Token[][] } | { name: string } | null {
+  const arrows = splitTop(sub, (t) => PATH_ARROWS.has(t))
+  if (arrows.length >= 2) return { points: arrows }
+  const span = bracketSpan(sub, 0, ['[', '\\lbrack'])
+  if (span !== null && span.next === sub.length) {
+    const items = splitTop(span.inner, (t) => t === ',')
+    if (items.length >= 3) return { points: items }
+  }
+  const name = regionNameOf(sub)
+  if (name !== null) {
+    const def = (REGIONS[name] ?? '').trim()
+    if (def === '' || def.includes('\\placeholder')) return { name }
+  }
+  return null
+}
 
 /** 積分記号の下が、集合か範囲の名前（区間の直積 [0,1]×[0,2] ではない）か。P dx + Q dy を曲線の上の積分として読むのはこのときだけ */
 function isCurveRegion(sub: Token[]): boolean {
@@ -2093,6 +2220,20 @@ export function regionsUsed(latex: string): { name: string; template: string }[]
       if (INTEGRALS.has(toks[j])) {
         end = j
         break
+      }
+    }
+    // 複素積分 ∮_γ … dz（文書 6 の Z1）: 経路は複素数の式 1 つ {γ(t) | 0 ≤ t ≤ 2π}（欄が空なら定義 γ(t) = … を使う）
+    if (SINGLE_INTEGRALS.has(toks[i]) || toks[i] === '\\oint') {
+      const span = (() => {
+        try {
+          return integrandSpan(toks, k, 1)
+        } catch {
+          return null
+        }
+      })()
+      if (span && !span.vector && span.vars.length === 1 && span.vars[0] === 'z') {
+        out.push({ name, template: '\\left\\{\\placeholder{}\\mid 0\\le t\\le 2\\pi\\right\\}' })
+        continue
       }
     }
     const rest = toks.slice(k, end).join('')
@@ -2888,6 +3029,98 @@ function classifyBoundary(bd: Token[], regions: Record<string, string>, multi: n
   return { kind: 'スカラー場の面積分（面積についての面積分）', region, formula: `∯_{∂V} f dS（向きに依らない。f = 1 なら境界の面積）。${check}${ring}` }
 }
 
+/** 分類の文に出す、字句の並びの読みやすい形（|z − 1| = 2・e^(it)・0 ≤ t ≤ 2π）。込み入った形は崩れてもよい（説明だけに使う） */
+function plainText(ts: Token[]): string {
+  const SYMBOLS: Record<string, string> = {
+    '|': '|', '\\vert': '|', '\\lvert': '|', '\\rvert': '|', '\\mid': ' | ', '\\pi': 'π', '\\infty': '∞', '\\cdot': '·', '\\times': '×',
+    '\\le': ' ≤ ', '\\leq': ' ≤ ', '\\ge': ' ≥ ', '\\geq': ' ≥ ', '<': ' < ', '>': ' > ', '\\lt': ' < ', '\\gt': ' > ', '=': ' = ',
+    '-': ' − ', '+': ' + ', ',': ', ', '\\{': '{', '\\}': '}', '\\to': ' → ', '\\rightarrow': ' → ', '\\longrightarrow': ' → ',
+    '\\sqrt': '√', '\\in': ' ∈ ', '\\mathbb': '',
+  }
+  const group = (k: number): [Token[], number] => {
+    if (ts[k] !== '{') return [ts[k] === undefined ? [] : [ts[k]], k + 1]
+    const end = closingBrace(ts, k)
+    return end < 0 ? [ts.slice(k + 1), ts.length] : [ts.slice(k + 1, end), end + 1]
+  }
+  let out = ''
+  for (let k = 0; k < ts.length; k++) {
+    const t = ts[k]
+    if (t === '\\left' || t === '\\right' || t === '{' || t === '}' || SPACES.has(t)) continue
+    if (t === '\\frac' || t === '\\dfrac' || t === '\\tfrac') {
+      const [a, k1] = group(k + 1)
+      const [b, k2] = group(k1)
+      const wrap = (s: string) => (/^[\w.π]+$/.test(s) ? s : `(${s})`)
+      out += `${wrap(plainText(a))}/${wrap(plainText(b))}`
+      k = k2 - 1
+    } else if (t === '^' || t === '_') {
+      const [a, k1] = group(k + 1)
+      const s = plainText(a)
+      out += t + (a.length > 1 ? `(${s})` : s)
+      k = k1 - 1
+    } else if (t in SYMBOLS) out += SYMBOLS[t]
+    else if (t in GREEK) out += GREEK[t]
+    else if (t in PARAM_SYMBOL) out += PARAM_SYMBOL[t]
+    else if (t.startsWith('\\')) out += `${t.slice(1)} `
+    else out += t
+  }
+  return out.replace(/\s+/g, ' ').replace(/^ | $/g, '').replace(/\( /g, '(').replace(/ \)/g, ')')
+}
+
+/**
+ * 複素積分の分類（文書 6 の Z1）。d の文字が z の 1 重の積分で、経路が複素数の経路の書き方（円 |z − a| = r・媒介変数 {e^{it} | …}・
+ * 端が複素数・折れ線・名前で定義した経路）のときだけ。そうでなければ null（今までの分類）
+ */
+function classifyComplex(head: { sub: Token[] | null; sup: Token[] | null }, span: { vars: string[]; vector: boolean; arc?: boolean }, regions: Record<string, string>, multi: number): IntegralKind | null {
+  if (multi !== 1 || span.vector || span.vars.length !== 1 || span.vars[0] !== 'z') return null
+  const arc = span.arc === true
+  const hasI = (ts: Token[]) => bareLetters(ts).has('i')
+  let path: string | null = null
+  if (head.sub !== null && head.sup !== null) {
+    if (arc || hasI(head.sub) || hasI(head.sup)) path = `線分 ${plainText(head.sub)} → ${plainText(head.sup)}`
+  } else if (head.sub !== null) {
+    let sub = head.sub
+    const named = complexPathOf(sub)
+    if (named !== null && 'points' in named) {
+      path = `${named.points.length === 2 ? '線分' : '折れ線'} ${named.points.map(plainText).join(' → ')}`
+    } else if (named !== null) {
+      const label = regionLabel(named.name)
+      path = `定義した経路 ${label}（${label}(t) = … の行。0 ≤ t ≤ 2π。範囲を変えるなら下の欄に {${label}(t) | 0 ≤ t ≤ 1} の形で）`
+    } else {
+      const name = regionNameOf(sub)
+      if (name !== null) sub = tokenize((regions[name] ?? '').trim())
+      const point = setPoint(stripParens(sub))
+      const eq = splitTop(sub, (t) => t === '=')
+      const bars = new Set(['|', '\\vert', '\\lvert', '\\left'])
+      if (point === null && eq.length === 2 && eq.some((s) => bars.has(s.find((t) => !SPACES.has(t)) ?? '') && bareLetters(s).has('z'))) {
+        path = `円 ${plainText(sub)}（反時計回り）`
+      } else if (point === null && hasI(sub)) {
+        const span2 = bracketSpan(sub, 0, ['[', '\\lbrack'])
+        const items = span2 !== null && span2.next === sub.length ? splitTop(span2.inner, (t) => t === ',') : []
+        if (items.length === 2) path = `線分 ${items.map(plainText).join(' → ')}`
+      } else if (point !== null) {
+        const comps = splitTop(stripParens(point), (t) => t === ',')
+        const bare = comps.length === 1 && comps[0].filter((t) => !SPACES.has(t)).length === 1
+        if (comps.length === 1 && !bare) {
+          const open = sub[0] === '\\left' ? 2 : 1
+          const inner = sub.slice(open, sub.length - open)
+          const cond = splitTop(inner, (t) => t === '\\mid' || t === '|' || t === ':' || t === '\\vert' || t === '\\colon').slice(1).flat()
+          path = `媒介変数表示 ${plainText(point)}（${plainText(cond)}）`
+        }
+      }
+      if (path !== null && name !== null) path = `${regionLabel(name)}: ${path}`
+    }
+  }
+  if (path === null) return null
+  if (arc) {
+    return { kind: '複素数の経路の上の、弧長についての積分', region: path, formula: '∫_C f |dz| = ∫_a^b f(γ(t)) |γ′(t)| dt（向きに依らない。f = 1 なら経路の長さ）' }
+  }
+  return {
+    kind: '複素積分',
+    region: path,
+    formula: '∫_C f(z) dz = ∫_a^b f(γ(t)) γ′(t) dt（γ′ は記号微分。z は積分の変数で、空間の座標の z ではない。経路の向きを逆にすると符号が変わる）',
+  }
+}
+
 function classifyIntegral(toks: Token[], i: number, regions: Record<string, string>): IntegralKind | null {
   const sym = toks[i]
   const multi = sym === '\\iint' || sym === '\\oiint' ? 2 : sym === '\\iiint' ? 3 : 1
@@ -2898,6 +3131,8 @@ function classifyIntegral(toks: Token[], i: number, regions: Record<string, stri
   const ds = span.vars.map((v) => PARAM_SYMBOL[v] ?? v)
   const dText = ds.map((v) => `d${v}`).join(' ')
   const ring = closed ? `（${sym === '\\oint' ? '∮' : '∯'} は、閉じた${sym === '\\oint' ? '曲線' : '曲面'}の上の積分であることを表す記号。計算は ${sym === '\\oint' ? '∫' : '∬'} と同じ）` : ''
+  const complex = classifyComplex(head, span, regions, multi)
+  if (complex) return { ...complex, formula: complex.formula + ring }
   if (head.sub === null && head.sup === null) {
     return { kind: '不定積分', region: '範囲なし', formula: `∫ f ${dText}（f の原始関数。積分定数を省く）` }
   }
@@ -3075,6 +3310,16 @@ export function integralDisplay(
   // 描くのは which 番目の積分（#198。範囲の外なら最初の積分）
   const { at: i, index, count, label } = integralAt(toks, which)
   if (i < 0) return null
+  try {
+    // 複素積分（文書 6 の Z1）の図は Z4 で（経路を複素平面に描く）。z を横軸にした面積の図にはしない
+    const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
+    const head = limitsAt(toks, i)
+    if (classifyComplex(head, integrandSpan(toks, head.k, multi), REGIONS, multi)) {
+      return { error: '複素積分の図（複素平面の経路・特異点・途中までの値）は、まだ描けません。値は式の下に出ます' }
+    }
+  } catch {
+    // 書いている途中（下の道で誤りを出す）
+  }
   try {
     const accum = { at, xRange, drawn: rowDrawsIntegral(toks, integralPositions(toks)[index]) }
     return { ...integralView(toks, i, Math.min(1, Math.max(0, progress)), scale, flat, color, evaluate, accum, valueKind), target: { index, count, label } }

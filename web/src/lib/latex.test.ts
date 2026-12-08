@@ -1339,5 +1339,59 @@ setRegions({
 }
 setRegions({})
 
+// 複素積分の書き方（文書 6 の Z1）。上の 8 行の文字列は core/tests/complex_integral.rs の表の engine と同じ
+{
+  const complexForms: [string, string][] = [
+    [String.raw`\oint_{|z|=1}\frac{1}{z}\,dz`, '@intset((z),abs(z)=1; {d_z})(((1)/(z)))'],
+    [String.raw`\oint_{|z|=2}\frac{e^z}{z-1}\,dz`, '@intset((z),abs(z)=2; {d_z})(((e^(z))/(z-1)))'],
+    [String.raw`\oint_{|z|=1}\bar{z}\,dz`, '@intset((z),abs(z)=1; {d_z})(conj(z))'],
+    [String.raw`\int_{[0,1+i]}z^2\,dz`, '@intset(z,0<=z<=1+i; {d_z})(z^(2))'],
+    [String.raw`\int_{0\to1\to1+i}z^2\,dz`, '@intset([0,1,1+i]; {d_z})(z^(2))'],
+    [String.raw`\oint_{|z|=1}\frac{1}{z-0.999}\,dz`, '@intset((z),abs(z)=1; {d_z})(((1)/(z-0.999)))'],
+    [String.raw`\oint_{|z|=1}\frac{1}{z-1}\,dz`, '@intset((z),abs(z)=1; {d_z})(((1)/(z-1)))'],
+    [String.raw`\oint_{|z|=4}\frac{1}{\sin z}\,dz`, '@intset((z),abs(z)=4; {d_z})(((1)/(sin z)))'],
+    // 分子に dz を書いた分数・点の並び・端が複素数・媒介変数・名前・弧長
+    [String.raw`\oint_{|z|=1}\frac{dz}{z}`, '@intset((z),abs(z)=1; {d_z})(((1)/(z)))'],
+    [String.raw`\oint_{|z|=2}\frac{e^z\,dz}{z-1}`, '@intset((z),abs(z)=2; {d_z})(((e^(z))/(z-1)))'],
+    [String.raw`\int_1^2\frac{dx}{x}`, '@int(x,1,2)(((1)/(x)))'],
+    [String.raw`\int_{[0,1,1+i]}z^2\,dz`, '@intset([0,1,1+i]; {d_z})(z^(2))'],
+    [String.raw`\int_{0\rightarrow i}z\,dz`, '@intset([0,i]; {d_z})(z)'],
+    [String.raw`\int_0^{1+i}z^2\,dz`, '@int(z,0,1+i)(z^(2))'],
+    [String.raw`\oint_{\{e^{it}\mid 0\le t\le 2\pi\}}\frac{1}{z}\,dz`, '@intset(e^(it),0<=t<=2 pi; {d_z})(((1)/(z)))'],
+    [String.raw`\oint_{\gamma}\frac{1}{z}\,dz`, '@intset({gamma}; {d_z})(((1)/(z)))'],
+    [String.raw`\oint_{|z|=1}\frac{1}{z}\,|dz|`, '@intset((z),abs(z)=1; {absd_z})(((1)/(z)))'],
+    [String.raw`\oint_{|z|=1}\left|dz\right|`, '@intset((z),abs(z)=1; {absd_z})(1)'],
+    [String.raw`\int_0^{1+i}\left|dz\right|`, '@intset([0,1+i]; {absd_z})(1)'],
+    // 座標の z の積分は今のまま（微分 dy/dx の分数も変えない）
+    [String.raw`\iiint_{[0,1]^3} z\,dx\,dy\,dz`, '@intset((x,y,z),0<=x<=1,0<=y<=1,0<=z<=1; {d_x},{d_y},{d_z})(z)'],
+    [String.raw`\int\frac{dy}{dx}dx`, '@int(x)(@diff(x) y)'],
+  ]
+  for (const [latex, want] of complexForms) check(latex, latexToText(latex), want)
+  for (const bad of [String.raw`\int_0^1 x\,|dx|`, String.raw`\int_{0\to1}x\,dx`]) {
+    let threw = false
+    try {
+      latexToText(bad)
+    } catch {
+      threw = true
+    }
+    check(`Z1 誤り ${bad}`, threw, true)
+  }
+  const kindOf = (l: string) => integralKinds(l)[0]
+  check('Z1 円の分類', kindOf(String.raw`\oint_{|z|=1}\frac{dz}{z}`)?.kind, '複素積分')
+  check('Z1 円の経路', kindOf(String.raw`\oint_{\left|z-1\right|=\frac{1}{2}}\frac{dz}{z-1}`)?.region, '円 |z − 1| = 1/2（反時計回り）')
+  check('Z1 線分', kindOf(String.raw`\int_0^{1+i}z^2\,dz`)?.region, '線分 0 → 1 + i')
+  check('Z1 実数の端は定積分のまま', kindOf(String.raw`\int_0^2 z^2\,dz`)?.kind, '定積分')
+  check('Z1 折れ線', kindOf(String.raw`\int_{0\to1\to1+i}z^2\,dz`)?.region, '折れ線 0 → 1 → 1 + i')
+  check('Z1 媒介変数', kindOf(String.raw`\oint_{\{e^{it}\mid 0\le t\le 2\pi\}}\frac{1}{z}\,dz`)?.region, '媒介変数表示 e^(it)（0 ≤ t ≤ 2π）')
+  check('Z1 名前', kindOf(String.raw`\oint_{\gamma}\frac{1}{z}\,dz`)?.region.startsWith('定義した経路 γ'), true)
+  check('Z1 弧長', kindOf(String.raw`\oint_{|z|=1}\left|dz\right|`)?.kind, '複素数の経路の上の、弧長についての積分')
+  check('Z1 空間の曲線の dz は座標の線積分のまま', kindOf(String.raw`\int_{\{(\cos t,\sin t,t)\mid 0\le t\le 2\pi\}} z\,dz`)?.kind, '座標についての線積分（P dx + Q dy の形）')
+  check('Z1 名前の欄の雛形', regionsUsed(String.raw`\oint_{\gamma}\frac{1}{z}\,dz`)[0]?.template, '\\left\\{\\placeholder{}\\mid 0\\le t\\le 2\\pi\\right\\}')
+  check('Z1 経路は「範囲を表示」に出さない', inlineRegions(String.raw`\oint_{|z|=1}\frac{dz}{z}+\int_{0\to i}z\,dz`).length, 0)
+  check('Z1 空間の曲線の範囲は今までどおり', inlineRegions(String.raw`\int_{\{(\cos t,\sin t,t)\mid 0\le t\le 2\pi\}} z\,dz`).length, 1)
+  const view = integralDisplay(String.raw`\oint_{|z|=1}\frac{dz}{z}`)
+  check('Z1 図はまだ',view !== null && 'error' in view && view.error.startsWith('複素積分の図'), true)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

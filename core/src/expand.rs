@@ -2293,6 +2293,13 @@ impl<'a> Expander<'a> {
             return Err("積分の入れ子は 3 重までにしてください".into());
         }
         let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
+        // 端が複素数の ∫_a^b f(z) dz: a から b への線分の上の複素積分（文書 6 の Z1）
+        if let (Some(a), Some(b)) = (self.constant_value(&lo), self.constant_value(&hi)) {
+            if a.im != 0.0 || b.im != 0.0 {
+                let c = crate::contour::polyline(&[lo, hi])?;
+                return self.contour_integral(&c, body, var, false);
+            }
+        }
         if self.limit_sample_depth > 0 {
             if let Some(value) = self.wide_integral_primitive(var, &lo, &hi, body) {
                 return Ok(Expr::Num(value));
@@ -3753,12 +3760,142 @@ impl<'a> Expander<'a> {
         Ok(pairs)
     }
 
+    /// 複素積分の経路の読み取り（文書 6 の Z1）。`@intset(点, 条件…; {d_z})` の点と条件が、次のどれかなら経路にする:
+    /// - 点が `z` で、条件が等式 `abs(c z + d) = r` 1 つ → 円（反時計回り）
+    /// - 点が `z` で、条件が `a ≤ z ≤ b`（端のどちらかの値が実数でない）→ 線分
+    /// - 点が点の並び `[z₀, z₁, …]`（条件なし）→ 折れ線
+    /// - 点が名前（条件なし）で、1 変数の関数の定義 `γ(t) = …` → その経路（$0 \le t \le 2\pi$）
+    /// - 点が組でない式（`e^(it)`）で、条件が媒介変数の範囲 → 媒介変数の経路
+    ///
+    /// どれにも当たらなければ None（今までの道）
+    fn complex_path(&mut self, vars_e: &Expr, chains: &[Expr]) -> Result<Option<crate::contour::Contour>, String> {
+        use crate::contour::{self, Shape};
+        let zv = contour::COMPLEX_VAR;
+        match vars_e {
+            Expr::List(points) if chains.is_empty() => {
+                let pts = points.iter().map(|p| self.scalar(p)).collect::<Result<Vec<_>, _>>()?;
+                if pts.iter().any(|p| matches!(p, Expr::Tuple(_) | Expr::List(_))) {
+                    return Err("折れ線の経路の点は、複素数（1 + i など）で書いてください".into());
+                }
+                Ok(Some(contour::polyline(&pts)?))
+            }
+            Expr::Var(v) if v == zv => {
+                let [Expr::Op { op, args }] = chains else { return Ok(None) };
+                if op == "rel:=" && args.len() == 2 {
+                    let (l, r) = (self.scalar(&args[0])?, self.scalar(&args[1])?);
+                    for (side, radius) in [(&l, &r), (&r, &l)] {
+                        let Expr::Call(Func::Abs, inner) = side else { continue };
+                        let [arg] = inner.as_slice() else { continue };
+                        let Some(c) = contour::circle(arg, radius, zv)? else { continue };
+                        if let Some(v) = self.constant_value(radius) {
+                            if v.im != 0.0 || v.re <= 0.0 {
+                                return Err("円の経路 |z − a| = r の半径 r は、正の数にしてください".into());
+                            }
+                        }
+                        return Ok(Some(c));
+                    }
+                    return Ok(None);
+                }
+                // a ≤ z ≤ b（端が複素数）: 線分。端が実数なら今までの区間の積分と同じなので、そのまま
+                let rels: Vec<char> = op.trim_start_matches("rel:").chars().collect();
+                if rels.len() == 2 && rels.iter().all(|c| matches!(c, '<' | '≤')) && args.len() == 3 && matches!(&args[1], Expr::Var(w) if w == zv) {
+                    let (a, b) = (self.scalar(&args[0])?, self.scalar(&args[2])?);
+                    if let (Some(va), Some(vb)) = (self.constant_value(&a), self.constant_value(&b)) {
+                        if va.im != 0.0 || vb.im != 0.0 {
+                            return Ok(Some(contour::polyline(&[a, b])?));
+                        }
+                    }
+                }
+                Ok(None)
+            }
+            Expr::Var(name) if chains.is_empty() => {
+                let shown = contour::name_label(name);
+                match self.val(vars_e) {
+                    Ok(Val::Fn { arity: 1, body }) => {
+                        let gamma = apply_body(&body, &[Expr::Var(contour::PATH_VAR.into())]);
+                        let c = contour::Contour {
+                            pieces: vec![contour::piece(gamma, Expr::Num(0.0), crate::diff::mul(Expr::Num(2.0), Expr::Const(crate::parser::Constant::Pi)))?],
+                            shape: Shape::Named(name.clone()),
+                        };
+                        Ok(Some(c))
+                    }
+                    Ok(Val::Fn { .. }) => Err(format!("経路 {shown} は、1 変数の関数 {shown}(t) = … で定義してください")),
+                    _ if self.defs.get(name).is_none() => Err(format!(
+                        "経路 {shown} を、{shown}(t) = … の行で定義するか、下の欄に {{e^{{it}} | 0 ≤ t ≤ 2π}} の形で書いてください"
+                    )),
+                    _ => Ok(None),
+                }
+            }
+            Expr::Tuple(_) | Expr::List(_) => Ok(None),
+            e if !chains.is_empty() => {
+                let gamma = self.scalar(e)?;
+                if matches!(gamma, Expr::Tuple(_) | Expr::List(_)) {
+                    return Ok(None);
+                }
+                // 媒介変数: 条件に出てくる名前（パラメータ・定義の名前は除く）のうち、経路の式に出てくるもの
+                let mut in_cond: Vec<String> = Vec::new();
+                for chain in chains {
+                    match chain {
+                        Expr::Op { args, .. } => args.iter().for_each(|e| e.collect_vars(&mut in_cond)),
+                        Expr::Cond(f) => f.collect_vars(&mut in_cond),
+                        e => e.collect_vars(&mut in_cond),
+                    }
+                }
+                let mut used = Vec::new();
+                gamma.collect_vars(&mut used);
+                let ps: Vec<String> =
+                    used.into_iter().filter(|v| in_cond.contains(v) && !self.params.contains_key(v) && !self.defs.map.contains_key(v)).collect();
+                let [t] = ps.as_slice() else {
+                    return Err(if ps.is_empty() {
+                        "複素数の経路の媒介変数の範囲を、{e^{it} | 0 ≤ t ≤ 2π} のように書いてください".into()
+                    } else {
+                        format!("複素数の経路の媒介変数は 1 つにしてください（{} があります）", ps.join(", "))
+                    });
+                };
+                let pairs = self.condition_pairs(std::slice::from_ref(t), chains)?;
+                let is_t = |e: &Expr| matches!(e, Expr::Var(w) if w == t);
+                let lows: Vec<&Expr> = pairs.iter().filter(|(l, _, r)| is_t(r) && !l.uses_var(t)).map(|(l, _, _)| l).collect();
+                let highs: Vec<&Expr> = pairs.iter().filter(|(l, _, r)| is_t(l) && !r.uses_var(t)).map(|(_, _, r)| r).collect();
+                let ([a], [b]) = (lows.as_slice(), highs.as_slice()) else {
+                    return Err(format!("複素数の経路の媒介変数の範囲は、0 ≤ {t} ≤ 2π のように両端を 1 つずつ書いてください"));
+                };
+                Ok(Some(contour::param(&gamma, t, (*a).clone(), (*b).clone(), Shape::Param)?))
+            }
+            _ => Ok(None),
+        }
+    }
+
+    /// 複素積分 $\sum_k \int_{a_k}^{b_k} f(\gamma_k(t))\,\gamma_k'(t)\,dt$（文書 6 の Z1）。`zvar` は被積分関数の中の積分の変数
+    /// （`dz` の z。束縛変数なので、3 次元の座標の z ではない）。`arc` なら弧長 |dz| = |γ′(t)| dt
+    fn contour_integral(&mut self, c: &crate::contour::Contour, body: &Expr, zvar: &str, arc: bool) -> Result<Expr, String> {
+        let z = Expr::Var(zvar.into());
+        let g = match self.val(body)? {
+            Val::S(s) => s,
+            Val::Fn { arity: 1, body } => apply_body(&body, &[z]),
+            Val::Fn { .. } => return Err(fn_as_value_error(body)),
+        };
+        if matches!(g, Expr::Tuple(_) | Expr::List(_)) {
+            return Err("複素積分の中身は、数の値の式（f(z)）にしてください".into());
+        }
+        let mut total: Option<Expr> = None;
+        for (f, a, b) in crate::contour::integrand(c, &g, zvar, arc) {
+            let v = self.integral(crate::contour::PATH_VAR, &[a, b], &f)?;
+            total = Some(match total {
+                None => v,
+                Some(s) => crate::diff::add(s, v),
+            });
+        }
+        total.ok_or_else(|| "内部エラー: 経路の片が無い".into())
+    }
+
     fn region_integral(&mut self, args: &[Expr]) -> Result<Expr, String> {
         use crate::functions::Func;
         let (Some(vars_e), Some(body)) = (args.first(), args.last()) else { return Err("内部エラー: 領域の積分の形".into()) };
         // 点が変数の組でなければ（媒介変数の式）、線積分・面積分・体積分。`; {vec}`・`; {d_s}` の印も、ここで取り出す
         let mut vec_mode = false;
         let mut diffs: Vec<String> = Vec::new();
+        // 弧長 |dz| の印 `{absd_z}`（複素数の経路だけ。文書 6 の Z1）
+        let mut arc: Option<String> = None;
         for a in &args[1..args.len() - 1] {
             let Expr::Op { op, .. } = a else { continue };
             let Some(m) = op.strip_prefix("mode:") else { continue };
@@ -3766,11 +3903,30 @@ impl<'a> Expander<'a> {
                 vec_mode = true;
             } else if let Some(d) = m.strip_prefix("d_") {
                 diffs.push(d.to_string());
+            } else if let Some(d) = m.strip_prefix("absd_") {
+                arc = Some(d.to_string());
             } else {
                 return Err(format!("; の後の {m} は使えません（{{vec}} か {{d_s}} のように書いてください）"));
             }
         }
         let chains: Vec<Expr> = args[1..args.len() - 1].iter().filter(|a| !matches!(a, Expr::Op { op, .. } if op.starts_with("mode:"))).cloned().collect();
+        // 複素積分 ∫_C f(z) dz（文書 6 の Z1）: d の文字が z だけで、経路が複素数の経路の書き方のどれかに当たるときだけ。
+        // 当たらなければ今までの道（∭ … dz・P dz の z は 3 次元の座標のまま）
+        let complex_mark = match (&arc, diffs.as_slice()) {
+            (None, [d]) if !vec_mode => Some((d.clone(), false)),
+            (Some(d), []) if !vec_mode => Some((d.clone(), true)),
+            _ => None,
+        };
+        if let Some((zv, is_arc)) = complex_mark {
+            if zv == crate::contour::COMPLEX_VAR {
+                if let Some(c) = self.complex_path(vars_e, &chains)? {
+                    return self.contour_integral(&c, body, &zv, is_arc);
+                }
+            }
+        }
+        if arc.is_some() {
+            return Err("|dz| は、複素数の経路（|z| = 1・{e^{it} | 0 ≤ t ≤ 2π}・0 → 1 + i など）の上の積分で使えます".into());
+        }
         let plain_vars = |e: &Expr| -> bool {
             let names: Vec<&String> = match e {
                 Expr::Var(v) => vec![v],
