@@ -22,6 +22,7 @@
   import RotationPanel from './RotationPanel.svelte'
   import SequenceTable from './SequenceTable.svelte'
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
+  import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
@@ -232,8 +233,10 @@
     /** パラメータを再生中か（値を自動で動かしている） */
     paramPlaying: boolean
     onPlayParam: () => void
-    /** 「a のスライダーを追加」を押したとき */
-    onAddSlider: (name: string) => void
+    /** 「a のスライダーを追加」を押したとき（条件の行の範囲つきなら range。Q2） */
+    onAddSlider: (name: string, range?: RangeSlider) => void
+    /** 「N 行に分ける」を押したとき（1 行に 2 つ以上の定義。Q1） */
+    onSplitRow?: () => void
     /** 厳密値の「行に追加」を押したとき（計画 docs/plan-exact-core.md の D2） */
     onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void
     /** 式の欄でエンターが押されたとき（この下に新しい式を足す） */
@@ -395,6 +398,7 @@
     paramPlaying,
     onPlayParam,
     onAddSlider,
+    onSplitRow,
     onAddRow,
     onEnter,
     onFocusRow,
@@ -492,6 +496,13 @@
   })
   /** 未定義の文字が、関数の呼び出しの形 f(…) で使われているか（そうなら、スライダーの代わりに関数の定義を足す） */
   const missingCall = $derived(missing !== null && calledAsFunction(item.latex, missing))
+  /** 1 行に 2 つ以上の定義を書いて誤りになっているなら、分けた行（「N 行に分ける」のボタンを出す。Q1） */
+  const splitLines = $derived(item.error ? (splitDefinitions(item.latex)?.lines ?? null) : null)
+  /** 条件の行の、範囲つきで足すスライダー（Q2）と、ボタンに書く範囲 */
+  const rangeSliders = $derived(item.error ? (item.rangeSliders ?? null) : null)
+  const sliderRangeText = $derived(rangeSliders ? rangeLabel(rangeSliders, rangeSliders.some((s) => s.step === 1)) : '')
+  /** 底を書かない log（底 10）を使っている（説明に底を出す。Q6） */
+  const logHint = $derived(!item.error && usesCommonLog(item.latex))
   /** 次元が足りなくてエラーになっているなら、必要な次元（その次元にするボタンを出す） */
   const moreDims = $derived(neededDims(item.error))
   /** 次元の上限（SpacePanel と同じ） */
@@ -2053,6 +2064,15 @@
         <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onAddSlider(missing)}
           >＋ {missingCall ? `${prettyName(missing)}(x) の定義を追加` : `${prettyName(missing)} のスライダーを追加`}</button>
       {/if}
+      {#if rangeSliders}
+        <!-- 条件の行（a ∈ [0, 2]・n ∈ ℕ）の名前のスライダーを、条件の範囲で足す（Q2）。ボタンは式の欄より下なので、出ても欄・⚙ は動かない -->
+        <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => rangeSliders.forEach((s) => onAddSlider(s.name, s))}
+          >＋ {rangeSliders.map((s) => prettyName(s.name)).join(', ')} のスライダーを追加{sliderRangeText ? `（${sliderRangeText}）` : ''}</button>
+      {/if}
+      {#if splitLines && onSplitRow}
+        <!-- 1 行に 2 つ以上の定義を、1 行に 1 つの行に分ける（Q1）。押すまで式は書き換えない -->
+        <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSplitRow()}>{splitLines.length} 行に分ける</button>
+      {/if}
       {#if moreDims && moreDims <= MAX_DIMS}
         <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetDims(moreDims)}
           >次元を {moreDims} にする</button>
@@ -2071,6 +2091,10 @@
     {/if}
     {#if complexEvalHint}
       <p class="hint complex-eval-hint">値が実数でないので描けません。⚙ で複素数として評価できます（複素平面の点になります）</p>
+    {/if}
+    {#if logHint}
+      <!-- 底を書かない log は底 10（README の決まり。2026-12-08 の Q6: 変えずに、説明に底を出す） -->
+      <p class="hint log-hint">log は底 10（自然対数は ln）</p>
     {/if}
     </div>
 
