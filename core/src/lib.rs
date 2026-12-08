@@ -2630,6 +2630,10 @@ pub fn plot(
     };
     // 軌跡の方程式（L4）と除く所（L5）。止まっているときだけ求める（動かしている間は覚えている答えだけ）
     if flags & FLAG_LOCUS_EQUATION != 0 && coord.is_none() {
+        // 直線でない族の包絡線（L6）: 描くときに求めた方程式
+        if let equation::Plot::Envelope { equation, .. } = &plot {
+            locus.equation = Ok(equation.clone()).into();
+        }
         if let equation::Plot::Locus(l) = &plot {
             let (eq, ex) = locus_equation(l, &ctx, flags & FLAG_NO_REFINE != 0);
             locus.equation = eq;
@@ -5893,6 +5897,12 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     if let P::Locus(l) = plot {
         return Ok(locus_built(l, ctx));
     }
+    // 直線でない族の包絡線（L6）は、方程式の陰関数として作る（説明だけ差し替える）
+    if let P::Envelope { inner, label, .. } = plot {
+        let mut b = build(inner, ctx)?;
+        b.kind = label.clone();
+        return Ok(b);
+    }
     // 複素平面の図形は、中身の媒介変数表示として作る（説明だけ差し替える）
     if let P::ComplexPlane { inner, label } = plot {
         let mut b = build(inner, ctx)?;
@@ -6208,7 +6218,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -6672,6 +6682,15 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             // 回転・断面・パラメータを uniform で渡せる形（元の座標の式）があればそれ、無ければ畳み込んだ式
             b.gpu2d = implicit_gpu(prog, gpu, space);
         }
+        // ∃a ∈ [a₀, a₁] の x, y の多項式の族（通過領域。文書 6 の L6）: 点ごとの正確な判定で塗り、境目は二分法で詰めた点を結ぶ
+        P::Solid { exact: Some(sweep), .. } => {
+            b.kind = "範囲で重ねた領域（通過領域。境目は正確）".into();
+            // 動かしている間は粗く（格子を半分・二分法を少なく・角の点を足さない）
+            let (n, iters, depth) = if ctx.refine { (res2 / 2, 40, 4) } else { (res2 / 4, 20, 0) };
+            let (fill, line) = sweep.region((dom.lo[0], dom.hi[0]), (dom.lo[1], dom.hi[1]), n, iters, depth);
+            b.inner = fill;
+            b.outline = (line, Vec::new());
+        }
         P::Solid { prog, ranges, .. } => {
             b.kind = "範囲で重ねた領域".into();
             b.inner = mesh::Field::new(prog, ranges, space.samples, dom).cap(dom, 2, 0.0, true, res2 / 2);
@@ -6699,7 +6718,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };

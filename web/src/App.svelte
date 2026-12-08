@@ -836,7 +836,7 @@
   /** 計算エンジンに取っ手を聞く行か（点の行・点の定義の行・軌跡の行。ほかの行は聞かない） */
   const HANDLE_ROW = /^\s*(@locus|\(|[A-Za-z]\w*\s*=)/
   /** 軌跡の行（方程式を頼む行。文書 6 の L4） */
-  const LOCUS_ROW = /^\s*@locus\s*\(/
+  const LOCUS_ROW = /^\s*@(locus|envelope)\s*\(/
 
   /** 行の取っ手を求め直して Viewer に置く（描き直しの結果が届いたとき） */
   function refreshHandles(item: PlotItem) {

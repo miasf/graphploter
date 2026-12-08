@@ -379,7 +379,8 @@ pub enum Plot {
     /// `gpu` は、画素ごとに値を塗るための、回転・断面を入れる前の元の座標の式（[`GpuImplicit`] と同じ形。SL4 で使う）
     Scalar { prog: Program, expr: Box<Expr>, gpu: Option<Box<GpuImplicit>> },
     /// 範囲で重ねた立体。`prog` の変数は表示中の3つの座標と、範囲で動かす名前（`ranges` の順）。
-    Solid { prog: Program, ranges: Vec<(f64, f64)>, names: Vec<String> },
+    /// `exact` は、∃a ∈ [a₀, a₁] の中身が x, y の多項式の族の等式 1 本のときの、正確な判定（文書 6 の L6。2D で使う）
+    Solid { prog: Program, ranges: Vec<(f64, f64)>, names: Vec<String>, exact: Option<Box<crate::eliminate::envelope::Sweep>> },
     /// 媒介変数表示の曲線。`sets` の1つ1つが1本の曲線で、すべての座標の成分（次元の数）の式。
     /// 変数は `vars`（1つ）。リスト [a, b] を使うと、組み合わせの数だけ曲線ができる。
     /// 回転・射影は、点を計算した後で [`Space::view`] を使って行う（式を計算し直さなくてよい）。
@@ -422,8 +423,10 @@ pub enum Plot {
     Epicycles { curve: Vec<f32>, extra: Vec<f32>, label: String },
     /// 複素平面の図形（[`complex_plane`]）。中身は媒介変数表示 (Re f, Im f, 縦の値) で、`label` は画面に出す説明
     ComplexPlane { inner: Box<Plot>, label: String },
-    /// 軌跡の行 `@locus(M, t)`（文書 6 の L2。[`crate::locus`]）: 曲線・今の点・作図の線
+    /// 軌跡の行 `@locus(M, t)`（文書 6 の L2。[`crate::locus`]）: 曲線・今の点・作図の線。直線の族の包絡線 `@envelope(F, a)` も（L6）
     Locus(Box<crate::locus::Locus>),
+    /// 直線でない族の包絡線 `@envelope(F, a)`（文書 6 の L6）: 媒介変数を消した多項式の陰関数 `inner` と、その方程式
+    Envelope { inner: Box<Plot>, label: String, equation: crate::eliminate::Equation },
     /// 連立方程式・不等式（[`system`]）: 等式 F_i = 0 と不等式 G_j ≤ 0 を全部満たす所。
     /// 3 次元では、等式の数 m が 0 なら領域、1 なら曲面、2 なら曲線、3 なら点
     System {
@@ -517,6 +520,7 @@ impl Plot {
             Plot::SetImage(image) => image.label().into(),
             Plot::ComplexPlane { label, .. } => label.clone(),
             Plot::Locus(l) => l.kind_label(),
+            Plot::Envelope { label, .. } => label.clone(),
             Plot::Weierstrass(w) if w.label.is_empty() => "極小曲面（ワイエルシュトラス・エンネパー）".into(),
             Plot::Weierstrass(w) => format!("極小曲面（ワイエルシュトラス・エンネパー、{}）", w.label),
             Plot::Epicycles { label, .. } => label.clone(),
@@ -552,7 +556,7 @@ impl Plot {
             Plot::Multi(ps) => ps.first().map_or(Vec::new(), |p| p.param_vars()),
             // 点（媒介変数を使わない）なら、範囲の欄を出さない
             Plot::ComplexPlane { label, .. } if label.starts_with("複素平面の点") => Vec::new(),
-            Plot::ComplexPlane { inner, .. } => inner.param_vars(),
+            Plot::ComplexPlane { inner, .. } | Plot::Envelope { inner, .. } => inner.param_vars(),
             // 範囲を引数で書いた軌跡は、範囲の欄を出さない
             Plot::Locus(l) if l.range.is_some() => Vec::new(),
             Plot::Locus(l) => vec![l.var.clone()],
@@ -591,7 +595,7 @@ impl Plot {
                 return out;
             }
             Plot::Arrows { .. } | Plot::Oriented { .. } | Plot::Points { .. } | Plot::Epicycles { .. } => return Vec::new(),
-            Plot::ComplexPlane { inner, .. } => return inner.used_params(),
+            Plot::ComplexPlane { inner, .. } | Plot::Envelope { inner, .. } => return inner.used_params(),
             Plot::Locus(l) => return l.used_params(),
             Plot::SetImage(image) => return image.used_params(),
             Plot::System { base, eqs, cuts, .. } => {
@@ -735,7 +739,7 @@ fn logic_outside_integrals(source: &str) -> bool {
                 open += 1;
             }
             // 軌跡の範囲 `t ∈ ℝ`（文書 6 の L5）も、その行の中だけの記号
-            if (name == "intset" || name == "locus") && chars.get(open) == Some(&'(') {
+            if (name == "intset" || name == "locus" || name == "envelope") && chars.get(open) == Some(&'(') {
                 // 対応する ')' まで飛ばす
                 let mut depth = 0usize;
                 let mut j = open;
@@ -847,6 +851,12 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             // 軌跡（文書 6 の L2）
             "@locus" => {
                 if let Some(p) = crate::locus::locus_line(source, params, space)? {
+                    return Ok(p);
+                }
+            }
+            // 包絡線（文書 6 の L6）
+            "@envelope" => {
+                if let Some(p) = crate::locus::envelope_line(source, params, space)? {
                     return Ok(p);
                 }
             }
@@ -2864,7 +2874,22 @@ fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Para
             sp.param_ranges.push((var.to_string(), lo, hi));
             crate::expand::set_param_range(var, lo, hi);
             let cs: Vec<crate::parser::Chain> = chains.into_iter().map(|c| crate::parser::Chain { exprs: c.exprs.iter().map(|e| rename_coords(e, space)).collect(), ..c }).collect();
-            return compile_chains(cs, ps, &sp).map(QuantBlock::Plot);
+            let plot = compile_chains(cs, ps, &sp)?;
+            // 中身が x, y の多項式の族の等式 1 本なら、2D の通過領域を正確な判定で描けるようにする（文書 6 の L6）
+            let plot = match plot {
+                Plot::Solid { prog, ranges, names, exact: None } if rels.len() == 1 && names.len() == 1 && space.rotation_matrix().is_none() => {
+                    let (l, _, r) = eqs[0];
+                    let g = crate::diff::sub(l.clone(), r.clone());
+                    let shown = space.shown();
+                    let exact = (!g.uses_var(&shown[2]))
+                        .then(|| crate::eliminate::envelope::Sweep::new(&g, var, [&shown[0], &shown[1]], &space.with_hidden(ps), (lo, hi)).ok())
+                        .flatten()
+                        .map(Box::new);
+                    Plot::Solid { prog, ranges, names, exact }
+                }
+                p => p,
+            };
+            return Ok(QuantBlock::Plot(plot));
         }
         return Err(format!(
             "∃{var} の中身（「または」で分けた各かたまり）は、{var} を含む等式 1 本（と {var} を含まない不等式）・座標 = {var} の式で座標が全部決まる連立・不等式だけ、のどれかにしてください"
@@ -4469,6 +4494,7 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
             prog,
             ranges: ranged.iter().map(|&(_, a, b)| (a, b)).collect(),
             names: ranged.into_iter().map(|(n, _, _)| n).collect(),
+            exact: None,
         });
     }
 

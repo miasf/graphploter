@@ -68,6 +68,8 @@ fn onto_plot(plot: &Plot, s: &Setting, p: [f64; 3], tol: f64) -> Option<Found> {
             let r = [(s.range)(&vars[0]), (s.range)(&vars[1])];
             surface(sets, s, r, p).map(|(q, u, v)| (q, Onto::Surface { u, v }, vars.clone()))
         }
+        // 直線でない族の包絡線（L6）は、方程式の陰関数
+        Plot::Envelope { inner, .. } => return onto_plot(inner, s, p, tol),
         // リストで複数になった図形は、一番近いもの
         Plot::Multi(ps) => ps
             .iter()

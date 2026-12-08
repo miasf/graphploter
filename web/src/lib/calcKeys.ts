@@ -191,7 +191,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('mod', '\\bmod', 'a mod b（余り）'),
       ],
       [
-        key('∃', '\\exists a\\in\\left[#?,#?\\right],', '存在する（a を範囲で動かした和。近似が混ざる）'),
+        key('∃', '\\exists a\\in\\left[#?,#?\\right],', '存在する（a を範囲で動かした和。2D の x, y の多項式の族は境目が正確、ほかは近似が混ざる）'),
         key('∀', '\\forall a\\in\\left[#?,#?\\right],', '任意の（不等式だけ。近似）'),
         key('max_t', '\\max_{t\\in\\left[#?,#?\\right]}#?', '範囲での最大（64 等分の点での近似）'),
         key('min_t', '\\min_{t\\in\\left[#?,#?\\right]}#?', '範囲での最小（近似）'),
@@ -335,6 +335,7 @@ export const MATRIX_ROWS: CalcKey[][] = [
     { ...key('外心', '\\operatorname{circumcenter}\\left(#?,#?,#?\\right)', '外心 circumcenter(A, B, C)（長押しで内心・垂心）'), variants: ['\\operatorname{incenter}\\left(#?,#?,#?\\right)', '\\operatorname{orthocenter}\\left(#?,#?,#?\\right)'] },
     key('∠', '\\angle ', '角 ∠APB（{P | ∠APB = π/2} のように軌跡の条件に使える）'),
     key('軌跡', '\\operatorname{locus}\\left(#?,t\\right)', '軌跡 locus(M, t)（点 M の t を動かした曲線。locus(M, t, a, b) で範囲。t のスライダーがあれば今の点と残像）'),
+    key('包絡線', '\\operatorname{envelope}\\left(#?,a\\right)', '包絡線 envelope(F, a)（a を動かした曲線の族 F = 0 の包絡線。例: envelope(y = 2ax − a², a)。envelope(F, a, 0 ≤ a ≤ 1) で範囲）'),
   ],
 ]
 

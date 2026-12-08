@@ -32,10 +32,15 @@ pub struct Locus {
     pub exprs: Option<Vec<Expr>>,
     /// 方程式の式のパラメータの値（範囲で重ねるパラメータは除く）
     pub consts: Params,
+    /// 直線の族の包絡線 `@envelope(F, a)` を、接点の軌跡として描くもの（文書 6 の L6）
+    pub envelope: bool,
 }
 
 impl Locus {
     pub fn kind_label(&self) -> String {
+        if self.envelope {
+            return format!("包絡線（{} を動かした直線の族の、接点の曲線）", self.var);
+        }
         if self.label.is_empty() {
             format!("軌跡（{} を動かした点の曲線）", self.var)
         } else {
@@ -52,7 +57,9 @@ impl Locus {
                 out.push(n.clone());
             }
         }
-        if self.now.is_some() && !out.contains(&self.var) {
+        // 媒介変数は、スライダーがまだ無くても使う名前に入れる（後から同じ名前のスライダーを足したら描き直し、今の点を出す。
+        // 式の行がスライダーの行より先に描かれると、今の点が出ないままになっていた）
+        if !out.contains(&self.var) {
             out.push(self.var.clone());
         }
         out
@@ -126,35 +133,7 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
         return Err(format!("座標の {var} は軌跡の動かす文字にできません（t・a など、ほかの文字にしてください）"));
     }
     let var = var.clone();
-    // 範囲（数とパラメータだけ。端は ±∞ でもよい）
-    let number = |e: &Expr, what: &str| -> Result<f64, String> {
-        if let Some(s) = e.infinity_sign() {
-            return Ok(s as f64 * f64::INFINITY);
-        }
-        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("軌跡の範囲の{what}は、数とパラメータだけで書いてください"))?;
-        crate::expand::note_params(p.used_params());
-        let mut o = [C::new(0.0, 0.0)];
-        p.eval_batch(&[], &mut o);
-        if o[0].im.abs() > 1e-12 || o[0].re.is_nan() {
-            return Err(format!("軌跡の範囲の{what}は実数にしてください"));
-        }
-        Ok(o[0].re)
-    };
-    let (range, open) = match args.len() {
-        4 => {
-            let (a, b) = (number(&args[2], "始め")?, number(&args[3], "終わり")?);
-            if !(a < b) {
-                return Err("軌跡の範囲は、始め < 終わり にしてください".into());
-            }
-            // ±∞ の端は含まない
-            (Some((a, b)), (a.is_infinite(), b.is_infinite()))
-        }
-        3 => {
-            let (a, b, open) = range_chain(&args[2], &var, &number)?;
-            (Some((a, b)), open)
-        }
-        _ => (None, (false, false)),
-    };
+    let (range, open) = range_args(&args, &var, params)?;
     // 点（名前なら定義の式の木を残す。作図の線に使う）
     let defs = crate::expand::current_defs();
     let (label, tree) = match &args[0] {
@@ -193,7 +172,180 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
         named.push((name.clone(), progs));
     }
     let now = params.get(&var).map(|c| c.re).filter(|v| v.is_finite());
-    Ok(Some(crate::equation::Plot::Locus(Box::new(Locus { sets, var, range, open, now, named, segments: walk.segments, label, exprs, consts }))))
+    Ok(Some(crate::equation::Plot::Locus(Box::new(Locus { sets, var, range, open, now, named, segments: walk.segments, label, exprs, consts, envelope: false }))))
+}
+
+/// 軌跡・包絡線の引数の範囲（3 つ目・4 つ目。数とパラメータだけで、端は ±∞ でもよい）と、端を含まないか。書かなければ None
+fn range_args(args: &[Expr], var: &str, params: &Params) -> Result<(Option<(f64, f64)>, (bool, bool)), String> {
+    let number = |e: &Expr, what: &str| -> Result<f64, String> {
+        if let Some(s) = e.infinity_sign() {
+            return Ok(s as f64 * f64::INFINITY);
+        }
+        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("範囲の{what}は、数とパラメータだけで書いてください"))?;
+        crate::expand::note_params(p.used_params());
+        let mut o = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut o);
+        if o[0].im.abs() > 1e-12 || o[0].re.is_nan() {
+            return Err(format!("範囲の{what}は実数にしてください"));
+        }
+        Ok(o[0].re)
+    };
+    Ok(match args.len() {
+        4 => {
+            let (a, b) = (number(&args[2], "始め")?, number(&args[3], "終わり")?);
+            if !(a < b) {
+                return Err("範囲は、始め < 終わり にしてください".into());
+            }
+            // ±∞ の端は含まない
+            (Some((a, b)), (a.is_infinite(), b.is_infinite()))
+        }
+        3 => {
+            let (a, b, open) = range_chain(&args[2], var, &number)?;
+            (Some((a, b)), open)
+        }
+        _ => (None, (false, false)),
+    })
+}
+
+const ENVELOPE_USAGE: &str = "包絡線は envelope(F, a)・envelope(F, a, 0 ≤ a ≤ 1)（F は x, y と動かす文字 a の等式か式）の形で書いてください";
+
+/// `@envelope(F, a)` の行なら包絡線にする（そうでなければ None。文書 6 の L6）。
+/// - 直線の族 A(a) x + B(a) y + C(a) = 0 は、F = 0 と ∂F/∂a = 0 の連立 1 次方程式の解（接点）を a の式にし、その軌跡として描く
+///   （範囲は引数か、書かなければ実数全体。方程式・除く所は軌跡と同じ道（L4・L5））
+/// - 直線でない族は、媒介変数を消した多項式（[`crate::eliminate::envelope::envelope_equation`]）の陰関数として描く
+pub fn envelope_line(source: &str, params: &Params, space: &crate::equation::Space) -> Result<Option<crate::equation::Plot>, String> {
+    let s = source.trim_start();
+    if !s.starts_with("@envelope") || s["@envelope".len()..].trim_start().chars().next() != Some('(') {
+        return Ok(None);
+    }
+    let expr = crate::parser::parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(ENVELOPE_USAGE.into()) };
+    if op != "envelope" || !(2..=4).contains(&args.len()) {
+        return Err(ENVELOPE_USAGE.into());
+    }
+    let Expr::Var(var) = &args[1] else { return Err(ENVELOPE_USAGE.into()) };
+    if crate::equation::coord_index(var).is_some() {
+        return Err(format!("座標の {var} は包絡線の動かす文字にできません（a・t など、ほかの文字にしてください）"));
+    }
+    let var = var.clone();
+    let (given, open) = range_args(&args, &var, params)?;
+    // 族の式 F（= 0 の左辺）。動かす文字は、同じ名前のスライダーがあっても文字のまま
+    let mut ps = params.clone();
+    ps.remove(&var);
+    let f = match &args[0] {
+        Expr::Op { op, args: sides } if op == "rel:=" && sides.len() == 2 => Expr::Bin(BinOp::Sub, Box::new(sides[0].clone()), Box::new(sides[1].clone())),
+        Expr::Op { op, .. } if op.starts_with("rel:") => return Err("包絡線の族は、等式 1 つ（y = 2ax − a² など）で書いてください".into()),
+        e => e.clone(),
+    };
+    let f = crate::expand::expand(&f, &ps)?;
+    let mut consts = params.clone();
+    for (n, _, _) in &space.param_ranges {
+        consts.remove(n);
+    }
+    consts.remove(&var);
+    let (xn, yn) = ("x", "y");
+    let mut used = Vec::new();
+    f.collect_vars(&mut used);
+    if let Some(c) = used.iter().find(|v| crate::equation::coord_index(v).is_some_and(|k| k >= 2)) {
+        return Err(format!("包絡線の族は x, y の式にしてください（{c} は使えません）"));
+    }
+    if !f.uses_var(&var) {
+        return Err(format!("族の式が {var} を使っていません"));
+    }
+    if !f.uses_var(xn) && !f.uses_var(yn) {
+        return Err("族の式が x, y を使っていません".into());
+    }
+    match line_family(&f, &var, &consts)? {
+        Some([px, py]) => {
+            let mut items = vec![px, py];
+            let exprs = Some(items.clone());
+            while items.len() < space.dims {
+                items.push(Expr::Num(0.0));
+            }
+            let sets = vec![items.iter().map(|e| Program::compile_with(e, &[var.as_str()], &consts)).collect::<Result<Vec<_>, _>>()?];
+            // 範囲を書かなければ、族の直線全部（a は実数全体。三角関数だけの周期的な族は 1 周期 0 ≤ a ≤ 2π/g）
+            let (range, open) = match given {
+                Some(r) => (Some(r), open),
+                None => match crate::eliminate::period(&items[..2], &var, &consts) {
+                    Some(p) => (Some((0.0, p)), (false, false)),
+                    None => (Some((f64::NEG_INFINITY, f64::INFINITY)), (true, true)),
+                },
+            };
+            let now = params.get(&var).map(|c| c.re).filter(|v| v.is_finite());
+            Ok(Some(crate::equation::Plot::Locus(Box::new(Locus {
+                sets, var, range, open, now, named: Vec::new(), segments: Vec::new(), label: String::new(), exprs, consts, envelope: true,
+            }))))
+        }
+        None => {
+            if given.is_some() {
+                crate::expand::add_note("直線でない族の包絡線は、範囲によらず族全体で求めます");
+            }
+            let hidden = space.with_hidden(&consts);
+            let fam = crate::eliminate::envelope::Family::new(&f, &var, [xn, yn], &hidden)?;
+            let eq = crate::eliminate::envelope::envelope_equation(&fam, crate::timing::now_ms() + 1000.0)?;
+            let g = crate::eliminate::envelope::poly_expr(&eq.polys[0], [xn, yn]);
+            let chain = crate::parser::Chain { exprs: vec![g, Expr::Num(0.0)], rels: vec![crate::parser::Rel::Eq], pos: vec![0, 0] };
+            let inner = crate::equation::compile_chains(vec![chain], &consts, space)?;
+            Ok(Some(crate::equation::Plot::Envelope { inner: Box::new(inner), label: format!("包絡線（{var} を動かした曲線の族）"), equation: eq }))
+        }
+    }
+}
+
+/// 族 F が x, y の 1 次式（直線の族 A(a) x + B(a) y + C(a)）なら、接点（F = 0 と ∂F/∂a = 0 の解）の式 (X(a), Y(a))。
+/// 1 次式でなければ None。平行な直線の族・1 点を通る直線の族（包絡線が無い）は、理由
+fn line_family(f: &Expr, var: &str, consts: &Params) -> Result<Option<[Expr; 2]>, String> {
+    use crate::diff::{div, mul, sub};
+    let Ok(prog) = Program::compile_with(f, &["x", "y", var], consts) else { return Ok(None) };
+    let val = |x: f64, y: f64, a: f64| -> Option<f64> {
+        let mut o = [C::new(0.0, 0.0)];
+        prog.eval_batch(&[&[x][..], &[y][..], &[a][..]], &mut o);
+        (o[0].re.is_finite() && o[0].im.abs() <= 1e-9 * (1.0 + o[0].re.abs())).then_some(o[0].re)
+    };
+    // 1 次式か（数値で: F(x, y) = F(0, 0) + x (F(1, 0) − F(0, 0)) + y (F(0, 1) − F(0, 0))）
+    let mut checked = 0;
+    for a in [0.37, 1.31, -0.83, 2.9, -2.2] {
+        let (Some(c), Some(ca), Some(cb)) = (val(0.0, 0.0, a), val(1.0, 0.0, a), val(0.0, 1.0, a)) else { continue };
+        for (x, y) in [(0.7, -1.3), (-2.1, 0.4), (3.3, 2.6)] {
+            let Some(v) = val(x, y, a) else { continue };
+            let lin = c + x * (ca - c) + y * (cb - c);
+            if (v - lin).abs() > 1e-9 * (1.0 + v.abs() + c.abs() + (x * (ca - c)).abs() + (y * (cb - c)).abs()) {
+                return Ok(None);
+            }
+            checked += 1;
+        }
+    }
+    if checked == 0 {
+        return Ok(None);
+    }
+    let a = crate::diff::diff(f, "x")?;
+    let b = crate::diff::diff(f, "y")?;
+    let c = f.substitute(&|v| (v == "x" || v == "y").then_some(Expr::Num(0.0)));
+    let (da, db, dc) = (crate::diff::diff(&a, var)?, crate::diff::diff(&b, var)?, crate::diff::diff(&c, var)?);
+    let det = sub(mul(a.clone(), db.clone()), mul(b.clone(), da.clone()));
+    let px = div(sub(mul(b.clone(), dc.clone()), mul(c.clone(), db)), det.clone());
+    let py = div(sub(mul(c, da), mul(a, dc)), det.clone());
+    // 平行な直線の族（行列式がどこでも 0）・1 点を通る直線の族（接点が動かない）
+    let at = |e: &Expr, t: f64| -> Option<f64> {
+        let p = Program::compile_with(e, &[var], consts).ok()?;
+        let mut o = [C::new(0.0, 0.0)];
+        p.eval_batch(&[&[t][..]], &mut o);
+        (o[0].re.is_finite() && o[0].im.abs() <= 1e-9 * (1.0 + o[0].re.abs())).then_some(o[0].re)
+    };
+    let ts = [0.37, 1.31, -0.83, 2.9, -2.2];
+    let dets: Vec<f64> = ts.iter().filter_map(|&t| at(&det, t)).collect();
+    if dets.is_empty() || dets.iter().all(|d| d.abs() <= 1e-12) {
+        return Err("平行な直線の族なので、包絡線はありません".into());
+    }
+    let pts: Vec<[f64; 2]> = ts.iter().filter_map(|&t| Some([at(&px, t)?, at(&py, t)?])).collect();
+    if pts.len() >= 2 && pts.iter().all(|p| (p[0] - pts[0][0]).abs() <= 1e-9 * (1.0 + p[0].abs()) && (p[1] - pts[0][1]).abs() <= 1e-9 * (1.0 + p[1].abs())) {
+        return Err(format!("直線がすべて点 ({}, {}) を通るので、包絡線はありません", short(pts[0][0]), short(pts[0][1])));
+    }
+    Ok(Some([px, py]))
+}
+
+/// 数を短く（整数ならそのまま、そうでなければ小数 4 桁）
+fn short(v: f64) -> String {
+    if (v - v.round()).abs() < 1e-9 { format!("{}", v.round() as i64) } else { format!("{v:.4}") }
 }
 
 /// ±∞ の端のある範囲を描く τ の範囲（t = tan τ。端の ±π/2 は、t が大きくなりすぎないよう少し内側。t は ±10⁸ まで）
@@ -376,8 +528,10 @@ pub fn handles_of(source: &str, s: &crate::pick::Setting, sliders: &[(String, f6
     let slider = |n: &str| sliders.iter().find(|(m, _, _)| m == n);
     let consts = s.params;
     // 軌跡の行: 今の点は、軌跡の曲線に沿って動く（曲線は L2 と同じ道。頂点ごとの媒介変数の値も同じ）
-    if source.trim_start().starts_with("@locus") {
-        let Some(crate::equation::Plot::Locus(l)) = locus_line(source, consts, s.space)? else { return Ok(Vec::new()) };
+    let head = source.trim_start();
+    if head.starts_with("@locus") || head.starts_with("@envelope") {
+        let plot = if head.starts_with("@locus") { locus_line(source, consts, s.space)? } else { envelope_line(source, consts, s.space)? };
+        let Some(crate::equation::Plot::Locus(l)) = plot else { return Ok(Vec::new()) };
         let (Some(now), Some(_), Some(first)) = (l.now, slider(&l.var), l.sets.first()) else { return Ok(Vec::new()) };
         let range = l.range.unwrap_or_else(|| (s.range)(&l.var));
         let (shape, ts) = Locus::curve_ts(std::slice::from_ref(first), range, 400, s.size * 1e-4);

@@ -491,18 +491,177 @@ fn right_angle_circle() {
     assert!(miss < 1.5e-2, "見落とし {miss}");
 }
 
-/// L6: 包絡線
+/// L6: 包絡線。直線の族は、接点（F = 0 と ∂F/∂a = 0 の解）の軌跡として描く（a は書かなければ実数全体）
 #[test]
-#[ignore = "L6"]
 fn envelope_of_lines() {
-    check_curve(&case("直線 y = 2ax"), None);
+    let c = case("直線 y = 2ax");
+    check_curve(&c, None);
+    let m = run(c.src, c.defs, c.range).unwrap();
+    // 表示範囲（y ≤ 3）の中の y = x² を見落とさない
+    let truth: Vec<[f64; 2]> = (0..=400).map(|k| -1.7 + 3.4 * k as f64 / 400.0).map(|x| [x, x * x]).collect();
+    assert!(coverage_by_segments(&m, &truth) < 1e-3, "{}", coverage_by_segments(&m, &truth));
+    assert!(m.kind().starts_with("包絡線"), "{}", m.kind());
+    assert_eq!(m.params(), "", "範囲の欄は出さない");
+    // スライダー a がまだ無くても a を使う名前に入れる（画面は、後から a のスライダーを足したら描き直して今の点を出す）
+    assert!(m.used_params().split(',').any(|n| n == "a"), "{}", m.used_params());
+    // 方程式（L4 と同じ道）と除く所（実数全体なので無い）
+    let m = run_flags(c.src, c.defs, c.range, &[], false, EQUATION).unwrap();
+    assert_eq!(m.locus_equation_state(), 1, "{}", m.locus_equation_note());
+    assert!(same_poly(&m.locus_equation_text(), c.equation), "{}", m.locus_equation_text());
+    assert!(m.locus_excluded_text().is_empty(), "{}", m.locus_excluded_text());
+    // LaTeX から変えた形（`@envelope (…)` と空白を挟む）と、a のスライダーがあるときの今の点（接点 (a, a²)）
+    let m = run_with("@envelope (y=2a x-a^2,a)", "", [0.0, 1.0], &[("a", 0.5)], true).unwrap();
+    let now = m.locus_now();
+    assert!((now[0] - 0.5).abs() < 1e-12 && (now[1] - 0.25).abs() < 1e-12, "{now:?}");
 }
 
-/// L6: 0 ≤ a ≤ 1 での通過領域の境目が y = x²（0 ≤ x ≤ 1）、y = 0、y = 2x − 1
+/// L6: 範囲を書いた包絡線は、その範囲の接点だけ。除く所は軌跡と同じ道で「ただし … の部分」
 #[test]
-#[ignore = "L6（通過領域）"]
+fn envelope_with_range() {
+    let m = run_flags("@envelope(y = 2a x - a^2, a, 0 <= a <= 1)", "", [0.0, 1.0], &[], false, EQUATION).unwrap();
+    let pts = points(&m);
+    assert!(pts.len() > 20);
+    assert!(pts.iter().all(|p| p[0] >= -1e-6 && p[0] <= 1.0 + 1e-6), "接点の x は 0〜1");
+    assert!(on_curve(&pts, |x, y| y - x * x) < 1e-6);
+    assert_eq!(m.locus_equation_state(), 1);
+    assert!(m.locus_excluded_text().contains("部分"), "{}", m.locus_excluded_text());
+}
+
+/// L6: 三角関数の直線の族 x cos a + y sin a = 1 の包絡線は単位円。直線でない族（円の族）は、消去した多項式の陰関数
+#[test]
+fn envelope_of_other_families() {
+    let m = run_flags("@envelope(x cos(a) + y sin(a) = 1, a)", "", [0.0, 1.0], &[], false, EQUATION).unwrap();
+    assert!(on_curve(&points(&m), |x, y| x * x + y * y - 1.0) < 1e-6);
+    assert!(coverage(&points(&m), &circle(0.0, 0.0, 1.0, 0.0, 2.0 * PI)) < 5e-3);
+    assert!(same_poly(&m.locus_equation_text(), "x^2+y^2-1"), "{}", m.locus_equation_text());
+    // 三角関数だけの周期的な族は、実数全体ではなく 1 周期（0 ≤ a ≤ 2π）で描く（同じ円を何周もしない）
+    assert!(m.locus_ts().iter().filter(|t| t.is_finite()).all(|&t| (-1e-6..=2.0 * PI as f32 + 1e-5).contains(&t)));
+    // 円 (x − a)² + y² = 1 の族: y = ±1
+    let m = run_flags("@envelope((x-a)^2 + y^2 = 1, a)", "", [0.0, 1.0], &[], false, EQUATION).unwrap();
+    assert!(m.kind().starts_with("包絡線"), "{}", m.kind());
+    let pts = points(&m);
+    assert!(pts.len() > 20);
+    assert!(on_curve(&pts, |_, y| y * y - 1.0) < 1e-4);
+    assert_eq!(m.locus_equation_state(), 1);
+    assert!(same_poly(&m.locus_equation_text(), "y^2-1"), "{}", m.locus_equation_text());
+    // 方程式のビットが無ければ、方程式は出さない（⚙ の「方程式を求める」がオフ）
+    let m = run("@envelope((x-a)^2 + y^2 = 1, a)", "", [0.0, 1.0]).unwrap();
+    assert_eq!(m.locus_equation_state(), 0);
+}
+
+/// L6: 包絡線が無い族は、理由のエラー
+#[test]
+fn envelope_errors() {
+    use graph_core::equation::{compile_with, Space};
+    let space = Space::standard();
+    let err = |src: &str| match compile_with(src, &Params::new(), &space) {
+        Ok(_) => panic!("{src} がエラーにならない"),
+        Err(e) => e,
+    };
+    assert!(err("@envelope(y = x + a, a)").contains("平行"));
+    assert!(err("@envelope(y = a x, a)").contains("点 (0, 0)"));
+    assert!(err("@envelope(y = 2x, a)").contains("使っていません"));
+    assert!(err("@envelope(y = 2a x)").contains("envelope(F, a)"));
+}
+
+/// 正解の通過領域（0 ≤ a ≤ 1 の直線 y = 2ax − a² を 10⁴ 本重ねた図）に点が入るか: F(p, a_k) の符号が変わる（か 0）
+fn stacked(x: f64, y: f64) -> bool {
+    let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+    for k in 0..=10_000 {
+        let a = k as f64 / 10_000.0;
+        let f = y - 2.0 * a * x + a * a;
+        lo = lo.min(f);
+        hi = hi.max(f);
+    }
+    lo <= 0.0 && hi >= 0.0
+}
+
+/// L6 の完了の条件: 0 ≤ a ≤ 1 での通過領域の境目が y = x²（0 ≤ x ≤ 1）、y = 0、y = 2x − 1。
+/// 境目の線の点は、a を 10⁴ 等分して重ねた図の境目から 10⁻⁶（表示範囲の幅に対する比）以内で、境目の正解の曲線の上にある。
+/// 正解の境目を見落とさず、領域の中の y = 0（0 < x < 1/2）には線を引かない。塗りは、重ねた図と（境目の近くを除いて）同じ
+#[test]
 fn passing_region_boundary() {
-    unimplemented!("L6 の通過領域の境目ができてから書く");
+    let mut m = run_with("@exists(a, 0, 1) y = 2a x - a^2", "", [0.0, 1.0], &[], true).unwrap();
+    assert!(m.kind().contains("通過領域"), "{}", m.kind());
+    let line: Vec<[f64; 2]> = m.take_outline().chunks(3).map(|p| [p[0] as f64, p[1] as f64]).collect();
+    let pts: Vec<[f64; 2]> = line.iter().copied().filter(|p| p[0].is_finite()).collect();
+    assert!(pts.len() > 100, "境目の点が少ない（{}）", pts.len());
+    // 境目の正解（境目になる部分だけ）までの距離
+    let truth = |p: [f64; 2]| -> f64 {
+        let [x, y] = p;
+        let mut d = f64::INFINITY;
+        if (-1e-6..=1.0 + 1e-6).contains(&x) {
+            d = d.min((y - x * x).abs() / (1.0 + 4.0 * x * x).sqrt());
+        }
+        if x <= 1e-6 || x >= 0.5 - 1e-6 {
+            d = d.min(y.abs());
+        }
+        if x <= 0.5 + 1e-6 || x >= 1.0 - 1e-6 {
+            d = d.min((y - 2.0 * x + 1.0).abs() / 5f64.sqrt());
+        }
+        d
+    };
+    let off = pts.iter().map(|&p| truth(p)).fold(0.0, f64::max) / WIDTH;
+    assert!(off < 1e-6, "境目の正解からのずれ {off}");
+    // 重ねた図の境目: 点のまわり 10⁻⁶ × 幅 の 8 方向に、入る点と入らない点の両方がある
+    let r = 1e-6 * WIDTH;
+    for &p in pts.iter().step_by(3) {
+        let ins: Vec<bool> = (0..8).map(|k| {
+            let t = k as f64 * PI / 4.0;
+            stacked(p[0] + r * t.cos(), p[1] + r * t.sin())
+        }).collect();
+        assert!(ins.iter().any(|&b| b) && ins.iter().any(|&b| !b), "{p:?} が重ねた図の境目から離れている");
+    }
+    // 見落とし: 正解の境目の点から、境目の線までの距離
+    let mut want: Vec<[f64; 2]> = Vec::new();
+    want.extend((0..=200).map(|k| k as f64 / 200.0).map(|x| [x, x * x]));
+    want.extend((0..=200).map(|k| -3.0 + 3.0 * k as f64 / 200.0).map(|x| [x, 0.0]));
+    want.extend((0..=200).map(|k| 0.5 + 2.5 * k as f64 / 200.0).map(|x| [x, 0.0]));
+    want.extend((0..=200).map(|k| -1.0 + 1.5 * k as f64 / 200.0).map(|x| [x, 2.0 * x - 1.0]));
+    want.extend((0..=200).map(|k| 1.0 + 1.0 * k as f64 / 200.0).map(|x| [x, 2.0 * x - 1.0]));
+    let to_line = |q: [f64; 2]| -> f64 {
+        line.windows(2)
+            .filter(|w| w.iter().all(|p| p[0].is_finite()))
+            .map(|w| {
+                let (a, b) = (w[0], w[1]);
+                let (dx, dy) = (b[0] - a[0], b[1] - a[1]);
+                let l2 = dx * dx + dy * dy;
+                let s = if l2 > 0.0 { (((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l2).clamp(0.0, 1.0) } else { 0.0 };
+                (a[0] + s * dx - q[0]).hypot(a[1] + s * dy - q[1])
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let miss = want.iter().map(|&q| to_line(q)).fold(0.0, f64::max) / WIDTH;
+    assert!(miss < 1e-3, "見落とし {miss}（境目の角も丸めない）");
+    // 領域の中の y = 0（0 < x < 1/2）は境目ではない: 線までの距離が、本当の境目までの距離とほぼ同じ
+    for k in 1..20 {
+        let x = 0.5 * k as f64 / 20.0;
+        let d = truth([x, 0.0]);
+        assert!(to_line([x, 0.0]) > 0.9 * d, "({x}, 0) に線がある（{} / {d}）", to_line([x, 0.0]));
+    }
+    // 塗り: 格子の点が、塗った三角形の中にあるかが、重ねた図と同じ（境目から 0.05 以内は除く）
+    let pos: Vec<[f64; 2]> = m.positions().chunks(3).map(|p| [p[0] as f64, p[1] as f64]).collect();
+    let idx = m.indices();
+    let in_fill = |q: [f64; 2]| {
+        idx.chunks(3).any(|t| {
+            let [a, b, c] = [pos[t[0] as usize], pos[t[1] as usize], pos[t[2] as usize]];
+            let side = |p: [f64; 2], u: [f64; 2], v: [f64; 2]| (v[0] - u[0]) * (p[1] - u[1]) - (v[1] - u[1]) * (p[0] - u[0]);
+            let (s1, s2, s3) = (side(q, a, b), side(q, b, c), side(q, c, a));
+            side(c, a, b).abs() > 1e-12 && ((s1 >= 0.0 && s2 >= 0.0 && s3 >= 0.0) || (s1 <= 0.0 && s2 <= 0.0 && s3 <= 0.0))
+        })
+    };
+    let mut tested = 0;
+    for i in 0..40 {
+        for j in 0..40 {
+            let q = [-2.9 + 5.8 * i as f64 / 39.0, -2.9 + 5.8 * j as f64 / 39.0];
+            if truth(q) < 0.05 {
+                continue;
+            }
+            assert_eq!(in_fill(q), stacked(q[0], q[1]), "{q:?} の塗り");
+            tested += 1;
+        }
+    }
+    assert!(tested > 1000);
 }
 
 // ---- L5: 除く所 ----

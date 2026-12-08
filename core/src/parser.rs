@@ -377,6 +377,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "epicycles" => OpKind::Func,
         // 軌跡 @locus(M, t)・@locus(M, t, a, b)（1 行にそれだけ。文書 6 の L2）
         "locus" => OpKind::Func,
+        // 包絡線 @envelope(F, a)・@envelope(F, a, 0 ≤ a ≤ 1)（1 行にそれだけ。文書 6 の L6）
+        "envelope" => OpKind::Func,
         // 形を指定する命令 @factor(式)・@expand・@apart（文書 8 の SC2。今の道では中身そのもの）
         "factor" | "expand" | "apart" => OpKind::Func,
         // 論理回路の記法（文書 9 の BL1）: 行を包む @boolean(…) と、最小項・最大項・ドントケアの番号 @minterms(1, 3)・@maxterms・@dontcare
@@ -1218,8 +1220,9 @@ impl Parser<'_> {
             return err(format!("@{name} は条件・集合の中で使ってください"), pos);
         }
         // 軌跡 `@locus(M, t, 0 < t < π)`: 範囲は関係の連鎖（端を含まない < も書ける）か `t ∈ ℝ`（文書 6 の L5）
-        if name == "locus" {
-            self.expect(Tok::LParen, "@locus の後の '('")?;
+        // 包絡線 `@envelope(y = 2a x − a², a)`: 1 つ目は族の等式（文書 6 の L6）
+        if name == "locus" || name == "envelope" {
+            self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
             let mut args = vec![self.locus_arg()?];
             while *self.peek() == Tok::Comma {
                 self.next();
