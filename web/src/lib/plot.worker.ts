@@ -36,6 +36,8 @@ import init, {
   last_poi,
   last_poi_info,
   slice_area_spec,
+  surface_info_at,
+  surface_layers_of,
   slice_volume,
   last_uses_vertical,
   poi_spec,
@@ -51,7 +53,7 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, SliceVolumeResponse, StripStageResponse } from './types'
+import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, SurfaceShapeRequest, SurfaceShapeResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, SliceVolumeResponse, StripStageResponse } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR } from './types'
 import { topologyComponents } from './topologyText'
 import { shownValue } from './valueText'
@@ -343,7 +345,7 @@ function failure(requestId: number, error: string) {
   return { requestId, ok: false as const, error, cap: null }
 }
 
-self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest>) => {
+self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest>) => {
   try {
     await handle(ev)
   } catch (e) {
@@ -353,7 +355,27 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
   }
 }
 
-async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest>) {
+async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest>) {
+  if ('type' in ev.data && ev.data.type === 'surface') {
+    // 座標面のゆがみの種類と、隅の図の面（文書 10 の SL13）
+    const g = ev.data
+    await ready
+    let res: SurfaceShapeResponse
+    try {
+      definitions(g.definitions ?? '')
+      const names = Object.keys(g.params).join(',')
+      const values = new Float64Array(Object.values(g.params).flatMap((p) => [p.re, p.im]))
+      const order = new Uint32Array(g.order)
+      const ranges = new Float64Array(g.ranges)
+      const info = surface_info_at(g.map, g.names, order, ranges, names, values, new Float64Array(g.cs))
+      const layers = surface_layers_of(g.map, g.names, order, ranges, names, values)
+      res = { requestId: g.requestId, ok: true, info, layers }
+    } catch (e) {
+      res = { requestId: g.requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
+    }
+    reply(res, res.ok ? [res.info.buffer as ArrayBuffer, res.layers.buffer as ArrayBuffer] : [])
+    return
+  }
   if ('type' in ev.data && ev.data.type === 'grid') {
     // 座標系の格子（計画 S39）
     const g = ev.data

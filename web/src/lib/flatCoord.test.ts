@@ -47,4 +47,9 @@ check(clipToDomain({ x0: 7, x1: 9, y0: 1, y1: 2 }, d), null)
 check(startPosition([0, 5]), 2.5)
 check(coordPlaneName(['r', 'θ', 'φ'], 0), 'r 一定')
 
+// 長さで開く（SL13）: 既定は入（持たない）。切ったときだけ unroll: false を読む・残す
+check(coordStateOf({ flatCoord: 3, flatCoordState: { 3: { plane: 0, pos: [1, 2, 3], swap: [false, false, false], unroll: false } } }).unroll, false)
+check('unroll' in coordStateOf({ flatCoord: 3, flatCoordState: { 3: { plane: 0, unroll: true } } }), false)
+check('unroll' in coordStateOf({ flatCoord: 3, flatCoordState: { 3: { plane: 0, unroll: 'x' } } }), false)
+
 console.log('flatCoord.test.ts: ok')

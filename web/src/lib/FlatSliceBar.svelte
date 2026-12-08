@@ -4,7 +4,8 @@
   // スライダーは刻みを付けない（step="any"。表示する数だけ丸める）。数は押して書き換えられる（範囲の外の値も入れられる）。
   // 切り口では、面の傾き θ・φ のスライダーと ▶（θ の往復）・⟲、面の式の欄（文書 10 の SL10・D17）も出す。
   // 切り口では、平面のボタンの左に座標系を選ぶ欄（文書 10 の SL12）: 座標系を選ぶと、平面のボタンは「r 一定」など固定する座標になり、
-  // 横と奥の入れ替え ⇄ を出す。傾き・面の式の欄は出さない（D20）
+  // 横と奥の入れ替え ⇄ を出す。傾き・面の式の欄は出さない（D20）。
+  // 座標面では、位置のスライダーの下にゆがみの 1 行（どの量が正しいか）、長さを保って開ける面（円柱）では ⇄ の横に「長さで開く」（文書 10 の SL13・D24）
   import EditableValue from './EditableValue.svelte'
   import { FLAT_PLAY_SECONDS, FLAT_SPEEDS, planeName, type FlatPlane } from './flatSlice'
 
@@ -53,11 +54,18 @@
     note?: string
     /** ⟲ で戻す位置（座標面なら範囲の中ほど。無ければ 0） */
     resetTo?: number
+    /** 座標面のゆがみの 1 行（SL13。無ければ空） */
+    distortion?: string
+    /** 「長さで開く」を出すか（長さを保って開ける面のとき）と、入か・切り替える */
+    unrollShown?: boolean
+    unrolled?: boolean
+    onUnroll?: () => void
   }
   let {
     names, plane, pos, range, slice, playing, speed, onPlane, onPos, onPlay, onSpeed, onReset,
     tiltShown, tilt, tiltPlaying, onTilt, onTiltPlay, onTiltReset, planeText, planeTextUser, planeError, onPlaneText,
     coordOptions = [], coordId = null, onCoord, coordNames = null, swapped = false, onSwap, note = '', resetTo = 0,
+    distortion = '', unrollShown = false, unrolled = false, onUnroll,
   }: Props = $props()
 
   const PLANES: FlatPlane[] = [2, 0, 1]
@@ -109,6 +117,10 @@
       <button class="mini swap" class:on={swapped} onclick={onSwap} aria-label="横と奥を入れ替える"
         title="横と奥の座標を入れ替える">⇄</button>
     {/if}
+    {#if coordNames && unrollShown && onUnroll}
+      <button class="mini unroll" class:on={unrolled} onclick={onUnroll} aria-pressed={unrolled}
+        title="横・奥を長さの倍率で伸ばして、面を長さを保ったまま平らに開く（目盛りが長さになる）">長さで開く</button>
+    {/if}
   </div>
   {#if slice}
     <div class="pos">
@@ -134,6 +146,9 @@
     </div>
     {#if note}
       <div class="note">{note}</div>
+    {/if}
+    {#if distortion}
+      <div class="note distortion" title="2D の図の長さ・角度・面積が、曲面の上の本当の値と同じか（地図の図法と同じ考え方）">{distortion}</div>
     {/if}
     {#if tiltShown}
     <div class="pos tilt">
@@ -297,6 +312,10 @@
   }
   .mini.speed {
     min-width: 30px;
+  }
+  .mini.unroll {
+    padding: 0 6px;
+    font-size: 11px;
   }
   .mini.on {
     background: #2d70b3;

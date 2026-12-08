@@ -416,7 +416,9 @@ export function gpu2dMesh(mat: THREE.ShaderMaterial, d: QuadRect): THREE.Mesh {
     ray.set(((fx - vp.x) / vp.z) * 2 - 1, ((fy - vp.y) / vp.w) * 2 - 1, 0.5).unproject(cam)
     const o = cam.position
     const t = -o.z / (ray.z - o.z)
-    return [o.x + t * (ray.x - o.x), o.y + t * (ray.y - o.y)]
+    // 世界の座標 → この四角形の座標（2D の長さで開く倍率で割る。文書 10 の SL13。倍率 1・ずらしなしなら同じ数）
+    const e = m.matrixWorld.elements
+    return [(o.x + t * (ray.x - o.x) - e[12]) / e[0], (o.y + t * (ray.y - o.y) - e[13]) / e[5]]
   }
   m.onBeforeRender = (renderer, _scene, camera) => {
     const u = mat.uniforms as Gpu2dUniforms

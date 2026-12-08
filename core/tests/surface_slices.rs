@@ -424,3 +424,193 @@ fn gyroid_on_sphere_is_fast() {
     let q = time(&sphere([1, 2, 0], 2.0));
     assert!(q < 3.0 * p.max(1e-3), "座標面 {q:.4} s・平面 {p:.4} s");
 }
+
+// ---- SL13: 曲がった断面のゆがみ（D21・D24・D25） ----
+
+use graph_core::eval::Params;
+use graph_core::surface::{self, Jacobian, SurfaceInfo};
+use graph_core::slice_area_spec;
+
+const MERCATOR: &str = "(a cos(u)/cosh(v), a sin(u)/cosh(v), a tanh(v))";
+const LAMBERT: &str = "(a cos(u) sqrt(1-v^2), a sin(u) sqrt(1-v^2), a v)";
+const CUSTOM_NAMES: &str = "a,u,v";
+
+/// 座標面の写像（名前・並び）と (横, 奥, 縦) の範囲から、偏微分の式
+fn jacobian(map: &str, names: &str, order: [u32; 3], ranges: [(f64, f64); 3]) -> Jacobian {
+    let params = Params::new();
+    let m = equation::compile_surface_map(map, names, &order, &params).unwrap();
+    Jacobian::new(&m, &params, ranges).unwrap()
+}
+
+fn info(map: &str, names: &str, order: [u32; 3], ranges: [(f64, f64); 3], c: f64) -> SurfaceInfo {
+    surface::surface_info(&jacobian(map, names, order, ranges), ranges, c)
+}
+
+/// ゆがみの種類の表（SL13 の完了の条件）
+#[test]
+fn sl13_surface_info_table() {
+    // 円柱 ρ = 2（横 θ・奥 z）: 継ぎ目が横、極なし、長さを保つ倍率 (2, 1)、面積の比を保つ、c が距離
+    let cyl = info(CYLINDER, CYLINDER_NAMES, [1, 2, 0], [(0.0, TAU), (-3.0, 3.0), (0.0, 5.0)], 2.0);
+    assert_eq!(cyl.seam, [true, false], "{cyl:?}");
+    assert_eq!(cyl.pole, [false; 4], "{cyl:?}");
+    let [sx, sy] = cyl.isometric.expect("円柱は長さを保つ");
+    assert!((sx - 2.0).abs() < 1e-6 && (sy - 1.0).abs() < 1e-6, "{cyl:?}");
+    assert!(cyl.equal_area && cyl.distance && !cyl.conformal && !cyl.collapsed, "{cyl:?}");
+    // 球 r = 2（横 φ・奥 θ）: 継ぎ目が横、極が奥の最小・最大、長さ・角度・面積のどれも保たない、c が距離
+    let sph = info(SPHERE, SPHERE_NAMES, [2, 1, 0], [(0.0, TAU), (0.0, PI), (0.0, 5.0)], 2.0);
+    assert_eq!(sph.seam, [true, false], "{sph:?}");
+    assert_eq!(sph.pole, [false, false, true, true], "{sph:?}");
+    assert!(sph.isometric.is_none() && !sph.conformal && !sph.equal_area && sph.distance && !sph.collapsed, "{sph:?}");
+    // ⇄（横 θ・奥 φ）: 継ぎ目が奥、極が横の最小・最大
+    let swapped = info(SPHERE, SPHERE_NAMES, [1, 2, 0], [(0.0, PI), (0.0, TAU), (0.0, 5.0)], 2.0);
+    assert_eq!(swapped.seam, [false, true], "{swapped:?}");
+    assert_eq!(swapped.pole, [true, true, false, false], "{swapped:?}");
+    // 球 θ = c（円錐。横 φ・奥 r）: 極が奥の最小（r = 0 の頂点）、c が距離でない
+    let cone = info(SPHERE, SPHERE_NAMES, [2, 0, 1], [(0.0, TAU), (0.0, 5.0), (0.0, PI)], 1.0);
+    assert_eq!(cone.seam, [true, false], "{cone:?}");
+    assert_eq!(cone.pole, [false, false, true, false], "{cone:?}");
+    assert!(!cone.distance && cone.isometric.is_none() && !cone.collapsed, "{cone:?}");
+    // 球 r = 0: つぶれ
+    let dot = info(SPHERE, SPHERE_NAMES, [2, 1, 0], [(0.0, TAU), (0.0, PI), (0.0, 5.0)], 0.0);
+    assert!(dot.collapsed && dot.isometric.is_none(), "{dot:?}");
+    // 自作のメルカトル図法: 角度を保ち、面積は保たない
+    let merc = info(MERCATOR, CUSTOM_NAMES, [1, 2, 0], [(0.0, TAU), (-2.0, 2.0), (0.5, 2.0)], 1.0);
+    assert!(merc.conformal && !merc.equal_area && merc.isometric.is_none(), "{merc:?}");
+    assert_eq!(merc.seam, [true, false], "{merc:?}");
+    // 自作のランベルトの正積図法: 面積の比を保ち、角度は保たない
+    let lam = info(LAMBERT, CUSTOM_NAMES, [1, 2, 0], [(0.0, TAU), (-0.95, 0.95), (0.5, 2.0)], 1.0);
+    assert!(lam.equal_area && !lam.conformal && lam.isometric.is_none(), "{lam:?}");
+    // トーラス（「曲面を書く…」の型。a を固定）: 横・奥の両方が継ぎ目
+    let torus = info(TORUS, TORUS_NAMES, [1, 2, 0], [(0.0, TAU), (0.0, TAU), (0.2, 1.5)], 0.5);
+    assert_eq!(torus.seam, [true, true], "{torus:?}");
+    assert_eq!(torus.pole, [false; 4], "{torus:?}");
+    // 13 個の数
+    assert_eq!(cyl.pack().len(), surface::INFO_LEN);
+}
+
+/// 折れ線の長さ（横の値の順に並べた点。表示の座標 = 横 sx 倍・奥 sy 倍）
+fn graph_length(mut v: Vec<[f64; 2]>, sx: f64, sy: f64) -> f64 {
+    v.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    v.windows(2).map(|w| (sx * (w[1][0] - w[0][0])).hypot(sy * (w[1][1] - w[0][1]))).sum()
+}
+
+/// 長さで開く: 円柱 ρ = 2 の z = 1 の線は、開いた図で 4π（開かない図で 2π）、z = x の曲線は空間の楕円の周 8√2 E(1/√2)
+#[test]
+fn sl13_unrolled_lengths() {
+    let ranges = [(0.0, TAU), (-3.0, 3.0), (0.0, 5.0)];
+    let [sx, sy] = info(CYLINDER, CYLINDER_NAMES, [1, 2, 0], ranges, 2.0).isometric.unwrap();
+    let s = S { map: CYLINDER, names: CYLINDER_NAMES, order: [1, 2, 0], dom: [0.0, TAU, -3.0, 3.0, 0.0, 5.0], pos: 2.0, resolution: 160, ..sphere([1, 2, 0], 2.0) };
+    let flat = points("z=1", &s);
+    let open = graph_length(flat.clone(), sx, sy);
+    let plain = graph_length(flat, 1.0, 1.0);
+    assert!((open - 4.0 * PI).abs() < 1e-3 * 4.0 * PI, "開いた長さ {open}");
+    assert!((plain - TAU).abs() < 1e-3 * TAU, "開かない長さ {plain}");
+    let ellipse = graph_length(points("z=x", &s), sx, sy);
+    assert!((ellipse - 15.28079).abs() < 1e-3 * 15.28079, "楕円の周 {ellipse}");
+    println!("z=1: {open}（4π = {}）、z=x: {ellipse}", 4.0 * PI);
+}
+
+/// 座標面の断面の積分（画面と同じ入口。`slice_area_spec` と `flat_surface` を呼んでから plot）。[範囲の下, 上, 合計, 近似か, 点の数, c…, A…, 合計の種類]
+fn surface_area(src: &str, s: &S, lo: f64, hi: f64, n: u32) -> (Vec<f64>, Vec<f64>, f64, f64) {
+    slice_area_spec(lo, hi, n);
+    let mut m = run(src, s).unwrap_or_else(|e| panic!("{e}"));
+    let v = m.take_slice_area();
+    let k = v[4] as usize;
+    assert_eq!(v.len(), 5 + 2 * k + 1, "{src}: {v:?}");
+    (v[5..5 + k].to_vec(), v[5 + k..5 + 2 * k].to_vec(), v[2], v[5 + 2 * k])
+}
+
+fn check(label: &str, c: &[f64], a: &[f64], want: impl Fn(f64) -> f64, tol: f64) {
+    let scale = c.iter().map(|&c| want(c).abs()).fold(0.0, f64::max);
+    for (c, a) in c.iter().zip(a) {
+        assert!((a - want(*c)).abs() <= tol * scale, "{label}: c = {c}: A = {a}、真の値 {}", want(*c));
+    }
+}
+
+/// A(c)（球座標の r ∈ [0, 2]）: 球体を r = c で切ると 4πc²、合計 32π/3（∫A dc）。密度つきの 3 重積分は 4πc² − πc⁴、合計 64π/15
+#[test]
+fn sl13_area_on_spheres() {
+    let s = S { dom: [0.0, TAU, 0.0, PI, 0.0, 2.0], ..sphere([2, 1, 0], 1.0) };
+    for src in ["x^2+y^2+z^2<=4", "@cases(1, x^2+y^2+z^2<=4) = 0"] {
+        let (c, a, total, kind) = surface_area(src, &s, 0.0, 2.0, 65);
+        assert_eq!(c.len(), 65, "{src}");
+        check(src, &c, &a, |c| 4.0 * PI * c * c, 1e-6);
+        assert!((total - 32.0 * PI / 3.0).abs() < 1e-5 * 32.0 * PI / 3.0, "{src}: 合計 {total}");
+        assert_eq!(kind, 0.0, "{src}: 名前は ∫A dc");
+        let mid = c.iter().zip(&a).find(|(c, _)| (*c - 1.0).abs() < 1e-9).map(|(_, a)| *a).unwrap();
+        assert!((mid - 12.566371).abs() < 1e-5, "{src}: A(1) = {mid}");
+    }
+    let src = "@cases(1-(x^2+y^2+z^2)/4, x^2+y^2+z^2<=4) = 0";
+    let (c, a, total, kind) = surface_area(src, &s, 0.0, 2.0, 65);
+    check(src, &c, &a, |c| 4.0 * PI * c * c - PI * c.powi(4), 1e-6);
+    assert!((total - 64.0 * PI / 15.0).abs() < 1e-5 * 64.0 * PI / 15.0, "合計 {total}");
+    assert_eq!(kind, 0.0);
+}
+
+/// 同じ球体を θ = c（円錐）で: A(c) = 4π sin c、合計は体積 32π/3（名前は ∭ f dV。∫A dc = 8π にはしない）。円柱 ρ = c で A(1) = 4π√3
+#[test]
+fn sl13_area_on_cones_and_cylinders() {
+    let cone = S { dom: [0.0, TAU, 0.0, 2.0, 0.0, PI], ..sphere([2, 0, 1], 1.0) };
+    let (c, a, total, kind) = surface_area("x^2+y^2+z^2<=4", &cone, 0.0, PI, 65);
+    check("円錐", &c, &a, |c| 4.0 * PI * c.sin(), 1e-6);
+    assert_eq!(kind, 1.0, "c が長さでないので ∭ f dV");
+    assert!((total - 32.0 * PI / 3.0).abs() < 1e-5 * 32.0 * PI / 3.0, "合計 {total}");
+    let cyl = S { map: CYLINDER, names: CYLINDER_NAMES, order: [1, 2, 0], dom: [0.0, TAU, -3.0, 3.0, 0.0, 2.0], ..sphere([1, 2, 0], 1.0) };
+    let (c, a, total, kind) = surface_area("x^2+y^2+z^2<=4", &cyl, 0.0, 2.0, 65);
+    // 範囲の端 c = 2 は、切り口が細い帯（幅 0）になる所。SL6 と同じく、端の点は内側へ範囲の幅の 10⁻⁷ だけ寄せた所の値になり、
+    // A は √(4 − c²) で立ち上がるので、端の点だけ 0.0225（最大の 0.1 %）ずれる（SL6 の球は 1 次で立ち上がるので 10⁻⁷）
+    let want = |c: f64| 4.0 * PI * c * (4.0 - c * c).max(0.0).sqrt();
+    let n = c.len();
+    check("円柱", &c[..n - 1], &a[..n - 1], want, 1e-6);
+    assert!((a[n - 1] - want(c[n - 1])).abs() < 1e-3 * 8.0 * PI, "円柱の端: A = {}", a[n - 1]);
+    let mid = c.iter().zip(&a).find(|(c, _)| (*c - 1.0).abs() < 1e-9).map(|(_, a)| *a).unwrap();
+    assert!((mid - 21.765592).abs() < 1e-5, "A(1) = {mid}");
+    assert_eq!(kind, 0.0);
+    println!("円柱: 合計 {total}（真の値 {}）", 32.0 * PI / 3.0);
+    assert!((total - 32.0 * PI / 3.0).abs() < 1e-4 * 32.0 * PI / 3.0, "合計 {total}");
+}
+
+/// 時間（SL6 と同じ上限）: 密度つきの球を r = c で、最初の 9 点が 50 ms 以内、65 点が 0.5 秒以内
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn sl13_area_is_fast() {
+    let src = "@cases(1-(x^2+y^2+z^2)/4, x^2+y^2+z^2<=4) = 0";
+    let time = |n: u32, hi: f64| {
+        let s = S { dom: [0.0, TAU, 0.0, PI, 0.0, hi], ..sphere([2, 1, 0], 1.0) };
+        let t = std::time::Instant::now();
+        surface_area(src, &s, 0.0, hi, n);
+        t.elapsed().as_secs_f64() * 1e3
+    };
+    let t9 = (0..3).map(|k| time(9, 2.0 + 1e-9 * (k + 1) as f64)).fold(f64::INFINITY, f64::min);
+    let t65 = (0..2).map(|k| time(65, 2.0 + 1e-6 * (k + 1) as f64)).fold(f64::INFINITY, f64::min);
+    println!("座標面の断面の積分: 9 点 {t9:.1} ms、65 点 {t65:.1} ms");
+    assert!(t9 <= 50.0, "9 点 {t9:.1} ms");
+    assert!(t65 <= 500.0, "65 点 {t65:.1} ms");
+}
+
+/// 小さな 3D の図の面（D25）: 球 r = c の 17 枚の点は、原点からの距離が c（1 % 以内）
+#[test]
+fn sl13_layers_follow_the_sphere() {
+    let ranges = [(0.0, TAU), (0.0, PI), (0.5, 2.5)];
+    let jac = jacobian(SPHERE, SPHERE_NAMES, [2, 1, 0], ranges);
+    let l = surface::surface_layers(&jac, ranges);
+    let per = surface::LAYER_SIDE * surface::LAYER_SIDE;
+    assert_eq!(l.len(), surface::LAYERS * per * 3);
+    for k in 0..surface::LAYERS {
+        let c = 0.5 + 2.0 * k as f64 / 16.0;
+        for p in l[3 * k * per..3 * (k + 1) * per].chunks_exact(3) {
+            let r = (p[0] as f64).hypot(p[1] as f64).hypot(p[2] as f64);
+            assert!((r - c).abs() < 0.01 * c, "枚 {k}: {r} ≠ {c}");
+        }
+    }
+}
+
+/// 平面の断面（座標面でない）の断面の積分は、今までの形（合計の種類を足さない）
+#[test]
+fn sl13_plane_area_keeps_its_shape() {
+    let s = S { map: "", dom: [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], ..sphere([2, 1, 0], 0.0) };
+    slice_area_spec(-2.0, 2.0, 9);
+    let mut m = run("x^2+y^2+z^2<=4", &s).unwrap();
+    let v = m.take_slice_area();
+    assert_eq!(v.len(), 5 + 2 * 9, "{v:?}");
+}

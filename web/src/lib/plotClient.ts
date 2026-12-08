@@ -20,6 +20,8 @@ import type {
   SliceVolumeResponse,
   Space,
   StripStageResponse,
+  SurfaceShapeRequest,
+  SurfaceShapeResponse,
 } from './types'
 import PlotWorker from './plot.worker.ts?worker'
 import { PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW } from './types'
@@ -559,6 +561,16 @@ async function stripPlot(req: PlotRequest, owner: number): Promise<PlotResponse 
  * その式をまだ計算していなければ null が返る
  */
 /** 座標系の格子（計画 S39）を頼む。どの式の担当でもないので、1 つ目の Worker に頼む */
+/** 座標面のゆがみの種類と隅の図の面を頼む（文書 10 の SL13）。いつも最初の Worker に頼む（座標系の格子と同じ） */
+export function requestSurfaceShape(req: Omit<SurfaceShapeRequest, 'type' | 'requestId'>): Promise<SurfaceShapeResponse> {
+  const requestId = nextId++
+  const full: SurfaceShapeRequest = { ...req, type: 'surface', requestId }
+  return new Promise((resolve) => {
+    pending.set(requestId, { resolve, worker: 0 })
+    workers[0].postMessage(full)
+  })
+}
+
 export function requestCoordGrid(req: Omit<CoordGridRequest, 'type' | 'requestId'>): Promise<CoordGridResponse> {
   const requestId = nextId++
   const full: CoordGridRequest = { ...req, type: 'grid', requestId }

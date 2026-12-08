@@ -9,6 +9,7 @@
 import * as THREE from 'three'
 import type { Domain, MeshData, PlotRequest } from './types'
 import { PLOT_NO_REFINE } from './types.ts'
+import { layerAt, SURFACE_LAYER_SIDE } from './surfaceShape.ts'
 
 /** 図の大きさ（CSS px）。狭い画面では小さく（SL7 の 1） */
 export const INSET_SIZE = 160
@@ -28,6 +29,9 @@ export const INSET_IMPLICIT_RESOLUTION = 24
 export const INSET_SHAPE_BUDGET_MS = 30
 /** 軸の色（Viewer の 3D の軸と同じ） */
 export const AXIS_COLORS: readonly [number, number, number] = [0xd9534f, 0x4caf50, 0x3f7fd9]
+
+/** 座標面の曲面の色（SL13） */
+export const SURFACE_COLOR = 0x7b5cc4
 
 export type InsetPlane = 0 | 1 | 2
 type V3 = [number, number, number]
@@ -199,6 +203,11 @@ export class SliceInset {
   private polyLoopGeo: THREE.BufferGeometry
   private lastSize = 0
   private readonly tmp = { vp: new THREE.Vector4(), sc: new THREE.Vector4(), color: new THREE.Color() }
+  /**
+   * 座標系の座標面（文書 10 の SL13・D25）: 17 枚 × 33 × 33 点の面（設定の座標）と、その c の範囲。面と縁の線は、今の c の両隣の枚を
+   * 補間して毎コマ頂点を書き換える（content の中。箱で切る）。null なら平面
+   */
+  private surf: { layers: Float32Array; lo: number; hi: number; mesh: THREE.Mesh; loop: THREE.LineLoop; buf: Float32Array } | null = null
 
   constructor() {
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8888aa, 1.6))
@@ -311,6 +320,15 @@ export class SliceInset {
    * poly があれば（斜めの断面。SL10）、平面の長方形の代わりに、設定の箱を面で切った多角形（設定の座標）を描く
    */
   setPlane(plane: InsetPlane, pos: number, force = false, poly: V3[] | null = null): boolean {
+    // 座標面（SL13）: 平面の代わりに曲面を、位置 c に合わせて補間する
+    if (this.surf) {
+      if (!force && pos === this.pos) return false
+      this.pos = pos
+      this.plane.visible = false
+      this.edge.visible = false
+      this.placeSurface()
+      return true
+    }
     const samePoly = poly === this.poly || (!!poly && !!this.poly && poly.length === this.poly.length && poly.every((p, k) => p.every((v, j) => v === this.poly![k][j])))
     if (!force && plane === this.planeIndex && pos === this.pos && samePoly) return false
     const colorChanged = plane !== this.planeIndex || force
@@ -358,6 +376,75 @@ export class SliceInset {
     this.plane.matrixWorldNeedsUpdate = true
     this.edge.matrixWorldNeedsUpdate = true
     return true
+  }
+
+  /**
+   * 座標面の曲面（SL13・D25）。layers は c ∈ [lo, hi] を 16 等分した 17 枚 × 33 × 33 点 × 3（設定の座標。計算担当の surface_layers_of）。
+   * null で平面に戻す。座標系・並び・範囲・パラメータが変わったときだけ呼ぶ（位置は setPlane）
+   */
+  setSurfaceLayers(layers: Float32Array | null, lo: number, hi: number) {
+    if (this.surf) {
+      this.content.remove(this.surf.mesh, this.surf.loop)
+      this.surf.mesh.geometry.dispose()
+      ;(this.surf.mesh.material as THREE.Material).dispose()
+      this.surf.loop.geometry.dispose()
+      ;(this.surf.loop.material as THREE.Material).dispose()
+      this.surf = null
+    }
+    const n = SURFACE_LAYER_SIDE
+    if (!layers || layers.length < 2 * n * n * 3) {
+      this.setPlane(this.planeIndex, this.pos, true, this.poly)
+      return
+    }
+    const buf = new Float32Array(n * n * 3)
+    const geo = new THREE.BufferGeometry()
+    geo.setAttribute('position', new THREE.BufferAttribute(buf, 3))
+    const idx: number[] = []
+    for (let j = 0; j < n - 1; j++) {
+      for (let i = 0; i < n - 1; i++) {
+        const a = j * n + i
+        idx.push(a, a + 1, a + n + 1, a, a + n + 1, a + n)
+      }
+    }
+    geo.setIndex(idx)
+    const mat = new THREE.MeshBasicMaterial({ color: SURFACE_COLOR, transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false, clippingPlanes: this.clip })
+    const mesh = new THREE.Mesh(geo, mat)
+    mesh.frustumCulled = false
+    mesh.renderOrder = 2
+    // 縁の線: 4 辺をまわる順（横の最小の奥 → 横の最大 → …）
+    const ring: number[] = []
+    for (let i = 0; i < n - 1; i++) ring.push(i)
+    for (let j = 0; j < n - 1; j++) ring.push(j * n + n - 1)
+    for (let i = n - 1; i > 0; i--) ring.push((n - 1) * n + i)
+    for (let j = n - 1; j > 0; j--) ring.push(j * n)
+    const loopGeo = new THREE.BufferGeometry()
+    loopGeo.setAttribute('position', new THREE.BufferAttribute(buf, 3))
+    loopGeo.setIndex(ring)
+    const loop = new THREE.LineLoop(loopGeo, new THREE.LineBasicMaterial({ color: SURFACE_COLOR, clippingPlanes: this.clip }))
+    loop.frustumCulled = false
+    loop.renderOrder = 3
+    this.content.add(mesh, loop)
+    this.surf = { layers, lo, hi, mesh, loop, buf }
+    this.plane.visible = false
+    this.edge.visible = false
+    this.placeSurface()
+  }
+
+  /** 座標面の曲面の頂点を、今の c で両隣の枚から補間して書き換える */
+  private placeSurface() {
+    const s = this.surf
+    if (!s) return
+    layerAt(s.layers, s.lo, s.hi, this.pos, s.buf)
+    ;(s.mesh.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+    ;(s.loop.geometry.getAttribute('position') as THREE.BufferAttribute).needsUpdate = true
+    const ok = Number.isFinite(this.pos)
+    s.mesh.visible = ok
+    s.loop.visible = ok
+  }
+
+  /** 今の曲面の頂点（設定の座標。確かめる用。曲面でなければ null） */
+  surfacePoints(): Float32Array | null {
+    return this.surf ? this.surf.buf.slice() : null
   }
 
   /** 今の面の 4 つの角（図の座標。確かめる用） */
@@ -476,6 +563,7 @@ export class SliceInset {
   }
 
   dispose() {
+    this.setSurfaceLayers(null, 0, 1)
     this.clearFrame()
     for (const id of [...this.shapes.keys()]) this.setShape(id, null, '#000')
     this.plane.geometry.dispose()

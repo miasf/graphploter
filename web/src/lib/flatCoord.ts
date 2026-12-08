@@ -10,7 +10,7 @@ export type CoordPlane = 0 | 1 | 2
 
 /** 1 つの座標系の状態（無い・壊れていれば、座標 0 を固定・位置は範囲の中ほどにする前の 0・入れ替えなし） */
 function stateOf(v: unknown): FlatCoordState {
-  const raw = (v && typeof v === 'object' ? v : {}) as { plane?: unknown; pos?: unknown; swap?: unknown }
+  const raw = (v && typeof v === 'object' ? v : {}) as { plane?: unknown; pos?: unknown; swap?: unknown; unroll?: unknown }
   const plane: CoordPlane = raw.plane === 1 || raw.plane === 2 ? raw.plane : 0
   const pos = Array.isArray(raw.pos) ? raw.pos : []
   const swap = Array.isArray(raw.swap) ? raw.swap : []
@@ -18,6 +18,8 @@ function stateOf(v: unknown): FlatCoordState {
     plane,
     pos: [0, 1, 2].map((k) => (typeof pos[k] === 'number' && Number.isFinite(pos[k]) ? (pos[k] as number) : 0)) as [number, number, number],
     swap: [0, 1, 2].map((k) => swap[k] === true) as [boolean, boolean, boolean],
+    // 長さで開く（SL13）: 既定は入。切ったときだけ持つ
+    ...(raw.unroll === false ? { unroll: false } : {}),
   }
 }
 

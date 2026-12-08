@@ -100,4 +100,16 @@ for (let k = 0; k + 1 < SLICE_STAGES.length; k++) {
   ok(sliceAreaKey(base, [-4, 5]) !== k0, '縦の範囲')
 }
 
+
+// 座標面の上の積分（SL13）: 最後に合計の種類（0: ∫A dc、1: ∭ f dV）。平面の断面の列には無い
+{
+  const area = readSliceArea([0, 2, 33.5, 0, 2, 0, 2, 0, 50.2, 0])!
+  ok(area.totalKind === 'area' && area.c.length === 2 && area.a[1] === 50.2, '座標面の ∫A dc')
+  const vol = readSliceArea([0, 3, 33.5, 0, 2, 0, 3, 0, 0, 1])!
+  ok(vol.totalKind === 'volume', '座標面の ∭ f dV')
+  ok(readSliceArea([0, 2, 1, 0, 2, 0, 2, 0, 1])!.totalKind === undefined, '平面の断面は種類なし')
+  const base = { source: 's', params: {}, space: {} }
+  ok(sliceAreaKey(base, [0, 1]) === sliceAreaKey({ ...base, domain: { xmin: 9 } }, [0, 1]), '平面の鍵は範囲を入れない')
+  ok(sliceAreaKey({ ...base, surface: { map: 'a' } }, [0, 1]) !== sliceAreaKey({ ...base, surface: { map: 'b' } }, [0, 1]), '座標面の鍵は写像を入れる')
+}
 console.log('sliceArea.test.ts: ok')
