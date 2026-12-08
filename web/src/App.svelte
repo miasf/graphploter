@@ -2982,7 +2982,8 @@
     const { min, max } = item.slider
     const defs = holding.map((c) => currentDefinitions(c.item))
     const others = Object.entries(base).filter(([k]) => k !== name).map(([k, v]) => `${k}=${v.re},${v.im},${v.complex}`)
-    const key = [min, max, ...holding.map((c, j) => `${c.item.id}:${c.item.latex}:${defs[j]}`), ...others].join('\n')
+    // 自分の名前も鍵に入れる（行の名前だけを変えたとき、ほかの値が同じでも、48 点で置き換える名前が変わる）
+    const key = [name, min, max, ...holding.map((c, j) => `${c.item.id}:${c.item.latex}:${defs[j]}`), ...others].join('\n')
     const memo = maskMemo.get(item.id)
     if (memo?.key === key) return memo.mask
     // 計算エンジンの準備中（null）の点があれば覚えない（準備ができたら計算し直す）
