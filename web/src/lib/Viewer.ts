@@ -310,6 +310,12 @@ const PROBE_RETRIES = 3
 const PROBE_RETRY_MS = 50
 
 /**
+ * 見た目の切り替えで要る新しいシェーダーを裏で組み立てている間、前のコマの絵を残して待つ長さの上限（ms）。
+ * 超えたら描く（組み立て終わるまで画面のスレッドが止まるが、絵がいつまでも変わらないよりよい）
+ */
+const SHADER_HOLD_MS = 4000
+
+/**
  * 画素ごとに描く 2D の平面・光線の箱。forced: ⚙ で画素ごと（GPU）を選んだ（自動の判定で測らない）。
  * deciding: 自動の判定の途中（測り直しを待っている。シーンには入れない）。
  * value: 値の塗り（value2dMaterial。文書 10 の SL4）。uPos は断面の位置（投影でも。paintPos）、色の範囲は paint
@@ -2020,10 +2026,15 @@ export class Viewer {
       this.renderedLastTick = false
       return
     }
-    this.dirty = false
     this.updateClipRange()
     this.updateLabelSizes()
     this.updateStencilSides()
+    // 新しいシェーダーの組み立てを待つ間は描かない（画面には前のコマの絵が残る。dirty はそのまま、次の回にまた確かめる）
+    if (this.holdForShaders()) {
+      this.renderedLastTick = false
+      return
+    }
+    this.dirty = false
     const renderedBefore = this.renderedLastTick
     this.renderedLastTick = true
     this.notMotionLastTick = this.notMotion
@@ -2033,6 +2044,64 @@ export class Viewer {
     this.placePickLabel()
   }
   private renderedLastTick = false
+  /** 新しいシェーダーを待って前のコマの絵を残し始めた時刻（待っていなければ 0） */
+  private shaderHoldSince = 0
+
+  /**
+   * 次のコマで、まだ組み立て終わっていないシェーダーを使う物があれば、その組み立てを始めて（待たない）true を返す。
+   * 見た目の切り替え（半透明 ⇄ 不透明、途中の画像に描く ⇄ 画面に直接描く）で three.js が新しいシェーダーを要るとき、そのまま描くと
+   * 組み立て終わるまで画面のスレッドが止まる（Windows の Chrome で 0.6〜0.9 秒。積分の図を消す・線積分の図を値の色にする）。
+   * 待つのは材質が変わった物・描画先が変わったときだけで、ふだんのコマは材質の記録を見るだけ
+   */
+  private holdForShaders(): boolean {
+    const r = this.renderer
+    const markers = this.flat ? [] : Array.from(this.holeMarks.values()).filter((points) => points.visible)
+    const targets = !this.flat && this.transparency.usesTargets(this.scene, markers)
+    // 光線の層・霧の箱の途中の画像向けは、今までどおり組み立て終わるまで隠す（隠せば待たなくてよい）
+    if (targets) this.ensureTargetShaders()
+    // 描画先が途中の画像なら、three.js は作業用の色空間・トーンマッピングなしのシェーダーを使う
+    const space = targets ? THREE.ColorManagement.workingColorSpace : r.outputColorSpace
+    type Props = { currentProgram?: { isReady(): boolean }; __version?: number; outputColorSpace?: string; toneMapping?: THREE.ToneMapping }
+    const pending: THREE.Object3D[] = []
+    this.scene.traverseVisible((o) => {
+      const m = (o as THREE.Mesh).material
+      if (!m || Array.isArray(m)) return
+      if (!((o as THREE.Mesh).isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite)) return
+      const p = r.properties.get(m) as Props
+      const tone = !targets && m.toneMapped ? r.toneMapping : THREE.NoToneMapping
+      // 前の回に組み立てを始めた材質は、記録が新しいシェーダーに替わっているので、組み立て終わったか（isReady。終われば覚えて軽い）も見る
+      if (p.currentProgram?.isReady() && p.__version === m.version && p.outputColorSpace === space && p.toneMapping === tone) return
+      pending.push(o)
+    })
+    if (pending.length === 0 && (!targets || this.transparency.compositeReady(this.compileTarget))) {
+      this.shaderHoldSince = 0
+      return false
+    }
+    // 描くときと同じ描画先・同じ描き方（半透明の面は 1 回描き）で選ばせる。組み立て済みなら覚えたシェーダーを選ぶだけ
+    const prev = r.getRenderTarget()
+    let ready = true
+    for (const o of pending) {
+      const m = (o as THREE.Mesh).material as THREE.Material
+      r.setRenderTarget(targets ? (this.transparency.compileTargetFor(m) ?? this.compileTarget) : null)
+      const single = targets && this.transparency.blends(m)
+      const keep = m.forceSinglePass
+      if (single) m.forceSinglePass = true
+      r.compile(o, this.camera, this.scene)
+      m.forceSinglePass = keep
+      const program = (r.properties.get(m) as Props).currentProgram
+      if (program && !program.isReady()) ready = false
+    }
+    r.setRenderTarget(prev)
+    // 半透明の面を重ねる段の最後のシェーダー（初めて途中の画像に描くとき）
+    if (targets && !this.transparency.compositeReady(this.compileTarget)) ready = false
+    if (ready) {
+      this.shaderHoldSince = 0
+      return false
+    }
+    const now = performance.now()
+    if (this.shaderHoldSince === 0) this.shaderHoldSince = now
+    return now - this.shaderHoldSince < SHADER_HOLD_MS
+  }
   /** 前に描いてから今までに、形の差し替え・視点の跳びがあったか（そのコマの時間は quality に数えない） */
   private notMotion = false
   /** 前の回に描いたコマが、形の差し替え・視点の跳びを含んでいたか */
@@ -4385,7 +4454,15 @@ export class Viewer {
     const r = this.renderer
     const prev = r.getRenderTarget()
     if (targets) {
-      // compile は呼んだ時点の描画先でシェーダーを選び、組み立てを始めるだけ（待たない）
+      // compile は呼んだ時点の描画先でシェーダーを選び、組み立てを始めるだけ（待たない）。
+      // 半透明の面は、重ねる段と同じ出力 2 つの描画先で先に組み立てる（SurfaceTransparency.compileTargetFor）
+      obj.traverse((o) => {
+        const m = (o as THREE.Mesh).material
+        const to = m && !Array.isArray(m) ? this.transparency.compileTargetFor(m) : null
+        if (!to) return
+        r.setRenderTarget(to)
+        r.compile(o, this.camera, this.scene)
+      })
       r.setRenderTarget(this.compileTarget)
       r.compile(obj, this.camera, this.scene)
       r.setRenderTarget(prev)

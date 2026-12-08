@@ -67,10 +67,14 @@ export class SurfaceTransparency {
     // The default key reads onBeforeCompile dynamically, so capture it before wrapping.
     const standardKey = material.customProgramCacheKey()
     const writesColor = material.colorWrite
-    material.customProgramCacheKey = () => `${standardKey}:surface-transparency:${raycast}:${writesColor}`
+    // 重ねる段の 2 つ目の出力（surfaceDensity）は、半透明の材質だけに付ける。不透明の材質は画面・途中の画像（どちらも色の出力 1 つ）にしか
+    // 描かないので、出力が 2 つのシェーダーだと、Windows の Chrome（ANGLE の D3D11）が描くときに出力 1 つ用の画素シェーダーを
+    // GPU のプロセスの中で作り直して待つ（不透明に変えた曲面で 0.5〜0.9 秒、画面全体が止まった）。半透明かどうかで別のシェーダーにする
+    material.customProgramCacheKey = () => `${standardKey}:surface-transparency:${raycast}:${writesColor}:${material.transparent}`
     material.onBeforeCompile = (shader, renderer) => {
       compile.call(material, shader, renderer)
       Object.assign(shader.uniforms, { uCollectSurface: this.pass, uOpaqueDepth: this.depth, uSurfaceDepthScale: this.depthScale })
+      if (!material.transparent) return
       shader.fragmentShader = shader.fragmentShader
         .replace('#include <common>', `#include <common>
           uniform bool uCollectSurface;
@@ -189,6 +193,54 @@ export class SurfaceTransparency {
         m.forceSinglePass = forceSinglePass
       }
     }
+  }
+
+  /** 重ね合わせ・画面へ写すシェーダーを組み立て終わったか（一度終われば変わらない） */
+  private compositeDone = false
+
+  /**
+   * 重ねる段の最後に使う 2 つのシェーダー（重ね合わせは途中の画像 target へ、画面へ写すのは画面へ）の組み立てを始め（待たない）、
+   * 両方とも組み立て終わったかを返す。初めて半透明の面を描くコマでこれを待たずに描くと、組み立て終わるまで画面のスレッドが止まる（1 秒ほど）
+   */
+  compositeReady(target: THREE.WebGLRenderTarget): boolean {
+    if (this.compositeDone) return true
+    const r = this.renderer
+    const prev = r.getRenderTarget()
+    const material = this.quad.material
+    let ready = true
+    for (const [m, to] of [[this.composite, target], [this.present, null]] as const) {
+      this.quad.material = m
+      r.setRenderTarget(to)
+      r.compile(this.screen, this.camera)
+      const program = (r.properties.get(m) as { currentProgram?: { isReady(): boolean } }).currentProgram
+      if (program && !program.isReady()) ready = false
+    }
+    this.quad.material = material
+    r.setRenderTarget(prev)
+    this.compositeDone = ready
+    return ready
+  }
+
+  /** シェーダーを組み立てるための、重ねる段と同じ 2 つの出力の小さな描画先 */
+  private layered: THREE.WebGLRenderTarget | null = null
+
+  /**
+   * 材質のシェーダーを裏で組み立てるときの描画先。半透明の材質は重ねる段（出力 2 つ）にだけ描くので、同じ出力の数の描画先を返す（ほかは null）。
+   * Windows の Chrome（ANGLE の D3D11）は、リンクしたときの描画先の出力の数で画素シェーダーを作り、違う描画先に初めて描くときに
+   * GPU のプロセスの中で作り直して待つ（半透明の曲面を初めて重ねるコマで 0.9 秒、画面全体が止まった）
+   */
+  compileTargetFor(material: THREE.Material): THREE.WebGLRenderTarget | null {
+    if (!material.transparent || !this.materials.has(material)) return null
+    if (!this.layered) {
+      this.layered = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, count: 2 })
+      if (this.renderer.extensions.has('EXT_color_buffer_float')) this.layered.textures[1].format = THREE.RedFormat
+    }
+    return this.layered
+  }
+
+  /** 半透明の面を重ねる段で描く材質か（その段では 1 回描き（forceSinglePass）にするので、シェーダーを先に組み立てるときも同じにする） */
+  blends(material: THREE.Material): boolean {
+    return material.transparent && material.colorWrite && this.materials.has(material)
   }
 
   /**
@@ -321,6 +373,7 @@ export class SurfaceTransparency {
     this.buffers?.base.dispose()
     this.buffers?.layers.dispose()
     this.markerTarget?.dispose()
+    this.layered?.dispose()
     this.quad.geometry.dispose()
     this.composite.dispose()
     this.present.dispose()
