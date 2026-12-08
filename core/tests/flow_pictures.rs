@@ -1736,3 +1736,184 @@ fn sl9_stack_of_a_double_well_is_fast() {
     eprintln!("二重井戸の 17 枚の積み重ね: {best:.3} 秒");
     assert!(best < 2.0, "{best:.3} 秒");
 }
+
+// ---- 吸引域を設定の箱で決める（文書 10 の VW5 の後の直し。拡大・移動しても答えは変わらない・遠い所は塗らない） ----
+
+/// 設定の箱 `home` で決めた吸引域を、画面 `rect` の n × n 画素で（画面と同じく、止める箱は塗る所（設定の箱の 4 倍）の 8 倍）
+fn basin_home(rhs: &[Program], home: [f64; 4], rect: [f64; 4], n: usize, time: f64) -> basin::BasinResult {
+    let opt = home_opt(home, time);
+    let sys = FlowSystem { rhs, dims: 2 };
+    let plan = basin::basin_plan_home(&sys, home, rect, n, n, &opt);
+    basin::basin_finish_checked(Some(&sys), &plan, &basin::basin_rows(&sys, &plan, 0..n))
+}
+
+/// 設定の箱 `home` の吸引域の設定（止める箱は、設定の箱の 4 倍の 8 倍）
+fn home_opt(home: [f64; 4], time: f64) -> BasinOptions {
+    let far = (0..2)
+        .map(|a| {
+            let (c, r) = (0.5 * (home[2 * a] + home[2 * a + 1]), 0.5 * basin::HOME_REACH * (home[2 * a + 1] - home[2 * a]));
+            (c - r).abs().max((c + r).abs())
+        })
+        .fold(0.0f64, f64::max);
+    BasinOptions { t0: 0.0, time, limit: 8.0 * far, swap: false, targets: None }
+}
+
+/// 画像の点 (x, y) の画素の番号（画像の外・まわり 3 × 3 の画素の番号がそろわない（分かれ目の近く）なら None）
+fn class_at(b: &basin::BasinResult, x: f64, y: f64) -> Option<f32> {
+    let r = &b.raster;
+    let [x0, x1, y0, y1] = r.rect;
+    let i = ((x - x0) / (x1 - x0) * r.w as f64).floor() as i64;
+    let j = ((y - y0) / (y1 - y0) * r.h as f64).floor() as i64;
+    if i < 1 || j < 1 || i + 1 >= r.w as i64 || j + 1 >= r.h as i64 {
+        return None;
+    }
+    let at = |i: i64, j: i64| r.data[2 * (j as usize * r.w + i as usize)];
+    let c = at(i, j);
+    let same = (-1..=1).all(|a| (-1..=1).all(|b| at(i + a, j + b).to_bits() == c.to_bits()));
+    same.then_some(c)
+}
+
+/// 拡大した画面 `zoom` の画素の番号が、最初の画面 `first` の同じ点の番号と同じか（最初の画面で分かれ目の近くの点は除く）。（同じ, 比べた数）
+fn agree(first: &basin::BasinResult, zoom: &basin::BasinResult) -> (usize, usize) {
+    let (xs, ys) = zoom.raster.centers();
+    let mut same = 0;
+    let mut seen = 0;
+    for k in 0..xs.len() {
+        if let Some(c) = class_at(first, xs[k], ys[k]) {
+            seen += 1;
+            same += (zoom.raster.data[2 * k].to_bits() == c.to_bits()) as usize;
+        }
+    }
+    (same, seen)
+}
+
+#[test]
+fn basin_zoom_keeps_destinations_and_colors() {
+    // ファン・デル・ポール（設定の箱 [−4, 4]²）: 最初の画面でも、原点のまわりを 10 倍に拡大しても、行き先は輪 1 つ（1 色）。
+    // 前は ε₂ が画面の対角線に比例していたので、拡大すると 4 色以上に分かれた（このテストが前の決め方を見分けられること）
+    let vdp = system(&["y", "(1 - x^2) y - x"], &["x", "y"]);
+    let home = [-4.0, 4.0, -4.0, 4.0];
+    let first = basin_home(&vdp, home, [-6.0, 6.0, -6.0, 6.0], 120, 40.0);
+    for zoom in [[-0.6, 0.6, -0.6, 0.6], [1.0, 2.2, 0.4, 1.6]] {
+        let z = basin_home(&vdp, home, zoom, 120, 40.0);
+        eprintln!("ファン・デル・ポール {zoom:?}: {:?}", z.raster.labels);
+        assert_eq!(z.raster.labels, first.raster.labels, "{zoom:?}");
+        assert_eq!(z.raster.labels, vec!["周期的な動き"]);
+        assert_eq!((z.other, z.escaped, z.truncated, z.outside), (0, 0, 0, 0), "{zoom:?}");
+        let (same, seen) = agree(&first, &z);
+        assert!(seen > 0 && same == seen, "{zoom:?}: {same} / {seen}");
+    }
+    let sys = FlowSystem { rhs: &vdp, dims: 2 };
+    let opt = BasinOptions { t0: 0.0, time: 40.0, limit: 128.0, swap: false, targets: None };
+    let old = basin::basin(&sys, [-0.6, 0.6, -0.6, 0.6], 120, 120, &opt);
+    eprintln!("前の決め方で 10 倍に拡大: {} 個の行き先 {:?}", old.dests.len(), old.raster.labels);
+    assert!(old.dests.len() > 1);
+
+    // 二重井戸（サンプルと同じ c = 0.3。設定の箱 [−3, 3]²）・振り子（[−10, 10] × [−6, 6]）: 10 倍に拡大した画面 2 つ・画面 1 つ分ずらした画面で、
+    // 計画の行き先（設定の箱で決めたもの）の番号ごとの説明（= 色）が最初の画面と同じ（拡大した画面は全部同じ。ずらした画面・広い画面は、
+    // 計画に無い行き先（振り子の ±8π など）が後ろに画像ごとの大きい順で足されてよい）で、
+    // 同じ点の番号が、全部の画面を含む広い画面（細かさは同じくらい）の同じ点と 99.5 % 以上で同じ
+    type Case = (&'static [&'static str], [f64; 4], [f64; 4], [[f64; 4]; 3], f64);
+    let cases: [Case; 2] = [
+        (&["y", "x - x^3 - 0.3 y"], [-3.0, 3.0, -3.0, 3.0], [-4.5, 4.5, -4.5, 4.5], [[0.55, 1.45, -0.45, 0.45], [-1.2, -0.3, 0.6, 1.5], [-4.5, 4.5, 4.5, 13.5]], 30.0),
+        (&["y", "-sin(x) - 0.5 y"], [-10.0, 10.0, -6.0, 6.0], [-15.0, 15.0, -9.0, 9.0], [[-1.0, 2.0, 1.0, 2.8], [5.0, 8.0, -0.9, 0.9], [15.0, 45.0, -9.0, 9.0]], 30.0),
+    ];
+    for (srcs, home, rect, views, time) in cases {
+        let rhs = system(srcs, &["x", "y"]);
+        let first = basin_home(&rhs, home, rect, 150, time);
+        let all = views.iter().fold(rect, |r, v| [r[0].min(v[0]), r[1].max(v[1]), r[2].min(v[2]), r[3].max(v[3])]);
+        let wide = basin_home(&rhs, home, all, 450, time);
+        let n = basin::basin_plan_home(&FlowSystem { rhs: &rhs, dims: 2 }, home, rect, 150, 150, &home_opt(home, time)).dests.len().min(basin::MAX_CLASSES);
+        assert_eq!(wide.raster.labels[..n], first.raster.labels[..n], "{srcs:?}");
+        for (k, view) in views.into_iter().enumerate() {
+            let z = basin_home(&rhs, home, view, 150, time);
+            let (same, seen) = agree(&wide, &z);
+            eprintln!("{srcs:?} {view:?}: 一致 {same} / {seen}、{:?}・その他 {}・無限へ {}・打ち切り {}", z.raster.labels, z.other, z.escaped, z.truncated);
+            assert_eq!(z.raster.labels[..n], first.raster.labels[..n], "{srcs:?} {view:?}");
+            if k < 2 {
+                assert_eq!(z.raster.labels.len(), n, "{srcs:?} {view:?}");
+            }
+            assert!(seen > 1000 && same as f64 >= 0.995 * seen as f64, "{srcs:?} {view:?}: {same} / {seen}");
+        }
+    }
+}
+
+#[test]
+fn basin_far_from_the_home_box_is_not_painted() {
+    // ファン・デル・ポール・二重井戸を 10 倍に縮小した画面: 設定の箱の 4 倍より外の画素は流さずに塗らない（NaN）。中は最初の画面と同じ行き先だけ
+    // （前は「8 つの行き先: (0, 0)・(±7.48, 0)・…・ほか 27 つは薄い灰・打ち切り 6,556 画素」で、1 段 12.7 秒）
+    type Case = (&'static [&'static str], [f64; 4], f64);
+    for (srcs, home, time) in [(&["y", "(1 - x^2) y - x"][..], [-4.0, 4.0, -4.0, 4.0], 40.0), (&["y", "x - x^3 - 0.3 y"][..], [-3.0, 3.0, -3.0, 3.0], 30.0)] as [Case; 2] {
+        let rhs = system(srcs, &["x", "y"]);
+        let first = basin_home(&rhs, home, [home[0] * 1.5, home[1] * 1.5, home[2] * 1.5, home[3] * 1.5], 100, time);
+        let wide = [home[0] * 15.0, home[1] * 15.0, home[2] * 15.0, home[3] * 15.0];
+        let n = 300;
+        let b = basin_home(&rhs, home, wide, n, time);
+        let (xs, ys) = b.raster.centers();
+        let reach = |v: f64, lo: f64, hi: f64| (v - 0.5 * (lo + hi)).abs() <= 0.5 * basin::HOME_REACH * (hi - lo);
+        let inside = (0..n * n).filter(|&k| reach(xs[k], home[0], home[1]) && reach(ys[k], home[2], home[3])).count();
+        let unpainted = b.raster.data.chunks(2).filter(|c| c[0].is_nan()).count();
+        eprintln!("{srcs:?} 10 倍の縮小: 中 {inside}・塗らない {}・{:?}・その他 {}（着かない {}）・無限へ {}・打ち切り {}", b.outside, b.raster.labels, b.other, b.late, b.escaped, b.truncated);
+        assert_eq!(b.outside, n * n - inside);
+        assert_eq!(unpainted, b.outside);
+        for k in 0..n * n {
+            let out = !(reach(xs[k], home[0], home[1]) && reach(ys[k], home[2], home[3]));
+            assert_eq!(b.raster.data[2 * k].is_nan(), out, "({}, {})", xs[k], ys[k]);
+        }
+        // 中で T までに着かない点は、偽の行き先にせずに「T までに着かない」（薄い灰）
+        assert_eq!(b.raster.labels, first.raster.labels, "{srcs:?}");
+        assert_eq!((b.other, b.truncated), (b.late, 0), "{srcs:?}");
+    }
+}
+
+#[test]
+fn basin_home_plan_in_plot() {
+    // 画面と同じ入口（設定の箱を添えた plot）: ファン・デル・ポールを 10 倍に拡大しても「1 つの行き先: 周期的な動き」、10 倍に縮小すると
+    // 説明に「設定の表示範囲の 4 倍より外は塗りません」。帯に分ける段階（計画 → 帯 → 仕上げ）でも同じ
+    let src = "x'=y, y'=(1-x^2)y-x";
+    let home = [-4.0, 4.0, -4.0, 4.0, -4.0, 4.0];
+    let run = |dom: [f64; 6]| {
+        graph_core::definitions("");
+        graph_core::flow_style(3, 40.0, 0.0, "", 600, 600);
+        graph_core::home_box(&home);
+        let mut m = graph_core::plot(
+            src, &dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+            false, true, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+        (m.kind().to_string(), m.take_raster())
+    };
+    let (first, _) = run([-6.0, 6.0, -6.0, 6.0, -4.0, 4.0]);
+    let (zoom, _) = run([-0.6, 0.6, -0.6, 0.6, -4.0, 4.0]);
+    let t = Instant::now();
+    let (wide, img) = run([-60.0, 60.0, -60.0, 60.0, -4.0, 4.0]);
+    let ms = t.elapsed().as_secs_f64() * 1e3;
+    eprintln!("{first}\n{zoom}\n{wide}（{ms:.0} ms）");
+    assert!(first.starts_with("吸引域（1 つの行き先: 周期的な動き。T = 40）"), "{first}");
+    assert!(zoom.starts_with("吸引域（1 つの行き先: 周期的な動き。T = 40）"), "{zoom}");
+    assert!(wide.starts_with("吸引域（1 つの行き先: 周期的な動き・") && wide.contains("・設定の表示範囲の 4 倍より外は塗りません。T = 40）"), "{wide}");
+    assert!(img.chunks(2).any(|c| c[0].is_nan()) && img.chunks(2).any(|c| c[0] == 0.0));
+}
+
+#[test]
+#[cfg_attr(any(debug_assertions, not(feature = "timing")), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn basin_far_view_is_fast() {
+    // ファン・デル・ポールを 10 倍に縮小した画面（400 × 400）: 塗るのは設定の箱の 4 倍の所だけなので 2 秒以内（手元で 0.74 秒。
+    // 画面全部を流す前の決め方（画像の範囲で決める basin）は 89.7 秒）。設定の箱の 4 倍の中の |x| ≳ 10 は T まで流しても着かない
+    // （右辺が硬い）ので、最初の画面（手元で 0.21 秒）よりは重い
+    let vdp = system(&["y", "(1 - x^2) y - x"], &["x", "y"]);
+    let home = [-4.0, 4.0, -4.0, 4.0];
+    let time = |rect: [f64; 4]| {
+        let mut best = f64::INFINITY;
+        for _ in 0..3 {
+            let t = Instant::now();
+            let _ = basin_home(&vdp, home, rect, 400, 40.0);
+            best = best.min(t.elapsed().as_secs_f64());
+        }
+        best
+    };
+    let first = time([-6.0, 6.0, -6.0, 6.0]);
+    let wide = time([-60.0, 60.0, -60.0, 60.0]);
+    eprintln!("ファン・デル・ポール 400²: 最初 {first:.3} 秒・10 倍の縮小 {wide:.3} 秒");
+    assert!(wide < 2.0, "{first:.3} {wide:.3}");
+}

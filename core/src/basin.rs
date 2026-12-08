@@ -35,6 +35,12 @@
 //! [`basin_plan_3d`] が**設定の箱の粗い 3 次元の格子**で決め（画面の範囲・断面の位置によらない）、番号も計画のまま使う
 //! （[`basin_finish`] が断面ごとに大きい順に並べ直さない）ので、断面どうしで同じ行き先は同じ番号（同じ色）になる。
 //! 距離（まとめる・近くに入る）は 3 次元の距離、ε₂ は設定の箱の対角線の $10^{-2}$ 倍。安定かは 3 × 3 のヤコビ行列のラウス・フルビッツの条件
+//!
+//! **設定の箱で決める**（文書 10 の VW5 の後の直し。表示範囲 = 画面で、拡大・移動しても答えは変わらない）: 2D 表示の画面は設定の箱
+//! （`home_box`）を添えて頼むので、2 つの状態も [`basin_plan_home`] で、3 つの状態と同じく行き先を設定の箱の粗い格子で決め、
+//! $\varepsilon_2$ を設定の箱の対角線の $10^{-2}$ 倍にし、番号を計画のまま使う（[`BasinPlan::fixed`]）。前は画像の範囲の対角線だったので、
+//! 拡大すると同じ輪が何色にも分かれた。また、設定の箱を中心から [`HOME_REACH`] 倍にした所より外の画素は流さずに塗らない
+//! （[`PixelEnd::Outside`]）: 遠い所は時間 $T$ の間に着かない点が偽の行き先・灰・黒になり、重い。設定の箱を渡さない [`basin_plan`] は今までどおり
 
 use crate::eval::Program;
 use crate::flowmap::{flow_batch_with, FlowEnd, FlowOptions, FlowSystem, Stop};
@@ -89,6 +95,10 @@ pub struct BasinResult<const D: usize = 2> {
     pub truncated: usize,
     pub other: usize,
     pub undefined: usize,
+    /// 設定の箱を [`HOME_REACH`] 倍にした所より外で、塗らなかった画素の数
+    pub outside: usize,
+    /// T までに着かない（[`basin_finish_checked`] が行き先にしなかった）画素の数。`other` にも入っている
+    pub late: usize,
 }
 
 /// 自動のとき、行き先を先に見つける粗い格子の点の数の目安（[`basin_plan`] の 1 段目）
@@ -265,9 +275,19 @@ pub struct BasinPlan<const D: usize = 2> {
     pub order: [usize; D],
     /// 断面の縦の座標（3 つの状態。2 つの状態は 0）
     pub pos: f64,
-    /// 距離の目安（ε₂ = 10⁻² · diag）: 2 つの状態は画像の範囲の対角線、3 つの状態は設定の箱の対角線（断面の位置・画面によらない）
+    /// 距離の目安（ε₂ = 10⁻² · diag）: 設定の箱の対角線（断面の位置・画面によらない。設定の箱を渡さない 2 つの状態の計画
+    /// [`basin_plan`] は画像の範囲の対角線）
     pub diag: f64,
+    /// 設定の箱の画面の横・縦（3 つの状態は横・奥）の範囲 [x0, x1, y0, y1]。これを中心から [`HOME_REACH`] 倍にした所より外の画素は流さずに
+    /// [`PixelEnd::Outside`]（塗らない）にする（文書 10 の VW5 の後の直し）。[`basin_plan`] は画像の範囲
+    pub home: [f64; 4],
+    /// 番号を計画のまま使うか（[`basin_finish`] が画像ごとに大きい順に並べ直さない）。設定の箱で決めた計画（[`basin_plan_home`]・
+    /// 3 つの状態）は真: 拡大・移動・断面の位置で同じ行き先の色が変わらない
+    pub fixed: bool,
 }
+
+/// 設定の箱を中心から何倍にした所まで吸引域を塗るか（文書 10 の VW5 の後の直し。外は時間 T の間に着かない点が偽の行き先・灰・黒になり、重い）
+pub const HOME_REACH: f64 = 4.0;
 
 impl BasinPlan<2> {
     /// [`BasinPlan::encode`] の配列から戻す（2 つの状態）。形が合わなければ None
@@ -309,6 +329,8 @@ impl<const D: usize> BasinPlan<D> {
         }
         v.extend(self.order.iter().map(|&a| a as f64));
         v.extend([self.pos, self.diag]);
+        v.extend(self.home);
+        v.push(self.fixed as u8 as f64);
         v.push(self.dests.len() as f64);
         for d in &self.dests {
             v.extend(d.center);
@@ -356,6 +378,8 @@ impl<const D: usize> BasinPlan<D> {
             *a = count(next()?).filter(|&a| a < 3)?;
         }
         let (pos, diag) = (next()?, next()?);
+        let home = [next()?, next()?, next()?, next()?];
+        let fixed = next()? != 0.0;
         let nd = count(next()?)?;
         let dests = (0..nd)
             .map(|_| {
@@ -375,7 +399,7 @@ impl<const D: usize> BasinPlan<D> {
         if at != v.len() {
             return None;
         }
-        Some(BasinPlan { rect, w, h, opt: BasinOptions { t0, time, limit, swap, targets }, dests, cloud, levels, order, pos, diag })
+        Some(BasinPlan { rect, w, h, opt: BasinOptions { t0, time, limit, swap, targets }, dests, cloud, levels, order, pos, diag, home, fixed })
     }
 
     /// 画素 (i, j) の中心を初めの状態にしたもの（画面の点 (横, 縦) か (横, 奥, pos) の成分を、状態の並び `order` に）
@@ -383,6 +407,14 @@ impl<const D: usize> BasinPlan<D> {
         let (x, y) = pixel_center(self.rect, self.w, self.h, i, j);
         let s = [x, y, self.pos];
         self.order.iter().map(|&a| s[a]).collect()
+    }
+
+    /// 画素 (i, j) の中心が、設定の箱を [`HOME_REACH`] 倍にした所より外か（流さずに塗らない）
+    fn outside(&self, i: usize, j: usize) -> bool {
+        let (x, y) = pixel_center(self.rect, self.w, self.h, i, j);
+        let b = &self.home;
+        let far = |v: f64, lo: f64, hi: f64| (v - 0.5 * (lo + hi)).abs() > 0.5 * HOME_REACH * (hi - lo);
+        far(x, b[0], b[1]) || far(y, b[2], b[3])
     }
 }
 
@@ -406,6 +438,8 @@ pub enum PixelEnd {
     Undefined,
     /// 打ち切り（歩数の上限・刻みが小さくなりすぎた）
     Truncated,
+    /// 設定の箱を [`HOME_REACH`] 倍にした所より外（流さない・塗らない）
+    Outside,
 }
 
 impl PixelEnd {
@@ -420,6 +454,7 @@ impl PixelEnd {
             PixelEnd::Escaped => [4.0, 0.0, 0.0, 0.0],
             PixelEnd::Undefined => [5.0, 0.0, 0.0, 0.0],
             PixelEnd::Truncated => [6.0, 0.0, 0.0, 0.0],
+            PixelEnd::Outside => [7.0, 0.0, 0.0, 0.0],
         });
     }
 
@@ -431,6 +466,7 @@ impl PixelEnd {
             (c, _, _, _) if c == 4.0 => PixelEnd::Escaped,
             (c, _, _, _) if c == 5.0 => PixelEnd::Undefined,
             (c, _, _, _) if c == 6.0 => PixelEnd::Truncated,
+            (c, _, _, _) if c == 7.0 => PixelEnd::Outside,
             _ => return None,
         })
     }
@@ -683,9 +719,25 @@ pub fn basin_plan(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt: &Ba
 
 /// [`basin_plan`] の、画素を求める間隔と、1 段目で安定な平衡点の近くで早く止めるか（[`Settle`]）を選べる形（テストで比べるため）
 pub fn basin_plan_with(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt: &BasinOptions, levels: Vec<usize>, settle: bool) -> BasinPlan {
+    plan_2d(sys, None, rect, w, h, opt, levels, settle)
+}
+
+/// 設定の箱 `home`（画面の横・縦の範囲 [x0, x1, y0, y1]）で決める計画（文書 10 の VW5 の後の直し。2D 表示の吸引域）: 行き先は設定の箱を
+/// 粗い格子（[`SCOUT_POINTS`] 点ほど）にして T まで流してまとめ、ε₂ は設定の箱の対角線の 10⁻² 倍、番号は 1 段目のまとまりの大きい順
+/// （大きさが同じくらいなら位置の順）で、画像ごとに並べ直さない。画面（`rect`）の拡大・移動で、行き先・番号（色）・まとめる距離が変わらない
+/// （3 つの状態の [`basin_plan_3d`] と同じ）。設定の箱を [`HOME_REACH`] 倍にした所より外の画素は塗らない
+pub fn basin_plan_home(sys: &FlowSystem, home: [f64; 4], rect: [f64; 4], w: usize, h: usize, opt: &BasinOptions) -> BasinPlan {
+    plan_2d(sys, Some(home), rect, w, h, opt, LEVELS.to_vec(), true)
+}
+
+/// [`basin_plan_with`]・[`basin_plan_home`] の中身（`home` が None なら画像の範囲で決める B5 からの計画）
+#[allow(clippy::too_many_arguments)]
+fn plan_2d(sys: &FlowSystem, home: Option<[f64; 4]>, rect: [f64; 4], w: usize, h: usize, opt: &BasinOptions, levels: Vec<usize>, settle: bool) -> BasinPlan {
     assert_eq!(sys.dims, 2);
     assert!(valid_levels(&levels), "{levels:?}");
-    let diag = (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
+    let fixed = home.is_some();
+    let home = home.unwrap_or(rect);
+    let diag = (home[1] - home[0]).hypot(home[3] - home[2]);
     let eps2 = 1e-2 * diag;
     let n = w * h;
     let mut dests: Vec<Destination> = Vec::new();
@@ -699,12 +751,19 @@ pub fn basin_plan_with(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt
         // 1 段目: 粗い格子。画素が少ない（操作中の粗い版）ときは、画素の 1/4 まで減らす（1 段目は T まで流すので、
         // 画素の数と同じだけ流すと 2 段目より重くなる）
         let scout_points = SCOUT_POINTS.min(n / 4).max(64);
-        let f = ((n as f64 / scout_points as f64).sqrt().ceil() as usize).max(1);
-        let (sw, sh) = (w.div_ceil(f), h.div_ceil(f));
+        let (sw, sh) = if fixed {
+            // 設定の箱の縦横の比で（画像の画素の形によらない）
+            let aspect = ((home[1] - home[0]) / (home[3] - home[2])).clamp(1e-3, 1e3);
+            let sw = ((scout_points as f64 * aspect).sqrt().round() as usize).max(1);
+            (sw, (scout_points / sw).max(1))
+        } else {
+            let f = ((n as f64 / scout_points as f64).sqrt().ceil() as usize).max(1);
+            (w.div_ceil(f), h.div_ceil(f))
+        };
         let starts: Vec<Vec<f64>> = (0..sh)
             .flat_map(|j| (0..sw).map(move |i| (i, j)))
             .map(|(i, j)| {
-                let (x, y) = pixel_center(rect, sw, sh, i, j);
+                let (x, y) = pixel_center(home, sw, sh, i, j);
                 if opt.swap {
                     vec![y, x]
                 } else {
@@ -731,8 +790,26 @@ pub fn basin_plan_with(sys: &FlowSystem, rect: [f64; 4], w: usize, h: usize, opt
         }
         let ids = cluster(&finals, eps2, (finals.len() / 2000).max(5));
         add_clusters(&finals, &centers, &ids, eps2, &mut dests, &mut cloud);
+        if fixed {
+            renumber(&mut dests, &mut cloud);
+        }
     }
-    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels, order: if opt.swap { [1, 0] } else { [0, 1] }, pos: 0.0, diag }
+    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels, order: if opt.swap { [1, 0] } else { [0, 1] }, pos: 0.0, diag, home, fixed }
+}
+
+/// 1 段目の行き先の番号を、大きい順（同じくらいなら位置の順）に付け直す（番号を計画のまま使う計画。画像ごとには並べ直さないので、ここで決めた番号が色になる）
+fn renumber<const D: usize>(dests: &mut Vec<Destination<D>>, cloud: &mut [([f64; D], usize)]) {
+    let mut by: Vec<usize> = (0..dests.len()).collect();
+    by.sort_by(|&a, &b| dests[b].pixels.cmp(&dests[a].pixels).then(a.cmp(&b)));
+    same_size_by_position(&mut by, dests);
+    let mut new_id = vec![0usize; dests.len()];
+    for (k, &o) in by.iter().enumerate() {
+        new_id[o] = k;
+    }
+    *dests = by.iter().map(|&o| dests[o].clone()).collect();
+    for c in cloud.iter_mut() {
+        c.1 = new_id[c.1];
+    }
 }
 
 /// 点 `starts` を流し、安定な平衡点の近くに落ち着いた点は早く止める（1 段目。B8 の 4。[`Settle`]。`eps2` は ε₂）。
@@ -767,13 +844,25 @@ fn settle_flow<const D: usize>(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowO
 /// 使えるのは、表示範囲・T・初期時刻が同じで、行き先が全部平衡点の自動の計画のとき。どれかの行き先が直せない
 /// （平衡点が消えた・安定でなくなった・2 つが同じ点になった・時間に依る式）なら None（1 段目からやり直す）
 pub fn basin_plan_reuse(sys: &FlowSystem, prev: &BasinPlan, rect: [f64; 4], w: usize, h: usize, opt: &BasinOptions) -> Option<BasinPlan> {
-    let same = prev.rect == rect && prev.opt.t0 == opt.t0 && prev.opt.time == opt.time && prev.opt.swap == opt.swap && prev.opt.limit == opt.limit;
+    reuse_2d(sys, prev, None, rect, w, h, opt)
+}
+
+/// [`basin_plan_home`] の計画の使い回し（[`basin_plan_reuse`] と同じ。表示範囲の代わりに設定の箱 `home` が同じなら使える。画面の拡大・移動によらない）
+pub fn basin_plan_home_reuse(sys: &FlowSystem, prev: &BasinPlan, home: [f64; 4], rect: [f64; 4], w: usize, h: usize, opt: &BasinOptions) -> Option<BasinPlan> {
+    reuse_2d(sys, prev, Some(home), rect, w, h, opt)
+}
+
+fn reuse_2d(sys: &FlowSystem, prev: &BasinPlan, home: Option<[f64; 4]>, rect: [f64; 4], w: usize, h: usize, opt: &BasinOptions) -> Option<BasinPlan> {
+    let same_box = match home {
+        Some(b) => prev.fixed && prev.home == b,
+        None => !prev.fixed && prev.rect == rect,
+    };
+    let same = same_box && prev.opt.t0 == opt.t0 && prev.opt.time == opt.time && prev.opt.swap == opt.swap && prev.opt.limit == opt.limit;
     if !same || opt.targets.is_some() || prev.opt.targets.is_some() || prev.dests.is_empty() || !autonomous(sys, 2) {
         return None;
     }
-    let eps2 = 1e-2 * (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
-    let (dests, cloud) = moved_dests(sys, prev, eps2, opt.limit)?;
-    Some(BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: prev.levels.clone(), order: prev.order, pos: 0.0, diag: prev.diag })
+    let (dests, cloud) = moved_dests(sys, prev, prev.eps2(), opt.limit)?;
+    Some(BasinPlan { rect, w, h, dests, cloud, opt: opt.clone(), ..prev.clone() })
 }
 
 /// 前の計画の行き先（全部が平衡点）を、今の式の平衡点へニュートン法で直す（[`basin_plan_reuse`]・[`basin_plan_3d_reuse`]）。
@@ -865,19 +954,10 @@ pub fn basin_plan_3d(sys: &FlowSystem, home: [f64; 6], order: [usize; 3], rect: 
         let ids = cluster(&finals, eps2, (finals.len() / 2000).max(5));
         add_clusters(&finals, &centers, &ids, eps2, &mut dests, &mut cloud);
         // 番号を大きい順（同じくらいなら位置の順）に付け直す（断面ごとには並べ直さないので、ここで決めた番号が色になる）
-        let mut by: Vec<usize> = (0..dests.len()).collect();
-        by.sort_by(|&a, &b| dests[b].pixels.cmp(&dests[a].pixels).then(a.cmp(&b)));
-        same_size_by_position(&mut by, &dests);
-        let mut new_id = vec![0usize; dests.len()];
-        for (k, &o) in by.iter().enumerate() {
-            new_id[o] = k;
-        }
-        dests = by.iter().map(|&o| dests[o].clone()).collect();
-        for c in cloud.iter_mut() {
-            c.1 = new_id[c.1];
-        }
+        renumber(&mut dests, &mut cloud);
     }
-    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: LEVELS.to_vec(), order, pos, diag }
+    let home2 = [home[0], home[1], home[2], home[3]];
+    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: LEVELS.to_vec(), order, pos, diag, home: home2, fixed: true }
 }
 
 /// 3 つの状態の断面で、前の計画 `prev` の行き先を使い回す（SL9）。`exact` なら式・パラメータが同じ（画像だけが違う）ので行き先をそのまま、
@@ -888,7 +968,7 @@ pub fn basin_plan_3d_reuse(
     sys: &FlowSystem, prev: &BasinPlan<3>, home: [f64; 6], order: [usize; 3], rect: [f64; 4], w: usize, h: usize, pos: f64, opt: &BasinOptions<3>, exact: bool,
 ) -> Option<BasinPlan<3>> {
     let diag = (home[1] - home[0]).hypot(home[3] - home[2]).hypot(home[5] - home[4]);
-    let same = prev.diag == diag && prev.order == order && prev.opt == *opt && prev.levels == LEVELS;
+    let same = prev.diag == diag && prev.home == [home[0], home[1], home[2], home[3]] && prev.order == order && prev.opt == *opt && prev.levels == LEVELS;
     if !same || sys.dims != 3 {
         return None;
     }
@@ -899,7 +979,7 @@ pub fn basin_plan_3d_reuse(
         return None;
     }
     let (dests, cloud) = moved_dests(sys, prev, 1e-2 * diag, opt.limit)?;
-    Some(BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: prev.levels.clone(), order, pos, diag })
+    Some(BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: prev.levels.clone(), order, pos, diag, home: prev.home, fixed: true })
 }
 
 /// 画像の行 `rows` だけを求める（画素ごとの答え。行ごと、下の行から）。帯に分けて計算するとき、Worker ごとに呼ぶ。
@@ -927,6 +1007,10 @@ pub fn basin_rows<const D: usize>(sys: &FlowSystem, plan: &BasinPlan<D>, rows: R
         let mut flow: Vec<usize> = Vec::new();
         for j in (a..b).filter(|j| j % s == 0) {
             for i in (0..w).step_by(s).filter(|&i| in_level(levels, l, i, j)) {
+                if plan.outside(i, j) {
+                    ends[at(i, j)] = Some(PixelEnd::Outside);
+                    continue;
+                }
                 if l > 0 {
                     // まわりの求めた画素の行き先が全部同じ（無限へを含む）なら、流さずに写す
                     let nb = sources(i, j, s, w, h);
@@ -951,6 +1035,16 @@ pub fn basin_rows<const D: usize>(sys: &FlowSystem, plan: &BasinPlan<D>, rows: R
 
 /// 全部の行の答え `ends`（[`basin_rows`] をつないだもの。w·h 個）から、行き先の番号を付けて画像にする
 pub fn basin_finish<const D: usize>(plan: &BasinPlan<D>, ends: &[PixelEnd]) -> BasinResult<D> {
+    basin_finish_checked(None, plan, ends)
+}
+
+/// [`basin_finish`] の、新しく見つかった行き先を式 `sys` で確かめる形（番号を計画のまま使う計画（[`BasinPlan::fixed`]）で、時間に依らない式のとき。
+/// VW5 の後の直し）: 計画に無いまとまり（T までに計画の行き先の近くに入らなかった画素の最後の状態）のうち、平衡点に見えるものは
+/// そこからニュートン法で安定な平衡点を探し、見つかればその点を行き先の中心にし（計画の行き先の 5 ε₂ 以内ならまとめる）、見つからなければ
+/// 「T までに着かない」（その他。[`BasinResult::late`]）にする。周期的な動きに見えるまとまりは、中心が設定の箱の外なら「T までに着かない」。
+/// 設定の箱から遠い所（ファン・デル・ポールの $\lvert x\rvert \approx 10$ など）は T の間に着かず、ゆっくり動いている途中の点が
+/// 偽の行き先（「(−7.06, 0.144) の近く」など）になっていた
+pub fn basin_finish_checked<const D: usize>(sys: Option<&FlowSystem>, plan: &BasinPlan<D>, ends: &[PixelEnd]) -> BasinResult<D> {
     let (w, h, rect) = (plan.w, plan.h, plan.rect);
     let n = w * h;
     assert_eq!(ends.len(), n);
@@ -962,7 +1056,7 @@ pub fn basin_finish<const D: usize>(plan: &BasinPlan<D>, ends: &[PixelEnd]) -> B
     let mut dests = plan.dests.clone();
     let cloud = Cloud::<D>::from_points(eps2, &plan.cloud);
 
-    let (mut escaped, mut truncated, mut other, mut undefined) = (0, 0, 0, 0);
+    let (mut escaped, mut truncated, mut other, mut undefined, mut outside, mut late) = (0, 0, 0, 0, 0, 0);
     let mut dest_of = vec![-1i32; n];
     // T までに入らなかった画素
     let mut left: Vec<usize> = Vec::new();
@@ -973,6 +1067,7 @@ pub fn basin_finish<const D: usize>(plan: &BasinPlan<D>, ends: &[PixelEnd]) -> B
             PixelEnd::Escaped => escaped += 1,
             PixelEnd::Undefined => undefined += 1,
             PixelEnd::Truncated => truncated += 1,
+            PixelEnd::Outside => outside += 1,
             PixelEnd::Copied => {}
         }
     }
@@ -1022,18 +1117,48 @@ pub fn basin_finish<const D: usize>(plan: &BasinPlan<D>, ends: &[PixelEnd]) -> B
                 dests.iter().enumerate().min_by(|a, b| dist(&a.1.center, &p).total_cmp(&dist(&b.1.center, &p))).map_or(-1, |(k, _)| k as i32)
             };
         }
-        // 1 段目と同じ行き先（中心が eps2 以内）なら、1 つにまとめる。3 つの状態の断面（SL9）は、計画の平衡点の 5 ε₂ 以内もまとめる
-        // （ゆっくり回りながら近づく点が T までに入らず、少し手前に別のまとまりを作る。粗い格子の群れは 2 次元より疎らなので、断面ごとに
-        // 番号の増えた行き先が出ていた）
-        let reach = |j: usize| if D > 2 && dests[j].equilibrium { 5.0 * eps2 } else { eps2 };
-        let mut same: Vec<usize> = (0..dests.len()).collect();
+        // 1 段目と同じ行き先（中心が eps2 以内）なら、1 つにまとめる。番号を計画のまま使う計画（3 つの状態の断面（SL9）・設定の箱で決めた
+        // 2 つの状態）は、計画の平衡点の 5 ε₂ 以内もまとめる（ゆっくり回りながら近づく点が T までに入らず、少し手前に別のまとまりを作る。
+        // 粗い格子の群れは画像の画素より疎らなので、断面・画面ごとに番号の増えた行き先が出ていた）
+        let reach = |dests: &[Destination<D>], j: usize| if plan.fixed && dests[j].equilibrium { 5.0 * eps2 } else { eps2 };
+        // 新しいまとまりを式で確かめる（basin_finish_checked）。−1 は「T までに着かない」
+        let check = sys.filter(|s| plan.fixed && s.dims == D && autonomous(s, D));
+        let mut same: Vec<i64> = (0..dests.len() as i64).collect();
         for k in before..dests.len() {
-            if let Some(j) = (0..before).find(|&j| dist(&dests[j].center, &dests[k].center) <= reach(j)) {
-                same[k] = j;
+            if let Some(j) = (0..before).find(|&j| dist(&dests[j].center, &dests[k].center) <= reach(&dests, j)) {
+                same[k] = j as i64;
+                continue;
+            }
+            let Some(sys) = check else { continue };
+            if dests[k].equilibrium {
+                match equilibrium_near::<D>(sys.rhs, dests[k].center, eps2, opt.limit) {
+                    Some(p) => {
+                        dests[k].center = p;
+                        if let Some(j) = (0..before).find(|&j| dist(&dests[j].center, &p) <= reach(&dests, j)) {
+                            same[k] = j as i64;
+                        }
+                    }
+                    None => same[k] = -1,
+                }
+            } else {
+                let c = dests[k].center;
+                let b = &plan.home;
+                let inside = |v: f64, lo: f64, hi: f64| lo <= v && v <= hi;
+                // 中心は状態の座標。画面の軸の順に直して設定の箱と比べる
+                let mut s = [0.0; 3];
+                for a in 0..D {
+                    s[plan.order[a]] = c[a];
+                }
+                if !(inside(s[0], b[0], b[1]) && inside(s[1], b[2], b[3])) {
+                    same[k] = -1;
+                }
             }
         }
         for d in dest_of.iter_mut().filter(|d| **d >= 0) {
             *d = same[*d as usize] as i32;
+            if *d < 0 {
+                late += 1;
+            }
         }
     }
     for d in &mut dests {
@@ -1043,10 +1168,11 @@ pub fn basin_finish<const D: usize>(plan: &BasinPlan<D>, ends: &[PixelEnd]) -> B
         dests[d as usize].pixels += 1;
     }
     // 自動は大きい順に番号を付け直し、画素の無い行き先を落とす（リストは書いた順のまま）。
-    // 3 つの状態の断面（SL9）は、計画の行き先を計画の番号のまま（断面どうしで同じ番号）にし、この断面で新しく見つかった行き先だけを後ろに大きい順に
+    // 番号を計画のまま使う計画（3 つの状態の断面（SL9）・設定の箱で決めた 2 つの状態）は、計画の行き先を計画の番号のまま（断面・画面どうしで
+    // 同じ番号）にし、この画像で新しく見つかった行き先だけを後ろに大きい順に
     if opt.targets.is_none() {
         let mut order: Vec<usize>;
-        if D > 2 {
+        if plan.fixed {
             let base = plan.dests.len();
             order = (0..base).collect();
             let mut extra: Vec<usize> = (base..dests.len()).filter(|&k| dests[k].pixels > 0).collect();
@@ -1071,7 +1197,7 @@ pub fn basin_finish<const D: usize>(plan: &BasinPlan<D>, ends: &[PixelEnd]) -> B
     for (i, e) in ends.iter().enumerate() {
         let k = dest_of[i];
         let (class, time) = match *e {
-            PixelEnd::Copied | PixelEnd::Undefined => continue,
+            PixelEnd::Copied | PixelEnd::Undefined | PixelEnd::Outside => continue,
             PixelEnd::Escaped => (ESCAPED, 0.0),
             PixelEnd::Truncated => (TRUNCATED, 0.0),
             PixelEnd::Hit(..) | PixelEnd::Left(..) if k < 0 || k as usize >= MAX_CLASSES => {
@@ -1107,7 +1233,7 @@ pub fn basin_finish<const D: usize>(plan: &BasinPlan<D>, ends: &[PixelEnd]) -> B
             }
         })
         .collect();
-    BasinResult { raster, dests, dest_of, escaped, truncated, other, undefined }
+    BasinResult { raster, dests, dest_of, escaped, truncated, other, undefined, outside, late }
 }
 
 /// 平面 `rect`（[x0, x1, y0, y1]。画像の横・縦）を `w` × `h` 画素に分けて、吸引域を求める（[`basin_plan`] → [`basin_rows`] → [`basin_finish`]）。

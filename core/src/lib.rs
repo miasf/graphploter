@@ -2447,6 +2447,7 @@ pub fn plot(
             Some(h) => mesh::Domain { lo: [h[0], h[2], h[4]], hi: [h[1], h[3], h[5]] },
             None => dom,
         },
+        home_set: home.is_some(),
     };
     // 表示していない座標の見せ方（2D 表示では今までどおり断面。ただし値の見せ方（断面の塗り分け・伝達関数・F の値）は、
     // 2D では断面の値の塗り。文書 10 の SL3）。3 変数の関数は見せ方によらず自分の描き方
@@ -3799,6 +3800,21 @@ fn flow_plan(target: &FlowTarget, ctx: &Ctx, style: &raster::FlowStyle, ftle_opt
     };
     let ftle_time = if style.time.is_finite() && style.time > 0.0 { style.time } else { 10.0 };
     let basin_time = if style.time.is_finite() && style.time > 0.0 { style.time } else { 50.0 };
+    // 吸引域の止める箱: 設定の箱を渡されたら、塗る所（設定の箱を画面の横・縦（奥）に HOME_REACH 倍にした所）と設定の箱を合わせた箱の 8 倍
+    // （画面によらない。VW3 の決まりの「表示範囲」を、塗る所で切ったもの。画面に従うと、同じ点が拡大・移動で黒になったりならなかったりする）
+    let basin_limit = if ctx.home_set {
+        let b = ctx.home;
+        let far = (0..2)
+            .map(|a| {
+                let (c, r) = (0.5 * (b.lo[a] + b.hi[a]), 0.5 * basin::HOME_REACH * (b.hi[a] - b.lo[a]));
+                (c - r).abs().max((c + r).abs())
+            })
+            .fold(0.0, f64::max);
+        let all = (0..3).map(|a| b.lo[a].abs().max(b.hi[a].abs())).fold(far, f64::max);
+        8.0 * all.max(1.0)
+    } else {
+        limit
+    };
     Ok(match *target {
         FlowTarget::Lic(..) => {
             let length = if style.length.is_finite() && style.length > 0.0 { (style.length.round() as usize).clamp(5, 60) } else { 20 };
@@ -3814,7 +3830,7 @@ fn flow_plan(target: &FlowTarget, ctx: &Ctx, style: &raster::FlowStyle, ftle_opt
         }
         FlowTarget::Basin3(o, order, t0) => {
             let targets = if style.targets.trim().is_empty() { None } else { Some(point_list_n::<3>(&style.targets, consts, "吸引域の行き先")?) };
-            let opt = basin::BasinOptions { t0, time: basin_time, limit, swap: false, targets };
+            let opt = basin::BasinOptions { t0, time: basin_time, limit: basin_limit, swap: false, targets };
             let sys = flowmap::FlowSystem { rhs: &o.rhs, dims: 3 };
             let home = ctx.home;
             let home = [home.lo[0], home.hi[0], home.lo[1], home.hi[1], home.lo[2], home.hi[2]];
@@ -3829,13 +3845,21 @@ fn flow_plan(target: &FlowTarget, ctx: &Ctx, style: &raster::FlowStyle, ftle_opt
         }
         FlowTarget::Basin(o, swap, t0) => {
             let targets = if style.targets.trim().is_empty() { None } else { Some(basin_targets(&style.targets, consts)?) };
-            let opt = basin::BasinOptions { t0, time: basin_time, limit, swap, targets };
+            let opt = basin::BasinOptions { t0, time: basin_time, limit: basin_limit, swap, targets };
             let sys = flowmap::FlowSystem { rhs: &o.rhs, dims: 2 };
-            let reused = match FlowPlan::decode(prev) {
-                Some(FlowPlan::Basin(p)) if coarse => basin::basin_plan_reuse(&sys, &p, rect, w, h, &opt),
+            // 設定の箱を渡されたら（2D 表示の画面）、行き先・番号・まとめる距離は設定の箱で決め、設定の箱の 4 倍より外は塗らない
+            // （画面の拡大・移動で答えが変わらない。文書 10 の VW5 の後の直し）。渡されなければ表示範囲で（今までどおり）
+            let home = ctx.home;
+            let home = ctx.home_set.then_some([home.lo[0], home.hi[0], home.lo[1], home.hi[1]]);
+            let reused = match (FlowPlan::decode(prev), home) {
+                (Some(FlowPlan::Basin(p)), Some(b)) if coarse => basin::basin_plan_home_reuse(&sys, &p, b, rect, w, h, &opt),
+                (Some(FlowPlan::Basin(p)), None) if coarse => basin::basin_plan_reuse(&sys, &p, rect, w, h, &opt),
                 _ => None,
             };
-            FlowPlan::Basin(reused.unwrap_or_else(|| basin::basin_plan(&sys, rect, w, h, &opt)))
+            FlowPlan::Basin(reused.unwrap_or_else(|| match home {
+                Some(b) => basin::basin_plan_home(&sys, b, rect, w, h, &opt),
+                None => basin::basin_plan(&sys, rect, w, h, &opt),
+            }))
         }
     })
 }
@@ -3964,13 +3988,13 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
             text.push('）');
             Ok((r, text, Vec::new()))
         }
-        (FlowTarget::Basin(_, swap, _), FlowPlan::Basin(p)) => {
+        (FlowTarget::Basin(o, swap, _), FlowPlan::Basin(p)) => {
             let swap = *swap;
             let ends = parts.chunks_exact(basin::PixelEnd::WIDTH).map(basin::PixelEnd::decode).collect::<Option<Vec<_>>>().ok_or("内部エラー: 吸引域の答えが読めません")?;
-            let res = basin::basin_finish(p, &ends);
-            let rect = p.rect;
-            // 行き先の印（画像の 8 色の分だけ）
-            let tiny = 1e-3 * (rect[1] - rect[0]).hypot(rect[3] - rect[2]);
+            // 設定の箱で決めた計画は、計画に無い行き先を式で確かめる（T までに着かない点を偽の行き先にしない。VW5 の後の直し）
+            let res = basin::basin_finish_checked(Some(&flowmap::FlowSystem { rhs: &o.rhs, dims: 2 }), p, &ends);
+            // 行き先の印（画像の 8 色の分だけ）。名前で 0 とみなす大きさは ε₂ と同じ対角線から（設定の箱。渡されなければ表示範囲）
+            let tiny = 1e-3 * p.diag;
             let mut marks = Vec::new();
             for d in res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium) {
                 let (x, y) = if swap { (d.center[1], d.center[0]) } else { (d.center[0], d.center[1]) };
@@ -3978,7 +4002,7 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
             }
             let eq: Vec<String> = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium).map(|d| basin::point_text(d.center, swap, tiny)).collect();
             let cycles = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| !d.equilibrium).count();
-            let text = basin_text(&eq, cycles, res.dests.len(), res.other, p.opt.targets.is_some(), res.escaped, res.truncated, p.opt.time, "");
+            let text = basin_text(&eq, cycles, res.dests.len(), res.other, p.opt.targets.is_some(), res.escaped, res.truncated, res.outside, res.late, p.opt.time, "");
             Ok((res.raster, text, marks))
         }
         (FlowTarget::Basin3(o, ..), FlowPlan::Basin3(p, _)) => {
@@ -4000,7 +4024,7 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
             res.raster.labels = res.dests.iter().take(basin::MAX_CLASSES).map(name).collect();
             let eq: Vec<String> = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium).map(|d| basin::point_text_in(&d.center, &show, tiny)).collect();
             let cycles = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| !d.equilibrium).count();
-            let text = basin_text(&eq, cycles, res.dests.len(), res.other, p.opt.targets.is_some(), res.escaped, res.truncated, p.opt.time, "3 次元の断面。");
+            let text = basin_text(&eq, cycles, res.dests.len(), res.other, p.opt.targets.is_some(), res.escaped, res.truncated, res.outside, res.late, p.opt.time, "3 次元の断面。");
             Ok((res.raster, text, marks))
         }
         _ => Err("内部エラー: 流れの絵の計画が式と合いません".into()),
@@ -4025,9 +4049,10 @@ fn ftle_raster(rect: [f64; 4], w: usize, h: usize, parts: &[f64], fwd: bool, bwd
 }
 
 /// 吸引域の説明の文（「吸引域（2 つの行き先: (1, 0)・(−1, 0) の近く。T = 50）」）。`eq` は平衡点の名前、`cycles` は周期的な動きの数、
-/// `count` は行き先の数（8 色を超えた分は薄い灰）、`head` は括弧の初めに足す文（3 次元の断面）
+/// `count` は行き先の数（8 色を超えた分は薄い灰）、`outside` は設定の箱の 4 倍より外で塗らなかった画素の数、`late` は T までに着かない画素の数
+/// （[`basin::BasinResult::late`]）、`head` は括弧の初めに足す文（3 次元の断面）
 #[allow(clippy::too_many_arguments)]
-fn basin_text(eq: &[String], cycles: usize, count: usize, other: usize, targets: bool, escaped: usize, truncated: usize, time: f64, head: &str) -> String {
+fn basin_text(eq: &[String], cycles: usize, count: usize, other: usize, targets: bool, escaped: usize, truncated: usize, outside: usize, late: usize, time: f64, head: &str) -> String {
     let mut parts = Vec::new();
     if !eq.is_empty() {
         parts.push(format!("{} の近く", eq.join("・")));
@@ -4048,6 +4073,12 @@ fn basin_text(eq: &[String], cycles: usize, count: usize, other: usize, targets:
     }
     if truncated > 0 {
         text.push_str(&format!("・打ち切り {} 画素（灰）", fourier::grouped(truncated)));
+    }
+    if late > 0 {
+        text.push_str(&format!("・T までに着かない {} 画素（薄い灰）", fourier::grouped(late)));
+    }
+    if outside > 0 {
+        text.push_str(&format!("・設定の表示範囲の {} 倍より外は塗りません", crate::critical::num_text(basin::HOME_REACH)));
     }
     text.push_str(&format!("。T = {}）", crate::critical::num_text(time)));
     text
@@ -5705,6 +5736,8 @@ struct Ctx<'a> {
     volume: Option<(usize, usize, usize)>,
     /// 値の塗りの色の範囲を決める箱（設定の箱 [`home_box`]。無ければ表示範囲。2.6）
     home: mesh::Domain,
+    /// [`home_box`] で設定の箱を渡されたか（2 つの状態の吸引域は、渡されたときだけ設定の箱で行き先・番号を決める。VW5 の後の直し）
+    home_set: bool,
 }
 
 impl Ctx<'_> {
