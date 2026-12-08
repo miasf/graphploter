@@ -211,7 +211,7 @@ function stages(base: number): { name: string; stage: Stage }[] {
       ['1', 1],
       ['0.5', 0.5],
     ] as const) {
-      list.push({ name: `${lod ? '粗い版' : 'そのまま'}・${rname}`, stage: { lod, ratio } })
+      list.push({ name: `${lod ? '粗い版' : 'そのまま'}・${rname}`, stage: { lod, ratio, ray: true } })
     }
   }
   return list

@@ -77,7 +77,7 @@
   import { sectionXs } from './lib/sectionGraph'
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
-  import type { MotionMode } from './lib/motionQuality'
+  import { motionModeOf, type MotionMode } from './lib/motionQuality'
   import { exactOdeSource, fieldsFromRow, rowWithInit, rowWithStart } from './lib/odeConditions'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -144,21 +144,21 @@
   let viewerEl: HTMLElement
   let viewer = $state.raw<Viewer | null>(null)
 
-  // 視点を動かしている間の画質。端末（GPU）ごとに向きが違うので、共有リンクには入れず、このブラウザにだけ覚える
-  const MOTION_KEY = 'graphploter.motionMode'
+  // 視点を動かしている間の画質。端末（GPU）ごとに向きが違うので、共有リンクには入れず、このブラウザにだけ覚える。
+  // 2026-12-08 に既定を「くっきり」（画面の解像度も図形も下げない）に変えたので、前の鍵（graphploter.motionMode。前の既定の「自動」が多い）は読まない
+  const MOTION_KEY = 'graphploter.motionMode2'
   const MOTION_MODES: { mode: MotionMode; label: string; note: string }[] = [
-    { mode: 'auto', label: '自動', note: '遅いときだけ、重い図形を粗くし、それでも遅ければ画面の解像度を下げる（下げても速くならなければ戻す）' },
-    { mode: 'sharp', label: 'くっきり', note: '画面の解像度は下げない。重い図形だけ粗くする' },
+    { mode: 'keep', label: 'くっきり', note: '画面の解像度も図形の細かさも下げない。遅いときだけ、光線で描く面の光線を減らす' },
+    { mode: 'light', label: '軽さ優先', note: '遅いときは重い図形を粗くし、それでも遅ければ画面の解像度を下げる（下げても速くならなければ戻す）' },
     { mode: 'full', label: '常にそのまま', note: '何も下げない（重い式では動きがカクつく）' },
   ]
   function loadMotionMode(): MotionMode {
     try {
-      const v = localStorage.getItem(MOTION_KEY)
-      if (v === 'auto' || v === 'sharp' || v === 'full') return v
+      return motionModeOf(localStorage.getItem(MOTION_KEY))
     } catch {
-      // 保存できない環境（プライベートモードなど）では自動
+      // 保存できない環境（プライベートモードなど）では既定
+      return 'keep'
     }
-    return 'auto'
   }
   let motionMode = $state<MotionMode>(loadMotionMode())
   function setMotionMode(mode: MotionMode) {
@@ -7516,7 +7516,12 @@
                   {m.label}
                 </label>
               {/each}
-              <span class="note">{MOTION_MODES.find((m) => m.mode === motionMode)?.note}</span>
+              <!-- 説明は 3 つを同じ所に重ね、選んだものだけ見せる（一番長い説明の高さを保ち、選び直しても下の項目が動かない。docs/ui-layout.md） -->
+              <span class="note motion-notes">
+                {#each MOTION_MODES as m (m.mode)}
+                  <span class:shown={m.mode === motionMode} aria-hidden={m.mode !== motionMode}>{m.note}</span>
+                {/each}
+              </span>
             </div>
             <div class="slider">
               <span>
@@ -8299,6 +8304,16 @@
   }
   .note {
     font-size: 11px;
+  }
+  .motion-notes {
+    display: grid;
+  }
+  .motion-notes > span {
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+  .motion-notes > span.shown {
+    visibility: visible;
   }
   .buttons {
     display: flex;

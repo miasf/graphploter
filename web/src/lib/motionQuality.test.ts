@@ -1,5 +1,5 @@
 // motionQuality.ts のテスト。実行: npm test
-import { KEEP_FULL_TRIANGLES, MotionQuality, pickLod, stageList } from './motionQuality.ts'
+import { KEEP_FULL_TRIANGLES, MotionQuality, motionModeOf, pickLod, stageList } from './motionQuality.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -9,9 +9,10 @@ function check(name: string, got: unknown, want: unknown) {
   }
 }
 
-/** 基準の画素密度 2、三角形 10 万個（粗い版あり）の場面で操作を始めたもの */
+/** 基準の画素密度 2、三角形 10 万個（粗い版あり）の場面で操作を始めたもの（下げ方を試すので「軽さ優先」） */
 function start(): MotionQuality {
   const q = new MotionQuality()
+  q.setMode('light')
   q.setScene(2, 100_000, true)
   q.begin()
   return q
@@ -35,8 +36,13 @@ check('基準 2 の段階', stageList(2, true).map((s) => [s.lod, s.ratio]), [
 ])
 check('基準 1 では同じ描き方の段階をまとめる', stageList(1, true).length, 6)
 check('粗い版が無ければ画素密度だけ', stageList(1, false).map((s) => s.ratio), [1, 0.75, 0.55, 0.4, 0.3])
-check('くっきり: 画素密度は下げない', stageList(2, true, 'sharp').map((s) => [s.lod, s.ratio]), [[false, 2], [true, 2]])
-check('常にそのまま: 段階 0 だけ', stageList(2, true, 'full').map((s) => [s.lod, s.ratio]), [[false, 2]])
+check('軽さ優先: 光線の面はどの段階でも動かしている間は軽く', stageList(2, true, 'light').every((s) => s.ray), true)
+// くっきり（既定。2026-12-08）: 画素密度も粗い版も使わない。光線の面がある場面だけ、光線を軽くする段階が 1 つ
+check('くっきり: 光線の面が無ければ段階 0 だけ', stageList(2, true, 'keep'), [{ lod: false, ratio: 2, ray: false }])
+check('くっきり: 光線の面があれば光線だけ軽く', stageList(2, true, 'keep', true), [{ lod: false, ratio: 2, ray: false }, { lod: false, ratio: 2, ray: true }])
+check('常にそのまま: 段階 0 だけ（光線も軽くしない）', stageList(2, true, 'full', true), [{ lod: false, ratio: 2, ray: false }])
+check('既定はくっきり', new MotionQuality().mode, 'keep')
+check('前の設定の名前は読まない（auto・sharp はくっきり）', ['auto', 'sharp', null, 'light', 'full'].map(motionModeOf), ['keep', 'keep', 'keep', 'light', 'full'])
 
 // 最初の 2 コマは数えない（止まっている間の重い描画の時間が入るので、それで画素密度を下げない）
 {
@@ -86,19 +92,27 @@ check('常にそのまま: 段階 0 だけ', stageList(2, true, 'full').map((s) 
   check('(b2) 次の操作でまた試す', run(q, 40, 8).some((l) => l >= 1), true)
 }
 
-// (b3) 画質の設定: くっきりなら画素密度を下げない、常にそのままなら何も下げない
+// (b3) 画質の設定: くっきりなら遅くても画素密度・粗い版は使わず、光線の面だけを軽くする。常にそのままなら何も下げない
 {
   const q = new MotionQuality()
   q.setScene(2, 1_000_000, true)
-  q.setMode('sharp')
   q.begin()
   run(q, helps, 120)
-  check('(b3) くっきり', q.stage, { lod: true, ratio: 2 })
+  check('(b3) くっきり・光線の面なし: 遅くてもそのまま', q.stage, { lod: false, ratio: 2, ray: false })
+  q.end()
+  q.setScene(2, 1_000_000, true, true)
+  q.begin()
+  run(q, 16.7, 120)
+  check('(b3) くっきり・光線の面あり: 間に合う間は光線も軽くしない', q.stage, { lod: false, ratio: 2, ray: false })
+  q.end()
+  q.begin()
+  run(q, helps, 120)
+  check('(b3) くっきり・光線の面あり: 遅ければ光線だけ軽く', q.stage, { lod: false, ratio: 2, ray: true })
   q.end()
   q.setMode('full')
   q.begin()
   run(q, helps, 120)
-  check('(b3) 常にそのまま', q.stage, { lod: false, ratio: 2 })
+  check('(b3) 常にそのまま', q.stage, { lod: false, ratio: 2, ray: false })
 }
 
 // (c) 下げた後に 16.7 ms が 45 コマ続くと、1段戻る
