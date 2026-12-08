@@ -44,6 +44,8 @@ pub const MAX_NODES: usize = 1_500_000;
 const MAX_TERMS: usize = 2_000;
 const LIMIT_INDEX_SAMPLE: &str = "数列の添字を標本ごとに評価します";
 const LIMIT_INTEGRAL_SAMPLE: &str = "積分を標本ごとに評価します";
+/// 標本ごとに計算する多変数の極限（文書 2 の X4）の図に使う式の節の数の上限（∞ までの和を打ち切った式は描かない）
+const SAMPLED_DRAWING_NODES: usize = 20_000;
 /// 向きを逆にした範囲（`; {rev}`。文書 11 の BD6）の上の、向きの無い積分（ds・dS・dA・dV）の説明
 pub const UNORIENTED_NOTE: &str = "向きに依らない積分です（範囲の向きを逆にしても値は変わりません）";
 
@@ -54,8 +56,13 @@ fn uses_internal_var(expr: &Expr, except: Option<&str>) -> bool {
 }
 
 fn arithmetic_sample_error(error: &str) -> bool {
-    ["左極限と右極限が一致しません", "振動のため", "極限の収束を数値計算で確認できません", "積分が収束しない"]
-        .iter().any(|prefix| error.starts_with(prefix))
+    // Σ の 2 つは、標本ごとに計算する ∞ までの和（文書 2 の X4）が、その点で発散する・項が実数にならない（Σ x^k/k の |x| ≥ 1）
+    [
+        "左極限と右極限が一致しません", "振動のため", "極限の収束を数値計算で確認できません", "積分が収束しない",
+        "Σ が収束しないようです", "Σ の項が実数の値になりません",
+    ]
+    .iter()
+    .any(|prefix| error.starts_with(prefix))
 }
 /// `[a, …, c]` の要素の数の上限（リストの組み合わせの上限と同じ）
 const MAX_LIST: usize = 256;
@@ -1382,11 +1389,37 @@ fn fn_as_value_error(e: &Expr) -> String {
     }
 }
 
+/// 極限の中身の標本を、標本ごとに展開して求める（[`Expander::limit_samples_at`]。文書 2 の X4 の [`crate::sampled::Sampler`]）。
+/// 計算量の上限（入れ子の内側の極限が上限に届いたときも）は None
+struct BodySampler<'e, 'a> {
+    x: &'e mut Expander<'a>,
+    body: &'e Expr,
+    vars: Vec<&'e str>,
+}
+
+impl crate::sampled::Sampler for BodySampler<'_, '_> {
+    fn sample(&mut self, cols: &[Vec<f64>]) -> Result<Option<Vec<f64>>, String> {
+        match self.x.limit_samples_at(self.body, &self.vars, cols) {
+            Ok(v) => Ok(Some(v)),
+            Err(e) if e == crate::sampled::BUDGET => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn left(&self) -> usize {
+        self.x.limit_samples_left
+    }
+
+    fn set_left(&mut self, left: usize) {
+        self.x.limit_samples_left = left;
+    }
+}
+
 impl<'a> Expander<'a> {
     fn new(defs: &'a Defs, params: &'a Params) -> Self {
         Self {
             defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), term_evaluation: None,
-            probing_limit: false, limit_sample_depth: 0, limit_samples_left: 12_000,
+            probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
         }
     }
 
@@ -2368,12 +2401,21 @@ impl<'a> Expander<'a> {
             .collect();
         let renamed = body.substitute(&|name| vars.iter().position(|v| v == name).map(|i| Expr::Var(locals[i].clone())));
         let readable = |e: String| -> String {
-            if e == LIMIT_INTEGRAL_SAMPLE || e == LIMIT_INDEX_SAMPLE {
-                return "多変数の極限の中身に、極限の変数を使う積分・Σ・数列の項は、まだ使えません".into();
+            if e == LIMIT_INDEX_SAMPLE {
+                return "多変数の極限の中身に、極限の変数を使う数列の項は、まだ使えません".into();
             }
             locals.iter().zip(&vars).rev().fold(e, |e, (l, v)| e.replace(l.as_str(), v))
         };
-        let expanded = self.limit_body(&renamed).map_err(readable)?;
+        let expanded = match self.limit_body(&renamed) {
+            Ok(e) => e,
+            // 中身を命令列にできない（極限の変数を使う積分・Σ）: 標本ごとに計算する（文書 2 の X4）
+            Err(e) if e == LIMIT_INTEGRAL_SAMPLE || e == LIMIT_INDEX_SAMPLE => {
+                // 入れ子の内側なら、目印の誤りのまま外側へ返す（外側も標本ごとに調べる）
+                return self.sampled_multi_limit(&vars, &targets, &locals, &renamed)
+                    .map_err(|e| if e == LIMIT_INTEGRAL_SAMPLE { e } else { readable(e) });
+            }
+            Err(e) => return Err(readable(e)),
+        };
         let mut free: Vec<String> = Vec::new();
         for n in targets.iter().flat_map(|t| self.free_names(t, "")).chain(self.free_names(&expanded, "")) {
             if !locals.contains(&n) && !free.contains(&n) {
@@ -2392,17 +2434,7 @@ impl<'a> Expander<'a> {
             let node = Expr::Binder { op: crate::pointwise::OP_MULTI.into(), var: locals[0].clone(), args: targets, body: Box::new(inner) };
             return Ok(MultiForm::Pointwise(node, free));
         }
-        let mut point = Vec::with_capacity(targets.len());
-        for t in &targets {
-            let p = Program::compile_with(t, &[], self.params)?;
-            p.used_params().iter().for_each(|p| note_param(p));
-            let mut value = [num_complex::Complex64::default()];
-            p.eval_batch(&[], &mut value);
-            if value[0].im != 0.0 || !value[0].re.is_finite() {
-                return Err("多変数の極限の近づく先には、実数の点を書いてください（∞ はまだ使えません）".into());
-            }
-            point.push(value[0].re);
-        }
+        let point = self.multi_limit_point(&targets)?;
         let names: Vec<&str> = locals.iter().map(String::as_str).collect();
         // 中身がベクトル（文書 2 の X6）: 成分ごとに多変数の極限
         if let Expr::Tuple(items) = &expanded {
@@ -2419,6 +2451,98 @@ impl<'a> Expander<'a> {
         prog.used_params().iter().for_each(|p| note_param(p));
         let report = crate::multilimit::analyze(&prog, &vars, &point);
         Ok(MultiForm::Report(Box::new(MultiPanel { report, body: prog, expr: expanded, locals })))
+    }
+
+    /// 多変数の極限の近づく先の点（実数の点でなければ誤り）
+    fn multi_limit_point(&self, targets: &[Expr]) -> Result<Vec<f64>, String> {
+        let mut point = Vec::with_capacity(targets.len());
+        for t in targets {
+            let p = crate::eval::Program::compile_with(t, &[], self.params)?;
+            p.used_params().iter().for_each(|p| note_param(p));
+            let mut value = [num_complex::Complex64::default()];
+            p.eval_batch(&[], &mut value);
+            if value[0].im != 0.0 || !value[0].re.is_finite() {
+                return Err("多変数の極限の近づく先には、実数の点を書いてください（∞ はまだ使えません）".into());
+            }
+            point.push(value[0].re);
+        }
+        Ok(point)
+    }
+
+    /// 中身を命令列にできない多変数の極限（極限の変数を使う積分・Σ・数列の項。文書 2 の X4）: 標本ごとに中身を展開して計算する
+    /// （[`crate::multilimit::analyze_sampled`]）。計算量は行全体で [`crate::sampled::MULTI_BUDGET`]、時間は
+    /// [`crate::sampled::MULTI_DEADLINE_MS`] まで。中身が組なら、成分ごとに（命令列にできる成分は今までの道で）調べ、計算量と時間を
+    /// 標本ごとに調べる成分に等分して配る。`body` の変数は `locals`
+    fn sampled_multi_limit(&mut self, vars: &[String], targets: &[Expr], locals: &[String], body: &Expr) -> Result<MultiForm, String> {
+        use crate::{eval::Program, sampled};
+        let mut free: Vec<String> = Vec::new();
+        for n in targets.iter().flat_map(|t| self.free_names(t, "")).chain(self.free_names(body, "")) {
+            if !locals.contains(&n) && !free.contains(&n) {
+                free.push(n);
+            }
+        }
+        // 入れ子の極限の内側で、外側の極限の変数だけを使う: 外側も標本ごとに調べる（1 変数の極限と同じ）
+        if self.probing_limit && !free.is_empty() && free.iter().all(|n| n.starts_with('#')) {
+            return Err(LIMIT_INTEGRAL_SAMPLE.into());
+        }
+        if !free.is_empty() {
+            return Err("座標を使う多変数の極限の中身に、極限の変数を使う積分・Σ・数列の項は、まだ使えません".into());
+        }
+        let point = self.multi_limit_point(targets)?;
+        if self.limit_sample_depth == 0 {
+            self.limit_samples_left = sampled::MULTI_BUDGET;
+        }
+        let deadline = crate::timing::now_ms() + sampled::MULTI_DEADLINE_MS;
+        let names: Vec<&str> = locals.iter().map(String::as_str).collect();
+        if let Expr::Tuple(items) = body {
+            // 成分ごとに: 命令列にできる成分は今までの道、できない成分は標本ごと
+            let bodies: Vec<Result<Expr, String>> = items.iter().map(|c| self.limit_body(c)).collect();
+            let mut heavy = bodies.iter().filter(|b| b.is_err()).count();
+            let mut parts = Vec::with_capacity(items.len());
+            for (c, expanded) in items.iter().zip(bodies) {
+                let report = match expanded {
+                    Ok(e) => {
+                        let prog = Program::compile_with(&e, &names, self.params)?;
+                        prog.used_params().iter().for_each(|p| note_param(p));
+                        crate::multilimit::analyze(&prog, vars, &point)
+                    }
+                    Err(e) if e == LIMIT_INTEGRAL_SAMPLE || e == LIMIT_INDEX_SAMPLE => {
+                        let left = self.limit_samples_left;
+                        let share = left / heavy;
+                        self.limit_samples_left = share;
+                        let until = crate::timing::now_ms() + (deadline - crate::timing::now_ms()).max(0.0) / heavy as f64;
+                        let mut sampler = BodySampler { x: self, body: c, vars: names.clone() };
+                        let report = crate::multilimit::analyze_sampled(&mut sampler, vars, &point, until);
+                        self.limit_samples_left = left - (share - self.limit_samples_left.min(share));
+                        heavy -= 1;
+                        report?
+                    }
+                    Err(e) => return Err(e),
+                };
+                parts.push(crate::vectorlimit::Part::Multi(report));
+            }
+            let v = crate::vectorlimit::VectorLimit { vars: vars.to_vec(), point, side: 0, sequence: false, parts, curve: None };
+            return Ok(MultiForm::Vector(Box::new(v)));
+        }
+        let report = {
+            let mut sampler = BodySampler { x: self, body, vars: names.clone() };
+            crate::multilimit::analyze_sampled(&mut sampler, vars, &point, deadline)?
+        };
+        // 図（曲面・経路の線の高さ）には、中身を決まった点の和の積分で表した式を使う（標本ごとの積分より粗いが、描くには足りる）。
+        // 作れない・大きすぎる（∞ までの和を打ち切った式）なら描かない。そのときの注意（打ち切った和）は説明に出さない
+        let notes = notes();
+        let stack_len = self.stack.len();
+        let int_depth = self.int_depth;
+        let drawn = self.scalar(body).ok().filter(|e| e.node_count() <= SAMPLED_DRAWING_NODES);
+        self.stack.truncate(stack_len);
+        self.int_depth = int_depth;
+        NOTES.with(|n| *n.borrow_mut() = notes);
+        let drawn = drawn.and_then(|e| Some((Program::compile_with(&e, &names, self.params).ok()?, e)));
+        let (prog, expr) = match drawn {
+            Some(d) => d,
+            None => (Program::compile_with(&Expr::Num(f64::NAN), &names, self.params)?, Expr::Num(f64::NAN)),
+        };
+        Ok(MultiForm::Report(Box::new(MultiPanel { report, body: prog, expr, locals: locals.to_vec() })))
     }
 
     /// → の左が式の極限の値の式（文書 2 の X5）: 全部の行き先で同じ値に近づくならその値、そうでなければ理由の誤り
@@ -2763,22 +2887,22 @@ impl<'a> Expander<'a> {
             return Err(error);
         }
         // 標本ごとに調べる中身が座標を使う（h → 0 での (1/h)∫_x^{x+h} f など）: 点ごとの極限ではまだ扱えない（文書 2 の X7）
-        let coordinates = !self.free_names(&body, &local).is_empty();
+        let free = self.free_names(&body, &local);
+        // 入れ子の極限の内側で、外側の極限の変数だけを使う（\lim_{x\to0}\lim_{y\to0} \frac{1}{xy}\int_0^{xy}）: 外側の中身を調べている間なら、
+        // 外側も標本ごとに調べる（外側の標本ごとに、この極限を数として求める。文書 2 の X4）
+        if self.probing_limit && !free.is_empty() && free.iter().all(|n| n.starts_with('#')) {
+            return Err(LIMIT_INTEGRAL_SAMPLE.into());
+        }
+        let coordinates = !free.is_empty();
         let unsupported = |e: String| if coordinates { pointwise_body_error(LIMIT_INTEGRAL_SAMPLE) } else { e };
-        let mut sample = |xs: &[f64]| self.limit_samples(&body, &local, xs);
         if sequence || (indexed && point == f64::INFINITY) {
+            let mut sample = |xs: &[f64]| self.limit_samples(&body, &local, xs);
             return limit::sequence(&mut sample, var, graph, start).map(done).map_err(unsupported);
         }
-        let report = limit::analyze(&mut sample, var, point, side, None, graph).map_err(unsupported)?;
-        let curve = if graph {
-            let (lo, hi) = view_x();
-            let xs: Vec<_> = (0..=128).map(|i| lo + (hi - lo) * f64::from(i) / 128.0).collect();
-            let pairs = sample(&xs)?.into_iter().zip(xs).map(|(y, x)| [x, y]).collect();
-            Some(Graph::Sampled(pairs))
-        } else {
-            None
-        };
-        Ok(LimitForm::Report(curve, report))
+        // 標本が重いので、浅い所で値が決まれば深い所を計算せず、図の標本は残りの計算量に合わせて間引く（文書 2 の X4）
+        let mut sampler = BodySampler { x: self, body: &body, vars: vec![local.as_str()] };
+        let (report, curve) = crate::sampled::analyze(&mut sampler, var, point, side, graph, view_x()).map_err(unsupported)?;
+        Ok(LimitForm::Report(curve.map(Graph::Sampled), report))
     }
 
     /// 中身がベクトルの 1 変数の極限（文書 2 の X6。D13）: 成分ごとに [`Self::limit_form`] で求める。`items` の変数は `local`。
@@ -2912,15 +3036,21 @@ impl<'a> Expander<'a> {
     }
 
     fn limit_samples(&mut self, body: &Expr, var: &str, xs: &[f64]) -> Result<Vec<f64>, String> {
-        self.limit_samples_left = self.limit_samples_left.checked_sub(xs.len())
-            .ok_or("極限の標本の計算量が上限に達しました")?;
+        self.limit_samples_at(body, &[var], &[xs.to_vec()])
+    }
+
+    /// 中身 `body` の、変数 `vars` を `cols`（変数ごとの位置の列）の値にした標本（標本ごとに展開して積分・Σ を計算する）
+    fn limit_samples_at(&mut self, body: &Expr, vars: &[&str], cols: &[Vec<f64>]) -> Result<Vec<f64>, String> {
+        let count = cols.first().map_or(0, Vec::len);
+        self.limit_samples_left = self.limit_samples_left.checked_sub(count)
+            .ok_or(crate::sampled::BUDGET)?;
         let previous_probe = std::mem::take(&mut self.probing_limit);
         self.limit_sample_depth += 1;
         let stack_len = self.stack.len();
         let int_depth = self.int_depth;
-        let values = xs.iter().map(|&x| {
-            if !x.is_finite() { return Ok(f64::NAN); }
-            let at_x = |name: &str| (name == var).then_some(Expr::Num(x));
+        let values = (0..count).map(|j| {
+            if cols.iter().any(|c| !c[j].is_finite()) { return Ok(f64::NAN); }
+            let at_x = |name: &str| vars.iter().position(|v| *v == name).map(|i| Expr::Num(cols[i][j]));
             let result = self.scalar(&body.substitute(&at_x));
             self.stack.truncate(stack_len);
             self.int_depth = int_depth;
@@ -6055,6 +6185,11 @@ impl<'a> Expander<'a> {
             // （ワイエルシュトラウス関数 Σ aⁿ cos(bⁿ π x) など）
             let g = self.scalar(body)?;
             if crate::eval::Program::compile_with(&g, &[var], self.params).is_err() {
+                // 極限の中身で、項が極限の変数（内部の名前）だけを使う（\lim_{x\to0} \frac1x \sum_{k=1}^\infty \frac{x^k}{k}）: 打ち切った和の式にせず、
+                // 極限の標本ごとに ∞ までの和を計算する（文書 2 の X4。打ち切った和は |x| ≥ 1 で発散する級数にも値を出し、曲線も重かった）
+                if self.probing_limit && uses_internal_var(&g, Some(var)) && self.free_names(&g, var).iter().all(|n| n.starts_with('#')) {
+                    return Err(LIMIT_INTEGRAL_SAMPLE.into());
+                }
                 return self.truncated_sum(var, a, &g);
             }
             return self.infinite_sum(var, a, body).map(Expr::Num);

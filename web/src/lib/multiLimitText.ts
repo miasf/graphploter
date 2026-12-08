@@ -15,8 +15,10 @@ function pathState(status: number, value: number): MultiLimitPath['state'] {
   }
 }
 
+const SAMPLINGS = ['program', 'sampled', 'cut'] as const
+
 /**
- * 計算エンジンの並び（`MeshResult::multi_limit`。`[n, 点 × n, 判定, 値, a, b, P, (形 6 個, 状態, 値) × P]`）と、
+ * 計算エンジンの並び（`MeshResult::multi_limit`。`[n, 点 × n, 判定, 値, a, b, P, (形 6 個, 状態, 値) × P, 標本の求め方]`）と、
  * 変数の名前（カンマ区切り）・経路の式（改行区切り）を読む。多変数の極限の行でなければ undefined
  */
 export function multiLimitInfo(flat: ArrayLike<number>, vars: string, texts: string): MultiLimitResult | undefined {
@@ -38,6 +40,7 @@ export function multiLimitInfo(flat: ArrayLike<number>, vars: string, texts: str
     a: flat[at + 2],
     b: flat[at + 3],
     paths,
+    sampling: SAMPLINGS[flat[at + 5 + 8 * count]] ?? 'program',
   }
 }
 
@@ -158,7 +161,11 @@ export function multiLimitSummary(r: MultiLimitResult): { headline: string; reas
     default: {
       headline = '判定できません'
       const unknown = counted.filter((p) => p.state.kind === 'unknown').length
-      if (counted.length === 0) reason = 'どの経路でも、点の近くの値が計算できません'
+      if (r.sampling === 'cut') {
+        // 計算量・時間の上限で打ち切った（文書 2 の X4）
+        reason = '中身の計算が重く、計算量の上限（標本の数・2 秒）で経路を調べるのを打ち切りました'
+        if (Number.isFinite(r.value)) reason += `（調べ終えた経路はどれも ≈ ${formatNumber(r.value)}）`
+      } else if (counted.length === 0) reason = 'どの経路でも、点の近くの値が計算できません'
       else if (unknown > 0) {
         reason = `判定できない経路が ${unknown} 本あります`
         if (Number.isFinite(r.value)) reason += `（判定できた経路はどれも ≈ ${formatNumber(r.value)}）`
@@ -171,6 +178,7 @@ export function multiLimitSummary(r: MultiLimitResult): { headline: string; reas
   }
   const note = radialNote(r)
   if (note) notes.push(note)
+  if (r.sampling !== 'program') notes.push('中身に積分・Σ があるので、標本ごとに計算しました（経路を減らし、円の上の差の最大は調べていません）')
   if (skipped > 0) notes.push(`標本が取れない経路 ${skipped} 本（定義されない・点の近くを細かく表せない）は数えていません`)
   return { headline, reason, notes, exists: r.verdict === 'looks' }
 }

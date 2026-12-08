@@ -66,6 +66,17 @@ check('経路の値の文', [pathValueText({ kind: 'finite', value: 0.5 }), path
 ])
 check('多変数の極限の行でない', multiLimitInfo([], '', ''), undefined)
 
+// ---- 文書 2 の X4: 中身を標本ごとに計算した（積分・Σ を含む）。並びの最後に 0 命令列・1 標本ごと・2 打ち切り ----
+{
+  const plain = multiLimitInfo(flat([0, 0], 1, 1, -1, -1, [[true, 1, 1]]), 'x,y', 'a')!
+  check('標本: 最後の数が無い・0 は命令列', [plain.sampling, multiLimitInfo([...flat([0, 0], 1, 1, -1, -1, [[true, 1, 1]]), 0], 'x,y', 'a')!.sampling], ['program', 'program'])
+  const looks = multiLimitSummary(multiLimitInfo([...flat([0, 0], 1, 1, -1, -1, [[true, 1, 1], [false, 1, 1]]), 1], 'x,y', 'a\nb')!)
+  check('標本ごと: 結論は今までどおり', looks.headline, 'どの経路でも 1 に近づいて見えます')
+  check('標本ごと: 経路を減らしたと添える', looks.notes.includes('中身に積分・Σ があるので、標本ごとに計算しました（経路を減らし、円の上の差の最大は調べていません）'), true)
+  const cut = multiLimitSummary(multiLimitInfo([...flat([0, 0], 0, 1, -1, -1, [[true, 1, 1], [true, 0, NaN]]), 2], 'x,y', 'a\nb')!)
+  check('打ち切り: 結論と理由', [cut.headline, cut.reason], ['判定できません', '中身の計算が重く、計算量の上限（標本の数・2 秒）で経路を調べるのを打ち切りました（調べ終えた経路はどれも ≈ 1）'])
+}
+
 // ---- 文書 2 の X1: 極座標の円の上の差の最大 ----
 /** 円の上の差の最大の並び（MeshResult::multi_limit_radial）。levels は [r, M, θ] */
 function radialFlat(state: number, limit: number, p: number, c: number, traced: number, usable: number, levels: [number, number, number][]): number[] {

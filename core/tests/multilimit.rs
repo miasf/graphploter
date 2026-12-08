@@ -458,3 +458,95 @@ fn radial_is_fast() {
         assert!(best <= 400.0, "{src}: {best:.1} ms（上限 400 ms）");
     }
 }
+
+// ---- 文書 2 の X4: 極限の中の積分・級数（中身を命令列にできず、標本ごとに積分・Σ を計算する）----
+
+/// 結果の並びの最後の数（0 ふつう、1 標本ごとに計算した、2 標本ごとに計算して計算量の上限で打ち切った）
+fn sampling(m: &MeshResult) -> u8 {
+    let f = m.multi_limit();
+    let n = f[0] as usize;
+    let count = f[1 + n + 4] as usize;
+    let end = 1 + n + 5 + 8 * count;
+    assert_eq!(f.len(), end + 1, "最後に標本の数え方の数がある");
+    f[end] as u8
+}
+
+#[test]
+fn integral_inside_multivariable_limit() {
+    // (1/(xy)) ∫₀^{xy} cos t dt = sin(xy)/(xy) → 1。中身は標本ごとに積分する。経路は直線 8 本・べき 4 本
+    let m = run("@mlim((x,y),(0,0)) (1/(x y)) @int(t,0,x y) cos(t)");
+    assert_eq!(m.kind(), "多変数の極限");
+    let r = read(&m);
+    assert_eq!(r.verdict, LOOKS, "{:?}", r.paths.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>());
+    assert!((r.value - 1.0).abs() < 1e-8, "{}", r.value);
+    assert!((shown_value(&m) - 1.0).abs() < 1e-8);
+    assert_eq!(r.paths.len(), 12);
+    assert_eq!(r.paths.iter().filter(|p| p.0[0] == 1.0).count(), 8, "直線 8 本");
+    assert_eq!(r.paths.iter().filter(|p| p.0[0] == 2.0).count(), 4, "べき 4 本");
+    assert_eq!(sampling(&m), 1);
+    // 円の上の差の最大（X1）は、標本ごとの積分では重すぎるので調べない
+    assert!(radial(&m).state == 0);
+
+    // (∫₀^x e^{−t²} dt) y/(x² + y²) ≈ xy/(x² + y²): y = 0 に沿うと 0、y = x に沿うと 0.5（存在しない）
+    let m = run("@mlim((x,y),(0,0)) ((@int(t,0,x) exp(-t^2)) y)/(x^2+y^2)");
+    let r = read(&m);
+    assert_eq!(r.verdict, DIFFER);
+    let (a, b) = (r.a as usize, r.b as usize);
+    assert_eq!((r.texts[a].as_str(), r.paths[a].2), ("y = 0（x > 0）", 0.0));
+    assert_eq!(r.texts[b], "y = x（x > 0）");
+    assert!((r.paths[b].2 - 0.5).abs() < 1e-8, "{}", r.paths[b].2);
+    assert!(!has_value(&m), "存在しない極限に値を出した: {:?}", m.values());
+
+    // 中身が組（ベクトルの極限 X6）の成分にあっても、成分ごとに標本で調べる
+    let m = run("@mlim((x,y),(0,0)) ((1/(x y)) @int(t,0,x y) cos(t), x+y)");
+    assert_eq!(m.kind(), "ベクトルの極限");
+    let v = m.values();
+    assert!(v.len() >= 9 && v[0] == 2.0, "値の欄の組: {v:?}");
+    assert!((v[5] - 1.0).abs() < 1e-8 && v[7].abs() < 1e-12, "{v:?}");
+}
+
+#[test]
+fn series_and_nested_limits_in_one_variable() {
+    // (1/x) Σ_{k≥1} x^k/k = −ln(1 − x)/x → 1（1 変数。Σ は標本ごとに計算する）
+    let m = run("@lim(x,0) (1/x) @sum(k,1,∞) x^k/k");
+    assert!((shown_value(&m) - 1.0).abs() < 1e-8, "{:?}", m.values());
+    assert!(!m.kind().contains("打ち切り"), "Σ を 400 項で打ち切った式にしない: {}", m.kind());
+    // 入れ子の極限: 内側の極限が外側の変数を使い、中身に積分がある（今まで「計算量の上限」・点ごとの極限の誤り）
+    let m = run("@lim(x,0) @lim(y,0) (1/(x y)) @int(t,0,x y) cos(t)");
+    assert!((shown_value(&m) - 1.0).abs() < 1e-8, "{:?}", m.values());
+}
+
+#[test]
+fn sampled_limits_stop_at_the_budget() {
+    // 標本 1 つが内側の極限（標本ごとの積分）になる多変数の極限: 計算量の上限で打ち切り、「判定できません」と調べた経路だけの結果
+    let m = run("@mlim((x,y),(0,0)) @lim(h,0) ((@int(t,0,x y+h) cos(t)) - (@int(t,0,x y) cos(t)))/h");
+    assert_eq!(m.kind(), "多変数の極限");
+    let r = read(&m);
+    assert_eq!(sampling(&m), 2, "打ち切った");
+    assert_eq!(r.verdict, UNKNOWN);
+    assert!(!has_value(&m));
+}
+
+/// 時間（X4 の完了の条件。3 回の最短）: 多変数 2 秒、1 変数の Σ 1 秒、入れ子 2 秒
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn sampled_limits_are_fast() {
+    for (src, limit) in [
+        ("@mlim((x,y),(0,0)) (1/(x y)) @int(t,0,x y) cos(t)", 2000.0),
+        ("@lim(x,0) (1/x) @sum(k,1,∞) x^k/k", 1000.0),
+        ("@mlim((x,y),(0,0)) ((@int(t,0,x) exp(-t^2)) y)/(x^2+y^2)", 2000.0),
+        ("@lim(x,0) @lim(y,0) (1/(x y)) @int(t,0,x y) cos(t)", 2000.0),
+        ("@mlim((x,y),(0,0)) ((1/(x y)) @int(t,0,x y) cos(t), x+y)", 2000.0),
+        ("@mlim((x,y),(0,0)) @lim(h,0) ((@int(t,0,x y+h) cos(t)) - (@int(t,0,x y) cos(t)))/h", 2500.0),
+    ] {
+        let best = (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                run(src);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min);
+        println!("{src}: {best:.1} ms");
+        assert!(best <= limit, "{src}: {best:.1} ms（上限 {limit} ms）");
+    }
+}
