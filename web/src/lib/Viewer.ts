@@ -5571,7 +5571,9 @@ export class Viewer {
     if (p.kind !== 'surface') return
     for (const l of p.outlines) {
       l.geometry.dispose()
-      ;(l.material as THREE.Material).dispose()
+      // 材質は次に描いた後で捨てる（retired）。すぐ捨てると、同じシェーダーを使う材質が 1 つも無くなって three.js がプログラムを消し、
+      // 新しい線の材質の最初のコマで組み立て直す（▶ で曲面を作り直すたびに LineMaterial を 2 つ。4 秒で 225 回）
+      this.retired.push(l.material as THREE.Material)
       p.group.remove(l)
     }
     p.outlines = []
@@ -5634,7 +5636,7 @@ export class Viewer {
     if (p.kind !== 'surface') return
     if (p.outside) {
       p.outside.geometry.dispose()
-      ;(p.outside.material as THREE.Material).dispose()
+      this.retired.push(p.outside.material as THREE.Material) // 次に描いた後で捨てる（setOutlines と同じ）
       p.group.remove(p.outside)
       p.outside = null
     }
