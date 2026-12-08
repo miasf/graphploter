@@ -1,0 +1,263 @@
+//! 多変数の極限（文書 2 `docs/plan-analysis.md` の X0）: 存在しない極限に値を出さないこと（経路で値が違う・放物線でだけ違う）と、
+//! 本当に近づく式で「近づいて見える」こと。画面と同じ入口（`graph_core::plot`）で描いて、結果の並び（`multi_limit`）・経路の式・値（V0）を確かめる
+
+use graph_core::{plot, MeshResult};
+
+/// 表示範囲 [−3, 3]³ で描く。`flat` は 2D 表示
+fn run_with(src: &str, params: &[(&str, f64)], flat: bool) -> Result<MeshResult, String> {
+    graph_core::definitions("");
+    let names: Vec<&str> = params.iter().map(|p| p.0).collect();
+    let values: Vec<f64> = params.iter().flat_map(|p| [p.1, 0.0]).collect();
+    std::panic::catch_unwind(|| {
+        plot(
+            src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], &names.join(","), &values, "", 3, &[0, 1, 2], &[0.0; 3],
+            &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
+        )
+        .ok()
+    })
+    .ok()
+    .flatten()
+    .ok_or_else(|| format!("{src} が描けない"))
+}
+
+fn run(src: &str) -> MeshResult {
+    run_with(src, &[], false).unwrap_or_else(|e| panic!("{e}"))
+}
+
+/// 結果の並び（`MultiReport::flatten`）を読んだもの
+struct Read {
+    verdict: u8,
+    value: f64,
+    a: i64,
+    b: i64,
+    /// 経路ごとの (形 6 個, 状態, 値)
+    paths: Vec<([f64; 6], u8, f64)>,
+    texts: Vec<String>,
+}
+
+fn read(m: &MeshResult) -> Read {
+    let f = m.multi_limit();
+    assert!(!f.is_empty(), "多変数の極限の結果が無い（{}）", m.kind());
+    let n = f[0] as usize;
+    let at = 1 + n;
+    let count = f[at + 4] as usize;
+    let paths = (0..count)
+        .map(|i| {
+            let p = &f[at + 5 + 8 * i..at + 13 + 8 * i];
+            (p[..6].try_into().unwrap(), p[6] as u8, p[7])
+        })
+        .collect();
+    let texts = m.multi_limit_paths().split('\n').map(String::from).collect();
+    Read { verdict: f[at] as u8, value: f[at + 1], a: f[at + 2] as i64, b: f[at + 3] as i64, paths, texts }
+}
+
+const UNKNOWN: u8 = 0;
+const LOOKS: u8 = 1;
+const DIFFER: u8 = 2;
+const INFINITE: u8 = 4;
+
+/// 定数の式の値の欄（V0）に値があるか
+fn has_value(m: &MeshResult) -> bool {
+    !m.values().is_empty() && m.values()[0] != 0.0
+}
+
+/// 値の欄の実数（`[形, 個数, 長さ, numeric, 全部の個数, re, im]`）
+fn shown_value(m: &MeshResult) -> f64 {
+    let v = m.values();
+    assert!(v.len() >= 7 && v[0] == 1.0, "値の欄が無い: {v:?}");
+    v[5]
+}
+
+#[test]
+fn different_values_along_lines() {
+    // xy/(x² + y²): y = 0 に沿うと 0、y = x に沿うと 0.5。存在しないので値を出さない
+    let m = run("@mlim((x,y),(0,0)) (x y)/(x^2+y^2)");
+    assert_eq!(m.kind(), "多変数の極限");
+    let r = read(&m);
+    assert_eq!(r.verdict, DIFFER);
+    let (a, b) = (r.a as usize, r.b as usize);
+    assert_eq!((r.paths[a].1, r.paths[a].2), (1, 0.0), "{}", r.texts[a]);
+    assert_eq!(r.texts[a], "y = 0（x > 0）");
+    assert!((r.paths[b].2 - 0.5).abs() < 1e-12, "{}: {}", r.texts[b], r.paths[b].2);
+    assert_eq!(r.texts[b], "y = x（x > 0）");
+    assert!(!has_value(&m), "存在しない極限に値を出した: {:?}", m.values());
+
+    // 近づく点をずらしても同じ（(x − 1)(y − 2)/((x − 1)² + (y − 2)²) の (1, 2)）
+    let r = read(&run("@mlim((x,y),(1,2)) ((x-1)(y-2))/((x-1)^2+(y-2)^2)"));
+    assert_eq!(r.verdict, DIFFER);
+    assert_eq!(r.texts[r.b as usize], "y − 2 = x − 1（x > 1）");
+    assert!((r.paths[r.b as usize].2 - 0.5).abs() < 1e-9);
+}
+
+#[test]
+fn different_only_along_a_parabola() {
+    // x²y/(x⁴ + y²): 直線は全部 0 なのに、y = x² に沿うと 0.5。直線だけで「0 に近づいて見える」と言わない
+    let m = run("@mlim((x,y),(0,0)) (x^2 y)/(x^4+y^2)");
+    let r = read(&m);
+    for (p, t) in r.paths.iter().zip(&r.texts).filter(|(p, _)| p.0[0] == 1.0) {
+        assert_eq!(p.1, 1, "{t}");
+        assert!(p.2.abs() < 1e-9, "{t}: {}", p.2);
+    }
+    assert_eq!(r.verdict, DIFFER);
+    assert_eq!(r.texts[r.b as usize], "y = x²（x > 0）");
+    assert!((r.paths[r.b as usize].2 - 0.5).abs() < 1e-12);
+    assert!(!has_value(&m));
+    // x = y² の向き（x y²/(x² + y⁴)）も見落とさない
+    let r = read(&run("@mlim((x,y),(0,0)) (x y^2)/(x^2+y^4)"));
+    assert_eq!(r.verdict, DIFFER);
+    assert_eq!(r.texts[r.b as usize], "x = y²（y > 0）");
+}
+
+#[test]
+fn limits_that_look_like_values() {
+    // x²y²/(x² + y²) → 0、sin(x² + y²)/(x² + y²) → 1: どの経路でも近づいて見える（値は ≈）
+    let m = run("@mlim((x,y),(0,0)) (x^2 y^2)/(x^2+y^2)");
+    let r = read(&m);
+    assert_eq!(r.verdict, LOOKS, "{:?}", r.paths.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>());
+    assert!(r.value.abs() < 1e-9);
+    assert!(r.paths.iter().all(|p| p.1 == 1));
+    assert!(shown_value(&m).abs() < 1e-9);
+    assert_eq!(m.values()[3], 1.0, "数値の手続きを通った値（≈）");
+
+    let m = run("@mlim((x,y),(0,0)) sin(x^2+y^2)/(x^2+y^2)");
+    let r = read(&m);
+    assert_eq!(r.verdict, LOOKS);
+    assert!((r.value - 1.0).abs() < 1e-9);
+    assert!((shown_value(&m) - 1.0).abs() < 1e-9);
+
+    // 原点でない点の連続な式（経路の点を丸めなしに表せない所は使わない）: x² + y² → 5
+    // 中身は直後の項（1 変数の極限と同じ）なので、和は括弧で囲む
+    let m = run("@mlim((x,y),(1,2)) (x^2+y^2)");
+    let r = read(&m);
+    assert_eq!(r.verdict, LOOKS, "{:?}", r.paths.iter().zip(&r.texts).filter(|p| p.0 .1 != 1).collect::<Vec<_>>());
+    assert!((r.value - 5.0).abs() < 1e-9);
+
+    // 極限が 0 に近く、中身に桁落ちのある式（e^(x+y) − 1 − x − y)/√(x² + y²) → 0: 雑音を「振動」と言わない
+    let r = read(&run("@mlim((x,y),(0,0)) (e^(x+y)-1-x-y)/sqrt(x^2+y^2)"));
+    assert_eq!(r.verdict, LOOKS);
+    assert!(r.value.abs() < 1e-6);
+
+    // 全微分の定義の式（極限 0）。中身の桁落ちで、経路の値が 10⁻⁶ ほどずれたり（(−0.75, −3)）、近づく先のすぐそばの偽の値
+    // ±1.76 × 10⁻⁵ に経路の両側がそろったり（(−1.8, −0.6)）、許す幅の 1.5 倍で判定できなかったり（(3, −2.7)）して、
+    // 「存在しない」「判定できない」と出ていた点（3D の曲面の最初の格子の点。`limit_forms.rs` の点ごとの極限）
+    for (x, y) in [(-0.7499996699999998, -2.99999922), (-1.7999994599999998, -0.5999996999999997), (2.9999995800000003, -2.6999992799999997)] {
+        let src = format!(
+            "@mlim((h,k),(0,0)) ((sin({x:?}+h) cos({y:?}+k) - sin({x:?}) cos({y:?}) - h cos({x:?}) cos({y:?}) + k sin({x:?}) sin({y:?}))/sqrt(h^2+k^2))"
+        );
+        let r = read(&run(&src));
+        assert_eq!(r.verdict, LOOKS, "({x}, {y}): {:?}", r.paths.iter().zip(&r.texts).filter(|p| p.0 .1 != 1 || p.0 .2.abs() > 1e-6).collect::<Vec<_>>());
+        assert!(r.value.abs() < 1e-6);
+    }
+}
+
+#[test]
+fn diverging_and_oscillating() {
+    // 1/(x² + y²): どの経路でも +∞
+    let m = run("@mlim((x,y),(0,0)) 1/(x^2+y^2)");
+    let r = read(&m);
+    assert_eq!(r.verdict, INFINITE);
+    assert_eq!(r.value, f64::INFINITY);
+    assert!(!has_value(&m));
+    // x/(x² + y²): 右から +∞、左から −∞（違う値）
+    let r = read(&run("@mlim((x,y),(0,0)) x/(x^2+y^2)"));
+    assert_eq!(r.verdict, DIFFER);
+    // sin(1/(x² + y²)): どの経路でも振動
+    let r = read(&run("@mlim((x,y),(0,0)) sin(1/(x^2+y^2))"));
+    assert_eq!(r.verdict, 3);
+    // (x² + y²) sin(1/(x² + y²)) → 0（はさみうち）
+    let r = read(&run("@mlim((x,y),(0,0)) (x^2+y^2) sin(1/(x^2+y^2))"));
+    assert_eq!(r.verdict, LOOKS);
+    assert!(r.value.abs() < 1e-9);
+}
+
+#[test]
+fn three_variables() {
+    // (xy + yz + zx)/(x² + y² + z²): 軸で 0、x = y = z で 1
+    let m = run("@mlim((x,y,z),(0,0,0)) (x y+y z+z x)/(x^2+y^2+z^2)");
+    let r = read(&m);
+    assert_eq!(r.verdict, DIFFER);
+    assert_eq!(r.paths[r.a as usize].2, 0.0);
+    assert_eq!(r.texts[r.a as usize], "y = 0, z = 0（x > 0）");
+    assert!((r.paths[r.b as usize].2 - 1.0).abs() < 1e-12);
+    assert_eq!(r.texts[r.b as usize], "y = x, z = x（x > 0）");
+    // sin(x² + y² + z²)/(x² + y² + z²) → 1
+    let r = read(&run("@mlim((x,y,z),(0,0,0)) sin(x^2+y^2+z^2)/(x^2+y^2+z^2)"));
+    assert_eq!(r.verdict, LOOKS);
+    assert!((r.value - 1.0).abs() < 1e-9);
+}
+
+#[test]
+fn undefined_paths_are_not_counted() {
+    // √x · y: x < 0 の経路は定義されない（数えない）。数えた経路は全部 0
+    let r = read(&run("@mlim((x,y),(0,0)) sqrt(x) y"));
+    assert_eq!(r.verdict, LOOKS);
+    assert!(r.paths.iter().any(|p| p.1 == 5), "定義されない経路がある");
+    // 全部の経路で定義されない
+    let r = read(&run("@mlim((x,y),(0,0)) sqrt(-1-x^2-y^2)"));
+    assert_eq!(r.verdict, UNKNOWN);
+}
+
+#[test]
+fn drawing() {
+    // 3D: 元の関数の曲面（面がある）と、経路の線・経路の行き先の白丸（0 と 0.5 を含む）
+    let mut m = run("@mlim((x,y),(0,0)) (x y)/(x^2+y^2)");
+    assert!(!m.curve() && !m.positions().is_empty(), "曲面を描く");
+    let paths = m.take_multi_paths();
+    let values = m.take_multi_path_values();
+    assert_eq!(paths.len(), 3 * values.len());
+    assert!(paths.iter().filter(|v| v.is_finite()).count() > 100);
+    let holes = m.take_holes();
+    let heights: Vec<f32> = holes.chunks_exact(3).map(|p| p[2]).collect();
+    assert!(heights.iter().any(|h| h.abs() < 1e-6) && heights.iter().any(|h| (h - 0.5).abs() < 1e-6), "{heights:?}");
+    // 2D: 経路の線（平面の上）と、近づく点の白丸
+    let mut m = run_with("@mlim((x,y),(1,2)) ((x-1)(y-2))/((x-1)^2+(y-2)^2)", &[], true).unwrap();
+    assert!(read(&m).verdict == DIFFER);
+    let paths = m.take_multi_paths();
+    assert!(paths.chunks_exact(3).filter(|p| p[0].is_finite()).all(|p| p[2] == 0.0));
+    assert_eq!(m.take_holes(), vec![1.0, 2.0, 0.0]);
+}
+
+#[test]
+fn notation_and_binding() {
+    // 近づく先にスライダー: 結果はスライダーの値で変わる（使ったパラメータに数える）
+    let m = run_with("@mlim((x,y),(a,0)) (x-a)^2 y^2/((x-a)^2+y^2)", &[("a", 1.5)], false).unwrap();
+    assert_eq!(read(&m).verdict, LOOKS);
+    assert_eq!(m.used_params(), "a");
+    // 式の中に組み込む: 近づいて見えるならその値（z = 1 + 1 の平面）
+    let m = run("z = 1 + @mlim((h,k),(0,0)) sin(h^2+k^2)/(h^2+k^2)");
+    assert!(m.positions().chunks_exact(3).all(|p| (p[2] - 2.0).abs() < 1e-6));
+    // 存在しない極限を式の中に組み込むと、理由の誤り
+    assert!(run_with("z = 1 + @mlim((h,k),(0,0)) (h k)/(h^2+k^2)", &[], false).is_err());
+    // 変数の数と近づく先の成分の数が違う・同じ変数が 2 回・近づく先に極限の変数を使う
+    for src in ["@mlim((x,y),(0,0,0)) x", "@mlim((x,x),(0,0)) x", "@mlim((x,y),(y,0)) x", "@mlim((x,y),(0,0),1) x"] {
+        assert!(run_with(src, &[], false).is_err(), "{src}");
+    }
+    // 中身の変数は、外の同じ名前（座標）を隠す: 極限の変数を (x, y) と書いても、座標の関数にならない
+    let m = run("@mlim((x,y),(0,0)) (x^2 y^2)/(x^2+y^2)");
+    assert!(m.pointwise().is_empty());
+}
+
+/// 時間: 初等関数の式で 2 変数 150 ms・3 変数 300 ms 以内（文書 2 の X0 の完了の条件。曲面を描く時間も含む。3 回の最短）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn multivariable_limits_are_fast() {
+    let cases = [
+        ("@mlim((x,y),(0,0)) (x y)/(x^2+y^2)", 150.0),
+        ("@mlim((x,y),(0,0)) (x^2 y)/(x^4+y^2)", 150.0),
+        ("@mlim((x,y),(0,0)) sin(x^2+y^2)/(x^2+y^2)", 150.0),
+        ("@mlim((x,y),(1,2)) ((x-1)(y-2))/((x-1)^2+(y-2)^2)", 150.0),
+        ("@mlim((x,y,z),(0,0,0)) (x y+y z+z x)/(x^2+y^2+z^2)", 300.0),
+    ];
+    for (src, limit) in cases {
+        let best = (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                let m = run(src);
+                assert!(!m.multi_limit().is_empty());
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min);
+        println!("{src}: {best:.1} ms");
+        assert!(best <= limit, "{src}: {best:.1} ms（上限 {limit} ms）");
+    }
+}

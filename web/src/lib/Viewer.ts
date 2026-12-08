@@ -176,7 +176,7 @@ const SET_OUTSIDE_ALPHA = 0.25
 const SET_PAINT_WIDTH = 1.5
 
 /** 1つの式の描画物 */
-type PlotObject = { isLimit?: boolean } & (
+type PlotObject = { isLimit?: boolean; faint?: boolean } & (
   | {
       kind: 'surface'
       group: THREE.Group // 曲面（と切り口のふた）
@@ -1951,6 +1951,7 @@ export class Viewer {
     }
     for (const { line } of this.limitSources.values()) line.material.resolution.set(w, h)
     for (const { line } of this.extras.values()) (line.material as LineMaterial).resolution.set(w, h)
+    for (const line of this.multiPaths.values()) (line.material as LineMaterial).resolution.set(w, h)
     for (const line of this.geodesics.values()) (line.material as LineMaterial).resolution.set(w, h)
     for (const m of this.locusMarks.values()) for (const l of [m.lines, m.excluded]) if (l) (l.material as LineMaterial).resolution.set(w, h)
     for (const l of this.lessons.values()) for (const o of [l.curve, l.tangent]) (o.material as LineMaterial).resolution.set(w, h)
@@ -4342,12 +4343,16 @@ export class Viewer {
       } else this.setSurface(id, mesh)
     }
     const plot = this.plots.get(id)
-    if (plot) plot.isLimit = mesh.isLimit
+    if (plot) {
+      plot.isLimit = mesh.isLimit
+      plot.faint = mesh.faint
+    }
     this.updateStencil(id)
     this.setLimitSource(id, mesh.limitSource)
     this.setHoles(id, mesh)
     this.setExtras(id, mesh.extra, mesh.extraLight)
     this.setLocus(id, mesh.locus, style)
+    this.setMultiPaths(id, mesh.multiPaths, mesh.multiPathValues)
     this.setGeodesics(id, mesh.geodesic)
     this.setNeighborhood(id, mesh)
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
@@ -5085,6 +5090,7 @@ export class Viewer {
     for (const g of this.gpu3d.values()) this.applyRayCut(g.ray)
     for (const g of this.geodesics.values()) (g.material as THREE.Material).clippingPlanes = this.clipPlanes
     for (const l of this.lessons.values()) for (const o of [l.plane, l.curve, l.tangent]) (o.material as THREE.Material).clippingPlanes = this.clipPlanes
+    for (const line of this.multiPaths.values()) (line.material as THREE.Material).clippingPlanes = this.clipPlanes
     for (const e of this.extras.values()) {
       ;(e.line.material as THREE.Material).clippingPlanes = this.clipPlanes
       ;(e.dots.material as THREE.Material).clippingPlanes = this.clipPlanes
@@ -6080,6 +6086,61 @@ export class Viewer {
     for (const id of [...this.paramTrails.keys()]) this.clearParamTrail(id)
   }
 
+  /** 多変数の極限の経路の線（文書 2 の X0）。式ごと */
+  private multiPaths = new Map<number, LineSegments2>()
+
+  /**
+   * 多変数の極限の経路の線を作り直す（無ければ消す）。pts は経路ごとに NaN で切った点の列、values は点ごとの経路の値（数でなければ灰色）。
+   * 値で色分けする（いちばん小さい値が紫、大きい値が黄）。曲面の上にちょうど乗るので、面の手前に描く
+   */
+  private setMultiPaths(id: number, pts?: Float32Array, values?: Float32Array) {
+    const old = this.multiPaths.get(id)
+    // 同じ式の作り直し（近づく先のスライダーの ▶）では、線の材質をそのまま使う。毎回作り直すと、そのたびにシェーダーを
+    // 作り直して（getProgramInfoLog で待つ）、▶ の 1 コマが 36 ms ほどに延びていた
+    let mat: LineMaterial | null = null
+    if (old) {
+      this.scene.remove(old)
+      old.geometry.dispose()
+      mat = old.material as LineMaterial
+      this.multiPaths.delete(id)
+    }
+    if (!pts || pts.length === 0) {
+      mat?.dispose()
+      return
+    }
+    mat ??= new LineMaterial({ linewidth: 2.5, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true, vertexColors: true })
+    mat.resolution.set(this.viewW, this.viewH)
+    const geo = this.curveGeometry(pts)
+    let lo = Infinity
+    let hi = -Infinity
+    for (const v of values ?? []) {
+      if (!Number.isFinite(v)) continue
+      lo = Math.min(lo, v)
+      hi = Math.max(hi, v)
+    }
+    const gray = new THREE.Color(0x888888)
+    const tmp = new THREE.Color()
+    const cols: number[] = []
+    const ok = (k: number) => Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2])
+    // curveGeometry と同じ順に、点 k と k + 1 を結ぶ線分ごとに両端の色を並べる
+    for (let k = 0; k + 5 < pts.length; k += 3) {
+      if (!(ok(k) && ok(k + 3))) continue
+      for (const q of [k, k + 3]) {
+        const v = values?.[q / 3] ?? NaN
+        const c = Number.isFinite(v) ? colormapColor(hi > lo ? (v - lo) / (hi - lo) : 0.5, 'viridis', gray, tmp) : gray
+        cols.push(c.r, c.g, c.b)
+      }
+    }
+    if (cols.length > 0) geo.setColors(cols)
+    const line = new LineSegments2(geo, mat)
+    line.frustumCulled = false
+    line.raycast = () => {}
+    line.renderOrder = 1e6 - 4
+    this.multiPaths.set(id, line)
+    this.scene.add(line)
+    this.dirty = true
+  }
+
   /** 方向微分の学習表示（文書 2 の W2）: 切り口の縦の平面・切り口の曲線・接線・点 (a, f(a))。式ごと */
   private lessons = new Map<number, { group: THREE.Group; plane: THREE.Mesh; curve: LineSegments2; tangent: LineSegments2; point: THREE.Mesh }>()
 
@@ -6473,6 +6534,8 @@ export class Viewer {
     }
     const nb = this.neighborhoods.get(id)
     if (nb) nb.visible = style.visible
+    const paths = this.multiPaths.get(id)
+    if (paths) paths.visible = style.visible
     const holes = this.holeMarks.get(id)
     const showLimitSource = style.visible && !style.limitSourceHidden
     const source = this.limitSources.get(id)
@@ -6517,7 +6580,8 @@ export class Viewer {
     this.applyHeat(id)
     if (p.volume) applyVolumeStyle(p.volume.u, style.hidden, c, style.opacity)
     if (p.volume && paintRange) p.volume.u.uRange.value.set(paintRange[0], paintRange[1])
-    const opacity = Math.min(1, Math.max(0, style.opacity))
+    // 多変数の極限の曲面（X0）は、経路の線が見えるように薄く描く
+    const opacity = Math.min(1, Math.max(0, style.opacity)) * (p.faint ? 0.45 : 1)
     // 境目の線・流線を塗る。列ベクトルと固有ベクトルの軸は矢じりと同じ不透明度にする。
     for (const l of p.outlines) {
       const material = l.material as LineMaterial
@@ -6606,6 +6670,7 @@ export class Viewer {
     this.setLimitSource(id)
     this.setHoles(id, { holes: undefined } as MeshData)
     this.setExtras(id)
+    this.setMultiPaths(id)
     this.setGeodesics(id)
     this.setDirectionalLesson(id, null)
     this.setNeighborhood(id)

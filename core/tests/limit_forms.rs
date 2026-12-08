@@ -227,9 +227,8 @@ fn dragging_draws_only_the_first_grid() {
     assert_eq!(counts(&m), [1681.0, 0.0, 0.0, 0.0]);
 }
 
-/// 多変数の極限の点ごと（文書 2 の X7 の 5）。多変数の極限（`@mlim`。X0）がまだ無い
+/// 多変数の極限の点ごと（文書 2 の X7 の 5。X0 の `@mlim` で書ける）: 全微分の定義の式は、どの点でも 0 に近づいて見える
 #[test]
-#[ignore = "多変数の極限（X0 の @mlim）の後に足す（文書 2 の X7 の 5）。今は @mlim が書けない"]
 fn multivariable_pointwise_after_x0() {
     let src = "z = @mlim((h,k),(0,0)) (sin(x+h) cos(y+k) - sin(x) cos(y) - h cos(x) cos(y) + k sin(x) sin(y))/sqrt(h^2+k^2)";
     let m = run(src, "", &[], false, 0);

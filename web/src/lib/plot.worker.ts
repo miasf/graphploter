@@ -63,6 +63,7 @@ import { lessonData, withReport } from './directionalLesson'
 import { proxyOff, wasmSource } from './wasmLoad'
 import { regionNormals } from './regionNormals'
 import { convergenceInfo } from './convergenceText'
+import { multiLimitInfo } from './multiLimitText'
 
 /** 特殊関数の代理（docs/plan-performance.md の Q1）を使うか。画面の ?proxy=0 で切る（Worker の名前で渡る） */
 const PROXY = !proxyOff()
@@ -803,6 +804,10 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const outlineValues = r.take_outline_values()
     const holes = r.take_holes()
     const limit = limitResult(r)
+    // 多変数の極限だけの行（文書 2 の X0）: 結果と、経路の線（値で色を付ける）
+    const multiLimit = multiLimitInfo(r.multi_limit(), r.multi_limit_vars(), r.multi_limit_paths())
+    const multiPaths = multiLimit ? r.take_multi_paths() : undefined
+    const multiPathValues = multiLimit ? r.take_multi_path_values() : undefined
     const value = shownValue(r.values())
     // 点での方向微分の確かめ（文書 2 の W1）
     const directional = directionalReport(r.ddir_report(), r.ddir_name())
@@ -931,6 +936,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(r.vector_arrows ? { vectorArrows: true } : {}),
       ...(holes.length > 0 ? { holes } : {}),
       ...(limit ? { isLimit: true } : {}),
+      ...(multiPaths?.length ? { multiPaths, multiPathValues } : {}),
+      ...(multiLimit ? { faint: true } : {}),
       ...(limitPoint?.length ? { limitPoint } : {}),
       ...(limitSource?.length ? { limitSource } : {}),
       ...(limitSourceTarget?.length ? { limitSourceTarget } : {}),
@@ -1003,7 +1010,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed])]
-    res = { requestId, ok: true, mesh, kind, limit, value, directional, ...(directionalLesson ? { directionalLesson } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), value, directional, ...(directionalLesson ? { directionalLesson } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()
@@ -1035,6 +1042,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ...(res.mesh.limitSourceTarget ? [res.mesh.limitSourceTarget.buffer] : []),
         ...(res.mesh.holesTarget ? [res.mesh.holesTarget.buffer] : []),
         ...(res.mesh.limitPointTarget ? [res.mesh.limitPointTarget.buffer] : []),
+        ...(res.mesh.multiPaths ? [res.mesh.multiPaths.buffer] : []),
+        ...(res.mesh.multiPathValues ? [res.mesh.multiPathValues.buffer] : []),
         ...(res.mesh.target ? [res.mesh.target.buffer] : []),
         ...(res.mesh.outlineTarget ? [res.mesh.outlineTarget.buffer] : []),
         ...(res.mesh.outlineDashedTarget ? [res.mesh.outlineDashedTarget.buffer] : []),

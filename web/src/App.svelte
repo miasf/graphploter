@@ -2061,6 +2061,7 @@
       dropVolume(item.id)
       item.error = undefined
       item.limit = undefined
+      item.multiLimit = undefined
       item.value = undefined
       item.directional = undefined
       refreshConditions()
@@ -2136,6 +2137,7 @@
       dropVolume(item.id)
       item.error = undefined
       item.limit = undefined
+      item.multiLimit = undefined
       item.value = undefined
       item.directional = undefined
       item.info = undefined
@@ -2251,6 +2253,7 @@
       dropVolume(item.id)
       item.sequenceTable = undefined
       item.limit = undefined
+      item.multiLimit = undefined
       item.value = undefined
       item.directional = undefined
       item.valuePaint = undefined
@@ -2268,6 +2271,7 @@
 
     item.error = undefined
     item.limit = item.latex === inputLatex ? res.limit : undefined
+    item.multiLimit = item.latex === inputLatex ? res.multiLimit : undefined
     item.value = item.latex === inputLatex ? res.value : undefined
     item.directional = item.latex === inputLatex ? res.directional : undefined
     item.directionalLessonData = item.latex === inputLatex && item.directionalLesson ? res.directionalLesson : undefined
@@ -2960,6 +2964,7 @@
     item.latex = latex
     item.sequenceTable = undefined
     item.limit = undefined
+    item.multiLimit = undefined
     item.value = undefined
     item.directional = undefined
     // 初めて出てきた範囲の名前（∬_D の D）には、範囲の欄に雛形を入れておく

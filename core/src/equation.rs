@@ -410,6 +410,8 @@ pub enum Plot {
     Points { points: Vec<[f64; 3]>, line: bool, sequence: Option<SequencePoints> },
     /// 極限だけの行。数値判定と、横を入力・縦を値とする関数のグラフ。
     Limit { graph: crate::limit::Graph, report: crate::limit::Report },
+    /// 多変数の極限だけの行（文書 2 の X0）。経路ごとの判定と、図（3D は元の関数の曲面と経路の線、2D は経路の線）
+    MultiLimit(Box<crate::multilimit::MultiLimit>),
     /// 常微分方程式（計画 M9）。状態 $\mathbf y$ の右辺 `rhs`（変数は状態の名前と独立変数）、初期値の組（組み合わせの数だけ解く）
     Ode(Box<Ode>),
     /// パラメータの定義 `name = value`。`uses` は右辺で使われたほかのパラメータ。
@@ -519,6 +521,7 @@ impl Plot {
                 Some(_) => "広義積分（積分の端の極限）".into(),
                 None => "極限".into(),
             },
+            Plot::MultiLimit(_) => "多変数の極限".into(),
             Plot::Multi(ps) => format!("{} × {}", ps.first().map_or(String::new(), |p| p.kind_label()), ps.len()),
             Plot::SetImage(image) => image.label().into(),
             Plot::ComplexPlane { label, .. } => label.clone(),
@@ -573,6 +576,15 @@ impl Plot {
         let progs: Vec<&Program> = match self {
             Plot::Explicit { prog, .. } | Plot::Implicit { prog, .. } | Plot::Scalar { prog, .. } | Plot::Limit { graph: crate::limit::Graph::Function(prog), .. } => vec![prog],
             Plot::Limit { .. } => return Vec::new(),
+            Plot::MultiLimit(m) => {
+                let mut out = m.body.used_params().to_vec();
+                for n in m.surface.iter().flat_map(|s| s.used_params()) {
+                    if !out.contains(&n) {
+                        out.push(n);
+                    }
+                }
+                return out;
+            }
             Plot::Tilted { prog, color, .. } => std::iter::once(prog).chain(color.as_ref()).collect(),
             Plot::Solid { prog, names, .. } => {
                 // 範囲で重ねている名前も「使ったもの」に含める（範囲が変わったら計算し直すため）
@@ -962,12 +974,15 @@ fn orient_line(source: &str, params: &Params) -> Result<Plot, String> {
 /// 3D は「縦 = 式」の曲面。2D で横の座標だけを使うなら曲線 y = f(x)（= の無い式は 2D では塗り分けになるため、フーリエ級数の行と同じく y = を足す）
 fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     let start = source.trim_start_matches(|c: char| c.is_whitespace() || c == '(');
-    if !start.starts_with("@lim") && !start.starts_with("@seqlim") {
+    if !start.starts_with("@lim") && !start.starts_with("@seqlim") && !start.starts_with("@mlim") {
         return Ok(None);
     }
     let Ok(chains) = parse_system_with(source, &crate::expand::names()) else { return Ok(None) };
     let [chain] = chains.as_slice() else { return Ok(None) };
     let ([], [Expr::Binder { op, var, args, body }]) = (chain.rels.as_slice(), chain.exprs.as_slice()) else { return Ok(None) };
+    if op == crate::parser::MLIM {
+        return multi_limit_line(source, var, args, body, params, space);
+    }
     if !matches!(op.as_str(), "lim" | "seqlim") {
         return Ok(None);
     }
@@ -975,6 +990,36 @@ fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
         crate::expand::LimitLine::Panel(graph, report) => Ok(Some(Plot::Limit { graph, report })),
         crate::expand::LimitLine::Pointwise(names) => {
             // 表示中の座標のうち、横の座標だけを使うか（表示していない座標・外の極限の変数などは数えない）
+            let shown = space.shown();
+            let uses = |k: usize| names.iter().any(|n| *n == shown[k]);
+            if flat_view() && space.coord_names.is_none() && uses(0) && !uses(1) && !uses(2) {
+                return compile_with(&format!("{} = {source}", shown[1]), params, space).map(Some);
+            }
+            Ok(None)
+        }
+    }
+}
+
+/// 多変数の極限だけの行（文書 2 の X0）: 経路ごとの判定のパネルと図。3D 表示の 2 変数の極限は、元の関数の曲面
+/// （極限の変数を表示中の横・奥の座標にした陽関数。回転・座標系・座標の複素数化をしていないときだけ）も描く。
+/// 座標を使う多変数の極限（点ごとの極限。X7 の 5）は、1 変数の極限と同じく座標の関数としてふつうの式の道で描く
+fn multi_limit_line(source: &str, var: &str, args: &[Expr], body: &Expr, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    match crate::expand::multi_limit_line(var, args, body, params)? {
+        crate::expand::MultiLine::Panel(panel) => {
+            let plain = space.rotation_matrix().is_none() && !space.complex_coords && space.coord_names.is_none();
+            let surface = if panel.locals.len() == 2 && !flat_view() && plain {
+                let shown = space.shown();
+                let at = |name: &str| panel.locals.iter().position(|l| l == name).map(|i| Expr::Var(shown[i].clone()));
+                let height = panel.expr.substitute(&at);
+                let chain = crate::parser::Chain { exprs: vec![Expr::Var(shown[2].clone()), height], rels: vec![Rel::Eq], pos: vec![0, 0] };
+                compile_chains(vec![chain], params, space).ok().filter(|p| matches!(p, Plot::Explicit { .. })).map(Box::new)
+            } else {
+                None
+            };
+            let panel = *panel;
+            Ok(Some(Plot::MultiLimit(Box::new(crate::multilimit::MultiLimit { report: panel.report, body: panel.body, surface }))))
+        }
+        crate::expand::MultiLine::Pointwise(names) => {
             let shown = space.shown();
             let uses = |k: usize| names.iter().any(|n| *n == shown[k]);
             if flat_view() && space.coord_names.is_none() && uses(0) && !uses(1) && !uses(2) {

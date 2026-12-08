@@ -21,6 +21,14 @@ use num_complex::Complex64 as C;
 use std::cell::{Cell, RefCell};
 use std::sync::{Mutex, MutexGuard};
 
+/// 展開した式の中の、点ごとの多変数の極限の節の名前（文書 2 の X0・X7 の 5。`Expr::Binder { op: OP_MULTI, var: 1 つ目の変数,
+/// args: 近づく先の成分, body: 2 つ目以降の変数の `parser::MLIM_INNER` の節 }`）
+pub const OP_MULTI: &str = "#pointwise_mlim";
+
+/// 点ごとの多変数の極限の曲面の、最初の格子の 1 辺の分け方の上限（1 辺 25 点。計画 X7 の 5 の「1 辺 24 点の格子まで」）。
+/// 1 点ごとに経路 16 本の極限を求める（1 変数の極限の 16 倍ほどの計算）
+pub const MULTI_SURFACE_N: usize = 24;
+
 /// 展開した式の中の、点ごとの極限の節の名前（`Expr::Binder { op: OP, var: 極限の変数, args: [近づく先, 向き, 数列か (0/1), 初めの添字], body: 中身 }`）。
 /// `#` で始まるので、入力からは書けない
 pub const OP: &str = "#pointwise_lim";
@@ -32,7 +40,13 @@ pub const SURFACE_N: usize = 40;
 
 /// 陽関数の曲面の最初の格子の 1 辺の分け方（[`SURFACE_N`]）。点ごとの極限が 1 つの座標しか使わない式・使わない式は `n` のまま
 pub fn surface_resolution(prog: &Program, n: usize) -> usize {
-    if prog.pointwise_coords() >= 2 { n.min(SURFACE_N) } else { n }
+    if prog.pointwise_multi() {
+        n.min(MULTI_SURFACE_N)
+    } else if prog.pointwise_coords() >= 2 {
+        n.min(SURFACE_N)
+    } else {
+        n
+    }
 }
 
 /// 覚えておく点の数の上限（超えたら忘れて覚え直す）
@@ -76,6 +90,8 @@ impl Point {
 pub struct PointwiseLimit {
     body: Program,
     target: Program,
+    /// 多変数の極限（文書 2 の X0）の近づく先（変数ごと。`body` の入力は [座標…, 極限の変数…]）。1 変数の極限では空
+    targets: Vec<Program>,
     /// 向き（0 両側、1 右から、−1 左から）
     side: i8,
     /// 数列の極限か（自然数の添字で n → ∞）
@@ -106,7 +122,18 @@ impl PointwiseLimit {
     /// `body` は [座標…, 極限の変数]、`target` は [座標…] の式。座標の数はどちらも同じ
     pub(crate) fn new(body: Program, target: Program, side: i8, sequence: bool, start: f64) -> PointwiseLimit {
         let fixed_target = (0..target.vars().len()).all(|k| !target.uses_var_index(k));
-        PointwiseLimit { body, target, side, sequence, start, fixed_target, memo: Mutex::new(HashMap::default()) }
+        PointwiseLimit { body, target, targets: Vec::new(), side, sequence, start, fixed_target, memo: Mutex::new(HashMap::default()) }
+    }
+
+    /// 多変数の極限（文書 2 の X0）。`body` は [座標…, 極限の変数…]、`targets` は変数ごとの近づく先（[座標…] の式）
+    pub(crate) fn new_multi(body: Program, targets: Vec<Program>) -> PointwiseLimit {
+        let target = targets[0].clone();
+        PointwiseLimit { body, target, targets, side: 0, sequence: false, start: 1.0, fixed_target: false, memo: Mutex::new(HashMap::default()) }
+    }
+
+    /// 多変数の極限か
+    pub(crate) fn is_multi(&self) -> bool {
+        !self.targets.is_empty()
     }
 
     /// 求めた点の結果の表（ほかのスレッドが計算中にパニックしても、表は使える）
@@ -190,6 +217,9 @@ impl PointwiseLimit {
 
     /// 覚えていない点（`which`）の極限を求める
     fn compute(&self, coords: &[&[f64]], which: &[usize]) -> Vec<Point> {
+        if self.is_multi() {
+            return self.compute_multi(coords, which);
+        }
         let m = which.len();
         let picked: Vec<Vec<f64>> = coords.iter().map(|c| which.iter().map(|&i| c[i]).collect()).collect();
         let picked_refs: Vec<&[f64]> = picked.iter().map(Vec::as_slice).collect();
@@ -231,6 +261,48 @@ impl PointwiseLimit {
                 self.judge(&at, &table, aims[j])
             })
             .collect()
+    }
+
+    /// 多変数の極限の点（文書 2 の X0）: 点ごとに経路（[`multilimit::paths`] の少ない組）の標本を、全部の点ぶんまとめて 1 回で計算し、
+    /// 点ごとに経路の判定をする。近づいて見える点はその値、存在しない（違う値・振動・発散）点は極限が無い点
+    fn compute_multi(&self, coords: &[&[f64]], which: &[usize]) -> Vec<Point> {
+        use crate::multilimit::{self, Verdict};
+        let m = which.len();
+        let n = self.targets.len();
+        let picked: Vec<Vec<f64>> = coords.iter().map(|c| which.iter().map(|&i| c[i]).collect()).collect();
+        let refs: Vec<&[f64]> = picked.iter().map(Vec::as_slice).collect();
+        let mut aims = vec![vec![0.0; n]; m];
+        let mut bad = vec![false; m];
+        for (k, t) in self.targets.iter().enumerate() {
+            let mut out = vec![C::default(); m];
+            t.eval_batch(&refs, &mut out);
+            for (j, a) in out.iter().enumerate() {
+                bad[j] |= a.im != 0.0 || !a.re.is_finite();
+                aims[j][k] = a.re;
+            }
+        }
+        let kinds = multilimit::paths(n, true);
+        let per = kinds.len() * multilimit::SAMPLES;
+        let good: Vec<usize> = (0..m).filter(|&j| !bad[j]).collect();
+        let mut inputs: Vec<Vec<f64>> = vec![Vec::with_capacity(good.len() * per); coords.len() + n];
+        let mut valid = Vec::with_capacity(good.len() * per);
+        for &j in &good {
+            for (col, values) in inputs.iter_mut().zip(&picked) {
+                col.extend(std::iter::repeat_n(values[j], per));
+            }
+            multilimit::push_samples(&kinds, &aims[j], &mut inputs[coords.len()..], &mut valid);
+        }
+        let values = multilimit::evaluate(&self.body, &inputs, &valid);
+        let mut out = vec![Point::BadTarget; m];
+        for (g, &j) in good.iter().enumerate() {
+            let (_, verdict) = multilimit::judge(&values[g * per..(g + 1) * per]);
+            out[j] = match verdict {
+                Verdict::LooksLike(v) => Point::Value(v),
+                Verdict::Unknown => Point::Unknown,
+                _ => Point::NoLimit,
+            };
+        }
+        out
     }
 
     /// 近づく先 `a` での片側の極限の標本の位置（[`limit::side_inputs`]）。実数にならない近づく先は None

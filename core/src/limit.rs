@@ -360,19 +360,29 @@ fn from_side(
     point: f64,
     dir: f64,
 ) -> Result<Behavior, String> {
-    let samples = side_samples(sample, point, dir)?;
-    let [a, b] = &samples;
+    let [a, b] = side_samples(sample, point, dir)?;
+    Ok(behavior_of(&a, &b))
+}
+
+/// 片側の極限の判定（[`from_side`] と同じ）を、近づく先へ向かう 2 つの標本の列（距離を半分ずつにした列と、それをずらした列）から行う。
+/// 多変数の極限の経路（[`crate::multilimit`]。文書 2 の X0）も、経路の上の標本でこの判定を使う
+pub(crate) fn behavior_of(a: &[f64], b: &[f64]) -> Behavior {
     let value = finite_estimate(a, b).or_else(|| {
         let inf = growing(a, 1e6)?;
         (growing(b, 1e6)? == inf).then_some(inf)
     });
-    Ok(if let Some(value) = value {
+    if let Some(value) = value {
         Behavior::Value(value)
     } else if oscillates(a) && oscillates(b) {
         Behavior::Oscillates
     } else {
         Behavior::Unknown
-    })
+    }
+}
+
+/// 2 つの数が、極限の判定で同じとみなせるか（相対 10⁻⁹。0 の近くは絶対 10⁻⁹）
+pub(crate) fn same_value(a: f64, b: f64) -> bool {
+    close(a, b)
 }
 
 pub(crate) fn real_sample(y: Complex64) -> f64 {
@@ -482,6 +492,19 @@ pub(crate) fn sequence_inputs(start: f64, last: usize) -> [Vec<f64>; 4] {
 /// （小さい振幅の振動 $10^{-9} \sin(1/x)$ は、外挿の値がそろわないので通らない）。列全体のばらつきにしないのは、
 /// 深い所で限りなく大きくなる振動（$\frac{1}{h} \sin \frac{1}{h}$）では、全体のばらつきが大きすぎて、浅い窓のずれが許す幅に入るため
 pub(crate) fn smooth_estimate(a: &[f64], b: &[f64]) -> Option<f64> {
+    smooth_estimate_within(a, b, 1e-9, false)
+}
+
+/// [`smooth_estimate`] の、窓のずれを許す幅（窓までの列のばらつきに対する比）を `rel` にしたもの。`shallowest` なら、
+/// いちばんそろった窓でなく、許す幅に入ったいちばん浅い窓を使う。
+///
+/// 多変数の極限の経路（文書 2 の X0）は、浅い窓を 1e-9 で、出なければ 1e-7 で探す:
+/// - 経路の上の値は小さい（$\frac12 f_{xx} s$ の係数が 0.06 ほど）のに、桁落ちの雑音は消し合う項（大きさ 1 ほど）の丸めで決まるので、
+///   全微分の定義の式で、いちばんそろった窓が許す幅の 1.5 倍に留まった
+/// - 近づく先のすぐそば（$s \approx 10^{-12}$ より深い所）で、標本が $1.76 \times 10^{-5} + a s$ のような偽の値にそろうことがある
+///   （同じ値は並ばないので `repeats` で外れない）。いちばんそろった窓はそこになり、経路の両側（$h > 0$ と $h < 0$）で符号の違う値を選んで、
+///   0 に近づく式を「存在しない」と言っていた。浅い窓は、式そのものの $h$ のべきの形を見ている
+pub(crate) fn smooth_estimate_within(a: &[f64], b: &[f64], rel: f64, shallowest: bool) -> Option<f64> {
     let richardson = |s: &[f64]| -> Vec<f64> {
         let mut values = s.to_vec();
         for order in 1..=3 {
@@ -520,8 +543,11 @@ pub(crate) fn smooth_estimate(a: &[f64], b: &[f64]) -> Option<f64> {
         let estimate = window().sum::<f64>() / (2 * WINDOW) as f64;
         let deviation = window().fold(0.0_f64, |m, v| m.max((v - estimate).abs()));
         let scale = spread[(i + WINDOW + 2).min(spread.len() - 1)];
-        if scale.is_finite() && deviation <= 1e-9 * scale.max(estimate.abs()) && best.is_none_or(|(d, _)| deviation < d) {
+        if scale.is_finite() && deviation <= rel * scale.max(estimate.abs()) && best.is_none_or(|(d, _)| deviation < d) {
             best = Some((deviation, estimate));
+            if shallowest {
+                break;
+            }
         }
     }
     best.map(|(_, estimate)| estimate)

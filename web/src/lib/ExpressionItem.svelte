@@ -13,6 +13,7 @@
   import MiniGraph from './MiniGraph.svelte'
   import MathInput from './MathInput.svelte'
   import LimitLesson from './LimitLesson.svelte'
+  import MultiLimitPanel from './MultiLimitPanel.svelte'
   import DirectionalLesson from './DirectionalLesson.svelte'
   import ExactValue from './ExactValue.svelte'
   import ParamControl from './ParamControl.svelte'
@@ -971,7 +972,7 @@
   const limitNumber = (v: number) => Number.isFinite(v) ? formatNumber(v) : v < 0 ? '−∞' : '+∞'
   /** 極限の行の、lim の後に書いた式（数式の表示。#125）。書けなければ null（aₙ・f(x) と出す） */
   const limitBodyMarkup = $derived.by(() => {
-    if (!item.limit) return null
+    if (!item.limit && !item.multiLimit) return null
     const body = limitBody(item.latex)
     if (!body) return null
     try {
@@ -1283,6 +1284,10 @@
       {#if result.samples.length > 0}
         <LimitLesson {result} {variable} body={conv ? partialSymbol : limitBodyMarkup} />
       {/if}
+    {/if}
+    {#if !item.error && item.multiLimit}
+      <!-- 多変数の極限（文書 2 の X0） -->
+      <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} />
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}
