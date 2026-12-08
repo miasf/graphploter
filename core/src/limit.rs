@@ -202,31 +202,48 @@ fn finite_estimate(a: &[f64], b: &[f64]) -> Option<f64> {
             // 値がそろって見えても、ばらつきが外側の窓より縮んでいなければ（丸め誤差の程度でもなければ）、
             // 小さい振幅で振動が続いているだけ（10⁻⁹ sin(1/x) は close の 10⁻⁹ の中に入る。#115）
             let width = span(i);
-            let decays = width <= 1e-12 * last.abs() || (i >= WINDOW && width <= 0.25 * span(i - WINDOW));
-            if decays {
-                stable.get_or_insert(last);
+            let settled = width <= 1e-12 * last.abs();
+            if settled || (i >= WINDOW && width <= 0.25 * span(i - WINDOW)) {
+                // まだ縮んでいる窓（close の 0 の近くの下限 10⁻⁹ の中で動いている）の最後の標本は、極限ではない。
+                // 1/t（t → ∞）の最後の標本 2⁻⁴⁷ ≈ 7.1 × 10⁻¹⁵ をそのまま出していた（docs/debug-log.md）。
+                // 窓が等比で縮むなら外挿の値にし（10⁻¹² + 1/t も 1.007 × 10⁻¹² でなく 10⁻¹²）、外挿できなくても、
+                // 最後の標本が窓のばらつき（この値の誤差の見積もり）より小さければ 0 と区別できないので 0 にする（x sin(1/x)）。
+                // 本当に小さい極限（10⁻²⁰ sin x / x）は、ばらつきが値よりずっと小さい（settled）ので、そのまま
+                stable.get_or_insert_with(|| {
+                    if settled {
+                        last
+                    } else {
+                        geometric_estimate(a, b).unwrap_or(if last.abs() <= width { 0.0 } else { last })
+                    }
+                });
             }
             continue;
         }
-        let Some(estimate) = extrapolate([a[0], a[1], a[2]]) else { continue };
-        // 複数の距離・異なる間隔の列から、同じ値が得られる場合に限る。0 に近い値は、標本のばらつきに対して一致を見る
-        // （close の 10⁻⁹ の下限だと、振幅 10⁻⁹ の振動の外挿がどれも一致してしまう）
-        let scale = span(i).max(estimate.abs());
-        let agrees = |v: f64| v.is_finite() && (v - estimate).abs() <= 1e-9 * scale.max(v.abs());
-        if a.windows(3).chain(b.windows(3)).all(|w| extrapolate([w[0], w[1], w[2]]).is_some_and(agrees)) {
-            // 等比 r の収束の外挿は、標本の丸め誤差を (1 − r)⁻² 倍ほどに広げる（ゆっくりのべき x^(−0.01) では r ≈ 0.993。#205）。
-            // その程度より小さい値は 0 と区別できないので、0 にする
-            let r = (a[2] - a[1]) / (a[1] - a[0]);
-            let largest = a.iter().chain(b).fold(0.0_f64, |m, v| m.max(v.abs()));
-            let estimate = if estimate.abs() <= 8.0 * f64::EPSILON * largest / (1.0 - r).powi(2) { 0.0 } else { estimate };
-            // 近い点が桁落ちで同じ値に丸められたときは、外挿と一致しない。
-            return match stable {
-                Some(last) => close(last, estimate).then_some(last),
-                None => Some(estimate),
-            };
-        }
+        let Some(estimate) = geometric_estimate(a, b) else { continue };
+        // 近い点が桁落ちで同じ値に丸められたときは、外挿と一致しない。
+        return match stable {
+            Some(last) => close(last, estimate).then_some(last),
+            None => Some(estimate),
+        };
     }
     stable
+}
+
+/// 窓（2 つの列の同じ位置の [`WINDOW`] 個ずつ）の差がほぼ等比で縮むときの、Aitken の Δ² の外挿の値（[`extrapolate`]）。
+/// 複数の距離・異なる間隔の列から、同じ値が得られる場合に限る。丸めの程度より小さい値は 0
+fn geometric_estimate(a: &[f64], b: &[f64]) -> Option<f64> {
+    let estimate = extrapolate([a[0], a[1], a[2]])?;
+    // 0 に近い値は、標本のばらつきに対して一致を見る（close の 10⁻⁹ の下限だと、振幅 10⁻⁹ の振動の外挿がどれも一致してしまう）
+    let scale = spread(a.iter().chain(b).copied()).max(estimate.abs());
+    let agrees = |v: f64| v.is_finite() && (v - estimate).abs() <= 1e-9 * scale.max(v.abs());
+    if !a.windows(3).chain(b.windows(3)).all(|w| extrapolate([w[0], w[1], w[2]]).is_some_and(agrees)) {
+        return None;
+    }
+    // 等比 r の収束の外挿は、標本の丸め誤差を (1 − r)⁻² 倍ほどに広げる（ゆっくりのべき x^(−0.01) では r ≈ 0.993。#205）。
+    // その程度より小さい値は 0 と区別できないので、0 にする
+    let r = (a[2] - a[1]) / (a[1] - a[0]);
+    let largest = a.iter().chain(b).fold(0.0_f64, |m, v| m.max(v.abs()));
+    Some(if estimate.abs() <= 8.0 * f64::EPSILON * largest / (1.0 - r).powi(2) { 0.0 } else { estimate })
 }
 
 /// Finite limit along a ray starting at an undefined point. A ray with no
@@ -669,4 +686,31 @@ fn sequence_through(
     shown.dedup_by(|a, b| a[0] == b[0]);
     report.lesson = shown.clone();
     Ok((Some(Graph::Sequence(shown)), report))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 片側の標本の列（[`side_inputs`] の位置での `f` の値）からの判定
+    fn side(f: impl Fn(f64) -> f64, point: f64, dir: f64) -> Option<f64> {
+        let [a, b] = side_inputs(point, dir).map(|xs| xs.map(&f));
+        behavior_of(&a, &b).value()
+    }
+
+    #[test]
+    fn values_that_still_shrink_are_not_the_limit() {
+        // 1/t（t → ∞）の最後の標本は 2⁻⁴⁷ ≈ 7.1 × 10⁻¹⁵。画面（WASM）でも同じ列なので、これを値として出していた
+        assert_eq!(side(|t| 1.0 / t, f64::INFINITY, 1.0), Some(0.0));
+        assert_eq!(side(|t| 1.0 / t, f64::NEG_INFINITY, -1.0), Some(0.0));
+        assert_eq!(side(|x| x * x, 0.0, 1.0), Some(0.0));
+        assert_eq!(side(|x| x * (1.0 / x).sin(), 0.0, -1.0), Some(0.0));
+        // 外挿が効くと、0 に近い本当の値も出る（最後の標本の 1.007 × 10⁻¹² ではない）
+        let v = side(|t| 1e-12 + 1.0 / t, f64::INFINITY, 1.0).unwrap();
+        assert!((v - 1e-12).abs() <= 1e-24, "{v:e}");
+        // 値がそろった（ばらつきが値よりずっと小さい）小さい極限は 0 にしない
+        assert_eq!(side(|x| 1e-20 * x.sin() / x, 0.0, 1.0), Some(1e-20));
+        let v = side(|x| 1.0 + x, 0.0, 1.0).unwrap();
+        assert!((v - 1.0).abs() <= 1e-14, "{v}");
+    }
 }
