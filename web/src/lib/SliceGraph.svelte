@@ -27,8 +27,13 @@
 
   let width = $state(0)
   const H = SLICE_GRAPH_HEIGHT
-  const curve = $derived(data ? sliceCurve(data, range) : null)
-  const path = $derived(curve && width > 0 ? slicePath(curve.points, range, curve.yRange, width, H) : '')
+  // 届いた点と範囲は derived で受け直す（親は位置が変わるたびに新しい組を渡すので、そのままでは断面の ▶ の間に毎コマ線を補間し直していた。
+  // 同じ点・同じ両端なら作り直さない。SL11）
+  const points = $derived(data)
+  const lo = $derived(range[0])
+  const hi = $derived(range[1])
+  const curve = $derived(points ? sliceCurve(points, [lo, hi]) : null)
+  const path = $derived(curve && width > 0 ? slicePath(curve.points, [lo, hi], curve.yRange, width, H) : '')
   /** 今の位置の値（補間多項式から。計算し直さない） */
   const here = $derived(data ? sliceAreaAt(data, pos) : NaN)
   const inRange = $derived(pos >= range[0] && pos <= range[1])
