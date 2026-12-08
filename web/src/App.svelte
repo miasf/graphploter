@@ -23,7 +23,8 @@
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleView, type IntegralViewSetting } from './lib/samples'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
-  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
+  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
+  import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, requestSliceVolume, whenIdle, requestFlowStack } from './lib/plotClient'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
@@ -1250,6 +1251,9 @@
       // 斜めの断面（SL10）。古い保存データには無いので傾きなし
       flatTilt: tiltOf(s.space),
       flatPlaneText: typeof s.space.flatPlaneText === 'string' && s.space.flatPlaneText !== '' ? s.space.flatPlaneText : undefined,
+      // 座標面で切る（SL12）。古い保存データには無いので平面で切る。座標系の番号は座標系を読んだ後で確かめる（無ければ surfaceSys が平面に戻す）
+      flatCoord: typeof s.space.flatCoord === 'number' && Number.isInteger(s.space.flatCoord) ? s.space.flatCoord : undefined,
+      flatCoordState: coordStatesOf(s.space.flatCoordState),
     }
     for (const it of items) {
       if (it.rotation) Object.assign(it, fitRotation(it.rotation, it.center, dims))
@@ -1625,7 +1629,15 @@
    * 依頼に渡す軸・設定の箱・切り口の位置（文書 10 の SL2。巡回させるのはここだけ。6 章の 14）。3D・2D の xy 平面は今のまま。
    * 2D で yz・zx 平面なら、軸と設定の箱を平面に合わせて巡回させる（space.axes・domain は書き換えない）
    */
-  const flatRequest = () => flatRequestSpace(space.axes, domain, flatState(), flat, flatSlice)
+  const flatRequest = () => {
+    // 座標面で切る（SL12）: 軸は巡回させない（座標系の写像は設定の軸の座標へ移す）。箱は座標の範囲（横, 奥, 位置の範囲）
+    const sys = surfaceSys()
+    if (sys) {
+      const st = coordStateOf(space)
+      return { axes: [space.axes[0], space.axes[1], space.axes[2]] as [number, number, number], domain: surfaceDomain(surfaceRanges(sys), surfaceOrder(st.plane, st.swap[st.plane])), pos: currentFlatPos() }
+    }
+    return flatRequestSpace(space.axes, domain, flatState(), flat, flatSlice)
+  }
   /** 画面（Viewer）の箱: 2D なら平面に合わせて巡回させた設定の箱（最初の画面・⟲ の戻り先・色の範囲）、3D なら設定の箱 */
   const viewerDomain = (): Domain => flatRequest().domain
 
@@ -1634,6 +1646,11 @@
     const base = viewerDomain()
     if (!flat || !VIEW2D) return base
     const r = flatCompute.rectFor(item.id, isImageItem(item), viewRect, coarse)
+    // 座標面（SL12）: 座標の範囲の外は座標面に入らない（球の θ < 0 は別の点の写し）ので、範囲の箱に収める
+    if (r && surfaceSys()) {
+      const c = clipToDomain(r, base)
+      return c ? planeDomain(c, base) : base
+    }
     return r ? planeDomain(r, base) : base
   }
 
@@ -1670,7 +1687,7 @@
     const list = (): ViewItem[] => items.filter((it) => !it.param).map((it) => ({ id: it.id, gpu: !!viewer?.gpuShown(it.id), image: isImageItem(it) }))
     const { again, ids } = flatCompute.onView(v, moving, list)
     if (again) {
-      viewer?.setFlatCompute(flatCompute.computed)
+      viewer?.setFlatCompute(surfaceClip(flatCompute.computed))
       computedRect = flatCompute.computed
     }
     // 開いた直後（保存した状態を読み込む途中）は、読み込みの後で全部を頼むので、ここでは範囲だけ決める
@@ -1716,7 +1733,7 @@
       // 数値解から厳密解へ重ねて切り替えている途中の行（文書 8 の OD2・D8）
       fading: items.filter((it) => viewer?.fading(it.id)).map((it) => it.id),
       // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
-      flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical], tilt: currentTilt(), tiltActive: tiltActive(), tiltChanges: flatTiltChanges, tiltPlaying: playingTilt, range: flatRange(), planeText: planeTextShown(), planeError, tiltRequests: Object.fromEntries(tiltRequests) },
+      flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical], tilt: currentTilt(), tiltActive: tiltActive(), tiltChanges: flatTiltChanges, tiltPlaying: playingTilt, range: flatRange(), planeText: planeTextShown(), planeError, tiltRequests: Object.fromEntries(tiltRequests), surface: surfaceSys() ? { coord: space.flatCoord, state: coordStateOf(space), domain: flatRequest().domain } : null },
       // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
       inset: { requests: insetRequests, open: insetOpen, active: insetActive, ms: Object.fromEntries(insetMs), slow: [...insetSlow].map((k) => Number(k.split('\u0000')[0])) },
       sliceArea: { requests: sliceAreaRequests, rows: Object.fromEntries(Object.entries(sliceAreas).map(([id, s]) => [id, { stage: s.stage, total: s.data?.total, support: s.data?.support, error: s.error }])) },
@@ -2164,6 +2181,23 @@
     )
     // 2D の切り口の位置（SL2。0 なら付けない: 今までと同じ依頼）。3 変数の関数の値の塗りは投影でも断面の値なので（SL3。2.4）、
     // 2D ではいつも今の位置を送る（計算エンジンは、投影では値の塗りだけがこの位置を読む）
+    // 座標系の座標面で切る（SL12）: 写像・名前・並びを添える。同じ座標系を選んだ式は、座標系の式を送らずに名前だけ（代入しない）。
+    // 色の範囲・止める箱は直交座標の設定の箱（6 章 22）
+    const sys = surfaceSys()
+    if (sys) {
+      try {
+        const st = coordStateOf(space)
+        const same = coordOf(item)?.id === sys.id && mapOf(item) === undefined
+        req.surface = { map: surfaceMapText(sys), names: coordNames(sys), order: surfaceOrder(st.plane, st.swap[st.plane]), ...(same ? { same: true } : {}) }
+        if (same) req.coord = null
+        req.home = { ...domain }
+      } catch (e) {
+        viewer.removePlot(item.id)
+        item.error = e instanceof Error ? e.message : String(e)
+        item.info = undefined
+        return
+      }
+    }
     const flatPos = flat ? currentFlatPos() : 0
     if (flatPos !== 0) req.flatPos = flatPos
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
@@ -2399,6 +2433,7 @@
     }
     if (res.mesh.usesVertical) usesVertical.add(item.id)
     else usesVertical.delete(item.id)
+    syncSurfaceNote()
     // 隅の小さな図（SL7）に入れる式かは 2D の返事だけで決める（3D の返事は縦の座標を使うかを調べないので、3D を挟んでも頼み直さない）
     if (req.flat && !res.mesh.transformOnly) {
       if (res.mesh.usesVertical) insetVertical.add(item.id)
@@ -4462,7 +4497,9 @@
   $effect(() => {
     // 斜めの断面（SL10）の 2D の軸は、面の中の座標 u・v（目盛りは面の中の距離）
     const tilted = flat && flatSlice && isTilted(flatTiltView)
-    viewer?.setAxisNames(tilted ? ['u', 'v', prettyName(screenNames[2])] : screenNames.map(prettyName))
+    // 座標面（SL12）の 2D の軸は、画面に置いた座標系の座標の名前
+    const sv = surfaceView
+    viewer?.setAxisNames(sv ? sv.placed : tilted ? ['u', 'v', prettyName(screenNames[2])] : screenNames.map(prettyName))
   })
 
   function setLayout(next: Space) {
@@ -4824,6 +4861,9 @@
   /** 座標系を消す: 使っていた式は直交座標に戻す */
   function removeCoord(cid: number) {
     coordSystems = coordSystems.filter((c) => c.id !== cid)
+    // 座標面で切っていた座標系なら、平面の切り口に戻す（SL12）
+    if (space.flatCoord === cid) setFlatCoord(null)
+    space.flatCoordState = withoutCoordState(space, cid)
     playingMorph = playingMorph.filter((x) => x !== cid)
     for (const it of items) {
       if (it.coordSys !== cid) continue
@@ -5270,11 +5310,12 @@
           position: currentFlatPos,
           gpu: () => items.some((it) => it.latex !== '' && !!viewer?.gpuShown(it.id)),
           volume: () => items.some((it) => !!viewer?.sliceVolumeShown(it.id)),
-          async load(latex) {
+          async load(latex, surface) {
             stopFlatPlay()
             for (const it of [...items]) removeItem(it)
             folders = []
             for (const c of [...coordSystems]) removeCoord(c.id)
+            setFlatCoord(null)
             resolution = 150
             implicitResolution = 80
             if (!flat) setFlat(true)
@@ -5282,6 +5323,13 @@
             setFlatPlane(2)
             setFlatSlice(true)
             setFlatPos(0)
+            // 座標面で切る（SL12）: 座標系を作って選び、座標 0（r・ρ・a）を固定する。位置は範囲の中ほど
+            if (surface) {
+              const cid = surface.coord === 'torus' ? createSurfaceCoord() : createCoord(surface.coord)
+              setFlatCoord(cid)
+              setFlatPlane(0)
+              if (!!surface.swap !== coordStateOf(space).swap[0]) setFlatSwap()
+            }
             await benchIdle()
             pushItem(newItem(latex))
             schedule(items[items.length - 1], 0)
@@ -5289,6 +5337,15 @@
             // 画素ごとの層の自動の判定（測る）が済むまで待つ
             await new Promise((r) => setTimeout(r, 800))
             await benchIdle()
+            // 座標面の GLSL は写像の段の分だけ大きく、Windows の Chrome（Direct3D）では組み立てに数秒かかる（裏で組み立てる間はメッシュ）。
+            // 組み立てて測り終えるまで待ってから往復する（待った時間は console に出す）
+            if (surface) {
+              const id = items[items.length - 1]?.id
+              const t0 = performance.now()
+              while (id !== undefined && viewer?.hasGpu2d(id) && !viewer.gpuShown(id) && performance.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 100))
+              console.info(`[SL12] 画素ごとの層を待った ${Math.round(performance.now() - t0)} ms`)
+              await benchIdle()
+            }
           },
         },
         (text) => (benchText = text),
@@ -5609,7 +5666,13 @@
 
   /** 今の平面の位置（再生中は再生の位置） */
   function currentFlatPos(): number {
-    return flatLive ?? positionOf(space)
+    if (flatLive !== null) return flatLive
+    // 座標面（SL12）: 固定した座標の位置
+    if (surfaceSys()) {
+      const st = coordStateOf(space)
+      return st.pos[st.plane]
+    }
+    return positionOf(space)
   }
   /** 平面ごとの位置（再生中の位置を入れたもの） */
   function flatState(): { flatPlane: FlatPlane; flatPos: [number, number, number] } {
@@ -5619,6 +5682,175 @@
     return { flatPlane: plane, flatPos: pos }
   }
 
+  /** 今の平面（座標面なら固定した座標）の位置を space に入れる */
+  function storeFlatPos(c: number) {
+    const sys = surfaceSys()
+    if (sys) {
+      const st = coordStateOf(space)
+      st.pos[st.plane] = c
+      space.flatCoordState = withCoordState(space, sys.id, st)
+      return
+    }
+    const pos = positionsOf(space)
+    pos[planeOf(space)] = c
+    space.flatPos = pos
+  }
+
+  // ---- 座標系の座標面で切る（文書 10 の SL12。2.8・D20〜D25）----
+  // 2D の切り口の「平面 = 位置」の代わりに「座標系の座標 = c」の面で切る。画面の横・奥・縦には座標系の座標を置き（flatCoord.ts）、
+  // 計算エンジンには写像・名前・並びを添えて頼む（req.surface）。関係の行と 3 変数の関数は、元の座標に写像を代入した式を平面の上に描き、
+  // 画素ごとの描き方の GLSL は座標系・並び・式だけで決まる（位置 c は uPos、回転・断面の値は 1 次式）。媒介変数表示などは描かない（説明に出す）
+
+  /** 座標面で切っている座標系（2D の切り口で、選んだ座標系があるとき）。無ければ null（平面で切る） */
+  function surfaceSys(): CoordSystem | null {
+    if (!flat || !flatSlice || space.flatCoord === undefined) return null
+    return coordSystems.find((c) => c.id === space.flatCoord) ?? null
+  }
+  /** テンプレート用: 座標面の座標系・状態・画面に置いた座標の名前（横, 奥, 縦）・座標の名前（座標系の順） */
+  const surfaceView = $derived.by(() => {
+    if (!flat || !flatSlice || space.flatCoord === undefined) return null
+    const sys = coordSystems.find((c) => c.id === space.flatCoord)
+    if (!sys) return null
+    const st = coordStateOf(space)
+    const names = (sys.names ?? ['x', 'y', 'z']).map((n, k) => prettyCoordName(engineName(n) ?? 'xyz'[k])) as [string, string, string]
+    const order = surfaceOrder(st.plane, st.swap[st.plane])
+    return { sys, st, names, placed: order.map((k) => names[k]) as [string, string, string] }
+  })
+
+  /** 表示中のどの式も固定した座標によらない（座標面が位置によらない 1 枚の曲面。スライダーの横に「この曲面は a によりません」） */
+  let surfaceNoVertical = $state(false)
+  function syncSurfaceNote() {
+    const shown = items.filter((it) => it.visible && !it.param && !it.error)
+    surfaceNoVertical = !!surfaceSys() && shown.length > 0 && !shown.some((it) => usesVertical.has(it.id))
+  }
+
+  /** 座標面の座標系の、座標ごとの範囲（数。表示範囲に合わせる座標は 3D の設定の箱に合わせる。計算できない欄は前の値か 0〜1） */
+  let surfaceRangeMemo: { key: string; ranges: [number, number][] } | null = null
+  function surfaceRanges(sys: CoordSystem): [number, number][] {
+    const box: [number, number][] = [[domain.xmin, domain.xmax], [domain.ymin, domain.ymax], [domain.zmin, domain.zmax]]
+    const rs = effectiveRanges(sys, box)
+    const key = JSON.stringify([sys.id, rs])
+    if (surfaceRangeMemo?.key === key) return surfaceRangeMemo.ranges
+    let waiting = false
+    const params = currentParams()
+    const ranges = rs.map(([a, b], k): [number, number] => {
+      const lo = evalValue(a, params, surfaceRangeReady)
+      const hi = evalValue(b, params, surfaceRangeReady)
+      if (lo === null || hi === null) waiting = true
+      if (lo && 'value' in lo && hi && 'value' in hi && lo.value < hi.value) return [lo.value, hi.value]
+      return surfaceRangeMemo?.ranges[k] ?? [0, 1]
+    })
+    if (!waiting) surfaceRangeMemo = { key, ranges }
+    return ranges
+  }
+  /** 範囲の式の計算の準備ができた（WASM の読み込みの後）: 箱を置き直して頼み直す */
+  function surfaceRangeReady() {
+    if (!surfaceSys()) return
+    viewer?.setDomain(viewerDomain(), true)
+    replotAll(0)
+  }
+  /** 計算する範囲 R（画素ごとの層・切る平面を置く長方形）: 座標面なら座標の範囲の箱に収める（重ならなければ箱） */
+  function surfaceClip(r: Rect | null): Rect | null {
+    if (!r || !surfaceSys()) return r
+    return clipToDomain(r, viewerDomain())
+  }
+  /** 座標系の写像の組（計算エンジンの式。座標の名前の式） */
+  function surfaceMapText(c: CoordSystem): string {
+    return `(${c.map.map((m, k) => {
+      const t = latexToText(m)
+      if (t.trim() === '') throw new Error(`座標系「${c.name}」の ${'XYZ'[k]} の式が空です`)
+      return t
+    }).join(', ')})`
+  }
+
+  /** 座標面で切る座標系を選ぶ（null なら平面で切る。'new' なら曲面を書く型の座標系を作って選び、その設定を開く） */
+  function setFlatCoord(id: number | null | 'new') {
+    if (id === 'new') {
+      const cid = createSurfaceCoord()
+      setFlatCoord(cid)
+      openCoord(cid)
+      return
+    }
+    if ((space.flatCoord ?? null) === id) return
+    stopFlatPlay()
+    stopTiltPlay()
+    clearPick()
+    viewer?.clearPoi()
+    space.flatCoord = id ?? undefined
+    space.flatPlaneText = undefined
+    planeError = ''
+    if (id !== null && flat && flatSlice) {
+      // 位置が座標の範囲の外なら、範囲の中ほどにする（初めて選んだときは全部の座標が中ほど）
+      const sys = coordSystems.find((c) => c.id === id)
+      if (sys) {
+        const fresh = space.flatCoordState?.[String(id)] === undefined
+        const st = coordStateOf(space, id)
+        const rs = surfaceRanges(sys)
+        for (const k of [0, 1, 2]) {
+          const [a, b] = rs[k]
+          if (fresh || !(st.pos[k] >= a && st.pos[k] <= b)) st.pos[k] = startPosition(rs[k])
+        }
+        space.flatCoordState = withCoordState(space, id, st)
+      }
+    }
+    surfaceRearranged()
+  }
+
+  /** 固定する座標を k にする（座標面のとき。平面のボタン） */
+  function setSurfacePlane(k: CoordPlane) {
+    const id = space.flatCoord
+    const st = coordStateOf(space)
+    if (id === undefined || st.plane === k) return
+    stopFlatPlay()
+    clearPick()
+    viewer?.clearPoi()
+    st.plane = k
+    space.flatCoordState = withCoordState(space, id, st)
+    surfaceRearranged()
+  }
+
+  /** 横と奥を入れ替える（⇄。今の固定した座標の並びだけ） */
+  function setFlatSwap() {
+    const id = space.flatCoord
+    if (id === undefined) return
+    const st = coordStateOf(space)
+    st.swap[st.plane] = !st.swap[st.plane]
+    space.flatCoordState = withCoordState(space, id, st)
+    clearPick()
+    viewer?.clearPoi()
+    surfaceRearranged()
+  }
+
+  /** 座標面の座標系・固定する座標・並びが変わった: 箱・計算する範囲を決め直し、全部を頼み直す */
+  function surfaceRearranged() {
+    flatCompute.reset()
+    computedRect = null
+    viewRect = null
+    syncViewerFlatPos()
+    viewer?.setDomain(viewerDomain(), true)
+    replotAll(0)
+  }
+
+  /** 「曲面を書く…」: トーラスの型（名前 a, u, v。a を固定する座標）の自作の座標系を作る（D25） */
+  function createSurfaceCoord(): number {
+    const used = new Set(coordSystems.map((c) => c.name))
+    let name = '曲面'
+    for (let k = 2; used.has(name); k++) name = `曲面 ${k}`
+    const c: CoordSystem = {
+      id: nextCoordId++,
+      name,
+      preset: 'custom',
+      map: ['(2+a\\cos v)\\cos u', '(2+a\\cos v)\\sin u', 'a\\sin v'],
+      names: ['a', 'u', 'v'],
+      ranges: [['0.2', '1.5'], ['0', '2\\pi'], ['0', '2\\pi']],
+      follow: [false, false, false],
+      grid: { on: false, faces: 4 },
+      morph: 1,
+    }
+    coordSystems.push(c)
+    return c.id
+  }
+
   /** 断面の位置を c にする（スライダー・数の欄・再生・⟲） */
   function setFlatPos(c: number, fromPlay = false) {
     if (!Number.isFinite(c)) return
@@ -5626,11 +5858,7 @@
     else {
       // 手で動かしたら、再生はその値から続ける
       if (playingFlat) flatLive = c
-      else {
-        const pos = positionsOf(space)
-        pos[planeOf(space)] = c
-        space.flatPos = pos
-      }
+      else storeFlatPos(c)
     }
     // 面の式の欄（SL10）: 書いた式は、位置・傾きを動かしたら今の面の式（灰色）に変わる
     if (!fromPlay && space.flatPlaneText !== undefined) space.flatPlaneText = undefined
@@ -5673,6 +5901,8 @@
 
   /** 断面の平面を切り替える: 位置は平面ごと。カメラを設定の箱の（新しい横・奥の）長方形に合わせ直し、全部を頼み直す */
   function setFlatPlane(p: FlatPlane) {
+    // 座標面（SL12）: 固定する座標を替える
+    if (surfaceSys()) return setSurfacePlane(p)
     if (planeOf(space) === p) return
     stopFlatPlay()
     // 選んだ点・注目する点は平面の座標なので消す
@@ -5702,7 +5932,7 @@
 
   function toggleFlatPlay() {
     if (playingFlat) return stopFlatPlay()
-    flatLive = positionOf(space)
+    flatLive = currentFlatPos()
     playingFlat = true
     animationChanged()
   }
@@ -5711,9 +5941,7 @@
   function stopFlatPlay() {
     if (!playingFlat && flatLive === null) return
     if (flatLive !== null) {
-      const pos = positionsOf(space)
-      pos[planeOf(space)] = flatLive
-      space.flatPos = pos
+      storeFlatPos(flatLive)
       flatLive = null
     }
     playingFlat = false
@@ -5755,18 +5983,24 @@
   const flatTiltView = $derived<[number, number]>(tiltLive ?? tiltOf(space))
   /** 斜めの断面か（2D の切り口で θ ≠ 0） */
   function tiltActive(): boolean {
-    return flat && flatSlice && isTilted(currentTilt())
+    // 座標面で切っている間は傾けない（D20）
+    return flat && flatSlice && isTilted(currentTilt()) && !surfaceSys()
   }
   /** 巡回させた設定の箱 */
   const tiltBox = (): Domain => flatRequest().domain
 
   /** 位置のスライダーの範囲（傾けたら、箱の中心から角までの法線の向きの距離） */
   function flatRange(): [number, number] {
+    // 座標面（SL12）: 固定した座標の範囲
+    if (surfaceSys()) {
+      const d = flatRequest().domain
+      return [d.zmin, d.zmax]
+    }
     const t = currentTilt()
     return flat && flatSlice && isTilted(t) ? tiltRange(tiltBox(), t[0], t[1]) : planeRange(domain, planeOf(space))
   }
   const flatRangeView = $derived.by(() => {
-    void [flatTiltView, domain, space.flatPlane, space.axes, flat, flatSlice]
+    void [flatTiltView, domain, space.flatPlane, space.axes, flat, flatSlice, surfaceView]
     return untrack(flatRange)
   })
 
@@ -5814,6 +6048,8 @@
 
   /** 隅の図の面（斜めの断面なら、設定の箱を面で切った多角形。設定の座標。傾けていなければ null = 平面の長方形） */
   function insetPolygon(c: number): V3[] | null {
+    // 座標面（SL12）: 隅の図には面を出さない（空の多角形。座標面の形を出すのは SL13）
+    if (surfaceSys()) return []
     if (!tiltActive()) return null
     const [th, ph] = currentTilt()
     const plane = planeOf(space)
@@ -5980,8 +6216,13 @@
     }
     const tilted = poiBase.get(it.id)
     if (!tilted) return
-    // 隅の図の形は傾けない（傾けるのは面だけ。SL10）: 傾きを掛ける前の回転で頼む
-    const base = { ...tilted, space: untiltedSpace.get(it.id) ?? tilted.space }
+    // 座標面（SL12）と同じ座標系を選んだ式は、座標系の式を外して頼んでいるので、3D の形を作れない（出さない）
+    if (tilted.surface?.same) {
+      if (insetShapes.has(it.id)) dropInsetShape(it.id)
+      return
+    }
+    // 隅の図の形は傾けない（傾けるのは面だけ。SL10）: 傾きを掛ける前の回転で頼む。座標面の頼みは外す（3D の形）
+    const base = { ...tilted, space: untiltedSpace.get(it.id) ?? tilted.space, surface: undefined }
     const req = insetRequest(base, domain, space.axes, perspectiveDistance(space.perspective, domain))
     const key = insetKey(req)
     const st = insetShapes.get(it.id)
@@ -6088,7 +6329,8 @@
    * 最後の 1 枚の計算の見積もりが 12 ms を超えた式なら、格子を頼む（SL5 の 1。鍵が毎コマ変わる操作中は 32³ だけ）
    */
   function afterPaint(item: PlotItem, req: PlotRequest, paint: boolean, pos: number, key: string, coarse: boolean, fine: boolean, sizes: { res: number; ires: number }) {
-    if (!flat || !paint) {
+    // 座標面（SL12）ではためた格子を作らない（画素ごとの描き方は位置によらない。計算エンジンも作らない）
+    if (!flat || !paint || req.surface) {
       meshPaint.delete(item.id)
       volumeHold.delete(item.id)
       dropVolume(item.id)
@@ -6341,7 +6583,7 @@
 
   /** グラフを出すか: 2D で断面を見ている（位置のスライダーが出ている）・行が見えている・入・対象 */
   // 斜めの断面（SL10）では出さない（A(c) は縦の座標で切った断面の積分。傾けた面の向きの積分はまだ無い。0 章）
-  const sliceGraphShown = (item: PlotItem) => flat && (flatSlice || paintShown) && !(flatSlice && isTilted(flatTiltView)) && item.visible && sliceKind(item) !== null && sliceGraphOn(item)
+  const sliceGraphShown = (item: PlotItem) => flat && (flatSlice || paintShown) && !(flatSlice && isTilted(flatTiltView)) && !surfaceView && item.visible && sliceKind(item) !== null && sliceGraphOn(item)
 
   /** 断面の積分を頼み直す（鍵が同じなら何もしない）。段ごとに頼み、鍵が変わったら途中でやめる */
   async function refreshSliceArea(item: PlotItem) {
@@ -6642,7 +6884,7 @@
             onGrid={(g) => setGrid(item, g)}
             onOpacity={(o) => setOpacity(item, o)}
             onPaintRange={(r) => setPaintRange(item, r)}
-            sliceGraphAvailable={flat && sliceKind(item) !== null ? sliceGraphOn(item) : undefined}
+            sliceGraphAvailable={flat && !surfaceView && sliceKind(item) !== null ? sliceGraphOn(item) : undefined}
             onSliceGraph={(on) => setSliceGraph(item, on)}
             sliceGraph={sliceGraphShown(item)
               ? {
@@ -7358,8 +7600,8 @@
     </div>
     <FlatSliceBar
       names={axisNames.map(prettyName) as [string, string, string]}
-      plane={planeOf(space)}
-      pos={flatLive ?? positionOf(space)}
+      plane={surfaceView ? surfaceView.st.plane : planeOf(space)}
+      pos={flatLive ?? (surfaceView ? surfaceView.st.pos[surfaceView.st.plane] : positionOf(space))}
       range={flatRangeView}
       slice={flatSlice || paintShown}
       playing={playingFlat}
@@ -7370,9 +7612,17 @@
       onSpeed={(v) => (flatSpeed = v)}
       onReset={() => {
         stopFlatPlay()
-        setFlatPos(0)
+        setFlatPos(surfaceView ? startPosition(flatRangeView) : 0)
       }}
-      tiltShown={flatSlice}
+      resetTo={surfaceView ? startPosition(flatRangeView) : 0}
+      coordOptions={coordSystems.map((c) => ({ id: c.id, name: c.name }))}
+      coordId={surfaceView ? surfaceView.sys.id : null}
+      onCoord={setFlatCoord}
+      coordNames={surfaceView ? surfaceView.names : null}
+      swapped={surfaceView ? surfaceView.st.swap[surfaceView.st.plane] : false}
+      onSwap={setFlatSwap}
+      note={surfaceView && surfaceNoVertical ? `この曲面は ${surfaceView.names[surfaceView.st.plane]} によりません` : ''}
+      tiltShown={flatSlice && !surfaceView}
       tilt={flatTiltView}
       tiltPlaying={playingTilt}
       onTilt={(t) => setFlatTilt(t)}

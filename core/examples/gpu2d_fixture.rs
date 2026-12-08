@@ -36,6 +36,14 @@ const CASES: &[&str] = &[
 /// 2D の切り口の平面の位置 c を付けて描く式（GLSL は c によらず、c は uPos で渡す）
 const AT: &[(&str, f64)] = &[("x^2+y^2+z^2 = 4", 1.0)];
 
+/// 座標面で描く式（文書 10 の SL12）: (ラベル, 写像, 座標の名前, 画面の横・奥・縦の座標の番号, 式 F（F = 0）, 固定した座標の値)。
+/// 画面の座標は座標系の座標、`pos` は固定した座標の値。1 次式は恒等（回転・断面なし）
+const MAPPED: &[(&str, &str, &str, [u32; 3], &str, f64)] = &[
+    ("球 r = 2（横 φ・奥 θ）の z = 1", "(r sin(theta) cos(phi), r sin(theta) sin(phi), r cos(theta))", "r,theta,phi", [2, 1, 0], "z-1", 2.0),
+    ("円柱 r = 1（横 θ・奥 z）の z = x", "(r cos(theta), r sin(theta), z)", "r,theta,z", [1, 2, 0], "z-x", 1.0),
+    ("トーラス a = 0.5（横 u・奥 v）の z = 0.25", "((2+a cos(v)) cos(u), (2+a cos(v)) sin(u), a sin(v))", "a,u,v", [1, 2, 0], "z-0.25", 0.5),
+];
+
 fn sub(a: &Expr, b: &Expr) -> Expr {
     Expr::Bin(BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()))
 }
@@ -79,6 +87,29 @@ fn main() {
                 if i + 1 < all.len() || k == 0 { "," } else { "" }
             ));
         }
+    }
+    for (label, map, names, order, f, pos) in MAPPED {
+        let m = graph_core::equation::compile_surface_map(map, names, order, &Default::default()).unwrap_or_else(|e| panic!("{label}: {e}"));
+        let compile = |e: &Expr| Program::compile(e, &["x", "y", "z"]).unwrap();
+        let g = graph_core::gpu2d::scene_mapped(&graph_core::equation::SurfaceGpu {
+            map: m.exprs.clone().map(|e| compile(&e)),
+            eqs: vec![compile(&graph_core::parser::parse(f).unwrap())],
+            cuts: vec![],
+            strict: vec![],
+            params: vec![],
+            dims: 3,
+            value: false,
+        })
+        .unwrap_or_else(|e| panic!("{label}: {e}"));
+        // 前の行の終わりに , を足す
+        if out.ends_with("}\n") {
+            out.truncate(out.len() - 1);
+            out.push_str(",\n");
+        }
+        out.push_str(&format!(
+            "{{\"src\":{:?},\"glsl\":{:?},\"eq\":{},\"cuts\":{},\"lines\":{},\"affine\":true,\"pos\":{}}}\n",
+            label, g.glsl, g.eq, g.cuts, g.lines, pos
+        ));
     }
     out.push_str("]\n");
     print!("{out}");

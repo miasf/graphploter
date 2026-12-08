@@ -2,7 +2,9 @@
   // 2D の断面の平面のボタンと、位置のスライダー・▶（往復）・速さ・⟲（文書 10 の SL2。2.4・D7・D14）。
   // 平面のボタンは、今の軸の名前で「xy」「yz」「zx」。投影のときは平面のボタンだけ出す。
   // スライダーは刻みを付けない（step="any"。表示する数だけ丸める）。数は押して書き換えられる（範囲の外の値も入れられる）。
-  // 切り口では、面の傾き θ・φ のスライダーと ▶（θ の往復）・⟲、面の式の欄（文書 10 の SL10・D17）も出す
+  // 切り口では、面の傾き θ・φ のスライダーと ▶（θ の往復）・⟲、面の式の欄（文書 10 の SL10・D17）も出す。
+  // 切り口では、平面のボタンの左に座標系を選ぶ欄（文書 10 の SL12）: 座標系を選ぶと、平面のボタンは「r 一定」など固定する座標になり、
+  // 横と奥の入れ替え ⇄ を出す。傾き・面の式の欄は出さない（D20）
   import EditableValue from './EditableValue.svelte'
   import { FLAT_PLAY_SECONDS, FLAT_SPEEDS, planeName, type FlatPlane } from './flatSlice'
 
@@ -36,15 +38,33 @@
     /** 面の式の誤り（欄の下に出す。無ければ空） */
     planeError: string
     onPlaneText: (text: string) => void
+    /** 座標面で切る座標系の候補（SL12。無ければ欄を出さない） */
+    coordOptions?: { id: number; name: string }[]
+    /** 選んだ座標系（null なら直交座標 = 平面で切る） */
+    coordId?: number | null
+    /** 座標系を選んだ（'new' は「曲面を書く…」） */
+    onCoord?: (id: number | null | 'new') => void
+    /** 座標面のとき: 座標系の座標の名前（座標系の順。表示用）。平面のボタンは「名前 一定」 */
+    coordNames?: [string, string, string] | null
+    /** 横と奥を入れ替えているか（⇄）と、入れ替える */
+    swapped?: boolean
+    onSwap?: () => void
+    /** 位置の欄の下に出す説明（「この曲面は a によりません」など。無ければ空） */
+    note?: string
+    /** ⟲ で戻す位置（座標面なら範囲の中ほど。無ければ 0） */
+    resetTo?: number
   }
   let {
     names, plane, pos, range, slice, playing, speed, onPlane, onPos, onPlay, onSpeed, onReset,
     tiltShown, tilt, tiltPlaying, onTilt, onTiltPlay, onTiltReset, planeText, planeTextUser, planeError, onPlaneText,
+    coordOptions = [], coordId = null, onCoord, coordNames = null, swapped = false, onSwap, note = '', resetTo = 0,
   }: Props = $props()
 
   const PLANES: FlatPlane[] = [2, 0, 1]
-  /** 垂直な座標の名前（「z = 0.50」の z） */
-  const normal = $derived(names[plane])
+  /** 垂直な座標の名前（「z = 0.50」の z。座標面なら固定した座標の名前「r = 1.50」） */
+  const normal = $derived(coordNames ? coordNames[plane] : names[plane])
+  /** 座標面の平面のボタンの順（座標系の順） */
+  const COORD_PLANES: FlatPlane[] = [0, 1, 2]
   /** 表示する数の桁: 範囲の 1/1000 ほど（数だけ丸める。位置そのものは丸めない） */
   const digits = $derived(Math.max(0, Math.min(6, Math.ceil(-Math.log10(Math.max(1e-9, (range[1] - range[0]) / 1000))))))
   const show = (v: number) => (Math.abs(v) < 1e-12 ? 0 : v).toFixed(digits)
@@ -55,12 +75,40 @@
 </script>
 
 <div class="flat-slice" role="group" aria-label="2D の断面">
-  <div class="planes" role="radiogroup" aria-label="断面の平面">
-    {#each PLANES as p (p)}
-      <button role="radio" aria-checked={plane === p} class:selected={plane === p}
-        title="{planeName(names, p)} 平面（{names[p]} = 一定）で{slice ? '切る' : '見る'}"
-        onclick={() => onPlane(p)}>{planeName(names, p)}</button>
-    {/each}
+  <div class="plane-row">
+    {#if slice && onCoord && (coordOptions.length > 0 || coordId !== null)}
+      <select class="coord" aria-label="切る面の座標系" title="平面（直交座標）で切るか、座標系の座標面（r = 一定 など）で切るか"
+        value={coordId === null ? '' : String(coordId)}
+        onchange={(e) => {
+          const v = e.currentTarget.value
+          onCoord(v === '' ? null : v === 'new' ? 'new' : Number(v))
+        }}>
+        <option value="">直交座標</option>
+        {#each coordOptions as c (c.id)}
+          <option value={String(c.id)}>{c.name}</option>
+        {/each}
+        <option value="new">曲面を書く…</option>
+      </select>
+    {/if}
+    <div class="planes" role="radiogroup" aria-label="断面の平面">
+      {#if coordNames}
+        {#each COORD_PLANES as p (p)}
+          <button role="radio" aria-checked={plane === p} class:selected={plane === p}
+            title="座標面 {coordNames[p]} = 一定で切る"
+            onclick={() => onPlane(p)}>{coordNames[p]} 一定</button>
+        {/each}
+      {:else}
+        {#each PLANES as p (p)}
+          <button role="radio" aria-checked={plane === p} class:selected={plane === p}
+            title="{planeName(names, p)} 平面（{names[p]} = 一定）で{slice ? '切る' : '見る'}"
+            onclick={() => onPlane(p)}>{planeName(names, p)}</button>
+        {/each}
+      {/if}
+    </div>
+    {#if coordNames && onSwap}
+      <button class="mini swap" class:on={swapped} onclick={onSwap} aria-label="横と奥を入れ替える"
+        title="横と奥の座標を入れ替える">⇄</button>
+    {/if}
   </div>
   {#if slice}
     <div class="pos">
@@ -81,9 +129,12 @@
         title={playing ? '止める' : `位置を自動で動かす（最小 → 最大 → 最小の往復。片道 ${FLAT_PLAY_SECONDS / speed} 秒）`}>{playing ? '❚❚' : '▶'}</button>
       <button class="mini speed" onclick={() => onSpeed(nextSpeed)}
         aria-label="再生の速さ（今 {speed} 倍）" title="再生の速さ（押すと {nextSpeed} 倍）">{speed}×</button>
-      <button class="mini" disabled={pos === 0 && !playing} onclick={onReset}
-        aria-label="断面の位置を 0 に戻す" title="0 に戻す（再生も止める）">⟲</button>
+      <button class="mini" disabled={pos === resetTo && !playing} onclick={onReset}
+        aria-label="断面の位置を {show(resetTo)} に戻す" title="{show(resetTo)} に戻す（再生も止める）">⟲</button>
     </div>
+    {#if note}
+      <div class="note">{note}</div>
+    {/if}
     {#if tiltShown}
     <div class="pos tilt">
       <span class="label" title="面の傾き（{normal} の軸から倒す角度）">θ</span>
@@ -132,6 +183,27 @@
 </div>
 
 <style>
+  .plane-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  select.coord {
+    font: inherit;
+    font-size: 12px;
+    padding: 3px 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--panel);
+    color: inherit;
+  }
+  .note {
+    font-size: 12px;
+    color: var(--muted, #888);
+    background: var(--panel);
+    padding: 2px 6px;
+    border-radius: 6px;
+  }
   .flat-slice {
     position: fixed;
     top: 100px;

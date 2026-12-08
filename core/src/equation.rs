@@ -67,6 +67,43 @@ pub struct Space {
     /// 座標系の座標の名前（計画 9 章の S38。例: r, theta, phi）。式の中のこの名前を、表示中の 3 つの座標に置き換える（[`rename_coords`]）。
     /// 同じ名前のパラメータより優先する
     pub coord_names: Option<[String; 3]>,
+    /// 座標系の座標面で切る（文書 10 の SL12）: 2D の切り口を、平面「縦 = c」ではなく、座標系の座標面「固定した座標 = c」にする。
+    /// 関係の行・3 変数の関数は、元の座標に「座標系の値 → 元の座標」を代入した式にして、平面の上の図形として描く（[`compile_chains`]）
+    pub surface: Option<std::rc::Rc<SurfaceMap>>,
+}
+
+/// 座標系の座標面（文書 10 の SL12）。式の変数 x, y, z は、画面の横・奥・縦に置いた座標系の座標の値（縦は固定した座標 = 切り口の位置 c）
+#[derive(Debug)]
+pub struct SurfaceMap {
+    /// 座標系の写像 T の 3 つの成分（表示中の 3 つの座標の式。変数は x, y, z と実数のパラメータ）
+    pub exprs: [Expr; 3],
+    /// 座標系の座標の名前（座標系の順。名前が無ければ x, y, z）
+    pub names: [String; 3],
+    /// 画面の横・奥・縦に置く座標の番号（縦が固定した座標）
+    pub order: [usize; 3],
+}
+
+impl SurfaceMap {
+    /// 画面の横・奥・縦に置いた座標の名前
+    pub fn placed_names(&self) -> [String; 3] {
+        self.order.map(|k| self.names[k].clone())
+    }
+}
+
+/// 座標面の断面の、画素ごとの描き方の式（文書 10 の SL12 の道 1。[`crate::gpu2d::scene_mapped`]）。
+/// `map` は座標系の写像 T の成分（変数は画面の横・奥・縦の座標の値と、詰め物の変数で `dims` 個。その後がパラメータ）、
+/// `eqs`・`cuts` は代入する前の、元の座標 x, y, z, w, …（`dims` 個）の式（その後がパラメータ）。
+/// パラメータは全部の式で同じ並び（uniform の `uParam`）
+#[derive(Debug, Clone)]
+pub struct SurfaceGpu {
+    pub map: [Program; 3],
+    pub eqs: Vec<Program>,
+    pub cuts: Vec<Program>,
+    pub strict: Vec<bool>,
+    pub params: Vec<String>,
+    pub dims: usize,
+    /// 値の塗り（3 変数の関数。`eqs` の 1 本が値）
+    pub value: bool,
 }
 
 impl Space {
@@ -93,6 +130,7 @@ impl Space {
             flat_pos: 0.0,
             complex_coords: false,
             coord_names: None,
+            surface: None,
         }
     }
 
@@ -2071,6 +2109,10 @@ fn slice_into_plane(chains: &[crate::parser::Chain], params: &Params, space: &Sp
 }
 
 pub(crate) fn compile_chains(mut chains: Vec<crate::parser::Chain>, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 座標系の座標面で切る（文書 10 の SL12）: 元の座標に座標系の写像を代入した式を、平面の上で描く
+    if let Some(map) = space.surface.clone().filter(|_| space.flat_slice) {
+        return compile_on_surface(chains, params, space, &map);
+    }
     for chain in &mut chains {
         for e in &mut chain.exprs {
             *e = rename_coords(e, space);
@@ -2094,6 +2136,278 @@ pub(crate) fn compile_chains(mut chains: Vec<crate::parser::Chain>, params: &Par
         }
     }
     compile_prepared(chains, params, space)
+}
+
+/// 座標面の断面（文書 10 の SL12）で描いた行の記録（[`take_surface`]）
+#[derive(Debug, Default)]
+pub struct SurfaceDone {
+    /// 座標面の上の式にした回数（0 なら、描かない種類の行だけだった）
+    pub count: u32,
+    /// 代入する前の式の、画素ごとの描き方の式（1 回だけ代入したとき・GPU に移せる式のときだけ）
+    pub gpu: Option<SurfaceGpu>,
+    /// 3 変数の関数の、代入する前の式（色の範囲を、直交座標の設定の箱で決める。文書 10 の 6 章 22）
+    pub range: Option<Program>,
+    /// 描かない理由（ほかの座標系の式など。None なら種類から決める）
+    pub skipped: Option<String>,
+}
+
+thread_local! {
+    static SURFACE_DONE: std::cell::RefCell<SurfaceDone> = std::cell::RefCell::new(SurfaceDone::default());
+}
+
+/// 座標面の断面で描いた行の記録を取り出す（`lib.rs` の [`crate::plot`]）。2 回以上代入したとき（± の 2 つの式など）は、
+/// 画素ごとの描き方の式を使わない（どれの式か分からない）
+pub fn take_surface() -> SurfaceDone {
+    SURFACE_DONE.with(|d| {
+        let mut d = std::mem::take(&mut *d.borrow_mut());
+        if d.count != 1 {
+            d.gpu = None;
+        }
+        d
+    })
+}
+
+/// 座標系の座標面（[`SurfaceMap`]）を作る。`map` は座標系の写像の組 `(X, Y, Z)`（座標の名前 `names` の式。名前が空なら x, y, z）、
+/// `order` は画面の横・奥・縦に置く座標の番号（縦が固定した座標）
+pub fn compile_surface_map(map: &str, names: &str, order: &[u32], params: &Params) -> Result<SurfaceMap, String> {
+    let order: [usize; 3] = match order {
+        [a, b, c] => [*a as usize, *b as usize, *c as usize],
+        _ => return Err("内部エラー: 座標面の座標の並びは 3 つにしてください".into()),
+    };
+    let mut seen = order;
+    seen.sort_unstable();
+    if seen != [0, 1, 2] {
+        return Err("内部エラー: 座標面の座標の並びが 0, 1, 2 の並べ替えになっていません".into());
+    }
+    let list: Vec<String> = names.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect();
+    let names: [String; 3] = if list.is_empty() {
+        ["x".into(), "y".into(), "z".into()]
+    } else {
+        list.try_into().map_err(|_| "内部エラー: 座標面の座標の名前は 3 つにしてください".to_string())?
+    };
+    let msg = "座標面で切る座標系の式は、座標の式を 3 つ書いてください";
+    let Expr::Tuple(items) = parse_at(map, 0, params)? else { return Err(msg.into()) };
+    let [a, b, c]: [Expr; 3] = items.try_into().map_err(|_| msg.to_string())?;
+    let xyz = ["x", "y", "z"];
+    // 座標 k の名前を、画面の位置（order[j] = k の j）の名前 x, y, z にする（同時に置き換える）
+    let slot = |v: &str| names.iter().position(|n| n == v).map(|k| Expr::Var(xyz[order.iter().position(|&o| o == k).unwrap_or(k)].into()));
+    let exprs = [a, b, c].map(|e| e.substitute(&slot));
+    for e in &exprs {
+        if matches!(e, Expr::Tuple(_) | Expr::List(_)) {
+            return Err(msg.into());
+        }
+        let mut vars = Vec::new();
+        e.collect_vars(&mut vars);
+        if let Some(v) = vars.iter().find(|v| !xyz.contains(&v.as_str()) && !params.contains_key(v.as_str())) {
+            return Err(format!("座標系の式の {v} が決まっていません（座標の名前は {}）", names.join(", ")));
+        }
+    }
+    Ok(SurfaceMap { exprs, names, order })
+}
+
+/// 座標面の断面を描く平面の空間（文書 10 の SL12）: 横・奥・縦 = 画面の位置に置いた座標系の座標の値（縦 = 位置 c）。
+/// 回転・表示していない座標は、代入する式の側に入れてあるので、ここでは 3 次元・回転なし
+pub fn surface_plane(space: &Space) -> Space {
+    let mut flat = Space::basic(3, [0, 1, 2], vec![0.0; 3]);
+    flat.flat_slice = true;
+    flat.flat_pos = space.flat_pos;
+    flat.complex_params = space.complex_params.clone();
+    flat.complex_height = space.complex_height;
+    flat
+}
+
+/// 式の中に組・行列があるか（媒介変数表示・点・ベクトル場・行列の行）
+fn has_shape(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        if matches!(x, Expr::Tuple(_) | Expr::Matrix { .. }) {
+            found.set(true);
+        }
+        None
+    });
+    found.get()
+}
+
+/// 座標系の座標面で切る（文書 10 の SL12）。関係の行と 3 変数の関数は、元の座標 p_k を b_k + Σ_a A_ka T_a(q) に同時に置き換えた式
+/// （A, b は [`Space::gpu_affine`]。回転・表示していない座標の断面の値を含む。q は画面の横・奥・縦に置いた座標系の座標の値）にして、
+/// 平面「縦 = c」の上の 2D の図形として描く。同じ座標系の式（座標の名前を使う式）は、代入せずに名前を画面の位置の名前にするだけ。
+/// 描かない種類の行（媒介変数表示・点・ベクトル場・行列・座標を使わない行・複素平面の図形・ほかの座標系の式）は、
+/// 回数を数えずに今までの道で読む（`lib.rs` が図形を捨てて、説明に「描きません」を出す）
+fn compile_on_surface(chains: Vec<crate::parser::Chain>, params: &Params, space: &Space, map: &SurfaceMap) -> Result<Plot, String> {
+    use crate::parser::Chain;
+    let mut plain = space.clone();
+    plain.surface = None;
+    let flat = surface_plane(space);
+    let xyz = ["x", "y", "z"];
+    let slot = |k: usize| Expr::Var(xyz[map.order.iter().position(|&o| o == k).unwrap_or(k)].to_string());
+    let bump = |gpu: Option<SurfaceGpu>, range: Option<Program>| {
+        SURFACE_DONE.with(|d| {
+            let mut d = d.borrow_mut();
+            d.count += 1;
+            d.gpu = gpu;
+            d.range = range;
+        })
+    };
+    let skip = |why: Option<&str>| {
+        if let Some(w) = why {
+            SURFACE_DONE.with(|d| d.borrow_mut().skipped = Some(w.to_string()));
+        }
+    };
+    // 座標系の名前を使う式
+    if let Some(names) = &space.coord_names {
+        if *names != map.names {
+            skip(Some("ほかの座標系の式"));
+            return Ok(Plot::Multi(Vec::new()));
+        }
+        // 座標の名前と、表示中の座標の名前（座標系の式では、x, y, z と書いても 1・2・3 番目の座標）を、画面の位置の名前にする
+        let shown = space.shown();
+        let mut cs = chains;
+        for c in &mut cs {
+            for e in &mut c.exprs {
+                *e = e.substitute(&|v: &str| names.iter().position(|n| n == v).or_else(|| shown.iter().position(|n| n == v)).map(slot));
+            }
+        }
+        if cs.iter().any(|c| c.exprs.iter().any(has_shape)) {
+            return compile_prepared(cs, params, &flat).or_else(|_| Ok(Plot::Multi(Vec::new())));
+        }
+        bump(None, None);
+        return compile_chains(cs, params, &flat);
+    }
+    let coord_used = |e: &Expr| {
+        let mut v = Vec::new();
+        e.collect_vars(&mut v);
+        v.iter().any(|n| coord_index(n).is_some())
+    };
+    let lone = |c: &Chain| c.rels.is_empty() && c.exprs.len() == 1;
+    let chains = split_vector_relations(crate::parser::expand_shared_bounds(chains))?;
+    let drawn_kind = !chains.iter().any(|c| c.exprs.iter().any(has_shape))
+        && chains.iter().any(|c| c.exprs.iter().any(coord_used))
+        && !chains.iter().any(|c| lone(c) && !matches!(complex_plane(&c.exprs[0], params, &plain), Ok(None)));
+    if !drawn_kind {
+        return compile_prepared(chains, params, &plain).or_else(|_| Ok(Plot::Multi(Vec::new())));
+    }
+    if space.complex_coords {
+        return Err("座標面の断面では、座標を複素数にする設定は使えません".into());
+    }
+    for c in &chains {
+        for e in &c.exprs {
+            check_dims(e, space)?;
+        }
+    }
+    if let Some((n, _, _)) = space.ranged().into_iter().find(|(n, _, _)| chains.iter().any(|c| c.exprs.iter().any(|e| e.uses_var(n)))) {
+        return Err(format!("座標面の断面では、範囲で重ねる {n} は使えません（次元の設定で固定にしてください）"));
+    }
+    // p_k = b_k + Σ_a A_ka T_a（係数 0 の項は入れない）
+    let aff = space.gpu_affine();
+    let p_of: Vec<Expr> = (0..space.dims)
+        .map(|k| {
+            let row = &aff[4 * k..4 * k + 4];
+            let mut terms: Vec<Expr> = Vec::new();
+            for (a, t) in map.exprs.iter().enumerate() {
+                let c = row[a];
+                if c == 1.0 {
+                    terms.push(t.clone());
+                } else if c != 0.0 {
+                    terms.push(Expr::Bin(BinOp::Mul, Box::new(Expr::Num(c)), Box::new(t.clone())));
+                }
+            }
+            if row[3] != 0.0 || terms.is_empty() {
+                terms.push(Expr::Num(row[3]));
+            }
+            terms.into_iter().reduce(|a, t| Expr::Bin(BinOp::Add, Box::new(a), Box::new(t))).unwrap_or(Expr::Num(0.0))
+        })
+        .collect();
+    let compose = |e: &Expr| e.substitute(&|v: &str| coord_index(v).filter(|&k| k < space.dims).map(|k| p_of[k].clone()));
+    // 3 変数の関数: 座標面の上の値を塗る（色の範囲は代入する前の式で決める）
+    if let [c] = chains.as_slice() {
+        if lone(c) && scalar_row(c, space) {
+            let e = c.exprs[0].clone();
+            let range = match scalar(e.clone(), params, space)? {
+                Plot::Scalar { prog, .. } => Some(prog),
+                _ => None,
+            };
+            let gpu = surface_gpu(&[(true, false, e.clone())], true, map, params, space);
+            let plot = scalar(compose(&e), params, &flat)?;
+            bump(gpu, range);
+            return Ok(plot);
+        }
+    }
+    // = の無い式は「縦の座標 = 式」（今までの読み方。縦の座標は直交座標の縦）
+    let shown = space.shown();
+    let mut rows = Vec::with_capacity(chains.len());
+    for c in chains {
+        if lone(&c) {
+            let e = &c.exprs[0];
+            if e.uses_var(&shown[2]) {
+                return Err(format!("{} を含む式は「… = 0」のように = を付けてください（陰関数になります）", shown[2]));
+            }
+            let at = c.pos.first().copied().unwrap_or(0);
+            rows.push(Chain { exprs: vec![Expr::Var(shown[2].clone()), e.clone()], rels: vec![Rel::Eq], pos: vec![at; 2] });
+        } else {
+            rows.push(c);
+        }
+    }
+    // 画素ごとの描き方の式（代入する前の式。隣どうしの関係ごと。リストを含む行は使わない）
+    let gpu = if rows.iter().any(|c| c.exprs.iter().any(|e| first_list(e).is_some())) {
+        None
+    } else {
+        let mut sides = Vec::new();
+        for c in &rows {
+            for (k, rel) in c.rels.iter().enumerate() {
+                let (l, r) = (c.exprs[k].clone(), c.exprs[k + 1].clone());
+                sides.push(match rel {
+                    Rel::Eq | Rel::Le | Rel::Lt => (*rel == Rel::Eq, *rel == Rel::Lt, Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r))),
+                    Rel::Ge | Rel::Gt => (false, *rel == Rel::Gt, Expr::Bin(BinOp::Sub, Box::new(r), Box::new(l))),
+                });
+            }
+        }
+        surface_gpu(&sides, false, map, params, space)
+    };
+    let composed: Vec<Chain> =
+        rows.iter().map(|c| Chain { exprs: c.exprs.iter().map(&compose).collect(), rels: c.rels.clone(), pos: c.pos.clone() }).collect();
+    let plot = compile_chains(composed, params, &flat)?;
+    bump(gpu, None);
+    Ok(plot)
+}
+
+/// 座標面の断面の、画素ごとの描き方の式（[`SurfaceGpu`]）。`sides` は (等式か, 厳密か, 左辺 − 右辺 または 右辺 − 左辺)。
+/// 等式が 2 本以上・不等式が多すぎる・GPU に移せない式なら None（代入した式のまま描く）
+fn surface_gpu(sides: &[(bool, bool, Expr)], value: bool, map: &SurfaceMap, params: &Params, space: &Space) -> Option<SurfaceGpu> {
+    let dims = space.dims;
+    if sides.iter().filter(|s| s.0).count() > 1 || sides.iter().filter(|s| !s.0).count() > crate::gpu2d::MAX_CUTS {
+        return None;
+    }
+    let coords: Vec<String> = (0..dims).map(coord_name).collect();
+    let uses = |n: &str| sides.iter().any(|(_, _, e)| e.uses_var(n)) || map.exprs.iter().any(|e| e.uses_var(n));
+    let names: Vec<String> = params
+        .iter()
+        .filter(|(n, v)| v.im == 0.0 && !coords.contains(n) && uses(n))
+        .map(|(n, _)| n.clone())
+        .collect();
+    let mut cs = space.with_hidden(params);
+    for n in names.iter().chain(&coords) {
+        cs.remove(n);
+    }
+    let mut vars: Vec<&str> = coords.iter().map(String::as_str).collect();
+    vars.extend(names.iter().map(String::as_str));
+    // 写像の式の変数: 画面の横・奥・縦の x, y, z と、引数の配列の長さを `dims` にそろえる詰め物（使わない名前）
+    let pads: Vec<String> = (3..dims).map(|k| format!("#pad{k}")).collect();
+    let mut mvars: Vec<&str> = vec!["x", "y", "z"];
+    mvars.extend(pads.iter().map(String::as_str));
+    mvars.extend(names.iter().map(String::as_str));
+    let m: Vec<Program> = map.exprs.iter().map(|e| Program::compile_with(e, &mvars, &cs).ok()).collect::<Option<_>>()?;
+    let (mut eqs, mut cuts, mut strict) = (Vec::new(), Vec::new(), Vec::new());
+    for (is_eq, s, e) in sides {
+        let p = Program::compile_with(e, &vars, &cs).ok()?;
+        if *is_eq {
+            eqs.push(p);
+        } else {
+            cuts.push(p);
+            strict.push(*s);
+        }
+    }
+    let map: [Program; 3] = m.try_into().ok()?;
+    Some(SurfaceGpu { map, eqs, cuts, strict, params: names, dims, value })
 }
 
 thread_local! {

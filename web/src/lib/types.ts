@@ -219,6 +219,26 @@ export interface Space {
   flatTilt?: [number, number]
   /** 面の式の欄に書いた文字（表示だけ。D17）。スライダーを動かしたら消す（無ければ今の面の式を灰色で出す） */
   flatPlaneText?: string
+  /**
+   * 2D の切り口を、座標系の座標面で切る（文書 10 の SL12）: 座標系の番号（CoordSystem の id）。
+   * 無い・その座標系が無ければ平面で切る（直交座標。flatCoord.ts の surfaceSystem）
+   */
+  flatCoord?: number
+  /**
+   * 座標面の状態（固定する座標・座標ごとの位置・横と奥の入れ替え）を座標系ごとに（鍵は座標系の番号）。
+   * 座標系を切り替えて戻ると、前の状態に戻る。無い座標系は flatCoord.ts の coordStateOf の既定
+   */
+  flatCoordState?: Record<string, FlatCoordState>
+}
+
+/** 座標面の断面の、1 つの座標系の状態（文書 10 の SL12。flatCoord.ts） */
+export interface FlatCoordState {
+  /** 固定する座標の番号（0〜2。座標系の座標の順）。位置 c はこの座標の値 */
+  plane: 0 | 1 | 2
+  /** 座標ごとの位置（固定する座標を切り替えても、それぞれの位置を覚える） */
+  pos: [number, number, number]
+  /** 座標ごとに、残りの 2 つの横と奥を入れ替えるか（⇄） */
+  swap: [boolean, boolean, boolean]
 }
 
 /**
@@ -1101,6 +1121,12 @@ export interface PlotRequest {
    * 無ければ 0（今までと同じ）
    */
   flatPos?: number
+  /**
+   * 座標系の座標面で切る（文書 10 の SL12）。map は座標系の写像の組（計算エンジンの式）、names は座標の名前（カンマ区切り。空なら x, y, z）、
+   * order は画面の横・奥・縦に置く座標の番号（縦が固定した座標で、flatPos はその値）。same は同じ座標系を選んだ式か
+   * （計算担当は座標系の式を送らずに、名前だけを coord_system で渡す）。計算担当は plot の前に flat_surface で渡す
+   */
+  surface?: { map: string; names: string; order: [number, number, number]; same?: boolean }
   /** 陽関数の段差の壁 */
   walls: boolean
   /** 媒介変数が4つ以上の図形の、面を描く所の分割数（1 なら範囲の両端だけ） */
