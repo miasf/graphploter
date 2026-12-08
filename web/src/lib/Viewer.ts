@@ -2050,6 +2050,8 @@ export class Viewer {
   private renderedLastTick = false
   /** 新しいシェーダーを待って前のコマの絵を残し始めた時刻（待っていなければ 0） */
   private shaderHoldSince = 0
+  /** 組み立て終わったと確かめた材質（そのときの版・色空間・トーンマッピング） */
+  private shadersReady = new WeakMap<THREE.Material, { version: number; space: string; tone: THREE.ToneMapping }>()
 
   /**
    * 次のコマで、まだ組み立て終わっていないシェーダーを使う物があれば、その組み立てを始めて（待たない）true を返す。
@@ -2060,9 +2062,10 @@ export class Viewer {
   private holdForShaders(): boolean {
     const r = this.renderer
     const markers = this.flat ? [] : Array.from(this.holeMarks.values()).filter((points) => points.visible)
-    const targets = !this.flat && this.transparency.usesTargets(this.scene, markers)
     // 光線の層・霧の箱の途中の画像向けは、今までどおり組み立て終わるまで隠す（隠せば待たなくてよい）
-    if (targets) this.ensureTargetShaders()
+    if (!this.flat && this.transparency.usesTargets(this.scene, markers)) this.ensureTargetShaders()
+    // 本体を途中の画像に描くか（半透明の面を重ねるとき）。印だけのときは本体は画面へ直接描くので、画面向けのシェーダーで比べる
+    const targets = !this.flat && this.transparency.layersInUse(this.scene)
     // 描画先が途中の画像なら、three.js は作業用の色空間・トーンマッピングなしのシェーダーを使う
     const space = targets ? THREE.ColorManagement.workingColorSpace : r.outputColorSpace
     type Props = { currentProgram?: { isReady(): boolean }; __version?: number; outputColorSpace?: string; toneMapping?: THREE.ToneMapping }
@@ -2071,10 +2074,17 @@ export class Viewer {
       const m = (o as THREE.Mesh).material
       if (!m || Array.isArray(m)) return
       if (!((o as THREE.Mesh).isMesh || (o as THREE.Line).isLine || (o as THREE.Points).isPoints || (o as THREE.Sprite).isSprite)) return
-      const p = r.properties.get(m) as Props
       const tone = !targets && m.toneMapped ? r.toneMapping : THREE.NoToneMapping
-      // 前の回に組み立てを始めた材質は、記録が新しいシェーダーに替わっているので、組み立て終わったか（isReady。終われば覚えて軽い）も見る
-      if (p.currentProgram?.isReady() && p.__version === m.version && p.outputColorSpace === space && p.toneMapping === tone) return
+      // 組み立て終わったと確かめた材質（同じ版・同じ色空間・トーンマッピング）は見ない。
+      // three.js の __version は描いたときにしか変わらないので、描かれない物（視錐台の外の目盛りの数字など）もこちらで覚えて済ませる
+      const known = this.shadersReady.get(m)
+      if (known && known.version === m.version && known.space === space && known.tone === tone) return
+      // 前の回に組み立てを始めた材質は、記録が新しいシェーダーに替わっているので、組み立て終わったか（isReady）も見る
+      const p = r.properties.get(m) as Props
+      if (p.currentProgram?.isReady() && p.__version === m.version && p.outputColorSpace === space && p.toneMapping === tone) {
+        this.shadersReady.set(m, { version: m.version, space, tone })
+        return
+      }
       pending.push(o)
     })
     if (pending.length === 0 && (!targets || this.transparency.compositeReady(this.compileTarget))) {
@@ -2094,6 +2104,7 @@ export class Viewer {
       m.forceSinglePass = keep
       const program = (r.properties.get(m) as Props).currentProgram
       if (program && !program.isReady()) ready = false
+      else if (program) this.shadersReady.set(m, { version: m.version, space, tone: !targets && m.toneMapped ? r.toneMapping : THREE.NoToneMapping })
     }
     r.setRenderTarget(prev)
     // 半透明の面を重ねる段の最後のシェーダー（初めて途中の画像に描くとき）

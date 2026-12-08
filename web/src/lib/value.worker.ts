@@ -13,13 +13,22 @@ export interface ValueJob {
   values: Float64Array
   defs: string
 }
-export type ValueReply = { id: number; value: number } | { id: number; error: string }
+/** transient: 式のせいでない失敗（計算エンジンの読み込みの失敗）。窓口は覚えない */
+export type ValueReply = { id: number; value: number } | { id: number; error: string; transient?: boolean }
 
-const ready = init({ module_or_path: wasmSource() })
+// 読み込みに失敗したら、依頼ごとに誤りの返事を送る（捕まえないと返事が来ず、窓口が依頼ごとに時間切れまで待つ）
+const ready: Promise<string | null> = init({ module_or_path: wasmSource() }).then(
+  () => null,
+  (e: unknown) => `計算エンジンを読み込めませんでした（${e instanceof Error ? e.message : String(e)}）`,
+)
 
 self.onmessage = async (ev: MessageEvent<ValueJob>) => {
-  await ready
   const { id, text, names, values, defs } = ev.data
+  const failed = await ready
+  if (failed !== null) {
+    ;(self as unknown as Worker).postMessage({ id, error: failed, transient: true } satisfies ValueReply)
+    return
+  }
   let reply: ValueReply
   try {
     if (defs !== '') definitions(defs)

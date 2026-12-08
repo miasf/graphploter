@@ -9,6 +9,7 @@
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { dragHandleData, evalBounds, evalValue, exprError, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
   import { evalValueOff } from './lib/valueClient'
+  import { Generations } from './lib/valueQueue'
   import { decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
@@ -3192,6 +3193,8 @@
   let integralValues = $state<Record<number, { partial?: string; value?: number; error?: string; whole?: number; parts?: { positive: number; negative: number }; length?: number; lengthError?: string }>>({})
   /** 式ごとの、値の計算の予定・最後に計算した時刻・最後の計算にかかった時間 */
   const integralValueJobs = new Map<number, { timer?: ReturnType<typeof setTimeout>; last: number; cost: number }>()
+  /** 式ごとの、積分の図の値を頼んだ世代（古い run の呼び戻しが、後から古い進み具合の値で上書きしないように） */
+  const integralValueGens = new Generations<number>()
 
   /**
    * 進み具合までの積分の値を計算し直す。スライダーを動かし続けている間（ドラッグ・▶ の再生）も、間をあけて計算する
@@ -3204,6 +3207,7 @@
     const job = integralValueJobs.get(item.id) ?? { last: -Infinity, cost: 0 }
     integralValueJobs.set(item.id, job)
     clearTimeout(job.timer)
+    const gen = integralValueGens.next(item.id)
     if (!partial) {
       integralValues[item.id] = {}
       return
@@ -3212,6 +3216,8 @@
     // まだ届いていなければ null で、届いたら run がもう一度呼ばれる（覚えた結果を受け取って次の値を頼む）
     const value = (latex: string, part: string) => evalValueOff(latex, currentParams(), run, currentDefinitions(item), `integral-${part}:${item.id}`)
     const run = () => {
+      // 新しく頼み直した後に届いた古い呼び戻しは捨てる（古い partial などを閉じ込めている）
+      if (!integralValueGens.current(item.id, gen)) return
       const t0 = performance.now()
       const r = value(partial, 'partial')
       // 式全体の値（式が値でなければ（y = … など）出さない。行を隠していても出せるよう、行の値の表示とは別に計算する）
@@ -3273,13 +3279,17 @@
   const sectionJobs = new Map<number, string>()
   const SECTION_PER_FRAME = 8
 
-  /** 断面積 1 点（覚えていれば覚えた値。WASM の準備がまだなら undefined で、準備ができたら again を呼ぶ） */
-  function sectionValue(item: PlotItem, prefix: string, latex: string, again: () => void, slot: string): number | string | undefined {
-    const key = prefix + latex
+  /** 断面積を求めるときのパラメータ・定義と、それから作った覚えの鍵の頭 */
+  type SectionInputs = { params: Record<string, ParamValue>; defs: string; prefix: string }
+
+  /** 断面積 1 点（覚えていれば覚えた値。まだなら undefined で、届いたら again を呼ぶ） */
+  function sectionValue(item: PlotItem, at: SectionInputs, latex: string, again: () => void, slot: string): number | string | undefined {
+    const key = at.prefix + latex
     const hit = sectionNumbers.get(key)
     if (hit !== undefined) return hit
-    // 値の Worker で（まだなら undefined。届いたら again）
-    const r = evalValueOff(latex, currentParams(), again, currentDefinitions(item), `${slot}:${item.id}`)
+    // 値の Worker で（まだなら undefined。届いたら again）。鍵の prefix を作ったときのパラメータ・定義で計算する
+    // （届くのは後なので、今のパラメータで計算すると、古いパラメータの鍵の下に新しい値を覚えてしまう）
+    const r = evalValueOff(latex, at.params, again, at.defs, `${slot}:${item.id}`)
     if (r === null) return undefined
     const v = 'value' in r ? r.value : r.error
     if (sectionNumbers.size > 20000) sectionNumbers.clear()
@@ -3294,7 +3304,10 @@
       if (sectionCurves[item.id]) delete sectionCurves[item.id]
       return
     }
-    const prefix = `${JSON.stringify(currentParams())}\u0000${currentDefinitions(item)}\u0000`
+    const params = currentParams()
+    const defs = currentDefinitions(item)
+    const prefix = `${JSON.stringify(params)}\u0000${defs}\u0000`
+    const inputs: SectionInputs = { params, defs, prefix }
     const key = `${prefix}${sec.formula}\u0000${sec.range.join(',')}`
     let cur = sectionCurves[item.id]
     if (!cur || cur.key !== key) {
@@ -3316,7 +3329,7 @@
           const latex = area(now.xs[k])
           const cached = sectionNumbers.has(prefix + latex)
           if (!cached && fresh >= SECTION_PER_FRAME) break
-          const v = sectionValue(item, prefix, latex, () => requestAnimationFrame(frame), 'section-curve')
+          const v = sectionValue(item, inputs, latex, () => requestAnimationFrame(frame), 'section-curve')
           if (v === undefined) {
             waiting = true
             break
@@ -3335,7 +3348,7 @@
     }
     // 今の x₀ の断面積（値の行と、グラフの点）
     const at = sec.at
-    const v = sectionValue(item, prefix, sec.area(at), () => updateIntegral(item, 0), 'section-at')
+    const v = sectionValue(item, inputs, sec.area(at), () => updateIntegral(item, 0), 'section-at')
     sectionCurves[item.id] = { ...cur, at, value: typeof v === 'number' ? v : undefined, valueError: typeof v === 'string' ? v : undefined }
   }
 
@@ -3509,10 +3522,13 @@
   /** 定積分の近似の値（式の id → 近似の値・正確な値・誤り） */
   let riemannValues = $state<Record<number, { approx?: number; exact?: number; error?: string }>>({})
   const riemannTimers = new Map<number, ReturnType<typeof setTimeout>>()
+  /** 式ごとの、近似の値を頼んだ世代（古い n の和を閉じ込めた呼び戻しを捨てる） */
+  const riemannGens = new Generations<number>()
 
   /** 近似の値と正確な積分の値を計算し直す（n を動かし続けても固まらないよう、少し待ってから） */
   function updateRiemannValues(item: PlotItem, rv: ReturnType<typeof riemannDisplay>) {
     clearTimeout(riemannTimers.get(item.id))
+    const gen = riemannGens.next(item.id)
     if (!rv) {
       delete riemannValues[item.id]
       return
@@ -3522,6 +3538,7 @@
       return
     }
     const run = () => {
+      if (!riemannGens.current(item.id, gen)) return
       const defs = currentDefinitions(item)
       // 値の Worker で（届いたら run がもう一度呼ばれる）
       const a = evalValueOff(rv.sum, currentParams(), run, defs, `riemann-sum:${item.id}`)

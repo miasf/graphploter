@@ -248,7 +248,14 @@ export class SurfaceTransparency {
    * three.js は描画先が画像だと色空間・トーンマッピングの違う別のシェーダーを使うので、Viewer が重いシェーダーを先に裏で組み立てるのに使う
    */
   usesTargets(scene: THREE.Scene, markers: readonly THREE.Points[]): boolean {
-    if (markers.length > 0) return true
+    return markers.length > 0 || this.layersInUse(scene)
+  }
+
+  /**
+   * 本体（不透明の物・半透明の面）を途中の画像に描くか（半透明の面を重ねるときだけ）。印だけのときは、印の深さを途中の画像に
+   * 取るだけで本体は画面へ直接描くので false（シェーダーの色空間・トーンマッピングは画面向け）
+   */
+  layersInUse(scene: THREE.Scene): boolean {
     const blended = this.renderer.extensions.has('EXT_color_buffer_float') || this.renderer.extensions.has('EXT_color_buffer_half_float')
     if (!blended) return false
     let found = false

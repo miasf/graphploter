@@ -39,7 +39,8 @@ function ensureWorker(): Worker {
     const { key, timer } = current
     clearTimeout(timer)
     current = null
-    queue.finish(key, 'error' in r ? { error: r.error } : Number.isFinite(r.value) ? { value: r.value } : { error: '値が有限ではありません' })
+    if ('error' in r) queue.finish(key, { error: r.error }, !r.transient)
+    else queue.finish(key, Number.isFinite(r.value) ? { value: r.value } : { error: '値が有限ではありません' })
   }
   // Worker の中で捕まえられなかった誤り: 作り直し、計算していた依頼を誤りにする
   w.onerror = (e) => {
