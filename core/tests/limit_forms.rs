@@ -268,3 +268,161 @@ fn pointwise_limits_are_fast() {
 }
 
 
+
+// ---- ベクトルの極限（文書 2 の X6。D13）----
+
+/// 行をコンパイルしたときの誤り（描けるなら None）
+fn line_error(src: &str, defs: &str) -> Option<String> {
+    let ps = Params::new();
+    let _d = expand::install(expand::Defs::parse(defs, &ps));
+    equation::compile_with(src, &ps, &equation::Space::standard()).err()
+}
+
+/// ベクトルの極限の結果（`MeshResult::vector_limit` を読んだもの）
+struct Vector {
+    vars: usize,
+    failed: i64,
+    /// 成分ごとの (状態, 値)。状態は 0 判定できない, 1 有限, 2 発散, 3 振動, 4 違う値
+    parts: Vec<(u8, f64)>,
+    /// 結論の文と、成分ごとの理由の文
+    texts: Vec<String>,
+}
+
+fn vector(m: &MeshResult) -> Vector {
+    let f = m.vector_limit();
+    assert!(!f.is_empty(), "ベクトルの極限の結果が無い（{}）", m.kind());
+    let n = f[0] as usize;
+    let at = 1 + n + 2;
+    let count = f[at] as usize;
+    let parts = (0..count).map(|i| (f[at + 2 + 6 * i] as u8, f[at + 3 + 6 * i])).collect();
+    let texts = m.vector_limit_texts().split('\n').map(String::from).collect();
+    Vector { vars: n, failed: f[at + 1] as i64, parts, texts }
+}
+
+/// 値の欄（V0）の組（`[形 2, 個数 1, 長さ, numeric, 全部の個数, (re, im) × 長さ]`）。組でなければ None
+fn shown_tuple(m: &MeshResult) -> Option<Vec<f64>> {
+    let v = m.values();
+    (v.len() >= 5 && v[0] == 2.0).then(|| {
+        assert_eq!(v[3], 1.0, "数値の手続きを通った値（≈）");
+        v[5..].chunks_exact(2).map(|c| c[0]).collect()
+    })
+}
+
+fn assert_close(got: &[f64], want: &[f64], tol: f64, what: &str) {
+    assert_eq!(got.len(), want.len(), "{what}: {got:?}");
+    for (g, w) in got.iter().zip(want) {
+        assert!((g - w).abs() <= tol, "{what}: {got:?}（期待 {want:?}）");
+    }
+}
+
+#[test]
+fn vector_bodies_one_variable() {
+    // (sin t / t, (1 − cos t)/t) → (1, 0)。値の欄は「≈ (1, 0)」
+    let m = run("@lim(t,0) ((sin(t))/t, (1-cos(t))/t)", "", &[], false, 0);
+    assert_eq!(m.kind(), "ベクトルの極限");
+    let r = vector(&m);
+    assert_eq!((r.vars, r.failed), (1, -1));
+    assert_eq!(r.parts.iter().map(|p| p.0).collect::<Vec<_>>(), [1, 1]);
+    assert_close(&shown_tuple(&m).expect("値の欄"), &[1.0, 0.0], 1e-9, "t → 0");
+    assert_eq!(r.texts[0], "", "全部の成分が収束するときは結論の誤りの文が無い");
+    // 図: 曲線 t ↦ F(t)（点線）と、極限の点 (1, 0) の白丸
+    let mut m = m;
+    assert!(m.take_limit_source().len() > 300);
+    let holes = m.take_holes();
+    assert_eq!(holes.len(), 3);
+    assert!((holes[0] - 1.0).abs() < 1e-6 && holes[1].abs() < 1e-6 && holes[2] == 0.0, "{holes:?}");
+
+    // t → ∞ の 3 成分 (1/t, e^{−t}, t/(t + 1)) → (0, 0, 1)
+    let m = run("@lim(t,∞) (1/t, e^(-t), t/(t+1))", "", &[], false, 0);
+    assert_close(&shown_tuple(&m).expect("値の欄"), &[0.0, 0.0, 1.0], 1e-9, "t → ∞");
+    assert_eq!(vector(&m).failed, -1);
+
+    // (t, 1/t): 2 つ目の成分が発散するので、極限は無い（値なし）
+    let m = run("@lim(t,0) (t, 1/t)", "", &[], true, 0);
+    let r = vector(&m);
+    assert_eq!(r.failed, 1);
+    assert_eq!(r.parts[0], (1, 0.0));
+    assert_eq!(r.parts[1].0, 2);
+    assert_eq!(r.texts[0], "2 つ目の成分が発散するので、極限はありません");
+    assert!(shown_tuple(&m).is_none() && m.values().is_empty(), "{:?}", m.values());
+    // 式の中に組み込むと、その文の誤り
+    let e = line_error("@lim(t,0) (t, 1/t) + (1, 1)", "").expect("誤り");
+    assert!(e.contains("2 つ目の成分が発散する"), "{e}");
+}
+
+#[test]
+fn vector_names_and_functions() {
+    // 値が組の関数 F(t) と、組み込んだ式（極限の組 + 組）
+    let m = run("@lim(t,0) F(t)", "F(t) = (sin(t)/t, t^2 + 2)", &[], true, 0);
+    assert_close(&shown_tuple(&m).expect("値の欄"), &[1.0, 2.0], 1e-9, "F(t)");
+    let m = run("@lim(t,0) ((sin(t))/t, t) + (1, 1)", "", &[], true, 0);
+    assert_close(&shown_tuple(&m).expect("値の欄"), &[2.0, 1.0], 1e-9, "組み込み");
+    // 片側（t → 0⁺）: (|t|/t, t) → (1, 0)。両側では 1 つ目の成分の左右が違う
+    let m = run("@lim(t,0,1) ((abs(t))/t, t)", "", &[], true, 0);
+    assert_close(&shown_tuple(&m).expect("値の欄"), &[1.0, 0.0], 1e-9, "片側");
+    let r = vector(&run("@lim(t,0) ((abs(t))/t, t)", "", &[], true, 0));
+    assert_eq!((r.failed, r.parts[0].0), (0, 4));
+    assert_eq!(r.texts[0], "1 つ目の成分の左極限と右極限が違うので、極限はありません");
+    // 振動（sin(1/t)）
+    let r = vector(&run("@lim(t,0) (t, sin(1/t))", "", &[], true, 0));
+    assert_eq!(r.texts[0], "2 つ目の成分が振動するので、極限はありません");
+    // 座標を使うベクトルの極限は、まだ書けない
+    let e = line_error("@lim(t,0) (t x, t)", "").expect("誤り");
+    assert!(e.contains("座標を使うベクトルの極限"), "{e}");
+}
+
+#[test]
+fn vector_variable_limits() {
+    // lim_{𝐱→(0,0)} f(𝐱)、f(x, y) = xy/(x² + y²): X0 と同じ経路で「存在しない」
+    let defs = "f(x,y) = (x y)/(x^2+y^2)";
+    let m = run("@mlim({vec_x},(0,0)) f({vec_x})", defs, &[], false, 0);
+    assert_eq!(m.kind(), "多変数の極限");
+    assert_eq!(m.multi_limit_vars(), "x,y");
+    let f = m.multi_limit();
+    assert_eq!(f[3], 2.0, "違う値の経路");
+    assert!(m.multi_limit_paths().contains("y = x（x > 0）"));
+    assert!(m.values().is_empty());
+    // 近づく先が \mathbf 0（エンジンには 0）: 成分の数は f の引数の数から
+    let m = run("@mlim({vec_x},0) f({vec_x})", defs, &[], false, 0);
+    assert_eq!(m.multi_limit_vars(), "x,y");
+    // 近づく先がベクトルの名前
+    let m = run("@mlim({vec_x},{vec_a}) f({vec_x})", "f(x,y) = x^2 + y\n{vec_a} = (1, 2)", &[], false, 0);
+    assert!((m.multi_limit()[4] - 3.0).abs() < 1e-9, "{:?}", &m.multi_limit()[..6]);
+
+    // lim_{𝐱→(0,0,0)} sin‖𝐱‖/‖𝐱‖ → 1 に近づいて見える
+    let m = run("@mlim({vec_x},(0,0,0)) ((sin @norm({vec_x}))/(@norm({vec_x})))", "", &[], false, 0);
+    assert_eq!(m.multi_limit_vars(), "x,y,z");
+    let f = m.multi_limit();
+    assert_eq!(f[4], 1.0, "近づいて見える");
+    assert!((f[5] - 1.0).abs() < 1e-9);
+    // 中身がほかに x を使うなら、変数の名前は x₁, x₂
+    let m = run("@mlim({vec_x},(0,0)) (@norm({vec_x}) + x)", "", &[("x", 1.0)], false, 0);
+    assert_eq!(m.multi_limit_vars(), "x₁,x₂");
+    // 成分の数が決まらない
+    let e = line_error("@mlim({vec_x},0) ((sin @norm({vec_x}))/(@norm({vec_x})))", "").expect("誤り");
+    assert!(e.contains("成分の数が決まりません"), "{e}");
+    let e = line_error("@mlim({vec_x},{vec_b}) @norm({vec_x})", "").expect("誤り");
+    assert!(e.contains("定義されていません"), "{e}");
+}
+
+#[test]
+fn vector_bodies_several_variables() {
+    // (sin x / x, x y²/(x² + y²)) → (1, 0) に近づいて見える
+    let m = run("@mlim((x,y),(0,0)) ((sin(x))/x, (x y^2)/(x^2+y^2))", "", &[], false, 0);
+    assert_eq!(m.kind(), "ベクトルの極限");
+    let r = vector(&m);
+    assert_eq!((r.vars, r.failed), (2, -1));
+    assert_close(&shown_tuple(&m).expect("値の欄"), &[1.0, 0.0], 1e-9, "多変数");
+    // 図は無い（パネルだけ）
+    let mut m = m;
+    assert!(m.take_limit_source().is_empty() && m.take_holes().is_empty());
+
+    // (x, xy/(x² + y²)): 2 つ目の成分が経路で違う値（存在しない）。理由に経路と値
+    let m = run("@mlim((x,y),(0,0)) (x, (x y)/(x^2+y^2))", "", &[], false, 0);
+    let r = vector(&m);
+    assert_eq!(r.failed, 1);
+    assert_eq!(r.parts[1].0, 4);
+    assert_eq!(r.texts[0], "2 つ目の成分が経路によって違う値に近づくので、極限はありません");
+    assert!(r.texts[2].contains("y = x（x > 0） に沿うと 0.5"), "{}", r.texts[2]);
+    assert!(m.values().is_empty());
+}

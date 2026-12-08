@@ -2107,6 +2107,7 @@
       item.error = undefined
       item.limit = undefined
       item.multiLimit = undefined
+      item.vectorLimit = undefined
       item.value = undefined
       item.directional = undefined
       refreshConditions()
@@ -2184,6 +2185,7 @@
       item.error = undefined
       item.limit = undefined
       item.multiLimit = undefined
+      item.vectorLimit = undefined
       item.value = undefined
       item.directional = undefined
       item.info = undefined
@@ -2301,6 +2303,7 @@
       item.sequenceTable = undefined
       item.limit = undefined
       item.multiLimit = undefined
+      item.vectorLimit = undefined
       item.value = undefined
       item.directional = undefined
       item.valuePaint = undefined
@@ -2319,6 +2322,7 @@
     item.error = undefined
     item.limit = item.latex === inputLatex ? res.limit : undefined
     item.multiLimit = item.latex === inputLatex ? res.multiLimit : undefined
+    item.vectorLimit = item.latex === inputLatex ? res.vectorLimit : undefined
     item.value = item.latex === inputLatex ? res.value : undefined
     item.directional = item.latex === inputLatex ? res.directional : undefined
     item.directionalLessonData = item.latex === inputLatex && item.directionalLesson ? res.directionalLesson : undefined
@@ -2546,6 +2550,8 @@
       ? '(表示範囲の外か、値が計算できません)'
       : /^複素平面の点/.test(res.kind)
       ? '点'
+      : res.vectorLimit
+      ? '' // ベクトルの極限（文書 2 の X6）: 図の曲線は元の関数の点線なので、点の数は出さない
       : res.mesh.curve
       ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') ? 9 : 3)).toLocaleString()} 個の点`
       : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
@@ -3041,6 +3047,7 @@
     item.sequenceTable = undefined
     item.limit = undefined
     item.multiLimit = undefined
+    item.vectorLimit = undefined
     item.value = undefined
     item.directional = undefined
     // 初めて出てきた範囲の名前（∬_D の D）には、範囲の欄に雛形を入れておく

@@ -1337,6 +1337,16 @@ impl Parser<'_> {
         }
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
         let body = self.term()?;
+        // ベクトルの名前の変数 `@mlim({vec_x}, 近づく先)`（\lim_{\mathbf x\to\mathbf a}。文書 2 の X6）: 成分の数は展開のときに決める
+        // （近づく先が組・ベクトルの名前・0）。変数 1 つの節にしておき、展開（`Expander::vector_variable`）が変数の組の形に読み替える
+        if let Expr::Var(v) = &left {
+            if v.starts_with("vec_") {
+                if right.uses_var(v) {
+                    return err("極限の変数を、近づく先にも使っています", pos);
+                }
+                return Ok(Expr::Binder { op: MLIM.into(), var: v.clone(), args: vec![right], body: Box::new(body) });
+            }
+        }
         let (Expr::Tuple(names), Expr::Tuple(targets)) = (&left, &right) else {
             return err("多変数の極限は (x, y) → (a, b) の形で書いてください", pos);
         };

@@ -64,6 +64,7 @@ import { proxyOff, wasmSource } from './wasmLoad'
 import { regionNormals } from './regionNormals'
 import { convergenceInfo } from './convergenceText'
 import { multiLimitInfo } from './multiLimitText'
+import { vectorLimitInfo } from './vectorLimitText'
 
 /** 特殊関数の代理（docs/plan-performance.md の Q1）を使うか。画面の ?proxy=0 で切る（Worker の名前で渡る） */
 const PROXY = !proxyOff()
@@ -808,6 +809,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const multiLimit = multiLimitInfo(r.multi_limit(), r.multi_limit_vars(), r.multi_limit_paths())
     const multiPaths = multiLimit ? r.take_multi_paths() : undefined
     const multiPathValues = multiLimit ? r.take_multi_path_values() : undefined
+    // 中身がベクトルの極限だけの行（文書 2 の X6）: 成分ごとの結果。1 変数なら曲線 t ↦ F(t) を元の関数の点線の所に
+    const vectorLimit = vectorLimitInfo(r.vector_limit(), r.vector_limit_vars(), r.vector_limit_texts())
     const value = shownValue(r.values())
     // 点での方向微分の確かめ（文書 2 の W1）
     const directional = directionalReport(r.ddir_report(), r.ddir_name())
@@ -815,7 +818,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const lesson = (req.flags & PLOT_DIRECTIONAL) !== 0 ? lessonData(r.ddir_lesson()) : undefined
     const directionalLesson = lesson && withReport(lesson, directional)
     const limitPoint = limit ? r.take_limit_point() : undefined
-    const limitSource = limit ? r.take_limit_source() : undefined
+    const limitSource = limit || vectorLimit ? r.take_limit_source() : undefined
     const limitSourceTarget = limit ? r.take_limit_source_target() : undefined
     const holesTarget = r.take_holes_target()
     const marks = r.take_marks()
@@ -1010,7 +1013,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed])]
-    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), value, directional, ...(directionalLesson ? { directionalLesson } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), value, directional, ...(directionalLesson ? { directionalLesson } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()

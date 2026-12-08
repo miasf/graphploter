@@ -412,6 +412,8 @@ pub enum Plot {
     Limit { graph: crate::limit::Graph, report: crate::limit::Report },
     /// 多変数の極限だけの行（文書 2 の X0）。経路ごとの判定と、図（3D は元の関数の曲面と経路の線、2D は経路の線）
     MultiLimit(Box<crate::multilimit::MultiLimit>),
+    /// 中身がベクトルの極限だけの行（文書 2 の X6）。成分ごとの判定と、1 変数なら曲線 $t \mapsto \mathbf F(t)$ と極限の点
+    VectorLimit(Box<crate::vectorlimit::VectorLimit>),
     /// 常微分方程式（計画 M9）。状態 $\mathbf y$ の右辺 `rhs`（変数は状態の名前と独立変数）、初期値の組（組み合わせの数だけ解く）
     Ode(Box<Ode>),
     /// パラメータの定義 `name = value`。`uses` は右辺で使われたほかのパラメータ。
@@ -522,6 +524,7 @@ impl Plot {
                 None => "極限".into(),
             },
             Plot::MultiLimit(_) => "多変数の極限".into(),
+            Plot::VectorLimit(_) => "ベクトルの極限".into(),
             Plot::Multi(ps) => format!("{} × {}", ps.first().map_or(String::new(), |p| p.kind_label()), ps.len()),
             Plot::SetImage(image) => image.label().into(),
             Plot::ComplexPlane { label, .. } => label.clone(),
@@ -575,7 +578,7 @@ impl Plot {
     pub fn used_params(&self) -> Vec<String> {
         let progs: Vec<&Program> = match self {
             Plot::Explicit { prog, .. } | Plot::Implicit { prog, .. } | Plot::Scalar { prog, .. } | Plot::Limit { graph: crate::limit::Graph::Function(prog), .. } => vec![prog],
-            Plot::Limit { .. } => return Vec::new(),
+            Plot::Limit { .. } | Plot::VectorLimit(_) => return Vec::new(),
             Plot::MultiLimit(m) => {
                 let mut out = m.body.used_params().to_vec();
                 for n in m.surface.iter().flat_map(|s| s.used_params()) {
@@ -988,6 +991,7 @@ fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     }
     match crate::expand::limit_line(op, var, args, body, params)? {
         crate::expand::LimitLine::Panel(graph, report) => Ok(Some(Plot::Limit { graph, report })),
+        crate::expand::LimitLine::Vector(v) => Ok(Some(Plot::VectorLimit(v))),
         crate::expand::LimitLine::Pointwise(names) => {
             // 表示中の座標のうち、横の座標だけを使うか（表示していない座標・外の極限の変数などは数えない）
             let shown = space.shown();
@@ -1019,6 +1023,7 @@ fn multi_limit_line(source: &str, var: &str, args: &[Expr], body: &Expr, params:
             let panel = *panel;
             Ok(Some(Plot::MultiLimit(Box::new(crate::multilimit::MultiLimit { report: panel.report, body: panel.body, surface }))))
         }
+        crate::expand::MultiLine::Vector(v) => Ok(Some(Plot::VectorLimit(v))),
         crate::expand::MultiLine::Pointwise(names) => {
             let shown = space.shown();
             let uses = |k: usize| names.iter().any(|n| *n == shown[k]);

@@ -558,6 +558,8 @@ export interface PlotItem extends PlotStyle {
   limit?: LimitResult
   /** 多変数の極限だけの行の結果（文書 2 の X0。保存しない） */
   multiLimit?: MultiLimitResult
+  /** 中身がベクトルの極限だけの行の結果（文書 2 の X6。保存しない） */
+  vectorLimit?: VectorLimitResult
   /** 定数の式の値（計算エンジンが f64 で返したもの。文書 2 の V1。保存しない） */
   value?: ShownValue
   /** 点での方向微分を定義の極限でも確かめた結果（文書 2 の W1。値の下に説明を出す。保存しない） */
@@ -1336,6 +1338,8 @@ export type PlotResponse =
       limit?: LimitResult
       /** 多変数の極限だけの行の結果（文書 2 の X0） */
       multiLimit?: MultiLimitResult
+      /** 中身がベクトルの極限だけの行の結果（文書 2 の X6） */
+      vectorLimit?: VectorLimitResult
       /** 定数の式の値（座標・媒介変数を使う式では無い） */
       value?: ShownValue
       /** 点での方向微分の確かめ（点での方向微分を使う式だけ。文書 2 の W1） */
@@ -1467,6 +1471,34 @@ export interface MultiLimitResult {
   a: number
   b: number
   paths: MultiLimitPath[]
+}
+
+/** ベクトルの極限の 1 つの成分（文書 2 の X6。計算エンジンの `vectorlimit::Part`） */
+export interface VectorLimitPart {
+  /** finite: 有限の値（多変数は「どの経路でも近づいて見える」）、diverges: 発散（value は ±∞、左右・経路で符号が違えば NaN）、
+   * oscillating: 振動、differ: 左右・経路で違う値、unknown: 判定できない */
+  state: 'unknown' | 'finite' | 'diverges' | 'oscillating' | 'differ'
+  value: number
+  /** 1 変数の左右の極限（多変数は無い） */
+  left?: LimitBehavior
+  right?: LimitBehavior
+  /** 理由の文（多変数で有限でないとき、根拠の経路と値。ほかは空） */
+  detail: string
+}
+
+/** 中身がベクトルの極限だけの行の結果（文書 2 の X6。D13） */
+export interface VectorLimitResult {
+  /** 極限の変数の名前（1 変数なら 1 つ） */
+  vars: string[]
+  /** 近づく先（1 変数は ±∞ も） */
+  point: number[]
+  side: number
+  sequence: boolean
+  parts: VectorLimitPart[]
+  /** 名指しした成分の番号（全部の成分が有限の値に近づけば −1） */
+  failed: number
+  /** 結論の文（「2 つ目の成分が発散するので、極限はありません」。全部有限なら空） */
+  reason: string
 }
 
 export interface LimitResult {
