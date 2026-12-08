@@ -26,4 +26,18 @@ check(group.samples.map((s) => s.items.length), [1, 2, 1, 1, 1, 1, 1, 2])
 check(latexToText(group.samples[7].items[1].latex), 'y=x')
 // 媒介変数の範囲が 0〜2π
 check(group.samples[2].items[0].options?.ranges?.t, ['0', String.raw`2\pi`])
+// 群「断面」（文書 10 の SL11）: 11 個、どれも 2D の切り口で開き（slice）、断面の ▶ を始める。名前は群の中で重ならない（一覧の鍵）
+const slices = SAMPLE_GROUPS.find((g) => g.title === '断面')
+if (!slices) throw new Error('群「断面」が無い')
+check(slices.samples.length, 11, '断面の数')
+check(new Set(slices.samples.map((s) => s.label)).size, 11, '断面の名前')
+check(slices.samples.every((s) => s.slice !== undefined && s.view !== undefined), true, '断面と表示範囲')
+check(slices.samples.every((s) => s.slice!.play === true || s.slice!.playTilt === true), true, '▶')
+for (const s of slices.samples) for (const si of s.items) latexToText(si.latex)
+// 位置は設定の箱の中
+check(slices.samples.every((s) => s.slice!.pos === undefined || Math.abs(s.slice!.pos) <= s.view!.half), true, '位置')
+// (5) は傾きの ▶、(9)〜(11) は座標面（球・円柱・球）、(11) は設定の箱 ±8 と A(r) のグラフ
+check(slices.samples[4].slice, { pos: 1, playTilt: true }, '円錐曲線')
+check(slices.samples.map((s) => s.slice!.coord ?? null), [null, null, null, null, null, null, null, null, 'sphere', 'cylinder', 'sphere'], '座標面')
+check([slices.samples[10].view!.half, slices.samples[10].items[0].options?.sliceGraph], [8, true], '電子の雲')
 console.log('samples.test.ts ok')

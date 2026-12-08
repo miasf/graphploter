@@ -23,7 +23,7 @@
   import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, snapToStep, stopValue } from './lib/params'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
-  import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleView, type IntegralViewSetting } from './lib/samples'
+  import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
@@ -38,6 +38,7 @@
     ComplexMode,
     CoordSystem,
     IntegralViewInfo,
+    CoordPreset,
     CutRequest,
     CutStyle,
     Domain,
@@ -1786,7 +1787,7 @@
       // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
       inset: { requests: insetRequests, open: insetOpen, active: insetActive, ms: Object.fromEntries(insetMs), slow: [...insetSlow].map((k) => Number(k.split('\u0000')[0])) },
       surfaceShape: { requests: surfaceShapeRequests, ready: !!surfaceShape, distortion: surfaceDistortion, scale: viewer?.flatScaleNow() ?? null, unrollable: surfaceUnrollable },
-      sliceArea: { requests: sliceAreaRequests, rows: Object.fromEntries(Object.entries(sliceAreas).map(([id, s]) => [id, { stage: s.stage, total: s.data?.total, support: s.data?.support, error: s.error }])) },
+      sliceArea: { requests: sliceAreaRequests, rows: Object.fromEntries(Object.entries(sliceAreas).map(([id, s]) => [id, { stage: s.stage, total: s.data?.total, support: s.data?.support, error: s.error, c: s.data?.c, a: s.data?.a }])) },
       // ためた格子（SL5）: 頼みの数（段ごと）・式ごとの段・段ごとの時間・鍵が今のものか・層（大きさ・出しているか）。表示していない座標の速い道で頼まなかった回数
       volume: {
         requests: volumeRequests,
@@ -5534,6 +5535,7 @@
         playingSlices = []
         playingMorph = []
         stopFlatPlay()
+        stopTiltPlay()
         animationChanged()
       }
       await runSampleSweep(
@@ -5541,14 +5543,17 @@
           viewer: v,
           idle: benchIdle,
           stopAll,
-          animating: () => anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingMorph.length > 0,
+          animating: () => anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingMorph.length > 0 || playingFlat || playingTilt,
           errors: () => items.filter((it) => it.error).map((it) => ({ latex: it.latex, error: it.error! })),
           async load(s) {
             stopAll()
             for (const it of [...items]) removeItem(it)
             folders = []
             for (const c of [...coordSystems]) removeCoord(c.id)
+            // 断面の例（群「断面」）の平面・位置・傾きを、次の例に持ち越さない
+            prepareSampleSlice(undefined)
             if (flat) setFlat(false)
+            syncViewerFlatPos()
             resolution = 150
             implicitResolution = 80
             applyView({ dims: 3, half: 5 })
@@ -5737,7 +5742,10 @@
       if (play) togglePlayMorph(coordSys)
       if (toFlat && !flat) setFlat(true)
     }
-    if (sample.flat !== undefined && sample.flat !== flat) setFlat(sample.flat)
+    // 断面の例（文書 10 の SL11）は 2D の切り口で開く。断面の状態は式を足す前に決め、頼み直しは最後に 1 回（finishSampleSlice）
+    if (view || sample.slice) prepareSampleSlice(sample.slice)
+    const toFlat = sample.slice ? true : sample.flat
+    if (toFlat !== undefined && toFlat !== flat) setFlat(toFlat)
     // 範囲の欄の中身と「向きを逆にする」（文書 11 の BD8）。式を足す前に入れる
     for (const [name, latex] of Object.entries(sample.regions ?? {})) setRegion(name, latex)
     for (const name of sample.reversed ?? []) if (!reversedRegions.includes(name)) setRegionReversed(name, true)
@@ -5754,6 +5762,7 @@
       if (!view) schedule(row, 0)
     }
     if (view) applyView(view)
+    if (view || sample.slice) finishSampleSlice(sample.slice)
     // 積分の図を出す例（学習用。進み具合を途中にしておく）。integralView は、見せ方の設定（文書 12 の IV9）も開いたときの値にする
     if (sample.integral !== undefined || sample.integralView) {
       const iv = sample.integralView
@@ -5763,6 +5772,9 @@
         if (sample.integralRows && !sample.integralRows.includes(k)) continue
         if (!hasIntegral(it.latex) || integralItem(it)) continue
         toggleIntegral(it)
+        // 断面の例（SL11）: 積分だけの行は図を出すと隠れるが、断面の積分のグラフ A(c) は見えている行に出るので、表示に戻す
+        // （2D の切り口では、この行は何も描かない。3D では値の高さの平面）
+        if (sample.slice && hiddenForIntegral.delete(it.id)) toggle(it)
         if (sample.integral !== undefined) setIntegralProgress(it, sample.integral)
         if (sample.riemann) setRiemann(it, sample.riemann.method, sample.riemann.n)
         if (iv) openIntegralView(it, iv)
@@ -5782,6 +5794,71 @@
     // 追加した式が見えるところまで一覧を動かす
     await tick()
     listEl.lastElementChild?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  }
+
+  /**
+   * サンプルの断面の状態（文書 10 の SL11）: 再生を止め、切り口・平面・位置・傾き・座標面を例の値にする（slice が無ければ既定:
+   * 投影・xy 平面・位置 0・傾き 0・平面で切る。view の例が前の例の傾きや座標面を持ち越さないように）。式を足す前に呼び、state を書くだけ（頼まない）
+   */
+  function prepareSampleSlice(sl: SampleSlice | undefined) {
+    stopFlatPlay()
+    stopTiltPlay()
+    clearPick()
+    viewer?.clearPoi()
+    planeError = ''
+    flatSlice = !!sl
+    space.flatPlaneText = undefined
+    space.flatTilt = sl?.tilt && !sl.coord ? [sl.tilt[0], sl.tilt[1]] : undefined
+    space.flatCoord = undefined
+    space.flatPlane = undefined
+    space.flatPos = undefined
+    if (!sl) return
+    if (sl.coord) {
+      const id = sampleSliceCoord(sl.coord)
+      const st = coordStateOf(space, id)
+      const k = sl.plane ?? 0
+      st.plane = k
+      st.swap[k] = !!sl.swap
+      if (sl.unroll === false) st.unroll = false
+      else delete st.unroll
+      space.flatCoordState = withCoordState(space, id, st)
+      space.flatCoord = id
+      return
+    }
+    const plane = sl.plane ?? 2
+    const pos: [number, number, number] = [0, 0, 0]
+    pos[plane] = sl.pos ?? 0
+    space.flatPlane = plane
+    space.flatPos = pos
+  }
+
+  /** 座標面で切る例の座標系: 用意した座標系（式・範囲が初めのまま）があれば使い回し、無ければ作る（座標面で切るだけなので、3D の座標系の格子は切る） */
+  function sampleSliceCoord(preset: CoordPreset): number {
+    const p = COORD_PRESETS[preset]
+    const same = coordSystems.find((c) => c.preset === preset && JSON.stringify([c.map, c.ranges]) === JSON.stringify([p.map, p.ranges]))
+    if (same) return same.id
+    const id = createCoord(preset)
+    const made = coordSystems.find((c) => c.id === id)
+    if (made) made.grid = { on: false, faces: made.grid?.faces ?? 4 }
+    return id
+  }
+
+  /** サンプルの断面の仕上げ（applyView の後。座標面の位置は設定の箱から決まる作る範囲で決める）: 全部を 1 回頼み直し、▶ を始める */
+  function finishSampleSlice(sl: SampleSlice | undefined) {
+    const sys = surfaceSys()
+    if (sl?.coord && sys) {
+      // 固定した座標は例の値（無ければ作る範囲の中ほど）、ほかの座標は範囲の外なら中ほど
+      const st = coordStateOf(space)
+      const rs = surfaceRanges(sys)
+      for (const k of [0, 1, 2] as const) {
+        if (k === st.plane) st.pos[k] = sl.pos ?? startPosition(rs[k])
+        else if (!(st.pos[k] >= rs[k][0] && st.pos[k] <= rs[k][1])) st.pos[k] = startPosition(rs[k])
+      }
+      space.flatCoordState = withCoordState(space, sys.id, st)
+    }
+    surfaceRearranged()
+    if (sl?.play) toggleFlatPlay()
+    if (sl?.playTilt) toggleTiltPlay()
   }
 
   /** 積分の図を、サンプルの設定（見どころの状態）で開く。順番は、計算し直す設定（対象・色の種類・曲面・平らに広げる）を先に、動かすだけの設定を後に */

@@ -45,6 +45,31 @@ export interface Sample {
   /** 範囲の欄で「向きを逆にする」を入れておく範囲の名前（文書 11 の BD6） */
   reversed?: string[]
   coord?: { preset: CoordPreset; morph: number; play?: boolean; flat?: boolean; ranges?: [[string, string], [string, string], [string, string]] }
+  /** 2D の切り口で開く例（文書 10 の SL11。群「断面」）。flat は要らない（いつも 2D） */
+  slice?: SampleSlice
+}
+
+/**
+ * サンプルを開いたときの 2D の断面（文書 10 の SL11）。App.svelte の addSample が、2D・切り口にしてから、この平面・位置・傾き・座標面にする。
+ * slice の無い view の例は、断面の状態を既定（投影・xy 平面・位置 0・傾き 0・平面で切る）に戻す
+ */
+export interface SampleSlice {
+  /** 平面（2 = xy、0 = yz、1 = zx。flatSlice.ts の planeOf と同じ）。座標面なら固定する座標の番号（座標系の順）。無ければ 2（座標面は 0） */
+  plane?: 0 | 1 | 2
+  /** 位置 c（無ければ 0。座標面は作る範囲の中ほど） */
+  pos?: number
+  /** 開いたら位置の ▶（往復）を始める */
+  play?: boolean
+  /** 面の傾き [θ, φ]（度。SL10。座標面では使わない） */
+  tilt?: [number, number]
+  /** 開いたら傾きの ▶（θ を 0° → 90° → 0° で往復）を始める */
+  playTilt?: boolean
+  /** 座標系の座標面で切る（SL12）: 用意した座標系（式・範囲が初めのままのものがあれば使い回す。無ければ格子を切って作る） */
+  coord?: CoordPreset
+  /** 座標面の横と奥を入れ替える（⇄） */
+  swap?: boolean
+  /** 座標面の「長さで開く」を切る（無ければ既定の入。SL13） */
+  unroll?: false
 }
 
 /** 積分の図を開くときの設定（App.svelte の PlotItem の同名の項目へ写す。保存しない値も、開いたときの値として渡せる） */
@@ -443,6 +468,94 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       {
         label: '⌊x⌋ + ⌊y⌋ + ⌊z⌋ = 0（解が体積を持つ）',
         items: [{ latex: '\\left\\lfloor x\\right\\rfloor+\\left\\lfloor y\\right\\rfloor+\\left\\lfloor z\\right\\rfloor=0', options: { color: '#2d70b3' } }],
+      },
+    ],
+  },
+  // ---- 断面（文書 10 の SL11）: どれも 2D の切り口で開き、断面の ▶（往復）を始める。(9)〜(11) は座標系の座標面で切る（SL12・SL13） ----
+  {
+    title: '断面',
+    samples: [
+      {
+        label: '球の中の密度 — 3 重積分の断面の塗りと、断面の積分のグラフ A(z)（∫A dz = 64π/15）',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: '\\iiint_{x^2+y^2+z^2\\le4}\\left(1-\\frac{x^2+y^2+z^2}{4}\\right)dV' }],
+        integral: 1,
+        slice: { play: true },
+      },
+      {
+        label: 'トーラスの断面 — yz 平面で切ると、2 つの円板がつながって 1 つに（x = 1 で 8 の字）',
+        view: { dims: 3, half: 3.5 },
+        items: [{ latex: '\\left(\\sqrt{x^2+y^2}-2\\right)^2+z^2\\le1', options: { color: '#c74440' } }],
+        slice: { plane: 0, play: true },
+      },
+      {
+        label: 'z = x² − y² の等高線 — c の符号で双曲線の向きが変わる（c = 0 で 2 本の直線）',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: 'z=x^2-y^2', options: { color: '#2d70b3', lineWidth: 4 } }],
+        slice: { play: true },
+      },
+      {
+        label: 'ジャイロイド — 断面の迷路が、位置とともに組み替わる',
+        view: { dims: 3, half: 4 },
+        items: [{ latex: '\\sin x\\cos y+\\sin y\\cos z+\\sin z\\cos x=0', options: { color: '#388c46', lineWidth: 4 } }],
+        slice: { play: true },
+      },
+      {
+        label: '円錐曲線 — 円錐を傾けた面で切る（円 → 楕円 → 放物線（θ = 45°）→ 双曲線）',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: 'x^2+y^2=z^2', options: { color: '#6042a6', lineWidth: 4 } }],
+        slice: { pos: 1, playTilt: true },
+      },
+      {
+        label: '3 変数の関数 sin x cos y · z — 断面の値の塗り（z = 0 で全部 0、z の符号で色が反転）',
+        view: { dims: 3, half: 4 },
+        items: [{ latex: '\\sin x\\cos y\\cdot z' }],
+        slice: { play: true },
+      },
+      {
+        label: 'ベクトル場 (−yz, xz, 0) — z = c の面の中で回る（c の符号で向きが反転）',
+        view: { dims: 3, half: 3 },
+        items: [{ latex: '\\left(-yz,xz,0\\right)', options: { color: '#2d70b3' } }],
+        slice: { play: true },
+      },
+      {
+        label: '4 変数 f(x, y, z, t) — 時刻 t のスライダーで動く密度（t も ▶ で再生）',
+        view: { dims: 3, half: 3 },
+        openFolder: true,
+        play: 't',
+        items: [
+          { latex: 't=0', param: 't', options: { slider: { min: 0, max: 6.2832, complex: false, stack: false } } },
+          { latex: 'e^{-\\left(\\left(x-1.5\\cos t\\right)^2+\\left(y-1.5\\sin t\\right)^2+\\left(z-\\sin t\\right)^2\\right)}' },
+        ],
+        slice: { play: true },
+      },
+      {
+        label: '球の上の地図 — 球座標の r 一定（横 φ・奥 θ）。緯線・経線と、赤道の丸い球・北極の横に伸びた球',
+        view: { dims: 3, half: 3 },
+        openFolder: true,
+        items: [
+          { latex: 'z=\\left[-1.5,-1,-0.5,0,0.5,1,1.5\\right]', options: { color: '#2d70b3', lineWidth: 3 } },
+          { latex: 'y=x', options: { color: '#388c46', lineWidth: 3 } },
+          { latex: 'x^2+\\left(y-2\\right)^2+z^2\\le0.25', options: { color: '#c74440' } },
+          { latex: 'x^2+y^2+\\left(z-2\\right)^2\\le0.25', options: { color: '#fa7e19' } },
+        ],
+        slice: { coord: 'sphere', plane: 0, swap: true, pos: 2, play: true },
+      },
+      {
+        label: '円柱を開く — 円柱座標の r 一定を長さで開く（z = x が 1 周期の波 z = r cos(s/r)、y = 1 は r < 1 で消える）',
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'z=x', options: { color: '#2d70b3', lineWidth: 4 } },
+          { latex: 'y=1', options: { color: '#c74440', lineWidth: 4 } },
+        ],
+        slice: { coord: 'cylinder', plane: 0, play: true },
+      },
+      {
+        label: '電子の雲を同心球で見る — 2p 軌道の密度 z²e^{−r}。濃い球面は r = 2、A(r) = 4πr⁴e^{−r}/3 の山は r = 4',
+        view: { dims: 3, half: 8 },
+        // 色の範囲は 0〜0.55（いちばん濃い所 4e^{−2} ≈ 0.54 まで。自動の 1 %〜99 % では r = 2 の極の近くが色の端に張り付く）
+        items: [{ latex: 'z^2e^{-\\sqrt{x^2+y^2+z^2}}', options: { sliceGraph: true, paintRange: [0, 0.55] } }],
+        slice: { coord: 'sphere', plane: 0, swap: true, play: true },
       },
     ],
   },
