@@ -261,3 +261,200 @@ fn multivariable_limits_are_fast() {
         assert!(best <= limit, "{src}: {best:.1} ms（上限 {limit} ms）");
     }
 }
+
+// ---- 文書 2 の X1: 極座標の円の上の最大 M(r) と、山の頂上の追跡 ----
+
+/// 円の上の最大の並び（`MultiReport::radial` の `Radial::flatten`）を読んだもの
+struct Radial {
+    /// 0 調べていない・1 縮む・2 縮まない・3 はっきりしない
+    state: u8,
+    limit: f64,
+    /// M(r) ≈ C r^p の p・C（縮むと言えないときは NaN）
+    p: f64,
+    /// 追った経路の番号（無ければ −1）
+    traced: i64,
+    /// 使えた段の数（初めから続く段。丸めの雑音・精度の下限で切る）
+    usable: usize,
+    /// 段ごとの (r, M(r), 頂上の θ)
+    levels: Vec<[f64; 3]>,
+}
+
+fn radial(m: &MeshResult) -> Radial {
+    let f = m.multi_limit_radial();
+    assert!(f.len() >= 8, "円の上の最大の結果が無い: {f:?}");
+    let count = f[5] as usize;
+    let levels = (0..count).map(|j| [f[8 + 3 * j], f[9 + 3 * j], f[10 + 3 * j]]).collect();
+    Radial { state: f[0] as u8, limit: f[1], p: f[2], traced: f[4] as i64, usable: f[6] as usize, levels }
+}
+
+const SHRINKS: u8 = 1;
+const STAYS: u8 = 2;
+
+impl Radial {
+    /// 使えた段の最後の M(r)
+    fn last_sup(&self) -> f64 {
+        self.levels[self.usable - 1][1]
+    }
+}
+
+/// 追った経路の (形 [3, 軸, 符号, c, m, 0], 状態, 値, 式)
+fn traced(r: &Read, rad: &Radial) -> ([f64; 6], u8, f64, String) {
+    assert!(rad.traced >= 0, "追った経路が無い");
+    let i = rad.traced as usize;
+    (r.paths[i].0, r.paths[i].1, r.paths[i].2, r.texts[i].clone())
+}
+
+#[test]
+fn ridge_along_a_cubic() {
+    // x³y/(x⁶ + y²): y = x³ の上だけ 0.5（X0 のべき m = 3 の経路でも見つかる）。円の上の最大は 0.5 のまま縮まず、
+    // 山の頂上を追うと y ≈ x³ に沿って 0.5
+    let m = run("@mlim((x,y),(0,0)) (x^3 y)/(x^6+y^2)");
+    let r = read(&m);
+    assert_eq!(r.verdict, DIFFER);
+    let rad = radial(&m);
+    assert_eq!(rad.state, STAYS, "{:?}", rad.levels);
+    assert_eq!(rad.limit, 0.0);
+    assert!(rad.usable >= 30, "使えた段 {}", rad.usable);
+    assert!((rad.last_sup() - 0.5).abs() < 0.01, "M(r) = {}", rad.last_sup());
+    let (kind, state, value, text) = traced(&r, &rad);
+    assert_eq!(kind[0], 3.0);
+    assert_eq!(state, 1, "{text}");
+    assert!((value - 0.5).abs() < 1e-3, "{text}: {value}");
+    assert!((kind[4] - 3.0).abs() < 0.05, "{text}: m = {}", kind[4]);
+    assert!((kind[3] - 1.0).abs() < 0.05, "{text}: c = {}", kind[3]);
+    assert!(text.starts_with("y ≈ "), "{text}");
+}
+
+#[test]
+fn ridge_narrower_than_any_path() {
+    // x⁵y/(x¹⁰ + y²): X0 の経路（直線・m = 2, 3 のべき）では全部 0。山の幅は r⁴ で細くなるが、見失わずに追い、
+    // y ≈ x⁵ に沿うと 0.5 なので「存在しない」
+    let m = run("@mlim((x,y),(0,0)) (x^5 y)/(x^10+y^2)");
+    let r = read(&m);
+    let rad = radial(&m);
+    assert!(r.paths[..72].iter().all(|p| p.1 == 1 && p.2.abs() < 1e-9), "X0 の経路は全部 0");
+    assert_eq!(rad.state, STAYS, "{:?}", rad.levels);
+    assert!((rad.last_sup() - 0.5).abs() < 0.01, "M(r) = {}", rad.last_sup());
+    assert_eq!(r.verdict, DIFFER);
+    assert_eq!(r.b, rad.traced, "根拠は追った経路");
+    assert_eq!(r.paths[r.a as usize].2, 0.0);
+    let (kind, state, value, text) = traced(&r, &rad);
+    assert_eq!(state, 1, "{text}");
+    assert!((value - 0.5).abs() < 1e-3, "{text}: {value}");
+    assert!((kind[4] - 5.0).abs() < 0.1, "{text}: m = {}", kind[4]);
+    assert!(!has_value(&m), "存在しない極限に値を出した");
+    // 理由の文（式の中に組み込んだとき）にも、追った経路が出る
+    assert!(run_with("z = @mlim((h,k),(0,0)) (h^5 k)/(h^10+k^2)", &[], false).is_err());
+}
+
+#[test]
+fn circle_maximum_shrinks() {
+    // 円の上の差の最大 M(r) ≈ C r^p の p（X1 の完了の条件）
+    for (src, limit, p, tol) in [
+        ("@mlim((x,y),(0,0)) (x^2 y^2)/(x^2+y^2)", 0.0, 2.0, 0.05),
+        ("@mlim((x,y),(0,0)) (x y)/sqrt(x^2+y^2)", 0.0, 1.0, 0.05),
+        ("@mlim((x,y),(0,0)) sin(x^2+y^2)/(x^2+y^2)", 1.0, 4.0, 0.1),
+        // ゆっくり縮む（比 2^(−0.1) ≈ 0.93 が続くが、追った経路も 0 に近づく）
+        ("@mlim((x,y),(0,0)) abs(x)^0.1 sign(y)", 0.0, 0.1, 0.01),
+        // 半径の向きにだけ速く振動する（雑音と見誤らない）
+        ("@mlim((x,y),(0,0)) (x^2+y^2) sin(1/(x^2+y^2))", 0.0, 2.0, 0.2),
+    ] {
+        let m = run(src);
+        let r = read(&m);
+        let rad = radial(&m);
+        assert_eq!(r.verdict, LOOKS, "{src}");
+        assert_eq!(rad.state, SHRINKS, "{src}: {:?}", rad.levels);
+        assert!((rad.limit - limit).abs() < 1e-9, "{src}: L = {}", rad.limit);
+        assert!((rad.p - p).abs() < tol, "{src}: p = {}", rad.p);
+        assert!(rad.traced < 0, "{src}: 縮むなら追わない");
+        assert!(has_value(&m), "{src}");
+    }
+}
+
+#[test]
+fn rounding_noise_is_not_a_ridge() {
+    // 桁落ちのある式（(e^(x+y) − 1 − x − y)/√(x² + y²) → 0）: 点の近くでは丸めの雑音が 1/r で大きくなる。
+    // 雑音の段は使わず、M(r) ≈ C r で縮んで見える（雑音を「縮まない」「山」と言わない）
+    let m = run("@mlim((x,y),(0,0)) (e^(x+y)-1-x-y)/sqrt(x^2+y^2)");
+    let r = read(&m);
+    let rad = radial(&m);
+    assert_eq!(r.verdict, LOOKS);
+    assert_eq!(rad.state, SHRINKS, "{:?}", rad.levels);
+    assert!((rad.p - 1.0).abs() < 0.05, "p = {}", rad.p);
+    assert!(rad.usable < rad.levels.len(), "雑音の段を使っていない");
+    // 全微分の定義の式（X0 の 3 つの点）も、円の上の最大で縮んで見える
+    let (x, y) = (-0.7499996699999998, -2.99999922);
+    let src = format!(
+        "@mlim((h,k),(0,0)) ((sin({x:?}+h) cos({y:?}+k) - sin({x:?}) cos({y:?}) - h cos({x:?}) cos({y:?}) + k sin({x:?}) sin({y:?}))/sqrt(h^2+k^2))"
+    );
+    let m = run(&src);
+    assert_eq!(read(&m).verdict, LOOKS);
+    let rad = radial(&m);
+    assert_eq!(rad.state, SHRINKS, "{:?}", rad.levels);
+    assert!((rad.p - 1.0).abs() < 0.05, "p = {}", rad.p);
+}
+
+#[test]
+fn radial_only_for_two_variables_with_a_finite_value() {
+    // 3 変数・どの経路でも ∞ の極限は、円の上の最大を調べない
+    let m = run("@mlim((x,y,z),(0,0,0)) sin(x^2+y^2+z^2)/(x^2+y^2+z^2)");
+    assert_eq!(radial(&m).state, 0);
+    let m = run("@mlim((x,y),(0,0)) 1/(x^2+y^2)");
+    assert_eq!(radial(&m).state, 0);
+    // 原点でない点: 丸めなしに表せる深さまでで調べる（x² + y² → 5 は縮む。(x − 1)³(y − 2)/((x − 1)⁶ + (y − 2)²) は縮まない）
+    let m = run("@mlim((x,y),(1,2)) (x^2+y^2)");
+    let rad = radial(&m);
+    assert_eq!(read(&m).verdict, LOOKS);
+    assert_eq!(rad.state, SHRINKS, "{:?}", rad.levels);
+    assert!((rad.p - 1.0).abs() < 0.05, "p = {}", rad.p);
+    let m = run("@mlim((x,y),(1,2)) ((x-1)^3 (y-2))/((x-1)^6+(y-2)^2)");
+    let r = read(&m);
+    let rad = radial(&m);
+    assert_eq!(r.verdict, DIFFER);
+    assert_eq!(rad.state, STAYS, "{:?}", rad.levels);
+    let (kind, _, value, text) = traced(&r, &rad);
+    assert!((value - 0.5).abs() < 1e-3, "{text}: {value}");
+    assert!((kind[4] - 3.0).abs() < 0.05, "{text}");
+    assert!(text.starts_with("y − 2 ≈ "), "{text}");
+}
+
+#[test]
+fn radial_picture() {
+    // 極座標の図の格子（段 × 720 の g − L）と、3D の追った経路の線
+    let mut m = run("@mlim((x,y),(0,0)) (x^5 y)/(x^10+y^2)");
+    let rad = radial(&m);
+    let grid = m.take_multi_radial_grid();
+    assert_eq!(grid.len(), rad.levels.len() * 720);
+    // 頂上の θ は 0 に近づく（y ≈ x⁵ の山）
+    let last = rad.levels[rad.usable - 1][2];
+    assert!(last.abs() < 1e-6 || (last - 2.0 * std::f64::consts::PI).abs() < 1e-6, "{last}");
+    let paths = m.take_multi_paths();
+    let values = m.take_multi_path_values();
+    assert_eq!(paths.len(), 3 * values.len());
+    assert!(values.iter().any(|v| (v - 0.5).abs() < 1e-3), "追った経路の線（値 0.5）がある");
+}
+
+/// 時間: 2 変数で 400 ms 以内（X0 と合わせて。X1 の完了の条件。3 回の最短）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn radial_is_fast() {
+    for src in [
+        "@mlim((x,y),(0,0)) (x^3 y)/(x^6+y^2)",
+        "@mlim((x,y),(0,0)) (x^5 y)/(x^10+y^2)",
+        "@mlim((x,y),(0,0)) (x^2 y^2)/(x^2+y^2)",
+        "@mlim((x,y),(0,0)) (x y)/sqrt(x^2+y^2)",
+        "@mlim((x,y),(0,0)) sin(x^2+y^2)/(x^2+y^2)",
+        "@mlim((x,y),(0,0)) (x y)/(x^2+y^2)",
+    ] {
+        let best = (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                let m = run(src);
+                assert!(!m.multi_limit_radial().is_empty());
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min);
+        println!("{src}: {best:.1} ms");
+        assert!(best <= 400.0, "{src}: {best:.1} ms（上限 400 ms）");
+    }
+}

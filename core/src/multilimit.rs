@@ -37,6 +37,9 @@ pub enum PathKind {
     Line { dir: [f64; 3] },
     /// べき: 変数 `dep` のずれ $= c \times$（変数 `drv` のずれ）$^m$、変数 `drv` のずれ $= \pm s$（`sign`）。ほかの変数は点のまま
     Power { drv: usize, dep: usize, c: f64, m: i32, sign: f64 },
+    /// 円の上の最大の山の頂上を追った経路（2 変数。文書 2 の X1。[`crate::multiradial`]）: 軸 `axis`（θ = axis·π/2）の向きのずれ $u = s$ と、
+    /// 直交する向きのずれ $\sigma c\, u^m$（`sign` が σ）。形に合わなければ c, m は NaN
+    Traced { axis: u8, sign: f64, c: f64, m: f64 },
 }
 
 impl PathKind {
@@ -51,6 +54,7 @@ impl PathKind {
                 o[dep] = c * t.powi(m);
                 o
             }
+            PathKind::Traced { axis, sign, c, m } => crate::multiradial::traced_offsets(axis, sign, c, m, s),
         }
     }
 
@@ -62,14 +66,16 @@ impl PathKind {
             PathKind::Line { dir } => dir.iter().filter(|v| **v != 0.0).count() != 2,
             PathKind::Power { c, m, .. } if n == 2 => m == 2 && c.abs() == 1.0,
             PathKind::Power { c, .. } => c == 1.0,
+            PathKind::Traced { .. } => true,
         }
     }
 
-    /// 画面に渡す 6 つの数: 直線 [1, 向き…, 0, 0]、べき [2, drv, dep, c, m, sign]
+    /// 画面に渡す 6 つの数: 直線 [1, 向き…, 0, 0]、べき [2, drv, dep, c, m, sign]、追った経路 [3, axis, sign, c, m, 0]
     pub fn flatten(&self) -> [f64; 6] {
         match *self {
             PathKind::Line { dir } => [1.0, dir[0], dir[1], dir[2], 0.0, 0.0],
             PathKind::Power { drv, dep, c, m, sign } => [2.0, drv as f64, dep as f64, c, f64::from(m), sign],
+            PathKind::Traced { axis, sign, c, m } => [3.0, f64::from(axis), sign, c, m, 0.0],
         }
     }
 
@@ -124,6 +130,7 @@ impl PathKind {
                 parts.extend((0..n).filter(|&i| i != drv && i != dep).map(fixed));
                 format!("{}{}", parts.join(", "), side(drv, sign))
             }
+            PathKind::Traced { axis, sign, c, m } => crate::multiradial::describe_traced(axis, sign, c, m, vars, point),
         }
     }
 }
@@ -197,6 +204,8 @@ pub struct MultiReport {
     pub point: Vec<f64>,
     pub paths: Vec<PathResult>,
     pub verdict: Verdict,
+    /// 極座標の円の上の差の最大（2 変数で、比べる有限の値があるときだけ。文書 2 の X1）
+    pub radial: Option<Box<crate::multiradial::Radial>>,
 }
 
 impl MultiReport {
@@ -495,7 +504,11 @@ pub fn analyze(body: &Program, vars: &[String], point: &[f64]) -> MultiReport {
     push_samples(&kinds, point, &mut cols, &mut valid);
     let (states, verdict) = judge(&evaluate(body, &cols, &valid));
     let paths = kinds.into_iter().zip(states).map(|(kind, state)| PathResult { kind, state }).collect();
-    MultiReport { vars: vars.to_vec(), point: point.to_vec(), paths, verdict }
+    let mut report = MultiReport { vars: vars.to_vec(), point: point.to_vec(), paths, verdict, radial: None };
+    if point.len() == 2 {
+        crate::multiradial::add_radial(&mut report, body);
+    }
+    report
 }
 
 /// 多変数の極限だけの行（D9）: 結果と、図に描く中身
@@ -535,7 +548,7 @@ impl MultiLimit {
             let p = &self.report.paths[j];
             let length = match p.kind {
                 PathKind::Line { dir } => dir.iter().map(|v| v * v).sum::<f64>().sqrt(),
-                PathKind::Power { .. } => 1.0,
+                PathKind::Power { .. } | PathKind::Traced { .. } => 1.0,
             };
             for &s in &ss {
                 let o = p.kind.offsets(s / length);

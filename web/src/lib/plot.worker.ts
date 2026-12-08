@@ -63,7 +63,7 @@ import { lessonData, withReport } from './directionalLesson'
 import { proxyOff, wasmSource } from './wasmLoad'
 import { regionNormals } from './regionNormals'
 import { convergenceInfo } from './convergenceText'
-import { multiLimitInfo } from './multiLimitText'
+import { multiLimitInfo, multiRadialInfo } from './multiLimitText'
 import { vectorLimitInfo } from './vectorLimitText'
 import { preimageLimitInfo } from './preimageLimitText'
 
@@ -808,6 +808,9 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const limit = limitResult(r)
     // 多変数の極限だけの行（文書 2 の X0）: 結果と、経路の線（値で色を付ける）
     const multiLimit = multiLimitInfo(r.multi_limit(), r.multi_limit_vars(), r.multi_limit_paths())
+    // 2 変数の極限の、極座標の円の上の差の最大と極座標の図の格子（文書 2 の X1）
+    const radial = multiLimit ? multiRadialInfo(r.multi_limit_radial(), r.take_multi_radial_grid()) : undefined
+    if (multiLimit && radial) multiLimit.radial = radial
     const multiPaths = multiLimit ? r.take_multi_paths() : undefined
     const multiPathValues = multiLimit ? r.take_multi_path_values() : undefined
     // 中身がベクトルの極限だけの行（文書 2 の X6）: 成分ごとの結果。1 変数なら曲線 t ↦ F(t) を元の関数の点線の所に
@@ -1037,6 +1040,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         res.mesh.complexValues.buffer,
         ...(res.sequenceTable ? [res.sequenceTable.buffer as ArrayBuffer] : []),
         ...(res.limit?.samples.length ? [res.limit.samples.buffer as ArrayBuffer] : []),
+        ...(res.multiLimit?.radial?.grid ? [res.multiLimit.radial.grid.buffer as ArrayBuffer] : []),
         ...(res.mesh.volume ? [res.mesh.volume.values.buffer] : []),
         ...(res.mesh.volume?.normals ? [res.mesh.volume.normals.buffer as ArrayBuffer] : []),
         ...(res.mesh.outline ? [res.mesh.outline.buffer] : []),

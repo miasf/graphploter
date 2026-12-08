@@ -1454,7 +1454,8 @@ export type LimitBehavior =
 export interface MultiLimitPath {
   /** 経路の式（「y = x（x > 0）」） */
   text: string
-  kind: 'line' | 'power'
+  /** traced: 円の上の差の最大の山の頂上を追った経路（文書 2 の X1） */
+  kind: 'line' | 'power' | 'traced'
   /** 経路に沿った極限。undefined は標本が取れない経路（定義されない・点の近くを細かく表せない。判定に数えない） */
   state: LimitBehavior | { kind: 'undefined' }
 }
@@ -1475,6 +1476,31 @@ export interface MultiLimitResult {
   a: number
   b: number
   paths: MultiLimitPath[]
+  /** 極座標の円の上の差の最大（2 変数で、比べる有限の値があるときだけ。文書 2 の X1） */
+  radial?: MultiLimitRadial
+}
+
+/** 多変数の極限の、極座標の円の上の差の最大 M(r) = max_θ |g(r, θ) − L|（文書 2 の X1。計算エンジンの `multiradial::Radial`） */
+export interface MultiLimitRadial {
+  /** shrinks: M(r) が縮んで見える、stays: 縮まない（山の頂上を追った経路を経路の一覧に足した）、unclear: どちらとも言えない */
+  state: 'shrinks' | 'stays' | 'unclear'
+  /** 比べる値 L */
+  limit: number
+  /** M(r) ≈ C r^p（縮むときだけ。無ければ NaN） */
+  p: number
+  c: number
+  /** 追った経路の、経路の一覧の中の番号（無ければ −1） */
+  traced: number
+  /** 段ごとの半径 r_j = R 2^(−j)・M(r_j)・いちばん高い山の頂上の θ（使えない段は NaN） */
+  radii: number[]
+  sup: number[]
+  tops: number[]
+  /** 初めから続く、使えた段の数（その先は丸めの雑音・精度の下限で使わない） */
+  usable: number
+  /** θ の格子の数（0〜2π を等分） */
+  angles: number
+  /** 極座標の図: 段 × angles の g − L（段ごとに θ = 0 から） */
+  grid?: Float32Array
 }
 
 /** ベクトルの極限の 1 つの成分（文書 2 の X6。計算エンジンの `vectorlimit::Part`） */

@@ -74,6 +74,7 @@ pub mod pick;
 pub mod multilimit;
 pub mod vectorlimit;
 pub mod preimage;
+pub mod multiradial;
 
 use wasm_bindgen::prelude::*;
 
@@ -679,6 +680,20 @@ impl MeshResult {
     /// 経路の線の点ごとの値（その経路の極限の値。有限でなければ NaN。色分けに使う）
     pub fn take_multi_path_values(&mut self) -> Vec<f32> {
         self.multi.as_mut().map_or_else(Vec::new, |m| std::mem::take(&mut m.values))
+    }
+
+    /// 多変数の極限の、極座標の円の上の差の最大（文書 2 の X1。[`multiradial::Radial::flatten`]）: `[状態 (0 調べていない, 1 縮む,
+    /// 2 縮まない, 3 はっきりしない), L, p, C, 追った経路の番号 (無ければ −1), 段の数 J, 使えた段の数 U, 角の数 K, (r, M(r), 頂上の θ) × J]`。
+    /// 多変数の極限の行でなければ空
+    pub fn multi_limit_radial(&self) -> Vec<f64> {
+        self.multi.as_ref().map_or_else(Vec::new, |m| {
+            m.report.radial.as_ref().map_or_else(multiradial::Radial::empty_flat, |r| r.flatten())
+        })
+    }
+
+    /// 極座標の図の格子（段 × 角の数の g − L。段ごとに θ = 0 から）。円の上の差の最大を調べていなければ空
+    pub fn take_multi_radial_grid(&mut self) -> Vec<f32> {
+        self.multi.as_mut().and_then(|m| m.report.radial.as_mut()).map_or_else(Vec::new, |r| std::mem::take(&mut r.grid))
     }
 
     /// 1 行に Σ^∞・広義積分だけを書いて値が出なかった行の、判定の目安（文書 2 の X3。[`convergence::Convergence::flatten`]）:

@@ -1,5 +1,5 @@
 // multiLimitText.ts のテスト（多変数の極限の結果の読み取りと文。文書 2 の X0）。実行: npm test
-import { approachText, multiLimitInfo, multiLimitSummary, pathValueText } from './multiLimitText.ts'
+import { approachText, multiLimitInfo, multiLimitSummary, multiRadialInfo, pathValueText, radialNote } from './multiLimitText.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -65,6 +65,50 @@ check('経路の値の文', [pathValueText({ kind: 'finite', value: 0.5 }), path
   '判定できません',
 ])
 check('多変数の極限の行でない', multiLimitInfo([], '', ''), undefined)
+
+// ---- 文書 2 の X1: 極座標の円の上の差の最大 ----
+/** 円の上の差の最大の並び（MeshResult::multi_limit_radial）。levels は [r, M, θ] */
+function radialFlat(state: number, limit: number, p: number, c: number, traced: number, usable: number, levels: [number, number, number][]): number[] {
+  return [state, limit, p, c, traced, levels.length, usable, 4, ...levels.flat()]
+}
+{
+  const levels: [number, number, number][] = [[0.25, 6.5e-4, 0], [0.125, 4.1e-5, 0], [0.0625, 2.5e-6, NaN]]
+  const q = multiRadialInfo(radialFlat(1, 1, 4, 0.16666, -1, 2, levels), new Float32Array(12))!
+  check('円の上: 読み取り', [q.state, q.limit, q.p, q.usable, q.radii, q.sup.length, q.grid?.length], ['shrinks', 1, 4, 2, [0.25, 0.125, 0.0625], 3, 12])
+  check('円の上: 格子の数が合わなければ持たない', multiRadialInfo(radialFlat(1, 1, 4, 0.16666, -1, 2, levels), new Float32Array(5))?.grid, undefined)
+  check('円の上: 調べていない', multiRadialInfo([0, NaN, NaN, NaN, -1, 0, 0, 720]), undefined)
+  check('円の上: 多変数の極限の行でない', multiRadialInfo([]), undefined)
+
+  // 縮む: 近づいて見える結論に、M(r) ≈ C r^p を添える
+  const looks = multiLimitInfo(flat([0, 0], 1, 1, -1, -1, [[true, 1, 1], [true, 1, 1]]), 'x,y', 'a\nb')!
+  looks.radial = q
+  const s = multiLimitSummary(looks)
+  check('円の上: 縮む', s.notes.includes('円の上の差の最大も M(r) ≈ 0.167 r^4.00 で縮んで見えます'), true)
+  check('円の上: 縮む（精度の下限）', radialNote({ ...looks, radial: { ...q, p: NaN } }), '円の上の差の最大も、計算の精度の中で 0 です')
+
+  // 縮まない: 追った経路が根拠（x⁵y/(x¹⁰ + y²)）
+  const differ = multiLimitInfo(flat([0, 0], 2, NaN, 0, 2, [[true, 1, 0], [true, 1, 0], [false, 1, 0.5]]), 'x,y', 'y = 0（x > 0）\ny = x（x > 0）\ny ≈ 1.00 x^5.00（x > 0）')!
+  differ.paths[2] = { ...differ.paths[2], kind: 'traced' }
+  differ.radial = multiRadialInfo(radialFlat(2, 0, NaN, NaN, 2, 3, [[0.25, 0.5, 0], [0.125, 0.5, 0], [0.0625, 0.5, 0]]))
+  const d = multiLimitSummary(differ)
+  check('円の上: 縮まない（根拠）', d.reason, 'y = 0（x > 0） に沿うと 0、y ≈ 1.00 x^5.00（x > 0） に沿うと 0.5')
+  check('円の上: 縮まない（添え書き）', d.notes, ['円の上の差の最大 M(r) が ≈ 0.5 のまま縮みません。山の頂上を追った経路で、違う値が見つかりました'])
+  // 経路で違う値が先に見つかっているとき（x³y/(x⁶ + y²)）は、追った経路も添える
+  const known = { ...differ, b: 1 }
+  check('円の上: 縮まない（経路で見つかっている）', radialNote(known), '円の上の差の最大 M(r) が ≈ 0.5 のまま縮みません（山の頂上を追った経路: y ≈ 1.00 x^5.00（x > 0） に沿うと 0.5）')
+  check('円の上: 追った経路の種類', multiLimitInfo([2, 0, 0, 2, NaN, 0, 1, 1, 3, 0, 1, 1, 5, 0, 1, 0.5], 'x,y', 't')!.paths[0].kind, 'traced')
+
+  // どの経路でも同じ値なのに、円の上で縮まない・確かめられない → 判定できない（「近づいて見えます」と言わない）
+  const unknown = multiLimitInfo(flat([0, 0], 0, 0, -1, -1, [[true, 1, 0], [true, 1, 0]]), 'x,y', 'a\nb')!
+  unknown.radial = multiRadialInfo(radialFlat(3, 0, NaN, NaN, -1, 2, levels))
+  const u = multiLimitSummary(unknown)
+  check('円の上: はっきりしない', [u.headline, u.reason, u.notes], [
+    '判定できません',
+    'どの経路でも ≈ 0 ですが、円の上の差の最大が縮むか確かめられません',
+    ['円の上の差の最大 M(r) が縮むか、数値では確かめられません'],
+  ])
+  check('円の上: 「存在します」と言わない', [s.headline, s.reason, ...s.notes, u.headline, u.reason, ...u.notes].some((t) => t?.includes('存在します')), false)
+}
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('multiLimitText.ts: すべて成功')
