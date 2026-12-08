@@ -18,6 +18,9 @@
 @int(x) tan(x)	-\ln\left|\cos x\right|+C	-	不定積分	自作	必須
 @int(x) x cos(x)	x\sin x+\cos x+C	-	不定積分	自作	必須
 @int(x) ln(x)	x\ln x-x+C	-	不定積分	自作	必須
+@int(x) heaviside(x-2)x	\frac{\operatorname{H}\left(x-2\right)\left(x^{2}-4\right)}{2}+C	-	不定積分	自作	必須
+@int(x) heaviside(1-x)	-\operatorname{H}\left(x-1\right)\left(x-1\right)+x+C	-	不定積分	自作	必須
+@int(x) dirac(x-1)	\operatorname{H}\left(x-1\right)+C	-	不定積分	自作	必須
 @int(x) arctan(x)	x\arctan x-\frac{\ln\left(x^{2}+1\right)}{2}+C	-	不定積分	自作	必須
 @int(x) 1/cos(x)	\ln\left|\frac{1}{\cos x}+\tan x\right|+C	-	不定積分	自作	必須
 @int(x) x^4/(x^2-1)	\frac{x^{3}}{3}+x+\frac{1}{2}\ln\left|\frac{x-1}{x+1}\right|+C	-	不定積分	自作	必須

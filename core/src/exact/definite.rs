@@ -103,7 +103,7 @@ fn collect_guards(t: &Term, out: &mut Vec<(Term, bool)>) {
                     Func::Ln | Func::Log10 => out.push((g.clone(), false)),
                     Func::Tan | Func::Sec => out.push((call(Func::Cos, vec![g.clone()]), false)),
                     Func::Cot | Func::Csc => out.push((call(Func::Sin, vec![g.clone()]), false)),
-                    Func::Abs => out.push((g.clone(), true)),
+                    Func::Abs | Func::Heaviside => out.push((g.clone(), true)),
                     _ => {}
                 }
             }
@@ -295,6 +295,14 @@ fn resolve_abs(f: &Term, x: &str, mid: &Term) -> Term {
                 None => f.clone(),
             }
         }
+        // ヘヴィサイド関数は区間の中で 0 か 1（段差の点で区間を分けてある）
+        Term::Fn(Func::Heaviside, a) if a.len() == 1 && has(&a[0], x) => {
+            let v = super::diff::subst(&a[0], x, mid);
+            match super::values::real_sign(&v) {
+                Some(s) if s != 0 => Term::int((s > 0) as i64),
+                _ => f.clone(),
+            }
+        }
         Term::Add(v) => add(v.iter().map(|t| resolve_abs(t, x, mid)).collect()),
         Term::Mul(v) => mul(v.iter().map(|t| resolve_abs(t, x, mid)).collect()),
         Term::Pow(b, e) => pow(resolve_abs(b, x, mid), resolve_abs(e, x, mid)),
@@ -320,6 +328,9 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     }
     if lo > hi {
         return definite(f, x, b, a, asm).map(neg);
+    }
+    if has_dirac(f) {
+        return sift(f, x, a, b, lo, hi, asm);
     }
     if let Some(v) = table(f, x, a, b)? {
         return Ok(v);
@@ -365,9 +376,65 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     Ok(add(total))
 }
 
+fn has_dirac(t: &Term) -> bool {
+    match t {
+        Term::Fn(Func::Dirac, _) => true,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(has_dirac),
+        Term::Pow(b, e) => has_dirac(b) || has_dirac(e),
+        _ => false,
+    }
+}
+
+/// デルタ関数の項 $\int_a^b g(x)\,\delta(cx + d)\,dx = \frac{g(x_0)}{\lvert c\rvert}$（$x_0 = -d/c$ が区間の中）・0（外）。
+/// 残りの項はふつうの定積分。$x_0$ が端にある・中身が 1 次式でないときは計算しない
+fn sift(f: &Term, x: &str, a: &Point, b: &Point, lo: f64, hi: f64, asm: &Assumptions) -> Result<Term, Stop> {
+    let e = super::commands::expand(f);
+    let terms = match &e {
+        Term::Add(v) => v.clone(),
+        o => vec![o.clone()],
+    };
+    let mut out = Vec::new();
+    let mut rest = Vec::new();
+    for term in terms {
+        if !has_dirac(&term) {
+            rest.push(term);
+            continue;
+        }
+        let fs = match &term {
+            Term::Mul(v) => v.clone(),
+            o => vec![o.clone()],
+        };
+        let (ds, gs): (Vec<Term>, Vec<Term>) = fs.into_iter().partition(|g| matches!(g, Term::Fn(Func::Dirac, _)));
+        let [Term::Fn(_, arg)] = ds.as_slice() else { return Err(nf("デルタ関数の積は積分できません")) };
+        let g = mul(gs);
+        if has_dirac(&g) {
+            return Err(nf("デルタ関数の中のデルタ関数は積分できません"));
+        }
+        let (n, d) = super::poly::to_rational(&arg[0], x).ok_or_else(|| nf("デルタ関数の中身が 1 次式でありません"))?;
+        if d.deg() != 0 || n.deg() != 1 {
+            return Err(nf("デルタ関数の中身が 1 次式でありません"));
+        }
+        let c = n.0[1].clone() / d.0[0].clone();
+        let x0 = -(n.0[0].clone() / d.0[0].clone()) / c.clone();
+        let x0f = x0.to_f64().value();
+        if x0f == lo || x0f == hi {
+            return Err(nf("デルタ関数の位置が積分の端にあります（値が決まりません）"));
+        }
+        if x0f > lo && x0f < hi {
+            let w = if num::sign(&c) < 0 { -c } else { c };
+            out.push(mul(vec![super::diff::subst(&g, x, &Term::Num(x0)), Term::Num(Rat::ONE / w)]));
+        }
+    }
+    let rest = add(rest);
+    if !rest.is_zero() {
+        out.push(definite(&rest, x, a, b, asm)?);
+    }
+    Ok(add(out))
+}
+
 fn has_abs(t: &Term) -> bool {
     match t {
-        Term::Fn(Func::Abs, _) => true,
+        Term::Fn(Func::Abs | Func::Heaviside, _) => true,
         Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(has_abs),
         Term::Pow(b, e) => has_abs(b) || has_abs(e),
         _ => false,

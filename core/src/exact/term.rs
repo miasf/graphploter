@@ -767,6 +767,22 @@ fn call_rules(f: Func, a: &[Term]) -> Option<Term> {
         Func::Exp => Some(pow(Term::Atom(Atom::E), one(a)?)),
         Func::Sin | Func::Tan | Func::Sinh | Func::Tanh | Func::Asin | Func::Atan | Func::Asinh | Func::Atanh if a.len() == 1 && a[0].is_zero() => Some(Term::zero()),
         Func::Cos | Func::Cosh if a.len() == 1 && a[0].is_zero() => Some(Term::one()),
+        // ヘヴィサイド関数・デルタ関数: 引数が符号の分かる数なら値（H(0) = 1/2。δ(0) は値が無いのでそのまま）
+        Func::Heaviside | Func::Dirac => {
+            let x = one(a)?;
+            let sg = match x.as_rat() {
+                Some(q) => num::sign(q),
+                None if is_positive_number(&x) => 1,
+                None if is_positive_number(&mul(vec![Term::int(-1), x.clone()])) => -1,
+                None => return None,
+            };
+            match (f, sg) {
+                (Func::Heaviside, 0) => Some(Term::rat(1, 2)),
+                (Func::Heaviside, s) => Some(Term::int((s > 0) as i64)),
+                (_, 0) => None,
+                _ => Some(Term::zero()),
+            }
+        }
         Func::Ln => ln_rules(&one(a)?),
         Func::Log10 => {
             let x = one(a)?;

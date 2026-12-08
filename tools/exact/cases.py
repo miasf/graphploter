@@ -26,7 +26,7 @@ from pathlib import Path
 from sympy import (
     Abs, Add, Catalan, E, EulerGamma, I, Integer, Matrix, Mul, Pow, Rational, S, Symbol, atan, acos, asin, binomial, cos,
     diff, exp, factorial, gcd, ilcm, igcd, integrate, limit, log, nsimplify, oo, pi, sin, sqrt, symbols, tan, zeta, N,
-    Sum, cbrt, harmonic, zeros, Lambda, PurePoly, RootSum, sinh, cosh, tanh,
+    Sum, cbrt, harmonic, zeros, Lambda, PurePoly, RootSum, sinh, cosh, tanh, Heaviside, DiracDelta, Piecewise,
 )
 
 x, k, n = symbols("x k n")
@@ -969,8 +969,11 @@ for inp, f, a, b, latex in [
     ("@int(x,0,2π) 1/(2+cos(x))", 1 / (2 + cos(x)), 0, 2 * pi, None), ("@int(x,0,1) x/(1+x^2)", x / (1 + x**2), 0, 1, r"\frac{\ln 2}{2}"),
     ("@int(x,0,π/4) tan(x)", tan(x), 0, pi / 4, r"\frac{\ln 2}{2}"), ("@int(x,0,1) x^3", x**3, 0, 1, None),
     ("@int(x,-1,1) x^5 cos(x)", x**5 * cos(x), -1, 1, None), ("@int(x,0,2) abs(x-1)", Abs(x - 1), 0, 2, None),
+    # ヘヴィサイド関数・デルタ関数（文書 8 の OD1 の続き）
+    ("@int(x,0,3) heaviside(x-1)x", Heaviside(x - 1) * x, 0, 3, None), ("@int(x,-1,4) heaviside(2-x)", Heaviside(2 - x), -1, 4, None),
+    ("@int(x,0,3) dirac(x-1)x^2", DiracDelta(x - 1) * x**2, 0, 3, None),
 ]:
-    v = integrate(f, (x, a, b))
+    v = integrate(f.rewrite(Piecewise) if f.has(Heaviside) else f, (x, a, b))
     add("積分", inp, v, latex=latex)
 add("積分", "@int(x,0,∞) sin(x)/x", pi / 2)
 CASES.append(("積分", "@int(x,0,1) arctan(x)/x", "G", num_text(Catalan), "自作", "目標"))
@@ -998,6 +1001,10 @@ for inp, f, latex, ans in [
     ("@int(x) tan(x)", tan(x), r"-\ln\left|\cos x\right|+C", -log(cos(x))),
     ("@int(x) x cos(x)", x * cos(x), r"x\sin x+\cos x+C", x * sin(x) + cos(x)),
     ("@int(x) ln(x)", log(x), r"x\ln x-x+C", x * log(x) - x),
+    # ヘヴィサイド関数・デルタ関数（文書 8 の OD1 の続き）。段差の左右で同じ積分定数（どこでも連続な原始関数）
+    ("@int(x) heaviside(x-2)x", Heaviside(x - 2) * x, r"\frac{\operatorname{H}\left(x-2\right)\left(x^{2}-4\right)}{2}+C", Heaviside(x - 2) * (x**2 - 4) / 2),
+    ("@int(x) heaviside(1-x)", Heaviside(1 - x), r"-\operatorname{H}\left(x-1\right)\left(x-1\right)+x+C", x - Heaviside(x - 1) * (x - 1)),
+    ("@int(x) dirac(x-1)", DiracDelta(x - 1), r"\operatorname{H}\left(x-1\right)+C", Heaviside(x - 1)),
     ("@int(x) arctan(x)", atan(x), r"x\arctan x-\frac{\ln\left(x^{2}+1\right)}{2}+C", x * atan(x) - log(x**2 + 1) / 2),
     # 文書 8 の IG0 の完了の条件: sec の積分を 1/cos で
     ("@int(x) 1/cos(x)", 1 / cos(x), r"\ln\left|\frac{1}{\cos x}+\tan x\right|+C", log(1 / cos(x) + tan(x))),
@@ -2405,15 +2412,26 @@ def ode_n_none(inp, latex, reason, source="自作", mark="目標"):
 _s = Symbol("s")
 
 
-def laplace_case(inp, f, F, latex, sigma=0, source="自作", mark="目標"):
-    """f(t) と F(s)（変換でも逆変換でも、f が時間の式・F が s の式）"""
+def laplace_case(inp, f, F, latex, sigma=0, source="自作", mark="目標", jumps=(), deltas=()):
+    """f(t) と F(s)（変換でも逆変換でも、f が時間の式・F が s の式）。
+    jumps: f の段差の位置（ヘヴィサイド関数。数値積分の区間をそこで分ける）。
+    deltas: f のデルタ関数の項 c·δ(t − a) の (c, a)。f には含めず、F から c·e^{−as} を引いて比べる。
+    SymPy の laplace_transform でも、デルタ関数の項を含めた f の変換が F と同じかを確かめる"""
     import mpmath
-    from sympy import lambdify
+    from sympy import lambdify, laplace_transform, DiracDelta, Piecewise, simplify as _simplify
     mpmath.mp.dps = 30
+    if jumps or deltas:
+        full = f + sum((c * DiracDelta(_t - a) for c, a in deltas), S(0))
+        got = laplace_transform(full, _t, _s, noconds=True)
+        assert _simplify(got - F) == 0, (inp, got, F)
+    rest = F - sum((c * exp(-a * _s) for c, a in deltas), S(0))
+    cuts = sorted(set([0, 1, 10] + [float(a) for a in jumps]))
     for s0 in [sigma + 1, sigma + 2, Rational(2 * sigma + 7, 2)]:
-        fn = lambdify(_t, f * exp(-s0 * _t), "mpmath")
-        val = mpmath.quad(fn, [0, 1, 10, mpmath.inf])
-        want = mpmath.mpf(str(N(F.subs(_s, s0), 30)))
+        if f == 0:
+            break
+        fn = lambdify(_t, (f * exp(-s0 * _t)).rewrite(Piecewise), "mpmath")
+        val = mpmath.quad(fn, cuts + [mpmath.inf])
+        want = mpmath.mpf(str(N(rest.subs(_s, s0), 30)))
         assert abs(val - want) < mpmath.mpf("1e-15") * max(1, abs(want)), (inp, s0, val, want)
     CASES.append(("ラプラス変換", inp, latex, "-", source, mark))
 
@@ -2594,6 +2612,27 @@ laplace_case("@ilaplace(s)((s-2)/((s-2)^2+9))", exp(2*_t)*cos(3*_t), (_s-2)/((_s
 laplace_case("@ilaplace(s)(6/s^4)", _t**3, 6/_s**4, r"t^{3}", sigma=0, source="自作")
 laplace_case("@ilaplace(s)(1/(s^2(s^2+1)))", _t-sin(_t), 1/(_s**2*(_s**2+1)), r"t-\sin t", sigma=0, source="自作")
 laplace_case("@ilaplace(s)((s^2+1)/(s^3-s))", -1+cosh(_t)*2, (_s**2+1)/(_s**3-_s), r"-1+2\cosh t", sigma=1, source="自作")
+_H = Heaviside
+# ヘヴィサイド関数・デルタ関数（文書 8 の OD1 の続き）: 第 2 移動定理・e^{−as} を含む逆変換・分子の次数が分母と同じ逆変換（デルタ関数の項）
+laplace_case("@laplace(t)(heaviside(t-2))", _H(_t-2), exp(-2*_s)/_s, r"\frac{e^{-2s}}{s}", sigma=0, jumps=(2,))
+laplace_case("@laplace(t)(heaviside(t-2)sin(t-2))", _H(_t-2)*sin(_t-2), exp(-2*_s)/(_s**2+1), r"\frac{e^{-2s}}{s^{2}+1}", sigma=0, jumps=(2,))
+laplace_case("@laplace(t)(heaviside(t-1)(t-1)^2)", _H(_t-1)*(_t-1)**2, 2*exp(-_s)/_s**3, r"\frac{2e^{-s}}{s^{3}}", sigma=0, jumps=(1,))
+laplace_case("@laplace(t)(heaviside(t-2)t)", _H(_t-2)*_t, exp(-2*_s)*(1/_s**2+2/_s), r"\left(\frac{1}{s^{2}}+\frac{2}{s}\right)e^{-2s}", sigma=0, jumps=(2,))
+laplace_case("@laplace(t)(heaviside(t-1)-heaviside(t-3))", _H(_t-1)-_H(_t-3), (exp(-_s)-exp(-3*_s))/_s, r"\frac{e^{-s}}{s}-\frac{e^{-3s}}{s}", sigma=0, jumps=(1, 3))
+laplace_case("@laplace(t)(heaviside(t-2)e^(-(t-2)))", _H(_t-2)*exp(-(_t-2)), exp(-2*_s)/(_s+1), r"\frac{e^{-2s}}{s+1}", sigma=0, jumps=(2,))
+laplace_case("@laplace(t)(heaviside(t-1)cos(2(t-1)))", _H(_t-1)*cos(2*(_t-1)), _s*exp(-_s)/(_s**2+4), r"\frac{se^{-s}}{s^{2}+4}", sigma=0, jumps=(1,))
+laplace_case("@laplace(t)(dirac(t-3))", S(0), exp(-3*_s), r"e^{-3s}", sigma=0, deltas=((1, 3),))
+laplace_case("@laplace(t)(e^t dirac(t-2))", S(0), exp(2-2*_s), r"e^{2-2s}", sigma=0, deltas=((exp(2), 2),))
+laplace_case("@ilaplace(s)(e^(-2s)/s)", _H(_t-2), exp(-2*_s)/_s, r"\operatorname{H}\left(t-2\right)", sigma=0, jumps=(2,))
+laplace_case("@ilaplace(s)(e^(-s)/(s^2+1))", _H(_t-1)*sin(_t-1), exp(-_s)/(_s**2+1), r"\operatorname{H}\left(t-1\right)\sin\left(t-1\right)", sigma=0, jumps=(1,))
+laplace_case("@ilaplace(s)(e^(-3s)/(s+1))", _H(_t-3)*exp(3-_t), exp(-3*_s)/(_s+1), r"\operatorname{H}\left(t-3\right)e^{3-t}", sigma=0, jumps=(3,))
+laplace_case("@ilaplace(s)((1-e^(-s))/s)", 1-_H(_t-1), (1-exp(-_s))/_s, r"1-\operatorname{H}\left(t-1\right)", sigma=0, jumps=(1,))
+laplace_case("@ilaplace(s)(e^(-s)s/(s^2+4))", _H(_t-1)*cos(2*_t-2), _s*exp(-_s)/(_s**2+4), r"\operatorname{H}\left(t-1\right)\cos\left(2t-2\right)", sigma=0, jumps=(1,))
+laplace_case("@ilaplace(s)(1)", S(0), S(1), r"\delta\left(t\right)", sigma=0, deltas=((1, 0),))
+laplace_case("@ilaplace(s)(e^(-2s))", S(0), exp(-2*_s), r"\delta\left(t-2\right)", sigma=0, deltas=((1, 2),))
+laplace_case("@ilaplace(s)(s/(s+1))", -exp(-_t), _s/(_s+1), r"\delta\left(t\right)-e^{-t}", sigma=0, deltas=((1, 0),))
+laplace_case("@ilaplace(s)(s^2/(s^2+1))", -sin(_t), _s**2/(_s**2+1), r"\delta\left(t\right)-\sin t", sigma=0, deltas=((1, 0),))
+laplace_case("@ilaplace(s)((s+3)/(s+1))", 2*exp(-_t), (_s+3)/(_s+1), r"\delta\left(t\right)+2e^{-t}", sigma=0, deltas=((1, 0),))
 laplace_case("@ilaplace(s)(1/(s^3+1))", exp(-_t)/3-exp(_t/2)*(cos(sqrt(3)*_t/2)-sqrt(3)*sin(sqrt(3)*_t/2))/3, 1/(_s**3+1), r"\frac{e^{-t}}{3}+e^{\frac{t}{2}}\left(-\frac{1}{3}\cos\left(\frac{\sqrt{3}t}{2}\right)+\frac{\sqrt{3}\sin\left(\frac{\sqrt{3}t}{2}\right)}{3}\right)", sigma=1, source="自作")
 
 

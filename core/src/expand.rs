@@ -2695,14 +2695,72 @@ impl<'a> Expander<'a> {
             }
         }
         if inverse {
-            return Err("逆ラプラス変換は、s の有理関数（分子の次数が分母より小さい）だけ描けます".into());
+            return Err("逆ラプラス変換は、s の有理関数（と e^{−as} を掛けた形。分子の次数は分母の次数まで）だけ描けます".into());
         }
         let kernel = Expr::Call(crate::functions::Func::Exp, vec![Expr::Neg(Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Var("x".into())), Box::new(Expr::Var(local.clone())))))]);
         let integrand = Expr::Bin(BinOp::Mul, Box::new(kernel), Box::new(expanded));
         self.integral(&local, &[Expr::Num(0.0), Expr::Num(f64::INFINITY)], &integrand)
     }
 
+    /// デルタ関数を含む定積分 $\int_a^b \bigl(r(x) + \sum_k g_k(x)\,\delta(u_k(x))\bigr)dx$（$u_k$ は 1 次式 $cx + d$）:
+    /// $\int_a^b r\,dx + \sum_k \frac{g_k(x_k)}{\lvert c\rvert}$（$x_k = -d/c$ が区間の中の項だけ）。端が数なら、端の上の $x_k$ は誤り。
+    /// 端が変数（$\int_0^x$）なら、区間の中かを $\operatorname{H}(b - x_k) - \operatorname{H}(a - x_k)$ の式にする（端の上は重さの半分。$H(0) = \frac12$）。
+    /// 1 次式でない中身・不定積分は誤り
+    fn sifted_integral(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        const MSG: &str = "デルタ関数を含む積分は、定積分で、δ(1 次式) が項に掛かった形だけ計算できます";
+        let [lo, hi] = args else { return Err(MSG.into()) };
+        let (lo, hi) = (self.scalar(lo)?, self.scalar(hi)?);
+        let ends = match (self.numeric_value(&lo), self.numeric_value(&hi)) {
+            (Some(a), Some(b)) if a.im == 0.0 && b.im == 0.0 && !a.re.is_nan() && !b.re.is_nan() => Some((a.re, b.re)),
+            (Some(_), Some(_)) => return Err(MSG.into()),
+            _ => None,
+        };
+        let (rest, deltas) = split_dirac(body).ok_or_else(|| MSG.to_string())?;
+        let mut at = |e: &Expr, x: f64| -> Result<f64, String> {
+            let v = e.substitute(&|name| (name == var).then(|| Expr::Num(x)));
+            let v = self.scalar(&v)?;
+            match self.constant_value(&v) {
+                Some(c) if c.im == 0.0 => Ok(c.re),
+                _ => Err(MSG.to_string()),
+            }
+        };
+        let mut spike = Expr::Num(0.0);
+        for (g, u) in &deltas {
+            let (u0, u1, u2) = (at(u, 0.0)?, at(u, 1.0)?, at(u, 2.0)?);
+            let c = u1 - u0;
+            if c == 0.0 || ((u2 - u1) - c).abs() > 1e-12 * c.abs().max(u0.abs()) {
+                return Err(MSG.into());
+            }
+            let x0 = -u0 / c;
+            let weight = at(g, x0)? / c.abs();
+            let inside = match ends {
+                Some((a, b)) => {
+                    let near = |e: f64| (x0 - e).abs() <= 1e-12 * x0.abs().max(1.0);
+                    if near(a) || near(b) {
+                        return Err("デルタ関数の位置が積分の端にあるので、値が決まりません".into());
+                    }
+                    Expr::Num(if x0 > a.min(b) && x0 < a.max(b) { if b > a { 1.0 } else { -1.0 } } else { 0.0 })
+                }
+                None => {
+                    let step = |e: &Expr| Expr::Call(Func::Heaviside, vec![crate::diff::sub(e.clone(), Expr::Num(x0))]);
+                    crate::diff::sub(step(&hi), step(&lo))
+                }
+            };
+            spike = crate::diff::add(spike, crate::diff::mul(Expr::Num(weight), inside));
+        }
+        if matches!(rest, Expr::Num(v) if v == 0.0) {
+            return Ok(spike);
+        }
+        let smooth = self.integral(var, &[lo, hi], &rest)?;
+        Ok(crate::diff::add(smooth, spike))
+    }
+
     fn integral(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        // デルタ関数は今の道では x ≠ 0 で 0 なので、そのまま数値積分すると重さを黙って落とす。
+        // 端が数の定積分で、δ(1 次式) が項の因子なら、その項は g(x₀)/|c|（定義どおり）、残りをふつうに積分する
+        if has_dirac(body) {
+            return self.sifted_integral(var, args, body);
+        }
         if args.is_empty() {
             return self.indefinite(var, body);
         }
@@ -6031,6 +6089,51 @@ type RegionPrograms = (Vec<crate::eval::Program>, Vec<(Option<f64>, Option<f64>)
 enum Bound {
     Prog(crate::eval::Program),
     Inf(f64),
+}
+
+/// 式の中にデルタ関数があるか
+pub(crate) fn has_dirac(e: &Expr) -> bool {
+    match e {
+        Expr::Call(Func::Dirac, _) => true,
+        Expr::Binder { body, args, .. } => has_dirac(body) || args.iter().any(has_dirac),
+        Expr::Neg(a) => has_dirac(a),
+        Expr::Bin(_, a, b) => has_dirac(a) || has_dirac(b),
+        Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) | Expr::Op { args, .. } | Expr::Apply { args, .. } => args.iter().any(has_dirac),
+        _ => false,
+    }
+}
+
+/// 積分の中身を「デルタ関数の無い部分 r」と「g·δ(u) の項の (g, u)」に分ける。δ が和・差・符号・積と割り算の因子として
+/// 1 つずつ出る形だけ（δ どうしの積・関数の中の δ は None）
+fn split_dirac(e: &Expr) -> Option<(Expr, Vec<(Expr, Expr)>)> {
+    use crate::diff::{add, div, mul, neg, sub};
+    if !has_dirac(e) {
+        return Some((e.clone(), Vec::new()));
+    }
+    Some(match e {
+        Expr::Call(Func::Dirac, a) if a.len() == 1 && !has_dirac(&a[0]) => (Expr::Num(0.0), vec![(Expr::Num(1.0), a[0].clone())]),
+        Expr::Neg(a) => {
+            let (r, ds) = split_dirac(a)?;
+            (neg(r), ds.into_iter().map(|(g, u)| (neg(g), u)).collect())
+        }
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) => {
+            let (ra, mut da) = split_dirac(a)?;
+            let (rb, db) = split_dirac(b)?;
+            let minus = *op == BinOp::Sub;
+            da.extend(db.into_iter().map(|(g, u)| (if minus { neg(g) } else { g }, u)));
+            (if minus { sub(ra, rb) } else { add(ra, rb) }, da)
+        }
+        Expr::Bin(BinOp::Mul, a, b) if has_dirac(a) != has_dirac(b) => {
+            let (d, k) = if has_dirac(a) { (a, b) } else { (b, a) };
+            let (r, ds) = split_dirac(d)?;
+            (mul(r, (**k).clone()), ds.into_iter().map(|(g, u)| (mul(g, (**k).clone()), u)).collect())
+        }
+        Expr::Bin(BinOp::Div, a, b) if !has_dirac(b) => {
+            let (r, ds) = split_dirac(a)?;
+            (div(r, (**b).clone()), ds.into_iter().map(|(g, u)| (div(g, (**b).clone()), u)).collect())
+        }
+        _ => return None,
+    })
 }
 
 /// 式の中に積分（`@int`・`@intset`）があるか

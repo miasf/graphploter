@@ -328,6 +328,9 @@ fn func_latex(f: Func) -> String {
         Func::Gamma => "\\Gamma".into(),
         Func::Zeta => "\\zeta".into(),
         Func::Digamma => "\\psi".into(),
+        // ヘヴィサイド関数 H(t)・デルタ関数 δ(t)（入力の latex.ts も同じ形を読む）
+        Func::Heaviside => "\\operatorname{H}".into(),
+        Func::Dirac => "\\delta".into(),
         other => format!("\\operatorname{{{}}}", other.names()[0]),
     }
 }
@@ -704,12 +707,15 @@ fn factors(t: &Term, style: &Style) -> String {
     let is_const = |f: &Term| f.is_number() && !matches!(f, Term::Add(_));
     // 数の関数（\sin 2・\ln 3）は括弧の無い引数で書くので、後ろに因子が続くと引数に読める（\sin 2x^{2}）。いちばん後ろに: x^{2}\sin 2（文書 8 の OD1）
     let is_const_call = |f: &Term| is_const(f) && has_call(f);
+    let is_step = |f: &Term| matches!(f, Term::Fn(Func::Heaviside, _)) && !is_const(f);
     let fs: Vec<Term> = fs
         .iter()
         .filter(|f| is_const(f) && !is_const_call(f))
         .cloned()
+        // ヘヴィサイド関数は数の次に: H(t − 1)\sin(t − 1)（教科書の u(t − a)f(t − a) の順）
+        .chain(fs.iter().filter(|f| is_step(f)).cloned())
         .chain(fs.iter().filter(|f| is_poly_sum(f)).cloned())
-        .chain(fs.iter().filter(|f| !matches!(f, Term::Add(_)) && !is_const(f)).cloned())
+        .chain(fs.iter().filter(|f| !matches!(f, Term::Add(_)) && !is_const(f) && !is_step(f)).cloned())
         .chain(fs.iter().filter(|f| matches!(f, Term::Add(_)) && !is_poly_sum(f)).cloned())
         .chain(fs.iter().filter(|f| is_const_call(f)).cloned())
         .collect();
@@ -740,6 +746,10 @@ fn factors(t: &Term, style: &Style) -> String {
         }
         // 数字で始まる因子が後ろに続くときは「·」を入れる（n2^{n} は 2 桁の数と紛れる: n \cdot 2^{n}）
         if !s.is_empty() && p.starts_with(|c: char| c.is_ascii_digit()) {
+            s.push_str("\\cdot ");
+        }
+        // 文字 δ の後ろの括弧は「·」で分ける（\delta\left(…\right) はデルタ関数と読む）
+        if s.ends_with("\\delta") && p.starts_with("\\left(") {
             s.push_str("\\cdot ");
         }
         s.push_str(&p);
@@ -779,7 +789,8 @@ fn call_latex(f: Func, args: &[Term], power: Option<&Term>, style: &Style) -> St
             Term::Mul(v) => v.len() == 2 && matches!(&v[0], Term::Num(q) if num::sign(q) > 0 && *q.denominator() == Nat::ONE) && matches!(&v[1], Term::Sym(_)),
             _ => false,
         };
-        if short && !name.starts_with("\\operatorname") {
+        // \delta t は文字 δ と t の積と読めるので、デルタ関数はいつも括弧
+        if short && !name.starts_with("\\operatorname") && f != Func::Dirac {
             return format!("{name} {}", to_latex(a, style));
         }
     }

@@ -38,6 +38,26 @@ fn has(t: &Term, x: &str) -> bool {
     super::integrate::has(t, x)
 }
 
+/// ヘヴィサイド関数・デルタ関数を含むか
+pub(crate) fn has_step(t: &Term) -> bool {
+    match t {
+        Term::Fn(Func::Heaviside | Func::Dirac, _) => true,
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => false,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(has_step),
+        Term::Pow(b, e) => has_step(b) || has_step(e),
+    }
+}
+
+/// デルタ関数を含むか
+fn has_dirac(t: &Term) -> bool {
+    match t {
+        Term::Fn(Func::Dirac, _) => true,
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => false,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) | Term::Tuple(v) | Term::List(v) | Term::Matrix(_, _, v) => v.iter().any(has_dirac),
+        Term::Pow(b, e) => has_dirac(b) || has_dirac(e),
+    }
+}
+
 // ---------------------------------------------------------------- ガウスの有理数の多項式（低い次数から）
 
 fn gp_mul(a: &[G], b: &[G]) -> Vec<G> {
@@ -260,8 +280,145 @@ fn group_term(s: &str, a: &Rat, mus: &[(G, usize)], parts: &[(Term, Vec<G>)]) ->
     Some(div(numer, den))
 }
 
-/// $\mathcal L[f](s)$（書けなければ None）
+/// 1 次式 $ct + b$（c ≠ 0、c・b は有理数）なら (c, b)
+fn linear_in(arg: &Term, t: &str) -> Option<(Rat, Rat)> {
+    let (n, d) = poly::to_rational(arg, t)?;
+    if d.deg() != 0 || n.deg() != 1 {
+        return None;
+    }
+    let d0 = d.0[0].clone();
+    Some((n.0[1].clone() / d0.clone(), n.0[0].clone() / d0))
+}
+
+/// $e^{-as}$
+fn exp_shift(a: &Rat, s: &str) -> Term {
+    pow(Term::Atom(Atom::E), mul(vec![Term::Num(-a.clone()), Term::Sym(s.into())]))
+}
+
+/// 和の項に分ける
+fn terms_of(t: &Term) -> Vec<Term> {
+    match t {
+        Term::Add(v) => v.clone(),
+        o => vec![o.clone()],
+    }
+}
+
+/// 項の因子に分ける
+fn factors_of(t: &Term) -> Vec<Term> {
+    match t {
+        Term::Mul(v) => v.clone(),
+        o => vec![o.clone()],
+    }
+}
+
+/// $\mathcal L[f](s)$（書けなければ None）。ヘヴィサイド関数 $H(t - a)$ の掛かった項は第 2 移動定理
+/// $\mathcal L[H(t-a)g(t)] = e^{-as}\mathcal L[g(t+a)]$、デルタ関数の項は $\mathcal L[g(t)\delta(t-a)] = g(a)e^{-as}$（$a \ge 0$）
 pub(crate) fn forward(f: &Term, t: &str, s: &str) -> Option<Transform> {
+    if !has_step(f) {
+        return forward_plain(f, t, s);
+    }
+    let e = super::commands::expand(f);
+    let mut plain: Vec<Term> = Vec::new();
+    let mut shifted: Vec<(Rat, Vec<Term>)> = Vec::new();
+    let mut impulse: Vec<Term> = Vec::new();
+    for term in terms_of(&e) {
+        if term.is_zero() {
+            continue;
+        }
+        let fs = factors_of(&term);
+        let is_step = |g: &Term, which: Func| matches!(g, Term::Fn(h, a) if *h == which && a.len() == 1 && has(&a[0], t));
+        let deltas: Vec<&Term> = fs.iter().filter(|g| is_step(g, Func::Dirac)).collect();
+        if !deltas.is_empty() {
+            // g(t)δ(ct + b) = g(a)δ(t − a)/|c|、a = −b/c
+            let [Term::Fn(_, arg)] = deltas.as_slice() else { return None };
+            let (c, b) = linear_in(&arg[0], t)?;
+            let a = -b / c.clone();
+            if num::sign(&a) < 0 {
+                continue;
+            }
+            let rest = mul(fs.iter().filter(|g| !is_step(g, Func::Dirac)).cloned().collect());
+            let at = super::diff::subst(&rest, t, &Term::Num(a.clone()));
+            if has(&at, t) || has_step(&at) {
+                return None;
+            }
+            impulse.push(mul(vec![at, Term::Num(Rat::ONE / if num::sign(&c) < 0 { -c } else { c }), exp_shift(&a, s)]));
+            continue;
+        }
+        // H の因子を「1」「H(t − a)」「1 − H(t − a)」にして展開する（t > 0 だけを見る）
+        let mut combos: Vec<(i64, Option<Rat>)> = vec![(1, None)];
+        let mut rest: Vec<Term> = Vec::new();
+        for g in &fs {
+            let Term::Fn(Func::Heaviside, arg) = g else {
+                rest.push(g.clone());
+                continue;
+            };
+            if !is_step(g, Func::Heaviside) {
+                rest.push(g.clone());
+                continue;
+            }
+            let (c, b) = linear_in(&arg[0], t)?;
+            let a = -b / c.clone();
+            let late = num::sign(&a) > 0;
+            let up = |cs: &[(i64, Option<Rat>)]| -> Vec<(i64, Option<Rat>)> {
+                cs.iter().map(|(k, m)| (*k, Some(m.clone().map_or(a.clone(), |m| if m > a { m } else { a.clone() })))).collect()
+            };
+            if num::sign(&c) > 0 {
+                // H(t − a): a ≤ 0 なら t > 0 で 1
+                if late {
+                    combos = up(&combos);
+                }
+            } else if late {
+                // H(a − t) = 1 − H(t − a)
+                let mut next = combos.clone();
+                next.extend(up(&combos).into_iter().map(|(k, m)| (-k, m)));
+                combos = next;
+            } else {
+                // t > 0 で 0
+                combos.clear();
+            }
+        }
+        let rest = mul(rest);
+        for (k, m) in combos {
+            let piece = mul(vec![Term::int(k), rest.clone()]);
+            match m {
+                None => plain.push(piece),
+                Some(a) => match shifted.iter_mut().find(|e| e.0 == a) {
+                    Some(e) => e.1.push(piece),
+                    None => shifted.push((a, vec![piece])),
+                },
+            }
+        }
+    }
+    let mut out: Vec<Term> = Vec::new();
+    let mut sigma: Option<Rat> = None;
+    let mut bump = |r: Rat| {
+        if sigma.as_ref().map_or(true, |m| r > *m) {
+            sigma = Some(r);
+        }
+    };
+    let plain = add(plain);
+    if !plain.is_zero() {
+        let tr = forward_plain(&plain, t, s)?;
+        bump(tr.sigma);
+        out.push(tr.value);
+    }
+    shifted.sort_by(|x, y| x.0.cmp(&y.0));
+    for (a, items) in shifted {
+        // g(t + a)
+        let moved = super::diff::subst(&add(items), t, &add(vec![Term::Sym(t.into()), Term::Num(a.clone())]));
+        if moved.is_zero() {
+            continue;
+        }
+        let tr = forward_plain(&moved, t, s)?;
+        bump(tr.sigma);
+        out.push(mul(vec![exp_shift(&a, s), tr.value]));
+    }
+    out.extend(impulse);
+    Some(Transform { value: add(out), sigma: sigma.unwrap_or(Rat::ZERO) })
+}
+
+/// ヘヴィサイド関数・デルタ関数の無い f の変換
+fn forward_plain(f: &Term, t: &str, s: &str) -> Option<Transform> {
     let ps = pieces(f, t)?;
     let mut sigma: Option<Rat> = None;
     let mut bump = |r: &Rat| {
@@ -354,26 +511,118 @@ fn merge_hyperbolic(units: Vec<Unit>) -> Vec<Unit> {
     out
 }
 
-/// 逆変換の結果: f(t)（式と LaTeX）と、F の極の実部の最大
+/// 逆変換の結果: f(t)（式と LaTeX）と、F の極の実部の最大。
+/// `impulse` はデルタ関数の項の変換 $\sum c_k e^{-a_k s}$（照らし合わせの数値積分から外す）、`smooth` は f からデルタ関数の項を除いたもの
 pub(crate) struct Inverse {
     pub value: Term,
     pub latex: String,
     pub sigma: f64,
+    pub impulse: Term,
+    pub smooth: Term,
 }
 
-/// $\mathcal L^{-1}[F](t)$（F は s の真の有理関数）
+/// 和の LaTeX をつなぐ（後ろが − で始まらなければ +）
+fn join_latex(parts: &[String]) -> String {
+    let mut out = String::new();
+    for p in parts {
+        if !out.is_empty() && !p.starts_with('-') {
+            out.push('+');
+        }
+        out.push_str(p);
+    }
+    out
+}
+
+/// $\mathcal L^{-1}[F](t)$。F は $\sum_k e^{-a_k s}R_k(s)$（$a_k \ge 0$ は有理数、$R_k$ は s の有理関数）。
+/// $R_k$ の多項式の部分は定数だけ（デルタ関数 $c\,\delta(t - a_k)$）、真の有理関数の部分は $H(t - a_k)\,r_k(t - a_k)$（第 2 移動定理）
 pub(crate) fn inverse(f: &Term, s: &str, t: &str, st: &latex::Style, budget: &Budget) -> Result<Inverse, Stop> {
-    let Some((n, d)) = poly::to_rational(f, s) else {
-        return Err(nf("逆ラプラス変換は、s の有理関数だけ計算できます"));
-    };
-    if n.is_zero() {
-        return Ok(Inverse { value: Term::zero(), latex: "0".into(), sigma: 0.0 });
+    // e^{−as} の因子で項を分ける
+    let mut groups: Vec<(Rat, Vec<Term>)> = Vec::new();
+    fn has_exp(x: &Term, s: &str) -> bool {
+        match x {
+            Term::Pow(b, e) if **b == Term::Atom(Atom::E) && has(e, s) => true,
+            Term::Pow(b, e) => has_exp(b, s) || has_exp(e, s),
+            Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(|y| has_exp(y, s)),
+            _ => false,
+        }
     }
-    let g = poly::gcd(&n, &d);
-    let (n, d) = if g.deg() > 0 { (n.divrem(&g).0, d.divrem(&g).0) } else { (n, d) };
-    if n.deg() >= d.deg() {
-        return Err(nf("分子の次数が分母の次数以上なので、デルタ関数が要ります（まだ逆変換できません）"));
+    let terms = if !has_exp(f, s) { vec![f.clone()] } else { terms_of(&super::commands::expand(f)) };
+    for term in terms {
+        let mut a = Rat::ZERO;
+        let mut rest: Vec<Term> = Vec::new();
+        for g in factors_of(&term) {
+            match &g {
+                Term::Pow(b, e) if **b == Term::Atom(Atom::E) && has(e, s) => {
+                    let Some((c, b0)) = linear_in(e, s) else {
+                        return Err(nf("逆ラプラス変換は、s の有理関数に e^{−as} を掛けた形だけ計算できます"));
+                    };
+                    a -= c;
+                    if !b0.is_zero() {
+                        rest.push(pow(Term::Atom(Atom::E), Term::Num(b0)));
+                    }
+                }
+                _ => rest.push(g),
+            }
+        }
+        if num::sign(&a) < 0 {
+            return Err(nf("e^{as}（a > 0）の掛かった項は、t < 0 に値のある関数なので逆変換できません"));
+        }
+        let rest = mul(rest);
+        match groups.iter_mut().find(|e| e.0 == a) {
+            Some(e) => e.1.push(rest),
+            None => groups.push((a, vec![rest])),
+        }
     }
+    groups.sort_by(|x, y| x.0.cmp(&y.0));
+    let tv = Term::Sym(t.into());
+    let (mut values, mut texs, mut impulses, mut smooth) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
+    let mut sigma = f64::NEG_INFINITY;
+    for (a, items) in groups {
+        let Some((n, d)) = poly::to_rational(&add(items), s) else {
+            return Err(nf("逆ラプラス変換は、s の有理関数（と e^{−as} を掛けた形）だけ計算できます"));
+        };
+        if n.is_zero() {
+            continue;
+        }
+        let g = poly::gcd(&n, &d);
+        let (n, d) = if g.deg() > 0 { (n.divrem(&g).0, d.divrem(&g).0) } else { (n, d) };
+        let (q, r) = n.divrem(&d);
+        if q.deg() > 0 {
+            return Err(nf("分子の次数が分母の次数より 2 つ以上大きいので、デルタ関数の微分が要ります（逆変換できません）"));
+        }
+        let at = if a.is_zero() { tv.clone() } else { add(vec![tv.clone(), Term::Num(-a.clone())]) };
+        if !q.is_zero() {
+            let c = q.0[0].clone();
+            let dl = mul(vec![Term::Num(c.clone()), call(Func::Dirac, vec![at.clone()])]);
+            texs.push(latex::to_latex(&dl, st));
+            values.push(dl);
+            impulses.push(mul(vec![Term::Num(c), exp_shift(&a, s)]));
+        }
+        if r.is_zero() {
+            continue;
+        }
+        let p = inverse_proper(r, d, t, st, budget)?;
+        sigma = sigma.max(p.sigma);
+        if a.is_zero() {
+            texs.push(p.latex);
+            smooth.push(p.value.clone());
+            values.push(p.value);
+        } else {
+            let v = mul(vec![call(Func::Heaviside, vec![at.clone()]), super::diff::subst(&p.value, t, &at)]);
+            texs.push(latex::to_latex(&v, st));
+            smooth.push(v.clone());
+            values.push(v);
+        }
+    }
+    if values.is_empty() {
+        return Ok(Inverse { value: Term::zero(), latex: "0".into(), sigma: 0.0, impulse: Term::zero(), smooth: Term::zero() });
+    }
+    // デルタ関数の項は、同じ位置の滑らかな項の前に
+    Ok(Inverse { value: add(values), latex: join_latex(&texs), sigma, impulse: add(impulses), smooth: add(smooth) })
+}
+
+/// 真の有理関数 n/d の逆変換（分母を特性多項式とする同次の線形微分方程式の解）
+fn inverse_proper(n: Poly, d: Poly, t: &str, st: &latex::Style, budget: &Budget) -> Result<Inverse, Stop> {
     let lc = d.lc();
     let (n, d) = (n.scale(&(Rat::ONE / lc)), d.monic());
     let deg = d.deg() as usize;
@@ -407,7 +656,7 @@ pub(crate) fn inverse(f: &Term, s: &str, t: &str, st: &latex::Style, budget: &Bu
             Root::Hyper(re, c) => re.approx() + c.approx().abs(),
         })
         .fold(f64::NEG_INFINITY, f64::max);
-    Ok(Inverse { value, latex, sigma })
+    Ok(Inverse { smooth: value.clone(), value, latex, sigma, impulse: Term::zero() })
 }
 
 // ---------------------------------------------------------------- 行を読む
@@ -519,31 +768,62 @@ pub fn report(source: &str, params: &crate::eval::Params, work: u64) -> Option<R
         let mut rules: Vec<&'static str> = Vec::new();
         if !inv {
             let Some(tr) = forward(&f, &var, out_var) else {
-                return Err(nf("ラプラス変換は、多項式・指数関数・三角関数・双曲線関数の積の和（と t の分数のべき）だけ計算できます"));
+                return Err(nf("ラプラス変換は、多項式・指数関数・三角関数・双曲線関数の積の和（と t の分数のべき、ヘヴィサイド関数 H(t − a)・デルタ関数 δ(t − a) を掛けた形）だけ計算できます"));
             };
             rules.push("ラプラス変換: 表 k!/(s − λ)^{k+1} と移動定理");
-            if !check_points(&body, &var, params, &tr.value, out_var, tr.sigma.to_f64().value()) {
-                return Err(Stop::NotFound("答えを数値積分と照らし合わせられません".into()));
+            if has_step(&f) {
+                rules.push("ラプラス変換: 第 2 移動定理 𝓛[H(t − a)g(t)] = e^{−as}𝓛[g(t + a)]・𝓛[g(t)δ(t − a)] = g(a)e^{−as}");
             }
-            rules.push("ラプラス変換: ∫_0^∞ e^{−st} f(t) dt の数値積分と 3 点で照らし合わせた");
+            // デルタ関数の項は数値積分できないので、照らし合わせはそれを除いた部分で
+            let (fexpr, want) = if has_dirac(&f) {
+                let (dl, sm): (Vec<Term>, Vec<Term>) = terms_of(&super::commands::expand(&f)).into_iter().partition(has_dirac);
+                let dl = forward(&add(dl), &var, out_var).ok_or_else(|| nf("デルタ関数の項を変換できません"))?;
+                let sm = add(sm);
+                if sm.is_zero() {
+                    (None, Term::zero())
+                } else {
+                    let e = crate::parser::parse(&latex::to_engine(&sm)).map_err(|_| nf("中身を読み直せません"))?;
+                    (Some(e), sub(tr.value.clone(), dl.value))
+                }
+            } else {
+                (Some(body.clone()), tr.value.clone())
+            };
+            if let Some(fexpr) = fexpr {
+                if !check_points(&fexpr, &var, params, &want, out_var, tr.sigma.to_f64().value()) {
+                    return Err(Stop::NotFound("答えを数値積分と照らし合わせられません".into()));
+                }
+                rules.push("ラプラス変換: ∫_0^∞ e^{−st} f(t) dt の数値積分と 3 点で照らし合わせた");
+            }
             let tex = latex::to_latex(&tr.value, &st);
             Ok((tr.value, tex, rules, decimal))
         } else {
             let res = inverse(&f, &var, out_var, &st, &budget)?;
             rules.push("逆ラプラス変換: 分母を特性多項式とする微分方程式（初期値は ∞ での展開）");
+            if has_step(&res.value) {
+                rules.push("逆ラプラス変換: e^{−as} は第 2 移動定理で H(t − a)、多項式の部分はデルタ関数");
+            }
             // 変換し直して同じか（記号で）
+            let mut same = false;
             if let Some(back) = forward(&res.value, out_var, &var) {
                 if zero_test::is_zero(&sub(back.value, f.clone()), &var) == Verdict::Zero {
                     rules.push("逆ラプラス変換: 答えを変換し直して記号で同じ");
+                    same = true;
                 }
             }
-            let engine = latex::to_engine(&res.value);
-            let fexpr = crate::parser::parse(&engine).map_err(|_| nf("答えの式を読み直せません"))?;
-            let sigma = if res.sigma.is_finite() { res.sigma } else { 0.0 };
-            if !check_points(&fexpr, out_var, params, &f, &var, sigma) {
-                return Err(Stop::NotFound("答えを数値積分と照らし合わせられません".into()));
+            // デルタ関数の項は数値積分できないので、それを除いた部分を F − Σ c e^{−as} と比べる
+            if res.smooth.is_zero() {
+                if !same {
+                    return Err(Stop::NotFound("答えを照らし合わせられません".into()));
+                }
+            } else {
+                let engine = latex::to_engine(&res.smooth);
+                let fexpr = crate::parser::parse(&engine).map_err(|_| nf("答えの式を読み直せません"))?;
+                let sigma = if res.sigma.is_finite() { res.sigma } else { 0.0 };
+                if !check_points(&fexpr, out_var, params, &sub(f.clone(), res.impulse.clone()), &var, sigma) {
+                    return Err(Stop::NotFound("答えを数値積分と照らし合わせられません".into()));
+                }
+                rules.push("逆ラプラス変換: 答えの数値積分と 3 点で照らし合わせた");
             }
-            rules.push("逆ラプラス変換: 答えの数値積分と 3 点で照らし合わせた");
             Ok((res.value, res.latex, rules, decimal))
         }
     });
