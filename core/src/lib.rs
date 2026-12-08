@@ -3240,24 +3240,27 @@ thread_local! {
     static ODE_EXACT: std::cell::RefCell<Vec<OdeExact>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
-/// 次の [`plot`] だけに効く、常微分方程式の厳密解（文書 8 の OD2）。厳密値の道の [`ExactResult::ode_plot`] をそのまま渡す。
-/// 1 階・1 本の行で、初期値（初期時刻と値）が一覧の行と同じ解曲線は、数値解の代わりに厳密解の式の値で描く。
+/// 次の [`plot`] だけに効く、常微分方程式の厳密解（文書 8 の OD2・OD1）。厳密値の道の [`ExactResult::ode_plot`] をそのまま渡す。
+/// 初期値（初期時刻と状態の全部の成分の値）が一覧の行と同じ解曲線は、数値解の代わりに厳密解の式の値で描く
+/// （1 階・2 階以上の 1 本の行と、連立の行。描く成分の全部に式があるときだけ）。
 /// 数値解と表示範囲の中で合わない・式が途中で定義されない解曲線は、数値解のまま（偽の線を描かない）
 #[wasm_bindgen]
 pub fn ode_exact(src: &str) {
     ODE_EXACT_SRC.with(|s| *s.borrow_mut() = src.to_string());
 }
 
-/// 厳密解の一覧の 1 本（[`exact::ode::plot_spec`] の 1 行）
+/// 厳密解の一覧の 1 本（`exact::ode::plot_spec`・`exact::ode_linear::plot_spec` の 1 行。タブ区切りの
+/// 「成分の名前（, 区切り）, 独立変数, 初期時刻, 状態の初期値（, 区切り）, 最初の成分の式, LaTeX, 2 つ目からの成分の式…」）
 #[derive(Debug, Clone)]
 struct OdeExact {
-    /// 未知関数・独立変数の名前
-    unknown: String,
+    /// 式のある成分の名前（状態の名前。1 本の行なら未知関数 1 つ、連立なら 0 階の成分）と、独立変数の名前
+    names: Vec<String>,
     var: String,
     t0: f64,
-    y0: f64,
-    /// 解 φ（エンジンの文字列）
-    engine: String,
+    /// 状態の全部の成分の初期値（導関数の成分も）
+    init: Vec<f64>,
+    /// 成分ごとの解 φ（エンジンの文字列）
+    engines: Vec<String>,
 }
 
 /// [`ode_exact`] の文字列を読む（読めない行は飛ばす）
@@ -3265,65 +3268,74 @@ fn ode_exact_parse(src: &str) -> Vec<OdeExact> {
     src.lines()
         .filter_map(|l| {
             let f: Vec<&str> = l.split('\t').collect();
-            let [unknown, var, t0, y0, engine, ..] = f.as_slice() else { return None };
-            let (t0, y0) = (t0.trim().parse::<f64>().ok()?, y0.trim().parse::<f64>().ok()?);
-            (t0.is_finite() && y0.is_finite() && !engine.trim().is_empty())
-                .then(|| OdeExact { unknown: unknown.trim().to_string(), var: var.trim().to_string(), t0, y0, engine: engine.trim().to_string() })
+            let [names, var, t0, init, engine, _latex, rest @ ..] = f.as_slice() else { return None };
+            let t0 = t0.trim().parse::<f64>().ok().filter(|v| v.is_finite())?;
+            let init: Vec<f64> = init.split(',').map(|v| v.trim().parse::<f64>().ok().filter(|v| v.is_finite())).collect::<Option<_>>()?;
+            let names: Vec<String> = names.split(',').map(|n| n.trim().to_string()).collect();
+            let engines: Vec<String> = std::iter::once(*engine).chain(rest.iter().copied()).map(|e| e.trim().to_string()).collect();
+            (names.len() == engines.len() && engines.iter().all(|e| !e.is_empty()) && names.iter().all(|n| !n.is_empty()))
+                .then(|| OdeExact { names, var: var.trim().to_string(), t0, init, engines })
         })
         .collect()
 }
 
-/// 数値解の点の列 `seq`（時刻の順）を、厳密解 φ の値に置き換える（文書 8 の OD2）。置き換えられなければ None（数値解のまま描く）。
-/// - φ が数値解と合わない点（表示範囲の中、または近く）が 1 つでもあれば None（違う枝・違う解の式で偽の線を描かない）
-/// - 初期時刻から外へ向かって、φ が定義されない点（解の定義域の端・極の向こう）に来たら、そこで切る。
+/// 数値解の点の列 `seq`（時刻と、描く成分の値の並び。時刻の順）を、厳密解の成分 φ_j（`progs[j]`）の値に置き換える（文書 8 の OD2・OD1）。
+/// 置き換えられなければ None（数値解のまま描く）。`axes[j]` は成分 j を入れる表示の軸（食い違いの大きさを測る範囲）。
+/// - どれかの φ_j が数値解と合わない点（表示範囲の中、または近く）が 1 つでもあれば None（違う枝・違う解の式で偽の線を描かない）
+/// - 初期時刻から外へ向かって、φ のどれかが定義されない点（解の定義域の端・極の向こう）に来たら、そこで切る。
 ///   ただし切った先に数値解の点が 4 つ以上残るなら None（途中の穴かもしれない）
 /// 数値解は、解の爆発（止める箱を出た）・定義域の端で止まっているので、厳密解もそこまでしか描かない（計画の OD2 の 4）
-fn ode_exact_points(prog: &eval::Program, seq: &[(f64, f64)], t0: f64, dom: &mesh::Domain, iu: usize) -> Option<Vec<(f64, f64)>> {
-    if seq.is_empty() {
+fn ode_exact_points(progs: &[eval::Program], seq: &[(f64, Vec<f64>)], t0: f64, dom: &mesh::Domain, axes: &[usize]) -> Option<Vec<(f64, Vec<f64>)>> {
+    if seq.is_empty() || progs.is_empty() || progs.len() != axes.len() {
         return None;
     }
     let mut out = [num_complex::Complex64::new(0.0, 0.0)];
     let ts: Vec<f64> = seq.iter().map(|p| p.0).collect();
-    let mut ys = vec![f64::NAN; ts.len()];
+    let mut ys = vec![vec![f64::NAN; progs.len()]; ts.len()];
     for (k, t) in ts.iter().enumerate() {
-        prog.eval_batch(&[&[*t][..]], &mut out);
-        let v = eval::as_real(out[0]);
-        // 虚部の残る値（実数で定義されない所）は定義されないとみなす
-        ys[k] = if out[0].im.abs() <= 1e-9 * out[0].re.abs().max(1.0) { v } else { f64::NAN };
+        for (j, prog) in progs.iter().enumerate() {
+            prog.eval_batch(&[&[*t][..]], &mut out);
+            let v = eval::as_real(out[0]);
+            // 虚部の残る値（実数で定義されない所）は定義されないとみなす
+            ys[k][j] = if out[0].im.abs() <= 1e-9 * out[0].re.abs().max(1.0) { v } else { f64::NAN };
+        }
     }
-    // 縦の大きさ: 表示範囲の縦の幅。食い違いの許し: 画面の 1/2000 か、値の 1e-4 倍
-    let (lo, hi) = (dom.lo[iu].min(dom.hi[iu]), dom.lo[iu].max(dom.hi[iu]));
-    let height = (hi - lo).abs().max(1e-12);
-    let near = |y: f64| y >= lo - height && y <= hi + height;
+    let defined = |k: usize| ys[k].iter().all(|v| v.is_finite());
+    // 軸ごとの大きさ: 表示範囲の幅。食い違いの許し: 画面の 1/2000 か、値の 1e-4 倍
+    let ranges: Vec<(f64, f64)> = axes.iter().map(|&iu| (dom.lo[iu].min(dom.hi[iu]), dom.lo[iu].max(dom.hi[iu]))).collect();
     let start = ts.iter().position(|t| *t >= t0).unwrap_or(ts.len() - 1);
     // 初期時刻から外へ: 前へ・後ろへ、それぞれ φ が定義される所まで
     let mut first = start;
     let mut last = start;
-    if !ys[start].is_finite() {
+    if !defined(start) {
         return None;
     }
-    while last + 1 < ts.len() && ys[last + 1].is_finite() {
+    while last + 1 < ts.len() && defined(last + 1) {
         last += 1;
     }
-    while first > 0 && ys[first - 1].is_finite() {
+    while first > 0 && defined(first - 1) {
         first -= 1;
     }
     if ts.len() - 1 - last > 3 || first > 3 {
         return None;
     }
     for k in first..=last {
-        let (yn, ye) = (seq[k].1, ys[k]);
-        if !yn.is_finite() {
-            return None;
-        }
-        if !(near(yn) || near(ye)) {
-            continue;
-        }
-        if (ye - yn).abs() > 5e-4 * height + 1e-4 * yn.abs() {
-            return None;
+        for (j, &(lo, hi)) in ranges.iter().enumerate() {
+            let height = (hi - lo).abs().max(1e-12);
+            let near = |y: f64| y >= lo - height && y <= hi + height;
+            let (yn, ye) = (seq[k].1[j], ys[k][j]);
+            if !yn.is_finite() {
+                return None;
+            }
+            if !(near(yn) || near(ye)) {
+                continue;
+            }
+            if (ye - yn).abs() > 5e-4 * height + 1e-4 * yn.abs() {
+                return None;
+            }
         }
     }
-    Some((first..=last).map(|k| (ts[k], ys[k])).collect())
+    Some((first..=last).map(|k| (ts[k], ys[k].clone())).collect())
 }
 
 /// 次の [`plot`] だけに効く、常微分方程式のポアンカレ断面（文書 4 の B6・D7）。`kind` は 0 = 断面なし、1 = 平面「`coord` = `value`」
@@ -4153,18 +4165,34 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     let mut stopped = f64::NAN;
     // ポアンカレ断面（文書 4 の B6）だけを描くなら、解曲線は描かない
     let draw_curves = o.section.as_ref().is_none_or(|s| s.curves);
-    // 厳密解（文書 8 の OD2）: 1 階・1 本の行で、未知関数と独立変数の名前が同じもの。式は解曲線ごとに初期値で突き合わせる
-    let exact_list: Vec<OdeExact> = match o.one {
-        Some((_, u)) if o.rhs.len() == 1 && o.section.is_none() && o.boundary.is_none() => {
-            let unknown = crate::equation::coord_name(u);
-            ODE_EXACT.with(|x| x.borrow().iter().filter(|e| e.unknown == unknown && e.var == var).cloned().collect())
-        }
-        _ => Vec::new(),
+    // 厳密解（文書 8 の OD2・OD1）: 独立変数の名前と状態の数が同じで、描く成分（点の座標に入れる成分）の全部に式があるもの。
+    // 式は解曲線ごとに初期値（初期時刻と状態の全部の成分）で突き合わせる
+    let nstates = o.rhs.len();
+    let drawn_states: Vec<(usize, usize)> = o.coords.iter().enumerate().filter_map(|(k, c)| c.map(|c| (k, c))).collect();
+    let exact_list: Vec<OdeExact> = if o.section.is_none() && o.boundary.is_none() && !drawn_states.is_empty() {
+        ODE_EXACT.with(|x| {
+            x.borrow()
+                .iter()
+                .filter(|e| e.var == var && e.init.len() == nstates && drawn_states.iter().all(|(k, _)| o.vars.get(*k).is_some_and(|n| e.names.contains(n))))
+                .cloned()
+                .collect()
+        })
+    } else {
+        Vec::new()
     };
-    let exact_prog = |e: &OdeExact| -> Option<eval::Program> {
-        let ex = crate::parser::parse_with(&e.engine, &expand::names()).ok()?;
-        let ex = expand::expand(&ex, ctx.params).ok()?;
-        eval::Program::compile_with(&ex, &[var.as_str()], ctx.params).ok()
+    // 描く成分ごとの (状態の番号, 点の座標, 表示の軸, 式)
+    let exact_progs = |e: &OdeExact| -> Option<Vec<(usize, usize, usize, eval::Program)>> {
+        drawn_states
+            .iter()
+            .map(|&(k, c)| {
+                let j = e.names.iter().position(|n| Some(n) == o.vars.get(k))?;
+                let ex = crate::parser::parse_with(&e.engines[j], &expand::names()).ok()?;
+                let ex = expand::expand(&ex, ctx.params).ok()?;
+                let prog = eval::Program::compile_with(&ex, &[var.as_str()], ctx.params).ok()?;
+                let iu = space.axes.iter().position(|&a| a == c)?;
+                Some((k, c, iu, prog))
+            })
+            .collect()
     };
     let close = |a: f64, b: f64| (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0);
     // 厳密解で描いた解曲線の数
@@ -4214,21 +4242,21 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
         }
         let drawn = &seq[first.saturating_sub(1)..(last + 2).min(seq.len())];
         // 厳密解があれば、同じ時刻の点を式の値に置き換える（数値解と合わなければ数値解のまま）
-        if let (Some((_, u)), [y0]) = (o.one, init.as_slice()) {
-            let found = exact_list.iter().find(|e| close(e.t0, t0) && close(e.y0, *y0)).and_then(|e| {
-                let prog = exact_prog(e)?;
-                let iu = space.axes.iter().position(|&a| a == u)?;
-                let numeric: Vec<(f64, f64)> = drawn.iter().map(|p| (p.0, p.1[0])).collect();
-                ode_exact_points(&prog, &numeric, t0, &dom, iu)
+        if !exact_list.is_empty() {
+            let found = exact_list.iter().find(|e| close(e.t0, t0) && e.init.iter().zip(init).all(|(a, b)| close(*a, *b))).and_then(|e| {
+                let comps = exact_progs(e)?;
+                let numeric: Vec<(f64, Vec<f64>)> = drawn.iter().map(|p| (p.0, comps.iter().map(|c| p.1[c.0]).collect())).collect();
+                let progs: Vec<eval::Program> = comps.iter().map(|c| c.3.clone()).collect();
+                let axes: Vec<usize> = comps.iter().map(|c| c.2).collect();
+                let pts = ode_exact_points(&progs, &numeric, t0, &dom, &axes)?;
+                Some((comps.iter().map(|c| c.1).collect::<Vec<usize>>(), pts))
             });
-            if let Some(pts) = found {
+            if let Some((cs, pts)) = found {
                 exact_drawn += 1;
-                for (t, y) in pts {
+                for (t, ys) in pts {
                     let mut p = base.clone();
-                    for (k, c) in o.coords.iter().enumerate() {
-                        if let (Some(c), 0) = (c, k) {
-                            p[*c] = y;
-                        }
+                    for (c, y) in cs.iter().zip(&ys) {
+                        p[*c] = *y;
                     }
                     if let Some((x, _)) = o.one {
                         p[x] = t;

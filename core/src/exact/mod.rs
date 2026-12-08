@@ -34,6 +34,8 @@ pub mod matrix;
 pub mod mpoly;
 pub mod num;
 pub mod ode;
+pub mod ode_linear;
+pub mod laplace;
 pub mod poly;
 pub mod pslq;
 pub mod rational_int;
@@ -216,6 +218,14 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     }
     // 1 階の常微分方程式の行（文書 8 の OD0）。方程式の行より先に（y′ を含む行は方程式の解の道では読めない）
     if let Some(rep) = ode::report(source, params, work_limit) {
+        return rep;
+    }
+    // 2 階以上・連立の常微分方程式の行（文書 8 の OD1）
+    if let Some(rep) = ode_linear::report(source, params, work_limit) {
+        return rep;
+    }
+    // ラプラス変換・逆変換の行（文書 8 の OD1）
+    if let Some(rep) = laplace::report(source, params, work_limit) {
         return rep;
     }
     if let Some(rep) = solve::equation_report(source, params, work_limit) {

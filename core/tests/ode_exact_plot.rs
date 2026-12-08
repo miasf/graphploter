@@ -187,6 +187,60 @@ fn spec_is_for_one_plot() {
     assert!(!m.kind().contains("厳密解"));
 }
 
+/// 2 階の行（文書 8 の OD1）: 状態の全部の成分（y と y′）の初期値で突き合わせ、y を厳密解 y = cos x で描く
+#[test]
+fn second_order_switches_to_exact() {
+    let src = "y''+y=0, y(0)=1, y'(0)=0";
+    let s = spec(src);
+    let f: Vec<&str> = s.lines().next().unwrap_or("").split('\t').collect();
+    assert_eq!(f.get(..6), Some(&["y", "x", "0.0", "1.0,0.0", "cos(x)", "y=\\cos x"][..]), "{s}");
+    let numeric = draw(src, "", "");
+    let exact = draw(src, "", &s);
+    assert!(!numeric.kind.contains("厳密解"), "{}", numeric.kind);
+    assert!(exact.kind.ends_with(EXACT), "{}", exact.kind);
+    let (cn, ce) = (curves(&numeric.points), curves(&exact.points));
+    assert_eq!(cn[0].len(), ce[0].len(), "同じ時刻の点で描く");
+    let mut checked = 0;
+    for (a, b) in cn[0].iter().zip(&ce[0]) {
+        assert_eq!(a[0], b[0]);
+        let want = (b[0] as f64).cos();
+        assert!((b[1] as f64 - want).abs() <= 1e-6, "x = {}: {} ≠ {want}", b[0], b[1]);
+        assert!(((a[1] - b[1]) as f64).abs() <= 2e-5, "x = {}: 数値解 {} 厳密解 {}", a[0], a[1], b[1]);
+        checked += 1;
+    }
+    assert!(checked > 50, "{checked}");
+    // y′ の初期値が違う（欄の古い一覧）なら数値解のまま
+    let stale = draw("y''+y=0, y(0)=1, y'(0)=1", "", &s);
+    assert!(!stale.kind.contains("厳密解"), "{}", stale.kind);
+}
+
+/// 連立の行（文書 8 の OD1）: x′ = −y, y′ = x, x(0) = 1, y(0) = 0 の解曲線（相平面の単位円）を厳密解 (cos t, sin t) で描く
+#[test]
+fn system_switches_to_exact() {
+    let src = "x'=-y, y'=x, x(0)=1, y(0)=0";
+    let s = spec(src);
+    let f: Vec<&str> = s.lines().next().unwrap_or("").split('\t').collect();
+    assert_eq!(f.get(..5), Some(&["x,y", "t", "0.0", "1.0,0.0", "cos(t)"][..]), "{s}");
+    assert_eq!(f.get(6), Some(&"sin(t)"), "{s}");
+    let numeric = draw(src, "", "");
+    let exact = draw(src, "", &s);
+    assert!(!numeric.kind.contains("厳密解"), "{}", numeric.kind);
+    assert!(exact.kind.ends_with(EXACT), "{}", exact.kind);
+    let ce = curves(&exact.points);
+    assert!(ce[0].len() > 20, "{}", ce[0].len());
+    for p in &ce[0] {
+        let r = (p[0] as f64).hypot(p[1] as f64);
+        assert!((r - 1.0).abs() <= 1e-6, "{p:?}");
+    }
+    // 片方の成分の式が無い一覧（x だけ）は使わない
+    let only_x: String = s.lines().map(|l| {
+        let f: Vec<&str> = l.split('\t').collect();
+        format!("x\t{}\t{}\t{}\t{}\t{}\n", f[1], f[2], f[3], f[4], f[5])
+    }).collect();
+    let d = draw(src, "", &only_x);
+    assert!(!d.kind.contains("厳密解"), "{}", d.kind);
+}
+
 #[test]
 #[ignore = "調べるときだけ"]
 fn probe() {

@@ -216,11 +216,12 @@ fn initial_values() {
 /// 1 階の 1 本でない行・解けない行
 #[test]
 fn other_rows() {
-    // 2 階・連立は今までの道（厳密解の道は通らない）
+    // 2 階・連立は OD1 の道（`exact_ode_linear.rs`）。1 階の型（OD0）の規則は付かない
     for src in ["y''+y=0", "x'=-y, y'=x", "y''+y=0, y(0)=1, y'(0)=0"] {
         let r = run(src);
-        assert!(!r.rules.iter().any(|s| s.starts_with("常微分方程式")), "{src}: {:?}", r.rules);
-        assert!(!matches!(r.outcome, Outcome::Found(_)), "{src}: {:?}", r.outcome);
+        let first_order = ["変数分離形", "1 階線形", "ベルヌーイ形", "同次形", "完全微分形"];
+        assert!(!r.rules.iter().any(|s| first_order.iter().any(|k| s.contains(k))), "{src}: {:?}", r.rules);
+        assert!(matches!(r.outcome, Outcome::Found(_)), "{src}: {:?}", r.outcome);
     }
     // 1 階でも型が分からない（リッカチ形など）
     for src in ["y'=x^2+y^2", "y'=sin(x y)", "y'=y^3+x"] {

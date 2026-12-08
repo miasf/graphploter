@@ -87,6 +87,13 @@ const cases: [string, string][] = [
   ['z=\\alpha x', 'z= {alpha} x'],
   ['\\alpha=1', '{alpha} =1'],
   ['z=\\hat{x}+\\tilde{\\alpha}+\\mathcal{A}+\\mathbb{K}+\\ell', 'z= {hat_x} + {tilde_alpha} + {cal_A} + {vec_K} + {ell}'],
+  // ラプラス変換・逆変換（文書 8 の OD1）。括弧が続かない \mathcal{L} は名前のまま
+  ['\\mathcal{L}\\left[t^2e^{-3t}\\right]', '@laplace(t)(t^(2)e^(-3t))'],
+  ['\\mathcal{L}[\\sin(2t)]', '@laplace(t)(sin (2t))'],
+  ['\\mathcal{L}\\left\\{\\cos t\\right\\}', '@laplace(t)(cos t)'],
+  ['\\mathcal{L}^{-1}\\left[\\frac{s+1}{s^2+4s+13}\\right]', '@ilaplace(s)(((s+1)/(s^(2)+4s+13)))'],
+  ['\\mathcal{L}^{-1}\\left[\\frac{1}{\\left(s+1\\right)^2}\\right]', '@ilaplace(s)(((1)/((s+1)^(2))))'],
+  ['z=\\mathcal{L}', 'z= {cal_L}'],
   ['z=\\theta+\\beta+\\delta', 'z= theta + {beta} + {delta}'],
   ['x\\equiv1\\pmod{3}', 'mod((x)-(1),3)=0'],
   ['x\\equiv y', 'x=y'],

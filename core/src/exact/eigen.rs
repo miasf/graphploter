@@ -68,7 +68,7 @@ impl Field {
 }
 
 type FMat = Vec<Vec<Poly>>;
-type FVec = Vec<Poly>;
+pub(crate) type FVec = Vec<Poly>;
 
 fn fmat_mul(fd: &Field, a: &FMat, b: &FMat, budget: &Budget) -> Result<FMat, Stop> {
     let (n, m, p) = (a.len(), b.len(), b.first().map_or(0, Vec::len));
@@ -478,7 +478,7 @@ fn check_against_f64(e: &Eigen) -> Result<(), String> {
 // ---------------------------------------------------------------- ジョルダン鎖
 
 /// 1 つの群のジョルダン鎖（長い鎖から）。鎖は [固有ベクトル $N^{j-1}\mathbf c$, …, $N\mathbf c$, 頭 $\mathbf c$]（$N = A - \alpha I$）
-fn jordan_chains(g: &Group, n: usize, budget: &Budget) -> Result<Vec<Vec<FVec>>, Stop> {
+pub(crate) fn jordan_chains(g: &Group, n: usize, budget: &Budget) -> Result<Vec<Vec<FVec>>, Stop> {
     let fd = &g.field;
     let k = g.mult;
     // 核 K_j = ker N^j（K_0 = {0}）。次元が重複度に届くまで
@@ -528,7 +528,7 @@ fn jordan_chains(g: &Group, n: usize, budget: &Budget) -> Result<Vec<Vec<FVec>>,
 }
 
 /// 標準形の行列 J（ジョルダン細胞を対角に並べる）と P。`diagonal` なら細胞は全部 1 × 1
-fn assemble(e: &Eigen, chains: &[Vec<Vec<FVec>>]) -> Result<(Vec<Vec<Term>>, Vec<Vec<Term>>, Vec<(Term, usize)>), Stop> {
+pub(crate) fn assemble(e: &Eigen, chains: &[Vec<Vec<FVec>>]) -> Result<(Vec<Vec<Term>>, Vec<Vec<Term>>, Vec<(Term, usize)>), Stop> {
     let n = e.n;
     let mut cols: Vec<Vec<Term>> = Vec::new();
     let mut blocks: Vec<(Term, usize)> = Vec::new();

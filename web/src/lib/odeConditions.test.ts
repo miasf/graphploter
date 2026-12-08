@@ -62,7 +62,14 @@ check('欄の初期値を条件として足す', exactOdeSource("y'+y=x", "y'+y=
 check('初期時刻の欄も', exactOdeSource("y'=y", "y'=y", S1, { init: ['2'], t0: '\\frac{1}{2}' }), "y'=y, y(((1)/(2)))=2")
 check('行に条件があれば足さない', exactOdeSource("y'=y,y(0)=1", "y'=y,y(0)=1", S1, { init: ['1'], t0: '0' }), "y'=y,y(0)=1")
 check('欄が空なら足さない', exactOdeSource("y'=y", "y'=y", S1, { init: [''] }), "y'=y")
-check('2 階は足さない', exactOdeSource("y''+y=0", "y''+y=0", S2, { init: ['1', '0'] }), "y''+y=0")
+// 2 階以上・連立（文書 8 の OD1）: 全部の成分を同じ点の条件にする（空欄は既定の値: 状態は 1、導関数は 0）
+check('2 階は全部の成分を足す', exactOdeSource("y''+y=0", "y''+y=0", S2, { init: ['1', '0'] }), "y''+y=0, y(0)=1, y'(0)=0")
+check('2 階の空欄は既定の値', exactOdeSource("y''+y=0", "y''+y=0", S2, { init: ['2', ''] }), "y''+y=0, y(0)=2, y'(0)=0")
+check('2 階の欄が全部空なら足さない', exactOdeSource("y''+y=0", "y''+y=0", S2, { init: ['', ''] }), "y''+y=0")
+check('行の条件に足りない成分を同じ点で足す', exactOdeSource("y''+y=0,y(1)=2", "y''+y=0,y(1)=2", S2, { init: ['', '3'] }), "y''+y=0,y(1)=2, y'(1)=3")
+check('行の条件に足りない成分の空欄は既定の値', exactOdeSource("y''+y=0,y(0)=2", "y''+y=0,y(0)=2", S2, undefined), "y''+y=0,y(0)=2, y'(0)=0")
+check('境界値問題はそのまま', exactOdeSource("y''+y=0,y(0)=1,y(pi)=0", "y''+y=0,y(0)=1,y(\\pi)=0", S2, { init: ['1', '0'] }), "y''+y=0,y(0)=1,y(pi)=0")
+check('連立', exactOdeSource("x'=-y,y'=x", "x'=-y,\\ y'=x", ['x', 'y'], { init: ['', '2'] }), "x'=-y,y'=x, x(0)=1, y(0)=2")
 check('常微分方程式でない行', exactOdeSource('x^2', 'x^2', undefined, undefined), 'x^2')
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

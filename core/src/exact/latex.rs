@@ -702,13 +702,16 @@ fn factors(t: &Term, style: &Style) -> String {
     }
     let is_poly_sum = |f: &Term| matches!(f, Term::Add(_)) && !has_call(f);
     let is_const = |f: &Term| f.is_number() && !matches!(f, Term::Add(_));
+    // 数の関数（\sin 2・\ln 3）は括弧の無い引数で書くので、後ろに因子が続くと引数に読める（\sin 2x^{2}）。いちばん後ろに: x^{2}\sin 2（文書 8 の OD1）
+    let is_const_call = |f: &Term| is_const(f) && has_call(f);
     let fs: Vec<Term> = fs
         .iter()
-        .filter(|f| is_const(f))
+        .filter(|f| is_const(f) && !is_const_call(f))
         .cloned()
         .chain(fs.iter().filter(|f| is_poly_sum(f)).cloned())
         .chain(fs.iter().filter(|f| !matches!(f, Term::Add(_)) && !is_const(f)).cloned())
         .chain(fs.iter().filter(|f| matches!(f, Term::Add(_)) && !is_poly_sum(f)).cloned())
+        .chain(fs.iter().filter(|f| is_const_call(f)).cloned())
         .collect();
     // 座標の文字のべきは、同じ場所の中で x, y, z の順に（x^{2}y。正規の順では y が x^{2} より先。文書 8 の OD0）
     let mut fs = fs;
@@ -717,6 +720,14 @@ fn factors(t: &Term, style: &Style) -> String {
     coords.sort_by_key(|f| coordinate_rank(f));
     for (i, f) in at.into_iter().zip(coords) {
         fs[i] = f;
+    }
+    // 座標の文字のべきは指数関数の前に: x^{2}e^{-x}（正規の順では e^{-x} が x^{2} より先。文書 8 の OD1）
+    let is_exp = |f: &Term| matches!(f, Term::Pow(b, e) if **b == Term::Atom(Atom::E) && !e.is_number());
+    if let Some(first) = fs.iter().position(is_exp) {
+        let tail = fs.split_off(first);
+        let (coords, rest): (Vec<Term>, Vec<Term>) = tail.into_iter().partition(|f| coordinate_rank(f).is_some());
+        fs.extend(coords);
+        fs.extend(rest);
     }
     let mut s = String::new();
     for f in fs {
