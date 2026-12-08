@@ -19,6 +19,7 @@ use crate::logic::{SetLookup, MAX_CLAUSES};
 use crate::mesh::Domain;
 use crate::parser::{BinOp, Expr, Formula};
 
+pub mod accumulation;
 pub mod components;
 pub mod faces;
 pub mod integral;

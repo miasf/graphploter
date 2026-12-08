@@ -20,7 +20,7 @@
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
-  import { isSetRow, setText, PROBE_METRICS } from './setText'
+  import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { formatNumber, valueText } from './valueText'
@@ -129,6 +129,8 @@
     onSetProbe?: (p: PlotItem['setProbe']) => void
     /** 連結成分を数える・やめるとき（文書 11 の PT2） */
     onSetComponents?: (on: boolean) => void
+    /** 点の列の項の数を変えたとき（文書 11 の PT3。無しは既定の 2,000） */
+    onSetTerms?: (n: number | undefined) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
     onSurfaceModel?: (on: boolean) => void
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
@@ -312,6 +314,7 @@
     onSetPaint,
     onSetProbe,
     onSetComponents,
+    onSetTerms,
     onSurfaceModel,
     onWeierstrassPolar,
     onEpicyclesByK,
@@ -1910,6 +1913,16 @@
       {/if}
     {/if}
 
+    {#if item.setAccumulationResult && !item.error}
+      <!-- 集積点・孤立点と、曲線の閉包（文書 11 の PT3） -->
+      {@const accLines = accumulationText(item.setAccumulationResult)}
+      {#if accLines.length > 0}
+        <p class="info set-info accumulation" aria-label="集積点と閉包">
+          {#each accLines as line, k (k)}<span>{line}</span>{/each}
+        </p>
+      {/if}
+    {/if}
+
     {#if item.topology && item.topologyAvailable && item.topologyResult && !item.error}
       <p class="info topology" aria-label="位相">
         {#each topologyText(item.topologyResult) as line, k (k)}<span>{line}</span>{/each}
@@ -2326,6 +2339,28 @@
                 境界が全部実線なら閉集合、全部破線なら開集合、混ざっていればどちらでもありません（表示範囲の中で・数値で判定）
               </p>
             {/if}
+          {/if}
+          {#if onSetTerms && (item.setTerms || (item.setAccumulationResult && [1, 2].includes(item.setAccumulationResult[0])))}
+            <!-- 点の列の項の数（文書 11 の PT3） -->
+            <label class="check">
+              項の数
+              <input
+                type="number"
+                min="10"
+                max="100000"
+                step="1000"
+                value={item.setTerms ?? 2000}
+                aria-label="点の列の項の数"
+                onchange={(e) => {
+                  const n = Math.round(e.currentTarget.valueAsNumber)
+                  if (Number.isFinite(n)) onSetTerms(Math.min(100000, Math.max(10, n)))
+                }}
+              />
+            </label>
+            <p class="hint">
+              条件に上の端が無い点の列（n ∈ ℕ）を何項まで描くか（10〜100,000。既定 2,000）。集積点は、後ろの半分の項の集まり方と、
+              列（と周期 8 までの部分列）の極限から推定します
+            </p>
           {/if}
           {#if onSetComponents && flatView && (item.setComponentsAvailable || item.setComponents)}
             <label class="check">

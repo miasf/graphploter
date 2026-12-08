@@ -142,3 +142,120 @@ export function isSetRow(latex: string): boolean {
   // 集合の名前だけ（A・A_1・\Omega）
   return /^(?:[A-Za-z]|\\[A-Za-z]+)(?:_\{?[A-Za-z0-9]+\}?)?$/.test(s)
 }
+
+/** 点の座標（次元 dims の成分。有効数字 6 桁） */
+function pointText(p: ArrayLike<number>, dims: number): string {
+  return `(${Array.from(p).slice(0, Math.max(1, Math.min(3, dims))).map(coord).join(', ')})`
+}
+
+/** 線分の書き方: 1 つの成分だけが変わるなら {0} × [−1, 1] の形、そうでなければ 2 つの端 */
+function segmentText(p: ArrayLike<number>, q: ArrayLike<number>, dims: number): string {
+  const d = Math.max(1, Math.min(3, dims))
+  const moving = Array.from({ length: d }, (_, c) => c).filter((c) => Math.abs(p[c] - q[c]) > 1e-12 * Math.max(1, Math.abs(p[c]), Math.abs(q[c])))
+  if (moving.length === 1) {
+    const signed = (v: number) => coord(v).replace(/^-/, '−')
+    return Array.from({ length: d }, (_, c) =>
+      c === moving[0] ? `[${signed(Math.min(p[c], q[c]))}, ${signed(Math.max(p[c], q[c]))}]` : `{${signed(p[c])}}`,
+    ).join(' × ')
+  }
+  return `${pointText(p, d)}–${pointText(q, d)}`
+}
+
+/** 集積点・孤立点・閉包の文の最後の注（どれも数値の推定。2.7） */
+export const ACCUMULATION_NOTE = '（数値で推定）'
+
+/**
+ * 点の列の集積点・孤立点と、曲線の閉包の文（文書 11 の PT3・D14）。`info` は MeshResult.set_accumulation の並び:
+ * 点の列（種類 1 集合の行・2 閉包の行）は [種類, 様子, 描いた項の数, 打ち切ったか, 次元, 集積点の数 k, (x, y, z, 集合に入るか) × k]、
+ * 曲線の閉包（種類 3）は [3, 0, 0, 0, 次元, e, (加わるもの, 点 1, 点 2) × e]。様子・加わるものの番号は core の set_accumulation の説明
+ */
+export function accumulationText(info: ArrayLike<number> | undefined): string[] {
+  if (!info || info.length < 6) return []
+  const [kind, status, terms, capped, dims, k] = Array.from(info).slice(0, 6).map((v) => Math.round(v))
+  if (kind === 3) return curveClosureText(info, dims, k)
+  if (kind !== 1 && kind !== 2) return []
+  const points = Array.from({ length: k }, (_, i) => ({ p: Array.from(info).slice(6 + 4 * i, 9 + 4 * i), member: info[9 + 4 * i] === 1 }))
+  const list = points.map((q) => pointText(q.p, dims)).join('、')
+  const count = `点 ${terms} 個${capped ? '（範囲のうち初めの分。⚙ の「項の数」で増やせます）' : ''}`
+  const lines: string[] = []
+  if (status === 0) {
+    lines.push(`${count}の有限集合: 集積点は無く、全部の点が孤立点（閉集合）`)
+    return lines
+  }
+  if (kind === 2) {
+    // 閉包の行
+    switch (status) {
+      case 1:
+        lines.push(`閉包 = 項 ${terms} 個 ＋ 集積点 ${list}（塗った丸）`)
+        break
+      case 5:
+        lines.push(`閉包 = 項 ${terms} 個 ＋ 集積点 ${list}（塗った丸）。ほかに足す点があるかは求められません`)
+        break
+      case 4:
+        lines.push(`閉包に足す集積点を求められません（後ろの項のまとまりが縮みません）`)
+        break
+      default:
+        lines.push(`集積点は無いので、閉包は集合そのもの（項 ${terms} 個）`)
+    }
+    lines[lines.length - 1] += ACCUMULATION_NOTE
+    return lines
+  }
+  switch (status) {
+    case 1:
+    case 5: {
+      const outside = points.filter((q) => !q.member).length
+      const where = points.length === 1 ? (outside ? '集合に入らない' : '集合に入る') : outside === 0 ? '全部集合に入る' : outside === points.length ? 'どれも集合に入らない' : '一部は集合に入らない'
+      const closed = outside > 0 ? ' → 閉集合でない' : status === 1 ? ' → 閉集合' : ''
+      lines.push(`集積点: ${list}（${where}${closed}）${status === 5 ? '。ほかにもあるかは求められません' : ''}`)
+      if (status === 1) lines.push(outside === points.length ? '孤立点: 全部の項' : '孤立点: 集積点のほかの全部の項')
+      break
+    }
+    case 2:
+      lines.push('集積点はありません（項は限りなく遠くへ行きます）', '孤立点: 全部の項（閉集合）')
+      break
+    case 3:
+      lines.push('項は有限個の点を繰り返すので、集積点はありません', '孤立点: 全部の点（閉集合）')
+      break
+    case 6:
+      lines.push('集積点はありません', '孤立点: 全部の項（閉集合）')
+      break
+    default:
+      lines.push('集積点・孤立点を求められません（後ろの項のまとまりが縮みません）')
+  }
+  lines.unshift(count)
+  lines[lines.length - 1] += ACCUMULATION_NOTE
+  return lines
+}
+
+/** 曲線の閉包の文（[[`accumulationText`]] の種類 3） */
+function curveClosureText(info: ArrayLike<number>, dims: number, e: number): string[] {
+  const ends = Array.from({ length: e }, (_, i) => Array.from(info).slice(6 + 7 * i, 13 + 7 * i))
+  const lines: string[] = []
+  for (const end of ends) {
+    const [what, ...rest] = end
+    const p = rest.slice(0, 3)
+    const q = rest.slice(3, 6)
+    switch (Math.round(what)) {
+      case 1:
+        lines.push(`閉包は、曲線に端の点 ${pointText(p, dims)} を足したもの（塗った丸）`)
+        break
+      case 2:
+        lines.push(
+          `閉包は、曲線に線分 ${segmentText(p, q, dims)} を足したもの`,
+          '足した集合は連結だが、曲線の上を通って線分へは行けない（弧状連結でない）',
+        )
+        break
+      case 4:
+        lines.push('曲線は限りなく遠くへ行く端があります（その端には何も足しません）')
+        break
+      case 5:
+        lines.push('曲線の途中（≠ で抜いた所・式が連続と言えない所）で閉包に加わる部分は、求められません')
+        break
+      default:
+        lines.push('閉包に加わる部分を求められません（開いた端で、曲線が 1 点にも線分にも縮みません）')
+    }
+  }
+  if (lines.length === 0) lines.push('曲線の端は全部集合に入るので、閉包は曲線そのもの')
+  lines[lines.length - 1] += ACCUMULATION_NOTE
+  return lines
+}

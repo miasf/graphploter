@@ -490,6 +490,10 @@ export interface PlotItem extends PlotStyle {
   setComponentsResult?: number[]
   /** 最後の結果で「連結成分を数える」を使えたか（2D の不等式の領域。保存しない） */
   setComponentsAvailable?: boolean
+  /** ⚙「項の数」（文書 11 の PT3。点の列の像集合 ⦃a_n∣n∈ℕ⦄ で、範囲に上の端が無いときの項の数。10〜100,000。無ければ既定の 2,000） */
+  setTerms?: number
+  /** 最後の結果の、集積点・孤立点と曲線の閉包（MeshData.setAccumulation。[[`accumulationText`]] で文にする。保存しない） */
+  setAccumulationResult?: number[]
   /**
    * 曲面の上の測地線（計画 N3。無ければ描かない）。start は始点の座標の欄（geodesicVars の順）、theta は向き、length は弧長（どれも LaTeX。
    * 空欄は既定の値。リスト [a, b] なら何本も描く）
@@ -859,6 +863,11 @@ export interface MeshData {
   setComponents?: number[]
   /** 「連結成分を数える」を使える行か（2D の不等式の領域で、境界だけ・曲線の集合でないもの） */
   setComponentsAvailable?: boolean
+  /**
+   * 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。core の MeshResult.set_accumulation の並び。[[`accumulationText`]]）。
+   * 集合の行で集合に入る集積点は、画面が二重の丸（◎）で描く
+   */
+  setAccumulation?: number[]
   /** 座標系で移した先 T(q)（頂点ごとに 3 つ。座標系を使う式だけ。無ければ省略）。描画側が移行のスライダーで positions と混ぜる */
   target?: Float32Array
   /** outline・outlineDashed を座標系で移した先 */
@@ -952,7 +961,7 @@ export interface PlotRequest {
    * probe: 点を調べる欄（点・半径・距離の種類を改行でつないだ計算エンジンの式。空なら調べない）。
    * components: 2D の領域の連結成分を数えて、成分ごとの色の画像を作る（PT2）。無ければどれもしない）
    */
-  boundary?: { paint: boolean; probe?: string; components?: boolean }
+  boundary?: { paint: boolean; probe?: string; components?: boolean; terms?: number }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /**

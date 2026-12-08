@@ -1,5 +1,5 @@
 // setText.ts のテスト（文書 11 の PT0・PT1）。実行: npm test
-import { componentsText, isSetRow, probeText, setText, SET_TEXT_NOTE } from './setText.ts'
+import { accumulationText, ACCUMULATION_NOTE, componentsText, isSetRow, probeText, setText, SET_TEXT_NOTE } from './setText.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -136,5 +136,35 @@ check('setText と成分の文', setText([2, 6.2832, 6.2832, 0, 0, 0, 0, 0], { p
   `連結成分 2 個・穴 0 個（升 512 × 512 で数えた近似）${N}`,
 ])
 check('成分と点の文', setText(ring, { paint: false, isSetRow: false, components: [1, 1, 0, 0, 512, 512], probe: probe(1, 0, 0.5, 2, 1, 0, 1) }).length, 3)
+
+// ---- 集積点・孤立点と、曲線の閉包（PT3）
+const A = ACCUMULATION_NOTE
+// {(1/n, 0)}: 集積点 (0, 0) は集合に入らない
+check('1/n', accumulationText([1, 1, 2000, 0, 2, 1, 0, 0, 0, 0]), [
+  '点 2000 個',
+  '集積点: (0, 0)（集合に入らない → 閉集合でない）',
+  `孤立点: 全部の項${A}`,
+])
+check('1/n の閉包', accumulationText([2, 1, 2000, 0, 2, 1, 0, 0, 0, 0]), [`閉包 = 項 2000 個 ＋ 集積点 (0, 0)（塗った丸）${A}`])
+check('(−1)^n (1 + 1/n)', accumulationText([1, 1, 2000, 0, 2, 2, 1, 0, 0, 0, -1, 0, 0, 0])[1], '集積点: (1, 0)、(-1, 0)（どれも集合に入らない → 閉集合でない）')
+check('集積点が集合に入る', accumulationText([1, 1, 2000, 0, 2, 1, 0, 0, 0, 1]).slice(1), ['集積点: (0, 0)（集合に入る → 閉集合）', `孤立点: 集積点のほかの全部の項${A}`])
+check('遠くへ', accumulationText([1, 2, 2000, 0, 2, 0]), ['点 2000 個', '集積点はありません（項は限りなく遠くへ行きます）', `孤立点: 全部の項（閉集合）${A}`])
+check('求められない', accumulationText([1, 4, 2000, 0, 2, 0]), ['点 2000 個', `集積点・孤立点を求められません（後ろの項のまとまりが縮みません）${A}`])
+check('一部だけ', accumulationText([1, 5, 2000, 0, 2, 1, 0, 0, 0, 0])[1], `集積点: (0, 0)（集合に入らない → 閉集合でない）。ほかにもあるかは求められません${A}`)
+check('有限集合', accumulationText([1, 0, 50, 0, 2, 0]), ['点 50 個の有限集合: 集積点は無く、全部の点が孤立点（閉集合）'])
+check('打ち切った有限集合', accumulationText([1, 0, 2000, 1, 2, 0])[0].includes('項の数'), true)
+check('繰り返す', accumulationText([1, 3, 2000, 0, 2, 0])[1], '項は有限個の点を繰り返すので、集積点はありません')
+check('閉包で集積点なし', accumulationText([2, 2, 2000, 0, 2, 0]), [`集積点は無いので、閉包は集合そのもの（項 2000 個）${A}`])
+// 曲線の閉包
+const nan = NaN
+check('sin(1/x) の閉包', accumulationText([3, 0, 0, 0, 2, 1, 2, 0, -1, 0, 0, 1, 0]), [
+  '閉包は、曲線に線分 {0} × [−1, 1] を足したもの',
+  `足した集合は連結だが、曲線の上を通って線分へは行けない（弧状連結でない）${A}`,
+])
+check('x sin(1/x) の閉包', accumulationText([3, 0, 0, 0, 2, 1, 1, 0, 0, 0, nan, nan, nan]), [`閉包は、曲線に端の点 (0, 0) を足したもの（塗った丸）${A}`])
+check('sin(1/x)/x の閉包', accumulationText([3, 0, 0, 0, 2, 1, 3, nan, nan, nan, nan, nan, nan]), [`閉包に加わる部分を求められません（開いた端で、曲線が 1 点にも線分にも縮みません）${A}`])
+check('閉じた曲線', accumulationText([3, 0, 0, 0, 2, 0]), [`曲線の端は全部集合に入るので、閉包は曲線そのもの${A}`])
+check('斜めの線分', accumulationText([3, 0, 0, 0, 2, 1, 2, 0, 0, 0, 1, 1, 0])[0], '閉包は、曲線に線分 (0, 0)–(1, 1) を足したもの')
+check('結果なし（集積点）', accumulationText(undefined), [])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

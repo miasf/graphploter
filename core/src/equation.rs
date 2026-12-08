@@ -1642,6 +1642,10 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let lookup = crate::expand::set_def;
     // ⋃・⋂ の各項にも、通常の集合と同じ次元の扱いを適用する。
     let formula = crate::expand::expand_big(formula, params)?;
+    // 点の列・媒介変数 1 つの曲線（像集合）の閉包（文書 11 の PT3）: 集積点・開いた端に加わる点・線分を足す
+    if let Some(plot) = image_closure(&formula, params, space)? {
+        return Ok(plot);
+    }
     // ∂・閉包・内部・外部（文書 11 の BD3）: 所属の式を木のまま持って描く
     if crate::logic::has_topology(&formula, &lookup) {
         return topology_formula(&formula, params, space);
@@ -1682,6 +1686,29 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let shown: Vec<String> = space.shown().to_vec();
     let clauses = crate::logic::clauses(&formula, &shown, &lookup)?;
     compile_clauses(clauses, params, space)
+}
+
+/// 閉包 `@cl(S)`（`\overline{S}`）の中身 S が像集合（名前でもよい）なら、その閉包の行（文書 11 の PT3）。当てはまらなければ None
+fn image_closure(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    use crate::parser::{Formula, SetE};
+    let Formula::Set(SetE::Closure(inner)) = formula else { return Ok(None) };
+    let mut set = (**inner).clone();
+    // 名前は定義を開く（循環しないよう、数回まで）
+    for _ in 0..8 {
+        match &set {
+            SetE::Named(name) => match crate::expand::set_def(name) {
+                Some(s) => set = s,
+                None => return Ok(None),
+            },
+            _ => break,
+        }
+    }
+    let f = Formula::Set(set);
+    let Some((point, cond)) = image_builder(&f, params) else { return Ok(None) };
+    match crate::set_image::compile(point, cond, params, space)? {
+        Plot::SetImage(image) => Ok(Some(Plot::SetImage(Box::new((*image).into_closure()?)))),
+        _ => Ok(None),
+    }
 }
 
 /// 選言標準形の条件（[`crate::logic::clauses`]。左辺・右辺は展開する前でもよい）を描く（[`compile_formula`] の後半）

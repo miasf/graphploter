@@ -1450,7 +1450,7 @@ fn outside_is_the_complement_in_the_view() {
         ("0<=x<=1,0<=y<=1", "", 1.0),
         ("y^2>=0", "", 36.0),
     ] {
-        graph_core::boundary_style(true, false, "");
+        graph_core::boundary_style(true, false, "", 0);
         let mut m = draw(src, defs, true);
         let a = outside_area(&m.take_set_outside());
         let want = 36.0 - inner;
@@ -1460,7 +1460,7 @@ fn outside_is_the_complement_in_the_view() {
         assert!(m.take_set_outside().is_empty(), "{src}: 2 回目にも外部がある");
     }
     // 3D 表示では作らない
-    graph_core::boundary_style(true, false, "");
+    graph_core::boundary_style(true, false, "", 0);
     let mut m = draw("x^2+y^2<=1", "", false);
     assert!(m.take_set_outside().is_empty());
 }
@@ -1469,7 +1469,7 @@ fn outside_is_the_complement_in_the_view() {
 
 /// 点を調べた結果（`set_probe` の並び）。`probe` は欄（点・半径・距離の種類を改行でつないだもの）。パラメータ a の値も渡せる
 fn probe_in(src: &str, defs: &str, probe: &str, flat: bool, a: Option<f64>) -> (Vec<f64>, MeshResult) {
-    graph_core::boundary_style(false, false, probe);
+    graph_core::boundary_style(false, false, probe, 0);
     definitions(defs);
     let (names, values) = match a {
         Some(v) => ("a", vec![v, 0.0]), // 実部と虚部
@@ -1616,7 +1616,7 @@ fn probe_fields() {
     // 調べない行・次の 1 回には効かない
     let (info, m) = probe_in("x^2+y^2<=1", "", "", true, None);
     assert!(info.is_empty() && m.probe_available());
-    graph_core::boundary_style(false, false, "(0,0)\n0.5\n2");
+    graph_core::boundary_style(false, false, "(0,0)\n0.5\n2", 0);
     let _ = draw("x^2+y^2<=1", "", true);
     let m = draw("x^2+y^2<=1", "", true);
     assert!(m.set_probe().is_empty(), "2 回目にも結果がある");
@@ -1629,7 +1629,7 @@ fn probe_fields() {
 #[test]
 fn probe_ball_overlap() {
     let fill = |src: &str, probe: &str| {
-        graph_core::boundary_style(false, false, probe);
+        graph_core::boundary_style(false, false, probe, 0);
         let mut m = draw(src, "", true);
         outside_area(&m.take_set_probe_fill())
     };
@@ -1674,7 +1674,7 @@ fn probe_in_3d() {
 /// 連結成分を数えた結果（`set_components` の並び: [成分, 穴, 端で切れた成分, 小さすぎる部分, 横の升, 縦の升]）と、成分ごとの色の画像。
 /// 表示範囲は ±r（2D）。パラメータ a の値も渡せる。`flags` = 1 は動かしている間（細かくしない）
 fn components_in(src: &str, defs: &str, r: f64, a: Option<f64>, flags: u32) -> (Vec<f64>, MeshResult) {
-    graph_core::boundary_style(false, true, "");
+    graph_core::boundary_style(false, true, "", 0);
     definitions(defs);
     let (names, values) = match a {
         Some(v) => ("a", vec![v, 0.0]),
@@ -1784,7 +1784,7 @@ fn components_only_when_asked() {
     assert!(m.set_components().is_empty() && m.raster_info().is_empty() && m.take_raster().is_empty());
     assert!(m.components_available());
     // 3D 表示
-    graph_core::boundary_style(false, true, "");
+    graph_core::boundary_style(false, true, "", 0);
     let m = draw("x^2+y^2<=1", "", false);
     assert!(m.set_components().is_empty() && m.raster_info().is_empty() && !m.components_available());
     // 境界だけの行（∂A）は数えない（升より細い）
@@ -1960,4 +1960,194 @@ fn typed_faces_are_fast() {
     }
     graph_core::boundary::faces::set_face_types(true);
     graph_core::mesh::set_fixed_timing(false);
+}
+
+// ---------------------------------------------------------------- PT3: 集積点・孤立点と、曲線の閉包
+
+/// set_accumulation の並びを読んだもの: (種類, 様子, 項の数, 集積点 (点, 集合に入るか))
+fn accumulation(m: &MeshResult) -> (i32, i32, usize, Vec<([f64; 3], bool)>) {
+    let a = m.set_accumulation();
+    assert!(a.len() >= 6, "set_accumulation が無い: {a:?}");
+    let k = a[5] as usize;
+    let pts = if a[0] == 3.0 { Vec::new() } else { (0..k).map(|i| ([a[6 + 4 * i], a[7 + 4 * i], a[8 + 4 * i]], a[9 + 4 * i] == 1.0)).collect() };
+    (a[0] as i32, a[1] as i32, a[2] as usize, pts)
+}
+
+/// 点の数（[p, p, NaN] の並び）
+fn dots(m: &mut MeshResult) -> usize {
+    m.take_positions().chunks_exact(9).filter(|c| c[0].is_finite()).count()
+}
+
+fn near_point(p: [f64; 3], q: [f64; 2], tol: f64) -> bool {
+    (p[0] - q[0]).abs() <= tol && (p[1] - q[1]).abs() <= tol
+}
+
+/// 完了の条件: 1/n は 2,000 個・集積点 (0, 0)（10⁻⁶）が白丸、閉包の行は塗った丸。(−1)ⁿ(1 + 1/n) は 2 個
+#[test]
+fn accumulation_points_of_sequences() {
+    let mut m = draw("⦃(1/n,0)∣n∈ℕ⦄", "", true);
+    let (kind, status, terms, pts) = accumulation(&m);
+    assert_eq!((kind, status, terms), (1, 1, 2000));
+    assert!(pts.len() == 1 && near_point(pts[0].0, [0.0, 0.0], 1e-6) && !pts[0].1, "{pts:?}");
+    assert_eq!(dots(&mut m), 2000);
+    let holes = m.take_holes();
+    assert!(holes.len() == 3 && holes.iter().all(|v| v.abs() < 1e-6), "白丸 {holes:?}");
+    assert!(m.take_marks().is_empty());
+    // 閉包の行（名前を付けた集合でも）
+    for (src, defs) in [("@cl(⦃(1/n,0)∣n∈ℕ⦄)", ""), ("conj(A)", "A = ⦃(1/n,0)∣n∈ℕ⦄")] {
+        let mut m = draw(src, defs, true);
+        let (kind, status, _, pts) = accumulation(&m);
+        assert_eq!((kind, status, pts.len()), (2, 1, 1), "{src}");
+        let marks = m.take_marks();
+        assert!(marks.len() == 3 && marks.iter().all(|v| v.abs() < 1e-6), "{src}: 塗った丸 {marks:?}");
+        assert!(m.take_holes().is_empty(), "{src}");
+    }
+    // 集積点 2 個
+    let (_, status, _, pts) = accumulation(&draw("⦃((-1)^n*(1+1/n),0)∣n∈ℕ⦄", "", true));
+    assert_eq!((status, pts.len()), (1, 2), "{pts:?}");
+    assert!(pts.iter().any(|p| near_point(p.0, [1.0, 0.0], 1e-6)) && pts.iter().any(|p| near_point(p.0, [-1.0, 0.0], 1e-6)), "{pts:?}");
+    // 数直線の点の列
+    let (_, status, _, pts) = accumulation(&draw("⦃1/n∣n∈ℕ⦄", "", true));
+    assert!(status == 1 && pts.len() == 1 && pts[0].0[0].abs() < 1e-6, "{pts:?}");
+    // ℤ（両方の向き）: 0 の両側から集まる 1 点
+    let (_, status, terms, pts) = accumulation(&draw("⦃(1/n,0)∣n∈ℤ,n≠0⦄", "", true));
+    assert!(status == 1 && terms == 2000 && pts.len() == 1 && near_point(pts[0].0, [0.0, 0.0], 1e-6), "{status} {terms} {pts:?}");
+}
+
+/// 本当の集積点を落とさない: 周期の無い列（升でまとめる道）・集合に入る集積点・遅い（1/√n）収束
+#[test]
+fn accumulation_points_are_not_missed() {
+    let (_, status, _, pts) = accumulation(&draw("⦃((-1)^floor(sqrt(n))+1/n,0)∣n∈ℕ⦄", "", true));
+    assert_eq!((status, pts.len()), (1, 2), "{pts:?}");
+    assert!(pts.iter().all(|p| (p.0[0].abs() - 1.0).abs() < 1e-3 && p.0[1].abs() < 1e-9), "{pts:?}");
+    // 偶数の項はちょうど 0: 集積点 0 は集合に入る（白丸でなく、画面が二重の丸にする）
+    let mut m = draw("⦃(mod(n,2)/n,0)∣n∈ℕ⦄", "", true);
+    let (_, status, _, pts) = accumulation(&m);
+    assert!(status == 1 && pts.len() == 1 && near_point(pts[0].0, [0.0, 0.0], 1e-9) && pts[0].1, "{pts:?}");
+    assert!(m.take_holes().is_empty());
+    let (_, status, _, pts) = accumulation(&draw("⦃(1/sqrt(n),1/n)∣n∈ℕ⦄", "", true));
+    assert!(status == 1 && pts.len() == 1 && near_point(pts[0].0, [0.0, 0.0], 1e-6), "{status} {pts:?}");
+    // 2 つ目の成分だけが振動して縮む（螺旋）
+    // （周期の部分列が収まらないので、群れの外挿で推定する。精度は 1e-4 ほど）
+    let (_, status, _, pts) = accumulation(&draw("⦃(cos(n)/n,sin(n)/n)∣n∈ℕ⦄", "", true));
+    assert!(status == 1 && pts.len() == 1 && near_point(pts[0].0, [0.0, 0.0], 1e-4), "{status} {pts:?}");
+}
+
+/// 偽の集積点を出さない: 遠くへ行く・区間を埋める・とても遅い収束・有限個を繰り返す・有限集合
+#[test]
+fn false_accumulation_points_are_not_reported() {
+    for (src, want) in [
+        ("⦃(n,0)∣n∈ℕ⦄", 2),
+        ("⦃(n,0)∣n∈ℤ⦄", 2),
+        ("⦃(n,sin(n))∣n∈ℕ⦄", 2),
+        ("⦃(sin(n),0)∣n∈ℕ⦄", 4),
+        ("⦃(cos(n),sin(n))∣n∈ℕ⦄", 4),
+        ("⦃(1/log(n),0)∣n∈ℕ,n>=2⦄", 4),
+        ("⦃(sin(n),1/n)∣n∈ℕ⦄", 4),
+        ("⦃((-1)^n,0)∣n∈ℕ⦄", 3),
+        ("⦃(mod(n,3),0)∣n∈ℕ⦄", 3),
+        ("⦃(1/n,1/n^2)∣n∈ℕ,n<=50⦄", 0),
+    ] {
+        let mut m = draw(src, "", true);
+        let (_, status, _, pts) = accumulation(&m);
+        assert_eq!(status, want, "{src}: {pts:?}");
+        assert!(pts.is_empty(), "{src}: {pts:?}");
+        assert!(m.take_holes().is_empty() && m.take_marks().is_empty(), "{src}");
+    }
+    // 有限集合は条件の範囲の点だけ
+    let mut m = draw("⦃(1/n,1/n^2)∣n∈ℕ,n<=50⦄", "", true);
+    assert_eq!(dots(&mut m), 50);
+}
+
+/// 項の数（⚙）: 上の端が無い列は設定の数。上の端のある範囲がそれより広ければ打ち切る
+#[test]
+fn number_of_terms_follows_the_setting() {
+    graph_core::boundary_style(false, false, "", 100);
+    let mut m = draw("⦃(1/n,0)∣n∈ℕ⦄", "", true);
+    assert_eq!(dots(&mut m), 100);
+    // 次の 1 回だけ効く
+    let mut m = draw("⦃(1/n,0)∣n∈ℕ⦄", "", true);
+    assert_eq!(dots(&mut m), 2000);
+    graph_core::boundary_style(false, false, "", 100);
+    let m = draw("⦃(1/n,0)∣n∈ℕ,n<=500⦄", "", true);
+    let a = m.set_accumulation();
+    assert!(a[1] == 0.0 && a[2] == 100.0 && a[3] == 1.0, "{a:?}");
+    // 3D 表示でも同じ（集合に入る集積点は塗った丸）
+    let mut m = draw("⦃(mod(n,2)/n,0,0)∣n∈ℕ⦄", "", false);
+    let (_, status, _, pts) = accumulation(&m);
+    assert!(status == 1 && pts.len() == 1 && pts[0].1);
+    assert_eq!(m.take_marks().len(), 3);
+}
+
+/// 整数の座標の点の集合（x・y・z を添字にした行）・数列の行は今までどおり（表示範囲の中の点）
+#[test]
+fn integer_coordinates_and_sequence_rows_unchanged() {
+    let m = draw("⦃(x,y)∣x∈ℤ,y=x^2⦄", "", true);
+    assert!(m.set_accumulation().is_empty());
+    let m = draw("a_(n) = 1/n", "a_(n) = 1/n", true);
+    assert!(m.set_accumulation().is_empty());
+}
+
+/// 曲線の閉包（完了の条件）: sin(1/x) は線分 (0, −1)–(0, 1)、x sin(1/x) は点 (0, 0)、sin(1/x)/x は求められない
+#[test]
+fn closure_of_curves() {
+    let end = |m: &MeshResult| -> Vec<[f64; 7]> {
+        let a = m.set_accumulation();
+        assert_eq!(a[0], 3.0, "{a:?}");
+        (0..a[5] as usize).map(|i| std::array::from_fn(|k| a[6 + 7 * i + k])).collect()
+    };
+    let mut m = draw("@cl(⦃(x,sin(1/x))∣0<x<=1⦄)", "", true);
+    let e = end(&m);
+    assert_eq!(e.len(), 1, "{e:?}");
+    let [what, x1, y1, _, x2, y2, _] = e[0];
+    assert_eq!(what, 2.0);
+    assert!(x1 == 0.0 && x2 == 0.0 && (y1 + 1.0).abs() < 1e-3 && (y2 - 1.0).abs() < 1e-3, "{e:?}");
+    // 推定の誤差より細かい桁は丸める（文は {0} × [−1, 1]。−0.999999 と出さない）
+    assert!(y1 == -1.0 && y2 == 1.0, "{e:?}");
+    assert!(m.kind().contains("曲線の閉包"), "{}", m.kind());
+    // 線分は曲線と同じ線で足す（x = 0 の上に y = ±1 の近くの点）
+    let pos = m.take_positions();
+    let on = |y: f32| pos.chunks_exact(3).any(|p| p[0].abs() < 1e-6 && (p[1] - y).abs() < 2e-3);
+    assert!(on(-1.0) && on(1.0));
+    // 点
+    let mut m = draw("@cl(⦃(x,x*sin(1/x))∣0<x<=1⦄)", "", true);
+    let e = end(&m);
+    assert!(e.len() == 1 && e[0][0] == 1.0 && e[0][1] == 0.0 && e[0][2] == 0.0, "{e:?}");
+    assert_eq!(m.take_marks(), vec![0.0, 0.0, 0.0]);
+    // 求められない
+    let mut m = draw("@cl(⦃(x,sin(1/x)/x)∣0<x<=1⦄)", "", true);
+    let e = end(&m);
+    assert!(e.len() == 1 && e[0][0] == 3.0, "{e:?}");
+    assert!(m.take_marks().is_empty());
+    // 端が全部集合に入る閉じた曲線: 何も足さない
+    let m = draw("@cl(⦃(cos(t),sin(t))∣0<=t<=2*pi⦄)", "", true);
+    assert!(end(&m).is_empty(), "{:?}", end(&m));
+    // 途中に定義されない点・≠ で抜いた点: 途中に加わるものは求められない
+    for src in ["@cl(⦃(x,sin(1/x))∣-1<=x<=1⦄)", "@cl(⦃(x,x^2)∣-1<=x<=1,x≠0⦄)"] {
+        let e = end(&draw(src, "", true));
+        assert!(e.iter().any(|e| e[0] == 5.0), "{src}: {e:?}");
+    }
+    // 遠くへ行く端（t → ∞）には何も足さない。もう一方の開いた端は点
+    let e = end(&draw("@cl(⦃(t,1/t)∣t>0⦄)", "", true));
+    assert!(e.iter().any(|e| e[0] == 4.0), "{e:?}");
+    // 閉包を描けない像集合は誤り
+    let err = graph_core::equation::compile("@cl(⦃(u,v,u*v)∣0<u<1,0<v<1⦄)").err().unwrap_or_default();
+    assert!(err.contains("像集合の閉包は"), "{err}");
+}
+
+/// 時間（完了の条件）: 項 2,000 個の行が 30 ms 以内（集積点の推定を含めて。3 回の最小）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn sequence_rows_are_fast() {
+    for src in ["⦃(1/n,0)∣n∈ℕ⦄", "⦃((-1)^n*(1+1/n),0)∣n∈ℕ⦄", "⦃(sin(n),0)∣n∈ℕ⦄", "⦃((-1)^floor(sqrt(n))+1/n,0)∣n∈ℕ⦄"] {
+        let best = (0..3)
+            .map(|_| {
+                let t = std::time::Instant::now();
+                draw(src, "", true);
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min);
+        eprintln!("{src}: {best:.1} ms");
+        assert!(best <= 30.0, "{src}: {best:.1} ms");
+    }
 }
