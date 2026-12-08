@@ -206,6 +206,20 @@ pub struct MultiReport {
     pub verdict: Verdict,
     /// 極座標の円の上の差の最大（2 変数で、比べる有限の値があるときだけ。文書 2 の X1）
     pub radial: Option<Box<crate::multiradial::Radial>>,
+    /// 中身の標本の求め方（文書 2 の X4）
+    pub sampling: Sampling,
+}
+
+/// 中身の標本の求め方（文書 2 の X4）
+#[derive(Clone, Copy, Debug, PartialEq, Default)]
+pub enum Sampling {
+    /// 中身を命令列にして、全部の経路を 1 回で計算した
+    #[default]
+    Program,
+    /// 中身を命令列にできない（極限の変数を使う積分・Σ）ので、標本ごとに計算した（経路を減らし、円の上は調べない。[`analyze_sampled`]）
+    Sampled,
+    /// 標本ごとに計算して、計算量・時間の上限で打ち切った（調べた経路だけの結果）
+    Cut,
 }
 
 impl MultiReport {
@@ -222,6 +236,9 @@ impl MultiReport {
             )),
             Verdict::Oscillates { path } => Err(format!("極限は存在しません（{} に沿うと振動します）", self.describe(path))),
             Verdict::Infinite(v) => Err(format!("極限は有限の値になりません（どの経路でも {} に発散して見えます）", infinity(v))),
+            Verdict::Unknown if self.sampling == Sampling::Cut => {
+                Err("多変数の極限を数値計算で判定できません（中身の計算が重く、計算量の上限で経路を調べるのを打ち切りました）".into())
+            }
             Verdict::Unknown => Err("多変数の極限を数値計算で判定できません".into()),
         }
     }
@@ -242,7 +259,8 @@ impl MultiReport {
     }
 
     /// 画面に渡す並び: `[変数の数 n, 点 × n, 判定 (0 判定できない, 1 近づいて見える, 2 違う値, 3 振動, 4 発散), 値, 経路 a, 経路 b, 経路の数 P,
-    /// (経路の形 6 個, 状態, 値) × P]`。値は、近づいて見えるならその値、発散なら ±∞、判定できないなら判定できた経路の共通の値（無ければ NaN）。
+    /// (経路の形 6 個, 状態, 値) × P, 標本の求め方 (0 命令列, 1 標本ごと, 2 標本ごとで打ち切った)]`。
+    /// 値は、近づいて見えるならその値、発散なら ±∞、判定できないなら判定できた経路の共通の値（無ければ NaN）。
     /// 経路 a・b は根拠の経路の番号（無ければ −1）
     pub fn flatten(&self) -> Vec<f64> {
         let mut out = vec![self.vars.len() as f64];
@@ -259,6 +277,11 @@ impl MultiReport {
             out.extend(p.kind.flatten());
             out.extend(p.state.pair());
         }
+        out.push(match self.sampling {
+            Sampling::Program => 0.0,
+            Sampling::Sampled => 1.0,
+            Sampling::Cut => 2.0,
+        });
         out
     }
 
@@ -344,6 +367,23 @@ pub fn paths(n: usize, light: bool) -> Vec<PathKind> {
     out
 }
 
+/// 中身を命令列にできないとき（標本ごとに積分・Σ を計算する。文書 2 の X4）に調べる、少ない経路:
+/// - 2 変数: 45° ごとの半直線 8 本と、べき $y - b = (x - a)^2$・$x - a = (y - b)^2$ の両側 4 本
+/// - 3 変数: 座標軸の正の向き 3 本・面の対角線 3 本・$(1, 1, 1)$ と $(-1, -1, -1)$ の半直線 8 本と、べき $y - b = (x - a)^2$ など 4 本
+pub fn sampled_paths(n: usize) -> Vec<PathKind> {
+    let mut out: Vec<PathKind> = if n == 2 {
+        paths(2, false).into_iter().filter(|k| matches!(k, PathKind::Line { dir } if dir[0] == 0.0 || dir[1] == 0.0 || dir[0].abs() == dir[1].abs())).collect()
+    } else {
+        [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [1.0, 1.0, 0.0], [1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [1.0, 1.0, 1.0], [-1.0, -1.0, -1.0]]
+            .map(|dir| PathKind::Line { dir })
+            .to_vec()
+    };
+    let powers: &[(usize, usize, f64)] =
+        if n == 2 { &[(0, 1, 1.0), (0, 1, -1.0), (1, 0, 1.0), (1, 0, -1.0)] } else { &[(0, 1, 1.0), (1, 2, 1.0), (2, 0, 1.0), (0, 2, -1.0)] };
+    out.extend(powers.iter().map(|&(drv, dep, sign)| PathKind::Power { drv, dep, c: 1.0, m: 2, sign }));
+    out
+}
+
 /// 経路の上の標本の距離 $s$ の初め（`limit.rs` の `side_inputs` と同じ: 点の成分の大きさで決まる 2 のべき）
 pub fn radius(point: &[f64]) -> f64 {
     let m = point.iter().fold(1.0_f64, |m, v| m.max(v.abs()));
@@ -356,28 +396,31 @@ pub const SAMPLES: usize = 2 * STEPS;
 /// 経路の標本の点を、変数ごとの列にして `cols` に足す（経路ごとに 2 つの列 × [`STEPS`] 点）。`valid` には、ずれが丸めなしに
 /// （か、相対 10⁻¹² 以内で）表せて、点そのものでない標本か を足す
 pub(crate) fn push_samples(kinds: &[PathKind], point: &[f64], cols: &mut [Vec<f64>], valid: &mut Vec<bool>) {
-    let n = point.len();
-    let r = radius(point);
     for kind in kinds {
         for scale in SCALES {
             for k in 0..STEPS {
-                let s = r * scale * 0.5_f64.powi(k as i32);
-                let o = kind.offsets(s);
-                let mut ok = true;
-                let mut moved = false;
-                for i in 0..n {
-                    let x = point[i] + o[i];
-                    let d = x - point[i];
-                    if !x.is_finite() || (d != o[i] && (d - o[i]).abs() > 1e-12 * o[i].abs()) {
-                        ok = false;
-                    }
-                    moved |= d != 0.0;
-                    cols[i].push(x);
-                }
-                valid.push(ok && moved);
+                valid.push(path_point(kind, point, scale, k, cols));
             }
         }
     }
+}
+
+/// 経路 `kind` の、列 `scale` の深さ `k` の点を `cols` に足す。ずれが丸めなしに（か、相対 10⁻¹² 以内で）表せて、点そのものでないか
+fn path_point(kind: &PathKind, point: &[f64], scale: f64, k: usize, cols: &mut [Vec<f64>]) -> bool {
+    let s = radius(point) * scale * 0.5_f64.powi(k as i32);
+    let o = kind.offsets(s);
+    let mut ok = true;
+    let mut moved = false;
+    for i in 0..point.len() {
+        let x = point[i] + o[i];
+        let d = x - point[i];
+        if !x.is_finite() || (d != o[i] && (d - o[i]).abs() > 1e-12 * o[i].abs()) {
+            ok = false;
+        }
+        moved |= d != 0.0;
+        cols[i].push(x);
+    }
+    ok && moved
 }
 
 /// 1 本の経路の判定と、浅い窓のなめらかな式の外挿（[`limit::smooth_estimate_within`]。出なければ None）。
@@ -424,7 +467,9 @@ pub fn verdict(states: &[PathState]) -> Verdict {
         })
         .collect();
     let Some(&(a, va)) = values.first() else { return Verdict::Unknown };
-    // 最初に値が出た経路から、いちばん離れた値の経路（±∞ との違いは ∞ とみなす。同じ離れ方なら先の経路）
+    // 最初に値が出た経路から、いちばん離れた値の経路（±∞ との違いは ∞ とみなす。同じ離れ方なら先の経路。
+    // 離れ方の違いが数値の誤差（[`same`]）の中なら同じ離れ方とみなす: 標本ごとに積分する X4 では、y = x の 0.5 と y = −x の −0.5 が
+    // 10⁻¹⁰ ほど違い、先の y = x でなく後の経路を根拠にしていた）
     let gap = |v: f64| {
         if same(va, v) {
             0.0
@@ -437,7 +482,7 @@ pub fn verdict(states: &[PathState]) -> Verdict {
     let mut far: Option<(usize, f64)> = None;
     for &(i, v) in &values[1..] {
         let g = gap(v);
-        if g > 0.0 && far.is_none_or(|(_, best)| g > best) {
+        if g > 0.0 && far.is_none_or(|(_, best)| g > best && !same(g, best)) {
             far = Some((i, g));
         }
     }
@@ -475,7 +520,11 @@ pub(crate) fn evaluate(body: &Program, cols: &[Vec<f64>], valid: &[bool]) -> Vec
 ///   $\frac{xy}{x^2+y^2}$）は外挿の値が出ない（同じ値が並ぶ）ので、そのまま違う値として残る
 /// - どの経路でも同じ値 → 外挿の値の判定も同じ値のときだけ、そのまま。食い違えば（偽の値にそろった疑い）判定できない
 pub(crate) fn judge(values: &[f64]) -> (Vec<PathState>, Verdict) {
-    let judged: Vec<(PathState, Option<f64>)> = values.chunks_exact(SAMPLES).map(|v| judge_path(&v[..STEPS], &v[STEPS..])).collect();
+    settle(values.chunks_exact(SAMPLES).map(|v| judge_path(&v[..STEPS], &v[STEPS..])).collect())
+}
+
+/// 経路ごとの判定と浅い窓の外挿の値（[`judge_path`]）から、経路ごとの結果と判定（[`judge`] の後半）
+fn settle(judged: Vec<(PathState, Option<f64>)>) -> (Vec<PathState>, Verdict) {
     let states: Vec<PathState> = judged.iter().map(|j| j.0).collect();
     let first = verdict(&states);
     let finite = |s: PathState| matches!(s, PathState::Value(v) if v.is_finite());
@@ -504,11 +553,68 @@ pub fn analyze(body: &Program, vars: &[String], point: &[f64]) -> MultiReport {
     push_samples(&kinds, point, &mut cols, &mut valid);
     let (states, verdict) = judge(&evaluate(body, &cols, &valid));
     let paths = kinds.into_iter().zip(states).map(|(kind, state)| PathResult { kind, state }).collect();
-    let mut report = MultiReport { vars: vars.to_vec(), point: point.to_vec(), paths, verdict, radial: None };
+    let mut report = MultiReport { vars: vars.to_vec(), point: point.to_vec(), paths, verdict, radial: None, sampling: Sampling::Program };
     if point.len() == 2 {
         crate::multiradial::add_radial(&mut report, body);
     }
     report
+}
+
+/// 中身を命令列にできない（極限の変数を使う積分・Σ。標本ごとに計算する）多変数の極限（文書 2 の X4）。
+/// 標本 1 つが重いので、[`analyze`] から次を変える:
+/// - 経路は少ない組（[`sampled_paths`]。2 変数 12 本）。円の上の差の最大（X1。1 段 720 点 × 48 段）は調べない
+/// - 経路ごとに、浅い所から標本を求め、値が決まったら深い所を計算しない（[`crate::sampled::deepen`]）
+/// - 計算量（`sampler` の残り）を、まだ調べていない経路に等分して配る。経路の途中で分け前を使い切ったら、その経路は判定できない。
+///   時刻 `deadline`（[`crate::timing::now_ms`]）を過ぎたら、残りの経路は調べない
+/// - 打ち切ったら（[`Sampling::Cut`]）、どの経路でも同じ値・同じ ∞ と出ても「判定できません」（違う値・振動の経路は、見つけた分で「存在しない」）
+pub(crate) fn analyze_sampled(
+    sampler: &mut impl crate::sampled::Sampler,
+    vars: &[String],
+    point: &[f64],
+    deadline: f64,
+) -> Result<MultiReport, String> {
+    let kinds = sampled_paths(point.len());
+    let mut judged = Vec::with_capacity(kinds.len());
+    let mut cut = false;
+    for (j, kind) in kinds.iter().enumerate() {
+        if crate::timing::now_ms() > deadline {
+            cut = true;
+            break;
+        }
+        let total = sampler.left();
+        let share = total / (kinds.len() - j);
+        sampler.set_left(share);
+        let mut eval = |from: usize, to: usize| -> Result<Option<Vec<f64>>, String> {
+            if crate::timing::now_ms() > deadline {
+                return Ok(None);
+            }
+            let mut cols = vec![Vec::with_capacity(2 * (to - from)); point.len()];
+            let mut valid = Vec::with_capacity(2 * (to - from));
+            for scale in SCALES {
+                for k in from..to {
+                    valid.push(path_point(kind, point, scale, k, &mut cols));
+                }
+            }
+            // 使えない標本（丸められる点・点そのもの）は計算しない
+            let keep: Vec<Vec<f64>> = cols.iter().map(|c| c.iter().zip(&valid).filter(|p| *p.1).map(|p| *p.0).collect()).collect();
+            let Some(mut ys) = sampler.sample(&keep)?.map(Vec::into_iter) else { return Ok(None) };
+            Ok(Some(valid.iter().map(|&ok| if ok { ys.next().unwrap_or(f64::NAN) } else { f64::NAN }).collect()))
+        };
+        let result = crate::sampled::deepen(&mut eval);
+        let used = share.saturating_sub(sampler.left());
+        sampler.set_left(total.saturating_sub(used));
+        let ([a, b], stopped) = result?;
+        cut |= stopped;
+        judged.push(if stopped { (PathState::Unknown, None) } else { judge_path(&a, &b) });
+    }
+    let examined = judged.len();
+    let (states, mut verdict) = settle(judged);
+    if cut && matches!(verdict, Verdict::LooksLike(_) | Verdict::Infinite(_)) {
+        verdict = Verdict::Unknown;
+    }
+    let paths = kinds.into_iter().take(examined).zip(states).map(|(kind, state)| PathResult { kind, state }).collect();
+    let sampling = if cut { Sampling::Cut } else { Sampling::Sampled };
+    Ok(MultiReport { vars: vars.to_vec(), point: point.to_vec(), paths, verdict, radial: None, sampling })
 }
 
 /// 多変数の極限だけの行（D9）: 結果と、図に描く中身

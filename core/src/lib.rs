@@ -75,6 +75,7 @@ pub mod multilimit;
 pub mod vectorlimit;
 pub mod preimage;
 pub mod multiradial;
+mod sampled;
 
 use wasm_bindgen::prelude::*;
 
@@ -5721,9 +5722,15 @@ impl Ctx<'_> {
 /// 多変数の極限だけの行（文書 2 の X0。D9）: 3D の 2 変数は元の関数の曲面（[`multilimit::MultiLimit::surface`]）、
 /// それ以外は形なし。回転・座標系・座標の複素数化をしていない表示では、経路の線と白丸（経路の行き先・近づく点）も添える
 fn multi_limit_built(m: &multilimit::MultiLimit, ctx: &Ctx) -> Built {
+    // 中身を標本ごとに計算した極限（文書 2 の X4）の曲面は、積分を決まった点の和にした重い式なので、最初の格子を 1 辺 40 点までにする
+    // （画面の既定の細かさ 150 のままでは、(1/(xy))∫₀^{xy} cos t dt の曲面だけで WASM で 3.7 秒かかった）
+    let mut coarse = ctx.clone();
+    if m.report.sampling != multilimit::Sampling::Program {
+        coarse.resolution = coarse.resolution.min(pointwise::SURFACE_N);
+    }
     let mut b = match &m.surface {
         // 曲面が描けなくても（表示範囲の全部で定義されないなど）、結果のパネルは出す
-        Some(surface) => build(surface, ctx).unwrap_or_else(|_| Built { curve: true, ..Default::default() }),
+        Some(surface) => build(surface, &coarse).unwrap_or_else(|_| Built { curve: true, ..Default::default() }),
         None => Built { curve: true, ..Default::default() },
     };
     b.kind = "多変数の極限".into();

@@ -1478,6 +1478,11 @@ export interface MultiLimitResult {
   paths: MultiLimitPath[]
   /** 極座標の円の上の差の最大（2 変数で、比べる有限の値があるときだけ。文書 2 の X1） */
   radial?: MultiLimitRadial
+  /**
+   * 中身の標本の求め方（文書 2 の X4）: program 命令列で全部の経路、sampled 中身に積分・Σ があるので標本ごと（経路を減らし、円の上は調べない）、
+   * cut 標本ごとで計算量・時間の上限で打ち切った
+   */
+  sampling: 'program' | 'sampled' | 'cut'
 }
 
 /** 多変数の極限の、極座標の円の上の差の最大 M(r) = max_θ |g(r, θ) − L|（文書 2 の X1。計算エンジンの `multiradial::Radial`） */
