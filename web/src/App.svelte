@@ -5,7 +5,7 @@
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, theoremPartner } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { dragHandleData, evalBounds, evalValue, exprError, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
   import { evalValueOff } from './lib/valueClient'
@@ -2181,9 +2181,13 @@
         return false
       }
     }))
+    // 媒介変数の組の後ろの括弧の範囲 (\cos t,\sin t)\ (0\le t\le\pi)（AB3）: 行は書いたまま、本体を普通の媒介変数の曲線・曲面として、
+    // 範囲を行の範囲の欄に入れて描く（集合として読んだ像集合の点で描かない）
+    const rangeRow = item.boolean || item.integralRole !== undefined ? null : paramRangeRow(initialLatex)
+    if (rangeRow) syncRangeRow(item, rangeRow)
     try {
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
-      source = latexToText(item.boolean ? booleanLatex(initialLatex) : initialLatex)
+      source = latexToText(item.boolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : initialLatex)
       if (item.boolean && source.trim() !== '') source = `@boolean(${source})`
       // 境界・縁の向きの矢印の行（文書 11 の BD7）: 同じ積分を、計算エンジンが点と向きを集める @orient で送る
       else if (item.integralRole === 'orientation') source = source.replace(/^\s*@intset\(/, '@orient(')
@@ -2621,6 +2625,11 @@
     }
     // 陽関数の値がどこでも実数にならない（複素数の関数）なら、色分けで描けることを知らせる
     if (!res.mesh.curve && res.mesh.indices.length === 0 && constant === undefined && / = f\(/.test(res.kind) && (item.complexMode ?? 'off') === 'off') {
+      // 値は実数だが表示範囲の外（y = 14・y = Σ_{n∈{1,4,9}} n。頂点は範囲の端に寄せた有限の値）なら、範囲の外と知らせる（AB3）
+      if (upright && res.mesh.positions.some(Number.isFinite)) {
+        item.info += ' · 値が表示範囲の外なので、見えません'
+        return
+      }
       item.info +=
         ' · 値が実数になりません。⚙ の「複素数の色分け」で |f| と偏角の色で描けます。' +
         '値を複素平面の点として描くなら、x, y の代わりに媒介変数 t を使ってください（例: e^{it} → 単位円）'
@@ -4229,7 +4238,34 @@
 
   function setRange(item: PlotItem, name: string, side: 0 | 1, value: string) {
     item.ranges[name][side] = value
+    // 範囲を後ろの括弧に書いた媒介変数の行（AB3）は、行の括弧も書き直す（行と欄が食い違わないように。空の欄は書き直さない）
+    const row = paramRangeRow(item.latex)
+    if (row && name in row.ranges && value.trim() !== '') {
+      const latex = withParamRanges(item.latex, { [name]: item.ranges[name] })
+      if (latex !== null) {
+        const next = paramRangeRow(latex)
+        if (next) item.rangeRowSynced = JSON.stringify(next.ranges)
+        setLatex(item, latex)
+        return
+      }
+    }
     schedule(item, 300)
+  }
+
+  /** 行の後ろの括弧の範囲（AB3）を、変わっていれば行の範囲の欄へ写す */
+  function syncRangeRow(item: PlotItem, row: ParamRangeRow) {
+    const key = JSON.stringify(row.ranges)
+    if (item.rangeRowSynced === key) return
+    item.rangeRowSynced = key
+    for (const [name, r] of Object.entries(row.ranges)) item.ranges[name] = [...r]
+  }
+
+  /** 範囲の欄に、行に書いた媒介変数の名前を出す（付け替えた名前だけ。AB3） */
+  function rangeLabelsOf(item: PlotItem): Record<string, string> | undefined {
+    const row = /[<>]|\\(?:le|ge|lt|gt|in)/.test(item.latex) ? paramRangeRow(item.latex) : null
+    if (!row) return undefined
+    const out = Object.fromEntries(Object.entries(row.written).filter(([k, w]) => w !== k).map(([k, w]) => [k, w.replace(/^\\/, '')]))
+    return Object.keys(out).length > 0 ? out : undefined
   }
 
   function setLayers(item: PlotItem, layers: number) {
@@ -7337,6 +7373,7 @@
             onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
           onLineWidth={(w) => setLineWidth(item, w)}
           onRange={(name, side, v) => setRange(item, name, side, v)}
+          rangeLabels={rangeLabelsOf(item)}
           autoCoordName={item.autoCoord && AUTO_COORD_NAMES[item.autoCoord]}
           autoAngles={item.autoCoord ? (item.autoCoord === 'sphere' ? ['theta', 'phi'] : ['theta']).map((name) => ({ name, range: angleRangeOf(item, name) })) : []}
           onAngleRange={(name, side, v) => setAngleRange(item, name, side, v)}

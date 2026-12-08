@@ -155,3 +155,38 @@ fn existing_shorthands_stay() {
     // 集合の名前だけの条件は、今までどおり点の所属
     same("⦃(x,y,z)∣z>0, D⦄", "⦃(x,y,z)∣z>0, x^2+y^2+z^2<4⦄", "D= ⦃(x,y,z)∣x^(2)+y^(2)+z^(2)<4⦄");
 }
+
+/// 2D 表示（flat）で描いたメッシュ
+fn run_flat(src: &str) -> MeshResult {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions("");
+    plot(src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+        .unwrap_or_else(|_| panic!("{src} が描けない: {}", error_of(src, "")))
+}
+
+/// Σ・Π が集合の上の和だけの行（2026-12-09 の AB3。debug-log の AB2a の残り）: 添字の条件の ∈ で行全体を論理式と読んでいた
+/// （`Σ_{n∈{1,4,9}} n` が「条件には…」、`y = Σ_{n∈{1,4,9}} n` が論理式の道で描かれて画面が「値が実数になりません」）。
+/// 値の道と同じく和の中だけの記号として読み、同じ値の定数の行・Σ_{n=1}^{3} の行と同じに描くこと（3D と 2D）
+#[test]
+fn set_sum_rows_draw_like_constants() {
+    let cases = [
+        ("@sumset(n; n∈⦃1,4,9⦄) n", "@sum(n,1,1) 14"),
+        ("y= @sumset(n; n∈⦃1,4,9⦄) n", "y=@sum(n,1,1) 14"),
+        ("@sumset((i,j); i,j∈⦃1,2⦄) ij", "@sum(n,1,1) 9"),
+        ("y=x+ @sumset((i,j); i,j∈⦃1,2,3⦄) ij", "y=x+@sum(n,1,1) 36"),
+        ("@prodset(n; n∈⦃1,2,3⦄) n", "@sum(n,1,1) 6"),
+        ("y= @sumset(n; n∈ℕ,n<4) n", "y=@sum(n,1,3) n"),
+        ("z= @sumset((m,n); (m,n)∈⦃1,2⦄×⦃1,2⦄) mn", "z=@sum(n,1,1) 9"),
+    ];
+    for (a, b) in cases {
+        same(a, b, "");
+        let (ma, mb) = (run_flat(a), run_flat(b));
+        assert_eq!(ma.positions().iter().map(|v| v.to_bits()).collect::<Vec<_>>(), mb.positions().iter().map(|v| v.to_bits()).collect::<Vec<_>>(), "{a} と {b} の 2D の頂点");
+        assert_eq!((ma.kind(), ma.curve(), ma.values()), (mb.kind(), mb.curve(), mb.values()), "{a} と {b} の 2D の説明・値");
+    }
+    // 値の道（変わらない）
+    assert_eq!(value("@sumset(n; n∈⦃1,4,9⦄) n"), 14.0);
+    assert_eq!(value("@sumset((i,j); i,j∈⦃1,2⦄) ij"), 9.0);
+    // 和の外の ∈ は今までどおり論理式（集合の行）
+    assert!(run("x∈[0,1], y= @sumset(n; n∈⦃1,2⦄) n", "").is_ok());
+}
