@@ -2640,56 +2640,87 @@ const LESS = new Set(['<', '\\lt', '\\le', '\\leq', '\\leqslant', '\\leqq'])
  * 両端（a・b）に並べた文字も座標（x, y, z, w）も出てこないときだけ直す（「x ≤ y, z ≤ 1」は x ≤ y と z ≤ 1 のまま）
  */
 export function expandListedRanges(cond: Token[]): Token[] {
-  const items = splitTop(cond, (t) => t === ',')
-  const letter = (t: Token | undefined) => t !== undefined && /^[A-Za-z]$/.test(t)
-  const isVar = (it: Token[]) => it.length === 1 && letter(it[0])
-  /** 並べた文字が全部違い、端（ends）に並べた文字も座標も出てこない */
-  const ok = (vars: Token[], ends: Token[]) => {
-    const blocked = new Set([...vars, 'x', 'y', 'z', 'w'])
-    return new Set(vars).size === vars.length && !ends.some((t) => blocked.has(t))
+  const raw = splitTop(cond, (t) => t === ',')
+  // 並べた名前を見るときは、間の空白（\ ・\,）を数えない（直した条件には空白を入れない）
+  const items = raw.map((it) => it.filter((t) => !SPACES.has(t)))
+  /** 名前 1 つ（a・c_1・c_{12}・\theta・\hat{x}。A10・H3） */
+  const isVar = isNameToks
+  /** 名前の後ろが不等号の条件「x ≤ …」の、不等号の位置（そうでなければ −1） */
+  const upperAt = (it: Token[] | undefined) => {
+    const r = it ? it.findIndex((t) => RELATIONS.has(t)) : -1
+    return it && r > 0 && r < it.length - 1 && isVar(it.slice(0, r)) ? r : -1
+  }
+  /** ts の中に、名前 v（トークンの並び）がそのまま出てくるか */
+  const has = (ts: Token[], v: Token[]) => ts.some((_, p) => v.every((t, q) => ts[p + q] === t))
+  /** 並べた名前が全部違い、端（ends）に並べた名前も座標も出てこない */
+  const ok = (vars: Token[][], ends: Token[]) => {
+    const keys = vars.map(joinToks)
+    return new Set(keys).size === keys.length && ![...vars, ['x'], ['y'], ['z'], ['w']].some((v) => has(ends, v))
   }
   const out: Token[][] = []
   for (let k = 0; k < items.length; k++) {
     const first = items[k]
-    // 先頭: 「a ≤ x」（最後の不等号の後が文字 1 つ）
+    // 先頭: 「a ≤ x」（最後の不等号の後が名前 1 つ）
     const relAt = first.findLastIndex((t) => RELATIONS.has(t))
     let j = k + 1
     while (j < items.length && isVar(items[j])) j++
     const last = items[j]
-    const lastIsUpper = !!last && last.length > 2 && letter(last[0]) && RELATIONS.has(last[1])
-    if (relAt > 0 && relAt === first.length - 2 && letter(first[relAt + 1])) {
+    const r = upperAt(last)
+    const lastIsUpper = r > 0
+    if (relAt > 0 && isVar(first.slice(relAt + 1))) {
       const lo = first.slice(0, relAt + 1)
       // 両側 a ≤ x, y ≤ b
       if (lastIsUpper) {
-        const hi = last.slice(1)
-        const vars = [first[relAt + 1], ...items.slice(k + 1, j).map((it) => it[0]), last[0]]
-        if (LESS.has(first[relAt]) === LESS.has(last[1]) && ok(vars, [...lo, ...hi])) {
-          for (const v of vars) out.push([...lo, v, ...hi])
+        const hi = last.slice(r)
+        const vars = [first.slice(relAt + 1), ...items.slice(k + 1, j), last.slice(0, r)]
+        if (LESS.has(first[relAt]) === LESS.has(last[r]) && ok(vars, [...lo, ...hi])) {
+          for (const v of vars) out.push([...lo, ...v, ...hi])
           k = j
           continue
         }
       }
       // 片側 0 ≤ x, y（文字だけの条件は、それだけでは意味が無いので、前の条件の続き）
-      const vars = [first[relAt + 1], ...items.slice(k + 1, j).map((it) => it[0])]
+      const vars = [first.slice(relAt + 1), ...items.slice(k + 1, j)]
       if (j > k + 1 && ok(vars, lo)) {
-        for (const v of vars) out.push([...lo, v])
+        for (const v of vars) out.push([...lo, ...v])
         k = j - 1
         continue
       }
     }
     // 片側 x, y, z ≥ 0（先頭から文字だけの条件が続き、最後が「文字 不等号 …」）
     if (isVar(first) && lastIsUpper) {
-      const hi = last.slice(1)
-      const vars = [...items.slice(k, j).map((it) => it[0]), last[0]]
+      const hi = last.slice(r)
+      const vars = [...items.slice(k, j), last.slice(0, r)]
       if (!hi.slice(1).some((t) => RELATIONS.has(t)) && ok(vars, hi)) {
-        for (const v of vars) out.push([v, ...hi])
+        for (const v of vars) out.push([...v, ...hi])
         k = j
         continue
       }
     }
-    out.push(first)
+    out.push(raw[k])
   }
   return out.reduce((a, b) => [...a, ',', ...b])
+}
+
+/**
+ * トークンの並びが名前 1 つか（条件の並びの略で並べる名前）: 英字 1 文字・名前に使えるギリシャ文字（\theta・\alpha）・
+ * アクセント・書体の付いた文字（\hat{x}・\mathcal{A}）に、英数字の下付き（c_1・c_{12}・a_n）が付いてもよい
+ */
+function isNameToks(ts: Token[]): boolean {
+  const base = (t: Token | undefined) =>
+    t !== undefined && (/^[A-Za-z]$/.test(t) || PARAM_GREEK.has(t) || (t.startsWith('\\') && isNameCommand(t.slice(1))))
+  let k: number
+  if (base(ts[0])) k = 1
+  else if (['\\mathcal', '\\mathscr', '\\mathfrak'].includes(ts[0]) || (ts[0]?.startsWith('\\') && isAccentCommand(ts[0].slice(1)))) {
+    if (ts[1] !== '{' || !base(ts[2]) || ts[3] !== '}') return false
+    k = 4
+  } else return false
+  if (ts.length === k) return true
+  if (ts[k] !== '_') return false
+  const sub = ts.slice(k + 1)
+  const alnum = (t: Token) => /^[A-Za-z0-9]$/.test(t)
+  if (sub.length === 1) return alnum(sub[0])
+  return sub.length >= 3 && sub[0] === '{' && sub[sub.length - 1] === '}' && sub.slice(1, -1).every(alnum)
 }
 
 // ---- 積分を描く（被積分関数を、積分する範囲の上に描く）----
@@ -5640,25 +5671,48 @@ export interface ParamCondition {
   parts: string[]
   /** 不等号（'<' | '<=' | '>' | '>='）。parts[k] と parts[k + 1] の間 */
   rels: ('<' | '<=' | '>' | '>=')[]
+  /** parts[integer] が整数でなければ成り立たない（`n \in \mathbb{N}`・`n \in \mathbb{Z}`。2026-12-08 の Q2） */
+  integer?: number
 }
 
 /**
  * 不等式だけの行を、条件の並びに分ける（括弧の外の `,`・`\land` で区切り、不等号の連鎖 0 < a < 1 も読む）。
+ * 並べた名前の略 `a, b > 0`・`0 < a, b < 1`・`0 \le c_1, c_2 \le 1` は名前ごとの条件に開く（expandListedRanges。A7・A8・A10）。
+ * 範囲の所属 `a \in [0, 2]`・`a, b \in (0, 1]`・`n \in \mathbb{N}`（1 から）・`n \in \mathbb{Z}`・`a \in \mathbb{R}` も条件（`0 \le a \le 2` と同じ。Q2）。
  * 等号・≠・集合の記号など、不等式だけでない行なら null（値が数になるか＝座標を使わないかは、呼ぶ側が計算して確かめる）
  */
 export function paramConditions(latex: string): ParamCondition[] | null {
-  if (!/[<>]|\\(?:le|ge|lt|gt|leq|geq|leqslant|geqslant|leqq|geqq)(?![A-Za-z])/.test(latex)) return null
+  if (!/[<>]|\\(?:le|ge|lt|gt|leq|geq|leqslant|geqslant|leqq|geqq|in)(?![A-Za-z])/.test(latex)) return null
   let toks: Token[]
   try {
     toks = tokenize(latex)
   } catch {
     return null
   }
-  if (toks.some((t) => t === '=' || t === '\\ne' || t === '\\neq' || t === '\\mid' || t === '\\{' || t === '\\in' || t === '\\lor' || t === '\\vee' || t === '\\neg')) return null
+  if (toks.some((t) => t === '=' || t === '\\ne' || t === '\\neq' || t === '\\mid' || t === '\\{' || t === '\\lor' || t === '\\vee' || t === '\\neg')) return null
+  if (toks.includes(',')) toks = expandListedRanges(toks)
   const chains = splitTop(toks, (t) => t === ',' || t === '\\land' || t === '\\wedge').map((c) => c.filter((t) => !SPACES.has(t)))
   const out: ParamCondition[] = []
+  /** ∈ の前に並べた名前（`a, b \in [0, 2]` の a） */
+  let listed: Token[][] = []
   for (const c of chains) {
     if (c.length === 0) continue
+    if (isNameToks(c)) {
+      listed.push(c)
+      continue
+    }
+    const inAt = c.filter((t) => t === '\\in').length === 1 ? c.indexOf('\\in') : -1
+    if (inAt >= 0) {
+      const name = c.slice(0, inAt)
+      if (!isNameToks(name)) return null
+      const range = rangeConditions(c.slice(inAt + 1))
+      if (!range) return null
+      for (const n of [...listed, name]) out.push(...range(joinToks(n)))
+      listed = []
+      continue
+    }
+    if (listed.length > 0) return null
+    if (c.includes('\\in')) return null
     // 括弧・場合分けの中の不等号は数えない（splitTop と同じ深さだけ。区切った不等号を、区切った順に覚える）
     const rels: Token[] = []
     const pieces = splitTop(c, (t) => {
@@ -5676,7 +5730,39 @@ export function paramConditions(latex: string): ParamCondition[] | null {
       }),
     })
   }
+  if (listed.length > 0) return null
   return out.length > 0 ? out : null
+}
+
+/**
+ * ∈ の右（区間 [a, b]・(a, b]・(a, ∞)・ℕ・ℤ・ℝ）から、名前（LaTeX）の条件を作る関数。読めない集合なら null。
+ * ℕ は 1 から（エンジンの ℕ・{(n, 1/n) | n ∈ ℕ} と同じ）
+ */
+function rangeConditions(set: Token[]): ((name: string) => ParamCondition[]) | null {
+  if (set[0] === '\\mathbb') {
+    const c = set[1] === '{' && set[3] === '}' && set.length === 4 ? set[2] : set.length === 2 ? set[1] : ''
+    if (c === 'N') return (n) => [{ parts: ['1', n], rels: ['<='], integer: 1 }]
+    if (c === 'Z') return (n) => [{ parts: [n], rels: [], integer: 0 }]
+    if (c === 'R') return (n) => [{ parts: [n], rels: [] }]
+    return null
+  }
+  const span = bracketSpan(set, 0)
+  if (!span || span.next !== set.length) return null
+  const open = set[set[0] === '\\left' ? 1 : 0]
+  const close = set[span.next - 1]
+  const ends = splitTop(span.inner, (t) => t === ',')
+  if (ends.length !== 2 || ends.some((e) => e.length === 0)) return null
+  const infinite = (e: Token[], sign: string) => (e.length === 1 && e[0] === '\\infty' && sign === '+') || (e.length === 2 && e[0] === sign && e[1] === '\\infty')
+  const lo = infinite(ends[0], '-') ? null : joinToks(ends[0])
+  const hi = infinite(ends[1], '+') ? null : joinToks(ends[1])
+  if (ends.some((e) => e.includes('\\infty')) && ((lo !== null && ends[0].includes('\\infty')) || (hi !== null && ends[1].includes('\\infty')))) return null
+  const loRel = open === '[' || open === '\\lbrack' ? '<=' : '<'
+  const hiRel = close === ']' || close === '\\rbrack' ? '<=' : '<'
+  return (n) => {
+    const parts = [...(lo !== null ? [lo] : []), n, ...(hi !== null ? [hi] : [])]
+    const rels = [...(lo !== null ? [loRel] : []), ...(hi !== null ? [hiRel] : [])] as ParamCondition['rels']
+    return [{ parts, rels }]
+  }
 }
 
 /** 条件が成り立つか（値は parts の順） */

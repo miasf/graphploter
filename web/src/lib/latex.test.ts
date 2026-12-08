@@ -989,6 +989,52 @@ check(
   check('値が無い', conditionHolds(['>'], [NaN, 1]), false)
 }
 
+// 略した書き方の条件の行（2026-12-08 の AB2b。調べた表の A7・A8・A10・H3・Q2）
+{
+  const pc = (s: string) => JSON.stringify(paramConditions(s))
+  const want = (...cs: object[]) => JSON.stringify(cs)
+  // A8: 0 < a, b < 1 は「0 < a < 1 かつ 0 < b < 1」（前は 0 < a と b < 1 に分けていた）
+  check('A8 0 < a, b < 1', pc('0<a,b<1'), want({ parts: ['0', 'a', '1'], rels: ['<', '<'] }, { parts: ['0', 'b', '1'], rels: ['<', '<'] }))
+  check('A8 空白', pc('0<a,\\ b<1'), pc('0<a,b<1'))
+  // A7: a, b > 0
+  check('A7 a, b > 0', pc('a,b>0'), want({ parts: ['a', '0'], rels: ['>'] }, { parts: ['b', '0'], rels: ['>'] }))
+  check('A7 0 ≤ a, b', pc('0\\le a,b'), want({ parts: ['0', 'a'], rels: ['<='] }, { parts: ['0', 'b'], rels: ['<='] }))
+  // A10・H3: 添字・ギリシャ文字の名前
+  check('A10 0 ≤ c₁, c₂ ≤ 1', pc('0\\le c_1,c_2\\le1'), want({ parts: ['0', 'c_1', '1'], rels: ['<=', '<='] }, { parts: ['0', 'c_2', '1'], rels: ['<=', '<='] }))
+  check('A10 c_{12}', paramConditions('0\\le c_{12},c_{13}\\le1')?.map((c) => c.parts[1]), ['c_{12}', 'c_{13}'])
+  check('H3 θ, φ', paramConditions('0\\le\\theta,\\varphi\\le1')?.map((c) => c.parts), [['0', '\\theta ', '1'], ['0', '\\varphi ', '1']])
+  check('A10 \\hat{a}', paramConditions('0<\\hat{a},\\alpha<1')?.map((c) => c.parts[1]), ['\\hat {a}', '\\alpha '])
+  // Q2: ∈ の範囲も条件の行（0 ≤ a ≤ 2 と同じ）
+  check('Q2 a ∈ [0, 2]', pc('a\\in\\left[0,2\\right]'), pc('0\\le a\\le2'))
+  check('Q2 裸の括弧', pc('a\\in[0,2]'), pc('0\\le a\\le2'))
+  check('Q2 半開区間', pc('a\\in\\left(0,1\\right]'), want({ parts: ['0', 'a', '1'], rels: ['<', '<='] }))
+  check('Q2 a, b ∈ [0, 2]', pc('a,b\\in\\left[0,2\\right]'), want({ parts: ['0', 'a', '2'], rels: ['<=', '<='] }, { parts: ['0', 'b', '2'], rels: ['<=', '<='] }))
+  check('Q2 片側の無限', pc('a\\in\\left(0,\\infty\\right)'), want({ parts: ['0', 'a'], rels: ['<'] }))
+  check('Q2 両側の無限', pc('a\\in\\left(-\\infty,1\\right)'), want({ parts: ['a', '1'], rels: ['<'] }))
+  check('Q2 n ∈ ℕ（1 から）', pc('n\\in\\mathbb{N}'), want({ parts: ['1', 'n'], rels: ['<='], integer: 1 }))
+  check('Q2 n ∈ ℤ', pc('n\\in\\mathbb{Z}'), want({ parts: ['n'], rels: [], integer: 0 }))
+  check('Q2 a ∈ ℝ', pc('a\\in\\mathbb{R}'), want({ parts: ['a'], rels: [] }))
+  check('Q2 範囲と不等式', pc('a\\in\\left[0,2\\right],\\ b>a'), want({ parts: ['0', 'a', '2'], rels: ['<=', '<='] }, { parts: ['b', 'a'], rels: ['>'] }))
+  check('Q2 c₁, c₂ ∈ [0, 1]', paramConditions('c_1,c_2\\in\\left[0,1\\right]')?.map((c) => c.parts[1]), ['c_1', 'c_2'])
+  // 条件でないもの
+  check('Q2 集合の名前は条件でない', paramConditions('a\\in S'), null)
+  check('Q2 ℚ は条件でない', paramConditions('a\\in\\mathbb{Q}'), null)
+  check('Q2 式の ∈ は条件でない', paramConditions('2a\\in\\left[0,1\\right]'), null)
+  check('Q2 並べた名前の後ろが不等式でない', paramConditions('a,b'), null)
+  check('Q2 ∈ の後ろの名前の並び', paramConditions('a\\in\\left[0,1\\right],b'), null)
+  // 今まで動いていた条件の行は変わらない
+  check('連鎖はそのまま', pc('0\\le a\\le2'), want({ parts: ['0', 'a', '2'], rels: ['<=', '<='] }))
+  check('連鎖と 2 つ目の条件（省略形でない）', pc('0<a<1,\\ b\\ge1'), want({ parts: ['0', 'a', '1'], rels: ['<', '<'] }, { parts: ['b', '1'], rels: ['>='] }))
+  check('a < b, c < 1 も並べた名前の略（README の決まり。A8 と同じ形）', pc('a<b,c<1'), want({ parts: ['a', 'b', '1'], rels: ['<', '<'] }, { parts: ['a', 'c', '1'], rels: ['<', '<'] }))
+  check('端に並べた名前があれば略さない', pc('0<a,b<a+1'), want({ parts: ['0', 'a'], rels: ['<'] }, { parts: ['b', 'a+1'], rels: ['<'] }))
+  check('同じ名前は略さない', pc('0<a,a<1'), want({ parts: ['0', 'a'], rels: ['<'] }, { parts: ['a', '1'], rels: ['<'] }))
+  // 式の中の略（集合の条件・連立）も、添字・ギリシャ文字の名前を読む（A10・H3）
+  check('A10 集合', latexToText('\\left\\{c_1\\mathbf{u}+c_2\\mathbf{v}\\mid0\\le c_1,c_2\\le1\\right\\}'), latexToText('\\left\\{c_1\\mathbf{u}+c_2\\mathbf{v}\\mid0\\le c_1\\le1,0\\le c_2\\le1\\right\\}'))
+  check('H3 集合', latexToText('\\left\\{\\left(\\cos\\theta,\\sin\\theta,\\varphi\\right)\\mid0\\le\\theta,\\varphi\\le1\\right\\}'), latexToText('\\left\\{\\left(\\cos\\theta,\\sin\\theta,\\varphi\\right)\\mid0\\le\\theta\\le1,0\\le\\varphi\\le1\\right\\}'))
+  check('A10 端の名前が並べた名前（略さない）', latexToText('\\left\\{\\left(x,y\\right)\\mid0\\le c_1,c_2\\le c_1\\right\\}'), '⦃(x,y)∣0<=c_1,c_2<=c_1⦄')
+  check('A10 添字の式は名前でない', latexToText('0<a_{n+1},a_n<1'), '0<a_(n+1),a_(n)<1')
+}
+
 // 第2段階: 積分の図と近似（#193 #195 #197 #179 #196 #199 #130 #178 #194 #207）
 {
   const view = (latex: string, progress = 1, flat = true) => integralDisplay(latex, progress, 1, flat)

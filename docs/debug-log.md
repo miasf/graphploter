@@ -35,7 +35,7 @@
 残ったもの:
 
 - 行の `|x|, |y| \le 1`（集合の外）は今までどおり「連立の式は…」。行は `equation.rs` の連立の道で、式 1 つだけの行（複素平面）と分ける所を触るため、やっていない
-- 条件の行 `0<a,b<1` を `paramConditions`（`web/src/lib/latex.ts`）が「$0<a$」と「$b<1$」に分ける件は画面側（AB2）
+- 条件の行 `0<a,b<1` を `paramConditions`（`web/src/lib/latex.ts`）が「$0<a$」と「$b<1$」に分ける件は画面側（AB2）→ AB2b で直した（`a, b > 0`・`0 \le c_1, c_2 \le 1`・`a \in [0, 2]`・`n \in \mathbb{N}` も条件の行に）
 
 ## 2026-12-08 性能（▶・視点の移動の軽さ。`plan-performance.md` 0 章の「動き」）
 

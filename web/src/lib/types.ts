@@ -1,6 +1,7 @@
 // アプリ全体で使うデータの形
 
 import type { Cost } from './budget'
+import type { RangeSlider } from './abbrevRows'
 
 /** 表示範囲（直方体） */
 export interface Domain {
@@ -575,6 +576,11 @@ export interface PlotItem extends PlotStyle {
   directionalLessonData?: DirectionalLessonData
   /** スライダーの値の条件の行（ab > 1 のような、パラメータだけの不等式）なら true。図形は描かない。保存しない */
   condition?: boolean
+  /**
+   * 条件の行（`a \in [0, 2]`・`0 \le a \le 2`・`n \in \mathbb{N}`）で、名前のスライダーがまだ無いとき、範囲つきで足すスライダー
+   * （「＋ a のスライダーを追加（0 〜 2）」のボタン。2026-12-08 の Q2）。保存しない
+   */
+  rangeSliders?: RangeSlider[]
   /** 座標系の番号（CoordSystem.id。無ければ直交座標） */
   coordSys?: number
   /** 座標系に使う写像の行 z ↦ f(z) の式の番号（PlotItem.id。文書 4 の C2。coordSys とどちらか一方。保存は並びの位置） */

@@ -21,6 +21,7 @@
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, snapToStep } from './lib/params'
+  import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleView, type IntegralViewSetting } from './lib/samples'
   import RotationPanel from './lib/RotationPanel.svelte'
@@ -2111,9 +2112,34 @@
       item.preimageLimit = undefined
       item.value = undefined
       item.directional = undefined
+      item.rangeSliders = undefined
       refreshConditions()
       return
     }
+    // 条件の行（a \in [0, 2]・0 \le a \le 2・n \in \mathbb{N}）の名前のスライダーがまだ無い: 図形にせず、範囲つきの
+    // 「スライダーを追加」を出す（2026-12-08 の Q2。足すと条件の行になる）
+    const pendingSliders = missingRangeSliders(item)
+    if (pendingSliders === 'wait') {
+      awaitingParam.add(item.id)
+      return
+    }
+    if (pendingSliders) {
+      latest.set(item.id, (latest.get(item.id) ?? 0) + 1) // 前に頼んだ描き直しの返事は捨てる
+      viewer.removePlot(item.id)
+      dropVolume(item.id)
+      item.limit = undefined
+      item.multiLimit = undefined
+      item.vectorLimit = undefined
+      item.preimageLimit = undefined
+      item.value = undefined
+      item.directional = undefined
+      item.info = undefined
+      const names = pendingSliders.map((s) => prettyName(s.name)).join(', ')
+      item.error = `${names} のスライダーがまだありません（この行は、${names} の値の範囲の条件です）`
+      item.rangeSliders = pendingSliders
+      return
+    }
+    item.rangeSliders = undefined
     const token = (latest.get(item.id) ?? 0) + 1
     latest.set(item.id, token)
     item.stale = false
@@ -2312,6 +2338,9 @@
       item.valuePaint = undefined
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
+      // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
+      // y を x の関数とみなす dy/dx は、f'(x) の書き方を出す（Q8）
+      item.error = splitDefinitions(item.latex)?.message ?? derivativeOfCoordinateMessage(item.latex, item.error) ?? item.error
       item.info = undefined
       dropParam(item)
       // パラメータの行が誤りになったら、それを待っていた式を計算し直す（今度は誤りを出す）
@@ -2844,13 +2873,75 @@
     }
   }
 
-  /** 「a のスライダーを追加」: その式のすぐ上に a = 1 の行を足す */
-  function addSlider(item: PlotItem, name: string) {
+  /**
+   * 「a のスライダーを追加」: その式のすぐ上に a = 1 の行を足す。
+   * 条件の行の範囲（range。a \in [0, 2] なら 0 〜 2、n \in \mathbb{N} なら 1 から刻み 1。Q2）があれば、その範囲のスライダーにする
+   */
+  function addSlider(item: PlotItem, name: string, range?: RangeSlider) {
     const k = items.indexOf(item)
     // f(…) の形で使われていれば、スライダーではなく関数の定義 f(x) = x を足す
-    const line = calledAsFunction(item.latex, name) ? `${latexName(name)}\\left(x\\right)=x` : `${latexName(name)}=1`
-    items.splice(k, 0, newItem(line, { folder: item.folder }))
+    const line = !range && calledAsFunction(item.latex, name) ? `${latexName(name)}\\left(x\\right)=x` : `${latexName(name)}=${range ? plainNumber(range.value) : 1}`
+    const slider = range && { min: range.min, max: range.max, complex: false, stack: false, ...(range.step ? { step: range.step, stepExpr: String(range.step) } : {}) }
+    items.splice(k, 0, newItem(line, { folder: item.folder, ...(slider ? { slider } : {}) }))
     schedule(items[k], 0) // items[k] は Svelte の状態に入ったもの（元のオブジェクトではない）
+  }
+
+  /** 条件の行で、名前のスライダーがまだ無ければ、範囲つきで足すスライダー（Q2）。スライダーの行の計算待ちなら 'wait' */
+  function missingRangeSliders(item: PlotItem): RangeSlider[] | 'wait' | null {
+    if (item.param || isAux(item)) return null
+    const conds = parsedConditions(item.latex)
+    if (!conds) return null
+    const params = currentParams()
+    const missing = conditionRanges(conds).filter((r) => !(r.name in params))
+    if (missing.length === 0) return null
+    // 座標系の座標の名前（極座標の r < 2・0 \le \theta \le \pi）は、領域の式なので今までどおり描く
+    if (coordOf(item) || mapOf(item) || autoCoordOf(item)) return null
+    // まだ計算の終わっていないスライダーの行（サンプル・開き直した直後）を待つ
+    if (missing.some((r) => items.some((it) => it !== item && !it.param && !it.error && looksLikeParam(it.latex) && latexParamName(it.latex) === r.name))) return 'wait'
+    const defs = currentDefinitions(item)
+    const retry = () => schedule(item, 0)
+    const absent: typeof missing = []
+    for (const r of missing) {
+      const v = evalValue(latexName(r.name), params, retry, defs)
+      if (v === null) return 'wait'
+      if (!('value' in v)) absent.push(r) // 定義した定数の名前は除く
+    }
+    if (absent.length === 0) return null
+    // 名前に値を入れれば、条件のどの式も計算できること（座標・ほかの未定義の名前を使う行は、領域の式などなので、今までどおり描く）
+    const trial = { ...params, ...Object.fromEntries(absent.map((r) => [r.name, { re: 1, im: 0, complex: false }])) }
+    for (const c of conds) {
+      for (const p of c.parts) {
+        const v = evalValue(p, trial, retry, defs)
+        if (v === null) return 'wait'
+        if ('error' in v && /変数 '.+?' は/.test(v.error)) return null
+      }
+    }
+    const end = (s?: string) => {
+      if (s === undefined) return undefined
+      const v = evalValue(s, params, retry, defs)
+      return v && 'value' in v ? v.value : undefined
+    }
+    return absent.map((r) => rangeSlider(r.name, end(r.lo), end(r.hi), r.loOpen, r.hiOpen, r.integer))
+  }
+
+  /** 1 行に 2 つ以上の定義を書いた行を、1 行に 1 つの定義の行に分ける（「N 行に分ける」。Q1）。最初の定義はその行に残す */
+  function splitRow(item: PlotItem) {
+    const split = splitDefinitions(item.latex)
+    if (!split) return
+    const k = items.indexOf(item)
+    setLatex(item, split.lines[0])
+    split.lines.slice(1).forEach((line, j) => {
+      items.splice(k + 1 + j, 0, newItem(line, { folder: item.folder }))
+      schedule(items[k + 1 + j], 0)
+    })
+  }
+
+  /** 条件の部分 part（LaTeX）が、パラメータ name そのものか */
+  const partIsName = (part: string, name: string) => latexNameOf(part) === name
+
+  /** 整数だけの条件（n \in \mathbb{N}・n \in \mathbb{Z}。Q2）で、いま成り立っているものが name を整数に止めているか */
+  function integerOnly(name: string, holding: { conds: ParamCondition[] }[]): boolean {
+    return holding.some((h) => h.conds.some((c) => c.integer !== undefined && partIsName(c.parts[c.integer], name)))
   }
 
   /** スライダー・複素平面でパラメータの値を変えたとき */
@@ -2892,6 +2983,8 @@
         vals.push(v.value)
       }
       if (!conditionHolds(c.rels, vals)) all = false
+      // 整数だけの条件（n \in \mathbb{N}。Q2）
+      if (c.integer !== undefined && !(Math.abs(vals[c.integer] - Math.round(vals[c.integer])) < 1e-9)) all = false
     }
     return all
   }
@@ -2935,6 +3028,17 @@
     // 成り立たない値と、条件の値が計算できない値（0 で割るなど）へは動かさない。準備中（null）は止めない
     const defs = holding.map((c) => currentDefinitions(c.item))
     const ok = (v: number) => holding.every((c, j) => conditionAllows(conditionValue(c.conds, at(v), c.item, undefined, defs[j])))
+    // 整数だけの条件（n \in \mathbb{N}。Q2）: 近い整数にして、成り立たなければ前の値の側へ 1 つずつ戻す（二分法は使えない）
+    if (integerOnly(name, holding)) {
+      const target = Math.round(re)
+      const prev = item.param!.re
+      if (ok(target)) return { value: target, clamped: target !== re }
+      const dir = Math.sign(prev - target)
+      for (let v = target + dir, n = 0; dir !== 0 && n < 10000 && (dir > 0 ? v < prev : v > prev); v += dir, n++) {
+        if (ok(v)) return { value: v, clamped: true }
+      }
+      return { value: prev, clamped: true }
+    }
     if (ok(re)) return free
     // 前の値（成り立つ）と新しい値の間を詰める
     let good = item.param!.re
@@ -2968,7 +3072,9 @@
       const conds = parsedConditions(it.latex)
       if (!conds) continue
       const v = conditionValue(conds, ps, it)
-      it.kind = v === 'error' ? '条件（今の値では計算できません。動かしても止めません）' : v === false ? '条件（今の値では成り立っていません。動かしても止めません）' : '条件（スライダーの値を、この不等式が成り立つ範囲に制限）'
+      // ∈ で書いた条件（a \in [0, 2]・n \in \mathbb{N}。Q2）は「範囲」「範囲の整数」と書く
+      const holds = conds.some((c) => c.integer !== undefined) ? 'この範囲の整数' : /\\in(?![A-Za-z])/.test(it.latex) ? 'この範囲' : 'この不等式が成り立つ範囲'
+      it.kind = v === 'error' ? '条件（今の値では計算できません。動かしても止めません）' : v === false ? '条件（今の値では成り立っていません。動かしても止めません）' : `条件（スライダーの値を、${holds}に制限）`
       it.info = it.kind
     }
   }
@@ -2999,8 +3105,11 @@
     if (memo?.key === key) return memo.mask
     // 計算エンジンの準備中（null）の点があれば覚えない（準備ができたら計算し直す）
     let pending = false
+    // 整数だけの条件（Q2）なら、点の値をいちばん近い整数にして調べる（動かすと整数に止まる）
+    const integer = integerOnly(name, holding)
     const mask = Array.from({ length: n }, (_, k) => {
-      const v = min + ((k + 0.5) / n) * (max - min)
+      const x = min + ((k + 0.5) / n) * (max - min)
+      const v = integer ? Math.round(x) : x
       const ps = { ...base, [name]: { re: v, im: 0, complex: false } }
       return holding.every((c, j) => {
         const r = conditionValue(c.conds, ps, c.item, undefined, defs[j])
@@ -7256,7 +7365,8 @@
             onSlider={(sl) => setSlider(item, sl)}
             paramPlaying={playingParams.includes(item.id)}
             onPlayParam={() => togglePlayParam(item)}
-            onAddSlider={(name) => addSlider(item, name)}
+            onAddSlider={(name, range) => addSlider(item, name, range)}
+            onSplitRow={() => splitRow(item)}
             onAddRow={(latex, opts) => addExactRow(item, latex, opts?.boolean)}
             onEnter={() => { if (!draft) insertAfter(item) }}
             onFocusRow={() => { if (!draft) focusRow(item) }}
