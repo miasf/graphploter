@@ -78,7 +78,7 @@
   import { sectionXs } from './lib/sectionGraph'
   import { STORY_STAGE_NAMES, storyState, type StoryKind, type StoryState } from './lib/integralStory'
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
-  import type { MotionMode } from './lib/motionQuality'
+  import { motionModeOf, type MotionMode } from './lib/motionQuality'
   import { exactOdeSource, fieldsFromRow, rowWithInit, rowWithStart } from './lib/odeConditions'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -145,21 +145,21 @@
   let viewerEl: HTMLElement
   let viewer = $state.raw<Viewer | null>(null)
 
-  // 視点を動かしている間の画質。端末（GPU）ごとに向きが違うので、共有リンクには入れず、このブラウザにだけ覚える
-  const MOTION_KEY = 'graphploter.motionMode'
+  // 視点を動かしている間の画質。端末（GPU）ごとに向きが違うので、共有リンクには入れず、このブラウザにだけ覚える。
+  // 2026-12-08 に既定を「くっきり」（画面の解像度も図形も下げない）に変えたので、前の鍵（graphploter.motionMode。前の既定の「自動」が多い）は読まない
+  const MOTION_KEY = 'graphploter.motionMode2'
   const MOTION_MODES: { mode: MotionMode; label: string; note: string }[] = [
-    { mode: 'auto', label: '自動', note: '遅いときだけ、重い図形を粗くし、それでも遅ければ画面の解像度を下げる（下げても速くならなければ戻す）' },
-    { mode: 'sharp', label: 'くっきり', note: '画面の解像度は下げない。重い図形だけ粗くする' },
+    { mode: 'keep', label: 'くっきり', note: '画面の解像度も図形の細かさも下げない。遅いときだけ、光線で描く面の光線を減らす' },
+    { mode: 'light', label: '軽さ優先', note: '遅いときは重い図形を粗くし、それでも遅ければ画面の解像度を下げる（下げても速くならなければ戻す）' },
     { mode: 'full', label: '常にそのまま', note: '何も下げない（重い式では動きがカクつく）' },
   ]
   function loadMotionMode(): MotionMode {
     try {
-      const v = localStorage.getItem(MOTION_KEY)
-      if (v === 'auto' || v === 'sharp' || v === 'full') return v
+      return motionModeOf(localStorage.getItem(MOTION_KEY))
     } catch {
-      // 保存できない環境（プライベートモードなど）では自動
+      // 保存できない環境（プライベートモードなど）では既定
+      return 'keep'
     }
-    return 'auto'
   }
   let motionMode = $state<MotionMode>(loadMotionMode())
   function setMotionMode(mode: MotionMode) {
@@ -1325,12 +1325,23 @@
   let saveTimer: ReturnType<typeof setTimeout> | undefined
   /** まだ保存していない最新の状態 */
   let unsaved: SavedState | null = null
+  /** 見張りが「変わった」と見つけ、まだ写していない（保存のときに今の状態を写す） */
+  let saveDirty = false
+  /** 変わったかの見張り（$effect.root の後始末）。変わったら止め、保存した後で見張り直す */
+  let stopSaveWatch: (() => void) | null = null
   function flushSave() {
     clearTimeout(saveTimer)
     saveTimer = undefined
+    if (saveDirty) {
+      saveDirty = false
+      if (loaded) unsaved = snapshot()
+    }
     if (unsaved && graphId) {
       // 別のタブで変わった・消された: 上書きしない（どうするかを選ぶまで、変更はこのタブに残す）
-      if (checkConflict()) return
+      if (checkConflict()) {
+        watchSave(true)
+        return
+      }
       // 開いただけの空のグラフは一覧に入れない（式を書いたら入る）
       if (!isEmptyState(unsaved) || listGraphs().some((m) => m.id === graphId)) {
         saveFailed = !saveGraph(graphId, unsaved)
@@ -1340,12 +1351,34 @@
       }
     }
     unsaved = null
+    watchSave(true)
   }
-  $effect(() => {
-    if (!loaded) return
-    unsaved = snapshot() // ここで読んだ値が変わると、この処理がもう一度動く
-    saveTimer ??= setTimeout(flushSave, 500)
-  })
+  /**
+   * 保存する状態が変わったかを見張る（snapshot で読んだ値が変わると動く）。変わったら見張りを止めて 0.5 秒後に保存し、保存の後で見張り直す。
+   * 前は変わるたびに状態を全部写していた（$state.snapshot の深い複製。▶ の間は毎コマ。点 3 つの ▶ でも 4 秒に 180 ms、式が多いほど重い）。
+   * skipFirst: 見張り始めの 1 回目（今の状態を読むだけ）は「変わった」としない（保存した直後に見張り直すとき）
+   */
+  function watchSave(skipFirst: boolean) {
+    if (stopSaveWatch) return
+    let skip = skipFirst
+    stopSaveWatch = $effect.root(() => {
+      $effect(() => {
+        if (!loaded) return
+        snapshot() // ここで読んだ値が変わると、この処理がもう一度動く
+        if (skip) {
+          skip = false
+          return
+        }
+        saveDirty = true
+        saveTimer ??= setTimeout(flushSave, 500)
+        // 保存するまで見張らない（後始末は、この処理が終わってから）
+        const stop = stopSaveWatch
+        stopSaveWatch = null
+        queueMicrotask(() => stop?.())
+      })
+    })
+  }
+  watchSave(false)
   // タブを閉じる・別のアプリに切り替えるときは、待たずに保存する
   window.addEventListener('pagehide', flushSave)
   document.addEventListener('visibilitychange', () => {
@@ -1584,7 +1617,13 @@
    * 毎コマ作り直しになるのに、細かさを下げずに頼み続けて激重になっていた
    */
   const upgradeMissed = new Set<number>()
-  const isCoarse = () => pointerOnControl || draggingHandle || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt || viewMoving
+  /**
+   * 形が変わり続けている間（スライダー・点のドラッグ・再生）。この間の計算の依頼は粗く（PLOT_NO_REFINE・持ち時間の細かさ）、止まったら細かく頼み直す。
+   * 2D の画面を動かしているだけ（viewMoving）は入れない（2026-12-08）: 形は変わらないので、前の形をそのまま動かして見せ、
+   * 新しい範囲は細かいまま頼んで、届いたら差し替える（粗い形で置き換えると、動かすたびに形がぼろぼろになっていた）
+   */
+  const shapeChanging = () => pointerOnControl || draggingHandle || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt
+  const isCoarse = () => shapeChanging() || viewMoving
 
   function refine() {
     viewer?.setBusy(isCoarse())
@@ -1626,6 +1665,8 @@
   /** 式ごとの計算の依頼の数（確かめる用。`?framestats` で window.__view2d）と、そのうち 2D の画面を動かしている間のもの */
   const plotRequests = new Map<number, number>()
   const plotRequestsMoving = new Map<number, number>()
+  /** 2D の画面を動かしている間の依頼のうち、粗く頼んだものの数（確かめる用。画面を動かしているだけなら 0 のはず） */
+  let coarseRequestsMoving = 0
 
   /** 流れの絵の画像の層を頼む式か（flowFor が null でない式）。画像は止まっているとき余白なしで頼む */
   const isImageItem = (it: PlotItem) => !!(it.ftle || it.basin || (it.field?.draw ?? 'arrows') !== 'arrows')
@@ -1719,6 +1760,7 @@
     ;(window as unknown as { __view2d: () => unknown }).__view2d = () => ({
       requests: Object.fromEntries(plotRequests),
       movingRequests: Object.fromEntries(plotRequestsMoving),
+      coarseMoving: coarseRequestsMoving,
       poiRequests: poiRequestCount,
       poiRequestsMoving: poiRequestMoving,
       poiLastMs,
@@ -2074,15 +2116,16 @@
     item.stale = false
     fineNext.delete(item.id)
     // 細かさに掛ける倍率。再生・ドラッグ中は持ち時間に収まる倍率。止まっているときは 1 だが、
-    // 細かい計算が長くかかりそうな式は、先に粗い版（preview）を出してから細かく計算し直す
-    const coarse = isCoarse()
+    // 細かい計算が長くかかりそうな式は、先に粗い版（preview）を出してから細かく計算し直す。
+    // 2D の画面を動かしているだけのときは、粗くせず、粗い版も挟まない（届くまで前の形を見せる。shapeChanging）
+    const coarse = shapeChanging()
     // 2D で画面に合わせるときは、計算する範囲が画面の 1.5 倍なので、細かさも（上限まで）1.5 倍にして画面の上での細かさを保つ（VW2 の 5）。
     // 細かさによらない曲線（陽関数・媒介変数の曲線）は上げない。重くなる分は 2 段階の表示・操作中の倍率に任せる
     const grow = flat && VIEW2D && flatCompute.computed !== null && budget.costOf(item.id) !== 'curve'
     const sizes = grow ? { res: marginResolution(resolution, 300), ires: marginResolution(implicitResolution, 160) } : { res: resolution, ires: implicitResolution }
     // ためた格子の層（SL5）を出している式は、粗い版を挟まずに細かく計算する（格子の絵の方が粗い版より正確。正確な 1 枚が早く届く）
     // 断面の積み重ねの層（SL9）を出している式も同じ
-    const preview = !coarse && !full && !volumeHold.has(item.id) && !flowHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
+    const preview = !coarse && !full && !viewMoving && !volumeHold.has(item.id) && !flowHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
     const keepFine = coarse && reusable.has(item.id)
     if (keepFine) upgrading.add(item.id)
     const scale = keepFine ? 1 : coarse ? budget.scaleFor(item.id, sizes) : (preview ?? 1)
@@ -2154,6 +2197,7 @@
     const sequenceTableFlag = item.showSequenceTable ? PLOT_SEQUENCE_TABLE : 0
     plotRequests.set(item.id, (plotRequests.get(item.id) ?? 0) + 1)
     if (viewMoving) plotRequestsMoving.set(item.id, (plotRequestsMoving.get(item.id) ?? 0) + 1)
+    if (viewMoving && coarse) coarseRequestsMoving++
     const req = buildPlotRequest(
       item.id,
       source,
@@ -2819,8 +2863,14 @@
    * 条件の並びの成り立ち（params の値で）。true / false。計算エンジンの準備中なら null、
    * 値が計算できない（座標を使う・0 で割る・√ の中が負など）なら 'error'（#192: 準備中と、定義されない値を分ける）
    */
-  function conditionValue(conds: ParamCondition[], params: Record<string, ParamValue>, item?: PlotItem, onReady: () => void = () => {}): boolean | null | 'error' {
-    const defs = item ? currentDefinitions(item) : ''
+  function conditionValue(
+    conds: ParamCondition[],
+    params: Record<string, ParamValue>,
+    item?: PlotItem,
+    onReady: () => void = () => {},
+    /** 定義の行（同じ条件を何度も計算するときは、先に作って渡す） */
+    defs = item ? currentDefinitions(item) : '',
+  ): boolean | null | 'error' {
     let all = true
     for (const c of conds) {
       const vals: number[] = []
@@ -2872,7 +2922,8 @@
     const holding = conds.filter((c) => conditionValue(c.conds, base, c.item) === true)
     if (holding.length === 0) return free
     // 成り立たない値と、条件の値が計算できない値（0 で割るなど）へは動かさない。準備中（null）は止めない
-    const ok = (v: number) => holding.every((c) => conditionAllows(conditionValue(c.conds, at(v), c.item)))
+    const defs = holding.map((c) => currentDefinitions(c.item))
+    const ok = (v: number) => holding.every((c, j) => conditionAllows(conditionValue(c.conds, at(v), c.item, undefined, defs[j])))
     if (ok(re)) return free
     // 前の値（成り立つ）と新しい値の間を詰める
     let good = item.param!.re
@@ -2911,6 +2962,13 @@
     }
   }
 
+  /**
+   * allowedMask の覚え（パラメータの行ごと）。画面の paramAllowed から、パラメータが変わるたびに（▶ の間は毎コマ）全部のスライダーの分が呼ばれる。
+   * 自分の値は 48 点で置き換えるので、自分以外の値・範囲・条件・定義が同じなら作り直さない（ワイエルシュトラウス関数の a の ▶ で、
+   * 条件の式の計算（1 回ごとに計算エンジンが式を読み直す）が 5 秒に約 1 秒あった）
+   */
+  const maskMemo = new Map<number, { key: string; mask: boolean[] }>()
+
   /** パラメータの行ごとの、スライダーの範囲の点（48 等分）でその値にできるか（条件の行が無ければ無い） */
   function allowedMask(item: PlotItem): boolean[] | undefined {
     const name = item.param?.name
@@ -2922,11 +2980,25 @@
     if (holding.length === 0) return undefined
     const n = 48
     const { min, max } = item.slider
-    return Array.from({ length: n }, (_, k) => {
+    const defs = holding.map((c) => currentDefinitions(c.item))
+    const others = Object.entries(base).filter(([k]) => k !== name).map(([k, v]) => `${k}=${v.re},${v.im},${v.complex}`)
+    const key = [min, max, ...holding.map((c, j) => `${c.item.id}:${c.item.latex}:${defs[j]}`), ...others].join('\n')
+    const memo = maskMemo.get(item.id)
+    if (memo?.key === key) return memo.mask
+    // 計算エンジンの準備中（null）の点があれば覚えない（準備ができたら計算し直す）
+    let pending = false
+    const mask = Array.from({ length: n }, (_, k) => {
       const v = min + ((k + 0.5) / n) * (max - min)
       const ps = { ...base, [name]: { re: v, im: 0, complex: false } }
-      return holding.every((c) => conditionAllows(conditionValue(c.conds, ps, c.item)))
+      return holding.every((c, j) => {
+        const r = conditionValue(c.conds, ps, c.item, undefined, defs[j])
+        if (r === null) pending = true
+        return conditionAllows(r)
+      })
     })
+    if (pending) maskMemo.delete(item.id)
+    else maskMemo.set(item.id, { key, mask })
+    return mask
   }
 
   function setParam(item: PlotItem, re: number, im: number, fromPlay = false) {
@@ -7523,7 +7595,12 @@
                   {m.label}
                 </label>
               {/each}
-              <span class="note">{MOTION_MODES.find((m) => m.mode === motionMode)?.note}</span>
+              <!-- 説明は 3 つを同じ所に重ね、選んだものだけ見せる（一番長い説明の高さを保ち、選び直しても下の項目が動かない。docs/ui-layout.md） -->
+              <span class="note motion-notes">
+                {#each MOTION_MODES as m (m.mode)}
+                  <span class:shown={m.mode === motionMode} aria-hidden={m.mode !== motionMode}>{m.note}</span>
+                {/each}
+              </span>
             </div>
             <div class="slider">
               <span>
@@ -8306,6 +8383,16 @@
   }
   .note {
     font-size: 11px;
+  }
+  .motion-notes {
+    display: grid;
+  }
+  .motion-notes > span {
+    grid-area: 1 / 1;
+    visibility: hidden;
+  }
+  .motion-notes > span.shown {
+    visibility: visible;
   }
   .buttons {
     display: flex;

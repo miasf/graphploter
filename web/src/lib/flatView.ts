@@ -226,9 +226,10 @@ function needsImage(view: Rect, last: { rect: Rect; coarse: boolean } | undefine
 
 /**
  * 2D で計算する範囲 R（2.1・2.2）と、画面が動いたときに頼み直す式を決める（VW2）。
- * 動かしている間は R からはみ出した・拡大で粗くなったときだけ R を作り直して、画素ごとに描けている式以外を（粗く）頼む。
- * 止まったら、最後が粗かった・中心や幅が大きくずれたときに作り直して全部の式を（細かく。画素ごとの式は裏のメッシュを）頼む。
- * 画像の層（流れの絵）は、止まっているときは余白なし（画面の範囲）で頼むので、少し動かして止めても頼み直す
+ * 動かしている間は R からはみ出した・拡大で粗くなったときだけ R を作り直して、画素ごとに描けている式・画像の層以外を頼む
+ * （2026-12-08 から、細かさは止まっているときと同じ。届くまでは前の形をそのまま動かして見せ、届いたら差し替える。粗い形にしない）。
+ * 止まったら、R を動かしている間に作った・中心や幅が大きくずれたときに作り直して全部の式を（画素ごとの式は裏のメッシュを）頼む。
+ * 画像の層（流れの絵。重い）は、動かしている間は頼まずに前の画像を残し、止まったら余白なし（画面の範囲）で頼むので、少し動かして止めても頼み直す
  */
 export class FlatCompute {
   /** 最後に作った計算する範囲（無ければ null: 2D でない・まだ画面が分からない） */
@@ -253,7 +254,7 @@ export class FlatCompute {
     }
     const ids: number[] = []
     if (again) {
-      for (const it of items()) if (!(moving && it.gpu)) ids.push(it.id)
+      for (const it of items()) if (!(moving && (it.gpu || it.image))) ids.push(it.id)
     } else if (!moving) {
       for (const it of items()) if (it.image && needsImage(view, this.images.get(it.id))) ids.push(it.id)
     }

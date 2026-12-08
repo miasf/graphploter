@@ -4,6 +4,9 @@
 // 60 コマ/秒を保てる間は、止まっているときと同じ絵を出す（段階 0）。遅いときだけ1段ずつ下げ、
 // 余裕が続けば1段ずつ戻す。操作が終わったときの段階を覚えておき、次の操作はそこから始める。
 // 下げても速くならなかったら（三角形の数で重い式は、画素密度を下げても速くならない）、元に戻して、その操作の間はもう下げない。
+//
+// 既定（keep。2026-12-08 に利用者が決めた）は、動かしても画面の解像度も図形の細かさも下げない（軸・方眼・文字までぼやけ、形が粗くなるため）。
+// 下げてよいのは、光線で描く面（光線の回数の上限）だけで、それも測ったコマが遅いときに限る。前の下げ方は「軽さ優先」（light）で選べる。
 
 /** 1つの段階の描き方 */
 export type Stage = {
@@ -11,13 +14,20 @@ export type Stage = {
   lod: boolean
   /** 画素密度 */
   ratio: number
+  /** 光線で描く面の光線の回数を減らすか（動かしている間・形が変わっている間だけ。止まったら元に戻す） */
+  ray: boolean
 }
 
 /**
- * 動かしている間の画質の設定。auto: 遅ければ重い面の粗い版 → 画素密度の順に下げる（効かなければ戻す） /
- * sharp: 画素密度は下げず、重い面の粗い版だけ / full: 何も下げない
+ * 動かしている間の画質の設定。keep（既定）: 画素密度も粗い版も使わない。遅いときだけ光線で描く面の光線の回数を減らす /
+ * light（軽さ優先）: 遅ければ重い面の粗い版 → 画素密度の順に下げる（効かなければ戻す。光線の面は動かしている間いつも軽く） /
+ * full: 何も下げない
  */
-export type MotionMode = 'auto' | 'sharp' | 'full'
+export type MotionMode = 'keep' | 'light' | 'full'
+/** 保存した設定の値を読む（前の名前の auto・sharp や、分からない値は keep） */
+export function motionModeOf(v: unknown): MotionMode {
+  return v === 'light' || v === 'full' || v === 'keep' ? v : 'keep'
+}
 /**
  * 粗い版にする段階でも、細かいままの三角形の合計がこれ以下になるまでしか粗くしない（重い面から順に粗くする）。
  * 1 つだけ重い式（mod(x y, z) = 0 の 150 万個など）があるとき、ほかの軽い式まで粗くしない
@@ -47,26 +57,28 @@ const SKIP_FIRST = 2
 const RECENT = 120
 
 /**
- * 段階の一覧（上ほど質が高い）。基準の画素密度を r として:
+ * 段階の一覧（上ほど質が高い）。
+ * keep: 0: そのまま / 1: 光線で描く面だけ光線の回数を減らす（光線の面がある場面だけ）。full: 段階 0 だけ。
+ * light（前の自動）: 基準の画素密度を r として
  * 0: そのままの版・r / 1: 重い面の粗い版・r / 2: 粗い版・max(1, 0.75r) / 3: 粗い版・min(r, 1) /
- * 4〜7: 粗い版・min(r, 1) × (0.75, 0.55, 0.4, 0.3)。
+ * 4〜7: 粗い版・min(r, 1) × (0.75, 0.55, 0.4, 0.3)。光線の面は、どの段階でも動かしている間は軽くする（前の動き）。
  * 粗い版（重い面だけを粗くする。Viewer が選ぶ）を画素密度より先にする: 粗くなるのは重い面だけで、画素密度は画面全体（軸・文字も）がぼやける。
  * 粗くする面が無い場面では粗い版の段階は意味がないので、同じ描き方になる段階はまとめる
- * （r ≤ 1 の端末では画素密度の 3 段が同じなど。そうしないと、下げても何も変わらない段階で時間を使う）。
- * sharp では画素密度を下げない段階だけ、full では段階 0 だけ
+ * （r ≤ 1 の端末では画素密度の 3 段が同じなど。そうしないと、下げても何も変わらない段階で時間を使う）
  */
-export function stageList(base: number, hasLod: boolean, mode: MotionMode = 'auto'): Stage[] {
+export function stageList(base: number, hasLod: boolean, mode: MotionMode = 'light', hasRay = false): Stage[] {
+  if (mode === 'full') return [{ lod: false, ratio: base, ray: false }]
+  if (mode === 'keep') return [{ lod: false, ratio: base, ray: false }, ...(hasRay ? [{ lod: false, ratio: base, ray: true }] : [])]
   const low = Math.min(base, 1)
   const all: Stage[] = [
-    { lod: false, ratio: base },
-    { lod: hasLod, ratio: base },
-    ...[Math.max(1, 0.75 * base), low, ...LOW_SCALES.map((s) => low * s)].map((r) => ({ lod: hasLod, ratio: Math.min(r, base) })),
+    { lod: false, ratio: base, ray: true },
+    { lod: hasLod, ratio: base, ray: true },
+    ...[Math.max(1, 0.75 * base), low, ...LOW_SCALES.map((s) => low * s)].map((r) => ({ lod: hasLod, ratio: Math.min(r, base), ray: true })),
   ]
-  const wanted = mode === 'full' ? all.slice(0, 1) : mode === 'sharp' ? all.slice(0, 2) : all
   const list: Stage[] = []
-  for (const s of wanted) {
+  for (const s of all) {
     const prev = list[list.length - 1]
-    if (!prev || prev.lod !== s.lod || prev.ratio !== s.ratio) list.push(s)
+    if (!prev || prev.lod !== s.lod || prev.ratio !== s.ratio || prev.ray !== s.ray) list.push(s)
   }
   return list
 }
@@ -91,10 +103,11 @@ export class MotionQuality {
   /** 今の段階（stages の番号） */
   level = 0
   /** 動かしている間の画質の設定 */
-  mode: MotionMode = 'auto'
+  mode: MotionMode = 'keep'
   private base = 1
   private hasLod = false
-  private stages: Stage[] = [{ lod: false, ratio: 1 }]
+  private hasRay = false
+  private stages: Stage[] = [{ lod: false, ratio: 1, ray: false }]
   /** 操作の最中か（begin 〜 end） */
   private active = false
   /** 前の操作が終わったときの段階と、そのときの三角形の合計 */
@@ -123,11 +136,12 @@ export class MotionQuality {
     return this.stages[this.level]
   }
 
-  /** 場面（基準の画素密度・三角形の合計・粗い版にする面があるか）が変わったとき */
-  setScene(base: number, triangles: number, hasLod: boolean) {
+  /** 場面（基準の画素密度・三角形の合計・粗い版にする面があるか・光線で描く面があるか）が変わったとき */
+  setScene(base: number, triangles: number, hasLod: boolean, hasRay = false) {
     this.base = base
     this.hasLod = hasLod
-    this.stages = stageList(base, hasLod, this.mode)
+    this.hasRay = hasRay
+    this.stages = stageList(base, hasLod, this.mode, hasRay)
     this.triangles = triangles
     this.level = Math.min(this.level, this.stages.length - 1)
     this.saved = Math.min(this.saved, this.stages.length - 1)
@@ -137,7 +151,7 @@ export class MotionQuality {
   setMode(mode: MotionMode) {
     this.mode = mode
     this.level = this.saved = 0
-    this.setScene(this.base, this.triangles, this.hasLod)
+    this.setScene(this.base, this.triangles, this.hasLod, this.hasRay)
   }
 
   /**

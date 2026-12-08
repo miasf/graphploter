@@ -195,11 +195,12 @@ function simulate(fc: FlatCompute, from: Rect, to: Rect, frames: number, list: (
   check([r2.again, r2.ids], [false, [1]], '止まったら画像だけ頼み直す')
   fc.rectFor(1, true, v1, false)
   check(fc.onView(v1, false, list).ids, [], '頼み直した後は何もしない')
-  // 動かしている間に頼んだ画像（粗い）は R で頼み、止まったら必ず細かく頼み直す
+  // 動かしている間は、R を作り直しても画像は頼まない（前の画像を残す。重いので止まってから細かく 1 回）。ふつうの式は頼む
   const v2 = shift(v0, 12)
   const r3 = fc.onView(v2, true, list)
-  ok(r3.again && r3.ids.includes(1), '動かしている間、R を作り直したら画像も頼む')
-  check(fc.rectFor(1, true, v2, true), fc.computed, '動かしている間の画像は R')
+  ok(r3.again && !r3.ids.includes(1) && r3.ids.includes(2), '動かしている間、R を作り直しても画像は頼まない')
+  // 形が変わっている間（▶）に頼んだ画像（粗い）は R で頼む
+  check(fc.rectFor(1, true, v2, true), fc.computed, '粗く頼む画像は R')
   ok(fc.onView(v2, false, list).ids.includes(1), '止まったら細かく頼み直す')
   // 拡大して止めたら（画面より 2 割以上広い画像）頼み直す
   fc.rectFor(1, true, v2, false)

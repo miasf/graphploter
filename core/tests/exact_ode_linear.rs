@@ -236,7 +236,7 @@ fn laplace() {
     assert_eq!(latex("y=@laplace(t)(t^2e^(-3t))"), r"\frac{2}{\left(s+3\right)^{3}}");
     assert_eq!(latex("y=@ilaplace(s)(1/(s^2+4))"), r"\frac{\sin 2t}{2}");
     // 有理関数でない・分子の次数が大きい逆変換は出さない
-    for src in ["@ilaplace(s)(e^(-s)/s)", "@ilaplace(s)(s^2/(s^2+1))", "@laplace(t)(1/(1+t))"] {
+    for src in ["@ilaplace(s)(e^(s)/s)", "@ilaplace(s)(s^2/(s+1))", "@laplace(t)(1/(1+t))", "@ilaplace(s)(e^(-s^2)/s)"] {
         let r = run(src);
         assert!(!matches!(r.outcome, Outcome::Found(_)), "{src}: {:?}", r.outcome);
     }
@@ -262,5 +262,61 @@ fn laplace_numeric_path() {
     let v = at("@laplace(t)(1/(1+t))", 1.0);
     assert!((v - 0.596_347_362_323_194_1).abs() < 1e-6, "{v}");
     // 逆変換は有理関数だけ
-    assert!(graph_core::equation::compile_1var("@ilaplace(s)(e^(-s)/s)", "x", &p).is_err());
+    assert!(graph_core::equation::compile_1var("@ilaplace(s)(e^(s)/s)", "x", &p).is_err());
+}
+
+/// ヘヴィサイド関数・デルタ関数（OD1 の続き）: 第 2 移動定理、e^{−as} を含む逆変換、分子の次数が分母と同じ逆変換（デルタ関数の項）
+#[test]
+fn laplace_step() {
+    assert_eq!(latex("@laplace(t)(heaviside(t-2)sin(t-2))"), r"\frac{e^{-2s}}{s^{2}+1}");
+    assert_eq!(latex("@laplace(t)(heaviside(t-1)(t-1)^2)"), r"\frac{2e^{-s}}{s^{3}}");
+    assert_eq!(latex("@laplace(t)(dirac(t-3))"), r"e^{-3s}");
+    assert_eq!(latex("@laplace(t)(dirac(t))"), "1");
+    assert_eq!(latex("@ilaplace(s)(e^(-s)/(s^2+1))"), r"\operatorname{H}\left(t-1\right)\sin\left(t-1\right)");
+    assert_eq!(latex("@ilaplace(s)(e^(-2s)/s)"), r"\operatorname{H}\left(t-2\right)");
+    assert_eq!(latex("@ilaplace(s)(s/(s+1))"), r"\delta\left(t\right)-e^{-t}");
+    assert_eq!(latex("@ilaplace(s)(1)"), r"\delta\left(t\right)");
+    // 「行に追加」は今の道の名前・LaTeX の入力（latex.ts が \operatorname{H}・\delta( を読む）
+    let r = run("@ilaplace(s)(e^(-2s)/s)");
+    assert_eq!(r.engine, "y=heaviside((x+(-2)))");
+    assert_eq!(r.input_latex, r"y=\operatorname{H}\left(x-2\right)");
+    assert!(r.rules.iter().any(|s| s.contains("記号で同じ")), "{:?}", r.rules);
+    // 定積分・不定積分
+    assert_eq!(latex("@int(x,0,3) heaviside(x-1)x"), "4");
+    assert_eq!(latex("@int(x,0,3) dirac(x-1)x^2"), "1");
+    assert_eq!(latex("@int(x) heaviside(x-2)x"), r"\frac{\operatorname{H}\left(x-2\right)\left(x^{2}-4\right)}{2}+C");
+    assert_eq!(latex("@int(x) dirac(x-1)"), r"\operatorname{H}\left(x-1\right)+C");
+    assert_eq!(latex("heaviside(0)"), r"\frac{1}{2}");
+    // δ′ が要る・e^{as}（a > 0）は出さない
+    for src in ["@ilaplace(s)(s^2/(s+1))", "@ilaplace(s)(e^(2s)/s)", "@int(x,0,1) dirac(x)"] {
+        let r = run(src);
+        assert!(!matches!(r.outcome, Outcome::Found(_)), "{src}: {:?}", r.outcome);
+    }
+}
+
+/// 今の道: H(0) = 1/2、δ は 0 でない所で 0・0 で値なし、δ を含む定積分は定義どおり、逆変換の H は描ける
+#[test]
+fn step_numeric_path() {
+    let p = graph_core::eval::Params::new();
+    let at = |src: &str, x: f64| {
+        let prog = graph_core::equation::compile_1var(src, "x", &p).unwrap_or_else(|e| panic!("{src}: {e}"));
+        let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+        prog.eval_batch(&[&[x][..]], &mut out);
+        out[0].re
+    };
+    assert_eq!(at("heaviside(x-1)", 0.5), 0.0);
+    assert_eq!(at("heaviside(x-1)", 1.0), 0.5);
+    assert_eq!(at("heaviside(x-1)", 2.0), 1.0);
+    assert_eq!(at("dirac(x-1)", 3.0), 0.0);
+    assert!(at("dirac(x-1)", 1.0).is_nan());
+    assert!((at("@int(t,0,3) dirac(t-1)t^2", 0.0) - 1.0).abs() < 1e-12);
+    assert!((at("@int(t,-1,x) (dirac(t)+t)", 2.0) - 2.5).abs() < 1e-9);
+    assert_eq!(at("@int(t,-1,x) dirac(t)", -0.5), 0.0);
+    assert_eq!(at("@int(t,-1,x) dirac(t)", 0.0), 0.5);
+    assert!((at("@int(t,0,2) dirac(2t-1)cos(t)", 0.0) - 0.5f64.cos() / 2.0).abs() < 1e-12);
+    assert!(graph_core::equation::compile_1var("@int(t,0,1) dirac(t)", "x", &p).is_err(), "端の上のデルタ関数");
+    assert_eq!(at("@ilaplace(s)(e^(-s)/s)", 0.5), 0.0);
+    assert_eq!(at("@ilaplace(s)(e^(-s)/s)", 2.0), 1.0);
+    let v = at("@laplace(t)(heaviside(t-2))", 1.0);
+    assert!((v - (-2.0f64).exp()).abs() < 1e-12, "{v}");
 }

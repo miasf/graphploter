@@ -1492,6 +1492,19 @@ impl Compiler<'_> {
             Expr::Call(Func::Cbrt, args) if args.len() == 1 => {
                 return self.emit(&Expr::Call(Func::Surd, vec![args[0].clone(), Expr::Num(3.0)]));
             }
+            // ヘヴィサイド関数は (1 + sign u)/2、デルタ関数は 0/sign u（u ≠ 0 で 0、u = 0 で NaN）に直す。
+            // 区間の計算・GPU・段差の枝・連続性の印は sign のものをそのまま使う
+            Expr::Call(Func::Heaviside, args) if args.len() == 1 => {
+                let sg = self.emit(&Expr::Call(Func::Sign, vec![args[0].clone()]))?;
+                let half = self.b.push(Op::Const(C::new(0.5, 0.0)));
+                let h = self.b.push(Op::Bin(BinOp::Mul, half, sg));
+                self.b.push(Op::Bin(BinOp::Add, half, h))
+            }
+            Expr::Call(Func::Dirac, args) if args.len() == 1 => {
+                let sg = self.emit(&Expr::Call(Func::Sign, vec![args[0].clone()]))?;
+                let zero = self.b.push(Op::Const(C::new(0.0, 0.0)));
+                self.b.push(Op::Bin(BinOp::Div, zero, sg))
+            }
             Expr::Call(f, args) => {
                 let mut ids = Vec::with_capacity(args.len());
                 for a in args {

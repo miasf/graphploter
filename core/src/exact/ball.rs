@@ -584,6 +584,16 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
             Ok(mul(&l, &inv(&l10)?))
         }
         Func::Sqrt => pow(&args[0], &Term::rat(1, 2), p),
+        // ヘヴィサイド関数・デルタ関数: 実数の引数が 0 を含まなければ 0 か 1（段差の上は決めない）
+        Func::Heaviside | Func::Dirac => {
+            let z = one()?;
+            if !z.is_real() || z.contains_zero() {
+                return Err(Undecided::Domain(format!("{f:?} の段差の上")));
+            }
+            let pos = z.re.to_f64().value() > 0.0;
+            let v = if f == Func::Heaviside && pos { Rat::ONE } else { Rat::ZERO };
+            Ok(Ball::of_rat(&v, p))
+        }
         // n 乗根（#165）: n が 1 以上の奇数で中身が実数なら実数の根、それ以外は主値
         Func::Surd | Func::Cbrt => {
             let (x, n) = match args {

@@ -189,18 +189,26 @@ export function vertexNormals(pos: Float32Array, idx: Uint32Array): Float32Array
     const ny = uz * vx - ux * vz
     const nz = ux * vy - uy * vx
     if (!Number.isFinite(nx + ny + nz)) continue
-    for (const v of [a, b, c]) {
-      n[v] += nx
-      n[v + 1] += ny
-      n[v + 2] += nz
-    }
+    // 3 つの頂点に足す（配列を作って回すと、平らに広げるの ▶ で 1 コマごとに三角形の数だけ配列を作っていた）
+    n[a] += nx
+    n[a + 1] += ny
+    n[a + 2] += nz
+    n[b] += nx
+    n[b + 1] += ny
+    n[b + 2] += nz
+    n[c] += nx
+    n[c + 1] += ny
+    n[c + 2] += nz
   }
   for (let v = 0; v < n.length; v += 3) {
-    const len = Math.hypot(n[v], n[v + 1], n[v + 2])
+    const x = n[v]
+    const y = n[v + 1]
+    const z = n[v + 2]
+    const len = Math.sqrt(x * x + y * y + z * z)
     if (len > 0) {
-      n[v] /= len
-      n[v + 1] /= len
-      n[v + 2] /= len
+      n[v] = x / len
+      n[v + 1] = y / len
+      n[v + 2] = z / len
     }
   }
   return n

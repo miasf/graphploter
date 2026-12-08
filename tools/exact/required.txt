@@ -1253,3 +1253,28 @@ e^(ln(2)+ln(3))
 @sum(k,1,∞) cos(kπ)/k^2
 @sum(k,1,∞) cos(kπ)/k
 @sum(k,0,∞) sin((2k+1)π/2)/(2k+1)
+@int(x) heaviside(x-2)x
+@int(x) heaviside(1-x)
+@int(x) dirac(x-1)
+@int(x,0,3) heaviside(x-1)x
+@int(x,-1,4) heaviside(2-x)
+@int(x,0,3) dirac(x-1)x^2
+@laplace(t)(heaviside(t-2))
+@laplace(t)(heaviside(t-2)sin(t-2))
+@laplace(t)(heaviside(t-1)(t-1)^2)
+@laplace(t)(heaviside(t-2)t)
+@laplace(t)(heaviside(t-1)-heaviside(t-3))
+@laplace(t)(heaviside(t-2)e^(-(t-2)))
+@laplace(t)(heaviside(t-1)cos(2(t-1)))
+@laplace(t)(dirac(t-3))
+@laplace(t)(e^t dirac(t-2))
+@ilaplace(s)(e^(-2s)/s)
+@ilaplace(s)(e^(-s)/(s^2+1))
+@ilaplace(s)(e^(-3s)/(s+1))
+@ilaplace(s)((1-e^(-s))/s)
+@ilaplace(s)(e^(-s)s/(s^2+4))
+@ilaplace(s)(1)
+@ilaplace(s)(e^(-2s))
+@ilaplace(s)(s/(s+1))
+@ilaplace(s)(s^2/(s^2+1))
+@ilaplace(s)((s+3)/(s+1))

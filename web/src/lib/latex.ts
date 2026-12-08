@@ -1241,6 +1241,11 @@ class Converter {
           this.out += ` @${s === 'curl' ? 'rot' : s} `
           return
         }
+        // ヘヴィサイド関数 \operatorname{H}(t)（文書 8 の OD1 の続き）。斜体の H(t) は文字 H と括弧の積のまま
+        if ((name === 'operatorname' || name === 'mathrm') && s === 'H') {
+          this.out += ' heaviside '
+          return
+        }
         this.out += s === 'e' || s === 'i' ? s : ` ${s} `
         return
       }
@@ -1329,6 +1334,12 @@ class Converter {
           }
           if (name === 'Delta' && sup === null) {
             this.out += ' @lap '
+            return
+          }
+          // すぐ後に括弧の続く \delta(t)・\delta\left(t\right) は、ディラックのデルタ関数（文書 8 の OD1 の続き。
+          // 文字 δ と括弧の積は \delta\cdot(t) と書く）
+          if (name === 'delta' && sup === null && (this.peek() === '(' || this.peek() === '\\left')) {
+            this.out += ' dirac '
             return
           }
           // 下付きの無い \delta は、名前（計画 M13）

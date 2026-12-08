@@ -1095,6 +1095,10 @@ pub fn evaluate_full(source: &str, params: &Params, digits: u32, budget: &Budget
     let defs = crate::expand::current_defs();
     let names = defs.names();
     let e = crate::parser::parse_with(source, &names).map_err(|e| Fail::Unsupported(format!("式を読めません: {e}")))?;
+    // デルタ関数は点の値で積分できない（今の道が定義どおりに計算する）
+    if crate::expand::has_dirac(&e) {
+        return Err(Fail::Unsupported("デルタ関数を含みます".into()));
+    }
     let mut b = Builder { defs: &defs, params, count: 0, analytic: false, ints: Vec::new() };
     let (prog, used) = super::with_work_limit(budget.remaining(), || b.prog(&e, &[]));
     budget.charge(used)?;

@@ -1860,12 +1860,13 @@ export class Viewer {
   }
 
   /**
-   * 光線の回数の上限: 視点を動かしている間と、スライダー・再生で形が変わっている間（busy）は軽くする（止まったら元に戻して描き直す）。
-   * 光線で描く曲面は、描くこと自体が式の計算なので、形が変わるだけのときも軽くしないと、大きな式（コーヒーカップ → トーラス）で
-   * 1 コマが重くなり、スライダーが付いてこない（画素密度・粗い版は、軸や枠がぼやけるので busy では下げないまま）
+   * 光線の回数の上限: 視点を動かしている間と、スライダー・再生で形が変わっている間（busy）に、今の段階が光線を軽くする段階なら軽くする
+   * （止まったら元に戻して描き直す）。光線で描く曲面は、描くこと自体が式の計算なので、形が変わるだけのときも軽くしないと、
+   * 大きな式（コーヒーカップ → トーラス）で 1 コマが重くなり、スライダーが付いてこない（画素密度・粗い版は、軸や枠がぼやけるので busy では下げないまま）。
+   * 既定（keep）では、測ったコマが遅いときだけ光線を軽くする段階になる（軽くすると輪郭のなめらかさ（4 本の光線）も止まるので、間に合う間は下げない）
    */
   private applyRayBudget(ray: RaycastUniforms) {
-    const b = this.camMoving || this.busy ? RAY_MOVING : RAY_STILL
+    const b = (this.camMoving || this.busy) && this.motionStage().ray ? RAY_MOVING : RAY_STILL
     ray.uMaxIter.value = b.maxIter
     ray.uWork.value = b.work
   }
@@ -1919,10 +1920,10 @@ export class Viewer {
     const size = (p: (typeof shown)[number]) => (p.geo.index?.count ?? p.geo.getAttribute('position')?.count ?? 0) / 3
     const pick = pickLod(shown.map(size), shown.map((p) => !!p.geo.userData.lod))
     this.lodPlots = new Set(shown.filter((_, k) => pick[k]))
-    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0)
+    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, !this.flat && this.gpu3d.size > 0)
   }
 
-  /** 動かしている間の画質の設定（auto・sharp・full。motionQuality.ts の MotionMode） */
+  /** 動かしている間の画質の設定（keep・light・full。motionQuality.ts の MotionMode） */
   setMotionMode(mode: MotionMode) {
     this.quality.setMode(mode)
     this.sceneChanged = true
@@ -1994,7 +1995,10 @@ export class Viewer {
     // 画素密度を一番下まで下げ、その段階を次の操作に持ち越してしまう
     // （差し替えの処理はこの回までの間に、転送はその次に描くコマにかかるので、両方を外す）
     const counted = this.renderedLastTick && !this.notMotionLastTick && !this.notMotion
-    if (counted && this.camMoving && dt <= 2500 && this.quality.frame(dt)) this.applyQuality()
+    // 既定（keep）では、形が変わっている間（busy）のコマも数える（光線の面だけを、遅いときに軽くするため。画素密度は下げないので、
+    // 計算待ちで描いていないだけのコマが混じっても害が無い）
+    const timed = this.camMoving || (this.busy && this.quality.mode === 'keep')
+    if (counted && timed && dt <= 2500 && this.quality.frame(dt)) this.applyQuality()
     this.lastTickAt = now
     this.stepWheelZoom()
     this.stepFades(now)
@@ -4341,12 +4345,16 @@ export class Viewer {
       // s = 1 では、周期のある座標の継ぎ目（φ = 0 と 2π）で同じ点になる頂点の法線をそろえる
       if (s >= 1) weldNormals(normals, (m.weld ??= weldGroups(target, mesh.indices)))
     }
+    // 粗い版は「軽さ優先」（とベンチマーク）でしか描かないので、ほかの設定では混ぜずに捨てる（平らに広げるの ▶ で 1 コマごとに法線まで作っていた）
+    const lodUsed = this.quality.mode === 'light' || this.benchStage !== null
     const lod =
       mesh.lod && mesh.lod.target && mesh.lod.target.length === mesh.lod.positions.length && s > 0
-        ? (() => {
-            const lp = mixPositions(mesh.lod.positions, mesh.lod.target, s)
-            return { ...mesh.lod, positions: lp, normals: vertexNormals(lp, mesh.lod.indices) }
-          })()
+        ? lodUsed
+          ? (() => {
+              const lp = mixPositions(mesh.lod.positions, mesh.lod.target, s)
+              return { ...mesh.lod, positions: lp, normals: vertexNormals(lp, mesh.lod.indices) }
+            })()
+          : null
         : mesh.lod
     const mix = (q?: Float32Array, t?: Float32Array) => (q && t ? mixPositions(q, t, s) : q)
     return {
@@ -5648,7 +5656,9 @@ export class Viewer {
     if (p.kind !== 'surface') return
     for (const l of p.outlines) {
       l.geometry.dispose()
-      ;(l.material as THREE.Material).dispose()
+      // 材質は次に描いた後で捨てる（retired）。すぐ捨てると、同じシェーダーを使う材質が 1 つも無くなって three.js がプログラムを消し、
+      // 新しい線の材質の最初のコマで組み立て直す（▶ で曲面を作り直すたびに LineMaterial を 2 つ。4 秒で 225 回）
+      this.retired.push(l.material as THREE.Material)
       p.group.remove(l)
     }
     p.outlines = []
@@ -5711,7 +5721,7 @@ export class Viewer {
     if (p.kind !== 'surface') return
     if (p.outside) {
       p.outside.geometry.dispose()
-      ;(p.outside.material as THREE.Material).dispose()
+      this.retired.push(p.outside.material as THREE.Material) // 次に描いた後で捨てる（setOutlines と同じ）
       p.group.remove(p.outside)
       p.outside = null
     }
