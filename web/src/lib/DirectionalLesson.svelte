@@ -160,10 +160,6 @@
       {report?.twoSided === 'undefined' ? `この点で ${name} が定義されていないので、図は描けません。` : '図の標本がまだありません（計算中か、この点では作れません）。'}
     </p>
   {:else}
-    <p class="hint">
-      曲面 z = {name}(x, y) を、点 a = ({formatNumber(data.point[0])}, {formatNumber(data.point[1])}) を通り向き û の縦の平面で切ると、切り口は 1 本の曲線になります。
-      その曲線の a での傾きが D<sub>û</sub>{name}(a) です{flatView ? '（切り口の平面・曲線・接線は 3D 表示で出ます）' : ''}。
-    </p>
     <div class="controls">
       <label class="angle">
         θ
@@ -172,18 +168,6 @@
       <button type="button" class="play" aria-label={playing ? '止める' : '向きを回し続ける'} aria-pressed={playing} onclick={() => (playing = !playing)}>{playing ? '❚❚' : '▶'}</button>
       <button type="button" onclick={() => onTheta(initialTheta(data))} title="式に書いた向き û に戻す">式の向き</button>
     </div>
-    <p class="readout" aria-live="polite">
-      θ ≈ {angleText(t)}、û = (cos θ, sin θ) ≈ ({unit(Math.cos(t))}, {unit(Math.sin(t))})<br />
-      {#if Number.isFinite(slope)}
-        D<sub>û</sub>{name}(a) ≈ <b>{num(slope)}</b>{#if !data.gradient && !atFormula(data, t) && !atSample(data, t)}<span class="note">（5° ごとの標本の間を補間した値）</span>{/if}
-      {:else if Number.isFinite(forward) || Number.isFinite(backward)}
-        この向きでは両側の方向微分がありません（h → 0⁺ の片側なら ≈ {num(forward)}）。切り口の曲線は a で折れていて、接線は 1 本に決まりません。
-        線は片側ずつの傾き（反対の側は θ + π の向きの片側 ≈ {num(backward)}）で描きます。
-        {#if !atSample(data, t)}<span class="note">（式の向きでない片側の値は、5° ごとの標本の間を補間した値）</span>{/if}
-      {:else}
-        この向きの方向微分は求まりません。
-      {/if}
-    </p>
     <canvas bind:this={canvas} aria-label="向き θ ごとの方向微分のグラフ"></canvas>
     {#if features.exact}
       {#if features.max && features.min}
@@ -218,6 +202,22 @@
         印は 5° ごとの標本から求めた目安です。
       </p>
     {/if}
+    <p class="readout" aria-live="polite">
+      θ ≈ {angleText(t)}、û = (cos θ, sin θ) ≈ ({unit(Math.cos(t))}, {unit(Math.sin(t))})<br />
+      {#if Number.isFinite(slope)}
+        D<sub>û</sub>{name}(a) ≈ <b>{num(slope)}</b>{#if !data.gradient && !atFormula(data, t) && !atSample(data, t)}<span class="note">（5° ごとの標本の間を補間した値）</span>{/if}
+      {:else if Number.isFinite(forward) || Number.isFinite(backward)}
+        この向きでは両側の方向微分がありません（h → 0⁺ の片側なら ≈ {num(forward)}）。切り口の曲線は a で折れていて、接線は 1 本に決まりません。
+        線は片側ずつの傾き（反対の側は θ + π の向きの片側 ≈ {num(backward)}）で描きます。
+        {#if !atSample(data, t)}<span class="note">（式の向きでない片側の値は、5° ごとの標本の間を補間した値）</span>{/if}
+      {:else}
+        この向きの方向微分は求まりません。
+      {/if}
+    </p>
+    <p class="hint">
+      曲面 z = {name}(x, y) を、点 a = ({formatNumber(data.point[0])}, {formatNumber(data.point[1])}) を通り向き û の縦の平面で切ると、切り口は 1 本の曲線になります。
+      その曲線の a での傾きが D<sub>û</sub>{name}(a) です{flatView ? '（切り口の平面・曲線・接線は 3D 表示で出ます）' : ''}。
+    </p>
   {/if}
 </section>
 

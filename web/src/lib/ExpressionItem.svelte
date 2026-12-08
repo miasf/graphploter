@@ -501,7 +501,7 @@
   let sourceEdit = $state<{ text: string; latex: string }>()
   const source = $derived(sourceEdit?.latex === item.latex ? sourceEdit.text : item.latex)
   const sourcePreview = $derived.by(() => {
-    if (!editingSource || !item.latex.trim()) return ''
+    if ((!editingSource && !item.showSettings) || !item.latex.trim()) return ''
     try {
       return convertLatexToMarkup(fenceBareDelimiters(item.latex), { macros: FIELD_MACROS })
     } catch {
@@ -575,6 +575,7 @@
   /** 定理の相手側の積分の表示（文書 11 の BD7） */
   const partnerMarkup = $derived(partner ? convertLatexToMarkup(partner.latex, { macros: FIELD_MACROS }) : '')
   const kinds = $derived(hasIntegral(item.latex) && reversedRegions.length >= 0 ? integralKinds(item.latex, regions) : [])
+  const integralBandsAvailable = $derived(integralView?.colorScale !== undefined || integralView?.surface !== undefined)
   /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
   const targets = $derived(hasIntegral(item.latex) ? integralTargets(item.latex, regions) : [])
   const targetIndex = $derived(Math.min(item.integralTarget ?? 0, Math.max(0, targets.length - 1)))
@@ -669,7 +670,7 @@
   const showComplexEval = $derived(complexEvalApplies && (!!item.complexEval || (!!item.value && !item.error)))
   /** 値が実数でないので描けない定数の式（平面・塗り分けが空になる）: ⚙ を案内する */
   //  ⚙ を開いている間は出さない（項目がそこにある。出し入れで ⚙ の項目の位置が動かないように）
-  const complexEvalHint = $derived(showComplexEval && !item.complexEval && !isComplexPoint && !item.showSettings && hasNonReal(item.value))
+  const complexEvalHint = $derived(showComplexEval && !item.complexEval && !isComplexPoint && hasNonReal(item.value))
   /** 描画の方法の説明: 選んだ方法で描けない理由・自動で選んだもの（計画 12 章の G7） */
   const renderNote = $derived.by(() => {
     const mode = item.render ?? 'auto'
@@ -882,17 +883,26 @@
   /** 設定欄のタブ */
   type Tab = 'look' | 'grid' | 'rotate' | 'coord'
   let tab = $state<Tab>('look')
+  let settingsButton = $state<HTMLButtonElement>()
+  function focusRowSettings(panel: HTMLElement) {
+    panel.focus({ preventScroll: true })
+  }
+  async function closeRowSettings() {
+    onToggleSettings()
+    await tick()
+    settingsButton?.focus({ preventScroll: true })
+  }
   const tabs = $derived(
     [
       { id: 'look' as const, label: '見た目' },
-      ...(isCurve ? [] : [{ id: 'grid' as const, label: '格子線' }]),
+      { id: 'grid' as const, label: '格子線', disabled: isCurve },
       { id: 'rotate' as const, label: groupId > 0 ? '回転 ●' : '回転' },
       ...(item.param ? [] : [{ id: 'coord' as const, label: coordSys || mapRow ? '座標系 ●' : '座標系' }]),
     ],
   )
   // 曲線になって格子線のタブが無くなったら、見た目のタブに戻す
   $effect(() => {
-    if (!tabs.some((t) => t.id === tab)) tab = 'look'
+    if (!tabs.some((t) => t.id === tab && !t.disabled)) tab = 'look'
   })
   const groupName = $derived(groups.find((g) => g.id === groupId)?.name)
 
@@ -1089,9 +1099,11 @@
         <button
         class="icon"
         class:active={item.showSettings}
+        bind:this={settingsButton}
         title="式の設定（見た目・格子線・回転）"
         aria-label="式の設定"
         aria-expanded={item.showSettings}
+        aria-controls={item.showSettings ? `row-settings-${item.id}` : undefined}
         onclick={onToggleSettings}>⚙</button
       >
       {/if}
@@ -1287,7 +1299,7 @@
           style:--region-color={regionViews[name]?.color}
           aria-pressed={name in regionViews}
           title={name in regionViews ? 'この範囲をグラフから消す' : 'この範囲をグラフに描く'}
-          onclick={() => onRegionShow(name)}>{name in regionViews ? '表示中' : '表示'}</button>
+          onclick={() => onRegionShow(name)}>表示</button>
         <label class="region-rev" title="この範囲の向きを逆にする（向きのある積分 ∫_C F · dr・∬_S F · dS・∮_∂S は −1 倍。式に −{regionLabel(name)} と書いても同じ）">
           <input
             type="checkbox"
@@ -1297,58 +1309,7 @@
           />逆向き
         </label>
       </div>
-      {#if regionViews[name]?.error}
-        <div class="region-error">{regionLabel(name)} を描けません: {regionViews[name].error}</div>
-      {/if}
     {/each}
-    <!-- 何の積分か（書いた範囲と被積分関数から判定した分類と、媒介変数で書いたときの式） -->
-    {#if kinds.length > 0}
-      <div class="integral-kinds" aria-label="積分の分類">
-        {#each kinds as k, j (j)}
-          <div class="integral-kind">
-            <span class="kind-name">{k.kind}</span>
-            <span class="kind-region">範囲: {k.region}</span>
-            <span class="kind-formula">{k.formula}</span>
-          </div>
-        {/each}
-      </div>
-    {/if}
-    <!-- 定理の相手側（文書 11 の BD7）: 境界の上の積分と中の積分を並べる。値は止まってから計算する（動かしている間は薄く） -->
-    {#if partner}
-      <div class="partner" class:stale={partner.stale} aria-live="polite" aria-label="{partner.name}の相手側">
-        <span class="partner-name">{partner.name}:</span>
-        <span class="partner-math" role="math">{@html partnerMarkup}</span>
-        {#if partner.value !== undefined}
-          <span class="partner-value">= {formatNumber(partner.value, 10)}</span>
-          {#if partner.own !== undefined}
-            <span class="partner-diff">（差 {formatNumber(Math.abs(partner.own - partner.value), Math.abs(partner.own - partner.value) >= 1e-4 ? 4 : 1)}）</span>
-          {/if}
-        {:else if partner.error}
-          <span class="partner-error">計算できません: {partner.error}</span>
-        {:else}
-          <span class="partner-diff">計算中…</span>
-        {/if}
-        {#if onAddPartner}
-          <button type="button" class="add-row" title="相手側の積分を、この行のすぐ下に新しい行として足す" onclick={onAddPartner}>行に追加</button>
-        {/if}
-      </div>
-    {/if}
-    {#if paintRange && item.visible && !complexVolume}
-      {@const r = paintRange}
-      <!-- 値の塗りの色の帯（文書 10 の SL3）: 色と値の対応。両端は色の範囲（範囲の外の値は端の色） -->
-      <div class="color-scale" aria-label="値の色: {scaleLabel(r[0])} 〜 {scaleLabel(r[1])}">
-        <div class="color-bar" style:background={valueGradient(hidden.colormap, item.color)}></div>
-        <div class="color-labels">
-          <span>{scaleLabel(r[0])}</span>
-          <span>{scaleLabel((r[0] + r[1]) / 2)}</span>
-          <span>{scaleLabel(r[1])}</span>
-        </div>
-      </div>
-    {/if}
-    <!-- 断面の積分のグラフ A(c)（文書 10 の SL6）: 横は断面の位置、縦は断面の上の積分。押すとその位置へ断面が動く -->
-    {#if sliceGraph && onSlicePos}
-      <SliceGraph {...sliceGraph} color={item.color} onPos={onSlicePos} />
-    {/if}
     <!-- 積分を描く: 被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形） -->
     {#if hasIntegral(item.latex) || integralView}
       <div class="integral">
@@ -1358,7 +1319,7 @@
           style:--region-color={integralView?.color}
           aria-pressed={!!integralView}
           title={integralView ? '積分の図をグラフから消す' : '被積分関数を、積分する範囲の上に描く（面積・体積が積分の値になる図形）'}
-          onclick={onIntegralShow}>{integralView ? '∫ 表示中' : '∫ 積分を描く'}</button>
+          onclick={onIntegralShow}>∫ 積分を描く</button>
         <!-- 積分が 2 つ以上なら、図・途中の値・近似を当てる積分を選ぶ（1 つだけ。#198） -->
         {#if targets.length > 1 && onIntegralTarget}
           <span class="riemann-methods integral-targets" role="group" aria-label="描く積分">
@@ -1382,54 +1343,13 @@
             aria-pressed={name in regionViews}
             title={name in regionViews ? '積分の範囲をグラフから消す' : '積分記号の下に書いた範囲をグラフに描く'}
             onclick={() => onRegionShow(name)}
-            >{name in regionViews ? '範囲 表示中' : '範囲を表示'}{inlineNames.length > 1 ? ` ${k + 1}` : ''}</button
+            >範囲を表示{inlineNames.length > 1 ? ` ${k + 1}` : ''}</button
           >
         {/each}
-        {#each inlineNames as name (name)}
-          {#if regionViews[name]?.error}
-            <span class="region-error">範囲を描けません: {regionViews[name].error}</span>
-          {/if}
-        {/each}
-        {#if integralView?.error}
-          <span class="region-error">描けません: {integralView.error}</span>
-        {:else if integralView?.note}
-          <span class="integral-note">{integralView.note}</span>
+        {#if partner && onAddPartner}
+          <button type="button" class="region-show" title="定理の相手側の積分を、この行のすぐ下に足す" onclick={onAddPartner}>相手側を行に追加</button>
         {/if}
       </div>
-      {#if integralView && !integralView.error && integralView.colorScale !== undefined}
-        {@const q = integralView.colorScale}
-        {#if integralView.bands && q > 0}
-          {@const bs = bandScale(q, integralView.bands)}
-          <!-- 色の段（IV2）: 図と同じ境で段にした色の帯。目盛りは段の境の値 -->
-          <div class="color-scale" aria-label="値の色の段: {scaleLabel(bs.step)} ごと（深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}）">
-            <div class="color-bar" style:background={bs.gradient}>
-              {#each bs.edges as e (e.value)}
-                <span class="color-tick" class:zero={e.value === 0} style:left="{e.left}%"></span>
-              {/each}
-            </div>
-            <div class="color-labels banded">
-              {#each bs.labels as e (e.value)}
-                <span style:left="{e.left}%">{scaleLabel(e.value)}</span>
-              {/each}
-            </div>
-          </div>
-        {:else}
-        <!-- 値の色の帯: 色と値の対応（細い目盛りは、面に引いた等値線の値） -->
-        <div class="color-scale" aria-label="値の色: 深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}">
-          <div class="color-bar" style:background={SIGNED_GRADIENT}>
-            {#each [0.125, 0.25, 0.375, 0.625, 0.75, 0.875] as f (f)}
-              <span class="color-tick" style:left="{f * 100}%"></span>
-            {/each}
-            <span class="color-tick zero" style:left="50%"></span>
-          </div>
-          <div class="color-labels">
-            <span>−{scaleLabel(q)}</span>
-            <span>0</span>
-            <span>{scaleLabel(q)}</span>
-          </div>
-        </div>
-        {/if}
-      {/if}
       {#if integralView && !integralView.error && integralView.valueColor !== undefined && onIntegralColor}
         <!-- 線積分の図: 曲線の上の幕（図形）か、曲線を被積分関数の値の色で塗るか -->
         <div class="riemann-methods" role="group" aria-label="線積分の図の描き方">
@@ -1458,7 +1378,7 @@
           <button class="riemann-chip" class:on={!integralView.arrows} aria-pressed={!integralView.arrows} title="向きの矢印を消す" onclick={() => onIntegralArrows(false)}>消す</button>
         </div>
       {/if}
-      {#if integralView && !integralView.error && (integralView.colorScale !== undefined || integralView.surface !== undefined) && onIntegralBands}
+      {#if integralView && !integralView.error && (integralBandsAvailable || integralView.flatten || integralView.valueColor !== undefined) && onIntegralBands}
         <!-- 値の色の段（IV2）: なめらかな色か、きりの良い値で区切った段（帯）か。形は作り直さない -->
         <div class="riemann-methods" role="group" aria-label="値の色の段">
           <span class="riemann-title">色</span>
@@ -1466,6 +1386,7 @@
             class="riemann-chip"
             class:on={!integralView.bands}
             aria-pressed={!integralView.bands}
+            disabled={!integralBandsAvailable}
             title="値をなめらかな色で塗る"
             onclick={() => onIntegralBands(undefined)}>なめらか</button
           >
@@ -1473,6 +1394,7 @@
             class="riemann-chip"
             class:on={!!integralView.bands}
             aria-pressed={!!integralView.bands}
+            disabled={!integralBandsAvailable}
             title="色をきりの良い値（1, 2, 2.5, 5 × 10ⁿ の倍数）で区切った段にし、境に細い線を引く（地図の等高線のように「ここから先は 0.5 以上」と読める）"
             onclick={() => onIntegralBands(BANDS_DEFAULT)}>帯</button
           >
@@ -1501,9 +1423,6 @@
               onclick={() => onIntegralStorySpeed?.(v)}>{v === 0.5 ? '½' : v}×</button
             >
           {/each}
-          {#if sto.playing}
-            <span class="story-stage">{sto.waiting ? '図を描いています…' : sto.stage}</span>
-          {/if}
         </div>
       {/if}
       {#if integralView && !integralView.error && integralView.surface !== undefined && onIntegralSurface}
@@ -1554,17 +1473,6 @@
             <button class="riemann-chip" class:on={fl.kind === c.k} aria-pressed={fl.kind === c.k} title={c.title} onclick={() => onIntegralValueKind?.(c.k)}>{c.label}</button>
           {/each}
         </div>
-        {#if fl.kind === 'stretch' && fl.stretchMax !== undefined}
-          <!-- 面積の伸び J は 0 以上なので、viridis で 0〜最大 -->
-          <div class="color-scale" aria-label="面積の伸び J の色: 紫が 0、黄が {scaleLabel(fl.stretchMax)}">
-            <div class="color-bar" style:background={valueGradient('viridis', item.color)}></div>
-            <div class="color-labels">
-              <span>0</span>
-              <span>{scaleLabel(fl.stretchMax / 2)}</span>
-              <span>{scaleLabel(fl.stretchMax)}</span>
-            </div>
-          </div>
-        {/if}
         <div class="integral-sweep">
           <span class="sweep-name" title="曲面を、媒介変数 (u, v) の長方形へ平らに戻す（0 で元の曲面、1 で長方形）">平らに広げる</span>
           <input
@@ -1585,17 +1493,6 @@
             title={fl.playing ? '止める' : '0（元の曲面）から 1（(u, v) の長方形）まで 4 秒で動かす'}>{fl.playing ? '❚❚' : '▶'}</button
           >
         </div>
-        {#if fl.s > 0}
-          <div class="integral-value unroll-values">
-            {#if fl.kind === 'f'}
-              <span class="sweep-hint">平らに広げると面積が変わるので、長方形の上の色の合計は積分の値になりません（色を f · J にすると合います）</span>
-            {:else if fl.kind === 'both'}
-              <span class="sweep-hint">長方形の上で f · J を du dv について足すと、面積分の値（平らに広げると面積が変わる分を、伸び J で戻している）</span>
-            {:else}
-              <span class="sweep-hint">長方形の上で J を du dv について足すと、曲面の面積（明るい所ほど、曲面の上で大きく伸びていた）</span>
-            {/if}
-          </div>
-        {/if}
       {/if}
       {#if integralView && !integralView.error && integralView.unroll && onIntegralUnroll}
         {@const un = integralView.unroll}
@@ -1623,27 +1520,6 @@
             title={un.playing ? '止める' : '0（元の幕）から 1（まっすぐ）まで 4 秒で動かす'}>{un.playing ? '❚❚' : '▶'}</button
           >
         </div>
-        <div class="integral-value unroll-values">
-          <span>
-            曲線の長さ L
-            {#if un.lengthError}
-              は計算できません（{un.lengthError}）
-            {:else if un.length !== undefined}
-              = <b>{formatValue(un.length)}</b>
-            {:else}
-              を計算中…
-            {/if}
-          </span>
-          {#if un.mu >= 1}
-            <span class="sweep-hint">
-              広げた図: 横は曲線に沿った長さ s（0〜L{un.inPlane ? '。軸の目盛りがそのまま s' : '。始点の接線の向きに並べた'}）、高さは被積分関数。面積 = 積分の値
-            </span>
-          {:else if un.mu > 0 && un.flat}
-            <span class="sweep-hint">2D 表示では幕を平面の中に開くので、途中の形の面積は積分の値ではありません（広げ終わると面積 = 積分の値）</span>
-          {:else if un.mu > 0}
-            <span class="sweep-hint">長さを変えずに曲がりだけを縮めるので、途中も幕の面積 = 積分の値。広げている間は表示範囲の箱で切りません</span>
-          {/if}
-        </div>
       {/if}
       {#if integralView && !integralView.error && integralView.accum && onAccumAt}
         {@const ac = integralView.accum}
@@ -1668,30 +1544,6 @@
             title={integralView.playing ? '止める' : 'x₀ を横の表示範囲の左の端から右の端まで動かす（6 秒）'}>{integralView.playing ? '❚❚' : '▶'}</button
           >
         </div>
-        {@const fm = targetMarkup(ac.formula)}
-        <div class="integral-value accum-values">
-          <span>
-            {#if fm}<span class="target-label">{@html fm}</span>{:else}F(x₀){/if}
-            {#if !ac.defined}
-              は定義されません{#if integralView.valueError}（{integralView.valueError}）{/if}
-            {:else if integralView.valueError}
-              は計算できません（{integralView.valueError}）
-            {:else if integralView.value !== undefined}
-              = <b>{formatValue(integralView.value)}</b>
-            {:else}
-              を計算中…
-            {/if}
-          </span>
-          {#if ac.defined && ac.slope !== undefined}
-            <span>
-              F′(x₀){#if ac.integrandAt !== undefined}&nbsp;= f(x₀){/if} = <b>{formatValue(ac.slope)}</b>
-              {#if ac.integrandAt !== undefined}<span class="sweep-hint">（接線の傾き = 曲線の高さ）</span>{/if}
-            </span>
-          {/if}
-          {#if ac.defined && ac.reversed}
-            <span class="sweep-hint">上の端が下の端より左なので、面積の符号が逆（軸より上が負の寄与）</span>
-          {/if}
-        </div>
       {/if}
       {#if integralView && !integralView.error && integralView.sweep}
         <!-- 進み具合: 積分の範囲を、下の端から途中までにする（学習用。値は途中までの積分） -->
@@ -1714,80 +1566,6 @@
             aria-label={integralView.playing ? '止める' : '0 から再生する'}
             title={integralView.playing ? '止める' : '0 から 1 まで動かす'}>{integralView.playing ? '❚❚' : '▶'}</button
           >
-        </div>
-        {@const tg = integralView.target && integralView.target.count > 1 ? integralView.target : undefined}
-        <div class="integral-value">
-          {#if tg}
-            <!-- 積分が 2 つ以上: どの積分の値かを、番号と式で出す（D2。式全体の値は行の値をそのまま） -->
-            {@const markup = targetMarkup(tg.label)}
-            {#if integralView.progress >= 1}
-              {integralName(tg.index)}: {#if markup}<span class="target-label">{@html markup}</span>{:else}{tg.label}{/if}
-              {#if integralView.valueError}
-                は計算できません（{integralView.valueError}）
-              {:else if integralView.value !== undefined}
-                = <b>{formatValue(integralView.value)}</b>{#if integralView.whole !== undefined}（式全体 = {formatValue(integralView.whole)}）{/if}
-              {:else}
-                を計算中…
-              {/if}
-              <span class="sweep-hint">（{sweepName(integralView.sweep)} を動かすと、途中までの積分の値と図が出ます）</span>
-            {:else if integralView.valueError}
-              {integralName(tg.index)} の途中までの値: 計算できません（{integralView.valueError}）
-            {:else if integralView.value !== undefined}
-              {integralName(tg.index)} の途中まで = <b>{formatValue(integralView.value)}</b>
-            {:else}
-              {integralName(tg.index)} の途中までを計算中…
-            {/if}
-          {:else if integralView.progress >= 1}
-            {#if integralView.valueError}
-              積分の値: 計算できません（{integralView.valueError}）
-            {:else if integralView.value !== undefined}
-              範囲全体の積分 = <b>{formatValue(integralView.value)}</b>
-            {:else}
-              積分の値を計算中…
-            {/if}
-            <span class="sweep-hint">（{sweepName(integralView.sweep)} を動かすと、途中までの積分の値と図が出ます）</span>
-          {:else if integralView.valueError}
-            途中までの値: 計算できません（{integralView.valueError}）
-          {:else if integralView.value !== undefined}
-            途中までの積分 = <b>{formatValue(integralView.value)}</b>
-          {:else}
-            途中までの積分を計算中…
-          {/if}
-        </div>
-      {/if}
-      {#if integralView && !integralView.error && integralView.section}
-        {@const sec = integralView.section}
-        <!-- 2 重積分の薄切り（IV7）: 今の x₀ の断面積 A(x₀) と、A(x) の小さなグラフ（塗りは下の端から x₀ まで = 途中までの積分） -->
-        {#if sec.error}
-          <div class="integral-value section-values"><span class="sweep-hint">{sec.error}</span></div>
-        {:else}
-          {@const fm = sec.formula ? targetMarkup(sec.formula) : null}
-          {@const x0 = `${sweepName(sec.variable)}₀`}
-          <div class="integral-value section-values">
-            <span>
-              断面積 {#if fm}<span class="target-label">{@html fm}</span>{:else}A({x0}){/if}
-              {#if sec.valueError}
-                は計算できません（{sec.valueError}）
-              {:else if sec.value !== undefined}
-                = <b>{formatValue(sec.value)}</b>
-              {:else}
-                を計算中…
-              {/if}
-              <span class="sweep-hint">（{x0} = {formatValue(sec.at)}。体積 = A を {sweepName(sec.variable)} で積分した値）</span>
-            </span>
-          </div>
-          {#if sec.xs.length > 1}
-            <MiniGraph xs={sec.xs} ys={sec.ys} at={sec.at} value={sec.value ?? null} color={SECTION_COLOR} label="断面積 A({sweepName(sec.variable)})。塗りは {x0} までの積分" />
-          {/if}
-        {/if}
-      {/if}
-      {#if integralView && !integralView.error && integralView.parts}
-        {@const ps = integralView.parts}
-        <!-- 1 変数の定積分: 正の寄与と負の寄与を分けた値（D4） -->
-        <div class="integral-value signed-parts">
-          <span><i class="part-swatch positive"></i>正の部分 = <b>{formatValue(ps.positive)}</b></span>
-          <span><i class="part-swatch negative"></i>負の部分 = <b>{formatValue(ps.negative)}</b></span>
-          <span>合計 = <b>{formatValue(ps.positive + ps.negative)}</b></span>
         </div>
       {/if}
       {#if integralView && !integralView.error && integralView.riemann && onRiemann}
@@ -1828,31 +1606,288 @@
                 title={riemannPlaying ? '止める' : 'n を 1 から 64 まで増やしていく'}>{riemannPlaying ? '❚❚' : '▶'}</button
               >
             </div>
-            <div class="integral-value riemann-values">
-              {#if r.error}
-                近似の値: 計算できません（{r.error}）
-              {:else if r.approx !== undefined && r.exact !== undefined}
-                <span>近似 = <b>{formatValue(r.approx)}</b></span>
-                <span>正確な値 = <b>{formatValue(r.exact)}</b></span>
-                <span>誤差 = <b>{Math.abs(r.approx - r.exact) <= 1e-12 * Math.max(1, Math.abs(r.exact)) ? '0（丸め誤差の範囲）' : formatError(r.approx - r.exact)}</b></span>
-                <span class="sweep-hint">
-                  {RIEMANN_METHODS.find((m) => m.id === r.method)?.label}{r.method === 'trap' || r.method === 'simpson' ? '則' : 'のリーマン和'}の誤差は
-                  {RIEMANN_METHODS.find((m) => m.id === r.method)?.order}（n を 2 倍にすると、{r.method === 'simpson' ? 'およそ 1/16' : r.method === 'mid' || r.method === 'trap' ? 'およそ 1/4' : 'およそ 1/2'} になる）。{r.method === 'simpson' ? 'n は偶数にそろえる。' : ''}
-                </span>
-              {:else}
-                近似の値を計算中…
-              {/if}
-            </div>
           {/if}
         </div>
       {/if}
-      {#if integralView && integralView.legend.length > 0}
-        <div class="integral-legend">
-          {#each integralView.legend as l (l.label)}
-            <span class="legend-item" title={l.error ?? l.label}><i style:background={l.color}></i>{l.label}{l.error ? '（描けません）' : ''}</span>
+    {/if}
+    {#if integralView || kinds.length || partner || [...regionNames, ...inlineNames].some((name) => regionViews[name]?.error)}
+      <div class="integral-readout" role="region" aria-label="積分の結果と説明">
+        {#if integralView && !integralView.error && integralView.colorScale !== undefined}
+          {@const q = integralView.colorScale}
+          {#if integralView.bands && q > 0}
+            {@const bs = bandScale(q, integralView.bands)}
+            <!-- 色の段（IV2）: 図と同じ境で段にした色の帯。目盛りは段の境の値 -->
+            <div class="color-scale" aria-label="値の色の段: {scaleLabel(bs.step)} ごと（深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}）">
+              <div class="color-bar" style:background={bs.gradient}>
+                {#each bs.edges as e (e.value)}
+                  <span class="color-tick" class:zero={e.value === 0} style:left="{e.left}%"></span>
+                {/each}
+              </div>
+              <div class="color-labels banded">
+                {#each bs.labels as e (e.value)}
+                  <span style:left="{e.left}%">{scaleLabel(e.value)}</span>
+                {/each}
+              </div>
+            </div>
+          {:else}
+          <!-- 値の色の帯: 色と値の対応（細い目盛りは、面に引いた等値線の値） -->
+          <div class="color-scale" aria-label="値の色: 深い青が −{scaleLabel(q)}、白が 0、深い赤が {scaleLabel(q)}">
+            <div class="color-bar" style:background={SIGNED_GRADIENT}>
+              {#each [0.125, 0.25, 0.375, 0.625, 0.75, 0.875] as f (f)}
+                <span class="color-tick" style:left="{f * 100}%"></span>
+              {/each}
+              <span class="color-tick zero" style:left="50%"></span>
+            </div>
+            <div class="color-labels">
+              <span>−{scaleLabel(q)}</span>
+              <span>0</span>
+              <span>{scaleLabel(q)}</span>
+            </div>
+          </div>
+          {/if}
+        {/if}
+        {#if integralView?.flatten && !integralView.error}
+          {@const fl = integralView.flatten}
+          {#if fl.kind === 'stretch' && fl.stretchMax !== undefined}
+            <!-- 面積の伸び J は 0 以上なので、viridis で 0〜最大 -->
+            <div class="color-scale" aria-label="面積の伸び J の色: 紫が 0、黄が {scaleLabel(fl.stretchMax)}">
+              <div class="color-bar" style:background={valueGradient('viridis', item.color)}></div>
+              <div class="color-labels">
+                <span>0</span>
+                <span>{scaleLabel(fl.stretchMax / 2)}</span>
+                <span>{scaleLabel(fl.stretchMax)}</span>
+              </div>
+            </div>
+          {/if}
+          {#if fl.s > 0}
+            <div class="integral-value unroll-values">
+              {#if fl.kind === 'f'}
+                <span class="sweep-hint">平らに広げると面積が変わるので、長方形の上の色の合計は積分の値になりません（色を f · J にすると合います）</span>
+              {:else if fl.kind === 'both'}
+                <span class="sweep-hint">長方形の上で f · J を du dv について足すと、面積分の値（平らに広げると面積が変わる分を、伸び J で戻している）</span>
+              {:else}
+                <span class="sweep-hint">長方形の上で J を du dv について足すと、曲面の面積（明るい所ほど、曲面の上で大きく伸びていた）</span>
+              {/if}
+            </div>
+          {/if}
+        {/if}
+        {#if integralView?.story?.playing && !integralView.error}
+          {@const sto = integralView.story}
+          <div class="story-stage">{sto.waiting ? '図を描いています…' : sto.stage}</div>
+        {/if}
+        {#if integralView?.unroll && !integralView.error}
+          {@const un = integralView.unroll}
+          <div class="integral-value unroll-values">
+            <span>
+              曲線の長さ L
+              {#if un.lengthError}
+                は計算できません（{un.lengthError}）
+              {:else if un.length !== undefined}
+                = <b>{formatValue(un.length)}</b>
+              {:else}
+                を計算中…
+              {/if}
+            </span>
+            {#if un.mu >= 1}
+              <span class="sweep-hint">
+                広げた図: 横は曲線に沿った長さ s（0〜L{un.inPlane ? '。軸の目盛りがそのまま s' : '。始点の接線の向きに並べた'}）、高さは被積分関数。面積 = 積分の値
+              </span>
+            {:else if un.mu > 0 && un.flat}
+              <span class="sweep-hint">2D 表示では幕を平面の中に開くので、途中の形の面積は積分の値ではありません（広げ終わると面積 = 積分の値）</span>
+            {:else if un.mu > 0}
+              <span class="sweep-hint">長さを変えずに曲がりだけを縮めるので、途中も幕の面積 = 積分の値。広げている間は表示範囲の箱で切りません</span>
+            {/if}
+          </div>
+        {/if}
+        {#if integralView?.accum && !integralView.error}
+          {@const ac = integralView.accum}
+          {@const fm = targetMarkup(ac.formula)}
+          <div class="integral-value accum-values">
+            <span>
+              {#if fm}<span class="target-label">{@html fm}</span>{:else}F(x₀){/if}
+              {#if !ac.defined}
+                は定義されません{#if integralView.valueError}（{integralView.valueError}）{/if}
+              {:else if integralView.valueError}
+                は計算できません（{integralView.valueError}）
+              {:else if integralView.value !== undefined}
+                = <b>{formatValue(integralView.value)}</b>
+              {:else}
+                を計算中…
+              {/if}
+            </span>
+            {#if ac.defined && ac.slope !== undefined}
+              <span>
+                F′(x₀){#if ac.integrandAt !== undefined}&nbsp;= f(x₀){/if} = <b>{formatValue(ac.slope)}</b>
+                {#if ac.integrandAt !== undefined}<span class="sweep-hint">（接線の傾き = 曲線の高さ）</span>{/if}
+              </span>
+            {/if}
+            {#if ac.defined && ac.reversed}
+              <span class="sweep-hint">上の端が下の端より左なので、面積の符号が逆（軸より上が負の寄与）</span>
+            {/if}
+          </div>
+        {/if}
+        {#if integralView?.sweep && !integralView.error}
+          {@const tg = integralView.target && integralView.target.count > 1 ? integralView.target : undefined}
+          <div class="integral-value">
+            {#if tg}
+              <!-- 積分が 2 つ以上: どの積分の値かを、番号と式で出す（D2。式全体の値は行の値をそのまま） -->
+              {@const markup = targetMarkup(tg.label)}
+              {#if integralView.progress >= 1}
+                {integralName(tg.index)}: {#if markup}<span class="target-label">{@html markup}</span>{:else}{tg.label}{/if}
+                {#if integralView.valueError}
+                  は計算できません（{integralView.valueError}）
+                {:else if integralView.value !== undefined}
+                  = <b>{formatValue(integralView.value)}</b>{#if integralView.whole !== undefined}（式全体 = {formatValue(integralView.whole)}）{/if}
+                {:else}
+                  を計算中…
+                {/if}
+                <span class="sweep-hint">（{sweepName(integralView.sweep)} を動かすと、途中までの積分の値と図が出ます）</span>
+              {:else if integralView.valueError}
+                {integralName(tg.index)} の途中までの値: 計算できません（{integralView.valueError}）
+              {:else if integralView.value !== undefined}
+                {integralName(tg.index)} の途中まで = <b>{formatValue(integralView.value)}</b>
+              {:else}
+                {integralName(tg.index)} の途中までを計算中…
+              {/if}
+            {:else if integralView.progress >= 1}
+              {#if integralView.valueError}
+                積分の値: 計算できません（{integralView.valueError}）
+              {:else if integralView.value !== undefined}
+                範囲全体の積分 = <b>{formatValue(integralView.value)}</b>
+              {:else}
+                積分の値を計算中…
+              {/if}
+              <span class="sweep-hint">（{sweepName(integralView.sweep)} を動かすと、途中までの積分の値と図が出ます）</span>
+            {:else if integralView.valueError}
+              途中までの値: 計算できません（{integralView.valueError}）
+            {:else if integralView.value !== undefined}
+              途中までの積分 = <b>{formatValue(integralView.value)}</b>
+            {:else}
+              途中までの積分を計算中…
+            {/if}
+          </div>
+        {/if}
+        {#if integralView?.riemann?.method && !integralView.error && onRiemann}
+          {@const r = integralView.riemann}
+          <div class="integral-value riemann-values">
+            {#if r.error}
+              近似の値: 計算できません（{r.error}）
+            {:else if r.approx !== undefined && r.exact !== undefined}
+              <span>近似 = <b>{formatValue(r.approx)}</b></span>
+              <span>正確な値 = <b>{formatValue(r.exact)}</b></span>
+              <span>誤差 = <b>{Math.abs(r.approx - r.exact) <= 1e-12 * Math.max(1, Math.abs(r.exact)) ? '0（丸め誤差の範囲）' : formatError(r.approx - r.exact)}</b></span>
+              <span class="sweep-hint">
+                {RIEMANN_METHODS.find((m) => m.id === r.method)?.label}{r.method === 'trap' || r.method === 'simpson' ? '則' : 'のリーマン和'}の誤差は
+                {RIEMANN_METHODS.find((m) => m.id === r.method)?.order}（n を 2 倍にすると、{r.method === 'simpson' ? 'およそ 1/16' : r.method === 'mid' || r.method === 'trap' ? 'およそ 1/4' : 'およそ 1/2'} になる）。{r.method === 'simpson' ? 'n は偶数にそろえる。' : ''}
+              </span>
+            {:else}
+              近似の値を計算中…
+            {/if}
+          </div>
+        {/if}
+        {#if integralView && !integralView.error && integralView.section}
+          {@const sec = integralView.section}
+          <!-- 2 重積分の薄切り（IV7）: 今の x₀ の断面積 A(x₀) と、A(x) の小さなグラフ（塗りは下の端から x₀ まで = 途中までの積分） -->
+          {#if sec.error}
+            <div class="integral-value section-values"><span class="sweep-hint">{sec.error}</span></div>
+          {:else}
+            {@const fm = sec.formula ? targetMarkup(sec.formula) : null}
+            {@const x0 = `${sweepName(sec.variable)}₀`}
+            <div class="integral-value section-values">
+              <span>
+                断面積 {#if fm}<span class="target-label">{@html fm}</span>{:else}A({x0}){/if}
+                {#if sec.valueError}
+                  は計算できません（{sec.valueError}）
+                {:else if sec.value !== undefined}
+                  = <b>{formatValue(sec.value)}</b>
+                {:else}
+                  を計算中…
+                {/if}
+                <span class="sweep-hint">（{x0} = {formatValue(sec.at)}。体積 = A を {sweepName(sec.variable)} で積分した値）</span>
+              </span>
+            </div>
+            {#if sec.xs.length > 1}
+              <MiniGraph xs={sec.xs} ys={sec.ys} at={sec.at} value={sec.value ?? null} color={SECTION_COLOR} label="断面積 A({sweepName(sec.variable)})。塗りは {x0} までの積分" />
+            {/if}
+          {/if}
+        {/if}
+        {#if integralView && !integralView.error && integralView.parts}
+          {@const ps = integralView.parts}
+          <!-- 1 変数の定積分: 正の寄与と負の寄与を分けた値（D4） -->
+          <div class="integral-value signed-parts">
+            <span><i class="part-swatch positive"></i>正の部分 = <b>{formatValue(ps.positive)}</b></span>
+            <span><i class="part-swatch negative"></i>負の部分 = <b>{formatValue(ps.negative)}</b></span>
+            <span>合計 = <b>{formatValue(ps.positive + ps.negative)}</b></span>
+          </div>
+        {/if}
+          {#each inlineNames as name (name)}
+            {#if regionViews[name]?.error}
+              <span class="region-error">範囲を描けません: {regionViews[name].error}</span>
+            {/if}
           {/each}
+          {#if integralView?.error}
+            <span class="region-error">描けません: {integralView.error}</span>
+          {:else if integralView?.note}
+            <span class="integral-note">{integralView.note}</span>
+          {/if}
+        {#if integralView && integralView.legend.length > 0}
+          <div class="integral-legend">
+            {#each integralView.legend as l (l.label)}
+              <span class="legend-item" title={l.error ?? l.label}><i style:background={l.color}></i>{l.label}{l.error ? '（描けません）' : ''}</span>
+            {/each}
+          </div>
+        {/if}
+        <!-- 何の積分か（書いた範囲と被積分関数から判定した分類と、媒介変数で書いたときの式） -->
+        {#if kinds.length > 0}
+          <div class="integral-kinds" aria-label="積分の分類">
+            {#each kinds as k, j (j)}
+              <div class="integral-kind">
+                <span class="kind-name">{k.kind}</span>
+                <span class="kind-region">範囲: {k.region}</span>
+                <span class="kind-formula">{k.formula}</span>
+              </div>
+            {/each}
+          </div>
+        {/if}
+        <!-- 定理の相手側（文書 11 の BD7）: 境界の上の積分と中の積分を並べる。値は止まってから計算する（動かしている間は薄く） -->
+        {#if partner}
+          <div class="partner" class:stale={partner.stale} aria-live="polite" aria-label="{partner.name}の相手側">
+            <span class="partner-name">{partner.name}:</span>
+            <span class="partner-math" role="math">{@html partnerMarkup}</span>
+            {#if partner.value !== undefined}
+              <span class="partner-value">= {formatNumber(partner.value, 10)}</span>
+              {#if partner.own !== undefined}
+                <span class="partner-diff">（差 {formatNumber(Math.abs(partner.own - partner.value), Math.abs(partner.own - partner.value) >= 1e-4 ? 4 : 1)}）</span>
+              {/if}
+            {:else if partner.error}
+              <span class="partner-error">計算できません: {partner.error}</span>
+            {:else}
+              <span class="partner-diff">計算中…</span>
+            {/if}
+          </div>
+        {/if}
+        {#each regionNames as name (name)}
+          {#if regionViews[name]?.error}
+            <div class="region-error">{regionLabel(name)} を描けません: {regionViews[name].error}</div>
+          {/if}
+        {/each}
+      </div>
+    {/if}
+    {#if paintRange && item.visible && !complexVolume}
+      {@const r = paintRange}
+      <!-- 値の塗りの色の帯（文書 10 の SL3）: 色と値の対応。両端は色の範囲（範囲の外の値は端の色） -->
+      <div class="color-scale" aria-label="値の色: {scaleLabel(r[0])} 〜 {scaleLabel(r[1])}">
+        <div class="color-bar" style:background={valueGradient(hidden.colormap, item.color)}></div>
+        <div class="color-labels">
+          <span>{scaleLabel(r[0])}</span>
+          <span>{scaleLabel((r[0] + r[1]) / 2)}</span>
+          <span>{scaleLabel(r[1])}</span>
         </div>
-      {/if}
+      </div>
+    {/if}
+    <!-- 断面の積分のグラフ A(c)（文書 10 の SL6）: 横は断面の位置、縦は断面の上の積分。押すとその位置へ断面が動く -->
+    {#if sliceGraph && onSlicePos}
+      <SliceGraph {...sliceGraph} color={item.color} onPos={onSlicePos} />
     {/if}
     {#if hidden.mode === 'slice' || hidden.mode === 'field' || hidden.mode === 'fog'}
       <!-- この式だけの断面の値（決めた座標だけ。× で次元の設定の値に戻す） -->
@@ -2141,13 +2176,34 @@
       </div>
     {/if}
     {#if item.showSettings && !item.param}
-      <div class="settings">
+      <div
+        class="row-settings"
+        role="dialog"
+        tabindex="-1"
+        use:focusRowSettings
+        id="row-settings-{item.id}"
+        aria-label="式 {index + 1} の設定"
+        onkeydown={(e) => {
+          if (e.key !== 'Escape' || e.defaultPrevented) return
+          e.stopPropagation()
+          closeRowSettings()
+        }}
+      >
+        <header class="settings-heading">
+          <button type="button" class="settings-back" onclick={closeRowSettings}>‹ 式一覧</button>
+          <strong>式 {index + 1} の設定</strong>
+        </header>
+        <div class="settings-formula" role="math" aria-label={item.latex}>
+          {#if sourcePreview}{@html sourcePreview}{:else}{item.latex}{/if}
+        </div>
         <div class="tabs" role="tablist" aria-label="設定の項目">
           {#each tabs as t (t.id)}
             <button role="tab" class="tab" class:selected={tab === t.id} aria-selected={tab === t.id}
-              onclick={() => (tab = t.id)}>{t.label}</button>
+              disabled={t.disabled} onclick={() => (tab = t.id)}>{t.label}</button>
           {/each}
         </div>
+        {#key tab}
+        <div class="settings-content">
         {#if tab === 'look'}
         <div class="row wrap">
           <span class="label">色</span>
@@ -2165,13 +2221,6 @@
               <input type="checkbox" checked={item.complexEval ?? false} onchange={(e) => onComplexEval(e.currentTarget.checked)} />
               複素数として評価（式の実数を複素数として計算し、値を複素平面の点に描く。+0i を書いたのと同じ）
             </label>
-            {#if item.complexEval}
-              <p class="hint">
-                √−1 = i・√−4 = 2i・ln(−1) = πi のように、実数では定義されない値も計算します。根と対数は主値
-                （偏角 −π &lt; arg ≤ π。ln(−1) = πi、√−1 = i）で、∛−8 も主値の 1 + √3 i になります（切ると実数の根 −2）。
-                x などの変数を使う式は、+0i の式と同じく、値が実数でない所は描きません。= のある式・組には効きません
-              </p>
-            {/if}
           {/if}
           {#if isCurve}
           <div class="sliders">
@@ -2400,7 +2449,7 @@
               </p>
             {/if}
           {/if}
-          {#if onHeightColor && heightRow}
+          {#if onHeightColor && (heightRow || item.heightColor)}
             <!-- 高さの色（文書 12 の IV3）: 高さ（値）を色の対応表で塗る。計算し直さない。虹色は選べない（D6） -->
             <div class="complex-mode">
               <span class="label">高さの色</span>
@@ -2418,9 +2467,6 @@
                 <option value="signed">発散型（0 が白）</option>
               </select>
             </div>
-            {#if item.heightColor}
-              <p class="hint">色の範囲は、図形の高さのうち縦の表示範囲に入る所の最小〜最大です（発散型は 0 を真ん中に ±最大）</p>
-            {/if}
           {/if}
           {#if onLift && liftRow}
             <!-- 持ち上げ（IV3）: 曲面を基準の高さから縦に λ 倍して描く。0 で色の付いた平面、1 で曲面。計算し直さない -->
@@ -2445,10 +2491,6 @@
                 title={playingLift ? '止める' : '0（平面）から 1（曲面）まで 4 秒で動かす'}>{playingLift ? '❚❚' : '▶'}</button
               >
             </div>
-            <p class="hint">
-              高さ z₀（縦の表示範囲に 0 があれば 0、無ければ近い端）から縦に縮めて描きます。0 にすると色の付いた平面（2D の塗り分けと同じ見え方）になり、
-              色と等高線は面に付いたまま動きません。高さの色と一緒に使うと、塗り分けと曲面が同じものだと分かります
-            </p>
           {/if}
           {#if onBands && bandable}
             <!-- 色の段（文書 12 の IV2）: 色の付け方だけを変える（計算し直さない） -->
@@ -3101,6 +3143,22 @@
               平面から持ち上げた形になります（e<sup>it</sup> なら、らせん）
             </p>
           {/if}
+          {#if onComplexEval && showComplexEval && item.complexEval}
+            <p class="hint">
+              √−1 = i・√−4 = 2i・ln(−1) = πi のように、実数では定義されない値も計算します。根と対数は主値
+              （偏角 −π &lt; arg ≤ π。ln(−1) = πi、√−1 = i）で、∛−8 も主値の 1 + √3 i になります（切ると実数の根 −2）。
+              x などの変数を使う式は、+0i の式と同じく、値が実数でない所は描きません。= のある式・組には効きません
+            </p>
+          {/if}
+          {#if onHeightColor && item.heightColor}
+            <p class="hint">色の範囲は、図形の高さのうち縦の表示範囲に入る所の最小〜最大です（発散型は 0 を真ん中に ±最大）</p>
+          {/if}
+          {#if onLift && liftRow}
+            <p class="hint">
+            高さ z₀（縦の表示範囲に 0 があれば 0、無ければ近い端）から縦に縮めて描きます。0 にすると色の付いた平面（2D の塗り分けと同じ見え方）になり、
+            色と等高線は面に付いたまま動きません。高さの色と一緒に使うと、塗り分けと曲面が同じものだと分かります
+            </p>
+          {/if}
         {:else if tab === 'grid'}
           <label class="check">
             <input
@@ -3258,6 +3316,8 @@
             </p>
           {/if}
         {/if}
+        </div>
+        {/key}
       </div>
     {/if}
   </div>
@@ -3548,26 +3608,61 @@
     font-size: 13px;
     cursor: pointer;
   }
-  .settings {
+  .row-settings {
     /* 中のスライダーの並べ方を、この枠の幅で決める（下の @container） */
     container-type: inline-size;
-    margin-top: 10px;
+    position: absolute;
+    inset: 0 0 var(--settings-bottom) 0;
+    visibility: visible;
+    box-sizing: border-box;
     padding: 10px;
-    border-radius: 8px;
-    background: var(--gutter);
+    background: var(--panel);
     font-size: 13px;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
     gap: 8px;
   }
-  .tabs {
+  .settings-heading {
     display: flex;
-    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .settings-back {
+    min-height: 30px;
+    padding: 4px 8px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+  .settings-formula {
+    height: 30px;
+    overflow: hidden;
+    align-content: center;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+  .settings-content {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-content: start;
+    gap: 8px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
     border-bottom: 1px solid var(--border);
     margin: -2px 0 2px;
   }
   .tab {
+    white-space: nowrap;
     padding: 4px clamp(4px, 2.5cqi, 10px) 6px;
     border: none;
     border-bottom: 2px solid transparent;
@@ -3575,6 +3670,10 @@
     color: var(--muted);
     font-size: 13px;
     cursor: pointer;
+  }
+  .tab:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
   .tab.selected {
     color: var(--text);
@@ -3693,12 +3792,6 @@
   .partner-error {
     color: var(--error, #c0392b);
   }
-  .partner .add-row {
-    font: inherit;
-    font-size: 0.8rem;
-    padding: 0.05rem 0.5rem;
-    cursor: pointer;
-  }
   .region-rev {
     display: flex;
     align-items: center;
@@ -3720,8 +3813,9 @@
     gap: 4px 8px;
     margin-top: 4px;
   }
-  .integral .region-error {
-    margin-top: 0;
+  .integral-readout {
+    margin-top: 6px;
+    overflow-anchor: none;
   }
   .integral-sweep {
     display: grid;
@@ -3806,6 +3900,10 @@
     background: #2d70b3;
     border-color: #2d70b3;
     color: #fff;
+  }
+  .riemann-chip:disabled {
+    opacity: 0.5;
+    cursor: default;
   }
   .riemann-values {
     display: flex;

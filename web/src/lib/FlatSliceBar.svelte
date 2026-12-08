@@ -113,7 +113,7 @@
   {#if slice}
     <div class="pos">
       <span class="value">
-        <EditableValue value={pos} prefix="{normal} = " chars={Math.max(4, show(pos).length)} format={show} label="断面の位置 {normal}" onChange={onPos} />
+        <EditableValue value={pos} prefix="{normal} = " chars={Math.max(4, show(range[0]).length, show(range[1]).length)} format={show} label="断面の位置 {normal}" onChange={onPos} />
       </span>
       <input
         type="range"
@@ -132,9 +132,6 @@
       <button class="mini" disabled={pos === resetTo && !playing} onclick={onReset}
         aria-label="断面の位置を {show(resetTo)} に戻す" title="{show(resetTo)} に戻す（再生も止める）">⟲</button>
     </div>
-    {#if note}
-      <div class="note">{note}</div>
-    {/if}
     {#if tiltShown}
     <div class="pos tilt">
       <span class="label" title="面の傾き（{normal} の軸から倒す角度）">θ</span>
@@ -178,6 +175,9 @@
     {#if planeError}
       <div class="plane-error" role="alert">{planeError}</div>
     {/if}
+    {/if}
+    {#if note}
+      <div class="note">{note}</div>
     {/if}
   {/if}
 </div>

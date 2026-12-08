@@ -6774,6 +6774,7 @@
       >☰ グラフ</button>
     </header>
 
+    <div class="panel-workspace">
     <div class="panel-body">
 
       <ul class="list" bind:this={listEl}>
@@ -6952,7 +6953,10 @@
               hiddenForIntegral.delete(item.id)
               toggle(item)
             }}
-            onToggleSettings={() => (item.showSettings = !item.showSettings)}
+            onToggleSettings={() => {
+              const open = !item.showSettings
+              for (const row of items) row.showSettings = open && row.id === item.id
+            }}
             onLimitValue={(visible) => {
               item.limitValueHidden = !visible
               if (!visible && pickedId === item.id) clearPick()
@@ -7040,6 +7044,7 @@
       </details>
 
 
+    </div>
     </div>
     <!-- PC: 式の一覧の幅を変えるつまみ（右の端をドラッグ。ダブルクリックで元の幅） -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -7648,8 +7653,9 @@
 
 <style>
   .app {
+    --sidebar-width: clamp(300px, var(--panel-w, 380px), 70vw);
     display: grid;
-    grid-template-columns: clamp(300px, var(--panel-w, 380px), 70vw) 1fr;
+    grid-template-columns: var(--sidebar-width) 1fr;
     height: 100dvh;
   }
   .panel {
@@ -7674,12 +7680,25 @@
   .panel-resizer.active {
     background: color-mix(in srgb, var(--accent, #2f6fb5) 35%, transparent);
   }
+  .panel-workspace {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-height: 0;
+    --settings-bottom: var(--keyboard-h);
+  }
   .panel-body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
+    scrollbar-gutter: stable;
     /* PC: 画面上の数式キーボードに隠れる分、下まで送れるようにする */
     padding-bottom: var(--keyboard-h);
+  }
+  .panel-body:has(:global(.row-settings)) {
+    visibility: hidden;
+    overflow-y: hidden;
   }
   .title {
     display: flex;
@@ -8318,6 +8337,9 @@
     }
     .panel-body {
       padding-bottom: 0; /* シートごとキーボードの上に乗せている */
+    }
+    .panel-workspace {
+      --settings-bottom: 0px;
     }
     .title {
       position: relative;

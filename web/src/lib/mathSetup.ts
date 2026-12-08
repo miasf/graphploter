@@ -692,6 +692,10 @@ export function keyboardOcclusion(): number {
 }
 
 type KeyboardRow = (string | Partial<VirtualKeyboardKeycap>)[]
+type KeyboardLayout = { label: string; tooltip: string } & (
+  { rows: KeyboardRow[]; layers?: never } |
+  { layers: { id: string; rows: KeyboardRow[] }[]; rows?: never }
+)
 
 function numericLayout() {
   const rows: KeyboardRow[] = [
@@ -827,7 +831,7 @@ function numericLayout() {
 }
 
 function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layouts {
-  return [
+  const layouts: KeyboardLayout[] = [
     numericLayout(),
     variablesLayout(dims),
     {
@@ -871,6 +875,21 @@ function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layout
     SPECIAL_LAYOUT,
     ABC_LAYOUT,
   ]
+  const rowCount = Math.max(...layouts.flatMap((layout) =>
+    layout.layers ? layout.layers.map((layer) => layer.rows.length) : [layout.rows.length],
+  ))
+  // 操作キーやページ送りが並ぶ最終行を、全タブで同じ高さに置く。
+  const padRows = (rows: KeyboardRow[]): KeyboardRow[] => [
+    ...rows.slice(0, -1),
+    ...Array.from({ length: rowCount - rows.length }, () => []),
+    ...rows.slice(-1),
+  ]
+  return layouts.map((layout) => {
+    if (layout.layers) {
+      return { ...layout, layers: layout.layers.map((layer) => ({ ...layer, rows: padRows(layer.rows) })) }
+    }
+    return { ...layout, rows: padRows(layout.rows) }
+  })
 }
 
 // スマホは自動、PC は画面上のキーボードが必要なときにボタンで開く。

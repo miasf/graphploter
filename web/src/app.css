@@ -150,6 +150,10 @@ body {
   overflow: hidden;
 }
 
+#math-keyboard .MLK__rows > .MLK__row {
+  min-height: var(--keycap-height);
+}
+
 /* 狭い画面ではキー同士の余白を少し詰め、文字や記号に使える幅を残す。 */
 @media (max-width: 560px) {
   #math-keyboard {
