@@ -8,6 +8,7 @@
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { dragHandleData, evalBounds, evalValue, exprError, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
+  import { evalValueOff } from './lib/valueClient'
   import { decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
@@ -378,7 +379,8 @@
     const retry = () => runPartner(item)
     const params = currentParams()
     const defs = currentDefinitions(item)
-    const r = evalValue(cur.latex, params, retry, defs)
+    // 相手側・最初の積分の値は重い（面積分・3 重積分）ので、値の Worker で（届いたら retry でもう一度呼ばれる）
+    const r = evalValueOff(cur.latex, params, retry, defs, `partner:${item.id}`)
     if (r === null) return
     const targets = integralTargets(item.latex, regions)
     const label = targets[0]?.label
@@ -389,7 +391,7 @@
     // 隠した行（積分の図を出している間）は計算し直さないので、行の値は古いことがある。そのときは最初の積分を計算する
     if (only && rowValue !== undefined && item.visible && !item.stale) own = rowValue
     else if (label) {
-      const o = evalValue(label, params, retry, defs)
+      const o = evalValueOff(label, params, retry, defs, `partner-own:${item.id}`)
       if (o === null) return
       if ('value' in o) own = o.value
     }
@@ -3206,16 +3208,19 @@
       integralValues[item.id] = {}
       return
     }
+    // 値は値の Worker で計算する（面積分などは 1 回に 0.1 秒を超え、見せ方を切り替えるたびに画面が止まっていた）。
+    // まだ届いていなければ null で、届いたら run がもう一度呼ばれる（覚えた結果を受け取って次の値を頼む）
+    const value = (latex: string, part: string) => evalValueOff(latex, currentParams(), run, currentDefinitions(item), `integral-${part}:${item.id}`)
     const run = () => {
       const t0 = performance.now()
-      const r = evalValue(partial, currentParams(), run, currentDefinitions(item))
+      const r = value(partial, 'partial')
       // 式全体の値（式が値でなければ（y = … など）出さない。行を隠していても出せるよう、行の値の表示とは別に計算する）
-      const w = withWhole && r !== null ? evalValue(item.latex, currentParams(), run, currentDefinitions(item)) : undefined
+      const w = withWhole && r !== null ? value(item.latex, 'whole') : undefined
       // 正の部分・負の部分（値が出たときだけ。合計と同じく、計算できなければ出さない）
-      const pp = parts && r !== null && 'value' in r ? evalValue(parts.positive, currentParams(), run, currentDefinitions(item)) : undefined
-      const pn = parts && pp && 'value' in pp ? evalValue(parts.negative, currentParams(), run, currentDefinitions(item)) : undefined
+      const pp = parts && r !== null && 'value' in r ? value(parts.positive, 'positive') : undefined
+      const pn = parts && pp && 'value' in pp ? value(parts.negative, 'negative') : undefined
       // 線積分の幕の曲線の長さ L = ∫|r′| dt（IV5。描いている所まで）
-      const len = length && r !== null ? evalValue(length, currentParams(), run, currentDefinitions(item)) : undefined
+      const len = length && r !== null ? value(length, 'length') : undefined
       job.cost = performance.now() - t0
       if (r === null || w === null || pp === null || pn === null || len === null) return
       const whole = w && 'value' in w ? w.value : undefined
@@ -3269,11 +3274,12 @@
   const SECTION_PER_FRAME = 8
 
   /** 断面積 1 点（覚えていれば覚えた値。WASM の準備がまだなら undefined で、準備ができたら again を呼ぶ） */
-  function sectionValue(item: PlotItem, prefix: string, latex: string, again: () => void): number | string | undefined {
+  function sectionValue(item: PlotItem, prefix: string, latex: string, again: () => void, slot: string): number | string | undefined {
     const key = prefix + latex
     const hit = sectionNumbers.get(key)
     if (hit !== undefined) return hit
-    const r = evalValue(latex, currentParams(), again, currentDefinitions(item))
+    // 値の Worker で（まだなら undefined。届いたら again）
+    const r = evalValueOff(latex, currentParams(), again, currentDefinitions(item), `${slot}:${item.id}`)
     if (r === null) return undefined
     const v = 'value' in r ? r.value : r.error
     if (sectionNumbers.size > 20000) sectionNumbers.clear()
@@ -3310,7 +3316,7 @@
           const latex = area(now.xs[k])
           const cached = sectionNumbers.has(prefix + latex)
           if (!cached && fresh >= SECTION_PER_FRAME) break
-          const v = sectionValue(item, prefix, latex, () => requestAnimationFrame(frame))
+          const v = sectionValue(item, prefix, latex, () => requestAnimationFrame(frame), 'section-curve')
           if (v === undefined) {
             waiting = true
             break
@@ -3329,7 +3335,7 @@
     }
     // 今の x₀ の断面積（値の行と、グラフの点）
     const at = sec.at
-    const v = sectionValue(item, prefix, sec.area(at), () => updateIntegral(item, 0))
+    const v = sectionValue(item, prefix, sec.area(at), () => updateIntegral(item, 0), 'section-at')
     sectionCurves[item.id] = { ...cur, at, value: typeof v === 'number' ? v : undefined, valueError: typeof v === 'string' ? v : undefined }
   }
 
@@ -3517,8 +3523,9 @@
     }
     const run = () => {
       const defs = currentDefinitions(item)
-      const a = evalValue(rv.sum, currentParams(), run, defs)
-      const e = evalValue(rv.exact, currentParams(), run, defs)
+      // 値の Worker で（届いたら run がもう一度呼ばれる）
+      const a = evalValueOff(rv.sum, currentParams(), run, defs, `riemann-sum:${item.id}`)
+      const e = evalValueOff(rv.exact, currentParams(), run, defs, `riemann-exact:${item.id}`)
       if (a === null || e === null) return
       const err = 'error' in a ? a.error : 'error' in e ? e.error : undefined
       riemannValues[item.id] = { approx: 'value' in a ? a.value : undefined, exact: 'value' in e ? e.value : undefined, error: err }
