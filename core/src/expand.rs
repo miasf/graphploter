@@ -1241,6 +1241,8 @@ enum LimitForm {
     Report(Option<crate::limit::Graph>, crate::limit::Report),
     /// 座標を使う極限（文書 2 の X7）: 点ごとの極限の節と、使う座標などの名前
     Pointwise(Expr, Vec<String>),
+    /// 中身がベクトル（文書 2 の X6）: 成分ごとの極限
+    Vector(Box<crate::vectorlimit::VectorLimit>),
 }
 
 /// 極限だけの行の結果（[`limit_line`]）
@@ -1249,12 +1251,15 @@ pub(crate) enum LimitLine {
     Panel(crate::limit::Graph, crate::limit::Report),
     /// 座標を使う極限（文書 2 の X7）: 座標の関数として描く。使う座標などの名前
     Pointwise(Vec<String>),
+    /// 中身がベクトル（文書 2 の X6）
+    Vector(Box<crate::vectorlimit::VectorLimit>),
 }
 
 pub(crate) fn limit_line(op: &str, var: &str, args: &[Expr], body: &Expr, params: &Params) -> Result<LimitLine, String> {
     Ok(match Expander::new(&current(), params).limit_form(op, var, args, body, true)? {
         LimitForm::Report(graph, report) => LimitLine::Panel(graph.expect("極限だけの行にはグラフがある"), report),
         LimitForm::Pointwise(_, names) => LimitLine::Pointwise(names),
+        LimitForm::Vector(v) => LimitLine::Vector(v),
     })
 }
 
@@ -1264,6 +1269,8 @@ enum MultiForm {
     Report(Box<MultiPanel>),
     /// 近づく先か中身が座標を使う（点ごとの極限。文書 2 の X7 の 5）: 点ごとの極限の節と、使う座標などの名前
     Pointwise(Expr, Vec<String>),
+    /// 中身がベクトル（文書 2 の X6）: 成分ごとの多変数の極限
+    Vector(Box<crate::vectorlimit::VectorLimit>),
 }
 
 /// 多変数の極限だけの行の結果（[`multi_limit_line`]）
@@ -1282,14 +1289,25 @@ pub(crate) enum MultiLine {
     Panel(Box<MultiPanel>),
     /// 座標を使う（点ごとの極限）: 使う座標などの名前
     Pointwise(Vec<String>),
+    /// 中身がベクトル（文書 2 の X6）
+    Vector(Box<crate::vectorlimit::VectorLimit>),
 }
 
 pub(crate) fn multi_limit_line(var: &str, args: &[Expr], body: &Expr, params: &Params) -> Result<MultiLine, String> {
     Ok(match Expander::new(&current(), params).multi_limit_form(var, args, body)? {
         MultiForm::Report(panel) => MultiLine::Panel(panel),
         MultiForm::Pointwise(_, names) => MultiLine::Pointwise(names),
+        MultiForm::Vector(v) => MultiLine::Vector(v),
     })
 }
+
+/// ベクトルの極限の値の式（文書 2 の X6）: 全部の成分が有限の値に近づくならその組、そうでなければ成分を名指しした誤り
+fn vector_value(v: &crate::vectorlimit::VectorLimit) -> Result<Expr, String> {
+    Ok(Expr::Tuple(v.value()?.into_iter().map(Expr::Num).collect()))
+}
+
+/// 座標を使うベクトルの極限の誤り（文書 2 の X6。点ごとの極限は 1 つの数の中身だけ）
+const POINTWISE_VECTOR: &str = "座標を使うベクトルの極限は、まだ書けません（成分ごとに 1 行ずつ書いてください）";
 
 /// 点ごとの極限の中身を展開できなかったときの誤り（標本ごとに調べる目印の誤りを、言葉にする）
 fn pointwise_body_error(e: &str) -> String {
@@ -2291,6 +2309,7 @@ impl<'a> Expander<'a> {
         Ok(match self.limit_form(op, var, args, body, false)? {
             LimitForm::Report(_, report) => Expr::Num(report.value()?),
             LimitForm::Pointwise(node, _) => node,
+            LimitForm::Vector(v) => vector_value(&v)?,
         })
     }
 
@@ -2299,6 +2318,7 @@ impl<'a> Expander<'a> {
         Ok(match self.multi_limit_form(var, args, body)? {
             MultiForm::Report(panel) => Expr::Num(panel.report.value()?),
             MultiForm::Pointwise(node, _) => node,
+            MultiForm::Vector(v) => vector_value(&v)?,
         })
     }
 
@@ -2307,6 +2327,11 @@ impl<'a> Expander<'a> {
     fn multi_limit_form(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<MultiForm, String> {
         use crate::eval::Program;
         mark_numeric();
+        // ベクトルの名前の変数 \lim_{\mathbf x\to\mathbf a}（文書 2 の X6。D13）: 変数の組 (x, y)・(x, y, z) に読み替える
+        if crate::parser::unroll_mlim(var, body).0.len() == 1 {
+            let (var, args, body) = self.vector_variable(var, args, body)?;
+            return self.multi_limit_form(&var, &args, &body);
+        }
         let (vars, body) = crate::parser::unroll_mlim(var, body);
         let targets: Vec<Expr> = args.iter().map(|t| self.scalar(t)).collect::<Result<_, _>>()?;
         for t in &targets {
@@ -2338,6 +2363,9 @@ impl<'a> Expander<'a> {
                 free.push(n);
             }
         }
+        if !free.is_empty() && matches!(expanded, Expr::Tuple(_)) {
+            return Err(POINTWISE_VECTOR.into());
+        }
         if !free.is_empty() {
             // 座標を使う多変数の極限（微分可能の定義の式など）: 点ごとの極限（文書 2 の X7 の 5）
             let mut inner = expanded;
@@ -2359,10 +2387,78 @@ impl<'a> Expander<'a> {
             point.push(value[0].re);
         }
         let names: Vec<&str> = locals.iter().map(String::as_str).collect();
+        // 中身がベクトル（文書 2 の X6）: 成分ごとに多変数の極限
+        if let Expr::Tuple(items) = &expanded {
+            let mut parts = Vec::with_capacity(items.len());
+            for c in items {
+                let prog = Program::compile_with(c, &names, self.params).map_err(readable)?;
+                prog.used_params().iter().for_each(|p| note_param(p));
+                parts.push(crate::vectorlimit::Part::Multi(crate::multilimit::analyze(&prog, &vars, &point)));
+            }
+            let v = crate::vectorlimit::VectorLimit { vars, point, side: 0, sequence: false, parts, curve: None };
+            return Ok(MultiForm::Vector(Box::new(v)));
+        }
         let prog = Program::compile_with(&expanded, &names, self.params).map_err(readable)?;
         prog.used_params().iter().for_each(|p| note_param(p));
         let report = crate::multilimit::analyze(&prog, &vars, &point);
         Ok(MultiForm::Report(Box::new(MultiPanel { report, body: prog, expr: expanded, locals })))
+    }
+
+    /// ベクトルの名前の変数の多変数の極限 `@mlim({vec_x}, 近づく先) 中身`（文書 2 の X6。D13）を、変数の組の形
+    /// `@mlim((x, y), (a, b)) 中身` に読み替える（中身の `{vec_x}` は組 (x, y) にする。同じ名前の定義は隠す）。
+    /// 成分の数は近づく先から（組・ベクトルの名前）。近づく先が 0（\mathbf 0）なら、中身で `f(\mathbf x)` と渡す関数の引数の数から。
+    /// 中身がほかに x・y・z を使っていれば、変数の名前は x₁・x₂・x₃
+    fn vector_variable(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<(String, Vec<Expr>, Expr), String> {
+        if !var.starts_with("vec_") {
+            return Err("多変数の極限は (x, y) → (a, b) の形で書いてください".into());
+        }
+        let [target] = args else { return Err("内部エラー: ベクトルの極限の近づく先".into()) };
+        let shown = var.strip_prefix("vec_").unwrap_or(var);
+        let targets: Option<Vec<Expr>> = match target {
+            Expr::Tuple(items) => Some(items.clone()),
+            _ => match self.val(target)? {
+                Val::S(Expr::Tuple(items)) => Some(items),
+                Val::S(Expr::Num(v)) if v == 0.0 => None,
+                Val::S(Expr::Var(v)) if v.starts_with("vec_") => {
+                    return Err(format!("近づく先のベクトル {} が定義されていません", v.trim_start_matches("vec_")));
+                }
+                _ => return Err(format!("ベクトル {shown} の近づく先は、(0, 0) のような組か、ベクトルの名前で書いてください")),
+            },
+        };
+        let n = match &targets {
+            Some(items) => items.len(),
+            None => {
+                // f(𝐱) の f の引数の数
+                let found = std::cell::Cell::new(None);
+                body.rewrite(&|e| {
+                    if let Expr::Apply { name, args, .. } = e {
+                        if matches!(args.as_slice(), [Expr::Var(v)] if v == var) {
+                            if let Some(Def::Function { args, .. }) = self.defs.get(name) {
+                                found.set(found.get().or(Some(args.len())));
+                            }
+                        }
+                    }
+                    None
+                });
+                found.get().ok_or_else(|| format!("ベクトル {shown} の成分の数が決まりません。近づく先を (0, 0) のように書いてください"))?
+            }
+        };
+        if !(2..=3).contains(&n) {
+            return Err(format!("ベクトル {shown} の成分は 2 つか 3 つにしてください（多変数の極限は変数 2 つか 3 つ）"));
+        }
+        let targets = targets.unwrap_or_else(|| vec![Expr::Num(0.0); n]);
+        let plain = ["x", "y", "z"];
+        let names: Vec<String> = if plain[..n].iter().any(|c| body.uses_var(c)) {
+            ["x₁", "x₂", "x₃"][..n].iter().map(|c| (*c).to_string()).collect()
+        } else {
+            plain[..n].iter().map(|c| (*c).to_string()).collect()
+        };
+        let tuple = Expr::Tuple(names.iter().map(|c| Expr::Var(c.clone())).collect());
+        let mut inner = body.substitute(&|name| (name == var).then(|| tuple.clone()));
+        for v in names[1..].iter().rev() {
+            inner = Expr::Binder { op: crate::parser::MLIM_INNER.into(), var: v.clone(), args: Vec::new(), body: Box::new(inner) };
+        }
+        Ok((names[0].clone(), targets, inner))
     }
 
     /// 式の中の、束縛していない名前（パラメータと `skip` を除く）。残るのは座標・入れ子の外の極限の変数・関数の仮引数で、
@@ -2429,6 +2525,9 @@ impl<'a> Expander<'a> {
             }
             let renamed = body.substitute(&|name| (name == var).then(|| Expr::Var(local.clone())));
             let expanded = self.limit_body(&renamed).map_err(|e| pointwise_body_error(&e))?;
+            if matches!(expanded, Expr::Tuple(_)) {
+                return Err(POINTWISE_VECTOR.into());
+            }
             let mut names = target_free;
             for n in self.free_names(&expanded, &local) {
                 if !names.contains(&n) {
@@ -2468,6 +2567,15 @@ impl<'a> Expander<'a> {
             }
         }
         let expanded = self.limit_body(&body);
+        // 中身がベクトル（組・ベクトルの名前・値が組の関数）: 成分ごとの極限（文書 2 の X6。D13）。
+        // 展開できない組（成分に極限の変数を使う積分がある）も、書いた組の成分ごとに調べる
+        let components = match (&expanded, &body) {
+            (Ok(Expr::Tuple(items)), _) | (Err(_), Expr::Tuple(items)) => Some(items.clone()),
+            _ => None,
+        };
+        if let Some(items) = components {
+            return self.vector_limit(op, var, args, &local, &items, (point, side, sequence)).map(LimitForm::Vector);
+        }
         // 中身が座標を使う（\lim_{h\to0} \frac{f(x+h)-f(x)}{h}）: 点ごとの極限（D14）
         if let Ok(expanded) = &expanded {
             let names = self.free_names(expanded, &local);
@@ -2513,6 +2621,37 @@ impl<'a> Expander<'a> {
             None
         };
         Ok(LimitForm::Report(curve, report))
+    }
+
+    /// 中身がベクトルの 1 変数の極限（文書 2 の X6。D13）: 成分ごとに [`Self::limit_form`] で求める。`items` の変数は `local`。
+    /// 図の曲線のため、成分ごとの命令列も作る（積分などで作れなければ曲線なし）
+    fn vector_limit(
+        &mut self,
+        op: &str,
+        var: &str,
+        args: &[Expr],
+        local: &str,
+        items: &[Expr],
+        (point, side, sequence): (f64, i8, bool),
+    ) -> Result<Box<crate::vectorlimit::VectorLimit>, String> {
+        use crate::vectorlimit::{Part, VectorLimit};
+        let mut parts = Vec::with_capacity(items.len());
+        for (k, c) in items.iter().enumerate() {
+            let c = c.substitute(&|name| (name == local).then(|| Expr::Var(var.to_string())));
+            match self.limit_form(op, var, args, &c, false).map_err(|e| format!("{} つ目の成分: {e}", k + 1))? {
+                LimitForm::Report(_, report) => parts.push(Part::One(report)),
+                LimitForm::Pointwise(..) => return Err(POINTWISE_VECTOR.into()),
+                LimitForm::Vector(_) => return Err("組の成分に組は書けません".into()),
+            }
+        }
+        let curve = items
+            .iter()
+            .map(|c| {
+                let e = self.limit_body(c).ok()?;
+                crate::eval::Program::compile_with(&e, &[local], self.params).ok()
+            })
+            .collect::<Option<Vec<_>>>();
+        Ok(Box::new(VectorLimit { vars: vec![var.to_string()], point: vec![point], side, sequence, parts, curve }))
     }
 
     /// 数列の極限の中身が、上の端が極限の変数の Σ（`@sum(k, a, n) 項`。項は n を使わない）なら、項の `Program` を 1 つ作り、
