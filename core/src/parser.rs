@@ -344,6 +344,26 @@ pub enum OpKind {
     Directed,
 }
 
+/// 多変数の極限の節の名前（`Expr::Binder { op: MLIM, var: 1 つ目の変数, args: 近づく先の成分, body: 2 つ目以降の変数の [`MLIM_INNER`] の節 }`。
+/// 変数ごとに入れ子にした束縛にするので、中身の中だけで変数が外の同じ名前を隠す。文書 2 の X0）
+pub const MLIM: &str = "mlim";
+/// 多変数の極限の 2 つ目以降の変数を束縛する節（[`MLIM`] の中だけ。`#` で始まるので入力からは書けない）
+pub const MLIM_INNER: &str = "#mlim";
+
+/// 多変数の極限の節（[`MLIM`] の `var` と `body`）から、変数の名前の列と中身を取り出す
+pub fn unroll_mlim<'a>(var: &str, body: &'a Expr) -> (Vec<String>, &'a Expr) {
+    let mut vars = vec![var.to_string()];
+    let mut body = body;
+    while let Expr::Binder { op, var, body: inner, .. } = body {
+        if op != MLIM_INNER {
+            break;
+        }
+        vars.push(var.clone());
+        body = inner;
+    }
+    (vars, body)
+}
+
 /// `@名前` の演算子が、変数を本当に束縛するか（Σ・Π・積分は束縛する。微分・差分は、結果がその変数の式なので束縛しない）
 pub fn binds(op: &str) -> bool {
     !matches!(op, "diff" | "fdiff" | "bdiff" | "cdiff")
@@ -356,6 +376,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // max・min・sup・inf: 添字つきの最大・最小 `@max(t, a, b) 項`（等分点での近似。計画 M12）
         // pvint: コーシーの主値の定積分 `@pvint(t, a, b) 項`（計画 stage2b。区間の中の特異点の両側を、等しい距離でまとめて積分する）
         "sum" | "prod" | "int" | "pvint" | "lim" | "seqlim" | "diff" | "fdiff" | "bdiff" | "cdiff" | "max" | "min" | "sup" | "inf" => OpKind::Binder,
+        // 多変数の極限 `@mlim((x, y), (a, b)) 中身`（LaTeX の \lim_{(x,y)\to(a,b)}。文書 2 の X0。[`Parser::op`] で読む）
+        "mlim" => OpKind::Binder,
         // ∃・∀（行の先頭だけ。equation.rs が行ごと読む。計画 M12）
         "exists" | "forall" => OpKind::Func,
         "cases" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge" => OpKind::Func,
@@ -1177,6 +1199,9 @@ impl Parser<'_> {
             let ln_x = self.call(crate::functions::Func::Ln, pos)?;
             return Ok(Expr::Bin(BinOp::Div, Box::new(ln_x), Box::new(Expr::Call(crate::functions::Func::Ln, vec![base]))));
         }
+        if name == "mlim" {
+            return self.multi_limit(pos);
+        }
         if name == "sumset" || name == "prodset" {
             // 集合の上の総和・総積 `@sumset(n; 条件) 項`（添字は変数か変数の組）
             let (vars, cond) = self.index_set(&name)?;
@@ -1233,6 +1258,42 @@ impl Parser<'_> {
             }
             None => err(format!("@{name} という演算子はありません"), pos),
         }
+    }
+
+    /// 多変数の極限 `@mlim((x, y), (a, b)) 中身`（`@mlim` は読んだ後。文書 2 の X0）。左の組は変数の名前 2〜3 個（D8・D15）、
+    /// 右の組は近づく先（成分の数は同じ）。中身は直後の項。[`MLIM`] の節で、変数ごとに入れ子にした束縛にする（[`unroll_mlim`]）
+    fn multi_limit(&mut self, pos: usize) -> Result<Expr, ParseError> {
+        self.expect(Tok::LParen, "@mlim の後の '('")?;
+        let left = self.expr()?;
+        self.expect(Tok::Comma, "近づく先の前の ','")?;
+        let right = self.expr()?;
+        if *self.peek() == Tok::Comma {
+            return err("多変数の極限には、片側の向き（⁺・⁻）は付けられません", pos);
+        }
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        let body = self.term()?;
+        let (Expr::Tuple(names), Expr::Tuple(targets)) = (&left, &right) else {
+            return err("多変数の極限は (x, y) → (a, b) の形で書いてください", pos);
+        };
+        let mut vars: Vec<String> = Vec::new();
+        for n in names {
+            match n {
+                Expr::Var(v) if !vars.contains(v) => vars.push(v.clone()),
+                Expr::Var(v) => return err(format!("多変数の極限の変数 {v} が 2 回あります"), pos),
+                _ => return err("多変数の極限の → の左には、変数の名前の組 (x, y) を書いてください", pos),
+            }
+        }
+        if !(2..=3).contains(&vars.len()) {
+            return err("多変数の極限は、変数 2 つか 3 つで書いてください", pos);
+        }
+        if targets.len() != vars.len() {
+            return err(format!("多変数の極限の変数の数（{}）と、近づく先の成分の数（{}）が違います", vars.len(), targets.len()), pos);
+        }
+        let mut inner = body;
+        for v in vars[1..].iter().rev() {
+            inner = Expr::Binder { op: MLIM_INNER.into(), var: v.clone(), args: Vec::new(), body: Box::new(inner) };
+        }
+        Ok(Expr::Binder { op: MLIM.into(), var: vars[0].clone(), args: targets.clone(), body: Box::new(inner) })
     }
 
     /// 行列 `⟦a, b; c, d⟧`（`⟦` は読んだ後）

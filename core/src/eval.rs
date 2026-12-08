@@ -1033,6 +1033,11 @@ impl Program {
         self.code.ops.iter().map(|op| if let Op::Limit(_, args) = op { args.len() } else { 0 }).max().unwrap_or(0)
     }
 
+    /// 点ごとの多変数の極限の命令（文書 2 の X0・X7 の 5）を含むか（1 点ごとの計算が重いので、曲面の格子を粗くする）
+    pub fn pointwise_multi(&self) -> bool {
+        self.code.ops.iter().any(|op| matches!(op, Op::Limit(l, _) if l.is_multi()))
+    }
+
     /// この式で使われたパラメータの名前
     pub fn used_params(&self) -> &[String] {
         &self.used_params
@@ -1394,6 +1399,34 @@ impl Compiler<'_> {
         Ok(self.b.push(Op::Limit(Arc::new(limit), ids)))
     }
 
+    /// 点ごとの多変数の極限の節（`expand.rs` が作る。[`crate::pointwise::OP_MULTI`]。文書 2 の X0・X7 の 5）: 中身は [座標…, 極限の変数…]、
+    /// 近づく先は変数ごとに [座標…] の式にして、1 つの命令にする。極限の変数は `#` で始まる名前なので、座標と重ならない
+    fn pointwise_multi(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<usize, String> {
+        let (locals, body) = crate::parser::unroll_mlim(var, body);
+        let mut names = Vec::new();
+        for t in args {
+            t.collect_vars(&mut names);
+        }
+        let mut inner = Vec::new();
+        body.collect_vars(&mut inner);
+        for n in inner {
+            if !locals.contains(&n) && !names.contains(&n) {
+                names.push(n);
+            }
+        }
+        for name in &names {
+            self.emit(&Expr::Var(name.clone()))?;
+        }
+        let coords: Vec<&str> = self.vars.iter().copied().filter(|v| names.iter().any(|n| n == v)).collect();
+        let targets = args.iter().map(|t| Program::compile_with(t, &coords, self.params)).collect::<Result<Vec<_>, _>>()?;
+        let mut inner_vars = coords.clone();
+        inner_vars.extend(locals.iter().map(String::as_str));
+        let body = Program::compile_with(body, &inner_vars, self.params)?;
+        let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
+        let limit = crate::pointwise::PointwiseLimit::new_multi(body, targets);
+        Ok(self.b.push(Op::Limit(Arc::new(limit), ids)))
+    }
+
     fn emit(&mut self, e: &Expr) -> Result<usize, String> {
         Ok(match e {
             Expr::Num(n) => self.b.push(Op::Const(C::new(*n, 0.0))),
@@ -1453,6 +1486,7 @@ impl Compiler<'_> {
                 }
             }
             Expr::Binder { op, var, args, body } if op == crate::pointwise::OP => return self.pointwise(var, args, body),
+            Expr::Binder { op, var, args, body } if op == crate::pointwise::OP_MULTI => return self.pointwise_multi(var, args, body),
             Expr::Tuple(_) => return Err("組 (a, b, c) は式の中では使えません".into()),
             Expr::List(_) => {
                 return Err("リスト [a, b] は、今は媒介変数表示 ( … ) の中でだけ使えます".into())

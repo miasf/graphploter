@@ -1208,6 +1208,39 @@ pub(crate) fn limit_line(op: &str, var: &str, args: &[Expr], body: &Expr, params
     })
 }
 
+/// 多変数の極限の計算の結果（[`Expander::multi_limit_form`]。文書 2 の X0）
+enum MultiForm {
+    /// 定数の近づく先と、パラメータ・定数だけの中身: 結果と中身の式
+    Report(Box<MultiPanel>),
+    /// 近づく先か中身が座標を使う（点ごとの極限。文書 2 の X7 の 5）: 点ごとの極限の節と、使う座標などの名前
+    Pointwise(Expr, Vec<String>),
+}
+
+/// 多変数の極限だけの行の結果（[`multi_limit_line`]）
+pub(crate) struct MultiPanel {
+    pub report: crate::multilimit::MultiReport,
+    /// 中身（変数は `locals` の順）
+    pub body: crate::eval::Program,
+    /// 展開した中身の式（変数は `locals`）
+    pub expr: Expr,
+    /// 中身の中の極限の変数の名前（書いた名前と重ならないもの）
+    pub locals: Vec<String>,
+}
+
+/// 多変数の極限だけの行（`@mlim((x, y), (a, b)) 中身`）
+pub(crate) enum MultiLine {
+    Panel(Box<MultiPanel>),
+    /// 座標を使う（点ごとの極限）: 使う座標などの名前
+    Pointwise(Vec<String>),
+}
+
+pub(crate) fn multi_limit_line(var: &str, args: &[Expr], body: &Expr, params: &Params) -> Result<MultiLine, String> {
+    Ok(match Expander::new(&current(), params).multi_limit_form(var, args, body)? {
+        MultiForm::Report(panel) => MultiLine::Panel(panel),
+        MultiForm::Pointwise(_, names) => MultiLine::Pointwise(names),
+    })
+}
+
 /// 点ごとの極限の中身を展開できなかったときの誤り（標本ごとに調べる目印の誤りを、言葉にする）
 fn pointwise_body_error(e: &str) -> String {
     if e == LIMIT_INTEGRAL_SAMPLE || e == LIMIT_INDEX_SAMPLE {
@@ -1507,8 +1540,11 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => {
                 Val::S(self.limit_value(op, var, args, body)?)
             }
+            // 多変数の極限（文書 2 の X0）
+            Expr::Binder { op, var, args, body } if op == crate::parser::MLIM => Val::S(self.multi_limit_value(var, args, body)?),
+            Expr::Binder { op, .. } if op == crate::parser::MLIM_INNER => return Err("内部エラー: 多変数の極限の形".into()),
             // 展開した点ごとの極限の節（もう一度展開されたとき）は、そのまま
-            Expr::Binder { op, .. } if op == crate::pointwise::OP => Val::S(e.clone()),
+            Expr::Binder { op, .. } if op == crate::pointwise::OP || op == crate::pointwise::OP_MULTI => Val::S(e.clone()),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min" | "sup" | "inf") => {
                 Val::S(self.extremum(matches!(op.as_str(), "max" | "sup"), var, args, body)?)
             }
@@ -2205,6 +2241,77 @@ impl<'a> Expander<'a> {
             LimitForm::Report(_, report) => Expr::Num(report.value()?),
             LimitForm::Pointwise(node, _) => node,
         })
+    }
+
+    /// 多変数の極限の値の式: 近づいて見えるならその値（そうでなければ理由の誤り）、座標を使う極限は点ごとの極限の節
+    fn multi_limit_value(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        Ok(match self.multi_limit_form(var, args, body)? {
+            MultiForm::Report(panel) => Expr::Num(panel.report.value()?),
+            MultiForm::Pointwise(node, _) => node,
+        })
+    }
+
+    /// 多変数の極限 $\lim_{(x,y)\to(a,b)}$（文書 2 の X0。D8・D15）。→ の左の変数だけを束縛する。近づく先に極限の変数は使えない。
+    /// 近づく先か中身が座標（束縛していない名前）を使うなら、点ごとの極限の節（[`crate::pointwise::OP_MULTI`]）
+    fn multi_limit_form(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<MultiForm, String> {
+        use crate::eval::Program;
+        mark_numeric();
+        let (vars, body) = crate::parser::unroll_mlim(var, body);
+        let targets: Vec<Expr> = args.iter().map(|t| self.scalar(t)).collect::<Result<_, _>>()?;
+        for t in &targets {
+            if let Some(v) = vars.iter().find(|v| t.uses_var(v)) {
+                return Err(format!("極限の変数 {v} を、近づく先にも使っています（(h, k) → (x, y) のように、別の文字で近づけてください）"));
+            }
+        }
+        // 中身の変数は、同じ名前の定義・パラメータ・外の変数を隠す（1 変数の極限と同じく、別の名前にする）
+        let locals: Vec<String> = (0..vars.len())
+            .map(|i| {
+                let mut l = format!("#mlim{i}");
+                while body.uses_var(&l) || targets.iter().any(|t| t.uses_var(&l)) {
+                    l.push('#');
+                }
+                l
+            })
+            .collect();
+        let renamed = body.substitute(&|name| vars.iter().position(|v| v == name).map(|i| Expr::Var(locals[i].clone())));
+        let readable = |e: String| -> String {
+            if e == LIMIT_INTEGRAL_SAMPLE || e == LIMIT_INDEX_SAMPLE {
+                return "多変数の極限の中身に、極限の変数を使う積分・Σ・数列の項は、まだ使えません".into();
+            }
+            locals.iter().zip(&vars).rev().fold(e, |e, (l, v)| e.replace(l.as_str(), v))
+        };
+        let expanded = self.limit_body(&renamed).map_err(readable)?;
+        let mut free: Vec<String> = Vec::new();
+        for n in targets.iter().flat_map(|t| self.free_names(t, "")).chain(self.free_names(&expanded, "")) {
+            if !locals.contains(&n) && !free.contains(&n) {
+                free.push(n);
+            }
+        }
+        if !free.is_empty() {
+            // 座標を使う多変数の極限（微分可能の定義の式など）: 点ごとの極限（文書 2 の X7 の 5）
+            let mut inner = expanded;
+            for l in locals[1..].iter().rev() {
+                inner = Expr::Binder { op: crate::parser::MLIM_INNER.into(), var: l.clone(), args: Vec::new(), body: Box::new(inner) };
+            }
+            let node = Expr::Binder { op: crate::pointwise::OP_MULTI.into(), var: locals[0].clone(), args: targets, body: Box::new(inner) };
+            return Ok(MultiForm::Pointwise(node, free));
+        }
+        let mut point = Vec::with_capacity(targets.len());
+        for t in &targets {
+            let p = Program::compile_with(t, &[], self.params)?;
+            p.used_params().iter().for_each(|p| note_param(p));
+            let mut value = [num_complex::Complex64::default()];
+            p.eval_batch(&[], &mut value);
+            if value[0].im != 0.0 || !value[0].re.is_finite() {
+                return Err("多変数の極限の近づく先には、実数の点を書いてください（∞ はまだ使えません）".into());
+            }
+            point.push(value[0].re);
+        }
+        let names: Vec<&str> = locals.iter().map(String::as_str).collect();
+        let prog = Program::compile_with(&expanded, &names, self.params).map_err(readable)?;
+        prog.used_params().iter().for_each(|p| note_param(p));
+        let report = crate::multilimit::analyze(&prog, &vars, &point);
+        Ok(MultiForm::Report(Box::new(MultiPanel { report, body: prog, expr: expanded, locals })))
     }
 
     /// 式の中の、束縛していない名前（パラメータと `skip` を除く）。残るのは座標・入れ子の外の極限の変数・関数の仮引数で、

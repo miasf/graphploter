@@ -1148,6 +1148,13 @@ class Converter {
       }
       case 'lim': {
         const { sub, sup, k } = limitsAt(this.toks, this.i - 1)
+        // 多変数の極限 \lim_{(x,y)\to(a,b)}（文書 2 の X0。D8）
+        const multi = multiLimitApproach(sub, sup)
+        if (multi) {
+          this.i = k
+          this.out += ` @mlim((${multi.variables.join(',')}),(${multi.targets.join(',')})) `
+          return
+        }
         const { variable, target, side, sequence } = limitApproach(sub, sup)
         this.i = k
         this.out += ` @${sequence ? 'seqlim' : 'lim'}(${variable},${target}${side ? ',' + side : ''}) `
@@ -2557,6 +2564,39 @@ const LIMIT_ARROWS = new Map([
   ['\\uparrow', -1], ['↑', -1], ['\\downarrow', 1], ['↓', 1],
 ])
 
+/** 極限の変数の名前（1 文字か添字つき・ギリシャ文字・{名前}） */
+const LIMIT_VARIABLE = /^(?:[A-Za-z][0-9]*|theta|phi|rho|sigma|tau|mu|nu|\{[A-Za-z]\w*\})$/
+
+/**
+ * 多変数の極限の下付き（文書 2 の X0。D8）: `(x,y)\to(a,b)`（3 変数まで。\left( \right) でもよい）なら変数と近づく先の成分。
+ * 1 変数の形なら null（[`limitApproach`] が読む）。`x\to a, y\to b` は「(x, y) → (a, b) の形で」の誤り
+ */
+function multiLimitApproach(sub: Token[] | null, sup: Token[] | null): { variables: string[]; targets: string[] } | null {
+  let conditions = sub ?? []
+  if (conditions[0] === '\\substack' && conditions[1] === '{' && conditions.at(-1) === '}') conditions = conditions.slice(2, -1)
+  const groups = splitTop(conditions, (t) => t === ',' || t === ';' || t === '\\\\')
+  // x → a, y → b（矢印が 2 つ以上）
+  if (groups.filter((g) => splitTop(g, (t) => LIMIT_ARROWS.has(t)).length === 2).length >= 2) {
+    throw new LatexError('多変数の極限は (x, y) → (a, b) の形で書いてください')
+  }
+  const parts = splitTop(groups[0], (t) => LIMIT_ARROWS.has(t))
+  if (groups.length !== 1 || parts.length !== 2) return null
+  const left = splitTop(stripParens(parts[0]), (t) => t === ',')
+  if (left.length < 2 || stripParens(parts[0]).length === parts[0].length) return null
+  const right = splitTop(stripParens(parts[1]), (t) => t === ',')
+  if (sup !== null || LIMIT_ARROWS.get(conditions[parts[0].length]) !== 0) throw new LatexError('多変数の極限には、片側の向き（⁺・⁻）は付けられません')
+  const variables = left.map((v) => new Converter(v).run().trim())
+  if (variables.some((v) => !LIMIT_VARIABLE.test(v))) throw new LatexError('多変数の極限の → の左には、変数の名前の組 (x, y) を書いてください')
+  if (variables.length > 3) throw new LatexError('多変数の極限は、変数 2 つか 3 つで書いてください')
+  if (new Set(variables).size !== variables.length) throw new LatexError('多変数の極限の変数が重なっています')
+  if (right.length !== variables.length || stripParens(parts[1]).length === parts[1].length) {
+    throw new LatexError(`多変数の極限の変数の数（${variables.length}）と、近づく先の成分の数を合わせてください（(x, y) → (0, 0) の形）`)
+  }
+  const targets = right.map((t) => new Converter(t).run().trim())
+  if (targets.some((t) => t === '')) throw new LatexError('多変数の極限の近づく先を書いてください')
+  return { variables, targets }
+}
+
 function limitApproach(sub: Token[] | null, sup: Token[] | null) {
   let conditions = sub ?? []
   if (conditions[0] === '\\substack' && conditions[1] === '{' && conditions.at(-1) === '}') {
@@ -2571,7 +2611,7 @@ function limitApproach(sub: Token[] | null, sup: Token[] | null) {
   const suffix = /(?:\^\(\s*([+\-−])\s*\)|([+\-−])\s*0?)$/.exec(approach)
   const mark = suffix?.index ? suffix : null
   const target = (mark ? approach.slice(0, mark.index) : approach).trim()
-  if (!/^(?:[A-Za-z][0-9]*|theta|phi|rho|sigma|tau|mu|nu|\{[A-Za-z]\w*\})$/.test(variable) || !target) throw invalid()
+  if (!LIMIT_VARIABLE.test(variable) || !target) throw invalid()
   const sign = (s: string) => s === '+' ? 1 : s === '-' || s === '−' ? -1 : 0
   const markedSide = sup === null ? 0 : sign(new Converter(sup).run())
   if (sup !== null && !markedSide) throw invalid()

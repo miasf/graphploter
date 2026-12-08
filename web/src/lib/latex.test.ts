@@ -1352,5 +1352,32 @@ setRegions({
 }
 setRegions({})
 
+// 多変数の極限（文書 2 の X0）: \lim_{(x,y)\to(a,b)} → @mlim((x,y),(a,b))
+{
+  const raw = String.raw
+  check('X0 2 変数', latexToText(raw`\lim_{\left(x,y\right)\to\left(0,0\right)}\frac{xy}{x^2+y^2}`), '@mlim((x,y),(0,0)) ((xy)/(x^(2)+y^(2)))')
+  check('X0 括弧だけ', latexToText(raw`\lim_{(x,y)\to(1,2)}x^2+y^2`), '@mlim((x,y),(1,2)) x^(2)+y^(2)')
+  check('X0 3 変数', latexToText(raw`\lim_{\left(x,y,z\right)\rightarrow\left(0,0,0\right)}\frac{xy+yz+zx}{x^2+y^2+z^2}`), '@mlim((x,y,z),(0,0,0)) ((xy+yz+zx)/(x^(2)+y^(2)+z^(2)))')
+  check('X0 近づく先に式', latexToText(raw`\lim_{\left(x,y\right)\to\left(a,-\frac{1}{2}\right)}xy`), '@mlim((x,y),(a,-((1)/(2)))) xy')
+  check('X0 1 変数はそのまま', latexToText(raw`\lim_{x\to0}\frac{\sin x}{x}`), '@lim(x,0) ((sin x)/(x))')
+  check('X0 1 変数の括弧付きの先', latexToText(raw`\lim_{x\to\left(1\right)}x`), '@lim(x,(1)) x')
+  check('X0 数列の条件の , はそのまま', latexToText(raw`\lim_{k\to\infty,\,k\in\mathbb{N}}a_k`), '@seqlim(k,∞) a_(k)')
+  const message = (src: string) => {
+    try {
+      latexToText(src)
+      return ''
+    } catch (e) {
+      return e instanceof Error ? e.message : String(e)
+    }
+  }
+  check('X0 x→0, y→0 の形', message(raw`\lim_{x\to0,y\to0}\frac{xy}{x^2+y^2}`), '多変数の極限は (x, y) → (a, b) の形で書いてください')
+  check('X0 数の違い', message(raw`\lim_{(x,y)\to(0,0,0)}xy`) !== '', true)
+  check('X0 同じ変数', message(raw`\lim_{(x,x)\to(0,0)}x`) !== '', true)
+  check('X0 片側', message(raw`\lim_{(x,y)\to(0,0)^{+}}xy`) !== '', true)
+  check('X0 4 変数', message(raw`\lim_{(x,y,z,w)\to(0,0,0,0)}xyzw`) !== '', true)
+  check('X0 縦に並べた形', message(raw`\lim_{\substack{x\to0\\y\to0}}xy`), '多変数の極限は (x, y) → (a, b) の形で書いてください')
+  check('X0 lim の後の式', limitBody(raw`\lim_{\left(x,y\right)\to\left(0,0\right)}\frac{xy}{x^2+y^2}`), raw`\frac {xy}{x^2+y^2}`)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

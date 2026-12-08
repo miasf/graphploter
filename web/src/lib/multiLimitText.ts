@@ -1,0 +1,112 @@
+// 多変数の極限の結果の読み取りと文（文書 2 `docs/plan-analysis.md` の X0。言葉は 2.3 の表だけを使う）
+import type { LimitBehavior, MultiLimitPath, MultiLimitResult } from './types'
+import { formatNumber } from './valueText.ts'
+
+const VERDICTS = ['unknown', 'looks', 'differ', 'oscillates', 'infinite'] as const
+
+/** 経路の状態（計算エンジンの PathState::pair: 0 判定できない, 1 有限, 2 ±∞, 3 振動, 5 標本が取れない） */
+function pathState(status: number, value: number): MultiLimitPath['state'] {
+  switch (status) {
+    case 1: return { kind: 'finite', value }
+    case 2: return { kind: 'infinite', value }
+    case 3: return { kind: 'oscillating' }
+    case 5: return { kind: 'undefined' }
+    default: return { kind: 'unknown' }
+  }
+}
+
+/**
+ * 計算エンジンの並び（`MeshResult::multi_limit`。`[n, 点 × n, 判定, 値, a, b, P, (形 6 個, 状態, 値) × P]`）と、
+ * 変数の名前（カンマ区切り）・経路の式（改行区切り）を読む。多変数の極限の行でなければ undefined
+ */
+export function multiLimitInfo(flat: ArrayLike<number>, vars: string, texts: string): MultiLimitResult | undefined {
+  if (flat.length === 0) return undefined
+  const n = flat[0]
+  const at = 1 + n
+  const count = flat[at + 4]
+  const lines = texts.split('\n')
+  const paths: MultiLimitPath[] = []
+  for (let i = 0; i < count; i++) {
+    const o = at + 5 + 8 * i
+    paths.push({ text: lines[i] ?? '', kind: flat[o] === 1 ? 'line' : 'power', state: pathState(flat[o + 6], flat[o + 7]) })
+  }
+  return {
+    vars: vars.split(',').filter((v) => v !== ''),
+    point: Array.from({ length: n }, (_, i) => flat[1 + i]),
+    verdict: VERDICTS[flat[at]] ?? 'unknown',
+    value: flat[at + 1],
+    a: flat[at + 2],
+    b: flat[at + 3],
+    paths,
+  }
+}
+
+const infinity = (v: number) => (v > 0 ? '+∞' : '−∞')
+
+/** 経路に沿った極限の文（「≈ 0.5」「+∞ に発散」「振動」） */
+export function pathValueText(state: MultiLimitPath['state']): string {
+  switch (state.kind) {
+    case 'finite': return `≈ ${formatNumber(state.value)}`
+    case 'infinite': return `${infinity(state.value)} に発散`
+    case 'oscillating': return '振動'
+    case 'undefined': return '標本が取れない（数えない）'
+    default: return '判定できません'
+  }
+}
+
+/** 理由の文の中の値（「0」「+∞ に発散」） */
+function reasonValue(state: LimitBehavior | { kind: 'undefined' }): string {
+  if (state.kind === 'finite') return formatNumber(state.value)
+  return pathValueText(state)
+}
+
+/**
+ * 結論（headline）・根拠（reason）・添え書き（notes）。
+ * 「存在する」とは言わない（2.3）。存在しないときは、違う値の 2 本の経路の式と値を添える
+ */
+export function multiLimitSummary(r: MultiLimitResult): { headline: string; reason: string | null; notes: string[]; exists: boolean } {
+  const counted = r.paths.filter((p) => p.state.kind !== 'undefined')
+  const skipped = r.paths.length - counted.length
+  const notes: string[] = []
+  let headline: string
+  let reason: string | null = null
+  switch (r.verdict) {
+    case 'looks':
+      headline = `どの経路でも ${formatNumber(r.value)} に近づいて見えます`
+      notes.push(`数値では、存在するとは言い切れません（調べた経路 ${counted.length} 本）`)
+      break
+    case 'infinite':
+      headline = `どの経路でも ${infinity(r.value)} に発散して見えます`
+      notes.push(`数値では、言い切れません（調べた経路 ${counted.length} 本）`)
+      break
+    case 'differ': {
+      headline = '極限は存在しません'
+      const a = r.paths[r.a]
+      const b = r.paths[r.b]
+      if (a && b) reason = `${a.text} に沿うと ${reasonValue(a.state)}、${b.text} に沿うと ${reasonValue(b.state)}`
+      break
+    }
+    case 'oscillates': {
+      headline = '極限は存在しません'
+      const a = r.paths[r.a]
+      if (a) reason = `${a.text} に沿うと振動します`
+      break
+    }
+    default: {
+      headline = '判定できません'
+      const unknown = counted.filter((p) => p.state.kind === 'unknown').length
+      if (counted.length === 0) reason = 'どの経路でも、点の近くの値が計算できません'
+      else if (unknown > 0) {
+        reason = `判定できない経路が ${unknown} 本あります`
+        if (Number.isFinite(r.value)) reason += `（判定できた経路はどれも ≈ ${formatNumber(r.value)}）`
+      }
+    }
+  }
+  if (skipped > 0) notes.push(`標本が取れない経路 ${skipped} 本（定義されない・点の近くを細かく表せない）は数えていません`)
+  return { headline, reason, notes, exists: r.verdict === 'looks' }
+}
+
+/** 近づく先の点の文（「(x, y) → (1, 2)」） */
+export function approachText(r: MultiLimitResult): string {
+  return `(${r.vars.join(', ')}) → (${r.point.map((v) => formatNumber(v)).join(', ')})`
+}

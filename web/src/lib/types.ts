@@ -484,6 +484,8 @@ export interface PlotItem extends PlotStyle {
   /** 最後に描けたときのグラフの種類（例: "z = f(x, y)", "陰関数"） */
   kind?: string
   limit?: LimitResult
+  /** 多変数の極限だけの行の結果（文書 2 の X0。保存しない） */
+  multiLimit?: MultiLimitResult
   /** 定数の式の値（計算エンジンが f64 で返したもの。文書 2 の V1。保存しない） */
   value?: ShownValue
   /** 点での方向微分を定義の極限でも確かめた結果（文書 2 の W1。値の下に説明を出す。保存しない） */
@@ -813,6 +815,14 @@ export interface MeshData {
   limitPoint?: Float32Array
   /** 主の描画物が極限値を表す。元の関数・数列は limitSource に入る */
   isLimit?: boolean
+  /**
+   * 多変数の極限の経路の線（文書 2 の X0。点の列、経路の間は NaN）と、点ごとの値（その経路の極限の値。有限でなければ NaN）。
+   * 値で色を付け、面の手前に描く。無ければ省略
+   */
+  multiPaths?: Float32Array
+  multiPathValues?: Float32Array
+  /** 主の描画物（元の関数の曲面）を薄く描く（多変数の極限。D9） */
+  faint?: boolean
   limitSource?: Float32Array
   limitSourceTarget?: Float32Array
   /** 白丸を座標系で移した先 */
@@ -1104,6 +1114,8 @@ export type PlotResponse =
       mesh: MeshData
       kind: string
       limit?: LimitResult
+      /** 多変数の極限だけの行の結果（文書 2 の X0） */
+      multiLimit?: MultiLimitResult
       /** 定数の式の値（座標・媒介変数を使う式では無い） */
       value?: ShownValue
       /** 点での方向微分の確かめ（点での方向微分を使う式だけ。文書 2 の W1） */
@@ -1209,6 +1221,33 @@ export interface DirectionalLessonData {
 export type LimitBehavior =
   | { kind: 'finite' | 'infinite'; value: number }
   | { kind: 'oscillating' | 'unknown' }
+
+/** 多変数の極限の 1 本の経路（文書 2 の X0。計算エンジンの `multilimit::PathResult`） */
+export interface MultiLimitPath {
+  /** 経路の式（「y = x（x > 0）」） */
+  text: string
+  kind: 'line' | 'power'
+  /** 経路に沿った極限。undefined は標本が取れない経路（定義されない・点の近くを細かく表せない。判定に数えない） */
+  state: LimitBehavior | { kind: 'undefined' }
+}
+
+/** 多変数の極限だけの行の結果（文書 2 の X0。2.3 の言葉で出す） */
+export interface MultiLimitResult {
+  /** 極限の変数の名前 */
+  vars: string[]
+  /** 近づく先 */
+  point: number[]
+  /**
+   * looks: どの経路でも value に近づいて見える、differ: 経路 a と b で違う値（存在しない）、oscillates: 経路 a で振動（存在しない）、
+   * infinite: どの経路でも value（±∞）に発散して見える、unknown: 判定できない（value は判定できた経路の共通の値か NaN）
+   */
+  verdict: 'unknown' | 'looks' | 'differ' | 'oscillates' | 'infinite'
+  value: number
+  /** 根拠の経路の番号（無ければ −1） */
+  a: number
+  b: number
+  paths: MultiLimitPath[]
+}
 
 export interface LimitResult {
   variable: string
