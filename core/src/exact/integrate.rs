@@ -213,6 +213,9 @@ pub fn antiderivative_with(f: &Term, x: &str, asm: &Assumptions) -> Result<Optio
 
 /// [`antiderivative_with`] と、使った規則の名前（D4）
 pub fn antiderivative_traced(f: &Term, x: &str, asm: &Assumptions) -> Result<Option<(Term, Vec<&'static str>)>, Stop> {
+    if super::laplace::has_step(f) {
+        return step_antiderivative(f, x, asm);
+    }
     let mut ctx = Ctx { asm, rules: Vec::new(), subs: 0 };
     let f = normalize(f);
     let Some(g) = integrate(&f, x, &mut ctx, 0)? else { return Ok(None) };
@@ -228,6 +231,65 @@ pub fn antiderivative_traced(f: &Term, x: &str, asm: &Assumptions) -> Result<Opt
         other => other,
     };
     Ok(Some((merge_polynomial_terms(g, x), rules)))
+}
+
+/// ヘヴィサイド関数・デルタ関数（中身は x の 1 次式 $cx + d$、$x_0 = -d/c$）が 1 つ掛かった項の不定積分（文書 8 の OD1 の続き）:
+/// $\int g\,\delta(cx+d)\,dx = \frac{g(x_0)}{\lvert c\rvert}H(x - x_0)$、
+/// $\int g\,H(x - x_0)\,dx = H(x - x_0)\bigl(G(x) - G(x_0)\bigr)$（$c < 0$ なら $G(x) - H(x - x_0)(G(x) - G(x_0))$）。
+/// 答えは x のどこでも連続（段差の左右で同じ積分定数）
+fn step_antiderivative(f: &Term, x: &str, asm: &Assumptions) -> Result<Option<(Term, Vec<&'static str>)>, Stop> {
+    let e = super::commands::expand(f);
+    let terms = match &e {
+        Term::Add(v) => v.clone(),
+        o => vec![o.clone()],
+    };
+    let mut plain = Vec::new();
+    let mut out = Vec::new();
+    let mut rules: Vec<&'static str> = vec!["不定積分: ヘヴィサイド関数・デルタ関数の段差の左右で原始関数をつなぐ"];
+    for term in terms {
+        if !super::laplace::has_step(&term) {
+            plain.push(term);
+            continue;
+        }
+        let fs = match &term {
+            Term::Mul(v) => v.clone(),
+            o => vec![o.clone()],
+        };
+        let (steps, gs): (Vec<Term>, Vec<Term>) = fs.into_iter().partition(|g| matches!(g, Term::Fn(Func::Heaviside | Func::Dirac, a) if a.len() == 1 && has(&a[0], x)));
+        let [Term::Fn(kind, arg)] = steps.as_slice() else { return Ok(None) };
+        let g = mul(gs);
+        if super::laplace::has_step(&g) {
+            return Ok(None);
+        }
+        let Some((n, d)) = super::poly::to_rational(&arg[0], x) else { return Ok(None) };
+        if d.deg() != 0 || n.deg() != 1 {
+            return Ok(None);
+        }
+        let c = n.0[1].clone() / d.0[0].clone();
+        let x0 = Term::Num(-(n.0[0].clone() / d.0[0].clone()) / c.clone());
+        let h = call(Func::Heaviside, vec![add(vec![Term::Sym(x.into()), neg(x0.clone())])]);
+        if *kind == Func::Dirac {
+            let w = if num::sign(&c) < 0 { -c } else { c };
+            out.push(mul(vec![super::diff::subst(&g, x, &x0), Term::Num(Rat::ONE / w), h]));
+            continue;
+        }
+        let Some((gi, rs)) = antiderivative_traced(&g, x, asm)? else { return Ok(None) };
+        rules.extend(rs);
+        let jump = add(vec![gi.clone(), neg(super::diff::subst(&gi, x, &x0))]);
+        if num::sign(&c) > 0 {
+            out.push(mul(vec![h, jump]));
+        } else {
+            out.push(add(vec![gi, neg(mul(vec![h, jump]))]));
+        }
+    }
+    let plain = add(plain);
+    if !plain.is_zero() {
+        let Some((gi, rs)) = antiderivative_traced(&plain, x, asm)? else { return Ok(None) };
+        rules.extend(rs);
+        out.push(gi);
+    }
+    rules.dedup();
+    Ok(Some((add(out), rules)))
 }
 
 /// 和の中の多項式の項が、違う底のべき（$-x + \frac{(x+1)^2}{2} - \frac{(x+1)^3}{9}$）なら展開して 1 つの多項式にまとめ、定数を落とす

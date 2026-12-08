@@ -43,6 +43,12 @@ pub enum Func {
     Ceil,
     Round,
     Sign,
+    /// ヘヴィサイドの階段関数 `heaviside(x)`（LaTeX は `\operatorname{H}(x)`）。x < 0 で 0、x > 0 で 1、$H(0) = \frac12$
+    /// （SymPy・MATLAB と同じ。$\frac{1 + \operatorname{sign} x}{2}$）。今の道では `sign` に直して計算する（`eval.rs` の `emit`）
+    Heaviside,
+    /// ディラックのデルタ関数 `dirac(x)`（LaTeX は `\delta(x)`）。普通の関数としての値は無いので、今の道では x ≠ 0 で 0、
+    /// x = 0 で NaN（描かない）。重さ 1 は厳密値の道（ラプラス変換・積分）でだけ意味を持つ
+    Dirac,
     Mod,
     Min,
     Max,
@@ -189,6 +195,8 @@ const TABLE: &[(Func, &[&str], &[usize])] = &[
     (Func::Ceil, &["ceil"], &[1]),
     (Func::Round, &["round"], &[1]),
     (Func::Sign, &["sign"], &[1]),
+    (Func::Heaviside, &["heaviside", "unitstep"], &[1]),
+    (Func::Dirac, &["dirac", "diracdelta"], &[1]),
     (Func::Mod, &["mod"], &[2]),
     (Func::Min, &["min"], &[2]),
     (Func::Max, &["max"], &[2]),
@@ -360,6 +368,14 @@ impl Func {
                     x[0] / n
                 }
             }
+            // ヘヴィサイド関数: (1 + sign z) / 2（実数で 0, 1/2, 1。H(0) = 1/2）。
+            // デルタ関数: 0 / sign z（0 でない数で 0、0 では値が無い）。どちらも eval.rs の emit と同じ式
+            (Func::Heaviside, 1) => {
+                let n = x[0].norm();
+                let s = if n == 0.0 { x[0] } else { x[0] / n };
+                (r(1.0) + s) * 0.5
+            }
+            (Func::Dirac, 1) if x[0].norm() != 0.0 && !x[0].norm().is_nan() => r(0.0),
             // a を b で割った余り（b と同じ符号）: a − b·floor(a / b)。
             // 実数は f64 の剰余（丸めの無い fmod）で計算する（a / b を作ると、a が大きいとき下の桁が消える。mod(2^100, 13) = 3）
             (Func::Mod, 2) => {

@@ -95,6 +95,11 @@ const cases: [string, string][] = [
   ['\\mathcal{L}^{-1}\\left[\\frac{1}{\\left(s+1\\right)^2}\\right]', '@ilaplace(s)(((1)/((s+1)^(2))))'],
   ['z=\\mathcal{L}', 'z= {cal_L}'],
   ['z=\\theta+\\beta+\\delta', 'z= theta + {beta} + {delta}'],
+  // ヘヴィサイド関数・デルタ関数（文書 8 の OD1 の続き）。括弧の続かない \delta・斜体の H は文字のまま
+  ['y=\\operatorname{H}\\left(x-2\\right)', 'y= heaviside (x-2)'],
+  ['y=\\delta\\left(x-2\\right)+\\delta(x)', 'y= dirac (x-2)+ dirac (x)'],
+  ['y=\\delta\\cdot\\left(x+1\\right)', 'y= {delta} *(x+1)'],
+  ['\\mathcal{L}\\left[\\operatorname{H}\\left(t-2\\right)\\sin\\left(t-2\\right)\\right]', '@laplace(t)(heaviside (t-2) sin (t-2))'],
   ['x\\equiv1\\pmod{3}', 'mod((x)-(1),3)=0'],
   ['x\\equiv y', 'x=y'],
   ['z=x\\bmod 3', 'z=x%%3'],

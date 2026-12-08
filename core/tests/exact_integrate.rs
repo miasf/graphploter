@@ -112,7 +112,9 @@ fn ig0_table_differentiates_back() {
         }
         let (Ok(c), _) = convert_source(input, &params) else { panic!("{input}") };
         let (f, x) = c.antiderivative.expect(input);
-        if zero_test::derivative_is(g, &f, &x) != zero_test::Verdict::Zero {
+        // ヘヴィサイド関数の行は、微分に δ(x − a)(G(x) − G(a)) が残り、記号では 0 と示せない（値では段差の外で確かめる）
+        let step = input.contains("heaviside") || input.contains("dirac");
+        if !step && zero_test::derivative_is(g, &f, &x) != zero_test::Verdict::Zero {
             bad.push(format!("記号: {input} → {}", r.latex));
         }
         // 値は、定義域の狭い中身（$\sqrt{1-4x^2}$・$\frac{1}{x\sqrt{2x-25}}$）でも 3 点以上取れるように、小さい点と大きい点を足して確かめる

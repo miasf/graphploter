@@ -1628,7 +1628,17 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     （$\mathcal L[t^2e^{-3t}] = \frac{2}{(s+3)^3}$、$\mathcal L[e^{-2t}\cos 3t] = \frac{s+2}{(s+2)^2+9}$（移動定理の形）、$\mathcal L[\sqrt t] = \frac{\sqrt\pi}{2s^{3/2}}$）、
     逆変換は $s$ の有理関数で分子の次数が分母より小さいもの（分母の根を特性方程式の根として、$\mathcal L^{-1}\left[\frac{s+1}{s^2+4s+13}\right] = e^{-2t}\left(\cos 3t - \frac{1}{3}\sin 3t\right)$、
     $\pm c$ の実根の組は $\cosh$・$\sinh$）。答えは $\int_0^\infty e^{-st}f(t)\,dt$ の数値積分と 3 点で照らし合わせてから出す。
-    ヘヴィサイド関数・デルタ関数・$e^{-as}$（時間のずれ）は、まだ使えない。今の道では、変換は厳密な形が無ければ数値積分で描き、逆変換は有理関数だけ描く
+    **ヘヴィサイド関数・デルタ関数**（OD1 の続き）: 第 2 移動定理 $\mathcal L[\operatorname{H}(t-2)\sin(t-2)] = \frac{e^{-2s}}{s^2+1}$、$\mathcal L[\delta(t-3)] = e^{-3s}$、
+    $e^{-as}$ を掛けた逆変換 $\mathcal L^{-1}\left[\frac{e^{-s}}{s^2+1}\right] = \operatorname{H}(t-1)\sin(t-1)$、分子の次数が分母と同じ逆変換
+    $\mathcal L^{-1}\left[\frac{s}{s+1}\right] = \delta(t) - e^{-t}$（分子の次数が分母より 2 つ以上大きいもの（$\delta'$ が要る）・$e^{as}$（$a > 0$）は出さない）。
+    ずれ $a$ は有理数だけ（$\operatorname{H}(t-\pi)$ はまだ）。今の道では、変換は厳密な形が無ければ数値積分で描き、逆変換は有理関数（と $e^{-as}$ を掛けた形）だけ描く
+  - **ヘヴィサイド関数・デルタ関数**: `\operatorname{H}\left(t-2\right)`（エンジンの名前 `heaviside`。斜体の $H(t)$ は文字 $H$ と括弧の積のまま）は
+    $t < 2$ で 0、$t > 2$ で 1、$\operatorname{H}(0) = \frac12$（SymPy・MATLAB と同じ。$\frac{1 + \operatorname{sign} t}{2}$）。$u(t-a)$ の書き方は、$u$ が関数・文字の名前によく使われるので読まない。
+    `\delta\left(t\right)`（すぐ後に括弧の続く $\delta$。エンジンの名前 `dirac`。文字 $\delta$ と括弧の積は `\delta\cdot\left(t\right)`）はディラックのデルタ関数。
+    普通の関数としての値は無いので、グラフでは $t \ne 0$ で 0 の線として描き、$t = 0$ は値を出さない（矢印は描かない）。重さ 1 は積分の中でだけ意味を持つ:
+    端が数の定積分は定義どおり $\int_0^3 \delta(x-1)x^2\,dx = 1$（位置が積分の端にあれば値を出さない）。厳密値の道は、不定積分
+    $\int \operatorname{H}(x-2)\,x\,dx = \frac{\operatorname{H}(x-2)(x^2-4)}{2}$（段差の左右で同じ積分定数）・$\int \delta(x-1)\,dx = \operatorname{H}(x-1)$、
+    微分 $\frac{d}{dx}\operatorname{H}(x-1) = \delta(x-1)$ も出す（今の道の微分は、`sign` と同じく段差の外で 0）
   - **境界値問題**（#168）: 条件が 2 つの点にあれば（`y''+y=0,\ y(0)=1,\ y\left(\frac{\pi}{2}\right)=0`）、撃ち込み法で解く。
     条件の数は状態の成分の数で、片方の点の条件は 1 つ（多いほうの点が始点。決まっていない成分 $s$ を変えて始点から解き、もう片方の点の条件に合う $s$ を探す）。
     右辺が状態の 1 次式（線形）なら 2 回撃てば決まり、説明に「解は 1 つ」「解は無数にあります（$s = -2, \ldots, 2$ の 9 本を重ねる。$y(0)=0,\ y(\pi)=0$ の $c\sin x$）」
@@ -2298,7 +2308,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
 - 括弧なしの関数: `sin x`, `sin^2 x`（= `(sin x)^2`）
 - 定数: `pi`（`π`）, `e`, `i`（虚数単位）
 - `theta`・`θ`, `phi`・`φ`, `rho`・`ρ`, `sigma`・`σ`, `tau`・`τ`, `mu`・`μ`, `nu`・`ν` は 1 つの名前として読む（座標系の座標の名前に使う。前は `theta` を t·h·e·t·a と読んでいた）
-- 関数: `sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh arcsinh arccosh arctanh exp ln log sqrt abs floor ceil round sign Re Im conj arg`
+- 関数: `sin cos tan sec csc cot arcsin arccos arctan sinh cosh tanh arcsinh arccosh arctanh exp ln log sqrt abs floor ceil round sign heaviside dirac Re Im conj arg`（heaviside・dirac はヘヴィサイド関数・デルタ関数）
 - 特殊関数: `gamma`（Γ）, `beta`, `psi`（ψ）, `zeta`（ζ）, `polylog`, `erf`, `erfi`, `Ei`, `Si`, `besselJ`/`besselY`/`besselI`/`besselK`, `airyAi`, `legendreP`, `hermiteH`, `hyp2F1`, `ellipticK`, `jacobiSN`, `lambertW` など（Wolfram の名前の先頭を小文字にした形。一覧はアプリの「書き方のヒント」）
 - 2 つの引数の関数: `mod(a, b)`（余り）, `min(a, b)`, `max(a, b)`, `nCr(n, r)`（二項係数）, `nPr(n, r)`（順列）
 - 整数の関数: `gcd(a, b)`, `lcm(a, b)`, `totient(n)`（オイラーの $\varphi(n)$。`eulerphi` も）, `modinv(a, m)`（$a x \equiv 1 \pmod m$ の $x$。$0 \le x < |m|$）, `stirling(n, k)`（第 2 種スターリング数 $S(n, k)$）, `isprime(n)`（素数なら 1、そうでなければ 0）。引数が整数でなければ値なし。今の近似値の道は $2^{53}$ までの整数（厳密値の道は大きな整数でも正確。`isprime(2^{61}-1)` → 1）

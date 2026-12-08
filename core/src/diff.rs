@@ -377,7 +377,7 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
                 // 段差の上では導関数が無い（round は半整数、sign は 0 で跳ぶ）
                 (Func::Floor | Func::Ceil, [u]) => return Ok(jump(num(0.0), off_integer(u))),
                 (Func::Round, [u]) => return Ok(jump(num(0.0), off_integer(&sub(u.clone(), num(0.5))))),
-                (Func::Sign, [u]) => return Ok(jump(num(0.0), u.clone())),
+                (Func::Sign | Func::Heaviside | Func::Dirac, [u]) => return Ok(jump(num(0.0), u.clone())),
                 // n 乗根（#165）: surd(u, n)' = u' / (n surd(u, n)^(n−1))（負の u でも実数。複素数の式では主値の累乗になる）
                 (Func::Surd, [u, n]) if !n.uses_var(var) => {
                     let du = diff(u, var)?;

@@ -85,6 +85,8 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
                 Func::Asinh => pow(add(vec![pow(u.clone(), Term::int(2)), Term::one()]), Term::rat(-1, 2)),
                 // |u|′ = u u′ / |u|（u = 0 では存在しない。代入で 0 で割ると「見つからない」）
                 Func::Abs => mul(vec![u.clone(), inv(call(Func::Abs, vec![u.clone()]))]),
+                // H(u)′ = δ(u) u′（超関数の微分。今の道は段差の上の値を持たず、段差の外で 0）
+                Func::Heaviside => call(Func::Dirac, vec![u.clone()]),
                 _ => return Err(Stop::NotFound(format!("{f:?} の微分はまだ厳密に計算できません"))),
             };
             mul(vec![outer, du])
