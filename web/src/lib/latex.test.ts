@@ -1647,5 +1647,22 @@ setRegions({})
   check('X0 lim の後の式', limitBody(raw`\lim_{\left(x,y\right)\to\left(0,0\right)}\frac{xy}{x^2+y^2}`), raw`\frac {xy}{x^2+y^2}`)
 }
 
+// ベクトルの極限（文書 2 の X6。D13）: 変数がベクトルの名前 \lim_{\mathbf x\to\mathbf a} → @mlim({vec_x}, 近づく先)。中身が組の 1 変数の極限は今の形
+{
+  const raw = String.raw
+  check('X6 太字の変数', latexToText(raw`\lim_{\mathbf{x}\to\left(0,0\right)}f\left(\mathbf{x}\right)`), '@mlim({vec_x},(0,0)) f( {vec_x} )')
+  check('X6 括弧なしの太字と大きさ', latexToText(raw`\lim_{\mathbf x\to(0,0,0)}\frac{\sin\lVert\mathbf x\rVert}{\lVert\mathbf x\rVert}`), '@mlim({vec_x},(0,0,0)) ((sin @norm({vec_x}))/(@norm({vec_x})))')
+  check('X6 零ベクトル', latexToText(raw`\lim_{\mathbf{x}\to\mathbf{0}}f\left(\mathbf{x}\right)`), '@mlim({vec_x},0) f( {vec_x} )')
+  check('X6 近づく先もベクトルの名前', latexToText(raw`\lim_{\vec{x}\to\vec{a}}f\left(\vec{x}\right)`), '@mlim({vec_x},{vec_a}) f( {vec_x} )')
+  check('X6 中身が組', latexToText(raw`\lim_{t\to0}\left(\frac{\sin t}{t},\frac{1-\cos t}{t}\right)`), '@lim(t,0) (((sin t)/(t)),((1- cos t)/(t)))')
+  let message = ''
+  try {
+    latexToText(raw`\lim_{\mathbf{x}\to\mathbf{0}^{+}}f\left(\mathbf{x}\right)`)
+  } catch (e) {
+    message = e instanceof Error ? e.message : String(e)
+  }
+  check('X6 片側は誤り', message, '多変数の極限には、片側の向き（⁺・⁻）は付けられません')
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

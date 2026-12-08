@@ -14,6 +14,7 @@
   import MathInput from './MathInput.svelte'
   import LimitLesson from './LimitLesson.svelte'
   import MultiLimitPanel from './MultiLimitPanel.svelte'
+  import VectorLimitPanel from './VectorLimitPanel.svelte'
   import DirectionalLesson from './DirectionalLesson.svelte'
   import ExactValue from './ExactValue.svelte'
   import ParamControl from './ParamControl.svelte'
@@ -981,6 +982,18 @@
       return null
     }
   })
+  /** ベクトルの極限の行（文書 2 の X6）の、lim の後に組で書いた成分ごとの式（数式の表示）。組で書いていなければ null */
+  const vectorComponentsMarkup = $derived.by(() => {
+    if (!item.vectorLimit) return null
+    // limitBody は \left ( のように空白を挟むので、組の括弧の形にそろえてから分ける
+    const parts = splitTuple((limitBody(item.latex) ?? '').replace(/\\(left|right)\s+(?=[()])/g, '\\$1'))
+    if (!parts || parts.length !== item.vectorLimit.parts.length) return null
+    try {
+      return parts.map((p) => convertLatexToMarkup(fenceBareDelimiters(p), { macros: FIELD_MACROS }))
+    } catch {
+      return null
+    }
+  })
   /**
    * 1 行に Σ^∞・広義積分だけを書いて値が出なかった行（文書 2 の X3）の、部分和 S_n・F(R) の式（数式の表示）。
    * 書けなければ null（S_n・F(R) の記号だけ出す）
@@ -1288,6 +1301,10 @@
     {#if !item.error && item.multiLimit}
       <!-- 多変数の極限（文書 2 の X0） -->
       <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} />
+    {/if}
+    {#if !item.error && item.vectorLimit}
+      <!-- 中身がベクトルの極限（文書 2 の X6） -->
+      <VectorLimitPanel result={item.vectorLimit} components={vectorComponentsMarkup} sourceHidden={item.limitSourceHidden} onSource={onLimitSource} />
     {/if}
     <!-- 積分の範囲（∬_D の D）。式には名前だけを書き、範囲はここに書く。同じ名前は、どの式でも同じ範囲 -->
     {#each regionNames as name (name)}

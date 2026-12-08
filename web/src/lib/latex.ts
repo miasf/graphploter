@@ -1260,7 +1260,14 @@ class Converter {
         }
         const { variable, target, side, sequence } = limitApproach(sub, sup)
         this.i = k
-        this.out += ` @${sequence ? 'seqlim' : 'lim'}(${variable},${target}${side ? ',' + side : ''}) `
+        // ベクトルの名前の変数 \lim_{\mathbf x\to\mathbf a}（文書 2 の X6。D13）: 多変数の極限。成分の数は、計算エンジンが近づく先
+        // （組・ベクトルの名前。\mathbf 0 なら中身の f(\mathbf x) の引数の数）から決める
+        if (/^\{vec_[A-Za-z]\}$/.test(variable)) {
+          if (side || sequence) throw new LatexError('多変数の極限には、片側の向き（⁺・⁻）は付けられません')
+          this.out += ` @mlim(${variable},${target}) `
+          return
+        }
+        this.out +=` @${sequence ? 'seqlim' : 'lim'}(${variable},${target}${side ? ',' + side : ''}) `
         return
       }
       case 'sum':
