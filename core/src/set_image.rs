@@ -21,6 +21,50 @@ pub struct Image {
     /// 1 対 1 のアフィン写像の像（座標そのままの集合を含む）のときの、入力側の所属の式と写像の係数（文書 11 の BD2）。
     /// 境界の線（実線・破線）と白丸・黒丸を入力側で作って写す。折り返す写像では境界の像が像の境界にならないので作らない
     boundary: Option<Box<Boundary>>,
+    /// 入力が 1 つで、条件が「かつ」1 つのときの入力の条件（点の列・曲線の閉包。文書 11 の PT3）
+    single: Option<Box<Single>>,
+    /// 閉包の行（`@cl(⦃…⦄)`。点の列には集積点を、曲線には開いた端に加わる点・線分を足す。文書 11 の PT3）
+    closure: bool,
+}
+
+/// [`Image::single`]
+struct Single {
+    /// 条件の原子（左辺, 右辺, 関係）。入力は座標の 1 つ目（整数の条件 sin(π n) = 0 は除く）
+    conds: Vec<(Program, Program, Op)>,
+    /// 1 次の条件から決めた入力の範囲
+    lo: Option<f64>,
+    hi: Option<f64>,
+    /// 入力が整数（n ∈ ℕ・n ∈ ℤ）で、表示中の座標の名前でない: 点の列（項を添字の順に計算する）
+    sequence: bool,
+    /// 1 次でない条件（≠・mod(n, 2) = 0 など）がある（項を間引く・曲線の途中が抜ける）
+    filtered: bool,
+}
+
+impl Single {
+    /// 入力の値ごとに、条件が全部成り立つか
+    fn holds(&self, ts: &[f64]) -> Vec<bool> {
+        let zeros = vec![0.0; ts.len()];
+        let mut ok = vec![true; ts.len()];
+        let mut a = vec![Complex64::default(); ts.len()];
+        let mut b = vec![Complex64::default(); ts.len()];
+        for (l, r, op) in &self.conds {
+            l.eval_batch(&[ts, &zeros, &zeros], &mut a);
+            r.eval_batch(&[ts, &zeros, &zeros], &mut b);
+            for ((k, x), y) in ok.iter_mut().zip(&a).zip(&b) {
+                let (x, y) = (eval::as_real(*x), eval::as_real(*y));
+                let close = (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1.0);
+                *k &= !x.is_nan()
+                    && !y.is_nan()
+                    && match op {
+                        Op::Eq => close,
+                        Op::Ne => !close,
+                        Op::Lt => x < y,
+                        Op::Le => x <= y,
+                    };
+            }
+        }
+        ok
+    }
 }
 
 /// [`Image::boundary`]
@@ -47,6 +91,16 @@ impl Image {
 
     pub fn used_params(&self) -> Vec<String> {
         self.uses.clone()
+    }
+
+    /// 閉包の行にする（文書 11 の PT3）。描けるのは、点の列（`⦃(1/n, 0)∣n∈ℕ⦄`）と、媒介変数 1 つの曲線（`⦃(x, sin(1/x))∣0<x≤1⦄`）だけ
+    pub(crate) fn into_closure(mut self) -> Result<Image, String> {
+        let ok = self.single.as_ref().is_some_and(|s| s.sequence || (self.inputs == 1 && self.arity >= 2));
+        if !ok {
+            return Err("像集合の閉包は、点の列（⦃(1/n, 0)∣n∈ℕ⦄）と、媒介変数 1 つの曲線（⦃(x, sin(1/x))∣0<x≤1⦄）だけ描けます".into());
+        }
+        self.closure = true;
+        Ok(self)
     }
 }
 
@@ -171,7 +225,44 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
     };
     maps.iter().chain(&color).flat_map(Program::used_params).for_each(|n| record(n));
     let boundary = boundary_of(&items, &clauses, names.len(), color_item.is_some(), &prepare, &coords, &consts);
+    // 入力が 1 つで条件が「かつ」1 つ: 入力の条件を持っておく（点の列・曲線の閉包。文書 11 の PT3）
+    let single = if names.len() == 1 && clauses.len() == 1 && color_item.is_none() {
+        let mut conds = Vec::new();
+        let mut linear = Vec::new();
+        let (mut integer, mut filtered, mut ok) = (false, false, true);
+        for lit in &clauses[0] {
+            let (l, r) = (prepare(&lit.l), prepare(&lit.r));
+            if lit.op == Op::Eq && matches!(r, Expr::Num(v) if v == 0.0) && integer_coord(&l, &coords) == Some(0) {
+                integer = true;
+                continue;
+            }
+            match (Program::compile_with(&l, &refs, &consts), Program::compile_with(&r, &refs, &consts)) {
+                (Ok(a), Ok(b)) => {
+                    a.used_params().iter().chain(b.used_params()).for_each(|n| record(n));
+                    let rel = match lit.op {
+                        Op::Eq => Some(Rel::Eq),
+                        Op::Lt => Some(Rel::Lt),
+                        Op::Le => Some(Rel::Le),
+                        Op::Ne => None,
+                    };
+                    match rel {
+                        Some(rel) if affine(&l, &coords, &consts).is_some() && affine(&r, &coords, &consts).is_some() => linear.push(chain(l, rel, r)),
+                        _ => filtered = true,
+                    }
+                    conds.push((a, b, lit.op));
+                }
+                _ => ok = false,
+            }
+        }
+        let (lo, hi) = linear_bounds(&linear, &coords, &consts)[0];
+        let sequence = integer && equation::coord_index(&names[0]).is_none();
+        (ok && (sequence || !integer)).then(|| Box::new(Single { conds, lo, hi, sequence, filtered }))
+    } else {
+        None
+    };
     let mut parts = Vec::new();
+    // 点の列は、項を添字の順に [`build`] で計算する（枝を作らない）
+    let clauses = if single.as_ref().is_some_and(|s| s.sequence) { Vec::new() } else { clauses };
     'clause: for clause in clauses {
         let mut chains = Vec::new();
         let mut excluded = Vec::new();
@@ -271,6 +362,8 @@ pub fn compile(point: &Expr, cond: &Formula, params: &Params, space: &Space) -> 
         inputs: names.len(),
         uses,
         boundary,
+        single,
+        closure: false,
     })))
 }
 
@@ -557,7 +650,227 @@ fn source_domain(bounds: &[(Option<f64>, Option<f64>); 3], view: Domain) -> Opti
     Some(domain)
 }
 
+/// 表示範囲の対角線（像の成分の数の次元で）
+fn diagonal(arity: usize, ctx: &Ctx) -> f64 {
+    (0..arity.min(3)).map(|a| (ctx.dom.hi[a] - ctx.dom.lo[a]).powi(2)).sum::<f64>().sqrt()
+}
+
+/// 入力 t の並びでの像の点（成分の数より後ろは 0。定義されない・条件を満たさない所は NaN）
+fn image_points(set: &ProgramSet, arity: usize, ts: &[f64], single: Option<&Single>) -> Vec<[f64; 3]> {
+    let zeros = vec![0.0; ts.len()];
+    let mut v = Vec::new();
+    set.eval_points(&[ts, &zeros, &zeros], ts.len(), &mut v);
+    let ok = single.map(|s| s.holds(ts));
+    v.chunks_exact(arity)
+        .enumerate()
+        .map(|(i, p)| {
+            let mut q = [0.0; 3];
+            q[..arity].copy_from_slice(p);
+            if ok.as_ref().is_some_and(|ok| !ok[i]) || p.iter().any(|v| !v.is_finite()) {
+                [f64::NAN; 3]
+            } else {
+                q
+            }
+        })
+        .collect()
+}
+
+/// 点の列（[`Single::sequence`]）の点と、集積点・孤立点（文書 11 の PT3）。
+/// 項は、条件の 1 次の範囲の中で、上の端（ℤ で両方の端が無ければ 0 のまわり）が無ければ `ctx.set_terms` 個（既定 2,000）
+fn build_sequence(image: &Image, s: &Single, ctx: &Ctx) -> Result<Built, String> {
+    use crate::boundary::accumulation::{sequence_tail, Tail};
+    let set = ProgramSet::new(&image.maps);
+    let arity = image.arity;
+    let n_max = ctx.set_terms.clamp(10, 100_000) as f64;
+    let lo = s.lo.map(|v| (v - 1e-9 * v.abs().max(1.0)).ceil());
+    let hi = s.hi.map(|v| (v + 1e-9 * v.abs().max(1.0)).floor());
+    // (最初の添字, 最後の添字, 向きごとの後ろの項の (始め, 向き))
+    let (first, last, tails, capped): (f64, f64, Vec<(f64, f64)>, bool) = match (lo, hi) {
+        (Some(a), Some(b)) => (a, b.min(a + n_max - 1.0), Vec::new(), b - a + 1.0 > n_max),
+        (Some(a), None) => (a, a + n_max - 1.0, vec![(a, 1.0)], false),
+        (None, Some(b)) => (b - n_max + 1.0, b, vec![(b, -1.0)], false),
+        (None, None) => {
+            let h = (n_max / 2.0).floor();
+            (-h, h, vec![(0.0, 1.0), (0.0, -1.0)], false)
+        }
+    };
+    let ns: Vec<f64> = if last >= first { (0..=(last - first) as usize).map(|k| first + k as f64).collect() } else { Vec::new() };
+    let pts = image_points(&set, arity, &ns, Some(s));
+    let finite = |p: &[f64; 3]| p[0].is_finite();
+    let mut values: Vec<f64> = Vec::with_capacity(ns.len() * arity * 3);
+    for p in pts.iter().filter(|p| finite(p)) {
+        values.extend_from_slice(&p[..arity]);
+        values.extend_from_slice(&p[..arity]);
+        values.extend(std::iter::repeat_n(f64::NAN, arity));
+    }
+    let count = pts.iter().filter(|p| finite(p)).count();
+    let diag = diagonal(arity, ctx);
+    let cell = 1e-3 * diag;
+    // 集積点（向きごと）
+    let map = |ts: &[f64]| image_points(&set, arity, ts, None);
+    let mut found: Vec<[f64; 3]> = Vec::new();
+    let (mut unknown, mut escapes, mut repeats) = (false, 0usize, 0usize);
+    for &(start, dir) in &tails {
+        // この向きの項（添字の向きに並べる）
+        let mut tail: Vec<(f64, [f64; 3])> = ns.iter().copied().zip(pts.iter().copied()).filter(|(n, p)| (n - start) * dir >= 0.0 && finite(p)).collect();
+        if dir < 0.0 {
+            tail.reverse();
+        }
+        let k = tail.len();
+        let a: Vec<[f64; 3]> = tail[k / 4..k / 2].iter().map(|t| t.1).collect();
+        let b: Vec<[f64; 3]> = tail[k / 2..].iter().map(|t| t.1).collect();
+        // 条件で間引いた列は、後ろの項が全部残るときだけ極限を使う
+        let limits = !s.filtered || {
+            let back: Vec<f64> = (0..4096).map(|m| start + dir * f64::from(m)).collect();
+            s.holds(&back).iter().skip(k / 4).all(|&ok| ok)
+        };
+        match sequence_tail(&map, arity, start, dir, limits, &a, &b, cell) {
+            Tail::Found(p) => found.extend(p),
+            Tail::Partial(p) => {
+                found.extend(p);
+                unknown = true;
+            }
+            Tail::Escapes => escapes += 1,
+            Tail::Repeats => repeats += 1,
+            Tail::Unknown => unknown = true,
+        }
+    }
+    // 両方の向きで同じ点はまとめる。0 にとても近い成分（対角線の 10⁻⁹ 倍以下。外挿の丸め）は 0 にする
+    let mut points: Vec<[f64; 3]> = Vec::new();
+    for p in found.into_iter().map(|p| snap_zero(p, diag)) {
+        if !points.iter().any(|q| (0..arity).map(|c| (p[c] - q[c]).powi(2)).sum::<f64>().sqrt() <= cell) {
+            points.push(p);
+        }
+    }
+    let status = if tails.is_empty() {
+        0.0
+    } else if unknown {
+        if points.is_empty() { 4.0 } else { 5.0 }
+    } else if !points.is_empty() {
+        1.0
+    } else if escapes == tails.len() {
+        2.0
+    } else if repeats == tails.len() {
+        3.0
+    } else {
+        6.0
+    };
+    // 集積点が集合に入るか: 描いた項のどれかと（対角線の 10⁻⁹ 倍で）同じ点
+    let member: Vec<bool> = points
+        .iter()
+        .map(|q| pts.iter().filter(|p| finite(p)).any(|p| (0..arity).map(|c| (p[c] - q[c]).powi(2)).sum::<f64>().sqrt() <= 1e-9 * diag))
+        .collect();
+    let mut info = vec![if image.closure { 2.0 } else { 1.0 }, status, count as f64, f64::from(u8::from(capped)), arity as f64, points.len() as f64];
+    for (p, &m) in points.iter().zip(&member) {
+        info.extend_from_slice(p);
+        info.push(f64::from(u8::from(m)));
+    }
+    let flat_points = |sel: &dyn Fn(bool) -> bool| -> Vec<f32> {
+        let v: Vec<f64> = points.iter().zip(&member).filter(|(_, &m)| sel(m)).flat_map(|(p, _)| p[..arity].to_vec()).collect();
+        project(&v, arity, ctx)
+    };
+    // 閉包の行は集積点を塗った丸で足す。集合の行は、集合に入らない集積点を白丸で（入る点は、2D では画面が二重の丸にし、3D では塗った丸）
+    let (holes, marks) = if image.closure {
+        (Vec::new(), flat_points(&|_| true))
+    } else {
+        (flat_points(&|m| !m), if ctx.flat { Vec::new() } else { flat_points(&|m| m) })
+    };
+    let mut inner = Mesh { positions: project(&values, arity, ctx), ..Default::default() };
+    if ctx.flat {
+        inner = crate::flat_finish(inner, true, false, ctx.flat_pos());
+    }
+    let kind = match (image.closure, arity) {
+        (true, _) => "点の列の閉包",
+        (false, 1) => "点の列の像集合（数直線）",
+        _ => "点の列の像集合",
+    };
+    Ok(Built {
+        inner,
+        curve: true,
+        kind: kind.into(),
+        holes,
+        marks: (marks.clone(), marks),
+        set_accumulation: info,
+        ..Default::default()
+    })
+}
+
+/// 0 にとても近い成分（`diag` の 10⁻⁹ 倍以下）を 0 にする（極限の外挿・端に近い標本の丸め。文の「(0, 0)」）
+fn snap_zero(p: [f64; 3], diag: f64) -> [f64; 3] {
+    p.map(|v| if v.abs() <= 1e-9 * diag { 0.0 } else { v })
+}
+
+/// 推定の誤差（`tol`）より細かい桁を丸める（-1 ± 10⁻⁶ のような推定を、−1 と出す。推定は tol ほどの精度しかない）
+fn round_to_tol(p: [f64; 3], tol: f64) -> [f64; 3] {
+    let step = 10f64.powf(tol.log10().floor());
+    p.map(|v| if v.is_finite() && step > 0.0 { (v / step).round() * step + 0.0 } else { v })
+}
+
+/// 媒介変数 1 つの曲線の閉包に加わる点・線分（文書 11 の PT3 の 4）。戻り値は (足す線分の折れ線, 足す点, 説明の並び)
+fn curve_closure(image: &Image, s: &Single, set: &ProgramSet, ctx: &Ctx) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    use crate::boundary::accumulation::{curve_end, EndLimit};
+    let arity = image.arity;
+    let diag = diagonal(arity, ctx);
+    let tol = 1e-4 * diag;
+    let map = |ts: &[f64]| image_points(set, arity, ts, Some(s));
+    let continuous = |lo: f64, hi: f64| {
+        let boxes = [Interval::new(lo, hi), Interval::new(0.0, 0.0), Interval::new(0.0, 0.0)];
+        image.maps.iter().all(|p| p.supports_interval() && p.eval_interval_dec(&boxes).dec >= Dec::Dac)
+    };
+    let (mut segments, mut dots) = (Vec::new(), Vec::new());
+    // [種類 (1 点 / 2 線分 / 3 求められない / 4 遠くへ行く / 5 途中が求められない), 点 1, 点 2]
+    let mut ends: Vec<[f64; 7]> = Vec::new();
+    let unknown = [3.0, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN];
+    // 条件が 1 次でない（≠ で抜いた点・途中の抜け）: どこに何が加わるかは求められない
+    if s.filtered {
+        ends.push([5.0, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN]);
+    }
+    let (lo, hi) = (s.lo.unwrap_or(f64::NEG_INFINITY), s.hi.unwrap_or(f64::INFINITY));
+    // 端ごと: (端, もう一方の端)。端が集合に入り、そこで式が定義されるなら、何も足さない
+    let mut inner = [lo, hi];
+    for (k, (end, other)) in [(lo, hi), (hi, lo)].into_iter().enumerate() {
+        if end.is_finite() && map(&[end])[0][0].is_finite() {
+            continue;
+        }
+        // 途中の連続性を見る区間は、端の判定に使った区間の外側から
+        if end.is_finite() {
+            let span = if other.is_finite() { (other - end).abs().min(1.0) } else { 1.0 };
+            inner[k] = end + (other - end).signum() * span * 0.5_f64.powi(41);
+        } else {
+            inner[k] = if end > 0.0 { f64::MAX } else { f64::MIN };
+        }
+        match curve_end(&map, arity, end, other, &continuous, tol) {
+            EndLimit::Point(p) => {
+                let p = round_to_tol(snap_zero(p, diag), tol);
+                dots.extend_from_slice(&p[..arity]);
+                ends.push([1.0, p[0], p[1], p[2], f64::NAN, f64::NAN, f64::NAN]);
+            }
+            EndLimit::Segment(p, q) => {
+                let (p, q) = (round_to_tol(snap_zero(p, diag), tol), round_to_tol(snap_zero(q, diag), tol));
+                segments.extend_from_slice(&p[..arity]);
+                segments.extend_from_slice(&q[..arity]);
+                segments.extend(std::iter::repeat_n(f64::NAN, arity));
+                ends.push([2.0, p[0], p[1], p[2], q[0], q[1], q[2]]);
+            }
+            EndLimit::Escapes => ends.push([4.0, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN]),
+            EndLimit::Unknown => ends.push(unknown),
+        }
+    }
+    // 途中で式が連続と言えない（定義されない点がある）: そこに加わるものは求められない
+    if !s.filtered && inner[0] < inner[1] && !continuous(inner[0], inner[1]) {
+        ends.push([5.0, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN, f64::NAN]);
+    }
+    let mut info = vec![3.0, 0.0, 0.0, 0.0, arity as f64, ends.len() as f64];
+    for e in &ends {
+        info.extend_from_slice(e);
+    }
+    (segments, dots, info)
+}
+
 pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
+    if let Some(s) = image.single.as_deref().filter(|s| s.sequence) {
+        return build_sequence(image, s, ctx);
+    }
     let source_space = Space::standard();
     let set = ProgramSet::new(&image.maps);
     let color_set = (!image.color.is_empty()).then(|| ProgramSet::new(&image.color));
@@ -712,6 +1025,17 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
             ..Default::default()
         });
     }
+    // 曲線の閉包（文書 11 の PT3 の 4）: 開いた端に加わる線分は曲線と同じ線で、点は塗った丸で足す
+    let mut closure_dots = Vec::new();
+    let mut set_accumulation = Vec::new();
+    if let Some(s) = image.single.as_deref().filter(|_| image.closure && image.inputs == 1 && image.arity >= 2 && meshes.is_empty()) {
+        let (segments, dots, info) = curve_closure(image, s, &set, ctx);
+        if !segments.is_empty() {
+            outline.push(Mesh { positions: project(&segments, image.arity, ctx), ..Default::default() });
+        }
+        closure_dots = project(&dots, image.arity, ctx);
+        set_accumulation = info;
+    }
     let surface = !meshes.is_empty();
     let mut inner = if surface {
         // 入力側の位置（IV8）: merge は頂点を順につなぐだけなので、同じ順につなぐ（merge は移した先を持ち越さない）
@@ -745,6 +1069,7 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         Some(bd) if image.arity == image.inputs => boundary_lines(bd, &set, image.arity, ctx),
         _ => Default::default(),
     };
+    let marks = if closure_dots.is_empty() { marks } else { closure_dots };
     // 点の色の値: 0 を中心にした発散型の色（青 −q 〜 白 0 〜 赤 q。q は |値| の 95 % の点が入る値）
     let value_range = color_set.as_ref().map(|_| {
         let q = crate::curvature::color_range(&color_values);
@@ -757,13 +1082,14 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         curve,
         // 値の色で塗った面には、媒介変数の範囲の縁を写した線（球面の継ぎ目の経線など）を重ねない（色の上で灰色の線に見える）
         extra: if surface && value_range.is_none() { lines.positions } else { Vec::new() },
-        kind: image.label().into(),
+        kind: if image.closure { "曲線の閉包".into() } else { image.label().into() },
         diverging: value_range.is_some(),
         value_range,
         uses_vertical,
         outline: if surface { (solid, dashed) } else { Default::default() },
         holes,
         marks: (marks.clone(), marks),
+        set_accumulation,
         ..Default::default()
     })
 }

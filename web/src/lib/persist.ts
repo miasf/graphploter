@@ -62,6 +62,8 @@ export interface SavedItem {
   setProbe?: { point: string; eps: string; metric: 2 | 1 | 0 }
   /** 2D の領域の連結成分を数えて色分けするか（文書 11 の PT2。古い保存データには無い。無ければしない） */
   setComponents?: boolean
+  /** 点の列の項の数（文書 11 の PT3。古い保存データには無い。無ければ既定の 2,000） */
+  setTerms?: number
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean

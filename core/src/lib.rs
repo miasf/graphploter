@@ -197,6 +197,8 @@ pub struct MeshResult {
     components_available: bool,
     /// 点ごとの極限（文書 2 の X7）の、最初の格子の点の数と描かない点の数。点ごとの極限を使わない式では None
     pointwise: Option<pointwise::Counts>,
+    /// 集積点・孤立点と、曲線の閉包（文書 11 の PT3。[`MeshResult::set_accumulation`]）
+    set_accumulation: Vec<f64>,
 }
 
 /// 軌跡の行（文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0）
@@ -316,6 +318,7 @@ impl MeshResult {
             set_components: Vec::new(),
             components_available: false,
             pointwise: None,
+            set_accumulation: Vec::new(),
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -701,6 +704,16 @@ impl MeshResult {
     pub fn pointwise(&self) -> Vec<f64> {
         self.pointwise.as_ref().map_or_else(Vec::new, |c| c.flatten())
     }
+
+    /// 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。像集合の点の列・その閉包・曲線の閉包の行だけ。無ければ空）。
+    /// 点の列（種類 1: 集合の行、2: 閉包の行）: [種類, 様子, 描いた項の数, 項の数を打ち切ったか 0/1, 次元, 集積点の数 k, (x, y, z, 集合に入るか 0/1) × k]。
+    /// 様子は 0 有限集合（集積点なし）/ 1 集積点を見つけた / 2 項は遠くへ行く（集積点なし）/ 3 有限個の点を繰り返す（集積点なし）/
+    /// 4 求められない / 5 見つけたほかにもあるかは求められない / 6 集積点なし。
+    /// 曲線の閉包（種類 3）: [3, 0, 0, 0, 次元, 端の数 e, (加わるもの, 点 1 の x, y, z, 点 2 の x, y, z) × e]。加わるものは
+    /// 1 点 / 2 線分 / 3 求められない / 4 遠くへ行く（何も足さない）/ 5 途中（≠ で抜いた所・式が連続と言えない所）に加わるものは求められない
+    pub fn set_accumulation(&self) -> Vec<f64> {
+        self.set_accumulation.clone()
+    }
     pub fn take_holes_target(&mut self) -> Vec<f32> {
         std::mem::take(&mut self.holes_target)
     }
@@ -1047,6 +1060,7 @@ pub fn coord_grid(
         set_components: Vec::new(),
         components_available: false,
         pointwise: None,
+        set_accumulation: Vec::new(),
     })
 }
 
@@ -1990,6 +2004,9 @@ pub fn plot(
     let probe_src = BOUNDARY_PROBE.with(|s| std::mem::take(&mut *s.borrow_mut()));
     // 連結成分を数える（文書 11 の PT2）。同じく最初に取り出す
     let set_components = BOUNDARY_COMPONENTS.with(|s| s.replace(false));
+    // 点の列の項の数（文書 11 の PT3）。同じく最初に取り出す
+    let set_terms = BOUNDARY_TERMS.with(|s| s.replace(0));
+    let set_terms = if set_terms == 0 { DEFAULT_TERMS } else { set_terms as usize };
     let flat_pos = take_flat_pos();
     // 断面の積分だけの頼み（SL6。その 1 回だけ効く）
     let slice_spec = SLICE_AREA_SPEC.with(|s| s.take());
@@ -2311,6 +2328,7 @@ pub fn plot(
         set_paint: flat && set_paint,
         set_components: flat && set_components,
         probe,
+        set_terms,
         paint_pos: if flat { flat_pos } else { 0.0 },
         // ためた格子（SL5）は座標面の断面では作らない（画素ごとの描き方が位置 c によらないので、位置を動かしても頼み直さない）
         volume: if flat && !surface_drawn { volume_spec.map(|(n, z0, z1)| (n as usize, z0 as usize, z1 as usize)) } else { None },
@@ -2784,6 +2802,7 @@ pub fn plot(
         set_components: built.set_components,
         components_available: built.components_available,
         pointwise,
+        set_accumulation: built.set_accumulation,
     })
 }
 
@@ -3054,7 +3073,12 @@ thread_local! {
     /// 次の [`plot`] の、連結成分を数えるか（[`boundary_style`]）
     static BOUNDARY_COMPONENTS: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     static BOUNDARY_PROBE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
+    /// 次の [`plot`] の、点の列の項の数（[`boundary_style`]。0 なら既定の [`DEFAULT_TERMS`]）
+    static BOUNDARY_TERMS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
+
+/// 点の列（像集合 ⦃a_n∣n∈ℕ⦄）の項の数の既定（文書 11 の PT3。範囲に上の端が無いとき）
+pub const DEFAULT_TERMS: usize = 2000;
 
 /// 次の [`plot`] だけに効く、集合の見せ方（文書 11 の PT0・D11・PT1・D12）。`paint` なら、2D 表示の不等式の領域で、
 /// 領域の外（表示範囲の中）の三角形も作る（[`MeshResult::take_set_outside`]。画面が灰色の薄い塗りにする。
@@ -3062,10 +3086,12 @@ thread_local! {
 /// `probe` は「点を調べる」の欄（点の式・半径 ε の式・距離の種類 2|1|0 を `\n` でつないだもの。空なら調べない。
 /// 点の欄が空なら原点、半径の欄が空なら 0.5）。結果は [`MeshResult::set_probe`]・[`MeshResult::take_set_probe_fill`]
 /// `components` なら、2D 表示の不等式の領域の連結成分を升で数え、成分ごとの色の画像を作る（PT2・D13。[`MeshResult::set_components`]）
+/// `terms` は点の列（像集合 ⦃(1/n, 0)∣n∈ℕ⦄）の、範囲に上の端が無いときの項の数（10〜100,000。0 なら既定の 2,000。PT3。[`MeshResult::set_accumulation`]）
 #[wasm_bindgen]
-pub fn boundary_style(paint: bool, components: bool, probe: &str) {
+pub fn boundary_style(paint: bool, components: bool, probe: &str, terms: u32) {
     BOUNDARY_PAINT.with(|s| s.set(paint));
     BOUNDARY_COMPONENTS.with(|s| s.set(components));
+    BOUNDARY_TERMS.with(|s| s.set(terms));
     BOUNDARY_PROBE.with(|s| *s.borrow_mut() = probe.to_string());
 }
 
@@ -5511,6 +5537,8 @@ struct Ctx<'a> {
     /// 2D 表示の不等式の領域で、連結成分を数えるか（[`boundary_style`] の `components`。文書 11 の PT2）
     set_components: bool,
     probe: Option<ProbeSpec>,
+    /// 点の列（像集合 ⦃a_n∣n∈ℕ⦄）の、範囲に上の端が無いときの項の数（[`boundary_style`] の `terms`。文書 11 の PT3）
+    set_terms: usize,
     /// 2D の値の塗り（3 変数の関数など。文書 10 の SL3）の断面の位置 c（縦の座標 = c）。投影・切り口によらない（2.4）。3D では 0
     paint_pos: f64,
     /// 2D の値の塗りの代わりに、ためた格子を返す（文書 10 の SL5。[`slice_volume`]。1 辺の点の数・作る層の始め・終わり）。2D でなければ None
@@ -5593,6 +5621,8 @@ struct Built {
     set_components: Vec<f64>,
     set_raster: Option<raster::Raster>,
     components_available: bool,
+    /// 集積点・孤立点と、曲線の閉包（文書 11 の PT3。[`MeshResult::set_accumulation`]）
+    set_accumulation: Vec<f64>,
 }
 
 impl Built {
@@ -7485,6 +7515,7 @@ impl Shape {
             set_components: Vec::new(),
             components_available: false,
             pointwise: None,
+            set_accumulation: Vec::new(),
         }
     }
 }
@@ -7620,6 +7651,7 @@ impl CapSource {
             set_components: Vec::new(),
             components_available: false,
             pointwise: None,
+            set_accumulation: Vec::new(),
         })
     }
 }

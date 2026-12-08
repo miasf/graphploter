@@ -1098,6 +1098,7 @@
       setPaint: it.setPaint || undefined,
       setProbe: it.setProbe,
       setComponents: it.setComponents || undefined,
+      setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
       // 軌跡の行の残像・作図の線（L2）: 既定は出す。消したときだけ残す
@@ -1216,6 +1217,7 @@
         paintRange: validRange(si.paintRange),
         sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
         setProbe: savedProbe(si.setProbe),
+        setTerms: savedTerms(si.setTerms),
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
@@ -2207,8 +2209,15 @@
     const probe = probeFor(item)
     // 連結成分を数える（文書 11 の PT2。2D の領域の行。計算エンジンが成分ごとの色の画像を返す）
     const components = flat && !!item.setComponents
-    if ((flat && item.setPaint) || probe || components)
-      req.boundary = { paint: flat && !!item.setPaint, ...(probe ? { probe } : {}), ...(components ? { components } : {}) }
+    // 点の列の項の数（文書 11 の PT3。像集合 ⦃a_n∣n∈ℕ⦄ の行。無ければ既定の 2,000）
+    const terms = item.setTerms
+    if ((flat && item.setPaint) || probe || components || terms)
+      req.boundary = {
+        paint: flat && !!item.setPaint,
+        ...(probe ? { probe } : {}),
+        ...(components ? { components } : {}),
+        ...(terms ? { terms } : {}),
+      }
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
@@ -2365,6 +2374,7 @@
       item.setProbeAvailable = res.mesh.setProbeAvailable ?? false
       item.setComponentsResult = res.mesh.setComponents
       item.setComponentsAvailable = res.mesh.setComponentsAvailable ?? false
+      item.setAccumulationResult = res.mesh.setAccumulation
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
       // 自動のときにメッシュに回した式（Viewer が端末・測った速さ・打ち切りで決めた）
@@ -2486,7 +2496,7 @@
       : /^複素平面の点/.test(res.kind)
       ? '点'
       : res.mesh.curve
-      ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') ? 9 : 3)).toLocaleString()} 個の点`
+      ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') ? 9 : 3)).toLocaleString()} 個の点`
       : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
@@ -4276,6 +4286,19 @@
   function setSetComponents(item: PlotItem, on: boolean) {
     item.setComponents = on || undefined
     schedule(item, 0)
+  }
+
+  /** 点の列の項の数を変えたとき（文書 11 の PT3。10〜100,000。2,000 なら既定に戻す。計算し直す） */
+  function setSetTerms(item: PlotItem, n: number | undefined) {
+    item.setTerms = savedTerms(n)
+    schedule(item, 0)
+  }
+
+  /** 保存した点の列の項の数（10〜100,000 の整数。既定の 2,000・壊れた値は無し。文書 11 の PT3） */
+  function savedTerms(n: unknown): number | undefined {
+    if (typeof n !== 'number' || !Number.isFinite(n)) return undefined
+    const k = Math.min(100_000, Math.max(10, Math.round(n)))
+    return k === 2000 ? undefined : k
   }
 
   /** 保存した「点を調べる」の欄（壊れた・別の版の保存データは捨てる。文書 11 の PT1） */
@@ -7066,6 +7089,7 @@
             onSetPaint={(on) => setSetPaint(item, on)}
             onSetProbe={(p) => setSetProbe(item, p)}
             onSetComponents={(on) => setSetComponents(item, on)}
+            onSetTerms={(n) => setSetTerms(item, n)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false
               schedule(item, 0)

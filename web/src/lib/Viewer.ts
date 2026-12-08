@@ -6325,19 +6325,24 @@ export class Viewer {
     const holes = finite(mesh.holes)
     // 塗った丸: 極限値の点と、写像の行の等角でない点
     const filledPts = [finite(mesh.limitPoint), finite(mesh.marks)].filter((p): p is Float32Array => !!p && p.length > 0)
+    // 二重の丸（◎）: 点の列の集合の行で、集合に入る集積点（文書 11 の PT3。set_accumulation の種類 1。座標は回す前なので 2D だけ。
+    // 3D は計算エンジンが塗った丸にする）
+    const doubled = this.flat ? accumulationMembers(mesh.setAccumulation) : new Float32Array()
     const open = holes?.length ?? 0
     const filled = filledPts.reduce((a, p) => a + p.length, 0)
-    if (open + filled === 0) return
-    const positions = filled ? new Float32Array(open + filled) : holes!
+    if (open + filled + doubled.length === 0) return
+    const positions = filled || doubled.length ? new Float32Array(open + filled + doubled.length) : holes!
     const closed = new Float32Array(positions.length / 3)
-    if (filled) {
+    if (filled || doubled.length) {
       if (holes) positions.set(holes)
       let at = open
       for (const p of filledPts) {
         positions.set(p, at)
         at += p.length
       }
-      closed.fill(1, open / 3)
+      closed.fill(1, open / 3, at / 3)
+      positions.set(doubled, at)
+      closed.fill(0.5, at / 3)
     }
     const geo = new THREE.BufferGeometry()
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3))
@@ -6388,7 +6393,9 @@ export class Viewer {
           float r = length(gl_PointCoord - 0.5) * 2.0;
           if (r > 1.0) discard;
           float ring = smoothstep(0.5, 0.62, r);
-          vec3 color = mix(mix(uBg, uColor, ring), uInk, vFilled);
+          // 0.5 は二重の丸（白丸の中に小さな塗った丸）
+          float fill = vFilled > 0.25 && vFilled < 0.75 ? 1.0 - smoothstep(0.3, 0.38, r) : vFilled;
+          vec3 color = mix(mix(uBg, uColor, ring), uInk, fill);
           gl_FragColor = vec4(color, 1.0 - smoothstep(0.88, 1.0, r));
           // 色は線形の値で持っているので、画面の色空間（sRGB）に直す（線・面の材質と同じ色に見えるように）
           #include <colorspace_fragment>
@@ -6679,4 +6686,18 @@ function dotSphere(): THREE.BufferGeometry {
 let denseDotSphereGeo: THREE.BufferGeometry | null = null
 function denseDotSphere(): THREE.BufferGeometry {
   return denseDotSphereGeo ??= new THREE.SphereGeometry(1, 6, 4)
+}
+
+/** 点の列の集合の行で、集合に入る集積点の (x, y, z) の並び（MeshData.setAccumulation の種類 1。文書 11 の PT3） */
+export function accumulationMembers(info?: number[]): Float32Array {
+  if (!info || info.length < 6 || Math.round(info[0]) !== 1) return new Float32Array()
+  const out: number[] = []
+  const dims = Math.round(info[4])
+  for (let i = 0; i < Math.round(info[5]); i++) {
+    const at = 6 + 4 * i
+    if (info[at + 3] !== 1) continue
+    // 数直線（次元 1）は x 軸の上
+    out.push(info[at], dims >= 2 ? info[at + 1] : 0, dims >= 3 ? info[at + 2] : 0)
+  }
+  return new Float32Array(out)
 }
