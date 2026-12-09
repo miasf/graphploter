@@ -28,7 +28,7 @@
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
-  import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
+  import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
@@ -1787,7 +1787,7 @@
       flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical], tilt: currentTilt(), tiltActive: tiltActive(), tiltChanges: flatTiltChanges, tiltPlaying: playingTilt, range: flatRange(), planeText: planeTextShown(), planeError, tiltRequests: Object.fromEntries(tiltRequests), surface: surfaceSys() ? { coord: space.flatCoord, state: coordStateOf(space), domain: flatRequest().domain } : null },
       // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
       inset: { requests: insetRequests, open: insetOpen, active: insetActive, ms: Object.fromEntries(insetMs), slow: [...insetSlow].map((k) => Number(k.split('\u0000')[0])) },
-      surfaceShape: { requests: surfaceShapeRequests, ready: !!surfaceShape, distortion: surfaceDistortion, scale: viewer?.flatScaleNow() ?? null, unrollable: surfaceUnrollable },
+      surfaceShape: { requests: surfaceShapeRequests, ready: !!surfaceShape, distortion: surfaceDistortion, scale: viewer?.flatScaleNow() ?? null, flip: viewer?.flatFlipNow() ?? false, unrollable: surfaceUnrollable },
       sliceArea: { requests: sliceAreaRequests, rows: Object.fromEntries(Object.entries(sliceAreas).map(([id, s]) => [id, { stage: s.stage, total: s.data?.total, support: s.data?.support, error: s.error, c: s.data?.c, a: s.data?.a }])) },
       // ためた格子（SL5）: 頼みの数（段ごと）・式ごとの段・段ごとの時間・鍵が今のものか・層（大きさ・出しているか）。表示していない座標の速い道で頼まなかった回数
       volume: {
@@ -6227,6 +6227,9 @@
   function surfaceRangeReady() {
     if (!surfaceSys()) return
     viewer?.setDomain(viewerDomain(), true)
+    // ゆがみの種類（極・継ぎ目の印）も頼み直す: 準備の前に頼んだものは、作る範囲が仮の 0〜1 だった（球の上の地図を最初に開くと、
+    // 南極 θ = π の極の印と φ の継ぎ目が出なかった）
+    refreshSurfaceShape()
     replotAll(0)
   }
   /** 計算する範囲 R（画素ごとの層・切る平面を置く長方形）: 座標面なら座標の範囲の箱に収める（重ならなければ箱） */
@@ -6405,7 +6408,10 @@
     const sys = surfaceSys()
     const info = sys && surfaceShape ? infoAt(surfaceShape, c) : null
     const s = unrollNow(c)
-    viewer?.setFlatScale(s ? s[0] : 1, s ? s[1] : 1)
+    // 球座標の θ を奥に置いた地図は、上下を反転して北極 θ = 0 を上に（flatCoord.ts の surfaceFlip）
+    const st = coordStateOf(space)
+    const flip = !!sys && surfaceFlip(sys, surfaceOrder(st.plane, st.swap[st.plane]))
+    viewer?.setFlatScale(s ? s[0] : 1, s ? s[1] : 1, flip)
     viewer?.setSurfaceMarks(surfaceMarks(info))
     const fixed = surfaceView ? surfaceView.names[surfaceView.st.plane] : ''
     const text = sys ? distortionText(info, !!s, fixed) : ''

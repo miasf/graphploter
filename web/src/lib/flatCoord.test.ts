@@ -1,5 +1,6 @@
 // 座標面の断面（文書 10 の SL12）の、画面側の決まり（並び・箱・保存データ・計算する範囲の切り詰め）
-import { clipToDomain, coordPlaneName, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceOrder, withCoordState, withoutCoordState } from './flatCoord.ts'
+import { clipToDomain, coordPlaneName, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState } from './flatCoord.ts'
+import { COORD_PRESETS } from './coords.ts'
 
 function check(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -51,5 +52,24 @@ check(coordPlaneName(['r', 'θ', 'φ'], 0), 'r 一定')
 check(coordStateOf({ flatCoord: 3, flatCoordState: { 3: { plane: 0, pos: [1, 2, 3], swap: [false, false, false], unroll: false } } }).unroll, false)
 check('unroll' in coordStateOf({ flatCoord: 3, flatCoordState: { 3: { plane: 0, unroll: true } } }), false)
 check('unroll' in coordStateOf({ flatCoord: 3, flatCoordState: { 3: { plane: 0, unroll: 'x' } } }), false)
+
+// 上下の反転（2026-12-09 の決定 (11)。球の上の地図の北極 θ = 0 を上に）: 球座標の θ を奥に置いたときだけ
+{
+  const sphere = { map: [...COORD_PRESETS.sphere.map] as [string, string, string] }
+  check(surfaceFlip(sphere, surfaceOrder(0, true)), true) // r 一定・⇄（横 φ・奥 θ）: サンプル「球の上の地図」
+  check(surfaceFlip(sphere, surfaceOrder(0, false)), false) // r 一定（横 θ・奥 φ）: θ は横
+  check(surfaceFlip(sphere, surfaceOrder(2, false)), true) // φ 一定（横 r・奥 θ）
+  check(surfaceFlip(sphere, surfaceOrder(2, true)), false) // φ 一定・⇄（横 θ・奥 r）
+  check(surfaceFlip(sphere, surfaceOrder(1, false)), false) // θ 一定（横 φ・奥 r）
+  check(surfaceFlip(sphere, surfaceOrder(1, true)), false)
+  // 空白の違いは同じ式
+  check(surfaceFlip({ map: ['r \\sin\\theta \\cos\\varphi', 'r\\sin\\theta\\sin\\varphi', ' r\\cos\\theta'] }, [2, 1, 0]), true)
+  // 式を書き換えた球座標（緯度の θ: z = r sin θ）・ほかの座標系は反転しない
+  check(surfaceFlip({ map: [sphere.map[0], sphere.map[1], 'r\\sin\\theta'] }, [2, 1, 0]), false)
+  for (const preset of ['cylinder', 'prolate', 'oblate', 'parabolic', 'toroidal', 'custom'] as const) {
+    const map = [...COORD_PRESETS[preset].map] as [string, string, string]
+    for (const k of [0, 1, 2] as const) for (const sw of [false, true]) check(surfaceFlip({ map }, surfaceOrder(k, sw)), false)
+  }
+}
 
 console.log('flatCoord.test.ts: ok')
