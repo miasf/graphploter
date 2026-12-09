@@ -30,7 +30,7 @@
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
@@ -1877,6 +1877,12 @@
    */
   async function redrawAll(restart = true) {
     if (!viewer) return
+    // 計算担当が起動できない（新しい版が公開された後の古いページ）なら、作り直しても直らないので、保存してページを読み込み直す
+    if (restart && workersBroken()) {
+      flushSave()
+      location.reload()
+      return
+    }
     if (restart) {
       restartWorkers()
       // 中止した依頼の後始末（running から外すなど）が済んでから頼み直す

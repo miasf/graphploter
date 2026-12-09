@@ -110,7 +110,7 @@ function startWorker(k: number) {
       startFailure =
         '計算担当を起動できませんでした（' +
         (detail || '計算担当のファイルを読み込めません') +
-        '）。新しい版が公開された後の古いページの可能性があります。ページを読み込み直してください'
+        '）。新しい版が公開された後の古いページの可能性があります。「再描画」を押すとページを読み込み直します'
       failPending(null, startFailure)
       for (let j = 0; j < workers.length; j++) {
         if (j !== k) workers[j].terminate()
@@ -126,6 +126,14 @@ function startWorker(k: number) {
   workers[k] = w
 }
 for (let k = 0; k < WORKERS; k++) startWorker(k)
+
+/**
+ * 計算担当が起動できない状態か（新しい版が公開された後の古いページなど）。このときの「再描画」は、計算担当を作り直しても
+ * 同じ古いファイルを読みに行って直らないので、ページを読み込み直す（App.svelte の redrawAll。2026-12-09 に利用者が決定）
+ */
+export function workersBroken(): boolean {
+  return startFailure !== null
+}
 
 /**
  * 計算担当をすべて作り直す（「再描画」ボタン）。返事を待っている依頼は失敗として終わり、
