@@ -1419,6 +1419,15 @@ fn field_at_xyz(arity: usize, body: &Expr) -> Option<Expr> {
     (arity <= 3 && matches!(body, Expr::Tuple(_))).then(|| apply_body(body, &["x", "y", "z"][..arity].iter().map(|c| Expr::Var((*c).into())).collect::<Vec<_>>()))
 }
 
+/// 複素数の値の定数の式（虚部が 0 なら実数の数。留数の値。文書 6 の Z3）
+fn complex_constant(v: num_complex::Complex64) -> Expr {
+    if v.im == 0.0 {
+        return Expr::Num(v.re);
+    }
+    let im = crate::diff::mul(Expr::Num(v.im), Expr::Const(crate::parser::Constant::I));
+    if v.re == 0.0 { im } else { crate::diff::add(Expr::Num(v.re), im) }
+}
+
 fn fn_as_value_error(e: &Expr) -> String {
     let mut vs = Vec::new();
     e.collect_vars(&mut vs);
@@ -1694,6 +1703,9 @@ impl<'a> Expander<'a> {
                 Val::S(crate::diff::sub(at(hi)?, at(lo)?))
             }
             Expr::Binder { op, var, args, body } if op == "pvint" => Val::S(self.principal_value(var, args, body)?),
+            // 留数・回転数（文書 6 の Z3）
+            Expr::Binder { op, var, args, body } if op == "res" => Val::S(self.residue_value(var, args, body)?),
+            Expr::Op { op, args } if op == "ind" => Val::S(self.winding_value(args)?),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "lim" | "seqlim") => {
                 Val::S(self.limit_value(op, var, args, body)?)
             }
@@ -5441,6 +5453,62 @@ impl<'a> Expander<'a> {
             ));
         }
         Ok(Some(near))
+    }
+
+    /// 留数 `@res(z, a) f`（文書 6 の Z3）。値は複素数の定数
+    fn residue_value(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
+        let [at] = args else { return Err("留数は Res_{z=a} f（@res(z, a) f）の形で書いてください".into()) };
+        let at = self.scalar(at)?;
+        let Some(a) = self.constant_value(&at) else {
+            return Err("留数の点 a は、数かパラメータの式にしてください（Res_{z=a} f の a）".into());
+        };
+        let f = match self.val(body)? {
+            Val::S(s) => s,
+            Val::Fn { arity: 1, body } => apply_body(&body, &[Expr::Var(var.into())]),
+            Val::Fn { .. } => return Err(fn_as_value_error(body)),
+        };
+        if matches!(f, Expr::Tuple(_) | Expr::List(_)) {
+            return Err("留数を求める関数は、数の値の式（f(z)）にしてください".into());
+        }
+        if let Ok(p) = crate::eval::Program::compile_with(&f, &[var], self.params) {
+            p.used_params().iter().for_each(|p| note_param(p));
+        }
+        // a のまわりのほかの特異点を Z2 の探し方で探して渡す（留数の円の半径を、いちばん近いほかの特異点までの距離より小さくする）。
+        // 種は a を中心とする半径 1, 10⁻¹, …, 10⁻⁹ の円の 4 点ずつ（ごく近い極も拾う）。見つからない・探せない式（座標を使う）なら、
+        // 半径を 1 から半分にしていく決め方だけ
+        let seeds: Vec<num_complex::Complex64> = (0..10)
+            .flat_map(|e| {
+                (0..4).map(move |k| a + num_complex::Complex64::from_polar(10f64.powi(-e), std::f64::consts::TAU * (k as f64 + 0.5 * (e % 2) as f64) / 4.0))
+            })
+            .collect();
+        let others: Vec<num_complex::Complex64> = crate::contour::singularities(&f, var, self.params, &seeds, 1.0)
+            .unwrap_or_default()
+            .into_iter()
+            .map(|s| s.z)
+            .filter(|z| (z - a).norm() > 1e-9 * (1.0 + a.norm()))
+            .collect();
+        let r = crate::residue::residue(&f, var, a, &others, self.params)?;
+        Ok(complex_constant(r.value))
+    }
+
+    /// 回転数 `@ind(経路; a)`（文書 6 の Z3）。経路は複素積分の経路の書き方（`(z), abs(z) = 1`・`[0, 1, i, 0]`・`{gamma}`・
+    /// `e^(it), 0 ≤ t ≤ 2π`）で、最後の引数が点 a。値は整数
+    fn winding_value(&mut self, args: &[Expr]) -> Result<Expr, String> {
+        let usage = "回転数は ind_γ(a)（@ind(経路; a)。経路は |z| = 1・{e^{it} | 0 ≤ t ≤ 2π}・0 → 1 → i → 0・名前で定義した γ）の形で書いてください";
+        let [vars_e, chains @ .., at] = args else { return Err(usage.into()) };
+        let at = self.scalar(at)?;
+        let Some(a) = self.constant_value(&at) else {
+            return Err("回転数の点 a は、数かパラメータの式にしてください（ind_γ(a) の a）".into());
+        };
+        let Some(c) = self.complex_path(vars_e, chains)? else { return Err(usage.into()) };
+        for p in &c.pieces {
+            for e in [&p.gamma, &p.a, &p.b] {
+                if let Ok(prog) = crate::eval::Program::compile_with(e, &[crate::contour::PATH_VAR], self.params) {
+                    prog.used_params().iter().for_each(|p| note_param(p));
+                }
+            }
+        }
+        Ok(Expr::Num(crate::contour::winding(&c, a, self.params)? as f64))
     }
 
     fn region_integral(&mut self, args: &[Expr]) -> Result<Expr, String> {

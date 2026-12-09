@@ -1328,6 +1328,35 @@ class Converter {
           this.out += ' @taylor '
           return
         }
+        // 留数 Res_{z=a} f → @res(z,a) f（文書 6 の Z3。中身は直後の項）
+        if ((s === 'Res' || s === 'res') && this.peek() === '_') {
+          this.i++
+          const eq = splitTop(this.rawTokens(), (t) => t === '=')
+          const v = eq.length === 2 ? new Converter(eq[0]).run().trim() : ''
+          const a = eq.length === 2 ? new Converter(eq[1]).run().trim() : ''
+          if (!/^[A-Za-z]$/.test(v) || a === '') throw new LatexError('留数は Res_{z=a} f の形で、下に z = a を書いてください')
+          this.out += ` @res(${v},${a}) `
+          return
+        }
+        // 回転数 ind_γ(a) → @ind(経路; a)（文書 6 の Z3。経路は複素積分の経路と同じ書き方: |z| = 1・{e^{it} | 0 ≤ t ≤ 2π}・0 → 1 → i → 0・名前）
+        if ((s === 'ind' || s === 'Ind') && this.peek() === '_') {
+          this.i++
+          const sub = this.rawTokens()
+          const arg = bracketSpan(this.toks, this.i, ['('])
+          if (arg === null) throw new LatexError('回転数は ind_γ(a) の形で、点 a を括弧に入れて書いてください')
+          this.i = arg.next
+          const path = complexPathOf(sub)
+          let p: string
+          if (path !== null && 'points' in path) p = `[${path.points.map((t) => new Converter(t).run().trim()).join(',')}]`
+          else if (path !== null) p = new Converter(sub).run().trim()
+          else {
+            const regions = regionsOf(sub, ['z'], 1)
+            if (regions.length !== 1) throw new LatexError('回転数の経路は、1 つの閉じた曲線にしてください')
+            p = regions[0]
+          }
+          this.out += ` @ind(${p}; ${new Converter(arg.inner).run().trim()}) `
+          return
+        }
         // 対角化・ジョルダン標準形・グラム・シュミット（文書 8 の LA1。1 行にそれだけ。今の道では固有値・固有空間・正規直交にしたベクトルを描く）
         if (name === 'operatorname' && ['diagonalize', 'jordan', 'gramschmidt'].includes(s)) {
           this.out += ` @${s} `
