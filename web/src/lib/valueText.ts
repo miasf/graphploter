@@ -65,7 +65,15 @@ type Z = { re: number; im: number }
  */
 export function valueText(v: ShownValue, full = false): { relation: '=' | '≈' | ''; text: string } {
   const digits = full ? FULL_DIGITS : 10
-  const one = (z: Z) => formatComplex(z, digits)
+  // 数値の手続き（積分・極限など）の値は、大きさの 10⁻¹² 倍より小さい実部・虚部を丸めの残りとして 0 にする
+  // （∮ dz/(z − 0.999) の 1.19 × 10⁻¹³ + 6.283i、∮ dz/sin z の 5.5 × 10⁻³¹ − 6.283i など。文書 6 の Z1 の続き、2026-12-08 に決定。
+  // 求積の目標 10⁻¹⁰ より小さく、10 桁の表示の下）
+  const snap = (z: Z): Z => {
+    if (!v.numeric) return z
+    const tiny = 1e-12 * Math.hypot(z.re, z.im)
+    return { re: Math.abs(z.re) < tiny ? 0 : z.re, im: Math.abs(z.im) < tiny ? 0 : z.im }
+  }
+  const one = (z: Z) => formatComplex(snap(z), digits)
   const flat = v.items.flat()
   if (v.shape === 'scalar' && flat.length > 0 && Number.isNaN(flat[0].re)) return { relation: '', text: '定義されません' }
   const exact = !v.numeric && flat.every((z) => exactAt10(z.re) && exactAt10(z.im))
