@@ -826,6 +826,8 @@ thread_local! {
     static ODE_SOLVED: RefCell<(String, f64)> = const { RefCell::new((String::new(), f64::NAN)) };
     /// 向きの矢印を集めている間（`@orient` の行。文書 11 の BD7）は Some。境界・縁の上の積分が、値の代わりに点と向きを入れる
     static ORIENT: RefCell<Option<Vec<Oriented>>> = const { RefCell::new(None) };
+    /// 複素積分の図の記録（文書 6 の Z4。行の中で最初の、値の出た複素積分。`lib.rs` が `MeshResult::contour` にする）
+    static CONTOUR: RefCell<Option<crate::contour::Report>> = const { RefCell::new(None) };
 }
 
 /// 境界・縁の上の点 1 つと、積分が使う向き（文書 11 の BD7 の向きの矢印）。`d` は単位ベクトルで、向きの符号（領域を左に見る・外向き・
@@ -1021,6 +1023,7 @@ pub fn install(defs: Defs) -> Installed {
     ODE_SECTION.with(|x| *x.borrow_mut() = None);
     ODE_SOLVED.with(|x| *x.borrow_mut() = (String::new(), f64::NAN));
     ORIENT.with(|o| *o.borrow_mut() = None);
+    CONTOUR.with(|c| *c.borrow_mut() = None);
     Installed(Some(CURRENT.with(|c| std::mem::replace(&mut *c.borrow_mut(), Rc::new(defs)))))
 }
 
@@ -1144,6 +1147,11 @@ pub(crate) fn mark_numeric() {
 /// 点での方向微分の確かめの結果（[`install`] の後。文書 2 の W1）
 pub fn directional_report() -> Option<crate::directional::DirReport> {
     DIRECTIONAL.with(|d| d.borrow().clone())
+}
+
+/// 複素積分の図の記録（[`install`] の後。文書 6 の Z4。行の中で最初の、値の出た複素積分）
+pub fn contour_report() -> Option<crate::contour::Report> {
+    CONTOUR.with(|c| c.borrow().clone())
 }
 
 /// 展開の途中で値を使ったパラメータ（[`install`] の後。Σ の範囲など、展開した式に残らないもの）
@@ -5423,9 +5431,163 @@ impl<'a> Expander<'a> {
             }
             if let Some(v) = self.constant_value(&total) {
                 check_rounding(v, near, "経路", "z", length)?;
+                // 図と留数定理の表の記録（文書 6 の Z4）。行の中で最初の複素積分だけ
+                if CONTOUR.with(|r| r.borrow().is_none()) {
+                    if let Some(report) = self.contour_report(c, &g, zvar, arc, v, near) {
+                        CONTOUR.with(|r| *r.borrow_mut() = Some(report));
+                    }
+                }
             }
         }
         Ok(total)
+    }
+
+    /// 複素積分の図と留数定理の表の記録（文書 6 の Z4。[`crate::contour::Report`]）。`v` は積分の値、`near` は経路の近くの特異点。
+    /// 閉じた経路なら、経路を囲む長方形の格子を種にして中の特異点も探し（Z2 の [`crate::contour::singularities`]）、
+    /// 回転数と留数（Z3）から留数定理の内訳を作る。内訳の和が積分の値と合わなければ、内訳を出さずに説明に書く（食い違う表を黙って出さない）。
+    /// 経路を数にできなければ None
+    fn contour_report(
+        &self,
+        c: &crate::contour::Contour,
+        g: &Expr,
+        zvar: &str,
+        arc: bool,
+        v: num_complex::Complex64,
+        near: &[crate::contour::NearSingularity],
+    ) -> Option<crate::contour::Report> {
+        use crate::contour::{self, Mark, SingularKind, Singularity};
+        use num_complex::Complex64 as C;
+        let traced = contour::Traced::new(c, self.params)?;
+        let path: Vec<C> = traced.pieces.iter().flat_map(|p| p.points.iter().map(|(_, z)| *z)).collect();
+        let (&start, &end) = (path.first()?, path.last()?);
+        // 閉じているか（回転数 `contour::winding` と同じ決め方: 始点からいちばん遠い点までの距離の 10⁻⁹ 倍）
+        let size = path.iter().fold(0.0f64, |m, z| m.max((z - start).norm())).max(1e-300);
+        let closed = (end - start).norm() <= 1e-9 * size;
+        let scale = traced.length;
+        // 特異点: 経路の近くのものと、閉じた経路なら中のもの
+        let mut found: Vec<Singularity> = near.iter().map(|n| n.s).collect();
+        if closed {
+            for s in contour::singularities(g, zvar, self.params, &contour::inside_seeds(&path), scale).unwrap_or_default() {
+                if !found.iter().any(|f| (f.z - s.z).norm() <= 1e-9 * scale) {
+                    found.push(s);
+                }
+            }
+        }
+        // 印を付けるのは、経路を囲む長方形を縦横に半分ずつ広げた所の中だけ（ニュートン法が遠くの極へ行くことがある）
+        let (mut lo, mut hi) = (C::new(f64::INFINITY, f64::INFINITY), C::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+        for z in &path {
+            lo = C::new(lo.re.min(z.re), lo.im.min(z.im));
+            hi = C::new(hi.re.max(z.re), hi.im.max(z.im));
+        }
+        let pad = 0.5 * (hi.re - lo.re).max(hi.im - lo.im);
+        let shown = |z: C| z.re >= lo.re - pad && z.re <= hi.re + pad && z.im >= lo.im - pad && z.im <= hi.im + pad;
+        let holomorphic = !arc && !contour::uses_nonholomorphic(g, zvar);
+        // 極（表の行の順: 実部、虚部の小さい順）
+        let mut poles: Vec<C> = found.iter().filter(|s| matches!(s.kind, SingularKind::Pole(_))).map(|s| s.z).collect();
+        poles.sort_by(|a, b| (a.re, a.im).partial_cmp(&(b.re, b.im)).unwrap_or(std::cmp::Ordering::Equal));
+        let mut marks: Vec<Mark> = Vec::new();
+        for s in found.iter().filter(|s| shown(s.z)) {
+            let index = if closed { contour::winding(c, s.z, self.params).ok() } else { None };
+            let residue = if holomorphic && matches!(s.kind, SingularKind::Pole(_)) {
+                let others: Vec<C> = poles.iter().copied().filter(|p| (p - s.z).norm() > 1e-9 * scale).collect();
+                crate::residue::residue(g, zvar, s.z, &others, self.params).ok().map(|r| r.value)
+            } else {
+                None
+            };
+            marks.push(Mark { s: *s, residue, index });
+        }
+        // 留数定理の内訳（閉じた経路の、正則な関数だけ）
+        let theorem = if closed && holomorphic {
+            if let Some(m) = found.iter().find(|s| s.kind == SingularKind::Other && contour::winding(c, s.z, self.params).is_ok_and(|k| k != 0)) {
+                // 丸めの誤差ほどの実部・虚部は 0 にして書く（z ≈ 0 + 0i にしない）
+                let snap = |v: f64| if v.abs() <= 1e-9 * scale { 0.0 } else { v };
+                add_note(&format!("経路の中に極でない特異点（z ≈ {}）があるので、留数定理の内訳は出しません", complex_text(C::new(snap(m.z.re), snap(m.z.im)))));
+                None
+            } else {
+                match crate::residue::theorem(c, g, zvar, &poles, self.params) {
+                    Ok(t) if (t.value - v).norm() <= 1e-7 * v.norm().max(1.0) => Some(t),
+                    Ok(t) => {
+                        add_note(&format!(
+                            "留数定理の和 2πi Σ ind·Res = {}（見つけた極から）が積分の値と合いません。見つけられない特異点（真性特異点・分岐点など）がある可能性があるので、留数の表は出しません",
+                            complex_text(t.value)
+                        ));
+                        None
+                    }
+                    Err(_) => None,
+                }
+            }
+        } else {
+            None
+        };
+        let partial = self.contour_partials(c, g, zvar, arc, &traced, near, v);
+        Some(contour::Report { closed, path, partial, marks, value: v, theorem })
+    }
+
+    /// 途中までの積分の値の列（文書 6 の Z4。[`crate::contour::Report::partial`]）。経路を長さで 256 個ほどの区間に分け
+    /// （片ごとに長さの割合で、1 つ以上）、区間ごとの積分（適応型。近くの特異点の t で分ける）を足していく。
+    /// 終点の値が積分の値 `v` と $10^{-8}$（値の大きさ、1 未満は 1 に対して）で合わなければ空（違う軌跡を描かない）
+    #[allow(clippy::too_many_arguments)]
+    fn contour_partials(
+        &self,
+        c: &crate::contour::Contour,
+        g: &Expr,
+        zvar: &str,
+        arc: bool,
+        traced: &crate::contour::Traced,
+        near: &[crate::contour::NearSingularity],
+        v: num_complex::Complex64,
+    ) -> Vec<(num_complex::Complex64, num_complex::Complex64)> {
+        use crate::contour::PATH_VAR;
+        use crate::quad::{Budget, Tol};
+        use num_complex::Complex64 as C;
+        const STEPS: f64 = 256.0;
+        let total_len = traced.length;
+        if !(total_len > 0.0 && total_len.is_finite()) {
+            return Vec::new();
+        }
+        let mut out = vec![(traced.pieces[0].points[0].1, C::new(0.0, 0.0))];
+        let mut acc = C::new(0.0, 0.0);
+        let finite = |z: C| z.re.is_finite() && z.im.is_finite();
+        for (k, (f, _, _)) in crate::contour::integrand(c, g, zvar, arc).into_iter().enumerate() {
+            let Ok(prog) = crate::eval::Program::compile_with(&f, &[PATH_VAR], self.params) else { return Vec::new() };
+            let p = &traced.pieces[k];
+            let len: f64 = p.points.windows(2).map(|w| (w[1].1 - w[0].1).norm()).sum();
+            let n = ((STEPS * len / total_len).round() as usize).max(1);
+            let cuts: Vec<f64> = near.iter().filter(|s| s.piece == k).map(|s| s.t).collect();
+            let mut h = |ts: &[f64], o: &mut [C]| prog.eval_batch(&[ts], o);
+            for j in 0..n {
+                let t0 = p.a + (p.b - p.a) * j as f64 / n as f64;
+                let t1 = if j + 1 == n { p.b } else { p.a + (p.b - p.a) * (j + 1) as f64 / n as f64 };
+                let inner: Vec<f64> = cuts.iter().copied().filter(|t| (t - t0) * (t - t1) < 0.0).collect();
+                // ふつうは区間ごとの適応型（特異点の t で分ける）。届かなければ、端からの積分（Z2 と同じ道）
+                let mut ends = vec![t0];
+                ends.extend(inner.iter().copied());
+                ends.push(t1);
+                let budget = Budget::new(400_000);
+                let tol = Tol { rel: 1e-11, panels: 2000, ends: false };
+                let mut piece_v: C = ends.windows(2).map(|w| crate::quad::finite_c(&mut h, w[0], w[1], tol, &budget)).sum();
+                if !finite(piece_v) || budget.rough.get() || budget.exhausted() {
+                    let budget = Budget::new(CLOSED_BUDGET);
+                    match crate::quad::integrate_split_c(&mut h, t0, t1, &inner, Tol { rel: 1e-10, panels: 20_000, ends: false }, &budget) {
+                        Ok(x) if finite(x) => piece_v = x,
+                        _ => return Vec::new(),
+                    }
+                }
+                acc += piece_v;
+                out.push((traced.at(k, t1), acc));
+            }
+        }
+        // 片のつなぎ目・閉じた経路の始めと終わりの丸めの隙間（積分の値にも足してある）
+        if let Some(s) = crate::contour::seam_terms(g, zvar, c, self.params, arc) {
+            acc += s;
+            if let Some(last) = out.last_mut() {
+                last.1 = acc;
+            }
+        }
+        if (acc - v).norm() > 1e-8 * v.norm().max(1.0) {
+            return Vec::new();
+        }
+        out
     }
 
     /// 複素積分の中身 g（`zvar` の式）の、経路の近くの特異点（文書 6 の Z2。[`crate::contour::near_path`]）。

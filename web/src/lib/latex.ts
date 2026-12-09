@@ -2799,6 +2799,11 @@ export interface IntegralView {
   colorChoice?: boolean
   /** 進み具合のスライダーで動かす積分の変数（範囲を「下の端 〜 途中」に縮める）。動かせない形なら無い */
   sweep?: string
+  /**
+   * 複素積分（文書 6 の Z4）: 図の行は被積分関数の下敷き（偏角の色）。経路・特異点・途中までの値（進み具合は経路の長さの割合）は、
+   * 元の行の計算の結果から画面が描く（partial は無い）
+   */
+  complex?: boolean
   /** 進み具合までの積分（値を出すための LaTeX）。sweep が無ければ無い */
   partial?: string
   /** 一緒に描くもの（ベクトル場の矢印・今の点・接線・法線・場の矢印）。latex の t は 0〜1 の矢印の媒介変数 */
@@ -4036,11 +4041,15 @@ export function integralDisplay(
   const { at: i, index, count, label } = integralAt(toks, which)
   if (i < 0) return null
   try {
-    // 複素積分（文書 6 の Z1）の図は Z4 で（経路を複素平面に描く）。z を横軸にした面積の図にはしない
+    // 複素積分（文書 6 の Z1）は、z を横軸にした面積の図にはしない
     const multi = toks[i] === '\\iint' || toks[i] === '\\oiint' ? 2 : toks[i] === '\\iiint' ? 3 : 1
     const head = limitsAt(toks, i)
-    if (classifyComplex(head, integrandSpan(toks, head.k, multi), REGIONS, multi)) {
-      return { error: '複素積分の図（複素平面の経路・特異点・途中までの値）は、まだ描けません。値は式の下に出ます' }
+    const span = integrandSpan(toks, head.k, multi)
+    if (classifyComplex(head, span, REGIONS, multi)) {
+      // 複素積分（文書 6 の Z4）: 経路・特異点・途中までの値は、行の計算の結果（MeshResult::contour）から画面が描く。
+      // 図の行そのものは、被積分関数の下敷き z = f(x + iy)（偏角の色。2D 表示）
+      if (!flat) return { error: '複素積分の図（複素平面の経路・特異点・途中までの値）は 2D 表示で描きます' }
+      return { ...complexIntegralView(toks.slice(head.k, span.end), span.arc === true), target: { index, count, label } }
     }
   } catch {
     // 書いている途中（下の道で誤りを出す）
@@ -4051,6 +4060,24 @@ export function integralDisplay(
   } catch (e) {
     if (e instanceof LatexError) return { error: e.message }
     throw e
+  }
+}
+
+/**
+ * 複素積分の図（文書 6 の Z4）の図の行: 被積分関数 f の z を x + iy にした陽関数 z = f(x + iy)。画面は偏角の色（complexMode 'arg'）で薄く敷く。
+ * 経路・向き・特異点・途中までの値は、元の行の計算の結果（`contourView.ts`）から描くので、ここでは進み具合の変数の名前（経路の媒介変数 t）だけ
+ */
+function complexIntegralView(body: Token[], arc: boolean): IntegralView {
+  const keep = body.filter((t) => !SPACES.has(t) && t !== ' ')
+  // z は波括弧で囲んで入れる（e^z の上付きが 1 字分だけにならないように）
+  const f = keep.length === 0 ? ['1'] : putLetter(keep, 'z', ['{', ...tokenize('\\left(x+iy\\right)'), '}'])
+  return {
+    latex: `z=\\left(${joinToks(f)}\\right)`,
+    note: arc
+      ? '複素平面の経路（矢印は向き）と、途中までの積分 ∫ f |dz| の値の軌跡。下敷きは被積分関数 f(z) の偏角の色'
+      : '複素平面の経路（矢印は向き）・特異点と留数・途中までの積分 ∫ f dz の値の軌跡。下敷きは被積分関数 f(z) の偏角の色',
+    sweep: 't',
+    complex: true,
   }
 }
 

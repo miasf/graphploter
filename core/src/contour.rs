@@ -618,3 +618,109 @@ pub fn winding(c: &Contour, a: num_complex::Complex64, params: &crate::eval::Par
     }
     Ok(k.round() as i64)
 }
+
+// ---- 描き方（文書 6 の Z4）----
+
+/// 図に印を付ける特異点（[`Report::marks`]）: 特異点と、極なら留数、閉じた経路なら回転数
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Mark {
+    pub s: Singularity,
+    /// 留数（極で、求められたときだけ）
+    pub residue: Option<C>,
+    /// 回転数（閉じた経路で、決まったときだけ）
+    pub index: Option<i64>,
+}
+
+/// 複素積分の図のための記録（`expand.rs` の `contour_integral` が、行の最初の値の出た複素積分で作る。`lib.rs` が
+/// `MeshResult::contour`・`residues`・`residue_theorem` にする）
+#[derive(Debug, Clone, Default)]
+pub struct Report {
+    /// 閉じた経路か（始めと終わりの距離が経路の大きさの 10⁻⁹ 倍以下）
+    pub closed: bool,
+    /// 経路の点の列（[`Traced`] の点。片ごとに続けて並べる。向きは積分の向き）
+    pub path: Vec<C>,
+    /// 途中までの積分: (経路の点 $\gamma$, そこまでの積分の値)。最初は (始点, 0)、最後は (終点, 積分の値)。
+    /// 経路の長さで 256 個ほどの区間に分けた端ごと。求められない・終点の値が積分の値と合わない（$10^{-8}$）ときは空
+    pub partial: Vec<(C, C)>,
+    /// 見つけた特異点（経路の近く・閉じた経路の中）
+    pub marks: Vec<Mark>,
+    /// 積分の値
+    pub value: C,
+    /// 留数定理の内訳（閉じた経路で、正則な関数の極だけが見つかり、和が積分の値と合うときだけ）
+    pub theorem: Option<crate::residue::Theorem>,
+}
+
+impl Report {
+    /// 画面へ渡す並び（`MeshResult::contour`）:
+    /// `[閉じた経路か, 経路の点の数 n, 途中の値の数 m, 特異点の数 k, Re 値, Im 値, 留数定理の表があるか, Re 和, Im 和,
+    /// (x, y) × n, (γ の x, γ の y, Re 途中の値, Im 途中の値) × m, (Re a, Im a, 極の位数（極でなければ 0）, Re 留数, Im 留数, 回転数) × k]`。
+    /// 留数・回転数が無ければ NaN
+    pub fn flatten(&self) -> Vec<f64> {
+        let mut out = vec![
+            if self.closed { 1.0 } else { 0.0 },
+            self.path.len() as f64,
+            self.partial.len() as f64,
+            self.marks.len() as f64,
+            self.value.re,
+            self.value.im,
+            if self.theorem.is_some() { 1.0 } else { 0.0 },
+            self.theorem.as_ref().map_or(f64::NAN, |t| t.value.re),
+            self.theorem.as_ref().map_or(f64::NAN, |t| t.value.im),
+        ];
+        for z in &self.path {
+            out.extend([z.re, z.im]);
+        }
+        for (g, v) in &self.partial {
+            out.extend([g.re, g.im, v.re, v.im]);
+        }
+        for m in &self.marks {
+            let order = match m.s.kind {
+                SingularKind::Pole(k) => k as f64,
+                SingularKind::Other => 0.0,
+            };
+            let (rr, ri) = m.residue.map_or((f64::NAN, f64::NAN), |r| (r.re, r.im));
+            out.extend([m.s.z.re, m.s.z.im, order, rr, ri, m.index.map_or(f64::NAN, |k| k as f64)]);
+        }
+        out
+    }
+}
+
+/// 閉じた経路の中を探す種: 経路の点の列を囲む長方形の 9 × 9 の格子（端を除く）と、その中心
+pub fn inside_seeds(path: &[C]) -> Vec<C> {
+    let (mut lo, mut hi) = (C::new(f64::INFINITY, f64::INFINITY), C::new(f64::NEG_INFINITY, f64::NEG_INFINITY));
+    for z in path {
+        lo = C::new(lo.re.min(z.re), lo.im.min(z.im));
+        hi = C::new(hi.re.max(z.re), hi.im.max(z.im));
+    }
+    if !(c_finite(lo) && c_finite(hi)) {
+        return Vec::new();
+    }
+    const N: usize = 10;
+    let mut out = vec![0.5 * (lo + hi)];
+    for j in 1..N {
+        for i in 1..N {
+            out.push(C::new(lo.re + (hi.re - lo.re) * i as f64 / N as f64, lo.im + (hi.im - lo.im) * j as f64 / N as f64));
+        }
+    }
+    out
+}
+
+/// 式 `f` が、変数 `var` について正則でない関数（|z|・Re・Im・共役・偏角・切り捨てなど）を使うか（留数定理の表を出さない）
+pub fn uses_nonholomorphic(f: &Expr, var: &str) -> bool {
+    match f {
+        Expr::Num(_) | Expr::Const(_) => false,
+        Expr::Var(_) => false,
+        Expr::Neg(a) => uses_nonholomorphic(a, var),
+        Expr::Bin(_, a, b) => uses_nonholomorphic(a, var) || uses_nonholomorphic(b, var),
+        Expr::Call(func, args) => {
+            let bad = matches!(
+                func,
+                Func::Abs | Func::Re | Func::Im | Func::Conj | Func::Arg | Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Heaviside
+                    | Func::Mod | Func::Min | Func::Max | Func::Piece | Func::Guard
+            );
+            (bad && args.iter().any(|a| a.uses_var(var))) || args.iter().any(|a| uses_nonholomorphic(a, var))
+        }
+        // 展開の後に残らない節（残っていれば、確かめられないので正則でないとみなす）
+        _ => true,
+    }
+}

@@ -30,6 +30,7 @@
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { directionalNotes, formatNumber, valueText } from './valueText'
+  import { complexText } from './contourView'
   import { hintLines } from './convergenceText'
   import { SIGNED_STOPS } from './surfaceMaterial'
   import { valueGradient } from './valueColor'
@@ -1770,7 +1771,27 @@
             {/if}
           </div>
         {/if}
-        {#if integralView?.sweep && !integralView.error}
+        {#if integralView?.contour && !integralView.error}
+          {@const ct = integralView.contour}
+          <!-- 複素積分（文書 6 の Z4）: 途中までの値（紫の点）と、積分の値・留数定理の和（閉じた経路の終点が着く所） -->
+          <div class="integral-value contour-values">
+            {#if ct.value === undefined}
+              積分の値を計算中…
+            {:else if integralView.progress >= 1 || ct.missing}
+              <span>積分の値 = <b>{ct.value}</b></span>
+              {#if ct.theorem !== undefined}<span>2πi Σ ind·Res = <b>{ct.theorem}</b></span>{/if}
+              <span class="sweep-hint">
+                {#if ct.missing}
+                  （途中までの値の列を出せませんでした）
+                {:else}
+                  （{sweepName(integralView.sweep ?? 't')} を動かすと、経路の点と途中までの積分の値（紫）が動きます{ct.closed && ct.theorem !== undefined ? '。閉じた経路の終点は 2πi Σ ind·Res（灰色の点）に着きます' : ''}）
+                {/if}
+              </span>
+            {:else}
+              <span>経路の {Math.round(integralView.progress * 100)}% までの積分 = <b>{ct.partial ?? '…'}</b></span>
+            {/if}
+          </div>
+        {:else if integralView?.sweep && !integralView.error}
           {@const tg = integralView.target && integralView.target.count > 1 ? integralView.target : undefined}
           <div class="integral-value">
             {#if tg}
@@ -2213,6 +2234,27 @@
         <!-- 方向微分の学習表示（文書 2 の W2。⚙ で入れる） -->
         <DirectionalLesson report={item.directional} data={item.directionalLessonData} theta={item.directionalLesson.theta} {flatView} onTheta={onLessonTheta} />
       {/if}
+    {/if}
+
+    {#if item.contour?.rows && !item.error && !item.param}
+      <!-- 留数定理の内訳（文書 6 の Z4）: 閉じた経路の中の特異点ごとの回転数と留数。和が積分の値と合うときだけ（計算エンジンが確かめる） -->
+      {@const ct = item.contour}
+      <div class="residue-table" aria-label="留数定理の内訳">
+        {#if ct.rows && ct.rows.length > 0}
+          <table>
+            <thead><tr><th>特異点 a<sub>k</sub></th><th>ind<sub>γ</sub>(a<sub>k</sub>)</th><th>Res<sub>z=a<sub>k</sub></sub> f</th></tr></thead>
+            <tbody>
+              {#each ct.rows as r, k (k)}
+                <tr><td>{complexText(r.at)}</td><td>{r.index}</td><td>{complexText(r.residue, 10)}</td></tr>
+              {/each}
+            </tbody>
+          </table>
+        {/if}
+        {#if ct.theoremLatex}
+          {@const m = equationMarkup(ct.theoremLatex)}
+          <span class="eq">{#if m}{@html m}{:else}{ct.theoremLatex}{/if}</span>
+        {/if}
+      </div>
     {/if}
 
     {#if item.exact && !item.error && !item.param}
@@ -3645,6 +3687,41 @@
   }
   .set-legend .outside {
     background: rgba(128, 128, 128, 0.35);
+  }
+  .residue-table {
+    margin: 4px 0 0;
+    font-size: 12px;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+  }
+  .residue-table table {
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  .residue-table th,
+  .residue-table td {
+    padding: 1px 10px 1px 0;
+    text-align: left;
+    white-space: nowrap;
+  }
+  .residue-table td {
+    color: var(--text);
+    font-size: 13px;
+  }
+  .residue-table th {
+    font-weight: normal;
+  }
+  .residue-table .eq {
+    color: var(--text);
+    font-size: 14px;
+    /* 長い式は横に送る（縦は隠して余白を取る） */
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 2px 0;
+    white-space: nowrap;
   }
   .locus-equation {
     margin: 4px 0 0;

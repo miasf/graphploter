@@ -432,3 +432,141 @@ fn residue_theorem() {
     let t = theorem(&two, &ex("1/(z(z-1))"), "z", &[C::new(0.0, 0.0), C::new(1.0, 0.0)], &ps).unwrap();
     assert!(t.rows.iter().all(|r| r.index == 2) && close(t.value, C::new(0.0, 0.0), 1e-10), "{t:?}");
 }
+
+// ---- 描き方（Z4）: 図の記録（経路・途中までの値・特異点）と、留数定理の内訳 ----
+
+/// 式を展開して、積分の値・図の記録・説明を読む
+fn report(src: &str, defs: &str) -> (C, Option<contour::Report>, Vec<String>) {
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &Default::default()));
+    let e = graph_core::expand::expand(&parse(src).unwrap(), &Default::default()).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let p = Program::compile_with(&e, &[], &Params::new()).unwrap();
+    let mut o = [C::new(0.0, 0.0)];
+    p.eval_batch(&[], &mut o);
+    (o[0], graph_core::expand::contour_report(), graph_core::expand::notes())
+}
+
+/// 途中までの値の列: 始めは (始点, 0)、終わりは (終点, 積分の値)（10⁻⁸。計画の完了の条件）。経路の点は経路の上
+fn check_partial(src: &str, r: &contour::Report, v: C) {
+    let p = &r.partial;
+    assert!(p.len() >= 257, "{src}: 途中の値 {}", p.len());
+    assert_eq!(p[0].1, C::new(0.0, 0.0));
+    assert!((p[0].0 - r.path[0]).norm() < 1e-12, "{src}: 始点");
+    let last = p[p.len() - 1];
+    assert!((last.1 - v).norm() <= 1e-8 * v.norm().max(1.0), "{src}: 終点の値 {}（積分 {v}）", last.1);
+    assert!((last.0 - r.path[r.path.len() - 1]).norm() < 1e-9, "{src}: 終点");
+}
+
+/// 留数定理の内訳の行 (特異点, 留数, 回転数) を、特異点の実部の順に
+fn theorem_rows(r: &contour::Report) -> Vec<(C, C, i64)> {
+    let mut rows: Vec<(C, C, i64)> = r.theorem.as_ref().expect("留数定理の表").rows.iter().map(|t| (t.at, t.residue.value, t.index)).collect();
+    rows.sort_by(|a, b| (a.0.re, a.0.im).partial_cmp(&(b.0.re, b.0.im)).unwrap());
+    rows
+}
+
+#[test]
+fn contour_report_rows() {
+    let two_pi_i = C::new(0.0, 2.0 * PI);
+    // 表の 1 行目: 中の極 0（留数 1）
+    let src = "@intset((z),abs(z)=1; {d_z})(((1)/(z)))";
+    let (v, r, _) = report(src, "");
+    let r = r.expect("図の記録");
+    assert!(r.closed && r.path.len() > 500);
+    assert!((r.value - v).norm() == 0.0);
+    check_partial(src, &r, v);
+    // 途中まで（半周）の値は πi
+    let half = r.partial[r.partial.len() / 2].1;
+    assert!((half - C::new(0.0, PI)).norm() < 1e-9, "半周 {half}");
+    let rows = theorem_rows(&r);
+    assert_eq!(rows.len(), 1);
+    assert!((rows[0].0).norm() < 1e-9 && (rows[0].1 - 1.0).norm() < 1e-10 && rows[0].2 == 1, "{rows:?}");
+    assert!(r.marks.iter().any(|m| m.s.z.norm() < 1e-9 && m.index == Some(1) && m.residue.is_some()));
+    // 8 行目: 中の極 0, ±π（留数 1, −1, −1）。経路の外の ±2π は内訳に入れない
+    let src = "@intset((z),abs(z)=4; {d_z})(((1)/(sin z)))";
+    let (v, r, _) = report(src, "");
+    let r = r.unwrap();
+    check_partial(src, &r, v);
+    let rows = theorem_rows(&r);
+    assert_eq!(rows.len(), 3, "{rows:?}");
+    for ((a, res, k), (wa, wr)) in rows.iter().zip([(-PI, -1.0), (0.0, 1.0), (PI, -1.0)]) {
+        assert!((a - C::new(wa, 0.0)).norm() < 1e-9 && (res - C::new(wr, 0.0)).norm() < 1e-10 && *k == 1, "{rows:?}");
+    }
+    assert!((r.theorem.as_ref().unwrap().value + two_pi_i).norm() < 1e-9);
+    // 6 行目: 経路のすぐ近くの極（0.999）
+    let src = "@intset((z),abs(z)=1; {d_z})(((1)/(z-0.999)))";
+    let (v, r, _) = report(src, "");
+    let r = r.unwrap();
+    check_partial(src, &r, v);
+    let rows = theorem_rows(&r);
+    assert!(rows.len() == 1 && (rows[0].0 - 0.999).norm() < 1e-9 && (rows[0].1 - 1.0).norm() < 1e-9, "{rows:?}");
+    // 2 行目: e^z / (z − 1)、留数 e
+    let src = "@intset((z),abs(z)=2; {d_z})(((e^(z))/(z-1)))";
+    let (v, r, _) = report(src, "");
+    let r = r.unwrap();
+    check_partial(src, &r, v);
+    let rows = theorem_rows(&r);
+    assert!(rows.len() == 1 && (rows[0].1 - E).norm() < 1e-10, "{rows:?}");
+    // 中に特異点が無い: 内訳は空で 0
+    let (_, r, _) = report("@intset((z),abs(z)=1; {d_z})(z^2)", "");
+    assert!(r.unwrap().theorem.unwrap().rows.is_empty());
+}
+
+/// サンプル（コーシーの定理）: 半径を広げて極 2 をまたぐと、値が −πi から πi(e² − 1) に飛ぶ
+#[test]
+fn contour_report_radius_jump() {
+    for (radius, want) in [(1.0, C::new(0.0, -PI)), (3.0, C::new(0.0, PI * (E * E - 1.0)))] {
+        let src = format!("@intset((z),abs(z)={radius}; {{d_z}})(((e^(z))/(z(z-2))))");
+        let (v, r, _) = report(&src, "");
+        assert!((v - want).norm() < 1e-9, "{src}: {v}（正解 {want}）");
+        let r = r.unwrap();
+        check_partial(&src, &r, v);
+        let t = r.theorem.as_ref().unwrap();
+        assert_eq!(t.rows.len(), if radius < 2.0 { 1 } else { 2 });
+        assert!((t.value - want).norm() < 1e-9);
+        // 経路の外の極にも印（回転数 0・留数つき）
+        if radius < 2.0 {
+            assert!(r.marks.iter().any(|m| (m.s.z - 2.0).norm() < 1e-9 && m.index == Some(0) && m.residue.is_some_and(|x| (x - E * E / 2.0).norm() < 1e-9)), "{:?}", r.marks);
+        }
+    }
+}
+
+/// サンプル（実積分を半円の経路で）: ∮ dz/(1 + z²) = π（中の極 i、留数 −i/2）。経路は場合分けで書いた名前の経路
+#[test]
+fn contour_report_semicircle() {
+    let defs = "{gamma}(t)=@cases(3(2t/pi-1), t<=pi; 3e^(i(t-pi)))";
+    let src = "@intset({gamma}; {d_z})(1/(1+z^2))";
+    let (v, r, _) = report(src, defs);
+    assert!((v - PI).norm() < 1e-9, "{v}");
+    let r = r.unwrap();
+    assert!(r.closed);
+    check_partial(src, &r, v);
+    // 半分（実軸の上の区間 [−3, 3]）まで: 2 arctan 3
+    let mid = r.partial.iter().find(|(g, _)| (g - C::new(3.0, 0.0)).norm() < 1e-9).expect("実軸の右端の点");
+    assert!((mid.1 - 2.0 * 3f64.atan()).norm() < 1e-9, "{}", mid.1);
+    let rows = theorem_rows(&r);
+    assert!(rows.len() == 1 && (rows[0].0 - i()).norm() < 1e-9 && (rows[0].1 + i() / 2.0).norm() < 1e-10, "{rows:?}");
+    // 下の極 −i には印だけ（回転数 0）
+    assert!(r.marks.iter().any(|m| (m.s.z + i()).norm() < 1e-9 && m.index == Some(0)));
+}
+
+/// 表を出さない式: 正則でない（z̄）・閉じていない経路・真性特異点（内訳の和が合わない、か極でない特異点）
+#[test]
+fn contour_report_without_table() {
+    // z̄: 正則でないので内訳を作らない（説明も足さない）
+    let (_, r, notes) = report("@intset((z),abs(z)=1; {d_z})(conj(z))", "");
+    let r = r.unwrap();
+    assert!(r.theorem.is_none() && !r.partial.is_empty());
+    assert!(!notes.iter().any(|n| n.contains("留数")), "{notes:?}");
+    // 線分: 閉じていない。途中までの値の終点は (1 + i)³/3
+    let src = "@intset((z),0<=z<=1+i; {d_z})(z^2)";
+    let src = if report(src, "").1.is_some() { src } else { "@int(z,0,1+i)(z^2)" };
+    let (v, r, _) = report(src, "");
+    let r = r.unwrap();
+    assert!(!r.closed && r.theorem.is_none());
+    assert!((v - C::new(1.0, 1.0).powi(3) / 3.0).norm() < 1e-12);
+    check_partial(src, &r, v);
+    // e^{1/z}: 値は 2πi。特異点 0 は極でないので、内訳は出さずに説明に一言
+    let (v, r, notes) = report("@intset((z),abs(z)=1; {d_z})(e^(1/z))", "");
+    assert!((v - C::new(0.0, 2.0 * PI)).norm() < 1e-9, "{v}");
+    assert!(r.unwrap().theorem.is_none());
+    assert!(notes.iter().any(|n| n.contains("留数")), "{notes:?}");
+}

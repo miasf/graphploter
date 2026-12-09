@@ -37,6 +37,7 @@ import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh
 import { applyVolumeStyle, createVolumeMaterial, createVolumeUniforms, fogNormalsOn, fogStepMargin, regionBounds, regionNormalTexture, volumeTexture, type VolumeUniforms } from './volumeMaterial'
 import type { CapData, CutRequest, Domain, LocusData, MeshData, ParamSpan, PlotStyle } from './types'
 import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
+import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
@@ -246,6 +247,9 @@ const FAR_PLANE = new THREE.Plane(new THREE.Vector3(0, 0, 1), 1e30)
 const TRAIL_FRAMES = 80 // 約 1 回転分（再生は毎秒 30°）
 /** 軌跡の行の作図の点・線の色（文書 6 の L2） */
 const LOCUS_GRAY = '#7b8190'
+/** 複素積分の図（文書 6 の Z4）: 途中までの積分の値の点と軌跡（紫）・着く先 2πiΣRes（灰色）。特異点の × は文字の色 */
+const CONTOUR_VALUE = '#7b3fbf'
+const CONTOUR_TARGET = '#7b8190'
 /** 動かせる点（取っ手）の輪の直径（CSS の画素。文書 6 の N4。点の行の点 8 px より大きく） */
 const HANDLE_PX = 15
 
@@ -1518,6 +1522,7 @@ export class Viewer {
 
   /** 札を、押した点の右上に置く（視点が動いたら付いていく）。乗った札も同じ */
   private placePickLabel() {
+    this.placeContourLabels()
     if (this.pickLabel && this.pickAt) this.placeLabel(this.pickLabel, this.pickAt)
     if (this.hoverLabel && this.hoverAt) this.placeLabel(this.hoverLabel, this.hoverAt)
   }
@@ -6184,6 +6189,95 @@ export class Viewer {
     for (const id of [...this.paramTrails.keys()]) this.clearParamTrail(id)
   }
 
+  // ---- 複素積分の図（文書 6 の Z4）: 経路・向きの矢じり・特異点の印と留数・途中までの値の点と軌跡 ----
+
+  /** 複素積分の図の印（積分の図の行ごと）。文字は画面の上の札（HTML）で、点に付いていく（placePickLabel） */
+  private contours = new Map<number, { objs: (LineSegments2 | Dots)[]; labels: { el: HTMLDivElement; at: THREE.Vector3 }[] }>()
+
+  /**
+   * 複素積分の図を作り直す（無ければ消す）。経路・矢じり・今の経路の点は元の式の色、途中までの値の軌跡と点は紫、特異点の × は文字の色、
+   * 着く先 2πiΣRes は灰色の点。2D の座標面の上（root）に置き、図の行の下敷きより手前に描く
+   */
+  setContour(id: number, d: ContourDrawing | undefined, color: string) {
+    const old = this.contours.get(id)
+    if (old) {
+      for (const o of old.objs) {
+        this.root.remove(o)
+        if (o instanceof LineSegments2) {
+          o.geometry.dispose()
+          // 材質は次に描いた後で捨てる（▶ で描き直すたびにシェーダーを組み立て直さないように）
+          this.retired.push(o.material as THREE.Material)
+        } else this.disposeDots(o, this.retired)
+      }
+      for (const l of old.labels) l.el.remove()
+      this.contours.delete(id)
+      this.dirty = true
+    }
+    if (!d) return
+    const objs: (LineSegments2 | Dots)[] = []
+    const line = (pts: number[], c: THREE.ColorRepresentation, width: number) => {
+      if (pts.length < 6) return
+      const mat = new LineMaterial({ linewidth: width, color: c, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true })
+      mat.resolution.set(this.viewW, this.viewH)
+      const l = new LineSegments2(this.curveGeometry(new Float32Array(pts)), mat)
+      l.frustumCulled = false
+      l.raycast = () => {}
+      l.renderOrder = 6
+      objs.push(l)
+    }
+    const dot = (p: number[], c: THREE.ColorRepresentation, scale: number) => {
+      const m = this.makeDotsAt(p, () => {
+        const mm = this.dotMaterial()
+        mm.color.set(c)
+        return mm
+      }, scale, c)
+      m.renderOrder = 7
+      objs.push(m)
+    }
+    line(d.path, color, 3)
+    line(d.arrows, color, 3)
+    line(d.marks, this.theme.text, 2.5)
+    line(d.trail, CONTOUR_VALUE, 2.5)
+    if (d.target) dot(d.target, CONTOUR_TARGET, 1.3)
+    if (d.now) dot(d.now, color, 1.5)
+    if (d.value) dot(d.value, CONTOUR_VALUE, 1.5)
+    for (const o of objs) this.root.add(o)
+    const labels = d.labels.map((l) => {
+      const el = this.makeLabel(true)
+      el.className = 'contour-label'
+      Object.assign(el.style, { padding: '1px 6px', font: '12px/1.4 var(--mono, monospace)', boxShadow: 'none', opacity: '0.9', zIndex: '3' })
+      el.textContent = l.text
+      return { el, at: new THREE.Vector3(l.at[0], l.at[1], l.at[2]) }
+    })
+    this.contours.set(id, { objs, labels })
+    const style = this.styles.get(id)
+    if (style) this.styleContour(id, style)
+    this.dirty = true
+  }
+
+  /** 複素積分の図の見せる・隠す（図の行を隠せば全部） */
+  private styleContour(id: number, style: PlotStyle) {
+    const c = this.contours.get(id)
+    if (!c) return
+    const visible = style.visible !== false
+    for (const o of c.objs) o.visible = visible
+    for (const l of c.labels) l.el.hidden = !visible
+    this.dirty = true
+  }
+
+  /** 複素積分の図の文字を、点の右上に置く（毎コマ。視点が動いたら付いていく） */
+  private placeContourLabels() {
+    for (const c of this.contours.values()) {
+      for (const l of c.labels) this.placeLabel(l.el, this.root.localToWorld(l.at.clone()))
+    }
+  }
+
+  /** 複素積分の図の印の数（画面で確かめる用）: 線・点の数と文字 */
+  contourInfo(id: number): { objects: number; labels: string[] } | null {
+    const c = this.contours.get(id)
+    return c ? { objects: c.objs.length, labels: c.labels.map((l) => l.el.textContent ?? '') } : null
+  }
+
   /** 多変数の極限の経路の線（文書 2 の X0）。式ごと */
   private multiPaths = new Map<number, LineSegments2>()
 
@@ -6580,6 +6674,7 @@ export class Viewer {
   /** 色・表示/非表示・格子線などの見た目だけを変える（計算し直さない） */
   setStyle(id: number, style: PlotStyle) {
     this.setStyleInner(id, style)
+    this.styleContour(id, style)
     this.styleGpu2d(id, style)
     this.styleGpu3d(id, style)
     this.styleVolume(id, style)
@@ -6761,6 +6856,7 @@ export class Viewer {
 
   removePlot(id: number) {
     this.endFade(id)
+    this.setContour(id, undefined, '')
     this.clearRotationTrail(id)
     this.setLocus(id)
     this.setHandles(id, []) // つかんでいる間に消えても、ドラッグは続ける（描き直しの結果が届いたら画面側が置き直す）

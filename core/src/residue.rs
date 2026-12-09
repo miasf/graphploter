@@ -278,7 +278,13 @@ impl Theorem {
                 format!(r"{ind}\operatorname{{Res}}_{{z={}}} f{note}", show(r.at))
             })
             .collect();
-        let values: Vec<String> = self.rows.iter().map(|r| format!("{}({})", if r.index == 1 { String::new() } else { format!(r"{}\cdot", r.index) }, show(r.residue.value))).collect();
+        // 項が 1 つで回転数 1 なら、値に括弧を付けない（2πi((−0.5)) にしない）
+        let bare = self.rows.len() == 1 && self.rows[0].index == 1;
+        let values: Vec<String> = self
+            .rows
+            .iter()
+            .map(|r| if bare { show(r.residue.value) } else { format!("{}({})", if r.index == 1 { String::new() } else { format!(r"{}\cdot", r.index) }, show(r.residue.value)) })
+            .collect();
         format!(r"{head} = 2\pi i\left({}\right) = 2\pi i\left({}\right) = {}", terms.join(" + "), values.join(" + "), show(self.value))
     }
 }

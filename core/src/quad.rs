@@ -629,7 +629,7 @@ fn c_finite(v: C) -> bool {
 /// 止める条件は、誤差の合計 ≤ 目標 × max(|値の合計|, 10⁻³ ∫|f|)（複素数の大きさ。実部か虚部の片方が 0 の値 2πi でも、相手の大きさで止まる。
 /// 打ち消し合って 0 になる区間（$\int_{\pi/2}^{\pi} e^{4it}\,dt$）は、丸めの誤差（QUADPACK の見積もりの下限 50ε ∫|f|）の 10 倍の
 /// 絶対の誤差 10⁻¹³ ∫|f| で止める。実数の版のように区間の数の上限まで分け続けて「届かない」にしない）
-fn finite_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, b: f64, tol: Tol, budget: &Budget) -> C {
+pub(crate) fn finite_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, b: f64, tol: Tol, budget: &Budget) -> C {
     let zero = C::new(0.0, 0.0);
     let nan = C::new(f64::NAN, f64::NAN);
     if a == b {

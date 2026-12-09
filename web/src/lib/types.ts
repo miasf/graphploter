@@ -382,6 +382,8 @@ export interface PlotItem extends PlotStyle {
   integralArrows?: boolean
   /** 積分を描くための行: 進み具合のスライダーで動かす積分の変数（無ければスライダーを出さない） */
   auxSweep?: string
+  /** 積分を描くための行: 複素積分の図（文書 6 の Z4。行は被積分関数の偏角の色の下敷き。経路・途中までの値は元の式の contour から描く） */
+  auxComplex?: boolean
   /** 積分を描くための行: 端に x のある積分（累積関数）を、今の x₀ で描いた図の値の式など（#167） */
   auxAccum?: import('./latex').IntegralAccum
   /** 積分を描くための行: 1 変数の定積分の、正の部分・負の部分の値の式（D4） */
@@ -570,6 +572,8 @@ export interface PlotItem extends PlotStyle {
   value?: ShownValue
   /** 点での方向微分を定義の極限でも確かめた結果（文書 2 の W1。値の下に説明を出す。保存しない） */
   directional?: DirectionalReport
+  /** 複素積分の図と留数定理の表（文書 6 の Z4。値の下に表を出し、積分の図の行が経路と途中までの値を描く。保存しない） */
+  contour?: import('./contourView').ContourData
   /**
    * 方向微分の学習表示（文書 2 の W2。⚙ で入れる。無ければ出さない）。theta は今の向き û = (cos θ, sin θ) の θ（ラジアン。
    * 無ければ式に書いた向き）。入れている間だけ計算エンジンに PLOT_DIRECTIONAL で標本を頼む
@@ -733,6 +737,11 @@ export interface IntegralViewInfo {
   error?: string
   /** 進み具合のスライダーで動かす変数（無ければスライダーを出さない） */
   sweep?: string
+  /**
+   * 複素積分の図（文書 6 の Z4）: 今の進み具合までの積分の値・積分の値・留数定理の和（表を出せるときだけ）の文字、閉じた経路か、
+   * 途中までの値の列が無い（終点が積分の値と合わない・求められない）か。計算の結果がまだなら値は無い
+   */
+  contour?: { partial?: string; value?: string; theorem?: string; closed: boolean; missing: boolean }
   /** 線積分: 図形と値の色を選べるなら、今どちらか（true なら値の色）。選べなければ無い */
   valueColor?: boolean
   /** 値の色で塗っているなら、色の範囲 ±q の q（色の帯を出す） */
@@ -1359,6 +1368,8 @@ export type PlotResponse =
       directional?: DirectionalReport
       /** 方向微分の学習表示の標本（PLOT_DIRECTIONAL を立てた 2 変数の点での方向微分だけ。文書 2 の W2） */
       directionalLesson?: DirectionalLessonData
+      /** 複素積分の図と留数定理の表（値の出た複素積分を使う式だけ。文書 6 の Z4） */
+      contour?: import('./contourView').ContourData
       ms: number
       usedParams: string[]
       /** この式が使った定義（関数）の名前 */
