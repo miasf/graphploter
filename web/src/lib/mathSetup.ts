@@ -201,6 +201,17 @@ const SPECIAL_PAGES: { title: string; keys: ReturnType<typeof sp>[] }[] = [
 ]
 
 /**
+ * 根号の横棒。MathLive は高さ 1px の ::before で描くが、Chrome（Windows）では灰色・黒の 1px の箱が描かれず、
+ * 横棒が丸ごと消える（赤など色の付いたもの・1.5px 以上なら描かれる。2026-12-09 に確かめた）。1.5px にして避ける。
+ * 入力欄（影の DOM）と、convertLatexToMarkup で描いた式（app.css）の両方に当てる
+ */
+export const SQRT_LINE_CSS = '.ML__sqrt-line::before { min-height: max(1.5px, 0.04em); margin-top: min(-1.5px, -0.04em); }'
+
+/**
+ * 中身（.ML__content）は横に送るために、はみ出しを隠す。指数の中の根号などは MathLive の箱の計算より 2px ほど上にはみ出し、
+ * 横棒や根号の上が切れる（z^2e^{-\sqrt{x^2+y^2+z^2}}。2026-12-09）。外の箱（.ML__container）の余白 4px に、
+ * 中身の箱を上下へ広げる（負の margin と同じだけの padding なので、欄の高さと式の位置は変わらない）。
+ *
  * 独立した上付きだけを読みやすく拡大する。MathLive は下付きがあると、
  * 基準線より下の余白を含む ML__vlist-t2 を作る。その場合は計算済みの添字の寸法を使う。
  */
@@ -210,6 +221,8 @@ MATH_DISPLAY_SHEET.replaceSync(`
   .ML__msubsup > .ML__vlist-t:not(.ML__vlist-t2) > .ML__vlist-r > .ML__vlist > span > span[style*="font-size: 50%"] { font-size: 72% !important; }
   .ML__op-symbol.ML__large-op { font-family: KaTeX_Size2, "Graphploter Closed Integral Display" !important; }
   .ML__op-symbol.ML__small-op { font-family: KaTeX_Size1, "Graphploter Closed Integral Inline" !important; }
+  ${SQRT_LINE_CSS}
+  .ML__container > .ML__content { margin-top: -4px; margin-bottom: -4px; padding-top: 6px; padding-bottom: 6px; }
 `)
 
 /** 特殊関数のタブ: ページごとに層（layer）を分け、下の段の ◀ ▶ でページをめくる */
