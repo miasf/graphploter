@@ -729,7 +729,10 @@ impl Painter<'_> {
 
     /// 小箱の長さ 1 の向き（1 目のセルなら全部の向き）が値の飛び（`floor` の段差・`tan` の極）をまたぐか: 生成ベクトルが
     /// 表示範囲の対角線の 2 % より長く、同じ向きのとなりのセルの生成ベクトル（辺 2^(k−1) 本の平均。角を通る 1 本の辺では、
-    /// 極座標の中心のように 1 本だけ 0 の辺と比べてしまう）の 4 倍より長い
+    /// 極座標の中心のように 1 本だけ 0 の辺と比べてしまう）と比べて、(a) どちらよりも 4 倍より長い（段差）、または
+    /// (b) 両どなりと逆を向き、短いほうのとなりの 1.5 倍より長い（1/x 型の極。極がセルの α の所にあると、となりとの長さの比は
+    /// (1+α)/(1−α) と (2−α)/α で、両方 4 を超えることはないが、極をまたぐ辺だけ逆を向く。ふつうのたたみでは両どなりが互いに
+    /// 逆を向くので (b) にならない）
     fn jumps(&self, b: &Block, g: &[[f64; 3]; MAXK]) -> bool {
         let lo: [usize; MAXK] = b.lo.map(usize::from);
         (0..self.k).any(|i| {
@@ -750,8 +753,18 @@ impl Painter<'_> {
                 a[i] += 1;
                 self.cell_edge(a, i)
             });
-            let lens: Vec<f64> = [before, after].into_iter().flatten().flatten().map(|v| dot(v, v).sqrt()).collect();
-            !lens.is_empty() && lens.iter().all(|&l| len > 4.0 * l)
+            let near = [before.flatten(), after.flatten()];
+            let lens = near.map(|v| v.map(|v| dot(v, v).sqrt()));
+            // (a) 段差
+            let seen = lens.iter().flatten().count();
+            if seen > 0 && lens.iter().flatten().all(|&l| len > 4.0 * l) {
+                return true;
+            }
+            // (b) 1/x 型の極
+            match (near, lens) {
+                ([Some(p), Some(q)], [Some(lp), Some(lq)]) => dot(g[i], p) < 0.0 && dot(g[i], q) < 0.0 && len > 1.5 * lp.min(lq),
+                _ => false,
+            }
         })
     }
 
@@ -772,7 +785,10 @@ impl Painter<'_> {
                         let d2 = dot(d, d);
                         if d2 <= g2 && d2 > best {
                             best = d2;
-                            *out = d.map(|v| v / 8.0);
+                            // 辺の向きの成分は、辺の上を速さを変えて進むだけ（|Δ²| ≤ |g| なら辺の端を行き過ぎない）なので除く
+                            // （tan の極のとなりのように、まっすぐだが速さの大きく変わる辺で、像を両側へ大きく広げていた）
+                            let along = dot(d, g[i]) / g2;
+                            *out = std::array::from_fn(|a| (d[a] - along * g[i][a]) / 8.0);
                         }
                     }
                 }
@@ -1296,7 +1312,7 @@ impl Fitter<'_> {
         for (y, list) in seeds.iter().enumerate() {
             for seed in list.iter() {
                 let u = seed.u.map(|v| v.clamp(0.0, 1.0));
-                let mut r = Run { y, u, g: [f64::NAN; 3], cost: f64::INFINITY, jac: [[0.0; 3]; MAXK], trial: u, pred: 0.0, mu: MU0, nu: 2.0, live: true };
+                let mut r = Run { y, u, g: [f64::NAN; 3], cost: f64::INFINITY, jac: [[0.0; 3]; MAXK], trial: u, pred: 0.0, mu: MU0, nu: 2.0, second: [[0.0; MAXK]; MAXK], back: None, live: true };
                 if let Some((g, jac)) = seed.known {
                     // 計算済みの出発点: 1 回目の計算を省いて、すぐ 1 歩目を決める
                     let res = sub(ys[y], g);
@@ -1341,6 +1357,8 @@ impl Fitter<'_> {
                         r.nu = 2.0;
                     }
                     let moved = (0..k).map(|c| (r.trial[c] - r.u[c]).abs()).fold(0.0, f64::max);
+                    // 前の点のヤコビ行列が有れば（1 回目の計算でなければ）、2 階の項の更新に使う
+                    r.back = (!first).then_some(r.u);
                     r.u = r.trial;
                     r.g = g;
                     r.cost = cost;
@@ -1379,6 +1397,7 @@ impl Fitter<'_> {
             for (slot, &i) in need.iter().enumerate() {
                 let r = &mut runs[i];
                 let g = r.g;
+                let old = r.jac;
                 for c in 0..k {
                     let d = step(r.u[c]);
                     let gc = vals[slot * k + c];
@@ -1387,6 +1406,9 @@ impl Fitter<'_> {
                     r.jac[c] = if finite3(v) { v } else { [0.0; 3] };
                 }
                 let y = ys[r.y];
+                if let Some(back) = r.back {
+                    r.secant(back, &old, sub(y, r.g), k);
+                }
                 if stationary(&r.jac, sub(y, r.g), &r.u, k, stat(r.cost)) {
                     r.live = false;
                     continue;
@@ -1458,27 +1480,59 @@ struct Run {
     /// 減衰 μ と、続けて退けたときに掛ける数 ν（Nielsen の決め方）
     mu: f64,
     nu: f64,
+    /// 2 階の項 $A = -\sum_i r_i \nabla^2 G_i$ の見積もり（割線の対称ランク 1 更新。NL2SOL と同じ考え）。
+    /// たたみ（像が折り返す所）の上の点は r が 0 にならず、この項が無いとガウス・ニュートンの歩幅が行き過ぎる
+    second: [[f64; MAXK]; MAXK],
+    /// 1 つ前に採った点（そこのヤコビ行列は、次のヤコビ行列を求めるまで `jac` に残っている）
+    back: Option<[f64; MAXK]>,
     live: bool,
 }
 
 impl Run {
+    /// 2 階の項の見積もりを、前の点 `back`（ヤコビ行列 `old`）から今の点への歩みで更新する（対称ランク 1）。
+    /// 割線の条件 $A s = -(J - J_{\text{old}})^\top r$（s は歩み、r は今の点の残差）
+    fn secant(&mut self, back: [f64; MAXK], old: &[[f64; 3]; MAXK], res: [f64; 3], k: usize) {
+        let s: [f64; MAXK] = std::array::from_fn(|c| if c < k { self.u[c] - back[c] } else { 0.0 });
+        let ss = (0..k).map(|c| s[c] * s[c]).sum::<f64>();
+        if !(ss > 1e-20) {
+            return;
+        }
+        let v: [f64; MAXK] = std::array::from_fn(|c| if c < k { -dot(sub(self.jac[c], old[c]), res) - (0..k).map(|j| self.second[c][j] * s[j]).sum::<f64>() } else { 0.0 });
+        let vs = (0..k).map(|c| v[c] * s[c]).sum::<f64>();
+        let vv = (0..k).map(|c| v[c] * v[c]).sum::<f64>();
+        // 分母が小さいと更新が暴れる（対称ランク 1 のふつうの守り）
+        if !(vs.abs() > 1e-8 * (vv * ss).sqrt()) {
+            return;
+        }
+        for i in 0..k {
+            for j in 0..k {
+                self.second[i][j] += v[i] * v[j] / vs;
+            }
+        }
+    }
+
     /// 採った点から次に計算する点を決める。もう動けなければ false
     fn advance(&mut self, y: [f64; 3], k: usize) -> bool {
         let res = sub(y, self.g);
-        let d = lm_step(&self.jac, res, &self.u, (0.0, 1.0), k, self.mu);
+        let d = lm_step(&self.jac, res, &self.u, (0.0, 1.0), k, self.mu, Some(&self.second));
         let trial: [f64; MAXK] = std::array::from_fn(|c| if c < k { (self.u[c] + d[c]).clamp(0.0, 1.0) } else { 0.0 });
         if (0..k).all(|c| (trial[c] - self.u[c]).abs() < 1e-13) {
             return false;
         }
-        // 1 次式で見込む減り |r|² − |r − J δ|²（δ は箱に収めた後の歩幅）
+        // 2 次の模型で見込む減り |r|² − |r − J δ|² − δᵀ A δ（δ は箱に収めた後の歩幅）
+        let step: [f64; MAXK] = std::array::from_fn(|c| if c < k { trial[c] - self.u[c] } else { 0.0 });
         let mut jd = [0.0; 3];
+        let mut curve = 0.0;
         for c in 0..k {
             for a in 0..3 {
-                jd[a] += self.jac[c][a] * (trial[c] - self.u[c]);
+                jd[a] += self.jac[c][a] * step[c];
+            }
+            for j in 0..k {
+                curve += step[c] * self.second[c][j] * step[j];
             }
         }
         let left = sub(res, jd);
-        self.pred = self.cost - dot(left, left);
+        self.pred = self.cost - dot(left, left) - curve;
         self.trial = trial;
         true
     }
@@ -1503,10 +1557,10 @@ fn stationary(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], k: usize, to
     grad <= tol * tol * norm * dot(r, r)
 }
 
-/// レーベンバーグ・マーカートの 1 歩: $(J^\top J + \mu s I)\,\delta = J^\top r$（s は $J^\top J$ の対角の平均。
-/// たたみの近くで $J$ の列が 0 に近づいても、その向きの歩幅が暴れないよう、対角ではなく一様に足す）。
-/// 箱 [lo, hi] の端に張り付いて外を向く成分は 0 に固定して解き直す
-fn lm_step(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], bounds: (f64, f64), k: usize, mu: f64) -> [f64; MAXK] {
+/// レーベンバーグ・マーカートの 1 歩: $(J^\top J + A + \mu s I)\,\delta = J^\top r$（A は 2 階の項の見積もり `second`、
+/// s は $J^\top J$ の対角の平均。たたみの近くで $J$ の列が 0 に近づいても、その向きの歩幅が暴れないよう、対角ではなく
+/// 一様に足す）。箱 [lo, hi] の端に張り付いて外を向く成分は 0 に固定して解き直す
+fn lm_step(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], bounds: (f64, f64), k: usize, mu: f64, second: Option<&[[f64; MAXK]; MAXK]>) -> [f64; MAXK] {
     let (lo, hi) = bounds;
     let mut a = [[0.0; MAXK]; MAXK];
     let mut b = [0.0; MAXK];
@@ -1518,6 +1572,13 @@ fn lm_step(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], bounds: (f64, f
     }
     let s = (0..k).map(|i| a[i][i]).sum::<f64>() / k as f64;
     let damp = mu * s + 1e-12 * s.max(1e-300);
+    if let Some(m) = second {
+        for i in 0..k {
+            for j in 0..k {
+                a[i][j] += m[i][j];
+            }
+        }
+    }
     // 端で、下る向きが外を向く成分は固定
     let mut free: [bool; MAXK] = std::array::from_fn(|i| i < k && !pinned(u[i], b[i], bounds));
     let mut d = [0.0; MAXK];
@@ -1637,7 +1698,7 @@ impl<'a> Models<'a> {
         // 凸な問題なので、端を固定しながらのガウス・ニュートンを数回
         let mut lam = [0.0; MAXK];
         for _ in 0..3 {
-            let d = lm_step(&g, sub(y, model(&lam)), &lam, (-0.5, 0.5), k, 1e-3);
+            let d = lm_step(&g, sub(y, model(&lam)), &lam, (-0.5, 0.5), k, 1e-3, None);
             let next: [f64; MAXK] = std::array::from_fn(|l| if l < k { (lam[l] + d[l]).clamp(-0.5, 0.5) } else { 0.0 });
             let moved = (0..k).map(|l| (next[l] - lam[l]).abs()).fold(0.0, f64::max);
             lam = next;

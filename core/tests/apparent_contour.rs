@@ -612,7 +612,9 @@ fn tan_pole_leaves_a_gap() {
         for flags in [OUTLINE | NO_REFINE, OUTLINE] {
             let m = shadow_in(TAN, &TAN_RANGES, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], res, flags);
             let v = vertices(&m);
-            let inside_gap = v.iter().filter(|p| p[2] > bottom + 0.05 && p[2] < top - 0.05).count();
+            // 粗い版の切り口は、ふくらみ（N = 8 で 0.04 ほど）と格子の 1 目（0.075）だけずれる
+            let margin = if flags & NO_REFINE != 0 { 0.2 } else { 0.01 };
+            let inside_gap = v.iter().filter(|p| p[2] > bottom + margin && p[2] < top - margin).count();
             assert_eq!(inside_gap, 0, "細かさ {res}・{flags}: 間に頂点 {inside_gap} 個");
             let near = |z: f64| v.iter().filter(|p| (p[2] - z).abs() < 0.1 && p[0].abs() < 0.8 && p[1].abs() < 0.8).count();
             assert!(near(top) > 0 && near(bottom) > 0, "細かさ {res}・{flags}: 切り口の面 {} / {}", near(top), near(bottom));
@@ -726,4 +728,17 @@ fn zz_diag_n() {
         let sc = stats(&mc);
         eprintln!("res {res}: fine {fine_ms:.0} ms vol {:.4}% closed {} / coarse {coarse_ms:.0} ms vol {:.3}% closed {}", 100.0 * (s.volume / (2.0 * PI) - 1.0), s.is_closed_sheet(), 100.0 * (sc.volume / (2.0 * PI) - 1.0), sc.is_closed_sheet());
     }
+}
+
+#[test]
+#[ignore = "diag"]
+fn zz_diag_tan() {
+    let m = shadow_in(TAN, &TAN_RANGES, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 48, OUTLINE | NO_REFINE);
+    let v = vertices(&m);
+    let mut zs: Vec<f64> = v.iter().filter(|p| p[2] > -0.4 && p[2] < 0.35).map(|p| p[2]).collect();
+    zs.sort_by(|a, b| a.total_cmp(b));
+    zs.dedup_by(|a, b| (*a - *b).abs() < 1e-3);
+    eprintln!("gap z: {:?}", zs);
+    let xs: Vec<f64> = v.iter().filter(|p| p[2] > -0.4 && p[2] < 0.35).map(|p| p[0]).fold(vec![f64::INFINITY, f64::NEG_INFINITY], |a, x| vec![a[0].min(x), a[1].max(x)]);
+    eprintln!("x range {:?} stats {:?}", xs, stats(&m));
 }
