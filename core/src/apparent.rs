@@ -21,7 +21,7 @@
 //! - 周りまで全部中になった区画（[`Tiles`]）にしか写らない小箱は塗らない（4 次元の小箱は同じ所に何十回も写る）
 //! - 値が飛ぶセルの目安は、角どうしの距離ではなく、生成ベクトルがとなりのセルの辺の 4 倍を超えること（[`Painter::jumps`]）
 
-use crate::adaptive::{HashMap, HashSet};
+use crate::adaptive::HashMap;
 
 use crate::eval::{Program, ProgramSet};
 use crate::mesh::{self, Domain, Mesh, View};
@@ -165,23 +165,17 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
     let mut report = Report { flat: true, closed: true, ..Default::default() };
     let mut meshes = Vec::new();
     for (samples, progs) in src.samples.iter().zip(&src.sets) {
-        let mut tp = std::time::Instant::now();
         let pts = project_samples(samples, src.dims, view);
-        prof("project", &mut tp);
         let painter = Painter::new(&pts, src.k, src.div, dom);
         match splat(&painter, dom, q.cells, q.fine) {
             Splat::Grid(mut g) => {
-                prof("splat", &mut tp);
                 report.flat = false;
                 report.closed &= g.closed;
                 if q.fine {
                     let fit = Fitter { set: ProgramSet::new(progs), k: src.k, ranges: &src.ranges, view };
                     let herm = band(&mut g, &painter, &fit, dom);
-                    prof("band", &mut tp);
                     let (mut m, at) = nets(&g, dom);
-                    prof("nets", &mut tp);
                     place(&mut m, &at, &g, &herm, &fit, src.div);
-                    prof("place", &mut tp);
                     meshes.push(m);
                 } else {
                     meshes.push(nets(&g, dom).0);
@@ -195,14 +189,6 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
     let mesh = mesh::merge(meshes, false);
     report.triangles = mesh.indices.len() / 3;
     (mesh, report)
-}
-
-// 一時: 段ごとの時間（GP_AC_PROF があれば表示）
-pub(crate) fn prof(label: &str, t: &mut std::time::Instant) {
-    if std::env::var_os("GP_AC_PROF").is_some() {
-        eprintln!("  {label}: {:.1} ms", t.elapsed().as_secs_f64() * 1e3);
-    }
-    *t = std::time::Instant::now();
 }
 
 /// [`mesh::project`] から呼ぶ: 外側の境界のメッシュ。説明に足す文を `note` に入れる。
@@ -401,6 +387,22 @@ impl Grid {
     fn point(&self, at: usize) -> [f64; 3] {
         self.world(self.coords(at).map(|v| v as f64))
     }
+
+    /// 平行多面体の外接箱の中の格子点の番号の範囲（両端を含む。[`paint_inside`] が塗りうる点の全部。無ければ None）
+    fn span(&self, z: &Zono) -> Option<([usize; 3], [usize; 3])> {
+        let mut ilo = [0usize; 3];
+        let mut ihi = [0usize; 3];
+        for a in 0..3 {
+            let l = ((z.c[a] - z.ext[a] - self.lo[a]) / self.h).ceil().max(0.0);
+            let u = ((z.c[a] + z.ext[a] - self.lo[a]) / self.h).floor().min(self.m[a] as f64);
+            if !(l <= u) {
+                return None;
+            }
+            ilo[a] = l as usize;
+            ihi[a] = u as usize;
+        }
+        Some((ilo, ihi))
+    }
 }
 
 enum Splat {
@@ -411,16 +413,25 @@ enum Splat {
     Flat,
 }
 
-/// 格子点を TILE × TILE × TILE ずつにまとめた区画。区画とその周りの 26 区画の点が全部中なら「決まった」区画。
-/// 決まった区画の点は、周り（Surface Nets のセルの角になる範囲）が全部中なので、値がどうなっても面は変わらない。
-/// そこだけに写る小箱は塗らずに飛ばす（4 次元の小箱は、像の同じ所に何十回も重なって写るため）
+/// 格子点を TILE × TILE × TILE ずつにまとめた区画。区画の点が全部中なら「中の区画」、それに加えて周りの 26 区画も
+/// 全部中なら「決まった」区画。決まった区画の点は、周り（Surface Nets のセルの角になる範囲）が全部中なので、値がどうなっても
+/// 面は変わらない。そこだけに写る小箱は塗らずに飛ばし、塗る小箱でも決まった区画の点は塗らない
+/// （4 次元の小箱は、像の同じ所に何十回も重なって写るため）
 struct Tiles {
     n: [usize; 3],
     /// 区画の点の数と、そのうち中の点の数
     need: Vec<u16>,
     have: Vec<u16>,
-    settled: Vec<bool>,
+    /// 区画の状態（[`FULL`]・[`SETTLED`]。点が中になるにつれて上がるだけ）
+    state: Vec<u8>,
+    /// 周りの 3 × 3 × 3 区画（自分を含む。格子の外は数えない）のうち中の区画の数
+    around: Vec<u8>,
 }
+
+/// 区画の点が全部中
+const FULL: u8 = 1;
+/// 区画とその周りの 26 区画の点が全部中
+const SETTLED: u8 = 2;
 
 impl Tiles {
     fn new(m: [usize; 3]) -> Tiles {
@@ -436,68 +447,53 @@ impl Tiles {
             }
         }
         let count = need.len();
-        Tiles { n, need, have: vec![0; count], settled: vec![false; count] }
+        Tiles { n, need, have: vec![0; count], state: vec![0; count], around: vec![0; count] }
     }
 
     fn id(&self, t: [usize; 3]) -> usize {
         t[0] + self.n[0] * (t[1] + self.n[1] * t[2])
     }
 
+    /// 格子点の行 (j, l) の、区画 0 の番号（区画 ti は、これに ti を足したもの）
+    fn row(&self, j: usize, l: usize) -> usize {
+        self.id([0, j / TILE, l / TILE])
+    }
+
     /// 格子点 (i, j, l) が中になった
     fn add(&mut self, i: usize, j: usize, l: usize) {
-        let t = self.id([i / TILE, j / TILE, l / TILE]);
-        self.have[t] += 1;
-    }
-
-    fn full(&self, t: [usize; 3]) -> bool {
+        let t = [i / TILE, j / TILE, l / TILE];
         let id = self.id(t);
-        self.have[id] == self.need[id]
-    }
-
-    /// 格子点の番号の範囲 lo〜hi（両端を含む）を塗らずに飛ばしてよいか: `full_only` なら全部中の区画の中、
-    /// そうでなければ全部決まった区画の中
-    fn skip(&mut self, lo: [usize; 3], hi: [usize; 3], full_only: bool) -> bool {
-        if !full_only {
-            return self.settled(lo, hi);
+        self.have[id] += 1;
+        if self.have[id] < self.need[id] {
+            return;
         }
-        let (tlo, thi) = (lo.map(|v| v / TILE), hi.map(|v| v / TILE));
-        for tl in tlo[2]..=thi[2] {
-            for tj in tlo[1]..=thi[1] {
-                for ti in tlo[0]..=thi[0] {
-                    if !self.full([ti, tj, tl]) {
-                        return false;
+        self.state[id] = self.state[id].max(FULL);
+        // 周りの区画の数を足し、27 になったら決まった区画に（格子の端の区画は、周りが 27 個そろわないので決まらない。
+        // 端は像の外の余白）
+        let range = |a: usize| t[a].saturating_sub(1)..=(t[a] + 1).min(self.n[a] - 1);
+        for tl in range(2) {
+            for tj in range(1) {
+                for ti in range(0) {
+                    let nb = self.id([ti, tj, tl]);
+                    self.around[nb] += 1;
+                    if self.around[nb] == 27 {
+                        self.state[nb] = SETTLED;
                     }
                 }
             }
         }
-        true
     }
 
-    /// 格子点の番号の範囲 lo〜hi（両端を含む）が、全部決まった区画の中か
-    fn settled(&mut self, lo: [usize; 3], hi: [usize; 3]) -> bool {
+    /// 格子点の番号の範囲 lo〜hi（両端を含む）を塗らずに飛ばしてよいか: `full_only` なら全部中の区画の中、
+    /// そうでなければ全部決まった区画の中
+    fn skip(&self, lo: [usize; 3], hi: [usize; 3], full_only: bool) -> bool {
+        let want = if full_only { FULL } else { SETTLED };
         let (tlo, thi) = (lo.map(|v| v / TILE), hi.map(|v| v / TILE));
         for tl in tlo[2]..=thi[2] {
             for tj in tlo[1]..=thi[1] {
-                for ti in tlo[0]..=thi[0] {
-                    let t = [ti, tj, tl];
-                    let id = self.id(t);
-                    if self.settled[id] {
-                        continue;
-                    }
-                    // 周りの 26 区画も全部中（格子の端の区画は、像の外の余白なので決まらない）
-                    if (0..3).any(|a| t[a] == 0 || t[a] + 1 >= self.n[a]) {
-                        return false;
-                    }
-                    for dl in 0..3 {
-                        for dj in 0..3 {
-                            for di in 0..3 {
-                                if !self.full([ti + di - 1, tj + dj - 1, tl + dl - 1]) {
-                                    return false;
-                                }
-                            }
-                        }
-                    }
-                    self.settled[id] = true;
+                let row = self.id([0, tj, tl]);
+                if self.state[row + tlo[0]..=row + thi[0]].iter().any(|&s| s < want) {
+                    return false;
                 }
             }
         }
@@ -820,17 +816,12 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
     let mut deferred = Vec::new();
     let mut later = true;
     let on_face = |b: &Block| (0..k).any(|i| b.lo[i] == 0 || usize::from(b.hi[i]) == div);
-    let mut cnt = [0usize; 8];
-    let mut paint_ns = 0u128;
-    let t_splat = std::time::Instant::now();
     loop {
-        cnt[0] += 1;
         let Some(mut b) = stack.pop() else {
             if !later || deferred.is_empty() {
                 break;
             }
             later = false;
-            if std::env::var_os("GP_AC_PROF").is_some() { eprintln!("    face pass done {:.1} ms (paint {:.1})", t_splat.elapsed().as_secs_f64()*1e3, paint_ns as f64 * 1e-6); }
             std::mem::swap(&mut stack, &mut deferred);
             continue;
         };
@@ -839,7 +830,6 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
             continue;
         }
         let leaf = painter.is_leaf(&b);
-        if leaf { cnt[1] += 1; } else { cnt[2] += 1; }
         let Some(corner) = painter.corners(&b) else {
             if !leaf {
                 split(&b, k, &mut stack);
@@ -849,11 +839,10 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
         // 大きい小箱: 角の外接箱が決まった区画の中なら、中の標本全部の外接箱を調べ、それも決まった区画の中なら
         // 中の小箱を全部飛ばす（分けてから 1 目ずつ確かめるより速い。決まった区画の中は、どう塗っても面が変わらない）
         if !leaf {
-            let mut inside = |lo: &[[f64; 3]], pad: f64| corner_box(&grid, lo, pad).is_none_or(|(ilo, ihi)| tiles.skip(ilo, ihi, fine));
+            let inside = |lo: &[[f64; 3]], pad: f64| corner_box(&grid, lo, pad).is_none_or(|(ilo, ihi)| tiles.skip(ilo, ihi, fine));
             if inside(&corner[..1 << k], eps) {
                 if let Some((lo, hi, pad)) = painter.sample_box(&b) {
                     if inside(&[lo, hi], pad + eps) {
-                        cnt[6] += 1;
                         continue;
                     }
                 }
@@ -874,11 +863,11 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
         if leaf && painter.jumps(&b, &g) {
             continue;
         }
-        // 塗る範囲（角の外接箱を、ずれ・ふくらみの分だけ広げたもの）が全部決まった区画なら飛ばす
+        // 塗る範囲が全部決まった区画（`fine` なら中の区画）なら飛ばす。先に、角の外接箱をずれ・ふくらみの上限だけ
+        // 広げた範囲（平行多面体の外接箱を含む）で安く見て、次に平行多面体の外接箱の中の格子点（塗る点の全部）で見る
         let pad = 2.0 * e + eps + if leaf { (0..k).map(|i| dot(g[i], g[i]).sqrt()).sum::<f64>() / 8.0 } else { 0.0 };
         if let Some((ilo, ihi)) = corner_box(&grid, &corner[..1 << k], pad) {
             if tiles.skip(ilo, ihi, fine) {
-                cnt[3] += 1;
                 continue;
             }
         } else {
@@ -886,39 +875,19 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
         }
         b.e = e;
         let Some(z) = painter.zono(&b, c, &g, eps) else { continue };
+        let Some((ilo, ihi)) = grid.span(&z) else { continue };
+        if tiles.skip(ilo, ihi, fine) {
+            continue;
+        }
         let id = grid.blocks.len() as u32;
         grid.blocks.push(b);
-        if leaf { cnt[4] += 1; } else { cnt[5] += 1; }
-        let tq = std::time::Instant::now();
-        cnt[7] += paint_inside(&mut grid, &mut tiles, &z, id);
-        paint_ns += tq.elapsed().as_nanos();
-    }
-    if std::env::var_os("GP_AC_PROF2").is_some() && k == 4 {
-        // 一時: 最後まで決まらない区画に触れる 1 目のセルの数（塗るしかないセルの数の下限）
-        let mut need = 0usize;
-        let mut face_need = 0usize;
-        let n = div;
-        for i4 in 0..n { for i3 in 0..n { for i2 in 0..n { for i1 in 0..n {
-            let b = Block { lo: [i1 as u16, i2 as u16, i3 as u16, i4 as u16], hi: [i1 as u16 + 1, i2 as u16 + 1, i3 as u16 + 1, i4 as u16 + 1], e: 0.0 };
-            let Some(corner) = painter.corners(&b) else { continue };
-            let (_, g) = painter.fit(&corner);
-            let pad = 2.0 * painter.corner_deviation(&corner, painter.fit(&corner).0, &g) + eps + (0..k).map(|i| dot(g[i], g[i]).sqrt()).sum::<f64>() / 8.0;
-            if let Some((ilo, ihi)) = corner_box(&grid, &corner[..16], pad) {
-                if !tiles.settled(ilo, ihi) { need += 1; if on_face(&b) { face_need += 1; } }
-            }
-        }}}}
-        eprintln!("    splat: 塗るしかない 1 目 {need}（箱の面 {face_need}）");
-    }
-    if std::env::var_os("GP_AC_PROF").is_some() {
-        eprintln!("    splat: 中ごと飛ばした {}", cnt[6]);
-        eprintln!("    splat: 取り出し {} 1目 {} 大きい {} 飛ばした {} 塗った 1目 {} 大きい {} 格子 {:?} 塗る {:.1} ms 点 {}", cnt[0], cnt[1], cnt[2], cnt[3], cnt[4], cnt[5], grid.m, paint_ns as f64 * 1e-6, cnt[7]);
+        // 塗る点を減らす: 決まった区画は面に効かない。`fine` なら中の区画も（深さは帯の点を選ぶのに使うだけ）
+        paint_inside(&mut grid, &mut tiles, &z, id, if fine { FULL } else { SETTLED });
     }
     if !grid.phi.iter().any(|&v| v < 0.0) {
         return Splat::Flat;
     }
-    let mut tq = std::time::Instant::now();
     painter.outside(&mut grid, eps);
-    prof("    outside", &mut tq);
     Splat::Grid(grid)
 }
 
@@ -965,60 +934,101 @@ fn split(b: &Block, k: usize, stack: &mut Vec<Block>) {
 }
 
 /// 平行多面体の中の格子点に、深さ（面までの距離）を塗る。格子の行（x の向き）ごとに、帯の条件から入る範囲を先に求める
-fn paint_inside(grid: &mut Grid, tiles: &mut Tiles, z: &Zono, id: u32) -> usize {
-    let mut tested = 0usize;
+fn paint_inside(grid: &mut Grid, tiles: &mut Tiles, z: &Zono, id: u32, trim: u8) {
     let h = grid.h;
-    let mut ilo = [0usize; 3];
-    let mut ihi = [0usize; 3];
-    for a in 0..3 {
-        let l = ((z.c[a] - z.ext[a] - grid.lo[a]) / h).ceil().max(0.0);
-        let u = ((z.c[a] + z.ext[a] - grid.lo[a]) / h).floor().min(grid.m[a] as f64);
-        if !(l <= u) {
-            return tested;
-        }
-        ilo[a] = l as usize;
-        ihi[a] = u as usize;
-    }
+    let Some((ilo, ihi)) = grid.span(z) else { return };
     let nf = z.nf;
+    // 帯を薄い順に（空の行を早く見つける）
+    let mut ord = [0usize; MAXF];
+    for (f, o) in ord.iter_mut().enumerate().take(nf) {
+        *o = f;
+    }
+    ord[..nf].sort_unstable_by(|&a, &b| z.b[a].total_cmp(&z.b[b]));
     // 帯 f の値 n̂·(y − c) = base[f] + i·step[f][0] + j·step[f][1] + l·step[f][2]
     let base: [f64; MAXF] = std::array::from_fn(|f| if f < nf { dot(z.n[f], sub(grid.lo, z.c)) } else { 0.0 });
     let step: [[f64; 3]; MAXF] = std::array::from_fn(|f| z.n[f].map(|v| v * h));
     // 行の向きの 1 歩の逆数（割り算を行ごとにしない。行の向きに垂直な帯は 0）
     let inv: [f64; MAXF] = std::array::from_fn(|f| if f < nf && step[f][0].abs() >= 1e-300 { 1.0 / step[f][0] } else { 0.0 });
+    // 外接箱の行の範囲 i ∈ [x0, x1] で i·step[f][0] がとる値の最小・最大（行が帯に掛かりうるかを、行の前に見る）
+    let (x0, x1) = (ilo[0] as f64, ihi[0] as f64);
+    let reach: [(f64, f64); MAXF] = std::array::from_fn(|f| {
+        let (p, q) = (x0 * step[f][0], x1 * step[f][0]);
+        (p.min(q), p.max(q))
+    });
     // この平行多面体で塗れるいちばん深い値（帯の幅の最小）。もうそれより深い点は調べない
-    let deepest = -(z.b[..nf].iter().cloned().fold(f64::INFINITY, f64::min)) as f32;
+    let deepest = -z.b[ord[0]] as f32;
     // いちばん薄い帯
-    let thin = (0..nf).min_by(|&a, &b| z.b[a].total_cmp(&z.b[b])).unwrap_or(0);
+    let thin = ord[0];
     for l in ilo[2]..=ihi[2] {
-        for j in ilo[1]..=ihi[1] {
+        // この面（l）で行 j が全部の帯に掛かりうる範囲（−b ≤ base + i s₀ + j s₁ + l s₂ ≤ b となる i が外接箱にある）。
+        // 丸めで行を落とさないよう、少し広げる（行の中は下で厳密に確かめる）
+        let (mut jfrom, mut jto) = (ilo[1] as f64, ihi[1] as f64);
+        for f in 0..nf {
+            let c = base[f] + l as f64 * step[f][2];
+            let (lo_v, hi_v) = (-z.b[f] - reach[f].1 - c, z.b[f] - reach[f].0 - c);
+            let s1 = step[f][1];
+            if s1.abs() < 1e-300 {
+                if !(lo_v <= 0.0 && 0.0 <= hi_v) {
+                    jfrom = f64::INFINITY;
+                }
+                continue;
+            }
+            let (t0, t1) = (lo_v / s1, hi_v / s1);
+            jfrom = jfrom.max(t0.min(t1));
+            jto = jto.min(t0.max(t1));
+        }
+        if !(jfrom <= jto + 2e-9) {
+            continue;
+        }
+        let (jfrom, jto) = (((jfrom - 1e-9).ceil() as usize).max(ilo[1]), ((jto + 1e-9).floor() as usize).min(ihi[1]));
+        let (ti0, ti1) = (ilo[0] / TILE, ihi[0] / TILE);
+        for j in jfrom..=jto {
+            // 外接箱の行が全部決まった区画なら塗らない（値がどうなっても面は変わらない）
+            let trow = tiles.row(j, l);
+            if tiles.state[trow + ti0..=trow + ti1].iter().all(|&s| s >= trim) {
+                continue;
+            }
             let mut a0 = [0.0; MAXF];
-            let (mut from, mut to) = (ilo[0] as f64, ihi[0] as f64);
-            for f in 0..nf {
+            let (mut from, mut to) = (x0, x1);
+            for &f in &ord[..nf] {
                 a0[f] = base[f] + j as f64 * step[f][1] + l as f64 * step[f][2];
                 let b = z.b[f];
                 if inv[f] == 0.0 {
                     if a0[f].abs() >= b {
                         from = f64::INFINITY;
                     }
-                    continue;
+                } else {
+                    let (t0, t1) = ((-b - a0[f]) * inv[f], (b - a0[f]) * inv[f]);
+                    from = from.max(t0.min(t1));
+                    to = to.min(t0.max(t1));
                 }
-                let (t0, t1) = ((-b - a0[f]) * inv[f], (b - a0[f]) * inv[f]);
-                from = from.max(t0.min(t1));
-                to = to.min(t0.max(t1));
+                if !(from <= to) {
+                    break;
+                }
             }
             if !(from <= to) {
                 continue;
             }
             let row = grid.at(0, j, l);
+            // 両端の決まった区画の点は塗らない（区画 0 は格子の端なので決まらない。下の引き算は 0 を下回らない）
+            let (mut first, mut last) = (from.ceil() as usize, to.floor() as usize);
+            while first <= last && tiles.state[trow + first / TILE] >= trim {
+                first = (first / TILE + 1) * TILE;
+            }
+            while first <= last && tiles.state[trow + last / TILE] >= trim {
+                last = last / TILE * TILE - 1;
+            }
+            if first > last {
+                continue;
+            }
             let (a0f, sf, bf) = (a0[thin], step[thin][0], z.b[thin]);
-            for i in from.ceil() as usize..=to.floor() as usize {
+            for i in first..=last {
                 let old = grid.phi[row + i];
                 // いちばん薄い帯だけで見た深さ（本当の深さ以上）より深く塗ってある点は、もう調べない
                 // （塗る点の 9 割以上はここで終わる。4 次元の小箱は同じ所に何十回も重なって写るため）
                 if old <= deepest || old <= -((bf - (a0f + i as f64 * sf).abs()) as f32) {
                     continue;
                 }
-                tested += 1;
                 let mut s = f64::INFINITY;
                 for f in 0..nf {
                     s = s.min(z.b[f] - (a0[f] + i as f64 * step[f][0]).abs());
@@ -1036,7 +1046,6 @@ fn paint_inside(grid: &mut Grid, tiles: &mut Tiles, z: &Zono, id: u32) -> usize 
             }
         }
     }
-    tested
 }
 
 impl Painter<'_> {
@@ -1190,14 +1199,21 @@ const TAU: f64 = 1e-4;
 /// いちばん近い点の距離がこれ（h に対して）より大きければ局所解とみなして使わない（帯の点から像までは 1 目ほど）
 const LOCAL: f64 = 2.0;
 /// レーベンバーグ・マーカートの反復の上限
-const LM_ITERS: usize = 20;
+const LM_ITERS: usize = 60;
 /// ヤコビ行列の前進差分の幅（媒介変数の範囲の幅に対して）
 const DELTA: f64 = 1e-7;
 /// 止める条件: 動ける向きの下る向き $J^\top r$ が $\lVert J\rVert\,\lVert r\rVert$ のこの割合より小さい
 /// （r と像の接空間のなす角が 90° からこれだけ以内。法線の向きの誤差）
 const STATIONARY: f64 = 1e-5;
+/// 帯の格子点のうち、像からはっきり離れた（外の）点の止める目安。その点のいちばん近い点は、接平面（QEF）と頂点を寄せる
+/// 出発点に使うだけで、頂点は [`place`] で改めて寄せるので、粗くてよい
+const ROUGH: f64 = 1e-2;
 /// 点ごとの出発点の数の上限
 const MAX_STARTS: usize = 2;
+/// 歩幅がこれ（[0, 1] にそろえた媒介変数で）以下になったら止める（ほとんどガウス・ニュートンの歩幅のとき）
+const STEP_DONE: f64 = 1e-6;
+/// 「ほとんどガウス・ニュートン」とみなす減衰 μ の上限
+const GN_MU: f64 = 1e-3;
 /// 減衰 μ の始めの値（$J^\top J$ の対角の平均に対して。出発点は 1 目ほどの所なので小さく）
 const MU0: f64 = 1e-4;
 
@@ -1250,13 +1266,17 @@ impl Fitter<'_> {
     }
 
     /// 2.3 の最小化 $\min_{u \in [0,1]^k} \frac12\lVert G(u) - y\rVert^2$ を、点ごとの出発点から、点を全部まとめて進める
-    /// （レーベンバーグ・マーカート。反復ごとに式を 1 回、点 × (1 + k) 個まとめて計算する。ヤコビ行列は前進差分）。
-    /// 出発点のうち距離がいちばん小さい答え（出発点が無い・どれも計算できなければ None）。距離が `tol` 以下になったら止める
-    fn nearest(&self, ys: &[[f64; 3]], seeds: &[Vec<Seed>], tol: f64) -> Vec<Option<Near>> {
+    /// （レーベンバーグ・マーカート。ヤコビ行列は前進差分）。1 回の反復は 2 段で、(A) 次の点だけをまとめて計算して採るか
+    /// 決め、(B) 採って続ける点のヤコビ行列を、k 個ずらした点をまとめて計算して求める（退けた点・止めた点のヤコビ行列は
+    /// 計算しない）。出発点のうち距離がいちばん小さい答え（出発点が無い・どれも計算できなければ None）。
+    /// 距離が `tol` 以下になったら止める
+    fn nearest(&self, ys: &[[f64; 3]], seeds: &[&[Seed]], tol: f64, rough: f64) -> Vec<Option<Near>> {
         let k = self.k;
+        // 距離 rough より遠い点の止める目安
+        let stat = |cost: f64| if cost > rough * rough { ROUGH } else { STATIONARY };
         let mut runs: Vec<Run> = Vec::new();
         for (y, list) in seeds.iter().enumerate() {
-            for seed in list {
+            for seed in list.iter() {
                 let u = seed.u.map(|v| v.clamp(0.0, 1.0));
                 let mut r = Run { y, u, g: [f64::NAN; 3], cost: f64::INFINITY, jac: [[0.0; 3]; MAXK], trial: u, pred: 0.0, mu: MU0, nu: 2.0, live: true };
                 if let Some((g, jac)) = seed.known {
@@ -1265,7 +1285,7 @@ impl Fitter<'_> {
                     r.g = g;
                     r.cost = dot(res, res);
                     r.jac = jac;
-                    r.live = r.cost.is_finite() && !(r.cost <= tol * tol || stationary(&jac, res, &u, k)) && r.advance(ys[y], k);
+                    r.live = r.cost.is_finite() && !(r.cost <= tol * tol || stationary(&jac, res, &u, k, stat(r.cost))) && r.advance(ys[y], k);
                 }
                 runs.push(r);
             }
@@ -1275,56 +1295,44 @@ impl Fitter<'_> {
         let mut us = Vec::new();
         let mut vals = Vec::new();
         let mut live: Vec<usize> = (0..runs.len()).collect();
+        let mut need: Vec<usize> = Vec::new();
         for _ in 0..=LM_ITERS {
             live.retain(|&i| runs[i].live);
             if live.is_empty() {
                 break;
             }
+            // (A) 次の点
             us.clear();
-            for &i in &live {
-                let t = runs[i].trial;
-                us.push(t);
-                for c in 0..k {
-                    let mut v = t;
-                    v[c] += step(t[c]);
-                    us.push(v);
-                }
-            }
+            us.extend(live.iter().map(|&i| runs[i].trial));
             self.eval(&us, &mut vals);
+            need.clear();
             for (slot, &i) in live.iter().enumerate() {
                 let r = &mut runs[i];
-                let at = slot * (k + 1);
-                let g = vals[at];
+                let g = vals[slot];
                 let y = ys[r.y];
                 let res = sub(y, g);
                 let cost = dot(res, res);
                 let first = r.cost == f64::INFINITY;
                 if cost < r.cost {
                     // 採る（NaN は採らない）。μ は、見込みどおりに減ったか（比 ρ）で決める（Nielsen）
+                    let mut newton = false;
                     if !first {
                         let rho = if r.pred > 0.0 { (r.cost - cost) / r.pred } else { 0.0 };
+                        newton = r.mu <= GN_MU && rho >= 0.25;
                         r.mu = (r.mu * (1.0 / 3.0f64).max(1.0 - (2.0 * rho - 1.0).powi(3))).max(1e-15);
                         r.nu = 2.0;
-                    }
-                    let mut jac = [[0.0; 3]; MAXK];
-                    for (c, col) in jac.iter_mut().enumerate().take(k) {
-                        let d = step(r.trial[c]);
-                        let gc = vals[at + 1 + c];
-                        let v = [(gc[0] - g[0]) / d, (gc[1] - g[1]) / d, (gc[2] - g[2]) / d];
-                        // となりが計算できない向きには動かない
-                        if finite3(v) {
-                            *col = v;
-                        }
                     }
                     let moved = (0..k).map(|c| (r.trial[c] - r.u[c]).abs()).fold(0.0, f64::max);
                     r.u = r.trial;
                     r.g = g;
                     r.cost = cost;
-                    r.jac = jac;
-                    if cost <= tol * tol || (!first && moved < 1e-12) || stationary(&r.jac, res, &r.u, k) {
+                    // ほとんどガウス・ニュートンの歩幅が見込みどおりに十分小さくなったら、その先は調べない
+                    // （止まった点の $J^\top r$ は 2 階の項 × 歩幅ほどで、[`STATIONARY`] の目安より小さい）
+                    if cost <= tol * tol || (!first && moved < 1e-12) || (newton && moved <= STEP_DONE * stat(cost) / STATIONARY) {
                         r.live = false;
                         continue;
                     }
+                    need.push(i);
                 } else {
                     // 出発点そのものが計算できない・μ が大きくなりすぎた（もう動けない）
                     r.mu *= r.nu;
@@ -1333,6 +1341,37 @@ impl Fitter<'_> {
                         r.live = false;
                         continue;
                     }
+                    r.live = r.advance(y, k);
+                }
+            }
+            if need.is_empty() {
+                continue;
+            }
+            // (B) 採った点のヤコビ行列
+            us.clear();
+            for &i in &need {
+                let t = runs[i].u;
+                for c in 0..k {
+                    let mut v = t;
+                    v[c] += step(t[c]);
+                    us.push(v);
+                }
+            }
+            self.eval(&us, &mut vals);
+            for (slot, &i) in need.iter().enumerate() {
+                let r = &mut runs[i];
+                let g = r.g;
+                for c in 0..k {
+                    let d = step(r.u[c]);
+                    let gc = vals[slot * k + c];
+                    let v = [(gc[0] - g[0]) / d, (gc[1] - g[1]) / d, (gc[2] - g[2]) / d];
+                    // となりが計算できない向きには動かない
+                    r.jac[c] = if finite3(v) { v } else { [0.0; 3] };
+                }
+                let y = ys[r.y];
+                if stationary(&r.jac, sub(y, r.g), &r.u, k, stat(r.cost)) {
+                    r.live = false;
+                    continue;
                 }
                 r.live = r.advance(y, k);
             }
@@ -1345,6 +1384,29 @@ impl Fitter<'_> {
             let dist = r.cost.sqrt();
             if out[r.y].is_none_or(|n| dist < n.dist) {
                 out[r.y] = Some(Near { u: r.u, q: r.g, dist, jac: r.jac });
+            }
+        }
+        out
+    }
+}
+
+impl Fitter<'_> {
+    /// [`Fitter::nearest`] を、まず点ごとに最初の出発点だけで進め、答えが `enough` を満たさない点だけ残りの出発点で
+    /// 進め直す（距離のいちばん小さい答えを取る）。出発点を全部いっぺんに進めるより、式の計算が少ない
+    fn nearest_first(&self, ys: &[[f64; 3]], seeds: &[&[Seed]], tol: f64, rough: f64, enough: impl Fn(usize, &Near) -> bool) -> Vec<Option<Near>> {
+        let first: Vec<&[Seed]> = seeds.iter().map(|s| &s[..s.len().min(1)]).collect();
+        let mut out = self.nearest(ys, &first, tol, rough);
+        let again: Vec<usize> = (0..ys.len()).filter(|&i| seeds[i].len() > 1 && !out[i].is_some_and(|nr| enough(i, &nr))).collect();
+        if again.is_empty() {
+            return out;
+        }
+        let ys2: Vec<[f64; 3]> = again.iter().map(|&i| ys[i]).collect();
+        let rest: Vec<&[Seed]> = again.iter().map(|&i| &seeds[i][1..]).collect();
+        for (&i, nr) in again.iter().zip(self.nearest(&ys2, &rest, tol, rough)) {
+            if let Some(nr) = nr {
+                if out[i].is_none_or(|o| nr.dist < o.dist) {
+                    out[i] = Some(nr);
+                }
             }
         }
         out
@@ -1410,7 +1472,7 @@ fn pinned(u: f64, b: f64, (lo, hi): (f64, f64)) -> bool {
 }
 
 /// 止まった点か: 動ける成分の $J^\top r$ が $\lVert J\rVert_F \lVert r\rVert$ の [`STATIONARY`] 倍以下（KKT の条件）
-fn stationary(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], k: usize) -> bool {
+fn stationary(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], k: usize, tol: f64) -> bool {
     let mut grad = 0.0;
     let mut norm = 0.0;
     for c in 0..k {
@@ -1420,7 +1482,7 @@ fn stationary(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], k: usize) ->
             grad += b * b;
         }
     }
-    grad <= STATIONARY * STATIONARY * norm * dot(r, r)
+    grad <= tol * tol * norm * dot(r, r)
 }
 
 /// レーベンバーグ・マーカートの 1 歩: $(J^\top J + \mu s I)\,\delta = J^\top r$（s は $J^\top J$ の対角の平均。
@@ -1521,10 +1583,24 @@ fn distinct_starts(cand: impl IntoIterator<Item = [f64; MAXK]>, k: usize, div: u
 struct Models<'a> {
     painter: &'a Painter<'a>,
     blocks: &'a [Block],
-    memo: HashMap<u32, Option<([f64; 3], [[f64; 3]; MAXK])>>,
+    /// 小箱の番号ごとの 1 次式（まだ作っていなければ None、角が計算できない小箱は Some(None)）
+    memo: Vec<Option<Option<([f64; 3], [[f64; 3]; MAXK])>>>,
 }
 
-impl Models<'_> {
+impl<'a> Models<'a> {
+    fn new(painter: &'a Painter<'a>, blocks: &'a [Block]) -> Models<'a> {
+        Models { painter, blocks, memo: vec![None; blocks.len()] }
+    }
+
+    /// 小箱の 1 次式（中心 c と生成ベクトル g。角が計算できない小箱は None）
+    fn model(&mut self, id: u32) -> Option<([f64; 3], [[f64; 3]; MAXK])> {
+        let (painter, blocks) = (self.painter, self.blocks);
+        *self.memo[id as usize].get_or_insert_with(|| {
+            let b = blocks[id as usize];
+            painter.corners(&b).map(|corner| painter.fit(&corner))
+        })
+    }
+
     /// 小箱の 1 次式 $c + \sum_l \lambda_l g_l$（$\lambda \in [-\frac12, \frac12]^k$）で y にいちばん近い点を、
     /// 媒介変数（[0, 1]^k）に直したものと、1 次式での距離
     fn start(&mut self, id: u32, y: [f64; 3]) -> Option<([f64; MAXK], f64)> {
@@ -1542,13 +1618,14 @@ impl Models<'_> {
         };
         // 凸な問題なので、端を固定しながらのガウス・ニュートンを数回
         let mut lam = [0.0; MAXK];
-        for _ in 0..k + 2 {
+        for _ in 0..3 {
             let d = lm_step(&g, sub(y, model(&lam)), &lam, (-0.5, 0.5), k, 1e-3);
             let next: [f64; MAXK] = std::array::from_fn(|l| if l < k { (lam[l] + d[l]).clamp(-0.5, 0.5) } else { 0.0 });
             let moved = (0..k).map(|l| (next[l] - lam[l]).abs()).fold(0.0, f64::max);
             lam = next;
-            // 出発点なので、細かく解ききらなくてよい（続きはいちばん近い点の反復がする）
-            if moved < 1e-6 {
+            // 出発点なので、細かく解ききらなくてよい（続きはいちばん近い点の反復がする。1 次式のずれ（2 階の項）は
+            // 1 目の 1/1000 の誤差よりずっと大きい）
+            if moved < 1e-3 {
                 break;
             }
         }
@@ -1566,59 +1643,55 @@ impl Models<'_> {
         dist.is_finite().then_some((u, dist))
     }
 
-    /// 小箱の 1 次式（中心 c と生成ベクトル g。角が計算できない小箱は None）
-    fn model(&mut self, id: u32) -> Option<([f64; 3], [[f64; 3]; MAXK])> {
-        let (painter, blocks) = (self.painter, self.blocks);
-        *self.memo.entry(id).or_insert_with(|| {
-            let b = blocks[id as usize];
-            painter.corners(&b).map(|corner| painter.fit(&corner))
-        })
-    }
-
-    /// 格子点の出発点: その点ととなり（6 方向。無ければ周りの 26 点）を塗った小箱のうち、中心が y に近い
-    /// [`MAX_STARTS`] + 1 個の 1 次式で、y に近いものから [`MAX_STARTS`] 個（ほぼ同じ所の出発点は 1 つにまとめる）
-    fn starts_at(&mut self, g: &Grid, at: usize) -> Vec<Seed> {
+    /// 格子点の出発点を `out` に足す: その点ととなり（6 方向。無ければ周りの 26 点）を塗った小箱のうち、中心が y に近い
+    /// [`MAX_STARTS`] 個の 1 次式で、y に近いものから（ほぼ同じ所の出発点は 1 つにまとめる）
+    fn starts_at(&mut self, g: &Grid, at: usize, out: &mut Vec<Seed>) {
         let y = g.point(at);
         let p = g.coords(at);
-        let mut ids: Vec<u32> = Vec::new();
-        let take = |ids: &mut Vec<u32>, q: [usize; 3]| {
+        let mut ids = [u32::MAX; 27];
+        let mut n = 0;
+        let take = |ids: &mut [u32; 27], n: &mut usize, q: [usize; 3]| {
             let id = g.cell[g.at(q[0], q[1], q[2])];
-            if id != u32::MAX && !ids.contains(&id) {
-                ids.push(id);
+            if id != u32::MAX && !ids[..*n].contains(&id) {
+                ids[*n] = id;
+                *n += 1;
             }
         };
-        take(&mut ids, p);
+        take(&mut ids, &mut n, p);
         for a in 0..3 {
             if p[a] > 0 {
                 let mut q = p;
                 q[a] -= 1;
-                take(&mut ids, q);
+                take(&mut ids, &mut n, q);
             }
             if p[a] < g.m[a] {
                 let mut q = p;
                 q[a] += 1;
-                take(&mut ids, q);
+                take(&mut ids, &mut n, q);
             }
         }
-        if ids.is_empty() {
+        if n == 0 {
             for q in around(g, p) {
-                take(&mut ids, q);
+                take(&mut ids, &mut n, q);
             }
         }
-        if ids.len() > MAX_STARTS + 1 {
-            let mut near: Vec<(u32, f64)> = ids
-                .iter()
-                .map(|&id| (id, self.model(id).map_or(f64::INFINITY, |(c, _)| dot(sub(y, c), sub(y, c)))))
-                .collect();
-            near.sort_by(|a, b| a.1.total_cmp(&b.1));
-            ids = near.iter().take(MAX_STARTS + 1).map(|e| e.0).collect();
+        // 中心の近い小箱だけ 1 次式を解く
+        let mut near: [(u32, f64); 27] = [(u32::MAX, f64::INFINITY); 27];
+        for (slot, &id) in near.iter_mut().zip(&ids[..n]) {
+            *slot = (id, self.model(id).map_or(f64::INFINITY, |(c, _)| dot(sub(y, c), sub(y, c))));
         }
-        let mut cand: Vec<([f64; MAXK], f64)> = ids.iter().filter_map(|&id| self.start(id, y)).collect();
-        cand.sort_by(|a, b| a.1.total_cmp(&b.1));
-        distinct_starts(cand.into_iter().map(|c| c.0), self.painter.k, self.painter.div, MAX_STARTS)
-            .into_iter()
-            .map(Seed::at)
-            .collect()
+        near[..n].sort_unstable_by(|a, b| a.1.total_cmp(&b.1));
+        let mut cand = [([0.0; MAXK], f64::INFINITY); MAX_STARTS];
+        let mut m = 0;
+        for &(id, _) in near[..n].iter().take(MAX_STARTS) {
+            if let Some(c) = self.start(id, y) {
+                cand[m] = c;
+                m += 1;
+            }
+        }
+        cand[..m].sort_unstable_by(|a, b| a.1.total_cmp(&b.1));
+        let (k, div) = (self.painter.k, self.painter.div);
+        out.extend(distinct_starts(cand[..m].iter().map(|c| c.0), k, div, MAX_STARTS).into_iter().map(Seed::at));
     }
 }
 
@@ -1660,11 +1733,38 @@ fn verdict(nr: &Near, h: f64) -> Option<bool> {
     }
 }
 
+/// 帯の格子点ごとの値。格子点の番号から値の位置への表（無ければ u32::MAX）と、(格子点の番号, 値) の列
+struct PointMap<T> {
+    slot: Vec<u32>,
+    vals: Vec<(usize, T)>,
+}
+
+impl<T> PointMap<T> {
+    fn new(points: usize) -> PointMap<T> {
+        PointMap { slot: vec![u32::MAX; points], vals: Vec::new() }
+    }
+
+    fn get(&self, at: usize) -> Option<&T> {
+        let s = self.slot[at];
+        (s != u32::MAX).then(|| &self.vals[s as usize].1)
+    }
+
+    fn insert(&mut self, at: usize, v: T) {
+        match self.slot[at] {
+            u32::MAX => {
+                self.slot[at] = self.vals.len() as u32;
+                self.vals.push((at, v));
+            }
+            s => self.vals[s as usize].1 = v,
+        }
+    }
+}
+
 /// 2.5 の 4: 帯（面の通る目の角）の格子点を、いちばん近い点で確かめる。中で φ < −h/2 の点は確かなので見ない。
 /// 距離が τ 以下なら中、より大きければ外で、外の点には [`Herm`] を残し、φ を距離にする。
 /// 塗る段と中・外が食い違う点があれば、その周りの目の角を帯に足して 1 回だけやり直す。
 /// 食い違いは、塗る段の外（中）から 6 方向にたどれるものだけを受け入れる（像の中に孤立した外の点 = 泡を作らない）
-fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> HashMap<u32, Herm> {
+fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> PointMap<Herm> {
     let h = g.h;
     let deep = (-0.5 * h) as f32;
     let mut seen = vec![false; g.phi.len()];
@@ -1690,13 +1790,13 @@ fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> HashMap<u
         }
     }
     let blocks = std::mem::take(&mut g.blocks);
-    let mut models = Models { painter, blocks: &blocks, memo: HashMap::default() };
-    let mut found: HashMap<usize, Near> = HashMap::default();
+    let mut models = Models::new(painter, &blocks);
+    let mut found: PointMap<Near> = PointMap::new(g.phi.len());
     probe(g, &mut models, fit, &todo, &mut found);
     // 食い違う点の周りを足して 1 回だけやり直す
     let mut more = Vec::new();
     for &at in &todo {
-        let Some(v) = found.get(&at).and_then(|nr| verdict(nr, h)) else { continue };
+        let Some(v) = found.get(at).and_then(|nr| verdict(nr, h)) else { continue };
         if v != (g.phi[at] < 0.0) {
             for q in around(g, g.coords(at)) {
                 let b = g.at(q[0], q[1], q[2]);
@@ -1711,66 +1811,82 @@ fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> HashMap<u
     }
     probe(g, &mut models, fit, &more, &mut found);
     g.blocks = blocks;
-    let mut tp = std::time::Instant::now();
-    let r = decide(g, &found);
-    prof("    decide", &mut tp);
-    r
+    decide(g, &found)
 }
 
-/// 格子点ごとにいちばん近い点を求めて `found` に入れる
-fn probe(g: &Grid, models: &mut Models, fit: &Fitter, pts: &[usize], found: &mut HashMap<usize, Near>) {
+/// 格子点ごとにいちばん近い点を求めて `found` に入れる。像からはっきり（h/4 より）離れた点は粗く止める（[`ROUGH`]）
+fn probe(g: &Grid, models: &mut Models, fit: &Fitter, pts: &[usize], found: &mut PointMap<Near>) {
     if pts.is_empty() {
         return;
     }
-    let mut tp = std::time::Instant::now();
     let ys: Vec<[f64; 3]> = pts.iter().map(|&at| g.point(at)).collect();
-    let starts: Vec<Vec<Seed>> = pts.iter().map(|&at| models.starts_at(g, at)).collect();
-    prof("    starts", &mut tp);
-    let near = fit.nearest(&ys, &starts, TAU * g.h);
-    prof("    nearest", &mut tp);
+    let mut flat: Vec<Seed> = Vec::with_capacity(pts.len() * MAX_STARTS);
+    let mut ends: Vec<usize> = Vec::with_capacity(pts.len());
+    for &at in pts {
+        models.starts_at(g, at, &mut flat);
+        ends.push(flat.len());
+    }
+    let seeds: Vec<&[Seed]> = ends.iter().enumerate().map(|(i, &e)| &flat[if i == 0 { 0 } else { ends[i - 1] }..e]).collect();
+    // 像の上（距離 τ 以下）と分かった点は、ほかの出発点を試さなくてよい
+    let tau = TAU * g.h;
+    let near = fit.nearest_first(&ys, &seeds, tau, 0.25 * g.h, |_, nr| nr.dist <= tau);
     for (&at, nr) in pts.iter().zip(near) {
         if let Some(nr) = nr {
             found.insert(at, nr);
         }
     }
-    prof("    insert", &mut tp);
 }
 
-/// 候補 `cand` のうち、`seed` を満たす点から 6 方向にたどれるもの
-fn reachable(g: &Grid, cand: &HashSet<usize>, seed: impl Fn(usize) -> bool) -> HashSet<usize> {
-    let mut done = HashSet::default();
-    let mut queue: Vec<usize> = cand.iter().copied().filter(|&at| neighbors6(g, at).any(&seed)).collect();
-    done.extend(queue.iter().copied());
+/// 帯の点 `pts` のうち印 `cand` の付いた点で、`seed`（点の番号と印）を満たす点から 6 方向に（`cand` の点だけを通って）
+/// たどれるものに、印 `mark` を付ける
+fn reachable(g: &Grid, flag: &mut [u8], pts: &[(usize, Near)], cand: u8, mark: u8, seed: impl Fn(usize, u8) -> bool) {
+    let mut queue: Vec<usize> = Vec::new();
+    for &(at, _) in pts {
+        if flag[at] & cand != 0 && neighbors6(g, at).any(|b| seed(b, flag[b])) {
+            queue.push(at);
+        }
+    }
+    for &at in &queue {
+        flag[at] |= mark;
+    }
     while let Some(at) = queue.pop() {
         for b in neighbors6(g, at) {
-            if cand.contains(&b) && done.insert(b) {
+            if flag[b] & cand != 0 && flag[b] & mark == 0 {
+                flag[b] |= mark;
                 queue.push(b);
             }
         }
     }
-    done
 }
 
 /// 確かめた結果から φ を直し、外の点の [`Herm`] を作る
-fn decide(g: &mut Grid, found: &HashMap<usize, Near>) -> HashMap<u32, Herm> {
+fn decide(g: &mut Grid, found: &PointMap<Near>) -> PointMap<Herm> {
+    const TO_OUT: u8 = 1;
+    const TO_IN: u8 = 2;
+    const OUT: u8 = 4;
+    const IN: u8 = 8;
     let h = g.h;
-    let inside0: Vec<(usize, bool)> = found.keys().map(|&at| (at, g.phi[at] < 0.0)).collect();
-    let was_inside = |at: usize| g.phi[at] < 0.0;
-    let to_out: HashSet<usize> =
-        inside0.iter().filter(|&&(at, inside)| inside && verdict(&found[&at], h) == Some(false)).map(|e| e.0).collect();
-    let to_in: HashSet<usize> =
-        inside0.iter().filter(|&&(at, inside)| !inside && verdict(&found[&at], h) == Some(true)).map(|e| e.0).collect();
+    let mut flag = vec![0u8; g.phi.len()];
+    for &(at, ref nr) in &found.vals {
+        let inside = g.phi[at] < 0.0;
+        match verdict(nr, h) {
+            Some(false) if inside => flag[at] |= TO_OUT,
+            Some(true) if !inside => flag[at] |= TO_IN,
+            _ => {}
+        }
+    }
     // 中→外は、外のまま残る点からたどれるものだけ。外→中は、中のまま残る点からたどれるものだけ
-    let out = reachable(g, &to_out, |b| !was_inside(b) && !to_in.contains(&b));
-    let inn = reachable(g, &to_in, |b| was_inside(b) && !out.contains(&b));
-    let mut herm = HashMap::default();
-    for &(at, inside) in &inside0 {
-        let nr = found[&at];
-        let outside = if inside { out.contains(&at) } else { !inn.contains(&at) };
-        if inn.contains(&at) {
+    let phi = &g.phi;
+    reachable(g, &mut flag, &found.vals, TO_OUT, OUT, |b, f| !(phi[b] < 0.0) && f & TO_IN == 0);
+    reachable(g, &mut flag, &found.vals, TO_IN, IN, |b, f| phi[b] < 0.0 && f & OUT == 0);
+    let mut herm = PointMap::new(g.phi.len());
+    for &(at, ref nr) in &found.vals {
+        let inside = g.phi[at] < 0.0;
+        let outside = if inside { flag[at] & OUT != 0 } else { flag[at] & IN == 0 };
+        if flag[at] & IN != 0 {
             g.phi[at] = (-TAU * h) as f32;
-        } else if outside && verdict(&nr, h) == Some(false) {
-            herm.insert(at as u32, Herm { q: nr.q, n: sub(g.point(at), nr.q).map(|v| v / nr.dist), u: nr.u, jac: nr.jac });
+        } else if outside && verdict(nr, h) == Some(false) {
+            herm.insert(at, Herm { q: nr.q, n: sub(g.point(at), nr.q).map(|v| v / nr.dist), u: nr.u, jac: nr.jac });
             g.phi[at] = nr.dist as f32;
         }
     }
@@ -1783,7 +1899,7 @@ fn decide(g: &mut Grid, found: &HashMap<usize, Near>) -> HashMap<u32, Herm> {
 /// 寄せるので、行き先は辺・角のまま）。目を 0.5 目広げた箱から出たら元の位置のまま。
 /// 2 つの頂点が同じ位置になったら（角の点を 2 つの目が取り合ったとき）、点を含む目の頂点だけを動かす（重なった頂点は、
 /// 三角形がつぶれて面が閉じなくなるため）
-fn place(mesh: &mut Mesh, at: &[[f64; 3]], g: &Grid, herm: &HashMap<u32, Herm>, fit: &Fitter, div: usize) {
+fn place(mesh: &mut Mesh, at: &[[f64; 3]], g: &Grid, herm: &PointMap<Herm>, fit: &Fitter, div: usize) {
     let h = g.h;
     let k = fit.k;
     let count = at.len();
@@ -1798,30 +1914,35 @@ fn place(mesh: &mut Mesh, at: &[[f64; 3]], g: &Grid, herm: &HashMap<u32, Herm>, 
     // いちばん近い点をまとめて探す（頂点の番号・外へずらした点・出発点）
     let mut which: Vec<usize> = Vec::new();
     let mut ys = Vec::new();
-    let mut starts = Vec::new();
+    let mut flat: Vec<Seed> = Vec::with_capacity(count * MAX_STARTS);
+    let mut ends: Vec<usize> = Vec::with_capacity(count);
+    let near = 0.5 / div.max(1) as f64;
     for v in 0..count {
         let c = cells[v];
-        let mut planes: Vec<([f64; 3], [f64; 3])> = Vec::with_capacity(8);
-        let mut us: Vec<&Herm> = Vec::with_capacity(8);
+        let mut planes = [([0.0; 3], [0.0; 3]); 8];
+        let mut us: [Option<&Herm>; 8] = [None; 8];
+        let mut np = 0;
         for mask in 0..8 {
             let corner = g.at(c[0] + (mask & 1), c[1] + (mask >> 1 & 1), c[2] + (mask >> 2));
             if g.phi[corner] < 0.0 {
                 continue;
             }
-            if let Some(hm) = herm.get(&(corner as u32)) {
-                planes.push((hm.q, hm.n));
-                us.push(hm);
+            if let Some(hm) = herm.get(corner) {
+                planes[np] = (hm.q, hm.n);
+                us[np] = Some(hm);
+                np += 1;
             }
         }
-        if planes.is_empty() {
+        if np == 0 {
             continue;
         }
+        let planes = &planes[..np];
         let mut n = [0.0; 3];
         let mut mass = [0.0; 3];
-        for (q, pn) in &planes {
+        for (q, pn) in planes {
             for a in 0..3 {
                 n[a] += pn[a];
-                mass[a] += q[a] / planes.len() as f64;
+                mass[a] += q[a] / np as f64;
             }
         }
         let len = dot(n, n).sqrt();
@@ -1829,7 +1950,7 @@ fn place(mesh: &mut Mesh, at: &[[f64; 3]], g: &Grid, herm: &HashMap<u32, Herm>, 
             continue;
         }
         let n = n.map(|v| v / len);
-        let (x, rank) = mesh::crease::qef(&planes);
+        let (x, rank) = mesh::crease::qef(planes);
         let base = if rank >= 2 && near_cell(x, c, 0.5) {
             x
         } else {
@@ -1839,24 +1960,28 @@ fn place(mesh: &mut Mesh, at: &[[f64; 3]], g: &Grid, herm: &HashMap<u32, Herm>, 
             std::array::from_fn(|a| p[a] - n[a] * off)
         };
         let y: [f64; 3] = std::array::from_fn(|a| base[a] + n[a] * 0.5 * h);
-        // 出発点: 角のいちばん近い点のうち、置きたい点に近いもの
-        us.sort_by(|a, b| dot(sub(a.q, base), sub(a.q, base)).total_cmp(&dot(sub(b.q, base), sub(b.q, base))));
-        let near = 0.5 / div.max(1) as f64;
-        let mut seeds: Vec<Seed> = Vec::with_capacity(MAX_STARTS);
-        for hm in us {
-            if seeds.len() >= MAX_STARTS {
+        // 出発点: 角のいちばん近い点（像とヤコビ行列は計算済み）のうち、置きたい点に近いもの
+        let us = &mut us[..np];
+        let d2 = |hm: &Option<&Herm>| hm.map_or(f64::INFINITY, |hm| dot(sub(hm.q, base), sub(hm.q, base)));
+        us.sort_unstable_by(|a, b| d2(a).total_cmp(&d2(b)));
+        let from = flat.len();
+        for hm in us.iter().flatten() {
+            if flat.len() - from >= MAX_STARTS {
                 break;
             }
-            if !seeds.iter().any(|s| (0..k).all(|c| (hm.u[c] - s.u[c]).abs() <= near)) {
-                seeds.push(Seed { u: hm.u, known: Some((hm.q, hm.jac)) });
+            if !flat[from..].iter().any(|s| (0..k).all(|c| (hm.u[c] - s.u[c]).abs() <= near)) {
+                flat.push(Seed { u: hm.u, known: Some((hm.q, hm.jac)) });
             }
         }
         which.push(v);
         ys.push(y);
-        starts.push(seeds);
+        ends.push(flat.len());
     }
+    let seeds: Vec<&[Seed]> = ends.iter().enumerate().map(|(i, &e)| &flat[if i == 0 { 0 } else { ends[i - 1] }..e]).collect();
     let mut target: Vec<Option<[f64; 3]>> = vec![None; count];
-    for (&v, nr) in which.iter().zip(fit.nearest(&ys, &starts, 0.0)) {
+    // 最初の出発点の答えが、ずらした量の 1.5 倍以内で目の近くなら、ほかの出発点は試さない
+    let enough = |s: usize, nr: &Near| nr.dist > TAU * h && nr.dist <= 0.75 * h && near_cell(nr.q, cells[which[s]], 0.5);
+    for (&v, nr) in which.iter().zip(fit.nearest_first(&ys, &seeds, 0.0, f64::INFINITY, enough)) {
         // ずらした点が像の中だった（へこんだ所）・遠すぎる答え・目から離れた答えは使わない
         if let Some(nr) = nr.filter(|nr| nr.dist > TAU * h && nr.dist <= LOCAL * h && near_cell(nr.q, cells[v], 0.5)) {
             target[v] = Some(nr.q);
@@ -1865,6 +1990,7 @@ fn place(mesh: &mut Mesh, at: &[[f64; 3]], g: &Grid, herm: &HashMap<u32, Herm>, 
     // 同じ位置（f32 でビットまで同じ）に置く頂点が 2 つ以上あれば、点を含む目の頂点（無ければ最初の頂点）だけを動かす
     let key = |p: [f64; 3]| p.map(|v| (v as f32).to_bits());
     let mut owner: HashMap<[u32; 3], usize> = HashMap::default();
+    owner.reserve(count);
     for v in 0..count {
         let Some(x) = target[v] else { continue };
         match owner.get(&key(x)) {
@@ -1997,7 +2123,7 @@ mod tests {
         let grid = [0.1, 0.5, 0.9];
         let starts: Vec<[f64; MAXK]> = (0..81).map(|i| [grid[i % 3], grid[i / 3 % 3], grid[i / 9 % 3], grid[i / 27]]).collect();
         let seeds: Vec<Seed> = starts.into_iter().map(Seed::at).collect();
-        let nr = fit.nearest(&[y], &[seeds], 1e-12)[0].expect("いちばん近い点が無い");
+        let nr = fit.nearest(&[y], &[&seeds], 1e-12, f64::INFINITY)[0].expect("いちばん近い点が無い");
         let n = if nr.dist > 0.0 { sub(y, nr.q).map(|v| v / nr.dist) } else { [0.0; 3] };
         (nr.q, n, nr.dist)
     }
