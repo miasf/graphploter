@@ -311,7 +311,6 @@ fn t1_hypercube_outline_is_one_closed_sheet() {
 
 /// T1'（AC2）: 面積 $8 + 16W$・体積 $8W$ ±0.5 %、外接箱、頂点が箱の表面の上、法線が軸に沿う
 #[test]
-#[ignore = "AC2"]
 fn t1b_hypercube_outline_is_exact() {
     for deg in [0.0, 20.0, 45.0, 90.0, 137.0] {
         let w = width(deg);
@@ -329,7 +328,6 @@ fn t1b_hypercube_outline_is_exact() {
 
 /// T2（AC2）: xw = 30°・yz = 25°（$W$ は xw だけで決まる）
 #[test]
-#[ignore = "AC2"]
 fn t2_hypercube_rotated_in_two_planes() {
     let w = width(30.0);
     let s = stats(&cube(&[(XW, 30.0), (YZ, 25.0)], 0.0, OUTLINE));
@@ -369,7 +367,6 @@ fn ac1_edges_win_and_flat_falls_back() {
 }
 
 #[test]
-#[ignore = "AC2"]
 fn t3b_duocylinder_outline_is_exact() {
     let m = duo(&[], OUTLINE);
     let s = stats(&m);
@@ -386,7 +383,6 @@ fn t3b_duocylinder_outline_is_exact() {
 
 /// T4（AC2）: デュオシリンダー xw = 30°、外接箱 $(\pm1.3660, \pm1, \pm1)$
 #[test]
-#[ignore = "AC2"]
 fn t4_duocylinder_rotated() {
     let s = stats(&duo(&[(XW, 30.0)], OUTLINE));
     assert!(s.is_closed_sheet(), "{s:?}");
@@ -480,20 +476,38 @@ fn t11_no_refine_is_closed() {
     }
 }
 
-/// AC1 の時間: T1 の 45° が 30 ms 以内（ネイティブの release。式の計算・塗る・面まで。2.6 の「動かしている間」の目安）
+/// 1 回描くのにかかる時間（5 回の最小。ミリ秒）
+fn best_ms(draw: impl Fn() -> MeshResult) -> f64 {
+    (0..5)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            let _ = draw();
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// AC1 の時間: T1 の 45° が、動かしている間（寄せる段を省く `FLAG_NO_REFINE`）30 ms 以内
+/// （ネイティブの release。式の計算・塗る・面まで。2.6 の「動かしている間」の目安）
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "timing")]
 fn t1_time() {
-    assert!(cube(&[(XW, 45.0)], 0.0, OUTLINE).kind().contains("外側の境界"), "外側の境界になっていない（標本の面のまま）");
-    let ms = (0..5)
-        .map(|_| {
-            let t = std::time::Instant::now();
-            let _ = cube(&[(XW, 45.0)], 0.0, OUTLINE);
-            t.elapsed().as_secs_f64() * 1e3
-        })
-        .fold(f64::INFINITY, f64::min);
-    eprintln!("T1 の 45°: {ms:.1} ms");
+    assert!(cube(&[(XW, 45.0)], 0.0, OUTLINE | NO_REFINE).kind().contains("外側の境界"), "外側の境界になっていない（標本の面のまま）");
+    let ms = best_ms(|| cube(&[(XW, 45.0)], 0.0, OUTLINE | NO_REFINE));
+    eprintln!("T1 の 45°（動かしている間）: {ms:.1} ms");
     assert!(ms <= 30.0, "T1 の 45° に {ms:.1} ms");
+}
+
+/// AC2 の時間: T1 の 45° と T3 が、止まったとき（寄せる段まで）300 ms 以内（ネイティブの release）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn ac2_time() {
+    let cube_ms = best_ms(|| cube(&[(XW, 45.0)], 0.0, OUTLINE));
+    let duo_ms = best_ms(|| duo(&[], OUTLINE));
+    let duo_moving = best_ms(|| duo(&[], OUTLINE | NO_REFINE));
+    eprintln!("止まったとき: T1 の 45° {cube_ms:.1} ms、T3 {duo_ms:.1} ms（T3 の動かしている間 {duo_moving:.1} ms）");
+    assert!(cube_ms <= 300.0, "T1 の 45° に {cube_ms:.1} ms");
+    assert!(duo_ms <= 300.0, "T3 に {duo_ms:.1} ms");
 }
 
 /// T11 の時間: 動かしている間 30 ms 以内、止まったとき 300 ms 以内（ネイティブの release。AC3 で通す）
@@ -551,3 +565,70 @@ fn t12_fold_outline() {
     assert_close("体積", s.volume, 4.0, 0.005);
 }
 
+
+/// 一時: AC2 の数をまとめて表示（あとで消す）
+#[test]
+#[ignore = "diag"]
+fn zz_diag() {
+    for deg in [0.0, 20.0, 45.0, 90.0, 137.0] {
+        let w = width(deg);
+        let t = std::time::Instant::now();
+        let m = cube(&[(XW, deg)], 0.0, OUTLINE);
+        let ms = t.elapsed().as_secs_f64() * 1e3;
+        let s = stats(&m);
+        eprintln!(
+            "cube {deg}: {ms:.0} ms closed={} area {:.4}% vol {:.4}% box {:?} {:?} off {:.2e} share {:.4} {s:?}",
+            s.is_closed_sheet(),
+            100.0 * (s.area / (8.0 + 16.0 * w) - 1.0),
+            100.0 * (s.volume / (8.0 * w) - 1.0),
+            s.lo,
+            s.hi,
+            max_off(&m, |p| off_box(p, w)),
+            axis_share(&m)
+        );
+    }
+    let w = width(30.0);
+    let s = stats(&cube(&[(XW, 30.0), (YZ, 25.0)], 0.0, OUTLINE));
+    eprintln!("T2: closed={} area {:.4}% vol {:.4}% {s:?}", s.is_closed_sheet(), 100.0 * (s.area / (8.0 + 16.0 * w) - 1.0), 100.0 * (s.volume / (8.0 * w) - 1.0));
+    let t = std::time::Instant::now();
+    let m = duo(&[], OUTLINE);
+    let ms = t.elapsed().as_secs_f64() * 1e3;
+    let s = stats(&m);
+    let off = max_off(&m, |p| {
+        let (r, z) = ((p[0] * p[0] + p[1] * p[1]).sqrt(), p[2].abs());
+        let side = (r - 1.0).abs().max((z - 1.0).max(0.0));
+        let lid = ((z - 1.0).abs()).max((r - 1.0 - 2e-3).max(0.0));
+        side.min(lid)
+    });
+    eprintln!("T3: {ms:.0} ms closed={} vol {:.4}% area {:.4}% off {off:.2e} {s:?}", s.is_closed_sheet(), 100.0 * (s.volume / (2.0 * PI) - 1.0), 100.0 * (s.area / (6.0 * PI) - 1.0));
+    let t = std::time::Instant::now();
+    let _ = duo(&[], OUTLINE | NO_REFINE);
+    eprintln!("T3 coarse: {:.0} ms", t.elapsed().as_secs_f64() * 1e3);
+    let s = stats(&duo(&[(XW, 30.0)], OUTLINE));
+    eprintln!("T4: closed={} box {:?} {:?} {s:?}", s.is_closed_sheet(), s.lo, s.hi);
+    for rot in [[(XW, 30.0), (YZ, 0.0)], [(XW, 60.0), (YZ, 25.0)]] {
+        let s = stats(&duo(&rot, OUTLINE));
+        eprintln!("duo {rot:?}: closed={} {s:?}", s.is_closed_sheet());
+    }
+    let s = stats(&cube(&[(XW, 20.0)], 40.0, OUTLINE));
+    eprintln!("T5: closed={} {s:?}", s.is_closed_sheet());
+}
+
+/// 一時: T3 の外れた頂点（あとで消す）
+#[test]
+#[ignore = "diag"]
+fn zz_diag_t3() {
+    let m = duo(&[], OUTLINE);
+    let f = |p: [f64; 3]| {
+        let (r, z) = ((p[0] * p[0] + p[1] * p[1]).sqrt(), p[2].abs());
+        let side = (r - 1.0).abs().max((z - 1.0).max(0.0));
+        let lid = ((z - 1.0).abs()).max((r - 1.0 - 2e-3).max(0.0));
+        side.min(lid)
+    };
+    let mut v: Vec<([f64; 3], f64)> = m.positions().chunks_exact(3).map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]).map(|p| (p, f(p))).collect();
+    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+    for (p, o) in v.iter().take(12) {
+        eprintln!("{p:?} r={:.7} off {o:.2e}", (p[0] * p[0] + p[1] * p[1]).sqrt());
+    }
+    eprintln!("over 1e-5: {}", v.iter().filter(|e| e.1 > 1e-5).count());
+}
