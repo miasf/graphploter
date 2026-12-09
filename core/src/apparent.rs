@@ -705,11 +705,14 @@ impl Painter<'_> {
         finite3(d).then_some(d)
     }
 
-    /// 標本の 1 目のセルが値の飛び（`floor` の段差・`tan` の極）をまたぐか: 生成ベクトルが表示範囲の対角線の 2 % より長く、
-    /// 同じ向きのとなりのセルの辺（角を通る列で）の 4 倍より長い
+    /// 小箱の長さ 1 の向き（1 目のセルなら全部の向き）が値の飛び（`floor` の段差・`tan` の極）をまたぐか: 生成ベクトルが
+    /// 表示範囲の対角線の 2 % より長く、同じ向きのとなりのセルの辺（角を通る列で）の 4 倍より長い
     fn jumps(&self, b: &Block, g: &[[f64; 3]; MAXK]) -> bool {
         let lo: [usize; MAXK] = b.lo.map(usize::from);
         (0..self.k).any(|i| {
+            if b.hi[i] - b.lo[i] != 1 {
+                return false;
+            }
             let len = dot(g[i], g[i]).sqrt();
             if len <= self.jump {
                 return false;
@@ -860,7 +863,12 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
                 }
             }
         };
-        if leaf && painter.jumps(&b, &g) {
+        if painter.jumps(&b, &g) {
+            // 値の飛びをまたぐ: 1 目のセルは描かない。大きい小箱（長さ 1 の向きが飛ぶ。その向きは標本が 2 つしか無いので、
+            // 1 次式からのずれでは段差が見えない）は 1 目のセルまで分ける
+            if !leaf {
+                split(&b, k, &mut stack);
+            }
             continue;
         }
         // 塗る範囲が全部決まった区画（`fine` なら中の区画）なら飛ばす。先に、角の外接箱をずれ・ふくらみの上限だけ

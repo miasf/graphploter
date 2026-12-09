@@ -565,6 +565,82 @@ fn t12_fold_outline() {
     assert_close("体積", s.volume, 4.0, 0.005);
 }
 
+// ---------------------------------------------------------------------------------------------
+// 値が飛ぶ式・表示範囲・平らな組（AC1 の検査で見つかった不具合の再現。AC2 で直した）
+
+/// `\left(t_1,t_2,t_3+\lfloor t_3\rfloor,t_4\right)`: t₃ ∈ [−0.5, 1.5] で z ∈ [−1.5, −1) ∪ [0, 1) ∪ [2, 2.5] の 3 段（体積 8）
+const FLOOR: &str = "(t_1,t_2,t_3+floor(t_3),t_4)";
+const FLOOR_RANGES: [f64; 8] = [-1.0, 1.0, -1.0, 1.0, -0.5, 1.5, 0.0, 1.0];
+/// `\left(t_1,t_2,\tan t_3,t_4\right)`: t₃ ∈ [0.5, 2.6] で z ≥ tan 0.5 = 0.546 と z ≤ tan 2.6 = −0.602 の 2 つ（間は空）
+const TAN: &str = "(t_1,t_2,tan(t_3),t_4)";
+const TAN_RANGES: [f64; 8] = [-1.0, 1.0, -1.0, 1.0, 0.5, 2.6, 0.0, 1.0];
+
+/// 表示範囲 `dom` と媒介変数表示の細かさ `res` を指定して描く（陰関数の細かさ M は 80 のまま）
+fn shadow_in(src: &str, ranges: &[f64], dom: [f64; 6], res: u32, flags: u32) -> MeshResult {
+    definitions("");
+    plot(src, &dom, res, 80, NAMES4, ranges, "", &[], "", 4, &[0, 1, 2], &[0.0; 4], &[f64::NAN; 8], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, flags)
+        .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+fn vertices(m: &MeshResult) -> Vec<[f64; 3]> {
+    m.positions().chunks_exact(3).map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]).filter(|p| p.iter().all(|v| v.is_finite())).collect()
+}
+
+/// 不具合 1: 1 目でない小箱（長さ 1 の向きがある）でも、値の飛びをまたぐ向きを見る。N = 25（細かさ 150）では
+/// [0, 3] → [0, 1], [1, 3] のように長さ 1 の向きができ、段の間を埋めて 1 つの箱になっていた（体積 16）
+#[test]
+fn floor_steps_stay_apart() {
+    // (細かさ, 標本の 1 辺の分割 N)
+    for (res, n) in [(150, 25.0), (96, 16.0), (48, 8.0)] {
+        for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+            let s = stats(&shadow_in(FLOOR, &FLOOR_RANGES, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], res, flags));
+            assert!(s.components == 3 && s.holes == 0 && s.overlaps == 0, "細かさ {res}・{flags}: {s:?}");
+            // 段の間を埋めると 16。飛びをまたぐセル（2 か所。t₃ の 1 目 = 2/N）を描かないので、その分（の 2 倍まで）は
+            // 小さくなってよい（式の上へ寄せる段は、その目の中の点を確かめ直すので、粗い版と少し違う）
+            let lost = 2.0 * 4.0 * (2.0 / n);
+            assert!(s.volume > 8.0 - 2.0 * lost && s.volume < 8.3, "細かさ {res}・{flags} の体積 {}", s.volume);
+        }
+    }
+}
+
+/// 不具合 2: tan のような 1/x 型の極は、となりの 4 倍にならない（極がセルの α にあると、となりとの比は (1+α)/(1−α) と
+/// (2−α)/α）。両どなりと逆を向くことで見つける。間 −0.602 < z < 0.546 に面が無く、切り口 z = 0.546・−0.602 に面がある
+#[test]
+fn tan_pole_leaves_a_gap() {
+    let (top, bottom) = (0.5f64.tan(), 2.6f64.tan());
+    for res in [150, 48] {
+        for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+            let m = shadow_in(TAN, &TAN_RANGES, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], res, flags);
+            let v = vertices(&m);
+            let inside_gap = v.iter().filter(|p| p[2] > bottom + 0.05 && p[2] < top - 0.05).count();
+            assert_eq!(inside_gap, 0, "細かさ {res}・{flags}: 間に頂点 {inside_gap} 個");
+            let near = |z: f64| v.iter().filter(|p| (p[2] - z).abs() < 0.1 && p[0].abs() < 0.8 && p[1].abs() < 0.8).count();
+            assert!(near(top) > 0 && near(bottom) > 0, "細かさ {res}・{flags}: 切り口の面 {} / {}", near(top), near(bottom));
+        }
+    }
+}
+
+/// 不具合 3: 極座標の中心（t₃ = 0 の線で t₁ の向きの辺が 0）を値の飛びと誤らない。デュオシリンダーを細かさ 48（N = 8）で
+/// 表示範囲 ±0.5（像の中）に拡大すると、中心に偽の管ができていた（正しくは三角形 0 個）
+#[test]
+fn polar_center_is_not_a_jump() {
+    for a in [0.5, 0.3] {
+        for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+            let m = shadow_in(DUO, &DUO_RANGES, [-a, a, -a, a, -a, a], 48, flags);
+            assert_eq!(m.indices().len(), 0, "±{a}・{flags}: 三角形 {} 個", m.indices().len() / 3);
+        }
+    }
+}
+
+/// 不具合 4: 像が表示範囲に入らないだけなら「像に厚みがない」とは言わず、何も描かない（floor の段の間 z ∈ [1.2, 1.8] だけを表示）
+#[test]
+fn image_outside_the_view_is_not_flat() {
+    for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+        let m = shadow_in(FLOOR, &FLOOR_RANGES, [-3.0, 3.0, -3.0, 3.0, 1.2, 1.8], 48, flags);
+        assert!(!m.kind().contains("像に厚みがない"), "{flags}: 説明 {}", m.kind());
+        assert_eq!(m.indices().len(), 0, "{flags}: 三角形 {} 個", m.indices().len() / 3);
+    }
+}
 
 /// 一時: AC2 の数をまとめて表示（あとで消す）
 #[test]
@@ -631,4 +707,23 @@ fn zz_diag_t3() {
         eprintln!("{p:?} r={:.7} off {o:.2e}", (p[0] * p[0] + p[1] * p[1]).sqrt());
     }
     eprintln!("over 1e-5: {}", v.iter().filter(|e| e.1 > 1e-5).count());
+}
+
+/// 一時: 媒介変数の細かさを変えた T3（あとで消す）
+#[test]
+#[ignore = "diag"]
+fn zz_diag_n() {
+    for res in [150u32, 120, 96] {
+        definitions("");
+        let run = |flags: u32| {
+            let t = std::time::Instant::now();
+            let m = plot(DUO, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], res, 80, NAMES4, &DUO_RANGES, "", &[], "", 4, &[0, 1, 2], &[0.0; 4], &vec![f64::NAN; 8], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, flags).unwrap();
+            (t.elapsed().as_secs_f64() * 1e3, m)
+        };
+        let (fine_ms, m) = (0..3).map(|_| run(OUTLINE)).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+        let (coarse_ms, mc) = (0..3).map(|_| run(OUTLINE | NO_REFINE)).min_by(|a, b| a.0.total_cmp(&b.0)).unwrap();
+        let s = stats(&m);
+        let sc = stats(&mc);
+        eprintln!("res {res}: fine {fine_ms:.0} ms vol {:.4}% closed {} / coarse {coarse_ms:.0} ms vol {:.3}% closed {}", 100.0 * (s.volume / (2.0 * PI) - 1.0), s.is_closed_sheet(), 100.0 * (sc.volume / (2.0 * PI) - 1.0), sc.is_closed_sheet());
+    }
 }
