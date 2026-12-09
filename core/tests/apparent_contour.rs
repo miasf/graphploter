@@ -641,6 +641,9 @@ fn image_outside_the_view_is_not_flat() {
         let m = shadow_in(FLOOR, &FLOOR_RANGES, [-3.0, 3.0, -3.0, 3.0, 1.2, 1.8], 48, flags);
         assert!(!m.kind().contains("像に厚みがない"), "{flags}: 説明 {}", m.kind());
         assert_eq!(m.indices().len(), 0, "{flags}: 三角形 {} 個", m.indices().len() / 3);
+        // 平らな像が半分だけ表示範囲から出ていても、平らと分かる（標本の面に戻す）
+        let m = shadow_in("(t_1,t_2,0,t_3+t_4)", &FLOOR_RANGES, [0.0, 3.0, -3.0, 3.0, -3.0, 3.0], 48, flags);
+        assert!(m.kind().contains("像に厚みがない"), "{flags}: 説明 {}", m.kind());
     }
 }
 

@@ -407,7 +407,7 @@ impl Grid {
 
 enum Splat {
     Grid(Grid),
-    /// 像が表示範囲の外
+    /// 像（厚みのある所）が表示範囲の外
     Outside,
     /// 像に厚みが無い（定義される点が無いときも）
     Flat,
@@ -844,6 +844,9 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
     let mut stack = vec![root];
     let mut deferred = Vec::new();
     let mut later = true;
+    // 格子の外に写る、厚みのある小箱を見つけたか。何も塗らなかったとき、像が表示範囲の外なのか（外接箱は表示範囲と
+    // 交わっても、値の飛びの間だけが見えているなど）、平らなのかを分ける。見つけるまでは、格子の外の小箱も飛ばさずに調べる
+    let mut away = false;
     let on_face = |b: &Block| (0..k).any(|i| b.lo[i] == 0 || usize::from(b.hi[i]) == div);
     loop {
         let Some(mut b) = stack.pop() else {
@@ -868,7 +871,7 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
         // 大きい小箱: 角の外接箱が決まった区画の中なら、中の標本全部の外接箱を調べ、それも決まった区画の中なら
         // 中の小箱を全部飛ばす（分けてから 1 目ずつ確かめるより速い。決まった区画の中は、どう塗っても面が変わらない）
         if !leaf {
-            let inside = |lo: &[[f64; 3]], pad: f64| corner_box(&grid, lo, pad).is_none_or(|(ilo, ihi)| tiles.skip(ilo, ihi, fine));
+            let inside = |lo: &[[f64; 3]], pad: f64| corner_box(&grid, lo, pad).map_or(away, |(ilo, ihi)| tiles.skip(ilo, ihi, fine));
             if inside(&corner[..1 << k], eps) {
                 if let Some((lo, hi, pad)) = painter.sample_box(&b) {
                     if inside(&[lo, hi], pad + eps) {
@@ -900,16 +903,20 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
         // 塗る範囲が全部決まった区画（`fine` なら中の区画）なら飛ばす。先に、角の外接箱をずれ・ふくらみの上限だけ
         // 広げた範囲（平行多面体の外接箱を含む）で安く見て、次に平行多面体の外接箱の中の格子点（塗る点の全部）で見る
         let pad = 2.0 * e + eps + if leaf { (0..k).map(|i| dot(g[i], g[i]).sqrt()).sum::<f64>() / 8.0 } else { 0.0 };
-        if let Some((ilo, ihi)) = corner_box(&grid, &corner[..1 << k], pad) {
-            if tiles.skip(ilo, ihi, fine) {
-                continue;
-            }
-        } else {
+        b.e = e;
+        let Some((ilo, ihi)) = corner_box(&grid, &corner[..1 << k], pad) else {
+            // 格子の外: 厚みがあるかだけ見る
+            away = away || painter.zono(&b, c, &g, eps).is_some();
+            continue;
+        };
+        if tiles.skip(ilo, ihi, fine) {
             continue;
         }
-        b.e = e;
         let Some(z) = painter.zono(&b, c, &g, eps) else { continue };
-        let Some((ilo, ihi)) = grid.span(&z) else { continue };
+        let Some((ilo, ihi)) = grid.span(&z) else {
+            away = true;
+            continue;
+        };
         if tiles.skip(ilo, ihi, fine) {
             continue;
         }
@@ -919,7 +926,7 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
         paint_inside(&mut grid, &mut tiles, &z, id, if fine { FULL } else { SETTLED });
     }
     if !grid.phi.iter().any(|&v| v < 0.0) {
-        return Splat::Flat;
+        return if away { Splat::Outside } else { Splat::Flat };
     }
     painter.outside(&mut grid, eps);
     Splat::Grid(grid)
