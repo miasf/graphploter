@@ -163,6 +163,8 @@ pub struct MeshResult {
     values: Vec<f64>,
     /// 点での方向微分の確かめ（文書 2 の W1）。点での方向微分を使わない式では None
     ddir: Option<directional::DirReport>,
+    /// 複素積分の図と留数定理の表（文書 6 の Z4）。値の出た複素積分を使わない式では None
+    contour: Option<contour::Report>,
     /// 位相（文書 1 の U0。[`topology::Topology::flatten`] の並び）。ビット 13 が無い・測れない図形では空
     topology: Vec<f64>,
     /// 位相を測れる図形か（画面の ⚙ に「位相を調べる」を出す）
@@ -368,6 +370,7 @@ impl MeshResult {
             raster: None,
             values: Vec::new(),
             ddir: None,
+            contour: None,
             topology: Vec::new(),
             topology_available: false,
             gpu_reason: String::new(),
@@ -625,6 +628,23 @@ impl MeshResult {
     /// （[`directional::DirReport::flatten`]）。点での方向微分 $D_{\mathbf u} f(\mathbf a)$ を使わない式では空
     pub fn ddir_report(&self) -> Vec<f64> {
         self.ddir.as_ref().map_or_else(Vec::new, |r| r.flatten())
+    }
+
+    /// 複素積分の図（文書 6 の Z4。[`contour::Report::flatten`]）: 経路の点の列・途中までの積分の値の列・特異点と留数・回転数。
+    /// 値の出た複素積分を使わない式では空
+    pub fn contour(&self) -> Vec<f64> {
+        self.contour.as_ref().map_or_else(Vec::new, |r| r.flatten())
+    }
+
+    /// 留数定理の内訳 `[Re a, Im a, Re Res, Im Res, ind, …]`（文書 6 の Z3・Z4。[`residue::Theorem::flat`]。回転数 0 の点は入れない）。
+    /// 閉じた経路の複素積分で、内訳の和が積分の値と合うときだけ（合わなければ説明に書いて、空）
+    pub fn residues(&self) -> Vec<f64> {
+        self.contour.as_ref().and_then(|r| r.theorem.as_ref()).map_or_else(Vec::new, |t| t.flat())
+    }
+
+    /// 留数定理の式の LaTeX（[`residue::Theorem::latex`]）。[`MeshResult::residues`] と同じときだけ（無ければ空）
+    pub fn residue_theorem(&self) -> String {
+        self.contour.as_ref().and_then(|r| r.theorem.as_ref()).map_or_else(String::new, |t| t.latex())
     }
 
     /// 方向微分の学習表示の標本（文書 2 の W2。ビット 1024 を立てた 2 変数の点での方向微分だけ。[`directional::Lesson::flatten`]）:
@@ -970,6 +990,7 @@ impl MeshResult {
             gpu3d: self.gpu3d.clone(),
             values: self.values.clone(),
             ddir: self.ddir.clone(),
+            contour: self.contour.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
         })
@@ -1141,6 +1162,7 @@ pub fn coord_grid(
         raster: None,
         values: Vec::new(),
         ddir: None,
+        contour: None,
         topology: Vec::new(),
         topology_available: false,
         gpu_reason: String::new(),
@@ -2306,6 +2328,8 @@ pub fn plot(
     };
     // 点での方向微分の確かめ（文書 2 の W1）
     let ddir = expand::directional_report();
+    // 複素積分の図と留数定理の表（文書 6 の Z4）
+    let contour = expand::contour_report();
     // 座標面の断面（SL12）で、描く種類の行が無かった: 図形なし（値・パラメータの定義はそのまま）
     if let Some(done) = surface_done.as_ref().filter(|d| d.count == 0) {
         if !matches!(plot, equation::Plot::Param { .. }) {
@@ -2316,6 +2340,7 @@ pub fn plot(
                 plot.kind_label()
             };
             m.values = values;
+            m.contour = contour;
             m.used_params = plot.used_params();
             m.defs = (expand::used(), expand::def_line());
             return Ok(m);
@@ -2909,6 +2934,7 @@ pub fn plot(
         raster: raster_out.or(built.set_raster),
         values,
         ddir,
+        contour,
         topology,
         topology_available,
         gpu_reason: gpu3d.1,
@@ -7590,6 +7616,8 @@ pub struct Shape {
     values: Vec<f64>,
     /// 点での方向微分の確かめ（[`MeshResult::ddir_report`]）。射影し直しても同じ
     ddir: Option<directional::DirReport>,
+    /// 複素積分の図（[`MeshResult::contour`]）。射影し直しても同じ
+    contour: Option<contour::Report>,
     /// 位相（[`MeshResult::topology`]）。射影し直しても同じ
     topology: Vec<f64>,
     topology_available: bool,
@@ -7755,6 +7783,7 @@ impl Shape {
             raster: None,
             values: self.values.clone(),
             ddir: self.ddir.clone(),
+            contour: self.contour.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
             gpu_reason: String::new(),
@@ -7895,6 +7924,7 @@ impl CapSource {
             raster: None,
             values: Vec::new(),
             ddir: None,
+            contour: None,
             topology: Vec::new(),
             topology_available: false,
             gpu_reason: String::new(),

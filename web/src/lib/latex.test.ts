@@ -1652,8 +1652,15 @@ setRegions({})
   check('Z1 名前の欄の雛形', regionsUsed(String.raw`\oint_{\gamma}\frac{1}{z}\,dz`)[0]?.template, '\\left\\{\\placeholder{}\\mid 0\\le t\\le 2\\pi\\right\\}')
   check('Z1 経路は「範囲を表示」に出さない', inlineRegions(String.raw`\oint_{|z|=1}\frac{dz}{z}+\int_{0\to i}z\,dz`).length, 0)
   check('Z1 空間の曲線の範囲は今までどおり', inlineRegions(String.raw`\int_{\{(\cos t,\sin t,t)\mid 0\le t\le 2\pi\}} z\,dz`).length, 1)
+  // 複素積分の図（文書 6 の Z4）: 図の行は被積分関数の下敷き z = f(x + iy)。進み具合の変数は経路の t。3D 表示では描かない
   const view = integralDisplay(String.raw`\oint_{|z|=1}\frac{dz}{z}`)
-  check('Z1 図はまだ',view !== null && 'error' in view && view.error.startsWith('複素積分の図'), true)
+  check('Z4 図の行', view !== null && !('error' in view) && view.complex === true && view.sweep === 't' && view.partial === undefined, true)
+  const bg = view !== null && !('error' in view) ? latexToText(view.latex).replace(/\s+/g, '') : ''
+  check('Z4 下敷きは z = f(x + iy)', bg, 'z=(((1)/(((x+iy)))))')
+  const named = integralDisplay(String.raw`\oint_{\gamma}\frac{e^z}{z\left(z-2\right)}\,dz`)
+  check('Z4 名前の経路も', named !== null && !('error' in named) && named.complex === true && latexToText(named.latex).replace(/\s+/g, '').includes('e^((x+iy))'), true)
+  const flat3 = integralDisplay(String.raw`\oint_{|z|=1}\frac{dz}{z}`, 1, 1, false)
+  check('Z4 3D 表示では描かない', flat3 !== null && 'error' in flat3 && flat3.error.includes('2D 表示'), true)
 }
 
 // 留数・回転数（文書 6 の Z3）。留数の 2 行は core/tests/complex_integral.rs の表の engine と同じ

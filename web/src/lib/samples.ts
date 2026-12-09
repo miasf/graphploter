@@ -1596,6 +1596,31 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         ],
       },
       {
+        label: '複素積分とコーシーの定理 ∮_{|z|=a} (z + 1)/(z(z − 2)) dz（半径 a を広げて極 2 をまたぐと −πi から 2πi に飛ぶ。▶ で途中までの値）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-4, 4, -4, 7] },
+        integral: 1,
+        items: [
+          { latex: 'a=1', param: 'a', options: { slider: { min: 0.5, max: 3.5, complex: false, stack: false } } },
+          { latex: '\\oint_{\\left|z\\right|=a}\\frac{z+1}{z\\left(z-2\\right)}\\,dz', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '実積分 ∫_{−∞}^{∞} dx/(1 + x²) = π を半円の経路で（中の極 i の留数 −i/2。R を広げても値は π）',
+        flat: true,
+        view: { dims: 3, half: 4 },
+        integral: 1,
+        items: [
+          { latex: 'R=3', param: 'R', options: { slider: { min: 1.5, max: 6, complex: false, stack: false } } },
+          {
+            latex: '\\gamma\\left(t\\right)=\\begin{cases}R\\left(\\frac{2t}{\\pi}-1\\right) & t\\le\\pi\\\\ R\\cdot e^{i\\left(t-\\pi\\right)} & t>\\pi\\end{cases}',
+            // 定義の行は y = γ(x)（実数の部分）を描くので隠す（経路は積分の図が描く）
+            options: { color: '#2d70b3', visible: false },
+          },
+          { latex: '\\oint_{\\gamma}\\frac{1}{1+z^2}\\,dz', options: { color: '#c74440' } },
+        ],
+      },
+      {
         label: '複素平面の Γ(1 + it)（縦は |Γ|）',
         items: [
           {

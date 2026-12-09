@@ -9,6 +9,7 @@
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { dragHandleData, evalBounds, evalValue, exprError, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
   import { evalValueOff } from './lib/valueClient'
+  import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
   import { decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
@@ -2113,6 +2114,7 @@
       item.preimageLimit = undefined
       item.value = undefined
       item.directional = undefined
+      item.contour = undefined
       item.rangeSliders = undefined
       refreshConditions()
       return
@@ -2134,6 +2136,7 @@
       item.preimageLimit = undefined
       item.value = undefined
       item.directional = undefined
+      item.contour = undefined
       item.info = undefined
       const names = pendingSliders.map((s) => prettyName(s.name)).join(', ')
       item.error = `${names} のスライダーがまだありません（この行は、${names} の値の範囲の条件です）`
@@ -2221,6 +2224,7 @@
       item.preimageLimit = undefined
       item.value = undefined
       item.directional = undefined
+      item.contour = undefined
       item.info = undefined
       item.usedParams = []
       dropParam(item)
@@ -2340,6 +2344,7 @@
       item.preimageLimit = undefined
       item.value = undefined
       item.directional = undefined
+      item.contour = undefined
       item.valuePaint = undefined
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
@@ -2363,6 +2368,9 @@
     item.preimageLimit = item.latex === inputLatex ? res.preimageLimit : undefined
     item.value = item.latex === inputLatex ? res.value : undefined
     item.directional = item.latex === inputLatex ? res.directional : undefined
+    // 複素積分の図と留数定理の表（文書 6 の Z4）。積分の図を出していれば、経路と途中までの値を描き直す（計算し直さない）
+    item.contour = item.latex === inputLatex ? res.contour : undefined
+    drawContour(item)
     item.directionalLessonData = item.latex === inputLatex && item.directionalLesson ? res.directionalLesson : undefined
     if (!res.defName || !/（数列の(?:点|軌道)/.test(res.kind)) item.showSequenceTable = false
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
@@ -2521,6 +2529,12 @@
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // 方向微分の学習表示（文書 2 の W2）: 届いた標本で、今の θ の切り口を置く（setPlot が種類の変わった図形を消すので、その後）
     placeLesson(item)
+    // 複素積分の図（文書 6 の Z4）: 図の行（下敷き）を描き直したら、経路・印も置き直す（setPlot が消すことがあるので、その後。
+    // 表示範囲が変わったときは、矢じり・印の大きさも合わせる）
+    if (item.auxComplex) {
+      const src = items.find((x) => x.id === item.integralOf)
+      if (src) drawContour(src)
+    }
     // ためた格子（SL5）: メッシュの塗りを作った位置と鍵を覚え、重い値の塗りなら格子を頼み、格子の層を出すかを決め直す
     if (!res.mesh.transformOnly) afterPaint(item, req, res.mesh.valuePaint === true, flatPos, vKey, coarse, preview === null && !coarse, sizes)
     // 流れの絵の断面の積み重ね（SL9）: 画像の層の位置と鍵を覚え、3 次元の断面なら積み重ねを頼み、積み重ねの層を出すかを決め直す
@@ -3174,6 +3188,7 @@
     item.preimageLimit = undefined
     item.value = undefined
     item.directional = undefined
+    item.contour = undefined
     // 初めて出てきた範囲の名前（∬_D の D）には、範囲の欄に雛形を入れておく
     for (const r of regionsUsed(latex)) {
       if (!(r.name in regions)) regions[r.name] = r.template
@@ -3541,6 +3556,14 @@
     // 持ち上げ（IV3）: 図の高さが縦の向き（3D 表示の幕・立体）なら、スライダーを出す
     view.auxLift = ok?.lift || undefined
     view.auxSweep = ok?.sweep
+    // 複素積分（文書 6 の Z4）: 図の行は被積分関数の偏角の色の下敷き（薄く）。経路・特異点・途中までの値は drawContour が描く
+    const complexView = ok?.complex === true
+    if (complexView !== (view.auxComplex ?? false)) {
+      view.auxComplex = complexView || undefined
+      view.complexMode = complexView ? 'arg' : undefined
+      view.opacity = complexView ? 0.35 : 0.55
+    }
+    drawContour(item)
     view.auxTarget = ok?.target
     view.auxAccum = ok?.accum
     view.auxParts = ok?.parts
@@ -4008,6 +4031,11 @@
   /** 積分の図の進み具合を変える（スライダー・再生） */
   function setIntegralProgress(item: PlotItem, v: number) {
     item.integralProgress = Math.min(1, Math.max(0, v))
+    // 複素積分の図（文書 6 の Z4）: 途中までの値の列はもうあるので、描き直すだけ（計算エンジンに頼まない）
+    if (integralItem(item)?.auxComplex) {
+      drawContour(item)
+      return
+    }
     updateIntegral(item, 30)
   }
 
@@ -4080,7 +4108,8 @@
     // 積分だけの式（値が 1 つの数）は、高さがその値の平面として描かれていて、積分の図を隠す（∫_0^{2π} sin x dx = 0 の平面は、
     // 面積の図とちょうど重なる）。図を出している間は、平面のほうを非表示にする（● でいつでも戻せる。図を消すと表示に戻す）
     // 3D 表示の累積関数の行（y = ∫_0^x …）も同じ: 行は曲面 y = F(x)（縦の壁）で、xz 平面の幕と曲線を隠す（#167）
-    if (item.visible && (onlyIntegral(item) || (!flat && integralItem(item)?.auxAccum !== undefined))) {
+    // 複素積分（文書 6 の Z4）の行は描く図形が無く、経路と途中までの値・留数の表は行の計算の結果から出すので、隠さない（隠すとスライダーで計算し直さない）
+    if (item.visible && !integralItem(item)?.auxComplex && (onlyIntegral(item) || (!flat && integralItem(item)?.auxAccum !== undefined))) {
       toggle(item)
       hiddenForIntegral.add(item.id)
     }
@@ -4091,6 +4120,17 @@
 
   /** 式が積分だけ（積分記号で始まる）か */
   const onlyIntegral = (item: PlotItem) => /^\s*\\(?:o?i{1,3}nt|intop|smallint)(?![A-Za-z])/.test(item.latex)
+
+  /**
+   * 複素積分の図（文書 6 の Z4）: 元の式の計算の結果（item.contour）から、図の行の上に経路・向き・特異点と留数・途中までの値の点と軌跡を描く。
+   * 進み具合を動かしても計算し直さない（途中までの値の列は、計算エンジンが一度に作ってある）。図が無ければ消す
+   */
+  function drawContour(item: PlotItem) {
+    const view = integralItem(item)
+    if (!viewer || !view) return
+    const data = view.auxComplex && !item.error ? item.contour : undefined
+    viewer.setContour(view.id, data ? contourDrawing(data, item.integralProgress ?? 1, Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin)) : undefined, item.color)
+  }
 
   /** 元の式・範囲の欄が書き換えられたとき: 描いている積分を作り直す（積分が無くなったら消す） */
   function updateIntegral(item: PlotItem, delay = 200) {
@@ -4132,6 +4172,20 @@
               note: curtainApprox(it, val) ? `${it.auxNote ?? ''}。幕は近似です（節の間を直線でつないだ幕の面積が、積分の値と 0.1% 以上ずれています）` : it.auxNote,
               error: it.auxError ?? it.error,
               sweep: it.auxSweep,
+              // 複素積分（Z4）: 途中までの値と積分の値・留数定理の和（元の行の計算の結果から）
+              contour: it.auxComplex && source
+                ? (() => {
+                    const c = source.contour
+                    const p = source.integralProgress ?? 1
+                    return {
+                      partial: c ? partialText(c, p) : undefined,
+                      value: c ? complexText(c.value, 10) : undefined,
+                      theorem: c?.theorem ? complexText(c.theorem, 10) : undefined,
+                      closed: c?.closed ?? false,
+                      missing: c !== undefined && c.partial.length === 0,
+                    }
+                  })()
+                : undefined,
               valueColor: it.auxColorChoice ? !!it.valueColor && !it.curtain : undefined,
               colorScale: it.valueColor && it.auxFlatten?.kind !== 'stretch' ? it.auxColorScale : undefined,
               bands: it.valueColor ? it.bands : undefined,
@@ -6000,6 +6054,11 @@
     viewer?.setPerspective(on ? 0 : perspective / 100)
     viewer?.resetCamera()
     replotAll(0)
+    // 複素積分の図（文書 6 の Z4）は 2D 表示だけで描くので、図を出している式は作り直す（3D では説明だけ、2D に戻れば描く）
+    for (const it of items) {
+      const v = integralItem(it)
+      if (v && (v.auxComplex || v.auxError?.includes('2D 表示で描きます'))) updateIntegral(it, 0)
+    }
   }
 
   // ---- 2D の断面の平面と位置（文書 10 の SL2。2.4・2.5・D5・D7・D14）----

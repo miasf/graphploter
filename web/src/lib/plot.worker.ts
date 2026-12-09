@@ -60,6 +60,7 @@ import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDG
 import { topologyComponents } from './topologyText'
 import { directionalReport, shownValue } from './valueText'
 import { lessonData, withReport } from './directionalLesson'
+import { contourData } from './contourView'
 import { proxyOff, wasmSource } from './wasmLoad'
 import { regionNormals } from './regionNormals'
 import { convergenceInfo } from './convergenceText'
@@ -820,6 +821,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const value = shownValue(r.values())
     // 点での方向微分の確かめ（文書 2 の W1）
     const directional = directionalReport(r.ddir_report(), r.ddir_name())
+    // 複素積分の図と留数定理の表（文書 6 の Z4）
+    const contour = contourData(r.contour(), r.residues(), r.residue_theorem())
     // 方向微分の学習表示の標本（文書 2 の W2。PLOT_DIRECTIONAL を立てたときだけ）
     const lesson = (req.flags & PLOT_DIRECTIONAL) !== 0 ? lessonData(r.ddir_lesson()) : undefined
     const directionalLesson = lesson && withReport(lesson, directional)
@@ -1021,7 +1024,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const total = performance.now() - t0
     const timing: PlotTiming = { ...tally, total, sentAt: performance.timeOrigin + performance.now() }
     const usedDefs = [...new Set([...defs.used, ...rangeDefsUsed])]
-    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, directional, ...(directionalLesson ? { directionalLesson } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
+    res = { requestId, ok: true, mesh, kind, limit, ...(multiLimit ? { multiLimit } : {}), ...(vectorLimit ? { vectorLimit } : {}), ...(preimageLimit ? { preimageLimit } : {}), value, directional, ...(directionalLesson ? { directionalLesson } : {}), ...(contour ? { contour } : {}), ms: total, usedParams, usedDefs, defName: defs.name, odeStates: defs.ode, odeVar: defs.odeVar, odeT0: defs.odeT0, sequenceTable, param, cap, timing, reprojected, cost: costOf(kind, mesh.curve, req.flat) }
   } catch (e) {
     field_mode_reset()
     raster_mode_reset()
