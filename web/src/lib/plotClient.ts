@@ -49,10 +49,49 @@ function failPending(worker: number | null, error: string) {
   }
 }
 
+/**
+ * 計算担当が起動できない（一度も返事をしないうちに誤り）と分かったときの文。いったん立ったら、作り直しの輪を止めて、
+ * それ以降の依頼もすぐこの文で終わらせる。いちばんありそうなのは、公開ページが新しい版に入れ替わった後の古いタブで、
+ * 計算担当のファイル（古い版の名前）がもう無いこと（2026-12-09、公開ページで「どの式でも計算の途中で誤り」）
+ */
+let startFailure: string | null = null
+/** 起動できないと判断するまでに、続けて作り直す回数 */
+const START_RETRIES = 2
+const startFails = new Array<number>(4).fill(0)
+
+/** Worker の誤りの中身（ファイル・行があれば付ける。読み込めないときは中身が空） */
+function errorDetail(e: Event): string {
+  if (e instanceof ErrorEvent && e.message) return `${e.message}${e.filename ? `（${e.filename.split('/').pop()}:${e.lineno}）` : ''}`
+  return ''
+}
+
+/** 起動できないと分かった後の代わり: 頼まれた依頼を、すぐ startFailure の文で失敗にする（「計算中」のまま止めない） */
+function deadWorker(): Worker {
+  return {
+    postMessage(req: { requestId?: number }) {
+      const id = req?.requestId
+      if (id === undefined) return
+      queueMicrotask(() => {
+        const p = pending.get(id)
+        pending.delete(id)
+        p?.resolve({ requestId: id, ok: false, error: startFailure, cap: null })
+      })
+    },
+    terminate() {},
+  } as unknown as Worker
+}
+
 function startWorker(k: number) {
+  if (startFailure) {
+    workers[k] = deadWorker()
+    return
+  }
   // 名前は、画面の ?simd=0 を Worker の中の WASM の読み込み（wasmLoad.ts）に渡すため
   const w = new PlotWorker({ name: workerName(`plot ${k}`) })
+  let answered = false
   w.onmessage = (ev: MessageEvent<PlotResponse | CapResponse>) => {
+    answered = true
+    startFails[k] = 0
     const p = pending.get(ev.data.requestId)
     pending.delete(ev.data.requestId)
     p?.resolve(ev.data)
@@ -61,11 +100,26 @@ function startWorker(k: number) {
   // Worker の中で捕まえられなかった誤り・受け取れない返事: 待っている依頼を失敗にして、Worker を作り直す
   // （計算エンジンが壊れた状態のまま、次の依頼を頼まないように）
   const broken = (what: string) => (e: Event) => {
-    console.error(`計算担当（${k + 1} 番）で誤りが起きました。作り直します`, e)
+    const detail = errorDetail(e)
+    console.error(`計算担当（${k + 1} 番）で誤りが起きました。作り直します`, detail || e)
     if (workers[k] !== w) return
     w.terminate()
+    // 一度も返事をしないうちの誤りが続く = 起動できない。作り直しを止めて、読み込み直しを頼む
+    // 中身の無い誤り（ErrorEvent でない・文が空）は、計算担当のファイルを読み込めなかったとき。作り直しても同じなので、すぐ止める
+    if (!answered && (!detail || ++startFails[k] > START_RETRIES)) {
+      startFailure =
+        '計算担当を起動できませんでした（' +
+        (detail || '計算担当のファイルを読み込めません') +
+        '）。新しい版が公開された後の古いページの可能性があります。ページを読み込み直してください'
+      failPending(null, startFailure)
+      for (let j = 0; j < workers.length; j++) {
+        if (j !== k) workers[j].terminate()
+        workers[j] = deadWorker()
+      }
+      return
+    }
     startWorker(k)
-    failPending(k, `${what}。もう一度計算してください`)
+    failPending(k, `${what}${detail ? `（${detail}）` : ''}。もう一度計算してください（続くときはアプリの不具合です）`)
   }
   w.onerror = broken('計算の途中で誤りが起きました')
   w.onmessageerror = broken('計算結果を受け取れませんでした')
@@ -78,6 +132,9 @@ for (let k = 0; k < WORKERS; k++) startWorker(k)
  * 計算担当が覚えている形・計算時間の記録も捨てる
  */
 export function restartWorkers() {
+  // 「再描画」は起動をもう一度試す（ページを読み込み直さずに直ることもあるので）
+  startFailure = null
+  startFails.fill(0)
   for (const w of workers) w.terminate()
   for (let k = 0; k < WORKERS; k++) startWorker(k)
   failPending(null, '計算担当を作り直したので中止しました')

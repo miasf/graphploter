@@ -33,7 +33,9 @@ const queue = new ValueQueue((key, job) => {
 function ensureWorker(): Worker {
   if (worker) return worker
   const w = new ValueWorker({ name: workerName('value') })
+  let answered = false
   w.onmessage = (ev: MessageEvent<ValueReply>) => {
+    answered = true
     const r = ev.data
     if (current?.id !== r.id) return
     const { key, timer } = current
@@ -50,7 +52,13 @@ function ensureWorker(): Worker {
     worker = null
     if (current) clearTimeout(current.timer)
     current = null
-    queue.fail('計算の途中で誤りが起きました')
+    // 一度も返事をしないうちの誤りは、起動できない（新しい版が公開された後の古いページなど。plotClient.ts の startFailure と同じ）
+    const detail = e instanceof ErrorEvent && e.message ? `（${e.message}）` : ''
+    queue.fail(
+      answered
+        ? `計算の途中で誤りが起きました${detail}。もう一度計算してください（続くときはアプリの不具合です）`
+        : `値の計算担当を起動できませんでした${detail || '（計算担当のファイルを読み込めません）'}。新しい版が公開された後の古いページの可能性があります。ページを読み込み直してください`,
+    )
   }
   worker = w
   return w
