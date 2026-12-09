@@ -588,8 +588,11 @@ function rawTokenize(src: string): Token[] {
   return out
 }
 
-/** 波括弧の並びを有限集合 ⦃…⦄ と読む所: ∈・∉ のすぐ後と、有限集合の直積の × の後（変換した後の文字列の終わり） */
-const FINITE_SET_PLACE = /(?:[∈∉]|⦄\s*×)$/
+/**
+ * 波括弧の並びを有限集合 ⦃…⦄ と読む所: ∈・∉ のすぐ後、集合の演算 ∖・∪・∩・△ のすぐ後（A∖\{(1,1)\}。文書 11 の PT5）と、
+ * 有限集合の直積の × の後（変換した後の文字列の終わり）
+ */
+const FINITE_SET_PLACE = /(?:[∈∉∖∪∩△]|⦄\s*×)$/
 
 class Converter {
   private i = 0

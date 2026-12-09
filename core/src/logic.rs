@@ -405,7 +405,39 @@ fn dnf(f: &Nnf) -> Result<Vec<Vec<Lit>>, String> {
 /// 論理式を選言標準形にする。`coords` は表示中の座標の名前、`sets` は集合の名前の定義
 pub fn clauses(f: &Formula, coords: &[String], sets: SetLookup) -> Result<Vec<Vec<Lit>>, String> {
     let resolved = resolve(f, coords, sets)?;
-    dnf(&nnf(&resolved, false))
+    let mut out = dnf(&nnf(&resolved, false))?;
+    out.iter_mut().flatten().for_each(point_ne);
+    Ok(out)
+}
+
+/// 点（組・定義した点の名前）どうしの ≠ を、差の長さ $\sqrt{\sum_i (a_i - b_i)^2} \ne 0$ にする（文書 11 の PT5）。
+/// 組のままでは原子の式にならず、`(x, y) ≠ (1, 1)` が点を除かなかった。2 乗の和 ≠ 0 と同じ集合だが、
+/// 2 乗の和は点の近くで 0 に 2 次で近づき、原子を「ちょうど 0」とみなす許し ε（`boundary::SetScene::set_view`）の幅が
+/// 距離で $\sqrt\varepsilon$（表示範囲の 10⁻³ 倍ほど）に広がって、線の上の点のまわりが破線になり白丸が付かないことがある。長さなら距離で ε
+fn point_ne(lit: &mut Lit) {
+    if lit.op != Op::Ne {
+        return;
+    }
+    let comps = |e: &Expr| match e {
+        Expr::Tuple(items) => Some(items.clone()),
+        Expr::Var(n) => match crate::expand::defined_point(n) {
+            Some(Expr::Tuple(items)) => Some(items),
+            _ => None,
+        },
+        _ => None,
+    };
+    let (Some(a), Some(b)) = (comps(&lit.l), comps(&lit.r)) else { return };
+    if a.len() != b.len() || a.len() < 2 {
+        return;
+    }
+    use crate::parser::BinOp;
+    let squares = a.into_iter().zip(b).map(|(p, q)| {
+        let d = Expr::Bin(BinOp::Sub, Box::new(p), Box::new(q));
+        Expr::Bin(BinOp::Pow, Box::new(d), Box::new(Expr::Num(2.0)))
+    });
+    let sum = squares.reduce(|s, t| Expr::Bin(BinOp::Add, Box::new(s), Box::new(t))).unwrap_or(Expr::Num(0.0));
+    lit.l = Expr::Call(crate::functions::Func::Sqrt, vec![sum]);
+    lit.r = Expr::Num(0.0);
 }
 
 /// 位相の演算（文書 11 の BD3）

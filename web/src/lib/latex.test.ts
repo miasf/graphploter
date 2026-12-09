@@ -211,6 +211,12 @@ const cases: [string, string][] = [
   ['\\bigcup_{k=1}^{3}\\left\\{\\left(x,y\\right)\\mid x<k\\right\\}', '@bigcup(k; 1<=k<=3) ⦃(x,y)∣x<k⦄'],
   ['\\bigcap_{k\\in\\left\\{0,1\\right\\}}A', '@bigcap(k; k∈⦃0,1⦄) A'],
   ['x\\in\\left\\{1,2,3\\right\\}', 'x∈⦃1,2,3⦄'],
+  // 集合の演算の後の波括弧も有限集合（点を除く・足す。文書 11 の PT5。前は ∖((1,1)) で誤りになった）
+  [String.raw`\left\{\left(x,y\right)\mid\left|x\right|\le1,\left|y\right|\le1\right\}\setminus\left\{\left(1,1\right)\right\}`, '⦃(x,y)∣abs(x)<=1, abs(y)<=1⦄ ∖⦃(1,1)⦄'],
+  [String.raw`A\setminus\{(0,0)\}`, 'A∖⦃(0,0)⦄'],
+  [String.raw`A\cup\left\{\left(1,1\right),\left(2,2\right)\right\}`, 'A∪⦃(1,1),(2,2)⦄'],
+  [String.raw`\left[0,1\right]\cap\left\{0.5\right\}`, '[0,1]∩⦃0.5⦄'],
+  [String.raw`\left\{\left(x,y\right)\mid\left|x\right|\le1,\ \left|y\right|\le1,\ \left(x,y\right)\ne\left(1,1\right)\right\}`, '⦃(x,y)∣abs(x)<=1, abs(y)<=1, (x,y)≠(1,1)⦄'],
   // 微分（M3）
   ['\\frac{d}{dx}\\sin\\left(x\\right)', '@diff(x) sin (x)'],
   ['z=\\frac{\\partial}{\\partial x}\\sin\\left(xy\\right)', 'z= @diff(x) sin (xy)'],
