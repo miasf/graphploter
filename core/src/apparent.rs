@@ -196,24 +196,30 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
 /// [`mesh::project`] から呼ぶ: 外側の境界のメッシュ。説明に足す文を `note` に入れる。
 /// 像に厚みが無ければ、標本の面で描く（D9）
 pub fn project(a: &Apparent, view: &View, dom: Domain) -> Mesh {
+    project_closed(a, view, dom).0
+}
+
+/// [`project`] と同じで、閉じた面か（表示範囲で切れていない・標本の面を混ぜていない）も返す（AC3。結果の `solid` に使う）
+pub fn project_closed(a: &Apparent, view: &View, dom: Domain) -> (Mesh, bool) {
     let (m, report) = boundary(&a.source, &a.mode, view, dom, a.quality);
     let (layers, resolution) = a.sheets;
     let sheets = |sets: &[Vec<Program>]| mesh::project(&mesh::parametric_sheets_nd(sets, &a.source.ranges, layers, resolution), view, dom);
     if report.flat {
         let mut m = sheets(&a.source.sets);
         m.note = "（像に厚みがないので、標本の面で描いています）".into();
-        return m;
+        return (m, false);
     }
     if report.flat_sets.is_empty() {
         let mut m = m;
         m.note = format!("（三角形 {} 個）", report.triangles);
-        return m;
+        let closed = report.closed && report.triangles > 0;
+        return (m, closed);
     }
     // 厚みの無い組だけ標本の面で描き、ほかの組の境界とつなげる
     let flat: Vec<Vec<Program>> = report.flat_sets.iter().map(|&i| a.source.sets[i].clone()).collect();
     let mut m = mesh::merge(vec![m, sheets(&flat)], false);
     m.note = format!("（三角形 {} 個。像に厚みがない {} 組は標本の面で描いています）", report.triangles, report.flat_sets.len());
-    m
+    (m, false)
 }
 
 /// 標本を今の回転・射影で 3 次元へ（視点の後ろ・定義されない点は NaN）
