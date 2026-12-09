@@ -3227,13 +3227,28 @@
    * シートの行で定義した集合（C: x^2+y^2=1・D = {…}。範囲の名前 → 集合の LaTeX）。範囲の欄が空のこの名前は、計算エンジンが
    * シートの定義を引くので、欄を隠す（2026-12-09 の AB4。debug-log の「区切りの質問の決定」の (5)）
    */
+  const sheetDefs = $derived(
+    listed().flatMap((it) => {
+      const d = sheetSetDefinition(it.latex)
+      return d && defNameOf(it) ? [{ id: it.id, name: d.name, set: d.set }] : []
+    }),
+  )
+  /**
+   * 打っている行の定義は、欄に入ったときのまま止めておき、欄から出たときに反映する（定義の行を打つ途中で、上の行の範囲の欄が
+   * 出たり消えたりして、打っている行が動かないように。docs/ui-layout.md の「編集中の式を動かさない」）
+   */
+  let heldSheet = $state<{ id: number; defs: { name: string; set: string }[] } | null>(null)
+  function holdSheetRow(item: PlotItem) {
+    heldSheet = { id: item.id, defs: untrack(() => sheetDefs.filter((d) => d.id === item.id)) }
+  }
+  function releaseSheetRow(item: PlotItem) {
+    if (heldSheet?.id === item.id) heldSheet = null
+  }
   const sheetSets = $derived(
-    Object.fromEntries(
-      listed().flatMap((it) => {
-        const d = sheetSetDefinition(it.latex)
-        return d && defNameOf(it) ? [[d.name, d.set]] : []
-      }),
-    ) as Record<string, string>,
+    Object.fromEntries([
+      ...sheetDefs.filter((d) => d.id !== heldSheet?.id).map((d) => [d.name, d.set]),
+      ...(heldSheet?.defs ?? []).map((d) => [d.name, d.set]),
+    ]) as Record<string, string>,
   )
   $effect.pre(() => {
     setSheetSets(sheetSets)
@@ -7581,7 +7596,8 @@
             onSplitRow={() => splitRow(item)}
             onAddRow={(latex, opts) => addExactRow(item, latex, opts?.boolean)}
             onEnter={() => { if (!draft) insertAfter(item) }}
-            onFocusRow={() => { if (!draft) focusRow(item) }}
+            onFocusRow={() => { holdSheetRow(item); if (!draft) focusRow(item) }}
+            onBlurRow={() => releaseSheetRow(item)}
             onDrag={(phase, e) => dragItem(item, phase, e)}
             dragging={dragId === item.id}
             dims={space.dims}

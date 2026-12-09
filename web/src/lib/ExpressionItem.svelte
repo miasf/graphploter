@@ -248,6 +248,8 @@
     onEnter: () => void
     /** 式の欄に入ったとき（2D でその行を選び、注目する点を出す。文書 15 の D18） */
     onFocusRow?: () => void
+    /** 式の欄から出たとき（AB4: 打っている間は止めていた、シートの定義による範囲の欄の出し入れを反映する） */
+    onBlurRow?: () => void
     /** 並べ替えのつまみをドラッグしたとき */
     onDrag: (phase: 'start' | 'move' | 'end', e: PointerEvent) => void
     /** ドラッグして動かしている最中か */
@@ -409,6 +411,7 @@
     onAddRow,
     onEnter,
     onFocusRow,
+    onBlurRow,
     onDrag,
     dragging,
     dims,
@@ -1199,6 +1202,7 @@
               onInput={(v) => setPart(k, v)}
               onFocusChange={(f) => {
                 if (f) onFocusRow?.()
+                else onBlurRow?.()
               }}
               {onEnter}
             />
@@ -1227,6 +1231,7 @@
         onFocusChange={(f) => {
           editingLine = f
           if (f) onFocusRow?.()
+          else onBlurRow?.()
         }}
         {onEnter}
       />
