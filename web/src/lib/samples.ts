@@ -1887,6 +1887,28 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: { dims: 4, rotation: { [XW]: 20, [YZ]: 20 }, perspective: 40, half: 2.5, play: XW },
       },
       {
+        label: '4次元の立方体の影（外側の境界。xw を回す）',
+        items: [{ ...cube(4, '#2d70b3', 0.45), options: { ...cube(4, '#2d70b3', 0.45).options, apparent: 'outline' } }],
+        view: { dims: 4, rotation: { [XW]: 20 }, perspective: 0, half: 2.5, play: XW },
+      },
+      {
+        label: 'デュオシリンダーの影（w の向きに写すと円柱）',
+        // 外側の境界で描くと、回転なしの影は円柱（r ≤ 1・|z| ≤ 1）の表面だけ。内側の面は無い
+        items: [
+          {
+            latex: '\\left(t_3\\cos t_1,t_3\\sin t_1,t_4\\cos t_2,t_4\\sin t_2\\right)',
+            options: {
+              color: '#fa7e19',
+              opacity: 0.45,
+              solidSeen: true,
+              apparent: 'outline',
+              ranges: { t1: TWO_PI, t2: TWO_PI, t3: ['0', '1'], t4: ['0', '1'] },
+            },
+          },
+        ],
+        view: { dims: 4, rotation: {}, perspective: 0, half: 2, play: XW },
+      },
+      {
         label: '5次元の立方体の面 80 枚 (t₁, …, t₅) の回転',
         items: [cube(5, '#6042a6', 0.2)],
         view: { dims: 5, rotation: { [XW]: 20, [YZ]: 20, [YW2]: 35 }, perspective: 40, half: 3.5, play: XW },
