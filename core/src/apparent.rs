@@ -771,7 +771,15 @@ impl Painter<'_> {
     /// 小箱の平行多面体（広げたもの）。標本の 1 目のセルなら、2 階差分のふくらみ（弧と弦の差 |Δ²|/8）を向きごとに足す
     fn zono(&self, b: &Block, c: [f64; 3], g: &[[f64; 3]; MAXK], eps: f64) -> Option<Zono> {
         let k = self.k;
-        // 向き i ごとに、小箱の 2 つの角（lo と hi）での Δ²/8 の大きいほう（無ければ 0）
+        let bulge = self.bulges(b, g);
+        let more = |n: [f64; 3]| bulge.iter().take(k).map(|a| dot(n, *a).abs()).sum::<f64>();
+        Zono::new(c, &g[..k], b.e + eps, more)
+    }
+
+    /// 1 目のセルの曲がりのふくらみ: 向き i ごとに、セルの 2 つの角（lo と hi）での Δ²/8 の大きいほう（無ければ 0。
+    /// 大きい小箱は 0。曲がりはずれ e に入っている）
+    fn bulges(&self, b: &Block, g: &[[f64; 3]; MAXK]) -> [[f64; 3]; MAXK] {
+        let k = self.k;
         let mut bulge = [[0.0; 3]; MAXK];
         if self.is_leaf(b) {
             let lo: [usize; MAXK] = b.lo.map(usize::from);
@@ -794,8 +802,7 @@ impl Painter<'_> {
                 }
             }
         }
-        let more = |n: [f64; 3]| bulge.iter().take(k).map(|a| dot(n, *a).abs()).sum::<f64>();
-        Zono::new(c, &g[..k], b.e + eps, more)
+        bulge
     }
 }
 
@@ -804,6 +811,11 @@ impl Painter<'_> {
 /// 変わるのは深さだけ。深さは帯の点を選ぶのに使うだけで、浅ければその点をいちばん近い点で確かめる）。
 /// 粗い版は深さで縁の位置を決めるので、周りの区画まで中の「決まった区画」だけを飛ばす
 fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
+    splat_with(painter, dom, m, fine, true)
+}
+
+/// [`splat`] の中身。`skip` が false なら、区画を見て飛ばす・塗る点を減らすことを全部やめる（同じ面になることを確かめるテスト用）
+fn splat_with(painter: &Painter, dom: Domain, m: usize, fine: bool, skip: bool) -> Splat {
     let (pts, k, div) = (painter.pts, painter.k, painter.div);
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -871,7 +883,7 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
         // 大きい小箱: 角の外接箱が決まった区画の中なら、中の標本全部の外接箱を調べ、それも決まった区画の中なら
         // 中の小箱を全部飛ばす（分けてから 1 目ずつ確かめるより速い。決まった区画の中は、どう塗っても面が変わらない）
         if !leaf {
-            let inside = |lo: &[[f64; 3]], pad: f64| corner_box(&grid, lo, pad).map_or(away, |(ilo, ihi)| tiles.skip(ilo, ihi, fine));
+            let inside = |lo: &[[f64; 3]], pad: f64| corner_box(&grid, lo, pad).map_or(away, |(ilo, ihi)| skip && tiles.skip(ilo, ihi, fine));
             if inside(&corner[..1 << k], eps) {
                 if let Some((lo, hi, pad)) = painter.sample_box(&b) {
                     if inside(&[lo, hi], pad + eps) {
@@ -909,7 +921,7 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
             away = away || painter.zono(&b, c, &g, eps).is_some();
             continue;
         };
-        if tiles.skip(ilo, ihi, fine) {
+        if skip && tiles.skip(ilo, ihi, fine) {
             continue;
         }
         let Some(z) = painter.zono(&b, c, &g, eps) else { continue };
@@ -917,13 +929,15 @@ fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
             away = true;
             continue;
         };
-        if tiles.skip(ilo, ihi, fine) {
+        if skip && tiles.skip(ilo, ihi, fine) {
             continue;
         }
         let id = grid.blocks.len() as u32;
         grid.blocks.push(b);
         // 塗る点を減らす: 決まった区画は面に効かない。`fine` なら中の区画も（深さは帯の点を選ぶのに使うだけ）
-        paint_inside(&mut grid, &mut tiles, &z, id, if fine { FULL } else { SETTLED });
+        // （区画の状態は SETTLED まで。u8::MAX なら減らさない）
+        let trim = if !skip { u8::MAX } else if fine { FULL } else { SETTLED };
+        paint_inside(&mut grid, &mut tiles, &z, id, trim);
     }
     if !grid.phi.iter().any(|&v| v < 0.0) {
         return if away { Splat::Outside } else { Splat::Flat };
@@ -1075,7 +1089,8 @@ fn paint_inside(grid: &mut Grid, tiles: &mut Tiles, z: &Zono, id: u32, trim: u8)
                     s = s.min(z.b[f] - (a0[f] + i as f64 * step[f][0]).abs());
                 }
                 if s > 0.0 {
-                    let v = -s as f32;
+                    // 中の点は φ < 0 で見分けるので、f32 で 0（−0.0）に丸まる浅さでも負に保つ（区画の数え方と食い違わない）
+                    let v = (-s as f32).min(-f32::MIN_POSITIVE);
                     if v < old {
                         if old >= 0.0 {
                             tiles.add(i, j, l);
@@ -1365,7 +1380,7 @@ impl Fitter<'_> {
                     }
                     let moved = (0..k).map(|c| (r.trial[c] - r.u[c]).abs()).fold(0.0, f64::max);
                     // 前の点のヤコビ行列が有れば（1 回目の計算でなければ）、2 階の項の更新に使う
-                    r.back = (!first).then_some(r.u);
+                    r.back = (!first).then_some((r.u, r.cost));
                     r.u = r.trial;
                     r.g = g;
                     r.cost = cost;
@@ -1413,8 +1428,8 @@ impl Fitter<'_> {
                     r.jac[c] = if finite3(v) { v } else { [0.0; 3] };
                 }
                 let y = ys[r.y];
-                if let Some(back) = r.back {
-                    r.secant(back, &old, sub(y, r.g), k);
+                if let Some((back, cost)) = r.back {
+                    r.secant(back, cost, &old, sub(y, r.g), k);
                 }
                 if stationary(&r.jac, sub(y, r.g), &r.u, k, stat(r.cost)) {
                     r.live = false;
@@ -1490,15 +1505,25 @@ struct Run {
     /// 2 階の項 $A = -\sum_i r_i \nabla^2 G_i$ の見積もり（割線の対称ランク 1 更新。NL2SOL と同じ考え）。
     /// たたみ（像が折り返す所）の上の点は r が 0 にならず、この項が無いとガウス・ニュートンの歩幅が行き過ぎる
     second: [[f64; MAXK]; MAXK],
-    /// 1 つ前に採った点（そこのヤコビ行列は、次のヤコビ行列を求めるまで `jac` に残っている）
-    back: Option<[f64; MAXK]>,
+    /// 1 つ前に採った点と、そこの距離の 2 乗（そこのヤコビ行列は、次のヤコビ行列を求めるまで `jac` に残っている）
+    back: Option<([f64; MAXK], f64)>,
     live: bool,
 }
 
 impl Run {
-    /// 2 階の項の見積もりを、前の点 `back`（ヤコビ行列 `old`）から今の点への歩みで更新する（対称ランク 1）。
-    /// 割線の条件 $A s = -(J - J_{\text{old}})^\top r$（s は歩み、r は今の点の残差）
-    fn secant(&mut self, back: [f64; MAXK], old: &[[f64; 3]; MAXK], res: [f64; 3], k: usize) {
+    /// 2 階の項の見積もりを、前の点 `back`（距離の 2 乗 `cost`、ヤコビ行列 `old`）から今の点への歩みで更新する
+    /// （対称ランク 1）。割線の条件 $A s = -(J - J_{\text{old}})^\top r$（s は歩み、r は今の点の残差）。
+    /// A は r に比例するので、先に残差の減った割合を掛けておく（像の上の点のように r が 0 へ向かうとき、前の大きな r で
+    /// 見積もった A が残って歩幅を縮めない）
+    fn secant(&mut self, back: [f64; MAXK], cost: f64, old: &[[f64; 3]; MAXK], res: [f64; 3], k: usize) {
+        let shrink = (self.cost / cost).sqrt();
+        if shrink < 1.0 {
+            for row in self.second.iter_mut().take(k) {
+                for v in row.iter_mut().take(k) {
+                    *v *= shrink;
+                }
+            }
+        }
         let s: [f64; MAXK] = std::array::from_fn(|c| if c < k { self.u[c] - back[c] } else { 0.0 });
         let ss = (0..k).map(|c| s[c] * s[c]).sum::<f64>();
         if !(ss > 1e-20) {
@@ -1566,7 +1591,7 @@ fn stationary(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], k: usize, to
 
 /// レーベンバーグ・マーカートの 1 歩: $(J^\top J + A + \mu s I)\,\delta = J^\top r$（A は 2 階の項の見積もり `second`、
 /// s は $J^\top J$ の対角の平均。たたみの近くで $J$ の列が 0 に近づいても、その向きの歩幅が暴れないよう、対角ではなく
-/// 一様に足す）。箱 [lo, hi] の端に張り付いて外を向く成分は 0 に固定して解き直す
+/// 一様に足す）。箱 [lo, hi] の端に張り付いて外を向く成分は 0 に、端を越える成分は端までに固定して、残りを解き直す
 fn lm_step(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], bounds: (f64, f64), k: usize, mu: f64, second: Option<&[[f64; MAXK]; MAXK]>) -> [f64; MAXK] {
     let (lo, hi) = bounds;
     let mut a = [[0.0; MAXK]; MAXK];
@@ -1586,26 +1611,27 @@ fn lm_step(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], bounds: (f64, f
             }
         }
     }
-    // 端で、下る向きが外を向く成分は固定
-    let mut free: [bool; MAXK] = std::array::from_fn(|i| i < k && !pinned(u[i], b[i], bounds));
+    // 固定した成分の歩幅: 端に張り付いて下る向きが外を向く成分は 0、解いた歩幅が箱の端を越える成分は端まで
+    // （越えた分を後で切り捨てると、端のすぐ手前の成分に頼った歩幅がほとんど消えて、ほかの向きが動かない）
+    let mut fixed: [Option<f64>; MAXK] = std::array::from_fn(|i| (i < k && pinned(u[i], b[i], bounds)).then_some(0.0));
     let mut d = [0.0; MAXK];
     for _ in 0..=k {
         let mut idx = [0usize; MAXK];
         let mut n = 0;
-        for i in (0..k).filter(|&i| free[i]) {
+        for i in (0..k).filter(|&i| fixed[i].is_none()) {
             idx[n] = i;
             n += 1;
         }
         let mut ra = [[0.0; MAXK]; MAXK];
         let mut rb = [0.0; MAXK];
         for p in 0..n {
-            rb[p] = b[idx[p]];
+            rb[p] = b[idx[p]] - (0..k).filter_map(|j| fixed[j].map(|f| a[idx[p]][j] * f)).sum::<f64>();
             for q in 0..n {
                 ra[p][q] = a[idx[p]][idx[q]];
             }
             ra[p][p] += damp;
         }
-        d = [0.0; MAXK];
+        d = std::array::from_fn(|i| fixed[i].unwrap_or(0.0));
         if let Some(x) = solve_small(ra, rb, n) {
             for p in 0..n {
                 d[idx[p]] = x[p];
@@ -1613,8 +1639,11 @@ fn lm_step(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], bounds: (f64, f
         }
         let mut changed = false;
         for &i in &idx[..n] {
-            if (u[i] <= lo && d[i] < 0.0) || (u[i] >= hi && d[i] > 0.0) {
-                free[i] = false;
+            if u[i] + d[i] > hi {
+                fixed[i] = Some(hi - u[i]);
+                changed = true;
+            } else if u[i] + d[i] < lo {
+                fixed[i] = Some(lo - u[i]);
                 changed = true;
             }
         }
@@ -1671,11 +1700,34 @@ struct Models<'a> {
     blocks: &'a [Block],
     /// 小箱の番号ごとの 1 次式（まだ作っていなければ None、角が計算できない小箱は Some(None)）
     memo: Vec<Option<Option<([f64; 3], [[f64; 3]; MAXK])>>>,
+    /// 小箱の番号ごとの [`Models::trust`]（まだなら NaN）
+    trusts: Vec<f32>,
 }
 
 impl<'a> Models<'a> {
     fn new(painter: &'a Painter<'a>, blocks: &'a [Block]) -> Models<'a> {
-        Models { painter, blocks, memo: vec![None; blocks.len()] }
+        Models { painter, blocks, memo: vec![None; blocks.len()], trusts: vec![f32::NAN; blocks.len()] }
+    }
+
+    /// この小箱が塗った深さ（平行多面体の面まで）がこれより深ければ、その点は像の中と言える: $2(e + \sum_i |\beta_i|)$
+    /// （β はふくらみ）。平行多面体は 1 次式の平行多面体を、向きごとに $e + \sum_i |\hat n \cdot \beta_i|$ だけ広げたもので、
+    /// 像は 1 次式の平行多面体からその量より離れないので、像からのはみ出しはその 2 倍まで
+    /// （細かさ N が小さく 1 目のセルの曲がりが大きいと、像の外の点を 0.5h より深く塗ることがある）
+    fn trust(&mut self, id: u32) -> f32 {
+        let t = self.trusts[id as usize];
+        if !t.is_nan() {
+            return t;
+        }
+        let b = self.blocks[id as usize];
+        let t = match self.model(id) {
+            Some((_, g)) => {
+                let bulge = self.painter.bulges(&b, &g);
+                (2.0 * (b.e + bulge.iter().take(self.painter.k).map(|v| dot(*v, *v).sqrt()).sum::<f64>())) as f32
+            }
+            None => f32::INFINITY,
+        };
+        self.trusts[id as usize] = t;
+        t
     }
 
     /// 小箱の 1 次式（中心 c と生成ベクトル g。角が計算できない小箱は None）
@@ -1853,6 +1905,10 @@ impl<T> PointMap<T> {
 fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> PointMap<Herm> {
     let h = g.h;
     let deep = (-0.5 * h) as f32;
+    let blocks = std::mem::take(&mut g.blocks);
+    let mut models = Models::new(painter, &blocks);
+    // 確かめなくてよい点: 0.5h より深く、塗った小箱のはみ出しの見積もりよりも深い
+    let sure = |g: &Grid, models: &mut Models, at: usize| g.phi[at] < deep && g.cell[at] != u32::MAX && -g.phi[at] > models.trust(g.cell[at]);
     let mut seen = vec![false; g.phi.len()];
     let mut todo = Vec::new();
     let mixed = mixed_cells(g, dom);
@@ -1867,7 +1923,7 @@ fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> PointMap<
                     let at = g.at(i + (mask & 1), j + (mask >> 1 & 1), l + (mask >> 2));
                     if !seen[at] {
                         seen[at] = true;
-                        if !(g.phi[at] < deep) {
+                        if !sure(g, &mut models, at) {
                             todo.push(at);
                         }
                     }
@@ -1875,8 +1931,6 @@ fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> PointMap<
             }
         }
     }
-    let blocks = std::mem::take(&mut g.blocks);
-    let mut models = Models::new(painter, &blocks);
     let mut found: PointMap<Near> = PointMap::new(g.phi.len());
     probe(g, &mut models, fit, &todo, &mut found);
     // 食い違う点の周りを足して 1 回だけやり直す
@@ -1888,7 +1942,7 @@ fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> PointMap<
                 let b = g.at(q[0], q[1], q[2]);
                 if !seen[b] {
                     seen[b] = true;
-                    if !(g.phi[b] < deep) {
+                    if !sure(g, &mut models, b) {
                         more.push(b);
                     }
                 }
@@ -1896,8 +1950,61 @@ fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> PointMap<
         }
     }
     probe(g, &mut models, fit, &more, &mut found);
+    drop(models);
     g.blocks = blocks;
+    retry(g, fit, &mut found);
     decide(g, &found)
+}
+
+/// 塗る段で中なのに、いちばん近い点が離れていた点（外へ変える候補）を、となり（26 方向）の像の上の点
+/// （距離 τ 以下）の媒介変数と、自分の答えの箱の面に止まった向きを反対の面にしたものから探し直す。出発点が悪いと、
+/// 媒介変数の箱の端（角度の継ぎ目）や極座標の中心の近くで像から離れた局所解に止まり、面の上の点を外としてしまう
+/// （局所解は外の証拠として弱い）。となりの答えは像とヤコビ行列が計算済みなので、そのまま出発点にする
+fn retry(g: &Grid, fit: &Fitter, found: &mut PointMap<Near>) {
+    let h = g.h;
+    let tau = TAU * h;
+    let mut ats = Vec::new();
+    let mut flat: Vec<Seed> = Vec::new();
+    let mut ends = Vec::new();
+    for &(at, ref nr) in &found.vals {
+        if !(g.phi[at] < 0.0 && verdict(nr, h) == Some(false)) {
+            continue;
+        }
+        let start = flat.len();
+        for q in around(g, g.coords(at)) {
+            let b = g.at(q[0], q[1], q[2]);
+            if let Some(nb) = found.get(b).filter(|nb| b != at && nb.dist <= tau) {
+                if flat.len() - start < 4 && !flat[start..].iter().any(|s| s.u == nb.u) {
+                    flat.push(Seed { u: nb.u, known: Some((nb.q, nb.jac)) });
+                }
+            }
+        }
+        // 箱の面に止まった向きは、反対の面から（角度の継ぎ目なら、継ぎ目の向こうへ続けられる）
+        for c in 0..fit.k {
+            if nr.u[c] <= 0.0 || nr.u[c] >= 1.0 {
+                let mut u = nr.u;
+                u[c] = 1.0 - u[c];
+                flat.push(Seed::at(u));
+            }
+        }
+        if flat.len() > start {
+            ats.push(at);
+            ends.push(flat.len());
+        }
+    }
+    if ats.is_empty() {
+        return;
+    }
+    let ys: Vec<[f64; 3]> = ats.iter().map(|&at| g.point(at)).collect();
+    let seeds: Vec<&[Seed]> = ends.iter().enumerate().map(|(i, &e)| &flat[if i == 0 { 0 } else { ends[i - 1] }..e]).collect();
+    let again = fit.nearest_first(&ys, &seeds, tau, 0.25 * h, |_, nr| nr.dist <= tau);
+    for (&at, nr) in ats.iter().zip(again) {
+        if let Some(nr) = nr {
+            if found.get(at).is_none_or(|old| nr.dist < old.dist) {
+                found.insert(at, nr);
+            }
+        }
+    }
 }
 
 /// 格子点ごとにいちばん近い点を求めて `found` に入れる。像からはっきり（h/4 より）離れた点は粗く止める（[`ROUGH`]）
@@ -2255,6 +2362,64 @@ mod tests {
         // 中の点は距離 0
         let (_, _, d) = nearest_one(&progs, &ranges, [0.3, -0.4, 0.7]);
         assert!(d <= 1e-12, "距離 {d}");
+    }
+
+    /// 区画を見て飛ばす・塗る点を減らす速さの工夫（決まった区画・中の区画）は、面を変えない: 飛ばしても飛ばさなくても、
+    /// 粗い版・寄せた版とも同じメッシュ（デュオシリンダーと、xw = 30° に回したもの。正八胞体は 1 次式なので小箱 1 つで塗り終わり、
+    /// 飛ばす所が無い）
+    /// 区画を見て飛ばす・塗る点を減らす速さの工夫（決まった区画・中の区画）は、面を変えない: 飛ばしても飛ばさなくても、
+    /// 粗い版は同じメッシュ、寄せた版は格子点の中・外と三角形が同じ（寄せた頂点の位置は、いちばん近い点の出発点が
+    /// 塗った小箱で変わるので、面の上で少しずれうる）。デュオシリンダーと、xw = 30° に回したもの
+    /// （正八胞体は 1 次式なので小箱 1 つで塗り終わり、飛ばす所が無い）。N = 16 と M = 64 は、1 目のセルの曲がりのふくらみが
+    /// 0.6h ほどになる組（ふくらみで像の外の点を 0.5h より深く塗っても、帯で確かめ直す: [`Models::trust`]）
+    #[test]
+    fn skipping_settled_tiles_keeps_the_mesh() {
+        let (c, s) = (0.5 * 3f64.sqrt(), 0.5);
+        let tau = 2.0 * std::f64::consts::PI;
+        let ranges = vec![(0.0, tau), (0.0, tau), (0.0, 1.0), (0.0, 1.0)];
+        let cases: [(Vec<String>, Vec<(f64, f64)>); 2] = [
+            (vec!["t_3*cos(t_1)".into(), "t_3*sin(t_1)".into(), "t_4*cos(t_2)".into(), "t_4*sin(t_2)".into()], ranges.clone()),
+            (
+                vec![format!("{c}*t_3*cos(t_1)-{s}*t_4*sin(t_2)"), "t_3*sin(t_1)".into(), "t_4*cos(t_2)".into(), format!("{s}*t_3*cos(t_1)+{c}*t_4*sin(t_2)")],
+                ranges,
+            ),
+        ];
+        let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
+        let view = View::identity(4);
+        for (srcs, ranges) in &cases {
+            let progs = programs(&srcs.iter().map(String::as_str).collect::<Vec<_>>());
+            let src = sample(std::slice::from_ref(&progs), ranges, 16);
+            let pts = project_samples(&src.samples[0], src.dims, &view);
+            let painter = Painter::new(&pts, src.k, src.div, dom);
+            for fine in [false, true] {
+                // (メッシュ, 塗った小箱の数, 格子点ごとの中・外)
+                let run = |skip: bool| {
+                    let Splat::Grid(mut g) = splat_with(&painter, dom, 64, fine, skip) else { panic!("{srcs:?}: 格子ができない") };
+                    let painted = g.blocks.len();
+                    let mut m = if fine {
+                        let fit = Fitter { set: ProgramSet::new(&progs), k: src.k, ranges, view: &view };
+                        let herm = band(&mut g, &painter, &fit, dom);
+                        let (mut m, at) = nets(&g, dom);
+                        place(&mut m, &at, &g, &herm, &fit, src.div);
+                        m
+                    } else {
+                        nets(&g, dom).0
+                    };
+                    if fine {
+                        m.positions.clear();
+                    }
+                    (m, painted, g.phi.iter().map(|&v| v < 0.0).collect::<Vec<bool>>())
+                };
+                let ((a, fast, sa), (b, slow, sb)) = (run(true), run(false));
+                // 飛ばす工夫が実際に効いている
+                assert!(fast < slow, "{srcs:?}・{fine}: 塗った小箱 {fast} / {slow}");
+                assert!(!a.indices.is_empty());
+                let flips = sa.iter().zip(&sb).filter(|(x, y)| x != y).count();
+                assert_eq!(flips, 0, "{srcs:?}・{fine}: 中・外の違う格子点 {flips} 個");
+                assert!(a.indices == b.indices, "{srcs:?}・{fine}: 三角形 {} / {}", a.indices.len() / 3, b.indices.len() / 3);
+                assert!(a.positions == b.positions, "{srcs:?}・{fine}: 頂点の位置が違う");
+            }
+        }
     }
 
     #[test]
