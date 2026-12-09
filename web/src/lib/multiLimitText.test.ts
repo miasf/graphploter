@@ -119,6 +119,25 @@ function radialFlat(state: number, limit: number, p: number, c: number, traced: 
     ['円の上の差の最大 M(r) が縮むか、数値では確かめられません'],
   ])
   check('円の上: 「存在します」と言わない', [s.headline, s.reason, ...s.notes, u.headline, u.reason, ...u.notes].some((t) => t?.includes('存在します')), false)
+
+  // 標本ごとに計算した中身（文書 2 の X4）: 円の上を間引いて調べた。縮んで見えても結論は「近づいて見えます」のまま、粗く調べたと添える
+  const coarse = multiLimitInfo([...flat([0, 0], 1, 1, -1, -1, [[true, 1, 1], [true, 1, 1]]), 1], 'x,y', 'a\nb')!
+  coarse.radial = q
+  const cs = multiLimitSummary(coarse)
+  check('間引いた円の上: 縮む', [cs.headline, cs.notes], [
+    'どの経路でも 1 に近づいて見えます',
+    [
+      '数値では、存在するとは言い切れません（調べた経路 2 本）',
+      '円の上の差の最大は粗く調べました（4 点 × 3 段）。M(r) ≈ 0.167 r^4.00 で縮んで見えます',
+      '中身に積分・Σ があるので、標本ごとに計算しました（経路を減らしています）',
+    ],
+  ])
+  const cd = multiLimitSummary({ ...differ, sampling: 'sampled' })
+  check('間引いた円の上: 縮まない', [cd.headline, cd.notes], [
+    '極限は存在しません',
+    ['円の上の差の最大は粗く調べました（4 点 × 3 段）。M(r) が ≈ 0.5 のまま縮みません。山の頂上を追った経路で、違う値が見つかりました', '中身に積分・Σ があるので、標本ごとに計算しました（経路を減らしています）'],
+  ])
+  check('間引いた円の上: はっきりしない', radialNote({ ...unknown, sampling: 'sampled' }), '円の上の差の最大は粗く調べました（4 点 × 3 段）。M(r) が縮むか、数値では確かめられません')
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

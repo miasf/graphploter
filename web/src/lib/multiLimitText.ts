@@ -90,6 +90,23 @@ function lastSup(r: MultiLimitRadial): number {
 export function radialNote(r: MultiLimitResult): string | null {
   const q = r.radial
   if (!q) return null
+  if (r.sampling !== 'program') {
+    // 標本ごとに計算した中身は、円の上を間引いて調べる（文書 2 の X4）。縮んで見えても、粗く調べたことを添える
+    const head = `円の上の差の最大は粗く調べました（${q.angles} 点 × ${q.radii.length} 段）。`
+    switch (q.state) {
+      case 'shrinks':
+        return head + (Number.isFinite(q.p) ? `M(r) ≈ ${digits3(q.c)} r^${q.p.toFixed(2)} で縮んで見えます` : 'M(r) は計算の精度の中で 0 です')
+      case 'stays': {
+        const traced = r.paths[q.traced]
+        const m = `M(r) が ≈ ${formatNumber(lastSup(q), 3)} のまま縮みません`
+        if (!traced) return `${head}${m}（山の頂上を追えませんでした）`
+        if (r.verdict === 'differ' && r.b === q.traced) return `${head}${m}。山の頂上を追った経路で、違う値が見つかりました`
+        return `${head}${m}（山の頂上を追った経路: ${traced.text} に沿うと ${reasonValue(traced.state)}）`
+      }
+      default:
+        return `${head}M(r) が縮むか、数値では確かめられません`
+    }
+  }
   switch (q.state) {
     case 'shrinks':
       return Number.isFinite(q.p)
@@ -178,7 +195,10 @@ export function multiLimitSummary(r: MultiLimitResult): { headline: string; reas
   }
   const note = radialNote(r)
   if (note) notes.push(note)
-  if (r.sampling !== 'program') notes.push('中身に積分・Σ があるので、標本ごとに計算しました（経路を減らし、円の上の差の最大は調べていません）')
+  if (r.sampling !== 'program') {
+    // 円の上を間引いて調べた（2 変数で経路が近づいて見えたとき）なら、その文は radialNote が添える
+    notes.push(r.radial ? '中身に積分・Σ があるので、標本ごとに計算しました（経路を減らしています）' : '中身に積分・Σ があるので、標本ごとに計算しました（経路を減らし、円の上の差の最大は調べていません）')
+  }
   if (skipped > 0) notes.push(`標本が取れない経路 ${skipped} 本（定義されない・点の近くを細かく表せない）は数えていません`)
   return { headline, reason, notes, exists: r.verdict === 'looks' }
 }

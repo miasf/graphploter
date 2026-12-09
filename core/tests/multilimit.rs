@@ -484,8 +484,12 @@ fn integral_inside_multivariable_limit() {
     assert_eq!(r.paths.iter().filter(|p| p.0[0] == 1.0).count(), 8, "直線 8 本");
     assert_eq!(r.paths.iter().filter(|p| p.0[0] == 2.0).count(), 4, "べき 4 本");
     assert_eq!(sampling(&m), 1);
-    // 円の上の差の最大（X1）は、標本ごとの積分では重すぎるので調べない
-    assert!(radial(&m).state == 0);
+    // 円の上の差の最大（X1 の 720 点 × 48 段）は重すぎるので、間引いて（48 点 × 12 段まで）調べる。M(r) ≈ r⁴/24 で縮み、4 段で打ち切る
+    let rad = radial(&m);
+    assert_eq!(rad.state, SHRINKS);
+    assert!((rad.p - 4.0).abs() < 0.05, "{}", rad.p);
+    assert_eq!(m.multi_limit_radial()[7], 48.0, "格子の点の数");
+    assert!(rad.levels.len() <= 12);
 
     // (∫₀^x e^{−t²} dt) y/(x² + y²) ≈ xy/(x² + y²): y = 0 に沿うと 0、y = x に沿うと 0.5（存在しない）
     let m = run("@mlim((x,y),(0,0)) ((@int(t,0,x) exp(-t^2)) y)/(x^2+y^2)");
@@ -527,6 +531,57 @@ fn sampled_limits_stop_at_the_budget() {
     assert!(!has_value(&m));
 }
 
+#[test]
+fn sampled_ridge_along_a_cubic() {
+    // 中身が積分の x³y/(x⁶ + y²) の形: 経路 12 本（直線 8 本・y = ±x² など）ではどれも 0 で、y = ±x³ の上だけ ±0.5。
+    // 間引いた円の上の確かめ（2026-12-09）の前は「どの経路でも 0 に近づいて見えます」だった
+    for src in [
+        "@mlim((x,y),(0,0)) ((@int(t,0,x^3) exp(-t^2)) y)/(x^6+y^2)",
+        "@mlim((x,y),(0,0)) (1/(x^6+y^2)) @int(t,0,x^3 y) cos(t)",
+        "@mlim((x,y),(0,0)) (x^3 y/(x^6+y^2)) @sum(k,0,∞) (x y)^k",
+    ] {
+        let m = run(src);
+        let r = read(&m);
+        assert_eq!(sampling(&m), 1, "{src}");
+        assert_eq!(r.verdict, DIFFER, "{src}: {:?}", r.paths.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>());
+        assert!(!has_value(&m), "{src}: 存在しない極限に値を出した: {:?}", m.values());
+        // 経路 12 本はどれも 0。違う値は、円の上の山の頂上を追った経路だけ
+        assert_eq!(r.paths.len(), 13, "{src}");
+        assert!(r.paths[..12].iter().all(|p| p.1 == 1 && p.2.abs() < 1e-6), "{src}: {:?}", r.paths);
+        let rad = radial(&m);
+        assert_eq!(rad.state, STAYS, "{src}");
+        assert_eq!(m.multi_limit_radial()[7], 48.0, "{src}: 格子の点の数");
+        assert_eq!(rad.traced, 12, "{src}");
+        assert_eq!(r.b, 12, "{src}");
+        let (kind, state, value, text) = traced(&r, &rad);
+        assert_eq!(state, 1, "{src}");
+        assert!((value.abs() - 0.5).abs() < 1e-6, "{src}: {value}");
+        assert!((kind[4] - 3.0).abs() < 0.05, "{src}: m = {}", kind[4]);
+        assert!(text.contains("x^3.00（x > 0）"), "{src}: {text}");
+        assert!((rad.last_sup() - 0.5).abs() < 0.01, "{src}: {}", rad.last_sup());
+    }
+    // 点が原点でなくても
+    let m = run("@mlim((x,y),(1,2)) (1/((x-1)^6+(y-2)^2)) @int(t,0,(x-1)^3 (y-2)) cos(t)");
+    let r = read(&m);
+    assert_eq!(r.verdict, DIFFER);
+    let (_, _, value, text) = traced(&r, &radial(&m));
+    assert!((value.abs() - 0.5).abs() < 1e-6, "{value}");
+    assert!(text.contains("^3.00"), "{text}");
+    // 本当に近づく式は「近づいて見える」のまま（円の上の差の最大は p = 2・1 で縮む）
+    for (src, p) in [("@mlim((x,y),(0,0)) (x^2+y^2) @int(t,0,1) cos(x t)", 2.0), ("@mlim((x,y),(0,0)) ((@int(t,0,x) exp(-t^2)) y^2)/(x^2+y^2)", 1.0)] {
+        let m = run(src);
+        let r = read(&m);
+        assert_eq!((r.verdict, r.value), (LOOKS, 0.0), "{src}");
+        let rad = radial(&m);
+        assert_eq!(rad.state, SHRINKS, "{src}");
+        assert!((rad.p - p).abs() < 0.05, "{src}: {}", rad.p);
+    }
+    // 経路で違う値が見つかった・打ち切った行は、円の上を調べない（計算を足さない）
+    let m = run("@mlim((x,y),(0,0)) ((@int(t,0,x) exp(-t^2)) y)/(x^2+y^2)");
+    assert_eq!(read(&m).verdict, DIFFER);
+    assert_eq!(radial(&m).state, 0);
+}
+
 /// 時間（X4 の完了の条件。3 回の最短）: 多変数 2 秒、1 変数の Σ 1 秒、入れ子 2 秒
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
@@ -538,6 +593,10 @@ fn sampled_limits_are_fast() {
         ("@lim(x,0) @lim(y,0) (1/(x y)) @int(t,0,x y) cos(t)", 2000.0),
         ("@mlim((x,y),(0,0)) ((1/(x y)) @int(t,0,x y) cos(t), x+y)", 2000.0),
         ("@mlim((x,y),(0,0)) @lim(h,0) ((@int(t,0,x y+h) cos(t)) - (@int(t,0,x y) cos(t)))/h", 2500.0),
+        // 間引いた円の上の確かめで、y = x³ の上の山を追う（2026-12-09）
+        ("@mlim((x,y),(0,0)) ((@int(t,0,x^3) exp(-t^2)) y)/(x^6+y^2)", 2000.0),
+        ("@mlim((x,y),(0,0)) (1/(x^6+y^2)) @int(t,0,x^3 y) cos(t)", 2000.0),
+        ("@mlim((x,y),(0,0)) (x^3 y/(x^6+y^2)) @sum(k,0,∞) (x y)^k", 2000.0),
     ] {
         let best = (0..3)
             .map(|_| {
@@ -550,3 +609,4 @@ fn sampled_limits_are_fast() {
         assert!(best <= limit, "{src}: {best:.1} ms（上限 {limit} ms）");
     }
 }
+

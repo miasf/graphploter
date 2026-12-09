@@ -39,7 +39,7 @@
     return [0, 1, 2].map((c) => Math.round(255 * (STOPS[k][c] + (STOPS[k + 1][c] - STOPS[k][c]) * f)))
   })
 
-  /** 山が格子の 1 目盛り（0.5°）より細く、色の図に写らない段があるか（使えた段で、格子の最大が M(r) の半分より小さい） */
+  /** 山が格子の 1 目盛り（720 点なら 0.5°、標本ごとの中身の 48 点なら 7.5°）より細く、色の図に写らない段があるか（使えた段で、格子の最大が M(r) の半分より小さい） */
   const thin = $derived.by(() => {
     const g = radial.grid
     if (!g) return false
@@ -231,7 +231,7 @@
   <p class="hint">
     横は円の上の向き θ、縦は円の半径（上が大きい円、下ほど点の近く）。色は f − {formatNumber(radial.limit)}（青が負、灰が 0、赤が正）。
     黒い点は、その円でいちばん {formatNumber(radial.limit)} から離れた所（山の頂上）。
-    {#if thin}山が図の 1 目盛り（0.5°）より細い段では、山が色に写りません（黒い点が、追って見つけた頂上の位置）。{/if}
+    {#if thin}山が図の 1 目盛り（{formatNumber(360 / radial.angles)}°）より細い段では、山が色に写りません（黒い点が、追って見つけた頂上の位置）。{/if}
     {#if radial.usable < radial.radii.length}点線より下は、丸めの雑音か計算の精度の下限なので判定に使いません。{/if}
   </p>
   <canvas bind:this={chart} class="chart" style:height="{CHART_H}px" aria-label="円の上の差の最大 M(r) の両対数のグラフ"></canvas>
