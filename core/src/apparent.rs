@@ -2432,6 +2432,40 @@ mod tests {
         }
     }
 
+    /// 検査の不具合 7: 極値をまたぐ 1 目のセル（デュオシリンダーの下の円板 z = −1 は t₂ = π のたたみ。N が奇数なら
+    /// π はセルの中）では、生成ベクトルが短く 2 階差分のほうが長いので、ふくらみを使わない。粗い版の格子は、像の中の点を
+    /// 外のままにする（円板が少しへこむ）。寄せる段の帯がそれを直し、どの格子点の中・外も本当の像（円柱 r ≤ 1, |z| ≤ 1）と
+    /// 同じになる（面から 10⁻⁶ 以内の点は除く）
+    #[test]
+    fn band_fixes_the_dent_at_an_extremum_cell() {
+        let tau = 2.0 * std::f64::consts::PI;
+        let ranges = [(0.0, tau), (0.0, tau), (0.0, 1.0), (0.0, 1.0)];
+        let progs = programs(&["t_3*cos(t_1)", "t_3*sin(t_1)", "t_4*cos(t_2)", "t_4*sin(t_2)"]);
+        let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
+        let view = View::identity(4);
+        let src = sample(std::slice::from_ref(&progs), &ranges, 15);
+        let pts = project_samples(&src.samples[0], src.dims, &view);
+        let painter = Painter::new(&pts, src.k, src.div, dom);
+        // 本当の中・外（面のすぐ近くは None）
+        let truth = |p: [f64; 3]| {
+            let d = ((p[0] * p[0] + p[1] * p[1]).sqrt() - 1.0).max(p[2].abs() - 1.0);
+            (d.abs() > 1e-6).then_some(d < 0.0)
+        };
+        // M = 128（h ≈ 0.016）: へこみ（N = 15 で 1 − cos(π/15) ≈ 0.022）が z = −1 の次の格子の面に届く
+        let Splat::Grid(mut g) = splat(&painter, dom, 128, true) else { panic!("格子ができない") };
+        let h = g.h;
+        // 粗い版のへこみ: 本当は中なのに外の点が、下の円板の近く（z = −1 の次の格子の面）にある
+        let dented = (0..g.phi.len()).filter(|&at| {
+            let p = g.point(at);
+            !(g.phi[at] < 0.0) && truth(p) == Some(true) && p[2] < -1.0 + 1.5 * h && p[2] > -1.0 + 0.1 * h
+        });
+        assert!(dented.count() > 0, "へこみが無い（テストが不具合 7 を通っていない）");
+        let fit = Fitter { set: ProgramSet::new(&progs), k: src.k, ranges: &ranges, view: &view };
+        band(&mut g, &painter, &fit, dom);
+        let wrong: Vec<[f64; 3]> = (0..g.phi.len()).map(|at| (g.point(at), g.phi[at] < 0.0)).filter(|&(p, inside)| truth(p).is_some_and(|t| t != inside)).map(|(p, _)| p).collect();
+        assert!(wrong.is_empty(), "中・外が本当と違う格子点 {} 個: {:?}", wrong.len(), &wrong[..wrong.len().min(6)]);
+    }
+
     #[test]
     fn zonotope_box_and_flat() {
         // 軸に沿った 3 本と、平行な 4 本目: 箱 [−1, 1] × [−½, ½] × [−¼, ¼]（x は 1 + 1 = 2 の幅）
