@@ -647,6 +647,21 @@ fn image_outside_the_view_is_not_flat() {
     }
 }
 
+/// 不具合 5: リストの組の一部だけ像に厚みが無いとき、その組を消さずに標本の面で描く。z = [t₃, 0] の 2 組: 立方体の
+/// 境界と、その中の平らな正方形 z = 0（境界の三角形は |x|, |y|, |z| = 1 の面にしか無いので、中の z = 0 の頂点は標本の面）
+#[test]
+fn flat_set_in_a_list_is_kept() {
+    for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+        let m = shadow_in("(t_1,t_2,[t_3,0],t_4)", &CUBE_RANGES, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 48, flags);
+        assert!(m.kind().contains("像に厚みがない 1 組"), "{flags}: 説明 {}", m.kind());
+        let sheet = vertices(&m).iter().filter(|p| p[2].abs() < 1e-6 && p[0].abs() < 0.9 && p[1].abs() < 0.9).count();
+        assert!(sheet > 0, "{flags}: 平らな組の頂点が無い");
+        // 立方体の境界も残る
+        let side = vertices(&m).iter().filter(|p| (p[0] - 1.0).abs() < 1e-4 && p[1].abs() < 0.9 && p[2].abs() < 0.9).count();
+        assert!(side > 0, "{flags}: 立方体の境界が無い");
+    }
+}
+
 /// 一時: AC2 の数をまとめて表示（あとで消す）
 #[test]
 #[ignore = "diag"]

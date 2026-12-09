@@ -93,6 +93,8 @@ pub struct Report {
     pub triangles: usize,
     /// 像に厚みが無い（格子点が 1 つも像に入らなかった。D9: 標本の面で描く）
     pub flat: bool,
+    /// リストの組のうち、像に厚みが無い組の番号（ほかの組に厚みがあっても、その組は標本の面で描く）
+    pub flat_sets: Vec<usize>,
     /// 断面が空（AC4）
     pub empty: bool,
     /// 隠れた座標の最小・最大（AC4 の断面の説明）
@@ -164,7 +166,7 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
     let Mode::Outline = mode;
     let mut report = Report { flat: true, closed: true, ..Default::default() };
     let mut meshes = Vec::new();
-    for (samples, progs) in src.samples.iter().zip(&src.sets) {
+    for (set, (samples, progs)) in src.samples.iter().zip(&src.sets).enumerate() {
         let pts = project_samples(samples, src.dims, view);
         let painter = Painter::new(&pts, src.k, src.div, dom);
         match splat(&painter, dom, q.cells, q.fine) {
@@ -183,7 +185,7 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
             }
             // 表示範囲の外（何も描かない。厚みが無いのではない）
             Splat::Outside => report.flat = false,
-            Splat::Flat => {}
+            Splat::Flat => report.flat_sets.push(set),
         }
     }
     let mesh = mesh::merge(meshes, false);
@@ -194,15 +196,23 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
 /// [`mesh::project`] から呼ぶ: 外側の境界のメッシュ。説明に足す文を `note` に入れる。
 /// 像に厚みが無ければ、標本の面で描く（D9）
 pub fn project(a: &Apparent, view: &View, dom: Domain) -> Mesh {
-    let (mut m, report) = boundary(&a.source, &a.mode, view, dom, a.quality);
+    let (m, report) = boundary(&a.source, &a.mode, view, dom, a.quality);
+    let (layers, resolution) = a.sheets;
+    let sheets = |sets: &[Vec<Program>]| mesh::project(&mesh::parametric_sheets_nd(sets, &a.source.ranges, layers, resolution), view, dom);
     if report.flat {
-        let (layers, resolution) = a.sheets;
-        let shape = mesh::parametric_sheets_nd(&a.source.sets, &a.source.ranges, layers, resolution);
-        m = mesh::project(&shape, view, dom);
+        let mut m = sheets(&a.source.sets);
         m.note = "（像に厚みがないので、標本の面で描いています）".into();
         return m;
     }
-    m.note = format!("（三角形 {} 個）", report.triangles);
+    if report.flat_sets.is_empty() {
+        let mut m = m;
+        m.note = format!("（三角形 {} 個）", report.triangles);
+        return m;
+    }
+    // 厚みの無い組だけ標本の面で描き、ほかの組の境界とつなげる
+    let flat: Vec<Vec<Program>> = report.flat_sets.iter().map(|&i| a.source.sets[i].clone()).collect();
+    let mut m = mesh::merge(vec![m, sheets(&flat)], false);
+    m.note = format!("（三角形 {} 個。像に厚みがない {} 組は標本の面で描いています）", report.triangles, report.flat_sets.len());
     m
 }
 
