@@ -3544,6 +3544,8 @@
       view.auxColorScale = undefined
     }
     view.valueColor = valueColor || undefined
+    // 半透明の面の図（領域そのもの・曲面）は、ちょうど重なる不透明な図（ほかの行の、境界を値の色で塗った面など）に譲る
+    view.under = (!field && !colorLook && !curtain) || undefined
     view.curtain = curtain ? { e: curtain.e, inPlane: curtain.inPlane } : undefined
     view.auxCurtain = curtain ? { length: curtain.length, inPlane: curtain.inPlane } : undefined
     view.heightColor = curtain ? 'signed' : undefined
@@ -3608,6 +3610,8 @@
           // （0.9 の半透明では、同じ所にある立体の面と混ざって断面の色が見えなかった）
           opacity: e.role === 'field' ? 0.8 : e.role === 'path' ? 0.45 : e.role === 'riemann' ? 0.6 : e.role === 'negative' ? (view.opacity ?? 0.55) : 1,
           ...(e.role === 'section' ? { front: true } : {}),
+          // 経路・領域の面は、同じ所に重なる図（境界を値の色で塗った面など）に譲る
+          ...(e.role === 'path' ? { under: true } : {}),
           ranges: { t: ['0', '1'], u: ['0', '1'], v: ['0', '1'] },
           // 被積分関数の曲面（IV6）: 幕と同じ高さの色（発散型）。濃さは applySurface が入れる
           // 格子線は引かない（面を薄くしても線は不透明で残り、④ で「曲面が消えて幕が残る」にならない）

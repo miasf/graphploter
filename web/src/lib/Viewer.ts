@@ -6813,7 +6813,7 @@ export class Viewer {
     // ほぼ同じ所にある線・幕の縁より奥に描く（IV6 の被積分関数の曲面。深さの比べ方だけで、シェーダーは作り直さない）
     // front は逆に手前へ（IV7 の 2 重積分の断面: 立体の x = x₀ の面とちょうど重なるので、断面の色が立体の面に負けないように）
     const m0 = mesh0.material as THREE.MeshStandardMaterial
-    const shift = style.behind ? 1 : style.front ? -1 : 0
+    const shift = style.behind || style.under ? 1 : style.front ? -1 : 0
     if (m0.polygonOffset !== (shift !== 0) || m0.polygonOffsetFactor !== 4 * shift) {
       m0.polygonOffset = shift !== 0
       m0.polygonOffsetFactor = 4 * shift
