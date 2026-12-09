@@ -3,7 +3,8 @@
 //! まだ作っていない行は `#[ignore = "AC1"]` のように、通すステップの名前を付ける。
 //! 一覧: `cargo test --profile fasttest --test apparent_contour -- --ignored`
 //!
-//! 計算エンジンは画面と同じ入口（`graph_core::plot`）で呼ぶ。新しいビット（外側の境界・断面）は今は無視されて標本の面になる。
+//! 計算エンジンは画面と同じ入口（`graph_core::plot`）で呼ぶ。外側の境界（ビット 15）は AC1 から効く。断面（ビット 16）は
+//! まだ無視されて標本の面になる。
 
 use graph_core::{definitions, plot, MeshResult};
 use std::collections::HashMap;
@@ -300,7 +301,6 @@ fn ruler_counts_a_closed_box() {
 
 /// T1（AC1）: 正八胞体、どの角度でも閉じた 1 枚、体積 $8W$ ±1 %
 #[test]
-#[ignore = "AC1"]
 fn t1_hypercube_outline_is_one_closed_sheet() {
     for deg in [0.0, 20.0, 45.0, 90.0, 137.0] {
         let s = stats(&cube(&[(XW, deg)], 0.0, OUTLINE));
@@ -340,11 +340,32 @@ fn t2_hypercube_rotated_in_two_planes() {
 
 /// T3（AC1: 閉じた 1 枚・体積 $2\pi$ ±2 %。AC2: 体積 ±0.5 %・面積 $6\pi$ ±1 %・頂点が円柱の表面の上）
 #[test]
-#[ignore = "AC1"]
 fn t3_duocylinder_outline_is_one_closed_sheet() {
-    let s = stats(&duo(&[], OUTLINE));
+    let m = duo(&[], OUTLINE);
+    assert!(m.kind().contains("外側の境界（三角形"), "説明: {}", m.kind());
+    let s = stats(&m);
     assert!(s.is_closed_sheet(), "{s:?}");
     assert_close("体積", s.volume, 2.0 * PI, 0.02);
+}
+
+/// AC1: 回したデュオシリンダーでも、像の中に閉じた小さな面（偽の空洞）が無い（成分 1）
+#[test]
+fn ac1_duocylinder_rotated_has_no_bubbles() {
+    for rot in [[(XW, 30.0), (YZ, 0.0)], [(XW, 60.0), (YZ, 25.0)]] {
+        let s = stats(&duo(&rot, OUTLINE));
+        assert!(s.is_closed_sheet(), "{rot:?}: {s:?}");
+    }
+}
+
+/// AC1: 辺だけ（ビット 2）は外側の境界より優先。像に厚みが無い式は、標本の面に戻して説明に書く（D9）
+#[test]
+fn ac1_edges_win_and_flat_falls_back() {
+    let m = cube(&[(XW, 45.0)], 0.0, OUTLINE | 4);
+    assert!(m.kind().contains("辺 32 本"), "説明: {}", m.kind());
+    // 3 つ目の成分が 0 なので、回さなければ像は平面 z = 0 の中（t₃ と t₄ は隠れた w だけを動かす）
+    let m = shadow("(t_1,t_2,0,t_3+t_4)", NAMES4, &CUBE_RANGES, 4, &[], &[0.0; 4], 0.0, OUTLINE);
+    assert!(m.kind().contains("像に厚みがない"), "説明: {}", m.kind());
+    assert!(!m.indices().is_empty(), "標本の面が描かれていない");
 }
 
 #[test]
@@ -374,7 +395,6 @@ fn t4_duocylinder_rotated() {
 
 /// T5（AC1）: 正八胞体 xw = 20°、遠近法 40。閉じた 1 枚（数は見ない）
 #[test]
-#[ignore = "AC1"]
 fn t5_perspective() {
     let s = stats(&cube(&[(XW, 20.0)], 40.0, OUTLINE));
     assert!(s.is_closed_sheet(), "{s:?}");
@@ -460,6 +480,21 @@ fn t11_no_refine_is_closed() {
     }
 }
 
+/// AC1 の時間: T1 の 45° が 30 ms 以内（ネイティブの release。式の計算・塗る・面まで。2.6 の「動かしている間」の目安）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn t1_time() {
+    assert!(cube(&[(XW, 45.0)], 0.0, OUTLINE).kind().contains("外側の境界"), "外側の境界になっていない（標本の面のまま）");
+    let ms = (0..5)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            let _ = cube(&[(XW, 45.0)], 0.0, OUTLINE);
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .fold(f64::INFINITY, f64::min);
+    assert!(ms <= 30.0, "T1 の 45° に {ms:.1} ms");
+}
+
 /// T11 の時間: 動かしている間 30 ms 以内、止まったとき 300 ms 以内（ネイティブの release。AC3 で通す）
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "timing")]
@@ -514,3 +549,4 @@ fn t12_fold_outline() {
     assert_close("面積", s.area, 16.0, 0.005);
     assert_close("体積", s.volume, 4.0, 0.005);
 }
+

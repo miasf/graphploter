@@ -13,6 +13,7 @@
 
 pub mod adaptive;
 pub mod apollonius;
+pub mod apparent;
 pub mod basin;
 pub mod boundary;
 pub mod coords;
@@ -1533,6 +1534,8 @@ const FLAG_LOCAL: u32 = 8;
 const FLAG_THOROUGH: u32 = 2;
 /// [`plot`] の `flags` のビット 2: 媒介変数が 3 つ以上の図形を、辺だけで描く
 const FLAG_EDGES: u32 = 4;
+/// [`plot`] の `flags` のビット 15: 媒介変数が 4 つの図形を、像の外側の境界だけで描く（文書 16 の AC1。辺だけ（ビット 2）が優先）
+const FLAG_OUTLINE: u32 = 1 << 15;
 const FLAG_SEQUENCE_TABLE: u32 = 32;
 /// ビット 13: 曲面の位相（χ・縁・向き付け）を測る（文書 1 の U0。計画のビット 8 は、計画を書く前から 2 段階の表示の粗い版が使っていた）
 const FLAG_TOPOLOGY: u32 = 8192;
@@ -2456,6 +2459,7 @@ pub fn plot(
             mesh::Refine::Normal
         },
         edges: flags & FLAG_EDGES != 0,
+        outline: flags & FLAG_OUTLINE != 0,
         local: flags & FLAG_LOCAL != 0,
         range: &range,
         view: space.view(perspective),
@@ -2606,6 +2610,10 @@ pub fn plot(
     let mut inner = match &built.shape {
         Some(sh) => {
             let mut m = mesh::project(sh, &ctx.view, dom);
+            // 外側の境界は、作った三角形の数（または標本の面に戻したこと）を説明に足す
+            if sh.apparent.is_some() {
+                built.kind.push_str(&std::mem::take(&mut m.note));
+            }
             if flat {
                 m = flat_finish(m, built.curve, ctx.flat_slice, ctx.flat_pos());
             }
@@ -4615,7 +4623,7 @@ fn ode_built(o: &equation::Ode, ctx: &Ctx) -> Built {
     if let Some(text) = section_text {
         kind = if draw_curves { format!("{text}と{kind}") } else { text };
     }
-    let shape = mesh::NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: true };
+    let shape = mesh::NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: true, apparent: None };
     Built { shape: Some(shape), curve: true, kind, ..Default::default() }
 }
 
@@ -5744,6 +5752,8 @@ struct Ctx<'a> {
     implicit_refine: mesh::Refine,
     /// 媒介変数が 3 つ以上の図形を、辺だけで描くか（[`plot`] の `flags` を参照）
     edges: bool,
+    /// 媒介変数が 4 つの図形を、像の外側の境界だけで描くか（[`plot`] の `flags` を参照。文書 16）
+    outline: bool,
     /// 回転が表示中の座標どうしだけの陰関数の、回す前の形だけを作るか（[`plot`] の `flags` を参照）
     local: bool,
     range: &'a dyn Fn(&str) -> (f64, f64),
@@ -6599,6 +6609,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let r = [(ctx.range)(&vars[0]), (ctx.range)(&vars[1]), (ctx.range)(&vars[2])];
             b.shape = Some(mesh::parametric_solid_nd(sets, r, (ctx.resolution * 2 / 3).max(2)));
         }
+        // 外側の境界（文書 16）: 標本だけを作り、境界は射影のとき（mesh::project）に作る
+        P::Sheets { sets, vars } if ctx.outline && vars.len() == 4 => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
         P::Sheets { sets, vars } => b.shape = Some(sheets(sets, vars, ctx, &mut b.kind)),
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
@@ -6834,6 +6846,24 @@ fn sheets(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut St
     let (_, count, n) = mesh::sheet_layout(vars.len(), ctx.layers, ctx.resolution);
     *kind = format!("{kind} · 面 {count} 枚（{n} × {n}）");
     mesh::parametric_sheets_nd(sets, &ranges, ctx.layers, ctx.resolution)
+}
+
+/// 媒介変数が 4 つの図形の外側の境界（文書 16 の AC1）: 標本を作り、説明に「· 外側の境界」を足す。
+/// 境界（と三角形の数の説明）は射影のとき（[`mesh::project`] → [`apparent::project`]）に作る
+fn apparent_shape(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut String) -> mesh::NdShape {
+    let ranges: Vec<(f64, f64)> = vars.iter().map(|v| (ctx.range)(v)).collect();
+    let source = apparent::sample(sets, &ranges, apparent::divisions(ctx.resolution));
+    *kind = format!("{kind} · 外側の境界");
+    mesh::NdShape {
+        dims: source.dims,
+        apparent: Some(Box::new(apparent::Apparent {
+            source,
+            mode: apparent::Mode::Outline,
+            quality: apparent::Quality { fine: ctx.refine, cells: ctx.implicit_resolution },
+            sheets: (ctx.layers, ctx.resolution),
+        })),
+        ..Default::default()
+    }
 }
 
 /// 縦の座標を使っているか（使っていなければ、投影も切り口も同じ形になる）
