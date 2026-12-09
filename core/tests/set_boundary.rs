@@ -2188,3 +2188,49 @@ fn cantor_set_length() {
         assert!((got - want).abs() <= tol * want, "n = {n}: 長さ {got}（正解 {want}）");
     }
 }
+
+// ---------------------------------------------------------------- PT5（PT4 の続き）
+
+/// 表示範囲・細かさ・パラメータ n を決めて描く（2D 表示）
+fn draw_view(src: &str, defs: &str, dom: &[f64; 6], res: u32, n: f64) -> MeshResult {
+    definitions(defs);
+    plot(src, dom, 150, res, "t", &[0.0, 5.0], "n", &[n, 0.0], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+        .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+/// PT5 の 1: 集合の書き方の中の ⋀・⋁（`@bigcap`・`@bigcup` を条件に書いたもの。LaTeX の `\bigwedge_{k=0}^{n-1}`・`\bigvee`）も展開し、
+/// 集合の外に出した書き方（$\{\dots\}\cap\bigcap_k\{\dots\}$・$\bigcup_k\{\dots\}$）と同じ 2D の領域の道に乗る。
+/// 前は `expand_big` が集合の中を開かず、像集合の道（塗りだけ。線の種類・開閉の判定が無い）になっていた。
+/// 1 つ目は LaTeX `\left\{(x,y)\mid0\le x\le1,\ \bigwedge_{k=0}^{n-1}\left|\operatorname{mod}(3^{k+1}x,3)-\frac32\right|\ge\frac12\right\}` を変換した式
+#[test]
+fn big_and_or_inside_set_builder() {
+    let dom = [-0.1, 1.1, -0.6, 0.6, -0.6, 0.6];
+    let pairs = [
+        (
+            "⦃(x,y)∣0<=x<=1, @bigcap(k; 0<=k<=n-1) abs( mod (3^(k+1)x,3)-((3)/(2)))>=((1)/(2))⦄",
+            "⦃(x,y)∣0<=x<=1⦄ ∩ @bigcap(k; 0<=k<=n-1) ⦃(x,y)∣abs(mod(3^(k+1)x,3)-3/2)>=1/2⦄",
+        ),
+        ("⦃(x,y)∣@bigcup(k; 0<=k<=n-1) (x-k/4)^2+y^2<1/16⦄", "@bigcup(k; 0<=k<=n-1) ⦃(x,y)∣(x-k/4)^2+y^2<1/16⦄"),
+        // 点 ∈ 集合 の集合の中も
+        (
+            "(x,y)∈⦃(x,y)∣0<=x<=1, @bigcap(k; 0<=k<=n-1) abs(mod(3^(k+1)x,3)-3/2)>=1/2⦄",
+            "⦃(x,y)∣0<=x<=1⦄ ∩ @bigcap(k; 0<=k<=n-1) ⦃(x,y)∣abs(mod(3^(k+1)x,3)-3/2)>=1/2⦄",
+        ),
+    ];
+    for n in [1.0, 3.0] {
+        for (inside, outside) in pairs {
+            let (mut a, mut b) = (draw_view(inside, "", &dom, 80, n), draw_view(outside, "", &dom, 80, n));
+            assert!(a.kind().contains("不等式の領域"), "{inside}（n = {n}）: {}", a.kind());
+            assert_eq!(a.set_info(), b.set_info(), "{inside}（n = {n}）: 開閉の判定・境界の長さ");
+            assert_eq!(area(&a), area(&b), "{inside}（n = {n}）: 塗りの面積");
+            assert_eq!(length(&a.take_outline()), length(&b.take_outline()), "{inside}（n = {n}）: 実線");
+            assert_eq!(length(&a.take_outline_dashed()), length(&b.take_outline_dashed()), "{inside}（n = {n}）: 破線");
+        }
+    }
+    // カントール集合 n = 3 は閉集合で、長さ (2/3)³。円板の和は開集合
+    let m = draw_view(pairs[0].0, "", &dom, 80, 3.0);
+    assert_eq!(m.set_info()[0], 2.0, "{:?}", m.set_info());
+    let len = area(&m) / 1.2;
+    assert!((len - 8.0 / 27.0).abs() < 1e-3, "長さ {len}（正解 8/27）");
+    assert_eq!(draw_view(pairs[1].0, "", &dom, 80, 3.0).set_info()[0], 1.0);
+}
