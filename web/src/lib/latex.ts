@@ -2012,6 +2012,12 @@ function normalizeLeadingDifferentials(toks: Token[]): Token[] {
         start = end
         continue
       }
+      // 中身が無い（∫_0^1 dx ∫_0^1 dy で終わる・+ が続く）なら、被積分関数 1 の累次積分にする（AB4 の ∫ dx を 1 と読むのと同じ）
+      if (diffs.length > 1 && (k >= toks.length || UNIT_INTEGRAND_STOPS.has(toks[k]) || RELATIONS.has(toks[k]))) {
+        out.push(...heads, '1', '\\,', ...diffs.reverse().flat())
+        start = k
+        continue
+      }
     }
     out.push(toks[start++])
   }
@@ -2045,6 +2051,9 @@ function leadingIntegralBodyEnd(toks: Token[], start: number): number {
       depth--
     } else if (depth === 0) {
       if (differentialAt(toks, end) || INTEGRALS.has(t)) return start
+      // 先頭の + は中身に入れない（∫_0^2 dx+1 は ∫_0^2 dx（= 2）に 1 を足す。AB4 で ∫ dx を 1 と読むので揃える。2026-12-09 に決定）。
+      // 先頭の − は今までどおり中身（∫ dx (−x) の意味で書く人がいる）
+      if (t === '+' && end === start) return start
       const signed = t === '+' || t === '-' || t === '−'
       if ((signed && end > start) || t === ',' || t === ';' || t === '=' || t === '&' || t === '\\\\' || RELATIONS.has(t)) break
     }

@@ -5885,6 +5885,8 @@
         updatePartner(it)
       }
     }
+    // 立体を平面で切って開く例（入れ子の面の内側を見せる）
+    if (sample.cut && !flat) void setCut({ enabled: true, flip: false, ...sample.cut })
     if (sample.playLift) {
       const row = items.slice(items.length - adding.length).find((it) => it.kind === 'z = f(x, y)' || /^\s*z\s*=/.test(it.latex))
       if (row) togglePlayLift(row, false)

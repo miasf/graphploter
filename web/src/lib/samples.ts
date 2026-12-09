@@ -1,6 +1,6 @@
 // サンプル（タップすると式が一覧に追加される例）
 
-import type { CoordPreset, PlotItem } from './types'
+import type { CoordPreset, CutStyle, PlotItem } from './types'
 
 export interface SampleItem {
   /** 数式欄の LaTeX */
@@ -47,6 +47,11 @@ export interface Sample {
   coord?: { preset: CoordPreset; morph: number; play?: boolean; flat?: boolean; ranges?: [[string, string], [string, string], [string, string]] }
   /** 2D の切り口で開く例（文書 10 の SL11。群「断面」）。flat は要らない（いつも 2D） */
   slice?: SampleSlice
+  /**
+   * 3D の立体を平面で切って開く例（⚙ 設定の「切り口」と同じ）。入れ子の面の内側を見せる（ガウスの発散定理の殻: 外の球面が
+   * 内の球面を隠す。2026-12-09）
+   */
+  cut?: Partial<CutStyle>
 }
 
 /**
@@ -848,6 +853,8 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         flat: false,
         view: { dims: 3, half: 2.5 },
         integral: 1,
+        // 外の球面（外向き・赤）が内の球面（内向き・青）を隠すので、x = 0 で切って両方を見せる
+        cut: { axis: 0, pos: 0 },
         regions: { V: '\\left\\{\\left(x,y,z\\right)\\mid1\\le x^2+y^2+z^2\\le4\\right\\}' },
         items: [
           { latex: '\\vec{W}\\left(x,y,z\\right)=\\left(x,y,z\\right)', options: { color: '#6042a6', opacity: 0.8, visible: false } },

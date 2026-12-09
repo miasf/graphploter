@@ -50,6 +50,10 @@ same('欄の集合', raw`\int_{\left\{\left(\cos t,\sin t\right)\mid0\le t\le\pi
 check('∮_C 1 ds（今まで）', text(raw`\oint_C 1\,ds`), '@intset((x,y),(x,y)∈C;{d_s})(1)')
 check('∮|dz|（今まで）', text(raw`\oint_C|dz|`), '@intset(C;{absd_z})(1)')
 check('先頭の d（今まで）', text(raw`\int_0^1 dx\,x^2`), '@int(x,0,1)(x^(2))')
+// 先頭の + は中身に入れない（∫ dx を 1 と読むのに揃える）。− は今までどおり中身
+check('∫_0^2 dx+1', text(raw`\int_0^2 dx+1`), text(raw`\int_0^2 1\,dx+1`))
+check('∫_0^2 dx-x', text(raw`\int_0^2 dx-x`), '@int(x,0,2)(-x)')
+check('∫ dx ∫ dy+1', text(raw`\int_0^1 dx\int_0^1 dy+1`), '@int(x,0,1)(@int(y,0,1)(1))+1')
 // 何を積分するかが分からない形は、今までどおり誤り（後ろの式を 1 に掛けない）
 check('∬ dx dy f', text(raw`\iint_D dx\,dy\,x^2`).startsWith('誤り'), true)
 check('ベクトルの d r', text(raw`\oint_C d\mathbf{r}`).startsWith('誤り'), true)
