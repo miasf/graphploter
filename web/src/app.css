@@ -230,5 +230,3 @@ body {
   display: none;
 }
 
-/* 根号の横棒が Chrome で消えないように 1.5px にする（mathSetup.ts の SQRT_LINE_CSS と同じ） */
-.ML__sqrt-line::before { min-height: max(1.5px, 0.04em); margin-top: min(-1.5px, -0.04em); }

@@ -35,6 +35,28 @@
   const logic = $derived(exact.kind === 'found' ? exact.logic : undefined)
   const multi = $derived(exact.kind === 'found' ? exact.multi : undefined)
   const fsm = $derived(exact.kind === 'found' ? exact.fsm : undefined)
+  /**
+   * 厳密値の式は、ふだんははみ出しを切らずに全部見せる（根号の上などが箱の計算より少し上に出るため。
+   * overflow-x: auto にすると縦もスクロールになり、▲▼ が出て上が切れていた。2026-12-09）。
+   * 横に収まらない長い式のときだけ、横に流せるようにする（.wide）。根号は箱より 2px ほど横にも出るので、4px までは流さない
+   */
+  function scrollIfWide(node: HTMLElement) {
+    const update = () => {
+      node.classList.remove('wide')
+      if (node.scrollWidth > node.clientWidth + 4) node.classList.add('wide')
+    }
+    const resized = new ResizeObserver(update)
+    resized.observe(node)
+    const changed = new MutationObserver(update)
+    changed.observe(node, { childList: true, subtree: true })
+    update()
+    return {
+      destroy() {
+        resized.disconnect()
+        changed.disconnect()
+      },
+    }
+  }
   function cycle() {
     const max = (exact.kind === 'found' || exact.kind === 'guess') && exact.digits ? 2 : 1
     level = level >= max ? 0 : level + 1
@@ -46,7 +68,7 @@
 {:else if exact.kind === 'found' || exact.kind === 'guess'}
   <div class="exact" class:guess={exact.kind === 'guess'} aria-live="polite">
     {#if !(exact.kind === 'found' && exact.equation)}<span class="rel">=</span>{/if}
-    <span class="exact-math" role="math" aria-label={`厳密値 ${exact.latex}`}>{@html markup}</span>
+    <span class="exact-math" use:scrollIfWide role="math" aria-label={`厳密値 ${exact.latex}`}>{@html markup}</span>
     {#if exact.kind === 'guess'}
       <span class="guess-mark" title="数値から推定した形です。証明ではありません">？（推定）</span>
     {/if}
@@ -63,7 +85,7 @@
     {/if}
   </div>
   {#if drawnMarkup}
-    <p class="exact drawn" aria-live="polite">厳密解 <span class="exact-math" role="math" aria-label={`厳密解 ${drawn.join(', ')}`}>{@html drawnMarkup}</span> で描いています</p>
+    <p class="exact drawn" aria-live="polite">厳密解 <span class="exact-math" use:scrollIfWide role="math" aria-label={`厳密解 ${drawn.join(', ')}`}>{@html drawnMarkup}</span> で描いています</p>
   {/if}
   {#if logic && logicOpen}
     <LogicPanel report={logic} {onAddRow} />
@@ -94,9 +116,6 @@
   }
   .drawn .exact-math {
     font-size: 0.95rem;
-    /* 横だけ流す（縦のスクロールの印 ▲▼ を出さない） */
-    overflow-y: hidden;
-    padding-block: 0.15em;
   }
   .computing,
   .not-exist {
@@ -107,7 +126,12 @@
   .exact-math {
     font-size: 1.05rem;
     max-width: 100%;
+  }
+  /* 横に収まらない長い式だけ横に流す（縦のスクロールの印 ▲▼ を出さず、根号の上が切れないだけの余白を付ける） */
+  .exact-math:global(.wide) {
     overflow-x: auto;
+    overflow-y: hidden;
+    padding-block: 0.3em;
   }
   .guess .exact-math,
   .guess .rel {
