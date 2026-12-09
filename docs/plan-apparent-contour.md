@@ -198,7 +198,7 @@ const FLAG_SECTION: u32 = 1 << 16;   // 65536。断面（AC4）。両方立っ�
 5. `web/src/lib/plot.worker.ts`: `shapeKey` の flags のマスクに 2 つのビットを足す。`cached.shape.project(…)` の前に `apparent_view(coord.slice, refine)`
 6. `web/src/App.svelte`（2263 行）: `item.apparent` から flags。`persist.ts` に保存。`ExpressionItem.svelte`: 「描き方」の選択（D3）
 
-## 3. 決めてもらうこと（2026-12-09。おすすめ付き。まだ決まっていない）
+## 3. 決めてもらうこと（2026-12-09。おすすめ付き。**D1〜D10 は全部おすすめどおりに決定**（2026-12-09、利用者「おすすめどおりに」））
 
 | # | 内容 | 案 | おすすめ |
 |---|---|---|---|
