@@ -4,7 +4,8 @@
 // 固定する座標 k が縦、残りの 2 つが ((k+1) mod 3, (k+2) mod 3) の順に横・奥（⇄ で入れ替える。入れ替えは並び order だけで扱う）。
 // 2D の画面の箱は、座標の範囲（横, 奥, 位置の範囲）。計算エンジンには flat_surface(写像, 名前, 並び) と位置 c を渡す
 
-import type { Domain, FlatCoordState } from './types'
+import { COORD_PRESETS } from './coords.ts'
+import type { CoordSystem, Domain, FlatCoordState } from './types'
 
 export type CoordPlane = 0 | 1 | 2
 
@@ -54,6 +55,19 @@ export function surfaceOrder(k: CoordPlane, swap: boolean): [number, number, num
   const a = (k + 1) % 3
   const b = (k + 2) % 3
   return swap ? [b, a, k] : [a, b, k]
+}
+
+/**
+ * 座標面の地図の奥（画面の縦）を上下に反転して描くか（文書 10 の SL11 の続き。2026-12-09 の決定 (11)）: 球座標（式が用意した球座標のまま）の
+ * θ（z 軸からの角）を奥に置いたときだけ。θ が画面の上から下へ増え、北極 θ = 0 が上・南極 θ = π が下になる（地球の地図と同じ向き）。
+ * r 一定の ⇄（横 φ・奥 θ）と φ 一定（横 r・奥 θ）が当たる。ほかの座標系・並び・平面の断面は反転しない。
+ * 反転は表示だけ（Viewer.setFlatScale の flip）で、座標の値・計算する範囲・保存の形は変えない
+ */
+export function surfaceFlip(sys: Pick<CoordSystem, 'map'>, order: readonly [number, number, number]): boolean {
+  if (order[1] !== 1) return false
+  const norm = (s: string) => s.replace(/\s+/g, '')
+  const sphere = COORD_PRESETS.sphere.map
+  return sys.map.length === 3 && sys.map.every((m, k) => norm(m) === norm(sphere[k]))
 }
 
 /** 座標の範囲（座標系の順）から、2D の画面の箱（横, 奥, 位置の範囲） */

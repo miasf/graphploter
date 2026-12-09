@@ -4,7 +4,7 @@
 
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineMaterial, type LineMaterialParameters } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
@@ -73,6 +73,14 @@ interface TextLabel {
 }
 
 /** halo: 文字の周りを縁取る色（2D の数字は図形の上に重なるので、背景の色で縁取って読めるようにする。VW1） */
+/**
+ * 太い線の材質。両面にする: 線の四角形は画面の上で作るので、2D の地図を上下に反転した（root の倍率が負の）ときに
+ * three.js が表と裏を入れ替えて、片面のままだと線が全部消える（Viewer.setFlatScale の flip）。3D・反転なしでは見た目は同じ
+ */
+function lineMaterial(p: LineMaterialParameters = {}): LineMaterial {
+  return new LineMaterial({ side: THREE.DoubleSide, ...p })
+}
+
 function makeLabel(text: string, font: string, color: string, pos: THREE.Vector3, halo?: string): TextLabel {
   const dpr = 2 // くっきり見えるよう、2倍の細かさで描いておく
   const canvas = document.createElement('canvas')
@@ -760,7 +768,8 @@ export class Viewer {
 
   /** 画面の点の、縦 0 の平面の上の座標 */
   private flatPoint(clientX: number, clientY: number): [number, number] | null {
-    const q = this.rayAt(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3())
+    const w = this.rayAt(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3())
+    const q = w && this.fromWorld(w)
     return q && Number.isFinite(q.x) && Number.isFinite(q.y) ? [q.x, q.y] : null
   }
 
@@ -899,7 +908,7 @@ export class Viewer {
       for (let k = 0; k < set.list.length; k++) {
         const h = set.list[k]
         if (!draggable(h)) continue
-        const q = this.toScreen(new THREE.Vector3(h.at[0], h.at[1], this.flat ? 0 : h.at[2]))
+        const q = this.toScreen(this.toWorld(new THREE.Vector3(h.at[0], h.at[1], this.flat ? 0 : h.at[2])))
         if (!q) continue
         const d = Math.hypot(q.x - sx, q.y - sy)
         if (d <= px && (!best || d < best.d)) best = { id, k, d }
@@ -1126,7 +1135,7 @@ export class Viewer {
     const sy = clientY - rect.top
     let best: { k: number; d: number } | null = null
     for (let k = 0; k + POI_STRIDE <= poi.length; k += POI_STRIDE) {
-      const q = this.toScreen(new THREE.Vector3(poi[k], poi[k + 1], this.flat ? 0 : poi[k + 2]))
+      const q = this.toScreen(this.toWorld(new THREE.Vector3(poi[k], poi[k + 1], this.flat ? 0 : poi[k + 2])))
       if (!q) continue
       const d = Math.hypot(q.x - sx, q.y - sy)
       if (d <= px && (!best || d < best.d)) best = { k, d }
@@ -1276,8 +1285,7 @@ export class Viewer {
       if (!shown(id)) continue
       const near = id === this.pickFor ? 12 : 6
       for (let k = 0; k + POI_STRIDE <= poi.length; k += POI_STRIDE) {
-        const p = new THREE.Vector3(poi[k], poi[k + 1], this.flat ? 0 : poi[k + 2])
-        const q = this.toScreen(p)
+        const q = this.toScreen(this.toWorld(new THREE.Vector3(poi[k], poi[k + 1], this.flat ? 0 : poi[k + 2])))
         if (!q) continue
         const d = Math.hypot(q.x - sx, q.y - sy)
         if (d <= near && (!best || d < best.d)) best = { r: this.poiResult(id, poi, k), d }
@@ -1306,7 +1314,10 @@ export class Viewer {
     for (const hit of ray.intersectObjects(meshes, false)) {
       if (!inside(hit.point)) continue
       const id = owner.get(hit.object)
-      if (id !== undefined) return { id, point: [hit.point.x, hit.point.y, hit.point.z] }
+      if (id === undefined) continue
+      // 図形の座標で返す（2D の長さで開く倍率・上下の反転を戻す）
+      const q = this.fromWorld(hit.point.clone())
+      return { id, point: [q.x, q.y, q.z] }
     }
     return null
   }
@@ -1333,7 +1344,7 @@ export class Viewer {
         const t = L > 0 ? Math.min(1, Math.max(0, ((sx - ax) * (bx - ax) + (sy - ay) * (by - ay)) / L)) : 0
         const d = Math.hypot(ax + t * (bx - ax) - sx, ay + t * (by - ay) - sy)
         if (!best || d < best.d) {
-          const w = prev.p.clone().lerp(p, t)
+          const w = this.fromWorld(prev.p.clone().lerp(p, t))
           best = { d, point: [w.x, w.y, w.z] }
         }
       }
@@ -1523,8 +1534,9 @@ export class Viewer {
   /** 札を、押した点の右上に置く（視点が動いたら付いていく）。乗った札も同じ */
   private placePickLabel() {
     this.placeContourLabels()
-    if (this.pickLabel && this.pickAt) this.placeLabel(this.pickLabel, this.pickAt)
-    if (this.hoverLabel && this.hoverAt) this.placeLabel(this.hoverLabel, this.hoverAt)
+    // pickAt・hoverAt は図形の座標（印は root の中）。札は世界の座標で置く
+    if (this.pickLabel && this.pickAt) this.placeLabel(this.pickLabel, this.toWorld(this.pickAt.clone()))
+    if (this.hoverLabel && this.hoverAt) this.placeLabel(this.hoverLabel, this.toWorld(this.hoverAt.clone()))
   }
 
   /** 札 l を、点 at の右上に置く（右上に置けなければ左・下にずらす。画面の外なら隠す） */
@@ -2605,6 +2617,7 @@ export class Viewer {
     // 長さで開く倍率は 2D の座標面だけ（App が毎回渡し直す）
     if (!on) {
       this.flatScale = [1, 1]
+      this.flatFlip = false
       this.root.scale.set(1, 1, 1)
     }
     // 計算する範囲は 2D に入るたびに画面から決め直す（App が resetCamera の知らせで決める。VW2）
@@ -2659,7 +2672,7 @@ export class Viewer {
     for (const x of [d.xmin, d.xmax]) {
       for (const y of [d.ymin, d.ymax]) {
         for (const z of this.flat ? [0] : [d.zmin, d.zmax]) {
-          corner.set(x, y, z).project(this.camera)
+          this.toWorld(corner.set(x, y, z)).project(this.camera)
           if (Math.abs(corner.x) > 0.9 || Math.abs(corner.y) > 0.9 || Math.abs(corner.z) > 1) {
             this.resetCamera(true)
             return
@@ -2679,7 +2692,7 @@ export class Viewer {
     if (this.flat) {
       // 表示範囲の長方形が画面に収まる距離（縦長の画面では横幅に合わせる）。長さで開いた図（SL13）は倍率を掛けた長方形
       const [hu, hv] = this.flatScale
-      const c = new THREE.Vector3(((d.xmin + d.xmax) / 2) * hu, ((d.ymin + d.ymax) / 2) * hv, 0)
+      const c = new THREE.Vector3(((d.xmin + d.xmax) / 2) * hu, ((d.ymin + d.ymax) / 2) * this.worldScale()[1], 0)
       const half = Math.max(((d.ymax - d.ymin) / 2) * hv, ((d.xmax - d.xmin) / 2) * hu / this.camera.aspect) * 1.12
       this.controls.target.copy(c)
       this.camera.position.copy(c).add(new THREE.Vector3(0, 0, half / this.verticalHalfAngleTan()))
@@ -2754,26 +2767,66 @@ export class Viewer {
    */
   private coordViewRect(): Rect {
     const v = this.flatViewRect()
-    const [hu, hv] = this.flatScale
-    if (hu === 1 && hv === 1) return v
-    return { x0: v.x0 / hu, x1: v.x1 / hu, y0: v.y0 / hv, y1: v.y1 / hv }
+    const [su, sv] = this.worldScale()
+    if (su === 1 && sv === 1) return v
+    // 上下を反転した図（sv < 0）では、画面の下の端が奥の大きいほう
+    const a = v.y0 / sv
+    const b = v.y1 / sv
+    return { x0: v.x0 / su, x1: v.x1 / su, y0: Math.min(a, b), y1: Math.max(a, b) }
   }
 
   // ---- 長さで開く（文書 10 の SL13・D24）----
 
   /** 2D の図形の横・奥の倍率（長さで開く。1, 1 なら今までと同じ） */
   private flatScale: [number, number] = [1, 1]
+  /**
+   * 2D の図形の奥（画面の縦）を上下に反転するか（座標面の地図で、奥の座標が上から下へ増える。球座標の θ: 北極 θ = 0 を上に。
+   * flatCoord.ts の surfaceFlip）。図形の座標はそのままで、世界の座標の奥が −倍になる。目盛りの数字は反転を戻した値
+   */
+  private flatFlip = false
+
+  /** 図形の座標（root の中）→ 世界の座標の倍率（横, 奥）。長さで開く倍率と上下の反転。3D・ふつうの 2D では 1, 1 */
+  private worldScale(): [number, number] {
+    const [hu, hv] = this.flatScale
+    return [hu, this.flatFlip ? -hv : hv]
+  }
+
+  /** 図形の座標の点 p を、世界の座標にする（p を書き換えて返す。root は倍率だけで、回転・ずらしは無い） */
+  private toWorld(p: THREE.Vector3): THREE.Vector3 {
+    const [su, sv] = this.worldScale()
+    return p.set(p.x * su, p.y * sv, p.z)
+  }
+
+  /** 世界の座標の点 p を、図形の座標にする（p を書き換えて返す。押した点・カーソルの下の点を App に渡すとき） */
+  private fromWorld(p: THREE.Vector3): THREE.Vector3 {
+    const [su, sv] = this.worldScale()
+    return p.set(p.x / su, p.y / sv, p.z)
+  }
 
   /**
    * 2D の図形の親（root）を横 hu 倍・奥 hv 倍に表示する（座標面の「長さで開く」。毎コマ呼んでよい）。目盛り・方眼は倍率を掛けた長さになり、
-   * 画素 → 座標の 1 次式・計算する範囲・App に知らせる画面の範囲は倍率で割った座標の値のまま。1, 1 で今と同じ。3D では使わない
+   * 画素 → 座標の 1 次式・計算する範囲・App に知らせる画面の範囲は倍率で割った座標の値のまま。1, 1 で今と同じ。3D では使わない。
+   * flip が真なら、奥を上下に反転して表示する（奥の座標が画面の上から下へ増える。目盛りの数字・押した点の座標は反転しない座標の値）
    */
-  setFlatScale(hu: number, hv: number) {
+  setFlatScale(hu: number, hv: number, flip = false) {
     const ok = (v: number) => Number.isFinite(v) && v > 0
     const s: [number, number] = this.flat && ok(hu) && ok(hv) ? [hu, hv] : [1, 1]
-    if (s[0] === this.flatScale[0] && s[1] === this.flatScale[1]) return
+    const f = this.flat && flip
+    if (s[0] === this.flatScale[0] && s[1] === this.flatScale[1] && f === this.flatFlip) return
+    const flipped = f !== this.flatFlip
     this.flatScale = s
-    this.root.scale.set(s[0], s[1], 1)
+    this.flatFlip = f
+    this.root.scale.set(s[0], f ? -s[1] : s[1], 1)
+    if (flipped) {
+      // 目盛りの数字（反転した値）を作り直す
+      this.flatFrame = null
+      // 視点も世界の座標の奥で折り返す: 同じ図形の範囲が画面に映ったままにする（3D から戻ったときなど、反転する前の視点で合わせた後に呼ばれる）
+      const t = this.controls.target
+      t.y = -t.y
+      this.camera.position.y = -this.camera.position.y
+      this.camera.lookAt(t)
+      this.updateClipRange()
+    }
     const d = this.planeRect()
     if (d) this.placeSidePlanes(d)
     this.placeBoxOutline()
@@ -2783,6 +2836,11 @@ export class Viewer {
   /** 今の長さで開く倍率（確かめる用） */
   flatScaleNow(): [number, number] {
     return [...this.flatScale]
+  }
+
+  /** 奥を上下に反転して表示しているか（確かめる用） */
+  flatFlipNow(): boolean {
+    return this.flatFlip
   }
 
   // ---- 画面の範囲で計算し直す（文書 10 の VW2）----
@@ -2826,10 +2884,14 @@ export class Viewer {
     const [a, b, c, e] = this.boxPlanes
     // 切る平面は画面（世界）の座標: 長さで開く倍率を掛ける（SL13。倍率 1 なら今まで）
     const [hu, hv] = this.flatScale
+    // 上下を反転した図では、世界の座標の奥の下の端が ymax（倍率が負）
+    const sv = this.worldScale()[1]
+    const lo = Math.min(d.ymin * sv, d.ymax * sv)
+    const hi = Math.max(d.ymin * sv, d.ymax * sv)
     a?.set(new THREE.Vector3(1, 0, 0), (-d.xmin + ex) * hu)
     b?.set(new THREE.Vector3(-1, 0, 0), (d.xmax + ex) * hu)
-    c?.set(new THREE.Vector3(0, 1, 0), (-d.ymin + ey) * hv)
-    e?.set(new THREE.Vector3(0, -1, 0), (d.ymax + ey) * hv)
+    c?.set(new THREE.Vector3(0, 1, 0), -lo + ey * hv)
+    e?.set(new THREE.Vector3(0, -1, 0), hi + ey * hv)
   }
 
   /**
@@ -3284,8 +3346,8 @@ export class Viewer {
       this.boxOutline.frustumCulled = false
       this.scene.add(this.boxOutline)
     }
-    // 長さで開いた図（SL13）は倍率を掛けた長方形（点線の長さを画素でそろえるため、線そのものを画面の座標で持つ）
-    const [hu, hv] = this.flatScale
+    // 長さで開いた図（SL13）は倍率を掛けた長方形（点線の長さを画素でそろえるため、線そのものを画面の座標で持つ）。上下の反転も
+    const [hu, hv] = this.worldScale()
     const cx = ((d!.xmin + d!.xmax) / 2) * hu
     const cy = ((d!.ymin + d!.ymax) / 2) * hv
     const x0 = d!.xmin * hu - cx, x1 = d!.xmax * hu - cx, y0 = d!.ymin * hv - cy, y1 = d!.ymax * hv - cy
@@ -3348,6 +3410,7 @@ export class Viewer {
       poleDots: this.poleDots?.visible ? this.poleDots.geometry.drawRange.count : 0,
       labels: this.markLabels.filter((l) => l.style.display !== 'none').map((l) => l.textContent),
       scale: this.flatScale,
+      flip: this.flatFlip,
     }
   }
 
@@ -3355,7 +3418,7 @@ export class Viewer {
   private markEdges(): [number, number][][] | null {
     const d = this.domain
     if (!d) return null
-    const [hu, hv] = this.flatScale
+    const [hu, hv] = this.worldScale()
     const x0 = d.xmin * hu, x1 = d.xmax * hu, y0 = d.ymin * hv, y1 = d.ymax * hv
     return [
       [[x0, y0], [x0, y1]],
@@ -3486,9 +3549,10 @@ export class Viewer {
       el.textContent = t.text
       el.style.color = t.text === '1 点' ? '#c0392b' : '#2d70b3'
       el.style.display = ''
-      // 箱の内側へ寄せる（左の辺なら右へ、下の辺なら上へ）
+      // 箱の内側へ寄せる（左の辺なら右へ、下の辺なら上へ）。上下を反転した図では、奥の最小の辺（2）が上
       const tx = t.side === 0 ? '6px' : t.side === 1 ? 'calc(-100% - 6px)' : '-50%'
-      const ty = t.side === 2 ? 'calc(-100% - 4px)' : t.side === 3 ? '4px' : '-50%'
+      const bottom = this.flatFlip ? 3 : 2
+      const ty = t.side === bottom ? 'calc(-100% - 4px)' : t.side === 5 - bottom ? '4px' : '-50%'
       el.style.left = `${sx}px`
       el.style.top = `${sy}px`
       el.style.transform = `translate(${tx}, ${ty})`
@@ -3531,7 +3595,7 @@ export class Viewer {
     if (!this.flat || !(v.height > 0) || !Number.isFinite(v.cx + v.cy + v.height)) return
     // 画面は座標の値で受け取る（長さで開いた図では倍率を掛ける。SL13）
     const [hu, hv] = this.flatScale
-    const c = new THREE.Vector3(v.cx * hu, v.cy * hv, 0)
+    const c = new THREE.Vector3(v.cx * hu, v.cy * this.worldScale()[1], 0)
     this.controls.target.copy(c)
     this.camera.position.copy(c).add(new THREE.Vector3(0, 0, flatCameraDistance(v.height * hv, this.camera.fov)))
     this.camera.lookAt(c)
@@ -3668,9 +3732,11 @@ export class Viewer {
       if (x === 0) zero = true
       else take('x', x, axisTickText(x, step))
     }
+    // 上下を反転した図（座標面の地図）では、世界の座標の奥 −y が座標の値 y（長さで開いた図は倍率を掛けた長さ）
+    const ySign = this.flatFlip ? -1 : 1
     for (const y of ys.major) {
       if (y === 0) zero = true
-      else take('y', y, axisTickText(y, step))
+      else take('y', y, axisTickText(ySign * y, step))
     }
     if (zero) take('zero', 0, '0')
     this.flatLabels = used
@@ -3698,13 +3764,15 @@ export class Viewer {
     const pix = (v.y1 - v.y0) / height
     const xAxis = 0 > v.y1 ? -Infinity : 0 // 横の軸（y = 0）の高さ。上の外なら下の端へ
     const yAxis = 0 > v.x1 ? -Infinity : 0 // 縦の軸（x = 0）の位置。右の外なら左の端へ
+    // 上下を反転した図（座標面の地図。奥の座標 ≥ 0 が軸の下に並ぶ）では、横の数字を軸の上、横の軸の名前を下にする（数字が図の中に重ならないように）
+    const tickSide: -1 | 1 = this.flatFlip ? 1 : -1
     for (const { label: l, kind, value } of this.flatLabels) {
-      const below = () => besideAxis(xAxis, v.y0, v.y1, height, l.h, -1)
+      const below = () => besideAxis(xAxis, v.y0, v.y1, height, l.h, tickSide)
       const left = () => besideAxis(yAxis, v.x0, v.x1, width, l.w, -1)
       if (kind === 'x') l.anchor.set(value, below(), 0)
       else if (kind === 'y') l.anchor.set(left(), value, 0)
       else if (kind === 'zero') l.anchor.set(left(), below(), 0)
-      else if (kind === 'xname') l.anchor.set(v.x1 - (8 + l.w / 2) * pix, besideAxis(xAxis, v.y0, v.y1, height, l.h, 1), 0)
+      else if (kind === 'xname') l.anchor.set(v.x1 - (8 + l.w / 2) * pix, besideAxis(xAxis, v.y0, v.y1, height, l.h, -tickSide as -1 | 1), 0)
       else l.anchor.set(besideAxis(yAxis, v.x0, v.x1, width, l.w, 1, 6), v.y1 - (8 + l.h / 2) * pix, 0)
     }
   }
@@ -5688,7 +5756,7 @@ export class Viewer {
       [mesh.outlineDashed, true],
     ] as const) {
       if (!pts || pts.length === 0) continue
-      const mat = new LineMaterial({
+      const mat = lineMaterial({
         // 内部・境界・外部の塗り分け（PT0）では、境界の線を 1.5 倍の太さにする
         linewidth: mesh.vectorArrows ? 1.75 : mesh.setPaint ? 2.5 * SET_PAINT_WIDTH : 2.5,
         clippingPlanes: this.clipPlanes,
@@ -5894,7 +5962,7 @@ export class Viewer {
   }
 
   private setCurve(id: number, pts: Float32Array) {
-    const mat = new LineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes })
+    const mat = lineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes })
     mat.resolution.set(this.viewW, this.viewH)
     const line = new LineSegments2(this.curveGeometry(pts), mat)
     line.frustumCulled = false // 表示範囲の中の線（視錐台の判定のための外接球を求めない）
@@ -5978,7 +6046,7 @@ export class Viewer {
     if (!positions?.length) return
     const d = this.domain
     const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin) : 20
-    const mat = new LineMaterial({
+    const mat = lineMaterial({
       color: this.theme.text, linewidth: 2, dashed: true, dashSize: span * 0.011, gapSize: span * 0.008,
       clippingPlanes: this.clipPlanes, transparent: true, depthWrite: false,
       polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
@@ -6012,7 +6080,7 @@ export class Viewer {
       this.extras.delete(id)
     }
     if (!pts || pts.length === 0) return
-    const mat = new LineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes })
+    const mat = lineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes })
     mat.resolution.set(this.viewW, this.viewH)
     const line = new LineSegments2(this.curveGeometry(pts), mat)
     line.frustumCulled = false
@@ -6076,7 +6144,7 @@ export class Viewer {
       this.scene.add(marks.named)
     }
     if (locus.construction.length > 0) {
-      const mat = new LineMaterial({ linewidth: 1.5, color: LOCUS_GRAY, clippingPlanes: this.clipPlanes })
+      const mat = lineMaterial({ linewidth: 1.5, color: LOCUS_GRAY, clippingPlanes: this.clipPlanes })
       mat.resolution.set(this.viewW, this.viewH)
       const geo = new LineSegmentsGeometry()
       geo.setPositions(locus.construction)
@@ -6089,7 +6157,7 @@ export class Viewer {
       // 除く所の部分（文書 6 の L5）: 式の色の点線。点線の長さは表示範囲の大きさに合わせる（setOutlines と同じ）
       const d = this.domain
       const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin) : 20
-      const mat = new LineMaterial({ linewidth: 2.5, color, dashed: true, dashSize: span * 0.02, gapSize: span * 0.012, clippingPlanes: this.clipPlanes })
+      const mat = lineMaterial({ linewidth: 2.5, color, dashed: true, dashSize: span * 0.02, gapSize: span * 0.012, clippingPlanes: this.clipPlanes })
       mat.resolution.set(this.viewW, this.viewH)
       marks.excluded = new LineSegments2(this.curveGeometry(locus.excluded), mat)
       if (marks.excluded.geometry.getAttribute('instanceStart')) marks.excluded.computeLineDistances()
@@ -6217,7 +6285,7 @@ export class Viewer {
     const objs: (LineSegments2 | Dots)[] = []
     const line = (pts: number[], c: THREE.ColorRepresentation, width: number) => {
       if (pts.length < 6) return
-      const mat = new LineMaterial({ linewidth: width, color: c, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true })
+      const mat = lineMaterial({ linewidth: width, color: c, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true })
       mat.resolution.set(this.viewW, this.viewH)
       const l = new LineSegments2(this.curveGeometry(new Float32Array(pts)), mat)
       l.frustumCulled = false
@@ -6300,7 +6368,7 @@ export class Viewer {
       mat?.dispose()
       return
     }
-    mat ??= new LineMaterial({ linewidth: 2.5, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true, vertexColors: true })
+    mat ??= lineMaterial({ linewidth: 2.5, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true, vertexColors: true })
     mat.resolution.set(this.viewW, this.viewH)
     const geo = this.curveGeometry(pts)
     let lo = Infinity
@@ -6362,7 +6430,7 @@ export class Viewer {
       plane.renderOrder = 4
       const line = (width: number) => {
         // 切り口の曲線は曲面のちょうど上にあり、奥行きで比べると半分ほど面に隠れる。接線も面を突き抜けるので、どちらも面の手前に描く
-        const mat = new LineMaterial({ linewidth: width, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true })
+        const mat = lineMaterial({ linewidth: width, clippingPlanes: this.clipPlanes, depthTest: false, transparent: true })
         mat.resolution.set(this.viewW, this.viewH)
         const o = new LineSegments2(new LineSegmentsGeometry(), mat)
         o.frustumCulled = false
@@ -6468,7 +6536,7 @@ export class Viewer {
       }
       const d = this.domain
       const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin) : 20
-      const mat = new LineMaterial({ linewidth: 2, color: ink, dashed: true, dashSize: span * 0.012, gapSize: span * 0.008, depthTest: false })
+      const mat = lineMaterial({ linewidth: 2, color: ink, dashed: true, dashSize: span * 0.012, gapSize: span * 0.008, depthTest: false })
       mat.resolution.set(this.viewW, this.viewH)
       const line = new LineSegments2(this.curveGeometry(new Float32Array(pts)), mat)
       line.computeLineDistances()
@@ -6522,7 +6590,7 @@ export class Viewer {
       this.geodesics.delete(id)
     }
     if (!pts || pts.length === 0) return
-    const mat = new LineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes })
+    const mat = lineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes })
     mat.resolution.set(this.viewW, this.viewH)
     const line = new LineSegments2(this.curveGeometry(pts), mat)
     line.frustumCulled = false
