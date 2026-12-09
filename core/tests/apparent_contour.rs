@@ -449,7 +449,6 @@ fn t8_duocylinder_section() {
 
 /// T10（AC3）: 20° で作った形を `take_shape` → `Shape::project` で 45° に回した結果は、45° で `plot` したものと同じ
 #[test]
-#[ignore = "AC3"]
 fn t10_reproject_equals_plot() {
     graph_core::mesh::set_fixed_timing(true);
     let mut first = cube(&[(XW, 20.0)], 0.0, OUTLINE);
@@ -463,11 +462,67 @@ fn t10_reproject_equals_plot() {
     let (a, b) = (stats(&turned), stats(&direct));
     assert_eq!(a.triangles, b.triangles);
     assert!((a.area - b.area).abs() <= 1e-9, "面積の差 {}", (a.area - b.area).abs());
+    // 閉じた面なので切り口のふたを作れる（solid）。plot でも射影し直しても同じ
+    assert!(direct.solid() && turned.solid(), "solid: plot {}・射影し直し {}", direct.solid(), turned.solid());
+}
+
+/// 回転だけ変えたときの描き直し（`Shape::project`）
+fn reproject(shape: &graph_core::Shape, rot: &[(usize, f64)], dom: [f64; 6]) -> MeshResult {
+    let mut rotation = vec![0.0; 10];
+    for &(k, deg) in rot {
+        rotation[k] = deg.to_radians();
+    }
+    shape.project(&dom, 4, &[0, 1, 2], &rotation, &[0.0; 5], 0.0).unwrap()
+}
+
+const DOM3: [f64; 6] = [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0];
+
+/// AC3: 動かしている間は `apparent_view(…, false)` で粗い版（`FLAG_NO_REFINE` の plot と同じ）。その 1 回だけ効き、次は寄せる段まで
+#[test]
+fn apparent_view_is_coarse_only_once() {
+    graph_core::mesh::set_fixed_timing(true);
+    let shape = cube(&[(XW, 20.0)], 0.0, OUTLINE).take_shape().expect("形");
+    graph_core::apparent_view(&[0.0; 4], false);
+    let moving = stats(&reproject(&shape, &[(XW, 45.0)], DOM3));
+    let want = stats(&cube(&[(XW, 45.0)], 0.0, OUTLINE | NO_REFINE));
+    assert_eq!(moving.triangles, want.triangles);
+    assert!((moving.area - want.area).abs() <= 1e-9, "面積の差 {}", (moving.area - want.area).abs());
+    assert!(moving.is_closed_sheet(), "{moving:?}");
+    // 次の射影は寄せる段まで（平らな面が式の上）
+    let resting = reproject(&shape, &[(XW, 45.0)], DOM3);
+    let off = max_off(&resting, |p| off_box(p, width(45.0)));
+    assert!(off <= 1e-5, "止まったときの頂点が箱の表面から {off}");
+}
+
+/// AC1 の検査の不具合 6: 回転だけ変えたとき、説明の三角形の数・「像に厚みがない」を、新しい回転の境界の文に置き換える。
+/// 表示範囲で切れたら solid を下ろす
+#[test]
+fn reprojected_note_follows_the_rotation() {
+    graph_core::mesh::set_fixed_timing(true);
+    let shape = cube(&[(XW, 20.0)], 0.0, OUTLINE).take_shape().expect("形");
+    let turned = reproject(&shape, &[(XW, 45.0)], DOM3);
+    let n = turned.indices().len() / 3;
+    assert!(turned.kind().contains(&format!("外側の境界（三角形 {n} 個）")), "説明: {}", turned.kind());
+    assert_eq!(turned.kind().matches("三角形").count(), 1, "説明: {}", turned.kind());
+    // 表示範囲 ±1.2 は像（x の半幅 1.414）を切る: 閉じていない
+    let cut = reproject(&shape, &[(XW, 45.0)], [-1.2, 1.2, -3.0, 3.0, -3.0, 3.0]);
+    assert!(!cut.solid(), "切れた形に solid が立っている");
+    // 回さなければ平ら（標本の面）。zw に回すと厚みが出て、境界の文に替わる（逆も）
+    const ZW: usize = 7;
+    let flat_src = "(t_1,t_2,0,t_3+t_4)";
+    let mut flat = shadow(flat_src, NAMES4, &CUBE_RANGES, 4, &[], &[0.0; 4], 0.0, OUTLINE);
+    assert!(flat.kind().contains("像に厚みがない"), "説明: {}", flat.kind());
+    let shape = flat.take_shape().expect("形");
+    let thick = reproject(&shape, &[(ZW, 30.0)], DOM3);
+    assert!(!thick.kind().contains("像に厚みがない"), "説明: {}", thick.kind());
+    assert!(thick.kind().contains(&format!("（三角形 {} 個）", thick.indices().len() / 3)), "説明: {}", thick.kind());
+    let back = reproject(&shape, &[], DOM3);
+    assert!(back.kind().contains("像に厚みがない") && !back.kind().contains("三角形"), "説明: {}", back.kind());
+    assert!(!back.solid());
 }
 
 /// T11（AC3）: 動かしている間（`FLAG_NO_REFINE`）も閉じた 1 枚、体積 ±1 %
 #[test]
-#[ignore = "AC3"]
 fn t11_no_refine_is_closed() {
     for deg in [0.0, 20.0, 45.0] {
         let s = stats(&cube(&[(XW, deg)], 0.0, OUTLINE | NO_REFINE));
@@ -526,19 +581,19 @@ fn t11_time() {
     assert!(cube(&[(XW, 20.0)], 0.0, OUTLINE).kind().contains("外側の境界"), "外側の境界になっていない（標本の面のまま）");
     let moving = ms(OUTLINE | NO_REFINE);
     let resting = ms(OUTLINE);
+    eprintln!("T11（T1 の 20°）: 動かしている間 {moving:.1} ms、止まったとき {resting:.1} ms");
     assert!(moving <= 30.0, "動かしている間 {moving:.1} ms");
     assert!(resting <= 300.0, "止まったとき {resting:.1} ms");
 }
 
 /// T13（AC3）: 2D 表示（投影・切り口）でも誤りにならない。切り口（縦 = 0）の線の長さ $4W + 4$ ±1 %
 #[test]
-#[ignore = "AC3"]
 fn t13_flat() {
     let w = width(45.0);
     let rot = [(XW, 45.0)];
     // 投影（flat）。誤りにならない
     let _ = shadow_ex(CUBE, NAMES4, &CUBE_RANGES, 4, &rot, &[0.0; 4], 0.0, OUTLINE, true, false);
-    // 切り口: 線の並び（点列。途切れる所は NaN）の長さを合計する。`flat_finish` が曲線にした結果の数え方に合わせて、AC3 で直す
+    // 切り口: `flat_finish`（`mesh::slice_mesh`）は三角形ごとの線分を「2 点と NaN」で並べるので、となりどうしの有限な 2 点の距離を足す
     let m = shadow_ex(CUBE, NAMES4, &CUBE_RANGES, 4, &rot, &[0.0; 4], 0.0, OUTLINE, true, true);
     let pos = m.positions();
     let pts: Vec<[f64; 3]> = pos.chunks_exact(3).map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]).collect();

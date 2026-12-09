@@ -502,6 +502,11 @@ export interface PlotItem extends PlotStyle {
   layers?: number
   /** 媒介変数が3つ以上の図形を、面ではなく辺だけで描くか（無ければ面） */
   edges?: boolean
+  /**
+   * 媒介変数が 4 つの図形の描き方（文書 16。⚙ の「描き方」）: 外側の境界（像の縁だけ）・断面（AC4）。
+   * 無ければ標本の面（今までどおり）。edges が立っていれば辺だけが勝つ
+   */
+  apparent?: ApparentMode
   /** 曲面を曲率で色分けするか（計画 N2。無ければしない） */
   curvature?: CurvatureMode
   /** 最後の結果で、曲率の色分けを使える図形だったか（計算エンジンが返したもの。保存しない） */
@@ -1228,6 +1233,19 @@ export const PLOT_LOCAL = 8
 export const PLOT_THOROUGH = 2
 /** PlotRequest.flags のビット 2: 媒介変数が3つ以上の図形を、辺だけで描く */
 export const PLOT_EDGES = 4
+/** ビット 15: 媒介変数が 4 つの図形を、外側の境界（4 次元の図形を 3 次元に写した像の縁）で描く（文書 16。PLOT_EDGES が勝つ） */
+export const PLOT_OUTLINE = 32768
+/** ビット 16: 断面（文書 16 の AC4。計算エンジンはまだ使わない） */
+export const PLOT_SECTION = 65536
+/** 媒介変数が 4 つの図形の描き方（PlotItem.apparent） */
+export type ApparentMode = 'outline' | 'section'
+/** 描き方の選択の値（⚙ の「描き方」）: 標本の面・辺だけ・外側の境界 */
+export type DrawMode = 'sheets' | 'edges' | ApparentMode
+/** 描き方の flags のビット（辺だけが勝つ） */
+export function drawModeFlags(item: { edges?: boolean; apparent?: ApparentMode }): number {
+  if (item.edges) return PLOT_EDGES
+  return item.apparent === 'outline' ? PLOT_OUTLINE : item.apparent === 'section' ? PLOT_SECTION : 0
+}
 /** ビット 4: 陽関数の注目する点（極値・零点など）も求める（点を押すと値が出る機能。止まっているときだけ） */
 export const PLOT_POI = 16
 export const PLOT_SEQUENCE_TABLE = 32

@@ -217,6 +217,8 @@ pub struct MeshResult {
     /// → の左が式の極限だけの行（文書 2 の X5）の結果: [`preimage::PreimageLimit::flatten`]、変数の名前、[`preimage::PreimageLimit::texts`]。
     /// ほかの行では None
     preimage: Option<(Vec<f64>, String, String)>,
+    /// 外側の境界（文書 16）で、射影のときに説明に足した文（三角形の数など）。[`Shape::project`] が、射影し直した文に置き換える
+    apparent_note: String,
 }
 
 /// 軌跡の行（文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0）
@@ -348,6 +350,7 @@ impl MeshResult {
             vector: None,
             vector_source: Vec::new(),
             preimage: None,
+            apparent_note: String::new(),
             outline: Default::default(),
             outline_values: Vec::new(),
             vector_arrows: false,
@@ -976,7 +979,7 @@ impl MeshResult {
             None => self.explicit_used.clone(),
         };
         Some(Shape {
-            inner,
+            inner: std::cell::RefCell::new(inner),
             source_holes: std::mem::take(&mut self.source_holes),
             source_dashed: std::mem::take(&mut self.source_dashed),
             local: local.map(|l| l.0),
@@ -994,6 +997,7 @@ impl MeshResult {
             contour: self.contour.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
+            apparent_note: self.apparent_note.clone(),
         })
     }
     /// 媒介変数表示の立体（閉じた面で、外向きにそろっている）なら true
@@ -1190,6 +1194,7 @@ pub fn coord_grid(
         vector: None,
         vector_source: Vec::new(),
         preimage: None,
+        apparent_note: String::new(),
     })
 }
 
@@ -2607,13 +2612,22 @@ pub fn plot(
     } else {
         Vec::new()
     };
+    // 外側の境界で、説明に足した文（射影し直すときに置き換える）と、閉じた面か（切り口のふたを作れる）
+    let mut apparent_note = String::new();
+    let mut apparent_closed = false;
     let mut inner = match &built.shape {
         Some(sh) => {
-            let mut m = mesh::project(sh, &ctx.view, dom);
-            // 外側の境界は、作った三角形の数（または標本の面に戻したこと）を説明に足す
-            if sh.apparent.is_some() {
-                built.kind.push_str(&std::mem::take(&mut m.note));
-            }
+            let mut m = match &sh.apparent {
+                Some(a) => {
+                    let (mut m, closed) = apparent::project_closed(a, &ctx.view, dom);
+                    // 外側の境界は、作った三角形の数（または標本の面に戻したこと）を説明に足す
+                    apparent_note = std::mem::take(&mut m.note);
+                    built.kind.push_str(&apparent_note);
+                    apparent_closed = closed;
+                    m
+                }
+                None => mesh::project(sh, &ctx.view, dom),
+            };
             if flat {
                 m = flat_finish(m, built.curve, ctx.flat_slice, ctx.flat_pos());
             }
@@ -2876,7 +2890,7 @@ pub fn plot(
         slice_volume: built.slice_volume,
         volume: built.volume,
         // 座標系を使う式では、切り口のふたの元と立体の印を返さない（座標の値の空間の平らなふたは、移した後の切り口に合わない）
-        solid: built.shape.as_ref().is_some_and(|s| s.solid) && !flat && coord.is_none(),
+        solid: (built.shape.as_ref().is_some_and(|s| s.solid) || apparent_closed) && !flat && coord.is_none(),
         // 添えの線・点のある式は、回転だけ変わったときも作り直す（射影し直す形を返さない）
         // 曲率で色分けした式も（射影し直すと、頂点の値と色の範囲が付かない）
         // 軌跡の今の点・作図の線も、射影した後の点なので同じ
@@ -2971,6 +2985,7 @@ pub fn plot(
         vector,
         vector_source,
         preimage,
+        apparent_note,
     })
 }
 
@@ -4982,6 +4997,23 @@ pub fn flat_position(pos: f64) {
 
 fn take_flat_pos() -> f64 {
     FLAT_POS.with(|p| p.replace(0.0))
+}
+
+thread_local! {
+    /// 次の [`Shape::project`] だけに効く、外側の境界・断面の設定（[`apparent_view`]）。(次元の設定のスライダーの値, 寄せる段までするか)
+    static APPARENT_VIEW: std::cell::RefCell<Option<(Vec<f64>, bool)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 次の [`Shape::project`] で、外側の境界（文書 16 の AC3）を `fine`（止まったとき: 縁を式の上へ寄せる）か、粗い版（動かしている間）で作る
+/// （その 1 回だけ。[`flat_position`] と同じ形）。呼ばなければ寄せる段までする。`slice` は次元の設定のスライダーの値で、断面（AC4）の位置に使う。
+/// 外側の境界でない形には効かない
+#[wasm_bindgen]
+pub fn apparent_view(slice: &[f64], fine: bool) {
+    APPARENT_VIEW.with(|a| *a.borrow_mut() = Some((slice.to_vec(), fine)));
+}
+
+fn take_apparent_view() -> Option<(Vec<f64>, bool)> {
+    APPARENT_VIEW.with(|a| a.borrow_mut().take())
 }
 
 thread_local! {
@@ -7126,6 +7158,8 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let r = [(ctx.range)(&vars[0]), (ctx.range)(&vars[1]), (ctx.range)(&vars[2])];
             b.shape = Some(mesh::parametric_solid_nd(sets, r, (ctx.resolution * 2 / 3).max(2)));
         }
+        // 外側の境界（文書 16 の AC3）: 3 次元の境界を作ってから、投影（押しつぶす）か切り口の線にする（flat_finish）
+        P::Sheets { sets, vars } if ctx.outline && vars.len() == 4 => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
         P::Sheets { sets, vars } => b.shape = Some(sheets(sets, vars, ctx, &mut b.kind)),
         P::Curve { sets, vars } => {
             b.curve = true;
@@ -7632,8 +7666,9 @@ fn rotated_domain(space: &equation::Space, dom: mesh::Domain) -> mesh::Domain {
 /// 媒介変数表示の、回転・射影する前の形（n 次元の点）。Worker が式ごとに持っておく
 #[wasm_bindgen]
 pub struct Shape {
-    /// n 次元の点（媒介変数表示・回した陽関数）。回す前の形で作った陰関数なら None で、`local` を使う
-    inner: Option<mesh::NdShape>,
+    /// n 次元の点（媒介変数表示・回した陽関数）。回す前の形で作った陰関数なら None で、`local` を使う。
+    /// 外側の境界（文書 16）は、射影のたびに寄せる段までするか（[`apparent_view`]）を中で差し替えるので RefCell
+    inner: std::cell::RefCell<Option<mesh::NdShape>>,
     source_holes: Vec<f64>,
     source_dashed: Vec<f64>,
     local: Option<mesh::LocalMesh>,
@@ -7659,6 +7694,8 @@ pub struct Shape {
     /// 位相（[`MeshResult::topology`]）。射影し直しても同じ
     topology: Vec<f64>,
     topology_available: bool,
+    /// 外側の境界で、作ったときに説明（`kind`）に足した文。射影し直したら、新しい三角形の数の文に置き換える
+    apparent_note: String,
 }
 
 #[wasm_bindgen]
@@ -7693,8 +7730,20 @@ impl Shape {
         // 2D の切り口の位置（[`flat_position`]。plot と同じく、この 1 回だけ）。媒介変数表示の形は、射影した後でこの平面で切る
         let pos = take_flat_pos();
         let pos = if self.flat && self.flat_slice { pos } else { 0.0 };
+        // 外側の境界の設定（[`apparent_view`]。この 1 回だけ。呼ばれていなければ寄せる段までする）
+        let fine = take_apparent_view().map_or(true, |(_, fine)| fine);
         let (view, dom) = self.view_for(domain, dims, axes, rotation, center, perspective)?;
-        let (mut inner, field, solid) = match (&self.inner, &self.local) {
+        let mut shape = self.inner.borrow_mut();
+        // 外側の境界で、説明に足す新しい文（三角形の数・像に厚みがない）
+        let mut note = None;
+        let (mut inner, field, solid) = match (shape.as_mut(), &self.local) {
+            (Some(sh), _) if sh.apparent.is_some() => {
+                let a = sh.apparent.as_mut().expect("外側の境界");
+                a.quality.fine = fine;
+                let (mut m, closed) = apparent::project_closed(a, &view, dom);
+                note = Some(std::mem::take(&mut m.note));
+                (m, None, closed)
+            }
             (Some(sh), _) => (mesh::project(sh, &view, dom), None, sh.solid),
             (None, Some(l)) => {
                 let field = (!self.flat).then(|| (vec![l.field(&view, dom)], dom));
@@ -7702,6 +7751,7 @@ impl Shape {
             }
             (None, None) => return Err(JsError::new("RECOMPUTE")),
         };
+        drop(shape);
         if self.flat {
             inner = flat_finish(inner, self.curve, self.flat_slice, pos);
         }
@@ -7723,6 +7773,13 @@ impl Shape {
         let end = timing::now_ms();
         record_stats(&mut inner, start, end, end);
         let mut result = self.result(inner, field, solid && !self.flat, None);
+        if let Some(note) = note {
+            // 作ったときの文（三角形の数など）を、この回転で作った境界の文に置き換える（AC1 の検査の不具合 6）
+            if !self.apparent_note.is_empty() {
+                result.kind = self.kind.replacen(&self.apparent_note, &note, 1);
+            }
+            result.apparent_note = note;
+        }
         let marks = self.source_holes.chunks_exact(dims as usize).map(|p| view.apply(p));
         let size = (0..3).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
         append_visible_holes(&mut result.holes, marks, dom, self.flat, self.flat_slice && !self.curve, pos, size);
@@ -7848,6 +7905,7 @@ impl Shape {
             vector: None,
             vector_source: Vec::new(),
             preimage: None,
+            apparent_note: String::new(),
         }
     }
 }
@@ -7865,7 +7923,7 @@ impl Shape {
     ) -> Result<(mesh::View, mesh::Domain), JsError> {
         let n = dims as usize;
         let rn = equation::rot_dims(n);
-        let dims_of = self.inner.as_ref().map_or_else(|| self.local.as_ref().map_or(0, |l| l.dims), |s| s.dims);
+        let dims_of = self.inner.borrow().as_ref().map_or_else(|| self.local.as_ref().map_or(0, |l| l.dims), |s| s.dims);
         if domain.len() != 6 || axes.len() != 3 || rotation.len() != rn * (rn - 1) / 2 || n != dims_of {
             return Err(JsError::new("内部エラー: 射影の指定が合っていません"));
         }
@@ -7874,7 +7932,7 @@ impl Shape {
         space.center = center.to_vec();
         if let Some(used) = &self.explicit_used {
             // 回した陽関数は、回転が無くなったら回さない陽関数として作り直す（陰関数は、回転が 0 でも回す前の形のまま描ける）
-            let zero = self.inner.is_some() && space.rotation.iter().all(|&a| a == 0.0);
+            let zero = self.inner.borrow().is_some() && space.rotation.iter().all(|&a| a == 0.0);
             if zero || !space.rotation_keeps_shown(used) {
                 return Err(JsError::new("RECOMPUTE"));
             }
@@ -7989,6 +8047,7 @@ impl CapSource {
             vector: None,
             vector_source: Vec::new(),
             preimage: None,
+            apparent_note: String::new(),
         })
     }
 }

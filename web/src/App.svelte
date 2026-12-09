@@ -64,7 +64,7 @@
   FtleOptions,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, PLOT_DIRECTIONAL, PLOT_EDGES, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
@@ -1098,6 +1098,7 @@
       ode: it.ode && (it.ode.init.some((s) => s.trim() !== '') || (it.ode.t0 ?? '').trim() !== '') ? it.ode : undefined,
       layers: it.layers,
       edges: it.edges || undefined,
+      apparent: it.apparent,
       curvature: it.curvature,
       topology: it.topology || undefined,
       directionalLesson: it.directionalLesson ? { theta: Number.isFinite(it.directionalLesson.theta) ? it.directionalLesson.theta : undefined } : undefined,
@@ -2260,7 +2261,7 @@
       item.walls ?? false,
       item.layers ?? 1,
       flatSlice,
-      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | (item.edges ? PLOT_EDGES : 0) | curvatureFlag(item.curvature) | (coarse || flat || !pick3d ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0) | (item.directionalLesson ? PLOT_DIRECTIONAL : 0) | (item.locusEquation !== false && LOCUS_ROW.test(source) ? PLOT_LOCUS_EQUATION : 0),
+      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | drawModeFlags(item) | curvatureFlag(item.curvature) | (coarse || flat || !pick3d ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0) | (item.directionalLesson ? PLOT_DIRECTIONAL : 0) | (item.locusEquation !== false && LOCUS_ROW.test(source) ? PLOT_LOCUS_EQUATION : 0),
       hiddenRequest(item),
       item.complexCoords ?? false,
       coord,
@@ -4691,8 +4692,10 @@
     schedule(item, 0)
   }
 
-  function setEdges(item: PlotItem, on: boolean) {
-    item.edges = on
+  /** ⚙ の「描き方」（文書 16 の D3）: 標本の面・辺だけ・外側の境界 */
+  function setDrawMode(item: PlotItem, mode: DrawMode) {
+    item.edges = mode === 'edges'
+    item.apparent = mode === 'outline' || mode === 'section' ? mode : undefined
     schedule(item, 0)
   }
 
@@ -7537,7 +7540,7 @@
             onOdeStart={(s) => setOdeStart(item, s)}
             flatView={flat}
             onLayers={(n) => setLayers(item, n)}
-            onEdges={(on) => setEdges(item, on)}
+            onDrawMode={(mode) => setDrawMode(item, mode)}
             onRender={(mode) => setRender(item, mode)}
             onCurvature={(mode) => setCurvature(item, mode)}
             onTopology={(on) => setTopology(item, on)}

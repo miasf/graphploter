@@ -24,7 +24,7 @@
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
@@ -133,7 +133,8 @@
     flatView?: boolean
     /** 媒介変数が4つ以上の図形の、面を描く所の分割数を変えたとき */
     onLayers: (layers: number) => void
-    onEdges: (on: boolean) => void
+    /** 媒介変数が3つ以上の図形の描き方（⚙ の「描き方」。標本の面・辺だけ・外側の境界）を変えたとき */
+    onDrawMode: (mode: DrawMode) => void
     /** 描画の方法を変えたとき（計画 12 章の G7） */
     onRender: (mode: RenderMode) => void
     /** 曲率の色分けを変えたとき（計画 N2。undefined はしない） */
@@ -346,7 +347,7 @@
     onOdeStart,
     flatView = false,
     onLayers,
-    onEdges,
+    onDrawMode,
     onRender,
     onCurvature,
     onGeodesic,
@@ -724,6 +725,21 @@
   const rangeName = (name: string) => (isConformal && name === 're' ? 'Re z' : isConformal && name === 'im' ? 'Im z' : prettyName(rangeLabels?.[name] ?? name))
   /** 媒介変数が4つ以上の図形（媒介変数を2つずつ動かした面の集まり） */
   const isSheets = $derived(item.params.length >= 4)
+  /**
+   * 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけが勝つ。外側の境界は媒介変数が 4 つのときだけ
+   * （式を変えて媒介変数の数が変わったら、選び方は残したまま標本の面で描く。計算エンジンも 4 つのときだけ使う）
+   */
+  const drawMode = $derived<DrawMode>(item.edges ? 'edges' : item.apparent === 'outline' && item.params.length === 4 ? 'outline' : 'sheets')
+  /** 描き方の説明（選択のすぐ下。どの選び方でも同じ高さの欄に入れて、選択と説明の位置を保つ） */
+  const drawHint = $derived(
+    drawMode === 'edges'
+      ? '媒介変数を1つだけ動かした線（範囲の直方体の辺の像）だけを描きます'
+      : drawMode === 'outline'
+        ? '4 次元の図形を画面の 3 次元に写した影の、縁の面だけを描きます（中に写った面は描きません）。回している間は角が少し丸く、止まると立ちます'
+        : isSheets
+          ? '媒介変数を2つずつ動かした面を描きます（残りは固定）。像の中に写った面・重なった面も描きます'
+          : '媒介変数の範囲の直方体の 6 つの面の像を描きます',
+  )
   /** 媒介変数ごとの格子線の分割数の設定の名前（立体なら3つ目は w。面の集まりは、どの面も同じ分割にする） */
   const divAxes = $derived(
     isSheets ? (['u'] as const) : item.params.length === 3 ? (['u', 'v', 'w'] as const) : (['u', 'v'] as const),
@@ -2342,6 +2358,25 @@
               複素数として評価（式の実数を複素数として計算し、値を複素平面の点に描く。+0i を書いたのと同じ）
             </label>
           {/if}
+          <!-- 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけ（線の太さ）・面（面の濃さ）のどちらでも、1 行目のすぐ下の同じ位置に出す
+               （前は辺だけにすると「辺だけ描く」のチェックが面の側にしか無く、消えて戻せなかった） -->
+          {#snippet drawModeRow()}
+            {#if item.params.length >= 3}
+              <div class="sliders">
+                <span class="label">描き方</span>
+                <select
+                  value={drawMode}
+                  aria-label="媒介変数が3つ以上の図形の描き方"
+                  onchange={(e) => onDrawMode(e.currentTarget.value as DrawMode)}
+                >
+                  <option value="sheets">標本の面（媒介変数を2つずつ動かした面）</option>
+                  <option value="edges">辺だけ</option>
+                  {#if item.params.length === 4}<option value="outline">外側の境界（像の縁だけ）</option>{/if}
+                </select>
+              </div>
+              <p class="hint draw-hint">{drawHint}</p>
+            {/if}
+          {/snippet}
           {#if isCurve}
           <div class="sliders">
             <span class="label">{isComplexPoint ? "点の大きさ" : "線の太さ"}</span>
@@ -2359,6 +2394,7 @@
                 chars={5} value={item.lineWidth} label="線の太さ" suffix=" px" min={0.5} max={20} onChange={onLineWidth} />
             </span>
           </div>
+          {@render drawModeRow()}
           {#if onLocusTrail && /^(軌跡|包絡線)/.test(item.kind ?? '')}
             <label class="check">
               <input type="checkbox" checked={item.locusTrail !== false} onchange={(e) => onLocusTrail(e.currentTarget.checked)} />
@@ -2406,13 +2442,8 @@
             </span>
           </div>
 
-          {#if item.params.length >= 3}
-            <label class="check">
-              <input type="checkbox" checked={item.edges ?? false} onchange={(e) => onEdges(e.currentTarget.checked)} />
-              辺だけ描く（媒介変数を1つだけ動かした線。範囲の直方体の辺の像）
-            </label>
-          {/if}
-          {#if isSheets && !isEdges}
+          {@render drawModeRow()}
+          {#if isSheets && drawMode === 'sheets'}
             <div class="sliders">
               <span class="label">中の面</span>
               <input
@@ -2431,8 +2462,7 @@
               </span>
             </div>
             <p class="hint">
-              媒介変数を2つずつ動かした面を描いています（残りは固定）。1 等分なら、固定する値は範囲の両端だけ。
-              増やすと、範囲の途中の値に固定した面（中を通る面）も描きます。
+              1 等分なら、固定する値は範囲の両端だけ。増やすと、範囲の途中の値に固定した面（中を通る面）も描きます。
             </p>
           {/if}
           {#if isField && onField}
@@ -4379,6 +4409,11 @@
     margin: 0;
     font-size: 11px;
     color: var(--muted);
+  }
+  /* 描き方の説明: どの選び方でも 3 行の高さを取る（切り替えても、下の項目が動かない。docs/ui-layout.md） */
+  .draw-hint {
+    line-height: 1.45;
+    min-height: calc(3 * 1.45em);
   }
   /* 級数・広義積分の判定の理由と目安（文書 2 の X3） */
   .limit-result .partial {
