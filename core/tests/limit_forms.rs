@@ -659,3 +659,46 @@ fn preimage_limits_are_fast() {
         assert!(best <= limit, "{src}: {best:.1} ms（上限 {limit} ms）");
     }
 }
+
+#[test]
+fn preimage_definition_arguments() {
+    // 定義の引数は → の左の式の中でも引数（極限の変数にしない。2026-12-09 の決定）: F(a) = lim_{ax→1} x² の F(2) は 1/4（x → 1/2）
+    let defs = "F(a)=@mlim((a x),(1)) x^2";
+    let m = run("F(2)", defs, &[], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 0.25).abs() < 1e-9);
+    let m = run("1 + F(4)", defs, &[], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 1.0625).abs() < 1e-9);
+    // 同じ名前のスライダー a = 5 があっても引数が優先（使ったパラメータに a は入らない）
+    let m = run("F(2)", defs, &[("a", 5.0)], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 0.25).abs() < 1e-9);
+    assert_eq!(m.used_params(), "");
+    // 引数のほかのスライダーは今までどおりパラメータ: F(b) = lim_{abx→1} x² で b = 2 なら F(2) = 1/16
+    let m = run("F(2)", "F(a)=@mlim((a b x),(1)) x^2", &[("b", 2.0)], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 0.0625).abs() < 1e-9);
+    assert_eq!(m.used_params(), "b");
+    // 近づく先・中身に引数: F(a) = lim_{x²→a} x² は F(4) = 4。存在しないときは、その文の誤り
+    let m = run("F(4)", "F(a)=@mlim((x^2),(a)) x^2", &[], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 4.0).abs() < 1e-9);
+    let e = line_error("F(4)", "F(a)=@mlim((x^2),(a)) x^3").expect("誤り");
+    assert!(e.contains("存在しません"), "{e}");
+    // 多変数: F(a) = lim_{(ax+y, x−y)→(2,0)} xy の F(1) は 1（行き先 (1, 1)）
+    let m = run("F(1)", "F(a)=@mlim((a x+y,x-y),(2,0)) (x y)", &[], false, 0);
+    assert!((shown_number(&m).expect("値の欄") - 1.0).abs() < 1e-6);
+    // 定義の中で使う: Q(b) = F(b) + 1 の Q(2) は 1.25
+    let m = run("Q(2)", "F(a)=@mlim((a x),(1)) x^2\nQ(b)=F(b)+1", &[], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 1.25).abs() < 1e-9);
+    // 引数が数でない（定義の行の y = F(x)）: 座標を使う形はまだ書けない。内部の名前 #0 は見せない
+    let e = line_error("F(x)", defs).expect("誤り");
+    assert!(e.contains("まだ書けません") && e.contains("F(2)") && !e.contains('#'), "{e}");
+    // → の左の文字が引数だけ: 近づける変数が決まらない
+    let e = line_error("F(2)", "F(a)=@mlim((2a),(1)) x").expect("誤り");
+    assert!(e.contains("近づける変数が決まりません"), "{e}");
+    // 引数と同じ名前を内側で束縛すれば、その中では引数でない（Σ の添字 a は、定義の外で書いたときと同じ扱い）
+    let inside = line_error("F(5)", "F(a)=@sum(a,1,2) @mlim((a x),(1)) x");
+    assert_eq!(inside, line_error("@sum(a,1,2) @mlim((a x),(1)) x", ""));
+    // → の左が変数だけ・ふつうの定義は今までどおり
+    let m = run("G(2)", "G(a)=@lim(x,a) x^2", &[("a", 5.0)], true, 0);
+    assert!((shown_number(&m).expect("値の欄") - 4.0).abs() < 1e-9);
+    let m = run("H(2)", "H(a)=a^2+1", &[], true, 0);
+    assert_eq!(m.values()[5], 5.0);
+}
