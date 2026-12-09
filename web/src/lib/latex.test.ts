@@ -268,6 +268,10 @@ const cases: [string, string][] = [
   ['x^2+y^2+z^2=4', 'x^(2)+y^(2)+z^(2)=4'],
   // 添字（文字の後ろの数字。入力欄では w2 と打つと w_2 になる）: 多変数の媒介変数表示
   ['\\left(t_1,t_2,t_3,t_{10}\\right)', '(t_1,t_2,t_3,t_10)'],
+  // 文書 16 の AC0: 外側の境界のテスト（core/tests/apparent_contour.rs）が使う文字列と同じ
+  ['\\left(t_1,t_2,t_3,t_4\\right)', '(t_1,t_2,t_3,t_4)'],
+  ['\\left(t_3\\cos t_1,t_3\\sin t_1,t_4\\cos t_2,t_4\\sin t_2\\right)', '(t_3 cos t_1,t_3 sin t_1,t_4 cos t_2,t_4 sin t_2)'],
+  ['\\left(t_1,t_2,t_3^2\\right)', '(t_1,t_2,t_3^(2))'],
   ['w_2^2+a_1', 'w_2^(2)+a_1'],
   // 名前に数字を含む関数・長い関数名
   ['\\operatorname{hyp2F1}\\left(1,1,2,x\\right)', 'hyp2F1 (1,1,2,x)'],
