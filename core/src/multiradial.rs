@@ -19,10 +19,13 @@
 //! - 判定: 使えた段の最後の 10 段で、$M$ の両対数の傾き $p > 0.05$ なら縮む（$M(r) \approx C r^p$）。$M(r_{j+1})/M(r_j) > 0.9$ が続けば縮まない:
 //!   最後の段のいちばん高い山から、前の段の山をたどった頂上の点の列を経路として、経路と同じ 1 変数の極限を求める。
 //!   2 つの条件が両方当てはまる（ゆっくり縮む $\lvert x\rvert^{0.1} \operatorname{sgn} y$ の $M \propto r^{0.1}$）ときは、追った経路の値が $L$ と違うときだけ縮まない
+//! - 中身を標本ごとに計算する極限（積分・Σ。文書 2 の X4）は、同じ考えを間引いて回す（[`coarse_radial`]。48 点 × 12 段まで、
+//!   山は 2 個ずつを 14 回の黄金分割で。2026-12-09）。縮んで見えても「粗く調べた」と添える
 
 use crate::eval::Program;
 use crate::limit::{self, STEPS};
 use crate::multilimit::{self, MultiReport, PathKind, PathResult, PathState, Verdict};
+use crate::sampled::Sampler;
 use num_complex::Complex64 as C;
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, LN_2, PI, TAU};
 
@@ -38,6 +41,15 @@ const GRID_PEAKS: usize = 12;
 const GOLDEN_STEPS: usize = 60;
 /// 判定に使う、使えた段の最後の段の数
 const WINDOW: usize = 10;
+/// 標本ごとに計算する中身（文書 2 の X4）の、間引いた確かめ（[`coarse_radial`]）の格子の点の数と段の数の上限
+pub const COARSE_ANGLES: usize = 48;
+pub const COARSE_LEVELS: usize = 12;
+/// 間引いた確かめで、段ごとに残して次の段で追う山の数・詰める格子の極大の数・黄金分割の回数
+const COARSE_PEAKS: usize = 2;
+const COARSE_GRID_PEAKS: usize = 2;
+const COARSE_STEPS: usize = 14;
+/// 間引いた確かめで、同じ高さとみなす山の高さの違い（相対。[`highest`]）
+const COARSE_TIE: f64 = 1e-6;
 /// 雑音を見るための半径のずらし（相対 2⁻²⁰。点が原点でなくても、点の近くの数の刻みより大きくずらせる）と、向きのずらし（2⁻²⁰）
 const WIGGLE: f64 = 1.0 / 1_048_576.0;
 
@@ -68,7 +80,9 @@ pub struct Radial {
     pub tops: Vec<f64>,
     /// 初めから続く、使えた段の数
     pub usable: usize,
-    /// 極座標の図: 段 × [`ANGLES`] の $g - L$（段ごとに θ = 0 から。f32）
+    /// 円の上の格子の点の数（[`ANGLES`]。標本ごとに計算する中身では [`COARSE_ANGLES`]）
+    pub angles: usize,
+    /// 極座標の図: 段 × [`Self::angles`] の $g - L$（段ごとに θ = 0 から。f32）
     pub grid: Vec<f32>,
     /// 追った経路の、経路の一覧の中の番号（縮まないときだけ）
     pub traced: Option<usize>,
@@ -85,7 +99,7 @@ impl Radial {
             RadialState::Unclear => 3.0,
         };
         let mut out =
-            vec![code, self.limit, p, c, self.traced.map_or(-1.0, |i| i as f64), self.radii.len() as f64, self.usable as f64, ANGLES as f64];
+            vec![code, self.limit, p, c, self.traced.map_or(-1.0, |i| i as f64), self.radii.len() as f64, self.usable as f64, self.angles as f64];
         for j in 0..self.radii.len() {
             out.extend([self.radii[j], self.sup[j], self.tops[j]]);
         }
@@ -108,9 +122,15 @@ struct Angle {
 impl Angle {
     /// 格子の i 番目（$\theta_i = i\pi/360$）。軸の上の向きは δ = 0 ちょうど
     fn grid(i: usize) -> Angle {
-        let raw = (i + 89) / 180;
-        let offset = i as f64 - 180.0 * raw as f64;
-        Angle { axis: (raw % 4) as u8, delta: offset * (PI / 360.0) }
+        Angle::grid_of(i, ANGLES)
+    }
+
+    /// `n` 点（4 の倍数）の格子の i 番目（$\theta_i = 2\pi i/n$）
+    fn grid_of(i: usize, n: usize) -> Angle {
+        let quarter = n / 4;
+        let raw = (i + quarter / 2 - 1) / quarter;
+        let offset = i as f64 - (quarter * raw) as f64;
+        Angle { axis: (raw % 4) as u8, delta: offset * (TAU / n as f64) }
     }
 
     /// 単位ベクトル $(\cos\theta, \sin\theta)$（軸の回転は丸めなし）
@@ -151,33 +171,50 @@ impl Angle {
 
 }
 
-/// 円の上の中身（$g - L$）を計算する
+/// 円の上の中身（$g - L$）の求め方（命令列 [`Circle`] と、標本ごと [`SampledCircle`]）
+trait Probe {
+    /// 比べる値 $L$
+    fn limit(&self) -> f64;
+    /// 位置 (r, 向き) ごとの $g - L$（実数にならない所は NaN）と、点 + ずれを丸めなしに（相対 10⁻⁶ 以内で）表せなかったか
+    /// （表せない点は NaN。丸めた点は別の向きの上にあり、細い山を見失ったことに気づけないため）
+    fn eval(&mut self, at: &[(f64, Angle)]) -> (Vec<f64>, Vec<bool>);
+}
+
+/// 円の上の位置の、変数ごとの列と、点 + ずれを丸めなしに表せなかったか（[`Probe::eval`]）
+fn circle_points(point: [f64; 2], at: &[(f64, Angle)]) -> ([Vec<f64>; 2], Vec<bool>) {
+    let mut cols = [Vec::with_capacity(at.len()), Vec::with_capacity(at.len())];
+    let mut rounded = Vec::with_capacity(at.len());
+    for &(r, angle) in at {
+        let u = angle.unit();
+        let mut bad = false;
+        let mut moved = false;
+        for i in 0..2 {
+            let o = r * u[i];
+            let x = point[i] + o;
+            let d = x - point[i];
+            bad |= !x.is_finite() || (d != o && (d - o).abs() > 1e-6 * o.abs());
+            moved |= d != 0.0;
+            cols[i].push(x);
+        }
+        rounded.push(bad || !moved);
+    }
+    (cols, rounded)
+}
+
+/// 中身を命令列にした円の上の中身
 struct Circle<'a> {
     body: &'a Program,
     point: [f64; 2],
     limit: f64,
 }
 
-impl Circle<'_> {
-    /// 位置 (r, 向き) ごとの $g - L$（実数にならない所は NaN）と、点 + ずれを丸めなしに（相対 10⁻⁶ 以内で）表せなかったか
-    /// （表せない点は NaN。丸めた点は別の向きの上にあり、細い山を見失ったことに気づけないため）
-    fn eval(&self, at: &[(f64, Angle)]) -> (Vec<f64>, Vec<bool>) {
-        let mut cols = [Vec::with_capacity(at.len()), Vec::with_capacity(at.len())];
-        let mut rounded = Vec::with_capacity(at.len());
-        for &(r, angle) in at {
-            let u = angle.unit();
-            let mut bad = false;
-            let mut moved = false;
-            for i in 0..2 {
-                let o = r * u[i];
-                let x = self.point[i] + o;
-                let d = x - self.point[i];
-                bad |= !x.is_finite() || (d != o && (d - o).abs() > 1e-6 * o.abs());
-                moved |= d != 0.0;
-                cols[i].push(x);
-            }
-            rounded.push(bad || !moved);
-        }
+impl Probe for Circle<'_> {
+    fn limit(&self) -> f64 {
+        self.limit
+    }
+
+    fn eval(&mut self, at: &[(f64, Angle)]) -> (Vec<f64>, Vec<bool>) {
+        let (cols, rounded) = circle_points(self.point, at);
         let mut out = vec![C::default(); at.len()];
         self.body.eval_batch(&[&cols[0], &cols[1]], &mut out);
         let values = out.into_iter().zip(&rounded).map(|(z, &bad)| if bad { f64::NAN } else { limit::real_sample(z) - self.limit }).collect();
@@ -220,7 +257,7 @@ struct Found {
 }
 
 /// 黄金分割で、区間ごとに山の頂上を詰める（全部の区間を同じ回数ずつ進め、1 回ごとの計算を 1 つの `eval_batch` にまとめる）
-fn golden(circle: &Circle, searches: &[Search]) -> Vec<Found> {
+fn golden(circle: &mut impl Probe, searches: &[Search], steps: usize) -> Vec<Found> {
     const G: f64 = 0.618_033_988_749_894_8;
     let n = searches.len();
     if n == 0 {
@@ -234,7 +271,7 @@ fn golden(circle: &Circle, searches: &[Search]) -> Vec<Found> {
     let (mut fc, mut fd) = (values[..n].to_vec(), values[n..].to_vec());
     let mut lost: Vec<bool> = (0..n).map(|i| rounded[i] || rounded[n + i]).collect();
     let mut left = vec![false; n];
-    for _ in 0..GOLDEN_STEPS {
+    for _ in 0..steps {
         let next: Vec<(f64, Angle)> = (0..n)
             .map(|i| {
                 let s = &searches[i];
@@ -282,13 +319,13 @@ struct Peak {
     /// 前の段の山（そこから追って見つけた山。格子だけから見つけた山は None）
     parent: Option<usize>,
 }
-
+/// いちばん高い山。高さが相対 `tie`（10⁻⁹。間引いた確かめは粗く詰めるので 10⁻⁶）以内で並べば、x 軸の正の向きに近い軸・値が正・軸の正の側・前の段から追った山の順
 /// いちばん高い山。高さが相対 10⁻⁹ 以内で並べば、x 軸の正の向きに近い軸・値が正・軸の正の側・前の段から追った山の順
 /// （根拠の経路が「y ≈ 1.00 x^5.00（x > 0） に沿うと 0.5」のような読みやすい形になるように。追った山なら、たどれる点の列が長い）
-fn highest(peaks: &[Peak]) -> Option<usize> {
+fn highest(peaks: &[Peak], tie: f64) -> Option<usize> {
     let top = peaks.iter().map(|p| p.value.abs()).fold(f64::NEG_INFINITY, f64::max);
     (0..peaks.len())
-        .filter(|&i| peaks[i].value.abs() >= top * (1.0 - 1e-9))
+        .filter(|&i| peaks[i].value.abs() >= top * (1.0 - tie))
         .min_by_key(|&i| (peaks[i].angle.axis, peaks[i].value < 0.0, peaks[i].angle.delta < 0.0, peaks[i].parent.is_none()))
 }
 
@@ -316,7 +353,8 @@ fn line_fit(xs: &[f64], ys: &[f64]) -> (f64, f64, f64) {
 /// 円の上の差の最大 $M(r)$ と山の追跡。`point` は近づく先、`limit` は比べる値 $L$。
 /// 縮まないときは、山の頂上を追った経路（形と、経路に沿った極限）も返す
 pub fn radial(body: &Program, point: [f64; 2], limit: f64) -> (Radial, Option<(PathKind, PathState)>) {
-    let circle = Circle { body, point, limit };
+    let mut circle = Circle { body, point, limit };
+    let circle = &mut circle;
     let base = multilimit::radius(&point);
     let angles: Vec<Angle> = (0..ANGLES).map(Angle::grid).collect();
     let spacing = PI / 360.0;
@@ -385,7 +423,7 @@ pub fn radial(body: &Program, point: [f64; 2], limit: f64) -> (Radial, Option<(P
                     parents.push(Some(pi));
                 }
             }
-            let mut found: Vec<(Found, Option<usize>)> = golden(&circle, &searches).into_iter().zip(parents).collect();
+            let mut found: Vec<(Found, Option<usize>)> = golden(circle, &searches, GOLDEN_STEPS).into_iter().zip(parents).collect();
             if !fixed.is_empty() {
                 let (values, rounded) = circle.eval(&fixed.iter().map(|&(_, a)| (r, a)).collect::<Vec<_>>());
                 for (k, &(pi, angle)) in fixed.iter().enumerate() {
@@ -433,11 +471,34 @@ pub fn radial(body: &Program, point: [f64; 2], limit: f64) -> (Radial, Option<(P
         let good = usable.is_none();
         radii.push(r);
         sup.push(m);
-        tops.push(if good { highest(&peaks).map_or(f64::NAN, |i| peaks[i].angle.theta()) } else { f64::NAN });
+        tops.push(if good { highest(&peaks, 1e-9).map_or(f64::NAN, |i| peaks[i].angle.theta()) } else { f64::NAN });
         kept.push(if good { peaks } else { Vec::new() });
     }
     let usable = usable.unwrap_or(LEVELS);
-    // 判定: 使えた段の最後の WINDOW 段
+    decide(circle, Levels { radii, sup, tops, grid, kept }, usable, reached, ANGLES, false)
+}
+
+/// 段ごとに調べた結果
+struct Levels {
+    radii: Vec<f64>,
+    sup: Vec<f64>,
+    tops: Vec<f64>,
+    grid: Vec<f32>,
+    kept: Vec<Vec<Peak>>,
+}
+
+/// 使えた段（`usable` 段）の最後の [`WINDOW`] 段から判定し、縮まなければ山の頂上を追う。
+/// `reached` は精度の下限に届いたか、`angles` は格子の点の数、`refine` は追った山を詰め直すか（間引いた確かめ。[`trace`]）
+fn decide(
+    circle: &mut impl Probe,
+    levels: Levels,
+    usable: usize,
+    reached: bool,
+    angles: usize,
+    refine: bool,
+) -> (Radial, Option<(PathKind, PathState)>) {
+    let Levels { radii, sup, tops, grid, kept } = levels;
+    let limit = circle.limit();
     let n = usable.min(WINDOW);
     let tail = usable - n..usable;
     let power = (n >= 4).then(|| {
@@ -450,7 +511,7 @@ pub fn radial(body: &Program, point: [f64; 2], limit: f64) -> (Radial, Option<(P
     // そのときは追った経路で決める: 違う値なら縮まない（存在しない）、そうでなければ縮む
     let stays = n >= 8 && tail.clone().skip(1).all(|j| sup[j] > 0.9 * sup[j - 1]);
     let shrinking = power.is_some_and(|(_, p)| p > 0.05);
-    let ridge = if stays { trace(&circle, &kept, &radii, usable) } else { None };
+    let ridge = if stays { trace(circle, &kept, &radii, usable, refine) } else { None };
     let differs = ridge.as_ref().is_some_and(|(_, s)| matches!(*s, PathState::Value(v) if !multilimit::same(v, limit)));
     let state = if stays && (differs || !shrinking) {
         RadialState::Stays
@@ -468,6 +529,7 @@ pub fn radial(body: &Program, point: [f64; 2], limit: f64) -> (Radial, Option<(P
         sup,
         tops,
         usable,
+        angles,
         grid,
         traced: None,
     };
@@ -477,9 +539,9 @@ pub fn radial(body: &Program, point: [f64; 2], limit: f64) -> (Radial, Option<(P
 /// 山の頂上を追った経路: 最後の使えた段のいちばん高い山から、前の段の山（`parent`）をたどった点の列。
 /// 半径 $r_j$ の列はたどった山の値、$1.5 r_j$ の列は前後の段の山の間を探した値で、経路と同じ 1 変数の判定にかける。
 /// 形は、最後の 10 段の頂上の点 $(u, v)$（軸の向きと、それに直交する向きの成分）を $v = c\,u^m$ に合わせる
-fn trace(circle: &Circle, kept: &[Vec<Peak>], radii: &[f64], usable: usize) -> Option<(PathKind, PathState)> {
+fn trace(circle: &mut impl Probe, kept: &[Vec<Peak>], radii: &[f64], usable: usize, refine: bool) -> Option<(PathKind, PathState)> {
     let last = usable.checked_sub(1)?;
-    let mut index = highest(&kept[last])?;
+    let mut index = highest(&kept[last], if refine { COARSE_TIE } else { 1e-9 })?;
     let mut chain: Vec<(usize, Peak)> = vec![(last, kept[last][index])];
     let mut j = last;
     while let Some(pi) = kept[j][index].parent {
@@ -491,9 +553,38 @@ fn trace(circle: &Circle, kept: &[Vec<Peak>], radii: &[f64], usable: usize) -> O
     if chain.len() < 8 {
         return None;
     }
+    if refine {
+        // 間引いた確かめの山は粗く詰めただけなので、経路の値と形のために、山の周り（ln|δ| の ±ln 2）を同じ符号の側で詰め直す
+        let (searches, at): (Vec<Search>, Vec<usize>) = chain
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, p))| p.angle.delta != 0.0)
+            .map(|(k, &(j, p))| {
+                let ln = p.angle.delta.abs().ln();
+                let s = Search {
+                    r: radii[j],
+                    axis: p.angle.axis,
+                    log: Some(p.angle.delta.signum()),
+                    lo: ln - LN_2,
+                    hi: (ln + LN_2).min(FRAC_PI_2.ln()),
+                    sign: Some(p.value.signum()),
+                };
+                (s, k)
+            })
+            .unzip();
+        for (f, k) in golden(circle, &searches, GOLDEN_STEPS).into_iter().zip(at) {
+            let p = &mut chain[k].1;
+            if f.rounded || !f.value.is_finite() {
+                p.value = f64::NAN;
+            } else if p.value.signum() * f.value >= p.value.signum() * p.value {
+                p.angle = f.angle;
+                p.value = f.value;
+            }
+        }
+    }
     let mut a = vec![f64::NAN; LEVELS];
     for &(j, p) in &chain {
-        a[j] = p.value + circle.limit;
+        a[j] = p.value + circle.limit();
     }
     // 1.5 r_j の列: r_j と r_{j−1} の山の間（無ければ r_j の山の周り）を、同じ符号の側で探す
     let top = FRAC_PI_2.ln();
@@ -518,16 +609,16 @@ fn trace(circle: &Circle, kept: &[Vec<Peak>], radii: &[f64], usable: usize) -> O
         levels.push(j);
     }
     let mut b = vec![f64::NAN; LEVELS];
-    for (f, &j) in golden(circle, &searches).iter().zip(&levels) {
+    for (f, &j) in golden(circle, &searches, GOLDEN_STEPS).iter().zip(&levels) {
         if !f.rounded {
-            b[j] = f.value + circle.limit;
+            b[j] = f.value + circle.limit();
         }
     }
     if !fixed.is_empty() {
         let (values, rounded) = circle.eval(&fixed.iter().map(|f| f.1).collect::<Vec<_>>());
         for (k, &(j, _)) in fixed.iter().enumerate() {
             if !rounded[k] {
-                b[j] = values[k] + circle.limit;
+                b[j] = values[k] + circle.limit();
             }
         }
     }
@@ -582,7 +673,202 @@ fn compared(report: &MultiReport) -> Option<f64> {
 /// - 経路で違う値が見つかっている（存在しない）ときは、判定は変えない（図と、追った経路を足すだけ）
 pub(crate) fn add_radial(report: &mut MultiReport, body: &Program) {
     let Some(limit) = compared(report) else { return };
-    let (mut radial, ridge) = radial(body, [report.point[0], report.point[1]], limit);
+    let (radial, ridge) = radial(body, [report.point[0], report.point[1]], limit);
+    apply_radial(report, radial, ridge, limit);
+}
+
+/// 標本ごとに中身を計算する円の上の中身（文書 2 の X4 の、間引いた確かめ）。計算量・時間の上限に届いたら `stopped` にし、
+/// それからの値は NaN
+struct SampledCircle<'s, S: Sampler> {
+    sampler: &'s mut S,
+    point: [f64; 2],
+    limit: f64,
+    deadline: f64,
+    stopped: bool,
+}
+
+impl<S: Sampler> Probe for SampledCircle<'_, S> {
+    fn limit(&self) -> f64 {
+        self.limit
+    }
+
+    fn eval(&mut self, at: &[(f64, Angle)]) -> (Vec<f64>, Vec<bool>) {
+        let (cols, rounded) = circle_points(self.point, at);
+        let mut values = vec![f64::NAN; at.len()];
+        if self.stopped || crate::timing::now_ms() > self.deadline {
+            self.stopped = true;
+            return (values, rounded);
+        }
+        // 使えない位置（丸められる点・点そのもの）は計算しない
+        let keep: Vec<Vec<f64>> = cols.iter().map(|c| c.iter().zip(&rounded).filter(|p| !*p.1).map(|p| *p.0).collect()).collect();
+        if keep[0].is_empty() {
+            return (values, rounded);
+        }
+        match self.sampler.sample(&keep) {
+            Ok(Some(ys)) => {
+                let mut ys = ys.into_iter();
+                for (v, &bad) in values.iter_mut().zip(&rounded) {
+                    if !bad {
+                        *v = ys.next().unwrap_or(f64::NAN) - self.limit;
+                    }
+                }
+            }
+            // 計算量の上限・経路では出なかった誤り: 円の上の確かめをやめる（調べた段だけで判定する）
+            _ => self.stopped = true,
+        }
+        (values, rounded)
+    }
+}
+
+/// 2 つの山が同じとみなせるか（間引いた確かめの粗い詰め方の幅: 同じ軸・同じ側で、ln|δ| の差が 0.02 以内）
+fn near(a: Angle, b: Angle) -> bool {
+    a.axis == b.axis
+        && (a.delta == 0.0) == (b.delta == 0.0)
+        && (a.delta == 0.0 || (a.delta.is_sign_negative() == b.delta.is_sign_negative() && (a.delta.abs().ln() - b.delta.abs().ln()).abs() <= 0.02))
+}
+
+/// 間引いた円の上の確かめ（標本ごとに計算する中身。文書 2 の X4）: 格子 [`COARSE_ANGLES`] 点 × 段 [`COARSE_LEVELS`] まで、
+/// 段ごとに格子の極大 2 個と前の段の山 2 個だけを [`COARSE_STEPS`] 回の黄金分割で詰める（[`radial`] は 720 点 × 48 段、山 8 個を 60 回）。
+/// 前の段の山は、その前の段からの ln|δ| の動きで次の位置を見込み、その周り ±1.5 ln 2 を探す。
+/// 丸めの雑音（半径・向きをずらした格子）は見ない代わりに、$M(r)$ が最初の段の $10^{-11}$ 倍・$10^{-13}\lvert L\rvert$ 以下になったら
+/// 精度の下限とする。最後の 3 段続けて $M$ が 0.6 倍より速く縮んだら（4 段目から）、残りの段は調べない
+fn coarse_radial(circle: &mut SampledCircle<impl Sampler>) -> (Radial, Option<(PathKind, PathState)>) {
+    let point = circle.point;
+    let limit = circle.limit;
+    let base = multilimit::radius(&point);
+    let angles: Vec<Angle> = (0..COARSE_ANGLES).map(|i| Angle::grid_of(i, COARSE_ANGLES)).collect();
+    let spacing = TAU / COARSE_ANGLES as f64;
+    let top = FRAC_PI_2.ln();
+    let mut levels = Levels { radii: Vec::new(), sup: Vec::new(), tops: Vec::new(), grid: Vec::new(), kept: Vec::new() };
+    let mut usable: Option<usize> = None;
+    let mut reached = false;
+    let mut first_count = 0;
+    for j in 0..COARSE_LEVELS {
+        let r = base * 0.5_f64.powi(j as i32);
+        let (d, _) = circle.eval(&angles.iter().map(|&a| (r, a)).collect::<Vec<_>>());
+        if circle.stopped {
+            break;
+        }
+        let count = d.iter().filter(|v| v.is_finite()).count();
+        if j == 0 {
+            first_count = count;
+        }
+        let grid_max = d.iter().filter(|v| v.is_finite()).fold(0.0_f64, |m, v| m.max(v.abs()));
+        // 候補: 格子の |g − L| の極大（大きい順に 2 個）と、前の段の山
+        let mag = |i: usize| {
+            let v = d[i % COARSE_ANGLES];
+            if v.is_finite() { v.abs() } else { -1.0 }
+        };
+        let mut local: Vec<usize> = (0..COARSE_ANGLES)
+            .filter(|&i| mag(i) > 0.0 && mag(i) >= mag(i + COARSE_ANGLES - 1) && mag(i) >= mag(i + 1))
+            .collect();
+        local.sort_by(|&p, &q| mag(q).total_cmp(&mag(p)));
+        local.truncate(COARSE_GRID_PEAKS);
+        let mut searches: Vec<Search> = local
+            .iter()
+            .map(|&i| {
+                let a = angles[i];
+                Search { r, axis: a.axis, log: None, lo: a.delta - spacing, hi: a.delta + spacing, sign: None }
+            })
+            .collect();
+        let mut parents: Vec<Option<usize>> = vec![None; searches.len()];
+        let mut fixed: Vec<(usize, Angle)> = Vec::new();
+        let prev: &[Peak] = levels.kept.last().map_or(&[], Vec::as_slice);
+        for (pi, p) in prev.iter().enumerate() {
+            if p.angle.delta == 0.0 {
+                fixed.push((pi, p.angle));
+                continue;
+            }
+            let ln = p.angle.delta.abs().ln();
+            // その前の段の山から同じ軸・同じ側で来ていれば、同じだけ動くと見込む
+            let before = p.parent.and_then(|q| levels.kept.get(j.wrapping_sub(2)).and_then(|k| k.get(q))).filter(|q| {
+                q.angle.axis == p.angle.axis && q.angle.delta != 0.0 && q.angle.delta.is_sign_negative() == p.angle.delta.is_sign_negative()
+            });
+            let (lo, hi) = match before {
+                Some(q) => {
+                    let next = 2.0 * ln - q.angle.delta.abs().ln();
+                    (next - 1.5 * LN_2, next + 1.5 * LN_2)
+                }
+                None => (ln - 6.0 * LN_2, ln + 2.0 * LN_2),
+            };
+            searches.push(Search { r, axis: p.angle.axis, log: Some(p.angle.delta.signum()), lo, hi: hi.min(top), sign: None });
+            parents.push(Some(pi));
+        }
+        let mut found: Vec<(Found, Option<usize>)> = golden(circle, &searches, COARSE_STEPS).into_iter().zip(parents).collect();
+        if !fixed.is_empty() {
+            let (values, rounded) = circle.eval(&fixed.iter().map(|&(_, a)| (r, a)).collect::<Vec<_>>());
+            for (k, &(pi, angle)) in fixed.iter().enumerate() {
+                found.push((Found { angle, value: values[k], rounded: rounded[k] }, Some(pi)));
+            }
+        }
+        if circle.stopped {
+            break;
+        }
+        let prev_max = levels.sup.last().copied().unwrap_or(0.0);
+        let mut lost = false;
+        let mut peaks: Vec<Peak> = Vec::new();
+        for (f, parent) in found {
+            if let Some(pi) = parent {
+                if f.rounded && prev[pi].value.abs() >= 0.1 * prev_max {
+                    lost = true;
+                }
+            }
+            if !f.value.is_finite() {
+                continue;
+            }
+            match peaks.iter_mut().find(|p| near(p.angle, f.angle)) {
+                Some(p) => {
+                    if f.value.abs() > p.value.abs() {
+                        p.angle = f.angle;
+                        p.value = f.value;
+                    }
+                    if p.parent.is_none() {
+                        p.parent = parent;
+                    }
+                }
+                None => peaks.push(Peak { angle: f.angle, value: f.value, parent }),
+            }
+        }
+        peaks.sort_by(|p, q| q.value.abs().total_cmp(&p.value.abs()));
+        peaks.truncate(COARSE_PEAKS);
+        let m = peaks.iter().fold(grid_max, |m, p| m.max(p.value.abs()));
+        let first = levels.sup.first().copied().unwrap_or(m);
+        if m.is_finite() && (m <= 1e-13 * limit.abs() || m <= 1e-11 * first) {
+            reached = true;
+            usable = Some(j);
+        } else if !m.is_finite() || count < (first_count / 2).max(1) || lost {
+            usable = Some(j);
+        }
+        let good = usable.is_none();
+        levels.radii.push(r);
+        levels.sup.push(m);
+        levels.tops.push(if good { highest(&peaks, COARSE_TIE).map_or(f64::NAN, |i| peaks[i].angle.theta()) } else { f64::NAN });
+        levels.grid.extend(d.iter().map(|&v| v as f32));
+        levels.kept.push(if good { peaks } else { Vec::new() });
+        let sup = &levels.sup;
+        if !good || (j >= 3 && (j - 2..=j).all(|k| sup[k] < 0.6 * sup[k - 1])) {
+            break;
+        }
+    }
+    let usable = usable.unwrap_or(levels.radii.len());
+    decide(circle, levels, usable, reached, COARSE_ANGLES, true)
+}
+
+/// 標本ごとに計算する 2 変数の極限（文書 2 の X4）に、間引いた円の上の確かめ（[`coarse_radial`]）を足し、判定を見直す。
+/// 調べるのは経路で「近づいて見える」ときだけ（違う値・振動が見つかった・打ち切った判定は変わらないので、計算を足さない）。
+/// 計算量は経路の残り（`sampler`）、時間は `deadline` まで。見直し方は [`add_radial`] と同じ
+pub(crate) fn add_coarse_radial(report: &mut MultiReport, sampler: &mut impl Sampler, deadline: f64) {
+    let Verdict::LooksLike(limit) = report.verdict else { return };
+    if report.point.len() != 2 || !limit.is_finite() {
+        return;
+    }
+    let mut circle = SampledCircle { sampler, point: [report.point[0], report.point[1]], limit, deadline, stopped: false };
+    let (radial, ridge) = coarse_radial(&mut circle);
+    apply_radial(report, radial, ridge, limit);
+}
+
+/// 円の上の確かめの結果で判定を見直す（[`add_radial`]）
+fn apply_radial(report: &mut MultiReport, mut radial: Radial, ridge: Option<(PathKind, PathState)>, limit: f64) {
     if let Some((kind, state)) = ridge {
         report.paths.push(PathResult { kind, state });
         let b = report.paths.len() - 1;
@@ -673,6 +959,13 @@ mod tests {
         }
         // 軸の上の向きはちょうど
         assert_eq!(Angle::grid(360).unit(), [-1.0, -0.0]);
+        // 間引いた確かめの格子（48 点）も同じ並び
+        for i in 0..COARSE_ANGLES {
+            let a = Angle::grid_of(i, COARSE_ANGLES);
+            assert!((a.theta() - i as f64 * TAU / COARSE_ANGLES as f64).abs() < 1e-12, "{i}");
+            assert!(a.delta.abs() <= FRAC_PI_4 * (1.0 + 1e-12), "{i}");
+        }
+        assert_eq!(Angle::grid_of(12, COARSE_ANGLES), Angle { axis: 1, delta: 0.0 });
     }
 
     #[test]

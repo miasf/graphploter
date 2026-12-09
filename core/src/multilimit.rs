@@ -216,7 +216,7 @@ pub enum Sampling {
     /// 中身を命令列にして、全部の経路を 1 回で計算した
     #[default]
     Program,
-    /// 中身を命令列にできない（極限の変数を使う積分・Σ）ので、標本ごとに計算した（経路を減らし、円の上は調べない。[`analyze_sampled`]）
+    /// 中身を命令列にできない（極限の変数を使う積分・Σ）ので、標本ごとに計算した（経路を減らし、円の上は間引いて調べる。[`analyze_sampled`]）
     Sampled,
     /// 標本ごとに計算して、計算量・時間の上限で打ち切った（調べた経路だけの結果）
     Cut,
@@ -562,7 +562,8 @@ pub fn analyze(body: &Program, vars: &[String], point: &[f64]) -> MultiReport {
 
 /// 中身を命令列にできない（極限の変数を使う積分・Σ。標本ごとに計算する）多変数の極限（文書 2 の X4）。
 /// 標本 1 つが重いので、[`analyze`] から次を変える:
-/// - 経路は少ない組（[`sampled_paths`]。2 変数 12 本）。円の上の差の最大（X1。1 段 720 点 × 48 段）は調べない
+/// - 経路は少ない組（[`sampled_paths`]。2 変数 12 本）。円の上の差の最大（X1。1 段 720 点 × 48 段）の代わりに、2 変数で経路が
+///   「近づいて見える」ときだけ、間引いた確かめ（1 段 48 点 × 12 段まで。[`crate::multiradial::add_coarse_radial`]）をする
 /// - 経路ごとに、浅い所から標本を求め、値が決まったら深い所を計算しない（[`crate::sampled::deepen`]）
 /// - 計算量（`sampler` の残り）を、まだ調べていない経路に等分して配る。経路の途中で分け前を使い切ったら、その経路は判定できない。
 ///   時刻 `deadline`（[`crate::timing::now_ms`]）を過ぎたら、残りの経路は調べない
@@ -614,7 +615,9 @@ pub(crate) fn analyze_sampled(
     }
     let paths = kinds.into_iter().take(examined).zip(states).map(|(kind, state)| PathResult { kind, state }).collect();
     let sampling = if cut { Sampling::Cut } else { Sampling::Sampled };
-    Ok(MultiReport { vars: vars.to_vec(), point: point.to_vec(), paths, verdict, radial: None, sampling })
+    let mut report = MultiReport { vars: vars.to_vec(), point: point.to_vec(), paths, verdict, radial: None, sampling };
+    crate::multiradial::add_coarse_radial(&mut report, sampler, deadline);
+    Ok(report)
 }
 
 /// 多変数の極限だけの行（D9）: 結果と、図に描く中身
