@@ -70,5 +70,11 @@ const view = { cx: 1.9937718294715, cy: -0.0123456789012345, height: 0.021337000
     ok(isState(t) && !('sliceInset' in (t as object) && typeof (t as SavedState).sliceInset !== 'boolean'), `壊れた sliceInset ${JSON.stringify(bad)}`)
   }
 
+  // 描き方（文書 16 の AC3）: 外側の境界は共有リンク・保存を往復しても残る。edges・layers もそのまま。知らない値は捨てる（標本の面で開く）
+  const drawn = { ...base(), items: [{ latex: 'a', apparent: 'outline' }, { latex: 'b', edges: true, layers: 3 }, { latex: 'c', apparent: 'cut' }] } as unknown as SavedState
+  const drawnBack = (await decodeState(await encodeState(drawn))) as SavedState
+  ok(isState(drawnBack), '描き方の共有リンク')
+  check(drawnBack.items, [{ latex: 'a', apparent: 'outline' }, { latex: 'b', edges: true, layers: 3 }, { latex: 'c' }])
+
   console.log('persist.test.ts: ok')
 }

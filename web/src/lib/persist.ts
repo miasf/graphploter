@@ -5,7 +5,7 @@
 import { importGraph, lastGraphId, loadGraph, migrate, newId, setCurrent } from './library.ts'
 import { savedView2d, type View2d } from './view2dSave.ts'
 import type { RiemannMethod } from './latex'
-import type { ComplexMode, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
+import type { ApparentMode, ComplexMode, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
 
 /** 保存する式1つ分（計算結果などは保存しない） */
 export interface SavedItem {
@@ -50,6 +50,8 @@ export interface SavedItem {
   layers?: number
   /** 媒介変数が3つ以上の図形を辺だけで描くか（古い保存データには無い。無ければ面） */
   edges?: boolean
+  /** 媒介変数が 4 つの図形の描き方（文書 16。古い保存データには無い。無ければ標本の面。edges が勝つ） */
+  apparent?: ApparentMode
   /** 曲率の色分け（古い保存データには無い。無ければしない） */
   curvature?: 'gauss' | 'mean'
   /** 曲面の位相を調べるか（文書 1 の U0。古い保存データには無い。無ければ調べない） */
@@ -209,6 +211,8 @@ export function isState(x: unknown): x is SavedState {
   s.items = s.items
     .filter((_, k) => kept[k])
     .map((it) => Object.fromEntries(Object.entries(it).filter(([, v]) => v !== null)) as unknown as SavedItem)
+  // 描き方（文書 16）: 知らない値は捨てる（標本の面で開く。断面は AC4 で足す）
+  for (const it of s.items) if ('apparent' in it && it.apparent !== 'outline') delete it.apparent
   if (Array.isArray(s.integralsShown)) {
     s.integralsShown = s.integralsShown.flatMap((k) => (Number.isInteger(k) && kept[k] ? [newIndex[k]] : []))
   } else delete s.integralsShown
