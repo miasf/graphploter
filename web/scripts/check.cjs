@@ -6,8 +6,9 @@
 //   --sample <名前の一部>   サンプルを開く（左の一覧のボタン。名前の一部で、最初に当たるもの）
 //   --type <LaTeX>          空の式の欄に式を入れて、次の行を足す（何回でも）
 //   --wait <ms>             計算が落ち着くまで待つ（最低 ms。既定の手順の後にも 1.5 秒待つ）
-//   --click <文字>          その文字を含むボタンを押す（aria-label か中の文字）
+//   --click <文字>          ボタンを押す（文字がちょうど同じもの → aria-label か中の文字に含むもの、の順）
 //   --blur                  欄から出る（左上を押す）
+//   --2d / --3d             2D・3D の表示に切り替える（今と同じなら何もしない。空のページは 3D で開くので、2D の集合は --2d を先に）
 //   --rows                  式の行の文（説明・値・誤り）を出す
 //   --scene                 画面に描いている面・線の一覧を出す（行の id・色・頂点の数・半透明・深さのずらし）
 //   --eval <JS>             ページの中で式を評価して、結果を出す
@@ -37,7 +38,7 @@ for (let i = 0; i < args.length; i++) {
     const [w, h] = next().split('x').map(Number)
     size = { width: w, height: h }
   } else if (['--sample', '--type', '--wait', '--click', '--eval', '--shot'].includes(a)) steps.push([a, next()])
-  else if (['--rows', '--scene', '--canvas', '--blur'].includes(a)) steps.push([a])
+  else if (['--rows', '--scene', '--canvas', '--blur', '--2d', '--3d'].includes(a)) steps.push([a])
   else throw new Error(`知らない引数: ${a}`)
 }
 
@@ -103,10 +104,20 @@ async function settle(page, ms) {
       } else if (op === '--wait') {
         out({ step: 'wait', settledMs: await settle(page, Number(val)) })
       } else if (op === '--click') {
+        // 文字がちょうど同じボタン → aria-label に含む → 中の文字に含む、の順（「2D」がサンプルの名前に当たらないように）
+        const exact = page.getByRole('button', { name: val, exact: true }).first()
         const byLabel = page.locator(`button[aria-label*="${val}"]`).first()
-        const target = (await byLabel.count()) ? byLabel : page.locator('button', { hasText: val }).first()
+        const target = (await exact.count()) ? exact : (await byLabel.count()) ? byLabel : page.locator('button', { hasText: val }).first()
         await target.click()
         await page.waitForTimeout(300)
+      } else if (op === '--2d' || op === '--3d') {
+        // 右上の切り替え（button.mode-toggle）は、押すと移る先の名前を出す。今と違うときだけ押す
+        const want = op === '--2d' ? '2D' : '3D'
+        const toggle = page.locator('button.mode-toggle').first()
+        if ((await toggle.innerText()).trim() === want) {
+          await toggle.click()
+          out({ step: 'mode', to: want, settledMs: await settle(page, 1000) })
+        } else out({ step: 'mode', to: want, already: true })
       } else if (op === '--blur') {
         await page.mouse.click(5, 5)
         await page.waitForTimeout(300)
