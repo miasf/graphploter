@@ -321,19 +321,40 @@ impl Zono {
     /// `e` は広げる量（向きによらない）、`more(n̂)` は向きごとに足す量（曲がりのふくらみ）。
     /// 生成ベクトルが 3 次元を張らない（像が平ら）なら None
     fn new(c: [f64; 3], g: &[[f64; 3]], e: f64, more: impl Fn([f64; 3]) -> f64) -> Option<Zono> {
+        let ext = Zono::extent(g, e, &more);
+        Zono::with_extent(c, g, e, &more, ext)
+    }
+
+    /// 外接箱の半分の幅（広げた分を含む）。帯の向きを求める前に、塗る範囲を見るため
+    fn extent(g: &[[f64; 3]], e: f64, more: &impl Fn([f64; 3]) -> f64) -> [f64; 3] {
+        std::array::from_fn(|a| {
+            let w = 0.5 * g.iter().map(|q| q[a].abs()).sum::<f64>();
+            let mut axis = [0.0; 3];
+            axis[a] = 1.0;
+            w + e + more(axis)
+        })
+    }
+
+    /// [`Zono::new`] の、外接箱の半分の幅 `ext`（[`Zono::extent`]）を求めてあるとき
+    fn with_extent(c: [f64; 3], g: &[[f64; 3]], e: f64, more: &impl Fn([f64; 3]) -> f64, ext: [f64; 3]) -> Option<Zono> {
         let len = |v: [f64; 3]| dot(v, v).sqrt();
-        let gmax = g.iter().map(|&v| len(v)).fold(0.0, f64::max);
+        // 生成ベクトルの長さ（組ごとに計算し直さない）
+        let mut lg = [0.0; MAXK];
+        for (l, &v) in lg.iter_mut().zip(g) {
+            *l = len(v);
+        }
+        let gmax = lg[..g.len()].iter().fold(0.0, |a: f64, &b| a.max(b));
         if !(gmax > 0.0) {
             return None;
         }
-        let mut z = Zono { c, n: [[0.0; 3]; MAXF], b: [0.0; MAXF], nf: 0, ext: [0.0; 3] };
+        let mut z = Zono { c, n: [[0.0; 3]; MAXF], b: [0.0; MAXF], nf: 0, ext };
         // 帯の幅の最小（e を足す前）。0 に近ければ平ら
         let mut thin = f64::INFINITY;
         for i in 0..g.len() {
             for j in i + 1..g.len() {
                 let v = cross(g[i], g[j]);
                 let l = len(v);
-                if !(l > 1e-12 * len(g[i]) * len(g[j])) {
+                if !(l > 1e-12 * lg[i] * lg[j]) {
                     continue;
                 }
                 let n = v.map(|x| x / l);
@@ -346,12 +367,6 @@ impl Zono {
         }
         if z.nf == 0 || !(thin > 1e-6 * gmax) {
             return None;
-        }
-        for a in 0..3 {
-            let w = 0.5 * g.iter().map(|q| q[a].abs()).sum::<f64>();
-            let mut axis = [0.0; 3];
-            axis[a] = 1.0;
-            z.ext[a] = w + e + more(axis);
         }
         Some(z)
     }
@@ -436,11 +451,16 @@ impl Grid {
 
     /// 平行多面体の外接箱の中の格子点の番号の範囲（両端を含む。[`paint_inside`] が塗りうる点の全部。無ければ None）
     fn span(&self, z: &Zono) -> Option<([usize; 3], [usize; 3])> {
+        self.span_of(z.c, z.ext)
+    }
+
+    /// 中心 c・半分の幅 ext の箱の中の格子点の番号の範囲（[`Grid::span`]）
+    fn span_of(&self, c: [f64; 3], ext: [f64; 3]) -> Option<([usize; 3], [usize; 3])> {
         let mut ilo = [0usize; 3];
         let mut ihi = [0usize; 3];
         for a in 0..3 {
-            let l = ((z.c[a] - z.ext[a] - self.lo[a]) / self.h).ceil().max(0.0);
-            let u = ((z.c[a] + z.ext[a] - self.lo[a]) / self.h).floor().min(self.m[a] as f64);
+            let l = ((c[a] - ext[a] - self.lo[a]) / self.h).ceil().max(0.0);
+            let u = ((c[a] + ext[a] - self.lo[a]) / self.h).floor().min(self.m[a] as f64);
             if !(l <= u) {
                 return None;
             }
@@ -459,11 +479,12 @@ enum Splat {
     Flat,
 }
 
-/// 格子点を TILE × TILE × TILE ずつにまとめた区画。区画の点が全部中なら「中の区画」、それに加えて面でとなり合う 6 区画も
-/// 全部中なら「決まった」区画。決まった区画の点は、6 方向のとなりが全部中なので、どの「符号の変わる辺」の端にもならない。
+/// 格子点を TILE × TILE × TILE ずつにまとめた区画。区画の点が全部中なら「中の区画」、区画の点の 6 方向のとなりも全部中
+/// なら「決まった」区画。決まった区画の点は、どの「符号の変わる辺」の端にもならない（中は増えるだけなので、この後もならない）。
 /// Surface Nets が値を使うのはその端の点だけ（交わる位置の補間と、あいまいな面の鞍点。どちらも符号の変わる辺の端）なので、
-/// 値がどうなっても面は変わらない（TILE = 2 なので、点の 6 方向のとなりは、自分の区画か面でとなり合う区画にある）。そこだけに写る小箱は塗らずに飛ばし、塗る小箱でも決まった区画の点は塗らない
-/// （4 次元の小箱は、像の同じ所に何十回も重なって写るため）
+/// 値がどうなっても面は変わらない。そこだけに写る小箱は塗らずに飛ばし、塗る小箱でも決まった区画の点は塗らない
+/// （4 次元の小箱は、像の同じ所に何十回も重なって写るため）。
+/// TILE = 2 なので、区画の点のとなりは、区画の 8 点と、面でとなり合う 6 区画の、こちらに面した層の 4 点ずつ（合わせて 32 点）
 struct Tiles {
     n: [usize; 3],
     /// 区画の点の数と、そのうち中の点の数
@@ -471,14 +492,17 @@ struct Tiles {
     have: Vec<u16>,
     /// 区画の状態（[`FULL`]・[`SETTLED`]。点が中になるにつれて上がるだけ）
     state: Vec<u8>,
-    /// 自分と面でとなり合う 6 区画（格子の外は数えない）のうち中の区画の数
+    /// 区画の点と、面でとなり合う区画のこちらに面した層の点のうち、中の点の数（[`AROUND`] になったら決まった区画）
     around: Vec<u8>,
 }
 
 /// 区画の点が全部中
 const FULL: u8 = 1;
-/// 区画とその面でとなり合う 6 区画の点が全部中
+/// 区画の点と、その 6 方向のとなりが全部中
 const SETTLED: u8 = 2;
+/// 決まった区画の、区画の点と、面でとなり合う区画のこちらに面した層の点の数（2³ + 6 × 2²）
+const AROUND: u8 = 32;
+const _: () = assert!(TILE == 2, "Tiles::add と AROUND は TILE = 2 のときの数え方");
 
 impl Tiles {
     fn new(m: [usize; 3]) -> Tiles {
@@ -494,7 +518,20 @@ impl Tiles {
             }
         }
         let count = need.len();
-        Tiles { n, need, have: vec![0; count], state: vec![0; count], around: vec![0; count] }
+        // 格子の端の点を含む区画は決まらない（端の点はとなりが 6 つそろわない。端は像の外の余白）。数え始めを下げて、
+        // AROUND に届かないようにする
+        let mut around = vec![0u8; count];
+        for tl in 0..n[2] {
+            for tj in 0..n[1] {
+                for ti in 0..n[0] {
+                    let t = [ti, tj, tl];
+                    if (0..3).any(|a| t[a] == 0 || (t[a] + 1) * TILE >= pts[a]) {
+                        around[ti + n[0] * (tj + n[1] * tl)] = u8::MAX - AROUND;
+                    }
+                }
+            }
+        }
+        Tiles { n, need, have: vec![0; count], state: vec![0; count], around }
     }
 
     fn id(&self, t: [usize; 3]) -> usize {
@@ -508,28 +545,29 @@ impl Tiles {
 
     /// 格子点 (i, j, l) が中になった
     fn add(&mut self, i: usize, j: usize, l: usize) {
-        let t = [i / TILE, j / TILE, l / TILE];
+        let p = [i, j, l];
+        let t = p.map(|v| v / TILE);
         let id = self.id(t);
         self.have[id] += 1;
-        if self.have[id] < self.need[id] {
-            return;
+        if self.have[id] == self.need[id] {
+            self.state[id] = self.state[id].max(FULL);
         }
-        self.state[id] = self.state[id].max(FULL);
-        // 自分と面でとなり合う 6 区画の数を足し、7 になったら決まった区画に（格子の端の区画は、となりが 6 つそろわないので
-        // 決まらない。端は像の外の余白）
+        // 自分の区画と、点が面している 3 つのとなりの区画（向きごとに、区画の下の層の点なら下の区画、上の層なら上の区画）
+        // の数を足す（格子の端の区画は決まらないので、格子の外の区画は無い）
         let mut bump = |nb: usize| {
-            self.around[nb] += 1;
-            if self.around[nb] == 7 {
+            self.around[nb] = self.around[nb].saturating_add(1);
+            if self.around[nb] == AROUND {
                 self.state[nb] = SETTLED;
             }
         };
         bump(id);
         let step = [1, self.n[0], self.n[0] * self.n[1]];
         for a in 0..3 {
-            if t[a] > 0 {
-                bump(id - step[a]);
-            }
-            if t[a] + 1 < self.n[a] {
+            if p[a] % TILE == 0 {
+                if t[a] > 0 {
+                    bump(id - step[a]);
+                }
+            } else if t[a] + 1 < self.n[a] {
                 bump(id + step[a]);
             }
         }
@@ -615,43 +653,24 @@ impl Painter<'_> {
 
     /// 角から、中心（角の平均）と生成ベクトル（向きごとに、その向きの辺 2^(k−1) 本の平均）
     fn fit(&self, corner: &[[f64; 3]; 1 << MAXK]) -> ([f64; 3], [[f64; 3]; MAXK]) {
-        let k = self.k;
-        let nc = 1usize << k;
-        let mut c = [0.0; 3];
-        let mut g = [[0.0; 3]; MAXK];
-        for (mask, p) in corner.iter().enumerate().take(nc) {
-            for a in 0..3 {
-                c[a] += p[a];
-            }
-            for (i, gi) in g.iter_mut().enumerate().take(k) {
-                if mask >> i & 1 == 0 {
-                    let q = corner[mask | 1 << i];
-                    for a in 0..3 {
-                        gi[a] += q[a] - p[a];
-                    }
-                }
-            }
+        match self.k {
+            1 => fit_k::<1>(corner),
+            2 => fit_k::<2>(corner),
+            3 => fit_k::<3>(corner),
+            _ => fit_k::<4>(corner),
         }
-        let half = (nc / 2) as f64;
-        (c.map(|v| v / nc as f64), g.map(|v| v.map(|x| x / half)))
     }
 
     /// 角の、1 次式 $c + \sum_i (\pm\frac12) g_i$ からのずれの最大（1 目のセル）
     fn corner_deviation(&self, corner: &[[f64; 3]; 1 << MAXK], c: [f64; 3], g: &[[f64; 3]; MAXK]) -> f64 {
-        let k = self.k;
-        let mut worst: f64 = 0.0;
-        for (mask, p) in corner.iter().enumerate().take(1 << k) {
-            let mut d = sub(*p, c);
-            for (i, gi) in g.iter().enumerate().take(k) {
-                let s = if mask >> i & 1 == 1 { 0.5 } else { -0.5 };
-                for a in 0..3 {
-                    d[a] -= s * gi[a];
-                }
-            }
-            worst = worst.max(dot(d, d));
+        match self.k {
+            1 => corner_deviation_k::<1>(corner, c, g),
+            2 => corner_deviation_k::<2>(corner, c, g),
+            3 => corner_deviation_k::<3>(corner, c, g),
+            _ => corner_deviation_k::<4>(corner, c, g),
         }
-        worst.sqrt()
     }
+
 
     /// 小箱の中の全部の標本の、1 次式 $c + \sum_i \lambda_i g_i$（$\lambda_i \in [-\frac12, \frac12]$）からのずれの最大。
     /// `limit` を超えた・NaN があれば None（途中でやめる）
@@ -708,30 +727,45 @@ impl Painter<'_> {
         let mut lo = [f64::INFINITY; 3];
         let mut hi = [f64::NEG_INFINITY; 3];
         let mut step = [0.0f64; MAXK];
-        let mut s = b.lo.map(usize::from);
+        // 0 番目の向き（標本が続いて並ぶ向き）の行ごとに。行の位置は、ほかの向きの lo からのずれ
+        let n0 = usize::from(b.hi[0] - b.lo[0]);
+        let mut off = [0usize; MAXK];
         loop {
-            let at = self.index(s);
-            let p = self.pts[at];
-            if !finite3(p) {
-                return None;
+            let mut s = b.lo.map(usize::from);
+            for i in 1..k {
+                s[i] += off[i];
             }
-            for a in 0..3 {
-                lo[a] = lo[a].min(p[a]);
-                hi[a] = hi[a].max(p[a]);
-            }
-            for i in 0..k {
-                if s[i] < usize::from(b.hi[i]) {
-                    let d = sub(self.pts[at + self.stride[i]], p);
-                    step[i] = step[i].max(dot(d, d));
+            let start = self.index(s);
+            // この行で、上のとなりも小箱の中にある向き
+            let up: [bool; MAXK] = std::array::from_fn(|i| i >= 1 && i < k && s[i] < usize::from(b.hi[i]));
+            for t in 0..=n0 {
+                let at = start + t;
+                let p = self.pts[at];
+                if !finite3(p) {
+                    return None;
+                }
+                for a in 0..3 {
+                    lo[a] = lo[a].min(p[a]);
+                    hi[a] = hi[a].max(p[a]);
+                }
+                if t < n0 {
+                    let d = sub(self.pts[at + 1], p);
+                    step[0] = step[0].max(dot(d, d));
+                }
+                for i in 1..k {
+                    if up[i] {
+                        let d = sub(self.pts[at + self.stride[i]], p);
+                        step[i] = step[i].max(dot(d, d));
+                    }
                 }
             }
-            let mut i = 0;
+            let mut i = 1;
             while i < k {
-                s[i] += 1;
-                if s[i] <= usize::from(b.hi[i]) {
+                off[i] += 1;
+                if off[i] <= usize::from(b.hi[i] - b.lo[i]) {
                     break;
                 }
-                s[i] = usize::from(b.lo[i]);
+                off[i] = 0;
                 i += 1;
             }
             if i >= k {
@@ -857,10 +891,49 @@ impl Painter<'_> {
     }
 }
 
+/// [`Painter::fit`] の中身（k = K）
+fn fit_k<const K: usize>(corner: &[[f64; 3]; 1 << MAXK]) -> ([f64; 3], [[f64; 3]; MAXK]) {
+    let nc = 1usize << K;
+    let mut c = [0.0; 3];
+    let mut g = [[0.0; 3]; MAXK];
+    for mask in 0..nc {
+        let p = corner[mask];
+        for a in 0..3 {
+            c[a] += p[a];
+        }
+        for (i, gi) in g.iter_mut().enumerate().take(K) {
+            if mask >> i & 1 == 0 {
+                let q = corner[mask | 1 << i];
+                for a in 0..3 {
+                    gi[a] += q[a] - p[a];
+                }
+            }
+        }
+    }
+    let half = (nc / 2) as f64;
+    (c.map(|v| v / nc as f64), g.map(|v| v.map(|x| x / half)))
+}
+
+/// [`Painter::corner_deviation`] の中身（k = K）
+fn corner_deviation_k<const K: usize>(corner: &[[f64; 3]; 1 << MAXK], c: [f64; 3], g: &[[f64; 3]; MAXK]) -> f64 {
+    let mut worst: f64 = 0.0;
+    for (mask, p) in corner.iter().enumerate().take(1 << K) {
+        let mut d = sub(*p, c);
+        for (i, gi) in g.iter().enumerate().take(K) {
+            let s = if mask >> i & 1 == 1 { 0.5 } else { -0.5 };
+            for a in 0..3 {
+                d[a] -= s * gi[a];
+            }
+        }
+        worst = worst.max(dot(d, d));
+    }
+    worst.sqrt()
+}
+
 /// 2.5 の 2: 標本を塗って像の格子を作る。`m` は長い辺の目の数。
 /// `fine`（後で縁を式の上へ寄せる）なら、塗る範囲が全部「中の点だけの区画」に入る小箱は塗らない（中・外が変わらず、
 /// 変わるのは深さだけ。深さは帯の点を選ぶのに使うだけで、浅ければその点をいちばん近い点で確かめる）。
-/// 粗い版は深さで縁の位置を決めるので、周りの区画まで中の「決まった区画」だけを飛ばす
+/// 粗い版は深さで縁の位置を決めるので、点の 6 方向のとなりまで中の「決まった区画」だけを飛ばす
 fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
     splat_with(painter, dom, m, fine, true)
 }
@@ -955,12 +1028,11 @@ fn splat_with(painter: &Painter, dom: Domain, m: usize, fine: bool, skip: bool) 
                 }
             }
         };
-        if painter.jumps(&b, &g) {
-            // 値の飛びをまたぐ: 1 目のセルは描かない。大きい小箱（長さ 1 の向きが飛ぶ。その向きは標本が 2 つしか無いので、
-            // 1 次式からのずれでは段差が見えない）は 1 目のセルまで分ける
-            if !leaf {
-                split(&b, k, &mut stack);
-            }
+        // 値の飛びをまたぐ: 1 目のセルは描かない。大きい小箱（長さ 1 の向きが飛ぶ。その向きは標本が 2 つしか無いので、
+        // 1 次式からのずれでは段差が見えない）は 1 目のセルまで分ける。1 目のセルは、区画で飛ばす判定の後に見る
+        // （どちらでも描かないだけなので、順は結果を変えない。飛ばすセルのほうが多い）
+        if !leaf && painter.jumps(&b, &g) {
+            split(&b, k, &mut stack);
             continue;
         }
         // 塗る範囲が全部決まった区画（`fine` なら中の区画）なら飛ばす。先に、角の外接箱をずれ・ふくらみの上限だけ
@@ -969,20 +1041,28 @@ fn splat_with(painter: &Painter, dom: Domain, m: usize, fine: bool, skip: bool) 
         b.e = e;
         let Some((ilo, ihi)) = corner_box(&grid, &corner[..1 << k], pad) else {
             // 格子の外: 厚みがあるかだけ見る
-            away = away || painter.zono(&b, c, &g, eps).is_some();
+            away = away || (!(leaf && painter.jumps(&b, &g)) && painter.zono(&b, c, &g, eps).is_some());
             continue;
         };
         if skip && tiles.skip(ilo, ihi, fine) {
             continue;
         }
-        let Some(z) = painter.zono(&b, c, &g, eps) else { continue };
-        let Some((ilo, ihi)) = grid.span(&z) else {
-            away = true;
+        if leaf && painter.jumps(&b, &g) {
+            continue;
+        }
+        // 平行多面体の外接箱（帯の向きより安い）で飛ばすか見てから、帯の向きを求める。平らな（帯の向きが無い）小箱は
+        // 今までどおり、格子の外でも厚みのある小箱にしない
+        let bulge = painter.bulges(&b, &g);
+        let more = |n: [f64; 3]| bulge.iter().take(k).map(|a| dot(n, *a).abs()).sum::<f64>();
+        let ext = Zono::extent(&g[..k], b.e + eps, &more);
+        let Some((ilo, ihi)) = grid.span_of(c, ext) else {
+            away = away || Zono::with_extent(c, &g[..k], b.e + eps, &more, ext).is_some();
             continue;
         };
         if skip && tiles.skip(ilo, ihi, fine) {
             continue;
         }
+        let Some(z) = Zono::with_extent(c, &g[..k], b.e + eps, &more, ext) else { continue };
         let id = grid.blocks.len() as u32;
         grid.blocks.push(b);
         // 塗る点を減らす: 決まった区画は面に効かない。`fine` なら中の区画も（深さは帯の点を選ぶのに使うだけ）
@@ -1339,6 +1419,9 @@ const GN_MU: f64 = 1e-3;
 /// 減衰 μ の始めの値（$J^\top J$ の対角の平均に対して。出発点は 1 目ほどの所なので小さく）
 const MU0: f64 = 1e-4;
 
+/// [`Fitter::nearest`] で、いっしょに進める出発点の数
+const BATCH: usize = 2048;
+
 /// いちばん近い点: 媒介変数（[0, 1]^k にそろえた座標）、その像 q = G(p)、距離 |y − q|
 #[derive(Clone, Copy, Debug)]
 struct Near {
@@ -1416,92 +1499,98 @@ impl Fitter<'_> {
         let step = |t: f64| if t + DELTA <= 1.0 { DELTA } else { -DELTA };
         let mut us = Vec::new();
         let mut vals = Vec::new();
-        let mut live: Vec<usize> = (0..runs.len()).collect();
+        let mut live: Vec<usize> = Vec::new();
         let mut need: Vec<usize> = Vec::new();
-        for _ in 0..=LM_ITERS {
-            live.retain(|&i| runs[i].live);
-            if live.is_empty() {
-                break;
-            }
-            // (A) 次の点
-            us.clear();
-            us.extend(live.iter().map(|&i| runs[i].trial));
-            self.eval(&us, &mut vals);
-            need.clear();
-            for (slot, &i) in live.iter().enumerate() {
-                let r = &mut runs[i];
-                let g = vals[slot];
-                let y = ys[r.y];
-                let res = sub(y, g);
-                let cost = dot(res, res);
-                let first = r.cost == f64::INFINITY;
-                if cost < r.cost {
-                    // 採る（NaN は採らない）。μ は、見込みどおりに減ったか（比 ρ）で決める（Nielsen）
-                    let mut newton = false;
-                    if !first {
-                        let rho = if r.pred > 0.0 { (r.cost - cost) / r.pred } else { 0.0 };
-                        newton = r.mu <= GN_MU && rho >= 0.25;
-                        r.mu = (r.mu * (1.0 / 3.0f64).max(1.0 - (2.0 * rho - 1.0).powi(3))).max(1e-15);
-                        r.nu = 2.0;
+        // 出発点を BATCH 本ずつ、最後まで進める（反復ごとに全部の出発点をめぐると、出発点の状態がキャッシュに
+        // 収まらない。出発点どうしは独立で、式の値も点ごとなので、答えは同じ）
+        for first in (0..runs.len()).step_by(BATCH) {
+            live.clear();
+            live.extend(first..(first + BATCH).min(runs.len()));
+            for _ in 0..=LM_ITERS {
+                live.retain(|&i| runs[i].live);
+                if live.is_empty() {
+                    break;
+                }
+                // (A) 次の点
+                us.clear();
+                us.extend(live.iter().map(|&i| runs[i].trial));
+                self.eval(&us, &mut vals);
+                need.clear();
+                for (slot, &i) in live.iter().enumerate() {
+                    let r = &mut runs[i];
+                    let g = vals[slot];
+                    let y = ys[r.y];
+                    let res = sub(y, g);
+                    let cost = dot(res, res);
+                    let first = r.cost == f64::INFINITY;
+                    if cost < r.cost {
+                        // 採る（NaN は採らない）。μ は、見込みどおりに減ったか（比 ρ）で決める（Nielsen）
+                        let mut newton = false;
+                        if !first {
+                            let rho = if r.pred > 0.0 { (r.cost - cost) / r.pred } else { 0.0 };
+                            newton = r.mu <= GN_MU && rho >= 0.25;
+                            r.mu = (r.mu * (1.0 / 3.0f64).max(1.0 - (2.0 * rho - 1.0).powi(3))).max(1e-15);
+                            r.nu = 2.0;
+                        }
+                        let moved = (0..k).map(|c| (r.trial[c] - r.u[c]).abs()).fold(0.0, f64::max);
+                        // 前の点のヤコビ行列が有れば（1 回目の計算でなければ）、2 階の項の更新に使う
+                        r.back = (!first).then_some((r.u, r.cost));
+                        r.u = r.trial;
+                        r.g = g;
+                        r.cost = cost;
+                        // ほとんどガウス・ニュートンの歩幅が見込みどおりに十分小さくなったら、その先は調べない
+                        // （止まった点の $J^\top r$ は 2 階の項 × 歩幅ほどで、[`STATIONARY`] の目安より小さい）
+                        if cost <= tol * tol || (!first && moved < 1e-12) || (newton && moved <= STEP_DONE * stat(cost) / STATIONARY) {
+                            r.live = false;
+                            continue;
+                        }
+                        need.push(i);
+                    } else {
+                        // 出発点そのものが計算できない・μ が大きくなりすぎた（もう動けない）
+                        r.mu *= r.nu;
+                        r.nu *= 2.0;
+                        if first || r.mu > 1e10 {
+                            r.live = false;
+                            continue;
+                        }
+                        r.live = r.advance(y, k);
                     }
-                    let moved = (0..k).map(|c| (r.trial[c] - r.u[c]).abs()).fold(0.0, f64::max);
-                    // 前の点のヤコビ行列が有れば（1 回目の計算でなければ）、2 階の項の更新に使う
-                    r.back = (!first).then_some((r.u, r.cost));
-                    r.u = r.trial;
-                    r.g = g;
-                    r.cost = cost;
-                    // ほとんどガウス・ニュートンの歩幅が見込みどおりに十分小さくなったら、その先は調べない
-                    // （止まった点の $J^\top r$ は 2 階の項 × 歩幅ほどで、[`STATIONARY`] の目安より小さい）
-                    if cost <= tol * tol || (!first && moved < 1e-12) || (newton && moved <= STEP_DONE * stat(cost) / STATIONARY) {
-                        r.live = false;
-                        continue;
+                }
+                if need.is_empty() {
+                    continue;
+                }
+                // (B) 採った点のヤコビ行列
+                us.clear();
+                for &i in &need {
+                    let t = runs[i].u;
+                    for c in 0..k {
+                        let mut v = t;
+                        v[c] += step(t[c]);
+                        us.push(v);
                     }
-                    need.push(i);
-                } else {
-                    // 出発点そのものが計算できない・μ が大きくなりすぎた（もう動けない）
-                    r.mu *= r.nu;
-                    r.nu *= 2.0;
-                    if first || r.mu > 1e10 {
+                }
+                self.eval(&us, &mut vals);
+                for (slot, &i) in need.iter().enumerate() {
+                    let r = &mut runs[i];
+                    let g = r.g;
+                    let old = r.jac;
+                    for c in 0..k {
+                        let d = step(r.u[c]);
+                        let gc = vals[slot * k + c];
+                        let v = [(gc[0] - g[0]) / d, (gc[1] - g[1]) / d, (gc[2] - g[2]) / d];
+                        // となりが計算できない向きには動かない
+                        r.jac[c] = if finite3(v) { v } else { [0.0; 3] };
+                    }
+                    let y = ys[r.y];
+                    if let Some((back, cost)) = r.back {
+                        r.secant(back, cost, &old, sub(y, r.g), k);
+                    }
+                    if stationary(&r.jac, sub(y, r.g), &r.u, k, stat(r.cost)) {
                         r.live = false;
                         continue;
                     }
                     r.live = r.advance(y, k);
                 }
-            }
-            if need.is_empty() {
-                continue;
-            }
-            // (B) 採った点のヤコビ行列
-            us.clear();
-            for &i in &need {
-                let t = runs[i].u;
-                for c in 0..k {
-                    let mut v = t;
-                    v[c] += step(t[c]);
-                    us.push(v);
-                }
-            }
-            self.eval(&us, &mut vals);
-            for (slot, &i) in need.iter().enumerate() {
-                let r = &mut runs[i];
-                let g = r.g;
-                let old = r.jac;
-                for c in 0..k {
-                    let d = step(r.u[c]);
-                    let gc = vals[slot * k + c];
-                    let v = [(gc[0] - g[0]) / d, (gc[1] - g[1]) / d, (gc[2] - g[2]) / d];
-                    // となりが計算できない向きには動かない
-                    r.jac[c] = if finite3(v) { v } else { [0.0; 3] };
-                }
-                let y = ys[r.y];
-                if let Some((back, cost)) = r.back {
-                    r.secant(back, cost, &old, sub(y, r.g), k);
-                }
-                if stationary(&r.jac, sub(y, r.g), &r.u, k, stat(r.cost)) {
-                    r.live = false;
-                    continue;
-                }
-                r.live = r.advance(y, k);
             }
         }
         let mut out: Vec<Option<Near>> = vec![None; ys.len()];
