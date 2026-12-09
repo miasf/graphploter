@@ -1966,41 +1966,51 @@ fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> PointMap<
     decide(g, &found)
 }
 
-/// 塗る段で中なのに、いちばん近い点が離れていた点（外へ変える候補）を、となり（26 方向）の像の上の点
-/// （距離 τ 以下）の媒介変数と、自分の答えの箱の面に止まった向きを反対の面にしたものから探し直す。出発点が悪いと、
-/// 媒介変数の箱の端（角度の継ぎ目）や極座標の中心の近くで像から離れた局所解に止まり、面の上の点を外としてしまう
-/// （局所解は外の証拠として弱い）。となりの答えは像とヤコビ行列が計算済みなので、そのまま出発点にする
+/// 塗る段で中なのに、いちばん近い点が離れていた点（外へ変える候補）のうち、答えが媒介変数の箱の面に止まり、
+/// 反対の面の同じ所が同じ点に写る（角度の継ぎ目。$t_2 = 2\pi$ と $0$ など）ものを、反対の面から探し直す。
+/// 継ぎ目の手前の局所解は、面の上や中の点を外としてしまう（局所解は外の証拠として弱い）。像の外の点の答えは、ふつう
+/// 継ぎ目に止まらないので、探し直す点は少ない
 fn retry(g: &Grid, fit: &Fitter, found: &mut PointMap<Near>) {
     let h = g.h;
     let tau = TAU * h;
-    let mut ats = Vec::new();
-    let mut flat: Vec<Seed> = Vec::new();
-    let mut ends = Vec::new();
+    let k = fit.k;
+    // (候補の格子点, 止まった向きを反対の面にした点)
+    let mut flips: Vec<(usize, [f64; MAXK])> = Vec::new();
     for &(at, ref nr) in &found.vals {
         if !(g.phi[at] < 0.0 && verdict(nr, h) == Some(false)) {
             continue;
         }
-        let start = flat.len();
-        for q in around(g, g.coords(at)) {
-            let b = g.at(q[0], q[1], q[2]);
-            if let Some(nb) = found.get(b).filter(|nb| b != at && nb.dist <= tau) {
-                if flat.len() - start < 4 && !flat[start..].iter().any(|s| s.u == nb.u) {
-                    flat.push(Seed { u: nb.u, known: Some((nb.q, nb.jac)) });
-                }
-            }
-        }
-        // 箱の面に止まった向きは、反対の面から（角度の継ぎ目なら、継ぎ目の向こうへ続けられる）
-        for c in 0..fit.k {
+        for c in 0..k {
             if nr.u[c] <= 0.0 || nr.u[c] >= 1.0 {
                 let mut u = nr.u;
                 u[c] = 1.0 - u[c];
-                flat.push(Seed::at(u));
+                flips.push((at, u));
             }
         }
-        if flat.len() > start {
+    }
+    if flips.is_empty() {
+        return;
+    }
+    // 反対の面の像が同じ点（距離 τ 以内）のものだけ出発点にする
+    let us: Vec<[f64; MAXK]> = flips.iter().map(|f| f.1).collect();
+    let mut vals = Vec::new();
+    fit.eval(&us, &mut vals);
+    let mut ats: Vec<usize> = Vec::new();
+    let mut flat: Vec<Seed> = Vec::new();
+    let mut ends: Vec<usize> = Vec::new();
+    for (&(at, u), q) in flips.iter().zip(&vals) {
+        let Some(nr) = found.get(at) else { continue };
+        let d = sub(*q, nr.q);
+        if !(dot(d, d) <= tau * tau) {
+            continue;
+        }
+        // flips は格子点ごとに並んでいる
+        if ats.last() != Some(&at) {
             ats.push(at);
             ends.push(flat.len());
         }
+        flat.push(Seed { u, known: None });
+        *ends.last_mut().expect("今足した") = flat.len();
     }
     if ats.is_empty() {
         return;
@@ -2374,40 +2384,60 @@ mod tests {
         assert!(d <= 1e-12, "距離 {d}");
     }
 
-    /// 区画を見て飛ばす・塗る点を減らす速さの工夫（決まった区画・中の区画）は、面を変えない: 飛ばしても飛ばさなくても、
-    /// 粗い版・寄せた版とも同じメッシュ（デュオシリンダーと、xw = 30° に回したもの。正八胞体は 1 次式なので小箱 1 つで塗り終わり、
-    /// 飛ばす所が無い）
-    /// 区画を見て飛ばす・塗る点を減らす速さの工夫（決まった区画・中の区画）は、面を変えない: 飛ばしても飛ばさなくても、
-    /// 粗い版は同じメッシュ、寄せた版は格子点の中・外と三角形が同じ（寄せた頂点の位置は、いちばん近い点の出発点が
-    /// 塗った小箱で変わるので、面の上で少しずれうる）。デュオシリンダーと、xw = 30° に回したもの
-    /// （正八胞体は 1 次式なので小箱 1 つで塗り終わり、飛ばす所が無い）。N = 16 と M = 64 は、1 目のセルの曲がりのふくらみが
+    /// 区画を見て飛ばす・塗る点を減らす速さの工夫（決まった区画・中の区画）は、面を変えない: 粗い版は飛ばしても
+    /// 飛ばさなくても同じメッシュ。寄せた版は、どちらも格子点の中・外が本当の像と同じ（面から 10⁻⁵ 以内の点は除く。面の上の点は
+    /// 中でも外でも面は同じ所を通り、どちらになるかは、いちばん近い点の出発点が塗った小箱で変わる）。
+    /// デュオシリンダーと、xw = 30° に回したもの（像は $|y| \le 1$, $|z| \le 1$, $|x| \le c\sqrt{1-y^2} + s\sqrt{1-z^2}$）。
+    /// 正八胞体は 1 次式なので小箱 1 つで塗り終わり、飛ばす所が無い。N = 16 と M = 64 は、1 目のセルの曲がりのふくらみが
     /// 0.6h ほどになる組（ふくらみで像の外の点を 0.5h より深く塗っても、帯で確かめ直す: [`Models::trust`]）
     #[test]
     fn skipping_settled_tiles_keeps_the_mesh() {
         let (c, s) = (0.5 * 3f64.sqrt(), 0.5);
         let tau = 2.0 * std::f64::consts::PI;
         let ranges = vec![(0.0, tau), (0.0, tau), (0.0, 1.0), (0.0, 1.0)];
-        let cases: [(Vec<String>, Vec<(f64, f64)>); 2] = [
-            (vec!["t_3*cos(t_1)".into(), "t_3*sin(t_1)".into(), "t_4*cos(t_2)".into(), "t_4*sin(t_2)".into()], ranges.clone()),
+        // 本当の像までの距離のおおよそ（中なら正）。回したものの外の点は、x・y・z のどれか 1 つだけ動かして像に入る量の
+        // 最小（円板の縁 |z| = 1 の近くでは縁が $\sqrt{\ }$ の速さで広がるので、x の余りより z の動きのほうがずっと短い）
+        let plain = |p: [f64; 3]| 1.0 - (p[0] * p[0] + p[1] * p[1]).sqrt().max(p[2].abs());
+        let turned = move |p: [f64; 3]| {
+            let (x, y, z) = (p[0].abs(), p[1].abs(), p[2].abs());
+            if y > 1.0 || z > 1.0 {
+                return (1.0 - y).min(1.0 - z);
+            }
+            let f = (1.0 - y).min(1.0 - z).min(c * (1.0 - y * y).sqrt() + s * (1.0 - z * z).sqrt() - x);
+            if f >= 0.0 {
+                return f;
+            }
+            // 一方の円板の幅を使い切って、もう一方の座標を 0 へ寄せる量
+            let shift = |w: f64, a: f64, other: f64| {
+                let need = (x - a * (1.0 - other * other).sqrt()) / w;
+                if need <= 1.0 { (1.0 - need * need).max(0.0).sqrt() } else { f64::NEG_INFINITY }
+            };
+            let dz = z - shift(s, c, y);
+            let dy = y - shift(c, s, z);
+            -(-f).min(dz.max(0.0)).min(dy.max(0.0))
+        };
+        type Truth<'a> = &'a dyn Fn([f64; 3]) -> f64;
+        let cases: [(Vec<String>, Truth); 2] = [
+            (vec!["t_3*cos(t_1)".into(), "t_3*sin(t_1)".into(), "t_4*cos(t_2)".into(), "t_4*sin(t_2)".into()], &plain),
             (
                 vec![format!("{c}*t_3*cos(t_1)-{s}*t_4*sin(t_2)"), "t_3*sin(t_1)".into(), "t_4*cos(t_2)".into(), format!("{s}*t_3*cos(t_1)+{c}*t_4*sin(t_2)")],
-                ranges,
+                &turned,
             ),
         ];
         let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
         let view = View::identity(4);
-        for (srcs, ranges) in &cases {
+        for (srcs, truth) in &cases {
             let progs = programs(&srcs.iter().map(String::as_str).collect::<Vec<_>>());
-            let src = sample(std::slice::from_ref(&progs), ranges, 16);
+            let src = sample(std::slice::from_ref(&progs), &ranges, 16);
             let pts = project_samples(&src.samples[0], src.dims, &view);
             let painter = Painter::new(&pts, src.k, src.div, dom);
             for fine in [false, true] {
-                // (メッシュ, 塗った小箱の数, 格子点ごとの中・外)
+                // (メッシュ, 塗った小箱の数, 本当の像と中・外が違う格子点の数)
                 let run = |skip: bool| {
                     let Splat::Grid(mut g) = splat_with(&painter, dom, 64, fine, skip) else { panic!("{srcs:?}: 格子ができない") };
                     let painted = g.blocks.len();
-                    let mut m = if fine {
-                        let fit = Fitter { set: ProgramSet::new(&progs), k: src.k, ranges, view: &view };
+                    let m = if fine {
+                        let fit = Fitter { set: ProgramSet::new(&progs), k: src.k, ranges: &ranges, view: &view };
                         let herm = band(&mut g, &painter, &fit, dom);
                         let (mut m, at) = nets(&g, dom);
                         place(&mut m, &at, &g, &herm, &fit, src.div);
@@ -2415,19 +2445,25 @@ mod tests {
                     } else {
                         nets(&g, dom).0
                     };
-                    if fine {
-                        m.positions.clear();
-                    }
-                    (m, painted, g.phi.iter().map(|&v| v < 0.0).collect::<Vec<bool>>())
+                    let wrong = (0..g.phi.len())
+                        .filter(|&at| {
+                            // 像から τ 以内の点は中と決めてあるので、面の近く（10⁻⁵ 以内）は除く
+                            let f = truth(g.point(at));
+                            f.abs() > 1e-5 && (f > 0.0) != (g.phi[at] < 0.0)
+                        })
+                        .count();
+                    (m, painted, wrong, g.phi.iter().map(|&v| v < 0.0).collect::<Vec<bool>>())
                 };
-                let ((a, fast, sa), (b, slow, sb)) = (run(true), run(false));
+                let ((a, fast, wa, sa), (b, slow, wb, sb)) = (run(true), run(false));
                 // 飛ばす工夫が実際に効いている
                 assert!(fast < slow, "{srcs:?}・{fine}: 塗った小箱 {fast} / {slow}");
                 assert!(!a.indices.is_empty());
-                let flips = sa.iter().zip(&sb).filter(|(x, y)| x != y).count();
-                assert_eq!(flips, 0, "{srcs:?}・{fine}: 中・外の違う格子点 {flips} 個");
-                assert!(a.indices == b.indices, "{srcs:?}・{fine}: 三角形 {} / {}", a.indices.len() / 3, b.indices.len() / 3);
-                assert!(a.positions == b.positions, "{srcs:?}・{fine}: 頂点の位置が違う");
+                if fine {
+                    assert_eq!((wa, wb), (0, 0), "{srcs:?}: 本当の像と中・外が違う格子点（飛ばす / 飛ばさない）");
+                } else {
+                    assert!(sa == sb, "{srcs:?}: 粗い版の中・外が違う");
+                    assert!(a.indices == b.indices && a.positions == b.positions, "{srcs:?}: 粗い版のメッシュが違う");
+                }
             }
         }
     }
