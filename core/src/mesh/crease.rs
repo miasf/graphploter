@@ -99,8 +99,8 @@ pub(super) fn eigen_sym(mut a: [[f64; 3]; 3]) -> ([f64; 3], [[f64; 3]; 3]) {
 }
 
 /// 接平面 (点 q, 単位法線 n) の組に最も近い点（QEF の最小）。重心 m に最も近い解を、固有値の小さい向きを捨てた擬似逆行列で。
-/// 戻り値は (点, 残した向きの数)
-fn qef(planes: &[([f64; 3], [f64; 3])]) -> ([f64; 3], usize) {
+/// 戻り値は (点, 残した向きの数)。見かけの境界（`crate::apparent` の頂点の置き方）も使う
+pub(crate) fn qef(planes: &[([f64; 3], [f64; 3])]) -> ([f64; 3], usize) {
     let k = planes.len() as f64;
     let m = [0, 1, 2].map(|c| planes.iter().map(|p| p.0[c]).sum::<f64>() / k);
     let mut a = [[0.0; 3]; 3];

@@ -4,7 +4,8 @@ use crate::equation::others;
 use crate::eval::{as_real, Program, ProgramSet};
 use num_complex::Complex64 as C;
 
-mod crease;
+// 見かけの境界（`crate::apparent`）が接平面の QEF（`crease::qef`）を使う
+pub(crate) mod crease;
 mod pieces;
 mod singular;
 pub use pieces::in_inscribed_ball;

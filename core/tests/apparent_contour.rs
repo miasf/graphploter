@@ -311,7 +311,6 @@ fn t1_hypercube_outline_is_one_closed_sheet() {
 
 /// T1'（AC2）: 面積 $8 + 16W$・体積 $8W$ ±0.5 %、外接箱、頂点が箱の表面の上、法線が軸に沿う
 #[test]
-#[ignore = "AC2"]
 fn t1b_hypercube_outline_is_exact() {
     for deg in [0.0, 20.0, 45.0, 90.0, 137.0] {
         let w = width(deg);
@@ -329,7 +328,6 @@ fn t1b_hypercube_outline_is_exact() {
 
 /// T2（AC2）: xw = 30°・yz = 25°（$W$ は xw だけで決まる）
 #[test]
-#[ignore = "AC2"]
 fn t2_hypercube_rotated_in_two_planes() {
     let w = width(30.0);
     let s = stats(&cube(&[(XW, 30.0), (YZ, 25.0)], 0.0, OUTLINE));
@@ -369,7 +367,6 @@ fn ac1_edges_win_and_flat_falls_back() {
 }
 
 #[test]
-#[ignore = "AC2"]
 fn t3b_duocylinder_outline_is_exact() {
     let m = duo(&[], OUTLINE);
     let s = stats(&m);
@@ -386,7 +383,6 @@ fn t3b_duocylinder_outline_is_exact() {
 
 /// T4（AC2）: デュオシリンダー xw = 30°、外接箱 $(\pm1.3660, \pm1, \pm1)$
 #[test]
-#[ignore = "AC2"]
 fn t4_duocylinder_rotated() {
     let s = stats(&duo(&[(XW, 30.0)], OUTLINE));
     assert!(s.is_closed_sheet(), "{s:?}");
@@ -480,20 +476,38 @@ fn t11_no_refine_is_closed() {
     }
 }
 
-/// AC1 の時間: T1 の 45° が 30 ms 以内（ネイティブの release。式の計算・塗る・面まで。2.6 の「動かしている間」の目安）
+/// 1 回描くのにかかる時間（5 回の最小。ミリ秒）
+fn best_ms(draw: impl Fn() -> MeshResult) -> f64 {
+    (0..5)
+        .map(|_| {
+            let t = std::time::Instant::now();
+            let _ = draw();
+            t.elapsed().as_secs_f64() * 1e3
+        })
+        .fold(f64::INFINITY, f64::min)
+}
+
+/// AC1 の時間: T1 の 45° が、動かしている間（寄せる段を省く `FLAG_NO_REFINE`）30 ms 以内
+/// （ネイティブの release。式の計算・塗る・面まで。2.6 の「動かしている間」の目安）
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "timing")]
 fn t1_time() {
-    assert!(cube(&[(XW, 45.0)], 0.0, OUTLINE).kind().contains("外側の境界"), "外側の境界になっていない（標本の面のまま）");
-    let ms = (0..5)
-        .map(|_| {
-            let t = std::time::Instant::now();
-            let _ = cube(&[(XW, 45.0)], 0.0, OUTLINE);
-            t.elapsed().as_secs_f64() * 1e3
-        })
-        .fold(f64::INFINITY, f64::min);
-    eprintln!("T1 の 45°: {ms:.1} ms");
+    assert!(cube(&[(XW, 45.0)], 0.0, OUTLINE | NO_REFINE).kind().contains("外側の境界"), "外側の境界になっていない（標本の面のまま）");
+    let ms = best_ms(|| cube(&[(XW, 45.0)], 0.0, OUTLINE | NO_REFINE));
+    eprintln!("T1 の 45°（動かしている間）: {ms:.1} ms");
     assert!(ms <= 30.0, "T1 の 45° に {ms:.1} ms");
+}
+
+/// AC2 の時間: T1 の 45° と T3 が、止まったとき（寄せる段まで）300 ms 以内（ネイティブの release）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn ac2_time() {
+    let cube_ms = best_ms(|| cube(&[(XW, 45.0)], 0.0, OUTLINE));
+    let duo_ms = best_ms(|| duo(&[], OUTLINE));
+    let duo_moving = best_ms(|| duo(&[], OUTLINE | NO_REFINE));
+    eprintln!("止まったとき: T1 の 45° {cube_ms:.1} ms、T3 {duo_ms:.1} ms（T3 の動かしている間 {duo_moving:.1} ms）");
+    assert!(cube_ms <= 300.0, "T1 の 45° に {cube_ms:.1} ms");
+    assert!(duo_ms <= 300.0, "T3 に {duo_ms:.1} ms");
 }
 
 /// T11 の時間: 動かしている間 30 ms 以内、止まったとき 300 ms 以内（ネイティブの release。AC3 で通す）
@@ -551,3 +565,99 @@ fn t12_fold_outline() {
     assert_close("体積", s.volume, 4.0, 0.005);
 }
 
+// ---------------------------------------------------------------------------------------------
+// 値が飛ぶ式・表示範囲・平らな組（AC1 の検査で見つかった不具合の再現。AC2 で直した）
+
+/// `\left(t_1,t_2,t_3+\lfloor t_3\rfloor,t_4\right)`: t₃ ∈ [−0.5, 1.5] で z ∈ [−1.5, −1) ∪ [0, 1) ∪ [2, 2.5] の 3 段（体積 8）
+const FLOOR: &str = "(t_1,t_2,t_3+floor(t_3),t_4)";
+const FLOOR_RANGES: [f64; 8] = [-1.0, 1.0, -1.0, 1.0, -0.5, 1.5, 0.0, 1.0];
+/// `\left(t_1,t_2,\tan t_3,t_4\right)`: t₃ ∈ [0.5, 2.6] で z ≥ tan 0.5 = 0.546 と z ≤ tan 2.6 = −0.602 の 2 つ（間は空）
+const TAN: &str = "(t_1,t_2,tan(t_3),t_4)";
+const TAN_RANGES: [f64; 8] = [-1.0, 1.0, -1.0, 1.0, 0.5, 2.6, 0.0, 1.0];
+
+/// 表示範囲 `dom` と媒介変数表示の細かさ `res` を指定して描く（陰関数の細かさ M は 80 のまま）
+fn shadow_in(src: &str, ranges: &[f64], dom: [f64; 6], res: u32, flags: u32) -> MeshResult {
+    definitions("");
+    plot(src, &dom, res, 80, NAMES4, ranges, "", &[], "", 4, &[0, 1, 2], &[0.0; 4], &[f64::NAN; 8], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, flags)
+        .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+fn vertices(m: &MeshResult) -> Vec<[f64; 3]> {
+    m.positions().chunks_exact(3).map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]).filter(|p| p.iter().all(|v| v.is_finite())).collect()
+}
+
+/// 不具合 1: 1 目でない小箱（長さ 1 の向きがある）でも、値の飛びをまたぐ向きを見る。N = 25（細かさ 150）では
+/// [0, 3] → [0, 1], [1, 3] のように長さ 1 の向きができ、段の間を埋めて 1 つの箱になっていた（体積 16）
+#[test]
+fn floor_steps_stay_apart() {
+    // (細かさ, 標本の 1 辺の分割 N)
+    for (res, n) in [(150, 25.0), (96, 16.0), (48, 8.0)] {
+        for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+            let s = stats(&shadow_in(FLOOR, &FLOOR_RANGES, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], res, flags));
+            assert!(s.components == 3 && s.holes == 0 && s.overlaps == 0, "細かさ {res}・{flags}: {s:?}");
+            // 段の間を埋めると 16。飛びをまたぐセル（2 か所。t₃ の 1 目 = 2/N）を描かないので、その分（の 2 倍まで）は
+            // 小さくなってよい（式の上へ寄せる段は、その目の中の点を確かめ直すので、粗い版と少し違う）
+            let lost = 2.0 * 4.0 * (2.0 / n);
+            assert!(s.volume > 8.0 - 2.0 * lost && s.volume < 8.3, "細かさ {res}・{flags} の体積 {}", s.volume);
+        }
+    }
+}
+
+/// 不具合 2: tan のような 1/x 型の極は、となりの 4 倍にならない（極がセルの α にあると、となりとの比は (1+α)/(1−α) と
+/// (2−α)/α）。両どなりと逆を向くことで見つける。間 −0.602 < z < 0.546 に面が無く、切り口 z = 0.546・−0.602 に面がある
+#[test]
+fn tan_pole_leaves_a_gap() {
+    let (top, bottom) = (0.5f64.tan(), 2.6f64.tan());
+    for res in [150, 48] {
+        for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+            let m = shadow_in(TAN, &TAN_RANGES, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], res, flags);
+            let v = vertices(&m);
+            // 粗い版の切り口は、ふくらみ（N = 8 で 0.04 ほど）と格子の 1 目（0.075）だけずれる
+            let margin = if flags & NO_REFINE != 0 { 0.2 } else { 0.01 };
+            let inside_gap = v.iter().filter(|p| p[2] > bottom + margin && p[2] < top - margin).count();
+            assert_eq!(inside_gap, 0, "細かさ {res}・{flags}: 間に頂点 {inside_gap} 個");
+            let near = |z: f64| v.iter().filter(|p| (p[2] - z).abs() < 0.1 && p[0].abs() < 0.8 && p[1].abs() < 0.8).count();
+            assert!(near(top) > 0 && near(bottom) > 0, "細かさ {res}・{flags}: 切り口の面 {} / {}", near(top), near(bottom));
+        }
+    }
+}
+
+/// 不具合 3: 極座標の中心（t₃ = 0 の線で t₁ の向きの辺が 0）を値の飛びと誤らない。デュオシリンダーを細かさ 48（N = 8）で
+/// 表示範囲 ±0.5（像の中）に拡大すると、中心に偽の管ができていた（正しくは三角形 0 個）
+#[test]
+fn polar_center_is_not_a_jump() {
+    for a in [0.5, 0.3] {
+        for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+            let m = shadow_in(DUO, &DUO_RANGES, [-a, a, -a, a, -a, a], 48, flags);
+            assert_eq!(m.indices().len(), 0, "±{a}・{flags}: 三角形 {} 個", m.indices().len() / 3);
+        }
+    }
+}
+
+/// 不具合 4: 像が表示範囲に入らないだけなら「像に厚みがない」とは言わず、何も描かない（floor の段の間 z ∈ [1.2, 1.8] だけを表示）
+#[test]
+fn image_outside_the_view_is_not_flat() {
+    for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+        let m = shadow_in(FLOOR, &FLOOR_RANGES, [-3.0, 3.0, -3.0, 3.0, 1.2, 1.8], 48, flags);
+        assert!(!m.kind().contains("像に厚みがない"), "{flags}: 説明 {}", m.kind());
+        assert_eq!(m.indices().len(), 0, "{flags}: 三角形 {} 個", m.indices().len() / 3);
+        // 平らな像が半分だけ表示範囲から出ていても、平らと分かる（標本の面に戻す）
+        let m = shadow_in("(t_1,t_2,0,t_3+t_4)", &FLOOR_RANGES, [0.0, 3.0, -3.0, 3.0, -3.0, 3.0], 48, flags);
+        assert!(m.kind().contains("像に厚みがない"), "{flags}: 説明 {}", m.kind());
+    }
+}
+
+/// 不具合 5: リストの組の一部だけ像に厚みが無いとき、その組を消さずに標本の面で描く。z = [t₃, 0] の 2 組: 立方体の
+/// 境界と、その中の平らな正方形 z = 0（境界の三角形は |x|, |y|, |z| = 1 の面にしか無いので、中の z = 0 の頂点は標本の面）
+#[test]
+fn flat_set_in_a_list_is_kept() {
+    for flags in [OUTLINE | NO_REFINE, OUTLINE] {
+        let m = shadow_in("(t_1,t_2,[t_3,0],t_4)", &CUBE_RANGES, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 48, flags);
+        assert!(m.kind().contains("像に厚みがない 1 組"), "{flags}: 説明 {}", m.kind());
+        let sheet = vertices(&m).iter().filter(|p| p[2].abs() < 1e-6 && p[0].abs() < 0.9 && p[1].abs() < 0.9).count();
+        assert!(sheet > 0, "{flags}: 平らな組の頂点が無い");
+        // 立方体の境界も残る
+        let side = vertices(&m).iter().filter(|p| (p[0] - 1.0).abs() < 1e-4 && p[1].abs() < 0.9 && p[2].abs() < 0.9).count();
+        assert!(side > 0, "{flags}: 立方体の境界が無い");
+    }
+}
