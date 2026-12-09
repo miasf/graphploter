@@ -357,6 +357,9 @@ pub const MLIM_INNER: &str = "#mlim";
 pub const PLIM: &str = "#plim";
 /// → の左が式の極限のいちばん内側の節（[`PLIM`]）
 pub const PLIM_PAIR: &str = "#plim_pair";
+/// [`PLIM`] の束縛する変数が残らないときの印（→ の左の文字が全部、定義の引数だった `F(a)=\lim_{2a\to1}…`）。
+/// 展開（`Expander::preimage_limit_form`）は数えず、「近づける変数が決まりません」にする
+pub const PLIM_NONE: &str = "#plim_none";
 
 /// 多変数の極限の節（[`MLIM`] の `var` と `body`）から、変数の名前の列と中身を取り出す
 pub fn unroll_mlim<'a>(var: &str, body: &'a Expr) -> (Vec<String>, &'a Expr) {

@@ -49,6 +49,9 @@ const SAMPLED_DRAWING_NODES: usize = 20_000;
 /// 向きを逆にした範囲（`; {rev}`。文書 11 の BD6）の上の、向きの無い積分（ds・dS・dA・dV）の説明
 pub const UNORIENTED_NOTE: &str = "向きに依らない積分です（範囲の向きを逆にしても値は変わりません）";
 
+/// → の左が式の極限が定義の引数（`#0`）を使う誤りの目印（呼び出しが引数を数にしてから求め直す。`Expander::preimage_limit_form`）
+const PLIM_ARGUMENT: &str = "→ の左が式の極限の、定義の引数が数に決まっていません";
+
 fn uses_internal_var(expr: &Expr, except: Option<&str>) -> bool {
     let mut vars = Vec::new();
     expr.collect_vars(&mut vars);
@@ -264,7 +267,8 @@ impl Defs {
             if chain.rels != [Rel::Eq] {
                 continue;
             }
-            map.insert(name, Def::Function { args, body: chain.exprs[1].clone() });
+            let body = free_preimage_arguments(&chain.exprs[1], &args);
+            map.insert(name, Def::Function { args, body });
         }
         for (k, name) in values {
             let Ok(chains) = parse_system_with(lines[k], &names) else { continue };
@@ -313,6 +317,42 @@ impl Defs {
     pub fn is_empty(&self) -> bool {
         self.map.is_empty() && self.seqs.is_empty()
     }
+}
+
+/// 関数の定義の本体の、→ の左が式の極限（[`crate::parser::PLIM`]）が束縛した変数から、定義の引数を外す（文書 2 の X5。D15）。
+/// 解析器は左の文字を定義の名前以外すべて束縛するので、`F(a)=\lim_{ax\to1}x^2` の `a` も極限の変数になっていた。
+/// 引数はパラメータと同じく近づける変数でなく、`F(2)` の 2 に置き換わる（引数はスライダーの同じ名前より優先。今の定義の決まり）。
+/// 引数と同じ名前を束縛する内側の節（`\sum_{a=1}^3`）の中では、その名前は引数でない
+fn free_preimage_arguments(e: &Expr, args: &[String]) -> Expr {
+    use crate::parser::{binds, unroll_mlim, MLIM_INNER, PLIM, PLIM_NONE};
+    if args.is_empty() {
+        return e.clone();
+    }
+    e.rewrite(&|node| match node {
+        Expr::Binder { op, var, args: targets, body } if op == PLIM => {
+            let (chain, inner) = unroll_mlim(var, body);
+            let mut kept: Vec<String> = chain.into_iter().filter(|v| !args.contains(v)).collect();
+            if kept.is_empty() {
+                kept.push(PLIM_NONE.into());
+            }
+            let mut inner = free_preimage_arguments(inner, args);
+            for v in kept[1..].iter().rev() {
+                inner = Expr::Binder { op: MLIM_INNER.into(), var: v.clone(), args: Vec::new(), body: Box::new(inner) };
+            }
+            let targets = targets.iter().map(|t| free_preimage_arguments(t, args)).collect();
+            Some(Expr::Binder { op: op.clone(), var: kept[0].clone(), args: targets, body: Box::new(inner) })
+        }
+        Expr::Binder { op, var, args: bounds, body } if binds(op) && args.contains(var) => {
+            let rest: Vec<String> = args.iter().filter(|a| *a != var).cloned().collect();
+            Some(Expr::Binder {
+                op: op.clone(),
+                var: var.clone(),
+                args: bounds.iter().map(|b| free_preimage_arguments(b, args)).collect(),
+                body: Box::new(free_preimage_arguments(body, &rest)),
+            })
+        }
+        _ => None,
+    })
 }
 
 fn power(base: Expr, exponent: Expr) -> Expr {
@@ -1567,6 +1607,11 @@ impl<'a> Expander<'a> {
                         if let Some(value) = self.apply_at_limit_sample(name, args)? {
                             return Ok(value);
                         }
+                        // → の左が式の極限の引数が数でない（定義の行の y = F(x)）: 内部の名前 #0 を見せない。
+                        // 引数がほかの定義の引数なら、その定義の呼び出しで数にしてから求め直すので、誤りはそのまま返す
+                        if e.contains(PLIM_ARGUMENT) && !args.iter().any(|a| uses_internal_var(a, None)) {
+                            return Err(format!("座標を使う、→ の左が式の極限は、まだ書けません（{name} は {name}(2) のように、引数に数を入れて使ってください）"));
+                        }
                         return Err(e);
                     }
                     value => value?,
@@ -2633,7 +2678,11 @@ impl<'a> Expander<'a> {
             _ => 0,
         };
         // D15: パラメータ・定義の名前は束縛しない
-        let vars: Vec<String> = all.into_iter().filter(|v| !self.params.contains_key(v) && self.defs.get(v).is_none()).collect();
+        // 定義の引数は定義を読むときに外してある（`free_preimage_arguments`。残らなければ印の PLIM_NONE）
+        let vars: Vec<String> = all
+            .into_iter()
+            .filter(|v| v != crate::parser::PLIM_NONE && !self.params.contains_key(v) && self.defs.get(v).is_none())
+            .collect();
         if vars.len() != lefts.len() {
             return Err(if vars.is_empty() {
                 "近づける変数が決まりません（→ の左の式に、変数がありません）".into()
@@ -2666,10 +2715,16 @@ impl<'a> Expander<'a> {
         if gs.iter().chain(std::iter::once(&expanded)).any(|e| matches!(e, Expr::Tuple(_))) {
             return Err("→ の左が式の極限の中身・左の成分に、組は書けません".into());
         }
-        let coordinates = targets.iter().chain(&gs).chain(std::iter::once(&expanded))
+        let free: Vec<String> = targets.iter().chain(&gs).chain(std::iter::once(&expanded))
             .flat_map(|e| self.free_names(e, ""))
-            .any(|n| !locals.contains(&n));
-        if coordinates {
+            .filter(|n| !locals.contains(n))
+            .collect();
+        // 定義の引数（`#0`。`F(a)=\lim_{ax\to1}x^2`）: 命令列にできない名前の誤りにして、呼び出し（`F(2)`）で引数を数にしてから
+        // 求め直す（`Expander::apply_at_limit_sample`。1 変数の極限の近づく先の引数と同じ道）
+        if let Some(n) = free.iter().find(|n| n.strip_prefix('#').is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_digit()))) {
+            return Err(format!("変数 '{n}' はここでは使えません（{PLIM_ARGUMENT}）"));
+        }
+        if !free.is_empty() {
             return Err("座標を使う、→ の左が式の極限は、まだ書けません（→ の左・右・中身には、極限の変数とパラメータだけを使ってください）".into());
         }
         let mut point = Vec::with_capacity(targets.len());
