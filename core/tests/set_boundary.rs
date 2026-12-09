@@ -2275,3 +2275,52 @@ fn point_ne_removes_points() {
     assert!(kind("(0,0,1)∈⦃(x,y,z)∣x^2+y^2+z^2<=1,(x,y,z)≠(0,0,1)⦄").contains("偽"));
     assert!(kind("(0,0,0.5)∈⦃(x,y,z)∣x^2+y^2+z^2<=1,(x,y,z)≠(0,0,1)⦄").contains("真"));
 }
+
+/// PT5 の 3: 升より細いすき間・帯も塗らない（段差の飛ぶ所が詰まった列だけ、塗りの格子を細かくする。`mesh::Field::flat_region`）。
+/// カントール集合を、サンプルの表示範囲（x は −0.1〜1.1）・細かさ 80 のまま測る（`cantor_set_length` は拡大した表示範囲）。
+/// 前は n = 5 で 0.150（正解 0.132）・n = 6 で 0.111（正解 0.0878）。原子 1 つの $\{0 \le x \le 1,\ \lvert\operatorname{mod}(729x, 3) - \frac32\rvert \ge \frac12\}$
+/// （長さ 2/3）は、前は細かさ 80・200・400 で 0.676・0.683・0.849（細かくすると悪くなった）
+#[test]
+fn thin_gaps_are_not_filled() {
+    let dom = [-0.1, 1.1, -0.6, 0.6, -0.6, 0.6];
+    let src = "⦃(x,y)∣0<=x<=1⦄ ∩ @bigcap(k; 0<=k<=n-1) ⦃(x,y)∣abs(mod(3^(k+1)x,3)-3/2)>=1/2⦄";
+    for n in 0..=6 {
+        let m = draw_view(src, "", &dom, 80, n as f64);
+        assert_eq!(m.set_info().first().copied(), Some(2.0), "n = {n}: 閉集合の判定");
+        let (got, want) = (area(&m) / 1.2, (2.0f64 / 3.0).powi(n));
+        eprintln!("n = {n}: 長さ {got:.5}（正解 {want:.5}）");
+        assert!((got - want).abs() <= 1e-3 * want, "n = {n}: 長さ {got}（正解 {want}）");
+    }
+    for res in [80, 200, 400] {
+        let got = area(&draw_view("0<=x<=1,abs(mod(729x,3)-3/2)>=1/2", "", &dom, res, 0.0)) / 1.2;
+        eprintln!("原子 1 つ・細かさ {res}: 長さ {got:.5}");
+        assert!((got - 2.0 / 3.0).abs() <= 1e-3, "細かさ {res}: 長さ {got}（正解 2/3）");
+    }
+}
+
+/// PT5 の 3: 段差の無い式（円板・円環）・飛ぶ所がまばらな式（`y ≤ floor(x)`・`floor(x) + floor(y) ≤ 0`・`y ≤ mod(x, 1)`）の塗りの格子は
+/// 細かくしない（三角形まで今までの `cap` と同じ）。飛ぶ所が升ほどに詰まった式だけ細かくなる
+#[test]
+fn flat_region_refines_only_dense_jumps() {
+    use graph_core::eval::Program;
+    use graph_core::mesh::Field;
+    let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
+    let prog = |s: &str| Program::compile(&graph_core::parser::parse(s).unwrap(), &["x", "y", "z"]).unwrap();
+    for cuts in [vec!["x^2+y^2-1"], vec!["1-x^2-y^2", "x^2+y^2-4"], vec!["y-floor(x)"], vec!["floor(x)+floor(y)"], vec!["y-mod(x,1)"], vec!["sin(x)sin(y)"]] {
+        let cs: Vec<Program> = cuts.iter().map(|s| prog(s)).collect();
+        let f = Field::region_strict(&cs, &vec![false; cs.len()]);
+        let (a, b) = (f.cap(dom, 2, 0.0, true, 160), f.flat_region(dom, 160));
+        assert!(a.positions == b.positions && a.indices == b.indices, "{cuts:?}: 塗りが変わった（三角形 {} → {}）", a.indices.len() / 3, b.indices.len() / 3);
+    }
+    // 1 升に 2 回ほど飛ぶ式は細かくなる（同じ塗りの面積 4 × 2/3 を、前は 4 × 0.68 ほどに塗った）
+    let f = Field::region_strict(&[prog("1/2-abs(mod(30x,3)-3/2)"), prog("abs(y)-1")], &[false, false]);
+    let tri_area = |m: &graph_core::mesh::Mesh| -> f64 {
+        m.indices.chunks_exact(3).map(|t| {
+            let p = |k: u32| [m.positions[3 * k as usize] as f64, m.positions[3 * k as usize + 1] as f64];
+            let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+            0.5 * ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs()
+        }).sum()
+    };
+    let fine = tri_area(&f.flat_region(dom, 40));
+    assert!((fine - 6.0 * 2.0 * 2.0 / 3.0).abs() < 1e-3, "面積 {fine}（正解 8）");
+}

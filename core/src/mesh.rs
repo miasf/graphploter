@@ -7071,15 +7071,16 @@ impl Field {
         let eps = size * 1e-4;
         let mut parts = Vec::new();
         for a in 0..3 {
-            parts.push(self.cap_clipped(dom, a, dom.lo[a] + eps, false, n, clip));
-            parts.push(self.cap_clipped(dom, a, dom.hi[a] - eps, true, n, clip));
+            parts.push(self.cap_clipped(dom, a, dom.lo[a] + eps, false, n, clip, false));
+            parts.push(self.cap_clipped(dom, a, dom.hi[a] - eps, true, n, clip, false));
         }
         merge(parts, false)
     }
 
-    /// [`Field::cap_clipped`] の、不等式の領域の格子（`m × m` 点。番号 i + m j、`uv` の向きに並ぶ）での飛ぶ所。
-    /// `g` は中身なら負になる値（厳密な不等式の `g_eps` を足したもの）。定義されない格子点の値は、すぐ脇（1 マスの 10⁻³）の値に置き換える。
+    /// [`Field::cap_clipped`] の、不等式の領域の格子（横 `mu` × 縦 `mv` 点。番号 i + mu j、`uv` の向きに並ぶ）での飛ぶ所。
+    /// `g` は中身なら負になる値（厳密な不等式の `g_eps` を足したもの）。定義されない格子点の値は、すぐ脇（元の格子 `n` 等分の 1 マスの 10⁻³）の値に置き換える。
     /// 戻り値は、符号の変わる辺（横・縦と、マスを三角形に分ける対角線）のうち零点ではないものの、(小さい番号, 大きい番号) → 位置
+    #[allow(clippy::too_many_arguments)]
     fn cap_jumps(
         &self,
         g: &mut [f64],
@@ -7087,9 +7088,9 @@ impl Field {
         uv: [usize; 2],
         dom: Domain,
         n: usize,
+        [mu, mv]: [usize; 2],
         g_eps: f64,
     ) -> crate::adaptive::HashMap<(usize, usize), f64> {
-        let m = n + 1;
         let neg = self.negative;
         let mut eval = |xyz: [&[f64]; 3]| -> Vec<f64> {
             self.values([xyz[0].to_vec(), xyz[1].to_vec(), xyz[2].to_vec()]).into_iter().map(|v| if neg { v } else { -v } + g_eps).collect()
@@ -7112,10 +7113,10 @@ impl Field {
         let point = |k: usize| [cols[0][k], cols[1][k], cols[2][k]];
         let mut pairs = Vec::new();
         let mut edges = Vec::new();
-        for j in 0..m {
-            for i in 0..m {
-                let k = j * m + i;
-                for (ok, q) in [(i + 1 < m, k + 1), (j + 1 < m, k + m), (i + 1 < m && j + 1 < m, k + m + 1)] {
+        for j in 0..mv {
+            for i in 0..mu {
+                let k = j * mu + i;
+                for (ok, q) in [(i + 1 < mu, k + 1), (j + 1 < mv, k + mu), (i + 1 < mu && j + 1 < mv, k + mu + 1)] {
                     let (f0, f1) = (g[k], if ok { g[q] } else { f64::NAN });
                     if ok && f0.is_finite() && f1.is_finite() && f0 != 0.0 && f1 != 0.0 && (f0 < 0.0) != (f1 < 0.0) {
                         pairs.push((k, q));
@@ -7130,10 +7131,119 @@ impl Field {
     /// 平面「`axis` 番目の座標 = `pos`」での切り口（中身の部分）を、`n × n` マスの格子で三角形にする。
     /// 法線は、切り落とした側（`keep_below` なら座標が大きい側）を向く
     pub fn cap(&self, dom: Domain, axis: usize, pos: f64, keep_below: bool, n: usize) -> Mesh {
-        self.cap_clipped(dom, axis, pos, keep_below, n, None)
+        self.cap_clipped(dom, axis, pos, keep_below, n, None, false)
     }
 
-    /// [`Field::cap`] で、`clip` = (軸, 位置, 位置以下を残すか) の平面で切り落とされる側を除いたもの
+    /// 2D 表示の不等式の領域の塗り（縦の座標 = 0 の切り口。[`Field::cap`] と同じ）。段差（`floor`・`mod` など）の飛ぶ所が
+    /// 升の幅ほどに詰まった所だけ、格子の列・行を細かくする（[`Field::jump_grid`]。文書 11 の PT5）
+    pub fn flat_region(&self, dom: Domain, n: usize) -> Mesh {
+        self.cap_clipped(dom, 2, 0.0, true, n, None, true)
+    }
+
+    /// 格子の横・縦の座標（`n` 等分）。`refine` なら [`Field::jump_grid`] で細かくしたもの
+    fn cap_grid(&self, dom: Domain, axis: usize, pos: f64, n: usize, refine: bool) -> (Vec<f64>, Vec<f64>) {
+        let (ua, va) = others(axis);
+        let us: Vec<f64> = (0..=n).map(|i| dom.at(ua, i as f64, n)).collect();
+        let vs: Vec<f64> = (0..=n).map(|j| dom.at(va, j as f64, n)).collect();
+        if refine && self.region && self.map.is_none() {
+            self.jump_grid(us, vs, axis, pos)
+        } else {
+            (us, vs)
+        }
+    }
+
+    /// 段差の飛ぶ所が詰まった列・行を細かくした格子（文書 11 の PT5）。升の中の値を格子点の値の直線で補間するので、
+    /// 升より細いすき間・帯（カントール集合の $\lvert\operatorname{mod}(3^{k+1}x, 3) - \frac32\rvert \ge \frac12$ の真ん中の帯）が、
+    /// 両端が集合に入る升の中に隠れて塗られていた。
+    ///
+    /// 式ごとに格子点の枝の番号（[`Program::branches`]。`floor(s)` は s の整数部分、`mod(a, b)` は ⌊a/b⌋）を求め、
+    /// 隣の格子点との番号の差を、その辺の上の飛ぶ回数とする。行（列）ごとに、前後 `JUMP_WINDOW` 升の飛ぶ回数が 2 以上
+    /// （飛ぶ所の間隔が `JUMP_WINDOW` 升ほどより狭い）の升を、1 升の飛ぶ回数の平均 ρ の 4 倍（2 以上）に等分する
+    /// （飛ぶ所の間隔の 1/4 より細かく。間隔の 1/3 の帯も、少なくとも 1 つの格子点で見える）。飛ぶ所がまばらな式
+    /// （`y ≤ floor(x)`）・段差の無い式（円板・円環）の格子は変えない。格子点の数は元の `JUMP_BUDGET` 倍まで
+    fn jump_grid(&self, us: Vec<f64>, vs: Vec<f64>, axis: usize, pos: f64) -> (Vec<f64>, Vec<f64>) {
+        let progs: Vec<&Program> = std::iter::once(&self.prog).chain(&self.also).filter(|p| p.branch_sites() > 0).collect();
+        if progs.is_empty() {
+            return (us, vs);
+        }
+        let (ua, va) = others(axis);
+        let (mu, mv) = (us.len(), vs.len());
+        let mut cols: [Vec<f64>; 3] = [vec![pos; mu * mv], vec![pos; mu * mv], vec![pos; mu * mv]];
+        for j in 0..mv {
+            for i in 0..mu {
+                cols[ua][j * mu + i] = us[i];
+                cols[va][j * mu + i] = vs[j];
+            }
+        }
+        // 辺ごとの飛ぶ回数（全部の式・段差の元の最大）。横の辺 (i, j)–(i + 1, j) と縦の辺 (i, j)–(i, j + 1)
+        let mut across = vec![0.0f64; (mu - 1) * mv];
+        let mut along = vec![0.0f64; mu * (mv - 1)];
+        for p in progs {
+            let k = p.branch_sites();
+            let br = p.branches().eval(&[&cols[0], &cols[1], &cols[2]], mu * mv);
+            let jumps = |a: usize, b: usize| (0..k).map(|s| (br[b * k + s] - br[a * k + s]).abs()).filter(|d| d.is_finite()).fold(0.0, f64::max);
+            for j in 0..mv {
+                for i in 0..mu {
+                    let a = j * mu + i;
+                    if i + 1 < mu {
+                        let d = jumps(a, a + 1);
+                        across[j * (mu - 1) + i] = across[j * (mu - 1) + i].max(d);
+                    }
+                    if j + 1 < mv {
+                        let d = jumps(a, a + mu);
+                        along[j * mu + i] = along[j * mu + i].max(d);
+                    }
+                }
+            }
+        }
+        // 列 i（升の横の並び）の分け方: 行ごとに、前後の窓の中の飛ぶ回数から決め、全部の行の最大
+        let split = |cells: usize, lines: usize, d: &dyn Fn(usize, usize) -> f64| -> Vec<usize> {
+            let mut s = vec![1usize; cells];
+            for line in 0..lines {
+                let mut prefix = vec![0.0; cells + 1];
+                for c in 0..cells {
+                    prefix[c + 1] = prefix[c] + d(line, c);
+                }
+                for c in 0..cells {
+                    let (lo, hi) = (c.saturating_sub(JUMP_WINDOW), (c + JUMP_WINDOW + 1).min(cells));
+                    let count = prefix[hi] - prefix[lo];
+                    if count >= 2.0 {
+                        let rho = count / (hi - lo) as f64;
+                        s[c] = s[c].max(((6.0 * rho).ceil() as usize).clamp(2, JUMP_MAX_SPLIT));
+                    }
+                }
+            }
+            s
+        };
+        let mut su = split(mu - 1, mv, &|j, i| across[j * (mu - 1) + i]);
+        let mut sv = split(mv - 1, mu, &|i, j| along[j * mu + i]);
+        if su.iter().chain(&sv).all(|&s| s == 1) {
+            return (us, vs);
+        }
+        // 格子点が増えすぎるなら、分け方の上限を下げる
+        let budget = JUMP_BUDGET * (mu * mv) as f64;
+        let total = |su: &[usize], sv: &[usize]| (su.iter().sum::<usize>() + 1) as f64 * (sv.iter().sum::<usize>() + 1) as f64;
+        let mut cap = JUMP_MAX_SPLIT;
+        while total(&su, &sv) > budget && cap > 1 {
+            cap /= 2;
+            su.iter_mut().chain(sv.iter_mut()).for_each(|s| *s = (*s).min(cap.max(1)));
+        }
+        let refine = |xs: &[f64], s: &[usize]| -> Vec<f64> {
+            let mut out = Vec::with_capacity(s.iter().sum::<usize>() + 1);
+            for (c, &k) in s.iter().enumerate() {
+                for t in 0..k {
+                    out.push(xs[c] + (xs[c + 1] - xs[c]) * t as f64 / k as f64);
+                }
+            }
+            out.push(xs[xs.len() - 1]);
+            out
+        };
+        (refine(&us, &su), refine(&vs, &sv))
+    }
+
+    /// [`Field::cap`] で、`clip` = (軸, 位置, 位置以下を残すか) の平面で切り落とされる側を除いたもの。
+    /// `refine` なら、段差の飛ぶ所が詰まった列・行の格子を細かくする（[`Field::flat_region`]）
+    #[allow(clippy::too_many_arguments)]
     fn cap_clipped(
         &self,
         dom: Domain,
@@ -7142,16 +7252,19 @@ impl Field {
         keep_below: bool,
         n: usize,
         clip: Option<(usize, f64, bool)>,
+        refine: bool,
     ) -> Mesh {
         let n = n.max(2);
-        let m = n + 1;
         let (ua, va) = others(axis);
-        let mut cols: [Vec<f64>; 3] = [vec![0.0; m * m], vec![0.0; m * m], vec![0.0; m * m]];
-        for j in 0..m {
-            for i in 0..m {
-                cols[ua][j * m + i] = dom.at(ua, i as f64, n);
-                cols[va][j * m + i] = dom.at(va, j as f64, n);
-                cols[axis][j * m + i] = pos;
+        let (us, vs) = self.cap_grid(dom, axis, pos, n, refine);
+        // 格子点の数（横 mu・縦 mv。番号は j mu + i）
+        let (mu, mv) = (us.len(), vs.len());
+        let mut cols: [Vec<f64>; 3] = [vec![0.0; mu * mv], vec![0.0; mu * mv], vec![0.0; mu * mv]];
+        for j in 0..mv {
+            for i in 0..mu {
+                cols[ua][j * mu + i] = us[i];
+                cols[va][j * mu + i] = vs[j];
+                cols[axis][j * mu + i] = pos;
             }
         }
         let point = |k: usize| [cols[0][k], cols[1][k], cols[2][k]];
@@ -7173,16 +7286,49 @@ impl Field {
         // （格子点の番号の組 (小, 大) → 小さいほうから測った位置）。直線で補間すると、極をはさむ辺では本当の位置を辺の中点で
         // 折り返した所になり、境目の面から 1 マスほどずれる。ちょうど極の上にある格子点（値が定義されない）は、すぐ脇の値にする
         // （そのままでは、その点を含む三角形を描かず、境目の面に沿ってふたが細く欠ける）
-        let jump_t = if self.region { self.cap_jumps(&mut g, &cols, [ua, va], dom, n, g_eps) } else { Default::default() };
+        let jump_t = if self.region { self.cap_jumps(&mut g, &cols, [ua, va], dom, n, [mu, mv], g_eps) } else { Default::default() };
 
         let mut mesh = Mesh::default();
+        // 細かくした格子（[`Field::jump_grid`]）では、4 つの角で全部の式が中身の升を、細かくした向きと直角の向きにつないだ長方形にする
+        // （縦の帯のカントール集合で、三角形が升の数だけ増えないように）。細かくしていない格子は今までどおり升ごと
+        let refined_u = us.len() != n + 1;
+        let refined_v = vs.len() != n + 1;
+        let merge = clip.is_none() && (refined_u || refined_v);
+        let full = |k: usize| g[k] <= 0.0 && also.iter().all(|v| v[k] <= 0.0);
+        let filled: Vec<bool> = if merge {
+            (0..(mu - 1) * (mv - 1))
+                .map(|c| {
+                    let (i, j) = (c % (mu - 1), c / (mu - 1));
+                    let a = j * mu + i;
+                    full(a) && full(a + 1) && full(a + mu) && full(a + mu + 1)
+                })
+                .collect()
+        } else {
+            Vec::new()
+        };
         // 各マスを2つの三角形に分け、三角形ごとに中身の部分（g ≤ 0）を切り出す（値は辺の上で直線で補間）。
         // g = 0 も中身（x ≤ x・√x ≤ √x のように、どこでも 0 の式の領域が描かれなかった。#206）。厳密な不等式は上で ε を足してある
-        for j in 0..n {
-            for i in 0..n {
-                let (a, b, c, d) = (j * m + i, j * m + i + 1, (j + 1) * m + i, (j + 1) * m + i + 1);
+        for j in 0..mv - 1 {
+            for i in 0..mu - 1 {
+                if merge && filled[j * (mu - 1) + i] {
+                    continue;
+                }
+                let (a, b, c, d) = (j * mu + i, j * mu + i + 1, (j + 1) * mu + i, (j + 1) * mu + i + 1);
                 for tri in [[a, b, d], [a, d, c]] {
                     if tri.iter().any(|&k| !g[k].is_finite()) || tri.iter().all(|&k| g[k] > 0.0) {
+                        continue;
+                    }
+                    // 一緒に満たす式のどれかが 3 つの頂点で全部正なら、中身は無い（下の半平面で切るくり返しと同じ答えを、多角形を作らずに）
+                    if also.iter().any(|v| tri.iter().all(|&k| v[k] > 0.0)) {
+                        continue;
+                    }
+                    // 全部の式が 3 つの頂点で中身なら、三角形そのもの（同じく。細かくした格子で三角形が多いとき速い）
+                    if clip.is_none() && tri.iter().all(|&k| g[k] <= 0.0) && also.iter().all(|v| tri.iter().all(|&k| v[k] <= 0.0)) {
+                        let base = mesh.positions.len() as u32 / 3;
+                        for &k in &tri {
+                            mesh.push_vertex(point(k));
+                        }
+                        mesh.indices.extend_from_slice(&[base, base + 1, base + 2]);
                         continue;
                     }
                     let mut poly: Vec<[f64; 3]> = Vec::with_capacity(4);
@@ -7251,6 +7397,49 @@ impl Field {
                 }
             }
         }
+        if merge {
+            // 列を細かくしたなら縦に、行だけなら横に、中身の升の続きを 1 つの長方形（三角形 2 つ。升と同じ向き）にする
+            let (cu, cv) = (mu - 1, mv - 1);
+            let quad = |mesh: &mut Mesh, (i0, j0): (usize, usize), (i1, j1): (usize, usize)| {
+                let p = |i: usize, j: usize| point(j * mu + i);
+                let base = mesh.positions.len() as u32 / 3;
+                for q in [p(i0, j0), p(i1, j0), p(i1, j1), p(i0, j1)] {
+                    mesh.push_vertex(q);
+                }
+                mesh.indices.extend_from_slice(&[base, base + 1, base + 2, base, base + 2, base + 3]);
+            };
+            if refined_u {
+                for i in 0..cu {
+                    let mut j = 0;
+                    while j < cv {
+                        if !filled[j * cu + i] {
+                            j += 1;
+                            continue;
+                        }
+                        let j0 = j;
+                        while j < cv && filled[j * cu + i] {
+                            j += 1;
+                        }
+                        quad(&mut mesh, (i, j0), (i + 1, j));
+                    }
+                }
+            } else {
+                for j in 0..cv {
+                    let mut i = 0;
+                    while i < cu {
+                        if !filled[j * cu + i] {
+                            i += 1;
+                            continue;
+                        }
+                        let i0 = i;
+                        while i < cu && filled[j * cu + i] {
+                            i += 1;
+                        }
+                        quad(&mut mesh, (i0, j), (i, j + 1));
+                    }
+                }
+            }
+        }
         // 三角形の向き: (ua, va, axis) が x→y→z の順の巡回なら、そのままで +axis の向き
         let up = (ua + 1) % 3 == va;
         if up != keep_below {
@@ -7264,6 +7453,13 @@ impl Field {
         mesh
     }
 }
+
+/// [`Field::jump_grid`]: 飛ぶ回数を数える窓（前後の升の数）
+const JUMP_WINDOW: usize = 2;
+/// [`Field::jump_grid`]: 1 升を分ける数の上限
+const JUMP_MAX_SPLIT: usize = 16;
+/// [`Field::jump_grid`]: 細かくした格子点の数の上限（元の格子点の数の倍数）
+const JUMP_BUDGET: f64 = 12.0;
 
 /// 凸多角形 `poly` のうち、平面「`axis` 番目の座標 = `pos`」の残す側（`below` なら pos 以下）の部分
 fn clip_poly(poly: &[[f64; 3]], axis: usize, pos: f64, below: bool) -> Vec<[f64; 3]> {
