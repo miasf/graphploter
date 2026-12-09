@@ -1917,3 +1917,141 @@ fn basin_far_view_is_fast() {
     eprintln!("ファン・デル・ポール 400²: 最初 {first:.3} 秒・10 倍の縮小 {wide:.3} 秒");
     assert!(wide < 2.0, "{first:.3} {wide:.3}");
 }
+
+// ---- 着く式は設定の箱の 4 倍より外も塗る（文書 10 の (7)。利用者が 2026-12-09 に決めた） ----
+
+/// 振り子（サンプルと同じ c = 0.5・T = 30・設定の箱 [−10, 10] × [−6, 6]）
+fn pendulum() -> (Vec<Program>, [f64; 4]) {
+    (system(&["y", "-sin(x) - 0.5 y"], &["x", "y"]), [-10.0, 10.0, -6.0, 6.0])
+}
+
+#[test]
+fn basin_wide_reach_only_for_arriving_systems() {
+    // 箱の外の標本がほとんど T までに着く振り子は、画面が 4 倍の箱からはみ出すと 16 倍まで塗る（前は 4 倍より外を塗らず、遠い谷への帯が消えた）。
+    // 着かない点が多いファン・デル・ポール・二重井戸・振り子 c = 0.1、無限へ行くダフィングは 4 倍のまま。
+    // 画面が 4 倍の箱の中なら標本を流さない（倍率 4・止める箱も今までどおり）
+    let (pend, home) = pendulum();
+    let sys = FlowSystem { rhs: &pend, dims: 2 };
+    let opt = home_opt(home, 30.0);
+    let plan = |rect: [f64; 4], sys: &FlowSystem, home: [f64; 4], opt: &BasinOptions| basin::basin_plan_home(sys, home, rect, 200, 200, opt);
+    let near = plan([-15.0, 15.0, -9.0, 9.0], &sys, home, &opt);
+    assert_eq!((near.reach, near.opt.limit), (basin::HOME_REACH, opt.limit));
+    let wide = plan([-71.0, 71.0, -60.0, 60.0], &sys, home, &opt);
+    assert_eq!(wide.reach, 16.0);
+    assert_eq!(wide.opt.limit, basin::reach_limit(home, 16.0));
+    // 帯ごとに分けて計算する Worker へ渡しても同じ
+    assert_eq!(basin::BasinPlan::decode(&wide.encode()).as_ref(), Some(&wide));
+    // 16 倍の箱からもはみ出す画面: 64 倍の標本は 1/4 ほど着かないので 16 倍まで
+    let far = plan([-300.0, 300.0, -200.0, 200.0], &sys, home, &opt);
+    assert_eq!(far.reach, 16.0);
+
+    type Case = (&'static str, &'static [&'static str], [f64; 4], f64);
+    let cut: [Case; 4] = [
+        ("ファン・デル・ポール", &["y", "(1 - x^2) y - x"], [-4.0, 4.0, -4.0, 4.0], 40.0),
+        ("二重井戸", &["y", "x - x^3 - 0.3 y"], [-3.0, 3.0, -3.0, 3.0], 30.0),
+        ("振り子 c = 0.1", &["y", "-sin(x) - 0.1 y"], [-10.0, 10.0, -6.0, 6.0], 30.0),
+        ("ダフィング", &["y", "x - x^3 - 0.3 y"], [-10.0, 10.0, -6.0, 6.0], 30.0),
+    ];
+    for (name, srcs, home, time) in cut {
+        let rhs = system(srcs, &["x", "y"]);
+        let sys = FlowSystem { rhs: &rhs, dims: 2 };
+        let opt = home_opt(home, time);
+        let p = plan([home[0] * 10.0, home[1] * 10.0, home[2] * 10.0, home[3] * 10.0], &sys, home, &opt);
+        eprintln!("{name}: 倍率 {}", p.reach);
+        assert_eq!((p.reach, p.opt.limit), (basin::HOME_REACH, opt.limit), "{name}");
+    }
+
+    // 10 倍の縮小（画面 1020 × 860 の縦を 10 倍にした範囲）: 塗らない画素は無く、薄い灰（その他）は 1 % 未満。
+    // 計画に無い谷 x = 2πk も、位置で決めた色（8 色のくり返し）で、隣の谷の帯とは違う色
+    let n = 240;
+    let b = basin_home(&pend, home, [-71.0, 71.0, -60.0, 60.0], n, 30.0);
+    let painted = b.raster.data.chunks(2).filter(|c| !c[0].is_nan()).count();
+    eprintln!("振り子 10 倍の縮小: {} 個の行き先（位置で決めた色 {}）・その他 {}・塗らない {}・無限へ {}", b.dests.len(), b.cycled, b.other, b.outside, b.escaped);
+    assert_eq!((b.outside, painted), (0, n * n));
+    assert!(b.other * 100 < n * n, "その他 {}", b.other);
+    assert!(b.cycled >= 10, "{}", b.cycled);
+    let colors: Vec<(i64, f32)> = b
+        .dests
+        .iter()
+        .zip(&b.class_of)
+        .filter(|(d, _)| d.equilibrium && d.center[1].abs() < 1e-6)
+        .map(|(d, &c)| ((d.center[0] / (2.0 * PI)).round() as i64, c))
+        .collect();
+    for &(k, c) in &colors {
+        assert!(c >= 0.0, "谷 {k} が薄い灰");
+        if let Some(&(_, c1)) = colors.iter().find(|e| e.0 == k + 1) {
+            assert_ne!(c.rem_euclid(8.0), c1.rem_euclid(8.0), "谷 {k} と {} が同じ色", k + 1);
+        }
+    }
+    assert!(colors.iter().filter(|e| e.1 >= basin::MAX_CLASSES as f32).count() >= 10, "{colors:?}");
+}
+
+#[test]
+fn basin_wide_keeps_colors_when_zooming() {
+    // 振り子を 4 倍・10 倍に縮小・遠くへ移動・遠くで拡大しても、同じ点は同じ色（計画に無い谷の位置で決めた色も）。
+    // 画像ごとの大きい順の番号だと、9 つ目からの色が画面で入れ替わる（cc08f3c で直した「同じ行き先が別の色に分かれない」を保つ）
+    let (pend, home) = pendulum();
+    let wide = basin_home(&pend, home, [-80.0, 80.0, -64.0, 64.0], 640, 30.0);
+    for view in [[-36.0, 36.0, -24.0, 24.0], [-71.0, 71.0, -60.0, 60.0], [20.0, 70.0, -30.0, 10.0], [-60.0, -50.0, 20.0, 28.0]] {
+        let z = basin_home(&pend, home, view, 200, 30.0);
+        let (same, seen) = agree(&wide, &z);
+        eprintln!("{view:?}: 一致 {same} / {seen}・位置で決めた色 {}・その他 {}", z.cycled, z.other);
+        assert!(seen > 2000 && same as f64 >= 0.995 * seen as f64, "{view:?}: {same} / {seen}");
+    }
+}
+
+#[test]
+fn basin_wide_text_in_plot() {
+    // 画面と同じ入口（設定の箱を添えた plot）: 振り子を 10 倍に縮小すると「4 倍より外は塗りません」が出ず、9 つ目からの谷は 8 色のくり返し。
+    // ファン・デル・ポールは今までどおり「4 倍より外は塗りません」
+    let run = |src: &str, home: [f64; 6], dom: [f64; 6], time: f64| {
+        graph_core::definitions("");
+        graph_core::flow_style(3, time, 0.0, "", 600, 600);
+        graph_core::home_box(&home);
+        let m = graph_core::plot(
+            src, &dom, 40, 24, "t", &[0.0, 10.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+            false, true, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+        m.kind().to_string()
+    };
+    let pend = run("x'=y, y'=-sin(x)-0.5y", [-10.0, 10.0, -6.0, 6.0, -10.0, 10.0], [-71.0, 71.0, -60.0, 60.0, -10.0, 10.0], 30.0);
+    let vdp = run("x'=y, y'=(1-x^2)y-x", [-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], [-60.0, 60.0, -60.0, 60.0, -4.0, 4.0], 40.0);
+    eprintln!("{pend}\n{vdp}");
+    assert!(pend.starts_with("吸引域（8 つの行き先: ") && pend.contains("つ（色は 8 色のくり返し）") && !pend.contains("より外は塗りません"), "{pend}");
+    assert!(vdp.contains("・設定の表示範囲の 4 倍より外は塗りません。T = 40）"), "{vdp}");
+}
+
+#[test]
+#[cfg_attr(any(debug_assertions, not(feature = "timing")), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
+fn basin_wide_view_is_fast() {
+    // 標本で確かめる手間（文書 10 の (7)）: ファン・デル・ポールの 10 倍の縮小は、最初のひとまとまり（30 点）で「着かない」と決まるので、
+    // 直す前（手元で 0.74 秒）より遅くしない（1.1 倍まで）。振り子の 10 倍の縮小（画面全部を塗る。400²）は 2 秒以内
+    let vdp = system(&["y", "(1 - x^2) y - x"], &["x", "y"]);
+    let (pend, phome) = pendulum();
+    let best = |f: &dyn Fn()| {
+        (0..3)
+            .map(|_| {
+                let t = Instant::now();
+                f();
+                t.elapsed().as_secs_f64()
+            })
+            .fold(f64::INFINITY, f64::min)
+    };
+    let vhome = [-4.0, 4.0, -4.0, 4.0];
+    let v_plan = best(&|| {
+        let _ = basin::basin_plan_home(&FlowSystem { rhs: &vdp, dims: 2 }, vhome, [-60.0, 60.0, -60.0, 60.0], 400, 400, &home_opt(vhome, 40.0));
+    });
+    let v_plan_near = best(&|| {
+        let _ = basin::basin_plan_home(&FlowSystem { rhs: &vdp, dims: 2 }, vhome, [-6.0, 6.0, -6.0, 6.0], 400, 400, &home_opt(vhome, 40.0));
+    });
+    let v = best(&|| {
+        let _ = basin_home(&vdp, vhome, [-60.0, 60.0, -60.0, 60.0], 400, 40.0);
+    });
+    let p = best(&|| {
+        let _ = basin_home(&pend, phome, [-71.0, 71.0, -60.0, 60.0], 400, 30.0);
+    });
+    eprintln!("ファン・デル・ポール 10 倍の縮小: 計画 {v_plan:.3} 秒（標本を流さない最初の画面 {v_plan_near:.3} 秒）・全体 {v:.3} 秒。振り子 10 倍の縮小: {p:.3} 秒");
+    assert!(v_plan < v_plan_near + 0.05, "{v_plan:.3} {v_plan_near:.3}");
+    assert!(v < 2.0 && p < 2.0, "{v:.3} {p:.3}");
+}

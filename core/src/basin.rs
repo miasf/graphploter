@@ -41,6 +41,12 @@
 //! $\varepsilon_2$ を設定の箱の対角線の $10^{-2}$ 倍にし、番号を計画のまま使う（[`BasinPlan::fixed`]）。前は画像の範囲の対角線だったので、
 //! 拡大すると同じ輪が何色にも分かれた。また、設定の箱を中心から [`HOME_REACH`] 倍にした所より外の画素は流さずに塗らない
 //! （[`PixelEnd::Outside`]）: 遠い所は時間 $T$ の間に着かない点が偽の行き先・灰・黒になり、重い。設定の箱を渡さない [`basin_plan`] は今までどおり
+//!
+//! **着く式は広く塗る**（文書 10 の (7)。利用者が 2026-12-09 に決めた）: 4 倍で切るのは「$T$ までに着かない点が多い式」（ファン・デル・ポール）
+//! のときだけ。画面が 4 倍の箱からはみ出すときだけ、4 倍・16 倍・64 倍（[`WIDE_REACH`]）の箱の標本を順に $T$ まで流し
+//! （[`probe_arrives`]。前の箱の外の 240 点）、着かない点が [`PROBE_LATE`]（5 %）以下ならその倍率まで塗る（[`BasinPlan::reach`]。
+//! 止める箱もその倍率で）。減衰する振り子は 16 倍まで（64 倍の箱は 1/4 が着かない）。また、計画に無い行き先・9 つ目からの行き先のうち
+//! 平衡点のものは、薄い灰でなく位置で決めた色（8 色のくり返し。[`class_numbers`]）で塗る（画面によらず同じ行き先は同じ色）
 
 use crate::eval::Program;
 use crate::flowmap::{flow_batch_with, FlowEnd, FlowOptions, FlowSystem, Stop};
@@ -90,6 +96,9 @@ pub struct BasinResult<const D: usize = 2> {
     pub dests: Vec<Destination<D>>,
     /// 画素ごとの行き先の番号（`dests` の番号。8 つで切らない。行き先の無い画素は −1）
     pub dest_of: Vec<i32>,
+    /// 行き先ごとの画像の番号（= 色。`dests` と同じ順）: 8 つ目までは番号のまま、9 つ目からは [`OTHER`]。
+    /// 位置で決めた色（文書 10 の (7)。[`class_numbers`]）は [`MAX_CLASSES`] + 色の番号（画面は 8 で割った余りの色で塗る）
+    pub class_of: Vec<f32>,
     /// 画素の数: 無限へ・打ち切り・その他（リストのどれにも行かなかった）・初めの点で右辺が定義されない
     pub escaped: usize,
     pub truncated: usize,
@@ -99,6 +108,8 @@ pub struct BasinResult<const D: usize = 2> {
     pub outside: usize,
     /// T までに着かない（[`basin_finish_checked`] が行き先にしなかった）画素の数。`other` にも入っている
     pub late: usize,
+    /// 9 つ目からの行き先のうち、位置で決めた色で塗ったものの数（[`class_numbers`]。残りは薄い灰）
+    pub cycled: usize,
 }
 
 /// 自動のとき、行き先を先に見つける粗い格子の点の数の目安（[`basin_plan`] の 1 段目）
@@ -284,10 +295,40 @@ pub struct BasinPlan<const D: usize = 2> {
     /// 番号を計画のまま使うか（[`basin_finish`] が画像ごとに大きい順に並べ直さない）。設定の箱で決めた計画（[`basin_plan_home`]・
     /// 3 つの状態）は真: 拡大・移動・断面の位置で同じ行き先の色が変わらない
     pub fixed: bool,
+    /// 設定の箱を中心から何倍にした所まで塗るか（[`HOME_REACH`] か、着く式なら [`WIDE_REACH`] のどれか。文書 10 の (7)。
+    /// 設定の箱を渡さない計画は [`HOME_REACH`]（`home` が画像の範囲なので、外の画素は無い））
+    pub reach: f64,
 }
 
-/// 設定の箱を中心から何倍にした所まで吸引域を塗るか（文書 10 の VW5 の後の直し。外は時間 T の間に着かない点が偽の行き先・灰・黒になり、重い）
+/// 設定の箱を中心から何倍にした所まで吸引域を塗るか（文書 10 の VW5 の後の直し。外は時間 T の間に着かない点が偽の行き先・灰・黒になり、重い）。
+/// 箱の外の標本がほとんど T までに着く式（振り子など）は、[`WIDE_REACH`] まで広げる（文書 10 の (7)）
 pub const HOME_REACH: f64 = 4.0;
+
+/// 着く式で広げる倍率（順に確かめる。文書 10 の (7)）: 画面が今の倍率の箱からはみ出すときだけ、次の倍率の箱の標本
+/// （[`PROBE_SIDE`]² の格子のうち、前の倍率の箱の外の点）を T まで流し、着かない点が [`PROBE_LATE`] 以下ならその倍率まで塗る。
+/// 最初に 4 倍の箱の標本を確かめ（落ちれば 4 倍のまま）、通れば 16 倍・64 倍の順
+pub const WIDE_REACH: [f64; 2] = [16.0, 64.0];
+
+/// 広げるかを決める標本の格子の 1 辺の点の数（倍率の箱を 16 × 16 に分けた升の中心。前の倍率の箱の中の点は除くので 240 点）
+pub const PROBE_SIDE: usize = 16;
+
+/// 標本のうち、T までに着かない点（行き先の近くに入らない・打ち切り・無限へ）がこの割合を超えたら広げない
+pub const PROBE_LATE: f64 = 0.05;
+
+/// 標本を一度に流す数（散らした順に。着かない点が割合を超えたら、そこで止めて残りは流さない）
+const PROBE_CHUNK: usize = 30;
+
+/// 設定の箱 `home`（[x0, x1, y0, y1]）を中心から `reach` 倍にした所まで塗るときの止める箱（塗る所と設定の箱を合わせた箱の 8 倍。
+/// `lib.rs` の吸引域の止める箱と同じ決め方。2 つの状態の [`HOME_REACH`] より広い計画で使う）
+pub fn reach_limit(home: [f64; 4], reach: f64) -> f64 {
+    let far = (0..2)
+        .map(|a| {
+            let (c, r) = (0.5 * (home[2 * a] + home[2 * a + 1]), 0.5 * reach * (home[2 * a + 1] - home[2 * a]));
+            (c - r).abs().max((c + r).abs())
+        })
+        .fold(0.0f64, f64::max);
+    8.0 * home.iter().fold(far, |m, v| m.max(v.abs())).max(1.0)
+}
 
 impl BasinPlan<2> {
     /// [`BasinPlan::encode`] の配列から戻す（2 つの状態）。形が合わなければ None
@@ -331,6 +372,7 @@ impl<const D: usize> BasinPlan<D> {
         v.extend([self.pos, self.diag]);
         v.extend(self.home);
         v.push(self.fixed as u8 as f64);
+        v.push(self.reach);
         v.push(self.dests.len() as f64);
         for d in &self.dests {
             v.extend(d.center);
@@ -380,6 +422,10 @@ impl<const D: usize> BasinPlan<D> {
         let (pos, diag) = (next()?, next()?);
         let home = [next()?, next()?, next()?, next()?];
         let fixed = next()? != 0.0;
+        let reach = next()?;
+        if !(reach >= 1.0 && reach.is_finite()) {
+            return None;
+        }
         let nd = count(next()?)?;
         let dests = (0..nd)
             .map(|_| {
@@ -399,7 +445,7 @@ impl<const D: usize> BasinPlan<D> {
         if at != v.len() {
             return None;
         }
-        Some(BasinPlan { rect, w, h, opt: BasinOptions { t0, time, limit, swap, targets }, dests, cloud, levels, order, pos, diag, home, fixed })
+        Some(BasinPlan { rect, w, h, opt: BasinOptions { t0, time, limit, swap, targets }, dests, cloud, levels, order, pos, diag, home, fixed, reach })
     }
 
     /// 画素 (i, j) の中心を初めの状態にしたもの（画面の点 (横, 縦) か (横, 奥, pos) の成分を、状態の並び `order` に）
@@ -409,11 +455,11 @@ impl<const D: usize> BasinPlan<D> {
         self.order.iter().map(|&a| s[a]).collect()
     }
 
-    /// 画素 (i, j) の中心が、設定の箱を [`HOME_REACH`] 倍にした所より外か（流さずに塗らない）
+    /// 画素 (i, j) の中心が、設定の箱を [`BasinPlan::reach`] 倍にした所より外か（流さずに塗らない）
     fn outside(&self, i: usize, j: usize) -> bool {
         let (x, y) = pixel_center(self.rect, self.w, self.h, i, j);
         let b = &self.home;
-        let far = |v: f64, lo: f64, hi: f64| (v - 0.5 * (lo + hi)).abs() > 0.5 * HOME_REACH * (hi - lo);
+        let far = |v: f64, lo: f64, hi: f64| (v - 0.5 * (lo + hi)).abs() > 0.5 * self.reach * (hi - lo);
         far(x, b[0], b[1]) || far(y, b[2], b[3])
     }
 }
@@ -794,7 +840,88 @@ fn plan_2d(sys: &FlowSystem, home: Option<[f64; 4]>, rect: [f64; 4], w: usize, h
             renumber(&mut dests, &mut cloud);
         }
     }
-    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels, order: if opt.swap { [1, 0] } else { [0, 1] }, pos: 0.0, diag, home, fixed }
+    // 塗る倍率（文書 10 の (7)）: 画面が今の倍率の箱からはみ出すときだけ、標本で確かめて広げる。広げたら止める箱もその倍率で
+    let mut opt = opt.clone();
+    let mut reach = HOME_REACH;
+    if fixed && opt.targets.is_none() && autonomous(sys, 2) && !dests.is_empty() {
+        let near = Cloud::<2>::from_points(eps2, &cloud);
+        let mut inner = 1.0;
+        for r in std::iter::once(HOME_REACH).chain(WIDE_REACH) {
+            if !beyond(rect, home, reach) {
+                break;
+            }
+            let limit = opt.limit.max(reach_limit(home, r));
+            if !probe_arrives(sys, home, inner, r, &opt, limit, eps2, &near) {
+                break;
+            }
+            if r > reach {
+                reach = r;
+                opt.limit = limit;
+            }
+            inner = r;
+        }
+    }
+    BasinPlan { rect, w, h, dests, cloud, levels, order: if opt.swap { [1, 0] } else { [0, 1] }, opt, pos: 0.0, diag, home, fixed, reach }
+}
+
+/// 画像の範囲 `rect` が、設定の箱 `home` を中心から `reach` 倍にした箱からはみ出すか
+fn beyond(rect: [f64; 4], home: [f64; 4], reach: f64) -> bool {
+    (0..2).any(|a| {
+        let (c, r) = (0.5 * (home[2 * a] + home[2 * a + 1]), 0.5 * reach * (home[2 * a + 1] - home[2 * a]));
+        rect[2 * a] < c - r || rect[2 * a + 1] > c + r
+    })
+}
+
+/// 設定の箱 `home` を `outer` 倍にした箱の標本（[`PROBE_SIDE`]² の升の中心のうち、`inner` 倍の箱の外の点）が、ほとんど T までに着くか
+/// （文書 10 の (7)）。着く = 安定な平衡点の近くに落ち着いた（[`Settle`]）か、T で計画の行き先の点の群れ `near` の近く（周期的な動き）。
+/// 着かない = それ以外（T でまだ動いている・打ち切り・無限へ）。初めの点で右辺が定義されない点は数えない。
+/// 着かない点が [`PROBE_LATE`] を超えた所で止める（着かない式（ファン・デル・ポール）は、最初の [`PROBE_CHUNK`] 点ほどで決まる）
+#[allow(clippy::too_many_arguments)]
+fn probe_arrives(sys: &FlowSystem, home: [f64; 4], inner: f64, outer: f64, opt: &BasinOptions, limit: f64, eps2: f64, near: &Cloud<2>) -> bool {
+    let n = PROBE_SIDE;
+    let (cx, cy) = (0.5 * (home[0] + home[1]), 0.5 * (home[2] + home[3]));
+    let (hx, hy) = (0.5 * (home[1] - home[0]), 0.5 * (home[3] - home[2]));
+    let box_r = [cx - outer * hx, cx + outer * hx, cy - outer * hy, cy + outer * hy];
+    let mut pts: Vec<Vec<f64>> = Vec::new();
+    for j in 0..n {
+        for i in 0..n {
+            let (x, y) = pixel_center(box_r, n, n, i, j);
+            if (x - cx).abs() > inner * hx || (y - cy).abs() > inner * hy {
+                pts.push(if opt.swap { vec![y, x] } else { vec![x, y] });
+            }
+        }
+    }
+    // 散らした順（升を数の 0.618 倍ほどおきに。数と互いに素）にして、最初のひとまとまりで箱の全体を見る
+    let m = pts.len();
+    let step = ((0.618 * m as f64).round() as usize..m.max(2)).find(|&s| gcd(s, m) == 1).unwrap_or(1);
+    let order: Vec<usize> = (0..m).map(|k| (k * step) % m).collect();
+    let allowed = (PROBE_LATE * m as f64).floor() as usize;
+    let fopt = FlowOptions::new(opt.t0, opt.t0 + opt.time, limit);
+    let mut late = 0;
+    for chunk in order.chunks(PROBE_CHUNK) {
+        let starts: Vec<Vec<f64>> = chunk.iter().map(|&k| pts[k].clone()).collect();
+        for (e, _) in settle_flow::<2>(sys, &starts, fopt, eps2) {
+            let arrived = match e.stop {
+                Stop::Asked => true,
+                Stop::Reached => near.near(&e.state).is_some(),
+                Stop::NotFinite if e.steps == 0 => continue,
+                _ => false,
+            };
+            late += (!arrived) as usize;
+        }
+        if late > allowed {
+            return false;
+        }
+    }
+    true
+}
+
+fn gcd(a: usize, b: usize) -> usize {
+    if b == 0 {
+        a
+    } else {
+        gcd(b, a % b)
+    }
 }
 
 /// 1 段目の行き先の番号を、大きい順（同じくらいなら位置の順）に付け直す（番号を計画のまま使う計画。画像ごとには並べ直さないので、ここで決めた番号が色になる）
@@ -857,12 +984,14 @@ fn reuse_2d(sys: &FlowSystem, prev: &BasinPlan, home: Option<[f64; 4]>, rect: [f
         Some(b) => prev.fixed && prev.home == b,
         None => !prev.fixed && prev.rect == rect,
     };
-    let same = same_box && prev.opt.t0 == opt.t0 && prev.opt.time == opt.time && prev.opt.swap == opt.swap && prev.opt.limit == opt.limit;
+    // 広げた計画（文書 10 の (7)）は、止める箱も広げた倍率のもの。塗る倍率は前の計画のまま（止めたら計画を作り直して確かめ直す）
+    let limit = if prev.reach > HOME_REACH { opt.limit.max(reach_limit(prev.home, prev.reach)) } else { opt.limit };
+    let same = same_box && prev.opt.t0 == opt.t0 && prev.opt.time == opt.time && prev.opt.swap == opt.swap && prev.opt.limit == limit;
     if !same || opt.targets.is_some() || prev.opt.targets.is_some() || prev.dests.is_empty() || !autonomous(sys, 2) {
         return None;
     }
-    let (dests, cloud) = moved_dests(sys, prev, prev.eps2(), opt.limit)?;
-    Some(BasinPlan { rect, w, h, dests, cloud, opt: opt.clone(), ..prev.clone() })
+    let (dests, cloud) = moved_dests(sys, prev, prev.eps2(), limit)?;
+    Some(BasinPlan { rect, w, h, dests, cloud, opt: BasinOptions { limit, ..opt.clone() }, ..prev.clone() })
 }
 
 /// 前の計画の行き先（全部が平衡点）を、今の式の平衡点へニュートン法で直す（[`basin_plan_reuse`]・[`basin_plan_3d_reuse`]）。
@@ -957,7 +1086,7 @@ pub fn basin_plan_3d(sys: &FlowSystem, home: [f64; 6], order: [usize; 3], rect: 
         renumber(&mut dests, &mut cloud);
     }
     let home2 = [home[0], home[1], home[2], home[3]];
-    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: LEVELS.to_vec(), order, pos, diag, home: home2, fixed: true }
+    BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: LEVELS.to_vec(), order, pos, diag, home: home2, fixed: true, reach: HOME_REACH }
 }
 
 /// 3 つの状態の断面で、前の計画 `prev` の行き先を使い回す（SL9）。`exact` なら式・パラメータが同じ（画像だけが違う）ので行き先をそのまま、
@@ -979,7 +1108,7 @@ pub fn basin_plan_3d_reuse(
         return None;
     }
     let (dests, cloud) = moved_dests(sys, prev, 1e-2 * diag, opt.limit)?;
-    Some(BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: prev.levels.clone(), order, pos, diag, home: prev.home, fixed: true })
+    Some(BasinPlan { rect, w, h, opt: opt.clone(), dests, cloud, levels: prev.levels.clone(), order, pos, diag, home: prev.home, fixed: true, reach: prev.reach })
 }
 
 /// 画像の行 `rows` だけを求める（画素ごとの答え。行ごと、下の行から）。帯に分けて計算するとき、Worker ごとに呼ぶ。
@@ -1193,20 +1322,27 @@ pub fn basin_finish_checked<const D: usize>(sys: Option<&FlowSystem>, plan: &Bas
         dests = order.iter().map(|&o| dests[o].clone()).collect();
     }
 
+    // 行き先ごとの画像の番号（= 色）。設定の箱で決めた 2 つの状態の計画を式で確かめたときは、計画に無い平衡点・9 つ目からの平衡点も
+    // 位置で決めた色で塗る（文書 10 の (7)）
+    let cycle = D == 2 && opt.targets.is_none() && sys.is_some_and(|s| plan.fixed && s.dims == D && autonomous(s, D));
+    let class_of = class_numbers(plan, &dests, cycle);
+    let cycled = (MAX_CLASSES..dests.len()).filter(|&k| class_of[k] != OTHER).count();
+
     // 画像: 番号と、行き先の近くに入るまでの時間 / T（周期的な動きは 0）
     for (i, e) in ends.iter().enumerate() {
         let k = dest_of[i];
+        let c = if k < 0 { OTHER } else { class_of[k as usize] };
         let (class, time) = match *e {
             PixelEnd::Copied | PixelEnd::Undefined | PixelEnd::Outside => continue,
             PixelEnd::Escaped => (ESCAPED, 0.0),
             PixelEnd::Truncated => (TRUNCATED, 0.0),
-            PixelEnd::Hit(..) | PixelEnd::Left(..) if k < 0 || k as usize >= MAX_CLASSES => {
+            PixelEnd::Hit(..) | PixelEnd::Left(..) if c == OTHER => {
                 other += 1;
                 (OTHER, 0.0)
             }
-            PixelEnd::Hit(..) | PixelEnd::Left(..) if !dests[k as usize].equilibrium => (k as f32, 0.0),
-            PixelEnd::Hit(_, t) => (k as f32, ((t - opt.t0) / opt.time).clamp(0.0, 1.0)),
-            PixelEnd::Left(_) => (k as f32, 1.0),
+            PixelEnd::Hit(..) | PixelEnd::Left(..) if !dests[k as usize].equilibrium => (c, 0.0),
+            PixelEnd::Hit(_, t) => (c, ((t - opt.t0) / opt.time).clamp(0.0, 1.0)),
+            PixelEnd::Left(_) => (c, 1.0),
         };
         raster.data[2 * i] = class;
         raster.data[2 * i + 1] = time as f32;
@@ -1233,7 +1369,43 @@ pub fn basin_finish_checked<const D: usize>(sys: Option<&FlowSystem>, plan: &Bas
             }
         })
         .collect();
-    BasinResult { raster, dests, dest_of, escaped, truncated, other, undefined, outside, late }
+    BasinResult { raster, dests, dest_of, class_of, escaped, truncated, other, undefined, outside, late, cycled }
+}
+
+/// 行き先ごとの画像の番号（= 色。[`BasinResult::class_of`]）。ふつうは 8 つ目までが番号のまま、9 つ目からは「その他」（[`OTHER`]。薄い灰）。
+/// `cycle`（設定の箱で決めた 2 つの状態の計画を式で確かめたとき。文書 10 の (7)）なら、計画の行き先（8 つ目まで）は番号のまま、
+/// 計画に無い行き先と 9 つ目からの行き先のうち平衡点のものは、位置で決めた色（[`MAX_CLASSES`] + 色の番号）にする:
+/// 計画の平衡点どうしのいちばん近い距離 $s$ の格子で、中心 $c$ の $\operatorname{round}(c_1/s) + 3\operatorname{round}(c_2/s)$ を、計画が使っていない色の数
+/// （2 色より少なければ 8）で割った余り。画面によらず同じ行き先は同じ色で、振り子の谷 $x = 2\pi k$ は $k$ の順に色が並ぶ（隣の帯は違う色）。
+/// 前は画像ごとの大きい順の番号で、9 つ目からは薄い灰だった（振り子を縮小すると遠い谷の帯が薄い灰）
+fn class_numbers<const D: usize>(plan: &BasinPlan<D>, dests: &[Destination<D>], cycle: bool) -> Vec<f32> {
+    let base = plan.dests.len();
+    let eq: Vec<&[f64; D]> = plan.dests.iter().filter(|d| d.equilibrium).map(|d| &d.center).collect();
+    let mut s = f64::INFINITY;
+    for a in 0..eq.len() {
+        for b in a + 1..eq.len() {
+            s = s.min(dist(eq[a], eq[b]));
+        }
+    }
+    if !(s.is_finite() && s > 0.0) {
+        s = 10.0 * plan.eps2();
+    }
+    let free = MAX_CLASSES.saturating_sub(base);
+    (0..dests.len())
+        .map(|k| {
+            if cycle && k >= base.min(MAX_CLASSES) && dests[k].equilibrium {
+                let c = &dests[k].center;
+                let l = (c[0] / s).round() as i64 + 3 * (c[1] / s).round() as i64;
+                // 空いている色が 1 色だけなら、隣の帯が同じ色になるので 8 色全部でくり返す
+                let idx = if free >= 2 { base + l.rem_euclid(free as i64) as usize } else { l.rem_euclid(MAX_CLASSES as i64) as usize };
+                (MAX_CLASSES + idx) as f32
+            } else if k < MAX_CLASSES {
+                k as f32
+            } else {
+                OTHER
+            }
+        })
+        .collect()
 }
 
 /// 平面 `rect`（[x0, x1, y0, y1]。画像の横・縦）を `w` × `h` 画素に分けて、吸引域を求める（[`basin_plan`] → [`basin_rows`] → [`basin_finish`]）。
