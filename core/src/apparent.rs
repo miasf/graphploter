@@ -166,8 +166,11 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
     let Mode::Outline = mode;
     let mut report = Report { flat: true, closed: true, ..Default::default() };
     let mut meshes = Vec::new();
+    // 射影した標本の置き場は使い回す（▶ の毎コマで 10 MB ほどを取り直すと、ネイティブではページを OS からもらい直す
+    // 時間が 1〜2 ms 掛かる）
+    let mut pts = PROJECTED.with(|b| std::mem::take(&mut *b.borrow_mut()));
     for (set, (samples, progs)) in src.samples.iter().zip(&src.sets).enumerate() {
-        let pts = project_samples(samples, src.dims, view);
+        project_into(samples, src.dims, view, &mut pts);
         let painter = Painter::new(&pts, src.k, src.div, dom);
         match splat(&painter, dom, q.cells, q.fine) {
             Splat::Grid(mut g) => {
@@ -188,9 +191,15 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
             Splat::Flat => report.flat_sets.push(set),
         }
     }
+    PROJECTED.with(|b| *b.borrow_mut() = pts);
     let mesh = mesh::merge(meshes, false);
     report.triangles = mesh.indices.len() / 3;
     (mesh, report)
+}
+
+thread_local! {
+    /// [`boundary`] の、射影した標本の置き場（最後に描いた組の大きさのまま残る。N = 25・媒介変数 4 つで約 11 MB）
+    static PROJECTED: std::cell::RefCell<Vec<[f64; 3]>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// [`mesh::project`] から呼ぶ: 外側の境界のメッシュ。説明に足す文を `note` に入れる。
@@ -223,46 +232,44 @@ pub fn project_closed(a: &Apparent, view: &View, dom: Domain) -> (Mesh, bool) {
 }
 
 /// 標本を今の回転・射影で 3 次元へ（視点の後ろ・定義されない点は NaN）。値は `View::apply` と同じ（同じ順に足す）
+#[cfg(test)]
 fn project_samples(samples: &[f32], dims: usize, view: &View) -> Vec<[f64; 3]> {
+    let mut out = Vec::new();
+    project_into(samples, dims, view, &mut out);
+    out
+}
+
+/// [`project_samples`] を `out` に（中身は入れ替える）
+fn project_into(samples: &[f32], dims: usize, view: &View, out: &mut Vec<[f64; 3]>) {
+    out.clear();
     let dims = dims.max(1);
-    if view.hidden.len() > MAXH {
+    let slow = |out: &mut Vec<[f64; 3]>| {
         let mut p = vec![0.0; dims];
-        return samples
-            .chunks_exact(dims)
-            .map(|s| {
-                for (d, &v) in p.iter_mut().zip(s) {
-                    *d = f64::from(v);
-                }
-                view.apply(&p)
-            })
-            .collect();
+        out.extend(samples.chunks_exact(dims).map(|s| {
+            for (d, &v) in p.iter_mut().zip(s) {
+                *d = f64::from(v);
+            }
+            view.apply(&p)
+        }));
+    };
+    if view.hidden.len() > MAXH {
+        return slow(out);
     }
     match dims {
-        1 => project_fixed::<1>(samples, view),
-        2 => project_fixed::<2>(samples, view),
-        3 => project_fixed::<3>(samples, view),
-        4 => project_fixed::<4>(samples, view),
-        5 => project_fixed::<5>(samples, view),
-        6 => project_fixed::<6>(samples, view),
-        7 => project_fixed::<7>(samples, view),
-        8 => project_fixed::<8>(samples, view),
-        _ => {
-            let mut p = vec![0.0; dims];
-            samples
-                .chunks_exact(dims)
-                .map(|s| {
-                    for (d, &v) in p.iter_mut().zip(s) {
-                        *d = f64::from(v);
-                    }
-                    view.apply(&p)
-                })
-                .collect()
-        }
+        1 => project_fixed::<1>(samples, view, out),
+        2 => project_fixed::<2>(samples, view, out),
+        3 => project_fixed::<3>(samples, view, out),
+        4 => project_fixed::<4>(samples, view, out),
+        5 => project_fixed::<5>(samples, view, out),
+        6 => project_fixed::<6>(samples, view, out),
+        7 => project_fixed::<7>(samples, view, out),
+        8 => project_fixed::<8>(samples, view, out),
+        _ => slow(out),
     }
 }
 
 /// [`project_samples`] の、点の次元が D のとき（行を固定の大きさの表にして、`View::apply` と同じ式で）
-fn project_fixed<const D: usize>(samples: &[f32], view: &View) -> Vec<[f64; 3]> {
+fn project_fixed<const D: usize>(samples: &[f32], view: &View, out: &mut Vec<[f64; 3]>) {
     let fixed = |(c0, cs): &crate::mesh::ViewRow| {
         let mut r = [0.0; D];
         for (d, &c) in r.iter_mut().zip(cs) {
@@ -279,25 +286,22 @@ fn project_fixed<const D: usize>(samples: &[f32], view: &View) -> Vec<[f64; 3]> 
     }
     let hidden = &hidden[..view.hidden.len()];
     let (dist, center) = (view.dist, view.center);
-    samples
-        .chunks_exact(D)
-        .map(|s| {
-            let p: [f64; D] = std::array::from_fn(|d| f64::from(s[d]));
-            let q = rows.each_ref().map(|r| row(r, &p));
-            if hidden.is_empty() {
-                return q;
+    out.extend(samples.chunks_exact(D).map(|s| {
+        let p: [f64; D] = std::array::from_fn(|d| f64::from(s[d]));
+        let q = rows.each_ref().map(|r| row(r, &p));
+        if hidden.is_empty() {
+            return q;
+        }
+        let mut scale = 1.0;
+        for (r, c) in hidden {
+            let depth = dist - (row(r, &p) - c);
+            if depth < dist * 0.05 {
+                return [f64::NAN; 3];
             }
-            let mut scale = 1.0;
-            for (r, c) in hidden {
-                let depth = dist - (row(r, &p) - c);
-                if depth < dist * 0.05 {
-                    return [f64::NAN; 3];
-                }
-                scale *= dist / depth;
-            }
-            [0, 1, 2].map(|a| center[a] + (q[a] - center[a]) * scale)
-        })
-        .collect()
+            scale *= dist / depth;
+        }
+        [0, 1, 2].map(|a| center[a] + (q[a] - center[a]) * scale)
+    }));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -679,6 +683,14 @@ impl Painter<'_> {
         let span: [f64; MAXK] = std::array::from_fn(|i| if i < k { f64::from(b.hi[i] - b.lo[i]).max(1.0) } else { 1.0 });
         let lim2 = limit * limit;
         let mut worst2: f64 = 0.0;
+        // 0 番目の向きの λ g₀（どの行も同じなので先に。行が長ければ、その場で）
+        let n0 = usize::from(b.hi[0] - b.lo[0]);
+        const ROW: usize = 64;
+        let mut along = [[0.0; 3]; ROW];
+        for (t, v) in along.iter_mut().enumerate().take((n0 + 1).min(ROW)) {
+            let lam = t as f64 / span[0] - 0.5;
+            *v = g[0].map(|x| lam * x);
+        }
         // 0 番目より後ろの向きの位置（lo からのずれ）を数え上げる
         let mut off = [0usize; MAXK];
         loop {
@@ -693,10 +705,14 @@ impl Painter<'_> {
             }
             s[0] = usize::from(b.lo[0]);
             let start = self.index(s);
-            for t in 0..=usize::from(b.hi[0] - b.lo[0]) {
-                let lam = t as f64 / span[0] - 0.5;
-                let p = self.pts[start + t];
-                let d = [p[0] - base[0] - lam * g[0][0], p[1] - base[1] - lam * g[0][1], p[2] - base[2] - lam * g[0][2]];
+            for (t, p) in self.pts[start..=start + n0].iter().enumerate() {
+                let l = if t < ROW {
+                    along[t]
+                } else {
+                    let lam = t as f64 / span[0] - 0.5;
+                    g[0].map(|x| lam * x)
+                };
+                let d = [p[0] - base[0] - l[0], p[1] - base[1] - l[1], p[2] - base[2] - l[2]];
                 let d2 = dot(d, d);
                 // NaN も「超えた」にする
                 if !(d2 <= lim2) {
@@ -1272,10 +1288,45 @@ impl Painter<'_> {
             }
             slot.1
         };
+        // 行（x の向き）ごとの、中の点の最初と最後の i（無ければ None）。中の点のとなりは、その行と上下・前後の 4 行の
+        // 範囲を 1 つ広げた所にしかない（範囲の外の点は、となりに中の点が無いので何もしない）
+        let rows: Vec<Option<(usize, usize)>> = (0..=mz)
+            .flat_map(|l| (0..=my).map(move |j| (j, l)))
+            .map(|(j, l)| {
+                let row = &grid.phi[sy * j + sz * l..][..=mx];
+                let first = row.iter().position(|&v| v < 0.0)?;
+                let last = row.iter().rposition(|&v| v < 0.0)?;
+                Some((first, last))
+            })
+            .collect();
         let mut updates = Vec::new();
         for l in 0..=mz {
             for j in 0..=my {
-                for i in 0..=mx {
+                let mut from = usize::MAX;
+                let mut to = 0;
+                let mut take = |jj: usize, ll: usize, wide: usize| {
+                    if let Some((a, b)) = rows[jj + (my + 1) * ll] {
+                        from = from.min(a.saturating_sub(wide));
+                        to = to.max((b + wide).min(mx));
+                    }
+                };
+                take(j, l, 1);
+                if j > 0 {
+                    take(j - 1, l, 0);
+                }
+                if j < my {
+                    take(j + 1, l, 0);
+                }
+                if l > 0 {
+                    take(j, l - 1, 0);
+                }
+                if l < mz {
+                    take(j, l + 1, 0);
+                }
+                if from > to {
+                    continue;
+                }
+                for i in from..=to {
                     let at = i + sy * j + sz * l;
                     if grid.phi[at] < 0.0 {
                         continue;
