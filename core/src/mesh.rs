@@ -4674,7 +4674,7 @@ fn coarse_nets(
 /// `cross(p, a)` は辺 p → p + e_a の交わる位置と始点の符号（負なら true）。`pos` は格子の座標から空間の座標へ。
 /// 1 つのセルを 2 枚以上の曲面が通るときは、細かい版と同じく、少ないほうの符号の角の組ごとに頂点を分ける
 /// （分けないと、鞍の形の面で 4 つの三角形が 1 本の辺に集まる）
-fn nets_on_grid(
+pub(crate) fn nets_on_grid(
     dims: [usize; 3],
     cell_ok: impl Fn([usize; 3]) -> bool,
     val: impl Fn([usize; 3]) -> f32,
@@ -7531,6 +7531,9 @@ pub struct NdShape {
     pub keep_full: bool,
     /// 表示範囲から遠い点も捨てない（陽関数から作った形。[`project`] を参照）
     pub keep_far: bool,
+    /// 媒介変数が 4 つの図形の外側の境界（文書 16。[`crate::apparent`]）。あれば点・格子は空で、[`project`] は
+    /// 標本から境界を作る（回転が変わっても式は計算し直さない）
+    pub apparent: Option<Box<crate::apparent::Apparent>>,
 }
 
 /// 格子線を引かない成分の印（シェーダーはこれより小さい値の成分には線を引かない）
@@ -7761,7 +7764,7 @@ pub fn parametric_surface_nd_opt(
         grid.extend_from_slice(&grid1);
     }
     let Some(tol) = tol.filter(|t| *t > 0.0 && dims > 0) else {
-        return NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false };
+        return NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None };
     };
     // 曲面ごとに細かくする。足した点は、全部の曲面の一様な格子の点の後ろに並べる
     let base = sets.len() * m * m;
@@ -7844,11 +7847,11 @@ pub fn parametric_surface_nd_opt(
         }
     }
     if !refined_any {
-        return NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false };
+        return NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None };
     }
     points.extend_from_slice(&extra_points);
     grid.extend_from_slice(&extra_grid);
-    NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: Some((base, tris)), keep_full, keep_far }
+    NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: Some((base, tris)), keep_full, keep_far, apparent: None }
 }
 
 /// 媒介変数表示の立体（媒介変数 3 つ）。媒介変数の範囲の直方体の6つの面を、それぞれ `n × n` マスの曲面として計算する。
@@ -7897,7 +7900,7 @@ pub fn parametric_solid_nd(sets: &[Vec<Program>], r: [(f64, f64); 3], n: usize) 
         }
         grid.extend_from_slice(&grid1);
     }
-    NdShape { dims, points, grid: Some((m, grid)), solid: true, complex: Vec::new(), tris: None, keep_full: false, keep_far: false }
+    NdShape { dims, points, grid: Some((m, grid)), solid: true, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None }
 }
 
 /// 媒介変数が4つ以上の図形の、面の枚数と、1枚の格子のマス数。
@@ -7978,7 +7981,7 @@ pub fn parametric_sheets_nd(sets: &[Vec<Program>], r: &[(f64, f64)], div: usize,
             }
         }
     }
-    NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false }
+    NdShape { dims, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None }
 }
 
 /// 陽関数の曲面（表示中の `axis` 番目の座標 = f(残り2つ)）を、n 次元の点として計算する。
@@ -8118,6 +8121,7 @@ fn mesh_to_nd(mesh: &Mesh, axes: [usize; 3], base: &[f64], surface: Option<usize
         keep_full: mesh.keep_full,
         // 陽関数の点は、高さを「計算する範囲 ± 表示範囲の高さ」にそろえてあるので、遠くても f32 で無限大にならない
         keep_far: true,
+        apparent: None,
     }
 }
 
@@ -8195,7 +8199,7 @@ pub fn parametric_edges_nd(sets: &[Vec<Program>], r: &[(f64, f64)], n: usize, to
             }
         }
     }
-    NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false }
+    NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None }
 }
 
 pub fn parametric_curve_nd(sets: &[Vec<Program>], t: (f64, f64), n: usize, tol: f64) -> NdShape {
@@ -8218,7 +8222,7 @@ pub fn parametric_curve_nd_ts(sets: &[Vec<Program>], t: (f64, f64), n: usize, to
         points.extend(p);
         params.extend(ts);
     }
-    (NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false }, params)
+    (NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None }, params)
 }
 
 /// [`parametric_curve_nd_ts`] の、媒介変数を t = warp(τ) と置き換えて τ ∈ `tau` で描く版（文書 6 の L5: 範囲の端が ±∞ の軌跡を
@@ -8248,7 +8252,7 @@ pub fn parametric_curve_nd_ts_warped(sets: &[Vec<Program>], tau: (f64, f64), n: 
         points.extend(p);
         params.extend(taus.into_iter().map(|s| if s.is_nan() { s } else { warp(s) }));
     }
-    (NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false }, params)
+    (NdShape { dims, points, grid: None, solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None }, params)
 }
 
 /// 曲線の点（適応サンプリング。[`curve_nd`] と同じ）を、`eval`（媒介変数の値の列 → d 次元の点を並べたもの）から作る。
@@ -8446,6 +8450,10 @@ fn merge_inner(meshes: Vec<Mesh>, curve: bool) -> Mesh {
 /// n 次元の点の集まりを1つにまとめる。点の並べ方（次元・格子・立体か）が同じでなければ None
 pub fn merge_shapes(shapes: Vec<NdShape>) -> Option<NdShape> {
     let first = shapes.first()?;
+    // 外側の境界（標本から射影のたびに境界を作る形）は点としてつながない（射影してからつなげる道へ）
+    if shapes.iter().any(|s| s.apparent.is_some()) {
+        return None;
+    }
     let (dims, solid, m) = (first.dims, first.solid, first.grid.as_ref().map(|g| g.0));
     if shapes.iter().any(|s| s.dims != dims || s.solid != solid || s.grid.as_ref().map(|g| g.0) != m) {
         return None;
@@ -8466,6 +8474,7 @@ pub fn merge_shapes(shapes: Vec<NdShape>) -> Option<NdShape> {
             tris: Some((base, Vec::new())),
             keep_full: shapes.iter().any(|s| s.keep_full),
             keep_far: shapes.iter().any(|s| s.keep_far),
+            apparent: None,
         };
         let (mut base_at, mut extra_at) = (0usize, base);
         let mut extra = (Vec::new(), Vec::new(), Vec::new());
@@ -8512,6 +8521,7 @@ pub fn merge_shapes(shapes: Vec<NdShape>) -> Option<NdShape> {
             tris: None,
             keep_full: shapes.iter().any(|s| s.keep_full),
             keep_far: shapes.iter().any(|s| s.keep_far),
+            apparent: None,
         };
     for s in shapes {
         if m.is_none() && !out.points.is_empty() {
@@ -10389,6 +10399,10 @@ impl LocalMesh {
 /// n 次元の点の集まりを、`view`（回転・射影・4次元の遠近法）で3次元に移してメッシュにする。
 /// 曲面なら三角形と法線も作る。曲線なら点の列（切れ目は NaN）だけ。
 pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
+    // 外側の境界: 標本から、今の回転・射影の像の境界を作る（説明に足す文は Mesh::note）
+    if let Some(a) = &shape.apparent {
+        return crate::apparent::project(a, view, dom);
+    }
     let d = shape.dims;
     let count = shape.points.len().checked_div(d).unwrap_or(0);
     let to3 = |k: usize| view.apply(&shape.points[k * d..(k + 1) * d]);

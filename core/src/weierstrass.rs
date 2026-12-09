@@ -226,7 +226,7 @@ pub fn surface(w: &Weierstrass, ur: (f64, f64), vr: (f64, f64), n: usize) -> Mad
         let (a, b) = (node[c], node[n * m + c]);
         [b[0].re - a[0].re, b[1].re - a[1].re, b[2].re - a[2].re]
     });
-    let shape = NdShape { dims: 3, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false };
+    let shape = NdShape { dims: 3, points, grid: Some((m, grid)), solid: false, complex: Vec::new(), tris: None, keep_full: false, keep_far: false, apparent: None };
     Made { shape, period, holes }
 }
 
