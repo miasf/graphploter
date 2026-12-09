@@ -4020,16 +4020,17 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
             let ends = parts.chunks_exact(basin::PixelEnd::WIDTH).map(basin::PixelEnd::decode).collect::<Option<Vec<_>>>().ok_or("内部エラー: 吸引域の答えが読めません")?;
             // 設定の箱で決めた計画は、計画に無い行き先を式で確かめる（T までに着かない点を偽の行き先にしない。VW5 の後の直し）
             let res = basin::basin_finish_checked(Some(&flowmap::FlowSystem { rhs: &o.rhs, dims: 2 }), p, &ends);
-            // 行き先の印（画像の 8 色の分だけ）。名前で 0 とみなす大きさは ε₂ と同じ対角線から（設定の箱。渡されなければ表示範囲）
+            // 行き先の印（画像で色を付けた平衡点。位置で決めた色の 9 つ目からも。文書 10 の (7)）。名前で 0 とみなす大きさは ε₂ と同じ対角線から
+            // （設定の箱。渡されなければ表示範囲）
             let tiny = 1e-3 * p.diag;
             let mut marks = Vec::new();
-            for d in res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium) {
+            for (d, _) in res.dests.iter().zip(&res.class_of).filter(|(d, &c)| d.equilibrium && c >= 0.0) {
                 let (x, y) = if swap { (d.center[1], d.center[0]) } else { (d.center[0], d.center[1]) };
                 marks.extend([x as f32, y as f32, 0.0]);
             }
             let eq: Vec<String> = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium).map(|d| basin::point_text(d.center, swap, tiny)).collect();
             let cycles = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| !d.equilibrium).count();
-            let text = basin_text(&eq, cycles, res.dests.len(), res.other, p.opt.targets.is_some(), res.escaped, res.truncated, res.outside, res.late, p.opt.time, "");
+            let text = basin_text(&eq, cycles, res.dests.len(), res.cycled, res.other, p.opt.targets.is_some(), res.escaped, res.truncated, (res.outside, p.reach), res.late, p.opt.time, "");
             Ok((res.raster, text, marks))
         }
         (FlowTarget::Basin3(o, ..), FlowPlan::Basin3(p, _)) => {
@@ -4051,7 +4052,7 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
             res.raster.labels = res.dests.iter().take(basin::MAX_CLASSES).map(name).collect();
             let eq: Vec<String> = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium).map(|d| basin::point_text_in(&d.center, &show, tiny)).collect();
             let cycles = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| !d.equilibrium).count();
-            let text = basin_text(&eq, cycles, res.dests.len(), res.other, p.opt.targets.is_some(), res.escaped, res.truncated, res.outside, res.late, p.opt.time, "3 次元の断面。");
+            let text = basin_text(&eq, cycles, res.dests.len(), res.cycled, res.other, p.opt.targets.is_some(), res.escaped, res.truncated, (res.outside, p.reach), res.late, p.opt.time, "3 次元の断面。");
             Ok((res.raster, text, marks))
         }
         _ => Err("内部エラー: 流れの絵の計画が式と合いません".into()),
@@ -4076,10 +4077,11 @@ fn ftle_raster(rect: [f64; 4], w: usize, h: usize, parts: &[f64], fwd: bool, bwd
 }
 
 /// 吸引域の説明の文（「吸引域（2 つの行き先: (1, 0)・(−1, 0) の近く。T = 50）」）。`eq` は平衡点の名前、`cycles` は周期的な動きの数、
-/// `count` は行き先の数（8 色を超えた分は薄い灰）、`outside` は設定の箱の 4 倍より外で塗らなかった画素の数、`late` は T までに着かない画素の数
+/// `count` は行き先の数（8 色を超えた分は、`cycled` 個は位置で決めた色（文書 10 の (7)）、残りは薄い灰）、`outside` は（設定の箱の
+/// 倍率（[`basin::BasinPlan::reach`]）より外で塗らなかった画素の数, 倍率）、`late` は T までに着かない画素の数
 /// （[`basin::BasinResult::late`]）、`head` は括弧の初めに足す文（3 次元の断面）
 #[allow(clippy::too_many_arguments)]
-fn basin_text(eq: &[String], cycles: usize, count: usize, other: usize, targets: bool, escaped: usize, truncated: usize, outside: usize, late: usize, time: f64, head: &str) -> String {
+fn basin_text(eq: &[String], cycles: usize, count: usize, cycled: usize, other: usize, targets: bool, escaped: usize, truncated: usize, outside: (usize, f64), late: usize, time: f64, head: &str) -> String {
     let mut parts = Vec::new();
     if !eq.is_empty() {
         parts.push(format!("{} の近く", eq.join("・")));
@@ -4090,7 +4092,12 @@ fn basin_text(eq: &[String], cycles: usize, count: usize, other: usize, targets:
     let shown = count.min(basin::MAX_CLASSES);
     let mut text = if shown == 0 { format!("吸引域（{head}行き先なし") } else { format!("吸引域（{head}{shown} つの行き先: {}", parts.join("・")) };
     if count > basin::MAX_CLASSES {
-        text.push_str(&format!("・ほか {} つは薄い灰", count - basin::MAX_CLASSES));
+        let gray = count - basin::MAX_CLASSES - cycled;
+        text.push_str(&match (cycled, gray) {
+            (0, g) => format!("・ほか {g} つは薄い灰"),
+            (c, 0) => format!("・ほか {c} つ（色は 8 色のくり返し）"),
+            (c, g) => format!("・ほか {} つ（{c} つは 8 色のくり返し、{g} つは薄い灰）", c + g),
+        });
     }
     if other > 0 && targets {
         text.push_str(&format!("・どこにも着かない {} 画素（薄い灰）", fourier::grouped(other)));
@@ -4104,8 +4111,8 @@ fn basin_text(eq: &[String], cycles: usize, count: usize, other: usize, targets:
     if late > 0 {
         text.push_str(&format!("・T までに着かない {} 画素（薄い灰）", fourier::grouped(late)));
     }
-    if outside > 0 {
-        text.push_str(&format!("・設定の表示範囲の {} 倍より外は塗りません", crate::critical::num_text(basin::HOME_REACH)));
+    if outside.0 > 0 {
+        text.push_str(&format!("・設定の表示範囲の {} 倍より外は塗りません", crate::critical::num_text(outside.1)));
     }
     text.push_str(&format!("。T = {}）", crate::critical::num_text(time)));
     text
