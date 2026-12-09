@@ -4,7 +4,7 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionLabel, regionsUsed, splitTuple, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
@@ -52,6 +52,8 @@
     onInput: (latex: string) => void
     /** 名前で書いた積分の範囲（∬_D の D → 範囲の LaTeX）。全部の式で共通 */
     regions: Record<string, string>
+    /** シートの行で定義した集合（範囲の名前 → 集合の LaTeX）。欄が空のこの名前は、欄を隠す（AB4） */
+    sheetSets?: Record<string, string>
     /** 範囲の欄が書き換えられたとき */
     onRegion: (name: string, latex: string) => void
     /** グラフに描いている範囲 → 色と、描けないときの説明 */
@@ -299,6 +301,7 @@
     axisNames,
     onInput,
     regions,
+    sheetSets = {},
     onRegion,
     regionViews,
     onRegionShow,
@@ -588,14 +591,16 @@
   /** 式が組 (a, b, c) なら成分の配列（ブール代数として読む行の組 (S, C) は多出力なので、成分の欄に分けない。文書 9 の BL6） */
   const parts = $derived(item.boolean ? null : splitTuple(item.latex))
   /** この式で使っている、名前で書いた積分の範囲（∬_D の D） */
-  const regionNames = $derived(regionsUsed(item.latex).map((r) => r.name))
+  // シートの行で定義した名前（C: x^2+y^2=1）で、欄が空のものは欄を出さない（計算エンジンがシートの定義を引く。2026-12-09 の AB4）。
+  // 欄に書いてあれば、欄が優先なので出す
+  const regionNames = $derived(regionsUsed(item.latex).map((r) => r.name).filter((n) => !(n in sheetSets && regionFieldEmpty(regions[n]))))
   /** 積分記号の下に直接書いた範囲を描くための名前（App の inlineKey と同じ形） */
   const inlineNames = $derived(inlineRegions(item.latex).map((_, k) => `#${item.id}:${k}`))
   /** 式の中の積分の分類（何の積分か。範囲の書き方・次元と被積分関数の形から決める。範囲の欄が変われば変わる） */
   // 向きを逆にした範囲（reversedRegions）でも説明が変わるので、それも読む（文書 11 の BD6）
   /** 定理の相手側の積分の表示（文書 11 の BD7） */
   const partnerMarkup = $derived(partner ? convertLatexToMarkup(partner.latex, { macros: FIELD_MACROS }) : '')
-  const kinds = $derived(hasIntegral(item.latex) && reversedRegions.length >= 0 ? integralKinds(item.latex, regions) : [])
+  const kinds = $derived(hasIntegral(item.latex) && reversedRegions.length >= 0 ? integralKinds(item.latex, withSheetSets(regions, sheetSets)) : [])
   const integralBandsAvailable = $derived(integralView?.colorScale !== undefined || integralView?.surface !== undefined)
   /** 式の中の積分（2 つ以上なら、図・途中の値・近似を当てる積分を選ぶチップを出す。#198） */
   const targets = $derived(hasIntegral(item.latex) ? integralTargets(item.latex, regions) : [])

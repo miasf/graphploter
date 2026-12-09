@@ -74,6 +74,37 @@ fn listed_expressions_share_a_bound() {
     same("⦃(x,y,z)∣abs(x), abs(y), abs(z)<=1⦄", "⦃(x,y,z)∣abs(x)<=1, abs(y)<=1, abs(z)<=1⦄", "");
 }
 
+/// 行の `|x|, |y| ≤ 1`（2026-12-09 の AB4。debug-log の「区切りの質問の決定」の (4)）: 前は「連立の式は、行ごとに = か不等号を…」。
+/// 集合の条件・積分の範囲と同じく、式ごとの範囲 `|x| ≤ 1` かつ `|y| ≤ 1`（3D と 2D）
+#[test]
+fn listed_expressions_in_row() {
+    let cases = [
+        ("abs(x), abs(y)<=1", "abs(x)<=1, abs(y)<=1"),
+        ("abs(x),abs(y)<1", "abs(x)<1, abs(y)<1"),
+        ("abs(x), abs(y), abs(z)<=1", "abs(x)<=1, abs(y)<=1, abs(z)<=1"),
+        ("abs(x-1), abs(y)<=1", "abs(x-1)<=1, abs(y)<=1"),
+        ("x^2+y^2<=4, abs(x), abs(y)<=1", "x^2+y^2<=4, abs(x)<=1, abs(y)<=1"),
+        ("1/2<=abs(x), abs(y)", "1/2<=abs(x), 1/2<=abs(y)"),
+    ];
+    for (a, b) in cases {
+        same(a, b, "");
+        let (ma, mb) = (run_flat(a), run_flat(b));
+        assert_eq!(ma.positions().iter().map(|v| v.to_bits()).collect::<Vec<_>>(), mb.positions().iter().map(|v| v.to_bits()).collect::<Vec<_>>(), "{a} と {b} の 2D の頂点");
+        assert_eq!(ma.kind(), mb.kind(), "{a} と {b} の 2D の説明");
+    }
+    // 2D の正方形 [−1, 1]²（面積 4 の領域）
+    let m = run_flat("abs(x), abs(y)<=1");
+    let p = m.positions();
+    let (lo, hi) = p.chunks(3).fold((f64::MAX, f64::MIN), |(lo, hi), v| (lo.min(v[0] as f64).min(v[1] as f64), hi.max(v[0] as f64).max(v[1] as f64)));
+    assert!((lo + 1.0).abs() < 0.05 && (hi - 1.0).abs() < 0.05, "正方形の端 {lo} {hi}");
+    // 組む相手が無い・式だけの行は、今までどおりの誤り
+    for src in ["abs(x), abs(y)", "x+y, abs(x)"] {
+        assert!(error_of(src, "").contains("連立の式は"), "{src}: {}", error_of(src, ""));
+    }
+    // 組（媒介変数表示の形）は並びに入れない（今までどおり）
+    assert_eq!(error_of("(cos(t),sin(t)), t<=3", ""), "パラメータの定義は、1 行に 1 つだけ書いてください");
+}
+
 #[test]
 fn region_integral_with_listed_names() {
     assert_eq!(value("@intset((x,y),x,y∈[0,1]; {d_A})(xy)"), value("@intset((x,y),x∈[0,1],y∈[0,1]; {d_A})(xy)"));

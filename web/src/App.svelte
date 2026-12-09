@@ -5,7 +5,7 @@
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, theoremPartner } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { dragHandleData, evalBounds, evalValue, exprError, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
   import { evalValueOff } from './lib/valueClient'
@@ -3222,6 +3222,30 @@
 
   /** 式の一覧に出す行（積分の範囲・積分を描くための行を除く） */
   const listed = () => items.filter((it) => !isAux(it))
+
+  /**
+   * シートの行で定義した集合（C: x^2+y^2=1・D = {…}。範囲の名前 → 集合の LaTeX）。範囲の欄が空のこの名前は、計算エンジンが
+   * シートの定義を引くので、欄を隠す（2026-12-09 の AB4。debug-log の「区切りの質問の決定」の (5)）
+   */
+  const sheetSets = $derived(
+    Object.fromEntries(
+      listed().flatMap((it) => {
+        const d = sheetSetDefinition(it.latex)
+        return d && defNameOf(it) ? [[d.name, d.set]] : []
+      }),
+    ) as Record<string, string>,
+  )
+  $effect.pre(() => {
+    setSheetSets(sheetSets)
+    // 欄を隠した名前の範囲を「表示」で描いていたら、消すボタンが無くなるので片付ける（欄が空なので、描いても「描けません」の行）
+    const hidden = Object.keys(sheetSets).filter((name) => regionFieldEmpty(regions[name]))
+    untrack(() => {
+      for (const name of hidden) {
+        const it = regionItem(name)
+        if (it) removeItem(it)
+      }
+    })
+  })
 
   /** 式を一覧の最後に足す（積分の範囲を描くための行は、いつも最後に置く） */
   function pushItem(it: PlotItem) {
@@ -7392,6 +7416,7 @@
             {axisNames}
             onInput={(s) => inputItem(item, s)}
             {regions}
+            {sheetSets}
             onRegion={setRegion}
             {regionViews}
             onRegionShow={toggleRegion}

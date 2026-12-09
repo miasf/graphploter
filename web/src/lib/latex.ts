@@ -206,7 +206,7 @@ const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylim
 
 function tokenize(src: string): Token[] {
   const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(rawTokenize(src)))))
-  return normalizeLeadingDifferentials(fractionDifferentials(toks))
+  return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(toks)))
 }
 
 /** toks[open] の '{' に対応する '}' の位置（無ければ −1） */
@@ -1949,6 +1949,41 @@ function differentialAt(toks: Token[], p: number): { v: string; len: number; vec
   return null
 }
 
+/** 積分する式を書かない ∮_C ds の、d の文字の並びの後に来てよいもの（項の終わり。ここで終わらなければ 1 を補わない） */
+const UNIT_INTEGRAND_STOPS = new Set(['+', '-', '−', '=', ',', ';', ':', '&', '\\\\', ')', ']', '}', '\\}', '\\rbrack', '\\right', '\\end', '\\ne', '\\neq', '\\approx', '\\pm', '\\mp'])
+
+/**
+ * 積分する式を書かない積分 ∮_C ds・∫_C ds・∬_D dA・∭_V dV・∫_0^1 dx を、被積分関数 1 を書いた ∮_C 1\,ds などにする
+ * （2026-12-09 の AB4。debug-log の「区切りの質問の決定」の (6)。前は「積分する式を書いてください」）。字句の段階で補うので、
+ * 値・厳密値の道・「∫ 積分を描く」の図・積分の分類が、1 を書いたときと同じになる。
+ * d の文字の並びの後が項の終わり（式の終わり・+・−・関係・閉じ括弧・外側の積分の d）のときだけ。後ろに式が続く ∬ dx\,dy\,f は、
+ * 何を積分するかが分からないので補わない（∫_a^b dx\,f の形は、先に normalizeLeadingDifferentials が ∫_a^b f\,dx にしている）。
+ * ベクトルの d\mathbf{r}（1 を掛けるとベクトルの積分にならない）・弧長 |dz|（前から中身 1）も補わない
+ */
+function fillUnitIntegrands(toks: Token[]): Token[] {
+  if (!toks.some((t) => INTEGRALS.has(t))) return toks
+  let out = toks
+  // 後ろの積分から（前に 1 を入れても、まだ見ていない前の積分の位置は変わらない）
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (!INTEGRALS.has(out[i])) continue
+    const multi = out[i] === '\\iint' || out[i] === '\\oiint' ? 2 : out[i] === '\\iiint' ? 3 : 1
+    const head = limitsAt(out, i)
+    let span
+    try {
+      span = integrandSpan(out, head.k, multi)
+    } catch {
+      continue
+    }
+    if (span.vector || span.arc || out.slice(head.k, span.end).some((t) => !SPACES.has(t))) continue
+    let n = span.next
+    while (SPACES.has(out[n] ?? '')) n++
+    const next = out[n]
+    if (next !== undefined && !UNIT_INTEGRAND_STOPS.has(next) && !RELATIONS.has(next) && differentialAt(out, n) === null) continue
+    out = [...out.slice(0, head.k), '1', '\\,', ...out.slice(head.k)]
+  }
+  return out
+}
+
 /** ∫_a^b dx ∫_c^d dy f を、同じ計算になる ∫_a^b ∫_c^d f dy dx にそろえる。 */
 function normalizeLeadingDifferentials(toks: Token[]): Token[] {
   if (!toks.some((t) => SINGLE_INTEGRALS.has(t))) return toks
@@ -2282,6 +2317,14 @@ let REGIONS: Record<string, string> = {}
 export function setRegions(regions: Record<string, string>) {
   REGIONS = regions
   textCache.clear() // 範囲の中身で変換の結果が変わるので、覚えた結果を捨てる
+}
+
+/** シートの行で定義した集合（範囲の名前 → 集合の LaTeX。[`sheetSetDefinition`]）。欄を隠した名前の図（∂D の「∫ 積分を描く」）に使う（AB4） */
+let SHEET_SETS: Record<string, string> = {}
+
+/** シートの行で定義した集合を知らせる（計算の道は変えない。値は計算エンジンがシートの定義を引く） */
+export function setSheetSets(sets: Record<string, string>) {
+  SHEET_SETS = sets
 }
 
 /** 範囲の欄で「向きを逆にする」を入れた範囲の名前（文書 11 の BD6 の D8） */
@@ -5250,7 +5293,8 @@ function boundaryView(
   const name = regionNameOf(bd)
   let set = stripParens(bd)
   if (name !== null) {
-    const def = (REGIONS[name] ?? '').trim()
+    // 欄が空でシートの行に定義があれば、その集合（欄を隠している。AB4）
+    const def = regionFieldEmpty(REGIONS[name]) ? (SHEET_SETS[name] ?? '') : (REGIONS[name] ?? '').trim()
     if (def === '' || def.includes('\\placeholder')) throw new LatexError(`${regionLabel(name)} の範囲を、下の欄に書いてください`)
     set = tokenize(def)
   }
@@ -5867,6 +5911,37 @@ function figureRowLatex(toks: Token[]): string | null {
 export function namedFigureLatex(latex: string): string | null {
   const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
   return pointRowLatex(toks) ?? figureRowLatex(toks)
+}
+
+/**
+ * 行が集合の定義（図形の名前の行 `C: x^2+y^2=1`・`C = \{(x,y)\mid …\}`）なら、範囲の名前（[`regionNameOf`] の形 C・C_1）と集合の LaTeX。
+ * 範囲の欄が空の ∮_C は、計算エンジンがこの定義を引く（AB2c）。画面は、この名前の欄を隠し、積分の分類にこの集合を使う（2026-12-09 の AB4）
+ */
+export function sheetSetDefinition(latex: string): { name: string; set: string } | null {
+  try {
+    const toks = rawTokenize(namedFigureLatex(latex) ?? latex).filter((t) => t !== ' ' && !SPACES.has(t))
+    const eq = toks.indexOf('=')
+    if (eq <= 0) return null
+    const name = regionNameOf(toks[0] === '{' && toks[eq - 1] === '}' ? toks.slice(1, eq - 1) : toks.slice(0, eq))
+    const rest = toks.slice(eq + 1)
+    if (name === null || !(rest[0] === '\\{' || (rest[0] === '\\left' && rest[1] === '\\{'))) return null
+    return { name, set: joinToks(rest) }
+  } catch {
+    return null
+  }
+}
+
+/** 範囲の欄が空か（雛形の \placeholder だけのものも空） */
+export const regionFieldEmpty = (def: string | undefined) => {
+  const d = (def ?? '').trim()
+  return d === '' || d.includes('\\placeholder')
+}
+
+/** 範囲の欄（regions）の空の名前を、シートの行の集合の定義（[`sheetSetDefinition`]）で埋めた表。積分の分類に使う（計算には使わない） */
+export function withSheetSets(regions: Record<string, string>, sheet: Record<string, string>): Record<string, string> {
+  const out = { ...regions }
+  for (const [name, set] of Object.entries(sheet)) if (regionFieldEmpty(out[name])) out[name] = set
+  return out
 }
 
 /** 行が点の名前の行 `\mathrm{A}(1,2)` か（1 行に並べた `\mathrm{A}(1,2),\ \mathrm{B}(3,4)` を分けるのに使う。abbrevRows.ts） */

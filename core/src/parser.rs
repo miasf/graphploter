@@ -465,6 +465,16 @@ pub fn expand_shared_bounds(chains: Vec<Chain>) -> Vec<Chain> {
     expand_shared_bounds_with(chains, false)
 }
 
+/// 行の [`expand_shared_bounds`]（2026-12-09 の AB4）。名前だけでなく、文字を含む式の並び `|x|, |y| ≤ 1` も式ごとの範囲にする
+/// （集合の条件・積分の範囲 [`shared_bounds_in_formulas`] と同じ読み）。ただし組 `(cos t, sin t)` は媒介変数表示の形の行なので、並びに入れない。
+/// 並びが組にならない行（`|x|, |y|` だけ）は、今までどおり後で「行ごとに = か不等号を…」の誤り
+pub fn expand_shared_bounds_in_row(chains: Vec<Chain>) -> Vec<Chain> {
+    if chains.iter().any(|c| c.rels.is_empty() && matches!(c.exprs.as_slice(), [Expr::Tuple(_)])) {
+        return expand_shared_bounds_with(chains, false);
+    }
+    expand_shared_bounds_with(chains, true)
+}
+
 /// [`expand_shared_bounds`]。`exprs` が true なら、変数の名前でない式（`|x|, |y| ≤ 1` の `|x|`。文字を含むもの）も並べられる。
 /// そのときだけ、組にする隣の端も、文字を含む式でよい（並びが名前だけなら、隣の端は今までどおり名前だけ）
 fn expand_shared_bounds_with(chains: Vec<Chain>, exprs: bool) -> Vec<Chain> {

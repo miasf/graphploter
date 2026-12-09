@@ -2310,8 +2310,8 @@ pub(crate) fn compile_chains(mut chains: Vec<crate::parser::Chain>, params: &Par
             }
         }
     }
-    // 略記 −1 ≤ x, y, z ≤ 1（x・y・z がどれも −1 以上 1 以下）・x, y ≥ 0・0 ≤ x, y, z を、変数ごとの行に分ける
-    chains = crate::parser::expand_shared_bounds(chains);
+    // 略記 −1 ≤ x, y, z ≤ 1（x・y・z がどれも −1 以上 1 以下）・x, y ≥ 0・0 ≤ x, y, z・|x|, |y| ≤ 1 を、式ごとの行に分ける
+    chains = crate::parser::expand_shared_bounds_in_row(chains);
     // ベクトル = ベクトルは、成分ごとの等式の連立（(x, y, z) = (1, 2, 3) は x = 1, y = 2, z = 3）。計画 M6
     chains = split_vector_relations(chains)?;
     // 2D の切り口の位置 c（文書 10 の SL1）: 関係の行は、元の座標をずらしてから、今の「縦 = 0」の道を通す
@@ -2472,7 +2472,7 @@ fn compile_on_surface(chains: Vec<crate::parser::Chain>, params: &Params, space:
         v.iter().any(|n| coord_index(n).is_some())
     };
     let lone = |c: &Chain| c.rels.is_empty() && c.exprs.len() == 1;
-    let chains = split_vector_relations(crate::parser::expand_shared_bounds(chains))?;
+    let chains = split_vector_relations(crate::parser::expand_shared_bounds_in_row(chains))?;
     let drawn_kind = !chains.iter().any(|c| c.exprs.iter().any(has_shape))
         && chains.iter().any(|c| c.exprs.iter().any(coord_used))
         && !chains.iter().any(|c| lone(c) && !matches!(complex_plane(&c.exprs[0], params, &plain), Ok(None)));
