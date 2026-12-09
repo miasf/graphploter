@@ -874,11 +874,11 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         flat: true,
         view: { dims: 3, half: 4.5, xy: [-4.6, 4.6, -1.8, 1.8] },
         items: [
-          { latex: '\\left\\{\\left(x,y\\right)\\mid\\left(x+3\\right)^2+y^2<1\\right\\}', options: { color: '#c74440', setPaint: true } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid\\left(x+3\\right)^2+y^2<1\\right\\}', options: { color: '#c74440' } },
           { latex: '\\left\\{\\left(x,y\\right)\\mid x^2+y^2\\le1\\right\\}', options: { color: '#2d70b3', setPaint: true } },
           {
             latex: '\\left\\{\\left(x,y\\right)\\mid\\left(x-3\\right)^2+y^2<1\\right\\}\\cup\\left\\{\\left(x,y\\right)\\mid\\left(x-3\\right)^2+y^2\\le1,x\\ge3\\right\\}',
-            options: { color: '#388c46', setPaint: true },
+            options: { color: '#388c46' },
           },
         ],
       },
@@ -887,9 +887,9 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         flat: true,
         view: { dims: 3, half: 3.5, xy: [-3.6, 3.6, -1.6, 1.6] },
         items: [
-          { latex: '\\left\\{\\left(x,y\\right)\\mid y^2\\ge0\\right\\}', options: { color: '#6042a6', opacity: 0.25, setPaint: true } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid y^2\\ge0\\right\\}', options: { color: '#6042a6', opacity: 0.25 } },
           { latex: '\\left\\{\\left(x,y\\right)\\mid\\left(\\left(x+2\\right)^2+y^2-1\\right)^2\\le0\\right\\}', options: { color: '#c74440', setPaint: true } },
-          { latex: '\\left\\{\\left(x,y\\right)\\mid0<\\left(x-2\\right)^2+y^2\\le1\\right\\}', options: { color: '#2d70b3', setPaint: true } },
+          { latex: '\\left\\{\\left(x,y\\right)\\mid0<\\left(x-2\\right)^2+y^2\\le1\\right\\}', options: { color: '#2d70b3' } },
         ],
       },
       {

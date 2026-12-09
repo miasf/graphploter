@@ -43,3 +43,12 @@ opt-level = "s"
 opt-level = "s"
 [profile.release.package.dashu-base]
 opt-level = "s"
+
+# テスト用（`cargo test --profile fasttest`）: release と同じ最適化の強さで、全体の最適化（LTO）を切り、並べて組み立てる。
+# release の lto・codegen-units = 1 は WASM のための設定で、core/tests の 90 個の実行ファイルごとに全体を最適化し直して
+# 組み立てが遅かった（2026-12-09、lib.rs を触った後: release は組み立て 1673 秒・走らせる 169 秒、fasttest は 149 秒・179 秒。
+# 通る数は同じ 1276）。リンカーを rust-lld にしても 148 秒で変わらなかった。WASM（npm run wasm）と時間を測るテスト（--features timing）は release のまま
+[profile.fasttest]
+inherits = "release"
+lto = false
+codegen-units = 16

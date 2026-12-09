@@ -25,7 +25,8 @@
 
 区切り = 指示書の系列（文書 4 の B 系列など）か、文書 1 つが全部終わったとき。次のステップへ進む前に:
 
-1. `core/` で `cargo test --release --no-fail-fast`、`web/` で `npm run check` と `npm test`
+1. `core/` で `cargo test --profile fasttest --no-fail-fast`、`web/` で `npm run check` と `npm test`
+   （fasttest は release から LTO を切った版。組み立てが 1673 → 149 秒。2026-12-09。`core/Cargo.toml`）
 2. 手元のブラウザ（Chrome。Playwright の `channel: 'chrome'`、画面ありで本物の GPU を使う）で `?bench=1&set=samples` を開き、
    全部のサンプルの誤り・console のエラー・時間を見る
 3. その系列で足した機能を、実際に操作して確かめる（スライダー・▶・⚙ の項目・保存して開き直す）
@@ -46,8 +47,8 @@
 
 - 時間だけを測るテスト（`measuring_is_fast`・`lic_time`・`sl6_is_fast` など）は、ふだんの `cargo test` では飛ばす
   （`#[cfg_attr(not(feature = "timing"), ignore = …)]`。2026-12-04 に利用者が決めた。作業者が何人も同時にビルドすると CPU が埋まって落ち、流し直しが無駄だったため）。
-  区切りの静かなときに `cargo test --release --features timing` で流す。新しく時間だけを測るテストを足すときも、同じ印を付ける。
+  区切りの静かなときに `cargo test --release --features timing` で流す（時間の上限は release で決めたので、fasttest にしない）。新しく時間だけを測るテストを足すときも、同じ印を付ける。
   正しさのテストの中でついでに時間を見ているもの（`completion_problems_agree_to_60_digits` など）は飛ばさない。落ちたら単独で流し直す
-- 作業者は、途中では触った所のテストだけを流し、全体（`cargo test --release --no-fail-fast`・`npm run check`・`npm test`）は最後に 1 回だけ流す。
+- 作業者は、途中では触った所のテストだけを流し、全体（`cargo test --profile fasttest --no-fail-fast`・`npm run check`・`npm test`）は最後に 1 回だけ流す。
   マージの後に本体でもう一度全体を流す
 - 時間で描き方を変える所（`mesh.rs` の `base_ms`）があるので、2 つのメッシュを比べるテストは `graph_core::mesh::set_fixed_timing(true)` を立てる
