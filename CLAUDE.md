@@ -35,6 +35,13 @@
 
 開発サーバーは 5173 以外のポートで立てる（5173 は利用者が使っていることがある）。終わったら止める。
 
+## 道具
+
+- 画面の確かめは、毎回 Playwright の台本を書かずに `web/scripts/check.cjs` を使う（使い方はファイルの頭。
+  例: `node scripts/check.cjs --base http://localhost:5185 --sample ガウス --wait 3000 --rows --scene`）。絵は要るときだけ撮る
+- LaTeX・正規表現（`\sqrt`・`\d` など）を含むスクリプトや文書は、Bash のヒアドキュメントで書かずに Write でファイルにしてから実行する
+  （この環境ではバックスラッシュが減ることがある。`.claude/hooks/heredoc-backslash.cjs` が止める）
+
 ## 知っている揺れ
 
 - 時間だけを測るテスト（`measuring_is_fast`・`lic_time`・`sl6_is_fast` など）は、ふだんの `cargo test` では飛ばす
