@@ -705,8 +705,31 @@ impl Painter<'_> {
         finite3(d).then_some(d)
     }
 
+    /// 標本の 1 目のセル（角の番号 lo）の、向き i の辺 2^(k−1) 本の平均（[`Painter::fit`] の生成ベクトルと同じ。
+    /// 定義されない点があれば None）
+    fn cell_edge(&self, lo: [usize; MAXK], i: usize) -> Option<[f64; 3]> {
+        let base = self.index(lo);
+        let st = self.stride[i];
+        let mut sum = [0.0; 3];
+        for (mask, off) in self.corner_off.iter().enumerate().take(1 << self.k) {
+            if mask >> i & 1 == 1 {
+                continue;
+            }
+            let d = sub(self.pts[base + off + st], self.pts[base + off]);
+            if !finite3(d) {
+                return None;
+            }
+            for a in 0..3 {
+                sum[a] += d[a];
+            }
+        }
+        let n = (1usize << (self.k - 1)) as f64;
+        Some(sum.map(|v| v / n))
+    }
+
     /// 小箱の長さ 1 の向き（1 目のセルなら全部の向き）が値の飛び（`floor` の段差・`tan` の極）をまたぐか: 生成ベクトルが
-    /// 表示範囲の対角線の 2 % より長く、同じ向きのとなりのセルの辺（角を通る列で）の 4 倍より長い
+    /// 表示範囲の対角線の 2 % より長く、同じ向きのとなりのセルの生成ベクトル（辺 2^(k−1) 本の平均。角を通る 1 本の辺では、
+    /// 極座標の中心のように 1 本だけ 0 の辺と比べてしまう）の 4 倍より長い
     fn jumps(&self, b: &Block, g: &[[f64; 3]; MAXK]) -> bool {
         let lo: [usize; MAXK] = b.lo.map(usize::from);
         (0..self.k).any(|i| {
@@ -717,31 +740,18 @@ impl Painter<'_> {
             if len <= self.jump {
                 return false;
             }
-            let edge = |a: [usize; MAXK], d: [usize; MAXK]| {
-                let v = sub(self.point(d), self.point(a));
-                let l = dot(v, v).sqrt();
-                l.is_finite().then_some(l)
-            };
-            let mut near = 0.0f64;
-            let mut seen = false;
-            if lo[i] >= 1 {
+            let before = (lo[i] >= 1).then(|| {
                 let mut a = lo;
                 a[i] -= 1;
-                if let Some(l) = edge(a, lo) {
-                    near = near.max(l);
-                    seen = true;
-                }
-            }
-            if lo[i] + 2 <= self.div {
-                let (mut a, mut d) = (lo, lo);
+                self.cell_edge(a, i)
+            });
+            let after = (lo[i] + 2 <= self.div).then(|| {
+                let mut a = lo;
                 a[i] += 1;
-                d[i] += 2;
-                if let Some(l) = edge(a, d) {
-                    near = near.max(l);
-                    seen = true;
-                }
-            }
-            seen && len > 4.0 * near
+                self.cell_edge(a, i)
+            });
+            let lens: Vec<f64> = [before, after].into_iter().flatten().flatten().map(|v| dot(v, v).sqrt()).collect();
+            !lens.is_empty() && lens.iter().all(|&l| len > 4.0 * l)
         })
     }
 
