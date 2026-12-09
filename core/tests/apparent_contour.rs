@@ -492,6 +492,7 @@ fn t1_time() {
             t.elapsed().as_secs_f64() * 1e3
         })
         .fold(f64::INFINITY, f64::min);
+    eprintln!("T1 の 45°: {ms:.1} ms");
     assert!(ms <= 30.0, "T1 の 45° に {ms:.1} ms");
 }
 
