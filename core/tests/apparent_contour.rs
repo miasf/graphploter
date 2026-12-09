@@ -581,6 +581,7 @@ fn t11_time() {
     assert!(cube(&[(XW, 20.0)], 0.0, OUTLINE).kind().contains("外側の境界"), "外側の境界になっていない（標本の面のまま）");
     let moving = ms(OUTLINE | NO_REFINE);
     let resting = ms(OUTLINE);
+    eprintln!("T11（T1 の 20°）: 動かしている間 {moving:.1} ms、止まったとき {resting:.1} ms");
     assert!(moving <= 30.0, "動かしている間 {moving:.1} ms");
     assert!(resting <= 300.0, "止まったとき {resting:.1} ms");
 }
