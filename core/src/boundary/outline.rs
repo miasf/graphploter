@@ -108,13 +108,16 @@ impl Drawn {
     fn near(&self, p: P, tol: f64) -> bool {
         let (kx, ky) = self.key(p);
         let cells = (-1..=1).flat_map(|dx| (-1..=1).map(move |dy| (kx + dx, ky + dy)));
-        cells.filter_map(|c| self.cells.get(&c)).flatten().any(|&(a, b)| {
-            let d = sub(b, a);
-            let len2 = d[0] * d[0] + d[1] * d[1];
-            let t = if len2 > 0.0 { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len2).clamp(0.0, 1.0) } else { 0.0 };
-            dist(p, lerp(a, b, t)) <= tol
-        })
+        cells.filter_map(|c| self.cells.get(&c)).flatten().any(|&(a, b)| segment_dist(p, a, b) <= tol)
     }
+}
+
+/// 点 p と線分 ab の距離（平面）
+fn segment_dist(p: P, a: P, b: P) -> f64 {
+    let d = sub(b, a);
+    let len2 = d[0] * d[0] + d[1] * d[1];
+    let t = if len2 > 0.0 { (((p[0] - a[0]) * d[0] + (p[1] - a[1]) * d[1]) / len2).clamp(0.0, 1.0) } else { 0.0 };
+    dist(p, lerp(a, b, t))
 }
 
 /// 原子 k の値（点ごと）
@@ -667,6 +670,22 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
                 }
             }
             None => merged.push(s),
+        }
+    }
+    // ほかの原子の線の上にある孤立した零点（辺の途中の点を ≠ で除いた $\{|x| \le 1,\ |y| \le 1,\ (x,y) \ne (1, 0.3)\}$。文書 11 の PT5）:
+    // 来ている線が無いと、まわりの半分だけが V なので印が付かなかった。そこを通る線分の種類を、来ている線として足す。
+    // 零点の線は、点でその原子が 0 になり（許し ε の中）、線分が近い（弦のたわみの分、まとめる幅まで）もの。段差などの線は δ より近いもの
+    for s in merged.iter_mut().filter(|s| s.arms.is_empty()) {
+        let zero_here = scene.atoms_zero_at(s.p);
+        for &(atom, src, kind, a, b) in &segments {
+            let d = segment_dist(s.p, a, b);
+            let on = match src.cand {
+                Cand::Zero(_) => d <= merge && zero_here.contains(&atom),
+                _ => d <= delta,
+            };
+            if on && is_boundary(kind) {
+                s.arms.push((src.id, kind));
+            }
         }
     }
     let (mut holes, mut marks) = (0usize, 0usize);

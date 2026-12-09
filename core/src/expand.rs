@@ -7451,11 +7451,30 @@ fn balanced(mut terms: Vec<Expr>, op: BinOp) -> Expr {
     terms.pop().unwrap_or(Expr::Num(0.0))
 }
 
-/// 論理式の中の ⋃・⋂（[`crate::parser::Formula::Big`]）を、添字ごとの「または」「かつ」に展開する（計画 M12 の一部）
+/// 論理式の中の ⋃・⋂（[`crate::parser::Formula::Big`]）を、添字ごとの「または」「かつ」に展開する（計画 M12 の一部）。
+/// 集合の中（内包的表記 {点 | 条件} の条件・集合の演算・点 ∈ 集合 の集合）も開く（文書 11 の PT5。
+/// `{(x,y) | 0 ≤ x ≤ 1, ⋀_k …}` を、集合の外に出した `{…} ∩ ⋂_k {…}` と同じ領域の道に乗せる）
 pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::parser::Formula, String> {
-    use crate::parser::Formula as F;
+    use crate::parser::{Formula as F, SetE as S};
     let defs = current();
     let mut x = Expander::new(&defs, params);
+    fn set(s: &S, x: &mut Expander) -> Result<S, String> {
+        let b = |t: &S, x: &mut Expander| set(t, x).map(Box::new);
+        Ok(match s {
+            S::Builder { point, cond } => S::Builder { point: point.clone(), cond: Box::new(go(cond, x)?) },
+            S::Product(parts) => S::Product(parts.iter().map(|p| set(p, x)).collect::<Result<_, _>>()?),
+            S::Union(p, q) => S::Union(b(p, x)?, b(q, x)?),
+            S::Inter(p, q) => S::Inter(b(p, x)?, b(q, x)?),
+            S::Diff(p, q) => S::Diff(b(p, x)?, b(q, x)?),
+            S::SymDiff(p, q) => S::SymDiff(b(p, x)?, b(q, x)?),
+            S::Complement(p) => S::Complement(b(p, x)?),
+            S::Boundary(p) => S::Boundary(b(p, x)?),
+            S::Closure(p) => S::Closure(b(p, x)?),
+            S::Interior(p) => S::Interior(b(p, x)?),
+            S::Exterior(p) => S::Exterior(b(p, x)?),
+            S::Named(_) | S::Finite(_) | S::Interval { .. } | S::Numbers(_) | S::Empty => s.clone(),
+        })
+    }
     fn go(f: &F, x: &mut Expander) -> Result<F, String> {
         let b = |g: &F, x: &mut Expander| go(g, x).map(Box::new);
         Ok(match f {
@@ -7486,7 +7505,9 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
             F::Implies(p, q) => F::Implies(b(p, x)?, b(q, x)?),
             F::Nand(p, q) => F::Nand(b(p, x)?, b(q, x)?),
             F::Nor(p, q) => F::Nor(b(p, x)?, b(q, x)?),
-            _ => f.clone(),
+            F::Set(s) => F::Set(set(s, x)?),
+            F::In(p, s) => F::In(p.clone(), set(s, x)?),
+            F::True | F::False | F::Chain(_) | F::Ne(..) => f.clone(),
         })
     }
     go(f, &mut x)

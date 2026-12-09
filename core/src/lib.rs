@@ -6891,7 +6891,7 @@ fn outside_triangles(cuts: &[eval::Program], strict: &[bool], dom: mesh::Domain,
         cs.insert(0, cuts[i].negated());
         let mut st: Vec<bool> = strict.iter().take(i).copied().collect();
         st.insert(0, !strict.get(i).copied().unwrap_or(false));
-        let m = mesh::Field::region_strict(&cs, &st).cap(dom, 2, 0.0, true, n);
+        let m = mesh::Field::region_strict(&cs, &st).flat_region(dom, n);
         for &k in &m.indices {
             let k = k as usize * 3;
             out.extend_from_slice(&[m.positions[k], m.positions[k + 1], 0.0]);
@@ -7117,7 +7117,8 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::System { eqs, cuts, strict, gpu, exact, scene, .. } => match eqs.len() {
             0 => {
                 b.kind = "不等式の領域（2D）".into();
-                b.inner = mesh::Field::region_strict(cuts, strict).cap(dom, 2, 0.0, true, res2 / 2);
+                // 段差の飛ぶ所が升ほどに詰まった所は、格子を細かくする（升より細いすき間を塗らない。文書 11 の PT5）
+                b.inner = mesh::Field::region_strict(cuts, strict).flat_region(dom, res2 / 2);
                 b.gpu2d = system_gpu(eqs, cuts, strict, gpu, space);
                 // 境目の線は、所属の式の点の型で決める（文書 11 の BD2）: 集合に入る境界は実線、入らない境界は破線、
                 // 境界でない零点（y² ≥ 0 の y = 0）・かたまりの継ぎ目は引かない。抜けた点は白丸、破線の側で集合に入る点は黒丸。

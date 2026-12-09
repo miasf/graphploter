@@ -2188,3 +2188,139 @@ fn cantor_set_length() {
         assert!((got - want).abs() <= tol * want, "n = {n}: 長さ {got}（正解 {want}）");
     }
 }
+
+// ---------------------------------------------------------------- PT5（PT4 の続き）
+
+/// 表示範囲・細かさ・パラメータ n を決めて描く（2D 表示）
+fn draw_view(src: &str, defs: &str, dom: &[f64; 6], res: u32, n: f64) -> MeshResult {
+    definitions(defs);
+    plot(src, dom, 150, res, "t", &[0.0, 5.0], "n", &[n, 0.0], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+        .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+/// PT5 の 1: 集合の書き方の中の ⋀・⋁（`@bigcap`・`@bigcup` を条件に書いたもの。LaTeX の `\bigwedge_{k=0}^{n-1}`・`\bigvee`）も展開し、
+/// 集合の外に出した書き方（$\{\dots\}\cap\bigcap_k\{\dots\}$・$\bigcup_k\{\dots\}$）と同じ 2D の領域の道に乗る。
+/// 前は `expand_big` が集合の中を開かず、像集合の道（塗りだけ。線の種類・開閉の判定が無い）になっていた。
+/// 1 つ目は LaTeX `\left\{(x,y)\mid0\le x\le1,\ \bigwedge_{k=0}^{n-1}\left|\operatorname{mod}(3^{k+1}x,3)-\frac32\right|\ge\frac12\right\}` を変換した式
+#[test]
+fn big_and_or_inside_set_builder() {
+    let dom = [-0.1, 1.1, -0.6, 0.6, -0.6, 0.6];
+    let pairs = [
+        (
+            "⦃(x,y)∣0<=x<=1, @bigcap(k; 0<=k<=n-1) abs( mod (3^(k+1)x,3)-((3)/(2)))>=((1)/(2))⦄",
+            "⦃(x,y)∣0<=x<=1⦄ ∩ @bigcap(k; 0<=k<=n-1) ⦃(x,y)∣abs(mod(3^(k+1)x,3)-3/2)>=1/2⦄",
+        ),
+        ("⦃(x,y)∣@bigcup(k; 0<=k<=n-1) (x-k/4)^2+y^2<1/16⦄", "@bigcup(k; 0<=k<=n-1) ⦃(x,y)∣(x-k/4)^2+y^2<1/16⦄"),
+        // 点 ∈ 集合 の集合の中も
+        (
+            "(x,y)∈⦃(x,y)∣0<=x<=1, @bigcap(k; 0<=k<=n-1) abs(mod(3^(k+1)x,3)-3/2)>=1/2⦄",
+            "⦃(x,y)∣0<=x<=1⦄ ∩ @bigcap(k; 0<=k<=n-1) ⦃(x,y)∣abs(mod(3^(k+1)x,3)-3/2)>=1/2⦄",
+        ),
+    ];
+    for n in [1.0, 3.0] {
+        for (inside, outside) in pairs {
+            let (mut a, mut b) = (draw_view(inside, "", &dom, 80, n), draw_view(outside, "", &dom, 80, n));
+            assert!(a.kind().contains("不等式の領域"), "{inside}（n = {n}）: {}", a.kind());
+            assert_eq!(a.set_info(), b.set_info(), "{inside}（n = {n}）: 開閉の判定・境界の長さ");
+            assert_eq!(area(&a), area(&b), "{inside}（n = {n}）: 塗りの面積");
+            assert_eq!(length(&a.take_outline()), length(&b.take_outline()), "{inside}（n = {n}）: 実線");
+            assert_eq!(length(&a.take_outline_dashed()), length(&b.take_outline_dashed()), "{inside}（n = {n}）: 破線");
+        }
+    }
+    // カントール集合 n = 3 は閉集合で、長さ (2/3)³。円板の和は開集合
+    let m = draw_view(pairs[0].0, "", &dom, 80, 3.0);
+    assert_eq!(m.set_info()[0], 2.0, "{:?}", m.set_info());
+    let len = area(&m) / 1.2;
+    assert!((len - 8.0 / 27.0).abs() < 1e-3, "長さ {len}（正解 8/27）");
+    assert_eq!(draw_view(pairs[1].0, "", &dom, 80, 3.0).set_info()[0], 1.0);
+}
+
+/// PT5 の 2: 点どうしの ≠（`(x,y)≠(1,1)`・定義した点の名前）は、差の長さ ≠ 0 として点を除く。角・辺の途中・円の上・内部の点に
+/// 白丸が 1 つ付き、開閉の判定は「どちらでもない」。前は組のままで原子の式にならず、「閉集合」・白丸なしだった。
+/// 有限集合を引く書き方（LaTeX の `\setminus\left\{\left(1,1\right)\right\}` は `∖⦃(1,1)⦄` になった）も同じ。
+/// 表示範囲は 3 通り（点が格子に乗らないものも。2 乗の和 $(x-1)^2+(y-1)^2 \ne 0$ では、格子に乗らないとき角のまわりが短い破線になり白丸が付かない）
+#[test]
+fn point_ne_removes_points() {
+    let views = [DOM, [-1.5, 1.5, -1.5, 1.5, -1.5, 1.5], [-1.37, 1.61, -1.29, 1.53, -1.5, 1.5]];
+    let rows = [
+        ("abs(x)<=1,abs(y)<=1,(x,y)≠(1,1)", "", [1.0, 1.0], 8.0),
+        // LaTeX \left\{(x,y)\mid|x|\le1,\ |y|\le1,\ (x,y)\ne(1,1)\right\} を変換した形
+        ("⦃(x,y)∣abs(x)<=1, abs(y)<=1, (x,y)≠(1,1)⦄", "", [1.0, 1.0], 8.0),
+        ("abs(x)<=1,abs(y)<=1,(x,y)≠A", "A = (1,1)", [1.0, 1.0], 8.0),
+        // 辺の途中・円の上の点（ほかの原子の線の上の孤立した零点。来ている線の種類で白丸にする）
+        ("abs(x)<=1,abs(y)<=1,(x,y)≠(1,0.3)", "", [1.0, 0.3], 8.0),
+        ("x^2+y^2<=1,(x,y)≠(0.6,0.8)", "", [0.6, 0.8], 2.0 * PI),
+        ("x^2+y^2<=1,(x,y)≠(0,0)", "", [0.0, 0.0], 2.0 * PI),
+        ("⦃(x,y)∣abs(x)<=1, abs(y)<=1⦄ ∖⦃(1,1)⦄", "", [1.0, 1.0], 8.0),
+    ];
+    for dom in &views {
+        for (src, defs, p, solid) in rows {
+            let mut m = draw_view(src, defs, dom, 80, 0.0);
+            let info = m.set_info();
+            assert_eq!(info[0], 3.0, "{src} {dom:?}: 開閉（3 = どちらでもない）{info:?}");
+            let holes = m.take_holes();
+            assert!(holes.len() == 3 && has_point(&holes, p), "{src} {dom:?}: 白丸 {holes:?}（正解 {p:?}）");
+            let (s, d) = (length(&m.take_outline()), length(&m.take_outline_dashed()));
+            assert!(near_len(s, solid) && d < 1e-3, "{src} {dom:?}: 実線 {s}（正解 {solid}）・破線 {d}");
+        }
+    }
+    // 点を調べる（PT1）: 角は境界点で、集合に入らない
+    probe_2d("abs(x)<=1,abs(y)<=1,(x,y)≠(1,1)", "", [1.0, 1.0], 2, BOUNDARY, false, 0.0, 1e-3);
+    // 破線の上にある、集合に入る孤立した点は黒丸（開いた上半平面と原点）
+    let mut m = draw("y>0∨x^2+y^2<=0", "", true);
+    let marks = m.take_marks();
+    assert!(marks.len() == 3 && has_point(&marks, [0.0, 0.0]), "黒丸 {marks:?}");
+    // 3 成分の組: 点 ∈ 集合 の真偽
+    let kind = |src: &str| draw(src, "", false).kind();
+    assert!(kind("(0,0,1)∈⦃(x,y,z)∣x^2+y^2+z^2<=1,(x,y,z)≠(0,0,1)⦄").contains("偽"));
+    assert!(kind("(0,0,0.5)∈⦃(x,y,z)∣x^2+y^2+z^2<=1,(x,y,z)≠(0,0,1)⦄").contains("真"));
+}
+
+/// PT5 の 3: 升より細いすき間・帯も塗らない（段差の飛ぶ所が詰まった列だけ、塗りの格子を細かくする。`mesh::Field::flat_region`）。
+/// カントール集合を、サンプルの表示範囲（x は −0.1〜1.1）・細かさ 80 のまま測る（`cantor_set_length` は拡大した表示範囲）。
+/// 前は n = 5 で 0.150（正解 0.132）・n = 6 で 0.111（正解 0.0878）。原子 1 つの $\{0 \le x \le 1,\ \lvert\operatorname{mod}(729x, 3) - \frac32\rvert \ge \frac12\}$
+/// （長さ 2/3）は、前は細かさ 80・200・400 で 0.676・0.683・0.849（細かくすると悪くなった）
+#[test]
+fn thin_gaps_are_not_filled() {
+    let dom = [-0.1, 1.1, -0.6, 0.6, -0.6, 0.6];
+    let src = "⦃(x,y)∣0<=x<=1⦄ ∩ @bigcap(k; 0<=k<=n-1) ⦃(x,y)∣abs(mod(3^(k+1)x,3)-3/2)>=1/2⦄";
+    for n in 0..=6 {
+        let m = draw_view(src, "", &dom, 80, n as f64);
+        assert_eq!(m.set_info().first().copied(), Some(2.0), "n = {n}: 閉集合の判定");
+        let (got, want) = (area(&m) / 1.2, (2.0f64 / 3.0).powi(n));
+        eprintln!("n = {n}: 長さ {got:.5}（正解 {want:.5}）");
+        assert!((got - want).abs() <= 1e-3 * want, "n = {n}: 長さ {got}（正解 {want}）");
+    }
+    for res in [80, 200, 400] {
+        let got = area(&draw_view("0<=x<=1,abs(mod(729x,3)-3/2)>=1/2", "", &dom, res, 0.0)) / 1.2;
+        eprintln!("原子 1 つ・細かさ {res}: 長さ {got:.5}");
+        assert!((got - 2.0 / 3.0).abs() <= 1e-3, "細かさ {res}: 長さ {got}（正解 2/3）");
+    }
+}
+
+/// PT5 の 3: 段差の無い式（円板・円環）・飛ぶ所がまばらな式（`y ≤ floor(x)`・`floor(x) + floor(y) ≤ 0`・`y ≤ mod(x, 1)`）の塗りの格子は
+/// 細かくしない（三角形まで今までの `cap` と同じ）。飛ぶ所が升ほどに詰まった式だけ細かくなる
+#[test]
+fn flat_region_refines_only_dense_jumps() {
+    use graph_core::eval::Program;
+    use graph_core::mesh::Field;
+    let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
+    let prog = |s: &str| Program::compile(&graph_core::parser::parse(s).unwrap(), &["x", "y", "z"]).unwrap();
+    for cuts in [vec!["x^2+y^2-1"], vec!["1-x^2-y^2", "x^2+y^2-4"], vec!["y-floor(x)"], vec!["floor(x)+floor(y)"], vec!["y-mod(x,1)"], vec!["sin(x)sin(y)"]] {
+        let cs: Vec<Program> = cuts.iter().map(|s| prog(s)).collect();
+        let f = Field::region_strict(&cs, &vec![false; cs.len()]);
+        let (a, b) = (f.cap(dom, 2, 0.0, true, 160), f.flat_region(dom, 160));
+        assert!(a.positions == b.positions && a.indices == b.indices, "{cuts:?}: 塗りが変わった（三角形 {} → {}）", a.indices.len() / 3, b.indices.len() / 3);
+    }
+    // 1 升に 2 回ほど飛ぶ式は細かくなる（同じ塗りの面積 4 × 2/3 を、前は 4 × 0.68 ほどに塗った）
+    let f = Field::region_strict(&[prog("1/2-abs(mod(30x,3)-3/2)"), prog("abs(y)-1")], &[false, false]);
+    let tri_area = |m: &graph_core::mesh::Mesh| -> f64 {
+        m.indices.chunks_exact(3).map(|t| {
+            let p = |k: u32| [m.positions[3 * k as usize] as f64, m.positions[3 * k as usize + 1] as f64];
+            let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+            0.5 * ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])).abs()
+        }).sum()
+    };
+    let fine = tri_area(&f.flat_region(dom, 40));
+    assert!((fine - 6.0 * 2.0 * 2.0 / 3.0).abs() < 1e-3, "面積 {fine}（正解 8）");
+}
