@@ -18,7 +18,11 @@
 //!
 //! 二分しても一周して戻らない、いちばん細かい三角形で、分岐点も見つからないもの（$\log(z - c)$ の $c$ がマスの内側にあるときなど、
 //! 値が発散する所を囲む三角形）は「穴」に数える（描かない。説明の「描けなかった三角形」には入れない）。
+//!
+//! 2 つ以上の値が一緒に発散する極（$\sqrt{z^2-1}/(z-2)$ の 2）は、2 の前に探して周りの格子の点を穴にする（#256。R5 で直した。
+//! 極がマスの内側にあると、値 $\pm A/(z-p)$ の向きが三角形の辺ごとに大きく回って、対応を黙って取り違えていた）。対応の関数は R3 と共通（[`super::follow`]）。
 
+use super::follow::{finite, match_sets, min_gap, nearest, Match};
 use super::{Slopes, ValueSet};
 use num_complex::Complex64 as C;
 use std::collections::HashMap;
@@ -98,115 +102,6 @@ pub struct RiemannMesh {
     pub stats: RiemannStats,
 }
 
-/// 値の集合の対応。`perm[k]` = p[k] に対応する q の番号。`clear[k]` = その組が互いに一番近い（R0）
-#[derive(Clone, Copy)]
-struct Match {
-    perm: [u8; MAXB],
-    clear: [bool; MAXB],
-}
-
-impl Match {
-    fn inverse(&self, n: usize) -> Match {
-        let mut m = Match { perm: [0; MAXB], clear: [false; MAXB] };
-        for k in 0..n {
-            let l = self.perm[k] as usize;
-            m.perm[l] = k as u8;
-            m.clear[l] = self.clear[k];
-        }
-        m
-    }
-}
-
-/// 2 つの値の集合（同じ数）の対応: 差の小さい組から貪欲に採る（R0）。全部の組が互いに一番近ければ、並べ替えずに済ませる。
-/// 差は `p[k] − q[l] − off`（`off` は 2 つの集合の重心の差。[`Builder::centroid`]）
-fn match_sets(p: &[C], q: &[C], off: C) -> Match {
-    let n = p.len();
-    let mut m = Match { perm: [0; MAXB], clear: [false; MAXB] };
-    if n == 1 {
-        m.clear[0] = true;
-        return m;
-    }
-    let inf = f64::INFINITY;
-    let (mut bq, mut d1, mut d2) = ([0u8; MAXB], [inf; MAXB], [inf; MAXB]);
-    let (mut bp, mut e1, mut e2) = ([0u8; MAXB], [inf; MAXB], [inf; MAXB]);
-    for k in 0..n {
-        for l in 0..n {
-            let d = (p[k] - q[l] - off).norm_sqr();
-            if d < d1[k] {
-                d2[k] = d1[k];
-                d1[k] = d;
-                bq[k] = l as u8;
-            } else if d < d2[k] {
-                d2[k] = d;
-            }
-            if d < e1[l] {
-                e2[l] = e1[l];
-                e1[l] = d;
-                bp[l] = k as u8;
-            } else if d < e2[l] {
-                e2[l] = d;
-            }
-        }
-    }
-    // 全部の組が互いに一番近い（貪欲法でも同じ組になり、どれも「互いに一番近い」）
-    if (0..n).all(|k| {
-        let l = bq[k] as usize;
-        bp[l] as usize == k && d1[k] < d2[k] && e1[l] < e2[l]
-    }) {
-        for k in 0..n {
-            m.perm[k] = bq[k];
-            m.clear[k] = true;
-        }
-        return m;
-    }
-    // 貪欲法（差の小さい組から、まだ使っていない番号の組を採る）
-    let d = |k: usize, l: usize| (p[k] - q[l] - off).norm_sqr();
-    let mut pairs: Vec<(f64, u8, u8)> = Vec::with_capacity(n * n);
-    for k in 0..n {
-        for l in 0..n {
-            pairs.push((d(k, l), k as u8, l as u8));
-        }
-    }
-    pairs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
-    let (mut used_p, mut used_q) = ([false; MAXB], [false; MAXB]);
-    for &(dkl, k, l) in &pairs {
-        let (k, l) = (k as usize, l as usize);
-        if !used_p[k] && !used_q[l] {
-            used_p[k] = true;
-            used_q[l] = true;
-            m.perm[k] = l as u8;
-            m.clear[k] = (0..n).all(|j| j == l || dkl < d(k, j)) && (0..n).all(|j| j == k || dkl < d(j, l));
-        }
-    }
-    m
-}
-
-fn nearest(set: &[C], w: C) -> usize {
-    let mut best = (f64::INFINITY, 0);
-    for (k, v) in set.iter().enumerate() {
-        let d = (v - w).norm_sqr();
-        if d < best.0 {
-            best = (d, k);
-        }
-    }
-    best.1
-}
-
-fn finite(z: C) -> bool {
-    z.re.is_finite() && z.im.is_finite()
-}
-
-/// 値の集合の、異なる値どうしの差の最小
-fn min_gap(set: &[C]) -> f64 {
-    let mut g = f64::INFINITY;
-    for (k, a) in set.iter().enumerate() {
-        for b in &set[k + 1..] {
-            g = g.min((a - b).norm_sqr());
-        }
-    }
-    g.sqrt()
-}
-
 fn key(a: u32, b: u32) -> (u32, u32) {
     if a < b {
         (a, b)
@@ -277,6 +172,9 @@ struct Builder<'a> {
     /// 先にまとめて計算した辺の中点の値
     prefetched: HashMap<(u32, u32), Vec<C>>,
     branch_points: Vec<C>,
+    /// 2 つ以上の値が一緒に発散する極（#256）と、周りを穴にする半径
+    poles: Vec<C>,
+    pole_r: f64,
 }
 
 /// リーマン面のメッシュを作る（R2）。`dom` は 2 つの変数の範囲、`n` は格子の 1 辺のマス数、`refine` なら一周して戻らない三角形を二分する
@@ -337,8 +235,13 @@ pub fn riemann_mesh(br: &dyn ValueSet, dom: [(f64, f64); 2], n: usize, refine: b
         derivs: None,
         prefetched: HashMap::new(),
         branch_points: Vec::new(),
+        poles: Vec::new(),
+        pole_r: 0.9 * hx.hypot(hy),
     };
     // 値が発散する点（方程式の最高次の係数が 0 の点。R4）を先に節点にする（値が有限でないので穴になる）
+    // 2 つ以上の値に掛かる極（$\sqrt{z^2-1}/(z-2)$ の 2）の周りを穴にする（#256。極がマスの内側にあると対応を取り違えるため）
+    let poles = bd.search_poles(n);
+    bd.cut_poles(poles);
     for p in br.poles(dom, n) {
         bd.insert(p);
     }
@@ -377,7 +280,7 @@ impl Builder<'_> {
     fn add_node(&mut self, z: C, branch: bool, vals: Option<Vec<C>>) -> u32 {
         let v = vals.unwrap_or_else(|| self.eval_points(&[z]));
         let k = self.z.len() as u32;
-        let ok = v.iter().all(|w| finite(*w));
+        let ok = v.iter().all(|w| finite(*w)) && !self.near_pole(z);
         self.z.push(z);
         self.raw.extend_from_slice(&v);
         self.kind.push(match (ok, branch) {
@@ -500,6 +403,145 @@ impl Builder<'_> {
                     self.split_edge(e.0, e.1, None, false, 1);
                     return;
                 }
+            }
+        }
+    }
+
+    // ---- 値に掛かる極（#256） ----
+
+    fn near_pole(&self, z: C) -> bool {
+        self.poles.iter().any(|p| (p - z).norm() < self.pole_r)
+    }
+
+    /// 2 つ以上の値が一緒に発散する極を探す: 格子の点で値の大きさの最大 $\max_k |w_k|$ が周り 8 点以上の所から
+    /// （正則な関数の大きさは内側で極大にならないので、極大は特異点の近く）、$1/w$ のニュートン法 $z + w/w'$ で詰める。
+    /// 詰めた点で 2 つ以上の値が始めの $10^4$ 倍より大きい（か有限でない）ものだけ（1 つの値だけの極は対応を乱さない）
+    fn search_poles(&mut self, n: usize) -> Vec<C> {
+        let nb = self.nb;
+        if nb < 2 {
+            return Vec::new();
+        }
+        let m = n + 1;
+        let size: Vec<f64> = (0..m * m)
+            .map(|p| if self.kind[p] == NodeKind::Hole { f64::NAN } else { self.raw[p * nb..(p + 1) * nb].iter().map(|w| w.norm()).fold(0.0, f64::max) })
+            .collect();
+        let mut starts: Vec<(f64, C)> = Vec::new();
+        for j in 0..m {
+            for i in 0..m {
+                let u = size[j * m + i];
+                if !u.is_finite() || u == 0.0 {
+                    continue;
+                }
+                let (mut lo, mut hi, mut count) = (f64::INFINITY, 0.0f64, 0);
+                for dj in -1i64..=1 {
+                    for di in -1i64..=1 {
+                        let (ii, jj) = (i as i64 + di, j as i64 + dj);
+                        if (di == 0 && dj == 0) || ii < 0 || jj < 0 || ii >= m as i64 || jj >= m as i64 {
+                            continue;
+                        }
+                        let q = size[jj as usize * m + ii as usize];
+                        if q.is_finite() {
+                            lo = lo.min(q);
+                            hi = hi.max(q);
+                            count += 1;
+                        }
+                    }
+                }
+                if count > 0 && u >= hi && u > lo * (1.0 + 1e-6) {
+                    starts.push((lo / u, self.z[j * m + i]));
+                }
+            }
+        }
+        if starts.is_empty() {
+            return Vec::new();
+        }
+        if starts.len() > MAX_CANDIDATES {
+            starts.sort_by(|a, b| a.0.total_cmp(&b.0));
+            starts.truncate(MAX_CANDIDATES);
+        }
+        let reach = 2.5 * self.h;
+        let h = self.h;
+        // (z, 始めの点, 始めの大きさ, 0: 続ける・1: 見つかった・2: やめた, 最後の歩み)
+        let mut walks: Vec<(C, C, f64, u8, f64)> = starts.iter().map(|&(_, z)| (z, z, f64::NAN, 0u8, f64::INFINITY)).collect();
+        let mut found: Vec<C> = Vec::new();
+        for _ in 0..NEWTON_STEPS {
+            let act: Vec<usize> = (0..walks.len()).filter(|&k| walks[k].3 == 0).collect();
+            if act.is_empty() {
+                break;
+            }
+            let zs: Vec<C> = act.iter().map(|&k| walks[k].0).collect();
+            let (vals, dx, dy) = self.values_and_derivs(&zs);
+            for (r, &k) in act.iter().enumerate() {
+                let w = &vals[r * nb..(r + 1) * nb];
+                let wk = &mut walks[k];
+                let u = w.iter().map(|v| v.norm()).fold(0.0, f64::max);
+                if wk.2.is_nan() {
+                    wk.2 = u;
+                }
+                // 2 つ以上の値が大きく育った（か有限でない）
+                let big = w.iter().filter(|v| !finite(**v) || v.norm() > 1e4 * wk.2).count();
+                if w.iter().any(|v| !finite(*v)) {
+                    wk.3 = if big >= 2 { 1 } else { 2 };
+                    continue;
+                }
+                let b = (0..nb).max_by(|&a, &c| w[a].norm().total_cmp(&w[c].norm())).expect("値");
+                let (wx, wy, wb) = (dx[r * nb + b], dy[r * nb + b], w[b]);
+                // w_x dx + w_y dy = w（1/w のニュートン法に w² を掛けた形。正則なら dx + i dy = w/w'）
+                let det = wx.re * wy.im - wy.re * wx.im;
+                if det == 0.0 || !det.is_finite() {
+                    wk.3 = 2;
+                    continue;
+                }
+                let step = C::new((wb.re * wy.im - wy.re * wb.im) / det, (wx.re * wb.im - wb.re * wx.im) / det);
+                let next = wk.0 + step;
+                if !finite(next) || (next - wk.1).norm() > reach {
+                    wk.3 = 2;
+                    continue;
+                }
+                wk.0 = next;
+                wk.4 = step.norm();
+                if step.norm() <= 1e-13 * (h + next.norm()) {
+                    wk.3 = if big >= 2 { 1 } else { 2 };
+                }
+            }
+        }
+        // 最後の歩みが十分小さいもの（重い極は 1 次の収束）も、2 つ以上の値が育っていれば見つかったとする
+        let late: Vec<usize> = (0..walks.len()).filter(|&k| walks[k].3 == 0 && walks[k].4 <= 1e-9 * h).collect();
+        if !late.is_empty() {
+            let zs: Vec<C> = late.iter().map(|&k| walks[k].0).collect();
+            let vals = self.eval_points(&zs);
+            for (r, &k) in late.iter().enumerate() {
+                let w = &vals[r * nb..(r + 1) * nb];
+                if w.iter().filter(|v| !finite(**v) || v.norm() > 1e4 * walks[k].2).count() >= 2 {
+                    walks[k].3 = 1;
+                }
+            }
+        }
+        let [(x0, x1), (y0, y1)] = self.dom;
+        let tol = self.pole_r;
+        for wk in walks.iter().filter(|w| w.3 == 1) {
+            let z = wk.0;
+            if z.re < x0 - tol || z.re > x1 + tol || z.im < y0 - tol || z.im > y1 + tol {
+                continue;
+            }
+            if found.iter().any(|b| (b - z).norm() <= 1e-7 * h) {
+                continue;
+            }
+            found.push(z);
+        }
+        found
+    }
+
+    /// 極の周り（[`Builder::pole_r`]。マスの対角線の 0.9 倍）の格子の点を穴にする。穴に接する三角形は描かないので、
+    /// 描く三角形の辺は極から対角線の 0.75 倍より離れ、辺が極から見て 70° ほどより大きく開かない（値 $\pm A/(z-p)$ の向きが逆にならない）
+    fn cut_poles(&mut self, poles: Vec<C>) {
+        if poles.is_empty() {
+            return;
+        }
+        self.poles = poles;
+        for p in 0..self.z.len() {
+            if self.kind[p] != NodeKind::Hole && self.near_pole(self.z[p]) {
+                self.kind[p] = NodeKind::Hole;
             }
         }
     }
@@ -900,7 +942,7 @@ impl Builder<'_> {
                     }
                     let bv = self.vals(b);
                     let cb = self.centroid(b);
-                    let (bi, bj) = (nearest(bv, self.vals(u)[k] - self.centroid(u) + cb), nearest(bv, self.vals(w)[l] - self.centroid(w) + cb));
+                    let (bi, bj) = (nearest(bv, self.vals(u)[k] - self.centroid(u) + cb).0, nearest(bv, self.vals(w)[l] - self.centroid(w) + cb).0);
                     if bi != bj {
                         res.contra += 1;
                         continue;
@@ -1086,7 +1128,7 @@ impl Builder<'_> {
             for l in 0..nb {
                 if !seen[group[l]] {
                     seen[group[l]] = true;
-                    values[group[l]] = near[nearest(&near, self.vals(start)[l] + shift)];
+                    values[group[l]] = near[nearest(&near, self.vals(start)[l] + shift).0];
                 }
             }
             self.merged.insert(b, values);

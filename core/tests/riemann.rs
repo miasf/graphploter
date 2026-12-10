@@ -7,7 +7,7 @@
 //! 表を出すには: `cargo test --profile fasttest --test riemann -- --nocapture --test-threads=1`
 //! （時間の上限も見るなら `cargo test --release --features timing --test riemann`）
 
-use graph_core::branch::monodromy::{analyze, Analysis, Place, Sheets, Why};
+use graph_core::branch::monodromy::{analyze, Analysis, Place, Why};
 use graph_core::branch::{enumerate, riemann_mesh, NodeKind, RiemannMesh, DEFAULT_LOG_SHEETS};
 use graph_core::eval::Params;
 use graph_core::parser::{parse, Expr};
@@ -509,12 +509,7 @@ fn branch_point_on_the_boundary() {
 fn analysis_in(src: &str, n: usize, dom: [(f64, f64); 2], log_sheets: usize) -> (RiemannMesh, Analysis) {
     let br = enumerate(&in_z(src), &["x", "y"], &Params::new(), log_sheets, &dom).unwrap_or_else(|e| panic!("{src}: {e}"));
     let m = riemann_mesh(&br, dom, n, true).unwrap_or_else(|e| panic!("{src}: {e}"));
-    let values = |zs: &[C], out: &mut Vec<C>| {
-        let xs: Vec<f64> = zs.iter().map(|z| z.re).collect();
-        let ys: Vec<f64> = zs.iter().map(|z| z.im).collect();
-        *out = br.eval(&[&xs, &ys], zs.len());
-    };
-    let a = analyze(Sheets { values: &values, n: br.len(), truncated: br.truncated }, &m, dom);
+    let a = analyze(&br, &m, dom);
     (m, a)
 }
 
@@ -692,7 +687,8 @@ fn truncated_functions_have_log_points() {
 }
 
 /// 値が発散する分岐点（$1/\sqrt z$ の原点は穴）と、値に掛かる極（入れ替わらないので表に入れない）。
-/// 極がマスの内側にあると R2 が対応を取り違える（#256）ので、つまんだ頂点があるときは種数を出さない
+/// 極がマスの内側にあると R2 が対応を取り違えていた（#256。R5 で、2 つ以上の値に掛かる極の周りを穴にして直した）。
+/// つまんだ頂点があるときに種数を出さないガードは残す
 #[test]
 fn holes_poles_and_the_pinch_guard() {
     // 原点は格子の頂点（穴）。穴の周りの円で分岐指数 2、無限遠も 2、種数 0
@@ -706,10 +702,13 @@ fn holes_poles_and_the_pinch_guard() {
     assert_eq!(a.points.len(), 2, "{:?}", a.points);
     assert_eq!(a.chi_formula, Some(-2));
     assert_eq!(topology(&m).iter().map(|c| c.chi).sum::<i64>(), -2);
-    // 極 2 がマスの内側（1 辺 64）: R2 がつまんだ頂点を作る（#256）。種数は出さない
-    let (_, a) = analysis("sqrt(z^2 - 1)/(z - 2)", 64);
-    assert!(a.pinched || a.chi_formula != Some(a.chi_mesh), "{a:?}");
-    assert_eq!((a.genus, a.why), (None, Why::Mesh));
+    // 極 2 がマスの内側（1 辺 64・75）: 2 つの値に掛かる極を探して周りを穴にする（#256。R5 で直した）ので、頂点のときと同じ
+    for n in [64, 75] {
+        let (m, a) = analysis("sqrt(z^2 - 1)/(z - 2)", n);
+        assert!(!a.pinched, "{n}: {a:?}");
+        assert_eq!((a.genus, a.why, a.chi_formula), (Some(0), Why::Shown, Some(-2)), "{n}: {a:?}");
+        assert_eq!(topology(&m).iter().map(|c| c.chi).sum::<i64>(), -2, "{n}");
+    }
     // 枝が交わるだけの所（z√(z − 1) の 0）は入れ替わらないので表に入れない
     let (_, a) = analysis("z*sqrt(z - 1)", 64);
     assert_eq!(finite_points(&a, Place::Inside), vec![(C::new(1.0, 0.0), vec![2])]);
