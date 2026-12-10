@@ -41,12 +41,16 @@ pub mod algebraic;
 pub use algebraic::Algebraic;
 /// 分岐点・モノドロミー・種数（R3）
 pub mod monodromy;
+/// 経路に沿って値を続ける（R5。軌跡の L7・複素積分の Z5 から使う）
+pub mod follow;
+pub use follow::{continue_along, follow, follow_all, Followed, Stop, StopWhy};
 
 use crate::eval::{Params, Program};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
 use num_complex::Complex64 as C;
 use std::f64::consts::{LN_10, PI, TAU};
+use std::sync::Arc;
 
 /// 枝の組み合わせの上限（計画 6 章の「R1 の枝の爆発」）。重複を除く前の数で比べる
 pub const MAX_BRANCHES: usize = 64;
@@ -86,6 +90,45 @@ pub struct Branches {
     /// 変数の名前（[`enumerate`] に渡した `vars`）と、定数として使ったパラメータ。枝の微分（R2 のニュートン法）に
     pub vars: Vec<String>,
     pub params: Params,
+    /// 枝を作り直すための式と場所（窓を動かす [`ValueSet::recenter`] に）
+    layout: Arc<Layout>,
+}
+
+/// 枝の作り方の元（[`enumerate`] が作り、窓を動かすときに使い直す）
+#[derive(Debug, Clone)]
+struct Layout {
+    /// n 乗根を累乗に直した式
+    expr: Expr,
+    sites: Vec<Site>,
+    /// 打ち切る関数の窓の枚数（D2）
+    sheets: usize,
+    /// 場所ごとの窓の真ん中の枝の番号 k（打ち切る場所だけ使う。最初は 0 = 主値の周り）
+    centers: Vec<i64>,
+    /// 重複を除く標本点を取る範囲
+    dom: Vec<(f64, f64)>,
+}
+
+impl Layout {
+    /// 場所 s の枝の作り方（窓の並び）
+    fn rules(&self, s: usize) -> Vec<Rule> {
+        match &self.sites[s].family {
+            Family::Finite(r) => r.clone(),
+            Family::Infinite(g) => window(self.sheets).into_iter().flat_map(|k| (0..g.per()).map(move |j| g.rule(k + self.centers[s], j))).collect(),
+        }
+    }
+
+    /// 打ち切る場所 s の、枝の作り方の番号 j の枝の番号 k
+    fn k_of(&self, s: usize, j: usize) -> Option<i64> {
+        match &self.sites[s].family {
+            Family::Finite(_) => None,
+            Family::Infinite(g) => Some(self.centers[s] + window(self.sheets)[j / g.per()]),
+        }
+    }
+
+    /// まとめた先の場所の番号（式の内側から）
+    fn canon(&self) -> Vec<usize> {
+        (0..self.sites.len()).filter(|&i| self.sites[i].canon == i).collect()
+    }
 }
 
 impl Branches {
@@ -108,9 +151,12 @@ impl Branches {
 /// 値と、値の x・y での微分を点ごとに返す関数（[`ValueSet::slopes`]）。点 p の値 k は `[p * sheets + k]`
 pub type Slopes<'a> = Box<dyn Fn(&[f64], &[f64]) -> (Vec<C>, Vec<C>, Vec<C>) + 'a>;
 
-/// 点ごとの値の集合（R4）。リーマン面（[`riemann_mesh`]）に渡すもの: 多価関数の全部の枝（[`Branches`]）と、
-/// 方程式 $P(z, w) = 0$ の根（[`Algebraic`]）。点は $z = x + iy$ を 2 つの実数の列で渡す。
-/// 値の並びは点ごとに決まっていなくてよい（リーマン面は値の近さだけで対応を付ける）
+/// 点ごとの値の集合（R4）。リーマン面（[`riemann_mesh`]）・分岐点と種数（[`monodromy::analyze`]）・経路に沿った追跡（R5 の [`follow`]）に渡すもの:
+/// 多価関数の全部の枝（[`Branches`]）と、方程式 $P(z, w) = 0$ の根（[`Algebraic`]）、関数で書いた集合（[`ValueFn`]）。
+/// 点は $z = x + iy$ を 2 つの実数の列で渡す。値の並びは点ごとに決まっていなくてよい（どれも値の近さだけで対応を付ける）。
+///
+/// 有限でない値（NaN）の意味: リーマン面では、有限でない値のある点は「穴」。経路に沿った追跡では「その点に無い値」として除く
+/// （L7 の交点のように点ごとに値の数が変わる集合は、一番多いときの数を `sheets` にして、足りない所を NaN で埋める）
 pub trait ValueSet {
     /// 値の数（どの点でも同じ）
     fn sheets(&self) -> usize;
@@ -125,6 +171,41 @@ pub trait ValueSet {
     /// （発散する点が三角形の中にあると、対応を取り違えることがある）。既定は無し
     fn poles(&self, _dom: [(f64, f64); 2], _n: usize) -> Vec<C> {
         Vec::new()
+    }
+    /// 打ち切った関数で、値 `k`（`values` の k 番目。点によらず同じ枝のとき）が窓の端の枝か。
+    /// 経路に沿った追跡（[`follow`]）は、端の枝に来たら [`ValueSet::recenter`] で窓を動かす。既定は false
+    fn at_edge(&self, _k: usize) -> bool {
+        false
+    }
+    /// 打ち切った関数で、値 `k` の枝を窓の真ん中にして作り直した値の集合（窓は 3 枚以上）。作れなければ None（既定）。
+    /// 窓を動かせない集合では、窓の外へ出る所で追跡が止まる
+    fn recenter(&self, _k: usize) -> Option<Box<dyn ValueSet>> {
+        None
+    }
+}
+
+/// 関数で書いた値の集合（[`ValueSet`]）。`f(xs, ys)` は点ごとに `sheets` 個ずつ値を並べる（無い値は NaN）。
+/// 打ち切りは無く、微分は中心差分（[`ValueSet::slopes`] が None）。L7 の「2 次方程式の解の集合」のような小さな集合に
+pub struct ValueFn<F: Fn(&[f64], &[f64]) -> Vec<C>> {
+    pub sheets: usize,
+    pub f: F,
+}
+
+impl<F: Fn(&[f64], &[f64]) -> Vec<C>> ValueSet for ValueFn<F> {
+    fn sheets(&self) -> usize {
+        self.sheets
+    }
+
+    fn truncated(&self) -> bool {
+        false
+    }
+
+    fn values(&self, xs: &[f64], ys: &[f64]) -> Vec<C> {
+        (self.f)(xs, ys)
+    }
+
+    fn slopes(&self) -> Option<Slopes<'_>> {
+        None
     }
 }
 
@@ -142,6 +223,30 @@ impl ValueSet for Branches {
     }
 
     /// 枝の式の記号微分（[`crate::diff`]）。どれか 1 つでもできなければ None（中心差分。枝の並びは点によらない）
+    /// 打ち切った場所のどれかで、枝の番号 k が窓の一番外
+    fn at_edge(&self, b: usize) -> bool {
+        let lay = &self.layout;
+        let w = window(lay.sheets);
+        let (lo, hi) = (*w.iter().min().expect("窓"), *w.iter().max().expect("窓"));
+        lay.canon().iter().zip(&self.choices[b]).any(|(&s, &j)| lay.k_of(s, j).is_some_and(|k| k == lay.centers[s] + lo || k == lay.centers[s] + hi))
+    }
+
+    /// 打ち切った場所の窓を、枝 b の番号 k を真ん中にして作り直す（枚数は D2 の枚数か 3 の大きいほう）
+    fn recenter(&self, b: usize) -> Option<Box<dyn ValueSet>> {
+        if !self.truncated || b >= self.len() {
+            return None;
+        }
+        let mut lay = (*self.layout).clone();
+        for (&s, &j) in self.layout.canon().iter().zip(&self.choices[b]) {
+            if let Some(k) = self.layout.k_of(s, j) {
+                lay.centers[s] = k;
+            }
+        }
+        lay.sheets = lay.sheets.max(3);
+        let vars: Vec<&str> = self.vars.iter().map(String::as_str).collect();
+        assemble(Arc::new(lay), &vars, &self.params).ok().map(|b| Box::new(b) as Box<dyn ValueSet>)
+    }
+
     fn slopes(&self) -> Option<Slopes<'_>> {
         if self.vars.len() != 2 {
             return None;
@@ -183,15 +288,52 @@ enum Rule {
     Lambert(i64),
 }
 
+/// 枚数が無限の関数の、枝の番号 k ごとの作り方（k ごとに [`Gen::per`] 個）
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Gen {
+    /// $s_j P + b_j + k \cdot \mathrm{step}$（$j$ < `len`。対数は 1 つ、arcsin などは 2 つ）
+    Affine { parts: [(f64, C); 2], len: usize, step: C },
+    /// 定数 a（有理数でない）の累乗: $e^{2\pi i k a} P$
+    Power(C),
+    /// 指数が座標に依る累乗
+    Turn,
+    /// ランベルトの $W_k$
+    Lambert,
+}
+
+impl Gen {
+    fn per(&self) -> usize {
+        match self {
+            Gen::Affine { len, .. } => *len,
+            _ => 1,
+        }
+    }
+
+    fn rule(&self, k: i64, j: usize) -> Rule {
+        match *self {
+            Gen::Affine { parts, step, .. } => Rule::Affine(C::new(parts[j].0, 0.0), parts[j].1 + step * k as f64),
+            Gen::Power(a) => Rule::Affine(turn(a, k), ZERO),
+            Gen::Turn => Rule::Turn(k),
+            Gen::Lambert => Rule::Lambert(k),
+        }
+    }
+}
+
+/// 多価の関数の場所の枝の作り方
+#[derive(Debug, Clone, PartialEq)]
+enum Family {
+    /// 枝の数が有限（√・有理数乗）。0 番は主値
+    Finite(Vec<Rule>),
+    /// 枚数が無限（対数の仲間）。D2 の窓で打ち切る
+    Infinite(Gen),
+}
+
 /// 多価の関数の場所
 #[derive(Debug, Clone)]
 struct Site {
     /// 式の中の節（n 乗根を累乗に直した後の形）。形が同じ節は同じ場所
     node: Expr,
-    /// 枝ごとの作り方。0 番は主値
-    rules: Vec<Rule>,
-    /// 枚数を打ち切ったか
-    truncated: bool,
+    family: Family,
     /// 同じ場所とみなした先の番号（自分なら自分）
     canon: usize,
 }
@@ -205,9 +347,10 @@ pub fn enumerate(expr: &Expr, vars: &[&str], params: &Params, log_sheets: usize,
     }
     let sheets = log_sheets.clamp(1, MAX_LOG_SHEETS);
     let e = principal_roots(expr);
-    let mut scan = Scan { vars, params, sheets, sites: Vec::new() };
+    let mut scan = Scan { vars, params, sites: Vec::new() };
     scan.scan(&e)?;
-    let mut sites = scan.sites;
+    let n_sites = scan.sites.len();
+    let mut lay = Layout { expr: e, sites: scan.sites, sheets, centers: vec![0; n_sites], dom: dom.to_vec() };
 
     let pts = samples(dom);
     let cols: Vec<&[f64]> = pts.iter().map(Vec::as_slice).collect();
@@ -219,29 +362,36 @@ pub fn enumerate(expr: &Expr, vars: &[&str], params: &Params, log_sheets: usize,
     };
 
     // 形が違っても、全部の枝の値が標本点で一致する場所は 1 つにまとめる（√z と z^(1/2)）。内側の場所は主値のまま比べる
-    let mut site_values: Vec<Vec<Vec<C>>> = Vec::with_capacity(sites.len());
-    for i in 0..sites.len() {
-        let v = sites[i].rules.iter().map(|&r| values(&apply(r, sites[i].node.clone()))).collect::<Result<Vec<_>, _>>()?;
+    let mut site_values: Vec<Vec<Vec<C>>> = Vec::with_capacity(n_sites);
+    for i in 0..n_sites {
+        let v = lay.rules(i).into_iter().map(|r| values(&apply(r, lay.sites[i].node.clone()))).collect::<Result<Vec<_>, _>>()?;
         if let Some(j) = (0..i).find(|&j| {
-            sites[j].canon == j && site_values[j].len() == v.len() && site_values[j].iter().zip(&v).all(|(a, b)| same_values(a, b) && any_finite(a, b))
+            lay.sites[j].canon == j && site_values[j].len() == v.len() && site_values[j].iter().zip(&v).all(|(a, b)| same_values(a, b) && any_finite(a, b))
         }) {
-            sites[i].canon = j;
+            lay.sites[i].canon = j;
         }
         site_values.push(v);
     }
+    assemble(Arc::new(lay), vars, params)
+}
 
+/// 場所の窓（`lay`）から、組み合わせごとに枝の式を作り、標本点で全部の値が一致する枝は 1 つにまとめる。
+/// 番号 0（全部の場所が窓の真ん中。最初の窓では主値）が先頭に残る
+fn assemble(lay: Arc<Layout>, vars: &[&str], params: &Params) -> Result<Branches, String> {
+    let pts = samples(&lay.dom);
+    let cols: Vec<&[f64]> = pts.iter().map(Vec::as_slice).collect();
+    let rules: Vec<Vec<Rule>> = (0..lay.sites.len()).map(|s| lay.rules(s)).collect();
+    let canon = lay.canon();
     // 重複を除く前に数えて打ち切る（6 章の「R1 の枝の爆発」）
-    let canon: Vec<usize> = (0..sites.len()).filter(|&i| sites[i].canon == i).collect();
     let mut combos = 1usize;
     for &c in &canon {
-        combos = combos.saturating_mul(sites[c].rules.len());
+        combos = combos.saturating_mul(rules[c].len());
         if combos > MAX_BRANCHES {
             return Err(format!("枝が多すぎます（{MAX_BRANCHES} まで）"));
         }
     }
-    let truncated = canon.iter().any(|&c| sites[c].truncated);
+    let truncated = canon.iter().any(|&c| matches!(lay.sites[c].family, Family::Infinite(_)));
 
-    // 組み合わせごとに枝の式を作り、標本点で全部の値が一致する枝は 1 つにまとめる。番号 0（全部が主値）が先頭に残る
     let mut out = Branches {
         progs: Vec::new(),
         exprs: Vec::new(),
@@ -251,18 +401,20 @@ pub fn enumerate(expr: &Expr, vars: &[&str], params: &Params, log_sheets: usize,
         truncated,
         vars: vars.iter().map(|v| v.to_string()).collect(),
         params: params.clone(),
+        layout: lay.clone(),
     };
+    let e = &lay.expr;
     let mut kept: Vec<Vec<C>> = Vec::new();
-    let mut assign = vec![0usize; sites.len()];
+    let mut assign = vec![0usize; lay.sites.len()];
     for n in 0..combos {
         // 混合基数（内側の場所の番号が一番速く変わる）
         let mut r = n;
         for &c in &canon {
-            let len = sites[c].rules.len();
+            let len = rules[c].len();
             assign[c] = r % len;
             r /= len;
         }
-        let ex = build(&e, &sites, &assign);
+        let ex = build(e, &lay.sites, &rules, &assign);
         let prog = Program::compile_with(&ex, vars, params)?;
         let mut v = vec![ZERO; SAMPLES];
         prog.eval_batch(&cols, &mut v);
@@ -311,8 +463,8 @@ impl Inside {
 
 /// 関数の呼び出しの節の種類
 enum Kind {
-    /// 多価の関数の場所（枝の作り方と、枚数を打ち切ったか）
-    Site(Vec<Rule>, bool),
+    /// 多価の関数の場所（枝の作り方）
+    Site(Family),
     /// 一価（座標に依らない・整関数や有理型関数など、多価の引数をそのまま通せる関数）
     Plain,
     /// 枝の規則が無い関数
@@ -323,7 +475,6 @@ enum Kind {
 struct Scan<'a> {
     vars: &'a [&'a str],
     params: &'a Params,
-    sheets: usize,
     sites: Vec<Site>,
 }
 
@@ -356,8 +507,8 @@ impl Scan<'_> {
             Expr::Bin(op, a, b) => {
                 let inside = self.scan(a)?.join(self.scan(b)?);
                 if *op == BinOp::Pow {
-                    if let Some((rules, truncated)) = self.pow_rules(a, b) {
-                        return self.site(e, rules, truncated, inside);
+                    if let Some(family) = self.pow_rules(a, b) {
+                        return self.site(e, family, inside);
                     }
                 }
                 inside
@@ -368,7 +519,7 @@ impl Scan<'_> {
                     inside = inside.join(self.scan(a)?);
                 }
                 match self.kind(*f, args, e) {
-                    Kind::Site(rules, truncated) => return self.site(e, rules, truncated, inside),
+                    Kind::Site(family) => return self.site(e, family, inside),
                     Kind::Plain => inside,
                     Kind::RuleLess(name) => {
                         if inside.multi {
@@ -393,26 +544,25 @@ impl Scan<'_> {
     }
 
     /// 多価の関数の場所を足す（形が同じ節が既にあれば、それと同じ場所）
-    fn site(&mut self, e: &Expr, rules: Vec<Rule>, truncated: bool, inside: Inside) -> Result<Inside, String> {
+    fn site(&mut self, e: &Expr, family: Family, inside: Inside) -> Result<Inside, String> {
         if let Some(name) = inside.ruleless {
             return Err(ruleless(name));
         }
         if !self.sites.iter().any(|s| s.node == *e) {
             let canon = self.sites.len();
-            self.sites.push(Site { node: e.clone(), rules, truncated, canon });
+            self.sites.push(Site { node: e.clone(), family, canon });
         }
         Ok(Inside { multi: true, ruleless: None })
     }
 
     /// 累乗 $u^v$ の枝の作り方（一価なら None）
-    fn pow_rules(&self, base: &Expr, exp: &Expr) -> Option<(Vec<Rule>, bool)> {
+    fn pow_rules(&self, base: &Expr, exp: &Expr) -> Option<Family> {
         // 底が座標に依らない a^v は exp(v log a) の一価（2^z・e^z。log a の別の値は別の整関数で、z を動かしてもつながらない）
         if !self.depends(base) {
             return None;
         }
-        let s = self.sheets;
         if self.depends(exp) {
-            return Some((window(s).into_iter().map(Rule::Turn).collect(), true));
+            return Some(Family::Infinite(Gen::Turn));
         }
         let a = self.const_value(exp)?;
         if !(a.re.is_finite() && a.im.is_finite()) {
@@ -423,35 +573,33 @@ impl Scan<'_> {
                 if q == 1 {
                     return None;
                 }
-                return Some(((0..q).map(|k| Rule::Affine(root_of_unity(k * p, q), ZERO)).collect(), false));
+                return Some(Family::Finite((0..q).map(|k| Rule::Affine(root_of_unity(k * p, q), ZERO)).collect()));
             }
         }
-        Some((window(s).into_iter().map(|k| Rule::Affine(turn(a, k), ZERO)).collect(), true))
+        Some(Family::Infinite(Gen::Power(a)))
     }
 
     fn kind(&self, f: Func, args: &[Expr], e: &Expr) -> Kind {
         if !self.depends(e) {
             return Kind::Plain;
         }
-        let w = window(self.sheets);
-        let affine = |a: f64, b: C| Rule::Affine(C::new(a, 0.0), b);
         let im = |v: f64| C::new(0.0, v);
         let re = |v: f64| C::new(v, 0.0);
-        // 2 つずつの枝（arcsin なら P + 2kπ と −P + (2k+1)π）を窓の順に並べる
-        let pairs = |f: &dyn Fn(f64) -> [Rule; 2]| -> Kind { Kind::Site(w.iter().flat_map(|&k| f(k as f64)).collect(), true) };
-        let singles = |f: &dyn Fn(f64) -> Rule| -> Kind { Kind::Site(w.iter().map(|&k| f(k as f64)).collect(), true) };
+        // k ごとに 1 つ（P + k·step）か 2 つ（arcsin なら P + 2kπ と −P + π + 2kπ）。窓の順に並べる
+        let single = |step: C| Kind::Site(Family::Infinite(Gen::Affine { parts: [(1.0, ZERO), (1.0, ZERO)], len: 1, step }));
+        let pair = |b: C, step: C| Kind::Site(Family::Infinite(Gen::Affine { parts: [(1.0, ZERO), (-1.0, b)], len: 2, step }));
         use Func::*;
         match (f, args.len()) {
-            (Sqrt, 1) => Kind::Site(vec![affine(1.0, ZERO), affine(-1.0, ZERO)], false),
-            (Ln, 1) => singles(&|k| affine(1.0, im(TAU * k))),
-            (Log10, 1) => singles(&|k| affine(1.0, im(TAU * k / LN_10))),
-            (Asin, 1) => pairs(&|k| [affine(1.0, re(2.0 * k * PI)), affine(-1.0, re((2.0 * k + 1.0) * PI))]),
-            (Acos, 1) => pairs(&|k| [affine(1.0, re(TAU * k)), affine(-1.0, re(TAU * k))]),
-            (Atan, 1) => singles(&|k| affine(1.0, re(k * PI))),
-            (Asinh, 1) => pairs(&|k| [affine(1.0, im(2.0 * k * PI)), affine(-1.0, im((2.0 * k + 1.0) * PI))]),
-            (Acosh, 1) => pairs(&|k| [affine(1.0, im(TAU * k)), affine(-1.0, im(TAU * k))]),
-            (Atanh, 1) => singles(&|k| affine(1.0, im(k * PI))),
-            (LambertW, 1) => Kind::Site(w.iter().map(|&k| Rule::Lambert(k)).collect(), true),
+            (Sqrt, 1) => Kind::Site(Family::Finite(vec![Rule::Affine(ONE, ZERO), Rule::Affine(C::new(-1.0, 0.0), ZERO)])),
+            (Ln, 1) => single(im(TAU)),
+            (Log10, 1) => single(im(TAU / LN_10)),
+            (Asin, 1) => pair(re(PI), re(TAU)),
+            (Acos, 1) => pair(ZERO, re(TAU)),
+            (Atan, 1) => single(re(PI)),
+            (Asinh, 1) => pair(im(PI), im(TAU)),
+            (Acosh, 1) => pair(ZERO, im(TAU)),
+            (Atanh, 1) => single(im(PI)),
+            (LambertW, 1) => Kind::Site(Family::Infinite(Gen::Lambert)),
             _ if self.analytic(f, args) => Kind::Plain,
             _ => Kind::RuleLess(func_name(f)),
         }
@@ -546,19 +694,21 @@ fn apply(rule: Rule, p: Expr) -> Expr {
     }
 }
 
-/// 場所ごとの番号 `assign`（同じ場所をまとめた先の番号で引く）で、枝の式を作る。内側から作る
-fn build(e: &Expr, sites: &[Site], assign: &[usize]) -> Expr {
+/// 場所ごとの番号 `assign`（同じ場所をまとめた先の番号で引く）で、枝の式を作る。内側から作る。
+/// `rules[s]` は場所 s の枝の作り方（[`Layout::rules`]）
+fn build(e: &Expr, sites: &[Site], rules: &[Vec<Rule>], assign: &[usize]) -> Expr {
+    let rec = |a: &Expr| build(a, sites, rules, assign);
     let rebuilt = match e {
-        Expr::Neg(a) => Expr::Neg(Box::new(build(a, sites, assign))),
-        Expr::Bin(o, a, b) => Expr::Bin(*o, Box::new(build(a, sites, assign)), Box::new(build(b, sites, assign))),
-        Expr::Call(f, args) => Expr::Call(*f, args.iter().map(|a| build(a, sites, assign)).collect()),
-        Expr::Tuple(items) => Expr::Tuple(items.iter().map(|a| build(a, sites, assign)).collect()),
-        Expr::List(items) => Expr::List(items.iter().map(|a| build(a, sites, assign)).collect()),
+        Expr::Neg(a) => Expr::Neg(Box::new(rec(a))),
+        Expr::Bin(o, a, b) => Expr::Bin(*o, Box::new(rec(a)), Box::new(rec(b))),
+        Expr::Call(f, args) => Expr::Call(*f, args.iter().map(rec).collect()),
+        Expr::Tuple(items) => Expr::Tuple(items.iter().map(rec).collect()),
+        Expr::List(items) => Expr::List(items.iter().map(rec).collect()),
         _ => return e.clone(),
     };
     if matches!(e, Expr::Call(..) | Expr::Bin(BinOp::Pow, ..)) {
         if let Some(s) = sites.iter().find(|s| s.node == *e) {
-            return apply(s.rules[assign[s.canon]], rebuilt);
+            return apply(rules[s.canon][assign[s.canon]], rebuilt);
         }
     }
     rebuilt

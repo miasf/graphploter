@@ -6667,12 +6667,7 @@ fn build_riemann(r: &RiemannSource, br: &dyn branch::ValueSet, ctx: &Ctx) -> Res
     let mut info = vec![s.sheets as f64, s.truncated as u8 as f64, s.failed() as f64, s.edges as f64, s.singular as f64, rm.branch_points.len() as f64];
     info.extend(rm.branch_points.iter().flat_map(|b| [b.re, b.im]));
     // 分岐点・分岐指数・種数・描いた面の位相（文書 1 の R3）と、分岐点の印（n 次元の点。射影し直すときも [`riemann_marks`] で読む）
-    let values = |zs: &[num_complex::Complex64], out: &mut Vec<num_complex::Complex64>| {
-        let xs: Vec<f64> = zs.iter().map(|z| z.re).collect();
-        let ys: Vec<f64> = zs.iter().map(|z| z.im).collect();
-        *out = br.values(&xs, &ys);
-    };
-    let an = branch::monodromy::analyze(branch::monodromy::Sheets { values: &values, n: br.sheets(), truncated: br.truncated() }, &rm, riemann_domain(r, dom));
+    let an = branch::monodromy::analyze(br, &rm, riemann_domain(r, dom));
     info.extend(an.flatten());
     let mark_points: Vec<f64> = an
         .points

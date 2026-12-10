@@ -1,7 +1,7 @@
 //! 分岐点の周りの値の入れ替わり（モノドロミー）・分岐指数・閉じたリーマン面の種数（文書 1 `docs/plan-riemann-topology.md` の R3）。
 //!
-//! 値の集合は [`Sheets`]（「点の列 → 全部の枝の値」の関数と枝の数）で受け取り、[`super::Branches`] には直接依らない
-//! （R4 の方程式で書くリーマン面・R5 の経路に沿った追跡からも同じ形で使えるように）。
+//! 値の集合は [`ValueSet`]（R4）で受け取る（R1 の枝・R4 の方程式の根・関数で書いた集合）。経路に沿って続ける仕組み（`Engine`）と
+//! 値の集合の対応（`match_sets`。R2 のメッシュと共通）は R5 の [`super::follow`] にある。
 //!
 //! - **続ける**: 経路（線分・円）の上に点を並べ、隣り合う 2 点の値を一番近いものどうしで対応させる。どの値も
 //!   「両方の点の値の最小の間隔の 1/4」より動かないときだけ対応を信じ、そうでなければ間を二分して点を足す（[`MAX_ROUNDS`] 回まで。計画 R3 の 1）。
@@ -18,16 +18,13 @@
 //! （値に掛かる極がマスの内側にあると R2 が黙って取り違える不具合 #256 のガード）・メッシュの $\chi$ が分岐指数からの値（2.4 の 1 つ目の式）と同じ・
 //! どの円も 1 周できた・範囲の外を調べきれた・閉じた面が 1 つにつながる・分岐指数の和が偶数。
 
-use super::{NodeKind, RiemannMesh};
+use super::follow::{all_finite, follow_all, min_gap, nearest, Curve, Engine, Track};
+pub use super::follow::Loop;
+use super::{NodeKind, RiemannMesh, ValueSet};
 use crate::topology::{self, Topology};
 use num_complex::Complex64 as C;
 use std::collections::HashMap;
-use std::f64::consts::TAU;
 
-/// 1 歩で値が動いてよい量（値の最小の間隔との比。計画 R3）
-const STEP: f64 = 0.25;
-/// 二分の回数の上限（区間を 2⁻²⁴ まで細かくする。計画は円で 2π/2¹⁶）
-const MAX_ROUNDS: usize = 24;
 /// 円の最初の点の数
 const CIRCLE_POINTS: usize = 32;
 /// 円の半径の上限（範囲の縦横の大きいほうの半分との比。計画 R3 の 10⁻²）
@@ -52,87 +49,6 @@ const MAX_OUTSIDE: usize = 64;
 const MAX_INSIDE: usize = 256;
 /// 範囲の縁の上とみなす近さ（格子の間隔との比。R2 の SNAP の 2 倍。範囲の外の輪の一番内側もこれだけ外に置く）
 const EDGE_TOL: f64 = 2e-3;
-
-/// 値の集合（R3 の入口）
-#[derive(Clone, Copy)]
-pub struct Sheets<'a> {
-    /// 点の列 `zs` ごとに全部の枝の値を `out` に入れる（点 p の枝 b は `out[p * n + b]`。`out` は空にしてから入れる）
-    pub values: &'a dyn Fn(&[C], &mut Vec<C>),
-    /// 枝の数
-    pub n: usize,
-    /// 枚数を打ち切った関数か（対数の仲間）。重心を引かず、窓の外へ出た値を飛びとして数える
-    pub truncated: bool,
-}
-
-/// 経路に沿って続けた値の入れ替わり
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Loop {
-    /// `perm[k]` = 始めの値 k が、終わりの点で移った値の番号
-    pub perm: Vec<usize>,
-    /// `jumped[k]` = 始めの値 k を続ける途中で、窓の外へ出た（打ち切った関数だけ）
-    pub jumped: Vec<bool>,
-}
-
-impl Loop {
-    fn identity(n: usize) -> Loop {
-        Loop { perm: (0..n).collect(), jumped: vec![false; n] }
-    }
-
-    /// 先に self、続けて `next` をたどる
-    fn then(&self, next: &Loop) -> Loop {
-        let perm = self.perm.iter().map(|&k| next.perm[k]).collect();
-        let jumped = self.perm.iter().zip(&self.jumped).map(|(&k, &j)| j || next.jumped[k]).collect();
-        Loop { perm, jumped }
-    }
-
-    /// 逆向きにたどる
-    fn inverse(&self) -> Loop {
-        let n = self.perm.len();
-        let mut perm = vec![0; n];
-        let mut jumped = vec![false; n];
-        for k in 0..n {
-            perm[self.perm[k]] = k;
-            jumped[self.perm[k]] = self.jumped[k];
-        }
-        Loop { perm, jumped }
-    }
-
-    /// 巡回に分ける: (窓の外へ出ない巡回の長さ（長い順。分岐しない枚の 1 も含む）, 対数の分岐点か)。
-    /// 窓の外へ出た値を含む巡回は、外へ出ずに別の値へ移った値もあれば対数の分岐点（値が次々に隣の枚へ移り、端の値が外へ出る）、
-    /// 全部が外へ出たなら、打ち切った窓の端どうしの入れ替わり（$\arcsin$ の $-1$ のように、窓の外の値と組になる所。数えない）
-    pub fn split(&self) -> (Vec<usize>, bool) {
-        let n = self.perm.len();
-        let mut seen = vec![false; n];
-        let mut lens = Vec::new();
-        let mut log = false;
-        for s in 0..n {
-            if seen[s] {
-                continue;
-            }
-            let mut members = Vec::new();
-            let mut x = s;
-            while !seen[x] {
-                seen[x] = true;
-                members.push(x);
-                x = self.perm[x];
-            }
-            let jumps = members.iter().filter(|&&m| self.jumped[m]).count();
-            if jumps == 0 {
-                lens.push(members.len());
-            } else if jumps < members.len() {
-                log = true;
-            }
-        }
-        lens.sort_unstable_by(|a, b| b.cmp(a));
-        (lens, log)
-    }
-
-    /// 入れ替わらない（巡回が全部長さ 1。窓の端どうしの入れ替わりは数えない）
-    pub fn trivial(&self) -> bool {
-        let (lens, log) = self.split();
-        !log && lens.iter().all(|&l| l == 1)
-    }
-}
 
 /// 置換の巡回の長さ（長い順。計画 R3 の `cycles`）
 pub fn cycles(perm: &[usize]) -> Vec<usize> {
@@ -246,313 +162,9 @@ impl Analysis {
     }
 }
 
-fn finite(z: C) -> bool {
-    z.re.is_finite() && z.im.is_finite()
-}
-
-fn all_finite(v: &[C]) -> bool {
-    v.iter().all(|z| finite(*z))
-}
-
-/// 値の集合の、値どうしの差の最小
-fn min_gap(set: &[C]) -> f64 {
-    let mut g = f64::INFINITY;
-    for (k, a) in set.iter().enumerate() {
-        for b in &set[k + 1..] {
-            g = g.min((a - b).norm_sqr());
-        }
-    }
-    g.sqrt()
-}
-
-/// 一番近い値の番号と距離
-fn nearest(set: &[C], w: C) -> (usize, f64) {
-    let mut best = (0, f64::INFINITY);
-    for (k, v) in set.iter().enumerate() {
-        let d = (v - w).norm_sqr();
-        if d < best.1 {
-            best = (k, d);
-        }
-    }
-    (best.0, best.1.sqrt())
-}
-
-// ---- 経路に沿って続ける ----
-
-#[derive(Clone, Copy, Debug)]
-enum Curve {
-    Line(C, C),
-    /// 中心・半径（t ∈ [0, 1] で反時計回りに 1 周）
-    Circle(C, f64),
-}
-
-impl Curve {
-    fn at(&self, t: f64) -> C {
-        match *self {
-            Curve::Line(a, b) => a + (b - a) * t,
-            Curve::Circle(c, r) => c + C::from_polar(r, TAU * t),
-        }
-    }
-}
-
-/// 1 本の経路の点の列（二分して足していく）
-struct Track {
-    curve: Curve,
-    ts: Vec<f64>,
-    /// 点ごとの全部の枝の値（n 個ずつ）
-    vals: Vec<C>,
-    /// 点ごとの値の最小の間隔
-    gaps: Vec<f64>,
-    /// 区間ごとに、動きが小さいと確かめたか
-    good: Vec<bool>,
-    /// 結果（None: まだ、Some(None): 続けられなかった）
-    result: Option<Option<Loop>>,
-    /// 両端での値の速さ（最初と最後の区間の、値の動きの最大 ÷ z の動き）
-    speed: [f64; 2],
-}
-
-impl Track {
-    fn new(curve: Curve, ts: Vec<f64>, vals: Vec<C>, n: usize) -> Track {
-        let gaps = vals.chunks_exact(n).map(min_gap).collect();
-        let good = vec![false; ts.len().saturating_sub(1)];
-        Track { curve, ts, vals, gaps, good, result: None, speed: [0.0; 2] }
-    }
-
-    fn at(&self, i: usize, n: usize) -> &[C] {
-        &self.vals[i * n..(i + 1) * n]
-    }
-
-    fn outcome(&self) -> Option<&Loop> {
-        self.result.as_ref().and_then(|r| r.as_ref())
-    }
-
-    /// 区間 `at[k].1` の真ん中に点を足す（`vals` は足す点の値を n 個ずつ。区間の番号は小さい順）
-    fn insert(&mut self, at: &[usize], vals: &[C], n: usize) {
-        let len = self.ts.len() + at.len();
-        let mut ts = Vec::with_capacity(len);
-        let mut v = Vec::with_capacity(len * n);
-        let mut gaps = Vec::with_capacity(len);
-        let mut good = Vec::with_capacity(len - 1);
-        let mut m = 0;
-        for i in 0..self.ts.len() {
-            ts.push(self.ts[i]);
-            v.extend_from_slice(self.at(i, n));
-            gaps.push(self.gaps[i]);
-            if i + 1 == self.ts.len() {
-                break;
-            }
-            if m < at.len() && at[m] == i {
-                let w = &vals[m * n..(m + 1) * n];
-                ts.push(0.5 * (self.ts[i] + self.ts[i + 1]));
-                v.extend_from_slice(w);
-                gaps.push(min_gap(w));
-                good.extend([false, false]);
-                m += 1;
-            } else {
-                good.push(self.good[i]);
-            }
-        }
-        (self.ts, self.vals, self.gaps, self.good) = (ts, v, gaps, good);
-    }
-}
-
-/// 値を計算し、経路を続ける
-struct Engine<'a> {
-    s: Sheets<'a>,
-    /// 計算した値の数
-    used: usize,
-    /// 上限を超えた
-    over: bool,
-}
-
-impl<'a> Engine<'a> {
-    fn new(s: Sheets<'a>) -> Self {
-        Engine { s, used: 0, over: false }
-    }
-
-    /// 点の列での全部の枝の値。上限を超えたら None
-    fn eval(&mut self, zs: &[C]) -> Option<Vec<C>> {
-        let n = self.s.n;
-        if zs.is_empty() {
-            return Some(Vec::new());
-        }
-        if self.over || self.used + zs.len() * n > BUDGET {
-            self.over = true;
-            return None;
-        }
-        self.used += zs.len() * n;
-        let mut out = Vec::with_capacity(zs.len() * n);
-        (self.s.values)(zs, &mut out);
-        (out.len() == zs.len() * n).then_some(out)
-    }
-
-    /// 比べる前に値から引く量（重心。打ち切った関数は 0）
-    fn shift(&self, v: &[C]) -> C {
-        if self.s.truncated || v.len() < 2 {
-            C::new(0.0, 0.0)
-        } else {
-            v.iter().sum::<C>() / v.len() as f64
-        }
-    }
-
-    /// p → q の対応。どの値も、両方の点の値の最小の間隔の [`STEP`] 倍より動かないときだけ（そうなら一番近いものどうしで 1 対 1）。
-    /// (置換, 動きの最大)
-    fn step(&self, p: &[C], gp: f64, q: &[C], gq: f64) -> Option<(Vec<usize>, f64)> {
-        let n = p.len();
-        if !all_finite(p) || !all_finite(q) {
-            return None;
-        }
-        if n == 1 {
-            return Some((vec![0], (p[0] - q[0]).norm()));
-        }
-        let g = gp.min(gq);
-        if !(g > 0.0) {
-            return None;
-        }
-        let off = self.shift(p) - self.shift(q);
-        let lim = STEP * g;
-        let mut perm = vec![0; n];
-        let mut worst = 0.0f64;
-        for k in 0..n {
-            let (l, d) = nearest(q, p[k] - off);
-            if !(d < lim) {
-                return None;
-            }
-            perm[k] = l;
-            worst = worst.max(d);
-        }
-        Some((perm, worst))
-    }
-
-    /// 打ち切った関数で、二分しきっても動きが大きい区間: 差の小さい組から貪欲に対応させ、動きが大きい組を飛びにする
-    fn force(&self, p: &[C], gp: f64, q: &[C], gq: f64) -> Option<(Vec<usize>, Vec<bool>)> {
-        if !all_finite(p) || !all_finite(q) {
-            return None;
-        }
-        let n = p.len();
-        let lim = STEP * gp.min(gq);
-        let mut pairs: Vec<(f64, usize, usize)> = Vec::with_capacity(n * n);
-        for k in 0..n {
-            for l in 0..n {
-                pairs.push(((p[k] - q[l]).norm(), k, l));
-            }
-        }
-        pairs.sort_unstable_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
-        let (mut perm, mut jump) = (vec![usize::MAX; n], vec![false; n]);
-        let mut used = vec![false; n];
-        for (d, k, l) in pairs {
-            if perm[k] == usize::MAX && !used[l] {
-                perm[k] = l;
-                used[l] = true;
-                jump[k] = !(d < lim);
-            }
-        }
-        Some((perm, jump))
-    }
-
-    /// 経路を全部続ける（足す点はまとめて計算する）
-    fn run(&mut self, tracks: &mut [Track]) {
-        let n = self.s.n;
-        for round in 0..=MAX_ROUNDS {
-            let mut mids: Vec<(usize, usize)> = Vec::new();
-            for (ti, tr) in tracks.iter_mut().enumerate() {
-                if tr.result.is_some() {
-                    continue;
-                }
-                // 値が有限でない点がある経路は続けられない（二分しても直らない）
-                if !all_finite(&tr.vals) {
-                    tr.result = Some(None);
-                    continue;
-                }
-                let mut bad = false;
-                for i in 0..tr.good.len() {
-                    if tr.good[i] {
-                        continue;
-                    }
-                    if self.step(tr.at(i, n), tr.gaps[i], tr.at(i + 1, n), tr.gaps[i + 1]).is_some() {
-                        tr.good[i] = true;
-                    } else {
-                        bad = true;
-                        if round < MAX_ROUNDS {
-                            mids.push((ti, i));
-                        }
-                    }
-                }
-                if !bad || round == MAX_ROUNDS {
-                    let r = self.finish(tr);
-                    tr.result = Some(r);
-                }
-            }
-            if mids.is_empty() {
-                return;
-            }
-            let zs: Vec<C> = mids
-                .iter()
-                .map(|&(ti, i)| {
-                    let tr = &tracks[ti];
-                    tr.curve.at(0.5 * (tr.ts[i] + tr.ts[i + 1]))
-                })
-                .collect();
-            let Some(vals) = self.eval(&zs) else {
-                for tr in tracks.iter_mut().filter(|t| t.result.is_none()) {
-                    tr.result = Some(None);
-                }
-                return;
-            };
-            let mut k = 0;
-            while k < mids.len() {
-                let ti = mids[k].0;
-                let mut e = k;
-                while e < mids.len() && mids[e].0 == ti {
-                    e += 1;
-                }
-                let at: Vec<usize> = mids[k..e].iter().map(|m| m.1).collect();
-                tracks[ti].insert(&at, &vals[k * n..e * n], n);
-                k = e;
-            }
-        }
-    }
-
-    /// 区間ごとの対応をつないで、始めの値が終わりの点で移った番号を求める
-    fn finish(&self, tr: &mut Track) -> Option<Loop> {
-        let n = self.s.n;
-        let segs = tr.good.len();
-        let mut at: Vec<usize> = (0..n).collect();
-        let mut jumped = vec![false; n];
-        for i in 0..segs {
-            let (p, q) = (tr.at(i, n), tr.at(i + 1, n));
-            let (perm, jump) = if tr.good[i] {
-                let (perm, worst) = self.step(p, tr.gaps[i], q, tr.gaps[i + 1])?;
-                let dz = (tr.curve.at(tr.ts[i + 1]) - tr.curve.at(tr.ts[i])).norm();
-                let speed = if dz > 0.0 { worst / dz } else { 0.0 };
-                if i == 0 {
-                    tr.speed[0] = speed;
-                }
-                if i + 1 == segs {
-                    tr.speed[1] = speed;
-                }
-                (perm, None)
-            } else if self.s.truncated {
-                let (perm, jump) = self.force(p, tr.gaps[i], q, tr.gaps[i + 1])?;
-                (perm, Some(jump))
-            } else {
-                return None;
-            };
-            for s in 0..n {
-                let cur = at[s];
-                if jump.as_ref().is_some_and(|j| j[cur]) {
-                    jumped[s] = true;
-                }
-                at[s] = perm[cur];
-            }
-        }
-        Some(Loop { perm: at, jumped })
-    }
-}
-
 /// 円の経路（1 周した点は始めの点と同じ値・同じ並びにする）。上限を超えたら None
 fn circle_tracks(eng: &mut Engine, circles: &[(C, f64)]) -> Option<Vec<Track>> {
-    let n = eng.s.n;
+    let n = eng.n;
     let m = CIRCLE_POINTS;
     let zs: Vec<C> = circles.iter().flat_map(|&(c, r)| (0..m).map(move |i| Curve::Circle(c, r).at(i as f64 / m as f64))).collect();
     let vals = eng.eval(&zs)?;
@@ -571,12 +183,12 @@ fn circle_tracks(eng: &mut Engine, circles: &[(C, f64)]) -> Option<Vec<Track>> {
 }
 
 /// 中心 c・半径 r の円に沿って 1 周続けた入れ替わり（計画 R3 の `monodromy`。始めの点は c + r）。1 周できなければ None。
-/// R5 の `continue_along`（経路に沿って続ける）の、閉じた円の場合
-pub fn monodromy(s: Sheets, c: C, r: f64) -> Option<Loop> {
-    let mut eng = Engine::new(s);
-    let mut tracks = circle_tracks(&mut eng, &[(c, r)])?;
-    eng.run(&mut tracks);
-    tracks[0].outcome().cloned()
+/// R5 の [`follow_all`]（経路に沿って全部の値を続ける）に、円の上の [`CIRCLE_POINTS`] 角形の閉じた経路を渡したもの
+/// （二分は辺の上。[`analyze`] は同じ仕組み（`Engine`）で、たくさんの円をまとめて円周の上で二分する）
+pub fn monodromy(vs: &dyn ValueSet, c: C, r: f64) -> Option<Loop> {
+    let m = CIRCLE_POINTS;
+    let path: Vec<C> = (0..=m).map(|i| if i == m { c + r } else { Curve::Circle(c, r).at(i as f64 / m as f64) }).collect();
+    follow_all(vs, &path)
 }
 
 // ---- 範囲 ----
@@ -1012,7 +624,7 @@ fn scan(eng: &mut Engine, g: &Geo) -> Option<Outside> {
 }
 
 fn scan_with(eng: &mut Engine, g: &Geo, shift: f64) -> Result<Outside, ScanFail> {
-    let n = eng.s.n;
+    let n = eng.n;
     // 縁の位置: 角と、1 辺を SIDE_CELLS に分けた位置を shift だけずらした所
     let ts: Vec<f64> = (0..4)
         .flat_map(|side| std::iter::once(side as f64).chain((0..SIDE_CELLS).map(move |i| side as f64 + (i as f64 + shift) / SIDE_CELLS as f64)))
@@ -1178,8 +790,8 @@ fn scan_with(eng: &mut Engine, g: &Geo, shift: f64) -> Result<Outside, ScanFail>
 // ---- まとめ ----
 
 /// 分岐点・分岐指数・種数を求める（R3）。`rm` は R2 のメッシュ（同じ値の集合・同じ範囲 `dom` で作ったもの）
-pub fn analyze(s: Sheets, rm: &RiemannMesh, dom: [(f64, f64); 2]) -> Analysis {
-    let n = s.n;
+pub fn analyze(vs: &dyn ValueSet, rm: &RiemannMesh, dom: [(f64, f64); 2]) -> Analysis {
+    let n = vs.sheets();
     let g = Geo::new(dom, rm.h);
     let topology = measure(rm, &g);
     let mut an = Analysis {
@@ -1198,7 +810,7 @@ pub fn analyze(s: Sheets, rm: &RiemannMesh, dom: [(f64, f64); 2]) -> Analysis {
     if n < 2 {
         return an;
     }
-    let mut eng = Engine::new(s);
+    let mut eng = Engine::new(vs, BUDGET);
     // 1. 範囲の中: 候補ごとに、ほかの候補までの距離の半分（上限あり）の円で 1 周
     let cands = candidates(rm, n);
     let circles: Vec<(C, f64)> = cands
@@ -1300,7 +912,7 @@ pub fn analyze(s: Sheets, rm: &RiemannMesh, dom: [(f64, f64); 2]) -> Analysis {
     }
     an.points.sort_by(|a, b| (a.place as u8).cmp(&(b.place as u8)).then(a.z.re.total_cmp(&b.z.re)).then(a.z.im.total_cmp(&b.z.im)));
     // 3. 種数を出してよいか
-    if s.truncated || an.points.iter().chain(&an.infinity).any(|p| p.log) {
+    if vs.truncated() || an.points.iter().chain(&an.infinity).any(|p| p.log) {
         an.why = Why::Truncated;
         return an;
     }
@@ -1378,43 +990,59 @@ pub fn analyze(s: Sheets, rm: &RiemannMesh, dom: [(f64, f64); 2]) -> Analysis {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::branch::ValueFn;
+    use std::f64::consts::TAU;
 
-    fn sqrt_sheets(zs: &[C], out: &mut Vec<C>) {
-        out.clear();
-        for z in zs {
-            let w = z.sqrt();
-            out.extend([w, -w]);
-        }
+    /// 点の列ごとに値を並べる集合（`f(z)` が 1 点の値）
+    fn set(n: usize, f: impl Fn(C) -> Vec<C>) -> ValueFn<impl Fn(&[f64], &[f64]) -> Vec<C>> {
+        ValueFn { sheets: n, f: move |xs: &[f64], ys: &[f64]| xs.iter().zip(ys).flat_map(|(&x, &y)| f(C::new(x, y))).collect() }
     }
 
     #[test]
     fn square_root_swaps_around_the_origin() {
-        let s = Sheets { values: &sqrt_sheets, n: 2, truncated: false };
-        let l = monodromy(s, C::new(0.0, 0.0), 0.5).expect("1 周");
+        let s = set(2, |z| {
+            let w = z.sqrt();
+            vec![w, -w]
+        });
+        let l = monodromy(&s, C::new(0.0, 0.0), 0.5).expect("1 周");
         assert_eq!(l.perm, vec![1, 0]);
         assert_eq!(cycles(&l.perm), vec![2]);
         // 原点を囲まない円では入れ替わらない
-        let l = monodromy(s, C::new(2.0, 1.0), 0.5).expect("1 周");
+        let l = monodromy(&s, C::new(2.0, 1.0), 0.5).expect("1 周");
         assert!(l.trivial());
+    }
+
+    /// 打ち切った集合（窓を動かせない）
+    struct Truncated<F: Fn(&[f64], &[f64]) -> Vec<C>>(ValueFn<F>);
+
+    impl<F: Fn(&[f64], &[f64]) -> Vec<C>> ValueSet for Truncated<F> {
+        fn sheets(&self) -> usize {
+            self.0.sheets()
+        }
+        fn truncated(&self) -> bool {
+            true
+        }
+        fn values(&self, xs: &[f64], ys: &[f64]) -> Vec<C> {
+            self.0.values(xs, ys)
+        }
+        fn slopes(&self) -> Option<crate::branch::Slopes<'_>> {
+            None
+        }
     }
 
     #[test]
     fn truncated_log_is_a_log_point() {
         // log z の 3 枚（k = −1, 0, 1）
-        let f = |zs: &[C], out: &mut Vec<C>| {
-            out.clear();
-            for z in zs {
-                let p = z.ln();
-                out.extend([p, p + C::new(0.0, TAU), p - C::new(0.0, TAU)]);
-            }
-        };
-        let s = Sheets { values: &f, n: 3, truncated: true };
-        let l = monodromy(s, C::new(0.0, 0.0), 0.3).expect("1 周");
+        let s = Truncated(set(3, |z| {
+            let p = z.ln();
+            vec![p, p + C::new(0.0, TAU), p - C::new(0.0, TAU)]
+        }));
+        let l = monodromy(&s, C::new(0.0, 0.0), 0.3).expect("1 周");
         let (lens, log) = l.split();
         assert!(log, "{l:?}");
         assert!(lens.is_empty(), "{lens:?}");
         // 原点を囲まない円は、切れ目をまたいでも入れ替わらない（端の飛びは数えない）
-        let l = monodromy(s, C::new(-1.0, 0.0), 0.3).expect("1 周");
+        let l = monodromy(&s, C::new(-1.0, 0.0), 0.3).expect("1 周");
         assert!(l.trivial(), "{l:?}");
     }
 
