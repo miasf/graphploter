@@ -20,6 +20,12 @@
 //! - 格子点の外側の値は、塗る段ではなく、中の点のとなりだけで後から求める（[`Painter::outside`]）
 //! - 周りまで全部中になった区画（[`Tiles`]）にしか写らない小箱は塗らない（4 次元の小箱は同じ所に何十回も写る）
 //! - 値が飛ぶセルの目安は、角どうしの距離ではなく、生成ベクトルがとなりのセルの辺の 4 倍を超えること（[`Painter::jumps`]）
+//!
+//! 断面（AC4。[`Mode::Section`]）: 標本を回した 4 次元の点 $(q_x, q_y, q_z, q_w)$ にし（遠近法は使わない。D8）、小箱の像を
+//! 4 次元の平行多面体 $c + A\lambda$（$\lambda \in [-\frac12, \frac12]^4$）で近似する。超平面 $q_w = c$ で切った切り口は
+//! $\lambda = A^{-1}((y, c) - c_4)$ の 4 つの成分の帯の共通部分（3 次元の 4 つの帯。[`section_cut`]）なので、外側の境界と同じ
+//! [`Zono`]（帯ごとのずれ `o` を足した）で塗れる。帯・頂点を寄せる段のいちばん近い点は、残差に 4 つ目
+//! $\sqrt\omega\,(c - q_w(F(p)))$ を足す（2.3）
 
 use crate::adaptive::HashMap;
 
@@ -73,12 +79,18 @@ impl std::fmt::Debug for Source {
     }
 }
 
-/// 何を描くか。断面（`Section`）は AC4 で足す
+/// 何を描くか
 #[derive(Clone, Debug)]
 pub enum Mode {
     /// 像の外側の境界
     Outline,
+    /// 断面（AC4）: 回した後の隠れた座標 $q_w$（`row`。回す前の点の 1 次式）を `value` に固定した切り口の立体の境界。
+    /// `name` は隠れた座標の名前（説明に使う。次元 4 なら w）
+    Section { row: crate::mesh::ViewRow, value: f64, name: String },
 }
+
+/// 断面の重み ω（2.3。座標の単位で $10^6$）の平方根。いちばん近い点の残差の 4 つ目は $\sqrt\omega\,(c - q_w)$
+const SQRT_OMEGA: f64 = 1e3;
 
 /// 細かさ。`cells` = 格子の 1 辺の目の数 M（長い辺）。`fine` で 2.5 の 4・5（寄せる段。AC2）もする
 #[derive(Clone, Copy, Debug)]
@@ -161,9 +173,56 @@ pub fn sample(sets: &[Vec<Program>], ranges: &[(f64, f64)], div: usize) -> Sourc
     Source { k, ranges: ranges.to_vec(), dims, div, sets: sets.to_vec(), samples }
 }
 
-/// 外側の境界を作る（組ごとに作ってつなげる）。`q.fine` なら縁を式の上へ寄せる（2.5 の 4・5）。`mode` は AC4 で使う
+/// 外側の境界・断面を作る（組ごとに作ってつなげる）。`q.fine` なら縁を式の上へ寄せる（2.5 の 4・5）
 pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality) -> (Mesh, Report) {
-    let Mode::Outline = mode;
+    match mode {
+        Mode::Outline => outline(src, view, dom, q),
+        Mode::Section { row, value, .. } => section(src, row, *value, view, dom, q),
+    }
+}
+
+/// 断面（AC4）。`report.flat` は「どの組の断面も空（か厚みが無い）」、`report.hidden` は標本の隠れた座標の最小・最大
+fn section(src: &Source, row: &crate::mesh::ViewRow, value: f64, view: &View, dom: Domain, q: Quality) -> (Mesh, Report) {
+    // 断面は遠近法を使わない（D8: 超平面の中の図形）
+    let flat_view = View { rows: view.rows.clone(), center: view.center, hidden: Vec::new(), dist: 0.0 };
+    let mut report = Report { flat: true, closed: true, ..Default::default() };
+    let mut meshes = Vec::new();
+    let mut pts = PROJECTED4.with(|b| std::mem::take(&mut *b.borrow_mut()));
+    for (set, (samples, progs)) in src.samples.iter().zip(&src.sets).enumerate() {
+        project_section_into(samples, src.dims, &flat_view, row, &mut pts);
+        let painter = Painter::new(&pts, src.k, src.div, dom).cut(value);
+        if let Some((lo, hi)) = painter.hidden_range() {
+            report.hidden = Some(report.hidden.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
+        }
+        // 平行多面体の切り口は 4 本の生成ベクトルが要る（媒介変数 4 つのときだけ）
+        let made = if src.k == 4 { splat(&painter, dom, q.cells, q.fine) } else { Splat::Flat };
+        match made {
+            Splat::Grid(mut g) => {
+                report.flat = false;
+                report.closed &= g.closed;
+                if q.fine {
+                    let fit = Fitter { set: ProgramSet::new(progs), k: src.k, ranges: &src.ranges, view: &flat_view, cut: Some((row, value)) };
+                    let herm = band(&mut g, &painter, &fit, dom);
+                    let (mut m, at) = nets(&g, dom);
+                    place(&mut m, &at, &g, &herm, &fit, src.div);
+                    meshes.push(m);
+                } else {
+                    meshes.push(nets(&g, dom).0);
+                }
+            }
+            Splat::Outside => report.flat = false,
+            Splat::Flat => report.flat_sets.push(set),
+        }
+    }
+    PROJECTED4.with(|b| *b.borrow_mut() = pts);
+    report.empty = report.flat;
+    let mesh = mesh::merge(meshes, false);
+    report.triangles = mesh.indices.len() / 3;
+    (mesh, report)
+}
+
+/// 外側の境界
+fn outline(src: &Source, view: &View, dom: Domain, q: Quality) -> (Mesh, Report) {
     let mut report = Report { flat: true, closed: true, ..Default::default() };
     let mut meshes = Vec::new();
     // 射影した標本の置き場は使い回す（▶ の毎コマで 10 MB ほどを取り直すと、ネイティブではページを OS からもらい直す
@@ -177,7 +236,7 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
                 report.flat = false;
                 report.closed &= g.closed;
                 if q.fine {
-                    let fit = Fitter { set: ProgramSet::new(progs), k: src.k, ranges: &src.ranges, view };
+                    let fit = Fitter { set: ProgramSet::new(progs), k: src.k, ranges: &src.ranges, view, cut: None };
                     let herm = band(&mut g, &painter, &fit, dom);
                     let (mut m, at) = nets(&g, dom);
                     place(&mut m, &at, &g, &herm, &fit, src.div);
@@ -200,6 +259,8 @@ pub fn boundary(src: &Source, mode: &Mode, view: &View, dom: Domain, q: Quality)
 thread_local! {
     /// [`boundary`] の、射影した標本の置き場（最後に描いた組の大きさのまま残る。N = 25・媒介変数 4 つで約 11 MB）
     static PROJECTED: std::cell::RefCell<Vec<[f64; 3]>> = const { std::cell::RefCell::new(Vec::new()) };
+    /// 断面の、回した 4 次元の標本の置き場（約 15 MB。断面を描いたことがあるときだけ）
+    static PROJECTED4: std::cell::RefCell<Vec<[f64; 4]>> = const { std::cell::RefCell::new(Vec::new()) };
 }
 
 /// [`mesh::project`] から呼ぶ: 外側の境界のメッシュ。説明に足す文を `note` に入れる。
@@ -211,6 +272,23 @@ pub fn project(a: &Apparent, view: &View, dom: Domain) -> Mesh {
 /// [`project`] と同じで、閉じた面か（表示範囲で切れていない・標本の面を混ぜていない）も返す（AC3。結果の `solid` に使う）
 pub fn project_closed(a: &Apparent, view: &View, dom: Domain) -> (Mesh, bool) {
     let (m, report) = boundary(&a.source, &a.mode, view, dom, a.quality);
+    if let Mode::Section { value, name, .. } = &a.mode {
+        // 断面: 空なら何も描かず、説明に w の範囲（D9）。厚みの無い組は描かない（標本の面に戻さない）
+        let mut m = m;
+        let c = number(*value);
+        if report.flat {
+            m.note = match report.hidden {
+                Some((lo, hi)) if lo <= *value && *value <= hi => {
+                    format!("（{name} = {c} の断面に厚みがありません。この図形の {name} は {}〜{}）", number(lo), number(hi))
+                }
+                Some((lo, hi)) => format!("（{name} = {c} の断面は空です。この図形の {name} は {}〜{}）", number(lo), number(hi)),
+                None => format!("（{name} = {c} の断面は空です）"),
+            };
+            return (m, false);
+        }
+        m.note = format!("（{name} = {c}・三角形 {} 個）", report.triangles);
+        return (m, report.closed && report.triangles > 0 && report.flat_sets.is_empty());
+    }
     let (layers, resolution) = a.sheets;
     let sheets = |sets: &[Vec<Program>]| mesh::project(&mesh::parametric_sheets_nd(sets, &a.source.ranges, layers, resolution), view, dom);
     if report.flat {
@@ -304,6 +382,50 @@ fn project_fixed<const D: usize>(samples: &[f32], view: &View, out: &mut Vec<[f6
     }));
 }
 
+/// 断面の標本: 回した 4 次元の点 (q_x, q_y, q_z, q_w)（`view` は遠近法なし。q_w は `row`）。値は [`Fitter::eval`] と同じ式
+fn project_section_into(samples: &[f32], dims: usize, view: &View, row: &crate::mesh::ViewRow, out: &mut Vec<[f64; 4]>) {
+    out.clear();
+    let dims = dims.max(1);
+    if dims == 4 {
+        let fixed = |(c0, cs): &crate::mesh::ViewRow| {
+            let mut r = [0.0; 4];
+            for (d, &c) in r.iter_mut().zip(cs) {
+                *d = c;
+            }
+            (*c0, r)
+        };
+        let rows = [fixed(&view.rows[0]), fixed(&view.rows[1]), fixed(&view.rows[2]), fixed(row)];
+        out.extend(samples.chunks_exact(4).map(|s| {
+            let p: [f64; 4] = std::array::from_fn(|d| f64::from(s[d]));
+            rows.each_ref().map(|(c0, cs)| c0 + (0..4).map(|k| cs[k] * p[k]).sum::<f64>())
+        }));
+        return;
+    }
+    let mut p = vec![0.0; dims];
+    out.extend(samples.chunks_exact(dims).map(|s| {
+        for (d, &v) in p.iter_mut().zip(s) {
+            *d = f64::from(v);
+        }
+        let q = view.apply(&p);
+        [q[0], q[1], q[2], row_at(row, &p)]
+    }));
+}
+
+/// 1 次式の行の値（`View::apply` と同じ順に足す）
+fn row_at((c0, cs): &crate::mesh::ViewRow, p: &[f64]) -> f64 {
+    c0 + cs.iter().zip(p).map(|(c, x)| c * x).sum::<f64>()
+}
+
+/// 説明に書く数（小数 3 桁まで。末尾の 0 は書かない。負は −）
+fn number(v: f64) -> String {
+    let s = format!("{:.3}", v);
+    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+    match s.as_str() {
+        "-0" => "0".into(),
+        _ => s.replace('-', "−"),
+    }
+}
+
 // ---------------------------------------------------------------------------------------------
 // 平行多面体（zonotope）
 
@@ -316,6 +438,8 @@ struct Zono {
     c: [f64; 3],
     n: [[f64; 3]; MAXF],
     b: [f64; MAXF],
+    /// 帯の中心のずれ（帯は $|\hat n \cdot (y - c) - o| \le b$。外側の境界は 0。断面の切り口は 4 つの帯の中心が 1 点に集まらない）
+    o: [f64; MAXF],
     nf: usize,
     /// 外接箱の半分の幅（広げた分を含む）
     ext: [f64; 3],
@@ -351,7 +475,7 @@ impl Zono {
         if !(gmax > 0.0) {
             return None;
         }
-        let mut z = Zono { c, n: [[0.0; 3]; MAXF], b: [0.0; MAXF], nf: 0, ext };
+        let mut z = Zono { c, n: [[0.0; 3]; MAXF], b: [0.0; MAXF], o: [0.0; MAXF], nf: 0, ext };
         // 帯の幅の最小（e を足す前）。0 に近ければ平ら
         let mut thin = f64::INFINITY;
         for i in 0..g.len() {
@@ -378,7 +502,7 @@ impl Zono {
     /// 帯ごとの余り $b - |\hat n \cdot (y - c)|$ の最小。正なら中で、値は平行多面体（広げたもの）の面までの距離
     fn slack(&self, y: [f64; 3]) -> f64 {
         let d = sub(y, self.c);
-        (0..self.nf).map(|k| self.b[k] - dot(self.n[k], d).abs()).fold(f64::INFINITY, f64::min)
+        (0..self.nf).map(|k| self.b[k] - (dot(self.n[k], d) - self.o[k]).abs()).fold(f64::INFINITY, f64::min)
     }
 
     /// 外接箱の余り（外接箱の外なら負）
@@ -401,6 +525,172 @@ fn cross(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
 
 fn finite3(p: [f64; 3]) -> bool {
     p[0].is_finite() && p[1].is_finite() && p[2].is_finite()
+}
+
+/// [`dot`] の D 次元（D = 3 なら同じ順に足す）
+fn dotn<const D: usize>(a: [f64; D], b: [f64; D]) -> f64 {
+    let mut s = a[0] * b[0];
+    for i in 1..D {
+        s += a[i] * b[i];
+    }
+    s
+}
+
+fn subn<const D: usize>(a: [f64; D], b: [f64; D]) -> [f64; D] {
+    std::array::from_fn(|i| a[i] - b[i])
+}
+
+fn finiten<const D: usize>(p: [f64; D]) -> bool {
+    p.iter().all(|v| v.is_finite())
+}
+
+/// 先頭の 3 成分（表示する 3 つの座標）
+fn xyz<const D: usize>(p: [f64; D]) -> [f64; 3] {
+    [p[0], p[1], p[2]]
+}
+
+/// D 次元の点を E 次元に（足りない成分は 0）
+fn widen<const D: usize, const E: usize>(p: [f64; D]) -> [f64; E] {
+    std::array::from_fn(|a| if a < D { p[a] } else { 0.0 })
+}
+
+/// 4 × 4 の逆行列と行列式（部分ピボットのガウスの消去法。特異なら None）
+fn invert4(a: [[f64; 4]; 4]) -> Option<([[f64; 4]; 4], f64)> {
+    let mut m = a;
+    let mut inv = [[0.0; 4]; 4];
+    for (i, row) in inv.iter_mut().enumerate() {
+        row[i] = 1.0;
+    }
+    let mut det = 1.0;
+    for col in 0..4 {
+        let piv = (col..4).max_by(|&i, &j| m[i][col].abs().total_cmp(&m[j][col].abs()))?;
+        if !(m[piv][col].abs() > 0.0) {
+            return None;
+        }
+        if piv != col {
+            m.swap(col, piv);
+            inv.swap(col, piv);
+            det = -det;
+        }
+        let p = m[col][col];
+        det *= p;
+        for c in 0..4 {
+            m[col][c] /= p;
+            inv[col][c] /= p;
+        }
+        for r in 0..4 {
+            if r == col {
+                continue;
+            }
+            let f = m[r][col];
+            if f == 0.0 {
+                continue;
+            }
+            for c in 0..4 {
+                m[r][c] -= f * m[col][c];
+                inv[r][c] -= f * inv[col][c];
+            }
+        }
+    }
+    inv.iter().flatten().all(|v| v.is_finite()).then_some((inv, det))
+}
+
+/// 断面（AC4）の 1 つの小箱の切り口: 4 次元の平行多面体 $\{c + A\lambda \mid |\lambda_i| \le H_i\}$（A の列は生成ベクトル g、
+/// $H_i = \frac12 + \varepsilon_i \lVert B_i\rVert$ は帯 i を 4 次元の距離 $\varepsilon_i = e + \sum_l |\hat N_i \cdot \beta_l|$ だけ広げたもの。
+/// $B = A^{-1}$、$\hat N_i = B_i / \lVert B_i\rVert$、β はふくらみ）を超平面 $q_w = v$ で切ったもの。
+/// $\lambda = B((y, v) - c)$ の成分は y の 1 次式なので、切り口は 3 次元の 4 つの帯の共通部分で、[`Zono`]（帯ごとのずれ o 付き）になる。
+/// 外接箱は、超平面と平行多面体の辺（32 本）の交わり（切り口の頂点）から求め、`clamp`（角の外接箱を広げたもの）に収める。
+/// 行列が特異に近い小箱（極座標の中心など。$|\det A| < 10^{-12} \prod_l |g_l|$）・切り口が空なら None。
+/// 返す数は、帯を広げた分の 3 次元の幅の最大の 2 倍（[`Models::trust`] と同じ意味。帯の値がこれより深ければ確かに中）
+fn section_cut(c: [f64; 4], g: &[[f64; 4]; MAXK], e: f64, bulge: &[[f64; 4]; MAXK], v: f64, clamp: ([f64; 3], [f64; 3])) -> Option<(Zono, f64)> {
+    let mut a = [[0.0; 4]; 4];
+    for (r, row) in a.iter_mut().enumerate() {
+        for (l, x) in row.iter_mut().enumerate() {
+            *x = g[l][r];
+        }
+    }
+    let scale: f64 = g.iter().map(|q| dotn(*q, *q).sqrt()).product();
+    let (inv, det) = invert4(a)?;
+    if !(det.abs() > 1e-12 * scale) {
+        return None;
+    }
+    let mut half = [0.0; 4];
+    let mut norm = [0.0; 4];
+    for i in 0..4 {
+        let bi = inv[i];
+        let nb = dotn(bi, bi).sqrt();
+        let unit = bi.map(|x| x / nb);
+        let grow = e + bulge.iter().map(|q| dotn(unit, *q).abs()).sum::<f64>();
+        half[i] = 0.5 + grow * nb;
+        norm[i] = nb;
+    }
+    let dw = v - c[3];
+    // 超平面が広げた平行多面体の w の範囲に入らなければ空（安い判定を先に）
+    if !(dw.abs() <= (0..4).map(|l| a[3][l].abs() * half[l]).sum::<f64>()) {
+        return None;
+    }
+    // 切り口の頂点: 辺（成分 i だけ動かし、ほかは ±H）と超平面の交わり
+    let mut lo = [f64::INFINITY; 3];
+    let mut hi = [f64::NEG_INFINITY; 3];
+    for i in 0..4 {
+        if a[3][i] == 0.0 {
+            continue;
+        }
+        for signs in 0..8u32 {
+            let mut lam = [0.0; 4];
+            let mut rest = dw;
+            let mut bit = 0;
+            for j in 0..4 {
+                if j == i {
+                    continue;
+                }
+                lam[j] = if signs >> bit & 1 == 1 { half[j] } else { -half[j] };
+                bit += 1;
+                rest -= a[3][j] * lam[j];
+            }
+            let li = rest / a[3][i];
+            if !(li.abs() <= half[i]) {
+                continue;
+            }
+            lam[i] = li;
+            for r in 0..3 {
+                let p = c[r] + (0..4).map(|l| a[r][l] * lam[l]).sum::<f64>();
+                lo[r] = lo[r].min(p);
+                hi[r] = hi[r].max(p);
+            }
+        }
+    }
+    for r in 0..3 {
+        lo[r] = lo[r].max(clamp.0[r]);
+        hi[r] = hi[r].min(clamp.1[r]);
+        if !(lo[r] <= hi[r]) {
+            return None;
+        }
+    }
+    let center: [f64; 3] = std::array::from_fn(|r| 0.5 * (lo[r] + hi[r]));
+    let ext: [f64; 3] = std::array::from_fn(|r| 0.5 * (hi[r] - lo[r]));
+    let mut z = Zono { c: center, n: [[0.0; 3]; MAXF], b: [0.0; MAXF], o: [0.0; MAXF], nf: 0, ext };
+    let shift = sub(center, xyz(c));
+    let mut trust: f64 = 0.0;
+    for i in 0..4 {
+        // λ_i = a_i · (y − center) + κ_i
+        let ai = xyz(inv[i]);
+        let kappa = inv[i][3] * dw + dot(ai, shift);
+        let la = dot(ai, ai).sqrt();
+        if !(la > 1e-9 * norm[i]) {
+            // 帯の向きがほとんど w だけ: 切り口の中で λ_i はほぼ一定
+            if kappa.abs() > half[i] {
+                return None;
+            }
+            continue;
+        }
+        z.n[z.nf] = ai.map(|x| x / la);
+        z.o[z.nf] = -kappa / la;
+        z.b[z.nf] = half[i] / la;
+        trust = trust.max((half[i] - 0.5) / la);
+        z.nf += 1;
+    }
+    (z.nf > 0).then_some((z, 2.0 * trust))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -594,9 +884,13 @@ impl Tiles {
     }
 }
 
-/// 標本の並び（t₁ がいちばん速い）と、小箱の角・平行多面体を作る道具
-struct Painter<'a> {
-    pts: &'a [[f64; 3]],
+/// 小箱の 2^k 個の角（D 次元の点）
+type Corners<const D: usize> = [[f64; D]; 1 << MAXK];
+
+/// 標本の並び（t₁ がいちばん速い）と、小箱の角・平行多面体を作る道具。点は D 次元（外側の境界は射影した 3 次元、
+/// 断面は回した 4 次元 (q_x, q_y, q_z, q_w)）
+struct Painter<'a, const D: usize> {
+    pts: &'a [[f64; D]],
     k: usize,
     div: usize,
     stride: [usize; MAXK],
@@ -604,24 +898,34 @@ struct Painter<'a> {
     corner_off: [usize; 1 << MAXK],
     /// 値が飛ぶ所の目安（表示範囲の対角線の 2 %。`param_jumps` と同じ）
     jump: f64,
+    /// 断面の値（D = 4 のとき。超平面 q_w = cut で切る）
+    cut: f64,
 }
 
-impl<'a> Painter<'a> {
-    fn new(pts: &'a [[f64; 3]], k: usize, div: usize, dom: Domain) -> Painter<'a> {
+impl<'a, const D: usize> Painter<'a, D> {
+    fn new(pts: &'a [[f64; D]], k: usize, div: usize, dom: Domain) -> Painter<'a, D> {
         let n1 = div + 1;
         let diag = (0..3).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
         let stride: [usize; MAXK] = std::array::from_fn(|i| if i < k { n1.pow(i as u32) } else { 0 });
         let corner_off = std::array::from_fn(|mask| (0..k).filter(|&i| mask >> i & 1 == 1).map(|i| stride[i]).sum());
-        Painter { pts, k, div, stride, corner_off, jump: 0.02 * diag }
+        Painter { pts, k, div, stride, corner_off, jump: 0.02 * diag, cut: f64::NAN }
+    }
+
+    /// 断面の値を決める（D = 4）
+    fn cut(self, v: f64) -> Painter<'a, D> {
+        Painter { cut: v, ..self }
     }
 }
 
-impl Painter<'_> {
+impl<const D: usize> Painter<'_, D> {
+    /// 断面か（点が 4 次元で、4 つ目が隠れた座標 q_w）
+    const SECTION: bool = D == 4;
+
     fn index(&self, s: [usize; MAXK]) -> usize {
         (0..self.k).map(|i| s[i] * self.stride[i]).sum()
     }
 
-    fn point(&self, s: [usize; MAXK]) -> [f64; 3] {
+    fn point(&self, s: [usize; MAXK]) -> [f64; D] {
         self.pts[self.index(s)]
     }
 
@@ -630,14 +934,14 @@ impl Painter<'_> {
     }
 
     /// 小箱の 2^k 個の角（NaN があれば None）
-    fn corners(&self, b: &Block) -> Option<[[f64; 3]; 1 << MAXK]> {
+    fn corners(&self, b: &Block) -> Option<Corners<D>> {
         let nc = 1usize << self.k;
-        let mut out = [[0.0; 3]; 1 << MAXK];
+        let mut out = [[0.0; D]; 1 << MAXK];
         if self.is_leaf(b) {
             let base = self.index(b.lo.map(usize::from));
             for (slot, off) in out.iter_mut().zip(&self.corner_off).take(nc) {
                 let p = self.pts[base + off];
-                if !finite3(p) {
+                if !finiten(p) {
                     return None;
                 }
                 *slot = p;
@@ -647,7 +951,7 @@ impl Painter<'_> {
         for (mask, slot) in out.iter_mut().enumerate().take(nc) {
             let s: [usize; MAXK] = std::array::from_fn(|i| usize::from(if i < self.k && mask >> i & 1 == 1 { b.hi[i] } else { b.lo[i] }));
             let p = self.point(s);
-            if !finite3(p) {
+            if !finiten(p) {
                 return None;
             }
             *slot = p;
@@ -656,29 +960,105 @@ impl Painter<'_> {
     }
 
     /// 角から、中心（角の平均）と生成ベクトル（向きごとに、その向きの辺 2^(k−1) 本の平均）
-    fn fit(&self, corner: &[[f64; 3]; 1 << MAXK]) -> ([f64; 3], [[f64; 3]; MAXK]) {
+    fn fit(&self, corner: &Corners<D>) -> ([f64; D], [[f64; D]; MAXK]) {
         match self.k {
-            1 => fit_k::<1>(corner),
-            2 => fit_k::<2>(corner),
-            3 => fit_k::<3>(corner),
-            _ => fit_k::<4>(corner),
+            1 => fit_k::<1, D>(corner),
+            2 => fit_k::<2, D>(corner),
+            3 => fit_k::<3, D>(corner),
+            _ => fit_k::<4, D>(corner),
         }
     }
 
     /// 角の、1 次式 $c + \sum_i (\pm\frac12) g_i$ からのずれの最大（1 目のセル）
-    fn corner_deviation(&self, corner: &[[f64; 3]; 1 << MAXK], c: [f64; 3], g: &[[f64; 3]; MAXK]) -> f64 {
+    fn corner_deviation(&self, corner: &Corners<D>, c: [f64; D], g: &[[f64; D]; MAXK]) -> f64 {
         match self.k {
-            1 => corner_deviation_k::<1>(corner, c, g),
-            2 => corner_deviation_k::<2>(corner, c, g),
-            3 => corner_deviation_k::<3>(corner, c, g),
-            _ => corner_deviation_k::<4>(corner, c, g),
+            1 => corner_deviation_k::<1, D>(corner, c, g),
+            2 => corner_deviation_k::<2, D>(corner, c, g),
+            3 => corner_deviation_k::<3, D>(corner, c, g),
+            _ => corner_deviation_k::<4, D>(corner, c, g),
         }
     }
 
+    /// 標本の隠れた座標 q_w（D = 4）の最小・最大（断面が空のときの説明。D9）。標本の最大・最小の点で、向きごとに
+    /// となりの 2 点と放物線を合わせて、標本の間の山・谷を足す（デュオシリンダーの w = t₄ sin t₂ の 1 は標本の間にある）
+    fn hidden_range(&self) -> Option<(f64, f64)> {
+        if !Self::SECTION {
+            return None;
+        }
+        let w = |at: usize| self.pts[at][D - 1];
+        let (mut lo, mut hi) = ((usize::MAX, f64::INFINITY), (usize::MAX, f64::NEG_INFINITY));
+        for at in 0..self.pts.len() {
+            let v = w(at);
+            if v.is_finite() {
+                if v < lo.1 {
+                    lo = (at, v);
+                }
+                if v > hi.1 {
+                    hi = (at, v);
+                }
+            }
+        }
+        if lo.0 == usize::MAX {
+            return None;
+        }
+        let n1 = self.div + 1;
+        // 頂点の値（上に凸なら山、下に凸なら谷の高さ）を足す
+        let refine = |(at, b): (usize, f64), up: bool| {
+            let mut out = b;
+            for i in 0..self.k {
+                let s = at / self.stride[i] % n1;
+                if s == 0 || s == self.div {
+                    continue;
+                }
+                let (a, c) = (w(at - self.stride[i]), w(at + self.stride[i]));
+                let curve = a - 2.0 * b + c;
+                if !(a.is_finite() && c.is_finite()) || (up && !(curve < 0.0)) || (!up && !(curve > 0.0)) {
+                    continue;
+                }
+                out -= (c - a).powi(2) / (8.0 * curve);
+            }
+            out
+        };
+        Some((refine(lo, false), refine(hi, true)))
+    }
+
+    /// 断面（D = 4）で塗る格子の箱: 隠れた座標が断面の値に近い標本（小箱をまたぐ 1 目の差 × (k + 1) 以内）の、
+    /// 表示する 3 つの座標の外接箱。超平面と交わる 1 目のセルの角は、どれも値から k 目分の差の中にある
+    fn section_box(&self) -> Option<([f64; 3], [f64; 3])> {
+        let (pts, k, n1) = (self.pts, self.k, self.div + 1);
+        let mut step: f64 = 0.0;
+        for i in 0..k {
+            let st = self.stride[i];
+            let outer = pts.len() / (st * n1);
+            for o in 0..outer {
+                for s in 0..self.div {
+                    let base = o * st * n1 + s * st;
+                    for at in base..base + st {
+                        let d = (pts[at + st][D - 1] - pts[at][D - 1]).abs();
+                        if d.is_finite() {
+                            step = step.max(d);
+                        }
+                    }
+                }
+            }
+        }
+        let reach = (k + 1) as f64 * step;
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for p in pts {
+            if (p[D - 1] - self.cut).abs() <= reach && finiten(*p) {
+                for a in 0..3 {
+                    lo[a] = lo[a].min(p[a]);
+                    hi[a] = hi[a].max(p[a]);
+                }
+            }
+        }
+        (lo[0] <= hi[0]).then_some((lo, hi))
+    }
 
     /// 小箱の中の全部の標本の、1 次式 $c + \sum_i \lambda_i g_i$（$\lambda_i \in [-\frac12, \frac12]$）からのずれの最大。
     /// `limit` を超えた・NaN があれば None（途中でやめる）
-    fn deviation(&self, b: &Block, c: [f64; 3], g: &[[f64; 3]; MAXK], limit: f64) -> Option<f64> {
+    fn deviation(&self, b: &Block, c: [f64; D], g: &[[f64; D]; MAXK], limit: f64) -> Option<f64> {
         let k = self.k;
         let span: [f64; MAXK] = std::array::from_fn(|i| if i < k { f64::from(b.hi[i] - b.lo[i]).max(1.0) } else { 1.0 });
         let lim2 = limit * limit;
@@ -686,7 +1066,7 @@ impl Painter<'_> {
         // 0 番目の向きの λ g₀（どの行も同じなので先に。行が長ければ、その場で）
         let n0 = usize::from(b.hi[0] - b.lo[0]);
         const ROW: usize = 64;
-        let mut along = [[0.0; 3]; ROW];
+        let mut along = [[0.0; D]; ROW];
         for (t, v) in along.iter_mut().enumerate().take((n0 + 1).min(ROW)) {
             let lam = t as f64 / span[0] - 0.5;
             *v = g[0].map(|x| lam * x);
@@ -699,7 +1079,7 @@ impl Painter<'_> {
             for i in 1..k {
                 s[i] = usize::from(b.lo[i]) + off[i];
                 let lam = off[i] as f64 / span[i] - 0.5;
-                for a in 0..3 {
+                for a in 0..D {
                     base[a] += lam * g[i][a];
                 }
             }
@@ -712,8 +1092,8 @@ impl Painter<'_> {
                     let lam = t as f64 / span[0] - 0.5;
                     g[0].map(|x| lam * x)
                 };
-                let d = [p[0] - base[0] - l[0], p[1] - base[1] - l[1], p[2] - base[2] - l[2]];
-                let d2 = dot(d, d);
+                let d: [f64; D] = std::array::from_fn(|a| p[a] - base[a] - l[a]);
+                let d2 = dotn(d, d);
                 // NaN も「超えた」にする
                 if !(d2 <= lim2) {
                     return None;
@@ -738,10 +1118,10 @@ impl Painter<'_> {
 
     /// 小箱の中の全部の標本の外接箱と、標本の間のふくらみの見積もり（向きごとの 1 目の辺の長さの最大の和の 1/4）。
     /// 定義されない点があれば None
-    fn sample_box(&self, b: &Block) -> Option<([f64; 3], [f64; 3], f64)> {
+    fn sample_box(&self, b: &Block) -> Option<([f64; D], [f64; D], f64)> {
         let k = self.k;
-        let mut lo = [f64::INFINITY; 3];
-        let mut hi = [f64::NEG_INFINITY; 3];
+        let mut lo = [f64::INFINITY; D];
+        let mut hi = [f64::NEG_INFINITY; D];
         let mut step = [0.0f64; MAXK];
         // 0 番目の向き（標本が続いて並ぶ向き）の行ごとに。行の位置は、ほかの向きの lo からのずれ
         let n0 = usize::from(b.hi[0] - b.lo[0]);
@@ -757,21 +1137,21 @@ impl Painter<'_> {
             for t in 0..=n0 {
                 let at = start + t;
                 let p = self.pts[at];
-                if !finite3(p) {
+                if !finiten(p) {
                     return None;
                 }
-                for a in 0..3 {
+                for a in 0..D {
                     lo[a] = lo[a].min(p[a]);
                     hi[a] = hi[a].max(p[a]);
                 }
                 if t < n0 {
-                    let d = sub(self.pts[at + 1], p);
-                    step[0] = step[0].max(dot(d, d));
+                    let d = subn(self.pts[at + 1], p);
+                    step[0] = step[0].max(dotn(d, d));
                 }
                 for i in 1..k {
                     if up[i] {
-                        let d = sub(self.pts[at + self.stride[i]], p);
-                        step[i] = step[i].max(dot(d, d));
+                        let d = subn(self.pts[at + self.stride[i]], p);
+                        step[i] = step[i].max(dotn(d, d));
                     }
                 }
             }
@@ -793,7 +1173,7 @@ impl Painter<'_> {
     }
 
     /// 標本の 1 目のセルで、向き i の 2 階差分（角 `s` で。端なら内側へずらす）。そのセルの辺のふくらみの元
-    fn second_diff(&self, s: [usize; MAXK], i: usize) -> Option<[f64; 3]> {
+    fn second_diff(&self, s: [usize; MAXK], i: usize) -> Option<[f64; D]> {
         if self.div < 2 {
             return None;
         }
@@ -802,25 +1182,25 @@ impl Painter<'_> {
         let at = self.index(m);
         let st = self.stride[i];
         let (pa, pm, pb) = (self.pts[at - st], self.pts[at], self.pts[at + st]);
-        let d = [pa[0] - 2.0 * pm[0] + pb[0], pa[1] - 2.0 * pm[1] + pb[1], pa[2] - 2.0 * pm[2] + pb[2]];
-        finite3(d).then_some(d)
+        let d: [f64; D] = std::array::from_fn(|a| pa[a] - 2.0 * pm[a] + pb[a]);
+        finiten(d).then_some(d)
     }
 
     /// 標本の 1 目のセル（角の番号 lo）の、向き i の辺 2^(k−1) 本の平均（[`Painter::fit`] の生成ベクトルと同じ。
     /// 定義されない点があれば None）
-    fn cell_edge(&self, lo: [usize; MAXK], i: usize) -> Option<[f64; 3]> {
+    fn cell_edge(&self, lo: [usize; MAXK], i: usize) -> Option<[f64; D]> {
         let base = self.index(lo);
         let st = self.stride[i];
-        let mut sum = [0.0; 3];
+        let mut sum = [0.0; D];
         for (mask, off) in self.corner_off.iter().enumerate().take(1 << self.k) {
             if mask >> i & 1 == 1 {
                 continue;
             }
-            let d = sub(self.pts[base + off + st], self.pts[base + off]);
-            if !finite3(d) {
+            let d = subn(self.pts[base + off + st], self.pts[base + off]);
+            if !finiten(d) {
                 return None;
             }
-            for a in 0..3 {
+            for a in 0..D {
                 sum[a] += d[a];
             }
         }
@@ -834,13 +1214,13 @@ impl Painter<'_> {
     /// (b) 両どなりと逆を向き、短いほうのとなりの 1.5 倍より長い（1/x 型の極。極がセルの α の所にあると、となりとの長さの比は
     /// (1+α)/(1−α) と (2−α)/α で、両方 4 を超えることはないが、極をまたぐ辺だけ逆を向く。ふつうのたたみでは両どなりが互いに
     /// 逆を向くので (b) にならない）
-    fn jumps(&self, b: &Block, g: &[[f64; 3]; MAXK]) -> bool {
+    fn jumps(&self, b: &Block, g: &[[f64; D]; MAXK]) -> bool {
         let lo: [usize; MAXK] = b.lo.map(usize::from);
         (0..self.k).any(|i| {
             if b.hi[i] - b.lo[i] != 1 {
                 return false;
             }
-            let len = dot(g[i], g[i]).sqrt();
+            let len = dotn(g[i], g[i]).sqrt();
             if len <= self.jump {
                 return false;
             }
@@ -855,7 +1235,7 @@ impl Painter<'_> {
                 self.cell_edge(a, i)
             });
             let near = [before.flatten(), after.flatten()];
-            let lens = near.map(|v| v.map(|v| dot(v, v).sqrt()));
+            let lens = near.map(|v| v.map(|v| dotn(v, v).sqrt()));
             // (a) 段差
             let seen = lens.iter().flatten().count();
             if seen > 0 && lens.iter().flatten().all(|&l| len > 4.0 * l) {
@@ -863,40 +1243,83 @@ impl Painter<'_> {
             }
             // (b) 1/x 型の極
             match (near, lens) {
-                ([Some(p), Some(q)], [Some(lp), Some(lq)]) => dot(g[i], p) < 0.0 && dot(g[i], q) < 0.0 && len > 1.5 * lp.min(lq),
+                ([Some(p), Some(q)], [Some(lp), Some(lq)]) => dotn(g[i], p) < 0.0 && dotn(g[i], q) < 0.0 && len > 1.5 * lp.min(lq),
                 _ => false,
             }
         })
     }
 
-    /// 小箱の平行多面体（広げたもの）。標本の 1 目のセルなら、2 階差分のふくらみ（弧と弦の差 |Δ²|/8）を向きごとに足す
-    fn zono(&self, b: &Block, c: [f64; 3], g: &[[f64; 3]; MAXK], eps: f64) -> Option<Zono> {
+    /// 小箱の平行多面体（広げたもの）。標本の 1 目のセルなら、2 階差分のふくらみ（弧と弦の差 |Δ²|/8）を向きごとに足す。
+    /// 断面（D = 4）は、その切り口（[`Painter::section_zono`]）
+    fn zono(&self, b: &Block, corner: &Corners<D>, c: [f64; D], g: &[[f64; D]; MAXK], eps: f64) -> Option<Zono> {
+        if Self::SECTION {
+            return self.section_zono(b, corner, c, g, eps).map(|z| z.0);
+        }
         let k = self.k;
-        let bulge = self.bulges(b, g);
+        let bulge = self.bulges(b, g).map(xyz);
+        let g3 = g.map(xyz);
         let more = |n: [f64; 3]| bulge.iter().take(k).map(|a| dot(n, *a).abs()).sum::<f64>();
-        Zono::new(c, &g[..k], b.e + eps, more)
+        Zono::new(xyz(c), &g3[..k], b.e + eps, more)
+    }
+
+    /// 塗る範囲の見積もりに足す量: 小箱の像（広げた平行多面体）は、角の外接箱をこれだけ広げた中にある
+    /// （1 目のセルのふくらみは |Δ²| ≤ |g| の向きだけ使うので、向きごとに |g|/8 まで）
+    fn pad(&self, b: &Block, g: &[[f64; D]; MAXK], eps: f64) -> f64 {
+        2.0 * b.e + eps + if self.is_leaf(b) { (0..self.k).map(|i| dotn(g[i], g[i]).sqrt()).sum::<f64>() / 8.0 } else { 0.0 }
+    }
+
+    /// 断面（D = 4）の小箱の切り口と、帯を広げた分の深さの見積もり（[`section_cut`]）。外接箱は角の外接箱を
+    /// [`Painter::pad`] だけ広げた中に収める（区画で飛ばす判定と同じ範囲）
+    fn section_zono(&self, b: &Block, corner: &Corners<D>, c: [f64; D], g: &[[f64; D]; MAXK], eps: f64) -> Option<(Zono, f64)> {
+        if self.k != 4 {
+            return None;
+        }
+        let bulge = self.bulges(b, g).map(widen::<D, 4>);
+        let pad = self.pad(b, g, eps);
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for p in &corner[..1 << self.k] {
+            for a in 0..3 {
+                lo[a] = lo[a].min(p[a] - pad);
+                hi[a] = hi[a].max(p[a] + pad);
+            }
+        }
+        section_cut(widen(c), &g.map(widen::<D, 4>), b.e + eps, &bulge, self.cut, (lo, hi))
+    }
+
+    /// 断面（D = 4）で、小箱の像の隠れた座標の範囲（角の範囲を [`Painter::pad`] だけ広げたもの）が断面の値を含まない
+    fn misses_cut(&self, corner: &Corners<D>, pad: f64) -> bool {
+        if !Self::SECTION {
+            return false;
+        }
+        let (mut lo, mut hi) = (f64::INFINITY, f64::NEG_INFINITY);
+        for p in &corner[..1 << self.k] {
+            lo = lo.min(p[D - 1]);
+            hi = hi.max(p[D - 1]);
+        }
+        !(lo - pad <= self.cut && self.cut <= hi + pad)
     }
 
     /// 1 目のセルの曲がりのふくらみ: 向き i ごとに、セルの 2 つの角（lo と hi）での Δ²/8 の大きいほう（無ければ 0。
     /// 大きい小箱は 0。曲がりはずれ e に入っている）
-    fn bulges(&self, b: &Block, g: &[[f64; 3]; MAXK]) -> [[f64; 3]; MAXK] {
+    fn bulges(&self, b: &Block, g: &[[f64; D]; MAXK]) -> [[f64; D]; MAXK] {
         let k = self.k;
-        let mut bulge = [[0.0; 3]; MAXK];
+        let mut bulge = [[0.0; D]; MAXK];
         if self.is_leaf(b) {
             let lo: [usize; MAXK] = b.lo.map(usize::from);
             let hi: [usize; MAXK] = b.hi.map(usize::from);
             for (i, out) in bulge.iter_mut().enumerate().take(k) {
-                let g2 = dot(g[i], g[i]);
+                let g2 = dotn(g[i], g[i]);
                 let mut best = 0.0;
                 for s in [lo, hi] {
                     // 2 階差分が 1 階より大きい所はなめらかでない（飛びのとなり）ので使わない
                     if let Some(d) = self.second_diff(s, i) {
-                        let d2 = dot(d, d);
+                        let d2 = dotn(d, d);
                         if d2 <= g2 && d2 > best {
                             best = d2;
                             // 辺の向きの成分は、辺の上を速さを変えて進むだけ（|Δ²| ≤ |g| なら辺の端を行き過ぎない）なので除く
                             // （tan の極のとなりのように、まっすぐだが速さの大きく変わる辺で、像を両側へ大きく広げていた）
-                            let along = dot(d, g[i]) / g2;
+                            let along = dotn(d, g[i]) / g2;
                             *out = std::array::from_fn(|a| (d[a] - along * g[i][a]) / 8.0);
                         }
                     }
@@ -908,19 +1331,19 @@ impl Painter<'_> {
 }
 
 /// [`Painter::fit`] の中身（k = K）
-fn fit_k<const K: usize>(corner: &[[f64; 3]; 1 << MAXK]) -> ([f64; 3], [[f64; 3]; MAXK]) {
+fn fit_k<const K: usize, const D: usize>(corner: &Corners<D>) -> ([f64; D], [[f64; D]; MAXK]) {
     let nc = 1usize << K;
-    let mut c = [0.0; 3];
-    let mut g = [[0.0; 3]; MAXK];
+    let mut c = [0.0; D];
+    let mut g = [[0.0; D]; MAXK];
     for mask in 0..nc {
         let p = corner[mask];
-        for a in 0..3 {
+        for a in 0..D {
             c[a] += p[a];
         }
         for (i, gi) in g.iter_mut().enumerate().take(K) {
             if mask >> i & 1 == 0 {
                 let q = corner[mask | 1 << i];
-                for a in 0..3 {
+                for a in 0..D {
                     gi[a] += q[a] - p[a];
                 }
             }
@@ -931,17 +1354,17 @@ fn fit_k<const K: usize>(corner: &[[f64; 3]; 1 << MAXK]) -> ([f64; 3], [[f64; 3]
 }
 
 /// [`Painter::corner_deviation`] の中身（k = K）
-fn corner_deviation_k<const K: usize>(corner: &[[f64; 3]; 1 << MAXK], c: [f64; 3], g: &[[f64; 3]; MAXK]) -> f64 {
+fn corner_deviation_k<const K: usize, const D: usize>(corner: &Corners<D>, c: [f64; D], g: &[[f64; D]; MAXK]) -> f64 {
     let mut worst: f64 = 0.0;
     for (mask, p) in corner.iter().enumerate().take(1 << K) {
-        let mut d = sub(*p, c);
+        let mut d = subn(*p, c);
         for (i, gi) in g.iter().enumerate().take(K) {
             let s = if mask >> i & 1 == 1 { 0.5 } else { -0.5 };
-            for a in 0..3 {
+            for a in 0..D {
                 d[a] -= s * gi[a];
             }
         }
-        worst = worst.max(dot(d, d));
+        worst = worst.max(dotn(d, d));
     }
     worst.sqrt()
 }
@@ -950,23 +1373,35 @@ fn corner_deviation_k<const K: usize>(corner: &[[f64; 3]; 1 << MAXK], c: [f64; 3
 /// `fine`（後で縁を式の上へ寄せる）なら、塗る範囲が全部「中の点だけの区画」に入る小箱は塗らない（中・外が変わらず、
 /// 変わるのは深さだけ。深さは帯の点を選ぶのに使うだけで、浅ければその点をいちばん近い点で確かめる）。
 /// 粗い版は深さで縁の位置を決めるので、点の 6 方向のとなりまで中の「決まった区画」だけを飛ばす
-fn splat(painter: &Painter, dom: Domain, m: usize, fine: bool) -> Splat {
+fn splat<const D: usize>(painter: &Painter<D>, dom: Domain, m: usize, fine: bool) -> Splat {
     splat_with(painter, dom, m, fine, true)
 }
 
-/// [`splat`] の中身。`skip` が false なら、区画を見て飛ばす・塗る点を減らすことを全部やめる（同じ面になることを確かめるテスト用）
-fn splat_with(painter: &Painter, dom: Domain, m: usize, fine: bool, skip: bool) -> Splat {
+/// [`splat`] の中身。`skip` が false なら、区画を見て飛ばす・塗る点を減らすことを全部やめる（同じ面になることを確かめるテスト用）。
+/// 断面（D = 4）は、隠れた座標の範囲が断面の値を含まない小箱を飛ばし、塗る形は小箱の切り口（[`Painter::section_zono`]）。
+/// 区画で飛ばす工夫・点の範囲の 1 次式は外側の境界と同じ
+fn splat_with<const D: usize>(painter: &Painter<D>, dom: Domain, m: usize, fine: bool, skip: bool) -> Splat {
     let (pts, k, div) = (painter.pts, painter.k, painter.div);
-    let mut lo = [f64::INFINITY; 3];
-    let mut hi = [f64::NEG_INFINITY; 3];
-    for &p in pts {
-        if finite3(p) {
-            for a in 0..3 {
-                lo[a] = lo[a].min(p[a]);
-                hi[a] = hi[a].max(p[a]);
+    let section = Painter::<D>::SECTION;
+    let (lo, hi) = if section {
+        match painter.section_box() {
+            Some(b) => b,
+            None => return Splat::Flat,
+        }
+    } else {
+        let mut lo = [f64::INFINITY; 3];
+        let mut hi = [f64::NEG_INFINITY; 3];
+        for &p in pts {
+            let p = xyz(p);
+            if finite3(p) {
+                for a in 0..3 {
+                    lo[a] = lo[a].min(p[a]);
+                    hi[a] = hi[a].max(p[a]);
+                }
             }
         }
-    }
+        (lo, hi)
+    };
     if !(lo[0] <= hi[0]) {
         return Splat::Flat;
     }
@@ -1021,12 +1456,24 @@ fn splat_with(painter: &Painter, dom: Domain, m: usize, fine: bool, skip: bool) 
             continue;
         };
         // 大きい小箱: 角の外接箱が決まった区画の中なら、中の標本全部の外接箱を調べ、それも決まった区画の中なら
-        // 中の小箱を全部飛ばす（分けてから 1 目ずつ確かめるより速い。決まった区画の中は、どう塗っても面が変わらない）
+        // 中の小箱を全部飛ばす（分けてから 1 目ずつ確かめるより速い。決まった区画の中は、どう塗っても面が変わらない）。
+        // 断面は、中の標本の隠れた座標の範囲（と標本の間のふくらみ）が断面の値を含まなければ、分けずに飛ばす
         if !leaf {
             let inside = |lo: &[[f64; 3]], pad: f64| corner_box(&grid, lo, pad).map_or(away, |(ilo, ihi)| skip && tiles.skip(ilo, ihi, fine));
-            if inside(&corner[..1 << k], eps) {
+            let corner3: [[f64; 3]; 1 << MAXK] = corner.map(xyz);
+            if section {
+                let sb = painter.sample_box(&b);
+                if let Some((lo, hi, pad)) = sb {
+                    if !(lo[D - 1] - pad - eps <= painter.cut && painter.cut <= hi[D - 1] + pad + eps) {
+                        continue;
+                    }
+                    if inside(&corner3[..1 << k], eps) && inside(&[xyz(lo), xyz(hi)], pad + eps) {
+                        continue;
+                    }
+                }
+            } else if inside(&corner3[..1 << k], eps) {
                 if let Some((lo, hi, pad)) = painter.sample_box(&b) {
-                    if inside(&[lo, hi], pad + eps) {
+                    if inside(&[xyz(lo), xyz(hi)], pad + eps) {
                         continue;
                     }
                 }
@@ -1053,11 +1500,16 @@ fn splat_with(painter: &Painter, dom: Domain, m: usize, fine: bool, skip: bool) 
         }
         // 塗る範囲が全部決まった区画（`fine` なら中の区画）なら飛ばす。先に、角の外接箱をずれ・ふくらみの上限だけ
         // 広げた範囲（平行多面体の外接箱を含む）で安く見て、次に平行多面体の外接箱の中の格子点（塗る点の全部）で見る
-        let pad = 2.0 * e + eps + if leaf { (0..k).map(|i| dot(g[i], g[i]).sqrt()).sum::<f64>() / 8.0 } else { 0.0 };
         b.e = e;
-        let Some((ilo, ihi)) = corner_box(&grid, &corner[..1 << k], pad) else {
+        let pad = painter.pad(&b, &g, eps);
+        // 断面: 隠れた座標の範囲が断面の値を含まない小箱（ほとんど全部）は、ここで終わり
+        if painter.misses_cut(&corner, pad) {
+            continue;
+        }
+        let corner3: [[f64; 3]; 1 << MAXK] = corner.map(xyz);
+        let Some((ilo, ihi)) = corner_box(&grid, &corner3[..1 << k], pad) else {
             // 格子の外: 厚みがあるかだけ見る
-            away = away || (!(leaf && painter.jumps(&b, &g)) && painter.zono(&b, c, &g, eps).is_some());
+            away = away || (!(leaf && painter.jumps(&b, &g)) && painter.zono(&b, &corner, c, &g, eps).is_some());
             continue;
         };
         if skip && tiles.skip(ilo, ihi, fine) {
@@ -1066,19 +1518,34 @@ fn splat_with(painter: &Painter, dom: Domain, m: usize, fine: bool, skip: bool) 
         if leaf && painter.jumps(&b, &g) {
             continue;
         }
-        // 平行多面体の外接箱（帯の向きより安い）で飛ばすか見てから、帯の向きを求める。平らな（帯の向きが無い）小箱は
-        // 今までどおり、格子の外でも厚みのある小箱にしない
-        let bulge = painter.bulges(&b, &g);
-        let more = |n: [f64; 3]| bulge.iter().take(k).map(|a| dot(n, *a).abs()).sum::<f64>();
-        let ext = Zono::extent(&g[..k], b.e + eps, &more);
-        let Some((ilo, ihi)) = grid.span_of(c, ext) else {
-            away = away || Zono::with_extent(c, &g[..k], b.e + eps, &more, ext).is_some();
-            continue;
+        let z = if section {
+            // 断面: 切り口の外接箱は頂点から求める（帯の向きと同時に出る）
+            let Some((z, _)) = painter.section_zono(&b, &corner, c, &g, eps) else { continue };
+            let Some((ilo, ihi)) = grid.span(&z) else {
+                away = true;
+                continue;
+            };
+            if skip && tiles.skip(ilo, ihi, fine) {
+                continue;
+            }
+            z
+        } else {
+            // 平行多面体の外接箱（帯の向きより安い）で飛ばすか見てから、帯の向きを求める。平らな（帯の向きが無い）小箱は
+            // 今までどおり、格子の外でも厚みのある小箱にしない
+            let bulge = painter.bulges(&b, &g).map(xyz);
+            let (c, g) = (xyz(c), g.map(xyz));
+            let more = |n: [f64; 3]| bulge.iter().take(k).map(|a| dot(n, *a).abs()).sum::<f64>();
+            let ext = Zono::extent(&g[..k], b.e + eps, &more);
+            let Some((ilo, ihi)) = grid.span_of(c, ext) else {
+                away = away || Zono::with_extent(c, &g[..k], b.e + eps, &more, ext).is_some();
+                continue;
+            };
+            if skip && tiles.skip(ilo, ihi, fine) {
+                continue;
+            }
+            let Some(z) = Zono::with_extent(c, &g[..k], b.e + eps, &more, ext) else { continue };
+            z
         };
-        if skip && tiles.skip(ilo, ihi, fine) {
-            continue;
-        }
-        let Some(z) = Zono::with_extent(c, &g[..k], b.e + eps, &more, ext) else { continue };
         let id = grid.blocks.len() as u32;
         grid.blocks.push(b);
         // 塗る点を減らす: 決まった区画は面に効かない。`fine` なら中の区画も（深さは帯の点を選ぶのに使うだけ）
@@ -1147,7 +1614,7 @@ fn paint_inside(grid: &mut Grid, tiles: &mut Tiles, z: &Zono, id: u32, trim: u8)
     let mut sy = [0.0; MAXF];
     let mut sz = [0.0; MAXF];
     for f in 0..nf {
-        base[f] = dot(z.n[f], sub(grid.lo, z.c));
+        base[f] = dot(z.n[f], sub(grid.lo, z.c)) - z.o[f];
         sx[f] = z.n[f][0] * h;
         sy[f] = z.n[f][1] * h;
         sz[f] = z.n[f][2] * h;
@@ -1266,7 +1733,7 @@ fn paint_inside(grid: &mut Grid, tiles: &mut Tiles, z: &Zono, id: u32, trim: u8)
     }
 }
 
-impl Painter<'_> {
+impl<const D: usize> Painter<'_, D> {
     /// 中の点のとなり（6 方向）にある外の点に、となりの中の点を塗った小箱の平行多面体からはみ出した量を入れる
     /// （Surface Nets の交わる位置は φ の 1 次の補間なので、縁の両側の値が距離に比例していると位置が合う）
     fn outside(&self, grid: &mut Grid, eps: f64) {
@@ -1282,7 +1749,7 @@ impl Painter<'_> {
                 let b = grid.blocks[id as usize];
                 let z = self.corners(&b).and_then(|corner| {
                     let (c, g) = self.fit(&corner);
-                    self.zono(&b, c, &g, eps)
+                    self.zono(&b, &corner, c, &g, eps)
                 });
                 *slot = (id, z);
             }
@@ -1451,6 +1918,9 @@ fn nets(g: &Grid, dom: Domain) -> (Mesh, Vec<[f64; 3]>) {
 const TAU: f64 = 1e-4;
 /// いちばん近い点の距離がこれ（h に対して）より大きければ局所解とみなして使わない（帯の点から像までは 1 目ほど）
 const LOCAL: f64 = 2.0;
+/// 断面の [`LOCAL`]。隠れた座標が小箱の中で山・谷になる所では、塗る段が 2 目より外まで塗ることがある
+/// （デュオシリンダーの w = 0.99 で 2.4 目）。その点を外と直せるよう広げる
+const SECTION_LOCAL: f64 = 6.0;
 /// レーベンバーグ・マーカートの反復の上限
 const LM_ITERS: usize = 60;
 /// ヤコビ行列の前進差分の幅（媒介変数の範囲の幅に対して）
@@ -1470,17 +1940,31 @@ const GN_MU: f64 = 1e-3;
 /// 減衰 μ の始めの値（$J^\top J$ の対角の平均に対して。出発点は 1 目ほどの所なので小さく）
 const MU0: f64 = 1e-4;
 
+/// 断面の帯で、食い違う点の周りを足してやり直す回数の上限（外側の境界は 1 回）
+const SECTION_ROUNDS: usize = 16;
+
 /// [`Fitter::nearest`] で、いっしょに進める出発点の数
 const BATCH: usize = 2048;
 
-/// いちばん近い点: 媒介変数（[0, 1]^k にそろえた座標）、その像 q = G(p)、距離 |y − q|
+/// [`Fitter::nearest`] の残差の空間: 表示する 3 つの座標と、断面なら 4 つ目 $\sqrt\omega\,q_w$（外側の境界は 0）
+type V4 = [f64; 4];
+
+/// いちばん近い点: 媒介変数（[0, 1]^k にそろえた座標）、その像 G(p)（4 つ目は [`V4`]）、距離（残差の長さ。断面は
+/// $\sqrt{|y - q|^2 + \omega (c - q_w)^2}$）
 #[derive(Clone, Copy, Debug)]
 struct Near {
     u: [f64; MAXK],
-    q: [f64; 3],
+    g: V4,
     dist: f64,
-    /// q でのヤコビ行列（列 c は ∂G/∂u_c）
-    jac: [[f64; 3]; MAXK],
+    /// g でのヤコビ行列（列 c は ∂G/∂u_c）
+    jac: [V4; MAXK],
+}
+
+impl Near {
+    /// 表示する 3 つの座標の像 q
+    fn q(&self) -> [f64; 3] {
+        xyz(self.g)
+    }
 }
 
 /// 外の格子点のいちばん近い点 q と外向きの法線 n（Dual Contouring のヘルミートデータ）。u は q の媒介変数（次の出発点に使う）
@@ -1489,8 +1973,9 @@ struct Herm {
     q: [f64; 3],
     n: [f64; 3],
     u: [f64; MAXK],
-    /// q でのヤコビ行列（頂点を寄せるときの出発点に、計算し直さずに使う）
-    jac: [[f64; 3]; MAXK],
+    /// q の像（4 つ目まで）とヤコビ行列（頂点を寄せるときの出発点に、計算し直さずに使う）
+    g: V4,
+    jac: [V4; MAXK],
 }
 
 /// 式 G = P∘F を、媒介変数の箱を [0, 1]^k にそろえた座標 u で計算する道具
@@ -1499,11 +1984,23 @@ struct Fitter<'a> {
     k: usize,
     ranges: &'a [(f64, f64)],
     view: &'a View,
+    /// 断面（AC4）: 隠れた座標の行と断面の値。残差に 4 つ目 $\sqrt\omega\,(c - q_w(F(p)))$ を足す
+    cut: Option<(&'a crate::mesh::ViewRow, f64)>,
 }
 
 impl Fitter<'_> {
-    /// u の列の G（3 次元。定義されない点・視点の後ろは NaN）を `out` に入れる
-    fn eval(&self, us: &[[f64; MAXK]], out: &mut Vec<[f64; 3]>) {
+    /// いちばん近い点の距離がこれ（h に対して）より大きければ局所解とみなす（[`LOCAL`]。断面は [`SECTION_LOCAL`]）
+    fn local(&self) -> f64 {
+        if self.cut.is_some() { SECTION_LOCAL } else { LOCAL }
+    }
+
+    /// 格子点 y を残差の空間へ（断面なら 4 つ目は $\sqrt\omega\,c$）
+    fn target(&self, y: [f64; 3]) -> V4 {
+        [y[0], y[1], y[2], self.cut.map_or(0.0, |(_, v)| SQRT_OMEGA * v)]
+    }
+
+    /// u の列の G（表示する 3 つの座標と、断面なら $\sqrt\omega\,q_w$。定義されない点・視点の後ろは NaN）を `out` に入れる
+    fn eval(&self, us: &[[f64; MAXK]], out: &mut Vec<V4>) {
         out.clear();
         let dims = self.set.len().max(1);
         let mut cols: Vec<Vec<f64>> = vec![Vec::with_capacity(CHUNK); self.k];
@@ -1517,7 +2014,10 @@ impl Fitter<'_> {
             let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
             vals.clear();
             self.set.eval_points(&inputs, chunk.len(), &mut vals);
-            out.extend(vals.chunks_exact(dims).map(|p| self.view.apply(p)));
+            out.extend(vals.chunks_exact(dims).map(|p| {
+                let q = self.view.apply(p);
+                [q[0], q[1], q[2], self.cut.map_or(0.0, |(row, _)| SQRT_OMEGA * row_at(row, p))]
+            }));
         }
     }
 
@@ -1534,14 +2034,15 @@ impl Fitter<'_> {
         for (y, list) in seeds.iter().enumerate() {
             for seed in list.iter() {
                 let u = seed.u.map(|v| v.clamp(0.0, 1.0));
-                let mut r = Run { y, u, g: [f64::NAN; 3], cost: f64::INFINITY, jac: [[0.0; 3]; MAXK], trial: u, pred: 0.0, mu: MU0, nu: 2.0, second: [[0.0; MAXK]; MAXK], back: None, live: true };
+                let mut r = Run { y, u, g: [f64::NAN; 4], cost: f64::INFINITY, jac: [[0.0; 4]; MAXK], trial: u, pred: 0.0, mu: MU0, nu: 2.0, second: [[0.0; MAXK]; MAXK], back: None, live: true };
                 if let Some((g, jac)) = seed.known {
                     // 計算済みの出発点: 1 回目の計算を省いて、すぐ 1 歩目を決める
-                    let res = sub(ys[y], g);
+                    let yt = self.target(ys[y]);
+                    let res = subn(yt, g);
                     r.g = g;
-                    r.cost = dot(res, res);
+                    r.cost = dotn(res, res);
                     r.jac = jac;
-                    r.live = r.cost.is_finite() && !(r.cost <= tol * tol || stationary(&jac, res, &u, k, stat(r.cost))) && r.advance(ys[y], k);
+                    r.live = r.cost.is_finite() && !(r.cost <= tol * tol || stationary(&jac, res, &u, k, stat(r.cost))) && r.advance(yt, k);
                 }
                 runs.push(r);
             }
@@ -1570,9 +2071,9 @@ impl Fitter<'_> {
                 for (slot, &i) in live.iter().enumerate() {
                     let r = &mut runs[i];
                     let g = vals[slot];
-                    let y = ys[r.y];
-                    let res = sub(y, g);
-                    let cost = dot(res, res);
+                    let y = self.target(ys[r.y]);
+                    let res = subn(y, g);
+                    let cost = dotn(res, res);
                     let first = r.cost == f64::INFINITY;
                     if cost < r.cost {
                         // 採る（NaN は採らない）。μ は、見込みどおりに減ったか（比 ρ）で決める（Nielsen）
@@ -1584,6 +2085,12 @@ impl Fitter<'_> {
                             r.nu = 2.0;
                         }
                         let moved = (0..k).map(|c| (r.trial[c] - r.u[c]).abs()).fold(0.0, f64::max);
+                        // 断面: 小さい歩幅で止めるのは、距離がもう縮まないとき（たたみ・面の上）だけ。切り口の中の点は残差が
+                        // 2 乗の速さで 0 へ向かうが、4 つ目の残差の分だけ歩幅が小さく、距離 τ に届く前に止まっていた
+                        let settled = self.cut.is_none() || cost > 0.25 * r.cost;
+                        // 断面は、遠い点（[`ROUGH`]）でも歩幅の目安をゆるめない: 4 つ目の残差の曲がり（ω 倍）で、超平面に沿って
+                        // 進む歩幅は小さく刻まれる（デュオシリンダーの w = 0.999 で、w の山の向こう側の答えへ 0.001 ずつ進む）
+                        let done = if self.cut.is_some() { STEP_DONE } else { STEP_DONE * stat(cost) / STATIONARY };
                         // 前の点のヤコビ行列が有れば（1 回目の計算でなければ）、2 階の項の更新に使う
                         r.back = (!first).then_some((r.u, r.cost));
                         r.u = r.trial;
@@ -1591,7 +2098,7 @@ impl Fitter<'_> {
                         r.cost = cost;
                         // ほとんどガウス・ニュートンの歩幅が見込みどおりに十分小さくなったら、その先は調べない
                         // （止まった点の $J^\top r$ は 2 階の項 × 歩幅ほどで、[`STATIONARY`] の目安より小さい）
-                        if cost <= tol * tol || (!first && moved < 1e-12) || (newton && moved <= STEP_DONE * stat(cost) / STATIONARY) {
+                        if cost <= tol * tol || (!first && moved < 1e-12) || (newton && settled && moved <= done) {
                             r.live = false;
                             continue;
                         }
@@ -1628,15 +2135,15 @@ impl Fitter<'_> {
                     for c in 0..k {
                         let d = step(r.u[c]);
                         let gc = vals[slot * k + c];
-                        let v = [(gc[0] - g[0]) / d, (gc[1] - g[1]) / d, (gc[2] - g[2]) / d];
+                        let v = [(gc[0] - g[0]) / d, (gc[1] - g[1]) / d, (gc[2] - g[2]) / d, (gc[3] - g[3]) / d];
                         // となりが計算できない向きには動かない
-                        r.jac[c] = if finite3(v) { v } else { [0.0; 3] };
+                        r.jac[c] = if finiten(v) { v } else { [0.0; 4] };
                     }
-                    let y = ys[r.y];
+                    let y = self.target(ys[r.y]);
                     if let Some((back, cost)) = r.back {
-                        r.secant(back, cost, &old, sub(y, r.g), k);
+                        r.secant(back, cost, &old, subn(y, r.g), k);
                     }
-                    if stationary(&r.jac, sub(y, r.g), &r.u, k, stat(r.cost)) {
+                    if stationary(&r.jac, subn(y, r.g), &r.u, k, stat(r.cost)) {
                         r.live = false;
                         continue;
                     }
@@ -1651,7 +2158,7 @@ impl Fitter<'_> {
             }
             let dist = r.cost.sqrt();
             if out[r.y].is_none_or(|n| dist < n.dist) {
-                out[r.y] = Some(Near { u: r.u, q: r.g, dist, jac: r.jac });
+                out[r.y] = Some(Near { u: r.u, g: r.g, dist, jac: r.jac });
             }
         }
         out
@@ -1685,7 +2192,7 @@ impl Fitter<'_> {
 #[derive(Clone, Copy, Debug)]
 struct Seed {
     u: [f64; MAXK],
-    known: Option<([f64; 3], [[f64; 3]; MAXK])>,
+    known: Option<(V4, [V4; MAXK])>,
 }
 
 impl Seed {
@@ -1699,9 +2206,9 @@ struct Run {
     y: usize,
     /// 採った点・その像・距離の 2 乗・ヤコビ行列（列 c は ∂G/∂u_c）
     u: [f64; MAXK],
-    g: [f64; 3],
+    g: V4,
     cost: f64,
-    jac: [[f64; 3]; MAXK],
+    jac: [V4; MAXK],
     /// 次に計算する点と、1 次式で見込んだ距離の 2 乗の減り
     trial: [f64; MAXK],
     pred: f64,
@@ -1720,8 +2227,11 @@ impl Run {
     /// 2 階の項の見積もりを、前の点 `back`（距離の 2 乗 `cost`、ヤコビ行列 `old`）から今の点への歩みで更新する
     /// （対称ランク 1）。割線の条件 $A s = -(J - J_{\text{old}})^\top r$（s は歩み、r は今の点の残差）。
     /// A は r に比例するので、先に残差の減った割合を掛けておく（像の上の点のように r が 0 へ向かうとき、前の大きな r で
-    /// 見積もった A が残って歩幅を縮めない）
-    fn secant(&mut self, back: [f64; MAXK], cost: f64, old: &[[f64; 3]; MAXK], res: [f64; 3], k: usize) {
+    /// 見積もった A が残って歩幅を縮めない）。
+    /// 断面の 4 つ目の行（$\sqrt\omega\,q_w$）は入れない: 残差の 4 つ目は切り口の中の点で 0 へ向かうが、途中の大きな残差 ×
+    /// $\sqrt\omega$ で見積もった項が残って歩幅をゆがめ、切り口の中の点が距離 τ に届かずに止まっていた（デュオシリンダーの
+    /// w = −0.75 の z ≈ 0。w が t₂ の向きに山になる所）
+    fn secant(&mut self, back: [f64; MAXK], cost: f64, old: &[V4; MAXK], res: V4, k: usize) {
         let shrink = (self.cost / cost).sqrt();
         if shrink < 1.0 {
             for row in self.second.iter_mut().take(k) {
@@ -1735,7 +2245,7 @@ impl Run {
         if !(ss > 1e-20) {
             return;
         }
-        let v: [f64; MAXK] = std::array::from_fn(|c| if c < k { -dot(sub(self.jac[c], old[c]), res) - (0..k).map(|j| self.second[c][j] * s[j]).sum::<f64>() } else { 0.0 });
+        let v: [f64; MAXK] = std::array::from_fn(|c| if c < k { -dot(sub(xyz(self.jac[c]), xyz(old[c])), xyz(res)) - (0..k).map(|j| self.second[c][j] * s[j]).sum::<f64>() } else { 0.0 });
         let vs = (0..k).map(|c| v[c] * s[c]).sum::<f64>();
         let vv = (0..k).map(|c| v[c] * v[c]).sum::<f64>();
         // 分母が小さいと更新が暴れる（対称ランク 1 のふつうの守り）
@@ -1750,8 +2260,8 @@ impl Run {
     }
 
     /// 採った点から次に計算する点を決める。もう動けなければ false
-    fn advance(&mut self, y: [f64; 3], k: usize) -> bool {
-        let res = sub(y, self.g);
+    fn advance(&mut self, y: V4, k: usize) -> bool {
+        let res = subn(y, self.g);
         let d = lm_step(&self.jac, res, &self.u, (0.0, 1.0), k, self.mu, Some(&self.second));
         let trial: [f64; MAXK] = std::array::from_fn(|c| if c < k { (self.u[c] + d[c]).clamp(0.0, 1.0) } else { 0.0 });
         if (0..k).all(|c| (trial[c] - self.u[c]).abs() < 1e-13) {
@@ -1759,18 +2269,18 @@ impl Run {
         }
         // 2 次の模型で見込む減り |r|² − |r − J δ|² − δᵀ A δ（δ は箱に収めた後の歩幅）
         let step: [f64; MAXK] = std::array::from_fn(|c| if c < k { trial[c] - self.u[c] } else { 0.0 });
-        let mut jd = [0.0; 3];
+        let mut jd = [0.0; 4];
         let mut curve = 0.0;
         for c in 0..k {
-            for a in 0..3 {
+            for a in 0..4 {
                 jd[a] += self.jac[c][a] * step[c];
             }
             for j in 0..k {
                 curve += step[c] * self.second[c][j] * step[j];
             }
         }
-        let left = sub(res, jd);
-        self.pred = self.cost - dot(left, left) - curve;
+        let left = subn(res, jd);
+        self.pred = self.cost - dotn(left, left) - curve;
         self.trial = trial;
         true
     }
@@ -1781,34 +2291,39 @@ fn pinned(u: f64, b: f64, (lo, hi): (f64, f64)) -> bool {
     (u <= lo && b < 0.0) || (u >= hi && b > 0.0)
 }
 
-/// 止まった点か: 動ける成分の $J^\top r$ が $\lVert J\rVert_F \lVert r\rVert$ の [`STATIONARY`] 倍以下（KKT の条件）
-fn stationary(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], k: usize, tol: f64) -> bool {
+/// 止まった点か: 動ける成分の $J^\top r$ が $\lVert J\rVert_F \lVert r\rVert$ の [`STATIONARY`] 倍以下（KKT の条件）。
+/// $\lVert J\rVert$ は表示する 3 つの座標の行だけで測る（断面の 4 つ目の行は $\sqrt\omega$ 倍で大きく、入れると止める目安が
+/// 千倍ゆるくなり、法線の向きがずれる）
+fn stationary(jac: &[V4; MAXK], r: V4, u: &[f64; MAXK], k: usize, tol: f64) -> bool {
     let mut grad = 0.0;
     let mut norm = 0.0;
     for c in 0..k {
-        let b = dot(jac[c], r);
-        norm += dot(jac[c], jac[c]);
+        let b = dotn(jac[c], r);
+        let j3 = xyz(jac[c]);
+        norm += dot(j3, j3);
         if !pinned(u[c], b, (0.0, 1.0)) {
             grad += b * b;
         }
     }
-    grad <= tol * tol * norm * dot(r, r)
+    grad <= tol * tol * norm * dotn(r, r)
 }
 
 /// レーベンバーグ・マーカートの 1 歩: $(J^\top J + A + \mu s I)\,\delta = J^\top r$（A は 2 階の項の見積もり `second`、
 /// s は $J^\top J$ の対角の平均。たたみの近くで $J$ の列が 0 に近づいても、その向きの歩幅が暴れないよう、対角ではなく
-/// 一様に足す）。箱 [lo, hi] の端に張り付いて外を向く成分は 0 に、端を越える成分は端までに固定して、残りを解き直す
-fn lm_step(jac: &[[f64; 3]; MAXK], r: [f64; 3], u: &[f64; MAXK], bounds: (f64, f64), k: usize, mu: f64, second: Option<&[[f64; MAXK]; MAXK]>) -> [f64; MAXK] {
+/// 一様に足す）。箱 [lo, hi] の端に張り付いて外を向く成分は 0 に、端を越える成分は端までに固定して、残りを解き直す。
+/// s は表示する 3 つの座標の行だけで測る（断面の 4 つ目の行 $\sqrt\omega\,\partial q_w$ は大きく、入れると超平面に沿う向きの
+/// 減衰が大きすぎて進まない。超平面を離れる向きは 4 つ目の行が強く押さえる）
+fn lm_step(jac: &[V4; MAXK], r: V4, u: &[f64; MAXK], bounds: (f64, f64), k: usize, mu: f64, second: Option<&[[f64; MAXK]; MAXK]>) -> [f64; MAXK] {
     let (lo, hi) = bounds;
     let mut a = [[0.0; MAXK]; MAXK];
     let mut b = [0.0; MAXK];
     for i in 0..k {
-        b[i] = dot(jac[i], r);
+        b[i] = dotn(jac[i], r);
         for j in 0..k {
-            a[i][j] = dot(jac[i], jac[j]);
+            a[i][j] = dotn(jac[i], jac[j]);
         }
     }
-    let s = (0..k).map(|i| a[i][i]).sum::<f64>() / k as f64;
+    let s = (0..k).map(|i| dot(xyz(jac[i]), xyz(jac[i]))).sum::<f64>() / k as f64;
     let damp = mu * s + 1e-12 * s.max(1e-300);
     if let Some(m) = second {
         for i in 0..k {
@@ -1901,43 +2416,54 @@ fn distinct_starts(cand: impl IntoIterator<Item = [f64; MAXK]>, k: usize, div: u
 }
 
 /// 出発点を作るための、小箱の 1 次式（平行多面体の中心と生成ベクトル）。小箱の番号ごとに 1 回だけ作る
-struct Models<'a> {
-    painter: &'a Painter<'a>,
+struct Models<'a, const D: usize> {
+    painter: &'a Painter<'a, D>,
     blocks: &'a [Block],
     /// 小箱の番号ごとの 1 次式（まだ作っていなければ None、角が計算できない小箱は Some(None)）
-    memo: Vec<Option<Option<([f64; 3], [[f64; 3]; MAXK])>>>,
+    memo: Vec<Option<Option<([f64; D], [[f64; D]; MAXK])>>>,
     /// 小箱の番号ごとの [`Models::trust`]（まだなら NaN）
     trusts: Vec<f32>,
 }
 
-impl<'a> Models<'a> {
-    fn new(painter: &'a Painter<'a>, blocks: &'a [Block]) -> Models<'a> {
+impl<'a, const D: usize> Models<'a, D> {
+    fn new(painter: &'a Painter<'a, D>, blocks: &'a [Block]) -> Models<'a, D> {
         Models { painter, blocks, memo: vec![None; blocks.len()], trusts: vec![f32::NAN; blocks.len()] }
     }
 
     /// この小箱が塗った深さ（平行多面体の面まで）がこれより深ければ、その点は像の中と言える: $2(e + \sum_i |\beta_i|)$
     /// （β はふくらみ）。平行多面体は 1 次式の平行多面体を、向きごとに $e + \sum_i |\hat n \cdot \beta_i|$ だけ広げたもので、
     /// 像は 1 次式の平行多面体からその量より離れないので、像からのはみ出しはその 2 倍まで
-    /// （細かさ N が小さく 1 目のセルの曲がりが大きいと、像の外の点を 0.5h より深く塗ることがある）
+    /// （細かさ N が小さく 1 目のセルの曲がりが大きいと、像の外の点を 0.5h より深く塗ることがある）。
+    /// 断面は、切り口の帯を広げた 3 次元の幅の最大の 2 倍（[`section_cut`]）
     fn trust(&mut self, id: u32) -> f32 {
         let t = self.trusts[id as usize];
         if !t.is_nan() {
             return t;
         }
         let b = self.blocks[id as usize];
-        let t = match self.model(id) {
-            Some((_, g)) => {
-                let bulge = self.painter.bulges(&b, &g);
-                (2.0 * (b.e + bulge.iter().take(self.painter.k).map(|v| dot(*v, *v).sqrt()).sum::<f64>())) as f32
+        let t = if Painter::<D>::SECTION {
+            let painter = self.painter;
+            let eps = 0.0;
+            painter.corners(&b).and_then(|corner| {
+                let (c, g) = painter.fit(&corner);
+                painter.section_zono(&b, &corner, c, &g, eps)
+            })
+            .map_or(f32::INFINITY, |(_, t)| t as f32)
+        } else {
+            match self.model(id) {
+                Some((_, g)) => {
+                    let bulge = self.painter.bulges(&b, &g);
+                    (2.0 * (b.e + bulge.iter().take(self.painter.k).map(|v| dotn(*v, *v).sqrt()).sum::<f64>())) as f32
+                }
+                None => f32::INFINITY,
             }
-            None => f32::INFINITY,
         };
         self.trusts[id as usize] = t;
         t
     }
 
     /// 小箱の 1 次式（中心 c と生成ベクトル g。角が計算できない小箱は None）
-    fn model(&mut self, id: u32) -> Option<([f64; 3], [[f64; 3]; MAXK])> {
+    fn model(&mut self, id: u32) -> Option<([f64; D], [[f64; D]; MAXK])> {
         let (painter, blocks) = (self.painter, self.blocks);
         *self.memo[id as usize].get_or_insert_with(|| {
             let b = blocks[id as usize];
@@ -1946,15 +2472,20 @@ impl<'a> Models<'a> {
     }
 
     /// 小箱の 1 次式 $c + \sum_l \lambda_l g_l$（$\lambda \in [-\frac12, \frac12]^k$）で y にいちばん近い点を、
-    /// 媒介変数（[0, 1]^k）に直したものと、1 次式での距離
+    /// 媒介変数（[0, 1]^k）に直したものと、1 次式での距離。断面は [`Fitter::nearest`] と同じく、4 つ目の残差
+    /// $\sqrt\omega\,(c - q_w)$ も入れる（切り口の上の点を出発点にする）
     fn start(&mut self, id: u32, y: [f64; 3]) -> Option<([f64; MAXK], f64)> {
         let (c, g) = self.model(id)?;
         let (painter, blocks) = (self.painter, self.blocks);
         let k = painter.k;
+        // 残差の空間（[`V4`]）での 1 次式とヤコビ行列
+        let to4 = |p: [f64; D]| -> V4 { [p[0], p[1], p[2], if Painter::<D>::SECTION { SQRT_OMEGA * p[D - 1] } else { 0.0 }] };
+        let (c4, g4) = (to4(c), g.map(to4));
+        let y4: V4 = [y[0], y[1], y[2], if Painter::<D>::SECTION { SQRT_OMEGA * painter.cut } else { 0.0 }];
         let model = |lam: &[f64; MAXK]| {
-            let mut p = c;
-            for (l, gl) in g.iter().enumerate().take(k) {
-                for a in 0..3 {
+            let mut p = c4;
+            for (l, gl) in g4.iter().enumerate().take(k) {
+                for a in 0..4 {
                     p[a] += lam[l] * gl[a];
                 }
             }
@@ -1963,7 +2494,7 @@ impl<'a> Models<'a> {
         // 凸な問題なので、端を固定しながらのガウス・ニュートンを数回
         let mut lam = [0.0; MAXK];
         for _ in 0..3 {
-            let d = lm_step(&g, sub(y, model(&lam)), &lam, (-0.5, 0.5), k, 1e-3, None);
+            let d = lm_step(&g4, subn(y4, model(&lam)), &lam, (-0.5, 0.5), k, 1e-3, None);
             let next: [f64; MAXK] = std::array::from_fn(|l| if l < k { (lam[l] + d[l]).clamp(-0.5, 0.5) } else { 0.0 });
             let moved = (0..k).map(|l| (next[l] - lam[l]).abs()).fold(0.0, f64::max);
             lam = next;
@@ -1974,7 +2505,7 @@ impl<'a> Models<'a> {
             }
         }
         let p = model(&lam);
-        let dist = dot(sub(y, p), sub(y, p)).sqrt();
+        let dist = dotn(subn(y4, p), subn(y4, p)).sqrt();
         let b = blocks[id as usize];
         let div = painter.div as f64;
         let u = std::array::from_fn(|l| {
@@ -2022,7 +2553,9 @@ impl<'a> Models<'a> {
         // 中心の近い小箱だけ 1 次式を解く
         let mut near: [(u32, f64); 27] = [(u32::MAX, f64::INFINITY); 27];
         for (slot, &id) in near.iter_mut().zip(&ids[..n]) {
-            *slot = (id, self.model(id).map_or(f64::INFINITY, |(c, _)| dot(sub(y, c), sub(y, c))));
+            // 断面は、中心の隠れた座標と断面の値の差も足す
+            let gap = |c: [f64; D]| if Painter::<D>::SECTION { (c[D - 1] - self.painter.cut).powi(2) } else { 0.0 };
+            *slot = (id, self.model(id).map_or(f64::INFINITY, |(c, _)| dot(sub(y, xyz(c)), sub(y, xyz(c))) + gap(c)));
         }
         near[..n].sort_unstable_by(|a, b| a.1.total_cmp(&b.1));
         let mut cand = [([0.0; MAXK], f64::INFINITY); MAX_STARTS];
@@ -2067,10 +2600,10 @@ fn neighbors6(g: &Grid, at: usize) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// いちばん近い点で決めた中・外（Some(true) = 像の上、Some(false) = 外、None = 局所解・計算できない。塗る段のまま）
-fn verdict(nr: &Near, h: f64) -> Option<bool> {
+fn verdict(nr: &Near, h: f64, local: f64) -> Option<bool> {
     if nr.dist <= TAU * h {
         Some(true)
-    } else if nr.dist <= LOCAL * h {
+    } else if nr.dist <= local * h {
         Some(false)
     } else {
         None
@@ -2108,13 +2641,13 @@ impl<T> PointMap<T> {
 /// 距離が τ 以下なら中、より大きければ外で、外の点には [`Herm`] を残し、φ を距離にする。
 /// 塗る段と中・外が食い違う点があれば、その周りの目の角を帯に足して 1 回だけやり直す。
 /// 食い違いは、塗る段の外（中）から 6 方向にたどれるものだけを受け入れる（像の中に孤立した外の点 = 泡を作らない）
-fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> PointMap<Herm> {
+fn band<const D: usize>(g: &mut Grid, painter: &Painter<D>, fit: &Fitter, dom: Domain) -> PointMap<Herm> {
     let h = g.h;
     let deep = (-0.5 * h) as f32;
     let blocks = std::mem::take(&mut g.blocks);
     let mut models = Models::new(painter, &blocks);
     // 確かめなくてよい点: 0.5h より深く、塗った小箱のはみ出しの見積もりよりも深い
-    let sure = |g: &Grid, models: &mut Models, at: usize| g.phi[at] < deep && g.cell[at] != u32::MAX && -g.phi[at] > models.trust(g.cell[at]);
+    let sure = |g: &Grid, models: &mut Models<D>, at: usize| g.phi[at] < deep && g.cell[at] != u32::MAX && -g.phi[at] > models.trust(g.cell[at]);
     let mut seen = vec![false; g.phi.len()];
     let mut todo = Vec::new();
     let mixed = mixed_cells(g, dom);
@@ -2139,27 +2672,37 @@ fn band(g: &mut Grid, painter: &Painter, fit: &Fitter, dom: Domain) -> PointMap<
     }
     let mut found: PointMap<Near> = PointMap::new(g.phi.len());
     probe(g, &mut models, fit, &todo, &mut found);
-    // 食い違う点の周りを足して 1 回だけやり直す
-    let mut more = Vec::new();
-    for &at in &todo {
-        let Some(v) = found.get(at).and_then(|nr| verdict(nr, h)) else { continue };
-        if v != (g.phi[at] < 0.0) {
-            for q in around(g, g.coords(at)) {
-                let b = g.at(q[0], q[1], q[2]);
-                if !seen[b] {
-                    seen[b] = true;
-                    if !sure(g, &mut models, b) {
-                        more.push(b);
+    // 食い違う点の周りを足して 1 回だけやり直す。断面は、食い違いが無くなるまで繰り返す（[`SECTION_ROUNDS`] 回まで）:
+    // 隠れた座標が小箱の中で山・谷になる所（デュオシリンダーの w = 0.99 の t₂ = π/2 の近く）では、超平面が平行多面体の
+    // 面とほとんど平行に交わり、切り口の帯を広げた分が 3 次元で何目にもなる（塗る段が 2〜4 目はみ出す）
+    let rounds = if fit.cut.is_some() { SECTION_ROUNDS } else { 1 };
+    let mut last = todo;
+    for _ in 0..rounds {
+        let mut more = Vec::new();
+        for &at in &last {
+            let Some(v) = found.get(at).and_then(|nr| verdict(nr, h, fit.local())) else { continue };
+            if v != (g.phi[at] < 0.0) {
+                for q in around(g, g.coords(at)) {
+                    let b = g.at(q[0], q[1], q[2]);
+                    if !seen[b] {
+                        seen[b] = true;
+                        if !sure(g, &mut models, b) {
+                            more.push(b);
+                        }
                     }
                 }
             }
         }
+        if more.is_empty() {
+            break;
+        }
+        probe(g, &mut models, fit, &more, &mut found);
+        last = more;
     }
-    probe(g, &mut models, fit, &more, &mut found);
     drop(models);
     g.blocks = blocks;
     retry(g, fit, &mut found);
-    decide(g, &found)
+    decide(g, &found, fit.local())
 }
 
 /// 塗る段で中なのに、いちばん近い点が離れていた点（外へ変える候補）のうち、答えが媒介変数の箱の面に止まり、
@@ -2173,7 +2716,7 @@ fn retry(g: &Grid, fit: &Fitter, found: &mut PointMap<Near>) {
     // (候補の格子点, 止まった向きを反対の面にした点)
     let mut flips: Vec<(usize, [f64; MAXK])> = Vec::new();
     for &(at, ref nr) in &found.vals {
-        if !(g.phi[at] < 0.0 && verdict(nr, h) == Some(false)) {
+        if !(g.phi[at] < 0.0 && verdict(nr, h, fit.local()) == Some(false)) {
             continue;
         }
         for c in 0..k {
@@ -2196,8 +2739,8 @@ fn retry(g: &Grid, fit: &Fitter, found: &mut PointMap<Near>) {
     let mut ends: Vec<usize> = Vec::new();
     for (&(at, u), q) in flips.iter().zip(&vals) {
         let Some(nr) = found.get(at) else { continue };
-        let d = sub(*q, nr.q);
-        if !(dot(d, d) <= tau * tau) {
+        let d = subn(*q, nr.g);
+        if !(dotn(d, d) <= tau * tau) {
             continue;
         }
         // flips は格子点ごとに並んでいる
@@ -2224,7 +2767,7 @@ fn retry(g: &Grid, fit: &Fitter, found: &mut PointMap<Near>) {
 }
 
 /// 格子点ごとにいちばん近い点を求めて `found` に入れる。像からはっきり（h/4 より）離れた点は粗く止める（[`ROUGH`]）
-fn probe(g: &Grid, models: &mut Models, fit: &Fitter, pts: &[usize], found: &mut PointMap<Near>) {
+fn probe<const D: usize>(g: &Grid, models: &mut Models<D>, fit: &Fitter, pts: &[usize], found: &mut PointMap<Near>) {
     if pts.is_empty() {
         return;
     }
@@ -2269,7 +2812,7 @@ fn reachable(g: &Grid, flag: &mut [u8], pts: &[(usize, Near)], cand: u8, mark: u
 }
 
 /// 確かめた結果から φ を直し、外の点の [`Herm`] を作る
-fn decide(g: &mut Grid, found: &PointMap<Near>) -> PointMap<Herm> {
+fn decide(g: &mut Grid, found: &PointMap<Near>, local: f64) -> PointMap<Herm> {
     const TO_OUT: u8 = 1;
     const TO_IN: u8 = 2;
     const OUT: u8 = 4;
@@ -2278,7 +2821,7 @@ fn decide(g: &mut Grid, found: &PointMap<Near>) -> PointMap<Herm> {
     let mut flag = vec![0u8; g.phi.len()];
     for &(at, ref nr) in &found.vals {
         let inside = g.phi[at] < 0.0;
-        match verdict(nr, h) {
+        match verdict(nr, h, local) {
             Some(false) if inside => flag[at] |= TO_OUT,
             Some(true) if !inside => flag[at] |= TO_IN,
             _ => {}
@@ -2294,8 +2837,11 @@ fn decide(g: &mut Grid, found: &PointMap<Near>) -> PointMap<Herm> {
         let outside = if inside { flag[at] & OUT != 0 } else { flag[at] & IN == 0 };
         if flag[at] & IN != 0 {
             g.phi[at] = (-TAU * h) as f32;
-        } else if outside && verdict(nr, h) == Some(false) {
-            herm.insert(at, Herm { q: nr.q, n: sub(g.point(at), nr.q).map(|v| v / nr.dist), u: nr.u, jac: nr.jac });
+        } else if outside && verdict(nr, h, local) == Some(false) {
+            // 法線は表示する 3 つの座標の差の向き（外側の境界では |d| = 距離。断面の距離は 4 つ目の残差も含む）
+            let d = sub(g.point(at), nr.q());
+            let len = dot(d, d).sqrt();
+            herm.insert(at, Herm { q: nr.q(), n: d.map(|v| v / len), u: nr.u, g: nr.g, jac: nr.jac });
             g.phi[at] = nr.dist as f32;
         }
     }
@@ -2379,7 +2925,7 @@ fn place(mesh: &mut Mesh, at: &[[f64; 3]], g: &Grid, herm: &PointMap<Herm>, fit:
                 break;
             }
             if !flat[from..].iter().any(|s| (0..k).all(|c| (hm.u[c] - s.u[c]).abs() <= near)) {
-                flat.push(Seed { u: hm.u, known: Some((hm.q, hm.jac)) });
+                flat.push(Seed { u: hm.u, known: Some((hm.g, hm.jac)) });
             }
         }
         which.push(v);
@@ -2389,11 +2935,11 @@ fn place(mesh: &mut Mesh, at: &[[f64; 3]], g: &Grid, herm: &PointMap<Herm>, fit:
     let seeds: Vec<&[Seed]> = ends.iter().enumerate().map(|(i, &e)| &flat[if i == 0 { 0 } else { ends[i - 1] }..e]).collect();
     let mut target: Vec<Option<[f64; 3]>> = vec![None; count];
     // 最初の出発点の答えが、ずらした量の 1.5 倍以内で目の近くなら、ほかの出発点は試さない
-    let enough = |s: usize, nr: &Near| nr.dist > TAU * h && nr.dist <= 0.75 * h && near_cell(nr.q, cells[which[s]], 0.5);
+    let enough = |s: usize, nr: &Near| nr.dist > TAU * h && nr.dist <= 0.75 * h && near_cell(nr.q(), cells[which[s]], 0.5);
     for (&v, nr) in which.iter().zip(fit.nearest_first(&ys, &seeds, 0.0, f64::INFINITY, enough)) {
         // ずらした点が像の中だった（へこんだ所）・遠すぎる答え・目から離れた答えは使わない
-        if let Some(nr) = nr.filter(|nr| nr.dist > TAU * h && nr.dist <= LOCAL * h && near_cell(nr.q, cells[v], 0.5)) {
-            target[v] = Some(nr.q);
+        if let Some(nr) = nr.filter(|nr| nr.dist > TAU * h && nr.dist <= LOCAL * h && near_cell(nr.q(), cells[v], 0.5)) {
+            target[v] = Some(nr.q());
         }
     }
     // 同じ位置（f32 でビットまで同じ）に置く頂点が 2 つ以上あれば、点を含む目の頂点（無ければ最初の頂点）だけを動かす
@@ -2528,13 +3074,13 @@ mod tests {
     /// いちばん近い点を 1 点だけ探す（出発点は {0.1, 0.5, 0.9}^4 の 81 個）。(q, n, 距離)
     fn nearest_one(progs: &[Program], ranges: &[(f64, f64)], y: [f64; 3]) -> ([f64; 3], [f64; 3], f64) {
         let view = View::identity(4);
-        let fit = Fitter { set: ProgramSet::new(progs), k: 4, ranges, view: &view };
+        let fit = Fitter { set: ProgramSet::new(progs), k: 4, ranges, view: &view, cut: None };
         let grid = [0.1, 0.5, 0.9];
         let starts: Vec<[f64; MAXK]> = (0..81).map(|i| [grid[i % 3], grid[i / 3 % 3], grid[i / 9 % 3], grid[i / 27]]).collect();
         let seeds: Vec<Seed> = starts.into_iter().map(Seed::at).collect();
         let nr = fit.nearest(&[y], &[&seeds], 1e-12, f64::INFINITY)[0].expect("いちばん近い点が無い");
-        let n = if nr.dist > 0.0 { sub(y, nr.q).map(|v| v / nr.dist) } else { [0.0; 3] };
-        (nr.q, n, nr.dist)
+        let n = if nr.dist > 0.0 { sub(y, nr.q()).map(|v| v / nr.dist) } else { [0.0; 3] };
+        (nr.q(), n, nr.dist)
     }
 
     fn close3(a: [f64; 3], b: [f64; 3], tol: f64) -> bool {
@@ -2633,7 +3179,7 @@ mod tests {
                     let Splat::Grid(mut g) = splat_with(&painter, dom, 64, fine, skip) else { panic!("{srcs:?}: 格子ができない") };
                     let painted = g.blocks.len();
                     let m = if fine {
-                        let fit = Fitter { set: ProgramSet::new(&progs), k: src.k, ranges: &ranges, view: &view };
+                        let fit = Fitter { set: ProgramSet::new(&progs), k: src.k, ranges: &ranges, view: &view, cut: None };
                         let herm = band(&mut g, &painter, &fit, dom);
                         let (mut m, at) = nets(&g, dom);
                         place(&mut m, &at, &g, &herm, &fit, src.div);
@@ -2658,6 +3204,72 @@ mod tests {
                     assert_eq!((wa, wb), (0, 0), "{srcs:?}: 本当の像と中・外が違う格子点（飛ばす / 飛ばさない）");
                 } else {
                     assert!(sa == sb, "{srcs:?}: 粗い版の中・外が違う");
+                    assert!(a.indices == b.indices && a.positions == b.positions, "{srcs:?}: 粗い版のメッシュが違う");
+                }
+            }
+        }
+    }
+
+    /// AC4: 区画を見て飛ばす・塗る点を減らす工夫は、断面（4 次元の標本・切り口の帯）でも面を変えない（外側の境界の
+    /// [`skipping_settled_tiles_keeps_the_mesh`] と同じ確かめ）。デュオシリンダーの w = 0.6 は円柱 $r \le 1,\ |z| \le 0.8$、
+    /// xw = 45° の正八胞体の w = 0.5 は箱 $(\pm(\sqrt2 - 0.5), \pm1, \pm1)$。粗い版はビットまで同じメッシュ、寄せた版は
+    /// どちらも格子点の中・外が本当の切り口と同じ（面から 10⁻⁵ 以内は除く）
+    #[test]
+    fn section_skipping_keeps_the_mesh() {
+        let tau = 2.0 * std::f64::consts::PI;
+        let s2 = 0.5f64.sqrt();
+        let a = 2f64.sqrt() - 0.5;
+        let duo_truth = |p: [f64; 3]| 1.0 - (p[0] * p[0] + p[1] * p[1]).sqrt().max(p[2].abs() / 0.8);
+        let cube_truth = move |p: [f64; 3]| (a - p[0].abs()).min(1.0 - p[1].abs()).min(1.0 - p[2].abs());
+        type Truth<'a> = &'a dyn Fn([f64; 3]) -> f64;
+        // (式, 範囲, q_x の行, q_w の行, 断面の値, 本当の切り口)
+        let cases: [(Vec<&str>, Vec<(f64, f64)>, crate::mesh::ViewRow, crate::mesh::ViewRow, f64, Truth); 2] = [
+            (
+                vec!["t_3*cos(t_1)", "t_3*sin(t_1)", "t_4*cos(t_2)", "t_4*sin(t_2)"],
+                vec![(0.0, tau), (0.0, tau), (0.0, 1.0), (0.0, 1.0)],
+                (0.0, vec![1.0, 0.0, 0.0, 0.0]),
+                (0.0, vec![0.0, 0.0, 0.0, 1.0]),
+                0.6,
+                &duo_truth,
+            ),
+            (vec!["t_1", "t_2", "t_3", "t_4"], vec![(-1.0, 1.0); 4], (0.0, vec![s2, 0.0, 0.0, -s2]), (0.0, vec![s2, 0.0, 0.0, s2]), 0.5, &cube_truth),
+        ];
+        let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
+        for (srcs, ranges, xrow, wrow, cut, truth) in &cases {
+            let mut view = View::identity(4);
+            view.rows[0] = xrow.clone();
+            let progs = programs(srcs);
+            let src = sample(std::slice::from_ref(&progs), ranges, 16);
+            let mut pts = Vec::new();
+            project_section_into(&src.samples[0], src.dims, &view, wrow, &mut pts);
+            let painter = Painter::new(&pts, src.k, src.div, dom).cut(*cut);
+            for fine in [false, true] {
+                let run = |skip: bool| {
+                    let Splat::Grid(mut g) = splat_with(&painter, dom, 64, fine, skip) else { panic!("{srcs:?}: 格子ができない") };
+                    let painted = g.blocks.len();
+                    let m = if fine {
+                        let fit = Fitter { set: ProgramSet::new(&progs), k: src.k, ranges, view: &view, cut: Some((wrow, *cut)) };
+                        let herm = band(&mut g, &painter, &fit, dom);
+                        let (mut m, at) = nets(&g, dom);
+                        place(&mut m, &at, &g, &herm, &fit, src.div);
+                        m
+                    } else {
+                        nets(&g, dom).0
+                    };
+                    let wrong = (0..g.phi.len())
+                        .filter(|&at| {
+                            let f = truth(g.point(at));
+                            f.abs() > 1e-5 && (f > 0.0) != (g.phi[at] < 0.0)
+                        })
+                        .count();
+                    (m, painted, wrong)
+                };
+                let ((a, fast, wa), (b, slow, wb)) = (run(true), run(false));
+                assert!(!a.indices.is_empty());
+                if fine {
+                    assert_eq!((wa, wb), (0, 0), "{srcs:?}: 本当の切り口と中・外が違う格子点（飛ばす / 飛ばさない）");
+                } else {
+                    assert!(fast <= slow, "{srcs:?}: 塗った小箱 {fast} / {slow}");
                     assert!(a.indices == b.indices && a.positions == b.positions, "{srcs:?}: 粗い版のメッシュが違う");
                 }
             }
@@ -2692,7 +3304,7 @@ mod tests {
             !(g.phi[at] < 0.0) && truth(p) == Some(true) && p[2] < -1.0 + 1.5 * h && p[2] > -1.0 + 0.1 * h
         });
         assert!(dented.count() > 0, "へこみが無い（テストが不具合 7 を通っていない）");
-        let fit = Fitter { set: ProgramSet::new(&progs), k: src.k, ranges: &ranges, view: &view };
+        let fit = Fitter { set: ProgramSet::new(&progs), k: src.k, ranges: &ranges, view: &view, cut: None };
         band(&mut g, &painter, &fit, dom);
         let wrong: Vec<[f64; 3]> = (0..g.phi.len()).map(|at| (g.point(at), g.phi[at] < 0.0)).filter(|&(p, inside)| truth(p).is_some_and(|t| t != inside)).map(|(p, _)| p).collect();
         assert!(wrong.is_empty(), "中・外が本当と違う格子点 {} 個: {:?}", wrong.len(), &wrong[..wrong.len().min(6)]);
@@ -2749,7 +3361,7 @@ mod tests {
             let g = grid(false);
             let t_nets = best(&mut || drop(nets(&g, dom)));
             let t_fine = best(&mut || drop(grid(true)));
-            let fit = Fitter { set: ProgramSet::new(progs), k: src.k, ranges, view };
+            let fit = Fitter { set: ProgramSet::new(progs), k: src.k, ranges, view, cut: None };
             // 帯は格子を書き換えるので、塗る段からやり直して、塗る段の分を引く
             let t_band = best(&mut || {
                 let mut g = grid(true);

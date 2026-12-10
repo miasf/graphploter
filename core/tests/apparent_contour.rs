@@ -3,8 +3,7 @@
 //! まだ作っていない行は `#[ignore = "AC1"]` のように、通すステップの名前を付ける。
 //! 一覧: `cargo test --profile fasttest --test apparent_contour -- --ignored`
 //!
-//! 計算エンジンは画面と同じ入口（`graph_core::plot`）で呼ぶ。外側の境界（ビット 15）は AC1 から効く。断面（ビット 16）は
-//! まだ無視されて標本の面になる。
+//! 計算エンジンは画面と同じ入口（`graph_core::plot`）で呼ぶ。外側の境界（ビット 15）は AC1 から、断面（ビット 16）は AC4 から効く。
 
 use graph_core::{definitions, plot, MeshResult};
 use std::collections::HashMap;
@@ -405,7 +404,6 @@ fn section(src: &str, ranges: &[f64], deg: f64, w: f64) -> MeshResult {
 
 /// T6（AC4）: 正八胞体 xw = 45° の断面。箱 $(\pm a, \pm1, \pm1)$、$a = \sqrt2 - \lvert c\rvert$
 #[test]
-#[ignore = "AC4"]
 fn t6_hypercube_sections() {
     for c in [0.0, 0.5, 1.2] {
         let a = 2f64.sqrt() - f64::abs(c);
@@ -419,7 +417,6 @@ fn t6_hypercube_sections() {
 
 /// T7（AC4）: xw = 0° の断面は立方体。範囲の外は空（三角形 0 個、説明に「空」と w の範囲）
 #[test]
-#[ignore = "AC4"]
 fn t7_sections_empty_and_cube() {
     for c in [0.3, 0.999] {
         let s = stats(&section(CUBE, &CUBE_RANGES, 0.0, c));
@@ -436,12 +433,84 @@ fn t7_sections_empty_and_cube() {
 
 /// T8（AC4）: デュオシリンダー w = 0.6 は円柱 $r \le 1,\ \lvert z\rvert \le 0.8$
 #[test]
-#[ignore = "AC4"]
 fn t8_duocylinder_section() {
     let s = stats(&section(DUO, &DUO_RANGES, 0.0, 0.6));
     assert!(s.is_closed_sheet(), "{s:?}");
     assert_close("面積", s.area, 5.2 * PI, 0.01);
     assert_close("体積", s.volume, 1.6 * PI, 0.01);
+}
+
+/// AC4: 止まったとき（寄せる段まで）の断面の頂点は式の上（いちばん近い点の 4 つ目の残差 $\sqrt\omega\,(c - q_w)$ が
+/// 収まっている）。正八胞体 xw = 45° の w = 0.5 は箱 $(\pm0.9142, \pm1, \pm1)$ の表面、デュオシリンダーの w = 0.6 は
+/// 円柱 $r \le 1,\ |z| \le 0.8$ の表面から $10^{-5}$ 以内。動かしている間（粗い版）も閉じた 1 枚。説明に値と三角形の数
+#[test]
+fn ac4_section_vertices_are_exact() {
+    let a = 2f64.sqrt() - 0.5;
+    let m = section(CUBE, &CUBE_RANGES, 45.0, 0.5);
+    assert!(m.kind().contains(&format!("w の断面（w = 0.5・三角形 {} 個）", m.indices().len() / 3)), "説明: {}", m.kind());
+    let off = max_off(&m, |p| off_box(p, a));
+    assert!(off <= 1e-5, "正八胞体の断面の頂点が箱の表面から {off}");
+    assert!(axis_share(&m) >= 0.99, "軸に沿う面積の割合 {}", axis_share(&m));
+    let m = section(DUO, &DUO_RANGES, 0.0, 0.6);
+    let off = max_off(&m, |p| {
+        let (r, z) = ((p[0] * p[0] + p[1] * p[1]).sqrt(), p[2].abs());
+        let side = (r - 1.0).abs().max((z - 0.8).max(0.0));
+        let lid = (z - 0.8).abs().max((r - 1.0 - 2e-3).max(0.0));
+        side.min(lid)
+    });
+    assert!(off <= 1e-5, "デュオシリンダーの断面の頂点が円柱の表面から {off}");
+    for (src, ranges, deg, c) in [(CUBE, &CUBE_RANGES, 45.0, 0.5), (DUO, &DUO_RANGES, 0.0, 0.6)] {
+        let m = shadow(src, NAMES4, ranges, 4, &[(XW, deg)], &[0.0, 0.0, 0.0, c], 0.0, SECTION | NO_REFINE);
+        let s = stats(&m);
+        assert!(s.is_closed_sheet(), "{src} の粗い版: {s:?}");
+    }
+}
+
+/// AC4: 断面の形は、回転だけ変えた描き直し（`Shape::project`）で `apparent_view` の値で切り直す（w の ▶。式は計算し直さない）。
+/// w を使う式として、`used_params` に w が入る（画面がスライダーで頼み直す）。遠近法は使わない（D8）
+#[test]
+fn ac4_section_follows_the_slider() {
+    graph_core::mesh::set_fixed_timing(true);
+    let mut first = section(DUO, &DUO_RANGES, 0.0, 0.0);
+    assert!(first.used_params().split(',').any(|n| n == "w"), "used_params: {}", first.used_params());
+    let shape = first.take_shape().expect("断面の形を覚えていない");
+    for c in [0.6, 0.9] {
+        graph_core::apparent_view(&[0.0, 0.0, 0.0, c], true);
+        let moved = reproject(&shape, &[], DOM3);
+        let direct = section(DUO, &DUO_RANGES, 0.0, c);
+        let (a, b) = (stats(&moved), stats(&direct));
+        assert_eq!(a.triangles, b.triangles, "w = {c}");
+        assert!((a.area - b.area).abs() <= 1e-9, "w = {c}: 面積の差 {}", (a.area - b.area).abs());
+        assert!((a.hi[2] - (1.0 - c * c).sqrt()).abs() <= 1e-5, "w = {c}: z の上 {}", a.hi[2]);
+        assert!(moved.kind().contains(&format!("w = {c}・")), "説明: {}", moved.kind());
+        assert!(moved.solid(), "閉じた断面に solid が無い");
+    }
+    // 回転も新しい行で切る: xw = 45° の正八胞体を 0° で作って 45° に回す
+    let shape = section(CUBE, &CUBE_RANGES, 0.0, 0.5).take_shape().expect("形");
+    graph_core::apparent_view(&[0.0, 0.0, 0.0, 0.5], true);
+    let s = stats(&reproject(&shape, &[(XW, 45.0)], DOM3));
+    assert_box("回した断面", &s, [2f64.sqrt() - 0.5, 1.0, 1.0], 1e-5);
+    // 空になったら説明に w の範囲（射影し直しでも）
+    graph_core::apparent_view(&[0.0, 0.0, 0.0, 1.6], true);
+    let empty = reproject(&shape, &[(XW, 45.0)], DOM3);
+    assert!(empty.indices().is_empty() && empty.kind().contains("w = 1.6 の断面は空です。この図形の w は −1.414〜1.414"), "説明: {}", empty.kind());
+    // 遠近法を使わない: 遠近法 5 でも同じ箱
+    let s = stats(&shadow(CUBE, NAMES4, &CUBE_RANGES, 4, &[(XW, 45.0)], &[0.0, 0.0, 0.0, 0.5], 5.0, SECTION));
+    assert_box("遠近法 5 の断面", &s, [2f64.sqrt() - 0.5, 1.0, 1.0], 1e-5);
+}
+
+/// AC4 の時間: T6（w = 0.5）・T8 の、動かしている間（粗い版）と止まったとき（ネイティブの release。数を出すだけで、
+/// 目安（外側の境界と同じく 30 ms・300 ms）は 0 章に書く）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn ac4_time() {
+    for (name, src, ranges, deg, c) in [("T6 の w = 0.5", CUBE, &CUBE_RANGES, 45.0, 0.5), ("T7 の w = 0.3", CUBE, &CUBE_RANGES, 0.0, 0.3), ("T8", DUO, &DUO_RANGES, 0.0, 0.6)] {
+        let draw = |flags: u32| shadow(src, NAMES4, ranges, 4, &[(XW, deg)], &[0.0, 0.0, 0.0, c], 0.0, flags);
+        assert!(draw(SECTION).kind().contains("断面"), "断面になっていない");
+        let moving = best_ms(|| draw(SECTION | NO_REFINE));
+        let resting = best_ms(|| draw(SECTION));
+        eprintln!("{name}: 動かしている間 {moving:.1} ms、止まったとき {resting:.1} ms");
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -714,5 +783,27 @@ fn flat_set_in_a_list_is_kept() {
         // 立方体の境界も残る
         let side = vertices(&m).iter().filter(|p| (p[0] - 1.0).abs() < 1e-4 && p[1].abs() < 0.9 && p[2].abs() < 0.9).count();
         assert!(side > 0, "{flags}: 立方体の境界が無い");
+    }
+}
+
+/// AC4: デュオシリンダーの断面は、w が隠れた座標の山・谷に近くても（w = 0.99・0.999 は t₂ = π/2 の近く、w = −0.75 の z ≈ 0 は
+/// w が t₂ の向きに谷になる所）、閉じた 1 枚で円柱 $r \le 1,\ |z| \le \sqrt{1 - c^2}$ の表面の上（$10^{-5}$）、体積 ±0.5 %。
+/// いちばん近い点に 4 つ目の残差 $\sqrt\omega\,(c - q_w)$ を足した最小化が、切り口の中の点で距離 0 に届くこと
+/// （届かないと、中の点を外とみなして面がへこむ・消える。0 章の AC4 の計画との違い）
+#[test]
+fn ac4_duocylinder_sections_near_the_top() {
+    for c in [0.3, 0.9, 0.99, 0.999, -0.75] {
+        let m = section(DUO, &DUO_RANGES, 0.0, c);
+        let zt = (1.0f64 - c * c).sqrt();
+        let off = max_off(&m, |p| {
+            let (r, z) = ((p[0] * p[0] + p[1] * p[1]).sqrt(), p[2].abs());
+            let side = (r - 1.0).abs().max((z - zt).max(0.0));
+            let lid = (z - zt).abs().max((r - 1.0 - 2e-3).max(0.0));
+            side.min(lid)
+        });
+        let s = stats(&m);
+        assert!(s.is_closed_sheet(), "w = {c}: {s:?}");
+        assert!(off <= 1e-5, "w = {c}: 頂点が円柱の表面から {off}");
+        assert_close(&format!("w = {c} の体積"), s.volume, 2.0 * PI * zt, 0.005);
     }
 }

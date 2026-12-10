@@ -1541,6 +1541,9 @@ const FLAG_THOROUGH: u32 = 2;
 const FLAG_EDGES: u32 = 4;
 /// [`plot`] の `flags` のビット 15: 媒介変数が 4 つの図形を、像の外側の境界だけで描く（文書 16 の AC1。辺だけ（ビット 2）が優先）
 const FLAG_OUTLINE: u32 = 1 << 15;
+/// [`plot`] の `flags` のビット 16: 次元 4・媒介変数 4 つの図形を、隠れた座標（w）のスライダーの値で切った断面で描く
+/// （文書 16 の AC4。ビット 15 と両方なら断面。次元が 4 でなければ外側の境界）
+const FLAG_SECTION: u32 = 1 << 16;
 const FLAG_SEQUENCE_TABLE: u32 = 32;
 /// ビット 13: 曲面の位相（χ・縁・向き付け）を測る（文書 1 の U0。計画のビット 8 は、計画を書く前から 2 段階の表示の粗い版が使っていた）
 const FLAG_TOPOLOGY: u32 = 8192;
@@ -2465,6 +2468,7 @@ pub fn plot(
         },
         edges: flags & FLAG_EDGES != 0,
         outline: flags & FLAG_OUTLINE != 0,
+        section: flags & FLAG_SECTION != 0,
         local: flags & FLAG_LOCAL != 0,
         range: &range,
         view: space.view(perspective),
@@ -2612,6 +2616,11 @@ pub fn plot(
     } else {
         Vec::new()
     };
+    // 断面（文書 16 の AC4）は、隠れた座標のスライダーの値で形が変わる（used_params に足して、画面が頼み直すようにする）
+    let section_name = built.shape.as_ref().and_then(|s| s.apparent.as_ref()).and_then(|a| match &a.mode {
+        apparent::Mode::Section { name, .. } => Some(name.clone()),
+        apparent::Mode::Outline => None,
+    });
     // 外側の境界で、説明に足した文（射影し直すときに置き換える）と、閉じた面か（切り口のふたを作れる）
     let mut apparent_note = String::new();
     let mut apparent_closed = false;
@@ -2924,7 +2933,7 @@ pub fn plot(
             let mut u = plot.used_params();
             // 座標系の式が使うパラメータ（行列を座標系にしたときの、成分のスライダーなど）
             let exclusion_params = excluded.iter().flat_map(|(_, p)| p.used_params().iter().cloned());
-            for p in expand::used_params().into_iter().chain(coord.iter().flat_map(|c| c.used_params())).chain(exclusion_params) {
+            for p in expand::used_params().into_iter().chain(coord.iter().flat_map(|c| c.used_params())).chain(exclusion_params).chain(section_name) {
                 if !u.contains(&p) {
                     u.push(p);
                 }
@@ -5786,6 +5795,8 @@ struct Ctx<'a> {
     edges: bool,
     /// 媒介変数が 4 つの図形を、像の外側の境界だけで描くか（[`plot`] の `flags` を参照。文書 16）
     outline: bool,
+    /// 次元 4・媒介変数 4 つの図形を、断面で描くか（[`plot`] の `flags` を参照。文書 16 の AC4）
+    section: bool,
     /// 回転が表示中の座標どうしだけの陰関数の、回す前の形だけを作るか（[`plot`] の `flags` を参照）
     local: bool,
     range: &'a dyn Fn(&str) -> (f64, f64),
@@ -6642,7 +6653,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.shape = Some(mesh::parametric_solid_nd(sets, r, (ctx.resolution * 2 / 3).max(2)));
         }
         // 外側の境界（文書 16）: 標本だけを作り、境界は射影のとき（mesh::project）に作る
-        P::Sheets { sets, vars } if ctx.outline && vars.len() == 4 => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
+        P::Sheets { sets, vars } if (ctx.outline || ctx.section) && vars.len() == 4 => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
         P::Sheets { sets, vars } => b.shape = Some(sheets(sets, vars, ctx, &mut b.kind)),
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
@@ -6880,17 +6891,27 @@ fn sheets(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut St
     mesh::parametric_sheets_nd(sets, &ranges, ctx.layers, ctx.resolution)
 }
 
-/// 媒介変数が 4 つの図形の外側の境界（文書 16 の AC1）: 標本を作り、説明に「· 外側の境界」を足す。
-/// 境界（と三角形の数の説明）は射影のとき（[`mesh::project`] → [`apparent::project`]）に作る
+/// 媒介変数が 4 つの図形の外側の境界（文書 16 の AC1）・断面（AC4）: 標本を作り、説明に「· 外側の境界」「· w の断面」を足す。
+/// 境界（と三角形の数の説明）は射影のとき（[`mesh::project`] → [`apparent::project`]）に作る。
+/// 断面は次元 4 のときだけ（隠れた座標が 1 つ）。ほかの次元では外側の境界で描く
 fn apparent_shape(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut String) -> mesh::NdShape {
     let ranges: Vec<(f64, f64)> = vars.iter().map(|v| (ctx.range)(v)).collect();
     let source = apparent::sample(sets, &ranges, apparent::divisions(ctx.resolution));
-    *kind = format!("{kind} · 外側の境界");
+    let mode = match ctx.space.hidden_row() {
+        Some((h, row)) if ctx.section => {
+            apparent::Mode::Section { row, value: ctx.space.slice.get(h).copied().unwrap_or(0.0), name: equation::coord_name(h) }
+        }
+        _ => apparent::Mode::Outline,
+    };
+    *kind = match &mode {
+        apparent::Mode::Section { name, .. } => format!("{kind} · {name} の断面"),
+        apparent::Mode::Outline => format!("{kind} · 外側の境界"),
+    };
     mesh::NdShape {
         dims: source.dims,
         apparent: Some(Box::new(apparent::Apparent {
             source,
-            mode: apparent::Mode::Outline,
+            mode,
             quality: apparent::Quality { fine: ctx.refine, cells: ctx.implicit_resolution },
             sheets: (ctx.layers, ctx.resolution),
         })),
@@ -7159,7 +7180,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.shape = Some(mesh::parametric_solid_nd(sets, r, (ctx.resolution * 2 / 3).max(2)));
         }
         // 外側の境界（文書 16 の AC3）: 3 次元の境界を作ってから、投影（押しつぶす）か切り口の線にする（flat_finish）
-        P::Sheets { sets, vars } if ctx.outline && vars.len() == 4 => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
+        P::Sheets { sets, vars } if (ctx.outline || ctx.section) && vars.len() == 4 => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
         P::Sheets { sets, vars } => b.shape = Some(sheets(sets, vars, ctx, &mut b.kind)),
         P::Curve { sets, vars } => {
             b.curve = true;
@@ -7730,9 +7751,11 @@ impl Shape {
         // 2D の切り口の位置（[`flat_position`]。plot と同じく、この 1 回だけ）。媒介変数表示の形は、射影した後でこの平面で切る
         let pos = take_flat_pos();
         let pos = if self.flat && self.flat_slice { pos } else { 0.0 };
-        // 外側の境界の設定（[`apparent_view`]。この 1 回だけ。呼ばれていなければ寄せる段までする）
-        let fine = take_apparent_view().map_or(true, |(_, fine)| fine);
-        let (view, dom) = self.view_for(domain, dims, axes, rotation, center, perspective)?;
+        // 外側の境界・断面の設定（[`apparent_view`]。この 1 回だけ。呼ばれていなければ寄せる段までし、断面の値は作ったときのまま）
+        let apparent_set = take_apparent_view();
+        let fine = apparent_set.as_ref().map_or(true, |(_, fine)| *fine);
+        let (space, dom) = self.space_for(domain, dims, axes, rotation, center)?;
+        let view = space.view(perspective);
         let mut shape = self.inner.borrow_mut();
         // 外側の境界で、説明に足す新しい文（三角形の数・像に厚みがない）
         let mut note = None;
@@ -7740,6 +7763,15 @@ impl Shape {
             (Some(sh), _) if sh.apparent.is_some() => {
                 let a = sh.apparent.as_mut().expect("外側の境界");
                 a.quality.fine = fine;
+                // 断面: 新しい回転での隠れた座標の行と、スライダーの値（文書 16 の AC4）
+                if let apparent::Mode::Section { row, value, .. } = &mut a.mode {
+                    if let Some((h, r)) = space.hidden_row() {
+                        *row = r;
+                        if let Some(v) = apparent_set.as_ref().and_then(|(slice, _)| slice.get(h)) {
+                            *value = *v;
+                        }
+                    }
+                }
                 let (mut m, closed) = apparent::project_closed(a, &view, dom);
                 note = Some(std::mem::take(&mut m.note));
                 (m, None, closed)
@@ -7921,6 +7953,12 @@ impl Shape {
         center: &[f64],
         perspective: f64,
     ) -> Result<(mesh::View, mesh::Domain), JsError> {
+        let (space, dom) = self.space_for(domain, dims, axes, rotation, center)?;
+        Ok((space.view(perspective), dom))
+    }
+
+    /// [`Shape::view_for`] の、射影の設定を作る前の座標の設定（断面の隠れた座標の行に使う）
+    fn space_for(&self, domain: &[f64], dims: u32, axes: &[u32], rotation: &[f64], center: &[f64]) -> Result<(equation::Space, mesh::Domain), JsError> {
         let n = dims as usize;
         let rn = equation::rot_dims(n);
         let dims_of = self.inner.borrow().as_ref().map_or_else(|| self.local.as_ref().map_or(0, |l| l.dims), |s| s.dims);
@@ -7938,7 +7976,7 @@ impl Shape {
             }
         }
         let dom = mesh::Domain { lo: [domain[0], domain[2], domain[4]], hi: [domain[1], domain[3], domain[5]] };
-        Ok((space.view(perspective), dom))
+        Ok((space, dom))
     }
 }
 

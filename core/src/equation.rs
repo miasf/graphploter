@@ -155,6 +155,16 @@ impl Space {
         self.axes.map(|a| self.view_row(a, &m))
     }
 
+    /// 断面（文書 16 の AC4）の隠れた座標: 次元 4 なら、表示していない 1 つの座標の番号と、回した後のその座標 q_w の 1 次式
+    /// （[`Space::view_rows`] と同じ式）。ほかの次元では None
+    pub(crate) fn hidden_row(&self) -> Option<(usize, crate::mesh::ViewRow)> {
+        if self.dims != 4 {
+            return None;
+        }
+        let h = (0..4).find(|k| !self.axes.contains(k))?;
+        Some((h, self.view_row(h, &self.rotation_matrix())))
+    }
+
     /// 回転後の座標 q_a を、点 p の1次式で表したもの（次元より先の成分 p は 0）
     fn view_row(&self, a: usize, m: &Option<Vec<Vec<f64>>>) -> crate::mesh::ViewRow {
         let n = self.dims;

@@ -211,8 +211,8 @@ export function isState(x: unknown): x is SavedState {
   s.items = s.items
     .filter((_, k) => kept[k])
     .map((it) => Object.fromEntries(Object.entries(it).filter(([, v]) => v !== null)) as unknown as SavedItem)
-  // 描き方（文書 16）: 知らない値は捨てる（標本の面で開く。断面は AC4 で足す）
-  for (const it of s.items) if ('apparent' in it && it.apparent !== 'outline') delete it.apparent
+  // 描き方（文書 16）: 知らない値は捨てる（標本の面で開く）
+  for (const it of s.items) if ('apparent' in it && it.apparent !== 'outline' && it.apparent !== 'section') delete it.apparent
   if (Array.isArray(s.integralsShown)) {
     s.integralsShown = s.integralsShown.flatMap((k) => (Number.isInteger(k) && kept[k] ? [newIndex[k]] : []))
   } else delete s.integralsShown
