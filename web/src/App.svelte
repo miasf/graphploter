@@ -75,6 +75,7 @@
   import FlatSliceBar from './lib/FlatSliceBar.svelte'
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
+  import { JULIA_MARGIN, JULIA_START_C, juliaSize } from './lib/juliaWindow'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
@@ -205,6 +206,7 @@
     }
     viewer.onPick = handlePick
     viewer.onPoiHover = hoverLabel
+    viewer.onJuliaC = (c) => (juliaHoverC = c)
     // 点のドラッグ（文書 6 の N4）: 動かしている間は粗く描き、離したら細かく描き直す
     viewer.onDragHandle = dragHandle
     viewer.onDragState = (on) => {
@@ -724,6 +726,13 @@
     }
     // 脱出時間の図（文書 3 の F2）の平面を押した: 座標と、その点の回数（基準の実装を 1 点だけ。画面のスレッドの WASM）
     if (r.fractal) {
+      // ジュリア集合の小窓（文書 3 の F4）: マウスは押すたびに固定 ⇄ 追従、指は押した所に固定（ドラッグは固定した点の取っ手で）
+      if (juliaItem?.id === item.id && !r.touch && item.fractal?.juliaC) {
+        setJuliaC(item, undefined)
+        clearPick()
+        return
+      }
+      if (juliaItem?.id === item.id) setJuliaC(item, [r.point[0], r.point[1]])
       const seq = ++pickSeq
       const pt: [number, number, number] = [...r.point]
       pressedPoi = null
@@ -896,6 +905,9 @@
       const h = odeFieldHandle(item.odeStates, item.odeVar, item.ode?.init ?? [], item.ode?.t0, lastOdeT0.get(item.id) ?? 0, flat ? screenNames.slice(0, 2) : screenNames, flat)
       if (h) list.push(h)
     }
+    // ジュリア集合の小窓の固定した点 c（文書 3 の F4。ドラッグで動かす）
+    const jc = juliaItem?.id === item.id ? item.fractal?.juliaC : undefined
+    if (jc) list.push({ kind: 'julia', at: [jc[0], jc[1], 0] })
     viewer.setHandles(item.id, list)
   }
 
@@ -907,6 +919,12 @@
     const item = items.find((it) => it.id === id)
     const h = viewer?.handlesOf(id)[k]
     if (!item || !h) return
+    if (h.kind === 'julia') {
+      // 押した点の札は、前に押した点のもの（c とずれるので消す）
+      viewer?.showPick(null)
+      setJuliaC(item, [p[0], p[1]])
+      return
+    }
     const now = Object.fromEntries(Object.entries(currentParams()).map(([n, v]) => [n, v.re]))
     const v = valuesFor(h, p, now, pixel, span)
     if (!v) return
@@ -2529,6 +2547,9 @@
     }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
+    // ジュリア集合の小窓に使える行か（文書 3 の F4。2D の結果だけが知っている。3D の結果では前の値を残す）
+    if (res.mesh.fractal) item.juliaAvailable = !!res.mesh.fractal.julia
+    else if (!/^脱出時間/.test(res.kind)) item.juliaAvailable = false
     if (!res.mesh.transformOnly) {
       item.gpuAvailable = !!(res.mesh.gpu3d || res.mesh.gpu2d)
       item.curvatureAvailable = res.mesh.curvatureAvailable ?? false
@@ -4548,6 +4569,64 @@
     item.fractal = savedFractal({ ...item.fractal, ...patch })
     if ('radius' in patch) schedule(item, 0)
     else viewer?.setStyle(item.id, item)
+  }
+
+  // ---- マンデルブロ集合の点 c のジュリア集合の小窓（文書 3 の F4。lib/juliaWindow.ts）----
+
+  /** 小窓を出す式: 2D 表示で、⚙ の「ジュリア集合の小窓」を入れた、見えている・使える行の最初の 1 つ */
+  const juliaItem = $derived(
+    flat && !viewerError ? items.find((it) => it.visible && !it.error && it.juliaAvailable && it.fractal?.julia === true) : undefined,
+  )
+  /** 小窓の大きさ（CSS px）と右下からの位置。SL7 の隅の図がある場面では、その上に置く（隅の図を畳んでも動かない） */
+  const juliaBox = $derived.by(() => {
+    const { w, h } = juliaSize(narrowNow)
+    return { w, h, right: JULIA_MARGIN, bottom: JULIA_MARGIN + (insetActive ? insetPx + INSET_MARGIN : 0) }
+  })
+  /** カーソルに追従している c（Viewer が知らせる。小窓の上の値） */
+  let juliaHoverC = $state<[number, number]>([...JULIA_START_C])
+  /** 小窓の上に書く c */
+  const juliaShownC = $derived(juliaItem?.fractal?.juliaC ?? juliaHoverC)
+
+  /** 小窓の点 c を固定する（undefined でカーソルに追従に戻す）。保存し、取っ手（印）を置き直す。GLSL は作り直さない（uniform だけ） */
+  function setJuliaC(item: PlotItem, c: [number, number] | undefined) {
+    const next = { ...item.fractal }
+    if (c) next.juliaC = c
+    else delete next.juliaC
+    item.fractal = savedFractal(next)
+    refreshHandles(item)
+  }
+
+  $effect(() => {
+    const it = juliaItem
+    const fixed = it?.fractal?.juliaC
+    viewer?.setJuliaWindow(it ? { id: it.id, fixed: fixed ? [fixed[0], fixed[1]] : null, ...juliaBox } : null)
+  })
+  // 小窓を出す式が変わったとき（入れた・切った・2D ⇄ 3D）: 固定した点の取っ手を出す・消す
+  let juliaHandleId: number | null = null
+  $effect(() => {
+    const id = juliaItem?.id ?? null
+    if (id === juliaHandleId) return
+    const before = juliaHandleId
+    juliaHandleId = id
+    for (const k of [before, id]) {
+      const it = k === null ? undefined : items.find((x) => x.id === k)
+      if (it) untrack(() => refreshHandles(it))
+    }
+  })
+
+  /** 小窓の中のホイール（拡大縮小）。グラフの視点には渡さない */
+  function juliaWheel(e: WheelEvent) {
+    e.preventDefault()
+    const el = e.currentTarget as HTMLElement
+    const r = el.getBoundingClientRect()
+    viewer?.zoomJulia(Math.exp(e.deltaY * 0.002), (e.clientX - r.left) / r.width, 1 - (e.clientY - r.top) / r.height)
+  }
+
+  /** 小窓の上に書く c の値（c = −0.745 + 0.113i） */
+  function juliaLabel(c: [number, number]): string {
+    const f = (v: number) => (Math.abs(v) < 5e-4 ? '0' : v.toFixed(3).replace('-', '−'))
+    const im = Math.abs(c[1]) < 5e-4 ? '' : `${c[1] < 0 ? ' − ' : ' + '}${Math.abs(c[1]).toFixed(3)}i`
+    return `c = ${f(c[0])}${im}`
   }
 
   function setEpicyclesByK(item: PlotItem, on: boolean) {
@@ -7877,6 +7956,26 @@
         <button class="inset-open" style:right="{INSET_MARGIN}px" style:bottom="{INSET_MARGIN}px" title="どこの断面かの小さな 3D の図を出す" onclick={() => (insetOpen = true)}>▣ 断面の図</button>
       {/if}
     {/if}
+    <!-- マンデルブロ集合の点 c のジュリア集合の小窓（文書 3 の F4）: 図そのものは Viewer が右下に描く。ここは枠・c の値・閉じるボタンと、
+         小窓の中のホイール（拡大縮小）・ダブルクリック（元の範囲）を受ける（グラフの視点には渡さない） -->
+    {#if juliaItem}
+      {@const jItem = juliaItem}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="julia-window"
+        style:width="{juliaBox.w}px"
+        style:height="{juliaBox.h}px"
+        style:right="{juliaBox.right}px"
+        style:bottom="{juliaBox.bottom}px"
+        title="ジュリア集合 J_c（ホイールで拡大縮小・ダブルクリックで元の範囲）"
+        onwheel={juliaWheel}
+        ondblclick={() => viewer?.resetJuliaView()}
+        onpointerdown={(e) => e.stopPropagation()}
+      >
+        <span class="julia-c" class:fixed={!!jItem.fractal?.juliaC}>{juliaLabel(juliaShownC)}{jItem.fractal?.juliaC ? '（固定）' : ''}</span>
+        <button class="julia-close" title="ジュリア集合の小窓を閉じる" aria-label="ジュリア集合の小窓を閉じる" onclick={() => setFractal(jItem, { julia: false })}>×</button>
+      </div>
+    {/if}
   </main>
   {#if BENCH}
     <pre class="bench-report">{benchText}</pre>
@@ -9017,6 +9116,43 @@
     line-height: 16px;
     cursor: pointer;
     pointer-events: auto;
+  }
+  /* ジュリア集合の小窓（文書 3 の F4）の枠。中身は WebGL で描く。枠の中のホイール・ダブルクリックは小窓が受ける */
+  .julia-window {
+    position: absolute;
+    z-index: 2;
+    box-sizing: border-box;
+    border: 1px solid var(--border-strong);
+    touch-action: none;
+  }
+  .julia-c {
+    position: absolute;
+    left: 2px;
+    top: 2px;
+    max-width: calc(100% - 30px);
+    padding: 1px 5px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
+    color: var(--text);
+    font-size: 11px;
+    line-height: 16px;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .julia-close {
+    position: absolute;
+    top: 2px;
+    right: 2px;
+    width: 20px;
+    height: 20px;
+    padding: 0;
+    border: 1px solid var(--border-strong);
+    border-radius: 4px;
+    background: var(--panel);
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 16px;
+    cursor: pointer;
   }
   .inset-open {
     position: absolute;

@@ -16,6 +16,9 @@
  * ニュートン法の図（文書 3 の F3。#define F_NEWTON）: 同じ fStart（z₀ = q）・fStep（z − f/f′）で z₀, z₁, … を調べ、
  * 計算エンジンが先に求めた根（uniform の uRoots。偏角の順）のどれかとの距離が ε 未満になった最初の k（0 ≤ k ≤ N）で止める。
  * 色相は根の番号で等分（ずれで回す）、明るさは k をなめらかにした ν で 0.25 + 0.75 · 2^(−ν / fade)（fade 回で半分ほど）。N 回で着かなければ内側の色
+ *
+ * ジュリア集合の小窓（文書 3 の F4。#define F_JULIA。juliaWindow.ts）: マンデルブロ集合の形の行の同じ GLSL を使い、初項を画素の点 z₀ = q、
+ * 規則の座標を 1 点 c（uniform の uJulia）にする（fStep(z, c)。fStart は呼ばない）。c は uniform だけで変わり、GLSL を作り直さない
  */
 import * as THREE from 'three'
 
@@ -48,6 +51,8 @@ export interface FractalInfo {
   kind?: 'newton'
   roots?: number[]
   eps?: number
+  /** ジュリア集合の小窓（文書 3 の F4）に使える行か（初項が座標を使わず規則が座標を使う・GPU で描ける） */
+  julia?: boolean
 }
 
 /** ニュートン法の図で色を分ける根の数の上限（計算エンジンの MAX_ROOTS と同じ） */
@@ -79,6 +84,8 @@ export interface FractalUniforms {
   uRootCount: { value: number }
   uEps: { value: number }
   uFade: { value: number }
+  /** ジュリア集合の小窓（F_JULIA のときだけ）: 規則の座標に入れる点 c（Re, Im） */
+  uJulia: { value: THREE.Vector2 }
 }
 
 /**
@@ -102,9 +109,19 @@ vec2 fEscape(vec2 q) {
   return nu < 0.0 ? vec2(-1.0) : vec2(floor(nu), nu);
 }
 #else
-// z₀ = fStart(q) から z_n を順に調べ、|z_n| > R（NaN・無限大も）になった最初の n（0 ≤ n ≤ N）。回数の上限は uniform（ループを展開させない）
+#ifdef F_JULIA
+uniform vec2 uJulia;
+#endif
+// z₀ = fStart(q) から z_n を順に調べ、|z_n| > R（NaN・無限大も）になった最初の n（0 ≤ n ≤ N）。回数の上限は uniform（ループを展開させない）。
+// ジュリア集合の小窓（F4）は z₀ = q・規則の座標 c = uJulia
 vec2 fEscape(vec2 q) {
+#ifdef F_JULIA
+  vec2 z = q;
+  vec2 qs = uJulia;
+#else
   vec2 z = fStart(q);
+  vec2 qs = q;
+#endif
   float r2max = uR * uR;
   for (int n = 0; n <= 100000; n++) {
     float r2 = dot(z, z);
@@ -116,7 +133,7 @@ vec2 fEscape(vec2 q) {
       return vec2(fn, nu);
     }
     if (n >= uMaxIter) break;
-    z = fStep(z, q);
+    z = fStep(z, qs);
   }
   return vec2(-1.0);
 }
@@ -230,8 +247,11 @@ export function fractalTexture(r: FractalRaster): THREE.DataTexture {
   return tex
 }
 
-/** 材質を作る（GLSL のコンパイルは、最初に描くとき three.js が行う）。glsl が空なら予備の画像を塗る材質 */
-export function fractalMaterial(info: FractalInfo): THREE.ShaderMaterial {
+/**
+ * 材質を作る（GLSL のコンパイルは、最初に描くとき three.js が行う）。glsl が空なら予備の画像を塗る材質。
+ * julia なら、ジュリア集合の小窓の材質（F4。#define F_JULIA。脱出時間の GLSL があるときだけ）
+ */
+export function fractalMaterial(info: FractalInfo, julia = false): THREE.ShaderMaterial {
   const uniforms: FractalUniforms = {
     uQ0: { value: new THREE.Vector2() },
     uC: { value: new THREE.Vector2() },
@@ -253,8 +273,12 @@ export function fractalMaterial(info: FractalInfo): THREE.ShaderMaterial {
     uRootCount: { value: 0 },
     uEps: { value: 1e-4 },
     uFade: { value: FRACTAL_DEFAULTS.fade },
+    uJulia: { value: new THREE.Vector2() },
   }
-  const head = (info.kind === 'newton' ? '#define F_NEWTON 1\n' : '') + (info.glsl ? info.glsl : '#define F_TEXTURE 1\n')
+  const head =
+    (julia && info.glsl && info.kind !== 'newton' ? '#define F_JULIA 1\n' : '') +
+    (info.kind === 'newton' ? '#define F_NEWTON 1\n' : '') +
+    (info.glsl ? info.glsl : '#define F_TEXTURE 1\n')
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: VERTEX,

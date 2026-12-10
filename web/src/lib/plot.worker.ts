@@ -972,6 +972,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             ...(newton ? { kind: 'newton' as const, eps: fi[2], roots: Array.from(fi.subarray(5, 5 + 2 * fi[4])) } : {}),
             params: r.fractal_params().split(',').filter((s) => s !== ''),
             values: Array.from(r.fractal_values()),
+            // ジュリア集合の小窓に使える行か（文書 3 の F4）
+            ...(r.fractal_julia() ? { julia: true } : {}),
             ...(fri.length === 6
               ? { raster: { w: fri[0], h: fri[1], rect: [fri[2], fri[3], fri[4], fri[5]] as [number, number, number, number], nu: r.take_fractal_raster() } }
               : {}),

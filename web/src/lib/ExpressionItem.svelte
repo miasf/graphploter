@@ -2826,6 +2826,13 @@
               <span class="label">内側の色</span>
               <ColorPicker value={look.inside} onChange={(c) => onFractal({ inside: c })} />
             </div>
+            <!-- ジュリア集合の小窓（文書 3 の F4）: マンデルブロ集合の形の行だけ（初項が座標を使わず、規則が座標を使う） -->
+            {#if item.juliaAvailable}
+              <label class="check">
+                <input type="checkbox" checked={item.fractal?.julia === true} onchange={(e) => onFractal({ julia: e.currentTarget.checked })} />
+                ジュリア集合の小窓（図の上の点 c の J_c を右下に。押すと c を固定）
+              </label>
+            {/if}
             <p class="hint">
               色は、飛んでいくまでの回数 ν を周期で割った小数部で色相の環を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
               脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します

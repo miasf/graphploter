@@ -17,6 +17,7 @@ import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from '
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { fractalMaterial, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalUniforms } from './fractalMaterial'
+import { JULIA_DEFAULT_VIEW, JULIA_START_C, JuliaWindow, zoomJuliaView, type JuliaView } from './juliaWindow'
 import { retiltAffine, type TiltFrame, type V3 } from './flatTilt'
 import { setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
 import { setSliceVolumePlane, setSliceVolumeUniforms, sliceVolumeMaterial, sliceVolumeMesh, sliceVolumeQuad, sliceVolumeTexture, sliceVolumeUniforms, type SliceVolumeUniforms } from './sliceVolumeMaterial'
@@ -179,6 +180,8 @@ export interface PickResult {
   screen?: [number, number]
   /** 脱出時間の図（文書 3 の F2）の平面を押した（札に、その点の回数を出す） */
   fractal?: boolean
+  /** 指で押した（ジュリア集合の小窓の点 c を、押すたびにそこへ固定する。文書 3 の F4） */
+  touch?: boolean
 }
 
 /** 内部・境界・外部の塗り分け（文書 11 の PT0）の外部の色（sRGB の灰色 #808080）と濃さ。メッシュと画素ごとの描き方で同じ */
@@ -579,6 +582,7 @@ export class Viewer {
     this.setupWheel()
     this.setupPick()
     this.setupHover()
+    this.setupJuliaHover()
     this.applyButtons()
     this.controls.enableDamping = true
     this.controls.dampingFactor = 0.1 // 指を離した後の慣性の回転を、少し早めに止める
@@ -1275,7 +1279,7 @@ export class Viewer {
       // 動かさずに短く押して離したときだけ（2 本指の操作・ドラッグは除く）
       if (!d || d.id !== e.pointerId || d.n > 1 || e.timeStamp - d.t > 450 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return
       const r = this.pickAtScreen(e.clientX, e.clientY)
-      this.onPick?.(r && { ...r, screen: [e.clientX, e.clientY] })
+      this.onPick?.(r && { ...r, screen: [e.clientX, e.clientY], ...(e.pointerType === 'touch' ? { touch: true } : {}) })
     }
     el.addEventListener('pointerup', up)
     el.addEventListener('pointercancel', () => {
@@ -1848,6 +1852,7 @@ export class Viewer {
     this.controls.dispose()
     this.transparency.dispose()
     this.inset?.dispose()
+    this.juliaWin?.dispose()
     this.renderer.dispose()
     this.container.replaceChildren()
   }
@@ -2216,6 +2221,7 @@ export class Viewer {
       this.transparency.render(this.scene, this.camera, this.camera.position.distanceTo(this.controls.target), this.sceneSize(), markers)
     }
     if (withInset) this.renderInset()
+    if (withInset) this.renderJulia()
     for (const m of this.retired) m.dispose()
     this.retired.length = 0
   }
@@ -2339,7 +2345,7 @@ export class Viewer {
    * stage が null なら止まっているときの絵、そうでなければ動かしている間にその描き方で描いた絵
    */
   benchCapture(stage: Stage | null, w: number, h: number): Uint8ClampedArray {
-    if (this.flat && this.insetShown) this.dirty = true // 隅の図（SL7）は次のコマで描き直す
+    if (this.flat && (this.insetShown || this.juliaSpec)) this.dirty = true // 隅の図（SL7）・ジュリア集合の小窓（F4）は次のコマで描き直す
     const saved = { stage: this.benchStage, moving: this.camMoving }
     this.benchStage = stage
     this.camMoving = stage !== null
@@ -2434,8 +2440,8 @@ export class Viewer {
    * 描けなければ null
    */
   thumbnail(w = 192): string | null {
-    // 小さな絵には隅の図（SL7）を入れないので、画面には次のコマで入れて描き直す
-    if (this.flat && this.insetShown) this.dirty = true
+    // 小さな絵には隅の図（SL7）・ジュリア集合の小窓（F4）を入れないので、画面には次のコマで入れて描き直す
+    if (this.flat && (this.insetShown || this.juliaSpec)) this.dirty = true
     try {
       this.controls.update()
       this.updateClipRange()
@@ -3329,6 +3335,111 @@ export class Viewer {
       median: q(0.5),
       p95: q(0.95),
       outline: !!this.boxOutline?.visible,
+    }
+  }
+
+  // ---- マンデルブロ集合の点 c のジュリア集合の小窓（文書 3 の F4。juliaWindow.ts）----
+
+  /** 小窓（初めて出すときに作る） */
+  private juliaWin: JuliaWindow | null = null
+  /** App が決めた小窓: 式の番号・固定した c（null ならカーソルに追従）・大きさと右下からの位置（CSS px） */
+  private juliaSpec: { id: number; fixed: [number, number] | null; w: number; h: number; right: number; bottom: number } | null = null
+  /** カーソルに追従している c（固定していないとき）と、小窓の表示範囲 */
+  private juliaHoverC: [number, number] = [...JULIA_START_C]
+  private juliaView: JuliaView = { ...JULIA_DEFAULT_VIEW }
+  /** 最後のコマで小窓を描いたか・小窓を描いた CPU の時間（ms。直近 120 コマ。確かめる用） */
+  private juliaDrawn = false
+  private juliaTimes: number[] = []
+  /** カーソルに追従して c が変わったとき（App が小窓の上の値を書き直す） */
+  onJuliaC: ((c: [number, number]) => void) | null = null
+
+  /** 小窓を出す（null で消す）。3D 表示では描かない。c だけ・位置だけの変更は uniform と描き直しだけ */
+  setJuliaWindow(spec: { id: number; fixed: [number, number] | null; w: number; h: number; right: number; bottom: number } | null) {
+    const old = this.juliaSpec
+    if (JSON.stringify(old) === JSON.stringify(spec)) return
+    if (spec && old && old.id !== spec.id) this.juliaView = { ...JULIA_DEFAULT_VIEW }
+    this.juliaSpec = spec ? { ...spec, fixed: spec.fixed ? [spec.fixed[0], spec.fixed[1]] : null } : null
+    // 固定をやめたら、固定していた点から追従を始める
+    if (old?.fixed && spec && !spec.fixed) this.juliaHoverC = [old.fixed[0], old.fixed[1]]
+    this.syncJulia()
+    this.dirty = true
+  }
+
+  /** 小窓の材質を、元の行の図の GLSL に合わせる（GLSL が変わったときだけ作り直す。c・スライダー・N では作り直さない） */
+  private syncJulia() {
+    const s = this.juliaSpec
+    const layer = s ? this.fractals.get(s.id) : undefined
+    if (!s || !layer || !layer.glsl || layer.kind) return
+    const win = (this.juliaWin ??= new JuliaWindow())
+    const info = { glsl: layer.glsl, maxIter: 0, radius: 256, degree: 2, params: [], values: [] }
+    const built = win.setSource(info, (obj, camera, scene) => this.renderer.compileAsync(obj, camera, scene).finally(() => (this.dirty = true)))
+    if (built) this.fractalBuilds++
+  }
+
+  /** 小窓の中のホイール: factor > 1 で縮小、(fx, fy) はカーソルの位置の小窓の中の割合（左下が (0, 0)） */
+  zoomJulia(factor: number, fx: number, fy: number) {
+    const s = this.juliaSpec
+    if (!s) return
+    this.juliaView = zoomJuliaView(this.juliaView, factor, fx, fy, s.w, s.h)
+    this.dirty = true
+  }
+
+  /** 小窓の表示範囲を既定（[−2, 2] × [−1.5, 1.5]）に戻す */
+  resetJuliaView() {
+    this.juliaView = { ...JULIA_DEFAULT_VIEW }
+    this.dirty = true
+  }
+
+  /** 今の小窓の c（固定していればその点） */
+  private juliaC(): [number, number] {
+    return this.juliaSpec?.fixed ?? this.juliaHoverC
+  }
+
+  /** マウスをマンデルブロ集合の図の上で動かすと、小窓の c が追従する（ボタンを押していないとき・固定していないとき） */
+  private setupJuliaHover() {
+    const el = this.renderer.domElement
+    el.addEventListener('pointermove', (e) => {
+      const s = this.juliaSpec
+      if (!s || s.fixed || !this.flat || e.pointerType !== 'mouse' || e.buttons !== 0 || this.freehand) return
+      const layer = this.fractals.get(s.id)
+      if (!layer?.ready || !layer.mesh.visible) return
+      const p = this.flatPoint(e.clientX, e.clientY)
+      if (!p) return
+      const [x0, x1, y0, y1] = layer.key.split(',').map(Number)
+      if (p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1) return
+      this.juliaHoverC = p
+      this.dirty = true
+      this.onJuliaC?.(p)
+    })
+  }
+
+  /** 小窓を描く（本体を描いた後。3D 表示・元の行の図が出ていないときは描かない） */
+  private renderJulia() {
+    this.juliaDrawn = false
+    const s = this.juliaSpec
+    const win = this.juliaWin
+    if (!this.flat || !s || !win?.ready) return
+    const layer = this.fractals.get(s.id)
+    if (!layer?.ready || !layer.mesh.visible || layer.glsl !== win.glsl) return
+    const t0 = performance.now()
+    win.render(this.renderer, this.viewW - s.w - s.right, s.bottom, s.w, s.h, this.juliaView, this.juliaC(), layer.mat.uniforms as FractalUniforms, this.fractalSamples())
+    this.juliaDrawn = true
+    this.juliaTimes.push(performance.now() - t0)
+    if (this.juliaTimes.length > 120) this.juliaTimes.shift()
+  }
+
+  /** 小窓の状態（確かめる用。window.__viewer.juliaStats()）: 描いたか・c・固定か・表示範囲・材質を作った回数・描く CPU の時間 */
+  juliaStats() {
+    const t = [...this.juliaTimes].sort((a, b) => a - b)
+    return {
+      shown: this.juliaDrawn,
+      id: this.juliaSpec?.id ?? null,
+      c: this.juliaC(),
+      fixed: !!this.juliaSpec?.fixed,
+      view: { ...this.juliaView },
+      builds: this.fractalBuilds,
+      frames: t.length,
+      median: t.length ? t[Math.floor(t.length / 2)] : null,
     }
   }
 
@@ -4906,6 +5017,7 @@ export class Viewer {
       this.dirty = true
     }
     this.compileAsync(m).then(show, show)
+    this.syncJulia()
   }
 
   /** 脱出時間の図の見た目（表示/非表示・色の周期・ずれ・内側の色。uniform だけ） */
