@@ -245,7 +245,7 @@ plotIds(): number[]
 4. スライダー・取っ手のドラッグ・▶ は今のまま動く（`paramsChanged` が小窓の行も頼み直す）。`setGpuParams` は両方の `Viewer` に渡す
 5. PP2: 本体の `Viewer` の `onFlatHover` → `dragHandle` と同じ本体（`valuesFor` → `setParam`）。`shapeChanging()` に追従を足す
 
-## 3. 決めてもらうこと（2026-12-11。おすすめ付き）
+## 3. 決めたこと（2026-12-11。**D1〜D14 は全部おすすめどおりに決定**（利用者「おすすめどおりで」））
 
 | # | 内容 | 案 | おすすめ |
 |---|---|---|---|
