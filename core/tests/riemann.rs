@@ -671,3 +671,212 @@ fn crossing_sheets_are_not_pinched() {
         }
     }
 }
+
+
+// ---- 方程式で書くリーマン面（R4。D5 の ⦃(z, w) ∣ P(z, w) = 0⦄）----
+
+use graph_core::branch::Algebraic;
+
+/// $P(z, w)$（`src`。$w$ の多項式）の根の集合
+fn algebraic(src: &str) -> Algebraic {
+    Algebraic::new(&parse(src).unwrap(), "z", "w", &Params::new(), &DOM).unwrap_or_else(|e| panic!("{src}: {e}"))
+}
+
+/// [`row`] と同じ数を、方程式の根の集合（`c.src` は $P$）で作ったメッシュから
+fn equation_row(c: &Case, n: usize) -> Row {
+    let a = algebraic(c.src);
+    let t = Instant::now();
+    let m = riemann_mesh(&a, DOM, n, true).unwrap_or_else(|e| panic!("{}: {e}", c.src));
+    let ms = t.elapsed().as_secs_f64() * 1e3;
+    let comps = topology(&m);
+    let (pinched, ram) = links(&m);
+    let j = jumps(c, &m);
+    Row {
+        n,
+        h: m.h,
+        chi: comps.iter().map(|c| c.chi).sum(),
+        boundaries: comps.iter().map(|c| c.boundaries).sum(),
+        comps,
+        pinched,
+        ram,
+        j,
+        ms,
+        m,
+    }
+}
+
+/// [`check`] と同じことを方程式で。返すのは格子ごとの行
+fn check_equation(c: &Case) -> Vec<Row> {
+    header();
+    let rows: Vec<Row> = SIDES.iter().chain(&OTHER_SIDES).map(|&n| equation_row(c, n)).collect();
+    for r in &rows {
+        print(c, r);
+    }
+    for r in &rows {
+        check_row(c, r);
+    }
+    for w in rows[..SIDES.len()].windows(2) {
+        let ratio = w[0].j.far / w[1].j.far;
+        assert!((1.9..2.1).contains(&ratio), "{}: 遠くの飛びの比 {ratio}（{} → {}）", c.name, w[0].n, w[1].n);
+    }
+    rows
+}
+
+/// 縁を円板でふさいだ閉じた面の種数 $g = (2 - \chi - b)/2$（全部の分岐点が範囲の中なら、縁の輪は無限遠の周りの置換の巡回。
+/// $2g - 2 = -2n + \sum_p (e_p - 1) + (n - b)$ と同じ）
+fn genus(r: &Row) -> i64 {
+    (2 - r.chi - r.boundaries as i64) / 2
+}
+
+fn w_squared_case() -> Case {
+    let om = omega();
+    Case {
+        name: "w²=z³−1",
+        src: "w^2 - (z^3 - 1)",
+        sheets: 2,
+        chi: -1,
+        boundaries: 1,
+        points: vec![C::new(1.0, 0.0), om, om * om],
+        ram: vec![2, 2, 2],
+        deriv: |z, w| 3.0 * z * z / (2.0 * w),
+    }
+}
+
+fn w_cubed_case() -> Case {
+    // 判別式 −4 − 27z² = 0: z = ±2i/(3√3)。どちらでも 2 つの根が重なり（e = 2）、残りの 1 つは分岐しない（e = 1）
+    let b = 2.0 / (3.0 * 3f64.sqrt());
+    Case {
+        name: "w³+w=z",
+        src: "w^3 + w - z",
+        sheets: 3,
+        chi: 1,
+        boundaries: 1,
+        points: vec![C::new(0.0, -b), C::new(0.0, b)],
+        ram: vec![1, 1, 2, 2],
+        deriv: |_, w| 1.0 / (3.0 * w * w + 1.0),
+    }
+}
+
+/// 計画 R4 の完了の条件: $w^2 = z^3 - 1$ は R2 の $\sqrt{z^3 - 1}$ と同じ $\chi$・縁・分岐点・分岐指数。閉じた面の種数は 1
+#[test]
+fn equation_matches_sqrt_cubic() {
+    let rows = check_equation(&w_squared_case());
+    let r2 = case("√(z³−1)");
+    for r in &rows {
+        let s = row(&r2, r.n);
+        assert_eq!((r.chi, r.boundaries), (s.chi, s.boundaries), "{}", r.n);
+        assert_eq!(r.ram, s.ram, "{}", r.n);
+        assert_eq!(genus(r), 1, "{}", r.n);
+    }
+}
+
+/// 計画 R4 の完了の条件: $w^3 + w = z$（主値の式で書けない）。分岐点 2 つ（e = 2）と無限遠（e = 3。縁 1 本）から、
+/// リーマン・フルヴィッツで $\chi = 3 - 2 = 1$、閉じた面の種数 0（$2g - 2 = -6 + 1 + 1 + 2$）
+#[test]
+fn equation_w_cubed_plus_w_is_genus_zero() {
+    let rows = check_equation(&w_cubed_case());
+    for r in &rows {
+        assert_eq!(genus(r), 0, "{}", r.n);
+    }
+}
+
+/// 最高次の係数 $a_d(z)$ が 0 になる点（根が無限遠へ飛ぶ）は、節点にして穴にする（R2 の穴と同じ。[`graph_core::branch::ValueSet::poles`]）。
+/// 穴は全部の枚から小さな円板を除くので、$\chi$ は穴の上の枚数だけ減り、縁が増える。
+/// - $(z - 2)w^2 + w - 1$: $z = 2$ で片方の根が極。分岐点 $7/4$（判別式 $4z - 7$）。2 枚とも穴が開き $\chi = 1 - 2 = -1$・縁 3
+/// - 同じ形で零点がマスの内側（$c = 0.123 + 0.456i$）。分岐点 $c - 1/4$
+/// - $z w^2 = 1$（$w = \pm 1/\sqrt z$）: 原点は分岐点で極。2 枚がつながった円環 $\chi = 0$・縁 2
+///
+/// 穴にしないと、零点がマスの内側のとき（1 辺 64・128 で $z = 2$）極の周りの対応を取り違え、$\chi = -3$・つまんだ頂点 2 つになっていた
+#[test]
+fn equation_leading_coefficient_zero() {
+    let c = C::new(0.123, 0.456);
+    for (src, chi, b, points) in [
+        ("(z - 2) w^2 + w - 1", -1, 3, vec![C::new(1.75, 0.0)]),
+        ("(z - (0.123 + 0.456 i)) w^2 + w - 1", -1, 3, vec![c - 0.25]),
+        ("z w^2 - 1", 0, 2, vec![]),
+    ] {
+        for n in [60, 64, 75, 128] {
+            let a = algebraic(src);
+            let m = riemann_mesh(&a, DOM, n, true).unwrap();
+            let comps = topology(&m);
+            let (pinched, ram) = links(&m);
+            eprintln!("{src} {n}: {comps:?}・分岐点 {:?}・{ram:?}・つまみ {pinched}・{:?}", m.branch_points, m.stats);
+            let s = &m.stats;
+            assert_eq!(s.failed(), 0, "{src} {n}: {s:?}");
+            assert!(s.holes > 0, "{src} {n}");
+            assert_eq!(comps.len(), 1, "{src} {n}: {comps:?}");
+            assert_eq!((comps[0].chi, comps[0].boundaries, pinched), (chi, b, 0), "{src} {n}");
+            assert_eq!(m.branch_points.len(), points.len(), "{src} {n}: {:?}", m.branch_points);
+            for p in &points {
+                assert!(m.branch_points.iter().any(|q| (q - p).norm() < 1e-6), "{src} {n}: {p}");
+            }
+        }
+    }
+}
+
+/// 時間（1 辺 128 で 200 ms 以内。根を求める所から。ネイティブの release、5 回の最小）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn equation_riemann_mesh_time() {
+    for c in [w_squared_case(), w_cubed_case()] {
+        let ms = (0..5)
+            .map(|_| {
+                let t = Instant::now();
+                let a = algebraic(c.src);
+                drop(riemann_mesh(&a, DOM, 128, true).unwrap());
+                t.elapsed().as_secs_f64() * 1e3
+            })
+            .fold(f64::INFINITY, f64::min);
+        eprintln!("{}: {ms:.1} ms", c.name);
+        assert!(ms < 200.0, "{}: {ms} ms", c.name);
+    }
+}
+
+/// plot を通して: ⚙ を付けると 2 つの複素数の点の方程式として読み（D5）、切れば今の描き方（像集合）
+#[test]
+fn plot_reads_the_equation_as_a_riemann_surface() {
+    let src = "⦃(z,w)∣w^2=z^3-1⦄";
+    let off = draw(src, 3, 0, 0, 64, &[]);
+    assert_eq!(off.riemann_available(), 3);
+    assert!(off.riemann_info().is_empty());
+    assert!(!off.kind().contains("リーマン面"), "{}", off.kind());
+    let on = draw(src, 3, 0, FLAG_RIEMANN, 64, &[]);
+    assert!(on.kind().contains("リーマン面（2 枚）"), "{}", on.kind());
+    let info = on.riemann_info();
+    assert_eq!(&info[..6], &[2.0, 0.0, 0.0, 0.0, 0.0, 3.0], "{info:?}");
+    // 高さは Re w（色分けを選んでいなくても）
+    for p in on.positions().chunks_exact(3) {
+        let z = C::new(p[0] as f64, p[1] as f64);
+        let w = (z * z * z - 1.0).sqrt();
+        assert!((p[2] as f64 - w.re).abs() < 1e-3 || (p[2] as f64 + w.re).abs() < 1e-3, "{p:?}");
+    }
+    // 色分けの高さ（|w|）を選んでいればそのとおり
+    let abs = draw(src, 3, 1, FLAG_RIEMANN, 32, &[]);
+    for p in abs.positions().chunks_exact(3) {
+        let z = C::new(p[0] as f64, p[1] as f64);
+        assert!((p[2] as f64 - (z * z * z - 1.0).sqrt().norm()).abs() < 1e-3, "{p:?}");
+    }
+    // 4 次元: 点の名前 w は 4 つ目の座標 w（断面の値）ではなく方程式の変数。4 つ目の座標に Im w が入り、(z, w) の面で 90° 回すと高さが ±Im w
+    let mut r4 = draw(src, 4, 0, FLAG_RIEMANN, 32, &[]);
+    assert!(r4.kind().contains("リーマン面（2 枚）"), "{}", r4.kind());
+    let shape = r4.take_shape().expect("形");
+    let mut rot = [0.0; 10];
+    rot[7] = std::f64::consts::FRAC_PI_2;
+    let turned = shape.project(&[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 4, &[0, 1, 2], &rot, &[0.0; 5], 0.0).unwrap();
+    for p in turned.positions().chunks_exact(3) {
+        let z = C::new(p[0] as f64, p[1] as f64);
+        let w = (z * z * z - 1.0).sqrt();
+        assert!((p[2].abs() as f64 - w.im.abs()).abs() < 1e-3, "{p:?}");
+    }
+    // 複素数のスライダーの値で分岐点が動く
+    let r = draw("⦃(z,w)∣w^2=(z-1)(z-c)⦄", 3, 0, FLAG_RIEMANN, 64, &[("c", -1.0, 0.5)]);
+    let info = r.riemann_info();
+    let bp: Vec<C> = info[6..].chunks_exact(2).map(|p| C::new(p[0], p[1])).collect();
+    assert!(bp.iter().any(|b| (b - C::new(-1.0, 0.5)).norm() < 1e-6), "{bp:?}");
+    // 方程式にならない行は ⚙ を出さない（多項式でない・1 次・不等式・名前 3 つ）
+    for src in ["⦃(z,w)∣sqrt(w)=z⦄", "⦃(z,w)∣2w=z^2⦄", "⦃(x,y)∣x^2+y^2<1⦄", "⦃(x,y,z)∣x=y⦄"] {
+        let r = draw(src, 3, 0, FLAG_RIEMANN, 32, &[]);
+        assert_eq!(r.riemann_available(), 0, "{src}");
+        assert!(!r.kind().contains("リーマン面"), "{src}: {}", r.kind());
+    }
+}

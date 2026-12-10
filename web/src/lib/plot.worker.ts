@@ -855,7 +855,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const curvatureAvailable = r.curvature_available
     const topologyAvailable = r.topology_available
     const knotAvailable = r.knot_available
-    // リーマン面にできる行か（0: できない、1: できる、2: できて枚数を打ち切る関数）
+    // リーマン面にできる行か（0: できない、1: できる、2: できて枚数を打ち切る関数、3: 方程式 {(z, w) | P(z, w) = 0} の行。R4）
     const riemannCode = r.riemann_available
     const riemannSurface = Array.from(r.riemann_info)
     const topology = topologyComponents(r.topology())
@@ -986,6 +986,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(knotAvailable ? { knotAvailable } : {}),
       ...(riemannCode > 0 ? { riemannSurfaceAvailable: true } : {}),
       ...(riemannCode === 2 ? { riemannSurfaceTruncated: true } : {}),
+      ...(riemannCode === 3 ? { riemannSurfaceEquation: true } : {}),
       ...(riemannSurface.length > 0 ? { riemannSurface } : {}),
       ...(topology.length > 0 ? { topology } : {}),
       ...(geodesic.length > 0 ? { geodesic } : {}),

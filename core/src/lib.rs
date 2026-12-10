@@ -2562,9 +2562,24 @@ pub fn plot(
         None
     };
     let riemann_branches = riemann_src.as_ref().and_then(|r| riemann_branches(r, &ctx, riemann_sheets));
+    // 方程式で書くリーマン面（文書 1 の R4。D5）: 行が ⦃(z, w) ∣ P(z, w) = 0⦄（P は w の 2 次以上の多項式）。
+    // 色分けの選択によらず調べる（⚙ を切っていれば今の描き方（像集合）のまま）
+    let riemann_eq = if riemann_src.is_none()
+        && !quick
+        && !flat
+        && !hidden_on
+        && coord.is_none()
+        && flags & FLAG_LOCAL == 0
+        && matches!(plot, equation::Plot::SetImage(_))
+    {
+        riemann_equation(source, &ctx)
+    } else {
+        None
+    };
     let riemann_available = match riemann_branches.as_ref() {
         Some(b) if b.truncated => 2,
         Some(b) if b.len() > 1 => 1,
+        _ if riemann_eq.is_some() => 3,
         _ => 0,
     };
     let mut riemann_info = Vec::new();
@@ -2584,7 +2599,19 @@ pub fn plot(
             expand::add_note("1 枚なので、主値だけを今の描き方で描く");
             None
         }
-        _ => None,
+        _ => match riemann_eq.as_ref() {
+            Some((r, roots)) if riemann_on => match build_riemann(r, roots, &ctx) {
+                Ok((b, info)) => {
+                    riemann_info = info;
+                    Some(b)
+                }
+                Err(e) => {
+                    expand::add_note(&e);
+                    None
+                }
+            },
+            _ => None,
+        },
     };
     let riemann_drawn = riemann_built.is_some();
     // 特殊関数の代理（Q1）: 形を作る式だけを差し替えて作る。ほかの所（区間演算・GLSL・除外の印・曲率・定数の値）は元の式。
@@ -6519,6 +6546,8 @@ struct RiemannSource {
     expr: parser::Expr,
     names: [String; 3],
     axis: usize,
+    /// 説明の頭（方程式の行（R4）。None なら「縦 = f(横, 奥)」）
+    label: Option<String>,
 }
 
 /// 陽関数の行なら、リーマン面にする式。表示していない座標が絡む回転で陽関数が傾いた陽関数・陰関数になったときは、
@@ -6526,7 +6555,7 @@ struct RiemannSource {
 fn riemann_source(plot: &equation::Plot, source: &str, consts: &eval::Params, space: &equation::Space, recompile: bool) -> Option<RiemannSource> {
     use equation::Plot as P;
     let of = |p: &P| match p {
-        P::Explicit { axis, names, expr, .. } => Some(RiemannSource { expr: (**expr).clone(), names: names.clone(), axis: *axis }),
+        P::Explicit { axis, names, expr, .. } => Some(RiemannSource { expr: (**expr).clone(), names: names.clone(), axis: *axis, label: None }),
         _ => None,
     };
     match plot {
@@ -6553,13 +6582,32 @@ fn riemann_branches(r: &RiemannSource, ctx: &Ctx, sheets: usize) -> Option<branc
     branch::enumerate(&r.expr, &[&r.names[ua], &r.names[va]], &params, sheets, &riemann_domain(r, ctx.dom)).ok()
 }
 
+/// 方程式で書くリーマン面（文書 1 の R4。D5）: 行が ⦃(z, w) ∣ P(z, w) = 0⦄ で、P が w の 2 次以上の多項式なら、
+/// リーマン面にする形（z は表示中の横・奥、値の高さは縦）と根の集合。当てはまらなければ None
+fn riemann_equation(source: &str, ctx: &Ctx) -> Option<(RiemannSource, branch::Algebraic)> {
+    let (z, w, p) = branch::algebraic::equation(source)?;
+    let params = ctx.space.with_hidden(ctx.params);
+    let dom = [(ctx.dom.lo[0], ctx.dom.hi[0]), (ctx.dom.lo[1], ctx.dom.hi[1])];
+    let roots = branch::Algebraic::new(&p, &z, &w, &params, &dom).ok()?;
+    if roots.degree() < 2 {
+        return None;
+    }
+    let src = RiemannSource { expr: roots.poly.clone(), names: ctx.space.shown(), axis: 2, label: Some(format!("P({z}, {w}) = 0")) };
+    Some((src, roots))
+}
+
 /// リーマン面の形（文書 1 の R2）。頂点は (z, その点の値 w) の組で、n 次元の点 (変数の 2 つの座標 = Re z・Im z, 値の座標 = 高さ) にする。
 /// 高さは複素数の色分けの選択のとおり（|w|・Re w・Im w・arg w）、色は偏角（今の色分けと同じ）。
 /// 4 次元以上で高さが Re w（Im w）なら、式が使っていない最初の表示していない座標に Im w（Re w）を入れる（回すと 4 次元で交わらない面が見える）。
 /// 返すのは形と [`MeshResult::riemann_info`] の並び
-fn build_riemann(r: &RiemannSource, br: &branch::Branches, ctx: &Ctx) -> Result<(Built, Vec<f64>), String> {
+fn build_riemann(r: &RiemannSource, br: &dyn branch::ValueSet, ctx: &Ctx) -> Result<(Built, Vec<f64>), String> {
     use mesh::ComplexMode as M;
-    let (space, dom, mode) = (ctx.space, ctx.dom, ctx.complex_mode);
+    let (space, dom) = (ctx.space, ctx.dom);
+    // 方程式の行（R4）は色分けを選べないことがある: 選んでいなければ高さは Re w（D3）
+    let mode = match ctx.complex_mode {
+        M::Off | M::Param => M::Re,
+        m => m,
+    };
     let rm = branch::riemann_mesh(br, riemann_domain(r, dom), ctx.resolution, ctx.refine)?;
     let (ua, va) = equation::others(r.axis);
     let (d, ax) = (space.dims, space.axes);
@@ -6607,7 +6655,7 @@ fn build_riemann(r: &RiemannSource, br: &branch::Branches, ctx: &Ctx) -> Result<
         .copied()
         .collect();
     let s = &rm.stats;
-    let label = format!("{} = f({}, {})", r.names[r.axis], r.names[ua], r.names[va]);
+    let label = r.label.clone().unwrap_or_else(|| format!("{} = f({}, {})", r.names[r.axis], r.names[ua], r.names[va]));
     let mut kind = if s.truncated {
         format!("{label} のリーマン面（{} 枚で打ち切り）", s.sheets)
     } else {

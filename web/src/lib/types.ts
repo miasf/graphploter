@@ -544,6 +544,8 @@ export interface PlotItem extends PlotStyle {
   riemannSurfaceAvailable?: boolean
   /** 最後の結果で、log のように枚数を打ち切る関数だったか（枚数の欄を出す。保存しない） */
   riemannSurfaceTruncated?: boolean
+  /** 最後の結果で、方程式 {(z, w) | P(z, w) = 0} の行だったか（文書 1 の R4。色分けの選択の外に ⚙ のチェックを出す。保存しない） */
+  riemannSurfaceEquation?: boolean
   /** 最後に調べた位相（連結成分ごとの数。[[`topologyText`]] で文にする。保存しない） */
   topologyResult?: TopologyComponent[]
   /** 2D の領域の行で、内部・境界・外部を塗り分けるか（文書 11 の PT0・D11。無ければしない） */
@@ -976,6 +978,8 @@ export interface MeshData {
   riemannSurfaceAvailable?: boolean
   /** リーマン面にできる行で、log のように枚数を打ち切る関数か（⚙ に枚数の欄を出す） */
   riemannSurfaceTruncated?: boolean
+  /** リーマン面にできる行で、方程式 {(z, w) | P(z, w) = 0}（P は w の 2 次以上の多項式）の行か（文書 1 の R4・D5） */
+  riemannSurfaceEquation?: boolean
   /**
    * リーマン面で描いたなら、計算エンジンの MeshResult.riemann_info（[枚数, 打ち切ったか, つなげなかった三角形, 端の三角形,
    * 発散する所の三角形, 分岐点の数 k, 分岐点の (Re, Im) × k]）
