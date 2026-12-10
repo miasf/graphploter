@@ -6666,6 +6666,33 @@ fn build_riemann(r: &RiemannSource, br: &dyn branch::ValueSet, ctx: &Ctx) -> Res
     }
     let mut info = vec![s.sheets as f64, s.truncated as u8 as f64, s.failed() as f64, s.edges as f64, s.singular as f64, rm.branch_points.len() as f64];
     info.extend(rm.branch_points.iter().flat_map(|b| [b.re, b.im]));
+    // 分岐点・分岐指数・種数・描いた面の位相（文書 1 の R3）と、分岐点の印（n 次元の点。射影し直すときも [`riemann_marks`] で読む）
+    let values = |zs: &[num_complex::Complex64], out: &mut Vec<num_complex::Complex64>| {
+        let xs: Vec<f64> = zs.iter().map(|z| z.re).collect();
+        let ys: Vec<f64> = zs.iter().map(|z| z.im).collect();
+        *out = br.values(&xs, &ys);
+    };
+    let an = branch::monodromy::analyze(branch::monodromy::Sheets { values: &values, n: br.sheets(), truncated: br.truncated() }, &rm, riemann_domain(r, dom));
+    info.extend(an.flatten());
+    let mark_points: Vec<f64> = an
+        .points
+        .iter()
+        .flat_map(|p| p.values.iter().map(move |w| (p.z, *w)))
+        .flat_map(|(z, w)| {
+            let mut p = base.clone();
+            p[ax[ua]] = z.re;
+            p[ax[va]] = z.im;
+            p[ax[r.axis]] = clamp(mesh::height(w, mode));
+            if let Some(k) = extra {
+                p[k] = clamp(if mode == M::Re { w.im } else { w.re });
+            }
+            p
+        })
+        .collect();
+    info.push((mark_points.len() / d) as f64);
+    info.extend_from_slice(&mark_points);
+    let mut marks = Vec::new();
+    append_visible_holes(&mut marks, mark_points.chunks_exact(d).map(|p| ctx.view.apply(p)), dom, false, false, 0.0, ctx.size);
     let shape = mesh::NdShape {
         dims: d,
         points,
@@ -6677,8 +6704,27 @@ fn build_riemann(r: &RiemannSource, br: &dyn branch::ValueSet, ctx: &Ctx) -> Res
         ..Default::default()
     };
     // 光線（GPU）の描き方は使わない（傾いた陰関数として読んだ式でも、描くのはこの形）
-    let built = Built { shape: Some(shape), kind, gpu3d_off: Some(String::new()), ..Default::default() };
+    let built = Built { shape: Some(shape), kind, gpu3d_off: Some(String::new()), marks: (marks.clone(), marks), ..Default::default() };
     Ok((built, info))
+}
+
+/// [`MeshResult::riemann_info`] の最後の、分岐点の印の n 次元の点（次元 `dims`）。並びが合わなければ空
+fn riemann_marks(info: &[f64], dims: usize) -> &[f64] {
+    let at = |k: usize| info.get(k).copied().filter(|v| v.is_finite() && *v >= 0.0).map(|v| v as usize);
+    let parse = || -> Option<&[f64]> {
+        // R2: [枚数, 打ち切り, つなげなかった, 端, 発散, k, (Re, Im) × k]
+        let mut k = 6 + 2 * at(5)?;
+        // R3: [種数, 理由, 成分, 和, 行の数 m, 行 × m（Re, Im, 場所, 印, 巡回の数 c, 長さ × c）, 位相の成分の数 q, 8 × q]
+        let rows = at(k + 4)?;
+        k += 5;
+        for _ in 0..rows {
+            k += 5 + at(k + 4)?;
+        }
+        k += 1 + 8 * at(k)?;
+        let count = at(k)?;
+        info.get(k + 1..k + 1 + count * dims)
+    };
+    parse().unwrap_or(&[])
 }
 
 /// 式の種類ごとに図形を作る。リストで複数の図形になったもの（[`equation::Plot::Multi`]）は、まとめて1つにする
@@ -8204,6 +8250,10 @@ impl Shape {
         let marks = self.source_holes.chunks_exact(dims as usize).map(|p| view.apply(p));
         let size = (0..3).map(|a| (dom.hi[a] - dom.lo[a]).powi(2)).sum::<f64>().sqrt();
         append_visible_holes(&mut result.holes, marks, dom, self.flat, self.flat_slice && !self.curve, pos, size);
+        // リーマン面の分岐点の印（文書 1 の R3。回したら射影し直す）
+        let branch_marks = riemann_marks(&self.riemann, dims as usize).chunks_exact(dims as usize).map(|p| view.apply(p));
+        append_visible_holes(&mut result.marks, branch_marks, dom, self.flat, false, pos, size);
+        result.marks_target = result.marks.clone();
         if !curve {
             result.outline.1 = project_dashed(&self.source_dashed, dims as usize, &view, dom, self.flat);
         }

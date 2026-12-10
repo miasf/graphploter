@@ -39,6 +39,8 @@ mod riemann;
 pub use riemann::{riemann_mesh, NodeKind, RiemannMesh, RiemannStats};
 pub mod algebraic;
 pub use algebraic::Algebraic;
+/// 分岐点・モノドロミー・種数（R3）
+pub mod monodromy;
 
 use crate::eval::{Params, Program};
 use crate::functions::Func;

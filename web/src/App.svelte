@@ -2489,6 +2489,7 @@
       item.riemannSurfaceAvailable = res.mesh.riemannSurfaceAvailable ?? false
       item.riemannSurfaceTruncated = res.mesh.riemannSurfaceTruncated ?? false
       item.riemannSurfaceEquation = res.mesh.riemannSurfaceEquation ?? false
+      item.riemannResult = res.mesh.riemannSurface
       item.topologyResult = res.mesh.topology
       item.setInfo = res.mesh.setInfo
       item.setProbeResult = res.mesh.setProbe

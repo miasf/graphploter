@@ -546,6 +546,8 @@ export interface PlotItem extends PlotStyle {
   riemannSurfaceTruncated?: boolean
   /** 最後の結果で、方程式 {(z, w) | P(z, w) = 0} の行だったか（文書 1 の R4。色分けの選択の外に ⚙ のチェックを出す。保存しない） */
   riemannSurfaceEquation?: boolean
+  /** 最後にリーマン面で描いた結果の数（MeshData.riemannSurface。式の下の分岐点・種数の表にする。文書 1 の R3。保存しない） */
+  riemannResult?: number[]
   /** 最後に調べた位相（連結成分ごとの数。[[`topologyText`]] で文にする。保存しない） */
   topologyResult?: TopologyComponent[]
   /** 2D の領域の行で、内部・境界・外部を塗り分けるか（文書 11 の PT0・D11。無ければしない） */
@@ -981,8 +983,9 @@ export interface MeshData {
   /** リーマン面にできる行で、方程式 {(z, w) | P(z, w) = 0}（P は w の 2 次以上の多項式）の行か（文書 1 の R4・D5） */
   riemannSurfaceEquation?: boolean
   /**
-   * リーマン面で描いたなら、計算エンジンの MeshResult.riemann_info（[枚数, 打ち切ったか, つなげなかった三角形, 端の三角形,
-   * 発散する所の三角形, 分岐点の数 k, 分岐点の (Re, Im) × k]）
+   * リーマン面で描いたなら、計算エンジンの MeshResult.riemann_info（R2: [枚数, 打ち切ったか, つなげなかった三角形, 端の三角形,
+   * 発散する所の三角形, 分岐点の数 k, 分岐点の (Re, Im) × k]、続けて R3: [種数, 理由, 閉じた面の成分の数, Σ(e − 1), 行の数 m,
+   * 行ごとに Re, Im, 場所, 印, 巡回の数 c, 長さ × c, 描いた面の位相の成分の数 q, 8 × q, 印の点の数, 印の n 次元の点]。読むのは riemannText.ts）
    */
   riemannSurface?: number[]
   /** 測地線の線（点の列、切れ目は NaN。計画 N3）。式の色を暗くした色で描く */

@@ -26,6 +26,7 @@
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
+  import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
   import { complexEvalSource, hasNonReal } from './complexEval'
@@ -2227,6 +2228,22 @@
       </p>
     {/if}
 
+    {#if item.riemannSurface && item.riemannResult && !item.error}
+      <!-- リーマン面の分岐点・分岐指数・種数と、描いた面の位相（文書 1 の R3）。⚙ のリーマン面がオンで描いたときだけ -->
+      {@const rs = riemannSummary(item.riemannResult)}
+      {#if rs}
+        <div class="info riemann" aria-label="分岐点と種数">
+          <table>
+            <thead><tr><th scope="col">分岐点</th><th scope="col">分岐指数</th></tr></thead>
+            <tbody>
+              {#each riemannRows(rs) as row, k (k)}<tr><td>{row.point}</td><td>{row.index}</td></tr>{/each}
+            </tbody>
+          </table>
+          {#each riemannLines(rs) as line, k (k)}<span>{line}</span>{/each}
+        </div>
+      {/if}
+    {/if}
+
     {#if item.locusEquationResult && item.locusEquation !== false && !item.error}
       {@const eq = item.locusEquationResult}
       <!-- 軌跡の方程式（文書 6 の L4）: 媒介変数を消した多項式と、読みやすい形（平方完成・y = …）。動かしている間は前の答えを薄く -->
@@ -3155,7 +3172,9 @@
                   <p class="hint">
                     1 つの z に値がいくつもある関数（√z なら ±√z の 2 つ）の、全部の値を面として描きます。√z は原点の周りを 1 周すると、
                     もう 1 枚の面に移ります（面の切れ目はありません）。3 次元では自分と交わって見えますが、4 次元では交わっていません
-                    （高さを Re f にして次元を 4 にすると、隠れた座標 w に Im f が入り、z と w の回転で見られます）
+                    （高さを Re f にして次元を 4 にすると、隠れた座標 w に Im f が入り、z と w の回転で見られます）。
+                    式の下の表は、分岐点（1 周すると値が入れ替わる点。図の丸い印）と分岐指数（1 周で順に入れ替わる値の数）、
+                    リーマン面を閉じたときの種数（穴の数）です
                   </p>
                 {/if}
               {/if}
@@ -3772,8 +3791,25 @@
     vertical-align: middle;
   }
   .topology span,
-  .directional span {
+  .directional span,
+  .riemann span {
     display: block;
+  }
+  .riemann {
+    margin: 4px 0 0;
+  }
+  .riemann table {
+    border-collapse: collapse;
+  }
+  .riemann th,
+  .riemann td {
+    padding: 0 12px 0 0;
+    text-align: left;
+    vertical-align: top;
+  }
+  .riemann th {
+    font-weight: normal;
+    border-bottom: 1px solid var(--border-strong);
   }
   .set-text {
     display: flex;
