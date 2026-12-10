@@ -436,6 +436,8 @@ pub enum Plot {
     SetImage(Box<crate::set_image::Image>),
     /// 極小曲面（ワイエルシュトラス・エンネパーの表現。文書 4 の J0）。媒介変数 u, v の格子の上で積分して点にする
     Weierstrass(Box<crate::weierstrass::Weierstrass>),
+    /// 管 `@tube(γ, r)`・絡み数 `@lk(γ₁, γ₂)` の行（文書 1 の U3。[`crate::tube`]）。点は作るとき（lib.rs の build）に t の範囲で計算する
+    Knot(Box<crate::tube::Knot>),
     /// 等角写像の行 `z ↦ f(z)`（文書 4 の C0）。方眼の線の元の位置と移した先を返し、画面が移行の値で混ぜる
     Conformal(Box<crate::conformal::Conformal>),
     /// 周転円 `@epicycles(γ, N, τ)`（文書 4 の E1）。`curve` は $t \in [0, \tau]$ の曲線、`extra` は全体の曲線・円・腕・ペン先（NaN で区切る。薄い色で描く）
@@ -546,6 +548,7 @@ impl Plot {
             Plot::Weierstrass(w) if w.label.is_empty() => "極小曲面（ワイエルシュトラス・エンネパー）".into(),
             Plot::Weierstrass(w) => format!("極小曲面（ワイエルシュトラス・エンネパー、{}）", w.label),
             Plot::Epicycles { label, .. } => label.clone(),
+            Plot::Knot(k) => k.kind_label(),
             Plot::Conformal(c) => {
                 let grid = if c.polar { "極の格子" } else { "格子" };
                 format!("等角写像 w = {}（{grid} {} + {} 本）", c.label, c.lines + 1, c.lines + 1)
@@ -574,6 +577,7 @@ impl Plot {
             | Plot::Volume { vars, .. }
             | Plot::Sheets { vars, .. } => vars.clone(),
             Plot::Weierstrass(_) => crate::weierstrass::VARS.map(String::from).to_vec(),
+            Plot::Knot(k) => vec![k.var.clone()],
             Plot::Conformal(c) => crate::conformal::range_names(c.polar).map(String::from).to_vec(),
             Plot::Multi(ps) => ps.first().map_or(Vec::new(), |p| p.param_vars()),
             // 点（媒介変数を使わない）なら、範囲の欄を出さない
@@ -621,6 +625,7 @@ impl Plot {
             | Plot::Surface { sets, .. }
             | Plot::Volume { sets, .. }
             | Plot::Sheets { sets, .. } => sets.iter().flatten().collect(),
+            Plot::Knot(k) => k.sets.iter().flatten().collect(),
             Plot::Param { uses, .. } => return uses.clone(),
             Plot::Field { progs, .. } => progs.iter().collect(),
             Plot::Weierstrass(w) => w.phi.iter().collect(),
@@ -903,6 +908,7 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             }
             "@surface" => return surface_line(source, Some((params, space))),
             "@surfacetext" => return surface_line(&source.replacen("@surfacetext", "@surface", 1), None),
+            "@tube" | "@lk" => return knot_line(source, params, space),
             _ => {}
         }
     }
@@ -3307,6 +3313,51 @@ fn surface_model(g: &crate::topology::Glued, n: &[String; 3]) -> Option<(String,
         }
         _ => None,
     }
+}
+
+/// 管 `@tube(γ, r)`・絡み数 `@lk(γ₁, γ₂)`（文書 1 の U3。画面の `\operatorname{tube}`・`\operatorname{lk}`）。
+/// γ は媒介変数 t の 3 次元の組 (x(t), y(t), z(t))。管の γ にはリストを使える（リストの要素ごとに 1 本の管）。
+/// 点は作るとき（lib.rs の build）に、行の t の範囲で計算する
+fn knot_line(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err("tube(γ, r) か lk(γ₁, γ₂) の形で書いてください".into()) };
+    let usage = match op.as_str() {
+        "tube" => "管は tube(γ, r)（γ は t の曲線 (x(t), y(t), z(t))、r は管の半径）の形で書いてください",
+        _ => "絡み数は lk(γ₁, γ₂)（γ₁・γ₂ は t の閉じた曲線 (x(t), y(t), z(t))）の形で書いてください",
+    };
+    let [first, second] = args.as_slice() else { return Err(usage.into()) };
+    // 曲線: 組を媒介変数表示としてコンパイルし、t の曲線であることを確かめる
+    let curve = |e: &Expr| -> Result<Vec<Vec<Program>>, String> {
+        let Expr::Tuple(items) = crate::expand::expand(e, params)? else { return Err(usage.into()) };
+        // 管・絡み数は 3 次元の中の曲線（2 つなら z = 0 の平面の曲線）。4 つ目以降の座標は 0（断面の値ではない）
+        if !(2..=3).contains(&items.len()) {
+            return Err(format!("{usage}（曲線は 3 次元の組にしてください）"));
+        }
+        let plot = parametric(items, params, space);
+        let _ = take_last_shape();
+        match plot? {
+            Plot::Curve { sets, vars } if vars == ["t"] => Ok(sets),
+            _ => Err(format!("{usage}（曲線は媒介変数 t だけの式にしてください）")),
+        }
+    };
+    if op == "tube" {
+        let sets = curve(first)?;
+        let p = Program::compile_with(&crate::expand::expand(second, params)?, &[], params).map_err(|_| "管の半径 r は、数とパラメータだけで書いてください".to_string())?;
+        crate::expand::note_params(p.used_params());
+        let mut o = [C::new(0.0, 0.0)];
+        p.eval_batch(&[], &mut o);
+        let radius = o[0].re;
+        if o[0].im.abs() > 1e-12 || !(radius.is_finite() && radius > 0.0) {
+            return Err("管の半径 r は正の数にしてください".into());
+        }
+        return Ok(Plot::Knot(Box::new(crate::tube::Knot { sets, var: "t".into(), kind: crate::tube::KnotKind::Tube { radius } })));
+    }
+    let (a, b) = (curve(first)?, curve(second)?);
+    if a.len() != 1 || b.len() != 1 {
+        return Err("絡み数の曲線には、リストを使えません（1 本ずつ書いてください）".into());
+    }
+    let sets = a.into_iter().chain(b).collect();
+    Ok(Plot::Knot(Box::new(crate::tube::Knot { sets, var: "t".into(), kind: crate::tube::KnotKind::Link })))
 }
 
 /// アポロニウスのガスケット `@apollonius(n)`（外の円の曲率 −1、中の円 2, 2, 3）・`@apollonius(k₁, k₂, k₃, n)`（文書 3 の Y2）。

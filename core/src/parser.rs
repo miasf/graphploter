@@ -429,6 +429,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "apollonius" => OpKind::Func,
         // 辺の貼り合わせ @surface(97, 98, -97, -98)（1 行にそれだけ。文字コード、逆向きは負。文書 1 の U1）
         "surface" => OpKind::Func,
+        // 管 @tube(γ, r)・絡み数 @lk(γ₁, γ₂)（1 行にそれだけ。文書 1 の U3）
+        "tube" | "lk" => OpKind::Func,
         // 極小曲面 @weierstrass(f, g)（1 行にそれだけ。文書 4 の J0）
         "weierstrass" => OpKind::Func,
         // 等角写像の行 @conformal(f)（z ↦ f(z) から。1 行にそれだけ。文書 4 の C0）

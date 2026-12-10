@@ -386,3 +386,144 @@ fn sphere_to_torus_opens_a_hole_at_s_0_4() {
     assert!(steps[..at].iter().all(|&(_, c)| c == 2), "穴が開く前は球 {steps:?}");
     assert!(steps[at..].iter().all(|&(_, c)| c == 0), "穴が開いた後はトーラス {steps:?}");
 }
+
+// ---- 結び目（文書 1 の U3）: 管・絡み数 ----
+
+const KNOT_VIEW: View = View { half: 4.0, resolution: 60, implicit_resolution: 40, dims: 3, ranges: &[("t", 0.0, TAU)] };
+
+/// t ∈ [0, 2π] の曲線の n 点（最後の点 = 最初の点）
+fn closed_curve(n: usize, f: impl Fn(f64) -> [f64; 3]) -> Vec<[f64; 3]> {
+    (0..n).map(|k| f(TAU * k as f64 / (n - 1) as f64)).collect()
+}
+
+/// ガウスの絡み数の積分 (1/4π)∮∮ (r₁ − r₂)·(dr₁ × dr₂)/|r₁ − r₂|³（中点の和）
+fn gauss_integral(a: &[[f64; 3]], b: &[[f64; 3]]) -> f64 {
+    let mut s = 0.0;
+    for i in 0..a.len() - 1 {
+        let (pa, da) = ([0, 1, 2].map(|k| 0.5 * (a[i][k] + a[i + 1][k])), [0, 1, 2].map(|k| a[i + 1][k] - a[i][k]));
+        for j in 0..b.len() - 1 {
+            let (pb, db) = ([0, 1, 2].map(|k| 0.5 * (b[j][k] + b[j + 1][k])), [0, 1, 2].map(|k| b[j + 1][k] - b[j][k]));
+            let r = [pa[0] - pb[0], pa[1] - pb[1], pa[2] - pb[2]];
+            let c = [da[1] * db[2] - da[2] * db[1], da[2] * db[0] - da[0] * db[2], da[0] * db[1] - da[1] * db[0]];
+            let l = (r[0] * r[0] + r[1] * r[1] + r[2] * r[2]).sqrt();
+            s += (r[0] * c[0] + r[1] * c[1] + r[2] * c[2]) / (l * l * l);
+        }
+    }
+    s / (4.0 * PI)
+}
+
+fn hopf(n: usize) -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
+    (closed_curve(n, |t| [t.cos(), t.sin(), 0.0]), closed_curve(n, |t| [1.0 + t.cos(), 0.0, t.sin()]))
+}
+
+/// ホワイトヘッド絡み目（サンプルと同じ）: 円 A と、A の中を上向き・下向きに 1 回ずつ通る 8 の字の輪 B
+fn whitehead(n: usize) -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
+    (
+        closed_curve(n, |t| [1.2 * t.cos(), 1.2 * t.sin(), 0.6 * (2.0 * t).sin()]),
+        closed_curve(n, |t| [2.0 * t.cos(), (2.0 * t).sin(), 0.3 * t.sin()]),
+    )
+}
+
+/// (2, 2k) トーラス絡み目の 2 つの成分（トーラスを 1 周しながら管の周りを k 周する曲線を、管の周りに半周ずらした 2 本）。
+/// z を −sin にした向き（右手系の絡み方）で、絡み数が +k（z = +sin では −k。サンプルと同じ）
+fn torus_link(k: f64, n: usize) -> (Vec<[f64; 3]>, Vec<[f64; 3]>) {
+    let c = |phase: f64| closed_curve(n, move |t| {
+        let a = k * t + phase;
+        [(2.0 + a.cos()) * t.cos(), (2.0 + a.cos()) * t.sin(), -a.sin()]
+    });
+    (c(0.0), c(PI))
+}
+
+#[test]
+fn linking_numbers_of_known_links() {
+    use graph_core::topology::linking_number;
+    for n in [200, 400, 800] {
+        // 点の数を 2 倍にしても同じ値
+        let (a, b) = hopf(n);
+        let lk = linking_number(&a, &b).unwrap();
+        assert_eq!(lk.abs(), 1, "ホップ絡み目（{n} 点）");
+        // 符号はガウスの積分と同じ
+        assert!((gauss_integral(&a, &b) - lk as f64).abs() < 0.05, "ガウスの積分 {}", gauss_integral(&a, &b));
+        // 向きを逆にすると符号が変わる。a と b を入れ替えても同じ値
+        let rev: Vec<[f64; 3]> = b.iter().rev().copied().collect();
+        assert_eq!(linking_number(&a, &rev).unwrap(), -lk);
+        assert_eq!(linking_number(&b, &a).unwrap(), lk);
+        let (a, b) = whitehead(n);
+        assert_eq!(linking_number(&a, &b).unwrap(), 0, "ホワイトヘッド絡み目（{n} 点）");
+        for k in 1..=4 {
+            let (a, b) = torus_link(k as f64, n);
+            assert!((gauss_integral(&a, &b) - k as f64).abs() < 0.05, "ガウスの積分 {}", gauss_integral(&a, &b));
+            assert_eq!(linking_number(&a, &b).unwrap(), k, "(2, {}) トーラス絡み目（{n} 点）", 2 * k);
+        }
+        // ボロミアン環: どの 2 本も 0
+        let rings = [
+            closed_curve(n, |t| [2.0 * t.cos(), t.sin(), 0.0]),
+            closed_curve(n, |t| [0.0, 2.0 * t.cos(), t.sin()]),
+            closed_curve(n, |t| [t.sin(), 0.0, 2.0 * t.cos()]),
+        ];
+        for (i, j) in [(0, 1), (1, 2), (0, 2)] {
+            assert_eq!(linking_number(&rings[i], &rings[j]).unwrap(), 0, "ボロミアン環 {i}, {j}");
+        }
+    }
+    // 離れた 2 つの輪は 0、交わる 2 本は誤り
+    let far = closed_curve(100, |t| [5.0 + t.cos(), t.sin(), 0.0]);
+    assert_eq!(linking_number(&hopf(100).0, &far).unwrap(), 0);
+    let through = closed_curve(100, |t| [1.0 + t.cos(), t.sin(), 0.0]);
+    assert!(linking_number(&hopf(100).0, &through).unwrap_err().contains("交わって"));
+}
+
+#[test]
+fn lk_line_shows_the_value() {
+    // サンプルのホップ絡み目（向きを逆にすると −1）
+    let mut m = run("@lk((cos(t), sin(t), 0), (1 + cos(t), 0, -sin(t)))", &KNOT_VIEW, 0).expect("lk の行が描けない");
+    assert_eq!(m.kind(), "絡み数 lk(γ₁, γ₂) = 1");
+    assert!(!m.take_positions().is_empty(), "2 本の曲線を描く");
+    let m = run("@lk((cos(t), sin(t), 0), (1 + cos(t), 0, sin(t)))", &KNOT_VIEW, 0).unwrap();
+    assert_eq!(m.kind(), "絡み数 lk(γ₁, γ₂) = −1");
+    // サンプルのホワイトヘッド絡み目・(2, 6) トーラス絡み目
+    let m = run("@lk((1.2cos(t), 1.2sin(t), 0.6sin(2t)), (2cos(t), sin(2t), 0.3sin(t)))", &KNOT_VIEW, 0).unwrap();
+    assert_eq!(m.kind(), "絡み数 lk(γ₁, γ₂) = 0");
+    let m = run("@lk(((2 + cos(3t)) cos(t), (2 + cos(3t)) sin(t), -sin(3t)), ((2 + cos(3t + pi)) cos(t), (2 + cos(3t + pi)) sin(t), -sin(3t + pi)))", &KNOT_VIEW, 0).unwrap();
+    assert_eq!(m.kind(), "絡み数 lk(γ₁, γ₂) = 3");
+    // 閉じていない曲線・交わる曲線・リスト・曲面は誤り
+    let half = View { ranges: &[("t", 0.0, PI)], ..KNOT_VIEW };
+    assert!(run("@lk((cos(t), sin(t), 0), (1 + cos(t), 0, sin(t)))", &half, 0).is_none());
+    assert!(run("@lk((cos(t), sin(t), 0), (1 + cos(t), sin(t), 0))", &KNOT_VIEW, 0).is_none());
+    assert!(run("@lk((cos(t), [1, 2] sin(t), 0), (1 + cos(t), 0, sin(t)))", &KNOT_VIEW, 0).is_none());
+    assert!(run("@lk((cos(u), sin(v), 0), (1 + cos(t), 0, sin(t)))", &KNOT_VIEW, 0).is_none());
+}
+
+#[test]
+fn tube_of_a_closed_curve_is_a_torus() {
+    // 継ぎ目無く閉じる: χ = 0・縁 0 本・向き付け可能・穴 1 個。格子の点の数が奇数・偶数のどちらでも
+    let knots = [
+        "(sin(t) + 2sin(2t), cos(t) - 2cos(2t), -sin(3t))",
+        "((2 + cos(2t)) cos(3t), (2 + cos(2t)) sin(3t), sin(4t))",
+        "((2 + cos(3t)) cos(2t), (2 + cos(3t)) sin(2t), sin(3t))",
+        "(2cos(t), sin(2t), 0.3sin(t))",
+        "(cos(t), sin(t), 0)",
+    ];
+    for src in knots {
+        for resolution in [60, 61] {
+            let view = View { resolution, ..KNOT_VIEW };
+            assert_eq!(one(&format!("@tube({src}, 0.2)"), &view), (0, 0, true, Some(1), false), "{src}（格子 {resolution}）");
+        }
+    }
+    // リストで 2 本の管: 2 つの部分
+    let cs = components("@tube((cos(t) + [-1.5, 1.5], sin(t), 0), 0.15)", &KNOT_VIEW);
+    assert_eq!(cs.iter().map(|c| (c.chi, c.boundaries)).collect::<Vec<_>>(), vec![(0, 0), (0, 0)]);
+    let m = run("@tube((sin(t) + 2sin(2t), cos(t) - 2cos(2t), -sin(3t)), 0.3)", &KNOT_VIEW, 0).unwrap();
+    assert_eq!(m.kind(), "管（閉じた曲線の周りの半径 0.3 の曲面）");
+}
+
+#[test]
+fn tube_of_an_open_curve_is_a_cylinder() {
+    // らせん（閉じていない）: 両端が開いた円柱（χ = 0・縁 2 本）
+    let src = "@tube((cos(t), sin(t), 0.2t), 0.2)";
+    assert_eq!(one(src, &KNOT_VIEW), (0, 2, true, Some(0), false));
+    assert!(run(src, &KNOT_VIEW, 0).unwrap().kind().contains("両端は開いたまま"));
+    // 半径は正の数、曲線は t の 3 次元の組
+    assert!(run("@tube((cos(t), sin(t), 0), -1)", &KNOT_VIEW, 0).is_none());
+    assert!(run("@tube((cos(t), sin(t), 0, 1), 0.2)", &View { dims: 4, ..KNOT_VIEW }, 0).is_none());
+    assert!(run("@tube((1, 2, 3), 0.2)", &KNOT_VIEW, 0).is_none(), "1 点の曲線");
+}
