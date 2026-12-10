@@ -4124,17 +4124,61 @@ export function integralDisplay(
  * 経路・向き・特異点・途中までの値は、元の行の計算の結果（`contourView.ts`）から描くので、ここでは進み具合の変数の名前（経路の媒介変数 t）だけ
  */
 function complexIntegralView(body: Token[], arc: boolean): IntegralView {
-  const keep = body.filter((t) => !SPACES.has(t) && t !== ' ')
-  // z は波括弧で囲んで入れる（e^z の上付きが 1 字分だけにならないように）
-  const f = keep.length === 0 ? ['1'] : putLetter(keep, 'z', ['{', ...tokenize('\\left(x+iy\\right)'), '}'])
   return {
-    latex: `z=\\left(${joinToks(f)}\\right)`,
+    latex: complexOfZ(body),
     note: arc
       ? '複素平面の経路（矢印は向き）と、途中までの積分 ∫ f |dz| の値の軌跡。下敷きは被積分関数 f(z) の偏角の色'
       : '複素平面の経路（矢印は向き）・特異点と留数・途中までの積分 ∫ f dz の値の軌跡。下敷きは被積分関数 f(z) の偏角の色',
     sweep: 't',
     complex: true,
   }
+}
+
+/**
+ * 式 f(z) の z を複素数 x + iy として読んだ陽関数 z = f(x + iy) の LaTeX（文書 6 の Z4 の下敷き・Z6 の ⚙）。
+ * 空の式は f = 1。z は波括弧で囲んで入れる（e^z の上付きが 1 字分だけにならないように）
+ */
+function complexOfZ(body: Token[]): string {
+  const keep = body.filter((t) => !SPACES.has(t) && t !== ' ')
+  const f = keep.length === 0 ? ['1'] : putLetter(keep, 'z', ['{', ...tokenize('\\left(x+iy\\right)'), '}'])
+  return `z=\\left(${joinToks(f)}\\right)`
+}
+
+/** 式の中で「z を複素数として読む」とき、使ってよい @ の命令（和・積。積分・写像・軌跡などの命令の行は f(z) ではない） */
+const COMPLEX_Z_COMMANDS = new Set(['sum', 'prod'])
+
+/**
+ * ⚙「z を複素数 x + iy として読む」（文書 6 の Z6）: 行 f(z) を、計算エンジンに渡す z = f(x + iy) の LaTeX にする。
+ * 効かない行なら null: `=`・不等式・論理・集合の記号がある、括弧の外の `,` がある（組・連立）、z を使わない、
+ * 座標の x・y も使う（3 変数の関数 f(x, y, z) は今のまま）、積分の行、和・積のほかの命令（写像 z ↦ f(z)・軌跡など）の行。
+ * 式の欄の文字は変えず、渡す文字列だけをこれにする
+ */
+export function complexZLatex(latex: string): string | null {
+  if (latex.trim() === '' || hasIntegral(latex)) return null
+  let text: string
+  try {
+    text = latexToText(latex)
+  } catch {
+    return null
+  }
+  if (/[=<>≤≥≠;|∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂↦]/.test(text)) return null
+  for (const m of text.matchAll(/@([A-Za-z]+)/g)) if (!COMPLEX_Z_COMMANDS.has(m[1])) return null
+  const topComma = (s: string) => {
+    let depth = 0
+    for (const c of s) {
+      if (c === '(' || c === '[' || c === '{' || c === '⟦') depth++
+      else if (c === ')' || c === ']' || c === '}' || c === '⟧') depth--
+      else if (c === ',' && depth === 0) return true
+    }
+    return false
+  }
+  // 組 (z, 1) の点も f(z) ではない
+  const t = text.trim()
+  if (topComma(t) || (/^\(.*\)$/s.test(t) && topComma(t.slice(1, -1)))) return null
+  const toks = tokenize(latex)
+  const used = bareLetters(toks)
+  if (!used.has('z') || used.has('x') || used.has('y')) return null
+  return complexOfZ(toks)
 }
 
 /**

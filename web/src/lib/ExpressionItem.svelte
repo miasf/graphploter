@@ -4,7 +4,7 @@
   import 'mathlive/static.css'
   import { tick } from 'svelte'
   import { indexToSpacing, spacingOptions, spacingToIndex } from './gridSpacing'
-  import { RIEMANN_METHODS, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
+  import { RIEMANN_METHODS, complexZLatex, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
@@ -124,6 +124,8 @@
     onBoolean?: (on: boolean) => void
     /** 式の中の実数を複素数として評価するか（#135） */
     onComplexEval?: (on: boolean) => void
+    /** z を複素数 x + iy として読むか（文書 6 の Z6） */
+    onComplexZ?: (on: boolean) => void
     /** ベクトル場の矢印の数・長さをそろえるか */
     onField?: (patch: FieldOptions) => void
     /** 常微分方程式の初期値の欄を変えた（成分の番号と LaTeX） */
@@ -349,6 +351,7 @@
     onWalls,
     onBoolean,
     onComplexEval,
+    onComplexZ,
     onField,
     onOdeInit,
     onOdeStart,
@@ -708,6 +711,11 @@
     }
   })
   const showComplexEval = $derived(complexEvalApplies && (!!item.complexEval || (!!item.value && !item.error)))
+  /**
+   * ⚙「z を複素数として読む」（文書 6 の Z6）が効く行か: `=` の無い、z を使う f(z) の行（座標の x・y・積分・組・写像の行は除く）。
+   * 式の欄の文字だけで決める（入れると式の説明が変わるので、計算の結果で決めると押した後にチェックが消える）
+   */
+  const complexZApplies = $derived(!item.param && !item.boolean && complexZLatex(item.latex) !== null)
   /** 値が実数でないので描けない定数の式（平面・塗り分けが空になる）: ⚙ を案内する */
   //  ⚙ を開いている間は出さない（項目がそこにある。出し入れで ⚙ の項目の位置が動かないように）
   const complexEvalHint = $derived(showComplexEval && !item.complexEval && !isComplexPoint && hasNonReal(item.value))
@@ -2392,6 +2400,14 @@
           <span class="label">色</span>
           <ColorPicker value={item.color} onChange={onColor} />
         </div>
+          <!-- z を複素数として読む（文書 6 の Z6）。押すと 3 変数の関数 ⇄ 複素関数の面で下の項目が入れ替わるので、「色」のすぐ下
+               （上に出し入れのある項目を置かない。断面の積分のグラフのチェックは 3 変数の関数の 2D だけに出る） -->
+          {#if onComplexZ && (complexZApplies || item.complexZ)}
+            <label class="check">
+              <input type="checkbox" checked={item.complexZ ?? false} onchange={(e) => onComplexZ(e.currentTarget.checked)} />
+              z を複素数 x + iy として読む（複素関数 f(z)。z = f(x + iy) と書いたのと同じ）
+            </label>
+          {/if}
           {#if sliceGraphAvailable !== undefined && onSliceGraph}
             <label class="check">
               <input type="checkbox" checked={sliceGraphAvailable} onchange={(e) => onSliceGraph(e.currentTarget.checked)} />
