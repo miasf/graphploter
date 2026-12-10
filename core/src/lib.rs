@@ -4896,7 +4896,7 @@ fn conformal_built(c: &conformal::Conformal, ctx: &Ctx) -> Built {
 fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
     let range = l.range.unwrap_or_else(|| (ctx.range)(&l.var));
     let tol = ctx.size * if ctx.flat { 1e-4 } else { 2e-4 };
-    let (shape, ts) = locus::Locus::curve_ts(&l.sets, range, 400, tol);
+    let (shape, ts) = l.curve(range, 400, tol);
     let t = l.t_now(range);
     let at = |progs: &[eval::Program]| -> [f64; 3] {
         let mut p = ctx.view.apply(&locus::Locus::eval(progs, t));
@@ -4907,8 +4907,9 @@ fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
     };
     let mut out = LocusMesh { ts: ts.iter().map(|&v| v as f32).collect(), ..Default::default() };
     if l.now.is_some() {
-        if let Some(first) = l.sets.first() {
-            let p = at(first);
+        // 交点が 2 つある点（L7）は、値のある最初の枝
+        let pick = l.sets.iter().map(|s| at(s)).find(|p| p.iter().all(|v| v.is_finite()));
+        if let Some(p) = pick.or_else(|| l.sets.first().map(|s| at(s))) {
             out.now = vec![p[0], p[1], p[2], t];
         }
     }
@@ -4976,7 +4977,8 @@ const LINK_POINTS: usize = 1000;
 /// 数値の確かめには、元の式（三角関数のまま）で計算した曲線の 48 点を使う
 fn locus_equation(l: &locus::Locus, ctx: &Ctx, only_memo: bool) -> (LocusEquation, Option<eliminate::excluded::Excluded>) {
     let Some(items) = &l.exprs else {
-        return (LocusEquation { state: 2, note: "リストで点が 2 つ以上あるので、方程式は求めません".into(), ..Default::default() }, None);
+        let note = if l.branches { "交点が 2 つある点（円・2 次曲線との交点）なので、方程式は求めません" } else { "リストで点が 2 つ以上あるので、方程式は求めません" };
+        return (LocusEquation { state: 2, note: note.into(), ..Default::default() }, None);
     };
     let range = l.range.unwrap_or_else(|| (ctx.range)(&l.var));
     let key = eliminate::memo_key(items, &l.var, &l.consts);

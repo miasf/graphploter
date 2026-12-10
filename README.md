@@ -1540,6 +1540,7 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   | `\operatorname{reflect}(P,A,B)`・`\operatorname{reflect}(P,A)` | 直線 $AB$ についての対称点・点 $A$ についての対称点 |
   | `\operatorname{rotate}(P,A,\theta)` | $A$ の周りに $\theta$ 回した点（2 次元） |
   | `\operatorname{meet}(A,B,C,D)` | 直線 $AB$ と $CD$ の交点（2 次元。平行なら点は無い） |
+  | `\operatorname{meet}(x^2+y^2=1,y=t)` | 曲線 2 つの交点（直線は 2 点か等式、円・2 次曲線は $x, y$ の 2 次の等式。2 次曲線どうしは円どうしだけ）。円・2 次曲線との交点は 2 つ（軌跡の中で使う） |
   | `\operatorname{circumcenter}`・`\operatorname{incenter}`・`\operatorname{orthocenter}`（引数は 3 点） | 外心・内心・垂心（外心は 3 次元でも 3 点の平面の中） |
   | `\angle APB` | 角 $\angle APB$（`\angle(u,v)` は 2 つのベクトルのなす角） |
 
@@ -1552,6 +1553,8 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
   - **作図の線**: $M$ の定義に出てくる名前付きの点（$A$・$P$）を灰色の点で描き、図形の関数の引数（`\operatorname{mid}(A,P)` なら $AP$、`\operatorname{meet}(A,B,C,D)` なら $AB$・$CD$、三角形の中心は 3 辺）と、
     2 点の差（`P-A`）に出てくる点を線分で結ぶ。点は今の $t$（スライダーが無ければ範囲の始め）の所。⚙ の「作図の線」で消せる
   - 例: `A=(2,0)`、`P=(\cos t,\sin t)`、`M=\operatorname{mid}(A,P)`、`t=0`、`\operatorname{locus}(M,t)` で、中心 $(1, 0)$・半径 $\frac12$ の円と、動く中点・線分 $AP$
+  - **交点で決まる点**（値が 2 つある点）: `Q=\operatorname{meet}(x^2+y^2=1,y=t)` と `\operatorname{locus}(Q,t)` は、2 つの交点を $t$ に沿って枝ごとに追い（前の $t$ の値に一番近い値をつなぐ）、
+    交点が合流する所（重解。この例は接する $t = \pm 1$）で 2 本をつないで、1 つの円として描く。交点を使った点（`\operatorname{mid}(A,Q)`）も同じ。方程式は求めない
   - **方程式**: 式の下に、媒介変数を消した軌跡の方程式を出す（上の例なら「軌跡の方程式 $4x^2+4y^2-8x+3=0$ ⇔ $(x-1)^2+y^2=\frac14$」）。
     円は平方完成、楕円・双曲線は標準形、$y$ の 1 次式なら $y = \dots$ の形も添える。空間の曲線は連立（$4x^2+4y^2-1=0,\ z-1=0$ など）。
     方程式にできるのは、成分が $t$ の多項式・分数式（$\frac{1-t^2}{1+t^2}$ など）、$\cos at$・$\sin at$・$\tan at$（$a$ は有理数。$\cos 2t$ などの倍角も。足す定数は $\frac{\pi}{2}$ の整数倍まで）、

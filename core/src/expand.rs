@@ -816,6 +816,8 @@ fn has_vector_or_matrix(e: &Expr) -> bool {
         Expr::List(items) => items.iter().any(has_vector_or_matrix),
         Expr::Neg(a) => has_vector_or_matrix(a),
         Expr::Bin(_, a, b) => has_vector_or_matrix(a) || has_vector_or_matrix(b),
+        // 交点 `Q = @meet(x^2 + y^2 = 1, y = t)` は点（引数に組が無くても。文書 6 の L7）
+        Expr::Op { op, .. } if op == "meet" => true,
         Expr::Call(_, args) | Expr::Op { args, .. } => args.iter().any(has_vector_or_matrix),
         _ => false,
     }
@@ -1857,6 +1859,21 @@ impl<'a> Expander<'a> {
                     (Val::Fn { .. }, Val::Fn { .. }) => return Err("合成 f ∘ g では、g の値の数と f の引数の数をそろえてください".into()),
                     _ => return Err("∘ の両側には関数を書いてください".into()),
                 }
+            }
+            // 交点 `@meet`（L1・L7）: 曲線は 2 点の直線か等式 `x² + y² = 1`（左辺 − 右辺にして渡す）。円・2 次曲線との交点は 2 つの点のリスト。
+            // 軌跡の行は、交点の選び方ごとに `meet+`・`meet-` に置き換えて、1 つの点にする（locus.rs）
+            Expr::Op { op, args } if (op == "meet" && !matches!(self.def_value(op)?, Some(Val::Fn { .. }))) || geometry::meet_sign(op).is_some() => {
+                let args = args
+                    .iter()
+                    .map(|a| match a {
+                        Expr::Op { op: r, args: s } if r == "rel:=" && s.len() == 2 => {
+                            self.scalar(&Expr::Bin(BinOp::Sub, Box::new(s[0].clone()), Box::new(s[1].clone())))
+                        }
+                        Expr::Op { op: r, .. } if r.starts_with("rel:") => Err("@meet の曲線は、等式（x^2 + y^2 = 1 など）で書いてください".into()),
+                        a => self.scalar(a),
+                    })
+                    .collect::<Result<Vec<_>, _>>()?;
+                Val::S(geometry::meet_with(&args, geometry::meet_sign(op))?)
             }
             // 図形の関数 `@mid(A, B)` など（L1）と、3 つの点のなす角 `@angle(A, P, B)`（∠APB）。
             // 同じ名前の関数を利用者が定義していれば、そちらを使う

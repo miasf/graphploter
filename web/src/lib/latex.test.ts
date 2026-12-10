@@ -119,6 +119,8 @@ const cases: [string, string][] = [
   ['z=\\angle\\left(u,v\\right)', 'z= @angle (u,v)'],
   // 図形の関数と、3 つの点の角（軌跡の L1・L3）
   ['M=\\operatorname{mid}\\left(A,P\\right)', 'M= @mid (A,P)'],
+  // 円・2 次曲線との交点（文書 6 の L7）: 曲線は等式で
+  [String.raw`Q=\operatorname{meet}\left(x^2+y^2=1,y=t\right)`, 'Q= @meet (x^(2)+y^(2)=1,y=t)'],
   // 軌跡（文書 6 の L2）
   ['\\operatorname{locus}\\left(M,t\\right)', '@locus (M,t)'],
   ['\\operatorname{locus}\\left(M,t,0,\\pi\\right)', '@locus (M,t,0, pi )'],
