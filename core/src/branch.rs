@@ -146,6 +146,23 @@ impl Branches {
     pub fn eval(&self, inputs: &[&[f64]], n: usize) -> Vec<C> {
         eval_set(&self.progs, inputs, n)
     }
+
+    /// 打ち切った場所の窓を、枝 b の番号 k を真ん中にして作り直した枝（[`ValueSet::recenter`] の中身。枚数は D2 の枚数か 3 の大きいほう）。
+    /// 打ち切っていない・作り直すと組み合わせが多すぎるときは None。複素積分の Z5 は、作り直した枝の式（`progs`）を 1 つずつ使う
+    pub fn recentered(&self, b: usize) -> Option<Branches> {
+        if !self.truncated || b >= self.len() {
+            return None;
+        }
+        let mut lay = (*self.layout).clone();
+        for (&s, &j) in self.layout.canon().iter().zip(&self.choices[b]) {
+            if let Some(k) = self.layout.k_of(s, j) {
+                lay.centers[s] = k;
+            }
+        }
+        lay.sheets = lay.sheets.max(3);
+        let vars: Vec<&str> = self.vars.iter().map(String::as_str).collect();
+        assemble(Arc::new(lay), &vars, &self.params).ok()
+    }
 }
 
 /// 値と、値の x・y での微分を点ごとに返す関数（[`ValueSet::slopes`]）。点 p の値 k は `[p * sheets + k]`
@@ -231,20 +248,9 @@ impl ValueSet for Branches {
         lay.canon().iter().zip(&self.choices[b]).any(|(&s, &j)| lay.k_of(s, j).is_some_and(|k| k == lay.centers[s] + lo || k == lay.centers[s] + hi))
     }
 
-    /// 打ち切った場所の窓を、枝 b の番号 k を真ん中にして作り直す（枚数は D2 の枚数か 3 の大きいほう）
+    /// 打ち切った場所の窓を、枝 b の番号 k を真ん中にして作り直す（枚数は D2 の枚数か 3 の大きいほう。[`Branches::recentered`]）
     fn recenter(&self, b: usize) -> Option<Box<dyn ValueSet>> {
-        if !self.truncated || b >= self.len() {
-            return None;
-        }
-        let mut lay = (*self.layout).clone();
-        for (&s, &j) in self.layout.canon().iter().zip(&self.choices[b]) {
-            if let Some(k) = self.layout.k_of(s, j) {
-                lay.centers[s] = k;
-            }
-        }
-        lay.sheets = lay.sheets.max(3);
-        let vars: Vec<&str> = self.vars.iter().map(String::as_str).collect();
-        assemble(Arc::new(lay), &vars, &self.params).ok().map(|b| Box::new(b) as Box<dyn ValueSet>)
+        self.recentered(b).map(|b| Box::new(b) as Box<dyn ValueSet>)
     }
 
     fn slopes(&self) -> Option<Slopes<'_>> {

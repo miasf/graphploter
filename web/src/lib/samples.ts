@@ -1677,6 +1677,13 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         ],
       },
       {
+        label: '多価関数の複素積分 ∮_{|z|=1} √z dz = −4/3（√ を経路に沿って続けると、1 周で符号が変わる。主値のままだと −4i/3。▶ で途中までの値）',
+        flat: true,
+        view: { dims: 3, half: 2 },
+        integral: 1,
+        items: [{ latex: '\\oint_{\\left|z\\right|=1}\\sqrt{z}\\,dz', options: { color: '#c74440' } }],
+      },
+      {
         label: '複素平面の Γ(1 + it)（縦は |Γ|）',
         items: [
           {
