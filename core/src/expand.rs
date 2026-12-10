@@ -2010,6 +2010,19 @@ impl<'a> Expander<'a> {
                     .collect::<Result<Vec<_>, _>>()?;
                 Val::S(geometry::meet_with(&args, geometry::meet_sign(op))?)
             }
+            // 双曲幾何の値 `@hdist(p, q)`・`@hangle(a, b, c)`（文書 3 の Y0）。点は複素数か組 (x, y)。
+            // 同じ名前の関数を利用者が定義していれば、そちらを使う
+            Expr::Op { op, args } if crate::hyperbolic::VALUE_NAMES.contains(&op.as_str()) => {
+                if let Some(Val::Fn { arity, body }) = self.def_value(op)? {
+                    let args = args.iter().map(|a| self.scalar(a)).collect::<Result<Vec<_>, _>>()?;
+                    return Ok(Val::S(self.apply(op, arity, &body, args)?));
+                }
+                let args = args.iter().map(|a| self.scalar(a).map(crate::hyperbolic::complex_point)).collect::<Result<Vec<_>, _>>()?;
+                Val::S(crate::hyperbolic::expand_value(op, &args, |e| self.constant_value(e))?)
+            }
+            Expr::Op { op, .. } if crate::hyperbolic::LINE_NAMES.contains(&op.as_str()) => {
+                return Err(format!("@{op}（双曲幾何の線）は、1 行にそれだけを書いてください（式の中では @hdist・@hangle が使えます）"))
+            }
             // 図形の関数 `@mid(A, B)` など（L1）と、3 つの点のなす角 `@angle(A, P, B)`（∠APB）。
             // 同じ名前の関数を利用者が定義していれば、そちらを使う
             Expr::Op { op, args } if geometry::is_name(op) || (op == "angle" && args.len() == 3) => {

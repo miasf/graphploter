@@ -1145,6 +1145,7 @@
       epicyclesByK: it.epicyclesByK || undefined,
       fractal: savedFractal(it.fractal),
       ifsPoints: it.ifsPoints,
+      hyperbolicModel: it.hyperbolicModel === 'upper' ? ('upper' as const) : undefined,
       // 軌跡の行の残像・作図の線（L2）: 既定は出す。消したときだけ残す
       locusTrail: it.locusTrail === false ? false : undefined,
       locusConstruction: it.locusConstruction === false ? false : undefined,
@@ -1267,6 +1268,7 @@
         complexZ: si.complexZ === true ? true : undefined,
         riemannSheets: savedRiemannSheets(si.riemannSheets),
         ifsPoints: savedIfsPoints(si.ifsPoints),
+        hyperbolicModel: si.hyperbolicModel === 'upper' ? ('upper' as const) : undefined,
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
@@ -2349,6 +2351,8 @@
     if (riemannOn(item, flat) && item.riemannSheets) req.riemannSheets = item.riemannSheets
     // IFS のカオス・ゲームの点の数（文書 3 の I1。既定の 10 万なら付けない）
     if (item.ifsPoints) req.ifsPoints = item.ifsPoints
+    // 双曲平面の模型（文書 3 の Y0。既定の円板なら付けない）
+    if (item.hyperbolicModel === 'upper') req.hyperbolicModel = 1
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
     // 点を調べる（文書 11 の PT1。2D・3D の領域の行。計算エンジンが判定・距離・球と集合の重なりを返す）
     const probe = probeFor(item)
@@ -4726,6 +4730,12 @@
   /** 点の列の項の数を変えたとき（文書 11 の PT3。10〜100,000。2,000 なら既定に戻す。計算し直す） */
   function setSetTerms(item: PlotItem, n: number | undefined) {
     item.setTerms = savedTerms(n)
+    schedule(item, 0)
+  }
+
+  /** 双曲平面の模型を変えたとき（文書 3 の Y0。点の読み方と描く形が変わるので計算し直す） */
+  function setHyperbolicModel(item: PlotItem, model: 'upper' | undefined) {
+    item.hyperbolicModel = model
     schedule(item, 0)
   }
 
@@ -7711,6 +7721,7 @@
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
             onFractal={(p) => setFractal(item, p)}
             onIfsPoints={(n) => setIfsPoints(item, n)}
+            onHyperbolicModel={(m) => setHyperbolicModel(item, m)}
             onLocusTrail={(on) => setLocusTrail(item, on)}
             onLocusConstruction={(on) => setLocusConstruction(item, on)}
             onLocusEquation={(on) => setLocusEquation(item, on)}

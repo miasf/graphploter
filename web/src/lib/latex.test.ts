@@ -150,6 +150,13 @@ const cases: [string, string][] = [
   [String.raw`\operatorname{envelope}\left(y=2ax-a^2,a\right)`, '@envelope (y=2ax-a^(2),a)'],
   [String.raw`\operatorname{envelope}\left(x\cos a+y\sin a=1,a,0\le a\le\pi\right)`, '@envelope (x cos a+y sin a=1,a,0<=a<= pi )'],
   ['\\operatorname{apollonius}\\left(5\\right)', '@apollonius (5)'],
+  // 双曲幾何（文書 3 の Y0）
+  [String.raw`\operatorname{hline}\left(p,q\right)`, '@hline (p,q)'],
+  [String.raw`\operatorname{hseg}\left(0,0.5i\right)`, '@hseg (0,0.5i)'],
+  [String.raw`\operatorname{hpolygon}\left(p_1,p_2,p_3\right)`, '@hpolygon (p_1,p_2,p_3)'],
+  [String.raw`\operatorname{hcircle}\left(c,r\right)`, '@hcircle (c,r)'],
+  [String.raw`\operatorname{hdist}\left(0,0.5\right)`, '@hdist (0,0.5)'],
+  [String.raw`\operatorname{hangle}\left(a,b,c\right)+\operatorname{hangle}\left(b,c,a\right)`, '@hangle (a,b,c)+ @hangle (b,c,a)'],
   ['\\operatorname{weierstrass}\\left(1,z\\right)', '@weierstrass (1,z)'],
   ['\\operatorname{fourier}\\left(f,10\\right)', '@fourier (f,10)'],
   ['\\operatorname{epicycles}\\left(P_1,N,\\tau\\right)', '@epicycles (P_1,N, tau )'],

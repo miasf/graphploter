@@ -177,6 +177,8 @@
     onFractal?: (patch: FractalOptions) => void
     /** IFS のカオス・ゲームの点の数を変える（文書 3 の I1） */
     onIfsPoints?: (n: number) => void
+    /** 双曲平面の模型を変える（文書 3 の Y0・D10。'upper' なら上半平面、undefined なら円板） */
+    onHyperbolicModel?: (model: 'upper' | undefined) => void
     /** 軌跡の行（文書 6 の L2）: 残像を残すか・作図の線を描くか・残像を消す */
     onLocusTrail?: (on: boolean) => void
     onLocusConstruction?: (on: boolean) => void
@@ -385,6 +387,7 @@
     onEpicyclesByK,
     onFractal,
     onIfsPoints,
+    onHyperbolicModel,
     onLocusTrail,
     onLocusConstruction,
     onClearLocusTrail,
@@ -3346,6 +3349,24 @@
             {/if}
           {/if}
 
+          {/if}
+          {#if onHyperbolicModel && (item.hyperbolicModel || /\\operatorname\{h(?:line|seg|polygon|circle|dist|angle)\}/.test(item.latex))}
+            <!-- 双曲平面の模型（文書 3 の Y0・D10）。選んでも項目の数と説明は変わらない（下の項目が動かない） -->
+            <div class="complex-mode">
+              <span class="label">双曲平面の模型</span>
+              <select
+                value={item.hyperbolicModel ?? 'disc'}
+                aria-label="双曲平面の模型"
+                onchange={(e) => onHyperbolicModel(e.currentTarget.value === 'upper' ? 'upper' : undefined)}
+              >
+                <option value="disc">ポアンカレ円板</option>
+                <option value="upper">上半平面</option>
+              </select>
+            </div>
+            <p class="hint">
+              円板は |z| &lt; 1 の中、上半平面は Im w &gt; 0 の側が双曲平面です。上半平面では点を上半平面の点として読み、円板で計算してから
+              w = i(1 + z)/(1 − z) で写して描きます（測地線は実軸に直角な半円か縦の線）
+            </p>
           {/if}
           {#if onSection && item.odeStates && item.odeStates.length > 0}
             <!-- ポアンカレ断面（文書 4 の B6・D7）。平面「座標 = 値」か、周期 T ごと。時間は t の範囲の欄の終わりまで -->

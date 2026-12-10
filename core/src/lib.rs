@@ -23,6 +23,7 @@ pub mod accurate;
 pub mod critical;
 pub mod curvature;
 pub mod geodesic;
+pub mod hyperbolic;
 pub mod diff;
 pub mod equation;
 pub mod eval;
@@ -2274,6 +2275,8 @@ pub fn plot(
     let fractal_radius = FRACTAL_RADIUS.with(|r| r.replace(fractal::DEFAULT_RADIUS));
     let _ = fractal::take_scene();
     let _ = ifs::take_last();
+    // 双曲平面の模型（文書 3 の Y0。[`hyperbolic_style`]）。定義の展開より前に決める
+    hyperbolic::set_model(HYPERBOLIC_MODEL.with(|s| s.replace(0)));
     set_image::set_value_color(flags & FLAG_VALUE_COLOR != 0);
     let _value_color = ValueColorReset;
     let complex_coords = COMPLEX_COORDS.with(|c| c.replace(false));
@@ -3654,6 +3657,17 @@ thread_local! {
 #[wasm_bindgen]
 pub fn ifs_style(points: u32) {
     IFS_POINTS.with(|s| s.set(points));
+}
+
+thread_local! {
+    /// 次の [`plot`] の双曲平面の模型（[`hyperbolic_style`]。0: 円板、1: 上半平面）
+    static HYPERBOLIC_MODEL: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// 次の [`plot`] だけに効く、双曲平面の模型（文書 3 の Y0・D10）。0 ならポアンカレ円板（既定）、1 なら上半平面
+#[wasm_bindgen]
+pub fn hyperbolic_style(model: u32) {
+    HYPERBOLIC_MODEL.with(|s| s.set(model));
 }
 
 /// 次の [`plot`] だけに効く、写像の行 `z ↦ f(z)` の格子（文書 4 の C0・D2）。`polar` なら極の格子 $z = r e^{i\theta}$、

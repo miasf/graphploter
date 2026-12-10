@@ -539,6 +539,8 @@ export interface PlotItem extends PlotStyle {
   epicyclesByK?: boolean
   /** IFS ifs(f, g, h) のカオス・ゲームの点の数（文書 3 の I1。⚙。1,000〜1,000,000。無ければ既定の 100,000）。保存する */
   ifsPoints?: number
+  /** 双曲平面の模型（文書 3 の Y0・D10。⚙。'upper' なら上半平面、無ければポアンカレ円板）。保存する */
+  hyperbolicModel?: 'upper'
   /** 軌跡の行（文書 6 の L2）で、スライダーを動かしたときの今の点の残像を残すか（⚙。無ければ残す）。保存する */
   locusTrail?: boolean
   /** 軌跡の行（文書 6 の L4）の方程式を求めるか（⚙ の「方程式を求める」。無ければ求める）。保存する */
@@ -1255,6 +1257,8 @@ export interface PlotRequest {
   riemannSheets?: number
   /** IFS のカオス・ゲームの点の数（文書 3 の I1）。計算担当は plot の前に ifs_style で渡す。無ければ既定の 100,000 */
   ifsPoints?: number
+  /** 双曲平面の模型（文書 3 の Y0。1 なら上半平面）。計算担当は plot の前に hyperbolic_style で渡す。無ければ円板 */
+  hyperbolicModel?: number
   /**
    * 座標系の座標面で切る（文書 10 の SL12）。map は座標系の写像の組（計算エンジンの式）、names は座標の名前（カンマ区切り。空なら x, y, z）、
    * order は画面の横・奥・縦に置く座標の番号（縦が固定した座標で、flatPos はその値）。same は同じ座標系を選んだ式か

@@ -85,6 +85,8 @@ export interface SavedItem {
   fractal?: FractalOptions
   /** IFS のカオス・ゲームの点の数（文書 3 の I1。古い保存データには無い。無ければ既定の 100,000） */
   ifsPoints?: number
+  /** 双曲平面の模型（文書 3 の Y0。古い保存データには無い。無ければポアンカレ円板） */
+  hyperbolicModel?: 'upper'
   /** 軌跡の行の残像・作図の線（文書 6 の L2。古い保存データには無い。無ければどちらも出す） */
   locusTrail?: boolean
   locusConstruction?: boolean

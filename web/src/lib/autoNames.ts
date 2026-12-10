@@ -26,6 +26,7 @@ export const OPERATOR_FUNCTIONS = [
   'ellipticK', 'ellipticE', 'ellipticF', 'ellipticPi', 'jacobiSN', 'jacobiCN', 'jacobiDN',
   'det', 'rank', 'cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation', 'lsystem',
   'escape', 'ifs', 'apollonius', 'newton',
+  'hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle',
 ]
 
 /** 関数名の自動変換の表（名前 → 入れる LaTeX） */
