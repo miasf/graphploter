@@ -7532,7 +7532,7 @@ pub struct NdShape {
     pub keep_full: bool,
     /// 表示範囲から遠い点も捨てない（陽関数から作った形。[`project`] を参照）
     pub keep_far: bool,
-    /// 媒介変数が 4 つの図形の外側の境界（文書 16。[`crate::apparent`]）。あれば点・格子は空で、[`project`] は
+    /// 媒介変数が 4 つの図形・3 つの立体の外側の境界と断面（文書 16。[`crate::apparent`]）。あれば点・格子は空で、[`project`] は
     /// 標本から境界を作る（回転が変わっても式は計算し直さない）
     pub apparent: Option<Box<crate::apparent::Apparent>>,
 }
