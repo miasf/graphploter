@@ -6268,6 +6268,9 @@ export class Viewer {
    */
   setContour(id: number, d: ContourDrawing | undefined, color: string) {
     const old = this.contours.get(id)
+    // 文字の欄は、同じ文が残るなら使い回す（▶ で進み具合を動かすと毎コマ作り直すので、新しい欄が置く前の左上に 1 コマ出て
+    // 「Res = …」が点滅していた。スライダーでは描画の前に置かれるので出なかった。2026-12-10）
+    const reuse = new Map<string, HTMLDivElement[]>()
     if (old) {
       for (const o of old.objs) {
         this.root.remove(o)
@@ -6277,11 +6280,21 @@ export class Viewer {
           this.retired.push(o.material as THREE.Material)
         } else this.disposeDots(o, this.retired)
       }
-      for (const l of old.labels) l.el.remove()
+      for (const l of old.labels) {
+        const list = reuse.get(l.el.textContent ?? '') ?? []
+        list.push(l.el)
+        reuse.set(l.el.textContent ?? '', list)
+      }
       this.contours.delete(id)
       this.dirty = true
     }
-    if (!d) return
+    const dropRest = () => {
+      for (const list of reuse.values()) for (const el of list) el.remove()
+    }
+    if (!d) {
+      dropRest()
+      return
+    }
     const objs: (LineSegments2 | Dots)[] = []
     const line = (pts: number[], c: THREE.ColorRepresentation, width: number) => {
       if (pts.length < 6) return
@@ -6311,12 +6324,18 @@ export class Viewer {
     if (d.value) dot(d.value, CONTOUR_VALUE, 1.5)
     for (const o of objs) this.root.add(o)
     const labels = d.labels.map((l) => {
+      const at = new THREE.Vector3(l.at[0], l.at[1], l.at[2])
+      const kept = reuse.get(l.text)?.shift()
+      if (kept) return { el: kept, at }
       const el = this.makeLabel(true)
       el.className = 'contour-label'
       Object.assign(el.style, { padding: '1px 6px', font: '12px/1.4 var(--mono, monospace)', boxShadow: 'none', opacity: '0.9', zIndex: '3' })
       el.textContent = l.text
-      return { el, at: new THREE.Vector3(l.at[0], l.at[1], l.at[2]) }
+      // 次の描画を待たずに置く（置く前の左上に出さない）
+      this.placeLabel(el, this.root.localToWorld(at.clone()))
+      return { el, at }
     })
+    dropRest()
     this.contours.set(id, { objs, labels })
     const style = this.styles.get(id)
     if (style) this.styleContour(id, style)
