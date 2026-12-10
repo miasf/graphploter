@@ -77,6 +77,7 @@
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
   import { JULIA_MARGIN, JULIA_START_C, juliaSize } from './lib/juliaWindow'
+  import { deFitDomain } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
@@ -2297,8 +2298,11 @@
     return out
   }
 
-  /** 計算エンジン用の式の、関数の定義の左辺 `f(x, y) =` */
-  const DEF_HEAD = /^\s*([A-Za-z]\d*|\{\w+\})\s*\(\s*[A-Za-z]\w*(\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/
+  /**
+   * 計算エンジン用の式の、関数の定義の左辺 `f(x, y) =`・`f_1(x, y) =`（添字の _ は計算エンジンでは消える: f_1 → f1。
+   * 隠した行は計算しないので、この形だけで定義と分かる必要がある。IFS の写像を隠したサンプル（文書 3 の I2）で見つけた）
+   */
+  const DEF_HEAD = /^\s*([A-Za-z]_?\d*|\{\w+\})\s*\(\s*[A-Za-z]\w*(\s*,\s*[A-Za-z]\w*)*\s*\)\s*=/
   /** 計算エンジン用の式の、集合の定義 `S = {…}`・`S = A ∪ B`・`S = ∂A`・`S = @cl(A)`（右辺に集合の記号がある） */
   const SET_DEF_HEAD = /^\s*([A-Za-z]\d*|\{\w+\})\s*=.*([⦃∪∩∖△ᶜ∁∂]|@(cl|interior|ext)\b)/
 
@@ -2308,7 +2312,7 @@
   function sourceDefinitionName(source: string): string | null {
     const list = POINT_LIST_HEAD.exec(source)
     if (list) return list[1] + list[2]
-    return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD))?.[1] ?? sequenceDefinitionName(source)
+    return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source)
   }
 
   /** 行が定義の行か（計算エンジンが定義の行と答えた行と、関数の定義の左辺の形の行）。定義の名前か null */
@@ -3015,6 +3019,10 @@
       item.odeFade = false
     }
     if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
+    // 3D のフラクタル（文書 3 の I3 の 4・I2）: 表示範囲が既定のままなら、図形の箱に合わせる（ほかに描く式があれば変えない）
+    if (res.mesh.de && !flat && !res.mesh.transformOnly) fitDe(item, res.mesh.de.half)
+    // 点の群の ▶ を、結果が届いたら始めるサンプル（文書 3 の I2）
+    if (res.mesh.fractal && item.iterateState && playIterateOnArrive.delete(item.id) && !playingIterate.includes(item.id)) togglePlayIterate(item)
     // 方向微分の学習表示（文書 2 の W2）: 届いた標本で、今の θ の切り口を置く（setPlot が種類の変わった図形を消すので、その後）
     placeLesson(item)
     // 複素積分の図（文書 6 の Z4）: 図の行（下敷き）を描き直したら、経路・印も置き直す（setPlot が消すことがあるので、その後。
@@ -5046,6 +5054,24 @@
 
   /** 回数 t を再生している行 */
   let playingIterate = $state<number[]>([])
+  /** 結果が届いたら回数 t の ▶ を始める行（サンプルの playIterate。文書 3 の I2） */
+  const playIterateOnArrive = new Set<number>()
+
+  /** 前に 3D のフラクタルに合わせた表示範囲（利用者が変えていなければ、べき p を変えたときに合わせ直す） */
+  let deFitted: Domain | undefined
+  /** 3D のフラクタルを打っただけのとき、表示範囲を図形の箱 [-h, h]³ に合わせる（lib/deFit.ts。ほかに描く式があれば変えない） */
+  function fitDe(item: PlotItem, half: number) {
+    const fractal3d = (it: PlotItem) => /^(メンガーのスポンジ|マンデルバルブ)/.test(it.kind ?? '')
+    const others = listed().some((it) => it !== item && it.visible && !it.param && !it.def && !it.error && it.latex.trim() !== '' && !fractal3d(it))
+    const next = deFitDomain(domain, half, deFitted, others)
+    if (!next) return
+    domain = next
+    deFitted = { ...next }
+    domainError = ''
+    viewer?.setDomain(viewerDomain(), true)
+    updateSpaceRangeErrors()
+    replotAll(0)
+  }
 
   /** 回数 t の再生（1 回あたり 0.5 秒で N まで進めて止まる。N にいるときは 0 から） */
   function togglePlayIterate(item: PlotItem) {
@@ -6647,6 +6673,8 @@
       const d = Number(adding.find((x) => x.param && x.param === z?.param)?.latex.split('=')[1])
       if (z && added.has(si) && Number.isFinite(d)) zoomTo(z, d)
     }
+    // 点の群の回数 t を再生する例（文書 3 の I2）: 回数の上限 N は結果が届いてから分かるので、届いたら始める
+    if (sample.playIterate) for (const si of adding) if (si.options?.fractal?.motion && added.has(si)) playIterateOnArrive.add(added.get(si)!.id)
     // パラメータを再生する例
     if (sample.play) {
       const p = items.find((it) => (it.param?.name ?? latexParamName(it.latex)) === sample.play)

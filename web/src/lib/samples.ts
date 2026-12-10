@@ -24,6 +24,8 @@ export interface Sample {
   view?: SampleView
   /** 追加したら、このパラメータを再生する（値を自動で動かす） */
   play?: string
+  /** 追加したら、点の群を動かす行（⚙ の見せ方「動き」。文書 3 の F5）の回数 t の ▶ を、結果が届いてから始める（文書 3 の I2） */
+  playIterate?: boolean
   /** 2D 表示にする */
   flat?: boolean
   /**
@@ -391,6 +393,33 @@ const integerSlider = (name: string, value: number, min: number, max: number): S
   param: name,
   options: { slider: { min, max, complex: false, stack: false, stepExpr: '1', step: 1 } },
 })
+
+/** 群「フラクタル」（文書 3 の I2）の共通の行: IFS の写像の定義は、ベクトル場の矢印・曲線を描くので隠す（ifs の行は隠した定義も使う） */
+const hiddenMap = (latex: string): SampleItem => ({ latex, options: { visible: false } })
+/** シェルピンスキーの三角形の 3 つの写像（頂点 (0, 0)・(1, 0)・(1/2, √3/2) へ半分だけ近づく） */
+const SIERPINSKI_MAPS: SampleItem[] = [
+  hiddenMap(String.raw`S_1\left(x,y\right)=\left(\frac{x}{2},\frac{y}{2}\right)`),
+  hiddenMap(String.raw`S_2\left(x,y\right)=\left(\frac{x+1}{2},\frac{y}{2}\right)`),
+  hiddenMap(String.raw`S_3\left(x,y\right)=\left(\frac{x+\frac{1}{2}}{2},\frac{y+\frac{\sqrt{3}}{2}}{2}\right)`),
+]
+/** シェルピンスキーのカーペットの 8 つの写像（[0, 1]² を 1/3 に縮めて、真ん中以外の 8 か所へ） */
+const CARPET_MAPS: SampleItem[] = [
+  [0, 0],
+  [1, 0],
+  [2, 0],
+  [0, 1],
+  [2, 1],
+  [0, 2],
+  [1, 2],
+  [2, 2],
+].map(([a, b], k) => hiddenMap(String.raw`a_${k + 1}\left(x,y\right)=\left(\frac{x${a ? `+${a}` : ''}}{3},\frac{y${b ? `+${b}` : ''}}{3}\right)`))
+/** マンデルブロ集合の初項と規則（脱出時間の行は escape(z_0, N)） */
+const MANDELBROT_ROWS: SampleItem[] = [
+  { latex: 'z_0=0', param: 'z0' },
+  { latex: 'z_{n+1}=z_n^2+x+iy', options: { color: '#888888' } },
+]
+/** ニュートン法・割線法の f(z) = z³ − 1（フラクタルの行だけが使う定義なので、曲線は描かない） */
+const CUBIC: SampleItem = { latex: String.raw`f\left(z\right)=z^3-1` }
 
 export const SAMPLE_GROUPS: SampleGroup[] = [
   {
@@ -2464,10 +2493,230 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
-    // 深い拡大の名所（文書 3 の K4）。スライダー d が幅の指数（幅 = 10^{−d}）で、▶ で中心に向かって拡大する（1 秒に 1.5 桁）。
-    // 中心は 10 進の文字列（何百桁でもよい）で、脱出時間の行の fractal.zoom に持つ。I2 の用意したフラクタルもこの群に入る
+    // 用意したフラクタル（文書 3 の I2）。並びは 線と点（L システム・IFS）→ 脱出時間 → ニュートン法の仲間 → 色の付け方 → 次元 → 3D → 深い拡大の名所。
+    // どれも 2D・3D の表示範囲を決めて開く（今ある式は隠す）。L システムは 5 つ目の引数（1 歩の長さ）で、n を変えても大きさがそろうようにした
     title: 'フラクタル',
     samples: [
+      {
+        label: 'コッホ雪片（L システム。n を 0〜7 で動かす。1 歩の長さ 3⁻ⁿ で大きさをそろえる）',
+        flat: true,
+        view: { dims: 3, half: 1, xy: [-0.2, 1.2, -1, 0.45] },
+        items: [
+          integerSlider('n', 4, 0, 7),
+          { latex: String.raw`\operatorname{lsystem}\left(\text{F--F--F},\ \text{F=F+F--F+F},\ 60^{\circ},\ n,\ 3^{-n}\right)`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'シェルピンスキーの三角形（IFS の深さ n。3 つの頂点へ半分だけ近づく写像 S₁・S₂・S₃ を n 回当てた 3ⁿ 点）',
+        flat: true,
+        view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 0.97] },
+        items: [
+          ...SIERPINSKI_MAPS,
+          integerSlider('n', 6, 0, 8),
+          { latex: String.raw`\operatorname{ifs}\left(S_1,S_2,S_3,n\right)`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'シェルピンスキーの矢じり曲線（L システム。同じ三角形を 1 本の線で。角度 (−1)ⁿ · 60° で n の偶奇の向きをそろえる）',
+        flat: true,
+        view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 0.97] },
+        items: [
+          integerSlider('n', 6, 0, 8),
+          {
+            latex: String.raw`\operatorname{lsystem}\left(\text{F},\ \text{F=G-F-G,G=F+G+F},\ 60^{\circ}\cdot\left(-1\right)^n,\ n,\ 2^{-n}\right)`,
+            options: { color: '#c74440' },
+          },
+        ],
+      },
+      {
+        label: 'シェルピンスキーのカーペット（IFS の深さ n。1/3 に縮めて 8 か所へ。点を当てた写像の並びで配色に塗る）',
+        flat: true,
+        view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 1.1] },
+        items: [
+          ...CARPET_MAPS,
+          integerSlider('n', 4, 0, 5),
+          { latex: String.raw`\operatorname{ifs}\left(a_1,a_2,a_3,a_4,a_5,a_6,a_7,a_8,n\right)`, options: { color: '#6042a6', fractal: { ifsPaint: true, palette: 'viridis' } } },
+        ],
+      },
+      {
+        label: 'カントール集合（1 次元の IFS。x ↦ x/3 と x ↦ x/3 + 2/3 を n 回。2ⁿ 点が横の軸の上に並ぶ）',
+        flat: true,
+        view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.35, 0.35] },
+        items: [
+          { latex: String.raw`k_1\left(x\right)=\frac{x}{3}`, options: { visible: false } },
+          { latex: String.raw`k_2\left(x\right)=\frac{x}{3}+\frac{2}{3}`, options: { visible: false } },
+          integerSlider('n', 5, 0, 12),
+          { latex: String.raw`\operatorname{ifs}\left(k_1,k_2,n\right)`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'ドラゴン曲線（L システム。n を 0〜16。1 歩の長さ 2^(−n/2) で、両端の距離はいつも 1）',
+        flat: true,
+        view: { dims: 3, half: 1.3, xy: [-1.3, 1.3, -1.3, 1.3] },
+        items: [
+          integerSlider('n', 10, 0, 16),
+          { latex: String.raw`\operatorname{lsystem}\left(\text{FX},\ \text{X=X+YF+,Y=-FX-Y},\ 90^{\circ},\ n,\ 2^{-\frac{n}{2}}\right)`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'ヒルベルト曲線（L システム。正方形を埋める曲線。n を 1〜8。n = 0 は線を引く文字が無く何も描かない）',
+        flat: true,
+        view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 1.1] },
+        items: [
+          integerSlider('n', 5, 1, 8),
+          { latex: String.raw`\operatorname{lsystem}\left(\text{A},\ \text{A=+BF-AFA-FB+,B=-AF+BFB+FA-},\ 90^{\circ},\ n,\ 2^{-n}\right)`, options: { color: '#388c46' } },
+        ],
+      },
+      {
+        label: 'バーンズリーのシダ（IFS のカオス・ゲーム。4 つのアフィン写像を、面積を何倍にするかに比例した確率で選ぶ。⚙ で点の数）',
+        flat: true,
+        view: { dims: 3, half: 5, xy: [-3, 3.5, -0.5, 10.5] },
+        items: [
+          { latex: String.raw`f_1\left(x,y\right)=\left(0,0.16y\right)`, options: { visible: false } },
+          { latex: String.raw`f_2\left(x,y\right)=\left(0.85x+0.04y,-0.04x+0.85y+1.6\right)`, options: { visible: false } },
+          { latex: String.raw`f_3\left(x,y\right)=\left(0.2x-0.26y,0.23x+0.22y+1.6\right)`, options: { visible: false } },
+          { latex: String.raw`f_4\left(x,y\right)=\left(-0.15x+0.28y,0.26x+0.24y+0.44\right)`, options: { visible: false } },
+          { latex: String.raw`\operatorname{ifs}\left(f_1,f_2,f_3,f_4\right)`, options: { color: '#388c46' } },
+        ],
+      },
+      {
+        label: 'マンデルブロ集合（脱出時間。回数 N を 50〜2000 で動かす）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
+        items: [integerSlider('N', 200, 50, 2000), ...MANDELBROT_ROWS, { latex: String.raw`\operatorname{escape}\left(z_0,N\right)`, options: { color: '#2d70b3' } }],
+      },
+      {
+        label: 'ジュリア集合（c を平面でドラッグ。c がマンデルブロ集合の中ならつながった 1 つの形、外なら粉のようにばらばら）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-1.8, 1.8, -1.2, 1.2] },
+        items: [
+          { latex: 'c=-0.8+0.156i', param: 'c', options: { slider: { min: -1.5, max: 1.5, complex: true, stack: false } } },
+          integerSlider('N', 200, 50, 2000),
+          { latex: 'z_{n+1}=z_n^2+c', options: { color: '#888888' } },
+          { latex: 'z_0=x+iy', options: { color: '#888888' } },
+          { latex: String.raw`\operatorname{escape}\left(z_0,N\right)`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'マンデルブロ集合の点 c とジュリア集合（⚙ の「ジュリア集合の小窓」。カーソルの点 c の J_c を右下に。クリックで固定）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
+        items: [...MANDELBROT_ROWS, { latex: String.raw`\operatorname{escape}\left(z_0,300\right)`, options: { color: '#2d70b3', fractal: { julia: true } } }],
+      },
+      {
+        label: 'ニュートン法 z³ − 1（始点ごとに、着いた根で色を分け、回数で明るさを変える。N を 10〜100）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
+        items: [CUBIC, integerSlider('N', 40, 10, 100), { latex: String.raw`\operatorname{newton}\left(f,N\right)`, options: { color: '#2d70b3' } }],
+      },
+      {
+        label: 'ニュートン法の点が根へ動く（⚙ の見せ方「動き」。正方形に並べた始点を z ↦ z − f/f′ で 1 回ずつ。▶ で再生）',
+        flat: true,
+        playIterate: true,
+        view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
+        items: [CUBIC, { latex: String.raw`\operatorname{newton}\left(f,20\right)`, options: { color: '#2d70b3', fractal: { motion: true, color: 'root' } } }],
+      },
+      {
+        label: '一般化ニュートン法 z − a f/f′（緩和係数 a。|1 − a| < 1 では 1 次の収束になり、着くまでの回数の段が縞になる。段の輪郭で暗く）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
+        items: [
+          CUBIC,
+          { latex: 'a=0.5', param: 'a', options: { slider: { min: 0.1, max: 1.9, complex: false, stack: false } } },
+          { latex: String.raw`\operatorname{newton}\left(f,100,a\right)`, options: { color: '#2d70b3', fractal: { outline: 0.6 } } },
+        ],
+      },
+      {
+        label: '2 変数のニュートン法 — 放物線 y = 1 − x² と x = y² の交点 2 つ（X + iY が正則でないので、左に筋のような乱れた境目が広がる）',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-4, 3, -3, 3] },
+        items: [
+          { latex: String.raw`X\left(x,y\right)=x^2+y-1` },
+          { latex: String.raw`Y\left(x,y\right)=y^2-x` },
+          { latex: String.raw`\operatorname{newton}\left(\left(X,Y\right),40\right)`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'Nova z − (z³ − 1)/(3z²) − 0.4 を収束の回数・淡い青で（converge。境目が明るく光る銀色の絵）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
+        items: [
+          { latex: String.raw`q_{n+1}=q_n-\frac{q_n^3-1}{3q_n^2}-0.4`, options: { color: '#888888' } },
+          { latex: 'q_0=x+iy', options: { color: '#888888' } },
+          { latex: String.raw`\operatorname{converge}\left(q_0,100\right)`, options: { color: '#2d70b3', fractal: { speed: true, palette: 'paleblue' } } },
+        ],
+      },
+      {
+        label: '割線法 z³ − 1（前の 2 項を使う漸化式。初項 z₀ と z₁ の 2 つ。converge で着いた根ごとに塗る）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2, 2, -1.5, 1.5] },
+        items: [
+          CUBIC,
+          { latex: String.raw`s_{n+1}=s_n-\frac{f\left(s_n\right)\left(s_n-s_{n-1}\right)}{f\left(s_n\right)-f\left(s_{n-1}\right)}`, options: { color: '#888888' } },
+          { latex: 's_0=x+iy', options: { color: '#888888' } },
+          { latex: 's_1=x+iy+0.01', options: { color: '#888888' } },
+          { latex: String.raw`\operatorname{converge}\left(s_0,60\right)`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'バーニング・シップ（実数の組 (u, v) の漸化式 2 本。|uv| の絶対値で複素数の式にならない形も、組の状態で描ける）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2.3, 1.3, -1.1, 2] },
+        items: [
+          { latex: 'u_0=0', param: 'u0' },
+          { latex: 'v_0=0', param: 'v0' },
+          { latex: 'u_{n+1}=u_n^2-v_n^2+x', options: { color: '#888888' } },
+          { latex: String.raw`v_{n+1}=-2\left|u_nv_n\right|+y`, options: { color: '#888888' } },
+          { latex: String.raw`\operatorname{escape}\left(u_0,v_0,200\right)`, options: { color: '#c74440', fractal: { palette: 'fire', period: 48 } } },
+        ],
+      },
+      {
+        label: 'ジュリア集合を軌道の罠で塗る（軌道 z₁, z₂, … が十字（実軸・虚軸）に最も近づいた距離。配色「海」）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-1.6, 1.6, -1.1, 1.1] },
+        items: [
+          { latex: 'c=-0.4+0.6i', param: 'c', options: { slider: { min: -1.5, max: 1.5, complex: true, stack: false } } },
+          { latex: 'z_{n+1}=z_n^2+c', options: { color: '#888888' } },
+          { latex: 'z_0=x+iy', options: { color: '#888888' } },
+          { latex: String.raw`\operatorname{escape}\left(z_0,300\right)`, options: { color: '#2d70b3', fractal: { outer: 'trap', trap: 'cross', palette: 'sea', bands: 3 } } },
+        ],
+      },
+      {
+        label: 'マンデルブロ集合を縞の平均で塗る（外は偏角の縞の平均・配色「夕焼け」、内側は周期（カージオイド 1・左の円 2・上の芽 3））',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
+        items: [
+          ...MANDELBROT_ROWS,
+          {
+            latex: String.raw`\operatorname{escape}\left(z_0,500\right)`,
+            options: { color: '#2d70b3', fractal: { outer: 'stripe', palette: 'sunset', inner: 'period', insidePalette: 'pastel' } },
+          },
+        ],
+      },
+      {
+        label: '次元を測る — シェルピンスキーの三角形のカオス・ゲーム 100 万点（ボックス計数と、相似次元 log 3 / log 2 ≈ 1.585）',
+        flat: true,
+        view: { dims: 3, half: 1, xy: [-0.1, 1.1, -0.1, 0.97] },
+        items: [...SIERPINSKI_MAPS, { latex: String.raw`\operatorname{ifs}\left(S_1,S_2,S_3\right)`, options: { color: '#c74440', ifsPoints: 1000000, dimension: true } }],
+      },
+      {
+        label: 'メンガーのスポンジ（3D。立方体を 27 個に分けて真ん中と面の中心の 7 個を抜く、を n 回。光線の歩数を配色で塗る）',
+        view: { dims: 3, half: 1.2 },
+        items: [
+          integerSlider('n', 3, 0, 5),
+          { latex: String.raw`\operatorname{menger}\left(n\right)`, options: { color: '#b0b8c0', fractal: { paint3d: 'steps', palette: 'magma', period: 64, reverse: true, clamp: true } } },
+        ],
+      },
+      {
+        label: 'マンデルバルブ（3D。マンデルブロ集合の z² を、3 次元の極座標で「角度を p 倍・長さを p 乗」に替えたもの。軌道の罠を配色で塗る）',
+        view: { dims: 3, half: 1.5 },
+        items: [
+          { latex: 'p=8', param: 'p', options: { slider: { min: 2, max: 12, complex: false, stack: false } } },
+          { latex: String.raw`\operatorname{mandelbulb}\left(p,10\right)`, options: { color: '#c08040', fractal: { paint3d: 'trap', palette: 'fire', bands: 1 } } },
+        ],
+      },
+      // 深い拡大の名所（文書 3 の K4）。スライダー d が幅の指数（幅 = 10^{−d}）で、▶ で中心に向かって拡大する（1 秒に 1.5 桁）。
+      // 中心は 10 進の文字列（何百桁でもよい）で、脱出時間の行の fractal.zoom に持つ
       deepSample('深い拡大: ミシュレヴィッチ点 c = i の周りの渦（幅 10⁻⁵⁰・▶ で拡大）', '0', '1', 50, 50),
       deepSample('深い拡大: 集合の左端 c = −2 の周り（幅 10⁻³⁰）', '-2', '0', 30, 30),
       // タツノオトシゴの谷: 指示書の −0.7436438870371587 + 0.1318259042053120 i（よく使われる座標）は、幅 10⁻²³ で回数が 5,000 ほどでは

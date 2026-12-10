@@ -7,6 +7,7 @@
 //! F7: 漸化式の広げ方（組の状態・2 項の漸化式・定義の行を描かない・臨界点の案内）
 //! F8: 色の付け方（塗り方の値: 周期・罠・縞・偏角の 2 色・領域の種類・1 次の収束でも続く回数）
 //! I3: 3D のフラクタル（メンガーのスポンジの体積・メッシュ、マンデルバルブの距離の見積もりが大きすぎないこと、光線 1 本）
+//! I2: 用意したフラクタル（サンプルの群「フラクタル」の式が、スライダーの下端・上端で描けること。L システムの 1 歩の長さ・n の上限を外したこと）
 
 use graph_core::eval::Params;
 use graph_core::fractal::{degree, escape_at, escape_raster, escape_rule_of_line, EscapeRule};
@@ -335,9 +336,9 @@ fn lsystem_too_large_is_an_error_quickly() {
 #[test]
 fn lsystem_errors() {
     let err = |line: &str| lsystem_points(line, &[]).unwrap_err();
-    assert!(err(r#"@lsystem("F", "F=F+F", 60°, 16)"#).contains("0〜15 の整数"));
-    assert!(err(r#"@lsystem("F", "F=F+F", 60°, 1.5)"#).contains("0〜15 の整数"));
-    assert!(err(r#"@lsystem("F", "F=F+F", 60°, -1)"#).contains("0〜15 の整数"));
+    // n の上限 15 は外した（文書 3 の I2。lsystem_step_and_no_cap_on_n）。整数でない・負は誤り
+    assert!(err(r#"@lsystem("F", "F=F+F", 60°, 1.5)"#).contains("0 以上の整数"));
+    assert!(err(r#"@lsystem("F", "F=F+F", 60°, -1)"#).contains("0 以上の整数"));
     assert!(err(r#"@lsystem("F", "FF=F+F", 60°, 2)"#).contains("1 文字=置き換える文字列"));
     assert!(err(r#"@lsystem("F", "F+F", 60°, 2)"#).contains("1 文字=置き換える文字列"));
     assert!(err(r#"@lsystem("F", "F=F,F=G", 60°, 2)"#).contains("F の規則が 2 つ"));
@@ -2567,4 +2568,305 @@ fn i3_through_plot() {
     let m = run("@menger(2)", true);
     assert!(m.fractal3d_info().is_empty());
     assert!(m.indices().is_empty());
+}
+
+// ---- I2: 用意したフラクタル（サンプルの群「フラクタル」。web/src/lib/samples.ts と同じ式を、latex.ts の変換の結果の文字列で） ----
+
+/// サンプル 1 つ: 描く行 `line` と、ほかの行（定義・初項。`rows`）、スライダー（名前・下端・上端。複素数なら実部・虚部とも）と決まった値
+struct I2Sample {
+    name: &'static str,
+    rows: &'static [&'static str],
+    line: &'static str,
+    slider: Option<(&'static str, f64, f64)>,
+    complex: Option<(&'static str, f64, f64)>,
+    fixed: &'static [(&'static str, f64)],
+    flat: bool,
+    /// 表示範囲（サンプルの view の xy。3D は ±half）
+    view: [f64; 6],
+    /// カオス・ゲームの点の数（⚙。0 なら既定）
+    points: u32,
+    /// 次元を測る（⚙。フラグ 2048）
+    dimension: bool,
+}
+
+const I2_SIERPINSKI: &[&str] = &[
+    "S_1(x,y)=(((x)/(2)),((y)/(2)))",
+    "S_2(x,y)=(((x+1)/(2)),((y)/(2)))",
+    "S_3(x,y)=(((x+((1)/(2)))/(2)),((y+((sqrt(3))/(2)))/(2)))",
+];
+const I2_CARPET: &[&str] = &[
+    "a_1(x,y)=(((x)/(3)),((y)/(3)))",
+    "a_2(x,y)=(((x+1)/(3)),((y)/(3)))",
+    "a_3(x,y)=(((x+2)/(3)),((y)/(3)))",
+    "a_4(x,y)=(((x)/(3)),((y+1)/(3)))",
+    "a_5(x,y)=(((x+2)/(3)),((y+1)/(3)))",
+    "a_6(x,y)=(((x)/(3)),((y+2)/(3)))",
+    "a_7(x,y)=(((x+1)/(3)),((y+2)/(3)))",
+    "a_8(x,y)=(((x+2)/(3)),((y+2)/(3)))",
+];
+const I2_FERN: &[&str] = &[
+    "f_1(x,y)=(0,0.16y)",
+    "f_2(x,y)=(0.85x+0.04y,-0.04x+0.85y+1.6)",
+    "f_3(x,y)=(0.2x-0.26y,0.23x+0.22y+1.6)",
+    "f_4(x,y)=(-0.15x+0.28y,0.26x+0.24y+0.44)",
+];
+const I2_MANDELBROT: &[&str] = &["z_(n+1)=z_(n)^(2)+x+iy"];
+const I2_JULIA: &[&str] = &["z_(n+1)=z_(n)^(2)+c", "z_0=x+iy"];
+const I2_CUBIC: &[&str] = &["f(z)=z^(3)-1"];
+
+const fn xy(x0: f64, x1: f64, y0: f64, y1: f64, h: f64) -> [f64; 6] {
+    [x0, x1, y0, y1, -h, h]
+}
+
+const fn s2(
+    name: &'static str,
+    rows: &'static [&'static str],
+    line: &'static str,
+    slider: Option<(&'static str, f64, f64)>,
+    fixed: &'static [(&'static str, f64)],
+    view: [f64; 6],
+) -> I2Sample {
+    I2Sample { name, rows, line, slider, complex: None, fixed, flat: true, view, points: 0, dimension: false }
+}
+
+/// 群「フラクタル」の I2 のサンプル（深い拡大の名所は K4 のテストが見る）。並びは samples.ts と同じ
+const I2_SAMPLES: &[I2Sample] = &[
+    s2("コッホ雪片", &[], r#"@lsystem ("F--F--F", "F=F+F--F+F", 60^(°), n, 3^(-n))"#, Some(("n", 0.0, 7.0)), &[], xy(-0.2, 1.2, -1.0, 0.45, 1.0)),
+    s2("シェルピンスキーの三角形（IFS）", I2_SIERPINSKI, "@ifs (S_1,S_2,S_3,n)", Some(("n", 0.0, 8.0)), &[], xy(-0.1, 1.1, -0.1, 0.97, 1.0)),
+    s2(
+        "シェルピンスキーの矢じり曲線",
+        &[],
+        r#"@lsystem ("F", "F=G-F-G,G=F+G+F", 60^(°)*(-1)^(n), n, 2^(-n))"#,
+        Some(("n", 0.0, 8.0)),
+        &[],
+        xy(-0.1, 1.1, -0.1, 0.97, 1.0),
+    ),
+    s2("シェルピンスキーのカーペット", I2_CARPET, "@ifs (a_1,a_2,a_3,a_4,a_5,a_6,a_7,a_8,n)", Some(("n", 0.0, 5.0)), &[], xy(-0.1, 1.1, -0.1, 1.1, 1.0)),
+    s2("カントール集合", &["k_1(x)=((x)/(3))", "k_2(x)=((x)/(3))+((2)/(3))"], "@ifs (k_1,k_2,n)", Some(("n", 0.0, 12.0)), &[], xy(-0.1, 1.1, -0.35, 0.35, 1.0)),
+    s2("ドラゴン曲線", &[], r#"@lsystem ("FX", "X=X+YF+,Y=-FX-Y", 90^(°), n, 2^(-((n)/(2))))"#, Some(("n", 0.0, 16.0)), &[], xy(-1.3, 1.3, -1.3, 1.3, 1.3)),
+    s2("ヒルベルト曲線", &[], r#"@lsystem ("A", "A=+BF-AFA-FB+,B=-AF+BFB+FA-", 90^(°), n, 2^(-n))"#, Some(("n", 1.0, 8.0)), &[], xy(-0.1, 1.1, -0.1, 1.1, 1.0)),
+    s2("バーンズリーのシダ", I2_FERN, "@ifs (f_1,f_2,f_3,f_4)", None, &[], xy(-3.0, 3.5, -0.5, 10.5, 5.0)),
+    s2("マンデルブロ集合", I2_MANDELBROT, "@escape (z_0,N)", Some(("N", 50.0, 2000.0)), &[("z0", 0.0)], xy(-2.5, 1.0, -1.25, 1.25, 2.0)),
+    I2Sample {
+        name: "ジュリア集合",
+        rows: I2_JULIA,
+        line: "@escape (z_0,N)",
+        slider: Some(("N", 50.0, 2000.0)),
+        complex: Some(("c", -1.5, 1.5)),
+        fixed: &[],
+        flat: true,
+        view: xy(-1.8, 1.8, -1.2, 1.2, 2.0),
+        points: 0,
+        dimension: false,
+    },
+    s2("マンデルブロ集合の点 c とジュリア集合", I2_MANDELBROT, "@escape (z_0,300)", None, &[("z0", 0.0)], xy(-2.5, 1.0, -1.25, 1.25, 2.0)),
+    s2("ニュートン法 z³ − 1", I2_CUBIC, "@newton (f,N)", Some(("N", 10.0, 100.0)), &[], xy(-2.0, 2.0, -1.5, 1.5, 2.0)),
+    s2("ニュートン法の点が根へ動く", I2_CUBIC, "@newton (f,20)", None, &[], xy(-2.0, 2.0, -1.5, 1.5, 2.0)),
+    s2("一般化ニュートン法", I2_CUBIC, "@newton (f,100,a)", Some(("a", 0.1, 1.9)), &[], xy(-2.0, 2.0, -1.5, 1.5, 2.0)),
+    s2("2 変数のニュートン法", &["X(x,y)=x^(2)+y-1", "Y(x,y)=y^(2)-x"], "@newton ((X,Y),40)", None, &[], xy(-4.0, 3.0, -3.0, 3.0, 4.0)),
+    s2("Nova", &["q_(n+1)=q_(n)-((q_(n)^(3)-1)/(3q_(n)^(2)))-0.4", "q_0=x+iy"], "@converge (q_0,100)", None, &[], xy(-2.0, 2.0, -1.5, 1.5, 2.0)),
+    s2(
+        "割線法",
+        &["f(z)=z^(3)-1", "s_(n+1)=s_(n)-((f(s_(n))(s_(n)-s_(n-1)))/(f(s_(n))-f(s_(n-1))))", "s_0=x+iy", "s_1=x+iy+0.01"],
+        "@converge (s_0,60)",
+        None,
+        &[],
+        xy(-2.0, 2.0, -1.5, 1.5, 2.0),
+    ),
+    s2(
+        "バーニング・シップ",
+        &["u_(n+1)=u_(n)^(2)-v_(n)^(2)+x", "v_(n+1)=-2 abs(u_(n)v_(n))+y"],
+        "@escape (u_0,v_0,200)",
+        None,
+        &[("u0", 0.0), ("v0", 0.0)],
+        xy(-2.3, 1.3, -1.1, 2.0, 2.0),
+    ),
+    I2Sample {
+        name: "ジュリア集合を軌道の罠で塗る",
+        rows: I2_JULIA,
+        line: "@escape (z_0,300)",
+        slider: None,
+        complex: Some(("c", -1.5, 1.5)),
+        fixed: &[],
+        flat: true,
+        view: xy(-1.6, 1.6, -1.1, 1.1, 2.0),
+        points: 0,
+        dimension: false,
+    },
+    s2("マンデルブロ集合を縞の平均で塗る", I2_MANDELBROT, "@escape (z_0,500)", None, &[("z0", 0.0)], xy(-2.5, 1.0, -1.25, 1.25, 2.0)),
+    I2Sample {
+        name: "次元を測る",
+        rows: I2_SIERPINSKI,
+        line: "@ifs (S_1,S_2,S_3)",
+        slider: None,
+        complex: None,
+        fixed: &[],
+        flat: true,
+        view: xy(-0.1, 1.1, -0.1, 0.97, 1.0),
+        points: 1_000_000,
+        dimension: true,
+    },
+    I2Sample {
+        name: "メンガーのスポンジ",
+        rows: &[],
+        line: "@menger (n)",
+        slider: Some(("n", 0.0, 5.0)),
+        complex: None,
+        fixed: &[],
+        flat: false,
+        view: [-1.2, 1.2, -1.2, 1.2, -1.2, 1.2],
+        points: 0,
+        dimension: false,
+    },
+    I2Sample {
+        name: "マンデルバルブ",
+        rows: &[],
+        line: "@mandelbulb (p,10)",
+        slider: Some(("p", 2.0, 12.0)),
+        complex: None,
+        fixed: &[],
+        flat: false,
+        view: [-1.5, 1.5, -1.5, 1.5, -1.5, 1.5],
+        points: 0,
+        dimension: false,
+    },
+];
+
+/// サンプル `s` を、スライダーの値 `v`（複素数のスライダーは実部・虚部とも `w`）で画面と同じ道（plot）で描く。描けなければ誤りの文
+fn i2_plot(s: &I2Sample, v: Option<f64>, w: Option<f64>) -> Result<graph_core::MeshResult, String> {
+    let mut list: Vec<(String, f64, f64)> = s.fixed.iter().map(|(k, x)| (k.to_string(), *x, 0.0)).collect();
+    if let (Some((name, _, _)), Some(v)) = (s.slider, v) {
+        list.push((name.to_string(), v, 0.0));
+    }
+    let mut complex = String::new();
+    if let (Some((name, _, _)), Some(w)) = (s.complex, w) {
+        list.push((name.to_string(), w, w));
+        complex = name.to_string();
+    }
+    let names = list.iter().map(|(k, _, _)| k.as_str()).collect::<Vec<_>>().join(",");
+    let values: Vec<f64> = list.iter().flat_map(|(_, re, im)| [*re, *im]).collect();
+    let defs = s.rows.iter().copied().chain([s.line]).collect::<Vec<_>>().join("\n");
+    // plot の誤りは JsError で、ネイティブでは文を読めないので、先に同じ定義・パラメータでコンパイルして文を確かめる
+    {
+        let p: Params = list.iter().map(|(k, re, im)| (k.clone(), Complex64::new(*re, *im))).collect();
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(&defs, &p));
+        compile_with(s.line, &p, &Space::standard())?;
+    }
+    graph_core::definitions(&defs);
+    if s.points > 0 {
+        graph_core::ifs_style(s.points);
+    }
+    let flags = if s.dimension { 2048 } else { 0 };
+    graph_core::plot(
+        s.line, &s.view, 80, 24, "t", &[0.0, 5.0], &names, &values, &complex, 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0,
+        false, s.flat, 1, false, flags,
+    )
+    .map_err(|_| format!("{}: plot が誤り", s.name))
+}
+
+/// スライダーの下端・上端（と決まった値）の組
+fn i2_ends(s: &I2Sample) -> Vec<(Option<f64>, Option<f64>)> {
+    let a: Vec<Option<f64>> = match s.slider {
+        Some((_, lo, hi)) => vec![Some(lo), Some(hi)],
+        None => vec![None],
+    };
+    let b: Vec<Option<f64>> = match s.complex {
+        Some((_, lo, hi)) => vec![Some(lo), Some(hi)],
+        None => vec![None],
+    };
+    a.iter().flat_map(|x| b.iter().map(move |y| (*x, *y))).collect()
+}
+
+#[test]
+fn i2_samples_plot_at_slider_ends() {
+    graph_core::mesh::set_fixed_timing(true);
+    for s in I2_SAMPLES {
+        for (v, w) in i2_ends(s) {
+            let m = i2_plot(s, v, w).unwrap_or_else(|e| panic!("{} の {v:?} {w:?}: {e}", s.name));
+            let kind = m.kind();
+            assert!(!kind.is_empty(), "{} の {v:?}: 説明が空", s.name);
+            // 描いたものがある: 線・点・メッシュか、フラクタルの GPU の材料（脱出時間・ニュートン法・収束）か、3D のフラクタルの光線
+            let drew = !m.positions().is_empty() || !m.fractal_info().is_empty() || !m.fractal3d_info().is_empty();
+            assert!(drew, "{} の {v:?} {w:?}: 何も描かない（{kind}）", s.name);
+        }
+    }
+}
+
+#[test]
+fn i2_sample_details() {
+    graph_core::mesh::set_fixed_timing(true);
+    let by = |name: &str| I2_SAMPLES.iter().find(|s| s.name == name).unwrap();
+    // L システムは 1 歩の長さで、n によらず同じ大きさ: コッホ雪片は 1 辺 1 の三角形の外へ高さ √3/6 の出っ張り（n ≥ 1）
+    for n in [1.0, 4.0, 7.0] {
+        let m = i2_plot(by("コッホ雪片"), Some(n), None).unwrap();
+        let p = m.positions();
+        let (mut y0, mut y1, mut x0, mut x1) = (f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY);
+        for c in p.chunks(3).filter(|c| c[0].is_finite()) {
+            let (x, y) = (f64::from(c[0]), f64::from(c[1]));
+            x0 = x0.min(x);
+            x1 = x1.max(x);
+            y0 = y0.min(y);
+            y1 = y1.max(y);
+        }
+        assert!(x0.abs() < 1e-6 && (x1 - 1.0).abs() < 1e-6, "n = {n}: x {x0}〜{x1}");
+        assert!((y0 + 3f64.sqrt() / 2.0).abs() < 1e-6 && (y1 - 3f64.sqrt() / 6.0).abs() < 1e-6, "n = {n}: y {y0}〜{y1}");
+    }
+    // 矢じり曲線は (−1)ⁿ · 60° で、n の偶奇によらず上側（0 ≤ y ≤ √3/2）
+    for n in [5.0, 6.0] {
+        let m = i2_plot(by("シェルピンスキーの矢じり曲線"), Some(n), None).unwrap();
+        let ys: Vec<f64> = m.positions().chunks(3).filter(|c| c[0].is_finite()).map(|c| f64::from(c[1])).collect();
+        assert!(ys.iter().all(|&y| (-1e-6..=3f64.sqrt() / 2.0 + 1e-6).contains(&y)), "n = {n}");
+    }
+    // ドラゴン曲線の n = 16（表の上端。I0 の n ≤ 15 を外した）: 線分 2¹⁶ 本
+    assert!(i2_plot(by("ドラゴン曲線"), Some(16.0), None).unwrap().kind().starts_with("L システム（16 回・線分 65536 本）"));
+    // カーペットの深さ 5 は 8⁵ 点、カントール集合の深さ 12 は 2¹² 点
+    assert!(i2_plot(by("シェルピンスキーのカーペット"), Some(5.0), None).unwrap().kind().contains("32768 点"));
+    assert!(i2_plot(by("カントール集合"), Some(12.0), None).unwrap().kind().contains("4096 点"));
+    // 次元を測る: 100 万点のボックス計数と相似次元（log 3 / log 2）
+    let m = i2_plot(by("次元を測る"), None, None).unwrap();
+    assert_eq!(m.kind(), "IFS（写像 3 個・カオス・ゲーム 1000000 点）");
+    let d = m.dimension();
+    assert!(d.len() == 7 && (d[0] - 3f64.ln() / 2f64.ln()).abs() < 0.03, "{d:?}");
+    assert!((d[5] - 3f64.ln() / 2f64.ln()).abs() < 1e-9, "相似次元 {d:?}");
+    // 3D は fractal3d_info（光線の材料）
+    assert_eq!(i2_plot(by("メンガーのスポンジ"), Some(5.0), None).unwrap().fractal3d_info()[..2], [0.0, 5.0]);
+    assert_eq!(i2_plot(by("マンデルバルブ"), Some(2.0), None).unwrap().fractal3d_info()[..3], [1.0, 2.0, 10.0]);
+}
+
+/// スライダーの上端で 1 秒以内に描ける（ネイティブ。時間だけを測るので、ふだんは飛ばす。CLAUDE.md）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn i2_samples_are_fast_at_the_top() {
+    graph_core::mesh::set_fixed_timing(true);
+    for s in I2_SAMPLES {
+        let (v, w) = (s.slider.map(|x| x.2), s.complex.map(|x| x.2));
+        let t = std::time::Instant::now();
+        i2_plot(s, v, w).unwrap_or_else(|e| panic!("{e}"));
+        let ms = t.elapsed().as_secs_f64() * 1000.0;
+        println!("{}（{v:?}）: {ms:.0} ms", s.name);
+        assert!(ms < 1000.0, "{}: {ms} ms", s.name);
+    }
+}
+
+#[test]
+fn lsystem_step_and_no_cap_on_n() {
+    // 5 つ目の引数は 1 歩の長さ（式・スライダーも使える）。コッホ曲線を 3⁻ⁿ で描くと、両端の距離はいつも 1
+    for n in [0.0, 3.0, 6.0] {
+        let pts = lsystem_points(r#"@lsystem("F", "F=F+F--F+F", 60°, n, 3^(-n))"#, &[("n", n)]).unwrap();
+        let (a, b) = (pts[0], pts[pts.len() - 1]);
+        assert!(((b[0] - a[0]).hypot(b[1] - a[1]) - 1.0).abs() < 1e-9, "n = {n}");
+    }
+    assert!(lsystem_points(r#"@lsystem("F", "F=F+F", 60°, 2, 0)"#, &[]).unwrap_err().contains("1 歩の長さは 0 でない数"));
+    assert!(lsystem_points(r#"@lsystem("F", "F=F+F", 60°, 2, "a")"#, &[]).unwrap_err().contains("文字列ではなく数"));
+    // 回数 n に上限は付けない（I0 の 0〜15 を外した）。n = 16 のドラゴン曲線は描ける
+    assert_eq!(segment_count(&lsystem_points(DRAGON, &[("n", 16.0)]).unwrap()), 65_536);
+    // 伸びない規則・入れ替わる規則で n がとても大きくても、計算の量の上限ですぐ誤りになる（固まらない）
+    let t = std::time::Instant::now();
+    for line in [r#"@lsystem("F", "F=X,X=F", 60°, 1000000000)"#, r#"@lsystem("F", "", 60°, 4000000000)"#, r#"@lsystem("F", "", 60°, 10^20)"#] {
+        assert!(lsystem_points(line, &[]).unwrap_err().contains("多すぎます"), "{line}");
+    }
+    assert!(t.elapsed().as_secs_f64() < 1.0, "{:?}", t.elapsed());
+    // 伸びない規則でも、計算の量に収まる n は描ける（入れ替わる規則の n = 1001 は X、線分 0 本）
+    assert_eq!(segment_count(&lsystem_points(r#"@lsystem("F", "F=X,X=F", 60°, 1001)"#, &[]).unwrap()), 0);
+    assert_eq!(segment_count(&lsystem_points(r#"@lsystem("F", "F=X,X=F", 60°, 1000)"#, &[]).unwrap()), 1);
 }

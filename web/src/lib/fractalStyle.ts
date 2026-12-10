@@ -94,6 +94,7 @@ function savedPaint(s: FractalOptions, out: FractalOptions) {
   if (num(s.bands) && s.bands > 0 && s.bands !== PAINT_DEFAULTS.bands) out.bands = s.bands
   if (num(s.stripe) && s.stripe !== PAINT_DEFAULTS.stripe) out.stripe = s.stripe
   if (s.ifsPaint === true) out.ifsPaint = true
+  if (s.paint3d === 'steps' || s.paint3d === 'trap') out.paint3d = s.paint3d
 }
 
 /** 小窓の固定した点 c（有限の数 2 つ。使えなければ undefined） */

@@ -1,7 +1,8 @@
 //! L システム（文書 3 `docs/plan-fractal-hyperbolic.md` の I0）。
 //!
 //! 文字の置き換えを $n$ 回くり返して長い文字列を作り、亀（タートル）が文字の命令どおりに進んで線を引く。
-//! 書き方は `@lsystem("F", "F=F+F--F+F", 60°, n)`（初めの文字列・規則・角度・回数。D4）。
+//! 書き方は `@lsystem("F", "F=F+F--F+F", 60°, n)`（初めの文字列・規則・角度・回数。D4）。5 つ目に 1 歩の長さを書ける
+//! （`@lsystem("F", "F=F+F--F+F", 60°, n, 3^(-n))`。省略で 1。$n$ で大きさが変わらないように、文書 3 の I2 のサンプルで使う）。
 //!
 //! | 文字 | 命令 |
 //! |---|---|
@@ -13,6 +14,8 @@
 //! | ほか（`X`・`Y` など） | 何もしない（置き換えにだけ使う） |
 //!
 //! 数の爆発（6 章）に備えて、文字列を作る前に長さと線分の数を数え、上限を超えたら作らずに誤りにする。
+//! 回数 $n$ そのものには上限を付けない（利用者の決まり）。止まらない守りとして、置き換えの途中の長さと、
+//! 置き換えの計算の量（1 段ごとの $\max(\text{長さ}, 128)$ の合計）にも上限を置く（文書 3 の I2）。
 
 use crate::eval::{Params, Program};
 use num_complex::Complex64 as C;
@@ -22,23 +25,26 @@ use crate::parser::{parse_with, Expr};
 pub const MAX_LEN: usize = 4_000_000;
 /// 線分の数の上限
 pub const MAX_SEGMENTS: usize = 500_000;
-/// 回数 $n$ の上限
-pub const MAX_N: u32 = 15;
+/// 置き換えの計算の量の上限（1 段ごとに $\max(\text{長さ}, 128)$ を足した合計。文字列が伸びない規則で $n$ がとても大きいときに止まるため。
+/// 伸びる規則では文字列の長さの上限が先に効く）
+pub const MAX_WORK: u64 = 16_000_000;
 
 /// 規則の表の大きさ（ASCII の文字だけ）
 const TABLE: usize = 128;
 
 const TOO_MANY: &str = "L システムの線が多すぎます（n を小さく）";
-const USAGE: &str = "L システムは lsystem(\"F\", \"F=F+F--F+F\", 60°, n)（初めの文字列・規則・角度・回数）の形で書いてください";
+const USAGE: &str = "L システムは lsystem(\"F\", \"F=F+F--F+F\", 60°, n)（初めの文字列・規則・角度・回数。5 つ目に 1 歩の長さも書ける）の形で書いてください";
 const RULE_FORM: &str = "L システムの規則は F=F+F--F+F のように「1 文字=置き換える文字列」を , で並べて書いてください";
 
-/// L システム（初めの文字列・文字ごとの規則・回る角度（ラジアン））
+/// L システム（初めの文字列・文字ごとの規則・回る角度（ラジアン）・1 歩の長さ）
 #[derive(Debug, Clone)]
 pub struct LSystem {
     pub axiom: Vec<u8>,
     /// 文字 `c` の置き換え先（`rules[c]`。無ければその文字のまま）
     pub rules: Vec<Option<Vec<u8>>>,
     pub angle: f64,
+    /// 1 歩の長さ（既定 1。0 でない有限の数。負なら向きが反対）
+    pub step: f64,
 }
 
 /// L システムの文字列に使える文字か（ASCII の、空白・制御文字・`,`・`=`・`"` でない文字）
@@ -78,17 +84,25 @@ impl LSystem {
         if !angle.is_finite() {
             return Err("L システムの角度は数にしてください".into());
         }
-        Ok(LSystem { axiom, rules: table, angle })
+        Ok(LSystem { axiom, rules: table, angle, step: 1.0 })
     }
 
     /// $n$ 回置き換えた後の、文字列の長さと線分（`F`・`G`）の数。文字ごとの数を 1 段ずつ数える（文字列は作らない）。
-    /// 大きい数は `u64::MAX` で止める
+    /// 大きい数は `u64::MAX` で止める。途中の段の長さが [`MAX_LEN`] を超える・計算の量が [`MAX_WORK`] を超えるときも、
+    /// 両方 `u64::MAX`（文字列を作れない。$n$ がとても大きくても、ここで止まる）
     pub fn counts(&self, n: u32) -> (u64, u64) {
         let mut len = [1_u64; TABLE];
         let mut seg = [0_u64; TABLE];
         seg[b'F' as usize] = 1;
         seg[b'G' as usize] = 1;
+        let total = |t: &[u64; TABLE]| self.axiom.iter().fold(0_u64, |a, &d| a.saturating_add(t[d as usize]));
+        let mut work = 0_u64;
         for _ in 0..n {
+            let now = total(&len);
+            work = work.saturating_add(now.max(TABLE as u64));
+            if now > MAX_LEN as u64 || work > MAX_WORK {
+                return (u64::MAX, u64::MAX);
+            }
             let (mut l2, mut s2) = (len, seg);
             for c in 0..TABLE {
                 if let Some(r) = &self.rules[c] {
@@ -98,7 +112,6 @@ impl LSystem {
             }
             (len, seg) = (l2, s2);
         }
-        let total = |t: &[u64; TABLE]| self.axiom.iter().fold(0_u64, |a, &d| a.saturating_add(t[d as usize]));
         (total(&len), total(&seg))
     }
 }
@@ -201,29 +214,42 @@ fn number(e: &Expr, params: &Params, what: &str) -> Result<f64, String> {
     Ok(o[0].re)
 }
 
-/// 行 `@lsystem("F", "F=F+F--F+F", 60°, n)` の L システムと回数
+/// 行 `@lsystem("F", "F=F+F--F+F", 60°, n)`（5 つ目に 1 歩の長さ）の L システムと回数
 pub fn lsystem_of_line(source: &str, params: &Params) -> Result<(LSystem, u32), String> {
     let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
     let Expr::Op { op, args } = expr else { return Err(USAGE.into()) };
-    let [axiom, rules, angle, n] = args.as_slice() else { return Err(USAGE.into()) };
+    let (axiom, rules, angle, n, step) = match args.as_slice() {
+        [a, r, t, n] => (a, r, t, n, None),
+        [a, r, t, n, s] => (a, r, t, n, Some(s)),
+        _ => return Err(USAGE.into()),
+    };
     if op != "lsystem" {
         return Err(USAGE.into());
     }
     let (Expr::Text(axiom), Expr::Text(rules)) = (axiom, rules) else {
         return Err("L システムの初めの文字列と規則は、\\text{F}・\\text{F=F+F--F+F} のように文字列で書いてください".into());
     };
-    if matches!(angle, Expr::Text(_)) || matches!(n, Expr::Text(_)) {
-        return Err("L システムの角度と回数は、文字列ではなく数で書いてください（角度は 60° のように）".into());
+    if matches!(angle, Expr::Text(_)) || matches!(n, Expr::Text(_)) || matches!(step, Some(Expr::Text(_))) {
+        return Err("L システムの角度・回数・1 歩の長さは、文字列ではなく数で書いてください（角度は 60° のように）".into());
     }
     let angle = number(angle, params, "角度")?;
     let n = number(n, params, "回数 n")?;
-    if (n - n.round()).abs() > 1e-9 || n.round() < 0.0 || n.round() > f64::from(MAX_N) {
-        return Err(format!("L システムの回数 n は 0〜{MAX_N} の整数にしてください"));
+    // 上限は付けない（利用者の決まり）。u32 に入らない大きさは、線の数の上限で必ず誤りになるので、u32 の端に寄せて数える
+    if (n - n.round()).abs() > 1e-9 || n.round() < 0.0 {
+        return Err("L システムの回数 n は 0 以上の整数にしてください".into());
     }
-    Ok((LSystem::new(axiom, rules, angle)?, n.round() as u32))
+    let mut ls = LSystem::new(axiom, rules, angle)?;
+    if let Some(s) = step {
+        let s = number(s, params, "1 歩の長さ")?;
+        if s == 0.0 {
+            return Err("L システムの 1 歩の長さは 0 でない数にしてください".into());
+        }
+        ls.step = s;
+    }
+    Ok((ls, n.round().min(f64::from(u32::MAX)) as u32))
 }
 
-/// 行 `@lsystem(…)` を、2D の線（`Plot::Points { line: true }`）にする。表示範囲には合わせず、1 歩の長さ 1 で描く
+/// 行 `@lsystem(…)` を、2D の線（`Plot::Points { line: true }`）にする。表示範囲には合わせず、1 歩の長さ（既定 1）で描く
 pub(crate) fn lsystem_line(source: &str, params: &Params) -> Result<crate::equation::Plot, String> {
     let (ls, n) = lsystem_of_line(source, params)?;
     let (len, segs) = ls.counts(n);
@@ -231,7 +257,13 @@ pub(crate) fn lsystem_line(source: &str, params: &Params) -> Result<crate::equat
         return Err(TOO_MANY.into());
     }
     let cmds = expand(&ls, n, MAX_LEN)?;
-    let points = turtle(&cmds, ls.angle, MAX_SEGMENTS)?;
+    let mut points = turtle(&cmds, ls.angle, MAX_SEGMENTS)?;
+    if ls.step != 1.0 {
+        for p in &mut points {
+            p[0] *= ls.step;
+            p[1] *= ls.step;
+        }
+    }
     crate::expand::set_kind(format!("L システム（{n} 回・線分 {segs} 本）"));
     Ok(crate::equation::Plot::Points { points, line: true, sequence: None })
 }
