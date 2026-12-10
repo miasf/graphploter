@@ -627,6 +627,17 @@ impl MeshResult {
     pub fn fractal_deep(&self) -> bool {
         self.fractal.as_ref().is_some_and(|f| f.deep_ok)
     }
+
+    /// 臨界点の案内（文書 3 の F7 の 3）。初項がどの臨界点とも違うマンデルブロ集合の形の行だけ。
+    /// 1 行目は初項の数列の名前と添字（タブ区切り）、2 行目から候補ごとに [初項の行の右辺の LaTeX, 文, 重なりの度数, 中心の c での値なら 1]（タブ区切り）。案内が無ければ空
+    pub fn fractal_critical(&self) -> String {
+        let Some(h) = self.fractal.as_ref().and_then(|f| f.critical.as_ref()).filter(|h| !h.points.is_empty()) else { return String::new() };
+        let mut out = format!("{}\t{}", h.name, h.first);
+        for c in &h.points {
+            out.push_str(&format!("\n{}\t{}\t{}\t{}", c.latex, c.text, c.mult, u8::from(c.at_center)));
+        }
+        out
+    }
     /// 同じく、`fStart`・`fStep` の GLSL（GPU に移せない式では空。そのときは予備の画像 [`MeshResult::take_fractal_raster`]）
     pub fn fractal_glsl(&self) -> String {
         self.fractal.as_ref().map_or(String::new(), |f| f.glsl.clone())
@@ -2357,6 +2368,8 @@ fn plot_body(
     let motion_style = MOTION_STYLE.with(|r| r.replace(fractal::MotionStyle::default()));
     // 2 変数のニュートン法の X = 0・Y = 0 の曲線を重ねるか（文書 3 の F6 の 2。[`newton_style`]。この plot の 1 回だけ効く）
     fractal::set_newton_curves(NEWTON_CURVES.with(|c| c.replace(true)));
+    // フラクタルの行だけが使う定義の名前（文書 3 の F7 の 2。[`fractal_defs`]。この plot の 1 回だけ効く）
+    fractal::set_fractal_defs(FRACTAL_DEFS.with(|c| c.take()));
     let _ = fractal::take_scene();
     let _ = ifs::take_last();
     // 双曲平面の模型（文書 3 の Y0。[`hyperbolic_style`]）。定義の展開より前に決める
@@ -2587,7 +2600,7 @@ fn plot_body(
             let julia = sc.julia && deep.is_none();
             // 深い拡大に入れるか（文書 3 の K2: 規則が多項式なら摂動法で描ける）
             let deep_ok = sc.roots.is_none() && perturb::poly_rule(&sc.rule).is_ok();
-            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia, iterate: sc.iterate.is_some(), motion, converge: sc.converge, deep_ok }))
+            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia, iterate: sc.iterate.is_some(), motion, converge: sc.converge, deep_ok, critical: sc.critical }))
         })
         .transpose()
         .map_err(|e| JsError::new(&e))?;
@@ -3986,6 +3999,8 @@ struct FractalOut {
     converge: Option<fractal::ConvergeInfo>,
     /// 脱出時間の規則が多項式で、深い拡大（摂動法。文書 3 の K2）に入れるか
     deep_ok: bool,
+    /// 臨界点の案内（文書 3 の F7 の 3。マンデルブロ集合の形の脱出時間の行）
+    critical: Option<fractal::CriticalHint>,
 }
 
 thread_local! {
@@ -4081,7 +4096,7 @@ pub fn escape_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
     let _defs = take_definitions(&consts);
     let Ok(rule) = fractal::escape_rule_of_line(source, &consts) else { return Vec::new() };
     let radius = if radius.is_finite() && radius >= 2.0 { radius } else { fractal::DEFAULT_RADIUS };
-    let d = fractal::degree(&rule.step);
+    let d = fractal::rule_degree(&rule);
     match fractal::escape_count_at(&rule, x, y, rule.max_iter, radius, d) {
         Some((n, nu)) => vec![f64::from(n), nu, f64::from(rule.max_iter)],
         None => vec![-1.0, -1.0, f64::from(rule.max_iter)],
@@ -4116,6 +4131,19 @@ thread_local! {
 #[wasm_bindgen]
 pub fn newton_style(curves: bool) {
     NEWTON_CURVES.with(|c| c.set(curves));
+}
+
+thread_local! {
+    /// 次の [`plot`] だけに効く、フラクタルの行だけが使う定義の名前（[`fractal_defs`]）
+    static FRACTAL_DEFS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 次の [`plot`] で図を描かない定義の名前（カンマ区切り。文書 3 の F7 の 2。その 1 回だけ）。
+/// 脱出時間・ニュートン法・収束・iterate の行だけが使う定義（`f(z) = z^3 - 1`・`X(x, y) = …`）は、
+/// 曲線・面がフラクタルの図を覆うので描かない。どの行が使うかは画面が知っている（定義の一覧には定義の行しか来ない）ので、画面が決めて渡す
+#[wasm_bindgen]
+pub fn fractal_defs(names: &str) {
+    FRACTAL_DEFS.with(|c| *c.borrow_mut() = names.split(',').map(str::trim).filter(|n| !n.is_empty()).map(String::from).collect());
 }
 
 /// 収束の図の 1 点の値（文書 3 の F6 の 3。押した点。画面のスレッドの WASM で 1 点だけ）。定義は先に [`definitions`] で渡す。

@@ -715,7 +715,7 @@ fn parse_expanded(source: &str, params: &Params) -> Result<Vec<crate::parser::Ch
 /// 定義の行（`f(x) = …`・`h = f + g`）を、描く形の式に置き換える。定義の行でなければ None。
 /// 引数 1 つは「奥 = f(横)」、2 つは「縦 = f(横, 奥)」。値が組の関数は媒介変数表示（引数を t / u, v / u, v, t にする）。
 /// 描けない定義（引数 3 つ以上・引数なし）は Some(None)
-fn definition_source(source: &str, space: &Space) -> Option<Option<Vec<crate::parser::Chain>>> {
+fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Option<Vec<crate::parser::Chain>>> {
     let names = crate::expand::names();
     if names.is_empty() {
         return None;
@@ -727,6 +727,17 @@ fn definition_source(source: &str, space: &Space) -> Option<Option<Vec<crate::pa
     }
     let (name, arity, tuple) = crate::expand::definition_line(&chain.exprs[0])?;
     let shown = space.shown();
+    // フラクタルの行（脱出時間・ニュートン法・収束・iterate）だけが使う定義は描かない（文書 3 の F7 の 2）。
+    // y = f(x) の曲線・z = X(x, y) の面・写像の矢印が、フラクタルの図に重なって覆うため。ほかの行も使うなら今までどおり描く（画面が決めて渡す）
+    if crate::fractal::fractal_def(&name) {
+        crate::expand::mark_def_line(&name, Some("フラクタルの行で使う定義".into()));
+        return Some(None);
+    }
+    // 複素数の値になる定義（i・Re・Im・conj・arg・複素数のスライダーを使う）は、y = f(x) として描かない（2026-12-11 に利用者が決めた）
+    if !tuple && (1..=2).contains(&arity) && complex_definition(&name, arity, params, space) {
+        crate::expand::mark_def_line(&name, Some("複素数の値".into()));
+        return Some(None);
+    }
     // 値が組で、仮引数が全部座標の名前（F(x, y, z) = (…)）なら、ベクトル場（計画 M8）
     if let (true, Expr::Apply { args, .. }) = (tuple, &chain.exprs[0]) {
         let coords = args.iter().all(|a| matches!(a, Expr::Var(v) if coord_index(v).is_some_and(|k| k < space.dims)));
@@ -755,6 +766,46 @@ fn definition_source(source: &str, space: &Space) -> Option<Option<Vec<crate::pa
         (2, false) => Some(vec![eq(Expr::Var(shown[2].clone()), call(vec![&shown[0], &shown[1]]))]),
         _ => None,
     })
+}
+
+/// 定義 `name`（引数 `arity` 個・値は組でない）が複素数の値の定義か（文書 3 の F7 の 2。2026-12-11 に利用者が決めた）:
+/// 展開した右辺が `Re`・`Im`・`conj`・`arg`（引数を複素数として読む印）を使うか、
+/// i・複素数のスライダーを使い、値が作りから実数でない（[`real_by_construction`] でない。`|x + i|` は実数）もの。
+/// `B(z) = |Re z| + i|Im z|` は実数の x では |x| になるが、複素数の関数として書いた定義なので描かない
+fn complex_definition(name: &str, arity: usize, params: &Params, space: &Space) -> bool {
+    use crate::functions::Func;
+    let shown = space.shown();
+    let call = Expr::Apply { name: name.to_string(), primes: 0, args: shown.iter().take(arity).map(|a| Expr::Var(a.clone())).collect() };
+    let Ok(body) = crate::expand::expand(&call, params) else { return false };
+    let marked = std::cell::Cell::new(false);
+    body.rewrite(&|e| {
+        if matches!(e, Expr::Call(Func::Re | Func::Im | Func::Conj | Func::Arg, _)) {
+            marked.set(true);
+        }
+        None
+    });
+    if marked.get() {
+        return true;
+    }
+    let mut vars = Vec::new();
+    body.collect_vars(&mut vars);
+    let complex = uses_i(&body) || vars.iter().any(|v| space.complex_params.contains(v) || params.get(v).is_some_and(|c| c.im != 0.0));
+    complex && !real_by_construction_in(&body, params, space)
+}
+
+/// [`real_by_construction`] の、座標も実数に数える形（定義の右辺 `|x + i|` を実数の値と読む。文書 3 の F7 の 2）
+fn real_by_construction_in(e: &Expr, params: &Params, space: &Space) -> bool {
+    use crate::functions::Func;
+    use crate::parser::BinOp;
+    let r = |x: &Expr| real_by_construction_in(x, params, space);
+    match e {
+        Expr::Var(v) if coord_index(v).is_some() => true,
+        Expr::Neg(a) => r(a),
+        Expr::Bin(BinOp::Pow, a, b) => r(a) && matches!(**b, Expr::Num(k) if k.fract() == 0.0),
+        Expr::Bin(_, a, b) => r(a) && r(b),
+        Expr::Call(Func::Guard, args) => args.first().is_some_and(r),
+        _ => real_by_construction(e, params, space),
+    }
 }
 
 /// 次元より先の座標（3次元なのに w を使った など）を使っていたらエラーにする
@@ -975,7 +1026,7 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     if let Some(p) = matrix_line(source, params, space)? {
         return Ok(p);
     }
-    let definition = definition_source(source, space);
+    let definition = definition_source(source, params, space);
     // 定義の行（`v = (1, 2)` など）は値を出さない（パラメータの定義 `a = 2` と同じく、値は定義の側にある）
     let is_def = definition.is_some();
     let chains = match definition {
