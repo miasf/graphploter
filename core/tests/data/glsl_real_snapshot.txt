@@ -1,0 +1,73 @@
+b226c3970d950071    4794 x^2+y^2+z^2-4
+ae0ccb7af57b7d25    4793 名前 gR・uniform uP
+c0585916e1966a22    6181 sin(x) cos(y) + sin(y) cos(z) + sin(z) cos(x)
+83240d3d8a5de0b7    5674 (sqrt(x^2+y^2)-3)^2+z^2-0.04
+95eca684d5dec06d    5070 z (x^2+y^2) - 1
+e97a46891f2016ed    4761 tan(x) - z
+06335232853eba06    2896 1/x - z
+c41e3ccddaa1a963    7752 exp(-x^2) sin(5y) - z
+0996e32fdf4868f0    4781 sec(x) - z
+bbef1b6092d13789    4782 csc(y) + x
+b67f3bfccdb3c3c0    4795 cot(x) - y
+a31ed89eaeb83f28    4766 asin(x/5) + acos(y/5) - z
+41f6a0fbac7f74bf    3220 atan(x y) - z
+9b2a6f37e1374da3    3565 sinh(x) - cosh(y) + z
+b070eddf1a723aeb    3339 tanh(x z) - y
+d8cfbc4c07977996    4305 asinh(x) + acosh(abs(y) + 1) - z
+4aa0d100cf911b85    3505 atanh(x/6) - z
+1e83cee029620a1e    5078 ln(x^2 + 1) - z
+715caaccc4525da8    3704 log(abs(x) + 0.5) + y
+5f7e9077b1fe51fa    3910 sqrt(abs(x y)) - z
+7967f0f9d902ac7c    3567 sinc(x) - y
+7a6223c54711ed8e    3528 floor(x) + ceil(y) - z
+39abb660653490c9    3345 round(x z) - y
+d42ee2ea3fc1b290    3199 sign(x) + sign(y - z)
+9f22ac8397cbaafa    3180 min(x, y) - max(y, z)
+2c99061414c9191a    4824 x^3 - y^(-2) + z^0
+0b99bdd423eb54de    4758 x^(1/3) - z
+b2c5ee6f88aa30a7    5209 abs(x)^1.5 - y
+989b0aa316ba1a48    5166 (x + 2)^(-0.5) - z
+1289ca8ccdf56aa9    5401 abs(x)^y - z
+f7639a437739f808    3548 -x / (y - 0.3) + z
+10e357fc0d9fc366    3217 Re(x) + Im(y) + conj(z)
+58926e17d253d7aa    5568 cos(3x) cos(3y) - z
+03423161ab2feb6e    7549 sin(x)^2 + cos(y)^2 - 1 - z
+0bff529b5d7501a5    3164 exp(x) - y z
+1dd6aaf033b9299f    3757 mod(x y, z) - 1
+3f8e2c2413c73daa    3249 mod(x, 2) + y
+5a63bf1e2fb3c63f    2973 x / (y z)
+135353e0d1da5105    3928 sqrt(x) + ln(y) - z
+7eb23c7a1b70a903    6509 (x - 1)^(1.5) + asin(y/3)
+ab10aae242d4b800    3633 sqrt(x)+sqrt(y)+sqrt(z)=3
+d3b5dbb82c6749b8    3591 max(abs(x),max(abs(y),abs(z))) = 4
+724b77aac1eb7dfe    3507 abs(x)+abs(y)+abs(z)=6
+5cb3ab8b0b93d124    4633 x^2+y^2 = z^2
+57f75b42cc4a470f    2974 x y z = 1
+63df44b348bb8287    5577 sin(x) sin(y) sin(z) = 0.001
+7f0b22360c0333a3    2845 x y = 0.0001
+82ed42502a7e2609    5402 x^2 y^2 + y^2 z^2 + z^2 x^2 = 1
+5d2316353b250d51    3615 ln(x) + ln(y) + ln(z) = 1
+89d41e7e2bfed7f7    5269 tan(x) = z y
+f0f3e1a17bee300d    4235 arcsin(x/5) + arcsin(y/5) = z
+79dbb0a74dd9001b    8019 sin(40/(x^2+y^2+z^2+1)) = 0.5
+eebf26829d23096c    5532 x^(2/3) + y^(2/3) + z^(2/3) = 4
+9828c6f55203ac75    7071 z^2 = sin(x) sin(y)
+a09661cbe3bca730    5211 sqrt(36 - x^2 - y^2) - z = 0
+a659ff7a56973fd6    3559 1/(x y) - z = 0
+3e606ae71f2a25c9    5055 (x^2+y^2+z^2-16)^2 = 0
+72162a3e69e27e3a    4814 x^2+y^2+z^2 = 0.0001
+c9d3e8eaecc24035    2711 floor(x) = z
+0c706a731fc8c58c    3371 floor(x y) = z floor(z)
+0247aa2b9cacdf1a    6466 a x^2 + y^2 - z^a
+1543fe0fd5377ae5    5318 sin(a x) - y
+628b0c3db3242e70    5277 sin(100 x) - y
+44eaf4603f14d321    5177 (x + 1000)^2 - (x + 999)^2 - 2 x
+7641bc4c925b8cc4    3464 exp(x) exp(y) exp(z) - 1
+6be710e93f8a139d    4794 x^8 + y^8 + z^8 - 1
+9a342d9fa161c422      67 x^2 + i y
+0bd13c98c0c18e04      50 arg(x) + y
+a58b7770cb60da2d      52 gamma(x) - y
+007985661f5c791e      51 surd(x, 2) - y
+19bfc96224f0360b    2984 cbrt(x) - y
+4c5e5dd16812943b   20816 glsl_prelude_all
+b0eaa949de607a09    8210 glsl_bundle

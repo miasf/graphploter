@@ -25,8 +25,10 @@ use std::f64::consts::{E, PI};
 use std::sync::Arc;
 
 mod glsl;
+mod glsl_complex;
 mod pieces;
 pub use glsl::{glsl_bundle, glsl_prelude_all, GlslCode, GlslOptions, MAX_GLSL_OPS};
+pub use glsl_complex::{glsl_complex_bundle, GlslComplex};
 pub use pieces::Cond;
 
 /// 一度にまとめて計算する点の数
