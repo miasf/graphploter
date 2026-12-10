@@ -649,14 +649,19 @@ pub(crate) struct EscapeParts {
 /// **項は展開しない**: 規則は 1 つ前の項だけを使う形 $z_{n+1} = R(z_n, \ldots)$ に限り、$z_n$ を $u + iv$ に置き換えた式を 1 つ作る。
 /// 2 つ前の項・添字 n そのもの・場合分けを使う規則、偶数項と奇数項で別の規則は使えない
 pub(crate) fn escape_parts(start: &Expr, steps: &Expr, params: &Params) -> Result<EscapeParts, String> {
+    rule_parts(start, steps, params, "escape")
+}
+
+/// [`escape_parts`] の中身。`what` は誤りの文に出す行の名前（`escape`・収束で塗る `converge`（文書 3 の F6））
+pub(crate) fn rule_parts(start: &Expr, steps: &Expr, params: &Params, what: &str) -> Result<EscapeParts, String> {
     let defs = current();
     let mut expander = Expander::new(&defs, params);
-    let (name, first) = sequence_plot_start(&mut expander, start, "escape の最初の引数には z_0 のように数列の初項を書いてください")?;
-    let max_iter = expander.integer(steps, "escape の回数")?;
+    let (name, first) = sequence_plot_start(&mut expander, start, &format!("{what} の最初の引数には z_0 のように数列の初項を書いてください"))?;
+    let max_iter = expander.integer(steps, &format!("{what} の回数"))?;
     if !(1..=MAX_ESCAPE_ITER).contains(&max_iter) {
-        return Err(format!("escape の回数は 1〜{MAX_ESCAPE_ITER} にしてください"));
+        return Err(format!("{what} の回数は 1〜{MAX_ESCAPE_ITER} にしてください"));
     }
-    let usage = || format!("escape は {name}_{{n+1}} = ({name}_n の式) の形の漸化式で使えます");
+    let usage = || format!("{what} は {name}_{{n+1}} = ({name}_n の式) の形の漸化式で使えます");
     let seq = defs.seq(name).ok_or_else(usage)?;
     let [rule] = seq.rules.as_slice() else { return Err(usage()) };
     if !rule.recursive || rule.has_cases || rule.index.step != 1 {
@@ -693,7 +698,7 @@ pub(crate) fn escape_parts(start: &Expr, steps: &Expr, params: &Params) -> Resul
     let step = expander.scalar(&body)?;
     let start = expander.term_value(name, first)?;
     if step.node_count() > 4096 || start.node_count() > 4096 {
-        return Err("escape の規則の式が大きすぎます".into());
+        return Err(format!("{what} の規則の式が大きすぎます"));
     }
     Ok(EscapeParts { name: name.to_string(), step, start, max_iter: max_iter as u32 })
 }

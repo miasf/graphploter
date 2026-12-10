@@ -9,7 +9,7 @@
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { formatApprox } from './lib/valueText'
-  import { dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
+  import { convergePick, dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
@@ -756,6 +756,16 @@
           if (w.k < 0) return show(`${w.max} 回では根に着かない`)
           const nu = Math.abs(w.nu - w.k) < 1e-9 ? '' : `（ν = ${w.nu.toFixed(2)}）`
           return show(`根 ${formatApprox(w.re, w.im, 6)} に ${w.k} 回で着く${nu}`)
+        }
+        // 収束の図（文書 3 の F6 の 3）: 着いた収束先（点か周期 p の軌道）と回数
+        if (view && /^\s*@converge\b/.test(view.source)) {
+          const w = convergePick(view, pt[0], pt[1], run)
+          if (w === null) return
+          if (w === 'none') return show('行き先を計算できません')
+          if (w.k < 0) return show(`${w.max} 回では収束しない`)
+          const nu = Math.abs(w.nu - w.k) < 1e-9 ? '' : `（ν = ${w.nu.toFixed(2)}）`
+          const where = w.p > 1 ? `周期 ${w.p} の軌道（${formatApprox(w.re, w.im, 6)} を通る）` : `点 ${formatApprox(w.re, w.im, 6)}`
+          return show(`${where} に ${w.k} 回で着く${nu}`)
         }
         const v = view ? escapePick(view, pt[0], pt[1], fractalRadius(item.fractal), run) : 'none'
         if (v === null) return
@@ -2407,6 +2417,8 @@
       req.iterate = { rect: iterateBox(item.fractal?.box) ?? [], nx, ny }
       if (item.iterateState?.cpu) item.iterateState = { ...item.iterateState, busy: true }
     }
+    // 2 変数のニュートン法の X = 0・Y = 0 の曲線と根を重ねない（文書 3 の F6 の 2。⚙。重ねる既定なら付けない: 今までと同じ依頼）
+    if (item.fractal?.curves === false) req.newtonCurves = false
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -2566,7 +2578,7 @@
     if (res.mesh.fractal) {
       item.iterateState = { max: res.mesh.fractal.maxIter, cpu: !res.mesh.fractal.glsl, ...(item.iterateState?.note ? { note: item.iterateState.note } : {}) }
       if (item.fractal?.t !== undefined && item.fractal.t > res.mesh.fractal.maxIter) item.fractal = savedFractal({ ...item.fractal, t: res.mesh.fractal.maxIter })
-    } else if (!flat || !/^(脱出時間|ニュートン法|反復の写像)/.test(res.kind)) item.iterateState = undefined
+    } else if (!flat || !/^(脱出時間|ニュートン法|反復の写像|収束)/.test(res.kind)) item.iterateState = undefined
     // ジュリア集合の小窓に使える行か（文書 3 の F4。2D の結果だけが知っている。3D の結果では前の値を残す）
     if (res.mesh.fractal) item.juliaAvailable = !!res.mesh.fractal.julia
     else if (!/^脱出時間/.test(res.kind)) item.juliaAvailable = false
@@ -2718,7 +2730,7 @@
       : res.vectorLimit || res.preimageLimit
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない
       : res.mesh.curve
-      ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || res.kind.startsWith('ニュートン法（') ? 9 : 3)).toLocaleString()} 個の点`
+      ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? 9 : 3)).toLocaleString()} 個の点`
       : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
@@ -4595,7 +4607,8 @@
     viewer?.setStyle(item.id, item)
     // 脱出半径は計算エンジンに渡す。GLSL に移せない式は、見せ方・範囲・数でも計算し直す（固定の予備の画像 ⇄ 前もって計算する軌道）
     const cpu = item.iterateState?.cpu === true
-    if ('radius' in patch || (cpu && ('motion' in patch || 'grid' in patch || 'box' in patch))) schedule(item, 0)
+    // 2 変数のニュートン法の曲線の切り替え（F6 の 2）も計算エンジンが曲線を作るので描き直す
+    if ('radius' in patch || 'curves' in patch || (cpu && ('motion' in patch || 'grid' in patch || 'box' in patch))) schedule(item, 0)
   }
 
   // ---- 反復の写像で点の群を動かす（文書 3 の F5。lib/iterateMaterial.ts）----

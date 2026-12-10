@@ -17,7 +17,7 @@
  */
 import * as THREE from 'three'
 
-import { FRACTAL_ESCAPE, FRACTAL_MAX_ROOTS, type FractalInfo } from './fractalMaterial.ts'
+import { FRACTAL_ESCAPE, FRACTAL_MAX_ROOTS, rootHues, type FractalInfo } from './fractalMaterial.ts'
 import { fractalLook } from './fractalStyle.ts'
 import type { FractalOptions } from './types.ts'
 
@@ -114,6 +114,7 @@ uniform float uShift;
 uniform vec3 uInside;
 #ifndef F_NEWTON
 uniform int uRootCount;
+uniform float uRootHue[16];
 #endif
 varying vec3 vColor;
 
@@ -153,7 +154,7 @@ void main() {
   }
   if (uColor == 1) {
     float r = iRoot(i);
-    vColor = r < 0.0 ? uInside : iPalette(fract(r / float(max(uRootCount, 1)) + uShift));
+    vColor = r < 0.0 ? uInside : iPalette(fract(uRootHue[int(r + 0.5)] + uShift));
   } else {
     vec2 d = iSeed(i) - (uBox.xy + 0.5 * uBox.zw);
     vColor = iPalette(fract(atan(d.y, d.x) / 6.28318530718 + uShift));
@@ -200,6 +201,9 @@ export interface IterateUniforms {
   uRoots: { value: THREE.Vector2[] }
   uRootCount: { value: number }
   uEps: { value: number }
+  /** 根（収束先の点）ごとの色相と、点ごとの収束か（fractalMaterial.ts と同じ。F6 の 3） */
+  uRootHue: { value: number[] }
+  uSelf: { value: number }
 }
 
 /** 前もって計算した軌道のテクスチャの横の画素の数 */
@@ -258,6 +262,8 @@ export function iterateMaterial(info: FractalInfo): THREE.ShaderMaterial {
     uRoots: { value: Array.from({ length: FRACTAL_MAX_ROOTS }, () => new THREE.Vector2()) },
     uRootCount: { value: 0 },
     uEps: { value: 1e-4 },
+    uRootHue: { value: new Array(FRACTAL_MAX_ROOTS).fill(0) },
+    uSelf: { value: 0 },
   }
   const newton = info.kind === 'newton'
   const head = info.glsl
@@ -289,6 +295,8 @@ export function setIterateInfo(u: IterateUniforms, info: FractalInfo) {
   const count = Math.min(FRACTAL_MAX_ROOTS, Math.floor(roots.length / 2))
   for (let k = 0; k < FRACTAL_MAX_ROOTS; k++) u.uRoots.value[k].set(k < count ? roots[2 * k] : 0, k < count ? roots[2 * k + 1] : 0)
   u.uRootCount.value = count
+  u.uRootHue.value = rootHues(info, count)
+  u.uSelf.value = info.own ? 1 : 0
   if (info.eps !== undefined) u.uEps.value = info.eps
 }
 

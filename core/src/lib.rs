@@ -595,9 +595,17 @@ impl MeshResult {
         self.gpu2d.as_ref().map_or(Vec::new(), |g| g.hidden.clone())
     }
     /// 脱出時間の図（文書 3 の F2）: [種類（0 = 脱出時間）, 回数の上限 N, 脱出半径 R, 次数 d]。無ければ空。
-    /// ニュートン法の図（F3）は [1, N, 根に着いたとみなす距離 ε, 0, 根の数 m, 根₁ の Re, Im, …, 根ₘ の Re, Im]
+    /// ニュートン法の図（F3）は [1, N, 根に着いたとみなす距離 ε, 0, 根の数 m, 根₁ の Re, Im, …, 根ₘ の Re, Im]。
+    /// 収束の図（F6 の 3）は [3, N, ε, 点ごとの収束か（0・1）, 収束先の点の数 m, 点₁ の Re, Im, …, 点ₘ の Re, Im, 点₁ の軌道の番号, …, 点ₘ の軌道の番号]
     pub fn fractal_info(&self) -> Vec<f64> {
         self.fractal.as_ref().map_or(Vec::new(), |f| match &f.roots {
+            Some(roots) if f.converge.is_some() => {
+                let c = f.converge.as_ref().expect("収束の図");
+                let mut v = vec![3.0, f64::from(f.max_iter), fractal::NEWTON_EPS, if c.own { 1.0 } else { 0.0 }, roots.len() as f64];
+                v.extend(roots.iter().flat_map(|z| [z.re, z.im]));
+                v.extend(c.group.iter().map(|&g| f64::from(g)));
+                v
+            }
             // 反復の写像の行（F5）は [2, N, 0, 0]
             None if f.iterate => vec![2.0, f64::from(f.max_iter), 0.0, 0.0],
             None => vec![0.0, f64::from(f.max_iter), f.radius, f64::from(f.degree)],
@@ -2338,6 +2346,8 @@ fn plot_body(
     let fractal_radius = FRACTAL_RADIUS.with(|r| r.replace(fractal::DEFAULT_RADIUS));
     // 点の群を動かす見せ方（文書 3 の F5。[`iterate_style`]）
     let motion_style = MOTION_STYLE.with(|r| r.replace(fractal::MotionStyle::default()));
+    // 2 変数のニュートン法の X = 0・Y = 0 の曲線を重ねるか（文書 3 の F6 の 2。[`newton_style`]。この plot の 1 回だけ効く）
+    fractal::set_newton_curves(NEWTON_CURVES.with(|c| c.replace(true)));
     let _ = fractal::take_scene();
     let _ = ifs::take_last();
     // 双曲平面の模型（文書 3 の Y0。[`hyperbolic_style`]）。定義の展開より前に決める
@@ -2530,6 +2540,10 @@ fn plot_body(
                 }
                 Err(_) => {
                     let raster = match &sc.roots {
+                        // 収束の図（文書 3 の F6 の 3）
+                        Some(roots) if sc.converge.is_some() => {
+                            fractal::converge_fallback(&sc.rule, roots, sc.converge.as_ref().is_some_and(|c| c.own), rect, max_iter)
+                        }
                         // ニュートン法の図（文書 3 の F3）
                         Some(roots) => fractal::newton_fallback(&sc.rule, roots, rect, max_iter),
                         // 脱出時間の画素の数も時間で決める（F4 で直した。約 1 秒）
@@ -2538,7 +2552,7 @@ fn plot_body(
                     (String::new(), Vec::new(), Vec::new(), Some(raster), None)
                 }
             };
-            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia: sc.julia, iterate: sc.iterate.is_some(), motion }))
+            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia: sc.julia, iterate: sc.iterate.is_some(), motion, converge: sc.converge }))
         })
         .transpose()
         .map_err(|e| JsError::new(&e))?;
@@ -3933,6 +3947,8 @@ struct FractalOut {
     iterate: bool,
     /// 動きの見せ方（F5）で GLSL に移せない式の、前もって計算した点の群の軌道
     motion: Option<fractal::MotionPath>,
+    /// 収束の図（文書 3 の F6 の 3）なら、収束先の点（`roots`）ごとの軌道の番号など
+    converge: Option<fractal::ConvergeInfo>,
 }
 
 thread_local! {
@@ -3996,6 +4012,36 @@ pub fn newton_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
     let max = f64::from(nr.rule.max_iter);
     match fractal::newton_at(&nr, x, y) {
         Some((root, k, nu)) => vec![f64::from(k), nu, max, root.re, root.im],
+        None => vec![-1.0, -1.0, max],
+    }
+}
+
+thread_local! {
+    /// 次の [`plot`] だけに効く、2 変数のニュートン法の曲線を重ねるか（[`newton_style`]）
+    static NEWTON_CURVES: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// 次の [`plot`] で、2 変数のニュートン法 `@newton((X, Y), N)`（文書 3 の F6 の 2）に X = 0・Y = 0 の曲線と根（交点）を重ねるか（その 1 回だけ。呼ばなければ重ねる）
+#[wasm_bindgen]
+pub fn newton_style(curves: bool) {
+    NEWTON_CURVES.with(|c| c.set(curves));
+}
+
+/// 収束の図の 1 点の値（文書 3 の F6 の 3。押した点。画面のスレッドの WASM で 1 点だけ）。定義は先に [`definitions`] で渡す。
+/// 結果は [着いた回数 k, ν, N, 周期 p, 収束先の Re, Im]（N 回までに着かなければ [−1, −1, N]）。`@converge` の行でない・誤りなら空
+#[wasm_bindgen]
+pub fn converge_pick(source: &str, param_names: &str, param_values: &[f64], x: f64, y: f64) -> Vec<f64> {
+    let names: Vec<&str> = param_names.split(',').filter(|s| !s.is_empty()).collect();
+    if param_values.len() != 2 * names.len() {
+        return Vec::new();
+    }
+    let consts: eval::Params =
+        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+    let _defs = take_definitions(&consts);
+    let Ok(cr) = fractal::converge_rule_of_line(source, &consts) else { return Vec::new() };
+    let max = f64::from(cr.rule.max_iter);
+    match fractal::converge_at(&cr, x, y) {
+        Some(a) => vec![f64::from(a.count), a.nu, max, f64::from(a.period), a.point.re, a.point.im],
         None => vec![-1.0, -1.0, max],
     }
 }

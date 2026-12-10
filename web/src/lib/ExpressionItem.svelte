@@ -759,7 +759,7 @@
   /** 写像の行 z ↦ f(z)（文書 4 の C0）。範囲の欄は 2 つあるが、描くのは方眼の線 */
   const isConformal = $derived(/^等角写像/.test(item.kind ?? ''))
   /** 点の群を動かす見せ方か（文書 3 の F5。反復の写像の行はいつも、脱出時間・ニュートン法の行は ⚙ の「見せ方」が動き） */
-  const iterateMotion = $derived(/^反復の写像/.test(item.kind ?? '') || (item.fractal?.motion === true && /^(脱出時間|ニュートン法)/.test(item.kind ?? '')))
+  const iterateMotion = $derived(/^反復の写像/.test(item.kind ?? '') || (item.fractal?.motion === true && /^(脱出時間|ニュートン法|収束)/.test(item.kind ?? '')))
   // 軌跡の行（文書 6 の L2）は、範囲を引数で書くと範囲の欄（params）が無いが、曲線
   const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal || /^(軌跡|包絡線)/.test(item.kind ?? ''))
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
@@ -2979,10 +2979,12 @@
             </p>
             {/if}
           {/if}
-          <!-- ニュートン法の図（文書 3 の F3）: 明るさの減り方・色のずれ・着かない点の色（どれも計算し直さない）。長い説明は最後 -->
-          {#if onFractal && /^ニュートン法/.test(item.kind ?? '')}
+          <!-- ニュートン法の図（文書 3 の F3）: 明るさの減り方・色のずれ・着かない点の色（どれも計算し直さない）。長い説明は最後。
+               収束の図（F6 の 3）も同じ項目（根の代わりに収束先）。2 変数のニュートン法（F6 の 2）は、見せ方で入れ替わる項目より上に曲線の切り替え -->
+          {#if onFractal && /^(ニュートン法|収束)/.test(item.kind ?? '')}
             {@const look = fractalLook(item.fractal)}
-            {@render motionSwitch('着いた根で塗る')}
+            {@const conv = /^収束/.test(item.kind ?? '')}
+            {@render motionSwitch(conv ? '着いた収束先で塗る' : '着いた根で塗る')}
             <div class="sliders">
               <span class="label">色のずれ</span>
               <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
@@ -2995,12 +2997,24 @@
               <span class="label">着かない点</span>
               <ColorPicker value={look.inside} onChange={(c) => onFractal({ inside: c })} />
             </div>
+            {#if /^ニュートン法（.*2 変数/.test(item.kind ?? '')}
+              <label class="check">
+                <input type="checkbox" checked={item.fractal?.curves !== false} onchange={(e) => onFractal({ curves: e.currentTarget.checked ? undefined : false })} />
+                X = 0・Y = 0 の曲線と根（交点）を重ねる
+              </label>
+            {/if}
             {#if iterateMotion}
               {@render motionItems(true)}
+              {#if conv}
+              <p class="hint">
+                並べた点を初項の点にして漸化式で z₀, z₁, … と動かします。点は吸い込まれる点・周期軌道へ集まります。表示範囲の 4 倍の外に出た点は描きません
+              </p>
+              {:else}
               <p class="hint">
                 並べた点を始点に z − f(z)/f′(z) をくり返し、点そのものを動かします。点は根へ吸い込まれ、境目の近くの点は大きく跳びます
                 （f′(z) ≈ 0 の近くの点は 1 回で遠くへ飛ぶ）。表示範囲の 4 倍の外に出た点は描きません
               </p>
+              {/if}
             {:else}
             <div class="sliders">
               <span class="label">明るさ</span>
@@ -3010,10 +3024,18 @@
                 <EditableValue chars={5} value={look.fade} label="明るさが半分になる回数" suffix=" 回" min={0.1} max={100000} onChange={(v) => onFractal({ fade: v })} />
               </span>
             </div>
+            {#if conv}
             <p class="hint">
-              画素の点を始点にニュートン法 z − f(z)/f′(z) をくり返し、着いた根で色相を分けます（根を偏角の順に並べて等分）。着くまでの回数が多いほど暗く、
-              「明るさ」の回数で半分ほどになります。N 回で根に着かない点は「着かない点」の色。根の位置には点を描きます。点を押すと、着いた根と回数を出します
+              画素の点から漸化式をくり返し、着いた収束先（吸い込まれる点・周期軌道）で色相を分けます（同じ軌道の点は同じ色）。着くまでの回数が多いほど暗く、
+              「明るさ」の回数で半分ほどになります。N 回で着かない点・飛んでいく点は「着かない点」の色。収束先には点を描きます。点を押すと、着いた収束先と回数を出します
             </p>
+            {:else}
+            <p class="hint">
+              画素の点を始点にニュートン法 z − a·f(z)/f′(z) をくり返し、着いた根で色相を分けます（根を偏角の順に並べて等分）。着くまでの回数が多いほど暗く、
+              「明るさ」の回数で半分ほどになります。N 回で根に着かない点は「着かない点」の色。根の位置には点を描きます。点を押すと、着いた根と回数を出します。
+              緩和係数 a（newton(f, 50, a)）は、単根で誤差を 1 回ごとに |1 − a| 倍にします（a = 1 で 2 次の収束、|1 − a| ≥ 1 では根が点を引き付けない）
+            </p>
+            {/if}
             {/if}
           {/if}
           <!-- 反復の写像の行（文書 3 の F5）: いつも点の群を動かす。色のずれ・範囲・数 -->

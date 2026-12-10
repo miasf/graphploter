@@ -99,7 +99,7 @@ pub(crate) fn escape_line(source: &str, params: &Params, space: &crate::equation
     }
     // ジュリア集合の小窓（F4）: 初項が座標を使わず、規則が座標を使う行（マンデルブロ集合の形）で、GPU で描けるとき
     let julia = gpu.is_ok() && julia_ready(&parts.step, &parts.start, params);
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: d, gpu, roots: None, julia, iterate: None }));
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: d, gpu, roots: None, julia, iterate: None, converge: None }));
     Ok(crate::equation::Plot::Multi(Vec::new()))
 }
 
@@ -118,6 +118,8 @@ pub struct EscapeScene {
     pub julia: bool,
     /// 反復の写像の行 `@iterate(g, N)`（F5）なら状態の形。固定の見せ方は無く、いつも点の群を動かす。脱出時間・ニュートン法の行なら None
     pub iterate: Option<IterShape>,
+    /// 収束で塗る行 `@converge(z_0, N)`（F6 の 3）なら、収束先の点（`roots`）ごとの軌道の番号と、点ごとに収束先が違う形か（[`ConvergeInfo`]）
+    pub converge: Option<ConvergeInfo>,
 }
 
 /// 脱出時間の GPU の GLSL（[`escape_gpu`]）
@@ -378,20 +380,30 @@ const ROOT_MERGE: f64 = 1e-6;
 /// ニュートン法の規則（[`newton_rule_of_line`]）
 #[derive(Debug, Clone)]
 pub struct NewtonRule {
-    /// 規則 $z_{k+1} = z_k - f(z_k)/f'(z_k)$ と初項 $z_0 = x + iy$（変数 $(u, v, x, y)$。スライダーは定数に畳んである）。
+    /// 規則 $z_{k+1} = z_k - a\,f(z_k)/f'(z_k)$ と初項 $z_0 = x + iy$（変数 $(u, v, x, y)$。スライダーは定数に畳んである）。
     /// `name` は関数の名前、`max_iter` は式の $N$
     pub rule: EscapeRule,
-    /// $f(u + iv)$（根の判定 $\lvert f\rvert < 10^{-10}$ に使う）
+    /// $f(u + iv)$（根の判定 $\lvert f\rvert < 10^{-10}$ に使う）。2 変数のニュートン法では $X + iY$
     pub f: Program,
+    /// 緩和係数 $a$ を 1 にした規則（ふつうのニュートン法。根を探す・押した点の根を詰めるのに使う。$a = 1$ なら `rule.step` と同じ）
+    pub plain: Program,
+    /// 緩和係数 $a$（文書 3 の F6 の 1。省略で 1）
+    pub relax: C,
 }
 
-/// 行 `@newton(f, N)` から取り出した式（スライダーは名前のまま。GLSL は [`escape_gpu`] と同じ組み立て）
+/// 行 `@newton(f, N, a)` から取り出した式（スライダーは名前のまま。GLSL は [`escape_gpu`] と同じ組み立て）
 struct NewtonParts {
+    /// 関数の名前（2 変数なら `(X, Y)`）
     name: String,
     step: Expr,
+    /// 緩和係数を 1 にした規則
+    plain: Expr,
     start: Expr,
     f: Expr,
     max_iter: u32,
+    relax: C,
+    /// 2 変数のニュートン法（F6 の 2）なら 2 つの関数の名前（$X = 0$・$Y = 0$ の曲線を重ねる）
+    pair: Option<[String; 2]>,
 }
 
 /// $z$ について微分できない（正則でない）関数。ニュートン法の $f$ には使えない
@@ -403,57 +415,148 @@ fn not_holomorphic(f: crate::functions::Func) -> bool {
 /// 行 `@newton(f, N)`（文書 3 の F3）の関数と回数から、規則・初項・$f$ の式を作る（定義は [`crate::expand::install`] したもの）。
 /// $f'$ は $f$ の本体を仮引数で微分した式（`diff.rs`）。$z = u + iv$ に置き換える
 fn newton_parts(source: &str, params: &Params) -> Result<NewtonParts, String> {
-    let usage = "ニュートン法は newton(f, 50) のように、1 変数の関数の名前と最大の回数を書いてください（f(z) = z^3 - 1 は別の行で定義します）";
+    let usage = "ニュートン法は newton(f, 50) のように、1 変数の関数の名前と最大の回数を書いてください（f(z) = z^3 - 1 は別の行で定義します。\
+                 3 つ目に緩和係数 a を書けます: newton(f, 50, 0.5)。2 変数なら newton((X, Y), 50)）";
     let expr = crate::parser::parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
     let Expr::Op { op, args } = expr else { return Err(usage.into()) };
-    let [fun, steps] = args.as_slice() else { return Err(usage.into()) };
     if op != "newton" {
         return Err(usage.into());
     }
-    let Expr::Var(name) = fun else { return Err(usage.into()) };
-    match crate::expand::function_arity(name) {
-        Some(1) => {}
-        Some(k) => return Err(format!("ニュートン法の {name} は 1 変数の関数にしてください（引数が {k} 個あります）")),
-        None => return Err(format!("ニュートン法の {name} が関数として定義されていません（{name}(z) = z^3 - 1 のように定義してください）")),
+    let (fun, steps, relax_expr) = match args.as_slice() {
+        [fun, steps] => (fun, steps, None),
+        [fun, steps, a] => (fun, steps, Some(a)),
+        _ => return Err(usage.into()),
+    };
+    let names: Vec<String> = match fun {
+        Expr::Var(name) => vec![name.clone()],
+        Expr::Tuple(items) if items.len() == 2 && items.iter().all(|e| matches!(e, Expr::Var(_))) => {
+            items.iter().map(|e| if let Expr::Var(n) = e { n.clone() } else { unreachable!() }).collect()
+        }
+        _ => return Err(usage.into()),
+    };
+    let want = names.len();
+    for name in &names {
+        match crate::expand::function_arity(name) {
+            Some(k) if k == want => {}
+            Some(k) if want == 1 => return Err(format!("ニュートン法の {name} は 1 変数の関数にしてください（引数が {k} 個あります）。2 変数なら newton((X, Y), 50) のように 2 つの関数の組を書きます")),
+            Some(k) => return Err(format!("2 変数のニュートン法の {name} は 2 変数の関数にしてください（引数が {k} 個あります）")),
+            None if want == 1 => return Err(format!("ニュートン法の {name} が関数として定義されていません（{name}(z) = z^3 - 1 のように定義してください）")),
+            None => return Err(format!("2 変数のニュートン法の {name} が関数として定義されていません（{name}(x, y) = x^2 + y - 1 のように定義してください）")),
+        }
     }
     let max_iter = newton_steps(steps, params)?;
-    // f(#w) を展開し、#w で微分する
-    const W: &str = "#w";
-    let fw = crate::expand::expand(&Expr::Apply { name: name.clone(), primes: 0, args: vec![Expr::Var(W.into())] }, params)?;
-    let bad = std::cell::Cell::new(None);
-    fw.rewrite(&|e| {
-        if let Expr::Call(g, _) = e {
-            if not_holomorphic(*g) && bad.get().is_none() {
-                bad.set(Some(*g));
+    // 緩和係数 a（F6 の 1。省略で 1。複素数・スライダー可。座標は使えない）
+    let (a_expr, relax) = match relax_expr {
+        None => (Expr::Num(1.0), C::new(1.0, 0.0)),
+        Some(a) => {
+            let what = "ニュートン法の緩和係数 a は、数とスライダーだけで書いてください（newton(f, 50, 0.5) のように）";
+            let e = crate::expand::expand(a, params)?;
+            let p = Program::compile_with(&e, &[], params).map_err(|_| what.to_string())?;
+            crate::expand::note_params(p.used_params());
+            let mut o = [C::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut o);
+            if !(o[0].re.is_finite() && o[0].im.is_finite()) {
+                return Err(what.into());
             }
+            if o[0].norm() < 1e-12 {
+                return Err("ニュートン法の緩和係数 a は 0 以外にしてください（a = 0 では点が動きません）".into());
+            }
+            (e, o[0])
         }
-        None
-    });
-    if let Some(g) = bad.get() {
-        let shown = g.names().first().copied().unwrap_or("この関数");
-        return Err(format!("ニュートン法の {name} に {shown} は使えません（z で微分できる関数（多項式・exp・sin など）で書いてください）"));
-    }
-    let mut vars = Vec::new();
-    fw.collect_vars(&mut vars);
-    if vars.iter().any(|v| (v == "x" || v == "y") && !params.contains_key(v.as_str())) {
-        return Err(format!("ニュートン法の {name}(z) に座標 x・y は使えません（z とスライダーだけの式にしてください）"));
-    }
-    if !fw.uses_var(W) {
-        return Err(format!("ニュートン法の {name} が変数を使っていません（定数の関数には根がありません）"));
-    }
-    let dfw = crate::diff::diff(&fw, W)?;
-    let stepw = crate::diff::sub(Expr::Var(W.into()), crate::diff::div(fw.clone(), dfw));
-    let [u, v, x, y] = ESCAPE_VARS;
-    let complex = |re: &str, im: &str| {
-        Expr::Bin(
-            BinOp::Add,
-            Box::new(Expr::Var(re.into())),
-            Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(im.into())), Box::new(Expr::Const(Constant::I)))),
-        )
     };
-    let z = complex(u, v);
-    let put = |e: &Expr| e.rewrite(&|t| matches!(t, Expr::Var(n) if n == W).then(|| z.clone()));
-    Ok(NewtonParts { name: name.clone(), step: put(&stepw), start: complex(x, y), f: put(&fw), max_iter })
+    let [u, v, x, y] = ESCAPE_VARS;
+    let complex = |re: Expr, im: Expr| Expr::Bin(BinOp::Add, Box::new(re), Box::new(Expr::Bin(BinOp::Mul, Box::new(im), Box::new(Expr::Const(Constant::I)))));
+    let var = |n: &str| Expr::Var(n.into());
+    // 1 回の進み Δ（ふつうのニュートン法なら z − Δ）から、規則 z − aΔ と、a = 1 の規則 z − Δ を作る
+    let relaxed = |z: Expr, delta: Expr| {
+        let plain = crate::diff::sub(z.clone(), delta.clone());
+        let step = if relax_expr.is_none() { plain.clone() } else { crate::diff::sub(z, crate::diff::mul(a_expr.clone(), delta)) };
+        (step, plain)
+    };
+    if want == 1 {
+        let name = &names[0];
+        // f(#w) を展開し、#w で微分する
+        const W: &str = "#w";
+        let fw = crate::expand::expand(&Expr::Apply { name: name.clone(), primes: 0, args: vec![var(W)] }, params)?;
+        let bad = std::cell::Cell::new(None);
+        fw.rewrite(&|e| {
+            if let Expr::Call(g, _) = e {
+                if not_holomorphic(*g) && bad.get().is_none() {
+                    bad.set(Some(*g));
+                }
+            }
+            None
+        });
+        if let Some(g) = bad.get() {
+            let shown = g.names().first().copied().unwrap_or("この関数");
+            return Err(format!("ニュートン法の {name} に {shown} は使えません（z で微分できる関数（多項式・exp・sin など）で書いてください）"));
+        }
+        if uses_coords(&fw, params) {
+            return Err(format!("ニュートン法の {name}(z) に座標 x・y は使えません（z とスライダーだけの式にしてください）"));
+        }
+        if !fw.uses_var(W) {
+            return Err(format!("ニュートン法の {name} が変数を使っていません（定数の関数には根がありません）"));
+        }
+        let dfw = crate::diff::diff(&fw, W)?;
+        let (stepw, plainw) = relaxed(var(W), crate::diff::div(fw.clone(), dfw));
+        let z = complex(var(u), var(v));
+        let put = |e: &Expr| e.rewrite(&|t| matches!(t, Expr::Var(n) if n == W).then(|| z.clone()));
+        return Ok(NewtonParts {
+            name: name.clone(),
+            step: put(&stepw),
+            plain: put(&plainw),
+            start: complex(var(x), var(y)),
+            f: put(&fw),
+            max_iter,
+            relax,
+            pair: None,
+        });
+    }
+    // 2 変数のニュートン法（F6 の 2）: x_{n+1} = x_n − a J⁻¹ (X, Y)。J はヤコビ行列（記号の微分）。
+    // 平面の点 (x, y) を複素数 u + iv に詰め、進み J⁻¹(X, Y) も Δx + iΔy に詰める（a が複素数なら回す。X + iY が正則なら 1 変数の f/f′ と同じ）
+    const A: &str = "#a";
+    const B: &str = "#b";
+    let mut comps = Vec::with_capacity(2);
+    for name in &names {
+        let e = crate::expand::expand(&Expr::Apply { name: name.clone(), primes: 0, args: vec![var(A), var(B)] }, params)?;
+        if matches!(e, Expr::Tuple(_)) {
+            return Err(format!("2 変数のニュートン法の {name}(x, y) の値は 1 つの数にしてください"));
+        }
+        if uses_coords(&e, params) {
+            return Err(format!("2 変数のニュートン法の {name} に座標 x・y は使えません（引数とスライダーだけの式にしてください）"));
+        }
+        comps.push(e);
+    }
+    let (fx, fy) = (&comps[0], &comps[1]);
+    if !(fx.uses_var(A) || fx.uses_var(B) || fy.uses_var(A) || fy.uses_var(B)) {
+        return Err(format!("2 変数のニュートン法の ({}, {}) が変数を使っていません（定数の関数には根がありません）", names[0], names[1]));
+    }
+    let re = |e: Expr| Expr::Call(crate::functions::Func::Re, vec![e]);
+    let d = |e: &Expr, w: &str| crate::diff::diff(e, w).map(re);
+    let (xa, xb, ya, yb) = (d(fx, A)?, d(fx, B)?, d(fy, A)?, d(fy, B)?);
+    let (fxr, fyr) = (re(fx.clone()), re(fy.clone()));
+    use crate::diff::{div, mul, sub};
+    let det = sub(mul(xa.clone(), yb.clone()), mul(xb.clone(), ya.clone()));
+    let dx = div(sub(mul(yb, fxr.clone()), mul(xb, fyr.clone())), det.clone());
+    let dy = div(sub(mul(xa, fyr.clone()), mul(ya, fxr.clone())), det);
+    let (stepw, plainw) = relaxed(complex(var(A), var(B)), complex(dx, dy));
+    let put = |e: &Expr| {
+        e.rewrite(&|t| match t {
+            Expr::Var(n) if n == A => Some(var(u)),
+            Expr::Var(n) if n == B => Some(var(v)),
+            _ => None,
+        })
+    };
+    Ok(NewtonParts {
+        name: format!("({}, {})", names[0], names[1]),
+        step: put(&stepw),
+        plain: put(&plainw),
+        start: complex(var(x), var(y)),
+        f: put(&complex(fxr, fyr)),
+        max_iter,
+        relax,
+        pair: Some([names[0].clone(), names[1].clone()]),
+    })
 }
 
 /// ニュートン法の回数 $N$（1〜[`crate::expand::MAX_ESCAPE_ITER`] の整数。スライダーでもよい）
@@ -483,8 +586,9 @@ fn newton_compile(parts: &NewtonParts, params: &Params) -> Result<NewtonRule, St
     let step = Program::compile_with(&parts.step, &ESCAPE_VARS, params)?;
     let start = Program::compile_with(&parts.start, &ESCAPE_VARS, params)?;
     let f = Program::compile_with(&parts.f, &ESCAPE_VARS, params)?;
+    let plain = if parts.relax == C::new(1.0, 0.0) { step.clone() } else { Program::compile_with(&parts.plain, &ESCAPE_VARS, params)? };
     crate::expand::note_params(step.used_params());
-    Ok(NewtonRule { rule: EscapeRule { name: parts.name.clone(), step, start, max_iter: parts.max_iter }, f })
+    Ok(NewtonRule { rule: EscapeRule { name: parts.name.clone(), step, start, max_iter: parts.max_iter }, f, plain, relax: parts.relax })
 }
 
 /// 行 `@newton(f, N)` から [`NewtonRule`]（定義は [`crate::expand::install`] したもの）
@@ -550,7 +654,7 @@ pub fn newton_roots(nr: &NewtonRule, rect: [f64; 4]) -> Vec<C> {
             break;
         }
         let (pu, pv) = (u[..m].to_vec(), v[..m].to_vec());
-        newton_advance(&nr.rule.step, &mut u[..m], &mut v[..m], &ax[..m], &ay[..m], &mut out[..m]);
+        newton_advance(&nr.plain, &mut u[..m], &mut v[..m], &ax[..m], &ay[..m], &mut out[..m]);
         let mut k = 0;
         for i in 0..m {
             let moved = (u[i] - pu[i]).hypot(v[i] - pv[i]);
@@ -597,6 +701,12 @@ pub fn newton_roots(nr: &NewtonRule, rect: [f64; 4]) -> Vec<C> {
             C::new(if z.re.abs() < s { 0.0 } else { z.re } + 0.0, if z.im.abs() < s { 0.0 } else { z.im } + 0.0)
         })
         .collect();
+    // 緩和係数 a ≠ 1（F6 の 1）: 根は a = 1 の規則で探し、a を入れた規則が引き付ける根だけを残す
+    // （単根の乗数は 1 − a なので |1 − a| ≥ 1 の単根は点を引き付けない。m 重根は 1 − a/m）
+    if nr.relax != C::new(1.0, 0.0) {
+        let keep = attracting(&nr.rule.step, &roots);
+        roots = roots.into_iter().zip(keep).filter_map(|(r, k)| k.then_some(r)).collect();
+    }
     if roots.len() > MAX_ROOTS {
         let center = C::new((x0 + x1) / 2.0, (y0 + y1) / 2.0);
         roots.sort_by(|a, b| (a - center).norm().total_cmp(&(b - center).norm()));
@@ -604,6 +714,54 @@ pub fn newton_roots(nr: &NewtonRule, rect: [f64; 4]) -> Vec<C> {
     }
     roots.sort_by(|a, b| a.arg().total_cmp(&b.arg()).then(a.norm().total_cmp(&b.norm())));
     roots
+}
+
+/// 根を引き付けるかを調べる回数の上限（乗数 0.99 でも、10⁻³ から 10⁻¹⁰ まで約 1,600 回）
+const ATTRACT_ITER: usize = 5000;
+
+/// 規則 `step` が根 `roots` のそれぞれに近くの点を引き付けるか（F6 の 1）。根から $\delta = 10^{-3}\max(1, \lvert r\rvert)$ 離れた 4 点を回し、
+/// 1 回の変化が $10^{-10}\max(1, \lvert r\rvert)$ 未満まで縮み（根の近くに留まったまま）になった点が 2 つ以上なら引き付ける。
+/// 根から $0.1\max(1, \lvert r\rvert)$ より離れた・値が有限でなくなった点は離れたとみなす。$\lvert 1 - a\rvert = 1$（中立）の根は縮まないので引き付けない
+fn attracting(step: &Program, roots: &[C]) -> Vec<bool> {
+    let dirs = [C::new(1.0, 1.0), C::new(-1.0, 1.0), C::new(-1.0, -1.0), C::new(1.0, -1.0)].map(|d| d / d.norm());
+    let n = roots.len() * dirs.len();
+    let scale: Vec<f64> = roots.iter().map(|r| r.norm().max(1.0)).collect();
+    let mut u = Vec::with_capacity(n);
+    let mut v = Vec::with_capacity(n);
+    for (r, s) in roots.iter().zip(&scale) {
+        for d in &dirs {
+            let z = r + d * (1e-3 * s);
+            u.push(z.re);
+            v.push(z.im);
+        }
+    }
+    // 0: まだ, 1: 縮んだ, 2: 離れた
+    let mut state = vec![0_u8; n];
+    let zeros = vec![0.0; n];
+    let mut out = vec![C::new(0.0, 0.0); n];
+    for _ in 0..ATTRACT_ITER {
+        if state.iter().all(|&s| s != 0) {
+            break;
+        }
+        step.eval_batch(&[&u, &v, &zeros, &zeros], &mut out);
+        for i in 0..n {
+            if state[i] != 0 {
+                continue;
+            }
+            let (r, s) = (roots[i / dirs.len()], scale[i / dirs.len()]);
+            let z = out[i];
+            if !(z.re.is_finite() && z.im.is_finite()) || (z - r).norm() > 0.1 * s {
+                state[i] = 2;
+                continue;
+            }
+            if (z - C::new(u[i], v[i])).norm() < 1e-10 * s {
+                state[i] = 1;
+            }
+            u[i] = z.re;
+            v[i] = z.im;
+        }
+    }
+    state.chunks(dirs.len()).map(|c| c.iter().filter(|&&s| s == 1).count() >= 2).collect()
 }
 
 /// ニュートン法の画素ごとの値（[`newton_values`]）。点 $k$ の値は 3 つの配列の $k$ 番目
@@ -732,18 +890,21 @@ fn timed_fallback(rect: [f64; 4], make: impl Fn(usize, usize) -> EscapeRaster) -
 pub const NEWTON_FALLBACK_MS: f64 = 1000.0;
 
 /// 1 点 $(x, y)$ を始点にしたニュートン法の行き先（押した点の値）: (着いた根, 回数 $k$, $\nu$)。$N$ 回までに根に着かなければ None。
-/// 根は先に探した一覧を使わず、この点の列をさらに 100 回まで進めて $\lvert f\rvert < 10^{-10}$ になった値（材質の根の一覧に入る値と同じ）
+/// 根は先に探した一覧を使わず、この点の列をさらに 100 回まで進めて $\lvert f\rvert < 10^{-10}$ になった値（材質の根の一覧に入る値と同じ）。
+/// 緩和係数 $a \ne 1$（F6 の 1）では、$a$ を入れた規則で $N$ 回進めた後の 100 回を $a = 1$ の規則で詰める（1 次の収束では 100 回で $10^{-10}$ に届かないため）。
+/// 着いたかどうか・回数は $a$ を入れた規則で数える
 pub fn newton_at(nr: &NewtonRule, x: f64, y: f64) -> Option<(C, u32, f64)> {
     let max_iter = nr.rule.max_iter;
     let mut out = [C::new(0.0, 0.0)];
     nr.rule.start.eval_batch(&[&[0.0], &[0.0], &[x], &[y]], &mut out);
     let (mut u, mut v) = ([out[0].re], [out[0].im]);
     let mut moved = f64::INFINITY;
-    for _ in 0..(max_iter as usize + ROOT_ITER) {
+    for k in 0..(max_iter as usize + ROOT_ITER) {
         let (pu, pv) = (u[0], v[0]);
-        newton_advance(&nr.rule.step, &mut u, &mut v, &[x], &[y], &mut out);
+        let step = if k < max_iter as usize { &nr.rule.step } else { &nr.plain };
+        newton_advance(step, &mut u, &mut v, &[x], &[y], &mut out);
         moved = (u[0] - pu).hypot(v[0] - pv);
-        if moved <= 1e-15 * (1.0 + u[0].hypot(v[0])) {
+        if moved <= 1e-15 * (1.0 + u[0].hypot(v[0])) && (k + 1 >= max_iter as usize || nr.relax == C::new(1.0, 0.0)) {
             break;
         }
     }
@@ -773,24 +934,95 @@ pub fn set_view_rect(rect: [f64; 4]) {
 pub(crate) fn newton_line(source: &str, params: &Params, space: &crate::equation::Space) -> Result<crate::equation::Plot, String> {
     let parts = newton_parts(source, params)?;
     let nr = newton_compile(&parts, params)?;
-    let head = format!("ニュートン法（{}(z) = 0・{} 回まで", parts.name, parts.max_iter);
+    let one = C::new(1.0, 0.0);
+    let what = match &parts.pair {
+        None => format!("{}(z) = 0", parts.name),
+        Some([a, b]) => format!("{a} = {b} = 0・2 変数"),
+    };
+    let relax = if parts.relax == one { String::new() } else { format!("・a = {}", show_complex(parts.relax)) };
+    let head = format!("ニュートン法（{what}・{} 回まで{relax}", parts.max_iter);
     if !crate::equation::flat_view() {
         crate::expand::set_kind(format!("{head}）"));
         crate::expand::add_note("ニュートン法の図は 2D 表示で描きます");
         return Ok(crate::equation::Plot::Multi(Vec::new()));
     }
     let roots = newton_roots(&nr, VIEW_RECT.with(|r| r.get()));
+    // 緩和係数の一言（F6 の 1）: 単根では g′(r) = 1 − a、m 重根では 1 − a/m
+    let rho = (one - parts.relax).norm();
+    if parts.relax != one {
+        let r = fmt_num(rho);
+        if rho < 1.0 {
+            crate::expand::add_note(&format!(
+                "単根では誤差が 1 回ごとに |1 − a| = {r} 倍になる 1 次の収束です（a = 1 なら 2 次の収束）。回数の段が縞になります。m 重根では |1 − a/m| 倍で、a = m なら 2 次の収束に戻ります"
+            ));
+        } else {
+            crate::expand::add_note(&format!(
+                "|1 − a| = {r} ≥ 1 なので、単根は点を引き付けません（m 重根は |1 − a/m| < 1 なら引き付けます）"
+            ));
+        }
+    }
+    let attracting_lost = roots.is_empty() && parts.relax != one && !newton_roots(&NewtonRule { relax: one, ..nr.clone() }, VIEW_RECT.with(|r| r.get())).is_empty();
     crate::expand::set_kind(format!("{head}・根 {} 個）", roots.len()));
-    if roots.is_empty() {
+    if attracting_lost {
+        crate::expand::add_note(&format!("根に着く点がありません（|1 − a| = {} ≥ 1）", fmt_num(rho)));
+    } else if roots.is_empty() {
         crate::expand::add_note("根が見つかりません（表示範囲の 64 × 64 の点から 100 回まで探しました）");
     }
     let gpu = newton_gpu(&parts, params, &space.complex_params);
     if gpu.is_err() {
         crate::expand::add_note("GPU に移せない関数を使うので、粗い画像で描きます");
     }
-    let points = roots.iter().map(|z| [z.re, z.im, 0.0]).collect();
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: nr.rule, degree: 0, gpu, roots: Some(roots), julia: false, iterate: None }));
-    Ok(crate::equation::Plot::Points { points, line: false, sequence: None })
+    let points: Vec<[f64; 3]> = roots.iter().map(|z| [z.re, z.im, 0.0]).collect();
+    let count = roots.len();
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: nr.rule, degree: 0, gpu, roots: Some(roots), julia: false, iterate: None, converge: None }));
+    let Some([a, b]) = &parts.pair else {
+        return Ok(crate::equation::Plot::Points { points, line: false, sequence: None });
+    };
+    // 2 変数（F6 の 2）: X = 0・Y = 0 の曲線と根（交点）を重ねる（⚙ の切り替え。既定は入）
+    if !NEWTON_CURVES.with(|c| c.get()) {
+        return Ok(crate::equation::Plot::Multi(Vec::new()));
+    }
+    let shown = space.shown();
+    let mut plots = Vec::with_capacity(3);
+    // `X(x, y) = 0` と書くと関数の定義の行になるので、`0 = X(x, y)` の陰関数にする
+    for name in [a, b] {
+        plots.push(crate::equation::compile_with(&format!("0 = {name}({}, {})", shown[0], shown[1]), params, space)?);
+    }
+    plots.push(crate::equation::Plot::Points { points, line: false, sequence: None });
+    // 曲線の行の説明（陰関数など）は、ニュートン法の行の説明に戻す
+    crate::expand::set_kind(format!("{head}・根 {count} 個）"));
+    Ok(crate::equation::Plot::Multi(plots))
+}
+
+thread_local! {
+    /// 2 変数のニュートン法の X = 0・Y = 0 の曲線と根を重ねるか（`lib.rs` の `newton_style`。`plot` の 1 回だけ効く。既定は入）
+    static NEWTON_CURVES: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// 次の `plot` で、2 変数のニュートン法の $X = 0$・$Y = 0$ の曲線と根を重ねるか（`lib.rs` の `plot` が毎回入れる）
+pub fn set_newton_curves(on: bool) {
+    NEWTON_CURVES.with(|c| c.set(on));
+}
+
+/// 説明に出す数（有効数字 4 桁ほど。整数ならそのまま）
+fn fmt_num(v: f64) -> String {
+    if (v - v.round()).abs() < 1e-12 {
+        return format!("{}", v.round());
+    }
+    let s = format!("{v:.4}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// 説明に出す複素数（$0.7 + 0.9i$）
+fn show_complex(z: C) -> String {
+    if z.im == 0.0 {
+        return fmt_num(z.re);
+    }
+    let im = if (z.im.abs() - 1.0).abs() < 1e-12 { String::new() } else { fmt_num(z.im.abs()) };
+    if z.re == 0.0 {
+        return format!("{}{im}i", if z.im < 0.0 { "−" } else { "" });
+    }
+    format!("{} {} {im}i", fmt_num(z.re), if z.im < 0.0 { "−" } else { "+" })
 }
 
 // ---- F4: マンデルブロ集合の点 c のジュリア集合（小窓） ----
@@ -1004,7 +1236,7 @@ pub(crate) fn iterate_line(source: &str, params: &Params, space: &crate::equatio
         crate::expand::add_note("GPU に移せない関数を使うので、点の軌道を CPU で前もって計算します");
     }
     let rule = EscapeRule { name: map.name, step: map.step.into_iter().next().expect("1 レーン"), start: map.start.into_iter().next().expect("1 レーン"), max_iter: map.max_iter };
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: 0, gpu, roots: None, julia: false, iterate: Some(parts.shape) }));
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: 0, gpu, roots: None, julia: false, iterate: Some(parts.shape), converge: None }));
     Ok(crate::equation::Plot::Multi(Vec::new()))
 }
 
@@ -1156,4 +1388,408 @@ pub fn motion_path(rule: &EscapeRule, shape: IterShape, roots: Option<&[C]>, sty
         data.extend(v.root.iter().map(|&r| r as f32));
     }
     Ok(MotionPath { rect, nx, ny, steps: rule.max_iter, data, roots: roots.is_some() })
+}
+
+// ---- F6: 収束で塗る一般の反復 `@converge(z_0, N)` ----
+//
+// 漸化式の行（`z_{n+1} = …`。脱出時間と同じ取り出し方）を回し、点がどの収束先に着いたかで塗る（文書 3 の F6 の 3）。塗り方は F3 のニュートン法と同じ:
+// 収束先（吸引的な点・周期軌道の点）のどれかとの距離が $\varepsilon$ 未満になった最初の回数 $k$ で止め、軌道ごとの色相と、$k$ で明るさ。
+// 収束先は根の代わりに、表示範囲の格子の点を 500 回回した最後の点から周期（64 まで）を調べて集める（[`converge_targets`]）。
+// GPU は F3 の材質（`fNewton`）をそのまま使い、収束先の点を `uRoots`、軌道の番号から作った色相を `uRootHue` で渡す。
+// 規則が座標を使う形（Nova のマンデルブロ集合の形 $z - \frac{f}{f'} + c$・$c = x + iy$）は収束先が点ごとに違うので、
+// $\lvert z_{n+1} - z_n\rvert < \varepsilon$ になった回数で塗る（「点ごと」の形。`uSelf`。周期軌道は見ない。収束の回数だけの塗り分けは F8 の 6）。
+
+/// 収束で塗る行（[`converge_rule_of_line`]）
+#[derive(Debug, Clone)]
+pub struct ConvergeRule {
+    /// 規則と初項（変数 $(u, v, x, y)$。スライダーは定数に畳んである）
+    pub rule: EscapeRule,
+    /// 規則が座標を使う（収束先が点ごとに違う）か。そのときは $\lvert z_{n+1} - z_n\rvert < \varepsilon$ で着いたとみなす
+    pub own: bool,
+}
+
+/// 収束の図の、収束先の情報（[`EscapeScene::converge`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConvergeInfo {
+    /// 収束先の点（[`EscapeScene::roots`]）ごとの軌道の番号（0 から）
+    pub group: Vec<u32>,
+    /// 軌道ごとの周期
+    pub periods: Vec<u32>,
+    /// 規則が座標を使う（点ごとの収束）か
+    pub own: bool,
+}
+
+/// 集めた収束先（[`converge_targets`]）。点 $k$ は軌道 `group[k]` の点で、同じ軌道の点は続けて並ぶ（偏角の最も小さい点から軌道の順）
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Attractors {
+    pub points: Vec<C>,
+    pub group: Vec<u32>,
+    /// 軌道ごとの周期（軌道は周期の順、同じ周期なら先頭の点の偏角の順）
+    pub periods: Vec<u32>,
+}
+
+/// 収束先を探すときに回す回数と、周期を調べる長さ・同じ点とみなす距離（$\max(1, \lvert z\rvert)$ 倍）
+const SETTLE_ITER: usize = 500;
+pub const MAX_PERIOD: usize = 64;
+const CYCLE_TOL: f64 = 1e-8;
+
+const CONVERGE_USAGE: &str = "収束の図は converge(z_0, 50) のように、初項と最大の回数を書いてください（漸化式 z_{n+1} = … は別の行で定義します）";
+
+/// 行 `@converge(z_0, N)` の初項と回数の引数
+fn converge_args(source: &str) -> Result<(Expr, Expr), String> {
+    let expr = crate::parser::parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(CONVERGE_USAGE.into()) };
+    let [start, steps] = args.as_slice() else { return Err(CONVERGE_USAGE.into()) };
+    if op != "converge" {
+        return Err(CONVERGE_USAGE.into());
+    }
+    Ok((start.clone(), steps.clone()))
+}
+
+fn converge_parts(source: &str, params: &Params) -> Result<(ConvergeRule, crate::expand::EscapeParts), String> {
+    let (start, steps) = converge_args(source)?;
+    let parts = crate::expand::rule_parts(&start, &steps, params, "converge")?;
+    let step = Program::compile_with(&parts.step, &ESCAPE_VARS, params)?;
+    let start = Program::compile_with(&parts.start, &ESCAPE_VARS, params)?;
+    crate::expand::note_params(step.used_params());
+    crate::expand::note_params(start.used_params());
+    let own = uses_coords(&parts.step, params);
+    Ok((ConvergeRule { rule: EscapeRule { name: parts.name.clone(), step, start, max_iter: parts.max_iter }, own }, parts))
+}
+
+/// 行 `@converge(z_0, N)` から [`ConvergeRule`]（定義は [`crate::expand::install`] したもの）
+pub fn converge_rule_of_line(source: &str, params: &Params) -> Result<ConvergeRule, String> {
+    converge_parts(source, params).map(|(r, _)| r)
+}
+
+/// 行 `@converge(z_0, N)` の GPU の GLSL（テスト・道具用。`fStart`・`fStep` は脱出時間と同じ組み立て）
+pub fn converge_gpu_of_line(source: &str, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
+    let (start, steps) = converge_args(source)?;
+    let parts = crate::expand::rule_parts(&start, &steps, params, "converge")?;
+    converge_gpu(&parts, params, complex)
+}
+
+fn converge_gpu(parts: &crate::expand::EscapeParts, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
+    fractal_gpu(&parts.step, &parts.start, params, complex, "収束で塗る漸化式の規則 fStep と初項 fStart（計算エンジンが作った。文書 3 の F6）")
+}
+
+/// 実部・虚部の $10^{-12}\max(1, \lvert z\rvert)$ 未満を 0 にそろえる（−0 も +0 に。根と同じ）
+fn snap(z: C) -> C {
+    let s = 1e-12 * z.norm().max(1.0);
+    C::new(if z.re.abs() < s { 0.0 } else { z.re } + 0.0, if z.im.abs() < s { 0.0 } else { z.im } + 0.0)
+}
+
+/// 偏角の順（同じ偏角なら絶対値の順）
+fn arg_order(a: &C, b: &C) -> std::cmp::Ordering {
+    a.arg().total_cmp(&b.arg()).then(a.norm().total_cmp(&b.norm()))
+}
+
+/// 最後の点の列 `hist[j]`（$z_{K + j}$、$0 \le j \le 64$）から、いちばん短い周期 $p$ の軌道の点（偏角の最も小さい点から軌道の順）。周期が見つからなければ None
+fn cycle_of(hist: &[C]) -> Option<Vec<C>> {
+    let z0 = hist[0];
+    if !(z0.re.is_finite() && z0.im.is_finite()) {
+        return None;
+    }
+    let tol = CYCLE_TOL * z0.norm().max(1.0);
+    let p = (1..hist.len()).find(|&p| (hist[p] - z0).norm() < tol)?;
+    let cyc = &hist[..p];
+    if cyc.iter().any(|z| !(z.re.is_finite() && z.im.is_finite())) {
+        return None;
+    }
+    let first = (0..p).min_by(|&a, &b| arg_order(&snap(cyc[a]), &snap(cyc[b]))).unwrap_or(0);
+    Some((0..p).map(|j| snap(cyc[(first + j) % p])).collect())
+}
+
+/// 収束先を集める（F6 の 3）: 表示範囲 `rect` の $64 \times 64$ と $[-4, 4]^2$ の $32 \times 32$ の点 $q$ から（初項 $z_0 = \mathrm{start}(q)$）、
+/// 規則を 500 回回し、続く 64 回の点で最後の点の周期 $p$（$\lvert z_{K+p} - z_K\rvert < 10^{-8}\max(1, \lvert z_K\rvert)$ となる最小の $p$）を調べる。
+/// 同じ周期で点が $10^{-6}\max(1, \lvert z\rvert)$ 以内の軌道はまとめ、多くの点が着いた軌道から、点の数の合計が 16 個（材質の配列の長さ）に収まるだけ選ぶ。
+/// 規則が座標を使う形（点ごとの収束）では使わない
+pub fn converge_targets(rule: &EscapeRule, rect: [f64; 4]) -> Attractors {
+    let (h, fixed) = (ROOT_FIXED_HALF, ROOT_FIXED_GRID);
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for (g, [a0, a1, b0, b1]) in [(ROOT_GRID, rect), (fixed, [-h, h, -h, h])] {
+        for j in 0..g {
+            for i in 0..g {
+                xs.push(a0 + (i as f64 + 0.5) * (a1 - a0) / g as f64);
+                ys.push(b0 + (j as f64 + 0.5) * (b1 - b0) / g as f64);
+            }
+        }
+    }
+    let n = xs.len();
+    let zeros = vec![0.0; n];
+    let mut out = vec![C::new(0.0, 0.0); n];
+    rule.start.eval_batch(&[&zeros, &zeros, &xs, &ys], &mut out);
+    let mut u: Vec<f64> = out.iter().map(|z| z.re).collect();
+    let mut v: Vec<f64> = out.iter().map(|z| z.im).collect();
+    let (mut ax, mut ay) = (xs.clone(), ys.clone());
+    // まだ動いている点（止まった点（1 回の変化が 10⁻¹⁴ |z| 以下）と、値が有限でなくなった点は外す）
+    let mut idx: Vec<usize> = (0..n).collect();
+    let mut last: Vec<C> = vec![C::new(f64::NAN, f64::NAN); n];
+    let mut still = vec![false; n];
+    for _ in 0..SETTLE_ITER {
+        let m = idx.len();
+        if m == 0 {
+            break;
+        }
+        rule.step.eval_batch(&[&u[..m], &v[..m], &ax[..m], &ay[..m]], &mut out[..m]);
+        let mut k = 0;
+        for i in 0..m {
+            let z = out[i];
+            let p = idx[i];
+            if !(z.re.is_finite() && z.im.is_finite()) {
+                continue;
+            }
+            if (z.re - u[i]).hypot(z.im - v[i]) <= 1e-14 * (1.0 + z.norm()) {
+                last[p] = z;
+                still[p] = true;
+                continue;
+            }
+            idx[k] = p;
+            u[k] = z.re;
+            v[k] = z.im;
+            ax[k] = ax[i];
+            ay[k] = ay[i];
+            k += 1;
+        }
+        idx.truncate(k);
+    }
+    // 動いている点は、続く 64 回の点を取って周期を調べる
+    let m = idx.len();
+    let mut hist = vec![vec![C::new(0.0, 0.0); MAX_PERIOD + 1]; m];
+    for (i, row) in hist.iter_mut().enumerate() {
+        row[0] = C::new(u[i], v[i]);
+    }
+    for j in 1..=MAX_PERIOD {
+        if m == 0 {
+            break;
+        }
+        rule.step.eval_batch(&[&u[..m], &v[..m], &ax[..m], &ay[..m]], &mut out[..m]);
+        for i in 0..m {
+            hist[i][j] = out[i];
+            u[i] = out[i].re;
+            v[i] = out[i].im;
+        }
+    }
+    // (軌道, 着いた点の数)
+    let mut found: Vec<(Vec<C>, usize)> = Vec::new();
+    let mut add = |cyc: Vec<C>| {
+        let close = |a: &C, b: &C| (a - b).norm() < ROOT_MERGE * a.norm().max(1.0);
+        match found.iter_mut().find(|(c, _)| c.len() == cyc.len() && c.iter().any(|w| close(w, &cyc[0]))) {
+            Some(f) => f.1 += 1,
+            None => found.push((cyc, 1)),
+        }
+    };
+    for p in 0..n {
+        if still[p] {
+            add(vec![snap(last[p])]);
+        }
+    }
+    for row in &hist {
+        if let Some(c) = cycle_of(row) {
+            add(c);
+        }
+    }
+    found.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut chosen: Vec<Vec<C>> = Vec::new();
+    let mut total = 0;
+    for (c, _) in found {
+        if total + c.len() <= MAX_ROOTS {
+            total += c.len();
+            chosen.push(c);
+        }
+    }
+    chosen.sort_by(|a, b| a.len().cmp(&b.len()).then(arg_order(&a[0], &b[0])));
+    let mut at = Attractors::default();
+    for (g, c) in chosen.iter().enumerate() {
+        at.periods.push(c.len() as u32);
+        for z in c {
+            at.points.push(*z);
+            at.group.push(g as u32);
+        }
+    }
+    at
+}
+
+/// 点 $(x_k, y_k)$ の、収束先に着いた番号・回数（基準の実装。材質と同じ数え方）。`own` でなければ [`newton_values`] と同じ
+/// （収束先 `targets` のどれかとの距離が $\varepsilon$ 未満になった最初の $k$。番号は点の番号で、色は画面が軌道の番号から付ける）。
+/// `own`（規則が座標を使う形）なら $\lvert z_{k+1} - z_k\rvert < \varepsilon$ になった最初の $k$（$0 \le k < N$）で、番号は 0。
+/// $\nu$ は $\lvert z_{k+1} - z_k\rvert$ で [`NewtonValues::nu`] と同じ式
+pub fn converge_values(rule: &EscapeRule, targets: &[C], own: bool, xs: &[f64], ys: &[f64], max_iter: u32) -> NewtonValues {
+    if !own {
+        return newton_values(rule, targets, xs, ys, max_iter);
+    }
+    assert_eq!(xs.len(), ys.len());
+    let n = xs.len();
+    let mut res = NewtonValues { root: vec![-1; n], count: vec![-1; n], nu: vec![-1.0; n] };
+    let zeros = vec![0.0; n];
+    let mut out = vec![C::new(0.0, 0.0); n];
+    rule.start.eval_batch(&[&zeros, &zeros, xs, ys], &mut out);
+    let mut idx: Vec<usize> = (0..n).collect();
+    let mut u: Vec<f64> = out.iter().map(|z| z.re).collect();
+    let mut v: Vec<f64> = out.iter().map(|z| z.im).collect();
+    let mut x = xs.to_vec();
+    let mut y = ys.to_vec();
+    let eps2 = NEWTON_EPS * NEWTON_EPS;
+    for k in 0..max_iter {
+        // 値が有限でなくなった点は着かない
+        let mut m = 0;
+        for i in 0..idx.len() {
+            if u[i].is_finite() && v[i].is_finite() {
+                idx[m] = idx[i];
+                u[m] = u[i];
+                v[m] = v[i];
+                x[m] = x[i];
+                y[m] = y[i];
+                m += 1;
+            }
+        }
+        for a in [&mut u, &mut v, &mut x, &mut y] {
+            a.truncate(m);
+        }
+        idx.truncate(m);
+        if m == 0 {
+            break;
+        }
+        rule.step.eval_batch(&[&u, &v, &x, &y], &mut out[..m]);
+        let mut j = 0;
+        for i in 0..m {
+            let z = out[i];
+            let d2 = (z.re - u[i]).powi(2) + (z.im - v[i]).powi(2);
+            if d2 < eps2 {
+                let p = idx[i];
+                res.root[p] = 0;
+                res.count[p] = k as i32;
+                res.nu[p] = newton_smooth(k, d2);
+                continue;
+            }
+            idx[j] = idx[i];
+            u[j] = z.re;
+            v[j] = z.im;
+            x[j] = x[i];
+            y[j] = y[i];
+            j += 1;
+        }
+        for a in [&mut u, &mut v, &mut x, &mut y] {
+            a.truncate(j);
+        }
+        idx.truncate(j);
+    }
+    res
+}
+
+/// 表示範囲 `rect` を $w \times h$ 画素に分け、画素の中心で [`converge_values`] を計算する（予備の画像。並びは [`newton_raster`] と同じ [番号, ν]）
+#[allow(clippy::too_many_arguments)]
+pub fn converge_raster(rule: &EscapeRule, targets: &[C], own: bool, rect: [f64; 4], w: usize, h: usize, max_iter: u32) -> EscapeRaster {
+    let [x0, x1, y0, y1] = rect;
+    let (dx, dy) = ((x1 - x0) / w as f64, (y1 - y0) / h as f64);
+    let mut xs = Vec::with_capacity(w * h);
+    let mut ys = Vec::with_capacity(w * h);
+    for j in 0..h {
+        let y = y0 + (j as f64 + 0.5) * dy;
+        for i in 0..w {
+            xs.push(x0 + (i as f64 + 0.5) * dx);
+            ys.push(y);
+        }
+    }
+    let vals = converge_values(rule, targets, own, &xs, &ys, max_iter);
+    let nu = vals.root.iter().zip(&vals.nu).flat_map(|(&r, &nu)| [r as f32, nu]).collect();
+    EscapeRaster { w, h, rect, nu }
+}
+
+/// GPU に移せない規則の予備の画像（[`newton_fallback`] と同じく、計算の時間で画素の数を決める）
+pub fn converge_fallback(rule: &EscapeRule, targets: &[C], own: bool, rect: [f64; 4], max_iter: u32) -> EscapeRaster {
+    timed_fallback(rect, |w, h| converge_raster(rule, targets, own, rect, w, h, max_iter))
+}
+
+/// 1 点の行き先（押した点の値。[`converge_at`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct ConvergeAt {
+    /// 着いた軌道の点（偏角の最も小さい点。点ごとの収束なら最後の点）と周期
+    pub point: C,
+    pub period: u32,
+    /// 着いた回数 $k$ と $\nu$
+    pub count: u32,
+    pub nu: f64,
+}
+
+/// 1 点 $(x, y)$ の行き先（押した点の値）。収束先は先に集めた一覧を使わず、この点の列を $N + 500$ 回進めた後の 64 回で周期を調べた軌道
+/// （画面のスレッドは表示範囲を知らないため。軌道の一覧に入る値と同じ作り方）。$N$ 回までに着かなければ None
+pub fn converge_at(cr: &ConvergeRule, x: f64, y: f64) -> Option<ConvergeAt> {
+    let rule = &cr.rule;
+    let n = rule.max_iter;
+    if cr.own {
+        let v = converge_values(rule, &[], true, &[x], &[y], n);
+        if v.root[0] < 0 {
+            return None;
+        }
+        // 着いた点 z_{k+1}
+        let path = iterate_path(&IterMap::from_rule(rule, IterShape::Complex), x, y, v.count[0] as u32 + 1);
+        let last = path.last()?;
+        return Some(ConvergeAt { point: snap(C::new(last[0], last[1])), period: 1, count: v.count[0] as u32, nu: f64::from(v.nu[0]) });
+    }
+    let mut out = [C::new(0.0, 0.0)];
+    rule.start.eval_batch(&[&[0.0], &[0.0], &[x], &[y]], &mut out);
+    let (mut u, mut w) = ([out[0].re], [out[0].im]);
+    let mut hist = vec![C::new(0.0, 0.0); MAX_PERIOD + 1];
+    let settle = n as usize + SETTLE_ITER;
+    for k in 0..settle + MAX_PERIOD + 1 {
+        if k >= settle {
+            hist[k - settle] = C::new(u[0], w[0]);
+        }
+        if k == settle + MAX_PERIOD {
+            break;
+        }
+        rule.step.eval_batch(&[&u, &w, &[x], &[y]], &mut out);
+        u[0] = out[0].re;
+        w[0] = out[0].im;
+        if !(u[0].is_finite() && w[0].is_finite()) {
+            return None;
+        }
+    }
+    let cyc = cycle_of(&hist)?;
+    let v = newton_values(rule, &cyc, &[x], &[y], n);
+    (v.root[0] >= 0).then(|| ConvergeAt { point: cyc[0], period: cyc.len() as u32, count: v.count[0] as u32, nu: f64::from(v.nu[0]) })
+}
+
+/// 行 `@converge(z_0, N)`（文書 3 の F6 の 3）。2D 表示なら、表示範囲から収束先を集め、画素ごとの図（[`EscapeScene`] の `roots`・`converge`）を
+/// [`take_scene`] で `plot` に渡し、収束先の点を描く（`Plot::Points`）。3D 表示では描かずに説明だけ
+pub(crate) fn converge_line(source: &str, params: &Params, space: &crate::equation::Space) -> Result<crate::equation::Plot, String> {
+    let (cr, parts) = converge_parts(source, params)?;
+    let head = format!("収束（{} の漸化式・{} 回まで", cr.rule.name, cr.rule.max_iter);
+    if !crate::equation::flat_view() {
+        crate::expand::set_kind(format!("{head}）"));
+        crate::expand::add_note("収束の図は 2D 表示で描きます");
+        return Ok(crate::equation::Plot::Multi(Vec::new()));
+    }
+    let at = if cr.own { Attractors::default() } else { converge_targets(&cr.rule, VIEW_RECT.with(|r| r.get())) };
+    if cr.own {
+        crate::expand::set_kind(format!("{head}・収束先は点ごと）"));
+        crate::expand::add_note("規則が座標を使うので、収束先が点ごとに違います。|z_{n+1} − z_n| < ε になった回数で塗ります（周期軌道は見ません）");
+    } else {
+        let fixed = at.periods.iter().filter(|&&p| p == 1).count();
+        let mut what = Vec::new();
+        if fixed > 0 {
+            what.push(format!("点 {fixed} 個"));
+        }
+        let mut ps: Vec<u32> = at.periods.iter().copied().filter(|&p| p > 1).collect();
+        ps.dedup();
+        for p in ps {
+            what.push(format!("周期 {p} の軌道 {} 個", at.periods.iter().filter(|&&q| q == p).count()));
+        }
+        if what.is_empty() {
+            crate::expand::set_kind(format!("{head}・収束先 0 個）"));
+            crate::expand::add_note("収束する点・周期軌道が見つかりません（表示範囲の 64 × 64 の点から 500 回まで調べました。周期は 64 まで）");
+        } else {
+            crate::expand::set_kind(format!("{head}・収束先 {}）", what.join("・")));
+        }
+    }
+    let gpu = converge_gpu(&parts, params, &space.complex_params);
+    if gpu.is_err() {
+        crate::expand::add_note("GPU に移せない関数を使うので、粗い画像で描きます");
+    }
+    let points = at.points.iter().map(|z| [z.re, z.im, 0.0]).collect();
+    let info = ConvergeInfo { group: at.group, periods: at.periods, own: cr.own };
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: cr.rule, degree: 0, gpu, roots: Some(at.points), julia: false, iterate: None, converge: Some(info) }));
+    Ok(crate::equation::Plot::Points { points, line: false, sequence: None })
 }

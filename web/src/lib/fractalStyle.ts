@@ -60,6 +60,7 @@ export function savedFractal(o: unknown): FractalOptions | undefined {
   if (box) out.box = box
   const grid = iterateGrid(s.grid)
   if (grid[0] !== ITERATE_DEFAULT_GRID || grid[1] !== ITERATE_DEFAULT_GRID) out.grid = grid
+  if (s.curves === false) out.curves = false
   return Object.keys(out).length > 0 ? out : undefined
 }
 
