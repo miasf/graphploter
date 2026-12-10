@@ -76,6 +76,8 @@ const cases: [string, string][] = [
   ['\\operatorname{crit}\\left(x^3-3x+y^2\\right)', '@crit (x^(3)-3x+y^(2))'],
   ['\\operatorname{cobweb}\\left(a_1,12\\right)', '@cobweb (a_1,12)'],
   ['\\operatorname{orbit}\\left(a_0,b_0,N\\right)', '@orbit (a_0,b_0,N)'],
+  // 脱出時間（文書 3 の F0）
+  ['\\operatorname{escape}\\left(z_0,100\\right)', '@escape (z_0,100)'],
   // 常微分方程式（M9）
   ["x'=-y,\\ y'=x", "x'=-y, y'=x"],
   ['\\dot{x}=10\\left(y-x\\right)', "x'=10(y-x)"],
