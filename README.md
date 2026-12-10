@@ -1773,6 +1773,21 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
       | ヒルベルト曲線 $n = 7$ | 2.000 | 2 |
 
       `core/src/boxdim.rs`・`web/src/lib/dimensionText.ts`
+- **双曲幾何**（ポアンカレ円板。文書 3 の Y0）: 円板 $\lvert z\rvert < 1$ の中を、無限に広い平面と見る。縁は無限に遠く、縁に近いほど同じ長さが短く見える。
+  「まっすぐな線」（測地線）は、縁に直角に交わる円の弧（中心を通るなら直径）。三角形の角の和は $\pi$（180°）より小さく、足りない分 $\pi - (\text{角の和})$ が面積になる
+  （ガウス・ボンネの定理）。点は複素数（`0.3+0.2i`・複素数のスライダー）か組 `(x,y)` で書き、円板の外の点は「双曲平面の点は |p| < 1 にしてください」
+  - 描く行（1 行にそれだけ）: `\operatorname{hline}\left(p,q\right)`（$p, q$ を通る測地線全体。縁から縁まで）、`\operatorname{hseg}\left(p,q\right)`（線分。説明に長さ）、
+    `\operatorname{hpolygon}\left(p_1,p_2,p_3\right)`（多角形の辺。説明に角の和と面積。辺が交わる多角形は面積を出さない）、
+    `\operatorname{hcircle}\left(c,r\right)`（中心 $c$・双曲的な半径 $r$ の円。円板の中ではふつうの円だが、$c$ は見た目の円の中心より縁の側にある。説明に周 $2\pi\sinh r$ と面積 $2\pi(\cosh r - 1)$）
+  - 値（式の中で使える）: `\operatorname{hdist}\left(p,q\right)`（距離 $2\operatorname{artanh}\left\lvert\dfrac{p - q}{1 - \bar p q}\right\rvert$。`\operatorname{hdist}\left(0,0.5\right)` は $\ln 3$）、
+    `\operatorname{hangle}\left(a,b,c\right)`（$b$ での角。$b$ から $a$・$c$ への測地線の接線のなす角、$0$〜$\pi$）。
+    座標を含む式にも使える（2D の `\operatorname{hdist}\left(0,x+iy\right)=1` は双曲的な半径 1 の円）
+  - 動かす: 円板の自己同型 $\varphi(z) = e^{i\theta}\dfrac{z - a}{1 - \bar a z}$ は距離と角を変えない。`f(z)=\frac{z-a}{1-\overline{a}z}` と定義し、
+    $a$ を複素数のスライダーにして `\operatorname{hline}\left(f\left(p\right),f\left(q\right)\right)` と書くと、$a$ をドラッグしても測地線は測地線のまま流れる
+  - ⚙ の「双曲平面の模型」で上半平面 $\operatorname{Im} w > 0$ も選べる（共有リンクに保存する）。点を上半平面の点として読み、円板で計算してから、
+    ケイリー変換 $w = i\dfrac{1 + z}{1 - z}$ で写して描く（測地線は実軸に直角な半円か縦の線。`\operatorname{hdist}\left(i,2i\right)` は $\ln 2$）
+  - 弧は双曲的な長さ $1^\circ$（$\pi/180$）ごとの点で描く（弧の角度ではどこでも $1^\circ$ 以下で、縁の近くは細かくなる）。
+    測地線全体は、原点にいちばん近い点から両側へ双曲的な距離 14.5 まで（縁までの隙間は弧の大きさの約 $10^{-6}$）。`core/src/hyperbolic.rs`
 - **極小曲面**（ワイエルシュトラス・エンネパーの表現。文書 4 の J0）: 石けん膜のように、どこでも平均曲率 $H = 0$ の曲面は、2 つの複素関数 $f, g$ から
   $\mathbf x(z) = \operatorname{Re}\int_{z_0}^{z}\left(\tfrac12 f\,(1 - g^2),\ \tfrac{i}{2} f\,(1 + g^2),\ f g\right) d\zeta$ で作れる（$g$ は法線の向きの立体射影）。
   `\operatorname{weierstrass}\left(f,g\right)`（$f, g$ は $z$ の式）と書く。`core/src/weierstrass.rs`

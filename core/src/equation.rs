@@ -950,6 +950,8 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             "@surface" => return surface_line(source, Some((params, space))),
             "@surfacetext" => return surface_line(&source.replacen("@surfacetext", "@surface", 1), None),
             "@tube" | "@lk" => return knot_line(source, params, space),
+            // 双曲幾何の測地線・線分・多角形・円（文書 3 の Y0）
+            "@hline" | "@hseg" | "@hpolygon" | "@hcircle" => return crate::hyperbolic::hyperbolic_line(source, params),
             _ => {}
         }
     }
@@ -5238,9 +5240,11 @@ fn complex_plane(e: &Expr, params: &Params, space: &Space) -> Result<Option<Plot
     // （実数の定数 `2` や `a` は、今までどおり平面 z = 2 など）
     let point = vars.is_empty();
     if point {
-        let complex = uses_i(e)
+        // ただし値が作りから実数の式（|c|・Re c・hdist(p, q) など。文書 3 の Y0）は、点にせず値にする
+        let complex = (uses_i(e)
             || used.iter().any(|v| space.complex_params.contains(v))
-            || used.iter().any(|v| params.get(v).is_some_and(|c| c.im != 0.0));
+            || used.iter().any(|v| params.get(v).is_some_and(|c| c.im != 0.0)))
+            && !real_by_construction(e, params, space);
         if !complex || used.iter().any(|v| !params.contains_key(v)) {
             return Ok(None);
         }
@@ -5279,6 +5283,25 @@ fn complex_plane(e: &Expr, params: &Params, space: &Space) -> Result<Option<Plot
         None => format!("複素平面の{shape}（横 Re f, 奥 Im f）"),
     };
     Ok(Some(Plot::ComplexPlane { inner: Box::new(inner), label }))
+}
+
+/// 値が作りから実数の式か: 数・実数のパラメータ・`abs`・`Re`・`Im`・`arg` の値と、その和・差・積・商・整数乗・符号
+/// （[`crate::functions::Func::Guard`] は中の値で見る）。`+0i` を足した式（⚙「複素数として評価」）は i が外に残るので当たらない
+fn real_by_construction(e: &Expr, params: &Params, space: &Space) -> bool {
+    use crate::functions::Func;
+    use crate::parser::{BinOp, Constant};
+    let r = |x: &Expr| real_by_construction(x, params, space);
+    match e {
+        Expr::Num(_) => true,
+        Expr::Const(c) => *c != Constant::I,
+        Expr::Var(v) => !space.complex_params.contains(v) && params.get(v).is_some_and(|c| c.im == 0.0),
+        Expr::Neg(a) => r(a),
+        Expr::Bin(BinOp::Pow, a, b) => r(a) && matches!(**b, Expr::Num(k) if k.fract() == 0.0),
+        Expr::Bin(_, a, b) => r(a) && r(b),
+        Expr::Call(Func::Abs | Func::Re | Func::Im | Func::Arg, _) => true,
+        Expr::Call(Func::Guard, args) => args.first().is_some_and(r),
+        _ => false,
+    }
 }
 
 /// 式が虚数単位 i を使っているか
