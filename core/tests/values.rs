@@ -162,3 +162,22 @@ fn same_value_in_2d_and_rotated_views() {
 fn plus_minus_gives_two_values() {
     assert_eq!(values("1 ± 2"), vec![3.0, 2.0, 1.0, 0.0, 2.0, 3.0, 0.0, -1.0, 0.0]);
 }
+
+/// 有限の区間の激しく振動する積分 ∫_0^b sin(x²) dx（≈ √(π/8) − cos(b²)/(2b)）。振動の回数が多すぎて値が出せないのはよいが、
+/// 有限の区間に「上の端までの積分が振動し続けて、極限がありません」と言わない（b = 1000 は「計算の回数の上限」で通る）
+#[test]
+#[ignore = "#260: 端の置き換えの試しで立った nondecay が残り、有限の区間に「収束しません」と言う"]
+fn long_finite_oscillatory_integral_is_not_called_divergent() {
+    for b in [1000.0f64, 10000.0, 1e6] {
+        let src = format!("@int(x,0,{b}) sin(x^2)");
+        let want = (std::f64::consts::PI / 8.0).sqrt() - (b * b).cos() / (2.0 * b);
+        definitions("");
+        match graph_core::equation::compile_with(&src, &graph_core::eval::Params::new(), &graph_core::equation::Space::standard()) {
+            Err(e) => assert!(!e.contains("収束しません") && !e.contains("極限がありません"), "{src}: 有限の区間なのに「{e}」"),
+            Ok(_) => {
+                let v = values(&src);
+                assert!(v.len() == 7 && (v[5] - want).abs() < 1e-6, "{src}: 値も誤りも無い・違う値 {v:?}（{want}）");
+            }
+        }
+    }
+}

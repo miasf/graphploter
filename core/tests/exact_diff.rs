@@ -46,3 +46,19 @@ fn kinks_are_not_reported() {
     let r = evaluate("@at(@diff(x) abs(x)^3, x, 0)", &params);
     assert!(matches!(&r.outcome, Outcome::Found(_) | Outcome::NotFound(_)), "{r:?}");
 }
+
+/// 1/x の導関数 −1/x² の x = 0 の左右の極限はどちらも −∞（同じ）。「存在しない」はよいが、「左からの極限 −∞ と右からの極限 −∞ が違います」と言わない
+/// （convert.rs の左右の極限の match で、同じ無限大の組が「違う」の腕に落ちる）
+#[test]
+#[ignore = "#264: 左右が同じ無限大の組も「が違います」の腕に落ちる"]
+fn same_infinite_limits_are_not_called_different() {
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    for src in ["@at(@diff(x) 1/x, x, 0)", "@at(@diff(x) -1/x^3, x, 0)"] {
+        let r = evaluate(src, &params);
+        match &r.outcome {
+            Outcome::NotExist(s) => assert!(!s.contains("が違います"), "{src}: {s}"),
+            other => assert!(matches!(other, Outcome::NotFound(_)), "{src}: {other:?}"),
+        }
+    }
+}
