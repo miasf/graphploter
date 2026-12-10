@@ -79,6 +79,8 @@ export interface SavedItem {
   weierstrassPolar?: boolean
   /** 周転円を k の順に並べるか（文書 4 の E1。古い保存データには無い。無ければ半径の大きい順） */
   epicyclesByK?: boolean
+  /** IFS のカオス・ゲームの点の数（文書 3 の I1。古い保存データには無い。無ければ既定の 100,000） */
+  ifsPoints?: number
   /** 軌跡の行の残像・作図の線（文書 6 の L2。古い保存データには無い。無ければどちらも出す） */
   locusTrail?: boolean
   locusConstruction?: boolean

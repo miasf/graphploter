@@ -169,6 +169,8 @@
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
     onWeierstrassPolar?: (on: boolean) => void
     onEpicyclesByK?: (on: boolean) => void
+    /** IFS のカオス・ゲームの点の数を変える（文書 3 の I1） */
+    onIfsPoints?: (n: number) => void
     /** 軌跡の行（文書 6 の L2）: 残像を残すか・作図の線を描くか・残像を消す */
     onLocusTrail?: (on: boolean) => void
     onLocusConstruction?: (on: boolean) => void
@@ -374,6 +376,7 @@
     onSurfaceModel,
     onWeierstrassPolar,
     onEpicyclesByK,
+    onIfsPoints,
     onLocusTrail,
     onLocusConstruction,
     onClearLocusTrail,
@@ -2762,6 +2765,28 @@
               <input type="checkbox" checked={item.epicyclesByK ?? false} onchange={(e) => onEpicyclesByK(e.currentTarget.checked)} />
               k = 1, −1, 2, −2, … の順に並べる（オフなら c₀ の後を半径の大きい順。N 個に入る円が変わります）
             </label>
+          {/if}
+          {#if onIfsPoints && (item.ifsPoints || /^IFS（.*カオス・ゲーム/.test(item.kind ?? ''))}
+            <!-- IFS のカオス・ゲームの点の数（文書 3 の I1） -->
+            <label class="check">
+              点の数
+              <input
+                type="number"
+                min="1000"
+                max="1000000"
+                step="10000"
+                value={item.ifsPoints ?? 100000}
+                aria-label="IFS のカオス・ゲームの点の数"
+                onchange={(e) => {
+                  const n = Math.round(e.currentTarget.valueAsNumber)
+                  if (Number.isFinite(n)) onIfsPoints(Math.min(1000000, Math.max(1000, n)))
+                }}
+              />
+            </label>
+            <p class="hint">
+              写像を、ヤコビ行列式の大きさに比例した確率（最小 1%）で選んでは当てた点を何個描くか（1,000〜1,000,000。既定 100,000）。
+              乱数の種は決めてあるので、同じ式なら同じ点になります
+            </p>
           {/if}
           {#if onWeierstrassPolar && /^極小曲面/.test(item.kind ?? '')}
             <label class="check">

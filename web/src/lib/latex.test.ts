@@ -84,6 +84,10 @@ const cases: [string, string][] = [
   [String.raw`\operatorname{lsystem}\left(\text{X},\text{X=F[+X][-X]FX,F=FF},25.7^{\circ},5\right)`, '@lsystem ("X","X=F[+X][-X]FX,F=FF",25.7^(°),5)'],
   // MathLive が文字の代わりに書き出す命令（\textendash・\textbar・\lbrack）
   [String.raw`\operatorname{lsystem}\left(\text{F},\text{F=F\textendash F\textbar\lbrack F\rbrack},60^{\circ},2\right)`, '@lsystem ("F","F=F--F|[F]",60^(°),2)'],
+  // IFS（文書 3 の I1）: 写像の関数の名前の並びと、深さ n
+  ['\\operatorname{ifs}\\left(f,g,h\\right)', '@ifs (f,g,h)'],
+  ['\\operatorname{ifs}\\left(f_1,f_2,f_3,f_4\\right)', '@ifs (f_1,f_2,f_3,f_4)'],
+  ['\\operatorname{ifs}\\left(f,g,h,n\\right)', '@ifs (f,g,h,n)'],
   // lsystem の無い行の \text{…} は、今までどおり名前・言葉
   [String.raw`\text{F}+1`, 'F +1'],
   [String.raw`\sin30^{\circ}`, 'sin 30^(°)'],

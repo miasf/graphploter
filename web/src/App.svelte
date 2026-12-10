@@ -1112,6 +1112,7 @@
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
+      ifsPoints: it.ifsPoints,
       // 軌跡の行の残像・作図の線（L2）: 既定は出す。消したときだけ残す
       locusTrail: it.locusTrail === false ? false : undefined,
       locusConstruction: it.locusConstruction === false ? false : undefined,
@@ -1232,6 +1233,7 @@
         riemannSurface: si.riemannSurface === true ? true : undefined,
         complexZ: si.complexZ === true ? true : undefined,
         riemannSheets: savedRiemannSheets(si.riemannSheets),
+        ifsPoints: savedIfsPoints(si.ifsPoints),
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
@@ -2312,6 +2314,8 @@
     if (flat && item.knotDiagram) req.knotGap = knotGapFor(item)
     // リーマン面（文書 1 の R2）の打ち切りの枚数（D2。既定の 3 枚なら付けない）
     if (riemannOn(item, flat) && item.riemannSheets) req.riemannSheets = item.riemannSheets
+    // IFS のカオス・ゲームの点の数（文書 3 の I1。既定の 10 万なら付けない）
+    if (item.ifsPoints) req.ifsPoints = item.ifsPoints
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
     // 点を調べる（文書 11 の PT1。2D・3D の領域の行。計算エンジンが判定・距離・球と集合の重なりを返す）
     const probe = probeFor(item)
@@ -2630,7 +2634,7 @@
       : res.vectorLimit || res.preimageLimit
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない
       : res.mesh.curve
-      ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') ? 9 : 3)).toLocaleString()} 個の点`
+      ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') ? 9 : 3)).toLocaleString()} 個の点`
       : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
@@ -4674,6 +4678,19 @@
   function setSetTerms(item: PlotItem, n: number | undefined) {
     item.setTerms = savedTerms(n)
     schedule(item, 0)
+  }
+
+  /** IFS のカオス・ゲームの点の数を変えたとき（文書 3 の I1。計算し直す） */
+  function setIfsPoints(item: PlotItem, n: number | undefined) {
+    item.ifsPoints = savedIfsPoints(n)
+    schedule(item, 0)
+  }
+
+  /** 保存した IFS の点の数（1,000〜1,000,000 の整数。既定の 100,000・壊れた値は無し。文書 3 の I1） */
+  function savedIfsPoints(n: unknown): number | undefined {
+    if (typeof n !== 'number' || !Number.isFinite(n)) return undefined
+    const k = Math.min(1_000_000, Math.max(1000, Math.round(n)))
+    return k === 100_000 ? undefined : k
   }
 
   /** 保存した点の列の項の数（10〜100,000 の整数。既定の 2,000・壊れた値は無し。文書 11 の PT3） */
@@ -7636,6 +7653,7 @@
             }}
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
+            onIfsPoints={(n) => setIfsPoints(item, n)}
             onLocusTrail={(on) => setLocusTrail(item, on)}
             onLocusConstruction={(on) => setLocusConstruction(item, on)}
             onLocusEquation={(on) => setLocusEquation(item, on)}

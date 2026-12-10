@@ -34,6 +34,7 @@ pub mod fractal;
 pub mod integrate;
 pub mod logic;
 pub mod lsystem;
+pub mod ifs;
 pub mod functions;
 pub mod gpu2d;
 pub mod interval;
@@ -2298,6 +2299,8 @@ pub fn plot(
         equation::set_conformal_style(polar, lines);
     }
     equation::set_epicycles_order(!EPICYCLES_BY_K.with(|s| s.replace(false)));
+    // IFS のカオス・ゲームの点の数（文書 3 の I1。[`ifs_style`]）
+    ifs::set_points(IFS_POINTS.with(|s| s.replace(0)) as usize);
     // 流れの絵（B0）。build の後にこれを見て画像を作る（LIC は B3、吸引域は B5）
     let flow = FLOW_STYLE.with(|s| s.borrow_mut().take());
     let ftle_opt = FTLE_STYLE.with(|s| s.replace(FtleStyle::default()));
@@ -3540,6 +3543,17 @@ fn probe_info(pr: &ProbeSpec, r: &boundary::Probe, dims: usize, approx: bool) ->
 #[wasm_bindgen]
 pub fn epicycles_style(by_k: bool) {
     EPICYCLES_BY_K.with(|s| s.set(by_k));
+}
+
+thread_local! {
+    /// 次の [`plot`] の IFS のカオス・ゲームの点の数（[`ifs_style`]。0 なら既定）
+    static IFS_POINTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// 次の [`plot`] だけに効く、IFS `ifs(f, g, h)` のカオス・ゲームの点の数（文書 3 の I1）。0 なら既定の 10 万、上限 100 万
+#[wasm_bindgen]
+pub fn ifs_style(points: u32) {
+    IFS_POINTS.with(|s| s.set(points));
 }
 
 /// 次の [`plot`] だけに効く、写像の行 `z ↦ f(z)` の格子（文書 4 の C0・D2）。`polar` なら極の格子 $z = r e^{i\theta}$、

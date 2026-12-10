@@ -7802,6 +7802,23 @@ pub fn rewrite_inverse(l: Expr, r: Expr) -> (Expr, Expr) {
     (l, r)
 }
 
+/// 定義した関数 `name` の引数の数（`f(x, y) = …` も、合成 `h = f ∘ g` も）。関数でなければ None（文書 3 の I1 の IFS の写像）
+pub fn function_arity(name: &str) -> Option<usize> {
+    let defs = current();
+    match defs.get(name) {
+        Some(Def::Function { args, .. }) => Some(args.len()),
+        Some(Def::Value(_)) => {
+            let params = Params::new();
+            let mut x = Expander::new(&defs, &params);
+            match x.def_value(name) {
+                Ok(Some(Val::Fn { arity, .. })) => Some(arity),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
+}
+
 /// 定義の行（左辺が `f(x, y)`（定義と同じ仮引数）か、引数の無い定義の名前）なら、(名前, 引数の数, 値が組か)。
 /// 展開できない定義（自分自身を使うなど）は、引数の数だけ返す（描くときに誤りが出る）
 pub fn definition_line(l: &Expr) -> Option<(String, usize, bool)> {

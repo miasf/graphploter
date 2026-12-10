@@ -383,3 +383,227 @@ fn lsystem_through_plot() {
     .unwrap_or_else(|_| panic!("描けない"));
     assert!(m.kind().starts_with("L システム（3 回・線分 64 本）"), "{}", m.kind());
 }
+
+// ---- I1: IFS（写像の並びの点群） ----
+
+use graph_core::ifs::{chaos_game, ifs_of_line, level_points, similarity_ratios, Ifs, SEED};
+
+/// シェルピンスキーの三角形の頂点 v₀ = (0, 0)・v₁ = (1, 0)・v₂ = (1/2, √3/2) と、写像 p ↦ (p + v_k)/2
+const SIERPINSKI: &str = "f(x, y) = (x/2, y/2)\ng(x, y) = ((x + 1)/2, y/2)\nh(x, y) = ((x + 1/2)/2, (y + sqrt(3)/2)/2)";
+/// バーンズリーのシダ（茎の写像 f₁ は行列式 0）
+const FERN: &str = "f_1(x, y) = (0, 0.16 y)\nf_2(x, y) = (0.85 x + 0.04 y, -0.04 x + 0.85 y + 1.6)\nf_3(x, y) = (0.2 x - 0.26 y, 0.23 x + 0.22 y + 1.6)\nf_4(x, y) = (-0.15 x + 0.28 y, 0.26 x + 0.24 y + 0.44)";
+
+/// 定義の行 `defs` を入れて、行 `line` の写像の並びと深さを作る
+fn ifs(line: &str, defs: &str, list: &[(&str, f64)]) -> Result<(Ifs, Option<u32>), String> {
+    let p = params(list);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    ifs_of_line(line, &p)
+}
+
+/// 行を描いた点（画面と同じく、定義の一覧に描く行も入れる）
+fn ifs_points(line: &str, defs: &str, list: &[(&str, f64)]) -> Result<Vec<[f64; 3]>, String> {
+    let p = params(list);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(&format!("{defs}\n{line}"), &p));
+    match compile_with(line, &p, &Space::standard())? {
+        Plot::Points { points, line: false, .. } => Ok(points),
+        _ => Err("点にならない".into()),
+    }
+}
+
+const SQRT3_2: f64 = 0.866_025_403_784_438_6;
+
+/// 三角形 v₀ v₁ v₂ の中か（重心座標が −eps 以上）
+fn in_triangle(p: &[f64; 3], eps: f64) -> bool {
+    let b2 = p[1] / SQRT3_2;
+    let b1 = p[0] - 0.5 * b2;
+    let b0 = 1.0 - b1 - b2;
+    b0 >= -eps && b1 >= -eps && b2 >= -eps && p[2] == 0.0
+}
+
+#[test]
+fn sierpinski_depth() {
+    let pts = ifs_points("@ifs(f, g, h, 6)", SIERPINSKI, &[]).unwrap();
+    assert_eq!(pts.len(), 729);
+    assert_eq!(graph_core::expand::kind_label().unwrap_or_default(), "IFS（写像 3 個・深さ 6・729 点）");
+    // 始点は f の不動点 v₀。深さ 6 の点は Σ v_{i_k}/2^k（729 個の小さな三角形の v₀ の角）
+    let v = [[0.0, 0.0], [1.0, 0.0], [0.5, SQRT3_2]];
+    let mut want: Vec<[f64; 2]> = vec![[0.0, 0.0]];
+    for _ in 0..6 {
+        want = want.iter().flat_map(|p| v.iter().map(move |q| [(p[0] + q[0]) / 2.0, (p[1] + q[1]) / 2.0])).collect();
+    }
+    let key = |p: [f64; 2]| ((p[0] * 1e9).round() as i64, (p[1] * 1e9).round() as i64);
+    let mut a: Vec<_> = pts.iter().map(|p| key([p[0], p[1]])).collect();
+    a.sort();
+    a.dedup();
+    assert_eq!(a.len(), 729, "重なった点がある");
+    for p in &pts {
+        let d = want.iter().map(|q| (p[0] - q[0]).hypot(p[1] - q[1])).fold(f64::INFINITY, f64::min);
+        assert!(d < 1e-12, "{p:?} は頂点から {d}");
+    }
+    // 深さ 0 は始点だけ。深さはスライダーで書ける
+    assert_eq!(ifs_points("@ifs(f, g, h, 0)", SIERPINSKI, &[]).unwrap().len(), 1);
+    assert_eq!(ifs_points("@ifs(f, g, h, n)", SIERPINSKI, &[("n", 3.0)]).unwrap().len(), 27);
+}
+
+#[test]
+fn sierpinski_chaos_game() {
+    let pts = ifs_points("@ifs(f, g, h)", SIERPINSKI, &[]).unwrap();
+    assert_eq!(pts.len(), 100_000);
+    assert_eq!(graph_core::expand::kind_label().unwrap_or_default(), "IFS（写像 3 個・カオス・ゲーム 100000 点）");
+    assert!(pts.iter().all(|p| in_triangle(p, 1e-9)), "三角形の外の点がある");
+    // 真ん中の穴（頂点が辺の中点の三角形の内側）には入らない
+    let hole = |p: &[f64; 3]| {
+        let q = [2.0 * (p[0] - 0.25), 2.0 * p[1], 0.0];
+        // 真ん中の逆さの三角形は、上下を返すと v₀ v₁ v₂ の半分
+        let r = [q[0], SQRT3_2 - q[1], 0.0];
+        in_triangle(&r, -1e-3)
+    };
+    assert_eq!(pts.iter().filter(|p| hole(p)).count(), 0);
+    // 3 つの写像がほぼ同じ割合で選ばれる（行列式が同じ）: 3 つの角の小さな三角形に 1/3 ずつ
+    let low_left = pts.iter().filter(|p| p[0] + p[1] / (2.0 * SQRT3_2) < 0.5 && p[1] < SQRT3_2 / 2.0).count();
+    assert!((low_left as f64 / 1e5 - 1.0 / 3.0).abs() < 0.01, "{low_left}");
+}
+
+#[test]
+fn chaos_game_is_reproducible() {
+    let a = ifs_points("@ifs(f_1, f_2, f_3, f_4)", FERN, &[]).unwrap();
+    let b = ifs_points("@ifs(f_1, f_2, f_3, f_4)", FERN, &[]).unwrap();
+    assert_eq!(a.len(), b.len());
+    assert!(a.iter().zip(&b).all(|(p, q)| p.iter().zip(q).all(|(x, y)| x.to_bits() == y.to_bits())), "同じ式で点が違う");
+    // 種を変えると違う列
+    let (f, _) = ifs("@ifs(f, g, h)", SIERPINSKI, &[]).unwrap();
+    let c = chaos_game(&f, 2000, SEED).unwrap();
+    let d = chaos_game(&f, 2000, SEED + 1).unwrap();
+    assert_ne!(c, d);
+}
+
+#[test]
+fn fern_weights() {
+    let (f, depth) = ifs("@ifs(f_1, f_2, f_3, f_4)", FERN, &[]).unwrap();
+    assert_eq!((f.len(), f.dim, depth), (4, 2, None));
+    // 選ぶ重みはヤコビ行列式の絶対値に比例（0、0.7241、0.1038、0.1088）。茎の f₁ も最小 1% は選ぶ
+    let w = f.weights();
+    let raw = [0.01, 0.7241 / 0.9367, 0.1038 / 0.9367, 0.1088 / 0.9367];
+    let s: f64 = raw.iter().sum();
+    for (a, b) in w.iter().zip(raw) {
+        assert!((a - b / s).abs() < 1e-6, "{w:?}");
+    }
+    // 茎（x = 0、0 ≤ y ≤ 0.16 × 10）の点もある。シダは −2.2 < x < 2.7、0 ≤ y < 10 に収まる
+    let pts = chaos_game(&f, 100_000, SEED).unwrap();
+    let stem = pts.iter().filter(|p| p[0] == 0.0).count();
+    assert!(stem > 500 && stem < 1500, "{stem}");
+    assert!(pts.iter().all(|p| p[0] > -2.2 && p[0] < 2.7 && p[1] >= 0.0 && p[1] < 10.0));
+}
+
+#[test]
+fn one_and_three_dimensions() {
+    // カントール集合（1 次元。横の座標に置く）: 深さ 5 で 32 点、どれも 3⁵ 倍すると整数で、3 進の 1 の桁が無い
+    let cantor = "f(x) = x/3\ng(x) = x/3 + 2/3";
+    let pts = ifs_points("@ifs(f, g, 5)", cantor, &[]).unwrap();
+    assert_eq!(pts.len(), 32);
+    assert_eq!(graph_core::expand::kind_label().unwrap_or_default(), "IFS（1 次元・写像 2 個・深さ 5・32 点）");
+    for p in &pts {
+        assert!(p[1] == 0.0 && p[2] == 0.0);
+        let k = p[0] * 243.0;
+        assert!((k - k.round()).abs() < 1e-9, "{p:?}");
+        let mut k = k.round() as i64;
+        for _ in 0..5 {
+            assert_ne!(k % 3, 1, "{p:?}");
+            k /= 3;
+        }
+    }
+    // シェルピンスキーの四面体（3 次元）: カオス・ゲームの点が四面体の中
+    let tetra = "a(x, y, z) = (x/2, y/2, z/2)\nb(x, y, z) = ((x + 1)/2, y/2, z/2)\nc(x, y, z) = (x/2, (y + 1)/2, z/2)\nd(x, y, z) = (x/2, y/2, (z + 1)/2)";
+    let pts = ifs_points("@ifs(a, b, c, d)", tetra, &[]).unwrap();
+    assert_eq!(graph_core::expand::kind_label().unwrap_or_default(), "IFS（3 次元・写像 4 個・カオス・ゲーム 100000 点）");
+    assert!(pts.iter().all(|p| p.iter().all(|&v| v >= -1e-12) && p.iter().sum::<f64>() <= 1.0 + 1e-12));
+    assert_eq!(ifs_points("@ifs(a, b, c, d, 4)", tetra, &[]).unwrap().len(), 256);
+}
+
+#[test]
+fn similarity() {
+    let (f, _) = ifs("@ifs(f, g, h)", SIERPINSKI, &[]).unwrap();
+    let r = similarity_ratios(&f).unwrap();
+    assert!(r.iter().all(|r| (r - 0.5).abs() < 1e-9), "{r:?}");
+    // 回転を含む相似（1/√2 倍して 45° 回す）・鏡映も相似。縮小率 1/√2
+    let rot = "f(x, y) = ((x - y)/2, (x + y)/2)\ng(x, y) = ((x + y)/2 + 1/2, (x - y)/2)";
+    let (f, _) = ifs("@ifs(f, g)", rot, &[]).unwrap();
+    let r = similarity_ratios(&f).unwrap();
+    assert!(r.iter().all(|r| (r - std::f64::consts::FRAC_1_SQRT_2).abs() < 1e-9), "{r:?}");
+    // シダ（縦横で縮み方が違う）・非線形の写像は相似でない
+    let (f, _) = ifs("@ifs(f_1, f_2, f_3, f_4)", FERN, &[]).unwrap();
+    assert!(similarity_ratios(&f).is_none());
+    let (f, _) = ifs("@ifs(f, g)", "f(x, y) = (x/2, y/2)\ng(x, y) = (x^2/2 + 1/2, y/2)", &[]).unwrap();
+    assert!(similarity_ratios(&f).is_none());
+    // 1 次元のカントール集合は 1/3
+    let (f, _) = ifs("@ifs(f, g)", "f(x) = x/3\ng(x) = 2/3 - x/3", &[]).unwrap();
+    assert_eq!(similarity_ratios(&f).map(|r| r.iter().map(|v| (v * 3.0).round()).collect::<Vec<_>>()), Some(vec![1.0, 1.0]));
+}
+
+#[test]
+fn ifs_errors() {
+    let err = |line: &str, defs: &str, list: &[(&str, f64)]| ifs_points(line, defs, list).unwrap_err();
+    // 深さの点が多すぎる（3¹³ > 10⁶）は、作る前に誤り（すぐ返る）
+    let t = std::time::Instant::now();
+    assert_eq!(err("@ifs(f, g, h, 13)", SIERPINSKI, &[]), "IFS の点が多すぎます（深さ n を小さく）");
+    assert!(t.elapsed().as_secs_f64() < 0.5);
+    assert_eq!(ifs_points("@ifs(f, g, h, 12)", SIERPINSKI, &[]).unwrap().len(), 531_441);
+    assert!(err("@ifs(f, g, h, 1.5)", SIERPINSKI, &[]).contains("0〜64 の整数"));
+    assert!(err("@ifs(f, g, h, -1)", SIERPINSKI, &[]).contains("0〜64 の整数"));
+    // 引数の数の違う写像が混ざる
+    assert!(err("@ifs(f, k)", "f(x, y) = (x/2, y/2)\nk(x) = x/3", &[]).contains("そろっていません"));
+    // 値の数が引数と違う
+    assert!(err("@ifs(f)", "f(x, y) = x/2", &[]).contains("2 個の組"));
+    // 定義していない名前
+    // 最後の名前は、深さのスライダーにもなる（画面はこの文でスライダーを足すボタンを出す）
+    assert!(err("@ifs(f, g, q)", SIERPINSKI, &[]).starts_with("変数 'q' はここでは使えません（IFS の深さ n ならスライダーに"));
+    assert!(err("@ifs(f, q, h)", SIERPINSKI, &[]).contains("q が関数として定義されていません"));
+    assert!(err("@ifs(2)", SIERPINSKI, &[]).contains("ifs(f, g, h)"));
+    // 縮まない写像は始点が求まらない
+    assert!(err("@ifs(f)", "f(x, y) = (3 x + 1, y)", &[]).contains("始点が求まりません"));
+}
+
+#[test]
+fn ifs_parameters() {
+    // 写像の中のパラメータ（スライダー）も使える。r = 1/3 で 2 つの写像 → カントール集合の深さ 2 は 4 点
+    let defs = "f(x) = r x\ng(x) = r x + 1 - r";
+    let pts = ifs_points("@ifs(f, g, 2)", defs, &[("r", 1.0 / 3.0)]).unwrap();
+    let mut xs: Vec<f64> = pts.iter().map(|p| (p[0] * 9.0).round()).collect();
+    xs.sort_by(f64::total_cmp);
+    assert_eq!(xs, vec![0.0, 2.0, 6.0, 8.0]);
+    // 合成 h = f ∘ g も写像にできる
+    let pts = ifs_points("@ifs(f, k, 1)", "f(x) = x/3\ng(x) = x/3 + 2/3\nk = f ∘ g", &[]).unwrap();
+    assert_eq!(pts.len(), 2);
+}
+
+#[test]
+fn ifs_through_plot() {
+    // 画面と同じ道（definitions に描く行も入れる・2D 表示）。点の数は ifs_style（次の plot の 1 回だけ）
+    let line = "@ifs(f, g, h)";
+    let run = || {
+        graph_core::definitions(&format!("{SIERPINSKI}\n{line}"));
+        graph_core::plot(
+            line, &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2],
+            &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("描けない"))
+    };
+    graph_core::ifs_style(5000);
+    assert_eq!(run().kind(), "IFS（写像 3 個・カオス・ゲーム 5000 点）");
+    assert_eq!(run().kind(), "IFS（写像 3 個・カオス・ゲーム 100000 点）");
+    graph_core::ifs_style(5_000_000);
+    assert_eq!(run().kind(), "IFS（写像 3 個・カオス・ゲーム 1000000 点）");
+}
+
+/// カオス・ゲームの 10 万点で 100 ms 以内（ネイティブ。時間だけを測るので、ふだんは飛ばす。CLAUDE.md）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn chaos_game_is_fast() {
+    let (f, _) = ifs("@ifs(f_1, f_2, f_3, f_4)", FERN, &[]).unwrap();
+    let t = std::time::Instant::now();
+    let pts = chaos_game(&f, 100_000, SEED).unwrap();
+    let ms = t.elapsed().as_secs_f64() * 1000.0;
+    println!("シダの 10 万点: {ms:.1} ms");
+    assert_eq!(pts.len(), 100_000);
+    assert!(ms < 100.0, "{ms} ms");
+}
