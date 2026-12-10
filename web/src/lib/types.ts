@@ -1009,6 +1009,8 @@ export interface MeshData {
   poi?: Float64Array
   /** 2D 表示で、縦の座標を使う行か（y = x^2 + z など。札の座標を (x, y, 0) にする。文書 15 の D5） */
   usesVertical?: boolean
+  /** 脱出時間の行で、規則が多項式でない（深い拡大に入らない。文書 3 の K2）。無ければ省略 */
+  noDeep?: boolean
   /** 2D 表示の不等式の領域の境目の線（実線。点の列で、途切れる所に NaN）。無ければ省略 */
   outline?: Float32Array
   /** outline の点ごとの値（ベクトル場の流線の大きさ ‖F‖。valueRange の色の対応表で塗る）。無ければ省略 */

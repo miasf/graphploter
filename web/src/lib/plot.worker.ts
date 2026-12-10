@@ -1022,6 +1022,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const mesh = {
       ...(poi && poi.length > 0 ? { poi } : {}),
       ...(fractal ? { fractal } : {}),
+      // 脱出時間の行で、規則が多項式でない（深い拡大の摂動法が使えない。文書 3 の K2）
+      ...(fractal && !fractal.kind && !r.fractal_deep() ? { noDeep: true } : {}),
       ...(verticalOf.get(itemId) ? { usesVertical: true } : {}),
       ...(gpu2d ? { gpu2d } : {}),
       ...(gpu3d ? { gpu3d } : {}),

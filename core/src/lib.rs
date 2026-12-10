@@ -88,6 +88,7 @@ pub mod multiradial;
 mod sampled;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
+pub mod perturb;
 
 use wasm_bindgen::prelude::*;
 
@@ -621,6 +622,10 @@ impl MeshResult {
     /// 脱出時間の図が、ジュリア集合の小窓（文書 3 の F4）に使える行か（初項が座標を使わず規則が座標を使う・GPU で描ける）
     pub fn fractal_julia(&self) -> bool {
         self.fractal.as_ref().is_some_and(|f| f.julia)
+    }
+    /// 脱出時間の図が、深い拡大（文書 3 の K2 の摂動法）に入れる行か（規則が z と c = x + iy の多項式）
+    pub fn fractal_deep(&self) -> bool {
+        self.fractal.as_ref().is_some_and(|f| f.deep_ok)
     }
     /// 同じく、`fStart`・`fStep` の GLSL（GPU に移せない式では空。そのときは予備の画像 [`MeshResult::take_fractal_raster`]）
     pub fn fractal_glsl(&self) -> String {
@@ -2548,6 +2553,14 @@ fn plot_body(
                 }
                 // ニュートン法の図（文書 3 の F3）
                 Some(roots) => fractal::newton_fallback(&sc.rule, roots, rect, max_iter),
+                // 深い拡大: 摂動法の CPU の画像（文書 3 の K2。範囲は画面の座標のまま）。多項式でない規則は f64 の画像と説明
+                None if deep.is_some() => {
+                    let d = deep.as_ref().expect("深い拡大");
+                    perturb::deep_fallback(&sc.rule, &d.re, &d.im, d.k, local_rect, max_iter, fractal_radius, sc.degree).unwrap_or_else(|e| {
+                        expand::add_note(&e);
+                        fractal::escape_fallback(&sc.rule, rect, max_iter, fractal_radius, sc.degree)
+                    })
+                }
                 // 脱出時間の画素の数も時間で決める（F4 で直した。約 1 秒）
                 None => fractal::escape_fallback(&sc.rule, rect, max_iter, fractal_radius, sc.degree),
             };
@@ -2572,7 +2585,9 @@ fn plot_body(
                 r
             });
             let julia = sc.julia && deep.is_none();
-            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia, iterate: sc.iterate.is_some(), motion, converge: sc.converge }))
+            // 深い拡大に入れるか（文書 3 の K2: 規則が多項式なら摂動法で描ける）
+            let deep_ok = sc.roots.is_none() && perturb::poly_rule(&sc.rule).is_ok();
+            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia, iterate: sc.iterate.is_some(), motion, converge: sc.converge, deep_ok }))
         })
         .transpose()
         .map_err(|e| JsError::new(&e))?;
@@ -3969,6 +3984,8 @@ struct FractalOut {
     motion: Option<fractal::MotionPath>,
     /// 収束の図（文書 3 の F6 の 3）なら、収束先の点（`roots`）ごとの軌道の番号など
     converge: Option<fractal::ConvergeInfo>,
+    /// 脱出時間の規則が多項式で、深い拡大（摂動法。文書 3 の K2）に入れるか
+    deep_ok: bool,
 }
 
 thread_local! {

@@ -57,6 +57,18 @@ enum Op {
     Limit(Arc<crate::pointwise::PointwiseLimit>, Vec<usize>),
 }
 
+/// 命令を外から読む形（[`Program::view`]。引数は何番目の命令の結果か）
+#[derive(Debug, Clone)]
+pub enum OpView {
+    Const(C),
+    Var(usize),
+    Neg(usize),
+    Bin(BinOp, usize, usize),
+    Call(Func, Vec<usize>),
+    /// 点ごとの極限など、式の形で読めない命令
+    Other,
+}
+
 /// 同じ命令を見つけるためのキー（[`Op`] と同じ形。定数は値のビット）
 #[derive(PartialEq, Eq, Hash)]
 enum OpKey {
@@ -1061,6 +1073,27 @@ impl Program {
     /// この式で使われたパラメータの名前
     pub fn used_params(&self) -> &[String] {
         &self.used_params
+    }
+
+    /// 命令列を外から読む形（文書 3 の K2: 規則を多項式に展開する [`crate::perturb`]）。
+    /// 命令の並びと、結果の命令の番号。引数の番号は並びの中の位置（前の命令だけを指す）
+    pub fn view(&self) -> (Vec<OpView>, usize) {
+        let ops = self
+            .code
+            .ops
+            .iter()
+            .map(|op| match op {
+                Op::Const(c) => OpView::Const(*c),
+                Op::Var(k) => OpView::Var(*k),
+                Op::Neg(a) => OpView::Neg(*a),
+                Op::Bin(o, a, b) => OpView::Bin(*o, *a, *b),
+                Op::Call1(f, a) => OpView::Call(*f, vec![*a]),
+                Op::Call2(f, a, b) => OpView::Call(*f, vec![*a, *b]),
+                Op::CallN(f, args) => OpView::Call(*f, args.clone()),
+                Op::Limit(..) => OpView::Other,
+            })
+            .collect();
+        (ops, self.code.outs[0])
     }
 
     /// 多数の点でまとめて計算する。

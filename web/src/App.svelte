@@ -1763,6 +1763,8 @@
   let deepSize = $state.raw<{ w: number; h: number } | null>(null)
   /** 返事で分かった脱出時間の行 */
   let escapeIds = $state.raw<Set<number>>(new Set())
+  /** 脱出時間の行のうち、規則が多項式でない行（深い拡大の摂動法が使えないので、入らない。文書 3 の K2） */
+  let noDeepIds = $state.raw<Set<number>>(new Set())
   /** 開くときに読んだ深い拡大（restore → 開く処理の最後で置く） */
   let restoredDeep: DeepSaved | undefined
   /** 深い拡大の画面を開き直している最中（その跳びでは深い拡大をやめない） */
@@ -1776,7 +1778,7 @@
    * 行の誤りは見ない（開いた直後、定義の行の計算を待つ間の一瞬の誤りで、深い拡大から出ないように）
    */
   function deepCapable(): boolean {
-    return flat && VIEW2D && planeOf(space) === 2 && !surfaceSys() && items.some((it) => it.visible && (escapeIds.has(it.id) || isEscapeLine(it)))
+    return flat && VIEW2D && planeOf(space) === 2 && !surfaceSys() && items.some((it) => it.visible && (escapeIds.has(it.id) || isEscapeLine(it)) && !noDeepIds.has(it.id))
   }
   /** 深い拡大の間も計算する行（脱出時間の行・スライダーの行・定義の行。描くのは脱出時間の行だけ） */
   function deepComputes(it: PlotItem): boolean {
@@ -2723,6 +2725,7 @@
     } else if (!flat || !/^(脱出時間|ニュートン法|反復の写像|収束)/.test(res.kind)) item.iterateState = undefined
     // ジュリア集合の小窓に使える行か（文書 3 の F4。2D の結果だけが知っている。3D の結果では前の値を残す）
     if (res.mesh.fractal) item.juliaAvailable = !!res.mesh.fractal.julia
+    else if (!/^脱出時間/.test(res.kind)) item.juliaAvailable = false
     // 脱出時間の行（深い拡大に入れるか。文書 3 の K1）
     const escapeNow = !!res.mesh.fractal && !res.mesh.fractal.kind
     if (escapeNow !== escapeIds.has(item.id)) {
@@ -2731,7 +2734,14 @@
       else next.delete(item.id)
       escapeIds = next
     }
-    else if (!/^脱出時間/.test(res.kind)) item.juliaAvailable = false
+    // 規則が多項式でない脱出時間の行（深い拡大に入らない。文書 3 の K2）
+    const noDeepNow = !!res.mesh.noDeep
+    if (noDeepNow !== noDeepIds.has(item.id)) {
+      const next = new Set(noDeepIds)
+      if (noDeepNow) next.add(item.id)
+      else next.delete(item.id)
+      noDeepIds = next
+    }
     if (!res.mesh.transformOnly) {
       item.gpuAvailable = !!(res.mesh.gpu3d || res.mesh.gpu2d)
       item.curvatureAvailable = res.mesh.curvatureAvailable ?? false

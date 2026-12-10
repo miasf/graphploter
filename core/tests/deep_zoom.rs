@@ -285,13 +285,14 @@ fn escape_plot(domain: [f64; 4]) -> graph_core::MeshResult {
 }
 
 #[test]
-fn deep_view_draws_with_f64_image() {
+fn deep_view_draws_with_perturbation_image() {
     use graph_core::fractal::{degree, escape_raster, escape_rule_of_line};
     // ふつうの表示範囲: GPU の GLSL だけ（予備の画像なし）
     let m = escape_plot([-2.5, 1.0, -1.25, 1.25]);
     assert!(!m.fractal_glsl().is_empty() && m.fractal_raster_info().is_empty());
     assert!(m.fractal_julia());
-    // 深い拡大: 画面の座標は「中心 (−0.75, 0.1) からのずれ ÷ 10⁻¹³」。f64 の予備の画像で描き、範囲は画面の座標のまま。
+    assert!(m.fractal_deep(), "多項式の規則は深い拡大に入れる");
+    // 深い拡大: 画面の座標は「中心 (−0.75, 0.1) からのずれ ÷ 10⁻¹³」。摂動法の CPU の画像（K2）で描き、範囲は画面の座標のまま。
     // GLSL は残す（画面は予備の画像を塗る）。ジュリア集合の小窓は出さない
     graph_core::deep_view("-0.75", "0.1", -13);
     let local = [-1.5, 1.5, -1.0, 1.0];
@@ -302,14 +303,30 @@ fn deep_view_draws_with_f64_image() {
     assert_eq!(&info[2..], &local);
     let (w, h) = (info[0] as usize, info[1] as usize);
     let nu = m.take_fractal_raster();
-    // 画素の値は、絶対の座標の範囲で作った基準の実装の画像と同じ
+    // 画素の値は、摂動法の画像（perturb::deep_raster）と同じ
     let mut p = graph_core::eval::Params::new();
     p.insert("z0".into(), num_complex::Complex64::new(0.0, 0.0));
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse(MANDELBROT, &p));
     let rule = escape_rule_of_line("@escape(z_0, 200)", &p).unwrap();
-    let abs = [-0.75 - 1.5e-13, -0.75 + 1.5e-13, 0.1 - 1e-13, 0.1 + 1e-13];
-    let want = escape_raster(&rule, abs, w, h, 200, 256.0, degree(&rule.step));
+    let d = degree(&rule.step);
+    let want = graph_core::perturb::deep_raster(&rule, "-0.75", "0.1", -13, local, w, h, 200, 256.0, d).unwrap();
     assert_eq!(nu, want.nu);
+    // 幅 3 × 10⁻¹³ はまだ f64 で数えられるので、絶対の座標の範囲で作った基準の実装の画像（K1 の予備の画像）とほぼ同じ
+    let abs = [-0.75 - 1.5e-13, -0.75 + 1.5e-13, 0.1 - 1e-13, 0.1 + 1e-13];
+    let f64_image = escape_raster(&rule, abs, w, h, 200, 256.0, d);
+    let close = nu.iter().zip(&f64_image.nu).filter(|(a, b)| (**a - **b).abs() < 1e-3).count();
+    assert!(close as f64 >= 0.95 * nu.len() as f64, "{close} / {}", nu.len());
+    // 多項式でない規則（共役）: 深い拡大でも f64 の予備の画像と、説明
+    graph_core::definitions("z_(n+1)=conj(z_(n))^2+x+i y");
+    graph_core::deep_view("-0.75", "0.1", -13);
+    let m = graph_core::plot(
+        "@escape(z_0, 200)", &[local[0], local[1], local[2], local[3], -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "z0", &[0.0, 0.0], "", 3, &[0, 1, 2],
+        &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない"));
+    assert_eq!(&m.fractal_raster_info()[2..], &local);
+    assert!(m.kind().contains(graph_core::perturb::NOT_POLYNOMIAL), "{}", m.kind());
+    assert!(!m.fractal_deep(), "多項式でない規則は深い拡大に入らない（画面の deepCapable）");
     // 深い拡大はその 1 回だけ: 次はふつう
     let m = escape_plot([-2.5, 1.0, -1.25, 1.25]);
     assert!(m.fractal_raster_info().is_empty());
@@ -322,4 +339,322 @@ fn deep_view_draws_with_f64_image() {
     // 読めない中心は深い拡大にしない
     graph_core::deep_view("abc", "0", -13);
     assert!(escape_plot([-2.5, 1.0, -1.25, 1.25]).fractal_raster_info().is_empty());
+}
+
+// ---- K2: 摂動法の基準の実装（CPU）と深さの物差し ----
+
+use graph_core::perturb::{direct_count, poly_rule, BigC, BigPoly, CExp, Deep, PolyRule, NOT_POLYNOMIAL};
+use num_complex::Complex64 as C;
+
+/// 定義の行 `defs`・スライダー `list`（複素数）で `@escape(z_0, n)` の規則を多項式にする
+fn poly_of(defs: &str, list: &[(&str, C)], n: u32) -> Result<(graph_core::fractal::EscapeRule, PolyRule), String> {
+    let mut p: graph_core::eval::Params = list.iter().map(|(k, v)| (k.to_string(), *v)).collect();
+    // 定数の初項はスライダー z0（F0 と同じ。`z_0 = 0` の行は初項の定義にならない）
+    if !defs.contains("z_0=") {
+        p.entry("z0".into()).or_insert(C::new(0.0, 0.0));
+    }
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    let rule = graph_core::fractal::escape_rule_of_line(&format!("@escape(z_0, {n})"), &p)?;
+    let poly = poly_rule(&rule)?;
+    Ok((rule, poly))
+}
+
+#[test]
+fn poly_rule_reads_polynomials() {
+    let a = C::new(0.3, -0.7);
+    let cases: &[(&str, &[(&str, C)], usize)] = &[
+        ("z_(n+1)=z_(n)^2+x+i y", &[], 2),
+        ("z_(n+1)=z_(n)^3+x+i y", &[], 3),
+        ("z_(n+1)=z_(n)^2+c\nz_0=x+i y", &[("c", C::new(0.0, 1.0))], 2),
+        ("z_(n+1)=a z_(n)^2+(x+i y)^2 z_(n)/3-a+i\nz_0=a (x+i y)", &[("a", a)], 2),
+        ("z_(n+1)=(z_(n)+x+i y)^2-(x+i y)^2+z_(n)^5 (x+i y)/(1+i)", &[("z0", C::new(1.0, 0.0))], 5),
+        ("z_(n+1)=z_(n)^16+x+i y", &[], 16),
+    ];
+    let mut r = Rng(7);
+    let mut f = || (r.below(2_000_001) as f64 - 1e6) / 1e6;
+    for (defs, list, dz) in cases {
+        let (rule, poly) = poly_of(defs, list, 50).unwrap_or_else(|e| panic!("{defs}: {e}"));
+        assert_eq!(poly.deg_z(), *dz, "{defs}");
+        for _ in 0..50 {
+            let (u, v, x, y) = (f(), f(), f(), f());
+            let mut out = [C::new(0.0, 0.0)];
+            rule.step.eval_batch(&[&[u], &[v], &[x], &[y]], &mut out);
+            let got = poly.eval(C::new(u, v), C::new(x, y));
+            assert!((got - out[0]).norm() <= 1e-12 * (1.0 + out[0].norm()), "{defs}: {got} と {}", out[0]);
+            rule.start.eval_batch(&[&[0.0], &[0.0], &[x], &[y]], &mut out);
+            let got = poly.eval_start(C::new(x, y));
+            assert!((got - out[0]).norm() <= 1e-12 * (1.0 + out[0].norm()), "{defs}: 初項 {got} と {}", out[0]);
+        }
+    }
+    // マンデルブロ集合の係数はちょうど: a_20 = 1、a_01 = 1（c = x + iy）
+    let (_, m) = poly_of("z_(n+1)=z_(n)^2+x+i y", &[], 50).unwrap();
+    assert!(m.a[2][0].is_one() && m.a[0][1].is_one() && m.a[1].iter().all(|q| q.is_zero()) && m.s.iter().all(|q| q.is_zero()));
+    // 多項式でない規則: 共役・絶対値（burning ship）・指数関数・割り算・整数でない累乗・次数 17
+    for defs in [
+        "z_(n+1)=conj(z_(n))^2+x+i y",
+        "z_(n+1)=(abs(Re(z_(n)))+i abs(Im(z_(n))))^2+x+i y",
+        "z_(n+1)=exp(z_(n))+x+i y",
+        "z_(n+1)=1/z_(n)+x+i y",
+        "z_(n+1)=z_(n)^2.5+x+i y",
+        "z_(n+1)=z_(n)^17+x+i y",
+        "z_(n+1)=z_(n)^2+x",
+    ] {
+        let err = poly_of(defs, &[], 50).map(|_| ()).unwrap_err();
+        // 実数の x だけを足す規則（最後の 1 つ）は、x = (c + c̄)/2 の c̄ が残るので多項式でない
+        assert!(err.starts_with(NOT_POLYNOMIAL), "{defs}: {err}");
+    }
+}
+
+/// 物差しの 1 つの場合の結果
+struct Report {
+    /// (a) と (b) で n が同じ画素の割合（%）
+    same: f64,
+    /// (b) の違う n の数
+    distinct: usize,
+    /// (a) の時間（ミリ秒。基準の軌道を含む）
+    ms: f64,
+    /// リベースを切った (a) の割合（%）
+    same_norebase: f64,
+    /// 1 画素のリベースの回数の最大
+    max_rebases: u32,
+    /// 違う画素の (a, b)
+    diff: Vec<(Option<u32>, Option<u32>)>,
+    /// (b) の精度（ビット）
+    bits: usize,
+    /// 指数を分けた数で計算したか
+    ext: bool,
+}
+
+const GRID: usize = 32;
+
+/// 32 × 32 画素（半画素ずらした格子。幅 = 高さ = m · 10^k）で、(a) 摂動法と (b) 全部の画素を高い精度で直接計算したもの（正解）を比べる。
+/// (b) はビット数を 2 倍（4,096 まで）にしても全部の画素の n が変わらないことを確かめる。`force_ext` なら (a) をいつも指数を分けた数で
+fn deep_report(poly: &PolyRule, re: &str, im: &str, wm: f64, we: i32, max_iter: u32, force_ext: bool) -> Report {
+    let radius = 256.0;
+    let (sm, se) = BigFloat::parse(&format!("{wm}e{we}"), 64).unwrap().to_fexp();
+    let es: Vec<CExp> = (0..GRID * GRID)
+        .map(|k| {
+            let (i, j) = (k % GRID, k / GRID);
+            let f = |i: usize| (i as f64 + 0.5) / GRID as f64 - 0.5;
+            CExp::new(C::new(f(i) * sm, f(j) * sm), se)
+        })
+        .collect();
+    // (a)
+    let t0 = std::time::Instant::now();
+    let mut deep = Deep::new(poly, re, im, wm, we, max_iter, radius).unwrap();
+    deep.ext |= force_ext;
+    let a: Vec<_> = es.iter().map(|e| deep.pixel(*e)).collect();
+    let ms = t0.elapsed().as_secs_f64() * 1e3;
+    deep.rebase = false;
+    let a0: Vec<_> = es.iter().map(|e| deep.pixel(*e).n).collect();
+    // (b)
+    let big = |s: &str| s.parse::<f64>().unwrap().abs();
+    let bits = bits_for_width(wm, we, big(re).max(big(im)).max(1.0).log2());
+    let direct = |bits: usize| -> Vec<Option<u32>> {
+        let bp = BigPoly::new(poly, bits);
+        let center = BigC::parse(re, im, bits).unwrap();
+        let chunks: Vec<&[CExp]> = es.chunks(GRID * GRID / 8).collect();
+        std::thread::scope(|s| {
+            let hs: Vec<_> = chunks
+                .iter()
+                .map(|ch| {
+                    let (bp, center) = (&bp, &center);
+                    s.spawn(move || ch.iter().map(|e| direct_count(bp, &center.add(&e.to_big(bits)), max_iter, radius).0).collect::<Vec<_>>())
+                })
+                .collect();
+            hs.into_iter().flat_map(|h| h.join().unwrap()).collect()
+        })
+    };
+    // ビット数を 2 倍にしても全部の画素の n が変わらない所まで倍にする（ジュリア集合は z₁ = e² + c なので、log₂(1/幅) の 2 倍ほど要る）
+    let mut bits = bits;
+    let mut b = direct(bits);
+    loop {
+        let more = (2 * bits).min(graph_core::bigfloat::MAX_BITS);
+        let b2 = direct(more);
+        if b2 == b {
+            break;
+        }
+        assert!(more > bits, "{re} + {im} i・幅 {wm}e{we}: (b) が {} ビットでも定まらない", graph_core::bigfloat::MAX_BITS);
+        (bits, b) = (more, b2);
+    }
+    let mut distinct: Vec<_> = b.clone();
+    distinct.sort();
+    distinct.dedup();
+    let n = (GRID * GRID) as f64;
+    let same = a.iter().zip(&b).filter(|(x, y)| x.n == **y).count() as f64 / n * 100.0;
+    let same_norebase = a0.iter().zip(&b).filter(|(x, y)| x == y).count() as f64 / n * 100.0;
+    let diff = a.iter().zip(&b).filter(|(x, y)| x.n != **y).map(|(x, y)| (x.n, *y)).collect();
+    Report { same, distinct: distinct.len(), ms, same_norebase, max_rebases: a.iter().map(|x| x.rebases).max().unwrap_or(0), diff, bits, ext: deep.ext }
+}
+
+fn print_report(name: &str, wm: f64, we: i32, r: &Report) {
+    eprintln!(
+        "| {name} | {wm}e{we} | {:.2}% | {:.2}% | {} | {:.0} ms | {} | {} | {} | {:?} |",
+        r.same,
+        r.same_norebase,
+        r.distinct,
+        r.ms,
+        r.max_rebases,
+        r.bits,
+        if r.ext { "指数を分けた数" } else { "f64" },
+        &r.diff[..r.diff.len().min(8)]
+    );
+}
+
+const MANDEL_DEFS: &str = "z_(n+1)=z_(n)^2+x+i y";
+
+/// -2 からの距離がおよそ $10^{le}$ の所で、周期 p の実軸の上のミニブロの中心（$f_c^{\,p}(0) = 0$ の実根）を `bits` ビットで探す
+/// （$\log$ の格子で符号が変わる最初の所を二分法で詰める。−2 に一番近い根）
+fn nucleus_near(p: u32, le: f64, bits: usize) -> BigFloat {
+    let two = BigFloat::from_f64(-2.0, bits);
+    let g = |d: &BigFloat| -> bool {
+        let c = two.add(d);
+        let mut z = BigFloat::zero(bits);
+        for _ in 0..p {
+            z = z.sqr().add(&c);
+        }
+        z.is_negative()
+    };
+    let at = |t: f64| BigFloat::parse(&format!("{}e{}", 10f64.powf(t - t.floor()), t.floor()), bits).unwrap();
+    let steps = 400;
+    let (lo, hi) = (le - 3.0, le + 3.0);
+    let mut prev = at(lo);
+    let mut gp = g(&prev);
+    for k in 1..=steps {
+        let d = at(lo + (hi - lo) * k as f64 / steps as f64);
+        let gd = g(&d);
+        if gd != gp {
+            let (mut a, mut b) = (prev, d);
+            let half = BigFloat::from_f64(0.5, bits);
+            for _ in 0..bits {
+                let m = a.add(&b).mul(&half);
+                if g(&m) == gp {
+                    a = m
+                } else {
+                    b = m
+                }
+            }
+            return two.add(&a);
+        }
+        (prev, gp) = (d, gd);
+    }
+    panic!("周期 {p} のミニブロが見つからない");
+}
+
+/// 「ミニブロの脇」の中心: 周期 p の実軸の上のミニブロの中心から、虚部の向きに 0.4 幅ずらした点（幅 $10^{k}$）。
+/// ミニブロ（大きさは −2 からの距離 d の 2 乗ほど）が画面の中にあり、基準の点はその中心から外れる。ミニブロに近い画素の軌道は、
+/// 基準の軌道より 0 にずっと近づく（$\lvert z\rvert \ll \lvert Z_m\rvert$）ので、リベースが要る（切ると割合が下がる。グリッチ）
+fn minibrot_side(p: u32, k: i32) -> (String, String) {
+    let bits = (-(f64::from(k)) * 4.0) as usize + 128;
+    // 中心は −2 + d、d ≈ 1.41 × 10⁻⁵ · 4^{-(p-10)}（大きさ ≈ d² ≈ 幅）
+    let le = (1.41e-5f64).log10() - f64::from(p - 10) * 4f64.log10();
+    let c = nucleus_near(p, le, bits);
+    let digits = (-k) as usize + 20;
+    let im = BigFloat::parse(&format!("0.4e{k}"), bits).unwrap();
+    (c.to_decimal(digits), im.to_decimal(digits))
+}
+
+/// 物差しの場所（名前・規則・中心・幅の指数・(a) と (b) が同じ割合の下限・違う n の下限・リベースを切ると下がるか）
+struct Place {
+    name: &'static str,
+    julia: bool,
+    re: String,
+    im: String,
+    k: i32,
+    want: f64,
+    distinct: usize,
+    glitch: bool,
+}
+
+fn places() -> Vec<Place> {
+    let fixed = |name, julia, re: &str, im: &str, k, want, distinct| Place { name, julia, re: re.into(), im: im.into(), k, want, distinct, glitch: false };
+    let side = |p, k, want| {
+        let (re, im) = minibrot_side(p, k);
+        Place { name: "ミニブロの脇", julia: false, re, im, k, want, distinct: 20, glitch: true }
+    };
+    vec![
+        // ミシュレヴィッチ点 c = i（z は 0, i, −1+i, −i, −1+i, … と周期に入る）
+        fixed("c = i", false, "0", "1", -10, 99.0, 20),
+        fixed("c = i", false, "0", "1", -30, 99.0, 20),
+        fixed("c = i", false, "0", "1", -100, 99.0, 20),
+        fixed("c = i", false, "0", "1", -300, 98.0, 20),
+        // 集合の左端 c = −2。32 × 32 画素では違う n が 7〜8 通りしか作れない（実軸の線の周りだけで、回数は −2 からの距離でほぼ決まる）
+        fixed("c = −2", false, "-2", "0", -10, 99.0, 5),
+        fixed("c = −2", false, "-2", "0", -30, 99.0, 5),
+        fixed("c = −2", false, "-2", "0", -100, 99.0, 5),
+        fixed("c = −2", false, "-2", "0", -300, 98.0, 5),
+        side(10, -10, 99.0),
+        side(27, -30, 99.0),
+        side(85, -100, 99.0),
+        side(251, -300, 98.0),
+        // c = i のジュリア集合を z = 0 の近くで（z → z² で c = i の近くの形が 2 重に写るので、違う n は 18 通り）
+        fixed("ジュリア c = i・z = 0", true, "0", "0", -30, 99.0, 15),
+    ]
+}
+
+fn rules() -> (PolyRule, PolyRule) {
+    let (_, mandel) = poly_of(MANDEL_DEFS, &[], 10_000).unwrap();
+    let (_, julia) = poly_of("z_(n+1)=z_(n)^2+c\nz_0=x+i y", &[("c", C::new(0.0, 1.0))], 10_000).unwrap();
+    (mandel, julia)
+}
+
+#[test]
+fn perturbation_matches_direct() {
+    let (mandel, julia) = rules();
+    eprintln!("| 場所 | 幅 | 同じ割合 | リベースなし | 違う n の数 | (a) の時間 | リベースの最大 | (b) のビット | ずれの数 | 違う画素 (a, b) |");
+    for pl in places() {
+        let poly = if pl.julia { &julia } else { &mandel };
+        let r = deep_report(poly, &pl.re, &pl.im, 1.0, pl.k, 10_000, false);
+        print_report(pl.name, 1.0, pl.k, &r);
+        assert!(r.distinct >= pl.distinct, "{}・幅 1e{}: 違う n が {} 通り", pl.name, pl.k, r.distinct);
+        assert!(r.same >= pl.want, "{}・幅 1e{}: {:.2}%", pl.name, pl.k, r.same);
+        // 違う画素は、(b) で回数が N に近いもの（脱出するかどうかの境目）だけ
+        for (a, b) in &r.diff {
+            assert!(a.unwrap_or(10_000) > 9_000 || b.unwrap_or(10_000) > 9_000, "{}・幅 1e{}: (a) {a:?}・(b) {b:?}", pl.name, pl.k);
+        }
+        // リベースが効いている: ミニブロの脇では、切ると割合が下がる（10^{-10} で 1 ポイントほど、10^{-30} より深いと 13〜30 ポイント）
+        if pl.glitch {
+            assert!(r.same_norebase < r.same, "{}・幅 1e{}: リベースなしでも {:.2}%", pl.name, pl.k, r.same_norebase);
+        }
+        // 指数を分けた数の道（幅 10^{-290} より細かい所で使う）を浅い所でも通し、f64 の道と同じ答えになる
+        if !r.ext && pl.k <= -30 {
+            let x = deep_report(poly, &pl.re, &pl.im, 1.0, pl.k, 10_000, true);
+            print_report(&format!("{}（指数を分けた数）", pl.name), 1.0, pl.k, &x);
+            assert!(x.same >= pl.want, "{}・幅 1e{}・指数を分けた数: {:.2}%", pl.name, pl.k, x.same);
+        }
+    }
+}
+
+/// (a) の時間（基準の軌道を含む、32 × 32 画素）がどれも 1 秒以内（ネイティブ。時間だけを測るので、ふだんは飛ばす）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "時間だけを測る（cargo test --release --features timing）")]
+fn perturbation_is_fast() {
+    let (mandel, julia) = rules();
+    for pl in places() {
+        let poly = if pl.julia { &julia } else { &mandel };
+        let (sm, se) = BigFloat::parse(&format!("1e{}", pl.k), 64).unwrap().to_fexp();
+        let t0 = std::time::Instant::now();
+        let deep = Deep::new(poly, &pl.re, &pl.im, 1.0, pl.k, 10_000, 256.0).unwrap();
+        let f = |i: usize| (i as f64 + 0.5) / GRID as f64 - 0.5;
+        let escaped = (0..GRID * GRID).filter(|k| deep.pixel(CExp::new(C::new(f(k % GRID) * sm, f(k / GRID) * sm), se)).n.is_some()).count();
+        let ms = t0.elapsed().as_secs_f64() * 1e3;
+        eprintln!("{}・幅 1e{}: {ms:.0} ms（脱出 {escaped} 画素）", pl.name, pl.k);
+        assert!(ms < 1000.0, "{}・幅 1e{}: {ms:.0} ms", pl.name, pl.k);
+    }
+}
+
+/// 幅 10^{-300} より深い所（指数を分けた数の範囲を測る。重いので、ふだんは飛ばす: cargo test --profile fasttest --test deep_zoom -- --ignored deeper）。
+/// 中心の精度は `bigfloat::MAX_BITS`（4,096 ビット）までなので、幅はおよそ 10^{-1213} まで
+#[test]
+#[ignore = "重い測定（10^{-300} より深い所）"]
+fn perturbation_deeper_than_300() {
+    let (mandel, _) = rules();
+    let mut cases: Vec<(&str, String, String, i32)> = vec![("c = i", "0".into(), "1".into(), -600), ("c = i", "0".into(), "1".into(), -1000)];
+    let (re, im) = minibrot_side(500, -600);
+    cases.push(("ミニブロの脇", re, im, -600));
+    for (name, re, im, k) in cases {
+        let r = deep_report(&mandel, &re, &im, 1.0, k, 10_000, false);
+        print_report(name, 1.0, k, &r);
+        assert!(r.same >= 98.0 && r.distinct >= 20, "{name}・幅 1e{k}");
+    }
 }
