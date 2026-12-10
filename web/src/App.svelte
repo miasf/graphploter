@@ -3,14 +3,14 @@
   import { onMount, tick, untrack } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
-  import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal } from './lib/fractalStyle'
+  import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, ZOOM_PLAY_PER_SECOND, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal, zoomWidth } from './lib/fractalStyle'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { formatApprox } from './lib/valueText'
   import { convergePick, dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
-  import { deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
+  import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
@@ -67,7 +67,7 @@
   FtleOptions,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
@@ -1869,15 +1869,148 @@
       deepJumping = false
     }
   }
-  /** 左下の深い拡大の表示: 幅と、中心の座標（小数点以下は幅の位 + 3 桁。1 画素ほど） */
+  /**
+   * 左下の深い拡大の表示: 幅・回数と、中心の座標（小数点以下は幅の位 + 3 桁。1 画素ほど）。中心の桁が多いとき（文書 3 の K4）は、
+   * 頭と終わりだけを出して桁数を添え（全部は「中心を写す」で）、重さを知らせる
+   */
   const deepText = $derived.by(() => {
     if (!deepFrame || !deepSize) return null
     void deepWasm
     const { mant, exp } = widthParts(deepSize.w, deepFrame.k)
-    const re = deepFormat(deepFrame.re, mant, exp, 3).replace(/^-/, '−')
+    const re = deepFormat(deepFrame.re, mant, exp, 3)
     const im = deepFormat(deepFrame.im, mant, exp, 3)
-    return { width: deepWidthText(deepSize.w, deepFrame.k), re, im: im.startsWith('-') ? `− ${im.slice(1)}` : `+ ${im}` }
+    const digits = Math.max(re.replace(/^-/, '').length, im.replace(/^-/, '').length) - 2
+    const short = (s: string) => (s.length > DEEP_SHOWN_CHARS ? `${s.slice(0, DEEP_SHOWN_CHARS - 12)}…${s.slice(-8)}` : s)
+    const sre = short(re).replace(/^-/, '−')
+    const sim = short(im)
+    // 回数（深さに合わせて増やした値。返事の回数）
+    const row = items.find((it) => it.visible && escapeIds.has(it.id) && !noDeepIds.has(it.id))
+    const iter = row?.iterateState?.max
+    return {
+      width: deepWidthText(deepSize.w, deepFrame.k),
+      iter: iter ? `N = ${iter.toLocaleString()}` : '',
+      re: sre,
+      im: sim.startsWith('-') ? `− ${sim.slice(1)}` : `+ ${sim}`,
+      digits,
+      long: re.length > DEEP_SHOWN_CHARS || im.length > DEEP_SHOWN_CHARS,
+      full: { re, im, width: `${mant.toPrecision(3)}e${exp}` },
+    }
   })
+  /** 中心の座標を出す文字数（これより長ければ頭と終わりだけ。全部は写す） */
+  const DEEP_SHOWN_CHARS = 48
+  /** 重さの知らせ（中心の桁が多い: 基準の軌道を何千ビットで計算する。文書 3 の K4。上限は付けない） */
+  const deepHeavyText = $derived(deepText && deepText.digits >= DEEP_HEAVY_DIGITS ? `中心の桁が ${deepText.digits.toLocaleString()} 桁あります。描くのに時間がかかります` : '')
+  /** 「中心を写す」の結果（押した直後だけ「写しました」） */
+  let deepCopied = $state(false)
+  let deepCopiedTimer: ReturnType<typeof setTimeout> | undefined
+  /** 中心の座標を全部の桁で写す（文書 3 の K4）。形は「re + im i（幅 …）」 */
+  async function copyDeepCenter() {
+    const t = deepText
+    if (!t) return
+    const im = t.full.im.startsWith('-') ? `- ${t.full.im.slice(1)}` : `+ ${t.full.im}`
+    try {
+      await navigator.clipboard.writeText(`${t.full.re} ${im} i\n幅 ${t.full.width}`)
+      deepCopied = true
+      clearTimeout(deepCopiedTimer)
+      deepCopiedTimer = setTimeout(() => (deepCopied = false), 1500)
+    } catch {
+      deepCopied = false
+    }
+  }
+
+  // ---- 拡大の再生（文書 3 の K4）----
+  // 脱出時間の行の ⚙ で、スライダー d と中心 (re, im) を結び付ける（FractalOptions.zoom）。スライダーを動かす・▶ で再生すると、
+  // 画面は中心 (re, im) に幅 10^{−d} まで付いていく。深い拡大に入れる 2D なら、幅によらず深い拡大の座標で描く（中心は目標の文字列そのもの。
+  // 摂動法は幅 1 でも描ける）。止まったら、ふつうの深い拡大の判定（入る・出る・中心の作り直し）に戻る
+
+  /** スライダー name に結び付いた拡大の再生（見えている脱出時間の行の fractal.zoom） */
+  function zoomOf(name: string): FractalZoom | undefined {
+    for (const it of items) {
+      const z = it.fractal?.zoom
+      if (z && z.param === name && it.visible && (escapeIds.has(it.id) || isEscapeLine(it))) return z
+    }
+    return undefined
+  }
+  /** 拡大の再生で画面を動かしている間（最後に動かしてから 0.4 秒）。その間は止まったときの深い拡大の判定を見送る */
+  let zoomDriveUntil = 0
+  let zoomDriveTimer: ReturnType<typeof setTimeout> | undefined
+  const zoomDriving = () => performance.now() < zoomDriveUntil
+  function driveZoom() {
+    zoomDriveUntil = performance.now() + 400
+    clearTimeout(zoomDriveTimer)
+    zoomDriveTimer = setTimeout(() => {
+      // 動かし終わった: 止まった画面として、深い拡大の判定と計算をやり直す
+      const v = viewer?.flatView()
+      if (v) onViewRect(v, false, false)
+    }, 450)
+  }
+  /** スライダー name の値が d になった: 結び付いた拡大の再生があれば、画面をその幅へ */
+  function zoomFollow(name: string, d: number) {
+    const z = zoomOf(name)
+    if (z) zoomTo(z, d)
+  }
+  /** 中心 (re, im)・幅 10^{−d} の画面にする（縦横比は今の画面のまま） */
+  function zoomTo(z: FractalZoom, d: number) {
+    const v = viewer?.flatView()
+    if (!viewer || !flat || !VIEW2D || !v || !Number.isFinite(d)) return
+    const aspect = (v.y1 - v.y0) / (v.x1 - v.x0)
+    if (!(aspect > 0)) return
+    const { mant, exp } = zoomWidth(d)
+    if (!deepCapable()) {
+      // 深い拡大に入れない（多項式でない規則など）: ふつうの座標で中心へ（f64 の限り）
+      viewer.setFlatView({ cx: Number(z.re), cy: Number(z.im), height: mant * 10 ** exp * aspect }, true)
+      return
+    }
+    driveZoom()
+    const f = deepFrame
+    if (f && f.re === z.re && f.im === z.im) {
+      // 単位 10^k は、幅の位から 3 桁ずれたら置き直す（毎コマ置き直すと、基準の軌道を毎コマ頼み直す）
+      if (Math.abs(exp - f.k) >= 3) {
+        const sc = 10 ** (f.k - exp)
+        viewer.rebaseFlat({ c: [0, 0], f: sc, t: [0, 0] })
+        flatCompute.reset()
+        // 左下の幅も新しい単位に（次の画面の知らせまで 3 桁ずれて見えないように）
+        if (deepSize) deepSize = { w: deepSize.w * sc, h: deepSize.h * sc }
+        setDeepFrame({ re: z.re, im: z.im, k: exp })
+      }
+      viewer.setFlatView({ cx: 0, cy: 0, height: mant * 10 ** (exp - deepFrame!.k) * aspect }, false)
+    } else openDeep({ re: z.re, im: z.im, h: mant * aspect, k: exp })
+  }
+  /** 「今の画面で作る」（⚙）: 今の画面の中心と幅で拡大の再生を作る。スライダー（d。幅 = 10^{−d}）が無ければ、行のすぐ上に足す */
+  function zoomHere(item: PlotItem) {
+    const v = viewer?.flatView()
+    if (!v || !flat) return
+    const w = v.x1 - v.x0
+    const cx = (v.x0 + v.x1) / 2
+    const cy = (v.y0 + v.y1) / 2
+    let re: string
+    let im: string
+    let depth: number
+    if (deepFrame) {
+      const { mant, exp } = widthParts(w, deepFrame.k)
+      const s = deepMove(deepFrame.re, deepFrame.im, mant, exp, cx / w, cy / w)
+      if (s.length !== 2) return
+      ;[re, im] = s
+      depth = -(exp + Math.log10(mant))
+    } else {
+      re = String(cx)
+      im = String(cy)
+      depth = -Math.log10(w)
+    }
+    const d = Math.round(depth * 10) / 10
+    const params = currentParams()
+    const old = item.fractal?.zoom?.param
+    let name = old && old in params ? old : ''
+    if (!name) {
+      name = 'd'
+      for (let i = 1; name in params || items.some((it) => latexParamName(it.latex) === name); i++) name = `d_${i}`
+      const k = items.indexOf(item)
+      const max = Math.max(1, Math.ceil(d))
+      items.splice(k, 0, newItem(`${latexName(name)}=${plainNumber(d)}`, { folder: item.folder, slider: { min: 0, max, complex: false, stack: false } }))
+      schedule(items[k], 0)
+    }
+    setFractal(item, { zoom: { re, im, param: name } })
+  }
   /** 最後に作った計算する範囲 R（flatCompute.computed と同じもの。座標系の範囲・格子が R に従って描き直されるよう、$state に写す。VW3） */
   let computedRect = $state.raw<Rect | null>(null)
   /** 2D の画面を動かしている最中か（その間は粗く計算する） */
@@ -1942,7 +2075,7 @@
     // 深い拡大（文書 3 の K1）: 跳んだ（⟲・表示範囲の欄・平面の切り替え）なら、画面はふつうの座標に戻ったのでやめる。
     // 止まったら、入る・出る・中心を作り直す（画面の座標を置き直し、計算する範囲も作り直す）
     if (jumped && deepFrame && !deepJumping) setDeepFrame(null)
-    if (!moving && !jumped) {
+    if (!moving && !jumped && !zoomDriving()) {
       const st = deepStep(deepFrame, v, deepCapable(), deepMove)
       if (st.rebase) {
         viewer?.rebaseFlat(st.rebase)
@@ -1951,7 +2084,8 @@
         setDeepFrame(st.frame)
       }
     }
-    if (!moving && deepFrame) deepSize = { w: v.x1 - v.x0, h: v.y1 - v.y0 }
+    // 拡大の再生（文書 3 の K4）で動かしている間も、左下の幅を付いていかせる
+    if ((!moving || zoomDriving()) && deepFrame) deepSize = { w: v.x1 - v.x0, h: v.y1 - v.y0 }
     viewRect = v
     if (!moving) {
       shownRect = deepFrame ? deepAbsRect(deepFrame, v) : v
@@ -2592,6 +2726,8 @@
     if (flat && deepFrame) req.deep = { re: deepFrame.re, im: deepFrame.im, k: deepFrame.k }
     // 深い拡大を GPU の摂動法で描く（文書 3 の K3）。浮動小数点のテクスチャに描けなければ、K2 の CPU の予備の画像
     if (flat && deepFrame) req.deepGpu = viewer?.deepGpuOk() ?? false
+    // 深い拡大で回数を深さに合わせて増やす（文書 3 の K4・D9。⚙ で切ったときだけ付ける）
+    if (flat && deepFrame && item.fractal?.deepIter === false) req.deepIter = false
     // 点の群を動かす見せ方（文書 3 の F5）: 始めの点の範囲（無ければ表示範囲の正方形）と数。計算エンジンは GLSL に移せない式だけ軌道を計算する
     if (flat && (item.fractal?.motion || /^反復の写像/.test(item.kind ?? '') || /^\s*@iterate\b/.test(source))) {
       const [nx, ny] = iterateGrid(item.fractal?.grid)
@@ -3527,6 +3663,9 @@
     item.latex = `${latexName(item.param.name)}=${limit.clamped ? plainNumber(re) : complexLatex(re, im, step, item.slider.min)}`
     paramsChanged([item.param.name], item)
     refreshConditions()
+    // 拡大の再生（文書 3 の K4）: このスライダーに結び付いた脱出時間の行があれば、画面を付いていかせる
+    // （再生では、刻みにそろえる前の値で playFrame が呼ぶ。そろえた値では 0.15 桁ずつ跳ぶ）
+    if (im === 0 && !fromPlay) zoomFollow(item.param.name, re)
     // 光線で描く式は、計算し直しを待たずに uniform を変える（計画 G7）
     const ps = currentParams()
     viewer?.setGpuParams(Object.fromEntries(Object.entries(ps).map(([k, v]) => [k, v.re])))
@@ -4848,7 +4987,8 @@
     // 脱出半径は計算エンジンに渡す。GLSL に移せない式は、見せ方・範囲・数でも計算し直す（固定の予備の画像 ⇄ 前もって計算する軌道）
     const cpu = item.iterateState?.cpu === true
     // 2 変数のニュートン法の曲線の切り替え（F6 の 2）も計算エンジンが曲線を作るので描き直す
-    if ('radius' in patch || 'curves' in patch || (cpu && ('motion' in patch || 'grid' in patch || 'box' in patch))) schedule(item, 0)
+    // 深い拡大で回数を深さに合わせて増やす（K4・D9）も計算エンジンに渡すので、深い拡大の間なら描き直す
+    if ('radius' in patch || 'curves' in patch || ('deepIter' in patch && deepFrame) || (cpu && ('motion' in patch || 'grid' in patch || 'box' in patch))) schedule(item, 0)
   }
 
   // ---- 反復の写像で点の群を動かす（文書 3 の F5。lib/iterateMaterial.ts）----
@@ -6196,10 +6336,13 @@
       const { min, max } = it.slider
       if (!(min < max)) continue
       // 刻みにそろえる前の値で進める（刻みが粗いと、そろえた値からでは1コマで次の刻みまで進めない）
-      let v = (playPos.get(id) ?? it.param.re) + ((max - min) / PARAM_PLAY_SECONDS) * dt
+      // 拡大の再生に結び付いたスライダー（文書 3 の K4）は 1 秒に 1.5 桁（幅 10⁰ → 10⁻³⁰ が 20 秒）。ほかは最小値から最大値まで 4 秒
+      const rate = zoomOf(it.param.name) ? ZOOM_PLAY_PER_SECOND : (max - min) / PARAM_PLAY_SECONDS
+      let v = (playPos.get(id) ?? it.param.re) + rate * dt
       if (v > max) v = min // 最後まで行ったら最初から
       playPos.set(id, v)
       setParam(it, v, 0, true)
+      zoomFollow(it.param.name, v)
     }
     requestAnimationFrame(playFrame)
   }
@@ -6483,6 +6626,12 @@
     if (sample.playLift) {
       const row = items.slice(items.length - adding.length).find((it) => it.kind === 'z = f(x, y)' || /^\s*z\s*=/.test(it.latex))
       if (row) togglePlayLift(row, false)
+    }
+    // 拡大の再生のある例（文書 3 の K4。群「フラクタル」の深い拡大の名所）: スライダーの値の幅で中心へ（深い拡大の座標で開く）
+    for (const si of adding) {
+      const z = si.options?.fractal?.zoom
+      const d = Number(adding.find((x) => x.param && x.param === z?.param)?.latex.split('=')[1])
+      if (z && added.has(si) && Number.isFinite(d)) zoomTo(z, d)
     }
     // パラメータを再生する例
     if (sample.play) {
@@ -8155,6 +8304,7 @@
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
             onFractal={(p) => setFractal(item, p)}
+            onZoomHere={() => zoomHere(item)}
             onIterateT={(t) => setIterateT(item, t)}
             onPlayIterate={() => togglePlayIterate(item)}
             playingIterate={playingIterate.includes(item.id)}
@@ -8321,10 +8471,15 @@
     <!-- 深い拡大（文書 3 の K1）: 幅・中心・ほかの式を描かない説明。図の上の操作はグラフに通す（押せる物は置かない） -->
     {#if deepText}
       <div class="deep-view" role="status">
-        <div class="deep-head">深い拡大<span class="deep-width">幅 {deepText.width}</span></div>
-        <div class="deep-center">中心 {deepText.re}<br />{deepText.im} i</div>
+        <div class="deep-head">深い拡大<span class="deep-width">幅 {deepText.width}</span>{#if deepText.iter}<span class="deep-width">{deepText.iter}</span>{/if}</div>
+        <div class="deep-center">中心 {deepText.re}<br />{deepText.im} i{#if deepText.long}<span class="deep-digits">（{deepText.digits.toLocaleString()} 桁）</span>{/if}</div>
         <div class="deep-progress">{deepProgressText}</div>
-        <div class="deep-note">深い拡大の間は、フラクタルの式だけを描きます</div>
+        {#if deepHeavyText}<div class="deep-heavy">{deepHeavyText}</div>{/if}
+        <!-- 押せるのは「中心を写す」だけ（いちばん下の行。上の行が増えても、枠の下端からの位置は変わらない） -->
+        <div class="deep-foot">
+          <span class="deep-note">深い拡大の間は、フラクタルの式だけを描きます</span>
+          <button class="deep-copy" title="中心の座標を全部の桁で写す（再生の中心や、ほかの道具に貼る）" onclick={copyDeepCenter}>{deepCopied ? '写しました' : '中心を写す'}</button>
+        </div>
       </div>
     {/if}
     {#if juliaItem}
@@ -9521,6 +9676,28 @@
   }
   .deep-note {
     opacity: 0.7;
+  }
+  /* 中心の桁数・重さの知らせ（文書 3 の K4） */
+  .deep-digits {
+    margin-left: 4px;
+    opacity: 0.7;
+  }
+  .deep-heavy {
+    color: var(--warn, #b26a00);
+  }
+  /* 説明と「中心を写す」（押せるのはこのボタンだけ。枠のほかの所の操作はグラフに通す）。ボタンの幅は文字が変わっても同じ */
+  .deep-foot {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .deep-copy {
+    pointer-events: auto;
+    flex: none;
+    min-width: 6.5em;
+    padding: 0 6px;
+    font-size: 11px;
+    line-height: 18px;
   }
   .julia-window {
     position: absolute;

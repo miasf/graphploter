@@ -814,8 +814,11 @@ fn iter_count(e: &Expr, params: &Params, what: &str) -> Result<u32, String> {
         return Err(format!("{what}は整数にしてください（スライダーなら、刻みを 1 にしてください）"));
     }
     let max = crate::expand::MAX_ESCAPE_ITER;
-    if n.round() < 1.0 || n.round() > max as f64 {
-        return Err(format!("{what}は 1〜{max} にしてください"));
+    if n.round() < 1.0 {
+        return Err(format!("{what}は 1 以上の整数にしてください"));
+    }
+    if n.round() > max as f64 {
+        return Err(format!("{what}は {max} までです（回数を 32 ビットの整数で数えます）"));
     }
     Ok(n.round() as u32)
 }

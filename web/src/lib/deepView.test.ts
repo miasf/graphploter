@@ -157,18 +157,24 @@ const wp = widthParts(0.001, -20)
 ok(Math.abs(wp.mant - 1) < 1e-12 && wp.exp === -23, `widthParts: ${wp.mant} ${wp.exp}`)
 
 // ---- 拡大の限度 ----
-// ふつうの座標で中心 0.75 の近く（1,000 画素）: 10⁻¹² より細かくできる（入れる）。深い拡大の座標: 深さの上限 10⁻³⁰⁰
+// ふつうの座標で中心 0.75 の近く（1,000 画素）: 10⁻¹² より細かくできる（入れる）。深い拡大の座標: 深さの上限は無い（文書 3 の K4）
 ok(deepZoomLimits(rect(-0.75, 0.1, 1e-11), 1000, null).minWidth < 1e-12, '入る手前は 10⁻¹² より細かくできる')
 ok(deepZoomLimits(rect(-0.75, 0.1, 1e-11), 1000, null).minWidth > 1e-15, 'f64 の刻みより細かくはしない')
-near(deepZoomLimits(rect(0, 0, 4), 1000, -299).minWidth, 0.1, 1e-12, '深さの上限（単位 10⁻²⁹⁹ で 0.1）')
+ok(deepZoomLimits(rect(0, 0, 4), 1000, -299).minWidth < 1e-9, '10⁻³⁰⁰ で止めない（K4）')
+ok(deepZoomLimits(rect(0, 0, 4), 1000, -1500).minWidth < 1e-9, '10⁻¹⁵⁰⁰ でも拡大できる')
+ok(deepZoomLimits(rect(0, 0, 4), 1000, -1500).maxWidth === Infinity, '10^k が f64 を超える深さでも縮小の限度が壊れない')
 ok(deepZoomLimits(rect(0, 0, 4), 1000, -20).minWidth < 1e-9, '深い拡大の座標では、1 回の操作で深く拡大できる')
 
 // ---- 保存の形 ----
 const sd = savedDeep({ re: '-0.743643887037158704752191506114774', im: '0.1318', h: 6, k: -20 })
 ok(!!sd && sd.re.length > 30 && sd.h === 6 && sd.k === -20, '正しい形は残す')
-for (const bad of [null, 1, { re: '1e-5', im: '0', h: 1, k: -13 }, { re: 'x', im: '0', h: 1, k: -13 }, { re: '0', im: '0', h: 0, k: -13 }, { re: '0', im: '0', h: 1, k: 1.5 }, { re: '0', im: '0', h: 1, k: -400 }, { re: '0', im: 0, h: 1, k: -13 }]) {
+for (const bad of [null, 1, { re: '1e-5', im: '0', h: 1, k: -13 }, { re: 'x', im: '0', h: 1, k: -13 }, { re: '0', im: '0', h: 0, k: -13 }, { re: '0', im: '0', h: 1, k: 1.5 }, { re: '0', im: '0', h: 1, k: 3 }, { re: '0', im: 0, h: 1, k: -13 }]) {
   ok(savedDeep(bad) === undefined, `捨てる: ${JSON.stringify(bad)}`)
 }
+// 深さ・桁数に上限は付けない（K4）: 10⁻¹⁵⁰⁰ の中心（1,500 桁を超える）も読む
+const deepRe = `-0.${'7436438870371587'.repeat(100)}`
+const sd2 = savedDeep({ re: deepRe, im: '0.1318', h: 6, k: -1500 })
+ok(!!sd2 && sd2.re === deepRe && sd2.k === -1500, '10⁻¹⁵⁰⁰ の中心を残す')
 ok(moves > 10_000, '中心を動かす計算を呼んだ')
 
 console.log('deepView.test.ts: 深い拡大に入る・出る（行き来しない）・中心の文字列・目盛り・保存の形')

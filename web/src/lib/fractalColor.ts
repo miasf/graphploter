@@ -383,7 +383,7 @@ vec4 fEscapeP(vec2 q) {
   float ssum = 0.0;
   float slast = 0.0;
   float scount = 0.0;
-  for (int n = 0; n <= 100000; n++) {
+  for (int n = 0; n <= 2147483646; n++) {
     float r2 = dot(z, z);
     if (r2 > r2max || isnan(r2) || isinf(r2)) {
       float fn = float(n);
@@ -444,7 +444,7 @@ vec4 fNewtonP(vec2 q) {
   float div2 = 1e12;
   if (uSelf == 0) {
     vec2 prev = vec2(0.0);
-    for (int k = 0; k <= 100000; k++) {
+    for (int k = 0; k <= 2147483646; k++) {
       float best = 1e38;
       int bi = -1;
       for (int r = 0; r < 16; r++) {
@@ -470,7 +470,7 @@ vec4 fNewtonP(vec2 q) {
     }
   } else {
     float prevStep = 1e38;
-    for (int k = 0; k <= 100000; k++) {
+    for (int k = 0; k <= 2147483646; k++) {
       if (k >= uMaxIter) break;
       if (isnan(z.x) || isnan(z.y) || isinf(z.x) || isinf(z.y)) return vec4(3.0, -1.0, 0.0, 0.0);
       if (uRegions == 1 && dot(z.xy, z.xy) > div2) return vec4(0.0, float(k), 0.0, 0.0);

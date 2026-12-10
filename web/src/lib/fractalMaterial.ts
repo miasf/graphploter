@@ -86,6 +86,9 @@ export interface FractalInfo {
 /** ニュートン法の図で色を分ける根の数の上限（計算エンジンの MAX_ROOTS と同じ） */
 export const FRACTAL_MAX_ROOTS = 16
 
+/** GLSL の回数の上限（int の範囲。回数 N に上限は付けないが、uniform の int に入る所まで。文書 3 の K4） */
+export const GLSL_INT_MAX = 2147483646
+
 export interface FractalUniforms extends PaintUniforms {
   [k: string]: THREE.IUniform
   uQ0: { value: THREE.Vector2 }
@@ -174,7 +177,7 @@ vec2 fEscape(vec2 q) {
   vec2 qs = q;
 #endif
   float r2max = uR * uR;
-  for (int n = 0; n <= 100000; n++) {
+  for (int n = 0; n <= 2147483646; n++) {
     float r2 = dot(z, z);
     if (r2 > r2max || isnan(r2) || isinf(r2)) {
       float fn = float(n);
@@ -211,7 +214,7 @@ vec3 fNewton(vec2 q) {
 vec3 fNewton(vec2 q) {
   F_STATE z = F_BEGIN(q);
   float eps2 = uEps * uEps;
-  for (int k = 0; k <= 100000; k++) {
+  for (int k = 0; k <= 2147483646; k++) {
     if (isnan(z.x) || isnan(z.y) || isinf(z.x) || isinf(z.y)) break;
     if (uSelf == 1) {
       if (k >= uMaxIter) break;
@@ -378,7 +381,8 @@ export function fractalTex(info: FractalInfo): boolean {
 
 /** 計算エンジンが返した回数の上限・脱出半径・次数・スライダーの値（と予備の画像）を uniform にする（GLSL は作り直さない） */
 export function setFractalUniforms(u: FractalUniforms, info: FractalInfo) {
-  u.uMaxIter.value = info.maxIter
+  // 回数に上限は付けない（文書 3 の K4）。GLSL の int に入る所まで（ループの上限 2147483646 も同じ。中で uMaxIter で止まる）
+  u.uMaxIter.value = Math.min(info.maxIter, GLSL_INT_MAX)
   u.uR.value = info.radius
   u.uDegree.value = info.degree
   u.uParam.value = info.values.slice()

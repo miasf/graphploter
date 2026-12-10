@@ -18,8 +18,9 @@ type F = FBig<Zero, 2>;
 
 /// 精度の下限（ビット）。f64 の 53 ビットより多く、ずれの計算で桁が落ちないように
 pub const MIN_BITS: usize = 64;
-/// 精度の上限（ビット。幅 $10^{-1200}$ ほど。K4 の深さの上限 $10^{-300}$ より十分深い）
-pub const MAX_BITS: usize = 4096;
+/// 精度の上限（ビット）。深さに上限は付けない（文書 3 の K4。2026-12-11 に利用者が決めた。K1 では 4,096 ビット = 幅 $10^{-1213}$ ほど）ので、
+/// ビット数の計算があふれない守りだけ（$2^{30}$ ビットは 3 億桁ほど。wasm32 の `usize` に収まる）。深いほど基準の軌道の計算が重くなることは画面が知らせる
+pub const MAX_BITS: usize = 1 << 30;
 
 /// 高い精度の浮動小数点数。値は $m \cdot 2^{e}$（$m$ は精度のビット数以下の整数）
 #[derive(Clone, Debug)]
@@ -99,10 +100,12 @@ impl BigFloat {
         // 値 = N · 10^E（N は小数点を取った数字の並び）
         let digits = format!("{int}{frac}");
         let n = UBig::from_str_radix(if digits.is_empty() { "0" } else { &digits }, 10).map_err(|_| bad())?;
-        let e10 = exp - frac.len() as i64;
-        if !(-100_000..=100_000).contains(&e10) {
+        // 書いた指数（`e` の後）だけを見る（小数点以下の桁の数は文字列の長さで決まるので、桁の多い中心（K4）はそのまま読む）。
+        // 指数が大きすぎる書き方（1e-999999999）で 10 の累乗を作って止まらないように
+        if !(-10_000_000..=10_000_000).contains(&exp) {
             return Err(format!("指数が大きすぎます: {s}"));
         }
+        let e10 = exp - frac.len() as i64;
         let bits = bits.clamp(1, MAX_BITS);
         let (mag, e2) = if e10 >= 0 {
             (n * UBig::from(10u8).pow(e10 as usize), 0isize)

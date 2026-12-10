@@ -298,6 +298,7 @@ fn deep_view_draws_with_perturbation_image() {
     // 深い拡大: 画面の座標は「中心 (−0.75, 0.1) からのずれ ÷ 10⁻¹³」。摂動法の CPU の画像（K2）で描き、範囲は画面の座標のまま。
     // GLSL は残す（画面は予備の画像を塗る）。ジュリア集合の小窓は出さない
     graph_core::deep_view("-0.75", "0.1", -13);
+    graph_core::deep_auto_iter(false); // K1〜K3 の比べ方は N = 200 のまま（K4 の D9 で増やさない）
     let local = [-1.5, 1.5, -1.0, 1.0];
     let mut m = escape_plot(local);
     assert!(!m.fractal_glsl().is_empty());
@@ -322,6 +323,7 @@ fn deep_view_draws_with_perturbation_image() {
     // 多項式でない規則（共役）: 深い拡大でも f64 の予備の画像と、説明
     graph_core::definitions("z_(n+1)=conj(z_(n))^2+x+i y");
     graph_core::deep_view("-0.75", "0.1", -13);
+    graph_core::deep_auto_iter(false); // K1〜K3 の比べ方は N = 200 のまま（K4 の D9 で増やさない）
     let m = graph_core::plot(
         "@escape(z_0, 200)", &[local[0], local[1], local[2], local[3], -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "z0", &[0.0, 0.0], "", 3, &[0, 1, 2],
         &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
@@ -647,12 +649,12 @@ fn perturbation_is_fast() {
 }
 
 /// 幅 10^{-300} より深い所（指数を分けた数の範囲を測る。重いので、ふだんは飛ばす: cargo test --profile fasttest --test deep_zoom -- --ignored deeper）。
-/// 中心の精度は `bigfloat::MAX_BITS`（4,096 ビット）までなので、幅はおよそ 10^{-1213} まで
+/// 中心の精度の上限（K1 の 4,096 ビット = 幅 10^{-1213} ほど）は K4 で外したので、10^{-1500} も測る
 #[test]
 #[ignore = "重い測定（10^{-300} より深い所）"]
 fn perturbation_deeper_than_300() {
     let (mandel, _) = rules();
-    let mut cases: Vec<(&str, String, String, i32)> = vec![("c = i", "0".into(), "1".into(), -600), ("c = i", "0".into(), "1".into(), -1000)];
+    let mut cases: Vec<(&str, String, String, i32)> = vec![("c = i", "0".into(), "1".into(), -600), ("c = i", "0".into(), "1".into(), -1000), ("c = i", "0".into(), "1".into(), -1500)];
     let (re, im) = minibrot_side(500, -600);
     cases.push(("ミニブロの脇", re, im, -600));
     for (name, re, im, k) in cases {
@@ -762,6 +764,7 @@ fn gpu_orbit_layout() {
 /// 2D 表示で `@escape(z_0, 200)` を深い拡大で描き、GPU の材料を頼む
 fn deep_gpu_plot(local: [f64; 4]) -> graph_core::MeshResult {
     graph_core::deep_view("-0.75", "0.1", -13);
+    graph_core::deep_auto_iter(false); // K1〜K3 の比べ方は N = 200 のまま（K4 の D9 で増やさない）
     graph_core::deep_gpu(true);
     escape_plot(local)
 }
@@ -773,7 +776,7 @@ fn deep_view_returns_gpu_material() {
     // 予備の画像は作らず、基準の軌道と差の式を返す
     assert!(m.fractal_raster_info().is_empty());
     let info = m.fractal_deep_info();
-    assert_eq!(info.len(), 6, "{info:?}");
+    assert_eq!(info.len(), 7, "{info:?}");
     let len = info[0] as usize;
     assert!(len >= 2 && len <= 201, "{len}");
     // 10^{-13} = s_m · 2^{s_e}
@@ -786,6 +789,7 @@ fn deep_view_returns_gpu_material() {
     assert!(orbit.len() >= len * GPU_TEXELS * 4);
     // 頼まなければ K2 の CPU の予備の画像（その 1 回だけ）
     graph_core::deep_view("-0.75", "0.1", -13);
+    graph_core::deep_auto_iter(false); // K1〜K3 の比べ方は N = 200 のまま（K4 の D9 で増やさない）
     let m = escape_plot(local);
     assert!(m.fractal_deep_info().is_empty());
     assert_eq!(&m.fractal_raster_info()[2..], &local);
@@ -796,6 +800,7 @@ fn deep_view_returns_gpu_material() {
     // 多項式でない規則は、頼んでも予備の画像と説明
     graph_core::definitions("z_(n+1)=conj(z_(n))^2+x+i y");
     graph_core::deep_view("-0.75", "0.1", -13);
+    graph_core::deep_auto_iter(false); // K1〜K3 の比べ方は N = 200 のまま（K4 の D9 で増やさない）
     graph_core::deep_gpu(true);
     let m = graph_core::plot(
         "@escape(z_0, 200)", &[local[0], local[1], local[2], local[3], -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "z0", &[0.0, 0.0], "", 3, &[0, 1, 2],
@@ -805,4 +810,108 @@ fn deep_view_returns_gpu_material() {
     assert!(m.fractal_deep_info().is_empty());
     assert_eq!(&m.fractal_raster_info()[2..], &local);
     assert!(m.kind().contains(NOT_POLYNOMIAL), "{}", m.kind());
+}
+
+// ---- K4: 深い拡大の画面（回数を深さに合わせて増やす・深さと回数の上限を外す）----
+
+use graph_core::perturb::{deep_iterations, reference_orbit_upto, ORBIT_MAX_POINTS};
+
+#[test]
+fn deep_iterations_follow_width() {
+    // D9: max(N, ⌈64(1 + log₂(3/幅))⌉)。幅は f64 の範囲を超えてよい（仮数 × 10^指数）
+    assert_eq!(deep_iterations(200, 1.0, -30), 6544);
+    assert_eq!(deep_iterations(200, 1.0, -100), 21426);
+    assert_eq!(deep_iterations(200, 1.0, -1500), 319_071);
+    assert_eq!(deep_iterations(200, 3.0, 0), 200, "幅 3 なら 64 回で、N の方が多い");
+    assert_eq!(deep_iterations(1, 3.0, 0), 64);
+    assert_eq!(deep_iterations(50_000, 1.0, -100), 50_000, "N の方が多ければ N のまま");
+    assert_eq!(deep_iterations(7, f64::NAN, -10), 7);
+    assert_eq!(deep_iterations(7, 1.0, i32::MIN), u32::MAX, "u32 に収まる所まで");
+}
+
+#[test]
+fn deep_view_raises_iterations() {
+    // plot: 深い拡大では fractal_info の回数（画面の GPU のループ・色）が深さに合わせて増える（既定オン）。切れば式の N のまま
+    let local = [-1.5, 1.5, -1.0, 1.0];
+    graph_core::deep_view("0", "1", -50);
+    graph_core::deep_gpu(true);
+    let m = escape_plot(local);
+    assert_eq!(m.fractal_info()[1], f64::from(deep_iterations(200, 3.0, -50)));
+    assert_eq!(m.fractal_info()[1], 10_695.0);
+    graph_core::deep_view("0", "1", -50);
+    graph_core::deep_gpu(true);
+    graph_core::deep_auto_iter(false);
+    let m = escape_plot(local);
+    assert_eq!(m.fractal_info()[1], 200.0);
+    // その 1 回だけ効く（次はまたオン）
+    graph_core::deep_view("0", "1", -50);
+    let m = escape_plot(local);
+    assert_eq!(m.fractal_info()[1], 10_695.0);
+    // 深い拡大でなければ増やさない
+    let m = escape_plot([-2.5, 1.0, -1.25, 1.25]);
+    assert_eq!(m.fractal_info()[1], 200.0);
+}
+
+#[test]
+fn deep_view_beyond_old_limits() {
+    // K1 の中心の精度の上限 4,096 ビット（幅 10^{-1213} ほど）と画面の 10^{-300} を外した: 10^{-1500} の中心も読めて、GPU の材料が作れる
+    let (mandel, _) = rules();
+    let deep = Deep::new(&mandel, "0", "1", 1.0, -1500, 200, 256.0).unwrap();
+    assert!(deep.bits > 4096 + 64, "{}", deep.bits);
+    assert_eq!(deep.bits, bits_for_width(1.0, -1500, 0.0));
+    // 中心の文字列（1,500 桁を超える）を動かせる
+    let re = format!("-0.{}", "7436438870371587".repeat(100));
+    let (a, b) = move_center(&re, "0.1318", 1.0, -1500, 0.25, 0.0).unwrap();
+    assert!(a.len() > 1500 && b.starts_with("0.1318"), "{} 桁", a.len());
+    // plot: 幅 3 × 10^{-1500}・N = 200（増やさない）で、10^{-1500} を指数を分けた形で返す
+    graph_core::deep_view("0", "1", -1500);
+    graph_core::deep_gpu(true);
+    graph_core::deep_auto_iter(false);
+    let m = escape_plot([-1.5, 1.5, -1.0, 1.0]);
+    let info = m.fractal_deep_info();
+    assert_eq!(info.len(), 7, "{info:?}");
+    let log2 = info[2].log2() + info[3];
+    assert!((log2 - (-1500.0 * std::f64::consts::LOG2_10)).abs() < 1e-9, "{info:?}");
+    // c = i の軌道は 0, i, −1 + i, −i, −1 + i, … で脱出しない（201 点）
+    assert_eq!((info[0], info[1]), (201.0, 0.0));
+}
+
+#[test]
+fn cut_orbit_counts_until_the_end() {
+    // 回数が大きく基準の点が脱出しないとき、基準の軌道は ORBIT_MAX_POINTS 点で打ち切る。打ち切った軌道の終わりではリベースできない
+    // （z = Z_m + δ を f64 で足すと 10^{-30} の δ が消える）ので、終わりに来た画素は脱出しない点にする。そこまでに脱出した画素の回数は変わらない
+    assert_eq!(ORBIT_MAX_POINTS, 1 << 21);
+    let (mandel, _) = rules();
+    let full = Deep::new(&mandel, "0", "1", 1.0, -30, 10_000, 256.0).unwrap();
+    assert!(!full.orbit.cut && !full.orbit.escaped && full.orbit.z.len() == 10_001);
+    let ns: Vec<Option<u32>> = (0..24 * 24)
+        .map(|k| full.pixel(CExp::new(C::new(((k % 24) as f64 + 0.5) / 24.0 - 0.5, ((k / 24) as f64 + 0.5) / 24.0 - 0.5), -100)).n)
+        .collect();
+    let longest = ns.iter().flatten().max().copied().unwrap();
+    assert!(ns.iter().flatten().count() > 400 && longest > 60, "{longest}");
+    // 回数の途中で打ち切る（cut）
+    let shortest = ns.iter().flatten().min().copied().unwrap();
+    let points = ((shortest + longest) / 2) as usize;
+    let cut = reference_orbit_upto(&BigPoly::new(&mandel, full.bits), &full.center, 10_000, 256.0, points);
+    assert_eq!(cut.z.len(), points);
+    assert!(cut.cut && !cut.escaped);
+    let short = Deep { orbit: cut, ..Deep::new(&mandel, "0", "1", 1.0, -30, 10_000, 256.0).unwrap() };
+    let mut kept = 0;
+    for (k, want) in ns.iter().enumerate() {
+        let got = short.pixel(CExp::new(C::new(((k % 24) as f64 + 0.5) / 24.0 - 0.5, ((k / 24) as f64 + 0.5) / 24.0 - 0.5), -100)).n;
+        match want {
+            // 軌道の終わりより前に脱出した画素は同じ回数（リベースで m が 0 に戻った画素は、終わりより後でも続く）
+            Some(n) if (*n as usize) < points => {
+                assert_eq!(got, Some(*n), "画素 {k}");
+                kept += 1;
+            }
+            // 後に脱出する画素は、同じ回数か、脱出しない点
+            Some(n) => assert!(got.is_none() || got == Some(*n), "画素 {k}: {got:?}"),
+            None => assert_eq!(got, None),
+        }
+    }
+    assert!(kept > 50, "{kept}（{shortest}〜{longest} 回）");
+    // 打ち切らなければ cut は立たない（ちょうど N + 1 点）
+    let exact = reference_orbit_upto(&BigPoly::new(&mandel, full.bits), &full.center, 99, 256.0, 100);
+    assert!(!exact.cut && exact.z.len() == 100);
 }

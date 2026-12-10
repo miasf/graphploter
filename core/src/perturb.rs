@@ -446,15 +446,36 @@ pub struct Orbit {
     pub dx: Vec<CExp>,
     /// 基準の点が脱出したか
     pub escaped: bool,
+    /// 脱出する前に [`ORBIT_MAX_POINTS`] 点で打ち切ったか（文書 3 の K4）。打ち切った軌道の終わりに来た画素は、脱出しない点として扱う
+    pub cut: bool,
 }
 
-/// 中心 $c$ の基準の軌道（文書 3 の K2 の 3）: $Z_0 = S(C)$ から $N$ 回まで、脱出したらそこまで
+/// 基準の軌道に持つ点の数の上限（文書 3 の K4。回数 $N$ の上限ではなく、メモリの守り）: 回数 $N$ に上限を付けないので、
+/// 脱出しない基準の点（ミシュレヴィッチ点・集合の内側）では、軌道を $N + 1$ 点持つとメモリが尽きる。この点の数で打ち切る
+/// （1 点 80 バイト + GPU のテクスチャ 48 バイトで 270 MB ほど。テクスチャは 4,096 × 1,536 で、WebGL2 の最低の大きさ 2,048 に収まる）。
+/// 打ち切った軌道の終わりでリベースはできない（脱出しない軌道の $Z_m$ は 1 ほどの大きさで、$z = Z_m + \delta$ を f64 で足すと小さな $\delta$ が消える。
+/// `cut_orbit_counts_until_the_end` で確かめた）ので、終わりに来た画素は脱出しない点にする（画面は説明を出す）。そこまでに脱出する画素の回数は変わらない
+pub const ORBIT_MAX_POINTS: usize = 1 << 21;
+
+/// 軌道を打ち切ったときの説明
+pub fn orbit_cut_note() -> String {
+    format!("深い拡大の基準の軌道は {} 回で打ち切りました（メモリの守り）。それより多く回ってから飛んでいく点は、内側の色になります", ORBIT_MAX_POINTS - 1)
+}
+
+/// 中心 $c$ の基準の軌道（文書 3 の K2 の 3）: $Z_0 = S(C)$ から $N$ 回まで、脱出したらそこまで（[`ORBIT_MAX_POINTS`] 点で打ち切る）
 pub fn reference_orbit(bp: &BigPoly, c: &BigC, max_iter: u32, radius: f64) -> Orbit {
+    reference_orbit_upto(bp, c, max_iter, radius, ORBIT_MAX_POINTS)
+}
+
+/// [`reference_orbit`] の中身（`points` 点で打ち切る。テストで小さくして打ち切りを確かめる）
+pub fn reference_orbit_upto(bp: &BigPoly, c: &BigC, max_iter: u32, radius: f64, points: usize) -> Orbit {
     let step = bp.at(c);
     let z0 = bp.start(c);
     let r2max = radius * radius;
     let mut z = z0.clone();
-    let mut o = Orbit { z: Vec::new(), d: Vec::new(), zx: Vec::new(), dx: Vec::new(), escaped: false };
+    let cut = (max_iter as usize).saturating_add(1) > points.max(1);
+    let max_iter = max_iter.min(u32::try_from(points.max(1) - 1).unwrap_or(u32::MAX));
+    let mut o = Orbit { z: Vec::new(), d: Vec::new(), zx: Vec::new(), dx: Vec::new(), escaped: false, cut: false };
     for m in 0..=max_iter {
         let zc = z.to_c();
         o.z.push(zc);
@@ -475,6 +496,7 @@ pub fn reference_orbit(bp: &BigPoly, c: &BigC, max_iter: u32, radius: f64) -> Or
             z = step.apply(&z);
         }
     }
+    o.cut = cut;
     o
 }
 
@@ -776,6 +798,10 @@ pub fn perturb_pixel<T: Delta>(orbit: &Orbit, dp: &DeltaPoly, e: T, max_iter: u3
         if n == max_iter {
             break;
         }
+        // 打ち切った軌道（文書 3 の K4）の終わり: 先へ進めないので、脱出しない点にする
+        if m == last && orbit.cut {
+            break;
+        }
         // リベース（Zhuoran 2021）: z − Z₀ = (Z_m − Z₀) + δ
         if m == last || rebase {
             let zd = T::of(orbit.d[m]).add(delta);
@@ -830,6 +856,9 @@ impl Deep {
         let center = BigC::parse(re, im, bits)?;
         let bp = BigPoly::new(rule, bits);
         let orbit = reference_orbit(&bp, &center, max_iter, radius);
+        if orbit.cut {
+            crate::expand::add_note(&orbit_cut_note());
+        }
         let dp = delta_poly(rule, &center, bits);
         let ext = width_mant.abs().log10() + f64::from(width_exp) < EXT_BELOW_LOG10;
         Ok(Deep { orbit, dp, max_iter, radius, ext, rebase: true, bits, center })
@@ -842,6 +871,23 @@ impl Deep {
         } else {
             perturb_pixel(&self.orbit, &self.dp, Delta::to_c(e), self.max_iter, self.radius, self.rebase)
         }
+    }
+}
+
+/// 深い拡大の回数（文書 3 の D9・K4）: 幅 $w = m \cdot 10^{k}$（`width_mant` は画面の座標の幅。f64 の範囲を超える深さでも）で
+/// $\max\!\left(N,\ \left\lceil 64\left(1 + \log_2 \frac{3}{w}\right)\right\rceil\right)$。深く拡大すると、境目の近くの点が飛んでいくまでの回数が増えるため
+/// （幅 $10^{-30}$ で 6,544 回、$10^{-100}$ で 21,426 回、$10^{-1000}$ で 212,769 回）。上限は付けない（`u32` に収まる所まで）
+pub fn deep_iterations(max_iter: u32, width_mant: f64, width_exp: i32) -> u32 {
+    let m = width_mant.abs();
+    if !(m > 0.0 && m.is_finite()) {
+        return max_iter;
+    }
+    let l = 3f64.log2() - m.log2() - f64::from(width_exp) * std::f64::consts::LOG2_10;
+    let auto = (64.0 * (1.0 + l)).ceil();
+    if auto.is_finite() && auto > f64::from(max_iter) {
+        auto.min(f64::from(u32::MAX)) as u32
+    } else {
+        max_iter
     }
 }
 
@@ -1146,6 +1192,8 @@ pub struct DeepGpu {
     pub len: usize,
     /// 基準の点が脱出したか
     pub escaped: bool,
+    /// 軌道を打ち切ったか（[`Orbit::cut`]。GPU は軌道の終わりに来た画素を脱出しない点にする）
+    pub cut: bool,
     /// uniform の `uBeta`・`uSigma`（[`delta_coefs`]）
     pub beta: Vec<C>,
     pub sigma: Vec<C>,
@@ -1159,7 +1207,7 @@ impl DeepGpu {
         let shape = delta_shape(rule);
         let (beta, sigma) = delta_coefs(rule, &shape, &deep.center, deep.bits);
         let scale = BigFloat::parse(&format!("1e{k}"), 64).map_or((1.0, 0), |b| b.to_fexp());
-        DeepGpu { glsl: delta_glsl(&shape), orbit: gpu_orbit(&deep.orbit), len: deep.orbit.z.len(), escaped: deep.orbit.escaped, beta, sigma, scale }
+        DeepGpu { glsl: delta_glsl(&shape), orbit: gpu_orbit(&deep.orbit), len: deep.orbit.z.len(), escaped: deep.orbit.escaped, cut: deep.orbit.cut, beta, sigma, scale }
     }
 
     /// uniform の値（`uBeta` の Re, Im の並びの後に `uSigma` の Re, Im の並び）

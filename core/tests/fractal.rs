@@ -169,7 +169,11 @@ fn escape_errors() {
     assert_eq!(err("@escape(z_0, 10)", "z_(n) = n^2", &[]), usage);
     // 初項が無い・回数の範囲・数列でない
     assert!(err("@escape(z_0, 10)", MANDELBROT, &[]).contains("初項 z_0 を定義してください"));
-    assert!(err("@escape(z_0, 0)", MANDELBROT, &[("z0", 0.0)]).contains("1〜100000"));
+    assert!(err("@escape(z_0, 0)", MANDELBROT, &[("z0", 0.0)]).contains("1 以上の整数"));
+    // 回数に上限は付けない（文書 3 の K4）。32 ビットの整数に入らない回数だけ誤り
+    assert_eq!(rule("@escape(z_0, 200000)", MANDELBROT, &[("z0", 0.0)]).unwrap().max_iter, 200_000);
+    assert_eq!(rule("@escape(z_0, 4294967295)", MANDELBROT, &[("z0", 0.0)]).unwrap().max_iter, u32::MAX);
+    assert!(err("@escape(z_0, 4294967296)", MANDELBROT, &[("z0", 0.0)]).contains("4294967295 までです"));
     assert!(err("@escape(w_0, 10)", MANDELBROT, &[("z0", 0.0)]).contains("数列 w の定義"));
     assert!(err("@escape(z_0)", MANDELBROT, &[("z0", 0.0)]).contains("初項と最大の回数"));
     // 初項より後の項から始めてもよい（z₁ = z₀² + c は式になる）
@@ -900,7 +904,8 @@ fn newton_errors() {
     assert!(err("@newton(f, 50)", "f(z) = z^3 - x").contains("座標 x・y は使えません"));
     assert!(err("@newton(f, 50)", "f(z) = 3").contains("定数の関数には根がありません"));
     assert!(err("@newton(f, 2.5)", CUBIC).contains("ニュートン法の回数は整数にしてください"));
-    assert!(err("@newton(f, 0)", CUBIC).contains("ニュートン法の回数は 1〜100000 にしてください"));
+    assert!(err("@newton(f, 0)", CUBIC).contains("ニュートン法の回数は 1 以上の整数にしてください"));
+    assert!(err("@newton(f, 4294967296)", CUBIC).contains("ニュートン法の回数は 4294967295 までです"));
     assert!(err("@newton(f)", CUBIC).contains("newton(f, 50) のように"));
     assert!(err("@newton(z^3 - 1, 50)", CUBIC).contains("newton(f, 50) のように"));
 }
@@ -1276,7 +1281,7 @@ fn f5_iterate_line_reads_complex_and_plane_maps() {
     assert!(err("@iterate(h, 40)", "h(x, y) = x + y").contains("2 つの組にしてください"));
     assert!(err("@iterate(g, 40)", "g(z) = (z, z)").contains("1 つの数にしてください"));
     assert!(err("@iterate(g, 40)", "g(z) = z^2 + x").contains("座標 x・y は使えません"));
-    assert!(err("@iterate(g, 0)", "g(z) = z^2").contains("反復の回数は 1〜"));
+    assert!(err("@iterate(g, 0)", "g(z) = z^2").contains("反復の回数は 1 以上"));
     assert!(err("@iterate(g, 2.5)", "g(z) = z^2").contains("反復の回数は整数"));
     assert!(err("@iterate(g)", "g(z) = z^2").contains("iterate(g, 40) のように"));
     // 3D 表示では描かずに説明
@@ -1777,7 +1782,7 @@ fn f6_converge_plot_and_errors() {
     // 誤り
     let err = |line: &str, defs: &str| compile(line, defs, &[]).unwrap_err();
     assert!(err("@converge(z_0)", NOVA).contains("converge(z_0, 50) のように"));
-    assert!(err("@converge(z_0, 0)", NOVA).contains("converge の回数は 1〜"));
+    assert!(err("@converge(z_0, 0)", NOVA).contains("converge の回数は 1 以上"));
     // 3 つ前の項は使えない（2 つ前の項は F7 から使える）
     assert!(err("@converge(z_0, 50)", "z_(n+1) = z_(n) + z_(n-2)\nz_0 = x\nz_1 = y\nz_2 = x").contains("converge は z_{n+1} = (z_n の式) か (z_n・z_{n-1} の式) の形の漸化式で使えます"));
     assert!(err("@converge(w_0, 50)", NOVA).contains("数列 w の定義を追加してください"));

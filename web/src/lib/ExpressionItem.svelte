@@ -177,6 +177,8 @@
     onEpicyclesByK?: (on: boolean) => void
     /** 脱出時間の図の設定を変えたとき（文書 3 の F2・D3。脱出半径は計算し直し、色の 3 つは見た目だけ） */
     onFractal?: (patch: FractalOptions) => void
+    /** 拡大の再生（文書 3 の K4）を今の画面の中心と幅で作る（スライダー d が無ければ足す） */
+    onZoomHere?: () => void
     /** 点の群を動かす見せ方（文書 3 の F5）の回数 t を変えたとき（計算し直さない） */
     onIterateT?: (t: number) => void
     /** 回数 t の再生・停止 */
@@ -396,6 +398,7 @@
     onWeierstrassPolar,
     onEpicyclesByK,
     onFractal,
+    onZoomHere,
     onIterateT,
     onPlayIterate,
     playingIterate = false,
@@ -2976,6 +2979,19 @@
                 }}
               />
             </div>
+            <!-- 深い拡大（文書 3 の K4）: 回数を深さに合わせて増やす（D9。既定オン）と、拡大の再生（スライダー d で幅 10^{−d} へ）。
+                 「今の画面から作る」の文字は状態で変えず、「外す」はその右に出す（押したボタンの位置が変わらない）。説明は最後の hint -->
+            <label class="check">
+              <input type="checkbox" checked={item.fractal?.deepIter !== false} onchange={(e) => onFractal({ deepIter: e.currentTarget.checked ? undefined : false })} />
+              深い拡大で、回数 N を深さに合わせて増やす
+            </label>
+            <div class="row wrap">
+              <span class="label">拡大の再生</span>
+              <button class="link" title="今の画面の中心と幅で、拡大を再生するスライダー（幅 = 10^−d）を作る" onclick={() => onZoomHere?.()}>今の画面から作る</button>
+              {#if item.fractal?.zoom}
+                <button class="link" title="拡大の再生を外す（スライダーの行は残す）" onclick={() => onFractal({ zoom: undefined })}>外す</button>
+              {/if}
+            </div>
             <div class="sliders">
               <span class="label">色の周期</span>
               <input type="range" min="2" max="256" step="1" value={look.period} aria-label="色の周期（何回で色相の環を 1 周するか）"
@@ -2999,8 +3015,16 @@
             <FractalPaint kind="escape" fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} deep={item.iterateState?.raster === true} />
             <p class="hint">
               色は、飛んでいくまでの回数 ν を周期で割った小数部で配色（既定は色相の環）を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
-              脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します
+              脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します。
+              深い拡大（幅 10⁻¹² より細かい）では、回数を max(N, 64(1 + log₂(3/幅))) まで増やします（幅 10⁻¹⁰⁰ で 21,426 回。切ると N のまま）
             </p>
+            {#if item.fractal?.zoom}
+              {@const z = item.fractal.zoom}
+              <p class="hint">
+                拡大の再生: スライダー {z.param} を動かすか ▶ で、中心 {z.re.length > 24 ? `${z.re.slice(0, 20)}…` : z.re} {z.im.startsWith('-') ? '−' : '+'} {(z.im.length > 24 ? `${z.im.slice(0, 20)}…` : z.im).replace(/^-/, '')} i
+                （{Math.max(z.re.length, z.im.length) - 2} 桁）に向かって、幅 10^−{z.param} まで拡大します（▶ は 1 秒に 1.5 桁）
+              </p>
+            {/if}
             {/if}
           {/if}
           <!-- ニュートン法の図（文書 3 の F3）: 明るさの減り方・色のずれ・着かない点の色（どれも計算し直さない）。長い説明は最後。

@@ -1,5 +1,5 @@
 // 脱出時間の図（文書 3 の F2）の設定と、材質を作り直す判定のテスト。実行: npm test
-import { FRACTAL_DEFAULTS, fractalLook, fractalRadius, savedFractal } from './fractalStyle.ts'
+import { FRACTAL_DEFAULTS, fractalLook, fractalRadius, fractalZoom, savedFractal, zoomWidth } from './fractalStyle.ts'
 import { needsNewFractalMaterial, type FractalInfo } from './fractalMaterial.ts'
 
 let failed = 0
@@ -64,6 +64,19 @@ check('保存: fade が既定なら残さない', savedFractal({ fade: 8 }), und
 const newton = (glsl: string, roots: number[]): FractalInfo => ({ ...info(glsl, []), kind: 'newton', roots })
 check('脱出時間 → ニュートン法（予備の画像どうし）', needsNewFractalMaterial({ glsl: '' }, { ...newton('', [1, 0]), raster }), true)
 check('ニュートン法どうし（根だけ変わる）', needsNewFractalMaterial({ glsl: julia, kind: 'newton' }, newton(julia, [2, 0, -1, 0])), false)
+
+// 深い拡大（文書 3 の K4）: 回数を深さに合わせて増やす（既定オン。切ったときだけ残す）・拡大の再生
+check('深さに合わせて増やすの既定', savedFractal({ deepIter: true }), undefined)
+check('深さに合わせて増やすを切る', savedFractal({ deepIter: false }), { deepIter: false })
+const seahorse = { re: '-0.743643887037158704752191506114774', im: '0.131825904205311970493132056385139', param: 'd' }
+check('拡大の再生を残す', savedFractal({ zoom: seahorse }), { zoom: seahorse })
+check('桁数に上限は付けない', fractalZoom({ ...seahorse, re: `0.${'1'.repeat(3000)}` })?.re.length, 3002)
+for (const bad of [{ ...seahorse, re: '1e-5' }, { ...seahorse, im: 3 }, { ...seahorse, param: '' }, { ...seahorse, param: 'a b' }, null]) check(`拡大の再生の壊れた値: ${JSON.stringify(bad)}`, fractalZoom(bad), undefined)
+check('幅 10⁰', zoomWidth(0), { mant: 1, exp: 0 })
+check('幅 10⁻³⁰', zoomWidth(30), { mant: 1, exp: -30 })
+check('幅 10⁻²·⁵', Math.abs(zoomWidth(2.5).mant - 10 ** 0.5) < 1e-12 && zoomWidth(2.5).exp === -3, true)
+check('幅 10⁻¹⁵⁰⁰（f64 を超える）', zoomWidth(1500), { mant: 1, exp: -1500 })
+check('幅 10³（縮小）', zoomWidth(-3), { mant: 1, exp: 3 })
 
 if (failed > 0) throw new Error(`fractalStyle.test.ts: ${failed} 件が失敗`)
 console.log('fractalStyle.test.ts: 全部通った')

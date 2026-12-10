@@ -93,7 +93,7 @@ vec2 iPosition(int i, float t, out bool ok) {
   vec2 q = iSeed(i);
   vec4 s = iStart(q);
   ok = iFinite(s.xy);
-  for (int n = 0; n < 100000; n++) {
+  for (int n = 0; n < 2147483646; n++) {
     if (n >= k || !ok) break;
     s = iStep(s, q);
     ok = iFinite(s.xy);

@@ -15,8 +15,11 @@
 export const DEEP_ENTER = 1e-12
 /** 深い拡大の間、止まった画面の幅がこれより粗ければ出る（入る幅との間を空けて、行き来しない） */
 export const DEEP_EXIT = 1e-10
-/** 深い拡大の深さの上限（D7。K4 で「これより深い拡大はできません」を出す） */
-export const DEEP_MIN_WIDTH = 1e-300
+/**
+ * 深い拡大の深さに上限は付けない（文書 3 の K4。2026-12-11 に利用者が決めた。D7 の 10⁻³⁰⁰ はやめた。K2・K3 の測定では 10⁻¹⁰⁰⁰ でも正解と一致）。
+ * 深いほど中心の桁が増え、基準の軌道の計算が重くなるので、この桁数から「時間がかかります」と知らせる（App の深い拡大の枠）
+ */
+export const DEEP_HEAVY_DIGITS = 300
 
 /** 2D の画面の長方形（flatView.ts の Rect と同じ形） */
 export type DeepRect = { x0: number; x1: number; y0: number; y1: number }
@@ -164,13 +167,14 @@ export function deepWidthText(w: number, k: number): string {
 
 /**
  * 深い拡大の拡大・縮小の限度（Viewer の clampZoom）。frame の k（深い拡大の間）か null（ふつうの座標で、深い拡大に入れる 2D）。
- * 深い拡大の間は f64 の画面の座標の刻み（中心は止まるたびに 0 に戻るので、1 回の操作で 10¹¹ 倍ほど拡大できる）と、深さの上限 10⁻³⁰⁰。
+ * 深い拡大の間は f64 の画面の座標の刻みだけ（中心は止まるたびに 0 に戻るので、1 回の操作で 10¹¹ 倍ほど拡大できる。深さの上限は無い。K4）。
  * 入る手前のふつうの座標は、f64 の刻みの 1/4 画素まで（幅 10⁻¹² を越えて止まれば、深い拡大の座標に置き直して先へ進める）
  */
 export function deepZoomLimits(view: DeepRect, px: number, k: number | null): { minWidth: number; maxWidth: number } {
   const big = Math.max(Math.abs(view.x0), Math.abs(view.x1), Math.abs(view.y0), Math.abs(view.y1))
-  if (k === null) return { minWidth: Math.max(DEEP_MIN_WIDTH, big * 2 ** -52 * Math.max(1, px) * 0.25), maxWidth: 1e30 }
-  return { minWidth: Math.max(DEEP_MIN_WIDTH * 10 ** -k, big * 2 ** -52 * 16 * Math.max(1, px)), maxWidth: 1e30 * 10 ** -k }
+  if (k === null) return { minWidth: Math.max(Number.MIN_VALUE, big * 2 ** -52 * Math.max(1, px) * 0.25), maxWidth: 1e30 }
+  // 縮小の限度 10³⁰（絶対の幅）は、単位 10^k の座標で 10^(30 − k)。f64 を超える深さでは無限大（限度なし）
+  return { minWidth: Math.max(Number.MIN_VALUE, big * 2 ** -52 * 16 * Math.max(1, px)), maxWidth: 1e30 * 10 ** -k }
 }
 
 /** 保存・共有リンクの深い拡大（中心の文字列と、画面の高さ h · 10^k） */
@@ -183,13 +187,16 @@ export interface DeepSaved {
 
 const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)$/
 
-/** 保存データ・共有リンクの deep（外から来る）。中心が 10 進の文字列（指数の形は使わない。5,000 文字まで）、高さが正、k が整数のときだけ */
+/**
+ * 保存データ・共有リンクの deep（外から来る）。中心が 10 進の文字列（指数の形は使わない）、高さが正、k が 0 以下の整数のときだけ。
+ * 深さ・桁数に上限は付けない（文書 3 の K4。K1 では k ≥ −310・5,000 文字まで）
+ */
 export function savedDeep(x: unknown): DeepSaved | undefined {
   if (!x || typeof x !== 'object') return undefined
   const v = x as Record<string, unknown>
-  const dec = (s: unknown) => typeof s === 'string' && s.length <= 5000 && DECIMAL.test(s)
+  const dec = (s: unknown) => typeof s === 'string' && DECIMAL.test(s)
   if (!dec(v.re) || !dec(v.im)) return undefined
   if (typeof v.h !== 'number' || !(v.h > 0) || !Number.isFinite(v.h)) return undefined
-  if (typeof v.k !== 'number' || !Number.isInteger(v.k) || v.k < -310 || v.k > 0) return undefined
+  if (typeof v.k !== 'number' || !Number.isSafeInteger(v.k) || v.k > 0) return undefined
   return { re: v.re as string, im: v.im as string, h: v.h, k: v.k }
 }

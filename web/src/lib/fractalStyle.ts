@@ -8,7 +8,7 @@
  * 色の付け方（F8。塗り方・配色・写し方）も画面だけの値（fractalColor.ts）。配色は中身ごと保存する（共有リンクで相手の手元に無くても同じ色）
  */
 import { PAINT_DEFAULTS, savedPalette } from './fractalColor.ts'
-import type { FractalOptions } from './types'
+import type { FractalOptions, FractalZoom } from './types'
 
 /** 既定: 脱出半径 256（なめらかな色のむらが少ない）・色相の環を 32 回で 1 周・ずれ 0・内側は黒・ニュートン法は 8 回で明るさが半分 */
 export const FRACTAL_DEFAULTS = { radius: 256, period: 32, shift: 0, inside: '#000000', fade: 8 } as const
@@ -63,6 +63,9 @@ export function savedFractal(o: unknown): FractalOptions | undefined {
   const grid = iterateGrid(s.grid)
   if (grid[0] !== ITERATE_DEFAULT_GRID || grid[1] !== ITERATE_DEFAULT_GRID) out.grid = grid
   if (s.curves === false) out.curves = false
+  if (s.deepIter === false) out.deepIter = false
+  const zoom = fractalZoom(s.zoom)
+  if (zoom) out.zoom = zoom
   savedPaint(s, out)
   return Object.keys(out).length > 0 ? out : undefined
 }
@@ -104,6 +107,31 @@ export function juliaPoint(v: unknown): [number, number] | undefined {
 export const ITERATE_DEFAULT_GRID = 256
 /** 点の数がこれを超えたら「重くなることがあります」と一言出す（止めない。決めたこと 3） */
 export const ITERATE_WARN_POINTS = 1_000_000
+/** 中心の 10 進の文字列（指数の形は使わない。桁数に上限は付けない） */
+const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)$/
+
+/** 拡大の再生（文書 3 の K4）の設定を読む（中心が 10 進の文字列 2 つ・スライダーの名前があるときだけ） */
+export function fractalZoom(v: unknown): FractalZoom | undefined {
+  if (!v || typeof v !== 'object') return undefined
+  const z = v as Record<string, unknown>
+  const dec = (s: unknown): s is string => typeof s === 'string' && DECIMAL.test(s)
+  if (!dec(z.re) || !dec(z.im) || typeof z.param !== 'string' || !/^[A-Za-z][A-Za-z0-9_]*$/.test(z.param)) return undefined
+  return { re: z.re, im: z.im, param: z.param }
+}
+
+/** 拡大の再生の速さ: スライダーの値（幅の指数の符号を変えた d。幅 = 10^{−d}）を 1 秒に 1.5 進める（幅 10⁰ → 10⁻³⁰ が 20 秒） */
+export const ZOOM_PLAY_PER_SECOND = 1.5
+
+/** 幅 10^{−d} を「仮数 × 10^指数」に（仮数は [1, 10)。d が大きくても f64 があふれない） */
+export function zoomWidth(d: number): { mant: number; exp: number } {
+  const exp = Math.floor(-d)
+  let mant = 10 ** (-d - exp)
+  // 10^(0.9999…) の丸めで 10 になったとき
+  if (mant >= 10) return { mant: mant / 10, exp: exp + 1 }
+  if (!(mant >= 1)) mant = 1
+  return { mant, exp }
+}
+
 /** ▶ の既定の速さ: 1 回あたり 0.5 秒 */
 export const ITERATE_SECONDS_PER_STEP = 0.5
 

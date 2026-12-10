@@ -627,8 +627,9 @@ pub(crate) fn cobweb_terms(start: &Expr, steps: &Expr, params: &Params) -> Resul
     (first..=last).map(|k| sequence_plot_value(&mut expander, name, k, "階段図")).collect()
 }
 
-/// 脱出時間の回数の上限（文書 3 の F0）
-pub const MAX_ESCAPE_ITER: i64 = 100_000;
+/// 脱出時間の回数の上限（文書 3 の F0）。利用者の設定に上限は付けない（文書 3 の K4。2026-12-11 に利用者が決めた）ので、
+/// 回数を持つ `u32` の上限。重いときは画面が知らせ、深い拡大の GPU は少しずつ描く（止まらない）
+pub const MAX_ESCAPE_ITER: i64 = u32::MAX as i64;
 
 /// 脱出時間の規則の式で $z_n$ の実部・虚部を表す変数の名前（[`escape_parts`]）
 pub const ESCAPE_VARS: [&str; 4] = ["#u", "#v", "x", "y"];
@@ -703,8 +704,11 @@ pub(crate) fn rule_parts(starts: &[Expr], steps: &Expr, params: &Params, what: &
         heads.push(head);
     }
     let max_iter = expander.integer(steps, &format!("{what} の回数"))?;
-    if !(1..=MAX_ESCAPE_ITER).contains(&max_iter) {
-        return Err(format!("{what} の回数は 1〜{MAX_ESCAPE_ITER} にしてください"));
+    if max_iter < 1 {
+        return Err(format!("{what} の回数は 1 以上の整数にしてください"));
+    }
+    if max_iter > MAX_ESCAPE_ITER {
+        return Err(format!("{what} の回数は {MAX_ESCAPE_ITER} までです（回数を 32 ビットの整数で数えます）"));
     }
     let names: Vec<&str> = heads.iter().map(|h| h.0).collect();
     let tuple = names.len() > 1;

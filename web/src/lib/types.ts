@@ -86,6 +86,9 @@ export const COMPLEX_MODE_ORDER: ComplexMode[] = ['off', 'abs', 're', 'im', 'arg
 /** 描画の方法（計画 12 章の G7）: 自動・メッシュ・画素ごと（GPU） */
 export type RenderMode = 'auto' | 'mesh' | 'gpu'
 
+/** 拡大の再生の中心とスライダー（文書 3 の K4。FractalOptions.zoom） */
+export type FractalZoom = { re: string; im: string; param: string }
+
 /**
  * 脱出時間の図の設定（文書 3 の F2・D3。式の ⚙）。脱出半径は計算エンジンに渡す（GPU の描き方では uniform だけが変わる）。
  * 色の周期・ずれ・内側の色は画面だけの値（計算し直さない）。無い項目は既定（256・32・0・黒）。
@@ -97,6 +100,13 @@ export type FractalOptions = {
   shift?: number
   inside?: string
   fade?: number
+  /** 深い拡大で回数を深さに合わせて増やすか（文書 3 の K4・D9。既定オン。切ったときだけ false を持つ。計算エンジンに渡す） */
+  deepIter?: boolean
+  /**
+   * 拡大の再生（文書 3 の K4）: スライダー param の値 d で、中心 (re, im)（10 進の文字列。何百桁でもよい）に幅 10^{−d} まで拡大する。
+   * スライダーを動かす・▶ で再生すると画面が付いてくる（画面だけの値）
+   */
+  zoom?: FractalZoom
   /** ジュリア集合の小窓を出すか（文書 3 の F4。マンデルブロ集合の形の行だけ。既定は出さない） */
   julia?: boolean
   /** 小窓の固定した点 c（Re, Im）。無ければカーソルに追従 */
@@ -1298,6 +1308,8 @@ export interface PlotRequest {
   deep?: { re: string; im: string; k: number }
   /** 深い拡大を GPU の摂動法で描くか（文書 3 の K3。画面が浮動小数点のテクスチャに描けるとき。無ければ K2 の CPU の予備の画像） */
   deepGpu?: boolean
+  /** 深い拡大で、脱出時間の回数を深さに合わせて増やすか（文書 3 の K4・D9。⚙ の「深さに合わせて増やす」。無ければオン） */
+  deepIter?: boolean
   /**
    * 点の群を動かす見せ方（文書 3 の F5）。rect は始めの点の範囲 [x₀, x₁, y₀, y₁]（空なら表示範囲に入る最大の正方形）、nx・ny は横・縦の数。
    * 計算エンジンは GLSL に移せない式だけ、点の群の軌道を前もって計算する（無ければ固定の見せ方）

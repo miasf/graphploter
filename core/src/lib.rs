@@ -631,10 +631,10 @@ impl MeshResult {
     pub fn fractal_deep_glsl(&self) -> String {
         self.fractal.as_ref().and_then(|f| f.deep_gpu.as_ref()).map_or(String::new(), |g| g.glsl.clone())
     }
-    /// 同じく [軌道の点の数 M + 1, 基準の点が脱出したか（0・1）, 10^k の仮数 s_m, 指数 s_e（10^k = s_m · 2^{s_e}）, uBeta の数, uSigma の数]。無ければ空
+    /// 同じく [軌道の点の数 M + 1, 基準の点が脱出したか（0・1）, 10^k の仮数 s_m, 指数 s_e（10^k = s_m · 2^{s_e}）, uBeta の数, uSigma の数, 軌道を打ち切ったか（0・1。文書 3 の K4）]。無ければ空
     pub fn fractal_deep_info(&self) -> Vec<f64> {
         self.fractal.as_ref().and_then(|f| f.deep_gpu.as_ref()).map_or(Vec::new(), |g| {
-            vec![g.len as f64, if g.escaped { 1.0 } else { 0.0 }, g.scale.0, g.scale.1 as f64, g.beta.len() as f64, g.sigma.len() as f64]
+            vec![g.len as f64, if g.escaped { 1.0 } else { 0.0 }, g.scale.0, g.scale.1 as f64, g.beta.len() as f64, g.sigma.len() as f64, if g.cut { 1.0 } else { 0.0 }]
         })
     }
     /// 同じく uniform の値（uBeta の Re, Im の並び、続けて uSigma の Re, Im の並び）
@@ -2389,6 +2389,8 @@ fn plot_body(
     let deep = DEEP_VIEW.with(|d| d.take());
     // 深い拡大を GPU で描くか（文書 3 の K3。[`deep_gpu`]。この plot の 1 回だけ）
     let deep_on_gpu = DEEP_GPU.with(|c| c.replace(false));
+    // 深い拡大で回数を深さに合わせて増やすか（文書 3 の K4・D9。[`deep_auto_iter`]。この plot の 1 回だけ。既定オン）
+    let deep_auto = DEEP_AUTO_ITER.with(|c| c.replace(true));
     // 点の群を動かす見せ方（文書 3 の F5。[`iterate_style`]）
     let motion_style = MOTION_STYLE.with(|r| r.replace(fractal::MotionStyle::default()));
     // 2 変数のニュートン法の X = 0・Y = 0 の曲線を重ねるか（文書 3 の F6 の 2。[`newton_style`]。この plot の 1 回だけ効く）
@@ -2578,7 +2580,11 @@ fn plot_body(
     let last_ifs = ifs::take_last();
     let fractal_out = scene
         .map(|sc| {
-            let max_iter = sc.rule.max_iter;
+            // 深い拡大の回数（文書 3 の K4・D9）: ⚙ の「深さに合わせて増やす」（既定オン）なら、画面の幅から決めた回数まで増やす（脱出時間の行だけ）
+            let max_iter = match deep.as_ref() {
+                Some(d) if deep_auto && sc.roots.is_none() => perturb::deep_iterations(sc.rule.max_iter, local_rect[1] - local_rect[0], d.k),
+                _ => sc.rule.max_iter,
+            };
             let rect = fractal_rect;
             // 点の群を動かす見せ方（文書 3 の F5）: `@iterate` の行はいつも、脱出時間・ニュートン法の行は ⚙ で選んだとき
             let moving = sc.iterate.is_some() || motion_style.motion;
@@ -4106,6 +4112,16 @@ thread_local! {
     static DEEP_VIEW: std::cell::RefCell<Option<DeepView>> = const { std::cell::RefCell::new(None) };
     /// 次の [`plot`] の深い拡大を GPU で描くか（[`deep_gpu`]）
     static DEEP_GPU: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 次の [`plot`] の深い拡大で回数を深さに合わせて増やすか（[`deep_auto_iter`]。既定オン）
+    static DEEP_AUTO_ITER: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// 次の [`plot`] の深い拡大で、脱出時間の回数を深さに合わせて増やすか（文書 3 の K4・D9。その 1 回だけ。呼ばなければオン）。
+/// オンなら回数は $\max\!\left(N,\ \left\lceil 64\left(1 + \log_2 \frac{3}{\text{幅}}\right)\right\rceil\right)$（[`perturb::deep_iterations`]。幅 $10^{-100}$ で 21,426 回）。
+/// 増やした回数は `fractal_info` の回数（画面の GPU のループ・色）にも入る
+#[wasm_bindgen]
+pub fn deep_auto_iter(on: bool) {
+    DEEP_AUTO_ITER.with(|c| c.set(on));
 }
 
 /// 次の [`plot`] の深い拡大（[`deep_view`]）を GPU の摂動法で描く（文書 3 の K3。その 1 回だけ）。画面が浮動小数点のテクスチャに描けるときに頼む。

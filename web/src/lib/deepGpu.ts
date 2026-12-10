@@ -29,6 +29,8 @@ export interface DeepSource {
   /** 軌道の点の数 M + 1 */
   len: number
   escaped: boolean
+  /** 軌道を打ち切ったか（文書 3 の K4。メモリの守り。perturb.rs の ORBIT_MAX_POINTS）。終わりに来た画素は脱出しない点にする */
+  cut?: boolean
   /** 画面の座標の単位 10^k = scale[0] · 2^scale[1] */
   scale: [number, number]
   /** uBeta の Re, Im の並び、続けて uSigma の Re, Im の並び */
@@ -132,6 +134,8 @@ uniform int uFirst;
 uniform int uChunk;
 uniform int uMaxIter;
 uniform int uLast;
+// 1 なら軌道を打ち切った（文書 3 の K4）: 軌道の終わりに来た画素はリベースせず、脱出しない点にする（perturb.rs の perturb_pixel と同じ）
+uniform int uCut;
 // 1 ならいつも指数を分けた数で（確かめる用）
 uniform int uExt;
 uniform int uRebase;
@@ -198,6 +202,10 @@ void main() {
       break;
     }
     if (n >= uMaxIter) {
+      nu = -1.0;
+      break;
+    }
+    if (m == uLast && uCut == 1) {
       nu = -1.0;
       break;
     }
@@ -377,6 +385,21 @@ export function rectOf(m: PixelMap): DeepRect {
   return { x0: m.q0[0] - m.c[0] * m.dx[0], y0: m.q0[1] - m.c[1] * m.dy[1], sx: m.dx[0], sy: m.dy[1], w: m.w, h: m.h }
 }
 
+/**
+ * 画素の写し方 now が、計算中の写し方 old を 3 倍までの拡大で内側に収めるか（文書 3 の K4。画素の数が同じで、縦横の向きが同じとき）。
+ * そうなら計算を続け、計算中の画像を伸ばして見せる
+ */
+export function zoomingIn(old: PixelMap, now: PixelMap): boolean {
+  if (old.w !== now.w || old.h !== now.h || old.dx[1] !== 0 || old.dy[0] !== 0 || now.dx[1] !== 0 || now.dy[0] !== 0) return false
+  const o = rectOf(old)
+  const n = rectOf(now)
+  const r = n.sx / o.sx
+  if (!(r >= 1 / 3 && r < 1 - 1e-9) || Math.abs(n.sy / o.sy - r) > 1e-6 * r) return false
+  const tol = 1e-9 * Math.abs(o.sx) * o.w
+  const inside = (a0: number, a1: number, b0: number, b1: number) => Math.min(a0, a1) >= Math.min(b0, b1) - tol && Math.max(a0, a1) <= Math.max(b0, b1) + tol
+  return inside(n.x0, n.x0 + n.w * n.sx, o.x0, o.x0 + o.w * o.sx) && inside(n.y0, n.y0 + n.h * n.sy, o.y0, o.y0 + o.h * o.sy)
+}
+
 /** 様子（確かめる用。window.__viewer.deepStats()） */
 export interface DeepStats {
   /** 描き終わった画素の割合（0〜1。まだ読めていなければ null） */
@@ -518,6 +541,7 @@ export class DeepGpu {
           uChunk: { value: 1 },
           uMaxIter: { value: 100 },
           uLast: { value: 0 },
+          uCut: { value: 0 },
           uExt: { value: 0 },
           uRebase: { value: 1 },
           uR: { value: 256 },
@@ -669,7 +693,11 @@ export class DeepGpu {
     this.poll()
     const src = this.src
     if (!src || !this.compute || !this.computeReady || !this.orbitTex || map.w < 1 || map.h < 1) return
-    if (!this.map || !this.same(this.map, map)) {
+    // 拡大の途中（拡大の再生・ホイール。文書 3 の K4）: 新しい画面が計算中の範囲の内側で、拡大が 3 倍以内なら、描き直さずに今の計算を続け、
+    // 伸ばして見せる（毎コマ描き直すと、1 コマの数百回で終わらない深い所の画素が、いつまでも描けない）。描き終わったら新しい画面で描き直す
+    if (this.map && !this.same(this.map, map) && this.started && !this.stats.done && zoomingIn(this.map, map)) {
+      // 続ける
+    } else if (!this.map || !this.same(this.map, map)) {
       this.snapshot()
       this.targets(map.w, map.h)
       this.map = { ...map, q0: [...map.q0], c: [...map.c], dx: [...map.dx], dy: [...map.dy] }
@@ -679,6 +707,8 @@ export class DeepGpu {
       this.stats = { progress: null, done: false, ms: 0, maxFrame: 0, frames: 0, iterations: 0, chunk: 0, red: 0, w: map.w, h: map.h, restarts: this.stats.restarts + 1 }
       this.chunker.restart()
       this.t0 = now
+      // 描き直しを始めた（動かしている間・拡大の再生では毎コマ）: 進み具合の表示を「計算中」に戻す（前の「描き終わり」を残さない。文書 3 の K4）
+      this.onProgress?.()
     }
     if (this.stats.done) return
     const lastAt = this.lastStep
@@ -693,8 +723,10 @@ export class DeepGpu {
     u.uStateB.value = this.state[this.cur].textures[1]
     u.uFirst.value = this.started ? 0 : 1
     u.uChunk.value = chunk
-    u.uMaxIter.value = this.params.maxIter
+    // GLSL の int に入る所まで（回数 N に上限は付けない。文書 3 の K4）
+    u.uMaxIter.value = Math.min(this.params.maxIter, 2147483646)
     u.uLast.value = src.len - 1
+    u.uCut.value = src.cut ? 1 : 0
     u.uExt.value = 0
     u.uR.value = this.params.radius
     u.uDegree.value = this.params.degree
