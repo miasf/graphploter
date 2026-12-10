@@ -2488,6 +2488,7 @@
       item.knotAvailable = res.mesh.knotAvailable ?? false
       item.riemannSurfaceAvailable = res.mesh.riemannSurfaceAvailable ?? false
       item.riemannSurfaceTruncated = res.mesh.riemannSurfaceTruncated ?? false
+      item.riemannSurfaceEquation = res.mesh.riemannSurfaceEquation ?? false
       item.topologyResult = res.mesh.topology
       item.setInfo = res.mesh.setInfo
       item.setProbeResult = res.mesh.setProbe
@@ -4711,9 +4712,13 @@
     schedule(item, 0)
   }
 
-  /** リーマン面で描くか（文書 1 の R2）。3D 表示で、複素数の色分けをしている陽関数だけ（計算エンジンは陽関数でなければ読まない） */
+  /**
+   * リーマン面で描くか（文書 1 の R2・R4）。3D 表示で、複素数の色分けをしている陽関数か、方程式 {(z, w) | P(z, w) = 0} の行
+   * （計算エンジンはそれ以外の行ではビットを読まない。方程式の行かは計算エンジンが決めるので、色分けをしていなくても渡す。
+   * 保存した行を開いた最初の描画では、まだ方程式の行か分からないため）
+   */
   function riemannOn(item: PlotItem, flat: boolean): boolean {
-    return !!item.riemannSurface && !flat && (item.complexMode ?? 'off') !== 'off' && item.complexMode !== 'param'
+    return !!item.riemannSurface && !flat && item.complexMode !== 'param'
   }
 
   /** 保存したリーマン面の枚数（D2。1〜9 の整数。既定の 3 と壊れた値は無しにする） */

@@ -37,6 +37,8 @@
 
 mod riemann;
 pub use riemann::{riemann_mesh, NodeKind, RiemannMesh, RiemannStats};
+pub mod algebraic;
+pub use algebraic::Algebraic;
 
 use crate::eval::{Params, Program};
 use crate::functions::Func;
@@ -98,6 +100,59 @@ impl Branches {
     /// `inputs[k]` は k 番目の変数の値の列（長さ `n`）
     pub fn eval(&self, inputs: &[&[f64]], n: usize) -> Vec<C> {
         eval_set(&self.progs, inputs, n)
+    }
+}
+
+/// 値と、値の x・y での微分を点ごとに返す関数（[`ValueSet::slopes`]）。点 p の値 k は `[p * sheets + k]`
+pub type Slopes<'a> = Box<dyn Fn(&[f64], &[f64]) -> (Vec<C>, Vec<C>, Vec<C>) + 'a>;
+
+/// 点ごとの値の集合（R4）。リーマン面（[`riemann_mesh`]）に渡すもの: 多価関数の全部の枝（[`Branches`]）と、
+/// 方程式 $P(z, w) = 0$ の根（[`Algebraic`]）。点は $z = x + iy$ を 2 つの実数の列で渡す。
+/// 値の並びは点ごとに決まっていなくてよい（リーマン面は値の近さだけで対応を付ける）
+pub trait ValueSet {
+    /// 値の数（どの点でも同じ）
+    fn sheets(&self) -> usize;
+    /// 枚数が無限の関数を打ち切ったか（打ち切った関数では、対応の「端」は誤りではない。重心を引かない）
+    fn truncated(&self) -> bool;
+    /// 点 `(xs[p], ys[p])` の全部の値。点 p の値 k は `[p * sheets + k]`。有限でない値のある点は「穴」
+    fn values(&self, xs: &[f64], ys: &[f64]) -> Vec<C>;
+    /// 分岐点を詰めるニュートン法の微分（1 回だけ呼ぶ）: 点ごとの (値, ∂w/∂x, ∂w/∂y)。並びは 3 つとも同じ。
+    /// None なら中心差分（`values` の k 番目が、点を少し動かしても同じ枝の値のときだけ使える）
+    fn slopes(&self) -> Option<Slopes<'_>>;
+    /// 値が発散する点（範囲 `dom` の中。`n` は格子の 1 辺のマス数）。リーマン面はここを節点にして「穴」にする
+    /// （発散する点が三角形の中にあると、対応を取り違えることがある）。既定は無し
+    fn poles(&self, _dom: [(f64, f64); 2], _n: usize) -> Vec<C> {
+        Vec::new()
+    }
+}
+
+impl ValueSet for Branches {
+    fn sheets(&self) -> usize {
+        self.len()
+    }
+
+    fn truncated(&self) -> bool {
+        self.truncated
+    }
+
+    fn values(&self, xs: &[f64], ys: &[f64]) -> Vec<C> {
+        self.eval(&[xs, ys], xs.len())
+    }
+
+    /// 枝の式の記号微分（[`crate::diff`]）。どれか 1 つでもできなければ None（中心差分。枝の並びは点によらない）
+    fn slopes(&self) -> Option<Slopes<'_>> {
+        if self.vars.len() != 2 {
+            return None;
+        }
+        let vars: Vec<&str> = self.vars.iter().map(String::as_str).collect();
+        let compile = |var: &str| -> Option<Vec<Program>> {
+            self.exprs.iter().map(|e| crate::diff::diff(e, var).ok().and_then(|d| Program::compile_with(&d, &vars, &self.params).ok())).collect()
+        };
+        let (dx, dy) = (compile(vars[0])?, compile(vars[1])?);
+        Some(Box::new(move |xs: &[f64], ys: &[f64]| {
+            let n = xs.len();
+            (self.eval(&[xs, ys], n), eval_set(&dx, &[xs, ys], n), eval_set(&dy, &[xs, ys], n))
+        }))
     }
 }
 

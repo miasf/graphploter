@@ -1712,6 +1712,13 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: { dims: 3, half: 2 },
         items: [{ latex: 'z=\\sqrt[3]{\\left(x+iy\\right)^3-1}', options: { complexMode: 're', riemannSurface: true } }],
       },
+      {
+        // 方程式で書くリーマン面（文書 1 の R4・D5）: w³ + w = z は w を z の主値の式で書けない。3 枚・分岐点 ±2i/(3√3)（e = 2）。
+        // 無限遠で 3 枚が巡回する（e = 3）ので、閉じた面は球（種数 0）
+        label: '{(z, w) | w³ + w = z} のリーマン面（主値の式が無い 3 枚の面）',
+        view: { dims: 3, half: 2 },
+        items: [{ latex: '\\left\\{\\left(z,w\\right)\\mid w^3+w=z\\right\\}', options: { riemannSurface: true } }],
+      },
       { label: '|ζ(x + iy)|', items: [{ latex: 'z=\\left|\\zeta\\left(x+iy\\right)\\right|', options: { color: '#2d70b3' } }] },
       {
         label: 'ベッセル関数 J₀ の膜',

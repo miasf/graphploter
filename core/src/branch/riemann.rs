@@ -1,6 +1,6 @@
 //! リーマン面のメッシュ（文書 1 `docs/plan-riemann-topology.md` の R2）。
 //!
-//! R0 の試作（`core/tests/riemann_prototype.rs`）の作り方を、R1 の値の集合（[`Branches`]）に使えるようにしたもの。
+//! R0 の試作（`core/tests/riemann_prototype.rs`）の作り方を、R1 の値の集合（[`super::Branches`]）と R4 の方程式の根（[`super::Algebraic`]）に使えるようにしたもの（[`ValueSet`]）。
 //! どの点にも「何枚目」という番号を付けず、となりどうしの値の集合を値の近さで対応させる（計画 2.2）:
 //!
 //! 1. 格子（1 辺 n マス）の点ごとに全部の枝を計算する（値の集合）。値が有限でない点は「穴」（頂点を置かない）
@@ -19,8 +19,7 @@
 //! 二分しても一周して戻らない、いちばん細かい三角形で、分岐点も見つからないもの（$\log(z - c)$ の $c$ がマスの内側にあるときなど、
 //! 値が発散する所を囲む三角形）は「穴」に数える（描かない。説明の「描けなかった三角形」には入れない）。
 
-use super::{eval_set, Branches};
-use crate::eval::Program;
+use super::{Slopes, ValueSet};
 use num_complex::Complex64 as C;
 use std::collections::HashMap;
 
@@ -54,7 +53,7 @@ pub enum NodeKind {
 pub struct RiemannStats {
     /// 枝の数（格子の点の値の数）
     pub sheets: usize,
-    /// 枚数を打ち切った関数か（[`Branches::truncated`]）
+    /// 枚数を打ち切った関数か（[`ValueSet::truncated`]）
     pub truncated: bool,
     /// 一周して同じ値に戻らず描かなかった三角形（枚ごとに数える）。二分しても直らなかったもの
     pub contradictions: usize,
@@ -256,14 +255,8 @@ struct Tri {
 /// 頂点 = (節点, 値の番号)
 type Vtx = (u32, u16);
 
-/// 枝の微分（x・y の 2 つの変数で）。記号微分できなければ中心差分
-enum Derivs {
-    Exact(Vec<Program>, Vec<Program>),
-    Numeric,
-}
-
 struct Builder<'a> {
-    br: &'a Branches,
+    br: &'a dyn ValueSet,
     nb: usize,
     z: Vec<C>,
     kind: Vec<NodeKind>,
@@ -279,7 +272,8 @@ struct Builder<'a> {
     sheet: Vec<[Vtx; 3]>,
     h: f64,
     dom: [(f64, f64); 2],
-    derivs: Option<Derivs>,
+    /// 値の微分（[`ValueSet::slopes`]。作る前は None、中心差分なら Some(None)）
+    derivs: Option<Option<Slopes<'a>>>,
     /// 先にまとめて計算した辺の中点の値
     prefetched: HashMap<(u32, u32), Vec<C>>,
     branch_points: Vec<C>,
@@ -287,11 +281,11 @@ struct Builder<'a> {
 
 /// リーマン面のメッシュを作る（R2）。`dom` は 2 つの変数の範囲、`n` は格子の 1 辺のマス数、`refine` なら一周して戻らない三角形を二分する
 /// （再生・ドラッグ中は false にして速さを優先する）
-pub fn riemann_mesh(br: &Branches, dom: [(f64, f64); 2], n: usize, refine: bool) -> Result<RiemannMesh, String> {
-    if br.is_empty() {
+pub fn riemann_mesh(br: &dyn ValueSet, dom: [(f64, f64); 2], n: usize, refine: bool) -> Result<RiemannMesh, String> {
+    if br.sheets() == 0 {
         return Err("内部エラー: 枝がありません".into());
     }
-    if br.len() > MAXB {
+    if br.sheets() > MAXB {
         return Err(format!("枝が多すぎます（{MAXB} まで）"));
     }
     let [(x0, x1), (y0, y1)] = dom;
@@ -299,7 +293,7 @@ pub fn riemann_mesh(br: &Branches, dom: [(f64, f64); 2], n: usize, refine: bool)
         return Err("内部エラー: 範囲が空です".into());
     }
     let n = n.clamp(2, 1000);
-    let nb = br.len();
+    let nb = br.sheets();
     let (hx, hy) = ((x1 - x0) / n as f64, (y1 - y0) / n as f64);
     let m = n + 1;
     let mut z = Vec::with_capacity(m * m);
@@ -312,7 +306,7 @@ pub fn riemann_mesh(br: &Branches, dom: [(f64, f64); 2], n: usize, refine: bool)
     }
     let xs: Vec<f64> = z.iter().map(|c| c.re).collect();
     let ys: Vec<f64> = z.iter().map(|c| c.im).collect();
-    let raw = br.eval(&[&xs, &ys], z.len());
+    let raw = br.values(&xs, &ys);
     let kind = (0..z.len())
         .map(|p| if raw[p * nb..(p + 1) * nb].iter().all(|v| finite(*v)) { NodeKind::Regular } else { NodeKind::Hole })
         .collect();
@@ -344,6 +338,10 @@ pub fn riemann_mesh(br: &Branches, dom: [(f64, f64); 2], n: usize, refine: bool)
         prefetched: HashMap::new(),
         branch_points: Vec::new(),
     };
+    // 値が発散する点（方程式の最高次の係数が 0 の点。R4）を先に節点にする（値が有限でないので穴になる）
+    for p in br.poles(dom, n) {
+        bd.insert(p);
+    }
     let found = bd.search(n);
     bd.insert_all(found);
     bd.match_all();
@@ -372,7 +370,7 @@ impl Builder<'_> {
     fn eval_points(&self, zs: &[C]) -> Vec<C> {
         let xs: Vec<f64> = zs.iter().map(|c| c.re).collect();
         let ys: Vec<f64> = zs.iter().map(|c| c.im).collect();
-        self.br.eval(&[&xs, &ys], zs.len())
+        self.br.values(&xs, &ys)
     }
 
     /// 節点を足す（値を計算する。値が有限でなければ穴）
@@ -508,30 +506,23 @@ impl Builder<'_> {
 
     // ---- 分岐点 ----
 
-    /// 枝の値と微分（x・y で）を点 zs でまとめて計算する。微分は記号微分（[`crate::diff`]）、できなければ中心差分
+    /// 枝の値と微分（x・y で）を点 zs でまとめて計算する。微分は値の集合の [`ValueSet::slopes`]
+    /// （枝の式なら記号微分、方程式の根なら $-P_x/P_w$）、無ければ中心差分
     fn values_and_derivs(&mut self, zs: &[C]) -> (Vec<C>, Vec<C>, Vec<C>) {
         if self.derivs.is_none() {
-            let br = self.br;
-            let vars: Vec<&str> = br.vars.iter().map(String::as_str).collect();
-            let compile = |var: &str| -> Option<Vec<Program>> {
-                br.exprs.iter().map(|e| crate::diff::diff(e, var).ok().and_then(|d| Program::compile_with(&d, &vars, &br.params).ok())).collect()
-            };
-            self.derivs = Some(match (vars.len() == 2).then(|| (compile(vars[0]), compile(vars[1]))) {
-                Some((Some(dx), Some(dy))) => Derivs::Exact(dx, dy),
-                _ => Derivs::Numeric,
-            });
+            self.derivs = Some(self.br.slopes());
         }
         let xs: Vec<f64> = zs.iter().map(|c| c.re).collect();
         let ys: Vec<f64> = zs.iter().map(|c| c.im).collect();
-        let vals = self.br.eval(&[&xs, &ys], zs.len());
         match self.derivs.as_ref().expect("微分") {
-            Derivs::Exact(dx, dy) => (vals, eval_set(dx, &[&xs, &ys], zs.len()), eval_set(dy, &[&xs, &ys], zs.len())),
-            Derivs::Numeric => {
+            Some(f) => f(&xs, &ys),
+            None => {
+                let vals = self.br.values(&xs, &ys);
                 let e = 1e-7 * self.h.max(1e-300);
                 let shifted = |dx: f64, dy: f64| {
                     let a: Vec<f64> = xs.iter().map(|x| x + dx).collect();
                     let b: Vec<f64> = ys.iter().map(|y| y + dy).collect();
-                    self.br.eval(&[&a, &b], zs.len())
+                    self.br.values(&a, &b)
                 };
                 let (xp, xm, yp, ym) = (shifted(e, 0.0), shifted(-e, 0.0), shifted(0.0, e), shifted(0.0, -e));
                 let d = |p: &[C], q: &[C]| p.iter().zip(q).map(|(a, b)| (a - b) / (2.0 * e)).collect::<Vec<C>>();
@@ -751,6 +742,10 @@ impl Builder<'_> {
                 }
                 let vals = self.eval_points(&[b]);
                 if !vals.iter().all(|w| finite(*w)) {
+                    // 値が発散する点（[`ValueSet::poles`]）: 頂点を動かして穴にする
+                    self.z[p as usize] = b;
+                    self.raw[p as usize * self.nb..(p as usize + 1) * self.nb].copy_from_slice(&vals);
+                    self.kind[p as usize] = NodeKind::Hole;
                     return None;
                 }
                 self.z[p as usize] = b;
@@ -847,7 +842,7 @@ impl Builder<'_> {
     /// 引いてから比べると、どの枝にも共通の一価の部分（$\sqrt z + 1/(z - 2)$ の極・$z^3 + \sqrt z$ の速く動く部分）が対応を乱さない。
     /// 打ち切った関数（$\log$）は窓がずれる所で重心が飛び、窓の中の値の並びは重心からどこでも同じなので引かない
     fn centroid(&self, p: u32) -> C {
-        if self.br.truncated || self.nb < 2 {
+        if self.br.truncated() || self.nb < 2 {
             return C::new(0.0, 0.0);
         }
         self.raw_of(p).iter().sum::<C>() / self.nb as f64
@@ -931,7 +926,7 @@ impl Builder<'_> {
     /// 二分する三角形か
     fn needs_refine(&self, t: &Tri) -> bool {
         let r = &t.res;
-        !r.hole && (r.contra > 0 || r.multi || (r.unclear > 0 && !self.br.truncated))
+        !r.hole && (r.contra > 0 || r.multi || (r.unclear > 0 && !self.br.truncated()))
     }
 
     /// 一周して戻らない三角形（と、あいまいな三角形）を最長辺で二分する（6 回まで。足す三角形は最初の数の半分まで）
@@ -1122,7 +1117,7 @@ impl Builder<'_> {
             w.extend_from_slice(vals);
             vnode.extend(std::iter::repeat_n(p, vals.len()));
         }
-        let mut stats = RiemannStats { sheets: self.nb, truncated: self.br.truncated, ..Default::default() };
+        let mut stats = RiemannStats { sheets: self.nb, truncated: self.br.truncated(), ..Default::default() };
         let mut tris = Vec::with_capacity(self.sheet.len() * 3);
         let mut base = Vec::new();
         let initial = self.tris.iter().take_while(|t| t.level == 0).count();
@@ -1144,7 +1139,7 @@ impl Builder<'_> {
             } else {
                 stats.contradictions += r.contra as usize;
             }
-            if self.br.truncated {
+            if self.br.truncated() {
                 stats.edges += r.unclear as usize;
             } else {
                 stats.ambiguous += r.unclear as usize;

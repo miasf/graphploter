@@ -3161,6 +3161,20 @@
               {/if}
             {/if}
           {/if}
+          <!-- 方程式で書くリーマン面（文書 1 の R4・D5）: {(z, w) | P(z, w) = 0}。押すと下に説明が出る（チェックより上は変わらない） -->
+          {#if onRiemannSurface && !flatView && !isExplicit && !isComplexImplicit && (item.riemannSurfaceEquation || item.riemannSurface)}
+            <label class="check">
+              <input type="checkbox" checked={item.riemannSurface ?? false} onchange={(e) => onRiemannSurface(e.currentTarget.checked)} />
+              全部の枝をつなげて描く（リーマン面）
+            </label>
+            {#if item.riemannSurface}
+              <p class="hint">
+                z と w を複素数として読み、P(z, w) = 0 を満たす w を全部（w の次数の数だけ）面として描きます。高さは Re w、色は偏角 arg w。
+                w が重なる z（分岐点）の周りを 1 周すると、別の w の面に移ります。主値の式で書けない関係（w³ + w = z など）も描けます
+                （次元を 4 にすると、4 つ目の座標に Im w が入り、回転で見られます）
+              </p>
+            {/if}
+          {/if}
 
           {/if}
           {#if onSection && item.odeStates && item.odeStates.length > 0}
