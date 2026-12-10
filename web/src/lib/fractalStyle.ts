@@ -1,7 +1,8 @@
 /**
  * 脱出時間の図の設定（文書 3 の F2・D3。式の ⚙）の既定と、保存データ・⚙ の値をそろえる関数。
  * 脱出半径は計算エンジンに渡す。色の周期・ずれ・内側の色は画面だけの値（fractalMaterial.ts の uniform。計算し直さない）。
- * ニュートン法の図（F3）の明るさの減り方 fade（何回で明るさが半分になるか）も画面だけの値
+ * ニュートン法の図（F3）の明るさの減り方 fade（何回で明るさが半分になるか）も画面だけの値。
+ * ジュリア集合の小窓（F4）の入り切り julia と固定した点 juliaC も画面だけの値（保存・共有リンクに入れる）
  */
 import type { FractalOptions } from './types'
 
@@ -47,5 +48,13 @@ export function savedFractal(o: unknown): FractalOptions | undefined {
   if (num(s.shift) && look.shift !== FRACTAL_DEFAULTS.shift) out.shift = look.shift
   if (typeof s.inside === 'string' && look.inside !== FRACTAL_DEFAULTS.inside) out.inside = look.inside
   if (num(s.fade) && look.fade !== FRACTAL_DEFAULTS.fade) out.fade = look.fade
+  if (s.julia === true) out.julia = true
+  const c = juliaPoint(s.juliaC)
+  if (c) out.juliaC = c
   return Object.keys(out).length > 0 ? out : undefined
+}
+
+/** 小窓の固定した点 c（有限の数 2 つ。使えなければ undefined） */
+export function juliaPoint(v: unknown): [number, number] | undefined {
+  return Array.isArray(v) && v.length === 2 && num(v[0]) && num(v[1]) ? [v[0], v[1]] : undefined
 }

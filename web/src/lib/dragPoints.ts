@@ -15,6 +15,8 @@ export type Handle =
   | { kind: 'field'; at: Vec3; fields: (string | null)[] }
   /** 動かせない点（パラメータを 2 つ以上使う曲がった式）。押すと札に理由を出す */
   | { kind: 'fixed'; at: Vec3; params: string[] }
+  /** ジュリア集合の小窓の固定した点 c（文書 3 の F4）。動かすと c が変わる（スライダー・欄ではない） */
+  | { kind: 'julia'; at: Vec3 }
 
 /** 取っ手の輪の当たり判定（CSS の画素。D6。タッチは指が太いので広く） */
 export const HANDLE_HIT_PX = { mouse: 12, touch: 20 } as const
@@ -175,6 +177,7 @@ export function valuesFor(h: Handle, p: Vec3, now: Record<string, number>, pixel
       return Object.keys(out).length > 0 ? out : null
     }
     case 'fixed':
+    case 'julia':
       return null
   }
 }

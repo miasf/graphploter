@@ -471,7 +471,7 @@ fn escape_plot_returns_glsl_in_2d() {
 
 #[test]
 fn escape_plot_fallback_image() {
-    // GPU に移せない式は、表示範囲の予備の画像（CPU の基準の実装。約 400 × 300 画素）
+    // GPU に移せない式は、表示範囲の予備の画像（CPU の基準の実装。約 400 × 300 画素を上限に、約 1 秒に収まる画素の数。F4 で時間で決めるようにした）
     let defs = "z_(n+1)=erf(z_(n))*z_(n)+x+i y";
     let mut m = f2_plot("@escape(z_0, 30)", defs, "z0", &[0.0, 0.0], "", true, 0.0);
     assert!(m.fractal_glsl().is_empty());
@@ -479,7 +479,7 @@ fn escape_plot_fallback_image() {
     let info = m.fractal_raster_info();
     let (w, h) = (info[0] as usize, info[1] as usize);
     assert_eq!(&info[2..], &[-2.5, 1.0, -1.25, 1.25]);
-    assert!((w * h).abs_diff(120_000) < 2_000 && (w as f64 / h as f64 - 3.5 / 2.5).abs() < 0.02, "{w} × {h}");
+    assert!(w * h <= 122_000 && w * h >= 300 && (w as f64 / h as f64 - 3.5 / 2.5).abs() < 0.1, "{w} × {h}");
     let nu = m.take_fractal_raster();
     assert_eq!(nu.len(), w * h);
     // 画素の値は基準の実装と同じ
@@ -956,4 +956,121 @@ fn newton_pick_value() {
     // newton の行でなければ空
     graph_core::definitions(CUBIC);
     assert!(graph_core::newton_pick("x + y", "", &[], 0.0, 0.0).is_empty());
+}
+
+// ---- F4: マンデルブロ集合の点 c のジュリア集合（小窓） ----
+//
+// 小窓に使える行の判定（fractal_julia）、ジュリア集合の版の基準の実装（julia_raster。test:gpu の比べの元）、
+// F2 の予備の画像の画素の数を時間で決めること（escape_fallback）
+
+use graph_core::fractal::{escape_fallback, fallback_size, julia_raster, julia_ready_of_line, julia_values, NEWTON_FALLBACK_MS};
+
+/// 完了の条件の 3 つの c（文書 3 の F4）
+const F4_CS: [(f64, f64); 3] = [(-1.0, 0.0), (-0.123, 0.745), (0.285, 0.01)];
+
+#[test]
+fn julia_window_only_for_mandelbrot_shape() {
+    let plot = |defs: &str| f2_plot("@escape(z_0, 100)", defs, "z0", &[0.0, 0.0], "", true, 0.0);
+    // マンデルブロ集合の形（初項は座標を使わず、規則が座標を使う）: マンデルブロ・マルチブロ・トリコーン・バーニング・シップ・z² + cz
+    for defs in [
+        MANDELBROT,
+        "z_(n+1) = z_(n)^3 + x + i y",
+        "z_(n+1) = conj(z_(n))^2 + x + i y",
+        "z_(n+1) = (abs(Re(z_(n))) + i abs(Im(z_(n))))^2 + x + i y",
+        "z_(n+1) = z_(n)^2 + (x + i y) z_(n)",
+    ] {
+        let m = plot(defs);
+        assert!(m.fractal_julia(), "{defs}");
+        assert!(!m.fractal_glsl().is_empty(), "{defs}");
+    }
+    // 初項が座標を使う行（ジュリア集合そのもの）・座標を使わない規則には出さない
+    let julia = f2_plot("@escape(z_0, 100)", "z_(n+1)=z_(n)^2+c\nz_0=x+i y", "c", &[-0.8, 0.156], "c", true, 0.0);
+    assert!(!julia.fractal_julia());
+    assert!(!plot("z_(n+1) = z_(n)^2 - 1").fractal_julia());
+    // GPU に移せない規則（粗い画像で描く）にも出さない
+    assert!(!plot("z_(n+1)=erf(z_(n))*z_(n)+x+i y").fractal_julia());
+    // 3D 表示・ニュートン法の図は、脱出時間の図そのものが無い
+    assert!(!f2_plot("@escape(z_0, 100)", MANDELBROT, "z0", &[0.0, 0.0], "", false, 0.0).fractal_julia());
+    graph_core::definitions("f(z) = z^3 - 1");
+    let newton = graph_core::plot(
+        "@newton(f, 30)", &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+        &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない"));
+    assert!(!newton.fractal_julia() && !newton.fractal_info().is_empty());
+    // 判定そのもの（GPU に移せるかは見ない）: 座標と同じ名前のスライダーは座標ではない
+    let ready = |defs: &str, list: &[(&str, f64)]| {
+        let p = params(list);
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+        julia_ready_of_line("@escape(z_0, 100)", &p).unwrap()
+    };
+    assert!(ready(MANDELBROT, &[("z0", 0.0)]));
+    assert!(ready("z_(n+1)=erf(z_(n))*z_(n)+x+i y", &[("z0", 0.0)]));
+    assert!(!ready("z_(n+1) = z_(n)^2 + x", &[("z0", 0.0), ("x", 0.3)]), "x がスライダーなら座標を使っていない");
+}
+
+#[test]
+fn julia_raster_matches_the_julia_line() {
+    // マンデルブロ集合の規則の座標を c に決め、初項を画素にした図 = ジュリア集合の行（z_{n+1} = z_n² + c・z_0 = x + iy）の図
+    let m = mandelbrot(300);
+    let d = degree(&m.step);
+    let rect = [-2.0, 2.0, -1.5, 1.5];
+    for (re, im) in F4_CS {
+        let c = Complex64::new(re, im);
+        let jr = rule("@escape(z_0, 300)", "z_(n+1) = z_(n)^2 + c\nz_0 = x + i y", &[]).ok();
+        // c は複素数の定数なので、スライダーで渡す
+        let p: Params = [("c".to_string(), c)].into_iter().collect();
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse("z_(n+1) = z_(n)^2 + c\nz_0 = x + i y", &p));
+        let line = escape_rule_of_line("@escape(z_0, 300)", &p).unwrap();
+        drop(jr);
+        for degree in [0, d] {
+            let a = julia_raster(&m, c, rect, 96, 72, 300, 256.0, degree);
+            let b = escape_raster(&line, rect, 96, 72, 300, 256.0, degree);
+            assert_eq!(a.nu, b.nu, "c = {c}・次数 {degree}");
+        }
+    }
+    // 1 点の値も同じ数え方: c = −1 で z₀ = 0 は脱出しない（0 は J₋₁ の中）、z₀ = 2 は R = 2 で n = 1（z₁ = 3）
+    let c = Complex64::new(-1.0, 0.0);
+    assert_eq!(julia_values(&m, c, &[0.0, 2.0], &[0.0, 0.0], 300, 2.0, 0), [-1.0, 1.0]);
+}
+
+#[test]
+fn julia_window_is_a_map_at_the_critical_point() {
+    // z² + c の臨界点は 0（初項 z_0 = 0）。c がマンデルブロ集合の中なら、J_c の中に 0 が入り（脱出しない）、外なら 0 も脱出する
+    let m = mandelbrot(1000);
+    for (re, im) in F4_CS.iter().copied().chain([(0.25, 0.0)]) {
+        let inside = escape_at(&m, re, im, 1000, 2.0, 0) < 0.0;
+        let zero = julia_values(&m, Complex64::new(re, im), &[0.0], &[0.0], 1000, 2.0, 0)[0];
+        assert_eq!(inside, zero < 0.0, "c = {re} + {im}i");
+    }
+    let outside = Complex64::new(0.5, 0.0);
+    assert!(julia_values(&m, outside, &[0.0], &[0.0], 1000, 2.0, 0)[0] >= 0.0);
+    // 中の c（−1）は塗りつぶしたジュリア集合に画素が残り、外の c（0.5。粉のようにばらばら）はほとんど残らない
+    let count = |c: Complex64| julia_raster(&m, c, [-2.0, 2.0, -1.5, 1.5], 160, 120, 300, 2.0, 0).nu.iter().filter(|&&v| v < 0.0).count();
+    assert!(count(Complex64::new(-1.0, 0.0)) > 1000);
+    assert!(count(outside) < 20, "{}", count(outside));
+}
+
+#[test]
+fn escape_fallback_fits_in_about_a_second() {
+    // F2 の予備の画像（GPU に移せない規則）: 脱出しない画素が多い表示範囲・大きな N では、約 12 万画素だと何秒もかかる。
+    // F3 の newton_fallback と同じく、縦横 1/4 で時間を測って約 1 秒に収まる画素の数にする（縦横の比は保つ）
+    let r = rule("@escape(z_0, 4000)", "z_(n+1) = erf(z_(n)) * 0 + z_(n)^2 + x + i y", &[("z0", 0.0)]).unwrap();
+    let rect = [-1.6, 0.4, -0.75, 0.75];
+    let (fw, fh) = fallback_size(rect);
+    let t0 = std::time::Instant::now();
+    let raster = escape_fallback(&r, rect, 4000, 256.0, 2);
+    let ms = t0.elapsed().as_secs_f64() * 1e3;
+    assert!(raster.w * raster.h < fw * fh / 2, "{} × {}（上限 {fw} × {fh}）・{ms:.0} ms", raster.w, raster.h);
+    assert!((raster.w as f64 / raster.h as f64 - fw as f64 / fh as f64).abs() < 0.1, "{} × {}", raster.w, raster.h);
+    assert_eq!(raster.rect, rect);
+    assert_eq!(raster.nu, escape_raster(&r, rect, raster.w, raster.h, 4000, 256.0, 2).nu);
+    // 時間（目安 1 秒の 2.5 倍まで。CPU が混んでいると延びるので、timing の印のときだけ確かめる）
+    if cfg!(feature = "timing") {
+        assert!(ms < 2.5 * NEWTON_FALLBACK_MS, "{ms:.0} ms");
+    }
+    // 軽い規則は今までどおり約 12 万画素
+    let light = rule("@escape(z_0, 2)", "z_(n+1)=z_(n)^2+x+i y", &[("z0", 0.0)]).unwrap();
+    let raster = escape_fallback(&light, [-2.5, 1.0, -1.25, 1.25], 2, 256.0, 0);
+    assert_eq!((raster.w, raster.h), fallback_size([-2.5, 1.0, -1.25, 1.25]));
 }

@@ -95,7 +95,9 @@ pub(crate) fn escape_line(source: &str, params: &Params, space: &crate::equation
     if gpu.is_err() {
         crate::expand::add_note("GPU に移せない関数を使うので、粗い画像で描きます");
     }
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: d, gpu, roots: None }));
+    // ジュリア集合の小窓（F4）: 初項が座標を使わず、規則が座標を使う行（マンデルブロ集合の形）で、GPU で描けるとき
+    let julia = gpu.is_ok() && julia_ready(&parts.step, &parts.start, params);
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: d, gpu, roots: None, julia }));
     Ok(crate::equation::Plot::Multi(Vec::new()))
 }
 
@@ -110,6 +112,8 @@ pub struct EscapeScene {
     pub gpu: Result<EscapeGpu, String>,
     /// ニュートン法の図（F3）なら、材質が色を分ける根（[`newton_roots`]）。脱出時間の図なら None
     pub roots: Option<Vec<C>>,
+    /// ジュリア集合の小窓（F4）に使える行か（[`julia_ready`]。GPU で描けるときだけ）
+    pub julia: bool,
 }
 
 /// 脱出時間の GPU の GLSL（[`escape_gpu`]）
@@ -269,16 +273,23 @@ fn smooth(n: u32, r2: f64, radius: f64, degree: u32) -> f32 {
 pub fn escape_values(rule: &EscapeRule, xs: &[f64], ys: &[f64], max_iter: u32, radius: f64, degree: u32) -> Vec<f32> {
     assert_eq!(xs.len(), ys.len());
     let n = xs.len();
-    let mut nu = vec![-1.0_f32; n];
     let zeros = vec![0.0; n];
     let mut out = vec![C::new(0.0, 0.0); n];
     rule.start.eval_batch(&[&zeros, &zeros, xs, ys], &mut out);
+    let u: Vec<f64> = out.iter().map(|z| z.re).collect();
+    let v: Vec<f64> = out.iter().map(|z| z.im).collect();
+    escape_loop(&rule.step, u, v, xs.to_vec(), ys.to_vec(), max_iter, radius, degree)
+}
+
+/// [`escape_values`] の芯: 点ごとの初項 $z_0 = u + iv$ と、規則に渡す座標 $(x, y)$ から、$z_0, z_1, \ldots$ を調べて $\nu$ を返す。
+/// まだ脱出していない点だけを詰めた配列で、規則を 1 回ずつ進める（ジュリア集合の小窓の [`julia_values`] も使う）
+#[allow(clippy::too_many_arguments)]
+fn escape_loop(step: &Program, mut u: Vec<f64>, mut v: Vec<f64>, mut x: Vec<f64>, mut y: Vec<f64>, max_iter: u32, radius: f64, degree: u32) -> Vec<f32> {
+    let n = u.len();
+    let mut nu = vec![-1.0_f32; n];
+    let mut out = vec![C::new(0.0, 0.0); n];
     // まだ脱出していない点（番号と、z の実部・虚部、座標）
     let mut idx: Vec<usize> = (0..n).collect();
-    let mut u: Vec<f64> = out.iter().map(|z| z.re).collect();
-    let mut v: Vec<f64> = out.iter().map(|z| z.im).collect();
-    let mut x = xs.to_vec();
-    let mut y = ys.to_vec();
     let r2max = radius * radius;
     for k in 0..=max_iter {
         // z_k を調べ、脱出した点を外す（NaN も外す: !(r2 <= R²)）
@@ -303,7 +314,7 @@ pub fn escape_values(rule: &EscapeRule, xs: &[f64], ys: &[f64], max_iter: u32, r
         if m == 0 || k == max_iter {
             break;
         }
-        rule.step.eval_batch(&[&u, &v, &x, &y], &mut out[..m]);
+        step.eval_batch(&[&u, &v, &x, &y], &mut out[..m]);
         for (i, z) in out[..m].iter().enumerate() {
             u[i] = z.re;
             v[i] = z.im;
@@ -683,26 +694,33 @@ pub fn newton_raster(rule: &EscapeRule, roots: &[C], rect: [f64; 4], w: usize, h
 }
 
 /// GPU に移せない $f$ の予備の画像（`plot` が使う）。画素の数は [`fallback_size`]（約 12 万）を上限に、計算の時間で決める:
-/// まず縦横 1/4（約 7,500 画素）で計算して時間を測り、全体が約 1 秒（[`NEWTON_FALLBACK_MS`]）に収まる画素の数で計算し直す
-/// （着かない画素は毎回 $N$ 回まで回すので、特殊関数の $f$ では 12 万画素に 10 秒を超えることがある。誤差関数で 12.6 秒だった）。
-/// 1/4 の画像で足りるほど遅ければ、それをそのまま返す
+/// 小さな試しの画像で時間を測り、全体が約 1 秒（[`NEWTON_FALLBACK_MS`]）に収まる画素の数で計算し直す（[`timed_fallback`]）
+/// （着かない画素は毎回 $N$ 回まで回すので、特殊関数の $f$ では 12 万画素に 10 秒を超えることがある。誤差関数で 12.6 秒だった）
 pub fn newton_fallback(rule: &EscapeRule, roots: &[C], rect: [f64; 4], max_iter: u32) -> EscapeRaster {
+    timed_fallback(rect, |w, h| newton_raster(rule, roots, rect, w, h, max_iter))
+}
+
+/// 予備の画像の画素の数を、計算の時間で決める（[`newton_fallback`]・[`escape_fallback`]）。`make(w, h)` が $w \times h$ 画素の画像を作る。
+/// まず縦横 1/16（約 470 画素）で時間を測り、残りの時間（目安 [`NEWTON_FALLBACK_MS`] から試しの時間を引いた分）で作れる画素の数で作り直す
+/// （F4 で、試しを縦横 1/4 から 1/16 にした: 誤差関数の規則・$N = 4000$ では、1/4 の試しだけで 2.7 秒かかったため）。
+/// 試しの画像の 2 倍に届かないほど遅ければ、試しの画像をそのまま返す
+fn timed_fallback(rect: [f64; 4], make: impl Fn(usize, usize) -> EscapeRaster) -> EscapeRaster {
     let (w, h) = fallback_size(rect);
-    let (pw, ph) = ((w / 4).max(4), (h / 4).max(4));
+    let (pw, ph) = ((w / 16).max(4), (h / 16).max(4));
     let t0 = crate::timing::now_ms();
-    let probe = newton_raster(rule, roots, rect, pw, ph, max_iter);
+    let probe = make(pw, ph);
     let ms = (crate::timing::now_ms() - t0).max(1e-3);
     let probe_px = (pw * ph) as f64;
-    let px = (probe_px * NEWTON_FALLBACK_MS / ms).min((w * h) as f64);
-    if px < 1.5 * probe_px {
+    let px = (probe_px * (NEWTON_FALLBACK_MS - ms).max(0.0) / ms).min((w * h) as f64);
+    if px < 2.0 * probe_px {
         return probe;
     }
     let scale = (px / (w * h) as f64).sqrt();
     let (fw, fh) = (((w as f64 * scale).round() as usize).max(pw), ((h as f64 * scale).round() as usize).max(ph));
-    newton_raster(rule, roots, rect, fw, fh, max_iter)
+    make(fw, fh)
 }
 
-/// ニュートン法の予備の画像にかける時間の目安（ミリ秒。[`newton_fallback`]）
+/// 予備の画像にかける時間の目安（ミリ秒。[`newton_fallback`]・[`escape_fallback`]。名前は F3 で作ったときのまま）
 pub const NEWTON_FALLBACK_MS: f64 = 1000.0;
 
 /// 1 点 $(x, y)$ を始点にしたニュートン法の行き先（押した点の値）: (着いた根, 回数 $k$, $\nu$)。$N$ 回までに根に着かなければ None。
@@ -763,6 +781,66 @@ pub(crate) fn newton_line(source: &str, params: &Params, space: &crate::equation
         crate::expand::add_note("GPU に移せない関数を使うので、粗い画像で描きます");
     }
     let points = roots.iter().map(|z| [z.re, z.im, 0.0]).collect();
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: nr.rule, degree: 0, gpu, roots: Some(roots) }));
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: nr.rule, degree: 0, gpu, roots: Some(roots), julia: false }));
     Ok(crate::equation::Plot::Points { points, line: false, sequence: None })
+}
+
+// ---- F4: マンデルブロ集合の点 c のジュリア集合（小窓） ----
+//
+// マンデルブロ集合の形の行（初項が座標を使わず、規則が座標を使う。`z_{n+1} = z_n^2 + x + iy`・`z_0 = 0`）では、
+// 規則の座標 $(x, y)$ を 1 点 $c$ に決め、初項を画素の点にすると、ジュリア集合 $J_c$ の図になる（文書 3 の F4）。
+// GPU では F2 の GLSL をそのまま使い、材質が `fStep(z, c)`（$q = c$）を呼んで、`fStart` の代わりに $z_0 = q_{画素}$ にする
+// （`web/src/lib/fractalMaterial.ts` の `#define F_JULIA`）。ここは基準の実装（`test:gpu` の比べ）と、小窓に使える行かの判定。
+// 回数の数え方は F0 と同じ（$z_0$ から調べ、$\lvert z_n\rvert > R$ になった最初の $n$。$0 \le n \le N$）。
+
+/// 座標 $x$・$y$ を使う式か（同じ名前のスライダーは座標ではない）
+fn uses_coords(e: &Expr, params: &Params) -> bool {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.iter().any(|v| (v == "x" || v == "y") && !params.contains_key(v.as_str()))
+}
+
+/// ジュリア集合の小窓に使える行か: 初項 `start` が座標を使わず、規則 `step` が座標を使う（マンデルブロ集合の形）。
+/// 初項が座標を使う行（ジュリア集合そのもの）・座標を使わない規則（どの画素も同じ点）は false
+pub fn julia_ready(step: &Expr, start: &Expr, params: &Params) -> bool {
+    !uses_coords(start, params) && uses_coords(step, params)
+}
+
+/// 行 `@escape(z_0, N)` が小窓に使える形か（テスト用。定義は [`crate::expand::install`] したもの。GPU に移せるかは見ない）
+pub fn julia_ready_of_line(source: &str, params: &Params) -> Result<bool, String> {
+    let (start, steps) = escape_args(source)?;
+    let parts = crate::expand::escape_parts(&start, &steps, params)?;
+    Ok(julia_ready(&parts.step, &parts.start, params))
+}
+
+/// 点 $(x_k, y_k)$ を初項 $z_0 = x_k + i y_k$ にし、規則の座標を $c$ に決めたときの $\nu$（ジュリア集合 $J_c$。脱出しなければ $-1$）。
+/// 規則・回数の数え方・$\nu$ は [`escape_values`] と同じ（初項の命令列は使わない）
+pub fn julia_values(rule: &EscapeRule, c: C, xs: &[f64], ys: &[f64], max_iter: u32, radius: f64, degree: u32) -> Vec<f32> {
+    assert_eq!(xs.len(), ys.len());
+    let n = xs.len();
+    escape_loop(&rule.step, xs.to_vec(), ys.to_vec(), vec![c.re; n], vec![c.im; n], max_iter, radius, degree)
+}
+
+/// 表示範囲 `rect` を $w \times h$ 画素に分け、画素の中心を初項にした $J_c$ の $\nu$（[`escape_raster`] と同じ並び）
+#[allow(clippy::too_many_arguments)]
+pub fn julia_raster(rule: &EscapeRule, c: C, rect: [f64; 4], w: usize, h: usize, max_iter: u32, radius: f64, degree: u32) -> EscapeRaster {
+    let [x0, x1, y0, y1] = rect;
+    let (dx, dy) = ((x1 - x0) / w as f64, (y1 - y0) / h as f64);
+    let mut xs = Vec::with_capacity(w * h);
+    let mut ys = Vec::with_capacity(w * h);
+    for j in 0..h {
+        let y = y0 + (j as f64 + 0.5) * dy;
+        for i in 0..w {
+            xs.push(x0 + (i as f64 + 0.5) * dx);
+            ys.push(y);
+        }
+    }
+    let nu = julia_values(rule, c, &xs, &ys, max_iter, radius, degree);
+    EscapeRaster { w, h, rect, nu }
+}
+
+/// GPU に移せない規則の脱出時間の予備の画像（F2。`plot` が使う）。画素の数は [`fallback_size`]（約 12 万）を上限に、
+/// [`newton_fallback`] と同じく計算の時間で決める（約 1 秒。脱出しない画素は毎回 $N$ 回まで回るので、$N$ が大きく内側の多い表示範囲で重くなるため。F4 で直した）
+pub fn escape_fallback(rule: &EscapeRule, rect: [f64; 4], max_iter: u32, radius: f64, degree: u32) -> EscapeRaster {
+    timed_fallback(rect, |w, h| escape_raster(rule, rect, w, h, max_iter, radius, degree))
 }

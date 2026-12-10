@@ -597,6 +597,10 @@ impl MeshResult {
             }
         })
     }
+    /// 脱出時間の図が、ジュリア集合の小窓（文書 3 の F4）に使える行か（初項が座標を使わず規則が座標を使う・GPU で描ける）
+    pub fn fractal_julia(&self) -> bool {
+        self.fractal.as_ref().is_some_and(|f| f.julia)
+    }
     /// 同じく、`fStart`・`fStep` の GLSL（GPU に移せない式では空。そのときは予備の画像 [`MeshResult::take_fractal_raster`]）
     pub fn fractal_glsl(&self) -> String {
         self.fractal.as_ref().map_or(String::new(), |f| f.glsl.clone())
@@ -2417,16 +2421,16 @@ pub fn plot(
             Ok(g) => (g.glsl, g.params, g.values, None),
             Err(_) => {
                 let rect = [domain[0], domain[1], domain[2], domain[3]];
-                let (w, h) = fractal::fallback_size(rect);
                 let raster = match &sc.roots {
                     // ニュートン法の図（文書 3 の F3）
                     Some(roots) => fractal::newton_fallback(&sc.rule, roots, rect, max_iter),
-                    None => fractal::escape_raster(&sc.rule, rect, w, h, max_iter, fractal_radius, sc.degree),
+                    // 脱出時間の画素の数も時間で決める（F4 で直した。約 1 秒）
+                    None => fractal::escape_fallback(&sc.rule, rect, max_iter, fractal_radius, sc.degree),
                 };
                 (String::new(), Vec::new(), Vec::new(), Some(raster))
             }
         };
-        Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots })
+        Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia: sc.julia })
     });
     // 2D の切り口の位置でずらした式の、ずらす前の式（画素ごとの描き方の式を作る。文書 10 の SL1）
     let flat_gpu = equation::take_flat_gpu();
@@ -3786,6 +3790,8 @@ struct FractalOut {
     raster: Option<fractal::EscapeRaster>,
     /// ニュートン法の図（文書 3 の F3）なら、色を分ける根
     roots: Option<Vec<num_complex::Complex64>>,
+    /// ジュリア集合の小窓（文書 3 の F4）に使える行か
+    julia: bool,
 }
 
 thread_local! {

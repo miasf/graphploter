@@ -97,6 +97,10 @@ export type FractalOptions = {
   shift?: number
   inside?: string
   fade?: number
+  /** ジュリア集合の小窓を出すか（文書 3 の F4。マンデルブロ集合の形の行だけ。既定は出さない） */
+  julia?: boolean
+  /** 小窓の固定した点 c（Re, Im）。無ければカーソルに追従 */
+  juliaC?: [number, number]
 }
 
 /** ベクトル場の見た目（計画 M8・文書 4 の B3）。古い保存データには無い項目がある */
@@ -604,6 +608,8 @@ export interface PlotItem extends PlotStyle {
   geodesic?: { start: string[]; theta: string; length: string }
   /** 最後の結果の、測地線の始点の欄の名前（u, v・x, y・x, y, z。使えない図形なら空。保存しない） */
   geodesicVars?: string[]
+  /** 最後の 2D の結果で、ジュリア集合の小窓（文書 3 の F4）に使える行だったか（保存しない） */
+  juliaAvailable?: boolean
   /** 最後の結果で、GPU の描き方を使えたか・使えない理由（計算エンジンが返したもの。保存しない） */
   gpuAvailable?: boolean
   gpuReason?: string
