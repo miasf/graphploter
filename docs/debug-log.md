@@ -17,6 +17,12 @@
   複素数の三角関数を $\cosh 1$ に開く（**CF0**）。有限和（$\sum_{k=1}^n k^2$ など）は上端の文字が使えない（**DM1** の範囲。完了の条件の和はそちらで足す）
 - SymPy 1.13.3 の `integrate` が $\int_0^1 \frac{\ln x}{1+x}dx$ に虚部 $4.355i$ の付いた間違った値を返した（Wolfram と数値は $-\frac{\pi^2}{12}$）。その行は数値の積分で照らし合わせる。
   「答えの確かめを SymPy だけに頼らない」根拠として残す
+- 2 回目（答えの正しさを中心に）: 126 問（逆三角関数の主値・入れ子の根号・複素数の主値・数論・定積分・極限・級数・微分の値・行列）をかけ、
+  見つかった 98・推定 12 の値を **全部 Wolfram の数値と比べた → 間違い 0**（相対 $10^{-9}$）。式のまま返る形の弱いもの（$\sqrt[3]{26+15\sqrt3} = 2+\sqrt3$、
+  カルダノの $\sqrt[3]{2+\sqrt5}+\sqrt[3]{2-\sqrt5} = 1$、$\sin(2\arccos\frac13) = \frac{4\sqrt2}{9}$、$\ln(1+i)$、$\ln(-e) = 1+\pi i$、$\operatorname{arcsinh} 1$）、推定止まり
+  （$\arctan\frac12+\arctan\frac13$、$\sinh\ln 2$、$\int_0^\infty\frac{x}{e^x-1}dx$ など）、見つからない（はさみうちの $\lim x^2\sin\frac1x$・$\lim\frac{\sin x}{x}$（$x\to\infty$）、
+  $\sum\frac{(-1)^k}{(2k)!}$、望遠鏡の対数の和、$\int_0^{\pi/2}\ln\sin x\,dx$、`lcm` の引数 3 つ）の 28 問を目標に足した。表は 1342 問、正しい形 1280（95%）、間違い 0
+- SymPy 1.13.3 の `N` が $\sum_{k\ge0}\frac{(-\pi^2)^k}{(2k+1)!}$（$= \frac{\sin\pi}{\pi} = 0$）を打ち消し合いで $0.047$ と間違えた（その行は閉じた形で照らし合わせる）
 - 数値の道の不具合を 1 つ見つけた: **#258** $\int_0^\infty \frac{\sin^2 x}{x^2}dx$（$= \frac{\pi}{2}$）が「積分が収束しないようです」になる
   （`core/tests/convergence.rs` の `sin_squared_over_x_squared_converges` を `#[ignore = "#258: …"]` で残した）
 
