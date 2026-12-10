@@ -6648,6 +6648,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind = format!("{} · 辺 {} 本", b.kind, vars.len() << (vars.len() - 1));
             b.shape = Some(mesh::parametric_edges_nd(sets, &r, 400, ctx.size * 2e-4));
         }
+        // 媒介変数 3 つの立体の外側の境界（文書 16 の AC6。断面は作らないので、断面のビットでも外側の境界）
+        P::Volume { sets, vars } if ctx.outline || ctx.section => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
         P::Volume { sets, vars } => {
             let r = [(ctx.range)(&vars[0]), (ctx.range)(&vars[1]), (ctx.range)(&vars[2])];
             b.shape = Some(mesh::parametric_solid_nd(sets, r, (ctx.resolution * 2 / 3).max(2)));
@@ -6891,14 +6893,14 @@ fn sheets(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut St
     mesh::parametric_sheets_nd(sets, &ranges, ctx.layers, ctx.resolution)
 }
 
-/// 媒介変数が 4 つの図形の外側の境界（文書 16 の AC1）・断面（AC4）: 標本を作り、説明に「· 外側の境界」「· w の断面」を足す。
-/// 境界（と三角形の数の説明）は射影のとき（[`mesh::project`] → [`apparent::project`]）に作る。
-/// 断面は次元 4 のときだけ（隠れた座標が 1 つ）。ほかの次元では外側の境界で描く
+/// 媒介変数が 4 つの図形の外側の境界（文書 16 の AC1）・断面（AC4）と、3 つの立体の外側の境界（AC6）: 標本を作り、
+/// 説明に「· 外側の境界」「· w の断面」を足す。境界（と三角形の数の説明）は射影のとき（[`mesh::project`] → [`apparent::project`]）に作る。
+/// 断面は次元 4・媒介変数 4 つのときだけ（隠れた座標が 1 つ。2.2）。ほかは外側の境界で描く
 fn apparent_shape(sets: &[Vec<eval::Program>], vars: &[String], ctx: &Ctx, kind: &mut String) -> mesh::NdShape {
     let ranges: Vec<(f64, f64)> = vars.iter().map(|v| (ctx.range)(v)).collect();
-    let source = apparent::sample(sets, &ranges, apparent::divisions(ctx.resolution));
+    let source = apparent::sample(sets, &ranges, apparent::divisions(ctx.resolution, vars.len()));
     let mode = match ctx.space.hidden_row() {
-        Some((h, row)) if ctx.section => {
+        Some((h, row)) if ctx.section && vars.len() == 4 => {
             apparent::Mode::Section { row, value: ctx.space.slice.get(h).copied().unwrap_or(0.0), name: equation::coord_name(h) }
         }
         _ => apparent::Mode::Outline,
@@ -7175,11 +7177,12 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.kind = format!("{} · 辺 {} 本", b.kind, vars.len() << (vars.len() - 1));
             b.shape = Some(mesh::parametric_edges_nd(sets, &r, 400, ctx.size * 2e-4));
         }
+        P::Volume { sets, vars } if ctx.outline || ctx.section => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
         P::Volume { sets, vars } => {
             let r = [(ctx.range)(&vars[0]), (ctx.range)(&vars[1]), (ctx.range)(&vars[2])];
             b.shape = Some(mesh::parametric_solid_nd(sets, r, (ctx.resolution * 2 / 3).max(2)));
         }
-        // 外側の境界（文書 16 の AC3）: 3 次元の境界を作ってから、投影（押しつぶす）か切り口の線にする（flat_finish）
+        // 外側の境界（文書 16 の AC3・AC6）: 3 次元の境界を作ってから、投影（押しつぶす）か切り口の線にする（flat_finish）
         P::Sheets { sets, vars } if (ctx.outline || ctx.section) && vars.len() == 4 => b.shape = Some(apparent_shape(sets, vars, ctx, &mut b.kind)),
         P::Sheets { sets, vars } => b.shape = Some(sheets(sets, vars, ctx, &mut b.kind)),
         P::Curve { sets, vars } => {

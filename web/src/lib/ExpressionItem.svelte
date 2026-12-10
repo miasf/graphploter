@@ -729,15 +729,16 @@
   const sectionCoord = $derived(dims === 4 ? (Array.from({ length: 4 }, (_, k) => k).find((k) => !viewAxes.includes(k)) ?? null) : null)
   const sectionName = $derived(sectionCoord === null ? 'w' : prettyName(coordName(sectionCoord)))
   /**
-   * 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけが勝つ。外側の境界・断面は媒介変数が 4 つのときだけ、断面は次元 4 のときだけ
-   * （式を変えて媒介変数の数が変わったら、選び方は残したまま標本の面で描く。次元が 4 でない断面は、計算エンジンと同じく外側の境界）
+   * 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけが勝つ。外側の境界は媒介変数が 3 つ（AC6）か 4 つのとき、断面は
+   * 媒介変数 4 つ・次元 4 のときだけ（式を変えて媒介変数の数が変わったら、選び方は残したまま、5 つ以上なら標本の面で描く。
+   * 断面を作れない図形（次元が 4 でない・媒介変数 3 つ）は、計算エンジンと同じく外側の境界）
    */
   const drawMode = $derived<DrawMode>(
     item.edges
       ? 'edges'
-      : item.params.length !== 4 || !item.apparent
+      : (item.params.length !== 3 && item.params.length !== 4) || !item.apparent
         ? 'sheets'
-        : item.apparent === 'section' && sectionCoord !== null
+        : item.apparent === 'section' && item.params.length === 4 && sectionCoord !== null
           ? 'section'
           : 'outline',
   )
@@ -745,7 +746,9 @@
   const drawHint = $derived(
     drawMode === 'edges'
       ? '媒介変数を1つだけ動かした線（範囲の直方体の辺の像）だけを描きます'
-      : drawMode === 'outline'
+      : drawMode === 'outline' && item.params.length === 3
+        ? '範囲の直方体を写した立体の、縁の面だけを描きます（折れ返って重なった面は 1 枚に、折り目の面も塞ぎます）。回している間は角が少し丸く、止まると立ちます'
+        : drawMode === 'outline'
         ? '4 次元の図形を画面の 3 次元に写した影の、縁の面だけを描きます（中に写った面は描きません）。回している間は角が少し丸く、止まると立ちます'
         : drawMode === 'section'
           ? `次元の設定の ${sectionName} のスライダーの値で 4 次元の図形を切った立体を描きます（遠近法は使いません）。${sectionName} の ▶ で切り口が動きます`
@@ -2382,9 +2385,10 @@
                   aria-label="媒介変数が3つ以上の図形の描き方"
                   onchange={(e) => onDrawMode(e.currentTarget.value as DrawMode)}
                 >
-                  <option value="sheets">標本の面（媒介変数を2つずつ動かした面）</option>
+                  <!-- 媒介変数 3 つの立体の既定は、範囲の直方体の 6 つの面の像（文書 16 の AC6） -->
+                  <option value="sheets">{item.params.length === 3 ? '直方体の面（範囲の直方体の 6 つの面の像）' : '標本の面（媒介変数を2つずつ動かした面）'}</option>
                   <option value="edges">辺だけ</option>
-                  {#if item.params.length === 4}<option value="outline">外側の境界（像の縁だけ）</option>{/if}
+                  {#if item.params.length === 3 || item.params.length === 4}<option value="outline">外側の境界（像の縁だけ）</option>{/if}
                   {#if item.params.length === 4 && sectionCoord !== null}<option value="section">断面（{sectionName} の値で切る）</option>{/if}
                 </select>
               </div>

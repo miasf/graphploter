@@ -503,8 +503,8 @@ export interface PlotItem extends PlotStyle {
   /** 媒介変数が3つ以上の図形を、面ではなく辺だけで描くか（無ければ面） */
   edges?: boolean
   /**
-   * 媒介変数が 4 つの図形の描き方（文書 16。⚙ の「描き方」）: 外側の境界（像の縁だけ）・断面（AC4）。
-   * 無ければ標本の面（今までどおり）。edges が立っていれば辺だけが勝つ
+   * 媒介変数が 4 つの図形・3 つの立体（AC6）の描き方（文書 16。⚙ の「描き方」）: 外側の境界（像の縁だけ）・断面（AC4。4 つのときだけ）。
+   * 無ければ標本の面・直方体の面（今までどおり）。edges が立っていれば辺だけが勝つ
    */
   apparent?: ApparentMode
   /** 曲面を曲率で色分けするか（計画 N2。無ければしない） */
@@ -1233,11 +1233,11 @@ export const PLOT_LOCAL = 8
 export const PLOT_THOROUGH = 2
 /** PlotRequest.flags のビット 2: 媒介変数が3つ以上の図形を、辺だけで描く */
 export const PLOT_EDGES = 4
-/** ビット 15: 媒介変数が 4 つの図形を、外側の境界（4 次元の図形を 3 次元に写した像の縁）で描く（文書 16。PLOT_EDGES が勝つ） */
+/** ビット 15: 媒介変数が 4 つの図形・3 つの立体を、外側の境界（図形を 3 次元に写した像の縁）で描く（文書 16。3 つは AC6。PLOT_EDGES が勝つ） */
 export const PLOT_OUTLINE = 32768
 /** ビット 16: 次元 4・媒介変数 4 つの図形を、隠れた座標（w）のスライダーの値で切った断面で描く（文書 16 の AC4。次元が 4 でなければ外側の境界） */
 export const PLOT_SECTION = 65536
-/** 媒介変数が 4 つの図形の描き方（PlotItem.apparent） */
+/** 媒介変数が 4 つの図形・3 つの立体の描き方（PlotItem.apparent。断面は 4 つのときだけ） */
 export type ApparentMode = 'outline' | 'section'
 /** 描き方の選択の値（⚙ の「描き方」）: 標本の面・辺だけ・外側の境界・断面 */
 export type DrawMode = 'sheets' | 'edges' | ApparentMode

@@ -678,15 +678,128 @@ fn t13_flat() {
 // ---------------------------------------------------------------------------------------------
 // 媒介変数 3 つの立体（AC6）
 
-/// T12（AC6）: $(t_1, t_2, t_3^2)$ の外側の境界は、閉じた 1 枚で、面積 16・体積 4
+/// T12（AC6）: $(t_1, t_2, t_3^2)$ の外側の境界は、閉じた 1 枚で、面積 16・体積 4。底 z = 0（$t_3 = 0$ のたたみ）が塞がり、
+/// 上 z = 1（箱の面 $t_3 = \pm1$ が 2 重に写る所）は 1 枚。止まったときは、どの頂点も箱 $[-1, 1]^2 \times [0, 1]$ の表面から $10^{-5}$ 以内
 #[test]
-#[ignore = "AC6"]
 fn t12_fold_outline() {
     let m = fold_shadow(OUTLINE);
+    assert!(m.kind().contains("媒介変数表示の立体 · 外側の境界（三角形"), "説明: {}", m.kind());
     let s = stats(&m);
     assert!(s.is_closed_sheet(), "{s:?}");
     assert_close("面積", s.area, 16.0, 0.005);
     assert_close("体積", s.volume, 4.0, 0.005);
+    let off = max_off(&m, |p| off_cuboid(p, [-1.0, -1.0, 0.0], [1.0, 1.0, 1.0]));
+    assert!(off <= 1e-5, "頂点が箱の表面から {off}");
+    assert!(m.solid(), "閉じた面なのに solid が立っていない");
+}
+
+/// 直方体 [lo, hi] の表面までの距離（[`off_box`] の、中心が原点でない箱）
+fn off_cuboid(p: [f64; 3], lo: [f64; 3], hi: [f64; 3]) -> f64 {
+    let d: [f64; 3] = std::array::from_fn(|a| (p[a] - lo[a]).min(hi[a] - p[a]));
+    if d.iter().all(|&v| v >= 0.0) {
+        d.iter().cloned().fold(f64::INFINITY, f64::min)
+    } else {
+        d.iter().map(|&v| (-v).max(0.0)).fold(0.0, f64::max)
+    }
+}
+
+/// 媒介変数 3 つ・3 次元の式を描く（範囲の名前は t1, t2, t3）
+fn solid3(src: &str, ranges: &[f64], rot: &[(usize, f64)], flags: u32) -> MeshResult {
+    shadow(src, "t1,t2,t3", ranges, 3, rot, &[0.0; 3], 0.0, flags)
+}
+
+/// AC6: 動かしている間（粗い版）も閉じた 1 枚。断面のビットでも外側の境界（媒介変数 3 つの断面は作らない。2.2）。
+/// 2D 表示（投影・切り口）でも誤りにならず、切り口（z = 0.5）の線の長さは正方形の周 8
+#[test]
+fn ac6_fold_coarse_section_and_flat() {
+    let coarse = stats(&fold_shadow(OUTLINE | NO_REFINE));
+    assert!(coarse.is_closed_sheet(), "{coarse:?}");
+    assert_close("粗い版の体積", coarse.volume, 4.0, 0.01);
+    let m = fold_shadow(SECTION);
+    assert!(m.kind().contains("外側の境界") && !m.kind().contains("断面"), "説明: {}", m.kind());
+    assert!(stats(&m).is_closed_sheet());
+    let ranges = [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0];
+    let _ = shadow_ex(FOLD, "t1,t2,t3", &ranges, 3, &[], &[0.0; 3], 0.0, OUTLINE, true, false);
+    // 切り口の平面は「縦の座標（z）= 0.5」（`flat_position`。その 1 回だけ）
+    graph_core::flat_position(0.5);
+    let m = shadow_ex(FOLD, "t1,t2,t3", &ranges, 3, &[], &[0.0; 3], 0.0, OUTLINE, true, true);
+    let pts: Vec<[f64; 3]> = m.positions().chunks_exact(3).map(|p| [f64::from(p[0]), f64::from(p[1]), f64::from(p[2])]).collect();
+    let len: f64 = pts.windows(2).filter(|w| w[0].iter().chain(w[1].iter()).all(|v| v.is_finite())).map(|w| dot(sub(w[1], w[0]), sub(w[1], w[0])).sqrt()).sum();
+    assert_close("切り口の線の長さ", len, 8.0, 0.01);
+}
+
+/// AC6: ほかの折れ返る立体 $(t_1, t_2^2, t_3)$（像は $[-1, 1] \times [0, 1] \times [-1, 1]$。y = 0 が $t_2 = 0$ のたたみ）を、
+/// xy 20°・yz 35° に回しても閉じた 1 枚で、面積 16・体積 4
+#[test]
+fn ac6_rotated_fold_is_one_closed_sheet() {
+    const XY: usize = 0;
+    for (rot, fine) in [(vec![(XY, 20.0), (YZ, 35.0)], true), (vec![(XY, 20.0), (YZ, 35.0)], false), (vec![(YZ, 90.0)], true)] {
+        let flags = if fine { OUTLINE } else { OUTLINE | NO_REFINE };
+        let s = stats(&solid3("(t_1,t_2^(2),t_3)", &[-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], &rot, flags));
+        assert!(s.is_closed_sheet(), "{rot:?}・寄せる {fine}: {s:?}");
+        let tol = if fine { 0.005 } else { 0.01 };
+        assert_close(&format!("{rot:?} の体積"), s.volume, 4.0, tol);
+        if fine {
+            assert_close(&format!("{rot:?} の面積"), s.area, 16.0, tol);
+        }
+    }
+}
+
+/// AC6: 曲がったたたみ。$((1 + t_3^2)\cos t_1, (1 + t_3^2)\sin t_1, t_2)$（$t_1 \in [0, 2\pi]$、$t_2 \in [0, 1]$、$t_3 \in [-1, 1]$）の像は
+/// 輪 $1 \le r \le 2$、$0 \le z \le 1$。内側の壁 r = 1 は箱の中のたたみ $t_3 = 0$ だけから来る（箱の面の像は r = 2 と上下）。
+/// 閉じた 1 枚（穴の空いた立体なので χ = 0）、体積 $3\pi$・面積 $12\pi$
+#[test]
+fn ac6_curved_fold_ring() {
+    let m = solid3("((1+t_3^(2))cos(t_1),(1+t_3^(2))sin(t_1),t_2)", &[0.0, 2.0 * PI, 0.0, 1.0, -1.0, 1.0], &[], OUTLINE);
+    let s = stats(&m);
+    assert!(s.components == 1 && s.chi == 0 && s.holes == 0 && s.overlaps == 0 && s.volume > 0.0, "{s:?}");
+    assert_close("体積", s.volume, 3.0 * PI, 0.005);
+    assert_close("面積", s.area, 12.0 * PI, 0.01);
+    // どの頂点も、壁（r = 1・2 で 0 ≤ z ≤ 1）か上下（z = 0・1 で 1 ≤ r ≤ 2）の上
+    let off = max_off(&m, |p| {
+        let r = (p[0] * p[0] + p[1] * p[1]).sqrt();
+        let wall = (r - 1.0).abs().min((r - 2.0).abs()).max((-p[2]).max(p[2] - 1.0).max(0.0));
+        let lid = p[2].abs().min((p[2] - 1.0).abs()).max((1.0 - r).max(r - 2.0).max(0.0));
+        wall.min(lid)
+    });
+    assert!(off <= 2e-3, "頂点が像の表面から {off}");
+}
+
+/// AC6 の時間: T12 と曲がったたたみ（輪）の、動かしている間（目安 30 ms）・止まったとき（目安 300 ms）。ネイティブの release
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn ac6_time() {
+    let ring = |flags: u32| solid3("((1+t_3^(2))cos(t_1),(1+t_3^(2))sin(t_1),t_2)", &[0.0, 2.0 * PI, 0.0, 1.0, -1.0, 1.0], &[], flags);
+    assert!(fold_shadow(OUTLINE).kind().contains("外側の境界"), "外側の境界になっていない（今の立体のまま）");
+    let (fold_moving, fold_resting) = (best_ms(|| fold_shadow(OUTLINE | NO_REFINE)), best_ms(|| fold_shadow(OUTLINE)));
+    let (ring_moving, ring_resting) = (best_ms(|| ring(OUTLINE | NO_REFINE)), best_ms(|| ring(OUTLINE)));
+    eprintln!("AC6: T12 動かしている間 {fold_moving:.1} ms・止まったとき {fold_resting:.1} ms、輪 {ring_moving:.1} ms・{ring_resting:.1} ms");
+    assert!(fold_moving <= 30.0 && fold_resting <= 300.0, "T12: {fold_moving:.1} ms・{fold_resting:.1} ms");
+    assert!(ring_moving <= 30.0 && ring_resting <= 300.0, "輪: {ring_moving:.1} ms・{ring_resting:.1} ms");
+}
+
+/// AC6: 回転だけ変えた描き直し（`Shape::project`）は、その回転で `plot` したものと同じ。像に厚みが無い立体は、今の立体
+/// （範囲の直方体の 6 つの面の像）で描く（D9。標本の面に当たるもの）
+#[test]
+fn ac6_reproject_and_flat() {
+    graph_core::mesh::set_fixed_timing(true);
+    let shape = fold_shadow(OUTLINE).take_shape().expect("外側の境界の形を覚えていない");
+    let mut rotation = vec![0.0; 10];
+    rotation[YZ] = 30f64.to_radians();
+    let turned = shape.project(&DOM3, 3, &[0, 1, 2], &rotation, &[0.0; 5], 0.0).unwrap();
+    let direct = solid3(FOLD, &[-1.0, 1.0, -1.0, 1.0, -1.0, 1.0], &[(YZ, 30.0)], OUTLINE);
+    let (a, b) = (stats(&turned), stats(&direct));
+    assert_eq!(a.triangles, b.triangles);
+    assert!((a.area - b.area).abs() <= 1e-9, "面積の差 {}", (a.area - b.area).abs());
+    assert!(turned.kind().contains(&format!("外側の境界（三角形 {} 個）", a.triangles)), "説明: {}", turned.kind());
+    assert!(turned.solid() && direct.solid());
+    // 3 つ目の成分が 0: 像は平面 z = 0 の中
+    let flat_src = "(t_1,t_2+t_3,0)";
+    let ranges = [-1.0, 1.0, -1.0, 1.0, -1.0, 1.0];
+    let flat = solid3(flat_src, &ranges, &[], OUTLINE);
+    assert!(flat.kind().contains("像に厚みがない"), "説明: {}", flat.kind());
+    assert_eq!(flat.indices().len(), solid3(flat_src, &ranges, &[], 0).indices().len(), "今の立体と同じ三角形の数でない");
+    assert!(!flat.solid());
 }
 
 // ---------------------------------------------------------------------------------------------

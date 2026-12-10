@@ -1,4 +1,4 @@
-//! 見かけの境界（文書 16 `docs/plan-apparent-contour.md`）。媒介変数 k 個（4 つ。AC6 で 3 つも）の図形 $F: B \to \mathbb R^n$ を、
+//! 見かけの境界（文書 16 `docs/plan-apparent-contour.md`）。媒介変数 k 個（4 つと、AC6 で 3 つ）の図形 $F: B \to \mathbb R^n$ を、
 //! 回転・射影 $P$（遠近法を含む）で 3 次元に写した像 $G(B)$（$G = P \circ F$）の、外側の境界 $\partial G(B)$ を描く。
 //!
 //! 流れ（指示書の 2.5）:
@@ -26,6 +26,10 @@
 //! $\lambda = A^{-1}((y, c) - c_4)$ の 4 つの成分の帯の共通部分（3 次元の 4 つの帯。[`section_cut`]）なので、外側の境界と同じ
 //! [`Zono`]（帯ごとのずれ `o` を足した）で塗れる。帯・頂点を寄せる段のいちばん近い点は、残差に 4 つ目
 //! $\sqrt\omega\,(c - q_w(F(p)))$ を足す（2.3）
+//!
+//! 媒介変数 3 つ（AC6）: 同じ道を k = 3 で通る（小箱の角 8 個・生成ベクトル 3 本・帯 3 組 = 平行六面体、いちばん近い点の
+//! 未知数 3 つ）。折れ返る立体（$(t_1, t_2, t_3^2)$ など）の像の境界は、箱の面の像と、内部のたたみ（$\det DG = 0$）から来る。
+//! 断面は作らない（2.2。[`section`] は k = 4 のときだけ塗る）。標本の分割 N は [`divisions`]
 
 use crate::adaptive::HashMap;
 
@@ -42,6 +46,8 @@ const ACCEPT: f64 = 0.1;
 const MAX_CELLS: usize = 160;
 /// 標本の分割 N の範囲（2.6。媒介変数表示の細かさの 1/6 を丸める）
 const DIV_RANGE: (usize, usize) = (8, 28);
+/// 媒介変数 3 つ（AC6）の N の範囲（細かさの 1/3 を丸める。小箱の番号は u16 なので、上限は小さくてよい）
+const DIV_RANGE3: (usize, usize) = (16, 64);
 /// 区画（[`Tiles`]）の 1 辺の格子点の数
 const TILE: usize = 2;
 /// 標本をまとめて計算する点の数
@@ -116,6 +122,7 @@ pub struct Report {
 }
 
 /// [`mesh::NdShape::apparent`] の中身: 標本・描き方・細かさと、像に厚みが無いときの標本の面の (中の面の分割, 細かさ)
+/// （媒介変数 3 つなら今の立体で描き、中の面の分割は使わない）
 #[derive(Clone, Debug)]
 pub struct Apparent {
     pub source: Source,
@@ -124,9 +131,11 @@ pub struct Apparent {
     pub sheets: (usize, usize),
 }
 
-/// 媒介変数表示の細かさから、標本の 1 辺の分割 N を決める（2.6: 1/6 を 8〜28 に丸める。既定の 150 なら 25）
-pub fn divisions(resolution: usize) -> usize {
-    ((resolution as f64 / 6.0).round() as usize).clamp(DIV_RANGE.0, DIV_RANGE.1)
+/// 媒介変数表示の細かさから、標本の 1 辺の分割 N を決める（2.6）。媒介変数 4 つは 1/6 を 8〜28 に丸める（既定の 150 なら 25。
+/// 標本 $26^4$ 点）。3 つ（AC6）は 1/3 を 16〜64 に丸める（既定なら 50。標本 $51^3$ 点で 4 つのときの 1/3 ほど）
+pub fn divisions(resolution: usize, k: usize) -> usize {
+    let (part, (lo, hi)) = if k <= 3 { (3.0, DIV_RANGE3) } else { (6.0, DIV_RANGE) };
+    ((resolution as f64 / part).round() as usize).clamp(lo, hi)
 }
 
 /// 2.5 の 1: 組ごとに $(N+1)^k$ 点で式を計算して覚える（[`mesh::parametric_sheets_nd`] と同じく、変数の列を渡してまとめて計算）
@@ -290,7 +299,17 @@ pub fn project_closed(a: &Apparent, view: &View, dom: Domain) -> (Mesh, bool) {
         return (m, report.closed && report.triangles > 0 && report.flat_sets.is_empty());
     }
     let (layers, resolution) = a.sheets;
-    let sheets = |sets: &[Vec<Program>]| mesh::project(&mesh::parametric_sheets_nd(sets, &a.source.ranges, layers, resolution), view, dom);
+    // 像に厚みが無い組の描き方: 媒介変数 4 つは標本の面、3 つ（AC6）は今の立体（範囲の直方体の 6 つの面の像。`build` の
+    // `P::Volume` と同じ細かさ）
+    let r = &a.source.ranges;
+    let sheets = |sets: &[Vec<Program>]| {
+        let shape = if a.source.k == 3 {
+            mesh::parametric_solid_nd(sets, [r[0], r[1], r[2]], (resolution * 2 / 3).max(2))
+        } else {
+            mesh::parametric_sheets_nd(sets, r, layers, resolution)
+        };
+        mesh::project(&shape, view, dom)
+    };
     if report.flat {
         let mut m = sheets(&a.source.sets);
         m.note = "（像に厚みがないので、標本の面で描いています）".into();
@@ -3066,17 +3085,72 @@ mod tests {
         assert!(checked > 19_000);
     }
 
-    fn programs(srcs: &[&str]) -> Vec<Program> {
-        let vars = ["t1", "t2", "t3", "t4"];
-        srcs.iter().map(|s| Program::compile(&crate::parser::parse(s).unwrap(), &vars).unwrap()).collect()
+    /// 素朴な判定（AC6。媒介変数 3 つ）: $G\lambda = y - c$（G は 3 × 3）をクラメルの公式で解き、$\lambda \in [-\frac12, \frac12]^3$ か
+    fn naive_inside3(c: [f64; 3], g: &[[f64; 3]; 3], y: [f64; 3]) -> bool {
+        let d = sub(y, c);
+        let det = det3(g[0], g[1], g[2]);
+        let lam = [det3(d, g[1], g[2]) / det, det3(g[0], d, g[2]) / det, det3(g[0], g[1], d) / det];
+        lam.iter().all(|l| l.abs() <= 0.5)
     }
 
-    /// いちばん近い点を 1 点だけ探す（出発点は {0.1, 0.5, 0.9}^4 の 81 個）。(q, n, 距離)
+    /// AC6: 媒介変数 3 つの小箱の平行多面体（平行六面体。帯は 3 組）の判定を、乱数の 3 本の生成ベクトルと 1,000 点で、
+    /// 1 次方程式を解く素朴な判定と比べる（[`zonotope_matches_linear_programming`] と同じ形。境から 10⁻⁹ 以内の点は除く）
+    #[test]
+    fn parallelepiped_matches_solving() {
+        let mut rng = Rng(0x2545_f491_4f6c_dd1d);
+        let mut checked = 0;
+        for _ in 0..20 {
+            let g: [[f64; 3]; 3] = std::array::from_fn(|_| std::array::from_fn(|_| rng.range(-1.0, 1.0)));
+            let c: [f64; 3] = std::array::from_fn(|_| rng.range(-0.5, 0.5));
+            let z = Zono::new(c, &g, 0.0, |_| 0.0).expect("乱数の 3 本は 3 次元を張る");
+            assert_eq!(z.nf, 3);
+            let ext: [f64; 3] = std::array::from_fn(|a| 0.5 * g.iter().map(|q| q[a].abs()).sum::<f64>());
+            assert!((0..3).all(|a| (z.ext[a] - ext[a]).abs() <= 1e-12), "外接箱 {:?} / {ext:?}", z.ext);
+            let (mut inside, mut outside) = (0, 0);
+            for p in 0..1000 {
+                let y: [f64; 3] = if p % 2 == 0 {
+                    std::array::from_fn(|a| c[a] + rng.range(-1.1, 1.1) * ext[a])
+                } else {
+                    let lam: [f64; 3] = std::array::from_fn(|_| rng.range(-0.7, 0.7));
+                    std::array::from_fn(|a| c[a] + (0..3).map(|l| lam[l] * g[l][a]).sum::<f64>())
+                };
+                let s = z.slack(y);
+                if s.abs() <= 1e-9 {
+                    continue;
+                }
+                let want = naive_inside3(c, &g, y);
+                assert_eq!(s > 0.0, want, "g = {g:?}, c = {c:?}, y = {y:?}, 余り {s}");
+                checked += 1;
+                if want {
+                    inside += 1;
+                } else {
+                    outside += 1;
+                }
+            }
+            assert!(inside > 100 && outside > 100, "中 {inside}・外 {outside}");
+        }
+        assert!(checked > 19_000);
+        // 平面の中だけの 3 本は平ら
+        assert!(Zono::new([0.0; 3], &[[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [1.0, 1.0, 0.0]], 0.0, |_| 0.0).is_none());
+    }
+
+    fn programs(srcs: &[&str]) -> Vec<Program> {
+        programs_in(srcs, 4)
+    }
+
+    /// 媒介変数 k 個（t1〜tk）の式
+    fn programs_in(srcs: &[&str], k: usize) -> Vec<Program> {
+        let vars = ["t1", "t2", "t3", "t4"];
+        srcs.iter().map(|s| Program::compile(&crate::parser::parse(s).unwrap(), &vars[..k]).unwrap()).collect()
+    }
+
+    /// いちばん近い点を 1 点だけ探す（出発点は {0.1, 0.5, 0.9}^k の 3^k 個。k は範囲の数）。(q, n, 距離)
     fn nearest_one(progs: &[Program], ranges: &[(f64, f64)], y: [f64; 3]) -> ([f64; 3], [f64; 3], f64) {
-        let view = View::identity(4);
-        let fit = Fitter { set: ProgramSet::new(progs), k: 4, ranges, view: &view, cut: None };
+        let k = ranges.len();
+        let view = View::identity(progs.len());
+        let fit = Fitter { set: ProgramSet::new(progs), k, ranges, view: &view, cut: None };
         let grid = [0.1, 0.5, 0.9];
-        let starts: Vec<[f64; MAXK]> = (0..81).map(|i| [grid[i % 3], grid[i / 3 % 3], grid[i / 9 % 3], grid[i / 27]]).collect();
+        let starts: Vec<[f64; MAXK]> = (0..3usize.pow(k as u32)).map(|i| std::array::from_fn(|c| if c < k { grid[i / 3usize.pow(c as u32) % 3] } else { 0.0 })).collect();
         let seeds: Vec<Seed> = starts.into_iter().map(Seed::at).collect();
         let nr = fit.nearest(&[y], &[&seeds], 1e-12, f64::INFINITY)[0].expect("いちばん近い点が無い");
         let n = if nr.dist > 0.0 { sub(y, nr.q()).map(|v| v / nr.dist) } else { [0.0; 3] };
@@ -3123,6 +3197,24 @@ mod tests {
         assert!(close3(q, [0.3, 0.2, -1.0], EPS), "q = {q:?}");
         // 中の点は距離 0
         let (_, _, d) = nearest_one(&progs, &ranges, [0.3, -0.4, 0.7]);
+        assert!(d <= 1e-12, "距離 {d}");
+    }
+
+    /// AC6 の単体のテスト: 媒介変数 3 つの $(t_1, t_2, t_3^2)$（像は $[-1, 1]^2 \times [0, 1]$）。底 z = 0 は箱の中のたたみ
+    /// （$t_3 = 0$ で $\det DG = 2t_3 = 0$。残差は 0 にならない）、上 z = 1 は箱の 2 つの面 $t_3 = \pm1$ が重なる所
+    #[test]
+    fn nearest_on_the_fold() {
+        let progs = programs_in(&["t_1", "t_2", "t_3^2"], 3);
+        let ranges = [(-1.0, 1.0); 3];
+        let (q, n, d) = nearest_one(&progs, &ranges, [0.3, -0.2, -0.5]);
+        assert!(close3(q, [0.3, -0.2, 0.0], EPS) && close3(n, [0.0, 0.0, -1.0], EPS), "q = {q:?}, n = {n:?}");
+        assert!((d - 0.5).abs() < EPS);
+        let (q, n, _) = nearest_one(&progs, &ranges, [0.3, 0.2, 1.5]);
+        assert!(close3(q, [0.3, 0.2, 1.0], EPS) && close3(n, [0.0, 0.0, 1.0], EPS), "q = {q:?}, n = {n:?}");
+        // 角の外（底の縁）: いちばん近い点は縁 (1, y, 0)
+        let (q, _, _) = nearest_one(&progs, &ranges, [1.5, 0.1, -0.5]);
+        assert!(close3(q, [1.0, 0.1, 0.0], EPS), "q = {q:?}");
+        let (_, _, d) = nearest_one(&progs, &ranges, [0.2, 0.1, 0.4]);
         assert!(d <= 1e-12, "距離 {d}");
     }
 

@@ -75,6 +75,11 @@ const view = { cx: 1.9937718294715, cy: -0.0123456789012345, height: 0.021337000
   const drawnBack = (await decodeState(await encodeState(drawn))) as SavedState
   ok(isState(drawnBack), '描き方の共有リンク')
   check(drawnBack.items, [{ latex: 'a', apparent: 'outline' }, { latex: 'b', edges: true, layers: 3 }, { latex: 'c' }, { latex: 'd', apparent: 'section' }])
+  // 媒介変数 3 つの立体の外側の境界（AC6）も残る
+  const solid = { ...base(), items: [{ latex: '\\left(t_1,t_2,t_3^2\\right)', apparent: 'outline' }] } as unknown as SavedState
+  const solidBack = (await decodeState(await encodeState(solid))) as SavedState
+  ok(isState(solidBack), '立体の描き方の共有リンク')
+  check(solidBack.items, solid.items)
 
   console.log('persist.test.ts: ok')
 }
