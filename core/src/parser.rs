@@ -432,6 +432,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "crit" | "cobweb" | "orbit" | "orbitpoints" | "recurrence" | "bifurcation" => OpKind::Func,
         // 脱出時間 @escape(z_0, N)（1 行にそれだけ。文書 3 の F0）
         "escape" => OpKind::Func,
+        // ニュートン法の図 @newton(f, N)（1 行にそれだけ。文書 3 の F3）
+        "newton" => OpKind::Func,
         // L システム @lsystem("F", "F=F+F--F+F", 60°, n)（1 行にそれだけ。文書 3 の I0）
         "lsystem" => OpKind::Func,
         // IFS @ifs(f, g, h)・@ifs(f, g, h, n)（写像の並びの点群。1 行にそれだけ。文書 3 の I1）

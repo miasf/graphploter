@@ -30,9 +30,9 @@ check('\\sin の後の x は何もしない', f(['\\sin', 'x']), null)
 check('分数などで切れる', f(['s', '\\frac{1}{2}', 'i', 'n']), null)
 check('sqrt', f(['s', 'q', 'r', 't']), { count: 4, latex: '\\sqrt{#?}' })
 
-// 本物の表: 1 行にそれだけ書く関数（文書 3 の F0 の escape・I0 の lsystem・I1 の ifs・Y2 の apollonius）も立体の名前になる
+// 本物の表: 1 行にそれだけ書く関数（文書 3 の F0 の escape・I0 の lsystem・I1 の ifs・Y2 の apollonius・F3 の newton）も立体の名前になる
 const real = (word: string) => findShortcut([...word], FUNCTION_SHORTCUTS)
-for (const name of ['escape', 'lsystem', 'ifs', 'apollonius']) {
+for (const name of ['escape', 'lsystem', 'ifs', 'apollonius', 'newton']) {
   check(`${name}（本物の表）`, real(name), { count: name.length, latex: `\\operatorname{${name}}` })
 }
 

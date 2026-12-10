@@ -950,16 +950,19 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             ...(gi[3] === 1 ? { fill: 'value' as const } : {}),
           }
         : undefined
-    // 2D の脱出時間の図（文書 3 の F2）: [種類, N, R, d]。GPU に移せない式は GLSL が空で、予備の画像 [w, h, x₀, x₁, y₀, y₁]
+    // 2D の脱出時間の図（文書 3 の F2）: [種類, N, R, d]。GPU に移せない式は GLSL が空で、予備の画像 [w, h, x₀, x₁, y₀, y₁]。
+    // ニュートン法の図（F3）は [1, N, ε, 0, 根の数, 根の Re, Im, …]
     const fi = r.fractal_info()
-    const fri = fi.length === 4 ? r.fractal_raster_info() : new Float64Array(0)
+    const fri = fi.length >= 4 ? r.fractal_raster_info() : new Float64Array(0)
+    const newton = fi.length >= 5 && fi[0] === 1
     const fractal =
-      fi.length === 4
+      fi.length >= 4
         ? {
             glsl: r.fractal_glsl(),
             maxIter: fi[1],
-            radius: fi[2],
+            radius: newton ? 0 : fi[2],
             degree: fi[3],
+            ...(newton ? { kind: 'newton' as const, eps: fi[2], roots: Array.from(fi.subarray(5, 5 + 2 * fi[4])) } : {}),
             params: r.fractal_params().split(',').filter((s) => s !== ''),
             values: Array.from(r.fractal_values()),
             ...(fri.length === 6

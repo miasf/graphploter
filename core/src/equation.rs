@@ -925,6 +925,8 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         match head.trim() {
             "@orbit" | "@orbitpoints" => return orbit_line(source, params),
             "@escape" => return crate::fractal::escape_line(source, params, space),
+            // ニュートン法の図（文書 3 の F3）
+            "@newton" => return crate::fractal::newton_line(source, params, space),
             // IFS（文書 3 の I1）
             "@ifs" => return crate::ifs::ifs_line(source, params),
             "@recurrence" => return recurrence_line(source, params),

@@ -8,7 +8,8 @@
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
-  import { dragHandleData, escapePick, evalBounds, evalValue, exprError, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
+  import { formatApprox } from './lib/valueText'
+  import { dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
@@ -731,6 +732,15 @@
         if (seq !== pickSeq) return
         const view = pickView(item, run)
         if (view === 'wait') return
+        // ニュートン法の図（文書 3 の F3）: 着いた根と回数
+        if (view && /^\s*@newton\b/.test(view.source)) {
+          const w = newtonPick(view, pt[0], pt[1], run)
+          if (w === null) return
+          if (w === 'none') return show('行き先を計算できません')
+          if (w.k < 0) return show(`${w.max} 回では根に着かない`)
+          const nu = Math.abs(w.nu - w.k) < 1e-9 ? '' : `（ν = ${w.nu.toFixed(2)}）`
+          return show(`根 ${formatApprox(w.re, w.im, 6)} に ${w.k} 回で着く${nu}`)
+        }
         const v = view ? escapePick(view, pt[0], pt[1], fractalRadius(item.fractal), run) : 'none'
         if (v === null) return
         if (v === 'none') return show('回数を計算できません')
@@ -2659,7 +2669,7 @@
       : res.vectorLimit || res.preimageLimit
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない
       : res.mesh.curve
-      ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') ? 9 : 3)).toLocaleString()} 個の点`
+      ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || res.kind.startsWith('ニュートン法（') ? 9 : 3)).toLocaleString()} 個の点`
       : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {

@@ -362,6 +362,8 @@ type FractalLayer = {
   mesh: THREE.Mesh
   mat: THREE.ShaderMaterial
   glsl: string
+  /** ニュートン法の図（F3）なら 'newton'（脱出時間とは塗り方が違うので、変わったら材質を作り直す） */
+  kind?: 'newton'
   key: string
   ready: boolean
 }
@@ -4894,7 +4896,7 @@ export class Viewer {
     // ほかの図形・軸・方眼の下に敷く（不透明。深さは書かない）
     m.renderOrder = -10
     m.visible = this.styles.get(id)?.visible !== false
-    const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, key, ready: false }
+    const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, key, ready: false }
     this.fractals.set(id, layer)
     // 組み立ては裏で（KHR_parallel_shader_compile）。終わったらシーンに入れる
     const show = () => {

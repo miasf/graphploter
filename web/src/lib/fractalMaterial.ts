@@ -12,6 +12,10 @@
  *   色の周期・ずれ・内側の色も uniform（計算し直さない）
  * - 画素の中の点の数 uSamples: 止まっているときは 4（2 × 2 の平均）、動いている間は 1（Viewer の applyQuality）
  * - GLSL に移せない式は、計算エンジンが CPU で作った予備の画像（ν の画像）を同じ色の作り方で塗る（#define F_TEXTURE）
+ *
+ * ニュートン法の図（文書 3 の F3。#define F_NEWTON）: 同じ fStart（z₀ = q）・fStep（z − f/f′）で z₀, z₁, … を調べ、
+ * 計算エンジンが先に求めた根（uniform の uRoots。偏角の順）のどれかとの距離が ε 未満になった最初の k（0 ≤ k ≤ N）で止める。
+ * 色相は根の番号で等分（ずれで回す）、明るさは k をなめらかにした ν で 0.25 + 0.75 · 2^(−ν / fade)（fade 回で半分ほど）。N 回で着かなければ内側の色
  */
 import * as THREE from 'three'
 
@@ -38,8 +42,16 @@ export interface FractalInfo {
   /** uniform の uParam の名前（複素数のスライダー c は c・c.im）と今の値 */
   params: string[]
   values: number[]
+  /** 予備の画像。ニュートン法の図では画素ごとに [根の番号, ν] の 2 つ（nu の長さが 2wh） */
   raster?: FractalRaster
+  /** ニュートン法の図（文書 3 の F3）なら 'newton'。根（Re, Im の並び）と、根に着いたとみなす距離 ε */
+  kind?: 'newton'
+  roots?: number[]
+  eps?: number
 }
+
+/** ニュートン法の図で色を分ける根の数の上限（計算エンジンの MAX_ROOTS と同じ） */
+export const FRACTAL_MAX_ROOTS = 16
 
 export interface FractalUniforms {
   [k: string]: THREE.IUniform
@@ -62,6 +74,11 @@ export interface FractalUniforms {
   uNuTex: { value: THREE.Texture | null }
   uTexRect: { value: THREE.Vector4 }
   uTexSize: { value: THREE.Vector2 }
+  /** ニュートン法の図（F_NEWTON のときだけ）: 根（16 個分の配列の前から uRootCount 個）・ε・明るさが半分になる回数 */
+  uRoots: { value: THREE.Vector2[] }
+  uRootCount: { value: number }
+  uEps: { value: number }
+  uFade: { value: number }
 }
 
 /**
@@ -104,6 +121,50 @@ vec2 fEscape(vec2 q) {
   return vec2(-1.0);
 }
 #endif
+#ifdef F_NEWTON
+uniform vec2 uRoots[16];
+uniform int uRootCount;
+uniform float uEps;
+#ifdef F_TEXTURE
+// 予備の画像（CPU の基準の実装の [根の番号, ν]）の、点 q を含む画素の値 (番号, k の見当, ν)。画像の外は −2（塗らない）
+vec3 fNewton(vec2 q) {
+  vec2 t = (q - uTexRect.xy) / uTexRect.zw;
+  if (t.x < 0.0 || t.y < 0.0 || t.x >= 1.0 || t.y >= 1.0) return vec3(-2.0);
+  ivec2 p = ivec2(min(t * uTexSize, uTexSize - 1.0));
+  vec2 v = texelFetch(uNuTex, p, 0).rg;
+  return v.x < 0.0 ? vec3(-1.0) : vec3(v.x, ceil(v.y), v.y);
+}
+#else
+// z₀ = fStart(q) から z_k を順に調べ、最も近い根との距離が ε 未満になった最初の k（0 ≤ k ≤ N）で (根の番号, k, ν)。
+// ν = k − log₂(ln|z_k − r| / ln ε) を [max(k − 1, 0), k] に収める（2 次の収束で続く）。着かない・値があふれたら (−1, −1, −1)
+vec3 fNewton(vec2 q) {
+  vec2 z = fStart(q);
+  float eps2 = uEps * uEps;
+  for (int k = 0; k <= 100000; k++) {
+    if (isnan(z.x) || isnan(z.y) || isinf(z.x) || isinf(z.y)) break;
+    float best = 1e38;
+    int bi = -1;
+    for (int r = 0; r < 16; r++) {
+      if (r >= uRootCount) break;
+      vec2 d = z - uRoots[r];
+      float d2 = dot(d, d);
+      if (d2 < best) {
+        best = d2;
+        bi = r;
+      }
+    }
+    if (best < eps2) {
+      float fk = float(k);
+      float nu = fk - log2(0.5 * log(max(best, 1e-30)) / log(uEps));
+      return vec3(float(bi), fk, clamp(nu, max(fk - 1.0, 0.0), fk));
+    }
+    if (k >= uMaxIter) break;
+    z = fStep(z, q);
+  }
+  return vec3(-1.0);
+}
+#endif
+#endif
 `
 
 /** 塗り（画素の中の点の平均） */
@@ -116,6 +177,7 @@ uniform float uPeriod;
 uniform float uShift;
 uniform vec3 uInside;
 uniform int uSamples;
+uniform float uFade;
 
 // 色相の環（t は 0〜1。複素数の色分けと同じ作り方: 0 で赤、1/3 で緑、2/3 で青）
 vec3 fPalette(float t) {
@@ -132,10 +194,18 @@ void main() {
     if (s >= uSamples) break;
     vec2 d = uSamples > 1 ? (vec2(float(s & 1), float(s >> 1)) - 0.5) * 0.5 : vec2(0.0);
     vec2 q = uQ0 + (o.x + d.x) * uDx + (o.y + d.y) * uDy;
+#ifdef F_NEWTON
+    // ニュートン法（F3）: 根の番号で色相を等分、なめらかにした回数で暗くする
+    vec3 e = fNewton(q);
+    if (e.x < -1.5) continue;
+    hit += 1.0;
+    col += e.x < 0.0 ? uInside : fPalette(fract(e.x / float(max(uRootCount, 1)) + uShift)) * (0.25 + 0.75 * exp2(-e.z / uFade));
+#else
     vec2 e = fEscape(q);
     if (e.x < -1.5) continue;
     hit += 1.0;
     col += e.x < 0.0 ? uInside : fPalette(fract(e.y / uPeriod + uShift));
+#endif
   }
   if (hit == 0.0) discard;
   gl_FragColor = vec4(col / hit, 1.0);
@@ -149,9 +219,10 @@ void main() {
 }
 `
 
-/** 予備の画像のテクスチャ（32 ビットの浮動小数点数 1 チャンネル。補間しない） */
+/** 予備の画像のテクスチャ（32 ビットの浮動小数点数 1 チャンネル。ニュートン法の図は 2 チャンネル。補間しない） */
 export function fractalTexture(r: FractalRaster): THREE.DataTexture {
-  const tex = new THREE.DataTexture(r.nu, r.w, r.h, THREE.RedFormat, THREE.FloatType)
+  const two = r.nu.length === 2 * r.w * r.h
+  const tex = new THREE.DataTexture(r.nu, r.w, r.h, two ? THREE.RGFormat : THREE.RedFormat, THREE.FloatType)
   tex.minFilter = THREE.NearestFilter
   tex.magFilter = THREE.NearestFilter
   tex.generateMipmaps = false
@@ -178,8 +249,12 @@ export function fractalMaterial(info: FractalInfo): THREE.ShaderMaterial {
     uNuTex: { value: null },
     uTexRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTexSize: { value: new THREE.Vector2(1, 1) },
+    uRoots: { value: Array.from({ length: FRACTAL_MAX_ROOTS }, () => new THREE.Vector2()) },
+    uRootCount: { value: 0 },
+    uEps: { value: 1e-4 },
+    uFade: { value: FRACTAL_DEFAULTS.fade },
   }
-  const head = info.glsl ? info.glsl : '#define F_TEXTURE 1\n'
+  const head = (info.kind === 'newton' ? '#define F_NEWTON 1\n' : '') + (info.glsl ? info.glsl : '#define F_TEXTURE 1\n')
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: VERTEX,
@@ -194,11 +269,11 @@ export function fractalMaterial(info: FractalInfo): THREE.ShaderMaterial {
 }
 
 /**
- * 届いた結果で材質を作り直すか（Viewer の syncFractal）。GLSL が同じなら uniform だけを変える（c のスライダー・N・R・表示範囲）。
- * 予備の画像どうし（GLSL が空）も、テクスチャを入れ替えるだけで作り直さない
+ * 届いた結果で材質を作り直すか（Viewer の syncFractal）。GLSL が同じなら uniform だけを変える（c のスライダー・N・R・表示範囲・ニュートン法の根）。
+ * 予備の画像どうし（GLSL が空）も、テクスチャを入れ替えるだけで作り直さない。脱出時間とニュートン法（F3）の間では作り直す
  */
-export function needsNewFractalMaterial(old: { glsl: string } | undefined, info: FractalInfo): boolean {
-  return !old || old.glsl !== info.glsl
+export function needsNewFractalMaterial(old: { glsl: string; kind?: 'newton' } | undefined, info: FractalInfo): boolean {
+  return !old || old.glsl !== info.glsl || old.kind !== info.kind
 }
 
 /** 計算エンジンが返した回数の上限・脱出半径・次数・スライダーの値（と予備の画像）を uniform にする（GLSL は作り直さない） */
@@ -207,6 +282,12 @@ export function setFractalUniforms(u: FractalUniforms, info: FractalInfo) {
   u.uR.value = info.radius
   u.uDegree.value = info.degree
   u.uParam.value = info.values.slice()
+  // ニュートン法の根（16 個まで）と ε
+  const roots = info.roots ?? []
+  const count = Math.min(FRACTAL_MAX_ROOTS, Math.floor(roots.length / 2))
+  for (let k = 0; k < FRACTAL_MAX_ROOTS; k++) u.uRoots.value[k].set(k < count ? roots[2 * k] : 0, k < count ? roots[2 * k + 1] : 0)
+  u.uRootCount.value = count
+  if (info.eps !== undefined) u.uEps.value = info.eps
   const r = info.raster
   if (r) {
     const old = u.uNuTex.value
@@ -223,4 +304,5 @@ export function setFractalLook(u: FractalUniforms, o: FractalOptions | undefined
   u.uPeriod.value = l.period
   u.uShift.value = l.shift
   u.uInside.value.set(l.inside)
+  u.uFade.value = l.fade
 }
