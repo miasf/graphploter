@@ -176,6 +176,11 @@ pub struct MeshResult {
     knot_available: bool,
     /// 結び目の図の切れ目の長さ（[`knot_diagram`]。0 なら切らない）。射影し直す形（[`Shape`]）に渡す
     knot_gap: f64,
+    /// リーマン面にできる行か（文書 1 の R2。複素数の色分けの、多価の陽関数。画面の ⚙ に「全部の枝をつなげて描く」を出す）。
+    /// 0: できない、1: できる、2: できて、$\log$ のように枚数を打ち切る関数（⚙ に枚数の欄を出す）
+    riemann_available: u8,
+    /// リーマン面で描いたなら [`MeshResult::riemann_info`] の並び。描いていなければ空
+    riemann: Vec<f64>,
     /// GPU の描き方を使えない理由（画面の ⚙ に出す）。使えるなら空
     gpu_reason: String,
     /// 常微分方程式なら、状態の成分の名前（`x`・`y'`。初期値の欄の見出し）
@@ -385,6 +390,8 @@ impl MeshResult {
             topology_available: false,
             knot_available: false,
             knot_gap: 0.0,
+            riemann_available: 0,
+            riemann: Vec::new(),
             gpu_reason: String::new(),
             ode_states: Vec::new(),
             ode_var: String::new(),
@@ -686,6 +693,20 @@ impl MeshResult {
     #[wasm_bindgen(getter)]
     pub fn knot_available(&self) -> bool {
         self.knot_available
+    }
+
+    /// リーマン面にできる行か（文書 1 の R2。複素数の色分けの陽関数で、値が 2 つ以上あるか、$\log$ のように枚数を打ち切る関数）。
+    /// 0: できない、1: できる、2: できて、枚数を打ち切る関数（⚙ に枚数の欄を出す）
+    #[wasm_bindgen(getter)]
+    pub fn riemann_available(&self) -> u8 {
+        self.riemann_available
+    }
+
+    /// リーマン面で描いたなら [枚数, 打ち切ったか (0/1), つなげなかった三角形の数, 端で描かなかった三角形の数,
+    /// 値が発散する所として描かなかった三角形の数, 分岐点の数 k, 分岐点の (Re z, Im z) × k]。描いていなければ空
+    #[wasm_bindgen(getter)]
+    pub fn riemann_info(&self) -> Vec<f64> {
+        self.riemann.clone()
     }
 
     /// [近づく先, 向き, 左の状態と値, 右の状態と値, 点での値, 指定した向きの極限値]
@@ -1013,6 +1034,8 @@ impl MeshResult {
             topology_available: self.topology_available,
             knot_available: self.knot_available,
             knot_gap: self.knot_gap,
+            riemann_available: self.riemann_available,
+            riemann: self.riemann.clone(),
             apparent_note: self.apparent_note.clone(),
         })
     }
@@ -1188,6 +1211,8 @@ pub fn coord_grid(
         topology_available: false,
         knot_available: false,
         knot_gap: 0.0,
+        riemann_available: 0,
+        riemann: Vec::new(),
         gpu_reason: String::new(),
         ode_states: Vec::new(),
         ode_var: String::new(),
@@ -1572,6 +1597,8 @@ const FLAG_DIRECTIONAL: u32 = 1024;
 /// ビット 12: 軌跡の行の方程式（媒介変数を消した多項式。文書 6 の L4）を求める。ビット 0（動かしている間）と一緒なら、
 /// 覚えている答え（同じ式・同じパラメータの値）だけを使い、無ければ「まだ」（状態 3）にする
 const FLAG_LOCUS_EQUATION: u32 = 4096;
+/// ビット 14: 複素数の色分けの陽関数を、全部の枝をつなげた面（リーマン面）で描く（文書 1 の R2。D1）。枚数を打ち切る関数の枚数は [`riemann_sheets`]
+const FLAG_RIEMANN: u32 = 16384;
 
 thread_local! {
     /// 最後の [`plot`] で求めた注目する点（[`last_poi`]）
@@ -2166,6 +2193,8 @@ pub fn plot(
     let set_terms = if set_terms == 0 { DEFAULT_TERMS } else { set_terms as usize };
     let flat_pos = take_flat_pos();
     let knot_gap = take_knot_gap();
+    // リーマン面の打ち切りの枚数（文書 1 の R2。同じく最初に取り出す）
+    let riemann_sheets = take_riemann_sheets();
     // 断面の積分だけの頼み（SL6。その 1 回だけ効く）
     let slice_spec = SLICE_AREA_SPEC.with(|s| s.take());
     // ためた格子だけの頼み（SL5。その 1 回だけ効く）
@@ -2518,16 +2547,58 @@ pub fn plot(
     }
     // 流れの絵を帯に分けて計算する途中の段階（計画・帯の行）では、図形は作らない（返す結果は捨てられる。B8）
     let quick = flow.is_some() && matches!(raster_mode, RasterMode::Plan { .. } | RasterMode::Rows { .. } | RasterMode::Slice { .. });
+    // リーマン面（文書 1 の R2）: 複素数の色分けの陽関数を、全部の枝をつなげた面で描く（⚙ のビット 14）。
+    // ⚙ に出すか（多価の関数か）は、⚙ を切っていても調べる（値の集合の式を作るだけ。描き方は変えない）
+    let riemann_on = flags & FLAG_RIEMANN != 0;
+    let riemann_src = if !quick
+        && !flat
+        && !hidden_on
+        && coord.is_none()
+        && flags & FLAG_LOCAL == 0
+        && !matches!(ctx.complex_mode, mesh::ComplexMode::Off | mesh::ComplexMode::Param)
+    {
+        riemann_source(&plot, source, &consts, &space, riemann_on)
+    } else {
+        None
+    };
+    let riemann_branches = riemann_src.as_ref().and_then(|r| riemann_branches(r, &ctx, riemann_sheets));
+    let riemann_available = match riemann_branches.as_ref() {
+        Some(b) if b.truncated => 2,
+        Some(b) if b.len() > 1 => 1,
+        _ => 0,
+    };
+    let mut riemann_info = Vec::new();
+    let riemann_built = match (riemann_src.as_ref(), riemann_branches.as_ref()) {
+        (Some(r), Some(br)) if riemann_on && br.len() > 1 => match build_riemann(r, br, &ctx) {
+            Ok((b, info)) => {
+                riemann_info = info;
+                Some(b)
+            }
+            Err(e) => {
+                expand::add_note(&e);
+                None
+            }
+        },
+        // 枚数の欄を 1 にした log: 値の集合が 1 つなので、今の描き方（主値）で描く
+        (Some(_), Some(br)) if riemann_on && br.truncated => {
+            expand::add_note("1 枚なので、主値だけを今の描き方で描く");
+            None
+        }
+        _ => None,
+    };
+    let riemann_drawn = riemann_built.is_some();
     // 特殊関数の代理（Q1）: 形を作る式だけを差し替えて作る。ほかの所（区間演算・GLSL・除外の印・曲率・定数の値）は元の式。
     // 数値の手続き（定積分・極限・∞ までの和・差分の導関数）を通った式は使わない（D7。積分は和に展開されて命令に混ざり、
     // 差分の導関数は代理の誤差を 1/h 倍に広げる）
-    let proxied = if quick || hidden_on || !PERF_PROXY.with(|p| p.get()) || expand::numeric_used() {
+    let proxied = if quick || hidden_on || riemann_drawn || !PERF_PROXY.with(|p| p.get()) || expand::numeric_used() {
         None
     } else {
         proxied_plot(&plot, &ctx)
     };
     let mut built = if quick {
         Ok(Built::default())
+    } else if let Some(b) = riemann_built {
+        Ok(b)
     } else if hidden_on {
         build_hidden(&hidden, source, &consts, &plot, &ctx)
     } else {
@@ -2602,6 +2673,7 @@ pub fn plot(
         && coord.is_none()
         && n == 3
         && flags & FLAG_LOCAL == 0
+        && !riemann_drawn
         && curvature_target(&plot, ctx.complex_mode, dom);
     let mut curvature_on = false;
     if let Some(which) = curvature::Which::from_flags(flags) {
@@ -2612,7 +2684,8 @@ pub fn plot(
         }
     }
     // 位相を調べる（文書 1 の U0）: 媒介変数の曲面は射影する前の形で、陰関数はメッシュで測る。描くものは変えない
-    let topology_source = if flat || hidden_on || coord.is_some() || flags & FLAG_LOCAL != 0 {
+    // リーマン面の位相は R3 で出す（今は測らない）
+    let topology_source = if flat || hidden_on || coord.is_some() || flags & FLAG_LOCAL != 0 || riemann_drawn {
         None
     } else {
         topology_source(&plot, &built)
@@ -2694,7 +2767,7 @@ pub fn plot(
     let mut source_holes = built.source_holes;
     let mut source_dashed = built.source_dashed;
     let explicit_surface = match (&plot, &built.shape) {
-        (equation::Plot::Explicit { names, rotated: true, .. }, Some(shape)) if !curve => Some((names, shape)),
+        (equation::Plot::Explicit { names, rotated: true, .. }, Some(shape)) if !curve && !riemann_drawn => Some((names, shape)),
         _ => None,
     };
     let mut fully_excluded = false;
@@ -2730,7 +2803,8 @@ pub fn plot(
         }
     }
     if let equation::Plot::Explicit { axis, names, prog, expr, rotated } = &plot {
-        if !hidden_on {
+        // リーマン面は、白丸（除いた点・定義されない点）の印を付けない（枝ごとに違う所が除かれる）
+        if !hidden_on && !riemann_drawn {
             let params = space.with_hidden(&consts);
             let marks = if *rotated && built.curve {
                 let ext = rotated_domain(&space, dom);
@@ -2796,7 +2870,7 @@ pub fn plot(
     }
     // 点ごとの極限（文書 2 の X7）: 描かない点を、最初の格子の点で理由ごとに数えて説明に出す（形を作るときに計算して覚えてあるので軽い）
     let pointwise = match &plot {
-        equation::Plot::Explicit { axis, prog, rotated: false, .. } if !hidden_on && prog.has_pointwise() => {
+        equation::Plot::Explicit { axis, prog, rotated: false, .. } if !hidden_on && !riemann_drawn && prog.has_pointwise() => {
             let counts = if built.curve {
                 let ts = mesh::explicit_curve_grid(dom, *axis);
                 let zeros = vec![0.0; ts.len()];
@@ -2972,6 +3046,7 @@ pub fn plot(
         },
         local_available: !flat
             && !hidden_on
+            && !riemann_drawn
             && !curvature_on
             && !geodesic_on
             && !uncached_exclusion
@@ -2996,6 +3071,8 @@ pub fn plot(
         topology_available,
         knot_available,
         knot_gap: ctx.knot_gap,
+        riemann_available,
+        riemann: riemann_info,
         gpu_reason: gpu3d.1,
         coord,
         defs: (expand::used(), expand::def_line()),
@@ -5104,6 +5181,25 @@ fn take_knot_gap() -> f64 {
 }
 
 thread_local! {
+    /// 次の [`plot`] だけに効く、リーマン面の打ち切りの枚数（[`riemann_sheets`]。0 なら既定）
+    static RIEMANN_SHEETS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+/// 次の [`plot`] で、$\log$ のように枚数が無限の関数をリーマン面（`flags` のビット 14）で描くときの枚数（文書 1 の D2。1〜9。
+/// その 1 回だけ効く。呼ばなければ既定の 3 枚）
+#[wasm_bindgen]
+pub fn riemann_sheets(n: u32) {
+    RIEMANN_SHEETS.with(|s| s.set(n));
+}
+
+fn take_riemann_sheets() -> usize {
+    match RIEMANN_SHEETS.with(|s| s.replace(0)) {
+        0 => branch::DEFAULT_LOG_SHEETS,
+        k => (k as usize).clamp(1, branch::MAX_LOG_SHEETS),
+    }
+}
+
+thread_local! {
     /// 次の [`Shape::project`] だけに効く、外側の境界・断面の設定（[`apparent_view`]）。(次元の設定のスライダーの値, 寄せる段までするか)
     static APPARENT_VIEW: std::cell::RefCell<Option<(Vec<f64>, bool)>> = const { std::cell::RefCell::new(None) };
 }
@@ -6416,6 +6512,125 @@ fn preimage_built(p: &preimage::PreimageLimit, ctx: &Ctx) -> Built {
         b.holes.extend(p.marks(ctx.flat, lo, hi));
     }
     b
+}
+
+/// リーマン面にする陽関数（文書 1 の R2）: 回す前の式・表示中の 3 つの座標の名前・値になる座標
+struct RiemannSource {
+    expr: parser::Expr,
+    names: [String; 3],
+    axis: usize,
+}
+
+/// 陽関数の行なら、リーマン面にする式。表示していない座標が絡む回転で陽関数が傾いた陽関数・陰関数になったときは、
+/// `recompile` なら回転を 0 にして読み直す（リーマン面は n 次元の点で作って回すので、回す前の式でよい）
+fn riemann_source(plot: &equation::Plot, source: &str, consts: &eval::Params, space: &equation::Space, recompile: bool) -> Option<RiemannSource> {
+    use equation::Plot as P;
+    let of = |p: &P| match p {
+        P::Explicit { axis, names, expr, .. } => Some(RiemannSource { expr: (**expr).clone(), names: names.clone(), axis: *axis }),
+        _ => None,
+    };
+    match plot {
+        P::Explicit { .. } => of(plot),
+        P::Tilted { .. } | P::Implicit { from: Some(_), .. } if recompile => {
+            let mut s = space.clone();
+            s.rotation.iter_mut().for_each(|a| *a = 0.0);
+            equation::compile_with(source, consts, &s).ok().as_ref().and_then(of)
+        }
+        _ => None,
+    }
+}
+
+/// リーマン面の 2 つの変数の範囲（表示範囲。回したときも広げない: 作った形を回して使い回すので、回転によらない範囲にする）
+fn riemann_domain(r: &RiemannSource, dom: mesh::Domain) -> [(f64, f64); 2] {
+    let (ua, va) = equation::others(r.axis);
+    [(dom.lo[ua], dom.hi[ua]), (dom.lo[va], dom.hi[va])]
+}
+
+/// 値の集合の式（[`branch::enumerate`]）。枝の規則の無い関数などで作れなければ None
+fn riemann_branches(r: &RiemannSource, ctx: &Ctx, sheets: usize) -> Option<branch::Branches> {
+    let (ua, va) = equation::others(r.axis);
+    let params = ctx.space.with_hidden(ctx.params);
+    branch::enumerate(&r.expr, &[&r.names[ua], &r.names[va]], &params, sheets, &riemann_domain(r, ctx.dom)).ok()
+}
+
+/// リーマン面の形（文書 1 の R2）。頂点は (z, その点の値 w) の組で、n 次元の点 (変数の 2 つの座標 = Re z・Im z, 値の座標 = 高さ) にする。
+/// 高さは複素数の色分けの選択のとおり（|w|・Re w・Im w・arg w）、色は偏角（今の色分けと同じ）。
+/// 4 次元以上で高さが Re w（Im w）なら、式が使っていない最初の表示していない座標に Im w（Re w）を入れる（回すと 4 次元で交わらない面が見える）。
+/// 返すのは形と [`MeshResult::riemann_info`] の並び
+fn build_riemann(r: &RiemannSource, br: &branch::Branches, ctx: &Ctx) -> Result<(Built, Vec<f64>), String> {
+    use mesh::ComplexMode as M;
+    let (space, dom, mode) = (ctx.space, ctx.dom, ctx.complex_mode);
+    let rm = branch::riemann_mesh(br, riemann_domain(r, dom), ctx.resolution, ctx.refine)?;
+    let (ua, va) = equation::others(r.axis);
+    let (d, ax) = (space.dims, space.axes);
+    let extra = match mode {
+        M::Re | M::Im => (0..d).find(|k| !ax.contains(k)).filter(|&k| {
+            !r.expr.uses_var(&equation::coord_name(k)) && space.ranges.get(k).copied().flatten().is_none()
+        }),
+        _ => None,
+    };
+    // 極の近くの大きな値は、表示範囲の高さ 1 つ分の外にそろえる（f32 で無限大にならないように。はみ出た所は描画側で切る）
+    let (lo, hi) = (dom.lo[r.axis], dom.hi[r.axis]);
+    let span = hi - lo;
+    let clamp = |v: f64| v.clamp(lo - span, hi + span);
+    let mut base = space.slice.clone();
+    base.resize(d, 0.0);
+    let nv = rm.w.len();
+    let mut points = Vec::with_capacity(nv * d);
+    let mut complex = Vec::with_capacity(nv * 3);
+    let mut grid = Vec::with_capacity(nv * 2);
+    let mut heights = Vec::with_capacity(nv);
+    for (v, w) in rm.w.iter().enumerate() {
+        let z = rm.node_z[rm.vnode[v] as usize];
+        let h = mesh::height(*w, mode);
+        heights.push(h);
+        let mut p = base.clone();
+        p[ax[ua]] = z.re;
+        p[ax[va]] = z.im;
+        p[ax[r.axis]] = clamp(h);
+        if let Some(k) = extra {
+            p[k] = clamp(if mode == M::Re { w.im } else { w.re });
+        }
+        points.extend_from_slice(&p);
+        complex.extend(mesh::complex_attr(*w));
+        grid.extend([z.re as f32, z.im as f32]);
+    }
+    // 高さが arg w のときは、同じ枚の中でも偏角の主値が −π と π の間で飛ぶ所の三角形を描かない
+    let tris: Vec<u32> = rm
+        .tris
+        .chunks_exact(3)
+        .filter(|t| {
+            let h = [heights[t[0] as usize], heights[t[1] as usize], heights[t[2] as usize]];
+            h.iter().all(|v| v.is_finite()) && (mode != M::Arg || h[0].max(h[1]).max(h[2]) - h[0].min(h[1]).min(h[2]) <= std::f64::consts::PI)
+        })
+        .flatten()
+        .copied()
+        .collect();
+    let s = &rm.stats;
+    let label = format!("{} = f({}, {})", r.names[r.axis], r.names[ua], r.names[va]);
+    let mut kind = if s.truncated {
+        format!("{label} のリーマン面（{} 枚で打ち切り）", s.sheets)
+    } else {
+        format!("{label} のリーマン面（{} 枚）", s.sheets)
+    };
+    if s.failed() > 0 {
+        kind.push_str(&format!("（つなげなかった三角形 {} 個）", s.failed()));
+    }
+    let mut info = vec![s.sheets as f64, s.truncated as u8 as f64, s.failed() as f64, s.edges as f64, s.singular as f64, rm.branch_points.len() as f64];
+    info.extend(rm.branch_points.iter().flat_map(|b| [b.re, b.im]));
+    let shape = mesh::NdShape {
+        dims: d,
+        points,
+        // 一様な格子の点は無い（回した陽関数の形と同じく m = 2・基の点 0 個）。格子線用の座標は Re z・Im z
+        grid: Some((2, grid)),
+        complex,
+        tris: Some((0, tris)),
+        keep_far: true,
+        ..Default::default()
+    };
+    // 光線（GPU）の描き方は使わない（傾いた陰関数として読んだ式でも、描くのはこの形）
+    let built = Built { shape: Some(shape), kind, gpu3d_off: Some(String::new()), ..Default::default() };
+    Ok((built, info))
 }
 
 /// 式の種類ごとに図形を作る。リストで複数の図形になったもの（[`equation::Plot::Multi`]）は、まとめて1つにする
@@ -7834,6 +8049,10 @@ pub struct Shape {
     /// 結び目の図（文書 1 の U4）。射影し直したときも、射影した曲線を切り直す
     knot_available: bool,
     knot_gap: f64,
+    /// リーマン面（文書 1 の R2）。`riemann` が空でなければ、リーマン面の n 次元の点（回転だけなら射影し直せる。
+    /// 表示する軸・断面の値が変わったら作り直す）
+    riemann_available: u8,
+    riemann: Vec<f64>,
     /// 外側の境界で、作ったときに説明（`kind`）に足した文。射影し直したら、新しい三角形の数の文に置き換える
     apparent_note: String,
 }
@@ -7843,7 +8062,7 @@ impl Shape {
     /// 回転した陽関数から作った形か。そうなら、表示する軸・断面の値・回転の中心が変わると使い回せない
     #[wasm_bindgen(getter)]
     pub fn view_dependent(&self) -> bool {
-        self.explicit_used.is_some()
+        self.explicit_used.is_some() || !self.riemann.is_empty()
     }
 
     /// 回す前の形で作った陰関数か。そうなら、陰関数の細かさ・念入りに探すかでも形が変わる
@@ -8037,6 +8256,8 @@ impl Shape {
             topology_available: self.topology_available,
             knot_available: self.knot_available,
             knot_gap: self.knot_gap,
+            riemann_available: self.riemann_available,
+            riemann: self.riemann.clone(),
             gpu_reason: String::new(),
             ode_states: Vec::new(),
             ode_var: String::new(),
@@ -8187,6 +8408,8 @@ impl CapSource {
             topology_available: false,
             knot_available: false,
             knot_gap: 0.0,
+            riemann_available: 0,
+            riemann: Vec::new(),
             gpu_reason: String::new(),
             ode_states: Vec::new(),
             ode_var: String::new(),

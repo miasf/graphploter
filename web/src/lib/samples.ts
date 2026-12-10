@@ -1698,6 +1698,20 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: 'Γ(x + iy) の色分け（高さ |Γ|、色は偏角）',
         items: [{ latex: 'z=\\Gamma\\left(x+iy\\right)', options: { complexMode: 'abs' } }],
       },
+      {
+        // リーマン面（文書 1 の R2）: 2 つの値 ±√z を 2 枚の面にして、原点の周りでつなげる。高さ Re √z、隠れた座標 w に Im √z。
+        // z と w の回転を再生すると、3 次元で交わって見える所（負の実軸の上）が 4 次元では離れているのが見える
+        label: '√(x + iy) のリーマン面（2 枚の面が原点の周りでつながる。4 次元で回す）',
+        view: { dims: 4, half: 3, play: ZW },
+        items: [{ latex: 'z=\\sqrt{x+iy}', options: { complexMode: 're', riemannSurface: true } }],
+      },
+      {
+        // 3 枚・分岐点 3 つ（1・ω・ω²）。リーマン・フルヴィッツで χ = 3 − 3·2 = −3
+        label: '∛((x + iy)³ − 1) のリーマン面（3 枚・分岐点 3 つ）',
+        // 分岐点は |z| = 1 の上なので、狭い範囲で見る（既定の ±10 では 3 枚の平面に見える）
+        view: { dims: 3, half: 2 },
+        items: [{ latex: 'z=\\sqrt[3]{\\left(x+iy\\right)^3-1}', options: { complexMode: 're', riemannSurface: true } }],
+      },
       { label: '|ζ(x + iy)|', items: [{ latex: 'z=\\left|\\zeta\\left(x+iy\\right)\\right|', options: { color: '#2d70b3' } }] },
       {
         label: 'ベッセル関数 J₀ の膜',

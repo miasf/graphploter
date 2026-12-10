@@ -536,6 +536,14 @@ export interface PlotItem extends PlotStyle {
   knotDiagram?: boolean
   /** 最後の結果で、結び目の図にできる行だったか（2D 表示のときだけ分かる。保存しない） */
   knotAvailable?: boolean
+  /** 複素数の色分けの陽関数を、全部の枝をつなげて描くか（リーマン面。文書 1 の R2・D1。無ければ描かない）。保存する */
+  riemannSurface?: boolean
+  /** リーマン面で、log のように枚数が無限の関数を何枚で打ち切るか（D2。1〜9。無ければ 3）。保存する */
+  riemannSheets?: number
+  /** 最後の結果で、リーマン面にできる行だったか（複素数の色分けの、多価の陽関数。保存しない） */
+  riemannSurfaceAvailable?: boolean
+  /** 最後の結果で、log のように枚数を打ち切る関数だったか（枚数の欄を出す。保存しない） */
+  riemannSurfaceTruncated?: boolean
   /** 最後に調べた位相（連結成分ごとの数。[[`topologyText`]] で文にする。保存しない） */
   topologyResult?: TopologyComponent[]
   /** 2D の領域の行で、内部・境界・外部を塗り分けるか（文書 11 の PT0・D11。無ければしない） */
@@ -964,6 +972,15 @@ export interface MeshData {
   topology?: TopologyComponent[]
   /** 2D 表示で結び目の図にできる行か（式の ⚙ に「結び目の図」を出す。文書 1 の U4） */
   knotAvailable?: boolean
+  /** リーマン面にできる行か（式の ⚙ に「全部の枝をつなげて描く」を出す。文書 1 の R2） */
+  riemannSurfaceAvailable?: boolean
+  /** リーマン面にできる行で、log のように枚数を打ち切る関数か（⚙ に枚数の欄を出す） */
+  riemannSurfaceTruncated?: boolean
+  /**
+   * リーマン面で描いたなら、計算エンジンの MeshResult.riemann_info（[枚数, 打ち切ったか, つなげなかった三角形, 端の三角形,
+   * 発散する所の三角形, 分岐点の数 k, 分岐点の (Re, Im) × k]）
+   */
+  riemannSurface?: number[]
   /** 測地線の線（点の列、切れ目は NaN。計画 N3）。式の色を暗くした色で描く */
   geodesic?: Float32Array
   /** 測地線の始点の欄の名前（使えない図形なら省略） */
@@ -1185,6 +1202,8 @@ export interface PlotRequest {
    * 計算担当は plot の前に knot_diagram で渡す。無ければ切らない
    */
   knotGap?: number
+  /** リーマン面（PLOT_RIEMANN）の打ち切りの枚数（D2。1〜9）。計算担当は plot の前に riemann_sheets で渡す。無ければ 3 */
+  riemannSheets?: number
   /**
    * 座標系の座標面で切る（文書 10 の SL12）。map は座標系の写像の組（計算エンジンの式）、names は座標の名前（カンマ区切り。空なら x, y, z）、
    * order は画面の横・奥・縦に置く座標の番号（縦が固定した座標で、flatPos はその値）。same は同じ座標系を選んだ式か
@@ -1277,6 +1296,11 @@ export const PLOT_VALUE_COLOR = 512
 export const PLOT_DIRECTIONAL = 1024
 /** ビット 13: 曲面の位相（χ・縁・向き付け）を調べる（文書 1 の U0。計画のビット 8・9 は、計画を書く前から PLOT_PREVIEW・PLOT_VALUE_COLOR が使っていた） */
 export const PLOT_TOPOLOGY = 8192
+/** ビット 14: 複素数の色分けの陽関数を、全部の枝をつなげた面（リーマン面）で描く（文書 1 の R2・D1。枚数は PlotRequest.riemannSheets） */
+export const PLOT_RIEMANN = 16384
+/** リーマン面の打ち切りの枚数の既定と範囲（D2） */
+export const RIEMANN_SHEETS_DEFAULT = 3
+export const RIEMANN_SHEETS_MAX = 9
 /**
  * ビット 12: 軌跡の行の方程式（媒介変数を消した多項式。文書 6 の L4）を求める（⚙ の「方程式を求める」がオンの軌跡の行だけ）。
  * PLOT_NO_REFINE（動かしている間）と一緒なら、計算エンジンは覚えている答えだけを使う（無ければ pending）
