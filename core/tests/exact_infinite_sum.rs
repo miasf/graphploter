@@ -48,3 +48,14 @@ fn divergence() {
     // 判定できない形は「存在しない」と言わない
     assert!(matches!(run("@sum(k,2,∞) 1/(k ln(k))").0, Outcome::NotFound(_)));
 }
+
+/// 項が 0 の級数（Σ 0・Σ 0·k・Σ (k − k)・スライダーが 0 の Σ a/k）の値は 0。係数 0 を確かめずに残り（= 1）の有理関数の和にして、
+/// 「項が 0 に近づかないので発散します」と言う（有限の和 Σ_{k=1}^{10} 0 は 0）
+#[test]
+#[ignore = "#261: 係数 0 を確かめずに「項が 0 に近づかないので発散します」と言う"]
+fn zero_terms_sum_to_zero() {
+    for src in ["@sum(k,1,∞) 0", "@sum(k,1,∞) 0*k", "@sum(k,1,∞) (k-k)", "@sum(k,1,∞) 0/k^2", "@sum(k,1,∞) 0*2^k"] {
+        let (o, l) = run(src);
+        assert!(matches!(o, Outcome::Found(_)) && l == "0", "{src}: {o:?} {l}");
+    }
+}
