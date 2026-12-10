@@ -739,6 +739,11 @@ const FLAG_RIEMANN: u32 = 16384;
 
 /// 陽関数の行を、複素数の色分け `mode`（1: |w|, 2: Re, 3: Im, 4: arg）で描く
 fn draw(src: &str, dims: u32, mode: u32, flags: u32, n: u32, params: &[(&str, f64, f64)]) -> graph_core::MeshResult {
+    draw_rotated(src, dims, mode, flags, n, params, &[0.0; 10])
+}
+
+/// [`draw`] を、n 次元の回転 `rot`（(0,1), (0,2), … の順の 10 個）をかけて
+fn draw_rotated(src: &str, dims: u32, mode: u32, flags: u32, n: u32, params: &[(&str, f64, f64)], rot: &[f64]) -> graph_core::MeshResult {
     graph_core::mesh::set_fixed_timing(true);
     graph_core::definitions("");
     let names: Vec<&str> = params.iter().map(|p| p.0).collect();
@@ -762,7 +767,7 @@ fn draw(src: &str, dims: u32, mode: u32, flags: u32, n: u32, params: &[(&str, f6
         "",
         &[],
         16,
-        &[0.0; 10],
+        rot,
         &[0.0; 5],
         0.0,
         mode,
@@ -835,6 +840,25 @@ fn plot_follows_a_complex_slider() {
     assert!(bp.iter().any(|b| (b - C::new(-1.0, 0.5)).norm() < 1e-6), "{bp:?}");
     assert!(bp.iter().any(|b| (b - C::new(1.0, 0.0)).norm() < 1e-6), "{bp:?}");
     assert!(r.used_params().split(',').any(|p| p == "c"));
+}
+
+/// 4 次元で回した表示で ⚙ を切っても、⚙ のチェックを出し続ける（多価の関数かを、回転を 0 にした式で調べる）。
+/// 2026-12-10 の文書 1 の区切りで見つけた: サンプル「√(x + iy) のリーマン面」（4 次元で回す）でチェックを外すと、
+/// 回した陽関数（`Plot::Tilted`）では ⚙ がオンのときしか回転を戻して調べていなかったので、チェックが消えて二度と付けられなかった
+#[test]
+fn checkbox_stays_when_turned_off_in_a_rotated_view() {
+    let mut rot = [0.0; 10];
+    rot[7] = 0.6; // (z, w) の面
+    rot[2] = 0.3; // (x, w) の面
+    for dims in [3, 4] {
+        let on = draw_rotated("z = sqrt(x + i y)", dims, 2, FLAG_RIEMANN, 32, &[], &rot);
+        let off = draw_rotated("z = sqrt(x + i y)", dims, 2, 0, 32, &[], &rot);
+        assert_eq!(on.riemann_available(), 1, "{dims} 次元・オン: {}", on.kind());
+        assert_eq!(off.riemann_available(), 1, "{dims} 次元・オフ: {}", off.kind());
+        assert!(!off.kind().contains("リーマン面"), "{}", off.kind());
+        let one = draw_rotated("z = (x + i y)^2", dims, 2, 0, 32, &[], &rot);
+        assert_eq!(one.riemann_available(), 0, "{dims} 次元・一価");
+    }
 }
 
 /// 4 次元: 高さ Re w の面の隠れた座標 w に Im w が入り、(z, w) の面で 90° 回すと高さが Im w になる

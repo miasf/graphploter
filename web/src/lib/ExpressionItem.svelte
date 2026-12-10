@@ -1023,8 +1023,12 @@
     (item.complexMode ?? 'off') === 'off' && ((flatView && /の値で塗り分け/.test(item.kind ?? '')) || (!flatView && item.kind === 'z = f(x, y)')),
   )
   /** 持ち上げを使える行か（IV3）: 3D 表示の z = f(x, y) の曲面 */
-  // リーマン面（文書 1 の R2）でも出す（⚙ の「全部の枝をつなげて描く」を押して式の説明が変わっても、この欄が消えて下のチェックが上へずれないように）
-  const liftRow = $derived(!flatView && (item.kind === 'z = f(x, y)' || /^z = f\(x, y\) のリーマン面/.test(item.kind ?? '')))
+  // リーマン面（文書 1 の R2）でも出す（⚙ の「全部の枝をつなげて描く」を押して式の説明が変わっても、この欄が消えて下のチェックが上へずれないように）。
+  // 4 次元以上の表示では出さない: ⚙ を切ると「z = f(x, y)（回したもの）」になって欄が消え、チェックが 56 px 上へずれていた
+  // （2026-12-10 の文書 1 の区切り。回した面に持ち上げは使えない）
+  const liftRow = $derived(
+    !flatView && (item.kind === 'z = f(x, y)' || (dims <= 3 && /^z = f\(x, y\) のリーマン面/.test(item.kind ?? ''))),
+  )
   const bandable = $derived(
     (flatView && /の値で塗り分け/.test(item.kind ?? '') && (item.complexMode ?? 'off') === 'off') ||
       (heightRow && !!item.heightColor) ||

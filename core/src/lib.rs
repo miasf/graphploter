@@ -2557,7 +2557,9 @@ pub fn plot(
         && flags & FLAG_LOCAL == 0
         && !matches!(ctx.complex_mode, mesh::ComplexMode::Off | mesh::ComplexMode::Param)
     {
-        riemann_source(&plot, source, &consts, &space, riemann_on)
+        // 回した陽関数（Tilted）は、⚙ を切っていても回転を 0 にした式で多価かを調べる（調べないと ⚙ のチェックが消え、
+        // 4 次元で回した表示で一度外すと二度と付けられなかった。2026-12-10 の文書 1 の区切り）
+        riemann_source(&plot, source, &consts, &space)
     } else {
         None
     };
@@ -6552,7 +6554,7 @@ struct RiemannSource {
 
 /// 陽関数の行なら、リーマン面にする式。表示していない座標が絡む回転で陽関数が傾いた陽関数・陰関数になったときは、
 /// `recompile` なら回転を 0 にして読み直す（リーマン面は n 次元の点で作って回すので、回す前の式でよい）
-fn riemann_source(plot: &equation::Plot, source: &str, consts: &eval::Params, space: &equation::Space, recompile: bool) -> Option<RiemannSource> {
+fn riemann_source(plot: &equation::Plot, source: &str, consts: &eval::Params, space: &equation::Space) -> Option<RiemannSource> {
     use equation::Plot as P;
     let of = |p: &P| match p {
         P::Explicit { axis, names, expr, .. } => Some(RiemannSource { expr: (**expr).clone(), names: names.clone(), axis: *axis, label: None }),
@@ -6560,7 +6562,7 @@ fn riemann_source(plot: &equation::Plot, source: &str, consts: &eval::Params, sp
     };
     match plot {
         P::Explicit { .. } => of(plot),
-        P::Tilted { .. } | P::Implicit { from: Some(_), .. } if recompile => {
+        P::Tilted { .. } | P::Implicit { from: Some(_), .. } => {
             let mut s = space.clone();
             s.rotation.iter_mut().for_each(|a| *a = 0.0);
             equation::compile_with(source, consts, &s).ok().as_ref().and_then(of)
