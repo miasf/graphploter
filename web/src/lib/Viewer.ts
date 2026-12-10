@@ -45,6 +45,7 @@ import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
+import { DeepGpu, type DeepStats, type PixelMap } from './deepGpu.ts'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -375,7 +376,16 @@ type FractalLayer = {
   tex?: boolean
   key: string
   ready: boolean
+  /**
+   * 深い拡大を GPU の摂動法で描く（文書 3 の K3。deepGpu.ts）と、まだの画素の下に薄く見せる前の絵の四角形（同じ材質の別の 1 枚）。
+   * shown は ⚙ の表示（深い拡大の層は、まだ絵が無い間は隠すので、設定を覚えておく）
+   */
+  deep?: DeepGpu
+  old?: THREE.Mesh
+  shown?: boolean
 }
+/** 深い拡大の前の絵の材質（K3）に写さない uniform（画像とその置き方。それ以外の見た目は今の層と同じに） */
+const DEEP_OWN_UNIFORMS = new Set(['uNuTex', 'uTexRect', 'uTexSize', 'uQShift', 'uQ0', 'uC', 'uDx', 'uDy', 'uRatio'])
 /**
  * 反復の写像で動かす点の群（文書 3 の F5。iterateMaterial.ts）。点は頂点のバッファを持たず、頂点の番号から始めの点を作る（描く数は drawRange）。
  * fixed は GLSL に移せない式の、前もって計算した軌道の範囲と数（GPU の道では null: ⚙ の値か、表示範囲に入る最大の正方形）
@@ -597,6 +607,8 @@ export class Viewer {
       console.warn('描画の土台（WebGL）が失われました')
       // 点の群（文書 3 の F5）: 点の数が多すぎて GPU が止まったかもしれないので、画面に知らせる（前の数に戻す）
       for (const id of this.iterates.keys()) this.onIterateFail?.(id, 'WebGL の文脈が失われました', true)
+      // 深い拡大の GPU（文書 3 の K3）: 1 コマの回数の上限を半分にして、戻ったら描き直す
+      for (const f of this.fractals.values()) f.deep?.lost()
     })
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
       this.dirty = true
@@ -2158,6 +2170,8 @@ export class Viewer {
       // 何も動いていなければ、元の画素密度・そのままの版で描き直す
       this.setCamMoving(false)
     }
+    // 深い拡大を GPU で描いている間（文書 3 の K3）は、毎コマ少しずつ進める
+    if (this.deepBusy()) this.dirty = true
     // 何も変わっていなければ描かない（止まっているときに電池を使わない）
     if (!this.dirty) {
       this.renderedLastTick = false
@@ -2176,8 +2190,10 @@ export class Viewer {
     this.renderedLastTick = true
     this.notMotionLastTick = this.notMotion
     this.notMotion = false
+    this.stepDeep()
     if (this.frameLog) this.renderMeasured(renderedBefore ? dt : null)
     else this.renderScene(true)
+    this.drawDeepRed()
     this.placePickLabel()
   }
   private renderedLastTick = false
@@ -3027,6 +3043,7 @@ export class Viewer {
     for (const g of [...this.gpu2d.values(), ...this.fractals.values()]) {
       if (g.key === key) continue
       setGpu2dRect(g.mesh, d)
+      if ('old' in g && g.old) setGpu2dRect(g.old, d)
       g.key = key
     }
     this.dirty = true
@@ -3874,6 +3891,8 @@ export class Viewer {
       u.uQShift.value = rebasePoint(u.uQShift.value, rb)
       u.uTexRect.value.z *= rb.f
       u.uTexRect.value.w *= rb.f
+      // 深い拡大の GPU（K3）: 新しい中心の軌道が届くまで、前の軌道の座標に写して描き続ける
+      f.deep?.rebase(rb)
     }
     const fc = this.flatCompute
     if (fc) this.setFlatCompute(rebaseRect(fc, rb))
@@ -5168,9 +5187,11 @@ export class Viewer {
     if (old && !needsNewFractalMaterial(old, info)) {
       if (old.key !== key) {
         setGpu2dRect(old.mesh, d)
+        if (old.old) setGpu2dRect(old.old, d)
         old.key = key
       }
       setFractalUniforms(old.mat.uniforms as FractalUniforms, info)
+      this.syncDeep(old, info, d)
       this.dirty = true
       return
     }
@@ -5184,8 +5205,9 @@ export class Viewer {
     // ほかの図形・軸・方眼の下に敷く（不透明。深さは書かない）
     m.renderOrder = -10
     m.visible = this.styles.get(id)?.visible !== false
-    const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, tex: fractalTex(info), key, ready: false }
+    const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, tex: fractalTex(info), key, ready: false, shown: m.visible }
     this.fractals.set(id, layer)
+    this.syncDeep(layer, info, d)
     // 組み立ては裏で（KHR_parallel_shader_compile）。終わったらシーンに入れる
     const show = () => {
       if (this.fractals.get(id) !== layer) return
@@ -5208,7 +5230,9 @@ export class Viewer {
     this.styleIterate(id, style)
     const f = this.fractals.get(id)
     if (!f) return
-    f.mesh.visible = style.visible !== false
+    f.shown = style.visible !== false
+    // 深い拡大の GPU の層（K3）は、まだ絵が無い間は隠す（stepDeep が決める）
+    f.mesh.visible = f.shown && (!f.deep || !!f.deep.now())
     setFractalLook(f.mat.uniforms as FractalUniforms, style.fractal)
     this.dirty = true
   }
@@ -5216,12 +5240,139 @@ export class Viewer {
   private removeFractal(id: number) {
     const f = this.fractals.get(id)
     if (!f) return
+    this.dropDeep(f)
     if (f.ready) this.root.remove(f.mesh)
     f.mesh.geometry.dispose()
     ;(f.mat.uniforms as FractalUniforms).uNuTex.value?.dispose()
     f.mat.dispose()
     this.fractals.delete(id)
     this.dirty = true
+  }
+
+  // ---- 深い拡大を GPU の摂動法で描く（文書 3 の K3。deepGpu.ts）----
+
+  /** 前の絵（まだの画素の下）の濃さ（背景の色と混ぜる割合） */
+  private static readonly DEEP_OLD_ALPHA = 0.45
+  /** ?debug=1: リベースの回数が 1,000 を超えた画素を赤く塗る（数は deepStats().red） */
+  private readonly deepDebug = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1'
+  /** 進み具合が変わったとき（App の「深い拡大を計算中 37%」）。深い拡大の GPU の層が無ければ null */
+  onDeepProgress: ((s: DeepStats | null) => void) | null = null
+
+  /** 深い拡大を GPU で描けるか（WebGL2 で浮動小数点のテクスチャに描ける。?deepcpu なら CPU の予備の画像を確かめる） */
+  deepGpuOk(): boolean {
+    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('deepcpu')) return false
+    return this.renderer.capabilities.isWebGL2 && this.renderer.extensions.has('EXT_color_buffer_float')
+  }
+
+  /** 深い拡大の GPU の様子（確かめる用。window.__viewer.deepStats()。層が無ければ null） */
+  deepStats(): DeepStats | null {
+    for (const f of this.fractals.values()) if (f.deep) return f.deep.info()
+    return null
+  }
+
+  /** 届いた図に深い拡大の材料があれば、GPU の層を作る・材料を入れ替える（無ければ捨てる） */
+  private syncDeep(layer: FractalLayer, info: FractalInfo, d: { xmin: number; xmax: number; ymin: number; ymax: number }) {
+    if (!info.deep) {
+      this.dropDeep(layer)
+      return
+    }
+    if (!layer.deep) {
+      const deep = new DeepGpu(this.renderer, (obj, camera, scene) => this.renderer.compileAsync(obj, camera, scene).finally(() => (this.dirty = true)))
+      deep.onProgress = () => {
+        this.dirty = true
+        this.onDeepProgress?.(this.deepStats())
+      }
+      layer.deep = deep
+      // 前の絵: 同じ材質（予備の画像の塗り）の別の 1 枚を、下に背景と混ぜて敷く（不透明の並びのまま、定数の α で混ぜる）
+      const oldMat = fractalMaterial(info)
+      oldMat.blending = THREE.CustomBlending
+      oldMat.blendSrc = THREE.ConstantAlphaFactor
+      oldMat.blendDst = THREE.OneMinusConstantAlphaFactor
+      oldMat.blendAlpha = Viewer.DEEP_OLD_ALPHA
+      const om = gpu2dMesh(oldMat, d)
+      om.renderOrder = -11
+      om.visible = false
+      layer.old = om
+      this.root.add(om)
+      layer.mesh.visible = false
+    }
+    layer.deep.setSource(info.deep, { maxIter: info.maxIter, radius: info.radius, degree: info.degree })
+    this.dirty = true
+  }
+
+  private dropDeep(layer: FractalLayer) {
+    if (!layer.deep) return
+    // 状態のテクスチャは DeepGpu のもの（材質の後片付けで捨てない）
+    ;(layer.mat.uniforms as FractalUniforms).uNuTex.value = null
+    layer.deep.dispose()
+    layer.deep = undefined
+    if (layer.old) {
+      this.root.remove(layer.old)
+      layer.old.geometry.dispose()
+      ;(layer.old.material as THREE.Material).dispose()
+      layer.old = undefined
+    }
+    layer.mesh.visible = layer.shown !== false
+    this.onDeepProgress?.(this.deepStats())
+    this.dirty = true
+  }
+
+  /** まだ描いている深い拡大の層があるか（あれば次のコマも描く） */
+  private deepBusy(): boolean {
+    if (!this.flat) return false
+    for (const f of this.fractals.values()) if (f.deep?.busy()) return true
+    return false
+  }
+
+  /** 層の四角形の、画素 → 画面の座標（gpu2dMesh が描くときに計算するものを、描く前に同じ式で） */
+  private deepPixelMap(f: FractalLayer): PixelMap | null {
+    const u = f.mat.uniforms as FractalUniforms
+    const keep = u.uQShift.value
+    u.uQShift.value = [0, 0]
+    this.camera.updateMatrixWorld()
+    f.mesh.updateMatrixWorld()
+    f.mesh.onBeforeRender(this.renderer, this.scene, this.camera, f.mesh.geometry, f.mat, null as unknown as THREE.Group)
+    u.uQShift.value = keep
+    const vp = this.renderer.getCurrentViewport(new THREE.Vector4())
+    const w = Math.round(vp.z)
+    const h = Math.round(vp.w)
+    if (w < 1 || h < 1) return null
+    return { q0: [u.uQ0.value.x, u.uQ0.value.y], c: [u.uC.value.x - vp.x, u.uC.value.y - vp.y], dx: [u.uDx.value.x, u.uDx.value.y], dy: [u.uDy.value.x, u.uDy.value.y], w, h }
+  }
+
+  /** 深い拡大の層を、このコマの分だけ進め、塗る画像（今の状態・前の絵）を材質に入れる（画面に描く直前） */
+  private stepDeep() {
+    if (!this.flat) return
+    for (const f of this.fractals.values()) {
+      const deep = f.deep
+      if (!deep) continue
+      const map = this.deepPixelMap(f)
+      if (map) deep.step(map)
+      const u = f.mat.uniforms as FractalUniforms
+      const put = (v: FractalUniforms, img: { tex: THREE.Texture; rect: { x0: number; y0: number; sx: number; sy: number; w: number; h: number } }) => {
+        v.uNuTex.value = img.tex
+        v.uTexRect.value.set(0, 0, img.rect.w * img.rect.sx, img.rect.h * img.rect.sy)
+        v.uTexSize.value.set(img.rect.w, img.rect.h)
+        v.uQShift.value = [img.rect.x0, img.rect.y0]
+      }
+      const now = deep.now()
+      if (now) put(u, now)
+      f.mesh.visible = f.shown !== false && !!now
+      const prev = deep.previous()
+      if (f.old) {
+        const ou = (f.old.material as THREE.ShaderMaterial).uniforms as FractalUniforms
+        // 見た目（色の周期・ずれ・内側の色など。F8 で増える分も）は今の層の材質と同じに
+        for (const k of Object.keys(u)) if (!DEEP_OWN_UNIFORMS.has(k) && ou[k]) ou[k].value = u[k].value
+        if (prev) put(ou, prev)
+        f.old.visible = f.shown !== false && !!prev
+      }
+    }
+  }
+
+  /** ?debug=1: リベースが多すぎる画素を赤く重ねる（画面に描いた後） */
+  private drawDeepRed() {
+    if (!this.deepDebug || !this.flat) return
+    for (const f of this.fractals.values()) if (f.deep && f.shown !== false) f.deep.drawRed()
   }
 
   /** 脱出時間の図があるか（2D 表示で、シーンに出ているもの。確かめる用・押した点の札） */

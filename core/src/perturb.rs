@@ -441,6 +441,9 @@ pub struct Orbit {
     pub z: Vec<C>,
     /// $Z_m - Z_0$（高い精度で引いてから丸めた値。リベースに使う）
     pub d: Vec<C>,
+    /// $Z_m$・$Z_m - Z_0$ の指数を分けた数（文書 3 の K3。f64 の下に落ちる小ささでも 0 にならない。GPU の軌道のテクスチャ）
+    pub zx: Vec<CExp>,
+    pub dx: Vec<CExp>,
     /// 基準の点が脱出したか
     pub escaped: bool,
 }
@@ -451,19 +454,28 @@ pub fn reference_orbit(bp: &BigPoly, c: &BigC, max_iter: u32, radius: f64) -> Or
     let z0 = bp.start(c);
     let r2max = radius * radius;
     let mut z = z0.clone();
-    let (mut zs, mut ds) = (Vec::new(), Vec::new());
+    let mut o = Orbit { z: Vec::new(), d: Vec::new(), zx: Vec::new(), dx: Vec::new(), escaped: false };
     for m in 0..=max_iter {
         let zc = z.to_c();
-        zs.push(zc);
-        ds.push(if m == 0 { C::new(0.0, 0.0) } else { z.sub(&z0).to_c() });
+        o.z.push(zc);
+        o.zx.push(CExp::of_big(&z));
+        if m == 0 {
+            o.d.push(C::new(0.0, 0.0));
+            o.dx.push(CExp::ZERO);
+        } else {
+            let d = z.sub(&z0);
+            o.d.push(d.to_c());
+            o.dx.push(CExp::of_big(&d));
+        }
         if !(zc.norm_sqr() <= r2max) {
-            return Orbit { z: zs, d: ds, escaped: true };
+            o.escaped = true;
+            return o;
         }
         if m < max_iter {
             z = step.apply(&z);
         }
     }
-    Orbit { z: zs, d: ds, escaped: false }
+    o
 }
 
 /// 差の式（文書 3 の K2 の 2）: $\delta_{n+1} = \sum b_{pq}(Z_n)\,\delta_n^{\,p} e^{q}$、$\delta_0 = \sum \sigma_q e^q$
@@ -479,38 +491,60 @@ fn binom(n: usize, k: usize) -> f64 {
     (0..k).fold(1.0, |acc, i| acc * (n - i) as f64 / (i + 1) as f64).round()
 }
 
+/// 中心 $C$ での差の式の係数を高い精度で計算する道具（[`delta_poly`] と GPU の [`delta_coefs`] で共有）
+struct CoefAt<'a> {
+    rule: &'a PolyRule,
+    /// $C^0, C^1, \ldots$
+    cp: Vec<BigC>,
+    bits: usize,
+}
+
+impl<'a> CoefAt<'a> {
+    fn new(rule: &'a PolyRule, center: &BigC, bits: usize) -> Self {
+        let dc = rule.a[0].len() - 1;
+        CoefAt { rule, cp: powers(center, dc.max(rule.s.len() - 1), bits), bits }
+    }
+    fn num(&self, x: f64) -> BigC {
+        BigC { re: BigFloat::from_f64(x, self.bits), im: BigFloat::zero(self.bits) }
+    }
+    /// $\sum_{k \ge q} r_k \binom{k}{q} C^{k-q}$
+    fn shifted(&self, row: &[QC], q: usize) -> BigC {
+        let mut acc = BigC::zero(self.bits);
+        for (k, a) in row.iter().enumerate().skip(q) {
+            if !a.is_zero() {
+                acc = acc.add(&a.to_big(self.bits).mul(&self.num(binom(k, q))).mul(&self.cp[k - q]));
+            }
+        }
+        acc
+    }
+    /// 項 $(p, q)$ の $\beta_i = \binom{i+p}{p} \sum_{k \ge q} a_{i+p,k} \binom{k}{q} C^{k-q}$（f64 に丸める）
+    fn beta(&self, p: usize, q: usize, i: usize) -> C {
+        self.shifted(&self.rule.a[i + p], q).mul(&self.num(binom(i + p, p))).to_c()
+    }
+    /// 初項のずれの $\sigma_q$
+    fn sigma(&self, q: usize) -> C {
+        self.shifted(&self.rule.s, q).to_c()
+    }
+}
+
 /// 中心 $C$ での差の式。$\beta_i = \binom{i+p}{p} \sum_{k \ge q} a_{i+p,k} \binom{k}{q} C^{k-q}$ を精度 `bits` で計算して f64 に丸める
 pub fn delta_poly(rule: &PolyRule, center: &BigC, bits: usize) -> DeltaPoly {
     let dz = rule.deg_z();
     let dc = rule.a[0].len() - 1;
-    let cp = powers(center, dc.max(rule.s.len() - 1), bits);
-    let num = |x: f64| BigC { re: BigFloat::from_f64(x, bits), im: BigFloat::zero(bits) };
-    // Σ_{k ≥ q} q_k C(k, q) C^{k−q}
-    let shifted = |row: &[QC], q: usize| -> BigC {
-        let mut acc = BigC::zero(bits);
-        for (k, a) in row.iter().enumerate().skip(q) {
-            if !a.is_zero() {
-                acc = acc.add(&a.to_big(bits).mul(&num(binom(k, q))).mul(&cp[k - q]));
-            }
-        }
-        acc
-    };
+    let at = CoefAt::new(rule, center, bits);
     let mut terms = Vec::new();
     for p in 0..=dz {
         for q in 0..=dc {
             if p == 0 && q == 0 {
                 continue;
             }
-            let beta: Vec<C> = (0..=dz - p).map(|i| shifted(&rule.a[i + p], q).mul(&num(binom(i + p, p))).to_c()).collect();
+            let beta: Vec<C> = (0..=dz - p).map(|i| at.beta(p, q, i)).collect();
             if beta.iter().any(|b| *b != C::new(0.0, 0.0)) {
                 terms.push((p as u32, q as u32, beta));
             }
         }
     }
-    let start = (1..rule.s.len())
-        .map(|q| (q as u32, shifted(&rule.s, q).to_c()))
-        .filter(|(_, s)| *s != C::new(0.0, 0.0))
-        .collect();
+    let start = (1..rule.s.len()).map(|q| (q as u32, at.sigma(q))).filter(|(_, s)| *s != C::new(0.0, 0.0)).collect();
     DeltaPoly { terms, start }
 }
 
@@ -582,7 +616,13 @@ impl CExp {
     pub fn of_big(z: &BigC) -> Self {
         let (mr, er) = z.re.to_fexp();
         let (mi, ei) = z.im.to_fexp();
-        let e = er.max(ei);
+        // 0 の成分（指数は 0 と返る）で、もう片方の小さな成分の指数を 0 に引き上げない（文書 3 の K3 で直した。実軸の上の Z_m など）
+        let e = match (mr == 0.0, mi == 0.0) {
+            (true, true) => return CExp::ZERO,
+            (true, false) => ei,
+            (false, true) => er,
+            (false, false) => er.max(ei),
+        };
         CExp::new(C::new(ldexp(mr, er - e), ldexp(mi, ei - e)), e)
     }
 
@@ -778,6 +818,8 @@ pub struct Deep {
     pub rebase: bool,
     /// 中心の精度（ビット）
     pub bits: usize,
+    /// 中心 $C$（精度 `bits`。GPU の差の式の係数 [`delta_coefs`] に使う）
+    pub center: BigC,
 }
 
 impl Deep {
@@ -790,7 +832,7 @@ impl Deep {
         let orbit = reference_orbit(&bp, &center, max_iter, radius);
         let dp = delta_poly(rule, &center, bits);
         let ext = width_mant.abs().log10() + f64::from(width_exp) < EXT_BELOW_LOG10;
-        Ok(Deep { orbit, dp, max_iter, radius, ext, rebase: true, bits })
+        Ok(Deep { orbit, dp, max_iter, radius, ext, rebase: true, bits, center })
     }
 
     /// 中心との差 $e$ の画素
@@ -863,4 +905,274 @@ pub fn deep_fallback(rule: &EscapeRule, re: &str, im: &str, k: i32, local: [f64;
     let scale = (px / (w * h) as f64).sqrt();
     let (fw, fh) = (((w as f64 * scale).round() as usize).max(pw), ((h as f64 * scale).round() as usize).max(ph));
     Ok(deep_image(&deep, k, local, fw, fh, radius, degree))
+}
+
+// ---- 摂動法を GPU に（文書 3 の K3）----
+//
+// GPU（web/src/lib/deepGpu.ts）は、K2 の画素ごとの摂動法（[`perturb_pixel`]）を 32 ビットで回す。
+// 計算エンジンが作るのは、差の式の GLSL（[`delta_glsl`]。中心によらない形）と、中心で決まる係数（[`delta_coefs`]。uniform）と、
+// 基準の軌道のテクスチャ（[`gpu_orbit`]）。ずれは、幅が $10^{-30}$ より粗ければ `vec2`、細かければ「`vec2` の仮数 + 指数」（`vec3` の z に指数）。
+
+/// 差の式の形（GLSL の組み立て用）: 規則の係数のどれが 0 かだけで決まり、中心 $C$ にもスライダーの値にもよらない
+/// （中心を動かしても、0 でないスライダーを動かしても、GLSL を作り直さない）
+#[derive(Clone, Debug, PartialEq)]
+pub struct DeltaShape {
+    /// $(p, q, I)$: $b_{pq}(Z) = \sum_{i \in I} \beta_i Z^i$。$I$ は、ある $k \ge q$ で $a_{i+p,k} \ne 0$ になる $i$（昇順）
+    pub terms: Vec<(u32, u32, Vec<u32>)>,
+    /// $\sigma_q$ が 0 でありうる $q \ge 1$（ある $k \ge q$ で $s_k \ne 0$）
+    pub start: Vec<u32>,
+}
+
+impl DeltaShape {
+    /// uniform の `uBeta` の数（項ごとの $I$ の数の和）
+    pub fn beta_count(&self) -> usize {
+        self.terms.iter().map(|t| t.2.len()).sum()
+    }
+}
+
+/// 規則の差の式の形（文書 3 の K3 の 2）
+pub fn delta_shape(rule: &PolyRule) -> DeltaShape {
+    let dz = rule.deg_z();
+    let dc = rule.a[0].len() - 1;
+    let nz = |row: &[QC], q: usize| row.iter().skip(q).any(|a| !a.is_zero());
+    let mut terms = Vec::new();
+    for p in 0..=dz {
+        for q in 0..=dc {
+            if p == 0 && q == 0 {
+                continue;
+            }
+            let is: Vec<u32> = (0..=dz - p).filter(|&i| nz(&rule.a[i + p], q)).map(|i| i as u32).collect();
+            if !is.is_empty() {
+                terms.push((p as u32, q as u32, is));
+            }
+        }
+    }
+    let start = (1..rule.s.len()).filter(|&q| nz(&rule.s, q)).map(|q| q as u32).collect();
+    DeltaShape { terms, start }
+}
+
+/// 中心 $C$ での差の式の係数を、形 `shape` の順に（$\beta$ は項ごとに $I$ の昇順、$\sigma$ は `start` の順）。値は [`delta_poly`] と同じ
+pub fn delta_coefs(rule: &PolyRule, shape: &DeltaShape, center: &BigC, bits: usize) -> (Vec<C>, Vec<C>) {
+    let at = CoefAt::new(rule, center, bits);
+    let mut beta = Vec::with_capacity(shape.beta_count());
+    for (p, q, is) in &shape.terms {
+        for &i in is {
+            beta.push(at.beta(*p as usize, *q as usize, i as usize));
+        }
+    }
+    let sigma = shape.start.iter().map(|&q| at.sigma(q as usize)).collect();
+    (beta, sigma)
+}
+
+/// GLSL の書き方（ふつうの `vec2` か、指数を分けた `vec3`）。関数は材質（deepGpu.ts の `DEEP_X`）が持つ
+struct Dialect {
+    ty: &'static str,
+    zero: &'static str,
+    ext: bool,
+}
+
+impl Dialect {
+    fn mul(&self, a: &str, b: &str) -> String {
+        if self.ext {
+            format!("xMul({a}, {b})")
+        } else {
+            format!("dMul({a}, {b})")
+        }
+    }
+    /// 係数（uniform の vec2）を掛ける
+    fn scale(&self, a: &str, c: &str) -> String {
+        if self.ext {
+            format!("xScale({a}, {c})")
+        } else {
+            format!("dMul({a}, {c})")
+        }
+    }
+    fn add(&self, a: &str, b: &str) -> String {
+        if self.ext {
+            format!("xAdd({a}, {b})")
+        } else {
+            format!("{a} + {b}")
+        }
+    }
+    /// 係数（uniform の vec2）をこの書き方の数に
+    fn of(&self, c: &str) -> String {
+        if self.ext {
+            format!("xOf({c})")
+        } else {
+            c.to_string()
+        }
+    }
+}
+
+/// 累乗 $x^1, \ldots, x^n$ の変数（`x`、`x2`、…）を作る文
+fn power_lines(out: &mut String, d: &Dialect, x: &str, n: u32) {
+    for k in 2..=n {
+        let prev = if k == 2 { x.to_string() } else { format!("{x}{}", k - 1) };
+        out.push_str(&format!("  {} {x}{k} = {};\n", d.ty, d.mul(&prev, x)));
+    }
+}
+
+fn power_name(x: &str, k: u32) -> String {
+    if k == 1 {
+        x.to_string()
+    } else {
+        format!("{x}{k}")
+    }
+}
+
+/// 差の式の関数（`fDelta`・`xDelta`）と初項のずれ（`fDelta0`・`xDelta0`）の本体
+fn delta_fn(out: &mut String, shape: &DeltaShape, d: &Dialect) {
+    let (name, name0) = if d.ext { ("xDelta", "xDelta0") } else { ("fDelta", "fDelta0") };
+    let ty = d.ty;
+    let pmax = shape.terms.iter().map(|t| t.0).max().unwrap_or(0);
+    let qmax = shape.terms.iter().map(|t| t.1).max().unwrap_or(0);
+    // 1 つの係数だけの項で使う Z の累乗
+    let zmax = shape.terms.iter().filter(|t| t.2.len() == 1).map(|t| t.2[0]).max().unwrap_or(0);
+    out.push_str(&format!("{ty} {name}({ty} Z, {ty} d, {ty} e) {{\n"));
+    power_lines(out, d, "d", pmax);
+    power_lines(out, d, "e", qmax);
+    power_lines(out, d, "Z", zmax);
+    out.push_str(&format!("  {ty} r = {};\n", d.zero));
+    let mut k = 0usize;
+    for (p, q, is) in &shape.terms {
+        let x = match (*p, *q) {
+            (0, q) => power_name("e", q),
+            (p, 0) => power_name("d", p),
+            (p, q) => d.mul(&power_name("d", p), &power_name("e", q)),
+        };
+        out.push_str(&format!("  // δ^{p} e^{q}\n"));
+        let term = if is.len() == 1 {
+            let i = is[0];
+            let y = if i == 0 { x } else { d.mul(&power_name("Z", i), &x) };
+            let t = d.scale(&y, &format!("uBeta[{k}]"));
+            k += 1;
+            t
+        } else {
+            // ホーナー法: b = Σ β_i Z^i
+            let first = k;
+            k += is.len();
+            let imax = *is.last().expect("項");
+            out.push_str(&format!("  {{\n    {ty} b = {};\n", d.of(&format!("uBeta[{}]", first + is.len() - 1))));
+            for i in (0..imax).rev() {
+                out.push_str(&format!("    b = {};\n", d.mul("b", "Z")));
+                if let Some(pos) = is.iter().position(|&j| j == i) {
+                    out.push_str(&format!("    b = {};\n", d.add("b", &d.of(&format!("uBeta[{}]", first + pos)))));
+                }
+            }
+            out.push_str(&format!("    r = {};\n  }}\n", d.add("r", &d.mul("b", &x))));
+            continue;
+        };
+        out.push_str(&format!("  r = {};\n", d.add("r", &term)));
+    }
+    out.push_str("  return r;\n}\n");
+    // 初項のずれ δ₀ = Σ σ_q e^q
+    out.push_str(&format!("{ty} {name0}({ty} e) {{\n"));
+    power_lines(out, d, "e", shape.start.iter().copied().max().unwrap_or(0));
+    out.push_str(&format!("  {ty} r = {};\n", d.zero));
+    for (j, q) in shape.start.iter().enumerate() {
+        out.push_str(&format!("  r = {};\n", d.add("r", &d.scale(&power_name("e", *q), &format!("uSigma[{j}]")))));
+    }
+    out.push_str("  return r;\n}\n");
+}
+
+/// 差の式の GLSL（文書 3 の 2.5 の `fDelta`。K3 の 2）: `vec2 fDelta(vec2 Z, vec2 d, vec2 e)`（ふつうの数）・
+/// `vec3 xDelta(vec3 Z, vec3 d, vec3 e)`（指数を分けた数）と、初項のずれ `fDelta0(e)`・`xDelta0(e)`。
+/// 係数は uniform の `uBeta`・`uSigma`（[`delta_coefs`] の順）。複素数の掛け算 `dMul` と指数を分けた数の `xMul`・`xAdd`・`xScale`・`xOf`・`X_ZERO` は材質が持つ
+pub fn delta_glsl(shape: &DeltaShape) -> String {
+    let mut out = String::from("// 差の式（文書 3 の K3。core/src/perturb.rs の delta_glsl が作る）\n");
+    // ふつうの数（vec2）で回すのは |δ| ≥ 2^{D_PLAIN_EXP} のときだけ（δ の最高次 δ^p が f32 の正規の数 2^{-126} の上に残る）
+    let pmax = shape.terms.iter().map(|t| t.0).max().unwrap_or(1).max(1);
+    out.push_str(&format!("#define D_PLAIN_EXP {:.1}\n", -(120.0 / f64::from(pmax)).floor()));
+    let nb = shape.beta_count();
+    if nb > 0 {
+        out.push_str(&format!("uniform vec2 uBeta[{nb}];\n"));
+    }
+    if !shape.start.is_empty() {
+        out.push_str(&format!("uniform vec2 uSigma[{}];\n", shape.start.len()));
+    }
+    delta_fn(&mut out, shape, &Dialect { ty: "vec2", zero: "vec2(0.0)", ext: false });
+    delta_fn(&mut out, shape, &Dialect { ty: "vec3", zero: "X_ZERO", ext: true });
+    out
+}
+
+/// 指数を分けた数の 0 を GPU で表す指数（`X_ZERO` の z。足し算で必ず小さいほうになる）
+pub const GPU_ZERO_EXP: f32 = -1e30;
+
+/// 基準の軌道 1 点あたりの texel の数（RGBA32F。0: $Z_m$・$Z_m - Z_0$ の f32、1: 両方の仮数、2: 両方の指数）
+pub const GPU_TEXELS: usize = 3;
+/// 軌道のテクスチャの横の texel の数（$4096 \times \lceil 3(M+1)/4096 \rceil$）
+pub const GPU_ORBIT_WIDTH: usize = 4096;
+
+/// 指数を分けた数を f32 の仮数と指数に（仮数は丸めた後も $[1, 2)$ に。0 は仮数 0・指数 [`GPU_ZERO_EXP`]）
+fn cexp_f32(x: CExp) -> ([f32; 2], f32) {
+    if x.m == C::new(0.0, 0.0) {
+        return ([0.0, 0.0], GPU_ZERO_EXP);
+    }
+    let (mut re, mut im, mut e) = (x.m.re as f32, x.m.im as f32, x.e);
+    if re.abs().max(im.abs()) >= 2.0 {
+        re *= 0.5;
+        im *= 0.5;
+        e += 1;
+    }
+    ([re, im], e as f32)
+}
+
+/// 基準の軌道のテクスチャ（文書 3 の K3 の 1）: 点 $m$ ごとに RGBA の 3 texel（[`GPU_TEXELS`]）。
+/// 0 は $(Z_m, Z_m - Z_0)$ の f32（ふつうの数の道。f32 の下に落ちる小ささは 0）、1 はそれぞれの仮数、2 はそれぞれの指数（指数を分けた数の道）。
+/// 長さは $4096$ の倍数に 0 で埋める
+pub fn gpu_orbit(orbit: &Orbit) -> Vec<f32> {
+    let n = orbit.z.len() * GPU_TEXELS * 4;
+    let mut out = Vec::with_capacity(n.div_ceil(GPU_ORBIT_WIDTH * 4) * GPU_ORBIT_WIDTH * 4);
+    for m in 0..orbit.z.len() {
+        let (z, d) = (orbit.z[m], orbit.d[m]);
+        out.extend([z.re as f32, z.im as f32, d.re as f32, d.im as f32]);
+        let (zm, ze) = cexp_f32(orbit.zx[m]);
+        let (dm, de) = cexp_f32(orbit.dx[m]);
+        out.extend([zm[0], zm[1], dm[0], dm[1]]);
+        out.extend([ze, de, 0.0, 0.0]);
+    }
+    out.resize(n.div_ceil(GPU_ORBIT_WIDTH * 4).max(1) * GPU_ORBIT_WIDTH * 4, 0.0);
+    out
+}
+
+/// 深い拡大を GPU で描く材料（文書 3 の K3）。中心 (re, im)・回数の上限・脱出半径で決まり、画面を動かしても（中心を作り直すまで）同じ
+#[derive(Clone, Debug)]
+pub struct DeepGpu {
+    /// 差の式の GLSL（[`delta_glsl`]。中心によらない）
+    pub glsl: String,
+    /// 軌道のテクスチャ（[`gpu_orbit`]）
+    pub orbit: Vec<f32>,
+    /// 軌道の点の数 $M + 1$（脱出したら、その脱出した値まで）
+    pub len: usize,
+    /// 基準の点が脱出したか
+    pub escaped: bool,
+    /// uniform の `uBeta`・`uSigma`（[`delta_coefs`]）
+    pub beta: Vec<C>,
+    pub sigma: Vec<C>,
+    /// 画面の座標の単位 $10^k = s_m \cdot 2^{s_e}$（$s_m \in [0.5, 1)$。f64 の範囲を超える $k$ でも）
+    pub scale: (f64, i64),
+}
+
+impl DeepGpu {
+    /// 準備した表示範囲（[`Deep`]）から
+    pub fn new(rule: &PolyRule, deep: &Deep, k: i32) -> DeepGpu {
+        let shape = delta_shape(rule);
+        let (beta, sigma) = delta_coefs(rule, &shape, &deep.center, deep.bits);
+        let scale = BigFloat::parse(&format!("1e{k}"), 64).map_or((1.0, 0), |b| b.to_fexp());
+        DeepGpu { glsl: delta_glsl(&shape), orbit: gpu_orbit(&deep.orbit), len: deep.orbit.z.len(), escaped: deep.orbit.escaped, beta, sigma, scale }
+    }
+
+    /// uniform の値（`uBeta` の Re, Im の並びの後に `uSigma` の Re, Im の並び）
+    pub fn coefs_f32(&self) -> Vec<f32> {
+        self.beta.iter().chain(&self.sigma).flat_map(|c| [c.re as f32, c.im as f32]).collect()
+    }
+}
+
+/// 深い拡大を GPU で描く材料を作る（`plot` が使う。K2 の [`deep_fallback`] の代わり）。表示範囲 `local` は中心からのずれ ÷ $10^k$ の座標で、
+/// 幅（中心の精度を決める）にだけ使う。多項式でない規則は [`NOT_POLYNOMIAL`]
+pub fn deep_gpu(rule: &EscapeRule, re: &str, im: &str, k: i32, local: [f64; 4], max_iter: u32, radius: f64) -> Result<DeepGpu, String> {
+    let poly = poly_rule(rule)?;
+    let width = (local[1] - local[0]).abs().min((local[3] - local[2]).abs());
+    let deep = Deep::new(&poly, re, im, width, k, max_iter, radius)?;
+    Ok(DeepGpu::new(&poly, &deep, k))
 }

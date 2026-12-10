@@ -227,6 +227,12 @@
     viewer.onContextRestored = () => {
       if (loaded) redrawAll(false)
     }
+    // 深い拡大を GPU で描く進み具合（文書 3 の K3）: 画面の左下の枠に「深い拡大を計算中 37%」（1 % 刻みで変わったときだけ）
+    viewer.onDeepProgress = (st) => {
+      const next = st ? { pct: st.progress === null ? null : Math.floor(st.progress * 100), done: st.done, ms: st.ms, red: st.red } : null
+      const p = deepProgress
+      if (!next || !p || next.pct !== p.pct || next.done !== p.done || next.red !== p.red) deepProgress = next
+    }
     // 自動の判定で画素ごとの描き方をやめ、メッシュに回したとき（端末・測った速さ・打ち切り）: 式の ⚙ に理由を出す
     viewer.onGpuFallback = (id, reason) => {
       const it = items.find((x) => x.id === id)
@@ -1771,6 +1777,19 @@
   let deepJumping = false
   /** 画面のスレッドの WASM が使えるか（中心の桁をそろえて出す。開いた直後はまだ） */
   let deepWasm = $state(false)
+  /** 深い拡大を GPU で描く進み具合（文書 3 の K3。Viewer の onDeepProgress。層が無ければ null） */
+  let deepProgress = $state.raw<{ pct: number | null; done: boolean; ms: number; red: number } | null>(null)
+  /** ?debug=1: リベースの回数が 1,000 を超えた画素を数えて出す（Viewer が赤く塗る） */
+  const deepDebug = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1'
+  /** 深い拡大の枠の進み具合の行（深い拡大の間はいつも 1 行。行が出たり消えたりして枠の高さが変わらないように） */
+  const deepProgressText = $derived.by(() => {
+    if (!deepText) return ''
+    const p = deepProgress
+    const red = deepDebug && p ? `・リベース 1,000 回超え ${p.red.toLocaleString()} 画素` : ''
+    if (!p) return viewer?.deepGpuOk() === false ? 'GPU で描けないので、CPU で粗く描きます' : '深い拡大を計算中'
+    if (p.done) return `描き終わり（${(p.ms / 1000).toFixed(1)} 秒）${red}`
+    return `深い拡大を計算中 ${p.pct ?? 0}%${red}`
+  })
   /** 脱出時間の行か（文字で見分ける。返事の前でも。escape は @escape になる） */
   const isEscapeLine = (it: PlotItem) => /\\operatorname\{escape\}/.test(it.latex)
   /**
@@ -2571,6 +2590,8 @@
     if (escapeRadius !== FRACTAL_DEFAULTS.radius) req.fractal = { radius: escapeRadius }
     // 深い拡大（文書 3 の K1）: 表示範囲は深い拡大の座標。計算エンジンは中心 + ずれの f64 で予備の画像を作る
     if (flat && deepFrame) req.deep = { re: deepFrame.re, im: deepFrame.im, k: deepFrame.k }
+    // 深い拡大を GPU の摂動法で描く（文書 3 の K3）。浮動小数点のテクスチャに描けなければ、K2 の CPU の予備の画像
+    if (flat && deepFrame) req.deepGpu = viewer?.deepGpuOk() ?? false
     // 点の群を動かす見せ方（文書 3 の F5）: 始めの点の範囲（無ければ表示範囲の正方形）と数。計算エンジンは GLSL に移せない式だけ軌道を計算する
     if (flat && (item.fractal?.motion || /^反復の写像/.test(item.kind ?? '') || /^\s*@iterate\b/.test(source))) {
       const [nx, ny] = iterateGrid(item.fractal?.grid)
@@ -6556,6 +6577,9 @@
   function latexParamName(latex: string): string | undefined {
     const one = /^([a-zA-Z])\s*=/.exec(latex)?.[1]
     if (one) return one
+    // 数の添え字の名前（初項のスライダー z_{0}=1 は z0。深い拡大の共有リンクで開くと、計算前のこの行を見てフラクタルの行が待つ。文書 3 の K3 で見つけた）
+    const sub = /^([a-zA-Z])_\{?(\d+)\}?\s*=/.exec(latex)
+    if (sub) return sub[1] + sub[2]
     // 名前に使える文字（\alpha=1・\hat{x}=1。計画 M13）
     try {
       // 座標の名前にも使うギリシャ文字（θ・τ など）は {} で囲まれずに 1 つの名前になる（周転円の τ。文書 4 の E3）
@@ -8293,6 +8317,7 @@
       <div class="deep-view" role="status">
         <div class="deep-head">深い拡大<span class="deep-width">幅 {deepText.width}</span></div>
         <div class="deep-center">中心 {deepText.re}<br />{deepText.im} i</div>
+        <div class="deep-progress">{deepProgressText}</div>
         <div class="deep-note">深い拡大の間は、フラクタルの式だけを描きます</div>
       </div>
     {/if}
@@ -9483,6 +9508,10 @@
   }
   .deep-center {
     word-break: break-all;
+  }
+  /* 深い拡大を GPU で描く進み具合（文書 3 の K3）。いつも 1 行 */
+  .deep-progress {
+    white-space: nowrap;
   }
   .deep-note {
     opacity: 0.7;
