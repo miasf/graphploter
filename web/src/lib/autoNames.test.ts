@@ -1,5 +1,5 @@
 // autoNames.ts のテスト。実行: npm test
-import { findShortcut } from './autoNames.ts'
+import { findShortcut, FUNCTION_SHORTCUTS } from './autoNames.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -29,6 +29,12 @@ check('もう \\sin なら何もしない', f(['\\sin']), null)
 check('\\sin の後の x は何もしない', f(['\\sin', 'x']), null)
 check('分数などで切れる', f(['s', '\\frac{1}{2}', 'i', 'n']), null)
 check('sqrt', f(['s', 'q', 'r', 't']), { count: 4, latex: '\\sqrt{#?}' })
+
+// 本物の表: 1 行にそれだけ書く関数（文書 3 の F0 の escape・I0 の lsystem・I1 の ifs・Y2 の apollonius）も立体の名前になる
+const real = (word: string) => findShortcut([...word], FUNCTION_SHORTCUTS)
+for (const name of ['escape', 'lsystem', 'ifs', 'apollonius']) {
+  check(`${name}（本物の表）`, real(name), { count: name.length, latex: `\\operatorname{${name}}` })
+}
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('autoNames.ts: すべて成功')

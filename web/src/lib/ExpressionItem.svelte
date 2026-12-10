@@ -172,6 +172,8 @@
     onEpicyclesByK?: (on: boolean) => void
     /** 脱出時間の図の設定を変えたとき（文書 3 の F2・D3。脱出半径は計算し直し、色の 3 つは見た目だけ） */
     onFractal?: (patch: FractalOptions) => void
+    /** IFS のカオス・ゲームの点の数を変える（文書 3 の I1） */
+    onIfsPoints?: (n: number) => void
     /** 軌跡の行（文書 6 の L2）: 残像を残すか・作図の線を描くか・残像を消す */
     onLocusTrail?: (on: boolean) => void
     onLocusConstruction?: (on: boolean) => void
@@ -378,6 +380,7 @@
     onWeierstrassPolar,
     onEpicyclesByK,
     onFractal,
+    onIfsPoints,
     onLocusTrail,
     onLocusConstruction,
     onClearLocusTrail,
@@ -2812,6 +2815,28 @@
             <p class="hint">
               色は、飛んでいくまでの回数 ν を周期で割った小数部で色相の環を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
               脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します
+            </p>
+          {/if}
+          {#if onIfsPoints && (item.ifsPoints || /^IFS（.*カオス・ゲーム/.test(item.kind ?? ''))}
+            <!-- IFS のカオス・ゲームの点の数（文書 3 の I1） -->
+            <label class="check">
+              点の数
+              <input
+                type="number"
+                min="1000"
+                max="1000000"
+                step="10000"
+                value={item.ifsPoints ?? 100000}
+                aria-label="IFS のカオス・ゲームの点の数"
+                onchange={(e) => {
+                  const n = Math.round(e.currentTarget.valueAsNumber)
+                  if (Number.isFinite(n)) onIfsPoints(Math.min(1000000, Math.max(1000, n)))
+                }}
+              />
+            </label>
+            <p class="hint">
+              写像を、ヤコビ行列式の大きさに比例した確率（最小 1%）で選んでは当てた点を何個描くか（1,000〜1,000,000。既定 100,000）。
+              乱数の種は決めてあるので、同じ式なら同じ点になります
             </p>
           {/if}
           {#if onWeierstrassPolar && /^極小曲面/.test(item.kind ?? '')}

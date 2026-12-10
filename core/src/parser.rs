@@ -434,6 +434,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "escape" => OpKind::Func,
         // L システム @lsystem("F", "F=F+F--F+F", 60°, n)（1 行にそれだけ。文書 3 の I0）
         "lsystem" => OpKind::Func,
+        // IFS @ifs(f, g, h)・@ifs(f, g, h, n)（写像の並びの点群。1 行にそれだけ。文書 3 の I1）
+        "ifs" => OpKind::Func,
         // アポロニウスのガスケット @apollonius(n)・@apollonius(k₁, k₂, k₃, n)（1 行にそれだけ。文書 3 の Y2）
         "apollonius" => OpKind::Func,
         // 辺の貼り合わせ @surface(97, 98, -97, -98)（1 行にそれだけ。文字コード、逆向きは負。文書 1 の U1）
