@@ -4704,10 +4704,11 @@
     schedule(item, 0)
   }
 
-  /** 結び目の図の切れ目の長さ（文書 1 の U4。線の太さの 3 倍の画素を、表示の座標で。有効数字 2 桁） */
+  /** 結び目の図の切れ目の長さ（文書 1 の U4。線の太さの 5 倍の画素を、表示の座標で。有効数字 2 桁。
+   *  2026-12-10 の文書 1 の区切りで 3 倍から広げた（下を通る線の切れ目が見えにくかった）） */
   function knotGapFor(item: PlotItem): number {
     const px = viewer ? viewer.pixelSizeAt([0, 0, 0]) : 0
-    const gap = 3 * (item.lineWidth ?? 2) * px
+    const gap = 5 * (item.lineWidth ?? 2) * px
     return gap > 0 && Number.isFinite(gap) ? Number(gap.toPrecision(2)) : 0
   }
 

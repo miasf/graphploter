@@ -369,17 +369,22 @@ const TORUS_LINK = [
   curve3('\\left(2+\\cos\\left(kt\\right)\\right)\\cos t', '\\left(2+\\cos\\left(kt\\right)\\right)\\sin t', '-\\sin\\left(kt\\right)'),
   curve3('\\left(2-\\cos\\left(kt\\right)\\right)\\cos t', '\\left(2-\\cos\\left(kt\\right)\\right)\\sin t', '\\sin\\left(kt\\right)'),
 ]
-const HOPF = [curve3('\\cos t', '\\sin t', '0'), curve3('1+\\cos t', '0', '-\\sin t')]
+/** ホップ絡み目: xy 平面の単位円と、その中心を通る xz 平面の円を、全体で回したもの（x 軸の周りに 35°・y 軸の周りに 25°。
+ * 2D 表示の結び目の図で、どの輪も真上から見て線にならないように。全体を回すので絡み数は変わらない。2026-12-10 の文書 1 の区切りで決めた） */
+const HOPF = [
+  curve3('0.906\\cos t', '0.242\\cos t+0.819\\sin t', '-0.346\\cos t+0.574\\sin t'),
+  curve3('0.906+0.906\\cos t-0.423\\sin t', '0.242+0.242\\cos t+0.52\\sin t', '-0.346-0.346\\cos t-0.742\\sin t'),
+]
 /** ホワイトヘッド絡み目: 上下に波打つ円と、その円の中を上向き・下向きに 1 回ずつ通る 8 の字の輪（交差 5 個の交代図式） */
 const WHITEHEAD = [
   curve3('1.2\\cos t', '1.2\\sin t', '0.6\\sin\\left(2t\\right)'),
   curve3('2\\cos t', '\\sin\\left(2t\\right)', '0.3\\sin t'),
 ]
-/** ボロミアン環: 3 つの座標面の楕円（長い軸が x・y・z の順） */
+/** ボロミアン環: 3 つの座標面の楕円（長い軸が x・y・z の順）を、ホップ絡み目と同じく全体で回したもの */
 const BORROMEAN = [
-  curve3('2\\cos t', '\\sin t', '0'),
-  curve3('0', '2\\cos t', '\\sin t'),
-  curve3('\\sin t', '0', '2\\cos t'),
+  curve3('1.813\\cos t', '0.485\\cos t+0.819\\sin t', '-0.692\\cos t+0.574\\sin t'),
+  curve3('0.423\\sin t', '1.638\\cos t-0.52\\sin t', '1.147\\cos t+0.742\\sin t'),
+  curve3('0.845\\cos t+0.906\\sin t', '-1.04\\cos t+0.242\\sin t', '1.485\\cos t-0.346\\sin t'),
 ]
 const integerSlider = (name: string, value: number, min: number, max: number): SampleItem => ({
   latex: `${name}=${value}`,
