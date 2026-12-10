@@ -2745,7 +2745,13 @@
     item.kind = res.kind
     // 点の群を動かす見せ方の様子（文書 3 の F5）: 回数 t の上限 N と、GLSL に移せない式か（軌道を Worker で計算する）
     if (res.mesh.fractal) {
-      item.iterateState = { max: res.mesh.fractal.maxIter, cpu: !res.mesh.fractal.glsl, ...(item.iterateState?.note ? { note: item.iterateState.note } : {}) }
+      item.iterateState = {
+        max: res.mesh.fractal.maxIter,
+        cpu: !res.mesh.fractal.glsl,
+        // GLSL はあるが CPU の画像で塗る（深い拡大など。文書 3 の F8: ⚙ に「回数の塗り方で描きます」）
+        ...(res.mesh.fractal.glsl && res.mesh.fractal.raster ? { raster: true } : {}),
+        ...(item.iterateState?.note ? { note: item.iterateState.note } : {}),
+      }
       if (item.fractal?.t !== undefined && item.fractal.t > res.mesh.fractal.maxIter) item.fractal = savedFractal({ ...item.fractal, t: res.mesh.fractal.maxIter })
     } else if (!flat || !/^(脱出時間|ニュートン法|反復の写像|収束)/.test(res.kind)) item.iterateState = undefined
     // ジュリア集合の小窓に使える行か（文書 3 の F4。2D の結果だけが知っている。3D の結果では前の値を残す）

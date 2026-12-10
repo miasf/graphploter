@@ -32,6 +32,7 @@
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
   import { FRACTAL_RADIUS_MAX, FRACTAL_RADIUS_MIN, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
   import FractalPaint from './FractalPaint.svelte'
+  import PaletteStrip from './PaletteStrip.svelte'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { directionalNotes, formatNumber, valueText } from './valueText'
   import { complexText } from './contourView'
@@ -2995,7 +2996,7 @@
               </label>
             {/if}
             <!-- 色の付け方（文書 3 の F8）: 塗り方・配色・写し方・内側。塗り方ごとの項目はこの中のいちばん下 -->
-            <FractalPaint kind="escape" fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} />
+            <FractalPaint kind="escape" fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} deep={item.iterateState?.raster === true} />
             <p class="hint">
               色は、飛んでいくまでの回数 ν を周期で割った小数部で配色（既定は色相の環）を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
               脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します
@@ -3049,7 +3050,7 @@
               </span>
             </div>
             <!-- 色の付け方（文書 3 の F8）: 塗り方（根ごと・収束の回数だけ）・配色・写し方・領域の種類 -->
-            <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} />
+            <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} deep={item.iterateState?.raster === true} />
             {#if conv}
             <p class="hint">
               画素の点から漸化式をくり返し、着いた収束先（吸い込まれる点・周期軌道）で色相を分けます（同じ軌道の点は同じ色）。着くまでの回数が多いほど暗く、
@@ -3103,6 +3104,34 @@
               写像を、ヤコビ行列式の大きさに比例した確率（最小 1%）で選んでは当てた点を何個描くか（1,000〜1,000,000。既定 100,000）。
               乱数の種は決めてあるので、同じ式なら同じ点になります
             </p>
+            {#if onFractal}
+              <!-- IFS の点の色（文書 3 の F8）。帯と「向きを逆に」は入り切りにかかわらず出す（押しても位置が動かない） -->
+              <label class="check">
+                <input
+                  type="checkbox"
+                  checked={item.fractal?.ifsPaint === true}
+                  onchange={(e) => onFractal({ ifsPaint: e.currentTarget.checked ? true : undefined })}
+                />
+                点を配色で塗る（当てた写像の並びで色を決める）
+              </label>
+              <PaletteStrip
+                value={item.fractal?.palette ?? 'hue'}
+                label="IFS の点の配色"
+                onChange={(sp) => onFractal({ palette: sp === 'hue' ? undefined : sp, ifsPaint: true })}
+              />
+              <label class="check">
+                <input
+                  type="checkbox"
+                  checked={item.fractal?.reverse === true}
+                  onchange={(e) => onFractal({ reverse: e.currentTarget.checked ? true : undefined })}
+                />
+                配色の向きを逆に
+              </label>
+              <p class="hint">
+                写像 k（m 個の中の 0〜m − 1 番）を当てるたびに、色の位置を s ← (s + k/(m − 1))/2 とします（最後に当てた写像ほど重い）。
+                同じ写像の像の部分が近い色になり、その中の小さな像ごとに色が少しずつずれます
+              </p>
+            {/if}
           {/if}
           {#if onDimension && (item.dimensionAvailable || item.dimension)}
             <!-- 次元を測る（文書 3 の I4・D12） -->

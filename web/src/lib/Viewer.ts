@@ -17,7 +17,7 @@ import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from '
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { fractalMaterial, fractalTex, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalInfo, type FractalUniforms } from './fractalMaterial'
-import { needsPaint } from './fractalColor'
+import { needsPaint, pointColors } from './fractalColor'
 import { iterateMaterial, iterateTexture, needsNewIterateMaterial, setIterateGrid, setIterateInfo, setIterateLook, type IterateUniforms } from './iterateMaterial'
 import { defaultIterateBox, iterateBox, iterateGrid } from './fractalStyle'
 import { JULIA_DEFAULT_VIEW, JULIA_START_C, JuliaWindow, zoomJuliaView, type JuliaView } from './juliaWindow'
@@ -4782,6 +4782,7 @@ export class Viewer {
         else this.disposeDots(prev, this.retired) // 材質は次に描いた後で捨てる（retired。▶ でシェーダーを組み立て直さないように）
         old.dots = this.makeDots(mesh.positions, () => keep ?? this.dotMaterial(), scale, color)
         old.line.add(old.dots)
+        this.colorIfsDots(old.line, old.dots, this.styles.get(id))
       } else {
         disposeGeometry(old.geo)
         old.geo = this.surfaceGeometry(mesh)
@@ -4802,7 +4803,10 @@ export class Viewer {
       if (mesh.curve) {
         this.setCurve(id, mesh.positions)
         const p = this.plots.get(id)
-        if (p?.kind === 'curve') this.setCurveValues(p.line, mesh)
+        if (p?.kind === 'curve') {
+          this.setCurveValues(p.line, mesh)
+          this.colorIfsDots(p.line, p.dots, this.styles.get(id))
+        }
       } else this.setSurface(id, mesh)
     }
     const plot = this.plots.get(id)
@@ -6468,10 +6472,49 @@ export class Viewer {
 
   /** 点の印の色を変える（2D の円は中と縁、3D の球は材質） */
   private colorDots(dots: Dots, c: THREE.Color) {
-    if (dots instanceof THREE.InstancedMesh) dots.material.color.copy(c)
-    else {
+    dots.userData.dotColors = undefined
+    if (dots instanceof THREE.InstancedMesh) {
+      dots.material.color.copy(c)
+      // 点ごとの色（IFS の配色。F8）をやめる
+      if (dots.instanceColor) {
+        dots.instanceColor = null
+        dots.material.needsUpdate = true
+      }
+    } else {
       dots.userData.color = c.getHex()
       setAllDotColors(dots, c)
+    }
+    this.dirty = true
+  }
+
+  /**
+   * IFS の点を配色で塗る（文書 3 の F8。⚙ の「点を配色で塗る」）。塗ったら true。
+   * 点の数が色の位置の数と違う（点を間引いた・別の形）なら塗らない（式の色 1 色）
+   */
+  private colorIfsDots(line: LineSegments2, dots: Dots, style: PlotStyle | undefined): boolean {
+    const shade = line.userData.ifsShade as Float32Array | null | undefined
+    const n = dots instanceof THREE.InstancedMesh ? dots.count : (dots.userData.pos as number[]).length / 3
+    if (!shade || style?.fractal?.ifsPaint !== true || shade.length !== n) return false
+    this.applyDotColors(dots, pointColors(shade, style.fractal))
+    return true
+  }
+
+  /** 点の印を 1 つずつの色にする（sRGB の 0〜1 を 3 つずつ。2D の円は中と縁、3D の球は点ごとの色 × 白の材質） */
+  private applyDotColors(dots: Dots, cols: Float32Array) {
+    dots.userData.dotColors = cols
+    if (dots instanceof THREE.InstancedMesh) {
+      dots.material.color.set(0xffffff)
+      const had = dots.instanceColor !== null
+      const c = new THREE.Color()
+      for (let i = 0; i < dots.count; i++) dots.setColorAt(i, c.setRGB(cols[3 * i], cols[3 * i + 1], cols[3 * i + 2], THREE.SRGBColorSpace))
+      if (dots.instanceColor) dots.instanceColor.needsUpdate = true
+      if (!had) dots.material.needsUpdate = true
+    } else {
+      for (const name of ['aColor', 'aRing']) {
+        const a = dots.geometry.getAttribute(name) as THREE.BufferAttribute
+        ;(a.array as Float32Array).set(cols.subarray(0, a.count * 3))
+        a.needsUpdate = true
+      }
     }
     this.dirty = true
   }
@@ -6498,6 +6541,9 @@ export class Viewer {
       parent.add(dots)
     }
     dots.visible = old.visible
+    // 点ごとの色（IFS の配色。F8）も引き継ぐ
+    const dotColors = old.userData.dotColors as Float32Array | undefined
+    if (dotColors) this.applyDotColors(dots, dotColors)
     // 基準点からの差で持つ点（文書 3 の K0）は、同じ所に置く
     if (old.userData.origin) {
       dots.position.copy(old.position)
@@ -6556,6 +6602,8 @@ export class Viewer {
    * 値が無ければ、式の色 1 色
    */
   private setCurveValues(line: LineSegments2, mesh: MeshData) {
+    // IFS の点ごとの色の位置（文書 3 の F8。⚙ の「点を配色で塗る」で使う）
+    line.userData.ifsShade = mesh.ifsShade ?? null
     const vr = mesh.valueRange
     // 0 を中心にした値（積分の図: 曲線の上の被積分関数の値）は、発散型の色の対応表（青 − 〜 白 0 〜 赤 +）で塗る
     line.userData.values =
@@ -7426,7 +7474,7 @@ export class Viewer {
       // 値で色を付ける曲線は、頂点の色をそのまま出す（材質の色は白にして掛け合わせない）
       m.color.copy(this.colorCurve(p.line, style) ? new THREE.Color(1, 1, 1) : c)
       m.linewidth = style.lineWidth
-      this.colorDots(p.dots, c)
+      if (!this.colorIfsDots(p.line, p.dots, style)) this.colorDots(p.dots, c)
       // 線の太さ 3 で 1 倍。細くしても小さくなりすぎないように
       p.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)
       this.placeDots(p.dots)

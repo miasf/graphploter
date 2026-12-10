@@ -44,6 +44,24 @@ thread_local! {
     static POINTS: Cell<usize> = const { Cell::new(0) };
     /// 最後に描いた行の写像の並び（相似次元を測るため。I4 の [`take_last`]）
     static LAST: std::cell::RefCell<Option<Ifs>> = const { std::cell::RefCell::new(None) };
+    /// 最後に描いた行の点ごとの色の位置（文書 3 の F8。[`take_shades`]）
+    static SHADES: std::cell::RefCell<Vec<f32>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 最後に描いた `@ifs` の行の、点ごとの色の位置（0〜1。点の並びと同じ順。文書 3 の F8）を取り出す。
+/// 写像の番号の並びで決める: 写像 $k$（$m$ 個の中）を当てるたびに $s \leftarrow \frac{1}{2}\left(s + \frac{k}{m-1}\right)$
+/// （最後に当てた写像ほど重い。$m = 1$ なら 0）。`plot` が、コンパイルの前に空にする
+pub fn take_shades() -> Vec<f32> {
+    SHADES.with(|s| std::mem::take(&mut *s.borrow_mut()))
+}
+
+/// 色の位置を 1 回進める（[`take_shades`] の式）
+fn shade_step(s: f64, k: usize, m: usize) -> f64 {
+    if m > 1 {
+        0.5 * (s + k as f64 / (m - 1) as f64)
+    } else {
+        0.0
+    }
 }
 
 /// 最後に描いた `@ifs` の行の写像の並びを取り出す（`plot` が、コンパイルの前に空にし、後で相似次元に使う。文書 3 の I4）
@@ -212,6 +230,11 @@ fn point3(p: &[f64]) -> [f64; 3] {
 /// 始点（[`Ifs::start`]）から 1 本の鎖で 100 点を捨てて引き寄せる集合の上に入り、続く点から 1024 本の鎖に分かれて、
 /// 1 回ごとに鎖ごとの写像を選び、同じ写像を選んだ鎖をまとめて計算する。乱数の種 `seed` が同じなら、点の列もビットまで同じ
 pub fn chaos_game(ifs: &Ifs, points: usize, seed: u64) -> Result<Vec<[f64; 3]>, String> {
+    chaos_game_shaded(ifs, points, seed).map(|(p, _)| p)
+}
+
+/// [`chaos_game`] と同じ点と、点ごとの色の位置（[`take_shades`] の式。文書 3 の F8）
+pub fn chaos_game_shaded(ifs: &Ifs, points: usize, seed: u64) -> Result<(Vec<[f64; 3]>, Vec<f32>), String> {
     let m = ifs.len();
     let mut cum = ifs.weights();
     for k in 1..m {
@@ -220,15 +243,24 @@ pub fn chaos_game(ifs: &Ifs, points: usize, seed: u64) -> Result<Vec<[f64; 3]>, 
     cum[m - 1] = 1.0;
     let mut rng = Rng(seed);
     let mut p = ifs.start()?;
+    let mut s = 0.5;
     for _ in 0..WARMUP {
-        p = ifs.apply1(rng.pick(&cum), &p);
+        let k = rng.pick(&cum);
+        p = ifs.apply1(k, &p);
+        s = shade_step(s, k, m);
     }
     let mut out: Vec<[f64; 3]> = Vec::with_capacity(points);
+    let mut shade: Vec<f32> = Vec::with_capacity(points);
     // 1 本の鎖で、鎖の数だけの点を作る（どれも引き寄せる集合の上）
     let chains = CHAINS.min(points);
     let mut cols: Cols = vec![Vec::with_capacity(chains); ifs.dim];
+    let mut ss: Vec<f64> = Vec::with_capacity(chains);
     for _ in 0..chains {
-        p = ifs.apply1(rng.pick(&cum), &p);
+        let k = rng.pick(&cum);
+        p = ifs.apply1(k, &p);
+        s = shade_step(s, k, m);
+        ss.push(s);
+        shade.push(s as f32);
         out.push(point3(&p));
         for (col, &v) in cols.iter_mut().zip(&p) {
             col.push(v);
@@ -237,6 +269,9 @@ pub fn chaos_game(ifs: &Ifs, points: usize, seed: u64) -> Result<Vec<[f64; 3]>, 
     // 鎖を並べて進める
     while out.len() < points {
         let choice: Vec<usize> = (0..chains).map(|_| rng.pick(&cum)).collect();
+        for (s, &k) in ss.iter_mut().zip(&choice) {
+            *s = shade_step(*s, k, m);
+        }
         for k in 0..m {
             let idx: Vec<usize> = (0..chains).filter(|&i| choice[i] == k).collect();
             if idx.is_empty() {
@@ -252,37 +287,48 @@ pub fn chaos_game(ifs: &Ifs, points: usize, seed: u64) -> Result<Vec<[f64; 3]>, 
         }
         let take = chains.min(points - out.len());
         out.extend((0..take).map(|i| point3(&cols.iter().map(|c| c[i]).collect::<Vec<_>>())));
+        shade.extend(ss[..take].iter().map(|&s| s as f32));
     }
-    out.retain(|p| p.iter().all(|v| v.abs() <= MAX_COORD));
+    keep_near(out, shade)
+}
+
+/// 飛んだ点・値の決まらない点を、色の位置と一緒に除く（残らなければ誤り）
+fn keep_near(out: Vec<[f64; 3]>, shade: Vec<f32>) -> Result<(Vec<[f64; 3]>, Vec<f32>), String> {
+    let (out, shade): (Vec<_>, Vec<_>) = out.into_iter().zip(shade).filter(|(p, _)| p.iter().all(|v| v.abs() <= MAX_COORD)).unzip();
     if out.is_empty() {
         return Err("IFS の点が求まりません（写像の値が飛んでいくか、定義されません）".into());
     }
-    Ok(out)
+    Ok((out, shade))
 }
 
 /// 深さ $n$ の点（始点の 1 点に、全部の写像を $n$ 回当てた $m^n$ 個。並びは写像の番号の順）。$m^n$ が上限を超えるなら、作る前に誤り
 pub fn level_points(ifs: &Ifs, n: u32) -> Result<Vec<[f64; 3]>, String> {
+    level_points_shaded(ifs, n).map(|(p, _)| p)
+}
+
+/// [`level_points`] と同じ点と、点ごとの色の位置（[`take_shades`] の式。文書 3 の F8）
+pub fn level_points_shaded(ifs: &Ifs, n: u32) -> Result<(Vec<[f64; 3]>, Vec<f32>), String> {
     let m = ifs.len();
     let count = u32::try_from(m).ok().and_then(|m| (m as usize).checked_pow(n)).filter(|&c| c <= MAX_LEVEL_POINTS);
     if count.is_none() {
         return Err(TOO_MANY.into());
     }
     let mut cols: Cols = ifs.start()?.into_iter().map(|v| vec![v]).collect();
+    let mut ss: Vec<f64> = vec![0.5];
     for _ in 0..n {
         let mut next: Cols = vec![Vec::with_capacity(cols[0].len() * m); ifs.dim];
+        let mut nss: Vec<f64> = Vec::with_capacity(ss.len() * m);
         for k in 0..m {
             for (col, img) in next.iter_mut().zip(ifs.apply(k, &cols)) {
                 col.extend(img);
             }
+            nss.extend(ss.iter().map(|&s| shade_step(s, k, m)));
         }
         cols = next;
+        ss = nss;
     }
-    let mut out: Vec<[f64; 3]> = (0..cols[0].len()).map(|i| point3(&cols.iter().map(|c| c[i]).collect::<Vec<_>>())).collect();
-    out.retain(|p| p.iter().all(|v| v.abs() <= MAX_COORD));
-    if out.is_empty() {
-        return Err("IFS の点が求まりません（写像の値が飛んでいくか、定義されません）".into());
-    }
-    Ok(out)
+    let out: Vec<[f64; 3]> = (0..cols[0].len()).map(|i| point3(&cols.iter().map(|c| c[i]).collect::<Vec<_>>())).collect();
+    keep_near(out, ss.into_iter().map(|s| s as f32).collect())
 }
 
 /// 全部の写像が相似変換（ヤコビ行列が「定数 × 回転・鏡映」と $10^{-9}$ で一致し、原点と座標の向きの単位の点で同じ）なら、
@@ -405,18 +451,19 @@ pub fn ifs_of_line(source: &str, params: &Params) -> Result<(Ifs, Option<u32>), 
 /// 行 `@ifs(…)` を点群（`Plot::Points { line: false }`）にする
 pub(crate) fn ifs_line(source: &str, params: &Params) -> Result<crate::equation::Plot, String> {
     let (ifs, depth) = ifs_of_line(source, params)?;
-    let (points, how) = match depth {
+    let ((points, shades), how) = match depth {
         Some(n) => {
-            let pts = level_points(&ifs, n)?;
-            let c = pts.len();
+            let pts = level_points_shaded(&ifs, n)?;
+            let c = pts.0.len();
             (pts, format!("深さ {n}・{c} 点"))
         }
         None => {
-            let pts = chaos_game(&ifs, points(), SEED)?;
-            let c = pts.len();
+            let pts = chaos_game_shaded(&ifs, points(), SEED)?;
+            let c = pts.0.len();
             (pts, format!("カオス・ゲーム {c} 点"))
         }
     };
+    SHADES.with(|s| *s.borrow_mut() = shades);
     let dim = if ifs.dim == 2 { String::new() } else { format!("{} 次元・", ifs.dim) };
     crate::expand::set_kind(format!("IFS（{dim}写像 {} 個・{how}）", ifs.len()));
     LAST.with(|l| *l.borrow_mut() = Some(ifs));

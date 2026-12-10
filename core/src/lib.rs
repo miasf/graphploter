@@ -2377,6 +2377,7 @@ fn plot_body(
     fractal::set_fractal_defs(FRACTAL_DEFS.with(|c| c.take()));
     let _ = fractal::take_scene();
     let _ = ifs::take_last();
+    let _ = ifs::take_shades();
     // 双曲平面の模型（文書 3 の Y0。[`hyperbolic_style`]）。定義の展開より前に決める
     hyperbolic::set_model(HYPERBOLIC_MODEL.with(|s| s.replace(0)));
     set_image::set_value_color(flags & FLAG_VALUE_COLOR != 0);
@@ -3814,6 +3815,13 @@ thread_local! {
 #[wasm_bindgen]
 pub fn ifs_style(points: u32) {
     IFS_POINTS.with(|s| s.set(points));
+}
+
+/// 直前の [`plot`] が描いた IFS の行の、点ごとの色の位置（0〜1。点の並びと同じ順。文書 3 の F8。画面が配色で塗る）。
+/// 写像の番号の並びから決める（[`ifs::take_shades`]）。IFS の行でなければ空。取り出すのは 1 回だけ
+#[wasm_bindgen]
+pub fn ifs_shades() -> Vec<f32> {
+    ifs::take_shades()
 }
 
 thread_local! {

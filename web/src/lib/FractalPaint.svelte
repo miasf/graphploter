@@ -11,6 +11,7 @@
     fractal,
     onFractal,
     cpu = false,
+    deep = false,
     motion = false,
   }: {
     /** 脱出時間（escape）か、ニュートン法・収束（newton） */
@@ -21,6 +22,8 @@
     onFractal: (patch: FractalOptions) => void
     /** GLSL に移せない式（予備の画像で塗る）。罠・縞・内側・周期・領域は使えない */
     cpu?: boolean
+    /** GLSL はあるが CPU の画像で塗っている（深い拡大など）。cpu と同じく回数・根の色・RGB の周期だけ */
+    deep?: boolean
     /** 点の群を動かす見せ方（配色と向きだけ） */
     motion?: boolean
   } = $props()
@@ -32,6 +35,8 @@
   const mode = $derived(fractal?.speed ? 'speed' : 'root')
 
   const num = (v: number) => Number.isFinite(v)
+  /** 画像で塗るときに使えない塗り方を選んでいるか（罠・縞・2 色・内側・周期・領域・収束の回数） */
+  const limited = $derived((outer !== 'count' && outer !== 'rgb') || inner !== 'solid' || fractal?.regions === true || fractal?.speed === true)
 </script>
 
 <div class="paint">
@@ -64,6 +69,14 @@
         </select>
       {/if}
     </div>
+    {#if cpu || deep}
+      <!-- 画像で塗る間は、塗り方の選択のすぐ下に、塗り方にかかわらず場所を取る（どの塗り方に切り替えても、この一言と下の項目は動かない。見えるのは使えない塗り方のときだけ） -->
+      <p class="hint warn" class:off={!limited} aria-hidden={!limited}>
+        {cpu
+          ? 'この式は GPU で描けない（予備の画像で塗る）ので、回数と根の色だけで塗ります'
+          : '深い拡大の間は、回数の塗り方（と根の色・RGB の周期）で描きます。罠・縞・内側などは、拡大を戻すと描きます'}
+      </p>
+    {/if}
   {/if}
   {#if kind === 'newton' && !motion}
     <!-- 回数の写し方の周期（収束の回数だけ・発散した回数の塗りで使う。脱出時間の行は上の「色の周期」） -->
@@ -267,13 +280,13 @@
         段の輪郭を上げると、回数の境が線で見えます
       </p>
     {/if}
-    {#if cpu && (outer !== 'count' && outer !== 'rgb' || inner !== 'solid' || fractal?.regions || fractal?.speed)}
-      <p class="hint warn">この式は GPU で描けない（予備の画像で塗る）ので、回数と根の色だけで塗ります</p>
-    {/if}
   {/if}
 </div>
 
 <style>
+  .off {
+    visibility: hidden;
+  }
   .paint {
     display: grid;
     gap: 6px;

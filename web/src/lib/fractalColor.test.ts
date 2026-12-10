@@ -10,6 +10,7 @@ import {
   needsPaint,
   paintLook,
   paletteStops,
+  pointColors,
   removePalette,
   savePalette,
   savedPalette,
@@ -158,6 +159,30 @@ check('保存: 使えない塗り方は落とす', savedFractal({ outer: 'x' as 
   check('壊れた棚は空', loadPalettes(store), [])
   const full = { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError') } }
   check('書けなければ理由', savePalette({ name: 'z', stops: [[0, '#000000'], [1, '#ffffff']] }, full), 'ブラウザに保存できませんでした（QuotaExceededError）')
+}
+
+// IFS の点の色（F8）: 色の位置を主の配色に写す（sRGB）。逆にすると 1 − s。保存に残る
+{
+  const c = pointColors(new Float32Array([0, 1, 0.5]), { palette: 'gray' })
+  check('IFS の点の色の数', c.length, 9)
+  near('白黒の 0 は黒', c[0], 0, 1e-3)
+  near('白黒の 1 は白', c[3], 1, 1e-3)
+  near('白黒の 0.5 は真ん中の灰色', c[6], 0.5, 0.01)
+  const r = pointColors(new Float32Array([0]), { palette: 'gray', reverse: true })
+  near('逆にすると 0 が白', r[0], 1, 1e-3)
+  const h = pointColors(new Float32Array([0]), undefined)
+  hueRing(0).forEach((v, k) => near(`配色が無ければ色相の環の 0 の色 ${k}`, h[k], linearToSrgb(v), 0.01))
+  check('壊れた値は 0 の色', Array.from(pointColors(new Float32Array([NaN]), { palette: 'gray' })).map((v) => Math.round(v * 1000)), [0, 0, 0])
+  check('点を配色で塗るは保存に残る', savedFractal({ ifsPaint: true, palette: 'fire' }), { palette: 'fire', ifsPaint: true })
+  check('入れていなければ残さない', savedFractal({ ifsPaint: undefined }), undefined)
+}
+
+// 内側が単色なら、内側の配色を選んでいても内側の色（予備の画像・深い拡大で内側の塗り方を選んでいるとき。F8）
+{
+  const o = { inner: 'period' as const, inside: '#ff0000' }
+  const data = lutData(o, 'escape')
+  const l = paintLook(o)
+  check('広げない材質の内側は単色の行', shadeRecord([1, -1, 3, 0], l, data, false, false).map((v) => Math.round(v * 1000) / 1000), [1, 0, 0])
 }
 
 if (failed) throw new Error(`fractalColor.test.ts: ${failed} 個の失敗`)

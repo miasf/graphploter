@@ -145,6 +145,8 @@ export type FractalOptions = {
   bands?: number
   /** 縞の平均の密度 s（無ければ 5） */
   stripe?: number
+  /** IFS の点を、写像の番号の並びの色の位置で主の配色に塗る（無ければ式の色 1 色） */
+  ifsPaint?: true
 }
 
 /** 配色の色の止まり（位置 0〜1・#rrggbb。文書 3 の F8 の 7） */
@@ -675,7 +677,7 @@ export interface PlotItem extends PlotStyle {
    * 最後の 2D の結果の、点の群を動かす見せ方（文書 3 の F5）の様子（保存しない）: max は回数 t の上限 N、cpu は GLSL に移せない式
    * （軌道を Worker で前もって計算する）、busy はその計算を待っているか、note は点の数を戻したときなどの知らせ
    */
-  iterateState?: { max: number; cpu: boolean; busy?: boolean; note?: string }
+  iterateState?: { max: number; cpu: boolean; busy?: boolean; note?: string; raster?: boolean }
   /** 最後の結果で、GPU の描き方を使えたか・使えない理由（計算エンジンが返したもの。保存しない） */
   gpuAvailable?: boolean
   gpuReason?: string
@@ -1088,6 +1090,8 @@ export interface MeshData {
   dimension?: number[]
   /** 次元を測れなかった理由 */
   dimensionNote?: string
+  /** IFS の点ごとの色の位置（0〜1。点の並びと同じ順。文書 3 の F8。計算エンジンの ifs_shades） */
+  ifsShade?: Float32Array
   /** 2D 表示で結び目の図にできる行か（式の ⚙ に「結び目の図」を出す。文書 1 の U4） */
   knotAvailable?: boolean
   /** リーマン面にできる行か（式の ⚙ に「全部の枝をつなげて描く」を出す。文書 1 の R2） */

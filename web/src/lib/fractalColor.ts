@@ -604,6 +604,8 @@ vec3 fShade(vec4 e) {
 #ifdef F_NEWTON
     return fLut(1, fUnit(0.381966 * e.z + uShift));
 #else
+    // 単色（予備の画像・深い拡大で内側の塗り方を選んでいても）は内側の色の行（行 1 が配色になっていても使わない）
+    if (inner == 0) return fLut(3, 0.0);
     float t = 0.0;
     if (inner == 1) t = e.z * 0.5;
     else if (inner == 2) t = e.z / 6.28318530718 + 0.5;
@@ -686,6 +688,7 @@ export function shadeRecord(e: ArrayLike<number>, l: PaintLook, data: Float32Arr
   }
   if (region === 1) {
     if (newton) return lutAt(data, 1, unitT(l, 0.381966 * e[2] + l.shift))
+    if (inner === 0) return lutAt(data, 3, 0)
     const t = inner === 1 ? e[2] * 0.5 : inner === 2 ? e[2] / 6.28318530718 + 0.5 : inner === 3 ? 0.381966 * e[2] : 0
     return lutAt(data, 1, unitT(l, t + l.shift))
   }
@@ -696,6 +699,25 @@ export function shadeRecord(e: ArrayLike<number>, l: PaintLook, data: Float32Arr
     return scale(lutAt(data, 2, unitT(l, h + l.shift)), (0.25 + 0.75 * Math.pow(2, -e[1] / l.fade)) * edge(l, e[3]))
   }
   return lutAt(data, 3, 0)
+}
+
+// ---- IFS の点の色（文書 3 の F8。計算エンジンの ifs_shades の色の位置 0〜1 を主の配色に写す） ----
+
+/**
+ * IFS の点ごとの色（sRGB の 0〜1 を 3 つずつ）。色の位置 s（写像の番号の並び）を主の配色（無ければ色相の環）の表で読み、
+ * 向きを逆にするなら 1 − s。点の群（F5）と同じ配色の表を使う
+ */
+export function pointColors(shade: ArrayLike<number>, o: FractalOptions | undefined): Float32Array {
+  const data = lutData(o, 'escape')
+  const out = new Float32Array(shade.length * 3)
+  for (let i = 0; i < shade.length; i++) {
+    const s = Math.min(1, Math.max(0, Number.isFinite(shade[i]) ? shade[i] : 0))
+    const c = lutAt(data, 0, o?.reverse ? 1 - s : s)
+    out[3 * i] = linearToSrgb(c[0])
+    out[3 * i + 1] = linearToSrgb(c[1])
+    out[3 * i + 2] = linearToSrgb(c[2])
+  }
+  return out
 }
 
 // ---- 自分で作った配色の棚（ブラウザに保存。グラフの保存とは別。文書 17 の自分のサンプルの棚と同じ考え） ----

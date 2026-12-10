@@ -28,6 +28,7 @@ import init, {
   conformal_style,
   epicycles_style,
   ifs_style,
+  ifs_shades,
   hyperbolic_style,
   boundary_style,
   integral_view_style,
@@ -286,6 +287,8 @@ function forget(itemId: number) {
 
 /** 陰関数・範囲で重ねた立体の中身（切り口の位置だけが変わったとき、ふただけを作り直す）と、ふたの細かさ */
 const fields = new Map<number, { source: CapSource; resolution: number }>()
+/** IFS の行の点ごとの色の位置（文書 3 の F8。式の番号 → ifs_shades） */
+const ifsShadeOf = new Map<number, Float32Array>()
 
 /** 時間の内訳を数える入れ物（`PlotTiming` の eval, mesh, lod, copy） */
 type Tally = { eval: number; mesh: number; lod: number; copy: number }
@@ -773,6 +776,10 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       // 注目する点（陽関数の極値・零点。頼んだときだけ。plot のすぐ後に読む）
       poi = last_poi()
       verticalOf.set(itemId, req.flat && last_uses_vertical())
+      // IFS の点ごとの色の位置（文書 3 の F8。plot のすぐ後に読む。回して射影し直すときも同じ点の並びなので覚えておく）
+      const shade = ifs_shades()
+      if (shade.length > 0) ifsShadeOf.set(itemId, shade)
+      else ifsShadeOf.delete(itemId)
       if (req.flags & PLOT_SEQUENCE_TABLE) sequenceTable = take_sequence_table()
       lastDefs.set(itemId, { used: r.used_defs.split(',').filter((s) => s !== ''), name: r.def_name || null, ode: r.ode_states.split(',').filter((s) => s !== ''), odeVar: r.ode_var || undefined, odeT0: r.ode_t0 })
       wall = performance.now() - w0
@@ -1077,6 +1084,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(dimensionAvailable ? { dimensionAvailable } : {}),
       ...(dimension.length > 0 ? { dimension } : {}),
       ...(dimensionNote ? { dimensionNote } : {}),
+      ...(ifsShadeOf.has(itemId) ? { ifsShade: ifsShadeOf.get(itemId)!.slice() } : {}),
       ...originOf(g),
       ...(geodesic.length > 0 ? { geodesic } : {}),
       ...(geodesicVars ? { geodesicVars: geodesicVars.split(',') } : {}),

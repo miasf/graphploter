@@ -2286,3 +2286,39 @@ fn f8_speed_counts_are_continuous_for_linear_convergence() {
     assert!(steps > 0.5, "2 次の式の ν は段で跳ぶ: {steps}");
     assert!(jump < 0.05, "ν₁ の隣の画素との差の最大 {jump}");
 }
+
+#[test]
+fn f8_ifs_point_shades() {
+    // IFS の点の色の位置（文書 3 の F8）: 写像の番号の並び s ← (s + k/(m−1))/2。カントール集合では左の写像 f が 0、右の g が 1 なので、
+    // 色の位置は x と同じ順に並ぶ（どちらも番号の並びの辞書式の順）
+    let cantor = "f(x) = x/3\ng(x) = x/3 + 2/3";
+    let pts = ifs_points("@ifs(f, g, 6)", cantor, &[]).unwrap();
+    let sh = graph_core::ifs::take_shades();
+    assert_eq!(sh.len(), pts.len());
+    let mut by_x: Vec<(f64, f32)> = pts.iter().map(|p| p[0]).zip(sh.iter().copied()).collect();
+    by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert!(by_x.windows(2).all(|w| w[1].1 > w[0].1), "深さの点の色が x の順でない");
+    // 左端（全部 f）は 0.5 · 2⁻⁶、右端（全部 g）は 1 − 0.5 · 2⁻⁶
+    assert!((by_x[0].1 - 0.5 / 64.0).abs() < 1e-6 && (by_x[63].1 - (1.0 - 0.5 / 64.0)).abs() < 1e-6, "{:?}", (by_x[0], by_x[63]));
+    // 取り出すのは 1 回だけ
+    assert!(graph_core::ifs::take_shades().is_empty());
+    // カオス・ゲームも同じ順（100 回の助走の後なので、並びの違いは 2⁻¹⁰⁰ より小さい所だけ）
+    let pts = ifs_points("@ifs(f, g)", cantor, &[]).unwrap();
+    let sh = graph_core::ifs::take_shades();
+    assert_eq!(sh.len(), pts.len());
+    assert!(sh.iter().all(|&s| (0.0..=1.0).contains(&s)));
+    let mut by_x: Vec<(f64, f32)> = pts.iter().map(|p| p[0]).zip(sh.iter().copied()).collect();
+    by_x.sort_by(|a, b| a.0.total_cmp(&b.0));
+    assert!(by_x.windows(2).all(|w| w[1].1 >= w[0].1 - 1e-6), "カオス・ゲームの点の色が x の順でない");
+    // シェルピンスキーの三角形: 点の数と同じ数で、写像ごとの小さな三角形に k/2 のまわりの色（最後の写像 k の重みが 1/2 なので [k/4, k/4 + 1/2]）
+    let pts = ifs_points("@ifs(f, g, h)", SIERPINSKI, &[]).unwrap();
+    let sh = graph_core::ifs::take_shades();
+    assert_eq!(sh.len(), pts.len());
+    let (f, _) = ifs("@ifs(f, g, h)", SIERPINSKI, &[]).unwrap();
+    let (p2, s2) = graph_core::ifs::chaos_game_shaded(&f, 3000, SEED).unwrap();
+    assert_eq!(chaos_game(&f, 3000, SEED).unwrap(), p2, "色の位置を付けても点は同じ");
+    assert_eq!(s2.len(), 3000);
+    let lo = s2.iter().cloned().fold(1.0f32, f32::min);
+    let hi = s2.iter().cloned().fold(0.0f32, f32::max);
+    assert!(lo < 0.05 && hi > 0.95, "色の位置が 0〜1 に広がらない: {lo}〜{hi}");
+}
