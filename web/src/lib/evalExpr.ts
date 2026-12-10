@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { definitions, drag_handles, escape_pick, eval_range, newton_pick, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
+import init, { converge_pick, definitions, drag_handles, escape_pick, eval_range, newton_pick, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
@@ -196,6 +196,27 @@ export function newtonPick(v: PickView, x: number, y: number, onReady: () => voi
     const out = newton_pick(v.source, Object.keys(v.params).join(','), new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im])), x, y)
     if (out.length < 3) return 'none'
     return { k: out[0], nu: out[1], max: out[2], re: out[3] ?? NaN, im: out[4] ?? NaN }
+  } catch {
+    return 'none'
+  }
+}
+
+/**
+ * 収束の図（文書 3 の F6 の 3）の点 (x, y) を初項の点にした行き先（画面のスレッドの WASM で、基準の実装を 1 点だけ）。
+ * 結果: 着いた回数 k・ν・上限 N・周期 p・収束先 (re, im)（周期軌道なら偏角の最も小さい点。着かなければ k = −1）/ 計算できない（'none'）/ WASM の準備待ち（null）
+ */
+export function convergePick(
+  v: PickView,
+  x: number,
+  y: number,
+  onReady: () => void,
+): { k: number; nu: number; max: number; p: number; re: number; im: number } | 'none' | null {
+  if (!ready(onReady)) return null
+  try {
+    definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
+    const out = converge_pick(v.source, Object.keys(v.params).join(','), new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im])), x, y)
+    if (out.length < 3) return 'none'
+    return { k: out[0], nu: out[1], max: out[2], p: out[3] ?? 1, re: out[4] ?? NaN, im: out[5] ?? NaN }
   } catch {
     return 'none'
   }

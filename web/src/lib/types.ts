@@ -114,6 +114,8 @@ export type FractalOptions = {
   box?: [number, number, number, number]
   /** 始めの点の横・縦の数（上限なし。決めたこと 3）。無ければ 256 × 256 */
   grid?: [number, number]
+  /** 2 変数のニュートン法（文書 3 の F6 の 2）の X = 0・Y = 0 の曲線と根を重ねるか（false なら重ねない。無ければ重ねる） */
+  curves?: false
 }
 
 /** ベクトル場の見た目（計画 M8・文書 4 の B3）。古い保存データには無い項目がある */
@@ -1244,6 +1246,8 @@ export interface PlotRequest {
    * 計算エンジンは GLSL に移せない式だけ、点の群の軌道を前もって計算する（無ければ固定の見せ方）
    */
   iterate?: { rect: number[]; nx: number; ny: number }
+  /** 2 変数のニュートン法（文書 3 の F6 の 2）に X = 0・Y = 0 の曲線と根を重ねるか（無ければ重ねる） */
+  newtonCurves?: boolean
   /**
    * 集合の見せ方（文書 11 の PT0・PT1。paint: 2D の領域の内部・境界・外部を塗り分ける。
    * probe: 点を調べる欄（点・半径・距離の種類を改行でつないだ計算エンジンの式。空なら調べない）。

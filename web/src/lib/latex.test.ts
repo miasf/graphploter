@@ -82,6 +82,10 @@ const cases: [string, string][] = [
   ['\\operatorname{newton}\\left(f,50\\right)', '@newton (f,50)'],
   // 反復の写像で点の群を動かす（文書 3 の F5）
   ['\\operatorname{iterate}\\left(g,40\\right)', '@iterate (g,40)'],
+  // 一般化ニュートン法と収束の図（文書 3 の F6）: 緩和係数 a・2 変数の組・converge
+  ['\\operatorname{newton}\\left(f,50,0.5\\right)', '@newton (f,50,0.5)'],
+  ['\\operatorname{newton}\\left(\\left(X,Y\\right),40\\right)', '@newton ((X,Y),40)'],
+  ['\\operatorname{converge}\\left(z_0,100\\right)', '@converge (z_0,100)'],
   // L システム（文書 3 の I0）: lsystem の引数の \text{…} は文字列 "…"（空白は読み飛ばす）。角度の度は ^{\circ}
   [String.raw`\operatorname{lsystem}\left(\text{F},\ \text{F=F+F--F+F},\ 60^{\circ},\ 4\right)`, '@lsystem ("F", "F=F+F--F+F", 60^(°), 4)'],
   [String.raw`\operatorname{lsystem}\left(\text{FX},\text{X = X+YF+, Y=-FX-Y},90^\circ,n\right)`, '@lsystem ("FX","X=X+YF+,Y=-FX-Y",90^(°),n)'],

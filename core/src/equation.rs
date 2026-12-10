@@ -929,6 +929,8 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             "@newton" => return crate::fractal::newton_line(source, params, space),
             // 反復の写像で点の群を動かす（文書 3 の F5）
             "@iterate" => return crate::fractal::iterate_line(source, params, space),
+            // 収束で塗る一般の反復（文書 3 の F6 の 3）
+            "@converge" => return crate::fractal::converge_line(source, params, space),
             // IFS（文書 3 の I1）
             "@ifs" => return crate::ifs::ifs_line(source, params),
             "@recurrence" => return recurrence_line(source, params),

@@ -17,6 +17,10 @@
  * 計算エンジンが先に求めた根（uniform の uRoots。偏角の順）のどれかとの距離が ε 未満になった最初の k（0 ≤ k ≤ N）で止める。
  * 色相は根の番号で等分（ずれで回す）、明るさは k をなめらかにした ν で 0.25 + 0.75 · 2^(−ν / fade)（fade 回で半分ほど）。N 回で着かなければ内側の色
  *
+ * 色相は根ごとの表 uRootHue（ニュートン法は 番号 / 根の数）。収束の図（文書 3 の F6 の 3。`@converge`）も同じ fNewton で、根の代わりに収束先の点
+ * （周期軌道の点も）を uRoots に入れ、同じ軌道の点に同じ色相を入れる。規則が座標を使う形（点ごとの収束。uSelf = 1）は、
+ * |z_{k+1} − z_k| < ε になった最初の k（0 ≤ k < N）で止め、番号は 0
+ *
  * ジュリア集合の小窓（文書 3 の F4。#define F_JULIA。juliaWindow.ts）: マンデルブロ集合の形の行の同じ GLSL を使い、初項を画素の点 z₀ = q、
  * 規則の座標を 1 点 c（uniform の uJulia）にする（fStep(z, c)。fStart は呼ばない）。c は uniform だけで変わり、GLSL を作り直さない
  */
@@ -54,6 +58,11 @@ export interface FractalInfo {
   kind?: 'newton' | 'iterate'
   roots?: number[]
   eps?: number
+  /** 根（収束先の点）ごとの色相（0〜1）。無ければ 番号 / 根の数（ニュートン法） */
+  hues?: number[]
+  /** 収束の図（文書 3 の F6 の 3）か。own なら規則が座標を使う形（点ごとの収束: |z_{k+1} − z_k| < ε で着いたとみなす） */
+  converge?: boolean
+  own?: boolean
   /** ジュリア集合の小窓（文書 3 の F4）に使える行か（初項が座標を使わず規則が座標を使う・GPU で描ける） */
   julia?: boolean
   /** 動きの見せ方（文書 3 の F5）で GLSL に移せない式の、計算エンジンが前もって計算した点の群の軌道 */
@@ -89,6 +98,9 @@ export interface FractalUniforms {
   uRootCount: { value: number }
   uEps: { value: number }
   uFade: { value: number }
+  /** 根ごとの色相（0〜1。16 個分）と、点ごとの収束か（1 なら |z_{k+1} − z_k| < ε。F6 の 3） */
+  uRootHue: { value: number[] }
+  uSelf: { value: number }
   /** ジュリア集合の小窓（F_JULIA のときだけ）: 規則の座標に入れる点 c（Re, Im） */
   uJulia: { value: THREE.Vector2 }
 }
@@ -147,6 +159,8 @@ vec2 fEscape(vec2 q) {
 uniform vec2 uRoots[16];
 uniform int uRootCount;
 uniform float uEps;
+uniform float uRootHue[16];
+uniform int uSelf;
 #ifdef F_TEXTURE
 // 予備の画像（CPU の基準の実装の [根の番号, ν]）の、点 q を含む画素の値 (番号, k の見当, ν)。画像の外は −2（塗らない）
 vec3 fNewton(vec2 q) {
@@ -158,12 +172,26 @@ vec3 fNewton(vec2 q) {
 }
 #else
 // z₀ = fStart(q) から z_k を順に調べ、最も近い根との距離が ε 未満になった最初の k（0 ≤ k ≤ N）で (根の番号, k, ν)。
-// ν = k − log₂(ln|z_k − r| / ln ε) を [max(k − 1, 0), k] に収める（2 次の収束で続く）。着かない・値があふれたら (−1, −1, −1)
+// ν = k − log₂(ln|z_k − r| / ln ε) を [max(k − 1, 0), k] に収める（2 次の収束で続く）。着かない・値があふれたら (−1, −1, −1)。
+// 点ごとの収束（uSelf = 1。F6 の 3）は、|z_{k+1} − z_k| < ε になった最初の k（0 ≤ k < N）で (0, k, ν)（ν は |z_{k+1} − z_k| で同じ式）
 vec3 fNewton(vec2 q) {
   vec2 z = fStart(q);
   float eps2 = uEps * uEps;
   for (int k = 0; k <= 100000; k++) {
     if (isnan(z.x) || isnan(z.y) || isinf(z.x) || isinf(z.y)) break;
+    if (uSelf == 1) {
+      if (k >= uMaxIter) break;
+      vec2 zn = fStep(z, q);
+      vec2 dz = zn - z;
+      float s2 = dot(dz, dz);
+      if (s2 < eps2) {
+        float fk = float(k);
+        float nu = fk - log2(0.5 * log(max(s2, 1e-30)) / log(uEps));
+        return vec3(0.0, fk, clamp(nu, max(fk - 1.0, 0.0), fk));
+      }
+      z = zn;
+      continue;
+    }
     float best = 1e38;
     int bi = -1;
     for (int r = 0; r < 16; r++) {
@@ -221,7 +249,7 @@ void main() {
     vec3 e = fNewton(q);
     if (e.x < -1.5) continue;
     hit += 1.0;
-    col += e.x < 0.0 ? uInside : fPalette(fract(e.x / float(max(uRootCount, 1)) + uShift)) * (0.25 + 0.75 * exp2(-e.z / uFade));
+    col += e.x < 0.0 ? uInside : fPalette(fract(uRootHue[int(e.x + 0.5)] + uShift)) * (0.25 + 0.75 * exp2(-e.z / uFade));
 #else
     vec2 e = fEscape(q);
     if (e.x < -1.5) continue;
@@ -278,6 +306,8 @@ export function fractalMaterial(info: FractalInfo, julia = false): THREE.ShaderM
     uRootCount: { value: 0 },
     uEps: { value: 1e-4 },
     uFade: { value: FRACTAL_DEFAULTS.fade },
+    uRootHue: { value: new Array(FRACTAL_MAX_ROOTS).fill(0) },
+    uSelf: { value: 0 },
     uJulia: { value: new THREE.Vector2() },
   }
   const head =
@@ -316,6 +346,8 @@ export function setFractalUniforms(u: FractalUniforms, info: FractalInfo) {
   const count = Math.min(FRACTAL_MAX_ROOTS, Math.floor(roots.length / 2))
   for (let k = 0; k < FRACTAL_MAX_ROOTS; k++) u.uRoots.value[k].set(k < count ? roots[2 * k] : 0, k < count ? roots[2 * k + 1] : 0)
   u.uRootCount.value = count
+  u.uRootHue.value = rootHues(info, count)
+  u.uSelf.value = info.own ? 1 : 0
   if (info.eps !== undefined) u.uEps.value = info.eps
   const r = info.raster
   if (r) {
@@ -325,6 +357,17 @@ export function setFractalUniforms(u: FractalUniforms, info: FractalInfo) {
     u.uTexRect.value.set(r.rect[0], r.rect[2], r.rect[1] - r.rect[0], r.rect[3] - r.rect[2])
     u.uTexSize.value.set(r.w, r.h)
   }
+}
+
+/**
+ * 根（収束先の点）ごとの色相（16 個分。0〜1）。計算エンジンが表を返していればそれ、無ければ 番号 / 根の数（ニュートン法の図。F3 と同じ）。
+ * 点ごとの収束（own）は 1 色（0）
+ */
+export function rootHues(info: Pick<FractalInfo, 'hues' | 'own'>, count: number): number[] {
+  const out = new Array(FRACTAL_MAX_ROOTS).fill(0)
+  if (info.own) return out
+  for (let k = 0; k < count; k++) out[k] = info.hues?.[k] ?? k / Math.max(count, 1)
+  return out
 }
 
 /** 色の設定（式の ⚙）を uniform にする（計算し直さない）。周期は 0 より大きく、ずれは 0〜1 */

@@ -21,6 +21,7 @@ import init, {
   geodesic_spec,
   fractal_style,
   iterate_style,
+  newton_style,
   weierstrass_style,
   conformal_style,
   epicycles_style,
@@ -209,7 +210,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   // 流れの絵（吸引域・FTLE）の 3 次元の断面（文書 10 の SL9）は、切り口の位置で画像が変わる。覚えた解曲線を新しい位置で切り直すだけ
   // （下の project）では画像が付かないので、切り口のときは位置も入れる（2 つの状態の式は位置で頼み直されないので、今と同じ）
   const flowPos = req.flow && req.flat && req.flatSlice ? (req.flatPos ?? 0) : null
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true]
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -509,6 +510,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       fractal_style(req.fractal?.radius ?? 0)
       // 点の群を動かす見せ方（文書 3 の F5。この plot の 1 回だけ効く。GLSL に移せない式だけ、軌道を前もって計算する）
       iterate_style(!!req.iterate, new Float64Array(req.iterate?.rect ?? []), req.iterate?.nx ?? 0, req.iterate?.ny ?? 0)
+      // 2 変数のニュートン法の X = 0・Y = 0 の曲線と根を重ねるか（文書 3 の F6 の 2。この plot の 1 回だけ効く。既定は重ねる）
+      newton_style(req.newtonCurves ?? true)
       weierstrass_style(req.weierstrassPolar ?? false)
       conformal_style(req.conformal?.polar ?? false, req.conformal?.lines ?? 16)
       epicycles_style(req.epicyclesByK ?? false)
@@ -965,6 +968,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const fi = r.fractal_info()
     const fri = fi.length >= 4 ? r.fractal_raster_info() : new Float64Array(0)
     const newton = fi.length >= 5 && fi[0] === 1
+    // 収束の図（F6 の 3）は [3, N, ε, 点ごとの収束か, 点の数 m, 点の Re, Im, …, 点ごとの軌道の番号 …]。材質はニュートン法と同じ（色相は軌道ごと）
+    const converge = fi.length >= 5 && fi[0] === 3
     // 反復の写像の行（F5）は [2, N, 0, 0]。動きの見せ方で GLSL に移せない式は、前もって計算した軌道 [nx, ny, N, x₀, x₁, y₀, y₁, 根の番号つき]
     const iterate = fi.length >= 4 && fi[0] === 2
     const fmi = fi.length >= 4 ? r.fractal_motion_info() : new Float64Array(0)
@@ -973,9 +978,10 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ? {
             glsl: r.fractal_glsl(),
             maxIter: fi[1],
-            radius: newton ? 0 : fi[2],
-            degree: fi[3],
+            radius: newton || converge ? 0 : fi[2],
+            degree: newton || converge ? 0 : fi[3],
             ...(newton ? { kind: 'newton' as const, eps: fi[2], roots: Array.from(fi.subarray(5, 5 + 2 * fi[4])) } : {}),
+            ...(converge ? convergeInfo(fi) : {}),
             ...(iterate ? { kind: 'iterate' as const } : {}),
             ...(fmi.length === 8
               ? {
@@ -1166,5 +1172,23 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       localJobs.delete(req.itemId)
       job.run()
     }, localDelay)
+  }
+}
+
+/**
+ * 収束の図（文書 3 の F6 の 3）の fractal_info [3, N, ε, 点ごとの収束か, 点の数 m, 点の Re, Im, …, 点ごとの軌道の番号 …] を読む。
+ * 色相は軌道ごとに等分（同じ軌道の点は同じ色）。材質はニュートン法の図と同じ（kind 'newton'）
+ */
+function convergeInfo(fi: Float64Array) {
+  const m = fi[4]
+  const groups = Array.from(fi.subarray(5 + 2 * m, 5 + 3 * m))
+  const count = groups.length > 0 ? Math.max(...groups) + 1 : 0
+  return {
+    kind: 'newton' as const,
+    converge: true,
+    own: fi[3] === 1,
+    eps: fi[2],
+    roots: Array.from(fi.subarray(5, 5 + 2 * m)),
+    hues: groups.map((g) => g / Math.max(count, 1)),
   }
 }

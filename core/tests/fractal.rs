@@ -3,6 +3,7 @@
 //! F2: 2D の画素ごとの脱出時間の図（GLSL の組み立て・スライダーの uniform・予備の画像・1 点の値）
 //! I4: 次元を測る（ボックス計数・相似次元）
 //! F5: 反復の写像で点の群を動かす（基準の軌道・動きの見せ方の CPU の道）
+//! F6: 一般化ニュートン法と収束の図（緩和係数 a・2 変数のニュートン法・converge）
 
 use graph_core::eval::Params;
 use graph_core::fractal::{degree, escape_at, escape_raster, escape_rule_of_line, EscapeRule};
@@ -1485,3 +1486,324 @@ fn f5_plot_hands_over_the_motion() {
     assert!(roots.iter().filter(|&&r| r >= 0.0).count() >= 30, "{roots:?}");
 }
 
+
+// ---- F6: 一般化ニュートン法と収束の図（緩和係数 a・2 変数のニュートン法・converge） ----
+
+use graph_core::fractal::{
+    converge_at, converge_gpu_of_line, converge_raster, converge_rule_of_line, converge_targets, converge_values, motion_path, MotionStyle,
+};
+
+/// 2D 表示（flat）で行 `source` を描く。`curves` は 2 変数のニュートン法の曲線を重ねるか（newton_style）
+fn f6_plot(source: &str, defs: &str, names: &str, values: &[f64], curves: bool) -> graph_core::MeshResult {
+    graph_core::newton_style(curves);
+    f3_plot(source, defs, names, values, true)
+}
+
+/// 表示範囲 rect を w × h 画素に分けた画素の中心
+fn f6_pixels(rect: [f64; 4], w: usize, h: usize) -> (Vec<f64>, Vec<f64>) {
+    let [x0, x1, y0, y1] = rect;
+    let mut xs = Vec::with_capacity(w * h);
+    let mut ys = Vec::with_capacity(w * h);
+    for j in 0..h {
+        for i in 0..w {
+            xs.push(x0 + (i as f64 + 0.5) * (x1 - x0) / w as f64);
+            ys.push(y0 + (j as f64 + 0.5) * (y1 - y0) / h as f64);
+        }
+    }
+    (xs, ys)
+}
+
+#[test]
+fn f6_relaxation_keeps_attracting_roots() {
+    // a = 1.7（|1 − a| = 0.7）・0.7 + 0.9i（|1 − a| ≈ 0.949）: 根は a = 1 と同じ 3 つ（a を入れた規則が引き付ける）
+    for a in ["1.7", "0.7 + 0.9i"] {
+        let r = f3_rule(&format!("@newton(f, 50, {a})"), CUBIC, &[]).unwrap();
+        let roots = newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]);
+        assert_eq!(roots.len(), 3, "a = {a}: {roots:?}");
+        for (got, want) in roots.iter().zip(cube_roots_of_unity()) {
+            assert!((got - want).norm() < 1e-10, "a = {a}: {got} ≠ {want}");
+        }
+        // 1 次の収束: 1 の近くの点も 1 回では着かず、何回もかかる（a = 1 なら 2 次の収束で数回。|1 − a| ≈ 0.949 では 100 回を超える）
+        let v = newton_values(&r.rule, &roots, &[1.3], &[0.0], 1000);
+        let v1 = newton_values(&f3_rule("@newton(f, 50)", CUBIC, &[]).unwrap().rule, &roots, &[1.3], &[0.0], 50);
+        assert_eq!(v.root[0], 1, "a = {a}");
+        assert!(v.count[0] > v1.count[0] + 3, "a = {a}: {} 回（a = 1 は {} 回）", v.count[0], v1.count[0]);
+    }
+    // a = 2.5（|1 − a| = 1.5）・a = 2（|1 − a| = 1。中立）: 単根は引き付けないので根が無く、「根に着く点がありません」
+    for (a, rho) in [("2.5", "1.5"), ("2", "1")] {
+        let r = f3_rule(&format!("@newton(f, 50, {a})"), CUBIC, &[]).unwrap();
+        assert!(newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]).is_empty(), "a = {a}");
+        let m = f6_plot(&format!("@newton(f, 50, {a})"), CUBIC, "", &[], true);
+        let kind = m.kind();
+        assert!(kind.contains(&format!("根に着く点がありません（|1 − a| = {rho} ≥ 1）")), "{kind}");
+        assert!(kind.contains("単根は点を引き付けません"), "{kind}");
+        assert_eq!(m.fractal_info()[4], 0.0);
+    }
+    // 説明: a を書いた行は「a = 1.7」と 1 次の収束の一言。a を書かない行は今までどおり（F3）
+    let kind = f6_plot("@newton(f, 50, 1.7)", CUBIC, "", &[], true).kind();
+    assert!(kind.starts_with("ニュートン法（f(z) = 0・50 回まで・a = 1.7・根 3 個）"), "{kind}");
+    assert!(kind.contains("|1 − a| = 0.7 倍になる 1 次の収束"), "{kind}");
+    let kind = f6_plot("@newton(f, 50, 0.7 + 0.9i)", CUBIC, "", &[], true).kind();
+    assert!(kind.contains("a = 0.7 + 0.9i"), "{kind}");
+    assert_eq!(f6_plot("@newton(f, 50)", CUBIC, "", &[], true).kind(), "ニュートン法（f(z) = 0・50 回まで・根 3 個）");
+}
+
+#[test]
+fn f6_double_root_converges_twice_as_fast_with_a_two() {
+    // (z − 1)²(z + 1): 2 重根 1 では g′(1) = 1 − a/2。a = 1 は 1 次の収束（1/2 倍ずつ）、a = 2 は 2 次の収束に戻る（重根の修正ニュートン法）
+    let defs = "f(z) = (z - 1)^2 (z + 1)";
+    let starts: [(f64, f64); 6] = [(1.5, 0.3), (2.0, 0.0), (3.0, 0.0), (0.5, 0.2), (1.2, -0.1), (1.0, 0.8)];
+    let (xs, ys): (Vec<f64>, Vec<f64>) = starts.iter().copied().unzip();
+    let count = |a: &str| {
+        let r = f3_rule(&format!("@newton(f, 200, {a})"), defs, &[]).unwrap();
+        let roots = newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]);
+        let one = roots.iter().position(|z| (z - 1.0).norm() < 1e-4).expect("根 1");
+        let v = newton_values(&r.rule, &roots, &xs, &ys, 200);
+        assert!(v.root.iter().all(|&k| k == one as i32), "a = {a}: {:?}", v.root);
+        v.count.iter().map(|&k| f64::from(k)).sum::<f64>()
+    };
+    let (k1, k2) = (count("1"), count("2"));
+    println!("(z − 1)²(z + 1) の z = 1 への回数の合計: a = 1 で {k1}・a = 2 で {k2}");
+    assert!(k2 <= k1 / 2.0, "a = 2: {k2}、a = 1: {k1}");
+    // a = 2.5: 単根 −1 は引き付けない（|1 − a| = 1.5）が、2 重根 1 は引き付ける（|1 − a/2| = 0.25）
+    let r = f3_rule("@newton(f, 200, 2.5)", defs, &[]).unwrap();
+    let roots = newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(roots.len(), 1, "{roots:?}");
+    assert!((roots[0] - 1.0).norm() < 1e-4);
+}
+
+#[test]
+fn f6_relaxation_slider_is_a_uniform() {
+    // 緩和係数のスライダー a は uniform（値を変えても GLSL は同じ）。複素数のスライダーなら a・a.im の 2 つ
+    let gpu = |a: (f64, f64), complex: &[&str]| {
+        let p: Params = [("a".to_string(), Complex64::new(a.0, a.1))].into_iter().collect();
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(CUBIC, &p));
+        let complex: Vec<String> = complex.iter().map(|s| s.to_string()).collect();
+        newton_gpu_of_line("@newton(f, 50, a)", &p, &complex).unwrap()
+    };
+    let (g1, g2) = (gpu((1.7, 0.0), &[]), gpu((0.5, 0.0), &[]));
+    assert_eq!(g1.glsl, g2.glsl);
+    assert_eq!((g1.params.as_slice(), g2.values.as_slice()), (["a".to_string()].as_slice(), [0.5].as_slice()));
+    let (c1, c2) = (gpu((0.7, 0.9), &["a"]), gpu((1.2, -0.3), &["a"]));
+    assert_eq!(c1.glsl, c2.glsl);
+    assert_eq!(c1.params, ["a", "a.im"]);
+    assert_eq!(c2.values, [1.2, -0.3]);
+    // a を書かない行の GLSL は F3 と同じ（a = 1 を掛けない）。a = 1 と書いた行も同じ規則
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(CUBIC, &p));
+    let plain = newton_gpu_of_line("@newton(f, 50)", &p, &[]).unwrap();
+    assert!(!plain.glsl.contains("uParam"), "{}", plain.glsl);
+    let r = f3_rule("@newton(f, 50, a)", CUBIC, &[("a", 1.7)]).unwrap();
+    assert_eq!(r.relax, Complex64::new(1.7, 0.0));
+    assert_eq!(newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]).len(), 3);
+}
+
+#[test]
+fn f6_newton_errors() {
+    let err = |line: &str, defs: &str| compile(line, defs, &[]).unwrap_err();
+    assert!(err("@newton(f, 50, 0)", CUBIC).contains("緩和係数 a は 0 以外にしてください"));
+    assert!(err("@newton(f, 50, x)", CUBIC).contains("緩和係数 a は、数とスライダーだけで書いてください"));
+    assert!(err("@newton(f, 50, 1, 2)", CUBIC).contains("newton(f, 50) のように"));
+    let two = "X(x, y) = x^2 + y - 1\nY(x, y) = y^2 - x";
+    assert!(err("@newton((X, W), 50)", two).contains("2 変数のニュートン法の W が関数として定義されていません"));
+    assert!(err("@newton((X, f), 50)", &format!("{two}\n{CUBIC}")).contains("2 変数のニュートン法の f は 2 変数の関数にしてください（引数が 1 個あります）"));
+    assert!(err("@newton(X, 50)", two).contains("1 変数の関数にしてください（引数が 2 個あります）。2 変数なら newton((X, Y), 50)"));
+    assert!(err("@newton((X, Y), 50)", "X(a, b) = a + b\nY(a, b) = a - y").contains("座標 x・y は使えません"));
+    assert!(err("@newton((X, Y), 50)", "X(a, b) = 1\nY(a, b) = 2").contains("定数の関数には根がありません"));
+}
+
+#[test]
+fn f6_two_variable_newton_matches_one_variable() {
+    // (x³ − 3xy² − 1, 3x²y − y³) は z³ − 1 の実部・虚部（正則）なので、J⁻¹(X, Y) = f/f′ で、根も塗りも 1 変数の z³ − 1 と同じ
+    let two = "X(x, y) = x^3 - 3x y^2 - 1\nY(x, y) = 3x^2 y - y^3";
+    let rect = [-2.0, 2.0, -1.5, 1.5];
+    let r2 = f3_rule("@newton((X, Y), 50)", two, &[]).unwrap();
+    let r1 = f3_rule("@newton(f, 50)", CUBIC, &[]).unwrap();
+    let roots2 = newton_roots(&r2, rect);
+    let roots1 = newton_roots(&r1, rect);
+    assert_eq!(roots2.len(), 3, "{roots2:?}");
+    for (a, b) in roots2.iter().zip(&roots1) {
+        assert!((a - b).norm() < 1e-10, "{a} ≠ {b}");
+    }
+    let (xs, ys) = f6_pixels(rect, 160, 120);
+    let v2 = newton_values(&r2.rule, &roots2, &xs, &ys, 50);
+    let v1 = newton_values(&r1.rule, &roots1, &xs, &ys, 50);
+    let same = v1.root.iter().zip(&v2.root).filter(|(a, b)| a == b).count();
+    let rate = same as f64 / xs.len() as f64;
+    println!("2 変数と 1 変数の z³ − 1 の根の番号の一致: {:.3} %", rate * 100.0);
+    assert!(rate >= 0.99, "{rate}");
+    // 緩和係数も同じ形（a = 0.7 + 0.9i）
+    let r2 = f3_rule("@newton((X, Y), 50, 0.7 + 0.9i)", two, &[]).unwrap();
+    let r1 = f3_rule("@newton(f, 50, 0.7 + 0.9i)", CUBIC, &[]).unwrap();
+    let v2 = newton_values(&r2.rule, &roots1, &xs, &ys, 50);
+    let v1 = newton_values(&r1.rule, &roots1, &xs, &ys, 50);
+    let same = v1.root.iter().zip(&v2.root).filter(|(a, b)| a == b).count();
+    assert!(same as f64 / xs.len() as f64 >= 0.99, "{same}");
+    // 書き方の空白（画面の \operatorname{newton}\left(\left(X,Y\right),40\right) は @newton ((X,Y),40) で来る）
+    assert!(compile("@newton ((X,Y),40)", two, &[]).unwrap().starts_with("ニュートン法（X = Y = 0・2 変数・40 回まで"));
+}
+
+#[test]
+fn f6_two_variable_roots_are_the_curve_intersections() {
+    // (x² + y − 1, y² − x): 根の数は X = 0 と Y = 0 の交点の数と同じ。交点は x = y²、y⁴ + y − 1 = 0 の実数の解（符号の変わり目で数える）
+    let two = "X(x, y) = x^2 + y - 1\nY(x, y) = y^2 - x";
+    let quartic = |y: f64| y.powi(4) + y - 1.0;
+    let crossings = (0..20_000).filter(|&k| {
+        let (a, b) = (-10.0 + k as f64 * 1e-3, -10.0 + (k + 1) as f64 * 1e-3);
+        quartic(a).signum() != quartic(b).signum()
+    });
+    let crossings = crossings.count();
+    let r = f3_rule("@newton((X, Y), 50)", two, &[]).unwrap();
+    let roots = newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(roots.len(), crossings, "{roots:?}");
+    assert_eq!(roots.len(), 2);
+    for z in &roots {
+        let (x, y) = (z.re, z.im);
+        assert!((x * x + y - 1.0).abs() < 1e-10 && (y * y - x).abs() < 1e-10, "{z}");
+    }
+    // 2D の図: 曲線 X = 0・Y = 0 と根の点を重ねる（既定）。⚙ で切ると重ねない。どちらも画素ごとの図は同じ
+    let m = f6_plot("@newton((X, Y), 50)", two, "", &[], true);
+    assert!(m.kind().starts_with("ニュートン法（X = Y = 0・2 変数・50 回まで・根 2 個）"), "{}", m.kind());
+    let with = m.positions().len();
+    assert!(with > 100, "曲線の点 {with}");
+    assert_eq!(m.fractal_info()[4], 2.0);
+    let m = f6_plot("@newton((X, Y), 50)", two, "", &[], false);
+    assert!(m.positions().is_empty());
+    assert_eq!(m.fractal_info()[4], 2.0);
+    // その 1 回だけ効く: 次は既定（重ねる）
+    let m = f3_plot("@newton((X, Y), 50)", two, "", &[], true);
+    assert_eq!(m.positions().len(), with);
+    // det J = 0 の点（(x² + y − 1, y² − x) では 4xy + 1 = 0 の上）は値が有限でなくなり、着かない
+    let v = newton_values(&r.rule, &roots, &[0.5], &[-0.5], 50);
+    assert_eq!(v.root, [-1]);
+}
+
+const NOVA: &str = "z_(n+1) = z_(n) - (z_(n)^3 - 1)/(3 z_(n)^2) - 0.4\nz_0 = x + i y";
+
+#[test]
+fn f6_converge_finds_points_and_cycles() {
+    // Nova（a = 1・c = −0.4）: 不動点は z³ + 1.2z² − 1 = 0 の解（g′ = 2c/z）。複素数の 2 つは引き付け、実数の 1 つ（≈ 0.72）は |g′| > 1 で、
+    // その周りに周期 2 の軌道がある
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(NOVA, &p));
+    let cr = converge_rule_of_line("@converge(z_0, 100)", &p).unwrap();
+    assert!(!cr.own);
+    let at = converge_targets(&cr.rule, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(at.periods, [1, 1, 2], "{at:?}");
+    assert_eq!(at.group, [0, 1, 2, 2]);
+    let g = |z: Complex64| z - (z * z * z - 1.0) / (3.0 * z * z) - 0.4;
+    for z in &at.points[..2] {
+        assert!((g(*z) - z).norm() < 1e-8, "不動点 {z}");
+        assert!((2.0 * -0.4 / z).norm() < 1.0, "引き付ける {z}");
+        assert!((z.powi(3) + 1.2 * z * z - 1.0).norm() < 1e-8);
+    }
+    let (a, b) = (at.points[2], at.points[3]);
+    assert!((g(a) - b).norm() < 1e-7 && (g(b) - a).norm() < 1e-7 && (a - b).norm() > 0.1, "周期 2: {a}, {b}");
+    // 押した点: 収束先と回数（基準の実装と同じ）
+    let hit = converge_at(&cr, 0.5, 0.5).unwrap();
+    let v = converge_values(&cr.rule, &at.points, false, &[0.5], &[0.5], 100);
+    assert_eq!((hit.count as i32, hit.period), (v.count[0], at.periods[at.group[v.root[0] as usize] as usize]));
+    graph_core::definitions(NOVA);
+    let got = graph_core::converge_pick("@converge(z_0, 100)", "", &[], 0.5, 0.5);
+    assert_eq!(got[..4], [f64::from(hit.count), hit.nu, 100.0, f64::from(hit.period)]);
+    // 周期 2 の軌道だけの漸化式（z² − 1: 0 → −1 → 0）
+    let defs = "z_(n+1) = z_(n)^2 - 1\nz_0 = x + i y";
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    let cr = converge_rule_of_line("@converge(z_0, 100)", &p).unwrap();
+    let at = converge_targets(&cr.rule, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(at.points, [Complex64::new(0.0, 0.0), Complex64::new(-1.0, 0.0)]);
+    assert_eq!((at.group.as_slice(), at.periods.as_slice()), ([0, 0].as_slice(), [2].as_slice()));
+    // 飛んでいく点（2 → 3 → 8 → …）は着かない
+    let v = converge_values(&cr.rule, &at.points, false, &[2.0], &[0.0], 100);
+    assert_eq!(v.root, [-1]);
+}
+
+#[test]
+fn f6_converge_with_coordinates_in_the_rule() {
+    // Nova のマンデルブロ集合の形（z₀ = 1・c = x + iy）: 収束先が点ごとに違うので |z_{n+1} − z_n| < ε で着いたとみなす（番号 0）
+    let defs = "z_(n+1) = z_(n) - (z_(n)^3 - 1)/(3 z_(n)^2) + x + i y";
+    let p = params(&[("z0", 1.0)]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    let cr = converge_rule_of_line("@converge(z_0, 100)", &p).unwrap();
+    assert!(cr.own);
+    let v = converge_values(&cr.rule, &[], true, &[-0.3, 0.0], &[0.0, 0.0], 100);
+    assert_eq!(v.root, [0, 0]);
+    // c = 0 は z₀ = 1 がちょうど不動点（1 回目の変化が 0）なので k = 0
+    assert_eq!(v.count[1], 0);
+    let hit = converge_at(&cr, -0.3, 0.0).unwrap();
+    assert_eq!((hit.count as i32, hit.period), (v.count[0], 1));
+    let z = hit.point;
+    assert!((z - (z.powi(3) - 1.0) / (3.0 * z * z) - 0.3 - z).norm() < 1e-3, "{z}");
+    let m = f6_plot("@converge(z_0, 100)", defs, "z0", &[1.0, 0.0], true);
+    assert!(m.kind().starts_with("収束（z の漸化式・100 回まで・収束先は点ごと）"), "{}", m.kind());
+    assert_eq!(m.fractal_info()[..5], [3.0, 100.0, 1e-4, 1.0, 0.0]);
+}
+
+#[test]
+fn f6_converge_plot_and_errors() {
+    // 2D: [3, N, ε, 点ごとか, m, 点の Re, Im …, 軌道の番号 …]・GLSL・収束先の点・説明
+    let m = f6_plot("@converge(z_0, 100)", NOVA, "", &[], true);
+    let info = m.fractal_info();
+    assert_eq!(info[..5], [3.0, 100.0, 1e-4, 0.0, 4.0]);
+    assert_eq!(info[13..], [0.0, 1.0, 2.0, 2.0]);
+    assert!(m.fractal_glsl().contains("vec2 fStep(vec2 z, vec2 q)") && m.fractal_glsl().contains("収束"));
+    assert_eq!(m.kind(), "収束（z の漸化式・100 回まで・収束先 点 2 個・周期 2 の軌道 1 個）");
+    assert_eq!(m.positions().len() / 9, 4);
+    // 3D: 描かずに説明
+    let m = f3_plot("@converge(z_0, 100)", NOVA, "", &[], false);
+    assert!(m.fractal_info().is_empty());
+    assert!(m.kind().contains("収束の図は 2D 表示で描きます"), "{}", m.kind());
+    // GPU に移せない規則は予備の画像（[番号, ν]。基準の実装と同じ）
+    let defs = "z_(n+1) = z_(n) - (z_(n)^3 - 1)/(3 z_(n)^2) - 0.4 + 0 erf(z_(n))\nz_0 = x + i y";
+    let mut m = f6_plot("@converge(z_0, 40)", defs, "", &[], true);
+    assert!(m.fractal_glsl().is_empty());
+    let ri = m.fractal_raster_info();
+    let (w, h) = (ri[0] as usize, ri[1] as usize);
+    let info = m.fractal_info();
+    let pts: Vec<Complex64> = info[5..5 + 2 * info[4] as usize].chunks(2).map(|c| Complex64::new(c[0], c[1])).collect();
+    let nu = m.take_fractal_raster();
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    let cr = converge_rule_of_line("@converge(z_0, 40)", &p).unwrap();
+    assert_eq!(nu, converge_raster(&cr.rule, &pts, false, [-2.0, 2.0, -2.0, 2.0], w, h, 40).nu);
+    // GLSL はスライダーを uniform に（c を動かしても作り直さない）
+    let p = params(&[("c", -0.4)]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("z_(n+1) = z_(n) - (z_(n)^3 - 1)/(3 z_(n)^2) + c\nz_0 = x + i y", &p));
+    let g = converge_gpu_of_line("@converge(z_0, 100)", &p, &[]).unwrap();
+    assert_eq!(g.params, ["c"]);
+    // 誤り
+    let err = |line: &str, defs: &str| compile(line, defs, &[]).unwrap_err();
+    assert!(err("@converge(z_0)", NOVA).contains("converge(z_0, 50) のように"));
+    assert!(err("@converge(z_0, 0)", NOVA).contains("converge の回数は 1〜"));
+    assert!(err("@converge(z_0, 50)", "z_(n+1) = z_(n) + z_(n-1)\nz_0 = x\nz_1 = y").contains("converge は z_{n+1} = (z_n の式) の形の漸化式で使えます"));
+    assert!(err("@converge(w_0, 50)", NOVA).contains("数列 w の定義を追加してください"));
+}
+
+#[test]
+fn f6_motion_works_with_relaxation_and_converge() {
+    // 動きの見せ方（F5）も a 付きの規則で動く: 1 回の反復は z − a f/f′。CPU の道の行き着く根の番号は固定の見せ方と同じ
+    let defs = "f(z) = z^3 - 1 + 0 erf(z)";
+    let mut m = f5_plot("@newton(f, 30, 1.7)", defs, Some((&[-1.0, 1.0, -1.0, 1.0], 6, 6)));
+    let data = m.take_fractal_motion();
+    assert_eq!(data.len(), 2 * 36 * 31 + 36);
+    let r = f3_rule("@newton(f, 30, 1.7)", defs, &[]).unwrap();
+    let (xs, ys) = iterate_grid([-1.0, 1.0, -1.0, 1.0], 6, 6);
+    let want = iterate_positions(&IterMap::from_rule(&r.rule, IterShape::Complex), &xs, &ys, 30).unwrap();
+    assert!(data[..want.len()].iter().zip(&want).all(|(a, b)| a == b || (a.is_nan() && b.is_nan())));
+    // 1 回目の位置は z₀ − 1.7 (z₀³ − 1)/(3z₀²)
+    let z0 = Complex64::new(xs[7], ys[7]);
+    let z1 = z0 - 1.7 * (z0.powi(3) - 1.0) / (3.0 * z0 * z0);
+    assert!((f64::from(data[2 * 36 + 14]) - z1.re).abs() < 1e-5 && (f64::from(data[2 * 36 + 15]) - z1.im).abs() < 1e-5);
+    // 収束の図も動きの見せ方に使える（行き着く先の番号つき）
+    let rule = {
+        let p = params(&[]);
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(NOVA, &p));
+        converge_rule_of_line("@converge(z_0, 20)", &p).unwrap().rule
+    };
+    let at = converge_targets(&rule, [-2.0, 2.0, -2.0, 2.0]);
+    let style = MotionStyle { motion: true, rect: Some([-1.0, 1.0, -1.0, 1.0]), nx: 4, ny: 4 };
+    let path = motion_path(&rule, IterShape::Complex, Some(&at.points), &style, [-2.0, 2.0, -2.0, 2.0]).unwrap();
+    assert_eq!(path.data.len(), 2 * 16 * 21 + 16);
+    let gpu = f5_plot("@converge(z_0, 40)", NOVA, Some((&[], 8, 8)));
+    assert!(gpu.fractal_glsl().contains("fStep") && gpu.fractal_motion_info().is_empty());
+}
