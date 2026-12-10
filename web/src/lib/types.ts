@@ -635,6 +635,8 @@ export interface PlotItem extends PlotStyle {
   geodesicVars?: string[]
   /** 最後の 2D の結果で、ジュリア集合の小窓（文書 3 の F4）に使える行だったか（保存しない） */
   juliaAvailable?: boolean
+  /** 最後の 2D の結果の、臨界点の案内（文書 3 の F7 の 3。初項がどの臨界点とも違うマンデルブロ集合の形の行だけ。保存しない） */
+  criticalHint?: CriticalHint
   /**
    * 最後の 2D の結果の、点の群を動かす見せ方（文書 3 の F5）の様子（保存しない）: max は回数 t の上限 N、cpu は GLSL に移せない式
    * （軌道を Worker で前もって計算する）、busy はその計算を待っているか、note は点の数を戻したときなどの知らせ
@@ -1256,6 +1258,8 @@ export interface PlotRequest {
   iterate?: { rect: number[]; nx: number; ny: number }
   /** 2 変数のニュートン法（文書 3 の F6 の 2）に X = 0・Y = 0 の曲線と根を重ねるか（無ければ重ねる） */
   newtonCurves?: boolean
+  /** フラクタルの行（脱出時間・ニュートン法・収束・iterate）だけが使う定義の名前（カンマ区切り。文書 3 の F7 の 2）。この定義の行は図を描かない */
+  fractalDefs?: string
   /**
    * 集合の見せ方（文書 11 の PT0・PT1。paint: 2D の領域の内部・境界・外部を塗り分ける。
    * probe: 点を調べる欄（点・半径・距離の種類を改行でつないだ計算エンジンの式。空なら調べない）。
@@ -1847,3 +1851,13 @@ export type FtleOptions = { time?: number; dir?: 'forward' | 'backward' | 'both'
 
 /** 計算エンジンに渡すポアンカレ断面（式は計算エンジン用の文字列。kind は 1 = 平面、2 = 周期） */
 export type OdeSectionRequest = { kind: number; coord: string; value: string; both: boolean; period: string; skip: string; curves: boolean }
+
+/**
+ * 脱出時間の行の臨界点の案内（文書 3 の F7 の 3。計算エンジンの fractal_critical）。name・first は初項の数列の名前と添字（z_0 の行を探す）。
+ * 候補ごとに、初項の行の右辺に入れる LaTeX・画面に出す文・重なりの度数・表示範囲の中心の c での値か（c の 1 次式で書けなかった）
+ */
+export interface CriticalHint {
+  name: string
+  first: number
+  points: { latex: string; text: string; mult: number; center: boolean }[]
+}

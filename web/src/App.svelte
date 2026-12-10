@@ -2048,6 +2048,27 @@
     }
   }
 
+  /** 脱出時間・ニュートン法・収束・iterate の行（文書 3 の F7 の 2） */
+  const FRACTAL_ROW = /\\operatorname\{(?:escape|newton|iterate|converge)\}/
+  /** フラクタルの行だけが使う定義の名前（ほかの描く行も使う定義は入れない）。この定義の行は図を描かない（文書 3 の F7 の 2） */
+  let fractalOnly = new Set<string>()
+
+  /** 行の使った定義が変わったとき、フラクタルの行だけが使う定義を数え直し、入った・外れた定義の行を描き直す */
+  function fractalDefsChanged() {
+    const fractal = new Set<string>()
+    const elsewhere = new Set<string>()
+    for (const it of items) {
+      // 定義の行どうしの使い方（g(x) = f(x) + 1）は数えない。描く行・パラメータの行が使えば、ほかの行も使う定義
+      if (FRACTAL_ROW.test(it.latex)) for (const n of it.usedDefs ?? []) fractal.add(n)
+      else if (!it.def) for (const n of it.usedDefs ?? []) elsewhere.add(n)
+    }
+    const next = new Set([...fractal].filter((n) => !elsewhere.has(n)))
+    const moved = [...next].filter((n) => !fractalOnly.has(n)).concat([...fractalOnly].filter((n) => !next.has(n)))
+    fractalOnly = next
+    if (moved.length === 0) return
+    for (const it of items) if (it.def && moved.includes(it.def)) schedule(it, 0)
+  }
+
   /** 式ごとの、最後に計算した定義の行の式（中身が変わったら、それを使う式を計算し直す） */
   const lastDefSource = new Map<number, string>()
 
@@ -2419,6 +2440,9 @@
     }
     // 2 変数のニュートン法の X = 0・Y = 0 の曲線と根を重ねない（文書 3 の F6 の 2。⚙。重ねる既定なら付けない: 今までと同じ依頼）
     if (item.fractal?.curves === false) req.newtonCurves = false
+    // フラクタルの行だけが使う定義の行は、曲線・面を描かない（文書 3 の F7 の 2。使わない行には付けない: 今までと同じ依頼）
+    const defName = item.def ?? sourceDefinitionName(source)
+    if (defName && fractalOnly.has(defName)) req.fractalDefs = defName
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -2485,6 +2509,7 @@
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
     item.usedDefs = res.usedDefs
+    fractalDefsChanged()
     // 定理の相手側の値（文書 11 の BD7）: 行の値が出るたびに予定し直す（動かしている間は薄く、止まってから計算する）
     if (item.latex === inputLatex) updatePartner(item)
     // 数列の定義の行（漸化式）は、厳密値の道が一般項を出す（文書 8 の DM2）。ほかの定義の行は値を出さない
@@ -2582,6 +2607,9 @@
     // ジュリア集合の小窓に使える行か（文書 3 の F4。2D の結果だけが知っている。3D の結果では前の値を残す）
     if (res.mesh.fractal) item.juliaAvailable = !!res.mesh.fractal.julia
     else if (!/^脱出時間/.test(res.kind)) item.juliaAvailable = false
+    // 臨界点の案内（文書 3 の F7 の 3。2D の結果だけが知っている。3D の結果では前の値を残す）
+    if (res.mesh.fractal) item.criticalHint = res.mesh.fractal.critical
+    else if (!/^脱出時間/.test(res.kind)) item.criticalHint = undefined
     if (!res.mesh.transformOnly) {
       item.gpuAvailable = !!(res.mesh.gpu3d || res.mesh.gpu2d)
       item.curvatureAvailable = res.mesh.curvatureAvailable ?? false
@@ -3001,6 +3029,7 @@
     if (item.param) paramsChanged([item.param.name])
     if (item.def) defsChanged([item.def])
     lastDefSource.delete(item.id)
+    fractalDefsChanged()
     // 積分の図を消したら、図を出すときに非表示にした元の式（積分だけの式）を表示に戻す
     if (item.integralOf !== undefined && item.integralRole === undefined) {
       const source = items.find((it) => it.id === item.integralOf)
@@ -3074,6 +3103,30 @@
   }
 
   /** 1 行に 2 つ以上の定義を書いた行を、1 行に 1 つの定義の行に分ける（「N 行に分ける」。Q1）。最初の定義はその行に残す */
+  /**
+   * 臨界点の案内の候補（文書 3 の F7 の 3）を初項の行に入れる。初項の行（z_0 = … のスライダー・座標を使う初項の行）が無ければ、
+   * 脱出時間の行の前に足す
+   */
+  function setCriticalStart(item: PlotItem, latex: string) {
+    const h = item.criticalHint
+    if (!h) return
+    const name = latexName(h.name)
+    const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const head = new RegExp(`^\\s*${esc(name)}_(?:\\{\\s*${h.first}\\s*\\}|${h.first})\\s*=`)
+    const sub = h.first >= 0 && h.first < 10 ? String(h.first) : `{${h.first}}`
+    const line = `${name}_${sub}=${latex}`
+    const row = items.find((it) => it !== item && head.test(it.latex))
+    if (row) {
+      setLatex(row, line)
+      // スライダーの行（z_0 = 1）を座標の式にしたら、スライダーを先に外す（残ると、座標を使う初項より z₀ のスライダーが先に効き、陰関数の行と読まれる）
+      dropParam(row)
+      return
+    }
+    const k = items.indexOf(item)
+    items.splice(k, 0, newItem(line, { folder: item.folder }))
+    schedule(items[k], 0)
+  }
+
   function splitRow(item: PlotItem) {
     const split = splitDefinitions(item.latex)
     if (!split) return
@@ -7966,6 +8019,7 @@
             onPlayParam={() => togglePlayParam(item)}
             onAddSlider={(name, range) => addSlider(item, name, range)}
             onSplitRow={() => splitRow(item)}
+            onCriticalStart={(latex) => setCriticalStart(item, latex)}
             onAddRow={(latex, opts) => addExactRow(item, latex, opts?.boolean)}
             onEnter={() => { if (!draft) insertAfter(item) }}
             onFocusRow={() => { holdSheetRow(item); if (!draft) focusRow(item) }}

@@ -268,6 +268,8 @@
     onAddSlider: (name: string, range?: RangeSlider) => void
     /** 「N 行に分ける」を押したとき（1 行に 2 つ以上の定義。Q1） */
     onSplitRow?: () => void
+    /** 臨界点の案内の候補を押したとき（初項の行に入れる。文書 3 の F7 の 3） */
+    onCriticalStart?: (latex: string) => void
     /** 厳密値の「行に追加」を押したとき（計画 docs/plan-exact-core.md の D2） */
     onAddRow?: (latex: string, opts?: { boolean?: boolean }) => void
     /** 式の欄でエンターが押されたとき（この下に新しい式を足す） */
@@ -445,6 +447,7 @@
     onPlayParam,
     onAddSlider,
     onSplitRow,
+    onCriticalStart,
     onAddRow,
     onEnter,
     onFocusRow,
@@ -759,6 +762,8 @@
   /** 写像の行 z ↦ f(z)（文書 4 の C0）。範囲の欄は 2 つあるが、描くのは方眼の線 */
   const isConformal = $derived(/^等角写像/.test(item.kind ?? ''))
   /** 点の群を動かす見せ方か（文書 3 の F5。反復の写像の行はいつも、脱出時間・ニュートン法の行は ⚙ の「見せ方」が動き） */
+  /** 添字の数字（z₀。臨界点の案内。文書 3 の F7 の 3） */
+  const subscriptDigits = (k: number) => String(k).replace(/[0-9-]/g, (d) => (d === '-' ? '₋' : '₀₁₂₃₄₅₆₇₈₉'[Number(d)]))
   const iterateMotion = $derived(/^反復の写像/.test(item.kind ?? '') || (item.fractal?.motion === true && /^(脱出時間|ニュートン法|収束)/.test(item.kind ?? '')))
   // 軌跡の行（文書 6 の L2）は、範囲を引数で書くと範囲の欄（params）が無いが、曲線
   const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal || /^(軌跡|包絡線)/.test(item.kind ?? ''))
@@ -2242,6 +2247,20 @@
       {#if st.note}
         <p class="hint">{st.note}</p>
       {/if}
+    {/if}
+    {#if item.criticalHint && onCriticalStart && !item.error && item.visible}
+      <!-- 臨界点の案内（文書 3 の F7 の 3）: 計算の結果なので操作の列の下。候補を押すと初項の行に入る -->
+      {@const h = item.criticalHint}
+      <p class="hint critical-hint">
+        初項が臨界点ではありません。マンデルブロ集合の形の地図にするなら
+        {#each h.points as c, k (k)}{#if k > 0}・{/if}<button
+            class="critical-pick"
+            onmousedown={(e) => e.preventDefault()}
+            onclick={() => onCriticalStart(c.latex)}
+            title="初項の行に入れる">{prettyName(h.name)}{subscriptDigits(h.first)} = {c.text}</button
+          >{#if c.mult > 1}（重なり {c.mult}）{/if}{#if c.center}（表示範囲の中心の c での値）{/if}{/each}
+        など
+      </p>
     {/if}
     {#if item.odeStates && onOdeInit}
       <!-- 常微分方程式の初期時刻（#131）。空欄は 0。表示範囲を動かしても変わらない -->
@@ -4296,6 +4315,16 @@
     display: inline-block;
     min-width: 7ch; /* 「9999 ms」まで同じ幅 */
     white-space: nowrap;
+  }
+  .critical-pick {
+    margin: 2px 0;
+    padding: 1px 8px;
+    border: 1px solid #2d70b3;
+    border-radius: 999px;
+    background: none;
+    color: #2d70b3;
+    font-size: 11px;
+    cursor: pointer;
   }
   .add-slider {
     margin-top: 6px;

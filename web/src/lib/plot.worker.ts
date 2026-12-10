@@ -22,6 +22,7 @@ import init, {
   fractal_style,
   iterate_style,
   newton_style,
+  fractal_defs,
   weierstrass_style,
   conformal_style,
   epicycles_style,
@@ -64,7 +65,7 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse, SliceVolumeResponse, SurfaceShapeRequest, SurfaceShapeResponse } from './types'
+import type { CapData, CapRequest, CriticalHint, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse, SliceVolumeResponse, SurfaceShapeRequest, SurfaceShapeResponse } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_OUTLINE, PLOT_SECTION, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_DIRECTIONAL, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, type LocusEquation } from './types'
 import { topologyComponents } from './topologyText'
 import { directionalReport, shownValue } from './valueText'
@@ -216,7 +217,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   // 流れの絵（吸引域・FTLE）の 3 次元の断面（文書 10 の SL9）は、切り口の位置で画像が変わる。覚えた解曲線を新しい位置で切り直すだけ
   // （下の project）では画像が付かないので、切り口のときは位置も入れる（2 つの状態の式は位置で頼み直されないので、今と同じ）
   const flowPos = req.flow && req.flat && req.flatSlice ? (req.flatPos ?? 0) : null
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true, req.fractalDefs ?? '']
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -524,6 +525,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       iterate_style(!!req.iterate, new Float64Array(req.iterate?.rect ?? []), req.iterate?.nx ?? 0, req.iterate?.ny ?? 0)
       // 2 変数のニュートン法の X = 0・Y = 0 の曲線と根を重ねるか（文書 3 の F6 の 2。この plot の 1 回だけ効く。既定は重ねる）
       newton_style(req.newtonCurves ?? true)
+      // フラクタルの行だけが使う定義は図を描かない（文書 3 の F7 の 2。この plot の 1 回だけ効く）
+      fractal_defs(req.fractalDefs ?? '')
       weierstrass_style(req.weierstrassPolar ?? false)
       conformal_style(req.conformal?.polar ?? false, req.conformal?.lines ?? 16)
       epicycles_style(req.epicyclesByK ?? false)
@@ -1011,6 +1014,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             values: Array.from(r.fractal_values()),
             // ジュリア集合の小窓に使える行か（文書 3 の F4）
             ...(r.fractal_julia() ? { julia: true } : {}),
+            // 臨界点の案内（文書 3 の F7 の 3）
+            ...criticalOf(r.fractal_critical()),
             ...(fri.length === 6
               ? { raster: { w: fri[0], h: fri[1], rect: [fri[2], fri[3], fri[4], fri[5]] as [number, number, number, number], nu: r.take_fractal_raster() } }
               : {}),
@@ -1192,6 +1197,18 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
  * 収束の図（文書 3 の F6 の 3）の fractal_info [3, N, ε, 点ごとの収束か, 点の数 m, 点の Re, Im, …, 点ごとの軌道の番号 …] を読む。
  * 色相は軌道ごとに等分（同じ軌道の点は同じ色）。材質はニュートン法の図と同じ（kind 'newton'）
  */
+/** 臨界点の案内（文書 3 の F7 の 3）。計算エンジンの文（1 行目は初項の名前と添字、2 行目から候補。タブ区切り）から */
+function criticalOf(s: string): { critical?: CriticalHint } {
+  const [head, ...rows] = s.split('\n').filter((l) => l !== '')
+  if (!head || rows.length === 0) return {}
+  const [name, first] = head.split('\t')
+  const points = rows.map((l) => {
+    const [latex, text, mult, center] = l.split('\t')
+    return { latex, text, mult: Number(mult), center: center === '1' }
+  })
+  return { critical: { name, first: Number(first), points } }
+}
+
 function convergeInfo(fi: Float64Array) {
   const m = fi[4]
   const groups = Array.from(fi.subarray(5 + 2 * m, 5 + 3 * m))

@@ -16,10 +16,15 @@
 //! `plot` が CPU の基準の実装で予備の画像を作る（[`fallback_size`]）。
 //!
 //! F3・F4 は下の区切り（ニュートン法の図・ジュリア集合の小窓）。F5: 反復の写像で点の群を動かす（[`IterMap`]・[`iterate_path`]。いちばん下の区切り）。
+//!
+//! F7 の 1: 組の状態 `@escape(u_0, v_0, N)`（2〜4 本の実数の漸化式）と、前の 2 項を使う漸化式 $z_{n+1} = R(z_n, z_{n-1})$（割線法）。
+//! 実数の 2 本の組は $u + iv$ の 1 つの複素数に詰める（1 レーン。今までの道のまま）。3〜4 本の組と 2 項の漸化式は、
+//! 2 つ目のレーン（[`EscapeRule::wide`]）を足した `vec4` の状態にする（命令列の変数は [`STATE4_VARS`]、GLSL は `iStart`・`iStep`）。
+//! 脱出の判定は状態のユークリッドの長さ。CPU の道は、まだ動いている点だけを詰めた [`Batch`] で進める
 
 use crate::eval::{Params, Program};
 use num_complex::Complex64 as C;
-use crate::expand::ESCAPE_VARS;
+use crate::expand::{StateForm, ESCAPE_VARS, STATE4_VARS};
 use crate::parser::{BinOp, Constant, Expr};
 use std::cell::RefCell;
 use std::fmt::Write;
@@ -35,6 +40,51 @@ pub struct EscapeRule {
     pub start: Program,
     /// 式に書いた最大の回数 N
     pub max_iter: u32,
+    /// 2 つ目のレーン（状態の成分 2・3）の規則と初項（文書 3 の F7 の 1。実数の 3〜4 本の組・2 項の漸化式 $(z_n, z_{n-1})$）。
+    /// あるときは、`step`・`start` も含めて全部の命令列の変数が [`STATE4_VARS`]（[成分 0, 成分 1, $x$, $y$, 成分 2, 成分 3]）
+    pub wide: Option<(Program, Program)>,
+    /// 2 項の漸化式（F7）: 前の 2 項が同じ点（$z_n = z_{n-1}$。収束した点）で次の値が出ないときは、その点に留まる
+    /// （割線法は収束した次の回に $0/0$ になり、点の群を動かす見せ方で着いた点が消えるため）
+    pub hold: bool,
+}
+
+impl EscapeRule {
+    /// 状態の成分の数（1 レーンなら 2、2 レーンなら 4。文書 3 の F7）
+    pub fn dim(&self) -> usize {
+        if self.wide.is_some() {
+            4
+        } else {
+            2
+        }
+    }
+}
+
+/// 規則と初項の式を命令列にする（スライダーは定数に畳む）
+fn compile_parts(parts: &crate::expand::EscapeParts, params: &Params) -> Result<EscapeRule, String> {
+    let vars: &[&str] = if parts.wide.is_some() { &STATE4_VARS } else { &ESCAPE_VARS };
+    let step = Program::compile_with(&parts.step, vars, params)?;
+    let start = Program::compile_with(&parts.start, vars, params)?;
+    crate::expand::note_params(step.used_params());
+    crate::expand::note_params(start.used_params());
+    let wide = match &parts.wide {
+        Some((s, t)) => {
+            let (s, t) = (Program::compile_with(s, vars, params)?, Program::compile_with(t, vars, params)?);
+            crate::expand::note_params(s.used_params());
+            crate::expand::note_params(t.used_params());
+            Some((s, t))
+        }
+        None => None,
+    };
+    Ok(EscapeRule { name: parts.name.clone(), step, start, max_iter: parts.max_iter, wide, hold: parts.form == StateForm::TwoTerm })
+}
+
+/// 状態の形の説明（行の説明に出す。文書 3 の F7）
+fn form_label(parts: &crate::expand::EscapeParts) -> String {
+    match parts.form {
+        StateForm::One => format!("{} の漸化式", parts.name),
+        StateForm::Pair | StateForm::Tuple(_) => format!("組 ({}) の漸化式", parts.name),
+        StateForm::TwoTerm => format!("{} の 2 項の漸化式", parts.name),
+    }
 }
 
 /// 脱出時間の画像（[`escape_raster`]）。画素 $(i, j)$ の値は `nu[j * w + i]`、$j = 0$ が下端（$y_0$ の側）の行
@@ -56,50 +106,55 @@ pub fn escape_rule(start: &Expr, steps: &Expr, params: &Params) -> Result<Escape
 /// [`escape_rule`] と、取り出した規則・初項の式（スライダーは名前のまま。[`escape_gpu`] が uniform にする）
 fn escape_rule_parts(start: &Expr, steps: &Expr, params: &Params) -> Result<(EscapeRule, crate::expand::EscapeParts), String> {
     let parts = crate::expand::escape_parts(start, steps, params)?;
-    let step = Program::compile_with(&parts.step, &ESCAPE_VARS, params)?;
-    let start = Program::compile_with(&parts.start, &ESCAPE_VARS, params)?;
-    crate::expand::note_params(step.used_params());
-    crate::expand::note_params(start.used_params());
-    Ok((EscapeRule { name: parts.name.clone(), step, start, max_iter: parts.max_iter }, parts))
+    Ok((compile_parts(&parts, params)?, parts))
 }
 
-/// 行 `@escape(z_0, N)` の初項と回数の引数
-fn escape_args(source: &str) -> Result<(Expr, Expr), String> {
-    let usage = "脱出時間は escape(z_0, 100) のように、初項と最大の回数を書いてください";
+/// 初項の並び（組の状態。文書 3 の F7）から、規則と初項の命令列（`what` は `escape`・`converge`）
+fn tuple_rule_parts(starts: &[Expr], steps: &Expr, params: &Params, what: &str) -> Result<(EscapeRule, crate::expand::EscapeParts), String> {
+    let parts = crate::expand::rule_parts(starts, steps, params, what)?;
+    Ok((compile_parts(&parts, params)?, parts))
+}
+
+/// 行 `@escape(z_0, N)`・`@escape(u_0, v_0, N)`（組の状態。文書 3 の F7）の初項の並びと回数の引数
+fn escape_args(source: &str) -> Result<(Vec<Expr>, Expr), String> {
+    let usage = "脱出時間は escape(z_0, 100) のように、初項と最大の回数を書いてください（組の状態なら escape(u_0, v_0, 100)）";
     let expr = crate::parser::parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
     let Expr::Op { op, args } = expr else { return Err(usage.into()) };
-    let [start, steps] = args.as_slice() else { return Err(usage.into()) };
-    if op != "escape" {
+    let Some((steps, starts)) = args.split_last() else { return Err(usage.into()) };
+    if op != "escape" || starts.is_empty() {
         return Err(usage.into());
     }
-    Ok((start.clone(), steps.clone()))
+    Ok((starts.to_vec(), steps.clone()))
 }
 
 /// 行 `@escape(z_0, N)` から [`escape_rule`]
 pub fn escape_rule_of_line(source: &str, params: &Params) -> Result<EscapeRule, String> {
-    let (start, steps) = escape_args(source)?;
-    escape_rule(&start, &steps, params)
+    let (starts, steps) = escape_args(source)?;
+    tuple_rule_parts(&starts, &steps, params, "escape").map(|(r, _)| r)
 }
 
 /// 行 `@escape(z_0, N)`（文書 3 の F0・F2）。図形のメッシュは作らない。2D 表示なら、画素ごとの図（[`EscapeScene`]）を
 /// [`take_scene`] で `plot` に渡す。3D 表示では描かずに説明だけ
 pub(crate) fn escape_line(source: &str, params: &Params, space: &crate::equation::Space) -> Result<crate::equation::Plot, String> {
-    let (start, steps) = escape_args(source)?;
-    let (rule, parts) = escape_rule_parts(&start, &steps, params)?;
-    let d = degree(&rule.step);
+    let (starts, steps) = escape_args(source)?;
+    let (rule, parts) = tuple_rule_parts(&starts, &steps, params, "escape")?;
+    let d = rule_degree(&rule);
     let order = if d >= 2 { format!("次数 {d}") } else { "次数なし".into() };
-    crate::expand::set_kind(format!("脱出時間（{} の漸化式・{} 回まで・{order}）", rule.name, rule.max_iter));
+    crate::expand::set_kind(format!("脱出時間（{}・{} 回まで・{order}）", form_label(&parts), rule.max_iter));
     if !crate::equation::flat_view() {
         crate::expand::add_note("脱出時間の図は 2D 表示で描きます");
         return Ok(crate::equation::Plot::Multi(Vec::new()));
     }
-    let gpu = escape_gpu(&parts.step, &parts.start, params, &space.complex_params);
+    let gpu = parts_gpu(&parts, params, &space.complex_params, "脱出時間の規則 fStep と初項 fStart（計算エンジンが作った。文書 3 の F2）");
     if gpu.is_err() {
         crate::expand::add_note("GPU に移せない関数を使うので、粗い画像で描きます");
     }
-    // ジュリア集合の小窓（F4）: 初項が座標を使わず、規則が座標を使う行（マンデルブロ集合の形）で、GPU で描けるとき
-    let julia = gpu.is_ok() && julia_ready(&parts.step, &parts.start, params);
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: d, gpu, roots: None, julia, iterate: None, converge: None }));
+    // ジュリア集合の小窓（F4）: 初項が座標を使わず、規則が座標を使う行（マンデルブロ集合の形）で、GPU で描けるとき。
+    // 2 レーンの状態（F7）は小窓の材質が回せないので出さない（実数の 2 本の組は 1 レーンなので出せる: z₀ = q が (u₀, v₀) = q）
+    let julia = gpu.is_ok() && parts.wide.is_none() && julia_ready(&parts.step, &parts.start, params);
+    // 臨界点の案内（F7 の 3）: マンデルブロ集合の形（規則が座標を使う 1 本の漸化式）で、初項がどの臨界点とも違えば候補
+    let critical = (parts.form == StateForm::One && uses_coords(&parts.step, params)).then(|| Critical::list(&parts, critical_points(&rule, VIEW_RECT.with(|r| r.get()))));
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: d, gpu, roots: None, julia, iterate: None, converge: None, critical }));
     Ok(crate::equation::Plot::Multi(Vec::new()))
 }
 
@@ -120,6 +175,23 @@ pub struct EscapeScene {
     pub iterate: Option<IterShape>,
     /// 収束で塗る行 `@converge(z_0, N)`（F6 の 3）なら、収束先の点（`roots`）ごとの軌道の番号と、点ごとに収束先が違う形か（[`ConvergeInfo`]）
     pub converge: Option<ConvergeInfo>,
+    /// 臨界点の案内（F7 の 3。マンデルブロ集合の形の脱出時間の行だけ）。初項の数列の名前・添字と、初項がどれとも違うときの候補（同じなら空）
+    pub critical: Option<CriticalHint>,
+}
+
+/// 臨界点の案内（[`EscapeScene::critical`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct CriticalHint {
+    /// 初項の数列の名前と添字（画面が `z_0 = …` の行を探す）
+    pub name: String,
+    pub first: i64,
+    pub points: Vec<Critical>,
+}
+
+impl Critical {
+    fn list(parts: &crate::expand::EscapeParts, points: Vec<Critical>) -> CriticalHint {
+        CriticalHint { name: parts.name.clone(), first: parts.first, points }
+    }
 }
 
 /// 脱出時間の GPU の GLSL（[`escape_gpu`]）
@@ -160,20 +232,35 @@ pub fn fallback_size(rect: [f64; 4]) -> (usize, usize) {
 /// 使っているスライダーは uniform の `uParam` にする（複素数のスライダー・値が複素数の名前は $p = p_{re} + i\,p_{im}$ の 2 つ）。
 /// GLSL に移せない関数を使う式は `Err`
 pub fn escape_gpu(step: &Expr, start: &Expr, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
-    fractal_gpu(step, start, params, complex, "脱出時間の規則 fStep と初項 fStart（計算エンジンが作った。文書 3 の F2）")
+    fractal_gpu(step, start, None, params, complex, "脱出時間の規則 fStep と初項 fStart（計算エンジンが作った。文書 3 の F2）")
 }
 
-/// [`escape_gpu`] の中身（`title` は GLSL の頭のコメント。ニュートン法（F3）も同じ形の `fStart`・`fStep` を作る）
-fn fractal_gpu(step: &Expr, start: &Expr, params: &Params, complex: &[String], title: &str) -> Result<EscapeGpu, String> {
+/// 取り出した規則と初項（2 レーンの状態も。文書 3 の F7）の GLSL
+fn parts_gpu(parts: &crate::expand::EscapeParts, params: &Params, complex: &[String], title: &str) -> Result<EscapeGpu, String> {
+    let wide = parts.wide.as_ref().map(|w| (w, parts.form == StateForm::TwoTerm));
+    fractal_gpu(&parts.step, &parts.start, wide, params, complex, title)
+}
+
+/// [`escape_gpu`] の中身（`title` は GLSL の頭のコメント。ニュートン法（F3）も同じ形の `fStart`・`fStep` を作る）。
+/// `wide` は 2 つ目のレーンの規則と初項（文書 3 の F7。式の変数は [`STATE4_VARS`]）。あれば `fStart`・`fStep` の代わりに
+/// `vec4 iStart(vec2 q)`・`vec4 iStep(vec4 s, vec2 q)` を作り、`#define F_STATE4`・`I_STATE4` を付ける（材質が `vec4` の状態で回す）。
+/// 組の 2 つ目の真偽は 2 項の漸化式の留まり（[`EscapeRule::hold`]）
+fn fractal_gpu(step: &Expr, start: &Expr, wide: Option<(&(Expr, Expr), bool)>, params: &Params, complex: &[String], title: &str) -> Result<EscapeGpu, String> {
+    let base: &[&str] = if wide.is_some() { &STATE4_VARS } else { &ESCAPE_VARS };
     let mut used = Vec::new();
     step.collect_vars(&mut used);
     start.collect_vars(&mut used);
-    used.retain(|n| params.contains_key(n) && !ESCAPE_VARS.contains(&n.as_str()));
+    if let Some(((s, t), _)) = wide {
+        s.collect_vars(&mut used);
+        t.collect_vars(&mut used);
+    }
     used.sort();
+    used.dedup();
+    used.retain(|n| params.contains_key(n) && !base.contains(&n.as_str()));
     // uniform の名前・値と、命令列の変数の名前（複素数は 2 つの実数の変数に置き換える）
     let mut names = Vec::new();
     let mut values = Vec::new();
-    let mut vars: Vec<String> = ESCAPE_VARS.iter().map(|s| s.to_string()).collect();
+    let mut vars: Vec<String> = base.iter().map(|s| s.to_string()).collect();
     let mut swap: Vec<(String, Expr)> = Vec::new();
     for n in &used {
         let v = params[n];
@@ -207,7 +294,29 @@ fn fractal_gpu(step: &Expr, start: &Expr, params: &Params, complex: &[String], t
     let var_refs: Vec<&str> = vars.iter().map(String::as_str).collect();
     let step = Program::compile_with(&put(step), &var_refs, &consts)?;
     let start = Program::compile_with(&put(start), &var_refs, &consts)?;
-    let idx: Vec<usize> = (ESCAPE_VARS.len()..vars.len()).collect();
+    let idx: Vec<usize> = (base.len()..vars.len()).collect();
+    if let Some(((s, t), hold)) = wide {
+        let step2 = Program::compile_with(&put(s), &var_refs, &consts)?;
+        let start2 = Program::compile_with(&put(t), &var_refs, &consts)?;
+        let list = [(&step, "fpStep"), (&step2, "fpStep2"), (&start, "fpStart"), (&start2, "fpStart2")];
+        let (body, lens) = crate::eval::glsl_complex_bundle(&list, &idx)?;
+        if lens.iter().any(|&n| n != STATE4_VARS.len()) {
+            return Err("内部エラー: 脱出時間の GLSL の引数の数が合いません".into());
+        }
+        let mut glsl = format!("// {title}（状態は vec4。文書 3 の F7）\n#define F_STATE4 1\n#define I_STATE4 1\n");
+        if !names.is_empty() {
+            let _ = writeln!(glsl, "uniform float uParam[{}];", names.len());
+        }
+        glsl.push_str(&body);
+        glsl.push_str("vec4 iStart(vec2 q) {\n  float p[6];\n  p[0] = 0.0;\n  p[1] = 0.0;\n  p[2] = q.x;\n  p[3] = q.y;\n  p[4] = 0.0;\n  p[5] = 0.0;\n  return vec4(fpStart(p), fpStart2(p));\n}\n");
+        glsl.push_str("vec4 iStep(vec4 s, vec2 q) {\n  float p[6];\n  p[0] = s.x;\n  p[1] = s.y;\n  p[2] = q.x;\n  p[3] = q.y;\n  p[4] = s.z;\n  p[5] = s.w;\n  vec4 r = vec4(fpStep(p), fpStep2(p));\n");
+        if hold {
+            // 2 項の漸化式: 前の 2 項が同じ点（収束した点）で値が出なければ、その点に留まる（EscapeRule::hold と同じ）
+            glsl.push_str("  if (s.xy == s.zw && (any(isnan(r)) || any(isinf(r)))) return s;\n");
+        }
+        glsl.push_str("  return r;\n}\n");
+        return Ok(EscapeGpu { glsl, params: names, values });
+    }
     let (body, lens) = crate::eval::glsl_complex_bundle(&[(&step, "fpStep"), (&start, "fpStart")], &idx)?;
     if lens.iter().any(|&n| n != ESCAPE_VARS.len()) {
         return Err("内部エラー: 脱出時間の GLSL の引数の数が合いません".into());
@@ -225,9 +334,9 @@ fn fractal_gpu(step: &Expr, start: &Expr, params: &Params, complex: &[String], t
 /// 行 `@escape(z_0, N)` の GPU の GLSL（テスト・道具用。定義は [`crate::expand::install`] したもの）。
 /// `complex` は複素数のスライダーの名前
 pub fn escape_gpu_of_line(source: &str, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
-    let (start, steps) = escape_args(source)?;
-    let parts = crate::expand::escape_parts(&start, &steps, params)?;
-    escape_gpu(&parts.step, &parts.start, params, complex)
+    let (starts, steps) = escape_args(source)?;
+    let parts = crate::expand::rule_parts(&starts, &steps, params, "escape")?;
+    parts_gpu(&parts, params, complex, "脱出時間の規則 fStep と初項 fStart（計算エンジンが作った。文書 3 の F2）")
 }
 
 /// 写像の次数 $d$（2.2）。$\lvert Z\rvert = 10^6$ と $10^7$ の同じ偏角の 2 点で $f(Z)$ を求め、
@@ -264,6 +373,158 @@ pub fn degree(step: &Program) -> u32 {
     mean.round() as u32
 }
 
+/// 規則全体の次数（文書 3 の F7）。1 レーンなら [`degree`]。2 レーン（`vec4` の状態）なら、4 次元の 8 つの向き $d$ で
+/// $\lvert F(r d)\rvert$ を $r = 10^6$・$10^7$ で求め、[`degree`] と同じく傾きがそろって整数に近いときだけその整数（$x = y = 0.1$）
+pub fn rule_degree(rule: &EscapeRule) -> u32 {
+    if rule.wide.is_none() {
+        return degree(&rule.step);
+    }
+    let (r1, r2) = (1e6_f64, 1e7_f64);
+    let mut s: Vec<Vec<f64>> = vec![Vec::with_capacity(16); 4];
+    for &r in &[r1, r2] {
+        for j in 0..8 {
+            let a = std::f64::consts::TAU * (j as f64 + 0.25) / 8.0;
+            let k = r / std::f64::consts::SQRT_2;
+            for (c, w) in s.iter_mut().zip([a.cos(), a.sin(), (a + 1.0).cos(), (a + 1.0).sin()]) {
+                c.push(k * w);
+            }
+        }
+    }
+    let xs = vec![0.1; 16];
+    let mut b = Batch::new(s, xs.clone(), xs);
+    b.advance(rule);
+    let norm = |i: usize| b.r2(i).sqrt();
+    let slopes: Vec<f64> = (0..8).map(|j| (norm(8 + j).ln() - norm(j).ln()) / (r2 / r1).ln()).collect();
+    if slopes.iter().any(|s| !s.is_finite()) {
+        return 0;
+    }
+    let lo = slopes.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = slopes.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let mean = slopes.iter().sum::<f64>() / 8.0;
+    if hi - lo > 1e-3 || (mean - mean.round()).abs() > 1e-2 || mean.round() < 0.0 || mean.round() > 1e6 {
+        return 0;
+    }
+    mean.round() as u32
+}
+
+/// 2 項の漸化式の留まり（[`EscapeRule::hold`]）: 前の状態 $(z_n, z_{n-1})$ が同じ点で、次の状態に有限でない成分があるか
+fn held(old: &[f64; 4], new: &[f64; 4]) -> bool {
+    old[0] == old[2] && old[1] == old[3] && new.iter().any(|c| !c.is_finite())
+}
+
+/// 点の群の状態（文書 3 の F7）。まだ動いている点だけを詰めて持ち、規則を 1 回ずつ進める（脱出時間・ニュートン法の値・収束の CPU の道）。
+/// 状態はレーン 0（成分 0・1 = 描く位置・根と比べる複素数 $z$）と、2 レーンならレーン 1（成分 2・3）。規則に渡す座標は `x`・`y`
+struct Batch {
+    /// 元の点の番号
+    idx: Vec<usize>,
+    /// 状態の成分の列（2 つか 4 つ）
+    s: Vec<Vec<f64>>,
+    x: Vec<f64>,
+    y: Vec<f64>,
+    out: Vec<C>,
+    out2: Vec<C>,
+}
+
+impl Batch {
+    /// 状態の列 `s` と座標から（点の番号は 0, 1, …）
+    fn new(s: Vec<Vec<f64>>, x: Vec<f64>, y: Vec<f64>) -> Batch {
+        let n = x.len();
+        Batch { idx: (0..n).collect(), s, x, y, out: vec![C::new(0.0, 0.0); n], out2: Vec::new() }
+    }
+
+    /// 点 $(x_k, y_k)$ ごとの初項の状態から（規則の座標も $(x_k, y_k)$）
+    fn start(rule: &EscapeRule, xs: &[f64], ys: &[f64]) -> Batch {
+        assert_eq!(xs.len(), ys.len());
+        let n = xs.len();
+        let zeros = vec![0.0; n];
+        let mut out = vec![C::new(0.0, 0.0); n];
+        let ins: [&[f64]; 6] = [&zeros, &zeros, xs, ys, &zeros, &zeros];
+        let ins = &ins[..if rule.wide.is_some() { 6 } else { 4 }];
+        let mut s = Vec::with_capacity(rule.dim());
+        rule.start.eval_batch(ins, &mut out);
+        s.push(out.iter().map(|z| z.re).collect());
+        s.push(out.iter().map(|z| z.im).collect());
+        if let Some((_, start2)) = &rule.wide {
+            start2.eval_batch(ins, &mut out);
+            s.push(out.iter().map(|z| z.re).collect());
+            s.push(out.iter().map(|z| z.im).collect());
+        }
+        Batch::new(s, xs.to_vec(), ys.to_vec())
+    }
+
+    fn len(&self) -> usize {
+        self.idx.len()
+    }
+
+    /// 点 `i` のレーン 0 の値
+    fn z(&self, i: usize) -> C {
+        C::new(self.s[0][i], self.s[1][i])
+    }
+
+    /// 点 `i` の状態のユークリッドの長さの 2 乗
+    fn r2(&self, i: usize) -> f64 {
+        self.s.iter().map(|c| c[i] * c[i]).sum()
+    }
+
+    /// `keep[i]` が真の点だけを残して詰める
+    fn retain(&mut self, keep: &[bool]) {
+        let mut m = 0;
+        for i in 0..self.idx.len() {
+            if keep[i] {
+                self.idx[m] = self.idx[i];
+                for c in self.s.iter_mut() {
+                    c[m] = c[i];
+                }
+                self.x[m] = self.x[i];
+                self.y[m] = self.y[i];
+                m += 1;
+            }
+        }
+        self.idx.truncate(m);
+        for c in self.s.iter_mut() {
+            c.truncate(m);
+        }
+        self.x.truncate(m);
+        self.y.truncate(m);
+    }
+
+    /// 全部の点を規則で 1 回進める（どのレーンも前の状態から計算してから書き換える）
+    fn advance(&mut self, rule: &EscapeRule) {
+        let m = self.idx.len();
+        if self.out.len() < m {
+            self.out.resize(m, C::new(0.0, 0.0));
+        }
+        match &rule.wide {
+            None => {
+                let ins: [&[f64]; 4] = [&self.s[0], &self.s[1], &self.x, &self.y];
+                rule.step.eval_batch(&ins, &mut self.out[..m]);
+                for (i, z) in self.out[..m].iter().enumerate() {
+                    self.s[0][i] = z.re;
+                    self.s[1][i] = z.im;
+                }
+            }
+            Some((step2, _)) => {
+                if self.out2.len() < m {
+                    self.out2.resize(m, C::new(0.0, 0.0));
+                }
+                let ins: [&[f64]; 6] = [&self.s[0], &self.s[1], &self.x, &self.y, &self.s[2], &self.s[3]];
+                rule.step.eval_batch(&ins, &mut self.out[..m]);
+                step2.eval_batch(&ins, &mut self.out2[..m]);
+                for i in 0..m {
+                    let (a, b) = (self.out[i], self.out2[i]);
+                    if rule.hold && held(&[self.s[0][i], self.s[1][i], self.s[2][i], self.s[3][i]], &[a.re, a.im, b.re, b.im]) {
+                        continue;
+                    }
+                    self.s[0][i] = a.re;
+                    self.s[1][i] = a.im;
+                    self.s[2][i] = b.re;
+                    self.s[3][i] = b.im;
+                }
+            }
+        }
+    }
+}
+
 /// 脱出した回数 $n$ と $\lvert z_n\rvert^2$ から、なめらかにした回数 $\nu = n + 1 - \log_d\!\left(\dfrac{\ln\lvert z_n\rvert}{\ln R}\right)$（2.2）。
 /// $d < 2$・$R \le 1$・値が有限でないときは整数の $n$
 fn smooth(n: u32, r2: f64, radius: f64, degree: u32) -> f32 {
@@ -277,54 +538,32 @@ fn smooth(n: u32, r2: f64, radius: f64, degree: u32) -> f32 {
 /// 点 $(x_k, y_k)$ ごとの $\nu$（[`EscapeRaster::nu`] と同じ値。脱出しなければ $-1$）。
 /// まだ脱出していない点だけを詰めた配列で、規則を 1 回ずつ進める
 pub fn escape_values(rule: &EscapeRule, xs: &[f64], ys: &[f64], max_iter: u32, radius: f64, degree: u32) -> Vec<f32> {
-    assert_eq!(xs.len(), ys.len());
-    let n = xs.len();
-    let zeros = vec![0.0; n];
-    let mut out = vec![C::new(0.0, 0.0); n];
-    rule.start.eval_batch(&[&zeros, &zeros, xs, ys], &mut out);
-    let u: Vec<f64> = out.iter().map(|z| z.re).collect();
-    let v: Vec<f64> = out.iter().map(|z| z.im).collect();
-    escape_loop(&rule.step, u, v, xs.to_vec(), ys.to_vec(), max_iter, radius, degree)
+    escape_loop(rule, Batch::start(rule, xs, ys), max_iter, radius, degree)
 }
 
-/// [`escape_values`] の芯: 点ごとの初項 $z_0 = u + iv$ と、規則に渡す座標 $(x, y)$ から、$z_0, z_1, \ldots$ を調べて $\nu$ を返す。
+/// [`escape_values`] の芯: 点ごとの初項の状態と、規則に渡す座標 $(x, y)$ の [`Batch`] から、$s_0, s_1, \ldots$ を調べて $\nu$ を返す
+/// （状態の長さは成分のユークリッドの長さ。1 レーンなら $\lvert z\rvert$）。
 /// まだ脱出していない点だけを詰めた配列で、規則を 1 回ずつ進める（ジュリア集合の小窓の [`julia_values`] も使う）
-#[allow(clippy::too_many_arguments)]
-fn escape_loop(step: &Program, mut u: Vec<f64>, mut v: Vec<f64>, mut x: Vec<f64>, mut y: Vec<f64>, max_iter: u32, radius: f64, degree: u32) -> Vec<f32> {
-    let n = u.len();
-    let mut nu = vec![-1.0_f32; n];
-    let mut out = vec![C::new(0.0, 0.0); n];
-    // まだ脱出していない点（番号と、z の実部・虚部、座標）
-    let mut idx: Vec<usize> = (0..n).collect();
+fn escape_loop(rule: &EscapeRule, mut b: Batch, max_iter: u32, radius: f64, degree: u32) -> Vec<f32> {
+    let mut nu = vec![-1.0_f32; b.len()];
     let r2max = radius * radius;
+    let mut keep = Vec::with_capacity(b.len());
     for k in 0..=max_iter {
-        // z_k を調べ、脱出した点を外す（NaN も外す: !(r2 <= R²)）
-        let mut m = 0;
-        for i in 0..idx.len() {
-            let r2 = u[i] * u[i] + v[i] * v[i];
-            if !(r2 <= r2max) {
-                nu[idx[i]] = smooth(k, r2, radius, degree);
-            } else {
-                idx[m] = idx[i];
-                u[m] = u[i];
-                v[m] = v[i];
-                x[m] = x[i];
-                y[m] = y[i];
-                m += 1;
+        // s_k を調べ、脱出した点を外す（NaN も外す: !(r2 <= R²)）
+        keep.clear();
+        for i in 0..b.len() {
+            let r2 = b.r2(i);
+            let stay = r2 <= r2max;
+            if !stay {
+                nu[b.idx[i]] = smooth(k, r2, radius, degree);
             }
+            keep.push(stay);
         }
-        for a in [&mut u, &mut v, &mut x, &mut y] {
-            a.truncate(m);
-        }
-        idx.truncate(m);
-        if m == 0 || k == max_iter {
+        b.retain(&keep);
+        if b.len() == 0 || k == max_iter {
             break;
         }
-        step.eval_batch(&[&u, &v, &x, &y], &mut out[..m]);
-        for (i, z) in out[..m].iter().enumerate() {
-            u[i] = z.re;
-            v[i] = z.im;
-        }
+        b.advance(rule);
     }
     nu
 }
@@ -588,7 +827,7 @@ fn newton_compile(parts: &NewtonParts, params: &Params) -> Result<NewtonRule, St
     let f = Program::compile_with(&parts.f, &ESCAPE_VARS, params)?;
     let plain = if parts.relax == C::new(1.0, 0.0) { step.clone() } else { Program::compile_with(&parts.plain, &ESCAPE_VARS, params)? };
     crate::expand::note_params(step.used_params());
-    Ok(NewtonRule { rule: EscapeRule { name: parts.name.clone(), step, start, max_iter: parts.max_iter }, f, plain, relax: parts.relax })
+    Ok(NewtonRule { rule: EscapeRule { name: parts.name.clone(), step, start, max_iter: parts.max_iter, wide: None, hold: false }, f, plain, relax: parts.relax })
 }
 
 /// 行 `@newton(f, N)` から [`NewtonRule`]（定義は [`crate::expand::install`] したもの）
@@ -603,7 +842,7 @@ pub fn newton_gpu_of_line(source: &str, params: &Params, complex: &[String]) -> 
 }
 
 fn newton_gpu(parts: &NewtonParts, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
-    fractal_gpu(&parts.step, &parts.start, params, complex, "ニュートン法の規則 fStep（z − f/f′）と初項 fStart（z₀ = q）（計算エンジンが作った。文書 3 の F3）")
+    fractal_gpu(&parts.step, &parts.start, None, params, complex, "ニュートン法の規則 fStep（z − f/f′）と初項 fStart（z₀ = q）（計算エンジンが作った。文書 3 の F3）")
 }
 
 /// 値を 1 回ずつ進める下請け: (u, v) を規則で進め、値が有限でなくなった点は元の値のまま
@@ -786,56 +1025,39 @@ fn newton_smooth(k: u32, d2: f64) -> f32 {
 /// 点 $(x_k, y_k)$ を始点にしたニュートン法の、着いた根の番号・回数（基準の実装。材質と同じ数え方）。
 /// $z_0, \ldots, z_N$ を順に調べ、最も近い根との距離が $\varepsilon$ 未満になった所で止める。値が有限でなくなった点は着かない
 pub fn newton_values(rule: &EscapeRule, roots: &[C], xs: &[f64], ys: &[f64], max_iter: u32) -> NewtonValues {
-    assert_eq!(xs.len(), ys.len());
     let n = xs.len();
     let mut res = NewtonValues { root: vec![-1; n], count: vec![-1; n], nu: vec![-1.0; n] };
-    let zeros = vec![0.0; n];
-    let mut out = vec![C::new(0.0, 0.0); n];
-    rule.start.eval_batch(&[&zeros, &zeros, xs, ys], &mut out);
-    let mut idx: Vec<usize> = (0..n).collect();
-    let mut u: Vec<f64> = out.iter().map(|z| z.re).collect();
-    let mut v: Vec<f64> = out.iter().map(|z| z.im).collect();
-    let mut x = xs.to_vec();
-    let mut y = ys.to_vec();
+    let mut b = Batch::start(rule, xs, ys);
     let eps2 = NEWTON_EPS * NEWTON_EPS;
+    let mut keep = Vec::with_capacity(n);
     for k in 0..=max_iter {
-        let mut m = 0;
-        for i in 0..idx.len() {
-            let (zu, zv) = (u[i], v[i]);
+        keep.clear();
+        for i in 0..b.len() {
+            // 根と比べるのはレーン 0（2 項の漸化式（F7）では z_n）
+            let z = b.z(i);
             let mut best = (-1_i32, f64::INFINITY);
             for (r, root) in roots.iter().enumerate() {
-                let d2 = (zu - root.re).powi(2) + (zv - root.im).powi(2);
+                let d2 = (z.re - root.re).powi(2) + (z.im - root.im).powi(2);
                 if d2 < best.1 {
                     best = (r as i32, d2);
                 }
             }
-            let gone = !(zu.is_finite() && zv.is_finite());
+            let gone = !(z.re.is_finite() && z.im.is_finite());
             if best.1 < eps2 {
-                let p = idx[i];
+                let p = b.idx[i];
                 res.root[p] = best.0;
                 res.count[p] = k as i32;
                 res.nu[p] = newton_smooth(k, best.1);
-            } else if !gone {
-                idx[m] = idx[i];
-                u[m] = zu;
-                v[m] = zv;
-                x[m] = x[i];
-                y[m] = y[i];
-                m += 1;
+                keep.push(false);
+            } else {
+                keep.push(!gone);
             }
         }
-        for a in [&mut u, &mut v, &mut x, &mut y] {
-            a.truncate(m);
-        }
-        idx.truncate(m);
-        if m == 0 || k == max_iter {
+        b.retain(&keep);
+        if b.len() == 0 || k == max_iter {
             break;
         }
-        rule.step.eval_batch(&[&u, &v, &x, &y], &mut out[..m]);
-        for (i, z) in out[..m].iter().enumerate() {
-            u[i] = z.re;
-            v[i] = z.im;
-        }
+        b.advance(rule);
     }
     res
 }
@@ -974,7 +1196,7 @@ pub(crate) fn newton_line(source: &str, params: &Params, space: &crate::equation
     }
     let points: Vec<[f64; 3]> = roots.iter().map(|z| [z.re, z.im, 0.0]).collect();
     let count = roots.len();
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: nr.rule, degree: 0, gpu, roots: Some(roots), julia: false, iterate: None, converge: None }));
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: nr.rule, degree: 0, gpu, roots: Some(roots), julia: false, iterate: None, converge: None, critical: None }));
     let Some([a, b]) = &parts.pair else {
         return Ok(crate::equation::Plot::Points { points, line: false, sequence: None });
     };
@@ -997,6 +1219,18 @@ pub(crate) fn newton_line(source: &str, params: &Params, space: &crate::equation
 thread_local! {
     /// 2 変数のニュートン法の X = 0・Y = 0 の曲線と根を重ねるか（`lib.rs` の `newton_style`。`plot` の 1 回だけ効く。既定は入）
     static NEWTON_CURVES: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+    /// フラクタルの行だけが使う定義の名前（`lib.rs` の `fractal_defs`。`plot` の 1 回だけ効く。文書 3 の F7 の 2）
+    static FRACTAL_DEFS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 次の `plot` で描かない定義の名前（フラクタルの行だけが使う定義。`lib.rs` の `plot` が毎回入れる。文書 3 の F7 の 2）
+pub fn set_fractal_defs(names: Vec<String>) {
+    FRACTAL_DEFS.with(|d| *d.borrow_mut() = names);
+}
+
+/// 定義 `name` がフラクタルの行だけで使われているか（[`set_fractal_defs`]）。そうなら定義の行は図を描かない
+pub fn fractal_def(name: &str) -> bool {
+    FRACTAL_DEFS.with(|d| d.borrow().iter().any(|n| n == name))
 }
 
 /// 次の `plot` で、2 変数のニュートン法の $X = 0$・$Y = 0$ の曲線と根を重ねるか（`lib.rs` の `plot` が毎回入れる）
@@ -1048,9 +1282,9 @@ pub fn julia_ready(step: &Expr, start: &Expr, params: &Params) -> bool {
 
 /// 行 `@escape(z_0, N)` が小窓に使える形か（テスト用。定義は [`crate::expand::install`] したもの。GPU に移せるかは見ない）
 pub fn julia_ready_of_line(source: &str, params: &Params) -> Result<bool, String> {
-    let (start, steps) = escape_args(source)?;
-    let parts = crate::expand::escape_parts(&start, &steps, params)?;
-    Ok(julia_ready(&parts.step, &parts.start, params))
+    let (starts, steps) = escape_args(source)?;
+    let parts = crate::expand::rule_parts(&starts, &steps, params, "escape")?;
+    Ok(parts.wide.is_none() && julia_ready(&parts.step, &parts.start, params))
 }
 
 /// 点 $(x_k, y_k)$ を初項 $z_0 = x_k + i y_k$ にし、規則の座標を $c$ に決めたときの $\nu$（ジュリア集合 $J_c$。脱出しなければ $-1$）。
@@ -1058,7 +1292,11 @@ pub fn julia_ready_of_line(source: &str, params: &Params) -> Result<bool, String
 pub fn julia_values(rule: &EscapeRule, c: C, xs: &[f64], ys: &[f64], max_iter: u32, radius: f64, degree: u32) -> Vec<f32> {
     assert_eq!(xs.len(), ys.len());
     let n = xs.len();
-    escape_loop(&rule.step, xs.to_vec(), ys.to_vec(), vec![c.re; n], vec![c.im; n], max_iter, radius, degree)
+    let mut s = vec![xs.to_vec(), ys.to_vec()];
+    if rule.wide.is_some() {
+        s.extend([vec![0.0; n], vec![0.0; n]]);
+    }
+    escape_loop(rule, Batch::new(s, vec![c.re; n], vec![c.im; n]), max_iter, radius, degree)
 }
 
 /// 表示範囲 `rect` を $w \times h$ 画素に分け、画素の中心を初項にした $J_c$ の $\nu$（[`escape_raster`] と同じ並び）
@@ -1108,13 +1346,15 @@ pub struct IterMap {
     /// 名前（`g`・ニュートン法の `f`・数列の `z`）
     pub name: String,
     pub shape: IterShape,
-    /// レーンごとの 1 回の反復。変数は [成分 0, …, 成分 $2L - 1$, $x$, $y$]（$L$ はレーンの数。1 レーンなら [`ESCAPE_VARS`] と同じ並び）。
+    /// レーンごとの 1 回の反復。変数は [成分 0, 成分 1, $x$, $y$, 成分 2, 成分 3]（1 レーンなら [`ESCAPE_VARS`]、2 レーンなら [`STATE4_VARS`] の並び。文書 3 の F7）。
     /// $(x, y)$ は並べた始めの点 $q$（脱出時間の規則の座標と同じ）
     pub step: Vec<Program>,
     /// レーンごとの初項（同じ変数。$q$ だけを使う）
     pub start: Vec<Program>,
     /// 式に書いた最大の回数 $N$（回数 $t$ のスライダーの上限）
     pub max_iter: u32,
+    /// 2 項の漸化式の留まり（[`EscapeRule::hold`]）
+    pub hold: bool,
 }
 
 impl IterMap {
@@ -1123,9 +1363,14 @@ impl IterMap {
         2 * self.step.len()
     }
 
-    /// 脱出時間・ニュートン法の規則（1 レーンの複素数）を反復の写像にする
+    /// 脱出時間・ニュートン法・収束の規則を反復の写像にする（2 レーンの状態（文書 3 の F7）なら 2 レーン）
     pub fn from_rule(rule: &EscapeRule, shape: IterShape) -> IterMap {
-        IterMap { name: rule.name.clone(), shape, step: vec![rule.step.clone()], start: vec![rule.start.clone()], max_iter: rule.max_iter }
+        let (mut step, mut start) = (vec![rule.step.clone()], vec![rule.start.clone()]);
+        if let Some((s, t)) = &rule.wide {
+            step.push(s.clone());
+            start.push(t.clone());
+        }
+        IterMap { name: rule.name.clone(), shape, step, start, max_iter: rule.max_iter, hold: rule.hold }
     }
 }
 
@@ -1199,27 +1444,36 @@ fn iterate_compile(parts: &IterParts, params: &Params) -> Result<IterMap, String
     let step = Program::compile_with(&parts.step, &ESCAPE_VARS, params)?;
     let start = Program::compile_with(&parts.start, &ESCAPE_VARS, params)?;
     crate::expand::note_params(step.used_params());
-    Ok(IterMap { name: parts.name.clone(), shape: parts.shape, step: vec![step], start: vec![start], max_iter: parts.max_iter })
+    Ok(IterMap { name: parts.name.clone(), shape: parts.shape, step: vec![step], start: vec![start], max_iter: parts.max_iter, hold: false })
 }
 
 /// 行 `@iterate(g, N)` から [`IterMap`]（定義は [`crate::expand::install`] したもの）
 pub fn iterate_rule_of_line(source: &str, params: &Params) -> Result<IterMap, String> {
+    if let Some((rule, _, shape)) = iterate_sequence_parts(source, params)? {
+        return Ok(IterMap::from_rule(&rule, shape));
+    }
     iterate_compile(&iterate_parts(source, params)?, params)
 }
 
 /// 行 `@iterate(g, N)` の GPU の GLSL（テスト・道具用。`fStart` は $z_0 = q$、`fStep` は $g$）。`complex` は複素数のスライダーの名前
 pub fn iterate_gpu_of_line(source: &str, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
+    if let Some((_, parts, _)) = iterate_sequence_parts(source, params)? {
+        return parts_gpu(&parts, params, complex, ITERATE_SEQUENCE_TITLE);
+    }
     let parts = iterate_parts(source, params)?;
     iterate_gpu(&parts, params, complex)
 }
 
 fn iterate_gpu(parts: &IterParts, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
-    fractal_gpu(&parts.step, &parts.start, params, complex, "反復の写像の 1 回 fStep と初項 fStart（z₀ = q）（計算エンジンが作った。文書 3 の F5）")
+    fractal_gpu(&parts.step, &parts.start, None, params, complex, "反復の写像の 1 回 fStep と初項 fStart（z₀ = q）（計算エンジンが作った。文書 3 の F5）")
 }
 
 /// 行 `@iterate(g, N)`（文書 3 の F5）。固定の見せ方は無く、2D 表示なら点の群を動かす図（[`EscapeScene`] の `iterate`）を [`take_scene`] で `plot` に渡す。
 /// 3D 表示では描かずに説明だけ
 pub(crate) fn iterate_line(source: &str, params: &Params, space: &crate::equation::Space) -> Result<crate::equation::Plot, String> {
+    if let Some(plot) = iterate_sequence_line(source, params, space)? {
+        return Ok(plot);
+    }
     let parts = iterate_parts(source, params)?;
     let map = iterate_compile(&parts, params)?;
     let what = match parts.shape {
@@ -1235,9 +1489,45 @@ pub(crate) fn iterate_line(source: &str, params: &Params, space: &crate::equatio
     if gpu.is_err() {
         crate::expand::add_note("GPU に移せない関数を使うので、点の軌道を CPU で前もって計算します");
     }
-    let rule = EscapeRule { name: map.name, step: map.step.into_iter().next().expect("1 レーン"), start: map.start.into_iter().next().expect("1 レーン"), max_iter: map.max_iter };
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: 0, gpu, roots: None, julia: false, iterate: Some(parts.shape), converge: None }));
+    let rule = EscapeRule { name: map.name, step: map.step.into_iter().next().expect("1 レーン"), start: map.start.into_iter().next().expect("1 レーン"), max_iter: map.max_iter, wide: None, hold: false };
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: 0, gpu, roots: None, julia: false, iterate: Some(parts.shape), converge: None, critical: None }));
     Ok(crate::equation::Plot::Multi(Vec::new()))
+}
+
+/// 行 `@iterate(z_0, N)`・`@iterate(u_0, v_0, N)`（文書 3 の F7。初項で書いた漸化式・組の状態）。最初の引数が関数の名前なら None（[`iterate_parts`] の形）。
+/// 規則は脱出時間と同じ取り出し方（[`crate::expand::rule_parts`]）で、点の群を動かす図にする（描く位置はレーン 0。組なら $(u_n, v_n)$）
+fn iterate_sequence_line(source: &str, params: &Params, space: &crate::equation::Space) -> Result<Option<crate::equation::Plot>, String> {
+    let Some((rule, parts, shape)) = iterate_sequence_parts(source, params)? else { return Ok(None) };
+    crate::expand::set_kind(format!("反復の写像（{}・{} 回まで）", form_label(&parts), rule.max_iter));
+    if !crate::equation::flat_view() {
+        crate::expand::add_note("反復の写像の点の動きは 2D 表示で描きます");
+        return Ok(Some(crate::equation::Plot::Multi(Vec::new())));
+    }
+    let gpu = parts_gpu(&parts, params, &space.complex_params, ITERATE_SEQUENCE_TITLE);
+    if gpu.is_err() {
+        crate::expand::add_note("GPU に移せない関数を使うので、点の軌道を CPU で前もって計算します");
+    }
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: 0, gpu, roots: None, julia: false, iterate: Some(shape), converge: None, critical: None }));
+    Ok(Some(crate::equation::Plot::Multi(Vec::new())))
+}
+
+const ITERATE_SEQUENCE_TITLE: &str = "反復の漸化式の 1 回 fStep と初項 fStart（計算エンジンが作った。文書 3 の F7）";
+
+/// 行 `@iterate(z_0, N)`・`@iterate(u_0, v_0, N)` の規則・取り出した式・点の並べ方（組なら平面）。最初の引数が初項でなければ None
+fn iterate_sequence_parts(source: &str, params: &Params) -> Result<Option<(EscapeRule, crate::expand::EscapeParts, IterShape)>, String> {
+    let Ok(Expr::Op { op, args }) = crate::parser::parse_with(source, &crate::expand::names()) else { return Ok(None) };
+    let Some((steps, starts)) = args.split_last() else { return Ok(None) };
+    let term = |e: &Expr| match e {
+        Expr::Index { .. } => true,
+        Expr::Var(n) => crate::expand::function_arity(n).is_none() && n.char_indices().nth(1).is_some_and(|(i, _)| n[i..].bytes().all(|b| b.is_ascii_digit())),
+        _ => false,
+    };
+    if op != "iterate" || starts.is_empty() || !starts.iter().all(term) {
+        return Ok(None);
+    }
+    let (rule, parts) = tuple_rule_parts(starts, steps, params, "iterate")?;
+    let shape = if matches!(parts.form, StateForm::Pair | StateForm::Tuple(_)) { IterShape::Plane } else { IterShape::Complex };
+    Ok(Some((rule, parts, shape)))
 }
 
 /// 点の群を $s_0, s_1, \ldots, s_{\mathrm{steps}}$ と進め、回ごとに `visit(k, 成分の列)` を呼ぶ（成分 $c$ の点 $i$ は `cols[c][i]`）。
@@ -1252,9 +1542,9 @@ fn iterate_states(map: &IterMap, xs: &[f64], ys: &[f64], steps: u32, mut visit: 
     let mut gone = vec![false; n];
     let mut out = vec![C::new(0.0, 0.0); n];
     let run = |progs: &[Program], cols: &[Vec<f64>], next: &mut [Vec<f64>], out: &mut [C]| {
-        let mut ins: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
-        ins.push(xs);
-        ins.push(ys);
+        // 変数の並びは [成分 0, 成分 1, x, y, 成分 2, 成分 3]（STATE4_VARS）
+        let mut ins: Vec<&[f64]> = vec![&cols[0], &cols[1], xs, ys];
+        ins.extend(cols[2..].iter().map(Vec::as_slice));
         for (j, p) in progs.iter().enumerate() {
             p.eval_batch(&ins, out);
             for (i, z) in out.iter().enumerate() {
@@ -1281,6 +1571,16 @@ fn iterate_states(map: &IterMap, xs: &[f64], ys: &[f64], steps: u32, mut visit: 
     visit(0, &cols);
     for k in 1..=steps {
         run(&map.step, &cols, &mut next, &mut out);
+        // 2 項の漸化式の留まり（F7。EscapeRule::hold）: 前の 2 項が同じ点で値が出なければ、その点のまま
+        if map.hold && dim == 4 {
+            for i in 0..n {
+                if held(&[cols[0][i], cols[1][i], cols[2][i], cols[3][i]], &[next[0][i], next[1][i], next[2][i], next[3][i]]) {
+                    for c in 0..4 {
+                        next[c][i] = cols[c][i];
+                    }
+                }
+            }
+        }
         std::mem::swap(&mut cols, &mut next);
         settle(&mut cols, &mut gone);
         visit(k, &cols);
@@ -1433,28 +1733,24 @@ const SETTLE_ITER: usize = 500;
 pub const MAX_PERIOD: usize = 64;
 const CYCLE_TOL: f64 = 1e-8;
 
-const CONVERGE_USAGE: &str = "収束の図は converge(z_0, 50) のように、初項と最大の回数を書いてください（漸化式 z_{n+1} = … は別の行で定義します）";
+const CONVERGE_USAGE: &str = "収束の図は converge(z_0, 50) のように、初項と最大の回数を書いてください（漸化式 z_{n+1} = … は別の行で定義します。組の状態なら converge(u_0, v_0, 50)）";
 
-/// 行 `@converge(z_0, N)` の初項と回数の引数
-fn converge_args(source: &str) -> Result<(Expr, Expr), String> {
+/// 行 `@converge(z_0, N)`・`@converge(u_0, v_0, N)`（組の状態。文書 3 の F7）の初項の並びと回数の引数
+fn converge_args(source: &str) -> Result<(Vec<Expr>, Expr), String> {
     let expr = crate::parser::parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
     let Expr::Op { op, args } = expr else { return Err(CONVERGE_USAGE.into()) };
-    let [start, steps] = args.as_slice() else { return Err(CONVERGE_USAGE.into()) };
-    if op != "converge" {
+    let Some((steps, starts)) = args.split_last() else { return Err(CONVERGE_USAGE.into()) };
+    if op != "converge" || starts.is_empty() {
         return Err(CONVERGE_USAGE.into());
     }
-    Ok((start.clone(), steps.clone()))
+    Ok((starts.to_vec(), steps.clone()))
 }
 
 fn converge_parts(source: &str, params: &Params) -> Result<(ConvergeRule, crate::expand::EscapeParts), String> {
-    let (start, steps) = converge_args(source)?;
-    let parts = crate::expand::rule_parts(&start, &steps, params, "converge")?;
-    let step = Program::compile_with(&parts.step, &ESCAPE_VARS, params)?;
-    let start = Program::compile_with(&parts.start, &ESCAPE_VARS, params)?;
-    crate::expand::note_params(step.used_params());
-    crate::expand::note_params(start.used_params());
-    let own = uses_coords(&parts.step, params);
-    Ok((ConvergeRule { rule: EscapeRule { name: parts.name.clone(), step, start, max_iter: parts.max_iter }, own }, parts))
+    let (starts, steps) = converge_args(source)?;
+    let (rule, parts) = tuple_rule_parts(&starts, &steps, params, "converge")?;
+    let own = uses_coords(&parts.step, params) || parts.wide.as_ref().is_some_and(|(s, _)| uses_coords(s, params));
+    Ok((ConvergeRule { rule, own }, parts))
 }
 
 /// 行 `@converge(z_0, N)` から [`ConvergeRule`]（定義は [`crate::expand::install`] したもの）
@@ -1464,13 +1760,13 @@ pub fn converge_rule_of_line(source: &str, params: &Params) -> Result<ConvergeRu
 
 /// 行 `@converge(z_0, N)` の GPU の GLSL（テスト・道具用。`fStart`・`fStep` は脱出時間と同じ組み立て）
 pub fn converge_gpu_of_line(source: &str, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
-    let (start, steps) = converge_args(source)?;
-    let parts = crate::expand::rule_parts(&start, &steps, params, "converge")?;
+    let (starts, steps) = converge_args(source)?;
+    let parts = crate::expand::rule_parts(&starts, &steps, params, "converge")?;
     converge_gpu(&parts, params, complex)
 }
 
 fn converge_gpu(parts: &crate::expand::EscapeParts, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
-    fractal_gpu(&parts.step, &parts.start, params, complex, "収束で塗る漸化式の規則 fStep と初項 fStart（計算エンジンが作った。文書 3 の F6）")
+    parts_gpu(parts, params, complex, "収束で塗る漸化式の規則 fStep と初項 fStart（計算エンジンが作った。文書 3 の F6）")
 }
 
 /// 実部・虚部の $10^{-12}\max(1, \lvert z\rvert)$ 未満を 0 にそろえる（−0 も +0 に。根と同じ）
@@ -1517,58 +1813,47 @@ pub fn converge_targets(rule: &EscapeRule, rect: [f64; 4]) -> Attractors {
         }
     }
     let n = xs.len();
-    let zeros = vec![0.0; n];
-    let mut out = vec![C::new(0.0, 0.0); n];
-    rule.start.eval_batch(&[&zeros, &zeros, &xs, &ys], &mut out);
-    let mut u: Vec<f64> = out.iter().map(|z| z.re).collect();
-    let mut v: Vec<f64> = out.iter().map(|z| z.im).collect();
-    let (mut ax, mut ay) = (xs.clone(), ys.clone());
-    // まだ動いている点（止まった点（1 回の変化が 10⁻¹⁴ |z| 以下）と、値が有限でなくなった点は外す）
-    let mut idx: Vec<usize> = (0..n).collect();
+    let mut b = Batch::start(rule, &xs, &ys);
+    // まだ動いている点（止まった点（1 回の変化が 10⁻¹⁴ |z| 以下）と、値が有限でなくなった点は外す）。
+    // 比べるのはレーン 0（2 項の漸化式（F7）の z_n。割線法は止まった次の回に 0/0 になるので、止まった所で外す）
     let mut last: Vec<C> = vec![C::new(f64::NAN, f64::NAN); n];
     let mut still = vec![false; n];
+    let mut keep = Vec::with_capacity(n);
     for _ in 0..SETTLE_ITER {
-        let m = idx.len();
-        if m == 0 {
+        if b.len() == 0 {
             break;
         }
-        rule.step.eval_batch(&[&u[..m], &v[..m], &ax[..m], &ay[..m]], &mut out[..m]);
-        let mut k = 0;
-        for i in 0..m {
-            let z = out[i];
-            let p = idx[i];
+        let before: Vec<C> = (0..b.len()).map(|i| b.z(i)).collect();
+        b.advance(rule);
+        keep.clear();
+        for (i, old) in before.iter().enumerate() {
+            let z = b.z(i);
+            let p = b.idx[i];
             if !(z.re.is_finite() && z.im.is_finite()) {
-                continue;
-            }
-            if (z.re - u[i]).hypot(z.im - v[i]) <= 1e-14 * (1.0 + z.norm()) {
+                keep.push(false);
+            } else if (z.re - old.re).hypot(z.im - old.im) <= 1e-14 * (1.0 + z.norm()) {
                 last[p] = z;
                 still[p] = true;
-                continue;
+                keep.push(false);
+            } else {
+                keep.push(true);
             }
-            idx[k] = p;
-            u[k] = z.re;
-            v[k] = z.im;
-            ax[k] = ax[i];
-            ay[k] = ay[i];
-            k += 1;
         }
-        idx.truncate(k);
+        b.retain(&keep);
     }
     // 動いている点は、続く 64 回の点を取って周期を調べる
-    let m = idx.len();
+    let m = b.len();
     let mut hist = vec![vec![C::new(0.0, 0.0); MAX_PERIOD + 1]; m];
     for (i, row) in hist.iter_mut().enumerate() {
-        row[0] = C::new(u[i], v[i]);
+        row[0] = b.z(i);
     }
     for j in 1..=MAX_PERIOD {
         if m == 0 {
             break;
         }
-        rule.step.eval_batch(&[&u[..m], &v[..m], &ax[..m], &ay[..m]], &mut out[..m]);
-        for i in 0..m {
-            hist[i][j] = out[i];
-            u[i] = out[i].re;
-            v[i] = out[i].im;
+        b.advance(rule);
+        for (i, row) in hist.iter_mut().enumerate() {
+            row[j] = b.z(i);
         }
     }
     // (軌道, 着いた点の数)
@@ -1619,61 +1904,39 @@ pub fn converge_values(rule: &EscapeRule, targets: &[C], own: bool, xs: &[f64], 
     if !own {
         return newton_values(rule, targets, xs, ys, max_iter);
     }
-    assert_eq!(xs.len(), ys.len());
     let n = xs.len();
     let mut res = NewtonValues { root: vec![-1; n], count: vec![-1; n], nu: vec![-1.0; n] };
-    let zeros = vec![0.0; n];
-    let mut out = vec![C::new(0.0, 0.0); n];
-    rule.start.eval_batch(&[&zeros, &zeros, xs, ys], &mut out);
-    let mut idx: Vec<usize> = (0..n).collect();
-    let mut u: Vec<f64> = out.iter().map(|z| z.re).collect();
-    let mut v: Vec<f64> = out.iter().map(|z| z.im).collect();
-    let mut x = xs.to_vec();
-    let mut y = ys.to_vec();
+    let mut b = Batch::start(rule, xs, ys);
     let eps2 = NEWTON_EPS * NEWTON_EPS;
+    let mut keep = Vec::with_capacity(n);
     for k in 0..max_iter {
         // 値が有限でなくなった点は着かない
-        let mut m = 0;
-        for i in 0..idx.len() {
-            if u[i].is_finite() && v[i].is_finite() {
-                idx[m] = idx[i];
-                u[m] = u[i];
-                v[m] = v[i];
-                x[m] = x[i];
-                y[m] = y[i];
-                m += 1;
-            }
-        }
-        for a in [&mut u, &mut v, &mut x, &mut y] {
-            a.truncate(m);
-        }
-        idx.truncate(m);
-        if m == 0 {
+        keep.clear();
+        keep.extend((0..b.len()).map(|i| {
+            let z = b.z(i);
+            z.re.is_finite() && z.im.is_finite()
+        }));
+        b.retain(&keep);
+        if b.len() == 0 {
             break;
         }
-        rule.step.eval_batch(&[&u, &v, &x, &y], &mut out[..m]);
-        let mut j = 0;
-        for i in 0..m {
-            let z = out[i];
-            let d2 = (z.re - u[i]).powi(2) + (z.im - v[i]).powi(2);
+        let before: Vec<C> = (0..b.len()).map(|i| b.z(i)).collect();
+        b.advance(rule);
+        keep.clear();
+        for (i, old) in before.iter().enumerate() {
+            let z = b.z(i);
+            let d2 = (z.re - old.re).powi(2) + (z.im - old.im).powi(2);
             if d2 < eps2 {
-                let p = idx[i];
+                let p = b.idx[i];
                 res.root[p] = 0;
                 res.count[p] = k as i32;
                 res.nu[p] = newton_smooth(k, d2);
-                continue;
+                keep.push(false);
+            } else {
+                keep.push(true);
             }
-            idx[j] = idx[i];
-            u[j] = z.re;
-            v[j] = z.im;
-            x[j] = x[i];
-            y[j] = y[i];
-            j += 1;
         }
-        for a in [&mut u, &mut v, &mut x, &mut y] {
-            a.truncate(j);
-        }
-        idx.truncate(j);
+        b.retain(&keep);
     }
     res
 }
@@ -1728,26 +1991,34 @@ pub fn converge_at(cr: &ConvergeRule, x: f64, y: f64) -> Option<ConvergeAt> {
         let last = path.last()?;
         return Some(ConvergeAt { point: snap(C::new(last[0], last[1])), period: 1, count: v.count[0] as u32, nu: f64::from(v.nu[0]) });
     }
-    let mut out = [C::new(0.0, 0.0)];
-    rule.start.eval_batch(&[&[0.0], &[0.0], &[x], &[y]], &mut out);
-    let (mut u, mut w) = ([out[0].re], [out[0].im]);
+    let mut b = Batch::start(rule, &[x], &[y]);
     let mut hist = vec![C::new(0.0, 0.0); MAX_PERIOD + 1];
     let settle = n as usize + SETTLE_ITER;
+    let mut stopped = None;
     for k in 0..settle + MAX_PERIOD + 1 {
         if k >= settle {
-            hist[k - settle] = C::new(u[0], w[0]);
+            hist[k - settle] = b.z(0);
         }
         if k == settle + MAX_PERIOD {
             break;
         }
-        rule.step.eval_batch(&[&u, &w, &[x], &[y]], &mut out);
-        u[0] = out[0].re;
-        w[0] = out[0].im;
-        if !(u[0].is_finite() && w[0].is_finite()) {
+        let old = b.z(0);
+        b.advance(rule);
+        let z = b.z(0);
+        if !(z.re.is_finite() && z.im.is_finite()) {
             return None;
         }
+        // 止まった点（1 回の変化が 10⁻¹⁴ |z| 以下。収束先を集めるときと同じ）は不動点。
+        // 2 項の漸化式の割線法（F7）は、止まった次の回に 0/0 で値が無くなるので、ここで止める
+        if (z.re - old.re).hypot(z.im - old.im) <= 1e-14 * (1.0 + z.norm()) {
+            stopped = Some(vec![snap(z)]);
+            break;
+        }
     }
-    let cyc = cycle_of(&hist)?;
+    let cyc = match stopped {
+        Some(c) => c,
+        None => cycle_of(&hist)?,
+    };
     let v = newton_values(rule, &cyc, &[x], &[y], n);
     (v.root[0] >= 0).then(|| ConvergeAt { point: cyc[0], period: cyc.len() as u32, count: v.count[0] as u32, nu: f64::from(v.nu[0]) })
 }
@@ -1756,7 +2027,7 @@ pub fn converge_at(cr: &ConvergeRule, x: f64, y: f64) -> Option<ConvergeAt> {
 /// [`take_scene`] で `plot` に渡し、収束先の点を描く（`Plot::Points`）。3D 表示では描かずに説明だけ
 pub(crate) fn converge_line(source: &str, params: &Params, space: &crate::equation::Space) -> Result<crate::equation::Plot, String> {
     let (cr, parts) = converge_parts(source, params)?;
-    let head = format!("収束（{} の漸化式・{} 回まで", cr.rule.name, cr.rule.max_iter);
+    let head = format!("収束（{}・{} 回まで", form_label(&parts), cr.rule.max_iter);
     if !crate::equation::flat_view() {
         crate::expand::set_kind(format!("{head}）"));
         crate::expand::add_note("収束の図は 2D 表示で描きます");
@@ -1790,6 +2061,285 @@ pub(crate) fn converge_line(source: &str, params: &Params, space: &crate::equati
     }
     let points = at.points.iter().map(|z| [z.re, z.im, 0.0]).collect();
     let info = ConvergeInfo { group: at.group, periods: at.periods, own: cr.own };
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: cr.rule, degree: 0, gpu, roots: Some(at.points), julia: false, iterate: None, converge: Some(info) }));
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: cr.rule, degree: 0, gpu, roots: Some(at.points), julia: false, iterate: None, converge: Some(info), critical: None }));
     Ok(crate::equation::Plot::Points { points, line: false, sequence: None })
+}
+
+// ---- F7 の 3: 臨界点の案内 ----
+//
+// マンデルブロ集合の形の行（規則が座標 $c = x + iy$ を使う）は、初項が規則の臨界点（$\partial_z R = 0$ の点）のとき、
+// 点 $c$ ごとの「臨界点の軌道が脱出するか」の地図になる（ジュリア集合 $J_c$ がつながっているかの地図。F4 の小窓の注意と同じ考え）。
+// 初項がどの臨界点とも違えば、候補を出す（画面が「初項の行に入れる」ボタンにする）。
+//
+// 臨界点の求め方: 規則 $R(z)$ を $\lvert z\rvert = 1$ の 64 点で数え、離散フーリエ変換で $z$ の多項式の係数を出す
+// （係数が次数より先で 0 にならない・円の外の 2 点で合わない規則（$\lvert z\rvert$・$\bar z$・$e^z$ など）は、正則な多項式でないので案内しない）。
+// $R'(z)$ の根を Durand–Kerner で求め、近い根をまとめる（まとめた数が重なりの度数）。
+// $c$ への依り方は、表示範囲の中心 $c_0$ と $c_0 + \delta$・$c_0 + i\delta$ の根から $\beta = \partial r / \partial c$ を出し、
+// 離れた点 $c_0 + 0.7 + 0.4i$ で $r_0 + \beta (c - c_0)$ と合えば 1 次式 $\alpha + \beta c$（式で出す）、合わなければ中心の $c_0$ での値。
+
+/// 臨界点の候補（[`critical_points`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Critical {
+    /// 初項の行の右辺に入れる式（LaTeX。$c = x + iy$ の 1 次式か数）
+    pub latex: String,
+    /// 画面に出す形（`-(x + iy)/2`・`1`）
+    pub text: String,
+    /// 重なりの度数（$R'$ の根としての重さ）
+    pub mult: u32,
+    /// 式で書けず、表示範囲の中心の $c$ での値にしたか
+    pub at_center: bool,
+}
+
+/// 係数を数える点の数（次数はこれの半分未満まで）
+const CRIT_SAMPLES: usize = 64;
+
+/// 規則 `step`（1 レーン）を、座標 $(x, y)$ を決めて $z$ の多項式と見たときの係数 $a_0, \ldots, a_d$。正則な多項式でなければ None
+fn rule_poly(step: &Program, x: f64, y: f64, d: usize) -> Option<Vec<C>> {
+    let n = CRIT_SAMPLES;
+    if d < 1 || 2 * d >= n {
+        return None;
+    }
+    let w: Vec<C> = (0..n).map(|j| C::from_polar(1.0, std::f64::consts::TAU * j as f64 / n as f64)).collect();
+    let us: Vec<f64> = w.iter().map(|z| z.re).collect();
+    let vs: Vec<f64> = w.iter().map(|z| z.im).collect();
+    let (xs, ys) = (vec![x; n], vec![y; n]);
+    let mut out = vec![C::new(0.0, 0.0); n];
+    step.eval_batch(&[&us, &vs, &xs, &ys], &mut out);
+    if out.iter().any(|z| !(z.re.is_finite() && z.im.is_finite())) {
+        return None;
+    }
+    let a: Vec<C> = (0..n).map(|k| out.iter().enumerate().map(|(j, r)| r * w[(j * (n - k)) % n]).sum::<C>() / n as f64).collect();
+    let scale = a.iter().map(|c| c.norm()).fold(0.0, f64::max).max(1e-300);
+    if a[d + 1..].iter().any(|c| c.norm() > 1e-9 * scale) || a[d].norm() <= 1e-9 * scale {
+        return None;
+    }
+    let coef = a[..=d].to_vec();
+    // 円の外の点でも同じ値か（円の上だけで多項式に合う、z̄ = 1/z のような式を外す）
+    let probe = [C::new(1.7, 0.6), C::new(-0.4, -2.3)];
+    let mut got = [C::new(0.0, 0.0); 2];
+    step.eval_batch(&[&[probe[0].re, probe[1].re], &[probe[0].im, probe[1].im], &[x, x], &[y, y]], &mut got);
+    for (z, g) in probe.iter().zip(got) {
+        let p = coef.iter().rev().fold(C::new(0.0, 0.0), |s, c| s * z + c);
+        if (p - g).norm() > 1e-8 * p.norm().max(scale) {
+            return None;
+        }
+    }
+    Some(coef)
+}
+
+/// 多項式 $\sum_k b_k z^k$ の根（Durand–Kerner。重根は近くに散らばる）
+fn poly_roots(b: &[C]) -> Vec<C> {
+    let n = b.len() - 1;
+    if n == 0 {
+        return Vec::new();
+    }
+    let lead = b[n];
+    let m: Vec<C> = b.iter().map(|c| c / lead).collect();
+    let bound = 1.0 + m[..n].iter().map(|c| c.norm()).fold(0.0, f64::max);
+    let seed = C::new(0.4, 0.9);
+    let mut z: Vec<C> = (0..n).map(|k| seed.powu(k as u32) * (bound / seed.norm().powi(k as i32)).min(bound)).collect();
+    for _ in 0..2000 {
+        let mut moved = 0.0_f64;
+        for i in 0..n {
+            let p = m.iter().rev().fold(C::new(0.0, 0.0), |s, c| s * z[i] + c);
+            let den = (0..n).filter(|&j| j != i).fold(C::new(1.0, 0.0), |s, j| s * (z[i] - z[j]));
+            if den.norm() == 0.0 {
+                z[i] += C::new(1e-8, 1e-8);
+                continue;
+            }
+            let dz = p / den;
+            if dz.re.is_finite() && dz.im.is_finite() {
+                z[i] -= dz;
+                moved = moved.max(dz.norm() / z[i].norm().max(1.0));
+            }
+        }
+        if moved < 1e-16 {
+            break;
+        }
+    }
+    z
+}
+
+/// 近い根をまとめる（$2 \times 10^{-3} \max(1, \lvert r\rvert)$ 以内。重根は Durand–Kerner で $\varepsilon^{1/m}$ ほど散らばる）。(重心, 数)
+fn root_clusters(roots: &[C]) -> Vec<(C, u32)> {
+    let mut out: Vec<(C, u32, C)> = Vec::new();
+    for &r in roots {
+        match out.iter_mut().find(|(c, _, _)| (c - r).norm() < 2e-3 * c.norm().max(1.0)) {
+            Some((c, k, sum)) => {
+                *sum += r;
+                *k += 1;
+                *c = *sum / f64::from(*k);
+            }
+            None => out.push((r, 1, r)),
+        }
+    }
+    out.into_iter().map(|(c, k, _)| (c, k)).collect()
+}
+
+/// 座標 $(x, y)$ での $R'$ の根（重なりの度数つき）
+fn critical_at(step: &Program, d: usize, x: f64, y: f64) -> Option<Vec<(C, u32)>> {
+    let a = rule_poly(step, x, y, d)?;
+    let b: Vec<C> = (1..a.len()).map(|k| a[k] * k as f64).collect();
+    // まとめた根を仕上げる: m 重根は R′ の (m − 1) 階の導関数の単根なので、そこでニュートン法（重心だけでは 10⁻⁸ ほどずれる）
+    let deriv = |p: &[C]| -> Vec<C> { (1..p.len()).map(|k| p[k] * k as f64).collect() };
+    let eval = |p: &[C], z: C| p.iter().rev().fold(C::new(0.0, 0.0), |s, c| s * z + c);
+    let mut out = root_clusters(&poly_roots(&b));
+    for (r, m) in out.iter_mut() {
+        let mut q = b.clone();
+        for _ in 1..*m {
+            q = deriv(&q);
+        }
+        let dq = deriv(&q);
+        let mut z = *r;
+        for _ in 0..30 {
+            let step = eval(&q, z) / eval(&dq, z);
+            if !(step.re.is_finite() && step.im.is_finite()) {
+                break;
+            }
+            z -= step;
+            if step.norm() <= 1e-16 * z.norm().max(1.0) {
+                break;
+            }
+        }
+        if (z - *r).norm() < 2e-3 * r.norm().max(1.0) {
+            *r = z;
+        }
+    }
+    Some(out)
+}
+
+/// 実数を小さい分母（12 まで）の分数にそろえる。(分子, 分母)
+fn small_fraction(v: f64) -> Option<(i64, i64)> {
+    (1..=12_i64).find_map(|q| {
+        let p = (v * q as f64).round();
+        ((v * q as f64 - p).abs() < 1e-7 * q as f64 && p.abs() < 1e6).then_some((p as i64, q))
+    })
+}
+
+/// 値を整えた複素数（小さい分数・0 にそろえる）
+fn tidy(z: C) -> C {
+    let f = |v: f64| small_fraction(v).map_or(v, |(p, q)| p as f64 / q as f64);
+    let s = 1e-9 * z.norm().max(1.0);
+    C::new(if z.re.abs() < s { 0.0 } else { f(z.re) } + 0.0, if z.im.abs() < s { 0.0 } else { f(z.im) } + 0.0)
+}
+
+/// 実数の LaTeX・文（分数は \frac）
+fn real_tex(v: f64) -> (String, String) {
+    match small_fraction(v) {
+        Some((p, 1)) => (p.to_string(), p.to_string()),
+        Some((p, q)) => (format!("{}\\frac{{{}}}{{{q}}}", if p < 0 { "-" } else { "" }, p.abs()), format!("{p}/{q}")),
+        None => (fmt_num(v), fmt_num(v)),
+    }
+}
+
+/// 複素数の LaTeX・文（`1+2i`・`-\frac{1}{2}i`）
+fn complex_tex(z: C) -> (String, String) {
+    if z.im == 0.0 {
+        return real_tex(z.re);
+    }
+    let (it, is) = if z.im.abs() == 1.0 { (String::new(), String::new()) } else { real_tex(z.im.abs()) };
+    let sign = if z.im < 0.0 { "-" } else { "+" };
+    if z.re == 0.0 {
+        let neg = if z.im < 0.0 { "-" } else { "" };
+        return (format!("{neg}{it}i"), format!("{neg}{is}i"));
+    }
+    let (rt, rs) = real_tex(z.re);
+    (format!("{rt}{sign}{it}i"), format!("{rs}{sign}{is}i"))
+}
+
+/// $\alpha + \beta c$（$c = x + iy$）の LaTeX・文
+fn linear_tex(alpha: C, beta: C) -> (String, String) {
+    let c = ("x+iy", "x + iy");
+    let term = if beta.im == 0.0 {
+        match small_fraction(beta.re) {
+            Some((p, q)) => {
+                let neg = if p < 0 { "-" } else { "" };
+                let k = p.abs();
+                // −1 倍は括弧で包む（-x+iy にしない）。分数の分子は括弧なし
+                let num_t = match (k, q) {
+                    (1, 1) if p < 0 => format!("\\left({}\\right)", c.0),
+                    (1, _) => c.0.to_string(),
+                    _ => format!("{k}\\left({}\\right)", c.0),
+                };
+                let num_s = if k == 1 { format!("({})", c.1) } else { format!("{k}({})", c.1) };
+                if q == 1 {
+                    (format!("{neg}{num_t}"), format!("{neg}{num_s}"))
+                } else {
+                    (format!("{neg}\\frac{{{num_t}}}{{{q}}}"), format!("{neg}{num_s}/{q}"))
+                }
+            }
+            None => (format!("{}\\left({}\\right)", fmt_num(beta.re), c.0), format!("{}({})", fmt_num(beta.re), c.1)),
+        }
+    } else {
+        let (bt, bs) = complex_tex(beta);
+        (format!("\\left({bt}\\right)\\left({}\\right)", c.0), format!("({bs})({})", c.1))
+    };
+    if alpha == C::new(0.0, 0.0) {
+        return term;
+    }
+    let (at, as_) = complex_tex(alpha);
+    let (t, s) = term;
+    match (t.strip_prefix('-'), s.strip_prefix('-')) {
+        (Some(t), Some(s)) => (format!("{at}-{t}"), format!("{as_} − {s}")),
+        _ => (format!("{at}+{t}"), format!("{as_} + {s}")),
+    }
+}
+
+/// 臨界点の候補（F7 の 3）。規則 `rule`（1 レーン・座標を使う形）の $\partial_z R = 0$ の点を、表示範囲 `view` の中心の $c$ のまわりで求める。
+/// 初項がどれかと同じ（中心と離れた点の 2 つの $c$ で）なら空。$z$ の正則な多項式でない規則・次数 2 未満も空
+pub fn critical_points(rule: &EscapeRule, view: [f64; 4]) -> Vec<Critical> {
+    if rule.wide.is_some() {
+        return Vec::new();
+    }
+    let d = degree(&rule.step) as usize;
+    if d < 2 {
+        return Vec::new();
+    }
+    let c0 = C::new(0.5 * (view[0] + view[1]), 0.5 * (view[2] + view[3]));
+    let delta = 1e-3;
+    let far = c0 + C::new(0.7, 0.4);
+    let at = |c: C| critical_at(&rule.step, d, c.re, c.im);
+    let (Some(r0), Some(rx), Some(ry), Some(rf)) = (at(c0), at(c0 + delta), at(c0 + C::new(0.0, delta)), at(far)) else { return Vec::new() };
+    let near = |list: &[(C, u32)], z: C, m: u32| list.iter().filter(|(_, k)| *k == m).map(|(r, _)| *r).min_by(|a, b| (a - z).norm().total_cmp(&(b - z).norm()));
+    // 初項の値（中心と離れた点）
+    let start_at = |c: C| {
+        let mut out = [C::new(0.0, 0.0)];
+        rule.start.eval_batch(&[&[0.0], &[0.0], &[c.re], &[c.im]], &mut out);
+        out[0]
+    };
+    let (s0, sf) = (start_at(c0), start_at(far));
+    let same = |a: C, b: C| (a - b).norm() < 1e-7 * a.norm().max(1.0);
+    let mut out = Vec::new();
+    let mut matched = false;
+    let mut order: Vec<(C, u32)> = r0.clone();
+    order.sort_by(|a, b| a.0.re.total_cmp(&b.0.re).then(a.0.im.total_cmp(&b.0.im)));
+    for (r, m) in order {
+        let (Some(a1), Some(a2)) = (near(&rx, r, m), near(&ry, r, m)) else { continue };
+        let beta = (a1 - r) / delta;
+        let holo = ((a2 - r) / delta - C::new(0.0, 1.0) * beta).norm() < 1e-4 * beta.norm().max(1.0);
+        let predicted = r + beta * (far - c0);
+        let linear = holo && near(&rf, predicted, m).is_some_and(|p| (p - predicted).norm() < 1e-6 * predicted.norm().max(1.0));
+        let crit = if linear {
+            let beta = tidy(beta);
+            let alpha = tidy(r - beta * c0);
+            if same(s0, alpha + beta * c0) && same(sf, alpha + beta * far) {
+                matched = true;
+            }
+            let (latex, text) = if beta == C::new(0.0, 0.0) { complex_tex(alpha) } else { linear_tex(alpha, beta) };
+            Critical { latex, text, mult: m, at_center: false }
+        } else {
+            let v = tidy(r);
+            if same(s0, v) {
+                matched = true;
+            }
+            let (latex, text) = complex_tex(v);
+            Critical { latex, text, mult: m, at_center: true }
+        };
+        out.push(crit);
+    }
+    if matched {
+        Vec::new()
+    } else {
+        out
+    }
 }

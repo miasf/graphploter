@@ -17,6 +17,8 @@ use std::fmt::Write;
 
 struct Case {
     name: &'static str,
+    /// 位置の 99 % 以上の一致を求めるか（false は参考。軌道がカオス的で 32 ビットの丸めの差が広がる式）
+    strict: bool,
     defs: &'static str,
     line: &'static str,
     params: &'static [(&'static str, f64)],
@@ -32,6 +34,7 @@ const TS: [u32; 5] = [0, 1, 2, 5, 10];
 const CASES: &[Case] = &[
     Case {
         name: "z³ − 1 のニュートン法（[−1, 1]²）",
+        strict: true,
         defs: "f(z) = z^3 - 1",
         line: "@newton(f, 40)",
         params: &[],
@@ -42,6 +45,7 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "g(z) = z² − 1（iterate）",
+        strict: true,
         defs: "g(z) = z^2 - 1",
         line: "@iterate(g, 40)",
         params: &[],
@@ -52,6 +56,7 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "g(z) = z² + a（a = −1。スライダー）",
+        strict: true,
         defs: "g(z) = z^2 + a",
         line: "@iterate(g, 40)",
         params: &[("a", -1.0)],
@@ -62,6 +67,7 @@ const CASES: &[Case] = &[
     },
     Case {
         name: "エノン写像 (1 − 1.4x² + y, 0.3x)（平面の写像）",
+        strict: true,
         defs: "h(x, y) = (1 - 1.4 x^2 + y, 0.3 x)",
         line: "@iterate(h, 40)",
         params: &[],
@@ -69,6 +75,40 @@ const CASES: &[Case] = &[
         nx: 128,
         ny: 64,
         view: [-2.0, 2.0, -1.0, 1.0],
+    },
+    // 文書 3 の F7: 初項で書いた漸化式（前の 2 項を使う割線法は状態が vec4・止まった点はそのまま）と、組 (u_n, v_n) の状態
+    Case {
+        name: "割線法 z³ − 1（z_0 = q・z_1 = q + 0.01。2 項の漸化式・vec4。収束しない周期の軌道の近くで 32 ビットの丸めの差が広がる）",
+        strict: false,
+        defs: "f(z) = z^3 - 1\nz_(n+1) = z_(n) - f(z_(n)) (z_(n) - z_(n-1)) / (f(z_(n)) - f(z_(n-1)))\nz_0 = x + i y\nz_1 = x + i y + 0.01",
+        line: "@iterate(z_0, 40)",
+        params: &[],
+        rect: [-1.5, 1.5, -1.5, 1.5],
+        nx: 128,
+        ny: 128,
+        view: [-2.0, 2.0, -2.0, 2.0],
+    },
+    Case {
+        name: "2 項の漸化式 z_{n+1} = 0.6 z_n − 0.3 z_{n−1} + 0.2 z_n²（z_0 = q・z_1 = q/2。vec4）",
+        strict: true,
+        defs: "z_(n+1) = 0.6 z_(n) - 0.3 z_(n-1) + 0.2 z_(n)^2\nz_0 = x + i y\nz_1 = (x + i y) / 2",
+        line: "@iterate(z_0, 40)",
+        params: &[],
+        rect: [-1.5, 1.5, -1.5, 1.5],
+        nx: 128,
+        ny: 128,
+        view: [-2.0, 2.0, -2.0, 2.0],
+    },
+    Case {
+        name: "組 u_{n+1} = −|u|u − v² + 0.4・v_{n+1} = 2uv − 0.6（u_0 = x・v_0 = y）",
+        strict: true,
+        defs: "u_(n+1) = -abs(u_(n)) u_(n) - v_(n)^2 + 0.4\nv_(n+1) = 2 u_(n) v_(n) - 0.6\nu_0 = x\nv_0 = y",
+        line: "@iterate(u_0, v_0, 40)",
+        params: &[],
+        rect: [-1.5, 1.5, -1.0, 1.0],
+        nx: 150,
+        ny: 100,
+        view: [-2.0, 2.0, -1.5, 1.5],
     },
 ];
 
@@ -106,8 +146,9 @@ fn case_json(c: &Case, with_values: bool) -> String {
     let mut s = String::new();
     let _ = write!(
         s,
-        "{{\"name\":\"{}\",\"glsl\":\"{}\",\"steps\":{},\"values\":[{}],\"rect\":[{}],\"nx\":{},\"ny\":{},\"view\":[{}],\"ts\":[{}]",
+        "{{\"name\":\"{}\",\"strict\":{},\"glsl\":\"{}\",\"steps\":{},\"values\":[{}],\"rect\":[{}],\"nx\":{},\"ny\":{},\"view\":[{}],\"ts\":[{}]",
         esc(c.name),
+        c.strict,
         esc(&gpu.glsl),
         map.max_iter,
         nums(gpu.values.iter()),
@@ -144,6 +185,7 @@ fn main() {
     // 1 コマの時間（6.5 万点・N = 40。t = 40 が最も重い）
     let timing = Case {
         name: "z³ − 1 のニュートン法 256 × 256 点・N = 40・t = 40",
+        strict: true,
         defs: "f(z) = z^3 - 1",
         line: "@newton(f, 40)",
         params: &[],

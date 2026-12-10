@@ -633,74 +633,175 @@ pub const MAX_ESCAPE_ITER: i64 = 100_000;
 /// 脱出時間の規則の式で $z_n$ の実部・虚部を表す変数の名前（[`escape_parts`]）
 pub const ESCAPE_VARS: [&str; 4] = ["#u", "#v", "x", "y"];
 
+/// 2 つのレーン（`vec4` の状態）の規則の式の変数（文書 3 の F7）: [成分 0, 成分 1, x, y, 成分 2, 成分 3]。
+/// 初めの 4 つは [`ESCAPE_VARS`] と同じなので、1 レーンの命令列はそのまま使える
+pub const STATE4_VARS: [&str; 6] = ["#u", "#v", "x", "y", "#p", "#q"];
+
+/// 漸化式の状態の形（文書 3 の F7 の 1）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StateForm {
+    /// 1 本の複素数の漸化式 $z_{n+1} = R(z_n)$（F0）
+    One,
+    /// 実数の 2 本の組 $(u_n, v_n)$。$u + iv$ の 1 つの複素数に詰める（1 レーン。F5 の平面の写像と同じ）
+    Pair,
+    /// 実数の 3 本・4 本の組。成分 0・1 と 2・3 をそれぞれ 1 つの複素数に詰める（2 レーン）
+    Tuple(usize),
+    /// 前の 2 項を使う 1 本の複素数の漸化式 $z_{n+1} = R(z_n, z_{n-1})$。状態は $(z_n, z_{n-1})$（2 レーン）
+    TwoTerm,
+}
+
 /// 脱出時間の規則と初項（文書 3 の F0）。[`escape_parts`] が作る
 pub(crate) struct EscapeParts {
-    /// 数列の名前
+    /// 数列の名前（組なら `u, v`）
     pub(crate) name: String,
-    /// 規則 $z_{n+1} = R(z_n, x, y)$ の右辺の $z_n$ を $u + iv$（変数 `#u`・`#v`）に置き換えて展開した式
+    /// 規則 $z_{n+1} = R(z_n, x, y)$ の右辺の $z_n$ を $u + iv$（変数 `#u`・`#v`）に置き換えて展開した式（2 レーンならレーン 0）
     pub(crate) step: Expr,
     /// 初項の式（変数は x・y。スライダーの初項はパラメータの名前のまま）
     pub(crate) start: Expr,
     /// 最大の回数 N
     pub(crate) max_iter: u32,
+    /// 2 つ目のレーンの規則と初項（文書 3 の F7。[`StateForm::Tuple`]・[`StateForm::TwoTerm`]）。あるときは、どの式も変数は [`STATE4_VARS`]
+    pub(crate) wide: Option<(Expr, Expr)>,
+    pub(crate) form: StateForm,
+    /// 最初の初項の添字（`z_0` なら 0。臨界点の案内（F7 の 3）で画面が初項の行を探す）
+    pub(crate) first: i64,
 }
 
 /// `@escape(z_0, N)` の初項 z_0 と回数 N から、規則と初項を取り出す（文書 3 の F0・D1）。
 /// **項は展開しない**: 規則は 1 つ前の項だけを使う形 $z_{n+1} = R(z_n, \ldots)$ に限り、$z_n$ を $u + iv$ に置き換えた式を 1 つ作る。
-/// 2 つ前の項・添字 n そのもの・場合分けを使う規則、偶数項と奇数項で別の規則は使えない
+/// 添字 n そのもの・場合分けを使う規則、偶数項と奇数項で別の規則は使えない。
+/// 組の状態 `@escape(u_0, v_0, N)`（2〜4 本の実数の漸化式）と、前の 2 項を使う漸化式 $z_{n+1} = R(z_n, z_{n-1})$ は [`rule_parts`]（文書 3 の F7 の 1）
 pub(crate) fn escape_parts(start: &Expr, steps: &Expr, params: &Params) -> Result<EscapeParts, String> {
-    rule_parts(start, steps, params, "escape")
+    rule_parts(std::slice::from_ref(start), steps, params, "escape")
 }
 
-/// [`escape_parts`] の中身。`what` は誤りの文に出す行の名前（`escape`・収束で塗る `converge`（文書 3 の F6））
-pub(crate) fn rule_parts(start: &Expr, steps: &Expr, params: &Params, what: &str) -> Result<EscapeParts, String> {
+/// 複素数 $a + ib$ の式
+fn complex_of(re: Expr, im: Expr) -> Expr {
+    Expr::Bin(BinOp::Add, Box::new(re), Box::new(Expr::Bin(BinOp::Mul, Box::new(im), Box::new(Expr::Const(crate::parser::Constant::I)))))
+}
+
+/// [`escape_parts`] の中身。`starts` は初項の並び（1 本なら `z_0`、組なら `u_0, v_0, …`。文書 3 の F7）。
+/// `what` は誤りの文に出す行の名前（`escape`・収束で塗る `converge`（文書 3 の F6））。
+///
+/// - 1 本で 1 つ前の項だけを使う規則（F0）は今までどおり $z_n = u + iv$ の 1 レーン
+/// - 実数の 2 本の組 $(u_n, v_n)$ は、$\operatorname{Re} U + i \operatorname{Re} V$ の 1 レーンに詰める（脱出の判定 $u^2 + v^2$ は状態のユークリッドの長さ）
+/// - 実数の 3 本・4 本の組は、成分 2・3 を 2 つ目のレーンにする（`vec4` の状態）。組の成分は実数で、値の実部を使う
+/// - 1 本で前の 2 項 $z_n$・$z_{n-1}$ を使う規則（割線法）は、状態を $(z_n, z_{n-1})$ の 2 レーンにし、初項は $(z_1, z_0)$（2 つとも定義が要る）
+pub(crate) fn rule_parts(starts: &[Expr], steps: &Expr, params: &Params, what: &str) -> Result<EscapeParts, String> {
     let defs = current();
     let mut expander = Expander::new(&defs, params);
-    let (name, first) = sequence_plot_start(&mut expander, start, &format!("{what} の最初の引数には z_0 のように数列の初項を書いてください"))?;
+    let start_error = format!("{what} の最初の引数には z_0 のように数列の初項を書いてください");
+    if starts.len() > 4 {
+        return Err(format!("{what} の組の状態は 4 本の漸化式までです（初項が {} 個あります）", starts.len()));
+    }
+    let mut heads: Vec<(&str, i64)> = Vec::with_capacity(starts.len());
+    for s in starts {
+        let head = sequence_plot_start(&mut expander, s, &start_error)?;
+        if heads.iter().any(|h| h.0 == head.0) {
+            return Err(format!("{what} の組の初項に、同じ数列 {} が 2 回あります", head.0));
+        }
+        heads.push(head);
+    }
     let max_iter = expander.integer(steps, &format!("{what} の回数"))?;
     if !(1..=MAX_ESCAPE_ITER).contains(&max_iter) {
         return Err(format!("{what} の回数は 1〜{MAX_ESCAPE_ITER} にしてください"));
     }
-    let usage = || format!("{what} は {name}_{{n+1}} = ({name}_n の式) の形の漸化式で使えます");
-    let seq = defs.seq(name).ok_or_else(usage)?;
-    let [rule] = seq.rules.as_slice() else { return Err(usage()) };
-    if !rule.recursive || rule.has_cases || rule.index.step != 1 {
-        return Err(usage());
-    }
-    let var = rule.index.var.as_str();
-    let previous = rule.index.shift - 1;
-    let [u, v, ..] = ESCAPE_VARS;
-    let z = Expr::Bin(
-        BinOp::Add,
-        Box::new(Expr::Var(u.into())),
-        Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(v.into())), Box::new(Expr::Const(crate::parser::Constant::I)))),
-    );
-    let other_term = std::cell::Cell::new(false);
-    let body = rule.body.rewrite(&|e| match e {
-        Expr::Index { name: n, index } if n == name => {
-            if sequence_index(index, var) == Some((1, previous)) {
-                Some(z.clone())
-            } else {
-                let mut vars = Vec::new();
-                index.collect_vars(&mut vars);
-                other_term.set(other_term.get() || vars.iter().any(|w| w == var));
-                None
-            }
+    let names: Vec<&str> = heads.iter().map(|h| h.0).collect();
+    let tuple = names.len() > 1;
+    let usage = |name: &str| {
+        if tuple {
+            format!("{what} の組の状態は {name}_{{n+1}} = ({} の式) の形の漸化式で使えます", names.iter().map(|n| format!("{n}_n")).collect::<Vec<_>>().join("・"))
+        } else {
+            format!("{what} は {name}_{{n+1}} = ({name}_n の式) か ({name}_n・{name}_{{n-1}} の式) の形の漸化式で使えます")
         }
-        _ => None,
-    });
-    let mut vars = Vec::new();
-    body.collect_vars(&mut vars);
-    if other_term.get() || vars.iter().any(|w| w == var) {
-        return Err(usage());
+    };
+    // 組の成分 j の変数（実数の成分。成分 0・1 がレーン 0、2・3 がレーン 1）
+    let [u, v, _, _, p, q] = STATE4_VARS;
+    let slot = |j: usize| Expr::Var([u, v, p, q][j].into());
+    let z = complex_of(Expr::Var(u.into()), Expr::Var(v.into()));
+    let z_prev = complex_of(Expr::Var(p.into()), Expr::Var(q.into()));
+    let mut bodies = Vec::with_capacity(names.len());
+    let mut two_term = false;
+    for name in &names {
+        let seq = defs.seq(name).ok_or_else(|| usage(name))?;
+        let [rule] = seq.rules.as_slice() else { return Err(usage(name)) };
+        // 組では、自分の前の項を使わない成分（u_{n+1} = v_n）もある
+        if (!tuple && !rule.recursive) || rule.has_cases || rule.index.step != 1 {
+            return Err(usage(name));
+        }
+        let var = rule.index.var.as_str();
+        let previous = rule.index.shift - 1;
+        let other_term = std::cell::Cell::new(false);
+        let uses_prev = std::cell::Cell::new(false);
+        let body = rule.body.rewrite(&|e| match e {
+            Expr::Index { name: n, index } if names.contains(&n.as_str()) => {
+                let j = names.iter().position(|m| m == n).expect("名前はある");
+                match sequence_index(index, var) {
+                    Some((1, off)) if off == previous => Some(if tuple { slot(j) } else { z.clone() }),
+                    // 2 項の漸化式（1 本だけ）: z_{n-1}
+                    Some((1, off)) if !tuple && off == previous - 1 => {
+                        uses_prev.set(true);
+                        Some(z_prev.clone())
+                    }
+                    _ => {
+                        let mut vars = Vec::new();
+                        index.collect_vars(&mut vars);
+                        other_term.set(other_term.get() || vars.iter().any(|w| w == var));
+                        None
+                    }
+                }
+            }
+            _ => None,
+        });
+        let mut vars = Vec::new();
+        body.collect_vars(&mut vars);
+        if other_term.get() || vars.iter().any(|w| w == var) {
+            return Err(usage(name));
+        }
+        two_term |= uses_prev.get();
+        note_used(name);
+        bodies.push(expander.scalar(&body)?);
     }
-    note_used(name);
-    let step = expander.scalar(&body)?;
-    let start = expander.term_value(name, first)?;
-    if step.node_count() > 4096 || start.node_count() > 4096 {
+    let re = |e: Expr| Expr::Call(crate::functions::Func::Re, vec![e]);
+    let mut first_terms = Vec::with_capacity(names.len());
+    for &(name, first) in &heads {
+        first_terms.push(expander.term_value(name, first)?);
+    }
+    let name = names.join(", ");
+    let (form, step, start, wide) = match names.len() {
+        1 if two_term => {
+            let (n0, first) = heads[0];
+            // z_{first+1} も初項として定義されているか（スライダーか、座標を使う初項）。無ければ漸化式で求めようとして z_{first−1} を探してしまう
+            let next = first.checked_add(1).ok_or("開始項の添字が大きすぎます")?;
+            if !(params.contains_key(&format!("{n0}{next}")) || defs.coordinate_start(n0, next).is_some()) {
+                return Err(format!("前の 2 項を使う漸化式には、初項が 2 つ要ります（{n0}_{first} と {n0}_{next} を定義してください）"));
+            }
+            let second = expander.term_value(n0, next)?;
+            let lane1 = complex_of(Expr::Var(u.into()), Expr::Var(v.into()));
+            (StateForm::TwoTerm, bodies[0].clone(), second, Some((lane1, first_terms[0].clone())))
+        }
+        1 => (StateForm::One, bodies[0].clone(), first_terms[0].clone(), None),
+        2 => {
+            let step = complex_of(re(bodies[0].clone()), re(bodies[1].clone()));
+            let start = complex_of(re(first_terms[0].clone()), re(first_terms[1].clone()));
+            (StateForm::Pair, step, start, None)
+        }
+        k => {
+            let lane = |a: &Expr, b: Option<&Expr>| match b {
+                Some(b) => complex_of(re(a.clone()), re(b.clone())),
+                None => re(a.clone()),
+            };
+            let step = lane(&bodies[0], Some(&bodies[1]));
+            let start = lane(&first_terms[0], Some(&first_terms[1]));
+            let wide = (lane(&bodies[2], bodies.get(3)), lane(&first_terms[2], first_terms.get(3)));
+            (StateForm::Tuple(k), step, start, Some(wide))
+        }
+    };
+    let big = |e: &Expr| e.node_count() > 4096;
+    if big(&step) || big(&start) || wide.as_ref().is_some_and(|(a, b)| big(a) || big(b)) {
         return Err(format!("{what} の規則の式が大きすぎます"));
     }
-    Ok(EscapeParts { name: name.to_string(), step, start, max_iter: max_iter as u32 })
+    Ok(EscapeParts { name, step, start, max_iter: max_iter as u32, wide, form, first: heads[0].1 })
 }
 
 /// 各数列の開始項を座標にする。1 列の複素数列は実部と虚部を軸にする。

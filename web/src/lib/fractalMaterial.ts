@@ -21,13 +21,17 @@
  * （周期軌道の点も）を uRoots に入れ、同じ軌道の点に同じ色相を入れる。規則が座標を使う形（点ごとの収束。uSelf = 1）は、
  * |z_{k+1} − z_k| < ε になった最初の k（0 ≤ k < N）で止め、番号は 0
  *
+ * 組の状態・2 項の漸化式（文書 3 の F7。計算エンジンが #define F_STATE4 を付ける）: 状態は vec4 で、fStart・fStep の代わりに
+ * 計算エンジンの `vec4 iStart(vec2 q)`・`vec4 iStep(vec4 s, vec2 q)` で回す。脱出の判定は状態のユークリッドの長さ（dot(s, s)）、
+ * 根・収束先と比べるのはレーン 0（s.xy。2 項の漸化式では z_n）
+ *
  * ジュリア集合の小窓（文書 3 の F4。#define F_JULIA。juliaWindow.ts）: マンデルブロ集合の形の行の同じ GLSL を使い、初項を画素の点 z₀ = q、
  * 規則の座標を 1 点 c（uniform の uJulia）にする（fStep(z, c)。fStart は呼ばない）。c は uniform だけで変わり、GLSL を作り直さない
  */
 import * as THREE from 'three'
 
 import { FRACTAL_DEFAULTS, fractalLook } from './fractalStyle.ts'
-import type { FractalOptions } from './types.ts'
+import type { CriticalHint, FractalOptions } from './types.ts'
 
 export interface FractalRaster {
   w: number
@@ -67,6 +71,8 @@ export interface FractalInfo {
   julia?: boolean
   /** 動きの見せ方（文書 3 の F5）で GLSL に移せない式の、計算エンジンが前もって計算した点の群の軌道 */
   motion?: import('./iterateMaterial').IterateMotion
+  /** 臨界点の案内（文書 3 の F7 の 3。初項の式の候補。材質は使わない） */
+  critical?: CriticalHint
 }
 
 /** ニュートン法の図で色を分ける根の数の上限（計算エンジンの MAX_ROOTS と同じ） */
@@ -113,6 +119,16 @@ export const FRACTAL_ESCAPE = /* glsl */ `
 uniform int uMaxIter;
 uniform float uR;
 uniform float uDegree;
+#ifdef F_STATE4
+// 状態は vec4（文書 3 の F7。計算エンジンが iStart・iStep を作る）
+#define F_STATE vec4
+#define F_BEGIN(q) iStart(q)
+#define F_NEXT(s, q) iStep(s, q)
+#else
+#define F_STATE vec2
+#define F_BEGIN(q) fStart(q)
+#define F_NEXT(s, q) fStep(s, q)
+#endif
 #ifdef F_TEXTURE
 uniform sampler2D uNuTex;
 uniform vec4 uTexRect;
@@ -136,7 +152,7 @@ vec2 fEscape(vec2 q) {
   vec2 z = q;
   vec2 qs = uJulia;
 #else
-  vec2 z = fStart(q);
+  F_STATE z = F_BEGIN(q);
   vec2 qs = q;
 #endif
   float r2max = uR * uR;
@@ -150,7 +166,7 @@ vec2 fEscape(vec2 q) {
       return vec2(fn, nu);
     }
     if (n >= uMaxIter) break;
-    z = fStep(z, qs);
+    z = F_NEXT(z, qs);
   }
   return vec2(-1.0);
 }
@@ -175,14 +191,14 @@ vec3 fNewton(vec2 q) {
 // ν = k − log₂(ln|z_k − r| / ln ε) を [max(k − 1, 0), k] に収める（2 次の収束で続く）。着かない・値があふれたら (−1, −1, −1)。
 // 点ごとの収束（uSelf = 1。F6 の 3）は、|z_{k+1} − z_k| < ε になった最初の k（0 ≤ k < N）で (0, k, ν)（ν は |z_{k+1} − z_k| で同じ式）
 vec3 fNewton(vec2 q) {
-  vec2 z = fStart(q);
+  F_STATE z = F_BEGIN(q);
   float eps2 = uEps * uEps;
   for (int k = 0; k <= 100000; k++) {
     if (isnan(z.x) || isnan(z.y) || isinf(z.x) || isinf(z.y)) break;
     if (uSelf == 1) {
       if (k >= uMaxIter) break;
-      vec2 zn = fStep(z, q);
-      vec2 dz = zn - z;
+      F_STATE zn = F_NEXT(z, q);
+      vec2 dz = zn.xy - z.xy;
       float s2 = dot(dz, dz);
       if (s2 < eps2) {
         float fk = float(k);
@@ -196,7 +212,7 @@ vec3 fNewton(vec2 q) {
     int bi = -1;
     for (int r = 0; r < 16; r++) {
       if (r >= uRootCount) break;
-      vec2 d = z - uRoots[r];
+      vec2 d = z.xy - uRoots[r];
       float d2 = dot(d, d);
       if (d2 < best) {
         best = d2;
@@ -209,7 +225,7 @@ vec3 fNewton(vec2 q) {
       return vec3(float(bi), fk, clamp(nu, max(fk - 1.0, 0.0), fk));
     }
     if (k >= uMaxIter) break;
-    z = fStep(z, q);
+    z = F_NEXT(z, q);
   }
   return vec3(-1.0);
 }

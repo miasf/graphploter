@@ -4,6 +4,7 @@
 //! I4: 次元を測る（ボックス計数・相似次元）
 //! F5: 反復の写像で点の群を動かす（基準の軌道・動きの見せ方の CPU の道）
 //! F6: 一般化ニュートン法と収束の図（緩和係数 a・2 変数のニュートン法・converge）
+//! F7: 漸化式の広げ方（組の状態・2 項の漸化式・定義の行を描かない・臨界点の案内）
 
 use graph_core::eval::Params;
 use graph_core::fractal::{degree, escape_at, escape_raster, escape_rule_of_line, EscapeRule};
@@ -157,10 +158,11 @@ fn escape_line_kind() {
 
 #[test]
 fn escape_errors() {
-    let usage = "escape は z_{n+1} = (z_n の式) の形の漸化式で使えます";
+    let usage = "escape は z_{n+1} = (z_n の式) か (z_n・z_{n-1} の式) の形の漸化式で使えます";
     let err = |line: &str, defs: &str, list: &[(&str, f64)]| rule(line, defs, list).err().unwrap_or_default();
-    // 2 つ前の項・添字 n・場合分け・1 つおきの規則
-    assert_eq!(err("@escape(z_0, 10)", "z_(n+2) = z_(n+1)^2 + z_(n)", &[("z0", 0.0), ("z1", 0.0)]), usage);
+    // 3 つ前の項・添字 n・場合分け・1 つおきの規則（2 つ前の項は F7 から使える: 状態は (z_n, z_{n−1})）
+    assert_eq!(err("@escape(z_0, 10)", "z_(n+3) = z_(n+2)^2 + z_(n)", &[("z0", 0.0), ("z1", 0.0), ("z2", 0.0)]), usage);
+    assert!(rule("@escape(z_0, 10)", "z_(n+2) = z_(n+1)^2 + z_(n)", &[("z0", 0.0), ("z1", 0.0)]).unwrap().wide.is_some());
     assert_eq!(err("@escape(z_0, 10)", "z_(n+1) = z_(n)^2 + 1/n", &[("z0", 0.0)]), usage);
     assert_eq!(err("@escape(z_0, 10)", "z_(2n) = z_(n)^2 + x", &[("z0", 0.0)]), usage);
     assert_eq!(err("@escape(z_0, 10)", "z_(n) = n^2", &[]), usage);
@@ -1775,7 +1777,8 @@ fn f6_converge_plot_and_errors() {
     let err = |line: &str, defs: &str| compile(line, defs, &[]).unwrap_err();
     assert!(err("@converge(z_0)", NOVA).contains("converge(z_0, 50) のように"));
     assert!(err("@converge(z_0, 0)", NOVA).contains("converge の回数は 1〜"));
-    assert!(err("@converge(z_0, 50)", "z_(n+1) = z_(n) + z_(n-1)\nz_0 = x\nz_1 = y").contains("converge は z_{n+1} = (z_n の式) の形の漸化式で使えます"));
+    // 3 つ前の項は使えない（2 つ前の項は F7 から使える）
+    assert!(err("@converge(z_0, 50)", "z_(n+1) = z_(n) + z_(n-2)\nz_0 = x\nz_1 = y\nz_2 = x").contains("converge は z_{n+1} = (z_n の式) か (z_n・z_{n-1} の式) の形の漸化式で使えます"));
     assert!(err("@converge(w_0, 50)", NOVA).contains("数列 w の定義を追加してください"));
 }
 
@@ -1806,4 +1809,290 @@ fn f6_motion_works_with_relaxation_and_converge() {
     assert_eq!(path.data.len(), 2 * 16 * 21 + 16);
     let gpu = f5_plot("@converge(z_0, 40)", NOVA, Some((&[], 8, 8)));
     assert!(gpu.fractal_glsl().contains("fStep") && gpu.fractal_motion_info().is_empty());
+}
+
+// ---- F7: 漸化式の広げ方（組の状態・定義の行・臨界点） ----
+
+/// 2D 表示で定義の行 `source` を描く。`fractal` はフラクタルの行だけが使う定義の名前（画面が渡す fractal_defs）
+fn f7_def_plot(source: &str, defs: &str, fractal: &str) -> graph_core::MeshResult {
+    graph_core::fractal_defs(fractal);
+    f3_plot(source, defs, "", &[], true)
+}
+
+#[test]
+fn f7_fractal_rows_report_the_definitions_they_use() {
+    // 画面は、フラクタルの行の「使った定義」（used_defs）から、描かない定義の名前を決める
+    let m = f3_plot("@newton(f, 40)", CUBIC, "", &[], true);
+    assert!(m.used_defs().split(',').any(|n| n == "f"), "{}", m.used_defs());
+    let two = "X(x, y) = x^2 + y - 1\nY(x, y) = y^2 - x";
+    let m = f3_plot("@newton((X, Y), 50)", two, "", &[], true);
+    let used: Vec<String> = m.used_defs().split(',').map(String::from).collect();
+    assert!(used.contains(&"X".to_string()) && used.contains(&"Y".to_string()), "{used:?}");
+    // 漸化式の中で使った関数（バーニングシップの B）も、脱出時間の行の使った定義に入る
+    let defs = "B(z) = abs(Re(z)) + i abs(Im(z))\nz_(n+1) = B(z_(n))^2 + x + i y";
+    let m = f2_plot("@escape(z_0, 50)", defs, "z0", &[0.0, 0.0], "", true, 0.0);
+    assert!(m.used_defs().split(',').any(|n| n == "B"), "{}", m.used_defs());
+    let m = f3_plot("@iterate(g, 20)", "g(z) = z^2 - 1", "", &[], true);
+    assert!(m.used_defs().split(',').any(|n| n == "g"), "{}", m.used_defs());
+}
+
+#[test]
+fn f7_definitions_used_by_fractals_are_not_drawn() {
+    // f(z) = z³ − 1 と newton(f, 40) だけの画面: 定義の行は曲線を描かない（線 0 本）
+    let m = f7_def_plot("f(z) = z^3 - 1", "", "f");
+    assert!(m.positions().is_empty(), "{} 個の座標", m.positions().len());
+    assert_eq!(m.kind(), "f の定義（フラクタルの行で使う定義）");
+    assert_eq!(m.def_name(), "f");
+    // その 1 回だけ効く: 次は今までどおり y = f(x) を描く（ほかの行からも使われている・フラクタルの行が無い）
+    let m = f7_def_plot("f(z) = z^3 - 1", "", "");
+    assert!(m.curve() && !m.positions().is_empty());
+    assert_eq!(m.kind(), "f の定義（y = f(x)）");
+    // 2 変数のニュートン法の X・Y: 2D で z = X(x, y) の面が図全体を覆わない（面 0 枚）
+    let two = "Y(x, y) = y^2 - x";
+    let m = f7_def_plot("X(x, y) = x^2 + y - 1", two, "X,Y");
+    assert!(m.positions().is_empty() && m.indices().is_empty() && m.raster_info().is_empty(), "{}", m.kind());
+    assert_eq!(m.kind(), "X の定義（フラクタルの行で使う定義）");
+    let m = f7_def_plot("X(x, y) = x^2 + y - 1", two, "");
+    assert!(!m.positions().is_empty() || !m.raster_info().is_empty(), "フラクタルの行が無ければ今までどおり面: {}", m.kind());
+    // iterate の平面の写像 g(x, y) = (y, −x)（座標の引数・組の値はベクトル場の矢印になる）も描かない
+    let m = f7_def_plot("g(x, y) = (y, -x)", "", "g");
+    assert!(m.positions().is_empty() && m.kind() == "g の定義（フラクタルの行で使う定義）", "{}", m.kind());
+}
+
+#[test]
+fn f7_complex_valued_definitions_are_not_drawn() {
+    // 複素数の値の定義は、フラクタルの行から使われていなくても y = f(x) を描かない（2026-12-11 に利用者が決めた）
+    for def in ["B(z) = abs(Re(z)) + i abs(Im(z))", "h(z) = e^(i z)", "k(z) = conj(z)^2", "q(z) = z^2 + i", "r(z) = arg(z)"] {
+        let m = f7_def_plot(def, "", "");
+        let name = &def[..1];
+        assert!(m.positions().is_empty(), "{def}: {} 個の座標", m.positions().len());
+        assert_eq!(m.kind(), format!("{name} の定義（複素数の値）"), "{def}");
+    }
+    // 複素数のスライダー c を使う定義も
+    graph_core::fractal_defs("");
+    graph_core::definitions("s(z) = z^2 + c");
+    let m = graph_core::plot(
+        "s(z) = z^2 + c", &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "c", &[0.3, 0.2], "c", 3, &[0, 1, 2],
+        &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない"));
+    assert!(m.positions().is_empty() && m.kind() == "s の定義（複素数の値）", "{}", m.kind());
+    // 実数の値の定義は今までどおり描く（abs(x + i) は作りから実数）
+    for def in ["f(x) = x^2", "m(x) = abs(x + i)", "p(x, y) = x y"] {
+        let m = f7_def_plot(def, "", "");
+        assert!(!m.positions().is_empty() || !m.raster_info().is_empty(), "{def}: {}", m.kind());
+        assert!(!m.kind().contains("複素数の値"), "{def}: {}", m.kind());
+    }
+}
+
+/// 組の状態のバーニングシップの形 (u, v) ↦ (−|u|u − v² + x, 2uv + y)（文書 3 の F7 の完了の条件 1）
+pub const F7_PAIR: &str = "u_(n+1) = -abs(u_(n)) u_(n) - v_(n)^2 + x\nv_(n+1) = 2 u_(n) v_(n) + y";
+/// 同じ写像を実部・虚部で書き直した 1 本の複素数の漸化式
+pub const F7_ONE: &str = "z_(n+1) = -abs(Re(z_(n))) Re(z_(n)) - Im(z_(n))^2 + x + i (2 Re(z_(n)) Im(z_(n)) + y)";
+/// 割線法 z_{n+1} = z_n − f(z_n)(z_n − z_{n−1}) / (f(z_n) − f(z_{n−1}))（f(z) = z³ − 1。初項は z_0 = q・z_1 = q + 0.01）
+pub const F7_SECANT: &str = "f(z) = z^3 - 1\nz_(n+1) = z_(n) - f(z_(n)) (z_(n) - z_(n-1)) / (f(z_(n)) - f(z_(n-1)))\nz_0 = x + i y\nz_1 = x + i y + 0.01";
+
+#[test]
+fn f7_pair_escape_matches_the_complex_rewrite() {
+    // 組 (u_n, v_n) の脱出の回数が、実部・虚部で書き直した 1 本の式と画素ごとに同じ（CPU）
+    let pair = rule("@escape(u_0, v_0, 100)", F7_PAIR, &[("u0", 0.0), ("v0", 0.0)]).unwrap();
+    let one = rule("@escape(z_0, 100)", F7_ONE, &[("z0", 0.0)]).unwrap();
+    assert!(pair.wide.is_none() && pair.dim() == 2, "実数の 2 本の組は 1 レーンに詰める");
+    let (dp, d1) = (graph_core::fractal::rule_degree(&pair), graph_core::fractal::rule_degree(&one));
+    assert_eq!(dp, d1);
+    assert_eq!(dp, 2);
+    let rect = [-2.5, 1.5, -2.0, 1.0];
+    let a = escape_raster(&pair, rect, 200, 150, 100, 2.0, dp);
+    let b = escape_raster(&one, rect, 200, 150, 100, 2.0, d1);
+    let same = a.nu.iter().zip(&b.nu).filter(|(p, q)| p.to_bits() == q.to_bits()).count();
+    assert_eq!(same, a.nu.len(), "ν がビットまで同じ画素 {same} / {}", a.nu.len());
+    let inside = a.nu.iter().filter(|&&v| v < 0.0).count();
+    assert!(inside > 1000 && inside < 20_000, "内側の画素 {inside}");
+    // 行の説明・ジュリア集合の小窓（1 レーンなので出せる）
+    assert_eq!(compile("@escape(u_0, v_0, 100)", F7_PAIR, &[("u0", 0.0), ("v0", 0.0)]).unwrap(), "脱出時間（組 (u, v) の漸化式・100 回まで・次数 2）");
+    let p = params(&[("u0", 0.0), ("v0", 0.0)]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(F7_PAIR, &p));
+    assert_eq!(graph_core::fractal::julia_ready_of_line("@escape(u_0, v_0, 100)", &p), Ok(true));
+    // GPU の GLSL は 1 レーンの fStart・fStep のまま
+    let g = graph_core::fractal::escape_gpu_of_line("@escape(u_0, v_0, 100)", &p, &[]).unwrap();
+    assert!(g.glsl.contains("vec2 fStep(vec2 z, vec2 q)") && !g.glsl.contains("F_STATE4"));
+}
+
+#[test]
+fn f7_three_and_four_sequences_use_a_vec4_state() {
+    // 3 本・4 本の組は 2 レーン（vec4）。増えた成分が 0 のままなら、マンデルブロ集合と画素ごとに同じ回数
+    let three = "a_(n+1) = a_(n)^2 - b_(n)^2 + x\nb_(n+1) = 2 a_(n) b_(n) + y\nc_(n+1) = c_(n) / 2";
+    let four = format!("{three}\nd_(n+1) = d_(n) + c_(n)");
+    let m = mandelbrot(60);
+    let rect = [-2.0, 0.6, -1.2, 1.2];
+    let want = escape_raster(&m, rect, 120, 90, 60, 2.0, 0);
+    for (line, defs) in [("@escape(a_0, b_0, c_0, 60)", three.to_string()), ("@escape(a_0, b_0, c_0, d_0, 60)", four.clone())] {
+        let r = rule(line, &defs, &[("a0", 0.0), ("b0", 0.0), ("c0", 0.0), ("d0", 0.0)]).unwrap();
+        assert!(r.wide.is_some() && r.dim() == 4, "{line}");
+        let got = escape_raster(&r, rect, 120, 90, 60, 2.0, 0);
+        assert_eq!(got.nu, want.nu, "{line}");
+    }
+    // 脱出の判定は状態のユークリッドの長さ: c_0 = 3 なら、z₀ = 0 でも |s₀| = 3 > 2 で n = 0
+    let r = rule("@escape(a_0, b_0, c_0, 60)", three, &[("a0", 0.0), ("b0", 0.0), ("c0", 3.0)]).unwrap();
+    assert_eq!(escape_at(&r, -1.0, 0.0, 60, 2.0, 0), 0.0);
+    // 次数: 4 次元の向きでも傾きがそろう（a, b の 2 乗の写像）とは限らないので、0 か 2
+    let p = params(&[("a0", 0.0), ("b0", 0.0), ("c0", 0.0), ("d0", 0.0)]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(&four, &p));
+    let g = graph_core::fractal::escape_gpu_of_line("@escape(a_0, b_0, c_0, d_0, 60)", &p, &[]).unwrap();
+    assert!(g.glsl.contains("#define F_STATE4") && g.glsl.contains("vec4 iStep(vec4 s, vec2 q)") && g.glsl.contains("vec4 iStart(vec2 q)"), "{}", g.glsl);
+    assert!(!g.glsl.contains("vec2 fStep("), "vec4 の状態では fStep を作らない");
+    assert_eq!(graph_core::fractal::julia_ready_of_line("@escape(a_0, b_0, c_0, d_0, 60)", &p), Ok(false));
+    let kind = compile("@escape(a_0, b_0, c_0, d_0, 60)", &four, &[("a0", 0.0), ("b0", 0.0), ("c0", 0.0), ("d0", 0.0)]).unwrap();
+    assert!(kind.starts_with("脱出時間（組 (a, b, c, d) の漸化式・60 回まで"), "{kind}");
+}
+
+#[test]
+fn f7_tuple_errors() {
+    let p = &[("u0", 0.0), ("v0", 0.0)];
+    // 5 本以上
+    let five = "a_(n+1) = a_(n)\nb_(n+1) = b_(n)\nc_(n+1) = c_(n)\nd_(n+1) = d_(n)\ng_(n+1) = g_(n)";
+    let e = compile("@escape(a_0, b_0, c_0, d_0, g_0, 10)", five, &[("a0", 0.0), ("b0", 0.0), ("c0", 0.0), ("d0", 0.0), ("g0", 0.0)]).unwrap_err();
+    assert!(e.contains("4 本の漸化式まで"), "{e}");
+    // 同じ数列が 2 回
+    let e = compile("@escape(u_0, u_0, 10)", F7_PAIR, p).unwrap_err();
+    assert!(e.contains("同じ数列 u が 2 回"), "{e}");
+    // 組の外の 2 つ前の項
+    let e = compile("@escape(u_0, v_0, 10)", "u_(n+1) = u_(n-1) + x\nv_(n+1) = v_(n)", p).unwrap_err();
+    assert!(e.contains("組の状態は"), "{e}");
+    // 2 項の漸化式で、初項が 1 つしか無い
+    let e = compile("@converge(z_0, 50)", "f(z) = z^3 - 1\nz_(n+1) = z_(n) - f(z_(n)) (z_(n) - z_(n-1)) / (f(z_(n)) - f(z_(n-1)))\nz_0 = x + i y", &[]).unwrap_err();
+    assert!(e.contains("初項が 2 つ要ります（z_0 と z_1 を定義してください）"), "{e}");
+}
+
+#[test]
+fn f7_secant_method_reaches_the_roots() {
+    // 割線法（前の 2 項を使う漸化式。状態は (z_n, z_{n−1})）で z³ − 1 の根に着く（F6 の 3 の完了の条件）
+    let cr = {
+        let p = params(&[]);
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(F7_SECANT, &p));
+        converge_rule_of_line("@converge(z_0, 50)", &p).unwrap()
+    };
+    assert!(cr.rule.wide.is_some() && !cr.own);
+    let at = converge_targets(&cr.rule, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(at.periods, vec![1, 1, 1], "{at:?}");
+    for (got, want) in at.points.iter().zip(cube_roots_of_unity()) {
+        assert!((got - want).norm() < 1e-9, "{got} ≠ {want}");
+    }
+    // 表示範囲の 128² 点の 90 % 以上が根に着き（50 回では 94.5 %）、正の実軸の点は 1 に着く
+    let (xs, ys) = f6_pixels([-2.0, 2.0, -2.0, 2.0], 128, 128);
+    let v = converge_values(&cr.rule, &at.points, false, &xs, &ys, 50);
+    let hit = v.root.iter().filter(|&&r| r >= 0).count();
+    assert!(hit * 100 >= 90 * xs.len(), "着いた点 {hit} / {}", xs.len());
+    let v = converge_values(&cr.rule, &at.points, false, &[0.5, 1.5, 3.0], &[0.0, 0.0, 0.0], 50);
+    assert_eq!(v.root, [1, 1, 1], "{v:?}");
+    // 押した点の値（止まった点は不動点。割線法は止まった次の回に 0/0 になるので、その前で止める）
+    let a = converge_at(&cr, 1.5, 0.2).unwrap();
+    assert!((a.point - Complex64::new(1.0, 0.0)).norm() < 1e-9 && a.period == 1, "{a:?}");
+    // 2D の図の説明と GLSL（vec4 の状態）
+    let m = f3_plot("@converge(z_0, 50)", F7_SECANT, "", &[], true);
+    assert_eq!(m.kind(), "収束（z の 2 項の漸化式・50 回まで・収束先 点 3 個）");
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(F7_SECANT, &p));
+    let g = converge_gpu_of_line("@converge(z_0, 50)", &p, &[]).unwrap();
+    assert!(g.glsl.contains("#define F_STATE4") && g.glsl.contains("vec4 iStep"), "{}", g.glsl);
+}
+
+#[test]
+fn f7_tuple_converge_and_motion() {
+    // 組の状態の収束の図: 実数の 2 本の組 (u, v) のニュートン法（z³ − 1 の実部・虚部）は、1 変数の z³ − 1 と同じ根
+    let two = "u_(n+1) = (2 (u_(n)^3 - 3 u_(n) v_(n)^2) + 1) / (3 (u_(n)^2 + v_(n)^2)^2) (u_(n)^2 - v_(n)^2) + (2 (3 u_(n)^2 v_(n) - v_(n)^3)) / (3 (u_(n)^2 + v_(n)^2)^2) (2 u_(n) v_(n))\n\
+               v_(n+1) = (2 (3 u_(n)^2 v_(n) - v_(n)^3)) / (3 (u_(n)^2 + v_(n)^2)^2) (u_(n)^2 - v_(n)^2) - (2 (u_(n)^3 - 3 u_(n) v_(n)^2) + 1) / (3 (u_(n)^2 + v_(n)^2)^2) (2 u_(n) v_(n))\n\
+               u_0 = x\nv_0 = y";
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(two, &p));
+    let cr = converge_rule_of_line("@converge(u_0, v_0, 40)", &p).unwrap();
+    assert!(cr.rule.wide.is_none());
+    let at = converge_targets(&cr.rule, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(at.points.len(), 3, "{at:?}");
+    for (got, want) in at.points.iter().zip(cube_roots_of_unity()) {
+        assert!((got - want).norm() < 1e-9, "{got} ≠ {want}");
+    }
+    // 2 レーンの規則も、点の群を動かす見せ方（F5）の軌道は同じ形（描く位置はレーン 0）
+    let sp = {
+        let p = params(&[]);
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(F7_SECANT, &p));
+        converge_rule_of_line("@converge(z_0, 50)", &p).unwrap()
+    };
+    let map = IterMap::from_rule(&sp.rule, IterShape::Complex);
+    assert_eq!(map.dim(), 4);
+    // 着いた後も 0/0 で消えずに根に留まる（EscapeRule::hold）
+    let path = iterate_path(&map, 1.5, 0.2, 30);
+    let last = path.last().unwrap();
+    assert!((last[0] - 1.0).abs() < 1e-9 && last[1].abs() < 1e-9, "{last:?}");
+    // 状態の成分 2・3 は z_{n−1}
+    assert_eq!(path[3][2..], path[2][..2]);
+}
+
+#[test]
+fn f7_iterate_with_sequences() {
+    // iterate(u_0, v_0, N): 漸化式の組で書いたエノン写像は、平面の写像 g(x, y) = (1 − 1.4x² + y, 0.3x) と同じ点の動き（CPU の道で比べる）
+    let pair = "u_(n+1) = 1 - 1.4 u_(n)^2 + v_(n) + 0 erf(u_(n))\nv_(n+1) = 0.3 u_(n)\nu_0 = x\nv_0 = y";
+    let mut m = f5_plot("@iterate(u_0, v_0, 8)", pair, Some((&[], 6, 5)));
+    assert_eq!(m.kind(), "反復の写像（組 (u, v) の漸化式・8 回まで）（GPU に移せない関数を使うので、点の軌道を CPU で前もって計算します）");
+    assert_eq!(m.fractal_info()[0], 2.0);
+    let data = m.take_fractal_motion();
+    let (xs, ys) = iterate_grid([-1.0, 1.0, -1.0, 1.0], 6, 5);
+    let map = iter_map("@iterate(g, 8)", "g(x, y) = (1 - 1.4 x^2 + y + 0 erf(x), 0.3 x)", &[]).unwrap();
+    let want = iterate_positions(&map, &xs, &ys, 8).unwrap();
+    assert_eq!(data.len(), want.len());
+    assert!(data.iter().zip(&want).all(|(a, b)| a == b || (a - b).abs() <= 1e-6 * a.abs().max(1.0) || (a.is_nan() && b.is_nan())));
+    // GPU に移せる式は GLSL を渡す（2 項の漸化式の割線法は vec4 の状態）
+    let m = f5_plot("@iterate(z_0, 30)", F7_SECANT, None);
+    assert!(m.fractal_glsl().contains("vec4 iStep") && m.kind() == "反復の写像（z の 2 項の漸化式・30 回まで）", "{}", m.kind());
+    // 関数の形は今までどおり
+    let m = f5_plot("@iterate(g, 40)", "g(z) = z^2 - 1", None);
+    assert!(m.fractal_glsl().contains("vec2 fStep"));
+}
+
+/// 脱出時間の行の臨界点の案内（fractal_critical）の候補 [LaTeX, 文, 度数, 中心の値か]
+fn f7_critical(defs: &str, z0: f64) -> (String, Vec<Vec<String>>) {
+    // 座標を使う初項の行があれば、初項のスライダー z0 は無い（スライダーが座標の初項より先に読まれるため）
+    let m = if defs.contains("z_0 =") {
+        f2_plot("@escape(z_0, 50)", defs, "", &[], "", true, 0.0)
+    } else {
+        f2_plot("@escape(z_0, 50)", defs, "z0", &[z0, 0.0], "", true, 0.0)
+    };
+    let s = m.fractal_critical();
+    let mut lines = s.lines();
+    let head = lines.next().unwrap_or_default().to_string();
+    (head, lines.map(|l| l.split('\t').map(String::from).collect()).collect())
+}
+
+#[test]
+fn f7_critical_point_hints() {
+    // z² + cz（c = x + iy）: 臨界点は −c/2。初項 z_0 = 0 は違うので、候補を出す
+    let (head, c) = f7_critical("z_(n+1) = z_(n)^2 + (x + i y) z_(n)", 0.0);
+    assert_eq!(head, "z\t0");
+    assert_eq!(c, [["-\\frac{x+iy}{2}", "-(x + iy)/2", "1", "0"]]);
+    // z³ − 3z + c: ±1
+    let (_, c) = f7_critical("z_(n+1) = z_(n)^3 - 3 z_(n) + x + i y", 0.0);
+    assert_eq!(c, [["-1", "-1", "1", "0"], ["1", "1", "1", "0"]]);
+    // z⁶/6 − 0.8z⁵ + z⁴ + c: R′ = z³ (z − 2)² なので 0（重なり 3）と 2（重なり 2）
+    let sextic = "z_(n+1) = z_(n)^6 / 6 - 0.8 z_(n)^5 + z_(n)^4 + x + i y";
+    let (_, c) = f7_critical(sextic, 0.5);
+    assert_eq!(c, [["0", "0", "3", "0"], ["2", "2", "2", "0"]]);
+    // 初項がどれかの臨界点なら案内しない（z_0 = 0・2）
+    assert!(f7_critical(sextic, 0.0).1.is_empty());
+    assert!(f7_critical(sextic, 2.0).1.is_empty());
+    assert!(f7_critical(MANDELBROT, 0.0).1.is_empty());
+    // 座標を使う初項が臨界点 −c/2 なら案内しない
+    assert!(f7_critical("z_(n+1) = z_(n)^2 + (x + i y) z_(n)\nz_0 = -(x + i y)/2", 0.0).1.is_empty());
+    // マンデルブロ集合 z² + c で初項が 0 でなければ 0
+    assert_eq!(f7_critical(MANDELBROT, 0.3).1, [["0", "0", "1", "0"]]);
+    // 案内しない形: z で微分できない（バーニングシップ）・多項式でない（e^z + c）・ジュリア集合の形（規則が座標を使わない）
+    assert!(f7_critical(F7_ONE, 0.3).1.is_empty());
+    assert!(f7_critical("z_(n+1) = exp(z_(n)) + x + i y", 0.3).1.is_empty());
+    assert!(f7_critical("z_(n+1) = z_(n)^2 - 1\nz_0 = x + i y", 0.0).1.is_empty());
+    // c の 1 次式でない臨界点（z³ − 3c² z + c の ±c は 1 次式。z³ − 3 c³ z の臨界点 ±c^{3/2} は 1 次式でない）は中心の c での値
+    let (_, c) = f7_critical("z_(n+1) = z_(n)^3 - 3 (x + i y)^2 z_(n) + x + i y", 0.0);
+    // 中心 c₀ = −0.75 では +c が −0.75・−c が 0.75（実部の順）
+    assert_eq!(c, [["x+iy", "(x + iy)", "1", "0"], ["-\\left(x+iy\\right)", "-(x + iy)", "1", "0"]]);
+    let (_, c) = f7_critical("z_(n+1) = z_(n)^3 - 3 (x + i y)^3 z_(n) + 1", 0.0);
+    assert_eq!(c.len(), 2, "{c:?}");
+    assert!(c.iter().all(|r| r[3] == "1"), "{c:?}");
 }
