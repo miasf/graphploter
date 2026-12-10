@@ -409,87 +409,155 @@ const LINK_DIRECTIONS: [[f64; 3]; 5] = [
     [-0.141_421_4, -0.909_297_4, 0.391_335_5],
 ];
 
-/// 2 本の閉じた折れ線（最後の点から最初の点へも線分でつなぐ。最後の点 = 最初の点でもよい）の絡み数（文書 1 の U3）。
+/// 射影で交わる所 1 つ（文書 1 の U3・U4。[`crossings`]）。`over`・`under` は上・下を通る側の (曲線の番号, 線分の番号, 線分の中の位置 0〜1)。
+/// 線分 k は点 k から点 k + 1 へ（閉じた折れ線なら、最後の線分は最後の点から最初の点へ）。
+/// `sign` は交差の符号 $\operatorname{sign}\left(d \cdot (\text{上の線分の向き} \times \text{下の線分の向き})\right)$。
+/// 2 本の曲線のあいだの交差の符号の合計の半分が絡み数
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Crossing {
+    pub over: (usize, usize, f64),
+    pub under: (usize, usize, f64),
+    pub sign: i64,
+}
+
+/// 交わる所を数えられなかった理由（[`crossings`] の `strict` のときだけ）
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CrossingFail {
+    /// 交わる所が線分の端に近すぎる・2 本の線分が平行に重なる（別の向きでやり直す）
+    Degenerate,
+    /// 交わる所の高さが同じ（曲線どうしが 3 次元で交わっている）
+    Touching,
+}
+
+/// 折れ線の線分 1 本（射影した平面の座標 u・v、向き d の高さ、射影した線分を囲む箱）
+struct FlatSeg {
+    curve: usize,
+    index: usize,
+    p: [f64; 3],
+    q: [f64; 3],
+    u: [f64; 2],
+    v: [f64; 2],
+    hu: f64,
+    hv: f64,
+    bbox: [f64; 4],
+}
+
+/// 折れ線 `curves` を向き `d` に垂直な平面へ射影したときの、線分どうしが交わる所（文書 1 の U4。U3 の絡み数の数え方から切り出した）。
 ///
-/// 向き d に垂直な平面へ射影し、a の線分と b の線分が交わる所を全部数える。交わる所ごとに、d の向きで上にあるのが a なら
-/// $\operatorname{sign}\left(d \cdot (A \times B)\right)$、b なら $-\operatorname{sign}\left(d \cdot (A \times B)\right)$（A・B は線分の向き）。
-/// 合計は絡み数の 2 倍（ガウスの絡み数の積分 $\frac{1}{4\pi}\oint\oint \frac{(\mathbf r_1 - \mathbf r_2)\cdot(d\mathbf r_1 \times d\mathbf r_2)}{|\mathbf r_1 - \mathbf r_2|^3}$ と同じ符号）。
-/// 交わる所が線分の端に近すぎる・平行に近いなら、別の向きでやり直す。2 本が交わっている（交わる所の高さが同じ）なら誤り
-pub fn linking_number(a: &[[f64; 3]], b: &[[f64; 3]]) -> Result<i64, String> {
+/// - `closed`: 最後の点から最初の点へも線分でつなぐ（最後の点 = 最初の点でもよい。長さ 0 の線分は使わない）
+/// - `with_self`: 同じ曲線の線分どうし（自分との交差）も数える。端の点（位置がビットまで同じ点）を共有する線分どうしは見ない
+/// - `strict`: 交わる所が線分の端に近すぎる・平行に重なるなら `Degenerate`、高さが同じなら `Touching` を返す（絡み数は別の向きでやり直す）。
+///   偽なら、そういう所は数えずに続ける（結び目の図。線分の位置は半開区間 [0, 1) で、つなぎ目の交差を 2 回数えない）
+///
+/// 線分の組は、射影した線分を囲む箱の横の範囲で並べて、重なるものだけを調べる
+pub fn crossings(curves: &[&[[f64; 3]]], d: [f64; 3], closed: bool, with_self: bool, strict: bool) -> Result<Vec<Crossing>, CrossingFail> {
     use crate::tube::{cross, dot, sub};
-    if a.len() < 3 || b.len() < 3 {
-        return Err("絡み数の曲線の点が少なすぎます".into());
-    }
-    let size = a.iter().chain(b).flat_map(|p| p.iter()).fold(0.0f64, |m, v| m.max(v.abs())).max(1e-300);
-    let segments = |p: &[[f64; 3]]| -> Vec<([f64; 3], [f64; 3])> {
-        (0..p.len()).map(|i| (p[i], p[(i + 1) % p.len()])).filter(|(s, e)| dot(sub(*e, *s), sub(*e, *s)) > (1e-14 * size).powi(2)).collect()
+    let size = curves.iter().flat_map(|c| c.iter()).flat_map(|p| p.iter()).fold(0.0f64, |m, v| m.max(v.abs())).max(1e-300);
+    let l = dot(d, d).sqrt();
+    let d = [d[0] / l, d[1] / l, d[2] / l];
+    // 射影の平面の正規直交の向き e1, e2
+    let e1 = {
+        let c = cross(d, if d[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] });
+        let l = dot(c, c).sqrt();
+        [c[0] / l, c[1] / l, c[2] / l]
     };
-    let (sa, sb) = (segments(a), segments(b));
-    let mut touching = false;
-    'direction: for d in LINK_DIRECTIONS {
-        let l = dot(d, d).sqrt();
-        let d = [d[0] / l, d[1] / l, d[2] / l];
-        // 射影の平面の正規直交の向き e1, e2
-        let e1 = {
-            let c = cross(d, if d[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] });
-            let l = dot(c, c).sqrt();
-            [c[0] / l, c[1] / l, c[2] / l]
-        };
-        let e2 = cross(d, e1);
-        let flat = |s: &[([f64; 3], [f64; 3])]| -> Vec<([f64; 2], [f64; 2], f64, f64, [f64; 4])> {
-            s.iter()
-                .map(|&(p, q)| {
-                    let (u, v) = ([dot(p, e1), dot(p, e2)], [dot(q, e1), dot(q, e2)]);
-                    let bbox = [u[0].min(v[0]), u[0].max(v[0]), u[1].min(v[1]), u[1].max(v[1])];
-                    (u, v, dot(p, d), dot(q, d), bbox)
-                })
-                .collect()
-        };
-        let (fa, fb) = (flat(&sa), flat(&sb));
-        let mut total: i64 = 0;
-        for (i, pa) in fa.iter().enumerate() {
-            for (j, pb) in fb.iter().enumerate() {
-                if pa.4[1] < pb.4[0] || pb.4[1] < pa.4[0] || pa.4[3] < pb.4[2] || pb.4[3] < pa.4[2] {
-                    continue;
+    let e2 = cross(d, e1);
+    let mut segs = Vec::new();
+    for (c, p) in curves.iter().enumerate() {
+        let n = p.len();
+        let count = if closed { n } else { n.saturating_sub(1) };
+        for i in 0..count {
+            let (a, b) = (p[i], p[(i + 1) % n]);
+            if dot(sub(b, a), sub(b, a)) <= (1e-14 * size).powi(2) {
+                continue;
+            }
+            let (u, v) = ([dot(a, e1), dot(a, e2)], [dot(b, e1), dot(b, e2)]);
+            let bbox = [u[0].min(v[0]), u[0].max(v[0]), u[1].min(v[1]), u[1].max(v[1])];
+            segs.push(FlatSeg { curve: c, index: i, p: a, q: b, u, v, hu: dot(a, d), hv: dot(b, d), bbox });
+        }
+    }
+    let mut order: Vec<usize> = (0..segs.len()).collect();
+    order.sort_by(|&i, &j| segs[i].bbox[0].total_cmp(&segs[j].bbox[0]));
+    let edge = 1e-9;
+    let mut out = Vec::new();
+    for (k, &i) in order.iter().enumerate() {
+        let pa = &segs[i];
+        for &j in &order[k + 1..] {
+            let pb = &segs[j];
+            if pb.bbox[0] > pa.bbox[1] {
+                break;
+            }
+            if pa.bbox[3] < pb.bbox[2] || pb.bbox[3] < pa.bbox[2] {
+                continue;
+            }
+            if pa.curve == pb.curve && (!with_self || pa.p == pb.p || pa.p == pb.q || pa.q == pb.p || pa.q == pb.q) {
+                continue;
+            }
+            let r = [pa.v[0] - pa.u[0], pa.v[1] - pa.u[1]];
+            let s = [pb.v[0] - pb.u[0], pb.v[1] - pb.u[1]];
+            let den = r[0] * s[1] - r[1] * s[0];
+            let w = [pb.u[0] - pa.u[0], pb.u[1] - pa.u[1]];
+            let lr = (r[0] * r[0] + r[1] * r[1]).sqrt();
+            let ls = (s[0] * s[0] + s[1] * s[1]).sqrt();
+            if den.abs() <= 1e-9 * lr * ls {
+                // 平行に近い: 重なっていれば、この向きは使えない
+                let gap = (w[0] * r[1] - w[1] * r[0]).abs() / lr.max(1e-300);
+                if strict && gap <= 1e-9 * size {
+                    return Err(CrossingFail::Degenerate);
                 }
-                let r = [pa.1[0] - pa.0[0], pa.1[1] - pa.0[1]];
-                let s = [pb.1[0] - pb.0[0], pb.1[1] - pb.0[1]];
-                let den = r[0] * s[1] - r[1] * s[0];
-                let w = [pb.0[0] - pa.0[0], pb.0[1] - pa.0[1]];
-                let lr = (r[0] * r[0] + r[1] * r[1]).sqrt();
-                let ls = (s[0] * s[0] + s[1] * s[1]).sqrt();
-                if den.abs() <= 1e-9 * lr * ls {
-                    // 平行に近い: 重なっていればこの向きは使えない
-                    let gap = (w[0] * r[1] - w[1] * r[0]).abs() / lr.max(1e-300);
-                    if gap <= 1e-9 * size {
-                        continue 'direction;
-                    }
-                    continue;
-                }
-                let ta = (w[0] * s[1] - w[1] * s[0]) / den;
-                let tb = (w[0] * r[1] - w[1] * r[0]) / den;
-                let edge = 1e-9;
+                continue;
+            }
+            let ta = (w[0] * s[1] - w[1] * s[0]) / den;
+            let tb = (w[0] * r[1] - w[1] * r[0]) / den;
+            if strict {
                 if ta < -edge || ta > 1.0 + edge || tb < -edge || tb > 1.0 + edge {
                     continue;
                 }
                 if ta < edge || ta > 1.0 - edge || tb < edge || tb > 1.0 - edge {
-                    continue 'direction; // 線分の端に近すぎる
+                    return Err(CrossingFail::Degenerate); // 線分の端に近すぎる
                 }
-                let ha = pa.2 + (pa.3 - pa.2) * ta;
-                let hb = pb.2 + (pb.3 - pb.2) * tb;
-                if (ha - hb).abs() <= 1e-12 * size {
-                    touching = true;
-                    continue 'direction;
-                }
-                let (da, db) = (sub(sa[i].1, sa[i].0), sub(sb[j].1, sb[j].0));
-                let sign = dot(d, cross(da, db)).signum() as i64;
-                total += if ha > hb { sign } else { -sign };
+            } else if !(0.0..1.0).contains(&ta) || !(0.0..1.0).contains(&tb) {
+                continue;
             }
+            let ha = pa.hu + (pa.hv - pa.hu) * ta;
+            let hb = pb.hu + (pb.hv - pb.hu) * tb;
+            if (ha - hb).abs() <= 1e-12 * size {
+                if strict {
+                    return Err(CrossingFail::Touching);
+                }
+                continue;
+            }
+            let (a, b) = ((pa.curve, pa.index, ta), (pb.curve, pb.index, tb));
+            let (over, under, dover, dunder) = if ha > hb { (a, b, sub(pa.q, pa.p), sub(pb.q, pb.p)) } else { (b, a, sub(pb.q, pb.p), sub(pa.q, pa.p)) };
+            out.push(Crossing { over, under, sign: dot(d, cross(dover, dunder)).signum() as i64 });
         }
-        if total % 2 != 0 {
-            return Err("絡み数を数えられませんでした（交わる所の符号の合計が奇数）".into());
+    }
+    Ok(out)
+}
+
+/// 2 本の閉じた折れ線（最後の点から最初の点へも線分でつなぐ。最後の点 = 最初の点でもよい）の絡み数（文書 1 の U3）。
+///
+/// 向き d に垂直な平面へ射影し、a の線分と b の線分が交わる所を全部数える（[`crossings`]）。交わる所ごとに、
+/// $\operatorname{sign}\left(d \cdot (\text{上の線分の向き} \times \text{下の線分の向き})\right)$。
+/// 合計は絡み数の 2 倍（ガウスの絡み数の積分 $\frac{1}{4\pi}\oint\oint \frac{(\mathbf r_1 - \mathbf r_2)\cdot(d\mathbf r_1 \times d\mathbf r_2)}{|\mathbf r_1 - \mathbf r_2|^3}$ と同じ符号）。
+/// 交わる所が線分の端に近すぎる・平行に近いなら、別の向きでやり直す。2 本が交わっている（交わる所の高さが同じ）なら誤り
+pub fn linking_number(a: &[[f64; 3]], b: &[[f64; 3]]) -> Result<i64, String> {
+    if a.len() < 3 || b.len() < 3 {
+        return Err("絡み数の曲線の点が少なすぎます".into());
+    }
+    let mut touching = false;
+    for d in LINK_DIRECTIONS {
+        match crossings(&[a, b], d, true, false, true) {
+            Ok(cs) => {
+                let total: i64 = cs.iter().map(|c| c.sign).sum();
+                if total % 2 != 0 {
+                    return Err("絡み数を数えられませんでした（交わる所の符号の合計が奇数）".into());
+                }
+                return Ok(total / 2);
+            }
+            Err(CrossingFail::Touching) => touching = true,
+            Err(CrossingFail::Degenerate) => {}
         }
-        return Ok(total / 2);
     }
     Err(if touching { "2 本の曲線が交わっています（絡み数は、交わらない 2 本の閉じた曲線で数えます）".into() } else { "絡み数を数えられませんでした（どの向きに射影しても、交わる所が線分の端に重なりました）".into() })
 }

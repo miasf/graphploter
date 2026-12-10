@@ -15,6 +15,11 @@ struct View {
 const VIEW: View = View { half: 3.0, resolution: 40, implicit_resolution: 40, dims: 3, ranges: &[] };
 
 fn run(src: &str, view: &View, flags: u32) -> Option<graph_core::MeshResult> {
+    run_at(src, view, flags, false)
+}
+
+/// `flat` なら 2D 表示（縦の座標 z の向きに射影する）
+fn run_at(src: &str, view: &View, flags: u32, flat: bool) -> Option<graph_core::MeshResult> {
     definitions("");
     let n = view.dims as usize;
     let h = view.half;
@@ -43,7 +48,7 @@ fn run(src: &str, view: &View, flags: u32) -> Option<graph_core::MeshResult> {
             0.0,
             0,
             false,
-            false,
+            flat,
             1,
             false,
             flags,
@@ -526,4 +531,166 @@ fn tube_of_an_open_curve_is_a_cylinder() {
     assert!(run("@tube((cos(t), sin(t), 0), -1)", &KNOT_VIEW, 0).is_none());
     assert!(run("@tube((cos(t), sin(t), 0, 1), 0.2)", &View { dims: 4, ..KNOT_VIEW }, 0).is_none());
     assert!(run("@tube((1, 2, 3), 0.2)", &KNOT_VIEW, 0).is_none(), "1 点の曲線");
+}
+
+// ---- 交差の図（文書 1 の U4）: 2D 表示で、下を通る線を交わる所で切る ----
+
+/// 曲線を表示の座標の点の列（f32 が 3 つずつ、曲線どうしの間は NaN）にする
+fn polylines(curves: &[Vec<[f64; 3]>]) -> Vec<f32> {
+    let mut out = Vec::new();
+    for (k, c) in curves.iter().enumerate() {
+        if k > 0 {
+            out.extend([f32::NAN; 3]);
+        }
+        out.extend(c.iter().flat_map(|p| p.map(|v| v as f32)));
+    }
+    out
+}
+
+/// NaN で区切られた線の本数
+fn runs(positions: &[f32]) -> usize {
+    let mut n = 0;
+    let mut inside = false;
+    for p in positions.chunks_exact(3) {
+        let ok = p.iter().all(|v| v.is_finite());
+        if ok && !inside {
+            n += 1;
+        }
+        inside = ok;
+    }
+    n
+}
+
+fn trefoil(n: usize) -> Vec<[f64; 3]> {
+    closed_curve(n, |t| [t.sin() + 2.0 * (2.0 * t).sin(), t.cos() - 2.0 * (2.0 * t).cos(), -(3.0 * t).sin()])
+}
+fn figure_eight(n: usize) -> Vec<[f64; 3]> {
+    closed_curve(n, |t| [(2.0 + (2.0 * t).cos()) * (3.0 * t).cos(), (2.0 + (2.0 * t).cos()) * (3.0 * t).sin(), (4.0 * t).sin()])
+}
+fn torus_knot(p: f64, q: f64, n: usize) -> Vec<[f64; 3]> {
+    closed_curve(n, |t| [(2.0 + (q * t).cos()) * (p * t).cos(), (2.0 + (q * t).cos()) * (p * t).sin(), -(q * t).sin()])
+}
+/// 真上（z）から見て重ならないホップ絡み目: 円と、原点を通る傾いた円
+fn tilted_hopf(n: usize) -> Vec<Vec<[f64; 3]>> {
+    vec![closed_curve(n, |t| [t.cos(), t.sin(), 0.0]), closed_curve(n, |t| [1.0 + t.cos(), 0.5 * t.sin(), t.sin()])]
+}
+
+#[test]
+fn crossings_of_knot_diagrams() {
+    use graph_core::topology::crossings;
+    let up = [0.0, 0.0, 1.0];
+    for n in [300, 1001] {
+        // 自分との交差: 三葉結び目 3 個（符号が全部同じ。ねじれ ±3）、8 の字結び目 4 個（符号の和 0）
+        let c = crossings(&[&trefoil(n)], up, true, true, true).unwrap();
+        assert_eq!(c.len(), 3, "三葉結び目（{n} 点）");
+        assert_eq!(c.iter().map(|x| x.sign).sum::<i64>().abs(), 3);
+        let c = crossings(&[&figure_eight(n)], up, true, true, true).unwrap();
+        assert_eq!(c.len(), 4, "8 の字結び目（{n} 点）");
+        assert_eq!(c.iter().map(|x| x.sign).sum::<i64>(), 0);
+        // 対称な曲線は、交わる所がちょうど点に乗ることがある（strict でない数え方: 線分の位置を [0, 1) で数える）
+        assert_eq!(crossings(&[&torus_knot(2.0, 3.0, n)], up, true, true, false).unwrap().len(), 3);
+        assert_eq!(crossings(&[&torus_knot(3.0, 4.0, n)], up, true, true, false).unwrap().len(), 8, "(3, 4) トーラス結び目");
+        // 2 本のあいだだけ（絡み数と同じ）と、自分との交差も
+        let h = tilted_hopf(n);
+        let c = crossings(&[&h[0], &h[1]], up, true, false, true).unwrap();
+        assert_eq!(c.len(), 2, "ホップ絡み目");
+        assert!(c.iter().all(|x| x.over.0 != x.under.0));
+        let (a, b) = whitehead(n);
+        assert_eq!(crossings(&[&a, &b], up, true, true, false).unwrap().len(), 5, "ホワイトヘッド絡み目");
+        assert_eq!(crossings(&[&a, &b], up, true, false, false).unwrap().len(), 4);
+        // 円は交わらない
+        assert!(crossings(&[&hopf(n).0], up, true, true, true).unwrap().is_empty());
+    }
+}
+
+#[test]
+fn knot_diagram_cuts_the_under_strand() {
+    use graph_core::tube::diagram_cut;
+    let gap = 0.3;
+    // 三葉結び目の 2D 表示の切れ目はちょうど 3 か所。閉じた曲線は 3 本の線になる（継ぎ目では切らない）
+    for n in [400, 1001] {
+        let (cut, gaps) = diagram_cut(&polylines(&[trefoil(n)]), gap);
+        assert_eq!((gaps, runs(&cut)), (3, 3), "三葉結び目（{n} 点）");
+        let (cut, gaps) = diagram_cut(&polylines(&[figure_eight(n)]), gap);
+        assert_eq!((gaps, runs(&cut)), (4, 4), "8 の字結び目（{n} 点）");
+        let (cut, gaps) = diagram_cut(&polylines(&[torus_knot(2.0, 3.0, n)]), gap);
+        assert_eq!((gaps, runs(&cut)), (3, 3), "(2, 3) トーラス結び目");
+        // ホップ絡み目: 2 か所（それぞれの輪が 1 回ずつ下を通る）。2 本 → 切れ目 1 つずつで 2 本のまま
+        let (cut, gaps) = diagram_cut(&polylines(&tilted_hopf(n)), gap);
+        assert_eq!((gaps, runs(&cut)), (2, 2), "ホップ絡み目");
+        let (a, b) = whitehead(n);
+        assert_eq!(diagram_cut(&polylines(&[a, b]), gap).1, 5, "ホワイトヘッド絡み目");
+        let (a, b) = torus_link(2.0, n);
+        assert_eq!(diagram_cut(&polylines(&[a, b]), gap).1, 4, "(2, 4) トーラス絡み目");
+        // 円は切らない（点の列もそのまま）
+        let circle = polylines(&[hopf(n).0]);
+        assert_eq!(diagram_cut(&circle, gap), (circle.clone(), 0));
+    }
+    // 切るのは下（z が小さい側）: x 軸の上の線（z = 1）と y 軸の上の線（z = 0）なら、y 軸の線が原点の前後 0.15 ずつ切れる
+    let lines = polylines(&[vec![[-1.0, 0.0, 1.0], [1.0, 0.0, 1.0]], vec![[0.0, -1.0, 0.0], [0.0, 1.0, 0.0]]]);
+    let (cut, gaps) = diagram_cut(&lines, gap);
+    assert_eq!(gaps, 1);
+    let pts: Vec<[f32; 3]> = cut.chunks_exact(3).map(|p| [p[0], p[1], p[2]]).collect();
+    assert_eq!(&pts[..2], &[[-1.0, 0.0, 1.0], [1.0, 0.0, 1.0]], "上の線はそのまま");
+    assert!(pts[2][0].is_nan());
+    assert_eq!(&pts[3..5], &[[0.0, -1.0, 0.0], [0.0, -0.15, 0.0]]);
+    assert!(pts[5][0].is_nan());
+    assert_eq!(&pts[6..8], &[[0.0, 0.15, 0.0], [0.0, 1.0, 0.0]]);
+    // 切れ目の長さの合計は gap × 交わる所の数（三葉結び目）
+    let flat_len = |p: &[f32]| -> f64 {
+        p.chunks_exact(3).collect::<Vec<_>>().windows(2).filter(|w| w[0][0].is_finite() && w[1][0].is_finite()).map(|w| (((w[1][0] - w[0][0]) as f64).powi(2) + ((w[1][1] - w[0][1]) as f64).powi(2)).sqrt()).sum()
+    };
+    let whole = polylines(&[trefoil(2001)]);
+    let removed = flat_len(&whole) - flat_len(&diagram_cut(&whole, gap).0);
+    assert!((removed - 3.0 * gap).abs() < 1e-3, "切った長さ {removed}");
+}
+
+/// 2D 表示で結び目の図にした行（切れ目の長さ `gap`）
+fn diagram(src: &str, gap: f64) -> graph_core::MeshResult {
+    graph_core::knot_diagram(gap);
+    run_at(src, &KNOT_VIEW, 0, true).unwrap_or_else(|| panic!("{src} が描けない"))
+}
+
+#[test]
+fn knot_diagram_in_the_flat_view() {
+    const TREFOIL: &str = "(sin(t) + 2sin(2t), cos(t) - 2cos(2t), -sin(3t))";
+    // 三葉結び目の管: 2D の結び目の図では芯の曲線を、切れ目 3 か所で描く
+    let mut m = diagram(&format!("@tube({TREFOIL}, 0.3)"), 0.3);
+    assert!(m.knot_available());
+    assert_eq!(m.kind(), "管の芯（結び目の図）");
+    let p = m.take_positions();
+    assert_eq!(runs(&p), 3, "三葉結び目の切れ目");
+    assert!(p.chunks_exact(3).filter(|q| q[0].is_finite()).all(|q| q[2] == 0.0), "平らにしてある");
+    // ふつうの媒介変数の曲線も同じ
+    let mut m = diagram(TREFOIL, 0.3);
+    assert!(m.knot_available());
+    assert_eq!(runs(&m.take_positions()), 3);
+    let mut m = diagram("((2 + cos(2t)) cos(3t), (2 + cos(2t)) sin(3t), sin(4t))", 0.3);
+    assert_eq!(runs(&m.take_positions()), 4, "8 の字結び目");
+    // 絡み数の行: 2 本の曲線のあいだと自分との交差（ホワイトヘッド絡み目は 5 か所。値は変わらない）
+    let mut m = diagram("@lk((1.2cos(t), 1.2sin(t), 0.6sin(2t)), (2cos(t), sin(2t), 0.3sin(t)))", 0.3);
+    assert_eq!(m.kind(), "絡み数 lk(γ₁, γ₂) = 0");
+    assert_eq!(runs(&m.take_positions()), 5);
+    // 射影し直しても切る（形を覚えて回転だけ変えたとき）
+    let mut m = diagram(TREFOIL, 0.3);
+    let shape = m.take_shape().expect("媒介変数の曲線の形");
+    let mut again = shape.project(&[-4.0, 4.0, -4.0, 4.0, -4.0, 4.0], 3, &[0, 1, 2], &[0.0; 10], &[0.0; 5], 0.0).unwrap();
+    assert!(again.knot_available());
+    assert_eq!(runs(&again.take_positions()), 3);
+    // 切らないとき: 呼ばない・3D 表示・平面の曲線。管は面のまま
+    let mut m = run_at(TREFOIL, &KNOT_VIEW, 0, true).unwrap();
+    assert!(m.knot_available());
+    assert_eq!(runs(&m.take_positions()), 1);
+    let m = run_at(&format!("@tube({TREFOIL}, 0.3)"), &KNOT_VIEW, 0, true).unwrap();
+    assert_eq!(m.kind(), "管（閉じた曲線の周りの半径 0.3 の曲面）");
+    graph_core::knot_diagram(0.3);
+    let mut m = run_at(TREFOIL, &KNOT_VIEW, 0, false).unwrap();
+    assert!(!m.knot_available());
+    assert_eq!(runs(&m.take_positions()), 1, "3D 表示では切らない");
+    graph_core::knot_diagram(0.3);
+    let m = run_at("(cos(t), sin(2t), 0) + (0, 0, 0)", &KNOT_VIEW, 0, true);
+    assert!(m.is_some_and(|m| m.knot_available()), "3 成分なら z = 0 でも結び目の図にできる");
+    graph_core::knot_diagram(0.3);
+    let m = run_at("(cos(t), sin(2t))", &View { dims: 2, ..KNOT_VIEW }, 0, true);
+    assert!(m.is_none_or(|m| !m.knot_available()), "平面の曲線");
 }

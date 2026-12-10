@@ -171,6 +171,10 @@ pub struct MeshResult {
     topology: Vec<f64>,
     /// 位相を測れる図形か（画面の ⚙ に「位相を調べる」を出す）
     topology_available: bool,
+    /// 2D 表示で結び目の図にできる行か（文書 1 の U4。画面の ⚙ に「結び目の図」を出す）
+    knot_available: bool,
+    /// 結び目の図の切れ目の長さ（[`knot_diagram`]。0 なら切らない）。射影し直す形（[`Shape`]）に渡す
+    knot_gap: f64,
     /// GPU の描き方を使えない理由（画面の ⚙ に出す）。使えるなら空
     gpu_reason: String,
     /// 常微分方程式なら、状態の成分の名前（`x`・`y'`。初期値の欄の見出し）
@@ -378,6 +382,8 @@ impl MeshResult {
             contour: None,
             topology: Vec::new(),
             topology_available: false,
+            knot_available: false,
+            knot_gap: 0.0,
             gpu_reason: String::new(),
             ode_states: Vec::new(),
             ode_var: String::new(),
@@ -673,6 +679,12 @@ impl MeshResult {
     #[wasm_bindgen(getter)]
     pub fn topology_available(&self) -> bool {
         self.topology_available
+    }
+
+    /// 2D 表示で結び目の図（下を通る線を交わる所で切る）にできる行か（文書 1 の U4。3 成分以上の媒介変数の曲線・管・絡み数の行）
+    #[wasm_bindgen(getter)]
+    pub fn knot_available(&self) -> bool {
+        self.knot_available
     }
 
     /// [近づく先, 向き, 左の状態と値, 右の状態と値, 点での値, 指定した向きの極限値]
@@ -998,6 +1010,8 @@ impl MeshResult {
             contour: self.contour.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
+            knot_available: self.knot_available,
+            knot_gap: self.knot_gap,
             apparent_note: self.apparent_note.clone(),
         })
     }
@@ -1171,6 +1185,8 @@ pub fn coord_grid(
         contour: None,
         topology: Vec::new(),
         topology_available: false,
+        knot_available: false,
+        knot_gap: 0.0,
         gpu_reason: String::new(),
         ode_states: Vec::new(),
         ode_var: String::new(),
@@ -2148,6 +2164,7 @@ pub fn plot(
     let set_terms = BOUNDARY_TERMS.with(|s| s.replace(0));
     let set_terms = if set_terms == 0 { DEFAULT_TERMS } else { set_terms as usize };
     let flat_pos = take_flat_pos();
+    let knot_gap = take_knot_gap();
     // 断面の積分だけの頼み（SL6。その 1 回だけ効く）
     let slice_spec = SLICE_AREA_SPEC.with(|s| s.take());
     // ためた格子だけの頼み（SL5。その 1 回だけ効く）
@@ -2488,6 +2505,7 @@ pub fn plot(
             None => dom,
         },
         home_set: home.is_some(),
+        knot_gap: if flat { knot_gap } else { 0.0 },
     };
     // 表示していない座標の見せ方（2D 表示では今までどおり断面。ただし値の見せ方（断面の塗り分け・伝達関数・F の値）は、
     // 2D では断面の値の塗り。文書 10 の SL3）。3 変数の関数は見せ方によらず自分の描き方
@@ -2599,6 +2617,8 @@ pub fn plot(
         topology_source(&plot, &built)
     };
     let topology_available = topology_source.is_some();
+    // 結び目の図（文書 1 の U4）: 2D 表示の、3 成分以上の媒介変数の曲線・管・絡み数の行
+    let knot_available = flat && !hidden_on && coord.is_none() && knot_target(&plot);
     let topology = match topology_source {
         Some(src) if flags & FLAG_TOPOLOGY != 0 => match src {
             TopologySource::Shape => built.shape.as_ref().and_then(topology::measure_shape).map(|t| t.flatten()).unwrap_or_default(),
@@ -2639,6 +2659,10 @@ pub fn plot(
                 None => mesh::project(sh, &ctx.view, dom),
             };
             if flat {
+                // 結び目の図（文書 1 の U4）: 射影した曲線の、下を通る線を交わる所で切る（縦の座標を 0 にする前に、高さで上下を決める）
+                if knot_available && ctx.knot_gap > 0.0 && built.curve && sh.grid.is_none() {
+                    m.positions = tube::diagram_cut(&m.positions, ctx.knot_gap).0;
+                }
                 m = flat_finish(m, built.curve, ctx.flat_slice, ctx.flat_pos());
             }
             m
@@ -2969,6 +2993,8 @@ pub fn plot(
         contour,
         topology,
         topology_available,
+        knot_available,
+        knot_gap: ctx.knot_gap,
         gpu_reason: gpu3d.1,
         coord,
         defs: (expand::used(), expand::def_line()),
@@ -4794,6 +4820,11 @@ fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
 fn knot_built(k: &tube::Knot, ctx: &Ctx) -> Result<Built, String> {
     let range = (ctx.range)(&k.var);
     match k.kind {
+        tube::KnotKind::Tube { .. } if ctx.knot_gap > 0.0 => {
+            // 2D の結び目の図（文書 1 の U4）: 管の代わりに芯の曲線を線で描く（交わる所は plot で切る）
+            let shape = mesh::parametric_curve_nd(&k.sets, range, 400, ctx.size * 1e-4);
+            Ok(Built { shape: Some(shape), curve: true, kind: "管の芯（結び目の図）".into(), ..Default::default() })
+        }
         tube::KnotKind::Tube { radius } => {
             let m = ctx.resolution.clamp(8, 400) + 1;
             let (shape, open) = tube::tube_shape(&k.sets, range, radius, m)?;
@@ -5045,6 +5076,23 @@ pub fn flat_position(pos: f64) {
 
 fn take_flat_pos() -> f64 {
     FLAT_POS.with(|p| p.replace(0.0))
+}
+
+thread_local! {
+    /// 次の [`plot`] だけに効く、結び目の図の切れ目の長さ（[`knot_diagram`]）
+    static KNOT_GAP: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
+}
+
+/// 次の [`plot`] で、2D 表示の空間の曲線（3 成分以上の媒介変数の曲線・管・絡み数の行）を結び目の図にする（文書 1 の U4。その 1 回だけ効く）。
+/// 射影で交わる所ごとに、下を通る線を長さ `gap`（表示の座標。画面は線の太さの 3 倍の画素の長さを渡す）だけ切る。
+/// 管の行は、管の代わりに芯の曲線を描く。0（呼ばない）なら今までどおり
+#[wasm_bindgen]
+pub fn knot_diagram(gap: f64) {
+    KNOT_GAP.with(|g| g.set(if gap.is_finite() && gap > 0.0 { gap } else { 0.0 }));
+}
+
+fn take_knot_gap() -> f64 {
+    KNOT_GAP.with(|g| g.replace(0.0))
 }
 
 thread_local! {
@@ -5864,6 +5912,8 @@ struct Ctx<'a> {
     home: mesh::Domain,
     /// [`home_box`] で設定の箱を渡されたか（2 つの状態の吸引域は、渡されたときだけ設定の箱で行き先・番号を決める。VW5 の後の直し）
     home_set: bool,
+    /// 結び目の図の切れ目の長さ（文書 1 の U4。[`knot_diagram`]。2D 表示でなければ 0）
+    knot_gap: f64,
 }
 
 impl Ctx<'_> {
@@ -6200,6 +6250,16 @@ fn topology_source(plot: &equation::Plot, built: &Built) -> Option<TopologySourc
         p => matches!(p, P::Implicit { .. }),
     };
     implicit.then_some(TopologySource::Mesh)
+}
+
+/// 結び目の図（文書 1 の U4）にできる行か: 3 成分以上の媒介変数の曲線（空間の曲線）と、管・絡み数の行（[`tube`]）
+fn knot_target(plot: &equation::Plot) -> bool {
+    use equation::Plot as P;
+    match plot {
+        P::Knot(_) => true,
+        P::Curve { sets, .. } => sets.first().is_some_and(|s| s.len() >= 3),
+        _ => false,
+    }
 }
 
 fn curvature_target(plot: &equation::Plot, complex_mode: mesh::ComplexMode, dom: mesh::Domain) -> bool {
@@ -7763,6 +7823,9 @@ pub struct Shape {
     /// 位相（[`MeshResult::topology`]）。射影し直しても同じ
     topology: Vec<f64>,
     topology_available: bool,
+    /// 結び目の図（文書 1 の U4）。射影し直したときも、射影した曲線を切り直す
+    knot_available: bool,
+    knot_gap: f64,
     /// 外側の境界で、作ったときに説明（`kind`）に足した文。射影し直したら、新しい三角形の数の文に置き換える
     apparent_note: String,
 }
@@ -7833,6 +7896,9 @@ impl Shape {
         };
         drop(shape);
         if self.flat {
+            if self.knot_available && self.knot_gap > 0.0 && self.curve {
+                inner.positions = tube::diagram_cut(&inner.positions, self.knot_gap).0;
+            }
             inner = flat_finish(inner, self.curve, self.flat_slice, pos);
         }
         let curve = self.curve || self.flat_slice;
@@ -7961,6 +8027,8 @@ impl Shape {
             contour: self.contour.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
+            knot_available: self.knot_available,
+            knot_gap: self.knot_gap,
             gpu_reason: String::new(),
             ode_states: Vec::new(),
             ode_var: String::new(),
@@ -8109,6 +8177,8 @@ impl CapSource {
             contour: None,
             topology: Vec::new(),
             topology_available: false,
+            knot_available: false,
+            knot_gap: 0.0,
             gpu_reason: String::new(),
             ode_states: Vec::new(),
             ode_var: String::new(),
