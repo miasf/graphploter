@@ -79,6 +79,8 @@ export interface FractalInfo {
   critical?: CriticalHint
   /** 軌道の罠の点の既定（文書 3 の F8 の 3。ジュリア集合の形で z = 0 から十分回した点。無ければ 0） */
   trap0?: [number, number]
+  /** 深い拡大を GPU の摂動法で描く材料（文書 3 の K3。deepGpu.ts が計算し、この材質は計算した ν の画像を予備の画像と同じく塗る） */
+  deep?: import('./deepGpu.ts').DeepSource
 }
 
 /** ニュートン法の図で色を分ける根の数の上限（計算エンジンの MAX_ROOTS と同じ） */
@@ -153,6 +155,8 @@ vec2 fEscape(vec2 q) {
   if (t.x < 0.0 || t.y < 0.0 || t.x >= 1.0 || t.y >= 1.0) return vec2(-2.0);
   ivec2 p = ivec2(min(t * uTexSize, uTexSize - 1.0));
   float nu = texelFetch(uNuTex, p, 0).r;
+  // −2 はまだ計算していない画素（深い拡大の GPU。文書 3 の K3）: 塗らない
+  if (nu < -1.5) return vec2(-2.0);
   return nu < 0.0 ? vec2(-1.0) : vec2(floor(nu), nu);
 }
 #else
@@ -344,7 +348,7 @@ export function fractalMaterial(info: FractalInfo, julia = false, paint = false)
     // 広げた塗り方（F8。罠・縞・内側・周期・領域・収束の回数）。予備の画像を塗る材質では使わない
     (paint && !fractalTex(info) ? '#define F_PAINT 1\n' : '') +
     // 予備の画像があれば塗る（GLSL があっても、GPU の 32 ビットでは画素が見分けられない表示範囲。文書 3 の K1）
-    (info.glsl && !info.raster ? info.glsl : '#define F_TEXTURE 1\n')
+    (fractalTex(info) ? '#define F_TEXTURE 1\n' : info.glsl)
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: VERTEX,
@@ -367,9 +371,9 @@ export function needsNewFractalMaterial(old: { glsl: string; kind?: FractalInfo[
   return !old || old.glsl !== info.glsl || old.kind !== info.kind || (old.tex ?? !old.glsl) !== fractalTex(info)
 }
 
-/** 予備の画像を塗る材質になるか（GLSL が空か、予備の画像がある） */
+/** 予備の画像を塗る材質になるか（GLSL が空か、予備の画像がある。深い拡大を GPU で描くとき（K3）も、計算した ν の画像を塗る） */
 export function fractalTex(info: FractalInfo): boolean {
-  return !info.glsl || !!info.raster
+  return !info.glsl || !!info.raster || !!info.deep
 }
 
 /** 計算エンジンが返した回数の上限・脱出半径・次数・スライダーの値（と予備の画像）を uniform にする（GLSL は作り直さない） */

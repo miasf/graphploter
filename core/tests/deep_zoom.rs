@@ -3,6 +3,9 @@
 //! K1: 高い精度の数（`core/src/bigfloat.rs`。dashu-float の `FBig` を包む）の四則が、正確な値を精度のビット数に
 //! 「0 に向かって切り捨て」たものと最後のビットまで一致すること（正解は、このテストの中で整数（`IBig`）の正確な和・積を作り、
 //! 自分で切り捨てたもの）。10 進の文字列との往復。中心を動かす `deep_move`。深い拡大の表示で描く `plot`（f64 の予備の画像）。
+//!
+//! K3: GPU の摂動法の材料（差の式の形・係数・GLSL・基準の軌道のテクスチャ。`plot` が `deep_gpu` で頼まれたときに返すもの）。
+//! GPU で回した回数と K2 の比べは `tools/gpu-k3`（`npm run test:gpu`）。
 
 use dashu::base::{BitTest, Signed, UnsignedAbs};
 use dashu::integer::{IBig, UBig};
@@ -657,4 +660,149 @@ fn perturbation_deeper_than_300() {
         print_report(name, 1.0, k, &r);
         assert!(r.same >= 98.0 && r.distinct >= 20, "{name}・幅 1e{k}");
     }
+}
+
+// ---- K3: 摂動法を GPU に（GPU で回す所は tools/gpu-k3 の test:gpu で確かめる。ここは計算エンジンが作る材料）----
+
+use graph_core::perturb::{delta_coefs, delta_glsl, delta_poly, delta_shape, gpu_orbit, reference_orbit, DeltaShape, GPU_ORBIT_WIDTH, GPU_TEXELS, GPU_ZERO_EXP};
+
+#[test]
+fn delta_glsl_follows_shape_not_center() {
+    let (mandel, julia) = rules();
+    // マンデルブロ集合 z² + c: δ' = β₀ e + β₁ Z δ + β₂ δ²（β = 1, 2, 1）。初項のずれは無い
+    let shape = delta_shape(&mandel);
+    assert_eq!(shape, DeltaShape { terms: vec![(0, 1, vec![0]), (1, 0, vec![1]), (2, 0, vec![0])], start: vec![] });
+    let bits = 200;
+    let c1 = BigC::parse("0", "1", bits).unwrap();
+    let c2 = BigC::parse("-1.7499", "0.00031", bits).unwrap();
+    let (b1, s1) = delta_coefs(&mandel, &shape, &c1, bits);
+    let (b2, _) = delta_coefs(&mandel, &shape, &c2, bits);
+    assert_eq!(b1, vec![C::new(1.0, 0.0), C::new(2.0, 0.0), C::new(1.0, 0.0)]);
+    assert_eq!(b1, b2, "係数は中心によらない（z² + c）");
+    assert!(s1.is_empty());
+    // GLSL は形だけで決まる（中心を動かしても作り直さない）。ふつうの数の道は |δ| ≥ 2^{-60}（δ² が f32 に残る）
+    let g = delta_glsl(&shape);
+    assert!(g.contains("vec2 fDelta(vec2 Z, vec2 d, vec2 e)") && g.contains("vec3 xDelta(vec3 Z, vec3 d, vec3 e)"), "{g}");
+    assert!(g.contains("vec2 fDelta0(vec2 e)") && g.contains("vec3 xDelta0(vec3 e)"));
+    assert!(g.contains("#define D_PLAIN_EXP -60.0"), "{g}");
+    assert!(g.contains("uniform vec2 uBeta[3];") && !g.contains("uSigma"));
+    // ジュリア集合 z² + i（z₀ = x + iy）: δ' = 2Zδ + δ²、δ₀ = e
+    let js = delta_shape(&julia);
+    assert_eq!(js, DeltaShape { terms: vec![(1, 0, vec![1]), (2, 0, vec![0])], start: vec![1] });
+    let (jb, jsg) = delta_coefs(&julia, &js, &BigC::parse("0", "0", bits).unwrap(), bits);
+    assert_eq!(jb, vec![C::new(2.0, 0.0), C::new(1.0, 0.0)]);
+    assert_eq!(jsg, vec![C::new(1.0, 0.0)]);
+    assert!(delta_glsl(&js).contains("uniform vec2 uSigma[1];"));
+}
+
+#[test]
+fn delta_coefs_match_delta_poly() {
+    // 中心によって係数が変わる規則（c² の項・z の 3 次・スライダーの係数）。0 でない β は K2 の delta_poly と同じ値
+    let (_, poly) = poly_of("z_(n+1)=z_(n)^3+a z_(n) (x+i y)+(x+i y)^2", &[("a", C::new(0.5, -0.25))], 100).unwrap();
+    let bits = 256;
+    let center = BigC::parse("0.3", "-0.7", bits).unwrap();
+    let shape = delta_shape(&poly);
+    let (beta, _) = delta_coefs(&poly, &shape, &center, bits);
+    let dp = delta_poly(&poly, &center, bits);
+    let mut k = 0;
+    for (p, q, is) in &shape.terms {
+        let full = dp.terms.iter().find(|t| t.0 == *p && t.1 == *q).map(|t| t.2.clone()).unwrap_or_default();
+        for &i in is {
+            assert_eq!(beta[k], full.get(i as usize).copied().unwrap_or(C::new(0.0, 0.0)), "δ^{p} e^{q} の β_{i}");
+            k += 1;
+        }
+        // 形に入っていない β は 0
+        for (i, b) in full.iter().enumerate() {
+            if !is.contains(&(i as u32)) {
+                assert_eq!(*b, C::new(0.0, 0.0), "δ^{p} e^{q} の β_{i}");
+            }
+        }
+    }
+    assert_eq!(k, beta.len());
+    // δ の最高次は 3 なので、ふつうの数の道は |δ| ≥ 2^{-40}
+    assert!(delta_glsl(&shape).contains("#define D_PLAIN_EXP -40.0"));
+}
+
+#[test]
+fn gpu_orbit_layout() {
+    let (mandel, _) = rules();
+    let bits = 128;
+    let bp = BigPoly::new(&mandel, bits);
+    let orbit = reference_orbit(&bp, &BigC::parse("0", "1", bits).unwrap(), 10, 256.0);
+    let tex = gpu_orbit(&orbit);
+    // 点ごとに RGBA の 3 texel、横 4096 の倍数に 0 で埋める
+    assert_eq!(tex.len(), GPU_ORBIT_WIDTH * 4);
+    for m in 0..orbit.z.len() {
+        let t = &tex[m * GPU_TEXELS * 4..(m + 1) * GPU_TEXELS * 4];
+        let (z, d) = (orbit.z[m], orbit.d[m]);
+        assert_eq!(&t[0..4], &[z.re as f32, z.im as f32, d.re as f32, d.im as f32]);
+        // 仮数 × 2^指数 が同じ値（0 は仮数 0・指数 GPU_ZERO_EXP）
+        let back = |mr: f32, mi: f32, e: f32| {
+            if e == GPU_ZERO_EXP {
+                C::new(0.0, 0.0)
+            } else {
+                C::new(f64::from(mr), f64::from(mi)) * 2f64.powi(e as i32)
+            }
+        };
+        assert_eq!(back(t[4], t[5], t[8]), C::new(z.re as f32 as f64, z.im as f32 as f64), "Z_{m}");
+        assert_eq!(back(t[6], t[7], t[9]), C::new(d.re as f32 as f64, d.im as f32 as f64), "Z_{m} − Z_0");
+        for v in [t[4], t[5], t[6], t[7]] {
+            assert!(v.abs() < 2.0);
+        }
+    }
+    // f64 の下に落ちる小ささも、指数を分けた数なら 0 にならない（実部がちょうど 0 の数で、虚部の指数を 0 に引き上げない）
+    let tiny = BigC::parse("0", "1e-400", 1400).unwrap();
+    let x = CExp::of_big(&tiny);
+    assert_eq!(x.m.re, 0.0);
+    assert!((x.log2() - (-400.0 * std::f64::consts::LOG2_10)).abs() < 1e-6, "{x:?}");
+    let x = CExp::of_big(&BigC::parse("3e-500", "0", 2000).unwrap());
+    assert!((x.log2() - (3f64.log2() - 500.0 * std::f64::consts::LOG2_10)).abs() < 1e-6, "{x:?}");
+}
+
+/// 2D 表示で `@escape(z_0, 200)` を深い拡大で描き、GPU の材料を頼む
+fn deep_gpu_plot(local: [f64; 4]) -> graph_core::MeshResult {
+    graph_core::deep_view("-0.75", "0.1", -13);
+    graph_core::deep_gpu(true);
+    escape_plot(local)
+}
+
+#[test]
+fn deep_view_returns_gpu_material() {
+    let local = [-1.5, 1.5, -1.0, 1.0];
+    let mut m = deep_gpu_plot(local);
+    // 予備の画像は作らず、基準の軌道と差の式を返す
+    assert!(m.fractal_raster_info().is_empty());
+    let info = m.fractal_deep_info();
+    assert_eq!(info.len(), 6, "{info:?}");
+    let len = info[0] as usize;
+    assert!(len >= 2 && len <= 201, "{len}");
+    // 10^{-13} = s_m · 2^{s_e}
+    assert!((info[2] * 2f64.powi(info[3] as i32) / 1e-13 - 1.0).abs() < 1e-12, "{info:?}");
+    assert_eq!((info[4], info[5]), (3.0, 0.0));
+    assert_eq!(m.fractal_deep_coefs(), vec![1.0, 0.0, 2.0, 0.0, 1.0, 0.0]);
+    assert!(m.fractal_deep_glsl().contains("fDelta"));
+    let orbit = m.take_fractal_orbit();
+    assert_eq!(orbit.len() % (GPU_ORBIT_WIDTH * 4), 0);
+    assert!(orbit.len() >= len * GPU_TEXELS * 4);
+    // 頼まなければ K2 の CPU の予備の画像（その 1 回だけ）
+    graph_core::deep_view("-0.75", "0.1", -13);
+    let m = escape_plot(local);
+    assert!(m.fractal_deep_info().is_empty());
+    assert_eq!(&m.fractal_raster_info()[2..], &local);
+    // 深い拡大でなければ、頼んでも何もしない
+    graph_core::deep_gpu(true);
+    let m = escape_plot([-2.5, 1.0, -1.25, 1.25]);
+    assert!(m.fractal_deep_info().is_empty() && m.fractal_raster_info().is_empty());
+    // 多項式でない規則は、頼んでも予備の画像と説明
+    graph_core::definitions("z_(n+1)=conj(z_(n))^2+x+i y");
+    graph_core::deep_view("-0.75", "0.1", -13);
+    graph_core::deep_gpu(true);
+    let m = graph_core::plot(
+        "@escape(z_0, 200)", &[local[0], local[1], local[2], local[3], -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "z0", &[0.0, 0.0], "", 3, &[0, 1, 2],
+        &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない"));
+    assert!(m.fractal_deep_info().is_empty());
+    assert_eq!(&m.fractal_raster_info()[2..], &local);
+    assert!(m.kind().contains(NOT_POLYNOMIAL), "{}", m.kind());
 }

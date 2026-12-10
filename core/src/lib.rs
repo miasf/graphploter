@@ -627,6 +627,24 @@ impl MeshResult {
     pub fn fractal_deep(&self) -> bool {
         self.fractal.as_ref().is_some_and(|f| f.deep_ok)
     }
+    /// 深い拡大を GPU で描く材料（文書 3 の K3。[`deep_gpu`] で頼んだときだけ）: 差の式の GLSL（`fDelta`・`xDelta`）。無ければ空
+    pub fn fractal_deep_glsl(&self) -> String {
+        self.fractal.as_ref().and_then(|f| f.deep_gpu.as_ref()).map_or(String::new(), |g| g.glsl.clone())
+    }
+    /// 同じく [軌道の点の数 M + 1, 基準の点が脱出したか（0・1）, 10^k の仮数 s_m, 指数 s_e（10^k = s_m · 2^{s_e}）, uBeta の数, uSigma の数]。無ければ空
+    pub fn fractal_deep_info(&self) -> Vec<f64> {
+        self.fractal.as_ref().and_then(|f| f.deep_gpu.as_ref()).map_or(Vec::new(), |g| {
+            vec![g.len as f64, if g.escaped { 1.0 } else { 0.0 }, g.scale.0, g.scale.1 as f64, g.beta.len() as f64, g.sigma.len() as f64]
+        })
+    }
+    /// 同じく uniform の値（uBeta の Re, Im の並び、続けて uSigma の Re, Im の並び）
+    pub fn fractal_deep_coefs(&self) -> Vec<f32> {
+        self.fractal.as_ref().and_then(|f| f.deep_gpu.as_ref()).map_or(Vec::new(), |g| g.coefs_f32())
+    }
+    /// 同じく基準の軌道のテクスチャ（RGBA32F、横 4096。[`perturb::gpu_orbit`]）を取り出す
+    pub fn take_fractal_orbit(&mut self) -> Vec<f32> {
+        self.fractal.as_mut().and_then(|f| f.deep_gpu.as_mut()).map_or(Vec::new(), |g| std::mem::take(&mut g.orbit))
+    }
 
     /// 軌道の罠の点の既定（文書 3 の F8 の 3）[Re, Im]。規則が座標を使う形・ニュートン法などでは空（画面は 0 を使う）
     pub fn fractal_trap(&self) -> Vec<f64> {
@@ -2369,6 +2387,8 @@ fn plot_body(
     let fractal_radius = FRACTAL_RADIUS.with(|r| r.replace(fractal::DEFAULT_RADIUS));
     // 深い拡大の表示（文書 3 の K1。[`deep_view`]）。あれば domain は「中心からのずれ ÷ 10^k」の座標
     let deep = DEEP_VIEW.with(|d| d.take());
+    // 深い拡大を GPU で描くか（文書 3 の K3。[`deep_gpu`]。この plot の 1 回だけ）
+    let deep_on_gpu = DEEP_GPU.with(|c| c.replace(false));
     // 点の群を動かす見せ方（文書 3 の F5。[`iterate_style`]）
     let motion_style = MOTION_STYLE.with(|r| r.replace(fractal::MotionStyle::default()));
     // 2 変数のニュートン法の X = 0・Y = 0 の曲線を重ねるか（文書 3 の F6 の 2。[`newton_style`]。この plot の 1 回だけ効く）
@@ -2583,7 +2603,15 @@ fn plot_body(
                 // 脱出時間の画素の数も時間で決める（F4 で直した。約 1 秒）
                 None => fractal::escape_fallback(&sc.rule, rect, max_iter, fractal_radius, sc.degree),
             };
+            // 深い拡大を GPU で描く（文書 3 の K3）: 基準の軌道と差の式を作り、予備の画像（K2 の CPU の摂動法）は作らない。
+            // 多項式でない規則は作れないので、今までどおり予備の画像と説明
+            let deep_gpu = match deep.as_ref() {
+                Some(d) if deep_on_gpu && !moving && sc.roots.is_none() => perturb::deep_gpu(&sc.rule, &d.re, &d.im, d.k, local_rect, max_iter, fractal_radius).ok(),
+                _ => None,
+            };
             let (glsl, params, values, raster, motion) = match sc.gpu {
+                Ok(g) if deep_gpu.is_some() => (g.glsl, g.params, g.values, None, None),
+                Err(_) if deep_gpu.is_some() => (String::new(), Vec::new(), Vec::new(), None, None),
                 Ok(g) if cpu => {
                     let raster = fallback(&sc.roots);
                     (g.glsl, g.params, g.values, Some(raster), None)
@@ -2608,7 +2636,7 @@ fn plot_body(
             let deep_ok = sc.roots.is_none() && perturb::poly_rule(&sc.rule).is_ok();
             // 軌道の罠の点の既定（文書 3 の F8 の 3）。脱出時間の行だけ
             let trap = if sc.roots.is_none() && sc.iterate.is_none() { fractal::trap_seed(&sc.rule) } else { None };
-            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia, iterate: sc.iterate.is_some(), motion, converge: sc.converge, deep_ok, critical: sc.critical, trap }))
+            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia, iterate: sc.iterate.is_some(), motion, converge: sc.converge, deep_ok, deep_gpu, critical: sc.critical, trap }))
         })
         .transpose()
         .map_err(|e| JsError::new(&e))?;
@@ -4014,6 +4042,8 @@ struct FractalOut {
     converge: Option<fractal::ConvergeInfo>,
     /// 脱出時間の規則が多項式で、深い拡大（摂動法。文書 3 の K2）に入れるか
     deep_ok: bool,
+    /// 深い拡大を GPU で描く材料（文書 3 の K3。画面が [`deep_gpu`] で頼んだとき。あれば予備の画像は作らない）
+    deep_gpu: Option<perturb::DeepGpu>,
     /// 臨界点の案内（文書 3 の F7 の 3。マンデルブロ集合の形の脱出時間の行）
     critical: Option<fractal::CriticalHint>,
     /// 軌道の罠の点の既定（文書 3 の F8 の 3。ジュリア集合の形の脱出時間の行で、z = 0 から十分回した点。[`fractal::trap_seed`]）
@@ -4074,6 +4104,15 @@ impl DeepView {
 
 thread_local! {
     static DEEP_VIEW: std::cell::RefCell<Option<DeepView>> = const { std::cell::RefCell::new(None) };
+    /// 次の [`plot`] の深い拡大を GPU で描くか（[`deep_gpu`]）
+    static DEEP_GPU: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 次の [`plot`] の深い拡大（[`deep_view`]）を GPU の摂動法で描く（文書 3 の K3。その 1 回だけ）。画面が浮動小数点のテクスチャに描けるときに頼む。
+/// 頼むと、予備の画像（K2 の CPU の摂動法。約 1 秒）の代わりに、基準の軌道と差の式の GLSL を返す（`fractal_deep_glsl` など）
+#[wasm_bindgen]
+pub fn deep_gpu(on: bool) {
+    DEEP_GPU.with(|c| c.set(on));
 }
 
 /// 次の [`plot`] を深い拡大の表示で描く（その 1 回だけ。`re` が空なら深い拡大でない）。表示範囲は中心 (re, im) からのずれ ÷ 10^k の座標で渡す
