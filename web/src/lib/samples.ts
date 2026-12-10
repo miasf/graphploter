@@ -338,6 +338,55 @@ const surfaceRow = (word: string, model = false): SampleItem => ({
   options: model ? {} : { surfaceModel: false },
 })
 
+// ---- 結び目（文書 1 の U3）: 管 \operatorname{tube}(γ, r) と絡み数 \operatorname{lk}(γ₁, γ₂)。曲線は t ∈ [0, 2π] で閉じる ----
+
+/** 曲線 γ(t) の LaTeX の組 */
+const curve3 = (x: string, y: string, z: string) => tuple(x, y, z)
+/** 管の行。位相を調べる（閉じた曲線の管は χ = 0・縁 0 本） */
+const tubeRow = (gamma: string, r: number, color: string): SampleItem => ({
+  latex: `\\operatorname{tube}\\left(${gamma},${r}\\right)`,
+  options: { color, topology: true },
+})
+/** 絡み数の行（2 本の曲線を細い線で描く。管の中に隠れる） */
+const lkRow = (a: string, b: string): SampleItem => ({
+  latex: `\\operatorname{lk}\\left(${a},${b}\\right)`,
+  options: { color: '#444444', lineWidth: 1 },
+})
+const TREFOIL = curve3('\\sin t+2\\sin\\left(2t\\right)', '\\cos t-2\\cos\\left(2t\\right)', '-\\sin\\left(3t\\right)')
+const FIGURE_EIGHT = curve3(
+  '\\left(2+\\cos\\left(2t\\right)\\right)\\cos\\left(3t\\right)',
+  '\\left(2+\\cos\\left(2t\\right)\\right)\\sin\\left(3t\\right)',
+  '\\sin\\left(4t\\right)',
+)
+/** トーラス結び目 (p, q): トーラスの穴の周りを p 周、管の周りを q 周 */
+const TORUS_KNOT = curve3(
+  '\\left(2+\\cos\\left(qt\\right)\\right)\\cos\\left(pt\\right)',
+  '\\left(2+\\cos\\left(qt\\right)\\right)\\sin\\left(pt\\right)',
+  '-\\sin\\left(qt\\right)',
+)
+/** (2, 2k) トーラス絡み目の 2 つの成分（穴の周りを 1 周しながら管の周りを k 周する曲線と、管の周りに半周ずらしたもの）。絡み数は k */
+const TORUS_LINK = [
+  curve3('\\left(2+\\cos\\left(kt\\right)\\right)\\cos t', '\\left(2+\\cos\\left(kt\\right)\\right)\\sin t', '-\\sin\\left(kt\\right)'),
+  curve3('\\left(2-\\cos\\left(kt\\right)\\right)\\cos t', '\\left(2-\\cos\\left(kt\\right)\\right)\\sin t', '\\sin\\left(kt\\right)'),
+]
+const HOPF = [curve3('\\cos t', '\\sin t', '0'), curve3('1+\\cos t', '0', '-\\sin t')]
+/** ホワイトヘッド絡み目: 上下に波打つ円と、その円の中を上向き・下向きに 1 回ずつ通る 8 の字の輪（交差 5 個の交代図式） */
+const WHITEHEAD = [
+  curve3('1.2\\cos t', '1.2\\sin t', '0.6\\sin\\left(2t\\right)'),
+  curve3('2\\cos t', '\\sin\\left(2t\\right)', '0.3\\sin t'),
+]
+/** ボロミアン環: 3 つの座標面の楕円（長い軸が x・y・z の順） */
+const BORROMEAN = [
+  curve3('2\\cos t', '\\sin t', '0'),
+  curve3('0', '2\\cos t', '\\sin t'),
+  curve3('\\sin t', '0', '2\\cos t'),
+]
+const integerSlider = (name: string, value: number, min: number, max: number): SampleItem => ({
+  latex: `${name}=${value}`,
+  param: name,
+  options: { slider: { min, max, complex: false, stack: false, stepExpr: '1', step: 1 } },
+})
+
 export const SAMPLE_GROUPS: SampleGroup[] = [
   {
     title: '曲面・曲線',
@@ -2135,6 +2184,55 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
         view: { dims: 3, half: 3 },
+      },
+      {
+        label: '三葉結び目（ほどけない輪。管で描く）',
+        items: [tubeRow(TREFOIL, 0.3, '#c74440')],
+        view: { dims: 3, half: 4 },
+      },
+      {
+        label: '8 の字結び目',
+        items: [tubeRow(FIGURE_EIGHT, 0.25, '#388c46')],
+        view: { dims: 3, half: 4 },
+      },
+      {
+        label: 'トーラス結び目 (p, q)（p, q が互いに素なら結び目。(2, 3) は三葉結び目）',
+        openFolder: true,
+        items: [integerSlider('p', 2, 1, 7), integerSlider('q', 3, 1, 9), tubeRow(TORUS_KNOT, 0.2, '#6042a6')],
+        view: { dims: 3, half: 4 },
+      },
+      {
+        label: 'ホップ絡み目（2 つの輪が 1 回からまる。絡み数 lk = 1）',
+        items: [tubeRow(HOPF[0], 0.15, '#c74440'), tubeRow(HOPF[1], 0.15, '#2d70b3'), lkRow(HOPF[0], HOPF[1])],
+        view: { dims: 3, half: 2.5 },
+      },
+      {
+        label: '(2, 2k) トーラス絡み目（絡み数 lk = k。k を変える）',
+        openFolder: true,
+        items: [
+          integerSlider('k', 2, 1, 5),
+          tubeRow(TORUS_LINK[0], 0.15, '#c74440'),
+          tubeRow(TORUS_LINK[1], 0.15, '#2d70b3'),
+          lkRow(TORUS_LINK[0], TORUS_LINK[1]),
+        ],
+        view: { dims: 3, half: 4 },
+      },
+      {
+        label: 'ホワイトヘッド絡み目（絡み数 lk = 0 なのに、ほどけない）',
+        items: [tubeRow(WHITEHEAD[0], 0.12, '#c74440'), tubeRow(WHITEHEAD[1], 0.12, '#2d70b3'), lkRow(WHITEHEAD[0], WHITEHEAD[1])],
+        view: { dims: 3, half: 2.5 },
+      },
+      {
+        label: 'ボロミアン環（どの 2 本も lk = 0 で、1 本を外すと残りはほどける。3 本ではほどけない）',
+        items: [
+          tubeRow(BORROMEAN[0], 0.15, '#c74440'),
+          tubeRow(BORROMEAN[1], 0.15, '#2d70b3'),
+          tubeRow(BORROMEAN[2], 0.15, '#388c46'),
+          lkRow(BORROMEAN[0], BORROMEAN[1]),
+          lkRow(BORROMEAN[1], BORROMEAN[2]),
+          lkRow(BORROMEAN[0], BORROMEAN[2]),
+        ],
+        view: { dims: 3, half: 2.5 },
       },
     ],
   },

@@ -139,6 +139,9 @@ const cases: [string, string][] = [
   ['\\operatorname{surface}\\left(aba^{-1}b^{-1}\\right)', '@surface(97,98,-97,-98)'],
   ["\\operatorname{surface}\\left(a\\,b\\,a'\\,b^{-1}\\right)", '@surface(97,98,-97,-98)'],
   ['\\operatorname{surface}(abab)', '@surface(97,98,97,98)'],
+  // 管・絡み数（文書 1 の U3）
+  ['\\operatorname{tube}\\left(\\left(\\cos t,\\sin t,0\\right),0.3\\right)', '@tube (( cos t, sin t,0),0.3)'],
+  ['\\operatorname{lk}\\left(\\left(\\cos t,\\sin t,0\\right),\\left(1+\\cos t,0,\\sin t\\right)\\right)', '@lk (( cos t, sin t,0),(1+ cos t,0, sin t))'],
   ['H=\\operatorname{foot}\\left(P,A,B\\right)+\\operatorname{rotate}\\left(P,A,\\theta\\right)', 'H= @foot (P,A,B)+ @rotate (P,A, theta )'],
   ['\\left\\{P\\mid\\left|P-A\\right|=2\\left|P-B\\right|\\right\\}', '⦃P∣abs(P-A)=2 abs(P-B)⦄'],
   ['\\left\\{P\\mid\\angle APB=\\frac{\\pi}{2}\\right\\}', '⦃P∣@angle(A,P,B) =((pi)/(2))⦄'],
