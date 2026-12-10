@@ -86,6 +86,17 @@ export const COMPLEX_MODE_ORDER: ComplexMode[] = ['off', 'abs', 're', 'im', 'arg
 /** 描画の方法（計画 12 章の G7）: 自動・メッシュ・画素ごと（GPU） */
 export type RenderMode = 'auto' | 'mesh' | 'gpu'
 
+/**
+ * 脱出時間の図の設定（文書 3 の F2・D3。式の ⚙）。脱出半径は計算エンジンに渡す（GPU の描き方では uniform だけが変わる）。
+ * 色の周期・ずれ・内側の色は画面だけの値（計算し直さない）。無い項目は既定（256・32・0・黒）
+ */
+export type FractalOptions = {
+  radius?: number
+  period?: number
+  shift?: number
+  inside?: string
+}
+
 /** ベクトル場の見た目（計画 M8・文書 4 の B3）。古い保存データには無い項目がある */
 export type FieldOptions = {
   /** 各軸の矢印の数（無ければ 3D で 9、2D で 18） */
@@ -107,6 +118,8 @@ export type FieldOptions = {
 export interface PlotStyle {
   color: string
   visible: boolean
+  /** 脱出時間の図の設定（文書 3 の F2・D3。⚙。無い項目は既定）。保存する。Viewer は色の 3 つを読む */
+  fractal?: FractalOptions
   /** ベクトル場の見た目（Viewer は LIC の白黒だけを読む） */
   field?: FieldOptions
   /** FTLE（Viewer は塗り方だけを読む） */
@@ -942,6 +955,8 @@ export interface MeshData {
   gpu3d?: Gpu3dInfo
   /** 画素ごとの値の画像（文書 4 の B0。吸引域・FTLE・LIC。PlotRequest の flow で頼んだときだけ）。2D 表示で平面に貼る */
   raster?: import('./rasterColor').RasterInfo
+  /** 2D 表示の脱出時間の図（文書 3 の F2。`escape` の行だけ）。画素ごとに GPU で描く（GPU に移せない式は予備の画像） */
+  fractal?: import('./fractalMaterial').FractalInfo
   /** GPU の描き方を使えない理由（式の ⚙ に出す）。使えるなら空 */
   gpuReason?: string
   /** 陽関数の注目する点（[x, y, z, 種類, 塗り, 相手, …] の 1 点 6 個。種類は 0: 極大, 1: 極小, 2: 鞍点, 3: 零点, 4: 縦軸との交点, 5: そのほかの停留点。poiText.ts）。無ければ省略 */
@@ -1180,6 +1195,8 @@ export interface PlotRequest {
   weierstrassPolar?: boolean
   /** 周転円を k の順に並べるか（文書 4 の E1。無ければ半径の大きい順） */
   epicyclesByK?: boolean
+  /** 脱出時間の図の脱出半径（文書 3 の F2・D3。無ければ既定の 256） */
+  fractal?: { radius: number }
   /**
    * 集合の見せ方（文書 11 の PT0・PT1。paint: 2D の領域の内部・境界・外部を塗り分ける。
    * probe: 点を調べる欄（点・半径・距離の種類を改行でつないだ計算エンジンの式。空なら調べない）。

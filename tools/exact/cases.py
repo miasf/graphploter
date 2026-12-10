@@ -26,7 +26,7 @@ from pathlib import Path
 from sympy import (
     Abs, Add, Catalan, E, EulerGamma, I, Integer, Matrix, Mul, Pow, Rational, S, Symbol, atan, acos, asin, binomial, cos,
     diff, exp, factorial, gcd, ilcm, igcd, integrate, limit, log, nsimplify, oo, pi, sin, sqrt, symbols, tan, zeta, N,
-    Sum, cbrt, harmonic, zeros, Lambda, PurePoly, RootSum, sinh, cosh, tanh, Heaviside, DiracDelta, Piecewise,
+    Sum, Integral, real_root, cbrt, harmonic, zeros, Lambda, PurePoly, RootSum, sinh, cosh, tanh, Heaviside, DiracDelta, Piecewise,
 )
 
 x, k, n = symbols("x k n")
@@ -2634,6 +2634,82 @@ laplace_case("@ilaplace(s)(s/(s+1))", -exp(-_t), _s/(_s+1), r"\delta\left(t\righ
 laplace_case("@ilaplace(s)(s^2/(s^2+1))", -sin(_t), _s**2/(_s**2+1), r"\delta\left(t\right)-\sin t", sigma=0, deltas=((1, 0),))
 laplace_case("@ilaplace(s)((s+3)/(s+1))", 2*exp(-_t), (_s+3)/(_s+1), r"\delta\left(t\right)+2e^{-t}", sigma=0, deltas=((1, 0),))
 laplace_case("@ilaplace(s)(1/(s^3+1))", exp(-_t)/3-exp(_t/2)*(cos(sqrt(3)*_t/2)-sqrt(3)*sin(sqrt(3)*_t/2))/3, 1/(_s**3+1), r"\frac{e^{-t}}{3}+e^{\frac{t}{2}}\left(-\frac{1}{3}\cos\left(\frac{\sqrt{3}t}{2}\right)+\frac{\sqrt{3}\sin\left(\frac{\sqrt{3}t}{2}\right)}{3}\right)", sigma=1, source="自作")
+
+
+# 弱い所を探して足した目標（2026-12-10）。教科書の型の 162 問を厳密値の道にかけ（`core/examples/exact_probe.rs`）、
+# 見つからない・推定になったものの答えを Wolfram 言語（Integrate・Limit・Sum）で求め、ここでも SymPy で 40 桁を照らし合わせる。
+# 多くは ∞ で指数と多項式・対数が混ざる極限（文書 8 の LM2。Gruntz）が根で、その極限を使う広義積分も推定に落ちる
+_WOLFRAM = "自作（Wolfram で確かめた）"
+for inp, f, at in [
+    ("@lim(x,∞) (x/(x+1))^x", (x / (x + 1)) ** x, oo), ("@lim(x,∞) ln(x)^2/sqrt(x)", log(x) ** 2 / sqrt(x), oo),
+    ("@lim(x,∞) x^2 e^(-x)", x**2 * exp(-x), oo),
+]:
+    add("極限", inp, limit(f, x, at), source=_WOLFRAM)
+add("極限", "@seqlim(n,∞) (1+1/n)^(n^2)/e^n", exp(-Rational(1, 2)), source=_WOLFRAM)
+add("極限", "@seqlim(n,∞) n^(1/n)", Integer(1), source=_WOLFRAM)
+add("極限", "@seqlim(n,∞) (n!)^(1/n)/n", exp(-1), source=_WOLFRAM)
+add("級数", "@sum(k,0,∞) (-1)^k/(2k+1)!", Sum((-1) ** k / factorial(2 * k + 1), (k, 0, oo)).doit(), sin(1), latex=r"\sin 1", source=_WOLFRAM)
+for inp, f, a, b, ans, latex in [
+    ("@int(x,0,∞) sin(x)^2/x^2", sin(x) ** 2 / x**2, 0, oo, pi / 2, None),
+    ("@int(x,0,1) ln(x)/(1+x)", log(x) / (1 + x), 0, 1, -(pi**2) / 12, None),
+    ("@int(x,-∞,∞) cos(x)/(x^2+1)", cos(x) / (x**2 + 1), -oo, oo, pi / E, r"\frac{\pi}{e}"),
+    ("@int(x,0,∞) x e^(-x^2)", x * exp(-x**2), 0, oo, Rational(1, 2), None),
+    ("@int(x,0,∞) x^2 e^(-x^2)", x**2 * exp(-x**2), 0, oo, sqrt(pi) / 4, None),
+    ("@int(x,0,∞) e^(-x) sin(x)", exp(-x) * sin(x), 0, oo, Rational(1, 2), None),
+    ("@int(x,0,∞) e^(-2x) cos(3x)", exp(-2 * x) * cos(3 * x), 0, oo, Rational(2, 13), None),
+    ("@int(x,0,∞) ln(x)/(1+x^2)", log(x) / (1 + x**2), 0, oo, Integer(0), None),
+    ("@int(x,0,1) ln(1+x)/x", log(1 + x) / x, 0, 1, pi**2 / 12, None),
+    ("@int(x,0,1) ln(x)^2", log(x) ** 2, 0, 1, Integer(2), None),
+]:
+    # SymPy 1.13.3 の integrate は ln(x)/(1+x) の 0〜1 に虚部 4.355i の付いた値を返す（間違い）。その行は数値の積分（mpmath）で照らし合わせる
+    prob = Integral(f, (x, a, b)) if inp == "@int(x,0,1) ln(x)/(1+x)" else integrate(f, (x, a, b))
+    add("積分", inp, prob, ans, latex=latex, source=_WOLFRAM)
+# 複素数の三角関数は cosh・sinh に開く（今は式のまま返る）
+add("複素", "cos(i)", cos(I), cosh(1), latex=r"\cosh 1", source=_WOLFRAM)
+add("複素", "sin(π/4+i)", sin(pi / 4 + I), sqrt(2) * cosh(1) / 2 + I * sqrt(2) * sinh(1) / 2,
+    latex=r"\frac{\sqrt{2}\cosh 1}{2}+\frac{\sqrt{2}\sinh 1}{2}i", source=_WOLFRAM)
+
+# 2 回目（2026-12-10）: 126 問を厳密値の道にかけ、見つかった・推定の値を Wolfram の数値と全部比べた（値の間違いは 0）。
+# 見つからない・推定・式のまま返るもの（形が弱い）を目標に足す。答えの形は Wolfram（RootReduce・ComplexExpand など）で求めた
+for area, inp, prob, ans, latex in [
+    ("学校", "cbrt(26+15sqrt(3))", real_root(26 + 15 * sqrt(3), 3), 2 + sqrt(3), None),
+    ("学校", "cbrt(2+sqrt(5))+cbrt(2-sqrt(5))", real_root(2 + sqrt(5), 3) - real_root(sqrt(5) - 2, 3), Integer(1), None),
+    ("学校", "sin(2arccos(1/3))", sin(2 * acos(Rational(1, 3))), 4 * sqrt(2) / 9, None),
+    ("学校", "arctan(1/2)+arctan(1/3)", atan(Rational(1, 2)) + atan(Rational(1, 3)), pi / 4, None),
+    ("学校", "arctan(2)+arctan(3)", atan(2) + atan(3), 3 * pi / 4, None),
+    ("学校", "sinh(ln(2))", sinh(log(2)), Rational(3, 4), None),
+    ("学校", "tanh(ln(3))", tanh(log(3)), Rational(4, 5), None),
+    ("学校", "arcsinh(1)", log(1 + sqrt(2)), log(1 + sqrt(2)), r"\ln\left(1+\sqrt{2}\right)"),
+    ("複素", "ln(1+i)", log(1 + I), log(2) / 2 + I * pi / 4, r"\frac{\ln 2}{2}+\frac{\pi}{4}i"),
+    ("複素", "ln(-e)", log(-E), 1 + I * pi, r"1+\pi i"),
+    ("離散", "lcm(12,18,30)", Integer(ilcm(12, 18, 30)), Integer(180), None),
+    ("積分", "@int(x,0,3) floor(x)", Integer(0 + 1 + 2), Integer(3), None),
+    ("積分", "@int(x,0,1) arctan(x)^2", Integral(atan(x) ** 2, (x, 0, 1)), pi**2 / 16 + pi * log(2) / 4 - Catalan,
+     r"\frac{\pi^{2}}{16}+\frac{\pi\ln 2}{4}-G"),
+    ("積分", "@int(x,-∞,∞) e^(-x^2+2x)", Integral(exp(-x**2 + 2 * x), (x, -oo, oo)), E * sqrt(pi), r"\sqrt{\pi}e"),
+    ("積分", "@int(x,0,π/2) ln(sin(x))", Integral(log(sin(x)), (x, 0, pi / 2)), -pi * log(2) / 2, r"-\frac{\pi\ln 2}{2}"),
+    ("積分", "@int(x,0,∞) x^5 e^(-x^2)", Integral(x**5 * exp(-x**2), (x, 0, oo)), Integer(1), None),
+    ("積分", "@int(x,0,1) 1/sqrt(x(1-x))", Integral(1 / sqrt(x * (1 - x)), (x, 0, 1)), pi, None),
+    ("積分", "@int(x,0,∞) 1/(e^x+e^(-x))", Integral(1 / (exp(x) + exp(-x)), (x, 0, oo)), pi / 4, None),
+    ("積分", "@int(x,0,∞) x/(e^x-1)", Integral(x / (exp(x) - 1), (x, 0, oo)), pi**2 / 6, None),
+    ("極限", "@lim(x,∞) ((x+1)/(x-1))^x", limit(((x + 1) / (x - 1)) ** x, x, oo), exp(2), None),
+    ("極限", "@lim(x,0) x^2 sin(1/x)", limit(x**2 * sin(1 / x), x, 0), Integer(0), None),
+    ("極限", "@lim(x,∞) sin(x)/x", limit(sin(x) / x, x, oo), Integer(0), None),
+    ("極限", "@lim(x,∞) (cbrt(x^3+x^2)-x)", limit(real_root(x**3 + x**2, 3) - x, x, oo), Rational(1, 3), None),
+    ("級数", "@sum(k,0,∞) (-1)^k/(2k)!", Sum((-1) ** k / factorial(2 * k), (k, 0, oo)), cos(1), r"\cos 1"),
+    ("級数", "@sum(k,2,∞) ln(1-1/k^2)", Sum(log(1 - 1 / k**2), (k, 2, 400000)), -log(2), None),
+    ("級数", "@sum(k,1,∞) 1/(k^2 2^k)", Sum(1 / (k**2 * 2**k), (k, 1, oo)), pi**2 / 12 - log(2) ** 2 / 2,
+     r"\frac{\pi^{2}}{12}-\frac{\ln^{2} 2}{2}"),
+    ("級数", "@sum(k,1,∞) arctan(1/(2k^2))", Sum(atan(1 / (2 * k**2)), (k, 1, oo)), pi / 4, None),
+    ("級数", "@sum(k,0,∞) (-π^2)^k/(2k+1)!", Sum((-pi**2) ** k / factorial(2 * k + 1), (k, 0, oo)), Integer(0), None),
+]:
+    if inp == "@sum(k,2,∞) ln(1-1/k^2)":
+        # 部分和は ln((n+1)/(2n)) で、40 桁では打ち切れないので、望遠鏡の閉じた形の極限で照らし合わせる
+        prob = limit(log((x + 1) / (2 * x)), x, oo)
+    if inp == "@sum(k,0,∞) (-π^2)^k/(2k+1)!":
+        # SymPy 1.13.3 の N は、この和を項の打ち消し合いで 0.047 と間違える（本当は sin π / π = 0。Wolfram も 0）。閉じた形で照らし合わせる
+        prob = sin(pi) / pi
+    add(area, inp, prob, ans, latex=latex, source=_WOLFRAM)
 
 
 REQUIRED_FILE = Path(__file__).with_name("required.txt")

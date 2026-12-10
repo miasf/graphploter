@@ -24,11 +24,12 @@
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
+  import { FRACTAL_RADIUS_MAX, FRACTAL_RADIUS_MIN, fractalLook, fractalRadius } from './fractalStyle'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { directionalNotes, formatNumber, valueText } from './valueText'
   import { complexText } from './contourView'
@@ -169,6 +170,8 @@
     /** 極小曲面の格子を極にする・長方形に戻すとき（文書 4 の J0） */
     onWeierstrassPolar?: (on: boolean) => void
     onEpicyclesByK?: (on: boolean) => void
+    /** 脱出時間の図の設定を変えたとき（文書 3 の F2・D3。脱出半径は計算し直し、色の 3 つは見た目だけ） */
+    onFractal?: (patch: FractalOptions) => void
     /** IFS のカオス・ゲームの点の数を変える（文書 3 の I1） */
     onIfsPoints?: (n: number) => void
     /** 軌跡の行（文書 6 の L2）: 残像を残すか・作図の線を描くか・残像を消す */
@@ -376,6 +379,7 @@
     onSurfaceModel,
     onWeierstrassPolar,
     onEpicyclesByK,
+    onFractal,
     onIfsPoints,
     onLocusTrail,
     onLocusConstruction,
@@ -2493,6 +2497,8 @@
             </label>
           {/if}
           {:else}
+          <!-- 脱出時間の図（文書 3 の F2）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える） -->
+          {#if !/^脱出時間/.test(item.kind ?? '')}
           <div class="sliders">
             <span class="label">面の濃さ</span>
             <input
@@ -2517,6 +2523,7 @@
               />
             </span>
           </div>
+          {/if}
 
           {@render drawModeRow()}
           {#if isSheets && drawMode === 'sheets'}
@@ -2765,6 +2772,50 @@
               <input type="checkbox" checked={item.epicyclesByK ?? false} onchange={(e) => onEpicyclesByK(e.currentTarget.checked)} />
               k = 1, −1, 2, −2, … の順に並べる（オフなら c₀ の後を半径の大きい順。N 個に入る円が変わります）
             </label>
+          {/if}
+          <!-- 脱出時間の図（文書 3 の F2・D3）: 脱出半径・色の周期・ずれ・内側の色。項目の数は変わらない（押しても下の項目が動かない）。
+               長い説明は最後 -->
+          {#if onFractal && /^脱出時間/.test(item.kind ?? '')}
+            {@const look = fractalLook(item.fractal)}
+            <div class="sliders">
+              <span class="label">脱出半径</span>
+              <input
+                type="number"
+                min={FRACTAL_RADIUS_MIN}
+                max={FRACTAL_RADIUS_MAX}
+                step="any"
+                value={fractalRadius(item.fractal)}
+                aria-label="脱出半径 R"
+                onchange={(e) => {
+                  const r = e.currentTarget.valueAsNumber
+                  if (Number.isFinite(r)) onFractal({ radius: Math.min(FRACTAL_RADIUS_MAX, Math.max(FRACTAL_RADIUS_MIN, r)) })
+                }}
+              />
+            </div>
+            <div class="sliders">
+              <span class="label">色の周期</span>
+              <input type="range" min="2" max="256" step="1" value={look.period} aria-label="色の周期（何回で色相の環を 1 周するか）"
+                oninput={(e) => onFractal({ period: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={look.period} label="色の周期" suffix=" 回" min={0.1} max={100000} onChange={(v) => onFractal({ period: v })} />
+              </span>
+            </div>
+            <div class="sliders">
+              <span class="label">色のずれ</span>
+              <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
+                oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={look.shift} label="色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
+              </span>
+            </div>
+            <div class="row wrap">
+              <span class="label">内側の色</span>
+              <ColorPicker value={look.inside} onChange={(c) => onFractal({ inside: c })} />
+            </div>
+            <p class="hint">
+              色は、飛んでいくまでの回数 ν を周期で割った小数部で色相の環を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
+              脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します
+            </p>
           {/if}
           {#if onIfsPoints && (item.ifsPoints || /^IFS（.*カオス・ゲーム/.test(item.kind ?? ''))}
             <!-- IFS のカオス・ゲームの点の数（文書 3 の I1） -->

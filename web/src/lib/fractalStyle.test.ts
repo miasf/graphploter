@@ -1,0 +1,55 @@
+// 脱出時間の図（文書 3 の F2）の設定と、材質を作り直す判定のテスト。実行: npm test
+import { FRACTAL_DEFAULTS, fractalLook, fractalRadius, savedFractal } from './fractalStyle.ts'
+import { needsNewFractalMaterial, type FractalInfo } from './fractalMaterial.ts'
+
+let failed = 0
+function check(name: string, got: unknown, want: unknown) {
+  const ok = JSON.stringify(got) === JSON.stringify(want)
+  if (!ok) {
+    failed++
+    console.error(`✗ ${name}: ${JSON.stringify(got)}（期待 ${JSON.stringify(want)}）`)
+  }
+}
+
+// 既定（D3）
+check('既定の色', fractalLook(undefined), { period: 32, shift: 0, inside: '#000000' })
+check('既定の脱出半径', fractalRadius(undefined), 256)
+// ⚙ の値をそろえる
+check('周期は 0 より大きく', fractalLook({ period: 0 }).period, 32)
+check('周期 8', fractalLook({ period: 8 }).period, 8)
+check('ずれは小数部', fractalLook({ shift: 1.25 }).shift, 0.25)
+check('ずれ −0.25 → 0.75', fractalLook({ shift: -0.25 }).shift, 0.75)
+check('内側の色は #rrggbb（小文字）', fractalLook({ inside: '#FFAA00' }).inside, '#ffaa00')
+check('内側の色が使えない文字なら黒', fractalLook({ inside: 'red' }).inside, '#000000')
+check('脱出半径は 2 以上', fractalRadius({ radius: 1 }), 2)
+check('脱出半径の上限', fractalRadius({ radius: 1e9 }), 1e6)
+check('脱出半径 1000', fractalRadius({ radius: 1000 }), 1000)
+// 保存データ: 使える項目だけ、既定と違うものだけ残す
+check('保存: 無い', savedFractal(undefined), undefined)
+check('保存: 既定だけなら残さない', savedFractal({ radius: 256, period: 32, shift: 0, inside: '#000000' }), undefined)
+check('保存: 変えた所だけ', savedFractal({ radius: 4, period: 32, shift: 0.5, inside: '#FFFFFF' }), { radius: 4, shift: 0.5, inside: '#ffffff' })
+check('保存: おかしい値は落とす', savedFractal({ radius: 'x', period: -1, inside: 'blue' }), undefined)
+check('保存: 文字列は読まない', savedFractal('abc'), undefined)
+check('既定の値は変わらない', FRACTAL_DEFAULTS, { radius: 256, period: 32, shift: 0, inside: '#000000' })
+
+// c のスライダーを動かす・回数 N や脱出半径を変える: GLSL は同じなので、材質を作るのは最初の 1 回だけ（回数を数える）
+const info = (glsl: string, values: number[], maxIter = 200, radius = 256): FractalInfo => ({ glsl, maxIter, radius, degree: 2, params: ['c', 'c.im'], values })
+const julia = 'vec2 fStart(vec2 q) { … }\nvec2 fStep(vec2 z, vec2 q) { … }'
+const steps = [info(julia, [-0.8, 0.156]), info(julia, [-0.7, 0.2]), info(julia, [0.285, 0.01]), info(julia, [0.285, 0.01], 500), info(julia, [0.285, 0.01], 500, 4)]
+let builds = 0
+let layer: { glsl: string } | undefined
+for (const s of steps) {
+  if (needsNewFractalMaterial(layer, s)) {
+    builds++
+    layer = { glsl: s.glsl }
+  }
+}
+check('スライダー・回数・脱出半径を変えても作り直さない', builds, 1)
+// 式を書き換えた（GLSL が変わった）ら作り直す
+check('GLSL が変わったら作り直す', needsNewFractalMaterial(layer, info('vec2 fStep… z^3', [0, 0])), true)
+// 予備の画像どうしは作り直さない（テクスチャだけ）
+const raster = { w: 2, h: 1, rect: [0, 1, 0, 1] as [number, number, number, number], nu: new Float32Array([1, -1]) }
+check('予備の画像どうし', needsNewFractalMaterial({ glsl: '' }, { ...info('', []), raster }), false)
+
+if (failed > 0) throw new Error(`fractalStyle.test.ts: ${failed} 件が失敗`)
+console.log('fractalStyle.test.ts: 全部通った')

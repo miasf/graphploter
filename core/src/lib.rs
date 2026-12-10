@@ -165,6 +165,8 @@ pub struct MeshResult {
     gpu3d: Option<Gpu3d>,
     /// 画素ごとの値の画像（文書 4 の B0。吸引域・FTLE・LIC。[`flow_style`] で頼んだときだけ）
     raster: Option<raster::Raster>,
+    /// 2D 表示の脱出時間の図（文書 3 の F2。`@escape` の行だけ）
+    fractal: Option<Box<FractalOut>>,
     /// 定数の式の値（文書 2 の V0。[`value::flatten`] の並び）。座標を使う式では空
     values: Vec<f64>,
     /// 点での方向微分の確かめ（文書 2 の W1）。点での方向微分を使わない式では None
@@ -386,6 +388,7 @@ impl MeshResult {
             gpu2d: None,
             gpu3d: None,
             raster: None,
+            fractal: None,
             values: Vec::new(),
             ddir: None,
             contour: None,
@@ -581,6 +584,31 @@ impl MeshResult {
     /// 1 次式が無い（畳み込んだ式）・表示していない座標が無ければ空
     pub fn gpu2d_hidden(&self) -> Vec<f64> {
         self.gpu2d.as_ref().map_or(Vec::new(), |g| g.hidden.clone())
+    }
+    /// 脱出時間の図（文書 3 の F2）: [種類（0 = 脱出時間）, 回数の上限 N, 脱出半径 R, 次数 d]。無ければ空
+    pub fn fractal_info(&self) -> Vec<f64> {
+        self.fractal.as_ref().map_or(Vec::new(), |f| vec![0.0, f64::from(f.max_iter), f.radius, f64::from(f.degree)])
+    }
+    /// 同じく、`fStart`・`fStep` の GLSL（GPU に移せない式では空。そのときは予備の画像 [`MeshResult::take_fractal_raster`]）
+    pub fn fractal_glsl(&self) -> String {
+        self.fractal.as_ref().map_or(String::new(), |f| f.glsl.clone())
+    }
+    /// 同じく、uniform の `uParam` の名前（カンマ区切り。複素数のスライダー c は c,c.im）と値
+    pub fn fractal_params(&self) -> String {
+        self.fractal.as_ref().map_or(String::new(), |f| f.params.join(","))
+    }
+    pub fn fractal_values(&self) -> Vec<f64> {
+        self.fractal.as_ref().map_or(Vec::new(), |f| f.values.clone())
+    }
+    /// 予備の画像の大きさと範囲 [w, h, x₀, x₁, y₀, y₁]（無ければ空）
+    pub fn fractal_raster_info(&self) -> Vec<f64> {
+        self.fractal.as_ref().and_then(|f| f.raster.as_ref()).map_or(Vec::new(), |r| {
+            vec![r.w as f64, r.h as f64, r.rect[0], r.rect[1], r.rect[2], r.rect[3]]
+        })
+    }
+    /// 予備の画像の ν（画素 (i, j) は j·w + i、j = 0 が下端。脱出しなければ −1）
+    pub fn take_fractal_raster(&mut self) -> Vec<f32> {
+        self.fractal.as_mut().and_then(|f| f.raster.as_mut()).map_or(Vec::new(), |r| std::mem::take(&mut r.nu))
     }
     /// 同じく、3D の光線の描き方（[`MeshResult::gpu3d_affine`]）の分
     pub fn gpu3d_hidden(&self) -> Vec<f64> {
@@ -1207,6 +1235,7 @@ pub fn coord_grid(
         gpu2d: None,
         gpu3d: None,
         raster: None,
+        fractal: None,
         values: Vec::new(),
         ddir: None,
         contour: None,
@@ -2206,6 +2235,8 @@ pub fn plot(
     let raster_mode = RASTER_MODE.with(|m| std::mem::replace(&mut *m.borrow_mut(), RasterMode::Normal));
     RASTER_OUT.with(|o| o.borrow_mut().clear());
     let _field_style = FieldStyleReset;
+    let fractal_radius = FRACTAL_RADIUS.with(|r| r.replace(fractal::DEFAULT_RADIUS));
+    let _ = fractal::take_scene();
     set_image::set_value_color(flags & FLAG_VALUE_COLOR != 0);
     let _value_color = ValueColorReset;
     let complex_coords = COMPLEX_COORDS.with(|c| c.replace(false));
@@ -2368,6 +2399,19 @@ pub fn plot(
     let compiled = equation::compile_with(source, &consts, &space);
     directional::set_lesson(None);
     let plot = compiled.map_err(|e| JsError::new(&e))?;
+    // 脱出時間の図（文書 3 の F2。2D 表示の `@escape` の行だけ。GPU に移せない式は、表示範囲の予備の画像を CPU で作る）
+    let fractal_out = fractal::take_scene().filter(|_| flat).map(|sc| {
+        let max_iter = sc.rule.max_iter;
+        let (glsl, params, values, raster) = match sc.gpu {
+            Ok(g) => (g.glsl, g.params, g.values, None),
+            Err(_) => {
+                let rect = [domain[0], domain[1], domain[2], domain[3]];
+                let (w, h) = fractal::fallback_size(rect);
+                (String::new(), Vec::new(), Vec::new(), Some(fractal::escape_raster(&sc.rule, rect, w, h, max_iter, fractal_radius, sc.degree)))
+            }
+        };
+        Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster })
+    });
     // 2D の切り口の位置でずらした式の、ずらす前の式（画素ごとの描き方の式を作る。文書 10 の SL1）
     let flat_gpu = equation::take_flat_gpu();
     // 座標面の断面で描いた行の記録（SL12）
@@ -3098,6 +3142,7 @@ pub fn plot(
         gpu3d: gpu3d.0,
         // 画素ごとの値の画像（LIC・FTLE・吸引域）
         raster: raster_out.or(built.set_raster),
+        fractal: fractal_out,
         values,
         ddir,
         contour,
@@ -3711,6 +3756,50 @@ pub fn ode_init(src: &str) {
 }
 
 // ---- ベクトル場の矢印（計画 M8） ----
+
+/// 2D 表示の脱出時間の図（文書 3 の F2。[`MeshResult::fractal_info`] など）
+#[derive(Debug, Clone)]
+struct FractalOut {
+    glsl: String,
+    params: Vec<String>,
+    values: Vec<f64>,
+    max_iter: u32,
+    radius: f64,
+    degree: u32,
+    /// GPU に移せない式の予備の画像（CPU の基準の実装）
+    raster: Option<fractal::EscapeRaster>,
+}
+
+thread_local! {
+    /// 次の [`plot`] だけに効く、脱出時間の図の脱出半径（[`fractal_style`]）
+    static FRACTAL_RADIUS: std::cell::Cell<f64> = const { std::cell::Cell::new(fractal::DEFAULT_RADIUS) };
+}
+
+/// 次の [`plot`] で、脱出時間の図（`@escape`。文書 3 の F2・D3）の脱出半径を決める（その 1 回だけ。2 以下・有限でなければ既定の 256）
+#[wasm_bindgen]
+pub fn fractal_style(radius: f64) {
+    FRACTAL_RADIUS.with(|r| r.set(if radius.is_finite() && radius >= 2.0 { radius } else { fractal::DEFAULT_RADIUS }));
+}
+
+/// 脱出時間の図の 1 点の値（文書 3 の F2。カーソルの下の点。画面のスレッドの WASM で 1 点だけ）。定義は先に [`definitions`] で渡す。
+/// 結果は [n, ν, N]（脱出しなければ n = ν = −1）。`@escape` の行でない・誤りなら空
+#[wasm_bindgen]
+pub fn escape_pick(source: &str, param_names: &str, param_values: &[f64], x: f64, y: f64, radius: f64) -> Vec<f64> {
+    let names: Vec<&str> = param_names.split(',').filter(|s| !s.is_empty()).collect();
+    if param_values.len() != 2 * names.len() {
+        return Vec::new();
+    }
+    let consts: eval::Params =
+        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+    let _defs = take_definitions(&consts);
+    let Ok(rule) = fractal::escape_rule_of_line(source, &consts) else { return Vec::new() };
+    let radius = if radius.is_finite() && radius >= 2.0 { radius } else { fractal::DEFAULT_RADIUS };
+    let d = fractal::degree(&rule.step);
+    match fractal::escape_count_at(&rule, x, y, rule.max_iter, radius, d) {
+        Some((n, nu)) => vec![f64::from(n), nu, f64::from(rule.max_iter)],
+        None => vec![-1.0, -1.0, f64::from(rule.max_iter)],
+    }
+}
 
 thread_local! {
     /// 次の [`plot`] だけに効く、ベクトル場の矢印の数と、長さをそろえるか（[`field_style`]）
@@ -8362,6 +8451,7 @@ impl Shape {
             // 光線の 1 次式は、回転だけが変わったら描画側が書き換える（setPlotTransform）。ここでは形を作ったときのまま
             gpu3d: self.gpu3d.clone(),
             raster: None,
+            fractal: None,
             values: self.values.clone(),
             ddir: self.ddir.clone(),
             contour: self.contour.clone(),
@@ -8514,6 +8604,7 @@ impl CapSource {
             gpu2d: None,
             gpu3d: None,
             raster: None,
+            fractal: None,
             values: Vec::new(),
             ddir: None,
             contour: None,

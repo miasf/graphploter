@@ -1,7 +1,7 @@
 # G4: 2D 表示の画素ごとの描き方の画像の検査（計画 12 章）
 
-`check.mjs` は、計算エンジンが作った 2D の GLSL（`core/src/gpu2d.rs`。`cargo run --release --example gpu2d_fixture`）と、
-画面の材質の判定と塗り（`web/src/lib/gpu2dMaterial.ts` の `GPU2D_FRAGMENT`）を、ヘッドレスの Chromium の WebGL2 で 400 × 400 画素に描き、
+`check.mjs` は、計算エンジンが作った 2D の GLSL（`core/src/gpu2d.rs`。`cargo run --profile fasttest --example gpu2d_fixture`）と、
+画面の材質の判定と塗り（`web/src/lib/gpu2dMaterial.ts` の `GPU2D_FRAGMENT`）を、ブラウザの WebGL2（選び方は `tools/gpu-g3/browser.cjs`）で 400 × 400 画素に描き、
 次のことを画素で確かめる。
 
 - `1/x = y`: 極に縦の線が出ない

@@ -8,7 +8,7 @@ cd web && npm run test:gpu                                   （G3・G4 の検�
 node --experimental-strip-types tools/gpu-g5/check.mjs --speed  （G0 の 6 式を 1280 × 720・1920 × 1080 で描く時間も測る）
 ```
 
-1. `cargo run --release --example ray_fixture` が、G2 の物差し（`pixel_report`）と同じカメラで 160 × 120 本の光線を基準の実装で飛ばした結果と、25 式の GLSL を書き出す
+1. `cargo run --profile fasttest --example ray_fixture` が、G2 の物差し（`pixel_report`）と同じカメラで 160 × 120 本の光線を基準の実装で飛ばした結果と、25 式の GLSL を書き出す
 2. 同じ光線を GPU で飛ばし、当たる・当たらないが違う画素の割合（完了の条件 1 % 以下）、当たった深さの差の 95 パーセンタイル（画素）、GPU が打ち切った画素の割合を出す
 
 環境変数: `G5_MAXITER`（繰り返しの上限。既定 512）、`CHROME_CHANNEL=chrome`（入っている Chrome で、本物の GPU を使う）、

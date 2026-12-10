@@ -3,11 +3,12 @@
   import { onMount, tick, untrack } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
+  import { FRACTAL_DEFAULTS, fractalRadius, savedFractal } from './lib/fractalStyle'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
-  import { dragHandleData, evalBounds, evalValue, exprError, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
+  import { dragHandleData, escapePick, evalBounds, evalValue, exprError, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
@@ -64,7 +65,7 @@
   FtleOptions,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
@@ -720,6 +721,25 @@
       clearPick()
       return
     }
+    // 脱出時間の図（文書 3 の F2）の平面を押した: 座標と、その点の回数（基準の実装を 1 点だけ。画面のスレッドの WASM）
+    if (r.fractal) {
+      const seq = ++pickSeq
+      const pt: [number, number, number] = [...r.point]
+      pressedPoi = null
+      const show = (note: string) => viewer?.showPick(pt, pointLabel(item, pt, undefined, undefined, true, [], [note]), item.color, item.id, null)
+      const run = () => {
+        if (seq !== pickSeq) return
+        const view = pickView(item, run)
+        if (view === 'wait') return
+        const v = view ? escapePick(view, pt[0], pt[1], fractalRadius(item.fractal), run) : 'none'
+        if (v === null) return
+        if (v === 'none') return show('回数を計算できません')
+        if (v.n < 0) return show(`脱出しない（${v.max} 回まで）`)
+        show(Math.abs(v.nu - v.n) < 1e-9 ? `n = ${v.n}` : `n = ${v.n}（ν = ${v.nu.toFixed(2)}）`)
+      }
+      run()
+      return
+    }
     // 選んだ行の曲線を押した: 重なっている相手（PI4・D14）の曲線が 2 px 以内なら「式 3 と重なっている」
     let overlapNotes: string[] = []
     if (flat) {
@@ -1112,6 +1132,7 @@
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
+      fractal: savedFractal(it.fractal),
       ifsPoints: it.ifsPoints,
       // 軌跡の行の残像・作図の線（L2）: 既定は出す。消したときだけ残す
       locusTrail: it.locusTrail === false ? false : undefined,
@@ -1230,6 +1251,7 @@
         sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
         setProbe: savedProbe(si.setProbe),
         setTerms: savedTerms(si.setTerms),
+        fractal: savedFractal(si.fractal),
         riemannSurface: si.riemannSurface === true ? true : undefined,
         complexZ: si.complexZ === true ? true : undefined,
         riemannSheets: savedRiemannSheets(si.riemannSheets),
@@ -2336,6 +2358,9 @@
     viewer.setTiltFrame(item.id, tiltFrame)
     // 常微分方程式の厳密解の一覧（文書 8 の OD2。計算エンジンが初期値で突き合わせ、数値解と合う解曲線だけを厳密解で描く）
     if (item.odePlot) req.odeExact = item.odePlot
+    // 脱出時間の図の脱出半径（文書 3 の F2。既定の 256 なら付けない: 今までと同じ依頼）
+    const escapeRadius = fractalRadius(item.fractal)
+    if (escapeRadius !== FRACTAL_DEFAULTS.radius) req.fractal = { radius: escapeRadius }
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -4497,6 +4522,16 @@
   }
 
   /** 周転円の並べ方（半径の大きい順・k の順）を変えたとき（文書 4 の E1・D14） */
+  /**
+   * 脱出時間の図の ⚙（文書 3 の F2・D3）。脱出半径は計算エンジンに渡すので頼み直す（GPU の描き方では GLSL は同じで uniform だけが変わる）。
+   * 色の周期・ずれ・内側の色は見た目だけ（計算し直さない）
+   */
+  function setFractal(item: PlotItem, patch: FractalOptions) {
+    item.fractal = savedFractal({ ...item.fractal, ...patch })
+    if ('radius' in patch) schedule(item, 0)
+    else viewer?.setStyle(item.id, item)
+  }
+
   function setEpicyclesByK(item: PlotItem, on: boolean) {
     item.epicyclesByK = on || undefined
     schedule(item, 0)
@@ -7653,6 +7688,7 @@
             }}
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
+            onFractal={(p) => setFractal(item, p)}
             onIfsPoints={(n) => setIfsPoints(item, n)}
             onLocusTrail={(on) => setLocusTrail(item, on)}
             onLocusConstruction={(on) => setLocusConstruction(item, on)}

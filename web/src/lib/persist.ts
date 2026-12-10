@@ -5,7 +5,7 @@
 import { importGraph, lastGraphId, loadGraph, migrate, newId, setCurrent } from './library.ts'
 import { savedView2d, type View2d } from './view2dSave.ts'
 import type { RiemannMethod } from './latex'
-import type { ApparentMode, ComplexMode, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
+import type { ApparentMode, ComplexMode, FractalOptions, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
 
 /** 保存する式1つ分（計算結果などは保存しない） */
 export interface SavedItem {
@@ -79,6 +79,8 @@ export interface SavedItem {
   weierstrassPolar?: boolean
   /** 周転円を k の順に並べるか（文書 4 の E1。古い保存データには無い。無ければ半径の大きい順） */
   epicyclesByK?: boolean
+  /** 脱出時間の図の脱出半径・色の周期・ずれ・内側の色（文書 3 の F2。古い保存データには無い。無い項目は既定） */
+  fractal?: FractalOptions
   /** IFS のカオス・ゲームの点の数（文書 3 の I1。古い保存データには無い。無ければ既定の 100,000） */
   ifsPoints?: number
   /** 軌跡の行の残像・作図の線（文書 6 の L2。古い保存データには無い。無ければどちらも出す） */
