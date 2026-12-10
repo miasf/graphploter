@@ -20,6 +20,7 @@
 import * as THREE from 'three'
 
 import type { TiltFrame } from './flatTilt'
+import { axisOrigin } from './origin.ts'
 
 export interface Gpu2dInfo {
   glsl: string
@@ -397,9 +398,17 @@ type QuadRect = { xmin: number; xmax: number; ymin: number; ymax: number }
 
 /** 平面（縦の座標 0）の上の長方形 d の 1 枚の四角形 */
 function gpu2dQuad(d: QuadRect): THREE.PlaneGeometry {
+  // 中心が大きく幅が小さい長方形（文書 3 の K0）は、四角形を基準点に置き（placeQuad）、形はそこからの差で持つ。ふつうは基準点 0
   const geo = new THREE.PlaneGeometry(d.xmax - d.xmin, d.ymax - d.ymin)
-  geo.translate((d.xmin + d.xmax) / 2, (d.ymin + d.ymax) / 2, 0)
+  geo.translate((d.xmin + d.xmax) / 2 - axisOrigin(d.xmin, d.xmax), (d.ymin + d.ymax) / 2 - axisOrigin(d.ymin, d.ymax), 0)
   return geo
+}
+
+/** 四角形を、長方形 d の基準点に置く（文書 3 の K0。ふつうは 0 のまま） */
+function placeQuad(mesh: THREE.Mesh, d: QuadRect) {
+  const ax = axisOrigin(d.xmin, d.xmax)
+  const ay = axisOrigin(d.ymin, d.ymax)
+  if (ax !== 0 || ay !== 0 || mesh.position.x !== 0 || mesh.position.y !== 0) mesh.position.set(ax, ay, 0)
 }
 
 /**
@@ -409,11 +418,13 @@ function gpu2dQuad(d: QuadRect): THREE.PlaneGeometry {
 export function setGpu2dRect(mesh: THREE.Mesh, d: QuadRect) {
   mesh.geometry.dispose()
   mesh.geometry = gpu2dQuad(d)
+  placeQuad(mesh, d)
 }
 
 /** 表示範囲（2D で画面に合わせるときは計算する範囲）の平面（縦の座標 0）に、材質を貼った 1 枚の四角形を置く */
 export function gpu2dMesh(mat: THREE.ShaderMaterial, d: QuadRect): THREE.Mesh {
   const m = new THREE.Mesh(gpu2dQuad(d), mat)
+  placeQuad(m, d)
   m.raycast = () => {} // カーソルの下の点は、隠したメッシュの線で求める
   m.frustumCulled = false
   m.renderOrder = 2
@@ -426,7 +437,10 @@ export function gpu2dMesh(mat: THREE.ShaderMaterial, d: QuadRect): THREE.Mesh {
     const t = -o.z / (ray.z - o.z)
     // 世界の座標 → この四角形の座標（2D の長さで開く倍率で割る。文書 10 の SL13。倍率 1・ずらしなしなら同じ数）
     const e = m.matrixWorld.elements
-    return [(o.x + t * (ray.x - o.x) - e[12]) / e[0], (o.y + t * (ray.y - o.y) - e[13]) / e[5]]
+    // 四角形を基準点に置いたとき（文書 3 の K0）は、その分を足して長方形の座標に戻す（ふつうは 0）
+    const p = m.position
+    const q: [number, number] = [(o.x + t * (ray.x - o.x) - e[12]) / e[0], (o.y + t * (ray.y - o.y) - e[13]) / e[5]]
+    return p.x === 0 && p.y === 0 ? q : [q[0] + p.x, q[1] + p.y]
   }
   m.onBeforeRender = (renderer, _scene, camera) => {
     const u = mat.uniforms as Gpu2dUniforms

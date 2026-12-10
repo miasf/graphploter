@@ -461,7 +461,7 @@ fn boundary_lines(bd: &Boundary, set: &ProgramSet, arity: usize, ctx: &Ctx) -> (
         let pt = scene.point_type_at(p, &scene.atoms_zero_at(p), &[], &[], delta);
         // まわりの 16 方向は、偶数番目が +δ、奇数番目が −δ
         let (right, left) = (pt.ring[0], pt.ring[1]);
-        let at = [x as f32, 0.0, 0.0];
+        let at = crate::origin::p32([x, 0.0, 0.0]);
         if !pt.center && (left || right) {
             holes.extend_from_slice(&at);
         } else if pt.center && !left && !right {
@@ -868,6 +868,8 @@ fn curve_closure(image: &Image, s: &Single, set: &ProgramSet, ctx: &Ctx) -> (Vec
 }
 
 pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
+    // 元の集合（入力側）は媒介変数の空間で作る: f32 の座標から基準点を引かない。画面に描く像は screen32 で画面の基準点を引く（文書 3 の K0）
+    let _param = crate::origin::Scope::param();
     if let Some(s) = image.single.as_deref().filter(|s| s.sequence) {
         return build_sequence(image, s, ctx);
     }
@@ -1164,7 +1166,8 @@ fn color_triple(v: f64) -> [f32; 3] {
 fn finite_triangles(positions: Vec<f32>, indices: Vec<u32>, colors: Option<&[f64]>, source: Option<&[f32]>) -> Mesh {
     let flat_source = |k: usize, out: &mut Vec<f32>| {
         if let Some(src) = source {
-            out.extend_from_slice(&[src[3 * k], src[3 * k + 1], 0.0]);
+            // 入力側の位置（媒介変数の空間。基準点を引いていない）を、画面の位置として送る
+            out.extend_from_slice(&crate::origin::screen32([f64::from(src[3 * k]), f64::from(src[3 * k + 1]), 0.0]));
         }
     };
     if positions.iter().all(|v| v.is_finite()) {
@@ -1230,7 +1233,7 @@ fn join_vertices(indices: &[usize], positions: &[f32], values: &[f64], arity: us
     if guards.is_empty() {
         return true;
     }
-    let point = |i: usize| [0, 1, 2].map(|a| positions[3 * i + a] as f64);
+    let point = |i: usize| [0, 1, 2].map(|a| crate::origin::abs64(positions[3 * i + a], a));
     let points = indices.iter().map(|&i| point(i));
     let mut lo = [f64::INFINITY; 3];
     let mut hi = [f64::NEG_INFINITY; 3];
@@ -1330,7 +1333,7 @@ fn project(values: &[f64], arity: usize, ctx: &Ctx) -> Vec<f32> {
         .flat_map(|p| {
             if p.iter().all(|v| v.is_finite()) {
                 point[..arity].copy_from_slice(p);
-                let q = ctx.view.apply(&point).map(|q| q as f32);
+                let q = crate::origin::screen32(ctx.view.apply(&point));
                 if q.iter().all(|v| v.is_finite()) {
                     return q;
                 }

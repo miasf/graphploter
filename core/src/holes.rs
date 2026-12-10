@@ -55,10 +55,11 @@ pub(crate) fn extruded_lines(
             }
             // Keep intermediate points for nonlinear coordinate maps.
             for i in 0..=32 {
-                let mut point = [0.0; 3];
-                point[axis] = height as f32;
-                point[variable] = hole.x as f32;
-                point[free] = (domain.lo[free] + (domain.hi[free] - domain.lo[free]) * (f64::from(i) / 32.0)) as f32;
+                let mut p = [0.0; 3];
+                p[axis] = height;
+                p[variable] = hole.x;
+                p[free] = domain.lo[free] + (domain.hi[free] - domain.lo[free]) * (f64::from(i) / 32.0);
+                let mut point = crate::origin::p32(p);
                 if projected {
                     point[2] = 0.0;
                 }

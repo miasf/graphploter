@@ -232,7 +232,7 @@ impl VectorLimit {
                 for (k, col) in cols.iter().enumerate() {
                     let z = col[i];
                     ok &= z.im == 0.0 && z.re.is_finite() && z.re.abs() <= limit;
-                    p[k] = z.re as f32;
+                    p[k] = crate::origin::pos32(z.re, k);
                 }
                 if flat {
                     p[2] = 0.0;
@@ -251,8 +251,8 @@ impl VectorLimit {
     pub fn mark(&self, flat: bool) -> Vec<f32> {
         match self.value() {
             Ok(vs) if (2..=3).contains(&vs.len()) && self.vars.len() == 1 && vs.iter().all(|v| (*v as f32).is_finite()) => {
-                let z = if flat || vs.len() == 2 { 0.0 } else { vs[2] as f32 };
-                vec![vs[0] as f32, vs[1] as f32, z]
+                let z = if flat || vs.len() == 2 { 0.0 } else { crate::origin::pos32(vs[2], 2) };
+                vec![crate::origin::pos32(vs[0], 0), crate::origin::pos32(vs[1], 1), z]
             }
             _ => Vec::new(),
         }

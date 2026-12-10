@@ -698,7 +698,7 @@ impl MultiLimit {
                 }
                 let axes = if flat { 2 } else { 3 };
                 let shown = (0..axes).all(|i| q[i].is_finite() && (lo[i]..=hi[i]).contains(&q[i]));
-                points.extend(if shown { q.map(|v| v as f32) } else { [f32::NAN; 3] });
+                points.extend(if shown { crate::origin::p32(q) } else { [f32::NAN; 3] });
                 values.push(value);
             }
             points.extend([f32::NAN; 3]);
@@ -712,7 +712,7 @@ impl MultiLimit {
         let p = &self.report.point;
         let base = [p[0], p[1], if p.len() == 3 && !flat { p[2] } else { 0.0 }];
         if p.len() != 2 || flat {
-            return base.map(|v| v as f32).to_vec();
+            return crate::origin::p32(base).to_vec();
         }
         let mut seen: Vec<f64> = Vec::new();
         for r in &self.report.paths {
@@ -722,7 +722,7 @@ impl MultiLimit {
                 }
             }
         }
-        seen.iter().flat_map(|v| [p[0] as f32, p[1] as f32, *v as f32]).collect()
+        seen.iter().flat_map(|v| crate::origin::p32([p[0], p[1], *v])).collect()
     }
 }
 

@@ -3487,7 +3487,8 @@ fn epicycles_line(source: &str, params: &Params) -> Result<Plot, String> {
     extra.extend([f32::NAN; 3]);
     let (lines, pen) = crate::fourier::arms(&e, tau);
     extra.extend(lines);
-    extra.extend([pen[0] as f32, pen[1] as f32, 0.0, f32::NAN, f32::NAN, f32::NAN]);
+    extra.extend(crate::origin::xy32(pen[0], pen[1]));
+    extra.extend([f32::NAN; 3]);
     let order = if by_size { "半径の大きい順" } else { "k の順" };
     Ok(Plot::Epicycles { curve, extra, label: format!("周転円（{} 個・{order}）", e.circles()) })
 }

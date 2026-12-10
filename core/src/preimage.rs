@@ -789,7 +789,7 @@ impl PreimageLimit {
                 out.extend([f32::NAN; 3]);
                 next += 1;
             }
-            out.extend(if y.is_finite() && y.abs() <= bound { [x as f32, y as f32, 0.0] } else { [f32::NAN; 3] });
+            out.extend(if y.is_finite() && y.abs() <= bound { crate::origin::xy32(x, y) } else { [f32::NAN; 3] });
         }
         out
     }
@@ -824,7 +824,7 @@ impl PreimageLimit {
         let axes = if flat { 2 } else { 3 };
         out.into_iter()
             .filter(|q| (0..axes).all(|i| (lo[i]..=hi[i]).contains(&q[i])))
-            .flat_map(|q| q.map(|v| v as f32))
+            .flat_map(crate::origin::p32)
             .collect()
     }
 }

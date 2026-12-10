@@ -197,7 +197,7 @@ pub fn blob_points(c: [f64; 2], r: f64) -> Vec<[f64; 2]> {
     v
 }
 
-/// 点（表示の座標）を `t0` から `t0 + t` まで流し、[`BLOB_FRAMES`] コマの位置を返す（コマ × 点 × 2。表示の座標。
+/// 点（表示の座標）を `t0` から `t0 + t` まで流し、[`BLOB_FRAMES`] コマの位置を返す（コマ × 点 × 2。表示の座標から基準点を引いたもの。
 /// 箱を出た・求められなかった点は、その後のコマで NaN）。コマごとに前のコマの位置から続けて流す
 pub fn flow_blobs(sys: &FlowSystem, points: &[[f64; 2]], t0: f64, t: f64, limit: f64, swap: bool) -> Vec<f32> {
     let n = points.len();
@@ -209,7 +209,7 @@ pub fn flow_blobs(sys: &FlowSystem, points: &[[f64; 2]], t0: f64, t: f64, limit:
             match s {
                 Some(y) => {
                     let (x, yy) = if swap { (y[1], y[0]) } else { (y[0], y[1]) };
-                    out.extend([x as f32, yy as f32]);
+                    out.extend(crate::origin::xy2([x, yy]));
                 }
                 None => out.extend([f32::NAN, f32::NAN]),
             }
@@ -299,8 +299,9 @@ pub fn flow_frames(sys: &FlowSystem, points: &[[f64; 2]], t0: f64, t: f64, limit
     let to_state = |p: [f64; 2]| if swap { [p[1], p[0]] } else { [p[0], p[1]] };
     let write = |out: &mut [f32], k: usize, i: usize, s: &[f64]| {
         let (x, y) = if swap { (s[1], s[0]) } else { (s[0], s[1]) };
-        out[(k * n + i) * 2] = x as f32;
-        out[(k * n + i) * 2 + 1] = y as f32;
+        let q = crate::origin::xy2([x, y]);
+        out[(k * n + i) * 2] = q[0];
+        out[(k * n + i) * 2 + 1] = q[1];
     };
     let starts: Vec<[f64; 2]> = points.iter().map(|&p| to_state(p)).collect();
     for (i, s) in starts.iter().enumerate() {

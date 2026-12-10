@@ -72,10 +72,11 @@ pub fn segment_distance(p: P, a: P, b: P, metric: u32) -> f64 {
     best
 }
 
-/// 点 p から、折れ線（(x, y, z) の並び。NaN の組で区切る）と点（(x, y, z) の並び）までの、いちばん近い距離（無ければ無限大）
+/// 点 p から、折れ線（(x, y, z) の並び。NaN の組で区切る）と点（(x, y, z) の並び）までの、いちばん近い距離（無ければ無限大）。
+/// 線と点は画面に渡す f32（基準点を引いたもの。文書 3 の K0）、p は元の座標
 pub fn distance_to(p: P, lines: &[&[f32]], points: &[&[f32]], metric: u32) -> f64 {
     let mut best = f64::INFINITY;
-    let pt = |c: &[f32]| -> Option<P> { c.iter().all(|v| v.is_finite()).then(|| [c[0] as f64, c[1] as f64, c[2] as f64]) };
+    let pt = |c: &[f32]| -> Option<P> { c.iter().all(|v| v.is_finite()).then(|| crate::origin::abs3(c)) };
     for buf in lines {
         let mut prev: Option<P> = None;
         for c in buf.chunks_exact(3) {

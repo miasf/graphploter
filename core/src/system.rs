@@ -186,7 +186,7 @@ fn curve_points(f1: &Program, f2: &Program, dom: Domain, n: usize, refine: Refin
         return (Vec::new(), Vec::new());
     }
     let surf = mesh::implicit_solid_opt(f1, dom, n, &[], 0, refine);
-    let pos: Vec<[f64; 3]> = surf.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let pos: Vec<[f64; 3]> = surf.positions.chunks_exact(3).map(crate::origin::abs3).collect();
     if pos.is_empty() {
         return (Vec::new(), Vec::new());
     }
@@ -429,7 +429,7 @@ pub fn intersection_curve(f1: &Program, f2: &Program, dom: Domain, n: usize, ref
     let scale = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) as f32).sum::<f32>();
     let mut out = Vec::with_capacity(segs.len() * 9);
     for [a, b] in segs {
-        let (pa, pb) = (points[a].map(|v| v as f32), points[b].map(|v| v as f32));
+        let (pa, pb) = (crate::origin::p32(points[a]), crate::origin::p32(points[b]));
         // 長さの無い線分は描かない（描画側が点とみなして丸を付ける）
         if mesh::too_short(pa, pb, scale) {
             continue;
@@ -490,7 +490,7 @@ pub fn points_on_curve(progs: &[Program], dom: Domain, n: usize, refine: Refine)
 pub fn points_mesh(points: &[[f64; 3]]) -> Mesh {
     let mut out = Vec::with_capacity(points.len() * 9);
     for p in points {
-        let p = p.map(|v| v as f32);
+        let p = crate::origin::p32(*p);
         out.extend_from_slice(&p);
         out.extend_from_slice(&p);
         out.extend_from_slice(&[f32::NAN; 3]);
@@ -517,8 +517,8 @@ pub fn flat_points(f1: &Program, f2: &Program, dom: Domain, n: usize) -> Vec<[f6
     let mut segs = Vec::new();
     for s in curve.positions.chunks_exact(9) {
         if s[..6].iter().all(|v| v.is_finite()) {
-            points.push([s[0] as f64, s[1] as f64, 0.0]);
-            points.push([s[3] as f64, s[4] as f64, 0.0]);
+            points.push([crate::origin::abs64(s[0], 0), crate::origin::abs64(s[1], 1), 0.0]);
+            points.push([crate::origin::abs64(s[3], 0), crate::origin::abs64(s[4], 1), 0.0]);
             segs.push([points.len() - 2, points.len() - 1]);
         }
     }
@@ -761,7 +761,7 @@ pub fn trim_mesh(mesh: &mut Mesh, value: &mut dyn FnMut(&[[f64; 3]]) -> Vec<f64>
     if count == 0 || mesh.indices.is_empty() {
         return;
     }
-    let pos: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let pos: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(crate::origin::abs3).collect();
     let g = value(&pos);
     let inside: Vec<bool> = g.iter().map(|v| *v <= 0.0).collect();
     if inside.iter().all(|&b| b) {
@@ -800,7 +800,7 @@ pub fn trim_mesh_by(mesh: &mut Mesh, keep: &mut dyn FnMut(&[[f64; 3]], &[[f64; 3
     if count == 0 || mesh.indices.is_empty() {
         return;
     }
-    let pos: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let pos: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(crate::origin::abs3).collect();
     let unit = |n: [f64; 3]| {
         let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
         if len > 0.0 && len.is_finite() {
@@ -903,7 +903,7 @@ fn rebuild_trimmed(mesh: &mut Mesh, inside: &[bool], edges: &[(u32, u32)], edge_
 pub fn clip_segments(positions: &mut Vec<f32>, value: &mut dyn FnMut(&[[f64; 3]]) -> Vec<f64>, rounds: usize) {
     let pts: Vec<Option<[f64; 3]>> = positions
         .chunks_exact(3)
-        .map(|q| q.iter().all(|v| v.is_finite()).then(|| [q[0] as f64, q[1] as f64, q[2] as f64]))
+        .map(|q| q.iter().all(|v| v.is_finite()).then(|| crate::origin::abs3(q)))
         .collect();
     let finite: Vec<[f64; 3]> = pts.iter().flatten().copied().collect();
     let gf = value(&finite);
@@ -969,7 +969,7 @@ pub fn clip_segments(positions: &mut Vec<f32>, value: &mut dyn FnMut(&[[f64; 3]]
             continue;
         }
         for q in &run {
-            out.extend(q.iter().map(|v| *v as f32));
+            out.extend(crate::origin::p32(*q));
         }
         out.extend_from_slice(&[f32::NAN; 3]);
     }
@@ -1046,7 +1046,7 @@ fn drop_jump_outside(m: &mut Mesh, cuts: &[Program], i: usize, h: f64) {
         return;
     }
     let p = &m.positions;
-    let at = |k: u32| [0, 1, 2].map(|c| p[k as usize * 3 + c] as f64);
+    let at = |k: u32| [0, 1, 2].map(|c| crate::origin::abs64(p[k as usize * 3 + c], c));
     let pts: Vec<[f64; 3]> = m
         .indices
         .chunks_exact(3)
@@ -1079,7 +1079,7 @@ fn drop_outside(m: &mut Mesh, g: &Program, cuts: &[Program], i: usize, h: f64) {
         drop_outside(l, g, cuts, i, h);
     }
     let p = &m.positions;
-    let at = |k: u32, c: usize| p[k as usize * 3 + c] as f64;
+    let at = |k: u32, c: usize| crate::origin::abs64(p[k as usize * 3 + c], c);
     let centers: Vec<[f64; 3]> = m.indices.chunks_exact(3).map(|t| [0, 1, 2].map(|c| (at(t[0], c) + at(t[1], c) + at(t[2], c)) / 3.0)).collect();
     if centers.is_empty() {
         return;
@@ -1121,7 +1121,7 @@ fn drop_outside(m: &mut Mesh, g: &Program, cuts: &[Program], i: usize, h: f64) {
 /// 下側の面（球の下半分 z = −√(1 − x² − y²)）は逆向きになる。三角形の多くが逆向きなら、面全体を裏返す（頂点の順と法線）
 fn orient_outward(m: &mut Mesh, g: &Program) {
     let p = &m.positions;
-    let at = |k: u32| [0, 1, 2].map(|c| p[k as usize * 3 + c] as f64);
+    let at = |k: u32| [0, 1, 2].map(|c| crate::origin::abs64(p[k as usize * 3 + c], c));
     let tris: Vec<[[f64; 3]; 3]> = m.indices.chunks_exact(3).map(|t| [at(t[0]), at(t[1]), at(t[2])]).collect();
     if tris.is_empty() {
         return;
@@ -1154,7 +1154,7 @@ fn orient_outward(m: &mut Mesh, g: &Program) {
 /// 重心が面 G = 0 から離れている（距離の見積もり |G| / |∇G| が、三角形のいちばん長い辺より遠い）三角形を消す
 fn drop_off_surface(m: &mut Mesh, g: &Program) {
     let p = &m.positions;
-    let at = |k: u32| [0, 1, 2].map(|c| p[k as usize * 3 + c] as f64);
+    let at = |k: u32| [0, 1, 2].map(|c| crate::origin::abs64(p[k as usize * 3 + c], c));
     let tris: Vec<[[f64; 3]; 3]> = m.indices.chunks_exact(3).map(|t| [at(t[0]), at(t[1]), at(t[2])]).collect();
     if tris.is_empty() {
         return;
@@ -1189,7 +1189,7 @@ pub(crate) fn drop_on_surface(m: &mut Mesh, own: &Program, g: &Program, h: f64) 
         drop_on_surface(l, own, g, h);
     }
     let p = &m.positions;
-    let at = |k: u32, c: usize| p[k as usize * 3 + c] as f64;
+    let at = |k: u32, c: usize| crate::origin::abs64(p[k as usize * 3 + c], c);
     let mut centers: Vec<[f64; 3]> = m.indices.chunks_exact(3).map(|t| [0, 1, 2].map(|c| (at(t[0], c) + at(t[1], c) + at(t[2], c)) / 3.0)).collect();
     if centers.is_empty() {
         return;
@@ -1364,7 +1364,7 @@ mod tests {
 
     /// 曲線のメッシュの点（NaN で区切った線分の端）
     fn ends(m: &Mesh) -> Vec<[f64; 3]> {
-        m.positions.chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect()
+        m.positions.chunks_exact(3).filter(|p| p[0].is_finite()).map(crate::origin::abs3).collect()
     }
 
     /// 線分の長さの合計
@@ -1481,7 +1481,7 @@ mod tests {
 /// F₂ が 0 になりうる点だけを残す（中心の距離 2.00001 の球 2 つは残らない）。戻り値は、互いに 0.25h より離れた点
 pub fn touching_points(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain, n: usize) -> Vec<[f64; 3]> {
     use crate::interval::{Interval, Range};
-    let pos: Vec<[f64; 3]> = surface.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let pos: Vec<[f64; 3]> = surface.positions.chunks_exact(3).map(crate::origin::abs3).collect();
     if pos.is_empty() || surface.indices.is_empty() {
         return Vec::new();
     }
@@ -1624,8 +1624,8 @@ pub fn touching_mesh(points: &[[f64; 3]], h: f64) -> Mesh {
             .collect();
         near.sort_by(|a, b| a.0.total_cmp(&b.0));
         for &(_, j) in near.iter().take(2) {
-            out.extend(p.map(|v| v as f32));
-            out.extend(points[j].map(|v| v as f32));
+            out.extend(crate::origin::p32(*p));
+            out.extend(crate::origin::p32(points[j]));
             out.extend([f32::NAN; 3]);
         }
     }
@@ -1637,7 +1637,7 @@ pub fn touching_mesh(points: &[[f64; 3]], h: f64) -> Mesh {
 pub fn vanishes_on(f1: &Program, f2: &Program, surface: &Mesh, dom: Domain) -> bool {
     // 頂点（多くても 2,000 個）を、F₁ = 0 の上へ寄せてから調べる（メッシュの頂点は面から少しずれている）
     let all: Vec<[f64; 3]> =
-        surface.positions.chunks_exact(3).filter(|p| p.iter().all(|v| v.is_finite())).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+        surface.positions.chunks_exact(3).filter(|p| p.iter().all(|v| v.is_finite())).map(crate::origin::abs3).collect();
     if all.is_empty() {
         return false;
     }
@@ -1683,7 +1683,7 @@ pub fn thin_region(cuts: &[Program], mesh: &Mesh, h: f64) -> Option<f64> {
         return None;
     }
     let p = &mesh.positions;
-    let at = |k: u32, c: usize| p[k as usize * 3 + c] as f64;
+    let at = |k: u32, c: usize| crate::origin::abs64(p[k as usize * 3 + c], c);
     let centers: Vec<[f64; 3]> = mesh.indices.chunks_exact(3).step_by((mesh.indices.len() / 3 / 2000).max(1)).map(|t| [0, 1, 2].map(|c| (at(t[0], c) + at(t[1], c) + at(t[2], c)) / 3.0)).collect();
     if centers.is_empty() {
         return None;

@@ -139,7 +139,7 @@ pub(crate) fn sharpen_creases(mesh: &mut Mesh, prog: &Program, cell: f64) {
     if count == 0 || prog.vars().len() != 3 || !(cell > 0.0) || !prog.may_crease() {
         return;
     }
-    let pos = |k: usize| [0, 1, 2].map(|c| mesh.positions[3 * k + c] as f64);
+    let pos = |k: usize| [0, 1, 2].map(|c| crate::origin::abs64(mesh.positions[3 * k + c], c));
     // 隣り合う頂点（三角形の辺）
     let mut nbr: Vec<Vec<u32>> = vec![Vec::new(); count];
     for t in mesh.indices.chunks_exact(3) {
@@ -285,7 +285,7 @@ pub(crate) fn sharpen_creases(mesh: &mut Mesh, prog: &Program, cell: f64) {
         let Some((f, g)) = c else { continue };
         if f.abs() <= 0.05 * cell * norm(g).max(1e-300) {
             for k in 0..3 {
-                mesh.positions[3 * v + k] = t[k] as f32;
+                mesh.positions[3 * v + k] = crate::origin::pos32(t[k], k);
             }
             moved = true;
         }

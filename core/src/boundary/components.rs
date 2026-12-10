@@ -137,7 +137,7 @@ pub fn components_2d(scene: &SetScene, rect: [f64; 4], w: usize, h: usize, crack
 
 /// 切れ目の折れ線が横切る、升の中心どうしのつながりに印を付ける
 fn mark_cracks(cracks: &[f32], lo: [f64; 2], step: [f64; 2], w: usize, h: usize, right: &mut [bool], up: &mut [bool]) {
-    let pts: Vec<[f64; 2]> = cracks.chunks_exact(3).map(|c| [c[0] as f64, c[1] as f64]).collect();
+    let pts: Vec<[f64; 2]> = cracks.chunks_exact(3).map(|c| [crate::origin::abs64(c[0], 0), crate::origin::abs64(c[1], 1)]).collect();
     let n = [w, h];
     for s in pts.windows(2) {
         let (a, b) = (s[0], s[1]);

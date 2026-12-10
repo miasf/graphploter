@@ -525,7 +525,8 @@ fn clip_to_box(m: &Mesh, bx: Domain) -> Mesh {
     let vert = |k: u32| -> [f64; 6] {
         let k = k as usize * 3;
         let n = if has_n { [m.normals[k], m.normals[k + 1], m.normals[k + 2]] } else { [0.0; 3] };
-        [m.positions[k], m.positions[k + 1], m.positions[k + 2], n[0], n[1], n[2]].map(|v| v as f64)
+        let p = crate::origin::abs3(&m.positions[k..k + 3]);
+        [p[0], p[1], p[2], n[0] as f64, n[1] as f64, n[2] as f64]
     };
     let tol = 1e-5 * (0..3).map(|a| (bx.hi[a] - bx.lo[a]).powi(2)).sum::<f64>().sqrt();
     let mut out = Mesh::default();
@@ -1168,7 +1169,7 @@ fn split_straddling(mesh: &mut Mesh, conds: &[Cond], max_span: f64) {
     if conds.is_empty() {
         return;
     }
-    let pos = |m: &Mesh, v: usize| [0, 1, 2].map(|a| m.positions[3 * v + a] as f64);
+    let pos = |m: &Mesh, v: usize| [0, 1, 2].map(|a| crate::origin::abs64(m.positions[3 * v + a], a));
     let has_normals = mesh.normals.len() == mesh.positions.len();
     // 頂点ごとの条件の値（条件ごと）
     let mut vals: Vec<Vec<f64>> = vec![Vec::new(); conds.len()];
@@ -1266,7 +1267,7 @@ fn clip_piece_with(mesh: &mut Mesh, surf: Option<&Program>, conds: &[Cond], defi
     }
     split_straddling(mesh, conds, if surf.is_some() { f64::INFINITY } else { POLE_SPAN });
     let count = mesh.positions.len() / 3;
-    let pts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let pts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(crate::origin::abs3).collect();
     let mut inside = vec![true; count];
     // 境目が面に重なっていない条件（辺の上で境目を探すときに調べる）
     let mut live: Vec<&Cond> = Vec::new();

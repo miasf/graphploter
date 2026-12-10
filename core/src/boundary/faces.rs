@@ -71,7 +71,7 @@ fn unit(n: P) -> Option<P> {
 /// 三角形ごとの重心と単位法線（面積の無い三角形は 0 の法線）
 fn triangle_frames(m: &Mesh) -> (Vec<P>, Vec<P>) {
     let p = &m.positions;
-    let at = |k: u32| [0, 1, 2].map(|c| p[k as usize * 3 + c] as f64);
+    let at = |k: u32| [0, 1, 2].map(|c| crate::origin::abs64(p[k as usize * 3 + c], c));
     m.indices
         .chunks_exact(3)
         .map(|t| {

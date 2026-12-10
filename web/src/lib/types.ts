@@ -908,6 +908,8 @@ export interface CapData {
   complexValues?: Float32Array
   /** 座標系で移した先 T(q)（頂点ごとに 3 つ。粗い版で、座標系を使うとき。無ければ省略） */
   target?: Float32Array
+  /** 頂点を送る基準点（文書 3 の K0）。positions はこの点からの差。0 なら省略（切り口のふたの返事だけ。粗い版は本体と同じ点） */
+  origin?: [number, number, number]
 }
 
 /** Rust 側で作ったメッシュ */
@@ -927,6 +929,12 @@ export interface Gpu3dInfo {
 }
 
 export interface MeshData {
+  /**
+   * 頂点を送る基準点（文書 3 の K0）: 中心が大きく幅が小さい表示範囲では、座標の Float32Array（positions・線・点・印・粗い版・
+   * 移した先など）は全部この点からの差。描くときは図形の position をこの点にする（three.js は位置を f64 で合成する）。
+   * ふつうの表示範囲では 0 で、省略する。注目する点（poi）・画像の範囲などの Float64Array は元の座標のまま
+   */
+  origin?: [number, number, number]
   positions: Float32Array
   normals: Float32Array
   indices: Uint32Array

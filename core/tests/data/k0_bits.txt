@@ -1,0 +1,52 @@
+3D	8771dc32f6d8efb9	z = x^2 + y^2
+3D	970f5fc606ab0af6	z = x y
+3D	68725ae527618c49	z = x^2/(x^2+y^2)
+3D	d7be835c57f524ca	z = floor(x) + y
+3D	a0a42d2165554006	z = sqrt(x + i y)
+3D	b0dcf2c4fb5ba9e2	x^2 + y^2 + z^2 = 4
+3D	c92c74bd997d699b	x^2+y^2+z^2<=4
+3D	14e289493d8a0e66	z ≥ 0, x^2 + y^2 + z^2 ≤ 4
+3D	f3769e3fe9487c0c	x + y + z = 1
+3D	7cec87952901165b	⦃(cos t, sin t, t)∣0 <= t <= 1⦄
+3D	dcff4d9a10da4330	⦃(u, v, u v)∣0 <= u <= 1, 0 <= v <= 1⦄
+3D	c646963ff0488a4d	⦃(x,y,z)∣x^2+z^2<=1, 0<=-y<=x^3+z^3⦄
+3D	45f080d01f18a2ae	x'=-y, y'=x, x(0)=1, y(0)=0
+3D	452d506ec3dff6ec	y'+y=x, y(0)=1
+3D	f066eaab9fcfeaf8	(-y + z, x, 0)
+3D	ebe01d92869587ce	@mlim((x,y),(0,0)) (x y)/(x^2+y^2)
+3D	08dc3621d140c99d	z = ±x ± y
+3D	e6de0d9269a1fd70	e^(i x) = y + i z
+3D	b33b57f5c4a49f2c	z = x^2 + y^2, z ≠ 0
+3D	c12bf62e15fd05e8	x ≠ 0, x^2+y^2+z^2 ≤ 1
+3D	d2aaac34b6c73668	(x + i y)^2 - z = 0
+3D	a99640348514b72b	z = sin(x)/x + y
+2D	6086f2e81e484dab	y = x^2
+2D	344d2f6fcf2a2ba3	y = tan(x)/x
+2D	c6a2d8a1d908e648	y = sin(x)/x
+2D	752145c662f0fa09	y = 1/x
+2D	f5ae36436cc5bdeb	x^2 + y^2 = 1
+2D	adc3dd5c94832901	x^2+y^2<=1
+2D	87eedeab32b8597d	y=±sqrt(1-x^2)
+2D	eb8693dca4ef91e8	x = cos(2y)
+2D	161a0ad854546dc6	y'=y, y(0)=[0.5,1,2]
+2D	cac54dfc13838561	x'=y, y'=-sin(x)-0.5y
+2D	536232cee7ebca15	(-y, x)
+2D	a0787dc46084f3e9	@envelope((x-a)^2 + y^2 = 1, a)
+2D	7d2d1fab5d51972a	@conformal(z^2)
+2D	e540740861090850	@epicycles(e^(i t) + 0.2e^(5i t), 3, 1)
+2D	d131c26267648677	y = @fourier(x, 3, 2)
+2D	637d6f10f4174535	⦃(1/n,0)∣n∈ℕ⦄
+2D	5909e45f354a3881	@cl(⦃(x,sin(1/x))∣0<x<=1⦄)
+2D	0bea979f2405f167	@lim(x,0) abs(x)/x
+2D	a0f75c2b50c534f6	@hline(0, 0.5)
+2D	faa280f120328b6f	@hpolygon(0, 0.5, 0.5 i)
+2D	42bab708da2c216c	@apollonius(3)
+2D	8ffba978db35fba2	@ifs(f, g, h)
+2D	a0a42d2165554006	@escape(z_0, 100)
+2D	270f1d4453244868	@hcircle(0.2, 0.5)
+2D	8234215f3f9a37e0	@lsystem("F", "F=F+F--F+F", 60^(°), 3)
+2D	e6d101da7399b81a	z = x^2 + y^2
+2D	f31a94736c5bc991	x^2+y^2+z^2=4
+2D	94482e4d430b678c	⦃(cos t, sin t)∣0<=t<=2 pi⦄
+2D	ab0ef61c5f86cb23	y = abs(x) + floor(x)
+2D	8bbe150d359df0d8	y < x^2, y > -1

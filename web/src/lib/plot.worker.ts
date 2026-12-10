@@ -53,6 +53,7 @@ import init, {
   last_used_defs,
   last_used_params,
   perf_options,
+  debug_force_origin,
   plot,
   take_field_values,
   type CapSource,
@@ -67,7 +68,7 @@ import { topologyComponents } from './topologyText'
 import { directionalReport, shownValue } from './valueText'
 import { lessonData, withReport } from './directionalLesson'
 import { contourData } from './contourView'
-import { proxyOff, wasmSource } from './wasmLoad'
+import { forcedOrigin, proxyOff, wasmSource } from './wasmLoad'
 import { regionNormals } from './regionNormals'
 import { convergenceInfo } from './convergenceText'
 import { multiLimitInfo, multiRadialInfo } from './multiLimitText'
@@ -78,7 +79,12 @@ import { preimageLimitInfo } from './preimageLimitText'
 const PROXY = !proxyOff()
 
 // WASM の読み込み（最初の1回だけ。SIMD 版か SIMD 無し版かは wasmLoad.ts が選ぶ）。読み込んだら性能の設定を渡す（この Worker の間ずっと効く）
-const ready = init({ module_or_path: wasmSource() }).then(() => perf_options(PROXY, false))
+const ready = init({ module_or_path: wasmSource() }).then(() => {
+  perf_options(PROXY, false)
+  // 確かめる用（文書 3 の K0。?k0origin=x,y,z）: 頂点を送る基準点をずらす
+  const o = forcedOrigin()
+  if (o) debug_force_origin(new Float64Array(o))
+})
 
 function limitResult(result: MeshResult): LimitResult | undefined {
   const variable = result.limit_variable()
@@ -295,6 +301,12 @@ function addStats(t: Tally, r: MeshResult, wall: number) {
  * 切り口のふたと、範囲で重ねた立体の表示範囲の端のふた（切り口が無くても作る。細かさは切り口のふたの半分）。
  * どちらも無ければ null
  */
+/** 頂点を送る基準点（文書 3 の K0）。座標の配列は全部この点からの差。ふつうの表示範囲では 0 で、そのときは省略する */
+function originOf(m: { origin(): Float64Array }): { origin?: [number, number, number] } {
+  const o = m.origin()
+  return o[0] !== 0 || o[1] !== 0 || o[2] !== 0 ? { origin: [o[0], o[1], o[2]] } : {}
+}
+
 function makeCap(source: CapSource, cut: CutRequest, resolution: number, t?: Tally): CapData | null {
   const w0 = performance.now()
   const boxN = Math.max(8, Math.round(resolution / 2))
@@ -303,7 +315,7 @@ function makeCap(source: CapSource, cut: CutRequest, resolution: number, t?: Tal
     : source.caps(-1, 0, false, resolution, boxN)
   const c0 = performance.now()
   // 配列は取り出して渡す（コピーは1回）
-  const cap = { positions: m.take_positions(), normals: m.take_normals(), indices: m.take_indices() }
+  const cap = { positions: m.take_positions(), normals: m.take_normals(), indices: m.take_indices(), ...originOf(m) }
   if (!cut && cap.indices.length === 0) {
     m.free()
     return null
@@ -1028,6 +1040,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(dimensionAvailable ? { dimensionAvailable } : {}),
       ...(dimension.length > 0 ? { dimension } : {}),
       ...(dimensionNote ? { dimensionNote } : {}),
+      ...originOf(g),
       ...(geodesic.length > 0 ? { geodesic } : {}),
       ...(geodesicVars ? { geodesicVars: geodesicVars.split(',') } : {}),
       ...(target.length > 0 ? { target } : {}),

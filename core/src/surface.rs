@@ -287,8 +287,8 @@ pub fn surface_layers(jac: &Jacobian, ranges: [(f64, f64); 3]) -> Vec<f32> {
     }
     let mut out = Vec::with_capacity(3 * n);
     for k in 0..n {
-        for ti in &t {
-            out.push(if ti[k].is_finite() { ti[k] as f32 } else { f32::NAN });
+        for (a, ti) in t.iter().enumerate() {
+            out.push(if ti[k].is_finite() { crate::origin::pos32(ti[k], a) } else { f32::NAN });
         }
     }
     out
