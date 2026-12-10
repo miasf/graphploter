@@ -3,7 +3,8 @@
 //!
 //! 流れ（指示書の 2.5）:
 //! 1. 標本（[`sample`]）: 媒介変数の箱を各辺 N 等分した $(N + 1)^k$ 点で F を計算して覚える（回す前の n 次元の点。
-//!    回転が変わっても計算し直さない）
+//!    回転が変わっても計算し直さない）。媒介変数 4 つなら、動かしている間（`Quality::fine` でない粗い版）に使う
+//!    $N_c = N/2$ の標本も作るときに計算して持つ（AC7。[`coarse_divisions`]。止まったときは N のまま）
 //! 2. 塗る（[`splat`]）: 今の回転・射影で標本を 3 次元へ移し、媒介変数の箱を小箱に分けて、小箱ごとに像を平行多面体
 //!    （zonotope。中心 c と k 本の生成ベクトル g）で近似する。3 次元の格子点ごとに、どれかの平行多面体に入るかと、
 //!    その深さ φ（中が負）を残す
@@ -70,6 +71,21 @@ pub struct Source {
     pub sets: Vec<Vec<Program>>,
     /// 組ごとに (N+1)^k × n（定義されない点は NaN。番号は t₁ がいちばん速い）
     pub samples: Vec<Vec<f32>>,
+    /// 動かしている間（`Quality::fine` でない粗い版。AC7）だけに使う、間引いた標本 (分割 $N_c$, 組ごとの $(N_c+1)^k \times n$)。
+    /// [`coarse_divisions`] が決める（媒介変数 4 つで $N_c < N$ のときだけ。ほかは None で `samples` を使う）。
+    /// 作るときに一様な $N_c$ の格子でもう 1 度計算して持つ（$N = 25$ は奇数で、1 つおきに取ると最後の目だけ幅が半分になり、
+    /// 線形の写像でも添字の 2 階差分が 0 でなくなる。ふくらみ・値の飛びの判定は添字の一様な格子を前提にしている）
+    pub coarse: Option<(usize, Vec<Vec<f32>>)>,
+}
+
+impl Source {
+    /// 描く細かさで使う (分割, 組ごとの標本)。止まったとき（`fine`）はいつも `samples`
+    fn level(&self, fine: bool) -> (usize, &[Vec<f32>]) {
+        match &self.coarse {
+            Some((div, samples)) if !fine => (*div, samples),
+            _ => (self.div, &self.samples),
+        }
+    }
 }
 
 impl std::fmt::Debug for Source {
@@ -80,6 +96,7 @@ impl std::fmt::Debug for Source {
             .field("ranges", &self.ranges)
             .field("dims", &self.dims)
             .field("div", &self.div)
+            .field("coarse", &self.coarse.as_ref().map(|c| c.0))
             .field("sets", &self.sets.len())
             .finish()
     }
@@ -138,18 +155,35 @@ pub fn divisions(resolution: usize, k: usize) -> usize {
     ((resolution as f64 / part).round() as usize).clamp(lo, hi)
 }
 
-/// 2.5 の 1: 組ごとに $(N+1)^k$ 点で式を計算して覚える（[`mesh::parametric_sheets_nd`] と同じく、変数の列を渡してまとめて計算）
+/// 動かしている間の標本の分割 $N_c$（AC7。2026-12-10 に利用者が決めた）: 媒介変数 4 つのとき $N/2$（下限 8。既定の $N = 25$ なら
+/// 12 で、1 目のセルは $26^4 \to 13^4$ の約 1/16）。$N_c < N$ でなければ None（間引かない）。媒介変数 3 つ（AC6）は今の $N$ で
+/// 30 ms に収まっているので間引かない
+pub fn coarse_divisions(div: usize, k: usize) -> Option<usize> {
+    let c = (div / 2).max(DIV_RANGE.0);
+    (k == 4 && c < div).then_some(c)
+}
+
+/// 2.5 の 1: 組ごとに $(N+1)^k$ 点で式を計算して覚える（[`mesh::parametric_sheets_nd`] と同じく、変数の列を渡してまとめて計算）。
+/// 動かしている間の間引いた標本（[`coarse_divisions`]）も、ここで計算して持つ
 pub fn sample(sets: &[Vec<Program>], ranges: &[(f64, f64)], div: usize) -> Source {
     let k = ranges.len();
     assert!((1..=MAXK).contains(&k), "媒介変数は 1〜{MAXK} 個");
     let div = div.max(1);
+    let dims = sets.first().map_or(0, |p| p.len());
+    let sets_c: Vec<ProgramSet> = sets.iter().map(|progs| ProgramSet::new(progs)).collect();
+    let samples = sample_grid(&sets_c, ranges, div, dims);
+    let coarse = coarse_divisions(div, k).map(|c| (c, sample_grid(&sets_c, ranges, c, dims)));
+    Source { k, ranges: ranges.to_vec(), dims, div, sets: sets.to_vec(), samples, coarse }
+}
+
+/// 媒介変数の箱を各辺 `div` 等分した格子の点で、組ごとに式を計算する（番号は t₁ がいちばん速い。端の点を含む）
+fn sample_grid(sets_c: &[ProgramSet], ranges: &[(f64, f64)], div: usize, dims: usize) -> Vec<Vec<f32>> {
+    let k = ranges.len();
     let n1 = div + 1;
     let count = n1.pow(k as u32);
     // 変数ごとの n1 個の値。点は CHUNK 個ずつ、変数の列を作って計算する（大きな作業領域を作らない）
     let vals: Vec<Vec<f64>> = ranges.iter().map(|&(a, b)| (0..n1).map(|i| a + (b - a) * i as f64 / div as f64).collect()).collect();
-    let dims = sets.first().map_or(0, |p| p.len());
-    let sets_c: Vec<ProgramSet> = sets.iter().map(|progs| ProgramSet::new(progs)).collect();
-    let mut samples: Vec<Vec<f32>> = sets.iter().map(|_| Vec::with_capacity(count * dims)).collect();
+    let mut samples: Vec<Vec<f32>> = sets_c.iter().map(|_| Vec::with_capacity(count * dims)).collect();
     let mut cols = vec![vec![0.0; CHUNK]; k];
     let mut out = Vec::with_capacity(CHUNK * dims);
     // 点の番号の、変数ごとの位置（t₁ がいちばん速い）
@@ -179,7 +213,7 @@ pub fn sample(sets: &[Vec<Program>], ranges: &[(f64, f64)], div: usize) -> Sourc
         }
         start += len;
     }
-    Source { k, ranges: ranges.to_vec(), dims, div, sets: sets.to_vec(), samples }
+    samples
 }
 
 /// 外側の境界・断面を作る（組ごとに作ってつなげる）。`q.fine` なら縁を式の上へ寄せる（2.5 の 4・5）
@@ -197,9 +231,11 @@ fn section(src: &Source, row: &crate::mesh::ViewRow, value: f64, view: &View, do
     let mut report = Report { flat: true, closed: true, ..Default::default() };
     let mut meshes = Vec::new();
     let mut pts = PROJECTED4.with(|b| std::mem::take(&mut *b.borrow_mut()));
-    for (set, (samples, progs)) in src.samples.iter().zip(&src.sets).enumerate() {
+    // 動かしている間は間引いた標本（AC7）
+    let (div, level) = src.level(q.fine);
+    for (set, (samples, progs)) in level.iter().zip(&src.sets).enumerate() {
         project_section_into(samples, src.dims, &flat_view, row, &mut pts);
-        let painter = Painter::new(&pts, src.k, src.div, dom).cut(value);
+        let painter = Painter::new(&pts, src.k, div, dom).cut(value);
         if let Some((lo, hi)) = painter.hidden_range() {
             report.hidden = Some(report.hidden.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
         }
@@ -223,6 +259,17 @@ fn section(src: &Source, row: &crate::mesh::ViewRow, value: f64, view: &View, do
             Splat::Flat => report.flat_sets.push(set),
         }
     }
+    // 間引いた標本で空なら、説明の隠れた座標の範囲は全部の標本から求め直す（動かしている間と止まったときで数を変えない。
+    // 空のときは塗らないので、射影し直しの分だけ）
+    if report.flat && div != src.div {
+        report.hidden = None;
+        for samples in &src.samples {
+            project_section_into(samples, src.dims, &flat_view, row, &mut pts);
+            if let Some((lo, hi)) = Painter::new(&pts, src.k, src.div, dom).hidden_range() {
+                report.hidden = Some(report.hidden.map_or((lo, hi), |(a, b)| (a.min(lo), b.max(hi))));
+            }
+        }
+    }
     PROJECTED4.with(|b| *b.borrow_mut() = pts);
     report.empty = report.flat;
     let mesh = mesh::merge(meshes, false);
@@ -237,9 +284,11 @@ fn outline(src: &Source, view: &View, dom: Domain, q: Quality) -> (Mesh, Report)
     // 射影した標本の置き場は使い回す（▶ の毎コマで 10 MB ほどを取り直すと、ネイティブではページを OS からもらい直す
     // 時間が 1〜2 ms 掛かる）
     let mut pts = PROJECTED.with(|b| std::mem::take(&mut *b.borrow_mut()));
-    for (set, (samples, progs)) in src.samples.iter().zip(&src.sets).enumerate() {
+    // 動かしている間は間引いた標本（AC7。縁が間引いた 1 目ほど外へ出る）
+    let (div, level) = src.level(q.fine);
+    for (set, (samples, progs)) in level.iter().zip(&src.sets).enumerate() {
         project_into(samples, src.dims, view, &mut pts);
-        let painter = Painter::new(&pts, src.k, src.div, dom);
+        let painter = Painter::new(&pts, src.k, div, dom);
         match splat(&painter, dom, q.cells, q.fine) {
             Splat::Grid(mut g) => {
                 report.flat = false;
@@ -3523,15 +3572,67 @@ mod tests {
                 let (mut m, at) = nets(&g, dom);
                 place(&mut m, &at, &g, &herm, &fit, src.div);
             });
+            // 動かしている間の、間引いた標本（AC7）での塗る段と面
+            let (cdiv, csamples) = src.level(false);
+            let cpts = project_samples(&csamples[0], src.dims, view);
+            let cpainter = Painter::new(&cpts, src.k, cdiv, dom);
+            let cgrid = || match splat(&cpainter, dom, 80, false) {
+                Splat::Grid(g) => g,
+                _ => panic!("{name}: 格子ができない"),
+            };
+            let t_ccoarse = best(&mut || drop(cgrid()));
+            let cg = cgrid();
+            let t_cnets = best(&mut || drop(nets(&cg, dom)));
+            eprintln!("{name}: 間引いた標本で 塗る {t_ccoarse:.1} / 面 {t_cnets:.1} ms（小箱 {}）", cg.blocks.len());
             let t_all_coarse = best(&mut || drop(boundary(&src, &Mode::Outline, view, dom, Quality { fine: false, cells: 80 })));
             let t_all_fine = best(&mut || drop(boundary(&src, &Mode::Outline, view, dom, Quality { fine: true, cells: 80 })));
             eprintln!(
                 "{name}: 標本 {t_sample:.1} / 射影 {t_project:.1} / 塗る（粗い）{t_coarse:.1} / 面 {t_nets:.1} / 塗る（寄せる前）{t_fine:.1} / 帯 {t_band:.1} / 面と頂点 {t_place:.1} ms。\
-                 boundary: 粗い {t_all_coarse:.1}・寄せた {t_all_fine:.1} ms（小箱 {}・格子 {:?}）",
+                 boundary: 粗い（間引いた標本 N = {:?}）{t_all_coarse:.1}・寄せた {t_all_fine:.1} ms（小箱 {}・格子 {:?}）",
+                src.coarse.as_ref().map(|c| c.0),
                 g.blocks.len(),
                 g.m
             );
         }
+    }
+
+    /// AC7: 間引いた標本（`Source::coarse`）は粗い版だけが使う。止まったとき（寄せる段まで）のメッシュは、間引いた標本を
+    /// 持たない Source とビットまで同じ（外側の境界・断面）。粗い版は間引いた標本で描く（持たないときと三角形が違う）。
+    /// 間引いた標本は、一様な $N_c$ の格子で計算し直したもの（端の点を含む）
+    #[test]
+    fn coarse_samples_leave_the_resting_mesh() {
+        crate::mesh::set_fixed_timing(true);
+        let tau = 2.0 * std::f64::consts::PI;
+        let duo = programs(&["t_3*cos(t_1)", "t_3*sin(t_1)", "t_4*cos(t_2)", "t_4*sin(t_2)"]);
+        let ranges = [(0.0, tau), (0.0, tau), (0.0, 1.0), (0.0, 1.0)];
+        let src = sample(std::slice::from_ref(&duo), &ranges, 25);
+        let (cdiv, coarse) = src.coarse.as_ref().expect("間引いた標本が無い");
+        assert_eq!(*cdiv, 12);
+        let want = sample(std::slice::from_ref(&duo), &ranges, 12);
+        assert!(coarse[0].iter().zip(&want.samples[0]).all(|(a, b)| a.to_bits() == b.to_bits()), "間引いた標本が N = 12 の標本と違う");
+        assert!(want.coarse.is_some_and(|c| c.0 == 8), "N = 12 の間引きは下限 8");
+        let plain = Source { coarse: None, ..src.clone() };
+        let mut space = crate::equation::Space::basic(4, [0, 1, 2], vec![0.0; 4]);
+        space.rotation[2] = 30f64.to_radians();
+        let view = space.view(0.0);
+        let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
+        let (_, row) = space.hidden_row().expect("隠れた座標");
+        let same = |a: &Mesh, b: &Mesh| {
+            a.indices == b.indices && a.positions.len() == b.positions.len() && a.positions.iter().zip(&b.positions).all(|(p, q)| p.to_bits() == q.to_bits())
+        };
+        for mode in [Mode::Outline, Mode::Section { row, value: 0.6, name: "w".into() }] {
+            let fine = Quality { fine: true, cells: 80 };
+            let (a, b) = (boundary(&src, &mode, &view, dom, fine).0, boundary(&plain, &mode, &view, dom, fine).0);
+            assert!(!a.indices.is_empty() && same(&a, &b), "{mode:?}: 止まったときのメッシュが変わった");
+            let coarse = Quality { fine: false, cells: 80 };
+            let (a, b) = (boundary(&src, &mode, &view, dom, coarse).0, boundary(&plain, &mode, &view, dom, coarse).0);
+            assert!(!a.indices.is_empty() && !same(&a, &b), "{mode:?}: 粗い版が間引いた標本を使っていない");
+        }
+        // 断面が空なら、説明の w の範囲は間引く前の標本から（動かしている間と止まったときで同じ数）
+        let empty = Mode::Section { row: space.hidden_row().unwrap().1, value: 1.5, name: "w".into() };
+        let hidden = |s: &Source, fine: bool| boundary(s, &empty, &view, dom, Quality { fine, cells: 80 }).1.hidden;
+        assert_eq!(hidden(&src, false), hidden(&src, true));
+        assert_eq!(hidden(&src, false), hidden(&plain, false));
     }
 
     /// AC6: 1 次式から外れた小箱で分ける向き（[`Painter::curved`]）。$(t_1, t_2, t_3^2)$ は t₃ だけ、輪 $((1 + t_3^2)\cos t_1, …, t_2)$ は

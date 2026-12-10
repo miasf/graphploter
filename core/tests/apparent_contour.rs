@@ -622,7 +622,12 @@ fn t1_time() {
     assert!(ms <= 30.0, "T1 の 45° に {ms:.1} ms");
 }
 
-/// AC2 の時間: T1 の 45° と T3 が、止まったとき（寄せる段まで）300 ms 以内（ネイティブの release）
+/// AC2・AC7 の時間（ネイティブの release）: 止まったとき（寄せる段まで）T1 の 45° は 300 ms 以内、T3（デュオシリンダー）は
+/// 450 ms 以内。T3 の止まったときは 400 ms 前後（塗る段・帯・頂点を寄せる段がそれぞれ重く、1 つの直しでは 300 ms に届かない。
+/// 0 章の「速さの直し」）で、2026-12-10 に利用者が「止まったときの 400 ms 台は受け入れる」と決めた（`debug-log.md`）。
+/// 動かしている間（`NO_REFINE`）の T3 は、間引いた標本（AC7）で 220 → 77 ms ほど。目標の 30 ms には届かないので、目安は実測 + 余裕の
+/// 100 ms（間引いた標本でも、塗る段が約 50 ms（小箱は 1/8 になるが、1 つの小箱の像が約 8 倍の格子点を覆う）・面が約 12 ms・
+/// plot では標本の計算が約 11 ms 掛かる。0 章の AC7）
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "timing")]
 fn ac2_time() {
@@ -631,7 +636,8 @@ fn ac2_time() {
     let duo_moving = best_ms(|| duo(&[], OUTLINE | NO_REFINE));
     eprintln!("止まったとき: T1 の 45° {cube_ms:.1} ms、T3 {duo_ms:.1} ms（T3 の動かしている間 {duo_moving:.1} ms）");
     assert!(cube_ms <= 300.0, "T1 の 45° に {cube_ms:.1} ms");
-    assert!(duo_ms <= 300.0, "T3 に {duo_ms:.1} ms");
+    assert!(duo_ms <= 450.0, "T3 に {duo_ms:.1} ms");
+    assert!(duo_moving <= 100.0, "T3 の動かしている間に {duo_moving:.1} ms");
 }
 
 /// T11 の時間: 動かしている間 30 ms 以内、止まったとき 300 ms 以内（ネイティブの release。AC3 で通す）
@@ -830,12 +836,14 @@ fn vertices(m: &MeshResult) -> Vec<[f64; 3]> {
 #[test]
 fn floor_steps_stay_apart() {
     // (細かさ, 標本の 1 辺の分割 N)
-    for (res, n) in [(150, 25.0), (96, 16.0), (48, 8.0)] {
+    for (res, n) in [(150, 25), (96, 16), (48, 8)] {
         for flags in [OUTLINE | NO_REFINE, OUTLINE] {
             let s = stats(&shadow_in(FLOOR, &FLOOR_RANGES, [-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], res, flags));
             assert!(s.components == 3 && s.holes == 0 && s.overlaps == 0, "細かさ {res}・{flags}: {s:?}");
             // 段の間を埋めると 16。飛びをまたぐセル（2 か所。t₃ の 1 目 = 2/N）を描かないので、その分（の 2 倍まで）は
-            // 小さくなってよい（式の上へ寄せる段は、その目の中の点を確かめ直すので、粗い版と少し違う）
+            // 小さくなってよい（式の上へ寄せる段は、その目の中の点を確かめ直すので、粗い版と少し違う）。
+            // 動かしている間は間引いた標本の 1 目（AC7。細かさ 150 なら N = 12、96 なら 8）
+            let n = if flags & NO_REFINE != 0 { graph_core::apparent::coarse_divisions(n, 4).unwrap_or(n) } else { n } as f64;
             let lost = 2.0 * 4.0 * (2.0 / n);
             assert!(s.volume > 8.0 - 2.0 * lost && s.volume < 8.3, "細かさ {res}・{flags} の体積 {}", s.volume);
         }
@@ -920,5 +928,169 @@ fn ac4_duocylinder_sections_near_the_top() {
         assert!(s.is_closed_sheet(), "w = {c}: {s:?}");
         assert!(off <= 1e-5, "w = {c}: 頂点が円柱の表面から {off}");
         assert_close(&format!("w = {c} の体積"), s.volume, 2.0 * PI * zt, 0.005);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 動かしている間だけ標本を間引く（AC7）
+
+/// 閉じたメッシュの中に点があるか（+x 向きの光線が面と交わる回数の偶奇）。三角形は yz の升目に分けて探す
+struct Inside {
+    tris: Vec<[[f64; 3]; 3]>,
+    cells: Vec<Vec<u32>>,
+    n: usize,
+    lo: [f64; 2],
+    size: [f64; 2],
+}
+
+impl Inside {
+    fn new(m: &MeshResult) -> Inside {
+        let tris = tri_points(m);
+        let n = 96;
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for p in tris.iter().flatten() {
+            for a in 0..2 {
+                lo[a] = lo[a].min(p[a + 1]);
+                hi[a] = hi[a].max(p[a + 1]);
+            }
+        }
+        let size = [0, 1].map(|a| (hi[a] - lo[a]).max(1e-9) / n as f64);
+        let mut cells = vec![Vec::new(); n * n];
+        for (i, t) in tris.iter().enumerate() {
+            let range = |a: usize| {
+                let (v0, v1) = t.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[a + 1]), h.max(p[a + 1])));
+                Self::cell_of(v0, lo[a], size[a], n)..=Self::cell_of(v1, lo[a], size[a], n)
+            };
+            for cy in range(0) {
+                for cz in range(1) {
+                    cells[cy * n + cz].push(i as u32);
+                }
+            }
+        }
+        Inside { tris, cells, n, lo, size }
+    }
+
+    fn cell_of(v: f64, lo: f64, size: f64, n: usize) -> usize {
+        (((v - lo) / size).floor().max(0.0) as usize).min(n - 1)
+    }
+
+    fn cell(&self, v: f64, a: usize) -> usize {
+        Self::cell_of(v, self.lo[a], self.size[a], self.n)
+    }
+
+    fn contains(&self, p: [f64; 3]) -> bool {
+        // 光線が頂点・辺をちょうど通らないよう、yz を少しずらす
+        let (y, z) = (p[1] + 1.234_567e-7, p[2] + 7.654_321e-8);
+        if y < self.lo[0] || z < self.lo[1] || y > self.lo[0] + self.size[0] * self.n as f64 || z > self.lo[1] + self.size[1] * self.n as f64 {
+            return false;
+        }
+        let mut count = 0;
+        for &i in &self.cells[self.cell(y, 0) * self.n + self.cell(z, 1)] {
+            let [a, b, c] = self.tris[i as usize];
+            let d = (b[1] - a[1]) * (c[2] - a[2]) - (c[1] - a[1]) * (b[2] - a[2]);
+            if d == 0.0 {
+                continue;
+            }
+            let u = ((y - a[1]) * (c[2] - a[2]) - (c[1] - a[1]) * (z - a[2])) / d;
+            let v = ((b[1] - a[1]) * (z - a[2]) - (y - a[1]) * (b[2] - a[2])) / d;
+            if u < 0.0 || v < 0.0 || u + v > 1.0 {
+                continue;
+            }
+            if a[0] + u * (b[0] - a[0]) + v * (c[0] - a[0]) > p[0] {
+                count += 1;
+            }
+        }
+        count % 2 == 1
+    }
+
+    /// 点が中か、中の点まで `d` 以内か（6 つの軸と 8 つの対角線の向きに `d` だけ動かした点のどれかが中。箱の辺・角の点は、
+    /// 1 つの軸の向きに動かしても別の面の平面の上に残るので、対角線も見る）
+    fn near(&self, p: [f64; 3], d: f64) -> bool {
+        let diag = d / 3f64.sqrt();
+        self.contains(p)
+            || (0..6).any(|k| {
+                let mut q = p;
+                q[k / 2] += if k % 2 == 0 { d } else { -d };
+                self.contains(q)
+            })
+            || (0..8).any(|k| self.contains(std::array::from_fn(|a| p[a] + if k >> a & 1 == 1 { diag } else { -diag })))
+    }
+}
+
+/// 円柱 $r \le 1,\ \lvert z\rvert \le z_t$ からの符号付きの距離（外が正）
+fn sd_cylinder(p: [f64; 3], zt: f64) -> f64 {
+    let (dr, dz) = ((p[0] * p[0] + p[1] * p[1]).sqrt() - 1.0, p[2].abs() - zt);
+    if dr <= 0.0 && dz <= 0.0 {
+        dr.max(dz)
+    } else {
+        (dr.max(0.0).powi(2) + dz.max(0.0).powi(2)).sqrt()
+    }
+}
+
+/// 箱 $[-w, w] \times [-1, 1]^2$ からの符号付きの距離（外が正）
+fn sd_box(p: [f64; 3], w: f64) -> f64 {
+    let d = [p[0].abs() - w, p[1].abs() - 1.0, p[2].abs() - 1.0];
+    if d.iter().all(|&v| v <= 0.0) {
+        d.iter().cloned().fold(f64::NEG_INFINITY, f64::max)
+    } else {
+        d.iter().map(|v| v.max(0.0).powi(2)).sum::<f64>().sqrt()
+    }
+}
+
+/// AC7: 動かしている間（`NO_REFINE`）の粗い版は、媒介変数 4 つなら間引いた標本（$N = 25 \to 12$）で描く。粗い版は閉じた 1 枚で、
+/// 止まったときの像を含み、外へのはみ出しは間引いた 1 目ほど以内。
+/// - 含む: 止まったときの頂点が粗い版の中か、中まで格子の 1 目 h の 1/2 以内（曲がった像は全部中。正八胞体は、粗い版の
+///   Surface Nets が箱の辺・角を丸める分だけ外に出る。これは間引く前から同じ: 正八胞体は箱全体が 1 つの平行多面体で N に依らない）
+/// - はみ出し: 像が式で分かる例（デュオシリンダー = 円柱、正八胞体 xw 45° = 箱、その断面）は、粗い版の頂点の本当の像からの
+///   符号付きの距離、ほかは外接箱で、間引いた $t_3$ の 1 目 $1/12$ 以内（実測は T3 0.041・T8 0.046。間引く前は 0.011・0.013）。
+///   内側へのへこみ（辺・角の丸め）は h/2 以内
+#[test]
+fn ac7_coarse_samples_cover_the_resting_image() {
+    graph_core::mesh::set_fixed_timing(true);
+    assert_eq!(graph_core::apparent::divisions(150, 4), 25);
+    assert_eq!(graph_core::apparent::coarse_divisions(25, 4), Some(12), "既定の細かさで間引いていない");
+    assert_eq!(graph_core::apparent::coarse_divisions(50, 3), None, "媒介変数 3 つは間引かない");
+    let h = 6.0 / 80.0;
+    let cell = 1.0 / 12.0;
+    let w45 = width(45.0);
+    let a = 2f64.sqrt() - 0.5;
+    // (名前, 描き方, 本当の像からの符号付きの距離)
+    type Sd = Option<Box<dyn Fn([f64; 3]) -> f64>>;
+    let cases: Vec<(&str, Box<dyn Fn(u32) -> MeshResult>, Sd)> = vec![
+        ("T3", Box::new(|f| duo(&[], OUTLINE | f)), Some(Box::new(|p| sd_cylinder(p, 1.0)))),
+        ("デュオシリンダー xw 30°・yz 25°", Box::new(|f| duo(&[(XW, 30.0), (YZ, 25.0)], OUTLINE | f)), None),
+        ("T1 の 45°", Box::new(|f| cube(&[(XW, 45.0)], 0.0, OUTLINE | f)), Some(Box::new(move |p| sd_box(p, w45)))),
+        ("正八胞体 xw 20°・遠近法 40", Box::new(|f| cube(&[(XW, 20.0)], 40.0, OUTLINE | f)), None),
+        (
+            "T8（w = 0.6）",
+            Box::new(|f| shadow(DUO, NAMES4, &DUO_RANGES, 4, &[], &[0.0, 0.0, 0.0, 0.6], 0.0, SECTION | f)),
+            Some(Box::new(|p| sd_cylinder(p, 0.8))),
+        ),
+        (
+            "正八胞体 xw 45° の w = 0.5",
+            Box::new(|f| shadow(CUBE, NAMES4, &CUBE_RANGES, 4, &[(XW, 45.0)], &[0.0, 0.0, 0.0, 0.5], 0.0, SECTION | f)),
+            Some(Box::new(move |p| sd_box(p, a))),
+        ),
+    ];
+    for (name, draw, sd) in &cases {
+        let (coarse, resting) = (draw(NO_REFINE), draw(0));
+        let s = stats(&coarse);
+        assert!(s.is_closed_sheet(), "{name}: 粗い版 {s:?}");
+        let inside = Inside::new(&coarse);
+        let pts = vertices(&resting);
+        let far: Vec<[f64; 3]> = pts.iter().copied().filter(|&p| !inside.near(p, 0.5 * h)).collect();
+        assert!(far.is_empty(), "{name}: 止まったときの頂点 {} 個が粗い版から h/2 より外: {:?}", far.len(), &far[..far.len().min(4)]);
+        let r = stats(&resting);
+        let bb = (0..3).map(|a| (s.hi[a] - r.hi[a]).max(r.lo[a] - s.lo[a])).fold(f64::NEG_INFINITY, f64::max);
+        assert!(bb <= cell, "{name}: 粗い版の外接箱が {bb} はみ出す");
+        if let Some(sd) = sd {
+            let (mut over, mut dent) = (0.0f64, 0.0f64);
+            for p in vertices(&coarse) {
+                over = over.max(sd(p));
+                dent = dent.max(-sd(p));
+            }
+            assert!(over <= cell, "{name}: 粗い版が本当の像から {over} はみ出す");
+            assert!(dent <= 0.5 * h, "{name}: 粗い版が本当の像の内側へ {dent} へこむ");
+        }
     }
 }
