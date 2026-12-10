@@ -16,7 +16,9 @@ import { SurfaceTransparency } from './SurfaceTransparency'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
-import { fractalMaterial, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalUniforms } from './fractalMaterial'
+import { fractalMaterial, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalInfo, type FractalUniforms } from './fractalMaterial'
+import { iterateMaterial, iterateTexture, needsNewIterateMaterial, setIterateGrid, setIterateInfo, setIterateLook, type IterateUniforms } from './iterateMaterial'
+import { defaultIterateBox, iterateBox, iterateGrid } from './fractalStyle'
 import { JULIA_DEFAULT_VIEW, JULIA_START_C, JuliaWindow, zoomJuliaView, type JuliaView } from './juliaWindow'
 import { retiltAffine, type TiltFrame, type V3 } from './flatTilt'
 import { setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
@@ -366,8 +368,22 @@ type FractalLayer = {
   mat: THREE.ShaderMaterial
   glsl: string
   /** ニュートン法の図（F3）なら 'newton'（脱出時間とは塗り方が違うので、変わったら材質を作り直す） */
-  kind?: 'newton'
+  kind?: FractalInfo['kind']
   key: string
+  ready: boolean
+}
+/**
+ * 反復の写像で動かす点の群（文書 3 の F5。iterateMaterial.ts）。点は頂点のバッファを持たず、頂点の番号から始めの点を作る（描く数は drawRange）。
+ * fixed は GLSL に移せない式の、前もって計算した軌道の範囲と数（GPU の道では null: ⚙ の値か、表示範囲に入る最大の正方形）
+ */
+type IterateLayer = {
+  points: THREE.Points
+  mat: THREE.ShaderMaterial
+  glsl: string
+  kind?: FractalInfo['kind']
+  fixed: { rect: [number, number, number, number]; nx: number; ny: number } | null
+  /** ⚙ の始めの点の範囲（無ければ表示範囲に入る最大の正方形） */
+  box?: [number, number, number, number]
   ready: boolean
 }
 /**
@@ -430,6 +446,14 @@ export class Viewer {
   private fractals = new Map<number, FractalLayer>()
   /** 脱出時間の材質を作った回数（GLSL が変わったときだけ増える。c のスライダー・回数・脱出半径では増えない。確かめる用） */
   fractalBuilds = 0
+  /** 点の群を動かす層（文書 3 の F5）。式の番号 → 点と材質。回数 t・範囲・数・色では作り直さない（uniform だけ） */
+  private iterates = new Map<number, IterateLayer>()
+  /** 点の群の材質を作った回数（GLSL が変わったときだけ増える。t を動かしても増えない。確かめる用） */
+  iterateBuilds = 0
+  /** 最後に届いた脱出時間・ニュートン法・反復の写像の図（軌道の配列は除く。⚙ の見せ方の切り替えで、計算し直さずに層を作り直す） */
+  private lastFractal = new Map<number, FractalInfo>()
+  /** 点の群を描けなかった（テクスチャが大きすぎる・WebGL の文脈が失われた）とき。App が点の数を前の値に戻して理由を出す（F5 の決めたこと 3） */
+  onIterateFail: ((id: number, reason: string, lost?: boolean) => void) | null = null
   /** ためた格子の層（文書 10 の SL5。2D 表示だけ。式ごとに 1 つ） */
   private volumes = new Map<number, SliceVolumeLayer>()
   /** ためた格子の層の平面（App の setFlatPlane。テクスチャの軸との対応） */
@@ -558,7 +582,11 @@ export class Viewer {
     // 別のタブに切り替えた・GPU のメモリが足りなくなった などで、描画の土台（WebGL）が失われることがある。
     // three.js が戻してくれるが、このクラスは変わったときだけ描くので、戻ったら描き直さないと真っ白のまま残る。
     // 光線の描き方などは戻った土台で作り直す必要があるので、画面側に知らせて式を計算し直してもらう
-    this.renderer.domElement.addEventListener('webglcontextlost', () => console.warn('描画の土台（WebGL）が失われました'))
+    this.renderer.domElement.addEventListener('webglcontextlost', () => {
+      console.warn('描画の土台（WebGL）が失われました')
+      // 点の群（文書 3 の F5）: 点の数が多すぎて GPU が止まったかもしれないので、画面に知らせる（前の数に戻す）
+      for (const id of this.iterates.keys()) this.onIterateFail?.(id, 'WebGL の文脈が失われました', true)
+    })
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
       this.dirty = true
       this.onContextRestored?.()
@@ -2686,6 +2714,7 @@ export class Viewer {
     // 画像の層は 2D 表示だけ（3D に戻すときは捨てる。2D に切り替えたら、届いた結果で作る）
     if (!on) for (const id of [...this.rasters.keys()]) this.removeRaster(id)
     if (!on) for (const id of [...this.fractals.keys()]) this.removeFractal(id)
+    if (!on) for (const id of [...this.iterates.keys()]) this.removeIterate(id)
     if (!on) for (const id of [...this.volumes.keys()]) this.removeVolume(id)
     if (!on) for (const id of [...this.flowStacks.keys()]) this.removeFlowStack(id)
     if (!on) {
@@ -4981,6 +5010,23 @@ export class Viewer {
    */
   private syncFractal(id: number, mesh: MeshData) {
     const info = this.flat ? mesh.fractal : undefined
+    if (info) this.lastFractal.set(id, { ...info, motion: undefined })
+    else this.lastFractal.delete(id)
+    this.syncFractalInfo(id, info, this.styles.get(id))
+  }
+
+  /** 点の群を動かす見せ方か（文書 3 の F5。反復の写像の行はいつも。脱出時間・ニュートン法の行は ⚙ の見せ方） */
+  private wantsMotion(info: FractalInfo, style: PlotStyle | undefined): boolean {
+    return info.kind === 'iterate' || style?.fractal?.motion === true
+  }
+
+  private syncFractalInfo(id: number, info: FractalInfo | undefined, style: PlotStyle | undefined) {
+    if (info && this.wantsMotion(info, style)) {
+      this.removeFractal(id)
+      this.syncIterate(id, info, style)
+      return
+    }
+    this.removeIterate(id)
     const old = this.fractals.get(id)
     const d = this.planeRect()
     if (!info || !d) {
@@ -5022,6 +5068,13 @@ export class Viewer {
 
   /** 脱出時間の図の見た目（表示/非表示・色の周期・ずれ・内側の色。uniform だけ） */
   private styleFractal(id: number, style: PlotStyle) {
+    // ⚙ の見せ方（固定 ⇄ 動き。文書 3 の F5）を切り替えたら、覚えた図で層を作り直す（GLSL のある図だけ。GLSL に移せない式は App が頼み直す）
+    const info = this.lastFractal.get(id)
+    if (info && this.flat && info.glsl) {
+      const motion = this.wantsMotion(info, style)
+      if (motion ? !this.iterates.has(id) : !this.fractals.has(id)) this.syncFractalInfo(id, info, style)
+    }
+    this.styleIterate(id, style)
     const f = this.fractals.get(id)
     if (!f) return
     f.mesh.visible = style.visible !== false
@@ -5043,6 +5096,127 @@ export class Viewer {
   /** 脱出時間の図があるか（2D 表示で、シーンに出ているもの。確かめる用・押した点の札） */
   hasFractal(id: number): boolean {
     return this.flat && this.fractals.get(id)?.ready === true
+  }
+
+  // ---- 反復の写像で点の群を動かす（文書 3 の F5。iterateMaterial.ts）----
+
+  /**
+   * 点の群の層を、届いた図に合わせて作る（2D 表示だけ）。GLSL が同じなら材質をそのまま使い、回数の上限・スライダーの値・根（と前もって計算した軌道のテクスチャ）だけを変える。
+   * GLSL に移せない式で軌道がまだ届いていなければ（⚙ で動きに切り替えた直後）、何も描かない（App が頼み直す）
+   */
+  private syncIterate(id: number, info: FractalInfo, style: PlotStyle | undefined) {
+    let layer = this.iterates.get(id)
+    if (!info.glsl && !info.motion) {
+      if (layer) this.removeIterate(id)
+      return
+    }
+    if (!layer || needsNewIterateMaterial(layer, info)) {
+      if (layer) this.removeIterate(id)
+      const mat = iterateMaterial(info)
+      this.iterateBuilds++
+      const points = new THREE.Points(new THREE.BufferGeometry(), mat)
+      points.frustumCulled = false
+      points.raycast = () => {}
+      // 軸・方眼の上に描く（不透明。深さは見ない）
+      points.renderOrder = 5
+      const l: IterateLayer = { points, mat, glsl: info.glsl, kind: info.kind, fixed: null, ready: false }
+      points.onBeforeRender = (renderer, _scene, camera) => this.placeIterate(l, renderer, camera)
+      this.iterates.set(id, l)
+      layer = l
+      const show = () => {
+        if (this.iterates.get(id) !== l) return
+        l.ready = true
+        this.root.add(points)
+        this.dirty = true
+      }
+      this.compileAsync(points).then(show, show)
+    }
+    const u = layer.mat.uniforms as IterateUniforms
+    setIterateInfo(u, info)
+    layer.kind = info.kind
+    const m = info.motion
+    if (m) {
+      try {
+        const tex = iterateTexture(m, this.renderer.capabilities.maxTextureSize)
+        u.uPath.value?.dispose()
+        u.uPath.value = tex
+        u.uPathW.value = tex.image.width
+      } catch (e) {
+        this.removeIterate(id)
+        this.onIterateFail?.(id, e instanceof Error ? e.message : String(e))
+        return
+      }
+      layer.fixed = { rect: m.rect, nx: m.nx, ny: m.ny }
+    } else layer.fixed = null
+    this.styleIterate(id, style)
+  }
+
+  /** 点の群の見た目（表示/非表示・回数 t・色・始めの点の範囲と数。uniform と描く数だけ） */
+  private styleIterate(id: number, style: PlotStyle | undefined) {
+    const l = this.iterates.get(id)
+    if (!l) return
+    l.points.visible = style?.visible !== false
+    const u = l.mat.uniforms as IterateUniforms
+    setIterateLook(u, style?.fractal, l.kind === 'newton')
+    const [nx, ny] = l.fixed ? [l.fixed.nx, l.fixed.ny] : iterateGrid(style?.fractal?.grid)
+    l.box = l.fixed ? l.fixed.rect : iterateBox(style?.fractal?.box)
+    u.uNx.value = nx
+    u.uNy.value = ny
+    l.points.geometry.setDrawRange(0, nx * ny)
+    this.dirty = true
+  }
+
+  /**
+   * 描く直前に、画面に見えている範囲（はみ出す点の判定・既定の範囲の正方形）・始めの点の範囲・点の大きさを入れる。
+   * 点の大きさは始めの点の間隔の画素（1〜8 画素）: t = 0 では隙間なく並び、正方形の絵になる
+   */
+  private placeIterate(l: IterateLayer, renderer: THREE.WebGLRenderer, camera: THREE.Camera) {
+    const u = l.mat.uniforms as IterateUniforms
+    const vp = new THREE.Vector4()
+    renderer.getCurrentViewport(vp)
+    const e = l.points.matrixWorld.elements
+    const a = new THREE.Vector3()
+    const b = new THREE.Vector3()
+    // 画素 (fx, fy)（左下が原点）を通る光線と平面 z = 0 の交点を、この点の群の座標で（透視・正射影のどちらでも）
+    const onPlane = (fx: number, fy: number): [number, number] => {
+      const nx = ((fx - vp.x) / vp.z) * 2 - 1
+      const ny = ((fy - vp.y) / vp.w) * 2 - 1
+      a.set(nx, ny, -1).unproject(camera)
+      b.set(nx, ny, 1).unproject(camera)
+      const t = Math.abs(b.z - a.z) > 1e-12 ? -a.z / (b.z - a.z) : 0
+      return [(a.x + t * (b.x - a.x) - e[12]) / e[0], (a.y + t * (b.y - a.y) - e[13]) / e[5]]
+    }
+    const p0 = onPlane(vp.x, vp.y)
+    const p1 = onPlane(vp.x + vp.z, vp.y + vp.w)
+    const view: [number, number, number, number] = [Math.min(p0[0], p1[0]), Math.max(p0[0], p1[0]), Math.min(p0[1], p1[1]), Math.max(p0[1], p1[1])]
+    u.uView.value.set(view[0], view[2], view[1], view[3])
+    const box = l.box ?? defaultIterateBox(view)
+    setIterateGrid(u, box, u.uNx.value, u.uNy.value)
+    const perPx = (view[1] - view[0]) / Math.max(1, vp.z)
+    const gap = (box[1] - box[0]) / u.uNx.value / perPx
+    u.uSize.value = Math.min(8, Math.max(1, Number.isFinite(gap) ? gap : 1))
+  }
+
+  private removeIterate(id: number) {
+    const l = this.iterates.get(id)
+    if (!l) return
+    if (l.ready) this.root.remove(l.points)
+    l.points.geometry.dispose()
+    ;(l.mat.uniforms as IterateUniforms).uPath.value?.dispose()
+    l.mat.dispose()
+    this.iterates.delete(id)
+    this.dirty = true
+  }
+
+  /** 点の群の様子（確かめる用。window.__viewer.iterateStats()）: 式ごとの点の数・回数 t・CPU の道か、材質を作った回数 */
+  iterateStats() {
+    return {
+      layers: [...this.iterates].map(([id, l]) => {
+        const u = l.mat.uniforms as IterateUniforms
+        return { id, ready: l.ready, points: u.uNx.value * u.uNy.value, t: u.uT.value, steps: u.uSteps.value, cpu: !l.glsl, color: u.uColor.value, size: u.uSize.value }
+      }),
+      builds: this.iterateBuilds,
+    }
   }
 
   private removeGpu2d(id: number) {
@@ -7184,6 +7358,8 @@ export class Viewer {
     this.removeGpu3d(id)
     this.removeVolume(id)
     this.removeFractal(id)
+    this.removeIterate(id)
+    this.lastFractal.delete(id)
     this.gpuSlices.delete(id)
     this.removeRaster(id)
     this.removeFlowStack(id)

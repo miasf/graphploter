@@ -14,6 +14,8 @@
 //! スライダーは定数に畳まずに uniform の `uParam` にする（$c$ を動かしても GLSL を作り直さない）。複素数のスライダーは実部・虚部の 2 つ。
 //! 回数の上限・脱出半径・次数も uniform（画面の材質 `web/src/lib/fractalMaterial.ts`）。GLSL に移せない式は、
 //! `plot` が CPU の基準の実装で予備の画像を作る（[`fallback_size`]）。
+//!
+//! F3・F4 は下の区切り（ニュートン法の図・ジュリア集合の小窓）。F5: 反復の写像で点の群を動かす（[`IterMap`]・[`iterate_path`]。いちばん下の区切り）。
 
 use crate::eval::{Params, Program};
 use num_complex::Complex64 as C;
@@ -97,7 +99,7 @@ pub(crate) fn escape_line(source: &str, params: &Params, space: &crate::equation
     }
     // ジュリア集合の小窓（F4）: 初項が座標を使わず、規則が座標を使う行（マンデルブロ集合の形）で、GPU で描けるとき
     let julia = gpu.is_ok() && julia_ready(&parts.step, &parts.start, params);
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: d, gpu, roots: None, julia }));
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: d, gpu, roots: None, julia, iterate: None }));
     Ok(crate::equation::Plot::Multi(Vec::new()))
 }
 
@@ -114,6 +116,8 @@ pub struct EscapeScene {
     pub roots: Option<Vec<C>>,
     /// ジュリア集合の小窓（F4）に使える行か（[`julia_ready`]。GPU で描けるときだけ）
     pub julia: bool,
+    /// 反復の写像の行 `@iterate(g, N)`（F5）なら状態の形。固定の見せ方は無く、いつも点の群を動かす。脱出時間・ニュートン法の行なら None
+    pub iterate: Option<IterShape>,
 }
 
 /// 脱出時間の GPU の GLSL（[`escape_gpu`]）
@@ -454,7 +458,11 @@ fn newton_parts(source: &str, params: &Params) -> Result<NewtonParts, String> {
 
 /// ニュートン法の回数 $N$（1〜[`crate::expand::MAX_ESCAPE_ITER`] の整数。スライダーでもよい）
 fn newton_steps(e: &Expr, params: &Params) -> Result<u32, String> {
-    let what = "ニュートン法の回数";
+    iter_count(e, params, "ニュートン法の回数")
+}
+
+/// 回数 $N$（1〜[`crate::expand::MAX_ESCAPE_ITER`] の整数。スライダーでもよい）。`what` は誤りの文の頭（「ニュートン法の回数」）
+fn iter_count(e: &Expr, params: &Params, what: &str) -> Result<u32, String> {
     let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("{what}は、数とスライダーだけで書いてください"))?;
     crate::expand::note_params(p.used_params());
     let mut o = [C::new(0.0, 0.0)];
@@ -781,7 +789,7 @@ pub(crate) fn newton_line(source: &str, params: &Params, space: &crate::equation
         crate::expand::add_note("GPU に移せない関数を使うので、粗い画像で描きます");
     }
     let points = roots.iter().map(|z| [z.re, z.im, 0.0]).collect();
-    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: nr.rule, degree: 0, gpu, roots: Some(roots), julia: false }));
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule: nr.rule, degree: 0, gpu, roots: Some(roots), julia: false, iterate: None }));
     Ok(crate::equation::Plot::Points { points, line: false, sequence: None })
 }
 
@@ -843,4 +851,309 @@ pub fn julia_raster(rule: &EscapeRule, c: C, rect: [f64; 4], w: usize, h: usize,
 /// [`newton_fallback`] と同じく計算の時間で決める（約 1 秒。脱出しない画素は毎回 $N$ 回まで回るので、$N$ が大きく内側の多い表示範囲で重くなるため。F4 で直した）
 pub fn escape_fallback(rule: &EscapeRule, rect: [f64; 4], max_iter: u32, radius: f64, degree: u32) -> EscapeRaster {
     timed_fallback(rect, |w, h| escape_raster(rule, rect, w, h, max_iter, radius, degree))
+}
+
+// ---- F5: 反復の写像で点の群を動かす（動きの見せ方） ----
+//
+// 固定の見せ方（F2・F3）は「どこに着くか」を始めの点の場所に塗る。動きの見せ方は、始めの点そのものを並べて、反復のたびに動かす（文書 3 の F5）。
+// 入れ口は一般の「反復の写像」: 1 回の反復 $s \mapsto g(s, q)$ と初項 $s_0 = \mathrm{start}(q)$（$q$ は並べた始めの点）があれば、どの行も同じ材質で動かす。
+// 状態 $s$ は複素数の「レーン」の並び（成分は $2 \times$ レーンの数の実数）。F5 の 3 つ（ニュートン法・脱出時間・`@iterate`）はどれも 1 レーン
+// （複素数 $z = u + iv$ か、平面の点 $(x, y)$ を $x + iy$ に詰めたもの）。F7 の組の状態（$u_n, v_n$）はレーンを増やして同じ道に乗せる。
+// GPU は F2 の `fStart`・`fStep` をそのまま使う（`web/src/lib/iterateMaterial.ts`）。ここは基準の実装と、GLSL に移せない式の軌道（CPU の道）。
+
+/// 反復の写像の状態の形（F5）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum IterShape {
+    /// 複素数 $z$（ニュートン法・脱出時間・`g(z)`）
+    Complex,
+    /// 平面の点 $(x, y)$（`g(x, y) = (X, Y)`。$\mathrm{Re}\,X + i\,\mathrm{Re}\,Y$ に詰める）
+    Plane,
+}
+
+/// 反復の写像（F5）。状態はレーン（複素数）の並びで、レーン $j$ の値の実部・虚部が状態の成分 $2j$・$2j + 1$。描く位置は成分 0・1
+#[derive(Debug, Clone)]
+pub struct IterMap {
+    /// 名前（`g`・ニュートン法の `f`・数列の `z`）
+    pub name: String,
+    pub shape: IterShape,
+    /// レーンごとの 1 回の反復。変数は [成分 0, …, 成分 $2L - 1$, $x$, $y$]（$L$ はレーンの数。1 レーンなら [`ESCAPE_VARS`] と同じ並び）。
+    /// $(x, y)$ は並べた始めの点 $q$（脱出時間の規則の座標と同じ）
+    pub step: Vec<Program>,
+    /// レーンごとの初項（同じ変数。$q$ だけを使う）
+    pub start: Vec<Program>,
+    /// 式に書いた最大の回数 $N$（回数 $t$ のスライダーの上限）
+    pub max_iter: u32,
+}
+
+impl IterMap {
+    /// 状態の成分の数
+    pub fn dim(&self) -> usize {
+        2 * self.step.len()
+    }
+
+    /// 脱出時間・ニュートン法の規則（1 レーンの複素数）を反復の写像にする
+    pub fn from_rule(rule: &EscapeRule, shape: IterShape) -> IterMap {
+        IterMap { name: rule.name.clone(), shape, step: vec![rule.step.clone()], start: vec![rule.start.clone()], max_iter: rule.max_iter }
+    }
+}
+
+/// 行 `@iterate(g, N)` から取り出した式（スライダーは名前のまま。GLSL は [`escape_gpu`] と同じ組み立て）
+struct IterParts {
+    name: String,
+    shape: IterShape,
+    step: Expr,
+    start: Expr,
+    max_iter: u32,
+}
+
+const ITERATE_USAGE: &str = "反復の写像は iterate(g, 40) のように、関数の名前と最大の回数を書いてください（g(z) = z^2 - 1 か g(x, y) = (y, -x) を別の行で定義します）";
+
+/// 行 `@iterate(g, N)`（文書 3 の F5）の写像と回数から、1 回の反復と初項の式を作る（定義は [`crate::expand::install`] したもの）。
+/// 1 変数の $g(z)$ は $z = u + iv$ に置き換え、2 変数の平面の写像 $g(x, y) = (X, Y)$ は $\mathrm{Re}\,X + i\,\mathrm{Re}\,Y$（$x = u$・$y = v$）に詰める。
+/// 初項はどちらも並べた始めの点 $q = x + iy$
+fn iterate_parts(source: &str, params: &Params) -> Result<IterParts, String> {
+    let expr = crate::parser::parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(ITERATE_USAGE.into()) };
+    let [fun, steps] = args.as_slice() else { return Err(ITERATE_USAGE.into()) };
+    if op != "iterate" {
+        return Err(ITERATE_USAGE.into());
+    }
+    let Expr::Var(name) = fun else { return Err(ITERATE_USAGE.into()) };
+    let arity = crate::expand::function_arity(name)
+        .ok_or_else(|| format!("反復の写像 {name} が関数として定義されていません（{name}(z) = z^2 - 1 か {name}(x, y) = (y, -x) のように定義してください）"))?;
+    let max_iter = iter_count(steps, params, "反復の回数")?;
+    const A: &str = "#a";
+    const B: &str = "#b";
+    let [u, v, x, y] = ESCAPE_VARS;
+    let complex = |re: Expr, im: Expr| Expr::Bin(BinOp::Add, Box::new(re), Box::new(Expr::Bin(BinOp::Mul, Box::new(im), Box::new(Expr::Const(Constant::I)))));
+    let var = |n: &str| Expr::Var(n.into());
+    let call = |args: Vec<Expr>| Expr::Apply { name: name.clone(), primes: 0, args };
+    let (shape, step) = match arity {
+        1 => {
+            let g = crate::expand::expand(&call(vec![var(A)]), params)?;
+            if matches!(g, Expr::Tuple(_)) {
+                return Err(format!("反復の写像 {name}(z) の値は 1 つの数にしてください（平面の写像なら {name}(x, y) = (…, …) と 2 変数で定義します）"));
+            }
+            let z = complex(var(u), var(v));
+            (IterShape::Complex, g.rewrite(&|t| matches!(t, Expr::Var(n) if n == A).then(|| z.clone())))
+        }
+        2 => {
+            let g = crate::expand::expand(&call(vec![var(A), var(B)]), params)?;
+            let items = match g {
+                Expr::Tuple(items) if items.len() == 2 => items,
+                Expr::Tuple(items) => return Err(format!("平面の写像 {name}(x, y) の値は (X, Y) の 2 つの組にしてください（値が {} 個です）", items.len())),
+                _ => return Err(format!("平面の写像 {name}(x, y) の値は (X, Y) の 2 つの組にしてください")),
+            };
+            let put = |e: &Expr| {
+                e.rewrite(&|t| match t {
+                    Expr::Var(n) if n == A => Some(var(u)),
+                    Expr::Var(n) if n == B => Some(var(v)),
+                    _ => None,
+                })
+            };
+            let re = |e: Expr| Expr::Call(crate::functions::Func::Re, vec![e]);
+            (IterShape::Plane, complex(re(put(&items[0])), re(put(&items[1]))))
+        }
+        k => return Err(format!("反復の写像 {name} は、1 変数の {name}(z) か、2 変数の平面の写像 {name}(x, y) にしてください（引数が {k} 個あります）")),
+    };
+    if uses_coords(&step, params) {
+        return Err(format!("反復の写像 {name} に座標 x・y は使えません（引数とスライダーだけの式にしてください）"));
+    }
+    Ok(IterParts { name: name.clone(), shape, step, start: complex(var(x), var(y)), max_iter })
+}
+
+/// 取り出した式を命令列にする
+fn iterate_compile(parts: &IterParts, params: &Params) -> Result<IterMap, String> {
+    let step = Program::compile_with(&parts.step, &ESCAPE_VARS, params)?;
+    let start = Program::compile_with(&parts.start, &ESCAPE_VARS, params)?;
+    crate::expand::note_params(step.used_params());
+    Ok(IterMap { name: parts.name.clone(), shape: parts.shape, step: vec![step], start: vec![start], max_iter: parts.max_iter })
+}
+
+/// 行 `@iterate(g, N)` から [`IterMap`]（定義は [`crate::expand::install`] したもの）
+pub fn iterate_rule_of_line(source: &str, params: &Params) -> Result<IterMap, String> {
+    iterate_compile(&iterate_parts(source, params)?, params)
+}
+
+/// 行 `@iterate(g, N)` の GPU の GLSL（テスト・道具用。`fStart` は $z_0 = q$、`fStep` は $g$）。`complex` は複素数のスライダーの名前
+pub fn iterate_gpu_of_line(source: &str, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
+    let parts = iterate_parts(source, params)?;
+    iterate_gpu(&parts, params, complex)
+}
+
+fn iterate_gpu(parts: &IterParts, params: &Params, complex: &[String]) -> Result<EscapeGpu, String> {
+    fractal_gpu(&parts.step, &parts.start, params, complex, "反復の写像の 1 回 fStep と初項 fStart（z₀ = q）（計算エンジンが作った。文書 3 の F5）")
+}
+
+/// 行 `@iterate(g, N)`（文書 3 の F5）。固定の見せ方は無く、2D 表示なら点の群を動かす図（[`EscapeScene`] の `iterate`）を [`take_scene`] で `plot` に渡す。
+/// 3D 表示では描かずに説明だけ
+pub(crate) fn iterate_line(source: &str, params: &Params, space: &crate::equation::Space) -> Result<crate::equation::Plot, String> {
+    let parts = iterate_parts(source, params)?;
+    let map = iterate_compile(&parts, params)?;
+    let what = match parts.shape {
+        IterShape::Complex => format!("{}(z)", parts.name),
+        IterShape::Plane => format!("平面の写像 {}(x, y)", parts.name),
+    };
+    crate::expand::set_kind(format!("反復の写像（{what}・{} 回まで）", parts.max_iter));
+    if !crate::equation::flat_view() {
+        crate::expand::add_note("反復の写像の点の動きは 2D 表示で描きます");
+        return Ok(crate::equation::Plot::Multi(Vec::new()));
+    }
+    let gpu = iterate_gpu(&parts, params, &space.complex_params);
+    if gpu.is_err() {
+        crate::expand::add_note("GPU に移せない関数を使うので、点の軌道を CPU で前もって計算します");
+    }
+    let rule = EscapeRule { name: map.name, step: map.step.into_iter().next().expect("1 レーン"), start: map.start.into_iter().next().expect("1 レーン"), max_iter: map.max_iter };
+    SCENE.with(|s| *s.borrow_mut() = Some(EscapeScene { rule, degree: 0, gpu, roots: None, julia: false, iterate: Some(parts.shape) }));
+    Ok(crate::equation::Plot::Multi(Vec::new()))
+}
+
+/// 点の群を $s_0, s_1, \ldots, s_{\mathrm{steps}}$ と進め、回ごとに `visit(k, 成分の列)` を呼ぶ（成分 $c$ の点 $i$ は `cols[c][i]`）。
+/// どれかの成分が有限でなくなった点は、その回から後は全部の成分が NaN（以後描かない。文書 3 の F5 の決めたこと 4。
+/// 定数の写像のように NaN から有限の値に戻る式でも、戻さない）
+fn iterate_states(map: &IterMap, xs: &[f64], ys: &[f64], steps: u32, mut visit: impl FnMut(u32, &[Vec<f64>])) {
+    assert_eq!(xs.len(), ys.len());
+    let n = xs.len();
+    let dim = map.dim();
+    let mut cols = vec![vec![0.0; n]; dim];
+    let mut next = vec![vec![0.0; n]; dim];
+    let mut gone = vec![false; n];
+    let mut out = vec![C::new(0.0, 0.0); n];
+    let run = |progs: &[Program], cols: &[Vec<f64>], next: &mut [Vec<f64>], out: &mut [C]| {
+        let mut ins: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+        ins.push(xs);
+        ins.push(ys);
+        for (j, p) in progs.iter().enumerate() {
+            p.eval_batch(&ins, out);
+            for (i, z) in out.iter().enumerate() {
+                next[2 * j][i] = z.re;
+                next[2 * j + 1][i] = z.im;
+            }
+        }
+    };
+    let settle = |cols: &mut [Vec<f64>], gone: &mut [bool]| {
+        for i in 0..n {
+            if !gone[i] && cols.iter().any(|c| !c[i].is_finite()) {
+                gone[i] = true;
+            }
+            if gone[i] {
+                for c in cols.iter_mut() {
+                    c[i] = f64::NAN;
+                }
+            }
+        }
+    };
+    run(&map.start, &cols, &mut next, &mut out);
+    std::mem::swap(&mut cols, &mut next);
+    settle(&mut cols, &mut gone);
+    visit(0, &cols);
+    for k in 1..=steps {
+        run(&map.step, &cols, &mut next, &mut out);
+        std::mem::swap(&mut cols, &mut next);
+        settle(&mut cols, &mut gone);
+        visit(k, &cols);
+    }
+}
+
+/// 1 点 $q = (x, y)$ を始めの点にした軌道（基準の実装）。`path[k]` は $s_k$ の成分（$0 \le k \le \mathrm{steps}$）。
+/// 有限でなくなった後は全部 NaN
+pub fn iterate_path(map: &IterMap, x: f64, y: f64, steps: u32) -> Vec<Vec<f64>> {
+    let mut path = Vec::with_capacity(steps as usize + 1);
+    iterate_states(map, &[x], &[y], steps, |_, cols| path.push(cols.iter().map(|c| c[0]).collect()));
+    path
+}
+
+/// 長方形 `rect` $= [x_0, x_1, y_0, y_1]$ に横 $n_x$・縦 $n_y$ の始めの点を並べる。点 $i = j\,n_x + c$ は
+/// $\left(x_0 + \frac{c + 0.5}{n_x}(x_1 - x_0),\ y_0 + \frac{j + 0.5}{n_y}(y_1 - y_0)\right)$（$j = 0$ が下端の行。GPU の材質と同じ並び）
+pub fn iterate_grid(rect: [f64; 4], nx: usize, ny: usize) -> (Vec<f64>, Vec<f64>) {
+    let [x0, x1, y0, y1] = rect;
+    let mut xs = Vec::with_capacity(nx * ny);
+    let mut ys = Vec::with_capacity(nx * ny);
+    for j in 0..ny {
+        let y = y0 + (j as f64 + 0.5) / ny as f64 * (y1 - y0);
+        for c in 0..nx {
+            xs.push(x0 + (c as f64 + 0.5) / nx as f64 * (x1 - x0));
+            ys.push(y);
+        }
+    }
+    (xs, ys)
+}
+
+/// 始めの点の範囲の既定（文書 3 の F5 の決めたこと 3）: 表示範囲 `view` $= [x_0, x_1, y_0, y_1]$ に入る最大の正方形（中心は同じ）
+pub fn default_iterate_box(view: [f64; 4]) -> [f64; 4] {
+    let [x0, x1, y0, y1] = view;
+    let (cx, cy) = ((x0 + x1) / 2.0, (y0 + y1) / 2.0);
+    let h = ((x1 - x0).abs().min((y1 - y0).abs())) / 2.0;
+    [cx - h, cx + h, cy - h, cy + h]
+}
+
+/// 横・縦の数の既定（1 辺 256。約 6.5 万点）
+pub const ITERATE_DEFAULT_GRID: usize = 256;
+
+/// 点の群の軌道（CPU の道。GLSL に移せない式）: 描く位置（状態の成分 0・1）を f32 で、回 $k$ の点 $i$ が `[2 (k n + i)]`・`[2 (k n + i) + 1]`
+/// （$n$ は点の数、$0 \le k \le \mathrm{steps}$）。有限でなくなった点は NaN。点の数は減らさない（決めたこと 3）ので、
+/// 入れる場所が取れないときは誤り（画面は前の数に戻して理由を出す）
+pub fn iterate_positions(map: &IterMap, xs: &[f64], ys: &[f64], steps: u32) -> Result<Vec<f32>, String> {
+    let n = xs.len();
+    let total = n.checked_mul(steps as usize + 1).and_then(|v| v.checked_mul(2));
+    let mut out: Vec<f32> = Vec::new();
+    let room = total.map(|t| out.try_reserve_exact(t).is_ok()).unwrap_or(false);
+    if !room {
+        let mb = (n as f64) * (f64::from(steps) + 1.0) * 8.0 / 1e6;
+        return Err(format!("点の軌道を入れる場所が取れません（{n} 点 × {} 回 = {mb:.0} MB）。点の数を減らしてください", steps + 1));
+    }
+    iterate_states(map, xs, ys, steps, |_, cols| {
+        for i in 0..n {
+            out.push(cols[0][i] as f32);
+            out.push(cols[1][i] as f32);
+        }
+    });
+    Ok(out)
+}
+
+/// 次の `plot` の動きの見せ方（`lib.rs` の `iterate_style`）: 動きにするか・始めの点の範囲（None なら表示範囲の正方形）・横と縦の数
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct MotionStyle {
+    pub motion: bool,
+    pub rect: Option<[f64; 4]>,
+    pub nx: usize,
+    pub ny: usize,
+}
+
+impl Default for MotionStyle {
+    fn default() -> Self {
+        MotionStyle { motion: false, rect: None, nx: ITERATE_DEFAULT_GRID, ny: ITERATE_DEFAULT_GRID }
+    }
+}
+
+/// CPU の道の点の群の軌道（[`motion_path`]）
+#[derive(Debug, Clone)]
+pub struct MotionPath {
+    /// 始めの点の範囲 $[x_0, x_1, y_0, y_1]$ と横・縦の数
+    pub rect: [f64; 4],
+    pub nx: usize,
+    pub ny: usize,
+    /// 回数 $N$（軌道は $s_0, \ldots, s_N$ の $N + 1$ 回分）
+    pub steps: u32,
+    /// [`iterate_positions`] の並び。ニュートン法の図なら、その後ろに点ごとの行き着く根の番号（着かなければ $-1$）を $n$ 個
+    pub data: Vec<f32>,
+    /// 根の番号が後ろに付いているか
+    pub roots: bool,
+}
+
+/// GLSL に移せない式の、点の群の軌道を前もって計算する（`plot` が使う）。`roots` はニュートン法の図の根（行き着く根の色。F3 の [`newton_values`] と同じ数え方）
+pub fn motion_path(rule: &EscapeRule, shape: IterShape, roots: Option<&[C]>, style: &MotionStyle, view: [f64; 4]) -> Result<MotionPath, String> {
+    let rect = style.rect.unwrap_or_else(|| default_iterate_box(view));
+    let (nx, ny) = (style.nx.max(1), style.ny.max(1));
+    let (xs, ys) = iterate_grid(rect, nx, ny);
+    let map = IterMap::from_rule(rule, shape);
+    let mut data = iterate_positions(&map, &xs, &ys, rule.max_iter)?;
+    if let Some(roots) = roots {
+        let v = newton_values(rule, roots, &xs, &ys, rule.max_iter);
+        if data.try_reserve_exact(v.root.len()).is_err() {
+            return Err("点の行き着く根を入れる場所が取れません。点の数を減らしてください".into());
+        }
+        data.extend(v.root.iter().map(|&r| r as f32));
+    }
+    Ok(MotionPath { rect, nx, ny, steps: rule.max_iter, data, roots: roots.is_some() })
 }

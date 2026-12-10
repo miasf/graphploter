@@ -594,6 +594,8 @@ impl MeshResult {
     /// ニュートン法の図（F3）は [1, N, 根に着いたとみなす距離 ε, 0, 根の数 m, 根₁ の Re, Im, …, 根ₘ の Re, Im]
     pub fn fractal_info(&self) -> Vec<f64> {
         self.fractal.as_ref().map_or(Vec::new(), |f| match &f.roots {
+            // 反復の写像の行（F5）は [2, N, 0, 0]
+            None if f.iterate => vec![2.0, f64::from(f.max_iter), 0.0, 0.0],
             None => vec![0.0, f64::from(f.max_iter), f.radius, f64::from(f.degree)],
             Some(roots) => {
                 let mut v = vec![1.0, f64::from(f.max_iter), fractal::NEWTON_EPS, 0.0, roots.len() as f64];
@@ -616,6 +618,17 @@ impl MeshResult {
     }
     pub fn fractal_values(&self) -> Vec<f64> {
         self.fractal.as_ref().map_or(Vec::new(), |f| f.values.clone())
+    }
+    /// 動きの見せ方（文書 3 の F5）で GLSL に移せない式の、前もって計算した軌道の形 [横の数 nx, 縦の数 ny, 回数 N, x₀, x₁, y₀, y₁, 根の番号が付いているか]（無ければ空）
+    pub fn fractal_motion_info(&self) -> Vec<f64> {
+        self.fractal.as_ref().and_then(|f| f.motion.as_ref()).map_or(Vec::new(), |m| {
+            vec![m.nx as f64, m.ny as f64, f64::from(m.steps), m.rect[0], m.rect[1], m.rect[2], m.rect[3], if m.roots { 1.0 } else { 0.0 }]
+        })
+    }
+    /// 同じく、軌道（回 k の点 i の位置が [2 (k n + i)]・[2 (k n + i) + 1]。n = nx·ny、0 ≤ k ≤ N。有限でなくなった点は NaN）。
+    /// ニュートン法の図はその後ろに点ごとの行き着く根の番号（着かなければ −1）
+    pub fn take_fractal_motion(&mut self) -> Vec<f32> {
+        self.fractal.as_mut().and_then(|f| f.motion.as_mut()).map_or(Vec::new(), |m| std::mem::take(&mut m.data))
     }
     /// 予備の画像の大きさと範囲 [w, h, x₀, x₁, y₀, y₁]（無ければ空）
     pub fn fractal_raster_info(&self) -> Vec<f64> {
@@ -2277,6 +2290,8 @@ pub fn plot(
     RASTER_OUT.with(|o| o.borrow_mut().clear());
     let _field_style = FieldStyleReset;
     let fractal_radius = FRACTAL_RADIUS.with(|r| r.replace(fractal::DEFAULT_RADIUS));
+    // 点の群を動かす見せ方（文書 3 の F5。[`iterate_style`]）
+    let motion_style = MOTION_STYLE.with(|r| r.replace(fractal::MotionStyle::default()));
     let _ = fractal::take_scene();
     let _ = ifs::take_last();
     // 双曲平面の模型（文書 3 の Y0。[`hyperbolic_style`]）。定義の展開より前に決める
@@ -2454,23 +2469,33 @@ pub fn plot(
     });
     let escape_drawn = scene.is_some();
     let last_ifs = ifs::take_last();
-    let fractal_out = scene.map(|sc| {
-        let max_iter = sc.rule.max_iter;
-        let (glsl, params, values, raster) = match sc.gpu {
-            Ok(g) => (g.glsl, g.params, g.values, None),
-            Err(_) => {
-                let rect = [domain[0], domain[1], domain[2], domain[3]];
-                let raster = match &sc.roots {
-                    // ニュートン法の図（文書 3 の F3）
-                    Some(roots) => fractal::newton_fallback(&sc.rule, roots, rect, max_iter),
-                    // 脱出時間の画素の数も時間で決める（F4 で直した。約 1 秒）
-                    None => fractal::escape_fallback(&sc.rule, rect, max_iter, fractal_radius, sc.degree),
-                };
-                (String::new(), Vec::new(), Vec::new(), Some(raster))
-            }
-        };
-        Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia: sc.julia })
-    });
+    let fractal_out = scene
+        .map(|sc| {
+            let max_iter = sc.rule.max_iter;
+            let rect = [domain[0], domain[1], domain[2], domain[3]];
+            // 点の群を動かす見せ方（文書 3 の F5）: `@iterate` の行はいつも、脱出時間・ニュートン法の行は ⚙ で選んだとき
+            let moving = sc.iterate.is_some() || motion_style.motion;
+            let (glsl, params, values, raster, motion) = match sc.gpu {
+                Ok(g) => (g.glsl, g.params, g.values, None, None),
+                Err(_) if moving => {
+                    let shape = sc.iterate.unwrap_or(fractal::IterShape::Complex);
+                    let path = fractal::motion_path(&sc.rule, shape, sc.roots.as_deref(), &motion_style, rect)?;
+                    (String::new(), Vec::new(), Vec::new(), None, Some(path))
+                }
+                Err(_) => {
+                    let raster = match &sc.roots {
+                        // ニュートン法の図（文書 3 の F3）
+                        Some(roots) => fractal::newton_fallback(&sc.rule, roots, rect, max_iter),
+                        // 脱出時間の画素の数も時間で決める（F4 で直した。約 1 秒）
+                        None => fractal::escape_fallback(&sc.rule, rect, max_iter, fractal_radius, sc.degree),
+                    };
+                    (String::new(), Vec::new(), Vec::new(), Some(raster), None)
+                }
+            };
+            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia: sc.julia, iterate: sc.iterate.is_some(), motion }))
+        })
+        .transpose()
+        .map_err(|e| JsError::new(&e))?;
     // 2D の切り口の位置でずらした式の、ずらす前の式（画素ごとの描き方の式を作る。文書 10 の SL1）
     let flat_gpu = equation::take_flat_gpu();
     // 座標面の断面で描いた行の記録（SL12）
@@ -3845,6 +3870,10 @@ struct FractalOut {
     roots: Option<Vec<num_complex::Complex64>>,
     /// ジュリア集合の小窓（文書 3 の F4）に使える行か
     julia: bool,
+    /// 反復の写像の行 `@iterate`（文書 3 の F5）か（固定の見せ方が無く、いつも点の群を動かす）
+    iterate: bool,
+    /// 動きの見せ方（F5）で GLSL に移せない式の、前もって計算した点の群の軌道
+    motion: Option<fractal::MotionPath>,
 }
 
 thread_local! {
@@ -3856,6 +3885,21 @@ thread_local! {
 #[wasm_bindgen]
 pub fn fractal_style(radius: f64) {
     FRACTAL_RADIUS.with(|r| r.set(if radius.is_finite() && radius >= 2.0 { radius } else { fractal::DEFAULT_RADIUS }));
+}
+
+thread_local! {
+    /// 次の [`plot`] だけに効く、点の群を動かす見せ方（[`iterate_style`]。文書 3 の F5）
+    static MOTION_STYLE: std::cell::Cell<fractal::MotionStyle> = std::cell::Cell::new(fractal::MotionStyle::default());
+}
+
+/// 次の [`plot`] で、脱出時間・ニュートン法の行を点の群を動かす見せ方（文書 3 の F5）にする（その 1 回だけ。`@iterate` の行はいつも動き）。
+/// `rect` は始めの点の範囲 [x₀, x₁, y₀, y₁]（空なら表示範囲に入る最大の正方形）、`nx`・`ny` は横・縦の数（0 なら既定の 256。上限は置かない）。
+/// GPU の描き方では計算エンジンは何もせず（点の位置は材質が計算する）、GLSL に移せない式だけ、点の群の軌道を前もって計算する
+#[wasm_bindgen]
+pub fn iterate_style(motion: bool, rect: &[f64], nx: u32, ny: u32) {
+    let rect = (rect.len() == 4 && rect.iter().all(|v| v.is_finite()) && rect[1] > rect[0] && rect[3] > rect[2]).then(|| [rect[0], rect[1], rect[2], rect[3]]);
+    let n = |k: u32| if k == 0 { fractal::ITERATE_DEFAULT_GRID } else { k as usize };
+    MOTION_STYLE.with(|s| s.set(fractal::MotionStyle { motion, rect, nx: n(nx), ny: n(ny) }));
 }
 
 /// 脱出時間の図の 1 点の値（文書 3 の F2。カーソルの下の点。画面のスレッドの WASM で 1 点だけ）。定義は先に [`definitions`] で渡す。

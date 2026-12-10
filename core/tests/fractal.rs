@@ -2,6 +2,7 @@
 //! F0: 脱出時間の基準の実装（CPU）・`@escape(z_0, N)`・座標を使う初項 `z_0 = x + iy`・大きな添字の誤り
 //! F2: 2D の画素ごとの脱出時間の図（GLSL の組み立て・スライダーの uniform・予備の画像・1 点の値）
 //! I4: 次元を測る（ボックス計数・相似次元）
+//! F5: 反復の写像で点の群を動かす（基準の軌道・動きの見せ方の CPU の道）
 
 use graph_core::eval::Params;
 use graph_core::fractal::{degree, escape_at, escape_raster, escape_rule_of_line, EscapeRule};
@@ -1231,3 +1232,256 @@ fn escape_fallback_fits_in_about_a_second() {
     let raster = escape_fallback(&light, [-2.5, 1.0, -1.25, 1.25], 2, 256.0, 0);
     assert_eq!((raster.w, raster.h), fallback_size([-2.5, 1.0, -1.25, 1.25]));
 }
+
+// ---- F5: 反復の写像で点の群を動かす（動きの見せ方） ----
+
+use graph_core::fractal::{default_iterate_box, iterate_gpu_of_line, iterate_grid, iterate_path, iterate_positions, iterate_rule_of_line, IterMap, IterShape};
+
+/// 定義の行 `defs` を入れて、行 `@iterate(…)` の写像を作る
+fn iter_map(line: &str, defs: &str, list: &[(&str, f64)]) -> Result<IterMap, String> {
+    let p = params(list);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    iterate_rule_of_line(line, &p)
+}
+
+/// ニュートン法の行を反復の写像にする（ニュートン法の動きの見せ方）
+fn newton_map(line: &str, defs: &str) -> (IterMap, graph_core::fractal::NewtonRule) {
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    let nr = newton_rule_of_line(line, &p).unwrap();
+    (IterMap::from_rule(&nr.rule, IterShape::Complex), nr)
+}
+
+const HENON: &str = "h(x, y) = (1 - 1.4 x^2 + y, 0.3 x)";
+
+#[test]
+fn f5_iterate_line_reads_complex_and_plane_maps() {
+    assert_eq!(compile("@iterate(g, 40)", "g(z) = z^2 - 1", &[]).unwrap(), "反復の写像（g(z)・40 回まで）");
+    assert_eq!(compile("@iterate(h, 30)", HENON, &[]).unwrap(), "反復の写像（平面の写像 h(x, y)・30 回まで）");
+    // 回数はスライダーでもよい
+    assert_eq!(compile("@iterate(g, N)", "g(z) = z^2 + a", &[("N", 12.0), ("a", 0.5)]).unwrap(), "反復の写像（g(z)・12 回まで）");
+    let m = iter_map("@iterate(h, 30)", HENON, &[]).unwrap();
+    assert_eq!((m.shape, m.dim(), m.max_iter), (IterShape::Plane, 2, 30));
+    let m = iter_map("@iterate(g, 40)", "g(z) = z^2 - 1", &[]).unwrap();
+    assert_eq!((m.shape, m.dim(), m.max_iter), (IterShape::Complex, 2, 40));
+    // 誤り
+    let err = |line: &str, defs: &str| iter_map(line, defs, &[]).unwrap_err();
+    assert!(err("@iterate(g, 40)", "").contains("反復の写像 g が関数として定義されていません"), "{}", err("@iterate(g, 40)", ""));
+    assert!(err("@iterate(k, 40)", "k(a, b, c) = a").contains("引数が 3 個あります"));
+    assert!(err("@iterate(h, 40)", "h(x, y) = (x, y, 1)").contains("2 つの組にしてください（値が 3 個です）"));
+    assert!(err("@iterate(h, 40)", "h(x, y) = x + y").contains("2 つの組にしてください"));
+    assert!(err("@iterate(g, 40)", "g(z) = (z, z)").contains("1 つの数にしてください"));
+    assert!(err("@iterate(g, 40)", "g(z) = z^2 + x").contains("座標 x・y は使えません"));
+    assert!(err("@iterate(g, 0)", "g(z) = z^2").contains("反復の回数は 1〜"));
+    assert!(err("@iterate(g, 2.5)", "g(z) = z^2").contains("反復の回数は整数"));
+    assert!(err("@iterate(g)", "g(z) = z^2").contains("iterate(g, 40) のように"));
+    // 3D 表示では描かずに説明
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("g(z) = z^2 - 1", &p));
+    let mut space = graph_core::equation::Space::standard();
+    space.flat_slice = false;
+    graph_core::equation::set_flat_view(false);
+    let _ = graph_core::fractal::take_scene();
+    graph_core::equation::compile_with("@iterate(g, 40)", &p, &space).unwrap();
+    assert!(graph_core::fractal::take_scene().is_none());
+}
+
+#[test]
+fn f5_iterate_path_matches_hand_iteration() {
+    // g(z) = z² − 1 を q = 0.5 + 0.5i から: 複素数で手で回した値とビットまで同じ
+    let m = iter_map("@iterate(g, 10)", "g(z) = z^2 - 1", &[]).unwrap();
+    let path = iterate_path(&m, 0.5, 0.5, 10);
+    assert_eq!(path.len(), 11);
+    let mut z = Complex64::new(0.5, 0.5);
+    for (k, s) in path.iter().enumerate() {
+        assert_eq!(s.len(), 2);
+        assert!((s[0] - z.re).abs() <= 1e-15 * z.norm().max(1.0) && (s[1] - z.im).abs() <= 1e-15 * z.norm().max(1.0), "k = {k}: {s:?} と {z}");
+        z = z * z - 1.0;
+    }
+    // エノン写像 (x, y) ↦ (1 − 1.4x² + y, 0.3x): 実数で手で回した値と同じ
+    let m = iter_map("@iterate(h, 20)", HENON, &[]).unwrap();
+    let path = iterate_path(&m, 0.1, -0.2, 20);
+    let (mut x, mut y) = (0.1_f64, -0.2_f64);
+    for (k, s) in path.iter().enumerate() {
+        assert!((s[0] - x).abs() < 1e-13 && (s[1] - y).abs() < 1e-13, "k = {k}: {s:?} と ({x}, {y})");
+        (x, y) = (1.0 - 1.4 * (x * x) + y, 0.3 * x);
+    }
+    // スライダーは定数に畳む: g(z) = z² + a（a = −1）は z² − 1 と同じ
+    let m = iter_map("@iterate(g, 10)", "g(z) = z^2 + a", &[("a", -1.0)]).unwrap();
+    let a = iterate_path(&m, 0.5, 0.5, 10);
+    let b = iterate_path(&iter_map("@iterate(g, 10)", "g(z) = z^2 - 1", &[]).unwrap(), 0.5, 0.5, 10);
+    assert_eq!(a, b);
+    // ニュートン法の規則（固定の見せ方と同じ命令列）: z³ − 1 の点は根へ動く
+    let (m, _) = newton_map("@newton(f, 40)", CUBIC);
+    let path = iterate_path(&m, 0.6, 0.1, 40);
+    assert_eq!(&path[0][..], &[0.6, 0.1]);
+    let end = Complex64::new(path[40][0], path[40][1]);
+    assert!(cube_roots_of_unity().iter().any(|r| (end - r).norm() < 1e-12), "{end}");
+}
+
+#[test]
+fn f5_points_that_blow_up_stay_hidden() {
+    // g(z) = 1/z を 0 から: z₁ は有限でない。1/∞ = 0 のように有限に戻る式でも、以後ずっと NaN（描かない）
+    let m = iter_map("@iterate(g, 5)", "g(z) = 1/z", &[]).unwrap();
+    let path = iterate_path(&m, 0.0, 0.0, 5);
+    assert_eq!(&path[0][..], &[0.0, 0.0]);
+    for s in &path[1..] {
+        assert!(s.iter().all(|v| v.is_nan()), "{path:?}");
+    }
+    // ほかの点は巻き込まれない（q = 2 は 2 ↔ 1/2 の周期 2）
+    let path = iterate_path(&m, 2.0, 0.0, 4);
+    assert_eq!(path.iter().map(|s| s[0]).collect::<Vec<_>>(), [2.0, 0.5, 2.0, 0.5, 2.0]);
+    // マンデルブロ集合の外の点（脱出時間の規則）は値があふれた後 NaN
+    let r = mandelbrot(300);
+    let mm = IterMap::from_rule(&r, IterShape::Complex);
+    let path = iterate_path(&mm, 2.0, 2.0, 300);
+    assert!(path[300].iter().all(|v| v.is_nan()));
+    assert!(path[3].iter().all(|v| v.is_finite()));
+}
+
+#[test]
+fn f5_escape_rules_move_the_orbit() {
+    // マンデルブロ集合の形（z₀ = 0・規則の座標 = 並べた点 q）: どの点も 0 から始まり、z₁ = q
+    let mm = IterMap::from_rule(&mandelbrot(50), IterShape::Complex);
+    let path = iterate_path(&mm, -0.5, 0.25, 3);
+    assert_eq!(&path[0][..], &[0.0, 0.0]);
+    assert_eq!(&path[1][..], &[-0.5, 0.25]);
+    let z1 = Complex64::new(-0.5, 0.25);
+    let z2 = z1 * z1 + z1;
+    assert!((path[2][0] - z2.re).abs() < 1e-15 && (path[2][1] - z2.im).abs() < 1e-15);
+    // ジュリア集合の形（z₀ = q）: 始めの点そのものから
+    let jr = rule("@escape(z_0, 50)", "z_(n+1) = z_(n)^2 - 1\nz_0 = x + i y", &[]).unwrap();
+    let jm = IterMap::from_rule(&jr, IterShape::Complex);
+    let path = iterate_path(&jm, 0.3, -0.4, 2);
+    assert_eq!(&path[0][..], &[0.3, -0.4]);
+    let z = Complex64::new(0.3, -0.4);
+    let z1 = z * z - 1.0;
+    assert!((path[1][0] - z1.re).abs() < 1e-15 && (path[1][1] - z1.im).abs() < 1e-15);
+}
+
+#[test]
+fn f5_newton_points_reach_roots_like_the_fixed_picture() {
+    // 完了の条件: z³ − 1 の正方形 [−1, 1]² の点のうち、t = N = 40 で根から 10⁻⁶ 以内にあるものの割合が、
+    // 固定の見せ方で「着いた」と塗る画素の割合と ±1 % で一致
+    let (m, nr) = newton_map("@newton(f, 40)", CUBIC);
+    let rect = [-1.0, 1.0, -1.0, 1.0];
+    let (xs, ys) = iterate_grid(rect, 256, 256);
+    let roots = newton_roots(&nr, rect);
+    assert_eq!(roots.len(), 3);
+    let pos = iterate_positions(&m, &xs, &ys, 40).unwrap();
+    let n = xs.len();
+    let last = &pos[2 * 40 * n..];
+    let near = (0..n)
+        .filter(|&i| {
+            let z = Complex64::new(f64::from(last[2 * i]), f64::from(last[2 * i + 1]));
+            roots.iter().any(|r| (z - r).norm() < 1e-6)
+        })
+        .count();
+    let fixed = newton_values(&nr.rule, &roots, &xs, &ys, 40);
+    let reached = fixed.root.iter().filter(|&&r| r >= 0).count();
+    let (a, b) = (near as f64 / n as f64, reached as f64 / n as f64);
+    println!("z³ − 1・[−1, 1]²・256²・t = 40: 根から 10⁻⁶ 以内 {:.2} %・固定の見せ方で着いた {:.2} %", a * 100.0, b * 100.0);
+    assert!((a - b).abs() <= 0.01, "動き {:.4}・固定 {:.4}", a, b);
+    assert!(a > 0.95, "{a}");
+    // 点 i の並び（j·nx + c、j = 0 が下端の行）と、t = 0 の位置は始めの点そのもの
+    assert_eq!((xs[0], ys[0]), (-1.0 + 1.0 / 256.0, -1.0 + 1.0 / 256.0));
+    assert_eq!((xs[256], ys[256]), (-1.0 + 1.0 / 256.0, -1.0 + 3.0 / 256.0));
+    for i in [0, 1, 256, n - 1] {
+        assert_eq!((f64::from(pos[2 * i]), f64::from(pos[2 * i + 1])), (f64::from(xs[i] as f32), f64::from(ys[i] as f32)));
+    }
+}
+
+#[test]
+fn f5_default_box_is_the_square_in_the_view() {
+    assert_eq!(default_iterate_box([-4.0, 4.0, -2.0, 2.0]), [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(default_iterate_box([0.0, 1.0, 10.0, 13.0]), [0.0, 1.0, 11.0, 12.0]);
+}
+
+#[test]
+fn f5_positions_report_when_there_is_no_room() {
+    // 決めたこと 3: 点の数は減らさない。入れる場所が取れなければ誤り（画面は前の数に戻して理由を出す）
+    let m = iter_map("@iterate(g, 10)", "g(z) = z^2 - 1", &[]).unwrap();
+    let xs = vec![0.0; 1 << 20];
+    let err = iterate_positions(&m, &xs, &xs, u32::MAX).unwrap_err();
+    assert!(err.starts_with("点の軌道を入れる場所が取れません（1048576 点 × "), "{err}");
+}
+
+#[test]
+fn f5_iterate_glsl_keeps_sliders_as_uniforms() {
+    // 1 回の反復の GLSL は F2 と同じ fStart・fStep。スライダーは uniform（値を変えても GLSL は同じ）
+    let gl = |defs: &str, a: f64| {
+        let p = params(&[("a", a)]);
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+        iterate_gpu_of_line("@iterate(g, 40)", &p, &[]).unwrap()
+    };
+    let a = gl("g(z) = z^2 + a", -1.0);
+    let b = gl("g(z) = z^2 + a", 0.25);
+    assert_eq!(a.glsl, b.glsl);
+    assert_eq!((a.params.clone(), a.values.clone(), b.values.clone()), (vec!["a".to_string()], vec![-1.0], vec![0.25]));
+    assert!(a.glsl.contains("vec2 fStep(vec2 z, vec2 q)") && a.glsl.contains("vec2 fStart(vec2 q)"));
+    // 平面の写像も同じ形（Re X + i Re Y に詰める）
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(HENON, &p));
+    let h = iterate_gpu_of_line("@iterate(h, 40)", &p, &[]).unwrap();
+    assert!(h.glsl.contains("vec2 fStep(vec2 z, vec2 q)"));
+    // GLSL に移せない関数は誤り（画面は CPU の道）
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("g(z) = z^2 - 1 + 0 erf(z)", &p));
+    assert!(iterate_gpu_of_line("@iterate(g, 40)", &p, &[]).is_err());
+}
+
+fn f5_plot(line: &str, defs: &str, motion: Option<(&[f64], u32, u32)>) -> graph_core::MeshResult {
+    graph_core::definitions(&format!("{defs}\n{line}"));
+    if let Some((rect, nx, ny)) = motion {
+        graph_core::iterate_style(true, rect, nx, ny);
+    }
+    graph_core::plot(
+        line, &[-2.0, 2.0, -1.0, 1.0, -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2],
+        &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない: {line}"))
+}
+
+#[test]
+fn f5_plot_hands_over_the_motion() {
+    // GPU で描ける行: 種類 2・GLSL あり・前もって計算した軌道なし
+    let mut m = f5_plot("@iterate(g, 40)", "g(z) = z^2 - 1", None);
+    assert_eq!(m.fractal_info(), [2.0, 40.0, 0.0, 0.0]);
+    assert!(m.fractal_glsl().contains("fStep"));
+    assert!(m.fractal_motion_info().is_empty() && m.take_fractal_motion().is_empty());
+    // GLSL に移せない行（CPU の道）: 範囲を渡さなければ表示範囲 [−2, 2] × [−1, 1] に入る正方形 [−1, 1]²。並びは iterate_positions
+    let defs = "g(z) = z^2 - 1 + 0 erf(z)";
+    let mut m = f5_plot("@iterate(g, 6)", defs, Some((&[], 8, 4)));
+    assert!(m.fractal_glsl().is_empty());
+    assert_eq!(m.fractal_motion_info(), [8.0, 4.0, 6.0, -1.0, 1.0, -1.0, 1.0, 0.0]);
+    let data = m.take_fractal_motion();
+    assert_eq!(data.len(), 2 * 32 * 7);
+    let (xs, ys) = iterate_grid([-1.0, 1.0, -1.0, 1.0], 8, 4);
+    let map = iter_map("@iterate(g, 6)", defs, &[]).unwrap();
+    let want = iterate_positions(&map, &xs, &ys, 6).unwrap();
+    assert_eq!(data.len(), want.len());
+    assert!(data.iter().zip(&want).all(|(a, b)| a == b || (a.is_nan() && b.is_nan())));
+    // 範囲と数は利用者の値のまま（長方形・表示範囲の外も）
+    let m = f5_plot("@iterate(g, 6)", defs, Some((&[3.0, 7.0, -1.0, 0.0], 5, 3)));
+    assert_eq!(m.fractal_motion_info(), [5.0, 3.0, 6.0, 3.0, 7.0, -1.0, 0.0, 0.0]);
+    // その 1 回だけ効く: 次の plot は固定の見せ方（脱出時間の行は予備の画像）
+    let line = "@escape(z_0, 30)";
+    let esc = "z_(n+1) = z_(n)^2 - 1 + 0 erf(z_(n))\nz_0 = x + i y";
+    let m = f5_plot(line, esc, Some((&[], 4, 4)));
+    assert_eq!(m.fractal_motion_info()[..3], [4.0, 4.0, 30.0]);
+    assert!(m.fractal_raster_info().is_empty());
+    let m = f5_plot(line, esc, None);
+    assert!(m.fractal_motion_info().is_empty());
+    assert_eq!(m.fractal_raster_info().len(), 6);
+    // ニュートン法の行（CPU の道）は、軌道の後ろに点ごとの行き着く根の番号（固定の見せ方の newton_values と同じ）
+    let nd = "f(z) = z^3 - 1 + 0 erf(z)";
+    let mut m = f5_plot("@newton(f, 30)", nd, Some((&[-1.0, 1.0, -1.0, 1.0], 6, 6)));
+    let info = m.fractal_motion_info();
+    assert_eq!(info[7], 1.0);
+    let data = m.take_fractal_motion();
+    assert_eq!(data.len(), 2 * 36 * 31 + 36);
+    let roots: Vec<f32> = data[2 * 36 * 31..].to_vec();
+    assert!(roots.iter().all(|&r| (-1.0..3.0).contains(&r) && r.fract() == 0.0), "{roots:?}");
+    assert!(roots.iter().filter(|&&r| r >= 0.0).count() >= 30, "{roots:?}");
+}
+

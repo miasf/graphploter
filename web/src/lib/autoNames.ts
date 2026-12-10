@@ -25,7 +25,7 @@ export const OPERATOR_FUNCTIONS = [
   'hyp0F1', 'hyp1F1', 'hyp2F1', 'hypU',
   'ellipticK', 'ellipticE', 'ellipticF', 'ellipticPi', 'jacobiSN', 'jacobiCN', 'jacobiDN',
   'det', 'rank', 'cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation', 'lsystem',
-  'escape', 'ifs', 'apollonius', 'newton',
+  'escape', 'ifs', 'apollonius', 'newton', 'iterate',
   'hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle',
 ]
 

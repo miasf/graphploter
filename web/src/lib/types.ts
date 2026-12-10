@@ -101,6 +101,19 @@ export type FractalOptions = {
   julia?: boolean
   /** 小窓の固定した点 c（Re, Im）。無ければカーソルに追従 */
   juliaC?: [number, number]
+  /**
+   * 見せ方（文書 3 の F5）: 始めの点の群を並べて、反復のたびに動かすか（脱出時間・ニュートン法の行。既定は固定の塗り。
+   * 反復の写像の行 iterate はいつも動き）
+   */
+  motion?: boolean
+  /** 動きの回数 t（0〜N。小数なら z_k と z_{k+1} の間を直線でつなぐ。無ければ 0） */
+  t?: number
+  /** 点の色: 'root' なら行き着く根の色（ニュートン法の行だけ）。無ければ始めの位置の偏角（始めの点の範囲の中心から見た向き） */
+  color?: 'root'
+  /** 始めの点の範囲 [x₀, x₁, y₀, y₁]（長方形・表示範囲の外も）。無ければ表示範囲に入る最大の正方形（表示範囲に付いて動く） */
+  box?: [number, number, number, number]
+  /** 始めの点の横・縦の数（上限なし。決めたこと 3）。無ければ 256 × 256 */
+  grid?: [number, number]
 }
 
 /** ベクトル場の見た目（計画 M8・文書 4 の B3）。古い保存データには無い項目がある */
@@ -620,6 +633,11 @@ export interface PlotItem extends PlotStyle {
   geodesicVars?: string[]
   /** 最後の 2D の結果で、ジュリア集合の小窓（文書 3 の F4）に使える行だったか（保存しない） */
   juliaAvailable?: boolean
+  /**
+   * 最後の 2D の結果の、点の群を動かす見せ方（文書 3 の F5）の様子（保存しない）: max は回数 t の上限 N、cpu は GLSL に移せない式
+   * （軌道を Worker で前もって計算する）、busy はその計算を待っているか、note は点の数を戻したときなどの知らせ
+   */
+  iterateState?: { max: number; cpu: boolean; busy?: boolean; note?: string }
   /** 最後の結果で、GPU の描き方を使えたか・使えない理由（計算エンジンが返したもの。保存しない） */
   gpuAvailable?: boolean
   gpuReason?: string
@@ -1221,6 +1239,11 @@ export interface PlotRequest {
   epicyclesByK?: boolean
   /** 脱出時間の図の脱出半径（文書 3 の F2・D3。無ければ既定の 256） */
   fractal?: { radius: number }
+  /**
+   * 点の群を動かす見せ方（文書 3 の F5）。rect は始めの点の範囲 [x₀, x₁, y₀, y₁]（空なら表示範囲に入る最大の正方形）、nx・ny は横・縦の数。
+   * 計算エンジンは GLSL に移せない式だけ、点の群の軌道を前もって計算する（無ければ固定の見せ方）
+   */
+  iterate?: { rect: number[]; nx: number; ny: number }
   /**
    * 集合の見せ方（文書 11 の PT0・PT1。paint: 2D の領域の内部・境界・外部を塗り分ける。
    * probe: 点を調べる欄（点・半径・距離の種類を改行でつないだ計算エンジンの式。空なら調べない）。

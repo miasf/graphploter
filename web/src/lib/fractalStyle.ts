@@ -2,7 +2,9 @@
  * 脱出時間の図の設定（文書 3 の F2・D3。式の ⚙）の既定と、保存データ・⚙ の値をそろえる関数。
  * 脱出半径は計算エンジンに渡す。色の周期・ずれ・内側の色は画面だけの値（fractalMaterial.ts の uniform。計算し直さない）。
  * ニュートン法の図（F3）の明るさの減り方 fade（何回で明るさが半分になるか）も画面だけの値。
- * ジュリア集合の小窓（F4）の入り切り julia と固定した点 juliaC も画面だけの値（保存・共有リンクに入れる）
+ * ジュリア集合の小窓（F4）の入り切り julia と固定した点 juliaC も画面だけの値（保存・共有リンクに入れる）。
+ * 点の群を動かす見せ方（F5）の motion・回数 t・点の色 color は画面だけの値。始めの点の範囲 box と横・縦の数 grid は、
+ * GPU の描き方では画面だけ（uniform）、GLSL に移せない式では計算エンジンに渡す（軌道を前もって計算する）
  */
 import type { FractalOptions } from './types'
 
@@ -51,10 +53,54 @@ export function savedFractal(o: unknown): FractalOptions | undefined {
   if (s.julia === true) out.julia = true
   const c = juliaPoint(s.juliaC)
   if (c) out.juliaC = c
+  if (s.motion === true) out.motion = true
+  if (num(s.t) && s.t > 0) out.t = s.t
+  if (s.color === 'root') out.color = 'root'
+  const box = iterateBox(s.box)
+  if (box) out.box = box
+  const grid = iterateGrid(s.grid)
+  if (grid[0] !== ITERATE_DEFAULT_GRID || grid[1] !== ITERATE_DEFAULT_GRID) out.grid = grid
   return Object.keys(out).length > 0 ? out : undefined
 }
 
 /** 小窓の固定した点 c（有限の数 2 つ。使えなければ undefined） */
 export function juliaPoint(v: unknown): [number, number] | undefined {
   return Array.isArray(v) && v.length === 2 && num(v[0]) && num(v[1]) ? [v[0], v[1]] : undefined
+}
+
+// ---- 点の群を動かす見せ方（文書 3 の F5） ----
+
+/** 始めの点の横・縦の数の既定（1 辺 256。約 6.5 万点。計算エンジンの ITERATE_DEFAULT_GRID と同じ） */
+export const ITERATE_DEFAULT_GRID = 256
+/** 点の数がこれを超えたら「重くなることがあります」と一言出す（止めない。決めたこと 3） */
+export const ITERATE_WARN_POINTS = 1_000_000
+/** ▶ の既定の速さ: 1 回あたり 0.5 秒 */
+export const ITERATE_SECONDS_PER_STEP = 0.5
+
+/** 始めの点の範囲（有限の数 4 つで x₀ < x₁・y₀ < y₁。使えなければ undefined = 表示範囲に入る最大の正方形） */
+export function iterateBox(v: unknown): [number, number, number, number] | undefined {
+  if (!Array.isArray(v) || v.length !== 4 || !v.every(num)) return undefined
+  const [x0, x1, y0, y1] = v as number[]
+  return x1 > x0 && y1 > y0 ? [x0, x1, y0, y1] : undefined
+}
+
+/** 始めの点の横・縦の数（1 以上の整数 2 つ。上限は置かない。使えない値は既定の 256） */
+export function iterateGrid(v: unknown): [number, number] {
+  const ok = (n: unknown): n is number => num(n) && n >= 1 && Number.isInteger(n)
+  return Array.isArray(v) && v.length === 2 && ok(v[0]) && ok(v[1]) ? [v[0], v[1]] : [ITERATE_DEFAULT_GRID, ITERATE_DEFAULT_GRID]
+}
+
+/** 表示範囲 [x₀, x₁, y₀, y₁] に入る最大の正方形（中心は同じ。計算エンジンの default_iterate_box と同じ） */
+export function defaultIterateBox(view: [number, number, number, number]): [number, number, number, number] {
+  const [x0, x1, y0, y1] = view
+  const cx = (x0 + x1) / 2
+  const cy = (y0 + y1) / 2
+  const h = Math.min(Math.abs(x1 - x0), Math.abs(y1 - y0)) / 2
+  return [cx - h, cx + h, cy - h, cy + h]
+}
+
+/** 回数 t（0〜max に寄せる） */
+export function iterateT(o: FractalOptions | undefined, max: number): number {
+  const t = num(o?.t) ? o.t : 0
+  return Math.min(Math.max(0, max), Math.max(0, t))
 }

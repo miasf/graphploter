@@ -434,6 +434,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "escape" => OpKind::Func,
         // ニュートン法の図 @newton(f, N)（1 行にそれだけ。文書 3 の F3）
         "newton" => OpKind::Func,
+        // 反復の写像で点の群を動かす @iterate(g, N)（1 行にそれだけ。文書 3 の F5）
+        "iterate" => OpKind::Func,
         // L システム @lsystem("F", "F=F+F--F+F", 60°, n)（1 行にそれだけ。文書 3 の I0）
         "lsystem" => OpKind::Func,
         // IFS @ifs(f, g, h)・@ifs(f, g, h, n)（写像の並びの点群。1 行にそれだけ。文書 3 の I1）

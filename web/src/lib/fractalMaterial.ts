@@ -47,12 +47,17 @@ export interface FractalInfo {
   values: number[]
   /** 予備の画像。ニュートン法の図では画素ごとに [根の番号, ν] の 2 つ（nu の長さが 2wh） */
   raster?: FractalRaster
-  /** ニュートン法の図（文書 3 の F3）なら 'newton'。根（Re, Im の並び）と、根に着いたとみなす距離 ε */
-  kind?: 'newton'
+  /**
+   * ニュートン法の図（文書 3 の F3）なら 'newton'。根（Re, Im の並び）と、根に着いたとみなす距離 ε。
+   * 反復の写像の行 iterate（F5）なら 'iterate'（固定の見せ方は無く、いつも点の群を動かす。iterateMaterial.ts）
+   */
+  kind?: 'newton' | 'iterate'
   roots?: number[]
   eps?: number
   /** ジュリア集合の小窓（文書 3 の F4）に使える行か（初項が座標を使わず規則が座標を使う・GPU で描ける） */
   julia?: boolean
+  /** 動きの見せ方（文書 3 の F5）で GLSL に移せない式の、計算エンジンが前もって計算した点の群の軌道 */
+  motion?: import('./iterateMaterial').IterateMotion
 }
 
 /** ニュートン法の図で色を分ける根の数の上限（計算エンジンの MAX_ROOTS と同じ） */
@@ -296,7 +301,7 @@ export function fractalMaterial(info: FractalInfo, julia = false): THREE.ShaderM
  * 届いた結果で材質を作り直すか（Viewer の syncFractal）。GLSL が同じなら uniform だけを変える（c のスライダー・N・R・表示範囲・ニュートン法の根）。
  * 予備の画像どうし（GLSL が空）も、テクスチャを入れ替えるだけで作り直さない。脱出時間とニュートン法（F3）の間では作り直す
  */
-export function needsNewFractalMaterial(old: { glsl: string; kind?: 'newton' } | undefined, info: FractalInfo): boolean {
+export function needsNewFractalMaterial(old: { glsl: string; kind?: FractalInfo['kind'] } | undefined, info: FractalInfo): boolean {
   return !old || old.glsl !== info.glsl || old.kind !== info.kind
 }
 

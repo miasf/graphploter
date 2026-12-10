@@ -30,7 +30,7 @@
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
-  import { FRACTAL_RADIUS_MAX, FRACTAL_RADIUS_MIN, fractalLook, fractalRadius } from './fractalStyle'
+  import { FRACTAL_RADIUS_MAX, FRACTAL_RADIUS_MIN, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { directionalNotes, formatNumber, valueText } from './valueText'
   import { complexText } from './contourView'
@@ -175,6 +175,12 @@
     onEpicyclesByK?: (on: boolean) => void
     /** 脱出時間の図の設定を変えたとき（文書 3 の F2・D3。脱出半径は計算し直し、色の 3 つは見た目だけ） */
     onFractal?: (patch: FractalOptions) => void
+    /** 点の群を動かす見せ方（文書 3 の F5）の回数 t を変えたとき（計算し直さない） */
+    onIterateT?: (t: number) => void
+    /** 回数 t の再生・停止 */
+    onPlayIterate?: () => void
+    /** 回数 t を再生中か */
+    playingIterate?: boolean
     /** IFS のカオス・ゲームの点の数を変える（文書 3 の I1） */
     onIfsPoints?: (n: number) => void
     /** 双曲平面の模型を変える（文書 3 の Y0・D10。'upper' なら上半平面、undefined なら円板） */
@@ -386,6 +392,9 @@
     onWeierstrassPolar,
     onEpicyclesByK,
     onFractal,
+    onIterateT,
+    onPlayIterate,
+    playingIterate = false,
     onIfsPoints,
     onHyperbolicModel,
     onLocusTrail,
@@ -749,6 +758,8 @@
   const isEdges = $derived(item.params.length >= 3 && (item.edges ?? false))
   /** 写像の行 z ↦ f(z)（文書 4 の C0）。範囲の欄は 2 つあるが、描くのは方眼の線 */
   const isConformal = $derived(/^等角写像/.test(item.kind ?? ''))
+  /** 点の群を動かす見せ方か（文書 3 の F5。反復の写像の行はいつも、脱出時間・ニュートン法の行は ⚙ の「見せ方」が動き） */
+  const iterateMotion = $derived(/^反復の写像/.test(item.kind ?? '') || (item.fractal?.motion === true && /^(脱出時間|ニュートン法)/.test(item.kind ?? '')))
   // 軌跡の行（文書 6 の L2）は、範囲を引数で書くと範囲の欄（params）が無いが、曲線
   const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal || /^(軌跡|包絡線)/.test(item.kind ?? ''))
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
@@ -1149,6 +1160,96 @@
   }
   $effect(() => () => clearInterval(riemannTimer))
 </script>
+
+<!-- 点の群を動かす見せ方（文書 3 の F5）の ⚙: 見せ方の選択。選んでも、この項目とすぐ下の色のずれ（両方の見せ方で使う）は動かない -->
+{#snippet motionSwitch(fixedText: string)}
+  <div class="complex-mode">
+    <span class="label">見せ方</span>
+    <select
+      value={item.fractal?.motion ? 'motion' : 'fixed'}
+      aria-label="見せ方（固定の塗り・点を反復で動かす）"
+      onchange={(e) => onFractal?.({ motion: e.currentTarget.value === 'motion' ? true : undefined })}
+    >
+      <option value="fixed">固定（{fixedText}）</option>
+      <option value="motion">動き（点を反復で動かす）</option>
+    </select>
+  </div>
+{/snippet}
+
+<!-- 動きの見せ方の項目: 点の色（ニュートン法の行だけ）・始めの点の範囲・横と縦の数（上限なし。100 万点を超えたら一言。決めたこと 3） -->
+{#snippet motionItems(newton: boolean)}
+  {@const box = iterateBox(item.fractal?.box)}
+  {@const shown = box ?? defaultIterateBox([domain.xmin, domain.xmax, domain.ymin, domain.ymax])}
+  {@const grid = iterateGrid(item.fractal?.grid)}
+  {#if newton}
+    <div class="complex-mode">
+      <span class="label">点の色</span>
+      <select
+        value={item.fractal?.color === 'root' ? 'root' : 'arg'}
+        aria-label="点の色"
+        onchange={(e) => onFractal?.({ color: e.currentTarget.value === 'root' ? 'root' : undefined })}
+      >
+        <option value="arg">始めの位置の向き</option>
+        <option value="root">行き着く根</option>
+      </select>
+    </div>
+  {/if}
+  <label class="check">
+    <input
+      type="checkbox"
+      checked={!box}
+      onchange={(e) => onFractal?.({ box: e.currentTarget.checked ? undefined : shown })}
+    />
+    始めの点の範囲を表示範囲に入る正方形にする
+  </label>
+  <div class="iterate-box" role="group" aria-label="始めの点の範囲">
+    {#each [['x₀', 0], ['x₁', 1], ['y₀', 2], ['y₁', 3]] as [name, k] (k)}
+      <label>
+        <span>{name}</span>
+        <input
+          type="number"
+          step="any"
+          value={Number(shown[k as number].toPrecision(6))}
+          disabled={!box}
+          aria-label="始めの点の範囲の {name}"
+          onchange={(e) => {
+            const v = e.currentTarget.valueAsNumber
+            if (!Number.isFinite(v)) return
+            const next = [...shown] as [number, number, number, number]
+            next[k as number] = v
+            if (next[1] > next[0] && next[3] > next[2]) onFractal?.({ box: next })
+          }}
+        />
+      </label>
+    {/each}
+  </div>
+  <div class="iterate-box" role="group" aria-label="始めの点の数">
+    {#each [['横', 0], ['縦', 1]] as [name, k] (k)}
+      <label>
+        <span>{name}</span>
+        <input
+          type="number"
+          min="1"
+          step="1"
+          value={grid[k as number]}
+          aria-label="始めの点の{name}の数"
+          onchange={(e) => {
+            const v = Math.round(e.currentTarget.valueAsNumber)
+            if (!Number.isFinite(v) || v < 1) return
+            const next = [...grid] as [number, number]
+            next[k as number] = v
+            onFractal?.({ grid: next })
+          }}
+        />
+      </label>
+    {/each}
+    <span class="iterate-count">{(grid[0] * grid[1]).toLocaleString()} 点</span>
+  </div>
+  {#if grid[0] * grid[1] > ITERATE_WARN_POINTS}
+    <p class="hint">点が 100 万を超えています。重くなることがあります</p>
+  {/if}
+{/snippet}
+
 
 <li class="item" class:has-error={!!item.error} class:dragging class:in-folder={!!item.folder}
   data-draft={draft ? '' : undefined} data-item-id={draft ? undefined : item.id}>
@@ -2111,6 +2212,37 @@
         >
       </div>
     {/if}
+    {#if onIterateT && item.iterateState && iterateMotion}
+      <!-- 点の群を動かす見せ方の回数 t（文書 3 の F5）: 0〜N。動かしても計算し直さない（材質の uniform だけ）。知らせは操作の列の下 -->
+      {@const st = item.iterateState}
+      {@const tv = iterateT(item.fractal, st.max)}
+      <div class="integral-sweep">
+        <span class="sweep-name" title="反復の回数（小数のときは前後の点の間を直線でつなぐ）">回数 t</span>
+        <input
+          type="range"
+          min="0"
+          max={st.max}
+          step="0.01"
+          value={tv}
+          aria-label="反復の回数 t（0 で始めの点、{st.max} で {st.max} 回くり返した点）"
+          oninput={(e) => onIterateT(e.currentTarget.valueAsNumber)}
+        />
+        <span class="sweep-pct">{tv.toFixed(1)}</span>
+        <button
+          class="sweep-play"
+          class:on={playingIterate}
+          onclick={() => onPlayIterate?.()}
+          aria-label={playingIterate ? '止める' : '回数 t を再生する'}
+          title={playingIterate ? '止める' : `0 から ${st.max} 回まで動かす（1 回 0.5 秒）`}>{playingIterate ? '❚❚' : '▶'}</button
+        >
+      </div>
+      {#if st.busy}
+        <p class="hint">点の軌道を計算中…（GPU に移せない式は、軌道を前もって計算します）</p>
+      {/if}
+      {#if st.note}
+        <p class="hint">{st.note}</p>
+      {/if}
+    {/if}
     {#if item.odeStates && onOdeInit}
       <!-- 常微分方程式の初期時刻（#131）。空欄は 0。表示範囲を動かしても変わらない -->
       {#if onOdeStart}
@@ -2791,6 +2923,22 @@
                長い説明は最後 -->
           {#if onFractal && /^脱出時間/.test(item.kind ?? '')}
             {@const look = fractalLook(item.fractal)}
+            {@render motionSwitch('飛んでいくまでの回数で塗る')}
+            <div class="sliders">
+              <span class="label">色のずれ</span>
+              <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
+                oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={look.shift} label="色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
+              </span>
+            </div>
+            {#if iterateMotion}
+              {@render motionItems(false)}
+              <p class="hint">
+                並べた点 q ごとに、初項から漸化式で z₀, z₁, … と動かします（マンデルブロ集合の形なら z₀ = 0 から、ジュリア集合の形なら q から）。
+                色は始めの点の向き（範囲の中心から見た偏角）。飛んでいく点は表示範囲の 4 倍の外で消えます
+              </p>
+            {:else}
             <div class="sliders">
               <span class="label">脱出半径</span>
               <input
@@ -2814,14 +2962,6 @@
                 <EditableValue chars={5} value={look.period} label="色の周期" suffix=" 回" min={0.1} max={100000} onChange={(v) => onFractal({ period: v })} />
               </span>
             </div>
-            <div class="sliders">
-              <span class="label">色のずれ</span>
-              <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
-                oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
-              <span class="value">
-                <EditableValue chars={5} value={look.shift} label="色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
-              </span>
-            </div>
             <div class="row wrap">
               <span class="label">内側の色</span>
               <ColorPicker value={look.inside} onChange={(c) => onFractal({ inside: c })} />
@@ -2837,18 +2977,12 @@
               色は、飛んでいくまでの回数 ν を周期で割った小数部で色相の環を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
               脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します
             </p>
+            {/if}
           {/if}
           <!-- ニュートン法の図（文書 3 の F3）: 明るさの減り方・色のずれ・着かない点の色（どれも計算し直さない）。長い説明は最後 -->
           {#if onFractal && /^ニュートン法/.test(item.kind ?? '')}
             {@const look = fractalLook(item.fractal)}
-            <div class="sliders">
-              <span class="label">明るさ</span>
-              <input type="range" min="1" max="64" step="1" value={look.fade} aria-label="明るさの減り方（何回で明るさが半分になるか）"
-                oninput={(e) => onFractal({ fade: e.currentTarget.valueAsNumber })} />
-              <span class="value">
-                <EditableValue chars={5} value={look.fade} label="明るさが半分になる回数" suffix=" 回" min={0.1} max={100000} onChange={(v) => onFractal({ fade: v })} />
-              </span>
-            </div>
+            {@render motionSwitch('着いた根で塗る')}
             <div class="sliders">
               <span class="label">色のずれ</span>
               <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
@@ -2861,9 +2995,42 @@
               <span class="label">着かない点</span>
               <ColorPicker value={look.inside} onChange={(c) => onFractal({ inside: c })} />
             </div>
+            {#if iterateMotion}
+              {@render motionItems(true)}
+              <p class="hint">
+                並べた点を始点に z − f(z)/f′(z) をくり返し、点そのものを動かします。点は根へ吸い込まれ、境目の近くの点は大きく跳びます
+                （f′(z) ≈ 0 の近くの点は 1 回で遠くへ飛ぶ）。表示範囲の 4 倍の外に出た点は描きません
+              </p>
+            {:else}
+            <div class="sliders">
+              <span class="label">明るさ</span>
+              <input type="range" min="1" max="64" step="1" value={look.fade} aria-label="明るさの減り方（何回で明るさが半分になるか）"
+                oninput={(e) => onFractal({ fade: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={look.fade} label="明るさが半分になる回数" suffix=" 回" min={0.1} max={100000} onChange={(v) => onFractal({ fade: v })} />
+              </span>
+            </div>
             <p class="hint">
               画素の点を始点にニュートン法 z − f(z)/f′(z) をくり返し、着いた根で色相を分けます（根を偏角の順に並べて等分）。着くまでの回数が多いほど暗く、
               「明るさ」の回数で半分ほどになります。N 回で根に着かない点は「着かない点」の色。根の位置には点を描きます。点を押すと、着いた根と回数を出します
+            </p>
+            {/if}
+          {/if}
+          <!-- 反復の写像の行（文書 3 の F5）: いつも点の群を動かす。色のずれ・範囲・数 -->
+          {#if onFractal && /^反復の写像/.test(item.kind ?? '')}
+            {@const look = fractalLook(item.fractal)}
+            <div class="sliders">
+              <span class="label">色のずれ</span>
+              <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
+                oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={look.shift} label="色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
+              </span>
+            </div>
+            {@render motionItems(false)}
+            <p class="hint">
+              並べた点 q を始めの点にして、定義した写像 g で q, g(q), g(g(q)), … と動かします（orbit は 1 つの初項の軌道、iterate は範囲いっぱいの初項の群）。
+              色は始めの点の向き（範囲の中心から見た偏角）。表示範囲の 4 倍の外に出た点・値が無限大になった点は描きません
             </p>
           {/if}
           {#if onIfsPoints && (item.ifsPoints || /^IFS（.*カオス・ゲーム/.test(item.kind ?? ''))}
@@ -4326,6 +4493,26 @@
   .integral-readout {
     margin-top: 6px;
     overflow-anchor: none;
+  }
+  /* 点の群の始めの点の範囲・数（文書 3 の F5）: 欄の幅は値によらず同じ */
+  .iterate-box {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    margin: 4px 0;
+  }
+  .iterate-box label {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .iterate-box input {
+    width: 4.6em;
+  }
+  .iterate-count {
+    font: 12px var(--mono);
+    color: var(--muted);
   }
   .integral-sweep {
     display: grid;
