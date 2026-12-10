@@ -12,7 +12,7 @@ function check(name: string, got: unknown, want: unknown) {
 }
 
 // 既定（D3）
-check('既定の色', fractalLook(undefined), { period: 32, shift: 0, inside: '#000000' })
+check('既定の色', fractalLook(undefined), { period: 32, shift: 0, inside: '#000000', fade: 8 })
 check('既定の脱出半径', fractalRadius(undefined), 256)
 // ⚙ の値をそろえる
 check('周期は 0 より大きく', fractalLook({ period: 0 }).period, 32)
@@ -30,7 +30,7 @@ check('保存: 既定だけなら残さない', savedFractal({ radius: 256, peri
 check('保存: 変えた所だけ', savedFractal({ radius: 4, period: 32, shift: 0.5, inside: '#FFFFFF' }), { radius: 4, shift: 0.5, inside: '#ffffff' })
 check('保存: おかしい値は落とす', savedFractal({ radius: 'x', period: -1, inside: 'blue' }), undefined)
 check('保存: 文字列は読まない', savedFractal('abc'), undefined)
-check('既定の値は変わらない', FRACTAL_DEFAULTS, { radius: 256, period: 32, shift: 0, inside: '#000000' })
+check('既定の値は変わらない', FRACTAL_DEFAULTS, { radius: 256, period: 32, shift: 0, inside: '#000000', fade: 8 })
 
 // c のスライダーを動かす・回数 N や脱出半径を変える: GLSL は同じなので、材質を作るのは最初の 1 回だけ（回数を数える）
 const info = (glsl: string, values: number[], maxIter = 200, radius = 256): FractalInfo => ({ glsl, maxIter, radius, degree: 2, params: ['c', 'c.im'], values })
@@ -50,6 +50,16 @@ check('GLSL が変わったら作り直す', needsNewFractalMaterial(layer, info
 // 予備の画像どうしは作り直さない（テクスチャだけ）
 const raster = { w: 2, h: 1, rect: [0, 1, 0, 1] as [number, number, number, number], nu: new Float32Array([1, -1]) }
 check('予備の画像どうし', needsNewFractalMaterial({ glsl: '' }, { ...info('', []), raster }), false)
+
+// ニュートン法の図（文書 3 の F3）: 明るさの減り方 fade（既定 8・0 より大きく）。保存は既定と違うときだけ
+check('ニュートン法の fade 3', fractalLook({ fade: 3 }).fade, 3)
+check('ニュートン法の fade は 0 より大きく', fractalLook({ fade: 0 }).fade, 8)
+check('保存: fade', savedFractal({ fade: 4, period: 32 }), { fade: 4 })
+check('保存: fade が既定なら残さない', savedFractal({ fade: 8 }), undefined)
+// 種類が変わったら作り直す（予備の画像どうしでも、脱出時間とニュートン法では塗り方が違う）
+const newton = (glsl: string, roots: number[]): FractalInfo => ({ ...info(glsl, []), kind: 'newton', roots })
+check('脱出時間 → ニュートン法（予備の画像どうし）', needsNewFractalMaterial({ glsl: '' }, { ...newton('', [1, 0]), raster }), true)
+check('ニュートン法どうし（根だけ変わる）', needsNewFractalMaterial({ glsl: julia, kind: 'newton' }, newton(julia, [2, 0, -1, 0])), false)
 
 if (failed > 0) throw new Error(`fractalStyle.test.ts: ${failed} 件が失敗`)
 console.log('fractalStyle.test.ts: 全部通った')

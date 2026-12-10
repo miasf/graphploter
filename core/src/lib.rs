@@ -585,9 +585,17 @@ impl MeshResult {
     pub fn gpu2d_hidden(&self) -> Vec<f64> {
         self.gpu2d.as_ref().map_or(Vec::new(), |g| g.hidden.clone())
     }
-    /// 脱出時間の図（文書 3 の F2）: [種類（0 = 脱出時間）, 回数の上限 N, 脱出半径 R, 次数 d]。無ければ空
+    /// 脱出時間の図（文書 3 の F2）: [種類（0 = 脱出時間）, 回数の上限 N, 脱出半径 R, 次数 d]。無ければ空。
+    /// ニュートン法の図（F3）は [1, N, 根に着いたとみなす距離 ε, 0, 根の数 m, 根₁ の Re, Im, …, 根ₘ の Re, Im]
     pub fn fractal_info(&self) -> Vec<f64> {
-        self.fractal.as_ref().map_or(Vec::new(), |f| vec![0.0, f64::from(f.max_iter), f.radius, f64::from(f.degree)])
+        self.fractal.as_ref().map_or(Vec::new(), |f| match &f.roots {
+            None => vec![0.0, f64::from(f.max_iter), f.radius, f64::from(f.degree)],
+            Some(roots) => {
+                let mut v = vec![1.0, f64::from(f.max_iter), fractal::NEWTON_EPS, 0.0, roots.len() as f64];
+                v.extend(roots.iter().flat_map(|z| [z.re, z.im]));
+                v
+            }
+        })
     }
     /// 同じく、`fStart`・`fStep` の GLSL（GPU に移せない式では空。そのときは予備の画像 [`MeshResult::take_fractal_raster`]）
     pub fn fractal_glsl(&self) -> String {
@@ -606,7 +614,8 @@ impl MeshResult {
             vec![r.w as f64, r.h as f64, r.rect[0], r.rect[1], r.rect[2], r.rect[3]]
         })
     }
-    /// 予備の画像の ν（画素 (i, j) は j·w + i、j = 0 が下端。脱出しなければ −1）
+    /// 予備の画像の ν（画素 (i, j) は j·w + i、j = 0 が下端。脱出しなければ −1）。
+    /// ニュートン法の図（F3）は画素ごとに [根の番号, ν] の 2 つ（着かなければ両方 −1）
     pub fn take_fractal_raster(&mut self) -> Vec<f32> {
         self.fractal.as_mut().and_then(|f| f.raster.as_mut()).map_or(Vec::new(), |r| std::mem::take(&mut r.nu))
     }
@@ -2383,6 +2392,8 @@ pub fn plot(
         return Ok(m);
     }
     equation::set_flat_view(flat);
+    // ニュートン法の根を探す範囲（文書 3 の F3）
+    fractal::set_view_rect([domain[0], domain[1], domain[2], domain[3]]);
     // 座標系の座標面で切る（SL12）: 座標系の式を作っておく（式は compile_chains が座標面の上の式にする）
     if let Some((map, names, order)) = surface_spec.as_ref().filter(|_| space.flat_slice) {
         // 座標系を選んだ式（自動の座標系・写像の行・ほかの座標系）は描かない。同じ座標系の式は、画面が座標系の式を送らずに名前だけを送る
@@ -2407,10 +2418,15 @@ pub fn plot(
             Err(_) => {
                 let rect = [domain[0], domain[1], domain[2], domain[3]];
                 let (w, h) = fractal::fallback_size(rect);
-                (String::new(), Vec::new(), Vec::new(), Some(fractal::escape_raster(&sc.rule, rect, w, h, max_iter, fractal_radius, sc.degree)))
+                let raster = match &sc.roots {
+                    // ニュートン法の図（文書 3 の F3）
+                    Some(roots) => fractal::newton_fallback(&sc.rule, roots, rect, max_iter),
+                    None => fractal::escape_raster(&sc.rule, rect, w, h, max_iter, fractal_radius, sc.degree),
+                };
+                (String::new(), Vec::new(), Vec::new(), Some(raster))
             }
         };
-        Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster })
+        Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots })
     });
     // 2D の切り口の位置でずらした式の、ずらす前の式（画素ごとの描き方の式を作る。文書 10 の SL1）
     let flat_gpu = equation::take_flat_gpu();
@@ -3768,6 +3784,8 @@ struct FractalOut {
     degree: u32,
     /// GPU に移せない式の予備の画像（CPU の基準の実装）
     raster: Option<fractal::EscapeRaster>,
+    /// ニュートン法の図（文書 3 の F3）なら、色を分ける根
+    roots: Option<Vec<num_complex::Complex64>>,
 }
 
 thread_local! {
@@ -3798,6 +3816,25 @@ pub fn escape_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
     match fractal::escape_count_at(&rule, x, y, rule.max_iter, radius, d) {
         Some((n, nu)) => vec![f64::from(n), nu, f64::from(rule.max_iter)],
         None => vec![-1.0, -1.0, f64::from(rule.max_iter)],
+    }
+}
+
+/// ニュートン法の図の 1 点の値（文書 3 の F3。押した点。画面のスレッドの WASM で 1 点だけ）。定義は先に [`definitions`] で渡す。
+/// 結果は [着いた回数 k, ν, N, 根の Re, Im]（N 回までに根に着かなければ [−1, −1, N]）。`@newton` の行でない・誤りなら空
+#[wasm_bindgen]
+pub fn newton_pick(source: &str, param_names: &str, param_values: &[f64], x: f64, y: f64) -> Vec<f64> {
+    let names: Vec<&str> = param_names.split(',').filter(|s| !s.is_empty()).collect();
+    if param_values.len() != 2 * names.len() {
+        return Vec::new();
+    }
+    let consts: eval::Params =
+        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+    let _defs = take_definitions(&consts);
+    let Ok(nr) = fractal::newton_rule_of_line(source, &consts) else { return Vec::new() };
+    let max = f64::from(nr.rule.max_iter);
+    match fractal::newton_at(&nr, x, y) {
+        Some((root, k, nu)) => vec![f64::from(k), nu, max, root.re, root.im],
+        None => vec![-1.0, -1.0, max],
     }
 }
 

@@ -88,13 +88,15 @@ export type RenderMode = 'auto' | 'mesh' | 'gpu'
 
 /**
  * 脱出時間の図の設定（文書 3 の F2・D3。式の ⚙）。脱出半径は計算エンジンに渡す（GPU の描き方では uniform だけが変わる）。
- * 色の周期・ずれ・内側の色は画面だけの値（計算し直さない）。無い項目は既定（256・32・0・黒）
+ * 色の周期・ずれ・内側の色は画面だけの値（計算し直さない）。無い項目は既定（256・32・0・黒）。
+ * ニュートン法の図（F3）は、ずれ（根の色相を回す）・内側の色（着かない点）と fade（明るさが半分になる回数。既定 8）を使う
  */
 export type FractalOptions = {
   radius?: number
   period?: number
   shift?: number
   inside?: string
+  fade?: number
 }
 
 /** ベクトル場の見た目（計画 M8・文書 4 の B3）。古い保存データには無い項目がある */

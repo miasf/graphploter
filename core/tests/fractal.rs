@@ -727,3 +727,233 @@ fn chaos_game_is_fast() {
     assert_eq!(pts.len(), 100_000);
     assert!(ms < 100.0, "{ms} ms");
 }
+
+// ---- F3: ニュートン法の図（根を探す・基準の実装・GLSL・押した点の値） ----
+
+use graph_core::fractal::{newton_at, newton_gpu_of_line, newton_raster, newton_roots, newton_rule_of_line, newton_values, NewtonRule};
+
+const CUBIC: &str = "f(z) = z^3 - 1";
+
+/// 定義の行 `defs` を入れて、行 `line`（`@newton(…)`）の規則を作る
+fn f3_rule(line: &str, defs: &str, list: &[(&str, f64)]) -> Result<NewtonRule, String> {
+    let p = params(list);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    newton_rule_of_line(line, &p)
+}
+
+/// 2D 表示（flat）で行 `source` を描く（表示範囲 [−2, 2]²）
+fn f3_plot(source: &str, defs: &str, names: &str, values: &[f64], flat: bool) -> graph_core::MeshResult {
+    graph_core::definitions(&format!("{defs}\n{source}"));
+    graph_core::plot(
+        source, &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], names, values, "", 3, &[0, 1, 2],
+        &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない: {source}"))
+}
+
+/// 1 の 3 乗根（偏角の順: e^{−2πi/3}, 1, e^{2πi/3}）
+fn cube_roots_of_unity() -> [Complex64; 3] {
+    let w = Complex64::from_polar(1.0, 2.0 * std::f64::consts::PI / 3.0);
+    [w.conj(), Complex64::new(1.0, 0.0), w]
+}
+
+#[test]
+fn newton_cubic_roots() {
+    // f(z) = z³ − 1 の根は 3 つ（1・e^{±2πi/3}。誤差 10⁻¹⁰）。並びは偏角の順
+    let r = f3_rule("@newton(f, 50)", CUBIC, &[]).unwrap();
+    assert_eq!(r.rule.max_iter, 50);
+    // 1 の引き込みの中を拡大した [0.9, 1.1]² でも 3 つ（表示範囲によらない [−4, 4]² の始点も使う。拡大で色相の割り当てが変わらない）
+    for rect in [[-2.0, 2.0, -2.0, 2.0], [-0.1, 0.1, -0.1, 0.1], [0.5, 3.0, -1.0, 1.0], [0.9, 1.1, -0.1, 0.1], [99.0, 101.0, -1.0, 1.0]] {
+        let roots = newton_roots(&r, rect);
+        assert_eq!(roots.len(), 3, "{rect:?}: {roots:?}");
+        for (got, want) in roots.iter().zip(cube_roots_of_unity()) {
+            assert!((got - want).norm() < 1e-10, "{rect:?}: {got} ≠ {want}");
+        }
+        assert_eq!(roots[1].im, 0.0, "実軸の上の根の虚部は 0 にそろえる");
+    }
+    // 重根はまとめる: (z − 1)³ (z + 1) の根は 2 つ
+    let r = f3_rule("@newton(f, 100)", "f(z) = (z - 1)^3 (z + 1)", &[]).unwrap();
+    let roots = newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(roots.len(), 2, "{roots:?}");
+    assert!((roots[0] - 1.0).norm() < 1e-4 && (roots[1] + 1.0).norm() < 1e-10, "{roots:?}");
+    // 根が 16 個を超えたら、表示範囲の中心に近い順に 16 個（sin z の根 kπ）
+    let r = f3_rule("@newton(f, 50)", "f(z) = sin(z)", &[]).unwrap();
+    let roots = newton_roots(&r, [-100.0, 100.0, -1.0, 1.0]);
+    assert_eq!(roots.len(), 16, "{roots:?}");
+    for z in &roots {
+        let k = z.re / std::f64::consts::PI;
+        assert!((k - k.round()).abs() < 1e-9 && k.abs() <= 8.0 + 1e-9 && z.im == 0.0, "{z}");
+    }
+    // 根の無い関数（e^z）は空
+    let r = f3_rule("@newton(f, 50)", "f(z) = exp(z)", &[]).unwrap();
+    assert!(newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]).is_empty());
+}
+
+#[test]
+fn newton_positive_reals_reach_one() {
+    // 実軸の上の正の始点は全部 1 に着く（ニュートン法の z ↦ (2z³ + 1)/(3z²) は正の実軸を正の実軸に移し、1 に収束する）
+    let r = f3_rule("@newton(f, 100)", CUBIC, &[]).unwrap();
+    let roots = newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]);
+    let xs: Vec<f64> = (1..=2000).map(|k| f64::from(k) * 0.01).chain([1e-3, 1e-2, 1e3]).collect();
+    let ys = vec![0.0; xs.len()];
+    let v = newton_values(&r.rule, &roots, &xs, &ys, 100);
+    for (k, x) in xs.iter().enumerate() {
+        assert_eq!(v.root[k], 1, "x = {x}: 根 {} に {} 回", v.root[k], v.count[k]);
+    }
+    // 始点がちょうど根なら k = 0・ν = 0。1 の近くは少ない回数で着く
+    let k1 = xs.iter().position(|&x| x == 1.0).unwrap();
+    assert_eq!((v.count[k1], v.nu[k1]), (0, 0.0));
+    let k2 = xs.iter().position(|&x| (x - 2.0).abs() < 1e-12).unwrap();
+    assert!((3..=6).contains(&v.count[k2]), "x = 2: {} 回", v.count[k2]);
+    assert!(v.nu[k2] <= v.count[k2] as f32 && v.nu[k2] >= v.count[k2] as f32 - 1.0);
+}
+
+#[test]
+fn newton_picture_has_threefold_symmetry() {
+    // 図が 120° 回転で同じ: 画素の中心 q と、q を 120° 回した点の根の番号が、根を 120° 回した対応（i ↦ i + 1）になっている割合が 99 % 以上
+    let r = f3_rule("@newton(f, 100)", CUBIC, &[]).unwrap();
+    let roots = newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]);
+    let (w, h) = (240, 240);
+    let raster = newton_raster(&r.rule, &roots, [-2.0, 2.0, -2.0, 2.0], w, h, 100);
+    let (c, s) = ((2.0 * std::f64::consts::PI / 3.0).cos(), (2.0 * std::f64::consts::PI / 3.0).sin());
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for j in 0..h {
+        for i in 0..w {
+            let (x, y) = (-2.0 + (i as f64 + 0.5) * 4.0 / w as f64, -2.0 + (j as f64 + 0.5) * 4.0 / h as f64);
+            xs.push(c * x - s * y);
+            ys.push(s * x + c * y);
+        }
+    }
+    let turned = newton_values(&r.rule, &roots, &xs, &ys, 100);
+    let mut same = 0;
+    let mut reached = 0;
+    for k in 0..w * h {
+        let a = raster.nu[2 * k] as i32;
+        if a >= 0 {
+            reached += 1;
+        }
+        let want = if a < 0 { -1 } else { (a + 1) % 3 };
+        if turned.root[k] == want {
+            same += 1;
+        }
+    }
+    let rate = f64::from(same) / (w * h) as f64;
+    println!("120° 回した画素の根の番号の対応: {:.3} %（着いた画素 {reached} / {}）", rate * 100.0, w * h);
+    assert!(rate >= 0.99, "{rate}");
+    assert!(reached as usize > w * h * 99 / 100, "ほとんどの画素が根に着く: {reached}");
+}
+
+#[test]
+fn newton_cycles_do_not_reach_a_root() {
+    // f(z) = z³ − 2z + 2: 0 の近くの始点は 0 → 1 → 0 → … の周期 2 に捕まって根に着かない（内側の色）
+    let r = f3_rule("@newton(f, 50)", "f(z) = z^3 - 2z + 2", &[]).unwrap();
+    let roots = newton_roots(&r, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(roots.len(), 3, "{roots:?}");
+    let v = newton_values(&r.rule, &roots, &[0.0, 0.01, 1.0], &[0.0, 0.0, 0.0], 50);
+    assert_eq!(v.root, [-1, -1, -1]);
+    assert_eq!(v.count, [-1, -1, -1]);
+    // f′ = 0 の点（z³ − 1 の 0）は、値が有限でなくなるので着かない
+    let r = f3_rule("@newton(f, 50)", CUBIC, &[]).unwrap();
+    let v = newton_values(&r.rule, &cube_roots_of_unity(), &[0.0], &[0.0], 50);
+    assert_eq!(v.root, [-1]);
+}
+
+#[test]
+fn newton_gpu_keeps_sliders_as_uniforms() {
+    // f(z) = z³ − a: スライダー a は uniform。a を変えても GLSL は同じ。fStart は z₀ = q
+    let p = |a: f64| params(&[("a", a)]);
+    let gpu = |a: f64| {
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse("f(z) = z^3 - a", &p(a)));
+        newton_gpu_of_line("@newton(f, 50)", &p(a), &[]).unwrap()
+    };
+    let (g1, g2) = (gpu(1.0), gpu(2.0));
+    assert_eq!(g1.glsl, g2.glsl);
+    assert_eq!(g1.params, ["a"]);
+    assert_eq!(g2.values, [2.0]);
+    assert!(g1.glsl.contains("vec2 fStart(vec2 q)") && g1.glsl.contains("vec2 fStep(vec2 z, vec2 q)"), "{}", g1.glsl);
+    assert!(g1.glsl.contains("ニュートン法"), "{}", g1.glsl);
+    // 根はスライダーの値で変わる（a = 8 なら 2・2e^{±2πi/3}）
+    let r = f3_rule("@newton(f, 50)", "f(z) = z^3 - a", &[("a", 8.0)]).unwrap();
+    let roots = newton_roots(&r, [-3.0, 3.0, -3.0, 3.0]);
+    for (got, want) in roots.iter().zip(cube_roots_of_unity()) {
+        assert!((got - 2.0 * want).norm() < 1e-10, "{got}");
+    }
+    // 回数 N もスライダーにできる（GLSL に入らない）
+    let r = f3_rule("@newton(f, N)", CUBIC, &[("N", 30.0)]).unwrap();
+    assert_eq!(r.rule.max_iter, 30);
+}
+
+#[test]
+fn newton_errors() {
+    let err = |line: &str, defs: &str| compile(line, defs, &[]).unwrap_err();
+    assert!(err("@newton(g, 50)", CUBIC).contains("ニュートン法の g が関数として定義されていません"));
+    assert!(err("@newton(f, 50)", "f(x, y) = x + y").contains("1 変数の関数にしてください（引数が 2 個あります）"));
+    assert!(err("@newton(f, 50)", "f(z) = conj(z) - 1").contains("conj は使えません"));
+    assert!(err("@newton(f, 50)", "f(z) = abs(z) - 1").contains("abs は使えません"));
+    assert!(err("@newton(f, 50)", "f(z) = z^3 - x").contains("座標 x・y は使えません"));
+    assert!(err("@newton(f, 50)", "f(z) = 3").contains("定数の関数には根がありません"));
+    assert!(err("@newton(f, 2.5)", CUBIC).contains("ニュートン法の回数は整数にしてください"));
+    assert!(err("@newton(f, 0)", CUBIC).contains("ニュートン法の回数は 1〜100000 にしてください"));
+    assert!(err("@newton(f)", CUBIC).contains("newton(f, 50) のように"));
+    assert!(err("@newton(z^3 - 1, 50)", CUBIC).contains("newton(f, 50) のように"));
+}
+
+#[test]
+fn newton_plot_in_2d_and_3d() {
+    // 2D: [1, N, ε, 0, 根の数, 根の Re, Im, …]・GLSL・根の点・説明
+    let m = f3_plot("@newton(f, 50)", CUBIC, "", &[], true);
+    let info = m.fractal_info();
+    assert_eq!(&info[..5], &[1.0, 50.0, 1e-4, 0.0, 3.0]);
+    for (k, want) in cube_roots_of_unity().iter().enumerate() {
+        assert!((Complex64::new(info[5 + 2 * k], info[6 + 2 * k]) - want).norm() < 1e-10, "{info:?}");
+    }
+    assert!(m.fractal_glsl().contains("vec2 fStep(vec2 z, vec2 q)"));
+    assert!(m.fractal_raster_info().is_empty());
+    assert_eq!(m.kind(), "ニュートン法（f(z) = 0・50 回まで・根 3 個）");
+    // 3D: 描かずに説明
+    let m = f3_plot("@newton(f, 50)", CUBIC, "", &[], false);
+    assert!(m.fractal_info().is_empty());
+    assert!(m.kind().contains("ニュートン法の図は 2D 表示で描きます"), "{}", m.kind());
+    // 脱出時間の行は今までどおり [0, N, R, d]
+    let m = f3_plot("@escape(z_0, 100)", MANDELBROT, "z0", &[0.0, 0.0], true);
+    assert_eq!(m.fractal_info(), [0.0, 100.0, 256.0, 2.0]);
+}
+
+#[test]
+fn newton_plot_fallback_image() {
+    // GPU に移せない関数（誤差関数）は予備の画像。画素ごとに [根の番号, ν] の 2 つで、基準の実装と同じ
+    let defs = "f(z) = erf(z) - 0.5";
+    let mut m = f3_plot("@newton(f, 30)", defs, "", &[], true);
+    assert!(m.fractal_glsl().is_empty());
+    assert!(m.kind().contains("粗い画像で描きます"), "{}", m.kind());
+    let info = m.fractal_raster_info();
+    let (w, h) = (info[0] as usize, info[1] as usize);
+    let roots: Vec<Complex64> = m.fractal_info()[5..].chunks(2).map(|c| Complex64::new(c[0], c[1])).collect();
+    assert!(!roots.is_empty());
+    let nu = m.take_fractal_raster();
+    assert_eq!(nu.len(), 2 * w * h);
+    let r = f3_rule("@newton(f, 30)", defs, &[]).unwrap();
+    assert_eq!(nu, newton_raster(&r.rule, &roots, [-2.0, 2.0, -2.0, 2.0], w, h, 30).nu);
+}
+
+#[test]
+fn newton_pick_value() {
+    // 押した点: [k, ν, N, 根の Re, Im]。z₀ = 2 は 1 に着く。z₀ = 0（f′ = 0）は着かない
+    let r = f3_rule("@newton(f, 50)", CUBIC, &[]).unwrap();
+    let (root, k, nu) = newton_at(&r, 2.0, 0.0).unwrap();
+    assert_eq!(root, Complex64::new(1.0, 0.0));
+    let v = newton_values(&r.rule, &cube_roots_of_unity(), &[2.0], &[0.0], 50);
+    assert_eq!((k as i32, nu as f32), (v.count[0], v.nu[0]));
+    graph_core::definitions(CUBIC);
+    let got = graph_core::newton_pick("@newton(f, 50)", "", &[], 2.0, 0.0);
+    assert_eq!(got, [f64::from(k), nu, 50.0, 1.0, 0.0]);
+    graph_core::definitions(CUBIC);
+    assert_eq!(graph_core::newton_pick("@newton(f, 50)", "", &[], 0.0, 0.0), [-1.0, -1.0, 50.0]);
+    // 回数が足りなければ着かない（z₀ = 1000 は 1 回で 1/3 ほどにしか縮まない）
+    graph_core::definitions(CUBIC);
+    assert_eq!(graph_core::newton_pick("@newton(f, 3)", "", &[], 1000.0, 0.0), [-1.0, -1.0, 3.0]);
+    // newton の行でなければ空
+    graph_core::definitions(CUBIC);
+    assert!(graph_core::newton_pick("x + y", "", &[], 0.0, 0.0).is_empty());
+}

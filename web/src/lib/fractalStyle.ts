@@ -1,11 +1,12 @@
 /**
  * 脱出時間の図の設定（文書 3 の F2・D3。式の ⚙）の既定と、保存データ・⚙ の値をそろえる関数。
- * 脱出半径は計算エンジンに渡す。色の周期・ずれ・内側の色は画面だけの値（fractalMaterial.ts の uniform。計算し直さない）
+ * 脱出半径は計算エンジンに渡す。色の周期・ずれ・内側の色は画面だけの値（fractalMaterial.ts の uniform。計算し直さない）。
+ * ニュートン法の図（F3）の明るさの減り方 fade（何回で明るさが半分になるか）も画面だけの値
  */
 import type { FractalOptions } from './types'
 
-/** 既定: 脱出半径 256（なめらかな色のむらが少ない）・色相の環を 32 回で 1 周・ずれ 0・内側は黒 */
-export const FRACTAL_DEFAULTS = { radius: 256, period: 32, shift: 0, inside: '#000000' } as const
+/** 既定: 脱出半径 256（なめらかな色のむらが少ない）・色相の環を 32 回で 1 周・ずれ 0・内側は黒・ニュートン法は 8 回で明るさが半分 */
+export const FRACTAL_DEFAULTS = { radius: 256, period: 32, shift: 0, inside: '#000000', fade: 8 } as const
 
 /** 脱出半径の範囲（2 より小さいとマンデルブロ集合の外の点も脱出しない。大きすぎると 32 ビットの |z|² があふれる） */
 export const FRACTAL_RADIUS_MIN = 2
@@ -15,6 +16,7 @@ export interface FractalLook {
   period: number
   shift: number
   inside: string
+  fade: number
 }
 
 const num = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -25,6 +27,7 @@ export function fractalLook(o: FractalOptions | undefined): FractalLook {
     period: num(o?.period) && o.period > 0 ? o.period : FRACTAL_DEFAULTS.period,
     shift: num(o?.shift) ? o.shift - Math.floor(o.shift) : FRACTAL_DEFAULTS.shift,
     inside: typeof o?.inside === 'string' && /^#[0-9a-fA-F]{6}$/.test(o.inside) ? o.inside.toLowerCase() : FRACTAL_DEFAULTS.inside,
+    fade: num(o?.fade) && o.fade > 0 ? o.fade : FRACTAL_DEFAULTS.fade,
   }
 }
 
@@ -43,5 +46,6 @@ export function savedFractal(o: unknown): FractalOptions | undefined {
   if (num(s.period) && look.period !== FRACTAL_DEFAULTS.period) out.period = look.period
   if (num(s.shift) && look.shift !== FRACTAL_DEFAULTS.shift) out.shift = look.shift
   if (typeof s.inside === 'string' && look.inside !== FRACTAL_DEFAULTS.inside) out.inside = look.inside
+  if (num(s.fade) && look.fade !== FRACTAL_DEFAULTS.fade) out.fade = look.fade
   return Object.keys(out).length > 0 ? out : undefined
 }

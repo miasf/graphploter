@@ -2497,8 +2497,8 @@
             </label>
           {/if}
           {:else}
-          <!-- 脱出時間の図（文書 3 の F2）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える） -->
-          {#if !/^脱出時間/.test(item.kind ?? '')}
+          <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える） -->
+          {#if !/^(脱出時間|ニュートン法)/.test(item.kind ?? '')}
           <div class="sliders">
             <span class="label">面の濃さ</span>
             <input
@@ -2815,6 +2815,34 @@
             <p class="hint">
               色は、飛んでいくまでの回数 ν を周期で割った小数部で色相の環を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
               脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します
+            </p>
+          {/if}
+          <!-- ニュートン法の図（文書 3 の F3）: 明るさの減り方・色のずれ・着かない点の色（どれも計算し直さない）。長い説明は最後 -->
+          {#if onFractal && /^ニュートン法/.test(item.kind ?? '')}
+            {@const look = fractalLook(item.fractal)}
+            <div class="sliders">
+              <span class="label">明るさ</span>
+              <input type="range" min="1" max="64" step="1" value={look.fade} aria-label="明るさの減り方（何回で明るさが半分になるか）"
+                oninput={(e) => onFractal({ fade: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={look.fade} label="明るさが半分になる回数" suffix=" 回" min={0.1} max={100000} onChange={(v) => onFractal({ fade: v })} />
+              </span>
+            </div>
+            <div class="sliders">
+              <span class="label">色のずれ</span>
+              <input type="range" min="0" max="1" step="0.01" value={look.shift} aria-label="色のずれ"
+                oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={look.shift} label="色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
+              </span>
+            </div>
+            <div class="row wrap">
+              <span class="label">着かない点</span>
+              <ColorPicker value={look.inside} onChange={(c) => onFractal({ inside: c })} />
+            </div>
+            <p class="hint">
+              画素の点を始点にニュートン法 z − f(z)/f′(z) をくり返し、着いた根で色相を分けます（根を偏角の順に並べて等分）。着くまでの回数が多いほど暗く、
+              「明るさ」の回数で半分ほどになります。N 回で根に着かない点は「着かない点」の色。根の位置には点を描きます。点を押すと、着いた根と回数を出します
             </p>
           {/if}
           {#if onIfsPoints && (item.ifsPoints || /^IFS（.*カオス・ゲーム/.test(item.kind ?? ''))}
