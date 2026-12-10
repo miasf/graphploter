@@ -178,6 +178,8 @@ pub struct MeshResult {
     fractal: Option<Box<FractalOut>>,
     /// 3D のフラクタル（文書 3 の I3。[`fractal3d::Shape3::info`]）。無ければ空
     fractal3d: Vec<f64>,
+    /// 2D 表示の敷き詰めの図（文書 3 の Y1。`@tiling` の行だけ）
+    tiling: Option<Box<hyperbolic::TilingScene>>,
     /// 定数の式の値（文書 2 の V0。[`value::flatten`] の並び）。座標を使う式では空
     values: Vec<f64>,
     /// 点での方向微分の確かめ（文書 2 の W1）。点での方向微分を使わない式では None
@@ -404,6 +406,7 @@ impl MeshResult {
             raster: None,
             fractal: None,
             fractal3d: Vec::new(),
+            tiling: None,
             values: Vec::new(),
             ddir: None,
             contour: None,
@@ -622,6 +625,10 @@ impl MeshResult {
                 v
             }
         })
+    }
+    /// 敷き詰めの図（文書 3 の Y1）の材質の値（[`hyperbolic::TilingScene::info`] の並び）。無ければ空
+    pub fn tiling_info(&self) -> Vec<f64> {
+        self.tiling.as_ref().map_or(Vec::new(), |t| t.info())
     }
     /// 脱出時間の図が、ジュリア集合の小窓（文書 3 の F4）に使える行か（初項が座標を使わず規則が座標を使う・GPU で描ける）
     pub fn fractal_julia(&self) -> bool {
@@ -1358,6 +1365,7 @@ pub fn coord_grid(
         raster: None,
         fractal: None,
         fractal3d: Vec::new(),
+        tiling: None,
         values: Vec::new(),
         ddir: None,
         contour: None,
@@ -2409,6 +2417,7 @@ fn plot_body(
     // フラクタルの行だけが使う定義の名前（文書 3 の F7 の 2。[`fractal_defs`]。この plot の 1 回だけ効く）
     fractal::set_fractal_defs(FRACTAL_DEFS.with(|c| c.take()));
     let _ = fractal::take_scene();
+    let _ = hyperbolic::take_tiling();
     let _ = ifs::take_last();
     let _ = ifs::take_shades();
     // 双曲平面の模型（文書 3 の Y0。[`hyperbolic_style`]）。定義の展開より前に決める
@@ -2582,6 +2591,8 @@ fn plot_body(
     let plot = compiled.map_err(|e| JsError::new(&e))?;
     // 脱出時間の図（文書 3 の F2。2D 表示の `@escape` の行だけ。GPU に移せない式は、表示範囲の予備の画像を CPU で作る）
     let scene = fractal::take_scene().filter(|_| flat);
+    // 敷き詰めの図（文書 3 の Y1。2D 表示の `@tiling` の行だけ）
+    let tiling_out = hyperbolic::take_tiling().filter(|_| flat).map(Box::new);
     // 次元を測る（文書 3 の I4）: 脱出時間の図は、表示範囲を覆う正方形の基準の実装の画像で境目を探す
     let escape_dimension = scene.as_ref().filter(|_| flags & FLAG_DIMENSION != 0).map(|sc| {
         let n = boxdim::escape_size(sc.rule.max_iter);
@@ -3400,6 +3411,7 @@ fn plot_body(
             equation::Plot::Distance(d) if !flat => d.shape.info(),
             _ => Vec::new(),
         },
+        tiling: tiling_out,
         values,
         ddir,
         contour,
@@ -4211,6 +4223,29 @@ pub fn escape_pick(source: &str, param_names: &str, param_values: &[f64], x: f64
     match fractal::escape_count_at(&rule, x, y, rule.max_iter, radius, d) {
         Some((n, nu)) => vec![f64::from(n), nu, f64::from(rule.max_iter)],
         None => vec![-1.0, -1.0, f64::from(rule.max_iter)],
+    }
+}
+
+/// 敷き詰めの図の 1 点の値（文書 3 の Y1。押した点。画面のスレッドの WASM で 1 点だけ）。定義は先に [`definitions`] で渡す。
+/// 模型は 0 円板・1 上半平面。結果は [基本の三角形に入ったか（0・1）, 鏡映の偶奇, 多角形の中心と原点の多角形の中心の距離, 内接円の半径,
+/// 幾何（−1 双曲・0 平面・1 球）, 折り返しの組の数]。双曲で円板（上半平面）の外なら [−1]。`@tiling` の行でない・誤りなら空
+#[wasm_bindgen]
+pub fn tiling_pick(source: &str, param_names: &str, param_values: &[f64], x: f64, y: f64, model: u32) -> Vec<f64> {
+    let names: Vec<&str> = param_names.split(',').filter(|s| !s.is_empty()).collect();
+    if param_values.len() != 2 * names.len() {
+        return Vec::new();
+    }
+    let consts: eval::Params =
+        names.iter().enumerate().map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1]))).collect();
+    let _defs = take_definitions(&consts);
+    hyperbolic::set_model(model);
+    let scene = hyperbolic::tiling_scene(source, &consts);
+    hyperbolic::set_model(0);
+    let Ok(scene) = scene else { return Vec::new() };
+    let t = &scene.tiling;
+    match scene.pixel(num_complex::Complex64::new(x, y), hyperbolic::FOLD_LIMIT) {
+        None => vec![-1.0],
+        Some(f) => vec![if f.done { 1.0 } else { 0.0 }, f64::from(f.parity), t.dist0(f.center), t.inradius(), t.curvature.g(), f64::from(f.steps)],
     }
 }
 
@@ -9001,6 +9036,7 @@ impl Shape {
             raster: None,
             fractal: None,
             fractal3d: Vec::new(),
+            tiling: None,
             values: self.values.clone(),
             ddir: self.ddir.clone(),
             contour: self.contour.clone(),
@@ -9160,6 +9196,7 @@ impl CapSource {
             raster: None,
             fractal: None,
             fractal3d: Vec::new(),
+            tiling: None,
             values: Vec::new(),
             ddir: None,
             contour: None,

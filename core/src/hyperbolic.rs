@@ -246,28 +246,35 @@ fn text(v: f64) -> String {
     if s == "-0" { "0".into() } else { s.into() }
 }
 
-/// 点の入力（複素数か組 (x, y)）を円板の点にする（上半平面の模型なら $\operatorname{Im} w > 0$ を確かめてから移す）
-fn read_point(e: &Expr, params: &Params, usage: &str, model: Model) -> Result<C, String> {
-    let value = |e: &Expr| -> Result<C, String> {
-        let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| usage.to_string())?;
-        crate::expand::note_params(p.used_params());
-        let mut o = [C::new(0.0, 0.0)];
-        p.eval_batch(&[], &mut o);
-        if !(o[0].re.is_finite() && o[0].im.is_finite()) {
-            return Err(usage.into());
-        }
-        Ok(o[0])
-    };
-    let w = match e {
+/// 数の入力（スライダーを含む定数の式）の値。有限でなければ `usage` の誤り
+fn read_value(e: &Expr, params: &Params, usage: &str) -> Result<C, String> {
+    let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| usage.to_string())?;
+    crate::expand::note_params(p.used_params());
+    let mut o = [C::new(0.0, 0.0)];
+    p.eval_batch(&[], &mut o);
+    if !(o[0].re.is_finite() && o[0].im.is_finite()) {
+        return Err(usage.into());
+    }
+    Ok(o[0])
+}
+
+/// 点の入力（複素数か組 (x, y)）の値（模型では写さない）
+fn read_complex(e: &Expr, params: &Params, usage: &str) -> Result<C, String> {
+    match e {
         Expr::Tuple(items) if items.len() == 2 => {
-            let (x, y) = (value(&items[0])?, value(&items[1])?);
+            let (x, y) = (read_value(&items[0], params, usage)?, read_value(&items[1], params, usage)?);
             if x.im != 0.0 || y.im != 0.0 {
                 return Err(usage.into());
             }
-            C::new(x.re, y.re)
+            Ok(C::new(x.re, y.re))
         }
-        _ => value(e)?,
-    };
+        _ => read_value(e, params, usage),
+    }
+}
+
+/// 点の入力（複素数か組 (x, y)）を円板の点にする（上半平面の模型なら $\operatorname{Im} w > 0$ を確かめてから移す）
+fn read_point(e: &Expr, params: &Params, usage: &str, model: Model) -> Result<C, String> {
+    let w = read_complex(e, params, usage)?;
     match model {
         Model::Disc => {
             if w.norm() < 1.0 {
@@ -402,7 +409,7 @@ pub fn hyperbolic_line(source: &str, params: &Params) -> Result<crate::equation:
 }
 
 /// 描く行の名前（式の中では使えない）
-pub const LINE_NAMES: &[&str] = &["hline", "hseg", "hpolygon", "hcircle"];
+pub const LINE_NAMES: &[&str] = &["hline", "hseg", "hpolygon", "hcircle", "tiling"];
 
 /// 値の関数の名前（式の中で使える。[`expand_value`]）
 pub const VALUE_NAMES: &[&str] = &["hdist", "hangle"];
@@ -490,6 +497,580 @@ pub fn complex_point(e: Expr) -> Expr {
         }
         e => e,
     }
+}
+
+// ---- 敷き詰め {p, q}（文書 3 の Y1） ----
+//
+// 正 p 角形を、どの頂点にも q 枚が集まるように敷き詰める。基本の三角形（角 π/p が原点・π/q が多角形の頂点 v・π/2 が辺の中点 m）の
+// 3 本の鏡: 実軸・偏角 π/p の直線 L・3 本目の鏡 M（多角形の辺。中心 (c, 0)・半径 r の円、平面では直線 Re z = c）。
+// 1/p + 1/q < 1/2 なら双曲平面（ポアンカレ円板）、= 1/2 なら平面、> 1/2 なら球（立体射影で平面に写す）。
+//
+// 3 つの幾何を 1 つの式で扱う: 計量 λ(z) = 2/(1 + g|z|²)（g = −1 双曲・0 平面・1 球）、点 a を原点へ運ぶ等長変換
+// T_a(z) = (z − a)/(1 + g ā z)（双曲では Y0 の to_origin と同じ）。T_a′(a) は正の実数なので a での向きを変えない。
+//
+// 画素ごとの折り返し（[`Tiling::fold`]。材質 web/src/lib/tilingMaterial.ts の GLSL と同じ手順）:
+// 1. 原点の 2 枚の鏡（実軸と L）: 偏角を π/p ごとの扇に分け、何番目の扇か k で一度に扇 [0, π/p] へ折る（k 回の鏡映。偶奇は k の偶奇）
+// 2. M の内側（基本の三角形の側）なら終わり
+// 3. 頂点 v の周りの 2 枚の鏡（L と M）: T_v で v を原点に移すと 2 枚とも原点を通る直線になるので、同じく π/q ごとの扇で一度に折って戻す
+// どちらの折り返しも、点と基本の三角形を隔てる鏡でだけ映すのと同じなので、回数は頂点の数 q によらず、多角形の層の数ほど。
+// 平面の敷き詰めは、先に平行移動の格子で原点の近くへ寄せる（平行移動は鏡映 2 回なので偶奇は変わらない）。
+
+/// 敷き詰めの幾何（$\frac1p + \frac1q$ と $\frac12$ の大小）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Curvature {
+    /// $\frac1p + \frac1q < \frac12$（ポアンカレ円板）
+    Hyperbolic,
+    /// $= \frac12$（$\{4, 4\}$・$\{3, 6\}$・$\{6, 3\}$）
+    Flat,
+    /// $> \frac12$（正多面体などを立体射影で平面に）
+    Spherical,
+}
+
+impl Curvature {
+    /// 計量 $\lambda(z) = \dfrac{2}{1 + g\lvert z\rvert^2}$ の $g$
+    pub fn g(self) -> f64 {
+        match self {
+            Curvature::Hyperbolic => -1.0,
+            Curvature::Flat => 0.0,
+            Curvature::Spherical => 1.0,
+        }
+    }
+}
+
+/// 折り返しの回数の上限（原点の折り返しと頂点の折り返しの組の数）。止まった画素は灰色で描く（文書 3 の 6 章「Y1 の縁の近く」）
+pub const FOLD_LIMIT: u32 = 200;
+
+/// 平面の敷き詰めの辺の長さ（ふつうの長さ。計量 λ = 2 では 1）
+pub const FLAT_EDGE: f64 = 0.5;
+
+/// 敷き詰め $\{p, q\}$ の基本の三角形と鏡（[`Tiling::new`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Tiling {
+    pub p: u64,
+    pub q: u64,
+    pub curvature: Curvature,
+    /// 3 本目の鏡 M の中心 $(c, 0)$ と半径 $r$（平面では直線 $\operatorname{Re} z = c$、$r = 0$）
+    pub c: f64,
+    pub r: f64,
+    /// 多角形の頂点（偏角 $\pi/p$ の直線の上）と辺の中点（実軸の上）
+    pub v: C,
+    pub m: C,
+    /// 頂点の折り返しの扇: $T_v$ で写した座標で、多角形の中心へ向かう向き $a_1$（偏角）と、辺の中点の側へ回る向き $s = \pm 1$
+    pub va: f64,
+    pub vs: f64,
+    /// 平面の敷き詰めの平行移動の格子の基底（双曲・球では 0）
+    pub l1: C,
+    pub l2: C,
+}
+
+/// 1 点の折り返しの結果（[`Tiling::fold`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fold {
+    /// 基本の三角形の中に移した点
+    pub z: C,
+    /// 鏡映の回数の偶奇（市松模様）
+    pub parity: u32,
+    /// 同じ等長変換で原点（多角形の中心）を移した点。元の点を含む多角形の中心と原点との距離は、これと原点の距離に等しい
+    pub center: C,
+    /// 頂点の折り返しまで進んだ組の数
+    pub steps: u32,
+    /// 上限の回数の中で基本の三角形に入ったか
+    pub done: bool,
+}
+
+/// 原点の周りの扇での折り返し: $u$ の偏角を $a_1$ から向き $s$ で測り、幅 $w$ の扇の何番目か $k$ を出して扇 $[0, w]$ に折る。
+/// 同じ等長変換を `wp` にも当てる。$2\pi / w$ は偶数（$2p$・$2q$）なので、扇の番号の偶奇がそのまま鏡映の回数の偶奇
+fn wedge(u: C, a1: f64, s: f64, w: f64, wp: C) -> (C, u32, C) {
+    if u.norm_sqr() == 0.0 {
+        return (u, 0, wp);
+    }
+    let th = (s * (u.arg() - a1)).rem_euclid(std::f64::consts::TAU);
+    let k = (th / w).floor();
+    let odd = k.rem_euclid(2.0) >= 1.0;
+    let turn = |t: f64| if odd { (k + 1.0) * w - t } else { t - k * w };
+    let out = C::from_polar(u.norm(), a1 + s * turn(th));
+    let wp = if wp.norm_sqr() == 0.0 { wp } else { C::from_polar(wp.norm(), a1 + s * turn(s * (wp.arg() - a1))) };
+    (out, k as u32, wp)
+}
+
+impl Tiling {
+    /// $\{p, q\}$（$p, q \ge 2$）。3 本目の鏡の中心と半径（$a = \pi/p$、$b = \pi/q$）:
+    /// 双曲 $r = \dfrac{\sin a}{\sqrt{\cos^2 b - \sin^2 a}}$・$c = \dfrac{\cos b}{\sqrt{\cos^2 b - \sin^2 a}}$（$c^2 - r^2 = 1$。単位円に直交）、
+    /// 球は根号の中の符号と $c$ の符号が逆（$c^2 - r^2 = -1$。大円の像。$c < 0$）、平面は直線 $\operatorname{Re} z = \frac{1}{4}\cot a$（辺の長さ [`FLAT_EDGE`]）
+    pub fn new(p: u64, q: u64) -> Result<Tiling, String> {
+        if p < 2 || q < 2 {
+            return Err(format!("tiling(p, q) の p・q は 2 以上の整数にしてください（{{{p}, {q}}}）"));
+        }
+        let (a, b) = (PI / p as f64, PI / q as f64);
+        let curvature = match (u128::from(p) * u128::from(q)).cmp(&(2 * (u128::from(p) + u128::from(q)))) {
+            std::cmp::Ordering::Greater => Curvature::Hyperbolic,
+            std::cmp::Ordering::Equal => Curvature::Flat,
+            std::cmp::Ordering::Less => Curvature::Spherical,
+        };
+        // cos²b − sin²a = cos(a + b) cos(b − a)
+        let (c, r, m, v) = match curvature {
+            Curvature::Hyperbolic => {
+                let den = ((a + b).cos() * (b - a).cos()).sqrt();
+                let (r, c) = (a.sin() / den, b.cos() / den);
+                // 頂点: 偏角 a の直線と円の交点 t² − 2tc cos a + 1 = 0 の小さい根（根の積が 1）
+                let ca = c * a.cos();
+                let t = 1.0 / (ca + (ca * ca - 1.0).max(0.0).sqrt());
+                (c, r, 1.0 / (c + r), C::from_polar(t, a))
+            }
+            Curvature::Spherical => {
+                // 大円の像は |c|² = r² − 1。角の条件は c の符号によらないので、原点の面の辺になる側（c < 0。辺の中点 m = c + r が小さい）を選ぶ
+                // （c > 0 は反対側の面の辺の大円で、扇の中の領域が大きな三角形になる）
+                let den = (-(a + b).cos() * (b - a).cos()).sqrt();
+                let (r, c) = (a.sin() / den, -b.cos() / den);
+                let ca = c * a.cos();
+                let t = ca + (ca * ca + 1.0).sqrt();
+                (c, r, c + r, C::from_polar(t, a))
+            }
+            Curvature::Flat => {
+                let h = FLAT_EDGE / 2.0 / a.tan();
+                (h, 0.0, h, C::from_polar(h / a.cos(), a))
+            }
+        };
+        let mut t = Tiling { p, q, curvature, c, r, v, m: C::new(m, 0.0), va: 0.0, vs: 1.0, l1: C::new(0.0, 0.0), l2: C::new(0.0, 0.0) };
+        let (u0, um) = (t.move_to(v, C::new(0.0, 0.0)), t.move_to(v, t.m));
+        t.va = u0.arg();
+        t.vs = if (um / u0).arg() < 0.0 { -1.0 } else { 1.0 };
+        if curvature == Curvature::Flat {
+            // 平行移動の格子: 正方形・正三角形は辺のベクトル、正六角形は隣の中心へのベクトル
+            let vk = |k: u64| v * C::from_polar(1.0, 2.0 * PI * k as f64 / p as f64);
+            (t.l1, t.l2) = if p == 6 { (t.m * 2.0, t.m * 2.0 * C::from_polar(1.0, PI / 3.0)) } else { (vk(1) - vk(0), vk(2) - vk(1)) };
+        }
+        Ok(t)
+    }
+
+    /// 点 $a$ を原点へ運ぶ等長変換 $T_a(z) = \dfrac{z - a}{1 + g\bar a z}$
+    pub fn move_to(&self, a: C, z: C) -> C {
+        (z - a) / (C::new(1.0, 0.0) + self.curvature.g() * a.conj() * z)
+    }
+
+    /// その逆 $T_a^{-1}(u) = \dfrac{u + a}{1 - g\bar a u}$
+    pub fn move_from(&self, a: C, u: C) -> C {
+        (u + a) / (C::new(1.0, 0.0) - self.curvature.g() * a.conj() * u)
+    }
+
+    /// 計量の大きさ $\lambda(z) = \dfrac{2}{1 + g\lvert z\rvert^2}$
+    pub fn lambda(&self, z: C) -> f64 {
+        2.0 / (1.0 + self.curvature.g() * z.norm_sqr())
+    }
+
+    /// 原点からの距離（双曲 $2\operatorname{artanh}\lvert z\rvert$・球 $2\arctan\lvert z\rvert$・平面 $2\lvert z\rvert$）
+    pub fn dist0(&self, z: C) -> f64 {
+        match self.curvature {
+            Curvature::Hyperbolic => 2.0 * z.norm().atanh(),
+            Curvature::Spherical => 2.0 * z.norm().atan(),
+            Curvature::Flat => 2.0 * z.norm(),
+        }
+    }
+
+    /// 3 本目の鏡 M の、基本の三角形の側にあるか
+    pub fn inside(&self, z: C) -> bool {
+        match self.curvature {
+            Curvature::Hyperbolic => (z - self.c).norm() >= self.r,
+            Curvature::Spherical => (z - self.c).norm() <= self.r,
+            Curvature::Flat => z.re <= self.c,
+        }
+    }
+
+    /// M までのふつうの距離（基本の三角形の中の点で。辺の線の太さに使う）
+    pub fn edge_gap(&self, z: C) -> f64 {
+        match self.curvature {
+            Curvature::Flat => (z.re - self.c).abs(),
+            _ => ((z - self.c).norm() - self.r).abs(),
+        }
+    }
+
+    /// 平面の敷き詰めで、$z$ に近い格子の点（双曲・球では 0）
+    pub fn lattice(&self, z: C) -> C {
+        if self.curvature != Curvature::Flat {
+            return C::new(0.0, 0.0);
+        }
+        let det = self.l1.re * self.l2.im - self.l1.im * self.l2.re;
+        let s = ((z.re * self.l2.im - z.im * self.l2.re) / det).round();
+        let t = ((self.l1.re * z.im - self.l1.im * z.re) / det).round();
+        self.l1 * s + self.l2 * t
+    }
+
+    /// 多角形の内接円の半径（原点と辺の中点の距離）
+    pub fn inradius(&self) -> f64 {
+        self.dist0(self.m)
+    }
+
+    /// 辺の長さ（双曲 $\cosh\frac{\ell}{2} = \frac{\cos(\pi/p)}{\sin(\pi/q)}$、球は $\cos\frac{\ell}{2}$、平面は計量 λ = 2 で測った [`FLAT_EDGE`]）
+    pub fn edge_length(&self) -> f64 {
+        let ratio = (PI / self.p as f64).cos() / (PI / self.q as f64).sin();
+        match self.curvature {
+            Curvature::Hyperbolic => 2.0 * ratio.acosh(),
+            Curvature::Spherical => 2.0 * ratio.clamp(-1.0, 1.0).acos(),
+            Curvature::Flat => 2.0 * FLAT_EDGE,
+        }
+    }
+
+    /// 点 $z$ を基本の三角形に折り返す（上限 `max` 組。材質の GLSL と同じ手順）
+    pub fn fold(&self, z: C, max: u32) -> Fold {
+        let shift = self.lattice(z);
+        let (mut z, mut wp, mut parity) = (z - shift, -shift, 0u32);
+        let (wa, wb) = (PI / self.p as f64, PI / self.q as f64);
+        for steps in 0..=max {
+            let (z1, k1, w1) = wedge(z, 0.0, 1.0, wa, wp);
+            (z, wp) = (z1, w1);
+            parity += k1;
+            if self.inside(z) {
+                return Fold { z, parity: parity % 2, center: wp, steps, done: true };
+            }
+            if steps == max || !(z.norm_sqr() < 1e300) {
+                break;
+            }
+            let (u, k2, uw) = wedge(self.move_to(self.v, z), self.va, self.vs, wb, self.move_to(self.v, wp));
+            (z, wp) = (self.move_from(self.v, u), self.move_from(self.v, uw));
+            parity += k2;
+            // どちらの扇でも動かなかった: 丸めの分だけ M の外に見えているだけ（3 本の鏡の正しい側にいる）
+            if k1 == 0 && k2 == 0 {
+                return Fold { z, parity: parity % 2, center: wp, steps, done: true };
+            }
+        }
+        Fold { z, parity: parity % 2, center: wp, steps: max, done: false }
+    }
+}
+
+/// 2D の画素ごとの敷き詰めの図（[`tiling_line`] が作り、`plot` が [`take_tiling`] で受け取る）
+#[derive(Debug, Clone, PartialEq)]
+pub struct TilingScene {
+    pub tiling: Tiling,
+    /// 動かす点 $a$（円板の点。多角形の中心が $a$ に来る: 画素の点に $T_a$ を当ててから折る）
+    pub a: C,
+    /// 模型（双曲の敷き詰めだけ。平面・球はいつも円板の座標のまま）
+    pub model: Model,
+}
+
+impl TilingScene {
+    /// 画面の点（模型の座標）の折り返し。双曲で円板（上半平面）の外なら None
+    pub fn pixel(&self, q: C, max: u32) -> Option<Fold> {
+        let t = &self.tiling;
+        let z = match (t.curvature, self.model) {
+            (Curvature::Hyperbolic, Model::Upper) if q.im > 0.0 => from_upper_half(q),
+            (Curvature::Hyperbolic, Model::Upper) => return None,
+            (Curvature::Hyperbolic, Model::Disc) if q.norm_sqr() >= 1.0 => return None,
+            _ => q,
+        };
+        Some(t.fold(t.move_to(self.a, z), max))
+    }
+
+    /// 材質の uniform の値（`lib.rs` の `tiling_info`。tilingMaterial.ts の `tilingInfo` が読む）:
+    /// [g, π/p, π/q, c, r, v の Re, Im, a₁, s, a の Re, Im, 模型（0 円板・1 上半平面）, 折り返しの上限, 内接円の半径, 格子 l₁ の Re, Im, l₂ の Re, Im, p, q]
+    pub fn info(&self) -> Vec<f64> {
+        let t = &self.tiling;
+        vec![
+            t.curvature.g(),
+            PI / t.p as f64,
+            PI / t.q as f64,
+            t.c,
+            t.r,
+            t.v.re,
+            t.v.im,
+            t.va,
+            t.vs,
+            self.a.re,
+            self.a.im,
+            if self.model == Model::Upper { 1.0 } else { 0.0 },
+            f64::from(FOLD_LIMIT),
+            t.inradius(),
+            t.l1.re,
+            t.l1.im,
+            t.l2.re,
+            t.l2.im,
+            t.p as f64,
+            t.q as f64,
+        ]
+    }
+}
+
+thread_local! {
+    /// 今の `plot` の敷き詰めの図（[`tiling_line`] が 2D 表示で入れる）
+    static TILING: std::cell::RefCell<Option<TilingScene>> = const { std::cell::RefCell::new(None) };
+}
+
+/// [`tiling_line`] が作った図を取り出す（`plot` が、コンパイルの前に空にし、後で受け取る）
+pub fn take_tiling() -> Option<TilingScene> {
+    TILING.with(|s| s.borrow_mut().take())
+}
+
+/// 3 次元の点（双曲面 $x^2 + y^2 - t^2 = -1$・単位球・平面 $t = 0$）
+type V3 = [f64; 3];
+
+fn sub3(a: V3, b: V3) -> V3 {
+    [a[0] - b[0], a[1] - b[1], a[2] - b[2]]
+}
+
+fn cross3(a: V3, b: V3) -> V3 {
+    [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+}
+
+impl Tiling {
+    /// 双曲面・球の内積（双曲は $x_1y_1 + x_2y_2 - x_3y_3$）。平面はふつうの内積
+    fn form(&self, a: V3, b: V3) -> f64 {
+        let s = if self.curvature == Curvature::Hyperbolic { -1.0 } else { 1.0 };
+        a[0] * b[0] + a[1] * b[1] + s * a[2] * b[2]
+    }
+
+    /// 平面の点を 3 次元へ（双曲 $\frac{(2z,\, 1 + \lvert z\rvert^2)}{1 - \lvert z\rvert^2}$・球 $\frac{(2z,\, 1 - \lvert z\rvert^2)}{1 + \lvert z\rvert^2}$・平面 $(z, 0)$）
+    fn lift(&self, z: C) -> V3 {
+        let n = z.norm_sqr();
+        match self.curvature {
+            Curvature::Hyperbolic => [2.0 * z.re / (1.0 - n), 2.0 * z.im / (1.0 - n), (1.0 + n) / (1.0 - n)],
+            Curvature::Spherical => [2.0 * z.re / (1.0 + n), 2.0 * z.im / (1.0 + n), (1.0 - n) / (1.0 + n)],
+            Curvature::Flat => [z.re, z.im, 0.0],
+        }
+    }
+
+    /// 3 次元の点を平面へ（双曲・球 $\frac{x_1 + i x_2}{1 + x_3}$）。球の $x_3 = -1$（無限遠）は無限大
+    fn drop3(&self, x: V3) -> C {
+        match self.curvature {
+            Curvature::Flat => C::new(x[0], x[1]),
+            // 球の無限遠（南極）は、丸めで 1 + x₃ が 0 にならないので、ここで無限大にする
+            Curvature::Spherical if 1.0 + x[2] < 1e-12 => C::new(f64::INFINITY, f64::INFINITY),
+            _ => C::new(x[0], x[1]) / (1.0 + x[2]),
+        }
+    }
+
+    /// 点 $a$ と $b$ を通る測地線についての鏡映
+    fn reflect3(&self, a: V3, b: V3, x: V3) -> V3 {
+        if self.curvature == Curvature::Flat {
+            let d = sub3(b, a);
+            let w = sub3(x, a);
+            let k = 2.0 * (w[0] * d[0] + w[1] * d[1]) / (d[0] * d[0] + d[1] * d[1]);
+            return [a[0] + k * d[0] - w[0], a[1] + k * d[1] - w[1], 0.0];
+        }
+        let mut n = cross3(a, b);
+        if self.curvature == Curvature::Hyperbolic {
+            // 双曲面の内積で a・b に直交する向き（J(a × b)。J = diag(1, 1, −1)）
+            n[2] = -n[2];
+        }
+        let k = 2.0 * self.form(x, n) / self.form(n, n);
+        [x[0] - k * n[0], x[1] - k * n[1], x[2] - k * n[2]]
+    }
+
+    /// 2 点の距離（双曲 $\operatorname{arcosh}(-\langle a, b\rangle)$・球 $\arccos\langle a, b\rangle$・平面は計量 λ = 2 の長さ）
+    fn dist3(&self, a: V3, b: V3) -> f64 {
+        match self.curvature {
+            Curvature::Hyperbolic => (-self.form(a, b)).max(1.0).acosh(),
+            Curvature::Spherical => self.form(a, b).clamp(-1.0, 1.0).acos(),
+            Curvature::Flat => 2.0 * (a[0] - b[0]).hypot(a[1] - b[1]),
+        }
+    }
+
+    /// $a$ から $b$ への測地線の点（両端を含む。間隔は `step` 以下）
+    fn geodesic3(&self, a: V3, b: V3, step: f64) -> Vec<V3> {
+        let l = self.dist3(a, b);
+        let n = if self.curvature == Curvature::Flat { 1 } else { ((l / step).ceil() as usize).max(1) };
+        let s = |x: f64| match self.curvature {
+            Curvature::Hyperbolic => x.sinh(),
+            Curvature::Spherical => x.sin(),
+            Curvature::Flat => x,
+        };
+        (0..=n)
+            .map(|k| {
+                let t = k as f64 / n as f64;
+                if l == 0.0 || self.curvature == Curvature::Flat {
+                    return [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 0.0];
+                }
+                let (u, w) = (s((1.0 - t) * l) / s(l), s(t * l) / s(l));
+                [u * a[0] + w * b[0], u * a[1] + w * b[1], u * a[2] + w * b[2]]
+            })
+            .collect()
+    }
+}
+
+/// 幅優先で広げた多角形（[`tiling_polygons`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct TilePolygon {
+    /// 中心・頂点（円板・平面の座標。球の無限遠は無限大）
+    pub center: C,
+    pub vertices: Vec<C>,
+    /// 同じ頂点と辺の中点の 3 次元の点（双曲面・単位球・平面）
+    pub lifted: Vec<V3>,
+    pub mids: Vec<V3>,
+}
+
+/// 原点の多角形から幅優先で隣へ広げた多角形（中心が原点から距離 `reach` 以内、または `max` 枚まで。球は全部）。
+/// 隣の多角形は、辺（頂点と辺の中点を通る測地線）について頂点・中点・中心を映して作る。同じ中心の多角形は 1 枚にする
+pub fn tiling_polygons(t: &Tiling, reach: f64, max: usize) -> Vec<TilePolygon> {
+    let p = t.p as usize;
+    let rot = |z: C, k: usize| z * C::from_polar(1.0, 2.0 * PI * k as f64 / t.p as f64);
+    // 頂点 v_k = v e^{2πik/p}（偏角 π/p + 2πk/p）、辺の中点 m_k = m e^{2πik/p}（v_{k−1} と v_k の間）
+    let verts: Vec<V3> = (0..p).map(|k| t.lift(rot(t.v, k))).collect();
+    let mids: Vec<V3> = (0..p).map(|k| t.lift(rot(t.m, k))).collect();
+    let origin = t.lift(C::new(0.0, 0.0));
+    let mut polys: Vec<(V3, Vec<V3>, Vec<V3>)> = vec![(origin, verts, mids)];
+    let near = |a: V3, b: V3| {
+        let s = 1e-7 * (1.0 + a[0].abs().max(a[1].abs()).max(a[2].abs()));
+        (a[0] - b[0]).abs() < s && (a[1] - b[1]).abs() < s && (a[2] - b[2]).abs() < s
+    };
+    let mut head = 0;
+    while head < polys.len() && polys.len() < max {
+        let (here, vs, ms) = polys[head].clone();
+        head += 1;
+        for k in 0..p {
+            // 辺 k は v_{k−1}・m_k・v_k（中点を通るので、辺の長さが π の球の月形でも決まる）
+            let (a, b) = (vs[k], ms[k]);
+            let center = t.reflect3(a, b, here);
+            let far = match t.curvature {
+                Curvature::Hyperbolic => center[2].acosh() > reach,
+                Curvature::Flat => t.dist3(center, origin) > reach,
+                Curvature::Spherical => false,
+            };
+            if far || !center.iter().all(|x| x.is_finite()) || polys.iter().any(|(c, _, _)| near(*c, center)) {
+                continue;
+            }
+            let nv: Vec<V3> = vs.iter().map(|&x| t.reflect3(a, b, x)).collect();
+            let nm: Vec<V3> = ms.iter().map(|&x| t.reflect3(a, b, x)).collect();
+            polys.push((center, nv, nm));
+            if polys.len() >= max {
+                break;
+            }
+        }
+    }
+    polys
+        .into_iter()
+        .map(|(c, vs, ms)| TilePolygon { center: t.drop3(c), vertices: vs.iter().map(|&x| t.drop3(x)).collect(), lifted: vs, mids: ms })
+        .collect()
+}
+
+/// 幅優先で作る多角形の範囲（双曲: 中心が原点から双曲的な距離 5 以内、平面: 計量 λ = 2 で 10 以内、球: 全部）と枚数の上限
+pub const TILING_REACH: [f64; 2] = [5.0, 10.0];
+pub const TILING_MAX_POLYGONS: usize = 2000;
+
+/// 辺の線の点（3D 表示・書き出し用）。どの辺も 1 回だけ、測地線の点を間隔 π/90 以下で（頂点 → 中点 → 頂点）、辺ごとに NaN で切る。
+/// 点は動かしてから（$T_a^{-1}$）模型に写す
+pub fn tiling_edges(scene: &TilingScene) -> Vec<[f64; 3]> {
+    let t = &scene.tiling;
+    let reach = if t.curvature == Curvature::Flat { TILING_REACH[1] } else { TILING_REACH[0] };
+    let polys = tiling_polygons(t, reach, TILING_MAX_POLYGONS);
+    let mut seen: Vec<V3> = Vec::new();
+    let mut out = Vec::new();
+    let place = |x: V3| -> Option<[f64; 3]> {
+        let z = t.move_from(scene.a, t.drop3(x));
+        let w = match (t.curvature, scene.model) {
+            (Curvature::Hyperbolic, Model::Upper) => to_upper_half(z),
+            _ => z,
+        };
+        (w.re.is_finite() && w.im.is_finite() && w.norm() < 1e8).then_some([w.re, w.im, 0.0])
+    };
+    for poly in &polys {
+        let k = poly.lifted.len();
+        for i in 0..k {
+            let mid = poly.mids[i];
+            let scale = 1e-7 * (1.0 + mid[2].abs());
+            if seen.iter().any(|s| (s[0] - mid[0]).abs() < scale && (s[1] - mid[1]).abs() < scale && (s[2] - mid[2]).abs() < scale) {
+                continue;
+            }
+            seen.push(mid);
+            let (a, b) = (poly.lifted[(i + k - 1) % k], poly.lifted[i]);
+            let mut pts = t.geodesic3(a, mid, PI / 90.0);
+            pts.pop();
+            pts.extend(t.geodesic3(mid, b, PI / 90.0));
+            for x in pts {
+                // 無限遠を通る線（球）は、そこで切る
+                match place(x) {
+                    Some(v) => out.push(v),
+                    None => out.push([f64::NAN; 3]),
+                }
+            }
+            out.push([f64::NAN; 3]);
+        }
+    }
+    out
+}
+
+/// 敷き詰めの名前の一言（球は正多面体の名前など）
+fn tiling_label(t: &Tiling, model: Model) -> String {
+    let (p, q) = (t.p, t.q);
+    let polygon = match p {
+        2 => "2 角形（月形）".to_string(),
+        3 => "正三角形".to_string(),
+        4 => "正方形".to_string(),
+        6 => "正六角形".to_string(),
+        _ => format!("正 {p} 角形"),
+    };
+    match t.curvature {
+        Curvature::Hyperbolic => {
+            let area = (p as f64 - 2.0) * PI - 2.0 * PI * p as f64 / q as f64;
+            let where_ = if model == Model::Upper { "上半平面" } else { "ポアンカレ円板" };
+            format!("敷き詰め {{{p}, {q}}}（双曲平面・{where_}。{polygon}の辺の長さ {}・面積 {}）", text(t.edge_length()), text(area))
+        }
+        Curvature::Flat => format!("敷き詰め {{{p}, {q}}}（平面・{polygon}）"),
+        Curvature::Spherical => {
+            let solid = match (p, q) {
+                (3, 3) => "正四面体".to_string(),
+                (3, 4) => "正八面体".to_string(),
+                (4, 3) => "立方体".to_string(),
+                (3, 5) => "正二十面体".to_string(),
+                (5, 3) => "正十二面体".to_string(),
+                (2, q) => format!("月形 {q} 枚"),
+                _ => format!("{polygon} 2 枚"),
+            };
+            format!("敷き詰め {{{p}, {q}}}（球を立体射影・{solid}）")
+        }
+    }
+}
+
+/// 行 `@tiling(p, q)`・`@tiling(p, q, a)` の図（模型は今の [`model`]。双曲の敷き詰めだけに効く）
+pub fn tiling_scene(source: &str, params: &Params) -> Result<TilingScene, String> {
+    let usage = "tiling(p, q) は、正 p 角形が頂点に q 枚集まる敷き詰めです（動かすなら tiling(p, q, a)）";
+    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else {
+        return Err("tiling は、1 行にそれだけを書いてください".into());
+    };
+    if op != "tiling" {
+        return Err("tiling は、1 行にそれだけを書いてください".into());
+    }
+    if !(2..=3).contains(&args.len()) {
+        return Err(format!("{usage}（引数が {} 個あります）", args.len()));
+    }
+    let count = |e: &Expr, name: &str| -> Result<u64, String> {
+        let v = read_value(e, params, usage)?;
+        let n = v.re.round();
+        // 上限は置かない（f64 で整数として表せる所まで）
+        if v.im != 0.0 || (v.re - n).abs() > 1e-9 || n < 2.0 || n > 9.0e15 {
+            return Err(format!("tiling(p, q) の {name} は 2 以上の整数にしてください（{name} = {}）", point_text(v)));
+        }
+        Ok(n as u64)
+    };
+    let (p, q) = (count(&args[0], "p")?, count(&args[1], "q")?);
+    let t = Tiling::new(p, q)?;
+    let hyperbolic = t.curvature == Curvature::Hyperbolic;
+    let model = if hyperbolic { model() } else { Model::Disc };
+    let a = match args.get(2) {
+        None => C::new(0.0, 0.0),
+        Some(e) if hyperbolic => read_point(e, params, "tiling(p, q, a) の a は点（複素数か組 (x, y)）で書いてください", model)?,
+        Some(e) => read_complex(e, params, "tiling(p, q, a) の a は点（複素数か組 (x, y)）で書いてください")?,
+    };
+    Ok(TilingScene { tiling: t, a, model })
+}
+
+/// 描く行 `@tiling(p, q)`・`@tiling(p, q, a)`（文書 3 の Y1・D11。1 行にそれだけ）。2D 表示なら画素ごとの図（[`TilingScene`]）を
+/// [`take_tiling`] で `plot` に渡し、図形のメッシュは作らない。3D 表示では辺の線（`Plot::Points`）
+pub fn tiling_line(source: &str, params: &Params) -> Result<crate::equation::Plot, String> {
+    let scene = tiling_scene(source, params)?;
+    let t = &scene.tiling;
+    let hyperbolic = t.curvature == Curvature::Hyperbolic;
+    crate::expand::set_kind(tiling_label(t, scene.model));
+    if !hyperbolic && model() == Model::Upper {
+        crate::expand::add_note("上半平面の模型は双曲平面の敷き詰めだけに効きます（平面・球の敷き詰めはそのまま描きます）");
+    }
+    // 頂点が縁に近すぎると、32 ビットの GPU では頂点の折り返しの桁が落ちる
+    if hyperbolic && 1.0 - t.v.norm() < 1e-5 {
+        crate::expand::add_note("p・q が大きく頂点が円板の縁に近いので、GPU（32 ビット）では頂点の近くが粗く・灰色になります");
+    }
+    if crate::equation::flat_view() {
+        TILING.with(|s| *s.borrow_mut() = Some(scene));
+        return Ok(crate::equation::Plot::Multi(Vec::new()));
+    }
+    Ok(crate::equation::Plot::Points { points: tiling_edges(&scene), line: true, sequence: None })
 }
 
 #[cfg(test)]

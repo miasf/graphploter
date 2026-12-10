@@ -94,6 +94,10 @@ function savedPaint(s: FractalOptions, out: FractalOptions) {
   if (num(s.bands) && s.bands > 0 && s.bands !== PAINT_DEFAULTS.bands) out.bands = s.bands
   if (num(s.stripe) && s.stripe !== PAINT_DEFAULTS.stripe) out.stripe = s.stripe
   if (s.ifsPaint === true) out.ifsPaint = true
+  // 敷き詰め（文書 3 の Y1）: 塗り方・辺の太さ（0 も残す）・配色の周期（上限なし）
+  if (s.tileFill === 'palette') out.tileFill = 'palette'
+  if (num(s.edge) && s.edge >= 0 && s.edge !== 1.5) out.edge = s.edge
+  if (num(s.tilePeriod) && s.tilePeriod > 0 && s.tilePeriod !== 6) out.tilePeriod = s.tilePeriod
 }
 
 /** 小窓の固定した点 c（有限の数 2 つ。使えなければ undefined） */

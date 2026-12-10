@@ -410,3 +410,265 @@ fn errors() {
     assert!(e.starts_with("上半平面の模型の点は Im w > 0 にしてください"), "{e}");
     set_model(0);
 }
+
+// ---- Y1: 敷き詰め {p, q} ----
+
+use graph_core::hyperbolic::{tiling_polygons, Curvature, Tiling, FOLD_LIMIT};
+
+/// 完了の条件で使う双曲の敷き詰め
+const HYPERBOLIC_TILINGS: [(u64, u64); 4] = [(7, 3), (4, 5), (5, 4), (8, 8)];
+
+/// 3D 表示の plot（敷き詰めの辺の線）
+fn plot3d(src: &str) -> graph_core::MeshResult {
+    definitions("");
+    plot(
+        src, &[-1.5, 1.5, -1.5, 1.5, -1.5, 1.5], 40, 24, "t", &[0.0, 1.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, false, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない: {src}"))
+}
+
+/// 完了の条件: 幅優先で作った全部の辺の双曲的な長さ ℓ が cosh(ℓ/2) = cos(π/p)/sin(π/q)（10⁻⁹。Y0 の dist で測る）
+#[test]
+fn tiling_edges_have_the_regular_length() {
+    for (p, q) in HYPERBOLIC_TILINGS {
+        let t = Tiling::new(p, q).unwrap();
+        assert_eq!(t.curvature, Curvature::Hyperbolic);
+        let want = (PI / p as f64).cos() / (PI / q as f64).sin();
+        let polys = tiling_polygons(&t, 5.0, 2000);
+        let mut edges = 0;
+        for poly in &polys {
+            assert_eq!(poly.vertices.len(), p as usize);
+            for i in 0..p as usize {
+                let l = dist(poly.vertices[i], poly.vertices[(i + 1) % p as usize]);
+                assert!(((l / 2.0).cosh() - want).abs() < 1e-9, "{{{p}, {q}}} の辺 {l}");
+                edges += 1;
+            }
+        }
+        assert!((t.edge_length() / 2.0).cosh() - want < 1e-12);
+        assert!(polys.len() > 30 || (p, q) == (8, 8), "{{{p}, {q}}} の多角形が少ない（{}）", polys.len());
+        eprintln!("{{{p}, {q}}}: 多角形 {} 枚・辺 {edges} 本（重なりを含む）", polys.len());
+    }
+}
+
+/// 完了の条件: どの頂点にも q 枚が集まり、角の和が 2π（10⁻⁹。Y0 の polygon_info の内角で）。
+/// 周りが全部そろっている頂点（中心が原点から 5 − 2R 以内の多角形の頂点。R は外接円の半径）で数える
+#[test]
+fn tiling_vertices_gather_q_polygons() {
+    for (p, q) in HYPERBOLIC_TILINGS {
+        let t = Tiling::new(p, q).unwrap();
+        let polys = tiling_polygons(&t, 5.0, 2000);
+        let big_r = dist(C::new(0.0, 0.0), t.v);
+        let infos: Vec<Vec<f64>> = polys.iter().map(|poly| polygon_info(&poly.vertices).angles).collect();
+        let mut checked = 0;
+        for poly in polys.iter().filter(|poly| dist(C::new(0.0, 0.0), poly.center) <= 5.0 - 2.0 * big_r + 1e-9) {
+            for &vtx in &poly.vertices {
+                let mut count = 0;
+                let mut sum = 0.0;
+                for (other, angles) in polys.iter().zip(&infos) {
+                    for (k, &w) in other.vertices.iter().enumerate() {
+                        if (w - vtx).norm() < 1e-9 {
+                            count += 1;
+                            sum += angles[k];
+                        }
+                    }
+                }
+                assert_eq!(count, q as usize, "{{{p}, {q}}} の頂点 {vtx} に集まる枚数");
+                assert!((sum - 2.0 * PI).abs() < 1e-9, "{{{p}, {q}}} の頂点 {vtx} の角の和 {sum}");
+                checked += 1;
+            }
+        }
+        assert!(checked >= p as usize, "{{{p}, {q}}}: 調べた頂点 {checked}");
+    }
+}
+
+/// 完了の条件: 乱数の 1 万点（|z| < 0.99）が上限の回数の中で全部、基本の三角形に入る。
+/// 入った点は扇 0 ≤ arg ≤ π/p と 3 本目の鏡の内側にあり、多角形の中心の距離は幅優先の多角形のどれかの中心の距離と同じ
+#[test]
+fn tiling_fold_reaches_the_fundamental_triangle() {
+    for (p, q) in HYPERBOLIC_TILINGS {
+        let t = Tiling::new(p, q).unwrap();
+        let polys = tiling_polygons(&t, 5.0, 2000);
+        let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ (p * 31 + q));
+        let mut most = 0;
+        for k in 0..10_000 {
+            let z = rng.disc(0.99);
+            let f = t.fold(z, FOLD_LIMIT);
+            assert!(f.done, "{{{p}, {q}}} の点 {z} が {FOLD_LIMIT} 組で入らない");
+            most = most.max(f.steps);
+            let a = f.z.arg();
+            assert!(a >= -1e-12 && a <= PI / p as f64 + 1e-12, "{{{p}, {q}}}: 扇の外 {}", f.z);
+            assert!((f.z - t.c).norm() >= t.r - 1e-9, "{{{p}, {q}}}: 鏡の外 {}", f.z);
+            // 等長変換なので、元の点と多角形の中心の距離 = 折り返した点と原点の距離
+            if k % 50 == 0 && t.dist0(f.center) < 4.0 {
+                let d0 = t.dist0(f.center);
+                let inner = dist(C::new(0.0, 0.0), f.z);
+                let hit = polys.iter().any(|poly| (dist(C::new(0.0, 0.0), poly.center) - d0).abs() < 1e-8 && (dist(z, poly.center) - inner).abs() < 1e-8);
+                assert!(hit, "{{{p}, {q}}}: 点 {z} の多角形の中心（距離 {d0}）が幅優先の多角形に無い");
+            }
+            // 実軸について映した点は偶奇が逆、2π/p 回した点は同じ（中心の距離はどちらも同じ）
+            if z.im.abs() > 1e-6 {
+                let g = t.fold(z.conj(), FOLD_LIMIT);
+                assert_ne!(g.parity, f.parity, "{{{p}, {q}}}: 映した点 {z} の偶奇");
+                assert!((t.dist0(g.center) - t.dist0(f.center)).abs() < 1e-7);
+            }
+            let r = t.fold(z * C::from_polar(1.0, 2.0 * PI / p as f64), FOLD_LIMIT);
+            assert_eq!(r.parity, f.parity, "{{{p}, {q}}}: 回した点 {z} の偶奇");
+        }
+        eprintln!("{{{p}, {q}}}: 折り返しの組の最大 {most}");
+    }
+}
+
+/// 頂点の数 q が大きくても、頂点の周りを 1 回で折るので組の数は増えない（{7, 200}・{200, 7}）
+#[test]
+fn tiling_fold_does_not_grow_with_q() {
+    for (p, q) in [(7, 200), (200, 7), (3, 1000)] {
+        let t = Tiling::new(p, q).unwrap();
+        let mut rng = Rng(7 + p + q);
+        for _ in 0..2000 {
+            let z = rng.disc(0.95);
+            let f = t.fold(z, FOLD_LIMIT);
+            assert!(f.done && f.steps < 40, "{{{p}, {q}}} の点 {z}: {f:?}");
+        }
+    }
+}
+
+/// 球（立体射影）: 正多面体の面の数・月形・二面体、辺の長さ cos(ℓ/2) = cos(π/p)/sin(π/q)。平面: 辺の長さ 0.5 と頂点の枚数
+#[test]
+fn tiling_sphere_and_plane() {
+    for ((p, q), faces) in [((3, 3), 4), ((3, 4), 8), ((4, 3), 6), ((3, 5), 20), ((5, 3), 12), ((2, 5), 5), ((5, 2), 2)] {
+        let t = Tiling::new(p, q).unwrap();
+        assert_eq!(t.curvature, Curvature::Spherical);
+        let polys = tiling_polygons(&t, 5.0, 2000);
+        assert_eq!(polys.len(), faces, "{{{p}, {q}}} の面の数");
+        let want = (PI / p as f64).cos() / (PI / q as f64).sin();
+        for poly in &polys {
+            for i in 0..p as usize {
+                let (a, b) = (poly.lifted[i], poly.lifted[(i + 1) % p as usize]);
+                let dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+                assert!(((dot.clamp(-1.0, 1.0).acos() / 2.0).cos() - want).abs() < 1e-9, "{{{p}, {q}}} の辺");
+            }
+        }
+        // 球の点もどこでも基本の三角形に入る
+        let mut rng = Rng(p * 13 + q);
+        for _ in 0..2000 {
+            let z = rng.disc(5.0);
+            assert!(t.fold(z, FOLD_LIMIT).done, "{{{p}, {q}}} の点 {z}");
+        }
+    }
+    for (p, q) in [(4, 4), (3, 6), (6, 3)] {
+        let t = Tiling::new(p, q).unwrap();
+        assert_eq!(t.curvature, Curvature::Flat);
+        let polys = tiling_polygons(&t, 10.0, 2000);
+        assert!(polys.len() > 50);
+        for poly in &polys {
+            for i in 0..p as usize {
+                assert!(((poly.vertices[i] - poly.vertices[(i + 1) % p as usize]).norm() - 0.5).abs() < 1e-9, "{{{p}, {q}}} の辺");
+            }
+        }
+        let inner = polys.iter().filter(|poly| poly.center.norm() < 2.0);
+        for poly in inner {
+            for &vtx in &poly.vertices {
+                let count = polys.iter().map(|o| o.vertices.iter().filter(|w| (*w - vtx).norm() < 1e-9).count()).sum::<usize>();
+                assert_eq!(count, q as usize, "{{{p}, {q}}} の頂点 {vtx}");
+            }
+        }
+        // 遠い点も格子で寄せるので、組の数が増えない
+        let mut rng = Rng(p * 7 + q);
+        for _ in 0..2000 {
+            let z = rng.disc(1e4);
+            let f = t.fold(z, FOLD_LIMIT);
+            assert!(f.done && f.steps < 20, "{{{p}, {q}}} の点 {z}: {f:?}");
+        }
+    }
+}
+
+/// 原点の多角形の外接円・内接円の半径が式どおり（双曲 cosh R = cot(π/p) cot(π/q)・cosh ρ = cos(π/q)/sin(π/p)、球は cos、平面は辺の長さ 0.5 から）。
+/// 幅優先の多角形も、どの頂点も中心から R（中心と頂点が同じ多角形のもの）
+#[test]
+fn tiling_polygon_radii() {
+    let cot = |x: f64| 1.0 / x.tan();
+    for (p, q) in [(7, 3), (4, 5), (8, 8), (3, 3), (3, 4), (4, 3), (3, 5), (5, 3), (2, 5), (5, 2), (4, 4), (3, 6), (6, 3)] {
+        let t = Tiling::new(p, q).unwrap();
+        let (a, b) = (PI / p as f64, PI / q as f64);
+        let (big_r, rho) = match t.curvature {
+            Curvature::Hyperbolic => ((cot(a) * cot(b)).acosh(), (b.cos() / a.sin()).acosh()),
+            Curvature::Spherical => ((cot(a) * cot(b)).clamp(-1.0, 1.0).acos(), (b.cos() / a.sin()).clamp(-1.0, 1.0).acos()),
+            // 計量 λ = 2: 辺の長さ 0.5 の正 p 角形の外接円 0.25/sin a・内接円 0.25/tan a を 2 倍
+            Curvature::Flat => (0.5 / a.sin(), 0.5 / a.tan()),
+        };
+        assert!((t.dist0(t.v) - big_r).abs() < 1e-9, "{{{p}, {q}}} の外接円 {} と {big_r}", t.dist0(t.v));
+        assert!((t.inradius() - rho).abs() < 1e-9, "{{{p}, {q}}} の内接円 {} と {rho}", t.inradius());
+        let reach = if t.curvature == Curvature::Flat { 10.0 } else { 3.0 };
+        for poly in tiling_polygons(&t, reach, 300) {
+            let c = poly.center;
+            for &w in &poly.vertices {
+                let d = match t.curvature {
+                    Curvature::Hyperbolic => dist(c, w),
+                    Curvature::Flat => 2.0 * (c - w).norm(),
+                    // 球: 3 次元の点どうしの角（無限遠の点も扱える）
+                    Curvature::Spherical => {
+                        let n = |z: C| if z.norm().is_finite() { [2.0 * z.re, 2.0 * z.im, 1.0 - z.norm_sqr()].map(|x| x / (1.0 + z.norm_sqr())) } else { [0.0, 0.0, -1.0] };
+                        let (u, v) = (n(c), n(w));
+                        (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]).clamp(-1.0, 1.0).acos()
+                    }
+                };
+                assert!((d - big_r).abs() < 1e-7, "{{{p}, {q}}} の多角形 {c} の頂点 {w}: {d} と {big_r}");
+            }
+        }
+    }
+}
+
+/// 画面と同じ入口: 2D は画素ごとの図の値、3D は辺の線。模型・動かす点・スライダー
+#[test]
+fn tiling_line_in_2d_and_3d() {
+    let m = plot2d("@tiling(7, 3)", &[]);
+    assert!(m.kind().starts_with("敷き詰め {7, 3}（双曲平面・ポアンカレ円板。正 7 角形の辺の長さ "), "{}", m.kind());
+    assert!(m.kind().ends_with("面積 1.0472）"), "{}", m.kind());
+    let info = m.tiling_info();
+    assert_eq!(info.len(), 20);
+    assert_eq!((info[0], info[18], info[19]), (-1.0, 7.0, 3.0));
+    assert!(m.positions().is_empty(), "2D では線を作らない");
+    // スライダーの p・q と動かす点 a
+    let m = plot2d("@tiling(p, q, a)", &[("p", C::new(4.0, 0.0)), ("q", C::new(5.0, 0.0)), ("a", C::new(0.3, -0.2))]);
+    assert!(m.kind().starts_with("敷き詰め {4, 5}"), "{}", m.kind());
+    let info = m.tiling_info();
+    assert_eq!((info[9], info[10]), (0.3, -0.2));
+    // 平面・球
+    assert_eq!(plot2d("@tiling(4, 4)", &[]).kind(), "敷き詰め {4, 4}（平面・正方形）");
+    assert_eq!(plot2d("@tiling(3, 5)", &[]).kind(), "敷き詰め {3, 5}（球を立体射影・正二十面体）");
+    // 上半平面: 点 a は上半平面の点として読む
+    graph_core::hyperbolic_style(1);
+    let m = plot2d("@tiling(7, 3, 2 i)", &[]);
+    assert!(m.kind().contains("上半平面"), "{}", m.kind());
+    let info = m.tiling_info();
+    assert_eq!(info[11], 1.0);
+    assert!((C::new(info[9], info[10]) - from_upper_half(C::new(0.0, 2.0))).norm() < 1e-15);
+    // 3D: 辺の線（全部円板の中、NaN で切る）
+    let m = plot3d("@tiling(7, 3)");
+    let pos = m.positions();
+    let pts: Vec<&[f32]> = pos.chunks(3).filter(|p| p[0].is_finite()).collect();
+    assert!(pts.len() > 1000, "辺の線が少ない（{}）", pts.len());
+    assert!(pts.iter().all(|p| p[0].hypot(p[1]) < 1.0));
+    assert!(pos.chunks(3).filter(|p| p[0].is_nan()).count() > 100);
+    // 球は無限遠を通る線を切る（正四面体の頂点の 1 つが無限遠）
+    let pos = plot3d("@tiling(3, 3)").positions();
+    assert!(pos.chunks(3).filter(|p| p[0].is_finite()).count() > 50);
+}
+
+/// 誤り: 整数でない・2 より小さい p・q、円板の外の a、引数の数、式の中の tiling
+#[test]
+fn tiling_errors() {
+    set_model(0);
+    assert!(compile("@tiling(7.5, 3)").unwrap_err().contains("p は 2 以上の整数"), "{:?}", compile("@tiling(7.5, 3)"));
+    assert!(compile("@tiling(7, 1)").unwrap_err().contains("q は 2 以上の整数"));
+    assert!(compile("@tiling(7, 3 + i)").unwrap_err().contains("q は 2 以上の整数"));
+    let e = compile("@tiling(7, 3, 1.2)").unwrap_err();
+    assert!(e.starts_with("双曲平面の点は |p| < 1 にしてください"), "{e}");
+    // 平面・球の a は円板の外でもよい
+    assert!(compile("@tiling(4, 4, 3 + 2 i)").is_ok());
+    assert!(compile("@tiling(7)").unwrap_err().contains("引数が 1 個"));
+    assert!(compile("@tiling(7, 3) + 1").unwrap_err().contains("1 行にそれだけ"));
+    // 大きい p・q にも上限は置かない
+    assert!(compile("@tiling(100000, 100000)").is_ok());
+}

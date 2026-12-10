@@ -157,6 +157,13 @@ export type FractalOptions = {
   stripe?: number
   /** IFS の点を、写像の番号の並びの色の位置で主の配色に塗る（無ければ式の色 1 色） */
   ifsPaint?: true
+  // ---- 敷き詰め {p, q}（文書 3 の Y1。tilingMaterial.ts。どれも画面だけの値。配色・ずれ・逆は上の palette・shift・reverse） ----
+  /** 塗り方: 'palette' なら多角形の中心と原点の多角形の中心の距離で配色（無ければ式の色の 2 色で三角形の偶奇の市松模様） */
+  tileFill?: 'palette'
+  /** 辺の太さ（画面の px。無ければ 1.5。0 で描かない。上限なし） */
+  edge?: number
+  /** 配色の周期（多角形の何層で 1 周か。無ければ 6。上限なし） */
+  tilePeriod?: number
 }
 
 /** 配色の色の止まり（位置 0〜1・#rrggbb。文書 3 の F8 の 7） */

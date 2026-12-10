@@ -449,6 +449,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         // 双曲幾何（文書 3 の Y0）: 描く行 @hline(p, q)・@hseg(p, q)・@hpolygon(p₁, …)・@hcircle(c, r)（1 行にそれだけ）と、
         // 値 @hdist(p, q)・@hangle(a, b, c)（式の中で使える。展開の段で式に書き換える）
         "hline" | "hseg" | "hpolygon" | "hcircle" | "hdist" | "hangle" => OpKind::Func,
+        // 敷き詰め @tiling(p, q)・@tiling(p, q, a)（1 行にそれだけ。文書 3 の Y1）
+        "tiling" => OpKind::Func,
         // 辺の貼り合わせ @surface(97, 98, -97, -98)（1 行にそれだけ。文字コード、逆向きは負。文書 1 の U1）
         "surface" => OpKind::Func,
         // 管 @tube(γ, r)・絡み数 @lk(γ₁, γ₂)（1 行にそれだけ。文書 1 の U3）

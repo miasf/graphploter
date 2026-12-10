@@ -166,6 +166,9 @@ const cases: [string, string][] = [
   [String.raw`\operatorname{hcircle}\left(c,r\right)`, '@hcircle (c,r)'],
   [String.raw`\operatorname{hdist}\left(0,0.5\right)`, '@hdist (0,0.5)'],
   [String.raw`\operatorname{hangle}\left(a,b,c\right)+\operatorname{hangle}\left(b,c,a\right)`, '@hangle (a,b,c)+ @hangle (b,c,a)'],
+  // 敷き詰め（文書 3 の Y1）
+  [String.raw`\operatorname{tiling}\left(7,3\right)`, '@tiling (7,3)'],
+  [String.raw`\operatorname{tiling}\left(p,q,a\right)`, '@tiling (p,q,a)'],
   ['\\operatorname{weierstrass}\\left(1,z\\right)', '@weierstrass (1,z)'],
   ['\\operatorname{fourier}\\left(f,10\\right)', '@fourier (f,10)'],
   ['\\operatorname{epicycles}\\left(P_1,N,\\tau\\right)', '@epicycles (P_1,N, tau )'],

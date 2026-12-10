@@ -18,6 +18,7 @@ import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTra
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { fractalMaterial, fractalTex, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalInfo, type FractalUniforms } from './fractalMaterial'
 import { needsPaint, pointColors } from './fractalColor'
+import { setTilingLook, setTilingUniforms, tilingMaterial, type TilingUniforms } from './tilingMaterial'
 import { iterateMaterial, iterateTexture, needsNewIterateMaterial, setIterateGrid, setIterateInfo, setIterateLook, type IterateUniforms } from './iterateMaterial'
 import { defaultIterateBox, iterateBox, iterateGrid } from './fractalStyle'
 import { JULIA_DEFAULT_VIEW, JULIA_START_C, JuliaWindow, zoomJuliaView, type JuliaView } from './juliaWindow'
@@ -3919,6 +3920,8 @@ export class Viewer {
     this.updateClipRange()
     this.viewWatch.remap((r) => rebaseRect(r, rb))
     for (const f of this.fractals.values()) {
+      // 敷き詰め（文書 3 の Y1）は画像を持たない（画素の座標は gpu2dMesh が絶対の座標で入れる）
+      if (f.kind === 'tiling') continue
       const u = f.mat.uniforms as FractalUniforms
       u.uQShift.value = rebasePoint(u.uQShift.value, rb)
       u.uTexRect.value.z *= rb.f
@@ -5229,16 +5232,22 @@ export class Viewer {
         if (old.old) setGpu2dRect(old.old, d)
         old.key = key
       }
-      setFractalUniforms(old.mat.uniforms as FractalUniforms, info)
+      // 敷き詰め（文書 3 の Y1）は p・q・a・模型の uniform だけ
+      if (info.kind === 'tiling') setTilingUniforms(old.mat.uniforms as TilingUniforms, info)
+      else setFractalUniforms(old.mat.uniforms as FractalUniforms, info)
       this.syncDeep(old, info, d)
       this.dirty = true
       return
     }
     if (old) this.removeFractal(id)
-    const mat = fractalMaterial(info, false, paint)
+    // 敷き詰め（文書 3 の Y1）は自分の材質（tilingMaterial.ts）。押した点・表示範囲・画素の中の点の数は同じ層の扱い
+    const tiling = info.kind === 'tiling'
+    const mat = tiling ? tilingMaterial(info) : fractalMaterial(info, false, paint)
     this.fractalBuilds++
     const u = mat.uniforms as FractalUniforms
-    setFractalLook(u, (style ?? this.styles.get(id))?.fractal)
+    const st = style ?? this.styles.get(id)
+    if (tiling) setTilingLook(mat.uniforms as TilingUniforms, st?.fractal, st?.color ?? '')
+    else setFractalLook(u, st?.fractal)
     u.uSamples.value = this.fractalSamples()
     const m = gpu2dMesh(mat, d)
     // ほかの図形・軸・方眼の下に敷く（不透明。深さは書かない）
@@ -5281,7 +5290,8 @@ export class Viewer {
     f.shown = style.visible !== false
     // 深い拡大の GPU の層（K3）は、まだ絵が無い間は隠す（stepDeep が決める）
     f.mesh.visible = f.shown && (!f.deep || !!f.deep.now())
-    setFractalLook(f.mat.uniforms as FractalUniforms, style.fractal)
+    if (f.kind === 'tiling') setTilingLook(f.mat.uniforms as TilingUniforms, style.fractal, style.color)
+    else setFractalLook(f.mat.uniforms as FractalUniforms, style.fractal)
     this.dirty = true
   }
 

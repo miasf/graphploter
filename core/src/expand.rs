@@ -2131,7 +2131,7 @@ impl<'a> Expander<'a> {
                 Val::S(crate::hyperbolic::expand_value(op, &args, |e| self.constant_value(e))?)
             }
             Expr::Op { op, .. } if crate::hyperbolic::LINE_NAMES.contains(&op.as_str()) => {
-                return Err(format!("@{op}（双曲幾何の線）は、1 行にそれだけを書いてください（式の中では @hdist・@hangle が使えます）"))
+                return Err(format!("@{op}（双曲幾何の描く行）は、1 行にそれだけを書いてください（式の中では @hdist・@hangle が使えます）"))
             }
             // 図形の関数 `@mid(A, B)` など（L1）と、3 つの点のなす角 `@angle(A, P, B)`（∠APB）。
             // 同じ名前の関数を利用者が定義していれば、そちらを使う
