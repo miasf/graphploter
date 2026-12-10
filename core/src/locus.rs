@@ -619,7 +619,7 @@ impl Walk<'_> {
             }
             Expr::Matrix { items, .. } => items.iter().for_each(|a| self.walk(a)),
             Expr::Index { index, .. } => self.walk(index),
-            Expr::Num(_) | Expr::Const(_) | Expr::Prime { .. } | Expr::Cond(_) => {}
+            Expr::Num(_) | Expr::Const(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => {}
         }
     }
 }

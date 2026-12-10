@@ -49,6 +49,9 @@ pub enum Expr {
     Prime { name: String, order: u8 },
     /// 条件（論理式）。集合の上の総和 `@sumset(n; 条件) 項` の条件を持つ
     Cond(Box<Formula>),
+    /// 文字列 `"F+F--F+F"`（LaTeX の `\text{F+F--F+F}`。文書 3 の I0）。`@lsystem` の引数でだけ使え、
+    /// 展開の段（[`crate::expand::expand`]）に来たら「文字列はここでは使えません」
+    Text(String),
 }
 
 impl Expr {
@@ -73,7 +76,7 @@ impl Expr {
                     out.push(v.clone());
                 }
             }
-            Expr::Num(_) | Expr::Const(_) => {}
+            Expr::Num(_) | Expr::Const(_) | Expr::Text(_) => {}
             Expr::Neg(a) => a.collect_vars(out),
             Expr::Bin(_, a, b) => {
                 a.collect_vars(out);
@@ -110,7 +113,7 @@ impl Expr {
     pub fn substitute(&self, f: &dyn Fn(&str) -> Option<Expr>) -> Expr {
         match self {
             Expr::Var(v) => f(v).unwrap_or_else(|| self.clone()),
-            Expr::Num(_) | Expr::Const(_) => self.clone(),
+            Expr::Num(_) | Expr::Const(_) | Expr::Text(_) => self.clone(),
             Expr::Neg(a) => Expr::Neg(Box::new(a.substitute(f))),
             Expr::Bin(o, a, b) => Expr::Bin(*o, Box::new(a.substitute(f)), Box::new(b.substitute(f))),
             Expr::Call(g, args) => Expr::Call(*g, args.iter().map(|a| a.substitute(f)).collect()),
@@ -164,7 +167,7 @@ impl Expr {
         }
         let all = |v: &[Expr]| v.iter().map(|a| a.rewrite(f)).collect::<Vec<_>>();
         match self {
-            Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) => self.clone(),
+            Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => self.clone(),
             Expr::Neg(a) => Expr::Neg(Box::new(a.rewrite(f))),
             Expr::Bin(o, a, b) => Expr::Bin(*o, Box::new(a.rewrite(f)), Box::new(b.rewrite(f))),
             Expr::Call(g, args) => Expr::Call(*g, all(args)),
@@ -196,7 +199,7 @@ impl Expr {
     pub fn uses_var(&self, name: &str) -> bool {
         match self {
             Expr::Var(v) => v == name,
-            Expr::Num(_) | Expr::Const(_) => false,
+            Expr::Num(_) | Expr::Const(_) | Expr::Text(_) => false,
             Expr::Neg(a) => a.uses_var(name),
             Expr::Bin(_, a, b) => a.uses_var(name) || b.uses_var(name),
             Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(|a| a.uses_var(name)),
@@ -221,14 +224,14 @@ impl Expr {
             Expr::Neg(a) => a.has_notation(),
             Expr::Bin(_, a, b) => a.has_notation() || b.has_notation(),
             Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(Expr::has_notation),
-            Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) => true,
+            Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => true,
         }
     }
 
     /// 節の数（展開した式の大きさの上限を調べるのに使う）
     pub fn node_count(&self) -> usize {
         1 + match self {
-            Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) => 0,
+            Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => 0,
             Expr::Neg(a) => a.node_count(),
             Expr::Bin(_, a, b) => a.node_count() + b.node_count(),
             Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) | Expr::Apply { args, .. } | Expr::Op { args, .. } => {
@@ -328,6 +331,8 @@ pub(crate) enum Tok {
     /// `±`・`∓`（両方の符号の図形）
     PlusMinus,
     MinusPlus,
+    /// 文字列 `"…"`（L システムの規則。文書 3 の I0）
+    Str(String),
     Eof,
 }
 
@@ -427,6 +432,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "crit" | "cobweb" | "orbit" | "orbitpoints" | "recurrence" | "bifurcation" => OpKind::Func,
         // 脱出時間 @escape(z_0, N)（1 行にそれだけ。文書 3 の F0）
         "escape" => OpKind::Func,
+        // L システム @lsystem("F", "F=F+F--F+F", 60°, n)（1 行にそれだけ。文書 3 の I0）
+        "lsystem" => OpKind::Func,
         // アポロニウスのガスケット @apollonius(n)・@apollonius(k₁, k₂, k₃, n)（1 行にそれだけ。文書 3 の Y2）
         "apollonius" => OpKind::Func,
         // 辺の貼り合わせ @surface(97, 98, -97, -98)（1 行にそれだけ。文字コード、逆向きは負。文書 1 の U1）
@@ -925,6 +932,15 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             continue;
         }
 
+        // 文字列 "…"（L システムの規則 "F=F+F--F+F"。LaTeX の \text{…}。文書 3 の I0）。中の文字はそのまま
+        if c == '"' {
+            let Some(len) = chars[i + 1..].iter().position(|&d| d == '"') else {
+                return err("文字列の閉じる \" がありません", i);
+            };
+            out.push(Token { tok: Tok::Str(chars[i + 1..i + 1 + len].iter().collect()), pos: i });
+            i += len + 2;
+            continue;
+        }
         // `@名前`（新しい演算子）。名前は英字の並び全部
         if c == '@' {
             let mut end = i + 1;
@@ -1214,6 +1230,7 @@ impl Parser<'_> {
         let t = self.next();
         match t.tok {
             Tok::Num(n) => Ok(Expr::Num(n)),
+            Tok::Str(s) => Ok(Expr::Text(s)),
             Tok::Var(v) => self.after_name(v),
             Tok::Op(name) => self.op(name, t.pos),
             Tok::LMat => self.matrix(t.pos),
@@ -1852,7 +1869,7 @@ fn has_i_token(toks: &[Token]) -> bool {
 pub fn uses_i(e: &Expr) -> bool {
     match e {
         Expr::Const(Constant::I) => true,
-        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) => false,
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => false,
         Expr::Neg(a) => uses_i(a),
         Expr::Bin(_, a, b) => uses_i(a) || uses_i(b),
         Expr::Call(_, v) | Expr::Tuple(v) | Expr::List(v) | Expr::Apply { args: v, .. } | Expr::Op { args: v, .. } | Expr::Matrix { items: v, .. } => v.iter().any(uses_i),

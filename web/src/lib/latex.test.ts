@@ -78,6 +78,15 @@ const cases: [string, string][] = [
   ['\\operatorname{orbit}\\left(a_0,b_0,N\\right)', '@orbit (a_0,b_0,N)'],
   // 脱出時間（文書 3 の F0）
   ['\\operatorname{escape}\\left(z_0,100\\right)', '@escape (z_0,100)'],
+  // L システム（文書 3 の I0）: lsystem の引数の \text{…} は文字列 "…"（空白は読み飛ばす）。角度の度は ^{\circ}
+  [String.raw`\operatorname{lsystem}\left(\text{F},\ \text{F=F+F--F+F},\ 60^{\circ},\ 4\right)`, '@lsystem ("F", "F=F+F--F+F", 60^(°), 4)'],
+  [String.raw`\operatorname{lsystem}\left(\text{FX},\text{X = X+YF+, Y=-FX-Y},90^\circ,n\right)`, '@lsystem ("FX","X=X+YF+,Y=-FX-Y",90^(°),n)'],
+  [String.raw`\operatorname{lsystem}\left(\text{X},\text{X=F[+X][-X]FX,F=FF},25.7^{\circ},5\right)`, '@lsystem ("X","X=F[+X][-X]FX,F=FF",25.7^(°),5)'],
+  // MathLive が文字の代わりに書き出す命令（\textendash・\textbar・\lbrack）
+  [String.raw`\operatorname{lsystem}\left(\text{F},\text{F=F\textendash F\textbar\lbrack F\rbrack},60^{\circ},2\right)`, '@lsystem ("F","F=F--F|[F]",60^(°),2)'],
+  // lsystem の無い行の \text{…} は、今までどおり名前・言葉
+  [String.raw`\text{F}+1`, 'F +1'],
+  [String.raw`\sin30^{\circ}`, 'sin 30^(°)'],
   // 常微分方程式（M9）
   ["x'=-y,\\ y'=x", "x'=-y, y'=x"],
   ['\\dot{x}=10\\left(y-x\\right)', "x'=10(y-x)"],
@@ -1186,6 +1195,14 @@ try {
   secError = (e as Error).message
 }
 check('#164 sec⁻¹ は書き方を案内', secError.includes('\\arccos\\left(\\frac{1}{x}\\right)'), true)
+// L システムの文字列に使えない命令は、どの命令かを出す（文書 3 の I0）
+let lsystemError = ''
+try {
+  latexToText(String.raw`\operatorname{lsystem}\left(\text{F},\text{F=F\alpha},60^{\circ},2\right)`)
+} catch (e) {
+  lsystemError = (e as Error).message
+}
+check('L システムの使えない文字', lsystemError, 'L システムの文字列に使えない文字があります（\\alpha）')
 
 // 対象の積分を選ぶ（文書 12 の IV0。#198）: 図・途中の値・近似を、which 番目の積分に当てる
 {

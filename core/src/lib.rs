@@ -33,6 +33,7 @@ pub mod flowmap;
 pub mod fractal;
 pub mod integrate;
 pub mod logic;
+pub mod lsystem;
 pub mod functions;
 pub mod gpu2d;
 pub mod interval;

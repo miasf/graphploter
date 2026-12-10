@@ -836,6 +836,10 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
         crate::expand::set_kind(label);
         return Ok(Plot::Multi(Vec::new()));
     }
+    // L システム（文書 3 の I0）: 規則の文字列に = , [ ] | を含むので、行を = などで分ける道より先に受ける
+    if source.trim_start().starts_with("@lsystem") {
+        return crate::lsystem::lsystem_line(source, params);
+    }
     if let Some(plot) = limit_line(source, params, space)? {
         return Ok(plot);
     }
@@ -5283,7 +5287,7 @@ fn uses_i(e: &Expr) -> bool {
         Expr::Bin(_, a, b) => uses_i(a) || uses_i(b),
         Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(uses_i),
         // 展開の段（expand.rs）で消える節は、ここには来ない
-        Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) => false,
+        Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => false,
     }
 }
 
@@ -5301,7 +5305,7 @@ pub(crate) fn first_list(e: &Expr) -> Option<&Vec<Expr>> {
         Expr::Neg(a) => first_list(a),
         Expr::Bin(_, a, b) => first_list(a).or_else(|| first_list(b)),
         Expr::Call(_, args) | Expr::Tuple(args) => args.iter().find_map(first_list),
-        Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) => None,
+        Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => None,
     }
 }
 
@@ -5324,7 +5328,7 @@ fn replace_first_list(e: &Expr, with: &Expr, done: &mut bool) -> Expr {
         }
         Expr::Call(f, args) => Expr::Call(*f, args.iter().map(|a| replace_first_list(a, with, done)).collect()),
         Expr::Tuple(args) => Expr::Tuple(args.iter().map(|a| replace_first_list(a, with, done)).collect()),
-        Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) => e.clone(),
+        Expr::Apply { .. } | Expr::Binder { .. } | Expr::Op { .. } | Expr::Matrix { .. } | Expr::Index { .. } | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => e.clone(),
     }
 }
 

@@ -46,6 +46,8 @@ pub const MAX_NODES: usize = 1_500_000;
 pub const MAX_SYMBOLIC_TERM_DEPTH: usize = 500;
 /// Σ・Π の項の数の上限
 const MAX_TERMS: usize = 2_000;
+/// 文字列（`"F+F"`。LaTeX の `\text{…}`）を `@lsystem` の引数の外で使ったときの誤り（文書 3 の I0）
+pub const TEXT_HERE: &str = "文字列はここでは使えません（文字列は lsystem の引数でだけ使えます）";
 const LIMIT_INDEX_SAMPLE: &str = "数列の添字を標本ごとに評価します";
 const LIMIT_INTEGRAL_SAMPLE: &str = "積分を標本ごとに評価します";
 /// 標本ごとに計算する多変数の極限（文書 2 の X4）の図に使う式の節の数の上限（∞ までの和を打ち切った式は描かない）
@@ -192,7 +194,8 @@ impl Defs {
     /// （誤りは、その行を描くときに出る）。`params` にある名前（スライダー）は定義にしない（`a(x+1)` は今までどおり積）
     pub fn parse(src: &str, params: &Params) -> Defs {
         // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
-        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(")).collect();
+        // L システムの行（`@lsystem(…)`）は、規則の文字列の中の = を定義と読まないよう外す（文書 3 の I0）
+        let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem")).collect();
         // 1 回目: 関数の定義の左辺 `f(x) =` から名前を集める
         let mut heads: Vec<(usize, String, Vec<String>)> = Vec::new();
         for (k, line) in lines.iter().enumerate() {
@@ -921,7 +924,7 @@ pub fn seq_def(name: &str) -> Option<Seq> {
 fn uses_function_value(e: &Expr, names: &[String]) -> bool {
     match e {
         Expr::Var(v) => names.contains(v),
-        Expr::Num(_) | Expr::Const(_) | Expr::Prime { .. } | Expr::Cond(_) => false,
+        Expr::Num(_) | Expr::Const(_) | Expr::Prime { .. } | Expr::Cond(_) | Expr::Text(_) => false,
         Expr::Neg(a) | Expr::Index { index: a, .. } => uses_function_value(a, names),
         Expr::Bin(_, a, b) => uses_function_value(a, names) || uses_function_value(b, names),
         Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) | Expr::Op { args, .. } => {
@@ -1864,6 +1867,8 @@ impl<'a> Expander<'a> {
             Expr::Op { op, args } if matches!(op.as_str(), "cases" | "sequence_division") => Val::S(self.cases(args)?),
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => Val::S(self.set_sum(op == "sumset", args)?),
             Expr::Cond(_) => return Err("条件は、Σ・Π の下でだけ使えます".into()),
+            // 文字列（文書 3 の I0）。@lsystem は行の段で受けるので、ここに来るのはほかの所の文字列
+            Expr::Text(_) => return Err(TEXT_HERE.into()),
             Expr::Op { op, args } if op == "intset" => Val::S(self.region_integral(args)?),
             Expr::Op { op, .. } if op == "ellipsis" => return Err("… はリスト [1, 2, …, 10] の中で使ってください".into()),
             Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),

@@ -205,8 +205,49 @@ type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(rawTokenize(src)))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(lsystemStrings(rawTokenize(src))))))
   return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(toks)))
+}
+
+/** L システムの文字列の中で、MathLive が文字の代わりに書き出す命令（文書 3 の I0） */
+const LSYSTEM_CHARS: Record<string, string> = {
+  '\\textbar': '|', '\\vert': '|', '\\mid': '|', '\\lvert': '|', '\\rvert': '|', '\\lbrack': '[', '\\rbrack': ']',
+  '\\textendash': '--', '\\textemdash': '---', '\\textminus': '-', '−': '-', '\\textasciicircum': '^', '\\&': '&',
+}
+/** L システムの文字列の中で読み飛ばす空白の命令 */
+const LSYSTEM_SPACES = new Set(['\\ ', '\\,', '\\;', '\\:', '\\!', '\\quad', '\\qquad', '~'])
+
+/**
+ * `\operatorname{lsystem}` より後の `\text{…}`（`\textrm{…}` も）を、文字列の字句 `"…"` 1 つにする（文書 3 の I0。D4）。
+ * 計算エンジンは `"…"` を文字列（`Expr::Text`）と読む。ほかの所の `\text{…}` は、今までどおり名前・言葉（`\text{かつ}` など）
+ */
+function lsystemStrings(toks: Token[]): Token[] {
+  const at = toks.findIndex((t, k) => t === '\\operatorname' && toks.slice(k + 1, k + 10).join('') === '{lsystem}')
+  if (at < 0) return toks
+  const out = toks.slice(0, at + 10)
+  for (let k = at + 10; k < toks.length; k++) {
+    const t = toks[k]
+    if (!((t === '\\text' || t === '\\textrm') && toks[k + 1] === '{')) {
+      out.push(t)
+      continue
+    }
+    let depth = 0
+    let s = ''
+    let j = k + 1
+    for (; j < toks.length; j++) {
+      const c = toks[j]
+      if (c === '{' && depth++ === 0) continue
+      if (c === '}' && --depth === 0) break
+      if (c === '{' || c === '}' || LSYSTEM_SPACES.has(c)) continue
+      const mapped = Object.hasOwn(LSYSTEM_CHARS, c) ? LSYSTEM_CHARS[c] : c
+      if (mapped.startsWith('\\') || mapped === '"') throw new LatexError(`L システムの文字列に使えない文字があります（${c}）`)
+      s += mapped
+    }
+    if (j >= toks.length) throw new LatexError('\\text{ の閉じ括弧 } がありません')
+    out.push(`"${s}"`)
+    k = j
+  }
+  return out
 }
 
 /** toks[open] の '{' に対応する '}' の位置（無ければ −1） */
@@ -942,6 +983,11 @@ class Converter {
   }
 
   private token(t: Token) {
+    // 文字列 "F+F--F+F"（lsystemStrings が作る。文書 3 の I0）は、そのまま
+    if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
+      this.out += t
+      return
+    }
     // ---- 1文字のもの ----
     if (t === '{') {
       // 空の {} の前付きの添字 {}_5\mathrm{C}_2・{}^t\!A（2026-12-08 の AB2a）
@@ -1386,7 +1432,7 @@ class Converter {
           return
         }
         // 管 \operatorname{tube}(γ, r)・絡み数 \operatorname{lk}(γ₁, γ₂)（文書 1 の U3。1 行にそれだけ）
-        if (name === 'operatorname' && ['cobweb', 'orbit', 'orbitpoints', 'escape', 'recurrence', 'bifurcation', 'apollonius', 'weierstrass', 'fourier', 'epicycles', 'locus', 'envelope', 'tube', 'lk'].includes(s)) {
+        if (name === 'operatorname' && ['cobweb', 'orbit', 'orbitpoints', 'escape', 'lsystem', 'recurrence', 'bifurcation', 'apollonius', 'weierstrass', 'fourier', 'epicycles', 'locus', 'envelope', 'tube', 'lk'].includes(s)) {
           this.out += ` @${s} `
           return
         }

@@ -206,3 +206,180 @@ fn escape_raster_is_fast() {
     println!("800 × 600・N = 256: {ms:.0} ms（脱出しない画素 {inside}）");
     assert!(ms < 2000.0, "{ms} ms");
 }
+
+// ---- I0: L システム ----
+
+use graph_core::equation::{compile_with, Plot, Space};
+use graph_core::lsystem::{expand as lsystem_expand, lsystem_of_line, segment_count, turtle, LSystem, MAX_LEN, MAX_SEGMENTS};
+
+const KOCH: &str = r#"@lsystem("F", "F=F+F--F+F", 60^(°), n)"#;
+const DRAGON: &str = r#"@lsystem("FX", "X=X+YF+,Y=-FX-Y", 90°, n)"#;
+const HILBERT: &str = r#"@lsystem("A", "A=+BF-AFA-FB+,B=-AF+BFB+FA-", 90^(°), n)"#;
+
+/// 行を描いた折れ線の点（NaN で切ったもの）
+fn lsystem_points(line: &str, list: &[(&str, f64)]) -> Result<Vec<[f64; 3]>, String> {
+    let p = params(list);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(line, &p));
+    match compile_with(line, &p, &Space::standard())? {
+        Plot::Points { points, line: true, .. } => Ok(points),
+        _ => Err("線にならない".into()),
+    }
+}
+
+/// 折れ線の線分（端の点を 10⁻⁶ で丸めた組。向きは問わない）
+fn segments(pts: &[[f64; 3]]) -> Vec<((i64, i64), (i64, i64))> {
+    let key = |p: &[f64; 3]| ((p[0] * 1e6).round() as i64, (p[1] * 1e6).round() as i64);
+    pts.windows(2)
+        .filter(|w| !w[0][0].is_nan() && !w[1][0].is_nan())
+        .map(|w| {
+            let (a, b) = (key(&w[0]), key(&w[1]));
+            if a < b { (a, b) } else { (b, a) }
+        })
+        .collect()
+}
+
+#[test]
+fn koch_curve() {
+    let pts = lsystem_points(KOCH, &[("n", 4.0)]).unwrap();
+    assert_eq!(segment_count(&pts), 256);
+    // 1 本の折れ線（切れ目なし）で、両端の距離は 3⁴ = 81
+    assert!(pts.iter().all(|p| p[0].is_finite() && p[1].is_finite() && p[2] == 0.0));
+    let (a, b) = (pts[0], pts[pts.len() - 1]);
+    let d = ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+    assert!((d - 81.0).abs() < 1e-9, "{d}");
+    assert_eq!(graph_core::expand::kind_label().unwrap_or_default(), "L システム（4 回・線分 256 本）");
+    // n はスライダー。n = 0 は初めの文字列 F そのもの（線分 1 本）
+    assert_eq!(segment_count(&lsystem_points(KOCH, &[("n", 2.0)]).unwrap()), 16);
+    assert_eq!(segment_count(&lsystem_points(KOCH, &[("n", 0.0)]).unwrap()), 1);
+}
+
+#[test]
+fn dragon_curve() {
+    let pts = lsystem_points(DRAGON, &[("n", 10.0)]).unwrap();
+    let segs = segments(&pts);
+    assert_eq!(segs.len(), 1024);
+    // 同じ線分を 2 回通らない（角では接するが、辺は重ならない）
+    let mut sorted = segs.clone();
+    sorted.sort();
+    sorted.dedup();
+    assert_eq!(sorted.len(), 1024);
+}
+
+#[test]
+fn hilbert_curve() {
+    let pts = lsystem_points(HILBERT, &[("n", 5.0)]).unwrap();
+    // 切れ目の無い 1 本の折れ線で、32 × 32 の格子の点を 1 回ずつ通る
+    assert_eq!(pts.len(), 1024);
+    let mut cells: Vec<(i64, i64)> = pts
+        .iter()
+        .map(|p| {
+            let (x, y) = (p[0].round(), p[1].round());
+            assert!((p[0] - x).abs() < 1e-9 && (p[1] - y).abs() < 1e-9, "格子の点でない {p:?}");
+            (x as i64, y as i64)
+        })
+        .collect();
+    cells.sort();
+    cells.dedup();
+    assert_eq!(cells.len(), 1024);
+    let (x0, x1) = (cells.iter().map(|c| c.0).min().unwrap(), cells.iter().map(|c| c.0).max().unwrap());
+    let (y0, y1) = (cells.iter().map(|c| c.1).min().unwrap(), cells.iter().map(|c| c.1).max().unwrap());
+    assert_eq!((x1 - x0, y1 - y0), (31, 31));
+}
+
+#[test]
+fn branches_and_moves() {
+    // [ ] で枝分かれ（戻ると線を切る）、f は進むだけ、| は向きを反対に
+    let ls = LSystem::new("F[+F]F", "", std::f64::consts::FRAC_PI_2).unwrap();
+    let pts = turtle(&lsystem_expand(&ls, 3, MAX_LEN).unwrap(), ls.angle, MAX_SEGMENTS).unwrap();
+    assert_eq!(segment_count(&pts), 3);
+    assert_eq!(pts.iter().filter(|p| p[0].is_nan()).count(), 1);
+    assert!((pts.last().unwrap()[0] - 2.0).abs() < 1e-12);
+    let ls = LSystem::new("FfF|F", "", 1.0).unwrap();
+    let pts = turtle(&ls.axiom, ls.angle, MAX_SEGMENTS).unwrap();
+    assert_eq!(segment_count(&pts), 3);
+    // 最後の F は向きを反対にして 1 歩戻る: x = 3 → 2
+    let last = pts.last().unwrap();
+    assert!((last[0] - 2.0).abs() < 1e-12 && last[1].abs() < 1e-12, "{last:?}");
+    // 数えた長さ・線分は、作った文字列と同じ
+    let ls = LSystem::new("FX", "X=X+YF+,Y=-FX-Y", 1.0).unwrap();
+    let s = lsystem_expand(&ls, 7, MAX_LEN).unwrap();
+    assert_eq!(ls.counts(7), (s.len() as u64, s.iter().filter(|&&c| c == b'F').count() as u64));
+}
+
+#[test]
+fn lsystem_too_large_is_an_error_quickly() {
+    // コッホ曲線の n = 15（線分 4¹⁵ ≈ 10⁹ 本）は、作る前に数えて誤りにする（固まらない）
+    let t = std::time::Instant::now();
+    let e = lsystem_points(KOCH, &[("n", 15.0)]).unwrap_err();
+    assert_eq!(e, "L システムの線が多すぎます（n を小さく）");
+    assert!(t.elapsed().as_secs_f64() < 1.0, "{:?}", t.elapsed());
+    // 線分 4⁹ = 262,144 本は描ける・4¹⁰ は上限 50 万本を超える
+    assert_eq!(segment_count(&lsystem_points(KOCH, &[("n", 9.0)]).unwrap()), 262_144);
+    assert!(lsystem_points(KOCH, &[("n", 10.0)]).is_err());
+    // 線を引かない文字だけが増えても、長さの上限 400 万で止める
+    assert!(lsystem_points(r#"@lsystem("X", "X=XXXX", 90°, 12)"#, &[]).unwrap_err().contains("多すぎます"));
+}
+
+#[test]
+fn lsystem_errors() {
+    let err = |line: &str| lsystem_points(line, &[]).unwrap_err();
+    assert!(err(r#"@lsystem("F", "F=F+F", 60°, 16)"#).contains("0〜15 の整数"));
+    assert!(err(r#"@lsystem("F", "F=F+F", 60°, 1.5)"#).contains("0〜15 の整数"));
+    assert!(err(r#"@lsystem("F", "F=F+F", 60°, -1)"#).contains("0〜15 の整数"));
+    assert!(err(r#"@lsystem("F", "FF=F+F", 60°, 2)"#).contains("1 文字=置き換える文字列"));
+    assert!(err(r#"@lsystem("F", "F+F", 60°, 2)"#).contains("1 文字=置き換える文字列"));
+    assert!(err(r#"@lsystem("F", "F=F,F=G", 60°, 2)"#).contains("F の規則が 2 つ"));
+    assert!(err(r#"@lsystem("F]", "", 60°, 0)"#).contains("対応する ["));
+    assert!(err(r#"@lsystem("", "F=F", 60°, 0)"#).contains("初めの文字列が空"));
+    assert!(err(r#"@lsystem("Fあ", "", 60°, 0)"#).contains("使えない文字"));
+    assert!(err(r#"@lsystem(F, "F=F", 60°, 0)"#).contains("文字列で書いて"));
+    assert!(err(r#"@lsystem("F", "F=F", "60", 0)"#).contains("数で書いて"));
+    assert!(err(r#"@lsystem("F", "F=F", 60°)"#).contains("lsystem(\"F\""));
+    // 規則の末尾の , と空白は気にしない・規則が無くてもよい
+    assert_eq!(segment_count(&lsystem_points(r#"@lsystem("F", " F = F+F , ", 60°, 3)"#, &[]).unwrap()), 8);
+    assert_eq!(segment_count(&lsystem_points(r#"@lsystem("FF", "", 60°, 3)"#, &[]).unwrap()), 2);
+    // 角度はパラメータで書ける
+    let (ls, n) = lsystem_of_line(r#"@lsystem("F", "F=F+F", a°, 2)"#, &params(&[("a", 30.0)])).unwrap();
+    assert!((ls.angle - std::f64::consts::PI / 6.0).abs() < 1e-15 && n == 2);
+}
+
+#[test]
+fn strings_only_in_lsystem() {
+    // 文字列は lsystem の引数の外では使えない
+    for line in [r#"y = "F""#, r#""F""#, r#"y = sin("F")"#, r#"f(x) = "F""#] {
+        let e = compile(line, "", &[]).unwrap_err();
+        assert!(e.contains("文字列はここでは使えません"), "{line}: {e}");
+    }
+    assert!(compile(r#"y = "F"#, "", &[]).unwrap_err().contains("閉じる \""));
+    // 規則の中の = を、定義の行と読まない（画面は描く行も定義の一覧に入れて渡す）
+    let line = r#"@lsystem("F", "F=F+F--F+F", 60°, 1)"#;
+    let p = params(&[]);
+    let defs = graph_core::expand::Defs::parse(&format!("g(x) = x^2\n{line}"), &p);
+    assert_eq!(defs.names(), vec!["g".to_string()]);
+}
+
+#[test]
+fn degrees_in_ordinary_expressions() {
+    // 度 30^(°)・30°（LaTeX の 30^{\circ}）は 30·π/180（D4）
+    for src in ["sin 30^(°)", "sin(30°)", "sin(30^°)"] {
+        let e = graph_core::parser::parse(src).unwrap();
+        let p = params(&[]);
+        let prog = graph_core::eval::Program::compile_with(&graph_core::expand::expand(&e, &p).unwrap(), &[], &p).unwrap();
+        let mut o = [Complex64::new(0.0, 0.0)];
+        prog.eval_batch(&[], &mut o);
+        assert!((o[0].re - 0.5).abs() < 1e-15 && o[0].im == 0.0, "{src}: {}", o[0]);
+    }
+}
+
+#[test]
+fn lsystem_through_plot() {
+    // 画面と同じ道（definitions に描く行も入れる・2D 表示）で、点と線になる
+    let line = r#"@lsystem("F", "F=F+F--F+F", 60^(°), 3)"#;
+    graph_core::definitions(line);
+    let m = graph_core::plot(
+        line, &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2],
+        &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない"));
+    assert!(m.kind().starts_with("L システム（3 回・線分 64 本）"), "{}", m.kind());
+}
