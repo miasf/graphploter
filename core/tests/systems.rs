@@ -1019,3 +1019,22 @@ fn flat_region_outline_at_poles() {
     let solid = m.take_outline();
     assert!(!solid.is_empty() && solid.chunks_exact(3).filter(|q| q[0].is_finite()).all(|q| (q[0] - 1.0).abs() < 1e-3));
 }
+
+/// 1 点で接する交わり（2026-12-10 に確かめた。README には「描かれない」と古い記述が残っていた）:
+/// 球と接平面・外で接する 2 つの球は接点に長さ 0 の線分（画面では丸）、円柱と接平面は接する線を描く
+#[test]
+fn tangent_intersection_is_a_point() {
+    let near = |src: &str, c: [f64; 3]| {
+        let p = run_with(src, 3.0, N, 3, 0.0, 0.0).positions();
+        let fin: Vec<Vec<f64>> = p.chunks(3).filter(|q| q.iter().all(|v| v.is_finite())).map(|q| q.iter().map(|&v| v as f64).collect()).collect();
+        assert!(!fin.is_empty(), "{src}: 何も描かれていない");
+        fin.iter().all(|q| ((q[0] - c[0]).powi(2) + (q[1] - c[1]).powi(2) + (q[2] - c[2]).powi(2)).sqrt() < 0.02)
+    };
+    assert!(near("x^2 + y^2 + z^2 = 4, z = 2", [0.0, 0.0, 2.0]), "球と接平面の接点");
+    assert!(near("z = 2, x^2 + y^2 + z^2 = 4", [0.0, 0.0, 2.0]), "順番を入れ替えても");
+    assert!(near("x^2 + y^2 + z^2 = 4, (x-4)^2 + y^2 + z^2 = 4", [2.0, 0.0, 0.0]), "外で接する 2 つの球");
+    // 円柱と接平面: 接する線 x = 1, y = 0
+    let p = run_with("x^2 + y^2 = 1, x = 1", 3.0, N, 3, 0.0, 0.0).positions();
+    let fin: Vec<&[f32]> = p.chunks(3).filter(|q| q.iter().all(|v| v.is_finite())).collect();
+    assert!(fin.len() > 10 && fin.iter().all(|q| (q[0] - 1.0).abs() < 1e-3 && q[1].abs() < 1e-3), "円柱と接平面の接する線");
+}
