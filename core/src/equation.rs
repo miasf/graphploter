@@ -920,7 +920,7 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     if let Some((head, _)) = source.split_once('(') {
         match head.trim() {
             "@orbit" | "@orbitpoints" => return orbit_line(source, params),
-            "@escape" => return crate::fractal::escape_line(source, params),
+            "@escape" => return crate::fractal::escape_line(source, params, space),
             "@recurrence" => return recurrence_line(source, params),
             "@bifurcation" => return bifurcation_line(source, params),
             "@apollonius" => return apollonius_line(source, params),
@@ -3539,7 +3539,7 @@ pub fn set_flat_view(flat: bool) {
     FLAT_VIEW.with(|f| f.set(flat));
 }
 
-fn flat_view() -> bool {
+pub(crate) fn flat_view() -> bool {
     FLAT_VIEW.with(|f| f.get())
 }
 

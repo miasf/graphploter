@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { definitions, drag_handles, eval_range, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
+import init, { definitions, drag_handles, escape_pick, eval_range, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
@@ -164,6 +164,22 @@ export function pickOnto(v: PickView, p: [number, number, number], tol: number, 
     if (out.length < 4) return 'none'
     const names = pick_vars().split(',').filter((s) => s !== '')
     return { point: [out[0], out[1], out[2]], vars: names.map((n, k) => [n, out[4 + k]] as [string, number]) }
+  } catch {
+    return 'none'
+  }
+}
+
+/**
+ * 脱出時間の図（文書 3 の F2）の点 (x, y) の回数（画面のスレッドの WASM で、基準の実装を 1 点だけ）。
+ * 結果: 脱出した回数 n となめらかにした回数 ν（脱出しなければ n = −1）と上限 N / 計算できない（'none'）/ WASM の準備待ち（null）
+ */
+export function escapePick(v: PickView, x: number, y: number, radius: number, onReady: () => void): { n: number; nu: number; max: number } | 'none' | null {
+  if (!ready(onReady)) return null
+  try {
+    definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
+    const out = escape_pick(v.source, Object.keys(v.params).join(','), new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im])), x, y, radius)
+    if (out.length < 3) return 'none'
+    return { n: out[0], nu: out[1], max: out[2] }
   } catch {
     return 'none'
   }

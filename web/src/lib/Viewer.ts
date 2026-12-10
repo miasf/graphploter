@@ -16,6 +16,7 @@ import { SurfaceTransparency } from './SurfaceTransparency'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
+import { fractalMaterial, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalUniforms } from './fractalMaterial'
 import { retiltAffine, type TiltFrame, type V3 } from './flatTilt'
 import { setValue2dLook, value2dLook, value2dMaterial, type Value2dUniforms } from './value2dMaterial'
 import { setSliceVolumePlane, setSliceVolumeUniforms, sliceVolumeMaterial, sliceVolumeMesh, sliceVolumeQuad, sliceVolumeTexture, sliceVolumeUniforms, type SliceVolumeUniforms } from './sliceVolumeMaterial'
@@ -176,6 +177,8 @@ export interface PickResult {
   partners?: number[]
   /** 押した所（clientX, clientY）。選んでいない行を押したとき、点が届いた後で近くの注目する点へ札を寄せる（D11） */
   screen?: [number, number]
+  /** 脱出時間の図（文書 3 の F2）の平面を押した（札に、その点の回数を出す） */
+  fractal?: boolean
 }
 
 /** 内部・境界・外部の塗り分け（文書 11 の PT0）の外部の色（sRGB の灰色 #808080）と濃さ。メッシュと画素ごとの描き方で同じ */
@@ -352,6 +355,17 @@ type Gpu2dLayer = {
   frame: TiltFrame | null
 }
 /**
+ * 2D 表示の脱出時間の図の平面（文書 3 の F2。fractalMaterial.ts）。glsl は計算エンジンの fStart・fStep（予備の画像なら空）、
+ * key は四角形の範囲、ready はシェーダーを組み立て終えてシーンに入れたか
+ */
+type FractalLayer = {
+  mesh: THREE.Mesh
+  mat: THREE.ShaderMaterial
+  glsl: string
+  key: string
+  ready: boolean
+}
+/**
  * ためた格子の層（文書 10 の SL5。道 3）。shown: App が出すと決めた（断面の位置を動かしていて、メッシュの塗りが古い）。
  * 出している間はメッシュの塗りを隠す。材質は式のメッシュと同じ光の当たり方・同じ格子線の uniform（grid。式のメッシュを作り直したら材質も作り直す）。
  * ready: シェーダーを組み立て終えた。key は App の鍵（確かめる用）
@@ -407,6 +421,10 @@ export class Viewer {
    * あるときは、plots の線・面を隠して（カーソルの下の点にはそれを使う）、こちらを描く
    */
   private gpu2d = new Map<number, Gpu2dLayer>()
+  /** 2D 表示の脱出時間の図（文書 3 の F2）。式の番号 → 平面と材質。拡大縮小・スライダーでは作り直さない（uniform だけ） */
+  private fractals = new Map<number, FractalLayer>()
+  /** 脱出時間の材質を作った回数（GLSL が変わったときだけ増える。c のスライダー・回数・脱出半径では増えない。確かめる用） */
+  fractalBuilds = 0
   /** ためた格子の層（文書 10 の SL5。2D 表示だけ。式ごとに 1 つ） */
   private volumes = new Map<number, SliceVolumeLayer>()
   /** ためた格子の層の平面（App の setFlatPlane。テクスチャの軸との対応） */
@@ -1319,6 +1337,18 @@ export class Viewer {
       const q = this.fromWorld(hit.point.clone())
       return { id, point: [q.x, q.y, q.z] }
     }
+    // 脱出時間の図（文書 3 の F2。平面全体に塗るので、ほかの図形の後）: 押した所の平面の点
+    if (this.flat) {
+      const p = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3())
+      if (p) {
+        const q = this.fromWorld(p.clone())
+        for (const [id, f] of this.fractals) {
+          if (!f.ready || !f.mesh.visible) continue
+          const [x0, x1, y0, y1] = f.key.split(',').map(Number)
+          if (q.x >= x0 && q.x <= x1 && q.y >= y0 && q.y <= y1) return { id, point: [q.x, q.y, 0], fractal: true }
+        }
+      }
+    }
     return null
   }
 
@@ -1873,7 +1903,13 @@ export class Viewer {
     this.applyLineScale(ratio / this.basePixelRatio)
     for (const p of this.plots.values()) this.applyLod(p)
     for (const g of this.gpu3d.values()) this.applyRayBudget(g.ray)
+    for (const f of this.fractals.values()) (f.mat.uniforms as FractalUniforms).uSamples.value = this.fractalSamples()
     this.dirty = true
+  }
+
+  /** 脱出時間の図の、画素の中の点の数: 止まっているときは 2 × 2 の 4 点の平均、視点・スライダーを動かしている間は中心の 1 点（F2） */
+  private fractalSamples(): number {
+    return this.camMoving || this.busy ? 1 : 4
   }
 
   /**
@@ -2641,6 +2677,7 @@ export class Viewer {
     }
     // 画像の層は 2D 表示だけ（3D に戻すときは捨てる。2D に切り替えたら、届いた結果で作る）
     if (!on) for (const id of [...this.rasters.keys()]) this.removeRaster(id)
+    if (!on) for (const id of [...this.fractals.keys()]) this.removeFractal(id)
     if (!on) for (const id of [...this.volumes.keys()]) this.removeVolume(id)
     if (!on) for (const id of [...this.flowStacks.keys()]) this.removeFlowStack(id)
     if (!on) {
@@ -2905,7 +2942,7 @@ export class Viewer {
     if (!d) return
     this.placeSidePlanes(d)
     const key = `${d.xmin},${d.xmax},${d.ymin},${d.ymax}`
-    for (const g of this.gpu2d.values()) {
+    for (const g of [...this.gpu2d.values(), ...this.fractals.values()]) {
       if (g.key === key) continue
       setGpu2dRect(g.mesh, d)
       g.key = key
@@ -4518,6 +4555,7 @@ export class Viewer {
     this.setNeighborhood(id, mesh)
     // 描画の方法（式の ⚙。自動なら端末で決める）で、GPU の描き方を使うか
     this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'), style.render === 'gpu')
+    this.syncFractal(id, mesh)
     this.syncGpu3d(id, mesh, wantGpu(style.render, '3d'), style.render === 'gpu')
     this.syncRaster(id, mesh)
     this.setStyle(id, style)
@@ -4822,6 +4860,75 @@ export class Viewer {
     this.rasters.delete(id)
     this.removeBlobs(id)
     this.dirty = true
+  }
+
+  /**
+   * 脱出時間の図の平面を、届いた結果に合わせて作る・捨てる（文書 3 の F2。2D 表示だけ。GPU の描き方の判定はしない: 画素ごとにしか描けない）。
+   * GLSL が同じなら材質をそのまま使い、回数の上限・脱出半径・スライダーの値（と予備の画像）の uniform だけを変える
+   */
+  private syncFractal(id: number, mesh: MeshData) {
+    const info = this.flat ? mesh.fractal : undefined
+    const old = this.fractals.get(id)
+    const d = this.planeRect()
+    if (!info || !d) {
+      if (old) this.removeFractal(id)
+      return
+    }
+    const key = `${d.xmin},${d.xmax},${d.ymin},${d.ymax}`
+    if (old && !needsNewFractalMaterial(old, info)) {
+      if (old.key !== key) {
+        setGpu2dRect(old.mesh, d)
+        old.key = key
+      }
+      setFractalUniforms(old.mat.uniforms as FractalUniforms, info)
+      this.dirty = true
+      return
+    }
+    if (old) this.removeFractal(id)
+    const mat = fractalMaterial(info)
+    this.fractalBuilds++
+    const u = mat.uniforms as FractalUniforms
+    setFractalLook(u, this.styles.get(id)?.fractal)
+    u.uSamples.value = this.fractalSamples()
+    const m = gpu2dMesh(mat, d)
+    // ほかの図形・軸・方眼の下に敷く（不透明。深さは書かない）
+    m.renderOrder = -10
+    m.visible = this.styles.get(id)?.visible !== false
+    const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, key, ready: false }
+    this.fractals.set(id, layer)
+    // 組み立ては裏で（KHR_parallel_shader_compile）。終わったらシーンに入れる
+    const show = () => {
+      if (this.fractals.get(id) !== layer) return
+      layer.ready = true
+      this.root.add(m)
+      this.dirty = true
+    }
+    this.compileAsync(m).then(show, show)
+  }
+
+  /** 脱出時間の図の見た目（表示/非表示・色の周期・ずれ・内側の色。uniform だけ） */
+  private styleFractal(id: number, style: PlotStyle) {
+    const f = this.fractals.get(id)
+    if (!f) return
+    f.mesh.visible = style.visible !== false
+    setFractalLook(f.mat.uniforms as FractalUniforms, style.fractal)
+    this.dirty = true
+  }
+
+  private removeFractal(id: number) {
+    const f = this.fractals.get(id)
+    if (!f) return
+    if (f.ready) this.root.remove(f.mesh)
+    f.mesh.geometry.dispose()
+    ;(f.mat.uniforms as FractalUniforms).uNuTex.value?.dispose()
+    f.mat.dispose()
+    this.fractals.delete(id)
+    this.dirty = true
+  }
+
+  /** 脱出時間の図があるか（2D 表示で、シーンに出ているもの。確かめる用・押した点の札） */
+  hasFractal(id: number): boolean {
+    return this.flat && this.fractals.get(id)?.ready === true
   }
 
   private removeGpu2d(id: number) {
@@ -6765,6 +6872,7 @@ export class Viewer {
     this.styleGpu2d(id, style)
     this.styleGpu3d(id, style)
     this.styleVolume(id, style)
+    this.styleFractal(id, style)
     const r = this.rasters.get(id)
     if (r) {
       r.mesh.visible = style.visible !== false
@@ -6961,6 +7069,7 @@ export class Viewer {
     this.removeGpu2d(id)
     this.removeGpu3d(id)
     this.removeVolume(id)
+    this.removeFractal(id)
     this.gpuSlices.delete(id)
     this.removeRaster(id)
     this.removeFlowStack(id)
