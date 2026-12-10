@@ -2343,3 +2343,376 @@ pub fn critical_points(rule: &EscapeRule, view: [f64; 4]) -> Vec<Critical> {
         out
     }
 }
+
+// ---- F8: 色の付け方を増やす（塗り方の値。色は画面が付ける） ----
+//
+// 計算エンジンは画素ごとの「記録」$[\text{領域}, a, b, c]$ を返し、色は画面（`web/src/lib/fractalColor.ts` の配色の表と写し方）が付ける（2.2 と同じ分け方）。
+// GPU の `fEscapeP`・`fNewtonP`（`fractalColor.ts` の `FRACTAL_PAINT`。`#define F_PAINT`）と同じ数え方で、`npm run test:gpu`（`tools/gpu-f8`）が画素ごとに比べる。
+//
+// - 脱出時間（[`escape_colors`]）: 脱出した点は $[0, \nu, v, 0]$（$v$ は外側の塗り方の値: 罠の距離・縞の平均・偏角の 2 色の 0/1）、
+//   脱出しない点は $[1, -1, w, 0]$（$w$ は内側の塗り方の値: $\lvert z_N\rvert$・$\arg z_N$・周期 $p$）、周期が見つからない点は $[3, -1, 0, 0]$
+// - ニュートン法・収束（[`newton_colors`]）: 着いた点は $[2, \nu, \text{番号}, \nu_1]$（$\nu$ は F3 の 2 次の収束のなめらかな回数、$\nu_1$ は 1 次の収束でも続く回数）、
+//   領域を見分けるとき（[`Paint::regions`]）は、発散した点 $[0, k, 0, 0]$・ほかの吸引的な軌道に着いた点 $[1, -1, p, 0]$、決まらない点は $[3, -1, 0, 0]$
+
+/// 記録の領域: 外側（脱出・発散）
+pub const REGION_OUT: f32 = 0.0;
+/// 記録の領域: 内側（脱出しない点・ほかの吸引的な軌道に着いた点）
+pub const REGION_IN: f32 = 1.0;
+/// 記録の領域: 根・収束先に着いた点
+pub const REGION_CONV: f32 = 2.0;
+/// 記録の領域: 決まらない点（周期が見つからない・着かない）
+pub const REGION_UND: f32 = 3.0;
+
+/// 周期を調べるとき、同じ点とみなす距離（$\max(1, \lvert z_N\rvert)$ 倍。32 ビットの GPU でも同じ値で決まるように粗めにする）
+pub const PERIOD_TOL: f64 = 1e-3;
+/// ニュートン法・収束の図で、発散したとみなす半径
+pub const DIVERGE_RADIUS: f64 = 1e6;
+/// 周期 1 の点が根（収束先）からこの距離（$\max(1, \lvert r\rvert)$ 倍）以内なら、遅く近づいている途中として「決まらない」にする
+pub const ROOT_NEAR: f64 = 1e-2;
+
+/// 外側（脱出した点）の塗り方
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum OuterPaint {
+    /// なめらかにした回数 $\nu$ だけ（今まで。RGB の周期の塗りも同じ値で画面が塗る）
+    #[default]
+    Count,
+    /// 軌道の罠: 軌道 $z_1, z_2, \ldots$ が罠に最も近づいた距離
+    Trap,
+    /// 縞の平均: $\frac{1}{n}\sum \frac{1}{2}(1 + \sin(s \arg z_k))$
+    Stripe,
+    /// 偏角で 2 色（脱出した $z_n$ の虚部の符号）
+    Binary,
+}
+
+/// 内側（脱出しない点）の塗り方
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum InnerPaint {
+    /// 単色（今まで）
+    #[default]
+    Solid,
+    /// 最後の $\lvert z_N\rvert$
+    Modulus,
+    /// 偏角 $\arg z_N$
+    Arg,
+    /// 吸い込まれる周期軌道の周期 $p$（$p \le 64$）
+    Period,
+}
+
+/// 軌道の罠の形
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum TrapShape {
+    /// 点 $d$ との距離 $\lvert z - d\rvert$
+    #[default]
+    Point,
+    /// 実軸との距離 $\lvert \operatorname{Im} z\rvert$
+    Real,
+    /// 虚軸との距離 $\lvert \operatorname{Re} z\rvert$
+    Imag,
+    /// 十字（実軸・虚軸の近い方）
+    Cross,
+}
+
+/// 塗り方（[`escape_colors`]・[`newton_colors`]）
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Paint {
+    pub outer: OuterPaint,
+    pub inner: InnerPaint,
+    pub trap: TrapShape,
+    /// 点の罠の点 $d$
+    pub trap_point: C,
+    /// 縞の密度 $s$
+    pub stripe: f64,
+    /// ニュートン法・収束の図で、発散した点・ほかの吸引的な軌道に着いた点を見分けるか（領域の種類で塗り分ける。F8 の 2）
+    pub regions: bool,
+}
+
+impl Default for Paint {
+    fn default() -> Paint {
+        Paint { outer: OuterPaint::Count, inner: InnerPaint::Solid, trap: TrapShape::Point, trap_point: C::new(0.0, 0.0), stripe: 5.0, regions: false }
+    }
+}
+
+/// 罠との距離
+fn trap_distance(shape: TrapShape, d: C, z: C) -> f64 {
+    match shape {
+        TrapShape::Point => (z.re - d.re).hypot(z.im - d.im),
+        TrapShape::Real => z.im.abs(),
+        TrapShape::Imag => z.re.abs(),
+        TrapShape::Cross => z.re.abs().min(z.im.abs()),
+    }
+}
+
+/// 縞の 1 項 $\frac{1}{2}(1 + \sin(s \arg z))$
+fn stripe_term(s: f64, z: C) -> f64 {
+    0.5 + 0.5 * (s * z.im.atan2(z.re)).sin()
+}
+
+/// まだ動いている点の、最後の状態 $w = z_N$ から 1〜64 回進めて、$\lvert z_{N+p} - w\rvert < 10^{-3}\max(1, \lvert w\rvert)$ となる最小の周期 $p$
+/// （点の番号ごと。途中で状態の長さの 2 乗が `r2max` を超えた・有限でなくなった点と、見つからない点は 0）。`b` は進める
+fn find_periods(rule: &EscapeRule, b: &mut Batch, r2max: f64) -> Vec<u32> {
+    let m = b.len();
+    let w: Vec<C> = (0..m).map(|i| b.z(i)).collect();
+    let mut found = vec![0_u32; m];
+    let mut lost = vec![false; m];
+    for p in 1..=MAX_PERIOD as u32 {
+        b.advance(rule);
+        for i in 0..m {
+            if found[i] > 0 || lost[i] {
+                continue;
+            }
+            let r2 = b.r2(i);
+            if !(r2 <= r2max) {
+                lost[i] = true;
+                continue;
+            }
+            let z = b.z(i);
+            let tol = PERIOD_TOL * w[i].norm().max(1.0);
+            if (z.re - w[i].re).hypot(z.im - w[i].im) < tol {
+                found[i] = p;
+            }
+        }
+    }
+    found
+}
+
+/// 脱出時間の図の、点 $(x_k, y_k)$ ごとの記録（F8。この区切りの頭の説明。基準の実装 [`escape_values`] と同じ回数の数え方）。
+/// 罠と縞は $z_1, z_2, \ldots$ のうち脱出していない点で数える（$z_0$ は入れない。マンデルブロ集合の形では $z_0 = 0$ がいつも罠の点 0 に乗るため）。
+/// 縞の平均は、脱出の 1 回前までの平均 $A_n$ と 2 回前までの平均 $A_{n-1}$ を、$\nu$ の小数部 $f$ で $A_{n-1} + f(A_n - A_{n-1})$ にする（回数の境で続く。次数 $d < 2$ なら $f = 1$）
+pub fn escape_colors(rule: &EscapeRule, xs: &[f64], ys: &[f64], max_iter: u32, radius: f64, degree: u32, paint: &Paint) -> Vec<[f32; 4]> {
+    let n = xs.len();
+    let mut rec = vec![[REGION_IN, -1.0, 0.0, 0.0]; n];
+    let mut b = Batch::start(rule, xs, ys);
+    let r2max = radius * radius;
+    let mut trap = vec![f64::INFINITY; n];
+    let mut ssum = vec![0.0_f64; n];
+    let mut slast = vec![0.0_f64; n];
+    let mut scount = vec![0_u32; n];
+    let mut keep = Vec::with_capacity(n);
+    for k in 0..=max_iter {
+        keep.clear();
+        for i in 0..b.len() {
+            let p = b.idx[i];
+            let r2 = b.r2(i);
+            if !(r2 <= r2max) {
+                let nu = smooth(k, r2, radius, degree);
+                let v = match paint.outer {
+                    OuterPaint::Count => 0.0,
+                    OuterPaint::Trap => trap[p].min(1e30),
+                    OuterPaint::Stripe => {
+                        let smooth_ok = degree >= 2 && radius > 1.0 && r2.is_finite();
+                        let f = if smooth_ok { f64::from(nu) - f64::from(k) } else { 1.0 };
+                        let c = scount[p];
+                        let a = if c > 0 { ssum[p] / f64::from(c) } else { 0.0 };
+                        let a0 = if c > 1 { (ssum[p] - slast[p]) / f64::from(c - 1) } else { a };
+                        a0 + f * (a - a0)
+                    }
+                    OuterPaint::Binary => {
+                        if b.s[1][i] >= 0.0 {
+                            1.0
+                        } else {
+                            0.0
+                        }
+                    }
+                };
+                rec[p] = [REGION_OUT, nu, v as f32, 0.0];
+                keep.push(false);
+            } else {
+                if k >= 1 {
+                    let z = b.z(i);
+                    match paint.outer {
+                        OuterPaint::Trap => trap[p] = trap[p].min(trap_distance(paint.trap, paint.trap_point, z)),
+                        OuterPaint::Stripe => {
+                            let t = stripe_term(paint.stripe, z);
+                            ssum[p] += t;
+                            slast[p] = t;
+                            scount[p] += 1;
+                        }
+                        _ => {}
+                    }
+                }
+                keep.push(true);
+            }
+        }
+        b.retain(&keep);
+        if b.len() == 0 || k == max_iter {
+            break;
+        }
+        b.advance(rule);
+    }
+    // 脱出しない点（z_N）
+    for i in 0..b.len() {
+        let z = b.z(i);
+        let w = match paint.inner {
+            InnerPaint::Modulus => z.norm(),
+            InnerPaint::Arg => z.im.atan2(z.re),
+            _ => 0.0,
+        };
+        rec[b.idx[i]] = [REGION_IN, -1.0, w as f32, 0.0];
+    }
+    if paint.inner == InnerPaint::Period && b.len() > 0 {
+        let idx = b.idx.clone();
+        let periods = find_periods(rule, &mut b, r2max);
+        for (p, per) in idx.into_iter().zip(periods) {
+            rec[p] = if per > 0 { [REGION_IN, -1.0, per as f32, 0.0] } else { [REGION_UND, -1.0, 0.0, 0.0] };
+        }
+    }
+    rec
+}
+
+/// [`linear_smooth`] の距離の 2 乗の下限
+const LINEAR_FLOOR: f64 = 1e-12;
+
+/// 1 次の収束でも続くなめらかな回数: 距離が $d_{k-1} \ge \varepsilon > d_k$ と下がった回 $k$ の、対数の上での $\varepsilon$ の位置
+/// $\nu_1 = k - 1 + \dfrac{\ln d_{k-1} - \ln\varepsilon}{\ln d_{k-1} - \ln d_k}$（$[k - 1, k]$ に収める。$k = 0$ なら 0）。引数は距離の 2 乗で、
+/// $10^{-12}$（距離 $10^{-6}$）より小さい値はそこで止める（2 次の収束の $d_k$ は 32 ビットの GPU では表せない小ささになり、対数が CPU と合わないため）
+fn linear_smooth(k: u32, prev2: f64, d2: f64) -> f32 {
+    if k == 0 {
+        return 0.0;
+    }
+    let lp = 0.5 * prev2.max(LINEAR_FLOOR).ln();
+    let lk = 0.5 * d2.max(LINEAR_FLOOR).ln();
+    let le = NEWTON_EPS.ln();
+    let k = f64::from(k);
+    let nu = if lp > lk { k - 1.0 + (lp - le) / (lp - lk) } else { k };
+    nu.clamp(k - 1.0, k) as f32
+}
+
+/// ニュートン法・収束の図の、点 $(x_k, y_k)$ ごとの記録（F8。この区切りの頭の説明。[`newton_values`]・[`converge_values`] と同じ数え方）。
+/// `own` なら規則が座標を使う形（$\lvert z_{k+1} - z_k\rvert < \varepsilon$ で着く。番号は 0）。
+/// [`Paint::regions`] なら、$\lvert z_k\rvert > 10^6$ になった点は発散（回数 $k$）、$N$ 回で着かない点は続く 64 回で周期を調べ（[`PERIOD_TOL`]）、
+/// 見つかればほかの吸引的な軌道（周期 $p$。`own` では $p \ge 2$、そうでなければ根から [`ROOT_NEAR`] 以上離れた点だけ）、見つからなければ決まらない
+pub fn newton_colors(rule: &EscapeRule, roots: &[C], own: bool, xs: &[f64], ys: &[f64], max_iter: u32, paint: &Paint) -> Vec<[f32; 4]> {
+    let n = xs.len();
+    let mut rec = vec![[REGION_UND, -1.0, 0.0, 0.0]; n];
+    let mut b = Batch::start(rule, xs, ys);
+    let eps2 = NEWTON_EPS * NEWTON_EPS;
+    let div2 = DIVERGE_RADIUS * DIVERGE_RADIUS;
+    // 前の回の点（own でなければ着いた根との距離、own なら前の 1 回の動きの大きさ）
+    let mut prev = vec![C::new(f64::NAN, f64::NAN); n];
+    let mut prev_step2 = vec![f64::INFINITY; n];
+    let mut keep = Vec::with_capacity(n);
+    let mut left = true;
+    if !own {
+        for k in 0..=max_iter {
+            keep.clear();
+            for i in 0..b.len() {
+                let z = b.z(i);
+                let p = b.idx[i];
+                let mut best = (-1_i32, f64::INFINITY);
+                for (r, root) in roots.iter().enumerate() {
+                    let d2 = (z.re - root.re).powi(2) + (z.im - root.im).powi(2);
+                    if d2 < best.1 {
+                        best = (r as i32, d2);
+                    }
+                }
+                let gone = !(z.re.is_finite() && z.im.is_finite());
+                if best.1 < eps2 {
+                    let r = roots[best.0 as usize];
+                    let pz = prev[p];
+                    let prev2 = (pz.re - r.re).powi(2) + (pz.im - r.im).powi(2);
+                    rec[p] = [REGION_CONV, newton_smooth(k, best.1), best.0 as f32, linear_smooth(k, prev2, best.1)];
+                    keep.push(false);
+                } else if gone {
+                    keep.push(false);
+                } else if paint.regions && z.norm_sqr() > div2 {
+                    rec[p] = [REGION_OUT, k as f32, 0.0, 0.0];
+                    keep.push(false);
+                } else {
+                    prev[p] = z;
+                    keep.push(true);
+                }
+            }
+            b.retain(&keep);
+            if b.len() == 0 || k == max_iter {
+                break;
+            }
+            b.advance(rule);
+        }
+    } else {
+        for k in 0..max_iter {
+            keep.clear();
+            for i in 0..b.len() {
+                let z = b.z(i);
+                let p = b.idx[i];
+                if !(z.re.is_finite() && z.im.is_finite()) {
+                    keep.push(false);
+                } else if paint.regions && z.norm_sqr() > div2 {
+                    rec[p] = [REGION_OUT, k as f32, 0.0, 0.0];
+                    keep.push(false);
+                } else {
+                    keep.push(true);
+                }
+            }
+            b.retain(&keep);
+            if b.len() == 0 {
+                left = false;
+                break;
+            }
+            let before: Vec<C> = (0..b.len()).map(|i| b.z(i)).collect();
+            b.advance(rule);
+            keep.clear();
+            for (i, old) in before.iter().enumerate() {
+                let z = b.z(i);
+                let p = b.idx[i];
+                let d2 = (z.re - old.re).powi(2) + (z.im - old.im).powi(2);
+                if d2 < eps2 {
+                    rec[p] = [REGION_CONV, newton_smooth(k, d2), 0.0, linear_smooth(k, prev_step2[p], d2)];
+                    keep.push(false);
+                } else {
+                    prev_step2[p] = d2;
+                    keep.push(true);
+                }
+            }
+            b.retain(&keep);
+        }
+        // 最後の z_N も、有限でなければ・発散していれば外す（GPU も同じ）
+        if left {
+            keep.clear();
+            for i in 0..b.len() {
+                let z = b.z(i);
+                let p = b.idx[i];
+                if !(z.re.is_finite() && z.im.is_finite()) {
+                    keep.push(false);
+                } else if paint.regions && z.norm_sqr() > div2 {
+                    rec[p] = [REGION_OUT, max_iter as f32, 0.0, 0.0];
+                    keep.push(false);
+                } else {
+                    keep.push(true);
+                }
+            }
+            b.retain(&keep);
+        }
+    }
+    if paint.regions && b.len() > 0 {
+        let idx = b.idx.clone();
+        let w: Vec<C> = (0..b.len()).map(|i| b.z(i)).collect();
+        let periods = find_periods(rule, &mut b, div2);
+        for ((p, per), w) in idx.into_iter().zip(periods).zip(w) {
+            let near_root = roots.iter().any(|r| (w - r).norm() < ROOT_NEAR * r.norm().max(1.0));
+            let other = per > 0 && if own { per >= 2 } else { per >= 2 || !near_root };
+            if other {
+                rec[p] = [REGION_IN, -1.0, per as f32, 0.0];
+            }
+        }
+    }
+    rec
+}
+
+/// 罠の点の既定（F8 の 3。記事と同じく「$z_0 = 0$ から十分回した点」）: 規則が座標を使わない（ジュリア集合の形）なら、$z = 0$ から 1,000 回進めた点
+/// （有限で $\lvert z\rvert < 10^3$ のとき）。座標を使う規則（マンデルブロ集合の形）・2 レーンの状態は None（画面は 0 を使う）
+pub fn trap_seed(rule: &EscapeRule) -> Option<C> {
+    if rule.wide.is_some() {
+        return None;
+    }
+    let run = |x: f64, y: f64| {
+        let mut b = Batch::new(vec![vec![0.0], vec![0.0]], vec![x], vec![y]);
+        for _ in 0..1000 {
+            b.advance(rule);
+        }
+        b.z(0)
+    };
+    let a = run(0.31, 0.17);
+    let c = run(-0.53, 0.41);
+    let ok = a.re.to_bits() == c.re.to_bits() && a.im.to_bits() == c.im.to_bits() && a.re.is_finite() && a.im.is_finite() && a.norm() < 1e3;
+    ok.then_some(a)
+}

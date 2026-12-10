@@ -4,8 +4,10 @@
  * ニュートン法の図（F3）の明るさの減り方 fade（何回で明るさが半分になるか）も画面だけの値。
  * ジュリア集合の小窓（F4）の入り切り julia と固定した点 juliaC も画面だけの値（保存・共有リンクに入れる）。
  * 点の群を動かす見せ方（F5）の motion・回数 t・点の色 color は画面だけの値。始めの点の範囲 box と横・縦の数 grid は、
- * GPU の描き方では画面だけ（uniform）、GLSL に移せない式では計算エンジンに渡す（軌道を前もって計算する）
+ * GPU の描き方では画面だけ（uniform）、GLSL に移せない式では計算エンジンに渡す（軌道を前もって計算する）。
+ * 色の付け方（F8。塗り方・配色・写し方）も画面だけの値（fractalColor.ts）。配色は中身ごと保存する（共有リンクで相手の手元に無くても同じ色）
  */
+import { PAINT_DEFAULTS, savedPalette } from './fractalColor.ts'
 import type { FractalOptions } from './types'
 
 /** 既定: 脱出半径 256（なめらかな色のむらが少ない）・色相の環を 32 回で 1 周・ずれ 0・内側は黒・ニュートン法は 8 回で明るさが半分 */
@@ -61,7 +63,33 @@ export function savedFractal(o: unknown): FractalOptions | undefined {
   const grid = iterateGrid(s.grid)
   if (grid[0] !== ITERATE_DEFAULT_GRID || grid[1] !== ITERATE_DEFAULT_GRID) out.grid = grid
   if (s.curves === false) out.curves = false
+  savedPaint(s, out)
   return Object.keys(out).length > 0 ? out : undefined
+}
+
+/** 色の付け方（文書 3 の F8）の項目を読む（使える値だけ。既定と同じ値は落とす。周期・段の数・帯の数などに上限は置かない） */
+function savedPaint(s: FractalOptions, out: FractalOptions) {
+  if (s.outer === 'rgb' || s.outer === 'trap' || s.outer === 'stripe' || s.outer === 'binary') out.outer = s.outer
+  if (s.inner === 'modulus' || s.inner === 'arg' || s.inner === 'period') out.inner = s.inner
+  if (s.speed === true) out.speed = true
+  if (s.regions === true) out.regions = true
+  const pal = savedPalette(s.palette)
+  if (pal !== undefined && pal !== 'hue') out.palette = pal
+  const inPal = savedPalette(s.insidePalette)
+  if (inPal !== undefined) out.insidePalette = inPal
+  const divPal = savedPalette(s.divergePalette)
+  if (divPal !== undefined) out.divergePalette = divPal
+  if (s.reverse === true) out.reverse = true
+  if (s.clamp === true) out.clamp = true
+  if (s.log === true) out.log = true
+  if (num(s.steps) && s.steps >= 1) out.steps = Math.round(s.steps)
+  if (num(s.outline) && s.outline > 0) out.outline = Math.min(1, s.outline)
+  if (Array.isArray(s.rgb) && s.rgb.length === 3 && s.rgb.every((v) => num(v) && v > 0) && s.rgb.some((v, k) => v !== PAINT_DEFAULTS.rgb[k])) out.rgb = [s.rgb[0], s.rgb[1], s.rgb[2]]
+  if (s.trap === 'real' || s.trap === 'imag' || s.trap === 'cross') out.trap = s.trap
+  const tp = juliaPoint(s.trapPoint)
+  if (tp) out.trapPoint = tp
+  if (num(s.bands) && s.bands > 0 && s.bands !== PAINT_DEFAULTS.bands) out.bands = s.bands
+  if (num(s.stripe) && s.stripe !== PAINT_DEFAULTS.stripe) out.stripe = s.stripe
 }
 
 /** 小窓の固定した点 c（有限の数 2 つ。使えなければ undefined） */

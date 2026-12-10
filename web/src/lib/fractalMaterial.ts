@@ -27,9 +27,13 @@
  *
  * ジュリア集合の小窓（文書 3 の F4。#define F_JULIA。juliaWindow.ts）: マンデルブロ集合の形の行の同じ GLSL を使い、初項を画素の点 z₀ = q、
  * 規則の座標を 1 点 c（uniform の uJulia）にする（fStep(z, c)。fStart は呼ばない）。c は uniform だけで変わり、GLSL を作り直さない
+ *
+ * 色（文書 3 の F8。fractalColor.ts）: 画素の記録 fRecord(q) を配色の表と写し方で塗る fShade。罠・縞・内側・周期・領域・収束の回数の塗り方は
+ * #define F_PAINT の別のループ（fEscapeP・fNewtonP）で数える（fEscape・fNewton は変えない）
  */
 import * as THREE from 'three'
 
+import { FRACTAL_PAINT, paintUniforms, setPaintUniforms, type PaintUniforms } from './fractalColor.ts'
 import { FRACTAL_DEFAULTS, fractalLook } from './fractalStyle.ts'
 import type { CriticalHint, FractalOptions } from './types.ts'
 
@@ -73,12 +77,14 @@ export interface FractalInfo {
   motion?: import('./iterateMaterial').IterateMotion
   /** 臨界点の案内（文書 3 の F7 の 3。初項の式の候補。材質は使わない） */
   critical?: CriticalHint
+  /** 軌道の罠の点の既定（文書 3 の F8 の 3。ジュリア集合の形で z = 0 から十分回した点。無ければ 0） */
+  trap0?: [number, number]
 }
 
 /** ニュートン法の図で色を分ける根の数の上限（計算エンジンの MAX_ROOTS と同じ） */
 export const FRACTAL_MAX_ROOTS = 16
 
-export interface FractalUniforms {
+export interface FractalUniforms extends PaintUniforms {
   [k: string]: THREE.IUniform
   uQ0: { value: THREE.Vector2 }
   uC: { value: THREE.Vector2 }
@@ -113,6 +119,10 @@ export interface FractalUniforms {
   uSelf: { value: number }
   /** ジュリア集合の小窓（F_JULIA のときだけ）: 規則の座標に入れる点 c（Re, Im） */
   uJulia: { value: THREE.Vector2 }
+  /** 色（F8）の下請け（GLSL は使わない）: ニュートン法・収束の図か・計算エンジンの罠の点の既定・最後に入れた ⚙ の値 */
+  uKindNewton: { value: boolean }
+  uTrap0: { value: [number, number] | undefined }
+  uLook: { value: FractalOptions | undefined }
 }
 
 /**
@@ -239,15 +249,13 @@ vec3 fNewton(vec2 q) {
 
 /** 塗り（画素の中の点の平均） */
 export const FRACTAL_FRAGMENT = /* glsl */ `
+${FRACTAL_PAINT}
 uniform vec2 uQ0;
 uniform vec2 uC;
 uniform vec2 uDx;
 uniform vec2 uDy;
-uniform float uPeriod;
-uniform float uShift;
 uniform vec3 uInside;
 uniform int uSamples;
-uniform float uFade;
 
 // 色相の環（t は 0〜1。複素数の色分けと同じ作り方: 0 で赤、1/3 で緑、2/3 で青）
 vec3 fPalette(float t) {
@@ -264,18 +272,11 @@ void main() {
     if (s >= uSamples) break;
     vec2 d = uSamples > 1 ? (vec2(float(s & 1), float(s >> 1)) - 0.5) * 0.5 : vec2(0.0);
     vec2 q = uQ0 + (o.x + d.x) * uDx + (o.y + d.y) * uDy;
-#ifdef F_NEWTON
-    // ニュートン法（F3）: 根の番号で色相を等分、なめらかにした回数で暗くする
-    vec3 e = fNewton(q);
+    // 画素の記録（領域, 値…）を配色の表で塗る（文書 3 の F8。fractalColor.ts。ニュートン法（F3）は根の色相 × なめらかにした回数の明るさ）
+    vec4 e = fRecord(q);
     if (e.x < -1.5) continue;
     hit += 1.0;
-    col += e.x < 0.0 ? uInside : fPalette(fract(uRootHue[int(e.x + 0.5)] + uShift)) * (0.25 + 0.75 * exp2(-e.z / uFade));
-#else
-    vec2 e = fEscape(q);
-    if (e.x < -1.5) continue;
-    hit += 1.0;
-    col += e.x < 0.0 ? uInside : fPalette(fract(e.y / uPeriod + uShift));
-#endif
+    col += fShade(e);
   }
   if (hit == 0.0) discard;
   gl_FragColor = vec4(col / hit, 1.0);
@@ -304,8 +305,14 @@ export function fractalTexture(r: FractalRaster): THREE.DataTexture {
  * 材質を作る（GLSL のコンパイルは、最初に描くとき three.js が行う）。glsl が空なら予備の画像を塗る材質。
  * julia なら、ジュリア集合の小窓の材質（F4。#define F_JULIA。脱出時間の GLSL があるときだけ）
  */
-export function fractalMaterial(info: FractalInfo, julia = false): THREE.ShaderMaterial {
+export function fractalMaterial(info: FractalInfo, julia = false, paint = false): THREE.ShaderMaterial {
+  const newton = info.kind === 'newton'
   const uniforms: FractalUniforms = {
+    // 色（F8）。小窓は元の行の配色の表を写すので、自分の表を作らない
+    ...paintUniforms(newton ? 'newton' : 'escape', !julia),
+    uKindNewton: { value: newton },
+    uTrap0: { value: info.trap0 },
+    uLook: { value: undefined },
     uQ0: { value: new THREE.Vector2() },
     uC: { value: new THREE.Vector2() },
     uDx: { value: new THREE.Vector2(1, 0) },
@@ -334,6 +341,8 @@ export function fractalMaterial(info: FractalInfo, julia = false): THREE.ShaderM
   const head =
     (julia && info.glsl && info.kind !== 'newton' ? '#define F_JULIA 1\n' : '') +
     (info.kind === 'newton' ? '#define F_NEWTON 1\n' : '') +
+    // 広げた塗り方（F8。罠・縞・内側・周期・領域・収束の回数）。予備の画像を塗る材質では使わない
+    (paint && !fractalTex(info) ? '#define F_PAINT 1\n' : '') +
     // 予備の画像があれば塗る（GLSL があっても、GPU の 32 ビットでは画素が見分けられない表示範囲。文書 3 の K1）
     (info.glsl && !info.raster ? info.glsl : '#define F_TEXTURE 1\n')
   const mat = new THREE.ShaderMaterial({
@@ -377,6 +386,11 @@ export function setFractalUniforms(u: FractalUniforms, info: FractalInfo) {
   u.uRootHue.value = rootHues(info, count)
   u.uSelf.value = info.own ? 1 : 0
   if (info.eps !== undefined) u.uEps.value = info.eps
+  // 罠の点の既定（F8）が変わったら、色の uniform を入れ直す
+  if (String(u.uTrap0.value) !== String(info.trap0)) {
+    u.uTrap0.value = info.trap0
+    setPaintUniforms(u, u.uLook.value, u.uKindNewton.value ? 'newton' : 'escape', info.trap0)
+  }
   const r = info.raster
   if (r) {
     const old = u.uNuTex.value
@@ -406,4 +420,7 @@ export function setFractalLook(u: FractalUniforms, o: FractalOptions | undefined
   u.uShift.value = l.shift
   u.uInside.value.set(l.inside)
   u.uFade.value = l.fade
+  // 塗り方・配色・写し方（F8。配色の表は中身が変わったときだけ書き換える）
+  u.uLook.value = o
+  setPaintUniforms(u, o, u.uKindNewton.value ? 'newton' : 'escape', u.uTrap0.value)
 }

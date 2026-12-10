@@ -1019,6 +1019,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
             ...(r.fractal_julia() ? { julia: true } : {}),
             // 臨界点の案内（文書 3 の F7 の 3）
             ...criticalOf(r.fractal_critical()),
+            // 軌道の罠の点の既定（文書 3 の F8 の 3）
+            ...trapOf(r.fractal_trap()),
             ...(fri.length === 6
               ? { raster: { w: fri[0], h: fri[1], rect: [fri[2], fri[3], fri[4], fri[5]] as [number, number, number, number], nu: r.take_fractal_raster() } }
               : {}),
@@ -1196,6 +1198,11 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       job.run()
     }, localDelay)
   }
+}
+
+/** 軌道の罠の点の既定（文書 3 の F8 の 3。[Re, Im]。無ければ何も足さない） */
+function trapOf(v: Float64Array): { trap0?: [number, number] } {
+  return v.length === 2 ? { trap0: [v[0], v[1]] } : {}
 }
 
 /**

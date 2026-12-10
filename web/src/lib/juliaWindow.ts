@@ -62,7 +62,11 @@ export function zoomJuliaView(v: JuliaView, factor: number, fx: number, fy: numb
 }
 
 /** 元の行の材質から小窓へ写す uniform（回数の上限・脱出半径・次数・スライダー・色） */
-const COPIED = ['uMaxIter', 'uR', 'uDegree', 'uParam', 'uPeriod', 'uShift', 'uFade'] as const
+const COPIED = [
+  'uMaxIter', 'uR', 'uDegree', 'uParam', 'uPeriod', 'uShift', 'uFade',
+  // 色（文書 3 の F8）: 配色の表は元の行のテクスチャをそのまま使う
+  'uPalTex', 'uOuter', 'uInner', 'uSpeed', 'uRegions', 'uMapBits', 'uSteps', 'uOutline', 'uRgb', 'uTrapShape', 'uTrapPoint', 'uBands', 'uStripe',
+] as const
 
 /** 小窓の描き方（材質と、全面の四角形・正射影のカメラ） */
 export class JuliaWindow {
@@ -72,6 +76,8 @@ export class JuliaWindow {
   private mat: THREE.ShaderMaterial | null = null
   /** 今の材質の GLSL（元の行の GLSL が変わったときだけ作り直す） */
   glsl = ''
+  /** 広げた塗り方の材質か（文書 3 の F8。元の行と同じ） */
+  paint = false
   /** シェーダーを組み立て終えたか（終わるまで描かない） */
   ready = false
   private readonly vp = new THREE.Vector4()
@@ -88,10 +94,10 @@ export class JuliaWindow {
    * 元の行の図の GLSL で材質を用意する。同じ GLSL なら何もしない（false）。作ったら true（作り直しの回数に数える）。
    * compile は組み立てを裏で始める関数（終わったら ready）
    */
-  setSource(info: FractalInfo, compile: (obj: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene) => Promise<unknown>): boolean {
-    if (this.mat && this.glsl === info.glsl) return false
+  setSource(info: FractalInfo, compile: (obj: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene) => Promise<unknown>, paint = false): boolean {
+    if (this.mat && this.glsl === info.glsl && this.paint === paint) return false
     this.disposeMesh()
-    const mat = fractalMaterial(info, true)
+    const mat = fractalMaterial(info, true, paint)
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat)
     mesh.frustumCulled = false
     mesh.onBeforeRender = (renderer) => {
@@ -108,6 +114,7 @@ export class JuliaWindow {
     this.mat = mat
     this.mesh = mesh
     this.glsl = info.glsl
+    this.paint = paint
     this.ready = false
     this.scene.add(mesh)
     const done = () => {

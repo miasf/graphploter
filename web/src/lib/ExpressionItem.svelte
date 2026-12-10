@@ -31,6 +31,7 @@
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
   import { FRACTAL_RADIUS_MAX, FRACTAL_RADIUS_MIN, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
+  import FractalPaint from './FractalPaint.svelte'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { directionalNotes, formatNumber, valueText } from './valueText'
   import { complexText } from './contourView'
@@ -2953,6 +2954,7 @@
             </div>
             {#if iterateMotion}
               {@render motionItems(false)}
+              <FractalPaint kind="escape" fractal={item.fractal} {onFractal} motion />
               <p class="hint">
                 並べた点 q ごとに、初項から漸化式で z₀, z₁, … と動かします（マンデルブロ集合の形なら z₀ = 0 から、ジュリア集合の形なら q から）。
                 色は始めの点の向き（範囲の中心から見た偏角）。飛んでいく点は表示範囲の 4 倍の外で消えます
@@ -2992,8 +2994,10 @@
                 ジュリア集合の小窓（図の上の点 c の J_c を右下に。押すと c を固定）
               </label>
             {/if}
+            <!-- 色の付け方（文書 3 の F8）: 塗り方・配色・写し方・内側。塗り方ごとの項目はこの中のいちばん下 -->
+            <FractalPaint kind="escape" fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} />
             <p class="hint">
-              色は、飛んでいくまでの回数 ν を周期で割った小数部で色相の環を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
+              色は、飛んでいくまでの回数 ν を周期で割った小数部で配色（既定は色相の環）を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
               脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します
             </p>
             {/if}
@@ -3024,6 +3028,7 @@
             {/if}
             {#if iterateMotion}
               {@render motionItems(true)}
+              <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} motion />
               {#if conv}
               <p class="hint">
                 並べた点を初項の点にして漸化式で z₀, z₁, … と動かします。点は吸い込まれる点・周期軌道へ集まります。表示範囲の 4 倍の外に出た点は描きません
@@ -3043,6 +3048,8 @@
                 <EditableValue chars={5} value={look.fade} label="明るさが半分になる回数" suffix=" 回" min={0.1} max={100000} onChange={(v) => onFractal({ fade: v })} />
               </span>
             </div>
+            <!-- 色の付け方（文書 3 の F8）: 塗り方（根ごと・収束の回数だけ）・配色・写し方・領域の種類 -->
+            <FractalPaint kind="newton" {conv} fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} />
             {#if conv}
             <p class="hint">
               画素の点から漸化式をくり返し、着いた収束先（吸い込まれる点・周期軌道）で色相を分けます（同じ軌道の点は同じ色）。着くまでの回数が多いほど暗く、
@@ -3069,6 +3076,7 @@
               </span>
             </div>
             {@render motionItems(false)}
+            <FractalPaint kind="escape" fractal={item.fractal} {onFractal} motion />
             <p class="hint">
               並べた点 q を始めの点にして、定義した写像 g で q, g(q), g(g(q)), … と動かします（orbit は 1 つの初項の軌道、iterate は範囲いっぱいの初項の群）。
               色は始めの点の向き（範囲の中心から見た偏角）。表示範囲の 4 倍の外に出た点・値が無限大になった点は描きません

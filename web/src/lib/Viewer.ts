@@ -17,6 +17,7 @@ import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from '
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { fractalMaterial, fractalTex, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalInfo, type FractalUniforms } from './fractalMaterial'
+import { needsPaint } from './fractalColor'
 import { iterateMaterial, iterateTexture, needsNewIterateMaterial, setIterateGrid, setIterateInfo, setIterateLook, type IterateUniforms } from './iterateMaterial'
 import { defaultIterateBox, iterateBox, iterateGrid } from './fractalStyle'
 import { JULIA_DEFAULT_VIEW, JULIA_START_C, JuliaWindow, zoomJuliaView, type JuliaView } from './juliaWindow'
@@ -373,6 +374,8 @@ type FractalLayer = {
   kind?: FractalInfo['kind']
   /** 予備の画像を塗る材質か（GLSL があっても、GPU では画素が見分けられない表示範囲では画像。文書 3 の K1） */
   tex?: boolean
+  /** 広げた塗り方の材質か（文書 3 の F8。#define F_PAINT。⚙ の塗り方で入り切りが変わったら作り直す） */
+  paint?: boolean
   key: string
   ready: boolean
 }
@@ -3446,7 +3449,7 @@ export class Viewer {
     if (!s || !layer || !layer.glsl || layer.kind) return
     const win = (this.juliaWin ??= new JuliaWindow())
     const info = { glsl: layer.glsl, maxIter: 0, radius: 256, degree: 2, params: [], values: [] }
-    const built = win.setSource(info, (obj, camera, scene) => this.renderer.compileAsync(obj, camera, scene).finally(() => (this.dirty = true)))
+    const built = win.setSource(info, (obj, camera, scene) => this.renderer.compileAsync(obj, camera, scene).finally(() => (this.dirty = true)), layer.paint ?? false)
     if (built) this.fractalBuilds++
   }
 
@@ -3494,7 +3497,7 @@ export class Viewer {
     const win = this.juliaWin
     if (!this.flat || !s || !win?.ready) return
     const layer = this.fractals.get(s.id)
-    if (!layer?.ready || !layer.mesh.visible || layer.glsl !== win.glsl) return
+    if (!layer?.ready || !layer.mesh.visible || layer.glsl !== win.glsl || (layer.paint ?? false) !== win.paint) return
     const t0 = performance.now()
     win.render(this.renderer, this.viewW - s.w - s.right, s.bottom, s.w, s.h, this.juliaView, this.juliaC(), layer.mat.uniforms as FractalUniforms, this.fractalSamples())
     this.juliaDrawn = true
@@ -5165,7 +5168,9 @@ export class Viewer {
       return
     }
     const key = `${d.xmin},${d.xmax},${d.ymin},${d.ymax}`
-    if (old && !needsNewFractalMaterial(old, info)) {
+    // 広げた塗り方（文書 3 の F8。予備の画像を塗る材質では使わない）
+    const paint = this.fractalPaint(info, style)
+    if (old && !needsNewFractalMaterial(old, info) && (old.paint ?? false) === paint) {
       if (old.key !== key) {
         setGpu2dRect(old.mesh, d)
         old.key = key
@@ -5175,16 +5180,16 @@ export class Viewer {
       return
     }
     if (old) this.removeFractal(id)
-    const mat = fractalMaterial(info)
+    const mat = fractalMaterial(info, false, paint)
     this.fractalBuilds++
     const u = mat.uniforms as FractalUniforms
-    setFractalLook(u, this.styles.get(id)?.fractal)
+    setFractalLook(u, (style ?? this.styles.get(id))?.fractal)
     u.uSamples.value = this.fractalSamples()
     const m = gpu2dMesh(mat, d)
     // ほかの図形・軸・方眼の下に敷く（不透明。深さは書かない）
     m.renderOrder = -10
     m.visible = this.styles.get(id)?.visible !== false
-    const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, tex: fractalTex(info), key, ready: false }
+    const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, tex: fractalTex(info), paint, key, ready: false }
     this.fractals.set(id, layer)
     // 組み立ては裏で（KHR_parallel_shader_compile）。終わったらシーンに入れる
     const show = () => {
@@ -5197,7 +5202,12 @@ export class Viewer {
     this.syncJulia()
   }
 
-  /** 脱出時間の図の見た目（表示/非表示・色の周期・ずれ・内側の色。uniform だけ） */
+  /** 広げた塗り方の材質にするか（文書 3 の F8。⚙ の塗り方が罠・縞・内側・周期・領域・収束の回数・輪郭のどれか。予備の画像では使わない） */
+  private fractalPaint(info: FractalInfo, style: PlotStyle | undefined): boolean {
+    return !fractalTex(info) && needsPaint(style?.fractal, info.kind === 'newton' ? 'newton' : 'escape')
+  }
+
+  /** 脱出時間の図の見た目（表示/非表示・色の周期・ずれ・内側の色・塗り方・配色。uniform だけ。広げた塗り方の入り切りだけは材質を作り直す） */
   private styleFractal(id: number, style: PlotStyle) {
     // ⚙ の見せ方（固定 ⇄ 動き。文書 3 の F5）を切り替えたら、覚えた図で層を作り直す（GLSL のある図だけ。GLSL に移せない式は App が頼み直す）
     const info = this.lastFractal.get(id)
@@ -5208,6 +5218,10 @@ export class Viewer {
     this.styleIterate(id, style)
     const f = this.fractals.get(id)
     if (!f) return
+    if (info && this.flat && (f.paint ?? false) !== this.fractalPaint(info, style)) {
+      this.syncFractalInfo(id, info, style)
+      return
+    }
     f.mesh.visible = style.visible !== false
     setFractalLook(f.mat.uniforms as FractalUniforms, style.fractal)
     this.dirty = true
@@ -5219,6 +5233,7 @@ export class Viewer {
     if (f.ready) this.root.remove(f.mesh)
     f.mesh.geometry.dispose()
     ;(f.mat.uniforms as FractalUniforms).uNuTex.value?.dispose()
+    ;(f.mat.uniforms as FractalUniforms).uPalTex.value?.dispose()
     f.mat.dispose()
     this.fractals.delete(id)
     this.dirty = true
@@ -5334,6 +5349,7 @@ export class Viewer {
     if (l.ready) this.root.remove(l.points)
     l.points.geometry.dispose()
     ;(l.mat.uniforms as IterateUniforms).uPath.value?.dispose()
+    ;(l.mat.uniforms as IterateUniforms).uPalTex.value?.dispose()
     l.mat.dispose()
     this.iterates.delete(id)
     this.dirty = true

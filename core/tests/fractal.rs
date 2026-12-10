@@ -5,6 +5,7 @@
 //! F5: 反復の写像で点の群を動かす（基準の軌道・動きの見せ方の CPU の道）
 //! F6: 一般化ニュートン法と収束の図（緩和係数 a・2 変数のニュートン法・converge）
 //! F7: 漸化式の広げ方（組の状態・2 項の漸化式・定義の行を描かない・臨界点の案内）
+//! F8: 色の付け方（塗り方の値: 周期・罠・縞・偏角の 2 色・領域の種類・1 次の収束でも続く回数）
 
 use graph_core::eval::Params;
 use graph_core::fractal::{degree, escape_at, escape_raster, escape_rule_of_line, EscapeRule};
@@ -2095,4 +2096,193 @@ fn f7_critical_point_hints() {
     let (_, c) = f7_critical("z_(n+1) = z_(n)^3 - 3 (x + i y)^3 z_(n) + 1", 0.0);
     assert_eq!(c.len(), 2, "{c:?}");
     assert!(c.iter().all(|r| r[3] == "1"), "{c:?}");
+}
+
+// ---- F8: 色の付け方を増やす（塗り方の値の基準の実装） ----
+
+use graph_core::fractal::{
+    escape_colors, escape_values, newton_colors, trap_seed, InnerPaint, OuterPaint, Paint, TrapShape, REGION_CONV, REGION_IN, REGION_OUT, REGION_UND,
+};
+
+#[test]
+fn f8_count_paint_keeps_the_escape_values() {
+    // 塗り方が今まで（回数）なら、記録の ν は escape_values と同じ。脱出しない点は内側
+    let m = mandelbrot(200);
+    let xs: Vec<f64> = (0..400).map(|k| -2.2 + 3.0 * f64::from(k) / 400.0).collect();
+    let ys: Vec<f64> = (0..400).map(|k| -1.2 + 2.4 * f64::from((k * 37) % 400) / 400.0).collect();
+    let nu = escape_values(&m, &xs, &ys, 200, 256.0, 2);
+    let rec = escape_colors(&m, &xs, &ys, 200, 256.0, 2, &Paint::default());
+    for (k, r) in rec.iter().enumerate() {
+        if nu[k] < 0.0 {
+            assert_eq!(r[0], REGION_IN, "点 {k}");
+        } else {
+            assert_eq!((r[0], r[1]), (REGION_OUT, nu[k]), "点 {k}");
+        }
+    }
+}
+
+#[test]
+fn f8_mandelbrot_interior_periods() {
+    // 周期が分かっている成分の中心: 主カージオイド c = 0（周期 1）・左の円 c = −1（周期 2）・上の大きな芽 c = −0.1226 + 0.7449i（周期 3）・
+    // c = −1.3107（周期 4）。成分の中の中心から少しずれた点も同じ周期
+    let m = mandelbrot(1000);
+    let paint = Paint { inner: InnerPaint::Period, ..Paint::default() };
+    let pts = [(0.0, 0.0, 1.0), (0.1, 0.1, 1.0), (-1.0, 0.0, 2.0), (-1.05, 0.05, 2.0), (-0.1226, 0.7449, 3.0), (-0.11, 0.76, 3.0), (-1.3107, 0.0, 4.0)];
+    let xs: Vec<f64> = pts.iter().map(|p| p.0).collect();
+    let ys: Vec<f64> = pts.iter().map(|p| p.1).collect();
+    let rec = escape_colors(&m, &xs, &ys, 1000, 2.0, 2, &paint);
+    for (k, (x, y, p)) in pts.iter().enumerate() {
+        assert_eq!((rec[k][0], rec[k][2]), (REGION_IN, *p as f32), "c = {x} + {y}i");
+    }
+    // 外の点は外側のまま
+    let out = escape_colors(&m, &[0.5], &[0.0], 1000, 2.0, 2, &paint);
+    assert_eq!(out[0][0], REGION_OUT);
+    // 周期の切り替えの前後で、内側の |z_N|・偏角も出る
+    let modulus = escape_colors(&m, &[-1.0], &[0.0], 1000, 2.0, 2, &Paint { inner: InnerPaint::Modulus, ..Paint::default() });
+    // c = −1 の z は 0 → −1 → 0 → …。N = 1000（偶数）で z_N = 0
+    assert_eq!(modulus[0], [REGION_IN, -1.0, 0.0, 0.0]);
+    let arg = escape_colors(&m, &[-1.0], &[0.0], 999, 2.0, 2, &Paint { inner: InnerPaint::Arg, ..Paint::default() });
+    assert!((f64::from(arg[0][2]) - std::f64::consts::PI).abs() < 1e-6, "{:?}", arg[0]);
+}
+
+#[test]
+fn f8_period_not_found_is_undetermined() {
+    // c = −1.9 は実軸の上のカオス的な軌道（有界で、周期軌道に吸い込まれない）。64 回までの周期は見つからない
+    let m = mandelbrot(200);
+    let rec = escape_colors(&m, &[-1.9], &[0.0], 200, 2.0, 2, &Paint { inner: InnerPaint::Period, ..Paint::default() });
+    assert_eq!(rec[0][0], REGION_UND, "{:?}", rec[0]);
+    // 境目の放物的な点 c = 0.25 は z → 1/2 へ 1/n の速さで近づく。N = 50 でも 1 回の動きが 10⁻³ 未満なので、周期 1 と決まる（PERIOD_TOL の粗さ）
+    let m = mandelbrot(50);
+    let rec = escape_colors(&m, &[0.25], &[0.0], 50, 2.0, 2, &Paint { inner: InnerPaint::Period, ..Paint::default() });
+    assert_eq!((rec[0][0], rec[0][2]), (REGION_IN, 1.0), "{:?}", rec[0]);
+}
+
+#[test]
+fn f8_orbit_trap_distances() {
+    let m = mandelbrot(200);
+    let paint = Paint { outer: OuterPaint::Trap, ..Paint::default() };
+    // c = 0.3 の軌道は 0, 0.3, 0.39, 0.4521, … と増えて飛んでいく。z₀ は入れないので、罠の点 0 との距離の最小は |z₁| = 0.3
+    let r = escape_colors(&m, &[0.3], &[0.0], 200, 256.0, 2, &paint);
+    assert_eq!(r[0][0], REGION_OUT);
+    assert!((f64::from(r[0][2]) - 0.3).abs() < 1e-7, "{:?}", r[0]);
+    // 罠の点 d = 0.4: |z₂ − 0.4| = |0.39 − 0.4| = 0.01 が最小
+    let r = escape_colors(&m, &[0.3], &[0.0], 200, 256.0, 2, &Paint { trap_point: Complex64::new(0.4, 0.0), ..paint });
+    assert!((f64::from(r[0][2]) - 0.01).abs() < 1e-6, "{:?}", r[0]);
+    // 線の罠: c = 0.3 は実軸の上なので、実軸との距離は 0。虚軸との距離は |z₁| = 0.3。十字は近い方
+    for (shape, want) in [(TrapShape::Real, 0.0), (TrapShape::Imag, 0.3), (TrapShape::Cross, 0.0)] {
+        let r = escape_colors(&m, &[0.3], &[0.0], 200, 256.0, 2, &Paint { trap: shape, ..paint });
+        assert!((f64::from(r[0][2]) - want).abs() < 1e-7, "{shape:?}: {:?}", r[0]);
+    }
+}
+
+#[test]
+fn f8_stripe_and_binary() {
+    let m = mandelbrot(200);
+    let xs: Vec<f64> = (0..300).map(|k| -2.2 + 3.0 * f64::from(k) / 300.0).collect();
+    let ys: Vec<f64> = (0..300).map(|k| 0.05 + 1.1 * f64::from((k * 7) % 300) / 300.0).collect();
+    let stripe = escape_colors(&m, &xs, &ys, 200, 256.0, 2, &Paint { outer: OuterPaint::Stripe, ..Paint::default() });
+    let mut outside = 0;
+    for r in &stripe {
+        if r[0] == REGION_OUT {
+            outside += 1;
+            assert!((0.0..=1.0).contains(&r[2]), "{r:?}");
+        }
+    }
+    assert!(outside > 100);
+    // 偏角の 2 色: 脱出した z_n の虚部の符号（c = 3i は z₁ = 3i で脱出（R = 2）→ 1、c = −3i → 0）
+    let b = escape_colors(&m, &[0.0, 0.0], &[3.0, -3.0], 200, 2.0, 2, &Paint { outer: OuterPaint::Binary, ..Paint::default() });
+    assert_eq!((b[0][2], b[1][2]), (1.0, 0.0));
+    // 縞の値は回数の境で続く: 実軸の上の隣り合う点（脱出の回数が 1 違う所）で、差が小さい
+    let xs: Vec<f64> = (0..2000).map(|k| 0.26 + 0.5 * f64::from(k) / 2000.0).collect();
+    let ys = vec![1e-3; xs.len()];
+    let s = escape_colors(&m, &xs, &ys, 200, 1e6, 2, &Paint { outer: OuterPaint::Stripe, stripe: 1.0, ..Paint::default() });
+    let jumps = s.windows(2).filter(|w| w[0][0] == REGION_OUT && w[1][0] == REGION_OUT).map(|w| (w[0][2] - w[1][2]).abs()).fold(0.0_f32, f32::max);
+    assert!(jumps < 0.05, "縞の値の跳び {jumps}");
+}
+
+#[test]
+fn f8_trap_seed_is_the_orbit_of_zero() {
+    // ジュリア集合 z² − 1（初項が座標）: 0 → −1 → 0 → …。1,000 回（偶数）で 0
+    let julia = rule("@escape(z_0, 100)", "z_(n+1) = z_(n)^2 - 1\nz_0 = x + i y", &[]).unwrap();
+    assert_eq!(trap_seed(&julia), Some(Complex64::new(0.0, 0.0)));
+    // c = −0.12 + 0.75i（兎）: 吸引的な周期 3 の軌道の点
+    let rabbit = rule("@escape(z_0, 100)", "z_(n+1) = z_(n)^2 - 0.12 + 0.75 i\nz_0 = x + i y", &[]).unwrap();
+    let s = trap_seed(&rabbit).unwrap();
+    let g = |z: Complex64| z * z + Complex64::new(-0.12, 0.75);
+    assert!((g(g(g(s))) - s).norm() < 1e-9, "{s}");
+    // マンデルブロ集合の形（規則が座標を使う）・飛んでいく軌道は None
+    assert_eq!(trap_seed(&mandelbrot(100)), None);
+    let away = rule("@escape(z_0, 100)", "z_(n+1) = z_(n)^2 + 1\nz_0 = x + i y", &[]).unwrap();
+    assert_eq!(trap_seed(&away), None);
+}
+
+#[test]
+fn f8_newton_other_orbit_and_divergence() {
+    // z³ − 2z + 2 のニュートン法: 0 の近くの点は周期 2 の軌道 0 ↔ 1 に吸い込まれる（根には着かない）
+    let nr = f8_newton("f(z) = z^3 - 2z + 2", "@newton(f, 60)");
+    let roots = newton_roots(&nr, [-2.0, 2.0, -2.0, 2.0]);
+    assert_eq!(roots.len(), 3);
+    let xs = [0.01, 1.0, -1.77, 0.05];
+    let ys = [0.0, 0.01, 0.0, -0.02];
+    let plain = newton_colors(&nr.rule, &roots, false, &xs, &ys, 60, &Paint::default());
+    let vals = newton_values(&nr.rule, &roots, &xs, &ys, 60);
+    for k in 0..xs.len() {
+        // 領域を見分けないときは、今までの値（着いた根・ν）と同じ
+        if vals.root[k] >= 0 {
+            assert_eq!((plain[k][0], plain[k][1], plain[k][2]), (REGION_CONV, vals.nu[k], vals.root[k] as f32));
+        } else {
+            assert_eq!(plain[k][0], REGION_UND);
+        }
+    }
+    let regions = newton_colors(&nr.rule, &roots, false, &xs, &ys, 60, &Paint { regions: true, ..Paint::default() });
+    assert_eq!((regions[0][0], regions[0][2]), (REGION_IN, 2.0), "{:?}", regions[0]);
+    assert_eq!((regions[1][0], regions[1][2]), (REGION_IN, 2.0), "{:?}", regions[1]);
+    assert_eq!(regions[2][0], REGION_CONV, "実の根 −1.77 の近く");
+    assert_eq!((regions[3][0], regions[3][2]), (REGION_IN, 2.0));
+    // 発散: e^z のニュートン法 z − 1 は左へ 1 ずつ進むだけで発散しない。z² + 1 の … ではなく、規則が飛んでいく漸化式で見る
+    let cr = {
+        let p = params(&[]);
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse("z_(n+1) = z_(n)^2\nz_0 = x + i y", &p));
+        converge_rule_of_line("@converge(z_0, 100)", &p).unwrap()
+    };
+    let at = converge_targets(&cr.rule, [-2.0, 2.0, -2.0, 2.0]);
+    let r = newton_colors(&cr.rule, &at.points, cr.own, &[0.5, 1.5, 1.0], &[0.0, 0.0, 0.0], 100, &Paint { regions: true, ..Paint::default() });
+    assert_eq!(r[0][0], REGION_CONV, "0 に着く");
+    // 1.5 → 2.25 → 5.06 → 25.6 → 656 → 4.3e5 → 1.85e11（6 回目で 10⁶ を超える）
+    assert_eq!((r[1][0], r[1][1]), (REGION_OUT, 6.0), "{:?}", r[1]);
+    // 1 はちょうど不動点（反発的。収束先の一覧に無い）: 周期 1 で根から離れているので「ほかの軌道」
+    assert_eq!((r[2][0], r[2][2]), (REGION_IN, 1.0), "{:?}", r[2]);
+}
+
+fn f8_newton(defs: &str, line: &str) -> graph_core::fractal::NewtonRule {
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    newton_rule_of_line(line, &p).unwrap()
+}
+
+#[test]
+fn f8_speed_counts_are_continuous_for_linear_convergence() {
+    // Nova z − (z³ − 1)/(3z²) − 0.4: 不動点で g′ ≠ 0 の 1 次の収束。2 次の式の ν は回数 k の少し下に寄って段になるが、ν₁ は段の間でも続く。
+    // 吸い込まれる点 r のすぐ近く（境目の無い所）の線の上で比べる
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(NOVA, &p));
+    let cr = converge_rule_of_line("@converge(z_0, 100)", &p).unwrap();
+    let at = converge_targets(&cr.rule, [-2.0, 2.0, -2.0, 2.0]);
+    let r = at.points[0];
+    let xs: Vec<f64> = (0..3000).map(|k| r.re + 0.02 + 0.2 * f64::from(k) / 3000.0).collect();
+    let ys = vec![r.im; xs.len()];
+    let rec = newton_colors(&cr.rule, &at.points, false, &xs, &ys, 100, &Paint::default());
+    let mut steps = 0.0_f32;
+    let mut jump = 0.0_f32;
+    for w in rec.windows(2) {
+        assert!(w[0][0] == REGION_CONV && w[0][2] == 0.0, "{:?}", w[0]);
+        steps = steps.max((w[0][1] - w[1][1]).abs());
+        jump = jump.max((w[0][3] - w[1][3]).abs());
+    }
+    for r in &rec {
+        // ν₁ は [k − 1, k]（k = ⌈ν⌉）
+        assert!(r[3] <= r[1].ceil() + 1e-3 && r[3] >= r[1].ceil() - 1.0 - 1e-3, "{r:?}");
+    }
+    assert!(steps > 0.5, "2 次の式の ν は段で跳ぶ: {steps}");
+    assert!(jump < 0.05, "ν₁ の隣の画素との差の最大 {jump}");
 }

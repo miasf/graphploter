@@ -12,11 +12,13 @@
  * - GLSL に移せない式は、計算エンジンが CPU で前もって計算した軌道（点 × 回数の位置）を RG のテクスチャで読む（`#define I_TEXTURE`）
  * - 描かない点（決めたこと 4）: 値が NaN・無限大になった点は以後描かない。表示範囲の 4 倍（中心から縦横に幅の 2 倍）の外にある間は描かない
  * - 色: 始めの位置の偏角（始めの点の範囲の中心から見た向き）で色相の環（既定）。ニュートン法の行は、行き着く根の色（固定の見せ方と同じ
- *   fNewton。GLSL に移せない式は計算エンジンが前もって求めた根の番号）にも切り替えられる。色のずれで色相を回す
+ *   fNewton。GLSL に移せない式は計算エンジンが前もって求めた根の番号）にも切り替えられる。色のずれで色相を回す。
+ *   色は固定の見せ方と同じ配色の表（文書 3 の F8。fractalColor.ts の uPalTex。主の配色の行 uPalRow。向きを逆にも効く）
  * - 位置は、頂点の座標から K0 の基準点 uOrigin（表示範囲の中心。今は 0）を引いてから行列を掛ける（K0 が入っても同じ形で使える）
  */
 import * as THREE from 'three'
 
+import { lutData, lutTexture } from './fractalColor.ts'
 import { FRACTAL_ESCAPE, FRACTAL_MAX_ROOTS, rootHues, type FractalInfo } from './fractalMaterial.ts'
 import { fractalLook } from './fractalStyle.ts'
 import type { FractalOptions } from './types.ts'
@@ -112,16 +114,23 @@ uniform float uSize;
 uniform int uColor;
 uniform float uShift;
 uniform vec3 uInside;
+uniform sampler2D uPalTex;
+uniform int uPalRow;
+uniform int uReverse;
 #ifndef F_NEWTON
 uniform int uRootCount;
 uniform float uRootHue[16];
 #endif
 varying vec3 vColor;
 
-// 色相の環（fractalMaterial.ts の fPalette と同じ作り方: 0 で赤、1/3 で緑、2/3 で青）
+// 主の配色（文書 3 の F8。fractalColor.ts の配色の表の行 uPalRow。t は 0〜1。既定は色相の環で、fractalMaterial.ts の固定の見せ方と同じ色）
 vec3 iPalette(float t) {
-  vec3 rgb = clamp(abs(mod(t * 6.0 + vec3(0.0, 4.0, 2.0), 6.0) - 3.0) - 1.0, 0.0, 1.0);
-  return mix(vec3(1.0), rgb, 0.85);
+  if (uReverse == 1) t = 1.0 - t;
+  float x = clamp(t, 0.0, 1.0) * 255.0;
+  float i = min(floor(x), 254.0);
+  vec3 a = texelFetch(uPalTex, ivec2(int(i), uPalRow), 0).rgb;
+  vec3 b = texelFetch(uPalTex, ivec2(int(i) + 1, uPalRow), 0).rgb;
+  return mix(a, b, x - i);
 }
 
 #ifdef I_TEXTURE
@@ -190,6 +199,10 @@ export interface IterateUniforms {
   uColor: { value: number }
   uShift: { value: number }
   uInside: { value: THREE.Color }
+  /** 配色の表（文書 3 の F8。fractalColor.ts）と主の配色の行（ニュートン法・収束は 2、ほかは 0）・向きを逆に */
+  uPalTex: { value: THREE.DataTexture | null }
+  uPalRow: { value: number }
+  uReverse: { value: number }
   uParam: { value: number[] }
   /** 前もって計算した軌道（I_TEXTURE のときだけ）と、そのテクスチャの横の画素の数 */
   uPath: { value: THREE.Texture | null }
@@ -253,6 +266,9 @@ export function iterateMaterial(info: FractalInfo): THREE.ShaderMaterial {
     uColor: { value: 0 },
     uShift: { value: 0 },
     uInside: { value: new THREE.Color('#000000') },
+    uPalTex: { value: lutTexture(lutData(undefined, info.kind === 'newton' ? 'newton' : 'escape')) },
+    uPalRow: { value: info.kind === 'newton' ? 2 : 0 },
+    uReverse: { value: 0 },
     uParam: { value: [] },
     uPath: { value: null },
     uPathW: { value: PATH_WIDTH },
@@ -307,6 +323,15 @@ export function setIterateLook(u: IterateUniforms, o: FractalOptions | undefined
   u.uShift.value = l.shift
   u.uInside.value.set(l.inside)
   u.uColor.value = newton && o?.color === 'root' ? 1 : 0
+  // 配色（文書 3 の F8。固定の見せ方と同じ表。中身が変わったときだけ書き換える）
+  const data = lutData(o, newton ? 'newton' : 'escape')
+  const tex = u.uPalTex.value
+  if (tex && !(tex.image.data as Float32Array).every((v, k) => v === data[k])) {
+    ;(tex.image.data as Float32Array).set(data)
+    tex.needsUpdate = true
+  }
+  u.uPalRow.value = newton ? 2 : 0
+  u.uReverse.value = o?.reverse ? 1 : 0
 }
 
 /** 始めの点の範囲と横・縦の数を uniform にする */

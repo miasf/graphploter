@@ -116,7 +116,41 @@ export type FractalOptions = {
   grid?: [number, number]
   /** 2 変数のニュートン法（文書 3 の F6 の 2）の X = 0・Y = 0 の曲線と根を重ねるか（false なら重ねない。無ければ重ねる） */
   curves?: false
+  // ---- 色の付け方（文書 3 の F8。fractalColor.ts。どれも画面だけの値で、計算し直さない） ----
+  /** 脱出時間の外側の塗り方（無ければ回数）: RGB の周期・軌道の罠・縞の平均・偏角で 2 色 */
+  outer?: 'rgb' | 'trap' | 'stripe' | 'binary'
+  /** 脱出時間の内側の塗り方（無ければ単色 inside）: 最後の |z_N|・偏角 arg z_N・周期 */
+  inner?: 'modulus' | 'arg' | 'period'
+  /** ニュートン法・収束の図を、収束の回数だけで塗る（収束先を分けない。Nova の図の塗り方） */
+  speed?: true
+  /** ニュートン法・収束の図で、発散・ほかの吸引的な軌道・決まらない点を見分けて塗る */
+  regions?: true
+  /** 主の配色（脱出時間は外側、ニュートン法・収束は根・収束先）。用意した配色の名前か、自分で作った配色の中身。無ければ色相の環 */
+  palette?: PaletteSpec
+  /** 内側の配色（脱出時間の内側を値で塗るとき。無ければ主の配色）。ニュートン法・収束では、ほかの軌道（無ければ白黒） */
+  insidePalette?: PaletteSpec
+  /** ニュートン法・収束の発散した点の配色（無ければ虹） */
+  divergePalette?: PaletteSpec
+  /** 写し方: 向きを逆に・端で止める（無ければ繰り返し）・対数の目盛り（ln(1 + ν)）・段の数（無ければなめらか。上限なし）・段の輪郭の濃さ（0〜1） */
+  reverse?: true
+  clamp?: true
+  log?: true
+  steps?: number
+  outline?: number
+  /** RGB の周期の塗りの、3 つの成分の周期の倍率（無ければ 1, 2, 3） */
+  rgb?: [number, number, number]
+  /** 軌道の罠の形（無ければ点）・罠の点（無ければ計算エンジンの既定）・帯の数（距離 1 あたり。無ければ 4） */
+  trap?: 'real' | 'imag' | 'cross'
+  trapPoint?: [number, number]
+  bands?: number
+  /** 縞の平均の密度 s（無ければ 5） */
+  stripe?: number
 }
+
+/** 配色の色の止まり（位置 0〜1・#rrggbb。文書 3 の F8 の 7） */
+export type PaletteStop = [number, string]
+/** 配色: 用意した配色の名前（fractalColor.ts の PALETTE_PRESETS）か、自分で作った配色の中身（共有リンクで相手の手元に無くても同じ色で開く） */
+export type PaletteSpec = string | { name?: string; stops: PaletteStop[] }
 
 /** ベクトル場の見た目（計画 M8・文書 4 の B3）。古い保存データには無い項目がある */
 export type FieldOptions = {

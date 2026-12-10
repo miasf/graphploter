@@ -628,6 +628,11 @@ impl MeshResult {
         self.fractal.as_ref().is_some_and(|f| f.deep_ok)
     }
 
+    /// 軌道の罠の点の既定（文書 3 の F8 の 3）[Re, Im]。規則が座標を使う形・ニュートン法などでは空（画面は 0 を使う）
+    pub fn fractal_trap(&self) -> Vec<f64> {
+        self.fractal.as_ref().and_then(|f| f.trap).map_or(Vec::new(), |z| vec![z.re, z.im])
+    }
+
     /// 臨界点の案内（文書 3 の F7 の 3）。初項がどの臨界点とも違うマンデルブロ集合の形の行だけ。
     /// 1 行目は初項の数列の名前と添字（タブ区切り）、2 行目から候補ごとに [初項の行の右辺の LaTeX, 文, 重なりの度数, 中心の c での値なら 1]（タブ区切り）。案内が無ければ空
     pub fn fractal_critical(&self) -> String {
@@ -2600,7 +2605,9 @@ fn plot_body(
             let julia = sc.julia && deep.is_none();
             // 深い拡大に入れるか（文書 3 の K2: 規則が多項式なら摂動法で描ける）
             let deep_ok = sc.roots.is_none() && perturb::poly_rule(&sc.rule).is_ok();
-            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia, iterate: sc.iterate.is_some(), motion, converge: sc.converge, deep_ok, critical: sc.critical }))
+            // 軌道の罠の点の既定（文書 3 の F8 の 3）。脱出時間の行だけ
+            let trap = if sc.roots.is_none() && sc.iterate.is_none() { fractal::trap_seed(&sc.rule) } else { None };
+            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia, iterate: sc.iterate.is_some(), motion, converge: sc.converge, deep_ok, critical: sc.critical, trap }))
         })
         .transpose()
         .map_err(|e| JsError::new(&e))?;
@@ -4001,6 +4008,8 @@ struct FractalOut {
     deep_ok: bool,
     /// 臨界点の案内（文書 3 の F7 の 3。マンデルブロ集合の形の脱出時間の行）
     critical: Option<fractal::CriticalHint>,
+    /// 軌道の罠の点の既定（文書 3 の F8 の 3。ジュリア集合の形の脱出時間の行で、z = 0 から十分回した点。[`fractal::trap_seed`]）
+    trap: Option<num_complex::Complex64>,
 }
 
 thread_local! {
