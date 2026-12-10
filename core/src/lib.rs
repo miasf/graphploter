@@ -86,6 +86,8 @@ pub mod vectorlimit;
 pub mod preimage;
 pub mod multiradial;
 mod sampled;
+/// 高い精度の数（文書 3 の K1。深い拡大の中心）
+pub mod bigfloat;
 
 use wasm_bindgen::prelude::*;
 
@@ -2336,6 +2338,8 @@ fn plot_body(
     RASTER_OUT.with(|o| o.borrow_mut().clear());
     let _field_style = FieldStyleReset;
     let fractal_radius = FRACTAL_RADIUS.with(|r| r.replace(fractal::DEFAULT_RADIUS));
+    // 深い拡大の表示（文書 3 の K1。[`deep_view`]）。あれば domain は「中心からのずれ ÷ 10^k」の座標
+    let deep = DEEP_VIEW.with(|d| d.take());
     // 点の群を動かす見せ方（文書 3 の F5。[`iterate_style`]）
     let motion_style = MOTION_STYLE.with(|r| r.replace(fractal::MotionStyle::default()));
     let _ = fractal::take_scene();
@@ -2489,7 +2493,10 @@ fn plot_body(
     }
     equation::set_flat_view(flat);
     // ニュートン法の根を探す範囲（文書 3 の F3）
-    fractal::set_view_rect([domain[0], domain[1], domain[2], domain[3]]);
+    // 脱出時間・ニュートン法の図の平面の範囲（深い拡大なら f64 の絶対の座標に直す。文書 3 の K1）
+    let local_rect = [domain[0], domain[1], domain[2], domain[3]];
+    let fractal_rect = deep.as_ref().map_or(local_rect, |d| d.abs_rect(local_rect));
+    fractal::set_view_rect(fractal_rect);
     // 座標系の座標面で切る（SL12）: 座標系の式を作っておく（式は compile_chains が座標面の上の式にする）
     if let Some((map, names, order)) = surface_spec.as_ref().filter(|_| space.flat_slice) {
         // 座標系を選んだ式（自動の座標系・写像の行・ほかの座標系）は描かない。同じ座標系の式は、画面が座標系の式を送らずに名前だけを送る
@@ -2511,34 +2518,47 @@ fn plot_body(
     // 次元を測る（文書 3 の I4）: 脱出時間の図は、表示範囲を覆う正方形の基準の実装の画像で境目を探す
     let escape_dimension = scene.as_ref().filter(|_| flags & FLAG_DIMENSION != 0).map(|sc| {
         let n = boxdim::escape_size(sc.rule.max_iter);
-        (boxdim::escape_dimension(&sc.rule, [domain[0], domain[1], domain[2], domain[3]], n, sc.rule.max_iter, fractal_radius), n)
+        (boxdim::escape_dimension(&sc.rule, fractal_rect, n, sc.rule.max_iter, fractal_radius), n)
     });
     let escape_drawn = scene.is_some();
     let last_ifs = ifs::take_last();
     let fractal_out = scene
         .map(|sc| {
             let max_iter = sc.rule.max_iter;
-            let rect = [domain[0], domain[1], domain[2], domain[3]];
+            let rect = fractal_rect;
             // 点の群を動かす見せ方（文書 3 の F5）: `@iterate` の行はいつも、脱出時間・ニュートン法の行は ⚙ で選んだとき
             let moving = sc.iterate.is_some() || motion_style.motion;
+            // GPU（32 ビット）では画素の座標が見分けられない表示範囲（K0 の基準点が 0 でない・深い拡大）: f64 の予備の画像で描く（文書 3 の K1）。
+            // GLSL はジュリア集合の小窓のために残す（画面は予備の画像があればそれを塗る）
+            let cpu = !moving && (deep.is_some() || (origin::active() && !origin::forced()));
+            let fallback = |roots: &Option<Vec<num_complex::Complex64>>| match roots {
+                // ニュートン法の図（文書 3 の F3）
+                Some(roots) => fractal::newton_fallback(&sc.rule, roots, rect, max_iter),
+                // 脱出時間の画素の数も時間で決める（F4 で直した。約 1 秒）
+                None => fractal::escape_fallback(&sc.rule, rect, max_iter, fractal_radius, sc.degree),
+            };
             let (glsl, params, values, raster, motion) = match sc.gpu {
+                Ok(g) if cpu => {
+                    let raster = fallback(&sc.roots);
+                    (g.glsl, g.params, g.values, Some(raster), None)
+                }
                 Ok(g) => (g.glsl, g.params, g.values, None, None),
                 Err(_) if moving => {
                     let shape = sc.iterate.unwrap_or(fractal::IterShape::Complex);
                     let path = fractal::motion_path(&sc.rule, shape, sc.roots.as_deref(), &motion_style, rect)?;
                     (String::new(), Vec::new(), Vec::new(), None, Some(path))
                 }
-                Err(_) => {
-                    let raster = match &sc.roots {
-                        // ニュートン法の図（文書 3 の F3）
-                        Some(roots) => fractal::newton_fallback(&sc.rule, roots, rect, max_iter),
-                        // 脱出時間の画素の数も時間で決める（F4 で直した。約 1 秒）
-                        None => fractal::escape_fallback(&sc.rule, rect, max_iter, fractal_radius, sc.degree),
-                    };
-                    (String::new(), Vec::new(), Vec::new(), Some(raster), None)
-                }
+                Err(_) => (String::new(), Vec::new(), Vec::new(), Some(fallback(&sc.roots)), None),
             };
-            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia: sc.julia, iterate: sc.iterate.is_some(), motion }))
+            // 深い拡大では、予備の画像の範囲を画面の座標（中心からのずれ ÷ 10^k）に戻す。ジュリア集合の小窓は出さない（押した点の座標が画面の座標のため）
+            let raster = raster.map(|mut r| {
+                if deep.is_some() {
+                    r.rect = local_rect;
+                }
+                r
+            });
+            let julia = sc.julia && deep.is_none();
+            Ok::<_, String>(Box::new(FractalOut { glsl, params, values, max_iter, radius: fractal_radius, degree: sc.degree, raster, roots: sc.roots, julia, iterate: sc.iterate.is_some(), motion }))
         })
         .transpose()
         .map_err(|e| JsError::new(&e))?;
@@ -3959,6 +3979,60 @@ pub fn iterate_style(motion: bool, rect: &[f64], nx: u32, ny: u32) {
     let rect = (rect.len() == 4 && rect.iter().all(|v| v.is_finite()) && rect[1] > rect[0] && rect[3] > rect[2]).then(|| [rect[0], rect[1], rect[2], rect[3]]);
     let n = |k: u32| if k == 0 { fractal::ITERATE_DEFAULT_GRID } else { k as usize };
     MOTION_STYLE.with(|s| s.set(fractal::MotionStyle { motion, rect, nx: n(nx), ny: n(ny) }));
+}
+
+// ---- 深い拡大の表示の状態（文書 3 の K1）----
+//
+// 深い拡大の間、画面（Viewer）の 2D の座標は「中心の 10 進の文字列 (re, im) からのずれ ÷ 10^k」（k は幅の位）。
+// 中心は止まるたびに deep_move で作り直し、画面の座標をその中心に置き直す（web/src/lib/deepView.ts）。
+// K0 の基準点（f64 の中心を 32 ビットの頂点から引く）とは別の層で、深い拡大の間の画面の座標は 0 の近くなので、K0 の基準点はいつも 0。
+
+/// 深い拡大の表示（次の 1 回の [`plot`] だけに効く）。K1 では f64 の基準点 + ずれで描く（摂動法は K2・K3）
+#[derive(Clone, Debug)]
+pub struct DeepView {
+    /// 中心の 10 進の文字列（K2 の基準の軌道に使う）
+    pub re: String,
+    pub im: String,
+    /// 中心の f64 の近似
+    pub c: [f64; 2],
+    /// 画面の座標の単位 10^k の k
+    pub k: i32,
+}
+
+impl DeepView {
+    /// 画面の座標の範囲 [x₀, x₁, y₀, y₁] → f64 の絶対の座標（中心 + 10^k × 画面の座標。幅 10^{-13} ほどより細かいと f64 の刻みで粗くなる）
+    pub fn abs_rect(&self, r: [f64; 4]) -> [f64; 4] {
+        let s = 10f64.powi(self.k);
+        [self.c[0] + s * r[0], self.c[0] + s * r[1], self.c[1] + s * r[2], self.c[1] + s * r[3]]
+    }
+}
+
+thread_local! {
+    static DEEP_VIEW: std::cell::RefCell<Option<DeepView>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 次の [`plot`] を深い拡大の表示で描く（その 1 回だけ。`re` が空なら深い拡大でない）。表示範囲は中心 (re, im) からのずれ ÷ 10^k の座標で渡す
+#[wasm_bindgen]
+pub fn deep_view(re: &str, im: &str, k: i32) {
+    let parse = |s: &str| bigfloat::BigFloat::parse(s, 128).map(|b| b.to_f64()).ok();
+    let v = match (re.is_empty(), parse(re), parse(im)) {
+        (false, Some(x), Some(y)) => Some(DeepView { re: re.into(), im: im.into(), c: [x, y], k }),
+        _ => None,
+    };
+    DEEP_VIEW.with(|d| *d.borrow_mut() = v);
+}
+
+/// 深い拡大の中心 (re, im) を (dx, dy)（幅 = width_mant · 10^width_exp を 1 とした量。f64）だけ動かした中心の文字列 [re, im]。
+/// 小数点以下の桁数は幅の位 + 6（丸めの差は幅の 5 × 10⁻⁷ 倍以下）。読めなければ空
+#[wasm_bindgen]
+pub fn deep_move(re: &str, im: &str, width_mant: f64, width_exp: i32, dx: f64, dy: f64) -> Vec<String> {
+    bigfloat::move_center(re, im, width_mant, width_exp, dx, dy).map_or(Vec::new(), |(a, b)| vec![a, b])
+}
+
+/// 中心の文字列を、幅 width_mant · 10^width_exp の画面に出す桁数（小数点以下 = 幅の位 + extra）に四捨五入した文字列。読めなければ空
+#[wasm_bindgen]
+pub fn deep_format(s: &str, width_mant: f64, width_exp: i32, extra: i32) -> String {
+    bigfloat::format_center(s, width_mant, width_exp, i64::from(extra)).unwrap_or_default()
 }
 
 /// 脱出時間の図の 1 点の値（文書 3 の F2。カーソルの下の点。画面のスレッドの WASM で 1 点だけ）。定義は先に [`definitions`] で渡す。

@@ -16,7 +16,7 @@ import { SurfaceTransparency } from './SurfaceTransparency'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
-import { fractalMaterial, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalInfo, type FractalUniforms } from './fractalMaterial'
+import { fractalMaterial, fractalTex, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalInfo, type FractalUniforms } from './fractalMaterial'
 import { iterateMaterial, iterateTexture, needsNewIterateMaterial, setIterateGrid, setIterateInfo, setIterateLook, type IterateUniforms } from './iterateMaterial'
 import { defaultIterateBox, iterateBox, iterateGrid } from './fractalStyle'
 import { JULIA_DEFAULT_VIEW, JULIA_START_C, JuliaWindow, zoomJuliaView, type JuliaView } from './juliaWindow'
@@ -44,6 +44,7 @@ import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
 import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
+import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -370,6 +371,8 @@ type FractalLayer = {
   glsl: string
   /** ニュートン法の図（F3）なら 'newton'（脱出時間とは塗り方が違うので、変わったら材質を作り直す） */
   kind?: FractalInfo['kind']
+  /** 予備の画像を塗る材質か（GLSL があっても、GPU では画素が見分けられない表示範囲では画像。文書 3 の K1） */
+  tex?: boolean
   key: string
   ready: boolean
 }
@@ -527,6 +530,13 @@ export class Viewer {
    * 最後の動きから 150 ms で止まったとみなし、moving = false で 1 回呼ぶ）。視点のリセットは moving = false で、その場で呼ぶ
    */
   onViewRect: ((view: Rect, moving: boolean, jumped: boolean) => void) | null = null
+  /**
+   * 深い拡大（文書 3 の K1。deepView.ts）: capable は深い拡大に入れる 2D（拡大の限度を f64 の刻みまで広げる）、
+   * k は深い拡大の座標の単位 10^k の指数（深い拡大の間だけ。画面の座標は「中心からのずれ ÷ 10^k」。目盛りは中心からのずれ）
+   */
+  private deep: { capable: boolean; k: number | null } = { capable: false, k: null }
+  /** 深い拡大の間に描く式（それ以外は setStyle で見えなくする。D8）。null ならふつう */
+  private deepKeep: Set<number> | null = null
   private domain: Domain | null = null
   /** 画面の横・奥・縦の軸の名前（4次元以上で w などを表示するとき変わる） */
   private axisNames = ['x', 'y', 'z']
@@ -1836,8 +1846,12 @@ export class Viewer {
       let f: number
       if (this.view2dCompute && this.viewW > 0) {
         // 文書 10 の VW2: zoomLimits（原点の近くは深く拡大でき、遠い所では浅い。縮小は画面の幅 1e30 まで）
-        f = clampZoom(this.flatViewRect(), factor, this.viewW, [pivot.x, pivot.y])
-        if (factor < 1 && f > factor) this.showZoomLimit()
+        // 深い拡大に入れる 2D・深い拡大の間は、限度を f64 の刻みまで広げる（文書 3 の K1）
+        const deep = this.deep.capable || this.deep.k !== null
+        f = clampZoom(this.flatViewRect(), factor, this.viewW, [pivot.x, pivot.y], deep ? (r, px) => deepZoomLimits(r, px, this.deep.k) : undefined)
+        // 深い拡大に入れる 2D の限度は、止まって置き直すまでの一時的なもの（止まれば先へ進める）なので「これ以上は拡大できません」は出さない
+        // （深さの上限 10⁻³⁰⁰ の知らせは K4）
+        if (factor < 1 && f > factor && !deep) this.showZoomLimit()
       } else {
         const dist = eye.distanceTo(target)
         const minDist = (size * FLAT_MIN_PIXEL) / (this.pixelAt(dist) / dist)
@@ -3818,6 +3832,55 @@ export class Viewer {
     }
   }
 
+  /**
+   * 深い拡大の状態（文書 3 の K1）: capable は深い拡大に入れる 2D か、k は深い拡大の座標の単位の指数（深い拡大の間だけ。null ならふつうの座標）。
+   * 目盛りの数字・軸の線・拡大の限度が変わる
+   */
+  setDeep(capable: boolean, k: number | null) {
+    if (this.deep.capable === capable && this.deep.k === k) return
+    if (this.deep.k !== k) this.flatFrame = null
+    this.deep = { capable, k }
+    this.dirty = true
+  }
+
+  /** 深い拡大の間に描く式（null でふつう）。変えた後で、App が全部の式の setStyle を呼び直す */
+  setDeepKeep(ids: Set<number> | null) {
+    this.deepKeep = ids ? new Set(ids) : null
+  }
+
+  /**
+   * 2D の画面の座標を置き直す（深い拡大に入る・出る・止まるたび。文書 3 の K1）: 点 p ↦ (p − c)·f + t。
+   * カメラ・注視点・見張りの最後の画面・計算する範囲（画素ごとの四角形）・脱出時間の予備の画像の範囲を同じ式で写すので、絵は動かない。
+   * ほかの図形は写さない（深い拡大の間は描かない）
+   */
+  rebaseFlat(rb: Rebase) {
+    if (!this.flat) return
+    const t = this.controls.target
+    const e = this.camera.position
+    const tz = t.z
+    const map = (v: THREE.Vector3) => {
+      const [x, y] = rebasePoint([v.x, v.y], rb)
+      v.set(x, y, (v.z - tz) * rb.f + tz)
+    }
+    map(e)
+    map(t)
+    this.camera.lookAt(t)
+    this.stopInertia()
+    this.wheelPending = 0
+    this.updateClipRange()
+    this.viewWatch.remap((r) => rebaseRect(r, rb))
+    for (const f of this.fractals.values()) {
+      const u = f.mat.uniforms as FractalUniforms
+      u.uQShift.value = rebasePoint(u.uQShift.value, rb)
+      u.uTexRect.value.z *= rb.f
+      u.uTexRect.value.w *= rb.f
+    }
+    const fc = this.flatCompute
+    if (fc) this.setFlatCompute(rebaseRect(fc, rb))
+    this.flatFrame = null
+    this.dirty = true
+  }
+
   /** 2D の画面の範囲（確かめる用。2D でなければ null） */
   flatView(): Rect | null {
     return this.flat ? this.coordViewRect() : null
@@ -3914,9 +3977,14 @@ export class Viewer {
     }
     lines([...vertical(xs.minorLines, false), ...horizontal(ys.minorLines, false)], t.minor, -10002)
     lines([...vertical(xs.major, true), ...horizontal(ys.major, true)], t.grid, -10001)
-    // 座標軸（x = 0・y = 0 の線。線を引いた範囲の端から端まで）
-    if (drawn.y0 <= 0 && 0 <= drawn.y1) lines([drawn.x0 - cx, -cy, 0, drawn.x1 - cx, -cy, 0], 0xd9534f, -10000)
-    if (drawn.x0 <= 0 && 0 <= drawn.x1) lines([-cx, drawn.y0 - cy, 0, -cx, drawn.y1 - cy, 0], 0x4caf50, -10000)
+    // 座標軸（x = 0・y = 0 の線。線を引いた範囲の端から端まで）。深い拡大の間（K1）は画面の座標の 0 が中心なので、軸の色の線は引かない
+    const deepK = this.deep.k
+    if (deepK !== null) {
+      lines([...vertical([0], false), ...horizontal([0], false)], t.grid, -10001)
+    } else {
+      if (drawn.y0 <= 0 && 0 <= drawn.y1) lines([drawn.x0 - cx, -cy, 0, drawn.x1 - cx, -cy, 0], 0xd9534f, -10000)
+      if (drawn.x0 <= 0 && 0 <= drawn.x1) lines([-cx, drawn.y0 - cy, 0, -cx, drawn.y1 - cy, 0], 0x4caf50, -10000)
+    }
 
     // 数字（主線ごとに 1 つ。0 は 1 つだけ）と軸の名前
     const used: FlatLabel[] = []
@@ -3935,18 +4003,20 @@ export class Viewer {
       e.value = value
       used.push(e)
     }
-    take('xname', 0, this.axisNames[0])
-    take('yname', 0, this.axisNames[1])
+    // 深い拡大の間（K1）: 数字は中心からのずれ（+3.2 × 10⁻⁴⁰）、軸の名前は Δx・Δy
+    const tickText = (v: number) => (deepK !== null ? deepTickText(v, step, deepK) : axisTickText(v, step))
+    take('xname', 0, deepK !== null ? `Δ${this.axisNames[0]}` : this.axisNames[0])
+    take('yname', 0, deepK !== null ? `Δ${this.axisNames[1]}` : this.axisNames[1])
     let zero = false
     for (const x of xs.major) {
       if (x === 0) zero = true
-      else take('x', x, axisTickText(x, step))
+      else take('x', x, tickText(x))
     }
     // 上下を反転した図（座標面の地図）では、世界の座標の奥 −y が座標の値 y（長さで開いた図は倍率を掛けた長さ）
     const ySign = this.flatFlip ? -1 : 1
     for (const y of ys.major) {
       if (y === 0) zero = true
-      else take('y', y, axisTickText(ySign * y, step))
+      else take('y', y, tickText(ySign * y))
     }
     if (zero) take('zero', 0, '0')
     this.flatLabels = used
@@ -5114,7 +5184,7 @@ export class Viewer {
     // ほかの図形・軸・方眼の下に敷く（不透明。深さは書かない）
     m.renderOrder = -10
     m.visible = this.styles.get(id)?.visible !== false
-    const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, key, ready: false }
+    const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, tex: fractalTex(info), key, ready: false }
     this.fractals.set(id, layer)
     // 組み立ては裏で（KHR_parallel_shader_compile）。終わったらシーンに入れる
     const show = () => {
@@ -7266,6 +7336,8 @@ export class Viewer {
 
   /** 色・表示/非表示・格子線などの見た目だけを変える（計算し直さない） */
   setStyle(id: number, style: PlotStyle) {
+    // 深い拡大の間は、フラクタルの式（と App が残すと決めた式）だけを描く（文書 3 の K1・D8）
+    if (this.deepKeep && !this.deepKeep.has(id) && style.visible !== false) style = { ...style, visible: false }
     this.setStyleInner(id, style)
     this.styleContour(id, style)
     this.styleGpu2d(id, style)

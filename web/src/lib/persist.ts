@@ -4,6 +4,7 @@
 
 import { importGraph, lastGraphId, loadGraph, migrate, newId, setCurrent } from './library.ts'
 import { savedView2d, type View2d } from './view2dSave.ts'
+import { savedDeep, type DeepSaved } from './deepView.ts'
 import type { RiemannMethod } from './latex'
 import type { ApparentMode, ComplexMode, FractalOptions, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
 
@@ -164,6 +165,10 @@ export interface SavedState {
    * 古い保存データ・⟲ の後には無い（無ければ設定の箱の長方形で開く）
    */
   view2d?: View2d
+  /**
+   * 深い拡大（文書 3 の K1）: 中心の 10 進の文字列と、画面の高さ h · 10^k。深い拡大の間だけ（view2d はその f64 の近似。古い版はそれで開く）
+   */
+  deep?: DeepSaved
   /** 回転のグループ（古い保存データには無い） */
   groups?: RotationGroup[]
   /** 座標系（古い保存データには無い） */
@@ -242,6 +247,12 @@ export function isState(x: unknown): x is SavedState {
     const v = savedView2d(s.view2d)
     if (v) s.view2d = v
     else delete s.view2d
+  }
+  // 深い拡大（K1）: 中心が 10 進の文字列・高さが正・k が整数のときだけ残す
+  if ('deep' in s) {
+    const d = savedDeep(s.deep)
+    if (d) s.deep = d
+    else delete s.deep
   }
   if ('sliceInset' in s && typeof s.sliceInset !== 'boolean') delete s.sliceInset
   if ('regions' in s && (typeof s.regions !== 'object' || s.regions === null || Array.isArray(s.regions))) delete s.regions

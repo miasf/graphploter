@@ -9,7 +9,8 @@
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { formatApprox } from './lib/valueText'
-  import { dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
+  import { dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
+  import { deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
@@ -267,6 +268,9 @@
       if (flat && restoredView) viewer?.setFlatView(restoredView, true)
       savedView = flat && VIEW2D ? restoredView : undefined
       restoredView = undefined
+      // 深い拡大（文書 3 の K1）: 深い拡大の座標にしてから、中心 0・保存した高さの画面に置く（跳びでも深い拡大をやめない）
+      if (flat && VIEW2D && restoredDeep) openDeep(restoredDeep)
+      restoredDeep = undefined
       syncViewerFlatPos()
       viewer?.setCut(cutRequest())
       loaded = true
@@ -743,7 +747,8 @@
       const seq = ++pickSeq
       const pt: [number, number, number] = [...r.point]
       pressedPoi = null
-      const show = (note: string) => viewer?.showPick(pt, pointLabel(item, pt, undefined, undefined, true, [], [note]), item.color, item.id, null)
+      const df = deepFrame
+      const show = (note: string) => viewer?.showPick(pt, df ? `${deepPointText(df, pt)}\n${note}` : pointLabel(item, pt, undefined, undefined, true, [], [note]), item.color, item.id, null)
       const run = () => {
         if (seq !== pickSeq) return
         const view = pickView(item, run)
@@ -757,7 +762,9 @@
           const nu = Math.abs(w.nu - w.k) < 1e-9 ? '' : `（ν = ${w.nu.toFixed(2)}）`
           return show(`根 ${formatApprox(w.re, w.im, 6)} に ${w.k} 回で着く${nu}`)
         }
-        const v = view ? escapePick(view, pt[0], pt[1], fractalRadius(item.fractal), run) : 'none'
+        // 深い拡大の間（文書 3 の K1）は、押した点を中心 + ずれの f64 の座標に直して数える（10⁻¹³ ほどより細かいと粗い）
+        const ap = deepFrame ? deepAbs(deepFrame, [pt[0], pt[1]]) : [pt[0], pt[1]]
+        const v = view ? escapePick(view, ap[0], ap[1], fractalRadius(item.fractal), run) : 'none'
         if (v === null) return
         if (v === 'none') return show('回数を計算できません')
         if (v.n < 0) return show(`脱出しない（${v.max} 回まで）`)
@@ -1232,6 +1239,8 @@
       flat,
       // 2D で拡大・移動した画面（VW4。設定の箱の長方形のままなら無し）
       view2d: flat && savedView ? savedView : undefined,
+      // 深い拡大（文書 3 の K1）: 中心の文字列と画面の高さ（view2d はその f64 の近似。古い版はそれで開く）
+      deep: flat ? deepSaved() : undefined,
       flatSlice,
       // どこの断面かの小さな図を畳んだか（SL7。開いているなら無し）
       sliceInset: insetOpen ? undefined : false,
@@ -1341,6 +1350,7 @@
     flat = s.flat ?? false
     // 2D の画面（VW4）は、Viewer に設定の箱と 2D を渡した後で置く（開くときの処理の最後）。無ければ設定の箱の長方形
     restoredView = flat ? savedView2d(s.view2d) : undefined
+    restoredDeep = flat ? savedDeep(s.deep) : undefined
     flatSlice = s.flatSlice ?? false
     insetOpen = s.sliceInset !== false
     groups = (s.groups ?? []).map((g) => ({ ...g, ...fitRotation(g.rotation, g.center, dims) }))
@@ -1732,6 +1742,111 @@
   let savedView = $state.raw<View2d | undefined>(undefined)
   /** 開くときに読んだ 2D の画面（restore → 開く処理の最後で Viewer に置く） */
   let restoredView: View2d | undefined
+
+  // ---- 深い拡大（文書 3 の K1・D8。lib/deepView.ts）----
+  // 2D 表示で脱出時間の式があり、止まった画面の幅が 10⁻¹² より細かくなったら入り、10⁻¹⁰ より粗くなったら出る。
+  // 深い拡大の間、画面の座標は「中心の 10 進の文字列からのずれ ÷ 10^k」。止まるたびに中心を作り直して置き直す（絵は動かない）。
+  // フラクタル以外の式は描かず（計算もしない。定義・スライダーの行は計算する）、画面の左下に中心・幅・説明を出す
+  /** 深い拡大の座標（深い拡大の間だけ） */
+  let deepFrame = $state.raw<DeepFrame | null>(null)
+  /** 深い拡大の間の、止まった画面の幅・高さ（深い拡大の座標。隅の表示・保存） */
+  let deepSize = $state.raw<{ w: number; h: number } | null>(null)
+  /** 返事で分かった脱出時間の行 */
+  let escapeIds = $state.raw<Set<number>>(new Set())
+  /** 開くときに読んだ深い拡大（restore → 開く処理の最後で置く） */
+  let restoredDeep: DeepSaved | undefined
+  /** 深い拡大の画面を開き直している最中（その跳びでは深い拡大をやめない） */
+  let deepJumping = false
+  /** 画面のスレッドの WASM が使えるか（中心の桁をそろえて出す。開いた直後はまだ） */
+  let deepWasm = $state(false)
+  /** 脱出時間の行か（文字で見分ける。返事の前でも。escape は @escape になる） */
+  const isEscapeLine = (it: PlotItem) => /\\operatorname\{escape\}/.test(it.latex)
+  /**
+   * 深い拡大に入れる 2D か（2D 表示・画面で計算し直す・xy 平面・座標面でない・見えている脱出時間の行がある）。
+   * 行の誤りは見ない（開いた直後、定義の行の計算を待つ間の一瞬の誤りで、深い拡大から出ないように）
+   */
+  function deepCapable(): boolean {
+    return flat && VIEW2D && planeOf(space) === 2 && !surfaceSys() && items.some((it) => it.visible && (escapeIds.has(it.id) || isEscapeLine(it)))
+  }
+  /** 深い拡大の間も計算する行（脱出時間の行・スライダーの行・定義の行。描くのは脱出時間の行だけ） */
+  function deepComputes(it: PlotItem): boolean {
+    if (escapeIds.has(it.id) || isEscapeLine(it) || it.param || looksLikeParam(it.latex)) return true
+    try {
+      return !!sourceDefinitionName(latexToText(it.latex))
+    } catch {
+      return false
+    }
+  }
+  /** 依頼・返事の深い拡大の目印（返事が届く前に座標が変わったら、描かずに頼み直す） */
+  const deepKey = (d: { re: string; im: string; k: number } | null | undefined) => (d ? `${d.re},${d.im},${d.k}` : '')
+  /** 深い拡大の座標を変える（入る・出る・止まるたび）。入る・出るときは、描く式を切り替える */
+  function setDeepFrame(frame: DeepFrame | null) {
+    const was = deepFrame !== null
+    deepFrame = frame
+    viewer?.setDeep(deepCapable(), frame ? frame.k : null)
+    if (was === (frame !== null)) return
+    viewer?.setDeepKeep(frame ? new Set(items.filter((it) => escapeIds.has(it.id) || isEscapeLine(it)).map((it) => it.id)) : null)
+    for (const it of items) viewer?.setStyle(it.id, it)
+    clearPick()
+    if (!frame) deepSize = null
+  }
+  /** 深い拡大の中心・高さ（保存・共有リンク） */
+  const deepSaved = (): DeepSaved | undefined => (deepFrame && deepSize ? { re: deepFrame.re, im: deepFrame.im, h: deepSize.h, k: deepFrame.k } : undefined)
+  /** 深い拡大の座標の長方形 → f64 の絶対の座標（設定の「今の画面」・古い版のための view2d） */
+  const deepAbsRect = (f: DeepFrame, r: Rect): Rect => rebaseRect(r, { c: [0, 0], f: 10 ** f.k, t: [Number(f.re), Number(f.im)] })
+  /** 押した点の、中心からのずれの文字（深い拡大の間の点の値） */
+  function deepPointText(f: DeepFrame, pt: [number, number, number]): string {
+    const w = deepSize?.w ?? 1
+    const step = 10 ** Math.floor(Math.log10(w / 1000))
+    return `Δ = (${deepTickText(Math.round(pt[0] / step) * step, step, f.k)}, ${deepTickText(Math.round(pt[1] / step) * step, step, f.k)})`
+  }
+  /** 入れる 2D かどうかが変わった（式の表示・誤り・2D の切り替え・平面）: Viewer の拡大の限度を合わせ、入れなくなったら出る */
+  function deepSync() {
+    const cap = deepCapable()
+    if (cap || deepFrame) warmWasm(() => (deepWasm = true))
+    if (deepFrame && !flat) {
+      // 3D に切り替えた: カメラは設定の箱に戻るので、置き直さずにやめる
+      setDeepFrame(null)
+      return
+    }
+    if (deepFrame && !cap) {
+      const v = viewer?.flatView()
+      const st = v ? deepStep(deepFrame, v, false, deepMove) : null
+      if (st?.rebase) {
+        viewer?.rebaseFlat(st.rebase)
+        flatCompute.reset()
+      }
+      setDeepFrame(null)
+      // ふつうの座標の画面として、計算する範囲を作り直して全部の式を頼み直す
+      const nv = viewer?.flatView()
+      if (nv) onViewRect(nv, false, false)
+      return
+    }
+    viewer?.setDeep(cap, deepFrame ? deepFrame.k : null)
+  }
+  $effect(() => {
+    void deepCapable()
+    untrack(() => deepSync())
+  })
+  /** 保存した深い拡大を開く（共有リンク・開き直し）: 深い拡大の座標にしてから、中心 0・保存した高さの画面に置く */
+  function openDeep(d: DeepSaved) {
+    deepJumping = true
+    try {
+      setDeepFrame({ re: d.re, im: d.im, k: d.k })
+      viewer?.setFlatView({ cx: 0, cy: 0, height: d.h }, true)
+    } finally {
+      deepJumping = false
+    }
+  }
+  /** 左下の深い拡大の表示: 幅と、中心の座標（小数点以下は幅の位 + 3 桁。1 画素ほど） */
+  const deepText = $derived.by(() => {
+    if (!deepFrame || !deepSize) return null
+    void deepWasm
+    const { mant, exp } = widthParts(deepSize.w, deepFrame.k)
+    const re = deepFormat(deepFrame.re, mant, exp, 3).replace(/^-/, '−')
+    const im = deepFormat(deepFrame.im, mant, exp, 3)
+    return { width: deepWidthText(deepSize.w, deepFrame.k), re, im: im.startsWith('-') ? `− ${im.slice(1)}` : `+ ${im}` }
+  })
   /** 最後に作った計算する範囲 R（flatCompute.computed と同じもの。座標系の範囲・格子が R に従って描き直されるよう、$state に写す。VW3） */
   let computedRect = $state.raw<Rect | null>(null)
   /** 2D の画面を動かしている最中か（その間は粗く計算する） */
@@ -1793,12 +1908,25 @@
 
   /** 2D の画面の範囲が変わった・止まった・跳んだ（Viewer から）。計算する範囲を決め直し、要る式だけ頼み直す */
   function onViewRect(v: Rect, moving: boolean, jumped: boolean) {
+    // 深い拡大（文書 3 の K1）: 跳んだ（⟲・表示範囲の欄・平面の切り替え）なら、画面はふつうの座標に戻ったのでやめる。
+    // 止まったら、入る・出る・中心を作り直す（画面の座標を置き直し、計算する範囲も作り直す）
+    if (jumped && deepFrame && !deepJumping) setDeepFrame(null)
+    if (!moving && !jumped) {
+      const st = deepStep(deepFrame, v, deepCapable(), deepMove)
+      if (st.rebase) {
+        viewer?.rebaseFlat(st.rebase)
+        v = rebaseRect(v, st.rebase)
+        flatCompute.reset()
+        setDeepFrame(st.frame)
+      }
+    }
+    if (!moving && deepFrame) deepSize = { w: v.x1 - v.x0, h: v.y1 - v.y0 }
     viewRect = v
     if (!moving) {
-      shownRect = v
-      if (jumped) savedView = undefined
+      shownRect = deepFrame ? deepAbsRect(deepFrame, v) : v
+      if (jumped && !deepJumping) savedView = undefined
       else {
-        const nv = view2dOf(v)
+        const nv = view2dOf(deepFrame ? deepAbsRect(deepFrame, v) : v)
         if (!savedView || !sameView2d(savedView, nv)) savedView = nv
       }
     }
@@ -1847,6 +1975,8 @@
       computed: flatCompute.computed,
       lastCoarse: flatCompute.lastCoarse,
       view: viewRect,
+      // 深い拡大（文書 3 の K1）の座標と、止まった画面の大きさ
+      deep: deepFrame ? { ...deepFrame, size: deepSize } : null,
       // 保存する 2D の画面（VW4）
       saved: savedView,
       moving: viewMoving,
@@ -1922,6 +2052,11 @@
         if (previous) noteDefinition(item, null, '')
         item.error = e instanceof Error ? e.message : String(e)
       }
+      return
+    }
+    // 深い拡大の間（文書 3 の K1）は、フラクタル・スライダー・定義の行だけを計算する（ほかは出るときに計算し直す）
+    if (deepFrame && !deepComputes(item)) {
+      item.stale = true
       return
     }
     if (running.has(item.id)) {
@@ -2401,6 +2536,8 @@
     // 脱出時間の図の脱出半径（文書 3 の F2。既定の 256 なら付けない: 今までと同じ依頼）
     const escapeRadius = fractalRadius(item.fractal)
     if (escapeRadius !== FRACTAL_DEFAULTS.radius) req.fractal = { radius: escapeRadius }
+    // 深い拡大（文書 3 の K1）: 表示範囲は深い拡大の座標。計算エンジンは中心 + ずれの f64 で予備の画像を作る
+    if (flat && deepFrame) req.deep = { re: deepFrame.re, im: deepFrame.im, k: deepFrame.k }
     // 点の群を動かす見せ方（文書 3 の F5）: 始めの点の範囲（無ければ表示範囲の正方形）と数。計算エンジンは GLSL に移せない式だけ軌道を計算する
     if (flat && (item.fractal?.motion || /^反復の写像/.test(item.kind ?? '') || /^\s*@iterate\b/.test(source))) {
       const [nx, ny] = iterateGrid(item.fractal?.grid)
@@ -2421,6 +2558,11 @@
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
     if (latest.get(item.id) !== token || !items.includes(item)) return // もっと新しい依頼がある / 削除済み
+    // 深い拡大の座標が変わった後に届いた返事（前の座標の範囲で作った）は描かずに頼み直す（文書 3 の K1）
+    if (flat && deepKey(req.deep) !== deepKey(deepFrame)) {
+      schedule(item, 0)
+      return
+    }
 
     if (!res.ok) {
       // まだ計算の終わっていないパラメータの行（サンプルを足した直後・開き直した直後）の名前が使えないだけなら、誤りを出さずに待つ
@@ -2569,6 +2711,14 @@
     } else if (!flat || !/^(脱出時間|ニュートン法|反復の写像)/.test(res.kind)) item.iterateState = undefined
     // ジュリア集合の小窓に使える行か（文書 3 の F4。2D の結果だけが知っている。3D の結果では前の値を残す）
     if (res.mesh.fractal) item.juliaAvailable = !!res.mesh.fractal.julia
+    // 脱出時間の行（深い拡大に入れるか。文書 3 の K1）
+    const escapeNow = !!res.mesh.fractal && !res.mesh.fractal.kind
+    if (escapeNow !== escapeIds.has(item.id)) {
+      const next = new Set(escapeIds)
+      if (escapeNow) next.add(item.id)
+      else next.delete(item.id)
+      escapeIds = next
+    }
     else if (!/^脱出時間/.test(res.kind)) item.juliaAvailable = false
     if (!res.mesh.transformOnly) {
       item.gpuAvailable = !!(res.mesh.gpu3d || res.mesh.gpu2d)
@@ -8061,6 +8211,14 @@
     {/if}
     <!-- マンデルブロ集合の点 c のジュリア集合の小窓（文書 3 の F4）: 図そのものは Viewer が右下に描く。ここは枠・c の値・閉じるボタンと、
          小窓の中のホイール（拡大縮小）・ダブルクリック（元の範囲）を受ける（グラフの視点には渡さない） -->
+    <!-- 深い拡大（文書 3 の K1）: 幅・中心・ほかの式を描かない説明。図の上の操作はグラフに通す（押せる物は置かない） -->
+    {#if deepText}
+      <div class="deep-view" role="status">
+        <div class="deep-head">深い拡大<span class="deep-width">幅 {deepText.width}</span></div>
+        <div class="deep-center">中心 {deepText.re}<br />{deepText.im} i</div>
+        <div class="deep-note">深い拡大の間は、フラクタルの式だけを描きます</div>
+      </div>
+    {/if}
     {#if juliaItem}
       {@const jItem = juliaItem}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -9221,6 +9379,37 @@
     pointer-events: auto;
   }
   /* ジュリア集合の小窓（文書 3 の F4）の枠。中身は WebGL で描く。枠の中のホイール・ダブルクリックは小窓が受ける */
+  /* 深い拡大（文書 3 の K1）: グラフの左下。押せる物は無いので、操作はグラフに通す */
+  .deep-view {
+    position: absolute;
+    left: 8px;
+    bottom: 8px;
+    z-index: 2;
+    max-width: min(420px, calc(100% - 16px));
+    max-height: 40%;
+    overflow: hidden;
+    padding: 4px 8px;
+    border-radius: 6px;
+    background: color-mix(in srgb, var(--panel) 85%, transparent);
+    color: var(--text);
+    font-size: 12px;
+    line-height: 17px;
+    pointer-events: none;
+    font-variant-numeric: tabular-nums;
+  }
+  .deep-head {
+    font-weight: 600;
+  }
+  .deep-width {
+    margin-left: 8px;
+    font-weight: normal;
+  }
+  .deep-center {
+    word-break: break-all;
+  }
+  .deep-note {
+    opacity: 0.7;
+  }
   .julia-window {
     position: absolute;
     z-index: 2;
