@@ -532,6 +532,10 @@ export interface PlotItem extends PlotStyle {
   surfaceModel?: boolean
   /** 最後の結果で、位相を調べられる図形だったか（保存しない） */
   topologyAvailable?: boolean
+  /** 2D 表示で、空間の曲線（管・絡み数の行を含む）を結び目の図（下を通る所を切った線）で描くか（文書 1 の U4。無ければ描かない） */
+  knotDiagram?: boolean
+  /** 最後の結果で、結び目の図にできる行だったか（2D 表示のときだけ分かる。保存しない） */
+  knotAvailable?: boolean
   /** 最後に調べた位相（連結成分ごとの数。[[`topologyText`]] で文にする。保存しない） */
   topologyResult?: TopologyComponent[]
   /** 2D の領域の行で、内部・境界・外部を塗り分けるか（文書 11 の PT0・D11。無ければしない） */
@@ -958,6 +962,8 @@ export interface MeshData {
   topologyAvailable?: boolean
   /** 調べた位相（PLOT_TOPOLOGY を付けたときだけ） */
   topology?: TopologyComponent[]
+  /** 2D 表示で結び目の図にできる行か（式の ⚙ に「結び目の図」を出す。文書 1 の U4） */
+  knotAvailable?: boolean
   /** 測地線の線（点の列、切れ目は NaN。計画 N3）。式の色を暗くした色で描く */
   geodesic?: Float32Array
   /** 測地線の始点の欄の名前（使えない図形なら省略） */
@@ -1174,6 +1180,11 @@ export interface PlotRequest {
    * 無ければ 0（今までと同じ）
    */
   flatPos?: number
+  /**
+   * 結び目の図（文書 1 の U4）の切れ目の長さ（表示の座標。線の太さの 3 倍の画素）。2D 表示で ⚙ の「結び目の図」がオンのときだけ。
+   * 計算担当は plot の前に knot_diagram で渡す。無ければ切らない
+   */
+  knotGap?: number
   /**
    * 座標系の座標面で切る（文書 10 の SL12）。map は座標系の写像の組（計算エンジンの式）、names は座標の名前（カンマ区切り。空なら x, y, z）、
    * order は画面の横・奥・縦に置く座標の番号（縦が固定した座標で、flatPos はその値）。same は同じ座標系を選んだ式か

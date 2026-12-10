@@ -215,6 +215,127 @@ pub fn tube_shape(sets: &[Vec<Program>], t: (f64, f64), radius: f64, m: usize) -
     Ok((shape, open))
 }
 
+/// 結び目の図（文書 1 の U4）: 2D 表示で射影した曲線の点の列（表示の座標で 3 つずつ。NaN の点で線の切れ目）の、
+/// 平面 (x, y) で交わる所ごとに、下（縦の座標 z が小さい側）を通る線を、交わる所の前後 `gap / 2` ずつ切る（NaN の点を入れる）。
+/// 長さは平面 (x, y) の上の長さ。自分との交差も、同じ行のほかの曲線との交差も切る。
+/// 始めと終わりの点が同じ線（閉じた曲線）は、切れ目の後ろから始めて、継ぎ目では切らない。
+/// 戻り値は新しい点の列と、切れ目の数（重なった切れ目は 1 つに数える）
+pub fn diagram_cut(positions: &[f32], gap: f64) -> (Vec<f32>, usize) {
+    // NaN で区切られた線ごとの点
+    let mut pieces: Vec<Vec<[f64; 3]>> = Vec::new();
+    let mut run: Vec<[f64; 3]> = Vec::new();
+    for p in positions.chunks_exact(3) {
+        if p.iter().all(|v| v.is_finite()) {
+            run.push([p[0] as f64, p[1] as f64, p[2] as f64]);
+        } else if !run.is_empty() {
+            pieces.push(std::mem::take(&mut run));
+        }
+    }
+    if !run.is_empty() {
+        pieces.push(run);
+    }
+    if !(gap > 0.0) || pieces.is_empty() {
+        return (positions.to_vec(), 0);
+    }
+    let refs: Vec<&[[f64; 3]]> = pieces.iter().map(|p| p.as_slice()).collect();
+    let Ok(found) = crate::topology::crossings(&refs, [0.0, 0.0, 1.0], false, true, false) else {
+        return (positions.to_vec(), 0);
+    };
+    let flat_len = |a: [f64; 3], b: [f64; 3]| ((b[0] - a[0]).powi(2) + (b[1] - a[1]).powi(2)).sqrt();
+    let mut out = Vec::with_capacity(positions.len() + 6 * found.len());
+    let mut gaps = 0;
+    for (c, p) in pieces.iter().enumerate() {
+        // 平面の上の長さ（点 k までの）
+        let mut at = vec![0.0; p.len()];
+        for k in 1..p.len() {
+            at[k] = at[k - 1] + flat_len(p[k - 1], p[k]);
+        }
+        let total = at[p.len() - 1];
+        let size = p.iter().flat_map(|q| [q[0].abs(), q[1].abs()]).fold(0.0f64, f64::max).max(1e-300);
+        let closed = p.len() > 2 && flat_len(p[0], p[p.len() - 1]) <= 1e-5 * size && total > 0.0;
+        // 切る区間（閉じた曲線は 0〜total に折り返す）
+        let mut cuts: Vec<(f64, f64)> = Vec::new();
+        for x in found.iter().filter(|x| x.under.0 == c) {
+            let (_, k, t) = x.under;
+            let s = at[k] + (at[k + 1] - at[k]) * t;
+            let (a, b) = (s - gap / 2.0, s + gap / 2.0);
+            if closed && gap >= total {
+                cuts.push((0.0, total));
+            } else if closed && a < 0.0 {
+                cuts.extend([(a + total, total), (0.0, b)]);
+            } else if closed && b > total {
+                cuts.extend([(a, total), (0.0, b - total)]);
+            } else {
+                cuts.push((a.max(0.0), b.min(total)));
+            }
+        }
+        cuts.sort_by(|x, y| x.0.total_cmp(&y.0));
+        let mut merged: Vec<(f64, f64)> = Vec::new();
+        for (a, b) in cuts {
+            match merged.last_mut() {
+                Some(m) if a <= m.1 => m.1 = m.1.max(b),
+                _ => merged.push((a, b)),
+            }
+        }
+        // 残す区間
+        let mut keep: Vec<(f64, f64)> = Vec::new();
+        let mut from = 0.0;
+        for &(a, b) in &merged {
+            if a > from {
+                keep.push((from, a));
+            }
+            from = from.max(b);
+        }
+        if from < total {
+            keep.push((from, total));
+        }
+        let wraps = closed && keep.len() >= 2 && keep[0].0 == 0.0 && keep[keep.len() - 1].1 == total;
+        gaps += merged.len() - usize::from(closed && merged.len() >= 2 && merged[0].0 <= 0.0 && merged[merged.len() - 1].1 >= total);
+        // 点 s（平面の上の長さ）の位置
+        let point = |s: f64| -> [f64; 3] {
+            let k = at.partition_point(|&v| v <= s).clamp(1, p.len() - 1);
+            let (a, b) = (p[k - 1], p[k]);
+            let w = if at[k] > at[k - 1] { ((s - at[k - 1]) / (at[k] - at[k - 1])).clamp(0.0, 1.0) } else { 0.0 };
+            [a[0] + (b[0] - a[0]) * w, a[1] + (b[1] - a[1]) * w, a[2] + (b[2] - a[2]) * w]
+        };
+        let push_run = |out: &mut Vec<f32>, a: f64, b: f64, first: bool| {
+            if first {
+                out.extend(point(a).map(|v| v as f32));
+            }
+            for k in 0..p.len() {
+                if at[k] > a && at[k] < b {
+                    out.extend(p[k].map(|v| v as f32));
+                }
+            }
+            out.extend(point(b).map(|v| v as f32));
+        };
+        if !out.is_empty() {
+            out.extend([f32::NAN; 3]);
+        }
+        if merged.is_empty() {
+            out.extend(p.iter().flat_map(|q| q.map(|v| v as f32)));
+            continue;
+        }
+        // 閉じた曲線で継ぎ目をまたいで残す区間は、最後の区間から最初の区間へ続けて 1 本の線にする
+        let runs = if wraps { &keep[1..keep.len() - 1] } else { &keep[..] };
+        for (i, &(a, b)) in runs.iter().enumerate() {
+            if i > 0 {
+                out.extend([f32::NAN; 3]);
+            }
+            push_run(&mut out, a, b, true);
+        }
+        if wraps {
+            if !runs.is_empty() {
+                out.extend([f32::NAN; 3]);
+            }
+            let (last, first) = (keep[keep.len() - 1], keep[0]);
+            push_run(&mut out, last.0, last.1, true);
+            push_run(&mut out, first.0, first.1, false);
+        }
+    }
+    (out, gaps)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

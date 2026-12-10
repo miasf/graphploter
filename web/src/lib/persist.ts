@@ -56,6 +56,8 @@ export interface SavedItem {
   curvature?: 'gauss' | 'mean'
   /** 曲面の位相を調べるか（文書 1 の U0。古い保存データには無い。無ければ調べない） */
   topology?: boolean
+  /** 2D 表示で空間の曲線を結び目の図で描くか（文書 1 の U4。古い保存データには無い。無ければ描かない） */
+  knotDiagram?: boolean
   /** 方向微分の学習表示（文書 2 の W2。古い保存データには無い。無ければ出さない）。theta は向き（ラジアン。無ければ式の向き） */
   directionalLesson?: { theta?: number }
   /** 2D の領域の内部・境界・外部を塗り分けるか（文書 11 の PT0。古い保存データには無い。無ければしない） */

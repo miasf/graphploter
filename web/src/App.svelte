@@ -1101,6 +1101,7 @@
       apparent: it.apparent,
       curvature: it.curvature,
       topology: it.topology || undefined,
+      knotDiagram: it.knotDiagram || undefined,
       directionalLesson: it.directionalLesson ? { theta: Number.isFinite(it.directionalLesson.theta) ? it.directionalLesson.theta : undefined } : undefined,
       setPaint: it.setPaint || undefined,
       setProbe: it.setProbe,
@@ -2299,6 +2300,8 @@
     }
     const flatPos = flat ? currentFlatPos() : 0
     if (flatPos !== 0) req.flatPos = flatPos
+    // 結び目の図（文書 1 の U4）: 切れ目の長さは線の太さの 3 倍の画素（表示の座標に直し、頼みが増えないよう 2 桁に丸める）
+    if (flat && item.knotDiagram) req.knotGap = knotGapFor(item)
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
     // 点を調べる（文書 11 の PT1。2D・3D の領域の行。計算エンジンが判定・距離・球と集合の重なりを返す）
     const probe = probeFor(item)
@@ -2476,6 +2479,7 @@
       item.gpuAvailable = !!(res.mesh.gpu3d || res.mesh.gpu2d)
       item.curvatureAvailable = res.mesh.curvatureAvailable ?? false
       item.topologyAvailable = res.mesh.topologyAvailable ?? false
+      item.knotAvailable = res.mesh.knotAvailable ?? false
       item.topologyResult = res.mesh.topology
       item.setInfo = res.mesh.setInfo
       item.setProbeResult = res.mesh.setProbe
@@ -4683,6 +4687,19 @@
   /** 点を調べる・やめる、欄を変えたとき（計算し直す。文書 11 の PT1） */
   function setSetProbe(item: PlotItem, p: PlotItem['setProbe']) {
     item.setProbe = p
+    schedule(item, 0)
+  }
+
+  /** 結び目の図の切れ目の長さ（文書 1 の U4。線の太さの 3 倍の画素を、表示の座標で。有効数字 2 桁） */
+  function knotGapFor(item: PlotItem): number {
+    const px = viewer ? viewer.pixelSizeAt([0, 0, 0]) : 0
+    const gap = 3 * (item.lineWidth ?? 2) * px
+    return gap > 0 && Number.isFinite(gap) ? Number(gap.toPrecision(2)) : 0
+  }
+
+  /** 結び目の図を描く・やめるとき（文書 1 の U4。計算エンジンが切るので、計算し直す） */
+  function setKnotDiagram(item: PlotItem, on: boolean) {
+    item.knotDiagram = on || undefined
     schedule(item, 0)
   }
 
@@ -7544,6 +7561,7 @@
             onRender={(mode) => setRender(item, mode)}
             onCurvature={(mode) => setCurvature(item, mode)}
             onTopology={(on) => setTopology(item, on)}
+            onKnotDiagram={(on) => setKnotDiagram(item, on)}
             onDirectionalLesson={(on) => setDirectionalLesson(item, on)}
             onLessonTheta={(t) => setLessonTheta(item, t)}
             onSetPaint={(on) => setSetPaint(item, on)}

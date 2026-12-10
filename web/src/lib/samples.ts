@@ -342,15 +342,15 @@ const surfaceRow = (word: string, model = false): SampleItem => ({
 
 /** 曲線 γ(t) の LaTeX の組 */
 const curve3 = (x: string, y: string, z: string) => tuple(x, y, z)
-/** 管の行。位相を調べる（閉じた曲線の管は χ = 0・縁 0 本） */
+/** 管の行。位相を調べる（閉じた曲線の管は χ = 0・縁 0 本）。2D 表示では結び目の図（芯の曲線の下を通る所を切る。U4） */
 const tubeRow = (gamma: string, r: number, color: string): SampleItem => ({
   latex: `\\operatorname{tube}\\left(${gamma},${r}\\right)`,
-  options: { color, topology: true },
+  options: { color, topology: true, knotDiagram: true },
 })
 /** 絡み数の行（2 本の曲線を細い線で描く。管の中に隠れる） */
 const lkRow = (a: string, b: string): SampleItem => ({
   latex: `\\operatorname{lk}\\left(${a},${b}\\right)`,
-  options: { color: '#444444', lineWidth: 1 },
+  options: { color: '#444444', lineWidth: 1, knotDiagram: true },
 })
 const TREFOIL = curve3('\\sin t+2\\sin\\left(2t\\right)', '\\cos t-2\\cos\\left(2t\\right)', '-\\sin\\left(3t\\right)')
 const FIGURE_EIGHT = curve3(
