@@ -1,5 +1,5 @@
 // 計画 12 章の G4: 2D 表示の画素ごとの描き方の画像の検査。計算エンジンが作った GLSL（cargo run --example gpu2d_fixture）と、
-// 画面の材質の判定と塗り（web/src/lib/gpu2dMaterial.ts の GPU2D_FRAGMENT）を、ヘッドレスの Chromium の WebGL2 で描いて調べる。
+// 画面の材質の判定と塗り（web/src/lib/gpu2dMaterial.ts の GPU2D_FRAGMENT）を、ブラウザの WebGL2 で描いて調べる（ブラウザの選び方は tools/gpu-g3/browser.cjs）。
 //
 //   cd web && npm run test:gpu      （G3 の答え合わせの後に回る）
 //
@@ -18,11 +18,12 @@ import { createRequire } from 'module'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../..')
-const require = createRequire(path.join(root, 'web/package.json'))
-const { chromium } = require('playwright')
+// ブラウザの選び方（手元の Chrome と本物の GPU・SwiftShader）は G3 と同じ（tools/gpu-g3/browser.cjs）
+const require = createRequire(import.meta.url)
+const { launchBrowser } = require('../gpu-g3/browser.cjs')
 const { GPU2D_FRAGMENT } = await import(pathToFileURL(path.join(root, 'web/src/lib/gpu2dMaterial.ts')).href)
 
-const json = execFileSync('cargo', ['run', '--release', '-q', '--example', 'gpu2d_fixture'], { cwd: path.join(root, 'core'), encoding: 'utf8' })
+const json = execFileSync('cargo', ['run', '--profile', 'fasttest', '-q', '--example', 'gpu2d_fixture'], { cwd: path.join(root, 'core'), encoding: 'utf8' })
 const cases = JSON.parse(json)
 
 const N = 400
@@ -259,7 +260,7 @@ async function outsideChecks(page, c) {
   ]
 }
 
-const browser = await chromium.launch()
+const browser = await launchBrowser()
 const page = await browser.newPage()
 let failed = 0
 console.log('| 式 | 確かめたこと | 結果 | 時間 ms（SwiftShader、参考） |')

@@ -15,12 +15,13 @@ import { createRequire } from 'module'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = process.env.GRAPHPLOTER_ROOT ?? path.resolve(here, '../..')
-const require = createRequire(process.env.PLAYWRIGHT_FROM ?? path.join(root, 'web/package.json'))
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+// ブラウザの選び方（手元の Chrome と本物の GPU・SwiftShader・PLAYWRIGHT_MODULE・PLAYWRIGHT_FROM）は G3 と同じ（tools/gpu-g3/browser.cjs）
+const require = createRequire(import.meta.url)
+const { launchBrowser } = require('../gpu-g3/browser.cjs')
 const { RAY_GLSL } = await import(new URL('file:///' + path.join(root, 'web/src/lib/raycastGlsl.ts').replace(/\\/g, '/')).href)
 
 const cargo = process.env.CARGO ? process.env.CARGO.split(' ') : ['cargo']
-const json = execFileSync(cargo[0], [...cargo.slice(1), 'run', '--release', '-q', '--example', 'ray_fixture'], { cwd: path.join(root, 'core'), encoding: 'utf8', maxBuffer: 1 << 28 })
+const json = execFileSync(cargo[0], [...cargo.slice(1), 'run', '--profile', 'fasttest', '-q', '--example', 'ray_fixture'], { cwd: path.join(root, 'core'), encoding: 'utf8', maxBuffer: 1 << 28 })
 const fx = JSON.parse(json)
 const speed = process.argv.includes('--speed')
 
@@ -140,7 +141,7 @@ void main() {
   return { out, compile }
 }
 
-const browser = await chromium.launch(process.env.CHROME_CHANNEL ? { channel: process.env.CHROME_CHANNEL, args: ['--use-angle=d3d11', '--enable-gpu'] } : {})
+const browser = await launchBrowser()
 const page = await browser.newPage()
 await page.goto('about:blank')
 let failed = 0

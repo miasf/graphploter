@@ -1,5 +1,6 @@
 //! 式から描くフラクタル（文書 3 `docs/plan-fractal-hyperbolic.md`）の物差し。
 //! F0: 脱出時間の基準の実装（CPU）・`@escape(z_0, N)`・座標を使う初項 `z_0 = x + iy`・大きな添字の誤り
+//! F2: 2D の画素ごとの脱出時間の図（GLSL の組み立て・スライダーの uniform・予備の画像・1 点の値）
 
 use graph_core::eval::Params;
 use graph_core::fractal::{degree, escape_at, escape_raster, escape_rule_of_line, EscapeRule};
@@ -382,4 +383,123 @@ fn lsystem_through_plot() {
     )
     .unwrap_or_else(|_| panic!("描けない"));
     assert!(m.kind().starts_with("L システム（3 回・線分 64 本）"), "{}", m.kind());
+}
+
+// ---- F2: 2D の画素ごとの脱出時間の図（GLSL の組み立て・予備の画像・1 点の値） ----
+
+/// 定義の行 `defs` を入れて、行 `line` の GPU の GLSL を作る（`complex` は複素数のスライダーの名前）
+fn f2_gpu(line: &str, defs: &str, list: &[(&str, f64, f64)], complex: &[&str]) -> Result<graph_core::fractal::EscapeGpu, String> {
+    let p: Params = list.iter().map(|(k, re, im)| (k.to_string(), Complex64::new(*re, *im))).collect();
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &p));
+    let complex: Vec<String> = complex.iter().map(|s| s.to_string()).collect();
+    graph_core::fractal::escape_gpu_of_line(line, &p, &complex)
+}
+
+/// 2D 表示（flat）で行 `source` を描く（脱出半径は `radius`。0 なら既定）
+fn f2_plot(source: &str, defs: &str, names: &str, values: &[f64], complex: &str, flat: bool, radius: f64) -> graph_core::MeshResult {
+    graph_core::definitions(defs);
+    if radius > 0.0 {
+        graph_core::fractal_style(radius);
+    }
+    graph_core::plot(
+        source, &[-2.5, 1.0, -1.25, 1.25, -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], names, values, complex, 3, &[0, 1, 2],
+        &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない: {source}"))
+}
+
+#[test]
+fn escape_gpu_keeps_sliders_as_uniforms() {
+    // ジュリア集合: 複素数のスライダー c は uniform の 2 つ（実部・虚部）。c を動かしても GLSL は同じ
+    let julia = "z_(n+1) = z_(n)^2 + c\nz_0 = x + i y";
+    let a = f2_gpu("@escape(z_0, 100)", julia, &[("c", -0.8, 0.156)], &["c"]).unwrap();
+    let b = f2_gpu("@escape(z_0, 100)", julia, &[("c", 0.285, 0.01)], &["c"]).unwrap();
+    let on_axis = f2_gpu("@escape(z_0, 100)", julia, &[("c", -1.0, 0.0)], &["c"]).unwrap();
+    assert_eq!(a.glsl, b.glsl);
+    assert_eq!(a.glsl, on_axis.glsl, "実軸の上に来ても、複素数のスライダーは 2 つのまま");
+    assert_eq!(a.params, ["c", "c.im"]);
+    assert_eq!(a.values, [-0.8, 0.156]);
+    assert_eq!(b.values, [0.285, 0.01]);
+    assert!(a.glsl.contains("uniform float uParam[2];"), "{}", a.glsl);
+    assert!(a.glsl.contains("vec2 fStart(vec2 q)") && a.glsl.contains("vec2 fStep(vec2 z, vec2 q)"));
+    // マンデルブロ集合: 初項のスライダー z0（実数）は 1 つ。回数のスライダー N は GLSL に入らない（uniform の回数の上限）
+    let m1 = f2_gpu("@escape(z_0, N)", MANDELBROT, &[("z0", 0.0, 0.0), ("N", 50.0, 0.0)], &[]).unwrap();
+    let m2 = f2_gpu("@escape(z_0, N)", MANDELBROT, &[("z0", 0.5, 0.0), ("N", 500.0, 0.0)], &[]).unwrap();
+    assert_eq!(m1.glsl, m2.glsl);
+    assert_eq!(m1.params, ["z0"]);
+    assert_eq!(m2.values, [0.5]);
+    // スライダーを使わない規則（定数の c・座標の初項）には uniform が無い
+    let c = f2_gpu("@escape(z_0, 100)", "z_(n+1) = z_(n)^2 - 1\nz_0 = x + i y", &[], &[]).unwrap();
+    assert!(c.params.is_empty() && !c.glsl.contains("uParam"), "{}", c.glsl);
+}
+
+#[test]
+fn escape_gpu_rejects_special_functions() {
+    // GPU に移せない関数（誤差関数）は Err（plot は予備の画像で描く）
+    let e = f2_gpu("@escape(z_0, 50)", "z_(n+1) = erf(z_(n)) + x + i y", &[("z0", 0.0, 0.0)], &[]).unwrap_err();
+    assert!(e.contains("GPU の描き方では使えません"), "{e}");
+}
+
+#[test]
+fn escape_plot_returns_glsl_in_2d() {
+    let defs = "z_(n+1)=z_(n)^2+x+i y";
+    let m = f2_plot("@escape(z_0, 100)", defs, "z0", &[0.0, 0.0], "", true, 0.0);
+    // [種類, N, R, d]。脱出半径の既定は 256（D3）
+    assert_eq!(m.fractal_info(), [0.0, 100.0, 256.0, 2.0]);
+    assert!(m.fractal_glsl().contains("vec2 fStep(vec2 z, vec2 q)"));
+    assert_eq!(m.fractal_params(), "z0");
+    assert!(m.fractal_raster_info().is_empty(), "GPU で描ける式に予備の画像は作らない");
+    assert!(m.kind().starts_with("脱出時間（z の漸化式・100 回まで・次数 2）"), "{}", m.kind());
+    assert!(!m.kind().contains("まだできません"), "{}", m.kind());
+    // 脱出半径（fractal_style。その 1 回だけ効く）
+    let m = f2_plot("@escape(z_0, 100)", defs, "z0", &[0.0, 0.0], "", true, 2.0);
+    assert_eq!(m.fractal_info()[2], 2.0);
+    let m = f2_plot("@escape(z_0, 100)", defs, "z0", &[0.0, 0.0], "", true, 0.0);
+    assert_eq!(m.fractal_info()[2], 256.0);
+    // 3D 表示では描かずに説明
+    let m = f2_plot("@escape(z_0, 100)", defs, "z0", &[0.0, 0.0], "", false, 0.0);
+    assert!(m.fractal_info().is_empty());
+    assert!(m.kind().contains("脱出時間の図は 2D 表示で描きます"), "{}", m.kind());
+    // ジュリア集合（複素数のスライダー c）: GLSL は c によらず、値だけが変わる
+    let julia = "z_(n+1)=z_(n)^2+c\nz_0=x+i y";
+    let a = f2_plot("@escape(z_0, 200)", julia, "c", &[-0.8, 0.156], "c", true, 0.0);
+    let b = f2_plot("@escape(z_0, 200)", julia, "c", &[0.3, 0.5], "c", true, 0.0);
+    assert_eq!(a.fractal_glsl(), b.fractal_glsl());
+    assert_eq!(a.fractal_params(), "c,c.im");
+    assert_eq!(b.fractal_values(), [0.3, 0.5]);
+}
+
+#[test]
+fn escape_plot_fallback_image() {
+    // GPU に移せない式は、表示範囲の予備の画像（CPU の基準の実装。約 400 × 300 画素）
+    let defs = "z_(n+1)=erf(z_(n))*z_(n)+x+i y";
+    let mut m = f2_plot("@escape(z_0, 30)", defs, "z0", &[0.0, 0.0], "", true, 0.0);
+    assert!(m.fractal_glsl().is_empty());
+    assert!(m.kind().contains("粗い画像で描きます"), "{}", m.kind());
+    let info = m.fractal_raster_info();
+    let (w, h) = (info[0] as usize, info[1] as usize);
+    assert_eq!(&info[2..], &[-2.5, 1.0, -1.25, 1.25]);
+    assert!((w * h).abs_diff(120_000) < 2_000 && (w as f64 / h as f64 - 3.5 / 2.5).abs() < 0.02, "{w} × {h}");
+    let nu = m.take_fractal_raster();
+    assert_eq!(nu.len(), w * h);
+    // 画素の値は基準の実装と同じ
+    let r = rule("@escape(z_0, 30)", defs, &[("z0", 0.0)]).unwrap();
+    let d = degree(&r.step);
+    let raster = escape_raster(&r, [-2.5, 1.0, -1.25, 1.25], w, h, 30, 256.0, d);
+    assert_eq!(nu, raster.nu);
+}
+
+#[test]
+fn escape_pick_value() {
+    // カーソルの下の点: [n, ν, N]。c = 1・R = 2 は n = 3（F0 と同じ数え方）、c = −1 は脱出しない
+    graph_core::definitions(MANDELBROT);
+    let v = graph_core::escape_pick("@escape(z_0, 1000)", "z0", &[0.0, 0.0], 1.0, 0.0, 2.0);
+    assert_eq!(v[0], 3.0);
+    assert_eq!(v[2], 1000.0);
+    assert!((v[1] - escape_at(&mandelbrot(1000), 1.0, 0.0, 1000, 2.0, 2)).abs() < 1e-6, "{v:?}");
+    graph_core::definitions(MANDELBROT);
+    assert_eq!(graph_core::escape_pick("@escape(z_0, 1000)", "z0", &[0.0, 0.0], -1.0, 0.0, 256.0), [-1.0, -1.0, 1000.0]);
+    // escape の行でなければ空
+    graph_core::definitions(MANDELBROT);
+    assert!(graph_core::escape_pick("x + y", "z0", &[0.0, 0.0], 0.0, 0.0, 256.0).is_empty());
 }
