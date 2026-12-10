@@ -143,6 +143,8 @@
     onGeodesic?: (g: PlotItem['geodesic']) => void
     /** 位相を調べる・やめるとき（文書 1 の U0） */
     onTopology?: (on: boolean) => void
+    /** 2D 表示の結び目の図を描く・やめる（文書 1 の U4） */
+    onKnotDiagram?: (on: boolean) => void
     /** 方向微分の学習表示を入れる・やめるとき（文書 2 の W2） */
     onDirectionalLesson?: (on: boolean) => void
     /** 学習表示の向き θ を変えたとき（計算し直さない） */
@@ -352,6 +354,7 @@
     onCurvature,
     onGeodesic,
     onTopology,
+    onKnotDiagram,
     onDirectionalLesson,
     onLessonTheta,
     onSetPaint,
@@ -2374,6 +2377,14 @@
               複素数として評価（式の実数を複素数として計算し、値を複素平面の点に描く。+0i を書いたのと同じ）
             </label>
           {/if}
+          <!-- 結び目の図（文書 1 の U4）。押すと管の行は面 ⇄ 芯の線で下の項目が入れ替わるので、曲線・面で同じ「色」のすぐ下に出す。
+               説明は共通の項目の後ろ（オン・オフで変わらない） -->
+          {#if onKnotDiagram && flatView && (item.knotAvailable || item.knotDiagram)}
+            <label class="check">
+              <input type="checkbox" checked={item.knotDiagram ?? false} onchange={(e) => onKnotDiagram(e.currentTarget.checked)} />
+              結び目の図（真上から見て、交わる所の下を通る線を切って描く。管は芯の線で描く）
+            </label>
+          {/if}
           <!-- 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけ（線の太さ）・面（面の濃さ）のどちらでも、1 行目のすぐ下の同じ位置に出す
                （前は辺だけにすると「辺だけ描く」のチェックが面の側にしか無く、消えて戻せなかった） -->
           {#snippet drawModeRow()}
@@ -3331,6 +3342,11 @@
             <p class="hint">
               値 f を複素平面（横 = 実部 Re f、奥 = 虚部 Im f）の点として描いています。縦の軸に媒介変数や |f| を選ぶと、
               平面から持ち上げた形になります（e<sup>it</sup> なら、らせん）
+            </p>
+          {/if}
+          {#if onKnotDiagram && flatView && (item.knotAvailable || item.knotDiagram)}
+            <p class="hint">
+              結び目の図: 切れ目は線の太さの 3 倍。切るのは同じ行の曲線どうしの交わりだけです（絡み目は、2 本をまとめて描く絡み数の行で見られます）
             </p>
           {/if}
           {#if onComplexEval && showComplexEval && item.complexEval}

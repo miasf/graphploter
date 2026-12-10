@@ -4820,22 +4820,29 @@ fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
 fn knot_built(k: &tube::Knot, ctx: &Ctx) -> Result<Built, String> {
     let range = (ctx.range)(&k.var);
     match k.kind {
-        tube::KnotKind::Tube { .. } if ctx.knot_gap > 0.0 => {
-            // 2D の結び目の図（文書 1 の U4）: 管の代わりに芯の曲線を線で描く（交わる所は plot で切る）
-            let shape = mesh::parametric_curve_nd(&k.sets, range, 400, ctx.size * 1e-4);
-            Ok(Built { shape: Some(shape), curve: true, kind: "管の芯（結び目の図）".into(), ..Default::default() })
-        }
         tube::KnotKind::Tube { radius } => {
-            let m = ctx.resolution.clamp(8, 400) + 1;
-            let (shape, open) = tube::tube_shape(&k.sets, range, radius, m)?;
             let r = sig3(radius);
-            let kind = match (k.sets.len(), open) {
+            // 説明は管の面でも結び目の図（芯の線）でも同じ文（⚙ で切り替えても、式の下の行の長さが変わらないように。U4）
+            let kind = |open: usize| match (k.sets.len(), open) {
                 (1, 0) => format!("管（閉じた曲線の周りの半径 {r} の曲面）"),
                 (1, _) => format!("管（半径 {r}。曲線が閉じていないので、両端は開いたまま）"),
                 (n, 0) => format!("管 × {n}（閉じた曲線の周りの半径 {r} の曲面）"),
                 (n, o) => format!("管 × {n}（半径 {r}。{o} 本の曲線が閉じていないので、その両端は開いたまま）"),
             };
-            Ok(Built { shape: Some(shape), kind, ..Default::default() })
+            if ctx.knot_gap > 0.0 {
+                // 2D の結び目の図（文書 1 の U4）: 管の代わりに芯の曲線を線で描く（交わる所は plot で切る）
+                let mut open = 0;
+                for progs in &k.sets {
+                    if !tube::is_closed(&tube::first3(&tube::sample(progs, range, 64)?, progs.len())) {
+                        open += 1;
+                    }
+                }
+                let shape = mesh::parametric_curve_nd(&k.sets, range, 400, ctx.size * 1e-4);
+                return Ok(Built { shape: Some(shape), curve: true, kind: kind(open), ..Default::default() });
+            }
+            let m = ctx.resolution.clamp(8, 400) + 1;
+            let (shape, open) = tube::tube_shape(&k.sets, range, radius, m)?;
+            Ok(Built { shape: Some(shape), kind: kind(open), ..Default::default() })
         }
         tube::KnotKind::Link => {
             let mut curves = Vec::with_capacity(2);

@@ -657,7 +657,7 @@ fn knot_diagram_in_the_flat_view() {
     // 三葉結び目の管: 2D の結び目の図では芯の曲線を、切れ目 3 か所で描く
     let mut m = diagram(&format!("@tube({TREFOIL}, 0.3)"), 0.3);
     assert!(m.knot_available());
-    assert_eq!(m.kind(), "管の芯（結び目の図）");
+    assert_eq!(m.kind(), "管（閉じた曲線の周りの半径 0.3 の曲面）", "説明は管の面と同じ（切り替えで行の長さが変わらない）");
     let p = m.take_positions();
     assert_eq!(runs(&p), 3, "三葉結び目の切れ目");
     assert!(p.chunks_exact(3).filter(|q| q[0].is_finite()).all(|q| q[2] == 0.0), "平らにしてある");

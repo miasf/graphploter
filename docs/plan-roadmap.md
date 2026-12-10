@@ -10,7 +10,7 @@
 
 | 出どころ | 残り |
 |---|---|
-| 文書 1 `plan-riemann-topology.md` | R0〜R5・~~U3~~（済み 2026-12-10）・U4 |
+| 文書 1 `plan-riemann-topology.md` | R0〜R5・~~U3~~（済み 2026-12-10）・~~U4~~（済み 2026-12-10） |
 | 文書 2 `plan-analysis.md` | ~~W0〜W2（GitHub #126）・X0〜X7（#127）~~ 済み（2026-12-08。X4 で文書 2 は全部済み。#126・#127 を閉じるのは利用者） |
 | 文書 3 `plan-fractal-hyperbolic.md` | Y2 のほか全部（F0〜F3・I0〜I4・K0〜K4・Y0・Y1・Y3） |
 | 文書 4 `plan-visual-extras.md` | ~~B9~~ 済み（2026-12-04。FTLE の点を一面に並べて流す・市松の色。文書 4 は全部済み） |
