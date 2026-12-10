@@ -42,6 +42,13 @@ const TOO_MANY: &str = "IFS の点が多すぎます（深さ n を小さく）"
 thread_local! {
     /// 次の行のカオス・ゲームの点の数（[`set_points`]。0 なら既定）
     static POINTS: Cell<usize> = const { Cell::new(0) };
+    /// 最後に描いた行の写像の並び（相似次元を測るため。I4 の [`take_last`]）
+    static LAST: std::cell::RefCell<Option<Ifs>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 最後に描いた `@ifs` の行の写像の並びを取り出す（`plot` が、コンパイルの前に空にし、後で相似次元に使う。文書 3 の I4）
+pub fn take_last() -> Option<Ifs> {
+    LAST.with(|l| l.borrow_mut().take())
 }
 
 /// カオス・ゲームの点の数を決める（`lib.rs` の `ifs_style` が `plot` の前に呼ぶ。0 なら既定の 10 万。上限 100 万）
@@ -279,7 +286,7 @@ pub fn level_points(ifs: &Ifs, n: u32) -> Result<Vec<[f64; 3]>, String> {
 }
 
 /// 全部の写像が相似変換（ヤコビ行列が「定数 × 回転・鏡映」と $10^{-9}$ で一致し、原点と座標の向きの単位の点で同じ）なら、
-/// その縮小率 $r_i$ の並び（相似次元の材料。I4 で使う）。1 つでも違えば None
+/// その縮小率 $r_i$ の並び（相似次元の材料。I4 の `boxdim::moran` に渡す）。1 つでも違えば None
 pub fn similarity_ratios(ifs: &Ifs) -> Option<Vec<f64>> {
     let d = ifs.dim;
     (0..ifs.len())
@@ -292,7 +299,20 @@ pub fn similarity_ratios(ifs: &Ifs) -> Option<Vec<f64>> {
             let jtj = |a: usize, b: usize| (0..d).map(|c| j0[c][a] * j0[c][b]).sum::<f64>();
             let r2 = (0..d).map(|a| jtj(a, a)).sum::<f64>() / d as f64;
             let conformal = (0..d).all(|a| (0..d).all(|b| (jtj(a, b) - if a == b { r2 } else { 0.0 }).abs() <= 1e-9 * r2.max(1.0)));
-            (same && conformal && r2.is_finite()).then(|| r2.sqrt())
+            // 1 次式（どの点でも同じ行列）と分かったので、縮小率は差分の刻みの丸めを含まない単位の差 f(e_b) − f(0) から求める
+            // （中心差分のままだと 10⁻¹² ほどずれ、相似次元を 10⁻¹² で確かめられないため。I4）
+            (same && conformal && r2.is_finite()).then(|| {
+                let o = ifs.apply1(k, &vec![0.0; d]);
+                let unit = (0..d)
+                    .map(|b| {
+                        let mut e = vec![0.0; d];
+                        e[b] = 1.0;
+                        ifs.apply1(k, &e).iter().zip(&o).map(|(a, c)| (a - c).powi(2)).sum::<f64>()
+                    })
+                    .sum::<f64>()
+                    / d as f64;
+                if unit.is_finite() { unit.sqrt() } else { r2.sqrt() }
+            })
         })
         .collect()
 }
@@ -399,5 +419,6 @@ pub(crate) fn ifs_line(source: &str, params: &Params) -> Result<crate::equation:
     };
     let dim = if ifs.dim == 2 { String::new() } else { format!("{} 次元・", ifs.dim) };
     crate::expand::set_kind(format!("IFS（{dim}写像 {} 個・{how}）", ifs.len()));
+    LAST.with(|l| *l.borrow_mut() = Some(ifs));
     Ok(crate::equation::Plot::Points { points, line: false, sequence: None })
 }

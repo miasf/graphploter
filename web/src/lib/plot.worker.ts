@@ -61,7 +61,7 @@ import init, {
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
 import type { CapData, CapRequest, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse, SliceVolumeResponse, SurfaceShapeRequest, SurfaceShapeResponse } from './types'
-import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_OUTLINE, PLOT_SECTION, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_DIRECTIONAL, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, type LocusEquation } from './types'
+import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_OUTLINE, PLOT_SECTION, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_DIRECTIONAL, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, type LocusEquation } from './types'
 import { topologyComponents } from './topologyText'
 import { directionalReport, shownValue } from './valueText'
 import { lessonData, withReport } from './directionalLesson'
@@ -207,7 +207,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   // 流れの絵（吸引域・FTLE）の 3 次元の断面（文書 10 の SL9）は、切り口の位置で画像が変わる。覚えた解曲線を新しい位置で切り直すだけ
   // （下の project）では画像が付かないので、切り口のときは位置も入れる（2 つの状態の式は位置で頼み直されないので、今と同じ）
   const flowPos = req.flow && req.flat && req.flatSlice ? (req.flatPos ?? 0) : null
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.ifsPoints ?? 0]
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.ifsPoints ?? 0]
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -865,6 +865,10 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const riemannCode = r.riemann_available
     const riemannSurface = Array.from(r.riemann_info)
     const topology = topologyComponents(r.topology())
+    // 次元（文書 3 の I4）
+    const dimensionAvailable = r.dimension_available
+    const dimension = Array.from(r.dimension())
+    const dimensionNote = r.dimension_note
     const geodesic = r.take_geodesic()
     const geodesicVars = r.geodesic_vars
     const target = g.take_target()
@@ -1013,6 +1017,9 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(riemannCode === 3 ? { riemannSurfaceEquation: true } : {}),
       ...(riemannSurface.length > 0 ? { riemannSurface } : {}),
       ...(topology.length > 0 ? { topology } : {}),
+      ...(dimensionAvailable ? { dimensionAvailable } : {}),
+      ...(dimension.length > 0 ? { dimension } : {}),
+      ...(dimensionNote ? { dimensionNote } : {}),
       ...(geodesic.length > 0 ? { geodesic } : {}),
       ...(geodesicVars ? { geodesicVars: geodesicVars.split(',') } : {}),
       ...(target.length > 0 ? { target } : {}),

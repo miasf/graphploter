@@ -26,6 +26,7 @@
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
+  import { dimensionText } from './dimensionText'
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
@@ -147,6 +148,8 @@
     onGeodesic?: (g: PlotItem['geodesic']) => void
     /** 位相を調べる・やめるとき（文書 1 の U0） */
     onTopology?: (on: boolean) => void
+    /** 次元を測る・やめるとき（文書 3 の I4） */
+    onDimension?: (on: boolean) => void
     /** 2D 表示の結び目の図を描く・やめる（文書 1 の U4） */
     onKnotDiagram?: (on: boolean) => void
     /** 複素数の色分けの陽関数を、全部の枝をつなげて描く・やめる（リーマン面。文書 1 の R2） */
@@ -367,6 +370,7 @@
     onCurvature,
     onGeodesic,
     onTopology,
+    onDimension,
     onKnotDiagram,
     onRiemannSurface,
     onRiemannSheets,
@@ -2247,6 +2251,13 @@
       </p>
     {/if}
 
+    {#if item.dimension && item.dimensionAvailable && item.dimensionResult && !item.error}
+      <!-- 次元（文書 3 の I4）。⚙ の「次元を測る」がオンのときだけ -->
+      <p class="info dimension" aria-label="次元">
+        {#each dimensionText(item.dimensionResult, item.dimensionNote) as line, k (k)}<span>{line}</span>{/each}
+      </p>
+    {/if}
+
     {#if item.riemannSurface && item.riemannResult && !item.error}
       <!-- リーマン面の分岐点・分岐指数・種数と、描いた面の位相（文書 1 の R3）。⚙ のリーマン面がオンで描いたときだけ -->
       {@const rs = riemannSummary(item.riemannResult)}
@@ -2838,6 +2849,22 @@
               写像を、ヤコビ行列式の大きさに比例した確率（最小 1%）で選んでは当てた点を何個描くか（1,000〜1,000,000。既定 100,000）。
               乱数の種は決めてあるので、同じ式なら同じ点になります
             </p>
+          {/if}
+          {#if onDimension && (item.dimensionAvailable || item.dimension)}
+            <!-- 次元を測る（文書 3 の I4・D12） -->
+            <label class="check">
+              <input type="checkbox" checked={item.dimension ?? false} onchange={(e) => onDimension(e.currentTarget.checked)} />
+              次元を測る（ボックス計数）
+            </label>
+            {#if item.dimension}
+              <p class="hint">
+                図形を一辺 ε の箱で覆うのに要る箱の数 N(ε) が ε^(−D) のように増えるときの D です（線なら箱を半分にすると数が 2 倍で D = 1、面なら 4 倍で D = 2）。
+                箱を図形の幅の 1/4 から半分ずつ小さくして数え、log N と log(1/ε) の傾きを求めます（箱の格子を 3 通りずらして平均）。
+                数える範囲で値が変わる目安です。点が少ない・深さが浅いと「細かさが足りません」になります。
+                脱出時間の図は、表示範囲の画像で脱出する点としない点の境目を数えます（拡大すると値が変わります）。
+                写像が全部相似変換の IFS には、縮小率 r から Σ rᵢ^s = 1 で決まる相似次元 s も出します（写像の像が重ならないときの次元）
+              </p>
+            {/if}
           {/if}
           {#if onWeierstrassPolar && /^極小曲面/.test(item.kind ?? '')}
             <label class="check">
@@ -3887,6 +3914,7 @@
     vertical-align: middle;
   }
   .topology span,
+  .dimension span,
   .directional span,
   .riemann span {
     display: block;

@@ -1,6 +1,7 @@
 //! 式から描くフラクタル（文書 3 `docs/plan-fractal-hyperbolic.md`）の物差し。
 //! F0: 脱出時間の基準の実装（CPU）・`@escape(z_0, N)`・座標を使う初項 `z_0 = x + iy`・大きな添字の誤り
 //! F2: 2D の画素ごとの脱出時間の図（GLSL の組み立て・スライダーの uniform・予備の画像・1 点の値）
+//! I4: 次元を測る（ボックス計数・相似次元）
 
 use graph_core::eval::Params;
 use graph_core::fractal::{degree, escape_at, escape_raster, escape_rule_of_line, EscapeRule};
@@ -94,7 +95,7 @@ fn raster_layout() {
 #[test]
 fn smooth_count_stays_near_the_integer_count() {
     // R = 256・d = 2 の ν は、整数の回数 n（同じ R）から [n − 0.01, n + 1] に入る（2.2 の式。|z_n| ≤ R² + |c| なので）
-    let m = mandelbrot(256);
+    let m = mandelbrot(1000);
     let r_int = escape_raster(&m, [-2.5, 1.0, -1.3, 1.3], 64, 48, 256, 256.0, 0);
     let r_smooth = escape_raster(&m, [-2.5, 1.0, -1.3, 1.3], 64, 48, 256, 256.0, 2);
     let mut outside = 0;
@@ -199,7 +200,7 @@ fn mandelbrot_edge_sample_still_draws() {
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "timing")]
 fn escape_raster_is_fast() {
-    let m = mandelbrot(256);
+    let m = mandelbrot(1000);
     let t = std::time::Instant::now();
     let r = escape_raster(&m, [-2.5, 1.0, -1.3125, 1.3125], 800, 600, 256, 256.0, 2);
     let ms = t.elapsed().as_secs_f64() * 1000.0;
@@ -726,4 +727,161 @@ fn chaos_game_is_fast() {
     println!("シダの 10 万点: {ms:.1} ms");
     assert_eq!(pts.len(), 100_000);
     assert!(ms < 100.0, "{ms} ms");
+}
+
+
+// ---- I4: 次元を測る（ボックス計数・相似次元） ----
+
+use graph_core::boxdim::{box_dimension_points, box_dimension_segments, escape_dimension, escape_size, moran, BoxDim};
+
+/// シェルピンスキーのカーペット（[0, 1]² を 3 × 3 に分けて真ん中を除いた 8 個の写像）
+const CARPET: &str = "a_1(x, y) = (x/3, y/3)\na_2(x, y) = ((x + 1)/3, y/3)\na_3(x, y) = ((x + 2)/3, y/3)\na_4(x, y) = (x/3, (y + 1)/3)\na_5(x, y) = ((x + 2)/3, (y + 1)/3)\na_6(x, y) = (x/3, (y + 2)/3)\na_7(x, y) = ((x + 1)/3, (y + 2)/3)\na_8(x, y) = ((x + 2)/3, (y + 2)/3)";
+/// ジュリア集合 $c = 0$（単位円の内側が脱出しない。境目は円）
+const JULIA0: &str = "z_(n+1) = z_(n)^2\nz_0 = x + i y";
+
+/// 測った次元が `want` から `tol` 以内（段の数・決定係数も見る）
+fn dimension_near(name: &str, d: Result<BoxDim, String>, want: f64, tol: f64) -> BoxDim {
+    let d = d.unwrap_or_else(|e| panic!("{name}: {e}"));
+    println!("{name}: D = {:.4}（正しい次元 {want:.4}、差 {:+.4}）・{} 段・R² = {:.5}", d.d, d.d - want, d.levels, d.r2);
+    assert!((d.d - want).abs() <= tol, "{name}: {d:?}");
+    assert!(d.levels >= 4 && d.r2 > 0.99, "{name}: {d:?}");
+    d
+}
+
+#[test]
+fn i4_koch_curve() {
+    let pts = lsystem_points(KOCH, &[("n", 7.0)]).unwrap();
+    dimension_near("コッホ曲線 n = 7", box_dimension_segments(&pts, 2), 4f64.ln() / 3f64.ln(), 0.03);
+}
+
+#[test]
+fn i4_hilbert_curve() {
+    let pts = lsystem_points(HILBERT, &[("n", 7.0)]).unwrap();
+    dimension_near("ヒルベルト曲線 n = 7", box_dimension_segments(&pts, 2), 2.0, 0.05);
+}
+
+#[test]
+fn i4_sierpinski_triangle() {
+    let (s, _) = ifs("@ifs(f, g, h)", SIERPINSKI, &[]).unwrap();
+    let pts = chaos_game(&s, 1_000_000, SEED).unwrap();
+    let want = 3f64.ln() / 2f64.ln();
+    dimension_near("シェルピンスキーの三角形（カオス・ゲーム 100 万点）", box_dimension_points(&pts, 2), want, 0.05);
+    // 相似次元（モランの式）: 縮小率 1/2 が 3 つ
+    let s = moran(&similarity_ratios(&s).unwrap()).unwrap();
+    assert!((s - want).abs() < 1e-12, "{s}");
+}
+
+#[test]
+fn i4_sierpinski_carpet() {
+    let pts = ifs_points("@ifs(a_1, a_2, a_3, a_4, a_5, a_6, a_7, a_8, 5)", CARPET, &[]).unwrap();
+    assert_eq!(pts.len(), 32_768);
+    dimension_near("シェルピンスキーのカーペット（深さ 5）", box_dimension_points(&pts, 2), 8f64.ln() / 3f64.ln(), 0.05);
+}
+
+#[test]
+fn i4_cantor_set() {
+    let pts = ifs_points("@ifs(f, g, 12)", "f(x) = x/3\ng(x) = x/3 + 2/3", &[]).unwrap();
+    assert_eq!(pts.len(), 4096);
+    dimension_near("カントール集合（深さ 12）", box_dimension_points(&pts, 1), 2f64.ln() / 3f64.ln(), 0.03);
+}
+
+#[test]
+fn i4_circle_as_escape_boundary() {
+    // ジュリア集合 c = 0 の境目（単位円）。F2 の既定の表示範囲で、画像は 1024 × 1024
+    let j = rule("@escape(z_0, 100)", JULIA0, &[]).unwrap();
+    assert_eq!(escape_size(100), 1024);
+    dimension_near("円（ジュリア集合 c = 0 の境目）", escape_dimension(&j, [-2.5, 1.0, -1.25, 1.25], 1024, 100, 256.0), 1.0, 0.05);
+    // 境目の無い範囲（全部が外）は誤り
+    let e = escape_dimension(&j, [3.0, 4.0, 3.0, 4.0], 64, 100, 256.0).unwrap_err();
+    assert!(e.contains("境目がありません"), "{e}");
+}
+
+#[test]
+fn i4_apollonian_gasket() {
+    // Y2 の (−1, 2, 2, 3) の深さ 8（円 2 + 2 · 3⁸ 個）。正しい次元は 1.30568…
+    let p = params(&[]);
+    let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &p));
+    let Plot::Points { points, line: true, .. } = compile_with("@apollonius(8)", &p, &Space::standard()).unwrap() else { panic!("線にならない") };
+    dimension_near("アポロニウスのガスケット（深さ 8）", box_dimension_segments(&points, 2), 1.3057, 0.05);
+}
+
+#[test]
+fn i4_small_pictures_are_errors() {
+    // 線分 4 本のコッホ曲線は、箱の段が足りない
+    let pts = lsystem_points(KOCH, &[("n", 1.0)]).unwrap();
+    let e = box_dimension_segments(&pts, 2).unwrap_err();
+    assert!(e.starts_with("細かさが足りません"), "{e}");
+    // 点が 1 か所・点が無い
+    assert!(box_dimension_points(&[[1.0, 2.0, 0.0]; 10], 2).unwrap_err().contains("1 か所"));
+    assert!(box_dimension_points(&[[f64::NAN; 3]], 2).unwrap_err().contains("点がありません"));
+    // 縮まない写像があれば相似次元は無い
+    assert_eq!(moran(&[0.5, 1.5]), None);
+}
+
+/// 2D 表示で行 `line`（定義の行 `defs` も入れる）を `flags` で描く
+fn i4_plot(line: &str, defs: &str, domain: [f64; 4], flags: u32) -> graph_core::MeshResult {
+    graph_core::definitions(&format!("{defs}\n{line}"));
+    graph_core::plot(
+        line, &[domain[0], domain[1], domain[2], domain[3], -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2],
+        &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, flags,
+    )
+    .unwrap_or_else(|_| panic!("描けない: {line}"))
+}
+
+const DIMENSION: u32 = 2048;
+
+#[test]
+fn i4_through_plot() {
+    // ビット 2048 が無ければ、測らない（図形は同じ）。測れる図形かどうかは分かる
+    let off = i4_plot("@ifs(f, g, h)", SIERPINSKI, [-2.0, 2.0, -2.0, 2.0], 0);
+    let on = i4_plot("@ifs(f, g, h)", SIERPINSKI, [-2.0, 2.0, -2.0, 2.0], DIMENSION);
+    assert!(off.dimension_available() && on.dimension_available());
+    assert!(off.dimension().is_empty());
+    assert_eq!(off.kind(), on.kind());
+    let bits = |m: &graph_core::MeshResult| m.positions().iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&off), bits(&on));
+    // [D, 段の数, R², 箱の小さい方, 大きい方, 相似次元, 画素数]
+    let v = on.dimension();
+    assert_eq!(v.len(), 7, "{v:?}");
+    assert!((v[0] - 1.585).abs() < 0.05 && v[1] >= 4.0 && v[3] < v[4] && v[6] == 0.0, "{v:?}");
+    assert!((v[5] - 3f64.ln() / 2f64.ln()).abs() < 1e-12, "{v:?}");
+    assert!(on.dimension_note().is_empty());
+    // シダは相似変換でないので、相似次元は出さない（ボックス計数だけ）
+    let fern = i4_plot("@ifs(f_1, f_2, f_3, f_4)", FERN, [-3.0, 3.0, 0.0, 10.0], DIMENSION).dimension();
+    assert!(fern[0].is_finite() && fern[5].is_nan(), "{fern:?}");
+    // 測れないときは D が NaN で理由（線分 4 本のコッホ曲線）
+    let small = i4_plot(r#"@lsystem("F", "F=F+F--F+F", 60^(°), 1)"#, "", [-2.0, 6.0, -2.0, 6.0], DIMENSION);
+    assert!(small.dimension()[0].is_nan() && small.dimension_note().starts_with("細かさが足りません"), "{:?}", small.dimension_note());
+    // 2D の曲線（陰関数の円）はメッシュの折れ線で 1
+    let circle = i4_plot("x^2 + y^2 = 1", "", [-2.0, 2.0, -2.0, 2.0], DIMENSION);
+    assert!(circle.dimension_available());
+    let v = circle.dimension();
+    assert!((v[0] - 1.0).abs() < 0.05, "{v:?} {}", circle.dimension_note());
+    let sine = i4_plot("y = sin(3x)", "", [-3.0, 3.0, -2.0, 2.0], DIMENSION).dimension();
+    assert!((sine[0] - 1.0).abs() < 0.05, "{sine:?}");
+    // 表示範囲に比べて小さな円は、メッシュが表示範囲の画素ほどの細かさなので測らず、拡大を勧める
+    let small = i4_plot("x^2 + y^2 = 0.01", "", [-5.0, 5.0, -5.0, 5.0], DIMENSION);
+    assert!(small.dimension()[0].is_nan() && small.dimension_note().contains("拡大してください"), "{:?} {}", small.dimension(), small.dimension_note());
+    // 2D の脱出時間の図（ジュリア集合 c = 0）は境目の画素で 1。画像は 1024 × 1024
+    let julia = i4_plot("@escape(z_0, 100)", JULIA0, [-2.5, 1.0, -1.25, 1.25], DIMENSION);
+    assert!(julia.dimension_available());
+    let v = julia.dimension();
+    assert!((v[0] - 1.0).abs() < 0.05 && v[6] == 1024.0 && v[5].is_nan(), "{v:?} {}", julia.dimension_note());
+    // 数列の点 (n, aₙ) は測らない
+    let seq = i4_plot("a_(n) = 1/n", "", [-1.0, 20.0, -1.0, 2.0], DIMENSION);
+    assert!(!seq.dimension_available() && seq.dimension().is_empty(), "{}", seq.kind());
+}
+
+
+#[test]
+fn i4_small_boundary_in_wide_view() {
+    // 表示範囲が広く、マンデルブロ集合が小さく見えるときも、境目の次元は同じくらい（粗い段を数えない）。画面の既定の 2D 表示で 0.615 と出ていた
+    let m = mandelbrot(100);
+    let near = escape_dimension(&m, [-2.5, 1.0, -1.25, 1.25], 1024, 100, 256.0).unwrap();
+    let wide = escape_dimension(&m, [-6.0, 6.0, -5.0, 5.0], 1024, 100, 256.0).unwrap();
+    println!("マンデルブロ集合の境目: {:.4}（{} 段）・広い表示範囲 {:.4}（{} 段）", near.d, near.levels, wide.d, wide.levels);
+    assert!(near.d > 1.0 && wide.d > 1.0 && (near.d - wide.d).abs() < 0.15, "{near:?} {wide:?}");
+    // 円も、表示範囲の中で小さく見えるとき 1
+    let j = rule("@escape(z_0, 100)", JULIA0, &[]).unwrap();
+    dimension_near("小さく見える円", escape_dimension(&j, [-5.0, 5.0, -5.0, 5.0], 1024, 100, 256.0), 1.0, 0.05);
 }
