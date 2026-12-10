@@ -27,7 +27,9 @@ function loadChromium() {
 async function launchBrowser() {
   const { chromium, core } = loadChromium()
   const channel = process.env.CHROME_CHANNEL || (core ? 'chrome' : '')
-  const args = []
+  // 画面ありの Chrome がほかにも開いていると、この窓が裏に回って描画が止まり、検査が何も出さずに待ち続ける（2026-12-11）。
+  // web/scripts/check.cjs と同じく、裏に回っても遅くしない
+  const args = ['--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows']
   if (process.env.GPU_ANGLE) args.push(`--use-angle=${process.env.GPU_ANGLE}`, '--enable-unsafe-swiftshader')
   if (!channel) return chromium.launch({ args })
   return chromium.launch({ channel, headless: false, args })
