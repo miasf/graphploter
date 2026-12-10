@@ -3,7 +3,7 @@
   import { onMount, tick, untrack } from 'svelte'
   import ExpressionItem from './lib/ExpressionItem.svelte'
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
-  import { FRACTAL_DEFAULTS, fractalRadius, savedFractal } from './lib/fractalStyle'
+  import { FRACTAL_DEFAULTS, ITERATE_SECONDS_PER_STEP, fractalRadius, iterateBox, iterateGrid, iterateT, savedFractal } from './lib/fractalStyle'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
@@ -207,6 +207,13 @@
     viewer.onPick = handlePick
     viewer.onPoiHover = hoverLabel
     viewer.onJuliaC = (c) => (juliaHoverC = c)
+    // 点の群を描けなかった（文書 3 の F5）: 点の数を前の値に戻して理由を出す
+    viewer.onIterateFail = (id, reason, lost) => {
+      const it = items.find((x) => x.id === id)
+      // 文脈が失われたとき、点の数を変えたばかりの式だけ戻す（変えていない式は知らせだけ）
+      if (it && lost && !iteratePrevGrid.has(id)) iterateNote(it, reason)
+      else if (it) iterateFailed(it, reason)
+    }
     // 点のドラッグ（文書 6 の N4）: 動かしている間は粗く描き、離したら細かく描き直す
     viewer.onDragHandle = dragHandle
     viewer.onDragState = (on) => {
@@ -2394,6 +2401,12 @@
     // 脱出時間の図の脱出半径（文書 3 の F2。既定の 256 なら付けない: 今までと同じ依頼）
     const escapeRadius = fractalRadius(item.fractal)
     if (escapeRadius !== FRACTAL_DEFAULTS.radius) req.fractal = { radius: escapeRadius }
+    // 点の群を動かす見せ方（文書 3 の F5）: 始めの点の範囲（無ければ表示範囲の正方形）と数。計算エンジンは GLSL に移せない式だけ軌道を計算する
+    if (flat && (item.fractal?.motion || /^反復の写像/.test(item.kind ?? '') || /^\s*@iterate\b/.test(source))) {
+      const [nx, ny] = iterateGrid(item.fractal?.grid)
+      req.iterate = { rect: iterateBox(item.fractal?.box) ?? [], nx, ny }
+      if (item.iterateState?.cpu) item.iterateState = { ...item.iterateState, busy: true }
+    }
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -2428,6 +2441,8 @@
       item.directional = undefined
       item.contour = undefined
       item.valuePaint = undefined
+      // 点の群の軌道を入れる場所が取れない（文書 3 の F5 の決めたこと 3）: 点の数を前の値に戻して、理由を出して頼み直す
+      if (/点の(軌道|行き着く根)を入れる場所が取れません/.test(res.error) && iterateFailed(item, res.error.replace(/。点の数を減らしてください$/, ''))) return
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
@@ -2547,6 +2562,11 @@
     }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
+    // 点の群を動かす見せ方の様子（文書 3 の F5）: 回数 t の上限 N と、GLSL に移せない式か（軌道を Worker で計算する）
+    if (res.mesh.fractal) {
+      item.iterateState = { max: res.mesh.fractal.maxIter, cpu: !res.mesh.fractal.glsl, ...(item.iterateState?.note ? { note: item.iterateState.note } : {}) }
+      if (item.fractal?.t !== undefined && item.fractal.t > res.mesh.fractal.maxIter) item.fractal = savedFractal({ ...item.fractal, t: res.mesh.fractal.maxIter })
+    } else if (!flat || !/^(脱出時間|ニュートン法|反復の写像)/.test(res.kind)) item.iterateState = undefined
     // ジュリア集合の小窓に使える行か（文書 3 の F4。2D の結果だけが知っている。3D の結果では前の値を残す）
     if (res.mesh.fractal) item.juliaAvailable = !!res.mesh.fractal.julia
     else if (!/^脱出時間/.test(res.kind)) item.juliaAvailable = false
@@ -4566,9 +4586,89 @@
    * 色の周期・ずれ・内側の色は見た目だけ（計算し直さない）
    */
   function setFractal(item: PlotItem, patch: FractalOptions) {
+    // 点の数を変える前の値（描けなかったら戻す。文書 3 の F5 の決めたこと 3）
+    if ('grid' in patch) iteratePrevGrid.set(item.id, iterateGrid(item.fractal?.grid))
+    if ('grid' in patch || 'box' in patch || 'motion' in patch) iterateNote(item, undefined)
     item.fractal = savedFractal({ ...item.fractal, ...patch })
-    if ('radius' in patch) schedule(item, 0)
-    else viewer?.setStyle(item.id, item)
+    // 見せ方を固定に戻したら再生を止める
+    if ('motion' in patch && !patch.motion) playingIterate = playingIterate.filter((x) => x !== item.id)
+    viewer?.setStyle(item.id, item)
+    // 脱出半径は計算エンジンに渡す。GLSL に移せない式は、見せ方・範囲・数でも計算し直す（固定の予備の画像 ⇄ 前もって計算する軌道）
+    const cpu = item.iterateState?.cpu === true
+    if ('radius' in patch || (cpu && ('motion' in patch || 'grid' in patch || 'box' in patch))) schedule(item, 0)
+  }
+
+  // ---- 反復の写像で点の群を動かす（文書 3 の F5。lib/iterateMaterial.ts）----
+
+  /** 点の数を変える前の値（式の番号 → [横, 縦]） */
+  const iteratePrevGrid = new Map<number, [number, number]>()
+
+  /** 点の群の知らせ（点の数を戻した理由など）を書く・消す */
+  function iterateNote(item: PlotItem, note: string | undefined) {
+    if (!item.iterateState) return
+    const { note: _old, ...rest } = item.iterateState
+    item.iterateState = note ? { ...rest, note } : rest
+  }
+
+  /**
+   * 点の群を描けなかった（GPU のテクスチャ・メモリが取れない・WebGL の文脈が失われた）: 点の数を前の値（無ければ既定）に戻し、理由を出す。
+   * 戻す値が今と同じなら何もしない（false）
+   */
+  function iterateFailed(item: PlotItem, reason: string): boolean {
+    const now = iterateGrid(item.fractal?.grid)
+    const prev = iteratePrevGrid.get(item.id) ?? iterateGrid(undefined)
+    iteratePrevGrid.delete(item.id)
+    if (prev[0] === now[0] && prev[1] === now[1]) {
+      iterateNote(item, reason)
+      return false
+    }
+    item.fractal = savedFractal({ ...item.fractal, grid: prev })
+    item.error = undefined
+    iterateNote(item, `${reason}。点の数を ${prev[0]} × ${prev[1]} に戻しました`)
+    viewer?.setStyle(item.id, item)
+    schedule(item, 0)
+    return true
+  }
+
+  /** 回数 t を変える（uniform だけ。計算し直さない） */
+  function setIterateT(item: PlotItem, t: number) {
+    const max = item.iterateState?.max ?? 0
+    item.fractal = savedFractal({ ...item.fractal, t: Math.min(max, Math.max(0, t)) })
+    viewer?.setStyle(item.id, item)
+  }
+
+  /** 回数 t を再生している行 */
+  let playingIterate = $state<number[]>([])
+
+  /** 回数 t の再生（1 回あたり 0.5 秒で N まで進めて止まる。N にいるときは 0 から） */
+  function togglePlayIterate(item: PlotItem) {
+    if (playingIterate.includes(item.id)) {
+      playingIterate = playingIterate.filter((x) => x !== item.id)
+      return
+    }
+    const max = item.iterateState?.max ?? 0
+    if (iterateT(item.fractal, max) >= max) setIterateT(item, 0)
+    playingIterate = [...playingIterate, item.id]
+    if (playingIterate.length > 1) return
+    let last = performance.now()
+    const frame = (now: number) => {
+      if (playingIterate.length === 0) return
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      for (const id of playingIterate) {
+        const it = items.find((x) => x.id === id)
+        if (!it || !it.iterateState) {
+          playingIterate = playingIterate.filter((x) => x !== id)
+          continue
+        }
+        const m = it.iterateState.max
+        const v = Math.min(m, iterateT(it.fractal, m) + dt / ITERATE_SECONDS_PER_STEP)
+        setIterateT(it, v)
+        if (v >= m) playingIterate = playingIterate.filter((x) => x !== id)
+      }
+      if (playingIterate.length > 0) requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
   }
 
   // ---- マンデルブロ集合の点 c のジュリア集合の小窓（文書 3 の F4。lib/juliaWindow.ts）----
@@ -7799,6 +7899,9 @@
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
             onFractal={(p) => setFractal(item, p)}
+            onIterateT={(t) => setIterateT(item, t)}
+            onPlayIterate={() => togglePlayIterate(item)}
+            playingIterate={playingIterate.includes(item.id)}
             onIfsPoints={(n) => setIfsPoints(item, n)}
             onHyperbolicModel={(m) => setHyperbolicModel(item, m)}
             onLocusTrail={(on) => setLocusTrail(item, on)}
