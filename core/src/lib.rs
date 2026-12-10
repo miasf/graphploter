@@ -31,6 +31,7 @@ pub mod expand;
 pub mod field;
 pub mod flowmap;
 pub mod fractal;
+pub mod boxdim;
 pub mod integrate;
 pub mod logic;
 pub mod lsystem;
@@ -177,6 +178,8 @@ pub struct MeshResult {
     topology: Vec<f64>,
     /// 位相を測れる図形か（画面の ⚙ に「位相を調べる」を出す）
     topology_available: bool,
+    /// 次元（文書 3 の I4。ボックス計数・相似次元）
+    dimension: Dimension,
     /// 2D 表示で結び目の図にできる行か（文書 1 の U4。画面の ⚙ に「結び目の図」を出す）
     knot_available: bool,
     /// 結び目の図の切れ目の長さ（[`knot_diagram`]。0 なら切らない）。射影し直す形（[`Shape`]）に渡す
@@ -394,6 +397,7 @@ impl MeshResult {
             contour: None,
             topology: Vec::new(),
             topology_available: false,
+            dimension: Dimension::default(),
             knot_available: false,
             knot_gap: 0.0,
             riemann_available: 0,
@@ -727,6 +731,25 @@ impl MeshResult {
     #[wasm_bindgen(getter)]
     pub fn topology_available(&self) -> bool {
         self.topology_available
+    }
+
+    /// 次元（文書 3 の I4）: `[D, 段の数, R², 箱の小さい方, 大きい方, 相似次元, 境目の画像の一辺の画素数]`。
+    /// D はボックス計数の傾き（測れなければ NaN。理由は [`MeshResult::dimension_note`]）、相似次元は相似変換だけの IFS のときだけ（ほかは NaN）、
+    /// 画素数は脱出時間の境目のときだけ（ほかは 0）。`flags` のビット 11 が無い・測れない図形では空
+    pub fn dimension(&self) -> Vec<f64> {
+        self.dimension.values.clone()
+    }
+
+    /// 次元を測れなかった理由（「細かさが足りません」など）。測れたら空
+    #[wasm_bindgen(getter)]
+    pub fn dimension_note(&self) -> String {
+        self.dimension.note.clone()
+    }
+
+    /// 次元を測れる図形か（点・線（L システム・IFS・アポロニウスのガスケット・軌道の点）・2D の曲線・2D の脱出時間の図。画面の ⚙ に「次元を測る」を出す）
+    #[wasm_bindgen(getter)]
+    pub fn dimension_available(&self) -> bool {
+        self.dimension.available
     }
 
     /// 2D 表示で結び目の図（下を通る線を交わる所で切る）にできる行か（文書 1 の U4。3 成分以上の媒介変数の曲線・管・絡み数の行）
@@ -1072,6 +1095,7 @@ impl MeshResult {
             contour: self.contour.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
+            dimension: self.dimension.clone(),
             knot_available: self.knot_available,
             knot_gap: self.knot_gap,
             riemann_available: self.riemann_available,
@@ -1250,6 +1274,7 @@ pub fn coord_grid(
         contour: None,
         topology: Vec::new(),
         topology_available: false,
+        dimension: Dimension::default(),
         knot_available: false,
         knot_gap: 0.0,
         riemann_available: 0,
@@ -1640,6 +1665,8 @@ const FLAG_DIRECTIONAL: u32 = 1024;
 const FLAG_LOCUS_EQUATION: u32 = 4096;
 /// ビット 14: 複素数の色分けの陽関数を、全部の枝をつなげた面（リーマン面）で描く（文書 1 の R2。D1）。枚数を打ち切る関数の枚数は [`riemann_sheets`]
 const FLAG_RIEMANN: u32 = 16384;
+/// ビット 11: 次元を測る（文書 3 の I4。点・線・2D の曲線のボックス計数、2D の脱出時間の図の境目、相似変換だけの IFS の相似次元）
+const FLAG_DIMENSION: u32 = 2048;
 
 thread_local! {
     /// 最後の [`plot`] で求めた注目する点（[`last_poi`]）
@@ -2246,6 +2273,7 @@ pub fn plot(
     let _field_style = FieldStyleReset;
     let fractal_radius = FRACTAL_RADIUS.with(|r| r.replace(fractal::DEFAULT_RADIUS));
     let _ = fractal::take_scene();
+    let _ = ifs::take_last();
     set_image::set_value_color(flags & FLAG_VALUE_COLOR != 0);
     let _value_color = ValueColorReset;
     let complex_coords = COMPLEX_COORDS.with(|c| c.replace(false));
@@ -2411,7 +2439,15 @@ pub fn plot(
     directional::set_lesson(None);
     let plot = compiled.map_err(|e| JsError::new(&e))?;
     // 脱出時間の図（文書 3 の F2。2D 表示の `@escape` の行だけ。GPU に移せない式は、表示範囲の予備の画像を CPU で作る）
-    let fractal_out = fractal::take_scene().filter(|_| flat).map(|sc| {
+    let scene = fractal::take_scene().filter(|_| flat);
+    // 次元を測る（文書 3 の I4）: 脱出時間の図は、表示範囲を覆う正方形の基準の実装の画像で境目を探す
+    let escape_dimension = scene.as_ref().filter(|_| flags & FLAG_DIMENSION != 0).map(|sc| {
+        let n = boxdim::escape_size(sc.rule.max_iter);
+        (boxdim::escape_dimension(&sc.rule, [domain[0], domain[1], domain[2], domain[3]], n, sc.rule.max_iter, fractal_radius), n)
+    });
+    let escape_drawn = scene.is_some();
+    let last_ifs = ifs::take_last();
+    let fractal_out = scene.map(|sc| {
         let max_iter = sc.rule.max_iter;
         let (glsl, params, values, raster) = match sc.gpu {
             Ok(g) => (g.glsl, g.params, g.values, None),
@@ -2794,6 +2830,8 @@ pub fn plot(
         },
         _ => Vec::new(),
     };
+    // 次元を測る（文書 3 の I4）: 描くものは変えない
+    let dimension = measure_dimension(&plot, &built, flat, [domain[0], domain[1], domain[2], domain[3]], escape_drawn, escape_dimension, last_ifs.as_ref(), flags & FLAG_DIMENSION != 0);
     // 測地線（計画 N3）: 曲率の色分けと同じ図形で使える。欄の誤りは説明に出して、図形は描く
     let geodesic_vars = if curvature_available { geodesic_names(&plot, &space, &ctx) } else { String::new() };
     let geodesic_on = curvature_available && !geodesic_src.is_empty();
@@ -3164,6 +3202,7 @@ pub fn plot(
         contour,
         topology,
         topology_available,
+        dimension,
         knot_available,
         knot_gap: ctx.knot_gap,
         riemann_available,
@@ -6869,6 +6908,58 @@ fn riemann_marks(info: &[f64], dims: usize) -> &[f64] {
 }
 
 /// 式の種類ごとに図形を作る。リストで複数の図形になったもの（[`equation::Plot::Multi`]）は、まとめて1つにする
+/// 次元を測った結果（文書 3 の I4。[`MeshResult::dimension`]）
+#[derive(Debug, Clone, Default)]
+struct Dimension {
+    /// 次元を測れる図形か（画面の ⚙ に「次元を測る」を出す）
+    available: bool,
+    /// [`MeshResult::dimension`] の並び（測っていなければ空）
+    values: Vec<f64>,
+    /// 測れなかった理由
+    note: String,
+}
+
+/// 次元を測る（文書 3 の I4）。点・線（`Plot::Points`。数列の点 (n, aₙ) は除く）はそのまま、2D の曲線は作ったメッシュの折れ線で
+/// （`view` は表示範囲。これを覆う正方形を枠にして、その 1/512 の箱まで）、
+/// 2D の脱出時間の図は境目の画素（`escape`。`plot` が作る）で。相似変換だけの IFS なら相似次元も
+fn measure_dimension(
+    plot: &equation::Plot,
+    built: &Built,
+    flat: bool,
+    view: [f64; 4],
+    escape_drawn: bool,
+    escape: Option<(Result<boxdim::BoxDim, String>, usize)>,
+    ifs: Option<&ifs::Ifs>,
+    on: bool,
+) -> Dimension {
+    let points = match plot {
+        equation::Plot::Points { points, line, sequence: None } => Some((points, *line)),
+        _ => None,
+    };
+    let mesh = &built.inner;
+    let mesh_curve = flat && built.curve && !matches!(plot, equation::Plot::Points { .. }) && mesh.indices.is_empty() && mesh.positions.len() >= 6;
+    let available = escape_drawn || points.is_some() || mesh_curve;
+    if !available || !on {
+        return Dimension { available, ..Default::default() };
+    }
+    let dims = if flat { 2 } else { 3 };
+    let (measured, pixels) = match (escape, points) {
+        (Some((r, n)), _) => (r, n as f64),
+        (None, Some((pts, true))) => (boxdim::box_dimension_segments(pts, dims), 0.0),
+        (None, Some((pts, false))) => (boxdim::box_dimension_points(pts, dims), 0.0),
+        (None, None) if escape_drawn => (Err("次元を測れません".to_string()), 0.0),
+        (None, None) => {
+            let pts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|c| [f64::from(c[0]), f64::from(c[1]), 0.0]).collect();
+            (boxdim::box_dimension_mesh_curve(&pts, view), 0.0)
+        }
+    };
+    let similarity = ifs.and_then(ifs::similarity_ratios).and_then(|r| boxdim::moran(&r)).unwrap_or(f64::NAN);
+    match measured {
+        Ok(b) => Dimension { available, values: vec![b.d, b.levels as f64, b.r2, b.eps.0, b.eps.1, similarity, pixels], note: String::new() },
+        Err(e) => Dimension { available, values: vec![f64::NAN, 0.0, f64::NAN, f64::NAN, f64::NAN, similarity, pixels], note: e },
+    }
+}
+
 fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     use equation::Plot as P;
     if let P::SetImage(image) = plot {
@@ -8281,6 +8372,8 @@ pub struct Shape {
     /// 位相（[`MeshResult::topology`]）。射影し直しても同じ
     topology: Vec<f64>,
     topology_available: bool,
+    /// 次元（[`MeshResult::dimension`]）。射影し直しても同じ
+    dimension: Dimension,
     /// 結び目の図（文書 1 の U4）。射影し直したときも、射影した曲線を切り直す
     knot_available: bool,
     knot_gap: f64,
@@ -8494,6 +8587,7 @@ impl Shape {
             contour: self.contour.clone(),
             topology: self.topology.clone(),
             topology_available: self.topology_available,
+            dimension: self.dimension.clone(),
             knot_available: self.knot_available,
             knot_gap: self.knot_gap,
             riemann_available: self.riemann_available,
@@ -8647,6 +8741,7 @@ impl CapSource {
             contour: None,
             topology: Vec::new(),
             topology_available: false,
+            dimension: Dimension::default(),
             knot_available: false,
             knot_gap: 0.0,
             riemann_available: 0,

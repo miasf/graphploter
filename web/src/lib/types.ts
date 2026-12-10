@@ -574,6 +574,14 @@ export interface PlotItem extends PlotStyle {
   riemannResult?: number[]
   /** 最後に調べた位相（連結成分ごとの数。[[`topologyText`]] で文にする。保存しない） */
   topologyResult?: TopologyComponent[]
+  /** 次元を測るか（文書 3 の I4・D12。ボックス計数と相似次元。無ければ測らない） */
+  dimension?: boolean
+  /** 最後の結果で、次元を測れる図形だったか（点・線・2D の曲線・2D の脱出時間の図。保存しない） */
+  dimensionAvailable?: boolean
+  /** 最後に測った次元（MeshData.dimension の 7 個。[[`dimensionText`]] で文にする。保存しない） */
+  dimensionResult?: number[]
+  /** 最後に次元を測れなかった理由（保存しない） */
+  dimensionNote?: string
   /** 2D の領域の行で、内部・境界・外部を塗り分けるか（文書 11 の PT0・D11。無ければしない） */
   setPaint?: boolean
   /** 最後の結果の、集合の境界の数（MeshData.setInfo。[[`setText`]] で文にする。2D の領域でなければ無し。保存しない） */
@@ -1000,6 +1008,12 @@ export interface MeshData {
   topologyAvailable?: boolean
   /** 調べた位相（PLOT_TOPOLOGY を付けたときだけ） */
   topology?: TopologyComponent[]
+  /** 次元を測れる図形か（式の ⚙ に「次元を測る」を出す。文書 3 の I4） */
+  dimensionAvailable?: boolean
+  /** 測った次元（PLOT_DIMENSION を付けたときだけ。[D, 段の数, R², 箱の小さい方, 大きい方, 相似次元, 境目の画素数]） */
+  dimension?: number[]
+  /** 次元を測れなかった理由 */
+  dimensionNote?: string
   /** 2D 表示で結び目の図にできる行か（式の ⚙ に「結び目の図」を出す。文書 1 の U4） */
   knotAvailable?: boolean
   /** リーマン面にできる行か（式の ⚙ に「全部の枝をつなげて描く」を出す。文書 1 の R2） */
@@ -1333,6 +1347,8 @@ export const PLOT_VALUE_COLOR = 512
 export const PLOT_DIRECTIONAL = 1024
 /** ビット 13: 曲面の位相（χ・縁・向き付け）を調べる（文書 1 の U0。計画のビット 8・9 は、計画を書く前から PLOT_PREVIEW・PLOT_VALUE_COLOR が使っていた） */
 export const PLOT_TOPOLOGY = 8192
+/** ビット 11: 次元を測る（文書 3 の I4。点・線・2D の曲線のボックス計数、2D の脱出時間の図の境目、相似変換だけの IFS の相似次元） */
+export const PLOT_DIMENSION = 2048
 /** ビット 14: 複素数の色分けの陽関数を、全部の枝をつなげた面（リーマン面）で描く（文書 1 の R2・D1。枚数は PlotRequest.riemannSheets） */
 export const PLOT_RIEMANN = 16384
 /** リーマン面の打ち切りの枚数の既定と範囲（D2） */
