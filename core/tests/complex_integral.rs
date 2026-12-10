@@ -570,3 +570,167 @@ fn contour_report_without_table() {
     assert!(r.unwrap().theorem.is_none());
     assert!(notes.iter().any(|n| n.contains("留数")), "{notes:?}");
 }
+
+// ---- Z5: 多価関数を経路に沿って続ける（出発は主値。枝の切れ目を通らなければ今までの値） ----
+
+/// 説明の 1 行（「√ を経路に沿って続けました（出発は主値）」）があるか
+fn continued_note(notes: &[String]) -> bool {
+    notes.iter().any(|n| n.contains("を経路に沿って続けました（出発は主値）"))
+}
+
+/// 続けた値で積分する: 計画の完了の条件 ∮_{|z|=1} √z dz = −4/3 と、log・累乗・2 周・分岐点を 2 つ囲む円・原点を囲まない円・
+/// 弧長・arcsin・始めや終わりが分岐点の経路（正解は原始関数を経路に沿って続けた値の差）
+#[test]
+fn continued_multivalued_integrals() {
+    let two_pi_i = C::new(0.0, 2.0 * PI);
+    let turn = |a: f64| C::from_polar(1.0, 2.0 * PI * a);
+    let sqrt2 = 2f64.sqrt();
+    for (src, want) in [
+        // 1 周で √ の符号が変わる: (2/3) z^{3/2} の差 (2/3)(−1 − 1)。主値のままだと −4i/3
+        ("@intset((z),abs(z)=1; {d_z})(sqrt(z))", C::new(-4.0 / 3.0, 0.0)),
+        // log z は 1 周で 2πi 増える: z log z − z の差 2πi（主値のままだと −2πi）
+        ("@intset((z),abs(z)=1; {d_z})(ln(z))", two_pi_i),
+        // 有理数の累乗 z^{1/3}: (3/4)(e^{2πi·4/3} − 1)
+        ("@intset((z),abs(z)=1; {d_z})(z^(1/3))", 0.75 * (turn(4.0 / 3.0) - 1.0)),
+        // 有理数でない累乗 z^{√2}: (e^{2πi√2} − 1)/(1 + √2)
+        ("@intset((z),abs(z)=1; {d_z})(z^(sqrt(2)))", (turn(sqrt2) - 1.0) / (1.0 + sqrt2)),
+        ("@intset((z),abs(z)=1; {d_z})(1/sqrt(z))", C::new(-4.0, 0.0)),
+        ("@intset((z),abs(z)=3; {d_z})(sqrt(z))", C::new(-4.0 / 3.0 * 27f64.sqrt(), 0.0)),
+        // 2 周: log は 4πi、√ は元の枝に戻って 0（log は窓を動かして続ける）
+        ("@intset(e^(2it),0<=t<=2pi; {d_z})(ln(z))", 2.0 * two_pi_i),
+        ("@intset(e^(2it),0<=t<=2pi; {d_z})(sqrt(z))", C::new(0.0, 0.0)),
+        // 分岐点 ±1 を両方囲む円では元の枝に戻る: √(z² − 1) = z − 1/(2z) − … の 1/z の係数から 2πi × (−1/2)（主値のままだと 0）
+        ("@intset((z),abs(z)=2; {d_z})(sqrt(z^2-1))", C::new(0.0, -PI)),
+        // 原点を囲まない円（負の実軸を 2 回またぐ）: 正則なので 0（主値のままだと −5.59i）
+        ("@intset((z),abs(z+2)=1; {d_z})(sqrt(z))", C::new(0.0, 0.0)),
+        // 分岐点 0.999 を囲む: −(4/3)(0.001)^{3/2}
+        ("@intset((z),abs(z)=1; {d_z})(sqrt(z-0.999))", C::new(-4.0 / 3.0 * 0.001f64.powf(1.5), 0.0)),
+        // 弧長 |dz|: ∫ e^{it/2} dt = 4i
+        ("@intset((z),abs(z)=1; {absd_z})(sqrt(z))", C::new(0.0, 4.0)),
+        // 正則でない因子があってもよい: z̄ = 1/z の上で ∮ z^{−1/2} dz = −4
+        ("@intset((z),abs(z)=1; {d_z})(conj(z)*sqrt(z))", C::new(-4.0, 0.0)),
+        // arcsin(2z): 分岐点 ±1/2 を両方囲むと 2π 増える。z arcsin 2z の差 2π（残りの ∮ 2z/√(1 − 4z²) dz は 0）
+        ("@intset((z),abs(z)=1; {d_z})(asin(2z))", C::new(2.0 * PI, 0.0)),
+        // 終わりが分岐点 0 の折れ線（負の実軸の上の角 −1 をまたぐ）: (2/3)(0 − 1)
+        ("@intset([1,i,-1,-i,0]; {d_z})(sqrt(z))", C::new(-2.0 / 3.0, 0.0)),
+        // 始めが分岐点 0: 出発は 2 つ目の点の主値。−i では √ が e^{3πi/4}、(2/3) z^{3/2} = (2/3) e^{iπ/4}
+        ("@intset([0,1,i,-1,-i]; {d_z})(sqrt(z))", C::from_polar(2.0 / 3.0, PI / 4.0)),
+        // 始めが分岐点の渦巻き (t/2π) e^{it}: 終わり 1 で √ が −1、(2/3)(−1 − 0)
+        ("@intset((t/(2pi))e^(it),0<=t<=2pi; {d_z})(sqrt(z))", C::new(-2.0 / 3.0, 0.0)),
+    ] {
+        let (v, _, notes) = report(src, "");
+        assert!((v - want).norm() <= 1e-10 * (1.0 + want.norm()), "{src}: {v}（正解 {want}）");
+        assert!(continued_note(&notes), "{src}: {notes:?}");
+    }
+    // 名前が並ぶ: √ と log
+    let (_, _, notes) = report("@intset((z),abs(z)=1; {d_z})(sqrt(z)+ln(z))", "");
+    assert!(notes.iter().any(|n| n == "√・log を経路に沿って続けました（出発は主値）"), "{notes:?}");
+}
+
+/// 極があっても同じ（手で続けた値 e^{is/2} を書いた媒介変数の形と比べる。極が経路に近いと Z2 と同じく、その点で区間を分ける）
+#[test]
+fn continued_with_poles() {
+    for (a, tol) in [(0.5, 1e-10), (0.999, 1e-8)] {
+        let src = format!("@intset((z),abs(z)=1; {{d_z}})(sqrt(z)/(z-{a}))");
+        let manual = format!("@int(s,0,2pi)(e^(i s/2)/(e^(i s)-{a})*i*e^(i s))");
+        let (v, r, notes) = report(&src, "");
+        let want = value(&manual, "");
+        assert!((v - want).norm() <= tol * (1.0 + want.norm()), "{src}: {v}（手で続けた形 {want}）");
+        assert!(continued_note(&notes), "{notes:?}");
+        // 留数定理の内訳は出さない（経路の中に枝の切れ目がある）。極の印と回転数は出し、留数は書かない
+        let r = r.expect("図の記録");
+        assert!(r.theorem.is_none() && !notes.iter().any(|n| n.contains("留数定理")), "{notes:?}");
+        assert!(r.marks.iter().any(|m| (m.s.z - a).norm() < 1e-9 && m.index == Some(1) && m.residue.is_none()), "{:?}", r.marks);
+        check_partial(&src, &r, v);
+    }
+    // 経路の上の極は今までどおり Z2 の誤り
+    match cval("@intset((z),abs(z)=1; {d_z})(sqrt(z)/(z-1))", "") {
+        Err(e) => assert!(e.contains("経路の上に特異点"), "{e}"),
+        Ok(v) => panic!("誤りになるはずが {v}"),
+    }
+}
+
+/// 枝の切れ目を通らない経路は、今までの道（主値）のまま: 値も説明も変わらない
+#[test]
+fn principal_value_when_no_cut_is_crossed() {
+    let w = C::new(1.0, 1.0).powf(1.5) * (2.0 / 3.0);
+    for (src, want) in [
+        // 始めが分岐点の線分（端の分岐点は積分できる）・終わりが分岐点
+        ("@int(z,0,1+i)(sqrt(z))", w),
+        ("@int(z,1+i,0)(sqrt(z))", -w),
+        // 切れ目から離れた円
+        ("@intset((z),abs(z-3)=1; {d_z})(sqrt(z))", C::new(0.0, 0.0)),
+        ("@intset((z),abs(z-3)=1; {d_z})(ln(z)/(z-3))", C::new(0.0, 2.0 * PI * 3f64.ln())),
+    ] {
+        let (v, _, notes) = report(src, "");
+        assert!((v - want).norm() <= 1e-10 * (1.0 + want.norm()), "{src}: {v}（正解 {want}）");
+        assert!(!continued_note(&notes), "{src}: {notes:?}");
+    }
+}
+
+/// 経路が分岐点・値の定義されない点の上（すぐ近く）を通ると誤り（文書 6 の 2.4。止まった所を文言に）
+#[test]
+fn continued_errors() {
+    for (src, words) in [
+        // 円 |z − 1| = 1 は分岐点 0 を通る
+        ("@intset((z),abs(z-1)=1; {d_z})(sqrt(z))", ["分岐点", "z ≈ 0"]),
+        // 線分が分岐点 0 を通る（その先の枝が ±√z の 2 通りで決まらない）
+        ("@int(z,-1-i,1+i)(sqrt(z))", ["分岐点", "z ≈ 0"]),
+        ("@intset([1,0,i]; {d_z})(sqrt(z))", ["分岐点", "z ≈ 0"]),
+        // log の 0（値が無限大）
+        ("@int(z,-1-i,1+i)(ln(z))", ["log", "z ≈ 0"]),
+    ] {
+        match cval(src, "") {
+            Err(e) => assert!(words.iter().all(|w| e.contains(w)), "{src}: {e}"),
+            Ok(v) => panic!("{src}: 誤りになるはずが {v}"),
+        }
+    }
+    // 分岐点が、表の 2 点の弦と経路の弧のあいだ（単位円の 4096 等分の弧の高さ 2.9 × 10⁻⁷ の半分の所）: 弦で続けると回らない側になるので、誤り
+    let theta = 2.0 * PI * 100.5 / 4096.0;
+    let b = C::from_polar(1.0 - 0.5 * (1.0 - (PI / 4096.0).cos()), theta);
+    let src = format!("@intset((z),abs(z)=1; {{d_z}})(sqrt(z-({:.17}+{:.17}i)))", b.re, b.im);
+    match cval(&src, "") {
+        Err(e) => assert!(e.contains("分岐点"), "{src}: {e}"),
+        Ok(v) => panic!("{src}: 誤りになるはずが {v}"),
+    }
+}
+
+/// 図（Z4）の途中までの値も続けた値: 半周（z = −1）で (2/3)(e^{3πi/2} − 1)、終点は −4/3
+#[test]
+fn continued_report() {
+    let src = "@intset((z),abs(z)=1; {d_z})(sqrt(z))";
+    let (v, r, notes) = report(src, "");
+    let r = r.expect("図の記録");
+    check_partial(src, &r, v);
+    let half = r.partial.iter().find(|(g, _)| (g + 1.0).norm() < 1e-9).expect("z = −1 の点").1;
+    let want = (C::new(0.0, -1.0) - 1.0) * (2.0 / 3.0);
+    assert!((half - want).norm() < 1e-9, "半周 {half}（正解 {want}）");
+    // 主値の軌跡なら途中で飛ぶ所: となりの点との差はどこも小さい
+    assert!(r.partial.windows(2).all(|w| (w[1].1 - w[0].1).norm() < 0.05), "途中で飛ぶ");
+    assert!(r.theorem.is_none() && !notes.iter().any(|n| n.contains("留数定理")), "{notes:?}");
+}
+
+/// 時間（4096 点の追跡と、行の値）。ふだんは飛ばす（CLAUDE.md の「知っている揺れ」）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn continued_is_fast() {
+    let ps = Params::new();
+    let c = unit_circle(1.0);
+    for (src, limit_ms) in [("sqrt(z)", 10.0), ("ln(z)", 20.0)] {
+        let f = ex(src);
+        let t = std::time::Instant::now();
+        for _ in 0..10 {
+            let ct = contour::continued::along(&c, &f, "z", &ps).unwrap().unwrap();
+            assert!(ct.crossed);
+        }
+        let follow_ms = t.elapsed().as_secs_f64() * 100.0;
+        let row = format!("@intset((z),abs(z)=1; {{d_z}})({src})");
+        let t = std::time::Instant::now();
+        for _ in 0..10 {
+            value(&row, "");
+        }
+        let row_ms = t.elapsed().as_secs_f64() * 100.0;
+        println!("{src}: 4096 点の追跡 {follow_ms:.2} ms・行の値 {row_ms:.2} ms");
+        assert!(row_ms < limit_ms, "{src}: {row_ms} ms");
+    }
+}

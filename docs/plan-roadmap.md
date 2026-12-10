@@ -15,7 +15,7 @@
 | 文書 3 `plan-fractal-hyperbolic.md` | Y2 のほか全部（F0〜F3・I0〜I4・K0〜K4・Y0・Y1・Y3） |
 | 文書 4 `plan-visual-extras.md` | ~~B9~~ 済み（2026-12-04。FTLE の点を一面に並べて流す・市松の色。文書 4 は全部済み） |
 | 文書 5 `plan-performance.md` | O4・O5・Q2・Q3・Q4・Q10（Q5 は採らない・Q7 は採用で済み。O3 は Q5 の採用が前提なのでやらない） |
-| 文書 6 `plan-locus-complex-integral.md` | ~~L2・L4〜L7・N4・Z1〜Z4・Z6~~（済み。L7 は 2026-12-10、Z6 は ⚙「z を複素数として読む」で 2026-12-10 に利用者の要望で足した）・Z5（文書 1 の R5 が済んで始められる） |
+| 文書 6 `plan-locus-complex-integral.md` | ~~全部（L0〜L7・N4・Z0〜Z6）~~ 済み（2026-12-10。L7・Z5・Z6 は 2026-12-10。Z6 は ⚙「z を複素数として読む」で利用者の要望で足した） |
 | 文書 7 `plan-exact-core.md` | EX8〜EX11 |
 | 文書 8 `plan-exact-areas.md` | DM1・LM2・LM3・IG0・IG1・IG3・OD0〜OD2・CF0 |
 | 文書 9 `plan-logic-circuits.md` | SQ0・SQ1 |

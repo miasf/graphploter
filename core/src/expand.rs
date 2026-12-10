@@ -3815,6 +3815,19 @@ impl<'a> Expander<'a> {
     /// 端・分けた点で発散すれば「…の上に特異点」、収束を確かめられない・誤差が目標に届かない・値が有限でなければ
     /// 「…の近くに特異点がある可能性」の誤り（値を黙って返さない。担当 A の理由）
     fn complex_closed(&mut self, g: &Expr, f: &crate::eval::Program, var: &str, a: f64, b: f64) -> Result<(num_complex::Complex64, bool, bool), String> {
+        let mut h = |ts: &[f64], out: &mut [num_complex::Complex64]| f.eval_batch(&[ts], out);
+        self.complex_closed_by(g, &mut h, var, a, b)
+    }
+
+    /// [`Self::complex_closed`] の中身の値を、関数 `h`（点の列 → 値の列）で渡す形（文書 6 の Z5: 経路に沿って続けた多価関数の値）
+    fn complex_closed_by(
+        &mut self,
+        g: &Expr,
+        h: &mut dyn FnMut(&[f64], &mut [num_complex::Complex64]),
+        var: &str,
+        a: f64,
+        b: f64,
+    ) -> Result<(num_complex::Complex64, bool, bool), String> {
         use crate::contour::SingularKind;
         use crate::quad::Trouble;
         // 経路の片の積分（中身の中の別の積分は、経路の片ではない）
@@ -3861,13 +3874,12 @@ impl<'a> Expander<'a> {
         };
         let budget = crate::quad::Budget::new(CLOSED_BUDGET);
         let tol = crate::quad::Tol { rel: 1e-10, panels: 20_000, ends: false };
-        let mut h = |ts: &[f64], out: &mut [num_complex::Complex64]| f.eval_batch(&[ts], out);
         let maybe = |why: String| match &close {
             // 特異点が見つかっていて、とても近い: 丸めの誤差で値を確かめられない
             Some(c) => format!("{place}のすぐ近くに特異点 {c}があり、{why}。値を出しません（{place}を少しずらしてください）"),
             None => format!("{place}の近くに特異点がある可能性があります（{why}）。値を出しません（{place}を少しずらして確かめてください）"),
         };
-        match crate::quad::integrate_split_c(&mut h, a, b, &cuts, tol, &budget) {
+        match crate::quad::integrate_split_c(h, a, b, &cuts, tol, &budget) {
             // 見つけた特異点がすぐ近くにある（上ではない）: 端の近くまで分けきれずに発散に見えた
             Err(Trouble::Diverges { .. }) if close.is_some() => {
                 Err(maybe(format!("{} の近くで中身が大きくなりすぎて、積分が収束するかを確かめられません", point(cuts_near(&cuts, a, b)))))
@@ -5480,11 +5492,16 @@ impl<'a> Expander<'a> {
         let length = crate::contour::Traced::new(c, self.params).map_or(0.0, |t| t.length);
         let near = self.contour_singularities(c, &g, zvar)?;
         let close = near.as_ref().and_then(|v| v.iter().find(|n| n.dist < 1e-2 * length)).map(|n| near_text("z", n));
+        // 多価関数を経路に沿って続ける（文書 6 の Z5）。枝の切れ目を通らない（続けた値が主値のまま）なら今までの道
+        let cont = self.continuation(c, &g, zvar)?;
         let mut total: Option<Expr> = None;
         for (k, (f, a, b)) in crate::contour::integrand(c, &g, zvar, arc).into_iter().enumerate() {
             let cuts = near.as_ref().map(|v| v.iter().filter(|n| n.piece == k).map(|n| n.t).collect());
             let prev = self.contour_piece.replace(PieceInfo { cuts, gamma: c.pieces[k].gamma.clone(), near: close.clone() });
-            let v = self.integral(crate::contour::PATH_VAR, &[a, b], &f);
+            let v = match &cont {
+                Some(ct) => self.continued_piece(ct, k, &f, arc),
+                None => self.integral(crate::contour::PATH_VAR, &[a, b], &f),
+            };
             self.contour_piece = prev;
             let v = v?;
             total = Some(match total {
@@ -5498,26 +5515,77 @@ impl<'a> Expander<'a> {
         total.collect_vars(&mut left);
         if let (Some(near), true) = (&near, left.is_empty()) {
             // 片のつなぎ目・閉じた経路の始めと終わりの、t の丸めの隙間（10⁻¹⁶）を閉じる（特異点がつなぎ目の近くにあると、隙間の分が抜ける）
-            if let Some(s) = crate::contour::seam_terms(&g, zvar, c, self.params, arc).filter(|s| s.norm() > 0.0) {
+            let seam = match &cont {
+                Some(ct) => Some(ct.seam(arc)),
+                None => crate::contour::seam_terms(&g, zvar, c, self.params, arc),
+            };
+            if let Some(s) = seam.filter(|s| s.norm() > 0.0) {
                 total = crate::diff::add(total, crate::diff::add(Expr::Num(s.re), crate::diff::mul(Expr::Num(s.im), Expr::Const(crate::parser::Constant::I))));
             }
             if let Some(v) = self.constant_value(&total) {
                 check_rounding(v, near, "経路", "z", length)?;
                 // 図と留数定理の表の記録（文書 6 の Z4）。行の中で最初の複素積分だけ
                 if CONTOUR.with(|r| r.borrow().is_none()) {
-                    if let Some(report) = self.contour_report(c, &g, zvar, arc, v, near) {
+                    if let Some(report) = self.contour_report(c, &g, zvar, arc, v, near, cont.as_ref()) {
                         CONTOUR.with(|r| *r.borrow_mut() = Some(report));
                     }
                 }
             }
         }
+        if let Some(ct) = &cont {
+            add_note(&format!("{} を経路に沿って続けました（出発は主値）", continued_names(&ct.names)));
+        }
         Ok(total)
+    }
+
+    /// 多価関数を経路に沿って続けた値（文書 6 の Z5。[`crate::contour::continued::along`]）。枝の切れ目を通るときだけ Some
+    /// （通らなければ、主値のままの今までの道と同じ値）。経路が分岐点・値の定義されない点の上を通るときは誤り（2.4 の決めごと）
+    fn continuation(&self, c: &crate::contour::Contour, g: &Expr, zvar: &str) -> Result<Option<crate::contour::continued::Continued>, String> {
+        use crate::contour::continued::{along, Why};
+        match along(c, g, zvar, self.params) {
+            Ok(Some(ct)) if ct.crossed => Ok(Some(ct)),
+            Ok(_) => Ok(None),
+            Err(f) => {
+                let names = continued_names(&f.names);
+                let at = complex_text(f.at);
+                Err(match f.why {
+                    Why::Branch => format!(
+                        "経路が {names} の分岐点の上（またはすぐ近く）を通ります（z ≈ {at}）。そこから先へ続ける枝が 1 つに決まらないので、値を出しません（経路を少しずらしてください）"
+                    ),
+                    Why::Start => format!("経路の始めの点の近く（z ≈ {at}）で {names} の値が 1 つに決まらないので、経路に沿って続けられません（経路を少しずらしてください）"),
+                    Why::Undefined => format!(
+                        "経路の上に、{names} を含む中身が定義されない点があります（z ≈ {at}）。そこから先へ経路に沿って続けられないので、値を出しません（経路を少しずらしてください）"
+                    ),
+                    Why::Budget => format!("{names} を経路に沿って続ける計算の回数の上限に届きました（z ≈ {at} の辺り）。値を出しません"),
+                    Why::Internal => format!("内部エラー: {names} を経路に沿って続けた値の表が合いません（z ≈ {at}）"),
+                })
+            }
+        }
+    }
+
+    /// 経路の片 k の積分を、経路に沿って続けた値（Z5）で計算する（求積と誤りの文言は Z2 の [`Self::complex_closed_by`] と同じ道）
+    fn continued_piece(&mut self, ct: &crate::contour::continued::Continued, k: usize, f: &Expr, arc: bool) -> Result<Expr, String> {
+        mark_numeric();
+        let (a, b) = ct.range(k);
+        let mut h = |ts: &[f64], out: &mut [num_complex::Complex64]| ct.integrand(k, ts, out, arc);
+        let r = self.complex_closed_by(f, &mut h, crate::contour::PATH_VAR, a, b);
+        if let Some(z) = ct.failed() {
+            return Err(format!(
+                "経路が {} の分岐点のすぐ近くを通ります（z ≈ {}）。そこで続ける枝が 1 つに決まらないので、値を出しません（経路を少しずらしてください）",
+                continued_names(&ct.names),
+                complex_text(z)
+            ));
+        }
+        Ok(complex_constant(r?.0))
     }
 
     /// 複素積分の図と留数定理の表の記録（文書 6 の Z4。[`crate::contour::Report`]）。`v` は積分の値、`near` は経路の近くの特異点。
     /// 閉じた経路なら、経路を囲む長方形の格子を種にして中の特異点も探し（Z2 の [`crate::contour::singularities`]）、
     /// 回転数と留数（Z3）から留数定理の内訳を作る。内訳の和が積分の値と合わなければ、内訳を出さずに説明に書く（食い違う表を黙って出さない）。
     /// 経路を数にできなければ None
+    /// `cont` は経路に沿って続けた多価関数（Z5）: 途中までの値は続けた値で作り、留数・留数定理の内訳は出さない
+    /// （経路の中に枝の切れ目があるので、1 つの関数の留数定理にならない。極の印と回転数は出す）
+    #[allow(clippy::too_many_arguments)]
     fn contour_report(
         &self,
         c: &crate::contour::Contour,
@@ -5526,6 +5594,7 @@ impl<'a> Expander<'a> {
         arc: bool,
         v: num_complex::Complex64,
         near: &[crate::contour::NearSingularity],
+        cont: Option<&crate::contour::continued::Continued>,
     ) -> Option<crate::contour::Report> {
         use crate::contour::{self, Mark, SingularKind, Singularity};
         use num_complex::Complex64 as C;
@@ -5553,7 +5622,7 @@ impl<'a> Expander<'a> {
         }
         let pad = 0.5 * (hi.re - lo.re).max(hi.im - lo.im);
         let shown = |z: C| z.re >= lo.re - pad && z.re <= hi.re + pad && z.im >= lo.im - pad && z.im <= hi.im + pad;
-        let holomorphic = !arc && !contour::uses_nonholomorphic(g, zvar);
+        let holomorphic = !arc && !contour::uses_nonholomorphic(g, zvar) && cont.is_none();
         // 極（表の行の順: 実部、虚部の小さい順）
         let mut poles: Vec<C> = found.iter().filter(|s| matches!(s.kind, SingularKind::Pole(_))).map(|s| s.z).collect();
         poles.sort_by(|a, b| (a.re, a.im).partial_cmp(&(b.re, b.im)).unwrap_or(std::cmp::Ordering::Equal));
@@ -5591,7 +5660,7 @@ impl<'a> Expander<'a> {
         } else {
             None
         };
-        let partial = self.contour_partials(c, g, zvar, arc, &traced, near, v);
+        let partial = self.contour_partials(c, g, zvar, arc, &traced, near, v, cont);
         Some(contour::Report { closed, path, partial, marks, value: v, theorem })
     }
 
@@ -5608,6 +5677,7 @@ impl<'a> Expander<'a> {
         traced: &crate::contour::Traced,
         near: &[crate::contour::NearSingularity],
         v: num_complex::Complex64,
+        cont: Option<&crate::contour::continued::Continued>,
     ) -> Vec<(num_complex::Complex64, num_complex::Complex64)> {
         use crate::contour::PATH_VAR;
         use crate::quad::{Budget, Tol};
@@ -5621,12 +5691,23 @@ impl<'a> Expander<'a> {
         let mut acc = C::new(0.0, 0.0);
         let finite = |z: C| z.re.is_finite() && z.im.is_finite();
         for (k, (f, _, _)) in crate::contour::integrand(c, g, zvar, arc).into_iter().enumerate() {
-            let Ok(prog) = crate::eval::Program::compile_with(&f, &[PATH_VAR], self.params) else { return Vec::new() };
+            // 中身の値: 経路に沿って続けた多価関数（Z5）か、式の Program
+            let prog = match cont {
+                Some(_) => None,
+                None => match crate::eval::Program::compile_with(&f, &[PATH_VAR], self.params) {
+                    Ok(p) => Some(p),
+                    Err(_) => return Vec::new(),
+                },
+            };
             let p = &traced.pieces[k];
             let len: f64 = p.points.windows(2).map(|w| (w[1].1 - w[0].1).norm()).sum();
             let n = ((STEPS * len / total_len).round() as usize).max(1);
             let cuts: Vec<f64> = near.iter().filter(|s| s.piece == k).map(|s| s.t).collect();
-            let mut h = |ts: &[f64], o: &mut [C]| prog.eval_batch(&[ts], o);
+            let mut h = |ts: &[f64], o: &mut [C]| match (&prog, cont) {
+                (Some(prog), _) => prog.eval_batch(&[ts], o),
+                (None, Some(ct)) => ct.integrand(k, ts, o, arc),
+                (None, None) => o.iter_mut().for_each(|x| *x = C::new(f64::NAN, f64::NAN)),
+            };
             for j in 0..n {
                 let t0 = p.a + (p.b - p.a) * j as f64 / n as f64;
                 let t1 = if j + 1 == n { p.b } else { p.a + (p.b - p.a) * (j + 1) as f64 / n as f64 };
@@ -5650,7 +5731,11 @@ impl<'a> Expander<'a> {
             }
         }
         // 片のつなぎ目・閉じた経路の始めと終わりの丸めの隙間（積分の値にも足してある）
-        if let Some(s) = crate::contour::seam_terms(g, zvar, c, self.params, arc) {
+        let seam = match cont {
+            Some(ct) => Some(ct.seam(arc)),
+            None => crate::contour::seam_terms(g, zvar, c, self.params, arc),
+        };
+        if let Some(s) = seam {
             acc += s;
             if let Some(last) = out.last_mut() {
                 last.1 = acc;
@@ -7067,6 +7152,15 @@ fn has_integral(e: &Expr) -> bool {
         Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(has_integral),
         Expr::Apply { args, .. } => args.iter().any(has_integral),
         _ => false,
+    }
+}
+
+/// 経路に沿って続けた多価の関数の名前（文書 6 の Z5 の説明・誤りの文。「√」「√・log」。無ければ「多価関数」）
+fn continued_names(names: &[&str]) -> String {
+    if names.is_empty() {
+        "多価関数".into()
+    } else {
+        names.join("・")
     }
 }
 
