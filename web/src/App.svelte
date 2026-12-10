@@ -5,7 +5,7 @@
   import { onlyColorKeys, rasterDefaults, sheetCount, type RasterInfo } from './lib/rasterColor'
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
-  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
+  import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { dragHandleData, evalBounds, evalValue, exprError, pickOnto, type PickView, evalPlane } from './lib/evalExpr'
   import { evalValueOff } from './lib/valueClient'
@@ -1091,6 +1091,7 @@
       sliceGraph: typeof it.sliceGraph === 'boolean' ? it.sliceGraph : undefined,
       complexCoords: it.complexCoords || undefined,
       complexEval: it.complexEval || undefined,
+      complexZ: it.complexZ || undefined,
       slice: it.slice && Object.keys(it.slice).length > 0 ? it.slice : undefined,
       walls: it.walls,
       boolean: it.boolean || undefined,
@@ -1229,6 +1230,7 @@
         setProbe: savedProbe(si.setProbe),
         setTerms: savedTerms(si.setTerms),
         riemannSurface: si.riemannSurface === true ? true : undefined,
+        complexZ: si.complexZ === true ? true : undefined,
         riemannSheets: savedRiemannSheets(si.riemannSheets),
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
@@ -2203,7 +2205,9 @@
     if (rangeRow) syncRangeRow(item, rangeRow)
     try {
       // ブール代数として読む行（文書 9 の BL1）: Σm・ΠM・d を命令にしてから変換し、行を @boolean(…) で包む（描く道・厳密値の道の両方）
-      source = latexToText(item.boolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : initialLatex)
+      // ⚙「z を複素数として読む」（文書 6 の Z6）: f(z) の行を z = f(x + iy) にして渡す（式の欄の文字は変えない。効かない行はそのまま）
+      const zLatex = item.complexZ && !item.boolean && !rangeRow ? complexZLatex(initialLatex) : null
+      source = latexToText(item.boolean ? booleanLatex(initialLatex) : rangeRow ? rangeRow.body : (zLatex ?? initialLatex))
       if (item.boolean && source.trim() !== '') source = `@boolean(${source})`
       // 境界・縁の向きの矢印の行（文書 11 の BD7）: 同じ積分を、計算エンジンが点と向きを集める @orient で送る
       else if (item.integralRole === 'orientation') source = source.replace(/^\s*@intset\(/, '@orient(')
@@ -4797,6 +4801,22 @@
   /** 式の中の実数を複素数として評価するか（#135） */
   function setComplexEval(item: PlotItem, on: boolean) {
     item.complexEval = on || undefined
+    schedule(item, 0)
+  }
+
+  /**
+   * z を複素数 x + iy として読むか（文書 6 の Z6）。入れたとき、複素数の色分けが「しない」なら「高さ |f|」にし（2D は偏角の色の塗り）、
+   * 外したら入れる前の色分けに戻す
+   */
+  function setComplexZ(item: PlotItem, on: boolean) {
+    if (on && !item.complexZ) {
+      item.complexZFrom = item.complexMode ?? 'off'
+      if (item.complexZFrom === 'off') item.complexMode = 'abs'
+    } else if (!on && item.complexZ) {
+      item.complexMode = item.complexZFrom ?? 'off'
+      item.complexZFrom = undefined
+    }
+    item.complexZ = on || undefined
     schedule(item, 0)
   }
 
@@ -7590,6 +7610,7 @@
             onWalls={(on) => setWalls(item, on)}
             onBoolean={(on) => setBoolean(item, on)}
             onComplexEval={(on) => setComplexEval(item, on)}
+            onComplexZ={(on) => setComplexZ(item, on)}
             onField={(patch) => setField(item, patch)}
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
             onOdeStart={(s) => setOdeStart(item, s)}

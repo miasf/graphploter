@@ -471,6 +471,13 @@ export interface PlotItem extends PlotStyle {
   complexCoords?: boolean
   /** ⚙「複素数として評価」（#135）: 式に +0i を足して計算する（√−1・ln(−1) を複素平面の点に。complexEval.ts） */
   complexEval?: boolean
+  /**
+   * ⚙「z を複素数 x + iy として読む」（文書 6 の Z6）: `=` の無い f(z) の行を、計算エンジンには z = f(x + iy) として渡す
+   * （式の欄の文字は変えない。latex.ts の complexZLatex）。無ければ読まない。保存する
+   */
+  complexZ?: boolean
+  /** ⚙「z を複素数として読む」を入れる前の複素数の色分け（外したときに戻す。保存しない。無ければ「しない」に戻す） */
+  complexZFrom?: ComplexMode
   /** この式だけの断面の値（座標の名前 → 値）。無い座標は次元の設定の断面の値を使う */
   slice?: Record<string, number>
   /** 陽関数の値が飛ぶ所（floor の段差など）に縦の壁を描くか（古い保存データには無い） */

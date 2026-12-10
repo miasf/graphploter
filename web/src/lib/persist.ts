@@ -32,6 +32,8 @@ export interface SavedItem {
   complexCoords?: boolean
   /** 複素数として評価するか（#135。古い保存データには無い） */
   complexEval?: boolean
+  /** z を複素数 x + iy として読むか（文書 6 の Z6。古い保存データには無い。無ければ読まない） */
+  complexZ?: boolean
   /** この式だけの断面の値（古い保存データには無い） */
   slice?: Record<string, number>
   walls?: boolean
