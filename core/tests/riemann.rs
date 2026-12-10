@@ -7,6 +7,7 @@
 //! 表を出すには: `cargo test --profile fasttest --test riemann -- --nocapture --test-threads=1`
 //! （時間の上限も見るなら `cargo test --release --features timing --test riemann`）
 
+use graph_core::branch::monodromy::{analyze, Analysis, Place, Sheets, Why};
 use graph_core::branch::{enumerate, riemann_mesh, NodeKind, RiemannMesh, DEFAULT_LOG_SHEETS};
 use graph_core::eval::Params;
 use graph_core::parser::{parse, Expr};
@@ -502,6 +503,219 @@ fn branch_point_on_the_boundary() {
     }
 }
 
+// ---- R3: 分岐点・モノドロミー・種数 ----
+
+/// R2 のメッシュと R3 の結果（`dom` の範囲、1 辺 n、打ち切りの枚数 `log_sheets`）
+fn analysis_in(src: &str, n: usize, dom: [(f64, f64); 2], log_sheets: usize) -> (RiemannMesh, Analysis) {
+    let br = enumerate(&in_z(src), &["x", "y"], &Params::new(), log_sheets, &dom).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let m = riemann_mesh(&br, dom, n, true).unwrap_or_else(|e| panic!("{src}: {e}"));
+    let values = |zs: &[C], out: &mut Vec<C>| {
+        let xs: Vec<f64> = zs.iter().map(|z| z.re).collect();
+        let ys: Vec<f64> = zs.iter().map(|z| z.im).collect();
+        *out = br.eval(&[&xs, &ys], zs.len());
+    };
+    let a = analyze(Sheets { values: &values, n: br.len(), truncated: br.truncated }, &m, dom);
+    (m, a)
+}
+
+fn analysis(src: &str, n: usize) -> (RiemannMesh, Analysis) {
+    analysis_in(src, n, DOM, DEFAULT_LOG_SHEETS)
+}
+
+/// 有限の分岐点の (位置, 巡回の長さ) を位置の順に
+fn finite_points(a: &Analysis, place: Place) -> Vec<(C, Vec<usize>)> {
+    a.points.iter().filter(|p| p.place == place).map(|p| (p.z, p.cycles.clone())).collect()
+}
+
+fn show(src: &str, n: usize, a: &Analysis, ms: f64) {
+    let pts: Vec<String> = a
+        .points
+        .iter()
+        .map(|p| format!("{:.4}{:+.4}i{}:{:?}{}", p.z.re, p.z.im, ["", "（縁）", "（外）", ""][p.place as usize], p.cycles, if p.log { "log" } else { "" }))
+        .collect();
+    let inf = a.infinity.as_ref().map(|p| format!("{:?}{}", p.cycles, if p.log { "log" } else { "" }));
+    eprintln!(
+        "| {src} | {n} | {} | {:?} | {} | {:?} | {:?} | {:?} | χ {} / {:?} | {:.1} |",
+        a.sheets,
+        a.genus,
+        pts.join(" "),
+        inf,
+        a.sum,
+        a.why,
+        a.chi_mesh,
+        a.chi_formula,
+        ms
+    );
+}
+
+struct GenusCase {
+    src: &'static str,
+    genus: i64,
+    /// 範囲の中の分岐点と巡回の長さ（分岐しない枚の 1 も含む）
+    points: Vec<(C, Vec<usize>)>,
+    infinity: Vec<usize>,
+}
+
+fn genus_cases() -> Vec<GenusCase> {
+    let om = omega();
+    let roots5: Vec<C> = (0..5).map(|k| C::from_polar(1.0, 2.0 * PI * k as f64 / 5.0)).collect();
+    vec![
+        GenusCase { src: "sqrt(z)", genus: 0, points: vec![(C::new(0.0, 0.0), vec![2])], infinity: vec![2] },
+        GenusCase { src: "sqrt(z*(z - 1))", genus: 0, points: vec![(C::new(0.0, 0.0), vec![2]), (C::new(1.0, 0.0), vec![2])], infinity: vec![1, 1] },
+        GenusCase { src: "sqrt(z^3 - 1)", genus: 1, points: vec![(om * om, vec![2]), (om, vec![2]), (C::new(1.0, 0.0), vec![2])], infinity: vec![2] },
+        GenusCase {
+            src: "sqrt((z^2 - 1)*(z^2 - 4))",
+            genus: 1,
+            points: [-2.0, -1.0, 1.0, 2.0].map(|x| (C::new(x, 0.0), vec![2])).to_vec(),
+            infinity: vec![1, 1],
+        },
+        GenusCase { src: "cbrt(z^3 - 1)", genus: 1, points: vec![(om * om, vec![3]), (om, vec![3]), (C::new(1.0, 0.0), vec![3])], infinity: vec![1, 1, 1] },
+        GenusCase { src: "sqrt(z^5 - 1)", genus: 2, points: roots5.iter().map(|&z| (z, vec![2])).collect(), infinity: vec![2] },
+        // 0 では値 ±1 の 2 組が分岐、1 では √z = −1 の 2 枚だけが分岐。無限遠は z^{1/4} の 4 枚が 1 つの巡回
+        GenusCase { src: "sqrt(1 + sqrt(z))", genus: 0, points: vec![(C::new(0.0, 0.0), vec![2, 2]), (C::new(1.0, 0.0), vec![2, 1, 1])], infinity: vec![4] },
+    ]
+}
+
+fn sort_points(mut v: Vec<(C, Vec<usize>)>) -> Vec<(C, Vec<usize>)> {
+    v.sort_by(|a, b| a.0.re.total_cmp(&b.0.re).then(a.0.im.total_cmp(&b.0.im)));
+    v
+}
+
+/// 計画 R3 の完了の条件: 種数が $\sqrt{z(z-1)}$: 0、$\sqrt{z^3-1}$: 1、$\sqrt{(z^2-1)(z^2-4)}$: 1、$\sqrt[3]{z^3-1}$: 1、$\sqrt{z^5-1}$: 2
+/// （ほかに $\sqrt z$・$\sqrt{1+\sqrt z}$ は 0）。分岐点ごとの巡回・無限遠の巡回（大きな輪で求める）も、どの格子でも同じ
+#[test]
+fn genus_of_closed_riemann_surfaces() {
+    for c in genus_cases() {
+        for n in [64, 75, 96, 128] {
+            let t = Instant::now();
+            let (m, a) = analysis(c.src, n);
+            show(c.src, n, &a, t.elapsed().as_secs_f64() * 1e3);
+            let what = format!("{} {n}", c.src);
+            assert_eq!(a.genus, Some(c.genus), "{what}: {:?}", a.why);
+            assert_eq!(a.why, Why::Shown, "{what}");
+            assert_eq!(a.components, Some(1), "{what}");
+            assert!(!a.pinched, "{what}");
+            let got = finite_points(&a, Place::Inside);
+            assert_eq!(got.len(), c.points.len(), "{what}: {got:?}");
+            for (wz, wc) in &c.points {
+                let g = got.iter().find(|(gz, _)| (gz - wz).norm() < 1e-6).unwrap_or_else(|| panic!("{what}: {wz} が無い {got:?}"));
+                assert_eq!(&g.1, wc, "{what}: {wz}");
+            }
+            assert!(finite_points(&a, Place::Outside).is_empty() && finite_points(&a, Place::Edge).is_empty(), "{what}: {:?}", a.points);
+            let inf = a.infinity.as_ref().expect("無限遠");
+            assert_eq!((inf.cycles.clone(), inf.log), (c.infinity.clone(), false), "{what}: 無限遠");
+            // リーマン・フルヴィッツ: 2g − 2 = −2n + Σ(ℓ − 1)
+            assert_eq!(2 * c.genus - 2, -2 * a.sheets as i64 + a.sum.expect("和") as i64, "{what}");
+            // 分岐点の印: 範囲の中の分岐点ごとに、長さ 2 以上の巡回の数だけ値がある
+            for p in &a.points {
+                let k = p.cycles.iter().filter(|&&l| l > 1).count();
+                assert_eq!(p.values.len(), k, "{what}: {} の印 {:?}", p.z, p.values);
+            }
+            drop(m);
+        }
+    }
+}
+
+/// 計画 R3 の完了の条件: メッシュの χ（U0 の `topology::measure`）と、R3 の分岐指数から 2.4 の 1 つ目の式
+/// $\chi = n - \sum_{p \in D} (e_p - 1)$ で計算した値が一致（R2 の 6 つの関数と、分岐点がマスの内側・近い 2 つ・枝が交わるだけの所）
+#[test]
+fn mesh_chi_agrees_with_ramification() {
+    let mut srcs: Vec<&str> = cases().iter().map(|c| c.src).collect();
+    srcs.extend(["sqrt(z - (0.123 + 0.456*i))", "sqrt((z - 1)*(z - (1.01 + 0*i)))", "z*sqrt(z - 1)", "(z - 1)*sqrt(z*(z + 2))", "sqrt(z^5 - 1)"]);
+    for src in srcs {
+        for n in [64, 75, 96, 150] {
+            let (m, a) = analysis(src, n);
+            let chi: i64 = topology(&m).iter().map(|c| c.chi).sum();
+            assert_eq!(a.chi_mesh, chi, "{src} {n}");
+            assert_eq!(a.chi_formula, Some(chi), "{src} {n}: {:?}", a.points);
+        }
+    }
+}
+
+/// 範囲の外の分岐点（輪のマスを分けて絞る）: $\sqrt{z^2 - 16}$ を $[-3, 3]^2$ で。描いた面は 2 枚の円板に分かれるが、
+/// 閉じた面は 1 つの球（種数 0）。同じマスに入る 2 つの分岐点 $\sqrt{(z-4)(z-4.5)}$ も、怪しいマスを分けて見つける
+#[test]
+fn branch_points_outside_the_range() {
+    for (src, want) in [("sqrt(z^2 - 16)", [C::new(-4.0, 0.0), C::new(4.0, 0.0)]), ("sqrt((z - 4)*(z - 4.5))", [C::new(4.0, 0.0), C::new(4.5, 0.0)])] {
+        for n in [64, 96] {
+            let t = Instant::now();
+            let (m, a) = analysis(src, n);
+            show(src, n, &a, t.elapsed().as_secs_f64() * 1e3);
+            assert_eq!(topology(&m).len(), 2, "{src}: 範囲の中は 2 枚の円板");
+            assert_eq!((a.genus, a.components), (Some(0), Some(1)), "{src} {n}: {:?}", a.why);
+            let out = finite_points(&a, Place::Outside);
+            assert_eq!(out.len(), 2, "{src} {n}: {out:?}");
+            for (w, (z, cyc)) in want.iter().zip(sort_points(out)) {
+                assert!((z - w).norm() < 0.02, "{src} {n}: {z} と {w}");
+                assert_eq!(cyc, vec![2]);
+            }
+            assert_eq!(a.infinity.as_ref().map(|p| p.cycles.clone()), Some(vec![1, 1]));
+        }
+    }
+}
+
+/// 範囲の縁の上の分岐点（R2 は一周できない）: $\sqrt z$ を $[0, 2] \times [-1, 1]$ で。円で分岐指数 2、種数 0
+#[test]
+fn branch_point_on_the_edge_by_a_circle() {
+    for n in [32, 33] {
+        let (_, a) = analysis_in("sqrt(z)", n, [(0.0, 2.0), (-1.0, 1.0)], 3);
+        let edge = finite_points(&a, Place::Edge);
+        assert_eq!(edge.len(), 1, "{n}: {:?}", a.points);
+        assert!(edge[0].0.norm() < 1e-9 && edge[0].1 == vec![2], "{n}: {edge:?}");
+        assert_eq!(a.genus, Some(0), "{n}: {:?}", a.why);
+    }
+}
+
+/// 打ち切った関数: 種数は出さない。$\log z$ は原点（穴）と無限遠が対数の分岐点。$\arcsin z$ は ±1 が分岐指数 2（打ち切った枚の中で 3 組）、
+/// 無限遠が対数の分岐点
+#[test]
+fn truncated_functions_have_log_points() {
+    for n in [64, 75] {
+        let (_, a) = analysis("log(z)", n);
+        assert_eq!((a.genus, a.why), (None, Why::Truncated));
+        assert_eq!(a.points.len(), 1, "{n}: {:?}", a.points);
+        assert!(a.points[0].z.norm() < 1e-9 && a.points[0].log, "{n}: {:?}", a.points);
+        assert!(a.infinity.as_ref().is_some_and(|p| p.log), "{n}: {:?}", a.infinity);
+        let (_, a) = analysis("asin(z)", n);
+        assert_eq!(a.why, Why::Truncated);
+        let pts = sort_points(finite_points(&a, Place::Inside));
+        assert_eq!(pts.len(), 2, "{n}: {:?}", a.points);
+        assert!((pts[0].0 + 1.0).norm() < 1e-6 && (pts[1].0 - 1.0).norm() < 1e-6, "{pts:?}");
+        assert!(pts.iter().all(|(_, c)| c.iter().all(|&l| l == 2)), "{pts:?}");
+        assert!(a.points.iter().all(|p| !p.log), "{:?}", a.points);
+        assert!(a.infinity.as_ref().is_some_and(|p| p.log), "{n}: {:?}", a.infinity);
+    }
+    // 原点がマスの内側の log（値が発散する小さな三角形のかたまり）
+    let (_, a) = analysis("log(z - (0.123 + 0.456*i))", 64);
+    assert_eq!(a.points.len(), 1, "{:?}", a.points);
+    assert!((a.points[0].z - C::new(0.123, 0.456)).norm() < 0.05 && a.points[0].log, "{:?}", a.points);
+}
+
+/// 値が発散する分岐点（$1/\sqrt z$ の原点は穴）と、値に掛かる極（入れ替わらないので表に入れない）。
+/// 極がマスの内側にあると R2 が対応を取り違える（#256）ので、つまんだ頂点があるときは種数を出さない
+#[test]
+fn holes_poles_and_the_pinch_guard() {
+    // 原点は格子の頂点（穴）。穴の周りの円で分岐指数 2、無限遠も 2、種数 0
+    let (m, a) = analysis("1/sqrt(z)", 64);
+    assert_eq!(a.genus, Some(0), "{:?}・{:?}", a.why, a.points);
+    assert_eq!(finite_points(&a, Place::Inside), vec![(C::new(0.0, 0.0), vec![2])]);
+    assert_eq!(a.chi_formula, Some(topology(&m).iter().map(|c| c.chi).sum()));
+    // 極 2 が格子の頂点（1 辺 96）: 穴。入れ替わらないので表に入れず、種数 0
+    let (m, a) = analysis("sqrt(z^2 - 1)/(z - 2)", 96);
+    assert_eq!(a.genus, Some(0), "{:?}・{:?}", a.why, a.points);
+    assert_eq!(a.points.len(), 2, "{:?}", a.points);
+    assert_eq!(a.chi_formula, Some(-2));
+    assert_eq!(topology(&m).iter().map(|c| c.chi).sum::<i64>(), -2);
+    // 極 2 がマスの内側（1 辺 64）: R2 がつまんだ頂点を作る（#256）。種数は出さない
+    let (_, a) = analysis("sqrt(z^2 - 1)/(z - 2)", 64);
+    assert!(a.pinched || a.chi_formula != Some(a.chi_mesh), "{a:?}");
+    assert_eq!((a.genus, a.why), (None, Why::Mesh));
+    // 枝が交わるだけの所（z√(z − 1) の 0）は入れ替わらないので表に入れない
+    let (_, a) = analysis("z*sqrt(z - 1)", 64);
+    assert_eq!(finite_points(&a, Place::Inside), vec![(C::new(1.0, 0.0), vec![2])]);
+    assert_eq!(a.genus, Some(0));
+}
+
 /// 時間（計画 R2: 1 辺 128 で 200 ms 以内。値の集合を作る所から、分岐点・対応・二分まで。ネイティブの release、5 回の最小）
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "timing")]
@@ -618,7 +832,7 @@ fn plot_follows_a_complex_slider() {
     let r = draw("z = sqrt((x + i y - 1)(x + i y - c))", 3, 2, FLAG_RIEMANN, 64, &[("c", -1.0, 0.5)]);
     let info = r.riemann_info();
     assert_eq!(info[5], 2.0, "{info:?}");
-    let bp: Vec<C> = info[6..].chunks_exact(2).map(|p| C::new(p[0], p[1])).collect();
+    let bp: Vec<C> = info[6..10].chunks_exact(2).map(|p| C::new(p[0], p[1])).collect();
     assert!(bp.iter().any(|b| (b - C::new(-1.0, 0.5)).norm() < 1e-6), "{bp:?}");
     assert!(bp.iter().any(|b| (b - C::new(1.0, 0.0)).norm() < 1e-6), "{bp:?}");
     assert!(r.used_params().split(',').any(|p| p == "c"));
@@ -651,6 +865,67 @@ fn four_dimensional_rotation_shows_the_imaginary_part() {
     assert!(max_diff < 1e-4, "{max_diff}");
     // 回転を 0 に戻しても作り直さずに射影できる（回した陽関数とちがい RECOMPUTE にならない）
     assert!(shape.project(&[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 4, &[0, 1, 2], &[0.0; 10], &[0.0; 5], 0.0).is_ok());
+}
+
+/// `riemann_info` の R3 の並び（R2 の並びの後ろ）: (種数, 理由, 行（Re, Im, 場所, 印, 巡回）, 位相の成分の数, 印の点の数)
+#[allow(clippy::type_complexity)]
+fn r3_part(info: &[f64]) -> (f64, f64, Vec<(f64, f64, f64, f64, Vec<f64>)>, usize, usize) {
+    let mut k = 6 + 2 * info[5] as usize;
+    let (genus, why) = (info[k], info[k + 1]);
+    let m = info[k + 4] as usize;
+    k += 5;
+    let mut rows = Vec::new();
+    for _ in 0..m {
+        let c = info[k + 4] as usize;
+        rows.push((info[k], info[k + 1], info[k + 2], info[k + 3], info[k + 5..k + 5 + c].to_vec()));
+        k += 5 + c;
+    }
+    let q = info[k] as usize;
+    k += 1 + 8 * q;
+    (genus, why, rows, q, info[k] as usize)
+}
+
+/// R3: `plot` の `riemann_info` に種数・分岐点の表・描いた面の位相・印が入り、分岐点に塗った丸の印が付く（射影し直しても）
+#[test]
+fn plot_reports_branch_points_and_genus() {
+    let r = draw("z = sqrt((x + i y)^3 - 1)", 3, 2, FLAG_RIEMANN, 64, &[]);
+    let (genus, why, rows, comps, marks) = r3_part(&r.riemann_info());
+    assert_eq!((genus, why), (1.0, 0.0));
+    // 範囲の中の 3 つ（場所 0、分岐指数 2）と無限遠（場所 3、分岐指数 2）
+    assert_eq!(rows.len(), 4, "{rows:?}");
+    assert!(rows[..3].iter().all(|r| r.2 == 0.0 && r.3 == 0.0 && r.4 == vec![2.0]), "{rows:?}");
+    assert!(rows[3].0.is_nan() && rows[3].2 == 3.0 && rows[3].4 == vec![2.0], "{rows:?}");
+    // 描いた面: 1 つの成分（χ = −1・縁 1 本は U0 の 8 個の並び）
+    assert_eq!(comps, 1);
+    let info = r.riemann_info();
+    let topo_at = info.len() - 1 - marks * 3 - 8;
+    assert_eq!((info[topo_at + 3], info[topo_at + 4]), (-1.0, 1.0));
+    // 印: 3 つの分岐点の上（高さ Re w = 0）
+    assert_eq!(marks, 3);
+    let mut r = r;
+    let m = r.take_marks();
+    assert_eq!(m.len(), 9, "{m:?}");
+    assert!(m.chunks_exact(3).all(|p| p[2].abs() < 1e-6 && ((p[0] as f64).hypot(p[1] as f64) - 1.0).abs() < 1e-5), "{m:?}");
+    // 打ち切った log: 種数なし（理由 1）、原点と無限遠が対数の分岐点（印 1）
+    let r = draw("z = ln(x + i y)", 3, 3, FLAG_RIEMANN, 64, &[]);
+    let (genus, why, rows, _, _) = r3_part(&r.riemann_info());
+    assert!(genus.is_nan() && why == 1.0, "{genus} {why}");
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert!(rows.iter().all(|r| r.3 == 1.0), "{rows:?}");
+}
+
+/// 4 次元で回しても、分岐点の印は射影し直す（√z の原点の印は (0, 0, 0)、値 w = 0）
+#[test]
+fn branch_marks_follow_the_rotation() {
+    let mut r = draw("z = sqrt(x + i y)", 4, 2, FLAG_RIEMANN, 32, &[]);
+    assert_eq!(r.take_marks().len(), 3);
+    let shape = r.take_shape().expect("形");
+    let mut rot = [0.0; 10];
+    rot[7] = std::f64::consts::FRAC_PI_2;
+    let mut turned = shape.project(&[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 4, &[0, 1, 2], &rot, &[0.0; 5], 0.0).unwrap();
+    let m = turned.take_marks();
+    assert_eq!(m.len(), 3, "{m:?}");
+    assert!(m.iter().all(|v| v.abs() < 1e-6), "{m:?}");
 }
 
 /// 枝が交わるだけで入れ替わらない所（Δ = 0 だが分岐しない）: 2 枚をその頂点でつままない（扇形の一周の置換の巡回ごとに頂点を分ける）
