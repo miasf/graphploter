@@ -6,6 +6,7 @@
 //! F6: 一般化ニュートン法と収束の図（緩和係数 a・2 変数のニュートン法・converge）
 //! F7: 漸化式の広げ方（組の状態・2 項の漸化式・定義の行を描かない・臨界点の案内）
 //! F8: 色の付け方（塗り方の値: 周期・罠・縞・偏角の 2 色・領域の種類・1 次の収束でも続く回数）
+//! I3: 3D のフラクタル（メンガーのスポンジの体積・メッシュ、マンデルバルブの距離の見積もりが大きすぎないこと、光線 1 本）
 
 use graph_core::eval::Params;
 use graph_core::fractal::{degree, escape_at, escape_raster, escape_rule_of_line, EscapeRule};
@@ -2321,4 +2322,244 @@ fn f8_ifs_point_shades() {
     let lo = s2.iter().cloned().fold(1.0f32, f32::min);
     let hi = s2.iter().cloned().fold(0.0f32, f32::max);
     assert!(lo < 0.05 && hi > 0.95, "色の位置が 0〜1 に広がらない: {lo}〜{hi}");
+}
+
+// ---- I3: 3D のフラクタル（距離の見積もり・光線 1 本・メンガーのメッシュ） ----
+
+use graph_core::fractal3d::{
+    mandelbulb_distance, mandelbulb_inside, march, menger_distance, menger_inside, menger_mesh, menger_triangles, Shape3, MAX_STEPS,
+};
+
+/// 決まった乱数（0〜1）
+struct Lcg(u64);
+impl Lcg {
+    fn next(&mut self) -> f64 {
+        self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        (self.0 >> 11) as f64 / (1u64 << 53) as f64
+    }
+}
+
+#[test]
+fn i3_menger_volume() {
+    // 100³ 点（[-1, 1]³ の小さな立方体の中心）のうち、距離の見積もりが 0 以下の割合 × 8 が、体積 8 (20/27)ⁿ と 2% 以内。
+    // 距離の符号は、3 進の桁で数えた中・外（menger_inside）とも全部の点で同じ
+    const M: usize = 100;
+    for n in 0..=3 {
+        let mut count = 0usize;
+        let mut differ = 0usize;
+        for i in 0..M {
+            for j in 0..M {
+                for k in 0..M {
+                    let p = [i, j, k].map(|v| (v as f64 + 0.5) * 2.0 / M as f64 - 1.0);
+                    let inside = menger_distance(p, n) <= 0.0;
+                    count += usize::from(inside);
+                    differ += usize::from(inside != menger_inside(p, n));
+                }
+            }
+        }
+        let vol = 8.0 * count as f64 / (M * M * M) as f64;
+        let exact = 8.0 * (20.0f64 / 27.0).powi(n as i32);
+        println!("メンガー n = {n}: 推定 {vol:.4}・正しい値 {exact:.4}（差 {:+.2}%）", 100.0 * (vol / exact - 1.0));
+        assert!((vol / exact - 1.0).abs() < 0.02, "n = {n}: {vol} と {exact}");
+        assert_eq!(differ, 0, "n = {n}: 距離の符号と 3 進の桁の数え方が食い違う点");
+    }
+}
+
+#[test]
+fn i3_menger_distance_not_too_large() {
+    // 外の点の距離の見積もりが、実際に一番近い立方体（深さ n の残った小さな立方体）までの距離を超えない（光線が面を飛び越えない）。
+    // 正確ではなく、十字の穴との最大を取るので小さめになる（差は最大 0.1。光線の歩数が増えるだけ）。
+    // 深さ 2（立方体 400 個）で、箱 [-1.5, 1.5]³ の乱数の点 2,000 個
+    let n = 2;
+    let m = 9usize;
+    let h = 2.0 / m as f64;
+    let mut cubes = Vec::new();
+    for i in 0..m {
+        for j in 0..m {
+            for k in 0..m {
+                let c = [i, j, k].map(|v| -1.0 + (v as f64 + 0.5) * h);
+                if menger_inside(c, n) {
+                    cubes.push(c);
+                }
+            }
+        }
+    }
+    assert_eq!(cubes.len(), 400);
+    let mut rng = Lcg(7);
+    let mut checked = 0;
+    let mut worst = 0.0f64;
+    while checked < 2000 {
+        let p = [0, 1, 2].map(|_| 3.0 * rng.next() - 1.5);
+        let de = menger_distance(p, n);
+        if de <= 0.0 {
+            continue;
+        }
+        let truth = cubes
+            .iter()
+            .map(|c| {
+                let d = [0, 1, 2].map(|k| ((p[k] - c[k]).abs() - h / 2.0).max(0.0));
+                (d[0] * d[0] + d[1] * d[1] + d[2] * d[2]).sqrt()
+            })
+            .fold(f64::INFINITY, f64::min);
+        // 見積もりは本当の距離を超えない（光線が面を飛び越えない）
+        assert!(de <= truth + 1e-12, "{p:?}: 見積もり {de} > 本当の距離 {truth}");
+        worst = worst.max(truth - de);
+        checked += 1;
+    }
+    println!("メンガー n = 2 の外の 2,000 点: 本当の距離 − 見積もり の最大 {worst:.3e}");
+}
+
+#[test]
+fn i3_menger_mesh() {
+    // 三角形の数 4·20ⁿ + 8·8ⁿ（見える面 2·20ⁿ + 4·8ⁿ）と、閉じた面の体積（発散定理）が 8 (20/27)ⁿ
+    for n in 0..=3 {
+        let m = menger_mesh(n);
+        assert_eq!(m.indices.len() as u64 / 3, menger_triangles(n), "n = {n}");
+        let p = |i: u32| [0, 1, 2].map(|k| f64::from(m.positions[3 * i as usize + k]));
+        let mut vol = 0.0;
+        for t in m.indices.chunks(3) {
+            let (a, b, c) = (p(t[0]), p(t[1]), p(t[2]));
+            vol += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0]) + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0;
+        }
+        let exact = 8.0 * (20.0f64 / 27.0).powi(n as i32);
+        assert!((vol - exact).abs() < 1e-5, "n = {n}: 体積 {vol}・{exact}");
+    }
+    assert_eq!(menger_triangles(3), 36_096);
+    assert_eq!(menger_triangles(4), 672_768);
+}
+
+/// 点 p から向き u に進んで、初めてマンデルバルブ（N 回で脱出しない点）に入る距離（`limit` までに入らなければ None）。
+/// `step` ずつ進んで入った区間を見つけ、二分法で 40 回詰める
+fn bulb_entry(p: [f64; 3], u: [f64; 3], power: f64, iters: u32, step: f64, limit: f64) -> Option<f64> {
+    let at = |t: f64| [p[0] + t * u[0], p[1] + t * u[1], p[2] + t * u[2]];
+    let mut a = 0.0;
+    while a < limit {
+        let b = a + step;
+        if mandelbulb_inside(at(b), power, iters) {
+            let (mut lo, mut hi) = (a, b);
+            for _ in 0..40 {
+                let mid = 0.5 * (lo + hi);
+                if mandelbulb_inside(at(mid), power, iters) {
+                    hi = mid;
+                } else {
+                    lo = mid;
+                }
+            }
+            return Some(hi);
+        }
+        a = b;
+    }
+    None
+}
+
+#[test]
+fn i3_mandelbulb_distance_not_too_large() {
+    // p = 8・N = 10 の表面の近く（見積もり 0.002〜0.05）の外の点 1,000 個で、見積もり ≤ 本当の表面までの距離。
+    // 本当の距離は、球の上にほぼ均等に並べた 400 の向きに進んで初めて入る距離（二分法）の最小
+    let (power, iters) = (8.0, 10);
+    let dirs: Vec<[f64; 3]> = (0..400)
+        .map(|k| {
+            let z = 1.0 - 2.0 * (k as f64 + 0.5) / 400.0;
+            let r = (1.0 - z * z).sqrt();
+            let a = k as f64 * std::f64::consts::PI * (3.0 - 5f64.sqrt());
+            [r * a.cos(), r * a.sin(), z]
+        })
+        .collect();
+    let mut rng = Lcg(11);
+    let mut ratios = Vec::new();
+    while ratios.len() < 1000 {
+        let p = [0, 1, 2].map(|_| 2.4 * rng.next() - 1.2);
+        if mandelbulb_inside(p, power, iters) {
+            continue;
+        }
+        let de = mandelbulb_distance(p, power, iters).0;
+        if !(0.002..=0.05).contains(&de) {
+            continue;
+        }
+        // 見積もりの 3 倍までに入らなければ、比は 1/3 以下
+        let truth = dirs.iter().filter_map(|&u| bulb_entry(p, u, power, iters, de / 16.0, 3.0 * de)).fold(3.0 * de, f64::min);
+        ratios.push(de / truth);
+    }
+    ratios.sort_by(f64::total_cmp);
+    let max = ratios[ratios.len() - 1];
+    println!("マンデルバルブ p = 8・N = 10 の 1,000 点: 見積もり ÷ 本当の距離 の中央 {:.3}・最大 {max:.3}", ratios[500]);
+    assert!(max <= 1.0, "見積もりが本当の距離より大きい点がある（最大 {max}）");
+}
+
+#[test]
+fn i3_ray() {
+    // 深さ 1 のメンガー: (0.5, 0.5, 5) から真下へは上の面 z = 1 に当たる（t = 4、法線 +z）。(0, 0, 5) から真下は真ん中の穴を通り抜ける
+    let sponge = Shape3::Menger { depth: 1 };
+    let pixel = 1e-3;
+    let h = march(&sponge, [0.5, 0.5, 5.0], [0.0, 0.0, -1.0], 0.0, 10.0, pixel, MAX_STEPS).expect("当たる");
+    assert!((h.t - 4.0).abs() < pixel * 4.0, "t = {}", h.t);
+    assert!((h.normal[2] - 1.0).abs() < 1e-6, "{:?}", h.normal);
+    assert!(march(&sponge, [0.0, 0.0, 5.0], [0.0, 0.0, -1.0], 0.0, 10.0, pixel, MAX_STEPS).is_none());
+    // 深さ 0 は立方体そのもので、真ん中も当たる
+    assert!(march(&Shape3::Menger { depth: 0 }, [0.0, 0.0, 5.0], [0.0, 0.0, -1.0], 0.0, 10.0, pixel, MAX_STEPS).is_some());
+    // マンデルバルブ: 外から原点へ向かう光線は当たり、当たった点は表面のすぐ外（距離が 1 画素以内）
+    let bulb = Shape3::Mandelbulb { power: 8.0, iters: 10 };
+    let o = [0.3, 0.4, 3.0];
+    let len = (0.09f64 + 0.16 + 9.0).sqrt();
+    let d = o.map(|v| -v / len);
+    let h = march(&bulb, o, d, 0.0, 10.0, pixel, MAX_STEPS).expect("当たる");
+    assert!(bulb.distance(h.point) < pixel * h.t, "{:?}", h);
+    assert!(h.steps > 0 && h.steps < MAX_STEPS);
+    // 画面の WASM の入口（de_ray）も同じ（[t, 歩数, 点 3, 法線 3, 脱出までの回数]）
+    let r = graph_core::de_ray(&bulb.info(), &o, &d.map(|v| 2.0 * v), 0.0, 5.0, pixel);
+    assert_eq!(r.len(), 9);
+    assert!((r[0] * 2.0 - h.t).abs() < 1e-9, "{} と {}", r[0], h.t);
+    assert!(r[8] < 10.0);
+}
+
+#[test]
+fn i3_lines() {
+    // 行の説明・誤り・スライダー（文書 3 の I3）
+    assert_eq!(compile("@menger(3)", "", &[]).unwrap(), "メンガーのスポンジ（深さ 3・立方体 8,000 個）");
+    assert_eq!(compile("@mandelbulb(8, 10)", "", &[]).unwrap(), "マンデルバルブ（p = 8・10 回）");
+    assert_eq!(compile("@mandelbulb(a, 12)", "", &[("a", 2.5)]).unwrap(), "マンデルバルブ（p = 2.5・12 回）");
+    assert_eq!(compile("@menger(n)", "", &[("n", 2.0)]).unwrap(), "メンガーのスポンジ（深さ 2・立方体 400 個）");
+    assert!(compile("@menger(1.5)", "", &[]).unwrap_err().contains("整数"));
+    assert!(compile("@menger(-1)", "", &[]).unwrap_err().contains("0 以上"));
+    assert!(compile("@mandelbulb(1, 10)", "", &[]).unwrap_err().contains("1 より大きく"));
+    assert!(compile("@mandelbulb(8, 0)", "", &[]).unwrap_err().contains("1 以上"));
+    assert!(compile("@menger(1, 2)", "", &[]).unwrap_err().contains("menger(n)"));
+    // 決まっていない名前は、画面がスライダーを足すボタンを出す誤り
+    let e = compile("@menger(n)", "", &[]).unwrap_err();
+    assert!(e.contains("変数 'n' はここでは使えません"), "{e}");
+    // 上限は付けない（深い深さ・多い回数も描ける。重さは知らせだけ）
+    assert!(compile("@menger(30)", "", &[]).is_ok());
+    assert!(compile("@mandelbulb(8, 100000)", "", &[]).is_ok());
+}
+
+#[test]
+fn i3_through_plot() {
+    // 画面と同じ道: 3D 表示ならメンガーのメッシュ（深さ 2: 三角形 4·400 + 8·64）と fractal3d_info、2D 表示では描かずに説明だけ
+    let run = |line: &str, flat: bool| {
+        graph_core::definitions(line);
+        graph_core::plot(
+            line, &[-2.0, 2.0, -2.0, 2.0, -2.0, 2.0], 80, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2],
+            &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("描けない"))
+    };
+    let m = run("@menger(2)", false);
+    assert_eq!(m.fractal3d_info(), vec![0.0, 2.0, 0.0, 1.2]);
+    assert_eq!(m.indices().len(), 3 * (4 * 400 + 8 * 64));
+    let m = run("@mandelbulb(8, 10)", false);
+    let info = m.fractal3d_info();
+    assert_eq!(info[..3], [1.0, 8.0, 10.0]);
+    // 箱は 1.1 · 2^{1/7} ≈ 1.215（バルブが収まる大きさ）
+    assert!((info[3] - 1.1 * 2f64.powf(1.0 / 7.0)).abs() < 1e-12, "{info:?}");
+    assert!(m.indices().is_empty());
+    // 深さ 5 はメッシュを作らない（三角形 1,306 万個）。光線は描ける
+    let m = run("@menger(5)", false);
+    assert_eq!(m.fractal3d_info()[1], 5.0);
+    assert!(m.indices().is_empty());
+    assert!(m.kind().contains("三角形が約 1,306 万個になるので作らず"), "{}", m.kind());
+    let m = run("@menger(6)", false);
+    assert!(m.kind().contains("三角形が約 2.6 億個になるので作らず"), "{}", m.kind());
+    let m = run("@menger(2)", true);
+    assert!(m.fractal3d_info().is_empty());
+    assert!(m.indices().is_empty());
 }

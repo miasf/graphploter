@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, newton_pick, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
+import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, newton_pick, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
@@ -166,6 +166,21 @@ export function pickOnto(v: PickView, p: [number, number, number], tol: number, 
     return { point: [out[0], out[1], out[2]], vars: names.map((n, k) => [n, out[4 + k]] as [string, number]) }
   } catch {
     return 'none'
+  }
+}
+
+/**
+ * 3D のフラクタル（文書 3 の I3）の光線 1 本（押した点。画面のスレッドの WASM で、基準の実装の球の追跡を 1 本だけ）。
+ * info は計算エンジンの fractal3d_info、光線は o + t d（t ∈ [t0, t1]）、pixel は距離 1 での 1 画素の大きさ。
+ * 結果: [t, 歩数, x, y, z, 法線 3 つ, マンデルバルブの脱出までの回数] / 当たらない・WASM の準備待ち（null。準備は始める）
+ */
+export function deRay(info: number[], o: number[], d: number[], t0: number, t1: number, pixel: number): Float64Array | null {
+  if (!ready(() => {})) return null
+  try {
+    const out = de_ray(new Float64Array(info), new Float64Array(o), new Float64Array(d), t0, t1, pixel)
+    return out.length >= 9 ? out : null
+  } catch {
+    return null
   }
 }
 

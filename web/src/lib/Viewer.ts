@@ -47,6 +47,7 @@ import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
 import { DeepGpu, type DeepStats, type PixelMap } from './deepGpu.ts'
+import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, type DeInfo, type DeUniforms } from './deMaterial'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -188,6 +189,8 @@ export interface PickResult {
   fractal?: boolean
   /** 指で押した（ジュリア集合の小窓の点 c を、押すたびにそこへ固定する。文書 3 の F4） */
   touch?: boolean
+  /** 3D のフラクタル（文書 3 の I3）の光線が当たった: 種類・光線の歩数・マンデルバルブの脱出までの回数 n と上限 N */
+  de?: { kind: 0 | 1; steps: number; n: number; max: number }
 }
 
 /** 内部・境界・外部の塗り分け（文書 11 の PT0）の外部の色（sRGB の灰色 #808080）と濃さ。メッシュと画素ごとの描き方で同じ */
@@ -419,6 +422,16 @@ type SliceVolumeLayer = {
   shown: boolean
   ready: boolean
 }
+/** 3D のフラクタルの光線の層（文書 3 の I3。deMaterial.ts） */
+type DeLayer = {
+  mesh: THREE.Mesh
+  mat: THREE.MeshStandardMaterial
+  u: DeUniforms
+  info: DeInfo
+  /** 箱（[-h, h]³ と表示範囲の重なり）の文字列。変わったら箱を作り直す */
+  key: string
+  ready: boolean
+}
 type Gpu3dLayer = {
   mesh: THREE.Mesh
   mat: THREE.MeshStandardMaterial
@@ -497,6 +510,13 @@ export class Viewer {
   /** 式ごとの、かたまりを流した割合（計算し直して層を作り直しても、同じコマを見せる） */
   private blobFrames = new Map<number, number>()
   private gpu3d = new Map<number, Gpu3dLayer>()
+  /** 3D のフラクタルの光線の層（文書 3 の I3） */
+  private des = new Map<number, DeLayer>()
+  /**
+   * 3D のフラクタルの押した点の光線 1 本（App が画面のスレッドの WASM の de_ray を入れる。文書 3 の I3）。
+   * 結果は [t, 歩数, x, y, z, 法線 3 つ, マンデルバルブの脱出までの回数]、当たらない・準備待ちなら null
+   */
+  deRay: ((info: number[], o: number[], d: number[], t0: number, t1: number, pixel: number) => ArrayLike<number> | null) | null = null
 
   /** 座標系を使う式の、計算エンジンが返した形（移す前の位置と移した先）と、継ぎ目の頂点の組（s = 1 で初めて作る） */
   private morphSources = new Map<number, { mesh: MeshData; weld: Int32Array | null }>()
@@ -1413,13 +1433,20 @@ export class Viewer {
         owner.set(p.group.children[0], id)
       }
     }
+    // 3D のフラクタル（文書 3 の I3）: CPU の光線 1 本。メッシュの曲面より手前なら、そちら
+    const de = this.deHit(ray.ray)
     for (const hit of ray.intersectObjects(meshes, false)) {
       if (!inside(hit.point)) continue
       const id = owner.get(hit.object)
-      if (id === undefined) continue
+      if (id === undefined || this.des.get(id)?.ready) continue
+      if (de && de.t < hit.distance) break
       // 図形の座標で返す（2D の長さで開く倍率・上下の反転を戻す）
       const q = this.fromWorld(hit.point.clone())
       return { id, point: [q.x, q.y, q.z] }
+    }
+    if (de) {
+      const o = de.out
+      return { id: de.id, point: [o[2], o[3], o[4]], de: { kind: de.info.kind, steps: o[1], n: o[8], max: de.info.b } }
     }
     // 脱出時間の図（文書 3 の F2。平面全体に塗るので、ほかの図形の後）: 押した所の平面の点
     if (this.flat) {
@@ -1998,6 +2025,7 @@ export class Viewer {
     this.applyLineScale(ratio / this.basePixelRatio)
     for (const p of this.plots.values()) this.applyLod(p)
     for (const g of this.gpu3d.values()) this.applyRayBudget(g.ray)
+    for (const g of this.des.values()) this.applyDeBudget(g.u)
     for (const f of this.fractals.values()) (f.mat.uniforms as FractalUniforms).uSamples.value = this.fractalSamples()
     this.dirty = true
   }
@@ -2068,7 +2096,7 @@ export class Viewer {
     const size = (p: (typeof shown)[number]) => (p.geo.index?.count ?? p.geo.getAttribute('position')?.count ?? 0) / 3
     const pick = pickLod(shown.map(size), shown.map((p) => !!p.geo.userData.lod))
     this.lodPlots = new Set(shown.filter((_, k) => pick[k]))
-    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, !this.flat && this.gpu3d.size > 0)
+    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, !this.flat && (this.gpu3d.size > 0 || this.des.size > 0))
   }
 
   /** 動かしている間の画質の設定（keep・light・full。motionQuality.ts の MotionMode） */
@@ -2774,6 +2802,7 @@ export class Viewer {
     // 2D に切り替えるときは光線の箱を捨てる（2D の結果が届くまで、隠していた面を見せる）
     if (on) {
       for (const id of [...this.gpu3d.keys()]) this.dropPixelLayers(id)
+      for (const id of [...this.des.keys()]) this.removeDe(id)
     }
     // 画像の層は 2D 表示だけ（3D に戻すときは捨てる。2D に切り替えたら、届いた結果で作る）
     if (!on) for (const id of [...this.rasters.keys()]) this.removeRaster(id)
@@ -4854,6 +4883,7 @@ export class Viewer {
     this.syncGpu2d(id, mesh, wantGpu(style.render, '2d'), style.render === 'gpu')
     this.syncFractal(id, mesh)
     this.syncGpu3d(id, mesh, wantGpu(style.render, '3d'), style.render === 'gpu')
+    this.syncDe(id, mesh)
     this.syncRaster(id, mesh)
     this.setStyle(id, style)
     this.applyLift(id)
@@ -5601,6 +5631,110 @@ export class Viewer {
     this.compileAsync(m).then(show, show)
   }
 
+  // ---- 3D のフラクタル（文書 3 の I3。deMaterial.ts）----
+
+  /**
+   * 3D のフラクタルの光線の層を、届いた結果に合わせる。種類（メンガー・マンデルバルブ）が同じなら材質はそのまま、深さ・べき・回数は uniform だけ。
+   * 組み立ては裏で行い、終わるまではメッシュ（メンガーの浅い深さだけある）を見せる
+   */
+  private syncDe(id: number, mesh: MeshData) {
+    const info = this.flat ? undefined : mesh.de
+    const old = this.des.get(id)
+    const box = info && this.domain ? deBox(info, this.domain) : null
+    if (!info || !box) {
+      if (old) this.removeDe(id)
+      return
+    }
+    const key = `${box.lo},${box.hi}`
+    if (old && old.info.kind === info.kind) {
+      setDeInfo(old.u, info)
+      old.info = info
+      if (old.key !== key) {
+        if (old.ready) this.root.remove(old.mesh)
+        old.mesh.geometry.dispose()
+        old.mesh = deMesh(old.mat, old.u, box)
+        old.key = key
+        if (old.ready) this.root.add(old.mesh)
+      }
+      this.dirty = true
+      return
+    }
+    if (old) this.removeDe(id)
+    // 押した点の光線は画面のスレッドの WASM で計算する。読み込みは初めて使うときに始まるので、層を作るときに始めておく（空の光線は計算しない）
+    this.deRay?.([], [], [], 0, 0, 0)
+    const u = createDeUniforms()
+    setDeInfo(u, info)
+    this.applyDeBudget(u)
+    this.applyDeCut(u)
+    const mat = deMaterial(info.kind, u)
+    const m = deMesh(mat, u, box)
+    const layer: DeLayer = { mesh: m, mat, u, info, key, ready: false }
+    this.des.set(id, layer)
+    this.sceneChanged = true
+    const show = () => {
+      if (this.des.get(id) !== layer) return
+      layer.ready = true
+      this.root.add(layer.mesh)
+      const st = this.styles.get(id)
+      if (st) this.styleDe(id, st)
+      this.dirty = true
+    }
+    this.compileAsync(m).then(show, show)
+  }
+
+  /** 光線の層の見た目: 色は式の色。出ている間は、メッシュの面（メンガーの浅い深さ）を隠す */
+  private styleDe(id: number, style: PlotStyle) {
+    const layer = this.des.get(id)
+    if (!layer) return
+    const p = this.plots.get(id)
+    const main = p?.kind === 'surface' ? (p.group.children[0] as THREE.Mesh | undefined) : undefined
+    layer.mat.color.set(style.color)
+    layer.mesh.visible = style.visible !== false
+    if (main) main.visible = !layer.ready
+    this.dirty = true
+  }
+
+  private removeDe(id: number) {
+    const g = this.des.get(id)
+    if (!g) return
+    if (g.ready) this.root.remove(g.mesh)
+    g.mesh.geometry.dispose()
+    g.mat.dispose()
+    this.des.delete(id)
+    this.sceneChanged = true
+    const p = this.plots.get(id)
+    if (p?.kind === 'surface' && p.group.children[0]) p.group.children[0].visible = true
+    this.dirty = true
+  }
+
+  /** 光線の歩数の上限: 視点・スライダーを動かしている間は軽く（陰関数の光線の applyRayBudget と同じ条件） */
+  private applyDeBudget(u: DeUniforms) {
+    const b = (this.camMoving || this.busy) && this.motionStage().ray ? DE_MOVING : DE_STILL
+    u.uMaxSteps.value = b.steps
+    u.uWork.value = b.work
+  }
+
+  private applyDeCut(u: DeUniforms) {
+    const c = this.cutPlane
+    u.uCutOn.value = c ? 1 : 0
+    if (c) u.uCut.value.set(c.normal.x, c.normal.y, c.normal.z, c.constant)
+  }
+
+  /** 画面の光線 ray が、出ている 3D のフラクタルに当たる一番手前の所（CPU の光線 1 本。文書 3 の I3） */
+  private deHit(ray: THREE.Ray): { id: number; t: number; out: ArrayLike<number>; info: DeInfo } | null {
+    if (this.flat || !this.deRay) return null
+    let best: { id: number; t: number; out: ArrayLike<number>; info: DeInfo } | null = null
+    const pixel = dePixel(this.camera, this.viewH * this.renderer.getPixelRatio())
+    for (const [id, g] of this.des) {
+      if (!g.ready || !g.mesh.visible) continue
+      const r = deRayRange(ray.origin, ray.direction, g.u)
+      if (!r) continue
+      const out = this.deRay([g.info.kind, g.info.a, g.info.b, g.info.half], ray.origin.toArray(), ray.direction.toArray(), r[0], r[1], pixel)
+      if (out && (!best || out[0] < best.t)) best = { id, t: out[0], out, info: g.info }
+    }
+    return best
+  }
+
   /** 組み立て終えた光線の箱を出す。自動のときは、画面に出す前に測って決める（遅い・打ち切りが多いなら、出さずに捨ててメッシュのまま） */
   private settleGpu3d(id: number, layer: Gpu3dLayer) {
     if (layer.forced) return this.showGpu3d(id, layer, false)
@@ -5954,6 +6088,7 @@ export class Viewer {
     this.clipPlanes = this.cutPlane ? [...this.boxPlanes, this.cutPlane] : this.boxPlanes
     this.openPlanes = this.clipPlanes.map((pl) => (pl === this.cutPlane ? pl : FAR_PLANE))
     for (const g of this.gpu3d.values()) this.applyRayCut(g.ray)
+    for (const g of this.des.values()) this.applyDeCut(g.u)
     for (const g of this.geodesics.values()) (g.material as THREE.Material).clippingPlanes = this.clipPlanes
     for (const l of this.lessons.values()) for (const o of [l.plane, l.curve, l.tangent]) (o.material as THREE.Material).clippingPlanes = this.clipPlanes
     for (const line of this.multiPaths.values()) (line.material as THREE.Material).clippingPlanes = this.clipPlanes
@@ -7557,6 +7692,7 @@ export class Viewer {
     this.styleContour(id, style)
     this.styleGpu2d(id, style)
     this.styleGpu3d(id, style)
+    this.styleDe(id, style)
     this.styleVolume(id, style)
     this.styleFractal(id, style)
     const r = this.rasters.get(id)
@@ -7754,6 +7890,7 @@ export class Viewer {
     if (this.pickFor === id) this.showPick(null)
     this.removeGpu2d(id)
     this.removeGpu3d(id)
+    this.removeDe(id)
     this.removeVolume(id)
     this.removeFractal(id)
     this.removeIterate(id)

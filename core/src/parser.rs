@@ -444,6 +444,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "ifs" => OpKind::Func,
         // アポロニウスのガスケット @apollonius(n)・@apollonius(k₁, k₂, k₃, n)（1 行にそれだけ。文書 3 の Y2）
         "apollonius" => OpKind::Func,
+        // 3D のフラクタル @menger(n)・@mandelbulb(p, N)（1 行にそれだけ。文書 3 の I3）
+        "menger" | "mandelbulb" => OpKind::Func,
         // 双曲幾何（文書 3 の Y0）: 描く行 @hline(p, q)・@hseg(p, q)・@hpolygon(p₁, …)・@hcircle(c, r)（1 行にそれだけ）と、
         // 値 @hdist(p, q)・@hangle(a, b, c)（式の中で使える。展開の段で式に書き換える）
         "hline" | "hseg" | "hpolygon" | "hcircle" | "hdist" | "hangle" => OpKind::Func,

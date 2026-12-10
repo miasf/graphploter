@@ -32,6 +32,7 @@ pub mod expand;
 pub mod field;
 pub mod flowmap;
 pub mod fractal;
+pub mod fractal3d;
 pub mod boxdim;
 pub mod integrate;
 pub mod logic;
@@ -175,6 +176,8 @@ pub struct MeshResult {
     raster: Option<raster::Raster>,
     /// 2D 表示の脱出時間の図（文書 3 の F2。`@escape` の行だけ）
     fractal: Option<Box<FractalOut>>,
+    /// 3D のフラクタル（文書 3 の I3。[`fractal3d::Shape3::info`]）。無ければ空
+    fractal3d: Vec<f64>,
     /// 定数の式の値（文書 2 の V0。[`value::flatten`] の並び）。座標を使う式では空
     values: Vec<f64>,
     /// 点での方向微分の確かめ（文書 2 の W1）。点での方向微分を使わない式では None
@@ -400,6 +403,7 @@ impl MeshResult {
             gpu3d: None,
             raster: None,
             fractal: None,
+            fractal3d: Vec::new(),
             values: Vec::new(),
             ddir: None,
             contour: None,
@@ -644,6 +648,12 @@ impl MeshResult {
     /// 同じく基準の軌道のテクスチャ（RGBA32F、横 4096。[`perturb::gpu_orbit`]）を取り出す
     pub fn take_fractal_orbit(&mut self) -> Vec<f32> {
         self.fractal.as_mut().and_then(|f| f.deep_gpu.as_mut()).map_or(Vec::new(), |g| std::mem::take(&mut g.orbit))
+    }
+
+    /// 3D のフラクタル（文書 3 の I3）: [種類（0: メンガーのスポンジ, 1: マンデルバルブ）, n か p, 0 か N, 図形が収まる箱 [-h, h]³ の h]。
+    /// 3D 表示の `@menger`・`@mandelbulb` の行だけ。無ければ空
+    pub fn fractal3d_info(&self) -> Vec<f64> {
+        self.fractal3d.clone()
     }
 
     /// 軌道の罠の点の既定（文書 3 の F8 の 3）[Re, Im]。規則が座標を使う形・ニュートン法などでは空（画面は 0 を使う）
@@ -1347,6 +1357,7 @@ pub fn coord_grid(
         gpu3d: None,
         raster: None,
         fractal: None,
+        fractal3d: Vec::new(),
         values: Vec::new(),
         ddir: None,
         contour: None,
@@ -3379,6 +3390,10 @@ fn plot_body(
         // 画素ごとの値の画像（LIC・FTLE・吸引域）
         raster: raster_out.or(built.set_raster),
         fractal: fractal_out,
+        fractal3d: match &plot {
+            equation::Plot::Distance(d) if !flat => d.shape.info(),
+            _ => Vec::new(),
+        },
         values,
         ddir,
         contour,
@@ -4137,6 +4152,30 @@ pub fn deep_move(re: &str, im: &str, width_mant: f64, width_exp: i32, dx: f64, d
 #[wasm_bindgen]
 pub fn deep_format(s: &str, width_mant: f64, width_exp: i32, extra: i32) -> String {
     bigfloat::format_center(s, width_mant, width_exp, i64::from(extra)).unwrap_or_default()
+}
+
+/// 3D のフラクタルの光線 1 本（文書 3 の I3。押した点。画面のスレッドの WASM）。`info` は [`MeshResult::fractal3d_info`]、
+/// 光線は o + t d（d は長さ 1 にする）の t ∈ [t₀, t₁]、`pixel` は距離 1 での 1 画素の大きさ（GPU の材質の uPixel と同じ）。
+/// 結果は [t, 歩数, x, y, z, 法線 3 つ, マンデルバルブの脱出までの回数（メンガーは 0）]。当たらなければ空
+#[wasm_bindgen]
+pub fn de_ray(info: &[f64], o: &[f64], d: &[f64], t0: f64, t1: f64, pixel: f64) -> Vec<f64> {
+    let (Some(shape), [ox, oy, oz], [dx, dy, dz]) = (fractal3d::Shape3::from_info(info), o, d) else { return Vec::new() };
+    let len = (dx * dx + dy * dy + dz * dz).sqrt();
+    if !(len > 0.0) || !t0.is_finite() || !t1.is_finite() {
+        return Vec::new();
+    }
+    let d = [dx / len, dy / len, dz / len];
+    let o = [*ox, *oy, *oz];
+    let Some(h) = fractal3d::march(&shape, o, d, t0 * len, t1 * len, pixel, fractal3d::MAX_STEPS) else { return Vec::new() };
+    let n = match shape {
+        fractal3d::Shape3::Mandelbulb { power, iters } => fractal3d::mandelbulb_distance(h.point, power, iters).1,
+        fractal3d::Shape3::Menger { .. } => 0,
+    };
+    let mut out = vec![h.t / len, f64::from(h.steps)];
+    out.extend(h.point);
+    out.extend(h.normal);
+    out.push(f64::from(n));
+    out
 }
 
 /// 脱出時間の図の 1 点の値（文書 3 の F2。カーソルの下の点。画面のスレッドの WASM で 1 点だけ）。定義は先に [`definitions`] で渡す。
@@ -5637,6 +5676,16 @@ fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
         equation::Plot::Ode(o) => Some(ode_built(o, ctx)),
         equation::Plot::Conformal(c) => Some(conformal_built(c, ctx)),
         // 周転円（文書 4 の E1）: t ∈ [0, τ] の曲線が本体、全体の曲線・円・腕・ペン先は添えの線（薄い色）
+        // 3D のフラクタル（文書 3 の I3）: GPU の光線で描く。メッシュは GPU が使えないときの面で、メンガーのスポンジの三角形が目安以下の深さだけ
+        equation::Plot::Distance(d) => Some(Built {
+            inner: match d.shape {
+                fractal3d::Shape3::Menger { depth } if fractal3d::menger_triangles(depth) <= fractal3d::MESH_TRIANGLES => fractal3d::menger_mesh(depth),
+                _ => mesh::Mesh::default(),
+            },
+            kind: plot.kind_label(),
+            gpu3d_off: Some(String::new()),
+            ..Default::default()
+        }),
         equation::Plot::Epicycles { curve, extra, .. } => Some(Built {
             inner: mesh::Mesh { positions: curve.clone(), ..Default::default() },
             curve: true,
@@ -7662,7 +7711,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Knot(_) => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Knot(_) | P::Distance(_) => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -8193,7 +8242,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } | P::Knot(_) => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } | P::Knot(_) | P::Distance(_) => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
@@ -8935,6 +8984,7 @@ impl Shape {
             gpu3d: self.gpu3d.clone(),
             raster: None,
             fractal: None,
+            fractal3d: Vec::new(),
             values: self.values.clone(),
             ddir: self.ddir.clone(),
             contour: self.contour.clone(),
@@ -9093,6 +9143,7 @@ impl CapSource {
             gpu3d: None,
             raster: None,
             fractal: None,
+            fractal3d: Vec::new(),
             values: Vec::new(),
             ddir: None,
             contour: None,

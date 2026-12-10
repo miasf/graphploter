@@ -32,8 +32,8 @@ check('sqrt', f(['s', 'q', 'r', 't']), { count: 4, latex: '\\sqrt{#?}' })
 
 // 本物の表: 1 行にそれだけ書く関数（文書 3 の F0 の escape・I0 の lsystem・I1 の ifs・Y2 の apollonius・F3 の newton）も立体の名前になる
 const real = (word: string) => findShortcut([...word], FUNCTION_SHORTCUTS)
-// Y0 の双曲幾何の hline・hseg・hpolygon・hcircle・hdist・hangle、F5 の iterate、F6 の converge も
-for (const name of ['escape', 'lsystem', 'ifs', 'apollonius', 'newton', 'iterate', 'converge', 'hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle']) {
+// Y0 の双曲幾何の hline・hseg・hpolygon・hcircle・hdist・hangle、F5 の iterate、F6 の converge、I3 の menger・mandelbulb も
+for (const name of ['escape', 'lsystem', 'ifs', 'apollonius', 'newton', 'iterate', 'converge', 'menger', 'mandelbulb', 'hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle']) {
   check(`${name}（本物の表）`, real(name), { count: name.length, latex: `\\operatorname{${name}}` })
 }
 
