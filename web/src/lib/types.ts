@@ -1235,11 +1235,11 @@ export const PLOT_THOROUGH = 2
 export const PLOT_EDGES = 4
 /** ビット 15: 媒介変数が 4 つの図形を、外側の境界（4 次元の図形を 3 次元に写した像の縁）で描く（文書 16。PLOT_EDGES が勝つ） */
 export const PLOT_OUTLINE = 32768
-/** ビット 16: 断面（文書 16 の AC4。計算エンジンはまだ使わない） */
+/** ビット 16: 次元 4・媒介変数 4 つの図形を、隠れた座標（w）のスライダーの値で切った断面で描く（文書 16 の AC4。次元が 4 でなければ外側の境界） */
 export const PLOT_SECTION = 65536
 /** 媒介変数が 4 つの図形の描き方（PlotItem.apparent） */
 export type ApparentMode = 'outline' | 'section'
-/** 描き方の選択の値（⚙ の「描き方」）: 標本の面・辺だけ・外側の境界 */
+/** 描き方の選択の値（⚙ の「描き方」）: 標本の面・辺だけ・外側の境界・断面 */
 export type DrawMode = 'sheets' | 'edges' | ApparentMode
 /** 描き方の flags のビット（辺だけが勝つ） */
 export function drawModeFlags(item: { edges?: boolean; apparent?: ApparentMode }): number {
