@@ -1349,6 +1349,47 @@ impl<const D: usize> Painter<'_, D> {
     }
 }
 
+impl<const D: usize> Painter<'_, D> {
+    /// 1 次式から外れた（[`Painter::deviation`] が `limit` を超えた）小箱で、分ける向き（ビット i が向き i）: 向き i の辺 2^(k−1) 本の
+    /// 真ん中の標本の、弦の中点からのずれ $|\frac12(P_{lo} + P_{hi}) - P_{mid}|$ の最大が、いちばん大きい向きの 1/4 以上の向き。
+    /// どの向きも `limit` の 1/4 以下なら（ねじれ $t_1 t_2$ のように、辺はまっすぐで中だけ曲がる）全部の向き。
+    /// 分け方は速さだけを変える（どの小箱も、中の標本が全部 1 次式から `limit` 以内になるまで分けるのは同じ）。
+    /// $(t_1, t_2, t_3^2)$ は t₃ だけが曲がっているので、t₁・t₂ を分けずに済む（全部の向きを分けると小箱が 1.8 万個）
+    fn curved(&self, b: &Block, limit: f64) -> u8 {
+        let k = self.k;
+        let mut bend = [0.0f64; MAXK];
+        for (i, out) in bend.iter_mut().enumerate().take(k) {
+            let (lo, hi) = (usize::from(b.lo[i]), usize::from(b.hi[i]));
+            if hi - lo < 2 {
+                continue;
+            }
+            let mid = (lo + hi) / 2;
+            let t = (mid - lo) as f64 / (hi - lo) as f64;
+            for mask in 0..1usize << k {
+                if mask >> i & 1 == 1 {
+                    continue;
+                }
+                let mut s: [usize; MAXK] = std::array::from_fn(|j| usize::from(if j < k && mask >> j & 1 == 1 { b.hi[j] } else { b.lo[j] }));
+                s[i] = lo;
+                let p0 = self.point(s);
+                s[i] = hi;
+                let p1 = self.point(s);
+                s[i] = mid;
+                let pm = self.point(s);
+                let d: [f64; D] = std::array::from_fn(|a| p0[a] + t * (p1[a] - p0[a]) - pm[a]);
+                let v = dotn(d, d).sqrt();
+                // NaN（定義されない点）は曲がっているとみなす
+                *out = if v.is_nan() { f64::INFINITY } else { out.max(v) };
+            }
+        }
+        let top = bend.iter().take(k).cloned().fold(0.0, f64::max);
+        if !(top > 0.25 * limit) {
+            return u8::MAX;
+        }
+        (0..k).filter(|&i| bend[i] >= 0.25 * top).fold(0u8, |m, i| m | 1 << i)
+    }
+}
+
 /// [`Painter::fit`] の中身（k = K）
 fn fit_k<const K: usize, const D: usize>(corner: &Corners<D>) -> ([f64; D], [[f64; D]; MAXK]) {
     let nc = 1usize << K;
@@ -1505,7 +1546,10 @@ fn splat_with<const D: usize>(painter: &Painter<D>, dom: Domain, m: usize, fine:
             match painter.deviation(&b, c, &g, ACCEPT * h) {
                 Some(e) => e,
                 None => {
-                    split(&b, k, &mut stack);
+                    // 媒介変数 3 つ（AC6）は、曲がっている向きだけを分ける（[`Painter::curved`]）。4 つは全部の向き
+                    // （4 つでも速くなるはずだが、k = 4 のメッシュを変えないため。使うかは速さの作業で決める）
+                    let dirs = if k == 3 { painter.curved(&b, ACCEPT * h) } else { u8::MAX };
+                    split_dirs(&b, k, dirs, &mut stack);
                     continue;
                 }
             }
@@ -1605,10 +1649,17 @@ fn corner_box(grid: &Grid, pts: &[[f64; 3]], pad: f64) -> Option<([usize; 3], [u
 
 /// 小箱を、長さ 2 以上の向きごとに半分に分ける
 fn split(b: &Block, k: usize, stack: &mut Vec<Block>) {
+    split_dirs(b, k, u8::MAX, stack);
+}
+
+/// [`split`] の、分ける向きを `dirs`（ビット i が向き i）に限ったもの（長さ 2 以上の向きが 1 つも入らなければ全部の向き）
+fn split_dirs(b: &Block, k: usize, dirs: u8, stack: &mut Vec<Block>) {
+    let long = |i: usize| b.hi[i] - b.lo[i] >= 2;
+    let dirs = if (0..k).any(|i| dirs >> i & 1 == 1 && long(i)) { dirs } else { u8::MAX };
     let first = stack.len();
     stack.push(*b);
     for i in 0..k {
-        if b.hi[i] - b.lo[i] < 2 {
+        if !long(i) || dirs >> i & 1 == 0 {
             continue;
         }
         let mid = (b.lo[i] + b.hi[i]) / 2;
@@ -3431,17 +3482,24 @@ mod tests {
         let (duo_r, cube_r) = (vec![(0.0, tau), (0.0, tau), (0.0, 1.0), (0.0, 1.0)], vec![(-1.0, 1.0); 4]);
         // (名前, 式, 範囲, 射影, 表示範囲の半分の幅)。3・4 つ目はサンプル「4次元の立方体の面 24 枚の回転」（xw は ▶ で回す途中の角度）と
         // 「デュオシリンダー」の設定
+        // 媒介変数 3 つ（AC6）: T12 の (t₁, t₂, t₃²) と、曲がったたたみ（輪）。N は plot と同じ divisions(150, 3)
+        let fold = programs_in(&["t_1", "t_2", "t_3^2"], 3);
+        let ring = programs_in(&["(1+t_3^2)*cos(t_1)", "(1+t_3^2)*sin(t_1)", "t_2"], 3);
+        let id3 = View::identity(3);
+        let n3 = divisions(150, 3);
         let cases = [
-            ("T3", duo.clone(), duo_r.clone(), view(&[], 0.0), 3.0),
-            ("T1 45°", cube.clone(), cube_r.clone(), view(&[(2, 45.0)], 0.0), 3.0),
-            ("遠近法の正八胞体", cube, cube_r, view(&[(2, 45.0), (4, 20.0)], 40.0), 2.5),
-            ("遠近法のデュオシリンダー", duo, duo_r, view(&[(2, 30.0), (4, 25.0)], 50.0), 2.0),
+            ("T3", duo.clone(), duo_r.clone(), view(&[], 0.0), 3.0, 25),
+            ("T1 45°", cube.clone(), cube_r.clone(), view(&[(2, 45.0)], 0.0), 3.0, 25),
+            ("遠近法の正八胞体", cube, cube_r, view(&[(2, 45.0), (4, 20.0)], 40.0), 2.5, 25),
+            ("遠近法のデュオシリンダー", duo, duo_r, view(&[(2, 30.0), (4, 25.0)], 50.0), 2.0, 25),
+            ("T12", fold, vec![(-1.0, 1.0); 3], id3.clone(), 3.0, n3),
+            ("輪", ring, vec![(0.0, tau), (0.0, 1.0), (-1.0, 1.0)], id3, 3.0, n3),
         ];
-        for (name, progs, ranges, view, half) in &cases {
+        for (name, progs, ranges, view, half, div) in &cases {
             let dom = Domain { lo: [-half; 3], hi: [*half; 3] };
             let sets = std::slice::from_ref(progs);
-            let t_sample = best(&mut || drop(sample(sets, ranges, 25)));
-            let src = sample(sets, ranges, 25);
+            let t_sample = best(&mut || drop(sample(sets, ranges, *div)));
+            let src = sample(sets, ranges, *div);
             let t_project = best(&mut || drop(project_samples(&src.samples[0], src.dims, view)));
             let pts = project_samples(&src.samples[0], src.dims, view);
             let painter = Painter::new(&pts, src.k, src.div, dom);
@@ -3473,6 +3531,27 @@ mod tests {
                 g.blocks.len(),
                 g.m
             );
+        }
+    }
+
+    /// AC6: 1 次式から外れた小箱で分ける向き（[`Painter::curved`]）。$(t_1, t_2, t_3^2)$ は t₃ だけ、輪 $((1 + t_3^2)\cos t_1, …, t_2)$ は
+    /// t₁ と t₃、辺がまっすぐで中だけ曲がるねじれ $(t_1, t_2, t_1 t_2 + t_3)$ は全部の向き
+    #[test]
+    fn curved_directions() {
+        let tau = 2.0 * std::f64::consts::PI;
+        let dom = Domain { lo: [-3.0; 3], hi: [3.0; 3] };
+        let cases: [(&[&str], [(f64, f64); 3], u8); 3] = [
+            (&["t_1", "t_2", "t_3^2"], [(-1.0, 1.0); 3], 0b100),
+            (&["(1+t_3^2)*cos(t_1)", "(1+t_3^2)*sin(t_1)", "t_2"], [(0.0, tau), (0.0, 1.0), (-1.0, 1.0)], 0b101),
+            (&["t_1", "t_2", "t_1*t_2+t_3"], [(-1.0, 1.0); 3], u8::MAX),
+        ];
+        for (srcs, ranges, want) in cases {
+            let progs = programs_in(srcs, 3);
+            let src = sample(std::slice::from_ref(&progs), &ranges, 16);
+            let pts = project_samples(&src.samples[0], src.dims, &View::identity(3));
+            let painter = Painter::new(&pts, 3, 16, dom);
+            let root = Block { lo: [0; MAXK], hi: [16, 16, 16, 0], e: 0.0 };
+            assert_eq!(painter.curved(&root, 1e-3), want, "{srcs:?}");
         }
     }
 
