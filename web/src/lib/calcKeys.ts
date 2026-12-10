@@ -331,7 +331,10 @@ export const MATRIX_ROWS: CalcKey[][] = [
     key('foot', '\\operatorname{foot}\\left(#?,#?,#?\\right)', '垂線の足 foot(P, A, B)（P から直線 AB へ）'),
     key('reflect', '\\operatorname{reflect}\\left(#?,#?,#?\\right)', '対称点 reflect(P, A, B)（直線 AB について。reflect(P, A) は点 A について）'),
     key('rotate', '\\operatorname{rotate}\\left(#?,#?,#?\\right)', '回転 rotate(P, A, θ)（A の周りに θ。2 次元）'),
-    key('meet', '\\operatorname{meet}\\left(#?,#?,#?,#?\\right)', '2 直線の交点 meet(A, B, C, D)（直線 AB と CD。2 次元）'),
+    {
+      ...key('meet', '\\operatorname{meet}\\left(#?,#?,#?,#?\\right)', '交点 meet(A, B, C, D)（直線 AB と CD。2 次元）。長押しで meet(F, G)（曲線 2 つ。例: meet(x² + y² = 1, y = t)。円・2 次曲線との交点は 2 つで、軌跡は枝をつないで描く）'),
+      variants: ['\\operatorname{meet}\\left(#?,#?\\right)'],
+    },
     { ...key('外心', '\\operatorname{circumcenter}\\left(#?,#?,#?\\right)', '外心 circumcenter(A, B, C)（長押しで内心・垂心）'), variants: ['\\operatorname{incenter}\\left(#?,#?,#?\\right)', '\\operatorname{orthocenter}\\left(#?,#?,#?\\right)'] },
     key('∠', '\\angle ', '角 ∠APB（{P | ∠APB = π/2} のように軌跡の条件に使える）'),
     key('軌跡', '\\operatorname{locus}\\left(#?,t\\right)', '軌跡 locus(M, t)（点 M の t を動かした曲線。locus(M, t, a, b) で範囲。t のスライダーがあれば今の点と残像）'),

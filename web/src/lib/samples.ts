@@ -492,6 +492,18 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           },
         ],
       },
+      {
+        // 文書 6 の L7: 交点が 2 つある点の軌跡は、枝を追って、2 つの交点が合流する所（重解）でつなぐ
+        label: '円と直線 y = t の交点 Q の軌跡（2 つの交点は t = ±1 の接する所でつながり、1 つの円になる。t のスライダーで直線を動かす）',
+        flat: true,
+        view: { dims: 3, half: 2 },
+        items: [
+          { latex: 't=0.4', param: 't', options: { slider: { min: -1.5, max: 1.5, complex: false, stack: false } } },
+          { latex: 'y=t', options: { color: '#888888' } },
+          { latex: 'Q=\\operatorname{meet}\\left(x^2+y^2=1,y=t\\right)', options: { color: '#2d70b3' } },
+          { latex: '\\operatorname{locus}\\left(Q,t,-1.5,1.5\\right)', options: { color: '#c74440' } },
+        ],
+      },
     ],
   },
   {

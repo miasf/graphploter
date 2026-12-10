@@ -4,9 +4,14 @@
 //! - 曲線: 今の媒介変数の曲線と同じ道（適応サンプリング）。範囲は引数か、媒介変数の範囲の欄
 //! - 今の点: t と同じ名前のスライダーがあれば、その値の所の M（▶ で動かすと、画面が残像を残す）
 //! - 作図の線: M の定義に出てくる名前付きの点（A・P）と、図形の関数の引数・2 点の差から決めた線分（`mid(A, P)` なら AP）
+//!
+//! 交点が 2 つある点（円・2 次曲線との交点 `@meet(x^2 + y^2 = 1, y = t)` と、それを使った点。L7）は、交点の選び方ごとの式を
+//! 枝の値の集合にして、枝を追ってつないだ曲線で描く（[`branches`]）。
+
+pub mod branches;
 
 use crate::eval::{Params, Program};
-use crate::expand::Def;
+use crate::expand::{Def, Defs};
 use crate::parser::{BinOp, Expr};
 use num_complex::Complex64 as C;
 
@@ -34,6 +39,8 @@ pub struct Locus {
     pub consts: Params,
     /// 直線の族の包絡線 `@envelope(F, a)` を、接点の軌跡として描くもの（文書 6 の L6）
     pub envelope: bool,
+    /// `sets` が、交点が 2 つ以上ある 1 つの点の値（交点の選び方ごと）。曲線は枝を追ってつなぐ（文書 6 の L7。[`branches`]）
+    pub branches: bool,
 }
 
 impl Locus {
@@ -82,6 +89,17 @@ impl Locus {
             return crate::mesh::parametric_curve_nd_ts(sets, range, n, tol);
         }
         crate::mesh::parametric_curve_nd_ts_warped(sets, warp_range(range), n, tol, &|tau: f64| tau.tan())
+    }
+
+    /// 軌跡の曲線と、頂点ごとの媒介変数の値。交点が 2 つ以上ある点（[`Locus::branches`]）は枝を追ってつなぐ（L7）。
+    /// ほかは [`Locus::curve_ts`]
+    pub fn curve(&self, range: (f64, f64), n: usize, tol: f64) -> (crate::mesh::NdShape, Vec<f64>) {
+        if self.branches {
+            if let Some(c) = branches::curve(&self.sets, range, n, tol) {
+                return c;
+            }
+        }
+        Self::curve_ts(&self.sets, range, n, tol)
     }
 
     /// 範囲の中の、割合 `frac`（0〜1）の所の媒介変数の値（端が ±∞ なら t = tan τ で）
@@ -147,13 +165,39 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
     for (n, _, _) in &space.param_ranges {
         consts.remove(n);
     }
-    let (items, given) = point_items_given(&args[0], params, space).ok_or_else(|| {
-        format!("軌跡の点には、組 (x, y) か、定義した点の名前（M = (A + P)/2 など）を書いてください（{} 次元まで）", space.dims)
-    })?;
-    if !items.iter().any(|e| e.uses_var(&var)) {
+    let point_error = || format!("軌跡の点には、組 (x, y) か、定義した点の名前（M = (A + P)/2 など）を書いてください（{} 次元まで）", space.dims);
+    // 交点が 2 つある点（円との交点。L7）は、交点の選び方ごとの式（同じ式になる選び方は 1 つ）
+    let (variants, given, branches) = match meet_variants(&args[0], &defs)? {
+        Some(alts) => {
+            let mut out: Vec<Vec<Expr>> = Vec::new();
+            let mut given = 2;
+            for alt in &alts {
+                let Expr::Tuple(mut items) = crate::expand::expand(alt, params)? else { return Err(point_error()) };
+                if items.len() < 2 || items.len() > space.dims {
+                    return Err(point_error());
+                }
+                given = items.len();
+                items.resize(space.dims, Expr::Num(0.0));
+                for v in crate::equation::expand_lists(&items)? {
+                    if !out.contains(&v) {
+                        out.push(v);
+                    }
+                }
+            }
+            if out.len() > branches::MAX_SHEETS {
+                return Err(format!("交点の選び方の組み合わせが多すぎます（{} 個まで）", branches::MAX_SHEETS));
+            }
+            let many = out.len() >= 2;
+            (out, given, many)
+        }
+        None => {
+            let (items, given) = point_items_given(&args[0], params, space).ok_or_else(point_error)?;
+            (crate::equation::expand_lists(&items)?, given, false)
+        }
+    };
+    if !variants.iter().flatten().any(|e| e.uses_var(&var)) {
         crate::expand::add_note(&format!("点が {var} を使っていないので、軌跡は 1 点です"));
     }
-    let variants = crate::equation::expand_lists(&items)?;
     let exprs = match variants.as_slice() {
         [one] => Some(one[..given].to_vec()),
         _ => None,
@@ -172,7 +216,89 @@ pub fn locus_line(source: &str, params: &Params, space: &crate::equation::Space)
         named.push((name.clone(), progs));
     }
     let now = params.get(&var).map(|c| c.re).filter(|v| v.is_finite());
-    Ok(Some(crate::equation::Plot::Locus(Box::new(Locus { sets, var, range, open, now, named, segments: walk.segments, label, exprs, consts, envelope: false }))))
+    Ok(Some(crate::equation::Plot::Locus(Box::new(Locus {
+        sets, var, range, open, now, named, segments: walk.segments, label, exprs, consts, envelope: false, branches,
+    }))))
+}
+
+/// 交点が 2 つある `@meet`（引数に等式の曲線があるもの。円・2 次曲線との交点）を含む点の式を、交点の選び方ごとの式にする（L7）。
+/// 中にそういう `@meet` がある定義の名前は、定義の式に置き換える（`M = mid(A, Q)`・`Q = meet(…)` の M も 2 つの値になる）。
+/// 同じ引数の `@meet` は同じ選び方（同じ点 Q を 2 回使った式で、別々の根を組み合わせない）。無ければ None
+fn meet_variants(e: &Expr, defs: &Defs) -> Result<Option<Vec<Expr>>, String> {
+    /// 2 つの値の `@meet` の数の上限（選び方は 2⁴ = 16 通り）
+    const MAX_MEETS: usize = 4;
+    let inlined = inline_meets(e, defs, 0);
+    let found = std::cell::RefCell::new(Vec::<Vec<Expr>>::new());
+    inlined.rewrite(&|node| {
+        if let Expr::Op { op, args } = node {
+            if op == "meet" && curve_meet(args) && !found.borrow().contains(args) {
+                found.borrow_mut().push(args.clone());
+            }
+        }
+        None
+    });
+    let found = found.into_inner();
+    if found.is_empty() {
+        return Ok(None);
+    }
+    if found.len() > MAX_MEETS {
+        return Err(format!("円・2 次曲線との交点（2 つの値の点）は、1 つの軌跡に {MAX_MEETS} つまでにしてください"));
+    }
+    Ok(Some((0..1usize << found.len()).map(|mask| choose_meets(&inlined, &found, mask)).collect()))
+}
+
+/// `@meet` の引数に等式の曲線があるか（交点が 2 つになりうる。直線どうしの等式なら、選び方によらず同じ点になる）
+fn curve_meet(args: &[Expr]) -> bool {
+    args.iter().any(|a| matches!(a, Expr::Op { op, .. } if op.starts_with("rel:")))
+}
+
+/// 中に [`curve_meet`] の `@meet` がある定義の名前を、定義の式に置き換える（入れ子は 8 段まで）
+fn inline_meets(e: &Expr, defs: &Defs, depth: usize) -> Expr {
+    if depth > 8 {
+        return e.clone();
+    }
+    e.rewrite(&|node| match node {
+        Expr::Var(n) => match defs.get(n) {
+            Some(Def::Value(body)) if has_curve_meet(body, defs, depth + 1) => Some(inline_meets(body, defs, depth + 1)),
+            _ => None,
+        },
+        _ => None,
+    })
+}
+
+fn has_curve_meet(e: &Expr, defs: &Defs, depth: usize) -> bool {
+    if depth > 8 {
+        return false;
+    }
+    let hit = std::cell::Cell::new(false);
+    e.rewrite(&|node| {
+        match node {
+            Expr::Op { op, args } if op == "meet" && curve_meet(args) => hit.set(true),
+            Expr::Var(n) => {
+                if let Some(Def::Value(body)) = defs.get(n) {
+                    if has_curve_meet(body, defs, depth + 1) {
+                        hit.set(true);
+                    }
+                }
+            }
+            _ => {}
+        }
+        None
+    });
+    hit.get()
+}
+
+/// `found[j]` の引数の `@meet` を、`mask` の j ビットが 0 なら `meet+`、1 なら `meet-` にする（引数の中の `@meet` も）
+fn choose_meets(e: &Expr, found: &[Vec<Expr>], mask: usize) -> Expr {
+    use crate::expand::geometry::{MEET_MINUS, MEET_PLUS};
+    e.rewrite(&|node| match node {
+        Expr::Op { op, args } if op == "meet" && curve_meet(args) => {
+            let j = found.iter().position(|f| f == args)?;
+            let op = if mask >> j & 1 == 0 { MEET_PLUS } else { MEET_MINUS };
+            Some(Expr::Op { op: op.into(), args: args.iter().map(|a| choose_meets(a, found, mask)).collect() })
+        }
+        _ => None,
+    })
 }
 
 /// 軌跡・包絡線の引数の範囲（3 つ目・4 つ目。数とパラメータだけで、端は ±∞ でもよい）と、端を含まないか。書かなければ None
@@ -273,7 +399,7 @@ pub fn envelope_line(source: &str, params: &Params, space: &crate::equation::Spa
             };
             let now = params.get(&var).map(|c| c.re).filter(|v| v.is_finite());
             Ok(Some(crate::equation::Plot::Locus(Box::new(Locus {
-                sets, var, range, open, now, named: Vec::new(), segments: Vec::new(), label: String::new(), exprs, consts, envelope: true,
+                sets, var, range, open, now, named: Vec::new(), segments: Vec::new(), label: String::new(), exprs, consts, envelope: true, branches: false,
             }))))
         }
         None => {

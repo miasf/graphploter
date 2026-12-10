@@ -1567,7 +1567,8 @@ impl Parser<'_> {
         }
         // 軌跡 `@locus(M, t, 0 < t < π)`: 範囲は関係の連鎖（端を含まない < も書ける）か `t ∈ ℝ`（文書 6 の L5）
         // 包絡線 `@envelope(y = 2a x − a², a)`: 1 つ目は族の等式（文書 6 の L6）
-        if name == "locus" || name == "envelope" {
+        // 交点 `@meet(x² + y² = 1, y = t)`: 曲線は等式で書ける（文書 6 の L7）
+        if name == "locus" || name == "envelope" || name == "meet" {
             self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
             let mut args = vec![self.locus_arg()?];
             while *self.peek() == Tok::Comma {
