@@ -64,7 +64,7 @@
   FtleOptions,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION } from './lib/types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type PickResult } from './lib/Viewer'
   import { FlatCompute, marginResolution, planeDomain, view2dRecompute, type Rect, type ViewItem } from './lib/flatView'
@@ -1102,6 +1102,8 @@
       curvature: it.curvature,
       topology: it.topology || undefined,
       knotDiagram: it.knotDiagram || undefined,
+      riemannSurface: it.riemannSurface || undefined,
+      riemannSheets: it.riemannSurface ? savedRiemannSheets(it.riemannSheets) : undefined,
       directionalLesson: it.directionalLesson ? { theta: Number.isFinite(it.directionalLesson.theta) ? it.directionalLesson.theta : undefined } : undefined,
       setPaint: it.setPaint || undefined,
       setProbe: it.setProbe,
@@ -1226,6 +1228,8 @@
         sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
         setProbe: savedProbe(si.setProbe),
         setTerms: savedTerms(si.setTerms),
+        riemannSurface: si.riemannSurface === true ? true : undefined,
+        riemannSheets: savedRiemannSheets(si.riemannSheets),
         showSequenceTable: restoredSequenceTable(si.showSequenceTable),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
@@ -2262,7 +2266,7 @@
       item.walls ?? false,
       item.layers ?? 1,
       flatSlice,
-      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | drawModeFlags(item) | curvatureFlag(item.curvature) | (coarse || flat || !pick3d ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0) | (item.directionalLesson ? PLOT_DIRECTIONAL : 0) | (item.locusEquation !== false && LOCUS_ROW.test(source) ? PLOT_LOCUS_EQUATION : 0),
+      (coarse ? PLOT_NO_REFINE : findSmall ? PLOT_THOROUGH : 0) | (preview !== null ? PLOT_PREVIEW : 0) | drawModeFlags(item) | curvatureFlag(item.curvature) | (coarse || flat || !pick3d ? 0 : PLOT_POI) | sequenceTableFlag | (item.valueColor ? PLOT_VALUE_COLOR : 0) | (item.topology ? PLOT_TOPOLOGY : 0) | (riemannOn(item, flat) ? PLOT_RIEMANN : 0) | (item.directionalLesson ? PLOT_DIRECTIONAL : 0) | (item.locusEquation !== false && LOCUS_ROW.test(source) ? PLOT_LOCUS_EQUATION : 0),
       hiddenRequest(item),
       item.complexCoords ?? false,
       coord,
@@ -2302,6 +2306,8 @@
     if (flatPos !== 0) req.flatPos = flatPos
     // 結び目の図（文書 1 の U4）: 切れ目の長さは線の太さの 3 倍の画素（表示の座標に直し、頼みが増えないよう 2 桁に丸める）
     if (flat && item.knotDiagram) req.knotGap = knotGapFor(item)
+    // リーマン面（文書 1 の R2）の打ち切りの枚数（D2。既定の 3 枚なら付けない）
+    if (riemannOn(item, flat) && item.riemannSheets) req.riemannSheets = item.riemannSheets
     // 内部・境界・外部の塗り分け（文書 11 の PT0。2D の領域の行だけ。計算エンジンが外部の三角形も作る）
     // 点を調べる（文書 11 の PT1。2D・3D の領域の行。計算エンジンが判定・距離・球と集合の重なりを返す）
     const probe = probeFor(item)
@@ -2480,6 +2486,8 @@
       item.curvatureAvailable = res.mesh.curvatureAvailable ?? false
       item.topologyAvailable = res.mesh.topologyAvailable ?? false
       item.knotAvailable = res.mesh.knotAvailable ?? false
+      item.riemannSurfaceAvailable = res.mesh.riemannSurfaceAvailable ?? false
+      item.riemannSurfaceTruncated = res.mesh.riemannSurfaceTruncated ?? false
       item.topologyResult = res.mesh.topology
       item.setInfo = res.mesh.setInfo
       item.setProbeResult = res.mesh.setProbe
@@ -4700,6 +4708,30 @@
   /** 結び目の図を描く・やめるとき（文書 1 の U4。計算エンジンが切るので、計算し直す） */
   function setKnotDiagram(item: PlotItem, on: boolean) {
     item.knotDiagram = on || undefined
+    schedule(item, 0)
+  }
+
+  /** リーマン面で描くか（文書 1 の R2）。3D 表示で、複素数の色分けをしている陽関数だけ（計算エンジンは陽関数でなければ読まない） */
+  function riemannOn(item: PlotItem, flat: boolean): boolean {
+    return !!item.riemannSurface && !flat && (item.complexMode ?? 'off') !== 'off' && item.complexMode !== 'param'
+  }
+
+  /** 保存したリーマン面の枚数（D2。1〜9 の整数。既定の 3 と壊れた値は無しにする） */
+  function savedRiemannSheets(n: unknown): number | undefined {
+    if (typeof n !== 'number' || !Number.isFinite(n)) return undefined
+    const k = Math.min(RIEMANN_SHEETS_MAX, Math.max(1, Math.round(n)))
+    return k === RIEMANN_SHEETS_DEFAULT ? undefined : k
+  }
+
+  /** リーマン面で描く・やめるとき（文書 1 の R2・D1。計算し直す） */
+  function setRiemannSurface(item: PlotItem, on: boolean) {
+    item.riemannSurface = on || undefined
+    schedule(item, 0)
+  }
+
+  /** リーマン面の打ち切りの枚数（D2。計算し直す） */
+  function setRiemannSheets(item: PlotItem, n: number) {
+    item.riemannSheets = savedRiemannSheets(n)
     schedule(item, 0)
   }
 
@@ -7561,6 +7593,8 @@
             onRender={(mode) => setRender(item, mode)}
             onCurvature={(mode) => setCurvature(item, mode)}
             onTopology={(on) => setTopology(item, on)}
+            onRiemannSurface={(on) => setRiemannSurface(item, on)}
+            onRiemannSheets={(n) => setRiemannSheets(item, n)}
             onKnotDiagram={(on) => setKnotDiagram(item, on)}
             onDirectionalLesson={(on) => setDirectionalLesson(item, on)}
             onLessonTheta={(t) => setLessonTheta(item, t)}

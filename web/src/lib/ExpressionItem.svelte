@@ -24,7 +24,7 @@
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
@@ -145,6 +145,10 @@
     onTopology?: (on: boolean) => void
     /** 2D 表示の結び目の図を描く・やめる（文書 1 の U4） */
     onKnotDiagram?: (on: boolean) => void
+    /** 複素数の色分けの陽関数を、全部の枝をつなげて描く・やめる（リーマン面。文書 1 の R2） */
+    onRiemannSurface?: (on: boolean) => void
+    /** リーマン面の打ち切りの枚数（D2。1〜9） */
+    onRiemannSheets?: (n: number) => void
     /** 方向微分の学習表示を入れる・やめるとき（文書 2 の W2） */
     onDirectionalLesson?: (on: boolean) => void
     /** 学習表示の向き θ を変えたとき（計算し直さない） */
@@ -355,6 +359,8 @@
     onGeodesic,
     onTopology,
     onKnotDiagram,
+    onRiemannSurface,
+    onRiemannSheets,
     onDirectionalLesson,
     onLessonTheta,
     onSetPaint,
@@ -1016,7 +1022,8 @@
     (item.complexMode ?? 'off') === 'off' && ((flatView && /の値で塗り分け/.test(item.kind ?? '')) || (!flatView && item.kind === 'z = f(x, y)')),
   )
   /** 持ち上げを使える行か（IV3）: 3D 表示の z = f(x, y) の曲面 */
-  const liftRow = $derived(!flatView && item.kind === 'z = f(x, y)')
+  // リーマン面（文書 1 の R2）でも出す（⚙ の「全部の枝をつなげて描く」を押して式の説明が変わっても、この欄が消えて下のチェックが上へずれないように）
+  const liftRow = $derived(!flatView && (item.kind === 'z = f(x, y)' || /^z = f\(x, y\) のリーマン面/.test(item.kind ?? '')))
   const bandable = $derived(
     (flatView && /の値で塗り分け/.test(item.kind ?? '') && (item.complexMode ?? 'off') === 'off') ||
       (heightRow && !!item.heightColor) ||
@@ -3120,6 +3127,38 @@
               <p class="hint">
                 色は偏角 arg f（赤: 正の実数、水色: 負の実数、黄緑: +i の向き、紫: −i の向き）。|f| が 2 倍になるごとに明るさの縞が1本
               </p>
+              <!-- リーマン面（文書 1 の R2・D1）。押すと下に枚数の欄と説明が出る（チェックより上は変わらない） -->
+              {#if onRiemannSurface && !flatView && item.complexMode !== 'param' && (item.riemannSurfaceAvailable || item.riemannSurface)}
+                <label class="check">
+                  <input type="checkbox" checked={item.riemannSurface ?? false} onchange={(e) => onRiemannSurface(e.currentTarget.checked)} />
+                  全部の枝をつなげて描く（リーマン面）
+                </label>
+                {#if item.riemannSurface}
+                  {#if onRiemannSheets && item.riemannSurfaceTruncated}
+                    <label class="check">
+                      枚数
+                      <input
+                        type="number"
+                        min="1"
+                        max={RIEMANN_SHEETS_MAX}
+                        step="1"
+                        value={item.riemannSheets ?? RIEMANN_SHEETS_DEFAULT}
+                        aria-label="リーマン面の枚数"
+                        onchange={(e) => {
+                          const n = Math.round(e.currentTarget.valueAsNumber)
+                          if (Number.isFinite(n)) onRiemannSheets(Math.min(RIEMANN_SHEETS_MAX, Math.max(1, n)))
+                        }}
+                      />
+                      枚（log のように枚数が無限の関数を、主値から何枚まで描くか。1〜{RIEMANN_SHEETS_MAX}）
+                    </label>
+                  {/if}
+                  <p class="hint">
+                    1 つの z に値がいくつもある関数（√z なら ±√z の 2 つ）の、全部の値を面として描きます。√z は原点の周りを 1 周すると、
+                    もう 1 枚の面に移ります（面の切れ目はありません）。3 次元では自分と交わって見えますが、4 次元では交わっていません
+                    （高さを Re f にして次元を 4 にすると、隠れた座標 w に Im f が入り、z と w の回転で見られます）
+                  </p>
+                {/if}
+              {/if}
             {/if}
           {/if}
 

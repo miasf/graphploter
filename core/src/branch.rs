@@ -35,6 +35,9 @@
 //! 枝の規則が無い関数（`floor`・`abs`・`arg`・場合分け・規則の無い特殊関数など）が多価の関数の内側か外側にあると、誤り
 //! 「リーマン面にできない関数が入っています（floor）」。多価の関数とつながっていなければ（$\sqrt z + \lvert z\rvert$）そのまま使う。
 
+mod riemann;
+pub use riemann::{riemann_mesh, NodeKind, RiemannMesh, RiemannStats};
+
 use crate::eval::{Params, Program};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
@@ -76,6 +79,9 @@ pub struct Branches {
     pub combos: usize,
     /// 枚数が無限の関数（対数の仲間）を D2 の枚数で打ち切ったか（R3: 種数を出さない）
     pub truncated: bool,
+    /// 変数の名前（[`enumerate`] に渡した `vars`）と、定数として使ったパラメータ。枝の微分（R2 のニュートン法）に
+    pub vars: Vec<String>,
+    pub params: Params,
 }
 
 impl Branches {
@@ -91,17 +97,22 @@ impl Branches {
     /// `n` 個の点で全部の枝を計算する。結果は点ごとに枝の数ずつ並べる（点 p の枝 b は `[p * len + b]`）。
     /// `inputs[k]` は k 番目の変数の値の列（長さ `n`）
     pub fn eval(&self, inputs: &[&[f64]], n: usize) -> Vec<C> {
-        let nb = self.progs.len();
-        let mut out = vec![ZERO; n * nb];
-        let mut tmp = vec![ZERO; n];
-        for (b, p) in self.progs.iter().enumerate() {
-            p.eval_batch(inputs, &mut tmp);
-            for (i, v) in tmp.iter().enumerate() {
-                out[i * nb + b] = *v;
-            }
-        }
-        out
+        eval_set(&self.progs, inputs, n)
     }
+}
+
+/// 式の並び `progs` を `n` 個の点で計算する（点 p の式 b は `[p * len + b]`。[`Branches::eval`] と同じ並び）
+pub(crate) fn eval_set(progs: &[Program], inputs: &[&[f64]], n: usize) -> Vec<C> {
+    let nb = progs.len();
+    let mut out = vec![ZERO; n * nb];
+    let mut tmp = vec![ZERO; n];
+    for (b, p) in progs.iter().enumerate() {
+        p.eval_batch(inputs, &mut tmp);
+        for (i, v) in tmp.iter().enumerate() {
+            out[i * nb + b] = *v;
+        }
+    }
+    out
 }
 
 /// 多価の関数の 1 つの枝の作り方（主値 $P$ から）
@@ -174,7 +185,16 @@ pub fn enumerate(expr: &Expr, vars: &[&str], params: &Params, log_sheets: usize,
     let truncated = canon.iter().any(|&c| sites[c].truncated);
 
     // 組み合わせごとに枝の式を作り、標本点で全部の値が一致する枝は 1 つにまとめる。番号 0（全部が主値）が先頭に残る
-    let mut out = Branches { progs: Vec::new(), exprs: Vec::new(), choices: Vec::new(), sites: canon.len(), combos, truncated };
+    let mut out = Branches {
+        progs: Vec::new(),
+        exprs: Vec::new(),
+        choices: Vec::new(),
+        sites: canon.len(),
+        combos,
+        truncated,
+        vars: vars.iter().map(|v| v.to_string()).collect(),
+        params: params.clone(),
+    };
     let mut kept: Vec<Vec<C>> = Vec::new();
     let mut assign = vec![0usize; sites.len()];
     for n in 0..combos {

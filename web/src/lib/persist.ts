@@ -58,6 +58,10 @@ export interface SavedItem {
   topology?: boolean
   /** 2D 表示で空間の曲線を結び目の図で描くか（文書 1 の U4。古い保存データには無い。無ければ描かない） */
   knotDiagram?: boolean
+  /** 複素数の色分けの陽関数をリーマン面（全部の枝をつなげた面）で描くか（文書 1 の R2。古い保存データには無い。無ければ描かない） */
+  riemannSurface?: boolean
+  /** リーマン面の、log のように枚数が無限の関数の枚数（D2。1〜9。古い保存データには無い。無ければ 3） */
+  riemannSheets?: number
   /** 方向微分の学習表示（文書 2 の W2。古い保存データには無い。無ければ出さない）。theta は向き（ラジアン。無ければ式の向き） */
   directionalLesson?: { theta?: number }
   /** 2D の領域の内部・境界・外部を塗り分けるか（文書 11 の PT0。古い保存データには無い。無ければしない） */

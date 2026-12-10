@@ -288,14 +288,14 @@ pub fn color_by_complex(mesh: &mut Mesh, prog: &Program) {
 }
 
 /// 複素数の色分けで頂点に持たせる値 (Re z/|z|, Im z/|z|, log₂|z|)（色相は偏角、明るさの縞は |z|）
-fn complex_attr(z: C) -> [f32; 3] {
+pub(crate) fn complex_attr(z: C) -> [f32; 3] {
     let r = z.norm();
     let (c, s) = if r > 0.0 { (z.re / r, z.im / r) } else { (0.0, 0.0) };
     [c as f32, s as f32, r.log2().max(-1e6) as f32]
 }
 
 /// 複素数の値 z を、`mode` の表し方での高さにする
-fn height(z: C, mode: ComplexMode) -> f64 {
+pub(crate) fn height(z: C, mode: ComplexMode) -> f64 {
     let w = match mode {
         ComplexMode::Off | ComplexMode::Param => as_real(z),
         ComplexMode::Abs => z.norm(),
