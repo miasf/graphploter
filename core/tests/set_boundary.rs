@@ -2324,3 +2324,12 @@ fn flat_region_refines_only_dense_jumps() {
     let fine = tri_area(&f.flat_region(dom, 40));
     assert!((fine - 6.0 * 2.0 * 2.0 / 3.0).abs() < 1e-3, "面積 {fine}（正解 8）");
 }
+
+/// #270: 3D の z ≠ 0 は、z² > 0 と同じく抜いた面 z = 0 を切れ目として描く（BD4 にそろえる。2026-12-10 に利用者が決めた）
+#[test]
+#[ignore = "#270: 3D の z≠0 で抜いた面が描かれない"]
+fn neq_plane_in_3d_like_square_positive() {
+    let want = area(&solid("z^2>0"));
+    let got = area(&solid("z≠0"));
+    assert!((got - want).abs() <= 0.01 * want, "z≠0 の面 {got}（z² > 0 は {want}）");
+}
