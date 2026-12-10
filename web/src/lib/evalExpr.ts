@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, definitions, drag_handles, escape_pick, eval_range, newton_pick, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
+import init, { converge_pick, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, newton_pick, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
@@ -250,5 +250,33 @@ export function evalPlane(text: string, names: readonly [string, string, string]
     return { a: [v[0], v[1], v[2]], d: v[3] }
   } catch (e) {
     return { error: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+/** 画面のスレッドの WASM を読み込んでおく（深い拡大に入れる 2D になったとき。止まったときにすぐ中心を動かせるように。文書 3 の K1） */
+export function warmWasm(onReady: () => void = () => {}) {
+  if (ready(onReady)) onReady()
+}
+
+/**
+ * 深い拡大の中心の文字列を動かす（文書 3 の K1。計算エンジンの deep_move。幅 = wm · 10^we を 1 とした (dx, dy)）。
+ * WASM がまだなら読み込みを始めて空（そのときは動かさず、次に止まったときに動かす）
+ */
+export function deepMove(re: string, im: string, wm: number, we: number, dx: number, dy: number): string[] {
+  if (!ready(() => {})) return []
+  try {
+    return deep_move(re, im, wm, we, dx, dy)
+  } catch {
+    return []
+  }
+}
+
+/** 深い拡大の中心の文字列を、幅 wm · 10^we の画面に出す桁数（小数点以下 = 幅の位 + extra）に四捨五入（WASM がまだ・読めなければそのまま） */
+export function deepFormat(s: string, wm: number, we: number, extra: number): string {
+  if (wasm !== 'ready') return s
+  try {
+    return deep_format(s, wm, we, extra) || s
+  } catch {
+    return s
   }
 }

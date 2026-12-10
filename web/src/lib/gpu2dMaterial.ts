@@ -451,7 +451,10 @@ export function gpu2dMesh(mat: THREE.ShaderMaterial, d: QuadRect): THREE.Mesh {
     const q0 = onPlane(camera, cx, cy)
     const qx = onPlane(camera, cx + 1, cy)
     const qy = onPlane(camera, cx, cy + 1)
-    u.uQ0.value.set(q0[0], q0[1])
+    // 画像を塗る材質（脱出時間の予備の画像。fractalMaterial.ts の uQShift）は、画像の左下からの座標を f64 で引いてから渡す（文書 3 の K1。
+    // 32 ビットの絶対の座標どうしを GPU で引くと、幅 10⁻¹⁰ の画像の位置がつぶれる）
+    const sh = (u as { uQShift?: { value: [number, number] } }).uQShift?.value
+    u.uQ0.value.set(q0[0] - (sh?.[0] ?? 0), q0[1] - (sh?.[1] ?? 0))
     u.uC.value.set(cx, cy)
     u.uDx.value.set(qx[0] - q0[0], qx[1] - q0[1])
     u.uDy.value.set(qy[0] - q0[0], qy[1] - q0[1])

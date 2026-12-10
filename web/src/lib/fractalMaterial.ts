@@ -89,10 +89,14 @@ export interface FractalUniforms {
   uInside: { value: THREE.Color }
   /** 画素の中の点の数（1 か 4） */
   uSamples: { value: number }
-  /** 予備の画像（F_TEXTURE のときだけ）: ν のテクスチャと、その範囲 (x₀, y₀, x₁ − x₀, y₁ − y₀)・画素の数 */
+  /**
+   * 予備の画像（F_TEXTURE のときだけ）: ν のテクスチャと、その範囲 (0, 0, x₁ − x₀, y₁ − y₀)・画素の数。
+   * 画像の左下 (x₀, y₀) は uQShift（GPU には送らない。gpu2dMesh が画素の座標から f64 で引いてから uQ0 に入れる。文書 3 の K1）
+   */
   uNuTex: { value: THREE.Texture | null }
   uTexRect: { value: THREE.Vector4 }
   uTexSize: { value: THREE.Vector2 }
+  uQShift: { value: [number, number] }
   /** ニュートン法の図（F_NEWTON のときだけ）: 根（16 個分の配列の前から uRootCount 個）・ε・明るさが半分になる回数 */
   uRoots: { value: THREE.Vector2[] }
   uRootCount: { value: number }
@@ -302,6 +306,7 @@ export function fractalMaterial(info: FractalInfo, julia = false): THREE.ShaderM
     uNuTex: { value: null },
     uTexRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTexSize: { value: new THREE.Vector2(1, 1) },
+    uQShift: { value: [0, 0] },
     uRoots: { value: Array.from({ length: FRACTAL_MAX_ROOTS }, () => new THREE.Vector2()) },
     uRootCount: { value: 0 },
     uEps: { value: 1e-4 },
@@ -313,7 +318,8 @@ export function fractalMaterial(info: FractalInfo, julia = false): THREE.ShaderM
   const head =
     (julia && info.glsl && info.kind !== 'newton' ? '#define F_JULIA 1\n' : '') +
     (info.kind === 'newton' ? '#define F_NEWTON 1\n' : '') +
-    (info.glsl ? info.glsl : '#define F_TEXTURE 1\n')
+    // 予備の画像があれば塗る（GLSL があっても、GPU の 32 ビットでは画素が見分けられない表示範囲。文書 3 の K1）
+    (info.glsl && !info.raster ? info.glsl : '#define F_TEXTURE 1\n')
   const mat = new THREE.ShaderMaterial({
     uniforms,
     vertexShader: VERTEX,
@@ -331,8 +337,14 @@ export function fractalMaterial(info: FractalInfo, julia = false): THREE.ShaderM
  * 届いた結果で材質を作り直すか（Viewer の syncFractal）。GLSL が同じなら uniform だけを変える（c のスライダー・N・R・表示範囲・ニュートン法の根）。
  * 予備の画像どうし（GLSL が空）も、テクスチャを入れ替えるだけで作り直さない。脱出時間とニュートン法（F3）の間では作り直す
  */
-export function needsNewFractalMaterial(old: { glsl: string; kind?: FractalInfo['kind'] } | undefined, info: FractalInfo): boolean {
-  return !old || old.glsl !== info.glsl || old.kind !== info.kind
+export function needsNewFractalMaterial(old: { glsl: string; kind?: FractalInfo['kind']; tex?: boolean } | undefined, info: FractalInfo): boolean {
+  // 画像を塗る材質か（GLSL が空・GLSL があっても予備の画像がある。文書 3 の K1）。GLSL が同じでも、GPU と画像の間では作り直す
+  return !old || old.glsl !== info.glsl || old.kind !== info.kind || (old.tex ?? !old.glsl) !== fractalTex(info)
+}
+
+/** 予備の画像を塗る材質になるか（GLSL が空か、予備の画像がある） */
+export function fractalTex(info: FractalInfo): boolean {
+  return !info.glsl || !!info.raster
 }
 
 /** 計算エンジンが返した回数の上限・脱出半径・次数・スライダーの値（と予備の画像）を uniform にする（GLSL は作り直さない） */
@@ -354,9 +366,10 @@ export function setFractalUniforms(u: FractalUniforms, info: FractalInfo) {
     const old = u.uNuTex.value
     u.uNuTex.value = fractalTexture(r)
     old?.dispose()
-    u.uTexRect.value.set(r.rect[0], r.rect[2], r.rect[1] - r.rect[0], r.rect[3] - r.rect[2])
+    u.uTexRect.value.set(0, 0, r.rect[1] - r.rect[0], r.rect[3] - r.rect[2])
+    u.uQShift.value = [r.rect[0], r.rect[2]]
     u.uTexSize.value.set(r.w, r.h)
-  }
+  } else u.uQShift.value = [0, 0]
 }
 
 /**

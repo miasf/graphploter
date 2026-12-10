@@ -200,6 +200,11 @@ export class ViewWatch {
     return { view: { ...view }, moving: false }
   }
 
+  /** 画面の座標を置き直した（深い拡大。文書 3 の K1）: 最後に見た画面も同じ式で写す（置き直しを動きと見なさない） */
+  remap(map: (r: Rect) => Rect) {
+    if (this.last) this.last = map(this.last)
+  }
+
   /** 2D をやめた・切り替えた（次の画面は、前と同じでも知らせる） */
   reset() {
     this.last = null
@@ -326,7 +331,7 @@ export function marginResolution(n: number, cap: number, margin = VIEW_MARGIN): 
  * 2D の拡大縮小の倍率（画面の幅に掛ける。1 より小さいと拡大）を、zoomLimits に収める。pivot を中心に拡大する。
  * 逆向きには動かさない（もう限度を越えている所では、その向きには動かさないだけ）
  */
-export function clampZoom(view: Rect, factor: number, px: number, pivot: [number, number]): number {
+export function clampZoom(view: Rect, factor: number, px: number, pivot: [number, number], limits = zoomLimits): number {
   if (!(factor > 0) || factor === 1 || !validRect(view)) return factor
   const [px0, py0] = pivot
   const after: Rect = {
@@ -335,7 +340,7 @@ export function clampZoom(view: Rect, factor: number, px: number, pivot: [number
     y0: py0 + (view.y0 - py0) * factor,
     y1: py0 + (view.y1 - py0) * factor,
   }
-  const { minWidth, maxWidth } = zoomLimits(after, px)
+  const { minWidth, maxWidth } = limits(after, px)
   const w = view.x1 - view.x0
   return factor < 1 ? Math.min(1, Math.max(factor, minWidth / w)) : Math.max(1, Math.min(factor, maxWidth / w))
 }

@@ -50,6 +50,10 @@ check('GLSL が変わったら作り直す', needsNewFractalMaterial(layer, info
 // 予備の画像どうしは作り直さない（テクスチャだけ）
 const raster = { w: 2, h: 1, rect: [0, 1, 0, 1] as [number, number, number, number], nu: new Float32Array([1, -1]) }
 check('予備の画像どうし', needsNewFractalMaterial({ glsl: '' }, { ...info('', []), raster }), false)
+// GLSL が同じでも、GPU の材質と予備の画像（GPU では画素が見分けられない表示範囲。文書 3 の K1）の間では作り直す
+check('GPU → 画像（GLSL は同じ）', needsNewFractalMaterial({ glsl: 'vec2 fStep…' }, { ...info('vec2 fStep…', []), raster }), true)
+check('画像 → GPU（GLSL は同じ）', needsNewFractalMaterial({ glsl: 'vec2 fStep…', tex: true }, info('vec2 fStep…', [])), true)
+check('画像どうし（GLSL がある）', needsNewFractalMaterial({ glsl: 'vec2 fStep…', tex: true }, { ...info('vec2 fStep…', []), raster }), false)
 
 // ニュートン法の図（文書 3 の F3）: 明るさの減り方 fade（既定 8・0 より大きく）。保存は既定と違うときだけ
 check('ニュートン法の fade 3', fractalLook({ fade: 3 }).fade, 3)
