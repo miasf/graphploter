@@ -1,5 +1,5 @@
 // 文書 10 の SL4: 2D の値の塗りを画素ごとに描く材質（web/src/lib/value2dMaterial.ts）の画像の検査。計算エンジンが作った GLSL と、
-// 同じ断面の上の Rust の値（cargo run --example value2d_fixture。2D の値の塗りのメッシュの頂点の値）を使い、ヘッドレスの Chromium の WebGL2 で描いて調べる。
+// 同じ断面の上の Rust の値（cargo run --example value2d_fixture。2D の値の塗りのメッシュの頂点の値）を使い、ブラウザの WebGL2 で描いて調べる。
 //
 //   cd web && npm run test:gpu      （G3・G4・G5 の検査の後に回る）
 //
@@ -16,15 +16,14 @@ import { createRequire } from 'module'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../..')
-// playwright の代わりに playwright-core を使うとき: PLAYWRIGHT_MODULE=playwright-core・PLAYWRIGHT_FROM（その node_modules のあるフォルダの package.json）・
-// PLAYWRIGHT_CHANNEL=chrome（入っている Chrome を使う）。gpu-g5 と同じ
-const require = createRequire(process.env.PLAYWRIGHT_FROM ?? path.join(root, 'web/package.json'))
-const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright')
+// ブラウザの選び方（手元の Chrome と本物の GPU・SwiftShader）は G3 と同じ（tools/gpu-g3/browser.cjs）
+const require = createRequire(import.meta.url)
+const { launchBrowser } = require('../gpu-g3/browser.cjs')
 const lib = (f) => import(pathToFileURL(path.join(root, 'web/src/lib', f)).href)
 const { value2dFragment } = await lib('value2dMaterial.ts')
 const { valueColor, COLORMAP_INDEX } = await lib('valueColor.ts')
 
-const json = execFileSync('cargo', ['run', '--release', '-q', '--example', 'value2d_fixture'], { cwd: path.join(root, 'core'), encoding: 'utf8', maxBuffer: 1 << 28 })
+const json = execFileSync('cargo', ['run', '--profile', 'fasttest', '-q', '--example', 'value2d_fixture'], { cwd: path.join(root, 'core'), encoding: 'utf8', maxBuffer: 1 << 28 })
 const cases = JSON.parse(json)
 
 /** 線形の色 → sRGB の 8 ビット（three.js の LinearTosRGB と同じ） */
@@ -116,7 +115,7 @@ ${frag.replace(
   return { px: Array.from(px), ms: performance.now() - t0 }
 }
 
-const browser = await chromium.launch(process.env.PLAYWRIGHT_CHANNEL ? { channel: process.env.PLAYWRIGHT_CHANNEL } : {})
+const browser = await launchBrowser()
 const page = await browser.newPage()
 let failed = 0
 const report = (label, what, good, detail) => {
