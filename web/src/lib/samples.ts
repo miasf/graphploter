@@ -1909,6 +1909,12 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: { dims: 4, rotation: {}, perspective: 0, half: 2, play: XW },
       },
       {
+        label: '4次元の立方体の断面（w を動かす）',
+        // w のスライダーで切った立体（xw 45° なので w = 0 で x の半幅 √2）。w の ▶ は利用者が押す（今のサンプルと同じ）
+        items: [{ ...cube(4, '#2d70b3', 0.45), options: { ...cube(4, '#2d70b3', 0.45).options, apparent: 'section' } }],
+        view: { dims: 4, rotation: { [XW]: 45 }, perspective: 0, half: 2.5 },
+      },
+      {
         label: '5次元の立方体の面 80 枚 (t₁, …, t₅) の回転',
         items: [cube(5, '#6042a6', 0.2)],
         view: { dims: 5, rotation: { [XW]: 20, [YZ]: 20, [YW2]: 35 }, perspective: 40, half: 3.5, play: XW },
