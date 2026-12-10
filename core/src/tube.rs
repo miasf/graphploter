@@ -226,7 +226,7 @@ pub fn diagram_cut(positions: &[f32], gap: f64) -> (Vec<f32>, usize) {
     let mut run: Vec<[f64; 3]> = Vec::new();
     for p in positions.chunks_exact(3) {
         if p.iter().all(|v| v.is_finite()) {
-            run.push([p[0] as f64, p[1] as f64, p[2] as f64]);
+            run.push(crate::origin::abs3(p));
         } else if !run.is_empty() {
             pieces.push(std::mem::take(&mut run));
         }
@@ -300,20 +300,20 @@ pub fn diagram_cut(positions: &[f32], gap: f64) -> (Vec<f32>, usize) {
         };
         let push_run = |out: &mut Vec<f32>, a: f64, b: f64, first: bool| {
             if first {
-                out.extend(point(a).map(|v| v as f32));
+                out.extend(crate::origin::p32(point(a)));
             }
             for k in 0..p.len() {
                 if at[k] > a && at[k] < b {
-                    out.extend(p[k].map(|v| v as f32));
+                    out.extend(crate::origin::p32(p[k]));
                 }
             }
-            out.extend(point(b).map(|v| v as f32));
+            out.extend(crate::origin::p32(point(b)));
         };
         if !out.is_empty() {
             out.extend([f32::NAN; 3]);
         }
         if merged.is_empty() {
-            out.extend(p.iter().flat_map(|q| q.map(|v| v as f32)));
+            out.extend(p.iter().flat_map(|&q| crate::origin::p32(q)));
             continue;
         }
         // 閉じた曲線で継ぎ目をまたいで残す区間は、最後の区間から最初の区間へ続けて 1 本の線にする

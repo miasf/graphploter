@@ -241,7 +241,7 @@ pub(super) fn snap_jumps(scene: &SetScene, k: usize, pts: &[P], normals: &[P], d
 fn chain(raw: &[f32], tol: f64) -> (Vec<Vec<P>>, Vec<P>) {
     let pts: Vec<Option<P>> = raw
         .chunks_exact(3)
-        .map(|c| (c[0].is_finite() && c[1].is_finite()).then(|| [c[0] as f64, c[1] as f64, 0.0]))
+        .map(|c| (c[0].is_finite() && c[1].is_finite()).then(|| [crate::origin::abs64(c[0], 0), crate::origin::abs64(c[1], 1), 0.0]))
         .collect();
     let mut dots = Vec::new();
     let mut nodes: Vec<P> = Vec::new();
@@ -390,7 +390,7 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
             buf.extend_from_slice(&[f32::NAN; 3]);
         }
         for p in pts {
-            buf.extend_from_slice(&[p[0] as f32, p[1] as f32, 0.0]);
+            buf.extend_from_slice(&crate::origin::xy32(p[0], p[1]));
         }
     };
     for k in 0..n_atoms {
@@ -714,7 +714,7 @@ pub fn outline_2d(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
         }
         let all_in = pt.ring.iter().all(|&b| b);
         let none_in = !pt.ring.iter().any(|&b| b);
-        let p = [s.p[0] as f32, s.p[1] as f32, 0.0];
+        let p = crate::origin::xy32(s.p[0], s.p[1]);
         if !pt.center && (solid_only || (!boundary && all_in)) {
             out.holes.extend_from_slice(&p);
             holes += 1;
@@ -816,7 +816,7 @@ fn outline_on_curve(scene: &SetScene, dom: Domain, res: usize) -> Outline2d {
         }
         let zero = scene.atoms_zero_at(p);
         let pt = scene.point_type_at(p, &zero, &[], &[], delta);
-        let xyz = [p[0] as f32, p[1] as f32, 0.0];
+        let xyz = crate::origin::xy32(p[0], p[1]);
         if !pt.center && pt.ring.iter().all(|&b| b) {
             out.holes.extend_from_slice(&xyz);
             holes += 1;

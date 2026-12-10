@@ -42,6 +42,7 @@ pub mod gpu2d;
 pub mod interval;
 pub mod linalg;
 pub mod mesh;
+pub mod origin;
 pub mod ode;
 pub mod bvp;
 pub mod pixel;
@@ -92,6 +93,8 @@ use wasm_bindgen::prelude::*;
 #[wasm_bindgen]
 pub struct MeshResult {
     inner: mesh::Mesh,
+    /// f32 の座標の配列（頂点・線・点）が引いた基準点（画面の横・奥・縦。文書 3 の K0・[`origin`]）。ふつうの表示範囲では 0
+    origin: [f64; 3],
     kind: String,
     params: Vec<String>,
     curve: bool,
@@ -341,6 +344,7 @@ impl MeshResult {
         MeshResult {
             locus: LocusMesh::default(),
             inner: mesh::Mesh::default(),
+            origin: origin::origin(),
             kind: String::new(),
             params: Vec::new(),
             curve: false,
@@ -1128,7 +1132,13 @@ impl MeshResult {
     }
     /// 陰関数・範囲で重ねた立体なら、切り口のふたを作るための中身を取り出す（取り出せるのは1回だけ）
     pub fn take_field(&mut self) -> Option<CapSource> {
-        self.field.take().map(|(inner, dom)| CapSource { inner, dom })
+        let origin = self.origin;
+        self.field.take().map(|(inner, dom)| CapSource { inner, dom, origin })
+    }
+    /// f32 の座標の配列（頂点・線・点）が引いた基準点 [横, 奥, 縦]（文書 3 の K0）。描画側は、この分だけずらして置く。
+    /// f64 の配列（注目する点・画像の範囲・GPU の 1 次式）は引いていない。ふつうの表示範囲では [0, 0, 0]
+    pub fn origin(&self) -> Vec<f64> {
+        self.origin.to_vec()
     }
     /// 複素数の色分け: 頂点ごとの (Re w / |w|, Im w / |w|, log₂|w|)（Float32Array、空なら単色）
     #[wasm_bindgen(getter)]
@@ -1249,6 +1259,7 @@ pub fn coord_grid(
     Ok(MeshResult {
         locus: LocusMesh::default(),
         inner,
+        origin: [0.0; 3],
         kind: String::new(),
         params: Vec::new(),
         curve: true,
@@ -2253,6 +2264,41 @@ pub fn plot(
     flat_slice: bool,
     flags: u32,
 ) -> Result<MeshResult, JsError> {
+    // 頂点を送る基準点（文書 3 の K0）。ふつうの表示範囲では 0。どの返り方でも、結果の origin はこの値
+    let o = if domain.len() == 6 { origin::choose(domain, flat) } else { [0.0; 3] };
+    let _origin = origin::Scope::enter(o);
+    plot_body(source, domain, resolution, implicit_resolution, range_names, ranges, param_names, param_values, complex_params, dims, axes, slice, coord_ranges, stack_names, stack_ranges, samples, rotation, center, perspective, complex_mode, walls, flat, layers, flat_slice, flags)
+}
+
+/// [`plot`] の中身（基準点を入れた後）
+#[allow(clippy::too_many_arguments)]
+fn plot_body(
+    source: &str,
+    domain: &[f64],
+    resolution: u32,
+    implicit_resolution: u32,
+    range_names: &str,
+    ranges: &[f64],
+    param_names: &str,
+    param_values: &[f64],
+    complex_params: &str,
+    dims: u32,
+    axes: &[u32],
+    slice: &[f64],
+    coord_ranges: &[f64],
+    stack_names: &str,
+    stack_ranges: &[f64],
+    samples: u32,
+    rotation: &[f64],
+    center: &[f64],
+    perspective: f64,
+    complex_mode: u32,
+    walls: bool,
+    flat: bool,
+    layers: u32,
+    flat_slice: bool,
+    flags: u32,
+) -> Result<MeshResult, JsError> {
     let start = timing::now_ms();
     timing::reset();
     // 注目する点の頼み方（その 1 回だけ効く。途中で誤りになっても次の呼び出しに残らないよう、最初に取り出す）
@@ -2943,7 +2989,7 @@ pub fn plot(
             let guards: Vec<_> = excluded.iter()
                 .filter_map(|(expr, _)| eval::Program::compile_with(expr, &names, &params).ok()).collect();
             let local = mesh::Mesh {
-                positions: shape.points.chunks_exact(n).flat_map(|p| space.axes.map(|a| p[a] as f32)).collect(),
+                positions: shape.points.chunks_exact(n).flat_map(|p| origin::p32(space.axes.map(|a| p[a]))).collect(),
                 indices: shape.tris.as_ref().map_or_else(Vec::new, |(_, tris)| tris.clone()),
                 ..Default::default()
             };
@@ -3106,10 +3152,15 @@ pub fn plot(
         holes_target = c.apply_line(&mut holes, flat);
     }
     // 3D の陰関数（回した陽関数を陰関数にしたものも）を光線で描くための GLSL と、使えないならその理由
-    let gpu3d = match &built.gpu3d_off {
+    let mut gpu3d = match &built.gpu3d_off {
         Some(reason) => (None, reason.clone()),
         None => gpu3d_of(&plot, &consts, &space, flat, hidden_on, coord.is_some(), built.gpu2d.is_some()),
     };
+    // 基準点をずらした表示範囲（文書 3 の K0）: GPU の描き方は式の座標そのものを f32 で計算するので描けない。メッシュに回す
+    if origin::active() && !origin::forced() && (gpu3d.0.is_some() || built.gpu2d.is_some()) {
+        gpu3d = (None, origin::GPU_REASON.into());
+        built.gpu2d = None;
+    }
     let lod_start = timing::now_ms();
     if !curve {
         mesh::add_cluster_lod(&mut inner);
@@ -3143,6 +3194,7 @@ pub fn plot(
     Ok(MeshResult {
         locus,
         inner,
+        origin: origin::origin(),
         flat,
         flat_slice: ctx.flat_slice,
         uses_vertical,
@@ -3324,6 +3376,13 @@ thread_local! {
     static COORD_MAP: std::cell::RefCell<(String, String)> = const { std::cell::RefCell::new((String::new(), String::new())) };
     /// 性能の設定（[`perf_options`]）: 特殊関数の代理（Q1）を使うか
     static PERF_PROXY: std::cell::Cell<bool> = const { std::cell::Cell::new(true) };
+}
+
+/// 確かめる用（文書 3 の K0。画面の `?k0origin=x,y,z`）: 表示範囲によらず、頂点を送る基準点をこの点にする（長さ 3 でなければ戻す）。
+/// 画面の側で基準点を足し忘れた所があれば、ずらさないときと絵が変わる
+#[wasm_bindgen]
+pub fn debug_force_origin(o: &[f64]) {
+    origin::force((o.len() == 3).then(|| [o[0], o[1], o[2]]));
 }
 
 /// 性能の設定（`docs/plan-performance.md` の 2.3）。[`plot`] の前に呼ぶ。1 回の [`plot`] だけでなく、次に呼ぶまで続く（既定はどちらも入）。
@@ -4437,7 +4496,7 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
             let mut marks = Vec::new();
             for (d, _) in res.dests.iter().zip(&res.class_of).filter(|(d, &c)| d.equilibrium && c >= 0.0) {
                 let (x, y) = if swap { (d.center[1], d.center[0]) } else { (d.center[0], d.center[1]) };
-                marks.extend([x as f32, y as f32, 0.0]);
+                marks.extend(origin::xy32(x, y));
             }
             let eq: Vec<String> = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| d.equilibrium).map(|d| basin::point_text(d.center, swap, tiny)).collect();
             let cycles = res.dests.iter().take(basin::MAX_CLASSES).filter(|d| !d.equilibrium).count();
@@ -4457,7 +4516,7 @@ fn flow_finish(target: &FlowTarget, plan: &FlowPlan, parts: &[f64], ftle_opt: &F
                 for k in 0..3 {
                     s[p.order[k]] = d.center[k];
                 }
-                marks.extend([s[0] as f32, s[1] as f32, 0.0]);
+                marks.extend(origin::xy32(s[0], s[1]));
             }
             let name = |d: &basin::Destination<3>| if d.equilibrium { format!("{} の近く", basin::point_text_in(&d.center, &show, tiny)) } else { "周期的な動き".to_string() };
             res.raster.labels = res.dests.iter().take(basin::MAX_CLASSES).map(name).collect();
@@ -5129,7 +5188,7 @@ fn conformal_built(c: &conformal::Conformal, ctx: &Ctx) -> Built {
     }
     let zs: Vec<num_complex::Complex64> = m.critical.iter().map(|&(z, _)| z).collect();
     let ws = conformal::map_points(c, &zs);
-    let point = |z: num_complex::Complex64| [z.re as f32, z.im as f32, 0.0];
+    let point = |z: num_complex::Complex64| origin::xy32(z.re, z.im);
     let marks = (zs.iter().flat_map(|&z| point(z)).collect(), ws.iter().flat_map(|&w| if w.re.is_finite() && w.im.is_finite() { point(w) } else { [f32::NAN; 3] }).collect());
     let holes: Vec<f32> = m.poles.iter().flat_map(|&z| point(z)).collect();
     let holes_target = vec![f32::NAN; holes.len()];
@@ -5159,11 +5218,12 @@ fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
         }
     }
     let named: Vec<[f64; 3]> = l.named.iter().map(|(_, progs)| at(progs)).collect();
-    out.named = named.iter().flat_map(|p| p.map(|v| v as f32)).collect();
+    out.named = named.iter().flat_map(|&p| origin::p32(p)).collect();
     out.names = l.named.iter().map(|(n, _)| n.clone()).collect();
     for &(a, b) in &l.segments {
         out.segments.extend([a as u32, b as u32]);
-        out.construction.extend(named[a].iter().chain(&named[b]).map(|&v| v as f32));
+        out.construction.extend(origin::p32(named[a]));
+        out.construction.extend(origin::p32(named[b]));
     }
     Built { shape: Some(shape), curve: true, kind: l.kind_label(), locus: Some(out), ..Default::default() }
 }
@@ -5297,11 +5357,11 @@ fn draw_excluded(ex: &eliminate::excluded::Excluded, l: &locus::Locus, ctx: &Ctx
         if !locus.excluded_lines.is_empty() {
             locus.excluded_lines.extend([f32::NAN; 3]);
         }
-        locus.excluded_lines.extend(part.iter().flat_map(|q| show(*q).map(|v| v as f32)));
+        locus.excluded_lines.extend(part.iter().flat_map(|q| origin::p32(show(*q))));
     }
     for q in &ex.holes {
         data.extend([2.0, 1.0, q[0], q[1]]);
-        holes.extend(show(*q).map(|v| v as f32));
+        holes.extend(origin::p32(show(*q)));
     }
 }
 
@@ -5380,7 +5440,7 @@ fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
         equation::Plot::Points { points, line, .. } => {
             let pts: Vec<[f64; 3]> = points.iter().map(|p| if ctx.flat { [p[0], p[1], 0.0] } else { *p }).collect();
             let inner = if *line {
-                mesh::Mesh { positions: pts.iter().flat_map(|p| p.map(|v| v as f32)).collect(), ..Default::default() }
+                mesh::Mesh { positions: pts.iter().flat_map(|&p| origin::p32(p)).collect(), ..Default::default() }
             } else {
                 system::points_mesh(&pts)
             };
@@ -5999,9 +6059,9 @@ fn plane_by_value(m: &mut mesh::Mesh, f: &eval::Program, dom: mesh::Domain, axis
     let mut nrm = [0.0f32; 3];
     nrm[axis] = 1.0;
     for k in 0..w * w {
-        m.positions.extend([cols[0][k] as f32, cols[1][k] as f32, cols[2][k] as f32]);
+        m.positions.extend(origin::p32([cols[0][k], cols[1][k], cols[2][k]]));
         // 平面に垂直な向きの格子線は引かない（平面が格子線の位置にあると、面全体が点々の線になる）
-        let mut g = [cols[0][k] as f32, cols[1][k] as f32, cols[2][k] as f32];
+        let mut g = origin::p32([cols[0][k], cols[1][k], cols[2][k]]);
         g[axis] = mesh::NO_GRID;
         m.grid_coords.extend(g);
         m.normals.extend(nrm);
@@ -6134,7 +6194,7 @@ pub fn field_mode_reset() {
 /// 切り口の線の縦の座標も 0 にする（2D の頂点は、どれも縦 = 0 の平面に置く）
 fn flat_finish(mut m: mesh::Mesh, curve: bool, slice: bool, pos: f64) -> mesh::Mesh {
     if slice && !curve {
-        let mut s = mesh::slice_mesh(&m, pos as f32);
+        let mut s = mesh::slice_mesh(&m, origin::pos32(pos, 2));
         if pos != 0.0 {
             for z in s.positions.iter_mut().skip(2).step_by(3).filter(|z| z.is_finite()) {
                 *z = 0.0;
@@ -6153,7 +6213,7 @@ fn lift_to_slice(lists: &mut [&mut Vec<f32>], pos: f64) {
     }
     for v in lists.iter_mut() {
         for z in v.iter_mut().skip(2).step_by(3).filter(|z| z.is_finite()) {
-            *z = pos as f32;
+            *z = origin::pos32(pos, 2);
         }
     }
 }
@@ -6171,7 +6231,7 @@ fn append_visible_holes(
             p[2] = 0.0;
         }
         if (0..3).all(|i| (flat && i == 2) || (dom.lo[i]..=dom.hi[i]).contains(&p[i])) {
-            let p = p.map(|v| v as f32);
+            let p = origin::p32(p);
             if !holes.chunks_exact(3).any(|q| (0..3).all(|i| (p[i] - q[i]).abs() <= (size * 1e-7) as f32)) {
                 holes.extend(p);
             }
@@ -6180,7 +6240,7 @@ fn append_visible_holes(
 }
 
 fn line_in_axes(positions: &[f32], space: &equation::Space) -> Vec<f64> {
-    let points = positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]);
+    let points = positions.chunks_exact(3).map(origin::abs3);
     mesh::points_in_axes(points, space.axes, &space.slice)
 }
 
@@ -6191,7 +6251,7 @@ fn project_dashed(
         return Vec::new();
     }
     let points = positions.chunks_exact(dims).flat_map(|p| {
-        let mut q = view.apply(p).map(|v| v as f32);
+        let mut q = origin::p32(view.apply(p));
         if flat && q.iter().all(|v| v.is_finite()) {
             q[2] = 0.0;
         }
@@ -6222,14 +6282,14 @@ fn rotated_curve_exclusions(
         (slice || !p.uses_var_index(2)).then(|| (e.clone(), p))
     }).collect();
     let positions = shape.points.chunks_exact(shape.dims)
-        .flat_map(|p| space.axes.map(|a| p[a] as f32)).collect();
+        .flat_map(|p| origin::p32(space.axes.map(|a| p[a]))).collect();
     let local_mesh = mesh::Mesh { positions, ..Default::default() };
     let (crossings, _, all) = mark_excluded(&local_mesh, true, local.iter().map(|(_, p)| p));
     if all {
         return Vec::new();
     }
     let mut marks = holes::curve_exclusions(expr, prog, names, axis, params, dom, &local, slice);
-    marks.extend(crossings.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]));
+    marks.extend(crossings.chunks_exact(3).map(origin::abs3));
     marks
 }
 
@@ -6331,7 +6391,7 @@ fn multi_limit_built(m: &multilimit::MultiLimit, ctx: &Ctx) -> Built {
         let marks: Vec<f32> = m.marks(ctx.flat);
         let axes = if ctx.flat { 2 } else { 3 };
         for p in marks.chunks_exact(3) {
-            if (0..axes).all(|i| (lo[i]..=hi[i]).contains(&f64::from(p[i]))) {
+            if (0..axes).all(|i| (lo[i]..=hi[i]).contains(&origin::abs64(p[i], i))) {
                 b.holes.extend_from_slice(p);
             }
         }
@@ -6528,10 +6588,10 @@ fn trace_geodesics(plot: &equation::Plot, b: &Built, src: &str, params: &eval::P
             // 始点の既定: 表示範囲の中心に一番近い頂点
             let c = [0, 1, 2].map(|a| (dom.lo[a] + dom.hi[a]) / 2.0);
             let nearest = b.inner.positions.chunks_exact(3).filter(|p| p[0].is_finite()).min_by(|p, q| {
-                let d = |v: &[f32]| (0..3).map(|a| (v[a] as f64 - c[a]).powi(2)).sum::<f64>();
+                let d = |v: &[f32]| (0..3).map(|a| (origin::abs64(v[a], a) - c[a]).powi(2)).sum::<f64>();
                 d(p).total_cmp(&d(q))
             });
-            let Some(def) = nearest.map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]) else { return Ok(Vec::new()) };
+            let Some(def) = nearest.map(origin::abs3) else { return Ok(Vec::new()) };
             for s in combos(&def) {
                 for &th in &thetas {
                     for &len in &lengths {
@@ -6565,7 +6625,7 @@ fn trace_geodesics(plot: &equation::Plot, b: &Built, src: &str, params: &eval::P
             }
             for (q, n) in p.points.iter().zip(&p.normals) {
                 let d = to_display([0, 1, 2].map(|a| q[a] + side * eps * n[a]));
-                out.extend(d.map(|v| v as f32));
+                out.extend(origin::p32(d));
             }
         }
     }
@@ -6661,7 +6721,7 @@ fn apply_curvature(plot: &equation::Plot, b: &mut Built, which: curvature::Which
     let values = match plot {
         P::Explicit { axis, prog, rotated: false, .. } => {
             let (ua, va) = equation::others(*axis);
-            let uv: Vec<[f64; 2]> = b.inner.positions.chunks_exact(3).map(|p| [p[ua] as f64, p[va] as f64]).collect();
+            let uv: Vec<[f64; 2]> = b.inner.positions.chunks_exact(3).map(|p| [origin::abs64(p[ua], ua), origin::abs64(p[va], va)]).collect();
             let v = curvature::graph(prog, &uv, scale, which);
             b.inner.complex = curvature::as_vertex_values(&v);
             v
@@ -6678,7 +6738,7 @@ fn apply_curvature(plot: &equation::Plot, b: &mut Built, which: curvature::Which
         }
         P::Implicit { prog, .. } => {
             let of = |m: &mesh::Mesh| -> Vec<f64> {
-                let pts: Vec<[f64; 3]> = m.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+                let pts: Vec<[f64; 3]> = m.positions.chunks_exact(3).map(origin::abs3).collect();
                 curvature::implicit(prog, &pts, scale, which)
             };
             let v = of(&b.inner);
@@ -7013,7 +7073,7 @@ fn measure_dimension(
         (None, Some((pts, false))) => (boxdim::box_dimension_points(pts, dims), 0.0),
         (None, None) if escape_drawn => (Err("次元を測れません".to_string()), 0.0),
         (None, None) => {
-            let pts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|c| [f64::from(c[0]), f64::from(c[1]), 0.0]).collect();
+            let pts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|c| [origin::abs64(c[0], 0), origin::abs64(c[1], 1), 0.0]).collect();
             (boxdim::box_dimension_mesh_curve(&pts, view), 0.0)
         }
     };
@@ -7137,9 +7197,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let source = std::mem::take(&mut b.inner.positions);
             if let Some(value) = report.finite_value() {
                 if ctx.flat {
-                    let y = value as f32;
-                    let [lo, hi] = [ctx.dom.lo[0] as f32, ctx.dom.hi[0] as f32];
-                    b.inner.positions.extend([lo, y, 0.0, hi, y, 0.0]);
+                    b.inner.positions.extend(origin::xy32(ctx.dom.lo[0], value));
+                    b.inner.positions.extend(origin::xy32(ctx.dom.hi[0], value));
                 } else {
                     let mut level = build(&equation::constant_plot(value, ctx.space)?, ctx)?;
                     level.kind = b.kind;
@@ -7238,6 +7297,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         // （mod(x, 2) + mod(y, 2) + mod(z, 2) = 2 で 2 割欠けた）
         P::Implicit { local: Some(lp), .. } if ctx.local => {
             let ext = rotated_domain(space, dom);
+            // 回す前の形は、基準点を引かずに作る（回す前の座標は画面の座標ではない。[`mesh::LocalMesh::project`] が回してから引く）
+            let _zero = origin::Scope::enter([0.0; 3]);
             let mut m = mesh::in_inscribed_ball(|| {
                 mesh::implicit_solid_opt(lp, ext, ctx.implicit_resolution, &[], 0, mesh::Refine::Light)
             });
@@ -7252,6 +7313,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let ext = rotated_domain(space, dom);
             // 面の型（文書 11 の BD4）も、止まったときと同じに（回す前の不等式の「かつ」で）
             let typing = boundary::faces::face_types_on().then(|| boundary::FaceTyping::new(boundary::SetScene::from_cuts(&lr.cuts, strict), &ext));
+            // 回す前の形は、基準点を引かずに作る（陰関数の上と同じ）
+            let _zero = origin::Scope::enter([0.0; 3]);
             let mut m = fit_to_shape(ext, ctx.implicit_resolution, |d| {
                 system::region_faces_typed(&lr.cuts, strict, &lr.faces, d, ctx.implicit_resolution, ctx.resolution, ctx.implicit_refine, ctx.refine, typing.as_ref())
             });
@@ -7419,7 +7482,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                     let n = ctx.implicit_resolution;
                     let surface = mesh::implicit_solid_opt(prog, dom, n, &[], 0, ctx.implicit_refine);
                     let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
-                    let kept: Vec<[f64; 3]> = m.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+                    let kept: Vec<[f64; 3]> = m.positions.chunks_exact(3).map(origin::abs3).collect();
                     let mut pts = Vec::new();
                     for (i, g) in cuts.iter().enumerate() {
                         if strict.get(i) == Some(&true) {
@@ -7485,7 +7548,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                         let n = 64;
                         for k in 0..=n {
                             let z = dom.lo[2] + (dom.hi[2] - dom.lo[2]) * k as f64 / n as f64;
-                            pos.extend([p[0] as f32, p[1] as f32, z as f32]);
+                            pos.extend(origin::p32([p[0], p[1], z]));
                         }
                     }
                     b.inner.positions = pos;
@@ -7568,8 +7631,8 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 set.dims = 3;
                 set.set_view(&dom);
                 let tol = 1e-6 * ctx.size;
-                let on_box = |c: &[f32]| (0..3).any(|a| (c[a] as f64 - dom.lo[a]).abs() <= tol || (c[a] as f64 - dom.hi[a]).abs() <= tol);
-                let verts: Vec<f32> = b.inner.positions.chunks_exact(3).filter(|c| !on_box(c)).flatten().copied().collect();
+                let on_box = |c: &[f32]| (0..3).any(|a| (origin::abs64(c[a], a) - dom.lo[a]).abs() <= tol || (origin::abs64(c[a], a) - dom.hi[a]).abs() <= tol);
+                let verts: Vec<f32> = b.inner.positions.chunks_exact(3).filter(|c| !on_box(c)).flat_map(|c| c.iter().copied()).collect();
                 let r = boundary::probe_3d(&set, &verts, pr.p, pr.metric, 1e-4 * set.size);
                 b.set_probe = probe_info(pr, &r, 3, true);
             }
@@ -8079,7 +8142,7 @@ fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval
         }
         // 曲線の頂点の列（NaN で区切る）のうち、x を挟む隣り合った頂点
         let count = positions.len() / 3;
-        let at = |k: usize, c: usize| positions[3 * k + c] as f64;
+        let at = |k: usize, c: usize| origin::abs64(positions[3 * k + c], c);
         let Some(k) = (0..count.saturating_sub(1)).find(|&k| {
             at(k, 0).is_finite() && at(k + 1, 0).is_finite() && at(k, free) <= x && x <= at(k + 1, free) && at(k, free) < at(k + 1, free)
         }) else {
@@ -8091,8 +8154,8 @@ fn add_narrow_extrema(positions: &mut Vec<f32>, expr: &parser::Expr, prog: &eval
             continue;
         }
         let mut p = [0.0f32; 3];
-        p[free] = x as f32;
-        p[axis] = y as f32;
+        p[free] = origin::pos32(x, free);
+        p[axis] = origin::pos32(y, axis);
         positions.splice(3 * (k + 1)..3 * (k + 1), p);
     }
 }
@@ -8138,12 +8201,12 @@ fn exactly_zero_2d(prog: &eval::Program, dom: mesh::Domain) -> bool {
 /// 2D の曲線 F = 0（切り取る前の線 `whole`、切り取った後の線 `kept`）が、等号つきの不等式 G ≤ 0 の境目 G = 0 に接するだけの点
 /// （[`system::tangent_points`]）のうち、ほかの不等式も満たし、残った曲線から 2 マスより離れたもの
 fn inequality_touches_2d(eq: &eval::Program, cuts: &[eval::Program], strict: &[bool], whole: &[f32], kept: &[f32], dom: mesh::Domain, n: usize) -> Vec<[f64; 3]> {
-    let points: Vec<[f64; 3]> = whole.chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [p[0] as f64, p[1] as f64, 0.0]).collect();
+    let points: Vec<[f64; 3]> = whole.chunks_exact(3).filter(|p| p[0].is_finite()).map(origin::abs3).collect();
     if points.is_empty() {
         return Vec::new();
     }
     let h = (0..2).map(|a| (dom.hi[a] - dom.lo[a]) / n.max(2) as f64).fold(f64::INFINITY, f64::min);
-    let rest: Vec<[f64; 2]> = kept.chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [p[0] as f64, p[1] as f64]).collect();
+    let rest: Vec<[f64; 2]> = kept.chunks_exact(3).filter(|p| p[0].is_finite()).map(|p| [origin::abs64(p[0], 0), origin::abs64(p[1], 1)]).collect();
     let mut out: Vec<[f64; 3]> = Vec::new();
     for (g, &s) in cuts.iter().zip(strict) {
         if s {
@@ -8242,7 +8305,7 @@ fn mark_excluded<'a>(mesh: &mesh::Mesh, curve: bool, hs: impl Iterator<Item = &'
     if hs.peek().is_none() {
         return (Vec::new(), Vec::new(), false);
     }
-    let pts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let pts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(origin::abs3).collect();
     let eval_at = |h: &eval::Program, q: &[[f64; 3]]| -> Vec<f64> {
         let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| q.iter().map(|p| p[c]).collect());
         let mut out = vec![num_complex::Complex64::new(0.0, 0.0); q.len()];
@@ -8312,7 +8375,7 @@ fn mark_excluded<'a>(mesh: &mesh::Mesh, curve: bool, hs: impl Iterator<Item = &'
                 found.push(if fa == fb { a } else { lerp(a, b, fa / (fa - fb)) });
             }
             for p in found.into_iter().take(500) {
-                holes.extend(p.map(|x| x as f32));
+                holes.extend(origin::p32(p));
             }
         } else {
             for t in mesh.indices.chunks_exact(3) {
@@ -8328,7 +8391,9 @@ fn mark_excluded<'a>(mesh: &mesh::Mesh, curve: bool, hs: impl Iterator<Item = &'
                     }
                 }
                 if let [a, b] = cross[..] {
-                    dashed.extend([a[0] as f32, a[1] as f32, a[2] as f32, b[0] as f32, b[1] as f32, b[2] as f32, f32::NAN, f32::NAN, f32::NAN]);
+                    dashed.extend(origin::p32(a));
+                    dashed.extend(origin::p32(b));
+                    dashed.extend([f32::NAN; 3]);
                 }
             }
         }
@@ -8386,8 +8451,8 @@ fn bounds(positions: &[f32]) -> Option<([f64; 3], [f64; 3])> {
     for p in positions.chunks_exact(3) {
         if p.iter().all(|v| v.is_finite()) {
             for a in 0..3 {
-                lo[a] = lo[a].min(p[a] as f64);
-                hi[a] = hi[a].max(p[a] as f64);
+                lo[a] = lo[a].min(origin::abs64(p[a], a));
+                hi[a] = hi[a].max(origin::abs64(p[a], a));
             }
         }
     }
@@ -8478,6 +8543,8 @@ impl Shape {
     ) -> Result<MeshResult, JsError> {
         let start = timing::now_ms();
         timing::reset();
+        // 頂点を送る基準点（文書 3 の K0。plot と同じ決まり）
+        let _origin = origin::Scope::enter(origin::choose(domain, self.flat));
         // 2D の切り口の位置（[`flat_position`]。plot と同じく、この 1 回だけ）。媒介変数表示の形は、射影した後でこの平面で切る
         let pos = take_flat_pos();
         let pos = if self.flat && self.flat_slice { pos } else { 0.0 };
@@ -8606,6 +8673,7 @@ impl Shape {
         MeshResult {
             locus: LocusMesh::default(),
             inner,
+            origin: origin::origin(),
             flat: self.flat,
             flat_slice: self.flat_slice,
             // 点を作ってから切る形（曲面）なら、切り口の位置による
@@ -8728,6 +8796,8 @@ impl Shape {
 pub struct CapSource {
     inner: Vec<mesh::Field>,
     dom: mesh::Domain,
+    /// ふたの頂点が引く基準点（元の結果の `origin`。文書 3 の K0）
+    origin: [f64; 3],
 }
 
 #[wasm_bindgen]
@@ -8746,6 +8816,7 @@ impl CapSource {
         }
         let start = timing::now_ms();
         timing::reset();
+        let _origin = origin::Scope::enter(self.origin);
         let cut = (axis >= 0).then_some((axis as usize, pos, keep_below));
         let mut parts = Vec::new();
         for f in &self.inner {
@@ -8762,6 +8833,7 @@ impl CapSource {
         Ok(MeshResult {
             locus: LocusMesh::default(),
             inner,
+            origin: self.origin,
             kind: String::new(),
             params: Vec::new(),
             curve: false,

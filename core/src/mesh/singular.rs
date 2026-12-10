@@ -289,7 +289,7 @@ pub(crate) fn sharpen_singularities(mesh: &mut Mesh, prog: &Program, h: f64) -> 
     if prog.vars().len() != 3 || mesh.indices.is_empty() || !mesh.complex.is_empty() || !mesh.grid_coords.is_empty() || !(h > 0.0) {
         return Vec::new();
     }
-    let pos: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let pos: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(crate::origin::abs3).collect();
     // 1. 頂点ごとに、周りの三角形の向き（単位ベクトル）の平均の長さを見る。向きがそろっていれば 1 に近く、
     //    急に折れている所（丸まった交わり・尖った点）では短くなる。辺の表を作らないので、三角形が多い式でも軽い
     let mut sum = vec![[0.0f64; 3]; pos.len()];
@@ -434,7 +434,7 @@ pub(crate) fn sharpen_singularities(mesh: &mut Mesh, prog: &Program, h: f64) -> 
         }
         let id = found.unwrap_or_else(|| {
             let id = (mesh.positions.len() / 3) as u32;
-            mesh.positions.extend(p.map(|x| x as f32));
+            mesh.positions.extend(crate::origin::p32(p));
             mesh.normals.extend_from_slice(&[0.0; 3]);
             made.entry(k).or_default().push((id, p));
             id
@@ -450,7 +450,7 @@ pub(crate) fn sharpen_singularities(mesh: &mut Mesh, prog: &Program, h: f64) -> 
         let mut cols: Vec<(u32, Vec<Option<u32>>)> = Vec::new();
         for (&v, &pv) in &proj_id {
             let a = pos[v as usize];
-            let p = [0, 1, 2].map(|c| mesh.positions[3 * pv as usize + c] as f64);
+            let p = [0, 1, 2].map(|c| crate::origin::abs64(mesh.positions[3 * pv as usize + c], c));
             let k = (norm([0, 1, 2].map(|c| p[c] - a[c])) / h).ceil().max(1.0) as usize;
             let mut col = vec![Some(v)];
             for j in 1..k {
@@ -466,7 +466,7 @@ pub(crate) fn sharpen_singularities(mesh: &mut Mesh, prog: &Program, h: f64) -> 
         let mut slot: crate::adaptive::HashMap<(u32, usize), u32> = Default::default();
         for ((v, j), q) in owner.into_iter().zip(projected) {
             let id = (mesh.positions.len() / 3) as u32;
-            mesh.positions.extend(q.map(|x| x as f32));
+            mesh.positions.extend(crate::origin::p32(q));
             mesh.normals.extend_from_slice(&[0.0; 3]);
             slot.insert((v, j), id);
         }
@@ -569,7 +569,9 @@ pub(crate) fn trace_singular_lines(mesh: &mut Mesh, prog: &Program, h: f64, dom:
                 visited.insert(k, ());
                 if whisker {
                     if let Some(a) = prev_whisker {
-                        lines.extend([a[0] as f32, a[1] as f32, a[2] as f32, q[0] as f32, q[1] as f32, q[2] as f32, f32::NAN, f32::NAN, f32::NAN]);
+                        lines.extend(crate::origin::p32(a));
+                        lines.extend(crate::origin::p32(q));
+                        lines.extend([f32::NAN; 3]);
                     }
                     prev_whisker = Some(q);
                 } else {

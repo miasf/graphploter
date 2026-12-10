@@ -313,7 +313,7 @@ pub fn trace(e: &Epicycles, t0: f64, t1: f64, points: usize) -> Vec<f32> {
             term = e.coeffs.iter().map(|&(k, c)| c * C::from_polar(1.0, k as f64 * t)).collect();
         }
         let z: C = term.iter().sum();
-        out.extend([z.re as f32, z.im as f32, 0.0]);
+        out.extend(crate::origin::xy32(z.re, z.im));
         term.iter_mut().zip(&step).for_each(|(a, w)| *a *= w);
     }
     out
@@ -330,7 +330,7 @@ pub fn arms(e: &Epicycles, tau: f64) -> (Vec<f32>, [f64; 2]) {
             let r = c.norm();
             for j in 0..=CIRCLE_POINTS {
                 let p = center + C::from_polar(r, 2.0 * PI * j as f64 / CIRCLE_POINTS as f64);
-                out.extend([p.re as f32, p.im as f32, 0.0]);
+                out.extend(crate::origin::xy32(p.re, p.im));
             }
             out.extend(nan);
         }
@@ -340,7 +340,7 @@ pub fn arms(e: &Epicycles, tau: f64) -> (Vec<f32>, [f64; 2]) {
     // c₀ が 0 なら原点からの腕は長さ 0 なので入れない（ペン先と同じく点に見えるのを避ける）
     let start = if chain[1] == chain[0] { 1 } else { 0 };
     for p in &chain[start..] {
-        out.extend([p.re as f32, p.im as f32, 0.0]);
+        out.extend(crate::origin::xy32(p.re, p.im));
     }
     out.extend(nan);
     (out, [center.re, center.im])

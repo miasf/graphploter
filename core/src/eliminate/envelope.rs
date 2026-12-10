@@ -414,7 +414,7 @@ impl Sweep {
 
 fn push(mesh: &mut Mesh, p: [f64; 2]) -> u32 {
     let k = (mesh.positions.len() / 3) as u32;
-    mesh.positions.extend_from_slice(&[p[0] as f32, p[1] as f32, 0.0]);
+    mesh.positions.extend_from_slice(&crate::origin::xy32(p[0], p[1]));
     k
 }
 
@@ -437,10 +437,10 @@ fn chain(segments: &[[(usize, usize); 2]], at: &HashMap<(usize, usize), [f64; 2]
             let p = at[k];
             if j > 0 {
                 for r in between(at[&line[j - 1]], p) {
-                    out.extend_from_slice(&[r[0] as f32, r[1] as f32, 0.0]);
+                    out.extend_from_slice(&crate::origin::xy32(r[0], r[1]));
                 }
             }
-            out.extend_from_slice(&[p[0] as f32, p[1] as f32, 0.0]);
+            out.extend_from_slice(&crate::origin::xy32(p[0], p[1]));
         }
     };
     // 端（つながる線分が 1 本の点）から始めて、それから輪

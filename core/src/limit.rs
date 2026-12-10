@@ -118,7 +118,7 @@ impl Report {
         }
         let left = self.left.value();
         let right = self.right.value();
-        let point = |y: f64| [self.target as f32, y as f32, 0.0];
+        let point = |y: f64| crate::origin::xy32(self.target, y);
         for v in [left, right].into_iter().flatten().filter(|v| v.is_finite()) {
             if self.defined.is_none_or(|at| !close(at, v)) && !holes.chunks_exact(3).any(|p| p == point(v)) {
                 holes.extend(point(v));

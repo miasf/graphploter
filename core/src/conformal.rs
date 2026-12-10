@@ -447,8 +447,8 @@ pub fn grid(c: &Conformal, ranges: [f64; 4], span: f64) -> Grid {
             let flush = |run: &mut Vec<(C, C)>, src: &mut Vec<f32>, dst: &mut Vec<f32>| {
                 if run.len() >= 2 {
                     for &(z, w) in run.iter() {
-                        src.extend([z.re as f32, z.im as f32, 0.0]);
-                        dst.extend([w.re as f32, w.im as f32, 0.0]);
+                        src.extend(crate::origin::xy32(z.re, z.im));
+                        dst.extend(crate::origin::xy32(w.re, w.im));
                     }
                     src.extend([f32::NAN; 3]);
                     dst.extend([f32::NAN; 3]);

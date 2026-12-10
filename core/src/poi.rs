@@ -240,8 +240,8 @@ fn implicit_points_opt(f: &Expr, shown: &[String; 3], r: [f64; 4], params: &Para
     let mut prev: Option<usize> = None;
     for q in curve.positions.chunks_exact(3) {
         if q[0].is_finite() && q[1].is_finite() {
-            vx.push(q[0] as f64);
-            vy.push(q[1] as f64);
+            vx.push(crate::origin::abs64(q[0], 0));
+            vy.push(crate::origin::abs64(q[1], 1));
             let k = vx.len() - 1;
             if let Some(p) = prev {
                 segs.push((p, k));
@@ -1056,8 +1056,8 @@ fn implicit_pair(fa: &(Expr, [String; 2]), fb: &(Expr, [String; 2]), params: &Pa
     let mut prev: Option<usize> = None;
     for q in curve.positions.chunks_exact(3) {
         if q[0].is_finite() && q[1].is_finite() {
-            vx.push(q[0] as f64);
-            vy.push(q[1] as f64);
+            vx.push(crate::origin::abs64(q[0], 0));
+            vy.push(crate::origin::abs64(q[1], 1));
             let k = vx.len() - 1;
             if let Some(p) = prev {
                 segs.push((p, k));

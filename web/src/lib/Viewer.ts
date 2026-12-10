@@ -43,6 +43,7 @@ import type { CapData, CutRequest, Domain, LocusData, MeshData, ParamSpan, PlotS
 import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
 import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
+import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -1090,6 +1091,30 @@ export class Viewer {
   /** 式ごとの、注目する点（[x, y, z, 種類, 塗り, 相手, …]。1 点 POI_STRIDE 個）と、曲線の点の列（途切れる所に NaN） */
   private poiData = new Map<number, Float64Array>()
   private curvePts = new Map<number, Float32Array>()
+  /**
+   * 式ごとの、頂点を送る基準点（文書 3 の K0。MeshData.origin。0 の行は入れない）。結果の座標の Float32Array は全部この点からの差なので、
+   * それから作った物（曲面の group・曲線・添えの線・穴の印など）は position をこの点にする（three.js は位置を f64 で合成する）
+   */
+  private plotOrigins = new Map<number, Origin>()
+
+  /** 式 id の結果の座標から作った物 obj を、基準点に置く（基準点が 0 の行では何もしない。文書 3 の K0） */
+  private atOrigin(id: number, obj: THREE.Object3D) {
+    const o = this.plotOrigins.get(id)
+    if (!o) return
+    obj.position.set(o[0], o[1], o[2])
+    obj.userData.origin = o
+  }
+
+  /**
+   * 画面の側で、元の座標（f64）から点・線の Float32Array を作るときの基準点（表示範囲・2D の計算する範囲から、計算エンジンと同じ決まり。
+   * ふつうの表示範囲では 0 で、そのときは引かない。文書 3 の K0）
+   */
+  private viewAnchor(): Origin {
+    const r = this.planeRect()
+    const d = this.domain
+    if (!r || !d) return [0, 0, 0]
+    return chooseOrigin({ ...r, zmin: d.zmin, zmax: d.zmax }, this.flat)
+  }
   /** 押した点の印（3D は球、2D は平らな円） */
   private pickMarker: THREE.Mesh | THREE.Points | null = null
   /** 押した点の印の色（2D・3D を切り替えたとき作り直すため） */
@@ -1563,10 +1588,13 @@ export class Viewer {
     if (!poi) return
     const S = POI_STRIDE
     const n = Math.floor(poi.length / S)
+    // 注目する点は元の座標（f64）。表示範囲の基準点からの差で持つ（文書 3 の K0。ふつうは 0 で、引かない）
+    const a = this.viewAnchor()
+    const far = !isZeroOrigin(a)
     if (this.flat) {
       const dots = makeFlatDots(
         Array.from({ length: n }, (_, i) => ({
-          p: [poi[S * i], poi[S * i + 1], 0] as [number, number, number],
+          p: (far ? [poi[S * i] - a[0], poi[S * i + 1] - a[1], 0] : [poi[S * i], poi[S * i + 1], 0]) as [number, number, number],
           px: this.poiStates.has(i) ? DOT_PX.active : DOT_PX.poi,
           filled: poi[S * i + 4] !== 0,
           color: POI_COLOR,
@@ -1575,6 +1603,7 @@ export class Viewer {
         this.theme.background,
         1e6 - 1,
       )
+      if (far) dots.position.set(a[0], a[1], 0)
       this.root.add(dots)
       this.poiDots = dots
       this.dirty = true
@@ -1586,10 +1615,12 @@ export class Viewer {
     const r = this.markRadius(0.008)
     const m = new THREE.Matrix4()
     for (let i = 0; i < n; i++) {
-      m.makeScale(r, r, r).setPosition(poi[S * i], poi[S * i + 1], this.flat ? 0.0005 : poi[S * i + 2])
+      if (far) m.makeScale(r, r, r).setPosition(poi[S * i] - a[0], poi[S * i + 1] - a[1], this.flat ? 0.0005 : poi[S * i + 2] - a[2])
+      else m.makeScale(r, r, r).setPosition(poi[S * i], poi[S * i + 1], this.flat ? 0.0005 : poi[S * i + 2])
       dots.setMatrixAt(i, m)
     }
     dots.instanceMatrix.needsUpdate = true
+    if (far) dots.position.set(a[0], a[1], a[2])
     this.root.add(dots)
     this.poiDots = dots
     this.dirty = true
@@ -2668,7 +2699,7 @@ export class Viewer {
     }
     // 広げた先（横の軸の上。D10）は表示範囲で決まるので、決め直して組み立て直す（IV5）
     for (const [id, k] of this.curtains) {
-      k.target = this.unrollTargetOf(k.c, k.inPlane)
+      k.target = this.unrollTargetOf(k.c, k.inPlane, this.plotOrigins.get(id))
       if (k.mu > 0) this.rebuildCurtain(id, true)
     }
     for (const e of this.extras.values()) this.placeDots(e.dots)
@@ -4023,16 +4054,22 @@ export class Viewer {
     const yTicks = axisTicks(d.ymin, d.ymax)
     const zTicks = axisTicks(d.zmin, d.zmax)
     const steps = [xTicks.step, yTicks.step, zTicks.step]
+    // 線の頂点は表示範囲の基準点からの差で持つ（文書 3 の K0。32 ビットの頂点で、中心が大きく幅が小さい範囲でも線がずれない。ふつうは 0）
+    const [ax, ay, az] = chooseOrigin(d, this.flat)
+    const anchored = ax !== 0 || ay !== 0 || az !== 0
     const pts: number[] = []
     for (const x of xTicks.grid) {
-      pts.push(x, d.ymin, zFloor, x, d.ymax, zFloor)
+      if (anchored) pts.push(x - ax, d.ymin - ay, zFloor - az, x - ax, d.ymax - ay, zFloor - az)
+      else pts.push(x, d.ymin, zFloor, x, d.ymax, zFloor)
     }
     for (const y of yTicks.grid) {
-      pts.push(d.xmin, y, zFloor, d.xmax, y, zFloor)
+      if (anchored) pts.push(d.xmin - ax, y - ay, zFloor - az, d.xmax - ax, y - ay, zFloor - az)
+      else pts.push(d.xmin, y, zFloor, d.xmax, y, zFloor)
     }
     const gridGeo = new THREE.BufferGeometry()
     gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3))
     const floorGrid = new THREE.LineSegments(gridGeo, new THREE.LineBasicMaterial({ color: t.grid }))
+    if (anchored) floorGrid.position.set(ax, ay, az)
     if (!this.flat) {
       // 3D: 床の方眼は、図形よりいつも奥に見せる（最初に描き、深さを書かない）。下から見上げると、床（z = 0）は上の図形より手前にあるので、
       // 深さのとおりに描くと方眼が図形の上に重なって、図形にひびが入ったように見えた（floor(x) + floor(y) + floor(z) = 0 の立方体）。
@@ -4056,8 +4093,11 @@ export class Viewer {
     ]
     if (this.flat) axes.pop() // 2D 表示では縦の軸は無い
     for (const [i, [a, b, color, name]] of axes.entries()) {
-      const g = new THREE.BufferGeometry().setFromPoints([a, b])
-      this.frame.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color })))
+      const anchor = new THREE.Vector3(ax, ay, az)
+      const g = new THREE.BufferGeometry().setFromPoints(anchored ? [a.clone().sub(anchor), b.clone().sub(anchor)] : [a, b])
+      const axis = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color }))
+      if (anchored) axis.position.copy(anchor)
+      this.frame.add(axis)
       const end = b.clone().add(b.clone().sub(a).normalize().multiplyScalar(steps[i] * 0.4))
       this.frame.add(label(name, 'axis-name', end))
     }
@@ -4198,7 +4238,7 @@ export class Viewer {
     // 広げている（IV5）なら、覚えている μ・upTo で組み立てる（進み具合などで作り直しても、広げたまま）
     const curtain =
       style.curtain && mesh.curve && mesh.complexValues.length === mesh.positions.length ? buildCurtain(mesh.positions, mesh.complexValues, style.curtain.e, 3) : null
-    const state = curtain ? this.curtainState(id, curtain, style.curtain!.inPlane === true) : null
+    const state = curtain ? this.curtainState(id, curtain, style.curtain!.inPlane === true, isZeroOrigin(mesh.origin) ? undefined : mesh.origin) : null
     const edge = state ? this.curtainData(mesh, state) : null
     if (edge) mesh = edge.mesh
     const source = (mesh.target?.length === mesh.positions.length || mesh.limitSourceTarget)
@@ -4227,15 +4267,16 @@ export class Viewer {
   private unrolls = new Map<number, { mu: number; upTo: number }>()
 
   /** 節の列から作った幕の、今の組み立て方（2D 表示で平らか・広げた先・μ・upTo） */
-  private curtainState(id: number, c: Curtain, inPlane: boolean): CurtainState {
+  private curtainState(id: number, c: Curtain, inPlane: boolean, origin?: Origin): CurtainState {
     const u = this.unrolls.get(id)
-    return { c, inPlane, flat: this.flat && Math.abs(c.e[2]) > 1 - 1e-9, target: this.unrollTargetOf(c, inPlane), mu: u?.mu ?? 0, upTo: u?.upTo ?? 1 }
+    return { c, inPlane, flat: this.flat && Math.abs(c.e[2]) > 1 - 1e-9, target: this.unrollTargetOf(c, inPlane, origin), mu: u?.mu ?? 0, upTo: u?.upTo ?? 1 }
   }
 
-  /** 広げた先（D10）: 表示範囲から決める */
-  private unrollTargetOf(c: Curtain, inPlane: boolean): UnrollTarget | null {
+  /** 広げた先（D10）: 表示範囲から決める。節は基準点 o からの差なので、表示範囲も o を引いて（文書 3 の K0） */
+  private unrollTargetOf(c: Curtain, inPlane: boolean, o?: Origin): UnrollTarget | null {
     const d = this.domain
     if (!d) return null
+    if (o) return unrollTarget(c, inPlane, [d.xmin - o[0], d.ymin - o[1], d.zmin - o[2]], [d.xmax - o[0], d.ymax - o[1], d.zmax - o[2]])
     return unrollTarget(c, inPlane, [d.xmin, d.ymin, d.zmin], [d.xmax, d.ymax, d.zmax])
   }
 
@@ -4249,7 +4290,8 @@ export class Viewer {
     const p = this.plots.get(id)
     if (p?.kind !== 'surface' || !this.styles.get(id)?.heightColor) return undefined
     const r = p.grid.uHeatRange.value
-    return Math.max(Math.abs(r.x), Math.abs(r.y))
+    const s = this.heatShift.get(id) ?? 0
+    return Math.max(Math.abs(r.x + s), Math.abs(r.y + s))
   }
 
   /**
@@ -4489,6 +4531,8 @@ export class Viewer {
       const strokes = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial(appearance))
       const points = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ ...appearance, size: 3, sizeAttenuation: false }))
       strokes.raycast = points.raycast = () => {}
+      this.atOrigin(id, strokes)
+      this.atOrigin(id, points)
       this.root.add(strokes, points)
       trail = { kind: 'curve', lines: strokes, dots: points, frames: [], angles, center, at: now }
       this.rotationTrails.set(id, trail)
@@ -4640,6 +4684,12 @@ export class Viewer {
   private applyPlot(id: number, mesh: MeshData, style: PlotStyle) {
     this.sceneChanged = true
     this.notMotion = true
+    // 頂点を送る基準点（文書 3 の K0）。下で作る物（添えの線・穴の印など）は、これを見て position を決める
+    if (isZeroOrigin(mesh.origin)) this.plotOrigins.delete(id)
+    else this.plotOrigins.set(id, mesh.origin!)
+    // 2D の塗り分け・高さの色の値（格子用の座標の 3 つ目）は、格子用の座標が無ければ頂点の z（基準点の縦からの差）
+    if (!this.flat && mesh.gridCoords.length === 0 && mesh.origin && mesh.origin[2] !== 0) this.heatShift.set(id, mesh.origin[2])
+    else this.heatShift.delete(id)
     const old = this.plots.get(id)
     const kind = mesh.curve ? 'curve' : 'surface'
     // 同じ種類なら、材質（シェーダー）はそのまま使い、形のデータだけ差し替える。
@@ -4686,6 +4736,15 @@ export class Viewer {
     if (plot) {
       plot.isLimit = mesh.isLimit
       plot.faint = mesh.faint
+      // 基準点（文書 3 の K0）。作り直さずに使い回す物は、前の基準点から置き直す。縦は applyLift が持ち上げと一緒に決める
+      const obj = plot.kind === 'surface' ? plot.group : plot.line
+      const o = this.plotOrigins.get(id)
+      if (o || obj.userData.origin) {
+        obj.position.x = o?.[0] ?? 0
+        obj.position.y = o?.[1] ?? 0
+        if (o) obj.userData.origin = o
+        else delete obj.userData.origin
+      }
     }
     this.updateStencil(id)
     this.setLimitSource(id, mesh.limitSource)
@@ -4932,6 +4991,8 @@ export class Viewer {
     if (cls) group.add(dot(5 * this.basePixelRatio, 0x111111, 10), dot(3 * this.basePixelRatio, 0xffffff, 11, true))
     else group.add(dot(5 * this.basePixelRatio, 0x111111, 10), dot(2.5 * this.basePixelRatio, 0xffffff, 11))
     group.visible = this.styles.get(id)?.visible !== false
+    // かたまりの位置は基準点からの差（文書 3 の K0）
+    this.atOrigin(id, group)
     const b = { group, geo, data, n, frame }
     this.blobs.set(id, b)
     this.placeBlobs(b)
@@ -5746,6 +5807,12 @@ export class Viewer {
       p.group.add(p.cap)
       this.setStyle(id, style)
     }
+    // ふたは曲面の group の中: ふたを作った結果の基準点と、曲面の基準点の差に置く（文書 3 の K0。ふつうはどちらも 0）
+    const po = this.plotOrigins.get(id)
+    const co = cap.origin
+    if (po || co || p.cap.position.lengthSq() > 0) {
+      p.cap.position.set((co?.[0] ?? 0) - (po?.[0] ?? 0), (co?.[1] ?? 0) - (po?.[1] ?? 0), (co?.[2] ?? 0) - (po?.[2] ?? 0))
+    }
   }
 
   /** 媒介変数表示の立体のステンシルのふたを、切っているなら作り、切っていないなら消す */
@@ -5815,11 +5882,14 @@ export class Viewer {
     const lo = [d.xmin, d.ymin, d.zmin]
     const hi = [d.xmax, d.ymax, d.zmax]
     const [a, b] = [0, 1, 2].filter((k) => k !== cut.axis)
+    // 曲面の group は基準点に置いてある（文書 3 の K0）ので、その差で
+    const po = this.plotOrigins.get(id)
     const corner = (u: number, v: number) => {
       const q = [0, 0, 0]
       q[cut.axis] = cut.pos
       q[a] = u ? hi[a] : lo[a]
       q[b] = v ? hi[b] : lo[b]
+      if (po) for (let k = 0; k < 3; k++) q[k] -= po[k]
       return q
     }
     const nrm = [0, 0, 0]
@@ -5907,7 +5977,8 @@ export class Viewer {
     this.applyValueRange(grid, mesh)
     grid.uHeat.value = mesh.heat ? 1 : 0
     grid.uNoBackShade.value = this.flat ? 1 : 0
-    if (this.domain) grid.uHeatRange.value.set(this.domain.zmin, this.domain.zmax)
+    const hs = this.heatShift.get(id) ?? 0
+    if (this.domain) grid.uHeatRange.value.set(this.domain.zmin - hs, this.domain.zmax - hs)
     this.plots.set(id, {
       kind: 'surface',
       group,
@@ -5978,8 +6049,10 @@ export class Viewer {
     const d = this.domain
     if (d) {
       const r = hc ? this.heightRangeOf(style?.heightRangeOf ?? id, hc === 'signed') : null
-      if (r) g.uHeatRange.value.set(r[0], r[1])
-      else g.uHeatRange.value.set(d.zmin, d.zmax)
+      // 範囲は元の座標の値。シェーダーが比べる値は基準点の縦からの差（文書 3 の K0）
+      const s = this.heatShift.get(id) ?? 0
+      if (r) g.uHeatRange.value.set(r[0] - s, r[1] - s)
+      else g.uHeatRange.value.set(d.zmin - s, d.zmax - s)
     }
     this.applyBands(g, style)
     // 2D の平らな幕の縁の線（値の色）も、面と同じ範囲で塗り直す（範囲を借りる行が変わった・借りている行が作り直された。IV6）
@@ -5993,11 +6066,21 @@ export class Viewer {
     if (p?.kind !== 'surface' || !d) return null
     const a = p.geo.getAttribute('gridCoord')
     if (!a) return null
+    // 頂点の z が基準点の縦からの差なら、元の座標の値に戻してから（文書 3 の K0）
+    const s = this.heatShift.get(id)
+    if (s) {
+      const arr = a.array as ArrayLike<number>
+      const zs = new Float64Array(Math.floor(arr.length / a.itemSize))
+      for (let i = 0; i < zs.length; i++) zs[i] = arr[i * a.itemSize + 2] + s
+      return heightRange(zs, d.zmin, d.zmax, signed, 1, 0)
+    }
     return heightRange(a.array as ArrayLike<number>, d.zmin, d.zmax, signed, a.itemSize, 2)
   }
 
   /** 持ち上げ λ（行の id → 0〜1。1 の行は入れない。IV3） */
   private lifts = new Map<number, number>()
+  /** 高さの値（格子用の座標の 3 つ目）が元の座標の z から引いた分（頂点の z を使う 3D の曲面の、基準点の縦。文書 3 の K0。0 の行は入れない） */
+  private heatShift = new Map<number, number>()
 
   /**
    * 持ち上げ（文書 12 の IV3）: 3D 表示で、行 id の図形を基準の高さ z₀（liftBase。D8）から縦に λ 倍して描く。
@@ -6021,7 +6104,10 @@ export class Viewer {
     const obj = p.kind === 'surface' ? p.group : p.line
     const l = this.flat ? 1 : liftScale(this.lifts.get(id))
     const z0 = this.domain ? liftBase(this.domain.zmin, this.domain.zmax) : 0
-    const pz = l === 1 ? 0 : (1 - l) * z0
+    // 頂点は基準点の縦 o_z からの差（文書 3 の K0）: 元の座標の z = o_z + 差 を z₀ から λ 倍する
+    const oz = this.plotOrigins.get(id)?.[2] ?? 0
+    const lifted = l === 1 ? 0 : (1 - l) * z0
+    const pz = oz === 0 ? lifted : lifted + l * oz
     if (obj.scale.z === l && obj.position.z === pz) return
     // 頂点は書き換えない。法線は three.js が逆転置の行列で直す。子（境目の線・切り口のふた・回した陰関数の行列）も一緒に動く
     obj.scale.z = l
@@ -6282,7 +6368,9 @@ export class Viewer {
     if (count <= 4096) {
       dots.onBeforeRender = (_r, _s, camera) => {
         const c = camera as THREE.PerspectiveCamera
-        const key = `${c.position.x},${c.position.y},${c.position.z},${c.fov},${this.viewH}`
+        // 基準点（文書 3 の K0）が付いた・変わったときも置き直す（曲線に付ける前に作った点は、付けた後で基準点が分かる）
+        const o = (dots.userData.origin ?? dots.parent?.userData.origin) as Origin | undefined
+        const key = `${c.position.x},${c.position.y},${c.position.z},${c.fov},${this.viewH}${o ? `,${o[0]},${o[1]},${o[2]}` : ''}`
         if (dots.userData.camKey !== key) {
           dots.userData.camKey = key
           this.placeDots(dots)
@@ -6324,6 +6412,11 @@ export class Viewer {
       parent.add(dots)
     }
     dots.visible = old.visible
+    // 基準点からの差で持つ点（文書 3 の K0）は、同じ所に置く
+    if (old.userData.origin) {
+      dots.position.copy(old.position)
+      dots.userData.origin = old.userData.origin
+    }
     this.disposeDots(old)
     return dots
   }
@@ -6345,9 +6438,12 @@ export class Viewer {
     const cam = this.camera
     const perPixel = (2 * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2)) / Math.max(1, this.viewH)
     const cap = 4 * dots.userData.scale * perPixel
+    // 点の位置は、点の物（か親の曲線）の基準点からの差（文書 3 の K0）。カメラも同じ差にする
+    const o = (dots.userData.origin ?? dots.parent?.userData.origin) as Origin | undefined
+    const eye = o ? cam.position.clone().sub(new THREE.Vector3(o[0], o[1], o[2])) : cam.position
     for (let i = 0; i < dots.count; i++) {
       const x = pos[3 * i], y = pos[3 * i + 1], z = pos[3 * i + 2]
-      const dist = Math.hypot(x - cam.position.x, y - cam.position.y, z - cam.position.z)
+      const dist = Math.hypot(x - eye.x, y - eye.y, z - eye.z)
       const ri = Math.min(r, cap * dist)
       m.makeScale(ri, ri, ri).setPosition(x, y, z)
       dots.setMatrixAt(i, m)
@@ -6455,6 +6551,7 @@ export class Viewer {
     line.renderOrder = 5
     const dots = this.makeDots(positions, this.limitDotMaterial, 1, this.theme.text)
     line.add(dots)
+    this.atOrigin(id, line)
     this.limitSources.set(id, { line, dots })
     this.root.add(line)
   }
@@ -6483,6 +6580,7 @@ export class Viewer {
     line.userData.light = light
     const dots = this.makeDots(pts, this.dotMaterial)
     line.add(dots)
+    this.atOrigin(id, line)
     this.extras.set(id, { line, dots })
     this.root.add(line)
     this.dirty = true
@@ -6522,12 +6620,18 @@ export class Viewer {
     const marks: { now?: Dots; named?: Dots; lines?: LineSegments2; excluded?: LineSegments2 } = {}
     const color = style?.color ?? '#2b6cb0'
     if (locus.now) {
-      marks.now = this.makeDotsAt(locus.now.slice(0, 3), () => {
+      // 今の点は元の座標（f64）。表示範囲の基準点からの差で持つ（文書 3 の K0。ふつうは 0）
+      const a = this.viewAnchor()
+      marks.now = this.makeDotsAt([locus.now[0] - a[0], locus.now[1] - a[1], locus.now[2] - a[2]], () => {
         const m = this.dotMaterial()
         m.color.set(color)
         return m
       }, 1.7, color)
       marks.now.renderOrder = 2
+      if (!isZeroOrigin(a)) {
+        marks.now.position.set(a[0], a[1], a[2])
+        marks.now.userData.origin = a
+      }
       this.scene.add(marks.now)
     }
     if (locus.named.length > 0) {
@@ -6536,6 +6640,7 @@ export class Viewer {
         m.color.set(LOCUS_GRAY)
         return m
       }, 1.1, LOCUS_GRAY)
+      this.atOrigin(id, marks.named)
       this.scene.add(marks.named)
     }
     if (locus.construction.length > 0) {
@@ -6546,6 +6651,7 @@ export class Viewer {
       marks.lines = new LineSegments2(geo, mat)
       marks.lines.frustumCulled = false
       marks.lines.raycast = () => {}
+      this.atOrigin(id, marks.lines)
       this.scene.add(marks.lines)
     }
     if (locus.excluded && locus.excluded.length > 0) {
@@ -6559,6 +6665,7 @@ export class Viewer {
       else marks.excluded.geometry.instanceCount = 0
       marks.excluded.frustumCulled = false
       marks.excluded.raycast = () => {}
+      this.atOrigin(id, marks.excluded)
       this.scene.add(marks.excluded)
     }
     this.locusMarks.set(id, marks)
@@ -6810,6 +6917,7 @@ export class Viewer {
     line.frustumCulled = false
     line.raycast = () => {}
     line.renderOrder = 1e6 - 4
+    this.atOrigin(id, line)
     this.multiPaths.set(id, line)
     this.scene.add(line)
     this.dirty = true
@@ -6937,6 +7045,7 @@ export class Viewer {
         m.raycast = () => {}
         m.renderOrder = 5
         m.userData.probeFill = true
+        this.atOrigin(id, m)
         group.add(m)
       }
       // 球の縁（破線）
@@ -7009,6 +7118,7 @@ export class Viewer {
     const line = new LineSegments2(this.curveGeometry(pts), mat)
     line.frustumCulled = false
     line.raycast = () => {}
+    this.atOrigin(id, line)
     this.geodesics.set(id, line)
     this.root.add(line)
     const style = this.styles.get(id)
@@ -7062,7 +7172,7 @@ export class Viewer {
     const filledPts = [finite(mesh.limitPoint), finite(mesh.marks)].filter((p): p is Float32Array => !!p && p.length > 0)
     // 二重の丸（◎）: 点の列の集合の行で、集合に入る集積点（文書 11 の PT3。set_accumulation の種類 1。座標は回す前なので 2D だけ。
     // 3D は計算エンジンが塗った丸にする）
-    const doubled = this.flat ? accumulationMembers(mesh.setAccumulation) : new Float32Array()
+    const doubled = this.flat ? accumulationMembers(mesh.setAccumulation, this.plotOrigins.get(id)) : new Float32Array()
     const open = holes?.length ?? 0
     const filled = filledPts.reduce((a, p) => a + p.length, 0)
     if (open + filled + doubled.length === 0) return
@@ -7149,6 +7259,7 @@ export class Viewer {
     pts.userData.limit = mesh.limitSource !== undefined
     pts.raycast = () => {}
     pts.visible = this.styles.get(id)?.visible ?? true
+    this.atOrigin(id, pts)
     this.holeMarks.set(id, pts)
     this.root.add(pts)
   }
@@ -7434,15 +7545,17 @@ function denseDotSphere(): THREE.BufferGeometry {
 }
 
 /** 点の列の集合の行で、集合に入る集積点の (x, y, z) の並び（MeshData.setAccumulation の種類 1。文書 11 の PT3） */
-export function accumulationMembers(info?: number[]): Float32Array {
+export function accumulationMembers(info?: number[], origin?: Origin): Float32Array {
   if (!info || info.length < 6 || Math.round(info[0]) !== 1) return new Float32Array()
   const out: number[] = []
   const dims = Math.round(info[4])
+  // 穴の印の点は基準点からの差（文書 3 の K0）。集積点は元の座標なので引く
+  const [ox, oy, oz] = origin ?? [0, 0, 0]
   for (let i = 0; i < Math.round(info[5]); i++) {
     const at = 6 + 4 * i
     if (info[at + 3] !== 1) continue
     // 数直線（次元 1）は x 軸の上
-    out.push(info[at], dims >= 2 ? info[at + 1] : 0, dims >= 3 ? info[at + 2] : 0)
+    out.push(info[at] - ox, (dims >= 2 ? info[at + 1] : 0) - oy, (dims >= 3 ? info[at + 2] : 0) - oz)
   }
   return new Float32Array(out)
 }

@@ -488,6 +488,9 @@ export class SliceInset {
     if (t && t.length === 12) {
       m.matrixAutoUpdate = false
       m.matrix.set(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], t[8], t[9], t[10], t[11], 0, 0, 0, 1)
+    } else if (mesh.origin) {
+      // 頂点は基準点からの差（文書 3 の K0。回す前の形（transform）は基準点 0 で作るので、こちらだけ）
+      m.position.set(mesh.origin[0], mesh.origin[1], mesh.origin[2])
     }
     this.content.add(m)
     this.shapes.set(id, m)

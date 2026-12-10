@@ -246,7 +246,7 @@ impl ComplexMode {
 impl Mesh {
     fn push_vertex(&mut self, p: [f64; 3]) -> u32 {
         let k = (self.positions.len() / 3) as u32;
-        self.positions.extend(p.iter().map(|&v| v as f32));
+        self.positions.extend(crate::origin::p32(p));
         k
     }
 }
@@ -275,7 +275,7 @@ pub fn explicit_surface_with(prog: &Program, dom: Domain, n: usize, axis: usize,
 /// 値が有限でない頂点は (0, 0, 0)
 pub fn color_by_complex(mesh: &mut Mesh, prog: &Program) {
     let count = mesh.positions.len() / 3;
-    let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| mesh.positions.chunks_exact(3).map(|p| p[c] as f64).collect());
+    let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| mesh.positions.chunks_exact(3).map(|p| crate::origin::abs64(p[c], c)).collect());
     let mut out = vec![C::new(0.0, 0.0); count];
     prog.eval_batch(&[&cols[0], &cols[1], &cols[2]], &mut out);
     mesh.complex = out
@@ -1807,7 +1807,7 @@ fn clip_to_height_range(
         if pid[k] == NONE {
             let v = push(mesh, pu[k], pv[k], pval[k]);
             if let Some(l) = level[k] {
-                mesh.positions[3 * v as usize + axis] = l as f32; // ちょうど端の高さに置く
+                mesh.positions[3 * v as usize + axis] = crate::origin::pos32(l, axis); // ちょうど端の高さに置く
             }
             pid[k] = v;
         }
@@ -2285,7 +2285,7 @@ fn gradient_normals(mesh: &mut Mesh, prog: &Program, h: f64) {
     for p in mesh.positions.chunks_exact(3) {
         for a in [3, 0, 1, 2] {
             for (b, col) in cols.iter_mut().enumerate() {
-                col.push(p[b] as f64 + if a == b { h } else { 0.0 });
+                col.push(crate::origin::abs64(p[b], b) + if a == b { h } else { 0.0 });
             }
         }
     }
@@ -2483,7 +2483,7 @@ pub fn domain_edge_3d(prog: &Program, dom: Domain, n: usize) -> Mesh {
     let mut mesh = nets_on_grid([cells; 3], |_| true, |c| if ok[idx(c)] { -1.0 } else { 1.0 }, cross, pos);
     // 有限でない側に落ちた頂点を、法線の向き（どちらか）に有限の側へ寄せる
     let h = (0..3).map(|a| (dom.hi[a] - dom.lo[a]) / n as f64).fold(f64::INFINITY, f64::min);
-    let verts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let verts: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(crate::origin::abs3).collect();
     let fin = finite(&verts);
     let mut bad: Vec<usize> = (0..verts.len()).filter(|&i| !fin[i]).collect();
     let normal = |i: usize| [0, 1, 2].map(|c| mesh.normals.get(3 * i + c).copied().unwrap_or(0.0) as f64);
@@ -2508,7 +2508,7 @@ pub fn domain_edge_3d(prog: &Program, dom: Domain, n: usize) -> Mesh {
     for (&(i, _), (&(f, u), t)) in found.iter().zip(pairs.iter().zip(bisect(&pairs, 40))) {
         let q = lerp(f, u, t);
         for c in 0..3 {
-            mesh.positions[3 * i + c] = q[c] as f32;
+            mesh.positions[3 * i + c] = crate::origin::pos32(q[c], c);
         }
     }
     mesh
@@ -4096,7 +4096,7 @@ fn branch_meshes(prog: &Program, field: &SparseField, dom: Domain, n: usize) -> 
 /// 足した頂点の `vertex_cell` は、内側の頂点のセルにする
 fn trim_by(mesh: &mut Mesh, vertex_cell: &mut Vec<u32>, inside: &dyn Fn([&[f64]; 3]) -> Vec<bool>, rounds: usize) {
     let nv = mesh.positions.len() / 3;
-    let pos = |mesh: &Mesh, v: usize| [0, 1, 2].map(|a| mesh.positions[3 * v + a] as f64);
+    let pos = |mesh: &Mesh, v: usize| [0, 1, 2].map(|a| crate::origin::abs64(mesh.positions[3 * v + a], a));
     let cols: [Vec<f64>; 3] = [0, 1, 2].map(|a| (0..nv).map(|v| pos(mesh, v)[a]).collect());
     let ins = inside([&cols[0], &cols[1], &cols[2]]);
     if ins.iter().all(|&b| b) {
@@ -4369,7 +4369,7 @@ fn trim_undefined(
     if near.is_empty() {
         return;
     }
-    let pos = |mesh: &Mesh, v: usize| [0, 1, 2].map(|a| mesh.positions[3 * v + a] as f64);
+    let pos = |mesh: &Mesh, v: usize| [0, 1, 2].map(|a| crate::origin::abs64(mesh.positions[3 * v + a], a));
     let mut sc = FieldScratch::default();
     let mut undefined = vec![false; nv];
     {
@@ -4514,7 +4514,7 @@ fn drop_fragments(
     // 頂点の位置から、頂点のあるセル（細かく作り直した頂点にも使えるように、位置から求める）
     let cell_of = |v: usize| {
         let q = [0, 1, 2].map(|a| {
-            let t = (mesh.positions[3 * v + a] as f64 - dom.lo[a]) / cell_size[a];
+            let t = (crate::origin::abs64(mesh.positions[3 * v + a], a) - dom.lo[a]) / cell_size[a];
             (t.floor().max(0.0) as usize).min(n - 1)
         });
         q[0] + n * (q[1] + n * q[2])
@@ -4524,7 +4524,7 @@ fn drop_fragments(
         let r = root(&mut parent, v as u32);
         let e = info.entry(r).or_insert(([f64::INFINITY; 3], [f64::NEG_INFINITY; 3], false));
         for a in 0..3 {
-            let x = mesh.positions[3 * v + a] as f64;
+            let x = crate::origin::abs64(mesh.positions[3 * v + a], a);
             e.0[a] = e.0[a].min(x);
             e.1[a] = e.1[a].max(x);
         }
@@ -5185,7 +5185,7 @@ fn vertex_box(mesh: &Mesh, verts: impl Iterator<Item = u32>) -> ([f64; 3], [f64;
     let mut hi = [f64::NEG_INFINITY; 3];
     for v in verts {
         for a in 0..3 {
-            let x = mesh.positions[3 * v as usize + a] as f64;
+            let x = crate::origin::abs64(mesh.positions[3 * v as usize + a], a);
             lo[a] = lo[a].min(x);
             hi[a] = hi[a].max(x);
         }
@@ -8059,10 +8059,9 @@ pub fn explicit_tilted(
         refine,
         shortest,
     );
-    let uvt: Vec<[f64; 3]> =
-        mesh.positions.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]).collect();
+    let uvt: Vec<[f64; 3]> = mesh.positions.chunks_exact(3).map(crate::origin::abs3).collect();
     let to_q = |p: [f64; 3]| [0, 1, 2].map(|a| p[0] * frame[0][a] + p[1] * frame[1][a] + p[2] * frame[2][a]);
-    mesh.positions = uvt.iter().flat_map(|&p| to_q(p).map(|v| v as f32)).collect();
+    mesh.positions = uvt.iter().flat_map(|&p| crate::origin::p32(to_q(p))).collect();
     let normals: Vec<f32> = mesh
         .normals
         .chunks_exact(3)
@@ -8099,7 +8098,7 @@ fn mesh_to_nd(mesh: &Mesh, axes: [usize; 3], base: &[f64], surface: Option<usize
         if q.iter().all(|v| v.is_finite()) {
             let mut p = base.to_vec();
             for k in 0..3 {
-                p[axes[k]] = q[k] as f64;
+                p[axes[k]] = crate::origin::abs64(q[k], k);
             }
             points.extend_from_slice(&p);
         } else {
@@ -8142,12 +8141,12 @@ pub(crate) fn explicit_curve_nd_with_holes(
     let r = 100.0 * (hi - lo);
     for q in mesh.positions.chunks_exact_mut(3) {
         if q[axis].is_finite() {
-            q[axis] = q[axis].clamp((lo - r) as f32, (hi + r) as f32);
+            q[axis] = q[axis].clamp(crate::origin::pos32(lo - r, axis), crate::origin::pos32(hi + r, axis));
         }
     }
     let mut base = base.to_vec();
     base[axes[2]] = 0.0; // 2D 表示では縦の座標は 0
-    let holes = holes.chunks_exact(3).map(|p| [p[0] as f64, p[1] as f64, p[2] as f64]);
+    let holes = holes.chunks_exact(3).map(crate::origin::abs3);
     (mesh_to_nd(&mesh, axes, &base, None), points_in_axes(holes, axes, &base))
 }
 
@@ -8613,7 +8612,7 @@ pub fn box_edge_lines(mesh: &Mesh, dom: Domain) -> Vec<f32> {
         return Vec::new();
     }
     let tol = 1e-5 * size;
-    let at = |k: u32| [0, 1, 2].map(|c| p[3 * k as usize + c] as f64);
+    let at = |k: u32| [0, 1, 2].map(|c| crate::origin::abs64(p[3 * k as usize + c], c));
     // 点が乗っている箱の面（6 枚。ビットで）
     let faces = |q: [f64; 3]| -> u8 {
         let mut f = 0u8;
@@ -8650,7 +8649,9 @@ pub fn box_edge_lines(mesh: &Mesh, dom: Domain) -> Vec<f32> {
     let mut out = Vec::new();
     for (c, a, b) in count.into_values() {
         if c == 1 {
-            out.extend([a[0] as f32, a[1] as f32, a[2] as f32, b[0] as f32, b[1] as f32, b[2] as f32, f32::NAN, f32::NAN, f32::NAN]);
+            out.extend(crate::origin::p32(a));
+            out.extend(crate::origin::p32(b));
+            out.extend([f32::NAN; 3]);
         }
     }
     out
@@ -8745,7 +8746,7 @@ pub fn flat_map(prog: &Program, dom: Domain, n: usize, mode: ComplexMode) -> Mes
             continue;
         }
         index_of[k] = mesh.push_vertex([xs[k], ys[k], 0.0]);
-        mesh.grid_coords.extend_from_slice(&[xs[k] as f32, ys[k] as f32, w as f32]);
+        mesh.grid_coords.extend_from_slice(&[crate::origin::pos32(xs[k], 0), crate::origin::pos32(ys[k], 1), w as f32]);
         if mode != ComplexMode::Off {
             let r = z.norm();
             let (c, s) = if r > 0.0 { (z.re / r, z.im / r) } else { (0.0, 0.0) };
@@ -8807,7 +8808,7 @@ pub fn value_plane(prog: &Program, dom: Domain, n: usize, pos: f64) -> Mesh {
             if index_of[q] == NONE {
                 index_of[q] = mesh.push_vertex([xs[q], ys[q], 0.0]);
                 mesh.normals.extend_from_slice(&[0.0, 0.0, 1.0]);
-                mesh.grid_coords.extend_from_slice(&[xs[q] as f32, ys[q] as f32, w[q] as f32]);
+                mesh.grid_coords.extend_from_slice(&[crate::origin::pos32(xs[q], 0), crate::origin::pos32(ys[q], 1), w[q] as f32]);
                 mesh.complex.extend_from_slice(&[w[q] as f32, 0.0, 0.0]);
             }
             mesh.indices.push(index_of[q]);
@@ -8868,11 +8869,11 @@ pub(crate) fn explicit_curve_passes(
                 positions.extend([f32::NAN; 3]);
             }
             let n = (EXPLICIT_CURVE_POINTS as f64 * ((right.0 - left.0) / (hi - lo))).ceil() as usize;
-            positions.extend(curve_nd_passes(&eval, 3, (left.0, right.0), n, tol, passes).into_iter().map(|v| v as f32));
+            positions.extend(crate::origin::seq32(curve_nd_passes(&eval, 3, (left.0, right.0), n, tol, passes)));
         }
         if let Some(next) = next {
             for y in [right.1, next.1].into_iter().flatten() {
-                let p = point(right.0, y).map(|v| v as f32);
+                let p = crate::origin::p32(point(right.0, y));
                 if p.iter().all(|v| v.is_finite()) && marks.last_chunk::<3>() != Some(&p) {
                     marks.extend(p);
                 }
@@ -8883,7 +8884,7 @@ pub(crate) fn explicit_curve_passes(
     // 1 点だけ定義された値（場合分けの x = 0.025 の行。#158）: 長さの無い曲線（描画側で黒丸）
     for b in breaks {
         if let Some(y) = b.value {
-            let p = point(b.x, y).map(|v| v as f32);
+            let p = crate::origin::p32(point(b.x, y));
             if p.iter().all(|v| v.is_finite()) {
                 if !positions.is_empty() {
                     positions.extend([f32::NAN; 3]);
@@ -8921,7 +8922,7 @@ pub(crate) fn limit_curve(prog: &Program, report: &crate::limit::Report, dom: Do
         if !positions.is_empty() {
             positions.extend([f32::NAN; 3]);
         }
-        positions.extend(curve_nd(&eval, 3, (a, b), 200, tol).into_iter().map(|v| v as f32));
+        positions.extend(crate::origin::seq32(curve_nd(&eval, 3, (a, b), 200, tol)));
     }
     Mesh { positions, ..Default::default() }
 }
@@ -8931,7 +8932,7 @@ pub(crate) fn sampled_limit_curve(points: &[[f64; 2]], report: &crate::limit::Re
     let mut left = points.first().is_some_and(|p| p[0] < report.target);
     let push = |positions: &mut Vec<f32>, x: f64, y: Option<f64>| {
         positions.extend(match y.filter(|y| y.is_finite()) {
-            Some(y) => [x as f32, y as f32, 0.0],
+            Some(y) => crate::origin::xy32(x, y),
             None => [f32::NAN; 3],
         });
     };
@@ -9090,7 +9091,7 @@ fn jump_lines(prog: &Program, dom: Domain, n: usize) -> Vec<f32> {
             if verts.is_empty() {
                 continue;
             }
-            let (mut xs, mut ys): (Vec<f64>, Vec<f64>) = verts.iter().map(|&q| (pos[3 * q] as f64, pos[3 * q + 1] as f64)).unzip();
+            let (mut xs, mut ys): (Vec<f64>, Vec<f64>) = verts.iter().map(|&q| (crate::origin::abs64(pos[3 * q], 0), crate::origin::abs64(pos[3 * q + 1], 1))).unzip();
             // 頂点を線 s = L の上へ寄せる（線の頂点は、マスの 10⁻⁴ ほどずれているので、整数のすぐ近くかを調べられない）
             let d = 1e-7 * (dom.hi[0] - dom.lo[0]).abs().max(dom.hi[1] - dom.lo[1]);
             for _ in 0..4 {
@@ -9187,7 +9188,7 @@ pub fn jump_surfaces(prog: &Program, dom: Domain, n: usize) -> Mesh {
             }
             m.lod_mesh = None;
             m.lod.clear();
-            let mut pts: [Vec<f64>; 3] = [0, 1, 2].map(|c| m.positions.chunks_exact(3).map(|p| p[c] as f64).collect());
+            let mut pts: [Vec<f64>; 3] = [0, 1, 2].map(|c| m.positions.chunks_exact(3).map(|p| crate::origin::abs64(p[c], c)).collect());
             // 面 s = L の上へ寄せる（ニュートン法 3 回）
             let d = 1e-6 * h;
             for _ in 0..3 {
@@ -9395,7 +9396,7 @@ pub fn convex_faces(planes: &[([f64; 3], f64)], bx: Domain) -> Mesh {
         // 外向き（n の向き）に三角形を並べる
         let base = (mesh.positions.len() / 3) as u32;
         for p in &poly {
-            mesh.positions.extend(p.map(|x| x as f32));
+            mesh.positions.extend(crate::origin::p32(*p));
             mesh.normals.extend(nn.map(|x| x as f32));
         }
         let e1 = [0, 1, 2].map(|c| poly[1][c] - poly[0][c]);
@@ -9506,7 +9507,7 @@ fn drop_undefined_2d(mesh: &mut Mesh, prog: &Program, factor: &Program, dom: Dom
     if idx.is_empty() {
         return;
     }
-    let (xs, ys): (Vec<f64>, Vec<f64>) = idx.iter().map(|&k| (pos[3 * k] as f64, pos[3 * k + 1] as f64)).unzip();
+    let (xs, ys): (Vec<f64>, Vec<f64>) = idx.iter().map(|&k| (crate::origin::abs64(pos[3 * k], 0), crate::origin::abs64(pos[3 * k + 1], 1))).unzip();
     let cell = ((dom.hi[0] - dom.lo[0]) / n as f64).min((dom.hi[1] - dom.lo[1]) / n as f64);
     let d = 1e-6 * cell;
     let shifted = |dx: f64, dy: f64| eval_2d(factor, &xs.iter().map(|x| x + dx).collect::<Vec<_>>(), &ys.iter().map(|y| y + dy).collect::<Vec<_>>());
@@ -9677,7 +9678,7 @@ pub fn jump_curve_2d(prog: &Program, dom: Domain, n: usize) -> (Vec<f32>, Vec<f3
                     continue;
                 };
                 let out = if pole { &mut poles } else { &mut steps };
-                out.extend_from_slice(&[pa.0[0] as f32, pa.0[1] as f32, 0.0, pb.0[0] as f32, pb.0[1] as f32, 0.0, f32::NAN, f32::NAN, f32::NAN]);
+                out.extend_from_slice(&crate::origin::seg2([pa.0[0], pa.0[1]], [pb.0[0], pb.0[1]]));
             }
         }
     }
@@ -9801,7 +9802,7 @@ fn indicator_edge_2d(prog: &Program, dom: Domain, n: usize, zero: bool) -> Vec<f
             };
             for &(a, b) in pairs {
                 let (p, q) = (cross[a], cross[b]);
-                out.extend_from_slice(&[p[0] as f32, p[1] as f32, 0.0, q[0] as f32, q[1] as f32, 0.0, f32::NAN, f32::NAN, f32::NAN]);
+                out.extend_from_slice(&crate::origin::seg2([p[0], p[1]], [q[0], q[1]]));
             }
         }
     }
@@ -9903,7 +9904,7 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
                     }
                 }
                 if found.len() == 2 {
-                    let (pa, pb) = (found[0].map(|v| v as f32), found[1].map(|v| v as f32));
+                    let (pa, pb) = (crate::origin::xy2(found[0]), crate::origin::xy2(found[1]));
                     if !too_short([pa[0], pa[1], 0.0], [pb[0], pb[1], 0.0], scale) {
                         pts.extend_from_slice(&[pa[0], pa[1], 0.0]);
                         pts.extend_from_slice(&[pb[0], pb[1], 0.0]);
@@ -9950,7 +9951,7 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
                 // 長さの無い線（ちょうど 0 になる格子点で、2 つの辺の交わる点が同じになった所。floor の段など）は描かない。
                 // 描くと、描画側が「長さの無い曲線 = 点」とみなして丸を付ける
                 // （比べるのは画面に渡す f32 に丸めた後: f64 では別でも、丸めると同じ点になることがある）
-                let (pa, pb) = (cross[a].map(|v| v as f32), cross[b].map(|v| v as f32));
+                let (pa, pb) = (crate::origin::xy2(cross[a]), crate::origin::xy2(cross[b]));
                 if too_short([pa[0], pa[1], 0.0], [pb[0], pb[1], 0.0], scale) {
                     continue;
                 }
@@ -10019,7 +10020,7 @@ fn implicit_curve_2d_single(prog: &Program, dom: Domain, n: usize) -> Mesh {
         }
     }
     for p in kept {
-        let q = [p[0] as f32, p[1] as f32, 0.0];
+        let q = crate::origin::xy32(p[0], p[1]);
         pts.extend_from_slice(&q);
         pts.extend_from_slice(&q);
         pts.extend_from_slice(&[f32::NAN; 3]);
@@ -10361,10 +10362,11 @@ impl LocalMesh {
     /// 回して表示中の座標のメッシュにする
     pub fn project(&self, view: &View) -> Mesh {
         let (m, t) = self.affine(view);
+        // 回す前の形は基準点を引かずに作ってある（lib.rs）。回した頂点（shift）は、今の基準点を引いて f32 にする（文書 3 の K0）
         let mv = |p: &[f32], shift: bool| -> [f32; 3] {
             [0, 1, 2].map(|a| {
                 let v = (0..3).map(|b| m[a][b] * p[b] as f64).sum::<f64>() + if shift { t[a] } else { 0.0 };
-                v as f32
+                if shift { crate::origin::pos32(v, a) } else { v as f32 }
             })
         };
         let move_mesh = |src: &Mesh| -> Mesh {
@@ -10410,7 +10412,7 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
 
     let Some((m, grid)) = &shape.grid else {
         // 曲線: 点をそのまま並べる（NaN は線の切れ目として残る）
-        let positions = (0..count).flat_map(|k| to3(k).map(|v| v as f32)).collect();
+        let positions = (0..count).flat_map(|k| crate::origin::p32(to3(k))).collect();
         return Mesh { positions, ..Default::default() };
     };
 
@@ -10439,7 +10441,7 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
                 mesh.complex.extend_from_slice(&shape.complex[3 * k..3 * k + 3]);
             }
             let g = &grid[gd * k..gd * k + gd];
-            mesh.grid_coords.extend_from_slice(&[g[0], g[1], if shape.solid { g[2] } else { p[2] as f32 }]);
+            mesh.grid_coords.extend_from_slice(&[g[0], g[1], if shape.solid { g[2] } else { crate::origin::pos32(p[2], 2) }]);
         }
     }
     // 曲面ごとに m × m 個の点が並んでいる。立体は6枚ずつ。

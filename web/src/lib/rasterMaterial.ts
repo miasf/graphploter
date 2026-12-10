@@ -18,6 +18,7 @@ import {
   type RasterInfo,
   type RasterOptions,
 } from './rasterColor'
+import { axisOrigin } from './origin.ts'
 
 export { rasterColor, rasterDefaults, type RasterInfo, type RasterOptions, type RasterKind } from './rasterColor'
 
@@ -185,9 +186,13 @@ export function setRasterOptions(mat: THREE.ShaderMaterial, opt: RasterOptions) 
 /** 画像の範囲 rect に貼る長方形（縦 0 の平面。ほかの図形より先に描くので、奥に見える） */
 export function rasterMesh(mat: THREE.ShaderMaterial, rect: [number, number, number, number]): THREE.Mesh {
   const [x0, x1, y0, y1] = rect
+  // 中心が大きく幅が小さい範囲（文書 3 の K0）は、基準点に置いて形はそこからの差で持つ（32 ビットの頂点で四角形がずれない。ふつうは 0）
+  const ax = axisOrigin(x0, x1)
+  const ay = axisOrigin(y0, y1)
   const geo = new THREE.PlaneGeometry(x1 - x0, y1 - y0)
-  geo.translate((x0 + x1) / 2, (y0 + y1) / 2, 0)
+  geo.translate((x0 + x1) / 2 - ax, (y0 + y1) / 2 - ay, 0)
   const m = new THREE.Mesh(geo, mat)
+  if (ax !== 0 || ay !== 0) m.position.set(ax, ay, 0)
   m.raycast = () => {} // カーソルの下の点は、式のメッシュで求める
   m.frustumCulled = false
   m.renderOrder = -5 // 床の格子（−10000）の後、ほかの図形の前

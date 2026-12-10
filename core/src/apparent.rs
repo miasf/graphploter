@@ -3084,7 +3084,7 @@ fn place(mesh: &mut Mesh, at: &[[f64; 3]], g: &Grid, herm: &PointMap<Herm>, fit:
     for (v, t) in target.iter().enumerate() {
         if let Some(x) = t {
             for a in 0..3 {
-                mesh.positions[3 * v + a] = x[a] as f32;
+                mesh.positions[3 * v + a] = crate::origin::pos32(x[a], a);
             }
         }
     }

@@ -98,7 +98,7 @@ impl CoordMap {
 
 /// 3 座標の入力点に写像を適用する。線の切れ目は定数写像でも切れ目のままにする。
 pub(crate) fn evaluate_map(set: &ProgramSet, positions: &[f32]) -> Vec<f64> {
-    let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| positions.chunks_exact(3).map(|p| p[c] as f64).collect());
+    let cols: [Vec<f64>; 3] = [0, 1, 2].map(|c| positions.chunks_exact(3).map(|p| crate::origin::abs64(p[c], c)).collect());
     let mut values = Vec::new();
     set.eval_points(&cols.each_ref().map(Vec::as_slice), positions.len() / 3, &mut values);
     for (p, mapped) in positions.chunks_exact(3).zip(values.chunks_exact_mut(set.len())) {
@@ -113,7 +113,7 @@ fn as_display_points(mapped: Vec<f64>) -> Vec<f32> {
     mapped
         .chunks_exact(3)
         .flat_map(|p| {
-            let q = [p[0] as f32, p[1] as f32, p[2] as f32];
+            let q = crate::origin::p32([p[0], p[1], p[2]]);
             if q.iter().all(|v| v.is_finite()) {
                 q
             } else {
@@ -244,7 +244,7 @@ pub fn trim_to_domain(m: &mut Mesh, dom: Domain, curve: bool, flat: bool) {
         return;
     }
     for q in m.positions.chunks_exact_mut(3) {
-        if q.iter().all(|v| v.is_finite()) && outside(&[q[0] as f64, q[1] as f64, q[2] as f64]) > 0.0 {
+        if q.iter().all(|v| v.is_finite()) && outside(&crate::origin::abs3(q)) > 0.0 {
             q.fill(f32::NAN);
         }
     }
@@ -274,7 +274,7 @@ pub fn grid_lines(dom: Domain, lines: usize, faces: u32, flat: bool) -> Vec<f32>
                     p[a] = fixed;
                     p[hold] = hv;
                     p[vary] = dom.lo[vary] + (dom.hi[vary] - dom.lo[vary]) * j as f64 / (POINTS - 1) as f64;
-                    out.extend(p.map(|v| v as f32));
+                    out.extend(crate::origin::p32(p));
                 }
                 out.extend_from_slice(&[f32::NAN; 3]);
             }

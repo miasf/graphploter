@@ -31,9 +31,23 @@ export function proxyOff(): boolean {
   return flagOff('proxy')
 }
 
-/** Worker を作るときの名前（画面が ?simd=0・?proxy=0 なら印を付ける） */
+/**
+ * 確かめる用（文書 3 の K0）: 頂点を送る基準点を、表示範囲によらずこの点にする（`?k0origin=100,-200,300`）。
+ * ずらさないときと同じ絵になれば、画面の側で基準点を足し忘れた所が無い（GPU の描き方は切らない）。無ければ null
+ */
+export function forcedOrigin(): [number, number, number] | null {
+  const text =
+    typeof document !== 'undefined'
+      ? new URLSearchParams(location.search).get('k0origin')
+      : (self.name.split(' ').find((m) => m.startsWith('k0origin='))?.slice('k0origin='.length) ?? null)
+  const v = text?.split(',').map(Number)
+  return v && v.length === 3 && v.every((x) => Number.isFinite(x)) ? [v[0], v[1], v[2]] : null
+}
+
+/** Worker を作るときの名前（画面が ?simd=0・?proxy=0・?k0origin= なら印を付ける） */
 export function workerName(base: string): string {
-  return [base, ...(simdOff() ? [NOSIMD_MARK] : []), ...(proxyOff() ? [NOPROXY_MARK] : [])].join(' ')
+  const o = forcedOrigin()
+  return [base, ...(simdOff() ? [NOSIMD_MARK] : []), ...(proxyOff() ? [NOPROXY_MARK] : []), ...(o ? [`k0origin=${o.join(',')}`] : [])].join(' ')
 }
 
 /** SIMD 版を読み込むか */

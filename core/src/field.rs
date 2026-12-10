@@ -120,7 +120,7 @@ impl Builder {
 
     fn vertex(&mut self, p: [f64; 3], n: [f64; 3], value: f64) -> u32 {
         let k = (self.mesh.positions.len() / 3) as u32;
-        self.mesh.positions.extend(p.map(|c| c as f32));
+        self.mesh.positions.extend(crate::origin::p32(p));
         self.mesh.normals.extend(n.map(|c| c as f32));
         self.mesh.complex.extend([value as f32, 0.0, 0.0]);
         k
@@ -480,7 +480,7 @@ pub fn streamlines(
             mags.push(f32::NAN);
         }
         for (_, y) in back.points.iter().rev().chain(fwd.points.iter().skip(1)) {
-            out.extend([y[0] as f32, y[1] as f32, if flat { 0.0 } else { y[2] as f32 }]);
+            out.extend(crate::origin::p32([y[0], y[1], if flat { 0.0 } else { y[2] }]));
             f(0.0, &y[..], &mut dy);
             // 表示範囲の端をわずかに出た最後の点は、1 つ前の値
             let v = if normal && dy[0].is_finite() { normal_at.get() } else { len(dy) };
@@ -513,8 +513,8 @@ pub fn vectors(vs: &[[f64; 3]], flat: bool, span: f64) -> Mesh {
         let height = (0.16 * length).min(0.035 * span);
         let radius = 0.36 * height;
         let base = sub(tip, scale(d, height));
-        b.mesh.edge_lines.extend([0.0; 3]);
-        b.mesh.edge_lines.extend(base.map(|x| x as f32));
+        b.mesh.edge_lines.extend(crate::origin::p32([0.0; 3]));
+        b.mesh.edge_lines.extend(crate::origin::p32(base));
         b.mesh.edge_lines.extend([f32::NAN; 3]);
         if flat {
             let side = scale([-d[1], d[0], 0.0], radius);
