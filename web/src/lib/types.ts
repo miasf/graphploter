@@ -1051,6 +1051,8 @@ export interface MeshData {
   raster?: import('./rasterColor').RasterInfo
   /** 2D 表示の脱出時間の図（文書 3 の F2。`escape` の行だけ）。画素ごとに GPU で描く（GPU に移せない式は予備の画像） */
   fractal?: import('./fractalMaterial').FractalInfo
+  /** 3D のフラクタル（文書 3 の I3。`menger`・`mandelbulb` の行）。3D 表示で、距離の見積もりの光線で描く（deMaterial.ts） */
+  de?: import('./deGlsl').DeInfo
   /** GPU の描き方を使えない理由（式の ⚙ に出す）。使えるなら空 */
   gpuReason?: string
   /** 陽関数の注目する点（[x, y, z, 種類, 塗り, 相手, …] の 1 点 6 個。種類は 0: 極大, 1: 極小, 2: 鞍点, 3: 零点, 4: 縦軸との交点, 5: そのほかの停留点。poiText.ts）。無ければ省略 */

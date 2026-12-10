@@ -156,6 +156,9 @@ const cases: [string, string][] = [
   [String.raw`\operatorname{envelope}\left(y=2ax-a^2,a\right)`, '@envelope (y=2ax-a^(2),a)'],
   [String.raw`\operatorname{envelope}\left(x\cos a+y\sin a=1,a,0\le a\le\pi\right)`, '@envelope (x cos a+y sin a=1,a,0<=a<= pi )'],
   ['\\operatorname{apollonius}\\left(5\\right)', '@apollonius (5)'],
+  // 3D のフラクタル（文書 3 の I3）
+  [String.raw`\operatorname{menger}\left(3\right)`, '@menger (3)'],
+  [String.raw`\operatorname{mandelbulb}\left(8,10\right)`, '@mandelbulb (8,10)'],
   // 双曲幾何（文書 3 の Y0）
   [String.raw`\operatorname{hline}\left(p,q\right)`, '@hline (p,q)'],
   [String.raw`\operatorname{hseg}\left(0,0.5i\right)`, '@hseg (0,0.5i)'],

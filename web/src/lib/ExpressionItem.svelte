@@ -1006,12 +1006,16 @@
     await tick()
     settingsButton?.focus({ preventScroll: true })
   }
+  /** 3D のフラクタルの行（文書 3 の I3。menger・mandelbulb）。光線で描く不透明な面なので、格子線・面の濃さは使わない */
+  const fractal3d = $derived(/^(メンガーのスポンジ|マンデルバルブ)/.test(item.kind ?? ''))
   const tabs = $derived(
     [
       { id: 'look' as const, label: '見た目' },
-      { id: 'grid' as const, label: '格子線', disabled: isCurve },
-      { id: 'rotate' as const, label: groupId > 0 ? '回転 ●' : '回転' },
-      ...(item.param ? [] : [{ id: 'coord' as const, label: coordSys || mapRow ? '座標系 ●' : '座標系' }]),
+      // 3D のフラクタル（文書 3 の I3）は光線で描くので、格子線は引かない
+      { id: 'grid' as const, label: '格子線', disabled: isCurve || fractal3d },
+      // 回転・座標系も、光線は表示中の x, y, z にそのまま描くので使わない（I3）
+      { id: 'rotate' as const, label: groupId > 0 ? '回転 ●' : '回転', disabled: fractal3d },
+      ...(item.param ? [] : [{ id: 'coord' as const, label: coordSys || mapRow ? '座標系 ●' : '座標系', disabled: fractal3d }]),
     ],
   )
   // 曲線になって格子線のタブが無くなったら、見た目のタブに戻す
@@ -2667,8 +2671,9 @@
             </label>
           {/if}
           {:else}
-          <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える） -->
-          {#if !/^(脱出時間|ニュートン法)/.test(item.kind ?? '')}
+          <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える）。
+               3D のフラクタル（I3）も不透明な光線の面 -->
+          {#if !/^(脱出時間|ニュートン法)/.test(item.kind ?? '') && !fractal3d}
           <div class="sliders">
             <span class="label">面の濃さ</span>
             <input

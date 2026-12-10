@@ -424,6 +424,9 @@ pub enum Plot {
     MultiLimit(Box<crate::multilimit::MultiLimit>),
     /// 中身がベクトルの極限だけの行（文書 2 の X6）。成分ごとの判定と、1 変数なら曲線 $t \mapsto \mathbf F(t)$ と極限の点
     VectorLimit(Box<crate::vectorlimit::VectorLimit>),
+    /// 3D のフラクタル `@menger(n)`・`@mandelbulb(p, N)`（文書 3 の I3）。GPU の距離の見積もりの光線で描く。
+    /// メッシュはメンガーのスポンジの浅い深さだけ（[`crate::fractal3d::MESH_TRIANGLES`]。GPU が使えないときの面）
+    Distance(Box<crate::fractal3d::Distance>),
     /// → の左が式の極限だけの行（文書 2 の X5）。行き先ごとの判定と、図（1 変数は元の関数の点線と行き先の白丸、2 変数の 3D は中身の曲面）
     PreimageLimit(Box<crate::preimage::PreimageLimit>),
     /// 常微分方程式（計画 M9）。状態 $\mathbf y$ の右辺 `rhs`（変数は状態の名前と独立変数）、初期値の組（組み合わせの数だけ解く）
@@ -548,6 +551,7 @@ impl Plot {
             Plot::Weierstrass(w) if w.label.is_empty() => "極小曲面（ワイエルシュトラス・エンネパー）".into(),
             Plot::Weierstrass(w) => format!("極小曲面（ワイエルシュトラス・エンネパー、{}）", w.label),
             Plot::Epicycles { label, .. } => label.clone(),
+            Plot::Distance(d) => crate::fractal3d::label(&d.shape),
             Plot::Knot(k) => k.kind_label(),
             Plot::Conformal(c) => {
                 let grid = if c.polar { "極の格子" } else { "格子" };
@@ -640,6 +644,7 @@ impl Plot {
                 return out;
             }
             Plot::Arrows { .. } | Plot::Oriented { .. } | Plot::Points { .. } | Plot::Epicycles { .. } => return Vec::new(),
+            Plot::Distance(d) => return d.uses.clone(),
             Plot::ComplexPlane { inner, .. } | Plot::Envelope { inner, .. } => return inner.used_params(),
             Plot::Locus(l) => return l.used_params(),
             Plot::SetImage(image) => return image.used_params(),
@@ -987,6 +992,8 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             "@recurrence" => return recurrence_line(source, params),
             "@bifurcation" => return bifurcation_line(source, params),
             "@apollonius" => return apollonius_line(source, params),
+            // 3D のフラクタル（文書 3 の I3）
+            "@menger" | "@mandelbulb" => return crate::fractal3d::distance_line(source, params),
             "@weierstrass" => return weierstrass_line(source, params, space),
             "@conformal" => return conformal_line(source, params),
             "@epicycles" => return epicycles_line(source, params),

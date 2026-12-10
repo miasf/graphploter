@@ -81,6 +81,7 @@ import { convergenceInfo } from './convergenceText'
 import { multiLimitInfo, multiRadialInfo } from './multiLimitText'
 import { vectorLimitInfo } from './vectorLimitText'
 import { preimageLimitInfo } from './preimageLimitText'
+import { deInfoOf } from './deGlsl'
 
 /** 特殊関数の代理（docs/plan-performance.md の Q1）を使うか。画面の ?proxy=0 で切る（Worker の名前で渡る） */
 const PROXY = !proxyOff()
@@ -1056,9 +1057,12 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
               : {}),
           }
         : undefined
+    // 3D のフラクタル（文書 3 の I3）: [種類, n か p, 0 か N, 箱の h]
+    const de = deInfoOf(r.fractal3d_info())
     const mesh = {
       ...(poi && poi.length > 0 ? { poi } : {}),
       ...(fractal ? { fractal } : {}),
+      ...(de ? { de } : {}),
       // 脱出時間の行で、規則が多項式でない（深い拡大の摂動法が使えない。文書 3 の K2）
       ...(fractal && !fractal.kind && !r.fractal_deep() ? { noDeep: true } : {}),
       ...(verticalOf.get(itemId) ? { usesVertical: true } : {}),

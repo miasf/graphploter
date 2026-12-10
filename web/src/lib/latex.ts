@@ -1434,7 +1434,7 @@ class Converter {
           return
         }
         // 管 \operatorname{tube}(γ, r)・絡み数 \operatorname{lk}(γ₁, γ₂)（文書 1 の U3。1 行にそれだけ）
-        if (name === 'operatorname' && ['cobweb', 'orbit', 'orbitpoints', 'escape', 'newton', 'iterate', 'converge', 'lsystem', 'ifs', 'recurrence', 'bifurcation', 'apollonius', 'weierstrass', 'fourier', 'epicycles', 'locus', 'envelope', 'tube', 'lk'].includes(s)) {
+        if (name === 'operatorname' && ['cobweb', 'orbit', 'orbitpoints', 'escape', 'newton', 'iterate', 'converge', 'lsystem', 'ifs', 'recurrence', 'bifurcation', 'apollonius', 'menger', 'mandelbulb', 'weierstrass', 'fourier', 'epicycles', 'locus', 'envelope', 'tube', 'lk'].includes(s)) {
           this.out += ` @${s} `
           return
         }

@@ -9,7 +9,7 @@
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
+  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
@@ -206,6 +206,8 @@
       viewer = noDrawViewer()
     }
     viewer.onPick = handlePick
+    // 3D のフラクタルの押した点（文書 3 の I3）: 画面のスレッドの WASM で光線 1 本
+    viewer.deRay = deRay
     viewer.onPoiHover = hoverLabel
     viewer.onJuliaC = (c) => (juliaHoverC = c)
     // 点の群を描けなかった（文書 3 の F5）: 点の数を前の値に戻して理由を出す
@@ -787,6 +789,16 @@
         show(Math.abs(v.nu - v.n) < 1e-9 ? `n = ${v.n}` : `n = ${v.n}（ν = ${v.nu.toFixed(2)}）`)
       }
       run()
+      return
+    }
+    // 3D のフラクタル（文書 3 の I3）を押した: 当たった点と、光線の歩数（マンデルバルブはその点の脱出までの回数も）
+    if (r.de) {
+      pickSeq++
+      pressedPoi = null
+      const pt: [number, number, number] = [...r.point]
+      const d = r.de
+      const note = d.kind === 1 ? `${d.n} 回で脱出（N = ${d.max}）・光線 ${d.steps} 歩` : `光線 ${d.steps} 歩で当たった`
+      viewer?.showPick(pt, pointLabel(item, pt, undefined, undefined, true, [], [note]), item.color, item.id, null)
       return
     }
     // 選んだ行の曲線を押した: 重なっている相手（PI4・D14）の曲線が 2 px 以内なら「式 3 と重なっている」
@@ -3080,6 +3092,8 @@
       ? '点'
       : res.vectorLimit || res.preimageLimit
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない
+      : res.mesh.de || /^(メンガーのスポンジ|マンデルバルブ)/.test(res.kind)
+      ? '' // 3D のフラクタル（文書 3 の I3）: 光線で描く（メッシュは GPU が使えないときの面だけ）。大きさは説明の「立方体 8,000 個」で
       : res.mesh.curve
       ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? 9 : 3)).toLocaleString()} 個の点`
       : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
