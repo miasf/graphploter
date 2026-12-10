@@ -399,6 +399,101 @@ fn exact_duplicates(positions: &[f32]) -> Vec<(u32, u32)> {
     keys.windows(2).filter(|w| w[0].0 == w[1].0).map(|w| (w[0].1, w[1].1)).collect()
 }
 
+/// 絡み数を数える射影の向き（固定。座標軸や座標面に沿った向きを避けた、ばらばらの向き）。
+/// 交わる所が線分の端に近すぎる・平行に近いときは、次の向きでやり直す
+const LINK_DIRECTIONS: [[f64; 3]; 5] = [
+    [0.267_948_3, 0.534_234_7, 0.801_779_1],
+    [-0.618_034_0, 0.211_324_9, 0.756_928_4],
+    [0.414_213_6, -0.707_106_8, 0.317_837_2],
+    [0.886_226_9, 0.173_648_2, -0.429_515_8],
+    [-0.141_421_4, -0.909_297_4, 0.391_335_5],
+];
+
+/// 2 本の閉じた折れ線（最後の点から最初の点へも線分でつなぐ。最後の点 = 最初の点でもよい）の絡み数（文書 1 の U3）。
+///
+/// 向き d に垂直な平面へ射影し、a の線分と b の線分が交わる所を全部数える。交わる所ごとに、d の向きで上にあるのが a なら
+/// $\operatorname{sign}\left(d \cdot (A \times B)\right)$、b なら $-\operatorname{sign}\left(d \cdot (A \times B)\right)$（A・B は線分の向き）。
+/// 合計は絡み数の 2 倍（ガウスの絡み数の積分 $\frac{1}{4\pi}\oint\oint \frac{(\mathbf r_1 - \mathbf r_2)\cdot(d\mathbf r_1 \times d\mathbf r_2)}{|\mathbf r_1 - \mathbf r_2|^3}$ と同じ符号）。
+/// 交わる所が線分の端に近すぎる・平行に近いなら、別の向きでやり直す。2 本が交わっている（交わる所の高さが同じ）なら誤り
+pub fn linking_number(a: &[[f64; 3]], b: &[[f64; 3]]) -> Result<i64, String> {
+    use crate::tube::{cross, dot, sub};
+    if a.len() < 3 || b.len() < 3 {
+        return Err("絡み数の曲線の点が少なすぎます".into());
+    }
+    let size = a.iter().chain(b).flat_map(|p| p.iter()).fold(0.0f64, |m, v| m.max(v.abs())).max(1e-300);
+    let segments = |p: &[[f64; 3]]| -> Vec<([f64; 3], [f64; 3])> {
+        (0..p.len()).map(|i| (p[i], p[(i + 1) % p.len()])).filter(|(s, e)| dot(sub(*e, *s), sub(*e, *s)) > (1e-14 * size).powi(2)).collect()
+    };
+    let (sa, sb) = (segments(a), segments(b));
+    let mut touching = false;
+    'direction: for d in LINK_DIRECTIONS {
+        let l = dot(d, d).sqrt();
+        let d = [d[0] / l, d[1] / l, d[2] / l];
+        // 射影の平面の正規直交の向き e1, e2
+        let e1 = {
+            let c = cross(d, if d[0].abs() < 0.9 { [1.0, 0.0, 0.0] } else { [0.0, 1.0, 0.0] });
+            let l = dot(c, c).sqrt();
+            [c[0] / l, c[1] / l, c[2] / l]
+        };
+        let e2 = cross(d, e1);
+        let flat = |s: &[([f64; 3], [f64; 3])]| -> Vec<([f64; 2], [f64; 2], f64, f64, [f64; 4])> {
+            s.iter()
+                .map(|&(p, q)| {
+                    let (u, v) = ([dot(p, e1), dot(p, e2)], [dot(q, e1), dot(q, e2)]);
+                    let bbox = [u[0].min(v[0]), u[0].max(v[0]), u[1].min(v[1]), u[1].max(v[1])];
+                    (u, v, dot(p, d), dot(q, d), bbox)
+                })
+                .collect()
+        };
+        let (fa, fb) = (flat(&sa), flat(&sb));
+        let mut total: i64 = 0;
+        for (i, pa) in fa.iter().enumerate() {
+            for (j, pb) in fb.iter().enumerate() {
+                if pa.4[1] < pb.4[0] || pb.4[1] < pa.4[0] || pa.4[3] < pb.4[2] || pb.4[3] < pa.4[2] {
+                    continue;
+                }
+                let r = [pa.1[0] - pa.0[0], pa.1[1] - pa.0[1]];
+                let s = [pb.1[0] - pb.0[0], pb.1[1] - pb.0[1]];
+                let den = r[0] * s[1] - r[1] * s[0];
+                let w = [pb.0[0] - pa.0[0], pb.0[1] - pa.0[1]];
+                let lr = (r[0] * r[0] + r[1] * r[1]).sqrt();
+                let ls = (s[0] * s[0] + s[1] * s[1]).sqrt();
+                if den.abs() <= 1e-9 * lr * ls {
+                    // 平行に近い: 重なっていればこの向きは使えない
+                    let gap = (w[0] * r[1] - w[1] * r[0]).abs() / lr.max(1e-300);
+                    if gap <= 1e-9 * size {
+                        continue 'direction;
+                    }
+                    continue;
+                }
+                let ta = (w[0] * s[1] - w[1] * s[0]) / den;
+                let tb = (w[0] * r[1] - w[1] * r[0]) / den;
+                let edge = 1e-9;
+                if ta < -edge || ta > 1.0 + edge || tb < -edge || tb > 1.0 + edge {
+                    continue;
+                }
+                if ta < edge || ta > 1.0 - edge || tb < edge || tb > 1.0 - edge {
+                    continue 'direction; // 線分の端に近すぎる
+                }
+                let ha = pa.2 + (pa.3 - pa.2) * ta;
+                let hb = pb.2 + (pb.3 - pb.2) * tb;
+                if (ha - hb).abs() <= 1e-12 * size {
+                    touching = true;
+                    continue 'direction;
+                }
+                let (da, db) = (sub(sa[i].1, sa[i].0), sub(sb[j].1, sb[j].0));
+                let sign = dot(d, cross(da, db)).signum() as i64;
+                total += if ha > hb { sign } else { -sign };
+            }
+        }
+        if total % 2 != 0 {
+            return Err("絡み数を数えられませんでした（交わる所の符号の合計が奇数）".into());
+        }
+        return Ok(total / 2);
+    }
+    Err(if touching { "2 本の曲線が交わっています（絡み数は、交わらない 2 本の閉じた曲線で数えます）".into() } else { "絡み数を数えられませんでした（どの向きに射影しても、交わる所が線分の端に重なりました）".into() })
+}
+
 /// 辺の貼り合わせの文字列（多角形の辺を順に読んだ文字。逆向きの辺は `inverse = true`）の分類（文書 1 の U1）
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Glued {

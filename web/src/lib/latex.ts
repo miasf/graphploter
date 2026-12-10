@@ -1385,7 +1385,8 @@ class Converter {
           this.out += ' @crit '
           return
         }
-        if (name === 'operatorname' && ['cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation', 'apollonius', 'weierstrass', 'fourier', 'epicycles', 'locus', 'envelope'].includes(s)) {
+        // 管 \operatorname{tube}(γ, r)・絡み数 \operatorname{lk}(γ₁, γ₂)（文書 1 の U3。1 行にそれだけ）
+        if (name === 'operatorname' && ['cobweb', 'orbit', 'orbitpoints', 'recurrence', 'bifurcation', 'apollonius', 'weierstrass', 'fourier', 'epicycles', 'locus', 'envelope', 'tube', 'lk'].includes(s)) {
           this.out += ` @${s} `
           return
         }

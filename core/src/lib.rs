@@ -56,6 +56,7 @@ pub mod system;
 mod set_image;
 pub mod timing;
 pub mod topology;
+pub mod tube;
 pub mod weierstrass;
 pub mod conformal;
 pub mod fourier;
@@ -4788,6 +4789,44 @@ fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
     Built { shape: Some(shape), curve: true, kind: l.kind_label(), locus: Some(out), ..Default::default() }
 }
 
+/// 管・絡み数の行（文書 1 の U3。[`tube`]）。管は曲線ごとに m × m の格子（m は細かさ + 1）の曲面、
+/// 絡み数は 2 本の曲線を線で描き、説明に値を出す（曲線ごとに [`LINK_POINTS`] 点の折れ線で数える）
+fn knot_built(k: &tube::Knot, ctx: &Ctx) -> Result<Built, String> {
+    let range = (ctx.range)(&k.var);
+    match k.kind {
+        tube::KnotKind::Tube { radius } => {
+            let m = ctx.resolution.clamp(8, 400) + 1;
+            let (shape, open) = tube::tube_shape(&k.sets, range, radius, m)?;
+            let r = sig3(radius);
+            let kind = match (k.sets.len(), open) {
+                (1, 0) => format!("管（閉じた曲線の周りの半径 {r} の曲面）"),
+                (1, _) => format!("管（半径 {r}。曲線が閉じていないので、両端は開いたまま）"),
+                (n, 0) => format!("管 × {n}（閉じた曲線の周りの半径 {r} の曲面）"),
+                (n, o) => format!("管 × {n}（半径 {r}。{o} 本の曲線が閉じていないので、その両端は開いたまま）"),
+            };
+            Ok(Built { shape: Some(shape), kind, ..Default::default() })
+        }
+        tube::KnotKind::Link => {
+            let mut curves = Vec::with_capacity(2);
+            for progs in &k.sets {
+                let p = tube::first3(&tube::sample(progs, range, LINK_POINTS)?, progs.len());
+                if !tube::is_closed(&p) {
+                    return Err("絡み数は閉じた曲線どうしで数えます（t の範囲の始めと終わりで、曲線が同じ点に戻るようにしてください）".into());
+                }
+                curves.push(p);
+            }
+            let lk = topology::linking_number(&curves[0], &curves[1])?;
+            let tol = ctx.size * if ctx.flat { 1e-4 } else { 2e-4 };
+            let shape = mesh::parametric_curve_nd(&k.sets, range, 400, tol);
+            let kind = format!("絡み数 lk(γ₁, γ₂) = {}", lk.to_string().replace('-', "−"));
+            Ok(Built { shape: Some(shape), curve: true, kind, ..Default::default() })
+        }
+    }
+}
+
+/// 絡み数を数える折れ線の点の数（曲線ごと）
+const LINK_POINTS: usize = 1000;
+
 /// 軌跡の方程式（文書 6 の L4）と除く所（L5）。`only_memo` なら（動かしている間）覚えている答えだけ。
 /// 数値の確かめには、元の式（三角関数のまま）で計算した曲線の 48 点を使う
 fn locus_equation(l: &locus::Locus, ctx: &Ctx, only_memo: bool) -> (LocusEquation, Option<eliminate::excluded::Excluded>) {
@@ -6138,6 +6177,8 @@ fn topology_source(plot: &equation::Plot, built: &Built) -> Option<TopologySourc
     use equation::Plot as P;
     let surface = |p: &P| match p {
         P::Surface { .. } | P::Weierstrass(_) => true,
+        // 管（文書 1 の U3）。閉じた曲線の管はトーラス（χ = 0・縁 0 本）
+        P::Knot(k) => matches!(k.kind, tube::KnotKind::Tube { .. }),
         P::ComplexPlane { inner, .. } => matches!(**inner, P::Surface { .. }),
         _ => false,
     };
@@ -6318,6 +6359,10 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     // 軌跡の行（L2）: 曲線と、今の点・作図の線
     if let P::Locus(l) = plot {
         return Ok(locus_built(l, ctx));
+    }
+    // 管・絡み数の行（文書 1 の U3）
+    if let P::Knot(k) = plot {
+        return knot_built(k, ctx);
     }
     // 直線でない族の包絡線（L6）は、方程式の陰関数として作る（説明だけ差し替える）
     if let P::Envelope { inner, label, .. } = plot {
@@ -6660,7 +6705,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Knot(_) => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -7191,7 +7236,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } | P::Knot(_) => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
