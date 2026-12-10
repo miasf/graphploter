@@ -454,3 +454,28 @@ fn convergence_lines_are_fast() {
 fn sin_squared_over_x_squared_converges() {
     value_only("@int(x,0,∞) sin(x)^2/x^2", std::f64::consts::FRAC_PI_2, 1e-8);
 }
+
+/// 収束の判定（パネルが出るなら「収束」とその値、出ないなら値の行の値）。値が無ければ None
+fn converged_value(src: &str) -> Option<f64> {
+    let m = run(src, &[]);
+    let lim = m.limit_values();
+    if lim.len() == 8 {
+        let left = lim[0] == f64::NEG_INFINITY || lim[1] < 0.0;
+        let (state, v) = if left { (lim[2], lim[3]) } else { (lim[4], lim[5]) };
+        return (state == 1.0).then_some(v);
+    }
+    let v = m.values();
+    (v.len() == 7).then(|| v[5])
+}
+
+/// ∫_0^∞ x/(e^x − 1) dx = π²/6、∫_0^∞ x³/(e^x − 1) dx = π⁴/15（プランクの積分）。x = 0 は 0/0 の除ける点（値 1・0）なのに広義の端とみなし、
+/// e^x − 1 の桁落ちで揺れる F(R) = ∫_R^1 の R → 0⁺ の極限を「判定できません」にする（桁落ちしない同じ関数 x e^{−x/2} / (2 sinh(x/2)) なら収束と出る）
+#[test]
+#[ignore = "#259: 0 の端の 0/0 を広義の端とみなし、e^x − 1 の桁落ちで「判定できません」になる"]
+fn removable_end_with_cancellation_converges() {
+    let pi = std::f64::consts::PI;
+    for (src, want) in [("@int(x,0,∞) x/(e^x-1)", pi * pi / 6.0), ("@int(x,0,∞) x^3/(e^x-1)", pi.powi(4) / 15.0)] {
+        let v = converged_value(src).unwrap_or_else(|| panic!("{src}: 値が出ない（判定できない）"));
+        assert!((v - want).abs() < 1e-8, "{src}: {v} ≠ {want}");
+    }
+}
