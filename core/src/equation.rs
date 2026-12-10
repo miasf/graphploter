@@ -849,8 +849,40 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     }
 }
 
+/// 座標を使う初項の行 `z_0 = x + iy`（文書 3 の F0・D2）: escape・項から使われる初項の定義で、行そのものは描かない
+fn coordinate_start_line(source: &str) -> Option<Plot> {
+    let (lhs, _) = source.split_once('=')?;
+    if !lhs.trim().chars().all(|c| c.is_alphanumeric() || "_(){} ".contains(c)) {
+        return None;
+    }
+    let chains = parse_system_with(source, &crate::expand::names()).ok()?;
+    let [chain] = chains.as_slice() else { return None };
+    if chain.rels != [Rel::Eq] {
+        return None;
+    }
+    let (name, k) = match &chain.exprs[0] {
+        Expr::Var(v) => {
+            let split = v.char_indices().nth(1).map(|(i, _)| i)?;
+            (v[..split].to_string(), v[split..].parse::<i64>().ok()?)
+        }
+        Expr::Index { name, index } => match **index {
+            Expr::Num(k) if k.fract() == 0.0 && k.abs() < 1e15 => (name.clone(), k as i64),
+            _ => return None,
+        },
+        _ => return None,
+    };
+    crate::expand::coordinate_start_defined(&name, k).then(|| {
+        crate::expand::mark_def_line(&name, None);
+        crate::expand::set_kind(format!("初項 {name}_{k}（座標を使う）"));
+        Plot::Multi(Vec::new())
+    })
+}
+
 /// [`compile_with`] の、極限だけの行より後の道
 fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    if let Some(p) = coordinate_start_line(source) {
+        return Ok(p);
+    }
     // 境界・縁の上の積分の向きの矢印（文書 11 の BD7）。中の ∈・∂ は積分の範囲なので、論理式の道より先に受ける
     if source.trim_start().starts_with("@orient(") {
         return orient_line(source, params);
@@ -888,6 +920,7 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     if let Some((head, _)) = source.split_once('(') {
         match head.trim() {
             "@orbit" | "@orbitpoints" => return orbit_line(source, params),
+            "@escape" => return crate::fractal::escape_line(source, params),
             "@recurrence" => return recurrence_line(source, params),
             "@bifurcation" => return bifurcation_line(source, params),
             "@apollonius" => return apollonius_line(source, params),

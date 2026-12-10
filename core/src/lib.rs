@@ -30,6 +30,7 @@ pub mod exact;
 pub mod expand;
 pub mod field;
 pub mod flowmap;
+pub mod fractal;
 pub mod integrate;
 pub mod logic;
 pub mod functions;

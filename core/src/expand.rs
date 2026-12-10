@@ -40,6 +40,10 @@ use linalg::{cross, norm, Mat};
 /// 展開した式の節の数の上限（計画 2.5）。球座標で書いた球の体積積分（3 重・体積要素 |det J|）が約 132 万節（展開とコンパイルで 0.4 秒ほど）。
 /// これより大きい式は、メモリ（WASM で数十 MB）と時間が重くなるので断る
 pub const MAX_NODES: usize = 1_500_000;
+
+/// 座標・媒介変数を含む（数にならない）数列の項を、前の項の式を入れ子にして展開してよい深さ（文書 3 の F0）。
+/// 数になる項は今までどおり 10,000 項までたどれる
+pub const MAX_SYMBOLIC_TERM_DEPTH: usize = 500;
 /// Σ・Π の項の数の上限
 const MAX_TERMS: usize = 2_000;
 const LIMIT_INDEX_SAMPLE: &str = "数列の添字を標本ごとに評価します";
@@ -151,6 +155,15 @@ pub struct Defs {
     map: BTreeMap<String, Def>,
     /// 数列（名前は座標と同じでもよい: `z_(n+1) = z_(n)^2 + c`。ふつうの定義とは別の表）
     seqs: BTreeMap<String, Seq>,
+    /// 座標を使う初項（(数列の名前, 添字) → 式。`z_0 = x + iy`。文書 3 の F0・D2）
+    starts: BTreeMap<(String, i64), Expr>,
+}
+
+/// 式が座標（x, y, z, …）を使うか
+fn uses_coordinates(e: &Expr) -> bool {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.iter().any(|v| crate::equation::coord_index(v).is_some())
 }
 
 /// 集合の定義の行の左辺の名前（`S`・`{ell}`・添字の数字の付いた `C_1` は `C1`。式の中の `C_1` と同じ名前。2026-12-09 の AB2c）
@@ -298,7 +311,40 @@ impl Defs {
             let (recursive, has_cases) = sequence_body_features(&body, &head.name);
             seqs.entry(head.name).or_insert_with(Seq::default).rules.push(SequenceRule { index: head.index, body, recursive, has_cases });
         }
-        Defs { map, seqs }
+        // 座標を使う初項 `z_0 = x + iy`（字句では z0 = x + i y。文書 3 の F0・D2）: 数の初項はスライダー（パラメータ）なので、
+        // 右辺が座標を使う行だけを、定義した数列の初項にする
+        let mut starts = BTreeMap::new();
+        for line in &lines {
+            let Ok(chains) = parse_system_with(line, &names) else { continue };
+            let [chain] = chains.as_slice() else { continue };
+            if chain.rels != [Rel::Eq] {
+                continue;
+            }
+            let Expr::Var(v) = &chain.exprs[0] else { continue };
+            let Some((name, digits)) = split_subscript(v) else { continue };
+            let Ok(k) = digits.parse::<i64>() else { continue };
+            if !seqs.contains_key(name) || params.contains_key(v) || crate::equation::coord_index(v).is_some() {
+                continue;
+            }
+            if uses_coordinates(&chain.exprs[1]) {
+                starts.insert((name.to_string(), k), chain.exprs[1].clone());
+            }
+        }
+        Defs { map, seqs, starts }
+    }
+
+    /// 座標を使う初項（`z_0 = x + iy`）の式
+    pub(crate) fn coordinate_start(&self, name: &str, k: i64) -> Option<&Expr> {
+        self.starts.get(&(name.to_string(), k))
+    }
+
+    /// 数列の初項の添字（スライダーの初項と、座標を使う初項のうち、いちばん小さい番号）
+    fn first_known_term(&self, name: &str, params: &Params) -> Option<i64> {
+        let coordinate = self.starts.keys().filter(|(n, _)| n == name).map(|(_, k)| *k).min();
+        match (first_term(name, params), coordinate) {
+            (Some(a), Some(b)) => Some(a.min(b)),
+            (a, b) => a.or(b),
+        }
     }
 
     /// 定義された名前（解析器に渡して `f(x)` を呼び出しとして読ませる）
@@ -520,7 +566,7 @@ pub(crate) fn sequence_start(head: &SequenceHead, params: &Params) -> i64 {
     let defs = current();
     if let Some(seq) = defs.seq(&head.name) {
         if seq.rules.iter().any(|rule| rule.recursive) {
-            return first_term(&head.name, params).unwrap_or_else(|| i64::from(!seq.rules.iter().any(|rule| rule.has_cases)));
+            return defs.first_known_term(&head.name, params).unwrap_or_else(|| i64::from(!seq.rules.iter().any(|rule| rule.has_cases)));
         }
     }
     0
@@ -578,6 +624,77 @@ pub(crate) fn cobweb_terms(start: &Expr, steps: &Expr, params: &Params) -> Resul
     (first..=last).map(|k| sequence_plot_value(&mut expander, name, k, "階段図")).collect()
 }
 
+/// 脱出時間の回数の上限（文書 3 の F0）
+pub const MAX_ESCAPE_ITER: i64 = 100_000;
+
+/// 脱出時間の規則の式で $z_n$ の実部・虚部を表す変数の名前（[`escape_parts`]）
+pub const ESCAPE_VARS: [&str; 4] = ["#u", "#v", "x", "y"];
+
+/// 脱出時間の規則と初項（文書 3 の F0）。[`escape_parts`] が作る
+pub(crate) struct EscapeParts {
+    /// 数列の名前
+    pub(crate) name: String,
+    /// 規則 $z_{n+1} = R(z_n, x, y)$ の右辺の $z_n$ を $u + iv$（変数 `#u`・`#v`）に置き換えて展開した式
+    pub(crate) step: Expr,
+    /// 初項の式（変数は x・y。スライダーの初項はパラメータの名前のまま）
+    pub(crate) start: Expr,
+    /// 最大の回数 N
+    pub(crate) max_iter: u32,
+}
+
+/// `@escape(z_0, N)` の初項 z_0 と回数 N から、規則と初項を取り出す（文書 3 の F0・D1）。
+/// **項は展開しない**: 規則は 1 つ前の項だけを使う形 $z_{n+1} = R(z_n, \ldots)$ に限り、$z_n$ を $u + iv$ に置き換えた式を 1 つ作る。
+/// 2 つ前の項・添字 n そのもの・場合分けを使う規則、偶数項と奇数項で別の規則は使えない
+pub(crate) fn escape_parts(start: &Expr, steps: &Expr, params: &Params) -> Result<EscapeParts, String> {
+    let defs = current();
+    let mut expander = Expander::new(&defs, params);
+    let (name, first) = sequence_plot_start(&mut expander, start, "escape の最初の引数には z_0 のように数列の初項を書いてください")?;
+    let max_iter = expander.integer(steps, "escape の回数")?;
+    if !(1..=MAX_ESCAPE_ITER).contains(&max_iter) {
+        return Err(format!("escape の回数は 1〜{MAX_ESCAPE_ITER} にしてください"));
+    }
+    let usage = || format!("escape は {name}_{{n+1}} = ({name}_n の式) の形の漸化式で使えます");
+    let seq = defs.seq(name).ok_or_else(usage)?;
+    let [rule] = seq.rules.as_slice() else { return Err(usage()) };
+    if !rule.recursive || rule.has_cases || rule.index.step != 1 {
+        return Err(usage());
+    }
+    let var = rule.index.var.as_str();
+    let previous = rule.index.shift - 1;
+    let [u, v, ..] = ESCAPE_VARS;
+    let z = Expr::Bin(
+        BinOp::Add,
+        Box::new(Expr::Var(u.into())),
+        Box::new(Expr::Bin(BinOp::Mul, Box::new(Expr::Var(v.into())), Box::new(Expr::Const(crate::parser::Constant::I)))),
+    );
+    let other_term = std::cell::Cell::new(false);
+    let body = rule.body.rewrite(&|e| match e {
+        Expr::Index { name: n, index } if n == name => {
+            if sequence_index(index, var) == Some((1, previous)) {
+                Some(z.clone())
+            } else {
+                let mut vars = Vec::new();
+                index.collect_vars(&mut vars);
+                other_term.set(other_term.get() || vars.iter().any(|w| w == var));
+                None
+            }
+        }
+        _ => None,
+    });
+    let mut vars = Vec::new();
+    body.collect_vars(&mut vars);
+    if other_term.get() || vars.iter().any(|w| w == var) {
+        return Err(usage());
+    }
+    note_used(name);
+    let step = expander.scalar(&body)?;
+    let start = expander.term_value(name, first)?;
+    if step.node_count() > 4096 || start.node_count() > 4096 {
+        return Err("escape の規則の式が大きすぎます".into());
+    }
+    Ok(EscapeParts { name: name.to_string(), step, start, max_iter: max_iter as u32 })
+}
+
 /// 各数列の開始項を座標にする。1 列の複素数列は実部と虚部を軸にする。
 pub(crate) fn orbit_points(starts: &[Expr], steps: &Expr, dots: bool, params: &Params) -> Result<(Vec<[f64; 3]>, bool), String> {
     let defs = current();
@@ -586,6 +703,10 @@ pub(crate) fn orbit_points(starts: &[Expr], steps: &Expr, dots: bool, params: &P
     let starts = starts.iter()
         .map(|start| sequence_plot_start(&mut expander, start, start_error))
         .collect::<Result<Vec<_>, _>>()?;
+    // 座標を使う初項（z_0 = x + iy）は点ごとに違うので、1 本の軌道にならない（文書 3 の F0・D2）
+    if let Some((name, first)) = starts.iter().find(|(name, first)| defs.coordinate_start(name, *first).is_some()) {
+        return Err(format!("軌道の初項 {name}_{first} は座標を使っています（軌道は数の初項から始めてください。点ごとの図は escape で描けます）"));
+    }
     let steps = orbit_steps(&mut expander, steps, dots)?;
     if starts.iter().any(|&(_, first)| first.checked_add(steps).is_none()) {
         return Err("最後の項の添字が大きすぎます".into());
@@ -784,6 +905,11 @@ pub fn view_box() -> [f64; 6] {
 /// 数字の添字の付いた名前 `a1` が、定義した数列の項の名前か
 pub fn is_term_name(name: &str) -> bool {
     split_subscript(name).is_some_and(|(h, _)| current().seq(h).is_some()) && crate::equation::coord_index(name).is_none()
+}
+
+/// 座標を使う初項 `z_0 = x + iy` の定義があるか（文書 3 の F0・D2）
+pub fn coordinate_start_defined(name: &str, k: i64) -> bool {
+    current().coordinate_start(name, k).is_some()
 }
 
 /// 今の定義の数列
@@ -1291,6 +1417,10 @@ struct Expander<'a> {
     stack: Vec<String>,
     /// 漸化式の項（名前, 添字 → 値の式）。同じ展開の中で使い回す
     memo: HashMap<TermKey, Expr>,
+    /// 記号のまま残った項の、記号の項の連なりの深さ（数になった項は 0。[`MAX_SYMBOLIC_TERM_DEPTH`]）
+    term_depth: HashMap<TermKey, usize>,
+    /// 今の項の式を展開する間に使った項の深さの最大
+    term_hit_depth: usize,
     /// 項の展開中に、先に求める必要がある項を記録する。
     term_evaluation: Option<TermEvaluation>,
     /// 極限の中身を先に式へ展開できるか調べている間だけ true。
@@ -1517,7 +1647,7 @@ impl crate::sampled::Sampler for BodySampler<'_, '_> {
 impl<'a> Expander<'a> {
     fn new(defs: &'a Defs, params: &'a Params) -> Self {
         Self {
-            defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), term_evaluation: None,
+            defs, params, int_depth: 0, stack: Vec::new(), memo: HashMap::new(), term_depth: HashMap::new(), term_hit_depth: 0, term_evaluation: None,
             probing_limit: false, limit_sample_depth: 0, limit_samples_left: crate::sampled::ONE_VARIABLE_BUDGET,
             contour_piece: None,
         }
@@ -2014,8 +2144,13 @@ impl<'a> Expander<'a> {
             note_param(&param);
             return Ok(Expr::Var(param));
         }
+        if let Some(start) = self.defs.coordinate_start(name, k) {
+            return Ok(start.clone());
+        }
         let key = (name.to_owned(), k);
         if let Some(value) = self.memo.get(&key) {
+            // 記号のまま残る項の連なりの深さ（[`MAX_SYMBOLIC_TERM_DEPTH`]）
+            self.term_hit_depth = self.term_hit_depth.max(self.term_depth.get(&key).copied().unwrap_or(0));
             return Ok(value.clone());
         }
         if let Some(evaluation) = &mut self.term_evaluation {
@@ -2039,7 +2174,7 @@ impl<'a> Expander<'a> {
                 if *k < 0 {
                     return Err(missing(0));
                 }
-            } else if let Some(first) = first_term(name, self.params) {
+            } else if let Some(first) = self.defs.first_known_term(name, self.params) {
                 if *k < 0 || (*k < first && (root.0 != *name || root.1 >= first)) {
                     return Err(missing((*k).max(0)));
                 }
@@ -2060,6 +2195,7 @@ impl<'a> Expander<'a> {
         let int_depth = self.int_depth;
         while let Some((_, body)) = frames.last() {
             self.term_evaluation = Some(TermEvaluation::Running);
+            self.term_hit_depth = 0;
             let result = self.scalar(body);
             let evaluation = self.term_evaluation.take();
             self.stack.truncate(stack_len);
@@ -2077,6 +2213,7 @@ impl<'a> Expander<'a> {
                 continue;
             }
             let e = result?;
+            let mut depth = 0;
             let value = match self.numeric_value(&e) {
                 Some(v) if v.im == 0.0 || crate::eval::as_real(v).is_finite() => Expr::Num(v.re),
                 Some(v) if v.re.is_finite() && v.im.is_finite() => {
@@ -2084,13 +2221,22 @@ impl<'a> Expander<'a> {
                     Expr::Bin(BinOp::Add, Box::new(Expr::Num(v.re)), Box::new(imaginary))
                 }
                 Some(_) => Expr::Num(f64::NAN),
-                None => e,
+                None => {
+                    // 座標・媒介変数を含む項は、前の項の式を入れ子にして深くなる（z₁₀₀₀ の式の木は深さが数千になり、
+                    // 後の段の再帰でスタックがあふれる。文書 3 の F0）
+                    depth = self.term_hit_depth + 1;
+                    if depth > MAX_SYMBOLIC_TERM_DEPTH {
+                        return Err(format!("添字が大きすぎます（{MAX_SYMBOLIC_TERM_DEPTH} まで。くり返しの図は escape を使ってください）"));
+                    }
+                    e
+                }
             };
             if value.node_count() > MAX_NODES {
                 return Err(format!("{} の項の式が大きくなりすぎます（添字を小さくしてください）", root.0));
             }
             let (key, _) = frames.pop().unwrap();
             active.remove(&key);
+            self.term_depth.insert(key.clone(), depth);
             self.memo.insert(key, value);
         }
         Ok(self.memo[&root].clone())
