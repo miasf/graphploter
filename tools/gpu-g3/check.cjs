@@ -1,4 +1,4 @@
-// 計画 12 章の G3: 命令列から作った GLSL を、ヘッドレスの Chromium（ソフトウェアの WebGL2）で計算し、Rust の結果と比べる。
+// 計画 12 章の G3: 命令列から作った GLSL を、ブラウザの WebGL2 で計算し、Rust の結果と比べる（ブラウザの選び方は browser.cjs）。
 //
 //   cd web && npm run test:gpu            （= node ../tools/gpu-g3/check.cjs）
 //   node tools/gpu-g3/check.cjs [fixture.json]   （fixture を省くと cargo run --release --example glsl_fixture で作る）
@@ -14,7 +14,7 @@ const { execFileSync } = require('child_process')
 const fs = require('fs')
 const os = require('os')
 const path = require('path')
-const { chromium } = require('playwright')
+const { launchBrowser, rendererName } = require('./browser.cjs')
 
 const root = path.resolve(__dirname, '../..')
 let fixture = process.argv[2]
@@ -118,9 +118,10 @@ const dec = (v) => (typeof v === 'string' ? Number(v) : v)
 const rel = (g, r) => Math.abs(g - r) / Math.max(1, Math.abs(r))
 
 ;(async () => {
-  const browser = await chromium.launch()
+  const browser = await launchBrowser()
   const page = await browser.newPage()
   await page.setContent('<!doctype html><title>g3</title>')
+  console.log(`GPU: ${await page.evaluate(rendererName)}`)
   const rows = []
   let failed = 0
   for (const c of cases) {

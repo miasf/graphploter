@@ -72,10 +72,10 @@ pub fn glsl_prelude_all() -> String {
 }
 
 /// 下請けの関数 1 つ。`deps` は先に置く関数
-struct Snip {
-    name: &'static str,
-    deps: &'static [&'static str],
-    code: String,
+pub(super) struct Snip {
+    pub(super) name: &'static str,
+    pub(super) deps: &'static [&'static str],
+    pub(super) code: String,
 }
 
 /// GPU の描き方で使える 1 引数の関数か
@@ -127,7 +127,7 @@ fn fn_key(f: Func) -> &'static str {
 }
 
 /// f32 の定数の書き方（GLSL の float の字句。有限でなければ下請けの関数）
-fn lit(v: f64) -> String {
+pub(super) fn lit(v: f64) -> String {
     if v.is_nan() {
         return "gp_nan()".into();
     }
@@ -420,12 +420,12 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
 }
 
 #[derive(Clone, Copy)]
-enum Slot {
+pub(super) enum Slot {
     Input(usize),
     Param(usize),
 }
 
-fn unsupported(f: Func) -> String {
+pub(super) fn unsupported(f: Func) -> String {
     let n = f.names().first().copied().unwrap_or("場合分け");
     format!("{n} は GPU の描き方では使えません")
 }
@@ -491,7 +491,7 @@ fn prelude_for(names: &[&str]) -> String {
     s
 }
 
-fn snip(name: &'static str, deps: &'static [&'static str], code: &str) -> Snip {
+pub(super) fn snip(name: &'static str, deps: &'static [&'static str], code: &str) -> Snip {
     Snip { name, deps, code: code.trim_start_matches('\n').to_string() }
 }
 
@@ -514,7 +514,7 @@ fn dec2(name: &'static str, deps: &'static [&'static str], unb: &str, body: &str
 /// 下請けの関数の表（前提が先に来る順）。
 /// `gp_`: 共通、`gf_`: 値、`gd_`: 二重数、`gw_`: 飾りの無い区間（Rust の `interval::*` と同じ。`ok` が false は「分からない」）、
 /// `gi_`: 飾り付きの区間（Rust の `Code::interval_dec` の命令ごとの場合分けと同じ）
-fn snippets() -> &'static [Snip] {
+pub(super) fn snippets() -> &'static [Snip] {
     static ALL: std::sync::OnceLock<Vec<Snip>> = std::sync::OnceLock::new();
     ALL.get_or_init(build_snippets)
 }
