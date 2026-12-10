@@ -447,3 +447,10 @@ fn convergence_lines_are_fast() {
         assert!(ms < 200.0, "{src}: {ms:.1} ms");
     }
 }
+
+/// ∫_0^∞ sin²x / x² = π/2（収束する）。今は数値の道が「積分が収束しないようです」の誤りになる
+#[test]
+#[ignore = "#258: 数値の道が「積分が収束しないようです」になる"]
+fn sin_squared_over_x_squared_converges() {
+    value_only("@int(x,0,∞) sin(x)^2/x^2", std::f64::consts::FRAC_PI_2, 1e-8);
+}

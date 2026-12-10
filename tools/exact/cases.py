@@ -26,7 +26,7 @@ from pathlib import Path
 from sympy import (
     Abs, Add, Catalan, E, EulerGamma, I, Integer, Matrix, Mul, Pow, Rational, S, Symbol, atan, acos, asin, binomial, cos,
     diff, exp, factorial, gcd, ilcm, igcd, integrate, limit, log, nsimplify, oo, pi, sin, sqrt, symbols, tan, zeta, N,
-    Sum, cbrt, harmonic, zeros, Lambda, PurePoly, RootSum, sinh, cosh, tanh, Heaviside, DiracDelta, Piecewise,
+    Sum, Integral, cbrt, harmonic, zeros, Lambda, PurePoly, RootSum, sinh, cosh, tanh, Heaviside, DiracDelta, Piecewise,
 )
 
 x, k, n = symbols("x k n")
@@ -2634,6 +2634,40 @@ laplace_case("@ilaplace(s)(s/(s+1))", -exp(-_t), _s/(_s+1), r"\delta\left(t\righ
 laplace_case("@ilaplace(s)(s^2/(s^2+1))", -sin(_t), _s**2/(_s**2+1), r"\delta\left(t\right)-\sin t", sigma=0, deltas=((1, 0),))
 laplace_case("@ilaplace(s)((s+3)/(s+1))", 2*exp(-_t), (_s+3)/(_s+1), r"\delta\left(t\right)+2e^{-t}", sigma=0, deltas=((1, 0),))
 laplace_case("@ilaplace(s)(1/(s^3+1))", exp(-_t)/3-exp(_t/2)*(cos(sqrt(3)*_t/2)-sqrt(3)*sin(sqrt(3)*_t/2))/3, 1/(_s**3+1), r"\frac{e^{-t}}{3}+e^{\frac{t}{2}}\left(-\frac{1}{3}\cos\left(\frac{\sqrt{3}t}{2}\right)+\frac{\sqrt{3}\sin\left(\frac{\sqrt{3}t}{2}\right)}{3}\right)", sigma=1, source="自作")
+
+
+# 弱い所を探して足した目標（2026-12-10）。教科書の型の 162 問を厳密値の道にかけ（`core/examples/exact_probe.rs`）、
+# 見つからない・推定になったものの答えを Wolfram 言語（Integrate・Limit・Sum）で求め、ここでも SymPy で 40 桁を照らし合わせる。
+# 多くは ∞ で指数と多項式・対数が混ざる極限（文書 8 の LM2。Gruntz）が根で、その極限を使う広義積分も推定に落ちる
+_WOLFRAM = "自作（Wolfram で確かめた）"
+for inp, f, at in [
+    ("@lim(x,∞) (x/(x+1))^x", (x / (x + 1)) ** x, oo), ("@lim(x,∞) ln(x)^2/sqrt(x)", log(x) ** 2 / sqrt(x), oo),
+    ("@lim(x,∞) x^2 e^(-x)", x**2 * exp(-x), oo),
+]:
+    add("極限", inp, limit(f, x, at), source=_WOLFRAM)
+add("極限", "@seqlim(n,∞) (1+1/n)^(n^2)/e^n", exp(-Rational(1, 2)), source=_WOLFRAM)
+add("極限", "@seqlim(n,∞) n^(1/n)", Integer(1), source=_WOLFRAM)
+add("極限", "@seqlim(n,∞) (n!)^(1/n)/n", exp(-1), source=_WOLFRAM)
+add("級数", "@sum(k,0,∞) (-1)^k/(2k+1)!", Sum((-1) ** k / factorial(2 * k + 1), (k, 0, oo)).doit(), sin(1), latex=r"\sin 1", source=_WOLFRAM)
+for inp, f, a, b, ans, latex in [
+    ("@int(x,0,∞) sin(x)^2/x^2", sin(x) ** 2 / x**2, 0, oo, pi / 2, None),
+    ("@int(x,0,1) ln(x)/(1+x)", log(x) / (1 + x), 0, 1, -(pi**2) / 12, None),
+    ("@int(x,-∞,∞) cos(x)/(x^2+1)", cos(x) / (x**2 + 1), -oo, oo, pi / E, r"\frac{\pi}{e}"),
+    ("@int(x,0,∞) x e^(-x^2)", x * exp(-x**2), 0, oo, Rational(1, 2), None),
+    ("@int(x,0,∞) x^2 e^(-x^2)", x**2 * exp(-x**2), 0, oo, sqrt(pi) / 4, None),
+    ("@int(x,0,∞) e^(-x) sin(x)", exp(-x) * sin(x), 0, oo, Rational(1, 2), None),
+    ("@int(x,0,∞) e^(-2x) cos(3x)", exp(-2 * x) * cos(3 * x), 0, oo, Rational(2, 13), None),
+    ("@int(x,0,∞) ln(x)/(1+x^2)", log(x) / (1 + x**2), 0, oo, Integer(0), None),
+    ("@int(x,0,1) ln(1+x)/x", log(1 + x) / x, 0, 1, pi**2 / 12, None),
+    ("@int(x,0,1) ln(x)^2", log(x) ** 2, 0, 1, Integer(2), None),
+]:
+    # SymPy 1.13.3 の integrate は ln(x)/(1+x) の 0〜1 に虚部 4.355i の付いた値を返す（間違い）。その行は数値の積分（mpmath）で照らし合わせる
+    prob = Integral(f, (x, a, b)) if inp == "@int(x,0,1) ln(x)/(1+x)" else integrate(f, (x, a, b))
+    add("積分", inp, prob, ans, latex=latex, source=_WOLFRAM)
+# 複素数の三角関数は cosh・sinh に開く（今は式のまま返る）
+add("複素", "cos(i)", cos(I), cosh(1), latex=r"\cosh 1", source=_WOLFRAM)
+add("複素", "sin(π/4+i)", sin(pi / 4 + I), sqrt(2) * cosh(1) / 2 + I * sqrt(2) * sinh(1) / 2,
+    latex=r"\frac{\sqrt{2}\cosh 1}{2}+\frac{\sqrt{2}\sinh 1}{2}i", source=_WOLFRAM)
 
 
 REQUIRED_FILE = Path(__file__).with_name("required.txt")
