@@ -2386,7 +2386,7 @@
                   onchange={(e) => onDrawMode(e.currentTarget.value as DrawMode)}
                 >
                   <!-- 媒介変数 3 つの立体の既定は、範囲の直方体の 6 つの面の像（文書 16 の AC6） -->
-                  <option value="sheets">{item.params.length === 3 ? '直方体の面（範囲の直方体の 6 つの面の像）' : '標本の面（媒介変数を2つずつ動かした面）'}</option>
+                  <option value="sheets">{item.params.length === 3 ? '直方体の面（範囲の 6 つの面の像）' : '標本の面（媒介変数を2つずつ動かした面）'}</option>
                   <option value="edges">辺だけ</option>
                   {#if item.params.length === 3 || item.params.length === 4}<option value="outline">外側の境界（像の縁だけ）</option>{/if}
                   {#if item.params.length === 4 && sectionCoord !== null}<option value="section">断面（{sectionName} の値で切る）</option>{/if}
