@@ -61,9 +61,10 @@ export interface FractalInfo {
   raster?: FractalRaster
   /**
    * ニュートン法の図（文書 3 の F3）なら 'newton'。根（Re, Im の並び）と、根に着いたとみなす距離 ε。
-   * 反復の写像の行 iterate（F5）なら 'iterate'（固定の見せ方は無く、いつも点の群を動かす。iterateMaterial.ts）
+   * 反復の写像の行 iterate（F5）なら 'iterate'（固定の見せ方は無く、いつも点の群を動かす。iterateMaterial.ts）。
+   * 敷き詰め（文書 3 の Y1）なら 'tiling'（材質は tilingMaterial.ts。GLSL は空で、値は tiling）
    */
-  kind?: 'newton' | 'iterate'
+  kind?: 'newton' | 'iterate' | 'tiling'
   roots?: number[]
   eps?: number
   /** 根（収束先の点）ごとの色相（0〜1）。無ければ 番号 / 根の数（ニュートン法） */
@@ -81,6 +82,8 @@ export interface FractalInfo {
   trap0?: [number, number]
   /** 深い拡大を GPU の摂動法で描く材料（文書 3 の K3。deepGpu.ts が計算し、この材質は計算した ν の画像を予備の画像と同じく塗る） */
   deep?: import('./deepGpu.ts').DeepSource
+  /** 敷き詰め {p, q} の基本の三角形と鏡（文書 3 の Y1。kind 'tiling'。tilingMaterial.ts） */
+  tiling?: import('./tilingInfo.ts').TilingInfo
 }
 
 /** ニュートン法の図で色を分ける根の数の上限（計算エンジンの MAX_ROOTS と同じ） */

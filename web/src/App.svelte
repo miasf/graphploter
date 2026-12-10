@@ -9,7 +9,7 @@
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
+  import { convergePick, dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
@@ -767,6 +767,17 @@
           if (w.k < 0) return show(`${w.max} 回では根に着かない`)
           const nu = Math.abs(w.nu - w.k) < 1e-9 ? '' : `（ν = ${w.nu.toFixed(2)}）`
           return show(`根 ${formatApprox(w.re, w.im, 6)} に ${w.k} 回で着く${nu}`)
+        }
+        // 敷き詰め（文書 3 の Y1）: 点を含む多角形の中心が、原点の多角形の中心からどれだけ離れているかと、三角形の偶奇
+        if (view && /^\s*@tiling\b/.test(view.source)) {
+          const w = tilingPick(view, pt[0], pt[1], item.hyperbolicModel === 'upper' ? 1 : 0, run)
+          if (w === null) return
+          if (w === 'none') return show('敷き詰めの値を計算できません')
+          if (w.outside) return show('双曲平面の外')
+          if (!w.done) return show(`${w.steps} 組の折り返しで基本の三角形に入らない（縁の近く。灰色の所）`)
+          const what = w.g < 0 ? '双曲的な距離' : w.g > 0 ? '球の上の距離' : '距離'
+          const layers = w.inradius > 0 ? `（内接円の直径の ${(w.dist / (2 * w.inradius)).toFixed(2)} 倍）` : ''
+          return show(`多角形の中心まで、原点の多角形の中心から${what} ${w.dist.toFixed(4)}${layers}\n基本の三角形の偶奇: ${w.parity ? '奇' : '偶'}`)
         }
         // 収束の図（文書 3 の F6 の 3）: 着いた収束先（点か周期 p の軌道）と回数
         if (view && /^\s*@converge\b/.test(view.source)) {

@@ -33,6 +33,7 @@
   import { FRACTAL_RADIUS_MAX, FRACTAL_RADIUS_MIN, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
   import FractalPaint from './FractalPaint.svelte'
   import PaletteStrip from './PaletteStrip.svelte'
+  import { tilingLook } from './tilingMaterial'
   import { complexEvalSource, hasNonReal } from './complexEval'
   import { directionalNotes, formatNumber, valueText } from './valueText'
   import { complexText } from './contourView'
@@ -2667,8 +2668,8 @@
             </label>
           {/if}
           {:else}
-          <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える） -->
-          {#if !/^(脱出時間|ニュートン法)/.test(item.kind ?? '')}
+          <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）・敷き詰め（Y1）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える） -->
+          {#if !/^(脱出時間|ニュートン法|敷き詰め)/.test(item.kind ?? '')}
           <div class="sliders">
             <span class="label">面の濃さ</span>
             <input
@@ -3105,6 +3106,60 @@
             <p class="hint">
               並べた点 q を始めの点にして、定義した写像 g で q, g(q), g(g(q)), … と動かします（orbit は 1 つの初項の軌道、iterate は範囲いっぱいの初項の群）。
               色は始めの点の向き（範囲の中心から見た偏角）。表示範囲の 4 倍の外に出た点・値が無限大になった点は描きません
+            </p>
+          {/if}
+          <!-- 敷き詰め {p, q}（文書 3 の Y1）: 塗り方・辺の太さ・配色・周期・ずれ・逆。項目は塗り方にかかわらず全部出す
+               （切り替えても下の項目が動かない。配色の帯を押すと配色の塗り方になる）。説明は最後 -->
+          {#if onFractal && /^敷き詰め/.test(item.kind ?? '')}
+            {@const tl = tilingLook(item.fractal, item.color)}
+            <div class="complex-mode">
+              <span class="label">塗り方</span>
+              <select
+                value={tl.palette ? 'palette' : 'two'}
+                aria-label="敷き詰めの塗り方"
+                onchange={(e) => onFractal({ tileFill: e.currentTarget.value === 'palette' ? 'palette' : undefined })}
+              >
+                <option value="two">三角形の偶奇（式の色の 2 色）</option>
+                <option value="palette">配色（原点の多角形からの距離）</option>
+              </select>
+            </div>
+            <div class="sliders">
+              <span class="label">辺の太さ</span>
+              <input type="range" min="0" max="8" step="0.5" value={Math.min(tl.edge, 8)} aria-label="敷き詰めの辺の太さ（px）"
+                oninput={(e) => onFractal({ edge: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={tl.edge} label="敷き詰めの辺の太さ（0 で描かない）" suffix=" px" min={0} onChange={(v) => onFractal({ edge: v })} />
+              </span>
+            </div>
+            <PaletteStrip
+              value={item.fractal?.palette ?? 'hue'}
+              label="敷き詰めの配色"
+              onChange={(sp) => onFractal({ palette: sp === 'hue' ? undefined : sp, tileFill: 'palette' })}
+            />
+            <div class="sliders">
+              <span class="label">色の周期</span>
+              <input type="range" min="1" max="24" step="1" value={tl.period} aria-label="敷き詰めの色の周期（多角形の何層で配色を 1 周するか）"
+                oninput={(e) => onFractal({ tilePeriod: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={tl.period} label="敷き詰めの色の周期" suffix=" 層" min={0.01} onChange={(v) => onFractal({ tilePeriod: v })} />
+              </span>
+            </div>
+            <div class="sliders">
+              <span class="label">色のずれ</span>
+              <input type="range" min="0" max="1" step="0.01" value={tl.shift} aria-label="敷き詰めの色のずれ"
+                oninput={(e) => onFractal({ shift: e.currentTarget.valueAsNumber })} />
+              <span class="value">
+                <EditableValue chars={5} value={tl.shift} label="敷き詰めの色のずれ" min={0} max={1} onChange={(v) => onFractal({ shift: v })} />
+              </span>
+            </div>
+            <label class="check">
+              <input type="checkbox" checked={item.fractal?.reverse === true} onchange={(e) => onFractal({ reverse: e.currentTarget.checked ? true : undefined })} />
+              配色の向きを逆に
+            </label>
+            <p class="hint">
+              画素の点を、基本の三角形（多角形の中心・辺の中点・頂点を結ぶ、角 π/p・π/2・π/q の三角形）の 3 本の辺で鏡に映しては戻し、
+              映した回数の偶奇で 2 色に塗ります。配色の塗り方は、点を含む多角形の中心が原点の多角形の中心からどれだけ離れているか（内接円の直径を 1 層）で色を決めます。
+              辺の太さは画面の px（0 で線を描かない。欄には上限なく入れられます）。上限の回数で戻りきらない点（縁のすぐ近く）は灰色。点を押すと、その多角形の中心までの距離と三角形の偶奇を出します
             </p>
           {/if}
           {#if onIfsPoints && (item.ifsPoints || /^IFS（.*カオス・ゲーム/.test(item.kind ?? ''))}
@@ -3626,7 +3681,7 @@
           {/if}
 
           {/if}
-          {#if onHyperbolicModel && (item.hyperbolicModel || /\\operatorname\{h(?:line|seg|polygon|circle|dist|angle)\}/.test(item.latex))}
+          {#if onHyperbolicModel && (item.hyperbolicModel || /\\operatorname\{(?:h(?:line|seg|polygon|circle|dist|angle)|tiling)\}/.test(item.latex))}
             <!-- 双曲平面の模型（文書 3 の Y0・D10）。選んでも項目の数と説明は変わらない（下の項目が動かない） -->
             <div class="complex-mode">
               <span class="label">双曲平面の模型</span>

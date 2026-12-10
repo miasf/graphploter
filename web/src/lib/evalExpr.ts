@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, newton_pick, pick_onto, pick_vars, plane_of } from '../wasm-core/graph_core.js'
+import init, { converge_pick, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
@@ -180,6 +180,30 @@ export function escapePick(v: PickView, x: number, y: number, radius: number, on
     const out = escape_pick(v.source, Object.keys(v.params).join(','), new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im])), x, y, radius)
     if (out.length < 3) return 'none'
     return { n: out[0], nu: out[1], max: out[2] }
+  } catch {
+    return 'none'
+  }
+}
+
+/**
+ * 敷き詰め {p, q}（文書 3 の Y1）の点 (x, y) の値（画面のスレッドの WASM で、折り返しの基準の実装を 1 点だけ）。model は 0 円板・1 上半平面。
+ * 結果: 双曲平面の外（outside）か、基本の三角形に入ったか・三角形の偶奇・多角形の中心と原点の多角形の中心の距離・内接円の半径・幾何（−1 双曲・0 平面・1 球）・
+ * 折り返しの組の数 / 計算できない（'none'）/ WASM の準備待ち（null）
+ */
+export function tilingPick(
+  v: PickView,
+  x: number,
+  y: number,
+  model: number,
+  onReady: () => void,
+): { outside: true } | { outside: false; done: boolean; parity: number; dist: number; inradius: number; g: number; steps: number } | 'none' | null {
+  if (!ready(onReady)) return null
+  try {
+    definitions(v.defs ? `${v.defs}\n${v.source}` : v.source)
+    const out = tiling_pick(v.source, Object.keys(v.params).join(','), new Float64Array(Object.values(v.params).flatMap((p) => [p.re, p.im])), x, y, model)
+    if (out.length === 1 && out[0] === -1) return { outside: true }
+    if (out.length < 6) return 'none'
+    return { outside: false, done: out[0] === 1, parity: out[1], dist: out[2], inradius: out[3], g: out[4], steps: out[5] }
   } catch {
     return 'none'
   }

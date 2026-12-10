@@ -72,6 +72,7 @@ import type { Cost } from './budget'
 import type { CapData, CapRequest, CriticalHint, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse, SliceVolumeResponse, SurfaceShapeRequest, SurfaceShapeResponse } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_OUTLINE, PLOT_SECTION, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_DIRECTIONAL, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, type LocusEquation } from './types'
 import { topologyComponents } from './topologyText'
+import { tilingInfo } from './tilingInfo'
 import { directionalReport, shownValue } from './valueText'
 import { lessonData, withReport } from './directionalLesson'
 import { contourData } from './contourView'
@@ -1056,9 +1057,14 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
               : {}),
           }
         : undefined
+    // 敷き詰め {p, q}（文書 3 の Y1）: 脱出時間の図と同じ層（kind 'tiling'。材質は tilingMaterial.ts で GLSL は空）
+    const tilingNow = fractal ? undefined : tilingInfo(r.tiling_info())
+    const tiling = tilingNow
+      ? { glsl: '', maxIter: tilingNow.maxFold, radius: 0, degree: 0, params: [] as string[], values: [] as number[], kind: 'tiling' as const, tiling: tilingNow }
+      : undefined
     const mesh = {
       ...(poi && poi.length > 0 ? { poi } : {}),
-      ...(fractal ? { fractal } : {}),
+      ...(fractal ? { fractal } : tiling ? { fractal: tiling } : {}),
       // 脱出時間の行で、規則が多項式でない（深い拡大の摂動法が使えない。文書 3 の K2）
       ...(fractal && !fractal.kind && !r.fractal_deep() ? { noDeep: true } : {}),
       ...(verticalOf.get(itemId) ? { usesVertical: true } : {}),

@@ -1007,6 +1007,8 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             "@tube" | "@lk" => return knot_line(source, params, space),
             // 双曲幾何の測地線・線分・多角形・円（文書 3 の Y0）
             "@hline" | "@hseg" | "@hpolygon" | "@hcircle" => return crate::hyperbolic::hyperbolic_line(source, params),
+            // 敷き詰め {p, q}（文書 3 の Y1。2D は画素ごとの図、3D は辺の線）
+            "@tiling" => return crate::hyperbolic::tiling_line(source, params),
             _ => {}
         }
     }

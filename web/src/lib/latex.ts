@@ -28,8 +28,8 @@ const INVERSE_FUNCTIONS: Record<string, string> = {
 /** 単純に置き換えるコマンド */
 /** 図形の関数の名前（\operatorname{mid} → @mid。計算エンジンの core/src/expand/geometry.rs の NAMES と同じ） */
 const GEOMETRY_FUNCTIONS = ['mid', 'divide', 'centroid', 'dist', 'foot', 'reflect', 'rotate', 'meet', 'circumcenter', 'incenter', 'orthocenter']
-/** 双曲幾何の名前（\operatorname{hline} → @hline。文書 3 の Y0。計算エンジンの core/src/hyperbolic.rs の LINE_NAMES・VALUE_NAMES と同じ） */
-const HYPERBOLIC_FUNCTIONS = ['hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle']
+/** 双曲幾何の名前（\operatorname{hline} → @hline。文書 3 の Y0、敷き詰め tiling は Y1。計算エンジンの core/src/hyperbolic.rs の LINE_NAMES・VALUE_NAMES と同じ） */
+const HYPERBOLIC_FUNCTIONS = ['hline', 'hseg', 'hpolygon', 'hcircle', 'hdist', 'hangle', 'tiling']
 
 const SYMBOLS: Record<string, string> = {
   pi: ' pi ',
