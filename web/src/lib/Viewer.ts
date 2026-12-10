@@ -48,7 +48,7 @@ import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
 import { DeepGpu, type DeepStats, type PixelMap } from './deepGpu.ts'
-import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, type DeInfo, type DeUniforms } from './deMaterial'
+import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, setDePaint, type DeInfo, type DeUniforms } from './deMaterial'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
 interface CurtainState {
@@ -5692,13 +5692,14 @@ export class Viewer {
     this.compileAsync(m).then(show, show)
   }
 
-  /** 光線の層の見た目: 色は式の色。出ている間は、メッシュの面（メンガーの浅い深さ）を隠す */
+  /** 光線の層の見た目: 色は式の色（⚙ の面の塗り方で、歩数・軌道の罠を配色で。文書 3 の I2）。出ている間は、メッシュの面（メンガーの浅い深さ）を隠す */
   private styleDe(id: number, style: PlotStyle) {
     const layer = this.des.get(id)
     if (!layer) return
     const p = this.plots.get(id)
     const main = p?.kind === 'surface' ? (p.group.children[0] as THREE.Mesh | undefined) : undefined
     layer.mat.color.set(style.color)
+    setDePaint(layer.u, style.fractal)
     layer.mesh.visible = style.visible !== false
     if (main) main.visible = !layer.ready
     this.dirty = true
@@ -5710,6 +5711,7 @@ export class Viewer {
     if (g.ready) this.root.remove(g.mesh)
     g.mesh.geometry.dispose()
     g.mat.dispose()
+    g.u.uPalTex.value?.dispose()
     this.des.delete(id)
     this.sceneChanged = true
     const p = this.plots.get(id)

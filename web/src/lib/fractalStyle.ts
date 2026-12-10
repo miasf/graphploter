@@ -98,6 +98,7 @@ function savedPaint(s: FractalOptions, out: FractalOptions) {
   if (s.tileFill === 'palette') out.tileFill = 'palette'
   if (num(s.edge) && s.edge >= 0 && s.edge !== 1.5) out.edge = s.edge
   if (num(s.tilePeriod) && s.tilePeriod > 0 && s.tilePeriod !== 6) out.tilePeriod = s.tilePeriod
+  if (s.paint3d === 'steps' || s.paint3d === 'trap') out.paint3d = s.paint3d
 }
 
 /** 小窓の固定した点 c（有限の数 2 つ。使えなければ undefined） */

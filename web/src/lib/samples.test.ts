@@ -40,4 +40,20 @@ check(slices.samples.every((s) => s.slice!.pos === undefined || Math.abs(s.slice
 check(slices.samples[4].slice, { pos: 1, playTilt: true }, '円錐曲線')
 check(slices.samples.map((s) => s.slice!.coord ?? null), [null, null, null, null, null, null, null, null, 'sphere', 'cylinder', 'sphere'], '座標面')
 check([slices.samples[10].view!.half, slices.samples[10].items[0].options?.sliceGraph], [8, true], '電子の雲')
+// 群「フラクタル」（文書 3 の I2）: I2 の 23 個と深い拡大の名所 3 つ（最後）。名前は重ならない。I2 のサンプルはどれも表示範囲を決めて開き、行は全部変換できる
+const fractal = SAMPLE_GROUPS.find((g) => g.title === 'フラクタル')
+if (!fractal) throw new Error('群「フラクタル」が無い')
+check(fractal.samples.length, 26, 'フラクタルの数')
+check(new Set(fractal.samples.map((s) => s.label)).size, 26, 'フラクタルの名前')
+check(fractal.samples.slice(-3).every((s) => s.label.startsWith('深い拡大')), true, '深い拡大は最後')
+const made = fractal.samples.slice(0, -3)
+check(made.every((s) => s.view !== undefined), true, '表示範囲')
+for (const s of made) for (const si of s.items) latexToText(si.latex)
+// 3D は表示範囲を図形が収まる大きさに（I3 の 4）、2D は 2D 表示で開く。3D のどれかは F8 の配色で面を塗る
+const solid = made.filter((s) => /\\operatorname\{(menger|mandelbulb)\}/.test(s.items[s.items.length - 1].latex))
+check(solid.map((s) => s.view!.half), [1.2, 1.5], '3D の表示範囲')
+check(made.filter((s) => !solid.includes(s)).every((s) => s.flat === true), true, '2D')
+check(solid.some((s) => s.items.some((si) => si.options?.fractal?.paint3d !== undefined)), true, '3D を配色で塗る')
+// 点の群の ▶ を届いてから始める例は、見せ方「動き」の行を持つ
+check(made.filter((s) => s.playIterate).every((s) => s.items.some((si) => si.options?.fractal?.motion === true)), true, '動きの ▶')
 console.log('samples.test.ts ok')

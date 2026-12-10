@@ -1,6 +1,7 @@
 // ジュリア集合の小窓（文書 3 の F4。juliaWindow.ts）の表示範囲・拡大縮小と、⚙ の保存（fractalStyle.ts）のテスト。実行: npm test
-import { JULIA_DEFAULT_VIEW, JULIA_HALF_MAX, JULIA_HALF_MIN, juliaRange, juliaSize, zoomJuliaView } from './juliaWindow.ts'
+import { JULIA_COPIED, JULIA_DEFAULT_VIEW, JULIA_HALF_MAX, JULIA_HALF_MIN, juliaRange, juliaSize, zoomJuliaView } from './juliaWindow.ts'
 import { savedFractal } from './fractalStyle.ts'
+import { fractalMaterial, type FractalInfo } from './fractalMaterial.ts'
 
 let failed = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -40,6 +41,14 @@ check('保存: c がおかしければ落とす', savedFractal({ julia: true, ju
 check('保存: c が 2 つでなければ落とす', savedFractal({ juliaC: [1, 2, 3] }), undefined)
 check('保存: c が文字なら落とす', savedFractal({ juliaC: ['1', 2] }), undefined)
 check('保存: ほかの項目と一緒', savedFractal({ radius: 4, julia: true }), { radius: 4, julia: true })
+
+// 小窓へ写す uniform は、元の行の材質（脱出時間・ニュートン法）に全部ある（F8 で段の数の uniform を uLevels にしたのに uSteps のままで、
+// 小窓を描くたびに止まっていた。文書 3 の I2 のサンプルで見つけた）
+const info = { glsl: '', maxIter: 10, radius: 2, degree: 2, params: [], values: [] } as unknown as FractalInfo
+for (const kind of [undefined, 'newton'] as const) {
+  const u = fractalMaterial({ ...info, kind } as FractalInfo).uniforms
+  check(`写す uniform が材質にある（${kind ?? 'escape'}）`, JULIA_COPIED.filter((k) => !(k in u)), [])
+}
 
 if (failed > 0) throw new Error(`juliaWindow.test.ts: ${failed} 件が失敗`)
 console.log('juliaWindow.test.ts: 全部通った')

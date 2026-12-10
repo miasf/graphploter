@@ -93,6 +93,37 @@ float deBulb(vec3 c, inout int work) {
   return r < 1e-30 ? 0.0 : 0.5 * log(r) * r / dr;
 }
 
+// 軌道の罠（文書 3 の I2。面を配色で塗る値。当たった点で 1 回だけ計算する）:
+// メンガーは、深さごとに折り返した点 a = mod(3^m p, 2) − 1（小さな立方体の格子の中の位置）の長さの最小（deMenger と同じ深さまで）。
+// マンデルバルブは、軌道 z₁, z₂, … のうち脱出していない点の |z_k| の最小（2D の脱出時間の罠と同じく z₀ は数えない）。
+// 数える点が無ければ |p|
+float deTrap(vec3 p, float lim) {
+  float t = 1e30;
+#if DE_KIND == 0
+  float s = 1.0;
+  for (int m = 0; m < uDepth; m++) {
+    if (2.0 / (3.0 * s) < lim || s > 1e30) break;
+    t = min(t, length(mod(p * s, 2.0) - 1.0));
+    s *= 3.0;
+  }
+#else
+  vec3 z = p;
+  for (int i = 0; i < uBulbIters; i++) {
+    float r = length(z);
+    if (r > 2.0) break;
+    if (i > 0) t = min(t, r);
+    if (r < 1e-30) {
+      z = p;
+      continue;
+    }
+    float th = acos(clamp(z.z / r, -1.0, 1.0)) * uPower;
+    float ph = atan(z.y, z.x) * uPower;
+    z = pow(r, uPower) * vec3(sin(th) * cos(ph), sin(th) * sin(ph), cos(th)) + p;
+  }
+#endif
+  return t > 1e29 ? length(p) : t;
+}
+
 float deMap(vec3 p, float lim, inout int work) {
 #if DE_KIND == 0
   return deMenger(p, lim, work);

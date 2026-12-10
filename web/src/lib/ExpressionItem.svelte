@@ -32,6 +32,7 @@
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
   import { FRACTAL_RADIUS_MAX, FRACTAL_RADIUS_MIN, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
   import FractalPaint from './FractalPaint.svelte'
+  import DePaint from './DePaint.svelte'
   import PaletteStrip from './PaletteStrip.svelte'
   import { tilingLook } from './tilingMaterial'
   import { complexEvalSource, hasNonReal } from './complexEval'
@@ -2951,6 +2952,10 @@
           {/if}
           <!-- 脱出時間の図（文書 3 の F2・D3）: 脱出半径・色の周期・ずれ・内側の色。項目の数は変わらない（押しても下の項目が動かない）。
                長い説明は最後 -->
+          {#if onFractal && fractal3d}
+            <!-- 3D のフラクタルの面の塗り方（文書 3 の I2。歩数・軌道の罠を F8 の配色で） -->
+            <DePaint fractal={item.fractal} {onFractal} />
+          {/if}
           {#if onFractal && /^脱出時間/.test(item.kind ?? '')}
             {@const look = fractalLook(item.fractal)}
             {@render motionSwitch('飛んでいくまでの回数で塗る')}

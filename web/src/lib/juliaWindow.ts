@@ -62,10 +62,11 @@ export function zoomJuliaView(v: JuliaView, factor: number, fx: number, fy: numb
 }
 
 /** 元の行の材質から小窓へ写す uniform（回数の上限・脱出半径・次数・スライダー・色） */
-const COPIED = [
+/** 元の行の材質から小窓へ写す uniform（名前は fractalMaterial の uniform と同じでないと、写すときに止まる。テストで確かめる） */
+export const JULIA_COPIED = [
   'uMaxIter', 'uR', 'uDegree', 'uParam', 'uPeriod', 'uShift', 'uFade',
   // 色（文書 3 の F8）: 配色の表は元の行のテクスチャをそのまま使う
-  'uPalTex', 'uOuter', 'uInner', 'uSpeed', 'uRegions', 'uMapBits', 'uSteps', 'uOutline', 'uRgb', 'uTrapShape', 'uTrapPoint', 'uBands', 'uStripe',
+  'uPalTex', 'uOuter', 'uInner', 'uSpeed', 'uRegions', 'uMapBits', 'uLevels', 'uOutline', 'uRgb', 'uTrapShape', 'uTrapPoint', 'uBands', 'uStripe',
 ] as const
 
 /** 小窓の描き方（材質と、全面の四角形・正射影のカメラ） */
@@ -131,7 +132,7 @@ export class JuliaWindow {
   render(renderer: THREE.WebGLRenderer, x: number, y: number, w: number, h: number, view: JuliaView, c: [number, number], from: FractalUniforms, samples: number) {
     if (!this.mat || !this.ready) return
     const u = this.mat.uniforms as FractalUniforms
-    for (const k of COPIED) (u[k] as THREE.IUniform).value = from[k].value
+    for (const k of JULIA_COPIED) (u[k] as THREE.IUniform).value = from[k].value
     u.uInside.value.copy(from.uInside.value)
     u.uSamples.value = samples
     this.view = view

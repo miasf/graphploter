@@ -1,6 +1,8 @@
 // deMaterial.ts（文書 3 の I3: 3D のフラクタルの光線）の、GPU を使わない部分のテスト
 import * as THREE from 'three'
-import { createDeUniforms, deBox, deInfoOf, deRayRange, setDeInfo } from './deMaterial.ts'
+import { createDeUniforms, deBox, deInfoOf, deRayRange, DE_STEPS_PERIOD, setDeInfo, setDePaint } from './deMaterial.ts'
+import { deFitDomain, deFitHalf, HOME_DOMAIN } from './deFit.ts'
+import { lutData } from './fractalColor.ts'
 
 let failures = 0
 function check(name: string, ok: boolean, detail = '') {
@@ -53,6 +55,30 @@ check('切り口で始まりが遅れる', near(rc[0], 5) && near(rc[1], 6), JSO
 u.uCut.value.set(0, 0, 1, 0)
 const rd = deRayRange(o, d, u)!
 check('切り口で終わりが早まる', near(rd[0], 4) && near(rd[1], 5), JSON.stringify(rd))
+
+// 面の塗り方（文書 3 の I2）: 既定は式の色（表を作らない）。歩数・軌道の罠は F8 の配色の表の行 0 と写し方の uniform
+const pu = createDeUniforms()
+setDePaint(pu, undefined)
+check('既定は式の色', pu.uPaint.value === 0 && pu.uPalTex.value === null)
+setDePaint(pu, { paint3d: 'steps', palette: 'magma' })
+const tex = pu.uPalTex.value
+check('歩数で塗る', pu.uPaint.value === 1 && tex !== null && pu.uPeriod.value === DE_STEPS_PERIOD)
+check('配色の表は F8 と同じ', tex !== null && (tex.image.data as Float32Array).every((v, k) => v === lutData({ palette: 'magma' }, 'escape')[k]))
+setDePaint(pu, { paint3d: 'trap', palette: 'sea', bands: 2.5, period: 40, shift: 1.25, reverse: true, clamp: true, steps: 6 })
+check('罠で塗る・写し方', pu.uPaint.value === 2 && pu.uBands.value === 2.5 && pu.uPeriod.value === 40 && near(pu.uShift.value, 0.25) && pu.uMapBits.value === 3 && pu.uLevels.value === 6)
+check('表は同じテクスチャを書き換える（作り直さない）', pu.uPalTex.value === tex && (tex!.image.data as Float32Array)[0] === lutData({ palette: 'sea' }, 'escape')[0])
+setDePaint(pu, { palette: 'sea' })
+check('式の色に戻す', pu.uPaint.value === 0)
+
+// 打っただけのときの表示範囲（文書 3 の I3 の 4）: 既定のままで、ほかに描く式が無いときだけ [-h', h']³
+check('h の切り上げ', deFitHalf(1.2) === 1.2 && deFitHalf(1.2145) === 1.3 && deFitHalf(2) === 2)
+const fit = deFitDomain(HOME_DOMAIN, 1.2, undefined, false)
+check('既定の範囲を合わせる', fit !== null && fit.xmin === -1.2 && fit.zmax === 1.2)
+check('ほかの式があれば変えない', deFitDomain(HOME_DOMAIN, 1.2, undefined, true) === null)
+check('利用者が変えた範囲は変えない', deFitDomain({ ...HOME_DOMAIN, xmax: 5 }, 1.2, undefined, false) === null)
+const again = deFitDomain(fit!, 2, fit!, false)
+check('前に合わせたままなら合わせ直す（p を 2 にしてバルブが大きくなった）', again !== null && again.xmax === 2)
+check('同じなら何もしない（描き直しがくり返さない）', deFitDomain(fit!, 1.2, fit!, false) === null)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('deMaterial.ts: すべて成功')
