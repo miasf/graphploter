@@ -68,7 +68,7 @@ fn order_swap() {
 
 #[test]
 fn numeric_path_is_unchanged() {
-    // 数値の道（f64）の値は今までどおり。厳密値の道で見つからない範囲（|x|+|y| ≤ 1）も数値は出る
+    // 数値の道（f64）の値は今までどおり（|x|+|y| ≤ 1 は、2026-12-11 から厳密値の道でも見つかる。下の absolute_value_region_is_split_by_signs）
     for (src, want) in [
         ("@intset((x,y),x^(2)+y^(2)<=1; {d_A})(1)", std::f64::consts::PI),
         ("@intset((x,y),abs(x)+abs(y)<=1; {d_A})(1)", 2.0),
@@ -78,9 +78,6 @@ fn numeric_path_is_unchanged() {
         let v = graph_core::equation::eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}"));
         assert!((v - want).abs() < 1e-6, "{src}: {v}");
     }
-    // 厳密値の道で見つからないものは「見つからない」（値を推定しない）
-    let r = run("@intset((x,y),abs(x)+abs(y)<=1; {d_A})(1)", &Params::new());
-    assert!(matches!(r.outcome, Outcome::NotFound(_)), "{:?}", r.outcome);
 }
 
 #[test]
@@ -91,4 +88,18 @@ fn slider_in_the_integrand() {
     let r = run("@int(x,0,1)(@int(y,0,1)(a x y))", &p);
     assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
     assert_eq!(r.latex, r"\frac{3}{4}");
+}
+
+/// 条件に座標の絶対値がある領域（|x| + |y| ≤ 1 の正方形）は、中身の符号で 4 つの三角形に分けて足す（2026-12-11 に利用者が決めた）。
+/// 中身の同じ絶対値（|x|）も符号を決めて外す
+#[test]
+fn absolute_value_region_is_split_by_signs() {
+    assert_eq!(found("@intset((x,y),abs(x)+abs(y)<=1; {d_A})(1)"), "2");
+    assert_eq!(found("@intset((x,y),abs(x)+abs(y)<=1; {d_A})(x^(2))"), r"\frac{1}{3}");
+    assert_eq!(found("@intset((x,y),abs(x)+abs(y)<=1; {d_A})(abs(x))"), r"\frac{2}{3}");
+    // 1 つだけ絶対値（|x| ≤ y ≤ 1 の三角形。面積 1）・中身が 1 次式（|x − y| ≤ 1 かつ 0 ≤ x, y ≤ 1。面積 1）
+    assert_eq!(found("@intset((x,y),abs(x)<=y<=1; {d_A})(1)"), "1");
+    assert_eq!(found("@intset((x,y),abs(x-y)<=1,0<=x<=1,0<=y<=1; {d_A})(1)"), "1");
+    // 立体: |x| + |y| + |z| ≤ 1 の正八面体の体積 4/3
+    assert_eq!(found("@intset((x,y,z),abs(x)+abs(y)+abs(z)<=1; {d_V})(1)"), r"\frac{4}{3}");
 }
