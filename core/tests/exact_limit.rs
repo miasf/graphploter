@@ -50,6 +50,47 @@ fn not_exist() {
     assert!(reason("@lim(x,0) 1/x").contains("左からは −∞、右からは +∞"));
     assert!(reason("@lim(x,0) 1/x^2").contains("+∞ に発散"));
     assert!(reason("@lim(x,0) sin(1/x)").contains("振動"));
-    // x sin(1/x) は振動しない（0 に近づく）が、まだ展開できないので「見つからない」（「存在しない」と言わない）
-    assert!(matches!(run("@lim(x,0) x sin(1/x)"), Outcome::NotFound(_) | Outcome::Found(_)));
+    // x sin(1/x) は振動しない（0 に近づく。はさみうち。LM4）。「存在しない」と言わない
+    assert_eq!(latex("@lim(x,0) x sin(1/x)"), "0");
+}
+
+/// はさみうち（文書 8 の LM4 の完了の条件）: 有界な振動 × 0 に近づくもの。理由の文を `notes` に出す
+#[test]
+fn squeeze() {
+    let report = |src: &str| {
+        let params = Params::new();
+        let _d = expand::install(expand::Defs::parse("", &params));
+        evaluate(src, &params)
+    };
+    for (src, want, note) in [
+        ("@lim(x,0) x^2 sin(1/x)", "0", r"\lvert \sin\left(\frac{1}{x}\right)\rvert \le 1 と x^{2} \to 0 から（はさみうち）"),
+        ("@lim(x,∞) sin(x)/x", "0", r"\lvert \sin x\rvert \le 1 と \frac{1}{x} \to 0 から（はさみうち）"),
+        ("@int(x,0,∞) e^(-x) sin(x)", r"\frac{1}{2}", "はさみうち"),
+        ("@int(x,0,∞) e^(-2x) cos(3x)", r"\frac{2}{13}", "はさみうち"),
+    ] {
+        let r = report(src);
+        assert!(matches!(r.outcome, Outcome::Found(_)), "{src}: {:?}", r.outcome);
+        assert_eq!(r.latex, want, "{src}");
+        assert!(r.notes.iter().any(|n| n.contains(note)), "{src}: {:?}", r.notes);
+        assert!(r.rules.iter().any(|n| n.contains("はさみうち")), "{src}: {:?}", r.rules);
+    }
+    // 割り算の形・和・残りが 0 に行く積
+    assert_eq!(latex("@lim(x,∞) sin(x)/(x+cos(x))"), "0");
+    assert_eq!(latex("@lim(x,∞) (x+sin(x))/x"), "1");
+    assert_eq!(latex("@lim(x,0) x^2 sin(1/x)/sin(x)"), "0");
+    assert_eq!(latex("@lim(x,0) (x^2 sin(1/x)+x)/x"), "1");
+    // はさみうちを使わない式には理由の文を付けない
+    assert!(report("@lim(x,0) sin(x)/x").notes.is_empty());
+}
+
+/// 有界でない振動 × ∞・0 に行かないものに 0 を出さない（LM4 の担当 A の理由）
+#[test]
+fn squeeze_does_not_claim_zero() {
+    for src in ["@lim(x,∞) x sin(x)", "@lim(x,∞) (1+1/x) sin(x)", "@lim(x,∞) x(sin(x)+2)", "@lim(x,∞) sin(x)", "@lim(x,0) sin(1/x)/x"] {
+        match run(src) {
+            Outcome::Found(t) => panic!("{src}: {t:?}"),
+            Outcome::Guess(t) => panic!("{src}: 推定 {t:?}"),
+            _ => {}
+        }
+    }
 }
