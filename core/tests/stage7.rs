@@ -78,6 +78,12 @@ fn positive_minima_are_not_zeros() {
     // 今までどおり描くもの
     assert!(!draw("(x^2+y^2-4)^2=0", 5.0, 40).verts.is_empty());
     assert_eq!(draw("x^2+y^2=0", 5.0, 40).dots.len(), 1);
+    // #269: 2D の孤立した点（画面は添えの点として描く。2026-12-11 に手元のブラウザで 3 つとも描くことを確かめた）
+    for (src, at) in [("(x-1)^2+(y-2)^2=0", [1.0f32, 2.0]), ("abs(x)+abs(y)=0", [0.0, 0.0]), ("(x+3)^2+(y+1)^4=0", [-3.0, -1.0])] {
+        let o = draw(src, 5.0, 40);
+        assert_eq!(o.dots.len(), 1, "{src}");
+        assert!(near(&o.dots, at, 1e-3), "{src}: {:?}", o.dots);
+    }
 }
 
 /// 格子より小さい円（#142）
