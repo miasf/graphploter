@@ -77,9 +77,10 @@ fn half() -> Rat {
     Rat::from_parts(Int::ONE, Nat::from(2u8))
 }
 
+/// 平方根（入れ子の根号は外す）。`denest_sqrt` は中身を受け取って √ を返すので、`pow` が外した後の値に重ねて使わない
+/// （前は √(7 − 4√3) = 2 − √3 にもう一度 √ を掛けて √(2 − √3) にしていた。文書 8 の CF0 で見つけた）
 fn sqrt(t: Term) -> Term {
-    let r = pow(t, Term::rat(1, 2));
-    algebraic::denest_sqrt(&r).unwrap_or(r)
+    algebraic::denest_sqrt(&t).unwrap_or_else(|| pow(t, Term::rat(1, 2)))
 }
 
 /// 実数の値（f64。並べる・比べるため）
@@ -738,7 +739,7 @@ fn solve_trig_pair(h: &Term, ks: &[Term], x: &str, budget: &Budget, depth: u32) 
 }
 
 /// t を文字 v の多項式と見た係数（低い次数から。係数は v を含まない式）。積・整数乗は展開する。多項式でなければ None
-fn poly_in(t: &Term, v: &str) -> Option<Vec<Term>> {
+pub(crate) fn poly_in(t: &Term, v: &str) -> Option<Vec<Term>> {
     fn conv(a: &[Term], b: &[Term]) -> Vec<Term> {
         let mut out = vec![Vec::new(); a.len() + b.len() - 1];
         for (i, x) in a.iter().enumerate() {
@@ -1001,7 +1002,7 @@ fn plus_minus_latex(m: &Rat, d: &Term, st: &super::latex::Style) -> String {
 }
 
 /// 解の並びの LaTeX。中点が有理数の組は ±（$\pm\sqrt2$・$1 \pm \sqrt2$）にまとめる
-fn points_latex(points: &[Term], st: &super::latex::Style) -> String {
+pub(crate) fn points_latex(points: &[Term], st: &super::latex::Style) -> String {
     let mut used = vec![false; points.len()];
     // (並べる大きさ, LaTeX)。± の組は中点と幅で、ほかは値で並べる
     let mut parts: Vec<(f64, String)> = Vec::new();
@@ -1141,6 +1142,15 @@ pub fn equation_report(source: &str, params: &crate::eval::Params, work: u64) ->
             // x = 3 のような行は、描いた縦の直線そのもの（解を出しても同じ）
             if (*l == Term::Sym(x.clone()) && !contains(r, x)) || (*r == Term::Sym(x.clone()) && !contains(l, x)) {
                 return Ok(None);
+            }
+            // 文字 z の方程式は、複素数の解を全部出す（1 の累乗根など。文書 8 の CF0）
+            if x == "z" {
+                if let Some(roots) = super::complex::solve_z(l, r, x, &budget)? {
+                    rep.latex = super::complex::roots_latex(x, &roots, &st);
+                    rep.rules.push("z の方程式の複素数の解を求め、元の式に入れて確かめた");
+                    rep.outcome = Outcome::Found(Term::List(roots));
+                    return Ok(Some(rep));
+                }
             }
             let mut s = solve(l, r, x, &budget)?;
             let mut excluded: Vec<f64> = Vec::new();

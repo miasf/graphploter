@@ -517,6 +517,10 @@ pub fn pow(b: Term, e: Term) -> Term {
     if let Some(t) = super::identities::log_ratio_power(&b, &e) {
         return t;
     }
+    // 複素数の数のべき（文書 8 の CF0）: 1/(a+bi)、主値の有理数のべき（e^{a+bi} はそのまま。Re・Im・conj の中だけ展開する）
+    if let Some(t) = super::complex::power(&b, &e) {
+        return t;
+    }
     match (&b, &e) {
         (Term::Num(qb), Term::Num(qe)) => return rational_power(qb, qe),
         (Term::Atom(Atom::I), Term::Num(qe)) => {
@@ -655,6 +659,8 @@ pub(crate) fn is_real_number(t: &Term) -> bool {
         Term::Num(_) => true,
         Term::Atom(a) => *a != Atom::I,
         Term::Pow(b, e) if e.as_rat().is_some() && is_positive_number(b) => true,
+        // 正の数の実数乗（e^{−√3/2}。文書 8 の CF0）
+        Term::Pow(b, e) if is_positive_number(b) && e.is_number() && is_real_number(e) => true,
         // 入れ子の根号 √(10 − 2√5): 中身が実数で、値が正と分かれば実数
         Term::Pow(b, e) => e.as_rat().is_some() && b.is_number() && is_real_number(b) && super::values::real_sign(b) == Some(1),
         Term::Mul(v) | Term::Add(v) => v.iter().all(is_real_number),
@@ -700,6 +706,10 @@ pub fn call(f: Func, args: Vec<Term>) -> Term {
         return t;
     }
     if let Some(t) = super::identities::call_identity(f, &args) {
+        return t;
+    }
+    // 複素数の数の引数（文書 8 の CF0）: 主値の対数・偏角・三角関数を「実部 + 虚部 i」に
+    if let Some(t) = super::complex::call_value(f, &args) {
         return t;
     }
     Term::Fn(f, args)

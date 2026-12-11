@@ -74,6 +74,7 @@ fn handler(op: &str) -> Option<Handler> {
         "int" => Some(integral_handler),
         "evaldiff" => Some(evaluation_difference),
         "seqlim" => Some(seqlimit_handler),
+        "res" => Some(super::residue::res_handler),
         _ => None,
     }
 }
@@ -183,6 +184,7 @@ impl<'a> Converter<'a> {
                 None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             },
             Expr::Op { op, args } if op == "at" => self.at(args)?,
+            Expr::Op { op, args } if op == "intset" => super::residue::contour_handler(self, args)?,
             Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr" | "inv" | "transpose" | "rank" | "norm" | "dot") => self.matrix_op(op, args)?,
             Expr::Matrix { rows, cols, items } => {
                 let a = items.iter().map(|x| self.term(x)).collect::<Result<Vec<_>, _>>()?;

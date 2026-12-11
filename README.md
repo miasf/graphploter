@@ -2294,7 +2294,20 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     三角方程式は一般解（`\sin x=\frac12` → $x = \frac{\pi}{6}+2\pi n,\ \frac{5\pi}{6}+2\pi n\ (n \in \mathbb Z)$。中身が $x$ の 1 次式のとき）。
     多項式は 4 次まで根号（既約な 3 次で実根が 3 つなら三角関数の形）、5 次以上の既約な因数は出さない。解が無ければ「実数の解はありません」、恒等式なら $x \in \mathbb R$。
     連立方程式の点（`x^2+y^2=1, y=x`）は $\left(x, y\right) = \left(-\frac{\sqrt2}{2}, -\frac{\sqrt2}{2}\right),\ \left(\frac{\sqrt2}{2}, \frac{\sqrt2}{2}\right)$ のように、厳密な座標を出す（多項式で、文字と式の数が同じ 2 つか 3 つのとき）。
-    解はどれも元の式に入れて 0 になることを確かめ、今までの数値の計算で見つかる解（$-20 \le x \le 20$）が答えに無ければ出さない。複素数の解は出さない
+    解はどれも元の式に入れて 0 になることを確かめ、今までの数値の計算で見つかる解（$-20 \le x \le 20$）が答えに無ければ出さない。複素数の解は出さない（文字が $z$ の方程式だけは複素数の解を出す。下の「複素数」）
+  - **複素数**（文書 8 の CF0。`core/src/exact/complex.rs`・`residue.rs`）: $i$ を含む数の行は $a+bi$ の形にする。
+    $(1+i)^{10} = 32i$、$e^{i\pi/3} = \frac12+\frac{\sqrt3}{2}i$、$\ln(-1) = \pi i$、$\frac{1}{1+i} = \frac12-\frac12 i$、$\sqrt{3+4i} = 2+i$（主値）、$\sin i = i\sinh 1$、
+    `\operatorname{Re}\left(e^{1+i}\right)` → $e\cos 1$。$e^{a+bi}$ はそのまま（$\operatorname{Re}$・$\operatorname{Im}$・$\bar z$ の中だけ $e^a(\cos b+i\sin b)$ に開く）、
+    $\ln(a+bi)$ は $\ln\lvert z\rvert + i\operatorname{Arg} z$（主値。$\operatorname{Arg}$ が $\pi$ の有理数倍でなければ $\arctan$ の形）。
+    - **$z$ の方程式**: 文字が $z$ の方程式の行は、複素数の解を全部出す（`z^3=1` → $z = 1,\ -\frac12\pm\frac{\sqrt3}{2}i$、`z^4=-1` → $z = \pm\frac{\sqrt2}{2}\pm\frac{\sqrt2}{2}i$）。
+      1 の累乗根・$z^n = w$（極形式から）・2 次・有理数の係数の多項式（根号で書ける因数まで）。どの解も元の式に入れて 0 を確かめる
+    - **留数**: `\operatorname{Res}_{z=i}\frac{1}{z^2+1}` → $-\frac{i}{2}$、`\operatorname{Res}_{z=0}\frac{e^z}{z^3}` → $\frac12$、$\operatorname{Res}_{z=0}\cot z = 1$、
+      $\operatorname{Res}_{z=0} e^{1/z} = 1$（真性特異点は $z = a + 1/w$ と置き換えて、外の特異点が無いときだけ）。ローラン展開の $(z-a)^{-1}$ の係数
+    - **円の上の複素積分**: `\oint_{|z|=2}\frac{dz}{z^2+1}` → $0$、$\oint_{|z|=4}\frac{dz}{\sin z} = -2\pi i$。円の中の特異点（多項式の根・$\sin$・$\cos$ の零点）の留数の和の $2\pi i$ 倍。
+      円の上に特異点があれば出さない。円以外の経路は今までどおり数値だけ
+    - **留数による実積分**: $\int_{-\infty}^{\infty}\frac{\cos x}{x^2+1}dx = \frac{\pi}{e}$、$\int_{-\infty}^{\infty}\frac{dx}{x^2+2x+5} = \frac{\pi}{2}$、$\int_{-\infty}^{\infty}\frac{\sin x}{x}dx = \pi$
+      （有理関数 × $\cos$・$\sin$ はジョルダンの補題、実軸の上の 1 位の極は主値の半分の留数）。
+      偶関数の $[0, \infty)$ は半分。周期 $2\pi$ の三角関数の有理式（$\int_0^{2\pi}\frac{d\theta}{(2+\sin\theta)^2} = \frac{4\sqrt3\,\pi}{9}$）は $z = e^{i\theta}$ と置いて単位円の中の留数
   - **形を指定する命令**（文書 8 の SC2）: `\operatorname{factor}\left(x^4-1\right)` → $(x-1)(x+1)(x^2+1)$、`\operatorname{factor}\left(2^{32}+1\right)` → $641 \cdot 6700417$、
     `\operatorname{expand}\left(\left(x+1\right)^3\right)` → $x^3+3x^2+3x+1$、`\operatorname{apart}\left(\frac{x}{x^2-3x+2}\right)` → $\frac{2}{x-2}-\frac{1}{x-1}$（部分分数）。
     行がまるごと命令のとき、右下に指定の形を出す（「行に追加」もできる）。グラフ・近似値は中身そのもの。factor は整数・分数（素因数分解）と、文字が 1 つの多項式・有理関数（有理数の上）、

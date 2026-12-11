@@ -335,6 +335,10 @@ pub fn definite(f: &Term, x: &str, a: &Point, b: &Point, asm: &Assumptions) -> R
     if let Some(v) = table(f, x, a, b)? {
         return Ok(v);
     }
+    // 留数による実積分（文書 8 の CF0）: 有理関数 × 振動の (−∞, ∞)、cos・sin の有理式の 1 周期
+    if let Some(v) = super::residue::real_integral(f, x, a, b)? {
+        return Ok(v);
+    }
     let (sing, kinks) = split_points(f, x, lo, hi)?;
     // 対称な有限の区間で奇関数（特異点が無ければ）は 0
     if sing.is_empty() && lo.is_finite() && (lo + hi).abs() < 1e-300 && is_odd(f, x) {
