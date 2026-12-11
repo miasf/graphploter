@@ -2130,6 +2130,9 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
     let shown: Vec<String> = space.shown().to_vec();
     // 2D 表示では、所属の式（≠ も原子にしたもの）から境目の線を作る（文書 11 の BD2）
     let flat = flat_view() && !space.complex_coords;
+    // 3D 表示の不等式と ≠ だけの 1 つのかたまりでは、≠ も塗りに入れる（0 < |左 − 右|）。抜いた面（z ≠ 0 の z = 0）を、
+    // z² > 0 と同じく V から抜いた面として描く（文書 11 の BD4 にそろえる。#270。2026-12-10 に利用者が決めた）
+    let solid_ne = !flat && !space.complex_coords && clauses.len() == 1 && clauses[0].iter().all(|l| l.op != Op::Eq);
     // 原子の式を展開する（関数・Σ など）
     let mut expanded: Vec<Vec<Lit>> = Vec::with_capacity(clauses.len());
     let mut whole: Vec<Vec<Lit>> = Vec::with_capacity(clauses.len());
@@ -2140,6 +2143,15 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
             if l.op == Op::Ne {
                 if flat {
                     all.push(Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? });
+                }
+                if solid_ne {
+                    let lit = Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? };
+                    let h = Expr::Bin(BinOp::Sub, Box::new(lit.l.clone()), Box::new(lit.r.clone()));
+                    // 座標を使う ≠ だけ（パラメータだけの a ≠ 0 は形を変えない）
+                    if shown_program(&h, params, space).is_ok_and(|p| (0..3).any(|k| p.uses_var_index(k))) {
+                        all.push(lit);
+                        continue;
+                    }
                 }
                 // ≠ は面積・長さの無い所を除くだけなので、形は変えずに、除いた所を白丸・点線で示す（lib.rs の mark_excluded）
                 let h = Expr::Bin(BinOp::Sub, Box::new(crate::expand::expand(&l.l, params)?), Box::new(crate::expand::expand(&l.r, params)?));
@@ -2198,7 +2210,7 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
         let planar = flat && whole[0].iter().all(|l| l.op != Op::Eq && !uses_vertical(&l.l, params, space) && !uses_vertical(&l.r, params, space));
         let mut chains: Vec<Chain> = whole[0]
             .iter()
-            .filter(|l| planar && l.op == Op::Ne)
+            .filter(|l| (planar || solid_ne) && l.op == Op::Ne)
             .map(|l| {
                 let h = Expr::Bin(BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
                 Chain { exprs: vec![Expr::Num(0.0), Expr::Call(crate::functions::Func::Abs, vec![h])], rels: vec![Rel::Lt], pos: vec![0, 0] }
@@ -2209,7 +2221,7 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
             chains.push(everything());
         }
         let plot = compile_chains(chains, params, space)?;
-        // 3D 表示の不等式だけの条件も、所属の式で面の型を決める（文書 11 の BD4。3D では ≠ は塗りに入れないので、`whole` は `cuts` と同じ条件）
+        // 3D 表示の不等式だけの条件も、所属の式で面の型を決める（文書 11 の BD4。座標を使う ≠ は `solid_ne` で塗りにも `whole` にも入れた）
         let solid = !flat && !space.complex_coords && whole[0].iter().all(|l| l.op != Op::Eq);
         return Ok(if planar {
             with_scene(plot, &whole, params, space, 2)
