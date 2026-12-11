@@ -189,6 +189,8 @@ impl<'a> Converter<'a> {
                 super::matrix::EMat { rows: *rows, cols: *cols, a }.into_term()
             }
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") && args.len() == 1 => self.vector_operator(op, &args[0])?,
+            // 範囲の上の積分（重積分・線積分・面積分。文書 8 の IG3）
+            Expr::Op { op, args } if op == "intset" => super::multiple::region(self, args)?,
             Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             other => return Err(Stop::NotFound(format!("この書き方はまだ厳密に計算できません（{}）", short(other)))),
         };
@@ -450,6 +452,11 @@ impl<'a> Converter<'a> {
         }
     }
 
+    /// スライダーの名前か（範囲の積分の媒介変数の見分け。文書 8 の IG3）
+    pub(crate) fn is_slider(&self, name: &str) -> bool {
+        self.params.contains_key(name)
+    }
+
     /// 整数になる式（Σ の範囲など）
     fn integer(&mut self, e: &Expr, what: &str) -> Result<Int, Stop> {
         let t = self.term(e)?;
@@ -562,11 +569,18 @@ fn integral_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) ->
                 (Some(sa), Some(sb)) => assume::interval_props(sa, sb),
                 _ => Props::NONE,
             };
-            c.under(var, props, |c| {
-                let f = c.symbol_body(var, body)?;
+            // 中身の累次積分の内側は、端・中身にこの変数が残る（IG3。範囲を積んで、内側の答えを数を入れて確かめる）
+            let range = [super::multiple::Step::Range(var.to_string(), a.clone(), b.clone())];
+            let r = c.under(var, props, |c| {
+                let f = super::multiple::with_outer(&range, || c.symbol_body(var, body))?;
                 c.analytic = true;
-                super::definite::definite(&f, var, &a, &b, &c.assume)
-            })
+                super::multiple::definite(&f, var, &a, &b, &c.assume)
+            });
+            match r {
+                // 書いた順で出なければ、領域の積分にして順を変えて試す
+                Err(Stop::NotFound(_)) if matches!(body, Expr::Binder { op, args, .. } if op == "int" && args.len() == 2) => super::multiple::reordered(c, var, args, body).or(r),
+                r => r,
+            }
         }
         _ => Err(Stop::NotFound("積分の書き方はまだ厳密に計算できません".into())),
     }
