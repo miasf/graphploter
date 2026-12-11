@@ -1,5 +1,5 @@
 // multiLimitText.ts のテスト（多変数の極限の結果の読み取りと文。文書 2 の X0）。実行: npm test
-import { approachText, multiLimitInfo, multiLimitSummary, multiRadialInfo, pathValueText, radialNote } from './multiLimitText.ts'
+import { approachText, multiLimitInfo, multiLimitProof, multiLimitSummary, multiRadialInfo, pathValueText, radialNote } from './multiLimitText.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -138,6 +138,52 @@ function radialFlat(state: number, limit: number, p: number, c: number, traced: 
     ['円の上の差の最大は粗く調べました（4 点 × 3 段）。M(r) が ≈ 0.5 のまま縮みません。山の頂上を追った経路で、違う値が見つかりました', '中身に積分・Σ があるので、標本ごとに計算しました（経路を減らしています）'],
   ])
   check('間引いた円の上: はっきりしない', radialNote({ ...unknown, sampling: 'sampled' }), '円の上の差の最大は粗く調べました（4 点 × 3 段）。M(r) が縮むか、数値では確かめられません')
+}
+
+// ---- 文書 8 の LM3: 厳密な判定（行の厳密値）があれば「（証明つき）」。行は足さずに置き換える ----
+{
+  check('証明: 厳密値から読む', [
+    multiLimitProof({ kind: 'found', latex: '0', inputLatex: '', engine: '0', approx: [0, 0], digits: '', addable: false }),
+    multiLimitProof({ kind: 'notExist', reason: '$y=0$ に沿うと $0$' }),
+    multiLimitProof({ kind: 'guess', latex: '0', inputLatex: '', engine: '0', approx: [0, 0], digits: '' }),
+    multiLimitProof({ kind: 'notFound', reason: '' }),
+    multiLimitProof({ kind: 'computing' }),
+    multiLimitProof(undefined),
+  ], [{ kind: 'exists' }, { kind: 'notExist', reason: '$y=0$ に沿うと $0$' }, null, null, null, null])
+
+  // x²y/(x² + y²): 数値は「近づいて見えます」、厳密に 0 → 「存在します（証明つき）」。言い切れないの文を置き換える
+  const looks = multiLimitInfo(flat([0, 0], 1, 0, -1, -1, [[true, 1, 0], [false, 1, 0], [false, 5, NaN]]), 'x,y', 'a\nb\nc')!
+  const plain = multiLimitSummary(looks)
+  const ex = multiLimitSummary(looks, { kind: 'exists' })
+  check('証明: 存在する', [ex.headline, ex.reason, ex.exists], ['極限は存在します（証明つき）', null, true])
+  check('証明: 存在する・行の数は同じ', [ex.notes.length, ex.notes[0], ex.notes.slice(1)], [plain.notes.length, '厳密な計算で示しました（値は下の厳密値）', plain.notes.slice(1)])
+  check('証明なし: 今までどおり', multiLimitSummary(looks, null), plain)
+
+  // 細い山（x⁵y/(x¹⁰ + y²)）: 数値は「近づいて見えます」でも、厳密な経路で存在しない
+  const thin = multiLimitSummary(looks, { kind: 'notExist', reason: '$y=mx$ に沿うと $0$、$y=x^{5}$ に沿うと $\\frac{1}{2}$' })
+  check('証明: 数値が見逃した経路', [thin.headline, thin.exists, thin.notes[0], thin.notes.length], ['極限は存在しません（証明つき）', false, '厳密な計算で、極限が無いことを示しました（理由は下）', plain.notes.length])
+
+  // xy/(x² + y²): 数値でも違う値 → 結論だけ「（証明つき）」、数値の経路の根拠はそのまま
+  const differ = multiLimitInfo(flat([0, 0], 2, NaN, 0, 1, [[true, 1, 0], [true, 1, 0.5]]), 'x,y', 'y = 0\ny = x')!
+  const dn = multiLimitSummary(differ, { kind: 'notExist', reason: '…' })
+  check('証明: 違う値', [dn.headline, dn.reason, dn.exists], ['極限は存在しません（証明つき）', 'y = 0 に沿うと 0、y = x に沿うと 0.5', false])
+  // 数値で違う値なのに「存在する」→ 食い違い。数値の言葉のまま（存在しない極限を「存在します」と言わない）
+  check('食い違い: 言い切らない', multiLimitSummary(differ, { kind: 'exists' }), multiLimitSummary(differ))
+
+  // 1/(x² + y²): 数値は「発散して見えます」、厳密に +∞ に発散
+  const inf = multiLimitInfo(flat([0, 0], 4, Infinity, -1, -1, [[true, 2, Infinity]]), 'x,y', 'a')!
+  const pinf = multiLimitSummary(inf, { kind: 'notExist', reason: '+∞ に発散します' })
+  check('証明: 発散', [pinf.headline, pinf.notes[0]], ['+∞ に発散します（証明つき）', '厳密な計算で示しました'])
+  const other = multiLimitSummary(inf, { kind: 'notExist', reason: '$y=0$ に沿うと $0$、$y=x$ に沿うと $+\\infty$ に発散' })
+  check('証明: 発散の向きと違う理由', [other.headline, other.notes[0]], ['極限は存在しません（証明つき）', '厳密な計算で、極限が無いことを示しました（理由は下）'])
+
+  // 判定できない（数値）: 根拠の文を厳密な判定の文に置き換える
+  const unknown = multiLimitInfo(flat([0, 0], 0, 0, -1, -1, [[true, 1, 0], [true, 0, NaN]]), 'x,y', 'a\nb')!
+  check('証明: 数値で判定できない・存在する', [multiLimitSummary(unknown, { kind: 'exists' }).headline, multiLimitSummary(unknown, { kind: 'exists' }).reason], ['極限は存在します（証明つき）', '厳密な計算で示しました（値は下の厳密値）'])
+  check('証明: 数値で判定できない・存在しない', multiLimitSummary(unknown, { kind: 'notExist', reason: '…' }).reason, '厳密な計算で、極限が無いことを示しました（理由は下）')
+  // 円の上で L から離れた所が残る（数値）のに「存在する」→ 食い違い
+  const stays = { ...looks, verdict: 'unknown' as const, radial: { state: 'stays' as const, limit: 0, p: NaN, c: NaN, traced: -1, radii: [0.1], sup: [0.5], tops: [0], usable: 1, angles: 8 } }
+  check('食い違い: 円の上で縮まない', multiLimitSummary(stays, { kind: 'exists' }).headline, multiLimitSummary(stays).headline)
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

@@ -1512,7 +1512,7 @@
     {/if}
     {#if !item.error && item.multiLimit}
       <!-- 多変数の極限（文書 2 の X0） -->
-      <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} />
+      <MultiLimitPanel result={item.multiLimit} body={limitBodyMarkup} exact={item.exact} />
     {/if}
     {#if !item.error && item.vectorLimit}
       <!-- 中身がベクトルの極限（文書 2 の X6） -->

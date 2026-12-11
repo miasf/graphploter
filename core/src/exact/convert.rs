@@ -75,6 +75,8 @@ fn handler(op: &str) -> Option<Handler> {
         "evaldiff" => Some(evaluation_difference),
         "seqlim" => Some(seqlimit_handler),
         "res" => Some(super::residue::res_handler),
+        // 多変数の極限（文書 8 の LM3）
+        "mlim" => Some(super::multilimit::mlim_handler),
         _ => None,
     }
 }

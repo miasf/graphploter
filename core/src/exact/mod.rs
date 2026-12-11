@@ -36,6 +36,7 @@ pub mod limit;
 pub mod logic_json;
 pub mod matrix;
 pub mod mpoly;
+pub mod multilimit;
 pub mod multiple;
 pub mod num;
 pub mod ode;

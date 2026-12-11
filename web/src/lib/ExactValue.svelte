@@ -4,7 +4,7 @@
   // 方程式の行の解（文書 8 の SC1）: 「x = ±√2」をそのまま（前に「=」を付けない）。
   // 命題論理の式（文書 8 の DM3）・論理回路の記法（文書 9）: 「= 最小の形」と「詳しく」（標準形・真理値表の欄が開く）。
   // 推定（EX11）: 「= 式 ？（推定）」を薄く（D8）。近似値は元の問題の高い精度の数値（押すと 50 桁まで）。
-  // 存在しない: 理由。見つからない: 何も出さない（近似値は今までどおり値の行。高い精度の数値があれば、そこで 50 桁まで）
+  // 存在しない: 理由（`$…$` の中は数式。多変数の極限の経路の式と値。文書 8 の LM3）。見つからない: 何も出さない（近似値は今までどおり値の行。高い精度の数値があれば、そこで 50 桁まで）
   // 常微分方程式の解曲線を厳密解で描いたら（文書 8 の OD2）: 「厳密解 y = … で描いています」
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
@@ -29,6 +29,27 @@
     if (!Number.isFinite(re)) return ''
     if (level === 2 && exact.digits) return exact.digits
     return formatApprox(re, im, level === 1 ? 17 : 10)
+  })
+  /**
+   * 存在しない理由を、地の文と数式（`$…$` の中の LaTeX。多変数の極限の経路の式と値。文書 8 の LM3）に分ける。
+   * 数式は文の中の大きさ（inline-math）で出す。読めない LaTeX はそのまま文字で出す
+   */
+  const reasonPieces = $derived.by(() => {
+    if (exact.kind !== 'notExist' || !exact.reason) return []
+    return exact.reason
+      .split('$')
+      .map((s, k) => {
+        let markup = ''
+        if (k % 2 === 1) {
+          try {
+            markup = convertLatexToMarkup(s, { defaultMode: 'inline-math' })
+          } catch {
+            markup = ''
+          }
+        }
+        return { s, markup }
+      })
+      .filter((p) => p.s !== '')
   })
   /** 論理式の「詳しく」の欄を開いているか（文書 9 の BL2） */
   let logicOpen = $state(false)
@@ -95,7 +116,10 @@
     <FsmPanel report={fsm} />
   {/if}
 {:else if exact.kind === 'notExist'}
-  <p class="exact not-exist" aria-live="polite">存在しません{exact.reason ? `（${exact.reason}）` : ''}</p>
+  <!-- 地の文と数式を 1 つの箱に入れる（.exact の flex の間隔が、文の切れ目ごとに入らないように） -->
+  <p class="exact not-exist" aria-live="polite">
+    <span class="reason">存在しません{#if reasonPieces.length > 0}（{#each reasonPieces as piece, k (k)}{#if piece.markup}<span class="reason-math" role="math" aria-label={piece.s}>{@html piece.markup}</span>{:else}{piece.s}{/if}{/each}）{/if}</span>
+  </p>
 {/if}
 
 <style>
@@ -122,6 +146,13 @@
     justify-content: flex-end;
     text-align: right;
     color: var(--muted, #777);
+  }
+  .reason {
+    overflow-wrap: anywhere;
+  }
+  .reason-math {
+    font-size: 1.05em;
+    white-space: nowrap;
   }
   .exact-math {
     font-size: 1.05rem;
