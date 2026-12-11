@@ -616,7 +616,15 @@ export class Viewer {
   private lastCamPos = new THREE.Vector3()
   private lastCamQuat = new THREE.Quaternion()
 
-  constructor(private container: HTMLElement, private hasResizableSheet = () => false) {
+  /**
+   * 小窓の Viewer か（文書 18 の PP1。パラメータの平面の小窓。2D だけ）。本体の 1 つだけを前提にした所（開発中の window.__viewer・
+   * `?framestats` の window の口）に書かず、捨てるときは WebGL の文脈も手放す（dispose）。押した点の札・取っ手・追従・なぞり描きは、
+   * App が小窓に渡さないので出ない
+   */
+  readonly pane: boolean
+
+  constructor(private container: HTMLElement, private hasResizableSheet = () => false, opts: { pane?: boolean } = {}) {
+    this.pane = !!opts.pane
     // 描画の土台
     // ステンシルバッファは、媒介変数表示の立体の切り口のふたに使う
     this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true })
@@ -629,6 +637,8 @@ export class Viewer {
     // three.js が戻してくれるが、このクラスは変わったときだけ描くので、戻ったら描き直さないと真っ白のまま残る。
     // 光線の描き方などは戻った土台で作り直す必要があるので、画面側に知らせて式を計算し直してもらう
     this.renderer.domElement.addEventListener('webglcontextlost', () => {
+      // 捨てた後（小窓を消すときに自分で手放した文脈。dispose）は知らせない
+      if (this.stopped) return
       console.warn('描画の土台（WebGL）が失われました')
       // 点の群（文書 3 の F5）: 点の数が多すぎて GPU が止まったかもしれないので、画面に知らせる（前の数に戻す）
       for (const id of this.iterates.keys()) this.onIterateFail?.(id, 'WebGL の文脈が失われました', true)
@@ -638,6 +648,7 @@ export class Viewer {
       this.onContextLost?.()
     })
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
+      if (this.stopped) return
       this.dirty = true
       this.onContextRestored?.()
     })
@@ -678,7 +689,8 @@ export class Viewer {
     this.camera.add(head, head.target)
     // 図形は root の下に置く（2D の「長さで開く」（文書 10 の SL13）で、図形だけを横・奥に伸ばす。ほかのときは倍率 1）
     this.scene.add(this.camera, this.frame, this.root)
-    if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('framestats')) {
+    // 確かめる用の window の口は本体だけ（小窓が本体の口を上書きしない。文書 18 の PP0 の一覧）
+    if (!this.pane && typeof location !== 'undefined' && new URLSearchParams(location.search).has('framestats')) {
       ;(window as unknown as { __flatFrame: () => unknown }).__flatFrame = () => this.flatFrameStats()
       ;(window as unknown as { __flatDots: () => unknown }).__flatDots = () => this.flatDotsStats()
       ;(window as unknown as { __inset: () => unknown }).__inset = () => this.insetStats()
@@ -695,8 +707,12 @@ export class Viewer {
     this.resizeObserver.observe(container)
     this.resize()
     this.loop()
-    // 開発中だけ: 操作のテスト（Playwright）からカメラの状態を読めるようにする（本番のビルドには入らない）
-    if (import.meta.env.DEV) (window as unknown as { __viewer: Viewer }).__viewer = this
+    // 開発中だけ: 操作のテスト（Playwright）からカメラの状態を読めるようにする（本番のビルドには入らない）。
+    // 小窓（文書 18）は window.__pane（本体の __viewer を上書きすると、今ある確かめの道具が小窓を見てしまう）
+    if (import.meta.env.DEV) {
+      if (this.pane) (window as unknown as { __pane: Viewer | null }).__pane = this
+      else (window as unknown as { __viewer: Viewer }).__viewer = this
+    }
   }
 
   /** マウスの操作モード（A: 標準 / B: Google Earth に近い操作） */
@@ -1999,8 +2015,29 @@ export class Viewer {
     this.transparency.dispose()
     this.inset?.dispose()
     this.juliaWin?.dispose()
+    // 小窓（文書 18）は出し入れのたびに作り直すので、GPU のメモリをすぐ返す（three.js の dispose は文脈を手放さない。
+    // stopped を先に立てたので、webglcontextlost の受け手は何もしない）
+    if (this.pane) this.renderer.forceContextLoss()
     this.renderer.dispose()
     this.container.replaceChildren()
+    if (import.meta.env.DEV && this.pane) {
+      const w = window as unknown as { __pane: Viewer | null }
+      if (w.__pane === this) w.__pane = null
+    }
+  }
+
+  /** 描いている行の id（確かめる用。文書 18 の PP1: 小窓の行が小窓にだけあるか） */
+  plotIds(): number[] {
+    const ids = new Set<number>([...this.plots.keys(), ...this.gpu2d.keys(), ...this.rasters.keys(), ...this.fractals.keys(), ...this.iterates.keys()])
+    return [...ids].sort((a, b) => a - b)
+  }
+
+  /**
+   * 本体の GPU の自動の判定（autoDecide）の結果のうち、画素ごとに決まったもの（理由が null）だけを写す（文書 18 の PP1。小窓を作ったとき）。
+   * 小窓は画素が少ないので、本体で画素ごとに決まった GLSL は小窓でも画素ごとでよい。メッシュに決まったものは写さない（小窓では画素ごとになりうる）
+   */
+  adoptGpuAccepted(from: Viewer) {
+    for (const [glsl, reason] of from.gpuAccepted) if (reason === null && !this.gpuAccepted.has(glsl)) this.gpuAccepted.set(glsl, null)
   }
 
   /** 次のフレームで描き直す */

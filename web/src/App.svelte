@@ -77,6 +77,7 @@
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
   import { JULIA_MARGIN, JULIA_START_C, juliaSize } from './lib/juliaWindow'
+  import { boundNames, movable, paneArrowCount, paneBox, paneHost, paneLabel, paneResolution, placeOf, placeWhy } from './lib/paramPane'
   import { deFitDomain } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
@@ -155,6 +156,26 @@
 
   let viewerEl: HTMLElement
   let viewer = $state.raw<Viewer | null>(null)
+  /** 図の所（main.viewer）の高さ（CSS px。小窓が右下に積めないときは左下に置く。文書 18 の PP1） */
+  let viewerH = $state(0)
+
+  // ---- パラメータの平面の小窓（文書 18 の PP1。lib/paramPane.ts）: 2 つ目の Viewer と、行の振り分け ----
+  /** 画面ごとの持ち物。本体の分は今の変数（viewer・flatCompute・viewRect・viewMoving）のままにし、小窓の分だけこの形で持つ */
+  type ViewCtx = { viewer: Viewer; compute: FlatCompute; viewRect: Rect | null; moving: boolean; domainKey: string }
+  /** 小窓（出ている間だけ） */
+  let paneCtx = $state.raw<ViewCtx | null>(null)
+  /** 行の出す場所: main は本体、pane は小窓、off は 3D 表示の小窓の行（描かない。D11） */
+  type Place = 'main' | 'pane' | 'off'
+  /** 行 id → 最後に頼んだ（描いている）場所。無ければ main */
+  const placed = new Map<number, Place>()
+  /**
+   * 行 id の図を描いている Viewer（小窓の行なら小窓の Viewer。文書 18 の PP1）。行の id で Viewer の描き方を変える所（見た目・消す・形の変え方）は、
+   * 本体の viewer を直に呼ばずにこれを通す（直に呼ぶと、小窓の行の絵が古いまま残る）。小窓が無ければ viewer と同じ。
+   * 注目する点・取っ手・押した点の札・残像・隅の図は本体だけの機能なので、小窓の行では呼ばない（2.2）
+   */
+  function viewerFor(id: number): Viewer | null {
+    return paneCtx && placed.get(id) === 'pane' ? paneCtx.viewer : viewer
+  }
 
   // 視点を動かしている間の画質。端末（GPU）ごとに向きが違うので、共有リンクには入れず、このブラウザにだけ覚える。
   // 2026-12-08 に既定を「くっきり」（画面の解像度も図形も下げない）に変えたので、前の鍵（graphploter.motionMode。前の既定の「自動」が多い）は読まない
@@ -247,13 +268,7 @@
       if (!next || !p || next.pct !== p.pct || next.done !== p.done || next.red !== p.red || next.plain !== p.plain) deepProgress = next
     }
     // 自動の判定で画素ごとの描き方をやめ、メッシュに回したとき（端末・測った速さ・打ち切り）: 式の ⚙ に理由を出す
-    viewer.onGpuFallback = (id, reason) => {
-      const it = items.find((x) => x.id === id)
-      if (it && it.render !== 'gpu') {
-        it.gpuAvailable = false
-        it.gpuReason = reason
-      }
-    }
+    viewer.onGpuFallback = gpuFellBack
     viewer.setMotionMode(motionMode)
     if (BENCH) {
       // ベンチマーク: 保存した状態は読まず、自動保存もしない（loaded を false のままにする）
@@ -296,7 +311,10 @@
       updateSpaceRangeErrors()
       items.forEach((it) => replot(it))
     })()
-    return () => viewer?.dispose()
+    return () => {
+      closePane()
+      viewer?.dispose()
+    }
   })
 
   // ---- 厳密値（計画 docs/plan-exact-core.md の EX5）----
@@ -576,7 +594,7 @@
   function poiPartners(item: PlotItem, base: PlotRequest): PoiPartner[] {
     const out: PoiPartner[] = []
     for (const it of items) {
-      if (it.id === item.id || !it.visible || it.param || it.error || isAux(it) || heatRows.has(it.id) || !partnerKind(it.info)) continue
+      if (it.id === item.id || !it.visible || it.param || it.error || isAux(it) || heatRows.has(it.id) || !partnerKind(it.info) || (placed.get(it.id) ?? 'main') !== 'main') continue
       const b = poiBase.get(it.id)
       if (!b || !b.flat || !samePlane(b, base)) continue
       out.push({ id: it.id, source: b.source, coord: b.coord, ranges: b.ranges })
@@ -605,7 +623,7 @@
 
   /** 選んだ行の注目する点を頼む（2D・設定が入・動かしていない・描く依頼があるときだけ） */
   function requestPoi(item: PlotItem) {
-    if (!flat || !pickOn() || pickedId !== item.id) return
+    if (!flat || !pickOn() || pickedId !== item.id || placed.get(item.id) === 'pane') return
     // 動かしている間は頼まず、止まったときに頼む（動かしている間に選んだとき。止まっても R が変わらなければ、ほかに頼む道が無い）
     if (viewMoving) {
       poiWaiting = true
@@ -728,7 +746,8 @@
 
   /** 式の欄に入ったとき（D18）: 2D なら、その行を選んで注目する点を出す（札は出さない）。3D は今のまま */
   function focusRow(item: PlotItem) {
-    if (!flat || !pickOn() || !viewer || item.param) return
+    // 小窓の行（文書 18 の PP1）は選ばない（注目する点は本体だけ）
+    if (!flat || !pickOn() || !viewer || item.param || (placed.get(item.id) ?? 'main') !== 'main') return
     if (selectForPoi(item)) viewer.selectRow(item.id)
   }
 
@@ -1003,6 +1022,12 @@
   /** 行の取っ手を求め直して Viewer に置く（描き直しの結果が届いたとき） */
   function refreshHandles(item: PlotItem) {
     if (!viewer) return
+    // 小窓の行（文書 18 の PP1）: 小窓の中の取っ手は出さない（2.2）。本体に残った取っ手も消す
+    if ((placed.get(item.id) ?? 'main') !== 'main') {
+      viewer.setHandles(item.id, [])
+      notePaneHandles(item.id, [])
+      return
+    }
     const list: Handle[] = []
     const req = poiBase.get(item.id)
     if (req && !item.param && !isAux(item) && HANDLE_ROW.test(req.source)) {
@@ -1029,6 +1054,7 @@
     const jc = juliaItem?.id === item.id ? item.fractal?.juliaC : undefined
     if (jc) list.push({ kind: 'julia', at: [jc[0], jc[1], 0] })
     viewer.setHandles(item.id, list)
+    notePaneHandles(item.id, list)
   }
 
   /** 常微分方程式を解いた初期時刻（最後の結果。初期時刻の欄が空のときの取っ手の位置） */
@@ -1777,12 +1803,12 @@
     lastPlotActivity = performance.now()
     if (!keepVolume && volumes.has(item.id)) {
       volumeSuspect.add(item.id)
-      viewer?.showSliceVolume(item.id, false)
+      viewerFor(item.id)?.showSliceVolume(item.id, false)
     }
     // 断面の積み重ね（SL9）も同じ: 依頼を作るまで出さない
     if (!keepVolume && flowStacks.has(item.id)) {
       flowSuspect.add(item.id)
-      viewer?.showFlowStack(item.id, false)
+      viewerFor(item.id)?.showFlowStack(item.id, false)
     }
     clearTimeout(timers.get(item.id))
     pendingPlot.add(item.id)
@@ -1917,7 +1943,7 @@
     viewer?.setDeep(deepCapable(), frame ? frame.k : null)
     if (was === (frame !== null)) return
     viewer?.setDeepKeep(frame ? new Set(items.filter((it) => escapeIds.has(it.id) || isEscapeLine(it)).map((it) => it.id)) : null)
-    for (const it of items) viewer?.setStyle(it.id, it)
+    for (const it of items) viewerFor(it.id)?.setStyle(it.id, it)
     clearPick()
     if (!frame) deepSize = null
   }
@@ -2118,6 +2144,8 @@
   /** 式ごとの計算の依頼の数（確かめる用。`?framestats` で window.__view2d）と、そのうち 2D の画面を動かしている間のもの */
   const plotRequests = new Map<number, number>()
   const plotRequestsMoving = new Map<number, number>()
+  /** 小窓（文書 18）に描く依頼の数（確かめる用。本体の依頼の数 plotRequests には数えない） */
+  const paneRequests = new Map<number, number>()
   /** 2D の画面を動かしている間の依頼のうち、粗く頼んだものの数（確かめる用。画面を動かしているだけなら 0 のはず） */
   let coarseRequestsMoving = 0
 
@@ -2141,10 +2169,11 @@
   const viewerDomain = (): Domain => flatRequest().domain
 
   /** 依頼に渡す表示範囲（1 か所。VW2）: 2D で画面に合わせるときは横・奥が計算する範囲、縦は設定の箱。それ以外は設定の表示範囲 */
-  function plotDomain(item: PlotItem, coarse: boolean): Domain {
+  function plotDomain(item: PlotItem, coarse: boolean, ctx: ViewCtx | null = null): Domain {
     const base = viewerDomain()
     if (!flat || !VIEW2D) return base
-    const r = flatCompute.rectFor(item.id, isImageItem(item), viewRect, coarse)
+    // 小窓の行（文書 18 の PP1）は、小窓の画面から決めた計算する範囲
+    const r = ctx ? ctx.compute.rectFor(item.id, isImageItem(item), ctx.viewRect, coarse) : flatCompute.rectFor(item.id, isImageItem(item), viewRect, coarse)
     // 座標面（SL12）: 座標の範囲の外は座標面に入らない（球の θ < 0 は別の点の写し）ので、範囲の箱に収める
     if (r && surfaceSys()) {
       const c = clipToDomain(r, base)
@@ -2154,7 +2183,17 @@
   }
 
   /** 依頼に添える設定の箱（VW3。2D で計算する範囲が画面に合っているときだけ。止める箱を、この箱と依頼の範囲を合わせた箱から決める） */
-  const homeFor = (): Domain | null => (flat && VIEW2D && flatCompute.computed ? viewerDomain() : null)
+  const homeFor = (ctx: ViewCtx | null = null): Domain | null => (flat && VIEW2D && (ctx ? ctx.compute : flatCompute).computed ? viewerDomain() : null)
+
+  /**
+   * 依頼に渡すベクトル場の矢印の設定。2D の矢印は平面に固定した格子で、間隔は「計算する範囲を作ったときの画面の幅 / 本数」（VW3）。
+   * 小窓の行（文書 18 の PP1）は小窓の画面の幅で、⚙ の本数が無ければ、矢印の間隔が本体と同じ画素数になる本数（下限 6）
+   */
+  function fieldArrows(item: PlotItem, ctx: ViewCtx | null) {
+    const width = flat && VIEW2D ? (ctx ? ctx.compute : flatCompute).viewWidth : null
+    const count = ctx ? paneArrowCount(item.field?.count, ctx.viewer.viewSize()[0], viewer?.viewSize()[0] ?? 0) : (item.field?.count ?? 0)
+    return { count, unit: item.field?.unit ?? false, stream: item.field?.stream ?? 0, ...(width ? { view: width } : {}), ...(item.field?.normalOff ? { normal: false } : {}) }
+  }
 
   /**
    * 図の大きさを決める範囲（横・奥・縦）。2D で画面に合わせるときは横・奥が R（2.3: 積分の図の矢印の長さ・横の全体を動く点、
@@ -2197,7 +2236,8 @@
     }
     const stopped = viewMoving && !moving
     viewMoving = moving
-    const list = (): ViewItem[] => items.filter((it) => !it.param).map((it) => ({ id: it.id, gpu: !!viewer?.gpuShown(it.id), image: isImageItem(it) }))
+    // 小窓の行（文書 18 の PP1）は小窓の画面で決める（onPaneViewRect）
+    const list = (): ViewItem[] => items.filter((it) => !it.param && placed.get(it.id) !== 'pane').map((it) => ({ id: it.id, gpu: !!viewer?.gpuShown(it.id), image: isImageItem(it) }))
     const { again, ids } = flatCompute.onView(v, moving, list)
     if (again) {
       viewer?.setFlatCompute(surfaceClip(flatCompute.computed))
@@ -2245,9 +2285,11 @@
       // 保存する 2D の画面（VW4）
       saved: savedView,
       moving: viewMoving,
-      ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewer?.gpuShown(it.id) })),
+      ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewerFor(it.id)?.gpuShown(it.id) })),
+      // パラメータの平面の小窓（文書 18）: 出す点の行・束ねた文字・行ごとの出す場所・小窓の依頼の数・計算する範囲
+      pane: { open: !!paneCtx, host: paneHostItem?.id ?? null, bound: paneBound, placed: Object.fromEntries(placed), requests: Object.fromEntries(paneRequests), computed: paneCtx?.compute.computed ?? null, view: paneCtx?.viewRect ?? null, error: paneError },
       // 数値解から厳密解へ重ねて切り替えている途中の行（文書 8 の OD2・D8）
-      fading: items.filter((it) => viewer?.fading(it.id)).map((it) => it.id),
+      fading: items.filter((it) => viewerFor(it.id)?.fading(it.id)).map((it) => it.id),
       // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
       flat: { plane: planeOf(space), pos: currentFlatPos(), slice: flatSlice, changes: flatPosChanges, playing: playingFlat, usesVertical: [...usesVertical], tilt: currentTilt(), tiltActive: tiltActive(), tiltChanges: flatTiltChanges, tiltPlaying: playingTilt, range: flatRange(), planeText: planeTextShown(), planeError, tiltRequests: Object.fromEntries(tiltRequests), surface: surfaceSys() ? { coord: space.flatCoord, state: coordStateOf(space), domain: flatRequest().domain } : null },
       // 断面の積分（SL6）: 頼みの数と、式ごとの届いた点の数・合計
@@ -2367,9 +2409,10 @@
     upgrading.clear()
     upgradeMissed.clear()
     viewer.invalidate()
+    paneCtx?.viewer.invalidate()
     refreshCoordGrids()
     for (const it of items) {
-      viewer.removePlot(it.id)
+      viewerFor(it.id)?.removePlot(it.id)
       replot(it)
     }
   }
@@ -2639,10 +2682,15 @@
 
   async function replotNow(item: PlotItem, full = false) {
     if (!viewer) return
+    // 出す場所（文書 18 の PP1）: 頭で 1 回決め、頼みと結果の両方で同じ Viewer を使う（途中で出す場所が変わったら、返事を元の Viewer に渡さない）
+    const where = movePlace(item)
+    if (where === 'off') return offPane(item)
+    const ctx = where === 'pane' ? paneCtx : null
+    const target: Viewer = ctx?.viewer ?? viewer
     // スライダーの値の条件の行（ab > 1）: 図形は描かず、説明だけ出す
     item.condition = isCondition(item)
     if (item.condition) {
-      viewer.removePlot(item.id)
+      target.removePlot(item.id)
       dropVolume(item.id)
       item.error = undefined
       item.limit = undefined
@@ -2665,7 +2713,7 @@
     }
     if (pendingSliders) {
       latest.set(item.id, (latest.get(item.id) ?? 0) + 1) // 前に頼んだ描き直しの返事は捨てる
-      viewer.removePlot(item.id)
+      target.removePlot(item.id)
       dropVolume(item.id)
       item.limit = undefined
       item.multiLimit = undefined
@@ -2691,11 +2739,13 @@
     const coarse = shapeChanging()
     // 2D で画面に合わせるときは、計算する範囲が画面の 1.5 倍なので、細かさも（上限まで）1.5 倍にして画面の上での細かさを保つ（VW2 の 5）。
     // 細かさによらない曲線（陽関数・媒介変数の曲線）は上げない。重くなる分は 2 段階の表示・操作中の倍率に任せる
-    const grow = flat && VIEW2D && flatCompute.computed !== null && budget.costOf(item.id) !== 'curve'
-    const sizes = grow ? { res: marginResolution(resolution, 300), ires: marginResolution(implicitResolution, 160) } : { res: resolution, ires: implicitResolution }
+    const grow = flat && VIEW2D && (ctx ? ctx.compute : flatCompute).computed !== null && budget.costOf(item.id) !== 'curve'
+    const sizes0 = grow ? { res: marginResolution(resolution, 300), ires: marginResolution(implicitResolution, 160) } : { res: resolution, ires: implicitResolution }
+    // 小窓の行は本体の 1/2 の細かさ（小窓は小さいので、陰関数の細かさ 40 でも 1 マスが 6 画素。文書 18 の 2.6・PP0 の測定）
+    const sizes = ctx ? { res: paneResolution(sizes0.res, 20), ires: paneResolution(sizes0.ires, 16) } : sizes0
     // ためた格子の層（SL5）を出している式は、粗い版を挟まずに細かく計算する（格子の絵の方が粗い版より正確。正確な 1 枚が早く届く）
     // 断面の積み重ねの層（SL9）を出している式も同じ
-    const preview = !coarse && !full && !viewMoving && !volumeHold.has(item.id) && !flowHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
+    const preview = !coarse && !full && !(ctx ? ctx.moving : viewMoving) && !volumeHold.has(item.id) && !flowHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
     const keepFine = coarse && reusable.has(item.id)
     if (keepFine) upgrading.add(item.id)
     const scale = keepFine ? 1 : coarse ? budget.scaleFor(item.id, sizes) : (preview ?? 1)
@@ -2745,7 +2795,7 @@
       spaceRanges = space.ranges.map((r) => (r ? [latexToText(r[0]), latexToText(r[1])] : null))
       coord = coordRequest(item)
     } catch (e) {
-      viewer.removePlot(item.id)
+      target.removePlot(item.id)
       dropVolume(item.id)
       item.error = e instanceof Error ? e.message : String(e)
       item.info = undefined
@@ -2754,7 +2804,7 @@
     }
 
     if (source === '') {
-      viewer.removePlot(item.id)
+      target.removePlot(item.id)
       dropVolume(item.id)
       item.error = undefined
       item.limit = undefined
@@ -2774,13 +2824,16 @@
     const rotationGroup = groupIdOf(item)
     const pose = rotationIn(rotationGroup)
     const sequenceTableFlag = item.showSequenceTable ? PLOT_SEQUENCE_TABLE : 0
-    plotRequests.set(item.id, (plotRequests.get(item.id) ?? 0) + 1)
-    if (viewMoving) plotRequestsMoving.set(item.id, (plotRequestsMoving.get(item.id) ?? 0) + 1)
-    if (viewMoving && coarse) coarseRequestsMoving++
+    if (ctx) paneRequests.set(item.id, (paneRequests.get(item.id) ?? 0) + 1)
+    else {
+      plotRequests.set(item.id, (plotRequests.get(item.id) ?? 0) + 1)
+      if (viewMoving) plotRequestsMoving.set(item.id, (plotRequestsMoving.get(item.id) ?? 0) + 1)
+      if (viewMoving && coarse) coarseRequestsMoving++
+    }
     const req = buildPlotRequest(
       item.id,
       source,
-      plotDomain(item, coarse),
+      plotDomain(item, coarse, ctx),
       used.res,
       used.ires,
       ranges,
@@ -2798,7 +2851,7 @@
       item.complexCoords ?? false,
       coord,
       currentDefinitions(item),
-      { count: item.field?.count ?? 0, unit: item.field?.unit ?? false, stream: item.field?.stream ?? 0, ...(flat && VIEW2D && flatCompute.viewWidth ? { view: flatCompute.viewWidth } : {}), ...(item.field?.normalOff ? { normal: false } : {}) },
+      fieldArrows(item, ctx),
       odeInitFor(item),
       { src: (item.ode?.t0 ?? '').trim() === '' ? '' : latexToText(item.ode?.t0 ?? ''), legacy: item.odeLegacy ?? false },
       geodesicFor(item),
@@ -2807,7 +2860,7 @@
       item.epicyclesByK ?? false,
       sectionFor(item),
       flowFor(item, scale),
-      homeFor(),
+      homeFor(ctx),
       tallFor(item),
     )
     // 2D の切り口の位置（SL2。0 なら付けない: 今までと同じ依頼）。3 変数の関数の値の塗りは投影でも断面の値なので（SL3。2.4）、
@@ -2823,7 +2876,7 @@
         if (same) req.coord = null
         req.home = { ...domain }
       } catch (e) {
-        viewer.removePlot(item.id)
+        target.removePlot(item.id)
         item.error = e instanceof Error ? e.message : String(e)
         item.info = undefined
         return
@@ -2856,18 +2909,18 @@
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
-    viewer.setTiltFrame(item.id, tiltFrame)
+    target.setTiltFrame(item.id, tiltFrame)
     // 常微分方程式の厳密解の一覧（文書 8 の OD2。計算エンジンが初期値で突き合わせ、数値解と合う解曲線だけを厳密解で描く）
     if (item.odePlot) req.odeExact = item.odePlot
     // 脱出時間の図の脱出半径（文書 3 の F2。既定の 256 なら付けない: 今までと同じ依頼）
     const escapeRadius = fractalRadius(item.fractal)
     if (escapeRadius !== FRACTAL_DEFAULTS.radius) req.fractal = { radius: escapeRadius }
     // 深い拡大（文書 3 の K1）: 表示範囲は深い拡大の座標。計算エンジンは中心 + ずれの f64 で予備の画像を作る
-    if (flat && deepFrame) req.deep = { re: deepFrame.re, im: deepFrame.im, k: deepFrame.k }
+    if (flat && deepFrame && !ctx) req.deep = { re: deepFrame.re, im: deepFrame.im, k: deepFrame.k }
     // 深い拡大を GPU の摂動法で描く（文書 3 の K3）。浮動小数点のテクスチャに描けなければ、K2 の CPU の予備の画像
-    if (flat && deepFrame) req.deepGpu = viewer?.deepGpuOk() ?? false
+    if (flat && deepFrame && !ctx) req.deepGpu = viewer?.deepGpuOk() ?? false
     // 深い拡大で回数を深さに合わせて増やす（文書 3 の K4・D9。⚙ で切ったときだけ付ける）
-    if (flat && deepFrame && item.fractal?.deepIter === false) req.deepIter = false
+    if (flat && deepFrame && !ctx && item.fractal?.deepIter === false) req.deepIter = false
     // 点の群を動かす見せ方（文書 3 の F5）: 始めの点の範囲（無ければ表示範囲の正方形）と数。計算エンジンは GLSL に移せない式だけ軌道を計算する
     if (flat && (item.fractal?.motion || /^反復の写像/.test(item.kind ?? '') || /^\s*@iterate\b/.test(source))) {
       const [nx, ny] = iterateGrid(item.fractal?.grid)
@@ -2888,13 +2941,15 @@
     const fKey = flat ? flowStackKey(req) : ''
     noteFlowKey(item, fKey)
     // 表示していない座標の速い道（SL5 の 5）: 画面の層が合わせる断面の値を、この依頼の値にする（前の値で作った返事が後から届いても、今の値に直して描く）
-    viewer.setGpuSlice(item.id, req.space.slice, -1)
+    target.setGpuSlice(item.id, req.space.slice, -1)
     const res = await sendPlotRequest(req)
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
     if (latest.get(item.id) !== token || !items.includes(item)) return // もっと新しい依頼がある / 削除済み
+    // 出す場所が頼んだときと違う（小窓の入り切り・出す場所の ⚙・束ねた文字が変わった。文書 18 の PP1）: 描かずに今の場所で頼み直す
+    if (placeNow(item) !== where) return replotElsewhere(item)
     // 深い拡大の座標が変わった後に届いた返事（前の座標の範囲で作った）は描かずに頼み直す（文書 3 の K1）
-    if (flat && deepKey(req.deep) !== deepKey(deepFrame)) {
+    if (!ctx && flat && deepKey(req.deep) !== deepKey(deepFrame)) {
       schedule(item, 0)
       return
     }
@@ -2907,7 +2962,7 @@
         awaitingParam.add(item.id)
         return
       }
-      viewer.removePlot(item.id)
+      target.removePlot(item.id)
       dropVolume(item.id)
       item.sequenceTable = undefined
       item.limit = undefined
@@ -2990,7 +3045,7 @@
 
     if (res.param) {
       // パラメータの定義（a = 1 など）: グラフは描かず、値を覚えてスライダーを出す
-      viewer.removePlot(item.id)
+      target.removePlot(item.id)
       dropVolume(item.id)
       // 同じ名前を上の行ですでに定義していたら、この行はエラーにする（使われない値のスライダーを出さない）
       const name = res.param.name
@@ -3044,6 +3099,8 @@
     }
     item.paramSpan = res.mesh.paramSpan
     item.kind = res.kind
+    // この結果で種類・使う文字が分かって、出す場所が変わった（最初の結果・式を書き換えた。文書 18 の PP1）: 描かずに新しい場所で頼み直す
+    if (placeNow(item) !== where) return replotElsewhere(item)
     // 点の群を動かす見せ方の様子（文書 3 の F5）: 回数 t の上限 N と、GLSL に移せない式か（軌道を Worker で計算する）
     if (res.mesh.fractal) {
       item.iterateState = {
@@ -3099,7 +3156,7 @@
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
       // 自動のときにメッシュに回した式（Viewer が端末・測った速さ・打ち切りで決めた）
-      const fb = viewer.gpuFallbackReason(item.id, res.mesh.gpu3d?.glsl) || viewer.gpuFallbackReason(item.id, res.mesh.gpu2d?.glsl)
+      const fb = target.gpuFallbackReason(item.id, res.mesh.gpu3d?.glsl) || target.gpuFallbackReason(item.id, res.mesh.gpu2d?.glsl)
       if (fb && item.render !== 'gpu') {
         item.gpuAvailable = false
         item.gpuReason = fb
@@ -3115,14 +3172,14 @@
       item.conformalThin = true
       if (item.lineWidth === 3) item.lineWidth = 2
     }
-    viewer.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? conformalMorph(mapRow) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : flattenOf(item) ?? 0))
+    target.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? conformalMorph(mapRow) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : flattenOf(item) ?? 0))
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
     // FTLE（文書 4 の B4）: ⚙ の色の帯の両端（Viewer と同じ rasterDefaults の決め方）
     if (!res.mesh.transformOnly) {
       const r = res.mesh.raster
       if (item.ftle && r && r.kind === 1) {
         // 断面の積み重ね（SL9）がある間は、積み重ねの範囲（Viewer が両方の層をこの範囲で塗る）
-        const d = rasterDefaults(viewer.flowStackSample(item.id) ?? r, 'smooth')
+        const d = rasterDefaults(target.flowStackSample(item.id) ?? r, 'smooth')
         const range = d.channel === 1 ? d.range2 : d.range
         item.ftleRange = { lo: range[0], hi: range[1], backward: d.channel === 1 }
       } else item.ftleRange = undefined
@@ -3135,18 +3192,18 @@
     }
     if (item.valueColor && !res.mesh.transformOnly) item.auxColorScale = res.mesh.valueRange ? Math.max(Math.abs(res.mesh.valueRange[0]), Math.abs(res.mesh.valueRange[1])) : undefined
     // 持ち上げ（IV3）: z = f の行と、持ち上げられる積分の図の行（届いた図形の種類で決める。2D 表示では Viewer が 1 にする）
-    viewer.setLift(item.id, liftOf(item, res.kind))
+    target.setLift(item.id, liftOf(item, res.kind))
     // 幕を広げる（IV5）: 今の μ で組み立てる（進み具合・表示範囲で作り直しても、広げたまま）。
     // 通して再生（IV6）の途中なら、今の経路の割合 upTo でも
-    if (item.curtain) viewer.setCurtain(item.id, unrollOf(item), storyUpTo(item))
+    if (item.curtain) target.setCurtain(item.id, unrollOf(item), storyUpTo(item))
     // 画素ごとの層の 1 次式を作った傾き（SL10。画面が今の傾きに直す）
     if (res.mesh.gpu2d && tiltFrame) res.mesh.gpu2d.frame = tiltFrame
     // 数値解から厳密解へ（文書 8 の OD2・D8）: 厳密解の一覧が届いて初めて厳密解で描けたら、古い曲線を 300 ms で薄くしながら消す
     if (req.odeExact && !res.mesh.transformOnly) {
-      if (item.odeFade && EXACT_DRAWN.test(res.kind)) viewer.crossfade(item.id, 300)
+      if (item.odeFade && EXACT_DRAWN.test(res.kind)) target.crossfade(item.id, 300)
       item.odeFade = false
     }
-    if (!res.mesh.transformOnly) viewer.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
+    if (!res.mesh.transformOnly) target.setPlot(item.id, item.auxFlatten ? flatMesh(item, res.mesh) : res.mesh, item)
     // 3D のフラクタル（文書 3 の I3 の 4・I2）: 表示範囲が既定のままなら、図形の箱に合わせる（ほかに描く式があれば変えない）
     if (res.mesh.de && !flat && !res.mesh.transformOnly) fitDe(item, res.mesh.de.half)
     // 点の群の ▶ を、結果が届いたら始めるサンプル（文書 3 の I2）
@@ -3165,14 +3222,14 @@
     if (!res.mesh.transformOnly) afterFlow(item, req, res.mesh.raster, fKey, preview === null && !coarse)
     // 線積分の幕（IV4）: 色の帯の目盛りは幕の高さの色の範囲。幕の面積は、積分の値と比べる（節が足りない形の「幕は近似です」）
     if (item.curtain && !res.mesh.transformOnly) {
-      item.auxColorScale = viewer.heightScale(item.id) ?? item.auxColorScale
-      const area = viewer.curtainArea(item.id)
+      item.auxColorScale = target.heightScale(item.id) ?? item.auxColorScale
+      const area = target.curtainArea(item.id)
       item.auxCurtainArea = area !== undefined ? { latex: inputLatex, area } : undefined
     }
     // 被積分関数の曲面（IV6）の形が変わった: 色の範囲を借りている幕の、色の帯の目盛りを決め直す
     if (item.auxSurfaceRow && !res.mesh.transformOnly) {
       const view = items.find((x) => x.integralOf === item.integralOf && x.integralRole === undefined)
-      if (view?.curtain && view.heightRangeOf === item.id) view.auxColorScale = viewer.heightScale(view.id) ?? view.auxColorScale
+      if (view?.curtain && view.heightRangeOf === item.id) view.auxColorScale = viewerFor(view.id)?.heightScale(view.id) ?? view.auxColorScale
     }
     if (res.mesh.usesVertical) usesVertical.add(item.id)
     else usesVertical.delete(item.id)
@@ -3188,16 +3245,16 @@
     // ほかの行なら、選んだ行の交点の相手が変わったかを見る（PI4 の 6）
     if (flat && pickedId === item.id && !coarse && preview === null) requestPoi(item)
     else if (flat && pickedId !== null && !coarse && preview === null) partnersChanged()
-    else viewer.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
-    viewer.setPlotTransform(item.id, res.mesh.transform)
-    viewer.setCap(item.id, res.cap, item)
-    if (!isAux(item) && trailGroups.includes(rotationGroup) && groupIdOf(item) === rotationGroup) {
-      viewer.recordRotationTrail(item.id, pose.rotation, pose.center)
+    else target.dropPixelLayers(item.id) // 回した後の式で描いている光線は、向きだけが変わったらメッシュに戻す（回す前の式なら、setPlotTransform で回す）
+    target.setPlotTransform(item.id, res.mesh.transform)
+    target.setCap(item.id, res.cap, item)
+    if (!ctx && !isAux(item) && trailGroups.includes(rotationGroup) && groupIdOf(item) === rotationGroup) {
+      target.recordRotationTrail(item.id, pose.rotation, pose.center)
     }
     // 軌跡の行（文書 6 の L2）: スライダー（媒介変数と同じ名前）の値が変わった描き直しなら、今の点を残像に足す。
     // 回転・表示する軸・2D が変わったら（表示中の座標が変わる）残像は初めから
-    if (res.mesh.locus?.now && item.locusTrail !== false && !res.mesh.transformOnly) {
-      viewer.recordParamTrail(item.id, `${pose.rotation.join()}|${pose.center.join()}|${space.axes.join()}|${flat}`)
+    if (!ctx && res.mesh.locus?.now && item.locusTrail !== false && !res.mesh.transformOnly) {
+      target.recordParamTrail(item.id, `${pose.rotation.join()}|${pose.center.join()}|${space.axes.join()}|${flat}`)
     }
     // 軌跡の方程式（文書 6 の L4）。動かしている間で、まだ求めていない（pending）なら、前の答えを薄くして出したままにする
     if (!res.mesh.transformOnly) {
@@ -3637,7 +3694,9 @@
 
   function removeItem(item: PlotItem) {
     if (!items.includes(item)) return // すでに消してある（範囲を描く行は、使う式が消えると一緒に消える）
-    viewer?.removePlot(item.id)
+    viewerFor(item.id)?.removePlot(item.id)
+    placed.delete(item.id)
+    if (handleSigs.delete(item.id)) handlesRev++
     lastBreakdown.delete(item.id)
     budget.forget(item.id)
     reusable.delete(item.id)
@@ -3976,7 +4035,9 @@
     if (im === 0 && !fromPlay) zoomFollow(item.param.name, re)
     // 光線で描く式は、計算し直しを待たずに uniform を変える（計画 G7）
     const ps = currentParams()
-    viewer?.setGpuParams(Object.fromEntries(Object.entries(ps).map(([k, v]) => [k, v.re])))
+    const values = Object.fromEntries(Object.entries(ps).map(([k, v]) => [k, v.re]))
+    viewer?.setGpuParams(values)
+    paneCtx?.viewer.setGpuParams(values)
   }
 
   function setLatex(item: PlotItem, latex: string) {
@@ -3990,8 +4051,8 @@
         viewer?.selectRow(item.id)
       } else clearPick()
     }
-    viewer?.clearRotationTrail(item.id)
-    viewer?.clearParamTrail(item.id)
+    viewerFor(item.id)?.clearRotationTrail(item.id)
+    viewerFor(item.id)?.clearParamTrail(item.id)
     item.latex = latex
     item.sequenceTable = undefined
     item.limit = undefined
@@ -4505,7 +4566,7 @@
         row.opacity = o
         row.visible = shown
         row.bands = item.integralBands
-        viewer?.setStyle(row.id, row)
+        viewerFor(row.id)?.setStyle(row.id, row)
       }
     }
     if (!view) return
@@ -4516,8 +4577,8 @@
       view.heightColor = hc
       view.heightRangeOf = from
       view.bands = bands
-      viewer?.setStyle(view.id, view)
-      if (view.curtain) view.auxColorScale = viewer?.heightScale(view.id) ?? view.auxColorScale
+      viewerFor(view.id)?.setStyle(view.id, view)
+      if (view.curtain) view.auxColorScale = viewerFor(view.id)?.heightScale(view.id) ?? view.auxColorScale
     }
   }
 
@@ -4583,7 +4644,7 @@
   /** 行の高さの色（IV3。⚙ の「高さの色」）を変える（無ければ今までの塗り方）。計算し直さない */
   function setHeightColor(item: PlotItem, hc: HeightColor | undefined) {
     item.heightColor = hc
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   /**
@@ -4612,14 +4673,14 @@
   function setLift(item: PlotItem, v: number) {
     const first = item.lift === undefined
     item.lift = Math.min(1, Math.max(0, v))
-    viewer?.setLift(item.id, liftOf(item))
+    viewerFor(item.id)?.setLift(item.id, liftOf(item))
     if (first && !flat) schedule(item, 0)
   }
 
   /** 積分の図の持ち上げ λ を変える（IV3）。図の行と添えの行に同じ λ を渡すだけで、計算し直さない（高さ 0 の経路・区間は動かない） */
   function setIntegralLift(item: PlotItem, v: number) {
     item.integralLift = Math.min(1, Math.max(0, v))
-    for (const it of items) if (it.integralOf === item.id) viewer?.setLift(it.id, liftOf(it))
+    for (const it of items) if (it.integralOf === item.id) viewerFor(it.id)?.setLift(it.id, liftOf(it))
   }
 
   /** 線積分の幕を広げる割合 μ（IV5）。積分を描くための行で、幕を描いているときだけ（元の式の integralUnroll）。ほかは undefined */
@@ -4631,7 +4692,7 @@
   /** 線積分の幕を広げる割合 μ を変える（IV5）。図の行の幕を組み立て直すだけで、計算し直さない（plot の依頼は 0 回） */
   function setIntegralUnroll(item: PlotItem, v: number) {
     item.integralUnroll = Math.min(1, Math.max(0, v))
-    for (const it of items) if (it.integralOf === item.id && it.curtain) viewer?.setCurtain(it.id, item.integralUnroll)
+    for (const it of items) if (it.integralOf === item.id && it.curtain) viewerFor(it.id)?.setCurtain(it.id, item.integralUnroll)
   }
 
   /**
@@ -4670,7 +4731,7 @@
     item.integralFlatten = Math.min(1, Math.max(0, Number.isFinite(v) ? v : 0))
     const view = integralItem(item)
     if (first) updateIntegral(item, 0)
-    else if (view) viewer?.setMorph(view.id, item.integralFlatten)
+    else if (view) viewerFor(view.id)?.setMorph(view.id, item.integralFlatten)
   }
 
   /** 面積分の曲面の色の種類を変える（IV8。D15）。色の値の式が変わるので計算し直す */
@@ -4755,7 +4816,7 @@
 
   /** 行を割合 f の濃さで描く（f = 1 で元の見た目。行の設定は書き換えず、Viewer に渡す見た目だけ） */
   function fadeRows(rows: PlotItem[], f: number) {
-    for (const r of rows) viewer?.setStyle(r.id, f >= 1 ? r : { ...r, visible: r.visible && f > 0, opacity: r.opacity * f })
+    for (const r of rows) viewerFor(r.id)?.setStyle(r.id, f >= 1 ? r : { ...r, visible: r.visible && f > 0, opacity: r.opacity * f })
   }
 
   /** 通して再生の状態 s を図に入れる（前のコマから変わった値だけ） */
@@ -4772,7 +4833,7 @@
     }
     if (view?.curtain && (s.unroll !== prev?.unroll || s.upTo !== prev?.upTo)) {
       item.integralUnroll = s.unroll
-      viewer?.setCurtain(view.id, s.unroll, s.upTo)
+      viewerFor(view.id)?.setCurtain(view.id, s.unroll, s.upTo)
     }
     // 幕の図は、経路を引き終わるまで経路の行を隠す（幕の底の縁が経路を引く）。2 重積分は、領域と立体を ② で濃くする。
     // applySurface が図の行の見た目を入れ直すことがあるので、途中の間は毎コマ入れる
@@ -4790,7 +4851,7 @@
     if (!view) return false
     const rows = [view, ...integralExtras(item)]
     if (!rows.every((it) => !pendingPlot.has(it.id) && !running.has(it.id) && !again.has(it.id))) return false
-    return !view.curtain || view.error !== undefined || viewer?.curtainArea(view.id) !== undefined
+    return !view.curtain || view.error !== undefined || viewerFor(view.id)?.curtainArea(view.id) !== undefined
   }
 
   /** 通して再生を止める。経路の割合と隠していた行は元に戻し、持ち上げ・広げる・濃さは止めた所の値のまま（スライダーで続きを動かせる） */
@@ -4800,7 +4861,7 @@
     stories.delete(item.id)
     delete playingStory[item.id]
     const view = integralItem(item)
-    if (view?.curtain) viewer?.setCurtain(view.id, item.integralUnroll ?? 0, 1)
+    if (view?.curtain) viewerFor(view.id)?.setCurtain(view.id, item.integralUnroll ?? 0, 1)
     fadeRows(storyFadeRows(item, run.kind), 1)
   }
 
@@ -4865,7 +4926,7 @@
   /** 行の色の段（IV2。⚙ の「色の段」）を変える（n が無ければなめらか）。計算し直さない */
   function setBands(item: PlotItem, n: number | undefined) {
     item.bands = n
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   /**
@@ -4984,7 +5045,7 @@
     const view = integralItem(item)
     if (!viewer || !view) return
     const data = view.auxComplex && !item.error ? item.contour : undefined
-    viewer.setContour(view.id, data ? contourDrawing(data, item.integralProgress ?? 1, Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin)) : undefined, item.color)
+    viewerFor(view.id)?.setContour(view.id, data ? contourDrawing(data, item.integralProgress ?? 1, Math.max(domain.xmax - domain.xmin, domain.ymax - domain.ymin)) : undefined, item.color)
   }
 
   /** 元の式・範囲の欄が書き換えられたとき: 描いている積分を作り直す（積分が無くなったら消す） */
@@ -4996,7 +5057,7 @@
       return
     }
     fillIntegral(view, item)
-    if (view.latex === '') viewer?.removePlot(view.id)
+    if (view.latex === '') viewerFor(view.id)?.removePlot(view.id)
     schedule(view, delay)
   }
 
@@ -5127,23 +5188,23 @@
 
   function setColor(item: PlotItem, color: string) {
     item.color = color
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   /** 値の塗りの色の範囲を手で決める（undefined なら自動に戻す）。計算し直さずに描き方だけ変える（文書 10 の 2.6） */
   function setPaintRange(item: PlotItem, range: [number, number] | undefined) {
     item.paintRange = validRange(range)
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   function setOpacity(item: PlotItem, opacity: number) {
     item.opacity = opacity
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   function setLineWidth(item: PlotItem, width: number) {
     item.lineWidth = width
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   function setRange(item: PlotItem, name: string, side: 0 | 1, value: string) {
@@ -5263,13 +5324,13 @@
   /** 軌跡の行の残像を残すか（文書 6 の L2。オフにしたら今の残像も消す） */
   function setLocusTrail(item: PlotItem, on: boolean) {
     item.locusTrail = on ? undefined : false
-    if (!on) viewer?.clearParamTrail(item.id)
+    if (!on) viewerFor(item.id)?.clearParamTrail(item.id)
   }
 
   /** 軌跡の行の作図の線（名前付きの点と線分）を描くか（計算し直さない） */
   function setLocusConstruction(item: PlotItem, on: boolean) {
     item.locusConstruction = on ? undefined : false
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   /** 軌跡の方程式を求めるか（文書 6 の L4。オフにしたら式の下の方程式も消す） */
@@ -5291,7 +5352,7 @@
     item.fractal = savedFractal({ ...item.fractal, ...patch })
     // 見せ方を固定に戻したら再生を止める
     if ('motion' in patch && !patch.motion) playingIterate = playingIterate.filter((x) => x !== item.id)
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
     // 脱出半径は計算エンジンに渡す。GLSL に移せない式は、見せ方・範囲・数でも計算し直す（固定の予備の画像 ⇄ 前もって計算する軌道）
     const cpu = item.iterateState?.cpu === true
     // 2 変数のニュートン法の曲線の切り替え（F6 の 2）も計算エンジンが曲線を作るので描き直す
@@ -5326,7 +5387,7 @@
     item.fractal = savedFractal({ ...item.fractal, grid: prev })
     item.error = undefined
     iterateNote(item, `${reason}。点の数を ${prev[0]} × ${prev[1]} に戻しました`)
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
     schedule(item, 0)
     return true
   }
@@ -5335,7 +5396,7 @@
   function setIterateT(item: PlotItem, t: number) {
     const max = item.iterateState?.max ?? 0
     item.fractal = savedFractal({ ...item.fractal, t: Math.min(max, Math.max(0, t)) })
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   /** 回数 t を再生している行 */
@@ -5448,6 +5509,226 @@
     return `c = ${f(c[0])}${im}`
   }
 
+  // ---- パラメータの平面の小窓（文書 18 の PP1。lib/paramPane.ts）----
+  // 点の行の ⚙「この点で小窓を動かす」を入れると、点が使う文字（束ねた文字）を使う行を、右下の小窓（2 つ目の Viewer。自前のキャンバス）に出す。
+  // 小窓の行は、ふつうの行と同じ道（replotNow）で頼み、描く先（target・viewerFor）と表示範囲（小窓の FlatCompute）・細かさ（1/2）・矢印の本数だけを替える。
+  // 値はスライダーの 1 つだけ（D3）なので、スライダー・点のドラッグ・▶ は今のまま小窓の行も頼み直す。追従は PP2、保存は PP3（今は開き直すと切）
+
+  /** 取っ手の動かせる文字が変わった回数（取っ手は Viewer が持っていて $state でないので、小窓を出す点・束ねた文字を決め直す合図にする） */
+  let handlesRev = $state(0)
+  const handleSigs = new Map<number, string>()
+  /** 行の取っ手を置いた: 動かせる取っ手の文字が変わっていれば合図を出す */
+  function notePaneHandles(id: number, list: readonly Handle[]) {
+    const sig = list.filter(movable).map((h) => (h.kind === 'along' ? h.param : h.params.join(','))).join('|')
+    if ((handleSigs.get(id) ?? '') === sig) return
+    if (sig) handleSigs.set(id, sig)
+    else handleSigs.delete(id)
+    handlesRev++
+  }
+  /** 小窓を出す点の行（2D・3D によらない。3D では小窓を作らず、小窓の行を描かない。D11） */
+  const paneHostItem = $derived.by(() => {
+    void handlesRev
+    return paneHost(items, (id) => viewer?.handlesOf(id) ?? [])
+  })
+  /** 束ねた文字（小窓を出す点の動かせる取っ手の文字） */
+  const paneBound = $derived.by(() => {
+    void handlesRev
+    return paneHostItem ? boundNames(viewer?.handlesOf(paneHostItem.id) ?? []) : []
+  })
+  /** 小窓を作れなかった点の行と理由（点の ⚙ の下に出す。⚙ を切ると消える。PP0 の測定から足したこと 5） */
+  let paneError = $state<{ id: number; text: string } | null>(null)
+  /** 小窓を出すか（2D 表示で、小窓を出す点がある。作れなかったら出さない） */
+  const paneOpen = $derived(flat && !viewerError && !!paneHostItem && paneError?.id !== paneHostItem.id)
+  /** 小窓の Viewer の入れ物（枠の中の専用の div。Viewer の dispose が入れ物を空にするので、札・× は入れ物の外に置く） */
+  let paneEl = $state<HTMLDivElement | null>(null)
+  /** 小窓の大きさと位置: 右下（SL7 の隅の図・F4 の小窓があればその上）。図の高さに収まらなければ左下（D9） */
+  const paneBoxNow = $derived.by(() => {
+    const below = (insetActive ? insetPx + INSET_MARGIN : 0) + (juliaItem ? juliaBox.h + JULIA_MARGIN : 0)
+    return paneBox(paneHostItem?.pane?.size ?? 's', narrowNow, below, viewerH)
+  })
+  /** 小窓の値の札（(p, q) = (0.50, −1.20)） */
+  const paneLabelText = $derived(paneLabel(paneBound, currentParams(), prettyName))
+
+  /** 行の今の出す場所（小窓をまだ作っていない・作れなかった間は本体） */
+  function placeNow(item: PlotItem): Place {
+    if (placeOf(item, paneHostItem, paneBound) !== 'pane') return 'main'
+    if (!flat) return 'off'
+    return paneCtx ? 'pane' : 'main'
+  }
+  /** 行の出す場所を今のものにする。変わったら、元の Viewer から消す（選んだ行なら注目する点の選びも外す） */
+  function movePlace(item: PlotItem): Place {
+    const where = placeNow(item)
+    const was = placed.get(item.id) ?? 'main'
+    if (where === was) return where
+    if (was === 'pane') paneCtx?.viewer.removePlot(item.id)
+    else if (was === 'main') viewer?.removePlot(item.id)
+    if (where !== 'main' && pickedId === item.id) clearPick()
+    placed.set(item.id, where)
+    return where
+  }
+  /** 3D 表示の小窓の行（D11）: 描かず、前に頼んだ返事も捨てる。行の下に「2D 表示で小窓に出ます」 */
+  function offPane(item: PlotItem) {
+    latest.set(item.id, (latest.get(item.id) ?? 0) + 1)
+    item.info = '2D 表示で小窓に出ます'
+  }
+  /** 出す場所が変わった行: 今の場所で頼み直す（頼んだときと場所が違う返事は描かない） */
+  function replotElsewhere(item: PlotItem) {
+    if (movePlace(item) === 'off') offPane(item)
+    else schedule(item, 0)
+  }
+  // 出す場所が変わった行（小窓の入り切り・2D ⇄ 3D・出す場所の ⚙・束ねた文字・種類が分かった）: 元の Viewer から消して、今の場所で頼み直す
+  $effect(() => {
+    const want = items.map((it) => [it, placeNow(it)] as const)
+    untrack(() => {
+      for (const [it, where] of want) if ((placed.get(it.id) ?? 'main') !== where) replotElsewhere(it)
+    })
+  })
+
+  /** 自動の判定で画素ごとの描き方をやめ、メッシュに回したとき（端末・測った速さ・打ち切り）: 式の ⚙ に理由を出す（本体と小窓の Viewer） */
+  function gpuFellBack(id: number, reason: string) {
+    const it = items.find((x) => x.id === id)
+    if (it && it.render !== 'gpu') {
+      it.gpuAvailable = false
+      it.gpuReason = reason
+    }
+  }
+
+  /** 光線・画素ごとの層の uniform に渡すスライダーの値 */
+  const gpuParamValues = () => Object.fromEntries(Object.entries(currentParams()).map(([k, v]) => [k, v.re]))
+
+  /** 小窓を作る（枠の中の入れ物 el に、2 つ目の Viewer）。作れなければ小窓を出さず、点の ⚙ の下に理由を出す */
+  function openPane(el: HTMLDivElement) {
+    const host = paneHostItem
+    if (!viewer || !host) return
+    let v: Viewer
+    try {
+      v = new Viewer(el, () => false, { pane: true })
+    } catch (e) {
+      console.error('小窓（WebGL）を作れませんでした', e)
+      el.replaceChildren()
+      paneError = { id: host.id, text: `小窓を作れません（${e instanceof Error ? e.message : String(e)}）` }
+      return
+    }
+    const ctx: ViewCtx = { viewer: v, compute: new FlatCompute(), viewRect: null, moving: false, domainKey: '' }
+    v.onViewRect = (r, moving) => {
+      if (paneCtx === ctx) onPaneViewRect(ctx, r, moving)
+    }
+    // 小窓の自動の判定でメッシュに回した小窓の行: 本体と同じく ⚙ に理由を出す
+    v.onGpuFallback = (id, reason) => {
+      if (paneCtx === ctx && placed.get(id) === 'pane') gpuFellBack(id, reason)
+    }
+    // 小窓の文脈が失われて戻った: 小窓の行を描き直す
+    v.onContextRestored = () => {
+      if (paneCtx === ctx) for (const it of items) if (placed.get(it.id) === 'pane') schedule(it, 0)
+    }
+    v.setControlMode(controlMode)
+    v.setDark(dark)
+    v.setAxisNames(screenNames.map(prettyName))
+    // 本体の自動の判定で画素ごとに決まった GLSL は測り直さない（PP0 の測定から足したこと 4）
+    v.adoptGpuAccepted(viewer)
+    v.setGpuParams(gpuParamValues())
+    paneCtx = ctx
+    // 表示範囲はこの段では設定の表示範囲の x・y（欄は PP3）。2D にして真上から見る（本体の 2D への切り替えと同じ順）
+    paneDomain(ctx)
+    v.setFlat(true)
+    v.setPerspective(0)
+    v.resetCamera()
+  }
+  /** 小窓を消す（Viewer の dispose が WebGL の文脈も手放す。小窓の行は、出す場所の見張りが本体に戻して頼み直す） */
+  function closePane() {
+    const ctx = paneCtx
+    if (!ctx) return
+    paneCtx = null
+    ctx.viewer.dispose()
+  }
+  /** 小窓の表示範囲を設定の表示範囲に合わせる（x・y が変わったときだけ視点を戻す） */
+  function paneDomain(ctx: ViewCtx, d: Domain = viewerDomain()) {
+    const xy = `${d.xmin},${d.xmax},${d.ymin},${d.ymax}`
+    const all = `${xy},${d.zmin},${d.zmax}`
+    if (all === ctx.domainKey) return
+    const moved = !ctx.domainKey.startsWith(`${xy},`)
+    ctx.domainKey = all
+    ctx.viewer.setDomain(d, moved)
+  }
+  /** 小窓の画面の範囲が変わった・止まった（本体の onViewRect の小窓の分）: 計算する範囲を決め直し、要る小窓の行だけ頼み直す */
+  function onPaneViewRect(ctx: ViewCtx, v: Rect, moving: boolean) {
+    ctx.viewRect = v
+    const stopped = ctx.moving && !moving
+    ctx.moving = moving
+    const list = (): ViewItem[] => items.filter((it) => !it.param && placed.get(it.id) === 'pane').map((it) => ({ id: it.id, gpu: ctx.viewer.gpuShown(it.id), image: isImageItem(it) }))
+    const { again, ids } = ctx.compute.onView(v, moving, list)
+    if (again) ctx.viewer.setFlatCompute(surfaceClip(ctx.compute.computed))
+    for (const id of ids) {
+      const it = items.find((x) => x.id === id)
+      if (!it) continue
+      if (it.visible) schedule(it, 0, true)
+      else it.stale = true
+    }
+    if (stopped) refine()
+  }
+  // 小窓を出す・消す（2D で小窓を出す点がある間だけ。入れ物は {#if} の中なので、DOM ができてから作る）
+  $effect(() => {
+    const el = paneEl
+    const open = paneOpen
+    untrack(() => {
+      if (open && el && !paneCtx) openPane(el)
+      else if ((!open || !el) && paneCtx) closePane()
+    })
+  })
+  // 小窓の配色・操作のモード・軸の名前・表示範囲は本体に合わせる
+  $effect(() => {
+    paneCtx?.viewer.setDark(dark)
+  })
+  $effect(() => {
+    paneCtx?.viewer.setControlMode(controlMode)
+  })
+  $effect(() => {
+    const names = screenNames.map(prettyName)
+    paneCtx?.viewer.setAxisNames(names)
+  })
+  $effect(() => {
+    const ctx = paneCtx
+    if (!ctx || !flat) return
+    const d = viewerDomain()
+    untrack(() => paneDomain(ctx, d))
+  })
+
+  /** 点の行の ⚙「この点で小窓を動かす」（動かせる点の行と、入れている行だけ）。note は下の 1 行（今の様子・作れない理由） */
+  function paneOptionOf(item: PlotItem): { on: boolean; note: string } | undefined {
+    void handlesRev
+    if (item.param) return undefined
+    const names = boundNames(viewer?.handlesOf(item.id) ?? []).map(prettyName).join(', ')
+    const on = item.pane?.on === true
+    if (!on && !names) return undefined
+    const host = paneHostItem
+    let note: string
+    if (paneError?.id === item.id) note = paneError.text
+    else if (!on) note = `${names} を使う行を、右下の小窓に出します`
+    else if (!names) note = '動かせる点でないので、小窓を出せません'
+    else if (host && host.id !== item.id) note = '小窓は 1 つだけです（上の行の点で動かしています）'
+    else if (!flat) note = '2D 表示で小窓を出します'
+    else {
+      const n = items.filter((it) => it.visible && placeOf(it, host, paneBound) === 'pane').length
+      note = n > 0 ? `${names} を使う ${n} 行を小窓に出しています` : `${names} を使う行がまだありません`
+    }
+    return { on, note }
+  }
+  /** 小窓を出す点があるときの、行の ⚙「出す場所」（選んだもの）と今の場所の理由。点の行そのもの・パラメータ・定義・積分の図の行には出さない */
+  function panePlaceOf(item: PlotItem): { choice: 'auto' | 'pane' | 'main'; why: string } | undefined {
+    const host = paneHostItem
+    if (!host || item.id === host.id || item.param || item.def !== undefined || isAux(item) || item.latex.trim() === '') return undefined
+    const w = placeWhy(item, host, paneBound)
+    // 3D 表示では小窓を作らないので、小窓の行は描いていない（D11）
+    return { choice: item.place ?? 'auto', why: w.place === 'pane' && !flat ? '今は描いていません（2D 表示で小窓に出ます）' : w.why }
+  }
+  function setPaneOn(item: PlotItem, on: boolean) {
+    item.pane = { ...item.pane, on }
+    if (paneError?.id === item.id) paneError = null
+  }
+  function setPlace(item: PlotItem, place: 'pane' | 'main' | undefined) {
+    item.place = place
+  }
+
   function setEpicyclesByK(item: PlotItem, on: boolean) {
     item.epicyclesByK = on || undefined
     schedule(item, 0)
@@ -5468,7 +5749,7 @@
   /** FTLE の設定を変えた（文書 4 の B4。null なら描かない）。塗り方だけなら計算し直さない */
   function setFtle(item: PlotItem, patch: FtleOptions | null) {
     item.ftle = patch === null ? undefined : { ...item.ftle, ...patch }
-    if (patch !== null && onlyColorKeys(patch, ['ridge'])) viewer?.setStyle(item.id, item)
+    if (patch !== null && onlyColorKeys(patch, ['ridge'])) viewerFor(item.id)?.setStyle(item.id, item)
     else schedule(item, 0)
   }
 
@@ -5538,9 +5819,9 @@
   function setConformalMorph(item: PlotItem, s: number) {
     const v = Math.min(1, Math.max(0, s))
     item.conformal = { ...item.conformal, morph: v >= 1 ? undefined : v }
-    viewer?.setMorph(item.id, v)
+    viewerFor(item.id)?.setMorph(item.id, v)
     // この行を座標系に選んだ式も一緒に移す（文書 4 の C2）
-    for (const it of items) if (it.mapCoord === item.id && mapOf(it) === item) viewer?.setMorph(it.id, v)
+    for (const it of items) if (it.mapCoord === item.id && mapOf(it) === item) viewerFor(it.id)?.setMorph(it.id, v)
   }
 
   /** 移行を再生している写像の行 */
@@ -5583,11 +5864,11 @@
     if (!viewer) return
     const data = item.directionalLessonData
     if (!item.directionalLesson || !data || flat || item.error) {
-      viewer.setDirectionalLesson(item.id, null)
+      viewerFor(item.id)?.setDirectionalLesson(item.id, null)
       return
     }
     const theta = item.directionalLesson.theta ?? initialTheta(data)
-    viewer.setDirectionalLesson(item.id, {
+    viewerFor(item.id)?.setDirectionalLesson(item.id, {
       plane: sectionPlane(data, theta, domain.zmin, domain.zmax),
       curve: sectionCurve(data, theta),
       tangent: tangentSegments(data, theta),
@@ -5601,7 +5882,7 @@
     item.directionalLesson = on ? { theta: item.directionalLesson?.theta } : undefined
     if (!on) {
       item.directionalLessonData = undefined
-      viewer?.setDirectionalLesson(item.id, null)
+      viewerFor(item.id)?.setDirectionalLesson(item.id, null)
     }
     schedule(item, 0)
   }
@@ -5791,7 +6072,7 @@
   function setField(item: PlotItem, patch: FieldOptions) {
     item.field = { ...item.field, ...patch }
     // 白黒だけの切り替えは、画像の塗り方だけ（計算し直さない）
-    if (onlyColorKeys(patch, ['licMono'])) viewer?.setStyle(item.id, item)
+    if (onlyColorKeys(patch, ['licMono'])) viewerFor(item.id)?.setStyle(item.id, item)
     else schedule(item, 0)
   }
 
@@ -5853,7 +6134,7 @@
     }
     const recompute = next.mode !== prev.mode || (next.count !== prev.count && next.mode !== 'volume' && next.mode !== 'field')
     if (recompute) schedule(item, next.mode === prev.mode ? 150 : 0)
-    else viewer?.setStyle(item.id, item)
+    else viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   /** この式の断面の値（式だけの値があればそれ、無ければ次元の設定の値） */
@@ -5917,12 +6198,12 @@
 
   function setGrid(item: PlotItem, grid: GridStyle) {
     item.grid = grid
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
   }
 
   function toggle(item: PlotItem) {
     item.visible = !item.visible
-    viewer?.setStyle(item.id, item)
+    viewerFor(item.id)?.setStyle(item.id, item)
     partnersChanged()
     // 非表示の間に変わっていたら、表示したときに計算し直す
     if (item.visible && item.stale) schedule(item, 0)
@@ -6085,7 +6366,7 @@
     }
     if (from < 0) delete playing[from] // この式だけの回転の再生は、ほかの回転に移ったら止める
     if (from < 0) trailGroups = trailGroups.filter((id) => id !== from)
-    viewer?.clearRotationTrail(item.id)
+    viewerFor(item.id)?.clearRotationTrail(item.id)
     schedule(item, 0)
   }
 
@@ -6321,7 +6602,7 @@
     const c = coordSystems.find((x) => x.id === cid)
     if (!c) return
     c.morph = Math.min(1, Math.max(0, s))
-    for (const it of items) if (it.coordSys === cid) viewer?.setMorph(it.id, c.morph)
+    for (const it of items) if (it.coordSys === cid) viewerFor(it.id)?.setMorph(it.id, c.morph)
     viewer?.setCoordGridMorph(cid, c.morph)
   }
 
@@ -6533,7 +6814,7 @@
   let trailGroups = $state<number[]>([])
 
   function clearTrail(gid: number) {
-    for (const item of items) if (groupIdOf(item) === gid) viewer?.clearRotationTrail(item.id)
+    for (const item of items) if (groupIdOf(item) === gid) viewerFor(item.id)?.clearRotationTrail(item.id)
   }
 
   function setTrail(gid: number, enabled: boolean) {
@@ -6791,7 +7072,7 @@
             if (on !== playingFlat) toggleFlatPlay()
           },
           position: currentFlatPos,
-          gpu: () => items.some((it) => it.latex !== '' && !!viewer?.gpuShown(it.id)),
+          gpu: () => items.some((it) => it.latex !== '' && !!viewerFor(it.id)?.gpuShown(it.id)),
           volume: () => items.some((it) => !!viewer?.sliceVolumeShown(it.id)),
           async load(latex, surface) {
             stopFlatPlay()
@@ -6825,7 +7106,7 @@
             if (surface) {
               const id = items[items.length - 1]?.id
               const t0 = performance.now()
-              while (id !== undefined && viewer?.hasGpu2d(id) && !viewer.gpuShown(id) && performance.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 100))
+              while (id !== undefined && viewerFor(id)?.hasGpu2d(id) && !viewerFor(id)?.gpuShown(id) && performance.now() - t0 < 60_000) await new Promise((r) => setTimeout(r, 100))
               console.info(`[SL12] 画素ごとの層を待った ${Math.round(performance.now() - t0)} ms`)
               await benchIdle()
             }
@@ -6877,7 +7158,7 @@
       for (const it of items) {
         if (!it.visible) continue
         it.visible = false
-        viewer?.setStyle(it.id, it)
+        viewerFor(it.id)?.setStyle(it.id, it)
       }
     }
     // 4次元の例などは、次元が足りなければ増やす
@@ -6901,7 +7182,7 @@
         it.latex = si.latex
         if (si.options?.slider) it.slider = { ...si.options.slider }
         it.visible = true
-        viewer?.setStyle(it.id, it)
+        viewerFor(it.id)?.setStyle(it.id, it)
         schedule(it, 0)
       }
     }
@@ -7155,7 +7436,7 @@
     const skip: PlotItem[] = []
     for (const it of items) {
       if (!viewer) break
-      const covered = viewer.setGpuSlice(it.id, sliceFor(it), k)
+      const covered = viewerFor(it.id)?.setGpuSlice(it.id, sliceFor(it), k)
       // この式だけの断面の値（⚙）で決めている座標は、全体のスライダーでは変わらない
       if (covered && coarse && it.slice?.[coordName(k)] === undefined) skip.push(it)
     }
@@ -7589,7 +7870,7 @@
     for (const it of items) {
       if (!usesVertical.has(it.id) || (!flatSlice && !it.valuePaint)) continue
       // 画素ごとに描けている式は、動かしている間は頼まない（道 1）
-      if (coarse && viewer?.gpuShown(it.id)) {
+      if (coarse && viewerFor(it.id)?.gpuShown(it.id)) {
         flatPosStale.add(it.id)
         continue
       }
@@ -7919,7 +8200,7 @@
   }
 
   /** 粗い形を入れる式か: 見えている・誤りが無い・パラメータや添え物の行でない・縦の座標を使う・値の塗りでない */
-  const insetTarget = (it: PlotItem) => it.visible && !it.error && !it.param && !isAux(it) && insetVertical.has(it.id) && !it.valuePaint
+  const insetTarget = (it: PlotItem) => it.visible && !it.error && !it.param && !isAux(it) && insetVertical.has(it.id) && !it.valuePaint && (placed.get(it.id) ?? 'main') === 'main'
 
   /** 式 it の粗い形を、鍵が変わっていれば頼む（図を出す場面でない・畳んでいるときは何もしない。消しもしない） */
   async function refreshInsetShape(it: PlotItem) {
@@ -8014,7 +8295,7 @@
     volumeSuspect.delete(id)
     volumeHold.delete(id)
     if (!volumes.delete(id)) return
-    viewer?.setSliceVolume(id, null)
+    viewerFor(id)?.setSliceVolume(id, null)
   }
 
   /**
@@ -8029,7 +8310,7 @@
     if (!usable || !mp) volumeHold.delete(item.id)
     else if (mp.pos !== currentFlatPos() || mp.key !== key) volumeHold.add(item.id)
     else if (mp.fine) volumeHold.delete(item.id)
-    viewer.showSliceVolume(item.id, usable && volumeHold.has(item.id))
+    viewerFor(item.id)?.showSliceVolume(item.id, usable && volumeHold.has(item.id))
   }
 
   /** 断面の位置を動かしている間、頼まずに格子の層で描ける式か */
@@ -8053,8 +8334,8 @@
     meshPaint.set(item.id, { pos, key, fine })
     const est = budget.estimate(item.id, sizes)
     const heavy = est !== null && est > VOLUME_MIN_MS
-    if (item.visible && heavy && !viewer?.hasGpu2d(item.id) && volumeBoxOk(domain)) void buildVolume(item, req, key, coarse)
-    else if (viewer?.hasGpu2d(item.id)) dropVolume(item.id)
+    if (item.visible && heavy && !viewerFor(item.id)?.hasGpu2d(item.id) && volumeBoxOk(domain)) void buildVolume(item, req, key, coarse)
+    else if (viewerFor(item.id)?.hasGpu2d(item.id)) dropVolume(item.id)
     syncVolume(item)
   }
 
@@ -8099,7 +8380,7 @@
       now.n = n
       now.channels = res.channels
       const data: SliceVolumeData = { n, channels: res.channels, data: res.data, box }
-      viewer?.setSliceVolume(item.id, data, key)
+      viewerFor(item.id)?.setSliceVolume(item.id, data, key)
       syncVolume(item)
     }
   }
@@ -8150,7 +8431,7 @@
     flowSuspect.delete(id)
     flowHold.delete(id)
     if (!flowStacks.delete(id)) return
-    viewer?.setFlowStack(id, null)
+    viewerFor(id)?.setFlowStack(id, null)
   }
 
   /** 断面の位置を動かしている間、頼まずに積み重ねの層で描ける式か */
@@ -8173,7 +8454,7 @@
     if (!usable || !ex) flowHold.delete(item.id)
     else if (ex.pos !== currentFlatPos() || ex.key !== flowStacks.get(item.id)?.key) flowHold.add(item.id)
     else if (ex.fine) flowHold.delete(item.id)
-    viewer.showFlowStack(item.id, usable && flowHold.has(item.id))
+    viewerFor(item.id)?.showFlowStack(item.id, usable && flowHold.has(item.id))
   }
 
   /**
@@ -8236,9 +8517,9 @@
       const data: FlowStackData = { kind, w: res.w, h: res.h, rect, n: next, z0, z1, data: mergeStack(now.data?.data ?? null, now.n, next, res.slices, size) }
       now.n = next
       now.data = data
-      viewer?.setFlowStack(item.id, data, key)
+      viewerFor(item.id)?.setFlowStack(item.id, data, key)
       // FTLE の色の帯の目盛りは、積み重ねの範囲（Viewer が両方の層をこの範囲で塗る）
-      const sample = viewer?.flowStackSample(item.id)
+      const sample = viewerFor(item.id)?.flowStackSample(item.id)
       if (item.ftle && sample && kind === 1) {
         const d = rasterDefaults(sample, 'smooth')
         const range = d.channel === 1 ? d.range2 : d.range
@@ -8364,7 +8645,7 @@
           const token = (capToken.get(it.id) ?? 0) + 1
           capToken.set(it.id, token)
           const res = await requestCap(it.id, req, capResolution(it.id))
-          if (capToken.get(it.id) === token) viewer?.setCap(it.id, res.cap, it)
+          if (capToken.get(it.id) === token) viewerFor(it.id)?.setCap(it.id, res.cap, it)
         }),
     )
   }
@@ -8660,6 +8941,10 @@
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
             onOdeStart={(s) => setOdeStart(item, s)}
             flatView={flat}
+            paneOption={paneOptionOf(item)}
+            onPane={(on) => setPaneOn(item, on)}
+            panePlace={panePlaceOf(item)}
+            onPlace={(p) => setPlace(item, p)}
             onLayers={(n) => setLayers(item, n)}
             onDrawMode={(mode) => setDrawMode(item, mode)}
             onRender={(mode) => setRender(item, mode)}
@@ -8691,11 +8976,11 @@
             onLocusTrail={(on) => setLocusTrail(item, on)}
             onLocusConstruction={(on) => setLocusConstruction(item, on)}
             onLocusEquation={(on) => setLocusEquation(item, on)}
-            onClearLocusTrail={() => viewer?.clearParamTrail(item.id)}
+            onClearLocusTrail={() => viewerFor(item.id)?.clearParamTrail(item.id)}
             onSection={(patch) => setSection(item, patch)}
             onBasin={(patch) => setBasin(item, patch)}
             onFtle={(patch) => setFtle(item, patch)}
-            onBlobFrame={(s) => viewer?.setBlobFrame(item.id, s)}
+            onBlobFrame={(s) => viewerFor(item.id)?.setBlobFrame(item.id, s)}
             onFreehand={() => toggleFreehand(item)}
             drawing={drawingFor === item.id}
             onConformalGrid={(patch) => setConformalGrid(item, patch)}
@@ -8722,11 +9007,11 @@
             onLimitValue={(visible) => {
               item.limitValueHidden = !visible
               if (!visible && pickedId === item.id) clearPick()
-              viewer?.setStyle(item.id, item)
+              viewerFor(item.id)?.setStyle(item.id, item)
             }}
             onLimitSource={(visible) => {
               item.limitSourceHidden = !visible
-              viewer?.setStyle(item.id, item)
+              viewerFor(item.id)?.setStyle(item.id, item)
             }}
           onToggleVertical={() => (item.vertical = !item.vertical)}
             onRemove={() => removeItem(item)}
@@ -8827,7 +9112,7 @@
     ></div>
   </aside>
 
-  <main class="viewer" bind:this={viewerEl}>
+  <main class="viewer" bind:this={viewerEl} bind:clientHeight={viewerH}>
     {#if viewerError}
       <div class="viewer-error" role="alert">
         <p><strong>このブラウザではグラフを描けません</strong>（WebGL を使えません）。</p>
@@ -8884,6 +9169,25 @@
       >
         <span class="julia-c" class:fixed={!!jItem.fractal?.juliaC}>{juliaLabel(juliaShownC)}{jItem.fractal?.juliaC ? '（固定）' : ''}</span>
         <button class="julia-close" title="ジュリア集合の小窓を閉じる" aria-label="ジュリア集合の小窓を閉じる" onclick={() => setFractal(jItem, { julia: false })}>×</button>
+      </div>
+    {/if}
+    <!-- パラメータの平面の小窓（文書 18 の PP1）: 2 つ目の Viewer（自前のキャンバス）を入れ物 pane-canvas に作る。値の札と × は入れ物の外
+         （Viewer の dispose が入れ物を空にする）。小窓の中の操作（ドラッグ・ホイール・指の拡大）は小窓の視点だけを動かし、グラフには渡さない -->
+    {#if paneOpen && paneHostItem}
+      {@const pHost = paneHostItem}
+      <!-- svelte-ignore a11y_no_static_element_interactions -->
+      <div
+        class="julia-window pane-window"
+        style:width="{paneBoxNow.w}px"
+        style:height="{paneBoxNow.h}px"
+        style:right={paneBoxNow.right === undefined ? undefined : `${paneBoxNow.right}px`}
+        style:left={paneBoxNow.left === undefined ? undefined : `${paneBoxNow.left}px`}
+        style:bottom="{paneBoxNow.bottom}px"
+        onpointerdown={(e) => e.stopPropagation()}
+      >
+        <div class="pane-canvas" bind:this={paneEl}></div>
+        <span class="julia-c pane-label">{paneLabelText}</span>
+        <button class="julia-close" title="小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）" aria-label="小窓を閉じる" onclick={() => setPaneOn(pHost, false)}>×</button>
       </div>
     {/if}
   </main>
@@ -10138,6 +10442,15 @@
     box-sizing: border-box;
     border: 1px solid var(--border-strong);
     touch-action: none;
+  }
+  /* パラメータの平面の小窓（文書 18 の PP1）: 枠は F4 の小窓と同じ。中の入れ物いっぱいに 2 つ目の Viewer のキャンバス */
+  .pane-window {
+    overflow: hidden;
+    background: var(--panel);
+  }
+  .pane-canvas {
+    position: absolute;
+    inset: 0;
   }
   .julia-c {
     position: absolute;

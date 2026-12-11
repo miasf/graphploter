@@ -431,6 +431,15 @@ export interface SliderStyle {
   step?: number
 }
 
+/** 点の行の小窓（文書 18 の PP1。lib/paramPane.ts）。古い保存データには無い。無ければ出さない */
+export interface PaneOptions {
+  on?: boolean
+  /** 小窓の表示範囲 [xmin, xmax, ymin, ymax]（式の文字。無ければ設定の表示範囲の x・y）。PP3 */
+  range?: [string, string, string, string]
+  /** 大きさ（無ければ 's'）。PP3 */
+  size?: 's' | 'm' | 'l'
+}
+
 /** 式の一覧の1行 */
 export interface PlotItem extends PlotStyle {
   id: number
@@ -695,6 +704,10 @@ export interface PlotItem extends PlotStyle {
   geodesicVars?: string[]
   /** 最後の 2D の結果で、ジュリア集合の小窓（文書 3 の F4）に使える行だったか（保存しない） */
   juliaAvailable?: boolean
+  /** 点の行の小窓（文書 18 の PP1。点の行の ⚙「この点で小窓を動かす」）。保存は PP3（今は開き直すと切） */
+  pane?: PaneOptions
+  /** 小窓を出す点があるときの、この行の出す場所（無ければ自動: 束ねた文字を使う行は小窓。文書 18 の D2）。保存は PP3 */
+  place?: 'pane' | 'main'
   /** 最後の 2D の結果の、臨界点の案内（文書 3 の F7 の 3。初項がどの臨界点とも違うマンデルブロ集合の形の行だけ。保存しない） */
   criticalHint?: CriticalHint
   /**

@@ -1,0 +1,139 @@
+/**
+ * パラメータの平面と小窓（文書 18 docs/plan-param-plane.md の PP1）。画面に依らない純粋な関数だけを置く（paramPane.test.ts で確かめる）。
+ *
+ * 本体の 2D の画面を (a, b) の平面とみなし、座標がスライダーの文字の点の行（`(a,b)`・`(r,0)`。動かせる取っ手 along・free を持つ）の
+ * ⚙「この点で小窓を動かす」を入れると、その点が使う文字（束ねた文字）を使う行が、画面の隅の小窓（2 つ目の Viewer）に出る。
+ * 値はスライダーの 1 つだけ（小窓だけの値は持たない。D3）。点のドラッグ・スライダーで小窓の行が描き直される。
+ *
+ * - 小窓に出せるのは、確かめた種類の行だけ（PANE_KINDS。画像の層・脱出時間の図・値の塗りは PP4）。ほかの行は自動では本体に残る
+ * - 行の ⚙「出す場所」（自動・小窓・本体）で変えられる（D2）。点の行そのもの・パラメータの行・定義の行・積分の図の行は、いつも本体
+ * - 小窓は 1 つ（D5）。右下に、SL7 の隅の図・F4 の小窓があればその上に積む。図の高さに収まらなければ左下（D9）
+ */
+import type { Handle } from './dragPoints'
+import type { ParamValue, PlotItem } from './types'
+
+/** 小窓の大きさ（CSS px。D9）。大きさの欄は PP3。狭い画面はどれも PANE_SIZE_NARROW */
+export const PANE_SIZES = { s: [240, 180], m: [360, 270], l: [480, 360] } as const
+export const PANE_SIZE_NARROW = [160, 120] as const
+export type PaneSize = keyof typeof PANE_SIZES
+/** 画面の端・ほかの隅の図との間（CSS px。SL7 の隅の図・F4 の小窓と同じ） */
+export const PANE_MARGIN = 8
+
+/**
+ * 小窓に出せる結果の種類（計算エンジンの種類の文の頭。2.5 の表の PP1 の道）。PP4・PP8 で足す。
+ * 種類の文は数・名前を含む（「ベクトル場 · 360 本の矢印」「数列の階段図（50 回の反復）」「y = f(x)」）ので、頭の一致で見る
+ */
+export const PANE_KINDS: readonly RegExp[] = [
+  // 陽関数・極座標（2D の y = f(x)・x = f(y)・r = f(θ)。3D の z = f(x, y) は「,」の後に空白があるので当たらない）
+  /^\S+ = f\(\S+\)/,
+  // 媒介変数表示の曲線（座標がスライダーの文字だけの点 (a, b) も、今はこの種類）
+  /^媒介変数表示の曲線/,
+  // 2D の陰関数のメッシュの線と画素ごとの層・不等式の領域（画素ごとの層）
+  /^陰関数の曲線/,
+  /^不等式の領域/,
+  // 点・線でつないだ点（数列の点・軌道・くもの巣図・分岐図）
+  /^数列の(点|軌道|階段図)/,
+  /^分岐図/,
+  // ベクトル場の矢印・流線、常微分方程式の解曲線（流れの絵の画像の層は PP4: paneImage で外す）
+  /^ベクトル場/,
+  /^常微分方程式の(解曲線|傾きの場)/,
+]
+
+/** 小窓に出せる種類か（種類がまだ分からない行は出せない: 最初の結果が届いてから決める） */
+export function paneKind(kind: string | undefined): boolean {
+  return !!kind && PANE_KINDS.some((re) => re.test(kind))
+}
+
+/** 流れの絵の画像の層を描く行か（LIC・FTLE・吸引域。App の isImageItem と同じ。PP4 まで小窓に出さない） */
+export function paneImage(item: Pick<PlotItem, 'ftle' | 'basin' | 'field'>): boolean {
+  return !!(item.ftle || item.basin || (item.field?.draw ?? 'arrows') !== 'arrows')
+}
+
+/** 小窓を動かせる取っ手（曲線に沿う along・1 次式の free） */
+export function movable(h: Handle): h is Extract<Handle, { kind: 'along' | 'free' }> {
+  return h.kind === 'along' || h.kind === 'free'
+}
+
+/** 小窓を出す点の行: 見えていて誤りが無く、pane.on で、動かせる取っ手を持つ最初の 1 つ（D5） */
+export function paneHost(items: readonly PlotItem[], handlesOf: (id: number) => readonly Handle[]): PlotItem | undefined {
+  return items.find((it) => it.visible && !it.error && !it.param && it.pane?.on === true && handlesOf(it.id).some(movable))
+}
+
+/** 束ねた文字（動かせる取っ手の文字。出てきた順、重なりなし） */
+export function boundNames(handles: readonly Handle[]): string[] {
+  const out: string[] = []
+  for (const h of handles) {
+    if (!movable(h)) continue
+    for (const n of h.kind === 'along' ? [h.param] : h.params) if (!out.includes(n)) out.push(n)
+  }
+  return out
+}
+
+/** 行が使う束ねた文字（usedParams・params。スライダーを動かしたときに頼み直す行の決め方 paramsChanged と同じ） */
+export function usesBound(item: Pick<PlotItem, 'usedParams' | 'params'>, bound: readonly string[]): string[] {
+  return bound.filter((n) => item.usedParams.includes(n) || item.params.includes(n))
+}
+
+/** いつも本体に出す行か: 点の行そのもの・パラメータの行・定義の行・積分の図などの行 */
+function alwaysMain(item: PlotItem, host: PlotItem): boolean {
+  return item.id === host.id || !!item.param || item.def !== undefined || item.regionName !== undefined || item.integralOf !== undefined
+}
+
+/** 行の出す場所と、その理由（⚙ の「今は小窓（b, c を使うため）」の 1 行）。小窓を出す点が無ければ本体で、理由は空 */
+export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: readonly string[]): { place: 'pane' | 'main'; why: string } {
+  if (!host || alwaysMain(item, host)) return { place: 'main', why: '' }
+  if (item.kind === undefined) return { place: 'main', why: '今は本体（計算が届いたら決めます）' }
+  if (!paneKind(item.kind) || paneImage(item)) return { place: 'main', why: 'この種類の行は小窓に出せません' }
+  if (item.place === 'pane') return { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' }
+  if (item.place === 'main') return { place: 'main', why: '今は本体（出す場所で本体を選んだため）' }
+  const used = usesBound(item, bound)
+  return used.length > 0
+    ? { place: 'pane', why: `今は小窓（${used.join(', ')} を使うため）` }
+    : { place: 'main', why: `今は本体（${bound.join(', ')} を使わないため）` }
+}
+
+/** 行の出す場所（placeWhy の場所だけ） */
+export function placeOf(item: PlotItem, host: PlotItem | undefined, bound: readonly string[]): 'pane' | 'main' {
+  return placeWhy(item, host, bound).place
+}
+
+/** 小窓の大きさ（CSS px） */
+export function paneSize(size: PaneSize, narrow: boolean): { w: number; h: number } {
+  const [w, h] = narrow ? PANE_SIZE_NARROW : PANE_SIZES[size]
+  return { w, h }
+}
+
+/**
+ * 小窓の大きさと位置（CSS px。図の右下・左下の端から）。below は右下にもう積んである高さ（SL7 の隅の図・F4 の小窓と、それぞれの間）。
+ * その上に置いて図の高さ viewH に収まらなければ、左下に置く
+ */
+export function paneBox(size: PaneSize, narrow: boolean, below: number, viewH: number): { w: number; h: number; right?: number; left?: number; bottom: number } {
+  const { w, h } = paneSize(size, narrow)
+  const bottom = PANE_MARGIN + below
+  if (below > 0 && bottom + h + PANE_MARGIN > viewH) return { w, h, left: PANE_MARGIN, bottom: PANE_MARGIN }
+  return { w, h, right: PANE_MARGIN, bottom }
+}
+
+/**
+ * 小窓の行のベクトル場の矢印の本数（画面の横あたり。PP0 の測定から足したこと 3）。⚙ で本数を決めた行はそれ、
+ * 無ければ矢印の間隔が本体と同じ画素数になる本数（本体の既定 18 本 × 小窓の幅 / 本体の幅）。下限 6
+ */
+export function paneArrowCount(count: number | undefined, paneW: number, mainW: number): number {
+  if (count !== undefined && count > 0) return count
+  if (!(paneW > 0) || !(mainW > 0)) return 6
+  return Math.max(6, Math.round((18 * paneW) / mainW))
+}
+
+/** 小窓の行の細かさ（本体の 1/2。2.6・PP0 の測定。粗くしても下限 min は保つ） */
+export function paneResolution(n: number, min: number): number {
+  return Math.max(min, Math.round(n / 2))
+}
+
+/** 小窓の値の札: (a, b) = (1.20, −0.50)。文字 1 つなら r = 3.20。show は文字の見せ方（j1 → j₁ など） */
+export function paneLabel(bound: readonly string[], params: Readonly<Record<string, ParamValue>>, show: (name: string) => string = (n) => n): string {
+  const num = (v: number | undefined) => (v === undefined || !Number.isFinite(v) ? '?' : (Math.abs(v) < 5e-3 ? 0 : v).toFixed(2).replace('-', '−'))
+  const values = bound.map((n) => num(params[n]?.re))
+  const names = bound.map(show)
+  if (bound.length === 1) return `${names[0]} = ${values[0]}`
+  return `(${names.join(', ')}) = (${values.join(', ')})`
+}
