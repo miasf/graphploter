@@ -15,6 +15,7 @@ import { MotionQuality, fractalSampleCount, pickLod, type MotionMode, type Stage
 import { SurfaceTransparency } from './SurfaceTransparency'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
+import { dotPositions } from './dotRuns'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
 import { fractalMaterial, fractalTex, needsNewFractalMaterial, setFractalLook, setFractalUniforms, wantsProgressive, type FractalInfo, type FractalUniforms } from './fractalMaterial'
 import { needsPaint, pointColors } from './fractalColor'
@@ -8065,34 +8066,6 @@ export class Viewer {
     this.curtains.delete(id)
     this.unrolls.delete(id)
   }
-}
-
-/**
- * 曲線の点の列のうち、長さの無い部分（NaN で区切られた一続きの点がすべて同じ位置）を、点として描く位置の列 [x, y, z, …] にする。
- * 複素平面の点（1 + 2i など）や組 (1, 2, 3) は、同じ位置の点の列として届く
- */
-function dotPositions(pts: Float32Array): number[] {
-  const out: number[] = []
-  const ok = (k: number) => Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2])
-  let k = 0
-  while (k + 2 < pts.length) {
-    if (!ok(k)) {
-      k += 3
-      continue
-    }
-    // 一続きの点 [k, end) が、最初の点からどれだけ離れているか
-    const [x, y, z] = [pts[k], pts[k + 1], pts[k + 2]]
-    let end = k
-    let same = true
-    while (end + 2 < pts.length && ok(end)) {
-      const d = Math.abs(pts[end] - x) + Math.abs(pts[end + 1] - y) + Math.abs(pts[end + 2] - z)
-      if (d > 1e-9 * (1 + Math.abs(x) + Math.abs(y) + Math.abs(z))) same = false
-      end += 3
-    }
-    if (same) out.push(x, y, z)
-    k = end
-  }
-  return out
 }
 
 /** 点を描く球の形（半径 1。1つだけ作って使い回す） */

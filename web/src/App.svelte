@@ -89,6 +89,7 @@
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
   import { exactOdeSource, fieldsFromRow, rowWithInit, rowWithStart } from './lib/odeConditions'
+  import { curveSizeText } from './lib/dotRuns'
   import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -3237,7 +3238,8 @@
       : res.mesh.de || /^(メンガーのスポンジ|マンデルバルブ)/.test(res.kind)
       ? '' // 3D のフラクタル（文書 3 の I3）: 光線で描く（メッシュは GPU が使えないときの面だけ）。大きさは説明の「立方体 8,000 個」で
       : res.mesh.curve
-      ? `${(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? 9 : 3)).toLocaleString()} 個の点`
+      ? // 添えの点（孤立した点。x² + y² = 0 の原点）も数える（前は点を描いているのに「0 個の点」）
+        curveSizeText(res.mesh.positions.length / (res.kind.includes('（数列の点') || res.kind.startsWith('点の列の') || res.kind.startsWith('IFS（') || (res.kind.startsWith('ニュートン法（') && !res.kind.includes('2 変数')) || res.kind.startsWith('収束（') ? 9 : 3), res.mesh.extra)
       : `${(res.mesh.indices.length / 3).toLocaleString()} 個の三角形`
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {

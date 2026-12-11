@@ -1,0 +1,42 @@
+// 曲線の点の列（NaN で区切った一続きの点 [x, y, z, …]）のうち、長さの無い部分 = 点として描くもの。
+// Viewer.ts が点の印を作るのと、式の行の説明の「孤立した点 n 個」を数えるのに使う（three.js を読まない純粋な関数）
+
+/**
+ * 曲線の点の列のうち、長さの無い部分（NaN で区切られた一続きの点がすべて同じ位置）を、点として描く位置の列 [x, y, z, …] にする。
+ * 複素平面の点（1 + 2i など）や組 (1, 2, 3) は、同じ位置の点の列として届く
+ */
+export function dotPositions(pts: Float32Array): number[] {
+  const out: number[] = []
+  const ok = (k: number) => Number.isFinite(pts[k]) && Number.isFinite(pts[k + 1]) && Number.isFinite(pts[k + 2])
+  let k = 0
+  while (k + 2 < pts.length) {
+    if (!ok(k)) {
+      k += 3
+      continue
+    }
+    // 一続きの点 [k, end) が、最初の点からどれだけ離れているか
+    const [x, y, z] = [pts[k], pts[k + 1], pts[k + 2]]
+    let end = k
+    let same = true
+    while (end + 2 < pts.length && ok(end)) {
+      const d = Math.abs(pts[end] - x) + Math.abs(pts[end + 1] - y) + Math.abs(pts[end + 2] - z)
+      if (d > 1e-9 * (1 + Math.abs(x) + Math.abs(y) + Math.abs(z))) same = false
+      end += 3
+    }
+    if (same) out.push(x, y, z)
+    k = end
+  }
+  return out
+}
+
+/**
+ * 曲線の行の説明の大きさ「1,200 個の点」。添えの点の列 `extra` に長さの無い部分（孤立した点。x² + y² = 0 の原点）があれば
+ * 「孤立した点 n 個」も書く。曲線が無く点だけなら、点だけを書く（前は描いているのに「0 個の点」と出ていた）
+ */
+export function curveSizeText(vertices: number, extra?: Float32Array): string {
+  const dots = extra ? dotPositions(extra).length / 3 : 0
+  const isolated = `孤立した点 ${dots.toLocaleString()} 個`
+  if (dots > 0 && vertices === 0) return isolated
+  const line = `${vertices.toLocaleString()} 個の点`
+  return dots > 0 ? `${line} · ${isolated}` : line
+}
