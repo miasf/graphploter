@@ -129,6 +129,15 @@ export function paneResolution(n: number, min: number): number {
   return Math.max(min, Math.round(n / 2))
 }
 
+/**
+ * 平面を押したときの点の操作（PP2）。指（ホバーが無い）と追従中のマウスは、押した所へ点を動かして固定（'fix'）。
+ * 固定のマウスは、何にも当たらなかったら追従（'follow'）、式の点に当たったら何もしない（押した点の札だけ）
+ */
+export function panePressAction(follow: boolean, touch: boolean, hit: boolean): 'fix' | 'follow' | null {
+  if (touch || follow) return 'fix'
+  return hit ? null : 'follow'
+}
+
 /** 小窓の値の札: (a, b) = (1.20, −0.50)。文字 1 つなら r = 3.20。show は文字の見せ方（j1 → j₁ など） */
 export function paneLabel(bound: readonly string[], params: Readonly<Record<string, ParamValue>>, show: (name: string) => string = (n) => n): string {
   const num = (v: number | undefined) => (v === undefined || !Number.isFinite(v) ? '?' : (Math.abs(v) < 5e-3 ? 0 : v).toFixed(2).replace('-', '−'))
