@@ -45,6 +45,7 @@
   import type { SliceAreaData } from './sliceArea'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
   import { STORY_SPEEDS } from './integralStory'
+  import { kindGhosts, kindText } from './kindReserve'
 
   interface Props {
     item: PlotItem
@@ -992,6 +993,13 @@
     ro.observe(el)
     return () => ro.disconnect()
   })
+  // 平衡点の種類の文（PP6）を出しうる行は、一番長い種類の文が入る高さを先に取る（文書 18 の区切りの決めごと 2）。
+  // スライダーで種類が変わっても説明の行数が変わらず、下の行が動かない。一度出た式は、文が消えても（1 次式でなくなった）高さを保つ。式を書き換えたら忘れる
+  let kindSeenLatex = $state<string | undefined>()
+  $effect.pre(() => {
+    if (kindText(item.info) && kindSeenLatex !== item.latex) kindSeenLatex = item.latex
+  })
+  const infoGhosts = $derived(kindGhosts(item.info, kindSeenLatex === item.latex))
   const canWall = $derived(isExplicit && /^[^陰]* = f\(/.test(item.kind ?? '') && !/塗り分け/.test(item.kind ?? ''))
   const COMPLEX_MODES: { mode: ComplexMode; label: string }[] = [
     { mode: 'off', label: 'しない' },
@@ -2388,9 +2396,18 @@
     {:else if item.info && !item.param}
       <!-- 計算時間（〇〇 ms）は桁数が変わっても幅が変わらないようにする。
            そうしないと、1桁 ⇔ 2桁で改行の位置が変わり、下の行が上下にカクカク動く -->
-      {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(item.info)}
-      <p class="info">
-        {#if m}{m[1]}<span class="ms">{m[2]} ms</span>{m[3]}{:else}{item.info}{/if}
+      {#snippet infoText(text: string)}
+        {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(text)}
+        {#if m}{m[1]}<span class="ms">{m[2]} ms</span>{m[3]}{:else}{text}{/if}
+      {/snippet}
+      <p class="info" class:kind-reserve={!!infoGhosts}>
+        {#if infoGhosts}
+          <!-- 種類の文を一番長いものに替えた見えない写しを同じ升に重ね、説明の高さを取る（kindReserve.ts） -->
+          {#each infoGhosts as g, k (k)}<span class="kind-ghost" aria-hidden="true">{@render infoText(g)}</span>{/each}
+          <span class="kind-real">{@render infoText(item.info)}</span>
+        {:else}
+          {@render infoText(item.info)}
+        {/if}
         {#if hasSequenceTable}
           <button type="button" class="sequence-table-toggle" aria-expanded={!!item.showSequenceTable}
             aria-label={item.showSequenceTable ? '項の表を閉じる' : '項の表を開く'} onclick={onToggleSequenceTable}>項の表</button>
@@ -4371,6 +4388,17 @@
   .info {
     color: var(--muted);
     font-variant-numeric: tabular-nums; /* 数字の幅をそろえる（三角形の数が変わっても幅が揺れない） */
+  }
+  /* 種類の文の行（PP6）: 写しと本物を同じ升に重ね、高さは一番高いもの（kindReserve.ts） */
+  .info.kind-reserve {
+    display: grid;
+  }
+  .info.kind-reserve > .kind-ghost,
+  .info.kind-reserve > .kind-real {
+    grid-area: 1 / 1;
+  }
+  .kind-ghost {
+    visibility: hidden;
   }
   .shown-row {
     margin: 0.1rem 0 0.2rem;
