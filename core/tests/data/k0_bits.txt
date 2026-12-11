@@ -17,7 +17,7 @@
 3D	08dc3621d140c99d	z = ±x ± y
 3D	e6de0d9269a1fd70	e^(i x) = y + i z
 3D	b33b57f5c4a49f2c	z = x^2 + y^2, z ≠ 0
-3D	c12bf62e15fd05e8	x ≠ 0, x^2+y^2+z^2 ≤ 1
+3D	8e8f84ec6453ea32	x ≠ 0, x^2+y^2+z^2 ≤ 1
 3D	d2aaac34b6c73668	(x + i y)^2 - z = 0
 3D	a99640348514b72b	z = sin(x)/x + y
 2D	6086f2e81e484dab	y = x^2
