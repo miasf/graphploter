@@ -89,7 +89,9 @@ function toState(r: ExactReply): ExactState {
         const addable = !!r.addRow && r.inputLatex !== ''
         return { kind: 'found', latex: r.latex, inputLatex: addable ? r.inputLatex : '', engine: r.engine, approx: [NaN, NaN], digits: '', addable, equation: true, ...(r.odePlot ? { odePlot: r.odePlot } : {}) }
       }
-      return { kind: 'found', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits, addable: /[a-z]/.test(r.engine.replace(/\b(pi|eulergamma|catalan|sqrt|surd|cbrt|ln|log|sin|cos|tan|arcsin|arccos|arctan|sinh|cosh|tanh|exp|gamma|zeta|digamma|abs|e|i)\b/g, '')) }
+      // 極形式（決めたこと 8）と示した理由（決めたこと 12）。極形式が厳密値と同じ形（e^{\frac{\pi}{4}i}）なら出さない
+      const extra = { ...(r.polar && r.polar !== r.latex ? { polar: r.polar } : {}), ...(r.notes ? { notes: r.notes.split('\n').filter((s) => s !== '') } : {}) }
+      return { kind: 'found', ...extra, latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits, addable: /[a-z]/.test(r.engine.replace(/\b(pi|eulergamma|catalan|sqrt|surd|cbrt|ln|log|sin|cos|tan|arcsin|arccos|arctan|sinh|cosh|tanh|exp|gamma|zeta|digamma|abs|e|i)\b/g, '')) }
     case 2:
       return { kind: 'guess', latex: r.latex, inputLatex: r.inputLatex, engine: r.engine, approx, digits: r.digits }
     case 3:

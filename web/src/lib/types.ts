@@ -796,6 +796,10 @@ export interface ExactReply {
   odePlot?: string
   /** 論理式の行の「詳しく」の欄（真理値表と形の一覧の JSON。core/src/exact/logic_json.rs。無ければ空。文書 9 の BL2） */
   logic?: string
+  /** 答えの極形式（LaTeX。値が実数でなく偏角が π の有理数倍のときだけ。無ければ空。文書 8 の区切りで利用者が決めた 8） */
+  polar?: string
+  /** 示した理由の文（`$…$` の中は LaTeX。改行区切り。極限のはさみうち。文書 8 の LM4・区切りで利用者が決めた 12） */
+  notes?: string
 }
 
 /** 論理式の行の「詳しく」の欄（文書 9 の BL2） */
@@ -868,7 +872,8 @@ export interface TruthTable {
 /** 行の右下に出す厳密値の状態 */
 export type ExactState =
   | { kind: 'computing' }
-  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport; multi?: MultiReport; fsm?: FsmReport; odePlot?: string }
+  /** polar: 極形式の LaTeX（近似値の横に出す）、notes: 示した理由の文（厳密値の下に 1 行。`$…$` の中は LaTeX） */
+  | { kind: 'found'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string; addable: boolean; equation?: boolean; logic?: LogicReport; multi?: MultiReport; fsm?: FsmReport; odePlot?: string; polar?: string; notes?: string[] }
   | { kind: 'guess'; latex: string; inputLatex: string; engine: string; approx: [number, number]; digits: string }
   /** 見つからない。digits は元の問題の高い精度の数値の 10 進（50 桁まで。D9。無ければ空。値を押したときの 3 段目） */
   | { kind: 'notFound'; reason: string; digits?: string; approx?: [number, number] }

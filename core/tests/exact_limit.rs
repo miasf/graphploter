@@ -63,8 +63,8 @@ fn squeeze() {
         evaluate(src, &params)
     };
     for (src, want, note) in [
-        ("@lim(x,0) x^2 sin(1/x)", "0", r"\lvert \sin\left(\frac{1}{x}\right)\rvert \le 1 と x^{2} \to 0 から（はさみうち）"),
-        ("@lim(x,∞) sin(x)/x", "0", r"\lvert \sin x\rvert \le 1 と \frac{1}{x} \to 0 から（はさみうち）"),
+        ("@lim(x,0) x^2 sin(1/x)", "0", r"$\lvert \sin\left(\frac{1}{x}\right)\rvert \le 1$ と $x^{2} \to 0$ から（はさみうち）"),
+        ("@lim(x,∞) sin(x)/x", "0", r"$\lvert \sin x\rvert \le 1$ と $\frac{1}{x} \to 0$ から（はさみうち）"),
         ("@int(x,0,∞) e^(-x) sin(x)", r"\frac{1}{2}", "はさみうち"),
         ("@int(x,0,∞) e^(-2x) cos(3x)", r"\frac{2}{13}", "はさみうち"),
     ] {

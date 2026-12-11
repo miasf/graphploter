@@ -188,7 +188,7 @@ pub struct Report {
     /// 使った規則の名前（将来の途中式のため。D4）
     pub rules: Vec<&'static str>,
     /// 示した理由の文（LaTeX。極限のはさみうち「$\lvert\sin\frac1x\rvert \le 1$ と $x^2 \to 0$ から（はさみうち）」。文書 8 の LM4。
-    /// 画面にはまだ出さない）
+    /// 画面は厳密値の下に 1 行で出す。`ExactResult::notes`）
     pub notes: Vec<String>,
     /// 使った仕事の量
     pub work: u64,
