@@ -18,7 +18,6 @@ fn drawn_points(src: &str) -> Vec<(i64, i64)> {
 
 /// 虚部の違う複素数のリストは、要素ごとに 1 点（実部と虚部の組み合わせの直積にしない）
 #[test]
-#[ignore = "#273: complex_plane が (Re f, Im f) に分けてからリストを展開するので、実部と虚部の直積の点になる"]
 fn complex_list_draws_one_point_per_item() {
     assert_eq!(drawn_points("[1 + 2 i, 3 + 4 i]"), vec![(100, 200), (300, 400)]);
 }
