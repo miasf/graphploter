@@ -485,6 +485,35 @@
   let pickSeq = 0
   /** フラクタルの図（脱出時間・ニュートン法・収束・敷き詰め）を押して札を出した所（画面の座標）。視点を動かしたら・同じ所を押したら札を消す */
   let fractalPickAt: { id: number; x: number; y: number } | null = null
+  /**
+   * 押した点の札を出した行と、そのときの式・定義・使うパラメータの値の目印（#262）。目印の変わった描き直しが届いたら、
+   * フラクタルの図は同じ点で数え直し（redo）、ほかは札を消す（押した注目する点なら、届いた点の同じ種類の一番近い点に出し直す）
+   */
+  let pickLabelFor: { id: number; key: string; redo?: () => void } | null = null
+  /** 札の値が変わりうるものの目印（式・定義・その行が使うパラメータの値・脱出半径・媒介変数の範囲） */
+  function pickKey(item: PlotItem, req: PlotRequest | undefined): string {
+    if (!req) return ''
+    const used: Record<string, ParamValue> = {}
+    for (const n of item.usedParams) if (n in req.params) used[n] = req.params[n]
+    return JSON.stringify([req.source, req.definitions, used, req.fractal ?? null, req.ranges])
+  }
+  /** 札を出した行の描き直しが届いた: 目印が変わっていれば数え直すか、札を消す（#262） */
+  function pickLabelArrived(item: PlotItem, req: PlotRequest) {
+    const p = pickLabelFor
+    if (!p || p.id !== item.id || !viewer?.pickShown) return
+    const key = pickKey(item, req)
+    if (key === p.key) return
+    p.key = key
+    if (p.redo) return p.redo()
+    pickLabelFor = null
+    pickSeq++
+    snapTo = null
+    // 押した注目する点（極値・零点など）は、頼み直した点が届いたら同じ種類の一番近い点に札を出し直す（断面の位置を動かしたときと同じ）
+    if (flat && pressedPoi && pressedPoi.id === item.id) poiSliceRepick = pressedPoi
+    pressedPoi = null
+    viewer.showPick(null)
+    if (flat && pickedId === item.id) viewer.selectRow(item.id)
+  }
   /** 選んだ行の注目する点を、画面の中で上限（100 個。D13）で切った（札に「多すぎるので途中まで」。相手との交点を切ったときも） */
   let poiCut = false
   /** 選んだ行と相手の行の重なり（最後に届いた注目する点の付けたし。文書 15 の PI4・D14） */
@@ -502,6 +531,7 @@
     poiCut = false
     poiPartnerInfo = []
     fractalPickAt = null
+    pickLabelFor = null
     viewer?.showPick(null)
   }
 
@@ -767,7 +797,7 @@
         return
       }
       if (juliaItem?.id === item.id) setJuliaC(item, [r.point[0], r.point[1]])
-      const seq = ++pickSeq
+      let seq = ++pickSeq
       fractalPickAt = r.screen ? { id: item.id, x: r.screen[0], y: r.screen[1] } : null
       const pt: [number, number, number] = [...r.point]
       pressedPoi = null
@@ -816,6 +846,15 @@
         show(Math.abs(v.nu - v.n) < 1e-9 ? `n = ${v.n}` : `n = ${v.n}（ν = ${v.nu.toFixed(2)}）`)
       }
       run()
+      // パラメータ（c のスライダー・行の書き換え）・式が変わった描き直しが届いたら、同じ点で数え直す（#262）
+      pickLabelFor = {
+        id: item.id,
+        key: pickKey(item, poiBase.get(item.id)),
+        redo: () => {
+          seq = ++pickSeq
+          run()
+        },
+      }
       return
     }
     // 3D のフラクタル（文書 3 の I3）を押した: 当たった点と、光線の歩数（マンデルバルブはその点の脱出までの回数も）
@@ -826,6 +865,7 @@
       const d = r.de
       const note = d.kind === 1 ? `${d.n} 回で脱出（N = ${d.max}）・光線 ${d.steps} 歩` : `光線 ${d.steps} 歩で当たった`
       viewer?.showPick(pt, pointLabel(item, pt, undefined, undefined, true, [], [note]), item.color, item.id, null)
+      pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)) }
       return
     }
     // 選んだ行の曲線を押した: 重なっている相手（PI4・D14）の曲線が 2 px 以内なら「式 3 と重なっている」
@@ -853,6 +893,7 @@
     const fixed = viewer?.handlesOf(item.id).map(fixedNote).find((t) => t !== null)
     if (fixed) overlapNotes = [...overlapNotes, fixed]
     show()
+    pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)) }
     if (r.poi !== undefined) return
     // 陰関数・媒介変数の曲線と曲面・軌跡なら、式の上の正確な点に戻す（文書 6 の N4。画面のスレッドの WASM で 1 点だけ）。
     // 寄せた点が押した点から 3 画素より遠い（別の枝へ飛んだ）・戻せない式なら、下の陽関数の道へ
@@ -2852,6 +2893,8 @@
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
     item.usedDefs = res.usedDefs
+    // 押した点の札の値が古くなった（パラメータ・式が変わった）: 数え直すか消す（#262）
+    if (!res.mesh.transformOnly) pickLabelArrived(item, req)
     fractalDefsChanged()
     // 定理の相手側の値（文書 11 の BD7）: 行の値が出るたびに予定し直す（動かしている間は薄く、止まってから計算する）
     if (item.latex === inputLatex) updatePartner(item)
