@@ -2914,6 +2914,75 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       ),
     ],
   },
+  // 群「パラメータの平面」（文書 18 の PP7）。平面の点 (a, b) を動かす（⚙ の「この点で小窓を動かす」）と、その値のときの図を小窓に出す。
+  // 小窓の行は place で書いておく（自動の判定に頼らない）。2D 表示の例だけ（3D 表示では小窓は出ない）
+  {
+    title: 'パラメータの平面',
+    samples: [
+      {
+        label: '線形の系 x′ = y, y′ = −qx + py の相図（平面は (p, q) = (トレース, 行列式)。点を動かすと小窓の平衡点の種類が変わる）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 4, xy: [-4, 4, -3, 3] },
+        items: [
+          { latex: 'p=0', param: 'p', options: { slider: { min: -4, max: 4, complex: false, stack: false } } },
+          { latex: 'q=-1', param: 'q', options: { slider: { min: -3, max: 3, complex: false, stack: false } } },
+          { latex: '\\left(p,q\\right)', options: { color: '#c74440', lineWidth: 4, pane: { on: true, range: ['-4', '4', '-3', '3'], size: 'm' } } },
+          { latex: 'y=\\frac{x^2}{4}', options: { color: '#888888', lineWidth: 1.5, place: 'main' } },
+          { latex: 'x=0,\\ y>0', options: { color: '#388c46', lineWidth: 1.5, place: 'main' } },
+          { latex: '\\left(y,-qx+py\\right)', options: { color: '#2d70b3', place: 'pane' } },
+          {
+            latex: "x'=y,\\ y'=-qx+py",
+            options: { color: '#c74440', place: 'pane', ode: { init: ['\\left[-4,-2,0,2,4\\right]', '\\left[-3,-1.5,0,1.5,3\\right]'] } },
+          },
+        ],
+      },
+      {
+        label: 'ロジスティック写像: 分岐図の上で s を動かすと、小窓にくもの巣図（F(x, s) = sx(1 − x)。s = 3.2 は周期 2、3.5 は周期 4、3.8 はカオス）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 1, xy: [2.44, 4.06, -0.03, 1.03] },
+        items: [
+          { latex: 'F(x,s)=sx(1-x)', options: { visible: false } },
+          { latex: 's=3.2', param: 's', options: { slider: { min: 2.5, max: 4, step: 0.05, complex: false, stack: false } } },
+          { latex: '\\left(s,0\\right)', options: { color: '#c74440', lineWidth: 4, pane: { on: true, range: ['0', '1', '0', '1'], size: 'm' } } },
+          { latex: '\\operatorname{bifurcation}\\left(F,0.2,2.5,4\\right)', options: { color: '#2d70b3', lineWidth: 1, place: 'main' } },
+          { latex: 'j_1=0.2', param: 'j1', options: { slider: { min: 0, max: 1, complex: false, stack: false } } },
+          { latex: 'j_{n+1}=F(j_n,s)', options: { visible: false } },
+          { latex: '\\operatorname{cobweb}\\left(j_1,50\\right)', options: { color: '#c74440', lineWidth: 2, place: 'pane' } },
+          { latex: 'y=F(x,s)', options: { color: '#2d70b3', place: 'pane' } },
+          { latex: 'y=x', options: { color: '#888888', place: 'pane' } },
+        ],
+      },
+      {
+        label: '二次曲線 x² + bxy + cy² = 1: 平面 (b, c) の放物線 c = b²/4（判別式 b² − 4c = 0）の上下で、楕円・双曲線・平行な 2 直線が変わる',
+        flat: true,
+        view: { dims: 3, half: 4, xy: [-4, 4, -2, 4] },
+        items: [
+          { latex: 'b=0', param: 'b', options: { slider: { min: -4, max: 4, complex: false, stack: false } } },
+          { latex: 'c=1', param: 'c', options: { slider: { min: -2, max: 4, complex: false, stack: false } } },
+          { latex: '\\left(b,c\\right)', options: { color: '#c74440', lineWidth: 4, pane: { on: true, range: ['-3', '3', '-2.25', '2.25'], size: 'm' } } },
+          { latex: 'y=\\frac{x^2}{4}', options: { color: '#888888', lineWidth: 1.5, place: 'main' } },
+          { latex: 'x^2+bxy+cy^2=1', options: { color: '#2d70b3', place: 'pane' } },
+        ],
+      },
+      {
+        label: 'マンデルブロ集合とジュリア集合（行 2 つで）: 上の図の点 (p, q) を c にして、小窓に J_c。F4 の小窓と同じ絵（p, q のスライダー）',
+        flat: true,
+        view: { dims: 3, half: 2, xy: [-2.5, 1, -1.25, 1.25] },
+        items: [
+          { latex: 'p=-1', param: 'p', options: { slider: { min: -2.5, max: 1, complex: false, stack: false } } },
+          { latex: 'q=0', param: 'q', options: { slider: { min: -1.25, max: 1.25, complex: false, stack: false } } },
+          { latex: '\\left(p,q\\right)', options: { color: '#c74440', lineWidth: 4, pane: { on: true, range: ['-2', '2', '-1.5', '1.5'], size: 's' } } },
+          ...MANDELBROT_ROWS,
+          { latex: '\\operatorname{escape}\\left(z_0,300\\right)', options: { color: '#2d70b3', place: 'main' } },
+          { latex: 'u_{n+1}=u_n^2+p+qi', options: { color: '#888888', place: 'main' } },
+          { latex: 'u_0=x+iy', options: { color: '#888888', place: 'main' } },
+          { latex: '\\operatorname{escape}\\left(u_0,300\\right)', options: { color: '#c74440', place: 'pane' } },
+        ],
+      },
+    ],
+  },
 ]
 
 /**

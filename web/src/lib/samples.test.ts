@@ -56,4 +56,22 @@ check(made.filter((s) => !solid.includes(s)).every((s) => s.flat === true), true
 check(solid.some((s) => s.items.some((si) => si.options?.fractal?.paint3d !== undefined)), true, '3D を配色で塗る')
 // 点の群の ▶ を届いてから始める例は、見せ方「動き」の行を持つ
 check(made.filter((s) => s.playIterate).every((s) => s.items.some((si) => si.options?.fractal?.motion === true)), true, '動きの ▶')
+// 群「パラメータの平面」（文書 18 の PP7）: 4 つ、どれも 2D。点の行（pane.on）を 1 つ持ち、範囲の欄は 4 つ、行は全部変換できる。小窓の行は place で書く
+const plane = SAMPLE_GROUPS.find((g) => g.title === 'パラメータの平面')
+if (!plane) throw new Error('群「パラメータの平面」が無い')
+check(plane.samples.length, 4, 'パラメータの平面の数')
+check(new Set(plane.samples.map((s) => s.label)).size, 4, 'パラメータの平面の名前')
+check(plane.samples.every((s) => s.flat === true), true, '2D')
+for (const s of plane.samples) {
+  const pts = s.items.filter((si) => si.options?.pane?.on)
+  check(pts.length, 1, '点の行')
+  check(pts[0].options!.pane!.range!.length, 4, '範囲の欄')
+  check(s.items.some((si) => si.options?.place === 'pane'), true, '小窓の行')
+  for (const si of s.items) latexToText(si.latex)
+  // 点は 2 つのスライダーの文字（スライダーの行より後ろ。説明が動く行はスライダーより下）
+  const first = s.items.findIndex((si) => si.options?.pane?.on)
+  check(s.items.slice(0, first).some((si) => si.param !== undefined), true, 'スライダーが点より上')
+}
+// 2D 表示で r=3.2 は極座標の円になるので、ロジスティック写像の例は r を使わない
+check(plane.samples[1].items.some((si) => /\br\b/.test(si.latex)), false, 'r を使わない')
 console.log('samples.test.ts ok')
