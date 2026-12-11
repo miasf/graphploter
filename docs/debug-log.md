@@ -8,6 +8,8 @@
 - 全体のテスト: core の fasttest は失敗 0（1665 通過）、web の check は 0 件、npm test は 78 ファイル全部通った（本線 2279f2d）
 - `?bench=1&set=samples`（Chrome・画面あり・5189。`tools/motion-check/check.cjs --shots 0`）: サンプル 265 個（新しい 4 つを含む）、誤りのあるサンプル 0・console の誤り 0（16.1 分）。
   WebGL の警告 `GL_INVALID_VALUE: glGetProgramiv` × 96（#277。PP4 の前は 84。この区切りから `check.cjs` が数を出す）
+- 時間のテスト（`cargo test --release --features timing --no-fail-fast`。組み立て 41.6 分）: 1722 通過・4 つ失敗。失敗した `t11_time`（32.1 ms）・`ac2_time`（552.5 ms）・
+  `density_paint_is_fast`（4.40 ms）・`boundary_integral_times`（360 ms / 上限 300 ms）は、1 つずつ流し直すと全部通った（並べて流したときの CPU の取り合い）
 - 足した機能を操作して確かめた: 新しいサンプル 4 つを開いた直後に小窓が出て、小窓の行・本体の行が分かれている（1400 × 860 と 390 × 844・dpr 2）。例 B の ▶ でくもの巣図が s に付いてくる。console の誤り 0
 - **見つけたこと**:
   - 点の行 `(p,q)`・`(1,2)` の説明が「媒介変数表示の曲線 · 401 個の点」で、t の範囲の欄も出る（前から。計算エンジンでは点は定数の曲線）
