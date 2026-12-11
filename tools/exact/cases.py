@@ -1251,6 +1251,126 @@ CASES.append(("積分", "@int(x,0,1) arctan(x)/x", "G", num_text(Catalan), "自�
 add_not_exist("積分", "@int(x,-1,1) 1/x", "0 で発散")
 add_not_exist("積分", "@int(x,1,∞) 1/x", "対数の速さで発散")
 
+# ベクトル解析（文書 8 の IG3）: 重積分・線積分・面積分。問題の値は SymPy の累次積分で作る（領域は手で範囲に直し、
+# 曲線・曲面は媒介変数の形に直して、線素 |r'|dt・面素 |r_u×r_v|du dv・向きの付いた r'dt・(r_u×r_v)du dv を手で書く）。
+# 順序の交換が要る行は、交換した後の順で SymPy に解かせる（同じ値になることは add が近似値で確かめる）
+# 答えの形は他の分野と同じく、和は項に分けた形（\frac{e}{2}-\frac{1}{2}）
+_vx, _vy, _vz, _vt, _vu, _vv, _vr = symbols("x y z t u v r", real=True)
+
+
+def _vec_line(f, r, t, a, b, vec=False):
+    """曲線 r(t)（t ∈ [a, b]）の上の積分。vec なら f は成分の並びで f·r′ dt、そうでなければ f |r′| dt"""
+    sub = dict(zip((_vx, _vy, _vz), r))
+    dr = [diff(c, t) for c in r]
+    if vec:
+        g = sum(S(fc).subs(sub, simultaneous=True) * d for fc, d in zip(f, dr))
+    else:
+        g = f.subs(sub, simultaneous=True) * sqrt(sum(d**2 for d in dr))
+    return integrate(g, (t, a, b))
+
+
+def _vec_surface(f, r, u, ur, v, vr, vec=False, sign=1):
+    """曲面 r(u, v) の上の積分。vec なら f·(r_u×r_v) du dv（sign で向きを決める）、そうでなければ f |r_u×r_v| du dv"""
+    sub = dict(zip((_vx, _vy, _vz), r))
+    ru, rv = Matrix([diff(c, u) for c in r]), Matrix([diff(c, v) for c in r])
+    nrm = ru.cross(rv)
+    if vec:
+        g = sign * sum(S(fc).subs(sub, simultaneous=True) * nc for fc, nc in zip(f, nrm))
+    else:
+        from sympy import simplify as _simplify
+        g = f.subs(sub, simultaneous=True) * _simplify(sqrt(sum(c**2 for c in nrm)))
+    return integrate(g, (u, *ur), (v, *vr))
+
+
+def vec_case(inp, value, latex=None, mark="必須", answer=None):
+    add("ベクトル解析", inp, value, answer=answer, latex=latex, source="自作", mark=mark)
+
+
+X, Y, Z, T, U, V, R = _vx, _vy, _vz, _vt, _vu, _vv, _vr
+# 累次積分（内側から。内側の端は外側の変数の式）
+vec_case("@int(x,0,1)(@int(y,0,1-x)(x y))", integrate(X * Y, (Y, 0, 1 - X), (X, 0, 1)))
+vec_case("@int(x,0,1)(@int(y,0,1)(x y))", integrate(X * Y, (Y, 0, 1), (X, 0, 1)))
+vec_case("@int(x,0,2)(@int(y,0,3)(x^2 y))", integrate(X**2 * Y, (Y, 0, 3), (X, 0, 2)))
+vec_case("@int(x,0,1)(@int(y,0,x)(x+y))", integrate(X + Y, (Y, 0, X), (X, 0, 1)))
+vec_case("@int(x,0,1)(@int(y,0,x)(@int(z,0,y)(1)))", integrate(1, (Z, 0, Y), (Y, 0, X), (X, 0, 1)))
+vec_case("@int(x,0,π/2)(@int(y,0,π/2)(sin(x+y)))", integrate(sin(X + Y), (Y, 0, pi / 2), (X, 0, pi / 2)))
+vec_case("@int(x,0,1)(@int(y,0,2)(x e^(x y)))", integrate(X * exp(X * Y), (Y, 0, 2), (X, 0, 1)), latex=r"\frac{e^{2}}{2}-\frac{3}{2}")
+vec_case("@int(x,1,e)(@int(y,0,1/x)(1))", integrate(1, (Y, 0, 1 / X), (X, 1, E)))
+vec_case("@int(x,0,2)(@int(y,0,sqrt(4-x^2))(1))", integrate(1, (Y, 0, sqrt(4 - X**2)), (X, 0, 2)))
+vec_case("@int(x,-1,1)(@int(y,-sqrt(1-x^2),sqrt(1-x^2))(x^2))", integrate(X**2 * 2 * sqrt(1 - X**2), (X, -1, 1)))
+vec_case("@int(x,0,1)(@int(y,0,x)(1/(1+x^2)))", integrate(X / (1 + X**2), (X, 0, 1)), latex=r"\frac{\ln 2}{2}")
+vec_case("@int(x,-∞,∞)(@int(y,-∞,∞)(e^(-x^2-y^2)))", integrate(exp(-X**2), (X, -oo, oo)) ** 2)
+# 順序の交換（内側の原始関数が初等関数で書けない）
+vec_case("@int(y,0,1)(@int(x,y,1)(e^(x^2)))", integrate(exp(X**2), (Y, 0, X), (X, 0, 1)), latex=r"\frac{e}{2}-\frac{1}{2}")
+vec_case("@int(x,0,1)(@int(y,x,1)(sin(y^2)))", integrate(sin(Y**2), (X, 0, Y), (Y, 0, 1)), latex=r"\frac{1}{2}-\frac{\cos 1}{2}")
+# 範囲の上の重積分（範囲を不等式で。円・扇形は極座標、球は球座標）
+vec_case("@intset((x,y),0<=x<=1,0<=y<=x; {d_A})(x y)", integrate(X * Y, (Y, 0, X), (X, 0, 1)))
+vec_case("@intset((x,y),0<=x<=1,x^(3)<=y<=sqrt(x); {d_A})(1)", integrate(1, (Y, X**3, sqrt(X)), (X, 0, 1)))
+vec_case("@intset((x,y),0<=y<=1,y<=x<=1; {d_A})(e^(x^(2)))", integrate(exp(X**2), (Y, 0, X), (X, 0, 1)), latex=r"\frac{e}{2}-\frac{1}{2}")
+vec_case("@intset((x,y),0<=x<=pi,0<=y<=sin(x); {d_A})(y)", integrate(Y, (Y, 0, sin(X)), (X, 0, pi)))
+vec_case("@intset((x,y),x^(2)+y^(2)<=1; {d_A})(1)", integrate(R, (R, 0, 1), (T, 0, 2 * pi)))
+vec_case("@intset((x,y),x^(2)+y^(2)<=1; {d_A})(x^(2))", integrate(R**3 * cos(T) ** 2, (R, 0, 1), (T, 0, 2 * pi)))
+vec_case("@intset((x,y),1<=x^(2)+y^(2)<=4; {d_A})(1)", integrate(R, (R, 1, 2), (T, 0, 2 * pi)))
+vec_case("@intset((x,y),x^(2)+y^(2)<=1; {d_A})(sqrt(x^(2)+y^(2)))", integrate(R**2, (R, 0, 1), (T, 0, 2 * pi)))
+vec_case("@intset((x,y),x^(2)+y^(2)<=1; {d_A})(e^(x^(2)+y^(2)))", integrate(R * exp(R**2), (R, 0, 1), (T, 0, 2 * pi)), latex=r"\pi e-\pi")
+vec_case("@intset((x,y),x^(2)+y^(2)<=1,y>=x; {d_A})(1)", integrate(R, (R, 0, 1), (T, pi / 4, 5 * pi / 4)))
+vec_case("@intset((x,y),(x-1)^(2)+y^(2)<=1; {d_A})(1)", integrate(R, (R, 0, 1), (T, 0, 2 * pi)))
+vec_case("@intset((x,y),x^(2)/4+y^(2)<=1; {d_A})(1)", integrate(2 * R, (R, 0, 1), (T, 0, 2 * pi)))
+vec_case("@intset((x,y),-∞<=x<=∞,-∞<=y<=∞; {d_A})(e^(-x^(2)-y^(2)))", integrate(R * exp(-R**2), (R, 0, oo), (T, 0, 2 * pi)))
+vec_case("@intset((x,y),x>=0,y>=0; {d_A})(e^(-x^(2)-y^(2)))", integrate(R * exp(-R**2), (R, 0, oo), (T, 0, pi / 2)))
+vec_case("@intset((x,y),abs(x)+abs(y)<=1; {d_A})(1)", 4 * integrate(1, (Y, 0, 1 - X), (X, 0, 1)), mark="目標")
+_rho, _ph, _th = symbols("rho phi theta", real=True)
+_sph = _rho**2 * sin(_ph)
+vec_case("@intset((x,y,z),x^(2)+y^(2)+z^(2)<=1; {d_V})(1)", integrate(_sph, (_rho, 0, 1), (_ph, 0, pi), (_th, 0, 2 * pi)))
+vec_case("@intset((x,y,z),x^(2)+y^(2)+z^(2)<=1; {d_V})(x^(2)+y^(2)+z^(2))", integrate(_rho**2 * _sph, (_rho, 0, 1), (_ph, 0, pi), (_th, 0, 2 * pi)))
+vec_case("@intset((x,y,z),x^(2)+y^(2)+z^(2)<=4,x>=0,y>=0,z>=0; {d_V})(x y z)",
+         integrate(_rho**3 * sin(_ph) ** 2 * cos(_ph) * cos(_th) * sin(_th) * _sph, (_rho, 0, 2), (_ph, 0, pi / 2), (_th, 0, pi / 2)))
+vec_case("@intset((x,y,z),0<=x<=1,0<=y<=1,0<=z<=1; {d_V})(x+y+z)", integrate(X + Y + Z, (X, 0, 1), (Y, 0, 1), (Z, 0, 1)))
+vec_case("@intset((x,y,z),0<=x<=1,0<=y<=1-x,0<=z<=1-x-y; {d_V})(1)", integrate(1, (Z, 0, 1 - X - Y), (Y, 0, 1 - X), (X, 0, 1)))
+vec_case("@intset((x,y,z),sqrt(x^(2)+y^(2))<=z<=1; {d_V})(1)", integrate(R * (1 - R), (R, 0, 1), (T, 0, 2 * pi)))
+vec_case("@intset((x,y,z),0<=z<=4-x^(2)-y^(2); {d_V})(1)", integrate(R * (4 - R**2), (R, 0, 2), (T, 0, 2 * pi)))
+vec_case("@intset((x,y,z),x^(2)+y^(2)<=4,0<=z<=x+3; {d_V})(1)", integrate(R * (R * cos(T) + 3), (R, 0, 2), (T, 0, 2 * pi)))
+vec_case("@intset((r sin u cos v, r sin u sin v, r cos u),0<=r<=1,0<=u<=pi,0<=v<=2 pi; {d_V})(1)",
+         integrate(R**2 * sin(U), (R, 0, 1), (U, 0, pi), (V, 0, 2 * pi)))
+# 線積分（媒介変数の形・陰の形。ベクトル場は {vec},{d_r}）
+_c2 = (cos(T), sin(T))
+vec_case("@intset(( cos t, sin t),0<=t<=2 pi; {d_s})(1)", _vec_line(S(1), _c2, T, 0, 2 * pi))
+vec_case("@intset(( cos t, sin t),0<=t<=2 pi; {vec},{d_r})((-y,x))", _vec_line((-Y, X), _c2, T, 0, 2 * pi, vec=True))
+vec_case("@intset((2 cos t,3 sin t),0<=t<=2 pi; {vec},{d_r})((-y,x))", _vec_line((-Y, X), (2 * cos(T), 3 * sin(T)), T, 0, 2 * pi, vec=True))
+vec_case("@intset((x,y),x^(2)+y^(2)=1; {vec},{d_r})((-y,x))", _vec_line((-Y, X), _c2, T, 0, 2 * pi, vec=True))
+vec_case("@intset((x,y),x^(2)/4+y^(2)/9=1; {vec},{d_r})((-y,x))", _vec_line((-Y, X), (2 * cos(T), 3 * sin(T)), T, 0, 2 * pi, vec=True))
+vec_case("@intset((x,y),x^(2)+y^(2)=1; {vec},{d_r},{rev})((-y,x))", -_vec_line((-Y, X), _c2, T, 0, 2 * pi, vec=True))
+vec_case("@intset((t,t),0<=t<=1; {vec},{d_r})((x^(2),y^(2)))", _vec_line((X**2, Y**2), (T, T), T, 0, 1, vec=True))
+vec_case("@intset((t,t^(2)),0<=t<=1; {vec},{d_r})((y,x))", _vec_line((Y, X), (T, T**2), T, 0, 1, vec=True))
+vec_case("@intset((x,y),y=x^(2),0<=x<=1; {vec},{d_r})((y,x))", _vec_line((Y, X), (T, T**2), T, 0, 1, vec=True))
+vec_case("@intset((t,t^(2)),0<=t<=1; {d_s})(x)", _vec_line(X, (T, T**2), T, 0, 1))
+vec_case("@intset((e^(t) cos t, e^(t) sin t),0<=t<=1; {d_s})(1)", _vec_line(S(1), (exp(T) * cos(T), exp(T) * sin(T)), T, 0, 1), answer=sqrt(2) * (E - 1))
+vec_case("@intset((t,0),0<=t<=1; {d_s})(1) + @intset((1-t,t),0<=t<=1; {d_s})(1) + @intset((0,1-t),0<=t<=1; {d_s})(1)",
+         _vec_line(S(1), (T, 0), T, 0, 1) + _vec_line(S(1), (1 - T, T), T, 0, 1) + _vec_line(S(1), (0, 1 - T), T, 0, 1))
+vec_case("@intset((t,0,0),0<=t<=1; {d_x})(x^(2))", integrate(T**2, (T, 0, 1)))
+vec_case("@intset(( cos t, sin t, t),0<=t<=2 pi; {d_s})(z)", _vec_line(Z, (cos(T), sin(T), T), T, 0, 2 * pi))
+vec_case("@intset((x,y,z),x=y=z,0<=x<=1; {d_s})(x+y+z)", _vec_line(X + Y + Z, (T, T, T), T, 0, 1))
+vec_case("@intset(( cos t, sin t,0),0<=t<=2 pi; {vec},{d_r})((-y,x,z))", _vec_line((-Y, X, Z), (cos(T), sin(T), 0), T, 0, 2 * pi, vec=True))
+# 面積分（媒介変数の形・陰の形。流束は {vec},{d_S}。閉じた曲面は外向き、グラフは上向き）
+_sp = (sin(U) * cos(V), sin(U) * sin(V), cos(U))
+vec_case("@intset((x,y,z),x^(2)+y^(2)+z^(2)=4; {d_S})(1)", _vec_surface(S(1), tuple(2 * c for c in _sp), U, (0, pi), V, (0, 2 * pi)))
+vec_case("@intset((x,y,z),x^(2)+y^(2)+z^(2)=1; {vec},{d_S})((x,y,z))", _vec_surface((X, Y, Z), _sp, U, (0, pi), V, (0, 2 * pi), vec=True))
+vec_case("@intset((sin u cos v, sin u sin v, cos u),0<=u<=pi,0<=v<=2 pi; {vec},{d_S})((x,y,z))",
+         _vec_surface((X, Y, Z), _sp, U, (0, pi), V, (0, 2 * pi), vec=True))
+vec_case("@intset((x,y,z),x^(2)+y^(2)+z^(2)=1,z>=0; {vec},{d_S})(@rot((-y,x,z)))", _vec_surface((0, 0, 2), _sp, U, (0, pi / 2), V, (0, 2 * pi), vec=True))
+vec_case("@intset((x,y,z),z=sqrt(x^(2)+y^(2)),x^(2)+y^(2)<=1; {d_S})(1)", _vec_surface(S(1), (R * cos(T), R * sin(T), R), R, (0, 1), T, (0, 2 * pi)))
+vec_case("@intset((x,y,z),z=x^(2)+y^(2),x^(2)+y^(2)<=1; {d_S})(1)", _vec_surface(S(1), (R * cos(T), R * sin(T), R**2), R, (0, 1), T, (0, 2 * pi)),
+         latex=r"\frac{5\sqrt{5}\pi}{6}-\frac{\pi}{6}")
+vec_case("@intset((x,y,z),x+y+z=1,x>=0,y>=0,z>=0; {d_S})(x)", integrate(X * sqrt(3), (Y, 0, 1 - X), (X, 0, 1)))
+vec_case("@intset((x,y,z),z=4-x^(2)-y^(2),z>=0; {vec},{d_S})((x,y,z))", _vec_surface((X, Y, Z), (R * cos(T), R * sin(T), 4 - R**2), R, (0, 2), T, (0, 2 * pi), vec=True))
+vec_case("@intset((x,y,z),y^(2)+z^(2)=1,0<=x<=2; {d_S})(1)", _vec_surface(S(1), (U, cos(V), sin(V)), U, (0, 2), V, (0, 2 * pi)))
+vec_case("@intset((x,y,z),x^(2)+z^(2)=1,0<=y<=2; {vec},{d_S})((x,0,z))", _vec_surface((X, 0, Z), (cos(V), U, sin(V)), U, (0, 2), V, (0, 2 * pi), vec=True))
+vec_case("@intset((u,v,u^(2)+v^(2)),0<=u<=1,0<=v<=1; {vec},{d_S})((0,0,1))", _vec_surface((0, 0, 1), (U, V, U**2 + V**2), U, (0, 1), V, (0, 1), vec=True))
+# 定理の両辺（グリーン・ガウス・ストークス）の差
+vec_case("@intset((x,y),x^(2)+y^(2)=1; {vec},{d_r})((-y,x)) - @intset((x,y),x^(2)+y^(2)<=1; {d_A})(2)", S(0))
+vec_case("@intset((x,y,z),x^(2)+y^(2)+z^(2)=1; {vec},{d_S})((x,y,z)) - @intset((x,y,z),x^(2)+y^(2)+z^(2)<=1; {d_V})(3)", S(0))
+vec_case("@intset(( cos t, sin t,0),0<=t<=2 pi; {vec},{d_r})((-y,x,z)) - @intset((x,y,z),x^(2)+y^(2)+z^(2)=1,z>=0; {vec},{d_S})(@rot((-y,x,z)))", S(0))
+
 # 不定積分（答えの式。微分して戻ることを確かめる）
 for inp, f, latex, ans in [
     ("@int(x) x^2", x**2, r"\frac{x^{3}}{3}+C", x**3 / 3),
@@ -2999,7 +3119,7 @@ def write():
         by_area.setdefault(row[0], []).append(row)
     names = {"論理": "logic", "学校": "school", "複素": "complex", "離散": "discrete", "線形": "linear", "微分": "derivative",
              "極限": "limits", "級数": "series", "積分": "integrals", "不定積分": "antiderivatives", "方程式": "equations", "命令": "commands",
-             "固有値": "eigen", "微分方程式": "ode", "ラプラス変換": "laplace"}
+             "固有値": "eigen", "微分方程式": "ode", "ラプラス変換": "laplace", "ベクトル解析": "vector"}
     files = {}
     for area, rows in by_area.items():
         lines = ["# 入力\t期待する答え（LaTeX）\t近似値\t分野\t出典\t印  （tools/exact/cases.py が作る。手で直さない）"]
