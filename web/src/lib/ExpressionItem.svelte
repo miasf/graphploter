@@ -45,6 +45,7 @@
   import type { SliceAreaData } from './sliceArea'
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
   import { STORY_SPEEDS } from './integralStory'
+  import { pointKind } from './dotRuns'
 
   interface Props {
     item: PlotItem
@@ -767,6 +768,11 @@
     return e.odePlot.split('\n').map((l) => l.split('\t')[5] ?? '').filter((s) => s !== '')
   })
   const isComplexPoint = $derived(/^複素平面の点/.test(item.kind ?? ''))
+  /**
+   * 媒介変数を使わない組 (p, q)・(1, 2) の点の行（文書 18 の区切りの決めごと 10）。計算エンジンは範囲の欄（params）を出さないが、
+   * 前と同じく曲線の行として点の大きさを選べ、座標を複素数にする欄は出さない
+   */
+  const isRealPoint = $derived(pointKind(item.kind))
   /** ⚙「複素数として評価」（#135）が効く行か: +0i を足せる形（値の式）。定数の式（値が出る行）と、入れたままの行に出す */
   const complexEvalApplies = $derived.by(() => {
     if (item.param) return false
@@ -806,7 +812,7 @@
   const subscriptDigits = (k: number) => String(k).replace(/[0-9-]/g, (d) => (d === '-' ? '₋' : '₀₁₂₃₄₅₆₇₈₉'[Number(d)]))
   const iterateMotion = $derived(/^反復の写像/.test(item.kind ?? '') || (item.fractal?.motion === true && /^(脱出時間|ニュートン法|収束)/.test(item.kind ?? '')))
   // 軌跡の行（文書 6 の L2）は、範囲を引数で書くと範囲の欄（params）が無いが、曲線
-  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isEdges || isConformal || /^(軌跡|包絡線)/.test(item.kind ?? ''))
+  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isRealPoint || isEdges || isConformal || /^(軌跡|包絡線)/.test(item.kind ?? ''))
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
   const isSurface = $derived(item.params.length >= 2 && !isEdges && !isConformal)
   /** 範囲の欄の名前（写像の行の長方形の格子は Re z・Im z） */
@@ -868,7 +874,7 @@
   ]
   /** 式が使っている、表示していない座標の名前（w, w2, …）。媒介変数表示には使わない（成分が座標そのもの） */
   const hiddenCoords = $derived(
-    item.params.length > 0 || item.param
+    item.params.length > 0 || item.param || isRealPoint
       ? []
       : Array.from({ length: dims }, (_, k) => k)
           .filter((k) => !viewAxes.includes(k))
@@ -2670,7 +2676,7 @@
           {/if}
           <!-- 座標を複素数にする: 入れると 6 次元になり、曲率・高さの色・持ち上げ・測地線の欄が消える。押したチェックが動かないように、
                出し入れのある項目より上に置く（前は下にあり 75 px 上へ跳んでいた。#265）。説明は共通の項目の後ろ -->
-          {#if (item.params.length === 0 && !item.param) || item.complexCoords}
+          {#if (item.params.length === 0 && !item.param && !isRealPoint) || item.complexCoords}
             <label class="check">
               <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => onComplexCoords(e.currentTarget.checked)} />
               座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃。6 次元で見る）
@@ -2699,7 +2705,7 @@
           {/snippet}
           {#if isCurve}
           <div class="sliders">
-            <span class="label">{isComplexPoint ? "点の大きさ" : "線の太さ"}</span>
+            <span class="label">{isComplexPoint || isRealPoint ? "点の大きさ" : "線の太さ"}</span>
             <input
               type="range"
               min="1"

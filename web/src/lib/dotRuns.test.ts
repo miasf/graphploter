@@ -1,5 +1,5 @@
 // dotRuns.ts のテスト。実行: npm test
-import { curveSizeText, dotPositions } from './dotRuns.ts'
+import { curveSizeText, dotPositions, pointKind } from './dotRuns.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -22,6 +22,11 @@ check('曲線と点', curveSizeText(1200, one), '1,200 個の点 · 孤立した
 check('曲線だけ', curveSizeText(401), '401 個の点')
 check('添えの線だけ（点ではない）', curveSizeText(401, new Float32Array([0, 0, 0, 1, 0, 0])), '401 個の点')
 check('何も無い', curveSizeText(0), '0 個の点')
+
+// 点の行の種類の文（文書 18 の区切りの決めごと 10）
+for (const k of ['点', '点 × 2', '点（不等式で切り取り）']) check(`点の行: ${k}`, pointKind(k), true)
+for (const k of ['点の列の閉包', '点ごとの極限', '媒介変数表示の曲線', '複素平面の点（横 Re f, 奥 Im f）', '数列の点', '連立方程式の点', '', undefined])
+  check(`点の行ではない: ${k}`, pointKind(k), false)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('dotRuns.ts: すべて成功')

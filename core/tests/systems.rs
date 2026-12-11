@@ -873,6 +873,26 @@ fn run_param(src: &str, names: &str, ranges: &[f64]) -> MeshResult {
     .unwrap_or_else(|_| panic!("{src} が計算できない"))
 }
 
+/// 媒介変数を使わない組は「点」で、範囲の欄（params）を出さない（文書 18 の区切りの決めごと 10）。
+/// 描く点は今までどおり t の定数の曲線（範囲の欄から t の範囲 0 〜 2π を渡していたときとビットまで同じ）
+#[test]
+fn constant_tuple_is_point_without_range_field() {
+    use std::f64::consts::TAU;
+    let before = run_param("(1, 2, 0)", "t", &[0.0, TAU]);
+    let now = run_param("(1, 2, 0)", "", &[]);
+    assert_eq!(now.kind(), "点");
+    assert_eq!(now.params(), "");
+    assert_eq!(before.positions(), now.positions());
+    assert!(!now.positions().is_empty() && now.positions().chunks_exact(3).all(|q| q == [1.0, 2.0, 0.0]));
+    let cut = run_param("(1, 2, 0), x ≥ 0", "", &[]);
+    assert_eq!(cut.kind(), "点（不等式で切り取り）");
+    assert_eq!(cut.params(), "");
+    // t を使う組は今までどおり
+    let curve = run_param("(cos t, sin t, 0)", "t", &[0.0, TAU]);
+    assert_eq!(curve.kind(), "媒介変数表示の曲線");
+    assert_eq!(curve.params(), "t");
+}
+
 #[test]
 fn parametric_curve_is_clipped() {
     use std::f64::consts::PI;
