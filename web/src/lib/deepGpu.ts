@@ -15,6 +15,9 @@
  * - 描き終わった画素から色を付ける（脱出時間の材質 fractalMaterial.ts の予備の画像の塗り（F_TEXTURE）で、状態のテクスチャの r = $\nu$ を塗る。
  *   まだの画素は r = −2 で塗らない）。まだの画素は、前の絵（止まった所までの $\nu$ を R32F に写したもの）を薄く見せる
  * - 進み具合（描き終わった画素の割合）は、状態を 32 × 32 の区画で数えたものを非同期で読み戻す
+ *
+ * ふつうの画面の回数の多い脱出時間の図（文書 8 の区切り。PlainSource）も、同じ形で少しずつ描く: 状態は z そのもの（A）と ν・回数（B）。
+ * 1 コマで全部の回数を回すと、N が数百万で 1 コマが GPU の時間切れ（Windows の TDR、約 2 秒）を超えて WebGL の文脈が失われるため
  */
 import * as THREE from 'three'
 
@@ -38,6 +41,24 @@ export interface DeepSource {
   nBeta: number
   nSigma: number
 }
+
+/**
+ * ふつうの画面（摂動法を使わない）の脱出時間の図を少しずつ描く材料（文書 8 の区切り）。glsl は計算エンジンの fStart・fStep
+ * （組の状態なら iStart・iStep と #define F_STATE4）と uniform の uParam、values はその値
+ */
+export interface PlainSource {
+  plain: true
+  glsl: string
+  values: number[]
+}
+
+/**
+ * 回数の上限 N がこれ以上なら、ふつうの画面の脱出時間の図も少しずつ描く（1 コマで全部回さない）。K4 の測定（RTX 2060）で
+ * N = 200,000 は拡大縮小の間の 1 コマが最大 484 ms。遅い端末でも時間切れ（約 2 秒）に届かないよう、その 1/4 から
+ */
+export const PLAIN_PROGRESSIVE_ITER = 50_000
+/** ふつうの画面の図の 1 コマで進める回数の上限（1 回が軽いので深い拡大より大きく。実際の回数はコマの間隔で決める） */
+export const PLAIN_CHUNK_MAX = 1_000_000
 
 /** 基準の軌道の 1 点あたりの texel の数と、テクスチャの横の数（perturb.rs の GPU_TEXELS・GPU_ORBIT_WIDTH） */
 export const DEEP_TEXELS = 3
@@ -254,6 +275,84 @@ void main() {
 `
 }
 
+/**
+ * ふつうの画面の脱出時間の図を 1 コマぶん進める描き方（GLSL ES 3.00）。glsl は計算エンジンの fStart・fStep（か iStart・iStep）。
+ * 状態 A = z（vec2 の状態は xy）、B = (ν（−2: まだ、−1: 脱出しない）, 回数の下の 16 ビット, 上の位, 0)。
+ * 脱出の判定・なめらかにした回数は fractalMaterial.ts の fEscape と同じ（ν は 0 より下にしない。−2・−1 は印）
+ */
+export function plainComputeSource(glsl: string): string {
+  return `${HEAD}
+${glsl}
+#ifdef F_STATE4
+#define F_STATE vec4
+#define F_BEGIN(q) iStart(q)
+#define F_NEXT(s, q) iStep(s, q)
+#define F_PACK(z) (z)
+#define F_UNPACK(a) (a)
+#else
+#define F_STATE vec2
+#define F_BEGIN(q) fStart(q)
+#define F_NEXT(s, q) fStep(s, q)
+#define F_PACK(z) vec4(z, 0.0, 0.0)
+#define F_UNPACK(a) (a).xy
+#endif
+uniform sampler2D uStateA;
+uniform sampler2D uStateB;
+uniform int uFirst;
+uniform int uChunk;
+uniform int uMaxIter;
+uniform float uR;
+uniform float uDegree;
+uniform vec2 uQ0;
+uniform vec2 uC;
+uniform vec2 uDx;
+uniform vec2 uDy;
+layout(location = 0) out vec4 oA;
+layout(location = 1) out vec4 oB;
+
+void main() {
+  ivec2 px = ivec2(gl_FragCoord.xy);
+  vec2 q = uQ0 + (gl_FragCoord.x - uC.x) * uDx + (gl_FragCoord.y - uC.y) * uDy;
+  F_STATE z;
+  int n = 0;
+  if (uFirst == 1) {
+    z = F_BEGIN(q);
+  } else {
+    vec4 A = texelFetch(uStateA, px, 0);
+    vec4 B = texelFetch(uStateB, px, 0);
+    // 描き終わった画素はそのまま
+    if (B.x > -1.5) {
+      oA = A;
+      oB = B;
+      return;
+    }
+    z = F_UNPACK(A);
+    n = int(B.y) + int(B.z) * 65536;
+  }
+  float r2max = uR * uR;
+  float nu = -2.0;
+  for (int it = 0; it < ${PLAIN_CHUNK_MAX}; it++) {
+    if (it >= uChunk) break;
+    float r2 = dot(z, z);
+    if (r2 > r2max || isnan(r2) || isinf(r2)) {
+      float fn = float(n);
+      if (uDegree >= 2.0 && uR > 1.0 && !isinf(r2) && !isnan(r2)) fn = fn + 1.0 - log(0.5 * log(r2) / log(uR)) / log(uDegree);
+      nu = max(fn, 0.0);
+      break;
+    }
+    if (n >= uMaxIter) {
+      nu = -1.0;
+      break;
+    }
+    z = F_NEXT(z, q);
+    n++;
+  }
+  oA = F_PACK(z);
+  oB = vec4(nu, float(n & 65535), float(n >> 16), 0.0);
+}
+`
+}
+
 /** 進み具合を数える（区画ごとに、描き終わった画素の数・画素の数・リベースが多すぎる画素の数） */
 export const DEEP_COUNT_SOURCE = /* glsl */ `${HEAD}
 uniform sampler2D uStateB;
@@ -325,7 +424,10 @@ void main() {
 export class DeepChunk {
   chunk = 32
   full = 32
-  cap = DEEP_CHUNK_MAX
+  cap: number
+  constructor(cap = DEEP_CHUNK_MAX) {
+    this.cap = cap
+  }
   private last = 0
   private fresh = 0
 
@@ -415,6 +517,8 @@ export interface DeepStats {
   chunk: number
   /** リベースが多すぎる画素の数（?debug=1 で赤く塗る） */
   red: number
+  /** ふつうの画面の回数の多い図（PlainSource）を描いているか（深い拡大ではない） */
+  plain: boolean
   w: number
   h: number
   restarts: number
@@ -453,7 +557,7 @@ function raw(fragment: string, uniforms: Record<string, THREE.IUniform>): THREE.
  * 前の軌道の座標に写して描き続ける（toSrc: 今の座標 p → 軌道の座標 a·p + b）
  */
 export class DeepGpu {
-  private src: DeepSource | null = null
+  private src: DeepSource | PlainSource | null = null
   private params: Params = { maxIter: 100, radius: 256, degree: 2 }
   private orbitTex: THREE.DataTexture | null = null
   private compute: Pass | null = null
@@ -480,9 +584,11 @@ export class DeepGpu {
   private pending: { pbo: WebGLBuffer; sync: WebGLSync; gen: number }[] = []
   private pollTimer: ReturnType<typeof setTimeout> | 0 = 0
   private gen = 0
-  private readonly chunker = new DeepChunk()
+  private chunker = new DeepChunk()
+  /** ふつうの画面の図（PlainSource）を描いているか（1 コマの回数の上限が違う） */
+  private plainMode = false
   private t0 = 0
-  private stats: DeepStats = { progress: null, done: false, ms: 0, maxFrame: 0, frames: 0, iterations: 0, chunk: 0, red: 0, w: 0, h: 0, restarts: 0 }
+  private stats: DeepStats = { progress: null, done: false, ms: 0, maxFrame: 0, frames: 0, iterations: 0, chunk: 0, red: 0, plain: false, w: 0, h: 0, restarts: 0 }
   /** 進み具合が変わったとき（Viewer → App の表示） */
   onProgress: (() => void) | null = null
 
@@ -512,11 +618,52 @@ export class DeepGpu {
     for (const p of [this.count, this.merge, this.red]) void this.compile(p.mesh, this.camera, p.scene)
   }
 
+  /** ふつうの画面の回数の多い図（PlainSource）: 計算エンジンの GLSL で z を回す描き方。GLSL が変わったときだけ組み立て直す */
+  private setPlain(src: PlainSource) {
+    this.orbitTex?.dispose()
+    this.orbitTex = null
+    if (!this.plainMode) this.chunker = new DeepChunk(PLAIN_CHUNK_MAX)
+    this.plainMode = true
+    const key = `plain:${src.glsl}`
+    if (key !== this.computeGlsl || !this.compute) {
+      this.compute?.dispose()
+      const pass = new Pass(
+        raw(plainComputeSource(src.glsl), {
+          uStateA: { value: null },
+          uStateB: { value: null },
+          uFirst: { value: 1 },
+          uChunk: { value: 1 },
+          uMaxIter: { value: 100 },
+          uR: { value: 256 },
+          uDegree: { value: 2 },
+          uQ0: { value: new THREE.Vector2() },
+          uC: { value: new THREE.Vector2() },
+          uDx: { value: new THREE.Vector2(1, 0) },
+          uDy: { value: new THREE.Vector2(0, 1) },
+          uParam: { value: [0] },
+        }),
+      )
+      this.compute = pass
+      this.computeGlsl = key
+      this.computeReady = false
+      const ready = () => {
+        if (this.compute === pass) this.computeReady = true
+        this.onProgress?.()
+      }
+      this.compile(pass.mesh, this.camera, pass.scene).then(ready, ready)
+    }
+    this.compute.mat.uniforms.uParam.value = src.values.length > 0 ? src.values.slice() : [0]
+    this.map = null
+  }
+
   /** 新しい材料（新しい中心の軌道・回数の上限・脱出半径）。差の式の GLSL が変わったときだけ描き方を組み立て直す */
-  setSource(src: DeepSource, params: Params) {
+  setSource(src: DeepSource | PlainSource, params: Params) {
     this.src = src
     this.params = { ...params }
     this.toSrc = { a: 1, b: [0, 0] }
+    if ('plain' in src) return this.setPlain(src)
+    if (this.plainMode) this.chunker = new DeepChunk()
+    this.plainMode = false
     const rows = Math.max(1, Math.ceil((src.orbit.length / 4) / DEEP_ORBIT_WIDTH))
     const data = src.orbit.length === rows * DEEP_ORBIT_WIDTH * 4 ? src.orbit : (() => {
       const d = new Float32Array(rows * DEEP_ORBIT_WIDTH * 4)
@@ -692,7 +839,8 @@ export class DeepGpu {
   step(map: PixelMap, now = performance.now()) {
     this.poll()
     const src = this.src
-    if (!src || !this.compute || !this.computeReady || !this.orbitTex || map.w < 1 || map.h < 1) return
+    const plain = !!src && 'plain' in src
+    if (!src || !this.compute || !this.computeReady || (!plain && !this.orbitTex) || map.w < 1 || map.h < 1) return
     // 拡大の途中（拡大の再生・ホイール。文書 3 の K4）: 新しい画面が計算中の範囲の内側で、拡大が 3 倍以内なら、描き直さずに今の計算を続け、
     // 伸ばして見せる（毎コマ描き直すと、1 コマの数百回で終わらない深い所の画素が、いつまでも描けない）。描き終わったら新しい画面で描き直す
     if (this.map && !this.same(this.map, map) && this.started && !this.stats.done && zoomingIn(this.map, map)) {
@@ -704,7 +852,7 @@ export class DeepGpu {
       this.rect = rectOf(map)
       this.started = false
       this.gen++
-      this.stats = { progress: null, done: false, ms: 0, maxFrame: 0, frames: 0, iterations: 0, chunk: 0, red: 0, w: map.w, h: map.h, restarts: this.stats.restarts + 1 }
+      this.stats = { progress: null, done: false, ms: 0, maxFrame: 0, frames: 0, iterations: 0, chunk: 0, red: 0, plain, w: map.w, h: map.h, restarts: this.stats.restarts + 1 }
       this.chunker.restart()
       this.t0 = now
       // 描き直しを始めた（動かしている間・拡大の再生では毎コマ）: 進み具合の表示を「計算中」に戻す（前の「描き終わり」を残さない。文書 3 の K4）
@@ -718,23 +866,25 @@ export class DeepGpu {
     const m = this.map!
     const { a, b } = this.toSrc
     const u = this.compute.mat.uniforms
-    u.uOrbit.value = this.orbitTex
     u.uStateA.value = this.state[this.cur].textures[0]
     u.uStateB.value = this.state[this.cur].textures[1]
     u.uFirst.value = this.started ? 0 : 1
     u.uChunk.value = chunk
     // GLSL の int に入る所まで（回数 N に上限は付けない。文書 3 の K4）
     u.uMaxIter.value = Math.min(this.params.maxIter, 2147483646)
-    u.uLast.value = src.len - 1
-    u.uCut.value = src.cut ? 1 : 0
-    u.uExt.value = 0
     u.uR.value = this.params.radius
     u.uDegree.value = this.params.degree
     u.uQ0.value.set(a * m.q0[0] + b[0], a * m.q0[1] + b[1])
     u.uC.value.set(m.c[0], m.c[1])
     u.uDx.value.set(a * m.dx[0], a * m.dx[1])
     u.uDy.value.set(a * m.dy[0], a * m.dy[1])
-    u.uScale.value.set(src.scale[0], src.scale[1])
+    if (!('plain' in src)) {
+      u.uOrbit.value = this.orbitTex
+      u.uLast.value = src.len - 1
+      u.uCut.value = src.cut ? 1 : 0
+      u.uExt.value = 0
+      u.uScale.value.set(src.scale[0], src.scale[1])
+    }
     const next = 1 - this.cur
     this.draw(this.compute, this.state[next])
     this.cur = next

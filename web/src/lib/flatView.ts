@@ -344,3 +344,17 @@ export function clampZoom(view: Rect, factor: number, px: number, pivot: [number
   const w = view.x1 - view.x0
   return factor < 1 ? Math.min(1, Math.max(factor, minWidth / w)) : Math.max(1, Math.min(factor, maxWidth / w))
 }
+
+/**
+ * 押した点 (px, py)（画面の座標）の札（幅 w・高さ h）を置く左上の位置。右上に置き、右に収まらなければ左、上に収まらなければ下。
+ * 左右どちらにも収まらない（長い札・点が真ん中）ときは、図（幅 viewW・高さ viewH）の中に収まるように端から pad の所に寄せる
+ * （上か下に置くので点は隠さない。#272: 前は左に置いて図の左の端で切れていた）
+ */
+export function labelSpot(px: number, py: number, w: number, h: number, viewW: number, viewH: number, pad = 4): { x: number; y: number } {
+  const gap = 12
+  let x = px + gap + w <= viewW - pad ? px + gap : px - gap - w
+  if (x < pad) x = Math.max(pad, Math.min(px + gap, viewW - pad - w))
+  let y = py - gap - h >= pad ? py - gap - h : py + gap
+  if (y + h > viewH - pad) y = Math.max(pad, viewH - pad - h)
+  return { x, y }
+}

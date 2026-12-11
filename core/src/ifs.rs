@@ -3,7 +3,8 @@
 //! 図形を縮める写像を何個か決め、点に写像を次々に当てると、点がある図形（写像の組の「引き寄せる集合」）の上に集まる。
 //! 書き方は、写像を関数で定義して（`f(x, y) = (x/2, y/2)` など。D5）
 //!
-//! - `@ifs(f, g, h)`: カオス・ゲームの点群（写像を重みに比例した確率で選んでは当てる。点の数は ⚙。既定 10 万、上限 100 万）
+//! - `@ifs(f, g, h)`: カオス・ゲームの点群（写像を重みに比例した確率で選んでは当てる。点の数は ⚙。既定 10 万。上限は置かない:
+//!   利用者が決めた数を減らさず、入れる場所が取れなければ誤りにする（画面は前の数に戻して理由を出す。2026-12-11 に利用者が決めた）
 //! - `@ifs(f, g, h, n)`: 深さ $n$ の点（始点の 1 点に、全部の写像を $n$ 回当てた $m^n$ 個。$m$ は写像の数）
 //!
 //! 写像は引数 1〜3 個で、値も同じ数の組（1 次元は数）。1 次元の点は横の座標に置く。
@@ -16,8 +17,6 @@ use std::cell::Cell;
 
 /// カオス・ゲームの点の数の既定
 pub const DEFAULT_POINTS: usize = 100_000;
-/// カオス・ゲームの点の数の上限
-pub const MAX_POINTS: usize = 1_000_000;
 /// 深さ $n$ の点の数 $m^n$ の上限
 pub const MAX_LEVEL_POINTS: usize = 1_000_000;
 /// 深さ $n$ の上限（写像が 1 個なら $m^n = 1$ で数は増えないが、回数で固まらないように）
@@ -69,10 +68,13 @@ pub fn take_last() -> Option<Ifs> {
     LAST.with(|l| l.borrow_mut().take())
 }
 
-/// カオス・ゲームの点の数を決める（`lib.rs` の `ifs_style` が `plot` の前に呼ぶ。0 なら既定の 10 万。上限 100 万）
+/// カオス・ゲームの点の数を決める（`lib.rs` の `ifs_style` が `plot` の前に呼ぶ。0 なら既定の 10 万。上限は置かない）
 pub fn set_points(n: usize) {
-    POINTS.with(|p| p.set(n.min(MAX_POINTS)));
+    POINTS.with(|p| p.set(n));
 }
+
+/// 入れる場所が取れないときの誤りの文（画面はこの文を見て点の数を前の値に戻す）
+pub const NO_ROOM: &str = "IFS の点を入れる場所が取れません";
 
 /// 今のカオス・ゲームの点の数
 pub fn points() -> usize {
@@ -249,8 +251,13 @@ pub fn chaos_game_shaded(ifs: &Ifs, points: usize, seed: u64) -> Result<(Vec<[f6
         p = ifs.apply1(k, &p);
         s = shade_step(s, k, m);
     }
-    let mut out: Vec<[f64; 3]> = Vec::with_capacity(points);
-    let mut shade: Vec<f32> = Vec::with_capacity(points);
+    // 点の数は減らさない。入れる場所（点 24 バイト・色 4 バイト）が取れなければ誤り
+    let mut out: Vec<[f64; 3]> = Vec::new();
+    let mut shade: Vec<f32> = Vec::new();
+    if out.try_reserve_exact(points).is_err() || shade.try_reserve_exact(points).is_err() {
+        let mb = points as f64 * 28.0 / 1e6;
+        return Err(format!("{NO_ROOM}（{points} 点 = {mb:.0} MB）"));
+    }
     // 1 本の鎖で、鎖の数だけの点を作る（どれも引き寄せる集合の上）
     let chains = CHAINS.min(points);
     let mut cols: Cols = vec![Vec::with_capacity(chains); ifs.dim];

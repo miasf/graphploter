@@ -268,6 +268,18 @@ export function isState(x: unknown): x is SavedState {
   return true
 }
 
+/**
+ * 描ける表示範囲の端の大きさ（#268）。図形の座標は GPU に 32 ビットの浮動小数点数（最大 約 3.4 × 10³⁸）で送るので、
+ * 端がこれ以上だと座標が無限大・NaN になり、さらに大きい（10¹⁵⁰ ほど）とカメラの行列の逆が NaN になって毎コマ誤りが出る。
+ * 利用者の値を黙って変えない: 欄では前の値に戻して理由を出し、保存データ・共有リンクでは既定の範囲で開く
+ */
+export const DOMAIN_DRAW_MAX = 1e38
+
+/** 表示範囲の端が全部、描ける大きさ（DOMAIN_DRAW_MAX 未満）か */
+export function drawableDomain(d: Domain): boolean {
+  return [d.xmin, d.xmax, d.ymin, d.ymax, d.zmin, d.zmax].every((v) => Math.abs(v) < DOMAIN_DRAW_MAX)
+}
+
 /** 表示範囲が数値で、最小 < 最大か */
 function validDomain(d: unknown): d is Domain {
   if (!d || typeof d !== 'object') return false

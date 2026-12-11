@@ -723,8 +723,9 @@ fn ifs_through_plot() {
     graph_core::ifs_style(5000);
     assert_eq!(run().kind(), "IFS（写像 3 個・カオス・ゲーム 5000 点）");
     assert_eq!(run().kind(), "IFS（写像 3 個・カオス・ゲーム 100000 点）");
-    graph_core::ifs_style(5_000_000);
-    assert_eq!(run().kind(), "IFS（写像 3 個・カオス・ゲーム 1000000 点）");
+    // 上限は置かない（2026-12-11 に利用者が決めた。前は 100 万で切っていた）
+    graph_core::ifs_style(1_500_000);
+    assert_eq!(run().kind(), "IFS（写像 3 個・カオス・ゲーム 1500000 点）");
 }
 
 /// カオス・ゲームの 10 万点で 100 ms 以内（ネイティブ。時間だけを測るので、ふだんは飛ばす。CLAUDE.md）

@@ -18,7 +18,7 @@
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
-  import { loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
+  import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
     UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
@@ -232,14 +232,18 @@
     // 2D で画面を動かした・止めたとき: 計算する範囲を決め直す（文書 10 の VW2）
     viewer.onViewRect = onViewRect
     // 描画の土台（WebGL）が失われて戻ったとき: 光線の描き方などは作り直しが要るので、全部の式を描き直す
+    // WebGL の文脈が失われた: 点の数を変えたばかりの IFS の行は、多すぎたかもしれないので前の数に戻す
+    viewer.onContextLost = () => {
+      for (const it of items) if (ifsPrevPoints.has(it.id) && (it.ifsPoints ?? 100_000) > (ifsPrevPoints.get(it.id) ?? 100_000)) ifsFailed(it, 'WebGL の文脈が失われました')
+    }
     viewer.onContextRestored = () => {
       if (loaded) redrawAll(false)
     }
     // 深い拡大を GPU で描く進み具合（文書 3 の K3）: 画面の左下の枠に「深い拡大を計算中 37%」（1 % 刻みで変わったときだけ）
     viewer.onDeepProgress = (st) => {
-      const next = st ? { pct: st.progress === null ? null : Math.floor(st.progress * 100), done: st.done, ms: st.ms, red: st.red } : null
+      const next = st ? { pct: st.progress === null ? null : Math.floor(st.progress * 100), done: st.done, ms: st.ms, red: st.red, plain: st.plain } : null
       const p = deepProgress
-      if (!next || !p || next.pct !== p.pct || next.done !== p.done || next.red !== p.red) deepProgress = next
+      if (!next || !p || next.pct !== p.pct || next.done !== p.done || next.red !== p.red || next.plain !== p.plain) deepProgress = next
     }
     // 自動の判定で画素ごとの描き方をやめ、メッシュに回したとき（端末・測った速さ・打ち切り）: 式の ⚙ に理由を出す
     viewer.onGpuFallback = (id, reason) => {
@@ -486,6 +490,35 @@
   let pickSeq = 0
   /** フラクタルの図（脱出時間・ニュートン法・収束・敷き詰め）を押して札を出した所（画面の座標）。視点を動かしたら・同じ所を押したら札を消す */
   let fractalPickAt: { id: number; x: number; y: number } | null = null
+  /**
+   * 押した点の札を出した行と、そのときの式・定義・使うパラメータの値の目印（#262）。目印の変わった描き直しが届いたら、
+   * フラクタルの図は同じ点で数え直し（redo）、ほかは札を消す（押した注目する点なら、届いた点の同じ種類の一番近い点に出し直す）
+   */
+  let pickLabelFor: { id: number; key: string; redo?: () => void } | null = null
+  /** 札の値が変わりうるものの目印（式・定義・その行が使うパラメータの値・脱出半径・媒介変数の範囲） */
+  function pickKey(item: PlotItem, req: PlotRequest | undefined): string {
+    if (!req) return ''
+    const used: Record<string, ParamValue> = {}
+    for (const n of item.usedParams) if (n in req.params) used[n] = req.params[n]
+    return JSON.stringify([req.source, req.definitions, used, req.fractal ?? null, req.ranges])
+  }
+  /** 札を出した行の描き直しが届いた: 目印が変わっていれば数え直すか、札を消す（#262） */
+  function pickLabelArrived(item: PlotItem, req: PlotRequest) {
+    const p = pickLabelFor
+    if (!p || p.id !== item.id || !viewer?.pickShown) return
+    const key = pickKey(item, req)
+    if (key === p.key) return
+    p.key = key
+    if (p.redo) return p.redo()
+    pickLabelFor = null
+    pickSeq++
+    snapTo = null
+    // 押した注目する点（極値・零点など）は、頼み直した点が届いたら同じ種類の一番近い点に札を出し直す（断面の位置を動かしたときと同じ）
+    if (flat && pressedPoi && pressedPoi.id === item.id) poiSliceRepick = pressedPoi
+    pressedPoi = null
+    viewer.showPick(null)
+    if (flat && pickedId === item.id) viewer.selectRow(item.id)
+  }
   /** 選んだ行の注目する点を、画面の中で上限（100 個。D13）で切った（札に「多すぎるので途中まで」。相手との交点を切ったときも） */
   let poiCut = false
   /** 選んだ行と相手の行の重なり（最後に届いた注目する点の付けたし。文書 15 の PI4・D14） */
@@ -503,6 +536,7 @@
     poiCut = false
     poiPartnerInfo = []
     fractalPickAt = null
+    pickLabelFor = null
     viewer?.showPick(null)
   }
 
@@ -768,7 +802,7 @@
         return
       }
       if (juliaItem?.id === item.id) setJuliaC(item, [r.point[0], r.point[1]])
-      const seq = ++pickSeq
+      let seq = ++pickSeq
       fractalPickAt = r.screen ? { id: item.id, x: r.screen[0], y: r.screen[1] } : null
       const pt: [number, number, number] = [...r.point]
       pressedPoi = null
@@ -817,6 +851,15 @@
         show(Math.abs(v.nu - v.n) < 1e-9 ? `n = ${v.n}` : `n = ${v.n}（ν = ${v.nu.toFixed(2)}）`)
       }
       run()
+      // パラメータ（c のスライダー・行の書き換え）・式が変わった描き直しが届いたら、同じ点で数え直す（#262）
+      pickLabelFor = {
+        id: item.id,
+        key: pickKey(item, poiBase.get(item.id)),
+        redo: () => {
+          seq = ++pickSeq
+          run()
+        },
+      }
       return
     }
     // 3D のフラクタル（文書 3 の I3）を押した: 当たった点と、光線の歩数（マンデルバルブはその点の脱出までの回数も）
@@ -827,6 +870,7 @@
       const d = r.de
       const note = d.kind === 1 ? `${d.n} 回で脱出（N = ${d.max}）・光線 ${d.steps} 歩` : `光線 ${d.steps} 歩で当たった`
       viewer?.showPick(pt, pointLabel(item, pt, undefined, undefined, true, [], [note]), item.color, item.id, null)
+      pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)) }
       return
     }
     // 選んだ行の曲線を押した: 重なっている相手（PI4・D14）の曲線が 2 px 以内なら「式 3 と重なっている」
@@ -854,6 +898,7 @@
     const fixed = viewer?.handlesOf(item.id).map(fixedNote).find((t) => t !== null)
     if (fixed) overlapNotes = [...overlapNotes, fixed]
     show()
+    pickLabelFor = { id: item.id, key: pickKey(item, poiBase.get(item.id)) }
     if (r.poi !== undefined) return
     // 陰関数・媒介変数の曲線と曲面・軌跡なら、式の上の正確な点に戻す（文書 6 の N4。画面のスレッドの WASM で 1 点だけ）。
     // 寄せた点が押した点から 3 画素より遠い（別の枝へ飛んだ）・戻せない式なら、下の陽関数の道へ
@@ -1383,7 +1428,9 @@
       if (m !== undefined && m !== items[k].id) items[k].mapCoord = m
     })
     draftItem = newItem('')
-    domain = s.domain
+    // 描けない大きさの表示範囲（#268。10³⁸ 以上の端）は、既定の範囲で開いて理由を出す（⚙ の表示範囲の欄の下）
+    if (drawableDomain(s.domain)) domain = s.domain
+    else domainError = `${domainTooBig()}。既定の範囲で開きました`
     // 数でない値（壊れた・別の版の保存データ）は、今の値のままにする
     const num = (v: unknown, now: number) => (typeof v === 'number' && Number.isFinite(v) ? v : now)
     resolution = num(s.resolution, resolution)
@@ -1830,7 +1877,7 @@
   /** 画面のスレッドの WASM が使えるか（中心の桁をそろえて出す。開いた直後はまだ） */
   let deepWasm = $state(false)
   /** 深い拡大を GPU で描く進み具合（文書 3 の K3。Viewer の onDeepProgress。層が無ければ null） */
-  let deepProgress = $state.raw<{ pct: number | null; done: boolean; ms: number; red: number } | null>(null)
+  let deepProgress = $state.raw<{ pct: number | null; done: boolean; ms: number; red: number; plain: boolean } | null>(null)
   /** ?debug=1: リベースの回数が 1,000 を超えた画素を数えて出す（Viewer が赤く塗る） */
   const deepDebug = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1'
   /** 深い拡大の枠の進み具合の行（深い拡大の間はいつも 1 行。行が出たり消えたりして枠の高さが変わらないように） */
@@ -2872,6 +2919,8 @@
       item.valuePaint = undefined
       // 点の群の軌道を入れる場所が取れない（文書 3 の F5 の決めたこと 3）: 点の数を前の値に戻して、理由を出して頼み直す
       if (/点の(軌道|行き着く根)を入れる場所が取れません/.test(res.error) && iterateFailed(item, res.error.replace(/。点の数を減らしてください$/, ''))) return
+      // IFS の点を入れる場所が取れない（上限は置かない）: 点の数を前の値に戻して、理由を出して頼み直す
+      if (res.error.startsWith('IFS の点を入れる場所が取れません') && ifsFailed(item, res.error)) return
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
@@ -2902,6 +2951,8 @@
     if (item.showSequenceTable && item.latex === inputLatex) item.sequenceTable = res.sequenceTable
     item.usedParams = res.usedParams
     item.usedDefs = res.usedDefs
+    // 押した点の札の値が古くなった（パラメータ・式が変わった）: 数え直すか消す（#262）
+    if (!res.mesh.transformOnly) pickLabelArrived(item, req)
     fractalDefsChanged()
     // 定理の相手側の値（文書 11 の BD7）: 行の値が出るたびに予定し直す（動かしている間は薄く、止まってから計算する）
     if (item.latex === inputLatex) updatePartner(item)
@@ -5579,16 +5630,37 @@
     schedule(item, 0)
   }
 
-  /** IFS のカオス・ゲームの点の数を変えたとき（文書 3 の I1。計算し直す） */
+  /** IFS のカオス・ゲームの点の数を変えたとき（文書 3 の I1。計算し直す）。前の値を覚えて、描けなければ戻す */
   function setIfsPoints(item: PlotItem, n: number | undefined) {
+    // 同じ数（欄の change が 2 回来たときなど）なら何もしない（前の値を今の値で上書きしない）
+    if (savedIfsPoints(n) === item.ifsPoints) return
+    ifsPrevPoints.set(item.id, item.ifsPoints)
+    item.ifsNote = undefined
     item.ifsPoints = savedIfsPoints(n)
     schedule(item, 0)
   }
+  /** 点の数を変える前の値（undefined は既定）。入れる場所が取れない・WebGL の文脈が失われたときに戻す */
+  const ifsPrevPoints = new Map<number, number | undefined>()
+  /**
+   * IFS の点を描けなかった（計算エンジンで入れる場所が取れない・WebGL の文脈が失われた）: 点の数を前の値に戻して理由を出す
+   * （上限は置かないので、利用者の機械で取れなかったときだけ戻す。2026-12-11 に利用者が決めた）。戻す値が無い・今と同じなら false
+   */
+  function ifsFailed(item: PlotItem, reason: string): boolean {
+    if (!ifsPrevPoints.has(item.id)) return false
+    const prev = ifsPrevPoints.get(item.id)
+    ifsPrevPoints.delete(item.id)
+    if (prev === item.ifsPoints) return false
+    item.ifsPoints = prev
+    item.error = undefined
+    item.ifsNote = `${reason}。点の数を ${(prev ?? 100_000).toLocaleString()} に戻しました`
+    schedule(item, 0)
+    return true
+  }
 
-  /** 保存した IFS の点の数（1,000〜1,000,000 の整数。既定の 100,000・壊れた値は無し。文書 3 の I1） */
+  /** 保存した IFS の点の数（1 以上の整数。上限は置かない。既定の 100,000・壊れた値は無し。文書 3 の I1） */
   function savedIfsPoints(n: unknown): number | undefined {
     if (typeof n !== 'number' || !Number.isFinite(n)) return undefined
-    const k = Math.min(1_000_000, Math.max(1000, Math.round(n)))
+    const k = Math.max(1, Math.round(n))
     return k === 100_000 ? undefined : k
   }
 
@@ -8299,8 +8371,17 @@
     ][cut.axis],
   )
 
+  /** 描けない大きさの表示範囲の理由（#268。DOMAIN_DRAW_MAX = 10³⁸） */
+  function domainTooBig(): string {
+    return '表示範囲の端が大きすぎて描けません（GPU の 32 ビットの数で描くので、端は 10³⁸ より小さくしてください）'
+  }
   function setBound(key: keyof Domain, value: number) {
     if (!Number.isFinite(value)) return
+    // 描けない大きさ（#268）: 値を入れずに前の値のまま、理由を出す（上限で切って別の値にはしない）
+    if (Math.abs(value) >= DOMAIN_DRAW_MAX) {
+      domainError = `${domainTooBig()}。前の値 ${domain[key]} のままにしました`
+      return
+    }
     domain[key] = value
     if (domain.xmin >= domain.xmax || domain.ymin >= domain.ymax || domain.zmin >= domain.zmax) {
       domainError = '最小値は最大値より小さくしてください'
@@ -8761,6 +8842,12 @@
     <!-- マンデルブロ集合の点 c のジュリア集合の小窓（文書 3 の F4）: 図そのものは Viewer が右下に描く。ここは枠・c の値・閉じるボタンと、
          小窓の中のホイール（拡大縮小）・ダブルクリック（元の範囲）を受ける（グラフの視点には渡さない） -->
     <!-- 深い拡大（文書 3 の K1）: 幅・中心・ほかの式を描かない説明。図の上の操作はグラフに通す（押せる物は置かない） -->
+    {#if !deepText && deepProgress?.plain && !deepProgress.done}
+      <!-- 回数 N の多い脱出時間の図を、ふつうの画面で少しずつ描いている間（文書 8 の区切り。深い拡大の枠と同じ所。押せる物は置かない） -->
+      <div class="deep-view" role="status">
+        <div class="deep-progress">回数 N が多いので少しずつ描いています {deepProgress.pct ?? 0}%</div>
+      </div>
+    {/if}
     {#if deepText}
       <div class="deep-view" role="status">
         <div class="deep-head">深い拡大<span class="deep-width">幅 {deepText.width}</span>{#if deepText.iter}<span class="deep-width">{deepText.iter}</span>{/if}</div>

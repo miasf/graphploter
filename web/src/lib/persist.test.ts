@@ -1,5 +1,5 @@
 // persist.ts のテスト（保存データ・共有リンクの 2D の画面。文書 10 の VW4）。実行: npm test
-import { decodeState, encodeState, isState, type SavedState } from './persist.ts'
+import { decodeState, drawableDomain, encodeState, isState, type SavedState } from './persist.ts'
 import { loadGraph, saveGraph, useStore } from './library.ts'
 
 function ok(cond: boolean, msg: string) {
@@ -80,6 +80,13 @@ const view = { cx: 1.9937718294715, cy: -0.0123456789012345, height: 0.021337000
   const solidBack = (await decodeState(await encodeState(solid))) as SavedState
   ok(isState(solidBack), '立体の描き方の共有リンク')
   check(solidBack.items, solid.items)
+
+  // 描ける表示範囲（#268）: 端が 10³⁸ 未満。10²⁰⁰・10³⁰⁸ は描けない（共有リンクは既定の範囲で開く）
+  const box = { xmin: -10, xmax: 10, ymin: -10, ymax: 10, zmin: -6, zmax: 6 }
+  ok(drawableDomain(box), '既定の範囲は描ける')
+  ok(drawableDomain({ ...box, xmax: 1e37 }), '10³⁷ は描ける')
+  ok(!drawableDomain({ ...box, xmax: 1e200 }), '10²⁰⁰ は描けない')
+  ok(!drawableDomain({ ...box, zmin: -1e308 }), '−10³⁰⁸ は描けない')
 
   console.log('persist.test.ts: ok')
 }

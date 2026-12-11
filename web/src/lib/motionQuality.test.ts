@@ -1,5 +1,5 @@
 // motionQuality.ts のテスト。実行: npm test
-import { KEEP_FULL_TRIANGLES, MotionQuality, motionModeOf, pickLod, stageList } from './motionQuality.ts'
+import { KEEP_FULL_TRIANGLES, MotionQuality, fractalSampleCount, motionModeOf, pickLod, stageList } from './motionQuality.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -37,6 +37,15 @@ check('基準 2 の段階', stageList(2, true).map((s) => [s.lod, s.ratio]), [
 check('基準 1 では同じ描き方の段階をまとめる', stageList(1, true).length, 6)
 check('粗い版が無ければ画素密度だけ', stageList(1, false).map((s) => s.ratio), [1, 0.75, 0.55, 0.4, 0.3])
 check('軽さ優先: 光線の面はどの段階でも動かしている間は軽く', stageList(2, true, 'light').every((s) => s.ray), true)
+// 2D の脱出時間の図の画素の中の点（Q10 の後に利用者が決めた）: keep では遅いときの段階だけ 1 点、止まっていれば 4 点、full は下げない
+{
+  const keep = stageList(1, false, 'keep', true)
+  check('脱出時間の図: keep の段階 0 は動かしても 4 点', fractalSampleCount(true, keep[0]), 4)
+  check('脱出時間の図: keep の遅いときの段階は 1 点', fractalSampleCount(true, keep[1]), 1)
+  check('脱出時間の図: 止まっていれば 4 点', fractalSampleCount(false, keep[1]), 4)
+  check('脱出時間の図: light は動かしている間 1 点', stageList(1, false, 'light', true).map((s) => fractalSampleCount(true, s)).every((n) => n === 1), true)
+  check('脱出時間の図: full は下げない', stageList(1, false, 'full', true).map((s) => fractalSampleCount(true, s)), [4])
+}
 // くっきり（既定。2026-12-08）: 画素密度も粗い版も使わない。光線の面がある場面だけ、光線を軽くする段階が 1 つ
 check('くっきり: 光線の面が無ければ段階 0 だけ', stageList(2, true, 'keep'), [{ lod: false, ratio: 2, ray: false }])
 check('くっきり: 光線の面があれば光線だけ軽く', stageList(2, true, 'keep', true), [{ lod: false, ratio: 2, ray: false }, { lod: false, ratio: 2, ray: true }])

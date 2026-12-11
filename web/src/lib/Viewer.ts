@@ -8,15 +8,15 @@ import { LineMaterial, type LineMaterialParameters } from 'three/examples/jsm/li
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
-import { besideAxis, clampZoom, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
+import { besideAxis, clampZoom, labelSpot, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
 import { flatCameraDistance, flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
-import { MotionQuality, pickLod, type MotionMode, type Stage } from './motionQuality'
+import { MotionQuality, fractalSampleCount, pickLod, type MotionMode, type Stage } from './motionQuality'
 import { SurfaceTransparency } from './SurfaceTransparency'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
-import { fractalMaterial, fractalTex, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalInfo, type FractalUniforms } from './fractalMaterial'
+import { fractalMaterial, fractalTex, needsNewFractalMaterial, setFractalLook, setFractalUniforms, wantsProgressive, type FractalInfo, type FractalUniforms } from './fractalMaterial'
 import { needsPaint, pointColors } from './fractalColor'
 import { setTilingLook, setTilingUniforms, tilingMaterial, type TilingUniforms } from './tilingMaterial'
 import { iterateMaterial, iterateTexture, needsNewIterateMaterial, setIterateGrid, setIterateInfo, setIterateLook, type IterateUniforms } from './iterateMaterial'
@@ -47,7 +47,7 @@ import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
-import { DeepGpu, type DeepStats, type PixelMap } from './deepGpu.ts'
+import { DeepGpu, PLAIN_PROGRESSIVE_ITER, type DeepStats, type PixelMap } from './deepGpu.ts'
 import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, setDePaint, type DeInfo, type DeUniforms } from './deMaterial'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
@@ -633,6 +633,8 @@ export class Viewer {
       for (const id of this.iterates.keys()) this.onIterateFail?.(id, 'WebGL の文脈が失われました', true)
       // 深い拡大の GPU（文書 3 の K3）: 1 コマの回数の上限を半分にして、戻ったら描き直す
       for (const f of this.fractals.values()) f.deep?.lost()
+      // IFS の点の数（文書 3 の I1。上限なし）など、画面の側で戻すもの
+      this.onContextLost?.()
     })
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
       this.dirty = true
@@ -1580,7 +1582,9 @@ export class Viewer {
       padding: '4px 9px',
       borderRadius: '6px',
       font: '13px/1.4 var(--mono, monospace)',
-      whiteSpace: 'pre',
+      // 改行は残し、図の幅に収まらない長い行だけ折り返す（#272。幅の上限は placeLabel が図の幅に合わせる）
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
       background: 'var(--panel, #fff)',
       color: 'var(--text, #222)',
       border: '1px solid var(--border-strong, #ccc)',
@@ -1707,7 +1711,10 @@ export class Viewer {
     if (this.hoverLabel && this.hoverAt) this.placeLabel(this.hoverLabel, this.toWorld(this.hoverAt.clone()))
   }
 
-  /** 札 l を、点 at の右上に置く（右上に置けなければ左・下にずらす。画面の外なら隠す） */
+  /**
+   * 札 l を、点 at の右上に置く（右上に置けなければ左・下にずらす。画面の外なら隠す）。
+   * 左右どちらにも収まらない長い札は、図の中に収まるように端に寄せる（点の上か下に置くので点は隠さない）。図より広い行は折り返す（#272）
+   */
   private placeLabel(l: HTMLDivElement, at: THREE.Vector3) {
     if (l.hidden) return
     const q = this.toScreen(at)
@@ -1716,11 +1723,12 @@ export class Viewer {
       return
     }
     l.style.visibility = 'visible'
+    const pad = 4
+    const maxW = `${Math.max(120, Math.floor(this.viewW - 2 * pad))}px`
+    if (l.style.maxWidth !== maxW) l.style.maxWidth = maxW
     const w = l.offsetWidth
     const h = l.offsetHeight
-    // 右上に置けなければ、左・下にずらす
-    const x = q.x + 12 + w > this.viewW ? q.x - 12 - w : q.x + 12
-    const y = q.y - 12 - h < 0 ? q.y + 12 : q.y - 12 - h
+    const { x, y } = labelSpot(q.x, q.y, w, h, this.viewW, this.viewH, pad)
     l.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
   }
 
@@ -2052,9 +2060,12 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** 脱出時間の図の、画素の中の点の数: 止まっているときは 2 × 2 の 4 点の平均、視点・スライダーを動かしている間は中心の 1 点（F2） */
+  /**
+   * 脱出時間の図の、画素の中の点の数: 2 × 2 の 4 点の平均。視点・スライダーを動かしている間に、今の段階が軽くする段階なら中心の 1 点（F2）。
+   * 既定（keep）では測ったコマが遅いときだけ軽くする（光線の層と同じ。Q10 の後に利用者が決めた。前は設定に関係なく動かしている間ずっと 1 点）
+   */
   private fractalSamples(): number {
-    return this.camMoving || this.busy ? 1 : 4
+    return fractalSampleCount(this.camMoving || this.busy, this.motionStage())
   }
 
   /**
@@ -2118,7 +2129,9 @@ export class Viewer {
     const size = (p: (typeof shown)[number]) => (p.geo.index?.count ?? p.geo.getAttribute('position')?.count ?? 0) / 3
     const pick = pickLod(shown.map(size), shown.map((p) => !!p.geo.userData.lod))
     this.lodPlots = new Set(shown.filter((_, k) => pick[k]))
-    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, !this.flat && (this.gpu3d.size > 0 || this.des.size > 0))
+    // 光線の層（3D）と脱出時間の図（2D）は、遅いときだけ軽くする段階を持つ（脱出時間の図は画素の中の点 4 → 1。2026-12-11 に利用者が決めた）
+    const light = this.flat ? this.fractals.size > 0 : this.gpu3d.size > 0 || this.des.size > 0
+    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, light)
   }
 
   /** 動かしている間の画質の設定（keep・light・full。motionQuality.ts の MotionMode） */
@@ -2479,7 +2492,7 @@ export class Viewer {
       if (p.kind === 'surface' && p.group.children[0] && (p.group.children[0] as THREE.Mesh).geometry !== p.geo) cut |= 2
     }
     if (this.renderer.getPixelRatio() < this.basePixelRatio) cut |= 4
-    if (fractals > 0) cut |= 8
+    if (fractals > 0 && this.motionStage().ray) cut |= 8
     if (this.busy) for (const g of this.gpu3d.values()) if (g.ready && g.heavy) cut |= 16
     return cut
   }
@@ -5318,6 +5331,8 @@ export class Viewer {
   }
 
   private syncFractalInfo(id: number, info: FractalInfo | undefined, style: PlotStyle | undefined) {
+    // 回数 N が多い図は、ふつうの画面でも深い拡大と同じ形で少しずつ描く（1 コマで回し切ると GPU の時間切れ。文書 8 の区切り）
+    if (info && wantsProgressive(info, this.deepGpuOk(), PLAIN_PROGRESSIVE_ITER)) info = { ...info, progressive: true }
     if (info && this.wantsMotion(info, style)) {
       this.removeFractal(id)
       this.syncIterate(id, info, style)
@@ -5362,6 +5377,7 @@ export class Viewer {
     m.visible = this.styles.get(id)?.visible !== false
     const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, tex: fractalTex(info), paint, key, ready: false, shown: m.visible }
     this.fractals.set(id, layer)
+    this.sceneChanged = true
     this.syncDeep(layer, info, d)
     // 組み立ては裏で（KHR_parallel_shader_compile）。終わったらシーンに入れる
     const show = () => {
@@ -5412,6 +5428,7 @@ export class Viewer {
     ;(f.mat.uniforms as FractalUniforms).uPalTex.value?.dispose()
     f.mat.dispose()
     this.fractals.delete(id)
+    this.sceneChanged = true
     this.dirty = true
   }
 
@@ -5438,7 +5455,9 @@ export class Viewer {
 
   /** 届いた図に深い拡大の材料があれば、GPU の層を作る・材料を入れ替える（無ければ捨てる） */
   private syncDeep(layer: FractalLayer, info: FractalInfo, d: { xmin: number; xmax: number; ymin: number; ymax: number }) {
-    if (!info.deep) {
+    // 深い拡大の材料か、ふつうの画面で少しずつ描く図（計算エンジンの GLSL で z を回す）
+    const src = info.deep ?? (info.progressive ? { plain: true as const, glsl: info.glsl, values: info.values } : null)
+    if (!src) {
       this.dropDeep(layer)
       return
     }
@@ -5462,7 +5481,7 @@ export class Viewer {
       this.root.add(om)
       layer.mesh.visible = false
     }
-    layer.deep.setSource(info.deep, { maxIter: info.maxIter, radius: info.radius, degree: info.degree })
+    layer.deep.setSource(src, { maxIter: info.maxIter, radius: info.radius, degree: info.degree })
     this.dirty = true
   }
 
@@ -5906,6 +5925,8 @@ export class Viewer {
   onGpuFallback: ((id: number, reason: string) => void) | null = null
   /** 描画の土台（WebGL）が失われて、戻ったとき */
   onContextRestored: (() => void) | null = null
+  /** WebGL の文脈が失われたとき（画面が、変えたばかりの点の数を前の値に戻す） */
+  onContextLost: (() => void) | null = null
   private onVisible = () => {
     if (document.visibilityState === 'visible') this.dirty = true
   }

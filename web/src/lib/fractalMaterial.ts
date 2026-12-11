@@ -10,7 +10,8 @@
  * - 画素 → 平面の座標は gpu2dMaterial.ts と同じ uQ0・uC・uDx・uDy（拡大縮小・移動で作り直さない。gpu2dMesh が描くたびに入れる）
  * - 回数の上限 N・脱出半径 R・次数 d・スライダー（uParam）は uniform。c のスライダー・N・R を変えても GLSL を作り直さない。
  *   色の周期・ずれ・内側の色も uniform（計算し直さない）
- * - 画素の中の点の数 uSamples: 止まっているときは 4（2 × 2 の平均）、動いている間は 1（Viewer の applyQuality）
+ * - 画素の中の点の数 uSamples: 止まっているときは 4（2 × 2 の平均）、動いている間も既定（keep）では 4 で、測ったコマが遅いときだけ 1
+ *   （motionQuality.ts の fractalSampleCount。Viewer の applyQuality）
  * - GLSL に移せない式は、計算エンジンが CPU で作った予備の画像（ν の画像）を同じ色の作り方で塗る（#define F_TEXTURE）
  *
  * ニュートン法の図（文書 3 の F3。#define F_NEWTON）: 同じ fStart（z₀ = q）・fStep（z − f/f′）で z₀, z₁, … を調べ、
@@ -82,6 +83,11 @@ export interface FractalInfo {
   trap0?: [number, number]
   /** 深い拡大を GPU の摂動法で描く材料（文書 3 の K3。deepGpu.ts が計算し、この材質は計算した ν の画像を予備の画像と同じく塗る） */
   deep?: import('./deepGpu.ts').DeepSource
+  /**
+   * 回数 N が多いので、ふつうの画面でも少しずつ描く（文書 8 の区切り。Viewer が付ける。deepGpu.ts の PlainSource）。
+   * 材質は深い拡大と同じく、計算した ν の画像を塗る（1 コマで全部の回数を回すと GPU の時間切れで WebGL の文脈が失われるため）
+   */
+  progressive?: boolean
   /** 敷き詰め {p, q} の基本の三角形と鏡（文書 3 の Y1。kind 'tiling'。tilingMaterial.ts） */
   tiling?: import('./tilingInfo.ts').TilingInfo
 }
@@ -377,9 +383,17 @@ export function needsNewFractalMaterial(old: { glsl: string; kind?: FractalInfo[
   return !old || old.glsl !== info.glsl || old.kind !== info.kind || (old.tex ?? !old.glsl) !== fractalTex(info)
 }
 
-/** 予備の画像を塗る材質になるか（GLSL が空か、予備の画像がある。深い拡大を GPU で描くとき（K3）も、計算した ν の画像を塗る） */
+/** 予備の画像を塗る材質になるか（GLSL が空か、予備の画像がある。深い拡大を GPU で描くとき（K3）・少しずつ描くときも、計算した ν の画像を塗る） */
 export function fractalTex(info: FractalInfo): boolean {
-  return !info.glsl || !!info.raster || !!info.deep
+  return !info.glsl || !!info.raster || !!info.deep || !!info.progressive
+}
+
+/**
+ * ふつうの画面の脱出時間の図を少しずつ描くか（回数 N が PLAIN_PROGRESSIVE_ITER 以上の、GPU で描ける脱出時間の図。浮動小数点のテクスチャに描けるときだけ）。
+ * ニュートン法・収束の図（N が小さい）と、予備の画像・深い拡大の図は今までどおり
+ */
+export function wantsProgressive(info: FractalInfo, floatTargets: boolean, threshold: number): boolean {
+  return floatTargets && !info.kind && !!info.glsl && !info.raster && !info.deep && info.maxIter >= threshold
 }
 
 /** 計算エンジンが返した回数の上限・脱出半径・次数・スライダーの値（と予備の画像）を uniform にする（GLSL は作り直さない） */

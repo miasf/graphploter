@@ -30,7 +30,7 @@
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
-  import { FRACTAL_RADIUS_MAX, FRACTAL_RADIUS_MIN, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
+  import { FRACTAL_RADIUS_MIN, FRACTAL_RADIUS_SMOOTH, IFS_WARN_POINTS, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
   import FractalPaint from './FractalPaint.svelte'
   import DePaint from './DePaint.svelte'
   import PaletteStrip from './PaletteStrip.svelte'
@@ -3017,13 +3017,12 @@
               <input
                 type="number"
                 min={FRACTAL_RADIUS_MIN}
-                max={FRACTAL_RADIUS_MAX}
                 step="any"
                 value={fractalRadius(item.fractal)}
                 aria-label="脱出半径 R"
                 onchange={(e) => {
                   const r = e.currentTarget.valueAsNumber
-                  if (Number.isFinite(r)) onFractal({ radius: Math.min(FRACTAL_RADIUS_MAX, Math.max(FRACTAL_RADIUS_MIN, r)) })
+                  if (Number.isFinite(r)) onFractal({ radius: Math.max(FRACTAL_RADIUS_MIN, r) })
                 }}
               />
             </div>
@@ -3045,7 +3044,7 @@
               <input type="range" min="2" max="256" step="1" value={look.period} aria-label="色の周期（何回で色相の環を 1 周するか）"
                 oninput={(e) => onFractal({ period: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={look.period} label="色の周期" suffix=" 回" min={0.1} max={100000} onChange={(v) => onFractal({ period: v })} />
+                <EditableValue chars={5} value={look.period} label="色の周期" suffix=" 回" min={0.1} onChange={(v) => onFractal({ period: v })} />
               </span>
             </div>
             <div class="row wrap">
@@ -3066,6 +3065,9 @@
               脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します。
               深い拡大（幅 10⁻¹² より細かい）では、回数を max(N, 64(1 + log₂(3/幅))) まで増やします（幅 10⁻¹⁰⁰ で 21,426 回。切ると N のまま）
             </p>
+            {#if fractalRadius(item.fractal) > FRACTAL_RADIUS_SMOOTH}
+              <p class="hint">脱出半径が 10⁹ を超えています。GPU の 32 ビットの数では |z|² があふれて、色のなめらかさが一部なくなることがあります</p>
+            {/if}
             {#if item.fractal?.zoom}
               {@const z = item.fractal.zoom}
               <p class="hint">
@@ -3118,7 +3120,7 @@
               <input type="range" min="1" max="64" step="1" value={look.fade} aria-label="明るさの減り方（何回で明るさが半分になるか）"
                 oninput={(e) => onFractal({ fade: e.currentTarget.valueAsNumber })} />
               <span class="value">
-                <EditableValue chars={5} value={look.fade} label="明るさが半分になる回数" suffix=" 回" min={0.1} max={100000} onChange={(v) => onFractal({ fade: v })} />
+                <EditableValue chars={5} value={look.fade} label="明るさが半分になる回数" suffix=" 回" min={0.1} onChange={(v) => onFractal({ fade: v })} />
               </span>
             </div>
             <!-- 色の付け方（文書 3 の F8）: 塗り方（根ごと・収束の回数だけ）・配色・写し方・領域の種類 -->
@@ -3215,19 +3217,18 @@
               点の数
               <input
                 type="number"
-                min="1000"
-                max="1000000"
+                min="1"
                 step="10000"
                 value={item.ifsPoints ?? 100000}
                 aria-label="IFS のカオス・ゲームの点の数"
                 onchange={(e) => {
                   const n = Math.round(e.currentTarget.valueAsNumber)
-                  if (Number.isFinite(n)) onIfsPoints(Math.min(1000000, Math.max(1000, n)))
+                  if (Number.isFinite(n) && n >= 1) onIfsPoints(n)
                 }}
               />
             </label>
             <p class="hint">
-              写像を、ヤコビ行列式の大きさに比例した確率（最小 1%）で選んでは当てた点を何個描くか（1,000〜1,000,000。既定 100,000）。
+              写像を、ヤコビ行列式の大きさに比例した確率（最小 1%）で選んでは当てた点を何個描くか（既定 100,000。上限はありません）。
               乱数の種は決めてあるので、同じ式なら同じ点になります
             </p>
             {#if onFractal}
@@ -3257,6 +3258,12 @@
                 写像 k（m 個の中の 0〜m − 1 番）を当てるたびに、色の位置を s ← (s + k/(m − 1))/2 とします（最後に当てた写像ほど重い）。
                 同じ写像の像の部分が近い色になり、その中の小さな像ごとに色が少しずつずれます
               </p>
+            {/if}
+            <!-- 重い点の数の知らせ・戻したときの理由（止めない。押した欄より下の最後に出すので、欄の位置は動かない） -->
+            {#if item.ifsNote}
+              <p class="hint">{item.ifsNote}</p>
+            {:else if (item.ifsPoints ?? 0) > IFS_WARN_POINTS}
+              <p class="hint">点が 100 万を超えています。重くなることがあります</p>
             {/if}
           {/if}
           {#if onDimension && (item.dimensionAvailable || item.dimension)}

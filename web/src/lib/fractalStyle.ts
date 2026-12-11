@@ -13,9 +13,13 @@ import type { FractalOptions, FractalZoom } from './types'
 /** 既定: 脱出半径 256（なめらかな色のむらが少ない）・色相の環を 32 回で 1 周・ずれ 0・内側は黒・ニュートン法は 8 回で明るさが半分 */
 export const FRACTAL_DEFAULTS = { radius: 256, period: 32, shift: 0, inside: '#000000', fade: 8 } as const
 
-/** 脱出半径の範囲（2 より小さいとマンデルブロ集合の外の点も脱出しない。大きすぎると 32 ビットの |z|² があふれる） */
+/** 脱出半径の下限（2 より小さいとマンデルブロ集合の外の点も脱出しない） */
 export const FRACTAL_RADIUS_MIN = 2
-export const FRACTAL_RADIUS_MAX = 1e6
+/**
+ * 脱出半径に上限は置かない（2026-12-11 に利用者が決めた。前は 10⁶）。これより大きいと、GPU の 32 ビットの数で次の |z|² ≈ R⁴ があふれ、
+ * その点はなめらかにしない整数の回数で塗る（脱出の判定はできる）ので、⚙ に一言出す
+ */
+export const FRACTAL_RADIUS_SMOOTH = 1e9
 
 export interface FractalLook {
   period: number
@@ -36,9 +40,9 @@ export function fractalLook(o: FractalOptions | undefined): FractalLook {
   }
 }
 
-/** 計算エンジンに渡す脱出半径（範囲の外は端に寄せる。無ければ既定） */
+/** 計算エンジンに渡す脱出半径（2 より小さければ 2。上限は無い。無ければ既定） */
 export function fractalRadius(o: FractalOptions | undefined): number {
-  return num(o?.radius) ? Math.min(FRACTAL_RADIUS_MAX, Math.max(FRACTAL_RADIUS_MIN, o.radius)) : FRACTAL_DEFAULTS.radius
+  return num(o?.radius) ? Math.max(FRACTAL_RADIUS_MIN, o.radius) : FRACTAL_DEFAULTS.radius
 }
 
 /** 保存データの設定を読む（使える項目だけ残す。既定と同じ値・使えない値は落とす。全部無ければ undefined） */
@@ -112,6 +116,8 @@ export function juliaPoint(v: unknown): [number, number] | undefined {
 export const ITERATE_DEFAULT_GRID = 256
 /** 点の数がこれを超えたら「重くなることがあります」と一言出す（止めない。決めたこと 3） */
 export const ITERATE_WARN_POINTS = 1_000_000
+/** IFS のカオス・ゲームの点の数（文書 3 の I1）がこれを超えたら「重くなることがあります」と一言出す（上限は置かない。2026-12-11 に利用者が決めた） */
+export const IFS_WARN_POINTS = 1_000_000
 /** 中心の 10 進の文字列（指数の形は使わない。桁数に上限は付けない） */
 const DECIMAL = /^[+-]?(\d+\.?\d*|\.\d+)$/
 

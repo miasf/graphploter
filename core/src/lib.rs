@@ -3893,7 +3893,7 @@ thread_local! {
     static IFS_POINTS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
 }
 
-/// 次の [`plot`] だけに効く、IFS `ifs(f, g, h)` のカオス・ゲームの点の数（文書 3 の I1）。0 なら既定の 10 万、上限 100 万
+/// 次の [`plot`] だけに効く、IFS `ifs(f, g, h)` のカオス・ゲームの点の数（文書 3 の I1）。0 なら既定の 10 万。上限は置かない（入れる場所が取れなければ誤り）
 #[wasm_bindgen]
 pub fn ifs_style(points: u32) {
     IFS_POINTS.with(|s| s.set(points));
