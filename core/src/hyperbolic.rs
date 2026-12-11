@@ -258,8 +258,10 @@ fn read_value(e: &Expr, params: &Params, usage: &str) -> Result<C, String> {
     Ok(o[0])
 }
 
-/// 点の入力（複素数か組 (x, y)）の値（模型では写さない）
+/// 点の入力（複素数か組 (x, y)）の値（模型では写さない）。名前の点（点の定義の行 `A = (a_1, a_2)`。図の上でドラッグできる点）も、
+/// 先に展開して組として読む（文書 3 の Y3。展開する前は名前のままで、組に見えなかった）
 fn read_complex(e: &Expr, params: &Params, usage: &str) -> Result<C, String> {
+    let e = &crate::expand::expand(e, params)?;
     match e {
         Expr::Tuple(items) if items.len() == 2 => {
             let (x, y) = (read_value(&items[0], params, usage)?, read_value(&items[1], params, usage)?);

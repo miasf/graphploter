@@ -672,3 +672,171 @@ fn tiling_errors() {
     // 大きい p・q にも上限は置かない
     assert!(compile("@tiling(100000, 100000)").is_ok());
 }
+
+// ---- Y3: サンプル（群「双曲幾何」。web/src/lib/samples.ts） ----
+
+/// サンプル 1 つ: 定義の行（点の定義・関数の定義）、スライダー（名前・値・最小・最大）、描く行と値の行（文・上半平面の模型か）。
+/// 文は web の latexToText が作るものと同じ（latex.test.ts で同じ文になることを確かめる）
+struct Y3Sample {
+    name: &'static str,
+    defs: &'static str,
+    sliders: &'static [(&'static str, f64, f64, f64)],
+    rows: &'static [(&'static str, bool)],
+}
+
+const DISK: (f64, f64) = (-0.69, 0.69);
+const ANGLES: &str = "@hangle ((b_1,b_2),(a_1,a_2),(c_1,c_2))+ @hangle ((a_1,a_2),(b_1,b_2),(c_1,c_2))+ @hangle ((a_1,a_2),(c_1,c_2),(b_1,b_2))";
+const UPPER_ANGLES: &str = "@hangle ((l_1,l_2),(k_1,k_2),(m_1,m_2))+ @hangle ((k_1,k_2),(l_1,l_2),(m_1,m_2))+ @hangle ((k_1,k_2),(m_1,m_2),(l_1,l_2))";
+
+const Y3_SAMPLES: &[Y3Sample] = &[
+    Y3Sample {
+        name: "円板の中の三角形",
+        defs: "",
+        sliders: &[("a_1", 0.5, DISK.0, DISK.1), ("a_2", 0.1, DISK.0, DISK.1), ("b_1", -0.4, DISK.0, DISK.1), ("b_2", 0.45, DISK.0, DISK.1), ("c_1", -0.1, DISK.0, DISK.1), ("c_2", -0.6, DISK.0, DISK.1)],
+        rows: &[
+            ("@hpolygon ((a_1,a_2),(b_1,b_2),(c_1,c_2))", false),
+            (ANGLES, false),
+            ("pi -( @hangle ((b_1,b_2),(a_1,a_2),(c_1,c_2))+ @hangle ((a_1,a_2),(b_1,b_2),(c_1,c_2))+ @hangle ((a_1,a_2),(c_1,c_2),(b_1,b_2)))", false),
+        ],
+    },
+    Y3Sample {
+        name: "自己同型で動かす",
+        defs: "T(z)=((z+s_1+s_2i)/(1+(s_1-s_2i)z))\nS(t)=((t+0.5i)/(1+0.5ti))",
+        sliders: &[("s_1", 0.3, DISK.0, DISK.1), ("s_2", 0.2, DISK.0, DISK.1)],
+        rows: &[
+            ("@hline (T(0),T(S(0)))", false),
+            ("@hline (T(0.4),T(S(0.4)))", false),
+            ("@hline (T(-0.4),T(S(-0.4)))", false),
+            ("@hline (T(0.4i),T(iS(0.4)))", false),
+            ("@hline (T(-0.4i),T(iS(-0.4)))", false),
+        ],
+    },
+    Y3Sample { name: "{7, 3}", defs: "", sliders: &[("s_1", 0.0, DISK.0, DISK.1), ("s_2", 0.0, DISK.0, DISK.1)], rows: &[("@tiling (7,3,s_1+s_2i)", false)] },
+    Y3Sample { name: "{4, 5}", defs: "", sliders: &[("s_1", 0.0, DISK.0, DISK.1), ("s_2", 0.0, DISK.0, DISK.1)], rows: &[("@tiling (4,5,s_1+s_2i)", false)] },
+    Y3Sample { name: "{6, 4}", defs: "", sliders: &[("s_1", 0.0, DISK.0, DISK.1), ("s_2", 0.0, DISK.0, DISK.1)], rows: &[("@tiling (6,4,s_1+s_2i)", false)] },
+    Y3Sample { name: "平面 {4, 4}", defs: "", sliders: &[("s_1", 0.0, -1.0, 1.0), ("s_2", 0.0, -1.0, 1.0)], rows: &[("@tiling (4,4,s_1+s_2i)", false)] },
+    Y3Sample { name: "球 {3, 5}", defs: "", sliders: &[("s_1", 0.0, -2.0, 2.0), ("s_2", 0.0, -2.0, 2.0)], rows: &[("@tiling (3,5,s_1+s_2i)", false)] },
+    Y3Sample {
+        name: "{8, 8} と基本の八角形",
+        defs: "{omega} (k)=2^(-((1)/(4)))e^((((2k+1) pi i)/(8)))",
+        sliders: &[],
+        rows: &[("@tiling (8,8)", false), ("@hpolygon ( {omega} (0), {omega} (1), {omega} (2), {omega} (3), {omega} (4), {omega} (5), {omega} (6), {omega} (7))", false)],
+    },
+    Y3Sample {
+        name: "上半平面の三角形",
+        defs: "",
+        sliders: &[("k_1", 0.5, -1.0, 3.0), ("k_2", 1.8, 0.1, 2.5), ("l_1", 2.2, -1.0, 3.0), ("l_2", 0.6, 0.1, 2.5), ("m_1", 0.4, -1.0, 3.0), ("m_2", 0.5, 0.1, 2.5)],
+        rows: &[
+            ("@hline ((k_1,k_2),(l_1,l_2))", true),
+            ("@hpolygon ((k_1,k_2),(l_1,l_2),(m_1,m_2))", true),
+            (UPPER_ANGLES, true),
+            ("pi -( @hangle ((l_1,l_2),(k_1,k_2),(m_1,m_2))+ @hangle ((k_1,k_2),(l_1,l_2),(m_1,m_2))+ @hangle ((k_1,k_2),(m_1,m_2),(l_1,l_2)))", true),
+        ],
+    },
+    Y3Sample { name: "上半平面の {7, 3}", defs: "", sliders: &[], rows: &[("@tiling (7,3)", true)] },
+    Y3Sample { name: "{p, q}", defs: "", sliders: &[("p", 5.0, 3.0, 12.0), ("q", 4.0, 3.0, 12.0)], rows: &[("@tiling (p,q)", false)] },
+    Y3Sample { name: "アポロニウス", defs: "", sliders: &[("n", 5.0, 0.0, 8.0)], rows: &[("@apollonius (n)", false)] },
+];
+
+/// サンプルの 1 行を描く（誤りなら誤りの文）。説明と、値の行なら値
+fn sample_row(defs: &str, src: &str, params: &[(&str, f64)], upper: bool) -> Result<(String, Option<f64>), String> {
+    let model = u32::from(upper);
+    // パラメータの名前は添字の _ を除いたもの（a_1 は a1。画面の param と同じ）
+    let params: Vec<(String, f64)> = params.iter().map(|(n, v)| (n.replace('_', ""), *v)).collect();
+    {
+        let mut ps = graph_core::eval::Params::new();
+        for (n, v) in &params {
+            ps.insert(n.clone(), C::new(*v, 0.0));
+        }
+        let _d = graph_core::expand::install(graph_core::expand::Defs::parse(defs, &ps));
+        set_model(model);
+        let r = graph_core::equation::compile_with(src, &ps, &graph_core::equation::Space::standard());
+        set_model(0);
+        r?;
+    }
+    definitions(defs);
+    graph_core::hyperbolic_style(model);
+    let names = params.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(",");
+    let values: Vec<f64> = params.iter().flat_map(|(_, v)| [*v, 0.0]).collect();
+    let m = plot(
+        src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &[0.0, 1.0], &names, &values, "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+        &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない: {src}"));
+    definitions("");
+    let v = m.values();
+    let value = (v.len() >= 7 && v[0] == 1.0).then(|| v[5]);
+    Ok((m.kind(), value))
+}
+
+/// 完了の条件（Y3）: 群「双曲幾何」のサンプルが全部描け、スライダーを 1 つずつ端（最小・最大）にしても、
+/// 点（2 つのスライダーの組）を範囲の 4 隅に置いても、描く行・値の行が誤りにならない（スライダーの範囲は目安で、
+/// 範囲の外へのドラッグは画面の条件の行で止める。四隅は円板の中 |z| ≈ 0.976）
+#[test]
+fn y3_samples_draw_at_slider_ends() {
+    for s in Y3_SAMPLES {
+        let base: Vec<(&str, f64)> = s.sliders.iter().map(|&(n, v, _, _)| (n, v)).collect();
+        let mut cases = vec![base.clone()];
+        for (k, &(_, _, lo, hi)) in s.sliders.iter().enumerate() {
+            for end in [lo, hi] {
+                let mut c = base.clone();
+                c[k].1 = end;
+                cases.push(c);
+            }
+        }
+        // 点の組（名前が _1・_2 で終わる 2 つ続きのスライダー）を 4 隅に
+        for k in (0..s.sliders.len().saturating_sub(1)).filter(|&k| s.sliders[k].0.ends_with("_1") && s.sliders[k + 1].0.ends_with("_2")) {
+            let ((_, _, x0, x1), (_, _, y0, y1)) = (s.sliders[k], s.sliders[k + 1]);
+            for (x, y) in [(x0, y0), (x0, y1), (x1, y0), (x1, y1)] {
+                let mut c = base.clone();
+                c[k].1 = x;
+                c[k + 1].1 = y;
+                cases.push(c);
+            }
+        }
+        // {p, q} は 4 隅も（{3, 3} は球の正四面体、{12, 12} は頂点が縁に近い双曲）
+        if s.sliders.len() == 2 && s.sliders[0].0 == "p" {
+            for (p, q) in [(3.0, 3.0), (3.0, 12.0), (12.0, 3.0), (12.0, 12.0)] {
+                cases.push(vec![("p", p), ("q", q)]);
+            }
+        }
+        for c in &cases {
+            for &(src, upper) in s.rows {
+                let (kind, value) = sample_row(s.defs, src, c, upper).unwrap_or_else(|e| panic!("{}: {src} が誤り（{c:?}）: {e}", s.name));
+                if src.contains("@hangle") {
+                    let v = value.unwrap_or_else(|| panic!("{}: {src} が値にならない（{c:?}）: {kind}", s.name));
+                    assert!(v.is_finite() && v > 0.0 && v < PI, "{}: {src} = {v}（{c:?}）", s.name);
+                }
+            }
+        }
+    }
+    // 値の確かめ: 円板の三角形の角の和 + 面積 = π。描く行も、名前の点（点の定義の行 A = (a_1, a_2)）を読む（hangle と同じく。
+    // 前は展開する前の名前のままで組に見えず「点は複素数か組 (x, y) で書いてください」だった）。組を直接書いたものと同じ多角形
+    let s = &Y3_SAMPLES[0];
+    let base: Vec<(&str, f64)> = s.sliders.iter().map(|&(n, v, _, _)| (n, v)).collect();
+    let (_, sum) = sample_row(s.defs, ANGLES, &base, false).unwrap();
+    let (_, area) = sample_row(s.defs, s.rows[2].0, &base, false).unwrap();
+    assert!((sum.unwrap() + area.unwrap() - PI).abs() < 1e-12);
+    let named_defs = "A=(a_1,a_2)\nB=(b_1,b_2)\nC=(c_1,c_2)";
+    let (named, _) = sample_row(named_defs, "@hpolygon (A,B,C)", &base, false).unwrap();
+    let (named_sum, _) = sample_row(named_defs, "@hangle (B,A,C)+ @hangle (A,B,C)+ @hangle (A,C,B)", &base, false).unwrap();
+    assert!(!named_sum.starts_with("複素平面"), "{named_sum}");
+    assert_eq!(sample_row(named_defs, "@hline (A,B)", &base, false).unwrap().0, "測地線（ポアンカレ円板）");
+    let (direct, _) = sample_row("", "@hpolygon ((0.5, 0.1), (-0.4, 0.45), (-0.1, -0.6))", &[], false).unwrap();
+    assert_eq!(named, direct);
+    assert!(named.starts_with("双曲多角形（3 角形・角の和 1.724 = 98.78°・面積 1.4175"), "{named}");
+    // {8, 8} の原点の八角形: 8 つの角の和が 2π（1 つの頂点に 8 枚）、面積 (8 − 2)π − 2π = 4π = −2πχ（χ = −2、穴 2 個のトーラス）
+    let (oct, _) = sample_row(Y3_SAMPLES[7].defs, Y3_SAMPLES[7].rows[1].0, &[], false).unwrap();
+    assert_eq!(oct, "双曲多角形（8 角形・角の和 6.2832 = 360°・面積 12.5664）");
+    // 上半平面の三角形も角の和 + 面積 = π
+    let s = &Y3_SAMPLES[8];
+    let base: Vec<(&str, f64)> = s.sliders.iter().map(|&(n, v, _, _)| (n, v)).collect();
+    let (_, sum) = sample_row(s.defs, UPPER_ANGLES, &base, true).unwrap();
+    let (_, area) = sample_row(s.defs, s.rows[3].0, &base, true).unwrap();
+    assert!((sum.unwrap() + area.unwrap() - PI).abs() < 1e-12);
+    // 円板の外・実軸の下へ出すと誤り（画面では条件の行で止める）
+    let e = sample_row("A=(a_1,a_2)", "@hpolygon (A,0,0.5i)", &[("a_1", 0.8), ("a_2", 0.7)], false).unwrap_err();
+    assert!(e.starts_with("双曲平面の点は |p| < 1 にしてください"), "{e}");
+    let e = sample_row("K=(k_1,k_2)", "@hline (K,i)", &[("k_1", 0.5), ("k_2", -0.1)], true).unwrap_err();
+    assert!(e.starts_with("上半平面の模型の点は Im w > 0 にしてください"), "{e}");
+}
