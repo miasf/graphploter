@@ -21,7 +21,7 @@ const along = (param: string): Handle => ({ kind: 'along', param, at: [0, 0, 0],
 const fixed = (params: string[]): Handle => ({ kind: 'fixed', params, at: [0, 0, 0] })
 
 // ---- 種類: 2.5 の表の PP1・PP4 の道（今の計算エンジンの種類の文で確かめた）----
-for (const k of ['y = f(x)', 'x = f(y)', 'r = f(θ)', '媒介変数表示の曲線', '陰関数の曲線', '不等式の領域（2D）', '数列の階段図（50 回の反復）', '数列の点', '数列の軌道（複素平面）', '分岐図（6409 点）', 'ベクトル場 · 360 本の矢印', '常微分方程式の解曲線'])
+for (const k of ['y = f(x)', 'x = f(y)', 'r = f(θ)', '媒介変数表示の曲線', '点', '点 × 2', '点（不等式で切り取り）', '陰関数の曲線', '不等式の領域（2D）', '数列の階段図（50 回の反復）', '数列の点', '数列の軌道（複素平面）', '分岐図（6409 点）', 'ベクトル場 · 360 本の矢印', '常微分方程式の解曲線'])
   check(`出せる種類: ${k}`, paneKind(k), true)
 // PP4: 流れの絵の画像の層（LIC・FTLE・吸引域）・脱出時間の図・z = f(x, y) の値の塗り分け
 for (const k of [
@@ -73,12 +73,14 @@ for (const uses of [true, false])
       check(`出す場所: 使う ${uses}・${place ?? '自動'}・種類 ${ok ? '出せる' : '出せない'}`, placeOf(it, point, bound), want)
     }
 check('小窓を出す点が無ければ本体', placeOf(row(5, { kind: kindOk, usedParams: ['p'] }), undefined, bound), 'main')
-check('点の行そのものは本体（文字を使っていても）', placeOf(row(1, { kind: '媒介変数表示の曲線', usedParams: ['p', 'q'], pane: { on: true } }), point, bound), 'main')
-check('点の行そのものは小窓を選んでも本体', placeOf(row(1, { kind: '媒介変数表示の曲線', usedParams: ['p', 'q'], place: 'pane' }), point, bound), 'main')
+check('点の行そのものは本体（文字を使っていても）', placeOf(row(1, { kind: '点', usedParams: ['p', 'q'], pane: { on: true } }), point, bound), 'main')
+check('点の行そのものは小窓を選んでも本体', placeOf(row(1, { kind: '点', usedParams: ['p', 'q'], place: 'pane' }), point, bound), 'main')
 check('パラメータの行は本体', placeOf(row(6, { kind: 'パラメータ', usedParams: ['p'], param: { name: 'c', re: 1, im: 0 }, place: 'pane' }), point, bound), 'main')
 check('定義の行は本体', placeOf(row(7, { kind: 'y = f(x)', usedParams: ['p'], def: 'f', place: 'pane' }), point, bound), 'main')
 check('積分の図の行は本体', placeOf(row(8, { kind: 'y = f(x)', usedParams: ['p'], integralOf: 5 }), point, bound), 'main')
 check('種類がまだ分からない行は本体', placeOf(row(9, { usedParams: ['p'], place: 'pane' }), point, bound), 'main')
+// 文字を使うほかの点の行 (p + 1, q)（文書 18 の区切りで種類の文を「点」にした後も、前と同じく小窓）
+check('ほかの点の行は小窓', placeOf(row(14, { kind: '点', usedParams: ['p', 'q'] }), point, bound), 'pane')
 check('媒介変数の名前で使う（params）', placeOf(row(10, { kind: '媒介変数表示の曲線', params: ['q'] }), point, bound), 'pane')
 check('流れの絵（LIC）は小窓（PP4）', placeOf(row(11, { kind: 'LIC（筋の長さ 20）とベクトル場', usedParams: ['p'], field: { draw: 'lic' } }), point, bound), 'pane')
 check('吸引域は小窓（PP4）', placeOf(row(12, { kind: '吸引域（2 つの行き先: …。T = 50）と常微分方程式の解曲線', usedParams: ['p'], basin: {} as PlotItem['basin'] }), point, bound), 'pane')

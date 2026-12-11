@@ -3428,8 +3428,8 @@ fn plot_body(
             k
         },
         undefined_note,
-        // 範囲を式の側で決めた媒介変数（集合の条件・ker・行列式の立体）は、範囲の欄を出さない
-        params: plot.param_vars().into_iter().filter(|n| expand::param_range(n).is_none()).collect(),
+        // 範囲を式の側で決めた媒介変数（集合の条件・ker・行列式の立体）・媒介変数を使わない点 (p, q) は、範囲の欄を出さない
+        params: if plot.is_point() { Vec::new() } else { plot.param_vars().into_iter().filter(|n| expand::param_range(n).is_none()).collect() },
         curve,
         shape_curve: built.curve,
         // Σ の範囲などで使ったパラメータは、展開した式に残らないので足す（値が変わったら計算し直すため）

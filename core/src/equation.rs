@@ -523,6 +523,9 @@ impl Plot {
             Plot::Tilted { label, .. } => format!("{label}（回したもの）"),
             Plot::Scalar { .. } => "3 変数の関数".into(),
             Plot::Solid { .. } => "範囲で重ねた立体".into(),
+            // 媒介変数を使わない組 (p, q)・(1, 2) は点（文書 18 の区切りの決めごと 10。リストで 2 つ以上なら「点 × 2」）
+            Plot::Curve { sets, .. } if self.is_point() && sets.len() > 1 => format!("点 × {}", sets.len()),
+            Plot::Curve { .. } if self.is_point() => "点".into(),
             Plot::Curve { .. } => "媒介変数表示の曲線".into(),
             Plot::Surface { .. } => "媒介変数表示の曲面".into(),
             Plot::Volume { .. } => "媒介変数表示の立体".into(),
@@ -569,6 +572,16 @@ impl Plot {
                     _ => "連立方程式の点".into(),
                 }
             }
+        }
+    }
+
+    /// 媒介変数を使わない組 (p, q)・(1, 2)・(a, 2b) の点か（計算エンジンでは媒介変数 t の定数の曲線。文書 18 の区切りの決めごと 10）。
+    /// 説明は「点」で、範囲の欄を出さない（[`param_vars`] は t のまま: 切り取った点 `(1, 2), x > 0` を媒介変数表示の道で作るため）
+    pub fn is_point(&self) -> bool {
+        match self {
+            Plot::Curve { sets, vars } => vars.len() == 1 && !sets.is_empty() && sets.iter().flatten().all(|p| !p.uses_var_index(0)),
+            Plot::System { base: Some(b), .. } => b.is_point(),
+            _ => false,
         }
     }
 
@@ -5949,7 +5962,7 @@ mod tests {
         assert_eq!(kind("(cos t, sin t, t)"), "媒介変数表示の曲線");
         assert_eq!(kind("(cos t, sin t)"), "媒介変数表示の曲線");
         assert_eq!(kind("(u, v, u v)"), "媒介変数表示の曲面");
-        assert_eq!(kind("(1, 2, 3)"), "媒介変数表示の曲線");
+        assert_eq!(kind("(1, 2, 3)"), "点");
         assert_eq!(kind("(u, v, t)"), "媒介変数表示の立体");
         assert_eq!(compile("(u, t, 0)").unwrap().param_vars(), vec!["u", "v", "t"]);
         assert!(kind("(u, t_1, 0)").starts_with("error"));
@@ -5957,6 +5970,30 @@ mod tests {
         assert!(kind("(1, 2, 3, 4)").starts_with("error"));
         // 括弧の掛け算は組ではない
         assert_eq!(kind("(x+1)(y-1)"), "z = f(x, y)");
+    }
+
+    /// 媒介変数を使わない組は「点」（文書 18 の区切りの決めごと 10。前は「媒介変数表示の曲線」で、t の範囲の欄も出ていた）。
+    /// 計算エンジンでは今までどおり t の定数の曲線（描く道・取っ手は同じ）
+    #[test]
+    fn constant_tuple_is_point() {
+        let mut ps = Params::new();
+        ps.insert("p".into(), C::new(0.0, 0.0));
+        ps.insert("q".into(), C::new(1.0, 0.0));
+        let sp = Space::standard();
+        for src in ["(p, q, 0)", "(1, 2, 0)", "(p + 1, 2 q, 0)"] {
+            let p = compile_with(src, &ps, &sp).unwrap();
+            assert!(matches!(p, Plot::Curve { .. }), "{src}");
+            assert!(p.is_point(), "{src}");
+            assert_eq!(p.kind_label(), "点", "{src}");
+        }
+        assert_eq!(compile_with("([1, 2], q, 0)", &ps, &sp).unwrap().kind_label(), "点 × 2");
+        // t を使う組は今までどおり
+        for src in ["(cos t, sin t, 0)", "(p cos t, q, 0)"] {
+            let p = compile_with(src, &ps, &sp).unwrap();
+            assert!(!p.is_point(), "{src}");
+            assert_eq!(p.kind_label(), "媒介変数表示の曲線", "{src}");
+            assert_eq!(p.param_vars(), vec!["t"], "{src}");
+        }
     }
 
     #[test]

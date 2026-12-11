@@ -24,7 +24,7 @@
     UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
-  import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, snapToStep, stopValue } from './lib/params'
+  import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, stopValue } from './lib/params'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
@@ -91,7 +91,7 @@
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
   import { exactOdeSource, fieldsFromRow, rowWithInit, rowWithStart } from './lib/odeConditions'
-  import { curveSizeText } from './lib/dotRuns'
+  import { curveSizeText, pointKind } from './lib/dotRuns'
   import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
@@ -1104,7 +1104,7 @@
     for (const [name, x] of Object.entries(v)) {
       const slider = items.find((it) => it.param?.name === name && !it.error)
       // 刻みにそろえて今の値と同じなら動かさない（小窓の点の追従は 1 コマごとに来るので、同じ値で頼み直さない）
-      if (slider && Number.isFinite(x) && snapToStep(x, slider.slider) !== slider.param!.re) setParam(slider, x, 0)
+      if (slider && Number.isFinite(x) && sliderValue(x, slider.slider) !== slider.param!.re) setParam(slider, x, 0)
     }
   }
 
@@ -3323,6 +3323,8 @@
       ? '(表示範囲の外か、値が計算できません)'
       : /^複素平面の点/.test(res.kind)
       ? '点'
+      : pointKind(res.kind)
+      ? '' // 媒介変数を使わない組 (p, q)（文書 18 の区切りの決めごと 10）: 計算エンジンでは定数の曲線なので「401 個の点」は書かない。値は式の行の右下
       : res.vectorLimit || res.preimageLimit
       ? '' // ベクトルの極限（文書 2 の X6）・→ の左が式の極限（X5）: 図の曲線は元の関数の点線なので、点の数は出さない
       : res.mesh.de || /^(メンガーのスポンジ|マンデルバルブ)/.test(res.kind)
@@ -4051,12 +4053,15 @@
     if (!item.param) return
     if (!fromPlay) playPos.delete(item.id) // 手で動かしたら、再生はその値から続ける
     const step = sliderStep(item.slider)
-    // 刻みを決めているなら、最小値から刻みの整数倍の所にそろえる（Desmos の Step と同じ）
-    re = snapToStep(re, item.slider)
-    // 条件の行（ab > 1 など）が成り立たなくなる値なら、境目の手前で止める
+    // 刻みを決めているなら、最小値から刻みの整数倍の所にそろえる（Desmos の Step と同じ）。決めていなければ、行に書く桁
+    // （自動の刻みの桁）に丸めて使う（#278。前は 3.61… で計算して行には a=3.6 と書いた）。▶ の再生中は刻みにそろえる前の値で
+    // 進める（そろえると、自動の刻みの再生が刻みごとに止まって見える。止めたら stopValue で行と同じ値にそろえる）
+    const align = (v: number) => (fromPlay ? snapToStep(v, item.slider) : sliderValue(v, item.slider))
+    re = align(re)
+    // 条件の行（ab > 1 など）が成り立たなくなる値なら、境目の手前で止める（そろえた後の値で調べる）
     const limit = im === 0 ? constrained(item, re) : { value: re, clamped: false }
     re = limit.value
-    if (im !== 0) im = snapToStep(im, item.slider) // 実数のときの虚部 0 はそのまま
+    if (im !== 0) im = align(im) // 実数のときの虚部 0 はそのまま
     item.param.re = re
     item.param.im = im
     // 条件で止めた値は、丸めずに書く（丸めると境目を越えて、条件が成り立たなくなる）
