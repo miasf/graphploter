@@ -800,7 +800,7 @@ fn sl8_two_components_and_3d_are_unchanged() {
     let b = field_cut("(-y, x)", Plane::Xy, Some(0.8), cube(4.5), 0.0, true, None, true);
     assert_eq!(a.bits, b.bits);
     assert!(!b.uses_vertical && !b.diverging, "{}", b.kind);
-    assert_eq!(a.kind, "ベクトル場 · 324 本の矢印");
+    assert_eq!(a.kind, "ベクトル場 · 324 本の矢印 · 原点: 渦心点（中心。τ = 0 の境目。τ = 0、Δ = 1、固有値 ±i）", "種類の文（PP6）は後ろに足すだけ");
     for src in ["(-y z, x z, x)", "(-y, x)"] {
         let a = field_cut(src, Plane::Xy, None, cube(3.0), 0.0, true, None, false);
         let b = field_cut(src, Plane::Xy, Some(1.0), cube(3.0), 0.0, false, None, false);

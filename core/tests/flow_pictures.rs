@@ -1387,7 +1387,10 @@ fn picture_print(m: &mut graph_core::MeshResult) -> u64 {
         fnv(&mut h, &v.to_bits().to_le_bytes());
     }
     fnv(&mut h, &m.take_raster_blob_class());
-    fnv(&mut h, m.kind().as_bytes());
+    // 線形の系の種類の文（文書 18 の PP6。説明の後ろに足すだけ）は、指紋に入れない（絵と前からの説明がビットまで同じかを見る）
+    let kind = m.kind();
+    let kind = kind.split(" · 原点: ").next().unwrap_or("").split(" · 平衡点: ").next().unwrap_or("");
+    fnv(&mut h, kind.as_bytes());
     fnv(&mut h, &[m.uses_vertical() as u8]);
     h
 }

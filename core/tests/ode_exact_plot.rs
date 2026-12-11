@@ -225,7 +225,8 @@ fn system_switches_to_exact() {
     let numeric = draw(src, "", "");
     let exact = draw(src, "", &s);
     assert!(!numeric.kind.contains("厳密解"), "{}", numeric.kind);
-    assert!(exact.kind.ends_with(EXACT), "{}", exact.kind);
+    // 線形の系なので、後ろに種類の文（文書 18 の PP6）が付く
+    assert!(exact.kind.ends_with(&format!("{EXACT} · 原点: 渦心点（中心。τ = 0 の境目。τ = 0、Δ = 1、固有値 ±i）")), "{}", exact.kind);
     let ce = curves(&exact.points);
     assert!(ce[0].len() > 20, "{}", ce[0].len());
     for p in &ce[0] {

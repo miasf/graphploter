@@ -43,6 +43,7 @@ pub mod functions;
 pub mod gpu2d;
 pub mod interval;
 pub mod linalg;
+pub mod linear_kind;
 pub mod mesh;
 pub mod origin;
 pub mod ode;
@@ -3032,6 +3033,10 @@ fn plot_body(
                 LAST_USES_VERTICAL.with(|c| c.set(true));
             }
         }
+    }
+    // 線形の系の平衡点の種類（文書 18 の PP6）: 状態 2 つの常微分方程式・2D のベクトル場の行が 1 次式なら、説明の後ろに足す
+    if let Some(text) = linear_kind::note(&plot, flat) {
+        built.kind = format!("{} · {text}", built.kind);
     }
     // 曲率の色分け（計画 N2）: 3D の曲面（陽関数・陰関数・媒介変数の曲面）の頂点に、ガウス曲率・平均曲率を付ける
     let curvature_available = !flat

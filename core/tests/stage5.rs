@@ -168,5 +168,6 @@ fn ode_initial_time_is_fixed() {
     assert!(points.iter().all(|p| !p[0].is_finite() || p[0] >= 1.9), "傾きの場だけ");
     // 連立（独立変数 t）も同じ
     let (kind, _, t0) = ode_from("x'=-y, y'=x", "", "", false, wide);
-    assert_eq!((kind.as_str(), t0), ("常微分方程式の解曲線", 0.0));
+    // 線形の系なので、後ろに種類の文（文書 18 の PP6）が付く
+    assert_eq!((kind.as_str(), t0), ("常微分方程式の解曲線 · 原点: 渦心点（中心。τ = 0 の境目。τ = 0、Δ = 1、固有値 ±i）", 0.0));
 }
