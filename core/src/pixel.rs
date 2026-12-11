@@ -119,6 +119,74 @@ pub struct RaySettings {
 /// 光線の区間 T の上の箱 B = o + T d で F(B) を区間演算し、0 を含まなければ捨てる。含めば、T の幅がその深さでの
 /// 1 画素の大きさより大きい間は二分し、手前の半分を先に調べる。1 画素の大きさになったら、上の 3 つの結果で判定する
 pub fn ray_hit(prog: &Program, o: [f64; 3], d: [f64; 3], t0: f64, t1: f64, s: RaySettings) -> RayHit {
+    ray_hit_with(prog, o, d, t0, t1, s, None, &mut 0)
+}
+
+/// 光線の箱の判定のしかた（文書 5 の Q2 の物差し [`ray_hit_counted`]。ふだんの [`ray_hit`] は `Interval`）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BoxTest {
+    /// 区間演算（ふだんの道）
+    Interval,
+    /// アフィン演算。雑音の記号は座標ごと（光線の区間を包む、座標軸に平行な箱。区間演算と同じ箱）
+    AffineBox,
+    /// アフィン演算。雑音の記号は光線の媒介変数 t の 1 つ（箱ではなく線分そのもの）
+    AffineRay,
+    /// 区間演算と `AffineRay` の両方で調べ、どちらかが「0 を含まない」なら捨てる
+    Both,
+    /// 線分の上の 17 点の値の範囲（理想の目安。外向きの保証は無い）
+    Sampled,
+}
+
+/// [`ray_hit`] と同じ光線を、箱の判定を `test` に替えて調べ、結果と二分の回数（光線の区間を取り出して箱を調べた回数。
+/// 1 画素まで詰めた後の [`refine`] の分は入れない）を返す。アフィン演算が扱えない式・箱では、区間演算の判定を使う
+pub fn ray_hit_counted(prog: &Program, o: [f64; 3], d: [f64; 3], t0: f64, t1: f64, s: RaySettings, test: BoxTest) -> (RayHit, usize) {
+    let aff = crate::affine::AffineProgram::new(prog);
+    let mut iter = 0;
+    let hit = ray_hit_with(prog, o, d, t0, t1, s, Some((test, &aff)), &mut iter);
+    (hit, iter)
+}
+
+/// アフィン演算・標本で、光線の区間 [a, b] の上の F が 0 を含まないと言えるか（扱えなければ None）
+fn excludes_zero(prog: &Program, aff: &crate::affine::AffineProgram, test: BoxTest, o: [f64; 3], d: [f64; 3], a: f64, b: f64) -> Option<bool> {
+    use crate::affine::Affine;
+    let without_zero = |r: Interval| r.lo > 0.0 || r.hi < 0.0;
+    match test {
+        BoxTest::Interval => None,
+        BoxTest::AffineBox => {
+            let (p, q) = ([0, 1, 2].map(|k| o[k] + a * d[k]), [0, 1, 2].map(|k| o[k] + b * d[k]));
+            let inputs = [0, 1, 2].map(|k| Affine::var(k, Interval::new(p[k].min(q[k]), p[k].max(q[k]))));
+            aff.eval_range(&inputs).map(|(_, r)| without_zero(r))
+        }
+        BoxTest::AffineRay | BoxTest::Both => {
+            // t = m + h ε₀ として、座標 o + t d = (o + m d) + (h d) ε₀
+            let (m, h) = (0.5 * (a + b), 0.5 * (b - a));
+            let inputs = [0, 1, 2].map(|k| {
+                let mut v = Affine::point(o[k] + m * d[k]);
+                v.d[0] = h * d[k];
+                v.e = 1e-12 * (v.c.abs() + v.d[0].abs() + 1.0);
+                v
+            });
+            aff.eval_range(&inputs).map(|(_, r)| without_zero(r))
+        }
+        BoxTest::Sampled => {
+            let vals: Vec<f64> = (0..=16).map(|i| value_at(prog, &[0, 1, 2].map(|k| o[k] + (a + (b - a) * i as f64 / 16.0) * d[k]))).collect();
+            Some(vals.iter().all(|v| *v > 0.0) || vals.iter().all(|v| *v < 0.0))
+        }
+    }
+}
+
+/// [`ray_hit`] の本体。`count` が Some なら、箱の判定を Q2 の物差しのやり方に替える（`iter_out` に二分の回数）
+#[allow(clippy::too_many_arguments)]
+fn ray_hit_with(
+    prog: &Program,
+    o: [f64; 3],
+    d: [f64; 3],
+    t0: f64,
+    t1: f64,
+    s: RaySettings,
+    count: Option<(BoxTest, &crate::affine::AffineProgram)>,
+    iter_out: &mut usize,
+) -> RayHit {
     let at = |t: f64| [o[0] + t * d[0], o[1] + t * d[1], o[2] + t * d[2]];
     let boxes = |a: f64, b: f64| -> [Interval; 3] {
         let (p, q) = (at(a), at(b));
@@ -128,11 +196,20 @@ pub fn ray_hit(prog: &Program, o: [f64; 3], d: [f64; 3], t0: f64, t1: f64, s: Ra
     let mut iter = 0;
     while let Some((a, b)) = stack.pop() {
         iter += 1;
+        *iter_out = iter;
         if iter > s.max_iter {
             return RayHit::Aborted;
         }
         let f: DecInterval = prog.eval_interval_dec(&boxes(a, b));
-        if f.is_empty() || !f.may_contain_zero() {
+        let skip = match count {
+            None | Some((BoxTest::Interval, _)) => f.is_empty() || !f.may_contain_zero(),
+            Some((BoxTest::Both, aff)) => {
+                f.is_empty() || !f.may_contain_zero() || excludes_zero(prog, aff, BoxTest::Both, o, d, a, b) == Some(true)
+            }
+            // アフィン演算だけ・標本だけ: 定義域の外（空）は区間演算の飾りで決める。扱えなければ区間演算の判定
+            Some((test, aff)) => f.is_empty() || excludes_zero(prog, aff, test, o, d, a, b).unwrap_or(!f.may_contain_zero()),
+        };
+        if skip {
             continue;
         }
         let eps = (s.pixel * a.max(1e-9)).max(1e-12);

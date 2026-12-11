@@ -2,10 +2,11 @@
 //! 正解（繰り返しの上限 1 万回・1/16 画素まで詰める）と、(a) ふつうの設定の光線、(b) 今のメッシュ（画面に描き込んだ深さ）を比べる。
 //!
 //! 表を出す: `cargo test --release --test pixel -- --ignored --nocapture pixel_report`（式を絞るなら環境変数 PIXEL_ONLY）
+//! 文書 5 の Q2（区間演算とアフィン演算の二分の回数）: `cargo test --profile fasttest --test pixel -- --ignored --nocapture affine_report`
 
 use graph_core::eval::Program;
 use graph_core::parser::{parse_system, Rel};
-use graph_core::pixel::{ray_box, ray_hit, RayHit, RaySettings};
+use graph_core::pixel::{ray_box, ray_hit, ray_hit_counted, BoxTest, RayHit, RaySettings};
 use graph_core::plot;
 use std::time::Instant;
 
@@ -278,4 +279,141 @@ fn pixel_report() {
         }
     }
     println!("陰関数 16 式の最大: (a) 違う {:.2} %、打ち切り {:.2} %（完了の条件: 0.5 % 以下・0.1 % 以下）", worst.0, worst.1);
+}
+
+/// 文書 5 の Q2 の 6 式（と、トーラスの 4 次式の形）。表示範囲 ±10 × ±10 × ±6.4 に収まる大きさ
+const Q2_CASES: [(&str, &str); 7] = [
+    ("ローマ曲面", "x^2 y^2 + y^2 z^2 + z^2 x^2 = 12 x y z"),
+    // スタイナーの 4 次曲面のうち、ローマ曲面（上）とは別の型のクロスキャップ 4X²(X²+Y²+Z²+Z) + Y²(Y²+Z²−1) = 0 を 6 倍した形
+    ("スタイナー曲面（クロスキャップ）", "4 x^2 (x^2 + y^2 + z^2 + 6 z) + y^2 (y^2 + z^2 - 36) = 0"),
+    // μ² = 1.3・λ = (3μ² − 1)/(3 − μ²) の 16 個の節点をもつ形を 2 倍した形
+    (
+        "クンマー曲面",
+        "((x/2)^2 + (y/2)^2 + (z/2)^2 - 1.3)^2 - (3*1.3 - 1)/(3 - 1.3) (1 - z/2 - sqrt(2) x/2) (1 - z/2 + sqrt(2) x/2) (1 + z/2 + sqrt(2) y/2) (1 + z/2 - sqrt(2) y/2) = 0",
+    ),
+    ("ジャイロイド", "sin(x) cos(y) + sin(y) cos(z) + sin(z) cos(x) = 0"),
+    ("球", "x^2+y^2+z^2 = 16"),
+    ("トーラス", "(sqrt(x^2+y^2) - 5)^2 + z^2 = 4"),
+    ("トーラス（4 次式）", "(x^2 + y^2 + z^2 + 21)^2 = 100 (x^2 + y^2)"),
+];
+
+/// 全部の光線の二分の回数の合計と結果
+fn counted_rays(prog: &Program, cam: &Camera, s: RaySettings, test: BoxTest) -> (usize, Vec<RayHit>) {
+    let mut total = 0;
+    let mut out = Vec::with_capacity(cam.w * cam.h);
+    for j in 0..cam.h {
+        for i in 0..cam.w {
+            let d = cam.dir(i, j);
+            let (r, n) = match ray_box(cam.eye, d, LO, HI) {
+                Some((t0, t1)) => ray_hit_counted(prog, cam.eye, d, t0, t1, s, test),
+                None => (RayHit::Miss, 0),
+            };
+            total += n;
+            out.push(r);
+        }
+    }
+    (total, out)
+}
+
+/// 数える道の区間演算は、ふだんの `ray_hit` と同じ結果。アフィン演算（光線）は、符号の変わる当たり（`sure`）を同じ所に見つけ
+/// （違ってよいのは、区間演算の広がりで出る「接するだけ」の当たりだけ）、ローマ曲面・クンマー曲面の二分を減らす
+#[test]
+fn affine_counts_small() {
+    let cam = Camera::new(24, 24);
+    let s = RaySettings { pixel: cam.pixel(), max_iter: 512 };
+    for (name, src) in [Q2_CASES[0], Q2_CASES[2], Q2_CASES[4]] {
+        let p = field(src);
+        let plain = rays(&p, &cam, s);
+        let (n_iv, iv) = counted_rays(&p, &cam, s, BoxTest::Interval);
+        let iv_t: Vec<Option<f64>> = iv
+            .iter()
+            .map(|r| match r {
+                RayHit::Hit { t, .. } => Some(*t),
+                RayHit::Miss => None,
+                RayHit::Aborted => Some(f64::NAN),
+            })
+            .collect();
+        assert_eq!(format!("{plain:?}"), format!("{iv_t:?}"), "{name}");
+        let (n_af, af) = counted_rays(&p, &cam, s, BoxTest::AffineRay);
+        for (k, (a, b)) in iv.iter().zip(&af).enumerate() {
+            if let RayHit::Hit { t, sure: true } = a {
+                let RayHit::Hit { t: u, .. } = b else { panic!("{name}: 光線 {k} の当たり {t} をアフィン演算が見落とした") };
+                assert!((t - u).abs() <= cam.pixel() * t, "{name}: 光線 {k}: {t} と {u}");
+            }
+        }
+        let (n_both, _) = counted_rays(&p, &cam, s, BoxTest::Both);
+        assert!(n_both <= n_iv && n_both <= n_af, "{name}: {n_iv} {n_af} {n_both}");
+        // 24 行の画面では二分が浅いので、差は 800 行の画面（`affine_report`）より小さい
+        if name != "球" {
+            assert!(5 * n_af < 4 * n_iv, "{name}: 区間 {n_iv}・アフィン {n_af}");
+        }
+    }
+}
+
+/// 表を出す。光線は 48 × 48 本で、1 画素の大きさ（二分を止める幅）は (a) 48 行の画面、(b) 800 行の画面（O2 の描く所の高さ）
+#[test]
+#[ignore]
+fn affine_report() {
+    let cam = Camera::new(48, 48);
+    let rays_n = (cam.w * cam.h) as f64;
+    let tests = [BoxTest::Interval, BoxTest::AffineBox, BoxTest::AffineRay, BoxTest::Both, BoxTest::Sampled];
+    for rows in [48.0, 800.0] {
+        let s = RaySettings { pixel: 2.0 * cam.tan_half / rows, max_iter: 4096 };
+        println!("\n1 画素 = {rows} 行の画面");
+        println!("| 式 | 当たる % | 区間 | アフィン（箱） | アフィン（光線） | 両方 | 標本（線分 17 点） | 区間 ÷ アフィン（光線） | 区間 ÷ 両方 | 区間 ÷ 標本 | 違い（sure の見落とし・区間の接するが消える・1 画素より離れる・アフィンだけ当たる） | 打ち切り（区間・光線） | ms（区間・光線・両方） |");
+        println!("|---|---|---|---|---|---|---|---|---|---|---|---|---|");
+        for (name, src) in Q2_CASES {
+            let p = field(src);
+            let mut avg = Vec::new();
+            let mut res = Vec::new();
+            let mut ms = Vec::new();
+            for t in tests {
+                let t0 = Instant::now();
+                let (n, r) = counted_rays(&p, &cam, s, t);
+                ms.push(t0.elapsed().as_secs_f64() * 1000.0);
+                avg.push(n as f64 / rays_n);
+                res.push(r);
+            }
+            let hit = 100.0 * res[0].iter().filter(|r| matches!(r, RayHit::Hit { .. })).count() as f64 / rays_n;
+            // 区間演算とアフィン演算（光線）の結果の違い: (区間の sure をアフィンが見落とす, 区間の接する当たりが消える・奥の sure に替わる,
+            // 両方当たるが 1 画素より離れる, 区間が当たらずアフィンだけ当たる)
+            let mut differ = [0usize; 4];
+            for (a, b) in res[0].iter().zip(&res[2]) {
+                match (a, b) {
+                    (RayHit::Hit { sure: true, .. }, RayHit::Miss | RayHit::Aborted) => differ[0] += 1,
+                    (RayHit::Hit { sure: false, .. }, RayHit::Miss) => differ[1] += 1,
+                    (RayHit::Hit { t, sure: sa }, RayHit::Hit { t: u, sure: sb }) if (t - u).abs() > s.pixel * t => {
+                        if !sa && *sb {
+                            differ[1] += 1
+                        } else {
+                            differ[2] += 1
+                        }
+                    }
+                    (RayHit::Miss, RayHit::Hit { .. }) => differ[3] += 1,
+                    _ => {}
+                }
+            }
+            let aborted = |r: &Vec<RayHit>| r.iter().filter(|v| matches!(v, RayHit::Aborted)).count();
+            println!(
+                "| {name}（`{src}`） | {hit:.1} | {:.1} | {:.1} | {:.1} | {:.1} | {:.1} | {:.2} | {:.2} | {:.2} | {}・{}・{}・{} | {}・{} | {:.0}・{:.0}・{:.0} |",
+                avg[0],
+                avg[1],
+                avg[2],
+                avg[3],
+                avg[4],
+                avg[0] / avg[2],
+                avg[0] / avg[3],
+                avg[0] / avg[4],
+                differ[0],
+                differ[1],
+                differ[2],
+                differ[3],
+                aborted(&res[0]),
+                aborted(&res[2]),
+                ms[0],
+                ms[2],
+                ms[3]
+            );
+        }
+    }
 }

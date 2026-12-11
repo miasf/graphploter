@@ -12,6 +12,7 @@
 //! このファイルは、JavaScript から呼び出す関数（WASM の入口）だけを置く。
 
 pub mod adaptive;
+pub mod affine;
 pub mod apollonius;
 pub mod apparent;
 pub mod basin;
