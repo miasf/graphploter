@@ -1,4 +1,4 @@
-import { visibleRect, computeRect, needsRecompute, needsRefine, viewTicks, tickLines, besideAxis, view2dEnabled, zoomLimits, VIEW_MARGIN, type Rect } from './flatView.ts'
+import { visibleRect, computeRect, needsRecompute, needsRefine, viewTicks, tickLines, besideAxis, view2dEnabled, zoomLimits, labelSpot, VIEW_MARGIN, type Rect } from './flatView.ts'
 
 function check(actual: unknown, expected: unknown) {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -131,5 +131,17 @@ check(zoomLimits({ x0: 0, x1: 0, y0: 0, y1: 0 }, 1000).maxWidth, 1e30)
 near(zoomLimits({ x0: 999.9, x1: 1000.1, y0: -1, y1: 1 }, 1000).minWidth, 1000.1 * 2 ** -23 * 16 * 1000)
 ok(Math.abs(zoomLimits({ x0: 999.9, x1: 1000.1, y0: -1, y1: 1 }, 1000).minWidth - 1.9) < 0.01, '中心 1000 で約 1.9')
 ok(zoomLimits({ x0: -1, x1: 1, y0: -1, y1: 1 }, 1000).minWidth < zoomLimits({ x0: 99, x1: 101, y0: -1, y1: 1 }, 1000).minWidth, '遠いほど浅い')
+
+// labelSpot（押した点の札の置き場所。#272）
+check(labelSpot(100, 300, 200, 40, 1000, 600), { x: 112, y: 248 }) // 右上
+check(labelSpot(900, 300, 200, 40, 1000, 600), { x: 688, y: 248 }) // 右に収まらなければ左
+check(labelSpot(100, 20, 200, 40, 1000, 600), { x: 112, y: 32 }) // 上に収まらなければ下
+// 双曲の敷き詰めの長い札（左右どちらにも収まらない）: 図の左の端で切らずに、図の中に寄せる
+{
+  const s = labelSpot(500, 300, 700, 60, 1000, 600)
+  ok(s.x >= 4 && s.x + 700 <= 1000 - 4, `図の中に収める: ${s.x}`)
+}
+check(labelSpot(500, 300, 1200, 60, 1000, 600).x, 4) // 図より広い札は左の端から（折り返すのは Viewer の幅の上限）
+ok(labelSpot(500, 590, 100, 40, 1000, 600).y + 40 <= 596, '下にも収まらなければ下の端に寄せる')
 
 console.log('flatView.ts: すべて成功')

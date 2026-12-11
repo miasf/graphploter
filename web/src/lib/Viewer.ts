@@ -8,7 +8,7 @@ import { LineMaterial, type LineMaterialParameters } from 'three/examples/jsm/li
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
-import { besideAxis, clampZoom, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
+import { besideAxis, clampZoom, labelSpot, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
 import { flatCameraDistance, flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { MotionQuality, fractalSampleCount, pickLod, type MotionMode, type Stage } from './motionQuality'
@@ -1580,7 +1580,9 @@ export class Viewer {
       padding: '4px 9px',
       borderRadius: '6px',
       font: '13px/1.4 var(--mono, monospace)',
-      whiteSpace: 'pre',
+      // 改行は残し、図の幅に収まらない長い行だけ折り返す（#272。幅の上限は placeLabel が図の幅に合わせる）
+      whiteSpace: 'pre-wrap',
+      overflowWrap: 'anywhere',
       background: 'var(--panel, #fff)',
       color: 'var(--text, #222)',
       border: '1px solid var(--border-strong, #ccc)',
@@ -1707,7 +1709,10 @@ export class Viewer {
     if (this.hoverLabel && this.hoverAt) this.placeLabel(this.hoverLabel, this.toWorld(this.hoverAt.clone()))
   }
 
-  /** 札 l を、点 at の右上に置く（右上に置けなければ左・下にずらす。画面の外なら隠す） */
+  /**
+   * 札 l を、点 at の右上に置く（右上に置けなければ左・下にずらす。画面の外なら隠す）。
+   * 左右どちらにも収まらない長い札は、図の中に収まるように端に寄せる（点の上か下に置くので点は隠さない）。図より広い行は折り返す（#272）
+   */
   private placeLabel(l: HTMLDivElement, at: THREE.Vector3) {
     if (l.hidden) return
     const q = this.toScreen(at)
@@ -1716,11 +1721,12 @@ export class Viewer {
       return
     }
     l.style.visibility = 'visible'
+    const pad = 4
+    const maxW = `${Math.max(120, Math.floor(this.viewW - 2 * pad))}px`
+    if (l.style.maxWidth !== maxW) l.style.maxWidth = maxW
     const w = l.offsetWidth
     const h = l.offsetHeight
-    // 右上に置けなければ、左・下にずらす
-    const x = q.x + 12 + w > this.viewW ? q.x - 12 - w : q.x + 12
-    const y = q.y - 12 - h < 0 ? q.y + 12 : q.y - 12 - h
+    const { x, y } = labelSpot(q.x, q.y, w, h, this.viewW, this.viewH, pad)
     l.style.transform = `translate(${Math.round(x)}px, ${Math.round(y)}px)`
   }
 
