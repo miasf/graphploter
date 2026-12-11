@@ -1,0 +1,52 @@
+// 線形の系の平衡点の種類の文（文書 18 の PP6。core/src/linear_kind.rs の `LinearClass::text`）を出しうる行の、説明の高さを先に取る
+// （文書 18 の区切りの決めごと 2）。種類で文の長さが違い、説明が 2 行 ⇄ 3 行に変わって下の行が動くので、
+// 種類の文を一番長い種類の文に替えた「見えない写し」を同じ場所に重ね、説明の高さを写しの高さ以上にする（その幅で決まる）。
+
+/** 説明の中の種類の文（「原点: 安定な渦状点（τ = −2、Δ = 5、固有値 −1 ± 2i）」・「平衡点: すべての点（行列が 0）」）。
+ *  括弧の中に括弧（「（重解）」）が入るので、閉じ括弧の後が「 · 」か終わりの所までを取る */
+const KIND_RE = /(?:原点|平衡点): .*?）(?= · |$)/
+
+/** 値の長さの目安。τ・Δ はスライダーの書く桁（小数 2 桁）、固有値は num_text の小数 6 桁まで。どちらも絶対値が 10 未満の値で一番長い形。
+ *  桁の多い値（τ = −12.345）では、この高さを超えて 1 行増えることがある */
+const T = '−1.23'
+const E = '−1.234567'
+const I = '1.234567'
+
+/** 種類ごとに一番長くなる文（「すべての点」は直線より短い）。名前・形は `LinearClass::text` と同じで、符号は種類で決まる所は合わせる */
+export const LONGEST_KIND_TEXTS = [
+  `原点: 不安定な渦状点（τ = ${T}、Δ = 1.23、固有値 ${E} ± ${I}i）`,
+  `原点: 不安定な結節点（τ = ${T}、Δ = 1.23、固有値 ${E}, ${E}）`,
+  `原点: 鞍点（τ = ${T}、Δ = ${T}、固有値 ${E}, ${E}）`,
+  `原点: 不安定な退化した結節点（τ² = 4Δ の境目。τ = ${T}、Δ = 1.23、固有値 ${E}（重解））`,
+  `原点: 渦心点（中心。τ = 0 の境目。τ = 0、Δ = 1.23、固有値 ±${I}i）`,
+  `原点: 平衡点が原点を通る直線に並ぶ（Δ = 0 の境目。τ = ${T}、Δ = 0、固有値 ${T}, 0）`,
+]
+
+/** 説明の中の種類の文（無ければ undefined） */
+export function kindText(info: string | undefined): string | undefined {
+  return info ? KIND_RE.exec(info)?.[0] : undefined
+}
+
+/** 点・三角形などの数（「17,461 個の点」）を、写しでは 7 文字（「000,000」）までのばす。数が変わって折り返しが変わらないように */
+function padCounts(s: string): string {
+  return s.replace(/\d[\d,]*(?= 個)/g, (d) => (d.length >= 7 ? d : '0'.repeat(7 - d.length) + d))
+}
+
+/**
+ * 説明の高さを取るための見えない写し。種類の文があれば、それを一番長い種類の文に替えたもの。
+ * 種類の文が無くても、この式で前に出ていた（`seen`）なら、後ろに足したもの（パラメータで 1 次式でなくなったときも縮めない）。
+ * どちらでもなければ undefined（写しを置かない）
+ */
+export function kindGhosts(info: string | undefined, seen: boolean): string[] | undefined {
+  if (!info) return undefined
+  const m = KIND_RE.exec(info)
+  if (m) {
+    const head = padCounts(info.slice(0, m.index))
+    const tail = padCounts(info.slice(m.index + m[0].length))
+    return LONGEST_KIND_TEXTS.map((k) => head + k + tail)
+  }
+  if (!seen) return undefined
+  const ms = /^(.*?)( · \d+ ms.*)$/s.exec(info)
+  const body = padCounts(ms ? ms[1] : info)
+  return LONGEST_KIND_TEXTS.map((k) => `${body} · ${k}${ms ? padCounts(ms[2]) : ''}`)
+}

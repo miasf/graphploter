@@ -127,7 +127,10 @@ async function settle(page, ms) {
             .filter((li) => li.querySelector('math-field'))
             .map((li) => {
               const latex = li.querySelector('math-field')?.value ?? ''
-              const text = (li.textContent || '').replace(/LaTeX ソース|[⋮⚙▤⧉×]/g, ' ').replace(/\s+/g, ' ').trim()
+              // 説明の高さを取る見えない写し（.kind-ghost。kindReserve.ts）は除く
+              const copy = li.cloneNode(true)
+              copy.querySelectorAll('.kind-ghost').forEach((g) => g.remove())
+              const text = (copy.textContent || '').replace(/LaTeX ソース|[⋮⚙▤⧉×]/g, ' ').replace(/\s+/g, ' ').trim()
               return { latex, text: text.slice(0, 400) }
             })
             .filter((r) => r.latex !== ''),
