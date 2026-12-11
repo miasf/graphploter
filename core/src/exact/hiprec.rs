@@ -986,11 +986,11 @@ impl Builder<'_> {
             (Sum | Prod, [lo, hi]) => {
                 let lo = self.prog(lo, scope)?;
                 let hi = match hi.infinity_sign() {
-                    Some(1) if kind == Sum => {
+                    Some(1) => {
                         self.analytic = true;
                         None
                     }
-                    Some(_) => return Err(Fail::Unsupported("∞ までの積・−∞ までの和は数値で計算できません".into())),
+                    Some(_) => return Err(Fail::Unsupported("−∞ までの和・積は数値で計算できません".into())),
                     None => Some(self.prog(hi, scope)?),
                 };
                 self.ints.push(var.to_string());
@@ -1056,6 +1056,11 @@ impl Evaluator<'_> {
             Hole::Sum { var, lo, hi, body, prod } => {
                 let a = integer(&self.value(lo, p)?)?;
                 let Some(hi) = hi else {
+                    if *prod {
+                        // ∞ までの積（文書 8 の LM5）: 項の対数の和の指数。項が正の数のときだけ（0・負の項があれば値を出さない）
+                        let s = series(&|k, q| Ok(ball::ln(&self.at(body, var, int_ball(k, q), q)?)?), &a, bits, self.budget)?;
+                        return Ok(ball::exp(&s)?);
+                    }
                     return series(&|k, q| self.at(body, var, int_ball(k, q), q), &a, bits, self.budget);
                 };
                 let b = integer(&self.value(hi, p)?)?;

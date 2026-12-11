@@ -471,14 +471,11 @@ const MAX_FINITE_TERMS: i64 = 10_000;
 fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sum: bool) -> Result<Term, Stop> {
     let [lo, hi] = args else { return Err(Stop::NotFound("Σ・Π の範囲の書き方はまだ厳密に計算できません".into())) };
     if matches!(hi, Expr::Num(v) if v.is_infinite() && *v > 0.0) {
-        if !sum {
-            return Err(Stop::NotFound("∞ までの積はまだ厳密に計算できません".into()));
-        }
-        // ∞ までの和（文書 8 の SR1）。添字は下端以上の整数（EX8）
-        let a = c.integer(lo, "Σ の下端")?;
+        // ∞ までの和（文書 8 の SR1）・積（LM5）。添字は下端以上の整数（EX8）
+        let a = c.integer(lo, "Σ・Π の下端")?;
         let t = c.under(var, assume::index_props(&a), |c| c.symbol_body(var, body))?;
         c.analytic = true;
-        return super::infinite_sum::infinite_sum(&t, var, &a);
+        return if sum { super::infinite_sum::infinite_sum(&t, var, &a) } else { super::infinite_prod::infinite_prod(&t, var, &a) };
     }
     // 端が文字の和（数列の極限の中の Σ_{k=1}^{n} など）は閉じた形（文書 8 の DM1）
     if sum {
