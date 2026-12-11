@@ -357,6 +357,14 @@ impl<'a> Converter<'a> {
             self.analytic = true;
             return match (left, right) {
                 (Ok(Lim::Value(l)), Ok(Lim::Value(r))) if l == r => Ok(l),
+                // 左右とも同じ無限大（1/x の導関数 −1/x² の 0）: 違うのではなく、どちらも発散する（#264）
+                (Ok(l @ (Lim::PlusInf | Lim::MinusInf)), Ok(r)) if l == r => {
+                    let s = if l == Lim::PlusInf { "+∞" } else { "−∞" };
+                    Err(Stop::NotExist(format!(
+                        "${n} = {}$ で、左からも右からも {s} に発散します",
+                        super::latex::to_latex(v, &super::latex::Style::default())
+                    )))
+                }
                 (Ok(l), Ok(r)) => {
                     let show = |x: &Lim| match x {
                         Lim::Value(t) => format!("${}$", super::latex::to_latex(t, &super::latex::Style::default())),
