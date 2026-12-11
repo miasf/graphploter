@@ -6,7 +6,7 @@ import { importGraph, lastGraphId, loadGraph, migrate, newId, setCurrent } from 
 import { savedView2d, type View2d } from './view2dSave.ts'
 import { savedDeep, type DeepSaved } from './deepView.ts'
 import type { RiemannMethod } from './latex'
-import type { ApparentMode, ComplexMode, FractalOptions, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
+import type { ApparentMode, ComplexMode, FractalOptions, PaneOptions, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
 
 /** 保存する式1つ分（計算結果などは保存しない） */
 export interface SavedItem {
@@ -139,6 +139,10 @@ export interface SavedItem {
   heightColor?: string
   /** z = f の行の持ち上げ λ（IV3。0〜1。古い保存データには無い。無ければ 1 で、高さを広く作らない） */
   lift?: number
+  /** 点の行の小窓（文書 18 の PP3。入れたときだけ。古い保存データには無い。無ければ出さない。読むときは paramPane の savedPane で検査する） */
+  pane?: PaneOptions
+  /** 小窓を出す点があるときの行の出す場所（PP3。選んだときだけ。古い保存データには無い。無ければ自動） */
+  place?: 'pane' | 'main'
 }
 
 /** 保存する状態全体 */

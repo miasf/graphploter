@@ -1,5 +1,5 @@
 // パラメータの平面と小窓（文書 18 の PP1。paramPane.ts）: 出す場所・小窓を出す点・束ねた文字・位置・矢印の本数のテスト。実行: npm test
-import { boundNames, paneArrowCount, paneBox, paneHost, paneKind, paneLabel, paneResolution, placeOf, placeWhy, PANE_MARGIN } from './paramPane.ts'
+import { boundNames, paneArrowCount, paneBox, paneHost, paneKind, paneLabel, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
 import type { Handle } from './dragPoints'
 import type { PlotItem } from './types'
 
@@ -101,6 +101,58 @@ check('値の札: 2 つ', paneLabel(['p', 'q'], { p: { re: 1.2, im: 0 }, q: { re
 check('値の札: 1 つ', paneLabel(['r'], { r: { re: 3.2, im: 0 } }), 'r = 3.20')
 check('値の札: −0 を出さない', paneLabel(['r'], { r: { re: -0.001, im: 0 } }), 'r = 0.00')
 check('値の札: 見せ方', paneLabel(['j1'], { j1: { re: 0.2, im: 0 } }, (n) => n.replace('1', '₁')), 'j₁ = 0.20')
+
+// ---- 保存（PP3。savedPane・savedPlace）----
+const r01: PaneRange = ['0', '1', '0', '1']
+check('保存: 入れた・範囲・中', savedPane({ on: true, range: r01, size: 'm' }), { on: true, range: r01, size: 'm' })
+check('保存: 大', savedPane({ on: true, size: 'l' }), { on: true, size: 'l' })
+check('保存: 切は残さない', savedPane({ on: false, range: r01, size: 'm' }), undefined)
+check('保存: on が無ければ残さない', savedPane({ range: r01 }), undefined)
+check('保存: on が真でない値（"true"）は残さない', savedPane({ on: 'true' }), undefined)
+check('保存: 無い・壊れた', [savedPane(undefined), savedPane(null), savedPane('x'), savedPane([1])], [undefined, undefined, undefined, undefined])
+check('保存: 範囲の一部が空なら範囲は残さない', savedPane({ on: true, range: ['0', '1', '', '1'] }), { on: true })
+check('保存: 空白だけの欄も空', savedPane({ on: true, range: ['0', '1', ' ', '1'] }), { on: true })
+check('保存: 範囲が 4 つでない', savedPane({ on: true, range: ['0', '1', '0'] }), { on: true })
+check('保存: 範囲に文字列でない値', savedPane({ on: true, range: [0, 1, 0, 1] }), { on: true })
+check('保存: 読めない式は残さない', savedPane({ on: true, range: ['0', '1', '\\frac{', '1'] }, (r) => !r.some((s) => s.includes('\\frac{'))), { on: true })
+check('保存: 読める式は残す', savedPane({ on: true, range: ['-\\pi', '\\pi', '0', '1'] }, () => true), { on: true, range: ['-\\pi', '\\pi', '0', '1'] })
+check('保存: 小（既定）は残さない', savedPane({ on: true, size: 's' }), { on: true })
+check('保存: 知らない大きさは残さない', savedPane({ on: true, size: 'xl' }), { on: true })
+check('保存: 余計な欄（追従・動かした範囲）は落とす', savedPane({ on: true, follow: true, view: [0, 1, 0, 1] }), { on: true })
+check('保存: 元の配列を共有しない', savedPane({ on: true, range: r01 })?.range !== r01, true)
+check('出す場所', [savedPlace('pane'), savedPlace('main'), savedPlace('auto'), savedPlace(undefined), savedPlace(1)], ['pane', 'main', undefined, undefined, undefined])
+check('欄が全部ある', [paneRangeFilled(r01), paneRangeFilled(['0', '1', '0', '']), paneRangeFilled(undefined)], [true, false, false])
+check('範囲: 読めた', paneRangeOf([0, 1, -2, 2], ['x', 'y']), { range: [0, 1, -2, 2] })
+check('範囲: 横の最小 ≥ 最大', paneRangeOf([1, 1, 0, 1], ['x', 'y']), { error: '小窓の表示範囲: x の最小を最大より小さくしてください' })
+check('範囲: 縦の最小 > 最大', paneRangeOf([0, 1, 2, 1], ['x', 'y']), { error: '小窓の表示範囲: y の最小を最大より小さくしてください' })
+check('範囲: 有限でない', paneRangeOf([0, Infinity, 0, 1], ['x', 'y']), { error: '小窓の表示範囲: 値が有限ではありません' })
+
+// ---- 平面の軸の名前（PP3。D12）----
+const lin = (params: string[], jacobian: number[]): Handle => ({ kind: 'free', params, at: [0, 0, 0], jacobian, values: params.map(() => 0) })
+check('軸の名前: (p,q)', planeAxisNames(lin(['p', 'q'], [1, 0, 0, 1, 0, 0])), ['p', 'q'])
+check('軸の名前: (q,p)（文字の順と軸の順が違う）', planeAxisNames(lin(['p', 'q'], [0, 1, 1, 0, 0, 0])), ['q', 'p'])
+check('軸の名前: (r,0) は横だけ', planeAxisNames(lin(['r'], [1, 0, 0])), ['r', null])
+check('軸の名前: (0,r) は縦だけ', planeAxisNames(lin(['r'], [0, 1, 0])), [null, 'r'])
+check('軸の名前: (a+b,a-b) は両方 null', planeAxisNames(lin(['a', 'b'], [1, 1, 1, -1, 0, 0])), [null, null])
+check('軸の名前: (2p,q) の横は null', planeAxisNames(lin(['p', 'q'], [2, 0, 0, 1, 0, 0])), [null, 'q'])
+check('軸の名前: (p+q,q) は両方 null（q の列が (1, 1, 0)。横は p だけで決まらない）', planeAxisNames(lin(['p', 'q'], [1, 1, 0, 1, 0, 0])), [null, null])
+check('軸の名前: (r,r) は両方 null', planeAxisNames(lin(['r'], [1, 1, 0])), [null, null])
+// along: 計算エンジンは文字 1 つの点 (r,0) を along（曲線 [値, x, y, z, …]）で返す
+const alongCurve = (param: string, f: (v: number) => [number, number, number]): Handle => ({
+  kind: 'along',
+  param,
+  at: [0, 0, 0],
+  curve: Float64Array.from([-2, -1, NaN, 0, 1.5, 3].flatMap((v) => (Number.isNaN(v) ? [NaN, NaN, NaN, NaN] : [v, ...f(v)]))),
+})
+check('軸の名前: along (r,0) は横だけ', planeAxisNames(alongCurve('r', (v) => [v, 0, 0])), ['r', null])
+check('軸の名前: along (0,r) は縦だけ', planeAxisNames(alongCurve('r', (v) => [0, v, 0])), [null, 'r'])
+check('軸の名前: along (r,1) も横だけ', planeAxisNames(alongCurve('r', (v) => [v, 1, 0])), ['r', null])
+check('軸の名前: along (a,a^2/4) は null', planeAxisNames(alongCurve('a', (v) => [v, (v * v) / 4, 0])), [null, null])
+check('軸の名前: along (2r,0) は null', planeAxisNames(alongCurve('r', (v) => [2 * v, 0, 0])), [null, null])
+check('軸の名前: along (r,r) は null', planeAxisNames(alongCurve('r', (v) => [v, v, 0])), [null, null])
+check('軸の名前: 標本の無い along は null', planeAxisNames(along('r')), [null, null])
+check('軸の名前: fixed・無しは null', [planeAxisNames(fixed(['p', 'q'])), planeAxisNames(undefined)], [[null, null], [null, null]])
+check('軸の名前: 形の合わないヤコビ行列は null', planeAxisNames(lin(['p', 'q'], [1, 0, 0])), [null, null])
 
 if (failed > 0) throw new Error(`paramPane: ${failed} 個が違う`)
 console.log('paramPane: 全部通った')

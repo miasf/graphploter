@@ -1,6 +1,7 @@
 // persist.ts のテスト（保存データ・共有リンクの 2D の画面。文書 10 の VW4）。実行: npm test
 import { decodeState, drawableDomain, encodeState, isState, type SavedState } from './persist.ts'
 import { loadGraph, saveGraph, useStore } from './library.ts'
+import { savedPane, savedPlace } from './paramPane.ts'
 
 function ok(cond: boolean, msg: string) {
   if (!cond) throw new Error(msg)
@@ -87,6 +88,33 @@ const view = { cx: 1.9937718294715, cy: -0.0123456789012345, height: 0.021337000
   ok(drawableDomain({ ...box, xmax: 1e37 }), '10³⁷ は描ける')
   ok(!drawableDomain({ ...box, xmax: 1e200 }), '10²⁰⁰ は描けない')
   ok(!drawableDomain({ ...box, zmin: -1e308 }), '−10³⁰⁸ は描けない')
+
+
+  // パラメータの平面の小窓（文書 18 の PP3）: 点の行の pane・行の place は共有リンク・保存を往復しても残る。
+  // 開くときは savedPane・savedPlace で検査する（App の restore と同じ）。pane・place の無い古いデータは、足されずにそのまま開く
+  const paneState = {
+    ...base(),
+    items: [
+      { latex: '\\left(s,0\\right)', pane: { on: true, range: ['0', '1', '0', '1'], size: 'm' } },
+      { latex: 'y=x', place: 'pane' },
+      { latex: 'F\\left(x\\right)=sx\\left(1-x\\right)' },
+    ],
+  } as unknown as SavedState
+  for (const back of [await decodeState(await encodeState(paneState)), (saveGraph('g2', paneState), loadGraph('g2'))]) {
+    ok(isState(back), '小窓の状態')
+    const its = (back as SavedState).items
+    check(its, paneState.items)
+    check(its.map((it) => [savedPane(it.pane), savedPlace(it.place)]), [[{ on: true, range: ['0', '1', '0', '1'], size: 'm' }, undefined], [undefined, 'pane'], [undefined, undefined]])
+  }
+  // 古い保存データの行（pane・place なし）: 開いた後も無い（小窓は出さない・出す場所は自動）
+  const oldItems = ((await decodeState(await encodeState(base()))) as SavedState).items
+  ok(isState({ ...base(), items: oldItems }), '古い行')
+  ok(oldItems.every((it) => !('pane' in it) && !('place' in it)), '古い行に pane・place が足されない')
+  check(oldItems.map((it) => [savedPane(it.pane), savedPlace(it.place)]), [[undefined, undefined]])
+  // 外から来た壊れた pane・place は開くときに捨てる（式は開く）
+  const badPane = { ...base(), items: [{ latex: '(a,b)', pane: { on: 'yes', size: 'huge' }, place: 'side' }, { latex: '(c,d)', pane: { on: true, range: ['0', '', '0', '1'], size: 'huge' } }] } as unknown
+  ok(isState(badPane), '壊れた pane でも開く')
+  check((badPane as SavedState).items.map((it) => [savedPane(it.pane), savedPlace(it.place)]), [[undefined, undefined], [{ on: true }, undefined]])
 
   console.log('persist.test.ts: ok')
 }

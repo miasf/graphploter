@@ -10,7 +10,7 @@
  * - 小窓は 1 つ（D5）。右下に、SL7 の隅の図・F4 の小窓があればその上に積む。図の高さに収まらなければ左下（D9）
  */
 import type { Handle } from './dragPoints'
-import type { ParamValue, PlotItem } from './types'
+import type { PaneOptions, ParamValue, PlotItem } from './types'
 
 /** 小窓の大きさ（CSS px。D9）。大きさの欄は PP3。狭い画面はどれも PANE_SIZE_NARROW */
 export const PANE_SIZES = { s: [240, 180], m: [360, 270], l: [480, 360] } as const
@@ -136,4 +136,84 @@ export function paneLabel(bound: readonly string[], params: Readonly<Record<stri
   const names = bound.map(show)
   if (bound.length === 1) return `${names[0]} = ${values[0]}`
   return `(${names.join(', ')}) = (${values.join(', ')})`
+}
+
+// ---- 保存・表示範囲・平面の軸の名前（PP3）----
+
+/** 小窓の表示範囲の欄 [横の最小, 横の最大, 縦の最小, 縦の最大]（式の LaTeX） */
+export type PaneRange = [string, string, string, string]
+
+/** 範囲の欄が 4 つとも書いてあるか（空なら設定の表示範囲。一部だけ書いた間も設定の表示範囲） */
+export function paneRangeFilled(r: unknown): r is PaneRange {
+  return Array.isArray(r) && r.length === 4 && r.every((s) => typeof s === 'string' && s.trim() !== '')
+}
+
+/**
+ * 保存する点の行の小窓の設定（F4 の savedFractal と同じく、検査して残す）。切なら残さない（無い = 切）。
+ * range は 4 つとも書いてあって readable が偽を返さないときだけ（readable は欄 4 つを読んで、読めないと分かれば false。
+ * 計算エンジンの準備待ちで分からないときは true にして残す）。size は 'm'・'l' のときだけ（無ければ 's'）。
+ * 追従か固定か・小窓の中で動かした範囲は持たない（D8・D10）
+ */
+export function savedPane(o: unknown, readable: (r: PaneRange) => boolean = () => true): PaneOptions | undefined {
+  if (!o || typeof o !== 'object' || (o as PaneOptions).on !== true) return undefined
+  const s = o as PaneOptions
+  const out: PaneOptions = { on: true }
+  if (paneRangeFilled(s.range) && readable(s.range)) out.range = [...s.range]
+  if (s.size === 'm' || s.size === 'l') out.size = s.size
+  return out
+}
+
+/** 保存する行の出す場所（'pane'・'main' だけ。無ければ自動） */
+export function savedPlace(o: unknown): 'pane' | 'main' | undefined {
+  return o === 'pane' || o === 'main' ? o : undefined
+}
+
+/**
+ * 小窓の表示範囲の数（読んだ欄 4 つ）から、範囲か理由を決める。最小 < 最大・有限のときだけ範囲（理由は欄の下に出し、小窓は設定の表示範囲）
+ */
+export function paneRangeOf(v: readonly number[], names: readonly [string, string]): { range: [number, number, number, number] } | { error: string } {
+  if (v.length !== 4 || !v.every(Number.isFinite)) return { error: '小窓の表示範囲: 値が有限ではありません' }
+  for (const k of [0, 1]) if (!(v[2 * k] < v[2 * k + 1])) return { error: `小窓の表示範囲: ${names[k]} の最小を最大より小さくしてください` }
+  return { range: [v[0], v[1], v[2], v[3]] }
+}
+
+/**
+ * 平面の軸の名前（D12）: 点の横・縦の座標が、ちょうど 1 つの文字そのものなら、その名前。ほかは null で今の名前のまま。
+ * - free（パラメータの 1 次式の点）: ある文字の列（ヤコビ行列の列）がちょうど (1, 0, 0) で、横の座標をほかの文字が動かさないなら横の名前（縦は (0, 1, 0)）
+ * - along（文字 1 つの点。計算エンジンは `(r,0)` もこれで返す）: 曲線の標本が全部「横 = 値・縦と奥は一定」なら横の名前（縦も同じ）。
+ *   `(a,a^2/4)` のような曲がった点は null
+ * `(p,q)` は [p, q]、`(r,0)` は [r, null]、`(0,r)` は [null, r]、`(a+b,a-b)`・`(2p,q)` の横は null
+ */
+export function planeAxisNames(h: Handle | undefined): [string | null, string | null] {
+  const out: [string | null, string | null] = [null, null]
+  if (h?.kind === 'along') {
+    const c = h.curve
+    for (const a of [0, 1] as const) {
+      let n = 0
+      let ok = true
+      const rest = [0, 1, 2].filter((i) => i !== a)
+      const first: number[] = []
+      for (let i = 0; i + 3 < c.length && ok; i += 4) {
+        const v = c[i]
+        const p = [c[i + 1], c[i + 2], c[i + 3]]
+        if (!Number.isFinite(v) || !p.every(Number.isFinite)) continue
+        if (n === 0) for (const r of rest) first.push(p[r])
+        ok = Math.abs(p[a] - v) <= 1e-9 * Math.max(1, Math.abs(v)) && rest.every((r, k) => Math.abs(p[r] - first[k]) <= 1e-9 * Math.max(1, Math.abs(first[k])))
+        n++
+      }
+      if (ok && n >= 2) out[a] = h.param
+    }
+    return out
+  }
+  if (!h || h.kind !== 'free') return out
+  const k = h.params.length
+  if (h.jacobian.length !== 3 * k) return out
+  for (let j = 0; j < k; j++) {
+    const col = [h.jacobian[j], h.jacobian[k + j], h.jacobian[2 * k + j]]
+    // ほかの文字が同じ向きにも動かす（(p+q, q) の q）なら、横・縦の名前にしない
+    const unit = (a: number) => col.every((c, i) => c === (i === a ? 1 : 0))
+    const alone = (a: number) => h.params.every((_, m) => m === j || h.jacobian[a * k + m] === 0)
+    for (const a of [0, 1] as const) if (unit(a) && alone(a)) out[a] = out[a] === null ? h.params[j] : out[a]
+  }
+  return out
 }
