@@ -96,7 +96,21 @@ fn number(e: &Expr, params: &Params) -> Option<Shown> {
     let prog = Program::compile_with(e, &[], params).ok()?;
     let mut out = [C::new(0.0, 0.0)];
     prog.eval_batch(&[], &mut out);
-    Some(Shown { approx: Approx::of(out[0]), exact: None })
+    let z = out[0];
+    if !(z.re.is_finite() && z.im.is_finite()) {
+        // 複素数の道では ±∞ の虚部が NaN になる（Γ(172) = ∞ + NaN i）・1/0 が NaN + NaN i になる。実数の道で ±∞（1/0・Γ(172)・100000!）か
+        // 定義されない（0/0）なら実数の値にする（画面が「値が実数になりません。⚙ の複素数の色分けで…」と言わないように。#263）
+        let mut r = [0.0];
+        prog.eval_batch_real(&[], &mut r);
+        if r[0].is_infinite() || (r[0].is_nan() && z.re.is_nan() && z.im.is_nan()) {
+            return Some(Shown { approx: Approx::Real(r[0]), exact: None });
+        }
+        // 実数の ∞ に複素数の掛け算が入ると、虚部が ∞ · 0 = NaN になる（Γ(172)）。虚部の向きの ∞ は (±∞, ±∞) になるので、これは実数の ±∞
+        if z.re.is_infinite() && z.im.is_nan() {
+            return Some(Shown { approx: Approx::Real(z.re), exact: None });
+        }
+    }
+    Some(Shown { approx: Approx::of(z), exact: None })
 }
 
 /// 組なら成分ごと、そうでなければ 1 つの数

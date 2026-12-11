@@ -181,3 +181,21 @@ fn long_finite_oscillatory_integral_is_not_called_divergent() {
         }
     }
 }
+
+/// #263: 値が ±∞・定義されない式は、虚部を NaN にせず実数の値で返す（画面が「値が実数になりません。⚙ の複素数の色分けで…」と言わないように）。
+/// Γ(172) は複素数の道では ∞ + NaN i、0/0 は NaN + NaN i になっていた
+#[test]
+fn infinite_and_undefined_values_are_real() {
+    for (src, want) in [("gamma(172)", f64::INFINITY), ("100000!", f64::INFINITY), ("10^308*10", f64::INFINITY)] {
+        let v = values(src);
+        assert!(v.len() == 7 && v[5] == want && v[6] == 0.0, "{src}: {v:?}");
+    }
+    // 定義されない（1/0 は左右で ±∞ が違うので、定義されないでよい）
+    for src in ["0/0", "1/0"] {
+        let v = values(src);
+        assert!(v.len() == 7 && v[5].is_nan() && v[6] == 0.0, "{src}: {v:?}");
+    }
+    // 複素数の値はそのまま
+    let v = values("sqrt(-4)");
+    assert!(v.len() == 7 && v[5] == 0.0 && v[6] == 2.0, "sqrt(-4): {v:?}");
+}
