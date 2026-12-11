@@ -480,6 +480,16 @@ fn finite_sum_or_prod(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, 
         c.analytic = true;
         return super::infinite_sum::infinite_sum(&t, var, &a);
     }
+    // 端が文字の和（数列の極限の中の Σ_{k=1}^{n} など）は閉じた形（文書 8 の DM1）
+    if sum {
+        let (lo_t, hi_t) = (c.term(lo)?, c.term(hi)?);
+        if !lo_t.is_number() || !hi_t.is_number() {
+            let t = c.under(var, Props::INTEGER, |c| c.symbol_body(var, body))?;
+            c.analytic = true;
+            let budget = super::Budget::new(super::DEFAULT_WORK);
+            return super::finite_sum::closed_form(&t, var, &lo_t, &hi_t, &budget)?.ok_or_else(|| Stop::NotFound("Σ の閉じた形は見つかりません".into()));
+        }
+    }
     let a = c.integer(lo, "Σ・Π の下端")?;
     let b = c.integer(hi, "Σ・Π の上端")?;
     let count = &b - &a + Int::ONE;

@@ -23,6 +23,7 @@ pub mod definite;
 pub mod diff;
 pub mod eigen;
 pub mod expression;
+pub mod finite_sum;
 pub mod hiprec;
 pub mod identities;
 pub mod infinite_sum;
@@ -214,6 +215,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         return rep;
     }
     if let Some(rep) = recurrence::report(source, params, work_limit) {
+        return rep;
+    }
+    // 端が文字の有限和の閉じた形（文書 8 の DM1）
+    if let Some(rep) = finite_sum::report(source, params, work_limit) {
         return rep;
     }
     // 1 階の常微分方程式の行（文書 8 の OD0）。方程式の行より先に（y′ を含む行は方程式の解の道では読めない）

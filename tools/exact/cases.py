@@ -346,6 +346,93 @@ for inp, v in [("@sum(k,1,100) k^2", 338350), ("@sum(k,1,10) k^3", 3025), ("@sum
                ("@sum(k,1,10) 1/(k(k+1))", Rational(10, 11)), ("@prod(k,1,10) k", 3628800), ("@sum(k,0,10) nCr(10,k)", 1024)]:
     add("離散", inp, S(v))
 
+
+# 離散: 有限和の閉じた形（文書 8 の DM1）。答えは端の文字の式なので近似値は無い（"-"）。
+# 確かめ: 端の文字に 0..15 を入れて範囲が空でないものを全部、項を 1 つずつ足した値とちょうど（有理数で）比べる。
+# SymPy の記号の和（Sum(…).doit()）が閉じた形を出せば、それとの差が 0 になることも確かめる
+def add_finite_sum(inp, term, lo, hi, answer, latex, var=n, source="自作", mark="必須"):
+    checked = 0
+    for v in range(0, 16):
+        a, b = int(S(lo).subs(var, v)), int(S(hi).subs(var, v))
+        if b < a:
+            continue
+        direct = sum((term.subs(var, v).subs(k, j) for j in range(a, b + 1)), S(0))
+        if (direct - answer.subs(var, v)).simplify() != 0:
+            raise AssertionError(f"{inp}: {var} = {v} で項の和 {direct} と答え {answer.subs(var, v)} が違う")
+        checked += 1
+    if checked < 12:
+        raise AssertionError(f"{inp}: 確かめた値が少ない")
+    closed = Sum(term, (k, lo, hi)).doit()
+    if not closed.has(Sum) and (closed - answer).rewrite(factorial).simplify() != 0:
+        raise AssertionError(f"{inp}: SymPy の記号の和 {closed} と答えが違う")
+    CASES.append(("離散", inp, latex, "-", source, mark))
+
+
+_m = Symbol("m")
+for inp, term, lo, hi, ans, latex in [
+    # 多項式（Faulhaber）
+    ("@sum(k,1,n) k", k, 1, n, n * (n + 1) / 2, r"\frac{n\left(n+1\right)}{2}"),
+    ("@sum(k,1,n) k^2", k**2, 1, n, n * (n + 1) * (2 * n + 1) / 6, r"\frac{n\left(n+1\right)\left(2n+1\right)}{6}"),
+    ("@sum(k,1,n) k^3", k**3, 1, n, n**2 * (n + 1) ** 2 / 4, r"\frac{n^{2}\left(n+1\right)^{2}}{4}"),
+    ("@sum(k,1,n) k^4", k**4, 1, n, n * (n + 1) * (2 * n + 1) * (3 * n**2 + 3 * n - 1) / 30,
+     r"\frac{n\left(n+1\right)\left(2n+1\right)\left(3n^{2}+3n-1\right)}{30}"),
+    ("@sum(k,1,n) k^5", k**5, 1, n, n**2 * (n + 1) ** 2 * (2 * n**2 + 2 * n - 1) / 12,
+     r"\frac{n^{2}\left(2n^{2}+2n-1\right)\left(n+1\right)^{2}}{12}"),
+    ("@sum(k,1,n) (2k-1)", 2 * k - 1, 1, n, n**2, r"n^{2}"),
+    ("@sum(k,1,n) (3k+1)", 3 * k + 1, 1, n, n * (3 * n + 5) / 2, r"\frac{n\left(3n+5\right)}{2}"),
+    ("@sum(k,1,n) (2k-1)^2", (2 * k - 1) ** 2, 1, n, n * (2 * n - 1) * (2 * n + 1) / 3, r"\frac{n\left(2n-1\right)\left(2n+1\right)}{3}"),
+    ("@sum(k,1,n) k(k+1)", k * (k + 1), 1, n, n * (n + 1) * (n + 2) / 3, r"\frac{n\left(n+1\right)\left(n+2\right)}{3}"),
+    ("@sum(k,1,n) k(k+1)(k+2)", k * (k + 1) * (k + 2), 1, n, n * (n + 1) * (n + 2) * (n + 3) / 4,
+     r"\frac{n\left(n+1\right)\left(n+2\right)\left(n+3\right)}{4}"),
+    ("@sum(k,1,n) (k^2-k)", k**2 - k, 1, n, n * (n - 1) * (n + 1) / 3, r"\frac{n\left(n-1\right)\left(n+1\right)}{3}"),
+    ("@sum(k,1,n) 5", S(5), 1, n, 5 * n, r"5n"),
+    ("@sum(k,0,n) 1", S(1), 0, n, n + 1, r"n+1"),
+    ("@sum(k,1,2n) k", k, 1, 2 * n, n * (2 * n + 1), r"n\left(2n+1\right)"),
+    ("@sum(k,1,n-1) k", k, 1, n - 1, n * (n - 1) / 2, r"\frac{n\left(n-1\right)}{2}"),
+    ("@sum(k,1,n) (n-k)", n - k, 1, n, n * (n - 1) / 2, r"\frac{n\left(n-1\right)}{2}"),
+    # 等比
+    ("@sum(k,0,n) 2^k", 2**k, 0, n, 2 ** (n + 1) - 1, r"2^{n+1}-1"),
+    ("@sum(k,0,n) 3^k", 3**k, 0, n, (3 ** (n + 1) - 1) / 2, r"\frac{3^{n+1}-1}{2}"),
+    ("@sum(k,1,n) 3^k", 3**k, 1, n, (3 ** (n + 1) - 3) / 2, r"\frac{3^{n+1}-3}{2}"),
+    ("@sum(k,0,n-1) (1/2)^k", Rational(1, 2) ** k, 0, n - 1, 2 - 1 / 2 ** (n - 1), r"2-\frac{1}{2^{n-1}}"),
+    ("@sum(k,0,n) (2/3)^k", Rational(2, 3) ** k, 0, n, 3 - 3 * Rational(2, 3) ** (n + 1), r"3-3\left(\frac{2}{3}\right)^{n+1}"),
+    # 等比 × 多項式（差分の逆を未定係数で）
+    ("@sum(k,1,n) k 2^k", k * 2**k, 1, n, (n - 1) * 2 ** (n + 1) + 2, r"\left(n-1\right)2^{n+1}+2"),
+    ("@sum(k,1,n) (2k-1) 2^k", (2 * k - 1) * 2**k, 1, n, (2 * n - 3) * 2 ** (n + 1) + 6, r"\left(2n-3\right)2^{n+1}+6"),
+    ("@sum(k,1,n) k 4^k", k * 4**k, 1, n, ((3 * n - 1) * 4 ** (n + 1) + 4) / 9, r"\frac{\left(3n-1\right)4^{n+1}+4}{9}"),
+    ("@sum(k,1,n) k/2^k", k / 2**k, 1, n, 2 - (n + 2) / 2**n, r"2-\frac{n+2}{2^{n}}"),
+    ("@sum(k,1,n) k^2 3^k", k**2 * 3**k, 1, n, ((n**2 - n + 1) * 3 ** (n + 1) - 3) / 2, r"\frac{\left(n^{2}-n+1\right)3^{n+1}-3}{2}"),
+    ("@sum(k,1,n) 2^k k^2", k**2 * 2**k, 1, n, (n**2 - 2 * n + 3) * 2 ** (n + 1) - 6, r"\left(n^{2}-2n+3\right)2^{n+1}-6"),
+    ("@sum(k,1,n) (k+1) 3^k", (k + 1) * 3**k, 1, n, ((2 * n + 1) * 3 ** (n + 1) - 3) / 4, r"\frac{\left(2n+1\right)3^{n+1}-3}{4}"),
+    ("@sum(k,1,n) (-1)^k k", (-1) ** k * k, 1, n, ((2 * n + 1) * (-1) ** n - 1) / 4, r"\frac{\left(2n+1\right)\left(-1\right)^{n}-1}{4}"),
+    # 階乗・等比 × 有理関数（Gosper のアルゴリズム）
+    ("@sum(k,0,n) k k!", k * factorial(k), 0, n, factorial(n + 1) - 1, r"\left(n+1\right)!-1"),
+    ("@sum(k,1,n) k k!", k * factorial(k), 1, n, factorial(n + 1) - 1, r"\left(n+1\right)!-1"),
+    ("@sum(k,1,n) k/(k+1)!", k / factorial(k + 1), 1, n, 1 - 1 / factorial(n + 1), r"1-\frac{1}{\left(n+1\right)!}"),
+    ("@sum(k,1,n) k 2^k/((k+1)(k+2))", k * 2**k / ((k + 1) * (k + 2)), 1, n, 2 ** (n + 1) / (n + 2) - 1, r"\frac{2^{n+1}}{n+2}-1"),
+    # 部分分数で望遠鏡のように消える和
+    ("@sum(k,1,n) 1/(k(k+1))", 1 / (k * (k + 1)), 1, n, n / (n + 1), r"\frac{n}{n+1}"),
+    ("@sum(k,1,n) 1/(k(k+2))", 1 / (k * (k + 2)), 1, n, n * (3 * n + 5) / (4 * (n + 1) * (n + 2)),
+     r"\frac{n\left(3n+5\right)}{4\left(n+1\right)\left(n+2\right)}"),
+    ("@sum(k,1,n) 1/(k(k+1)(k+2))", 1 / (k * (k + 1) * (k + 2)), 1, n, n * (n + 3) / (4 * (n + 1) * (n + 2)),
+     r"\frac{n\left(n+3\right)}{4\left(n+1\right)\left(n+2\right)}"),
+    ("@sum(k,1,n) 1/(4k^2-1)", 1 / (4 * k**2 - 1), 1, n, n / (2 * n + 1), r"\frac{n}{2n+1}"),
+    ("@sum(k,1,n) 1/((2k-1)(2k+1))", 1 / ((2 * k - 1) * (2 * k + 1)), 1, n, n / (2 * n + 1), r"\frac{n}{2n+1}"),
+    ("@sum(k,1,n) (2k+1)/(k^2(k+1)^2)", (2 * k + 1) / (k**2 * (k + 1) ** 2), 1, n, n * (n + 2) / (n + 1) ** 2,
+     r"\frac{n\left(n+2\right)}{\left(n+1\right)^{2}}"),
+    ("@sum(k,1,n) (k^2+k+1)/(k(k+1))", (k**2 + k + 1) / (k * (k + 1)), 1, n, n * (n + 2) / (n + 1), r"\frac{n\left(n+2\right)}{n+1}"),
+    # 二項係数の定和（表で持つ。Zeilberger は作らない）
+    ("@sum(k,0,n) nCr(n,k)", binomial(n, k), 0, n, 2**n, r"2^{n}"),
+    ("@sum(k,1,n) nCr(n,k)", binomial(n, k), 1, n, 2**n - 1, r"2^{n}-1"),
+    ("@sum(k,0,n) k nCr(n,k)", k * binomial(n, k), 0, n, n * 2 ** (n - 1), r"n\cdot 2^{n-1}"),
+    ("@sum(k,0,n) k^2 nCr(n,k)", k**2 * binomial(n, k), 0, n, n * (n + 1) * 2 ** (n - 2), r"n\left(n+1\right)2^{n-2}"),
+    ("@sum(k,0,n) (k+1) nCr(n,k)", (k + 1) * binomial(n, k), 0, n, (n + 2) * 2 ** (n - 1), r"\left(n+2\right)2^{n-1}"),
+    ("@sum(k,0,n) nCr(n,k)^2", binomial(n, k) ** 2, 0, n, binomial(2 * n, n), r"\binom{2n}{n}"),
+    ("@sum(k,0,n) nCr(n,k) 2^k", binomial(n, k) * 2**k, 0, n, 3**n, r"3^{n}"),
+]:
+    add_finite_sum(inp, term, lo, hi, ans, latex)
+add_finite_sum("@sum(k,1,m) k^2", k**2, 1, _m, _m * (_m + 1) * (2 * _m + 1) / 6, r"\frac{m\left(m+1\right)\left(2m+1\right)}{6}", var=_m)
+
 # 論理（文書 8 の DM3・文書 9 の BL0）。答えは最小の選言標準形（項の数 → 文字の数）。
 # 元の式と同値なことを全部の組で、項の数と文字の数が最小なことを SymPy の simplify_logic（Quine–McCluskey）と比べて確かめる。
 # 最小の形が 2 つ以上あるときは、厳密値の道の探索が先に見つける形を答えにする（表の注に書く）

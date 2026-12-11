@@ -166,6 +166,13 @@ fn split_rest(rest: &Term) -> (Term, Term) {
                 let k = -e.as_rat().unwrap().clone();
                 den_f.push(if k == Rat::ONE { (**b).clone() } else { Term::Pow(b.clone(), Box::new(Term::Num(k))) });
             }
+            // 2 以上の整数の底の、文字の項の係数が全部負の指数: \frac{n+2}{2^{n}}、\frac{1}{2^{n-1}}（文書 8 の DM1）
+            Term::Pow(b, e) if b.as_rat().is_some_and(|q| num::as_int(q).is_some_and(|i| i > Int::ONE)) && !e.is_number() && match &**e {
+                Term::Add(v) => v.iter().all(|t| t.is_number() || num::sign(&split_coeff(t).0) < 0),
+                other => num::sign(&split_coeff(other).0) < 0,
+            } => {
+                den_f.push(super::term::pow((**b).clone(), super::term::neg((**e).clone())));
+            }
             _ => num_f.push(f),
         }
     }
@@ -500,6 +507,11 @@ fn generic(t: &Term, style: &Style) -> String {
             let mut order: Vec<&Term> = v.iter().collect();
             if reorder_sum(v) {
                 order.sort_by(|a, b| term_order(a).cmp(&term_order(b)));
+            } else if let Some(degs) = letter_degrees(v) {
+                // 座標でない 1 文字の多項式も次数の高い順: 3n^{2}+3n-1（有限和の閉じた形。文書 8 の DM1）
+                let mut pairs: Vec<(i64, &Term)> = degs.into_iter().zip(v.iter()).collect();
+                pairs.sort_by(|a, b| b.0.cmp(&a.0));
+                order = pairs.into_iter().map(|p| p.1).collect();
             }
             // 多項式で最高次の係数が負なら、次数の低い順（$1 + x - x^2$、$3 - 2x - x^2$。前は $x - x^2 + 1$。IG0）
             let poly_only = order.iter().all(|t| t.is_number() || monomial(t).is_some());
@@ -708,14 +720,21 @@ fn factors(t: &Term, style: &Style) -> String {
     // 数の関数（\sin 2・\ln 3）は括弧の無い引数で書くので、後ろに因子が続くと引数に読める（\sin 2x^{2}）。いちばん後ろに: x^{2}\sin 2（文書 8 の OD1）
     let is_const_call = |f: &Term| is_const(f) && has_call(f);
     let is_step = |f: &Term| matches!(f, Term::Fn(Func::Heaviside, _)) && !is_const(f);
+    // 座標でない 1 文字（のべき）は多項式の和の前に: n(n+1)(2n+1)（有限和の閉じた形。文書 8 の DM1）
+    let is_letter = |f: &Term| match f {
+        Term::Sym(s) => s.len() == 1 && !coordinate(s),
+        Term::Pow(b, e) => matches!(&**b, Term::Sym(s) if s.len() == 1 && !coordinate(s)) && e.as_rat().and_then(num::as_int).is_some_and(|k| k > Int::ZERO),
+        _ => false,
+    };
     let fs: Vec<Term> = fs
         .iter()
         .filter(|f| is_const(f) && !is_const_call(f))
         .cloned()
         // ヘヴィサイド関数は数の次に: H(t − 1)\sin(t − 1)（教科書の u(t − a)f(t − a) の順）
         .chain(fs.iter().filter(|f| is_step(f)).cloned())
+        .chain(fs.iter().filter(|f| is_letter(f)).cloned())
         .chain(fs.iter().filter(|f| is_poly_sum(f)).cloned())
-        .chain(fs.iter().filter(|f| !matches!(f, Term::Add(_)) && !is_const(f) && !is_step(f)).cloned())
+        .chain(fs.iter().filter(|f| !matches!(f, Term::Add(_)) && !is_const(f) && !is_step(f) && !is_letter(f)).cloned())
         .chain(fs.iter().filter(|f| matches!(f, Term::Add(_)) && !is_poly_sum(f)).cloned())
         .chain(fs.iter().filter(|f| is_const_call(f)).cloned())
         .collect();
@@ -745,7 +764,8 @@ fn factors(t: &Term, style: &Style) -> String {
             s.push(' ');
         }
         // 数字で始まる因子が後ろに続くときは「·」を入れる（n2^{n} は 2 桁の数と紛れる: n \cdot 2^{n}）
-        if !s.is_empty() && p.starts_with(|c: char| c.is_ascii_digit()) {
+        // 括弧の後ろは紛れないので付けない: (n-1)2^{n+1}（文書 8 の DM1）
+        if !s.is_empty() && !s.ends_with("\\right)") && p.starts_with(|c: char| c.is_ascii_digit()) {
             s.push_str("\\cdot ");
         }
         // 文字 δ の後ろの括弧は「·」で分ける（\delta\left(…\right) はデルタ関数と読む）
@@ -773,6 +793,20 @@ fn call_latex(f: Func, args: &[Term], power: Option<&Term>, style: &Style) -> St
             None => root,
         };
     }
+    // 二項係数・文字の階乗（Γ(n + 2) = (n + 1)!。文書 8 の DM1）
+    if let (Func::NCr, [a, b]) = (f, args) {
+        let s = format!("\\binom{{{}}}{{{}}}", to_latex(a, style), to_latex(b, style));
+        return power.map_or(s.clone(), |k| format!("{s}^{{{}}}", to_latex(k, style)));
+    }
+    if let (Func::Gamma, [a]) = (f, args) {
+        if let Some(m) = factorial_arg(a) {
+            let inner = if matches!(m, Term::Sym(_)) { to_latex(&m, style) } else { format!("\\left({}\\right)", to_latex(&m, style)) };
+            return match power {
+                Some(k) => format!("\\left({inner}!\\right)^{{{}}}", to_latex(k, style)),
+                None => format!("{inner}!"),
+            };
+        }
+    }
     if f == Func::Abs && args.len() == 1 && power.is_none() {
         return format!("\\left|{}\\right|", to_latex(&args[0], style));
     }
@@ -796,6 +830,51 @@ fn call_latex(f: Func, args: &[Term], power: Option<&Term>, style: &Style) -> St
     }
     let inner: Vec<String> = args.iter().map(|a| to_latex(a, style)).collect();
     format!("{name}\\left({}\\right)", inner.join(","))
+}
+
+/// 和の項が全部、座標でない同じ 1 文字の「有理数 × 文字の 0 以上の整数乗」なら、項ごとの次数
+fn letter_degrees(v: &[Term]) -> Option<Vec<i64>> {
+    let mut name: Option<String> = None;
+    let mut out = Vec::new();
+    for t in v {
+        let (_, r) = split_coeff(t);
+        let (s, d) = match &r {
+            Term::Num(_) => {
+                out.push(0);
+                continue;
+            }
+            Term::Sym(s) => (s.clone(), 1),
+            Term::Pow(b, e) => match (&**b, e.as_rat().and_then(num::as_int).and_then(|k| i64::try_from(&k).ok())) {
+                (Term::Sym(s), Some(k)) if k > 0 => (s.clone(), k),
+                _ => return None,
+            },
+            _ => return None,
+        };
+        if s.len() != 1 || coordinate(&s) || name.as_ref().is_some_and(|n| *n != s) {
+            return None;
+        }
+        name = Some(s);
+        out.push(d);
+    }
+    name.map(|_| out)
+}
+
+/// Γ の引数が「文字 1 つの整数係数の 1 次式 + 1 以上の整数」（$n + 2$・$2n + 1$）なら、階乗の中身（引数 − 1）
+fn factorial_arg(a: &Term) -> Option<Term> {
+    if a.is_number() {
+        return None;
+    }
+    let (c, rest): (Vec<Term>, Vec<Term>) = match a {
+        Term::Add(v) => v.iter().cloned().partition(Term::is_number),
+        other => (Vec::new(), vec![other.clone()]),
+    };
+    let c = c.first().and_then(|t| t.as_rat()).cloned().unwrap_or(Rat::ZERO);
+    let [r] = rest.as_slice() else { return None };
+    let (k, s) = split_coeff(r);
+    if !matches!(s, Term::Sym(_)) || num::as_int(&k).is_none_or(|k| k < Int::ONE) || num::as_int(&c).is_none_or(|c| c < Int::ONE) {
+        return None;
+    }
+    Some(super::term::add(vec![a.clone(), Term::int(-1)]))
 }
 
 /// 変数の無い、正の実数と分かる定数か（数値の球で確かめる）
