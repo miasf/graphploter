@@ -423,7 +423,8 @@ fn classify(p: &Rat, c: &Term) -> Result<Lim, Stop> {
 
 fn text(l: &Lim) -> String {
     match l {
-        Lim::Value(t) => latex::to_latex(t, &latex::Style::default()),
+        // 値は $…$ で囲む（画面の理由の欄が数式で出す。ExactValue.svelte）
+        Lim::Value(t) => format!("${}$", latex::to_latex(t, &latex::Style::default())),
         Lim::PlusInf => "+∞".into(),
         Lim::MinusInf => "−∞".into(),
     }

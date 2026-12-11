@@ -359,11 +359,11 @@ impl<'a> Converter<'a> {
                 (Ok(Lim::Value(l)), Ok(Lim::Value(r))) if l == r => Ok(l),
                 (Ok(l), Ok(r)) => {
                     let show = |x: &Lim| match x {
-                        Lim::Value(t) => super::latex::to_latex(t, &super::latex::Style::default()),
+                        Lim::Value(t) => format!("${}$", super::latex::to_latex(t, &super::latex::Style::default())),
                         Lim::PlusInf => "+∞".into(),
                         Lim::MinusInf => "−∞".into(),
                     };
-                    Err(Stop::NotExist(format!("{n} = {} で、左からの極限 {} と右からの極限 {} が違います", super::latex::to_latex(v, &super::latex::Style::default()), show(&l), show(&r))))
+                    Err(Stop::NotExist(format!("${n} = {}$ で、左からの極限 {} と右からの極限 {} が違います", super::latex::to_latex(v, &super::latex::Style::default()), show(&l), show(&r))))
                 }
                 _ => Err(Stop::NotFound("0 で割っています".into())),
             };

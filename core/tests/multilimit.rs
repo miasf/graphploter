@@ -610,3 +610,14 @@ fn sampled_limits_are_fast() {
     }
 }
 
+
+#[test]
+#[ignore = "#276: y の丸めで山を見失ったと判断して、x^2 の (2,1) で M(r) が縮むと言えない"]
+fn radial_shrinks_for_one_variable_body_off_origin() {
+    // x² の (2, 1): 中身が y を使わず、点が原点でない。M(r) ≈ 4r で縮むはず（(2, 0) では縮むと言える）
+    for src in ["@mlim((x,y),(2,0)) x^2", "@mlim((x,y),(2,1)) x^2"] {
+        let m = run(src);
+        let rad = radial(&m);
+        assert_eq!(rad.state, SHRINKS, "{src}: {:?}", rad.levels);
+    }
+}

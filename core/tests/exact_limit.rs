@@ -46,7 +46,7 @@ fn not_exist() {
         Outcome::NotExist(r) => r,
         other => panic!("{src}: {other:?}"),
     };
-    assert!(reason("@lim(x,0) abs(x)/x").contains("左からは -1、右からは 1"));
+    assert!(reason("@lim(x,0) abs(x)/x").contains("左からは $-1$、右からは $1$"));
     assert!(reason("@lim(x,0) 1/x").contains("左からは −∞、右からは +∞"));
     assert!(reason("@lim(x,0) 1/x^2").contains("+∞ に発散"));
     assert!(reason("@lim(x,0) sin(1/x)").contains("振動"));
