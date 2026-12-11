@@ -101,6 +101,8 @@ pub struct MeshResult {
     /// f32 の座標の配列（頂点・線・点）が引いた基準点（画面の横・奥・縦。文書 3 の K0・[`origin`]）。ふつうの表示範囲では 0
     origin: [f64; 3],
     kind: String,
+    /// 陽関数の値がどこでも定義されないときの理由の文（a = 0 の y = 1/a。#263）。画面は「値が実数になりません」の代わりに出す。無ければ空
+    undefined_note: String,
     params: Vec<String>,
     curve: bool,
     /// 射影する前の形が曲線か（2D の切り口では、曲面も射影した後で線になるので `curve` は true になる。
@@ -355,6 +357,7 @@ impl MeshResult {
             inner: mesh::Mesh::default(),
             origin: origin::origin(),
             kind: String::new(),
+            undefined_note: String::new(),
             params: Vec::new(),
             curve: false,
             shape_curve: false,
@@ -1084,6 +1087,12 @@ impl MeshResult {
     pub fn kind(&self) -> String {
         self.kind.clone()
     }
+    /// 陽関数の値がどこでも定義されないときの理由の文（「a = 0 では、値がどこでも定義されません（…）」。#263）。
+    /// 画面は「値が実数になりません」の代わりに出す。無ければ空
+    #[wasm_bindgen(getter)]
+    pub fn undefined_note(&self) -> String {
+        self.undefined_note.clone()
+    }
     /// 頂点に掛ける 1 次式（12 個。[`MeshResult`] の transform を参照）。無ければ空
     #[wasm_bindgen(getter)]
     pub fn transform(&self) -> Vec<f64> {
@@ -1174,6 +1183,7 @@ impl MeshResult {
             flat_slice: self.flat_slice,
             explicit_used,
             kind: self.kind.clone(),
+            undefined_note: self.undefined_note.clone(),
             params: self.params.clone(),
             curve: self.shape_curve,
             used_params: self.used_params.clone(),
@@ -1328,6 +1338,7 @@ pub fn coord_grid(
         inner,
         origin: [0.0; 3],
         kind: String::new(),
+        undefined_note: String::new(),
         params: Vec::new(),
         curve: true,
         shape_curve: true,
@@ -3225,6 +3236,30 @@ fn plot_body(
             outline.1.extend(project_dashed(&source_dashed, n, &ctx.view, dom, flat));
         }
     }
+    // 陽関数の値がどこでも定義されない（a = 0 の y = 1/a。#263）: 面が無いのは値が複素数だからではないので、理由の文を渡す
+    // （画面は「値が実数になりません。⚙ の複素数の色分けで…」の代わりに出す）。描いた頂点が 1 つも無い行だけ、最初の格子（面は 9 × 9 点、
+    // 曲線は 401 点）で値が有限の複素数にならない所だけか確かめる
+    let undefined_note = match &plot {
+        equation::Plot::Explicit { axis, prog, rotated: false, .. }
+            if !hidden_on && !riemann_drawn && inner.indices.is_empty() && !inner.positions.iter().any(|v| v.is_finite()) =>
+        {
+            let (us, vs) = if built.curve {
+                let ts = mesh::explicit_curve_grid(dom, *axis);
+                let zeros = vec![0.0; ts.len()];
+                (ts, zeros)
+            } else {
+                mesh::explicit_base_grid(dom, 8, *axis)
+            };
+            let mut out = vec![num_complex::Complex64::new(0.0, 0.0); us.len()];
+            prog.eval_batch(&[&us, &vs], &mut out);
+            if out.iter().all(|z| !(z.re.is_finite() && z.im.is_finite())) {
+                undefined_text(&plot.used_params(), &consts)
+            } else {
+                String::new()
+            }
+        }
+        _ => String::new(),
+    };
     // 点ごとの極限（文書 2 の X7）: 描かない点を、最初の格子の点で理由ごとに数えて説明に出す（形を作るときに計算して覚えてあるので軽い）
     let pointwise = match &plot {
         equation::Plot::Explicit { axis, prog, rotated: false, .. } if !hidden_on && !riemann_drawn && prog.has_pointwise() => {
@@ -3387,6 +3422,7 @@ fn plot_body(
             }
             k
         },
+        undefined_note,
         // 範囲を式の側で決めた媒介変数（集合の条件・ker・行列式の立体）は、範囲の欄を出さない
         params: plot.param_vars().into_iter().filter(|n| expand::param_range(n).is_none()).collect(),
         curve,
@@ -8639,6 +8675,25 @@ fn with_affine(mut s: gpu2d::Scene2d, space: &equation::Space, params: &[String]
     s
 }
 
+/// [`MeshResult::undefined_note`] の文。パラメータを使う行は、その値を添える（「a = 0 では、…」）
+fn undefined_text(used: &[String], consts: &eval::Params) -> String {
+    let short = |v: f64| -> String {
+        let s = format!("{:.6}", v + 0.0);
+        let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+        if s == "-0" { "0".into() } else { s.replace('-', "−") }
+    };
+    let vals: Vec<String> = used
+        .iter()
+        .filter_map(|n| {
+            let c = consts.get(n)?;
+            let v = if c.im == 0.0 { short(c.re) } else { format!("{} {} {}i", short(c.re), if c.im < 0.0 { "−" } else { "+" }, short(c.im.abs())) };
+            Some(format!("{n} = {v}"))
+        })
+        .collect();
+    let base = "値がどこでも定義されません（0 で割る・値が無限大になるなど）";
+    if vals.is_empty() { base.into() } else { format!("{} では、{base}", vals.join("・")) }
+}
+
 /// ≠ で除いた所 h = 0（`hs` のどれか）を示す。曲線なら、線分が h = 0 を横切る点（はさみうち法で寄せる）を白丸の点にし、
 /// 面・領域なら、三角形ごとに h = 0 の線分を求めて点線にする。曲線が h = 0 の上を走っている（頂点の半分以上で h = 0）なら、
 /// 曲線全体が除かれる（3 つ目の値が true）。戻り値は（白丸の点, 点線の線分, 曲線全体が除かれるか）
@@ -8827,6 +8882,8 @@ pub struct Shape {
     flat_slice: bool,
     explicit_used: Option<Vec<String>>,
     kind: String,
+    /// [`MeshResult::undefined_note`]。射影し直しても同じ
+    undefined_note: String,
     params: Vec<String>,
     curve: bool,
     used_params: Vec<String>,
@@ -9044,6 +9101,7 @@ impl Shape {
             transform,
             explicit_used: None,
             kind: self.kind.clone(),
+            undefined_note: self.undefined_note.clone(),
             params: self.params.clone(),
             curve: self.curve || self.flat_slice,
             shape_curve: self.curve,
@@ -9179,6 +9237,7 @@ impl CapSource {
             inner,
             origin: self.origin,
             kind: String::new(),
+            undefined_note: String::new(),
             params: Vec::new(),
             curve: false,
             shape_curve: false,
