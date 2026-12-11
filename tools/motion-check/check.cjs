@@ -32,8 +32,14 @@ const tag = opt('--tag', 'desktop')
   const browser = await launchBrowser()
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
   const errors = []
+  // WebGL の GL_INVALID_* の警告の数（#277 の glGetProgramiv など。誤りではないが、区切りごとに数を比べる）
+  const glWarnings = new Map()
   page.on('pageerror', (e) => errors.push(e.message))
   page.on('console', (m) => {
+    if (m.type() === 'warning') {
+      const g = m.text().match(/GL_INVALID_\w+: \w+/)
+      if (g) glWarnings.set(g[0], (glWarnings.get(g[0]) ?? 0) + 1)
+    }
     if (m.type() === 'error') errors.push(m.text().slice(0, 300))
   })
   const url = `${base}/?bench=1&set=samples&shots=${shots}${only ? `&only=${encodeURIComponent(only)}` : ''}`
@@ -74,6 +80,7 @@ const tag = opt('--tag', 'desktop')
   console.log(`誤りのあるサンプル: ${res.sweep.filter((r) => r.errors.length).length}`)
   console.log(`console の誤り: ${errors.length}`)
   for (const e of errors.slice(0, 10)) console.log('  ' + e)
+  console.log(`WebGL の警告: ${[...glWarnings].map(([k, n]) => `${k} × ${n}`).join('、') || '0'}`)
 })().catch((e) => {
   console.error(e)
   process.exit(1)
