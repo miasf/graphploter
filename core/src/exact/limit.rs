@@ -5,7 +5,7 @@
 //! 2. 両側（有限の点）は、右（$x = a + h$）と左（$x = a - h$）を別に求め、違えば「存在しません（左 …、右 …）」。
 //!    片側の値が実数にならない（$\sqrt x$・$x^x$ の左）なら、定義域が片側だけとして、もう片側の値にする
 //! 3. 振動: 三角関数の中身が発散する形（$\sin\frac1x$）だけ「存在しません」と言う（中身が ±∞ に行くので、どんな値にも近づかない）。
-//!    それ以外で展開できなければ「見つからない」（$\frac{x^{100}}{e^x}$ のような ∞ での指数と対数の混ざりは LM2）
+//!    それ以外で展開できなければ Gruntz のアルゴリズム（[`super::gruntz`]。$\frac{x^{100}}{e^x}$ のような ∞ での指数と対数の混ざり。LM2）
 
 use super::num::{self, Rat};
 use super::series::{leading, Map, LOG_H};
@@ -56,8 +56,31 @@ fn is_real(t: &Term) -> bool {
     super::term::re_im(t).is_some_and(|(_, im)| im.is_zero())
 }
 
-/// 片側の極限（`map` は $h \to 0^+$）
+/// 片側の極限（`map` は $h \to 0^+$）。展開で求まらなければ（∞ で指数と対数が混ざる・本質的特異点・対数の入れ子）、
+/// $x$ を $+\infty$ へ行く変数に置き換えて Gruntz のアルゴリズム（LM2）で求める
 fn one_sided(t: &Term, x: &str, map: &Map) -> Result<Lim, Stop> {
+    match by_series(t, x, map) {
+        Err(Stop::NotFound(r)) if !r.starts_with("振動") => match super::gruntz::limit_inf(&to_infinity(t, x, map), x) {
+            Ok(l) => Ok(l),
+            Err(Stop::TimeUp) => Err(Stop::TimeUp),
+            Err(_) => Err(Stop::NotFound(r)),
+        },
+        other => other,
+    }
+}
+
+/// $x$ が $+\infty$ へ行くように置き換えた式（$x \to -\infty$ は $-x$、$x \to a \pm 0$ は $a \pm \frac1x$）
+fn to_infinity(t: &Term, x: &str, map: &Map) -> Term {
+    let xs = Term::Sym(x.to_string());
+    let v = match map {
+        Map::Infinite(1) => return t.clone(),
+        Map::Infinite(_) => super::term::neg(xs),
+        Map::Finite(a, s) => super::term::add(vec![a.clone(), super::term::mul(vec![Term::int(*s as i64), super::term::pow(xs, Term::int(-1))])]),
+    };
+    super::diff::subst(t, x, &v)
+}
+
+fn by_series(t: &Term, x: &str, map: &Map) -> Result<Lim, Stop> {
     let (p, c) = match leading(t, x, map) {
         Ok(v) => v,
         Err(Stop::NotFound(r)) if r.starts_with("振動") => return Err(Stop::NotFound(r)),

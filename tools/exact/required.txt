@@ -1278,3 +1278,19 @@ e^(ln(2)+ln(3))
 @ilaplace(s)(s/(s+1))
 @ilaplace(s)(s^2/(s^2+1))
 @ilaplace(s)((s+3)/(s+1))
+@int(x,0,∞) x e^(-x^2)
+@int(x,0,∞) x^2 e^(-x^2)
+@int(x,0,1) ln(x)^2
+@int(x,0,∞) x^5 e^(-x^2)
+@int(x,0,∞) 1/(e^x+e^(-x))
+@lim(x,∞) x^100/e^x
+@lim(x,∞) ln(ln(x))/ln(x)
+@lim(n,∞) ((@sum(k,1,n) 1/k) - ln(n))
+@lim(x,∞) (x/(x+1))^x
+@lim(x,∞) ln(x)^2/sqrt(x)
+@lim(x,∞) x^2 e^(-x)
+@seqlim(n,∞) (1+1/n)^(n^2)/e^n
+@seqlim(n,∞) n^(1/n)
+@seqlim(n,∞) (n!)^(1/n)/n
+@lim(x,∞) ((x+1)/(x-1))^x
+@lim(x,∞) (cbrt(x^3+x^2)-x)

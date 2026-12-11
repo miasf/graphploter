@@ -180,8 +180,12 @@ fn divergent_problems_give_no_value() {
         "@int(x,0,∞) sin(x)/x",
         "@lim(x,0) sin(1/x)",
         "@lim(x,0) abs(x)/x",
-        "@lim(x,∞) ln(ln(x))/ln(x)",
         "@lim(x,0) 1/x",
+        // ゆっくり発散・振動する（x = e^t・e^{e^t} と置き換えても t や sin t）
+        "@lim(x,∞) ln(x)",
+        "@lim(x,∞) ln(ln(x))",
+        "@lim(x,∞) sin(ln(x))",
+        "@lim(x,∞) sin(ln(ln(x)))",
     ] {
         let r = hi(src);
         println!("{src}: {r:?}");
@@ -189,6 +193,21 @@ fn divergent_problems_give_no_value() {
             Ok(v) => assert!(v.digits < hiprec::MIN_DIGITS, "{src}: 値を出した（{} 桁、{:?}）", v.digits, v.to_f64()),
             Err(_) => {}
         }
+    }
+}
+
+/// 対数の速さでしか近づかない ∞ での極限は、x = e^t・e^{e^t} と置き換えた式で近づける（文書 8 の LM2。前は ln ln x / ln x に値を出さなかった）
+#[test]
+fn slow_limits_by_moving_up() {
+    for (src, want) in [
+        ("@lim(x,∞) ln(ln(x))/ln(x)", 0.0),
+        ("@lim(x,∞) ln(x)^2/sqrt(x)", 0.0),
+        ("@seqlim(n,∞) n^(1/n)", 1.0),
+        ("@seqlim(n,∞) (n!)^(1/n)/n", (-1.0f64).exp()),
+    ] {
+        let v = hi(src).unwrap_or_else(|e| panic!("{src}: {e:?}"));
+        assert!(v.digits >= hiprec::MIN_DIGITS, "{src}: {} 桁", v.digits);
+        assert!((v.to_f64().0 - want).abs() < 1e-15, "{src}: {:?}", v.to_f64());
     }
 }
 

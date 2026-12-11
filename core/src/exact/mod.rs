@@ -23,6 +23,7 @@ pub mod definite;
 pub mod diff;
 pub mod eigen;
 pub mod expression;
+pub mod gruntz;
 pub mod hiprec;
 pub mod identities;
 pub mod infinite_sum;

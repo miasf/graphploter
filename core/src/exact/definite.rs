@@ -194,10 +194,21 @@ fn table(f: &Term, x: &str, a: &Point, b: &Point) -> Result<Option<Term>, Stop> 
                             c = Some(Term::Num(-p.0[1].clone()));
                             continue;
                         }
-                        if p.deg() == 2 && p.0[0].is_zero() && p.0[1].is_zero() && num::sign(&p.0[2]) < 0 && fs.len() == 1 {
-                            // ガウス: ∫_0^∞ e^{−c x²} = √π / (2√c)
+                        if p.deg() == 2 && p.0[0].is_zero() && p.0[1].is_zero() && num::sign(&p.0[2]) < 0 {
+                            // ガウス: ∫_0^∞ x^{2j} e^{−c x²} = Γ(j + ½) / (2 c^{j+½})（偶数次の多項式 × e^{−c x²}。原始関数に erf が要るので表で。
+                            // 奇数次は原始関数が初等的なので、端の極限（LM2 の Gruntz）で求める）
                             let cc = Term::Num(-p.0[2].clone());
-                            return Ok(Some(mul(vec![Term::rat(1, 2), pow(pi(), Term::rat(1, 2)), pow(cc, Term::rat(-1, 2))])));
+                            let others: Vec<Term> = fs.iter().filter(|g| *g != t).cloned().collect();
+                            if let Some(q) = poly::to_poly(&mul(others), x) {
+                                if q.0.iter().enumerate().all(|(k, a)| k % 2 == 0 || a.is_zero()) {
+                                    let mut out = Vec::new();
+                                    for (k, a) in q.0.iter().enumerate().filter(|(_, a)| !a.is_zero()) {
+                                        let s = Rat::from(Int::from(k as i64 + 1)) / Rat::from(Int::from(2));
+                                        out.push(mul(vec![Term::Num(a.clone() / Rat::from(Int::from(2))), call(Func::Gamma, vec![Term::Num(s.clone())]), pow(cc.clone(), Term::Num(-s))]));
+                                    }
+                                    return Ok(Some(add(out)));
+                                }
+                            }
                         }
                     }
                 }
