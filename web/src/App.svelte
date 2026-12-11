@@ -2341,6 +2341,43 @@
     return (source.match(DEF_HEAD) ?? source.match(SET_DEF_HEAD))?.[1].replace(/^([A-Za-z])_(?=\d)/, '$1') ?? sequenceDefinitionName(source)
   }
 
+  /** 式の欄の LaTeX → 計算エンジン用の式（変換できなければ null）の覚え（同じ名前の定義を探すたびに全部の行を変換しないように） */
+  const engineText = new Map<string, string | null>()
+  function engineTextOf(latex: string): string | null {
+    let t = engineText.get(latex)
+    if (t === undefined) {
+      try {
+        t = latexToText(latex)
+      } catch {
+        t = null
+      }
+      if (engineText.size > 2000) engineText.clear()
+      engineText.set(latex, t)
+    }
+    return t
+  }
+
+  /**
+   * 同じ名前の定義が上の行にある行（文書 3 の Y3 で見つけた）: 行の id → 名前と、上の行の番号（0 から）。
+   * 上の行の定義が使われ、下の行は知らせなしに方程式（f(z) = z³ は陰関数）として読まれていたので、下の行に一言出す。
+   * 数列の行（a_1 = 1 と a_{n+1} = 2a_n）は同じ名前で何行も書くので入れない。パラメータは別に誤りにしている
+   */
+  const shadowedDefs = $derived.by(() => {
+    const out: Record<number, { name: string; row: number }> = {}
+    const seen = new Map<string, number>()
+    items.forEach((it, k) => {
+      if (isAux(it) || it.param) return
+      const src = engineTextOf(it.latex)
+      if (src === null || sequenceDefinitionName(src)) return
+      const name = it.def ?? sourceDefinitionName(src)
+      if (!name) return
+      const first = seen.get(name)
+      if (first === undefined) seen.set(name, k)
+      else out[it.id] = { name, row: first }
+    })
+    return out
+  })
+
   /** 行が定義の行か（計算エンジンが定義の行と答えた行と、関数の定義の左辺の形の行）。定義の名前か null */
   function defNameOf(it: PlotItem): string | null {
     if (it.def) return it.def
@@ -8434,6 +8471,7 @@
             onBlurRow={() => releaseSheetRow(item)}
             onDrag={(phase, e) => dragItem(item, phase, e)}
             dragging={dragId === item.id}
+            shadowedDef={shadowedDefs[item.id]}
             dims={space.dims}
             viewAxes={space.axes}
             {groups}

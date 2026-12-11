@@ -284,6 +284,8 @@
     onFocusRow?: () => void
     /** 式の欄から出たとき（AB4: 打っている間は止めていた、シートの定義による範囲の欄の出し入れを反映する） */
     onBlurRow?: () => void
+    /** 同じ名前の定義が上の行にあるとき、その名前と上の行の番号（0 から。文書 3 の Y3） */
+    shadowedDef?: { name: string; row: number }
     /** 並べ替えのつまみをドラッグしたとき */
     onDrag: (phase: 'start' | 'move' | 'end', e: PointerEvent) => void
     /** ドラッグして動かしている最中か */
@@ -460,6 +462,7 @@
     onFocusRow,
     onBlurRow,
     onDrag,
+    shadowedDef,
     dragging,
     dims,
     viewAxes,
@@ -2361,6 +2364,14 @@
     {/if}
     {#if complexEvalHint}
       <p class="hint complex-eval-hint">値が実数でないので描けません。⚙ で複素数として評価できます（複素平面の点になります）</p>
+    {/if}
+    {#if shadowedDef && !item.error}
+      <!-- 同じ名前の定義が上の行にある（上の行の定義を使う）。この行の定義は使われないか、方程式として読まれている（文書 3 の Y3） -->
+      <p class="hint shadowed-def">
+        {prettyName(shadowedDef.name)} は式 {shadowedDef.row + 1} ですでに定義されているので、{item.def === shadowedDef.name
+          ? 'この行の定義はほかの行で使われません'
+          : `この行は ${prettyName(shadowedDef.name)} の定義ではなく方程式として読んでいます`}（名前を変えると別の定義になります）
+      </p>
     {/if}
     {#if logHint}
       <!-- 底を書かない log は底 10（README の決まり。2026-12-08 の Q6: 変えずに、説明に底を出す） -->
