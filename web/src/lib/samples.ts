@@ -2941,7 +2941,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: 'ロジスティック写像: 分岐図の上で s を動かすと、小窓にくもの巣図（F(x, s) = sx(1 − x)。s = 3.2 は周期 2、3.5 は周期 4、3.8 はカオス）',
         flat: true,
         openFolder: true,
-        view: { dims: 3, half: 1, xy: [2.44, 4.06, -0.03, 1.03] },
+        view: { dims: 3, half: 1, xy: [2.44, 4.06, -0.76, 1.54] },
         items: [
           { latex: 'F(x,s)=sx(1-x)', options: { visible: false } },
           { latex: 's=3.2', param: 's', options: { slider: { min: 2.5, max: 4, step: 0.05, complex: false, stack: false } } },
