@@ -10,7 +10,8 @@
  * - 画素 → 平面の座標は gpu2dMaterial.ts と同じ uQ0・uC・uDx・uDy（拡大縮小・移動で作り直さない。gpu2dMesh が描くたびに入れる）
  * - 回数の上限 N・脱出半径 R・次数 d・スライダー（uParam）は uniform。c のスライダー・N・R を変えても GLSL を作り直さない。
  *   色の周期・ずれ・内側の色も uniform（計算し直さない）
- * - 画素の中の点の数 uSamples: 止まっているときは 4（2 × 2 の平均）、動いている間は 1（Viewer の applyQuality）
+ * - 画素の中の点の数 uSamples: 止まっているときは 4（2 × 2 の平均）、動いている間も既定（keep）では 4 で、測ったコマが遅いときだけ 1
+ *   （motionQuality.ts の fractalSampleCount。Viewer の applyQuality）
  * - GLSL に移せない式は、計算エンジンが CPU で作った予備の画像（ν の画像）を同じ色の作り方で塗る（#define F_TEXTURE）
  *
  * ニュートン法の図（文書 3 の F3。#define F_NEWTON）: 同じ fStart（z₀ = q）・fStep（z − f/f′）で z₀, z₁, … を調べ、

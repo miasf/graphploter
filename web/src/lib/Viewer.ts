@@ -11,7 +11,7 @@ import { axisTicks, axisTickText } from './axisTicks'
 import { besideAxis, clampZoom, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
 import { flatCameraDistance, flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
-import { MotionQuality, pickLod, type MotionMode, type Stage } from './motionQuality'
+import { MotionQuality, fractalSampleCount, pickLod, type MotionMode, type Stage } from './motionQuality'
 import { SurfaceTransparency } from './SurfaceTransparency'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
@@ -2052,9 +2052,12 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** 脱出時間の図の、画素の中の点の数: 止まっているときは 2 × 2 の 4 点の平均、視点・スライダーを動かしている間は中心の 1 点（F2） */
+  /**
+   * 脱出時間の図の、画素の中の点の数: 2 × 2 の 4 点の平均。視点・スライダーを動かしている間に、今の段階が軽くする段階なら中心の 1 点（F2）。
+   * 既定（keep）では測ったコマが遅いときだけ軽くする（光線の層と同じ。Q10 の後に利用者が決めた。前は設定に関係なく動かしている間ずっと 1 点）
+   */
   private fractalSamples(): number {
-    return this.camMoving || this.busy ? 1 : 4
+    return fractalSampleCount(this.camMoving || this.busy, this.motionStage())
   }
 
   /**
@@ -2118,7 +2121,9 @@ export class Viewer {
     const size = (p: (typeof shown)[number]) => (p.geo.index?.count ?? p.geo.getAttribute('position')?.count ?? 0) / 3
     const pick = pickLod(shown.map(size), shown.map((p) => !!p.geo.userData.lod))
     this.lodPlots = new Set(shown.filter((_, k) => pick[k]))
-    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, !this.flat && (this.gpu3d.size > 0 || this.des.size > 0))
+    // 光線の層（3D）と脱出時間の図（2D）は、遅いときだけ軽くする段階を持つ（脱出時間の図は画素の中の点 4 → 1。2026-12-11 に利用者が決めた）
+    const light = this.flat ? this.fractals.size > 0 : this.gpu3d.size > 0 || this.des.size > 0
+    this.quality.setScene(this.basePixelRatio, triangles, hasLod && this.lodPlots.size > 0, light)
   }
 
   /** 動かしている間の画質の設定（keep・light・full。motionQuality.ts の MotionMode） */
@@ -2479,7 +2484,7 @@ export class Viewer {
       if (p.kind === 'surface' && p.group.children[0] && (p.group.children[0] as THREE.Mesh).geometry !== p.geo) cut |= 2
     }
     if (this.renderer.getPixelRatio() < this.basePixelRatio) cut |= 4
-    if (fractals > 0) cut |= 8
+    if (fractals > 0 && this.motionStage().ray) cut |= 8
     if (this.busy) for (const g of this.gpu3d.values()) if (g.ready && g.heavy) cut |= 16
     return cut
   }
@@ -5362,6 +5367,7 @@ export class Viewer {
     m.visible = this.styles.get(id)?.visible !== false
     const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, tex: fractalTex(info), paint, key, ready: false, shown: m.visible }
     this.fractals.set(id, layer)
+    this.sceneChanged = true
     this.syncDeep(layer, info, d)
     // 組み立ては裏で（KHR_parallel_shader_compile）。終わったらシーンに入れる
     const show = () => {
@@ -5412,6 +5418,7 @@ export class Viewer {
     ;(f.mat.uniforms as FractalUniforms).uPalTex.value?.dispose()
     f.mat.dispose()
     this.fractals.delete(id)
+    this.sceneChanged = true
     this.dirty = true
   }
 
