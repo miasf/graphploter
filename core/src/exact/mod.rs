@@ -112,6 +112,8 @@ pub struct Converted {
     pub integral_rules: Vec<&'static str>,
     /// 2^53 を超える整数を整数の関数に渡した（今の道の f64 は相手にならない）
     pub beyond_f64: bool,
+    /// 極限をはさみうちで示した理由の文（[`limit::take_notes`]。文書 8 の LM4）
+    pub notes: Vec<String>,
 }
 
 /// 式の文字列を、厳密値の道の式にする（照らし合わせ・書き出しの前の段階）。定義は今入っているもの（`expand::install`）
@@ -128,12 +130,15 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
         Err(e) => return (Err(Stop::NotFound(format!("式を読めません: {e}"))), 0),
     };
     with_work_limit(work, || {
+        // 前の式で残った理由の文を捨てる
+        limit::take_notes();
         let mut c = convert::Converter::new(&defs, params);
         let t = c.term(&e)?;
         if exhausted() {
             return Err(Stop::TimeUp);
         }
-        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64 })
+        let notes = limit::take_notes();
+        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, notes })
     })
 }
 
@@ -177,6 +182,9 @@ pub struct Report {
     pub uses_ln: bool,
     /// 使った規則の名前（将来の途中式のため。D4）
     pub rules: Vec<&'static str>,
+    /// 示した理由の文（LaTeX。極限のはさみうち「$\lvert\sin\frac1x\rvert \le 1$ と $x^2 \to 0$ から（はさみうち）」。文書 8 の LM4。
+    /// 画面にはまだ出さない）
+    pub notes: Vec<String>,
     /// 使った仕事の量
     pub work: u64,
     /// 方程式の行の解（`latex` は `x = …` の形。画面では「=」を前に付けず、「行に追加」も出さない）
@@ -195,7 +203,7 @@ pub struct Report {
 
 impl Report {
     fn new(outcome: Outcome) -> Report {
-        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), work: 0, equation: false, add_row: false, ode_plot: String::new(), truth: None, logic: None, conditions: Vec::new() }
+        Report { outcome, latex: String::new(), input_latex: String::new(), engine: String::new(), approx: None, digits: None, decimal: false, uses_ln: false, rules: Vec::new(), notes: Vec::new(), work: 0, equation: false, add_row: false, ode_plot: String::new(), truth: None, logic: None, conditions: Vec::new() }
     }
 }
 
@@ -260,6 +268,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
         Err(Stop::TimeUp) => return numeric_fallback(source, params, work_limit, Report { work, ..Report::new(Outcome::NotFound("時間切れ".into())) }),
     };
     let mut rep = Report { decimal: c.decimal, uses_ln: c.uses_ln, work, ..Report::new(Outcome::NotFound(String::new())) };
+    if !c.notes.is_empty() {
+        rep.rules.push("極限: はさみうち（有界な因子 × 0 に近づく因子）");
+        rep.notes = c.notes.clone();
+    }
     let mut t = c.term;
     // 組・リスト（成分が全部数）は成分ごとに照らし合わせる
     let items: Option<Vec<Term>> = match &t {

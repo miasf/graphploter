@@ -448,11 +448,14 @@ fn convergence_lines_are_fast() {
     }
 }
 
-/// ∫_0^∞ sin²x / x² = π/2（収束する）。今は数値の道が「積分が収束しないようです」の誤りになる
+/// ∫_0^∞ sin²x / x² = π/2（収束する。#258）。符号の変わらない振動は、|f| が 0 に触れる極小で区切って外挿する（文書 8 の LM4）。
+/// 発散する sin²x / x は値を出さない
 #[test]
-#[ignore = "#258: 数値の道が「積分が収束しないようです」になる"]
 fn sin_squared_over_x_squared_converges() {
     value_only("@int(x,0,∞) sin(x)^2/x^2", std::f64::consts::FRAC_PI_2, 1e-8);
+    value_only("@int(x,1,∞) cos(x)^4/(1+x^2)", 0.195_178_035_699_066_2, 1e-8);
+    let m = run("@int(x,1,∞) sin(x)^2/x", &[]);
+    assert_ne!(m.values().len(), 7, "∫ sin²x/x は発散するのに値が出た");
 }
 
 /// 収束の判定（パネルが出るなら「収束」とその値、出ないなら値の行の値）。値が無ければ None

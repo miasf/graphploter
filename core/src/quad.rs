@@ -914,6 +914,8 @@ fn oscillatory(f: &mut dyn FnMut(&[f64], &mut [f64]), base: f64, dir: f64, tol: 
     };
     const ZEROS: usize = 49;
     let mut zeros: Vec<f64> = Vec::with_capacity(ZEROS);
+    // 符号の変わらない振動の、|f| が 0 に触れる極小（sin² t / t² の t = kπ。文書 8 の LM4・#258）
+    let mut touches: Vec<f64> = Vec::with_capacity(ZEROS);
     let mut step = 0.1f64;
     // 端で値が数でない（sin t / t の t = 0 の 0/0）なら、少し内側から探し始める。端から最初の零点までは適応型で積分するので、値は変わらない
     let (mut x, mut fx) = match at(base) {
@@ -924,12 +926,33 @@ fn oscillatory(f: &mut dyn FnMut(&[f64], &mut [f64]), base: f64, dir: f64, tol: 
         }
     };
     let limit = 1e4 * (1.0 + base.abs());
+    // 1 つ前の点と、前の触れる点からの |f| のいちばん大きな値
+    let mut before: Option<(f64, f64)> = None;
+    let mut peak = fx.abs();
     while zeros.len() < ZEROS {
+        if zeros.is_empty() && touches.len() >= ZEROS {
+            break;
+        }
         let nx = x + dir * step;
-        if (nx - base).abs() > limit && zeros.len() < 4 {
+        if (nx - base).abs() > limit && zeros.len() < 4 && touches.len() < 4 {
             return None;
         }
         let fn_ = at(nx)?;
+        peak = peak.max(fn_.abs());
+        // |f| が x で極小（符号の変わる所がまだ無いとき）: 詰めて、0 に触れていれば区切りにする
+        if let (true, Some((bx, bf))) = (zeros.is_empty(), before) {
+            if fx.abs() <= bf.abs() && fx.abs() < fn_.abs() {
+                let (m, fm) = smallest_abs(&mut at, bx, nx)?;
+                if fm.abs() <= 1e-6 * peak && touches.last().is_none_or(|&t| (m - t).abs() > 1e-9 * (1.0 + m.abs())) {
+                    if let Some(&last) = touches.last() {
+                        step = ((m - last).abs() / 8.0).max(1e-9 * (1.0 + m.abs()));
+                    }
+                    touches.push(m);
+                    peak = fn_.abs();
+                }
+            }
+        }
+        before = Some((x, fx));
         if fx != 0.0 && fn_ != 0.0 && fx.signum() != fn_.signum() {
             // 符号の変わる所を二分法で詰める
             let (mut lo, mut hi, flo) = (x, nx, fx);
@@ -948,6 +971,9 @@ fn oscillatory(f: &mut dyn FnMut(&[f64], &mut [f64]), base: f64, dir: f64, tol: 
             zeros.push(z);
         }
         (x, fx) = (nx, fn_);
+    }
+    if zeros.is_empty() {
+        return one_signed(f, base, dir, &touches, tol, budget);
     }
     // 部分和 S_k = ∫_base^{z_k} f
     let inner = Tol { panels: 200, ..tol };
@@ -991,6 +1017,147 @@ fn oscillatory(f: &mut dyn FnMut(&[f64], &mut [f64]), base: f64, dir: f64, tol: 
     }
     let (e1, e2) = (wynn(&sums[..33]), wynn(&sums));
     ((e1 - e2).abs() <= 1e-10 * e2.abs().max(1e-300) || (e1 - e2).abs() <= 1e-14).then_some(e2)
+}
+
+/// [a, b] の中の |f| の最小の点と値（黄金分割。|f| は a と b の間で 1 つの谷と見る）
+fn smallest_abs(at: &mut impl FnMut(f64) -> Option<f64>, a: f64, b: f64) -> Option<(f64, f64)> {
+    let g = 0.5 * (5f64.sqrt() - 1.0);
+    let (mut a, mut b) = (a.min(b), a.max(b));
+    let (mut c, mut d) = (b - g * (b - a), a + g * (b - a));
+    let (mut fc, mut fd) = (at(c)?.abs(), at(d)?.abs());
+    for _ in 0..48 {
+        if fc < fd {
+            (b, d, fd) = (d, c, fc);
+            c = b - g * (b - a);
+            fc = at(c)?.abs();
+        } else {
+            (a, c, fc) = (c, d, fd);
+            d = a + g * (b - a);
+            fd = at(d)?.abs();
+        }
+        if b - a <= 1e-15 * (1.0 + a.abs()) {
+            break;
+        }
+    }
+    Some(if fc < fd { (c, fc) } else { (d, fd) })
+}
+
+/// 符号の変わらない振動（|f| が 0 に触れる。$\int_0^\infty \frac{\sin^2 t}{t^2}dt$。文書 8 の LM4・#258）の、base から dir の向きの無限の区間の積分。
+/// 触れる点 $z_m$ の間ごとの積分 $a_m$ の部分和 $S_m$ を、残りの形 $S - S_m = z_m a_m \sum_{i<k} c_i z_m^{-i}$（u 型の Levin 変換を、
+/// 点の位置で書いた形）に最小二乗で合わせて $S$ を外挿する。次数 $k$ を変えた隣どうしの差のいちばん小さい所を採り、目標の誤差に届かなければ None。
+/// 区間の積分の小さくなり方が $\lvert z\rvert^{-1.3}$ より遅ければ（$\frac{\sin^2 t}{t}$ は発散する）None
+fn one_signed(f: &mut dyn FnMut(&[f64], &mut [f64]), base: f64, dir: f64, touches: &[f64], tol: Tol, budget: &Budget) -> Option<f64> {
+    let n = touches.len();
+    if n < 24 {
+        return None;
+    }
+    let inner = Tol { panels: 200, rel: tol.rel.min(1e-12), ..tol };
+    let mut sums = Vec::with_capacity(n);
+    let mut pieces = Vec::with_capacity(n);
+    let mut acc = 0.0;
+    let mut from = base;
+    for &z in touches {
+        let (a, b) = if dir > 0.0 { (from, z) } else { (z, from) };
+        let piece = finite(f, a, b, inner, budget);
+        if !piece.is_finite() || budget.exhausted() {
+            return None;
+        }
+        acc += piece;
+        sums.push(acc);
+        pieces.push(piece);
+        from = z;
+    }
+    let pos: Vec<f64> = touches.iter().map(|z| z.abs()).collect();
+    // 小さくなり方（区間の積分 ∝ |z|^(−q)）
+    let mean = |r: std::ops::Range<usize>, v: &[f64]| r.clone().map(|k| v[k].abs()).sum::<f64>() / r.len() as f64;
+    let (early, late) = (mean(8..16, &pieces), mean(n - 8..n, &pieces));
+    let (x_early, x_late) = (mean(8..16, &pos), mean(n - 8..n, &pos));
+    if !(early > 0.0 && late > 0.0 && x_late > x_early) {
+        return None;
+    }
+    let q = (early / late).ln() / (x_late / x_early).ln();
+    if q.is_nan() || q < 1.3 {
+        return None;
+    }
+    let zr = pos[n - 1];
+    let fit = |k: usize, n0: usize| -> Option<f64> {
+        let rows: Vec<Vec<f64>> = (n0..n)
+            .map(|m| {
+                let w = pos[m] * pieces[m];
+                let mut row = vec![1.0];
+                row.extend((0..k).map(|i| w * (zr / pos[m]).powi(i as i32)));
+                row
+            })
+            .collect();
+        least_squares_first(rows, sums[n0..].to_vec())
+    };
+    let mut best: Option<(f64, f64)> = None;
+    for n0 in [4, 8] {
+        let mut prev: Option<f64> = None;
+        for k in 2..12 {
+            let Some(v) = fit(k, n0) else { break };
+            if let Some(p) = prev {
+                let d = (v - p).abs();
+                if best.is_none_or(|(bd, _)| d < bd) {
+                    best = Some((d, v));
+                }
+            }
+            prev = Some(v);
+        }
+    }
+    let (d, v) = best?;
+    (v.is_finite() && d <= tol.rel * v.abs().max(f64::MIN_POSITIVE)).then_some(v)
+}
+
+/// 最小二乗 $\min\lVert A c - b\rVert$ の解の最初の成分（ハウスホルダーの QR。列の数 ≤ 行の数）
+fn least_squares_first(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<f64> {
+    let (rows, cols) = (a.len(), a.first()?.len());
+    if rows < cols {
+        return None;
+    }
+    // 列の大きさをそろえる（解の成分は戻すときに割る）
+    let scale: Vec<f64> = (0..cols).map(|j| a.iter().map(|r| r[j].abs()).fold(0.0, f64::max)).collect();
+    if scale.iter().any(|s| *s == 0.0 || !s.is_finite()) {
+        return None;
+    }
+    for r in a.iter_mut() {
+        for (x, s) in r.iter_mut().zip(&scale) {
+            *x /= s;
+        }
+    }
+    for j in 0..cols {
+        let norm = (j..rows).map(|i| a[i][j] * a[i][j]).sum::<f64>().sqrt();
+        if norm == 0.0 {
+            return None;
+        }
+        let alpha = if a[j][j] > 0.0 { -norm } else { norm };
+        let mut v: Vec<f64> = (j..rows).map(|i| a[i][j]).collect();
+        v[0] -= alpha;
+        let vv = v.iter().map(|x| x * x).sum::<f64>();
+        if vv == 0.0 {
+            continue;
+        }
+        for c in j..cols {
+            let s = (j..rows).map(|i| v[i - j] * a[i][c]).sum::<f64>() * 2.0 / vv;
+            for i in j..rows {
+                a[i][c] -= s * v[i - j];
+            }
+        }
+        let s = (j..rows).map(|i| v[i - j] * b[i]).sum::<f64>() * 2.0 / vv;
+        for i in j..rows {
+            b[i] -= s * v[i - j];
+        }
+    }
+    // 後退代入
+    let mut x = vec![0.0; cols];
+    for j in (0..cols).rev() {
+        let s = b[j] - (j + 1..cols).map(|c| a[j][c] * x[c]).sum::<f64>();
+        if a[j][j] == 0.0 {
+            return None;
+        }
+        x[j] = s / a[j][j];
+    }
+    Some(x[0] / scale[0])
 }
 
 /// Wynn の ε 算法（数列の極限を加速する）。ε_{k+1}^{(j)} = ε_{k−1}^{(j+1)} + 1 / (ε_k^{(j+1)} − ε_k^{(j)}) の偶数の列の最後の値
@@ -1049,5 +1216,33 @@ mod tests {
         close(int1(|x| if x == 0.0 { 1.0 } else { x.sin() / x }, 0.0, f64::INFINITY), PI / 2.0, 1e-9);
         close(int1(|x| (x * x).sin(), 0.0, f64::INFINITY), (PI / 8.0).sqrt(), 1e-9);
         close(int1(|x| x, 1.0, 0.0), -0.5, 1e-15);
+    }
+
+    /// 符号の変わらない振動（|f| が 0 に触れる）の ∞ までの積分（文書 8 の LM4・#258）。発散するもの・遅すぎるものは目標に届かない（rough）
+    #[test]
+    fn one_signed_oscillation() {
+        use std::f64::consts::PI;
+        let run = |f: fn(f64) -> f64, a: f64, b: f64| {
+            let budget = Budget::new(6_000_000);
+            let mut g = |xs: &[f64], out: &mut [f64]| {
+                for (o, &x) in out.iter_mut().zip(xs) {
+                    *o = f(x);
+                }
+            };
+            let v = integrate_split(&mut g, a, b, &[], false, Tol { rel: 1e-10, panels: 20_000, ends: false }, &budget).unwrap();
+            (v, budget.rough.get())
+        };
+        let near = |(v, rough): (f64, bool), want: f64| assert!(!rough && (v - want).abs() <= 1e-9 * want.abs(), "{v} ≠ {want}（rough {rough}）");
+        near(run(|x| if x == 0.0 { 1.0 } else { (x.sin() / x).powi(2) }, 0.0, f64::INFINITY), PI / 2.0);
+        // ∫_1^∞ cos⁴x/(1 + x²)（mpmath で cos に開いて求めた値）、負の向き ∫_{−∞}^{−1}
+        near(run(|x| x.cos().powi(4) / (1.0 + x * x), 1.0, f64::INFINITY), 0.195_178_035_699_066_2);
+        near(run(|x| x.cos().powi(4) / (1.0 + x * x), f64::NEG_INFINITY, -1.0), 0.195_178_035_699_066_2);
+        // ∫_1^∞ sin²x / x³ = 1/4 − ½∫_1^∞ cos 2x / x³
+        near(run(|x| x.sin().powi(2) / (x * x * x), 1.0, f64::INFINITY), 0.385_704_593_774_761_46);
+        // 発散する（sin²x / x）・遅すぎる（sin²x / x^1.1）ものは値を出さない
+        for f in [(|x: f64| x.sin().powi(2) / x) as fn(f64) -> f64, |x: f64| x.sin().powi(2) / x.powf(1.1)] {
+            let (v, rough) = run(f, 1.0, f64::INFINITY);
+            assert!(rough || !v.is_finite(), "{v}");
+        }
     }
 }

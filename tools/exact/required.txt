@@ -1294,3 +1294,7 @@ e^(ln(2)+ln(3))
 @seqlim(n,∞) (n!)^(1/n)/n
 @lim(x,∞) ((x+1)/(x-1))^x
 @lim(x,∞) (cbrt(x^3+x^2)-x)
+@int(x,0,∞) e^(-x) sin(x)
+@int(x,0,∞) e^(-2x) cos(3x)
+@lim(x,0) x^2 sin(1/x)
+@lim(x,∞) sin(x)/x

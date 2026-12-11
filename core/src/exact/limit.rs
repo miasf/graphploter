@@ -6,12 +6,44 @@
 //!    片側の値が実数にならない（$\sqrt x$・$x^x$ の左）なら、定義域が片側だけとして、もう片側の値にする
 //! 3. 振動: 三角関数の中身が発散する形（$\sin\frac1x$）だけ「存在しません」と言う（中身が ±∞ に行くので、どんな値にも近づかない）。
 //!    それ以外で展開できなければ Gruntz のアルゴリズム（[`super::gruntz`]。$\frac{x^{100}}{e^x}$ のような ∞ での指数と対数の混ざり。LM2）
+//! 4. はさみうち（LM4）: 展開でも Gruntz でも求まらず、振動する有界な因子があるとき（[`squeeze`]）。
+//!    積 $g \cdot f$ で $g$ が有界と分かり（[`bound`] の表）、$f \to 0$ が 1〜3 で示せれば 0（$\lvert g f\rvert \le M\lvert f\rvert$）。
+//!    和は項ごとの極限の和（有界な項 + ±∞ は ±∞）、$e^{a}$・$b^{q}$ は中身の極限から。示した理由は [`take_notes`] で取り出す。
+//!    $x\sin x$（$x \to \infty$）のように残りが 0 に行かなければ何も言わない（「見つからない」のまま）
 
 use super::num::{self, Rat};
 use super::series::{leading, Map, LOG_H};
-use super::term::{Atom, Term};
+use super::term::{add, call, mul, neg, pow, Atom, Term};
 use super::{latex, Stop};
 use crate::functions::Func;
+use std::cell::RefCell;
+
+thread_local! {
+    /// はさみうちで示した理由の文（[`take_notes`]。LM4）
+    static NOTES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
+/// これまでの極限で、はさみうちで示した理由の文（「$\lvert\sin\frac1x\rvert \le 1$ と $x^2 \to 0$ から（はさみうち）」の LaTeX）を取り出す（空にする）
+pub fn take_notes() -> Vec<String> {
+    NOTES.with(|n| std::mem::take(&mut *n.borrow_mut()))
+}
+
+fn note(s: String) {
+    NOTES.with(|n| {
+        let mut n = n.borrow_mut();
+        if !n.contains(&s) {
+            n.push(s);
+        }
+    });
+}
+
+fn notes_len() -> usize {
+    NOTES.with(|n| n.borrow().len())
+}
+
+fn notes_back_to(k: usize) {
+    NOTES.with(|n| n.borrow_mut().truncate(k));
+}
 
 /// 極限の結果
 #[derive(Debug, Clone, PartialEq)]
@@ -57,15 +89,292 @@ fn is_real(t: &Term) -> bool {
 }
 
 /// 片側の極限（`map` は $h \to 0^+$）。展開で求まらなければ（∞ で指数と対数が混ざる・本質的特異点・対数の入れ子）、
-/// $x$ を $+\infty$ へ行く変数に置き換えて Gruntz のアルゴリズム（LM2）で求める
+/// $x$ を $+\infty$ へ行く変数に置き換えて Gruntz のアルゴリズム（LM2）で求める。どちらでも求まらなければはさみうち（LM4）
 fn one_sided(t: &Term, x: &str, map: &Map) -> Result<Lim, Stop> {
-    match by_series(t, x, map) {
+    one_sided_at(t, x, map, 0)
+}
+
+/// [`one_sided`]（`depth` ははさみうちの入れ子の深さ）
+fn one_sided_at(t: &Term, x: &str, map: &Map, depth: usize) -> Result<Lim, Stop> {
+    let reason = match by_series(t, x, map) {
         Err(Stop::NotFound(r)) if !r.starts_with("振動") => match super::gruntz::limit_inf(&to_infinity(t, x, map), x) {
-            Ok(l) => Ok(l),
-            Err(Stop::TimeUp) => Err(Stop::TimeUp),
-            Err(_) => Err(Stop::NotFound(r)),
+            Ok(l) => return Ok(l),
+            Err(Stop::TimeUp) => return Err(Stop::TimeUp),
+            Err(_) => r,
         },
-        other => other,
+        Err(Stop::NotFound(r)) => r,
+        other => return other,
+    };
+    match squeeze(t, x, map, depth) {
+        Some(r) => r,
+        None => Err(Stop::NotFound(reason)),
+    }
+}
+
+// ---------------------------------------------------------------- はさみうち（LM4）
+
+/// はさみうちの入れ子の深さの上限（積の残り・和の項・べきの底の極限で 1 段ずつ深くなる）
+const SQUEEZE_DEPTH: usize = 6;
+
+/// 有界な振動の関数（実数の中身で値が有界）
+fn bounded_fn(f: Func) -> bool {
+    matches!(f, Func::Sin | Func::Cos | Func::Atan | Func::Tanh | Func::Erf | Func::Erfc | Func::Sign | Func::Heaviside | Func::Sinc | Func::FresnelS | Func::FresnelC)
+}
+
+/// 中身が `x` を含む、有界な関数を含むか（はさみうちを試す式か）
+fn has_bounded_fn(t: &Term, x: &str) -> bool {
+    match t {
+        Term::Fn(f, a) if bounded_fn(*f) && a.iter().any(|y| uses(y, x)) => true,
+        Term::Add(v) | Term::Mul(v) | Term::Fn(_, v) => v.iter().any(|y| has_bounded_fn(y, x)),
+        Term::Pow(b, e) => has_bounded_fn(b, x) || has_bounded_fn(e, x),
+        _ => false,
+    }
+}
+
+/// はさみうち。展開でも Gruntz でも求まらないときだけ呼ぶ。当てはまらなければ None
+fn squeeze(t: &Term, x: &str, map: &Map, depth: usize) -> Option<Result<Lim, Stop>> {
+    if depth >= SQUEEZE_DEPTH || !has_bounded_fn(t, x) {
+        return None;
+    }
+    // 実数の変数の極限だけ（複素数の点のそばでは sin も有界でない）
+    if let Map::Finite(a, _) = map {
+        if !is_real(a) {
+            return None;
+        }
+    }
+    if super::exhausted() {
+        return Some(Err(Stop::TimeUp));
+    }
+    let mark = notes_len();
+    let r = match t {
+        Term::Mul(v) => squeeze_mul(t, v, x, map, depth),
+        Term::Add(v) => squeeze_add(v, x, map, depth),
+        Term::Pow(b, e) => squeeze_pow(b, e, x, map, depth),
+        _ => None,
+    };
+    if !matches!(r, Some(Ok(_))) {
+        // 途中の項で示した理由は、全体が求まらなければ捨てる
+        notes_back_to(mark);
+    }
+    r
+}
+
+/// 積: 極限の分からない有界な因子 $g$（上界 $M$）と残り $f$ に分け、$f \to 0$ なら 0。
+/// 当てはまらず、和の因子があれば展開して項ごとに（$\frac{x^2\sin\frac1x + x}{x}$）
+fn squeeze_mul(t: &Term, v: &[Term], x: &str, map: &Map, depth: usize) -> Option<Result<Lim, Stop>> {
+    let mut wobbly = Vec::new();
+    let mut bounds = Vec::new();
+    let mut rest = Vec::new();
+    for f in v {
+        if uses(f, x) {
+            if let Some(m) = bound(f, x, map) {
+                // 極限の分かる有界な因子（x → ∞ の arctan x）は残りに入れる
+                if by_series(f, x, map).is_err() {
+                    wobbly.push(f.clone());
+                    bounds.push(m);
+                    continue;
+                }
+            }
+        }
+        rest.push(f.clone());
+    }
+    if !wobbly.is_empty() {
+        let r = mul(rest);
+        if uses(&r, x) {
+            match one_sided_at(&r, x, map, depth + 1) {
+                Ok(Lim::Value(z)) if z.is_zero() => {
+                    let st = latex::Style::default();
+                    note(format!(
+                        "\\lvert {}\\rvert \\le {} と {} \\to 0 から（はさみうち）",
+                        latex::to_latex(&mul(wobbly), &st),
+                        latex::to_latex(&mul(bounds), &st),
+                        latex::to_latex(&r, &st)
+                    ));
+                    return Some(Ok(Lim::Value(Term::zero())));
+                }
+                Err(Stop::TimeUp) => return Some(Err(Stop::TimeUp)),
+                _ => {}
+            }
+        }
+    }
+    if v.iter().any(|f| matches!(f, Term::Add(_)) && uses(f, x)) {
+        if let Term::Add(w) = super::commands::expand(t) {
+            return squeeze_add(&w, x, map, depth);
+        }
+    }
+    None
+}
+
+/// 和: 項ごとの極限の和。極限の分からない項が有界で、ほかの和が ±∞ に行くなら ±∞
+fn squeeze_add(v: &[Term], x: &str, map: &Map, depth: usize) -> Option<Result<Lim, Stop>> {
+    let mut values = Vec::new();
+    let mut inf = 0;
+    let mut wobbly = Vec::new();
+    for term in v {
+        if !uses(term, x) {
+            values.push(term.clone());
+            continue;
+        }
+        match one_sided_at(term, x, map, depth + 1) {
+            Ok(Lim::Value(c)) => values.push(c),
+            Ok(Lim::PlusInf) if inf >= 0 => inf = 1,
+            Ok(Lim::MinusInf) if inf <= 0 => inf = -1,
+            // +∞ と −∞ が混ざる
+            Ok(_) => return None,
+            Err(Stop::TimeUp) => return Some(Err(Stop::TimeUp)),
+            Err(_) => match bound(term, x, map) {
+                Some(m) => wobbly.push((term.clone(), m)),
+                None => return None,
+            },
+        }
+    }
+    if inf == 0 {
+        return wobbly.is_empty().then(|| Ok(Lim::Value(add(values))));
+    }
+    if !wobbly.is_empty() {
+        let st = latex::Style::default();
+        let terms: Vec<String> = wobbly.iter().map(|(t, m)| format!("\\lvert {}\\rvert \\le {}", latex::to_latex(t, &st), latex::to_latex(m, &st))).collect();
+        note(format!("有界な項（{}）を足しても {} に発散（はさみうち）", terms.join("、"), if inf > 0 { "+\\infty" } else { "-\\infty" }));
+    }
+    Some(Ok(if inf > 0 { Lim::PlusInf } else { Lim::MinusInf }))
+}
+
+/// べき: $e^{a}$ は $a$ の極限から（$-\infty$ なら 0）。$b^{q}$（$q$ は有理数）は、$b \to \pm\infty$ で $q < 0$ なら 0、
+/// $b \to 0$ で $q > 0$ なら 0、$b \to +\infty$ で $q > 0$ なら $+\infty$、$b \to L$（$q$ が整数か $L > 0$）なら $L^q$
+fn squeeze_pow(b: &Term, e: &Term, x: &str, map: &Map, depth: usize) -> Option<Result<Lim, Stop>> {
+    if *b == Term::Atom(Atom::E) {
+        return match one_sided_at(e, x, map, depth + 1) {
+            Ok(Lim::MinusInf) => Some(Ok(Lim::Value(Term::zero()))),
+            Ok(Lim::PlusInf) => Some(Ok(Lim::PlusInf)),
+            Ok(Lim::Value(a)) => Some(Ok(Lim::Value(pow(Term::Atom(Atom::E), a)))),
+            Err(Stop::TimeUp) => Some(Err(Stop::TimeUp)),
+            Err(_) => None,
+        };
+    }
+    if uses(e, x) {
+        return None;
+    }
+    let q = e.as_rat()?;
+    let s = num::sign(q);
+    match one_sided_at(b, x, map, depth + 1) {
+        Ok(Lim::PlusInf | Lim::MinusInf) if s < 0 => Some(Ok(Lim::Value(Term::zero()))),
+        Ok(Lim::PlusInf) if s > 0 => Some(Ok(Lim::PlusInf)),
+        Ok(Lim::Value(l)) if l.is_zero() => (s > 0).then(|| Ok(Lim::Value(Term::zero()))),
+        Ok(Lim::Value(l)) if num::as_int(q).is_some() || (is_real(&l) && sign(&l) == Some(1)) => Some(Ok(Lim::Value(pow(l, e.clone())))),
+        Err(Stop::TimeUp) => Some(Err(Stop::TimeUp)),
+        _ => None,
+    }
+}
+
+/// 数の絶対値（実数の数）
+fn abs_number(t: &Term) -> Term {
+    match sign(t) {
+        Some(-1) => neg(t.clone()),
+        Some(_) => t.clone(),
+        None if t.is_zero() => Term::zero(),
+        None => call(Func::Abs, vec![t.clone()]),
+    }
+}
+
+/// 近づく先のそばで有界と分かる式なら、$\lvert t\rvert$ の上界 $M$（性質で決める表）。
+/// $\sin$・$\cos$・$\tanh$・$\operatorname{erf}$・符号・$H$・$\operatorname{sinc}$・フレネル積分は 1、$\arctan$ は $\frac{\pi}{2}$、$\operatorname{erfc}$ は 2
+/// （どれも中身が実数のとき）。有界な式の和・積・正の整数乗・絶対値、$e^{a}$（$a$ は有界な実数）は $e^{M}$、
+/// $\frac{1}{(c + d)^{k}}$（$c > 0$ の数、$d \ge 0$ と分かる式。$\frac{1}{1 + u^2}$）は $c^{-k}$。`x` を含まない実数はその絶対値
+fn bound(t: &Term, x: &str, map: &Map) -> Option<Term> {
+    if !uses(t, x) {
+        return (t.is_number() && is_real(t)).then(|| abs_number(t));
+    }
+    match t {
+        Term::Fn(Func::Abs, a) if a.len() == 1 => bound(&a[0], x, map),
+        Term::Fn(f, a) if bounded_fn(*f) && a.len() == 1 && real_near(&a[0], x, map) => Some(match f {
+            Func::Atan => mul(vec![Term::rat(1, 2), Term::Atom(Atom::Pi)]),
+            Func::Erfc => Term::int(2),
+            _ => Term::one(),
+        }),
+        Term::Add(v) => Some(add(v.iter().map(|y| bound(y, x, map)).collect::<Option<Vec<_>>>()?)),
+        Term::Mul(v) => Some(mul(v.iter().map(|y| bound(y, x, map)).collect::<Option<Vec<_>>>()?)),
+        Term::Pow(b, e) if **b == Term::Atom(Atom::E) => {
+            if !real_near(e, x, map) {
+                return None;
+            }
+            Some(pow(Term::Atom(Atom::E), bound(e, x, map)?))
+        }
+        Term::Pow(b, e) => {
+            let q = e.as_rat()?;
+            let k = num::as_int(q);
+            if num::sign(q) > 0 && k.is_some() {
+                return Some(pow(bound(b, x, map)?, (**e).clone()));
+            }
+            if num::sign(q) < 0 {
+                // 底が c + (0 以上の式)（c > 0 の数）なら、底 ≥ c > 0
+                let Term::Add(v) = &**b else { return None };
+                let (consts, others): (Vec<Term>, Vec<Term>) = v.iter().cloned().partition(|y| !uses(y, x));
+                let c = add(consts);
+                if c.is_number() && is_real(&c) && sign(&c) == Some(1) && others.iter().all(|y| nonnegative(y, x, map)) {
+                    return Some(pow(c, (**e).clone()));
+                }
+            }
+            None
+        }
+        _ => None,
+    }
+}
+
+/// 近づく先のそばで 0 以上と分かる式（実数の偶数乗・$e^{a}$・絶対値・$\cosh$、それらの正の数倍と和）
+fn nonnegative(t: &Term, x: &str, map: &Map) -> bool {
+    if !uses(t, x) {
+        return t.is_number() && is_real(t) && (t.is_zero() || sign(t) == Some(1));
+    }
+    match t {
+        Term::Pow(b, e) if **b == Term::Atom(Atom::E) => real_near(e, x, map),
+        Term::Pow(b, e) => e.as_rat().and_then(num::as_int).is_some_and(|k| (k % num::Int::from(2)).is_zero()) && real_near(b, x, map),
+        Term::Fn(Func::Abs, a) => a.len() == 1,
+        Term::Fn(Func::Cosh, a) => a.len() == 1 && real_near(&a[0], x, map),
+        Term::Mul(v) | Term::Add(v) => v.iter().all(|y| nonnegative(y, x, map)),
+        _ => false,
+    }
+}
+
+/// 近づく先のそば（片側）で実数の値になる式か（`x` は実数。対数・根号・分数べきは中身が正と分かるときだけ）
+fn real_near(u: &Term, x: &str, map: &Map) -> bool {
+    if !uses(u, x) {
+        return u.is_number() && is_real(u);
+    }
+    match u {
+        Term::Sym(_) => true,
+        Term::Add(v) | Term::Mul(v) => v.iter().all(|y| real_near(y, x, map)),
+        Term::Pow(b, e) if **b == Term::Atom(Atom::E) => real_near(e, x, map),
+        Term::Pow(b, e) => {
+            let integer = e.as_rat().and_then(num::as_int).is_some();
+            real_near(b, x, map) && real_near(e, x, map) && (integer || eventually_positive(b, x, map))
+        }
+        Term::Fn(f, a) => {
+            let all = a.iter().all(|y| real_near(y, x, map));
+            match f {
+                Func::Sin | Func::Cos | Func::Tan | Func::Sec | Func::Csc | Func::Cot | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh | Func::Asinh
+                | Func::Exp | Func::Abs | Func::Sign | Func::Heaviside | Func::Erf | Func::Erfc | Func::Erfi | Func::Dawson | Func::Sinc | Func::FresnelS
+                | Func::FresnelC | Func::Floor | Func::Ceil | Func::Round | Func::Surd => all,
+                Func::Ln | Func::Log10 | Func::Sqrt => all && a.len() == 1 && eventually_positive(&a[0], x, map),
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
+/// 近づく先のそば（片側）で正か（展開の先頭の項 $c h^p$ の $c$ の符号。$c$ に $\ln h$ があれば $\ln h \to -\infty$ として）
+fn eventually_positive(b: &Term, x: &str, map: &Map) -> bool {
+    if !uses(b, x) {
+        return b.is_number() && is_real(b) && sign(b) == Some(1);
+    }
+    let Ok((_, c)) = leading(b, x, map) else { return false };
+    if !has_log(&c) {
+        return sign(&c) == Some(1);
+    }
+    match split_log(&c) {
+        Some((c1, c0)) if c1.is_zero() => sign(&c0) == Some(1),
+        Some((c1, _)) => sign(&c1) == Some(-1),
+        None => false,
     }
 }
 
