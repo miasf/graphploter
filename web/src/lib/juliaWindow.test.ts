@@ -1,5 +1,5 @@
 // ジュリア集合の小窓（文書 3 の F4。juliaWindow.ts）の表示範囲・拡大縮小と、⚙ の保存（fractalStyle.ts）のテスト。実行: npm test
-import { JULIA_COPIED, JULIA_DEFAULT_VIEW, JULIA_HALF_MAX, JULIA_HALF_MIN, juliaRange, juliaSize, zoomJuliaView } from './juliaWindow.ts'
+import { JULIA_COPIED, JULIA_DEFAULT_VIEW, JULIA_HALF_MAX, JULIA_HALF_MIN, juliaKey, juliaProgressive, juliaRange, juliaSize, zoomJuliaView } from './juliaWindow.ts'
 import { savedFractal } from './fractalStyle.ts'
 import { fractalMaterial, type FractalInfo } from './fractalMaterial.ts'
 
@@ -49,6 +49,22 @@ for (const kind of [undefined, 'newton'] as const) {
   const u = fractalMaterial({ ...info, kind } as FractalInfo).uniforms
   check(`写す uniform が材質にある（${kind ?? 'escape'}）`, JULIA_COPIED.filter((k) => !(k in u)), [])
 }
+
+// N が多い小窓は少しずつ描く（組 B2。本体の図と同じ N ≥ 50,000。浮動小数点のテクスチャに描けないときは今までの描き方）
+check('少しずつ: N = 49,999 は今まで', juliaProgressive(49_999, true), false)
+check('少しずつ: N = 50,000 から', juliaProgressive(50_000, true), true)
+check('少しずつ: 描けないなら今まで', juliaProgressive(1_000_000, false), false)
+// やり直す目印: c・N・R・次数・スライダーのどれかが変われば変わる
+const k0 = juliaKey([-0.8, 0.156], 50_000, 256, 2, [1])
+check('目印: 同じなら同じ', juliaKey([-0.8, 0.156], 50_000, 256, 2, [1]), k0)
+for (const [name, k] of [
+  ['c', juliaKey([-0.8, 0.157], 50_000, 256, 2, [1])],
+  ['N', juliaKey([-0.8, 0.156], 50_001, 256, 2, [1])],
+  ['R', juliaKey([-0.8, 0.156], 50_000, 4, 2, [1])],
+  ['次数', juliaKey([-0.8, 0.156], 50_000, 256, 3, [1])],
+  ['スライダー', juliaKey([-0.8, 0.156], 50_000, 256, 2, [2])],
+] as const)
+  check(`目印: ${name} が変われば変わる`, k !== k0, true)
 
 if (failed > 0) throw new Error(`juliaWindow.test.ts: ${failed} 件が失敗`)
 console.log('juliaWindow.test.ts: 全部通った')

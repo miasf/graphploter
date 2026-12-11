@@ -39,6 +39,10 @@ check('少しずつ描く図は ν の画像を塗る材質', fractalTex(esc(1e7
 // 描き方の GLSL: 計算エンジンの GLSL を入れ、回数は 16 ビットずつ 2 つに分けて持つ（f32 で 2^24 を超えても数えられる）
 check('描き方に計算エンジンの GLSL が入る', plainComputeSource('// RULE').includes('// RULE'), true)
 check('回数は分けて持つ', plainComputeSource('').includes('int(B.y) + int(B.z) * 65536'), true)
+// ジュリア集合の小窓（組 B2）: z₀ = q・規則の c は uJulia。ふつうの図には入れない
+check('ジュリア集合: 印が入る', plainComputeSource('// RULE', true).includes('#define F_JULIA 1\n// RULE'), true)
+check('ジュリア集合: ふつうの図には印が無い', plainComputeSource('// RULE').includes('#define F_JULIA'), false)
+check('ジュリア集合: c の uniform', plainComputeSource('', true).includes('uniform vec2 uJulia;'), true)
 
 if (failed > 0) throw new Error(`deepGpu.test.ts: ${failed} 件が失敗`)
 console.log('deepGpu.test.ts: 拡大の途中は計算を続ける・3 倍・はみ出し・縮小・移動では描き直す')

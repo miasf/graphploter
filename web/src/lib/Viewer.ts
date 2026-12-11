@@ -3685,6 +3685,8 @@ export class Viewer {
       builds: this.fractalBuilds,
       frames: t.length,
       median: t.length ? t[Math.floor(t.length / 2)] : null,
+      /** 少しずつ描いているとき（N が多い）の進み具合。今までの描き方なら null */
+      deep: this.juliaWin?.deepInfo() ?? null,
     }
   }
 
@@ -5503,11 +5505,11 @@ export class Viewer {
     this.dirty = true
   }
 
-  /** まだ描いている深い拡大の層があるか（あれば次のコマも描く） */
+  /** まだ描いている深い拡大の層（N が多いジュリア集合の小窓も）があるか（あれば次のコマも描く） */
   private deepBusy(): boolean {
     if (!this.flat) return false
     for (const f of this.fractals.values()) if (f.deep?.busy()) return true
-    return false
+    return !!(this.juliaDrawn && this.juliaWin?.busy())
   }
 
   /** 層の四角形の、画素 → 画面の座標（gpu2dMesh が描くときに計算するものを、描く前に同じ式で） */

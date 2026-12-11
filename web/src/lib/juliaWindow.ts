@@ -9,10 +9,14 @@
  * - Viewer が本体を描いた後に setViewport・setScissor で小窓の所だけに描く（SL7 の隅の図 sliceInset.ts と同じ形）
  * - 小窓の表示範囲は既定で [−2, 2] × [−1.5, 1.5]（縦は小窓の縦横の比）。小窓の中のホイールで拡大縮小・ダブルクリックで戻す（App が DOM の枠で受ける）
  *
- * three.js を使わない部分（juliaSize・zoomJuliaView・juliaRange）は juliaWindow.test.ts で確かめる
+ * - 回数 N が多い（PLAIN_PROGRESSIVE_ITER 以上）ときは、本体の図（文書 8 の区切り）と同じく DeepGpu で少しずつ描き、計算した ν の画像を塗る
+ *   （1 コマで回し切ると GPU の時間切れで WebGL の文脈が失われる）。描き終わるまでは前の絵を下に敷く
+ *
+ * three.js を使わない部分（juliaSize・zoomJuliaView・juliaRange・juliaKey）は juliaWindow.test.ts で確かめる
  */
 import * as THREE from 'three'
 
+import { DeepGpu, PLAIN_PROGRESSIVE_ITER } from './deepGpu.ts'
 import { fractalMaterial, type FractalInfo, type FractalUniforms } from './fractalMaterial.ts'
 
 /** 小窓の大きさ（CSS px）。狭い画面では小さく */
@@ -69,6 +73,19 @@ export const JULIA_COPIED = [
   'uPalTex', 'uOuter', 'uInner', 'uSpeed', 'uRegions', 'uMapBits', 'uLevels', 'uOutline', 'uRgb', 'uTrapShape', 'uTrapPoint', 'uBands', 'uStripe',
 ] as const
 
+/**
+ * 少しずつ描く小窓の計算を初めからやり直す目印（c・回数の上限・脱出半径・次数・スライダーの値）。
+ * 表示範囲・小窓の大きさが変わったときは、DeepGpu が画素の写し方の違いで描き直す
+ */
+export function juliaKey(c: readonly [number, number], maxIter: number, radius: number, degree: number, values: readonly number[]): string {
+  return JSON.stringify([c[0], c[1], maxIter, radius, degree, values])
+}
+
+/** 少しずつ描くか（回数 N が多く、浮動小数点のテクスチャに描けるとき） */
+export function juliaProgressive(maxIter: number, floatTargets: boolean): boolean {
+  return floatTargets && maxIter >= PLAIN_PROGRESSIVE_ITER
+}
+
 /** 小窓の描き方（材質と、全面の四角形・正射影のカメラ） */
 export class JuliaWindow {
   private scene = new THREE.Scene()
@@ -86,6 +103,12 @@ export class JuliaWindow {
   /** 小窓の表示範囲と c（render のたびに uniform にする） */
   private view: JuliaView = { ...JULIA_DEFAULT_VIEW }
   private c: [number, number] = [...JULIA_START_C]
+  /** 少しずつ描く道（回数 N が多いとき）: 計算・今の絵と前の絵を塗る材質（ν の画像を塗る F_TEXTURE）・計算をやり直す目印 */
+  private deep: DeepGpu | null = null
+  private texNow: THREE.Mesh | null = null
+  private texOld: THREE.Mesh | null = null
+  private deepKey = ''
+  private compile: ((obj: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene) => Promise<unknown>) | null = null
 
   constructor() {
     this.camera.position.z = 1
@@ -96,6 +119,7 @@ export class JuliaWindow {
    * compile は組み立てを裏で始める関数（終わったら ready）
    */
   setSource(info: FractalInfo, compile: (obj: THREE.Object3D, camera: THREE.Camera, scene: THREE.Scene) => Promise<unknown>, paint = false): boolean {
+    this.compile = compile
     if (this.mat && this.glsl === info.glsl && this.paint === paint) return false
     this.disposeMesh()
     const mat = fractalMaterial(info, true, paint)
@@ -131,6 +155,9 @@ export class JuliaWindow {
    */
   render(renderer: THREE.WebGLRenderer, x: number, y: number, w: number, h: number, view: JuliaView, c: [number, number], from: FractalUniforms, samples: number) {
     if (!this.mat || !this.ready) return
+    const float = renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float')
+    if (juliaProgressive(from.uMaxIter.value, float) && this.renderSlow(renderer, x, y, w, h, view, c, from)) return
+    this.dropDeep()
     const u = this.mat.uniforms as FractalUniforms
     for (const k of JULIA_COPIED) (u[k] as THREE.IUniform).value = from[k].value
     u.uInside.value.copy(from.uInside.value)
@@ -160,7 +187,118 @@ export class JuliaWindow {
     }
   }
 
+  /** 少しずつ描いている途中か（Viewer が次のコマも描く） */
+  busy(): boolean {
+    return !!this.deep?.busy()
+  }
+
+  /** 少しずつ描いているときの進み具合（確かめる用）。今までの描き方なら null */
+  deepInfo() {
+    return this.deep?.info() ?? null
+  }
+
+  /**
+   * 回数 N が多いとき: DeepGpu で 1 コマぶん進めてから、計算した ν の画像（まだの画素は前の絵）を小窓に塗る。
+   * 計算の描き方の組み立てがまだなら false（今までの描き方で描かない。何も描かずに待つ）
+   */
+  private renderSlow(renderer: THREE.WebGLRenderer, x: number, y: number, w: number, h: number, view: JuliaView, c: [number, number], from: FractalUniforms): boolean {
+    if (!this.compile) return false
+    const info: FractalInfo = { glsl: this.glsl, maxIter: from.uMaxIter.value, radius: from.uR.value, degree: from.uDegree.value, params: [], values: from.uParam.value, progressive: true }
+    if (!this.deep) {
+      this.deep = new DeepGpu(renderer, this.compile)
+      this.texOld = this.texMesh(info)
+      this.texNow = this.texMesh(info)
+    }
+    const key = juliaKey(c, info.maxIter, info.radius, info.degree, info.values)
+    if (key !== this.deepKey) {
+      this.deepKey = key
+      this.deep.setSource({ plain: true, glsl: this.glsl, values: info.values, julia: [c[0], c[1]] }, { maxIter: info.maxIter, radius: info.radius, degree: info.degree })
+    }
+    // 小窓の画素（描画の画素）→ 小窓の座標。計算の描画先は小窓と同じ画素の数で、中心の画素が表示範囲の中心
+    const pr = renderer.getPixelRatio()
+    const pw = Math.max(1, Math.round(w * pr))
+    const ph = Math.max(1, Math.round(h * pr))
+    const s = (2 * view.half) / pw
+    this.view = view
+    this.c = c
+    this.deep.step({ q0: [view.cx, view.cy], c: [pw / 2, ph / 2], dx: [s, 0], dy: [0, s], w: pw, h: ph })
+    const t = this.tmp
+    renderer.getViewport(t.vp)
+    renderer.getScissor(t.sc)
+    const scissorTest = renderer.getScissorTest()
+    const autoClear = renderer.autoClear
+    const autoReset = renderer.info.autoReset
+    try {
+      renderer.info.autoReset = false
+      renderer.setRenderTarget(null)
+      renderer.setViewport(x, y, w, h)
+      renderer.setScissor(x, y, w, h)
+      renderer.setScissorTest(true)
+      renderer.autoClear = false
+      // まだの画素の下に前の絵（無ければ背景の色で消す）、その上に今の絵
+      renderer.setClearColor(renderer.getClearColor(new THREE.Color()), 1)
+      renderer.clear(true, false, false)
+      for (const [mesh, img] of [[this.texOld!, this.deep.previous()], [this.texNow!, this.deep.now()]] as const) {
+        if (!img) continue
+        const u = (mesh.material as THREE.ShaderMaterial).uniforms as FractalUniforms
+        for (const k of JULIA_COPIED) (u[k] as THREE.IUniform).value = from[k].value
+        u.uInside.value.copy(from.uInside.value)
+        u.uSamples.value = 1
+        u.uNuTex.value = img.tex
+        u.uTexRect.value.set(0, 0, img.rect.w * img.rect.sx, img.rect.h * img.rect.sy)
+        u.uTexSize.value.set(img.rect.w, img.rect.h)
+        // 画像の左下を引いた座標で塗る（fractalMaterial の uQShift と同じ）
+        u.uQ0.value.set(view.cx - img.rect.x0, view.cy - img.rect.y0)
+        u.uC.value.set(Math.round(x * pr) + pw / 2, Math.round(y * pr) + ph / 2)
+        u.uDx.value.set(s, 0)
+        u.uDy.value.set(0, s)
+        const scene = new THREE.Scene()
+        scene.add(mesh)
+        renderer.render(scene, this.camera)
+        scene.remove(mesh)
+      }
+    } finally {
+      renderer.autoClear = autoClear
+      renderer.info.autoReset = autoReset
+      renderer.setScissorTest(scissorTest)
+      renderer.setScissor(t.sc)
+      renderer.setViewport(t.vp)
+    }
+    return true
+  }
+
+  /** ν の画像を塗る材質の全面の四角形 */
+  private texMesh(info: FractalInfo): THREE.Mesh {
+    const mat = fractalMaterial(info, false, this.paint)
+    // 配色の表は元の行のものを写す（自分で作った表は捨てる）
+    const u = mat.uniforms as FractalUniforms
+    u.uPalTex.value?.dispose()
+    u.uPalTex.value = null
+    const mesh = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat)
+    mesh.frustumCulled = false
+    void this.compile?.(mesh, this.camera, new THREE.Scene().add(mesh))
+    return mesh
+  }
+
+  private dropDeep() {
+    if (!this.deep) return
+    this.deep.dispose()
+    this.deep = null
+    this.deepKey = ''
+    for (const m of [this.texNow, this.texOld]) {
+      if (!m) continue
+      const u = (m.material as THREE.ShaderMaterial).uniforms as FractalUniforms
+      // ν の画像は DeepGpu のもの・配色の表は元の行のもの（捨てない）
+      u.uNuTex.value = null
+      u.uPalTex.value = null
+      m.geometry.dispose()
+      ;(m.material as THREE.Material).dispose()
+    }
+    this.texNow = this.texOld = null
+  }
+
   private disposeMesh() {
+    this.dropDeep()
     if (this.mesh) {
       this.scene.remove(this.mesh)
       this.mesh.geometry.dispose()

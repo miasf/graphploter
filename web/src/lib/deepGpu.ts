@@ -50,6 +50,8 @@ export interface PlainSource {
   plain: true
   glsl: string
   values: number[]
+  /** ジュリア集合の小窓（文書 3 の F4）: 初項を画素の点 z₀ = q、規則の座標を 1 点 c にする（fractalMaterial.ts の F_JULIA と同じ） */
+  julia?: [number, number]
 }
 
 /**
@@ -280,9 +282,9 @@ void main() {
  * 状態 A = z（vec2 の状態は xy）、B = (ν（−2: まだ、−1: 脱出しない）, 回数の下の 16 ビット, 上の位, 0)。
  * 脱出の判定・なめらかにした回数は fractalMaterial.ts の fEscape と同じ（ν は 0 より下にしない。−2・−1 は印）
  */
-export function plainComputeSource(glsl: string): string {
+export function plainComputeSource(glsl: string, julia = false): string {
   return `${HEAD}
-${glsl}
+${julia ? '#define F_JULIA 1\n' : ''}${glsl}
 #ifdef F_STATE4
 #define F_STATE vec4
 #define F_BEGIN(q) iStart(q)
@@ -307,6 +309,7 @@ uniform vec2 uQ0;
 uniform vec2 uC;
 uniform vec2 uDx;
 uniform vec2 uDy;
+uniform vec2 uJulia;
 layout(location = 0) out vec4 oA;
 layout(location = 1) out vec4 oB;
 
@@ -316,7 +319,11 @@ void main() {
   F_STATE z;
   int n = 0;
   if (uFirst == 1) {
+#ifdef F_JULIA
+    z = q;
+#else
     z = F_BEGIN(q);
+#endif
   } else {
     vec4 A = texelFetch(uStateA, px, 0);
     vec4 B = texelFetch(uStateB, px, 0);
@@ -344,7 +351,11 @@ void main() {
       nu = -1.0;
       break;
     }
+#ifdef F_JULIA
+    z = F_NEXT(z, uJulia);
+#else
     z = F_NEXT(z, q);
+#endif
     n++;
   }
   oA = F_PACK(z);
@@ -624,11 +635,11 @@ export class DeepGpu {
     this.orbitTex = null
     if (!this.plainMode) this.chunker = new DeepChunk(PLAIN_CHUNK_MAX)
     this.plainMode = true
-    const key = `plain:${src.glsl}`
+    const key = `plain:${src.julia ? 'julia:' : ''}${src.glsl}`
     if (key !== this.computeGlsl || !this.compute) {
       this.compute?.dispose()
       const pass = new Pass(
-        raw(plainComputeSource(src.glsl), {
+        raw(plainComputeSource(src.glsl, !!src.julia), {
           uStateA: { value: null },
           uStateB: { value: null },
           uFirst: { value: 1 },
@@ -641,6 +652,7 @@ export class DeepGpu {
           uDx: { value: new THREE.Vector2(1, 0) },
           uDy: { value: new THREE.Vector2(0, 1) },
           uParam: { value: [0] },
+          uJulia: { value: new THREE.Vector2() },
         }),
       )
       this.compute = pass
@@ -653,6 +665,7 @@ export class DeepGpu {
       this.compile(pass.mesh, this.camera, pass.scene).then(ready, ready)
     }
     this.compute.mat.uniforms.uParam.value = src.values.length > 0 ? src.values.slice() : [0]
+    if (src.julia) this.compute.mat.uniforms.uJulia.value.set(src.julia[0], src.julia[1])
     this.map = null
   }
 

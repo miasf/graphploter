@@ -1,5 +1,6 @@
 // フラクタルの色の付け方（文書 3 の F8。fractalColor.ts）のテスト: 配色の表・写し方・保存の形・自分の配色の棚。実行: npm test
 import {
+  ESCAPE_PALETTE,
   PALETTE_PRESETS,
   PALETTE_STORE_KEY,
   hueRing,
@@ -36,7 +37,7 @@ function near(name: string, got: number, want: number, tol = 1e-6) {
 }
 
 // 用意した配色: 12 個ほど・名前と id は重ならない・止まりは使える形
-check('用意した配色の数', PALETTE_PRESETS.length, 13)
+check('用意した配色の数（紺と橙を足した）', PALETTE_PRESETS.length, 14)
 check('id は重ならない', new Set(PALETTE_PRESETS.map((p) => p.id)).size, PALETTE_PRESETS.length)
 for (const p of PALETTE_PRESETS) check(`止まりの形 ${p.id}`, paletteStops(p.stops)?.length, p.stops.length)
 // 淡い青（Nova の図）は 紺 → 水色 → 白 → 淡い黄
@@ -45,8 +46,19 @@ check('淡い青の止まり', PALETTE_PRESETS.find((p) => p.id === 'paleblue')?
 // 色の変換は往復で戻る
 for (const v of [0, 0.02, 0.2, 0.5, 1]) near(`sRGB の往復 ${v}`, linearToSrgb(srgbToLinear(v)), v, 2e-4)
 
-// 配色の表: 色相の環の行は今までの色（fPalette の式）そのもの（既定の見た目は変わらない）
+// 配色の表: 色相の環の行は今までの色（fPalette の式）そのもの（3D・敷き詰め・IFS・点の群の既定の見た目は変わらない）。
+// 2D の脱出時間の図の既定は 2026-12-11 に紺と橙（ESCAPE_PALETTE）に変えた（利用者が決めた。前の既定の色相の環はマンデルブロ集合の外側がほぼ黄色）
 {
+  check('2D の脱出時間の図の既定は紺と橙', ESCAPE_PALETTE, 'classic')
+  check('紺と橙は循環する（両端が同じ紺）', [PALETTE_PRESETS.find((p) => p.id === 'classic')?.stops[0][1], PALETTE_PRESETS.find((p) => p.id === 'classic')?.stops.at(-1)?.[1]], ['#000764', '#000764'])
+  check('脱出時間の図の主の配色の既定を渡せる', lutFills(undefined, 'escape', ESCAPE_PALETTE)[0], { spec: 'classic' })
+  const e = lutData(undefined, 'escape', ESCAPE_PALETTE)
+  // 遠くの点（ν = 2〜6・周期 32 → t = 0.06〜0.19）は紺〜青（青が赤・緑より強い）。前の色相の環では黄色（赤・緑が強い）
+  for (const t of [0.06, 0.12, 0.19]) {
+    const i = Math.round(t * 255)
+    const [r, g, b] = [e[i * 4], e[i * 4 + 1], e[i * 4 + 2]]
+    check(`紺と橙の t = ${t} は青系`, b > r && b > g, true)
+  }
   const data = lutData(undefined, 'escape')
   for (const i of [0, 42, 85, 128, 200, 255]) {
     const want = hueRing(i / 255)
@@ -139,7 +151,7 @@ check(
   savedFractal({ outer: 'trap', inner: 'period', palette: { name: 'a', stops: [[0, '#000000'], [1, '#ffffff']] }, log: true, steps: 5, outline: 0.4, trap: 'real', trapPoint: [1, 2], bands: 4, stripe: 5, rgb: [1, 2, 3] }),
   { outer: 'trap', inner: 'period', palette: { name: 'a', stops: [[0, '#000000'], [1, '#ffffff']] }, log: true, steps: 5, outline: 0.4, trap: 'real', trapPoint: [1, 2] },
 )
-check('保存: 色相の環（既定）は落とす', savedFractal({ palette: 'hue' }), undefined)
+check('保存: 色相の環も残す（脱出時間の図の既定は紺と橙なので、選んだ色相の環を開き直しても保つ）', savedFractal({ palette: 'hue' }), { palette: 'hue' })
 check('保存: 使えない塗り方は落とす', savedFractal({ outer: 'x' as never, inner: 'y' as never }), undefined)
 
 // 自分の配色の棚（localStorage の graphploter:palettes。文書 17 の graphploter:samples とぶつからない）
