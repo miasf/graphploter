@@ -47,6 +47,17 @@
     ▶ の再生中は前と同じく刻みにそろえる前の値で進め、止めたら `stopValue` でそろえる（行と使う値が同じことを確かめた）。つまみ（range）は前から刻みにそろっているので、拡大の再生（K4）のつまみの動きは変わらない。
     小窓の追従（PP2）の「同じ値なら頼み直さない」も同じ丸めで比べる。点のドラッグ 3 回で行の値と取っ手の位置が同じ（前は a=2・使う値 1.9715…）を 1400 × 860 と 390 × 844・dpr 2 で確かめた。
     テスト: core の fasttest 1,667 通過・失敗 0（無視 94）、web の check 0 件・npm test 78 ファイル全部通過
+  - **組 C（#277。ブランチ fix-d18c、8d1f45b）**: 原因は JS からの問い合わせではなく、**組み立て（リンク）中のシェーダーのプログラムを消していた**こと。
+    `KHR_parallel_shader_compile` を有効にした Chrome は `linkProgram` のたびに完了の問い合わせを GPU のプロセスに作り、組み立ての前に `deleteProgram` すると、
+    消えたプログラムに `glGetProgramiv` を続けて警告を出す（手元では 1 本あたり 12 回）。issue の手順では、`x^2+y^2=0.3` の画素ごとの平面を `compileAsync` で
+    組み立て始めた直後にメッシュに替え、`Viewer.removeGpu2d` の `g.mat.dispose()` → three.js の `releaseProgram` → `deleteProgram` が 1 本を組み立て中に消していた。
+    見込みの候補（`holdForShaders`・`deepGpu.ts` の `compile`・`SurfaceTransparency.ts` の `isReady()`）は無関係（WebGL の関数を全部包んで前後の `getError()` を見ても、
+    どの呼び出しも誤りを出さない。`deleteProgram` の時点で `COMPLETION_STATUS_KHR` が偽のものを集めて分かった。アプリなしの WebGL2 でも 4 本で 48 回出る）。
+    直し: `programDelete.ts` の `deferLinkingProgramDeletes` で、Viewer の文脈（本体・小窓）の `deleteProgram` を包み、組み立て中のものは `COMPLETION_STATUS_KHR` を
+    50 ms ごとに待たずに見て、終わってから消す。描く物・シェーダーを待つ動き・速さは変えない（`Viewer.ts` は 2 行）。
+    検査: `npm run test:gpu` の最後に `tools/gpu-277/check.mjs`（対照 48 回・包んだ文脈 0 回・issue の手順で 0 回。直しを外すと 12 回で落ちる。開発サーバーは自分で立てる）、
+    `programDelete.test.ts`。直した後の掃引（`tools/motion-check/check.cjs --shots 0`・5187）: サンプル 265 個、誤りのあるサンプル 0・console の誤り 0、
+    **WebGL の警告 0**（直す前は 96。サンプルを続けて開くときも、同じく組み立て中の材質を捨てていた）、16.6 分
 
 ## 2026-12-11 文書 18 の途中で見つけたもの
 
