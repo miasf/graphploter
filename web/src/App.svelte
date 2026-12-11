@@ -18,7 +18,7 @@
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
-  import { loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
+  import { DOMAIN_DRAW_MAX, drawableDomain, loadInitial, shareUrl, type SavedItem, type SavedState } from './lib/persist'
   import { inlineKey, restoredInlineIndices, restoredSequenceTable, shownInlineIndices } from './lib/shownViews'
   import {
     UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
@@ -1415,7 +1415,9 @@
       if (m !== undefined && m !== items[k].id) items[k].mapCoord = m
     })
     draftItem = newItem('')
-    domain = s.domain
+    // 描けない大きさの表示範囲（#268。10³⁸ 以上の端）は、既定の範囲で開いて理由を出す（⚙ の表示範囲の欄の下）
+    if (drawableDomain(s.domain)) domain = s.domain
+    else domainError = `${domainTooBig()}。既定の範囲で開きました`
     // 数でない値（壊れた・別の版の保存データ）は、今の値のままにする
     const num = (v: unknown, now: number) => (typeof v === 'number' && Number.isFinite(v) ? v : now)
     resolution = num(s.resolution, resolution)
@@ -8167,8 +8169,17 @@
     ][cut.axis],
   )
 
+  /** 描けない大きさの表示範囲の理由（#268。DOMAIN_DRAW_MAX = 10³⁸） */
+  function domainTooBig(): string {
+    return '表示範囲の端が大きすぎて描けません（GPU の 32 ビットの数で描くので、端は 10³⁸ より小さくしてください）'
+  }
   function setBound(key: keyof Domain, value: number) {
     if (!Number.isFinite(value)) return
+    // 描けない大きさ（#268）: 値を入れずに前の値のまま、理由を出す（上限で切って別の値にはしない）
+    if (Math.abs(value) >= DOMAIN_DRAW_MAX) {
+      domainError = `${domainTooBig()}。前の値 ${domain[key]} のままにしました`
+      return
+    }
     domain[key] = value
     if (domain.xmin >= domain.xmax || domain.ymin >= domain.ymax || domain.zmin >= domain.zmax) {
       domainError = '最小値は最大値より小さくしてください'
