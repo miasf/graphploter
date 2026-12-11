@@ -10,7 +10,7 @@
 import { PAINT_DEFAULTS, savedPalette } from './fractalColor.ts'
 import type { FractalOptions, FractalZoom } from './types'
 
-/** 既定: 脱出半径 256（なめらかな色のむらが少ない）・色相の環を 32 回で 1 周・ずれ 0・内側は黒・ニュートン法は 8 回で明るさが半分 */
+/** 既定: 脱出半径 256（なめらかな色のむらが少ない）・配色を 32 回で 1 周（脱出時間の図は紺と橙・ほかは色相の環）・ずれ 0・内側は黒・ニュートン法は 8 回で明るさが半分 */
 export const FRACTAL_DEFAULTS = { radius: 256, period: 32, shift: 0, inside: '#000000', fade: 8 } as const
 
 /** 脱出半径の下限（2 より小さいとマンデルブロ集合の外の点も脱出しない） */
@@ -81,7 +81,8 @@ function savedPaint(s: FractalOptions, out: FractalOptions) {
   if (s.speed === true) out.speed = true
   if (s.regions === true) out.regions = true
   const pal = savedPalette(s.palette)
-  if (pal !== undefined && pal !== 'hue') out.palette = pal
+  // 色相の環も残す（脱出時間の図の既定は紺と橙なので、選んだ色相の環を落とすと開き直したときに変わる。ほかの図の ⚙ は既定を選ぶと undefined にする）
+  if (pal !== undefined) out.palette = pal
   const inPal = savedPalette(s.insidePalette)
   if (inPal !== undefined) out.insidePalette = inPal
   const divPal = savedPalette(s.divergePalette)

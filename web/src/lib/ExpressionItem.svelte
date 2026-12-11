@@ -3041,7 +3041,7 @@
             </div>
             <div class="sliders">
               <span class="label">色の周期</span>
-              <input type="range" min="2" max="256" step="1" value={look.period} aria-label="色の周期（何回で色相の環を 1 周するか）"
+              <input type="range" min="2" max="256" step="1" value={look.period} aria-label="色の周期（何回で配色を 1 周するか）"
                 oninput={(e) => onFractal({ period: e.currentTarget.valueAsNumber })} />
               <span class="value">
                 <EditableValue chars={5} value={look.period} label="色の周期" suffix=" 回" min={0.1} onChange={(v) => onFractal({ period: v })} />
@@ -3061,7 +3061,7 @@
             <!-- 色の付け方（文書 3 の F8）: 塗り方・配色・写し方・内側。塗り方ごとの項目はこの中のいちばん下 -->
             <FractalPaint kind="escape" fractal={item.fractal} {onFractal} cpu={item.iterateState?.cpu === true} deep={item.iterateState?.raster === true} />
             <p class="hint">
-              色は、飛んでいくまでの回数 ν を周期で割った小数部で配色（既定は色相の環）を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
+              色は、飛んでいくまでの回数 ν を周期で割った小数部で配色（既定は紺 → 青 → 白 → 橙の環）を回します（周期 32 なら 32 回で 1 周）。いつまでも飛ばない点は内側の色。
               脱出半径 R を大きくすると色のむらが減ります（回数は R = 2 で数えるより少し多くなります）。点を押すと、その点の回数を出します。
               深い拡大（幅 10⁻¹² より細かい）では、回数を max(N, 64(1 + log₂(3/幅))) まで増やします（幅 10⁻¹⁰⁰ で 21,426 回。切ると N のまま）
             </p>

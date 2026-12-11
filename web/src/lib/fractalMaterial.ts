@@ -5,7 +5,7 @@
  * `vec2 fStart(vec2 q)`（初項 z₀）・`vec2 fStep(vec2 z, vec2 q)`（規則）を呼び、画素の平面の座標 q ごとに
  * z₀, z₁, … を |z_n| > R になるまで（n ≤ N まで。z_N まで調べる。F0 の数え方）くり返す。
  * 脱出した回数 n から、なめらかにした回数 ν = n + 1 − log_d(ln|z_n| / ln R)（2.2。次数 d < 2 なら ν = n）を作り、
- * 色は t = ν / 周期 + ずれ の小数部で色相の環（複素数の色分けと同じ色の作り方）。脱出しない点は内側の色。
+ * 色は t = ν / 周期 + ずれ の小数部で配色の表（既定は紺と橙の環。ESCAPE_PALETTE）。脱出しない点は内側の色。
  *
  * - 画素 → 平面の座標は gpu2dMaterial.ts と同じ uQ0・uC・uDx・uDy（拡大縮小・移動で作り直さない。gpu2dMesh が描くたびに入れる）
  * - 回数の上限 N・脱出半径 R・次数 d・スライダー（uParam）は uniform。c のスライダー・N・R を変えても GLSL を作り直さない。
@@ -34,7 +34,7 @@
  */
 import * as THREE from 'three'
 
-import { FRACTAL_PAINT, paintUniforms, setPaintUniforms, type PaintUniforms } from './fractalColor.ts'
+import { ESCAPE_PALETTE, FRACTAL_PAINT, paintUniforms, setPaintUniforms, type PaintUniforms } from './fractalColor.ts'
 import { FRACTAL_DEFAULTS, fractalLook } from './fractalStyle.ts'
 import type { CriticalHint, FractalOptions } from './types.ts'
 
@@ -306,6 +306,11 @@ void main() {
 }
 `
 
+/** 配色を指定していないときの主の配色: 脱出時間の図は紺と橙（ESCAPE_PALETTE）、ニュートン法・収束の図は色相の環 */
+export function paletteDefault(newton: boolean) {
+  return newton ? 'hue' : ESCAPE_PALETTE
+}
+
 /** 予備の画像のテクスチャ（32 ビットの浮動小数点数 1 チャンネル。ニュートン法の図は 2 チャンネル。補間しない） */
 export function fractalTexture(r: FractalRaster): THREE.DataTexture {
   const two = r.nu.length === 2 * r.w * r.h
@@ -325,7 +330,7 @@ export function fractalMaterial(info: FractalInfo, julia = false, paint = false)
   const newton = info.kind === 'newton'
   const uniforms: FractalUniforms = {
     // 色（F8）。小窓は元の行の配色の表を写すので、自分の表を作らない
-    ...paintUniforms(newton ? 'newton' : 'escape', !julia),
+    ...paintUniforms(newton ? 'newton' : 'escape', !julia, paletteDefault(newton)),
     uKindNewton: { value: newton },
     uTrap0: { value: info.trap0 },
     uLook: { value: undefined },
@@ -414,7 +419,7 @@ export function setFractalUniforms(u: FractalUniforms, info: FractalInfo) {
   // 罠の点の既定（F8）が変わったら、色の uniform を入れ直す
   if (String(u.uTrap0.value) !== String(info.trap0)) {
     u.uTrap0.value = info.trap0
-    setPaintUniforms(u, u.uLook.value, u.uKindNewton.value ? 'newton' : 'escape', info.trap0)
+    setPaintUniforms(u, u.uLook.value, u.uKindNewton.value ? 'newton' : 'escape', info.trap0, paletteDefault(u.uKindNewton.value))
   }
   const r = info.raster
   if (r) {
@@ -447,5 +452,5 @@ export function setFractalLook(u: FractalUniforms, o: FractalOptions | undefined
   u.uFade.value = l.fade
   // 塗り方・配色・写し方（F8。配色の表は中身が変わったときだけ書き換える）
   u.uLook.value = o
-  setPaintUniforms(u, o, u.uKindNewton.value ? 'newton' : 'escape', u.uTrap0.value)
+  setPaintUniforms(u, o, u.uKindNewton.value ? 'newton' : 'escape', u.uTrap0.value, paletteDefault(u.uKindNewton.value))
 }

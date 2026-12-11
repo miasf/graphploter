@@ -41,6 +41,8 @@ export function hueRing(t: number): [number, number, number] {
 export const PALETTE_PRESETS: PalettePreset[] = [
   // 色相の環の止まり（自分で作るときの出発点。表は hueRing の式で作る）
   { id: 'hue', name: '色相の環', stops: [[0, '#ff6060'], [1 / 6, '#ffff60'], [2 / 6, '#60ff60'], [3 / 6, '#60ffff'], [4 / 6, '#6060ff'], [5 / 6, '#ff60ff'], [1, '#ff6060']] },
+  // 紺 → 青 → 白 → 橙 → 黒 → 紺（循環する）。2D の脱出時間の図の既定（2026-12-11 に利用者が決めた）: 遠くの点（ν が小さい）は紺のなめらかな濃淡、縁は明るい白と橙（青・白・橙の位置を後ろに寄せ、R = 256 の遠くの点（t ≈ 0.1〜0.15）が青でなく紺になるように）
+  { id: 'classic', name: '紺と橙', stops: [[0, '#000764'], [0.3, '#206bcb'], [0.5, '#edffff'], [0.7, '#ffaa00'], [0.88, '#000200'], [1, '#000764']] },
   // Nova の図（108hassium「ニュートンフラクタルと仲間たち」）の銀世界のような塗り
   { id: 'paleblue', name: '淡い青', stops: [[0, '#1f3366'], [1 / 3, '#5aa8e0'], [2 / 3, '#ffffff'], [1, '#f4f7a8']] },
   { id: 'fire', name: '炎', stops: [[0, '#000000'], [0.25, '#8b0a00'], [0.5, '#e8400a'], [0.7, '#ffa01c'], [0.87, '#ffe85a'], [1, '#ffffff']] },
@@ -174,10 +176,16 @@ function writeRow(data: Float32Array, row: number, fill: LutFill) {
 /** 図の種類（色の行の既定が違う） */
 export type PaintKind = 'escape' | 'newton'
 
-/** 4 行の中身（F8 の 7 の「領域ごとに別の配色」。無い項目は既定） */
-export function lutFills(o: FractalOptions | undefined, kind: PaintKind): [LutFill, LutFill, LutFill, LutFill] {
+/**
+ * 2D の脱出時間の図（fractalMaterial.ts）の既定の配色（2026-12-11 に利用者が決めた。前は色相の環で、マンデルブロ集合の外側がほぼ黄色の 1 色だった）。
+ * 3D のフラクタル・敷き詰め・IFS・点の群・ニュートン法の図の既定は色相の環のまま
+ */
+export const ESCAPE_PALETTE: PaletteSpec = 'classic'
+
+/** 4 行の中身（F8 の 7 の「領域ごとに別の配色」。無い項目は既定。main0 は配色を指定していないときの主の配色） */
+export function lutFills(o: FractalOptions | undefined, kind: PaintKind, main0: PaletteSpec = 'hue'): [LutFill, LutFill, LutFill, LutFill] {
   const inside = typeof o?.inside === 'string' && HEX.test(o.inside) ? o.inside.toLowerCase() : '#000000'
-  const main = savedPalette(o?.palette) ?? 'hue'
+  const main = savedPalette(o?.palette) ?? main0
   const inner = savedPalette(o?.insidePalette)
   if (kind === 'escape') {
     const inFill: LutFill = paintInner(o) ? { spec: inner ?? main } : { solid: inside }
@@ -187,9 +195,9 @@ export function lutFills(o: FractalOptions | undefined, kind: PaintKind): [LutFi
 }
 
 /** 配色の表の中身（4 行） */
-export function lutData(o: FractalOptions | undefined, kind: PaintKind): Float32Array {
+export function lutData(o: FractalOptions | undefined, kind: PaintKind, main0: PaletteSpec = 'hue'): Float32Array {
   const data = new Float32Array(LUT_SIZE * LUT_ROWS * 4)
-  lutFills(o, kind).forEach((f, row) => writeRow(data, row, f))
+  lutFills(o, kind, main0).forEach((f, row) => writeRow(data, row, f))
   return data
 }
 
@@ -285,10 +293,10 @@ export interface PaintUniforms {
   uStripe: { value: number }
 }
 
-/** 色の uniform の初めの値（配色の表は既定の色相の環。withTable が偽なら表を作らない（ジュリア集合の小窓は元の行の表を写す）） */
-export function paintUniforms(kind: PaintKind, withTable = true): PaintUniforms {
+/** 色の uniform の初めの値（配色の表は既定の main0（ふつうは色相の環。2D の脱出時間の図は紺と橙）。withTable が偽なら表を作らない（ジュリア集合の小窓は元の行の表を写す）） */
+export function paintUniforms(kind: PaintKind, withTable = true, main0: PaletteSpec = 'hue'): PaintUniforms {
   return {
-    uPalTex: { value: withTable ? lutTexture(lutData(undefined, kind)) : null },
+    uPalTex: { value: withTable ? lutTexture(lutData(undefined, kind, main0)) : null },
     uOuter: { value: 0 },
     uInner: { value: 0 },
     uSpeed: { value: 0 },
@@ -305,7 +313,7 @@ export function paintUniforms(kind: PaintKind, withTable = true): PaintUniforms 
 }
 
 /** ⚙ の値を色の uniform と配色の表に入れる（GLSL は作り直さない。表は中身が変わったときだけ書き換える） */
-export function setPaintUniforms(u: PaintUniforms, o: FractalOptions | undefined, kind: PaintKind, trap0?: [number, number]) {
+export function setPaintUniforms(u: PaintUniforms, o: FractalOptions | undefined, kind: PaintKind, trap0?: [number, number], main0: PaletteSpec = 'hue') {
   const l = paintLook(o, trap0)
   u.uOuter.value = l.outer
   u.uInner.value = l.inner
@@ -319,7 +327,7 @@ export function setPaintUniforms(u: PaintUniforms, o: FractalOptions | undefined
   u.uTrapPoint.value.set(...l.trapPoint)
   u.uBands.value = l.bands
   u.uStripe.value = l.stripe
-  const data = lutData(o, kind)
+  const data = lutData(o, kind, main0)
   const tex = u.uPalTex.value
   if (!tex) {
     u.uPalTex.value = lutTexture(data)

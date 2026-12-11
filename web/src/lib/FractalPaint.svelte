@@ -2,7 +2,7 @@
   // フラクタルの行の ⚙ の「色」（文書 3 の F8）。塗り方・配色（色見本の帯と自分で作る配色）・写し方・内側・領域ごとの配色・塗り方ごとの項目。
   // 並びは「選ぶ項目 → 共通の項目 → 選んだ塗り方の項目（いちばん下）」。塗り方を切り替えても、上の項目と選択欄の位置は動かない（docs/ui-layout.md）
   import PaletteStrip from './PaletteStrip.svelte'
-  import { PAINT_DEFAULTS, paintLook } from './fractalColor'
+  import { ESCAPE_PALETTE, PAINT_DEFAULTS, paintLook } from './fractalColor'
   import type { FractalOptions, PaletteSpec } from './types'
 
   let {
@@ -29,7 +29,9 @@
   } = $props()
 
   const look = $derived(paintLook(fractal))
-  const main = $derived<PaletteSpec>(fractal?.palette ?? 'hue')
+  // 配色を指定していないときの配色: 2D の脱出時間の図は紺と橙（2026-12-11 に利用者が決めた）、点の群・ニュートン法の図は色相の環
+  const main0 = $derived<PaletteSpec>(kind === 'escape' && !motion ? ESCAPE_PALETTE : 'hue')
+  const main = $derived<PaletteSpec>(fractal?.palette ?? main0)
   const outer = $derived(fractal?.outer ?? 'count')
   const inner = $derived(fractal?.inner ?? 'solid')
   const mode = $derived(fractal?.speed ? 'speed' : 'root')
@@ -99,7 +101,7 @@
     </div>
   {/if}
   <div class="label">配色{kind === 'newton' && !motion ? (mode === 'speed' ? '（回数）' : conv ? '（収束先）' : '（根）') : ''}</div>
-  <PaletteStrip value={main} label="配色" onChange={(s) => onFractal({ palette: s === 'hue' ? undefined : s })} />
+  <PaletteStrip value={main} label="配色" onChange={(s) => onFractal({ palette: s === main0 ? undefined : s })} />
   <label class="check">
     <input type="checkbox" checked={fractal?.reverse === true} onchange={(e) => onFractal({ reverse: e.currentTarget.checked ? true : undefined })} />
     向きを逆に
