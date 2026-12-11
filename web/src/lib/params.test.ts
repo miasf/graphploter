@@ -1,5 +1,5 @@
 // params.ts のテスト。実行: npm test
-import { complexLatex, fitRotation, formatNumber, formatShown, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex, stopValue } from './params.ts'
+import { complexLatex, fitRotation, formatNumber, formatShown, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -16,6 +16,15 @@ check('止めた値: 決めた刻み 0.25', stopValue(1.07505, { min: 0, max: 5,
 check('止めた値: 最大値を越えない', stopValue(9.99, { min: 0, max: 10, step: 3 }), 9)
 check('止めた値: 最小値から数える刻み', stopValue(0.74, { min: 0.5, max: 2, step: 0.5 }), 0.5)
 check('スライダーの範囲に出すギリシャ文字', prettyName('sigma'), 'σ')
+
+// 点のドラッグ・つまみで動かした値は、行に書く桁にそろえて使う（#278: 前は 3.61… で計算して行には a=3.6）
+check('動かした値: 自動の刻み 0.1', sliderValue(3.6123456, { min: -10, max: 10 }), 3.6)
+check('動かした値: 書く文字と同じ', complexLatex(sliderValue(3.6123456, { min: -10, max: 10 }), 0, 0.1, -10), String(sliderValue(3.6123456, { min: -10, max: 10 })))
+check('動かした値: 自動の刻み 0.05 は 2 桁', sliderValue(1.23456, { min: 0, max: 10 }), 1.23)
+check('動かした値: 決めた刻み 0.25', sliderValue(1.07505, { min: 0, max: 5, step: 0.25 }), 1)
+check('動かした値: 最小値の桁も書く', sliderValue(0.73456, { min: 0.005, max: 10.005 }), 0.735)
+check('動かした値: 浮動小数の端数を落とす', sliderValue(0.30000000000000004, { min: -10, max: 10 }), 0.3)
+check('動かした値: 範囲の外も丸めるだけ', sliderValue(12.345, { min: -10, max: 10 }), 12.3)
 
 // スライダーの値を式に書く形
 check('刻み 0.25 の 0.25', formatNumber(0.25, 0.25), '0.25')

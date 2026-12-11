@@ -273,6 +273,15 @@ export function stopValue(v: number, slider: { min: number; max: number; step?: 
   return Math.min(slider.max, Math.max(slider.min, s))
 }
 
+/**
+ * つまみ・点のドラッグで動かした値を、行の LaTeX に書く値にそろえる（#278。文書 18 の区切りの決めごと 3）。刻みを決めていれば
+ * 最小値から刻みの整数倍（snapToStep）、決めていなければ自動の刻み（sliderStep）の桁に丸める（complexLatex が書く桁と同じ）。
+ * 前は 3.61… で計算して行には a=3.6 と書き、保存して開き直すと図が変わった。見える値と使う値を同じにする
+ */
+export function sliderValue(v: number, slider: { min: number; max: number; step?: number }): number {
+  return Number(formatNumber(snapToStep(v, slider), sliderStep(slider), slider.min))
+}
+
 /** 刻みを決めたスライダーの値を、最小値から刻みの整数倍の所にそろえる（刻みが自動ならそのまま） */
 export function snapToStep(v: number, slider: { min: number; step?: number }): number {
   if (!slider.step || !(slider.step > 0)) return v
