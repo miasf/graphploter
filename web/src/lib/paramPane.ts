@@ -5,7 +5,7 @@
  * ⚙「この点で小窓を動かす」を入れると、その点が使う文字（束ねた文字）を使う行が、画面の隅の小窓（2 つ目の Viewer）に出る。
  * 値はスライダーの 1 つだけ（小窓だけの値は持たない。D3）。点のドラッグ・スライダーで小窓の行が描き直される。
  *
- * - 小窓に出せるのは、確かめた種類の行だけ（PANE_KINDS。画像の層・脱出時間の図・値の塗りは PP4）。ほかの行は自動では本体に残る
+ * - 小窓に出せるのは、確かめた種類の行だけ（PANE_KINDS。画像の層・脱出時間の図・値の塗りは PP4 で足した）。ほかの行は自動では本体に残る
  * - 行の ⚙「出す場所」（自動・小窓・本体）で変えられる（D2）。点の行そのもの・パラメータの行・定義の行・積分の図の行は、いつも本体
  * - 小窓は 1 つ（D5）。右下に、SL7 の隅の図・F4 の小窓があればその上に積む。図の高さに収まらなければ左下（D9）
  */
@@ -20,7 +20,7 @@ export type PaneSize = keyof typeof PANE_SIZES
 export const PANE_MARGIN = 8
 
 /**
- * 小窓に出せる結果の種類（計算エンジンの種類の文の頭。2.5 の表の PP1 の道）。PP4・PP8 で足す。
+ * 小窓に出せる結果の種類（計算エンジンの種類の文の頭。2.5 の表の PP1・PP4 の道）。PP8 で足す。
  * 種類の文は数・名前を含む（「ベクトル場 · 360 本の矢印」「数列の階段図（50 回の反復）」「y = f(x)」）ので、頭の一致で見る
  */
 export const PANE_KINDS: readonly RegExp[] = [
@@ -34,19 +34,22 @@ export const PANE_KINDS: readonly RegExp[] = [
   // 点・線でつないだ点（数列の点・軌道・くもの巣図・分岐図）
   /^数列の(点|軌道|階段図)/,
   /^分岐図/,
-  // ベクトル場の矢印・流線、常微分方程式の解曲線（流れの絵の画像の層は PP4: paneImage で外す）
+  // ベクトル場の矢印・流線、常微分方程式の解曲線
   /^ベクトル場/,
   /^常微分方程式の(解曲線|傾きの場)/,
+  // 流れの絵の画像の層（PP4）: LIC・FTLE・吸引域（種類の文は「LIC（筋の長さ 20）とベクトル場」の形）。3 次元の場・3 つの状態の断面
+  // （「LIC（3 次元の場の断面。…」）は、本体の切り口の位置と断面の積み重ねに結び付いているので本体
+  /^(LIC|FTLE|吸引域)（(?!3 次元)/,
+  // 脱出時間の図（PP4。GLSL の層は uniform だけで動き、GLSL に移せない規則は CPU の画像）。ニュートン法・反復の写像は確かめていないので本体
+  /^脱出時間（/,
+  // 2D の z = f(x, y) の値の塗り分け（PP4。メッシュの塗りで、切り口の位置によらない）。切り口・3 変数の関数の断面の値は、
+  // 本体の切り口の位置・傾き・ためた格子に結び付いているので本体
+  /^\S+ の値で塗り分け/,
 ]
 
 /** 小窓に出せる種類か（種類がまだ分からない行は出せない: 最初の結果が届いてから決める） */
 export function paneKind(kind: string | undefined): boolean {
   return !!kind && PANE_KINDS.some((re) => re.test(kind))
-}
-
-/** 流れの絵の画像の層を描く行か（LIC・FTLE・吸引域。App の isImageItem と同じ。PP4 まで小窓に出さない） */
-export function paneImage(item: Pick<PlotItem, 'ftle' | 'basin' | 'field'>): boolean {
-  return !!(item.ftle || item.basin || (item.field?.draw ?? 'arrows') !== 'arrows')
 }
 
 /** 小窓を動かせる取っ手（曲線に沿う along・1 次式の free） */
@@ -83,7 +86,7 @@ function alwaysMain(item: PlotItem, host: PlotItem): boolean {
 export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: readonly string[]): { place: 'pane' | 'main'; why: string } {
   if (!host || alwaysMain(item, host)) return { place: 'main', why: '' }
   if (item.kind === undefined) return { place: 'main', why: '今は本体（計算が届いたら決めます）' }
-  if (!paneKind(item.kind) || paneImage(item)) return { place: 'main', why: 'この種類の行は小窓に出せません' }
+  if (!paneKind(item.kind)) return { place: 'main', why: 'この種類の行は小窓に出せません' }
   if (item.place === 'pane') return { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' }
   if (item.place === 'main') return { place: 'main', why: '今は本体（出す場所で本体を選んだため）' }
   const used = usesBound(item, bound)

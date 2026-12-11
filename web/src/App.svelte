@@ -1916,8 +1916,8 @@
     if (p.done) return `描き終わり（${(p.ms / 1000).toFixed(1)} 秒）${red}`
     return `深い拡大を計算中 ${p.pct ?? 0}%${red}`
   })
-  /** 脱出時間の行か（文字で見分ける。返事の前でも。escape は @escape になる） */
-  const isEscapeLine = (it: PlotItem) => /\\operatorname\{escape\}/.test(it.latex)
+  /** 脱出時間の行か（文字で見分ける。返事の前でも。escape は @escape になる）。小窓の行（文書 18 の PP4）は本体の深い拡大に数えない */
+  const isEscapeLine = (it: PlotItem) => /\\operatorname\{escape\}/.test(it.latex) && placed.get(it.id) !== 'pane'
   /**
    * 深い拡大に入れる 2D か（2D 表示・画面で計算し直す・xy 平面・座標面でない・見えている脱出時間の行がある）。
    * 行の誤りは見ない（開いた直後、定義の行の計算を待つ間の一瞬の誤りで、深い拡大から出ないように）
@@ -2361,8 +2361,9 @@
       }
       return
     }
-    // 深い拡大の間（文書 3 の K1）は、フラクタル・スライダー・定義の行だけを計算する（ほかは出るときに計算し直す）
-    if (deepFrame && !deepComputes(item)) {
+    // 深い拡大の間（文書 3 の K1）は、フラクタル・スライダー・定義の行だけを計算する（ほかは出るときに計算し直す）。
+    // 小窓の行（文書 18 の PP4）は小窓の画面で描くので、本体の深い拡大によらず計算する
+    if (deepFrame && !deepComputes(item) && placeNow(item) !== 'pane') {
       item.stale = true
       return
     }
@@ -2687,6 +2688,12 @@
     if (where === 'off') return offPane(item)
     const ctx = where === 'pane' ? paneCtx : null
     const target: Viewer = ctx?.viewer ?? viewer
+    // 小窓の、CPU の粗い画像で描く脱出時間の図（GPU に移せない規則。文書 18 の PP4）: スライダー・点を動かしている間は前の絵のままにし、
+    // 止まってから描く（refine が coarseItems の行を頼み直す）
+    if (ctx && paneHoldsImage(item) && shapeChanging() && ctx.viewer.plotIds().includes(item.id)) {
+      coarseItems.add(item.id)
+      return
+    }
     // スライダーの値の条件の行（ab > 1）: 図形は描かず、説明だけ出す
     item.condition = isCondition(item)
     if (item.condition) {
@@ -2859,7 +2866,7 @@
       item.conformal ? { polar: item.conformal.polar ?? false, lines: item.conformal.lines ?? 16 } : null,
       item.epicyclesByK ?? false,
       sectionFor(item),
-      flowFor(item, scale),
+      flowFor(item, scale, target),
       homeFor(ctx),
       tallFor(item),
     )
@@ -3112,11 +3119,12 @@
       }
       if (item.fractal?.t !== undefined && item.fractal.t > res.mesh.fractal.maxIter) item.fractal = savedFractal({ ...item.fractal, t: res.mesh.fractal.maxIter })
     } else if (!flat || !/^(脱出時間|ニュートン法|反復の写像|収束)/.test(res.kind)) item.iterateState = undefined
-    // ジュリア集合の小窓に使える行か（文書 3 の F4。2D の結果だけが知っている。3D の結果では前の値を残す）
-    if (res.mesh.fractal) item.juliaAvailable = !!res.mesh.fractal.julia
+    // ジュリア集合の小窓に使える行か（文書 3 の F4。2D の結果だけが知っている。3D の結果では前の値を残す）。
+    // F4 の小窓は本体の図の層から描くので、パラメータの平面の小窓の行（文書 18 の PP4）では使わない
+    if (res.mesh.fractal) item.juliaAvailable = !!res.mesh.fractal.julia && !ctx
     else if (!/^脱出時間/.test(res.kind)) item.juliaAvailable = false
-    // 脱出時間の行（深い拡大に入れるか。文書 3 の K1）
-    const escapeNow = !!res.mesh.fractal && !res.mesh.fractal.kind
+    // 脱出時間の行（深い拡大に入れるか。文書 3 の K1）。小窓の行（文書 18 の PP4）は本体の深い拡大・拡大の再生に数えない
+    const escapeNow = !!res.mesh.fractal && !res.mesh.fractal.kind && !ctx
     if (escapeNow !== escapeIds.has(item.id)) {
       const next = new Set(escapeIds)
       if (escapeNow) next.add(item.id)
@@ -5566,6 +5574,10 @@
     placed.set(item.id, where)
     return where
   }
+  /** 小窓の行のうち、動かしている間は描き直さない行: CPU の画像で描く脱出時間の図（GPU に移せない規則・回数の塗り方。PP4 のやらないこと） */
+  function paneHoldsImage(item: PlotItem): boolean {
+    return /^脱出時間/.test(item.kind ?? '') && !!(item.iterateState?.cpu || item.iterateState?.raster)
+  }
   /** 3D 表示の小窓の行（D11）: 描かず、前に頼んだ返事も捨てる。行の下に「2D 表示で小窓に出ます」 */
   function offPane(item: PlotItem) {
     latest.set(item.id, (latest.get(item.id) ?? 0) + 1)
@@ -5758,10 +5770,10 @@
    * 流れの絵の画像（文書 4 の B0）の頼み方: 常微分方程式の行の吸引域（B5）か、ベクトル場の行の LIC（B3）。どちらでもなければ null。
    * 計算エンジンは、その行が常微分方程式・ベクトル場のときだけ画像を作るので、ここでは式の種類を見ない
    */
-  function flowFor(item: PlotItem, scale = 1): PlotRequest['flow'] | null {
+  function flowFor(item: PlotItem, scale = 1, target: Viewer | null = viewer): PlotRequest['flow'] | null {
     // 画素の数は画面の大きさで決まるので、細かさの倍率（操作中・2 段階の表示の粗い版）は画面の大きさに掛ける
-    // （陰関数などの細かさだけを下げても、画像は速くならない）
-    const [w, h] = viewer ? viewer.viewSize() : [800, 600]
+    // （陰関数などの細かさだけを下げても、画像は速くならない）。小窓の行（文書 18 の PP4）は小窓の画面の大きさ
+    const [w, h] = target ? target.viewSize() : [800, 600]
     const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
     const b = item.basin
     const f = item.ftle
