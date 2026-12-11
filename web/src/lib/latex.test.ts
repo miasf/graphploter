@@ -1,6 +1,7 @@
 // latex.ts のテスト。実行: npm test
 import { type NumberEval, conditionHolds, limitBody, paramConditions, riemannDisplay, fenceBareDelimiters, inlineRegions, integralKinds, joinTuple, latexToText, booleanLatex, regionDisplayLatex, regionLabel, regionsUsed, setRegions, setReversedRegions, splitTuple, integralDisplay, integralTargets, theoremPartner, partialLatex } from './latex.ts'
 import { clipboardLatex, formatBracedArraySystem, isMathPasteTooLarge, MAX_MATH_PASTE_LENGTH } from './latexPaste.ts'
+import { SAMPLE_GROUPS } from './samples.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -1812,6 +1813,58 @@ setRegions({})
   check('X5 数列の条件は誤り', message(raw`\lim_{2n\to\infty,\,n\in\mathbb{N}}a_n`) !== '', true)
   check('X5 組の左の片側は誤り', message(raw`\lim_{(x+y,x-y)\downarrow(2,0)}xy`), '多変数の極限には、片側の向き（⁺・⁻）は付けられません')
   check('X5 左が空', message(raw`\lim_{\to1}x`), 'lim の下に x → a の形で変数と近づく先を書いてください')
+}
+
+// サンプルの群「双曲幾何」（文書 3 の Y3）: 12 個、どれも 2D で表示範囲つき。全部の行が計算エンジンの文になり、描く行・値の行は
+// core/tests/hyperbolic.rs の y3_samples_draw_at_slider_ends（スライダーの端・点の 4 隅で誤りにならない）が描く文と同じ。
+// 点を円板の外へ出さない条件の行は条件として読め、スライダーの範囲の 4 隅（±0.69）では成り立つ
+{
+  const group = SAMPLE_GROUPS.find((g) => g.title === '双曲幾何')
+  check('Y3 群がある', !!group, true)
+  const samples = group?.samples ?? []
+  check('Y3 数', samples.length, 12)
+  check('Y3 2D・表示範囲', samples.every((s) => s.flat === true && s.view !== undefined), true)
+  const texts = samples.map((s) => s.items.map((it) => latexToText(it.latex)))
+  const rows = texts.flat()
+  for (const want of [
+    '@hpolygon ((a_1,a_2),(b_1,b_2),(c_1,c_2))',
+    '(a_1,a_2)',
+    '@hangle ((b_1,b_2),(a_1,a_2),(c_1,c_2))+ @hangle ((a_1,a_2),(b_1,b_2),(c_1,c_2))+ @hangle ((a_1,a_2),(c_1,c_2),(b_1,b_2))',
+    'pi -( @hangle ((b_1,b_2),(a_1,a_2),(c_1,c_2))+ @hangle ((a_1,a_2),(b_1,b_2),(c_1,c_2))+ @hangle ((a_1,a_2),(c_1,c_2),(b_1,b_2)))',
+    'T(z)=((z+s_1+s_2i)/(1+(s_1-s_2i)z))',
+    'S(t)=((t+0.5i)/(1+0.5ti))',
+    '@hline (T(0.4),T(S(0.4)))',
+    '@hline (T(-0.4i),T(iS(-0.4)))',
+    '@tiling (7,3,s_1+s_2i)',
+    '@tiling (4,5,s_1+s_2i)',
+    '@tiling (6,4,s_1+s_2i)',
+    '@tiling (4,4,s_1+s_2i)',
+    '@tiling (3,5,s_1+s_2i)',
+    '@tiling (8,8)',
+    '{omega} (k)=2^(-((1)/(4)))e^((((2k+1) pi i)/(8)))',
+    '@hpolygon ( {omega} (0), {omega} (1), {omega} (2), {omega} (3), {omega} (4), {omega} (5), {omega} (6), {omega} (7))',
+    '@surface(97,98,-97,-98,99,100,-99,-100)',
+    '@hline ((k_1,k_2),(l_1,l_2))',
+    '@hpolygon ((k_1,k_2),(l_1,l_2),(m_1,m_2))',
+    'pi -( @hangle ((l_1,l_2),(k_1,k_2),(m_1,m_2))+ @hangle ((k_1,k_2),(l_1,l_2),(m_1,m_2))+ @hangle ((k_1,k_2),(m_1,m_2),(l_1,l_2)))',
+    '@tiling (7,3)',
+    '@tiling (p,q)',
+    '@apollonius (n)',
+  ])
+    check(`Y3 ${want}`, rows.includes(want), true)
+  // 境の円（円板。o）・実軸（上半平面。_）の行（2026-12-11 に利用者が決めた）。平面・球の敷き詰めには境が無く、ガスケットは外の円が単位円（-）
+  check('Y3 境の円', texts.map((t) => (t.includes('x^(2)+y^(2)=1') ? 'o' : t.includes('y=0') ? '_' : '-')).join(''), 'ooooo--o__o-')
+  // 上半平面の行（描く行・値の行）は模型が上半平面
+  const upper = samples.flatMap((s) => s.items).filter((it) => it.options?.hyperbolicModel === 'upper').map((it) => latexToText(it.latex))
+  check('Y3 上半平面の行', upper.length, 5)
+  // 条件の行: 円板の三角形は 3 つ、敷き詰めは 1 つ。点 (±0.69, ±0.69) は |z|² = 0.9522 < 0.98
+  check('Y3 条件の数', paramConditions(samples[0].items[6].latex)?.length, 3)
+  check('Y3 敷き詰めの条件', paramConditions(samples[2].items[2].latex)?.length, 1)
+  check('Y3 4 隅は円板の中', 2 * 0.69 ** 2 < 0.98, true)
+  check('Y3 上半平面の条件', paramConditions(samples[8].items[6].latex)?.length, 3)
+  // スライダーの範囲（目安）: 円板の点は ±0.69、上半平面の点の虚部は 0.1 から
+  check('Y3 円板の点の範囲', samples[0].items.slice(0, 6).map((it) => [it.options?.slider?.min, it.options?.slider?.max]), Array(6).fill([-0.69, 0.69]))
+  check('Y3 上半平面の点の虚部', samples[8].items[1].options?.slider?.min, 0.1)
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

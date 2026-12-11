@@ -392,6 +392,59 @@ const integerSlider = (name: string, value: number, min: number, max: number): S
   options: { slider: { min, max, complex: false, stack: false, stepExpr: '1', step: 1 } },
 })
 
+// ---- 双曲幾何（文書 3 の Y3）の部品 ----
+
+/** 円板の模型の表示範囲（既定の ±10 では円板が小さく見える） */
+const DISK_VIEW: SampleView = { dims: 3, half: 1.2 }
+/** 境の円 |z| = 1（無限遠。描く行は自動では描かない） */
+const RIM: SampleItem = { latex: 'x^2+y^2=1', options: { color: '#444444', lineWidth: 1.5 } }
+/** 上半平面の模型の境（実軸） */
+const REAL_AXIS: SampleItem = { latex: 'y=0', options: { color: '#444444', lineWidth: 1.5 } }
+/** 三角形 PQR の角の和（hangle は真ん中の点での角。p・q・r は点の LaTeX） */
+const angleSum = (p: string, q: string, r: string) =>
+  `\\operatorname{hangle}\\left(${q},${p},${r}\\right)+\\operatorname{hangle}\\left(${p},${q},${r}\\right)+\\operatorname{hangle}\\left(${p},${r},${q}\\right)`
+/** 自己同型の例の測地線の格子: 実軸・虚軸に直角に交わる所（原点からの距離 d で sinh² d < 1 なら縦と横が全部交わる。t = 0.4 で sinh d ≈ 0.95） */
+const GRID_T = ['0', '0.2', '-0.2', '0.4', '-0.4']
+/**
+ * 図の上でドラッグできる点の 2 つの実数のスライダー p_1・p_2（取っ手は実数のスライダーの 1 次式の点だけで、複素数のスライダーの点はつかめない）。
+ * 範囲は目安（ドラッグは範囲の外へも動く。描く行が誤りになる所へは、条件の行で出さない）
+ */
+const pointSliders = (sub: string, x: number, y: number, xs: [number, number], ys: [number, number]): SampleItem[] =>
+  [x, y].map((v, k) => ({
+    latex: `${sub}_${k + 1}=${v}`,
+    param: `${sub}${k + 1}`,
+    options: { slider: { min: (k ? ys : xs)[0], max: (k ? ys : xs)[1], complex: false, stack: false } },
+  }))
+/** 点 (p_1, p_2) の LaTeX（描く行・値の行に直接書く。点の定義の行 P = (p_1, p_2) は原点からの矢印で描かれ、円板では直径（測地線）に見えて紛らわしいので使わない） */
+const pt = (sub: string) => `\\left(${sub}_1,${sub}_2\\right)`
+/** 点の行 (p_1, p_2)（図の上でドラッグできる） */
+const pointRow = (sub: string, color = '#c74440'): SampleItem => ({ latex: pt(sub), options: { color, lineWidth: 4 } })
+/** 円板の点の範囲（四隅でも |z| ≈ 0.976 で円板の中） */
+const DISK_RANGE: [number, number] = [-0.69, 0.69]
+/** 点 (p_1, p_2) を円板の外へ出さない条件の行（外へ出すと描く行が「双曲平面の点は |p| < 1 にしてください」になる） */
+const keepInDisk = (subs: string[]): SampleItem => ({ latex: subs.map((s) => `${s}_1^2+${s}_2^2<0.98`).join(',\\ ') })
+/** 敷き詰め・自己同型を動かす点 s = s_1 + s_2 i（図の上の点 (s_1, s_2) をドラッグする） */
+const MOVE = 's_1+s_2i'
+const moveItems = (range: [number, number], disk: boolean): SampleItem[] => [
+  ...pointSliders('s', 0, 0, range, range),
+  ...(disk ? [keepInDisk(['s'])] : []),
+]
+/** 円板の敷き詰め {p, q}（s をドラッグすると流れる） */
+function tilingSample(label: string, p: number, q: number, color: string): Sample {
+  return {
+    label,
+    flat: true,
+    openFolder: true,
+    view: DISK_VIEW,
+    items: [
+      ...moveItems(DISK_RANGE, true),
+      RIM,
+      { latex: `\\operatorname{tiling}\\left(${p},${q},${MOVE}\\right)`, options: { color } },
+      pointRow('s', '#000000'),
+    ],
+  }
+}
+
 export const SAMPLE_GROUPS: SampleGroup[] = [
   {
     title: '曲面・曲線',
@@ -2351,6 +2404,136 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: 'z\\mapsto z+\\frac{1}{z}', options: { color: '#2d70b3', opacity: 0.35 } },
           { latex: '\\left(x+0.08\\right)^2+\\left(y-0.08\\right)^2=1.08^2+0.08^2', options: { color: '#c74440', lineWidth: 4 }, mapRow: 0 },
         ],
+      },
+    ],
+  },
+  {
+    // 双曲幾何（文書 3 の Y3）。どれも 2D。描く行は境の円（上半平面では実軸）を自動では描かないので、境の行を入れる（2026-12-11 に利用者が決めた）
+    title: '双曲幾何',
+    samples: [
+      {
+        label: '円板の中の三角形（3 点をドラッグ。角の和は π より小さく、足りない分 π − (角の和) が面積）',
+        flat: true,
+        openFolder: true,
+        view: DISK_VIEW,
+        items: [
+          ...pointSliders('a', 0.5, 0.1, DISK_RANGE, DISK_RANGE),
+          ...pointSliders('b', -0.4, 0.45, DISK_RANGE, DISK_RANGE),
+          ...pointSliders('c', -0.1, -0.6, DISK_RANGE, DISK_RANGE),
+          keepInDisk(['a', 'b', 'c']),
+          RIM,
+          { latex: `\\operatorname{hpolygon}\\left(${pt('a')},${pt('b')},${pt('c')}\\right)`, options: { color: '#2d70b3', lineWidth: 3 } },
+          pointRow('a'),
+          pointRow('b'),
+          pointRow('c'),
+          { latex: angleSum(pt('a'), pt('b'), pt('c')) },
+          { latex: `\\pi-\\left(${angleSum(pt('a'), pt('b'), pt('c'))}\\right)` },
+        ],
+      },
+      {
+        label: '自己同型で動かす — T(z) = (z + s)/(1 + s̄z) は原点を s へ運び、距離と角を変えない（点 s をドラッグすると測地線の格子が測地線のまま流れる）',
+        flat: true,
+        openFolder: true,
+        view: DISK_VIEW,
+        items: [
+          ...pointSliders('s', 0.3, 0.2, DISK_RANGE, DISK_RANGE),
+          keepInDisk(['s']),
+          RIM,
+          // 関数の名前は、ほかのサンプルと重ならない T・S にする（前に開いた例の隠れた f(x) = … があると、後の f(z) = … は定義にならず、
+          // 測地線の行が前の f を使う。φ・ψ は座標の名前と重なって関数にできない）
+          { latex: 'T\\left(z\\right)=\\frac{z+s_1+s_2i}{1+\\left(s_1-s_2i\\right)z}' },
+          // S(t) は、実軸に点 t で直角に交わる測地線の上の点（虚軸の点 0.5i を、実軸に沿って t へ運んだ先）
+          { latex: 'S\\left(t\\right)=\\frac{t+0.5i}{1+0.5ti}' },
+          ...GRID_T.map((t) => ({
+            latex: `\\operatorname{hline}\\left(T\\left(${t}\\right),T\\left(S\\left(${t}\\right)\\right)\\right)`,
+            options: { color: '#2d70b3' },
+          })),
+          ...GRID_T.map((t) => ({
+            latex: `\\operatorname{hline}\\left(T\\left(${t}i\\right),T\\left(iS\\left(${t}\\right)\\right)\\right)`,
+            options: { color: '#c74440' },
+          })),
+          pointRow('s', '#000000'),
+        ],
+      },
+      tilingSample('敷き詰め {7, 3} — 正 7 角形が頂点に 3 枚（点 s をドラッグすると流れる）', 7, 3, '#2d70b3'),
+      tilingSample('敷き詰め {4, 5} — 正方形が頂点に 5 枚（平面では 4 枚）', 4, 5, '#388c46'),
+      tilingSample('敷き詰め {6, 4} — 正六角形が頂点に 4 枚（平面では 3 枚）', 6, 4, '#6042a6'),
+      {
+        label: '平面の敷き詰め {4, 4}（1/p + 1/q = 1/2。点 s で平行移動）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 2 },
+        items: [...moveItems([-1, 1], false), { latex: `\\operatorname{tiling}\\left(4,4,${MOVE}\\right)`, options: { color: '#b5651d' } }, pointRow('s', '#000000')],
+      },
+      {
+        label: '球の敷き詰め {3, 5} — 正二十面体を立体射影で平面に（1/p + 1/q > 1/2。点 s で球を回す）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 3 },
+        items: [...moveItems([-2, 2], false), { latex: `\\operatorname{tiling}\\left(3,5,${MOVE}\\right)`, options: { color: '#1a9ea0' } }, pointRow('s', '#000000')],
+      },
+      {
+        label: '{8, 8} と穴 2 個のトーラス — 真ん中の正八角形の辺を aba⁻¹b⁻¹cdc⁻¹d⁻¹ と貼ると穴 2 個のトーラス（8 つの角が 1 点に集まり、角の和 2π・面積 4π = −2πχ）',
+        flat: true,
+        openFolder: true,
+        view: DISK_VIEW,
+        items: [
+          RIM,
+          { latex: '\\operatorname{tiling}\\left(8,8\\right)', options: { color: '#6042a6' } },
+          // {8, 8} の頂点 ω(k) は偏角 π/8 + kπ/4、半径 tanh(R/2) = 2^{−1/4}（cosh R = cot²(π/8) = 3 + 2√2）
+          { latex: '\\omega\\left(k\\right)=2^{-\\frac{1}{4}}e^{\\frac{\\left(2k+1\\right)\\pi i}{8}}' },
+          {
+            latex: `\\operatorname{hpolygon}\\left(${[0, 1, 2, 3, 4, 5, 6, 7].map((k) => `\\omega\\left(${k}\\right)`).join(',')}\\right)`,
+            options: { color: '#c74440', lineWidth: 4 },
+          },
+          surfaceRow('aba^{-1}b^{-1}cdc^{-1}d^{-1}'),
+        ],
+      },
+      {
+        label: '上半平面の模型の三角形（測地線は実軸に直角な半円か縦の線。3 点をドラッグ）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 3, xy: [-1.5, 3.5, -0.4, 2.8] },
+        items: [
+          ...pointSliders('k', 0.5, 1.8, [-1, 3], [0.1, 2.5]),
+          ...pointSliders('l', 2.2, 0.6, [-1, 3], [0.1, 2.5]),
+          ...pointSliders('m', 0.4, 0.5, [-1, 3], [0.1, 2.5]),
+          // 実軸の下へ出すと「上半平面の模型の点は Im w > 0 にしてください」になる
+          { latex: 'k_2>0.02,\\ l_2>0.02,\\ m_2>0.02' },
+          REAL_AXIS,
+          { latex: `\\operatorname{hline}\\left(${pt('k')},${pt('l')}\\right)`, options: { color: '#888888', lineWidth: 1.5, hyperbolicModel: 'upper' } },
+          { latex: `\\operatorname{hpolygon}\\left(${pt('k')},${pt('l')},${pt('m')}\\right)`, options: { color: '#2d70b3', lineWidth: 3, hyperbolicModel: 'upper' } },
+          pointRow('k'),
+          pointRow('l'),
+          pointRow('m'),
+          { latex: angleSum(pt('k'), pt('l'), pt('m')), options: { hyperbolicModel: 'upper' } },
+          { latex: `\\pi-\\left(${angleSum(pt('k'), pt('l'), pt('m'))}\\right)`, options: { hyperbolicModel: 'upper' } },
+        ],
+      },
+      {
+        label: '上半平面の {7, 3}（円板の {7, 3} をケイリー変換で写したもの。実軸に近いほど小さく見える）',
+        flat: true,
+        view: { dims: 3, half: 3, xy: [-3, 3, -0.3, 3.7] },
+        items: [REAL_AXIS, { latex: '\\operatorname{tiling}\\left(7,3\\right)', options: { color: '#2d70b3', hyperbolicModel: 'upper' } }],
+      },
+      {
+        label: '{p, q} を変える（1/p + 1/q < 1/2 で双曲、= で平面、> で球）',
+        flat: true,
+        openFolder: true,
+        view: DISK_VIEW,
+        items: [
+          integerSlider('p', 5, 3, 12),
+          integerSlider('q', 4, 3, 12),
+          RIM,
+          { latex: '\\operatorname{tiling}\\left(p,q\\right)', options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: 'アポロニウスのガスケット（外の円が単位円。n を上げると隙間に接する円が増える）',
+        flat: true,
+        openFolder: true,
+        view: DISK_VIEW,
+        items: [integerSlider('n', 5, 0, 8), { latex: '\\operatorname{apollonius}\\left(n\\right)', options: { color: '#2d70b3', lineWidth: 1.5 } }],
       },
     ],
   },
