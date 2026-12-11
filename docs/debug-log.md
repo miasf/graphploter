@@ -8,6 +8,8 @@
 - #277: 2D で行を間を空けずに続けて入れ、入れた直後に ⚙ の描き方をメッシュ・LIC に替えると、console に `GL_INVALID_VALUE: glGetProgramiv: Program object expected.` の警告が 12 回出る（PP0 の測定で見つけた。試作の `Viewer.ts` を本線のものに戻しても出た）。
   警告だけで描いた絵は正しい。1 行ずつ 2 秒待つと出ない。見込みは、捨てた材質の古いプログラムに完了を問い合わせていること（`holdForShaders`・`deepGpu.ts` の `compile`・`SurfaceTransparency.ts`）。
   GPU と console を見る検査が要るので、直すときに `test:gpu` の側に足す。文書 18 の区切りで扱う
+- #278: 刻みを決めていないスライダーを点でドラッグすると、計算には 3.61… を使うが、行の文字は `a=3.6` に丸めて書く（`App.svelte` の `setParam` が `param.re` は丸めず `latex` だけ `complexLatex` で丸める）。
+  保存して開き直すと 3.6 になり、図が変わる。前からの動き（PP2 の作業者が見つけた）。直し方（(a) 書く桁にそろえた値を使う・(b) 書く桁を増やす）は文書 18 の区切りで利用者に聞く
 
 ## 2026-12-11 文書 8 の区切り（DM1・LM2〜LM5・IG3・CF0 の後）
 
