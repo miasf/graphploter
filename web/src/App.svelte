@@ -14,7 +14,7 @@
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
   import { Generations } from './lib/valueQueue'
-  import { decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
+  import { complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './lib/dragPoints'
   import { boxCenter, composeTilt, isTilted, planeFromCoefficients, planeText as planeTextOf, planeToSpace, slicePolygon, tiltFrameOf, tiltMatrix, tiltOf, tiltRange, wrapDegrees, type TiltFrame, type V3 } from './lib/flatTilt'
   import NumberInput from './lib/NumberInput.svelte'
   import EditableValue from './lib/EditableValue.svelte'
@@ -974,6 +974,10 @@
       const h = odeFieldHandle(item.odeStates, item.odeVar, item.ode?.init ?? [], item.ode?.t0, lastOdeT0.get(item.id) ?? 0, flat ? screenNames.slice(0, 2) : screenNames, flat)
       if (h) list.push(h)
     }
+    // 複素数のスライダーそのものの点（行が `c` だけ）。複素平面の横・奥がそのまま実部・虚部の画面（回していない・軸を入れ替えていない）だけ
+    const cs = req && !item.param && !isAux(item) ? items.find((it) => it.param && !it.error && it.slider.complex && !it.slider.stack && it.param.name === req.source.trim()) : undefined
+    const cAt = complexPointAt.get(item.id)
+    if (cs && cAt && space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)) list.push({ kind: 'complex', param: cs.param!.name, at: cAt })
     // ジュリア集合の小窓の固定した点 c（文書 3 の F4。ドラッグで動かす）
     const jc = juliaItem?.id === item.id ? item.fractal?.juliaC : undefined
     if (jc) list.push({ kind: 'julia', at: [jc[0], jc[1], 0] })
@@ -982,6 +986,8 @@
 
   /** 常微分方程式を解いた初期時刻（最後の結果。初期時刻の欄が空のときの取っ手の位置） */
   const lastOdeT0 = new Map<number, number>()
+  /** 複素平面の点の行の、描いた点の位置（最後の結果。複素数のスライダーの点の取っ手の位置） */
+  const complexPointAt = new Map<number, Vec3>()
 
   /** 取っ手を動かしたとき: 点 → スライダー（欄）の値にして、今の入口から動かす */
   function dragHandle(id: number, k: number, p: Vec3, pixel: number, span: number) {
@@ -992,6 +998,12 @@
       // 押した点の札は、前に押した点のもの（c とずれるので消す）
       viewer?.showPick(null)
       setJuliaC(item, [p[0], p[1]])
+      return
+    }
+    if (h.kind === 'complex') {
+      const slider = items.find((it) => it.param?.name === h.param && !it.error)
+      const v = slider && complexValueAt(p, sliderStep(slider.slider))
+      if (slider && v && (v[0] !== slider.param!.re || v[1] !== slider.param!.im)) setParam(slider, v[0], v[1])
       return
     }
     const now = Object.fromEntries(Object.entries(currentParams()).map(([n, v]) => [n, v.re]))
@@ -3148,6 +3160,13 @@
     }
     // 点のドラッグの取っ手（文書 6 の N4）: 結果が届くたびに求め直す（1 点の計算なので軽い）
     if (res.odeT0 !== undefined && Number.isFinite(res.odeT0)) lastOdeT0.set(item.id, res.odeT0)
+    {
+      // 複素平面の点（1 点）の位置。positions は基準点（K0）からの差
+      const ps = res.mesh.positions
+      const o = res.mesh.origin ?? [0, 0, 0]
+      if (/^複素平面の点/.test(res.kind) && ps.length >= 3 && [0, 1, 2].every((k) => Number.isFinite(ps[k]))) complexPointAt.set(item.id, [ps[0] + o[0], ps[1] + o[1], ps[2] + o[2]])
+      else complexPointAt.delete(item.id)
+    }
     refreshHandles(item)
     recordBreakdown(item.id, { ...res.timing, transfer, setPlot: performance.now() - s0, source, kind: res.kind, reprojected: !!res.reprojected, transformOnly: !!res.mesh.transformOnly, triangles: res.mesh.indices.length / 3 })
     // 複素平面の点は値を書く（回転・表示する座標の入れ替えで、画面の位置が値と違うときは書かない）
