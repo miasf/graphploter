@@ -420,8 +420,27 @@ pub fn normal_scale(progs: &[Program], rot: Option<[[f64; 3]; 3]>, home: Domain)
     }
 }
 
+/// 流線の打ち切り（文書 18 の PP5）: 直近 [`STALL_STEPS`] 歩で進んだ弧長の和が、表示範囲の対角線の [`STALL_FRAC`] 倍より短ければ、
+/// そこで止める（平衡点に吸い込まれた流線。止めないと弧長の上限に届かず、1 本ごとに歩数の上限 4,000 まで回っていた）。
+/// 32 歩・$10^{-4}$ は測って決めた（`core/tests/param_plane_streamlines.rs`。16・32・64 歩、$10^{-4}$・$10^{-3}$ で時間はほぼ同じで、
+/// 渦の吸い込みの線の残りの巻きが時間の大半。32 歩・$10^{-4}$ で、捨てる点は残した端から対角線の $1.5 \times 10^{-6}$ 倍以内。見た目は変わらない）
+pub const STALL_STEPS: usize = 32;
+pub const STALL_FRAC: f64 = 1e-4;
+
+thread_local! {
+    /// テスト用: 流線の打ち切りを切る（[`set_stream_stall_off`]）
+    static STALL_OFF: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// テスト用: 流線の打ち切り（[`STALL_STEPS`]）を切る（このスレッドだけ）。打ち切る前の線と比べるため
+#[doc(hidden)]
+pub fn set_stream_stall_off(off: bool) {
+    STALL_OFF.with(|c| c.set(off));
+}
+
 /// 流線（計画 M9）: 各軸 `m` 個の格子の点を始点に、$\mathbf x' = \mathbf F(\mathbf x)$ を前と後ろへ解いた曲線。
-/// 弧長は、それぞれの向きに表示範囲の対角線の 2 倍まで。表示範囲を出たら止める。点の列を NaN で区切って返す。
+/// 弧長は、それぞれの向きに表示範囲の対角線の 2 倍まで。表示範囲を出たら止める。平衡点に吸い込まれて進まなくなったら止める（[`STALL_STEPS`]）。
+/// 点の列を NaN で区切って返す。
 /// 2 つ目は点ごとの大きさ ‖F‖（色を付けるため。区切りの所は NaN）
 /// 2D 表示（`flat`）では、始点は矢印と同じく平面に固定した格子（`view` は画面の横の幅。0 なら範囲の横の幅。文書 10 の VW3）。
 /// 場は平面 縦 = `pos`（断面の位置。SL8）の上の値で、点は縦 0 に置く。2 つ目は、`normal` なら点ごとの面に垂直な成分（大きさの代わり）
@@ -468,10 +487,11 @@ pub fn streamlines(
         let at = |a: usize, q: usize, n: usize| dom.lo[a] + (q as f64 + 0.5) / n as f64 * (dom.hi[a] - dom.lo[a]);
         (0..m).flat_map(|k| (0..m).flat_map(move |j| (0..m).map(move |i| [at(0, i, m), at(1, j, m), at(2, k, m)]))).collect()
     };
+    let stall = if STALL_OFF.with(|c| c.get()) { 0.0 } else { STALL_FRAC * diag };
     for &p0 in &starts {
         // 時間の範囲は、弧長の上限で止まるように十分長く
-        let back = crate::ode::solve(&mut f, 0.0, &p0, -1e6, opt);
-        let fwd = crate::ode::solve(&mut f, 0.0, &p0, 1e6, opt);
+        let back = stream_solve(&mut f, &p0, -1e6, opt, stall);
+        let fwd = stream_solve(&mut f, &p0, 1e6, opt, stall);
         if back.points.len() + fwd.points.len() < 3 {
             continue;
         }
@@ -489,6 +509,35 @@ pub fn streamlines(
         }
     }
     (out, mags)
+}
+
+/// 流線の 1 つの向き: [`crate::ode::solve`] と同じ点（弦が長い歩はエルミートの 3 次補間で埋める）に、打ち切り（[`STALL_STEPS`]）を足したもの。
+/// 打ち切る歩までの点は `solve` とビットまで同じ。`stall` が 0 なら打ち切らない
+fn stream_solve(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), y0: &[f64], t1: f64, opt: crate::ode::Options, stall: f64) -> crate::ode::Solution {
+    let n = y0.len();
+    let dims = opt.arc_dims.min(n);
+    let mut points = vec![(0.0, y0.to_vec())];
+    // 直近 STALL_STEPS 歩の弦の長さ（輪）
+    let mut recent = [0.0f64; STALL_STEPS];
+    let mut steps = 0usize;
+    let truncated = crate::ode::solve_with(f, 0.0, y0, t1, opt, &mut |s: &crate::ode::Step| {
+        let chord = (0..dims).map(|i| (s.y1[i] - s.y0[i]).powi(2)).sum::<f64>().sqrt();
+        if chord > opt.chord && opt.chord > 0.0 {
+            let m = ((chord / opt.chord).ceil() as usize).min(64);
+            for j in 1..m {
+                let theta = j as f64 / m as f64;
+                let mut p = vec![0.0; n];
+                s.hermite(theta, &mut p);
+                points.push((s.t0 + theta * s.h, p));
+            }
+        }
+        points.push((s.t1, s.y1.to_vec()));
+        recent[steps % STALL_STEPS] = chord;
+        steps += 1;
+        // 進まなくなった（直近の歩の弧長の和が短い）なら止める
+        !(stall > 0.0 && steps >= STALL_STEPS && recent.iter().sum::<f64>() < stall)
+    });
+    crate::ode::Solution { points, truncated }
 }
 
 /// 向きの矢印（文書 11 の BD7）。(尾, 先, 太さ・矢じりの大きさの基準) ごとに、ベクトル場の矢印と同じ形の矢印。色は行の色（値は 0）
