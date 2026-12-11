@@ -89,6 +89,7 @@
   import { digitsFor, freeListName, pointsToLatex, replaceEpicycleCurve, simplify as simplifyFreehand } from './lib/freehand'
   import { motionModeOf, type MotionMode } from './lib/motionQuality'
   import { exactOdeSource, fieldsFromRow, rowWithInit, rowWithStart } from './lib/odeConditions'
+  import { dropPosition, folderSpan, placeBlock, placeItem, stepFolder, stepItem, type DropRow } from './lib/reorder'
 
   const PALETTE = ['#2d70b3', '#c74440', '#388c46', '#6042a6', '#fa7e19', '#1a9ea0']
 
@@ -3300,43 +3301,188 @@
     items[k].autofocus = false // 入力欄が作られて入力が始まったら、もう要らない
   }
 
-  // ---- 並べ替え（左端の番号をつまんで上下にドラッグ）----
+  // ---- 並べ替え（#271。左端のつまみを上下にドラッグ・Alt+↑↓・▤ の「上へ」「下へ」）----
+  // 式 1 本か、フォルダの見出しのつまみならフォルダの中身ごと動かす。並べ方の決まりは lib/reorder.ts。
+  // ドラッグは、始めたときの並びから動かすものを抜いた残り（rest）のどこに入れるかで毎回並べ直す（元の位置へ戻せば元どおり）。
+  // 一覧の上端・下端の近く（48 px）では一覧を自動でスクロールする（スマートフォンで画面の外へ運べるように）
 
   let listEl: HTMLElement
+  let panelBodyEl: HTMLElement
   let dragId = $state<number | null>(null)
+  /** フォルダごとドラッグしているフォルダの番号 */
+  let dragFolderId = $state<number | null>(null)
+  /** ドラッグの様子: 動かすもの・残りの並び・指と上端のずれ・最後の指の高さ */
+  let reorder: {
+    pointer: number
+    item?: PlotItem
+    folder?: number
+    /** 動かすフォルダの中身（フォルダのとき） */
+    block: PlotItem[]
+    rest: PlotItem[]
+    /** 式の元のフォルダ */
+    origFolder?: number
+    grab: number
+    y: number
+    scroll: number
+  } | null = null
 
-  function dragItem(item: PlotItem, phase: 'start' | 'move' | 'end', e: PointerEvent) {
-    if (phase === 'start') {
-      dragId = item.id
-      return
+  /** 動かすものの今の上端・下端（画面の座標）。見つからなければ null */
+  function dragRect(): { top: number; bottom: number } | null {
+    if (!reorder) return null
+    const head = reorder.item
+      ? listEl.querySelector<HTMLElement>(`li[data-item-id="${reorder.item.id}"]`)
+      : listEl.querySelector<HTMLElement>(`li[data-folder-id="${reorder.folder}"]`)
+    if (!head) return null
+    const top = head.getBoundingClientRect().top
+    let bottom = head.getBoundingClientRect().bottom
+    for (const it of reorder.block) {
+      const li = listEl.querySelector<HTMLElement>(`li[data-item-id="${it.id}"]`)
+      if (li) bottom = Math.max(bottom, li.getBoundingClientRect().bottom)
     }
-    if (dragId !== item.id) return
-    if (phase === 'end') {
-      dragId = null
-      return
-    }
-    // 指（マウス）の高さが、ほかの式の真ん中より上なら、その式の前に入れる（下まで行ったら最後に入れる）。
-    // 一覧には、フォルダの見出しや、折りたたまれて出ていない式もあるので、行に付けた式の番号で探す
-    const from = items.indexOf(item)
-    let to = items.length
-    for (const row of listEl.querySelectorAll<HTMLElement>('li[data-item-id]')) {
-      const r = row.getBoundingClientRect()
-      if (e.clientY < r.top + r.height / 2) {
-        to = items.findIndex((it) => it.id === Number(row.dataset.itemId))
-        break
+    return { top, bottom }
+  }
+
+  /** 動かすもの以外の行の位置と、その前・後ろに入れるときの残りの並びの位置 */
+  function dropRows(): DropRow[] {
+    if (!reorder) return []
+    const rest = reorder.rest
+    const out: DropRow[] = []
+    for (const li of listEl.querySelectorAll<HTMLElement>('li[data-item-id], li[data-folder-id]')) {
+      const r = li.getBoundingClientRect()
+      if (li.dataset.itemId !== undefined) {
+        const k = rest.findIndex((it) => it.id === Number(li.dataset.itemId))
+        if (k >= 0) out.push({ top: r.top, bottom: r.bottom, before: k, after: k + 1 })
+      } else {
+        const fid = Number(li.dataset.folderId)
+        if (fid === reorder.folder) continue
+        const span = folderSpan(rest, fid)
+        if (!span) continue // 空のフォルダ（一覧の最後）は入れる先にしない
+        const f = folders.find((f) => f.id === fid)
+        // 開いたフォルダの見出しの後ろ = 最初の式の前。折りたたんだフォルダは中身ごと
+        out.push({ top: r.top, bottom: r.bottom, before: span[0], after: f?.collapsed ? span[1] : span[0] })
       }
     }
-    if (to > from) to-- // 自分を抜いた後の位置
-    if (to < 0 || to === from) return
-    items.splice(from, 1)
-    items.splice(to, 0, item)
-    // フォルダ: 同じフォルダの式の隣にいる間は、そのまま。2つの式が同じフォルダなら、その間に入るとそのフォルダに入る。
-    // それ以外はフォルダの外（こうすると、同じフォルダの式はいつも続けて並ぶ）
-    const prev = items[to - 1]?.folder
-    const next = items[to + 1]?.folder
-    if (!(item.folder && (prev === item.folder || next === item.folder))) {
-      item.folder = prev && prev === next ? prev : undefined
+    return out
+  }
+
+  /** 残りの並びの位置 p に入れた並びにする（変わらなければ何もしない） */
+  function applyDrop(p: number) {
+    if (!reorder) return
+    const aux = items.filter(isAux)
+    let list: PlotItem[]
+    let folder: number | undefined
+    if (reorder.item) {
+      const r = placeItem(reorder.rest, reorder.item, p, reorder.origFolder)
+      list = r.list
+      folder = r.folder
+    } else list = placeBlock(reorder.rest, reorder.block, p)
+    const main = items.filter((it) => !isAux(it))
+    const same = list.length === main.length && list.every((it, k) => it === main[k])
+    if (reorder.item && reorder.item.folder !== folder) reorder.item.folder = folder
+    if (!same) items = [...list, ...aux]
+  }
+
+  /** 指の高さ y で、入れる位置を決め直す */
+  function dragTo(y: number) {
+    if (!reorder) return
+    reorder.y = y
+    const now = dragRect()
+    if (!now) return
+    const top = y - reorder.grab
+    const p = dropPosition(dropRows(), top, top + (now.bottom - now.top), now.top, reorder.rest.length)
+    applyDrop(p)
+  }
+
+  /** ドラッグ中の自動のスクロール（一覧の上端・下端の 48 px の中。近いほど速く） */
+  function autoScroll() {
+    if (!reorder) return
+    const box = panelBodyEl.getBoundingClientRect()
+    const edge = 48
+    const up = reorder.y - box.top
+    const down = box.bottom - reorder.y
+    const speed = (d: number) => Math.ceil(((edge - Math.max(0, d)) / edge) * 18)
+    // 一覧の端が見えたら止める（下のサンプルの欄まで流さない）
+    const list = listEl.getBoundingClientRect()
+    let dy = 0
+    if (up < edge && list.top < box.top) dy = -Math.min(speed(up), box.top - list.top)
+    else if (down < edge && list.bottom > box.bottom) dy = Math.min(speed(down), list.bottom - box.bottom)
+    if (dy !== 0) {
+      const before = panelBodyEl.scrollTop
+      panelBodyEl.scrollTop += dy
+      if (panelBodyEl.scrollTop !== before) dragTo(reorder.y)
     }
+    reorder.scroll = requestAnimationFrame(autoScroll)
+  }
+
+  function startDrag(e: PointerEvent, d: { item?: PlotItem; folder?: number }) {
+    endDrag()
+    const main = items.filter((it) => !isAux(it))
+    let block: PlotItem[] = []
+    let rest: PlotItem[]
+    if (d.item) rest = main.filter((it) => it !== d.item)
+    else {
+      const span = folderSpan(main, d.folder!)
+      if (!span) return // 空のフォルダは動かさない
+      block = main.slice(span[0], span[1])
+      rest = [...main.slice(0, span[0]), ...main.slice(span[1])]
+    }
+    reorder = { pointer: e.pointerId, ...d, block, rest, origFolder: d.item?.folder, grab: 0, y: e.clientY, scroll: 0 }
+    const now = dragRect()
+    reorder.grab = now ? e.clientY - now.top : 0
+    reorder.scroll = requestAnimationFrame(autoScroll)
+    dragId = d.item?.id ?? null
+    dragFolderId = d.folder ?? null
+    // 指・マウスの動きは window で受ける: 並べ直しで行の要素が動くと、つまみのポインターのキャプチャが外れる
+    // （指では、その後の動きがつまみに届かず、1 行動いたところで止まっていた）
+    window.addEventListener('pointermove', onReorderMove)
+    window.addEventListener('pointerup', onReorderEnd)
+    window.addEventListener('pointercancel', onReorderEnd)
+  }
+
+  function onReorderMove(e: PointerEvent) {
+    if (reorder && e.pointerId === reorder.pointer) dragTo(e.clientY)
+  }
+
+  function onReorderEnd(e: PointerEvent) {
+    if (reorder && e.pointerId === reorder.pointer) endDrag()
+  }
+
+  function endDrag() {
+    if (reorder) cancelAnimationFrame(reorder.scroll)
+    reorder = null
+    dragId = null
+    dragFolderId = null
+    window.removeEventListener('pointermove', onReorderMove)
+    window.removeEventListener('pointerup', onReorderEnd)
+    window.removeEventListener('pointercancel', onReorderEnd)
+  }
+
+  /** つまみを押したとき（動き・離したときは window で受ける。startDrag） */
+  function dragItem(item: PlotItem, phase: 'start' | 'move' | 'end', e: PointerEvent) {
+    if (phase === 'start') startDrag(e, { item })
+  }
+
+  function dragFolder(folder: Folder, phase: 'start' | 'move' | 'end', e: PointerEvent) {
+    if (phase === 'start') startDrag(e, { folder: folder.id })
+  }
+
+  /**
+   * 式・フォルダを 1 つ上・下へ（Alt+↑↓・▤ の「上へ」「下へ」）。押した行が画面の同じ高さに残るよう、一覧のスクロールを合わせる
+   * （続けて押せるように）
+   */
+  async function stepRow(target: { item: PlotItem } | { folder: Folder }, dir: -1 | 1) {
+    const main = items.filter((it) => !isAux(it))
+    const list = 'item' in target ? stepItem(main, target.item, dir, (fid) => !!folders.find((f) => f.id === fid)?.collapsed) : stepFolder(main, target.folder.id, dir)
+    if (!list) return
+    const sel = 'item' in target ? `li[data-item-id="${target.item.id}"]` : `li[data-folder-id="${target.folder.id}"]`
+    const before = listEl.querySelector<HTMLElement>(sel)?.getBoundingClientRect().top
+    // 行の要素を動かすと焦点が外れるので、焦点のあった所（つまみ・▤ の上へ下へ）に戻す（Alt+↑↓ を続けて押せるように）
+    const focused = document.activeElement instanceof HTMLElement && listEl.contains(document.activeElement) ? document.activeElement : null
+    items = [...list, ...items.filter(isAux)]
+    await tick()
+    const after = listEl.querySelector<HTMLElement>(sel)?.getBoundingClientRect().top
+    if (before !== undefined && after !== undefined) panelBodyEl.scrollTop += after - before
+    if (focused && focused.isConnected && document.activeElement !== focused) focused.focus({ preventScroll: true })
   }
 
   // ---- フォルダ（式をまとめて折りたたむ）----
@@ -8268,7 +8414,7 @@
     </header>
 
     <div class="panel-workspace">
-    <div class="panel-body">
+    <div class="panel-body" bind:this={panelBodyEl}>
 
       <ul class="list" bind:this={listEl}>
         {#each rows as row (row.kind === 'folder' ? `f${row.folder.id}` : row.item.id)}
@@ -8276,7 +8422,27 @@
             {@const f = row.folder}
             {@const errors = row.members.filter((it) => it.error).length}
             {@const shown = row.members.some((it) => !it.param && it.visible)}
-            <li class="folder" class:collapsed={f.collapsed}>
+            <li class="folder" class:collapsed={f.collapsed} class:dragging={dragFolderId === f.id} data-folder-id={f.id}>
+              <!-- 並べ替えのつまみ（フォルダの中身ごと動かす。#271）。Alt+↑↓ でも動く -->
+              <span
+                class="folder-grip"
+                role="button"
+                tabindex={row.members.length > 0 ? 0 : -1}
+                aria-label="フォルダ「{f.name}」を中身ごと動かす（上下にドラッグ・Alt+↑↓）"
+                title="上下にドラッグして、フォルダを中身ごと並べ替え（Alt+↑↓ でも動きます）"
+                onpointerdown={(e) => {
+                  if (row.members.length === 0) return
+                  e.currentTarget.setPointerCapture(e.pointerId)
+                  dragFolder(f, 'start', e)
+                }}
+                onpointermove={(e) => dragFolder(f, 'move', e)}
+                onpointerup={(e) => dragFolder(f, 'end', e)}
+                onpointercancel={(e) => dragFolder(f, 'end', e)}
+                onkeydown={(e) => {
+                  if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown')) return
+                  e.preventDefault()
+                  stepRow({ folder: f }, e.key === 'ArrowUp' ? -1 : 1)
+                }}>⋮⋮</span>
               <button class="fold" aria-expanded={!f.collapsed} aria-label={f.collapsed ? 'フォルダを開く' : 'フォルダを折りたたむ'}
                 title={f.collapsed ? '開く' : '折りたたむ'} onclick={() => (f.collapsed = !f.collapsed)}>{f.collapsed ? '▸' : '▾'}</button>
               <input class="folder-name" value={f.name} aria-label="フォルダの名前"
@@ -8489,8 +8655,9 @@
             onFocusRow={() => { holdSheetRow(item); if (!draft) focusRow(item) }}
             onBlurRow={() => releaseSheetRow(item)}
             onDrag={(phase, e) => dragItem(item, phase, e)}
-            dragging={dragId === item.id}
+            onStep={(dir) => stepRow({ item }, dir)}
             shadowedDef={shadowedDefs[item.id]}
+            dragging={dragId === item.id || (dragFolderId !== null && item.folder === dragFolderId)}
             dims={space.dims}
             viewAxes={space.axes}
             {groups}
@@ -9323,9 +9490,56 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 4px 6px 4px 8px;
+    padding: 4px 6px 4px 2px;
     border-bottom: 1px solid var(--border);
     background: var(--gutter);
+  }
+  .folder.dragging {
+    position: relative;
+    z-index: 2;
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.2);
+  }
+  /* フォルダの並べ替えのつまみ（#271）。式のつまみと同じ ⋮⋮ */
+  .folder-grip {
+    position: relative;
+    flex: none;
+    width: 14px;
+    padding: 6px 0;
+    text-align: center;
+    font-size: 9px;
+    letter-spacing: -2px;
+    color: var(--muted);
+    opacity: 0.7;
+    cursor: grab;
+    touch-action: none; /* ドラッグ中に画面がスクロールしないように */
+    user-select: none;
+    border-radius: 4px;
+  }
+  .folder-grip:hover {
+    background: var(--hover);
+  }
+  .folder-grip:active {
+    cursor: grabbing;
+  }
+  /* 指: 見た目は小さいまま、当たり判定を 44 × 44 px 以上に広げる（透明な余白） */
+  @media (pointer: coarse) {
+    .folder-grip {
+      width: 32px;
+    }
+    .folder-grip::before {
+      content: '';
+      position: absolute;
+      left: -6px;
+      right: -6px;
+      top: 50%;
+      height: 44px;
+      transform: translateY(-50%);
+    }
+    /* 広げた当たり判定が隣の ▾ にかかっても、▾ を押せるように */
+    .folder .fold {
+      position: relative;
+      z-index: 1;
+    }
   }
   .fold,
   .folder-btn {

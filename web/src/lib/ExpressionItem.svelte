@@ -288,6 +288,8 @@
     shadowedDef?: { name: string; row: number }
     /** 並べ替えのつまみをドラッグしたとき */
     onDrag: (phase: 'start' | 'move' | 'end', e: PointerEvent) => void
+    /** 1 つ上・下へ動かす（つまみの Alt+↑↓・▤ の「上へ」「下へ」。#271） */
+    onStep?: (dir: -1 | 1) => void
     /** ドラッグして動かしている最中か */
     dragging: boolean
     /** 回転: 次元と表示中の座標 */
@@ -462,6 +464,7 @@
     onFocusRow,
     onBlurRow,
     onDrag,
+    onStep,
     shadowedDef,
     dragging,
     dims,
@@ -1281,13 +1284,13 @@
     {#if draft}
       <span class="draft-index">{index + 1}</span>
     {:else}
-      <!-- 並べ替えのつまみ（上下にドラッグして式の順番を変える） -->
+      <!-- 並べ替えのつまみ（上下にドラッグして式の順番を変える。焦点を当てて Alt+↑↓ でも動く。#271） -->
       <span
         class="index"
         role="button"
-        tabindex="-1"
-        aria-label="式 {index + 1} を動かす（上下にドラッグ）"
-        title="上下にドラッグして並べ替え"
+        tabindex="0"
+        aria-label="式 {index + 1} を動かす（上下にドラッグ・Alt+↑↓）"
+        title="上下にドラッグして並べ替え（Alt+↑↓ でも動きます）"
         onpointerdown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           onDrag('start', e)
@@ -1295,6 +1298,11 @@
         onpointermove={(e) => onDrag('move', e)}
         onpointerup={(e) => onDrag('end', e)}
         onpointercancel={(e) => onDrag('end', e)}
+        onkeydown={(e) => {
+          if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !onStep) return
+          e.preventDefault()
+          onStep(e.key === 'ArrowUp' ? -1 : 1)
+        }}
       >
         <span class="grip">⋮⋮</span>
         {index + 1}
@@ -2563,6 +2571,11 @@
           {/each}
           <option value="new">＋ 新しいフォルダ</option>
         </select>
+        {#if onStep}
+          <!-- ドラッグしにくい長い一覧・タッチの代わり（#271）。押した行は画面の同じ高さに残る（一覧をスクロールして合わせる） -->
+          <button type="button" class="step" title="1 つ上へ（Alt+↑）" aria-label="式を 1 つ上へ" onclick={() => onStep(-1)}>上へ</button>
+          <button type="button" class="step" title="1 つ下へ（Alt+↓）" aria-label="式を 1 つ下へ" onclick={() => onStep(1)}>下へ</button>
+        {/if}
       </div>
     {/if}
     {#if item.showSettings && !item.param}
@@ -4182,6 +4195,30 @@
   .index:hover {
     background: var(--hover);
   }
+  .index:active {
+    cursor: grabbing;
+  }
+  /* 指: 見た目は小さいまま、当たり判定を 44 × 44 px 以上に広げる（透明な余白。#271）。下の ● の丸にはかぶせない */
+  @media (pointer: coarse) {
+    .index {
+      position: relative;
+    }
+    .index::before {
+      content: '';
+      position: absolute;
+      top: -8px;
+      bottom: -8px;
+      left: 50%;
+      width: 44px;
+      min-height: 44px;
+      transform: translateX(-50%);
+    }
+    /* 広げた当たり判定が下の ● の丸にかかっても、丸を押せるように */
+    .swatch {
+      position: relative;
+      z-index: 1;
+    }
+  }
   .draft-index {
     font-size: 11px;
     color: var(--muted);
@@ -4963,6 +5000,16 @@
   .folder-row select {
     flex: 1;
     min-width: 0;
+  }
+  .folder-row .step {
+    flex: none;
+    padding: 3px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
   }
   .folder-icon {
     font-size: 13px;
