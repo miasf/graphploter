@@ -2339,6 +2339,11 @@ pub fn set_fixed_timing(on: bool) {
     FIXED_TIMING.with(|f| f.set(on));
 }
 
+/// [`set_fixed_timing`] を立てているか（∞ までの和の打ち切りの上限も時間で決めるので、その所でも見る。文書 8 の LM5）
+pub(crate) fn fixed_timing() -> bool {
+    FIXED_TIMING.with(|f| f.get())
+}
+
 /// 測った時間（[`set_fixed_timing`] の間は 0）
 fn timed_ms(ms: f64) -> f64 {
     if FIXED_TIMING.with(|f| f.get()) {

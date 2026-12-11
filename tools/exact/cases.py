@@ -3103,6 +3103,26 @@ for area, inp, prob, ans, latex in [
     add(area, inp, prob, ans, latex=latex, source=_WOLFRAM)
 
 
+# ∞ までの積（文書 8 の LM5。2026-12-11）。SymPy 1.13.3 の Product(…).doit() は遅い・閉じないので、問題の値は
+# Wolfram 言語の Product で求めた閉じた形（ウォリスの積・望遠鏡・sin の積公式 Π(1 − z²/k²) = sin(πz)/(πz)）
+for inp, value, latex in [
+    ("@prod(k,1,∞) 4k^2/(4k^2-1)", pi / 2, None),
+    ("@prod(k,2,∞) (1-1/k^2)", Rational(1, 2), None),
+    ("@prod(k,1,∞) (1-1/(k+1)^2)", Rational(1, 2), None),
+    ("@prod(k,1,∞) (1+1/(k(k+2)))", Integer(2), None),
+    ("@prod(k,0,∞) (k+1)(k+3)/(k+2)^2", Rational(1, 2), None),
+    ("@prod(k,2,∞) (k^3-1)/(k^3+1)", Rational(2, 3), None),
+    ("@prod(k,1,∞) (1-1/(4k^2))", 2 / pi, r"\frac{2}{\pi}"),
+    ("@prod(k,1,∞) (1-1/(9k^2))", 3 * sqrt(3) / (2 * pi), r"\frac{3\sqrt{3}}{2\pi}"),
+    ("@prod(k,1,∞) (1-1/(16k^2))", 2 * sqrt(2) / pi, r"\frac{2\sqrt{2}}{\pi}"),
+    ("@prod(k,1,∞) (k+1/3)(k+5/3)/((k+2/3)(k+4/3))", Rational(4, 5), None),
+    ("@prod(k,1,∞) (1+1/k^2)", sinh(pi) / pi, r"\frac{\sinh\pi}{\pi}"),
+]:
+    add("級数", inp, value, latex=latex, source=_WOLFRAM)
+add_not_exist("級数", "@prod(k,1,∞) (1+1/k)", "部分積は k + 1 で ∞ に発散")
+add_not_exist("級数", "@prod(k,2,∞) (1-1/k)", "部分積は 1/k で 0 に発散")
+
+
 REQUIRED_FILE = Path(__file__).with_name("required.txt")
 
 

@@ -46,6 +46,13 @@ pub const MAX_NODES: usize = 1_500_000;
 pub const MAX_SYMBOLIC_TERM_DEPTH: usize = 500;
 /// Σ・Π の項の数の上限
 const MAX_TERMS: usize = 2_000;
+/// 座標の入る ∞ までの和（[`Expander::truncated_sum`]）の 1 行の時間の目安 [ms]（文書 8 の LM5）
+const SUM_LINE_MS: f64 = 50.0;
+/// 打ち切った和を描く時間が、項を調べる時間（257 点）の何倍か（見積もり）。2 次元の曲線 Σ sin(nx)/n（400 項）で、
+/// 調べるのに 3.5 ms・行の全体で 43 ms だった（2026-12-11。描く点が多い Σ sin(n²x)/n² は 75 倍ほど）
+const SUM_DRAW_FACTOR: f64 = 12.0;
+/// 座標の入る ∞ までの和の項の数の、時間に依らない上限（式の節の数の上限 [`MAX_NODES`] も別に効く）
+const SUM_HARD_CAP: i64 = 100_000;
 /// 文字列（`"F+F"`。LaTeX の `\text{…}`）を `@lsystem` の引数の外で使ったときの誤り（文書 3 の I0）
 pub const TEXT_HERE: &str = "文字列はここでは使えません（文字列は lsystem の引数でだけ使えます）";
 const LIMIT_INDEX_SAMPLE: &str = "数列の添字を標本ごとに評価します";
@@ -6917,11 +6924,48 @@ impl<'a> Expander<'a> {
         sum_to_infinity(&f, a)
     }
 
+    /// `Π_{var=a}^{∞} body`（値が定数になるもの。文書 8 の LM5）。項の対数の和を [`sum_to_infinity_with`] で求める（[`product_to_infinity`]）。
+    /// 項の対数は、「項 − 1」の式 h が作れれば ln(1 + h) で計算する（項が 1 に近い所で下の桁を失わないように）
+    fn infinite_prod(&mut self, var: &str, a: i64, body: &Expr) -> Result<f64, String> {
+        let g = self.scalar(body)?;
+        let f = crate::eval::Program::compile_with(&g, &[var], self.params)
+            .map_err(|_| "∞ までの総積は、値が数になる式（座標を含まない式）だけ計算できます".to_string())?;
+        USED_PARAMS.with(|u| {
+            let mut u = u.borrow_mut();
+            for p in f.used_params() {
+                if !u.contains(p) {
+                    u.push(p.clone());
+                }
+            }
+        });
+        mark_numeric();
+        // 項 − 1: 有理関数なら厳密値の道で (n − d)/d に（4k²/(4k² − 1) − 1 = 1/(4k² − 1)）、そうでなければ 1 ± h の形の h
+        let rational = crate::exact::infinite_prod::minus_one(&g, var, self.params)
+            .and_then(|t| crate::parser::parse(&crate::exact::latex::to_engine(&t)).ok())
+            .and_then(|e| self.scalar(&e).ok());
+        let h = rational
+            .or_else(|| match &g {
+                Expr::Bin(BinOp::Add, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some((**y).clone()),
+                Expr::Bin(BinOp::Add, x, y) if matches!(**y, Expr::Num(v) if v == 1.0) => Some((**x).clone()),
+                Expr::Bin(BinOp::Sub, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some(Expr::Neg(y.clone())),
+                _ => None,
+            })
+            .and_then(|e| crate::eval::Program::compile_with(&e, &[var], self.params).ok());
+        let (v, note) = product_to_infinity(&f, h.as_ref(), a, var)?;
+        if let Some(n) = note {
+            add_note(&n);
+        }
+        Ok(v)
+    }
+
     /// `Σ_{var=a}^{∞} body` で、中身に座標などの変数があるもの。項の大きさを表示範囲の点（決まった 257 点）で調べ、
     /// 項の最大が、それまでの和の大きさの 10⁻⁹ 倍より小さい項が 4 つ続いたら、そこまでの和にする（説明に打ち切った所を出す）。
-    /// 400 項までに小さくならなければ、400 項で打ち切る（収束しない・遅い級数。説明に出す）
+    /// 小さくならなければ、上限で打ち切る（収束しない・遅い級数。説明に出す）。上限は時間で決める（文書 8 の LM5）: 400 項までは必ず調べ、
+    /// その先は、調べるのにかかった時間 × (1 + [`SUM_DRAW_FACTOR`]) が 1 行の目安 [`SUM_LINE_MS`] を超えるまで続ける
+    /// （軽い項・速い機械ほど多く足す。描き方が時間で変わるので、比べるテストは `mesh::set_fixed_timing(true)` で、そのときは 400 項）
     fn truncated_sum(&mut self, var: &str, a: i64, g: &Expr) -> Result<Expr, String> {
         const CAP: i64 = 400;
+        let started = crate::timing::now_ms();
         let mut vars: Vec<String> = Vec::new();
         g.collect_vars(&mut vars);
         vars.retain(|v| v != var && !self.params.contains_key(v));
@@ -6968,7 +7012,10 @@ impl<'a> Expander<'a> {
         let mut nodes = 0;
         let mut n = a;
         let mut converged = false;
-        while n - a < CAP {
+        while n - a < SUM_HARD_CAP {
+            if n - a >= CAP && (crate::mesh::fixed_timing() || (crate::timing::now_ms() - started) * (1.0 + SUM_DRAW_FACTOR) >= SUM_LINE_MS) {
+                break;
+            }
             let t = g.substitute(&|v: &str| (v == var).then_some(Expr::Num(n as f64)));
             let prog = crate::eval::Program::compile_with(&t, &names, self.params)
                 .map_err(|e| format!("∞ までの総和の項を計算できません（{e}）"))?;
@@ -7014,6 +7061,8 @@ impl<'a> Expander<'a> {
         } else {
             format!("Σ の ∞ は {var} = {} までで打ち切り（項がまだ小さくならない）", n - 1)
         });
+        // 調べたのは表示範囲の点だけ（文書 8 の LM5）
+        add_note("表示範囲の外では、まだ収束していないかもしれません");
         Ok(balanced(terms, BinOp::Add))
     }
 
@@ -7023,12 +7072,12 @@ impl<'a> Expander<'a> {
             return Err(format!("{sym} は、範囲を {sym}_{{{var}=1}}^{{10}} の形で書いてください"));
         };
         let what = format!("{sym} の範囲");
-        // 上の端が ∞: 値が定数になる総和だけ、級数の加速で計算する
+        // 上の端が ∞: 値が定数になる総和だけ、級数の加速で計算する。総積は項の対数の和にする（文書 8 の LM5）
         if matches!(self.scalar(hi)?, Expr::Num(v) if v == f64::INFINITY) {
-            if !sum {
-                return Err("Π の範囲に ∞ は使えません（有限の範囲にしてください）".into());
-            }
             let a = self.integer(lo, &what)?;
+            if !sum {
+                return self.infinite_prod(var, a, body).map(Expr::Num);
+            }
             // 中身に座標など（値が 1 つの数にならない変数）があれば、項が表示範囲で十分小さくなる所で打ち切った和にする
             // （ワイエルシュトラウス関数 Σ aⁿ cos(bⁿ π x) など）
             let g = self.scalar(body)?;
@@ -7274,6 +7323,12 @@ fn sum_to_infinity(f: &crate::eval::Program, a: i64) -> Result<f64, String> {
         f.eval_batch(&[xs], &mut out);
         out.iter().map(|v| crate::eval::as_real(*v)).collect()
     };
+    sum_to_infinity_with(&eval, a)
+}
+
+/// [`sum_to_infinity`] の中身。項の値は `eval`（添字の並び → 項の値。実数にならなければ NaN）で計算する
+/// （∞ までの積は、項の対数を桁落ちなく計算する関数を渡す。文書 8 の LM5）
+fn sum_to_infinity_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) -> Result<f64, String> {
     let terms = |from: i64, n: usize| eval(&(0..n).map(|k| (from + k as i64) as f64).collect::<Vec<_>>());
     let close = |x: f64, y: f64| (x - y).abs() <= 1e-11 * x.abs().max(y.abs()).max(1e-300) || (x - y).abs() <= 1e-300;
     let first = terms(a, 64);
@@ -7354,6 +7409,111 @@ fn sum_to_infinity(f: &crate::eval::Program, a: i64) -> Result<f64, String> {
         }
     }
     Err("Σ が収束しないようです（発散する・収束がとても遅い）".into())
+}
+
+/// `Π_{k=a}^{∞} f(k)`（文書 8 の LM5）。値と、説明に出す言葉（0 になった・0 に発散した理由）を返す:
+/// 1. 初めの 4096 項に 0 になる項があれば 0。実数にならない項があれば誤り。負の項の数を数える（項は最後には 1 に近いので、負の項は初めの方だけ）
+/// 2. 項が 1 に近づかなければ誤り（遠くの 2 点 k = a + 2¹⁴・a + 2²⁰ の |項 − 1| が 10⁻³ より大きく、ほとんど減っていない）
+/// 3. Σ ln|項| を求め、積は ±e^和（符号は負の項の数）。`h`（項 − 1 の式）があれば ln|項| は ln(1 + h)。
+///    初めの 64 項はそのまま足し、残りは、h があれば [`sum_to_infinity_with`]、無ければ先に部分和の外挿（[`log_sum_extrapolated`]）。
+///    h が無いと、和公式の ∫_N^∞ ln(項) は大きな x で項が 1 に丸まって定まらない（cos(1/k)）。
+///    残りを k = a + 64 からにするのは、和公式が整数でない点 a + ½ の値も使い、小さな k の近くの項の式の 0（(k − ½)(k + 3/2)/(k + ½)² の ½）で止まらないように
+/// 4. 和が求まらなければ、遠くの項の対数が 1/k より速く減らず、符号が一定なら、0 に発散する（値は 0 と説明）・∞ に発散する（誤り）
+fn product_to_infinity(f: &crate::eval::Program, h: Option<&crate::eval::Program>, a: i64, var: &str) -> Result<(f64, Option<String>), String> {
+    use num_complex::Complex64 as C;
+    let raw = |p: &crate::eval::Program, xs: &[f64]| -> Vec<f64> {
+        let mut out = vec![C::new(0.0, 0.0); xs.len()];
+        p.eval_batch(&[xs], &mut out);
+        out.iter().map(|v| crate::eval::as_real(*v)).collect()
+    };
+    // 1. 初めの 4096 項（実数にならない項があれば、0 の項より先に誤り。厳密値の道と同じ）。項が f64 で 1 そのものになったら、その先は見ない
+    // （1 + 1/2^k は k ≥ 1024 で 2^k があふれて NaN になるが、積はその前に決まっている）
+    let mut negatives = 0usize;
+    let mut zero = None;
+    let mut ones = 0;
+    'scan: for from in (a..a + 4096).step_by(256) {
+        for (j, t) in raw(f, &(0..256).map(|j| (from + j) as f64).collect::<Vec<_>>()).into_iter().enumerate() {
+            if !t.is_finite() {
+                return Err("Π の項が実数の値になりません".into());
+            }
+            if t == 0.0 && zero.is_none() {
+                zero = Some(from + j as i64);
+            }
+            if t < 0.0 {
+                negatives += 1;
+            }
+            ones = if t == 1.0 { ones + 1 } else { 0 };
+            if ones >= 64 {
+                break 'scan;
+            }
+        }
+    }
+    if let Some(z) = zero {
+        return Ok((0.0, Some(format!("Π の項が {var} = {z} で 0 なので、積は 0"))));
+    }
+    // 2. 項が 1 に近づくか
+    let far = [(a + (1 << 14)) as f64, (a + (1 << 17)) as f64, (a + (1 << 20)) as f64];
+    let dist: Vec<f64> = match h {
+        Some(h) => raw(h, &far).iter().map(|v| v.abs()).collect(),
+        None => raw(f, &far).iter().map(|v| (v - 1.0).abs()).collect(),
+    };
+    // 遠くの項が計算できない（あふれる）ときは、この判定をしないで和に任せる
+    if dist.iter().all(|d| d.is_finite()) && dist[2] > 1e-3 && dist[2] > 0.8 * dist[0] {
+        return Err("Π の項が 1 に近づかないので、∞ までの積は収束しません".into());
+    }
+    // 3. 項の対数の和
+    let ln_terms = |xs: &[f64]| -> Vec<f64> {
+        match h {
+            Some(h) => raw(h, xs).into_iter().map(|v| if v > -0.5 { v.ln_1p() } else { (1.0 + v).abs().ln() }).collect(),
+            None => raw(f, xs).into_iter().map(|v| v.abs().ln()).collect(),
+        }
+    };
+    const HEAD: i64 = 64;
+    let head: f64 = crate::accurate::sum(&ln_terms(&(0..HEAD).map(|j| (a + j) as f64).collect::<Vec<_>>()));
+    let tail = match h {
+        Some(_) => sum_to_infinity_with(&ln_terms, a + HEAD).ok(),
+        None => log_sum_extrapolated(&ln_terms, a + HEAD).or_else(|| sum_to_infinity_with(&ln_terms, a + HEAD).ok()),
+    };
+    if let Some(t) = tail {
+        let v = (head + t).exp();
+        if !v.is_finite() {
+            return Err("Π の値が大きすぎます".into());
+        }
+        return Ok((if negatives % 2 == 1 { -v } else { v }, None));
+    }
+    // 4. 発散: 遠くの項の対数 l(k) の k·|l(k)| が減らない（1/k より遅く 0 に近づく。比較判定法）で、符号が一定
+    let logs = ln_terms(&far);
+    let slow = logs.iter().all(|l| l.is_finite()) && far[2] * logs[2].abs() >= 0.8 * far[0] * logs[0].abs();
+    if slow && logs.iter().all(|l| *l < 0.0) {
+        Ok((0.0, Some("Π は 0 に発散します（項の対数の和が −∞ に発散します）".into())))
+    } else if slow && logs.iter().all(|l| *l > 0.0) {
+        Err("Π が ∞ に発散します（項の対数の和が発散します）".into())
+    } else {
+        Err("Π が収束しないようです（発散する・収束がとても遅い）".into())
+    }
+}
+
+/// $\sum_{k \ge a} l(k)$ を、部分和 $S_N$（$N = 64 \cdot 2^j$、$j = 0, …, 7$）の外挿（Richardson。$S_N = S + \frac{c_1}{N} + \frac{c_2}{N^2} + \cdots$ のとき）で。
+/// 最後の 2 段（8 点と、最後の 7 点）の値の差が 10⁻¹¹ より大きければ None（指数が整数でない減り方・発散）
+fn log_sum_extrapolated(l: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) -> Option<f64> {
+    const LEVELS: usize = 8;
+    let n_max = 64usize << (LEVELS - 1);
+    let ts = l(&(0..n_max).map(|j| (a + j as i64) as f64).collect::<Vec<_>>());
+    if ts.iter().any(|t| !t.is_finite()) {
+        return None;
+    }
+    let partial: Vec<f64> = (0..LEVELS).map(|j| crate::accurate::sum(&ts[..64usize << j])).collect();
+    // table[j][m]: S_{N_j} から m 段消したもの
+    let mut table = vec![partial.clone()];
+    for m in 1..LEVELS {
+        let prev = &table[m - 1];
+        let p = (1u64 << m) as f64;
+        let row: Vec<f64> = (0..LEVELS).map(|j| if j < m { f64::NAN } else { (p * prev[j] - prev[j - 1]) / (p - 1.0) }).collect();
+        table.push(row);
+    }
+    let best = table[LEVELS - 1][LEVELS - 1];
+    let other = table[LEVELS - 2][LEVELS - 1];
+    (best.is_finite() && (best - other).abs() <= 1e-11).then_some(best)
 }
 
 /// 値が定数になる積分 1 つで、中身を計算してよい回数の上限（3 重積分でも 0.5 秒ほどで終わる数）
