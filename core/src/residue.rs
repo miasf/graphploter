@@ -46,35 +46,23 @@ pub fn residue(f: &Expr, zvar: &str, a: C, others: &[C], params: &Params) -> Res
     let z = crate::diff::add(Expr::Var(xv.into()), crate::diff::mul(Expr::Const(Constant::I), Expr::Var(yv.into())));
     let g = f.substitute(&|v: &str| (v == zvar).then(|| z.clone()));
     let prog = Program::compile_with(&g, &[xv, yv], params)?;
-    let nearest = others.iter().map(|s| (s - a).norm()).filter(|d| *d > 0.0).fold(f64::INFINITY, f64::min);
-    let mut rho = (nearest / 2.0).min(1.0);
-    // いちばん小さい半径。ほかの特異点がそれより近ければ、その距離の 1/8 まで下げる（下げないと、どの円も 2 つの極を囲み、
-    // 留数の和（1/(z(z − 10⁻⁷)) なら 0）で値がそろって、黙って違う値を返す）
-    let floor = (1e-6 * a.norm().max(1.0)).min(nearest / 8.0);
-    // 半径ごとの値（求まらなければ None）。大きい半径から
-    let mut vals: Vec<(f64, Option<C>)> = Vec::new();
-    while rho >= floor {
-        vals.push((rho, trapezoid(&prog, a, rho)));
-        // 値がそろった後、3 つ続けて求まらなければ（真性特異点の小さい円の桁あふれ・桁落ち）、その先も求まらない
-        let found = vals.windows(2).any(|w| agree(w[0].1, w[1].1));
-        if found && vals.len() >= 3 && vals[vals.len() - 3..].iter().all(|(_, v)| v.is_none()) {
-            break;
+    let Some((radius, value)) = on_circles(&prog, a, others) else {
+        // 極の近くで分母が打ち消し合う式（z/(1 − cos z)・1/(z − sin z)）は、分母が丸めで 0 になる所（|z| ≲ 10⁻⁸）を偽の特異点として拾い、
+        // 円が小さくなりすぎて求まらない（#274）。ごく近い（10⁻⁶ 以内）ほかの特異点を除いて円を取り直し、ローラン展開の値と合うときだけ採る
+        // （本当にごく近い極があれば、円は 2 つの極を囲んで留数の和になり、a のローラン展開の値と合わない）
+        let far: Vec<C> = others.iter().copied().filter(|s| (s - a).norm() > 1e-6 * (1.0 + a.norm())).collect();
+        if far.len() < others.len() {
+            if let (Some((radius, value)), Some(x)) = (on_circles(&prog, a, &far), laurent_residue(f, zvar, a, params)) {
+                if (x - value).norm() <= 1e-10 * (1.0 + x.norm()) {
+                    return Ok(Residue { value: x, exact: true, radius });
+                }
+            }
         }
-        rho /= 2.0;
-    }
-    // 続く半径で値がそろう所のうち、いちばん小さい半径の側の並び（大きい円はほかの特異点を囲んでいることがある）の、
-    // いちばん大きい半径の値（小さい円は、高い位数の極で桁落ちする）
-    let last = (1..vals.len()).rev().find(|&k| agree(vals[k - 1].1, vals[k].1));
-    let Some(mut k) = last else {
         return Err(format!(
             "z = {} の留数が求められません（そのまわりで 1 つの値の関数になっていない・特異点が集まっているなど）",
             show(a)
         ));
     };
-    while k >= 2 && agree(vals[k - 2].1, vals[k - 1].1) {
-        k -= 1;
-    }
-    let (radius, value) = (vals[k - 1].0, vals[k - 1].1.unwrap());
     if let Some(x) = laurent_residue(f, zvar, a, params) {
         if (x - value).norm() <= 1e-10 * (1.0 + x.norm()) {
             return Ok(Residue { value: x, exact: true, radius });
@@ -93,6 +81,33 @@ pub fn residue(f: &Expr, zvar: &str, a: C, others: &[C], params: &Params) -> Res
     let tiny = 1e-13 * value.norm().max(1.0);
     let snap = |v: f64| if v.abs() <= tiny { 0.0 } else { v };
     Ok(Residue { value: C::new(snap(value.re), snap(value.im)), exact: false, radius })
+}
+
+/// 半径を変えた円の上の台形則で、値がそろう所の (半径, 値)。そろわなければ None
+fn on_circles(prog: &Program, a: C, others: &[C]) -> Option<(f64, C)> {
+    let nearest = others.iter().map(|s| (s - a).norm()).filter(|d| *d > 0.0).fold(f64::INFINITY, f64::min);
+    let mut rho = (nearest / 2.0).min(1.0);
+    // いちばん小さい半径。ほかの特異点がそれより近ければ、その距離の 1/8 まで下げる（下げないと、どの円も 2 つの極を囲み、
+    // 留数の和（1/(z(z − 10⁻⁷)) なら 0）で値がそろって、黙って違う値を返す）
+    let floor = (1e-6 * a.norm().max(1.0)).min(nearest / 8.0);
+    // 半径ごとの値（求まらなければ None）。大きい半径から
+    let mut vals: Vec<(f64, Option<C>)> = Vec::new();
+    while rho >= floor {
+        vals.push((rho, trapezoid(prog, a, rho)));
+        // 値がそろった後、3 つ続けて求まらなければ（真性特異点の小さい円の桁あふれ・桁落ち）、その先も求まらない
+        let found = vals.windows(2).any(|w| agree(w[0].1, w[1].1));
+        if found && vals.len() >= 3 && vals[vals.len() - 3..].iter().all(|(_, v)| v.is_none()) {
+            break;
+        }
+        rho /= 2.0;
+    }
+    // 続く半径で値がそろう所のうち、いちばん小さい半径の側の並び（大きい円はほかの特異点を囲んでいることがある）の、
+    // いちばん大きい半径の値（小さい円は、高い位数の極で桁落ちする）
+    let mut k = (1..vals.len()).rev().find(|&k| agree(vals[k - 1].1, vals[k].1))?;
+    while k >= 2 && agree(vals[k - 2].1, vals[k - 1].1) {
+        k -= 1;
+    }
+    Some((vals[k - 1].0, vals[k - 1].1?))
 }
 
 /// 円 $\lvert z - a\rvert = \rho$ の上の台形則。点を倍にしていき、続く 2 回の差が $10^{-12}(1 + \lvert 値\rvert)$ 以下で止める
