@@ -50,8 +50,5 @@ check('説明が無い', kindGhosts(undefined, true), undefined)
 check('前に出た式', kindGhosts('ベクトル場 · 36 本の矢印 · 144 個の三角形 · 1 ms', true)![1], `ベクトル場 · 36 本の矢印 · 0000144 個の三角形 · ${LONGEST_KIND_TEXTS[1]} · 1 ms`)
 check('前に出た式（ms なし）', kindGhosts('ベクトル場 · 36 本の矢印', true)![1], `ベクトル場 · 36 本の矢印 · ${LONGEST_KIND_TEXTS[1]}`)
 
-if (failed) {
-  console.error(`kindReserve: ${failed} 個 失敗`)
-  process.exit(1)
-}
+if (failed > 0) throw new Error(`kindReserve: ${failed} 個が違う`)
 console.log('kindReserve: 全部通った')
