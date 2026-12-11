@@ -1604,6 +1604,8 @@ export type PlotResponse =
       preimageLimit?: PreimageLimitResult
       /** 定数の式の値（座標・媒介変数を使う式では無い） */
       value?: ShownValue
+      /** 陽関数の値がどこでも定義されないときの理由の文（a = 0 の y = 1/a。#263。「値が実数になりません」の代わりに出す） */
+      undefinedNote?: string
       /** 点での方向微分の確かめ（点での方向微分を使う式だけ。文書 2 の W1） */
       directional?: DirectionalReport
       /** 方向微分の学習表示の標本（PLOT_DIRECTIONAL を立てた 2 変数の点での方向微分だけ。文書 2 の W2） */

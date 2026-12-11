@@ -2130,10 +2130,9 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
     let shown: Vec<String> = space.shown().to_vec();
     // 2D 表示では、所属の式（≠ も原子にしたもの）から境目の線を作る（文書 11 の BD2）
     let flat = flat_view() && !space.complex_coords;
-    // 3D 表示の ≠ だけの 1 つのかたまり（z ≠ 0）では、≠ を塗りに入れる（0 < |左 − 右|）。抜いた面 z = 0 を、
-    // z² > 0 と同じく V から抜いた面として描く（文書 11 の BD4 にそろえる。#270。2026-12-10 に利用者が決めた）。
-    // ほかの不等式と一緒の ≠（x ≠ 0 かつ球）は、今までどおり形を変えずに除いた所を点線で示す（そろえるかは利用者に聞く）
-    let solid_ne = !flat && !space.complex_coords && clauses.len() == 1 && clauses[0].iter().all(|l| l.op == Op::Ne);
+    // 3D 表示の不等式と ≠ だけの 1 つのかたまり（z ≠ 0・x ≠ 0 かつ球）では、≠ も塗りに入れる（0 < |左 − 右|）。抜いた面（z = 0・球の中の
+    // x = 0 の円板）を、z² > 0・x² > 0 と同じく V から抜いた面として描く（文書 11 の BD4 にそろえる。#270。2026-12-10・12-11 に利用者が決めた）
+    let solid_ne = !flat && !space.complex_coords && clauses.len() == 1 && clauses[0].iter().all(|l| l.op != Op::Eq);
     // 原子の式を展開する（関数・Σ など）
     let mut expanded: Vec<Vec<Lit>> = Vec::with_capacity(clauses.len());
     let mut whole: Vec<Vec<Lit>> = Vec::with_capacity(clauses.len());

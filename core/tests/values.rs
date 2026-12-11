@@ -199,3 +199,28 @@ fn infinite_and_undefined_values_are_real() {
     let v = values("sqrt(-4)");
     assert!(v.len() == 7 && v[5] == 0.0 && v[6] == 2.0, "sqrt(-4): {v:?}");
 }
+
+/// #263: 等式の行 y = 1/a（a = 0）は値の行が無いので、値がどこでも定義されないことを `undefined_note` で知らせる
+/// （画面はこれを「値が実数になりません」の代わりに出す）。値が複素数の行・描ける行は空
+#[test]
+fn undefined_note_for_explicit_rows() {
+    let note = |src: &str, a: f64, flat: bool| {
+        definitions("");
+        let m = plot(
+            src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], "a", &[a, 0.0], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+            &[0.0; 10], &[0.0; 5], 0.0, 0, false, flat, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+        m.undefined_note()
+    };
+    let want = "a = 0 では、値がどこでも定義されません（0 で割る・値が無限大になるなど）";
+    for flat in [false, true] {
+        assert_eq!(note("y = 1/a", 0.0, flat), want);
+        assert_eq!(note("z = 1/a", -0.0, flat), want, "−0 も 0 と書く");
+        assert_eq!(note("y = 1/a", 2.0, flat), "");
+        assert_eq!(note("z = sqrt(-1-x^2)", 0.0, flat), "", "値が複素数");
+        assert_eq!(note("y = 1/x", 0.0, flat), "");
+    }
+    assert_eq!(note("y = 1/a", 0.5, false), "");
+    assert_eq!(note("z = ln(a*0)", 1.5, false), "a = 1.5 では、値がどこでも定義されません（0 で割る・値が無限大になるなど）");
+}

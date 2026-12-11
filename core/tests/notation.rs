@@ -829,10 +829,14 @@ fn unions_of_regions() {
 
 #[test]
 fn not_equal_empty_and_parametric_sets() {
-    // ≠ は形を変えず、除いた所（球の中の x = 0 の円板の縁ではなく、領域の面の上の x = 0 の線）を点線で示す
-    let mut m = run("x ≠ 0, x^2+y^2+z^2 ≤ 1", "", &[]).unwrap();
+    // 3D の ≠ は、不等式と一緒でも x² > 0 と同じ形（球の中の x = 0 の円板を、V から抜いた面として描く。文書 11 の BD4 にそろえる。
+    // #270、2026-12-11 に利用者が決めた。前は形を変えずに、領域の面の上の x = 0 の線を点線で示していた）
+    let m = run("x ≠ 0, x^2+y^2+z^2 ≤ 1", "", &[]).unwrap();
     assert!(!m.kind().contains("無視"), "{}", m.kind());
-    assert_eq!(m.positions(), mesh("x^2+y^2+z^2 ≤ 1", "", &[]).0);
+    same("x ≠ 0, x^2+y^2+z^2 ≤ 1", "x^2 > 0, x^2+y^2+z^2 ≤ 1", "");
+    assert_ne!(m.positions(), mesh("x^2+y^2+z^2 ≤ 1", "", &[]).0, "抜いた円板が無い");
+    // 等式と一緒の ≠（曲面の上の除いた線）は今までどおり点線
+    let mut m = run("x^2+y^2+z^2 = 1, x ≠ 0", "", &[]).unwrap();
     assert!(m.take_outline_dashed().iter().filter(|v| v.is_finite()).count() > 30, "除いた線が無い");
     let m = run("⊥ ∨ ∅", "", &[]).unwrap();
     assert!(m.positions().is_empty() && m.kind().contains("空集合"), "{}", m.kind());
