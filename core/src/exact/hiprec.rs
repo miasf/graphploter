@@ -1076,9 +1076,40 @@ impl Evaluator<'_> {
                 let (a, b) = (self.end(lo, p)?, self.end(hi, p)?);
                 integral(&|x| self.at(body, var, x.clone(), x.prec()), &a, &b, bits, self.budget)
             }
-            Hole::Limit { var, to, side, sequence, body } => {
-                let to = self.end(to, p)?;
-                limit(&|x| self.at(body, var, x.clone(), x.prec()), &to, *side, *sequence, bits, self.budget)
+            Hole::Limit { var, to: to_prog, side, sequence, body } => {
+                let to = self.end(to_prog, p)?;
+                let r = limit(&|x| self.at(body, var, x.clone(), x.prec()), &to, *side, *sequence, bits, self.budget);
+                let s = match to_prog {
+                    EndProg::PlusInf => 1,
+                    EndProg::MinusInf => -1,
+                    EndProg::Finite(_) => return r,
+                };
+                match r {
+                    // 対数の速さでしか近づかない ∞ での極限（$\frac{\ln\ln x}{\ln x}$・$n^{1/n}$）: $x = \pm e^t$・$\pm e^{e^t}$ と置き換えた式で
+                    // $t \to +\infty$ を試す（置き換えは恒等式だけ。文書 8 の LM2）。数列も関数として近づける（厳密値の道も関数の極限を使う）
+                    Err(Fail::NotConverged(m)) if body.holes.is_empty() => {
+                        for times in 1..=2 {
+                            let term = super::gruntz::moved_up(&body.term, var, s, times);
+                            let moved = Prog { weight: term.size() + heavy_calls(&term, &[]), term, holes: Vec::new() };
+                            // t は 1024 まで（e^t の三角関数・e^{e^t} のような巨大な点を作らない。t e^{−t} はそこで十分に小さい）。
+                            // 点は t + 16 に入れる（極限は同じ。Γ(e^t) をスターリングで計算できる大きさ 2^{21} 以上にするため）
+                            let f = |t: &Ball| {
+                                if Mag::from_f64(1024.0).lt(&t.mag()) {
+                                    return Err(Fail::NoValue("置き換えた変数が大きすぎます".into()));
+                                }
+                                let x = ball::add(t, &rat_ball(16, 1, t.prec()));
+                                self.at(&moved, var, x, t.prec())
+                            };
+                            match limit(&f, &End::PlusInf, 1, false, bits, self.budget) {
+                                Ok(v) => return Ok(v),
+                                Err(Fail::TimeUp) => return Err(Fail::TimeUp),
+                                Err(_) => {}
+                            }
+                        }
+                        Err(Fail::NotConverged(m))
+                    }
+                    r => r,
+                }
             }
         }
     }

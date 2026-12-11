@@ -15,6 +15,38 @@ use crate::functions::Func;
 /// $\ln h$ を表す係数の中の文字
 pub const LOG_H: &str = "ℓ";
 
+thread_local! {
+    /// Gruntz のアルゴリズム（LM2）の中: $\ln h$ の代わりに入れる式と、正と分かっている変数（[`with_log_h`]）
+    static LOG_TERM: std::cell::RefCell<Option<(Term, String)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// `f` の中の展開で、$\ln h$ を文字 ℓ の代わりに式 `log_h`（Gruntz の $\ln\omega$。変数 `x` の式）にする。
+/// 係数の対数は、正の因子（$e^a$・正の数・`x` のべき）を外に出す（$\ln(e^x c) = x + \ln c$）。係数の中で $x$ と $\ln\omega$ が打ち消し合うように
+pub fn with_log_h<T>(log_h: Term, x: &str, f: impl FnOnce() -> T) -> T {
+    struct Restore(Option<(Term, String)>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let old = self.0.take();
+            LOG_TERM.with(|c| *c.borrow_mut() = old);
+        }
+    }
+    let old = LOG_TERM.with(|c| c.borrow_mut().replace((log_h, x.to_string())));
+    let _restore = Restore(old);
+    f()
+}
+
+/// $\ln h$ の式と、係数の対数
+fn log_h_term() -> Term {
+    LOG_TERM.with(|c| c.borrow().as_ref().map(|(t, _)| t.clone())).unwrap_or_else(|| Term::Sym(LOG_H.into()))
+}
+
+fn ln_coef(c0: Term) -> Term {
+    match LOG_TERM.with(|c| c.borrow().as_ref().map(|(_, x)| x.clone())) {
+        Some(x) => super::gruntz::ln_real(&c0, &x),
+        None => call(Func::Ln, vec![c0]),
+    }
+}
+
 /// $x$ と $h$ の関係
 #[derive(Debug, Clone)]
 pub enum Map {
@@ -255,9 +287,9 @@ pub fn s_ln(s: &Ser, cap: &Rat) -> Result<Ser, Stop> {
     };
     // ln(1+u) = Σ (−1)^{m+1} u^m / m
     let ser = compose(&|m| if m == 0 { Some(Term::zero()) } else { Some(Term::Num(Rat::from_parts(Int::from(if m % 2 == 1 { 1 } else { -1 }), Nat::from(m)))) }, &u, cap)?;
-    let mut c = call(Func::Ln, vec![c0]);
+    let mut c = ln_coef(c0);
     if !v.is_zero() {
-        c = add(vec![c, mul(vec![Term::Num(v), Term::Sym(LOG_H.into())])]);
+        c = add(vec![c, mul(vec![Term::Num(v), log_h_term()])]);
     }
     Ok(s_add(&Ser::constant(c, cap), &ser))
 }
@@ -276,8 +308,21 @@ fn sign_of(t: &Term) -> Option<i32> {
 
 /// 関数の展開
 fn s_call(f: Func, args: &[Ser], cap: &Rat) -> Result<Ser, Stop> {
+    if let (Func::Surd, [s, k]) = (f, args) {
+        return s_surd(s, k, cap);
+    }
     let [s] = args else { return Err(Stop::NotFound(format!("{f:?} の展開はまだできません"))) };
     let bounded = !s.has_negative();
+    match f {
+        Func::LogGamma | Func::Digamma if !bounded => return s_stirling(f, s, cap),
+        Func::Erf if !bounded => {
+            // erf s = ±1 − (e^{−s²} の速さで 0 に行く部分)。h のどのべきよりも速く消えるので、級数ではちょうど ±1
+            let (_, c) = s.lead().unwrap();
+            let sg = sign_of(&c).ok_or_else(|| Stop::NotFound("符号の決まらない係数".into()))?;
+            return Ok(Ser::constant(Term::int(sg as i64), cap));
+        }
+        _ => {}
+    }
     match f {
         Func::Exp => s_exp(s, cap),
         Func::Ln => s_ln(s, cap),
@@ -345,6 +390,65 @@ fn s_call(f: Func, args: &[Ser], cap: &Rat) -> Result<Ser, Stop> {
         Func::Sin | Func::Cos => Err(Stop::NotFound("振動（三角関数の中身が発散する）".into())),
         _ => Err(Stop::NotFound(format!("{f:?} の展開はまだできません"))),
     }
+}
+
+/// 実数の奇数乗根 $\operatorname{surd}(s, k)$: 先頭の係数が正なら $s^{1/k}$、負なら $-(-s)^{1/k}$
+fn s_surd(s: &Ser, k: &Ser, cap: &Rat) -> Result<Ser, Stop> {
+    let kk = match k.terms.as_slice() {
+        [(e, c)] if e.is_zero() && k.order == exact_order() => c.as_rat().and_then(num::as_int).and_then(|v| i64::try_from(&v).ok()),
+        _ => None,
+    };
+    let Some(kk) = kk.filter(|v| *v >= 1 && v % 2 == 1) else { return Err(Stop::NotFound("Surd の展開はまだできません".into())) };
+    let Some((_, c)) = s.lead() else { return Err(Stop::NotFound("0 になる級数の累乗根".into())) };
+    let q = Rat::from_parts(Int::ONE, Nat::from(kk as u64));
+    match sign_of(&c) {
+        Some(1) => s_pow_rat(s, &q, cap),
+        Some(-1) => Ok(s_neg(&s_pow_rat(&s_neg(s), &q, cap)?)),
+        _ => Err(Stop::NotFound("符号の決まらない係数".into())),
+    }
+}
+
+/// $s \to +\infty$ での $\ln\Gamma(s)$（スターリング）と $\psi(s)$ の漸近展開（文書 8 の LM2）:
+/// $\ln\Gamma(s) = (s - \frac12)\ln s - s + \frac12\ln 2\pi + \sum_{k\ge1}\frac{B_{2k}}{2k(2k-1)s^{2k-1}}$、
+/// $\psi(s) = \ln s - \frac{1}{2s} - \sum_{k\ge1}\frac{B_{2k}}{2k\,s^{2k}}$。
+/// 和は発散する漸近級数なので、指数が `cap` に届く所で止め、次の項の指数を order にする
+fn s_stirling(f: Func, s: &Ser, cap: &Rat) -> Result<Ser, Stop> {
+    let Some((v, c)) = s.lead() else { return Err(Stop::NotFound("0 になる級数".into())) };
+    if num::sign(&v) >= 0 || sign_of(&c) != Some(1) {
+        return Err(Stop::NotFound(format!("{f:?} の展開はまだできません（+∞ 以外へ行く引数）")));
+    }
+    let inv = s_recip(s, cap)?;
+    let vi = inv.valuation();
+    // ln s は s（指数 v < 0）を掛けるので、cap − v まで要る
+    let ln_s = s_ln(s, &(cap.clone() - &v))?;
+    let digamma = f == Func::Digamma;
+    let mut acc = if digamma {
+        s_add(&ln_s, &s_scale(&Term::rat(-1, 2), &inv))
+    } else {
+        let s_half = s_add(s, &Ser::constant(Term::rat(-1, 2), cap));
+        let half_ln_2pi = mul(vec![Term::rat(1, 2), call(Func::Ln, vec![mul(vec![Term::int(2), Term::Atom(Atom::Pi)])])]);
+        s_add(&s_add(&s_mul(&s_half, &ln_s, cap), &s_neg(s)), &Ser::constant(half_ln_2pi, cap))
+    };
+    // 項 k の inv の次数: ln Γ は 2k − 1、ψ は 2k
+    let deg = |k: i64| if digamma { 2 * k } else { 2 * k - 1 };
+    let mut power = Ser::constant(Term::one(), cap);
+    let mut done = 0i64;
+    let mut k = 1i64;
+    while k <= 60 && vi.clone() * r(deg(k)) < *cap {
+        if super::exhausted() {
+            return Err(Stop::TimeUp);
+        }
+        while done < deg(k) {
+            power = s_mul(&power, &inv, cap);
+            done += 1;
+        }
+        let b = num::bernoulli(2 * k as usize);
+        let coef = if digamma { -b / r(2 * k) } else { b / r(2 * k * (2 * k - 1)) };
+        acc = s_add(&acc, &s_scale(&Term::Num(coef), &power));
+        k += 1;
+    }
+    acc.order = acc.order.min(vi * r(deg(k))).min(cap.clone());
+    Ok(normalize(acc.terms, acc.order))
 }
 
 /// 式 `t` を、`x` について `map` で展開する（指数 `cap` 未満）

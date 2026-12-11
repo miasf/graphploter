@@ -605,6 +605,8 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
             p => c.end_sign(p).map_or(Props::NONE, |s| assume::limit_props(s, false, side)),
         }
     };
+    // 上端が変数の和（調和数）は漸近展開の分かる関数に（LM2）
+    let body = &super::gruntz::asymptotic_sums(body, var);
     let t = c.under(var, props, |c| c.symbol_body(var, body))?;
     c.analytic = true;
     match limit(&t, var, &point, side) {

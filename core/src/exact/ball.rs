@@ -560,6 +560,53 @@ fn small_int(z: &Ball) -> Option<i64> {
 }
 
 /// 中心が $|k| \le 2^{20}$ の整数で、半径が $2^{-20}$ 未満なら (k, 半径)（文字に整数を入れて 1 を足した値など。EX10）
+/// $2^{20}$ 以上の正の実数 $z$ での $\ln\Gamma$・$\Gamma$・$\psi$（スターリングの漸近級数。文書 8 の LM2 の極限の数値の相手で、
+/// $x = e^t$ と置き換えた $\Gamma(e^t)$ に使う）:
+/// $\ln\Gamma(z) = (z - \frac12)\ln z - z + \frac12\ln 2\pi + \sum_{k=1}^{K}\frac{B_{2k}}{2k(2k-1)z^{2k-1}} + R$、
+/// $\psi(z) = \ln z - \frac{1}{2z} - \sum_{k=1}^{K}\frac{B_{2k}}{2k\,z^{2k}} + R$。正の実数の $z$ では $\lvert R\rvert$ は最初に省いた項の絶対値以下
+fn stirling(f: Func, z: &Ball, p: usize) -> Result<Ball, Undecided> {
+    let big = z.is_real() && z.re.sign() == dashu::base::Sign::Positive && Mag::pow2(21).lt(&z.mag_lower()) && z.rad.lt(&z.mag_lower().mul(Mag::pow2(-10)));
+    if !big || !matches!(f, Func::Gamma | Func::LogGamma | Func::Digamma) {
+        return Err(Undecided::Domain(format!("{f:?} の引数が数でない")));
+    }
+    let digamma = f == Func::Digamma;
+    let iz = inv(z)?;
+    let iz2 = mul(&iz, &iz);
+    let lnz = ln(z)?;
+    let half = Ball::of_rat(&Rat::from_parts(Int::ONE, dashu::integer::UBig::from(2u8)), p);
+    let mut acc = if digamma {
+        add(&lnz, &neg(&mul(&half, &iz)))
+    } else {
+        let two_pi = mul(&Ball::of_rat(&Rat::from(Int::from(2)), p), &constant(Atom::Pi, p));
+        let a = mul(&add(z, &neg(&half)), &lnz);
+        add(&add(&a, &neg(z)), &mul(&half, &ln(&two_pi)?))
+    };
+    // 項 k の 1/z のべき: ln Γ は 2k − 1、ψ は 2k
+    let mut pw = if digamma { iz2.clone() } else { iz.clone() };
+    let iz_up = iz.abs_upper();
+    for k in 1..=60usize {
+        let b = super::num::bernoulli(2 * k);
+        let c = if digamma { -b / Rat::from(Int::from(2 * k)) } else { b / Rat::from(Int::from(2 * k * (2 * k - 1))) };
+        acc = add(&acc, &mul(&Ball::of_rat(&c, p), &pw));
+        pw = mul(&pw, &iz2);
+        // 次の項（省く項）の大きさの上限
+        let k1 = k + 1;
+        let bn = super::num::bernoulli(2 * k1).to_f64().value().abs();
+        let cn = if digamma { bn / (2 * k1) as f64 } else { bn / ((2 * k1) * (2 * k1 - 1)) as f64 };
+        let deg = if digamma { 2 * k1 } else { 2 * k1 - 1 };
+        let mut tail = Mag::from_f64(cn);
+        for _ in 0..deg {
+            tail = tail.mul(iz_up);
+        }
+        let scale = if acc.mag().lt(&Mag::from_f64(1.0)) { Mag::from_f64(1.0) } else { acc.mag() };
+        if tail.lt(&scale.mul(Mag::pow2(-(p as i64) - 8))) {
+            let v = Ball::real(acc.re.clone(), acc.rad.add(tail), p);
+            return if f == Func::Gamma { exp(&v) } else { Ok(v) };
+        }
+    }
+    Err(Undecided::Precision)
+}
+
 fn near_int(z: &Ball) -> Option<(i64, Mag)> {
     if !(z.is_real() && z.rad.lt(&Mag::pow2(-20)) && mag_of(&z.re).lt(&Mag::pow2(21))) {
         return None;
@@ -644,7 +691,17 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
             let c = call(Func::Cos, args, p)?;
             Ok(mul(&c, &inv(&s)?))
         }
-        Func::Atan => real_lipschitz1(&one()?, |x| x.atan()),
+        Func::Atan => {
+            let z = one()?;
+            // |arctan′ t| = 1/(1 + t²) ≤ 1/d²（d = |x| − r ≥ |x|/2）。大きな引数（e^x の arctan の極限の数値。文書 8 の LM2）では半径を d² で割る
+            let d = z.mag_lower().scale(0.5);
+            if z.is_real() && z.rad.lt(&d) && Mag::from_f64(1.0).lt(&d) {
+                let x = z.re.atan();
+                let rad = z.rad.div(d.mul(d)).scale(1.02).add(round_err(&x, z.p).scale(2.0)).add(Mag::pow2(2 - z.p as i64));
+                return Ok(Ball::real(x, rad, z.p));
+            }
+            real_lipschitz1(&z, |x| x.atan())
+        }
         Func::Asin | Func::Acos => {
             let z = one()?;
             if !z.is_real() {
@@ -681,10 +738,13 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
             // 引数の半径 r の分を導関数の上界で足す: |Γ'| ≤ |Γ(k)|(ln k + 2)·2、|(ln Γ)'| ≤ ln k + 2、|ψ'| ≤ 3、|ζ'| ≤ 1（k ≥ 1・r < 2^{−20}）
             let (q, keep, r) = match args {
                 [Term::Num(q)] => (q.clone(), true, Mag::ZERO),
-                [a] => match near_int(&eval(a, p)?) {
-                    Some((k, r)) if k >= 1 || r.is_zero() => (Rat::from(Int::from(k)), false, r),
-                    _ => return Err(Undecided::Domain(format!("{f:?} の引数が数でない"))),
-                },
+                [a] => {
+                    let z = eval(a, p)?;
+                    match near_int(&z) {
+                        Some((k, r)) if k >= 1 || r.is_zero() => (Rat::from(Int::from(k)), false, r),
+                        _ => return stirling(f, &z, p),
+                    }
+                }
                 _ => return Err(Undecided::Domain(format!("{f:?} の引数の数"))),
             };
             let q = &q;
