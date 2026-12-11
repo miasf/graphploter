@@ -1067,16 +1067,21 @@
     }
   }
   /** 色の段を付けられる見せ方か（IV2）: 2D の z = f の塗り分け・曲率の色・表示していない座標の値の色（等値面・断面の塗り分け） */
+  /**
+   * 3D の z = f(x, y) の曲面か。測地線（N3）の知らせ「（測地線が…で止まりました）」が式の説明に付いても同じ
+   * （付くと高さの色・持ち上げの欄が消え、⚙ の「曲面の上の測地線を描く」が 89 px 上へ跳んでいた。#265）
+   */
+  const surfaceKind = $derived(item.kind === 'z = f(x, y)' || (!!item.geodesic && /^z = f\(x, y\)（測地線[^）]*）$/.test(item.kind ?? '')))
   /** 高さの色を選べる行か（IV3）: 2D の z = f の塗り分けと、3D の z = f(x, y) の曲面（複素数の色分けをしていないとき） */
   const heightRow = $derived(
-    (item.complexMode ?? 'off') === 'off' && ((flatView && /の値で塗り分け/.test(item.kind ?? '')) || (!flatView && item.kind === 'z = f(x, y)')),
+    (item.complexMode ?? 'off') === 'off' && ((flatView && /の値で塗り分け/.test(item.kind ?? '')) || (!flatView && surfaceKind)),
   )
   /** 持ち上げを使える行か（IV3）: 3D 表示の z = f(x, y) の曲面 */
   // リーマン面（文書 1 の R2）でも出す（⚙ の「全部の枝をつなげて描く」を押して式の説明が変わっても、この欄が消えて下のチェックが上へずれないように）。
   // 4 次元以上の表示では出さない: ⚙ を切ると「z = f(x, y)（回したもの）」になって欄が消え、チェックが 56 px 上へずれていた
   // （2026-12-10 の文書 1 の区切り。回した面に持ち上げは使えない）
   const liftRow = $derived(
-    !flatView && (item.kind === 'z = f(x, y)' || (dims <= 3 && /^z = f\(x, y\) のリーマン面/.test(item.kind ?? ''))),
+    !flatView && (surfaceKind || (dims <= 3 && /^z = f\(x, y\) のリーマン面/.test(item.kind ?? ''))),
   )
   const bandable = $derived(
     (flatView && /の値で塗り分け/.test(item.kind ?? '') && (item.complexMode ?? 'off') === 'off') ||
@@ -2612,6 +2617,14 @@
               結び目の図（真上から見て、交わる所の下を通る線を切って描く。管は芯の線で描く）
             </label>
           {/if}
+          <!-- 座標を複素数にする: 入れると 6 次元になり、曲率・高さの色・持ち上げ・測地線の欄が消える。押したチェックが動かないように、
+               出し入れのある項目より上に置く（前は下にあり 75 px 上へ跳んでいた。#265）。説明は共通の項目の後ろ -->
+          {#if (item.params.length === 0 && !item.param) || item.complexCoords}
+            <label class="check">
+              <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => onComplexCoords(e.currentTarget.checked)} />
+              座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃。6 次元で見る）
+            </label>
+          {/if}
           <!-- 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけ（線の太さ）・面（面の濃さ）のどちらでも、1 行目のすぐ下の同じ位置に出す
                （前は辺だけにすると「辺だけ描く」のチェックが面の側にしか無く、消えて戻せなかった） -->
           {#snippet drawModeRow()}
@@ -3443,17 +3456,11 @@
               <p class="hint">{renderNote}</p>
             {/if}
           {/if}
-          {#if (item.params.length === 0 && !item.param) || item.complexCoords}
-            <label class="check">
-              <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => onComplexCoords(e.currentTarget.checked)} />
-              座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃。6 次元で見る）
-            </label>
-            {#if item.complexCoords}
-              <p class="hint">
-                x, y, z の虚部を w, w₂, w₃ に割り当てています。表示する座標を (x, w, y) のように実部と虚部を混ぜて選ぶと、
-                実数でない所の形が見えます（x, y, z のままなら実数の部分）。式が複素数になる断面は、Re = Im = 0 の線で描きます
-              </p>
-            {/if}
+          {#if item.complexCoords}
+            <p class="hint">
+              x, y, z の虚部を w, w₂, w₃ に割り当てています。表示する座標を (x, w, y) のように実部と虚部を混ぜて選ぶと、
+              実数でない所の形が見えます（x, y, z のままなら実数の部分）。式が複素数になる断面は、Re = Im = 0 の線で描きます
+            </p>
           {/if}
           {#if hiddenCoords.length > 0 || canField || hidden.mode === 'field' || isRegion || hidden.mode === 'fog' || scalarField}
             {#if !scalarField}
