@@ -4067,8 +4067,12 @@ impl<'a> Expander<'a> {
             }
             nested_integral(&bounds, &f, 0, [0.0; 3], &budget, limit_sample)
         };
-        if limit_sample && (budget.exhausted() || budget.rough.get() || !v.is_finite()) {
+        if limit_sample && (budget.exhausted() || budget.rough.get() || budget.unresolved.get() || !v.is_finite()) {
             return Some(Ok((real(f64::NAN), true, infinite)));
+        }
+        if budget.unresolved.get() {
+            // 有限の区間の激しい振動（#260）。収束しないのではなく、数値で求めきれない
+            return Some(Err("中身の振動の回数が多すぎて、数値では積分の値を求めきれません（区間を短くすると求められることがあります）".into()));
         }
         if budget.nondecay.get() {
             return Some(Err("振動が小さくならないので、積分は収束しません（上の端までの積分が振動し続けて、極限がありません）".into()));

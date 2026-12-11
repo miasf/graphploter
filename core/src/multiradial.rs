@@ -180,8 +180,11 @@ trait Probe {
     fn eval(&mut self, at: &[(f64, Angle)]) -> (Vec<f64>, Vec<bool>);
 }
 
-/// 円の上の位置の、変数ごとの列と、点 + ずれを丸めなしに表せなかったか（[`Probe::eval`]）
-fn circle_points(point: [f64; 2], at: &[(f64, Angle)]) -> ([Vec<f64>; 2], Vec<bool>) {
+/// 円の上の位置の、変数ごとの列と、点 + ずれを丸めなしに表せなかったか（[`Probe::eval`]）。
+/// `used`: 中身が使う変数。使わない変数の丸めは値に効かないので数えない（x² の (2, 1) で、y の 1 + r sin θ の丸めを
+/// 「山を見失った」としない。#276）。どちらも使わなければ両方を見る
+fn circle_points(point: [f64; 2], at: &[(f64, Angle)], used: [bool; 2]) -> ([Vec<f64>; 2], Vec<bool>) {
+    let used = if used == [false, false] { [true, true] } else { used };
     let mut cols = [Vec::with_capacity(at.len()), Vec::with_capacity(at.len())];
     let mut rounded = Vec::with_capacity(at.len());
     for &(r, angle) in at {
@@ -192,8 +195,10 @@ fn circle_points(point: [f64; 2], at: &[(f64, Angle)]) -> ([Vec<f64>; 2], Vec<bo
             let o = r * u[i];
             let x = point[i] + o;
             let d = x - point[i];
-            bad |= !x.is_finite() || (d != o && (d - o).abs() > 1e-6 * o.abs());
-            moved |= d != 0.0;
+            if used[i] {
+                bad |= !x.is_finite() || (d != o && (d - o).abs() > 1e-6 * o.abs());
+                moved |= d != 0.0;
+            }
             cols[i].push(x);
         }
         rounded.push(bad || !moved);
@@ -214,7 +219,8 @@ impl Probe for Circle<'_> {
     }
 
     fn eval(&mut self, at: &[(f64, Angle)]) -> (Vec<f64>, Vec<bool>) {
-        let (cols, rounded) = circle_points(self.point, at);
+        let used = [self.body.uses_var_index(0), self.body.uses_var_index(1)];
+        let (cols, rounded) = circle_points(self.point, at, used);
         let mut out = vec![C::default(); at.len()];
         self.body.eval_batch(&[&cols[0], &cols[1]], &mut out);
         let values = out.into_iter().zip(&rounded).map(|(z, &bad)| if bad { f64::NAN } else { limit::real_sample(z) - self.limit }).collect();
@@ -693,7 +699,8 @@ impl<S: Sampler> Probe for SampledCircle<'_, S> {
     }
 
     fn eval(&mut self, at: &[(f64, Angle)]) -> (Vec<f64>, Vec<bool>) {
-        let (cols, rounded) = circle_points(self.point, at);
+        // 標本ごとの中身は、どの変数を使うか分からないので両方を見る
+        let (cols, rounded) = circle_points(self.point, at, [true, true]);
         let mut values = vec![f64::NAN; at.len()];
         if self.stopped || crate::timing::now_ms() > self.deadline {
             self.stopped = true;

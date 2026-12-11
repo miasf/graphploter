@@ -42,6 +42,10 @@ pub fn gamma(z: C) -> C {
         if let Some(v) = gamma_real(z.re) {
             return C::new(v, 0.0);
         }
+        // 実数で桁あふれ（Γ(172)・100000!）: +∞（複素数の道では ∞ + NaN i・NaN + NaN i になり、画面が「値が実数になりません」と言っていた。#263）
+        if z.re > 171.0 {
+            return C::new(f64::INFINITY, 0.0);
+        }
     }
     if z.re < 0.5 {
         // 極（0 以下の整数）。sin(πz) は丸め誤差でぴったり 0 にならないので先に判定する

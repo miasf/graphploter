@@ -291,11 +291,21 @@ fn factorial_series(t: &Term, k: &str, lo: &Int) -> Result<Option<Term>, Stop> {
 
 /// $\sum_{k \ge lo}^{\infty} t$
 pub fn infinite_sum(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
+    // 項が 0（Σ 0・Σ 0·k・スライダーが 0 の Σ a/k² など）なら和は 0（#261。係数 0 のまま残りの有理関数の和にすると「発散します」と言ってしまう）
+    if t.is_zero() {
+        return Ok(Term::zero());
+    }
     if let Some(v) = factorial_series(t, k, lo)? {
         return Ok(v);
     }
     let (c, r, rest) = split_geometric(t, k);
+    if c.is_zero() {
+        return Ok(Term::zero());
+    }
     let (n, d) = poly::to_rational(&rest, k).ok_or_else(|| nf("この形の級数はまだ求められません"))?;
+    if n.is_zero() {
+        return Ok(Term::zero());
+    }
     let core = if r.is_one() {
         rational_sum(&n, &d, lo)?
     } else if r == Term::int(-1) {

@@ -37,7 +37,6 @@ fn sqrt_endpoint_without_factor() {
 /// $1-\cos z$ は $\lvert z\rvert \lesssim 10^{-8}$ で丸めて 0 になり、偽の特異点がたくさん見つかって留数の円が小さくなりすぎる、と見ている。
 /// 厳密値の道はローラン展開で求められるが、照らし合わせる数値が無いので出せない
 #[test]
-#[ignore = "#274: 数値の留数が、極の近くで分母が打ち消し合う式（z/(1−cos z) など）で値を出さない"]
 fn residue_with_cancelling_denominator() {
     for (src, want) in [
         ("@res(z,0) z/(1-cos(z))", 2.0),

@@ -50,7 +50,6 @@ fn kinks_are_not_reported() {
 /// 1/x の導関数 −1/x² の x = 0 の左右の極限はどちらも −∞（同じ）。「存在しない」はよいが、「左からの極限 −∞ と右からの極限 −∞ が違います」と言わない
 /// （convert.rs の左右の極限の match で、同じ無限大の組が「違う」の腕に落ちる）
 #[test]
-#[ignore = "#264: 左右が同じ無限大の組も「が違います」の腕に落ちる"]
 fn same_infinite_limits_are_not_called_different() {
     let params = Params::new();
     let _d = expand::install(expand::Defs::parse("", &params));

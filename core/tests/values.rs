@@ -164,11 +164,11 @@ fn plus_minus_gives_two_values() {
 }
 
 /// 有限の区間の激しく振動する積分 ∫_0^b sin(x²) dx（≈ √(π/8) − cos(b²)/(2b)）。振動の回数が多すぎて値が出せないのはよいが、
-/// 有限の区間に「上の端までの積分が振動し続けて、極限がありません」と言わない（b = 1000 は「計算の回数の上限」で通る）
+/// 有限の区間に「上の端までの積分が振動し続けて、極限がありません」と言わない（b = 1000 は「計算の回数の上限」で通る）。
+/// 「収束しません」を止めただけだと、b = 2000・5000・10⁴ は誤差の見積もりの注意つきで意味の無い値（−0.52・4.4・−15）を出していた
 #[test]
-#[ignore = "#260: 端の置き換えの試しで立った nondecay が残り、有限の区間に「収束しません」と言う"]
 fn long_finite_oscillatory_integral_is_not_called_divergent() {
-    for b in [1000.0f64, 10000.0, 1e6] {
+    for b in [1000.0f64, 2000.0, 5000.0, 10000.0, 1e6] {
         let src = format!("@int(x,0,{b}) sin(x^2)");
         let want = (std::f64::consts::PI / 8.0).sqrt() - (b * b).cos() / (2.0 * b);
         definitions("");
@@ -180,4 +180,22 @@ fn long_finite_oscillatory_integral_is_not_called_divergent() {
             }
         }
     }
+}
+
+/// #263: 値が ±∞・定義されない式は、虚部を NaN にせず実数の値で返す（画面が「値が実数になりません。⚙ の複素数の色分けで…」と言わないように）。
+/// Γ(172) は複素数の道では ∞ + NaN i、0/0 は NaN + NaN i になっていた
+#[test]
+fn infinite_and_undefined_values_are_real() {
+    for (src, want) in [("gamma(172)", f64::INFINITY), ("100000!", f64::INFINITY), ("10^308*10", f64::INFINITY)] {
+        let v = values(src);
+        assert!(v.len() == 7 && v[5] == want && v[6] == 0.0, "{src}: {v:?}");
+    }
+    // 定義されない（1/0 は左右で ±∞ が違うので、定義されないでよい）
+    for src in ["0/0", "1/0"] {
+        let v = values(src);
+        assert!(v.len() == 7 && v[5].is_nan() && v[6] == 0.0, "{src}: {v:?}");
+    }
+    // 複素数の値はそのまま
+    let v = values("sqrt(-4)");
+    assert!(v.len() == 7 && v[5] == 0.0 && v[6] == 2.0, "sqrt(-4): {v:?}");
 }

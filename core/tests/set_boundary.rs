@@ -2327,7 +2327,6 @@ fn flat_region_refines_only_dense_jumps() {
 
 /// #270: 3D の z ≠ 0 は、z² > 0 と同じく抜いた面 z = 0 を切れ目として描く（BD4 にそろえる。2026-12-10 に利用者が決めた）
 #[test]
-#[ignore = "#270: 3D の z≠0 で抜いた面が描かれない"]
 fn neq_plane_in_3d_like_square_positive() {
     let want = area(&solid("z^2>0"));
     let got = area(&solid("z≠0"));

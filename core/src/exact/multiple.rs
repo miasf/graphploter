@@ -1025,13 +1025,74 @@ pub fn region(c: &mut Converter, args: &[Expr]) -> Result<Term, Stop> {
         if matches!(f, Term::Tuple(_) | Term::List(_) | Term::Matrix(..)) {
             return Err(nf("ベクトル場を積分するなら F · dr・F · dS の形で書いてください"));
         }
-        let ps = plans(&names, &conds.ineqs);
-        try_plans(&f, &ps, &c.assume)
+        let gs = abs_args(&conds.ineqs, &names);
+        if gs.is_empty() {
+            let ps = plans(&names, &conds.ineqs);
+            return try_plans(&f, &ps, &c.assume);
+        }
+        // 条件に座標の絶対値（|x| + |y| ≤ 1）があれば、中身の符号で領域を分けて足す（2026-12-11 に利用者が決めた。IG3 の続き）。
+        // 分けた領域 s_k g_k ≥ 0 の上では |g_k| = s_k g_k で、条件も中身も絶対値の無い式になる（境目の重なりは面積 0）
+        if gs.len() > 3 {
+            return Err(nf("条件の絶対値が多すぎます（3 つまで）"));
+        }
+        let mut parts = Vec::with_capacity(1 << gs.len());
+        for bits in 0..(1u32 << gs.len()) {
+            let signs: Vec<(Term, Term)> =
+                gs.iter().enumerate().map(|(k, g)| (g.clone(), if bits & (1 << k) == 0 { g.clone() } else { neg(g.clone()) })).collect();
+            let mut ineqs: Vec<Ineq> = conds.ineqs.iter().map(|q| Ineq { lo: unabs(&q.lo, &signs), hi: unabs(&q.hi, &signs) }).collect();
+            ineqs.extend(signs.iter().map(|(_, s)| Ineq { lo: Term::zero(), hi: s.clone() }));
+            let ps = plans(&names, &ineqs);
+            parts.push(try_plans(&unabs(&f, &signs), &ps, &c.assume)?);
+        }
+        Ok(add(parts))
     })();
     for (n, old) in saved.into_iter().rev() {
         c.assume.restore(&n, old);
     }
     r
+}
+
+/// 条件の中の、座標（`names`）を含む絶対値の中身（同じものは 1 つ）
+fn abs_args(ineqs: &[Ineq], names: &[String]) -> Vec<Term> {
+    fn walk(t: &Term, names: &[String], out: &mut Vec<Term>) {
+        match t {
+            Term::Fn(Func::Abs, a) if a.len() == 1 && names.iter().any(|n| has(&a[0], n)) => {
+                if !out.contains(&a[0]) {
+                    out.push(a[0].clone());
+                }
+            }
+            Term::Add(a) | Term::Mul(a) | Term::Fn(_, a) | Term::Tuple(a) | Term::List(a) | Term::Matrix(_, _, a) => a.iter().for_each(|y| walk(y, names, out)),
+            Term::Pow(b, e) => {
+                walk(b, names, out);
+                walk(e, names, out);
+            }
+            Term::Num(_) | Term::Atom(_) | Term::Sym(_) => {}
+        }
+    }
+    let mut out = Vec::new();
+    for q in ineqs {
+        walk(&q.lo, names, &mut out);
+        walk(&q.hi, names, &mut out);
+    }
+    out
+}
+
+/// 絶対値 |g| を、符号を決めた式 s g に置き換える（`signs` は (g, s g) の並び）
+fn unabs(t: &Term, signs: &[(Term, Term)]) -> Term {
+    match t {
+        Term::Fn(Func::Abs, a) if a.len() == 1 => match signs.iter().find(|(g, _)| *g == a[0]) {
+            Some((_, s)) => s.clone(),
+            None => call(Func::Abs, vec![unabs(&a[0], signs)]),
+        },
+        Term::Num(_) | Term::Atom(_) | Term::Sym(_) => t.clone(),
+        Term::Add(a) => add(a.iter().map(|y| unabs(y, signs)).collect()),
+        Term::Mul(a) => mul(a.iter().map(|y| unabs(y, signs)).collect()),
+        Term::Pow(b, e) => pow(unabs(b, signs), unabs(e, signs)),
+        Term::Fn(f, a) => call(*f, a.iter().map(|y| unabs(y, signs)).collect()),
+        Term::Tuple(a) => Term::Tuple(a.iter().map(|y| unabs(y, signs)).collect()),
+        Term::List(a) => Term::List(a.iter().map(|y| unabs(y, signs)).collect()),
+        Term::Matrix(r, c, a) => Term::Matrix(*r, *c, a.iter().map(|y| unabs(y, signs)).collect()),
+    }
 }
 
 /// 1 次式の等式を解く（後ろの変数から。係数が数のものだけ）。解いた変数と式・残った変数・解けずに残った等式

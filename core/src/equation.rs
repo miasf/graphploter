@@ -2130,6 +2130,10 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
     let shown: Vec<String> = space.shown().to_vec();
     // 2D 表示では、所属の式（≠ も原子にしたもの）から境目の線を作る（文書 11 の BD2）
     let flat = flat_view() && !space.complex_coords;
+    // 3D 表示の ≠ だけの 1 つのかたまり（z ≠ 0）では、≠ を塗りに入れる（0 < |左 − 右|）。抜いた面 z = 0 を、
+    // z² > 0 と同じく V から抜いた面として描く（文書 11 の BD4 にそろえる。#270。2026-12-10 に利用者が決めた）。
+    // ほかの不等式と一緒の ≠（x ≠ 0 かつ球）は、今までどおり形を変えずに除いた所を点線で示す（そろえるかは利用者に聞く）
+    let solid_ne = !flat && !space.complex_coords && clauses.len() == 1 && clauses[0].iter().all(|l| l.op == Op::Ne);
     // 原子の式を展開する（関数・Σ など）
     let mut expanded: Vec<Vec<Lit>> = Vec::with_capacity(clauses.len());
     let mut whole: Vec<Vec<Lit>> = Vec::with_capacity(clauses.len());
@@ -2140,6 +2144,15 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
             if l.op == Op::Ne {
                 if flat {
                     all.push(Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? });
+                }
+                if solid_ne {
+                    let lit = Lit { l: crate::expand::expand(&l.l, params)?, op: l.op, r: crate::expand::expand(&l.r, params)? };
+                    let h = Expr::Bin(BinOp::Sub, Box::new(lit.l.clone()), Box::new(lit.r.clone()));
+                    // 座標を使う ≠ だけ（パラメータだけの a ≠ 0 は形を変えない）
+                    if shown_program(&h, params, space).is_ok_and(|p| (0..3).any(|k| p.uses_var_index(k))) {
+                        all.push(lit);
+                        continue;
+                    }
                 }
                 // ≠ は面積・長さの無い所を除くだけなので、形は変えずに、除いた所を白丸・点線で示す（lib.rs の mark_excluded）
                 let h = Expr::Bin(BinOp::Sub, Box::new(crate::expand::expand(&l.l, params)?), Box::new(crate::expand::expand(&l.r, params)?));
@@ -2198,7 +2211,7 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
         let planar = flat && whole[0].iter().all(|l| l.op != Op::Eq && !uses_vertical(&l.l, params, space) && !uses_vertical(&l.r, params, space));
         let mut chains: Vec<Chain> = whole[0]
             .iter()
-            .filter(|l| planar && l.op == Op::Ne)
+            .filter(|l| (planar || solid_ne) && l.op == Op::Ne)
             .map(|l| {
                 let h = Expr::Bin(BinOp::Sub, Box::new(l.l.clone()), Box::new(l.r.clone()));
                 Chain { exprs: vec![Expr::Num(0.0), Expr::Call(crate::functions::Func::Abs, vec![h])], rels: vec![Rel::Lt], pos: vec![0, 0] }
@@ -2209,7 +2222,7 @@ fn compile_clauses(clauses: Vec<Vec<crate::logic::Lit>>, params: &Params, space:
             chains.push(everything());
         }
         let plot = compile_chains(chains, params, space)?;
-        // 3D 表示の不等式だけの条件も、所属の式で面の型を決める（文書 11 の BD4。3D では ≠ は塗りに入れないので、`whole` は `cuts` と同じ条件）
+        // 3D 表示の不等式だけの条件も、所属の式で面の型を決める（文書 11 の BD4。座標を使う ≠ は `solid_ne` で塗りにも `whole` にも入れた）
         let solid = !flat && !space.complex_coords && whole[0].iter().all(|l| l.op != Op::Eq);
         return Ok(if planar {
             with_scene(plot, &whole, params, space, 2)
@@ -5200,7 +5213,13 @@ fn field(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, S
 
 /// 組 (a, b, c, …) を媒介変数表示としてコンパイルする。
 /// 成分は座標の順（x, y, z, w, …）で、すべての成分を計算する。表示する3つの座標への回転・射影は後で行う。
-fn parametric(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, String> {
+fn parametric(items: Vec<Expr>, params: &Params, space: &Space) -> Result<Plot, String> {
+    parametric_variants(items, None, params, space)
+}
+
+/// [`parametric`] で、リストを展開した組（`variants`）を呼ぶ側が決める（複素平面の点のリスト。#273）。
+/// None なら、組の成分ごとにリストを展開する（成分の間は直積）
+fn parametric_variants(mut items: Vec<Expr>, variants: Option<Vec<Vec<Expr>>>, params: &Params, space: &Space) -> Result<Plot, String> {
     if items.len() > space.dims {
         return Err(format!(
             "成分が {n} 個あります。{n} 次元の図形を描くには、次元を {n} にしてください",
@@ -5268,7 +5287,17 @@ fn parametric(mut items: Vec<Expr>, params: &Params, space: &Space) -> Result<Pl
 
     let var_refs: Vec<&str> = vars.iter().map(|s| s.as_str()).collect();
     let mut sets = Vec::new();
-    let variants = expand_lists(&items)?;
+    let variants = match variants {
+        Some(mut vs) => {
+            for v in &mut vs {
+                while v.len() < space.dims {
+                    v.push(Expr::Num(0.0));
+                }
+            }
+            vs
+        }
+        None => expand_lists(&items)?,
+    };
     if vars.len() == 1 && variants.len() == 1 {
         LAST_SHAPE.with(|s| *s.borrow_mut() = Some(ShapeExpr::Curve(variants[0].clone(), vars[0].clone())));
     }
@@ -5314,19 +5343,33 @@ fn complex_plane(e: &Expr, params: &Params, space: &Space) -> Result<Option<Plot
             return Ok(None);
         }
     }
-    let call = |f: crate::functions::Func| Expr::Call(f, vec![e.clone()]);
     use crate::functions::Func;
-    let mut items = vec![call(Func::Re), call(Func::Im), Expr::Num(0.0)];
+    // 縦の成分: 0（平面の上）・媒介変数・f の関数（|f|・arg f など）
+    enum Up {
+        Flat,
+        Var(String),
+        Of(Func),
+    }
+    let tuple = |f: &Expr, up: &Up| -> Vec<Expr> {
+        let call = |g: Func| Expr::Call(g, vec![f.clone()]);
+        let z = match up {
+            Up::Flat => Expr::Num(0.0),
+            Up::Var(v) => Expr::Var(v.clone()),
+            Up::Of(h) => call(*h),
+        };
+        vec![call(Func::Re), call(Func::Im), z]
+    };
+    let mut up = Up::Flat;
     let mut height = None;
     if space.lift_param && !point {
         // 媒介変数が1つ（曲線）のときだけ。曲面のときは平面のまま
-        let p = parametric(items.clone(), params, space)?;
+        let p = parametric(tuple(e, &up), params, space)?;
         if let [v] = p.param_vars().as_slice() {
-            items[2] = Expr::Var(v.clone());
+            up = Up::Var(v.clone());
             height = Some(prettify(v));
         }
     } else if let Some(h) = space.complex_height {
-        items[2] = call(h);
+        up = Up::Of(h);
         height = Some(match h {
             Func::Abs => "|f|".into(),
             Func::Arg => "arg f".into(),
@@ -5335,7 +5378,9 @@ fn complex_plane(e: &Expr, params: &Params, space: &Space) -> Result<Option<Plot
             _ => String::new(),
         });
     }
-    let inner = parametric(items, params, space)?;
+    // リストは f のまま展開してから実部・虚部に分ける（[1+2i, 3+4i] は 2 点。成分ごとに展開すると実部と虚部の直積になる。#273）
+    let variants = expand_lists(std::slice::from_ref(e))?.into_iter().map(|v| tuple(&v[0], &up)).collect();
+    let inner = parametric_variants(tuple(e, &up), Some(variants), params, space)?;
     let shape = match &inner {
         Plot::Curve { .. } if point => "点",
         Plot::Curve { .. } => "曲線",

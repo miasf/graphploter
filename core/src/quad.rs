@@ -47,11 +47,14 @@ pub struct Budget {
     pub nondecay: Cell<bool>,
     /// ∞ までの積分で、振動は小さくなっていくが遅すぎて、収束を確かめられない（$\int_0^\infty \sin t / t^{0.1}\,dt$）
     pub slowdecay: Cell<bool>,
+    /// 有限の端の近くで激しく振動する有界な中身を、区間に分けても置き換え（∞ までの積分）でも求められなかった
+    /// （$\int_0^{10^4} \sin x^2\,dx$。振動の回数が多すぎる。値は意味の無い数になる。#260）
+    pub unresolved: Cell<bool>,
 }
 
 impl Budget {
     pub fn new(evals: u64) -> Budget {
-        Budget { left: Cell::new(evals), rough: Cell::new(false), nondecay: Cell::new(false), slowdecay: Cell::new(false) }
+        Budget { left: Cell::new(evals), rough: Cell::new(false), nondecay: Cell::new(false), slowdecay: Cell::new(false), unresolved: Cell::new(false) }
     }
 
     /// n 回分を使う。足りなければ false
@@ -372,7 +375,8 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
     let mut sum = 0.0;
     // 端の近くの区間で、誤差が目標に届かなかったか（激しく振動して区間の数の上限に届いた）
     let was_rough = budget.rough.replace(false);
-    let reciprocal = |f: &mut dyn FnMut(&[f64], &mut [f64]), budget: &Budget| -> Option<f64> {
+    // `bounded`: 調べた区間で |f| が大きくなっていない（端で有界）
+    let reciprocal = |f: &mut dyn FnMut(&[f64], &mut [f64]), budget: &Budget, bounded: bool| -> Option<f64> {
         // t = a ± 1/u と置き換えて、u の ∞ までの積分にする（∫_a^{a+h} f dt = ∫_{1/h}^∞ f(a + 1/u) / u² du。
         // sin(1/t) のように端の近くで激しく振動する関数も、振動の加速 [`oscillatory`] で求まる）
         let was = budget.rough.replace(false);
@@ -387,7 +391,17 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
                 *o = if *o == 0.0 { 0.0 } else { *o / (u * u) };
             }
         };
+        // 置き換えた先は ∞ までの積分なので、振動の加速が「零点の間の積分が小さくならない」（nondecay・slowdecay）を立てることがある。
+        // 端で f が有界なら、置き換えた中身は |f|/u² で抑えられて必ず収束するので、これは振動が速すぎて零点の間を見誤ったもの:
+        // 「収束しません」は残さず、求められなかった（unresolved）とする（#260。∫₀^{10⁴} sin(x²) に「上の端までの積分が振動し続けて」と言っていた）。
+        // 端で f が大きくなる（sin(1/t)/t²）なら、今までどおり残す
+        let (nondecay, slowdecay) = (budget.nondecay.get(), budget.slowdecay.get());
         let v = integrate(&mut g, 1.0 / h, f64::INFINITY, tol, budget);
+        if bounded && (budget.nondecay.get() > nondecay || budget.slowdecay.get() > slowdecay) {
+            budget.nondecay.set(nondecay);
+            budget.slowdecay.set(slowdecay);
+            budget.unresolved.set(true);
+        }
         let rough = budget.rough.replace(was);
         (v.is_finite() && !rough && !budget.exhausted()).then_some(v)
     };
@@ -426,8 +440,13 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
             break;
         }
     }
+    // 端で |f| が大きくなっていないか（どの区間の最大も、端からいちばん遠い 2 区間の最大の 4 倍まで）
+    let bounded = shells.len() >= 2 && {
+        let far = shells[0].2.max(shells[1].2);
+        shells.iter().all(|s| s.2 <= 4.0 * far)
+    };
     if unresolved(budget) {
-        if let Some(v) = reciprocal(f, budget) {
+        if let Some(v) = reciprocal(f, budget, bounded) {
             budget.rough.set(was_rough);
             return Ok(v);
         }
@@ -475,7 +494,7 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
     let oscillating = cancel * 2 > n - last;
     let at = a;
     if oscillating {
-        if let Some(v) = reciprocal(f, budget) {
+        if let Some(v) = reciprocal(f, budget, bounded) {
             return Ok(v);
         }
     }

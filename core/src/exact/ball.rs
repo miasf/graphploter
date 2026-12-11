@@ -663,6 +663,11 @@ fn call(f: Func, args: &[Term], p: usize) -> Result<Ball, Undecided> {
         }
         Func::Sin | Func::Cos => {
             let z = one()?;
+            // 引数の幅が 8 より広い（sin(e^x) の x → ∞ で作る e^{10^7} ほどの巨大な点。丸めの幅も巨大）: 値は [−1, 1] のどこかとしか言えない。
+            // 中心の巨大な引数を簡約しない（π を引数の桁数まで求めることになり、仕事の量の上限で止まらなかった。#275）
+            if z.is_real() && !z.rad.lt(&Mag::pow2(3)) {
+                return Ok(Ball::real(zero(p), Mag::pow2(0), p));
+            }
             if z.is_real() {
                 return real_lipschitz1(&z, |x| if f == Func::Sin { x.sin() } else { x.cos() });
             }
