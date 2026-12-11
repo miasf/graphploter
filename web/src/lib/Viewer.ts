@@ -622,9 +622,12 @@ export class Viewer {
    * App が小窓に渡さないので出ない
    */
   readonly pane: boolean
+  /** 2D の縦の軸の名前の上端（画面の上の端から CSS px）。本体は 8、小窓は値の札の下（paramPane.ts の paneNameTop。文書 18 の区切りの決めごと 12） */
+  private nameTop: () => number
 
-  constructor(private container: HTMLElement, private hasResizableSheet = () => false, opts: { pane?: boolean } = {}) {
+  constructor(private container: HTMLElement, private hasResizableSheet = () => false, opts: { pane?: boolean; nameTop?: () => number } = {}) {
     this.pane = !!opts.pane
+    this.nameTop = opts.nameTop ?? (() => 8)
     // 描画の土台
     // ステンシルバッファは、媒介変数表示の立体の切り口のふたに使う
     this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true })
@@ -4298,7 +4301,7 @@ export class Viewer {
       else if (kind === 'y') l.anchor.set(left(), value, 0)
       else if (kind === 'zero') l.anchor.set(left(), below(), 0)
       else if (kind === 'xname') l.anchor.set(v.x1 - (8 + l.w / 2) * pix, besideAxis(xAxis, v.y0, v.y1, height, l.h, -tickSide as -1 | 1), 0)
-      else l.anchor.set(besideAxis(yAxis, v.x0, v.x1, width, l.w, 1, 6), v.y1 - (8 + l.h / 2) * pix, 0)
+      else l.anchor.set(besideAxis(yAxis, v.x0, v.x1, width, l.w, 1, 6), v.y1 - (this.nameTop() + l.h / 2) * pix, 0)
     }
   }
 

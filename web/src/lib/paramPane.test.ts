@@ -1,5 +1,5 @@
 // パラメータの平面と小窓（文書 18 の PP1。paramPane.ts）: 出す場所・小窓を出す点・束ねた文字・位置・矢印の本数のテスト。実行: npm test
-import { boundNames, paneArrowCount, paneBox, paneHost, paneKind, paneLabel, panePressAction, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
+import { boundNames, paneArrowCount, paneBox, paneHost, paneKind, paneLabel, paneNameTop, panePressAction, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
 import type { Handle } from './dragPoints'
 import type { PlotItem } from './types'
 
@@ -179,6 +179,10 @@ check('押す: マウス・追従中・何も無い所', panePressAction(true, f
 check('押す: マウス・追従中・曲線の上', panePressAction(true, false, true), 'fix')
 check('押す: マウス・固定・何も無い所', panePressAction(false, false, false), 'follow')
 check('押す: マウス・固定・曲線の上', panePressAction(false, false, true), null)
+
+// ---- 小窓の縦の軸の名前（文書 18 の区切りの決めごと 12）: 値の札（上 2 px・高さ 18 px）・狭い画面の「追従」の札（上 22 px・高さ 18 px）の下 ----
+check('軸の名前の上端: 広い画面は値の札の下', paneNameTop(false) >= 2 + 18, true)
+check('軸の名前の上端: 狭い画面は「追従」の札の下', paneNameTop(true) >= 22 + 18, true)
 
 if (failed > 0) throw new Error(`paramPane: ${failed} 個が違う`)
 console.log('paramPane: 全部通った')

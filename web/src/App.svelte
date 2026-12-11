@@ -78,6 +78,7 @@
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
   import { JULIA_MARGIN, JULIA_START_C, juliaSize } from './lib/juliaWindow'
   import { boundNames, movable, paneArrowCount, paneBox, paneHost, paneLabel, panePressAction, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, type PaneRange } from './lib/paramPane'
+  import { paneNameTop } from './lib/paramPane'
   import { deFitDomain } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
@@ -5638,7 +5639,8 @@
     if (!viewer || !host) return
     let v: Viewer
     try {
-      v = new Viewer(el, () => false, { pane: true })
+      // 縦の軸の名前は値の札（・狭い画面の「追従」の札）の下に出す（文書 18 の区切りの決めごと 12）
+      v = new Viewer(el, () => false, { pane: true, nameTop: () => paneNameTop(narrow.matches) })
     } catch (e) {
       console.error('小窓（WebGL）を作れませんでした', e)
       el.replaceChildren()

@@ -20,6 +20,15 @@ export type PaneSize = keyof typeof PANE_SIZES
 export const PANE_MARGIN = 8
 
 /**
+ * 小窓の縦の軸の名前の上端（小窓の上の端から CSS px。文書 18 の区切りの決めごと 12）。本体は 8 px で、小窓では左上の値の札
+ * （App.svelte の .julia-c: 上 2 px・高さ 18 px）と重なるので、その下に出す。狭い画面は札の下に「追従」の札（.pane-follow-tag: 上 22 px）が
+ * 出るので、さらにその下。追従の入り切りで名前が動かないよう、狭い画面ではいつもこの高さ
+ */
+export function paneNameTop(narrow: boolean): number {
+  return narrow ? 44 : 24
+}
+
+/**
  * 小窓に出せる結果の種類（計算エンジンの種類の文の頭。2.5 の表の PP1・PP4 の道）。PP8 で足す。
  * 種類の文は数・名前を含む（「ベクトル場 · 360 本の矢印」「数列の階段図（50 回の反復）」「y = f(x)」）ので、頭の一致で見る
  */
