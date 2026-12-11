@@ -164,5 +164,15 @@ check('(f) 重い式が 2 つ', pickLod([400_000, 13_000, 300_000], [true, true,
 check('(f) 軽い場面は粗くしない', pickLod([KEEP_FULL_TRIANGLES - 1, 0], [true, true]), [false, false])
 check('(f) 粗い版の無い面は飛ばす', pickLod([900_000, 200_000], [false, true]), [false, true])
 
+// 段階の一覧（?bench=1 の Q10 の記録が読む）: 場面に合わせた stageList と同じ。keep で光線の面があれば 2 段（そのまま・光線を軽く）
+{
+  const q = new MotionQuality()
+  q.setScene(1, 50_000, false, true)
+  check('(g) keep・光線の面あり', q.allStages, stageList(1, false, 'keep', true))
+  check('(g) keep・光線の面あり は 2 段', q.allStages.length, 2)
+  q.setScene(1, 50_000, false, false)
+  check('(g) keep・光線の面なし は 1 段', q.allStages.length, 1)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('motionQuality.ts: すべて成功')

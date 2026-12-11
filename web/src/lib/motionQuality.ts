@@ -131,6 +131,11 @@ export class MotionQuality {
   /** 直近のコマの時間（画面の更新間隔の見積もり用） */
   private recent: number[] = []
 
+  /** 今の場面の段階の一覧（上ほど質が高い。?bench=1 の記録用） */
+  get allStages(): readonly Stage[] {
+    return this.stages
+  }
+
   /** 今の段階の描き方 */
   get stage(): Stage {
     return this.stages[this.level]
