@@ -410,6 +410,126 @@ type SweepResult = {
   orbit: FrameStats | null
   play: { replies: number; perSecond: number; roundMedian: number | null; roundP95: number | null; frames: FrameStats; longSum: number; longMax: number } | null
   errors: { latex: string; error: string }[]
+  /** サンプルの式（LaTeX。O4・Q3 の見分け用） */
+  latex: string[]
+  /** 2D 表示か */
+  flat: boolean
+  /** 動いている間の質（Q10）。scene は回す前の場面（設定・段階の数・光線の層・脱出時間の図の数） */
+  motion: { mode: string; stages: number; rays: number; fractals: number; pic: MotionPicture | null }
+  /** カーソルの応答（Q4。描く所の真ん中で押した所の点を探す時間の中央値 ms・当たったか） */
+  pick: { ms: number; hit: boolean } | null
+  /** 自動の判定で測った記録（Q3。O2 の probeLog のうち、このサンプルの分。frameMs が見積もり T） */
+  probes: { kind: '2d' | '3d'; frameMs: number | null; gpu: boolean; reason: string }[]
+}
+
+/**
+ * 止まったときと、動いている間の最も低い質の絵の差（Q10）。observed は回している間に実際になった最も低い段階、
+ * lowest は今の設定で最も低い段階（回している間にそこまで下がらなかったサンプルでも、下がったらどうなるか）。
+ * 4 つの向きのうち差が最も大きい向き（angle）の、RGB のどれかの差が 24/255・8/255 を超える画素の割合と、差の平均（0〜255）
+ */
+type MotionPicture = {
+  observed: { level: number; over24: number; over8: number; mean: number; angle: number } | null
+  lowest: { level: number; over24: number; over8: number; mean: number; angle: number }
+}
+
+/** 2 枚の絵の差: RGB のどれかの差が 24/255・8/255 を超える画素の割合と、差（RGB の最大）の平均 */
+function pictureStats(a: Uint8ClampedArray, b: Uint8ClampedArray): { over24: number; over8: number; mean: number } {
+  let n24 = 0
+  let n8 = 0
+  let sum = 0
+  const total = a.length / 4
+  for (let k = 0; k < a.length; k += 4) {
+    const d = Math.max(Math.abs(a[k] - b[k]), Math.abs(a[k + 1] - b[k + 1]), Math.abs(a[k + 2] - b[k + 2]))
+    if (d > 24) n24++
+    if (d > 8) n8++
+    sum += d
+  }
+  return { over24: n24 / total, over8: n8 / total, mean: sum / total }
+}
+
+const MOTION_ANGLES = [0.3, 1.9, 3.4, 5.0]
+
+/**
+ * 止まったときの絵と、段階 level（動いている間の描き方）の絵を 4 つの向きで比べ、差の最も大きい向きを返す（Q10）。
+ * 2D（flat）は回さずに最初の視点だけ（2D の動きは平行移動・拡大で、縦の軸の周りに回すと裏から見た絵になる）。
+ * shot なら、その向きの 2 枚と差を並べた絵（PNG の data URL）も返す
+ */
+function motionCompare(viewer: Viewer, stage: Stage, level: number, w: number, h: number, shot: string | null, flat: boolean) {
+  let best: { level: number; over24: number; over8: number; mean: number; angle: number } | null = null
+  let pics: [Uint8ClampedArray, Uint8ClampedArray] | null = null
+  for (const a of flat ? [0] : MOTION_ANGLES) {
+    viewer.benchOrbitTo(a)
+    const still = viewer.benchCapture(null, w, h)
+    const moving = viewer.benchCapture(stage, w, h)
+    const st = pictureStats(still, moving)
+    if (!best || st.over8 > best.over8 || (st.over8 === best.over8 && st.mean > best.mean)) {
+      best = { level, ...st, angle: a }
+      pics = [still, moving]
+    }
+  }
+  return { stats: best!, image: shot && pics ? sideBySide(pics[0], pics[1], w, h, shot) : null }
+}
+
+/**
+ * 止まったとき・動いている間・差を並べた PNG（Q10 の docs/visual/motion/）。上の帯に見出し（サンプルの名前と、3 つの絵の名前）、
+ * 上の段は全体を半分の大きさで、下の段は差の最も多い所（全体の 1/4 × 1/4）を 2 倍に拡大して（画素をそのまま）並べる。
+ * 差の絵は、差（RGB の差の最大）を 4 倍にして赤で、差の無い所は止まったときの絵を薄く
+ */
+function sideBySide(still: Uint8ClampedArray, moving: Uint8ClampedArray, w: number, h: number, title: string): string {
+  const diff = new Uint8ClampedArray(still.length)
+  const dv = new Float32Array(w * h)
+  for (let k = 0, i = 0; k < still.length; k += 4, i++) {
+    const d = Math.max(Math.abs(still[k] - moving[k]), Math.abs(still[k + 1] - moving[k + 1]), Math.abs(still[k + 2] - moving[k + 2]))
+    dv[i] = d
+    const g = 255 - (255 - (still[k] + still[k + 1] + still[k + 2]) / 3) * 0.25
+    const r = Math.min(255, d * 4)
+    diff[k] = d > 0 ? 255 : g
+    diff[k + 1] = d > 0 ? 255 - r : g
+    diff[k + 2] = d > 0 ? 255 - r : g
+    diff[k + 3] = 255
+  }
+  // 差の最も多い窓（w/4 × h/4。8 画素ごとにずらして探す）
+  const cw = Math.floor(w / 4)
+  const ch = Math.floor(h / 4)
+  let crop = { x: Math.floor((w - cw) / 2), y: Math.floor((h - ch) / 2), sum: -1 }
+  for (let y = 0; y + ch <= h; y += 8) {
+    for (let x = 0; x + cw <= w; x += 8) {
+      let sum = 0
+      for (let yy = y; yy < y + ch; yy += 2) for (let xx = x; xx < x + cw; xx += 2) sum += dv[yy * w + xx]
+      if (sum > crop.sum) crop = { x, y, sum }
+    }
+  }
+  const pics = [still, moving, diff].map((px) => {
+    const c = document.createElement('canvas')
+    c.width = w
+    c.height = h
+    c.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(px), w, h), 0, 0)
+    return c
+  })
+  const band = 48
+  const [pw, ph] = [Math.round(w / 2), Math.round(h / 2)]
+  const c = document.createElement('canvas')
+  c.width = 3 * pw
+  c.height = band + ph + 2 * ch + 6
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.imageSmoothingEnabled = true
+  for (let k = 0; k < 3; k++) ctx.drawImage(pics[k], 0, 0, w, h, k * pw, band, pw, ph)
+  ctx.imageSmoothingEnabled = false
+  const cx = (pw - 2 * cw) / 2
+  for (let k = 0; k < 3; k++) ctx.drawImage(pics[k], crop.x, crop.y, cw, ch, k * pw + cx, band + ph + 6, 2 * cw, 2 * ch)
+  // 拡大した所の枠（上の段）
+  ctx.strokeStyle = '#ff9900'
+  ctx.lineWidth = 2
+  for (let k = 0; k < 3; k++) ctx.strokeRect(k * pw + crop.x / 2, band + crop.y / 2, cw / 2, ch / 2)
+  ctx.fillStyle = '#222222'
+  ctx.textBaseline = 'middle'
+  ctx.font = '14px sans-serif'
+  ctx.fillText(title.length > 110 ? title.slice(0, 110) + '…' : title, 8, 13)
+  const names = ['止まったとき', '動いている間（最も低い質）', '差（RGB の差の最大 × 4 を赤で）']
+  for (let k = 0; k < 3; k++) ctx.fillText(names[k], k * pw + 8, 36)
+  return c.toDataURL('image/png')
 }
 
 /** 画面のスレッドの長いタスク（50 ms を超える処理）を集める */
@@ -476,6 +596,45 @@ export function formatSweep(results: SweepResult[]): string {
       `| ${r.group} | ${r.label} | ${f1(r.settle)} | ${r.replies} | ${f1(r.totalSum)} | ${f1(r.totalMax)} | ${f1(r.setPlotMax)} | ${r.triangles.toLocaleString()} | ${f1(r.longSum)} / ${f1(r.longMax)} | ${f2(r.orbit?.cpuMedian ?? null)} / ${f2(r.orbit?.cpuP95 ?? null)} | ${f2(r.orbit?.gpuMedian ?? null)} | ${p ? p.perSecond.toFixed(1) : '—'} | ${p ? `${f1(p.roundMedian)} / ${f1(p.roundP95)}` : '—'} | ${p ? `${f1(p.frames.median)} / ${f1(p.frames.p95)}` : '—'} | ${p ? `${f1(p.longSum)} / ${f1(p.longMax)}` : '—'} | ${r.errors.map((e) => e.error).join(' / ').slice(0, 80)} |`,
     )
   }
+  out.push('', formatMotion(results))
+  return out.join('\n')
+}
+
+const pc0 = (v: number) => `${(v * 100).toFixed(0)}%`
+
+/**
+ * 動いている間の質（Q10）・カーソルの応答（Q4）・自動の判定の見積もり（Q3）の表。
+ * 質を下げうるサンプル（光線の層・脱出時間の図・段階が 2 つ以上）だけを並べ、最後に全体の数をまとめる
+ */
+export function formatMotion(results: SweepResult[]): string {
+  const out: string[] = ['## 動いている間の質（Q10）', '']
+  const mode = results.find((r) => r.motion.mode)?.motion.mode ?? '—'
+  out.push(`設定: ${mode}。段階 0 = 止まっているときと同じ描き方。光線 = 光線の層の回数を下げたコマ、点 = 脱出時間の図の画素の中の点を 4 → 1 にしたコマ、メッシュ = 大きな式の光線の層をメッシュにしたコマ（再生中）`, '')
+  out.push('| サンプル | 光線の層 | 脱出時間の図 | 段階の数 | 回す 段階 0 | 回す 光線 / 粗い版 / 画素密度 / 点 | 回す 最も低い段階 | 回す コマ 中央値 / 95% | 再生 段階 0 / 光線 / メッシュ | 最も低い段階の絵の差 8/255 超・24/255 超・平均 | 今の設定で最も低い段階の絵の差 8/255 超・平均 |')
+  out.push('|' + '---|'.repeat(11))
+  const shown = results.filter((r) => r.motion.stages > 1 || r.motion.fractals > 0 || (r.orbit?.motion.cut ?? 0) > 0)
+  for (const r of shown) {
+    const m = r.orbit?.motion
+    const pm = r.play?.frames.motion
+    const o = r.motion.pic?.observed
+    const l = r.motion.pic?.lowest
+    out.push(
+      `| ${r.label} | ${r.motion.rays} | ${r.motion.fractals} | ${r.motion.stages} | ${m ? pc0(m.stage0) : '—'} | ${m ? `${pc0(m.ray)} / ${pc0(m.lod)} / ${pc0(m.ratio)} / ${pc0(m.fractal)}` : '—'} | ${m ? m.maxLevel : '—'} | ${f1(r.orbit?.median ?? null)} / ${f1(r.orbit?.p95 ?? null)} | ${pm ? `${pc0(pm.stage0)} / ${pc0(pm.ray)} / ${pc0(pm.meshSwap)}` : '—'} | ${o ? `${pct(o.over8)}・${pct(o.over24)}・${o.mean.toFixed(2)}` : '—'} | ${l ? `${pct(l.over8)}・${l.mean.toFixed(2)}` : '—'} |`,
+    )
+  }
+  const cut = results.filter((r) => (r.orbit?.motion.cut ?? 0) > 0)
+  out.push('', `サンプル ${results.length} 個のうち、質を下げうるもの ${shown.length} 個（光線の層 ${results.filter((r) => r.motion.rays > 0).length}・脱出時間の図 ${results.filter((r) => r.motion.fractals > 0).length}）、回している間に実際に下げたもの ${cut.length} 個（光線 ${results.filter((r) => (r.orbit?.motion.ray ?? 0) > 0).length}）`)
+  // Q4: 三角形の数とカーソルの応答
+  const byTri = [...results].sort((a, b) => b.triangles - a.triangles).slice(0, 5)
+  out.push('', '## 三角形の多いサンプルとカーソルの応答（Q4）', '', '| サンプル | 三角形 | カーソルの応答 ms（真ん中で 5 回の中央値） | 当たった |', '|---|---|---|---|')
+  for (const r of byTri) out.push(`| ${r.label} | ${r.triangles.toLocaleString()} | ${r.pick ? r.pick.ms.toFixed(2) : '—'} | ${r.pick ? (r.pick.hit ? 'はい' : 'いいえ') : '—'} |`)
+  const slowPick = [...results].filter((r) => r.pick).sort((a, b) => b.pick!.ms - a.pick!.ms)[0]
+  if (slowPick) out.push('', `カーソルの応答の最大: ${slowPick.label}（${slowPick.pick!.ms.toFixed(2)} ms・三角形 ${slowPick.triangles.toLocaleString()}）`)
+  // Q3: 2D の自動の判定の見積もり T
+  const probes2d = results.flatMap((r) => r.probes.filter((p) => p.kind === '2d' && p.frameMs !== null && p.reason !== '（測り直す）').map((p) => ({ r, p })))
+  probes2d.sort((a, b) => b.p.frameMs! - a.p.frameMs!)
+  out.push('', '## 2D の画素ごとの見積もり T（Q3。自動の判定で測ったもの、大きい順に 8 つ）', '', '| サンプル | 見積もり T ms | 判定 |', '|---|---|---|')
+  for (const { r, p } of probes2d.slice(0, 8)) out.push(`| ${r.label} | ${p.frameMs!.toFixed(1)} | ${p.gpu ? '画素ごと' : 'メッシュ'} |`)
   return out.join('\n')
 }
 
@@ -484,6 +643,16 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
   const only = q.get('only')
   const frames = Math.max(30, Number(q.get('frames')) || 60)
   const playSeconds = Math.max(1, Number(q.get('play')) || 3)
+  // ?shots=N: 動いている間の絵の差（Q10）が大きいサンプル N 個の、並べた絵を __benchResults.shots に残す（tools/motion-check が保存する）
+  const keepShots = Math.max(0, Number(q.get('shots')) || 0)
+  const shots: { label: string; over8: number; mean: number; png: string }[] = []
+  // 光線の層のあるサンプルで、今の設定の最も低い段階（遅い端末で下がったとき）の絵の差の大きい keepShots 個（この端末で下がらなくても残す）
+  const rayShots: { label: string; over8: number; mean: number; png: string }[] = []
+  const keepTop = (list: typeof shots, item: (typeof shots)[number]) => {
+    list.push(item)
+    list.sort((a, b) => b.over8 - a.over8)
+    list.length = Math.min(list.length, keepShots)
+  }
   // only は「|」で区切って複数書ける（どれかを名前に含むサンプル）
   const list = groups.flatMap((g) => g.samples.map((s) => ({ group: g.title, s }))).filter(({ s }) => !only || only.split('|').some((o) => s.label.includes(o)))
   const results: SweepResult[] = []
@@ -496,6 +665,7 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
     const listen = (_: number, b: PlotBreakdown) => got.push({ b, at: performance.now() })
     breakdownListeners.add(listen)
     lt.take()
+    const probeStart = host.viewer.probeLog?.length ?? 0
     const t0 = performance.now()
     await host.load(s)
     const playing = host.animating()
@@ -518,6 +688,11 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
       orbit: null,
       play: null,
       errors: host.errors(),
+      latex: s.items.map((it) => it.latex),
+      flat: !!(s.flat || s.coord?.flat || s.slice),
+      motion: { mode: '', stages: 0, rays: 0, fractals: 0, pic: null },
+      pick: null,
+      probes: [],
     }
     if (playing) {
       const seen: PlotBreakdown[] = []
@@ -537,17 +712,39 @@ export async function runSampleSweep(host: SweepHost, groups: { title: string; s
       host.stopAll()
       await host.idle()
     }
+    // GPU の層の自動の判定（組み立てと測定）が終わるまで待つ（最大 10 秒。待たないと、光線の層が出る前に回してしまう）
+    for (let t = performance.now(); host.viewer.benchGpuPending() > 0 && performance.now() - t < 10_000; ) await sleep(100)
+    await frame()
+    await frame()
     // 視点を 1 周回す（止まった形で。動かしている間の描き方は quality が選ぶ）
+    const scene = host.viewer.benchMotionScene()
     res.orbit = await measureStage(host.viewer, null, frames)
+    // 動いている間の質（Q10）: 光線の層・脱出時間の図・段階が 2 つ以上ある場面だけ、止まったときと最も低い段階の絵を比べる
+    res.motion = { mode: scene.mode, stages: scene.stages.length, rays: scene.rays, fractals: scene.fractals, pic: null }
+    if (scene.stages.length > 1 || scene.fractals > 0) {
+      const canvas = host.viewer.benchViewSize()
+      const [w, h] = [Math.round(canvas.w), Math.round(canvas.h)]
+      const last = scene.stages.length - 1
+      const seen = res.orbit.motion.maxLevel
+      const title = keepShots > 0 ? s.label : null
+      const lowest = motionCompare(host.viewer, scene.stages[last], last, w, h, title, scene.flat)
+      const observed = seen === last ? lowest : res.orbit.motion.cut > 0 ? motionCompare(host.viewer, scene.stages[seen], seen, w, h, title, scene.flat) : null
+      res.motion.pic = { observed: observed?.stats ?? null, lowest: lowest.stats }
+      // 回している間に実際に下がった絵（差の 8/255 超の割合の大きい順に keepShots 個）
+      if (observed?.image && observed.stats.over8 > 0) keepTop(shots, { label: s.label, over8: observed.stats.over8, mean: observed.stats.mean, png: observed.image })
+      if (scene.rays > 0 && lowest.image && lowest.stats.over8 > 0) keepTop(rayShots, { label: s.label, over8: lowest.stats.over8, mean: lowest.stats.mean, png: lowest.image })
+    }
     host.viewer.benchEnd()
     await frame()
+    res.pick = host.viewer.benchPickMs()
+    res.probes = (host.viewer.probeLog ?? []).slice(probeStart).map((p) => ({ kind: p.kind, frameMs: p.frameMs, gpu: p.gpu, reason: p.reason }))
     results.push(res)
   }
   lt.stop()
   const text = formatSweep(results)
   show(`終わりました（${list.length} 個のサンプル）\n\n${text}`)
   console.log(JSON.stringify({ sweep: results }))
-  ;(globalThis as { __benchResults?: unknown }).__benchResults = { sweep: results, text }
+  ;(globalThis as { __benchResults?: unknown }).__benchResults = { sweep: results, text, shots, rayShots }
   return results
 }
 

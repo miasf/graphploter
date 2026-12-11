@@ -2355,8 +2355,11 @@ export class Viewer {
   }
   /** ベンチマークで決めた、動かしている間の描き方（null なら quality に任せる） */
   private benchStage: Stage | null = null
-  /** 描いたコマごとの時間（frameStats 用）。null なら測らない */
-  private frameLog: { interval: number; cpu: number }[] | null = null
+  /**
+   * 描いたコマごとの時間（frameStats 用）。null なら測らない。
+   * level は quality の段階（ベンチマークで描き方を決めていれば -1）、cut はそのコマで下げていた質（motionCuts の印。Q10）
+   */
+  private frameLog: { interval: number; cpu: number; level: number; cut: number }[] | null = null
   private gpuLog: number[] = []
   private timerExt: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null = null
   private pendingQueries: WebGLQuery[] = []
@@ -2425,9 +2428,78 @@ export class Viewer {
       this.pendingQueries.push(q)
     }
     // 前の回も描いていたときだけ、間隔を 1 コマの時間として数える
-    if (interval !== null) this.frameLog!.push({ interval, cpu })
+    if (interval !== null) this.frameLog!.push({ interval, cpu, level: this.benchStage ? -1 : this.quality.level, cut: this.motionCuts() })
     if (this.frameLog!.length > 120) this.frameLog!.shift()
     if (this.gpuLog.length > 120) this.gpuLog.shift()
+  }
+
+  /** 画面に出ている光線の層（陰関数の光線・3D のフラクタル）と、脱出時間の図の数（Q10。動かしている間に質を下げうる層） */
+  private motionLayers(): { rays: number; fractals: number } {
+    let rays = 0
+    for (const g of this.gpu3d.values()) if (g.ready && g.mesh.visible) rays++
+    for (const g of this.des.values()) if (g.ready && g.mesh.visible) rays++
+    let fractals = 0
+    for (const f of this.fractals.values()) if (f.ready && f.mesh.visible) fractals++
+    return { rays, fractals }
+  }
+
+  /**
+   * 今のコマで、止まっているときより下げている質の印（Q10。docs/plan-performance.md）。
+   * 1: 光線の層の光線の回数（RAY_MOVING・DE_MOVING）/ 2: 粗い版 / 4: 画素密度 / 8: 脱出時間の図の画素の中の点（4 → 1）/
+   * 16: 大きな式の光線の層の代わりにメッシュの面（スライダー・再生の間）
+   */
+  private motionCuts(): number {
+    const moving = this.camMoving || this.busy
+    if (!moving) return 0
+    const { rays, fractals } = this.motionLayers()
+    let cut = 0
+    if (rays > 0 && this.motionStage().ray) cut |= 1
+    for (const p of this.plots.values()) {
+      if (p.kind === 'surface' && p.group.children[0] && (p.group.children[0] as THREE.Mesh).geometry !== p.geo) cut |= 2
+    }
+    if (this.renderer.getPixelRatio() < this.basePixelRatio) cut |= 4
+    if (fractals > 0) cut |= 8
+    if (this.busy) for (const g of this.gpu3d.values()) if (g.ready && g.heavy) cut |= 16
+    return cut
+  }
+
+  /**
+   * まだ出していない GPU の層（光線・2D の画素ごと・3D のフラクタル・脱出時間の図）の数。自動の判定（シェーダーの組み立てと時間の測定）は
+   * 計算の返事が揃った後に進むので、掃引（?bench=1&set=samples）はこれが 0 になるのを待ってから回す
+   */
+  benchGpuPending(): number {
+    let n = 0
+    for (const m of [this.gpu3d, this.gpu2d, this.des, this.fractals] as Map<number, { ready: boolean }>[]) for (const g of m.values()) if (!g.ready) n++
+    return n
+  }
+
+  /** 描く所の大きさ（CSS ピクセル。benchCapture に渡す大きさ） */
+  benchViewSize(): { w: number; h: number } {
+    return { w: this.viewW, h: this.viewH }
+  }
+
+  /** 今の場面の、動かしている間の画質の設定・段階の一覧・質を下げうる層の数（?bench=1&set=samples の Q10 の記録） */
+  benchMotionScene() {
+    return { mode: this.quality.mode, stages: [...this.quality.allStages], flat: this.flat, ...this.motionLayers() }
+  }
+
+  /**
+   * カーソルの応答の時間（Q4）: 描く所の真ん中で pickAtScreen（押した所の点を探す。曲面は視線と三角形の交差）を n 回呼んだ時間の中央値（ms）と、
+   * 何かに当たったか
+   */
+  benchPickMs(n = 5): { ms: number; hit: boolean } {
+    const rect = this.renderer.domElement.getBoundingClientRect()
+    const x = rect.left + rect.width / 2
+    const y = rect.top + rect.height / 2
+    const ts: number[] = []
+    let hit = false
+    for (let k = 0; k < n; k++) {
+      const t0 = performance.now()
+      hit = this.pickAtScreen(x, y) !== null
+      ts.push(performance.now() - t0)
+    }
+    ts.sort((a, b) => a - b)
+    return { ms: ts[Math.floor(ts.length / 2)], hit }
   }
 
   /**
@@ -2447,8 +2519,22 @@ export class Viewer {
     for (const p of this.plots.values()) {
       if (p.kind === 'surface' && (p.group.children[0] as THREE.Mesh).geometry !== p.geo) lod = true
     }
+    // 動かしている間の質（Q10）: 段階 0 のコマの割合・下げた質ごとのコマの割合・いちばん下がった段階
+    const n = log.length || 1
+    const share = (bit: number) => log.filter((f) => (f.cut & bit) !== 0).length / n
+    const motion = {
+      stage0: log.filter((f) => f.level <= 0).length / n,
+      cut: log.filter((f) => f.cut !== 0).length / n,
+      ray: share(1),
+      lod: share(2),
+      ratio: share(4),
+      fractal: share(8),
+      meshSwap: share(16),
+      maxLevel: log.reduce((a, f) => Math.max(a, f.level), 0),
+    }
     return {
       frames: log.length,
+      motion,
       median: q(interval, 0.5),
       p95: q(interval, 0.95),
       cpuMedian: q(cpu, 0.5),
