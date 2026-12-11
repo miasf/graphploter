@@ -1177,6 +1177,12 @@ export class Viewer {
   private pickFor: number | null = null
   /** 押した所の結果を受け取る（何も無い所なら null） */
   onPick: ((r: PickResult | null) => void) | null = null
+  /** 利用者が視点を動かし始めたとき（押したまま 5 px より動かした・2 本指・ホイール）。フラクタルの押した点の札を消すため */
+  onUserMove: (() => void) | null = null
+  /** 押した点の印を出しているか */
+  get pickShown(): boolean {
+    return this.pickAt !== null
+  }
   /**
    * マウスで注目する点に乗ったとき（文書 15 の D17。2D で、選んだ行の点の 12 px 以内）。札の文を返す（null なら札を出さない）。
    * null の間（設定が切）は乗った様子を出さない
@@ -1384,6 +1390,20 @@ export class Viewer {
     el.addEventListener('pointercancel', () => {
       pointers = Math.max(0, pointers - 1)
       down = null
+    })
+    // 視点を動かし始めた（ドラッグ・2 本指）: 1 回の操作で 1 回だけ知らせる（ホイールは setupWheel で知らせる）
+    let moving = false
+    let start: { x: number; y: number; id: number } | null = null
+    el.addEventListener('pointerdown', (e) => {
+      moving = false
+      if (pointers <= 1) start = { x: e.clientX, y: e.clientY, id: e.pointerId }
+    })
+    el.addEventListener('pointermove', (e) => {
+      if (moving || pointers === 0) return
+      if (pointers > 1 || (start && start.id === e.pointerId && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 5)) {
+        moving = true
+        this.onUserMove?.()
+      }
     })
   }
 
@@ -1832,6 +1852,7 @@ export class Viewer {
         e.preventDefault()
         e.stopImmediatePropagation() // OrbitControls には渡さない
         if (this.freehand) return // なぞって描く間は拡大しない（文書 4 の E2）
+        this.onUserMove?.()
         // 行・ページ単位のホイールは画素に直す
         const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? this.container.clientHeight || 800 : 1
         let d = e.deltaY * unit

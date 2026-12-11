@@ -207,6 +207,10 @@
       viewer = noDrawViewer()
     }
     viewer.onPick = handlePick
+    // フラクタルの札は、ずらす・拡大を始めたら消す（曲線の札は点に付いていく）
+    viewer.onUserMove = () => {
+      if (fractalPickAt) clearPick()
+    }
     // 3D のフラクタルの押した点（文書 3 の I3）: 画面のスレッドの WASM で光線 1 本
     viewer.deRay = deRay
     viewer.onPoiHover = hoverLabel
@@ -479,6 +483,8 @@
   let pickedId: number | null = null
   /** 押した順の番号（古い計算の結果を捨てる） */
   let pickSeq = 0
+  /** フラクタルの図（脱出時間・ニュートン法・収束・敷き詰め）を押して札を出した所（画面の座標）。視点を動かしたら・同じ所を押したら札を消す */
+  let fractalPickAt: { id: number; x: number; y: number } | null = null
   /** 選んだ行の注目する点を、画面の中で上限（100 個。D13）で切った（札に「多すぎるので途中まで」。相手との交点を切ったときも） */
   let poiCut = false
   /** 選んだ行と相手の行の重なり（最後に届いた注目する点の付けたし。文書 15 の PI4・D14） */
@@ -495,6 +501,7 @@
     poiSliceRepick = null
     poiCut = false
     poiPartnerInfo = []
+    fractalPickAt = null
     viewer?.showPick(null)
   }
 
@@ -744,6 +751,8 @@
       clearPick()
       return
     }
+    const near = fractalPickAt
+    fractalPickAt = null
     // 脱出時間の図（文書 3 の F2）の平面を押した: 座標と、その点の回数（基準の実装を 1 点だけ。画面のスレッドの WASM）
     if (r.fractal) {
       // ジュリア集合の小窓（文書 3 の F4）: マウスは押すたびに固定 ⇄ 追従、指は押した所に固定（ドラッグは固定した点の取っ手で）
@@ -752,8 +761,14 @@
         clearPick()
         return
       }
+      // 札の出ている所の近く（24 px 以内）をもう一度押したら、札を消す（フラクタルの図は面全体が式なので、ほかに消す所が無い）
+      if (near && near.id === item.id && r.screen && viewer?.pickShown && Math.hypot(r.screen[0] - near.x, r.screen[1] - near.y) <= 24) {
+        clearPick()
+        return
+      }
       if (juliaItem?.id === item.id) setJuliaC(item, [r.point[0], r.point[1]])
       const seq = ++pickSeq
+      fractalPickAt = r.screen ? { id: item.id, x: r.screen[0], y: r.screen[1] } : null
       const pt: [number, number, number] = [...r.point]
       pressedPoi = null
       const df = deepFrame
