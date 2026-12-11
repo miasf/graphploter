@@ -231,6 +231,10 @@
     // 2D で画面を動かした・止めたとき: 計算する範囲を決め直す（文書 10 の VW2）
     viewer.onViewRect = onViewRect
     // 描画の土台（WebGL）が失われて戻ったとき: 光線の描き方などは作り直しが要るので、全部の式を描き直す
+    // WebGL の文脈が失われた: 点の数を変えたばかりの IFS の行は、多すぎたかもしれないので前の数に戻す
+    viewer.onContextLost = () => {
+      for (const it of items) if (ifsPrevPoints.has(it.id) && (it.ifsPoints ?? 100_000) > (ifsPrevPoints.get(it.id) ?? 100_000)) ifsFailed(it, 'WebGL の文脈が失われました')
+    }
     viewer.onContextRestored = () => {
       if (loaded) redrawAll(false)
     }
@@ -2863,6 +2867,8 @@
       item.valuePaint = undefined
       // 点の群の軌道を入れる場所が取れない（文書 3 の F5 の決めたこと 3）: 点の数を前の値に戻して、理由を出して頼み直す
       if (/点の(軌道|行き着く根)を入れる場所が取れません/.test(res.error) && iterateFailed(item, res.error.replace(/。点の数を減らしてください$/, ''))) return
+      // IFS の点を入れる場所が取れない（上限は置かない）: 点の数を前の値に戻して、理由を出して頼み直す
+      if (res.error.startsWith('IFS の点を入れる場所が取れません') && ifsFailed(item, res.error)) return
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
@@ -5420,16 +5426,37 @@
     schedule(item, 0)
   }
 
-  /** IFS のカオス・ゲームの点の数を変えたとき（文書 3 の I1。計算し直す） */
+  /** IFS のカオス・ゲームの点の数を変えたとき（文書 3 の I1。計算し直す）。前の値を覚えて、描けなければ戻す */
   function setIfsPoints(item: PlotItem, n: number | undefined) {
+    // 同じ数（欄の change が 2 回来たときなど）なら何もしない（前の値を今の値で上書きしない）
+    if (savedIfsPoints(n) === item.ifsPoints) return
+    ifsPrevPoints.set(item.id, item.ifsPoints)
+    item.ifsNote = undefined
     item.ifsPoints = savedIfsPoints(n)
     schedule(item, 0)
   }
+  /** 点の数を変える前の値（undefined は既定）。入れる場所が取れない・WebGL の文脈が失われたときに戻す */
+  const ifsPrevPoints = new Map<number, number | undefined>()
+  /**
+   * IFS の点を描けなかった（計算エンジンで入れる場所が取れない・WebGL の文脈が失われた）: 点の数を前の値に戻して理由を出す
+   * （上限は置かないので、利用者の機械で取れなかったときだけ戻す。2026-12-11 に利用者が決めた）。戻す値が無い・今と同じなら false
+   */
+  function ifsFailed(item: PlotItem, reason: string): boolean {
+    if (!ifsPrevPoints.has(item.id)) return false
+    const prev = ifsPrevPoints.get(item.id)
+    ifsPrevPoints.delete(item.id)
+    if (prev === item.ifsPoints) return false
+    item.ifsPoints = prev
+    item.error = undefined
+    item.ifsNote = `${reason}。点の数を ${(prev ?? 100_000).toLocaleString()} に戻しました`
+    schedule(item, 0)
+    return true
+  }
 
-  /** 保存した IFS の点の数（1,000〜1,000,000 の整数。既定の 100,000・壊れた値は無し。文書 3 の I1） */
+  /** 保存した IFS の点の数（1 以上の整数。上限は置かない。既定の 100,000・壊れた値は無し。文書 3 の I1） */
   function savedIfsPoints(n: unknown): number | undefined {
     if (typeof n !== 'number' || !Number.isFinite(n)) return undefined
-    const k = Math.min(1_000_000, Math.max(1000, Math.round(n)))
+    const k = Math.max(1, Math.round(n))
     return k === 100_000 ? undefined : k
   }
 

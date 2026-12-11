@@ -614,8 +614,10 @@ export interface PlotItem extends PlotStyle {
   weierstrassPolar?: boolean
   /** 周転円 epicycles(γ, N, τ) を k = 1, −1, 2, −2, … の順に並べるか（文書 4 の E1・D14。無ければ半径の大きい順） */
   epicyclesByK?: boolean
-  /** IFS ifs(f, g, h) のカオス・ゲームの点の数（文書 3 の I1。⚙。1,000〜1,000,000。無ければ既定の 100,000）。保存する */
+  /** IFS ifs(f, g, h) のカオス・ゲームの点の数（文書 3 の I1。⚙。1 以上で上限なし。無ければ既定の 100,000）。保存する */
   ifsPoints?: number
+  /** IFS の点の数を前の値に戻したときの理由（入れる場所が取れない・WebGL の文脈が失われた。保存しない） */
+  ifsNote?: string
   /** 双曲平面の模型（文書 3 の Y0・D10。⚙。'upper' なら上半平面、無ければポアンカレ円板）。保存する */
   hyperbolicModel?: 'upper'
   /** 軌跡の行（文書 6 の L2）で、スライダーを動かしたときの今の点の残像を残すか（⚙。無ければ残す）。保存する */

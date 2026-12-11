@@ -633,6 +633,8 @@ export class Viewer {
       for (const id of this.iterates.keys()) this.onIterateFail?.(id, 'WebGL の文脈が失われました', true)
       // 深い拡大の GPU（文書 3 の K3）: 1 コマの回数の上限を半分にして、戻ったら描き直す
       for (const f of this.fractals.values()) f.deep?.lost()
+      // IFS の点の数（文書 3 の I1。上限なし）など、画面の側で戻すもの
+      this.onContextLost?.()
     })
     this.renderer.domElement.addEventListener('webglcontextrestored', () => {
       this.dirty = true
@@ -5919,6 +5921,8 @@ export class Viewer {
   onGpuFallback: ((id: number, reason: string) => void) | null = null
   /** 描画の土台（WebGL）が失われて、戻ったとき */
   onContextRestored: (() => void) | null = null
+  /** WebGL の文脈が失われたとき（画面が、変えたばかりの点の数を前の値に戻す） */
+  onContextLost: (() => void) | null = null
   private onVisible = () => {
     if (document.visibilityState === 'visible') this.dirty = true
   }
