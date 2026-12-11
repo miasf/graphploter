@@ -198,6 +198,10 @@ fn fingerprint(a: &Arrays) -> u64 {
     h
 }
 
+/// 指紋を作った Windows（MSVC の数学関数）と Linux（glibc）とで、sin・cos・exp などの最後のビットが違う式。
+/// CI（Linux）ではこの行を比べない（2026-12-11。K0 から公開の検査がここで落ちていた）
+const OS_LIBM: &[&str] = &["@epicycles(e^(i t) + 0.2e^(5i t), 3, 1)", "@hpolygon(0, 0.5, 0.5 i)"];
+
 fn golden_path() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/data/k0_bits.txt")
 }
@@ -220,7 +224,9 @@ fn normal_views_keep_bits() {
         return;
     }
     let want = std::fs::read_to_string(golden_path()).unwrap().replace("\r\n", "\n");
-    let bad: Vec<String> = want.lines().zip(text.lines()).filter(|(a, b)| a != b).map(|(a, b)| format!("前: {a}\n今: {b}")).collect();
+    let bad: Vec<String> = want.lines().zip(text.lines())
+        .filter(|(a, b)| a != b && (cfg!(windows) || !OS_LIBM.iter().any(|s| a.ends_with(s))))
+        .map(|(a, b)| format!("前: {a}\n今: {b}")).collect();
     assert!(bad.is_empty() && want.lines().count() == text.lines().count(), "ビットが変わった:\n{}", bad.join("\n"));
 }
 
