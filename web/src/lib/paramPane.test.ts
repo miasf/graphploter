@@ -20,10 +20,24 @@ const free = (params: string[]): Handle => ({ kind: 'free', params, at: [0, 0, 0
 const along = (param: string): Handle => ({ kind: 'along', param, at: [0, 0, 0], curve: new Float64Array() })
 const fixed = (params: string[]): Handle => ({ kind: 'fixed', params, at: [0, 0, 0] })
 
-// ---- 種類: 2.5 の表の PP1 の道（今の計算エンジンの種類の文で確かめた）----
+// ---- 種類: 2.5 の表の PP1・PP4 の道（今の計算エンジンの種類の文で確かめた）----
 for (const k of ['y = f(x)', 'x = f(y)', 'r = f(θ)', '媒介変数表示の曲線', '陰関数の曲線', '不等式の領域（2D）', '数列の階段図（50 回の反復）', '数列の点', '数列の軌道（複素平面）', '分岐図（6409 点）', 'ベクトル場 · 360 本の矢印', '常微分方程式の解曲線'])
   check(`出せる種類: ${k}`, paneKind(k), true)
-for (const k of [undefined, '', 'z = f(x, y)', 'z の値で塗り分け', '脱出時間（z_{n+1} = …）', 'F の定義（z = F(x, y)）', 'j の定義（数列の点）', '3 変数の関数', '複素平面の点', '等角写像 w = z²（格子 17 + 17 本）'])
+// PP4: 流れの絵の画像の層（LIC・FTLE・吸引域）・脱出時間の図・z = f(x, y) の値の塗り分け
+for (const k of [
+  'LIC（筋の長さ 20）とベクトル場 · 原点: 鞍点（τ = 0、Δ = −1、固有値 1, −1）',
+  'LIC（筋の長さ 20）とベクトル場 · 60 本の矢印',
+  'FTLE（近似。格子の幅で差分。T = 10・前向き 最大 0.406）と常微分方程式の解曲線',
+  '吸引域（2 つの行き先: (−1, 0)・(1, 0) の近く。T = 50）と常微分方程式の解曲線',
+  '脱出時間（u の漸化式・300 回まで・次数 2）',
+  '脱出時間（u の漸化式・30 回まで・次数なし）（GPU に移せない関数を使うので、粗い画像で描きます）',
+  'z の値で塗り分け',
+])
+  check(`出せる種類（PP4）: ${k}`, paneKind(k), true)
+for (const k of [undefined, '', 'z = f(x, y)', 'z = f(x, y) の切り口（f = 0）', 'w の値で断面を塗り分け（30 枚）', 'F の定義（z = F(x, y)）', 'j の定義（数列の点）', '3 変数の関数', '3 変数の関数の断面の値', '複素平面の点', '等角写像 w = z²（格子 17 + 17 本）',
+  // 3 次元の場・3 つの状態の断面の流れの絵（本体の切り口の位置に結び付いている）・確かめていないフラクタル
+  'LIC（3 次元の場の断面。筋の長さ 20）とベクトル場', 'FTLE（3 次元の断面。近似。格子の幅で差分。T = 10）と常微分方程式の解曲線', '吸引域（3 次元の断面。2 つの行き先: …）と常微分方程式の解曲線',
+  'ニュートン法（f の根・50 回まで）', '反復の写像（g・40 回まで）'])
   check(`出せない種類: ${k}`, paneKind(k), false)
 
 // ---- 小窓を出す点・束ねた文字 ----
@@ -49,7 +63,7 @@ check('束ねた文字: 重なりなし', boundNames([free(['a', 'b']), along('b
 // ---- 出す場所（placeOf の表）----
 const bound = ['p', 'q']
 const kindOk = 'ベクトル場 · 360 本の矢印'
-const kindNo = 'z の値で塗り分け'
+const kindNo = '3 変数の関数'
 for (const uses of [true, false])
   for (const place of [undefined, 'pane', 'main'] as const)
     for (const ok of [true, false]) {
@@ -66,8 +80,11 @@ check('定義の行は本体', placeOf(row(7, { kind: 'y = f(x)', usedParams: ['
 check('積分の図の行は本体', placeOf(row(8, { kind: 'y = f(x)', usedParams: ['p'], integralOf: 5 }), point, bound), 'main')
 check('種類がまだ分からない行は本体', placeOf(row(9, { usedParams: ['p'], place: 'pane' }), point, bound), 'main')
 check('媒介変数の名前で使う（params）', placeOf(row(10, { kind: '媒介変数表示の曲線', params: ['q'] }), point, bound), 'pane')
-check('流れの絵（LIC）は PP4 まで本体', placeOf(row(11, { kind: kindOk, usedParams: ['p'], field: { draw: 'lic' } }), point, bound), 'main')
-check('吸引域は PP4 まで本体', placeOf(row(12, { kind: '常微分方程式の解曲線', usedParams: ['p'], basin: {} as PlotItem['basin'] }), point, bound), 'main')
+check('流れの絵（LIC）は小窓（PP4）', placeOf(row(11, { kind: 'LIC（筋の長さ 20）とベクトル場', usedParams: ['p'], field: { draw: 'lic' } }), point, bound), 'pane')
+check('吸引域は小窓（PP4）', placeOf(row(12, { kind: '吸引域（2 つの行き先: …。T = 50）と常微分方程式の解曲線', usedParams: ['p'], basin: {} as PlotItem['basin'] }), point, bound), 'pane')
+check('3 次元の断面の LIC は本体', placeOf(row(13, { kind: 'LIC（3 次元の場の断面。筋の長さ 20）とベクトル場', usedParams: ['p'], field: { draw: 'lic' } }), point, bound), 'main')
+check('脱出時間の図は小窓（PP4。定義の行を通して文字を使う）', placeOf(row(14, { kind: '脱出時間（u の漸化式・300 回まで・次数 2）', usedParams: ['p', 'q'] }), point, bound), 'pane')
+check('脱出時間の図でも文字を使わなければ本体', placeOf(row(15, { kind: '脱出時間（z の漸化式・300 回まで・次数 2）', usedParams: [] }), point, bound), 'main')
 // 理由の 1 行
 check('理由: 使うため', placeWhy(row(5, { kind: kindOk, usedParams: ['q', 'c'] }), point, bound).why, '今は小窓（q を使うため）')
 check('理由: 使わないため', placeWhy(row(5, { kind: kindOk, usedParams: ['c'] }), point, bound).why, '今は本体（p, q を使わないため）')
