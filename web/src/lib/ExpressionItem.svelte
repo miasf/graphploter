@@ -140,6 +140,12 @@
     onOdeStart?: (latex: string) => void
     /** 2D 表示か（矢印の数の既定が変わる） */
     flatView?: boolean
+    /** 点の行の ⚙「この点で小窓を動かす」（文書 18 の PP1。動かせる点の行と、入れている行だけ）。note は下の 1 行（今の様子・作れない理由） */
+    paneOption?: { on: boolean; note: string }
+    onPane?: (on: boolean) => void
+    /** 小窓を出す点があるときの、この行の「出す場所」（選んだもの）と今の場所の理由の 1 行（文書 18 の D2） */
+    panePlace?: { choice: 'auto' | 'pane' | 'main'; why: string }
+    onPlace?: (place: 'pane' | 'main' | undefined) => void
     /** 媒介変数が4つ以上の図形の、面を描く所の分割数を変えたとき */
     onLayers: (layers: number) => void
     /** 媒介変数が3つ以上の図形の描き方（⚙ の「描き方」。標本の面・辺だけ・外側の境界）を変えたとき */
@@ -384,6 +390,10 @@
     onOdeInit,
     onOdeStart,
     flatView = false,
+    paneOption,
+    onPane,
+    panePlace,
+    onPlace,
     onLayers,
     onDrawMode,
     onRender,
@@ -3988,6 +3998,32 @@
             色と等高線は面に付いたまま動きません。高さの色と一緒に使うと、塗り分けと曲面が同じものだと分かります
             </p>
           {/if}
+          <!-- パラメータの平面の小窓（文書 18 の PP1）: 共通の項目より後ろ。説明の 1 行は先に高さを取る（入れ切り・場所が変わっても、上の項目は動かない） -->
+          {#if paneOption && onPane}
+            <label class="check">
+              <input type="checkbox" checked={paneOption.on} onchange={(e) => onPane(e.currentTarget.checked)} />
+              この点で小窓を動かす（点が使う文字を使う行を、右下の小窓に出す。点のドラッグ・スライダーで小窓の図が変わる）
+            </label>
+            <p class="hint pane-note">{paneOption.note}</p>
+          {/if}
+          {#if panePlace && onPlace}
+            <div class="sliders">
+              <span class="label">出す場所</span>
+              <select
+                value={panePlace.choice}
+                aria-label="出す場所（小窓・本体）"
+                onchange={(e) => {
+                  const v = e.currentTarget.value
+                  onPlace(v === 'pane' || v === 'main' ? v : undefined)
+                }}
+              >
+                <option value="auto">自動（点の文字を使う行は小窓）</option>
+                <option value="pane">小窓</option>
+                <option value="main">本体</option>
+              </select>
+            </div>
+            <p class="hint pane-note">{panePlace.why}</p>
+          {/if}
         {:else if tab === 'grid'}
           <label class="check">
             <input
@@ -5148,6 +5184,10 @@
     margin: 0;
     font-size: 11px;
     color: var(--muted);
+  }
+  /* 小窓の様子・出す場所の理由（文書 18）: いつも 1 行の高さを取る（空でも・文が変わっても、下の項目が動かない） */
+  .pane-note {
+    min-height: 1lh;
   }
   /* 描き方の説明: どの選び方でも 3 行の高さを取る（切り替えても、下の項目が動かない。docs/ui-layout.md） */
   .draw-hint {
