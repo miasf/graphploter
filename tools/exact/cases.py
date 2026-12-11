@@ -318,6 +318,190 @@ for inp, v, ans in [
 ]:
     add("複素", inp, v, ans)
 
+# 複素関数（文書 8 の CF0）: 複素数の値・極形式の材料・1 の累乗根・留数・留数による実積分・円の経路の複素積分。
+# 問題の値は SymPy で別に求める（値は SymPy の主値、留数は residue、実積分は integrate か 40 桁の数値積分、円の経路は媒介変数の数値積分）
+from sympy.core.function import PoleError
+from sympy import lambdify, Float
+from sympy import arg as _arg, re as _re, im as _im, conjugate as _conj, residue as _residue, tanh as _tanh, Poly as _Poly
+
+_cz = Symbol("z")
+_ct = Symbol("t", real=True)
+
+for inp, v, ans, latex in [
+    ("(1-i)^8", (1 - I) ** 8, Integer(16), None),
+    ("(sqrt(3)+i)^6", (sqrt(3) + I) ** 6, Integer(-64), None),
+    ("((1+i)/(1-i))^5", ((1 + I) / (1 - I)) ** 5, I, None),
+    ("(1+i)^(-4)", (1 + I) ** -4, Rational(-1, 4), None),
+    ("(2+i)(3-i)", (2 + I) * (3 - I), 7 + I, None),
+    ("1/(1+sqrt(3)i)", 1 / (1 + sqrt(3) * I), Rational(1, 4) - sqrt(3) / 4 * I, None),
+    ("(1+i)/(1-sqrt(3)i)", (1 + I) / (1 - sqrt(3) * I), (1 - sqrt(3)) / 4 + (1 + sqrt(3)) / 4 * I, r"\frac{1-\sqrt{3}}{4}+\frac{1+\sqrt{3}}{4}i"),
+    ("abs(1+sqrt(3)i)", Abs(1 + sqrt(3) * I), Integer(2), None),
+    ("arg(-1+i)", _arg(-1 + I), 3 * pi / 4, None),
+    ("arg(-sqrt(3)-i)", _arg(-sqrt(3) - I), -5 * pi / 6, None),
+    ("arg(3+4i)", _arg(3 + 4 * I), atan(Rational(4, 3)), r"\arctan\left(\frac{4}{3}\right)"),
+    ("conj(3+4i)", _conj(3 + 4 * I), 3 - 4 * I, None),
+    ("Re((1+2i)^2)", _re((1 + 2 * I) ** 2), Integer(-3), None),
+    ("Im(1/(1-i))", _im(1 / (1 - I)), Rational(1, 2), None),
+    ("e^(2π i/3)", exp(2 * pi * I / 3), Rational(-1, 2) + sqrt(3) / 2 * I, None),
+    ("e^(1+i π/2)", exp(1 + I * pi / 2), E * I, None),
+    ("Re(e^(1+i))", _re(exp(1 + I)), E * cos(1), r"e\cos 1"),
+    ("ln(i)", log(I), pi / 2 * I, None),
+    ("ln(-2)", log(-2), log(2) + pi * I, None),
+    ("ln(2i)", log(2 * I), log(2) + pi / 2 * I, None),
+    ("ln(1-i)", log(1 - I), log(2) / 2 - pi / 4 * I, r"\frac{\ln 2}{2}-\frac{\pi}{4}i"),
+    ("ln(3+4i)", log(3 + 4 * I), log(5) + I * atan(Rational(4, 3)), r"\ln 5+\arctan\left(\frac{4}{3}\right)i"),
+    ("sqrt(-4)", sqrt(-4), 2 * I, None),
+    ("sqrt(i)", sqrt(I), sqrt(2) / 2 + sqrt(2) / 2 * I, None),
+    ("sqrt(3+4i)", sqrt(3 + 4 * I), 2 + I, None),
+    ("sqrt(-3+4i)", sqrt(-3 + 4 * I), 1 + 2 * I, None),
+    ("sqrt(5-12i)", sqrt(5 - 12 * I), 3 - 2 * I, None),
+    ("(-1)^(1/3)", (-1) ** Rational(1, 3), Rational(1, 2) + sqrt(3) / 2 * I, None),
+    ("(-8)^(1/3)", (-8) ** Rational(1, 3), 1 + sqrt(3) * I, None),
+    ("sin(i)", sin(I), I * sinh(1), r"i\sinh 1"),
+    ("cos(2i)", cos(2 * I), cosh(2), r"\cosh 2"),
+    ("tan(i)", tan(I), I * _tanh(1), r"i\tanh 1"),
+    ("cos(π+i)", cos(pi + I), -cosh(1), r"-\cosh 1"),
+    ("sin(π/2-i)", sin(pi / 2 - I), cosh(1), r"\cosh 1"),
+    ("sinh(i π/2)", sinh(I * pi / 2), I, None),
+    ("cosh(i π/3)", cosh(I * pi / 3), Rational(1, 2), None),
+]:
+    add("複素", inp, v, ans, latex=latex)
+
+
+def zroots_case(inp, eq, roots, latex, mark="目標"):
+    """z の方程式の複素数の解: roots が全部、方程式を満たし、相異なる解の数が多項式の次数の数（重なりを除く）と同じ"""
+    p = _Poly((eq.lhs - eq.rhs).expand(), _cz)
+    want = p.sqf_part().degree() if p.degree() > 0 else 0
+    for r in roots:
+        val = complex(N(p.as_expr().subs(_cz, r), 40))
+        if abs(val) > 1e-30:
+            raise AssertionError(f"{inp}: {r} は解でない（{val}）")
+    if len(set(complex(N(r, 30)) for r in roots)) != want:
+        raise AssertionError(f"{inp}: 解の数が {want} でない")
+    CASES.append(("複素", inp, latex, "-", "自作", mark))
+
+
+from sympy import Eq as _Eq
+for inp, eq, roots, latex in [
+    ("z^3=1", _Eq(_cz**3, 1), [1, Rational(-1, 2) + sqrt(3) / 2 * I, Rational(-1, 2) - sqrt(3) / 2 * I], r"z=1,\ -\frac{1}{2}\pm \frac{\sqrt{3}}{2}i"),
+    ("z^4=1", _Eq(_cz**4, 1), [1, -1, I, -I], r"z=\pm 1,\ \pm i"),
+    ("z^4=-1", _Eq(_cz**4, -1), [s1 * sqrt(2) / 2 + s2 * sqrt(2) / 2 * I for s1 in (1, -1) for s2 in (1, -1)],
+     r"z=\frac{\sqrt{2}}{2}\pm \frac{\sqrt{2}}{2}i,\ -\frac{\sqrt{2}}{2}\pm \frac{\sqrt{2}}{2}i"),
+    ("z^6=1", _Eq(_cz**6, 1), [1, -1] + [s1 * Rational(1, 2) + s2 * sqrt(3) / 2 * I for s1 in (1, -1) for s2 in (1, -1)],
+     r"z=\pm 1,\ \frac{1}{2}\pm \frac{\sqrt{3}}{2}i,\ -\frac{1}{2}\pm \frac{\sqrt{3}}{2}i"),
+    ("z^5=1", _Eq(_cz**5, 1), [exp(2 * pi * I * k_ / 5).expand(complex=True) for k_ in range(5)],
+     r"z=1,\ \frac{\sqrt{5}-1}{4}\pm \frac{\sqrt{10+2\sqrt{5}}}{4}i,\ -\frac{1+\sqrt{5}}{4}\pm \frac{\sqrt{10-2\sqrt{5}}}{4}i"),
+    ("z^2=i", _Eq(_cz**2, I), [sqrt(2) / 2 + sqrt(2) / 2 * I, -sqrt(2) / 2 - sqrt(2) / 2 * I], r"z=\pm\left(\frac{\sqrt{2}}{2}+\frac{\sqrt{2}}{2}i\right)"),
+    ("z^3=-8", _Eq(_cz**3, -8), [-2, 1 + sqrt(3) * I, 1 - sqrt(3) * I], r"z=-2,\ 1\pm \sqrt{3}i"),
+    ("z^3=i", _Eq(_cz**3, I), [sqrt(3) / 2 + I / 2, -sqrt(3) / 2 + I / 2, -I], r"z=\frac{\sqrt{3}}{2}+\frac{1}{2}i,\ -\frac{\sqrt{3}}{2}+\frac{1}{2}i,\ -i"),
+    ("z^2+z+1=0", _Eq(_cz**2 + _cz + 1, 0), [Rational(-1, 2) + sqrt(3) / 2 * I, Rational(-1, 2) - sqrt(3) / 2 * I], r"z=-\frac{1}{2}\pm \frac{\sqrt{3}}{2}i"),
+    ("z^2-2z+2=0", _Eq(_cz**2 - 2 * _cz + 2, 0), [1 + I, 1 - I], r"z=1\pm i"),
+    ("z^2+4=0", _Eq(_cz**2 + 4, 0), [2 * I, -2 * I], r"z=\pm 2i"),
+    ("z^4+4=0", _Eq(_cz**4 + 4, 0), [1 + I, 1 - I, -1 + I, -1 - I], r"z=1\pm i,\ -1\pm i"),
+    ("(z^2+1)(z-2)=0", _Eq((_cz**2 + 1) * (_cz - 2), 0), [2, I, -I], r"z=2,\ \pm i"),
+    ("z^2+2i z-2=0", _Eq(_cz**2 + 2 * I * _cz - 2, 0), [1 - I, -1 - I], r"z=1-i,\ -1-i"),
+]:
+    zroots_case(inp, eq, roots, latex)
+
+def circle_integral(f, c, r):
+    """円 |z − c| = r（正の向き）の上の ∮ f dz を、媒介変数 z = c + r e^{it} の 40 桁の数値積分で"""
+    g = f.subs(_cz, c + r * exp(I * _ct)) * I * r * exp(I * _ct)
+    return Integral(g, (_ct, 0, 2 * pi))
+
+
+def residue_value(f, a):
+    """SymPy の residue。真性特異点（e^{1/z}）で使えなければ、半径 1/2 の円の数値積分 / 2πi（ほかの特異点が 1/2 より遠いものだけ）"""
+    try:
+        return _residue(f, _cz, a)
+    except (NotImplementedError, PoleError):
+        return circle_integral(f, a, Rational(1, 2)) / (2 * pi * I)
+
+
+# 留数 Res_{z=a} f（`@res(z, a) f`。文書 6 の Z3 の書き方）
+for inp, f, a, ans, latex in [
+    ("@res(z,i) 1/(z^2+1)", 1 / (_cz**2 + 1), I, -I / 2, None),
+    ("@res(z,-i) 1/(z^2+1)", 1 / (_cz**2 + 1), -I, I / 2, None),
+    ("@res(z,0) e^z/z^3", exp(_cz) / _cz**3, 0, Rational(1, 2), None),
+    ("@res(z,0) 1/(z(z-1))", 1 / (_cz * (_cz - 1)), 0, Integer(-1), None),
+    ("@res(z,1) z/((z-1)(z-2))", _cz / ((_cz - 1) * (_cz - 2)), 1, Integer(-1), None),
+    ("@res(z,0) sin(z)/z^4", sin(_cz) / _cz**4, 0, Rational(-1, 6), None),
+    ("@res(z,0) cos(z)/z^3", cos(_cz) / _cz**3, 0, Rational(-1, 2), None),
+    ("@res(z,0) 1/sin(z)", 1 / sin(_cz), 0, Integer(1), None),
+    ("@res(z,π) 1/sin(z)", 1 / sin(_cz), pi, Integer(-1), None),
+    ("@res(z,0) cot(z)", cos(_cz) / sin(_cz), 0, Integer(1), None),
+    ("@res(z,0) e^(1/z)", exp(1 / _cz), 0, Integer(1), None),
+    ("@res(z,0) z^2 sin(1/z)", _cz**2 * sin(1 / _cz), 0, Rational(-1, 6), None),
+    ("@res(z,1) e^z/(z-1)^2", exp(_cz) / (_cz - 1) ** 2, 1, E, None),
+    ("@res(z,2i) 1/(z^2+4)", 1 / (_cz**2 + 4), 2 * I, -I / 4, None),
+    ("@res(z,i) 1/(z^2+1)^2", 1 / (_cz**2 + 1) ** 2, I, -I / 4, None),
+    ("@res(z,1) 1/(z^3-1)", 1 / (_cz**3 - 1), 1, Rational(1, 3), None),
+    ("@res(z,0) 1/(z^2(z+1))", 1 / (_cz**2 * (_cz + 1)), 0, Integer(-1), None),
+    ("@res(z,-1) z^2/(z+1)^3", _cz**2 / (_cz + 1) ** 3, -1, Integer(1), None),
+    ("@res(z,0) 1/(z^2 sin(z))", 1 / (_cz**2 * sin(_cz)), 0, Rational(1, 6), None),
+    ("@res(z,0) 1/(e^z-1)", 1 / (exp(_cz) - 1), 0, Integer(1), None),
+    ("@res(z,i π) 1/(e^z+1)", 1 / (exp(_cz) + 1), I * pi, Integer(-1), None),
+    ("@res(z,e^(iπ/4)) 1/(z^4+1)", 1 / (_cz**4 + 1), exp(I * pi / 4), -sqrt(2) / 8 - sqrt(2) / 8 * I, None),
+    ("@res(z,1) 1/(z^2+1)", 1 / (_cz**2 + 1), 1, Integer(0), None),
+    # 今の道の数値の留数が、極のそばの桁落ち（1 − cos z）で求まらない（照らし合わせの相手が無い）
+    ("@res(z,0) z/(1-cos(z))", _cz / (1 - cos(_cz)), 0, Integer(2), None),
+]:
+    add("複素", inp, residue_value(f, a), ans, latex=latex)
+
+def fourier_value(f, lo, hi, omega):
+    """∫ f dx（無限の区間で振動）: SymPy の integrate が閉じた形を出せなければ、mpmath の quadosc（45 桁）"""
+    v = integrate(f, (x, lo, hi))
+    if not v.has(Integral):
+        return v
+    import mpmath
+    with mpmath.workdps(45):
+        g = lambdify(x, f, "mpmath")
+        w = mpmath.quadosc(g, [mpmath.mpf(0) if lo == 0 else -mpmath.inf, mpmath.inf], omega=omega)
+    return Float(w, 40)
+
+
+# 留数による実積分（ジョルダンの補題・実軸の上の正則な点の主値・z = e^{iθ}）
+for inp, f, lo, hi, ans, latex in [
+    ("@int(x,-∞,∞) cos(2x)/(x^2+1)", cos(2 * x) / (x**2 + 1), -oo, oo, pi * exp(-2), r"\frac{\pi}{e^{2}}"),
+    ("@int(x,-∞,∞) x sin(x)/(x^2+1)", x * sin(x) / (x**2 + 1), -oo, oo, pi / E, r"\frac{\pi}{e}"),
+    ("@int(x,-∞,∞) cos(x)/(x^2+4)", cos(x) / (x**2 + 4), -oo, oo, pi * exp(-2) / 2, r"\frac{\pi}{2e^{2}}"),
+    ("@int(x,-∞,∞) cos(x)/(x^2+1)^2", cos(x) / (x**2 + 1) ** 2, -oo, oo, pi / E, r"\frac{\pi}{e}"),
+    ("@int(x,-∞,∞) x sin(2x)/(x^2+9)", x * sin(2 * x) / (x**2 + 9), -oo, oo, pi * exp(-6), r"\frac{\pi}{e^{6}}"),
+    ("@int(x,-∞,∞) cos(3x)/(x^2+2x+5)", cos(3 * x) / (x**2 + 2 * x + 5), -oo, oo, pi * cos(3) * exp(-6) / 2, r"\frac{\pi\cos 3}{2e^{6}}"),
+    ("@int(x,-∞,∞) sin(x)/x", sin(x) / x, -oo, oo, pi, None),
+    ("@int(x,0,∞) cos(x)/(x^2+1)", cos(x) / (x**2 + 1), 0, oo, pi / (2 * E), r"\frac{\pi}{2e}"),
+    ("@int(x,0,∞) x sin(x)/(x^2+1)", x * sin(x) / (x**2 + 1), 0, oo, pi / (2 * E), r"\frac{\pi}{2e}"),
+    ("@int(x,0,∞) cos(2x)/(x^2+4)", cos(2 * x) / (x**2 + 4), 0, oo, pi * exp(-4) / 4, r"\frac{\pi}{4e^{4}}"),
+]:
+    add("複素", inp, fourier_value(f, lo, hi, 3 if "3x" in inp else (2 if "2x" in inp else 1)), ans, latex=latex)
+for inp, f, lo, hi, ans, latex in [
+    ("@int(x,0,2π) 1/(5-4sin(x))", 1 / (5 - 4 * sin(x)), 0, 2 * pi, 2 * pi / 3, None),
+    ("@int(x,0,2π) cos(2x)/(5-4cos(x))", cos(2 * x) / (5 - 4 * cos(x)), 0, 2 * pi, pi / 6, None),
+    ("@int(x,0,2π) sin(x)^2/(5+4cos(x))", sin(x) ** 2 / (5 + 4 * cos(x)), 0, 2 * pi, pi / 4, None),
+    ("@int(x,0,2π) 1/(2+sin(x))^2", 1 / (2 + sin(x)) ** 2, 0, 2 * pi, 4 * sqrt(3) * pi / 9, r"\frac{4\sqrt{3}\pi}{9}"),
+    ("@int(x,0,2π) 1/(1+sin(x)^2)", 1 / (1 + sin(x) ** 2), 0, 2 * pi, sqrt(2) * pi, r"\sqrt{2}\pi"),
+    ("@int(x,0,2π) 1/(3-2cos(x)+sin(x))", 1 / (3 - 2 * cos(x) + sin(x)), 0, 2 * pi, pi, None),
+    ("@int(x,0,2π) cos(x)^2/(2-cos(x))", cos(x) ** 2 / (2 - cos(x)), 0, 2 * pi, 8 * sqrt(3) * pi / 3 - 4 * pi, r"\frac{8\sqrt{3}\pi}{3}-4\pi"),
+    ("@int(x,0,2π) 1/(5-3sin(x))^2", 1 / (5 - 3 * sin(x)) ** 2, 0, 2 * pi, 5 * pi / 32, None),
+    ("@int(x,-π,π) 1/(2-cos(x))", 1 / (2 - cos(x)), -pi, pi, 2 * sqrt(3) * pi / 3, r"\frac{2\sqrt{3}\pi}{3}"),
+]:
+    add("複素", inp, Integral(f, (x, lo, hi)), ans, latex=latex)
+
+
+# 円の経路の複素積分（文書 6 の Z0〜Z4 の書き方。`@intset((z),abs(z − c)=r; {d_z}) f`）
+for inp, f, c, r, ans, latex in [
+    ("@intset((z),abs(z)=1; {d_z})(1/z)", 1 / _cz, 0, 1, 2 * pi * I, None),
+    ("@intset((z),abs(z)=2; {d_z})(e^z/(z-1))", exp(_cz) / (_cz - 1), 0, 2, 2 * pi * E * I, r"2\pi ei"),
+    ("@intset((z),abs(z)=2; {d_z})(1/(z^2+1))", 1 / (_cz**2 + 1), 0, 2, Integer(0), None),
+    ("@intset((z),abs(z-i)=1; {d_z})(1/(z^2+1))", 1 / (_cz**2 + 1), I, 1, pi, None),
+    ("@intset((z),abs(z)=4; {d_z})(1/sin(z))", 1 / sin(_cz), 0, 4, -2 * pi * I, None),
+    ("@intset((z),abs(z)=1; {d_z})(e^z/z^3)", exp(_cz) / _cz**3, 0, 1, pi * I, None),
+    ("@intset((z),abs(z)=3; {d_z})(z/((z-1)(z-2)))", _cz / ((_cz - 1) * (_cz - 2)), 0, 3, 2 * pi * I, None),
+    ("@intset((z),abs(z)=1; {d_z})(cos(z)/z)", cos(_cz) / _cz, 0, 1, 2 * pi * I, None),
+    ("@intset((z),abs(z)=2; {d_z})(1/(z^2(z-1)))", 1 / (_cz**2 * (_cz - 1)), 0, 2, Integer(0), None),
+    ("@intset((z),abs(z)=1; {d_z})(e^(1/z))", exp(1 / _cz), 0, 1, 2 * pi * I, None),
+]:
+    add("複素", inp, circle_integral(f, c, r), ans, latex=latex)
+
 # 離散: 整数
 for m in (10, 15, 20, 25, 30):
     add("離散", f"{m}!", factorial(m))

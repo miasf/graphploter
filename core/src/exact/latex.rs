@@ -303,10 +303,27 @@ pub fn to_latex(t: &Term, style: &Style) -> String {
                 "i".to_string()
             } else if im == Term::int(-1) {
                 "-i".to_string()
+            } else if matches!(im, Term::Add(_)) && top_level_sum(&real_number(&im, style)) {
+                // 虚部が和の形で書かれる（2 + √3）なら括弧に入れる（2+\sqrt{3}i は 2 + √3 i と読める。文書 8 の CF0）。
+                // 1 つの分数（\frac{1+\sqrt{3}}{4}）なら括弧は要らない。先頭が負なら − を外に出す
+                let body = real_number(&im, style);
+                match body.strip_prefix('-') {
+                    Some(_) => format!("-\\left({}\\right)i", real_number(&super::term::neg(im.clone()), style)),
+                    None => format!("\\left({body}\\right)i"),
+                }
             } else {
                 let body = real_number(&im, style);
                 let sp = if needs_space(&body, "i") { " " } else { "" };
-                format!("{body}{sp}i")
+                // 数を引数にした関数で終わる（\sinh 1）なら、\sinh 1i と読めないよう i を前に（i\sinh 1。文書 8 の CF0）
+                let head = body.trim_end_matches(|c: char| c.is_ascii_digit());
+                if head.len() < body.len() && needs_space(head.trim_end(), "i") {
+                    match body.strip_prefix('-') {
+                        Some(b) => format!("-i{b}"),
+                        None => format!("i{body}"),
+                    }
+                } else {
+                    format!("{body}{sp}i")
+                }
             };
             if !s.is_empty() && !it.starts_with('-') {
                 s.push('+');
@@ -316,6 +333,20 @@ pub fn to_latex(t: &Term, style: &Style) -> String {
         }
     }
     generic(t, style)
+}
+
+/// 書いた式の一番外（{} の外）に + か −（先頭の符号は除く）があるか（虚部を括弧に入れるかの判定）
+fn top_level_sum(s: &str) -> bool {
+    let mut depth = 0i32;
+    for (k, c) in s.char_indices() {
+        match c {
+            '{' => depth += 1,
+            '}' => depth -= 1,
+            '+' | '-' if depth == 0 && k > 0 => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 fn func_latex(f: Func) -> String {

@@ -62,7 +62,8 @@ fn inverse_compositions() {
     assert_eq!(found("cos(arcsin(1/3))"), r"\frac{2\sqrt{2}}{3}");
     assert_eq!(found("tan(arccos(1/3))"), r"2\sqrt{2}");
     assert_eq!(found("sin(arctan(2))"), r"\frac{2\sqrt{5}}{5}");
-    assert_eq!(found("ln(e^(i·4))"), r"4-2\pi i");
+    // 虚部が和なので括弧（前は 4-2\pi i と書いて 4 − 2πi と読めた。文書 8 の CF0）
+    assert_eq!(found("ln(e^(i·4))"), r"\left(4-2\pi\right)i");
 }
 
 #[test]
