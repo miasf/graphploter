@@ -24,7 +24,7 @@
 
 | ステップ | 状態 | メモ（計画との違い） |
 |---|---|---|
-| LX0 | 済み（2026-12-11。ブランチ lx0。`core/tests/linear_map.rs` 9 本（時間の 1 本は `--features timing`）） | `Kind` は中に数を持つ形にした（`Rotation { angle, axis }`・`Reflection { normal }`・`RotationScale`・`LowRank(r)`。`RankOne` は `LowRank(1)`）。`Analysis` に `matrix` を足した。潰れる $s$ は `collapse_of(因子)`（`analyze` は 1 段として埋める）。種類の文は表から少し変えた: $0 < k < 1$ は「$k$ 倍の縮小」、3D の $kI$（$k < 0$）は「原点についての点対称」、対角は「x 軸の向きへ 2 倍、y 軸の向きへ 3 倍」、射影は「x 軸への直交射影」「x 軸への射影（直線 y = −x に沿って）」、せん断は「せん断（x 軸の向きにずらす）」、対称は「対称（直交する向き (1, 1) へ 3 倍、(1, −1) へ 1 倍）」。`Matrix::eigenvalues` に止め方（多項式の値が丸め誤差の程度）と重根の磨き（(k−1) 回微分のニュートン法）を足した（重根で 2000 回回り `analyze` が 0.14 ms だった → 0.1 ms 以内）。`singular_values` は `svd().s`（min(行, 列) 個） |
+| LX0 | 済み（2026-12-11。0a8b5e3（ブランチ lx0）。`core/tests/linear_map.rs` 9 本（時間の 1 本は `--features timing`）） | `Kind` は中に数を持つ形にした（`Rotation { angle, axis }`・`Reflection { normal }`・`RotationScale`・`LowRank(r)`。`RankOne` は `LowRank(1)`）。`Analysis` に `matrix` を足した。潰れる $s$ は `collapse_of(因子)`（`analyze` は 1 段として埋める）。種類の文は表から少し変えた: $0 < k < 1$ は「$k$ 倍の縮小」、3D の $kI$（$k < 0$）は「原点についての点対称」、対角は「x 軸の向きへ 2 倍、y 軸の向きへ 3 倍」、射影は「x 軸への直交射影」「x 軸への射影（直線 y = −x に沿って）」、せん断は「せん断（x 軸の向きにずらす）」、対称は「対称（直交する向き (1, 1) へ 3 倍、(1, −1) へ 1 倍）」。`Matrix::eigenvalues` に止め方（多項式の値が丸め誤差の程度）と重根の磨き（(k−1) 回微分のニュートン法）を足した（重根で 2000 回回り `analyze` が 0.14 ms だった → 0.1 ms 以内）。`singular_values` は `svd().s`（min(行, 列) 個） |
 | LX1 | まだ | |
 | LX2 | まだ | |
 | LX3 | まだ | |
