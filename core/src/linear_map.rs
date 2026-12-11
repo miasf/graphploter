@@ -1,0 +1,512 @@
+//! 線形写像の図の数値の土台（文書 14 `docs/plan-linear-maps.md` の LX0）。
+//!
+//! 行列の式から「鍵の行列」（$3 \times 3$ にそろえた行列。2.2）を作り、図と文に要る数
+//! （行列式・階数・種類の名前・固有値と固有ベクトル・特異値分解・核と像・途中で潰れる $s$）を 1 か所で求める。
+//! 図（部品）と記法 `\vec{x}\mapsto A\vec{x}` は LX1、合成の段への分け方は LX7、回転として動かす道は LX9
+
+use crate::equation::{coord_name, det_text, equation_text, format_number, matrix_label, nice_vector, rank_note, vector_text};
+use crate::eval::Params;
+use crate::linalg::{orthonormalize, Matrix, RankHow, Svd};
+use crate::parser::Expr;
+
+/// 鍵の行列（$3 \times 3$ を行ごと）。$2 \times 2$ の $A$ は左上に入れ、右下は 1（$z$ はそのまま）。
+/// 正方でない行列（LX6）は足りない所を 0 で埋める
+pub type Key = [f64; 9];
+
+/// 単位行列の鍵（$K_0$）
+pub const IDENTITY: Key = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0];
+
+/// 線形写像の行の行列（段に分けたもの）
+#[derive(Debug, Clone, PartialEq)]
+pub struct LinearMap {
+    /// 元の行列の大きさ（2 か 3）
+    pub rows: usize,
+    pub cols: usize,
+    /// 写す順（右の因子から）。段が 1 つなら 1 個
+    pub factors: Vec<Matrix>,
+    /// $K_1, \dots, K_k$（$K_j = M_j \cdots M_1$。$K_0 = I$ は入れない）
+    pub keys: Vec<Key>,
+    /// 段ごとの「回転として」の数（D2。LX9 で埋める。LX0 では全部 None）
+    pub turns: Vec<Option<Turn>>,
+    /// 説明に出す名前（「A」「A B」）
+    pub label: String,
+}
+
+/// 段の「回転として」動かす道の数（極分解 $M = QS$。LX9）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Turn {
+    /// 回す角（ラジアン）
+    pub angle: f64,
+    /// 回す軸（2D は (0, 0, 1)）
+    pub axis: [f64; 3],
+    /// $S$（対称で正定値）
+    pub stretch: Key,
+    /// 自動で回転として動かすか
+    pub auto: bool,
+}
+
+/// 固有値 1 つと、実数なら固有空間の正規直交基底
+#[derive(Debug, Clone, PartialEq)]
+pub struct EigenDir {
+    pub re: f64,
+    pub im: f64,
+    pub mult: usize,
+    /// 実数の固有値だけ（固有空間の正規直交基底。3 成分にそろえる）
+    pub vectors: Vec<[f64; 3]>,
+}
+
+/// 行列の種類（説明に出す名前。[`kind_text`]）
+#[derive(Debug, Clone, PartialEq)]
+pub enum Kind {
+    /// 全部 0
+    Zero,
+    /// 単位行列
+    Identity,
+    /// $kI$
+    Scale(f64),
+    /// 回転（角は度。2D は $(-180, 180]$、3D は $[0, 180]$。軸は 2D では (0, 0, 1)）
+    Rotation { angle: f64, axis: [f64; 3] },
+    /// 鏡映。`normal` は鏡の直線（2D）・平面（3D）の単位法線
+    Reflection { normal: [f64; 3] },
+    /// 回転 `angle`（度）と `scale` 倍（2D だけ）
+    RotationScale { angle: f64, scale: f64 },
+    /// 射影（$A^2 = A$、階数 1。2D だけ）
+    Projection { orthogonal: bool },
+    /// 階数が落ちた（2D の階数 1、3D の階数 1・2）
+    LowRank(usize),
+    /// 対角（軸の向きへの拡大・縮小）
+    Axes,
+    /// せん断（$(A - I)^2 = 0$。2D だけ）
+    Shear,
+    /// 対称（直交する向きへの拡大・縮小）
+    Symmetric,
+    /// そのほか（名前なし）
+    General,
+}
+
+/// 行列から読める数（[`analyze`]）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Analysis {
+    /// 調べた行列（合成では全部掛けた行列）
+    pub matrix: Matrix,
+    /// 行列式（正方のときだけ。成分が有限桁の小数なら正確な値）
+    pub det: Option<f64>,
+    /// 階数と、その決め方（`reduce_judged`。`@rank` の行と同じ）
+    pub rank: usize,
+    pub rank_how: RankHow,
+    pub kind: Kind,
+    /// 固有値（正方のときだけ。`Matrix::eigenvalues` の順）
+    pub eigen: Vec<EigenDir>,
+    pub svd: Svd,
+    /// 核・像の正規直交基底（3 成分にそろえる）
+    pub kernel: Vec<[f64; 3]>,
+    pub image: Vec<[f64; 3]>,
+    /// まっすぐの道で途中で潰れる $s$（小さい順。[`collapse_of`]）
+    pub collapse: Vec<f64>,
+}
+
+/// 式の下に出す止まった文（2.4・D5）
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Texts {
+    /// 種類の名前（名前が無ければ空）
+    pub kind: String,
+    /// 「det A = 3 · 階数 2（単射・全射）」
+    pub det_rank: String,
+    /// 「固有値 1, 3」
+    pub eigen: String,
+    /// 「特異値 3, 1」
+    pub singular: String,
+}
+
+/// 行列 → 鍵
+pub fn key_of(m: &Matrix) -> Key {
+    let mut k = [0.0; 9];
+    for i in 0..m.rows.min(3) {
+        for j in 0..m.cols.min(3) {
+            k[i * 3 + j] = m.at(i, j);
+        }
+    }
+    if m.rows == 2 && m.cols == 2 {
+        k[8] = 1.0;
+    }
+    k
+}
+
+/// 鍵の積 $AB$
+pub fn mul_key(a: &Key, b: &Key) -> Key {
+    let mut c = [0.0; 9];
+    for i in 0..3 {
+        for j in 0..3 {
+            c[i * 3 + j] = (0..3).map(|l| a[i * 3 + l] * b[l * 3 + j]).sum();
+        }
+    }
+    c
+}
+
+/// 鍵の行列式
+pub fn det3(k: &Key) -> f64 {
+    k[0] * (k[4] * k[8] - k[5] * k[7]) - k[1] * (k[3] * k[8] - k[5] * k[6]) + k[2] * (k[3] * k[7] - k[4] * k[6])
+}
+
+/// 因子（写す順）から鍵 $K_j = M_j \cdots M_1$
+pub fn keys_of(factors: &[Matrix]) -> Vec<Key> {
+    let mut acc = IDENTITY;
+    factors
+        .iter()
+        .map(|m| {
+            acc = mul_key(&key_of(m), &acc);
+            acc
+        })
+        .collect()
+}
+
+/// まっすぐの道の $K(s)$。$s$ は $[0, k]$ に丸める。$j = \lfloor s\rfloor$、$\tau = s - j$ で $(1 - \tau)K_j + \tau K_{j+1}$（$K_0 = I$）
+pub fn key_at(keys: &[Key], s: f64) -> Key {
+    let k = keys.len();
+    if k == 0 {
+        return IDENTITY;
+    }
+    let s = if s.is_nan() { k as f64 } else { s.clamp(0.0, k as f64) };
+    let j = (s.floor() as usize).min(k - 1);
+    let tau = s - j as f64;
+    let prev = if j == 0 { IDENTITY } else { keys[j - 1] };
+    let next = keys[j];
+    std::array::from_fn(|i| (1.0 - tau) * prev[i] + tau * next[i])
+}
+
+/// $\det K(s)$（まっすぐの道）
+pub fn det_at(keys: &[Key], s: f64) -> f64 {
+    det3(&key_at(keys, s))
+}
+
+/// 行列の式（展開すると数の行列になるもの）から線形写像を作る。使った名前は報告されるので、成分のスライダーを動かすと行が描き直される。
+/// `staged`（因子ごとに段に分ける）は LX7。今は因子 1 つ
+pub fn from_expr(e: &Expr, params: &Params, staged: bool) -> Result<LinearMap, String> {
+    let _ = staged;
+    let label = matrix_label(e);
+    let Some((rows, cols, items)) = crate::expand::matrix_value(e, params)? else {
+        return Err(format!("線形写像の図には行列を書いてください（{label} は行列ではありません）"));
+    };
+    crate::expand::note_names(&items);
+    if rows != cols || !(2..=3).contains(&rows) {
+        return Err(format!("線形写像の図は 2×2・3×3 の行列で描けます（今は {rows}×{cols}）"));
+    }
+    let Some(a) = crate::expand::numbers(&items, params) else {
+        return Err(format!("線形写像 {label} の行列の成分は、数とパラメータだけで書いてください"));
+    };
+    let m = Matrix::new(rows, cols, a);
+    let factors = vec![m];
+    let keys = keys_of(&factors);
+    Ok(LinearMap { rows, cols, turns: vec![None; factors.len()], factors, keys, label })
+}
+
+/// 3 成分にそろえる
+fn pad3(v: &[f64]) -> [f64; 3] {
+    std::array::from_fn(|i| v.get(i).copied().unwrap_or(0.0))
+}
+
+/// 正方行列の行列式（浮動小数点）
+fn det_float(m: &Matrix) -> f64 {
+    match m.rows {
+        1 => m.a[0],
+        2 => m.a[0] * m.a[3] - m.a[1] * m.a[2],
+        3 => det3(&key_of(m)),
+        n => {
+            let c = m.char_poly();
+            if n % 2 == 0 { c[0] } else { -c[0] }
+        }
+    }
+}
+
+/// まっすぐの道で潰れる $s$（段をまたいで小さい順）。段 $j$（1 から）の因子 $M$ の実数の固有値 $\lambda \le 0$ ごとに
+/// $s^\ast = j - 1 + 1/(1 - \lambda)$。$10^{-9}$ 以内の重なりは 1 つにまとめる。
+/// 正方でない因子は、鍵（0 で埋めた $3 \times 3$）の固有値で決める
+pub fn collapse_of(factors: &[Matrix]) -> Vec<f64> {
+    let mut out: Vec<f64> = Vec::new();
+    for (j, m) in factors.iter().enumerate() {
+        let ev = if m.rows == m.cols { m.eigenvalues() } else { Matrix::new(3, 3, key_of(m).to_vec()).eigenvalues() };
+        out.extend(collapse_stage(j, ev.iter().map(|e| (e.re, e.im))));
+    }
+    out.sort_by(f64::total_cmp);
+    out.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+    out
+}
+
+/// 段 j（0 から）の、潰れる s（固有値 (実部, 虚部) から）
+fn collapse_stage(j: usize, ev: impl Iterator<Item = (f64, f64)>) -> Vec<f64> {
+    let mut out: Vec<f64> = ev.filter(|&(re, im)| im == 0.0 && re <= 0.0).map(|(re, _)| j as f64 + 1.0 / (1.0 - re)).collect();
+    out.sort_by(f64::total_cmp);
+    out.dedup_by(|a, b| (*a - *b).abs() <= 1e-9);
+    out
+}
+
+/// 行列から読める数を求める（合成では、全部掛けた行列を渡す。潰れる $s$ は、この行列 1 段として求める）
+pub fn analyze(m: &Matrix) -> Analysis {
+    let square = m.rows == m.cols;
+    let det = square.then(|| crate::linalg::exact_det(&m.a, m.rows).unwrap_or_else(|| det_float(m)));
+    let (red, rank_how) = m.reduce_judged();
+    let rank = red.pivots.len();
+    let kernel = orthonormalize(m.null_basis_of(&red)).iter().map(|v| pad3(v)).collect();
+    let image = orthonormalize(m.pivot_columns_of(&red)).iter().map(|v| pad3(v)).collect();
+    let eigen: Vec<EigenDir> = if square {
+        m.eigenvalues()
+            .into_iter()
+            .map(|e| {
+                // 実数の固有値の固有空間（`@eig` の行と同じしきい値）
+                let vectors = if e.im == 0.0 { orthonormalize(m.shifted(e.re).null_space_basis_tol(1e-7)).iter().map(|v| pad3(v)).collect() } else { Vec::new() };
+                EigenDir { re: e.re, im: e.im, mult: e.mult, vectors }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let svd = m.svd();
+    // 固有値をもう一度求めない（正方でなければ鍵の固有値。LX6）
+    let collapse = if square { collapse_stage(0, eigen.iter().map(|e| (e.re, e.im))) } else { collapse_of(std::slice::from_ref(m)) };
+    let mut a = Analysis { matrix: m.clone(), det, rank, rank_how, kind: Kind::General, eigen, svd, kernel, image, collapse };
+    a.kind = kind_of(&a);
+    a
+}
+
+/// 種類（2.4 の LX0 の表。上から順に当てはめる。許す誤差は成分の最大の絶対値 × 10⁻⁹）
+fn kind_of(a: &Analysis) -> Kind {
+    let m = &a.matrix;
+    let n = m.rows;
+    if m.cols != n || !(2..=3).contains(&n) {
+        return Kind::General;
+    }
+    let s = m.a.iter().fold(0.0f64, |s, v| s.max(v.abs()));
+    if s == 0.0 {
+        return Kind::Zero;
+    }
+    let tol = 1e-9 * s;
+    let at = |i: usize, j: usize| m.at(i, j);
+    let near = |x: f64, y: f64, t: f64| (x - y).abs() <= t;
+    let diag = (0..n).all(|i| (0..n).all(|j| i == j || near(at(i, j), 0.0, tol)));
+    let symmetric = (0..n).all(|i| (0..n).all(|j| near(at(i, j), at(j, i), tol)));
+    if diag && (1..n).all(|i| near(at(i, i), at(0, 0), tol)) {
+        return if near(at(0, 0), 1.0, tol) { Kind::Identity } else { Kind::Scale(at(0, 0)) };
+    }
+    // 2 次の量（AᵀA・A²・(A − I)²）は、成分の大きさの 2 乗で測る
+    let prod = |p: &dyn Fn(usize, usize) -> f64, q: &dyn Fn(usize, usize) -> f64, i: usize, j: usize| (0..n).map(|l| p(i, l) * q(l, j)).sum::<f64>();
+    let all = |f: &dyn Fn(usize, usize) -> bool| (0..n).all(|i| (0..n).all(|j| f(i, j)));
+    let id = |i: usize, j: usize| (i == j) as u8 as f64;
+    let at_t = |i: usize, j: usize| m.at(j, i);
+    let orthogonal = all(&|i, j| near(prod(&at_t, &at, i, j), id(i, j), 1e-9 * s.max(1.0).powi(2)));
+    let det = a.det.unwrap_or(0.0);
+    if orthogonal && det > 0.0 {
+        return if n == 2 {
+            Kind::Rotation { angle: at(1, 0).atan2(at(0, 0)).to_degrees(), axis: [0.0, 0.0, 1.0] }
+        } else {
+            rotation3(m)
+        };
+    }
+    if orthogonal && det < 0.0 && (n == 2 || symmetric) {
+        let normal = if n == 2 {
+            let phi = at(1, 0).atan2(at(0, 0)) / 2.0;
+            [-phi.sin(), phi.cos(), 0.0]
+        } else {
+            // A = I − 2nnᵀ なので nnᵀ = (I − A)/2 の対角が最大の列
+            let c = (0..3).max_by(|&x, &y| (1.0 - at(x, x)).total_cmp(&(1.0 - at(y, y)))).unwrap_or(0);
+            unit_up(&[id(0, c) - at(0, c), id(1, c) - at(1, c), id(2, c) - at(2, c)])
+        };
+        return Kind::Reflection { normal };
+    }
+    if n == 2 {
+        if near(at(0, 0), at(1, 1), tol) && near(at(0, 1), -at(1, 0), tol) && !near(at(1, 0), 0.0, tol) {
+            return Kind::RotationScale { angle: at(1, 0).atan2(at(0, 0)).to_degrees(), scale: at(1, 0).hypot(at(0, 0)) };
+        }
+        if a.rank == 1 {
+            let idem = all(&|i, j| near(prod(&at, &at, i, j), at(i, j), 1e-9 * s.max(1.0).powi(2)));
+            return if idem { Kind::Projection { orthogonal: symmetric } } else { Kind::LowRank(1) };
+        }
+    } else if a.rank < 3 {
+        return Kind::LowRank(a.rank);
+    }
+    if diag {
+        return Kind::Axes;
+    }
+    if n == 2 {
+        let b = |i: usize, j: usize| at(i, j) - id(i, j);
+        if all(&|i, j| near(prod(&b, &b, i, j), 0.0, 1e-9 * (s + 1.0).powi(2))) {
+            return Kind::Shear;
+        }
+    }
+    if symmetric {
+        return Kind::Symmetric;
+    }
+    Kind::General
+}
+
+/// 単位ベクトルにし、絶対値の最大の成分を正にする
+fn unit_up(v: &[f64; 3]) -> [f64; 3] {
+    let len = v.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let big = v.iter().copied().fold(0.0f64, |b, x| if x.abs() > b.abs() { x } else { b });
+    let k = if big < 0.0 { -1.0 / len } else { 1.0 / len };
+    v.map(|x| x * k)
+}
+
+/// 3D の回転の軸と角（角は $[0, 180]$ 度。軸の向きは右ねじ）
+fn rotation3(m: &Matrix) -> Kind {
+    let at = |i: usize, j: usize| m.at(i, j);
+    let w = [at(2, 1) - at(1, 2), at(0, 2) - at(2, 0), at(1, 0) - at(0, 1)];
+    let wl = w.iter().map(|x| x * x).sum::<f64>().sqrt();
+    let c = ((at(0, 0) + at(1, 1) + at(2, 2) - 1.0) / 2.0).clamp(-1.0, 1.0);
+    if wl > 1e-6 {
+        // 反対称の部分は 2 sinθ × 軸
+        return Kind::Rotation { angle: (wl / 2.0).atan2(c).to_degrees(), axis: w.map(|x| x / wl) };
+    }
+    // 180° に近い: (A + I)/2 = aaᵀ の対角が最大の列
+    let k = (0..3).max_by(|&x, &y| at(x, x).total_cmp(&at(y, y))).unwrap_or(0);
+    let col = [at(0, k) + (k == 0) as u8 as f64, at(1, k) + (k == 1) as u8 as f64, at(2, k) + (k == 2) as u8 as f64];
+    Kind::Rotation { angle: c.acos().to_degrees(), axis: unit_up(&col) }
+}
+
+/// 有効 6 桁（整数に近ければ整数）
+fn sig6(v: f64) -> String {
+    if !v.is_finite() || v == 0.0 || (v - v.round()).abs() < 1e-9 * v.abs().max(1.0) {
+        return format_number(v);
+    }
+    let d = (5 - v.abs().log10().floor() as i32).clamp(0, 15) as usize;
+    let s = format!("{v:.d$}");
+    let s = if s.contains('.') { s.trim_end_matches('0').trim_end_matches('.').to_string() } else { s };
+    s.replace('-', "−")
+}
+
+/// 原点を通る平面の中の直線の名前（「x 軸」「y 軸」「直線 y = 2x」）
+fn line_name(d: &[f64; 3]) -> String {
+    let len = d[0].hypot(d[1]);
+    if d[0].abs() <= 1e-9 * len {
+        return "y 軸".into();
+    }
+    if d[1].abs() <= 1e-9 * len {
+        return "x 軸".into();
+    }
+    let slope = sig6(d[1] / d[0]);
+    let coef = match slope.as_str() {
+        "1" => String::new(),
+        "−1" => "−".into(),
+        s => s.to_string(),
+    };
+    format!("直線 y = {coef}x")
+}
+
+/// 種類の名前（説明に出す文。名前が無ければ空）
+pub fn kind_text(a: &Analysis) -> String {
+    let n = a.matrix.rows;
+    let m = &a.matrix;
+    match &a.kind {
+        Kind::Zero => "零写像（全部が原点へ）".into(),
+        Kind::Identity => "恒等写像（動かない）".into(),
+        Kind::Scale(k) => {
+            let times = if (k.abs() - 1.0).abs() <= 1e-9 { String::new() } else { format!("と {} 倍", sig6(k.abs())) };
+            if *k < 0.0 {
+                if n == 2 { format!("180° の回転{times}") } else { format!("原点についての点対称{times}") }
+            } else if *k > 1.0 {
+                format!("{} 倍の拡大", sig6(*k))
+            } else {
+                format!("{} 倍の縮小", sig6(*k))
+            }
+        }
+        Kind::Rotation { angle, axis } => {
+            if n == 2 {
+                format!("回転 {}°", sig6(*angle))
+            } else {
+                format!("回転 {}°（軸 {} の周り）", sig6(*angle), vector_text(&nice_vector(axis)))
+            }
+        }
+        Kind::Reflection { normal } => {
+            if n == 2 {
+                format!("鏡映（{}について）", spaced(&line_name(&[normal[1], -normal[0], 0.0])))
+            } else {
+                let names: Vec<String> = (0..3).map(coord_name).collect();
+                format!("鏡映（平面 {} について）", equation_text(&nice_vector(normal), &names))
+            }
+        }
+        Kind::RotationScale { angle, scale } => format!("回転 {}° と {} 倍", sig6(*angle), sig6(*scale)),
+        Kind::Projection { orthogonal } => {
+            let onto = a.image.first().map_or_else(String::new, line_name);
+            if *orthogonal {
+                format!("{}への直交射影", spaced(&onto))
+            } else {
+                let along = a.kernel.first().map_or_else(String::new, line_name);
+                format!("{}への射影（{}に沿って）", spaced(&onto), spaced(&along))
+            }
+        }
+        Kind::LowRank(r) => {
+            let to = if *r == 1 { "直線" } else { "平面" };
+            format!("階数 {r}（{}が{to}に潰れる）", if n == 2 { "平面" } else { "空間" })
+        }
+        Kind::Axes => (0..n).map(|i| format!("{} 軸の向きへ {} 倍", coord_name(i), sig6(m.at(i, i)))).collect::<Vec<_>>().join("、"),
+        Kind::Shear => {
+            // ずらす向きは A − I の像
+            let c = (0..2).max_by(|&x, &y| (m.at(0, x) - (x == 0) as u8 as f64).hypot(m.at(1, x) - (x == 1) as u8 as f64).total_cmp(&(m.at(0, y) - (y == 0) as u8 as f64).hypot(m.at(1, y) - (y == 1) as u8 as f64))).unwrap_or(0);
+            let d = [m.at(0, c) - (c == 0) as u8 as f64, m.at(1, c) - (c == 1) as u8 as f64, 0.0];
+            format!("せん断（{}の向きにずらす）", spaced(&line_name(&d)))
+        }
+        Kind::Symmetric => {
+            let mut dirs: Vec<&EigenDir> = a.eigen.iter().filter(|e| e.im == 0.0).collect();
+            let full = dirs.iter().map(|e| e.vectors.len()).sum::<usize>() == n;
+            dirs.sort_by(|x, y| x.vectors.len().cmp(&y.vectors.len()).then(y.re.total_cmp(&x.re)));
+            if !full {
+                let mut ls: Vec<f64> = dirs.iter().map(|e| e.re).collect();
+                ls.sort_by(|x, y| y.total_cmp(x));
+                return format!("対称（直交する向きへ {} 倍）", ls.iter().map(|&l| sig6(l)).collect::<Vec<_>>().join(" 倍と "));
+            }
+            let parts: Vec<String> = dirs
+                .iter()
+                .map(|e| match e.vectors.len() {
+                    1 => format!("{} へ {} 倍", vector_text(&nice_vector(&e.vectors[0][..n])), sig6(e.re)),
+                    _ => format!("それに直交する平面で {} 倍", sig6(e.re)),
+                })
+                .collect();
+            format!("対称（直交する向き {}）", parts.join("、"))
+        }
+        Kind::General => String::new(),
+    }
+}
+
+/// 「x 軸」は助詞の前に空白を入れず、「直線 y = x」は入れる（「x 軸への」「直線 y = x への」）
+fn spaced(name: &str) -> String {
+    if name.starts_with("直線") { format!("{name} ") } else { name.to_string() }
+}
+
+/// 式の下の止まった文（種類・行列式と階数・固有値・特異値）。行列式は `det A` の行（`det_text`）、
+/// 階数は `@rank` の行（`reduce_judged`・`rank_note`）と同じ言い切り方
+pub fn texts(map: &LinearMap, a: &Analysis) -> Texts {
+    let m = &a.matrix;
+    let label = &map.label;
+    let mut parts: Vec<String> = Vec::new();
+    if let Some(d) = a.det {
+        let (value, note) = det_text(m, d);
+        let note = note.trim_end_matches('。');
+        parts.push(if note.is_empty() { format!("det {label} {value}") } else { format!("det {label} {value}（{note}）") });
+    }
+    let (inj, surj) = (a.rank == m.cols, a.rank == m.rows);
+    let what = match (inj, surj) {
+        (true, true) => "単射・全射",
+        (true, false) => "単射",
+        (false, true) => "全射",
+        (false, false) => "単射でも全射でもない",
+    };
+    let note = rank_note(m);
+    parts.push(if note.is_empty() { format!("階数 {}（{what}）", a.rank) } else { format!("階数 ≈ {}（{what}。{note}）", a.rank) });
+    let mut eig: Vec<String> = Vec::new();
+    for e in &a.eigen {
+        let mult = if e.mult > 1 { format!("（{} 重）", e.mult) } else { String::new() };
+        if e.im == 0.0 {
+            eig.push(format!("{}{mult}", sig6(e.re)));
+        } else if e.im > 0.0 {
+            // 共役の組は虚部が正のほうだけ。re^{±iθ} は回転 θ と r 倍（D11）
+            let (r, th) = (e.re.hypot(e.im), e.im.atan2(e.re).to_degrees());
+            let value = if e.re == 0.0 { format!("±{}i", sig6(e.im)) } else { format!("{} ± {}i", sig6(e.re), sig6(e.im)) };
+            eig.push(format!("{value}{mult}（回転 {}° と {} 倍。実数の固有ベクトルは無い）", sig6(th), sig6(r)));
+        }
+    }
+    Texts {
+        kind: kind_text(a),
+        det_rank: parts.join(" · "),
+        eigen: if eig.is_empty() { String::new() } else { format!("固有値 {}", eig.join(", ")) },
+        singular: format!("特異値 {}", a.svd.s.iter().map(|&v| sig6(v)).collect::<Vec<_>>().join(", ")),
+    }
+}
