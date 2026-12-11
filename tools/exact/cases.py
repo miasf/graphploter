@@ -1202,6 +1202,49 @@ add_not_exist("極限", "@lim(x,0) sin(1/x)", "振動")
 add_not_exist("極限", "@lim(x,0) abs(x)/x", "左 −1、右 1")
 add_not_exist("極限", "@lim(x,0) 1/x", "左右で ±∞")
 
+# 多変数の極限（文書 8 の LM3）。値の行は、点を通る直線 4 本と放物線 1 本に沿った極限（SymPy）が全部その値になることを確かめる
+# （存在の証明は厳密値の道がする。ここでは値の取り違えを見つける）。「存在しない」の行は確かめない
+_y, _z = symbols("y z")
+_s = symbols("s", positive=True)
+
+
+def add_mlim(inp, f, at, value, mark="必須"):
+    vs = (x, _y, _z)[: len(at)]
+    if len(at) == 2:
+        offsets = [(_s, 0), (0, _s), (_s, 2 * _s), (-_s, _s), (_s, _s**2), (-_s, -(_s**2))]
+    else:
+        offsets = [(_s, 0, 0), (0, _s, 0), (0, 0, _s), (_s, _s, _s), (_s, -2 * _s, _s), (_s, _s**2, 0)]
+    for o in offsets:
+        g = f.subs({v: a + d for v, a, d in zip(vs, at, o)}, simultaneous=True)
+        got = limit(g, _s, 0, "+")
+        if abs(complex(N(got - value, 30))) > 1e-25:
+            raise AssertionError(f"{inp}: 経路 {o} で {got}（期待 {value}）")
+    add("極限", inp, value, mark=mark)
+
+
+add_mlim("@mlim((x,y),(0,0)) x^2 y/(x^2+y^2)", x**2 * _y / (x**2 + _y**2), (0, 0), Integer(0))
+add_mlim("@mlim((x,y),(0,0)) x^2 y^2/(x^2+y^2)", x**2 * _y**2 / (x**2 + _y**2), (0, 0), Integer(0))
+add_mlim("@mlim((x,y),(0,0)) (x^3+y^3)/(x^2+y^2)", (x**3 + _y**3) / (x**2 + _y**2), (0, 0), Integer(0))
+add_mlim("@mlim((x,y),(0,0)) (x^4-y^4)/(x^2+y^2)", (x**4 - _y**4) / (x**2 + _y**2), (0, 0), Integer(0))
+add_mlim("@mlim((x,y),(0,0)) (x^2+y^2+x^3)/(x^2+y^2)", (x**2 + _y**2 + x**3) / (x**2 + _y**2), (0, 0), Integer(1))
+add_mlim("@mlim((x,y),(0,0)) x^3 y^2/(x^4+x^2 y^2+y^4)", x**3 * _y**2 / (x**4 + x**2 * _y**2 + _y**4), (0, 0), Integer(0))
+add_mlim("@mlim((x,y),(1,2)) (x+y)/(x^2+1)", (x + _y) / (x**2 + 1), (1, 2), Rational(3, 2))
+add_mlim("@mlim((x,y),(1,2)) (x-1)^2 (y-2)/((x-1)^2+(y-2)^2)", (x - 1) ** 2 * (_y - 2) / ((x - 1) ** 2 + (_y - 2) ** 2), (1, 2), Integer(0))
+add_mlim("@mlim((x,y,z),(0,0,0)) x y z/(x^2+y^2+z^2)", x * _y * _z / (x**2 + _y**2 + _z**2), (0, 0, 0), Integer(0))
+for _inp, _why in [
+    ("@mlim((x,y),(0,0)) x y/(x^2+y^2)", "y = mx で m/(m²+1)"),
+    ("@mlim((x,y),(0,0)) x^2 y/(x^4+y^2)", "直線では 0、y = x² で 1/2"),
+    ("@mlim((x,y),(1,2)) (x-1)(y-2)/((x-1)^2+(y-2)^2)", "直線の傾きで変わる"),
+    ("@mlim((x,y),(0,0)) (x^2-y^2)/(x^2+y^2)", "y = 0 で 1、y = x で 0"),
+    ("@mlim((x,y),(0,0)) x^3 y/(x^6+y^2)", "直線では 0、y = x³ で 1/2"),
+    ("@mlim((x,y),(0,0)) x y^2/(x^2+y^4)", "直線では 0、x = y² で 1/2"),
+    ("@mlim((x,y,z),(0,0,0)) (x y+y z+z x)/(x^2+y^2+z^2)", "軸で 0、x = y = z で 1"),
+    ("@mlim((x,y),(0,0)) 1/(x^2+y^2)", "+∞ に発散"),
+    ("@mlim((x,y),(0,0)) x/(x^2+y^2)", "y = 0 の左右で ±∞"),
+    ("@mlim((x,y),(0,0)) sin(x y)/(x^2+y^2)", "y = 0 で 0、y = x で 1/2"),
+]:
+    add_not_exist("極限", _inp, _why)
+
 # 無限級数（値）
 for inp, term, lo, ans in [
     ("@sum(k,1,∞) 1/(k(k+1))", 1 / (k * (k + 1)), 1, 1), ("@sum(k,0,∞) k/2^k", k / 2**k, 0, 2),

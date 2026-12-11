@@ -1,23 +1,28 @@
 <script lang="ts">
   // 多変数の極限の結果（文書 2 docs/plan-analysis.md の X0・X1）。結論・違う値の 2 本の経路の式と値・極座標の図（X1。折りたたみ）・経路の一覧（折りたたみ）。
-  // 言葉は 2.3 の表だけを使う（「存在します」とは言わない。multiLimitText.ts）
+  // 言葉は 2.3 の表だけを使う（数値だけでは「存在します」とは言わない。multiLimitText.ts）。
+  // 厳密値の道が示したら（文書 8 の LM3）、結論を「（証明つき）」にする
   import * as THREE from 'three'
   import { untrack } from 'svelte'
-  import type { MultiLimitResult } from './types'
-  import { approachText, multiLimitSummary, pathValueText } from './multiLimitText'
+  import type { ExactState, MultiLimitResult } from './types'
+  import { approachText, multiLimitProof, multiLimitSummary, pathValueText } from './multiLimitText'
   import { colormapColor } from './valueColor'
   import MultiLimitRadial from './MultiLimitRadial.svelte'
 
   let {
     result,
     body = null,
+    exact = null,
   }: {
     result: MultiLimitResult
     /** lim の後に書いた式（数式の表示。書けなければ null で f と出す） */
     body?: string | null
+    /** 行の厳密値（文書 8 の LM3。見つかった・存在しないなら証明つき） */
+    exact?: ExactState | null
   } = $props()
 
-  const summary = $derived(multiLimitSummary(result))
+  const proof = $derived(multiLimitProof(exact))
+  const summary = $derived(multiLimitSummary(result, proof))
   /**
    * 経路の一覧に出す結果。続けて変わる間（近づく先のスライダーの ▶・ドラッグ）は 0.2 秒に 1 回だけ書き換える
    * （72 行の文を毎回並べ直すと、一覧を開いたままの ▶ で 1 コマが 36 ms ほどに延びた）。結論の文はすぐ変わる
@@ -83,7 +88,7 @@
       <p class="hint">図の線は、経路に沿った値で色分けしています（小さい値が紫、大きい値が黄。値の無い経路は灰色）</p>
     </details>
   {/if}
-  <p class="hint">数値判定（経路ごとに 1 変数の極限{#if result.radial}・円の上の差の最大{/if}）</p>
+  <p class="hint">{#if proof}厳密な判定と{/if}数値判定（経路ごとに 1 変数の極限{#if result.radial}・円の上の差の最大{/if}）</p>
 </div>
 
 <style>

@@ -1,5 +1,5 @@
 // 多変数の極限の結果の読み取りと文（文書 2 `docs/plan-analysis.md` の X0。言葉は 2.3 の表だけを使う）
-import type { LimitBehavior, MultiLimitPath, MultiLimitRadial, MultiLimitResult } from './types'
+import type { ExactState, LimitBehavior, MultiLimitPath, MultiLimitRadial, MultiLimitResult } from './types'
 import { formatNumber } from './valueText.ts'
 
 const VERDICTS = ['unknown', 'looks', 'differ', 'oscillates', 'infinite'] as const
@@ -143,11 +143,57 @@ function reasonValue(state: LimitBehavior | { kind: 'undefined' }): string {
   return pathValueText(state)
 }
 
+type Summary = { headline: string; reason: string | null; notes: string[]; exists: boolean }
+
+/**
+ * 厳密値の道（文書 8 の LM3。`core/src/exact/multilimit.rs`）が示したこと。厳密値が見つかった → 存在する（値は下の厳密値）、
+ * 存在しない → 理由つき（理由は下の厳密値の行）。推定・見つからない・計算中は null（数値の言葉のまま）
+ */
+export type MultiLimitProof = { kind: 'exists' } | { kind: 'notExist'; reason: string }
+
+/** 行の厳密値の状態から、厳密な判定の結果を読む */
+export function multiLimitProof(exact: ExactState | undefined | null): MultiLimitProof | null {
+  if (exact?.kind === 'found') return { kind: 'exists' }
+  if (exact?.kind === 'notExist') return { kind: 'notExist', reason: exact.reason }
+  return null
+}
+
+const PROVED_EXISTS = '厳密な計算で示しました（値は下の厳密値）'
+const PROVED_NOT = '厳密な計算で、極限が無いことを示しました（理由は下）'
+
 /**
  * 結論（headline）・根拠（reason）・添え書き（notes）。
- * 「存在する」とは言わない（2.3）。存在しないときは、違う値の 2 本の経路の式と値を添える
+ * 数値だけでは「存在する」とは言わない（2.3）。存在しないときは、違う値の 2 本の経路の式と値を添える。
+ * 厳密な判定（proof。文書 8 の LM3）があれば、結論を「（証明つき）」にする。行は足さず、数値の「言い切れません」の文を置き換える
+ * （厳密値が届いても位置をずらさない。docs/ui-layout.md）。数値で違う値・振動・発散の経路が見えたのに「存在する」と
+ * 言われたら食い違いなので、数値の言葉のままにする（存在しない極限を「存在します」と言わない）
  */
-export function multiLimitSummary(r: MultiLimitResult): { headline: string; reason: string | null; notes: string[]; exists: boolean } {
+export function multiLimitSummary(r: MultiLimitResult, proof: MultiLimitProof | null = null): Summary {
+  const s = numericSummary(r)
+  if (!proof) return s
+  if (proof.kind === 'exists') {
+    if ((r.verdict !== 'looks' && r.verdict !== 'unknown') || r.radial?.state === 'stays') return s
+    if (r.verdict === 'looks') return { ...s, headline: '極限は存在します（証明つき）', notes: [PROVED_EXISTS, ...s.notes.slice(1)], exists: true }
+    return { ...s, headline: '極限は存在します（証明つき）', reason: PROVED_EXISTS, exists: true }
+  }
+  if (r.verdict === 'infinite' && proof.reason === `${infinity(r.value)} に発散します`) {
+    return { ...s, headline: `${infinity(r.value)} に発散します（証明つき）`, notes: ['厳密な計算で示しました', ...s.notes.slice(1)], exists: false }
+  }
+  const headline = '極限は存在しません（証明つき）'
+  switch (r.verdict) {
+    case 'differ':
+    case 'oscillates':
+      return { ...s, headline, exists: false }
+    case 'looks':
+    case 'infinite':
+      return { ...s, headline, notes: [PROVED_NOT, ...s.notes.slice(1)], exists: false }
+    default:
+      return { ...s, headline, reason: PROVED_NOT, exists: false }
+  }
+}
+
+/** 数値の判定だけの文（2.3 の言葉） */
+function numericSummary(r: MultiLimitResult): Summary {
   const counted = r.paths.filter((p) => p.state.kind !== 'undefined')
   const skipped = r.paths.length - counted.length
   const notes: string[] = []
