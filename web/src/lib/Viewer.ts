@@ -13,6 +13,7 @@ import { flatCameraDistance, flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { MotionQuality, fractalSampleCount, pickLod, type MotionMode, type Stage } from './motionQuality'
 import { SurfaceTransparency } from './SurfaceTransparency'
+import { deferLinkingProgramDeletes } from './programDelete'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { dotPositions } from './dotRuns'
@@ -628,6 +629,8 @@ export class Viewer {
     // 描画の土台
     // ステンシルバッファは、媒介変数表示の立体の切り口のふたに使う
     this.renderer = new THREE.WebGLRenderer({ antialias: true, stencil: true })
+    // 組み立て中のシェーダーのプログラムは、終わってから消す（#277。材質を捨てると three.js がすぐ消し、Chrome が警告を 12 回出す）
+    deferLinkingProgramDeletes(this.renderer.getContext())
     this.transparency = new SurfaceTransparency(this.renderer)
     this.renderer.setPixelRatio(this.basePixelRatio)
     this.renderer.localClippingEnabled = true // 表示範囲の外を切り落とすため
