@@ -184,15 +184,20 @@ impl<'a> Converter<'a> {
                 None => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             },
             Expr::Op { op, args } if op == "at" => self.at(args)?,
-            Expr::Op { op, args } if op == "intset" => super::residue::contour_handler(self, args)?,
+            // 範囲の上の積分: 複素の経路積分（d_z。文書 8 の CF0）と、重積分・線積分・面積分（文書 8 の IG3）
+            Expr::Op { op, args } if op == "intset" => {
+                if matches!(args.get(2), Some(Expr::Op { op: mode, .. }) if mode == "mode:d_z") {
+                    super::residue::contour_handler(self, args)?
+                } else {
+                    super::multiple::region(self, args)?
+                }
+            }
             Expr::Op { op, args } if matches!(op.as_str(), "det" | "tr" | "inv" | "transpose" | "rank" | "norm" | "dot") => self.matrix_op(op, args)?,
             Expr::Matrix { rows, cols, items } => {
                 let a = items.iter().map(|x| self.term(x)).collect::<Result<Vec<_>, _>>()?;
                 super::matrix::EMat { rows: *rows, cols: *cols, a }.into_term()
             }
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") && args.len() == 1 => self.vector_operator(op, &args[0])?,
-            // 範囲の上の積分（重積分・線積分・面積分。文書 8 の IG3）
-            Expr::Op { op, args } if op == "intset" => super::multiple::region(self, args)?,
             Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             other => return Err(Stop::NotFound(format!("この書き方はまだ厳密に計算できません（{}）", short(other)))),
         };
