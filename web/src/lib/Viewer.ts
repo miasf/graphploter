@@ -16,7 +16,7 @@ import { SurfaceTransparency } from './SurfaceTransparency'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
-import { fractalMaterial, fractalTex, needsNewFractalMaterial, setFractalLook, setFractalUniforms, type FractalInfo, type FractalUniforms } from './fractalMaterial'
+import { fractalMaterial, fractalTex, needsNewFractalMaterial, setFractalLook, setFractalUniforms, wantsProgressive, type FractalInfo, type FractalUniforms } from './fractalMaterial'
 import { needsPaint, pointColors } from './fractalColor'
 import { setTilingLook, setTilingUniforms, tilingMaterial, type TilingUniforms } from './tilingMaterial'
 import { iterateMaterial, iterateTexture, needsNewIterateMaterial, setIterateGrid, setIterateInfo, setIterateLook, type IterateUniforms } from './iterateMaterial'
@@ -47,7 +47,7 @@ import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
-import { DeepGpu, type DeepStats, type PixelMap } from './deepGpu.ts'
+import { DeepGpu, PLAIN_PROGRESSIVE_ITER, type DeepStats, type PixelMap } from './deepGpu.ts'
 import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, setDePaint, type DeInfo, type DeUniforms } from './deMaterial'
 
 /** 線積分の幕の節と、今の組み立て方（IV4・IV5） */
@@ -5331,6 +5331,8 @@ export class Viewer {
   }
 
   private syncFractalInfo(id: number, info: FractalInfo | undefined, style: PlotStyle | undefined) {
+    // 回数 N が多い図は、ふつうの画面でも深い拡大と同じ形で少しずつ描く（1 コマで回し切ると GPU の時間切れ。文書 8 の区切り）
+    if (info && wantsProgressive(info, this.deepGpuOk(), PLAIN_PROGRESSIVE_ITER)) info = { ...info, progressive: true }
     if (info && this.wantsMotion(info, style)) {
       this.removeFractal(id)
       this.syncIterate(id, info, style)
@@ -5453,7 +5455,9 @@ export class Viewer {
 
   /** 届いた図に深い拡大の材料があれば、GPU の層を作る・材料を入れ替える（無ければ捨てる） */
   private syncDeep(layer: FractalLayer, info: FractalInfo, d: { xmin: number; xmax: number; ymin: number; ymax: number }) {
-    if (!info.deep) {
+    // 深い拡大の材料か、ふつうの画面で少しずつ描く図（計算エンジンの GLSL で z を回す）
+    const src = info.deep ?? (info.progressive ? { plain: true as const, glsl: info.glsl, values: info.values } : null)
+    if (!src) {
       this.dropDeep(layer)
       return
     }
@@ -5477,7 +5481,7 @@ export class Viewer {
       this.root.add(om)
       layer.mesh.visible = false
     }
-    layer.deep.setSource(info.deep, { maxIter: info.maxIter, radius: info.radius, degree: info.degree })
+    layer.deep.setSource(src, { maxIter: info.maxIter, radius: info.radius, degree: info.degree })
     this.dirty = true
   }
 

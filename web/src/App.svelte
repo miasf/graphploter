@@ -240,9 +240,9 @@
     }
     // 深い拡大を GPU で描く進み具合（文書 3 の K3）: 画面の左下の枠に「深い拡大を計算中 37%」（1 % 刻みで変わったときだけ）
     viewer.onDeepProgress = (st) => {
-      const next = st ? { pct: st.progress === null ? null : Math.floor(st.progress * 100), done: st.done, ms: st.ms, red: st.red } : null
+      const next = st ? { pct: st.progress === null ? null : Math.floor(st.progress * 100), done: st.done, ms: st.ms, red: st.red, plain: st.plain } : null
       const p = deepProgress
-      if (!next || !p || next.pct !== p.pct || next.done !== p.done || next.red !== p.red) deepProgress = next
+      if (!next || !p || next.pct !== p.pct || next.done !== p.done || next.red !== p.red || next.plain !== p.plain) deepProgress = next
     }
     // 自動の判定で画素ごとの描き方をやめ、メッシュに回したとき（端末・測った速さ・打ち切り）: 式の ⚙ に理由を出す
     viewer.onGpuFallback = (id, reason) => {
@@ -1864,7 +1864,7 @@
   /** 画面のスレッドの WASM が使えるか（中心の桁をそろえて出す。開いた直後はまだ） */
   let deepWasm = $state(false)
   /** 深い拡大を GPU で描く進み具合（文書 3 の K3。Viewer の onDeepProgress。層が無ければ null） */
-  let deepProgress = $state.raw<{ pct: number | null; done: boolean; ms: number; red: number } | null>(null)
+  let deepProgress = $state.raw<{ pct: number | null; done: boolean; ms: number; red: number; plain: boolean } | null>(null)
   /** ?debug=1: リベースの回数が 1,000 を超えた画素を数えて出す（Viewer が赤く塗る） */
   const deepDebug = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1'
   /** 深い拡大の枠の進み具合の行（深い拡大の間はいつも 1 行。行が出たり消えたりして枠の高さが変わらないように） */
@@ -8618,6 +8618,12 @@
     <!-- マンデルブロ集合の点 c のジュリア集合の小窓（文書 3 の F4）: 図そのものは Viewer が右下に描く。ここは枠・c の値・閉じるボタンと、
          小窓の中のホイール（拡大縮小）・ダブルクリック（元の範囲）を受ける（グラフの視点には渡さない） -->
     <!-- 深い拡大（文書 3 の K1）: 幅・中心・ほかの式を描かない説明。図の上の操作はグラフに通す（押せる物は置かない） -->
+    {#if !deepText && deepProgress?.plain && !deepProgress.done}
+      <!-- 回数 N の多い脱出時間の図を、ふつうの画面で少しずつ描いている間（文書 8 の区切り。深い拡大の枠と同じ所。押せる物は置かない） -->
+      <div class="deep-view" role="status">
+        <div class="deep-progress">回数 N が多いので少しずつ描いています {deepProgress.pct ?? 0}%</div>
+      </div>
+    {/if}
     {#if deepText}
       <div class="deep-view" role="status">
         <div class="deep-head">深い拡大<span class="deep-width">幅 {deepText.width}</span>{#if deepText.iter}<span class="deep-width">{deepText.iter}</span>{/if}</div>
