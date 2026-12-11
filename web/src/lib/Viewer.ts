@@ -672,6 +672,7 @@ export class Viewer {
     this.setupPick()
     this.setupHover()
     this.setupJuliaHover()
+    this.setupFlatHover()
     this.applyButtons()
     this.controls.enableDamping = true
     this.controls.dampingFactor = 0.1 // 指を離した後の慣性の回転を、少し早めに止める
@@ -1403,6 +1404,9 @@ export class Viewer {
       // 動かさずに短く押して離したときだけ（2 本指の操作・ドラッグは除く）
       if (!d || d.id !== e.pointerId || d.n > 1 || e.timeStamp - d.t > 450 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return
       const r = this.pickAtScreen(e.clientX, e.clientY)
+      // 2D で平面を押した（文書 18 の PP2。点の追従 ⇄ 固定）: 何にも当たらなかったときも平面の点を知らせる。押した点の札（onPick）より先
+      const q = this.flat && this.onFlatPress ? this.flatPoint(e.clientX, e.clientY) : null
+      if (q) this.onFlatPress?.([q[0], q[1], 0], this.pixelSizeAt([q[0], q[1], 0]), this.viewSpan(), e.pointerType === 'touch', r !== null)
       this.onPick?.(r && { ...r, screen: [e.clientX, e.clientY], ...(e.pointerType === 'touch' ? { touch: true } : {}) })
     }
     el.addEventListener('pointerup', up)
@@ -3675,6 +3679,33 @@ export class Viewer {
   /** 今の小窓の c（固定していればその点） */
   private juliaC(): [number, number] {
     return this.juliaSpec?.fixed ?? this.juliaHoverC
+  }
+
+  // ---- パラメータの平面の点の追従（文書 18 の PP2）----
+  //
+  // 2D で、ボタンを押していないマウスが図の上を動いた所（setupJuliaHover と同じ条件: マウス・ボタンを押していない・2D・なぞり描き中でない。
+  // 取っ手をつかんでいる間も知らせない）を onFlatHover で、平面を押した所を onFlatPress で知らせる。App が小窓を出している間だけつなぐ
+
+  /** マウスが平面の上を動いた（p はカーソルの下の点、pixel は 1 画素の長さ、span は表示範囲の幅。1 コマに 1 回、最後の位置） */
+  onFlatHover: ((p: Vec3, pixel: number, span: number) => void) | null = null
+  /** 2D で平面を短く押した（ドラッグ・2 本指は除く）。hit は式の点に当たったか（当たったときは続けて onPick も呼ぶ） */
+  onFlatPress: ((p: Vec3, pixel: number, span: number, touch: boolean, hit: boolean) => void) | null = null
+
+  private setupFlatHover() {
+    const el = this.renderer.domElement
+    let at: { x: number; y: number } | null = null
+    const send = () => {
+      const q = at
+      at = null
+      if (!q || !this.onFlatHover || !this.flat || this.freehand || this.handleDrag) return
+      const p = this.flatPoint(q.x, q.y)
+      if (p) this.onFlatHover([p[0], p[1], 0], this.pixelSizeAt([p[0], p[1], 0]), this.viewSpan())
+    }
+    el.addEventListener('pointermove', (e) => {
+      if (!this.onFlatHover || !this.flat || e.pointerType !== 'mouse' || e.buttons !== 0 || this.freehand || this.handleDrag) return
+      if (!at) requestAnimationFrame(send)
+      at = { x: e.clientX, y: e.clientY }
+    })
   }
 
   /** マウスをマンデルブロ集合の図の上で動かすと、小窓の c が追従する（ボタンを押していないとき・固定していないとき） */

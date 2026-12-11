@@ -77,7 +77,7 @@
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
   import { JULIA_MARGIN, JULIA_START_C, juliaSize } from './lib/juliaWindow'
-  import { boundNames, movable, paneArrowCount, paneBox, paneHost, paneLabel, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, type PaneRange } from './lib/paramPane'
+  import { boundNames, movable, paneArrowCount, paneBox, paneHost, paneLabel, panePressAction, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, type PaneRange } from './lib/paramPane'
   import { deFitDomain } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
@@ -249,6 +249,11 @@
     viewer.onDragHandle = dragHandle
     viewer.onDragState = (on) => {
       draggingHandle = on
+      // 小窓の点の追従中に取っ手をつかんだら、固定にする（文書 18 の PP2。ドラッグで動かした所で止まる）
+      if (on && paneFollow) {
+        paneFollow = false
+        paneStill()
+      }
       if (!on) refine()
     }
     // 2D で画面を動かした・止めたとき: 計算する範囲を決め直す（文書 10 の VW2）
@@ -1079,6 +1084,11 @@
       if (slider && v && (v[0] !== slider.param!.re || v[1] !== slider.param!.im)) setParam(slider, v[0], v[1])
       return
     }
+    moveHandleTo(item, h, p, pixel, span)
+  }
+
+  /** 取っ手 h を点 p へ動かす: 点 → スライダー（欄）の値にして、今の入口から動かす（刻み・条件で止める所も同じ）。点のドラッグと、小窓の点の追従（文書 18 の PP2）から */
+  function moveHandleTo(item: PlotItem, h: Handle, p: Vec3, pixel: number, span: number) {
     const now = Object.fromEntries(Object.entries(currentParams()).map(([n, v]) => [n, v.re]))
     const v = valuesFor(h, p, now, pixel, span)
     if (!v) return
@@ -1092,7 +1102,8 @@
     }
     for (const [name, x] of Object.entries(v)) {
       const slider = items.find((it) => it.param?.name === name && !it.error)
-      if (slider && Number.isFinite(x) && x !== slider.param!.re) setParam(slider, x, 0)
+      // 刻みにそろえて今の値と同じなら動かさない（小窓の点の追従は 1 コマごとに来るので、同じ値で頼み直さない）
+      if (slider && Number.isFinite(x) && snapToStep(x, slider.slider) !== slider.param!.re) setParam(slider, x, 0)
     }
   }
 
@@ -1828,6 +1839,8 @@
   let pointerOnControl = false
   /** グラフの上で点（取っ手）を動かしている間（文書 6 の N4。スライダーを動かしているのと同じく粗く描く） */
   let draggingHandle = false
+  /** 小窓の点がカーソルに追従して動いている間（最後の動きから 150 ms。文書 18 の PP2。ドラッグと同じく粗く描く） */
+  let paneMoving = false
   const coarseItems = new Set<number>()
   /** 式ごとの計算時間の見積もり */
   const budget = new Budget()
@@ -1854,7 +1867,7 @@
    * 2D の画面を動かしているだけ（viewMoving）は入れない（2026-12-08）: 形は変わらないので、前の形をそのまま動かして見せ、
    * 新しい範囲は細かいまま頼んで、届いたら差し替える（粗い形で置き換えると、動かすたびに形がぼろぼろになっていた）
    */
-  const shapeChanging = () => pointerOnControl || draggingHandle || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt
+  const shapeChanging = () => pointerOnControl || draggingHandle || paneMoving || anyRotPlaying() || playingParams.length > 0 || playingSlices.length > 0 || playingFlat || playingTilt
   const isCoarse = () => shapeChanging() || viewMoving
 
   function refine() {
@@ -2296,7 +2309,7 @@
       // パラメータの平面の小窓（文書 18）: 出す点の行・束ねた文字・行ごとの出す場所・小窓の依頼の数・計算する範囲
       // 小窓の欄の範囲（PP3。null なら設定の表示範囲）と、本体の軸の名前を替えた分
       paneSet: { range: paneRangeNow, axes: paneAxes, size: paneHostItem?.pane?.size ?? 's' },
-      pane: { open: !!paneCtx, host: paneHostItem?.id ?? null, bound: paneBound, placed: Object.fromEntries(placed), requests: Object.fromEntries(paneRequests), computed: paneCtx?.compute.computed ?? null, view: paneCtx?.viewRect ?? null, error: paneError },
+      pane: { open: !!paneCtx, host: paneHostItem?.id ?? null, bound: paneBound, placed: Object.fromEntries(placed), requests: Object.fromEntries(paneRequests), follow: paneFollow, moving: paneMoving, inFlightMax: Object.fromEntries(paneInFlightMax), computed: paneCtx?.compute.computed ?? null, view: paneCtx?.viewRect ?? null, error: paneError },
       // 数値解から厳密解へ重ねて切り替えている途中の行（文書 8 の OD2・D8）
       fading: items.filter((it) => viewerFor(it.id)?.fading(it.id)).map((it) => it.id),
       // 2D の断面（SL2）: 平面・位置・位置を変えた回数・縦の座標を使う式
@@ -2951,7 +2964,9 @@
     noteFlowKey(item, fKey)
     // 表示していない座標の速い道（SL5 の 5）: 画面の層が合わせる断面の値を、この依頼の値にする（前の値で作った返事が後から届いても、今の値に直して描く）
     target.setGpuSlice(item.id, req.space.slice, -1)
-    const res = await sendPlotRequest(req)
+    // 小窓の行の細かい絵が 2 秒を超えたら、式の下に「小窓の計算に N 秒かかっています」（文書 18 の PP2。届いたら結果の説明に戻る）
+    const paneDone = ctx ? paneWatch(item, token, !coarse) : null
+    const res = await sendPlotRequest(req).finally(() => paneDone?.())
     // 計算担当が返事を送ってから受け取るまで（受け渡し）
     const transfer = res.ok ? performance.timeOrigin + performance.now() - res.timing.sentAt : 0
     if (latest.get(item.id) !== token || !items.includes(item)) return // もっと新しい依頼がある / 削除済み
@@ -5796,7 +5811,9 @@
     else if (!flat) note = '2D 表示で小窓を出します'
     else {
       const n = items.filter((it) => it.visible && placeOf(it, host, paneBound) === 'pane').length
-      note = n > 0 ? `${names} を使う ${n} 行を小窓に出しています` : `${names} を使う行がまだありません`
+      // 点の操作の案内（PP2）: マウスは追従 ⇄ 固定、指（ホバーが無い）は押した所へ
+      const how = !paneCanHover ? '平面を押すと点がそこへ動きます' : paneFollow ? '追従中。押すと固定' : '何も無い所を押すと追従'
+      note = n > 0 ? `${names} を使う ${n} 行を小窓に出しています（${how}）` : `${names} を使う行がまだありません`
     }
     if (!on || !names) return { on, note }
     // 範囲の欄・大きさ（PP3）: 欄の空の所には設定の表示範囲を薄く出す
@@ -5828,6 +5845,107 @@
   function setPlace(item: PlotItem, place: 'pane' | 'main' | undefined) {
     item.place = place
   }
+
+  /** 小窓の行の、走っている依頼の数と、その最大（確かめる用。行ごとに 1 本以下のはず） */
+  const paneInFlight = new Map<number, number>()
+  const paneInFlightMax = new Map<number, number>()
+  /**
+   * 小窓の行の依頼を見張る（返り値で終える）。細かい依頼（fine）は、2 秒を超えたら、届くまで 1 秒ごとに説明の行へ経った秒数を出す
+   */
+  function paneWatch(item: PlotItem, token: number, fine: boolean): () => void {
+    const n = (paneInFlight.get(item.id) ?? 0) + 1
+    paneInFlight.set(item.id, n)
+    paneInFlightMax.set(item.id, Math.max(n, paneInFlightMax.get(item.id) ?? 0))
+    const t0 = performance.now()
+    let tick: ReturnType<typeof setInterval> | undefined
+    const show = () => {
+      if (latest.get(item.id) !== token || !items.includes(item)) return stop()
+      item.info = `小窓の計算に ${Math.floor((performance.now() - t0) / 1000)} 秒かかっています`
+    }
+    const first = fine
+      ? setTimeout(() => {
+          show()
+          tick = setInterval(show, 1000)
+        }, 2000)
+      : undefined
+    const stop = () => {
+      clearTimeout(first)
+      clearInterval(tick)
+    }
+    let done = false
+    return () => {
+      if (done) return
+      done = true
+      stop()
+      paneInFlight.set(item.id, (paneInFlight.get(item.id) ?? 1) - 1)
+    }
+  }
+
+  // ---- 点の操作: 追従 ⇄ 固定（文書 18 の PP2）----
+  // 追従中は、マウスが平面の上を動くと（押さなくても）小窓を出す点が付いてくる（点のドラッグと同じく、取っ手 → 値 → setParam）。
+  // マウスは、固定のとき平面の何も無い所を押すと追従に、追従のときはどこを押しても（取っ手をつかんでも）そこで固定。
+  // 指（ホバーが無い）は、押した所へ点を動かして固定。取っ手のドラッグは今のまま。入れた直後・開いた直後は固定（D4。追従は保存しない。D10）
+
+  /** マウスのある端末か（ホバーが無い指だけの端末では、追従の案内を出さない） */
+  const paneCanHover = typeof matchMedia === 'undefined' || matchMedia('(hover: hover)').matches
+  /** 追従しているか（保存しない。開いた直後・小窓を出す点が替わったときは固定） */
+  let paneFollow = $state(false)
+  /** 追従で最後に動いてから 150 ms 後に細かく描き直す時計 */
+  let paneStillTimer: ReturnType<typeof setTimeout> | undefined
+  /** 小窓を出す点の、動かせる最初の取っ手（2D で小窓を出している間だけ） */
+  function paneHandle(): { item: PlotItem; h: Handle } | null {
+    const item = paneHostItem
+    const h = item && paneCtx ? viewer?.handlesOf(item.id).find(movable) : undefined
+    return item && h ? { item, h } : null
+  }
+  /** 束ねた文字を ▶ で再生しているか（その間は追従しない） */
+  const panePlaying = () => items.some((it) => it.param && playingParams.includes(it.id) && paneBound.includes(it.param.name))
+  /** 追従で動いている印を外し、細かく描き直す */
+  function paneStill() {
+    clearTimeout(paneStillTimer)
+    paneStillTimer = undefined
+    if (!paneMoving) return
+    paneMoving = false
+    refine()
+  }
+  /** マウスが平面の上を動いた: 追従中なら点をそこへ（動いている間は粗く、最後の動きから 150 ms で細かく） */
+  function paneHover(p: Vec3, pixel: number, span: number) {
+    const t = paneFollow ? paneHandle() : null
+    if (!t || panePlaying()) return
+    paneMoving = true
+    viewer?.setBusy(true)
+    moveHandleTo(t.item, t.h, p, pixel, span)
+    clearTimeout(paneStillTimer)
+    paneStillTimer = setTimeout(paneStill, 150)
+  }
+  /** 平面を押した: マウスは追従 ⇄ 固定、指は押した所へ点を動かして固定（押した点の札はこの後で今までどおり出す） */
+  function onPanePress(p: Vec3, pixel: number, span: number, touch: boolean, hit: boolean) {
+    const t = paneHandle()
+    const act = t ? panePressAction(paneFollow, touch, hit) : null
+    if (act === 'fix') {
+      paneFollow = false
+      paneStill()
+      if (!panePlaying()) moveHandleTo(t!.item, t!.h, p, pixel, span)
+    } else if (act === 'follow') {
+      paneFollow = true
+      paneHover(p, pixel, span)
+    }
+  }
+  // 本体の Viewer に、平面の上の動き・押下をつなぐ（小窓を出している間だけ）
+  $effect(() => {
+    const on = paneOpen && !!paneCtx
+    if (!viewer) return
+    viewer.onFlatHover = on ? paneHover : null
+    viewer.onFlatPress = on ? onPanePress : null
+  })
+  // 小窓を閉じた・出す点が替わった・2D ⇄ 3D: 固定に戻す（D4）
+  $effect(() => {
+    void (paneOpen ? paneHostItem?.id : undefined)
+    untrack(() => {
+      paneFollow = false
+      paneStill()
+    })
+  })
 
   function setEpicyclesByK(item: PlotItem, on: boolean) {
     item.epicyclesByK = on || undefined
@@ -9292,7 +9410,10 @@
         ondblclick={paneHome}
       >
         <div class="pane-canvas" bind:this={paneEl}></div>
-        <span class="julia-c pane-label">{paneLabelText}</span>
+        <!-- 値の札。追従中は「（追従）」。マウスのある端末では「（追従）」の幅を先に取り、入り切りで札の幅が変わらない（PP2）。
+             狭い画面の小窓（160 px）は札に収まらないので、札の下に別の札で出す（札・× は動かない） -->
+        <span class="julia-c pane-label">{paneLabelText}{#if !narrowNow}<span class="pane-follow" class:on={paneFollow}>（追従）</span>{/if}</span>
+        {#if narrowNow && paneFollow}<span class="julia-c pane-follow-tag">追従</span>{/if}
         <button class="julia-close" title="小窓を閉じる（点の ⚙ の「この点で小窓を動かす」を切る）" aria-label="小窓を閉じる" onclick={() => setPaneOn(pHost, false)}>×</button>
       </div>
     {/if}
@@ -10571,6 +10692,26 @@
     line-height: 16px;
     pointer-events: none;
     font-variant-numeric: tabular-nums;
+  }
+  /* 小窓の値の札（文書 18 の PP2）: 1 行に収め（狭い画面で 2 行にしない）、「（追従）」はマウスのある端末だけ場所を取る */
+  .pane-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .pane-follow {
+    visibility: hidden;
+  }
+  .pane-follow.on {
+    visibility: visible;
+  }
+  @media (hover: none) {
+    .pane-follow {
+      display: none;
+    }
+  }
+  .julia-c.pane-follow-tag {
+    top: 22px;
   }
   .julia-close {
     position: absolute;

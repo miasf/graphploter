@@ -1,5 +1,5 @@
 // パラメータの平面と小窓（文書 18 の PP1。paramPane.ts）: 出す場所・小窓を出す点・束ねた文字・位置・矢印の本数のテスト。実行: npm test
-import { boundNames, paneArrowCount, paneBox, paneHost, paneKind, paneLabel, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
+import { boundNames, paneArrowCount, paneBox, paneHost, paneKind, paneLabel, panePressAction, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
 import type { Handle } from './dragPoints'
 import type { PlotItem } from './types'
 
@@ -153,6 +153,15 @@ check('軸の名前: along (r,r) は null', planeAxisNames(alongCurve('r', (v) =
 check('軸の名前: 標本の無い along は null', planeAxisNames(along('r')), [null, null])
 check('軸の名前: fixed・無しは null', [planeAxisNames(fixed(['p', 'q'])), planeAxisNames(undefined)], [[null, null], [null, null]])
 check('軸の名前: 形の合わないヤコビ行列は null', planeAxisNames(lin(['p', 'q'], [1, 0, 0])), [null, null])
+
+// ---- 平面を押したときの点の操作（PP2）: 指は押した所に固定、マウスは追従 ⇄ 固定（追従中はどこを押しても固定）----
+check('押す: 指・固定・何も無い所', panePressAction(false, true, false), 'fix')
+check('押す: 指・固定・曲線の上', panePressAction(false, true, true), 'fix')
+check('押す: 指・追従中', panePressAction(true, true, false), 'fix')
+check('押す: マウス・追従中・何も無い所', panePressAction(true, false, false), 'fix')
+check('押す: マウス・追従中・曲線の上', panePressAction(true, false, true), 'fix')
+check('押す: マウス・固定・何も無い所', panePressAction(false, false, false), 'follow')
+check('押す: マウス・固定・曲線の上', panePressAction(false, false, true), null)
 
 if (failed > 0) throw new Error(`paramPane: ${failed} 個が違う`)
 console.log('paramPane: 全部通った')
