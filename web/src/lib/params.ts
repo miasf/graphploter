@@ -196,6 +196,16 @@ export function formatNumber(v: number, step: number, base = 0): string {
 }
 
 /**
+ * 使っている値を見せる文（複素数のスライダーの値の文。#267）。刻みの桁で丸めた値が元の値（有効数字 12 桁）と違えば、
+ * 元の値の桁で書く。つまみで動かした値は刻みの桁のまま、式の欄に書いた細かい値（0.987654i）は丸めない
+ */
+export function formatShown(v: number, step: number, base = 0): string {
+  const coarse = formatNumber(v, step, base)
+  const fine = Number(v.toPrecision(12))
+  return Number(coarse) === fine ? coarse : plainNumber(fine)
+}
+
+/**
  * 数を、指数表記を使わない小数の文字列にする（1.01e-8 → "0.0000000101"、1e21 → "1000000000000000000000"）。
  * 計算エンジンは 1.01e-8 の e をネイピア数と読むので、式の欄に書き戻す数はこの形にする。桁は String と同じ（読み直すと同じ数）
  */

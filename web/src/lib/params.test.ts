@@ -1,5 +1,5 @@
 // params.ts のテスト。実行: npm test
-import { complexLatex, fitRotation, formatNumber, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex, stopValue } from './params.ts'
+import { complexLatex, fitRotation, formatNumber, formatShown, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex, stopValue } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -25,6 +25,11 @@ check('丸め誤差を落とす', formatNumber(0.30000000000000004, 0.1), '0.3')
 check('最小値 2.5・刻み 5 の 7.5', formatNumber(7.5, 5, 2.5), '7.5')
 check('刻みより細かい値は刻みの桁まで', formatNumber(Math.PI, 0.01), '3.14')
 check('-0 は 0', formatNumber(-0.0001, 0.1), '0')
+// 複素数のスライダーの値の文（#267）: 式の欄に書いた細かい値は刻みの桁に丸めない。つまみで動かした値は刻みの桁のまま
+check('値の文: 細かい値はそのまま', formatShown(0.987654, 0.1, -2), '0.987654')
+check('値の文: ジュリア集合の例', formatShown(0.156, 0.1, -2), '0.156')
+check('値の文: 刻みの値は刻みの桁', formatShown(0.30000000000000004, 0.1, -2), '0.3')
+check('値の文: 整数', formatShown(1, 0.1, -2), '1')
 // 小さい・大きい数は指数表記にしない（計算エンジンは 1e-8 の e をネイピア数と読む。#177）
 check('小さい数', formatNumber(0.0000000101, 1e-10), '0.0000000101')
 check('小さい負の数', formatNumber(-2e-8, 1e-10), '-0.00000002')
