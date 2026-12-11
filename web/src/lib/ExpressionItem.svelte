@@ -140,9 +140,24 @@
     onOdeStart?: (latex: string) => void
     /** 2D 表示か（矢印の数の既定が変わる） */
     flatView?: boolean
-    /** 点の行の ⚙「この点で小窓を動かす」（文書 18 の PP1。動かせる点の行と、入れている行だけ）。note は下の 1 行（今の様子・作れない理由） */
-    paneOption?: { on: boolean; note: string }
+    /**
+     * 点の行の ⚙「この点で小窓を動かす」（文書 18 の PP1。動かせる点の行と、入れている行だけ）。note は下の 1 行（今の様子・作れない理由）。
+     * 入れていて動かせる点なら、表示範囲の欄（range。空の所は home を薄く出す）・欄の下の 1 行（rangeNote）・大きさ（size。狭い画面はどれも 160 × 120）も（PP3）
+     */
+    paneOption?: {
+      on: boolean
+      note: string
+      range?: [string, string, string, string]
+      home?: [string, string, string, string]
+      axes?: [string, string]
+      rangeNote?: string
+      size?: 's' | 'm' | 'l'
+      narrow?: boolean
+    }
     onPane?: (on: boolean) => void
+    /** 小窓の表示範囲の欄（k: 0 横の最小・1 横の最大・2 縦の最小・3 縦の最大）・大きさを変えた（PP3） */
+    onPaneRange?: (k: number, text: string) => void
+    onPaneSize?: (size: 's' | 'm' | 'l') => void
     /** 小窓を出す点があるときの、この行の「出す場所」（選んだもの）と今の場所の理由の 1 行（文書 18 の D2） */
     panePlace?: { choice: 'auto' | 'pane' | 'main'; why: string }
     onPlace?: (place: 'pane' | 'main' | undefined) => void
@@ -392,6 +407,8 @@
     flatView = false,
     paneOption,
     onPane,
+    onPaneRange,
+    onPaneSize,
     panePlace,
     onPlace,
     onLayers,
@@ -4005,6 +4022,35 @@
               この点で小窓を動かす（点が使う文字を使う行を、右下の小窓に出す。点のドラッグ・スライダーで小窓の図が変わる）
             </label>
             <p class="hint pane-note">{paneOption.note}</p>
+            <!-- 小窓の表示範囲（空なら設定の表示範囲）と大きさ（PP3）: 入れた点の行だけ。チェックより下に出すので、チェックの位置は変わらない -->
+            {#if paneOption.range && paneOption.home && paneOption.axes && onPaneRange && onPaneSize}
+              {@const pr = paneOption.range}
+              {@const ph = paneOption.home}
+              {#each paneOption.axes as name, a (a)}
+                <div class="param-range">
+                  <MathInput small value={pr[2 * a]} placeholder={ph[2 * a]} label="小窓の {name} の最小" onInput={(v) => onPaneRange(2 * a, v)} />
+                  <span>≤ {name} ≤</span>
+                  <MathInput small value={pr[2 * a + 1]} placeholder={ph[2 * a + 1]} label="小窓の {name} の最大" onInput={(v) => onPaneRange(2 * a + 1, v)} />
+                </div>
+              {/each}
+              <p class="hint pane-note two">{paneOption.rangeNote ?? ''}</p>
+              <div class="sliders">
+                <span class="label">小窓の大きさ</span>
+                <select
+                  value={paneOption.size ?? 's'}
+                  aria-label="小窓の大きさ"
+                  onchange={(e) => {
+                    const v = e.currentTarget.value
+                    onPaneSize(v === 'm' || v === 'l' ? v : 's')
+                  }}
+                >
+                  <option value="s">小（240 × 180）</option>
+                  <option value="m">中（360 × 270）</option>
+                  <option value="l">大（480 × 360）</option>
+                </select>
+              </div>
+              <p class="hint pane-note">{paneOption.narrow ? '狭い画面では、どれも 160 × 120 で出します' : ''}</p>
+            {/if}
           {/if}
           {#if panePlace && onPlace}
             <div class="sliders">
@@ -5188,6 +5234,10 @@
   /* 小窓の様子・出す場所の理由（文書 18）: いつも 1 行の高さを取る（空でも・文が変わっても、下の項目が動かない） */
   .pane-note {
     min-height: 1lh;
+  }
+  /* 小窓の範囲の欄の下（PP3）: 範囲の誤りの説明は 2 行になることがあるので、いつも 2 行の高さを取る（書いている間に下の大きさの欄が動かない） */
+  .pane-note.two {
+    min-height: 2lh;
   }
   /* 描き方の説明: どの選び方でも 3 行の高さを取る（切り替えても、下の項目が動かない。docs/ui-layout.md） */
   .draw-hint {

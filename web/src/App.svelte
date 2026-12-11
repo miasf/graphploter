@@ -9,7 +9,7 @@
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
+  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
@@ -77,7 +77,7 @@
   import { nextStage, readSliceArea, sliceAreaKey, type SliceAreaData } from './lib/sliceArea'
   import { INSET_MARGIN, INSET_SHAPE_BUDGET_MS, insetKey, insetRequest, insetSize } from './lib/sliceInset'
   import { JULIA_MARGIN, JULIA_START_C, juliaSize } from './lib/juliaWindow'
-  import { boundNames, movable, paneArrowCount, paneBox, paneHost, paneLabel, paneResolution, placeOf, placeWhy } from './lib/paramPane'
+  import { boundNames, movable, paneArrowCount, paneBox, paneHost, paneLabel, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, type PaneRange } from './lib/paramPane'
   import { deFitDomain } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
@@ -1356,6 +1356,9 @@
       // 高さの色・z = f の行の持ち上げ（IV3。行の設定なので保存する）
       heightColor: it.heightColor,
       lift: it.lift,
+      // パラメータの平面の小窓（文書 18 の PP3）: 入れたときだけ。範囲は 4 つとも読めるときだけ。追従か固定か・小窓の中で動かした範囲は持たない（D8・D10）
+      pane: savedPane(it.pane, paneRangeReadable),
+      place: savedPlace(it.place),
     }
   }
 
@@ -1433,6 +1436,9 @@
         bands: savedBands(si.bands),
         heightColor: savedHeightColor(si.heightColor),
         lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
+        // 小窓（文書 18 の PP3）: 共有リンクは外から来るので検査する（開いた直後は固定。D4・D10）
+        pane: savedPane(si.pane),
+        place: savedPlace(si.place),
         paintRange: validRange(si.paintRange),
         sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
         setProbe: savedProbe(si.setProbe),
@@ -2170,7 +2176,8 @@
 
   /** 依頼に渡す表示範囲（1 か所。VW2）: 2D で画面に合わせるときは横・奥が計算する範囲、縦は設定の箱。それ以外は設定の表示範囲 */
   function plotDomain(item: PlotItem, coarse: boolean, ctx: ViewCtx | null = null): Domain {
-    const base = viewerDomain()
+    // 小窓の行（文書 18 の PP3）の箱は、小窓の表示範囲の欄（空なら設定の表示範囲）
+    const base = ctx ? paneViewDomain() : viewerDomain()
     if (!flat || !VIEW2D) return base
     // 小窓の行（文書 18 の PP1）は、小窓の画面から決めた計算する範囲
     const r = ctx ? ctx.compute.rectFor(item.id, isImageItem(item), ctx.viewRect, coarse) : flatCompute.rectFor(item.id, isImageItem(item), viewRect, coarse)
@@ -2183,7 +2190,7 @@
   }
 
   /** 依頼に添える設定の箱（VW3。2D で計算する範囲が画面に合っているときだけ。止める箱を、この箱と依頼の範囲を合わせた箱から決める） */
-  const homeFor = (ctx: ViewCtx | null = null): Domain | null => (flat && VIEW2D && (ctx ? ctx.compute : flatCompute).computed ? viewerDomain() : null)
+  const homeFor = (ctx: ViewCtx | null = null): Domain | null => (flat && VIEW2D && (ctx ? ctx.compute : flatCompute).computed ? (ctx ? paneViewDomain() : viewerDomain()) : null)
 
   /**
    * 依頼に渡すベクトル場の矢印の設定。2D の矢印は平面に固定した格子で、間隔は「計算する範囲を作ったときの画面の幅 / 本数」（VW3）。
@@ -2287,6 +2294,8 @@
       moving: viewMoving,
       ids: items.map((it) => ({ id: it.id, latex: it.latex, gpu: !!viewerFor(it.id)?.gpuShown(it.id) })),
       // パラメータの平面の小窓（文書 18）: 出す点の行・束ねた文字・行ごとの出す場所・小窓の依頼の数・計算する範囲
+      // 小窓の欄の範囲（PP3。null なら設定の表示範囲）と、本体の軸の名前を替えた分
+      paneSet: { range: paneRangeNow, axes: paneAxes, size: paneHostItem?.pane?.size ?? 's' },
       pane: { open: !!paneCtx, host: paneHostItem?.id ?? null, bound: paneBound, placed: Object.fromEntries(placed), requests: Object.fromEntries(paneRequests), computed: paneCtx?.compute.computed ?? null, view: paneCtx?.viewRect ?? null, error: paneError },
       // 数値解から厳密解へ重ねて切り替えている途中の行（文書 8 の OD2・D8）
       fading: items.filter((it) => viewerFor(it.id)?.fading(it.id)).map((it) => it.id),
@@ -5628,7 +5637,7 @@
     v.adoptGpuAccepted(viewer)
     v.setGpuParams(gpuParamValues())
     paneCtx = ctx
-    // 表示範囲はこの段では設定の表示範囲の x・y（欄は PP3）。2D にして真上から見る（本体の 2D への切り替えと同じ順）
+    // 表示範囲は点の ⚙ の欄（空なら設定の表示範囲の x・y。PP3）。2D にして真上から見る（本体の 2D への切り替えと同じ順）
     paneDomain(ctx)
     v.setFlat(true)
     v.setPerspective(0)
@@ -5641,14 +5650,81 @@
     paneCtx = null
     ctx.viewer.dispose()
   }
-  /** 小窓の表示範囲を設定の表示範囲に合わせる（x・y が変わったときだけ視点を戻す） */
-  function paneDomain(ctx: ViewCtx, d: Domain = viewerDomain()) {
+  /**
+   * 小窓の表示範囲を欄（空なら設定の表示範囲）に合わせる。x・y が変わったときだけ視点を戻す（範囲が全部入る距離。Viewer の resetCamera）。
+   * 開いた後で欄を変えたときは、止める箱（homeFor）も変わるので小窓の行を頼み直す
+   */
+  function paneDomain(ctx: ViewCtx, d: Domain = paneViewDomain()) {
     const xy = `${d.xmin},${d.xmax},${d.ymin},${d.ymax}`
     const all = `${xy},${d.zmin},${d.zmax}`
     if (all === ctx.domainKey) return
+    const first = ctx.domainKey === ''
     const moved = !ctx.domainKey.startsWith(`${xy},`)
     ctx.domainKey = all
     ctx.viewer.setDomain(d, moved)
+    if (moved && !first) for (const it of items) if (placed.get(it.id) === 'pane' && it.visible) schedule(it, 0)
+  }
+
+  // ---- 小窓の表示範囲の欄・大きさ・平面の軸の名前（文書 18 の PP3）----
+  /** 範囲の欄を読み直す合図（計算エンジンの準備ができたとき） */
+  let paneRangeRev = $state(0)
+  /** 範囲の欄 4 つの値。読めなければ理由、計算エンジンの準備待ちなら null */
+  function readPaneRange(r: PaneRange): number[] | { error: string } | null {
+    const out: number[] = []
+    for (const text of r) {
+      const v = evalNumber(text, () => paneRangeRev++)
+      if (v === null) return null
+      if ('error' in v) return { error: `小窓の表示範囲: ${v.error}` }
+      out.push(v.value)
+    }
+    return out
+  }
+  /** 保存するとき、範囲の欄が読めるか（準備待ちで分からなければ残す） */
+  function paneRangeReadable(r: PaneRange): boolean {
+    return !(readPaneRange(r) as { error?: string } | null)?.error
+  }
+  /** 点の行の小窓の範囲（欄が 4 つとも読めて最小 < 最大なら [横の最小, 横の最大, 縦の最小, 縦の最大]。ほかは null で設定の表示範囲）と、欄の下の 1 行 */
+  function paneRangeState(item: PlotItem): { range: [number, number, number, number] | null; note: string } {
+    void paneRangeRev
+    const r = item.pane?.range
+    const keep = '空なら設定の表示範囲。小窓の中で動かした範囲は保存しません（ダブルクリックで欄の範囲）'
+    if (!r || r.every((t) => t.trim() === '')) return { range: null, note: keep }
+    if (!paneRangeFilled(r)) return { range: null, note: '4 つとも書くと小窓の範囲になります（今は設定の表示範囲）' }
+    const v = readPaneRange(r)
+    if (v === null) return { range: null, note: '' }
+    if (!Array.isArray(v)) return { range: null, note: `${v.error}（今は設定の表示範囲）` }
+    const out = paneRangeOf(v, [prettyName(screenNames[0]), prettyName(screenNames[1])])
+    return 'range' in out ? { range: out.range, note: keep } : { range: null, note: `${out.error}（今は設定の表示範囲）` }
+  }
+  /** 小窓を出す点の欄の範囲（null なら設定の表示範囲） */
+  const paneRangeNow = $derived(paneHostItem ? paneRangeState(paneHostItem).range : null)
+  /** 小窓の Viewer の箱: 設定の表示範囲の x・y を欄の範囲に替えたもの（縦の範囲・色の範囲は設定のまま） */
+  function paneViewDomain(): Domain {
+    const d = viewerDomain()
+    const r = paneRangeNow
+    return r ? { ...d, xmin: r[0], xmax: r[1], ymin: r[2], ymax: r[3] } : d
+  }
+  /**
+   * 本体の軸の名前を束ねた文字にする（D12）: `(p,q)` なら横 p・縦 q、`(r,0)` なら横だけ r。小窓が出ている間だけで、
+   * 傾けた断面・座標面（自分の名前を持つ軸）では替えない。小窓を切ると元に戻る
+   */
+  const paneAxes = $derived.by((): [string | null, string | null] | null => {
+    void handlesRev
+    if (!paneOpen || !paneHostItem) return null
+    const n = planeAxisNames((viewer?.handlesOf(paneHostItem.id) ?? []).find(movable))
+    return n[0] === null && n[1] === null ? null : n
+  })
+  /** 小窓の中のダブルクリック: 欄の範囲（空なら設定の表示範囲）に戻す */
+  function paneHome() {
+    paneCtx?.viewer.resetCamera()
+  }
+  function setPaneRange(item: PlotItem, k: number, text: string) {
+    const r: PaneRange = [...(item.pane?.range ?? ['', '', '', ''])] as PaneRange
+    r[k] = text
+    item.pane = { ...item.pane, range: r.every((t) => t.trim() === '') ? undefined : r }
+  }
+  function setPaneSize(item: PlotItem, size: 's' | 'm' | 'l') {
+    item.pane = { ...item.pane, size: size === 's' ? undefined : size }
   }
   /** 小窓の画面の範囲が変わった・止まった（本体の onViewRect の小窓の分）: 計算する範囲を決め直し、要る小窓の行だけ頼み直す */
   function onPaneViewRect(ctx: ViewCtx, v: Rect, moving: boolean) {
@@ -5689,12 +5765,23 @@
   $effect(() => {
     const ctx = paneCtx
     if (!ctx || !flat) return
-    const d = viewerDomain()
+    const d = paneViewDomain()
     untrack(() => paneDomain(ctx, d))
   })
 
+  /** 点の行の ⚙ の小窓の項目（ExpressionItem の paneOption）。入れていて動かせる点なら、範囲の欄・大きさも（PP3） */
+  type PaneOptionView = {
+    on: boolean
+    note: string
+    range?: PaneRange
+    home?: PaneRange
+    axes?: [string, string]
+    rangeNote?: string
+    size?: 's' | 'm' | 'l'
+    narrow?: boolean
+  }
   /** 点の行の ⚙「この点で小窓を動かす」（動かせる点の行と、入れている行だけ）。note は下の 1 行（今の様子・作れない理由） */
-  function paneOptionOf(item: PlotItem): { on: boolean; note: string } | undefined {
+  function paneOptionOf(item: PlotItem): PaneOptionView | undefined {
     void handlesRev
     if (item.param) return undefined
     const names = boundNames(viewer?.handlesOf(item.id) ?? []).map(prettyName).join(', ')
@@ -5711,7 +5798,20 @@
       const n = items.filter((it) => it.visible && placeOf(it, host, paneBound) === 'pane').length
       note = n > 0 ? `${names} を使う ${n} 行を小窓に出しています` : `${names} を使う行がまだありません`
     }
-    return { on, note }
+    if (!on || !names) return { on, note }
+    // 範囲の欄・大きさ（PP3）: 欄の空の所には設定の表示範囲を薄く出す
+    const d = viewerDomain()
+    const home = [d.xmin, d.xmax, d.ymin, d.ymax].map((v) => String(Math.round(v * 1e6) / 1e6)) as PaneRange
+    return {
+      on,
+      note,
+      range: item.pane?.range ?? ['', '', '', ''],
+      home,
+      axes: [prettyName(screenNames[0]), prettyName(screenNames[1])],
+      rangeNote: paneRangeState(item).note,
+      size: item.pane?.size ?? 's',
+      narrow: narrowNow,
+    }
   }
   /** 小窓を出す点があるときの、行の ⚙「出す場所」（選んだもの）と今の場所の理由。点の行そのもの・パラメータ・定義・積分の図の行には出さない */
   function panePlaceOf(item: PlotItem): { choice: 'auto' | 'pane' | 'main'; why: string } | undefined {
@@ -6252,7 +6352,10 @@
     const shape = surfaceShape
     const open = !!sv && !!shape && surfaceUnrollable && sv.st.unroll !== false
     const placed = sv && open && shape ? [unrolledName(shape, 0, sv.placed[0], sv.names[sv.st.plane]), unrolledName(shape, 1, sv.placed[1], sv.names[sv.st.plane]), sv.placed[2]] : sv?.placed
-    viewer?.setAxisNames(placed ? placed : tilted ? ['u', 'v', prettyName(screenNames[2])] : screenNames.map(prettyName))
+    // パラメータの平面（文書 18 の PP3）: 小窓が出ている間、横・縦の名前を束ねた文字に（傾けた断面・座標面の名前は替えない）
+    const plane = !placed && !tilted ? paneAxes : null
+    const names = screenNames.map(prettyName).map((n, i) => (i < 2 && plane?.[i] ? prettyName(plane[i]) : n))
+    viewer?.setAxisNames(placed ? placed : tilted ? ['u', 'v', prettyName(screenNames[2])] : names)
   })
 
   function setLayout(next: Space) {
@@ -8943,6 +9046,8 @@
             flatView={flat}
             paneOption={paneOptionOf(item)}
             onPane={(on) => setPaneOn(item, on)}
+            onPaneRange={(k, text) => setPaneRange(item, k, text)}
+            onPaneSize={(size) => setPaneSize(item, size)}
             panePlace={panePlaceOf(item)}
             onPlace={(p) => setPlace(item, p)}
             onLayers={(n) => setLayers(item, n)}
@@ -9184,6 +9289,7 @@
         style:left={paneBoxNow.left === undefined ? undefined : `${paneBoxNow.left}px`}
         style:bottom="{paneBoxNow.bottom}px"
         onpointerdown={(e) => e.stopPropagation()}
+        ondblclick={paneHome}
       >
         <div class="pane-canvas" bind:this={paneEl}></div>
         <span class="julia-c pane-label">{paneLabelText}</span>
