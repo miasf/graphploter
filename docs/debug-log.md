@@ -3,6 +3,12 @@
 区切り（指示書の系列か文書 1 つが全部終わったとき）ごとに、CLAUDE.md の「一区切りのデバッグ」の手順で確かめた結果を書く。
 直したものはコミットを、すぐ直せないものは「残ったもの」に理由と見込みを書く。新しい区切りは上に足す。
 
+## 2026-12-11 文書 18 の途中で見つけたもの
+
+- #277: 2D で行を間を空けずに続けて入れ、入れた直後に ⚙ の描き方をメッシュ・LIC に替えると、console に `GL_INVALID_VALUE: glGetProgramiv: Program object expected.` の警告が 12 回出る（PP0 の測定で見つけた。試作の `Viewer.ts` を本線のものに戻しても出た）。
+  警告だけで描いた絵は正しい。1 行ずつ 2 秒待つと出ない。見込みは、捨てた材質の古いプログラムに完了を問い合わせていること（`holdForShaders`・`deepGpu.ts` の `compile`・`SurfaceTransparency.ts`）。
+  GPU と console を見る検査が要るので、直すときに `test:gpu` の側に足す。文書 18 の区切りで扱う
+
 ## 2026-12-11 文書 8 の区切り（DM1・LM2〜LM5・IG3・CF0 の後）
 
 - 全体のテスト: core の fasttest は失敗 0、web の check は 0 件、npm test は 75 ファイル全部通った（本線 cd08458）
