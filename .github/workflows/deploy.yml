@@ -15,9 +15,11 @@ permissions:
   id-token: write
 
 # 公開が同時に2つ走らないようにする
+# 走っている途中のものは取り消さず、最後のプッシュだけを後で走らせる（待っている古いものは飛ばされる）。
+# 取り消すと、プッシュが組み立てより速いあいだ一度も公開まで届かない（2026-12-11）
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -35,10 +37,16 @@ jobs:
         with:
           tool: wasm-pack
 
+      - name: Rust の組み立て結果を使い回す
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+
       - name: Rust のテスト
-        # 手元と同じ --release で流す（デバッグのビルドはスタックの枠が大きく、700 項の式のテスト
-        # huge_expressions_are_errors がテストのスレッドの 2 MB を超えて落ちた。2026-12-08）
-        run: cargo test --release
+        # 手元と同じ fasttest で流す（release と同じ最適化の強さで LTO を切った版。CLAUDE.md・core/Cargo.toml）。
+        # --release は 90 個のテストの実行ファイルごとに全体の最適化（LTO）をやり直し、組み立てだけで 30 分ほどかかっていた（2026-12-11）。
+        # デバッグのビルドはスタックの枠が大きく huge_expressions_are_errors が 2 MB を超えて落ちる（2026-12-08）ので使わない
+        run: cargo test --profile fasttest --no-fail-fast
         working-directory: core
 
       - name: Node.js を用意
