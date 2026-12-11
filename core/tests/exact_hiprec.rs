@@ -289,16 +289,21 @@ fn exp_of_huge_arguments() {
 
 /// 中身が速く振動する極限で、高い精度の数値が仕事の量の上限で止まる（20 秒以内に答えるか値を出さない）
 #[test]
-#[ignore = "#275: 高い精度の数値が sin(e^x)/x で仕事の量の上限で止まらない"]
 fn fast_oscillating_limit_stops_within_budget() {
     let (tx, rx) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         let t = Instant::now();
         let r = hi("@lim(x,∞) sin(e^x)/x");
-        let _ = tx.send((r.is_ok(), t.elapsed()));
+        let _ = tx.send((r.map(|v| v.to_f64()), t.elapsed()));
     });
     match rx.recv_timeout(std::time::Duration::from_secs(20)) {
-        Ok((_, took)) => assert!(took.as_secs() < 20, "{took:?}"),
+        Ok((r, took)) => {
+            assert!(took.as_secs() < 20, "{took:?}");
+            // 値を出すなら 0（#275 の後は、巨大な点の sin を [−1, 1] として値を出さない）
+            if let Ok((re, im)) = r {
+                assert!(re.abs() < 1e-20 && im == 0.0, "{re} {im}");
+            }
+        }
         Err(_) => panic!("@lim(x,∞) sin(e^x)/x の高い精度の数値が 20 秒たっても返らない"),
     }
 }
