@@ -118,9 +118,8 @@
       <input type="checkbox" checked={trailEnabled} onchange={(e) => onTrail(e.currentTarget.checked)} />
       回転の軌跡を表示
     </label>
-    {#if trailEnabled}
-      <button class="reset" onclick={onClearTrail}>軌跡を消す</button>
-    {/if}
+    <!-- 常に置いて、軌跡を出していない間は押せなくする（出し入れで段の高さが変わり、押したチェックが 4 px 動いていた。#265） -->
+    <button class="reset" disabled={!trailEnabled} onclick={onClearTrail}>軌跡を消す</button>
   </div>
 
   <div class="center">
@@ -293,5 +292,10 @@
     color: var(--text);
     font-size: 12px;
     cursor: pointer;
+  }
+  .reset:disabled {
+    color: var(--muted);
+    cursor: default;
+    opacity: 0.6;
   }
 </style>

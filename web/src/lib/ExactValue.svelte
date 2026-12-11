@@ -6,6 +6,8 @@
   // 推定（EX11）: 「= 式 ？（推定）」を薄く（D8）。近似値は元の問題の高い精度の数値（押すと 50 桁まで）。
   // 存在しない: 理由（`$…$` の中は数式。多変数の極限の経路の式と値。文書 8 の LM3）。見つからない: 何も出さない（近似値は今までどおり値の行。高い精度の数値があれば、そこで 50 桁まで）
   // 常微分方程式の解曲線を厳密解で描いたら（文書 8 の OD2）: 「厳密解 y = … で描いています」
+  // 極形式（文書 8 の区切りで利用者が決めた 8）: 値が実数でなく偏角が π の有理数倍なら、近似値の横に「= √2e^{πi/4}」
+  // 示した理由（決めたこと 12。極限のはさみうち。LM4）: 厳密値の下に 1 行（「厳密解 … で描いています」と同じ置き方）
   import { convertLatexToMarkup } from 'mathlive'
   import 'mathlive/static.css'
   import type { ExactState } from './types'
@@ -30,13 +32,17 @@
     if (level === 2 && exact.digits) return exact.digits
     return formatApprox(re, im, level === 1 ? 17 : 10)
   })
+  /** 極形式の表示（無ければ空） */
+  const polarMarkup = $derived(exact.kind === 'found' && exact.polar ? convertLatexToMarkup(exact.polar) : '')
   /**
-   * 存在しない理由を、地の文と数式（`$…$` の中の LaTeX。多変数の極限の経路の式と値。文書 8 の LM3）に分ける。
+   * 文を、地の文と数式（`$…$` の中の LaTeX。多変数の極限の経路の式と値。文書 8 の LM3）に分ける。
    * 数式は文の中の大きさ（inline-math）で出す。読めない LaTeX はそのまま文字で出す
    */
-  const reasonPieces = $derived.by(() => {
-    if (exact.kind !== 'notExist' || !exact.reason) return []
-    return exact.reason
+  const reasonPieces = $derived(exact.kind === 'notExist' && exact.reason ? pieces(exact.reason) : [])
+  /** 示した理由（はさみうち。LM4）。何個あっても 1 行に「。」でつなぐ */
+  const notePieces = $derived(exact.kind === 'found' && exact.notes?.length ? pieces(exact.notes.join('。')) : [])
+  function pieces(text: string): { s: string; markup: string }[] {
+    return text
       .split('$')
       .map((s, k) => {
         let markup = ''
@@ -50,7 +56,7 @@
         return { s, markup }
       })
       .filter((p) => p.s !== '')
-  })
+  }
   /** 論理式の「詳しく」の欄を開いているか（文書 9 の BL2） */
   let logicOpen = $state(false)
   const logic = $derived(exact.kind === 'found' ? exact.logic : undefined)
@@ -96,6 +102,10 @@
     {#if digitsText}
       <button type="button" class="approx" title="押すと桁の数が変わります" onclick={cycle}>≈ {digitsText}</button>
     {/if}
+    {#if polarMarkup}
+      <!-- 近似値の後ろ（右）に置く: 近似値を押して桁が変わっても、極形式と近似値の右端は動かない（右寄せのため） -->
+      <span class="polar" title="極形式（r e の iθ 乗）"><span class="rel">=</span> <span class="exact-math" role="math" aria-label={`極形式 ${exact.kind === 'found' ? exact.polar : ''}`}>{@html polarMarkup}</span></span>
+    {/if}
     {#if exact.kind === 'found' && exact.addable && onAddRow}
       <button type="button" class="add-row" onclick={() => onAddRow?.(exact.inputLatex)}>行に追加</button>
     {/if}
@@ -105,6 +115,10 @@
       </button>
     {/if}
   </div>
+  {#if notePieces.length > 0}
+    <!-- 示した理由（はさみうち。LM4）。「厳密解 … で描いています」と同じ置き方 -->
+    <p class="exact drawn note" aria-live="polite">{#each notePieces as piece, k (k)}{#if piece.markup}<span class="reason-math" role="math" aria-label={piece.s}>{@html piece.markup}</span>{:else}{piece.s}{/if}{/each}</p>
+  {/if}
   {#if drawnMarkup}
     <p class="exact drawn" aria-live="polite">厳密解 <span class="exact-math" use:scrollIfWide role="math" aria-label={`厳密解 ${drawn.join(', ')}`}>{@html drawnMarkup}</span> で描いています</p>
   {/if}
@@ -147,8 +161,21 @@
     text-align: right;
     color: var(--muted, #777);
   }
-  .reason {
+  .reason,
+  .note {
     overflow-wrap: anywhere;
+  }
+  /* 示した理由の文は 1 つの箱（.exact の flex の間隔が文の切れ目ごとに入らないように） */
+  .note {
+    display: block;
+    text-align: right;
+  }
+  .polar {
+    color: var(--muted, #777);
+    white-space: nowrap;
+  }
+  .polar .exact-math {
+    font-size: 0.95rem;
   }
   .reason-math {
     font-size: 1.05em;

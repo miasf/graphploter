@@ -185,7 +185,7 @@ fn squeeze_mul(t: &Term, v: &[Term], x: &str, map: &Map, depth: usize) -> Option
                 Ok(Lim::Value(z)) if z.is_zero() => {
                     let st = latex::Style::default();
                     note(format!(
-                        "\\lvert {}\\rvert \\le {} と {} \\to 0 から（はさみうち）",
+                        "$\\lvert {}\\rvert \\le {}$ と ${} \\to 0$ から（はさみうち）",
                         latex::to_latex(&mul(wobbly), &st),
                         latex::to_latex(&mul(bounds), &st),
                         latex::to_latex(&r, &st)
@@ -233,8 +233,8 @@ fn squeeze_add(v: &[Term], x: &str, map: &Map, depth: usize) -> Option<Result<Li
     }
     if !wobbly.is_empty() {
         let st = latex::Style::default();
-        let terms: Vec<String> = wobbly.iter().map(|(t, m)| format!("\\lvert {}\\rvert \\le {}", latex::to_latex(t, &st), latex::to_latex(m, &st))).collect();
-        note(format!("有界な項（{}）を足しても {} に発散（はさみうち）", terms.join("、"), if inf > 0 { "+\\infty" } else { "-\\infty" }));
+        let terms: Vec<String> = wobbly.iter().map(|(t, m)| format!("$\\lvert {}\\rvert \\le {}$", latex::to_latex(t, &st), latex::to_latex(m, &st))).collect();
+        note(format!("有界な項（{}）を足しても ${}$ に発散（はさみうち）", terms.join("、"), if inf > 0 { "+\\infty" } else { "-\\infty" }));
     }
     Some(Ok(if inf > 0 { Lim::PlusInf } else { Lim::MinusInf }))
 }

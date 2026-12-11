@@ -17,6 +17,8 @@ export type Handle =
   | { kind: 'fixed'; at: Vec3; params: string[] }
   /** ジュリア集合の小窓の固定した点 c（文書 3 の F4）。動かすと c が変わる（スライダー・欄ではない） */
   | { kind: 'julia'; at: Vec3 }
+  /** 複素数のスライダーそのものの点（行が `c` だけ）。動かすと c = 横 + 奥 i（文書 3 の Y3 で見つけた。前はつかめなかった） */
+  | { kind: 'complex'; param: string; at: Vec3 }
 
 /** 取っ手の輪の当たり判定（CSS の画素。D6。タッチは指が太いので広く） */
 export const HANDLE_HIT_PX = { mouse: 12, touch: 20 } as const
@@ -178,8 +180,19 @@ export function valuesFor(h: Handle, p: Vec3, now: Record<string, number>, pixel
     }
     case 'fixed':
     case 'julia':
+    case 'complex':
       return null
   }
+}
+
+/**
+ * 複素数のスライダーの点を、カーソルの下の点 p（横・奥）へ動かしたときの値（実部, 虚部）。
+ * スライダーの複素平面（ComplexPad）と同じく刻みにそろえる（行の文と値の文が刻みの桁のまま）
+ */
+export function complexValueAt(p: Vec3, step: number): [number, number] | null {
+  if (!Number.isFinite(p[0]) || !Number.isFinite(p[1])) return null
+  const snap = (v: number) => (step > 0 ? Math.round(v / step) * step : v)
+  return [snap(p[0]), snap(p[1])]
 }
 
 /** 欄の文字が数だけか（D5 の (3)。空なら既定の値なので `empty` を返す） */

@@ -3,7 +3,7 @@
   // 実数モード: スライダー / 複素数モード: 複素平面の上で点を動かす
   import ComplexPad from './ComplexPad.svelte'
   import MathInput from './MathInput.svelte'
-  import { formatNumber, missingParam, prettyName, sliderStep } from './params'
+  import { formatNumber, formatShown, missingParam, prettyName, sliderStep } from './params'
   import type { ParamValue, SliderStyle } from './types'
 
   interface Props {
@@ -72,9 +72,10 @@
   {:else if slider.complex}
     <ComplexPad re={value.re} im={value.im} min={slider.min} max={slider.max} {step} {onChange} />
     <p class="value">
-      {displayName} = {formatNumber(value.re, step, slider.min)}
+      <!-- 使っている値をそのまま書く（式の欄に書いた細かい値を刻みの桁に丸めない。#267） -->
+      {displayName} = {formatShown(value.re, step, slider.min)}
       {value.im < 0 ? '−' : '+'}
-      {formatNumber(Math.abs(value.im), step, slider.min)}<i>i</i>
+      {formatShown(Math.abs(value.im), step, slider.min)}<i>i</i>
     </p>
   {:else}
     <div class="slider-row">

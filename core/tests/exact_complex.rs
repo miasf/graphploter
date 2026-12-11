@@ -116,3 +116,17 @@ fn real_quartic_denest() {
 fn pole_on_contour() {
     nothing("@intset((z),abs(z)=1; {d_z})(1/(z-1))");
 }
+
+/// 画面へ渡す極形式（文書 8 の区切りで利用者が決めた 8）と示した理由（決めたこと 12）。`exact_eval` は厳密値の Worker が呼ぶ口
+#[test]
+fn polar_and_notes_reach_the_screen() {
+    let polar = |src: &str| graph_core::exact_eval(src, "", "", &[], 0.0).polar();
+    assert_eq!(polar("1+i"), r"\sqrt{2}e^{\frac{\pi}{4}i}");
+    assert_eq!(polar("(1-sqrt(3)i)^5"), r"32e^{\frac{\pi}{3}i}");
+    // 実数・偏角が π の有理数倍でない値には出さない
+    assert_eq!(polar("-1"), "");
+    assert_eq!(polar("3+4i"), "");
+    let notes = graph_core::exact_eval("@lim(x,0) x^2 sin(1/x)", "", "", &[], 0.0).notes();
+    assert_eq!(notes, r"$\lvert \sin\left(\frac{1}{x}\right)\rvert \le 1$ と $x^{2} \to 0$ から（はさみうち）");
+    assert_eq!(graph_core::exact_eval("@lim(x,0) sin(x)/x", "", "", &[], 0.0).notes(), "");
+}

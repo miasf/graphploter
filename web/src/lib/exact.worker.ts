@@ -27,6 +27,8 @@ self.onmessage = async (ev: MessageEvent<{ id: number; job: ExactJob; budget: nu
       addRow: r.add_row(),
       odePlot: r.ode_plot(),
       logic: r.logic(),
+      polar: r.polar(),
+      notes: r.notes(),
     }
     r.free()
   } catch (e) {

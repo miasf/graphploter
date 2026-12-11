@@ -1637,10 +1637,22 @@ pub struct ExactResult {
     add_row: bool,
     ode_plot: String,
     logic: String,
+    polar: String,
+    notes: String,
 }
 
 #[wasm_bindgen]
 impl ExactResult {
+    /// 答えの極形式（LaTeX。$\sqrt{2}e^{\frac{\pi}{4}i}$。値が実数でなく、偏角が π の有理数倍のときだけ。無ければ空。
+    /// 画面は近似値の横に出す。文書 8 の区切りで利用者が決めた 8）
+    pub fn polar(&self) -> String {
+        self.polar.clone()
+    }
+    /// 示した理由の文（[`exact::Report::notes`] を改行でつないだもの。`$…$` の中は LaTeX。極限のはさみうち。
+    /// 画面は厳密値の下に 1 行で出す。文書 8 の区切りで利用者が決めた 12）
+    pub fn notes(&self) -> String {
+        self.notes.clone()
+    }
     /// 方程式の行の解（`latex` は `x = …` の形）
     pub fn equation(&self) -> bool {
         self.equation
@@ -1715,6 +1727,12 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
         exact::Outcome::NotExist(s) => (3, s.clone()),
         exact::Outcome::Rejected(s) => (4, s.clone()),
     };
+    let polar = match &r.outcome {
+        exact::Outcome::Found(t) if !r.equation => {
+            exact::complex::polar_latex(t, &exact::latex::Style { decimal: r.decimal, input: false }).unwrap_or_default()
+        }
+        _ => String::new(),
+    };
     ExactResult {
         status,
         latex: r.latex,
@@ -1729,6 +1747,8 @@ pub fn exact_eval(source: &str, defs: &str, names: &str, values: &[f64], budget:
         add_row: r.add_row,
         ode_plot: r.ode_plot.clone(),
         logic: r.logic.clone().unwrap_or_default(),
+        polar,
+        notes: r.notes.join("\n"),
     }
 }
 

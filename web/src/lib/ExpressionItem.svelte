@@ -284,8 +284,12 @@
     onFocusRow?: () => void
     /** 式の欄から出たとき（AB4: 打っている間は止めていた、シートの定義による範囲の欄の出し入れを反映する） */
     onBlurRow?: () => void
+    /** 同じ名前の定義が上の行にあるとき、その名前と上の行の番号（0 から。文書 3 の Y3） */
+    shadowedDef?: { name: string; row: number }
     /** 並べ替えのつまみをドラッグしたとき */
     onDrag: (phase: 'start' | 'move' | 'end', e: PointerEvent) => void
+    /** 1 つ上・下へ動かす（つまみの Alt+↑↓・▤ の「上へ」「下へ」。#271） */
+    onStep?: (dir: -1 | 1) => void
     /** ドラッグして動かしている最中か */
     dragging: boolean
     /** 回転: 次元と表示中の座標 */
@@ -460,6 +464,8 @@
     onFocusRow,
     onBlurRow,
     onDrag,
+    onStep,
+    shadowedDef,
     dragging,
     dims,
     viewAxes,
@@ -1067,16 +1073,21 @@
     }
   }
   /** 色の段を付けられる見せ方か（IV2）: 2D の z = f の塗り分け・曲率の色・表示していない座標の値の色（等値面・断面の塗り分け） */
+  /**
+   * 3D の z = f(x, y) の曲面か。測地線（N3）の知らせ「（測地線が…で止まりました）」が式の説明に付いても同じ
+   * （付くと高さの色・持ち上げの欄が消え、⚙ の「曲面の上の測地線を描く」が 89 px 上へ跳んでいた。#265）
+   */
+  const surfaceKind = $derived(item.kind === 'z = f(x, y)' || (!!item.geodesic && /^z = f\(x, y\)（測地線[^）]*）$/.test(item.kind ?? '')))
   /** 高さの色を選べる行か（IV3）: 2D の z = f の塗り分けと、3D の z = f(x, y) の曲面（複素数の色分けをしていないとき） */
   const heightRow = $derived(
-    (item.complexMode ?? 'off') === 'off' && ((flatView && /の値で塗り分け/.test(item.kind ?? '')) || (!flatView && item.kind === 'z = f(x, y)')),
+    (item.complexMode ?? 'off') === 'off' && ((flatView && /の値で塗り分け/.test(item.kind ?? '')) || (!flatView && surfaceKind)),
   )
   /** 持ち上げを使える行か（IV3）: 3D 表示の z = f(x, y) の曲面 */
   // リーマン面（文書 1 の R2）でも出す（⚙ の「全部の枝をつなげて描く」を押して式の説明が変わっても、この欄が消えて下のチェックが上へずれないように）。
   // 4 次元以上の表示では出さない: ⚙ を切ると「z = f(x, y)（回したもの）」になって欄が消え、チェックが 56 px 上へずれていた
   // （2026-12-10 の文書 1 の区切り。回した面に持ち上げは使えない）
   const liftRow = $derived(
-    !flatView && (item.kind === 'z = f(x, y)' || (dims <= 3 && /^z = f\(x, y\) のリーマン面/.test(item.kind ?? ''))),
+    !flatView && (surfaceKind || (dims <= 3 && /^z = f\(x, y\) のリーマン面/.test(item.kind ?? ''))),
   )
   const bandable = $derived(
     (flatView && /の値で塗り分け/.test(item.kind ?? '') && (item.complexMode ?? 'off') === 'off') ||
@@ -1273,13 +1284,13 @@
     {#if draft}
       <span class="draft-index">{index + 1}</span>
     {:else}
-      <!-- 並べ替えのつまみ（上下にドラッグして式の順番を変える） -->
+      <!-- 並べ替えのつまみ（上下にドラッグして式の順番を変える。焦点を当てて Alt+↑↓ でも動く。#271） -->
       <span
         class="index"
         role="button"
-        tabindex="-1"
-        aria-label="式 {index + 1} を動かす（上下にドラッグ）"
-        title="上下にドラッグして並べ替え"
+        tabindex="0"
+        aria-label="式 {index + 1} を動かす（上下にドラッグ・Alt+↑↓）"
+        title="上下にドラッグして並べ替え（Alt+↑↓ でも動きます）"
         onpointerdown={(e) => {
           e.currentTarget.setPointerCapture(e.pointerId)
           onDrag('start', e)
@@ -1287,6 +1298,11 @@
         onpointermove={(e) => onDrag('move', e)}
         onpointerup={(e) => onDrag('end', e)}
         onpointercancel={(e) => onDrag('end', e)}
+        onkeydown={(e) => {
+          if (!e.altKey || (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') || !onStep) return
+          e.preventDefault()
+          onStep(e.key === 'ArrowUp' ? -1 : 1)
+        }}
       >
         <span class="grip">⋮⋮</span>
         {index + 1}
@@ -2357,6 +2373,14 @@
     {#if complexEvalHint}
       <p class="hint complex-eval-hint">値が実数でないので描けません。⚙ で複素数として評価できます（複素平面の点になります）</p>
     {/if}
+    {#if shadowedDef && !item.error}
+      <!-- 同じ名前の定義が上の行にある（上の行の定義を使う）。この行の定義は使われないか、方程式として読まれている（文書 3 の Y3） -->
+      <p class="hint shadowed-def">
+        {prettyName(shadowedDef.name)} は式 {shadowedDef.row + 1} ですでに定義されているので、{item.def === shadowedDef.name
+          ? 'この行の定義はほかの行で使われません'
+          : `この行は ${prettyName(shadowedDef.name)} の定義ではなく方程式として読んでいます`}（名前を変えると別の定義になります）
+      </p>
+    {/if}
     {#if logHint}
       <!-- 底を書かない log は底 10（README の決まり。2026-12-08 の Q6: 変えずに、説明に底を出す） -->
       <p class="hint log-hint">log は底 10（自然対数は ln）</p>
@@ -2547,6 +2571,11 @@
           {/each}
           <option value="new">＋ 新しいフォルダ</option>
         </select>
+        {#if onStep}
+          <!-- ドラッグしにくい長い一覧・タッチの代わり（#271）。押した行は画面の同じ高さに残る（一覧をスクロールして合わせる） -->
+          <button type="button" class="step" title="1 つ上へ（Alt+↑）" aria-label="式を 1 つ上へ" onclick={() => onStep(-1)}>上へ</button>
+          <button type="button" class="step" title="1 つ下へ（Alt+↓）" aria-label="式を 1 つ下へ" onclick={() => onStep(1)}>下へ</button>
+        {/if}
       </div>
     {/if}
     {#if item.showSettings && !item.param}
@@ -2610,6 +2639,14 @@
             <label class="check">
               <input type="checkbox" checked={item.knotDiagram ?? false} onchange={(e) => onKnotDiagram(e.currentTarget.checked)} />
               結び目の図（真上から見て、交わる所の下を通る線を切って描く。管は芯の線で描く）
+            </label>
+          {/if}
+          <!-- 座標を複素数にする: 入れると 6 次元になり、曲率・高さの色・持ち上げ・測地線の欄が消える。押したチェックが動かないように、
+               出し入れのある項目より上に置く（前は下にあり 75 px 上へ跳んでいた。#265）。説明は共通の項目の後ろ -->
+          {#if (item.params.length === 0 && !item.param) || item.complexCoords}
+            <label class="check">
+              <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => onComplexCoords(e.currentTarget.checked)} />
+              座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃。6 次元で見る）
             </label>
           {/if}
           <!-- 媒介変数が3つ以上の図形の描き方（文書 16 の D3）。辺だけ（線の太さ）・面（面の濃さ）のどちらでも、1 行目のすぐ下の同じ位置に出す
@@ -3443,17 +3480,11 @@
               <p class="hint">{renderNote}</p>
             {/if}
           {/if}
-          {#if (item.params.length === 0 && !item.param) || item.complexCoords}
-            <label class="check">
-              <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => onComplexCoords(e.currentTarget.checked)} />
-              座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃。6 次元で見る）
-            </label>
-            {#if item.complexCoords}
-              <p class="hint">
-                x, y, z の虚部を w, w₂, w₃ に割り当てています。表示する座標を (x, w, y) のように実部と虚部を混ぜて選ぶと、
-                実数でない所の形が見えます（x, y, z のままなら実数の部分）。式が複素数になる断面は、Re = Im = 0 の線で描きます
-              </p>
-            {/if}
+          {#if item.complexCoords}
+            <p class="hint">
+              x, y, z の虚部を w, w₂, w₃ に割り当てています。表示する座標を (x, w, y) のように実部と虚部を混ぜて選ぶと、
+              実数でない所の形が見えます（x, y, z のままなら実数の部分）。式が複素数になる断面は、Re = Im = 0 の線で描きます
+            </p>
           {/if}
           {#if hiddenCoords.length > 0 || canField || hidden.mode === 'field' || isRegion || hidden.mode === 'fog' || scalarField}
             {#if !scalarField}
@@ -4163,6 +4194,30 @@
   }
   .index:hover {
     background: var(--hover);
+  }
+  .index:active {
+    cursor: grabbing;
+  }
+  /* 指: 見た目は小さいまま、当たり判定を 44 × 44 px 以上に広げる（透明な余白。#271）。下の ● の丸にはかぶせない */
+  @media (pointer: coarse) {
+    .index {
+      position: relative;
+    }
+    .index::before {
+      content: '';
+      position: absolute;
+      top: -8px;
+      bottom: -8px;
+      left: 50%;
+      width: 44px;
+      min-height: 44px;
+      transform: translateX(-50%);
+    }
+    /* 広げた当たり判定が下の ● の丸にかかっても、丸を押せるように */
+    .swatch {
+      position: relative;
+      z-index: 1;
+    }
   }
   .draft-index {
     font-size: 11px;
@@ -4945,6 +5000,16 @@
   .folder-row select {
     flex: 1;
     min-width: 0;
+  }
+  .folder-row .step {
+    flex: none;
+    padding: 3px 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
   }
   .folder-icon {
     font-size: 13px;

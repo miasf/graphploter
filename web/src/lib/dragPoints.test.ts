@@ -1,5 +1,5 @@
 // 点のドラッグ（文書 6 の N4）のテスト: カーソルの下の点 → スライダー（欄）の値。npm test で実行する
-import { alongValue, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './dragPoints.ts'
+import { alongValue, complexValueAt, decodeHandles, fieldText, fixedNote, odeFieldHandle, valuesFor, type Handle, type Vec3 } from './dragPoints.ts'
 
 function check(ok: boolean, what: string) {
   if (!ok) throw new Error(what)
@@ -106,6 +106,14 @@ check(fieldText(1.23456, 6) === '1.235' && fieldText(-0.0001, 6) === '0.000' && 
   check(al.param === 'b' && al.at.join() === '1,2,0' && al.curve.length === 8, '曲線に沿っての中身')
   check(fixedNote(hs[2]) === '動かせません（a と b の両方を使う曲がった式のため）', '動かせない理由')
   check(fixedNote(hs[0]) === null, '動かせる点には理由なし')
+}
+
+// 複素数のスライダーの点（文書 3 の Y3 で見つけた）: カーソルの下の横・奥が実部・虚部。刻みにそろえる
+{
+  const v = complexValueAt([1.2999, -1.0004, 0], 0.1)!
+  check(Math.abs(v[0] - 1.3) < 1e-12 && Math.abs(v[1] + 1) < 1e-12, `複素数の点: ${v}`)
+  check(complexValueAt([NaN, 0, 0], 0.1) === null, '複素数の点: 読めない位置')
+  check(valuesFor({ kind: 'complex', param: 'c', at: [0, 0, 0] }, [1, 1, 0], {}, 0.01) === null, '複素数の点は画面側で動かす')
 }
 
 console.log('dragPoints: ok')
