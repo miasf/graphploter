@@ -26,7 +26,7 @@ pub struct LinearMap {
     pub factors: Vec<Matrix>,
     /// $K_1, \dots, K_k$（$K_j = M_j \cdots M_1$。$K_0 = I$ は入れない）
     pub keys: Vec<Key>,
-    /// 段ごとの「回転として」の数（D2。LX9 で埋める。LX0 では全部 None）
+    /// 段ごとの「回転として」の数（D2・LX9 の `turns_of`。det ≤ 0 の段・正方でない段は None）
     pub turns: Vec<Option<Turn>>,
     /// 説明に出す名前（「A」「A B」）
     pub label: String,
@@ -179,6 +179,133 @@ pub fn det_at(keys: &[Key], s: f64) -> f64 {
     det3(&key_at(keys, s))
 }
 
+// ---- 回転として動かす道（LX9。D2・2.2）----
+
+/// 段の動かし方（画面の ⚙「動かし方」。2.2）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Path {
+    /// 回転を含む（[`Turn::auto`]）なら回転として、ほかはまっすぐ（既定）
+    Auto,
+    /// まっすぐ $(1-\tau)I + \tau M$
+    Straight,
+    /// 回転として（`turns` が無い段はまっすぐ）
+    Turn,
+}
+
+/// 段の極分解 $M = QS$（$\det M > 0$ の正方行列だけ。LX9）。$\det M \le 10^{-9}\max(1, \lVert M\rVert_{\max})^n$（潰れているか、潰れに近い）なら None。
+/// 特異値分解 $M = U\Sigma V^\top$ から $Q = UV^\top$、$S = V\Sigma V^\top$。$\det Q$ が数値で $-1$ になったら（$\det M$ が 0 に近く符号が揺れるとき）None。
+/// 角は 2D は $\operatorname{atan2}(q_{21}, q_{11})$ で、$\lvert\theta\rvert > \pi - 10^{-9}$ なら $\pi$（180° は左回りに決める）。
+/// 3D は軸と角 $\theta \in [0, \pi]$（$\pi$ の近くは $Q + I$ のいちばん長い列を軸にする）。`a` は `m` の [`analyze`]（自動の判定に固有値を使う）
+pub fn turn_of(m: &Matrix, a: &Analysis) -> Option<Turn> {
+    let n = m.rows;
+    if m.cols != n || !(2..=3).contains(&n) {
+        return None;
+    }
+    let big = m.a.iter().fold(0.0f64, |s, v| s.max(v.abs()));
+    let det = a.det?;
+    if !(det > 1e-9 * big.max(1.0).powi(n as i32)) {
+        return None;
+    }
+    let (u, sv, v) = (&a.svd.u, &a.svd.s, &a.svd.v);
+    let q = Matrix::new(n, n, (0..n * n).map(|k| (0..n).map(|l| u.at(k / n, l) * v.at(k % n, l)).sum()).collect());
+    let stretch = Matrix::new(n, n, (0..n * n).map(|k| (0..n).map(|l| v.at(k / n, l) * sv[l] * v.at(k % n, l)).sum()).collect());
+    let qk = key_of(&q);
+    if det3(&qk) <= 0.0 {
+        return None;
+    }
+    let at = |i: usize, j: usize| qk[i * 3 + j];
+    let (angle, axis) = if n == 2 {
+        let t = at(1, 0).atan2(at(0, 0));
+        (if t.abs() > std::f64::consts::PI - 1e-9 { std::f64::consts::PI } else { t }, [0.0, 0.0, 1.0])
+    } else {
+        // 反対称の部分は 2 sinθ × 軸、対角の和は 1 + 2 cosθ（atan2 で、0 と π の近くでも角の精度を保つ）
+        let w = [at(2, 1) - at(1, 2), at(0, 2) - at(2, 0), at(1, 0) - at(0, 1)];
+        let wl = w.iter().map(|x| x * x).sum::<f64>().sqrt();
+        let c = ((at(0, 0) + at(1, 1) + at(2, 2) - 1.0) / 2.0).clamp(-1.0, 1.0);
+        let t = (wl / 2.0).atan2(c);
+        if t < 1e-9 {
+            (0.0, [0.0, 0.0, 1.0])
+        } else if std::f64::consts::PI - t < 1e-6 {
+            // π の近く: (Q + I)/2 ≈ aaᵀ のいちばん長い列（sinθ で割らない）。向きは反対称の部分にそろえる
+            let col = |j: usize| [at(0, j) + (j == 0) as u8 as f64, at(1, j) + (j == 1) as u8 as f64, at(2, j) + (j == 2) as u8 as f64];
+            let len = |c: &[f64; 3]| c.iter().map(|x| x * x).sum::<f64>().sqrt();
+            let best = (0..3).map(col).max_by(|x, y| len(x).total_cmp(&len(y))).unwrap_or([0.0, 0.0, 1.0]);
+            let l = len(&best);
+            let flip = if best.iter().zip(&w).map(|(x, y)| x * y).sum::<f64>() < 0.0 { -1.0 } else { 1.0 };
+            (t, best.map(|x| flip * x / l))
+        } else {
+            (t, w.map(|x| x / wl))
+        }
+    };
+    // 自動: 実数でない固有値か負の実数の固有値がある（回転を含む）なら回転として
+    let tol = 1e-9 * big;
+    let auto = a.eigen.iter().any(|e| e.im.abs() > tol || e.re < 0.0);
+    Some(Turn { angle, axis, stretch: key_of(&stretch), auto })
+}
+
+/// 因子ごとの [`turn_of`]（正方でない因子は None）
+pub fn turns_of(factors: &[Matrix]) -> Vec<Option<Turn>> {
+    factors.iter().map(|m| if m.rows == m.cols { turn_of(m, &analyze(m)) } else { None }).collect()
+}
+
+/// 画面へ渡す回転として動かす道の数: 段ごとに 15 個 [有無, 自動, 角, 軸 3 個, S の 9 個]（無い段は全部 0）
+pub fn flat_turns(map: &LinearMap) -> Vec<f64> {
+    let mut out = Vec::with_capacity(15 * map.turns.len());
+    for t in &map.turns {
+        match t {
+            Some(t) => {
+                out.extend([1.0, t.auto as u8 as f64, t.angle]);
+                out.extend_from_slice(&t.axis);
+                out.extend_from_slice(&t.stretch);
+            }
+            None => out.extend([0.0; 15]),
+        }
+    }
+    out
+}
+
+/// 軸 `axis`（単位）まわりの角 `phi` の回転（ロドリゲスの式）
+fn rotation_key(axis: &[f64; 3], phi: f64) -> Key {
+    let (s, c) = phi.sin_cos();
+    let [x, y, z] = *axis;
+    let t = 1.0 - c;
+    [t * x * x + c, t * x * y - s * z, t * x * z + s * y, t * x * y + s * z, t * y * y + c, t * y * z - s * x, t * x * z - s * y, t * y * z + s * x, t * z * z + c]
+}
+
+/// 回転として動かす段の $P(\tau) = R(\tau\theta)\bigl((1-\tau)I + \tau S\bigr)$
+pub fn turn_key(t: &Turn, tau: f64) -> Key {
+    let b: Key = std::array::from_fn(|i| (1.0 - tau) * IDENTITY[i] + tau * t.stretch[i]);
+    mul_key(&rotation_key(&t.axis, tau * t.angle), &b)
+}
+
+/// 段 j（0 から）の道が回転としてか
+pub fn stage_turns(turns: &[Option<Turn>], j: usize, path: Path) -> bool {
+    match (turns.get(j).and_then(|t| t.as_ref()), path) {
+        (Some(_), Path::Turn) => true,
+        (Some(t), Path::Auto) => t.auto,
+        _ => false,
+    }
+}
+
+/// 動かし方つきの $K(s)$（画面の `keyAt` と同じ。まっすぐの段は [`key_at`] と同じ。段の終わりは鍵そのもの）
+pub fn key_at_path(keys: &[Key], turns: &[Option<Turn>], s: f64, path: Path) -> Key {
+    let k = keys.len();
+    if k == 0 {
+        return IDENTITY;
+    }
+    let v = if s.is_nan() { k as f64 } else { s.clamp(0.0, k as f64) };
+    let j = (v.floor() as usize).min(k - 1);
+    let tau = v - j as f64;
+    if tau == 1.0 {
+        return keys[j];
+    }
+    let prev = if j == 0 { IDENTITY } else { keys[j - 1] };
+    match turns.get(j).and_then(|t| t.as_ref()) {
+        Some(t) if tau > 0.0 && stage_turns(turns, j, path) => mul_key(&turn_key(t, tau), &prev),
+        _ => key_at(keys, v),
+    }
+}
+
 /// 行列の式（展開すると数の行列になるもの）から線形写像を作る。使った名前は報告されるので、成分のスライダーを動かすと行が描き直される。
 /// `staged`（因子ごとに段に分ける）は LX7。今は因子 1 つ
 pub fn from_expr(e: &Expr, params: &Params, staged: bool) -> Result<LinearMap, String> {
@@ -197,7 +324,7 @@ pub fn from_expr(e: &Expr, params: &Params, staged: bool) -> Result<LinearMap, S
     let m = Matrix::new(rows, cols, a);
     let factors = vec![m];
     let keys = keys_of(&factors);
-    Ok(LinearMap { rows, cols, turns: vec![None; factors.len()], factors, keys, label })
+    Ok(LinearMap { rows, cols, turns: turns_of(&factors), factors, keys, label })
 }
 
 /// 全部掛けた行列（段が 1 つなら因子そのもの。合成では最後の鍵 $K_k$ を元の大きさに切り出す）

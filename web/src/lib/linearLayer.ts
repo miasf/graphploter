@@ -7,7 +7,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import type { LinearData } from './types'
-import { applyKey, BASIS_COLORS, keyAt, ROLE, SHAPE } from './linearKeys'
+import { applyKey, BASIS_COLORS, keyAt, ROLE, SHAPE, type Keys } from './linearKeys'
 
 export interface LinearStyle {
   /** 式の色 */
@@ -54,6 +54,8 @@ export class LinearLayer {
   private hidden = 0
   private style: LinearStyle
   private s = Number.NaN
+  /** 動かし方（LX9。⚙「動かし方」。無ければ自動） */
+  private path: Keys['path']
 
   constructor(
     private data: LinearData,
@@ -134,10 +136,17 @@ export class LinearLayer {
     }
   }
 
+  /** 動かし方（自動・まっすぐ・回転として。LX9）を変え、今の s の位置に置き直す（計算し直さない） */
+  setPath(path: Keys['path']) {
+    if (path === this.path) return
+    this.path = path
+    if (!Number.isNaN(this.s)) this.update(this.s)
+  }
+
   /** 移行 s（0〜段の数）の位置に置き直す（K(s) を部品の頂点に掛けるだけ。動かさない部品はそのまま） */
   update(s: number) {
     this.s = s
-    const K = keyAt(this.data.keys, s)
+    const K = keyAt(this.path ? { ...this.data.keys, path: this.path } : this.data.keys, s)
     for (const it of this.items) {
       const pts = it.part.fixed ? it.src : applyKey(it.src, K, it.out)
       if (it.obj instanceof LineSegments2) {

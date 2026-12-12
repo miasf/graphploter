@@ -724,6 +724,8 @@ export interface PlotItem extends PlotStyle {
   /** 最後の結果で、GPU の描き方を使えたか・使えない理由（計算エンジンが返したもの。保存しない） */
   gpuAvailable?: boolean
   gpuReason?: string
+  /** 線形写像の行（文書 14 の LX9）の最後の結果の鍵と行列の名前（⚙「動かし方」で回転として選べるか・選べない理由と、式の下の動かし方の文に使う。保存しない） */
+  linearTurn?: { keys: import('./linearKeys').Keys; label: string }
   /** 入っているフォルダの番号（無ければフォルダの外）。同じフォルダの式は、一覧で続けて並ぶ */
   folder?: number
   /** 最後に描けたときのグラフの種類（例: "z = f(x, y)", "陰関数"） */

@@ -955,6 +955,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const outlineDashedTarget = r.take_outline_dashed_target()
     // 線形写像の行（文書 14 の LX1）: 鍵・部品（動かす前の位置）・止まった文
     const linearKeys = parseKeys(r.linear_keys())
+    // 回転として動かす道（LX9）: 段ごとの極分解の数。⚙「動かし方」を切り替えても計算し直さない
+    if (linearKeys) linearKeys.turns = Float64Array.from(r.linear_turns())
     const linear = linearKeys
       ? (() => {
           const index = r.linear_part_index()

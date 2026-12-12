@@ -4608,6 +4608,7 @@ export class Viewer {
     if (!data || !style) return
     const layer = new LinearLayer(data, this.linearStyle(style), this.clipPlanes, [this.viewW, this.viewH])
     layer.setHidden(style.linear?.hide ?? 0)
+    layer.setPath(style.linear?.path)
     layer.update(this.linearMorphs.get(id) ?? data.keys.k)
     this.root.add(layer.group)
     this.linearLayers.set(id, layer)
@@ -4626,6 +4627,14 @@ export class Viewer {
       layer.update(s)
       this.dirty = true
     }
+  }
+
+  /** 線形写像の行の動かし方（LX9。自動・まっすぐ・回転として）を変える（層の頂点を作り直すだけ。計算し直さない） */
+  setLinearPath(id: number, path: 'auto' | 'straight' | 'turn' | undefined) {
+    const layer = this.linearLayers.get(id)
+    if (!layer) return
+    layer.setPath(path)
+    this.dirty = true
   }
 
   /** 線形写像の行の出さない部品（役のビット）を変える（計算し直さない） */
@@ -7973,6 +7982,7 @@ export class Viewer {
     if (layer) {
       layer.setStyle(this.linearStyle(style))
       layer.setHidden(style.linear?.hide ?? 0)
+      layer.setPath(style.linear?.path)
     }
     this.styleContour(id, style)
     this.styleGpu2d(id, style)

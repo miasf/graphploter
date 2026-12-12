@@ -9,6 +9,7 @@
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
   import { LINEAR_GROUPS } from './linearKeys'
+  import { canTurn, linearPathReason } from './linearKeys'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
   import MiniGraph from './MiniGraph.svelte'
@@ -251,6 +252,8 @@
     onLinearHidden?: (bits: number, shown: boolean) => void
     /** 行列の定義の行（2×2）の「線形写像の図を足す」 */
     onLinearRow?: () => void
+    /** 線形写像の行の ⚙「動かし方」（文書 14 の LX9。計算し直さない） */
+    onLinearPath?: (path: 'auto' | 'straight' | 'turn') => void
     /** 高さの色（文書 12 の IV3。⚙ の「高さの色」）を変える（無ければ今までの塗り方） */
     onHeightColor?: (hc: HeightColor | undefined) => void
     /** z = f の行の持ち上げ λ を変える（IV3。計算し直さない） */
@@ -469,6 +472,7 @@
     playingLinear = false,
     onLinearHidden,
     onLinearRow,
+    onLinearPath,
     onHeightColor,
     onLift,
     onPlayLift,
@@ -2841,6 +2845,29 @@
               点 x を A x へ移す行列 A の図です。方眼・1 辺 1 の正方形・半径 1 の円が A でどう形を変えるかを、移行 s で 0（元の形）から 1（写した形）まで動かして見ます。
               基底 e₁ = (1, 0)（赤）・e₂ = (0, 1)（青）の行き先が A の 1 列目と 2 列目です
             </p>
+            {#if onLinearPath}
+              <!-- 動かし方（文書 14 の LX9・D2）: 切り替えても計算し直さない。選べない理由は項目の後ろ（det が決めるので、押しても出入りしない） -->
+              {@const turnable = item.linearTurn ? canTurn(item.linearTurn.keys) : true}
+              <div class="sliders">
+                <span class="label">動かし方</span>
+                <select
+                  value={item.linear?.path ?? 'auto'}
+                  aria-label="線形写像の動かし方"
+                  onchange={(e) => onLinearPath(e.currentTarget.value as 'auto' | 'straight' | 'turn')}
+                >
+                  <option value="auto">自動（回転を含めば回転として）</option>
+                  <option value="straight">まっすぐ</option>
+                  <option value="turn" disabled={!turnable}>回転として</option>
+                </select>
+              </div>
+              <p class="hint">
+                回転として: A = QS（回転 Q と伸び縮み S。det A &gt; 0 のときだけ）に分け、Q を角度で回しながら S をまっすぐ進めます。回転は縮まずに回ります。
+                まっすぐ: 点が (1 − s) x + s A x とまっすぐ動き、固有ベクトルの直線が動きの間ずっと保たれますが、回転は途中で縮みます（180° は 1 点に潰れる）
+              </p>
+              {#if item.linearTurn && !turnable}
+                <p class="hint">{linearPathReason(item.linearTurn.keys, item.linearTurn.label)}</p>
+              {/if}
+            {/if}
           {/if}
           {:else}
           <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）・敷き詰め（Y1）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える）。
