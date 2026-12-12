@@ -9,7 +9,9 @@
 //   画面の座標をその中心に置き直す（置き直し p ↦ (p − c)·f + t。カメラ・計算する範囲・予備の画像の範囲を同じ式で写すので、絵は動かない）。
 //   止まるたびに中心 = 画面の座標の 0 になるので、目盛りは中心からのきりのよいずれ（+2 × 10⁻⁴⁰）になる
 // - K0 の基準点（f64 の中心を 32 ビットの頂点から引く）とは別の層: 深い拡大の座標は 0 の近くなので、K0 の基準点はいつも 0。
-//   深い拡大の手前（10⁻³ ほど〜10⁻¹²）は K0 の基準点が働き、脱出時間の図は f64 の予備の画像（計算エンジン）で描く
+//   GPU で摂動法を使えるなら、K0 の基準点が働く前に深い拡大に入る。
+
+import { FAR } from './origin.ts'
 
 /** 止まった画面の幅がこれより細かければ深い拡大に入る（D8） */
 export const DEEP_ENTER = 1e-12
@@ -85,13 +87,19 @@ export interface DeepStep {
  * 止まった画面 view（今の座標。深い拡大の間は深い拡大の座標）から、次の状態を決める。capable は深い拡大に入れるか
  * （2D 表示・脱出時間の式がある）。入れなくなったら、深い拡大の間でも出る
  */
-export function deepStep(frame: DeepFrame | null, view: DeepRect, capable: boolean, move: MoveCenter): DeepStep {
+export function deepStep(frame: DeepFrame | null, view: DeepRect, capable: boolean, move: MoveCenter, gpu = false): DeepStep {
   const w = view.x1 - view.x0
   const cx = (view.x0 + view.x1) / 2
   const cy = (view.y0 + view.y1) / 2
   if (!(w > 0) || !Number.isFinite(w + cx + cy)) return { frame, rebase: null, change: null }
+  const scale = frame ? 10 ** frame.k : 1
+  const absCx = frame ? Number(frame.re) + cx * scale : cx
+  const absCy = frame ? Number(frame.im) + cy * scale : cy
+  // 非ゼロの基準点で CPU 画像に切り替わる前に摂動法へ移る。縮小時は余裕を持って戻る。
+  const aspect = (view.y1 - view.y0) / w
+  const gpuWidth = gpu && aspect > 0 ? Math.max(Math.abs(absCx), Math.abs(absCy) / aspect) / FAR : 0
   if (!frame) {
-    if (!capable || !nextDeep(false, w)) return { frame: null, rebase: null, change: null }
+    if (!capable || !(nextDeep(false, w) || w < 2 * gpuWidth)) return { frame: null, rebase: null, change: null }
     // 入る: 中心は f64 の中心の 10 進（最短で元に戻る書き方）を、幅の位 + 6 桁に丸めたもの
     const { mant, exp } = widthParts(w, 0)
     const s = move(String(cx), String(cy), mant, exp, 0, 0)
@@ -102,11 +110,10 @@ export function deepStep(frame: DeepFrame | null, view: DeepRect, capable: boole
   const { mant, exp } = widthParts(w, frame.k)
   // 絶対の幅 = mant · 10^exp
   const absWidth = mant * 10 ** exp
-  if (!capable || !nextDeep(true, absWidth)) {
+  if (!capable || !(nextDeep(true, absWidth) || absWidth <= 4 * gpuWidth)) {
     // 出る: 画面の座標を絶対の座標（f64）に戻す。出る先はふつうの座標なので、中心も f64 で足りる
     // （中心の文字列を動かす計算を待たない。画面のスレッドの WASM がまだでも出られる）
-    const s = 10 ** frame.k
-    return { frame: null, rebase: { c: [cx, cy], f: s, t: [Number(frame.re) + cx * s, Number(frame.im) + cy * s] }, change: 'exit' }
+    return { frame: null, rebase: { c: [cx, cy], f: scale, t: [absCx, absCy] }, change: 'exit' }
   }
   const s = move(frame.re, frame.im, mant, exp, cx / w, cy / w)
   if (s.length !== 2) return { frame, rebase: null, change: null }

@@ -38,6 +38,17 @@ const move: MoveCenter = (re, im, wm, we, dx, dy) => {
 
 const rect = (cx: number, cy: number, w: number): DeepRect => ({ x0: cx - w / 2, x1: cx + w / 2, y0: cy - (w * 0.75) / 2, y1: cy + (w * 0.75) / 2 })
 
+// GPU の座標精度が落ちる前に入り、同じ幅で判定し直しても戻らない。
+{
+  const v = rect(-0.75, 0.1, 1e-3)
+  const s = deepStep(null, v, true, move, true)
+  ok(s.change === 'enter', 'GPU では CPU 画像に切り替わる前に入る')
+  ok(deepStep(null, v, true, move).change === null, 'CPU では従来の幅で入る')
+  ok(deepStep(s.frame, rebaseRect(v, s.rebase!), true, move, true).change === 'move', '同じ幅では戻らない')
+  ok(deepStep(s.frame, rect(0, 0, 4e-3 / 10 ** s.frame!.k), true, move, true).change === 'exit', '十分縮小すると戻る')
+  ok(deepStep(null, rect(0, 0.75, 1.8e-3), true, move, true).change === 'enter', '縦の座標精度も考慮する')
+}
+
 // ---- 入る・出る（行き来しない）----
 ok(nextDeep(false, 0.9e-12) && !nextDeep(false, 1e-12) && !nextDeep(false, 1e-11), '入るのは 10⁻¹² より細かいとき')
 ok(nextDeep(true, 1e-11) && nextDeep(true, 1e-10) && !nextDeep(true, 1.1e-10), '出るのは 10⁻¹⁰ より粗いとき')

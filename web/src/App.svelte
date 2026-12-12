@@ -2251,7 +2251,7 @@
     // 止まったら、入る・出る・中心を作り直す（画面の座標を置き直し、計算する範囲も作り直す）
     if (jumped && deepFrame && !deepJumping) setDeepFrame(null)
     if (!moving && !jumped && !zoomDriving()) {
-      const st = deepStep(deepFrame, v, deepCapable(), deepMove)
+      const st = deepStep(deepFrame, v, deepCapable(), deepMove, viewer?.deepGpuOk())
       if (st.rebase) {
         viewer?.rebaseFlat(st.rebase)
         v = rebaseRect(v, st.rebase)
