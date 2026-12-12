@@ -3749,7 +3749,7 @@ export class Viewer {
     const layer = this.fractals.get(s.id)
     if (!layer?.ready || !layer.mesh.visible || layer.glsl !== win.glsl || (layer.paint ?? false) !== win.paint) return
     const t0 = performance.now()
-    win.render(this.renderer, this.viewW - s.w - s.right, s.bottom, s.w, s.h, this.juliaView, this.juliaC(), layer.mat.uniforms as FractalUniforms, this.fractalSamples())
+    win.render(this.renderer, this.viewW - s.w - s.right, s.bottom, s.w, s.h, this.juliaView, this.juliaC(), layer.mat.uniforms as FractalUniforms, this.fractalSamples(), this.camMoving || this.busy)
     this.juliaDrawn = true
     this.juliaTimes.push(performance.now() - t0)
     if (this.juliaTimes.length > 120) this.juliaTimes.shift()
@@ -5716,7 +5716,7 @@ export class Viewer {
   /** まだ描いている深い拡大の層（N が多いジュリア集合の小窓も）があるか（あれば次のコマも描く） */
   private deepBusy(): boolean {
     if (!this.flat) return false
-    for (const f of this.fractals.values()) if (f.deep?.busy()) return true
+    for (const f of this.fractals.values()) if (f.shown !== false && f.deep?.busy()) return true
     return !!(this.juliaDrawn && this.juliaWin?.busy())
   }
 
@@ -5741,9 +5741,12 @@ export class Viewer {
     if (!this.flat) return
     for (const f of this.fractals.values()) {
       const deep = f.deep
-      if (!deep) continue
+      if (!deep || f.shown === false) {
+        if (f.old) f.old.visible = false
+        continue
+      }
       const map = this.deepPixelMap(f)
-      if (map) deep.step(map)
+      if (map) deep.step(map, undefined, this.camMoving || this.busy)
       const u = f.mat.uniforms as FractalUniforms
       const put = (v: FractalUniforms, img: { tex: THREE.Texture; rect: { x0: number; y0: number; sx: number; sy: number; w: number; h: number } }) => {
         v.uNuTex.value = img.tex
@@ -5753,14 +5756,14 @@ export class Viewer {
       }
       const now = deep.now()
       if (now) put(u, now)
-      f.mesh.visible = f.shown !== false && !!now
+      f.mesh.visible = !!now
       const prev = deep.previous()
       if (f.old) {
         const ou = (f.old.material as THREE.ShaderMaterial).uniforms as FractalUniforms
         // 見た目（色の周期・ずれ・内側の色など。F8 で増える分も）は今の層の材質と同じに
         for (const k of Object.keys(u)) if (!DEEP_OWN_UNIFORMS.has(k) && ou[k]) ou[k].value = u[k].value
         if (prev) put(ou, prev)
-        f.old.visible = f.shown !== false && !!prev
+        f.old.visible = !!prev
       }
     }
   }

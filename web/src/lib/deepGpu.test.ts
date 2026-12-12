@@ -1,5 +1,5 @@
 // 深い拡大の GPU の層（文書 3 の K3・K4）の、描き直すか続けるかの判定のテスト。実行: npm test
-import { PLAIN_PROGRESSIVE_ITER, plainComputeSource, zoomingIn, type PixelMap } from './deepGpu.ts'
+import { PLAIN_PROGRESSIVE_ITER, plainComputeSource, previewPixelMap, rectOf, zoomingIn, type PixelMap } from './deepGpu.ts'
 import { fractalTex, wantsProgressive, type FractalInfo } from './fractalMaterial.ts'
 
 let failed = 0
@@ -14,6 +14,16 @@ function check(name: string, got: unknown, want: unknown) {
 const map = (cx: number, cy: number, s: number, w = 200, h = 100): PixelMap => ({ q0: [cx, cy], c: [w / 2, h / 2], dx: [s, 0], dy: [0, s], w, h })
 
 const old = map(0, 0, 0.01)
+const full = map(-0.75, 0.125, 1 / 1024, 1920, 1080)
+const preview = previewPixelMap(full)
+check('操作中はフラクタルの計算画素数だけを減らす', [preview.w, preview.h], [480, 270])
+const bounds = (m: PixelMap) => {
+  const r = rectOf(m)
+  return [r.x0, r.y0, r.x0 + r.w * r.sx, r.y0 + r.h * r.sy]
+}
+check('粗い計算画像も同じ表示範囲を覆う', bounds(preview), bounds(full))
+check('小窓も最大で半分の画素幅で計算する', previewPixelMap(old).w, 100)
+check('最小の表示範囲でも計算画像を持つ', previewPixelMap(map(0, 0, 1, 1, 1)).w, 1)
 // 拡大の再生・ホイールの拡大: 中心のまま 1.2 倍・2.9 倍は続ける（計算中の画像を伸ばして見せる）
 check('1.2 倍の拡大は続ける', zoomingIn(old, map(0, 0, 0.01 / 1.2)), true)
 check('2.9 倍の拡大は続ける', zoomingIn(old, map(0, 0, 0.01 / 2.9)), true)

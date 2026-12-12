@@ -153,10 +153,10 @@ export class JuliaWindow {
    * 画面の (x, y)（左下が原点の CSS px）から w × h の小窓に、点 c の J_c を描く。from は元の行の材質の uniform（N・R・スライダー・色を写す）。
    * 描画の状態（範囲・切り抜き・自動で消すか・描いた数の記録）は元に戻す
    */
-  render(renderer: THREE.WebGLRenderer, x: number, y: number, w: number, h: number, view: JuliaView, c: [number, number], from: FractalUniforms, samples: number) {
+  render(renderer: THREE.WebGLRenderer, x: number, y: number, w: number, h: number, view: JuliaView, c: [number, number], from: FractalUniforms, samples: number, preview = false) {
     if (!this.mat || !this.ready) return
     const float = renderer.capabilities.isWebGL2 && renderer.extensions.has('EXT_color_buffer_float')
-    if (juliaProgressive(from.uMaxIter.value, float) && this.renderSlow(renderer, x, y, w, h, view, c, from)) return
+    if (juliaProgressive(from.uMaxIter.value, float) && this.renderSlow(renderer, x, y, w, h, view, c, from, preview)) return
     this.dropDeep()
     const u = this.mat.uniforms as FractalUniforms
     for (const k of JULIA_COPIED) (u[k] as THREE.IUniform).value = from[k].value
@@ -201,7 +201,7 @@ export class JuliaWindow {
    * 回数 N が多いとき: DeepGpu で 1 コマぶん進めてから、計算した ν の画像（まだの画素は前の絵）を小窓に塗る。
    * 計算の描き方の組み立てがまだなら false（今までの描き方で描かない。何も描かずに待つ）
    */
-  private renderSlow(renderer: THREE.WebGLRenderer, x: number, y: number, w: number, h: number, view: JuliaView, c: [number, number], from: FractalUniforms): boolean {
+  private renderSlow(renderer: THREE.WebGLRenderer, x: number, y: number, w: number, h: number, view: JuliaView, c: [number, number], from: FractalUniforms, preview: boolean): boolean {
     if (!this.compile) return false
     const info: FractalInfo = { glsl: this.glsl, maxIter: from.uMaxIter.value, radius: from.uR.value, degree: from.uDegree.value, params: [], values: from.uParam.value, progressive: true }
     if (!this.deep) {
@@ -221,7 +221,7 @@ export class JuliaWindow {
     const s = (2 * view.half) / pw
     this.view = view
     this.c = c
-    this.deep.step({ q0: [view.cx, view.cy], c: [pw / 2, ph / 2], dx: [s, 0], dy: [0, s], w: pw, h: ph })
+    this.deep.step({ q0: [view.cx, view.cy], c: [pw / 2, ph / 2], dx: [s, 0], dy: [0, s], w: pw, h: ph }, undefined, preview)
     const t = this.tmp
     renderer.getViewport(t.vp)
     renderer.getScissor(t.sc)

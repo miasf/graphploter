@@ -68,6 +68,8 @@ export const DEEP_ORBIT_WIDTH = 4096
 /** 1 コマで進める回数の上限（GPU が止まらないように。6 章）と、目標の 1 コマの時間 */
 export const DEEP_CHUNK_MAX = 2000
 export const DEEP_FRAME_MS = 30
+const PREVIEW_INTERVAL_MS = 64
+const PREVIEW_CHUNK = 64
 /** リベースの回数がこれを超えた画素は、?debug=1 で赤く塗って数える */
 export const DEEP_REBASE_RED = 1000
 /** 進み具合を数える区画の数（横・縦） */
@@ -483,6 +485,16 @@ export interface PixelMap {
   h: number
 }
 
+/** 操作中はフラクタルの計算画像だけを小さくし、同じ表示範囲を覆う。 */
+export function previewPixelMap(map: PixelMap): PixelMap {
+  const scale = Math.min(0.5, 480 / Math.max(map.w, map.h))
+  const w = Math.max(1, Math.round(map.w * scale))
+  const h = Math.max(1, Math.round(map.h * scale))
+  const sx = map.w / w
+  const sy = map.h / h
+  return { q0: map.q0, c: [map.c[0] / sx, map.c[1] / sy], dx: [map.dx[0] * sx, map.dx[1] * sx], dy: [map.dy[0] * sy, map.dy[1] * sy], w, h }
+}
+
 /** 画像の範囲（今の画面の座標）: 画素 (i, j) は [x0 + i·sx, x0 + (i+1)·sx) × [y0 + j·sy, …) */
 export interface DeepRect {
   x0: number
@@ -749,7 +761,7 @@ export class DeepGpu {
 
   /** まだ描いている（次のコマも進める）か */
   busy(): boolean {
-    return !!this.src && !this.stats.done
+    return !!this.src && (!this.stats.done || this.deferred || !this.map)
   }
 
   /** 様子（確かめる用） */
@@ -846,11 +858,19 @@ export class DeepGpu {
    * このコマの分を進める（画面に描く直前に呼ぶ）。map は今の画素 → 画面の座標。画素の写し方が変わったら（動かした・大きさが変わった）、
    * 前の絵を作り直してから初めから描き直す
    */
-  step(map: PixelMap, now = performance.now()) {
+  step(map: PixelMap, now = performance.now(), preview = false) {
     this.poll()
     const src = this.src
     const plain = !!src && 'plain' in src
     if (!src || !this.compute || !this.computeReady || (!plain && !this.orbitTex) || map.w < 1 || map.h < 1) return
+    if (preview) map = previewPixelMap(map)
+    this.deferred = false
+    if (this.stats.done && this.map && this.same(this.map, map)) return
+    // GPU が前の分を終えるまで、計算と読み戻しを積み増さない。
+    if (this.pending.length || (preview && this.lastStep > 0 && now - this.lastStep < PREVIEW_INTERVAL_MS)) {
+      this.deferred = true
+      return
+    }
     // 拡大の途中（拡大の再生・ホイール。文書 3 の K4）: 新しい画面が計算中の範囲の内側で、拡大が 3 倍以内なら、描き直さずに今の計算を続け、
     // 伸ばして見せる（毎コマ描き直すと、1 コマの数百回で終わらない深い所の画素が、いつまでも描けない）。描き終わったら新しい画面で描き直す
     if (this.map && !this.same(this.map, map) && this.started && !this.stats.done && zoomingIn(this.map, map)) {
@@ -870,7 +890,8 @@ export class DeepGpu {
     }
     if (this.stats.done) return
     const lastAt = this.lastStep
-    const chunk = this.chunker.next(now)
+    if (preview) this.chunker.pause()
+    const chunk = preview ? Math.min(PREVIEW_CHUNK, this.chunker.cap) : this.chunker.next(now)
     if (this.stats.frames > 0 && lastAt > 0 && now - lastAt < 500) this.stats.maxFrame = Math.max(this.stats.maxFrame, now - lastAt)
     this.lastStep = now
     const m = this.map!
@@ -908,6 +929,7 @@ export class DeepGpu {
     else this.readProgress()
   }
   private lastStep = 0
+  private deferred = false
 
   /** 描いていないコマがあった（止まっていた）: 次のコマの間隔を数えない */
   idle() {
@@ -1015,9 +1037,11 @@ export class DeepGpu {
 
   /** ?debug=1: リベースが多すぎる画素を赤く重ねる（画面に描いた後で呼ぶ。状態が今の画素と同じ並びのときだけ） */
   drawRed() {
-    if (!this.started) return
-    this.red.mat.uniforms.uStateB.value = this.state[this.cur].textures[1]
+    if (!this.started || !this.rect) return
     const r = this.renderer
+    const viewport = r.getCurrentViewport(new THREE.Vector4())
+    if (viewport.z !== this.rect.w || viewport.w !== this.rect.h) return
+    this.red.mat.uniforms.uStateB.value = this.state[this.cur].textures[1]
     const autoClear = r.autoClear
     r.autoClear = false
     r.render(this.red.scene, this.camera)
