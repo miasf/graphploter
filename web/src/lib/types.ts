@@ -765,6 +765,11 @@ export interface PlotItem extends PlotStyle {
    */
   linearLabel?: string
   /**
+   * 線形写像の行（文書 14 の LX4）の結果の部品にある役のビット（1 << 役。linearKeys.ts の linearRoleBits）。
+   * ⚙ の「核と像」のチェックを、階数が落ちて部品があるときだけ出すのに使う。保存しない
+   */
+  linearRoles?: number
+  /**
    * 座標系を選んでいない式が θ・φ・ρ を使うとき、自動で使う座標系（coords.ts の autoCoord。式から毎回決める。保存しない）。
    * 2D 表示では極座標、3D では円柱座標（r, θ, z）か球座標（r または ρ, θ, φ）
    */

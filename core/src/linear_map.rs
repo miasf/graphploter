@@ -480,6 +480,40 @@ fn spaced(name: &str) -> String {
     if name.starts_with("直線") { format!("{name} ") } else { name.to_string() }
 }
 
+/// 階数の文（LX4）。落ちていなければ「階数 2（単射・全射。逆行列がある）」。落ちていれば、潰れた先の像と、1 点に潰れる向きの核
+/// 「階数 1: 平面が直線 Im A = span{(1, 2)} に潰れる。ker A = span{(2, −1)} の向きが 1 点に潰れる（単射でも全射でもない）」。
+/// 張るベクトルは `@ker`・`Im` の行（`subspace_formula`）と同じもの。丸め誤差より大きい特異値を 0 とみなした階数（`RankHow::Approx`）は
+/// 「階数 ≈ 1」「≈ span」と書き、`@rank` の行と同じ基準の文を括弧に足す
+fn rank_text(label: &str, a: &Analysis) -> String {
+    let m = &a.matrix;
+    let (inj, surj) = (a.rank == m.cols, a.rank == m.rows);
+    let what = match (inj, surj) {
+        (true, true) => "単射・全射",
+        (true, false) => "単射",
+        (false, true) => "全射",
+        (false, false) => "単射でも全射でもない",
+    };
+    let note = rank_note(m);
+    let (eq, rank) = if note.is_empty() { ("=", format!("階数 {}", a.rank)) } else { ("≈", format!("階数 ≈ {}", a.rank)) };
+    let tail = |extra: &str| if note.is_empty() { format!("（{what}{extra}）") } else { format!("（{what}{extra}。{note}）") };
+    if inj {
+        return format!("{rank}{}", tail(if surj { "。逆行列がある" } else { "" }));
+    }
+    let space = if m.cols == 2 { "平面" } else { "空間" };
+    if a.rank == 0 {
+        return format!("{rank}: 全部が原点に潰れる{}", tail(""));
+    }
+    let red = m.reduce_judged().0;
+    let span = |vs: Vec<Vec<f64>>| format!("span{{{}}}", vs.iter().map(|v| vector_text(&nice_vector(v))).collect::<Vec<_>>().join(", "));
+    let to = if a.rank == 1 { "直線" } else { "平面" };
+    format!(
+        "{rank}: {space}が{to} Im {label} {eq} {} に潰れる。ker {label} {eq} {} の向きが 1 点に潰れる{}",
+        span(m.pivot_columns_of(&red)),
+        span(m.null_basis_of(&red)),
+        tail("")
+    )
+}
+
 /// 式の下の止まった文（種類・行列式と階数・固有値・特異値）。行列式は `det A` の行（`det_text`）、
 /// 階数は `@rank` の行（`reduce_judged`・`rank_note`）と同じ言い切り方
 pub fn texts(map: &LinearMap, a: &Analysis) -> Texts {
@@ -491,15 +525,7 @@ pub fn texts(map: &LinearMap, a: &Analysis) -> Texts {
         let note = note.trim_end_matches('。');
         parts.push(if note.is_empty() { format!("det {label} {value}") } else { format!("det {label} {value}（{note}）") });
     }
-    let (inj, surj) = (a.rank == m.cols, a.rank == m.rows);
-    let what = match (inj, surj) {
-        (true, true) => "単射・全射",
-        (true, false) => "単射",
-        (false, true) => "全射",
-        (false, false) => "単射でも全射でもない",
-    };
-    let note = rank_note(m);
-    parts.push(if note.is_empty() { format!("階数 {}（{what}）", a.rank) } else { format!("階数 ≈ {}（{what}。{note}）", a.rank) });
+    parts.push(rank_text(label, a));
     let mut eig: Vec<String> = Vec::new();
     for e in &a.eigen {
         let mult = if e.mult > 1 { format!("（{} 重）", e.mult) } else { String::new() };
@@ -607,6 +633,83 @@ fn grid_values(lo: f64, hi: f64, step: f64) -> Vec<f64> {
     out
 }
 
+// ---- 核と像（LX4）: 階数が落ちたときだけの部品 ----
+
+/// 直線 `b + u d` を箱 `[x0, x1] × [y0, y1]` で切った u の区間（Liang–Barsky。交わらなければ None）
+fn clip_line(b: [f64; 2], d: [f64; 2], bx: [f64; 4]) -> Option<(f64, f64)> {
+    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    for (p, q0, q1) in [(d[0], bx[0] - b[0], bx[1] - b[0]), (d[1], bx[2] - b[1], bx[3] - b[1])] {
+        if p == 0.0 {
+            if q0 > 0.0 || q1 < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let (a, c) = (q0 / p, q1 / p);
+        lo = lo.max(a.min(c));
+        hi = hi.min(a.max(c));
+    }
+    (lo < hi).then_some((lo, hi))
+}
+
+/// 核の部品（役 `Kernel`。$2 \times 2$ で核が直線のとき）: 原点を通る核の直線（先）と、それに平行な直線の族（後。画面は先を太い破線、後を細い破線にする）。
+/// 範囲は格子と同じ箱 `bx`。平行な線は、核の向きに交わる座標軸の上の、間隔 `step` の点を通す（移行 0 で方眼の交点を通る。
+/// 族が [`GRID_MAX_LINES`] 本を超える間は間隔を 2 倍）。向きは見やすくした整数のベクトルにし、端の媒介変数を 2⁻¹⁰ の倍数に丸めるので、
+/// 成分が整数の行列では端の点が f32 でちょうど表せ、写した線が 1 点にちょうど潰れる
+fn kernel_parts(a: &Analysis, bx: [f64; 4], step: f64) -> Vec<Part> {
+    let m = &a.matrix;
+    if m.rows != 2 || m.cols != 2 || a.kernel.len() != 1 {
+        return Vec::new();
+    }
+    let d = nice_vector(&a.kernel[0][..2]);
+    let d = [d[0], d[1]];
+    // 核の向きに交わる軸（y 成分が大きければ x 軸の上の点を通す）
+    let axis = if d[1].abs() >= d[0].abs() { 0 } else { 1 };
+    let base = |t: f64| if axis == 0 { [t, 0.0] } else { [0.0, t] };
+    // 箱の角を通る線の、軸の上の位置の範囲
+    let along = |p: [f64; 2]| if axis == 0 { p[0] - p[1] * d[0] / d[1] } else { p[1] - p[0] * d[1] / d[0] };
+    let corners = [[bx[0], bx[2]], [bx[1], bx[2]], [bx[0], bx[3]], [bx[1], bx[3]]].map(along);
+    let (t0, t1) = corners.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), &t| (l.min(t), h.max(t)));
+    let mut step = if step.is_finite() && step > 0.0 { step } else { 1.0 };
+    while (t1 - t0) / step + 1.0 > GRID_MAX_LINES as f64 {
+        step *= 2.0;
+    }
+    let snap = 1024.0;
+    let segment = |b: [f64; 2]| -> Option<[f32; 6]> {
+        let (lo, hi) = clip_line(b, d, bx)?;
+        let (lo, hi) = ((lo * snap).ceil() / snap, (hi * snap).floor() / snap);
+        (lo < hi).then(|| [(b[0] + lo * d[0]) as f32, (b[1] + lo * d[1]) as f32, 0.0, (b[0] + hi * d[0]) as f32, (b[1] + hi * d[1]) as f32, 0.0])
+    };
+    let mut out = Vec::new();
+    if let Some(s) = segment([0.0, 0.0]) {
+        out.push(Part { role: Role::Kernel, shape: Shape::Lines, fixed: false, points: s.to_vec() });
+    }
+    let family: Vec<f32> = ((t0 / step).ceil() as i64..=(t1 / step).floor() as i64).filter(|&j| j != 0).filter_map(|j| segment(base(j as f64 * step))).flatten().collect();
+    if !family.is_empty() {
+        out.push(Part { role: Role::Kernel, shape: Shape::Lines, fixed: false, points: family });
+    }
+    out
+}
+
+/// 像の部品（役 `Image`。動かさない = 行き先の側に置く。$2 \times 2$ で階数が落ちたとき）: 像の直線を、表示範囲の中心に近い所から
+/// 表示範囲の対角線の長さだけ両側へ。階数 0 なら原点の点
+fn image_parts(a: &Analysis, dom: crate::mesh::Domain) -> Vec<Part> {
+    let m = &a.matrix;
+    if m.rows != 2 || m.cols != 2 || a.rank >= 2 {
+        return Vec::new();
+    }
+    if a.rank == 0 {
+        return vec![Part { role: Role::Image, shape: Shape::Tips, fixed: true, points: vec![0.0, 0.0, 0.0] }];
+    }
+    let Some(u) = a.image.first() else { return Vec::new() };
+    let c = [(dom.lo[0] + dom.hi[0]) / 2.0, (dom.lo[1] + dom.hi[1]) / 2.0];
+    let r = (dom.hi[0] - dom.lo[0]).hypot(dom.hi[1] - dom.lo[1]);
+    let mid = c[0] * u[0] + c[1] * u[1];
+    let (lo, hi) = (mid - r, mid + r);
+    let points = vec![(lo * u[0]) as f32, (lo * u[1]) as f32, 0.0, (hi * u[0]) as f32, (hi * u[1]) as f32, 0.0];
+    vec![Part { role: Role::Image, shape: Shape::Lines, fixed: true, points }]
+}
+
 /// 図の部品（LX1: 格子・単位正方形・単位円・基底）。`dom` は表示範囲、`step` は格子の間隔（画面の 2D の方眼。0 以下なら 1）。
 /// $2 \times 2$ の部品は縦 0 の平面に置く（2D 表示でも 3D 表示でも同じ。2.5）。`flat`（2D 表示か）は 3D の部品（LX6）で使う
 pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64, flat: bool) -> Vec<Part> {
@@ -630,6 +733,9 @@ pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64,
         v.extend([x0 as f32, y as f32, 0.0, x1 as f32, y as f32, 0.0]);
     }
     out.push(Part { role: Role::GridV, shape: Shape::Lines, fixed: false, points: v });
+    // 核と像（LX4。階数が落ちたときだけ。範囲は格子と同じ）
+    out.extend(kernel_parts(a, [x0, x1, y0, y1], step));
+    out.extend(image_parts(a, dom));
     // 単位正方形: 塗り（三角形 2 枚）と縁（閉じた折れ線）
     let sq = [[0.0f32, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
     let fill: Vec<f32> = [0, 1, 2, 0, 2, 3].iter().flat_map(|&k| [sq[k][0], sq[k][1], 0.0]).collect();

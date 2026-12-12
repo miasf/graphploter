@@ -9,6 +9,7 @@
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
   import { LINEAR_GROUPS } from './linearKeys'
+  import { LINEAR_RANK_GROUP } from './linearKeys'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
   import MiniGraph from './MiniGraph.svelte'
@@ -2836,6 +2837,17 @@
                   {g.label}
                 </label>
               {/each}
+              {#if (item.linearRoles ?? 0) & LINEAR_RANK_GROUP.bits}
+                <!-- 核と像（LX4）: 階数が落ちたときだけ。既定で出す -->
+                <label class="check" title="核（灰色の破線。この向きの線は 1 点に潰れる）と像（太線。潰れた先の直線）">
+                  <input
+                    type="checkbox"
+                    checked={((item.linear?.hide ?? 0) & LINEAR_RANK_GROUP.bits) === 0}
+                    onchange={(e) => onLinearHidden(LINEAR_RANK_GROUP.bits, e.currentTarget.checked)}
+                  />
+                  {LINEAR_RANK_GROUP.label}
+                </label>
+              {/if}
             </div>
             <p class="hint">
               点 x を A x へ移す行列 A の図です。方眼・1 辺 1 の正方形・半径 1 の円が A でどう形を変えるかを、移行 s で 0（元の形）から 1（写した形）まで動かして見ます。

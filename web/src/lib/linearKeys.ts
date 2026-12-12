@@ -171,6 +171,26 @@ export const LINEAR_GROUPS: readonly { label: string; bits: number }[] = [
   { label: '基底', bits: (1 << ROLE.basis1) | (1 << ROLE.basis2) | (1 << ROLE.basis3) },
 ]
 
+/**
+ * ⚙ の「核と像」のチェック（文書 14 の LX4・D3）: 階数が落ちたときだけ出す（部品が結果にあるときだけ）。既定で出し、外すと hide にビットが立つ
+ */
+export const LINEAR_RANK_GROUP = { label: '核と像', bits: (1 << ROLE.kernel) | (1 << ROLE.image) } as const
+
+/** 結果の部品にある役のビット（1 << 役）。⚙ のチェックを部品があるときだけ出すのに使う */
+export function linearRoleBits(parts: readonly { role: number }[]): number {
+  let bits = 0
+  for (const p of parts) bits |= 1 << p.role
+  return bits
+}
+
+/** 核の色（D12: 灰色の破線） */
+export const KERNEL_COLOR = '#8a8a8a'
+
+/** 像の色（D12: 明るい画面では黒、暗い画面では白の太線）。背景の色の明るさ（0〜1）から */
+export function imageColor(backgroundLuminance: number): string {
+  return backgroundLuminance > 0.5 ? '#000000' : '#ffffff'
+}
+
 /** 基底の色（D12: e₁ 赤・e₂ 青・e₃ 緑。式の色の表にある色） */
 export const BASIS_COLORS = ['#c74440', '#2d70b3', '#388c46'] as const
 
