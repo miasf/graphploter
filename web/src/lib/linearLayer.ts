@@ -7,7 +7,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import type { LinearData } from './types'
-import { applyKey, BASIS_COLORS, keyAt, ROLE, ROLE_COLORS, SHAPE, type Keys } from './linearKeys'
+import { applyKey, BASIS_COLORS, imageColor, KERNEL_COLOR, keyAt, ROLE, ROLE_COLORS, SHAPE, type Keys } from './linearKeys'
 
 export interface LinearStyle {
   /** 式の色 */
@@ -46,6 +46,14 @@ function stripToSegments(p: Float32Array): Float32Array {
     if (ok(k) && ok(k + 3)) for (let j = 0; j < 6; j++) out.push(p[k + j])
   }
   return new Float32Array(out)
+}
+
+/** 格子の間隔（格子の 1 つ目の族の、隣り合う 2 本の x の差。無ければ 1） */
+function gridStep(data: LinearData): number {
+  const g = data.parts.find((p) => p.role === ROLE.gridU && p.count >= 4)
+  if (!g) return 1
+  const d = Math.abs(data.points[3 * (g.start + 2)] - data.points[3 * g.start])
+  return d > 0 && Number.isFinite(d) ? d : 1
 }
 
 export class LinearLayer {
@@ -87,6 +95,13 @@ export class LinearLayer {
         obj = new LineSegments2(new LineSegmentsGeometry(), mat)
         obj.renderOrder = 1
       }
+      // 核（LX4）は灰色の破線。破線の長さは格子の間隔に合わせる（表示範囲が変わっても見え方がそろう）
+      if (part.role === ROLE.kernel && obj instanceof LineSegments2) {
+        const step = gridStep(data)
+        obj.material.dashed = true
+        obj.material.dashSize = 0.18 * step
+        obj.material.gapSize = 0.12 * step
+      }
       obj.frustumCulled = false
       obj.raycast = () => {}
       this.group.add(obj)
@@ -120,15 +135,21 @@ export class LinearLayer {
     const base = new THREE.Color(st.color)
     const light = base.clone().lerp(new THREE.Color(st.background), 0.45)
     const w = Math.max(0.5, st.lineWidth)
+    // 核と像（LX4）: 核は灰色の破線（原点を通る線は太く、平行な線の族は格子と同じ細さ）、像は黒（暗い画面では白）の太線
+    const bg = new THREE.Color(st.background)
+    const rankColor = (role: number) => new THREE.Color(role === ROLE.kernel ? KERNEL_COLOR : imageColor(0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b))
+    const kernelMain = this.items.find((it) => it.part.role === ROLE.kernel)?.part
     for (const { part, obj } of this.items) {
       obj.visible = st.visible && (this.hidden & (1 << part.role)) === 0
       const basis = part.role >= ROLE.basis1 && part.role <= ROLE.basis3
       const fixed = ROLE_COLORS[part.role] // 固有ベクトル・特異値の軸の決まった色（LX3）
-      const color = basis ? new THREE.Color(BASIS_COLORS[part.role - ROLE.basis1]) : fixed ? new THREE.Color(fixed) : part.role === ROLE.gridV ? light : base
+      const rank = part.role === ROLE.kernel || part.role === ROLE.image
+      const color = basis ? new THREE.Color(BASIS_COLORS[part.role - ROLE.basis1]) : rank ? rankColor(part.role) : fixed ? new THREE.Color(fixed) : part.role === ROLE.gridV ? light : base
       if (obj instanceof LineSegments2) {
         obj.material.color.copy(color)
         // 格子は細く（線が多いので）、基底は少し太く
-        obj.material.linewidth = part.role === ROLE.gridU || part.role === ROLE.gridV ? Math.max(1, w * 0.5) : basis ? w + 1 : w
+        const thin = part.role === ROLE.gridU || part.role === ROLE.gridV || (part.role === ROLE.kernel && part !== kernelMain)
+        obj.material.linewidth = thin ? Math.max(1, w * 0.5) : basis || part.role === ROLE.image ? w + 1 : w
       } else if (obj instanceof THREE.Points) {
         const m = obj.material as THREE.PointsMaterial
         m.color.copy(color)
@@ -159,6 +180,8 @@ export class LinearLayer {
           ;(start.data.array as Float32Array).set(seg)
           start.data.needsUpdate = true
         } else geo.setPositions(seg)
+        // 破線（核）は、動かした後の長さで破線を引き直す
+        if (it.obj.material.dashed) it.obj.computeLineDistances()
       } else {
         const attr = it.obj.geometry.getAttribute('position') as THREE.BufferAttribute
         if (attr.array !== pts) (attr.array as Float32Array).set(pts)

@@ -8,7 +8,7 @@
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
-  import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
+  import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
   import { formatApprox } from './lib/valueText'
   import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
@@ -3227,6 +3227,11 @@
     target.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? (mapRow.linearLabel ? linearMorph(mapRow) : conformalMorph(mapRow)) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : flattenOf(item) ?? 0))
     // 線形写像の行（文書 14 の LX1）の移行 s（層を作る前に入れておく）
     if (res.mesh.linear) target.setLinearMorph(item.id, linearMorph(item))
+    // 線形写像の行（LX4）: 部品にある役（⚙ の「核と像」のチェックを、階数が落ちたときだけ出す）
+    if (!res.mesh.transformOnly) {
+      const roles = res.mesh.linear ? linearRoleBits(res.mesh.linear.parts) : undefined
+      if (item.linearRoles !== roles) item.linearRoles = roles
+    }
     // 線形写像の行（LX5）: 座標系の一覧の名前と鍵を覚え、この行を選んだ式に鍵を渡す（写される式は計算し直さない）
     if (!res.mesh.transformOnly) noteLinearRow(item, source, res.mesh.linear)
     // 動かし方（LX9）の選べるか・理由・文のために、鍵と行列の名前を覚える

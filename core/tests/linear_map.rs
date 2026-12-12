@@ -233,17 +233,17 @@ fn rank_wording_matches_rank_line() {
             // `@rank` の行: 「rank ≈ 1（{判定基準}。高さがこの値の平面）」。同じ判定基準の文を出す
             let note = line.strip_prefix("rank ≈ 1（").and_then(|r| r.strip_suffix("。高さがこの値の平面）")).unwrap_or_else(|| panic!("{line}"));
             assert!(note.starts_with("数値の階数。特異値 "), "{line}");
-            assert!(t.contains(&format!("階数 ≈ 1（単射でも全射でもない。{note}）")), "{t}");
+            assert!(t.contains("階数 ≈ 1: ") && t.contains(&format!("（単射でも全射でもない。{note}）")), "{t}");
         } else {
             assert_eq!(line, "rank = 1（高さがこの値の平面）");
-            assert!(t.contains("階数 1（単射でも全射でもない）") && !t.contains("≈ 1"), "{t}");
+            assert!(t.contains("階数 1: ") && t.contains("（単射でも全射でもない）") && !t.contains("≈ 1"), "{t}");
         }
     }
     // 行列式も `det` の行と同じ書き方
     let map = from_expr(&parse("⟦2,1;1,2⟧").unwrap(), &Params::new(), false).unwrap();
-    assert_eq!(texts(&map, &analyze(&map.factors[0])).det_rank, "det A = 3 · 階数 2（単射・全射）");
+    assert_eq!(texts(&map, &analyze(&map.factors[0])).det_rank, "det A = 3 · 階数 2（単射・全射。逆行列がある）");
     let map = from_expr(&parse("⟦1,2;2,4⟧").unwrap(), &Params::new(), false).unwrap();
-    assert_eq!(texts(&map, &analyze(&map.factors[0])).det_rank, "det A = 0 · 階数 1（単射でも全射でもない）");
+    assert_eq!(texts(&map, &analyze(&map.factors[0])).det_rank, "det A = 0 · 階数 1: 平面が直線 Im A = span{(1, 2)} に潰れる。ker A = span{(2, −1)} の向きが 1 点に潰れる（単射でも全射でもない）");
     let map = from_expr(&parse(rounding).unwrap(), &Params::new(), false).unwrap();
     let t = texts(&map, &analyze(&map.factors[0])).det_rank;
     assert!(t.starts_with("det A ≈ ") && t.contains("0 かどうかは確かめられない）"), "{t}");
@@ -570,7 +570,7 @@ fn linear_row_keys_and_parts() {
     let lines: Vec<&str> = texts.split('\n').collect();
     assert_eq!(lines.len(), 4, "{texts}");
     assert_eq!(lines[0], "対称（直交する向き (1, 1) へ 3 倍、(1, −1) へ 1 倍）");
-    assert!(lines[1].starts_with("det A = 3") && lines[1].contains("階数 2（単射・全射）"), "{}", lines[1]);
+    assert!(lines[1].starts_with("det A = 3") && lines[1].contains("階数 2（単射・全射。逆行列がある）"), "{}", lines[1]);
     let parts = drawn_parts(&mut m);
     let total: usize = parts.iter().map(|p| p.2.len()).sum();
     assert!(total <= 2000, "点の合計 {total}");
