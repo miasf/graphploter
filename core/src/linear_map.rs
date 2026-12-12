@@ -500,24 +500,8 @@ pub fn texts(map: &LinearMap, a: &Analysis) -> Texts {
     };
     let note = rank_note(m);
     parts.push(if note.is_empty() { format!("階数 {}（{what}）", a.rank) } else { format!("階数 ≈ {}（{what}。{note}）", a.rank) });
-    let mut eig: Vec<String> = Vec::new();
-    for e in &a.eigen {
-        let mult = if e.mult > 1 { format!("（{} 重）", e.mult) } else { String::new() };
-        if e.im == 0.0 {
-            eig.push(format!("{}{mult}", sig6(e.re)));
-        } else if e.im > 0.0 {
-            // 共役の組は虚部が正のほうだけ。re^{±iθ} は回転 θ と r 倍（D11）
-            let (r, th) = (e.re.hypot(e.im), e.im.atan2(e.re).to_degrees());
-            let value = if e.re == 0.0 { format!("±{}i", sig6(e.im)) } else { format!("{} ± {}i", sig6(e.re), sig6(e.im)) };
-            eig.push(format!("{value}{mult}（回転 {}° と {} 倍。実数の固有ベクトルは無い）", sig6(th), sig6(r)));
-        }
-    }
-    Texts {
-        kind: kind_text(a),
-        det_rank: parts.join(" · "),
-        eigen: if eig.is_empty() { String::new() } else { format!("固有値 {}", eig.join(", ")) },
-        singular: format!("特異値 {}", a.svd.s.iter().map(|&v| sig6(v)).collect::<Vec<_>>().join(", ")),
-    }
+    // 固有値・特異値の文は LX3（[`eigen_text`]・[`singular_text`]）
+    Texts { kind: kind_text(a), det_rank: parts.join(" · "), eigen: eigen_text(a), singular: singular_text(a) }
 }
 
 // ---- 図の部品（LX1。2.3） ----
@@ -649,7 +633,125 @@ pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64,
         out.push(Part { role, shape: Shape::Lines, fixed: false, points: vec![0.0, 0.0, 0.0, e[0], e[1], e[2]] });
         out.push(Part { role, shape: Shape::Tips, fixed: false, points: e.to_vec() });
     }
+    // 固有ベクトルと特異値の軸（LX3。既定では画面が出さない。D3）。固有の直線は格子の箱の角まで届く長さ
+    out.extend(eigen_parts(a, (x0.abs().max(x1.abs())).hypot(y0.abs().max(y1.abs()))));
+    out.extend(singular_parts(a));
     out
+}
+
+// ---- 固有ベクトルと特異値の軸（LX3） ----
+
+/// 固有空間が全体か（$A = kI$。どの向きも固有ベクトル）
+fn eigen_everywhere(a: &Analysis) -> Option<f64> {
+    let n = a.matrix.rows;
+    a.eigen.iter().find(|e| e.im == 0.0 && e.vectors.len() >= n).map(|e| e.re)
+}
+
+/// 固有ベクトルの部品（役 `Eigen`）: 実数の固有値の固有ベクトル $\mathbf v$（長さ 1）ごとに、$-\text{reach}\,\mathbf v$ 〜 $\text{reach}\,\mathbf v$ の直線と、
+/// 点 $\mathbf v$（行き先は $\lambda\mathbf v$）。固有空間が全体（$A = kI$）なら空。実数でない固有値は線を出さない（D11）
+pub fn eigen_parts(a: &Analysis, reach: f64) -> Vec<Part> {
+    if a.matrix.rows != a.matrix.cols || eigen_everywhere(a).is_some() {
+        return Vec::new();
+    }
+    let vs: Vec<[f64; 3]> = a.eigen.iter().filter(|e| e.im == 0.0).flat_map(|e| e.vectors.iter().copied()).collect();
+    if vs.is_empty() {
+        return Vec::new();
+    }
+    let lines: Vec<f32> = vs.iter().flat_map(|v| [-reach * v[0], -reach * v[1], -reach * v[2], reach * v[0], reach * v[1], reach * v[2]]).map(|x| x as f32).collect();
+    let tips: Vec<f32> = vs.iter().flat_map(|v| v.map(|x| x as f32)).collect();
+    vec![Part { role: Role::Eigen, shape: Shape::Lines, fixed: false, points: lines }, Part { role: Role::Eigen, shape: Shape::Tips, fixed: false, points: tips }]
+}
+
+/// 特異値が 1 つに決まる軸の番号（ほかの特異値と $10^{-9}\sigma_1$ 以内で重ならないもの。重なると軸が 1 つに決まらない）
+fn distinct_singular(a: &Analysis) -> Vec<usize> {
+    let s = &a.svd.s;
+    let tol = 1e-9 * s.first().copied().unwrap_or(0.0);
+    if s.first().is_none_or(|&v| v <= 0.0) {
+        return Vec::new();
+    }
+    (0..s.len()).filter(|&i| (0..s.len()).all(|j| j == i || (s[i] - s[j]).abs() > tol)).collect()
+}
+
+/// 特異値の軸の部品（役 `Singular`）: $\mathbf v_i$（右特異ベクトル。単位円の上の直交する向き）を原点からの線分と点で。
+/// 行き先 $A\mathbf v_i = \sigma_i\mathbf u_i$ が楕円の半軸になる（$s = 1$ のときだけ。6 章）。特異値が全部重なれば空
+pub fn singular_parts(a: &Analysis) -> Vec<Part> {
+    let v = &a.svd.v;
+    let idx = distinct_singular(a);
+    if idx.is_empty() || v.rows != a.matrix.cols {
+        return Vec::new();
+    }
+    let col = |i: usize| -> [f32; 3] { std::array::from_fn(|r| if r < v.rows { v.at(r, i) as f32 } else { 0.0 }) };
+    let lines: Vec<f32> = idx.iter().flat_map(|&i| {
+        let c = col(i);
+        [0.0, 0.0, 0.0, c[0], c[1], c[2]]
+    }).collect();
+    let tips: Vec<f32> = idx.iter().flat_map(|&i| col(i)).collect();
+    vec![Part { role: Role::Singular, shape: Shape::Lines, fixed: false, points: lines }, Part { role: Role::Singular, shape: Shape::Tips, fixed: false, points: tips }]
+}
+
+/// 固有値の文（⚙「固有ベクトル」がオンのとき式の下に出す）:
+/// 「固有値 1: (1, −1) の向き ／ 固有値 3: (1, 1) の向き」。$A = kI$ は「どの向きも固有ベクトル（k 倍）」、
+/// 固有空間の次元が重複度より小さければ「固有ベクトルは 1 本だけ（対角化できない）」（`@eig` の行と同じ判定）、
+/// 実数でない固有値 $re^{\pm i\theta}$ は「回転 θ と r 倍（実数の固有ベクトルは無い）」（D11）
+pub fn eigen_text(a: &Analysis) -> String {
+    let n = a.matrix.rows;
+    if a.eigen.is_empty() {
+        return String::new();
+    }
+    if let Some(k) = eigen_everywhere(a) {
+        return format!("どの向きも固有ベクトル（{} 倍）", sig6(k));
+    }
+    let mut out: Vec<String> = Vec::new();
+    for e in &a.eigen {
+        let mult = if e.mult > 1 { format!("（{} 重）", e.mult) } else { String::new() };
+        if e.im == 0.0 {
+            let dirs: Vec<String> = e.vectors.iter().map(|v| vector_text(&nice_vector(&v[..n]))).collect();
+            let place = match dirs.len() {
+                0 => String::new(),
+                1 => format!(": {} の向き", dirs[0]),
+                _ => format!(": {} の張る平面", dirs.join(", ")),
+            };
+            let short = if e.vectors.len() < e.mult {
+                if e.vectors.len() == 1 { "（固有ベクトルは 1 本だけ。対角化できない）".to_string() } else { format!("（固有空間は {} 次元で、重複度より小さい。対角化できない）", e.vectors.len()) }
+            } else {
+                String::new()
+            };
+            out.push(format!("固有値 {}{mult}{place}{short}", sig6(e.re)));
+        } else if e.im > 0.0 {
+            // 共役の組は虚部が正のほうだけ
+            let (r, th) = (e.re.hypot(e.im), e.im.atan2(e.re).to_degrees());
+            let im = if (e.im - 1.0).abs() <= 1e-12 { "i".to_string() } else { format!("{}i", sig6(e.im)) };
+            let value = if e.re.abs() <= 1e-12 * r { format!("±{im}") } else { format!("{} ± {im}", sig6(e.re)) };
+            out.push(format!("固有値 {value}{mult}: 回転 {}° と {} 倍（実数の固有ベクトルは無い）", sig6(th), sig6(r)));
+        }
+    }
+    out.join(" ／ ")
+}
+
+/// 特異値の文（⚙「特異値の軸」がオンのとき式の下に出す）: 「特異値 3, 1（単位円 → 半軸 3 と 1 の楕円）」。
+/// 全部重なれば「単位円は半径 σ の円のまま」、階数が落ちれば潰れる先（線分・点）
+pub fn singular_text(a: &Analysis) -> String {
+    let s = &a.svd.s;
+    let Some(&top) = s.first() else { return String::new() };
+    // 丸め誤差の程度の特異値は 0 と書く
+    let shown: Vec<f64> = s.iter().map(|&v| if v <= 1e-12 * top { 0.0 } else { v }).collect();
+    let list = shown.iter().map(|&v| sig6(v)).collect::<Vec<_>>().join(", ");
+    let three = a.matrix.cols == 3;
+    let (unit, round) = if three { ("単位球", "球") } else { ("単位円", "円") };
+    let positive: Vec<f64> = shown.iter().copied().filter(|&v| v > 0.0).collect();
+    let what = if positive.is_empty() {
+        format!("{unit}が原点に潰れる")
+    } else if distinct_singular(a).is_empty() && positive.len() == shown.len() {
+        format!("{unit}は半径 {} の{round}のまま", sig6(top))
+    } else if positive.len() == 1 {
+        format!("{unit} → 長さ {} の線分", sig6(2.0 * top))
+    } else {
+        let axes: Vec<String> = positive.iter().map(|&v| sig6(v)).collect();
+        let shape = if positive.len() == 3 { "楕円体" } else { "楕円" };
+        let axes = if axes.len() == 2 { axes.join(" と ") } else { axes.join(", ") };
+        format!("{unit} → 半軸 {axes} の{shape}")
+    };
+    format!("特異値 {list}（{what}）")
 }
 
 /// 部品を画面へ渡す形にする: 部品ごとに [役, 形, 動かさないか, 始まり（点の番号）, 点の数] と、全部の点（3 つずつ）

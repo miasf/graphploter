@@ -50,6 +50,7 @@ import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 import { LinearLayer, type LinearStyle } from './linearLayer'
+import { linearHiddenBits } from './linearKeys'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
 import { DeepGpu, PLAIN_PROGRESSIVE_ITER, type DeepStats, type PixelMap } from './deepGpu.ts'
 import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, setDePaint, type DeInfo, type DeUniforms } from './deMaterial'
@@ -4609,7 +4610,7 @@ export class Viewer {
     }
     if (!data || !style) return
     const layer = new LinearLayer(data, this.linearStyle(style), this.clipPlanes, [this.viewW, this.viewH])
-    layer.setHidden(style.linear?.hide ?? 0)
+    layer.setHidden(linearHiddenBits(style.linear))
     layer.update(this.linearMorphs.get(id) ?? data.keys.k)
     this.root.add(layer.group)
     this.linearLayers.set(id, layer)
@@ -8040,7 +8041,7 @@ export class Viewer {
     const layer = this.linearLayers.get(id)
     if (layer) {
       layer.setStyle(this.linearStyle(style))
-      layer.setHidden(style.linear?.hide ?? 0)
+      layer.setHidden(linearHiddenBits(style.linear))
     }
     this.styleContour(id, style)
     this.styleGpu2d(id, style)

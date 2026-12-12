@@ -9,6 +9,7 @@
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
   import { LINEAR_GROUPS } from './linearKeys'
+  import { LINEAR_OPTIONAL, linearGroupShown } from './linearKeys'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
   import MiniGraph from './MiniGraph.svelte'
@@ -2836,10 +2837,21 @@
                   {g.label}
                 </label>
               {/each}
+              <!-- 既定で出さない部品（文書 14 の LX3・D3）: 入れると図と式の下の文に足す。計算し直さない -->
+              {#each LINEAR_OPTIONAL as g (g.label)}
+                <label class="check">
+                  <input type="checkbox" checked={linearGroupShown(item.linear, g.bits)} onchange={(e) => onLinearHidden(g.bits, e.currentTarget.checked)} />
+                  {g.label}
+                </label>
+              {/each}
             </div>
             <p class="hint">
               点 x を A x へ移す行列 A の図です。方眼・1 辺 1 の正方形・半径 1 の円が A でどう形を変えるかを、移行 s で 0（元の形）から 1（写した形）まで動かして見ます。
               基底 e₁ = (1, 0)（赤）・e₂ = (0, 1)（青）の行き先が A の 1 列目と 2 列目です
+            </p>
+            <p class="hint">
+              固有ベクトル（紫）は、写しても向きが変わらない向き（A v = λ v）。まっすぐ動かすと、その直線の上の点は直線の上だけを動きます。
+              特異値の軸（橙）は単位円の上の直交する 2 本で、s = 1 で写した楕円の長い軸と短い軸に重なります（長さが特異値）
             </p>
           {/if}
           {:else}

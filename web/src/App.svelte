@@ -8,7 +8,7 @@
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
-  import { LINEAR_ROW, linearTexts } from './lib/linearKeys'
+  import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
   import { formatApprox } from './lib/valueText'
   import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
@@ -3360,7 +3360,8 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [res.kind, ...(res.mesh.linear ? linearTexts(res.mesh.linear.texts) : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [res.kind, ...(res.mesh.linear ? linearInfoTexts(res.mesh.linear.texts, item.linear) : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
     // どこの断面かの小さな図の粗い形（SL7）: 鍵が変わったときだけ頼む（位置・画面だけなら頼まない）
@@ -6138,10 +6139,17 @@
 
   /** 線形写像の行の部品のチェック（bits の役を出す・出さない。計算し直さない） */
   function setLinearHidden(item: PlotItem, bits: number, shown: boolean) {
-    const hide = shown ? (item.linear?.hide ?? 0) & ~bits : (item.linear?.hide ?? 0) | bits
-    item.linear = { ...item.linear, hide: hide === 0 ? undefined : hide }
-    viewerFor(item.id)?.setLinearHidden(item.id, hide)
+    // 既定で出す部品は hide、既定で出さない部品（固有ベクトル・特異値の軸。LX3）は show のビット
+    const before = item.linear
+    item.linear = { ...item.linear, ...linearToggled(item.linear, bits, shown) }
+    viewerFor(item.id)?.setLinearHidden(item.id, linearHiddenBits(item.linear))
+    // 固有値・特異値の文はチェックが入っているときだけ説明に足す（計算し直さず、説明の中の文だけを入れ替える）
+    const texts = linearTextsById.get(item.id)
+    if (texts && item.info) item.info = swapLinearInfo(item.info, texts, before, item.linear)
   }
+
+  /** 線形写像の行の止まった文（計算エンジンの linear_texts。式の id → 文。チェックを変えたときに説明を入れ替えるため） */
+  const linearTextsById = new Map<number, string[]>()
 
   /** 移行を再生している線形写像の行 */
   let playingLinear = $state<number[]>([])
