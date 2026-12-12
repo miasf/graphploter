@@ -534,6 +534,13 @@ vec4 fRecord(vec2 q) {
 #else
 #if defined(F_PAINT) && !defined(F_TEXTURE)
   return fEscapeP(q);
+#elif defined(F_TEXTURE)
+  vec3 s = fSampleEscape(q);
+  if (s.x < -1.5) return vec4(-2.0);
+  if (s.x >= 0.0) return vec4(0.0, s.x, 0.0, 0.0);
+  if (s.x == -1.0 && uHasFinal && (uInner == 1 || uInner == 2))
+    return vec4(1.0, -1.0, uInner == 1 ? length(s.yz) : fArg(s.yz), 1.0);
+  return vec4(1.0, -1.0, 0.0, 0.0);
 #else
   vec2 e = fEscape(q);
   if (e.x < -1.5) return vec4(-2.0);
@@ -590,7 +597,8 @@ vec3 fShade(vec4 e) {
   int inner = uInner;
 #else
   int outer = uOuter == 1 ? 1 : 0;
-  int inner = 0;
+  // テクスチャから復元した内側の記録のみ w = 1（最終値あり）。
+  int inner = e.w == 1.0 ? uInner : 0;
 #endif
   if (region == 0) {
 #ifdef F_NEWTON
@@ -612,7 +620,7 @@ vec3 fShade(vec4 e) {
 #ifdef F_NEWTON
     return fLut(1, fUnit(0.381966 * e.z + uShift));
 #else
-    // 単色（予備の画像・深い拡大で内側の塗り方を選んでいても）は内側の色の行（行 1 が配色になっていても使わない）
+    // 単色と最終値がない画素には内側の色の行を使う。
     if (inner == 0) return fLut(3, 0.0);
     float t = 0.0;
     if (inner == 1) t = e.z * 0.5;
@@ -678,7 +686,7 @@ const scale = (c: [number, number, number], s: number): [number, number, number]
 export function shadeRecord(e: ArrayLike<number>, l: PaintLook, data: Float32Array, newton: boolean, paint: boolean, hues: number[] = []): [number, number, number] {
   const region = Math.floor(e[0] + 0.5)
   const outer = paint ? l.outer : l.outer === 1 ? 1 : 0
-  const inner = paint ? l.inner : 0
+  const inner = paint || e[3] === 1 ? l.inner : 0
   if (region === 0) {
     if (newton) return scale(lutAt(data, 0, wrapT(l, countT(l, e[1]))), edge(l, e[1]))
     if (outer === 1) {

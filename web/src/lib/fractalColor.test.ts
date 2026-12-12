@@ -107,6 +107,14 @@ check('ニュートン法の段の輪郭は要る（ν₁）', needsPaint({ outl
   const want = hueRing(0.25)
   for (let k = 0; k < 3; k++) near(`回数の色 ${k}`, c[k], want[k], 2e-3)
   check('内側は内側の色', shadeRecord([1, -1, 0, 0], l, data, false, false), [0, 0, 0])
+  for (const inner of ['modulus', 'arg'] as const) {
+    const style = { inner, insidePalette: 'gray' as const }
+    const look = paintLook(style)
+    const lut = lutData(style, 'escape')
+    const direct = shadeRecord([1, -1, 0.75, 0], look, lut, false, true)
+    check(inner + ' の色は深い拡大でも同じ', shadeRecord([1, -1, 0.75, 1], look, lut, false, false), direct)
+    check(inner + ' 未計算の画素を最終値と区別', shadeRecord([1, -1, 0, 0], look, lut, false, false), [0, 0, 0])
+  }
   // 端で止める + 段 4: t = 0.6 → 段 2/3
   const g = lutData({ palette: 'gray' }, 'escape')
   const s = shadeRecord([0, 0.6 * 32, 0, 0], paintLook({ palette: 'gray', clamp: true, steps: 4 }), g, false, false)

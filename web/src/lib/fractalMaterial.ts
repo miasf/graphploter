@@ -123,6 +123,7 @@ export interface FractalUniforms extends PaintUniforms {
   uFallback: { value: THREE.Texture | null }
   uFallbackRect: { value: THREE.Vector4 }
   uProgressive: { value: boolean }
+  uHasFinal: { value: boolean }
   uTexRect: { value: THREE.Vector4 }
   uTexSize: { value: THREE.Vector2 }
   uQShift: { value: [number, number] }
@@ -167,24 +168,24 @@ uniform vec2 uTexSize;
 uniform sampler2D uFallback;
 uniform vec4 uFallbackRect;
 uniform bool uProgressive;
+uniform bool uHasFinal;
 
 // 前の絵も同じ画素位置から引く。範囲外・未計算は −2。
-float readNu(sampler2D img, vec4 bounds, vec2 q) {
+vec3 readEscape(sampler2D img, vec4 bounds, vec2 q) {
   vec2 t = (q - bounds.xy) / bounds.zw;
-  if (t.x < 0.0 || t.y < 0.0 || t.x >= 1.0 || t.y >= 1.0) return -2.0;
+  if (t.x < 0.0 || t.y < 0.0 || t.x >= 1.0 || t.y >= 1.0) return vec3(-2.0);
   ivec2 size = textureSize(img, 0);
-  return texelFetch(img, min(ivec2(t * vec2(size)), size - 1), 0).r;
+  return texelFetch(img, min(ivec2(t * vec2(size)), size - 1), 0).xyz;
 }
-vec2 fEscape(vec2 q) {
-  float nu = readNu(uNuTex, uTexRect, q);
-  if (nu < -1.5 && uProgressive) {
+vec3 fSampleEscape(vec2 q) {
+  vec3 s = readEscape(uNuTex, uTexRect, q);
+  if (s.x < -1.5 && uProgressive) {
     if (uFallbackRect.z != 0.0 && uFallbackRect.w != 0.0)
-      nu = readNu(uFallback, uFallbackRect, q);
-    // 表示だけに使う仮の色。計算状態や保存画像には書き込まない。
-    if (nu < -1.5) nu = -1.0;
+      s = readEscape(uFallback, uFallbackRect, q);
+    // 未計算の画素には仮色を使う。反復途中の n,m を z_N として読まない。
+    if (s.x < -1.5) s = vec3(-1.25, 0.0, 0.0);
   }
-  if (nu < -1.5) return vec2(-2.0);
-  return nu < 0.0 ? vec2(-1.0) : vec2(floor(nu), nu);
+  return s;
 }
 #else
 #ifdef F_JULIA
@@ -366,6 +367,7 @@ export function fractalMaterial(info: FractalInfo, julia = false, paint = false)
     uFallback: { value: null },
     uFallbackRect: { value: new THREE.Vector4() },
     uProgressive: { value: false },
+    uHasFinal: { value: false },
     uTexRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTexSize: { value: new THREE.Vector2(1, 1) },
     uQShift: { value: [0, 0] },
@@ -439,6 +441,7 @@ export function setFractalUniforms(u: FractalUniforms, info: FractalInfo) {
     u.uTrap0.value = info.trap0
     setPaintUniforms(u, u.uLook.value, u.uKindNewton.value ? 'newton' : 'escape', info.trap0, paletteDefault(u.uKindNewton.value))
   }
+  u.uHasFinal.value = !!(info.deep || info.progressive)
   const r = info.raster
   if (r) {
     const old = u.uNuTex.value

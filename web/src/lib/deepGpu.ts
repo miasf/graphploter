@@ -13,7 +13,7 @@
  * - 少しずつ描く: 画素ごとの状態（$\delta$・道・$\nu$・$n$・$m$・リベースの回数）を 2 枚の浮動小数点のテクスチャ（RGBA32F を 2 つ書く描画先）に書き、
  *   1 コマで `chunk` 回ずつ進める（2 組を交互に読み書き）。`chunk` はコマの間隔から決め（目標 30 ms）、上限は 2,000 回
  * - 描き終わった画素から色を付ける（脱出時間の材質 fractalMaterial.ts の予備の画像の塗り（F_TEXTURE）で、状態のテクスチャの r = $\nu$ を塗る。
- *   まだの画素は r = −2 で塗らない）。まだの画素は、前の絵（止まった所までの $\nu$ を R32F に写したもの）を薄く見せる
+ *   まだの画素は r = −2）。前の絵は通常 R32F、最終値で塗る場合は RGBA32F で z_N も保持する
  * - 進み具合（描き終わった画素の割合）は、状態を 32 × 32 の区画で数えたものを非同期で読み戻す
  *
  * ふつうの画面の回数の多い脱出時間の図（文書 8 の区切り。PlainSource）も、同じ形で少しずつ描く: 状態は z そのもの（A）と ν・回数（B）。
@@ -227,11 +227,13 @@ void main() {
       break;
     }
     if (n >= uMaxIter) {
-      nu = -1.0;
-      break;
+      // 終了した画素は n,m を再開に使わないので、最後の z_N を保存できる。
+      oA = A;
+      oB = vec4(-1.0, z, reb);
+      return;
     }
     if (m == uLast && uCut == 1) {
-      nu = -1.0;
+      nu = -1.25; // 軌道の打ち切り。z_N は不明
       break;
     }
     // リベース: z − Z₀ = (Z_m − Z₀) + δ
@@ -361,7 +363,7 @@ void main() {
     n++;
   }
   oA = F_PACK(z);
-  oB = vec4(nu, float(n & 65535), float(n >> 16), 0.0);
+  oB = nu == -1.0 ? vec4(nu, z.xy, 0.0) : vec4(nu, float(n & 65535), float(n >> 16), 0.0);
 }
 `
 }
@@ -415,17 +417,17 @@ out vec4 oNu;
 void main() {
   vec2 p = floor(uStateOrigin + gl_FragCoord.xy * uStateScale);
   vec2 size = vec2(textureSize(uStateB, 0));
-  float v = -2.0;
+  vec4 v = vec4(-2.0);
   if (all(greaterThanEqual(p, vec2(0.0))) && all(lessThan(p, size)))
-    v = texelFetch(uStateB, ivec2(p), 0).x;
-  if ((v < -1.5 || uPreferOld == 1) && uHasOld == 1) {
+    v = texelFetch(uStateB, ivec2(p), 0);
+  if ((v.x < -1.5 || uPreferOld == 1) && uHasOld == 1) {
     vec2 t = floor((uOriginDelta + gl_FragCoord.xy * uNewStep) / uOldStep);
     if (t.x >= 0.0 && t.y >= 0.0 && t.x < float(uOldSize.x) && t.y < float(uOldSize.y)) {
-      float saved = texelFetch(uOld, ivec2(t), 0).x;
-      if (saved >= -1.5) v = saved;
+      vec4 saved = texelFetch(uOld, ivec2(t), 0);
+      if (saved.x >= -1.5) v = saved;
     }
   }
-  oNu = vec4(v, 0.0, 0.0, 1.0);
+  oNu = v;
 }
 `
 
@@ -887,6 +889,17 @@ export class DeepGpu {
 
   /** 現在の計算対象が仮画像かどうか */
   private coarse = false
+  private saveFinal = false
+
+  set keepFinal(on: boolean) {
+    // ν だけの画像には z_N がない。色の切替時に (0, 0) と誤読しない。
+    if (on && !this.saveFinal && this.old[this.oldCur]?.texture.format === THREE.RedFormat) {
+      this.oldRect = null
+      this.savedComplete = false
+    }
+    this.saveFinal = on
+  }
+
   private savedComplete = false
   private previewMargin = 1
 
@@ -902,8 +915,9 @@ export class DeepGpu {
     // 原寸に戻るときだけ仮画像と保存画像を合成し、仮画像で見えていた外周を残す。
     const r = this.coarse && this.oldRect && destination ? destination : state
     // 前の絵の 2 枚（大きさが変わったら新しく作り、書き終えてから古いほうを捨てる）
-    const sameSize = this.old.length === 2 && this.old[0].width === r.w && this.old[0].height === r.h
-    const pair = sameSize ? this.old : [0, 1].map(() => new THREE.WebGLRenderTarget(r.w, r.h, { ...FLOAT_TARGET, format: THREE.RedFormat }))
+    const format = this.saveFinal ? THREE.RGBAFormat : THREE.RedFormat
+    const sameSize = this.old.length === 2 && this.old[0].width === r.w && this.old[0].height === r.h && this.old[0].texture.format === format
+    const pair = sameSize ? this.old : [0, 1].map(() => new THREE.WebGLRenderTarget(r.w, r.h, { ...FLOAT_TARGET, format }))
     const write = sameSize ? pair[1 - this.oldCur] : pair[0]
     const u = this.merge.mat.uniforms
     const o = this.oldRect && this.old.length ? this.oldRect : null

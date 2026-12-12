@@ -59,6 +59,11 @@ if (gpu.info().restarts !== restarts) throw Error('discarded usable preview')
 gpu.step({ ...view, c: [...view.c], dx: [2.5, 0], dy: [0, 2.5], q0: [120, 0] }, 1000, false)
 const merged = gpu.previous()?.rect
 if (merged?.w !== 1920 || merged.x0 !== -2280 || merged.sx !== 2.5) throw Error('lost preview border on settle')
+if (gpu.previous()?.tex.format !== THREE.RedFormat) throw Error('unnecessary palette cache cost')
+gpu.keepFinal = true
+if (gpu.previous()) throw Error('old cache has no final z')
+move(0, 1100, false)
+if (gpu.previous()?.tex.format !== THREE.RGBAFormat) throw Error('lost final z while moving')
 gpu.dispose()
 
 // 自動再生中に軌道が再送されても、同じ範囲の反復を途中から続ける。

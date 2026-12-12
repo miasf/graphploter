@@ -4054,6 +4054,11 @@ export class Viewer {
     }
   }
 
+  directEscape(id: number): boolean {
+    const f = this.fractals.get(id)
+    return !!f?.ready && !f.tex && !f.kind
+  }
+
   /** 式 id を、画素ごとの 2D の層で描いているか（出ている。VW2: 画面を動かしている間は計算し直さなくてよい） */
   gpuShown(id: number): boolean {
     const g = this.gpu2d.get(id)
@@ -5742,8 +5747,9 @@ export class Viewer {
       const deep = f.deep
       if (!deep || f.shown === false) continue
       const map = this.deepPixelMap(f)
-      if (map) deep.step(map, undefined, this.camMoving || this.busy, this.zoomPlayback)
       const u = f.mat.uniforms as FractalUniforms
+      deep.keepFinal = u.uInner.value === 1 || u.uInner.value === 2
+      if (map) deep.step(map, undefined, this.camMoving || this.busy, this.zoomPlayback)
       const now = deep.now()
       f.mesh.visible = !!now
       if (!now) continue

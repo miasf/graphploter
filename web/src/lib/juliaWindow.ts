@@ -221,6 +221,7 @@ export class JuliaWindow {
     const s = (2 * view.half) / pw
     this.view = view
     this.c = c
+    this.deep.keepFinal = from.uInner.value === 1 || from.uInner.value === 2
     this.deep.step({ q0: [view.cx, view.cy], c: [pw / 2, ph / 2], dx: [s, 0], dy: [0, s], w: pw, h: ph }, undefined, preview)
     const t = this.tmp
     renderer.getViewport(t.vp)

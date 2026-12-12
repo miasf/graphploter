@@ -2322,7 +2322,13 @@
     const stopped = viewMoving && !moving
     viewMoving = moving
     // 小窓の行（文書 18 の PP1）は小窓の画面で決める（onPaneViewRect）
-    const list = (): ViewItem[] => items.filter((it) => !it.param && placed.get(it.id) !== 'pane').map((it) => ({ id: it.id, gpu: !!viewer?.gpuShown(it.id), image: isImageItem(it) }))
+    // 拡大の途中で ν だけの CPU 画像を挟むと内側の配色が消える。移動中は
+    // 直接描画の四角形を更新し、停止時に高精度の軌道を依頼する。
+    const list = (): ViewItem[] => items.filter(it => !it.param && placed.get(it.id) !== 'pane').map(it => ({
+      id: it.id,
+      gpu: !!viewer?.gpuShown(it.id) || (!deepFrame && !noDeepIds.has(it.id) && !!viewer?.directEscape(it.id)),
+      image: isImageItem(it),
+    }))
     const { again, ids } = flatCompute.onView(v, moving, list)
     if (again) {
       viewer?.setFlatCompute(surfaceClip(flatCompute.computed))
