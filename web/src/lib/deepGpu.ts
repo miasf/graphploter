@@ -406,14 +406,24 @@ uniform sampler2D uOld;
 uniform int uHasOld;
 uniform vec2 uOriginDelta;
 uniform vec2 uNewStep;
+uniform vec2 uStateOrigin;
+uniform vec2 uStateScale;
+uniform int uPreferOld;
 uniform vec2 uOldStep;
 uniform ivec2 uOldSize;
 out vec4 oNu;
 void main() {
-  float v = texelFetch(uStateB, ivec2(gl_FragCoord.xy), 0).x;
-  if (v < -1.5 && uHasOld == 1) {
+  vec2 p = floor(uStateOrigin + gl_FragCoord.xy * uStateScale);
+  vec2 size = vec2(textureSize(uStateB, 0));
+  float v = -2.0;
+  if (all(greaterThanEqual(p, vec2(0.0))) && all(lessThan(p, size)))
+    v = texelFetch(uStateB, ivec2(p), 0).x;
+  if ((v < -1.5 || uPreferOld == 1) && uHasOld == 1) {
     vec2 t = floor((uOriginDelta + gl_FragCoord.xy * uNewStep) / uOldStep);
-    if (t.x >= 0.0 && t.y >= 0.0 && t.x < float(uOldSize.x) && t.y < float(uOldSize.y)) v = texelFetch(uOld, ivec2(t), 0).x;
+    if (t.x >= 0.0 && t.y >= 0.0 && t.x < float(uOldSize.x) && t.y < float(uOldSize.y)) {
+      float saved = texelFetch(uOld, ivec2(t), 0).x;
+      if (saved >= -1.5) v = saved;
+    }
   }
   oNu = vec4(v, 0.0, 0.0, 1.0);
 }
@@ -486,13 +496,15 @@ export interface PixelMap {
 }
 
 /** 操作中はフラクタルの計算画像だけを小さくし、同じ表示範囲を覆う。 */
-export function previewPixelMap(map: PixelMap): PixelMap {
+export function previewPixelMap(map: PixelMap, margin = 1): PixelMap {
   const scale = Math.min(0.5, 480 / Math.max(map.w, map.h))
   const w = Math.max(1, Math.round(map.w * scale))
   const h = Math.max(1, Math.round(map.h * scale))
-  const sx = map.w / w
-  const sy = map.h / h
-  return { q0: map.q0, c: [map.c[0] / sx, map.c[1] / sy], dx: [map.dx[0] * sx, map.dx[1] * sx], dy: [map.dy[0] * sy, map.dy[1] * sy], w, h }
+  // 縮小中は同じ画素数で画面の外側も先読みする。中心の位置は変えない。
+  const sx = map.w * margin / w
+  const sy = map.h * margin / h
+  const c: [number, number] = [w / 2 + (map.c[0] - map.w / 2) / sx, h / 2 + (map.c[1] - map.h / 2) / sy]
+  return { q0: map.q0, c, dx: [map.dx[0] * sx, map.dx[1] * sx], dy: [map.dy[0] * sy, map.dy[1] * sy], w, h }
 }
 
 /** 画像の範囲（今の画面の座標）: 画素 (i, j) は [x0 + i·sx, x0 + (i+1)·sx) × [y0 + j·sy, …) */
@@ -635,6 +647,9 @@ export class DeepGpu {
         uHasOld: { value: 0 },
         uOriginDelta: { value: new THREE.Vector2() },
         uNewStep: { value: new THREE.Vector2(1, 1) },
+        uStateOrigin: { value: new THREE.Vector2() },
+        uStateScale: { value: new THREE.Vector2(1, 1) },
+        uPreferOld: { value: 0 },
         uOldStep: { value: new THREE.Vector2(1, 1) },
         uOldSize: { value: new THREE.Vector2(1, 1) },
       }),
@@ -782,7 +797,7 @@ export class DeepGpu {
       Math.abs(this.oldRect.sy) <= Math.abs(this.rect.sy)
   }
 
-  /** 前面の画像。操作中は保存した原寸画像を優先する */
+  /** 操作中は同じ範囲でより細かい方を前面にする。 */
   now(): { tex: THREE.Texture; rect: DeepRect } | null {
     if (this.oldRect && this.preferSaved()) return { tex: this.old[this.oldCur].texture, rect: this.oldRect }
     return this.currentImage()
@@ -836,12 +851,18 @@ export class DeepGpu {
 
   /** 現在の計算対象が仮画像かどうか */
   private coarse = false
+  private savedComplete = false
+  private previewMargin = 1
 
-  private snapshot() {
+  private snapshot(destination: DeepRect | null) {
     // 仮画像を繰り返し縮小・再投影すると、移動するたびに細部が失われる。
-    if (this.coarse && this.oldRect) return
     if (!this.started || !this.rect) return
-    const r = this.rect
+    const state = this.rect
+    if (this.coarse && this.oldRect) {
+      if (!destination || (this.preferSaved() && coversRect(this.oldRect, destination) && this.savedComplete)) return
+    }
+    // 原寸に戻るときだけ仮画像と保存画像を合成し、仮画像で見えていた外周を残す。
+    const r = this.coarse && this.oldRect && destination ? destination : state
     // 前の絵の 2 枚（大きさが変わったら新しく作り、書き終えてから古いほうを捨てる）
     const sameSize = this.old.length === 2 && this.old[0].width === r.w && this.old[0].height === r.h
     const pair = sameSize ? this.old : [0, 1].map(() => new THREE.WebGLRenderTarget(r.w, r.h, { ...FLOAT_TARGET, format: THREE.RedFormat }))
@@ -852,6 +873,9 @@ export class DeepGpu {
     u.uHasOld.value = o ? 1 : 0
     u.uOld.value = o ? this.old[this.oldCur].texture : null
     u.uNewStep.value.set(r.sx, r.sy)
+    u.uStateOrigin.value.set((r.x0 - state.x0) / state.sx, (r.y0 - state.y0) / state.sy)
+    u.uStateScale.value.set(r.sx / state.sx, r.sy / state.sy)
+    u.uPreferOld.value = this.preferSaved() ? 1 : 0
     if (o) {
       u.uOriginDelta.value.set(r.x0 - o.x0, r.y0 - o.y0)
       u.uOldStep.value.set(o.sx, o.sy)
@@ -864,6 +888,7 @@ export class DeepGpu {
       this.old = pair
       this.oldCur = 0
     }
+    this.savedComplete = !this.coarse && this.stats.done
     this.oldRect = { ...r }
   }
 
@@ -896,11 +921,19 @@ export class DeepGpu {
     }
     const draft = !preview && !this.coarse && (!this.map || !this.same(this.map, map)) &&
       !(this.oldRect && coversRect(this.oldRect, view)) && !(this.rect && this.stats.done && coversRect(this.rect, view))
-    if (preview || draft) map = previewPixelMap(map)
+    const uncovered = !this.rect || !coversRect(this.rect, view)
+    const expanding = this.rect && Math.abs(view.sx * view.w) > Math.abs(this.rect.sx * this.rect.w) / this.previewMargin * 1.001
+    const margin = preview && uncovered ? (expanding ? 1.8 : 1.15) : 1
+    if (preview || draft) map = previewPixelMap(map, margin)
+    // 先読みした範囲の中では位置を固定して計算を続ける。
+    if (preview && this.coarse && this.previewMargin > 1 && this.map && this.rect && !uncovered &&
+        Math.abs(this.rect.sx) <= 2 * Math.abs(map.dx[0]) && Math.abs(this.rect.sy) <= 2 * Math.abs(map.dy[1])) {
+      map = this.map
+    }
     this.deferred = false
     if (!draft && this.stats.done && this.map && this.same(this.map, map)) return
     // GPU が前の分を終えるまで、計算と読み戻しを積み増さない。
-    if (this.pending.length || (preview && this.lastStep > 0 && now - this.lastStep < PREVIEW_INTERVAL_MS)) {
+    if (this.pending.length || (preview && !(uncovered && expanding) && this.lastStep > 0 && now - this.lastStep < PREVIEW_INTERVAL_MS)) {
       this.deferred = true
       return
     }
@@ -909,7 +942,8 @@ export class DeepGpu {
     if (preview && this.map && !this.same(this.map, map) && this.started && !this.stats.done && zoomingIn(this.map, map)) {
       // 続ける
     } else if (!this.map || !this.same(this.map, map)) {
-      this.snapshot()
+      this.snapshot(preview || draft ? null : view)
+      this.previewMargin = margin
       this.coarse = preview || draft
       this.targets(map.w, map.h)
       this.map = { ...map, q0: [...map.q0], c: [...map.c], dx: [...map.dx], dy: [...map.dy] }

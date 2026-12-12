@@ -48,4 +48,15 @@ zoom(0.05, 700)
 if (gpu.now()?.rect.sx !== 0.2 || gpu.previous()?.rect.sx !== 1) throw Error('magnified stale pixels')
 zoom(1, 800)
 if (gpu.now()?.rect.sx !== 1) throw Error('lost saved image on zoom out')
+// Zoom out faster than the 64 ms preview interval. The newly exposed border
+// needs a frame immediately, then the extra coverage should absorb the next step.
+zoom(2, 816)
+const wide = gpu.previous()
+if (!wide || wide.rect.sx * wide.rect.w < 1920 * 2.5) throw Error('missing preview margin')
+const restarts = gpu.info().restarts
+zoom(2.5, 900)
+if (gpu.info().restarts !== restarts) throw Error('discarded usable preview')
+gpu.step({ ...view, c: [...view.c], dx: [2.5, 0], dy: [0, 2.5], q0: [120, 0] }, 1000, false)
+const merged = gpu.previous()?.rect
+if (merged?.w !== 1920 || merged.x0 !== -2280 || merged.sx !== 2.5) throw Error('lost preview border on settle')
 gpu.dispose()
