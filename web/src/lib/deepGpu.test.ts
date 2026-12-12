@@ -1,5 +1,5 @@
 // 深い拡大の GPU の層（文書 3 の K3・K4）の、描き直すか続けるかの判定のテスト。実行: npm test
-import { PLAIN_PROGRESSIVE_ITER, plainComputeSource, previewPixelMap, rectOf, zoomingIn, type PixelMap } from './deepGpu.ts'
+import { PLAIN_PROGRESSIVE_ITER, coversRect, plainComputeSource, previewPixelMap, rectOf, zoomingIn, type PixelMap } from './deepGpu.ts'
 import { fractalTex, wantsProgressive, type FractalInfo } from './fractalMaterial.ts'
 
 let failed = 0
@@ -22,6 +22,8 @@ const bounds = (m: PixelMap) => {
   return [r.x0, r.y0, r.x0 + r.w * r.sx, r.y0 + r.h * r.sy]
 }
 check('粗い計算画像も同じ表示範囲を覆う', bounds(preview), bounds(full))
+check('下描きが現在の表示範囲を全部覆う', coversRect(rectOf(preview), rectOf(full)), true)
+check('パンで新しく見えた縦方向の領域には下描きが必要', coversRect(rectOf(preview), rectOf({ ...full, q0: [-0.75, 0.25] })), false)
 check('小窓も最大で半分の画素幅で計算する', previewPixelMap(old).w, 100)
 check('最小の表示範囲でも計算画像を持つ', previewPixelMap(map(0, 0, 1, 1, 1)).w, 1)
 // 拡大の再生・ホイールの拡大: 中心のまま 1.2 倍・2.9 倍は続ける（計算中の画像を伸ばして見せる）

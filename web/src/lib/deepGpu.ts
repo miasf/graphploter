@@ -404,6 +404,7 @@ export const DEEP_MERGE_SOURCE = /* glsl */ `${HEAD}
 uniform sampler2D uStateB;
 uniform sampler2D uOld;
 uniform int uHasOld;
+uniform int uFillPending;
 uniform vec2 uOriginDelta;
 uniform vec2 uNewStep;
 uniform vec2 uOldStep;
@@ -415,6 +416,8 @@ void main() {
     vec2 t = floor((uOriginDelta + gl_FragCoord.xy * uNewStep) / uOldStep);
     if (t.x >= 0.0 && t.y >= 0.0 && t.x < float(uOldSize.x) && t.y < float(uOldSize.y)) v = texelFetch(uOld, ivec2(t), 0).x;
   }
+  // 下描きでは、まだ脱出していない点を暫定的に内側の色で塗る。
+  if (v < -1.5 && uFillPending == 1) v = -1.0;
   oNu = vec4(v, 0.0, 0.0, 1.0);
 }
 `
@@ -509,6 +512,15 @@ export function rectOf(m: PixelMap): DeepRect {
   return { x0: m.q0[0] - m.c[0] * m.dx[0], y0: m.q0[1] - m.c[1] * m.dy[1], sx: m.dx[0], sy: m.dy[1], w: m.w, h: m.h }
 }
 
+/** 画像が、画面の四辺を丸め誤差の範囲で覆っているか。 */
+export function coversRect(o: DeepRect, n: DeepRect): boolean {
+  const inside = (start: number, end: number, outerStart: number, outerEnd: number) => {
+    const tol = 1e-9 * Math.abs(outerEnd - outerStart)
+    return Math.min(start, end) >= Math.min(outerStart, outerEnd) - tol && Math.max(start, end) <= Math.max(outerStart, outerEnd) + tol
+  }
+  return inside(n.x0, n.x0 + n.sx * n.w, o.x0, o.x0 + o.sx * o.w) && inside(n.y0, n.y0 + n.sy * n.h, o.y0, o.y0 + o.sy * o.h)
+}
+
 /**
  * 画素の写し方 now が、計算中の写し方 old を 3 倍までの拡大で内側に収めるか（文書 3 の K4。画素の数が同じで、縦横の向きが同じとき）。
  * そうなら計算を続け、計算中の画像を伸ばして見せる
@@ -519,9 +531,7 @@ export function zoomingIn(old: PixelMap, now: PixelMap): boolean {
   const n = rectOf(now)
   const r = n.sx / o.sx
   if (!(r >= 1 / 3 && r < 1 - 1e-9) || Math.abs(n.sy / o.sy - r) > 1e-6 * r) return false
-  const tol = 1e-9 * Math.abs(o.sx) * o.w
-  const inside = (a0: number, a1: number, b0: number, b1: number) => Math.min(a0, a1) >= Math.min(b0, b1) - tol && Math.max(a0, a1) <= Math.max(b0, b1) + tol
-  return inside(n.x0, n.x0 + n.w * n.sx, o.x0, o.x0 + o.w * o.sx) && inside(n.y0, n.y0 + n.h * n.sy, o.y0, o.y0 + o.h * o.sy)
+  return coversRect(o, n)
 }
 
 /** 様子（確かめる用。window.__viewer.deepStats()） */
@@ -626,6 +636,7 @@ export class DeepGpu {
         uStateB: { value: null },
         uOld: { value: null },
         uHasOld: { value: 0 },
+        uFillPending: { value: 0 },
         uOriginDelta: { value: new THREE.Vector2() },
         uNewStep: { value: new THREE.Vector2(1, 1) },
         uOldStep: { value: new THREE.Vector2(1, 1) },
@@ -788,6 +799,7 @@ export class DeepGpu {
     this.chunker.halve()
     this.map = null
     this.started = false
+    this.oldRect = null
   }
 
   private same(a: PixelMap, b: PixelMap): boolean {
@@ -815,7 +827,7 @@ export class DeepGpu {
   }
 
   /** 前の絵を作り直す（描き直しの前に、今の状態の描き終わった画素を重ねる） */
-  private snapshot() {
+  private snapshot(fillPending = false) {
     if (!this.started || !this.rect) return
     const r = this.rect
     // 前の絵の 2 枚（大きさが変わったら新しく作り、書き終えてから古いほうを捨てる）
@@ -826,6 +838,7 @@ export class DeepGpu {
     const o = this.oldRect && this.old.length ? this.oldRect : null
     u.uStateB.value = this.state[this.cur].textures[1]
     u.uHasOld.value = o ? 1 : 0
+    u.uFillPending.value = fillPending ? 1 : 0
     u.uOld.value = o ? this.old[this.oldCur].texture : null
     u.uNewStep.value.set(r.sx, r.sy)
     if (o) {
@@ -863,9 +876,13 @@ export class DeepGpu {
     const src = this.src
     const plain = !!src && 'plain' in src
     if (!src || !this.compute || !this.computeReady || (!plain && !this.orbitTex) || map.w < 1 || map.h < 1) return
-    if (preview) map = previewPixelMap(map)
+    // 前の絵が届かない範囲は、停止直後でも小さい画像を先に 1 回描く。
+    const view = rectOf(map)
+    const draft = !preview && (!this.map || !this.same(this.map, map)) &&
+      !(this.oldRect && coversRect(this.oldRect, view)) && !(this.rect && this.stats.done && coversRect(this.rect, view))
+    if (preview || draft) map = previewPixelMap(map)
     this.deferred = false
-    if (this.stats.done && this.map && this.same(this.map, map)) return
+    if (!draft && this.stats.done && this.map && this.same(this.map, map)) return
     // GPU が前の分を終えるまで、計算と読み戻しを積み増さない。
     if (this.pending.length || (preview && this.lastStep > 0 && now - this.lastStep < PREVIEW_INTERVAL_MS)) {
       this.deferred = true
@@ -890,8 +907,8 @@ export class DeepGpu {
     }
     if (this.stats.done) return
     const lastAt = this.lastStep
-    if (preview) this.chunker.pause()
-    const chunk = preview ? Math.min(PREVIEW_CHUNK, this.chunker.cap) : this.chunker.next(now)
+    if (preview || draft) this.chunker.pause()
+    const chunk = preview || draft ? Math.min(PREVIEW_CHUNK, this.chunker.cap) : this.chunker.next(now)
     if (this.stats.frames > 0 && lastAt > 0 && now - lastAt < 500) this.stats.maxFrame = Math.max(this.stats.maxFrame, now - lastAt)
     this.lastStep = now
     const m = this.map!
@@ -899,7 +916,8 @@ export class DeepGpu {
     const u = this.compute.mat.uniforms
     u.uStateA.value = this.state[this.cur].textures[0]
     u.uStateB.value = this.state[this.cur].textures[1]
-    u.uFirst.value = this.started ? 0 : 1
+    const first = !this.started
+    u.uFirst.value = first ? 1 : 0
     u.uChunk.value = chunk
     // GLSL の int に入る所まで（回数 N に上限は付けない。文書 3 の K4）
     u.uMaxIter.value = Math.min(this.params.maxIter, 2147483646)
@@ -920,6 +938,8 @@ export class DeepGpu {
     this.draw(this.compute, this.state[next])
     this.cur = next
     this.started = true
+    if (draft || (preview && first)) this.snapshot(true)
+    if (draft) this.deferred = true
     this.stats.frames++
     this.stats.iterations += chunk
     this.stats.chunk = chunk
