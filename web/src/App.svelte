@@ -9189,19 +9189,10 @@
     >
       <span class="grip"></span>
       <h1>graphploter</h1>
-      <!-- グラフの名前とグラフの一覧。シートのつまみのドラッグにならないよう、押した操作をここで止める -->
-      <input
-        class="graph-title"
-        value={graphTitle}
-        aria-label="グラフの名前"
-        title="グラフの名前（押して変える）"
-        onpointerdown={(e) => e.stopPropagation()}
-        onkeydown={(e) => {
-          e.stopPropagation()
-          if (e.key === 'Enter') e.currentTarget.blur()
-        }}
-        onchange={(e) => (graphTitle = e.currentTarget.value.trim() || UNTITLED)}
-      />
+      <!-- グラフの名前は表示だけ（変えるのはグラフの一覧の ✎）。押すと帯と同じく出し入れになる。
+           入力欄だった頃は、入力中に帯を押すと高さの調整が止まって画面が固まった -->
+      <span class="graph-title" title="グラフの名前（変えるのは ☰ グラフ の一覧から）">{graphTitle}</span>
+      <!-- 一覧のボタン。シートのつまみのドラッグにならないよう、押した操作をここで止める -->
       <button
         class="graphs-btn"
         onpointerdown={(e) => e.stopPropagation()}
@@ -10287,12 +10278,9 @@
     border: 1px solid transparent;
     border-radius: 6px;
     padding: 3px 6px;
+    white-space: nowrap;
+    overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .graph-title:hover,
-  .graph-title:focus {
-    border-color: var(--border);
-    outline: none;
   }
   .graphs-btn {
     flex-shrink: 0;
