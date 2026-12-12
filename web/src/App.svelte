@@ -9,6 +9,7 @@
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { LINEAR_ROW, linearTexts } from './lib/linearKeys'
+  import type { Keys as LinearKeys } from './lib/linearKeys'
   import { formatApprox } from './lib/valueText'
   import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
@@ -31,7 +32,7 @@
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
-  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
+  import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
   import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape } from './lib/plotClient'
@@ -3221,9 +3222,13 @@
       item.conformalThin = true
       if (item.lineWidth === 3) item.lineWidth = 2
     }
-    target.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? conformalMorph(mapRow) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : flattenOf(item) ?? 0))
+    // 線形写像の行を選んだ式（文書 14 の LX5）: 鍵を先に渡す（setMorph が 0〜段の数に丸め、setPlot が鍵で動かす）。ほかの式では忘れる
+    if (!res.mesh.transformOnly) target.setLinearKeys(item.id, req.coord?.linear && mapRow?.linearLabel ? (linearKeysOf.get(mapRow.id) ?? null) : null)
+    target.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? (mapRow.linearLabel ? linearMorph(mapRow) : conformalMorph(mapRow)) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : flattenOf(item) ?? 0))
     // 線形写像の行（文書 14 の LX1）の移行 s（層を作る前に入れておく）
     if (res.mesh.linear) target.setLinearMorph(item.id, linearMorph(item))
+    // 線形写像の行（LX5）: 座標系の一覧の名前と鍵を覚え、この行を選んだ式に鍵を渡す（写される式は計算し直さない）
+    if (!res.mesh.transformOnly) noteLinearRow(item, source, res.mesh.linear)
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
     // FTLE（文書 4 の B4）: ⚙ の色の帯の両端（Viewer と同じ rasterDefaults の決め方）
     if (!res.mesh.transformOnly) {
@@ -3363,8 +3368,11 @@
     // 写像の行を選んだのに、その行が無い・誤りがある（文書 4 の C2）
     if (!res.mesh.transformOnly && item.mapCoord !== undefined && !mapRow) {
       const m = items.find((it) => it.id === item.mapCoord)
-      if (!m) item.info += ' · 写像の行が消えたので、直交座標で描きます'
-      else if (m.error) item.info += ' · 写像の行に誤りがあるので、直交座標で描きます'
+      // 線形写像の行（文書 14 の LX5）を選んでいた式は「線形写像の行」と書く
+      const row = linearMapped.has(item.id) ? '線形写像の行' : '写像の行'
+      if (!m) item.info += ` · ${row}が消えたので、直交座標で描きます`
+      else if (m.error) item.info += ` · ${row}に誤りがあるので、直交座標で描きます`
+      else if (linearMapped.has(item.id)) item.info += ' · 線形写像の行が描けない表示なので、直交座標で描きます'
     }
     if (preview !== null) {
       // 2段階の表示: 粗い版を出したので、続けて細かく計算する（終わったら1回だけ差し替える）
@@ -6124,6 +6132,8 @@
     const v = Math.min(1, Math.max(0, s))
     item.linear = { ...item.linear, morph: v >= 1 ? undefined : v }
     viewerFor(item.id)?.setLinearMorph(item.id, v)
+    // この行を座標系に選んだ式も同じ s で動かす（文書 14 の LX5。鍵を掛け直すだけ）
+    for (const it of items) if (it.mapCoord === item.id && mapOf(it) === item) viewerFor(it.id)?.setMorph(it.id, v)
   }
 
   /** 線形写像の行の部品のチェック（bits の役を出す・出さない。計算し直さない） */
@@ -6796,6 +6806,12 @@
     const m = mapOf(item)
     if (m) {
       item.autoCoord = undefined
+      // 線形写像の行（文書 14 の LX5）: 恒等の座標系で、作る範囲は表示範囲。行列は画面が掛ける
+      if (m.linearLabel) {
+        linearMapped.add(item.id)
+        return linearCoordRequest(shownAxes())
+      }
+      linearMapped.delete(item.id)
       return mapRequest(m)
     }
     const c = coordOf(item)
@@ -6973,14 +6989,17 @@
   function mapOf(item: PlotItem): PlotItem | undefined {
     if (item.mapCoord === undefined) return undefined
     const m = items.find((it) => it.id === item.mapCoord)
-    return m && m !== item && !m.error && mapCoordLabel(m.kind) ? m : undefined
+    return m && m !== item && !m.error && (mapCoordLabel(m.kind) || m.linearLabel) ? m : undefined
   }
 
   /** 座標系の一覧に出す写像の行（自分は除く。写像の行そのものは座標系を選べないので出さない） */
-  function mapRowsFor(item: PlotItem): { id: number; label: string }[] {
-    if (mapCoordLabel(item.kind)) return []
+  function mapRowsFor(item: PlotItem): { id: number; label: string; linear?: boolean }[] {
+    // 線形写像の行（文書 14 の LX5・D7）も自動で入る。行の種類は結果の鍵で決めた linearLabel（説明の文字列は読まない）
+    if (mapCoordLabel(item.kind) || item.linearLabel) return []
     return items.flatMap((m) => {
-      const label = m === item || m.error ? null : mapCoordLabel(m.kind)
+      if (m === item || m.error) return []
+      if (m.linearLabel) return [{ id: m.id, label: m.linearLabel, linear: true }]
+      const label = mapCoordLabel(m.kind)
       return label ? [{ id: m.id, label }] : []
     })
   }
@@ -7032,6 +7051,53 @@
       if (seen.has(id)) continue
       mapKeys.delete(id)
       untrack(() => {
+        for (const it of items) if (it.mapCoord === id) schedule(it, 0)
+      })
+    }
+  })
+
+  // ---- 線形写像の行を座標系に使う（文書 14 の LX5） ----
+
+  /** 線形写像の行の鍵（行の id → 鍵。結果が来るたびに入れ替える。写される式に渡す） */
+  const linearKeysOf = new Map<number, LinearKeys>()
+  /** 線形写像の行を選んで、恒等の座標系で頼んだ式（行が消えた・誤りのときの説明に使う） */
+  const linearMapped = new Set<number>()
+
+  /**
+   * 線形写像の行の結果が来た: 座標系の一覧の名前と鍵を覚え、この行を選んで恒等の座標系で描いた式に鍵を渡す
+   * （行列の成分を動かしても、写される式は計算し直さず、頂点に掛け直すだけ）。鍵が無い結果（描けない表示）なら一覧から外す
+   */
+  function noteLinearRow(item: PlotItem, source: string, data: MeshData['linear']) {
+    if (!data) {
+      linearKeysOf.delete(item.id)
+      if (item.linearLabel !== undefined) item.linearLabel = undefined
+      return
+    }
+    linearKeysOf.set(item.id, data.keys)
+    const label = linearCoordLabel(source) ?? '線形写像: x ↦ A x'
+    if (item.linearLabel !== label) item.linearLabel = label
+    for (const it of items) if (it.mapCoord === item.id && linearMapped.has(it.id)) viewerFor(it.id)?.setLinearKeys(it.id, data.keys)
+  }
+
+  /** 線形写像の行が一覧に入った・外れた（誤り・描けない表示・消した）: その行を選んだ式を頼み直す（恒等の座標系と直交座標の切り替え） */
+  const linearRowKeys = new Map<number, boolean>()
+  $effect(() => {
+    const seen = new Set<number>()
+    for (const m of items) {
+      seen.add(m.id)
+      const on = !m.error && m.linearLabel !== undefined
+      if ((linearRowKeys.get(m.id) ?? false) === on) continue
+      linearRowKeys.set(m.id, on)
+      untrack(() => {
+        for (const it of items) if (it.mapCoord === m.id) schedule(it, 0)
+      })
+    }
+    for (const id of [...linearRowKeys.keys()]) {
+      if (seen.has(id)) continue
+      const was = linearRowKeys.get(id)
+      linearRowKeys.delete(id)
+      linearKeysOf.delete(id)
+      if (was) untrack(() => {
         for (const it of items) if (it.mapCoord === id) schedule(it, 0)
       })
     }

@@ -70,7 +70,7 @@ import init, {
 } from '../wasm-core/graph_core.js'
 import { coordName, isReserved, prettyName } from './params'
 import type { Cost } from './budget'
-import type { CapData, CapRequest, CriticalHint, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse, SliceVolumeResponse, SurfaceShapeRequest, SurfaceShapeResponse } from './types'
+import type { CapData, CapRequest, CriticalHint, CapResponse, CoordGridRequest, CoordGridResponse, CutRequest, FieldStageResponse, LimitBehavior, LimitResult, MeshData, PlotRequest, PlotResponse, PlotTiming, PoiPartner, PoiResponse, SliceAreaResponse, StripStageResponse, SliceVolumeResponse, SurfaceShapeRequest, SurfaceShapeResponse } from './types'
 import { COMPLEX_MODE_ORDER, PLOT_CURVATURE_GAUSS, PLOT_CURVATURE_MEAN, PLOT_EDGES, PLOT_OUTLINE, PLOT_SECTION, PLOT_LOCAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_DIRECTIONAL, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, type LocusEquation } from './types'
 import { topologyComponents } from './topologyText'
 import { tilingInfo } from './tilingInfo'
@@ -181,6 +181,15 @@ function partnerLine(p: PoiPartner, domain: Float64Array, params: PlotRequest['p
   const names = Object.keys(p.ranges)
   const values = names.flatMap((n) => range(n, p.ranges[n], params, used))
   return [String(p.id), p.coord?.map ?? '', p.coord?.names ?? '', p.source, dom.join(','), names.join(','), values.join(',')].join('\u001f')
+}
+
+/**
+ * 恒等の座標系 (x, y, z) で作った式の行き先（target）を捨てる（文書 14 の LX5。線形写像の行を選んだ式）。
+ * 行き先は位置と同じ配列なので、送ると転送が倍になるだけ。画面は位置に鍵の行列 K(s) を掛けて動かす
+ */
+function dropTargets(mesh: MeshData) {
+  for (const k of ['target', 'outlineTarget', 'outlineDashedTarget', 'extraTarget', 'holesTarget', 'marksTarget', 'limitPointTarget', 'limitSourceTarget'] as const) delete mesh[k]
+  if (mesh.lod) delete mesh.lod.target
 }
 
 /**
@@ -1197,6 +1206,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     res = { requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
   }
 
+  // 線形写像の行を座標系に選んだ式（文書 14 の LX5）: 恒等の座標系の行き先は位置と同じなので送らない（画面が鍵の行列を掛ける）
+  if (res.ok && req.coord?.linear) dropTargets(res.mesh)
   // 配列はコピーせずに「移動」して渡す（速い）
   const transfer = res.ok
     ? [

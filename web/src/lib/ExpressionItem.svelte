@@ -353,7 +353,7 @@
     /** この式の座標系を選ぶ（undefined なら直交座標、'new' なら球座標を作って選ぶ） */
     onCoord: (cid: number | 'new' | undefined) => void
     /** 座標系に選べる写像の行 z ↦ f(z)（文書 4 の C2。自分は除く） */
-    mapRows?: { id: number; label: string }[]
+    mapRows?: { id: number; label: string; linear?: boolean }[]
     /** 写像の行を座標系に選んだ */
     onMapCoord?: (id: number) => void
     /** 座標系の設定を開く */
@@ -4285,7 +4285,13 @@
               <option value="new">＋ 球座標を作る</option>
             </select>
           </div>
-          {#if mapRow}
+          {#if mapRow?.linear}
+            <!-- 線形写像の行（文書 14 の LX5）: 式はそのまま作り、画面が行列を掛ける -->
+            <p class="hint">
+              式を描き、線形写像の行の行列を掛けて移した形を描きます（{mapRow.label}）。移行のスライダーは線形写像の行のものを一緒に使います。
+              行列の成分を変えても、この式は計算し直しません。作る範囲は表示範囲です。
+            </p>
+          {:else if mapRow}
             <p class="hint">
               式を z = x + iy の平面に描き、写像で移した形を描きます（{mapRow.label}）。移行のスライダーは写像の行のものを一緒に使います。
               作る範囲は写像の行の範囲です。
