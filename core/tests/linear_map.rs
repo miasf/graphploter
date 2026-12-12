@@ -325,6 +325,196 @@ fn analyze_is_fast() {
     }
 }
 
+// ---- LX9: 回転として動かす道（極分解 M = QS。D2）----
+
+mod lx9 {
+    use graph_core::eval::Params;
+    use graph_core::linear_map::{det3, from_expr, key_at, key_at_path, keys_of, turns_of, Key, LinearMap, Path, IDENTITY};
+    use graph_core::linalg::Matrix;
+    use graph_core::parser::parse;
+
+    fn map(src: &str) -> LinearMap {
+        from_expr(&parse(src).unwrap(), &Params::new(), false).unwrap_or_else(|e| panic!("{src}: {e}"))
+    }
+
+    /// 2×2 の回転 θ（度）の行列の式（cos・sin を f64 で入れたもの）
+    fn rot_src(deg: f64) -> String {
+        let (s, c) = deg.to_radians().sin_cos();
+        format!("⟦{c},{};{s},{c}⟧", -s)
+    }
+
+    fn mul(a: &Key, b: &Key) -> Key {
+        std::array::from_fn(|k| (0..3).map(|l| a[k / 3 * 3 + l] * b[l * 3 + k % 3]).sum())
+    }
+
+    fn transpose(a: &Key) -> Key {
+        std::array::from_fn(|k| a[k % 3 * 3 + k / 3])
+    }
+
+    fn max_diff(a: &Key, b: &Key) -> f64 {
+        a.iter().zip(b).fold(0.0f64, |m, (x, y)| m.max((x - y).abs()))
+    }
+
+    /// z 軸まわりの回転 θ（度）の鍵
+    fn rz(deg: f64) -> Key {
+        let (s, c) = deg.to_radians().sin_cos();
+        [c, -s, 0.0, s, c, 0.0, 0.0, 0.0, 1.0]
+    }
+
+    fn steps() -> impl Iterator<Item = f64> {
+        (0..=20).map(|i| i as f64 * 0.05)
+    }
+
+    /// 回転として動かす段の分を除いた、潰れる s（画面の collapseOnPath と同じ）
+    fn collapse_left(m: &LinearMap, path: Path) -> Vec<f64> {
+        let a = graph_core::linear_map::analyze(&graph_core::linear_map::product(m));
+        a.collapse.into_iter().filter(|&s| !graph_core::linear_map::stage_turns(&m.turns, (s.ceil() as usize).max(1) - 1, path)).collect()
+    }
+
+    #[test]
+    fn rotations_turn_without_shrinking() {
+        for (src, half) in [(rot_src(90.0), 45.0), (rot_src(30.0), 15.0), (rot_src(-120.0), -60.0), ("⟦-1,0;0,-1⟧".to_string(), 90.0)] {
+            let m = map(&src);
+            let t = m.turns[0].as_ref().unwrap_or_else(|| panic!("{src}: turns が無い"));
+            assert!(t.auto, "{src}: 自動で回転として");
+            for s in steps() {
+                let k = key_at_path(&m.keys, &m.turns, s, Path::Auto);
+                assert!(max_diff(&mul(&transpose(&k), &k), &IDENTITY) <= 1e-12, "{src} s = {s}: {k:?}");
+                assert!((det3(&k) - 1.0).abs() <= 1e-12, "{src} s = {s}");
+            }
+            let k = key_at_path(&m.keys, &m.turns, 0.5, Path::Auto);
+            assert!(max_diff(&k, &rz(half)) <= 1e-12, "{src}: K(0.5) = {k:?}（回転 {half}° のはず）");
+            assert!(collapse_left(&m, Path::Auto).is_empty(), "{src}");
+        }
+        // −I は、まっすぐなら s = 0.5 で潰れる（画面が除く前の値）
+        assert_eq!(collapse_left(&map("⟦-1,0;0,-1⟧"), Path::Straight), vec![0.5]);
+    }
+
+    #[test]
+    fn rotation_with_scale_and_negative_diagonal() {
+        let m = map("⟦0,-2;2,0⟧");
+        assert!(m.turns[0].as_ref().unwrap().auto);
+        for s in steps() {
+            let k = key_at_path(&m.keys, &m.turns, s, Path::Auto);
+            let want = rz(90.0 * s).map(|v| v * (1.0 + s));
+            let want: Key = std::array::from_fn(|i| if i == 8 { 1.0 } else { want[i] });
+            assert!(max_diff(&k, &want) <= 1e-12, "s = {s}: {k:?}");
+            assert!((det3(&k) - (1.0 + s).powi(2)).abs() <= 1e-12, "s = {s}");
+        }
+        let m = map("⟦-1,0;0,-2⟧");
+        assert!(m.turns[0].as_ref().unwrap().auto, "diag(−1, −2) は自動で回転として");
+        for s in steps() {
+            assert!(det3(&key_at_path(&m.keys, &m.turns, s, Path::Auto)) >= 1.0 - 1e-12, "s = {s}");
+        }
+        assert!(collapse_left(&m, Path::Auto).is_empty());
+    }
+
+    #[test]
+    fn positive_eigenvalues_go_straight() {
+        let m = map("⟦2,1;1,2⟧");
+        let t = m.turns[0].as_ref().expect("det > 0 なので turns はある");
+        assert!(!t.auto, "対称で正定値は自動でまっすぐ");
+        for s in steps() {
+            let straight = key_at(&m.keys, s);
+            assert_eq!(key_at_path(&m.keys, &m.turns, s, Path::Auto), straight, "s = {s}");
+            // Q = I なので「回転として」を選んでも同じ
+            assert!(max_diff(&key_at_path(&m.keys, &m.turns, s, Path::Turn), &straight) <= 1e-12, "s = {s}");
+        }
+        let shear = map("⟦1,1;0,1⟧");
+        assert!(!shear.turns[0].as_ref().expect("せん断は det = 1").auto, "せん断は自動でまっすぐ");
+        // まっすぐを選ぶと、回転も今までどおり弦の上を動く（90° は s = 0.5 で面積が半分）
+        let r = map(&rot_src(90.0));
+        assert!((det3(&key_at_path(&r.keys, &r.turns, 0.5, Path::Straight)) - 0.5).abs() <= 1e-12);
+    }
+
+    #[test]
+    fn no_turn_when_det_is_not_positive() {
+        for src in ["⟦0,1;1,0⟧", "⟦1,2;2,4⟧", "⟦0,0;0,0⟧", "⟦1,0;0,0.000000000001⟧", "⟦1,0;0,-0.000000000001⟧"] {
+            let m = map(src);
+            assert_eq!(m.turns, vec![None], "{src}");
+            for s in steps() {
+                assert_eq!(key_at_path(&m.keys, &m.turns, s, Path::Turn), key_at(&m.keys, s), "{src} s = {s}");
+            }
+        }
+    }
+
+    #[test]
+    fn stage_ends_are_the_keys() {
+        let m = map(&rot_src(90.0));
+        assert_eq!(key_at_path(&m.keys, &m.turns, 1.0, Path::Turn), m.keys[0], "K(1) は鍵とビットまで同じ");
+        assert_eq!(key_at_path(&m.keys, &m.turns, 0.0, Path::Turn), IDENTITY);
+        // 合成（LX7 の前なので、因子を並べて作る）: B = 回転 90°、A = せん断。写す順は B、A
+        let b = Matrix::new(2, 2, vec![0.0, -1.0, 1.0, 0.0]);
+        let a = Matrix::new(2, 2, vec![1.0, 1.0, 0.0, 1.0]);
+        let factors = vec![b, a];
+        let keys = keys_of(&factors);
+        let turns = turns_of(&factors);
+        assert!(turns[0].as_ref().unwrap().auto && !turns[1].as_ref().unwrap().auto, "1 段目は回転として、2 段目はまっすぐ");
+        assert_eq!(key_at_path(&keys, &turns, 1.0, Path::Auto), [0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        assert_eq!(key_at_path(&keys, &turns, 2.0, Path::Auto), [1.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0]);
+        assert!(max_diff(&key_at_path(&keys, &turns, 0.5, Path::Auto), &rz(45.0)) <= 1e-12);
+        assert_eq!(key_at_path(&keys, &turns, 1.5, Path::Auto), key_at(&keys, 1.5), "2 段目はまっすぐ");
+    }
+
+    #[test]
+    fn rotations_in_space() {
+        let m = map("⟦0,0,1;1,0,0;0,1,0⟧");
+        let t = m.turns[0].as_ref().unwrap();
+        assert!((t.angle - 120f64.to_radians()).abs() <= 1e-12, "{t:?}");
+        let r3 = 1.0 / 3f64.sqrt();
+        assert!(t.axis.iter().all(|&x| (x - r3).abs() <= 1e-12), "{t:?}");
+        for s in steps() {
+            let k = key_at_path(&m.keys, &m.turns, s, Path::Auto);
+            for i in 0..3 {
+                assert!((k[i * 3] + k[i * 3 + 1] + k[i * 3 + 2] - 1.0).abs() <= 1e-12, "s = {s}: K(1, 1, 1) = (1, 1, 1)");
+            }
+            assert!(max_diff(&mul(&transpose(&k), &k), &IDENTITY) <= 1e-12 && (det3(&k) - 1.0).abs() <= 1e-12, "s = {s}");
+        }
+        // diag(−1, −1, 1): 軸は π の近くの枝（Q + I の列）で z 軸。K(0.5) は z 軸まわり 90°
+        let m = map("⟦-1,0,0;0,-1,0;0,0,1⟧");
+        let t = m.turns[0].as_ref().unwrap();
+        assert!(t.auto && (t.angle - std::f64::consts::PI).abs() <= 1e-12 && t.axis == [0.0, 0.0, 1.0], "{t:?}");
+        assert!(max_diff(&key_at_path(&m.keys, &m.turns, 0.5, Path::Auto), &rz(90.0)) <= 1e-12);
+        // 3D でも、固有値が全部正の実数ならまっすぐ。鏡映は turns が無い
+        assert!(!map("⟦2,0,0;0,3,0;0,0,1⟧").turns[0].as_ref().unwrap().auto);
+        assert_eq!(map("⟦1,0,0;0,1,0;0,0,-1⟧").turns, vec![None]);
+    }
+
+    #[test]
+    fn half_turn_goes_left() {
+        // 180° と 179.99999999° は同じ向き（左回り）に回る
+        for src in [rot_src(180.0), rot_src(179.99999999), rot_src(-179.99999999), "⟦-1,0;0,-1⟧".into(), "⟦-1,-0;0,-1⟧".into()] {
+            let m = map(&src);
+            let t = m.turns[0].as_ref().unwrap();
+            assert_eq!(t.angle, std::f64::consts::PI, "{src}");
+            assert!(max_diff(&key_at_path(&m.keys, &m.turns, 0.5, Path::Auto), &rz(90.0)) <= 1e-9, "{src}");
+        }
+    }
+
+    #[test]
+    fn turns_reach_the_screen() {
+        graph_core::definitions("");
+        graph_core::linear_style(1.0, false);
+        let m = graph_core::plot(
+            "@linear(⟦0,-1;1,0⟧)", &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+            &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("描けない"));
+        let t = m.linear_turns();
+        assert_eq!(t.len(), 15);
+        assert_eq!(&t[..2], &[1.0, 1.0]);
+        assert!((t[2] - std::f64::consts::FRAC_PI_2).abs() <= 1e-12 && t[3..6] == [0.0, 0.0, 1.0], "{t:?}");
+        assert!(t[6..].iter().zip(&IDENTITY).all(|(a, b)| (a - b).abs() <= 1e-12), "S = I: {t:?}");
+        // det ≤ 0 の段は全部 0
+        let m = graph_core::plot(
+            "@linear(⟦0,1;1,0⟧)", &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+            &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("描けない"));
+        assert_eq!(m.linear_turns(), vec![0.0; 15]);
+    }
+}
+
 // ---- LX1: 写像の行 @linear(A) と基本の図 ----
 
 /// 2D 表示・表示範囲 [−3, 3]² で線形写像の行を描く（間隔 step。定義の行 defs とパラメータ params）

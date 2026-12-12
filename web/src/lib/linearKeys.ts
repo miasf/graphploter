@@ -3,7 +3,7 @@
 //
 // 鍵は 3×3 を行ごとに並べた 9 個（2×2 の A は左上に入れ、右下は 1）。段が k 個あり、K_0 = I、K_1 … K_k は計算エンジンが返す（2.2）。
 // 移行 s ∈ [0, k] の鍵は、j = ⌊s⌋、τ = s − j の段 j で K(s) = (1 − τ) K_j + τ K_{j+1}（まっすぐの道）。
-// 回転として動かす道（極分解。LX9）は、段ごとに stageKey の中で選ぶ
+// 回転として動かす道（極分解。LX9）は、段ごとに stageKey の中で選ぶ（stagePath）
 
 /** 鍵（計算エンジンの linear_keys から）。m は K_1 … K_k の 9k 個。turns・path は回転として動かす道（LX9）で使う */
 export interface Keys {
@@ -31,11 +31,150 @@ function keyOf(keys: Keys, j: number): ArrayLike<number> {
   return j === 0 ? IDENTITY : keys.m.subarray(9 * (j - 1), 9 * j)
 }
 
-/** 段 j（0 から）の τ ∈ [0, 1] での鍵。今はまっすぐの道だけ（回転として動かす道は LX9 でここに足す） */
-function stageKey(prev: ArrayLike<number>, next: ArrayLike<number>, tau: number): Float64Array {
+/** 段 j（0 から）の τ ∈ [0, 1] での鍵。道は stagePath（まっすぐか回転として。LX9） */
+function stageKey(keys: Keys, j: number, tau: number): Float64Array {
+  const prev = keyOf(keys, j)
+  if (stagePath(keys, j) === 'turn') {
+    // 毎コマ呼ぶので、段の数を切り出さず（subarray を作らず）位置で読む。1 段目は K_0 = I なので掛けない
+    const P = turnAt(keys.turns!, tau, keys.n, 15 * j)
+    return j === 0 ? P : mul3(P, prev)
+  }
+  const next = keyOf(keys, j + 1)
   const out = new Float64Array(9)
   for (let i = 0; i < 9; i++) out[i] = (1 - tau) * prev[i] + tau * next[i]
   return out
+}
+
+// ---- 回転として動かす道（極分解 M = QS。文書 14 の LX9・D2）----
+// 計算エンジンの linear_turns が段ごとに 15 個 [有無, 自動, 角, 軸 3 個, S の 9 個] を返す（det M ≤ 0 の段は全部 0）。
+// 回転として動かす段は P(τ) = R(τθ)((1 − τ)I + τS)、K(s) = P(τ) K_j（R は軸まわりのロドリゲスの式。2D の軸は z）
+
+/** 段 j（0 から）に回転として動かす道の数があるか（det ≤ 0 の段・turns が来ていなければ無い） */
+function hasTurn(keys: Keys, j: number): boolean {
+  const t = keys.turns
+  return !!t && t.length >= 15 * (j + 1) && t[15 * j] === 1
+}
+
+/** 段 j（0 から）の回転として動かす道の数（15 個。無ければ null） */
+function turnOf(keys: Keys, j: number): Float64Array | null {
+  return hasTurn(keys, j) ? keys.turns!.subarray(15 * j, 15 * j + 15) : null
+}
+
+/** 3×3 の積 */
+function mul3(a: ArrayLike<number>, b: ArrayLike<number>): Float64Array {
+  const c = new Float64Array(9)
+  for (let i = 0; i < 3; i++) for (let k = 0; k < 3; k++) c[3 * i + k] = a[3 * i] * b[k] + a[3 * i + 1] * b[3 + k] + a[3 * i + 2] * b[6 + k]
+  return c
+}
+
+/** 回転として動かす段の P(τ) = R(τθ)((1 − τ)I + τS)（9 個）。turn は 15 個の並び（o から読む）。2D（n = 2）は z 軸まわり */
+export function turnAt(turn: ArrayLike<number>, tau: number, n: 2 | 3, o = 0): Float64Array {
+  const phi = tau * turn[o + 2]
+  const x = n === 2 ? 0 : turn[o + 3]
+  const y = n === 2 ? 0 : turn[o + 4]
+  const z = n === 2 ? 1 : turn[o + 5]
+  const s = Math.sin(phi)
+  const c = Math.cos(phi)
+  const t = 1 - c
+  const R0 = t * x * x + c, R1 = t * x * y - s * z, R2 = t * x * z + s * y
+  const R3 = t * x * y + s * z, R4 = t * y * y + c, R5 = t * y * z - s * x
+  const R6 = t * x * z - s * y, R7 = t * y * z + s * x, R8 = t * z * z + c
+  // B = (1 − τ)I + τS を列ごとに作って R を掛ける（毎コマ呼ぶので配列を作らない）
+  const out = new Float64Array(9)
+  for (let k = 0; k < 3; k++) {
+    const b0 = tau * turn[o + 6 + k] + (k === 0 ? 1 - tau : 0)
+    const b1 = tau * turn[o + 9 + k] + (k === 1 ? 1 - tau : 0)
+    const b2 = tau * turn[o + 12 + k] + (k === 2 ? 1 - tau : 0)
+    out[k] = R0 * b0 + R1 * b1 + R2 * b2
+    out[3 + k] = R3 * b0 + R4 * b1 + R5 * b2
+    out[6 + k] = R6 * b0 + R7 * b1 + R8 * b2
+  }
+  return out
+}
+
+/** 段 j（0 から）の道: path が straight ならまっすぐ、turn なら回転として、auto（無ければ）なら自動の印。turns の無い段はいつもまっすぐ */
+export function stagePath(keys: Keys, j: number): 'straight' | 'turn' {
+  if (!hasTurn(keys, j)) return 'straight'
+  const p = keys.path ?? 'auto'
+  return p === 'turn' || (p === 'auto' && keys.turns![15 * j + 1] === 1) ? 'turn' : 'straight'
+}
+
+/** 回転として動かせる段があるか（⚙「回転として」を選べるか） */
+export function canTurn(keys: Keys): boolean {
+  for (let j = 0; j < keys.k; j++) if (hasTurn(keys, j)) return true
+  return false
+}
+
+/** まっすぐの道で潰れる s（計算エンジンの linear_collapse）から、回転として動かす段の分を除く（回転として動かす段は潰れない） */
+export function collapseOnPath(keys: Keys, collapse: readonly number[]): number[] {
+  return collapse.filter((s) => stagePath(keys, Math.max(1, Math.ceil(s)) - 1) === 'straight')
+}
+
+/** 有効 6 桁（整数に近ければ整数。負の符号は −） */
+function sig6(v: number): string {
+  const r = Math.round(v)
+  const s = Math.abs(v - r) <= 1e-9 * Math.max(1, Math.abs(v)) ? String(r) : String(Number(v.toPrecision(6)))
+  return s === '-0' ? '0' : s.replace('-', '−')
+}
+
+/** 対称な S（鍵の 9 個）の固有値（大きい順）。n = 2 は左上の 2×2 */
+function symEigen(S: ArrayLike<number>, n: 2 | 3): number[] {
+  if (n === 2) {
+    const [a, b, d] = [S[0], S[1], S[4]]
+    const m = (a + d) / 2
+    const r = Math.hypot((a - d) / 2, b)
+    return [m + r, m - r]
+  }
+  // 3×3 の対称行列: 三角関数の解き方
+  const p1 = S[1] ** 2 + S[2] ** 2 + S[5] ** 2
+  if (p1 === 0) return [S[0], S[4], S[8]].sort((u, v) => v - u)
+  const q = (S[0] + S[4] + S[8]) / 3
+  const p = Math.sqrt(((S[0] - q) ** 2 + (S[4] - q) ** 2 + (S[8] - q) ** 2 + 2 * p1) / 6)
+  const B = Array.from({ length: 9 }, (_, i) => (S[i] - (i % 4 === 0 ? q : 0)) / p)
+  const r = Math.min(1, Math.max(-1, det3(B) / 2))
+  const phi = Math.acos(r) / 3
+  const e1 = q + 2 * p * Math.cos(phi)
+  const e3 = q + 2 * p * Math.cos(phi + (2 * Math.PI) / 3)
+  return [e1, 3 * q - e1 - e3, e3]
+}
+
+/** 段の回転として動かす道の中身（「回転 90° と伸び縮み 1, 1」） */
+function turnText(t: ArrayLike<number>, n: 2 | 3): string {
+  const deg = sig6((t[2] * 180) / Math.PI)
+  const stretch = symEigen(Array.from({ length: 9 }, (_, i) => t[6 + i]), n).map(sig6).join(', ')
+  if (n === 2) return `回転 ${deg}° と伸び縮み ${stretch}`
+  const big = Math.max(Math.abs(t[3]), Math.abs(t[4]), Math.abs(t[5]))
+  const axis = [t[3], t[4], t[5]].map((v) => sig6(Number((v / big).toPrecision(4)))).join(', ')
+  return `回転 ${deg}°（軸 (${axis}) の周り）と伸び縮み ${stretch}`
+}
+
+/** 式の下の止まった文に足す「動かし方: 回転として（回転 90° と伸び縮み 1, 1。自動）」「動かし方: まっすぐ」。段ごとに違えば「1 段目 …、2 段目 …」 */
+export function linearPathText(keys: Keys): string {
+  const auto = (keys.path ?? 'auto') === 'auto'
+  const one = (j: number) => {
+    const t = turnOf(keys, j)
+    if (!t || stagePath(keys, j) === 'straight') return 'まっすぐ'
+    return `回転として（${turnText(t, keys.n)}${auto ? '。自動' : ''}）`
+  }
+  const stages = Array.from({ length: keys.k }, (_, j) => one(j))
+  if (stages.every((v) => v === stages[0])) return `動かし方: ${stages[0]}`
+  return `動かし方: ${stages.map((v, j) => `${j + 1} 段目 ${v}`).join('、')}`
+}
+
+/**
+ * ⚙「回転として」を選べないときの理由（回転として動かせる段があれば空）。label は行列の名前（「A」）。
+ * det < 0: 回転だけでは裏返せない。det = 0（と 0 に近い正の値）: 回転の向きが 1 つに決まらない
+ */
+export function linearPathReason(keys: Keys, label = 'A'): string {
+  if (canTurn(keys)) return ''
+  const d = det3(keyOf(keys, keys.k))
+  if (d < 0) return `det ${label} = ${sig6(d)} ≤ 0: 回転だけでは裏返せない（det が正から負へ移るには、途中で面積 0 を通る）ので、まっすぐ動かします`
+  return `det ${label} ${d === 0 ? '=' : '≈'} 0: 潰す行列なので、回転の向きが 1 つに決まりません。まっすぐ動かします`
+}
+
+/** 計算エンジンの止まった文（行列式と階数「det A = 3 · …」）から行列の名前を読む（読めなければ A） */
+export function linearLabel(texts: readonly string[]): string {
+  return /^det (.+?) [=≈]/.exec(texts[1] ?? '')?.[1] ?? 'A'
 }
 
 /** 移行 s の鍵 K(s)（9 個）。s は 0〜k に丸める（NaN なら最後まで写した k） */
@@ -47,7 +186,7 @@ export function keyAt(keys: Keys, s: number): Float64Array {
   // 段の終わり（τ = 1）は鍵そのもの（丸めの差で段の終わりがずれないように）
   if (tau === 1) return Float64Array.from(keyOf(keys, j + 1) as ArrayLike<number>)
   if (tau === 0) return Float64Array.from(keyOf(keys, j) as ArrayLike<number>)
-  return stageKey(keyOf(keys, j), keyOf(keys, j + 1), tau)
+  return stageKey(keys, j, tau)
 }
 
 /**

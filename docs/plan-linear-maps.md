@@ -33,7 +33,7 @@
 | LX6 | まだ | |
 | LX7 | まだ | |
 | LX8 | まだ | |
-| LX9 | まだ（D2 の決定で 2026-12-03 に足した。順番は LX1 の直後） | |
+| LX9 | 済み（2026-12-12。ブランチ lx9。`core/tests/linear_map.rs` に 8 本（`mod lx9`）、`linearTurn.test.ts`（新規）） | 極分解は `turn_of(m, a)`・`turns_of`（`from_expr` が埋める）。3D の角は arccos でなく atan2(‖w‖/2, (tr Q − 1)/2)（0・π の近くの精度のため）、π の近くの軸は Q + I のいちばん長い列を反対称の部分の向きにそろえる。潰れの許しは $10^{-9}\max(1, \lVert M\rVert_{\max})^n$（計画は 2 乗。3×3 で次元をそろえた）。Rust にも画面の `keyAt` と同じ `key_at_path`・`Path`（テストの正解。LX5 で比べるときに使える）。画面は `linearKeys.ts` に `turnAt`・`stagePath`・`canTurn`・`collapseOnPath`（LX2 で使う）・`linearPathText`・`linearPathReason`（`linearText.ts` はまだ無いのでここ）。テストは衝突を避けて別のファイル。`PlotItem.linearTurn`（鍵と行列の名前。保存しない）で ⚙ の選べるか・理由を出す。⚙「動かし方」は部品のチェックと説明の後ろの選択（det ≤ 0 では「回転として」を選べず、理由はその後ろ）。切り替えると式の下の「動かし方: …」だけを差し替える（計算し直さない）。合成の段の名前は LX7 の前なので「1 段目・2 段目」。keyAt（3×3・回転として）は約 0.4 µs。**LX5 で写す式にも行の `item.linear.path` を渡すこと**（`keyAt` に `path` を入れる。`LinearLayer.setPath` と同じ） |
 
 ## 1. 調べた結果（2026-12-03）
 

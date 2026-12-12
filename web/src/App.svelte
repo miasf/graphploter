@@ -8,7 +8,7 @@
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
-  import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
+  import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
   import { formatApprox } from './lib/valueText'
   import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
@@ -3229,6 +3229,8 @@
     if (res.mesh.linear) target.setLinearMorph(item.id, linearMorph(item))
     // 線形写像の行（LX5）: 座標系の一覧の名前と鍵を覚え、この行を選んだ式に鍵を渡す（写される式は計算し直さない）
     if (!res.mesh.transformOnly) noteLinearRow(item, source, res.mesh.linear)
+    // 動かし方（LX9）の選べるか・理由・文のために、鍵と行列の名前を覚える
+    if (res.mesh.linear) item.linearTurn = { keys: res.mesh.linear.keys, label: linearLabel(res.mesh.linear.texts) }
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
     // FTLE（文書 4 の B4）: ⚙ の色の帯の両端（Viewer と同じ rasterDefaults の決め方）
     if (!res.mesh.transformOnly) {
@@ -3360,7 +3362,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [res.kind, ...(res.mesh.linear ? linearInfoTexts(res.mesh.linear.texts, item.linear) : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [res.kind, ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path })] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -6150,6 +6152,21 @@
 
   /** 線形写像の行の止まった文（計算エンジンの linear_texts。式の id → 文。チェックを変えたときに説明を入れ替えるため） */
   const linearTextsById = new Map<number, string[]>()
+  /**
+   * 線形写像の行の ⚙「動かし方」（LX9。自動・まっすぐ・回転として）: 層の頂点を作り直し、式の下の「動かし方: …」の文を差し替えるだけ（計算し直さない）
+   */
+  function setLinearPath(item: PlotItem, path: 'auto' | 'straight' | 'turn') {
+    item.linear = { ...item.linear, path: path === 'auto' ? undefined : path }
+    viewerFor(item.id)?.setLinearPath(item.id, item.linear.path)
+    const lt = item.linearTurn
+    if (lt && item.info) {
+      const text = linearPathText({ ...lt.keys, path: item.linear.path })
+      item.info = item.info
+        .split(' · ')
+        .map((part) => (part.startsWith('動かし方: ') ? text : part))
+        .join(' · ')
+    }
+  }
 
   /** 移行を再生している線形写像の行 */
   let playingLinear = $state<number[]>([])
@@ -9400,6 +9417,7 @@
             onPlayLinear={() => togglePlayLinear(item)}
             playingLinear={playingLinear.includes(item.id)}
             onLinearHidden={(bits, shown) => setLinearHidden(item, bits, shown)}
+            onLinearPath={(p) => setLinearPath(item, p)}
             onLinearRow={() => addLinearRow(item)}
             onGeodesic={(g) => setGeodesic(item, g)}
             onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}

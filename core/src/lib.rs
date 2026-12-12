@@ -563,6 +563,10 @@ impl MeshResult {
     pub fn linear_collapse(&self) -> Vec<f64> {
         self.linear.as_ref().map_or(Vec::new(), |l| l.collapse.clone())
     }
+    /// 同じく、段ごとに 15 個 [有無, 自動, 角, 軸 3 個, S の 9 個]（回転として動かす道。極分解 $M = QS$。文書 14 の LX9）
+    pub fn linear_turns(&self) -> Vec<f64> {
+        self.linear.as_ref().map_or(Vec::new(), |l| l.turns.clone())
+    }
     /// 同じく、部品ごとに [役, 形, 動かさないか, 始まり（点の番号）, 点の数]（`linear_map::Role`・`Shape`）
     pub fn linear_part_index(&self) -> Vec<u32> {
         self.linear.as_ref().map_or(Vec::new(), |l| l.index.clone())
@@ -5610,6 +5614,8 @@ fn conformal_built(c: &conformal::Conformal, ctx: &Ctx) -> Built {
 struct LinearOut {
     keys: Vec<f64>,
     collapse: Vec<f64>,
+    /// 段ごとの回転として動かす道の数（15 個ずつ。LX9 の `linear_map::flat_turns`）
+    turns: Vec<f64>,
     index: Vec<u32>,
     points: Vec<f32>,
     texts: String,
@@ -5624,7 +5630,7 @@ fn linear_built(map: &linear_map::LinearMap, step: f64, ctx: &Ctx) -> Built {
     let texts = [t.kind, t.det_rank, t.eigen, t.singular].join("\n");
     let kind = equation::Plot::Linear { map: Box::new(map.clone()), step }.kind_label();
     let kind = if ctx.flat { kind } else { format!("{kind}（縦 0 の平面）") };
-    let out = LinearOut { keys: linear_map::flat_keys(map), collapse: a.collapse.clone(), index, points, texts };
+    let out = LinearOut { keys: linear_map::flat_keys(map), collapse: a.collapse.clone(), turns: linear_map::flat_turns(map), index, points, texts };
     Built { curve: true, kind, linear: Some(Box::new(out)), ..Default::default() }
 }
 
