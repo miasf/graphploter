@@ -34,6 +34,7 @@
 | LX7 | まだ | |
 | LX8 | まだ | |
 | LX9 | 済み（2026-12-12。ブランチ lx9。`core/tests/linear_map.rs` に 8 本（`mod lx9`）、`linearTurn.test.ts`（新規）） | 極分解は `turn_of(m, a)`・`turns_of`（`from_expr` が埋める）。3D の角は arccos でなく atan2(‖w‖/2, (tr Q − 1)/2)（0・π の近くの精度のため）、π の近くの軸は Q + I のいちばん長い列を反対称の部分の向きにそろえる。潰れの許しは $10^{-9}\max(1, \lVert M\rVert_{\max})^n$（計画は 2 乗。3×3 で次元をそろえた）。Rust にも画面の `keyAt` と同じ `key_at_path`・`Path`（テストの正解。LX5 で比べるときに使える）。画面は `linearKeys.ts` に `turnAt`・`stagePath`・`canTurn`・`collapseOnPath`（LX2 で使う）・`linearPathText`・`linearPathReason`（`linearText.ts` はまだ無いのでここ）。テストは衝突を避けて別のファイル。`PlotItem.linearTurn`（鍵と行列の名前。保存しない）で ⚙ の選べるか・理由を出す。⚙「動かし方」は部品のチェックと説明の後ろの選択（det ≤ 0 では「回転として」を選べず、理由はその後ろ）。切り替えると式の下の「動かし方: …」だけを差し替える（計算し直さない）。合成の段の名前は LX7 の前なので「1 段目・2 段目」。keyAt（3×3・回転として）は約 0.4 µs。**LX5 で写す式にも行の `item.linear.path` を渡すこと**（`keyAt` に `path` を入れる。`LinearLayer.setPath` と同じ） |
+| LX10 | まだ（2026-12-12 に利用者が足した。2 次形式。順番は文書 14 の区切りの後・PP8 の前） | |
 
 ## 1. 調べた結果（2026-12-03）
 
@@ -300,6 +301,7 @@ export function moveNormals(n: Float32Array, K: ArrayLike<number>): Float32Array
 | LX7 | 合成と逆行列（順に写す） | LX1、LX5 | 中 | B |
 | LX8 | サンプル（群「線形写像」）・README | 済んだステップ | 小 | C |
 | LX9 | 回転として動かす道（極分解。⚙「動かし方」。D2。番号は後から足したため。順番は LX1 の直後） | LX1 | 小〜中 | B |
+| LX10 | 2 次形式 $\mathbf x^\top A\mathbf x = c$（書き方の読み分け・主軸・楕円／双曲線の文。2D と 3D） | LX3 | 中 | B |
 
 **おすすめの順番**: LX0 → LX1 → LX9 → LX2 → LX5 → LX3 → LX4 → LX7 → LX6 → LX8。
 
@@ -709,6 +711,51 @@ export function moveNormals(n: Float32Array, K: ArrayLike<number>): Float32Array
   - 手で確認: 回転 90° で ▶ を押すと、正方形と円が形を変えずに回る。⚙ で「まっすぐ」にすると、前の動き（途中で縮む）に戻る。保存して開き直すと動かし方が戻る
 - **壊してはいけないもの**: LX1 のテスト（$\begin{pmatrix}2&1\\1&2\end{pmatrix}$ は自動でまっすぐなので、そのまま通る）、まっすぐを選んだときの絵と時間
 - **README**: 「線形写像の図」に「動かし方」の段落: 回転を含む行列は回転として動かす（既定）、まっすぐにすると点がまっすぐ動き、固有ベクトルの直線が保たれるが、回転は途中で縮む。$\det A \le 0$ ではまっすぐだけ
+
+### LX10: 2 次形式（$\mathbf x^\top A\mathbf x = c$ の楕円・双曲線と主軸）
+
+（2026-12-12 に利用者が足した。7 章の「後の候補」の (4)。順番は文書 14 の区切りの後・文書 18 の PP8 の前）
+
+- **担当**: B（理由: 数は LX0・LX3 にある（固有値・固有ベクトル）。書き方の読み分けと、分類の端の場合（固有値 0・$c \le 0$）に注意が要る）
+- **平たい説明**: $\mathbf x^\top A\mathbf x$ は、行列 $A$ で決まる「$x, y$ の 2 次式」。たとえば $A = \begin{pmatrix}2&1\\1&2\end{pmatrix}$ なら $2x^2 + 2xy + 2y^2$。
+  $= 1$ の曲線は、$A$ の固有ベクトルの向き（**主軸**）にそろった楕円か双曲線になる。固有値 $\lambda$ の向きの半軸の長さは $1/\sqrt{\lambda}$。
+  固有値が両方正なら楕円、正と負なら双曲線、片方 0 なら平行な 2 直線（または無し）。$A$ が対称でないときは、$\tfrac12(A + A^\top)$ と同じ式になる
+- **今の動き（2026-12-12 に画面で確かめた）**
+  - $\begin{pmatrix}x&y\end{pmatrix}A\begin{pmatrix}x\\y\end{pmatrix}=1$ は陰関数の曲線として描ける（楕円が出る）。主軸・種類の文は無い
+  - $\vec{x}^{T}A\vec{x}=1$ は「2×2 の行列どうしの等式は描けません（成分ごとに書いてください）」と誤る。$\vec x$ を 1 つの数 $x$ と読み、左辺が $x \cdot A \cdot x$（$2 \times 2$）になるため
+    （`equation.rs` の `split_vector_relations`）。`ᵀ` は `^T` として読める（`parser.rs`）
+- **触るファイル**: `core/src/equation.rs`（読み分けと文）・`core/src/linear_map.rs`（分類と主軸の部品。LX0 の `analyze` と LX3 の固有ベクトルを使う）、`web/src/lib/latex.ts`（`\top`・`\intercal` を `^T` に）、
+  `web/src/lib/ExpressionItem.svelte`（⚙ のチェック）、`core/tests/quadratic_form.rs`（新規）、`web/src/lib/latex.test.ts`
+- **やること**
+  1. 書き方: `\vec{x}^{T}A\vec{x}`・`\vec{x}^{\top}A\vec{x}`・`\mathbf{x}^\top A\mathbf{x}`・`\vec{x}\cdot A\vec{x}`（内積の形）を、$A$ の大きさ（$2 \times 2$ なら $(x, y)$、$3 \times 3$ なら $(x, y, z)$）の列ベクトルに置き換えて読む。
+     関係は `=`・`<`・`\le`・`>`・`\ge`（不等式は領域。今の陰関数の不等式と同じ）。右辺は数・スライダー・式でよい。$A$ は名前（定義の行）でも、直に書いた行列でもよい。
+     LX1 と同じく、左辺の $\vec x$ は束縛する文字として読み、`\vec{x}` の定義は見ない（6 章「名前のぶつかり」）
+  2. 描く物は今の陰関数の曲線・曲面のまま（式を成分の 2 次式に展開して渡す）。その上に、⚙ のチェック「主軸」（既定はオン）で、
+     対称部分 $S = \tfrac12(A + A^\top)$ の固有ベクトルの直線（原点を通る。役 `Eigen` と同じ紫）と、楕円・楕円面のときは半軸の端の点（$\pm\mathbf v_i/\sqrt{\lambda_i/c}$）を足す
+  3. 種類の文（式の下。$c$ は右辺の値。許す誤差は LX0 と同じ $\max\lvert s_{ij}\rvert \times 10^{-9}$）:
+
+     | 条件（2×2。$\lambda_1 \ge \lambda_2$） | 文 |
+     |---|---|
+     | $c > 0$、$\lambda_2 > 0$ | 楕円（主軸 $(1, 1)$ の向きに半軸 $0.577$、$(1, -1)$ の向きに半軸 $1$） |
+     | $c > 0$、$\lambda_1 > 0 > \lambda_2$ | 双曲線（主軸 …。漸近線の傾き …） |
+     | $c > 0$、$\lambda_1 > 0 = \lambda_2$ | 平行な 2 直線 |
+     | $c > 0$、$\lambda_1 \le 0$ | 点が無い（左辺はいつも 0 以下） |
+     | $c = 0$ | 原点だけ／交わる 2 直線／1 本の直線／平面全体（固有値の符号で） |
+     | $c < 0$ | $-A$ と $-c$ に直して上と同じ |
+
+     $3 \times 3$ は、楕円面・一葉双曲面・二葉双曲面・楕円柱・双曲柱・平行な 2 平面・点が無い、を同じ考えで。ベクトルは `nice_vector` で見やすくし、数は 2.4 の言い切り方
+  4. 固有値の文（「固有値 3, 1」）も添える。$A$ が対称でないときは「$A$ は対称でないので $\tfrac12(A + A^\top)$ で考える」と 1 行
+- **やらないこと**: 主軸の向きへ回して標準形に直す動き（線形写像の行と組み合わせればできる。サンプルで見せる（LX8 の後なら README だけ））、
+  1 次の項のある 2 次曲線（$\mathbf x^\top A\mathbf x + \mathbf b \cdot \mathbf x = c$。平行移動が要る）、$4 \times 4$ 以上
+- **完了の条件**（`core/tests/quadratic_form.rs`）
+  - $\vec{x}^{T}A\vec{x}=1$（$A = \begin{pmatrix}2&1\\1&2\end{pmatrix}$）が、$\begin{pmatrix}x&y\end{pmatrix}A\begin{pmatrix}x\\y\end{pmatrix}=1$ と同じ点の集まりになる（陰関数の点の差が $10^{-9}$ 以内）。`\top`・`\mathbf`・内積の形も同じ
+  - 文: 上の $A$ で「楕円」と半軸 $1/\sqrt3$ と $1$、主軸 $(1, 1)$・$(1, -1)$。$\operatorname{diag}(1, -1)$ で「双曲線」。$\operatorname{diag}(1, 0)$ で「平行な 2 直線」。$-I$ で「点が無い」。
+    $\begin{pmatrix}0&1\\0&0\end{pmatrix}$（対称でない。$xy = 1$）で双曲線と「対称でないので」の文。$\operatorname{diag}(1, 2, 3)$ で楕円面、$\operatorname{diag}(1, 1, -1)$ で一葉双曲面、$\operatorname{diag}(1, -1, -1)$ で二葉双曲面
+  - 主軸の点が曲線の上に乗る（陰関数の値が $10^{-9}$ 以内で $c$）
+  - $\vec x$ を定義した行があっても、2 次形式の行の読み方は変わらない
+  - 手で確認: 成分のスライダーを動かすと、楕円が双曲線に変わる所で文が変わり、主軸が回る。2D と 3D の両方。⚙「主軸」を切り替えても位置がずれない
+- **壊してはいけないもの**: 今の陰関数の曲線（$\begin{pmatrix}x&y\end{pmatrix}A\begin{pmatrix}x\\y\end{pmatrix}=1$ の書き方の点の位置）、行列の等式の誤りの文（2 次形式でない形）、`\vec{x}\mapsto A\vec{x}`（LX1）、`@eig`、内積 `\cdot` のほかの使い方（`notation.rs`・`stage7.rs` が変更なしで通る）
+- **README**: 「線形写像の図」の後に「2 次形式」の段落（平たい説明つき。楕円の半軸が $1/\sqrt\lambda$ になる理由を 1 文）。サンプルは LX8 の群に 1 つ足す（LX8 が先に済んでいれば、ここで足す）
 
 ## 6. 危ない所
 
