@@ -7,7 +7,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import type { LinearData } from './types'
-import { applyKey, BASIS_COLORS, keyAt, ROLE, SHAPE } from './linearKeys'
+import { applyKey, BASIS_COLORS, keyAt, ROLE, ROLE_COLORS, SHAPE } from './linearKeys'
 
 export interface LinearStyle {
   /** 式の色 */
@@ -121,7 +121,8 @@ export class LinearLayer {
     for (const { part, obj } of this.items) {
       obj.visible = st.visible && (this.hidden & (1 << part.role)) === 0
       const basis = part.role >= ROLE.basis1 && part.role <= ROLE.basis3
-      const color = basis ? new THREE.Color(BASIS_COLORS[part.role - ROLE.basis1]) : part.role === ROLE.gridV ? light : base
+      const fixed = ROLE_COLORS[part.role] // 固有ベクトル・特異値の軸の決まった色（LX3）
+      const color = basis ? new THREE.Color(BASIS_COLORS[part.role - ROLE.basis1]) : fixed ? new THREE.Color(fixed) : part.role === ROLE.gridV ? light : base
       if (obj instanceof LineSegments2) {
         obj.material.color.copy(color)
         // 格子は細く（線が多いので）、基底は少し太く

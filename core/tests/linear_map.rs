@@ -254,26 +254,29 @@ fn eigen_and_singular_texts() {
     let map = from_expr(&parse("⟦2,1;1,2⟧").unwrap(), &Params::new(), false).unwrap();
     let a = analyze(&map.factors[0]);
     let t = texts(&map, &a);
-    assert_eq!(t.eigen, "固有値 1, 3");
-    assert_eq!(t.singular, "特異値 3, 1");
+    // 固有値・特異値の文は LX3 の形
+    assert_eq!(t.eigen, "固有値 1: (1, −1) の向き ／ 固有値 3: (1, 1) の向き");
+    assert_eq!(t.singular, "特異値 3, 1（単位円 → 半軸 3 と 1 の楕円）");
     assert_eq!(a.eigen.iter().map(|e| e.vectors.len()).collect::<Vec<_>>(), [1, 1]);
     let map = from_expr(&parse("⟦0,-2;2,0⟧").unwrap(), &Params::new(), false).unwrap();
     let t = texts(&map, &analyze(&map.factors[0]));
-    assert_eq!(t.eigen, "固有値 ±2i（回転 90° と 2 倍。実数の固有ベクトルは無い）");
+    assert_eq!(t.eigen, "固有値 ±2i: 回転 90° と 2 倍（実数の固有ベクトルは無い）");
     let map = from_expr(&parse("⟦1,1;0,1⟧").unwrap(), &Params::new(), false).unwrap();
     let a = analyze(&map.factors[0]);
-    assert_eq!(texts(&map, &a).eigen, "固有値 1（2 重）");
-    assert_eq!(texts(&map, &a).singular, "特異値 1.61803, 0.618034");
-    // 重根（固有値の反復を、多項式の値が丸め誤差の程度になった所で止めても同じ値）
+    assert_eq!(texts(&map, &a).eigen, "固有値 1（2 重）: (1, 0) の向き（固有ベクトルは 1 本だけ。対角化できない）");
+    assert_eq!(texts(&map, &a).singular, "特異値 1.61803, 0.618034（単位円 → 半軸 1.61803 と 0.618034 の楕円）");
+    // 重根（固有値の反復を、多項式の値が丸め誤差の程度になった所で止めても同じ値）: (値, 重複度)
     for (src, want) in [
-        ("⟦1,1,0;0,1,1;0,0,1⟧", "固有値 1（3 重）"),
-        ("⟦0.7,0,0;0,0.7,0;0,0,0.7⟧", "固有値 0.7（3 重）"),
-        ("⟦2,1,0;0,2,0;0,0,5⟧", "固有値 2（2 重）, 5"),
-        ("⟦-1,0;0,-1⟧", "固有値 −1（2 重）"),
-        ("⟦1,-1;1,-1⟧", "固有値 0（2 重）"),
+        ("⟦1,1,0;0,1,1;0,0,1⟧", vec![(1.0, 3)]),
+        ("⟦0.7,0,0;0,0.7,0;0,0,0.7⟧", vec![(0.7, 3)]),
+        ("⟦2,1,0;0,2,0;0,0,5⟧", vec![(2.0, 2), (5.0, 1)]),
+        ("⟦-1,0;0,-1⟧", vec![(-1.0, 2)]),
+        ("⟦1,-1;1,-1⟧", vec![(0.0, 2)]),
     ] {
-        let map = from_expr(&parse(src).unwrap(), &Params::new(), false).unwrap();
-        assert_eq!(texts(&map, &analyze(&map.factors[0])).eigen, want, "{src}");
+        let a = analysis(src);
+        let got: Vec<(f64, usize)> = a.eigen.iter().map(|e| ((e.re * 1e9).round() / 1e9, e.mult)).collect();
+        assert_eq!(got, want, "{src}");
+        assert!(a.eigen.iter().all(|e| e.im == 0.0), "{src}");
     }
     // 核と像（階数 1）
     let a = analysis("⟦1,2;2,4⟧");
@@ -445,6 +448,143 @@ fn grid_reach_and_spacing() {
     assert!(parts.iter().find(|p| p.0 == GRID_U).unwrap().2.iter().any(|p| p[0] == 0.0), "軸 x = 0 の線");
     // 間隔 0（画面が方眼を知らない）は 1
     assert_eq!(grid_span("@linear(⟦2,1;1,2⟧)", 0.0).2, 7);
+}
+
+// ---- LX3: 固有ベクトルと特異値の軸 ----
+
+const EIGEN: u32 = 8;
+const SINGULAR: u32 = 9;
+const TIPS: u32 = 3;
+
+/// 役 role の (線分の 2 点の組, 先の点)
+fn role_parts(parts: &[(u32, u32, Vec<[f64; 3]>)], role: u32) -> (Vec<[[f64; 3]; 2]>, Vec<[f64; 3]>) {
+    let lines = parts.iter().filter(|p| p.0 == role && p.1 == LINES).flat_map(|p| p.2.chunks_exact(2).map(|c| [c[0], c[1]]).collect::<Vec<_>>()).collect();
+    let tips = parts.iter().filter(|p| p.0 == role && p.1 == TIPS).flat_map(|p| p.2.clone()).collect();
+    (lines, tips)
+}
+
+/// 止まった文の 3 行目（固有値）と 4 行目（特異値）
+fn eigen_singular_lines(m: &graph_core::MeshResult) -> (String, String) {
+    let t = m.linear_texts();
+    let lines: Vec<&str> = t.split('\n').collect();
+    (lines[2].to_string(), lines[3].to_string())
+}
+
+/// 原点を通る向き d（長さ 1）の直線からの距離
+fn off_line(p: &[f64; 3], d: &[f64; 3]) -> f64 {
+    let t = p[0] * d[0] + p[1] * d[1] + p[2] * d[2];
+    ((p[0] - t * d[0]).powi(2) + (p[1] - t * d[1]).powi(2) + (p[2] - t * d[2]).powi(2)).sqrt()
+}
+
+#[test]
+fn eigen_lines_of_a_symmetric_matrix() {
+    let mut m = draw("@linear(⟦2,1;1,2⟧)", 1.0, "", &[]);
+    let (eig, _) = eigen_singular_lines(&m);
+    assert_eq!(eig, "固有値 1: (1, −1) の向き ／ 固有値 3: (1, 1) の向き");
+    let keys = m.linear_keys();
+    let keys: Vec<[f64; 9]> = vec![std::array::from_fn(|i| keys[2 + i])];
+    let parts = drawn_parts(&mut m);
+    let total: usize = parts.iter().map(|p| p.2.len()).sum();
+    assert!(total <= 2000, "点の合計 {total}");
+    let (lines, tips) = role_parts(&parts, EIGEN);
+    assert_eq!((lines.len(), tips.len()), (2, 2), "固有の直線 2 本と点 2 つ");
+    let r2 = 0.5f64.sqrt();
+    for (line, tip) in lines.iter().zip(&tips) {
+        // 直線は原点を通り、点 v（長さ 1）の向き。格子の箱（[−3, 3]²）の角まで届く
+        let d = *tip;
+        assert!((d[0].hypot(d[1]) - 1.0).abs() <= 1e-6, "{d:?}");
+        assert!(parallel(&d, &[r2, r2, 0.0], 1e-6) || parallel(&d, &[r2, -r2, 0.0], 1e-6), "{d:?}");
+        assert!(line.iter().all(|p| off_line(p, &d) <= 1e-5), "{line:?}");
+        assert!(line.iter().all(|p| p[0].hypot(p[1]) >= 18f64.sqrt() - 1e-4), "{line:?}");
+        // まっすぐの道の K(s) で動かしても、点は元の直線の上
+        for s in [0.0, 0.25, 0.5, 0.75, 1.0] {
+            let p = apply(&key_at(&keys, s), &d);
+            assert!(off_line(&p, &d) <= 1e-6, "s = {s}: {p:?}");
+        }
+        let end = apply(&keys[0], &d);
+        let len = end[0].hypot(end[1]);
+        let want = if parallel(&d, &[r2, r2, 0.0], 1e-6) { 3.0 } else { 1.0 };
+        assert!((len - want).abs() <= 1e-6, "長さ {len}（{want}）");
+    }
+}
+
+#[test]
+fn eigen_lines_of_special_matrices() {
+    // せん断: 直線 1 本（x 軸）と「対角化できない」
+    let mut m = draw("@linear(⟦1,1;0,1⟧)", 1.0, "", &[]);
+    let (eig, _) = eigen_singular_lines(&m);
+    assert!(eig.contains("(1, 0) の向き") && eig.contains("対角化できない"), "{eig}");
+    let (lines, tips) = role_parts(&drawn_parts(&mut m), EIGEN);
+    assert_eq!((lines.len(), tips.len()), (1, 1));
+    assert!(parallel(&tips[0], &[1.0, 0.0, 0.0], 1e-6), "{tips:?}");
+    // 回転 90°: 線なしで「回転 90° と 1 倍」
+    let mut m = draw("@linear(⟦0,-1;1,0⟧)", 1.0, "", &[]);
+    let (eig, _) = eigen_singular_lines(&m);
+    assert_eq!(eig, "固有値 ±i: 回転 90° と 1 倍（実数の固有ベクトルは無い）");
+    assert_eq!(role_parts(&drawn_parts(&mut m), EIGEN), (vec![], vec![]));
+    // 3I: 線なしで「どの向きも固有ベクトル（3 倍）」
+    let mut m = draw("@linear(⟦3,0;0,3⟧)", 1.0, "", &[]);
+    assert_eq!(eigen_singular_lines(&m).0, "どの向きも固有ベクトル（3 倍）");
+    assert_eq!(role_parts(&drawn_parts(&mut m), EIGEN), (vec![], vec![]));
+    // 階数 1: 固有値 0 の向き（核）と 5 の向き
+    let mut m = draw("@linear(⟦1,2;2,4⟧)", 1.0, "", &[]);
+    assert_eq!(eigen_singular_lines(&m).0, "固有値 0: (2, −1) の向き ／ 固有値 5: (1, 2) の向き");
+    assert_eq!(role_parts(&drawn_parts(&mut m), EIGEN).0.len(), 2);
+    // 回転と 2 倍（固有値が実数でない）・鏡映（固有値 ±1）
+    assert_eq!(eigen_singular_lines(&draw("@linear(⟦1,-1;1,1⟧)", 1.0, "", &[])).0, "固有値 1 ± i: 回転 45° と 1.41421 倍（実数の固有ベクトルは無い）");
+    assert_eq!(eigen_singular_lines(&draw("@linear(⟦0,1;1,0⟧)", 1.0, "", &[])).0, "固有値 −1: (1, −1) の向き ／ 固有値 1: (1, 1) の向き");
+}
+
+#[test]
+fn singular_axes() {
+    // v₁ ⊥ v₂、A v₁ ⊥ A v₂、‖A vᵢ‖ = σᵢ（特異値分解の数で）。部品の点は vᵢ そのもの
+    let mut seed = 3u64;
+    let mut cases: Vec<Vec<f64>> = vec![vec![2.0, 1.0, 1.0, 2.0], vec![1.0, 1.0, 0.0, 1.0], vec![1.0, 2.0, 2.0, 4.0], vec![0.0, 1.0, 1.0, 0.0], vec![3.0, 0.0, 0.0, 2.0]];
+    cases.extend((0..40).map(|_| (0..4).map(|_| (rng(&mut seed) * 3.0 * 1000.0).round() / 1000.0).collect()));
+    for a in &cases {
+        let mat = mat(2, 2, a);
+        let an = analyze(&mat);
+        let (s, v) = (&an.svd.s, &an.svd.v);
+        let (v1, v2) = (col(v, 0), col(v, 1));
+        let av = |x: &[f64]| [a[0] * x[0] + a[1] * x[1], a[2] * x[0] + a[3] * x[1]];
+        let (a1, a2) = (av(&v1), av(&v2));
+        assert!((v1[0] * v2[0] + v1[1] * v2[1]).abs() <= 1e-12, "{a:?}");
+        assert!((a1[0] * a2[0] + a1[1] * a2[1]).abs() <= 1e-9 * s[0] * s[0], "{a:?}");
+        assert!((a1[0].hypot(a1[1]) - s[0]).abs() <= 1e-12 * s[0].max(1.0) && (a2[0].hypot(a2[1]) - s[1]).abs() <= 1e-12 * s[0].max(1.0), "{a:?}");
+        let src = format!("@linear(⟦{},{};{},{}⟧)", a[0], a[1], a[2], a[3]);
+        let mut m = draw(&src, 1.0, "", &[]);
+        let (lines, tips) = role_parts(&drawn_parts(&mut m), SINGULAR);
+        if (s[0] - s[1]).abs() <= 1e-9 * s[0] {
+            assert!(lines.is_empty() && tips.is_empty(), "{a:?}");
+            continue;
+        }
+        assert_eq!((lines.len(), tips.len()), (2, 2), "{a:?}");
+        for (i, vi) in [&v1, &v2].iter().enumerate() {
+            assert_eq!(lines[i][0], [0.0, 0.0, 0.0]);
+            assert_eq!(lines[i][1], tips[i]);
+            assert!((tips[i][0] - vi[0]).abs() <= 1e-7 && (tips[i][1] - vi[1]).abs() <= 1e-7, "{a:?}: {tips:?}");
+        }
+    }
+    // せん断: 半軸 1.618034 と 0.618034（部品の点に A を掛けた長さ）
+    let mut m = draw("@linear(⟦1,1;0,1⟧)", 1.0, "", &[]);
+    assert_eq!(eigen_singular_lines(&m).1, "特異値 1.61803, 0.618034（単位円 → 半軸 1.61803 と 0.618034 の楕円）");
+    let k = m.linear_keys()[2..11].to_vec();
+    let (_, tips) = role_parts(&drawn_parts(&mut m), SINGULAR);
+    let lens: Vec<f64> = tips.iter().map(|t| {
+        let p = apply(&k, t);
+        p[0].hypot(p[1])
+    }).collect();
+    assert!((lens[0] - 1.618034).abs() <= 1e-6 && (lens[1] - 0.618034).abs() <= 1e-6, "{lens:?}");
+    // 回転: 軸なしで「円のまま」
+    let mut m = draw("@linear(⟦0,-1;1,0⟧)", 1.0, "", &[]);
+    assert_eq!(eigen_singular_lines(&m).1, "特異値 1, 1（単位円は半径 1 の円のまま）");
+    assert_eq!(role_parts(&drawn_parts(&mut m), SINGULAR), (vec![], vec![]));
+    assert_eq!(eigen_singular_lines(&draw("@linear(⟦2,0;0,2⟧)", 1.0, "", &[])).1, "特異値 2, 2（単位円は半径 2 の円のまま）");
+    // 階数 1 は線分、零行列は原点（軸なし）
+    assert_eq!(eigen_singular_lines(&draw("@linear(⟦1,2;2,4⟧)", 1.0, "", &[])).1, "特異値 5, 0（単位円 → 長さ 10 の線分）");
+    let mut m = draw("@linear(⟦0,0;0,0⟧)", 1.0, "", &[]);
+    assert_eq!(eigen_singular_lines(&m).1, "特異値 0, 0（単位円が原点に潰れる）");
+    assert_eq!(role_parts(&drawn_parts(&mut m), SINGULAR), (vec![], vec![]));
 }
 
 #[test]

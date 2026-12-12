@@ -116,3 +116,65 @@ export const LINEAR_ROW = /^\s*@linear\s*\(/
 export function linearTexts(texts: string[]): string[] {
   return texts.slice(0, 2).filter((t) => t !== '')
 }
+
+// ---- 既定で出さない部品（固有ベクトル・特異値の軸。LX3・D3）と、その文 ----
+
+/** ⚙ の既定で出さない部品のチェック（入れると PlotItem.linear.show にビットが立つ） */
+export const LINEAR_OPTIONAL: readonly { label: string; bits: number }[] = [
+  { label: '固有ベクトル', bits: 1 << ROLE.eigen },
+  { label: '特異値の軸（楕円の軸）', bits: 1 << ROLE.singular },
+]
+
+/** 既定で出さない役のビット */
+export const LINEAR_OPTIONAL_BITS = LINEAR_OPTIONAL.reduce((b, g) => b | g.bits, 0)
+
+/** 役ごとの決まった色（D12: 固有ベクトルは紫・特異値の軸は橙。式の色の表にある色）。無い役は式の色 */
+export const ROLE_COLORS: Readonly<Partial<Record<number, string>>> = {
+  [ROLE.eigen]: '#6042a6',
+  [ROLE.singular]: '#fa7e19',
+}
+
+/** 部品の出し入れの設定（PlotItem.linear の一部） */
+export interface LinearShowing {
+  hide?: number
+  show?: number
+}
+
+/** 層が出さない役のビット: 外した部品（hide）と、既定で出さない部品のうちチェックを入れていないもの */
+export function linearHiddenBits(l: LinearShowing | undefined): number {
+  return (l?.hide ?? 0) | (LINEAR_OPTIONAL_BITS & ~(l?.show ?? 0))
+}
+
+/** ⚙ のチェック（bits の部品）が入っているか */
+export function linearGroupShown(l: LinearShowing | undefined, bits: number): boolean {
+  return (linearHiddenBits(l) & bits) === 0
+}
+
+/** ⚙ のチェックを変えた後の hide・show（既定で出す部品は hide、既定で出さない部品は show のビット。0 なら undefined） */
+export function linearToggled(l: LinearShowing | undefined, bits: number, shown: boolean): { hide: number | undefined; show: number | undefined } {
+  let hide = l?.hide ?? 0
+  let show = l?.show ?? 0
+  const opt = bits & LINEAR_OPTIONAL_BITS
+  const base = bits & ~LINEAR_OPTIONAL_BITS
+  if (opt) show = shown ? show | opt : show & ~opt
+  if (base) hide = shown ? hide & ~base : hide | base
+  return { hide: hide === 0 ? undefined : hide, show: show === 0 ? undefined : show }
+}
+
+/**
+ * 式の下の説明に足す文: 止まった文（種類・行列式と階数）と、チェックが入っているときだけ固有値の文・特異値の文（D5・LX3 の 6）。
+ * texts は計算エンジンの linear_texts を \n で分けたもの（種類／行列式と階数／固有値／特異値）
+ */
+export function linearInfoTexts(texts: string[], l: LinearShowing | undefined): string[] {
+  const show = l?.show ?? 0
+  const extra = [show & (1 << ROLE.eigen) ? texts[2] : '', show & (1 << ROLE.singular) ? texts[3] : '']
+  return [...linearTexts(texts), ...extra.filter((t) => !!t)]
+}
+
+/** チェックを変えたとき、説明（info）の中の文を入れ替える（計算し直さない）。見つからなければそのまま */
+export function swapLinearInfo(info: string, texts: string[], before: LinearShowing | undefined, after: LinearShowing | undefined): string {
+  const old = linearInfoTexts(texts, before).join(' · ')
+  const now = linearInfoTexts(texts, after).join(' · ')
+  if (old === now || old === '' || !info.includes(old)) return info
+  return info.replace(old, now)
+}
