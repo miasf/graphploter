@@ -5651,8 +5651,6 @@ export class Viewer {
 
   // ---- 深い拡大を GPU の摂動法で描く（文書 3 の K3。deepGpu.ts）----
 
-  /** 前の絵（まだの画素の下）の濃さ（背景の色と混ぜる割合） */
-  private static readonly DEEP_OLD_ALPHA = 0.45
   /** ?debug=1: リベースの回数が 1,000 を超えた画素を赤く塗る（数は deepStats().red） */
   private readonly deepDebug = typeof location !== 'undefined' && new URLSearchParams(location.search).get('debug') === '1'
   /** 進み具合が変わったとき（App の「深い拡大を計算中 37%」）。深い拡大の GPU の層が無ければ null */
@@ -5685,12 +5683,8 @@ export class Viewer {
         this.onDeepProgress?.(this.deepStats())
       }
       layer.deep = deep
-      // 前の絵: 同じ材質（予備の画像の塗り）の別の 1 枚を、下に背景と混ぜて敷く（不透明の並びのまま、定数の α で混ぜる）
+      // 未計算の画素は前の絵を元の色で表示し、計算できた画素から上に重ねる。
       const oldMat = fractalMaterial(info)
-      oldMat.blending = THREE.CustomBlending
-      oldMat.blendSrc = THREE.ConstantAlphaFactor
-      oldMat.blendDst = THREE.OneMinusConstantAlphaFactor
-      oldMat.blendAlpha = Viewer.DEEP_OLD_ALPHA
       const om = gpu2dMesh(oldMat, d)
       om.renderOrder = -11
       om.visible = false

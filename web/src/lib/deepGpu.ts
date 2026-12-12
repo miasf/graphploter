@@ -395,23 +395,22 @@ void main() {
 
 /**
  * 前の絵を作る: 描き終わった画素は今の ν、まだの画素は前の絵の ν（範囲の外は −2）。
- * 画素 (i, j) の点は uNew0 + (i + ½, j + ½) · uNewStep、前の絵の画素は (点 − uOld0) / uOldStep
+ * 前の絵の左下からのずれは uOriginDelta + (i + ½, j + ½) · uNewStep。
+ * 原点の差は CPU で計算し、GPU 上で小さい画素のずれを保つ。
  */
 export const DEEP_MERGE_SOURCE = /* glsl */ `${HEAD}
 uniform sampler2D uStateB;
 uniform sampler2D uOld;
 uniform int uHasOld;
-uniform vec2 uNew0;
+uniform vec2 uOriginDelta;
 uniform vec2 uNewStep;
-uniform vec2 uOld0;
 uniform vec2 uOldStep;
 uniform ivec2 uOldSize;
 out vec4 oNu;
 void main() {
   float v = texelFetch(uStateB, ivec2(gl_FragCoord.xy), 0).x;
   if (v < -1.5 && uHasOld == 1) {
-    vec2 p = uNew0 + gl_FragCoord.xy * uNewStep;
-    vec2 t = floor((p - uOld0) / uOldStep);
+    vec2 t = floor((uOriginDelta + gl_FragCoord.xy * uNewStep) / uOldStep);
     if (t.x >= 0.0 && t.y >= 0.0 && t.x < float(uOldSize.x) && t.y < float(uOldSize.y)) v = texelFetch(uOld, ivec2(t), 0).x;
   }
   oNu = vec4(v, 0.0, 0.0, 1.0);
@@ -615,9 +614,8 @@ export class DeepGpu {
         uStateB: { value: null },
         uOld: { value: null },
         uHasOld: { value: 0 },
-        uNew0: { value: new THREE.Vector2() },
+        uOriginDelta: { value: new THREE.Vector2() },
         uNewStep: { value: new THREE.Vector2(1, 1) },
-        uOld0: { value: new THREE.Vector2() },
         uOldStep: { value: new THREE.Vector2(1, 1) },
         uOldSize: { value: new THREE.Vector2(1, 1) },
       }),
@@ -727,7 +725,7 @@ export class DeepGpu {
     const u = this.compute.mat.uniforms
     u.uBeta.value = src.nBeta > 0 ? src.coefs.slice(0, 2 * src.nBeta) : new Float32Array(2)
     u.uSigma.value = src.nSigma > 0 ? src.coefs.slice(2 * src.nBeta, 2 * (src.nBeta + src.nSigma)) : new Float32Array(2)
-    // 新しい軌道で描き直す（前の絵はそのまま薄く見せる）
+    // 新しい軌道で描き直し、未計算の画素には前の絵を使う。
     this.map = null
   }
 
@@ -817,10 +815,9 @@ export class DeepGpu {
     u.uStateB.value = this.state[this.cur].textures[1]
     u.uHasOld.value = o ? 1 : 0
     u.uOld.value = o ? this.old[this.oldCur].texture : null
-    u.uNew0.value.set(r.x0, r.y0)
     u.uNewStep.value.set(r.sx, r.sy)
     if (o) {
-      u.uOld0.value.set(o.x0, o.y0)
+      u.uOriginDelta.value.set(r.x0 - o.x0, r.y0 - o.y0)
       u.uOldStep.value.set(o.sx, o.sy)
       u.uOldSize.value.set(o.w, o.h)
     }
