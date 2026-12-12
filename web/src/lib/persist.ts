@@ -100,6 +100,8 @@ export interface SavedItem {
   ftle?: FtleOptions
   /** 写像の行 z ↦ f(z) の格子と移行（文書 4 の C0。古い保存データには無い。無ければ長方形・16 等分・s = 1） */
   conformal?: { polar?: boolean; lines?: number; morph?: number }
+  /** 線形写像の行 x ↦ A x の移行と部品（文書 14 の LX1。古い保存データには無い。無ければ s = 1・全部出す） */
+  linear?: { morph?: number; hide?: number; show?: number; path?: 'auto' | 'straight' | 'turn'; staged?: boolean }
   /** 曲面の上の測地線の欄（LaTeX。古い保存データには無い。無ければ描かない） */
   geodesic?: { start: string[]; theta: string; length: string }
   /** 描画の方法（古い保存データには無い。無ければ自動） */

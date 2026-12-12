@@ -8,6 +8,7 @@
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition } from './matrixEdit'
+  import { LINEAR_GROUPS } from './linearKeys'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
   import MiniGraph from './MiniGraph.svelte'
@@ -240,6 +241,16 @@
     onPlayConformal?: () => void
     /** 写像の行の移行を再生中か */
     playingConformal?: boolean
+    /** 線形写像の行（文書 14 の LX1）の移行 s を変えたとき（計算し直さない） */
+    onLinearMorph?: (s: number) => void
+    /** 線形写像の行の移行の再生・停止 */
+    onPlayLinear?: () => void
+    /** 線形写像の行の移行を再生中か */
+    playingLinear?: boolean
+    /** 線形写像の行の部品のチェック（bits の役を出すか。計算し直さない） */
+    onLinearHidden?: (bits: number, shown: boolean) => void
+    /** 行列の定義の行（2×2）の「線形写像の図を足す」 */
+    onLinearRow?: () => void
     /** 高さの色（文書 12 の IV3。⚙ の「高さの色」）を変える（無ければ今までの塗り方） */
     onHeightColor?: (hc: HeightColor | undefined) => void
     /** z = f の行の持ち上げ λ を変える（IV3。計算し直さない） */
@@ -453,6 +464,11 @@
     onConformalMorph,
     onPlayConformal,
     playingConformal = false,
+    onLinearMorph,
+    onPlayLinear,
+    playingLinear = false,
+    onLinearHidden,
+    onLinearRow,
     onHeightColor,
     onLift,
     onPlayLift,
@@ -808,12 +824,14 @@
   const isEdges = $derived(item.params.length >= 3 && (item.edges ?? false))
   /** 写像の行 z ↦ f(z)（文書 4 の C0）。範囲の欄は 2 つあるが、描くのは方眼の線 */
   const isConformal = $derived(/^等角写像/.test(item.kind ?? ''))
+  /** 線形写像の行 x ↦ A x（文書 14 の LX1）。図は部品（格子・単位正方形・単位円・基底）の線 */
+  const isLinear = $derived(/^線形写像 x ↦/.test(item.kind ?? ''))
   /** 点の群を動かす見せ方か（文書 3 の F5。反復の写像の行はいつも、脱出時間・ニュートン法の行は ⚙ の「見せ方」が動き） */
   /** 添字の数字（z₀。臨界点の案内。文書 3 の F7 の 3） */
   const subscriptDigits = (k: number) => String(k).replace(/[0-9-]/g, (d) => (d === '-' ? '₋' : '₀₁₂₃₄₅₆₇₈₉'[Number(d)]))
   const iterateMotion = $derived(/^反復の写像/.test(item.kind ?? '') || (item.fractal?.motion === true && /^(脱出時間|ニュートン法|収束)/.test(item.kind ?? '')))
   // 軌跡の行（文書 6 の L2）は、範囲を引数で書くと範囲の欄（params）が無いが、曲線
-  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isRealPoint || isEdges || isConformal || /^(軌跡|包絡線)/.test(item.kind ?? ''))
+  const isCurve = $derived(item.params.length === 1 || isComplexPoint || isRealPoint || isEdges || isConformal || isLinear || /^(軌跡|包絡線)/.test(item.kind ?? ''))
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
   const isSurface = $derived(item.params.length >= 2 && !isEdges && !isConformal)
   /** 範囲の欄の名前（写像の行の長方形の格子は Re z・Im z） */
@@ -2285,6 +2303,29 @@
         >
       </div>
     {/if}
+    {#if isLinear && onLinearMorph}
+      <!-- 線形写像の行の移行 s（文書 14 の LX1）: 部品を K(s) = (1 − s) I + s A で動かす。動かしても計算し直さない -->
+      <div class="integral-sweep">
+        <span class="sweep-name" title="0 で元の方眼・正方形・円、1 で A で写した形">移行 s</span>
+        <input
+          type="range"
+          min="0"
+          max="1"
+          step="0.005"
+          value={item.linear?.morph ?? 1}
+          aria-label="線形写像の移行 s（0 で元の形、1 で A で写した形）"
+          oninput={(e) => onLinearMorph(e.currentTarget.valueAsNumber)}
+        />
+        <span class="sweep-pct">{(item.linear?.morph ?? 1).toFixed(2)}</span>
+        <button
+          class="sweep-play"
+          class:on={playingLinear}
+          onclick={() => onPlayLinear?.()}
+          aria-label={playingLinear ? '止める' : '移行を再生する'}
+          title={playingLinear ? '止める' : '0 から 1 まで動かす'}>{playingLinear ? '❚❚' : '▶'}</button
+        >
+      </div>
+    {/if}
     {#if onIterateT && item.iterateState && iterateMotion}
       <!-- 点の群を動かす見せ方の回数 t（文書 3 の F5）: 0〜N。動かしても計算し直さない（材質の uniform だけ）。知らせは操作の列の下 -->
       {@const st = item.iterateState}
@@ -2758,6 +2799,48 @@
               <input type="checkbox" checked={item.locusEquation !== false} onchange={(e) => onLocusEquation(e.currentTarget.checked)} />
               方程式を求める（媒介変数を消した多項式を式の下に出す。止まっているときだけ計算する）
             </label>
+          {/if}
+          <!-- 写像の行の格子（文書 4 の C0）。写像の行は線（isCurve）なので、線の設定の側に置く（前は面の側にあって出なかった） -->
+          {#if onConformalGrid && isConformal}
+            <label class="check">
+              <input type="checkbox" checked={item.conformal?.polar ?? false} onchange={(e) => onConformalGrid({ polar: e.currentTarget.checked })} />
+              極の格子 z = r·e^(iθ)（円と半直線。log z・z^n のように原点のまわりを見るとき）
+            </label>
+            <label class="check">
+              線の本数
+              <input
+                type="number"
+                min="1"
+                max="64"
+                step="1"
+                value={item.conformal?.lines ?? 16}
+                aria-label="写像の格子の、範囲を何等分するか"
+                onchange={(e) => {
+                  const n = Math.round(e.currentTarget.valueAsNumber)
+                  if (Number.isFinite(n)) onConformalGrid({ lines: Math.min(64, Math.max(1, n)) })
+                }}
+              />
+              等分（族ごとに 1 本多く引きます）
+            </label>
+            <p class="hint">
+              f が正則なら、方眼の直角は移した後も直角のまま（等角）。f′ = 0 の点と極・枝の切れ目では崩れ、線はそこで切れます。
+              2 つの族は、Im z（θ）一定の線を式の色、Re z（r）一定の線を薄い色で描きます
+            </p>
+          {/if}
+          {#if onLinearHidden && isLinear}
+            <!-- 線形写像の行の部品（文書 14 の LX1・D3）: 外しても計算し直さない -->
+            <div class="linear-parts" role="group" aria-label="線形写像の図の部品">
+              {#each LINEAR_GROUPS as g (g.label)}
+                <label class="check">
+                  <input type="checkbox" checked={((item.linear?.hide ?? 0) & g.bits) === 0} onchange={(e) => onLinearHidden(g.bits, e.currentTarget.checked)} />
+                  {g.label}
+                </label>
+              {/each}
+            </div>
+            <p class="hint">
+              点 x を A x へ移す行列 A の図です。方眼・1 辺 1 の正方形・半径 1 の円が A でどう形を変えるかを、移行 s で 0（元の形）から 1（写した形）まで動かして見ます。
+              基底 e₁ = (1, 0)（赤）・e₂ = (0, 1)（青）の行き先が A の 1 列目と 2 列目です
+            </p>
           {/if}
           {:else}
           <!-- 脱出時間の図（文書 3 の F2）・ニュートン法の図（F3）・敷き詰め（Y1）は不透明な画素ごとの塗りなので、面の濃さは出さない（下の ⚙ の色の項目で見た目を変える）。
@@ -3337,32 +3420,6 @@
               <input type="checkbox" checked={item.weierstrassPolar ?? false} onchange={(e) => onWeierstrassPolar(e.currentTarget.checked)} />
               極の格子 z = u·e^(iv)（u は半径・v は角度。カテノイド・ヘリコイドのように原点に極があるとき）
             </label>
-          {/if}
-          {#if onConformalGrid && isConformal}
-            <label class="check">
-              <input type="checkbox" checked={item.conformal?.polar ?? false} onchange={(e) => onConformalGrid({ polar: e.currentTarget.checked })} />
-              極の格子 z = r·e^(iθ)（円と半直線。log z・z^n のように原点のまわりを見るとき）
-            </label>
-            <label class="check">
-              線の本数
-              <input
-                type="number"
-                min="1"
-                max="64"
-                step="1"
-                value={item.conformal?.lines ?? 16}
-                aria-label="写像の格子の、範囲を何等分するか"
-                onchange={(e) => {
-                  const n = Math.round(e.currentTarget.valueAsNumber)
-                  if (Number.isFinite(n)) onConformalGrid({ lines: Math.min(64, Math.max(1, n)) })
-                }}
-              />
-              等分（族ごとに 1 本多く引きます）
-            </label>
-            <p class="hint">
-              f が正則なら、方眼の直角は移した後も直角のまま（等角）。f′ = 0 の点と極・枝の切れ目では崩れ、線はそこで切れます。
-              2 つの族は、Im z（θ）一定の線を式の色、Re z（r）一定の線を薄い色で描きます
-            </p>
           {/if}
           {#if onSurfaceModel && item.latex.includes('\\operatorname{surface}')}
             <label class="check">
@@ -4248,6 +4305,13 @@
               （{matrixDef.size}×{matrixDef.size} の行列の線形変換 q ↦ A q。ほかの式の ⚙「座標系」で選ぶと、その式が変換されます。
               移行のスライダー 0 で元の形）
             </p>
+            {#if matrixDef.size === 2 && onLinearRow}
+              <!-- 線形写像の図の行 x ↦ A x を、この行のすぐ下に足す（文書 14 の LX1・D1。同じ行があればそこへ移る） -->
+              <p class="hint">
+                <button class="link" onclick={onLinearRow}>線形写像の図を足す</button>
+                （すぐ下に x ↦ {matrixDef.name.replace(/\\vec\{(\w+)\}/, '$1')} x の行を足します。方眼・正方形・円・基底が行列で写る様子を、移行のスライダーで見られます）
+              </p>
+            {/if}
           {/if}
         {/if}
         </div>
@@ -4258,6 +4322,12 @@
 </li>
 
 <style>
+  /* 線形写像の行の部品のチェック（文書 14 の LX1）: 横に並べる */
+  .linear-parts {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 14px;
+  }
   .sequence-table-toggle {
     min-height: 28px;
     padding: 2px 6px;

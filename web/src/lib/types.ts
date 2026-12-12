@@ -197,6 +197,12 @@ export type FieldOptions = {
 export interface PlotStyle {
   color: string
   visible: boolean
+  /**
+   * 線形写像の行 x ↦ A x の設定（文書 14 の LX1）。morph: 移行 s（0〜段の数。無ければ段の数 = 最後まで写した絵）、
+   * hide: 出さない役のビット（1 << 役の番号。linearLayer.ts の ROLE）、show: 既定で出さない役のうち出すもの（LX2〜LX4）、
+   * path: 動かし方（LX9。無ければ自動）、staged: 順に写す（LX7）。保存する。Viewer は hide を読む
+   */
+  linear?: { morph?: number; hide?: number; show?: number; path?: 'auto' | 'straight' | 'turn'; staged?: boolean }
   /** 脱出時間の図の設定（文書 3 の F2・D3。⚙。無い項目は既定）。保存する。Viewer は色の 3 つを読む */
   fractal?: FractalOptions
   /** ベクトル場の見た目（Viewer は LIC の白黒だけを読む） */
@@ -1204,6 +1210,25 @@ export interface MeshData {
   marksTarget?: Float32Array
   /** 軌跡の行（文書 6 の L2）の今の点・作図の点と線・曲線の頂点ごとの媒介変数の値。軌跡の行でなければ無し */
   locus?: LocusData
+  /** 線形写像の行（文書 14 の LX1）の鍵・部品・文。線形写像の行でなければ無し */
+  linear?: LinearData
+}
+
+/**
+ * 線形写像の行（`\vec{x}\mapsto A\vec{x}`。文書 14 の LX1）の、計算エンジンが返すもの。
+ * 部品（格子・単位正方形・単位円・基底）は動かす前の位置で、画面が鍵の行列 K(s) を掛けて動かす（2.2・2.3）
+ */
+export interface LinearData {
+  /** 鍵（linearKeys.ts）。[n, k, K_1 …] を読んだもの */
+  keys: import('./linearKeys').Keys
+  /** まっすぐの道で途中で潰れる s（LX2 で使う） */
+  collapse: number[]
+  /** 部品: 役（linearLayer.ts の ROLE）・形（SHAPE）・動かさないか・points の中の始まり（点の番号）・点の数 */
+  parts: { role: number; shape: number; fixed: boolean; start: number; count: number }[]
+  /** 全部の部品の動かす前の点（3 つずつ） */
+  points: Float32Array
+  /** 止まった文: [種類, 行列式と階数, 固有値, 特異値]（無い文は空） */
+  texts: string[]
 }
 
 /** 軌跡の行（`\operatorname{locus}(M, t)`。文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0） */
@@ -1361,6 +1386,8 @@ export interface PlotRequest {
   boundary?: { paint: boolean; probe?: string; components?: boolean; terms?: number }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
+  /** 線形写像の行（文書 14 の LX1）の格子の間隔（2D の方眼の間隔。3D・方眼が無ければ 1）と「順に写す」（LX7）。無ければ間隔 1 */
+  linear?: { step: number; staged: boolean }
   /**
    * 積分の見せ方（文書 12）の設定。tall: 持ち上げを使う z = f の行の高さの切り詰めを、箱の高さの何倍まで広げるか（IV3。無ければ今のまま）。
    * keepSource: 像集合の曲面の頂点ごとの入力側の位置 (u, v, 0) を mesh.target に入れる（IV8 の「平らに広げる」）

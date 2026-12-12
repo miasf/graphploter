@@ -48,6 +48,7 @@ import { addTrailPoint, trailBands, type ParamTrail } from './locusTrail'
 import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
+import { LinearLayer, type LinearStyle } from './linearLayer'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
 import { DeepGpu, PLAIN_PROGRESSIVE_ITER, type DeepStats, type PixelMap } from './deepGpu.ts'
 import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, setDePaint, type DeInfo, type DeUniforms } from './deMaterial'
@@ -2222,6 +2223,7 @@ export class Viewer {
     for (const m of this.locusMarks.values()) for (const l of [m.lines, m.excluded]) if (l) (l.material as LineMaterial).resolution.set(w, h)
     for (const l of this.lessons.values()) for (const o of [l.curve, l.tangent]) (o.material as LineMaterial).resolution.set(w, h)
     for (const g of this.neighborhoods.values()) for (const o of g.children) if (o instanceof LineSegments2) o.material.resolution.set(w, h)
+    for (const layer of this.linearLayers.values()) layer.setResolution(w, h)
     this.updateProjection()
   }
 
@@ -2896,6 +2898,10 @@ export class Viewer {
     })
     if (this.domain) this.buildFrame(this.domain)
     for (const g of this.coordGrids.values()) (g.line.material as THREE.LineBasicMaterial).color.set(this.theme.box)
+    for (const [id, layer] of this.linearLayers) {
+      const st = this.styles.get(id)
+      if (st) layer.setStyle(this.linearStyle(st))
+    }
     this.inset?.setTheme(this.insetTheme())
     if (this.boxOutline) (this.boxOutline.material as THREE.LineDashedMaterial).color.set(this.theme.box)
   }
@@ -4580,6 +4586,59 @@ export class Viewer {
     if (source) this.morphSources.set(id, source)
     else this.morphSources.delete(id)
     this.notePickData(id, mesh)
+    this.setLinear(id, mesh.linear, style)
+  }
+
+  // ---- 線形写像の行（文書 14 の LX1）: 部品の層。移行 s で鍵 K(s) を掛け直すだけ（計算エンジンに頼まない） ----
+
+  /** 線形写像の行の層（式の id → 層） */
+  private linearLayers = new Map<number, LinearLayer>()
+  /** 線形写像の行の移行 s（式の id → 0〜段の数。無ければ段の数 = 最後まで写した絵） */
+  private linearMorphs = new Map<number, number>()
+
+  /** 線形写像の行の層を作り直す（無ければ消す）。移行と出さない部品は覚えている値で */
+  private setLinear(id: number, data: MeshData['linear'], style?: PlotStyle) {
+    const old = this.linearLayers.get(id)
+    if (old) {
+      this.root.remove(old.group)
+      old.dispose()
+      this.linearLayers.delete(id)
+      this.dirty = true
+    }
+    if (!data || !style) return
+    const layer = new LinearLayer(data, this.linearStyle(style), this.clipPlanes, [this.viewW, this.viewH])
+    layer.setHidden(style.linear?.hide ?? 0)
+    layer.update(this.linearMorphs.get(id) ?? data.keys.k)
+    this.root.add(layer.group)
+    this.linearLayers.set(id, layer)
+    this.dirty = true
+  }
+
+  private linearStyle(style: PlotStyle): LinearStyle {
+    return { color: style.color, lineWidth: style.lineWidth, background: this.theme.background, visible: style.visible !== false }
+  }
+
+  /** 線形写像の行の移行 s を変える（層の頂点を K(s) で作り直すだけ。層がまだ無ければ覚えるだけ） */
+  setLinearMorph(id: number, s: number) {
+    this.linearMorphs.set(id, s)
+    const layer = this.linearLayers.get(id)
+    if (layer && layer.morph !== s) {
+      layer.update(s)
+      this.dirty = true
+    }
+  }
+
+  /** 線形写像の行の出さない部品（役のビット）を変える（計算し直さない） */
+  setLinearHidden(id: number, bits: number) {
+    const layer = this.linearLayers.get(id)
+    if (!layer) return
+    layer.setHidden(bits)
+    this.dirty = true
+  }
+
+  /** 線形写像の行の格子の間隔: 2D は今の方眼の目盛りの間隔、3D・まだ方眼を作っていなければ 1（D6） */
+  linearGridStep(): number {
+    return this.flat ? (this.flatFrame?.step ?? 1) : 1
   }
 
   /** 線積分の幕の節と、今の組み立て方（行の id → 節の列から作った幕・広げた先・今の μ と upTo。IV4・IV5） */
@@ -5047,7 +5106,10 @@ export class Viewer {
         this.setVolume(old, mesh)
       }
     } else {
+      // 線形写像の行の移行 s は、画面側が setPlot の前に入れてある（作り直しで消さない）
+      const linearMorph = this.linearMorphs.get(id)
       this.removePlot(id)
+      if (linearMorph !== undefined) this.linearMorphs.set(id, linearMorph)
       if (mesh.curve) {
         this.setCurve(id, mesh.positions)
         const p = this.plots.get(id)
@@ -6313,6 +6375,7 @@ export class Viewer {
       ;(e.line.material as THREE.Material).clippingPlanes = this.clipPlanes
       ;(e.dots.material as THREE.Material).clippingPlanes = this.clipPlanes
     }
+    for (const layer of this.linearLayers.values()) layer.setClipping(this.clipPlanes)
     for (const m of this.locusMarks.values()) {
       for (const o of [m.now, m.named, m.lines, m.excluded]) if (o) (o.material as THREE.Material).clippingPlanes = this.clipPlanes
     }
@@ -7906,6 +7969,11 @@ export class Viewer {
     // 深い拡大の間は、フラクタルの式（と App が残すと決めた式）だけを描く（文書 3 の K1・D8）
     if (this.deepKeep && !this.deepKeep.has(id) && style.visible !== false) style = { ...style, visible: false }
     this.setStyleInner(id, style)
+    const layer = this.linearLayers.get(id)
+    if (layer) {
+      layer.setStyle(this.linearStyle(style))
+      layer.setHidden(style.linear?.hide ?? 0)
+    }
     this.styleContour(id, style)
     this.styleGpu2d(id, style)
     this.styleGpu3d(id, style)
@@ -8098,6 +8166,8 @@ export class Viewer {
     this.setLimitSource(id)
     this.setHoles(id, { holes: undefined } as MeshData)
     this.setExtras(id)
+    this.setLinear(id, undefined)
+    this.linearMorphs.delete(id)
     this.setMultiPaths(id)
     this.setGeodesics(id)
     this.setDirectionalLesson(id, null)

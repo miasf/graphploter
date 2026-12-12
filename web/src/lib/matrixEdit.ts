@@ -214,6 +214,13 @@ export function matrixDefinition(latex: string): { name: string; size: 2 | 3 } |
   return { name, size: rowsOf(m) as 2 | 3 }
 }
 
+/**
+ * 行列の名前 name（LaTeX）の線形写像の行 `\vec{x}\mapsto A\vec{x}`（文書 14 の LX1・D1。行列の定義の行の ⚙ のボタンが足す）
+ */
+export function linearRowLatex(name: string): string {
+  return `\\vec{x}\\mapsto ${name}\\vec{x}`
+}
+
 // ---- 小さくした分を覚えておく（大きさを戻すと、元の成分が戻る）----
 // 「覚え」は、今の行列と、大きさを小さくしたときに外れた成分を合わせた表（今の大きさ以上）。今の行列の成分がいつも優先
 

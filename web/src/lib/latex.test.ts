@@ -1893,5 +1893,36 @@ setRegions({})
   check('Y3 上半平面の点の虚部', samples[8].items[1].options?.slider?.min, 0.1)
 }
 
+// 線形写像の行 \vec{x}\mapsto A\vec{x}（文書 14 の LX1・D1）。今の 2 つの \mapsto（関数の定義・等角写像）は変わらない
+{
+  const linearCases: [string, string][] = [
+    [String.raw`\vec{x}\mapsto A\vec{x}`, '@linear(A)'],
+    [String.raw`\mathbf{x}\mapsto A\mathbf{x}`, '@linear(A)'],
+    [String.raw`\boldsymbol{x}\mapsto A\boldsymbol{x}`, '@linear(A)'],
+    [String.raw`\left(x,y\right)\mapsto A\left(x,y\right)`, '@linear(A)'],
+    [String.raw`\left(x,y,z\right)\mapsto A\left(x,y,z\right)`, '@linear(A)'],
+    [String.raw`\vec{x}\mapsto\begin{pmatrix}2&1\\1&2\end{pmatrix}\vec{x}`, '@linear(⟦2,1;1,2⟧)'],
+    [String.raw`\vec{x}\mapsto AB\vec{x}`, '@linear(AB)'],
+    [String.raw`\vec{x}\mapsto A^{-1}A\vec{x}`, '@linear(A^(-1)A)'],
+    [String.raw`\vec{x}\mapsto 2A\cdot\vec{x}`, '@linear(2A)'],
+    [String.raw`\vec{v} \mapsto A \vec{v}`, '@linear(A)'],
+    ['z\\mapsto z^2', '@conformal(z^(2))'],
+    ['f\\colon x\\mapsto x^2', 'f(x)=x^(2)'],
+  ]
+  for (const [src, want] of linearCases) check(`LX1 ${src}`, latexToText(src), want)
+  const errorOf = (src: string) => {
+    try {
+      latexToText(src)
+      return ''
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  check('LX1 右辺のベクトルが違う', errorOf(String.raw`\vec{x}\mapsto A\vec{y}`), '線形写像の行は x ↦ A x の形（右辺は 行列 × 同じベクトル）で書いてください')
+  check('LX1 組の大きさが違う', errorOf(String.raw`\left(x,y\right)\mapsto A\left(x,y,z\right)`), '線形写像の行は x ↦ A x の形（右辺は 行列 × 同じベクトル）で書いてください')
+  check('LX1 行列が無い', errorOf(String.raw`\vec{x}\mapsto\vec{x}`), '線形写像の行には行列を書いてください（x ↦ A x の A）')
+  check('LX1 1 文字の左辺は今のまま', errorOf('x\\mapsto Ax'), '写像の行は z ↦ f(z) の形で書いてください')
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

@@ -5477,6 +5477,9 @@ function convertLatex(latex: string): string {
   // 写像の書き方 f\colon x\mapsto x^2 は、関数の定義 f(x)=x^2 と同じ
   const map = latex.match(/^\s*([A-Za-z])\s*(?:\\colon|:)\s*([A-Za-z])\s*\\mapsto(.*)$/s)
   if (map) latex = `${map[1]}\\left(${map[2]}\\right)=${map[3]}`
+  // 左辺がベクトルの写像の行 \vec{x}\mapsto A\vec{x} は、線形写像の行（文書 14 の LX1・D1。読み分けは名前つき → ベクトル → 1 文字の順。6 章）
+  const linear = map ? null : linearRow(latex)
+  if (linear !== null) return linear
   // 名前の無い写像の行 z\mapsto f(z) は、等角写像の行（文書 4 の C0・D1）。z だけを受け付ける
   const anon = map ? null : latex.match(/^\s*([A-Za-z])\s*\\mapsto(.*)$/s)
   if (anon) {
@@ -5487,6 +5490,32 @@ function convertLatex(latex: string): string {
   const ranged = peelRangeBraces(latex)
   if (ranged) return `${convertLatex(ranged.body)}, ${new Converter(tokenize(ranged.cond)).run()}`
   return new Converter(rowAbbreviations(tokenize(latex))).run()
+}
+
+/** 線形写像の行の左辺: \vec{x}・\mathbf{x}・\boldsymbol{x}（括弧なしの \vec x も）・(x, y)・(x, y, z)（\left・\right は付いても付かなくても） */
+const LINEAR_LHS = /^\s*(?:\\(vec|mathbf|boldsymbol)\s*(?:\{\s*([A-Za-z])\s*\}|([A-Za-z]))|(?:\\left\s*)?\(\s*x\s*,\s*y\s*(,\s*z\s*)?(?:\\right\s*)?\))\s*\\mapsto(.*)$/s
+
+/**
+ * 線形写像の行 `\vec{x}\mapsto A\vec{x}` → `@linear(A)`（文書 14 の LX1）。左辺がベクトルでなければ null。
+ * 右辺は「行列 × 同じベクトル」で、最後の同じ左辺を外した残りが行列の式（`AB`・`2A`・`\begin{pmatrix}…\end{pmatrix}`）。
+ * 左辺の名前は束縛する文字なので、同じ名前のベクトルの定義があっても見ない（右辺から外すだけ）
+ */
+function linearRow(latex: string): string | null {
+  const m = latex.match(LINEAR_LHS)
+  if (!m) return null
+  const [, cmd, braced, bare, third, rhs] = m
+  const name = braced ?? bare
+  // 右辺の終わりの左辺（同じ書き方）
+  const tail = cmd
+    ? new RegExp(String.raw`\\${cmd}\s*(?:\{\s*${name}\s*\}|${name}(?![A-Za-z]))\s*$`)
+    : new RegExp(String.raw`(?:\\left\s*)?\(\s*x\s*,\s*y\s*${third ? String.raw`,\s*z\s*` : ''}(?:\\right\s*)?\)\s*$`)
+  const body = rhs.replace(/(?:\\[,;:! ]|\s)+$/, '')
+  const at = body.search(tail)
+  if (at < 0) throw new LatexError('線形写像の行は x ↦ A x の形（右辺は 行列 × 同じベクトル）で書いてください')
+  // 行列と左辺の間の \cdot・空白は外す
+  const matrix = body.slice(0, at).replace(/(?:\\cdot|\\[,;:! ]|\s)+$/, '').trim()
+  if (matrix === '') throw new LatexError('線形写像の行には行列を書いてください（x ↦ A x の A）')
+  return `@linear(${new Converter(tokenize(matrix)).run()})`
 }
 
 /** 範囲の波括弧の中身にあれば、条件とみなす関係の記号 */

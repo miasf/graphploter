@@ -200,6 +200,15 @@ pub fn from_expr(e: &Expr, params: &Params, staged: bool) -> Result<LinearMap, S
     Ok(LinearMap { rows, cols, turns: vec![None; factors.len()], factors, keys, label })
 }
 
+/// 全部掛けた行列（段が 1 つなら因子そのもの。合成では最後の鍵 $K_k$ を元の大きさに切り出す）
+pub fn product(map: &LinearMap) -> Matrix {
+    match (map.factors.as_slice(), map.keys.last()) {
+        ([m], _) => m.clone(),
+        (_, Some(k)) => Matrix::new(map.rows, map.cols, (0..map.rows).flat_map(|i| (0..map.cols).map(move |j| k[i * 3 + j])).collect()),
+        _ => Matrix::new(map.rows, map.cols, vec![0.0; map.rows * map.cols]),
+    }
+}
+
 /// 3 成分にそろえる
 fn pad3(v: &[f64]) -> [f64; 3] {
     std::array::from_fn(|i| v.get(i).copied().unwrap_or(0.0))
@@ -509,4 +518,156 @@ pub fn texts(map: &LinearMap, a: &Analysis) -> Texts {
         eigen: if eig.is_empty() { String::new() } else { format!("固有値 {}", eig.join(", ")) },
         singular: format!("特異値 {}", a.svd.s.iter().map(|&v| sig6(v)).collect::<Vec<_>>().join(", ")),
     }
+}
+
+// ---- 図の部品（LX1。2.3） ----
+
+/// 部品の役（画面が役ごとに色と太さを決める。2.3・D12）。番号は画面（`linearLayer.ts` の `ROLE`）と同じ
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Role {
+    /// 格子の 1 つ目の族（x 一定の直線）
+    GridU = 0,
+    /// 格子の 2 つ目の族（y 一定の直線）
+    GridV = 1,
+    /// 単位正方形（塗りと縁）
+    Square = 2,
+    /// 単位円
+    Circle = 3,
+    /// 基底 e₁・e₂・e₃
+    Basis1 = 4,
+    Basis2 = 5,
+    Basis3 = 6,
+    /// 向きの分かる図形（F の字。LX2）
+    Mark = 7,
+    /// 固有ベクトル（LX3）
+    Eigen = 8,
+    /// 特異値の軸（LX3）
+    Singular = 9,
+    /// 核・像（LX4）
+    Kernel = 10,
+    Image = 11,
+    /// 3D の部品（LX6）
+    Cube = 12,
+    Sphere = 13,
+}
+
+/// 部品の形。番号は画面（`linearLayer.ts` の `SHAPE`）と同じ
+#[repr(u8)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shape {
+    /// 線分（2 点ずつ）
+    Lines = 0,
+    /// 折れ線（NaN で切る）
+    Strip = 1,
+    /// 三角形（3 点ずつ）
+    Fill = 2,
+    /// 点
+    Tips = 3,
+}
+
+/// 図の部品 1 つ。頂点は動かす前の位置（3 つずつ）。画面が $K(s)$ を掛けて動かす（`fixed` なら掛けない）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Part {
+    pub role: Role,
+    pub shape: Shape,
+    pub fixed: bool,
+    pub points: Vec<f32>,
+}
+
+/// 族ごとの格子の線の本数の上限（D6。超える間は間隔を 2 倍にする）
+pub const GRID_MAX_LINES: usize = 200;
+
+/// 単位円の点の数（閉じるので 1 つ多く入れる）
+pub const CIRCLE_POINTS: usize = 128;
+
+/// 格子の範囲の倍率 $f = \min(8, \max(1, 1/\sigma_{\min}))$（$\sigma_{\min} = 0$ なら 8。D6）。
+/// 縮む写像でも、写した後の格子が画面を埋めるように広げる
+pub fn grid_factor(a: &Analysis) -> f64 {
+    let smin = a.svd.s.iter().copied().fold(f64::INFINITY, f64::min);
+    if !smin.is_finite() || smin <= 0.0 {
+        return 8.0;
+    }
+    (1.0 / smin).clamp(1.0, 8.0)
+}
+
+/// 間隔 `step` の整数倍で [lo, hi] に入るもの（0 は必ず入れる: 写した後の軸が見えるように）。本数が上限を超える間は間隔を 2 倍にする
+fn grid_values(lo: f64, hi: f64, step: f64) -> Vec<f64> {
+    let mut step = if step.is_finite() && step > 0.0 { step } else { 1.0 };
+    let span = (hi - lo).max(0.0);
+    while span / step + 1.0 > GRID_MAX_LINES as f64 {
+        step *= 2.0;
+    }
+    let k0 = (lo / step - 1e-9).ceil() as i64;
+    let k1 = (hi / step + 1e-9).floor() as i64;
+    let mut out: Vec<f64> = (k0..=k1).map(|k| k as f64 * step).collect();
+    if !out.iter().any(|&v| v == 0.0) {
+        out.push(0.0);
+    }
+    out
+}
+
+/// 図の部品（LX1: 格子・単位正方形・単位円・基底）。`dom` は表示範囲、`step` は格子の間隔（画面の 2D の方眼。0 以下なら 1）。
+/// $2 \times 2$ の部品は縦 0 の平面に置く（2D 表示でも 3D 表示でも同じ。2.5）。`flat`（2D 表示か）は 3D の部品（LX6）で使う
+pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64, flat: bool) -> Vec<Part> {
+    let _ = (map, flat);
+    let mut out = Vec::new();
+    let f = grid_factor(a);
+    let range = |i: usize| {
+        let c = (dom.lo[i] + dom.hi[i]) / 2.0;
+        let h = (dom.hi[i] - dom.lo[i]) / 2.0 * f;
+        (c - h, c + h)
+    };
+    let ((x0, x1), (y0, y1)) = (range(0), range(1));
+    // 格子: x 一定の直線（族 0）と y 一定の直線（族 1）。1 本は端の 2 点（線形写像は直線を直線へ移す）
+    let mut u = Vec::new();
+    for x in grid_values(x0, x1, step) {
+        u.extend([x as f32, y0 as f32, 0.0, x as f32, y1 as f32, 0.0]);
+    }
+    out.push(Part { role: Role::GridU, shape: Shape::Lines, fixed: false, points: u });
+    let mut v = Vec::new();
+    for y in grid_values(y0, y1, step) {
+        v.extend([x0 as f32, y as f32, 0.0, x1 as f32, y as f32, 0.0]);
+    }
+    out.push(Part { role: Role::GridV, shape: Shape::Lines, fixed: false, points: v });
+    // 単位正方形: 塗り（三角形 2 枚）と縁（閉じた折れ線）
+    let sq = [[0.0f32, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
+    let fill: Vec<f32> = [0, 1, 2, 0, 2, 3].iter().flat_map(|&k| [sq[k][0], sq[k][1], 0.0]).collect();
+    out.push(Part { role: Role::Square, shape: Shape::Fill, fixed: false, points: fill });
+    let edge: Vec<f32> = [0, 1, 2, 3, 0].iter().flat_map(|&k| [sq[k][0], sq[k][1], 0.0]).collect();
+    out.push(Part { role: Role::Square, shape: Shape::Strip, fixed: false, points: edge });
+    // 単位円
+    let circle: Vec<f32> = (0..=CIRCLE_POINTS)
+        .flat_map(|k| {
+            let t = std::f64::consts::TAU * (k % CIRCLE_POINTS) as f64 / CIRCLE_POINTS as f64;
+            [t.cos() as f32, t.sin() as f32, 0.0]
+        })
+        .collect();
+    out.push(Part { role: Role::Circle, shape: Shape::Strip, fixed: false, points: circle });
+    // 基底: 原点からの線分と先の点（行き先は A の列ベクトル）
+    for (role, e) in [(Role::Basis1, [1.0f32, 0.0, 0.0]), (Role::Basis2, [0.0, 1.0, 0.0])] {
+        out.push(Part { role, shape: Shape::Lines, fixed: false, points: vec![0.0, 0.0, 0.0, e[0], e[1], e[2]] });
+        out.push(Part { role, shape: Shape::Tips, fixed: false, points: e.to_vec() });
+    }
+    out
+}
+
+/// 部品を画面へ渡す形にする: 部品ごとに [役, 形, 動かさないか, 始まり（点の番号）, 点の数] と、全部の点（3 つずつ）
+pub fn pack_parts(parts: &[Part]) -> (Vec<u32>, Vec<f32>) {
+    let mut index = Vec::with_capacity(parts.len() * 5);
+    let mut points = Vec::new();
+    for p in parts {
+        index.extend([p.role as u32, p.shape as u32, p.fixed as u32, (points.len() / 3) as u32, (p.points.len() / 3) as u32]);
+        points.extend_from_slice(&p.points);
+    }
+    (index, points)
+}
+
+/// 画面へ渡す鍵の並び: [n（2 か 3）, k, K₁ の 9 個, …, K_k の 9 個]
+pub fn flat_keys(map: &LinearMap) -> Vec<f64> {
+    let mut out = vec![map.rows.max(map.cols) as f64, map.keys.len() as f64];
+    for k in &map.keys {
+        out.extend_from_slice(k);
+    }
+    out
 }

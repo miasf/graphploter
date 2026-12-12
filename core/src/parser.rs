@@ -459,6 +459,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "weierstrass" => OpKind::Func,
         // 等角写像の行 @conformal(f)（z ↦ f(z) から。1 行にそれだけ。文書 4 の C0）
         "conformal" => OpKind::Func,
+        // 線形写像の行 @linear(A)（\vec{x} ↦ A\vec{x} から。1 行にそれだけ。文書 14 の LX1）
+        "linear" => OpKind::Func,
         // 点での値 @at(式, x, a, y, b, …)
         "at" | "evaldiff" => OpKind::Func,
         // ベクトル場の演算子: 勾配・発散・回転・ラプラシアン（直後の項に掛かる）

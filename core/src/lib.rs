@@ -185,6 +185,8 @@ pub struct MeshResult {
     fractal3d: Vec<f64>,
     /// 2D 表示の敷き詰めの図（文書 3 の Y1。`@tiling` の行だけ）
     tiling: Option<Box<hyperbolic::TilingScene>>,
+    /// 線形写像の行（文書 14 の LX1）の鍵・部品・文。ほかの行では None
+    linear: Option<Box<LinearOut>>,
     /// 定数の式の値（文書 2 の V0。[`value::flatten`] の並び）。座標を使う式では空
     values: Vec<f64>,
     /// 点での方向微分の確かめ（文書 2 の W1）。点での方向微分を使わない式では None
@@ -413,6 +415,7 @@ impl MeshResult {
             fractal: None,
             fractal3d: Vec::new(),
             tiling: None,
+            linear: None,
             values: Vec::new(),
             ddir: None,
             contour: None,
@@ -551,6 +554,26 @@ impl MeshResult {
     /// 同じく [等式の数, 不等式の数, 実線を引く不等式のビット, 値の塗りか（1 なら関数 0 を値の色で塗る。文書 10 の SL4）]。無ければ空
     pub fn gpu2d_info(&self) -> Vec<u32> {
         self.gpu2d.as_ref().map_or(Vec::new(), |g| vec![g.eq as u32, g.cuts as u32, g.lines, g.value as u32])
+    }
+    /// 線形写像の行（文書 14 の LX1）の鍵: [n（2 か 3）, k, K₁ の 9 個, …, K_k の 9 個]（行ごと）。線形写像の行でなければ空
+    pub fn linear_keys(&self) -> Vec<f64> {
+        self.linear.as_ref().map_or(Vec::new(), |l| l.keys.clone())
+    }
+    /// 同じく、まっすぐの道で途中で潰れる s（小さい順。LX2 で使う）
+    pub fn linear_collapse(&self) -> Vec<f64> {
+        self.linear.as_ref().map_or(Vec::new(), |l| l.collapse.clone())
+    }
+    /// 同じく、部品ごとに [役, 形, 動かさないか, 始まり（点の番号）, 点の数]（`linear_map::Role`・`Shape`）
+    pub fn linear_part_index(&self) -> Vec<u32> {
+        self.linear.as_ref().map_or(Vec::new(), |l| l.index.clone())
+    }
+    /// 同じく、全部の部品の動かす前の点（3 つずつ）。取り出す（2 回目は空）
+    pub fn take_linear_points(&mut self) -> Vec<f32> {
+        self.linear.as_mut().map_or(Vec::new(), |l| std::mem::take(&mut l.points))
+    }
+    /// 同じく、止まった文（種類／行列式と階数／固有値／特異値）を改行で区切ったもの。無い文は空の行
+    pub fn linear_texts(&self) -> String {
+        self.linear.as_ref().map_or(String::new(), |l| l.texts.clone())
     }
     /// 画素ごとの値の画像（文書 4 の B0）の [種類, w, h, x0, x1, y0, y1, channels]。種類は 0 分類・1 値・2 筋。無ければ空
     pub fn raster_info(&self) -> Vec<f64> {
@@ -1380,6 +1403,7 @@ pub fn coord_grid(
         fractal: None,
         fractal3d: Vec::new(),
         tiling: None,
+        linear: None,
         values: Vec::new(),
         ddir: None,
         contour: None,
@@ -2547,6 +2571,8 @@ fn plot_body(
     {
         let (polar, lines) = CONFORMAL_STYLE.with(|s| s.replace((false, 16)));
         equation::set_conformal_style(polar, lines);
+        let (step, staged) = LINEAR_STYLE.with(|s| s.replace((0.0, false)));
+        equation::set_linear_style(step, staged);
     }
     equation::set_epicycles_order(!EPICYCLES_BY_K.with(|s| s.replace(false)));
     // IFS のカオス・ゲームの点の数（文書 3 の I1。[`ifs_style`]）
@@ -3475,6 +3501,7 @@ fn plot_body(
             _ => Vec::new(),
         },
         tiling: tiling_out,
+        linear: built.linear,
         values,
         ddir,
         contour,
@@ -3711,6 +3738,8 @@ thread_local! {
     static RANGE_SENT: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
     /// 次の [`plot`] の写像の行の格子（[`conformal_style`]）
     static CONFORMAL_STYLE: std::cell::Cell<(bool, u32)> = const { std::cell::Cell::new((false, 16)) };
+    /// 次の [`plot`] の線形写像の行の格子の間隔と「順に写す」（[`linear_style`]）
+    static LINEAR_STYLE: std::cell::Cell<(f64, bool)> = const { std::cell::Cell::new((0.0, false)) };
     /// 次の [`plot`] の周転円を k の順に並べるか（[`epicycles_style`]）
     static EPICYCLES_BY_K: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
@@ -3964,6 +3993,13 @@ pub fn hyperbolic_style(model: u32) {
 #[wasm_bindgen]
 pub fn conformal_style(polar: bool, lines: u32) {
     CONFORMAL_STYLE.with(|s| s.set((polar, if lines == 0 { 16 } else { lines.clamp(1, 64) })));
+}
+
+/// 次の [`plot`] だけに効く、線形写像の行 `x ↦ A x` の格子の間隔 `step`（画面の 2D の方眼の間隔。0 なら 1）と
+/// 「順に写す」`staged`（積の因子ごとに段に分ける。LX7。文書 14 の LX1）
+#[wasm_bindgen]
+pub fn linear_style(step: f64, staged: bool) {
+    LINEAR_STYLE.with(|s| s.set((if step.is_finite() && step > 0.0 { step } else { 0.0 }, staged)));
 }
 
 /// 次の [`plot`] だけに効く、極小曲面 `weierstrass(f, g)` の格子（文書 4 の J0・D10）。
@@ -5569,6 +5605,29 @@ fn conformal_built(c: &conformal::Conformal, ctx: &Ctx) -> Built {
     Built { inner, curve: true, kind: c_kind(c, ctx), extra: s1, extra_target: t1, holes, holes_target, marks, ..Default::default() }
 }
 
+/// 線形写像の行（文書 14 の LX1）を、画面へ渡す形にしたもの（[`MeshResult::linear_keys`] など）
+#[derive(Debug, Clone, Default)]
+struct LinearOut {
+    keys: Vec<f64>,
+    collapse: Vec<f64>,
+    index: Vec<u32>,
+    points: Vec<f32>,
+    texts: String,
+}
+
+/// 線形写像の行（文書 14 の LX1）: 本体のメッシュは空で、部品（動かす前の位置）と鍵を返す。画面が $K(s)$ を掛けて動かす（2.2）
+fn linear_built(map: &linear_map::LinearMap, step: f64, ctx: &Ctx) -> Built {
+    let a = linear_map::analyze(&linear_map::product(map));
+    let parts = linear_map::parts(map, &a, ctx.dom, step, ctx.flat);
+    let (index, points) = linear_map::pack_parts(&parts);
+    let t = linear_map::texts(map, &a);
+    let texts = [t.kind, t.det_rank, t.eigen, t.singular].join("\n");
+    let kind = equation::Plot::Linear { map: Box::new(map.clone()), step }.kind_label();
+    let kind = if ctx.flat { kind } else { format!("{kind}（縦 0 の平面）") };
+    let out = LinearOut { keys: linear_map::flat_keys(map), collapse: a.collapse.clone(), index, points, texts };
+    Built { curve: true, kind, linear: Some(Box::new(out)), ..Default::default() }
+}
+
 /// 軌跡の行（文書 6 の L2）を作る。曲線は媒介変数表示の曲線と同じ道（範囲は引数か、範囲の欄）。
 /// 今の点と作図の点は、スライダーの値（無ければ範囲の始め）で計算して、表示中の座標に移す
 fn locus_built(l: &locus::Locus, ctx: &Ctx) -> Built {
@@ -5789,6 +5848,7 @@ fn field_built(plot: &equation::Plot, ctx: &Ctx) -> Option<Built> {
         }
         equation::Plot::Ode(o) => Some(ode_built(o, ctx)),
         equation::Plot::Conformal(c) => Some(conformal_built(c, ctx)),
+        equation::Plot::Linear { map, step } => Some(linear_built(map, *step, ctx)),
         // 周転円（文書 4 の E1）: t ∈ [0, τ] の曲線が本体、全体の曲線・円・腕・ペン先は添えの線（薄い色）
         // 3D のフラクタル（文書 3 の I3）: GPU の光線で描く。メッシュは GPU が使えないときの面で、メンガーのスポンジの三角形が目安以下の深さだけ
         equation::Plot::Distance(d) => Some(Built {
@@ -6849,6 +6909,8 @@ struct Built {
     components_available: bool,
     /// 集積点・孤立点と、曲線の閉包（文書 11 の PT3。[`MeshResult::set_accumulation`]）
     set_accumulation: Vec<f64>,
+    /// 線形写像の行の鍵・部品・文（文書 14 の LX1。[`MeshResult`] の `linear`）
+    linear: Option<Box<LinearOut>>,
 }
 
 impl Built {
@@ -7825,7 +7887,7 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         P::Curve { sets, vars } => {
             b.shape = Some(mesh::parametric_curve_nd(sets, (ctx.range)(&vars[0]), 400, ctx.size * 2e-4));
         }
-        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Knot(_) | P::Distance(_) => {}
+        P::Param { .. } | P::Multi(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Linear { .. } | P::Epicycles { .. } | P::Knot(_) | P::Distance(_) => {}
         // 等式 1 本と不等式: 等式の行を今までの道で描き、できたメッシュを不等式ごとに切り取る（system::trim_mesh）。
         // 回した陽関数の点（shape）は射影してメッシュにする（回転が変わるたびに計算し直す）。切り口のふたは作らない
         // 切り取った後の面が表示範囲に比べて小さければ（x² + y² = 1, 0 ≤ z ≤ 1 を ±6 で）、その周りだけで作り直す（fit_to_shape）
@@ -8356,7 +8418,7 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         }
         P::Weierstrass(w) => b.shape = Some(weierstrass_shape(w, ctx)),
         // 傾いた座標系の陽関数は、上の投影の道で作る
-        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Epicycles { .. } | P::Scalar { .. } | P::Knot(_) | P::Distance(_) => {}
+        P::Param { .. } | P::Multi(_) | P::SetImage(_) | P::ComplexPlane { .. } | P::Envelope { .. } | P::Locus(_) | P::Tilted { .. } | P::Field { .. } | P::Arrows { .. } | P::Oriented { .. } | P::Ode(_) | P::Points { .. } | P::Limit { .. } | P::MultiLimit(_) | P::VectorLimit(_) | P::PreimageLimit(_) | P::Conformal(_) | P::Linear { .. } | P::Epicycles { .. } | P::Scalar { .. } | P::Knot(_) | P::Distance(_) => {}
         // 媒介変数表示を切り取ったもの: 3D で作ってから、切り口の線か、押しつぶした形にする
         P::System { base: Some(base), eqs, .. } if eqs.is_empty() && !base.param_vars().is_empty() => {
             let ctx3 = Ctx { flat: false, flat_slice: false, ..ctx.clone() };
@@ -9122,6 +9184,7 @@ impl Shape {
             fractal: None,
             fractal3d: Vec::new(),
             tiling: None,
+            linear: None,
             values: self.values.clone(),
             ddir: self.ddir.clone(),
             contour: self.contour.clone(),
@@ -9283,6 +9346,7 @@ impl CapSource {
             fractal: None,
             fractal3d: Vec::new(),
             tiling: None,
+            linear: None,
             values: Vec::new(),
             ddir: None,
             contour: None,

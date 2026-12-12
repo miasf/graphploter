@@ -1,0 +1,174 @@
+// 線形写像の行（文書 14 `docs/plan-linear-maps.md` の LX1）の図の層: 部品（格子・単位正方形・単位円・基底）を、
+// 鍵の行列 K(s) を掛けた位置で描く。移行 s を変えても計算エンジンに頼まない（update で頂点を作り直すだけ）。
+// 色は D12: 格子と単位円は式の色（格子の 2 つ目の族は明るく）、単位正方形は式の色の薄い塗りと縁、基底は決まった色。
+// カーソルの下の図形の判定（raycast）には入れない。表示範囲で切る（clippingPlanes）
+import * as THREE from 'three'
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
+import type { LinearData } from './types'
+import { applyKey, BASIS_COLORS, keyAt, ROLE, SHAPE } from './linearKeys'
+
+export interface LinearStyle {
+  /** 式の色 */
+  color: string
+  /** 式の線の太さ（画素） */
+  lineWidth: number
+  /** 画面の背景の色（格子の 2 つ目の族を明るくする先） */
+  background: THREE.ColorRepresentation
+  visible: boolean
+}
+
+type Part = LinearData['parts'][number]
+type Item = { part: Part; obj: LineSegments2 | THREE.Mesh | THREE.Points; src: Float32Array; out: Float32Array }
+
+/** 点（基底の先）の丸の画像（1 つだけ作って使い回す） */
+let dotTexture: THREE.Texture | null = null
+function roundDot(): THREE.Texture {
+  if (dotTexture) return dotTexture
+  const size = 64
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = size
+  const ctx = canvas.getContext('2d')!
+  ctx.fillStyle = '#ffffff'
+  ctx.beginPath()
+  ctx.arc(size / 2, size / 2, size / 2 - 1, 0, Math.PI * 2)
+  ctx.fill()
+  dotTexture = new THREE.CanvasTexture(canvas)
+  return dotTexture
+}
+
+/** 折れ線（NaN で切る）を線分の 2 点ずつにする */
+function stripToSegments(p: Float32Array): Float32Array {
+  const out: number[] = []
+  const ok = (k: number) => Number.isFinite(p[k]) && Number.isFinite(p[k + 1]) && Number.isFinite(p[k + 2])
+  for (let k = 0; k + 5 < p.length; k += 3) {
+    if (ok(k) && ok(k + 3)) for (let j = 0; j < 6; j++) out.push(p[k + j])
+  }
+  return new Float32Array(out)
+}
+
+export class LinearLayer {
+  readonly group = new THREE.Group()
+  private items: Item[] = []
+  private hidden = 0
+  private style: LinearStyle
+  private s = Number.NaN
+
+  constructor(
+    private data: LinearData,
+    style: LinearStyle,
+    clip: THREE.Plane[],
+    resolution: [number, number],
+  ) {
+    this.style = style
+    this.group.raycast = () => {}
+    for (const part of data.parts) {
+      const src = data.points.subarray(3 * part.start, 3 * (part.start + part.count))
+      const out = new Float32Array(src.length)
+      let obj: Item['obj']
+      if (part.shape === SHAPE.fill) {
+        const geo = new THREE.BufferGeometry()
+        geo.setAttribute('position', new THREE.BufferAttribute(out, 3))
+        const mat = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.2, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: clip })
+        obj = new THREE.Mesh(geo, mat)
+        obj.renderOrder = -1 // 線より奥
+      } else if (part.shape === SHAPE.tips) {
+        const geo = new THREE.BufferGeometry()
+        geo.setAttribute('position', new THREE.BufferAttribute(out, 3))
+        const mat = new THREE.PointsMaterial({ size: 8, sizeAttenuation: false, map: roundDot(), alphaTest: 0.5, transparent: false, clippingPlanes: clip })
+        obj = new THREE.Points(geo, mat)
+        obj.renderOrder = 2
+      } else {
+        const mat = new LineMaterial({ linewidth: 2, clippingPlanes: clip, side: THREE.DoubleSide })
+        mat.resolution.set(resolution[0], resolution[1])
+        obj = new LineSegments2(new LineSegmentsGeometry(), mat)
+        obj.renderOrder = 1
+      }
+      obj.frustumCulled = false
+      obj.raycast = () => {}
+      this.group.add(obj)
+      this.items.push({ part, obj, src, out })
+    }
+    this.applyStyle()
+  }
+
+  /** 式の色・太さ・表示を変える */
+  setStyle(style: LinearStyle) {
+    this.style = style
+    this.applyStyle()
+  }
+
+  /** 出さない役のビット（1 << 役）を変える（計算し直さない） */
+  setHidden(bits: number) {
+    this.hidden = bits
+    this.applyStyle()
+  }
+
+  setClipping(planes: THREE.Plane[]) {
+    for (const { obj } of this.items) (obj.material as THREE.Material).clippingPlanes = planes
+  }
+
+  setResolution(w: number, h: number) {
+    for (const { obj } of this.items) if (obj instanceof LineSegments2) obj.material.resolution.set(w, h)
+  }
+
+  private applyStyle() {
+    const st = this.style
+    const base = new THREE.Color(st.color)
+    const light = base.clone().lerp(new THREE.Color(st.background), 0.45)
+    const w = Math.max(0.5, st.lineWidth)
+    for (const { part, obj } of this.items) {
+      obj.visible = st.visible && (this.hidden & (1 << part.role)) === 0
+      const basis = part.role >= ROLE.basis1 && part.role <= ROLE.basis3
+      const color = basis ? new THREE.Color(BASIS_COLORS[part.role - ROLE.basis1]) : part.role === ROLE.gridV ? light : base
+      if (obj instanceof LineSegments2) {
+        obj.material.color.copy(color)
+        // 格子は細く（線が多いので）、基底は少し太く
+        obj.material.linewidth = part.role === ROLE.gridU || part.role === ROLE.gridV ? Math.max(1, w * 0.5) : basis ? w + 1 : w
+      } else if (obj instanceof THREE.Points) {
+        const m = obj.material as THREE.PointsMaterial
+        m.color.copy(color)
+        m.size = Math.max(7, 2.6 * w)
+      } else (obj.material as THREE.MeshBasicMaterial).color.copy(color)
+    }
+  }
+
+  /** 移行 s（0〜段の数）の位置に置き直す（K(s) を部品の頂点に掛けるだけ。動かさない部品はそのまま） */
+  update(s: number) {
+    this.s = s
+    const K = keyAt(this.data.keys, s)
+    for (const it of this.items) {
+      const pts = it.part.fixed ? it.src : applyKey(it.src, K, it.out)
+      if (it.obj instanceof LineSegments2) {
+        const seg = it.part.shape === SHAPE.strip ? stripToSegments(pts) : pts
+        const geo = it.obj.geometry as LineSegmentsGeometry
+        const start = geo.attributes.instanceStart as THREE.InterleavedBufferAttribute | undefined
+        // 線分の数が同じなら、今のバッファに書き込む（▶ の 1 コマごとに作り直さない）
+        if (start && start.data.array.length === seg.length) {
+          ;(start.data.array as Float32Array).set(seg)
+          start.data.needsUpdate = true
+        } else geo.setPositions(seg)
+      } else {
+        const attr = it.obj.geometry.getAttribute('position') as THREE.BufferAttribute
+        if (attr.array !== pts) (attr.array as Float32Array).set(pts)
+        attr.needsUpdate = true
+      }
+    }
+  }
+
+  /** 今の移行 s（まだ置いていなければ NaN） */
+  get morph(): number {
+    return this.s
+  }
+
+  dispose() {
+    for (const { obj } of this.items) {
+      obj.geometry.dispose()
+      ;(obj.material as THREE.Material).dispose()
+    }
+    this.items = []
+    this.group.clear()
+  }
+}
+

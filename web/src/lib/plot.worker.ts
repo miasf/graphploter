@@ -28,6 +28,7 @@ import init, {
   fractal_defs,
   weierstrass_style,
   conformal_style,
+  linear_style,
   epicycles_style,
   ifs_style,
   ifs_shades,
@@ -83,6 +84,7 @@ import { multiLimitInfo, multiRadialInfo } from './multiLimitText'
 import { vectorLimitInfo } from './vectorLimitText'
 import { preimageLimitInfo } from './preimageLimitText'
 import { deInfoOf } from './deGlsl'
+import { parseKeys } from './linearKeys'
 
 /** 特殊関数の代理（docs/plan-performance.md の Q1）を使うか。画面の ?proxy=0 で切る（Worker の名前で渡る） */
 const PROXY = !proxyOff()
@@ -223,7 +225,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   // 流れの絵（吸引域・FTLE）の 3 次元の断面（文書 10 の SL9）は、切り口の位置で画像が変わる。覚えた解曲線を新しい位置で切り直すだけ
   // （下の project）では画像が付かないので、切り口のときは位置も入れる（2 つの状態の式は位置で頼み直されないので、今と同じ）
   const flowPos = req.flow && req.flat && req.flatSlice ? (req.flatPos ?? 0) : null
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.deep ?? null, req.deep ? (req.deepGpu ?? false) : false, req.deep ? (req.deepIter ?? true) : true, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true, req.fractalDefs ?? '']
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.linear ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.deep ?? null, req.deep ? (req.deepGpu ?? false) : false, req.deep ? (req.deepIter ?? true) : true, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true, req.fractalDefs ?? '']
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -543,6 +545,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       fractal_defs(req.fractalDefs ?? '')
       weierstrass_style(req.weierstrassPolar ?? false)
       conformal_style(req.conformal?.polar ?? false, req.conformal?.lines ?? 16)
+      // 線形写像の行の格子の間隔と「順に写す」（文書 14 の LX1。この plot の 1 回だけ効く。0 なら間隔 1）
+      linear_style(req.linear?.step ?? 0, req.linear?.staged ?? false)
       epicycles_style(req.epicyclesByK ?? false)
       boundary_style(req.boundary?.paint ?? false, req.boundary?.components ?? false, req.boundary?.probe ?? '', req.boundary?.terms ?? 0)
       integral_view_style(req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false)
@@ -949,6 +953,16 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
           }
         : undefined
     const outlineDashedTarget = r.take_outline_dashed_target()
+    // 線形写像の行（文書 14 の LX1）: 鍵・部品（動かす前の位置）・止まった文
+    const linearKeys = parseKeys(r.linear_keys())
+    const linear = linearKeys
+      ? (() => {
+          const index = r.linear_part_index()
+          const parts: { role: number; shape: number; fixed: boolean; start: number; count: number }[] = []
+          for (let i = 0; i + 4 < index.length; i += 5) parts.push({ role: index[i], shape: index[i + 1], fixed: index[i + 2] === 1, start: index[i + 3], count: index[i + 4] })
+          return { keys: linearKeys, collapse: Array.from(r.linear_collapse()), parts, points: r.take_linear_points(), texts: r.linear_texts().split('\n') }
+        })()
+      : undefined
     const g3 = r.gpu3d_glsl()
     const gpu3d = g3
       ? {
@@ -1127,6 +1141,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(extra.length > 0 ? { extra } : {}),
       ...(extraTarget.length > 0 ? { extraTarget } : {}),
       ...(locus ? { locus } : {}),
+      ...(linear ? { linear } : {}),
       positions: g.take_positions(),
       normals: g.take_normals(),
       indices: g.take_indices(),
@@ -1216,6 +1231,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
         ...(res.mesh.extraTarget ? [res.mesh.extraTarget.buffer] : []),
         ...(res.mesh.locus ? [res.mesh.locus.named.buffer, res.mesh.locus.construction.buffer, res.mesh.locus.ts.buffer, ...(res.mesh.locus.excluded ? [res.mesh.locus.excluded.buffer] : [])] : []),
         ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
+        ...(res.mesh.linear ? [res.mesh.linear.points.buffer as ArrayBuffer] : []),
         // 動きの見せ方の前もって計算した軌道（文書 3 の F5。100 万点を超えると数百 MB になるのでコピーしない）
         ...(res.mesh.fractal?.motion ? [res.mesh.fractal.motion.data.buffer as ArrayBuffer] : []),
         // 深い拡大の基準の軌道（文書 3 の K3。N = 20,000 で 1 MB ほど）

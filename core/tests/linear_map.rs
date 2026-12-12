@@ -321,3 +321,163 @@ fn analyze_is_fast() {
         assert!(per <= 0.1, "{m:?}: {per} ms");
     }
 }
+
+// ---- LX1: 写像の行 @linear(A) と基本の図 ----
+
+/// 2D 表示・表示範囲 [−3, 3]² で線形写像の行を描く（間隔 step。定義の行 defs とパラメータ params）
+fn draw(src: &str, step: f64, defs: &str, params: &[(&str, f64)]) -> graph_core::MeshResult {
+    graph_core::definitions(defs);
+    graph_core::linear_style(step, false);
+    let names: Vec<&str> = params.iter().map(|p| p.0).collect();
+    let values: Vec<f64> = params.iter().flat_map(|p| [p.1, 0.0]).collect();
+    graph_core::plot(
+        src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "", &[], &names.join(","), &values, "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+        &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない: {src}"))
+}
+
+/// 部品（役, 形, 点）
+fn drawn_parts(m: &mut graph_core::MeshResult) -> Vec<(u32, u32, Vec<[f64; 3]>)> {
+    let index = m.linear_part_index();
+    let pts = m.take_linear_points();
+    index
+        .chunks_exact(5)
+        .map(|p| {
+            let (start, n) = (p[3] as usize, p[4] as usize);
+            let v = (start..start + n).map(|k| [pts[3 * k] as f64, pts[3 * k + 1] as f64, pts[3 * k + 2] as f64]).collect();
+            (p[0], p[1], v)
+        })
+        .collect()
+}
+
+fn apply(k: &[f64], q: &[f64; 3]) -> [f64; 3] {
+    std::array::from_fn(|i| (0..3).map(|j| k[i * 3 + j] * q[j]).sum())
+}
+
+/// 役の番号（linear_map::Role）と形（Shape）
+const GRID_U: u32 = 0;
+const GRID_V: u32 = 1;
+const SQUARE: u32 = 2;
+const CIRCLE: u32 = 3;
+const LINES: u32 = 0;
+const STRIP: u32 = 1;
+const FILL: u32 = 2;
+
+#[test]
+fn linear_row_keys_and_parts() {
+    let mut m = draw("@linear(⟦2,1;1,2⟧)", 1.0, "", &[]);
+    assert!(m.kind().starts_with("線形写像 x ↦ A x（2×2）"), "{}", m.kind());
+    assert!(m.curve() && m.positions().iter().all(|v| !v.is_finite()), "本体のメッシュは空");
+    let keys = m.linear_keys();
+    assert_eq!(keys, vec![2.0, 1.0, 2.0, 1.0, 0.0, 1.0, 2.0, 0.0, 0.0, 0.0, 1.0]);
+    let k = &keys[2..11];
+    // 止まった文（種類・行列式と階数）
+    let texts = m.linear_texts();
+    let lines: Vec<&str> = texts.split('\n').collect();
+    assert_eq!(lines.len(), 4, "{texts}");
+    assert_eq!(lines[0], "対称（直交する向き (1, 1) へ 3 倍、(1, −1) へ 1 倍）");
+    assert!(lines[1].starts_with("det A = 3") && lines[1].contains("階数 2（単射・全射）"), "{}", lines[1]);
+    let parts = drawn_parts(&mut m);
+    let total: usize = parts.iter().map(|p| p.2.len()).sum();
+    assert!(total <= 2000, "点の合計 {total}");
+    // 単位正方形の縁の 4 点に鍵を掛けると (0,0), (2,1), (3,3), (1,2)
+    let edge = parts.iter().find(|p| p.0 == SQUARE && p.1 == STRIP).expect("正方形の縁");
+    let moved: Vec<[f64; 3]> = edge.2[..4].iter().map(|q| apply(k, q)).collect();
+    assert_eq!(moved, vec![[0.0, 0.0, 0.0], [2.0, 1.0, 0.0], [3.0, 3.0, 0.0], [1.0, 2.0, 0.0]]);
+    assert_eq!(edge.2[4], edge.2[0], "縁は閉じる");
+    assert!(parts.iter().any(|p| p.0 == SQUARE && p.1 == FILL && p.2.len() == 6), "塗りは三角形 2 枚");
+    // 単位円の点に鍵を掛け、A⁻¹ で戻すと単位円から 10⁻⁶ 以内
+    let circle = parts.iter().find(|p| p.0 == CIRCLE).expect("単位円");
+    assert_eq!(circle.2.len(), 129);
+    let inv = [2.0 / 3.0, -1.0 / 3.0, 0.0, -1.0 / 3.0, 2.0 / 3.0, 0.0, 0.0, 0.0, 1.0];
+    let worst = circle.2.iter().map(|q| {
+        let p = apply(&inv, &apply(k, q));
+        (p[0].hypot(p[1]) - 1.0).abs()
+    });
+    let worst = worst.fold(0.0, f64::max);
+    assert!(worst <= 1e-6, "単位円からのずれ {worst:e}");
+    // 格子: 線は全部 2 点ずつ。f = 1 なので族ごとに 7 本（x = −3, …, 3）
+    for role in [GRID_U, GRID_V] {
+        let g = parts.iter().find(|p| p.0 == role).expect("格子");
+        assert_eq!(g.1, LINES);
+        assert_eq!(g.2.len(), 14, "族 {role}: {} 点", g.2.len());
+        for seg in g.2.chunks_exact(2) {
+            let fixed = if role == GRID_U { 0 } else { 1 };
+            assert_eq!(seg[0][fixed], seg[1][fixed], "x 一定・y 一定の直線");
+            assert_eq!((seg[0][1 - fixed].abs(), seg[1][1 - fixed].abs()), (3.0, 3.0), "表示範囲の端から端まで");
+        }
+    }
+    // 基底: 原点から e₁・e₂ の線分と先の点。鍵を掛けると A の列ベクトル
+    for (role, col) in [(4, [2.0, 1.0, 0.0]), (5, [1.0, 2.0, 0.0])] {
+        let tip = parts.iter().find(|p| p.0 == role && p.1 == 3).expect("基底の先");
+        assert_eq!(apply(k, &tip.2[0]), col);
+        let line = parts.iter().find(|p| p.0 == role && p.1 == LINES).expect("基底の線");
+        assert_eq!(line.2[0], [0.0, 0.0, 0.0]);
+    }
+}
+
+/// 族ごとの格子の線の範囲（最小・最大）と本数
+fn grid_span(src: &str, step: f64) -> (f64, f64, usize, usize) {
+    let mut m = draw(src, step, "", &[]);
+    let parts = drawn_parts(&mut m);
+    let u = parts.iter().find(|p| p.0 == GRID_U).unwrap();
+    let v = parts.iter().find(|p| p.0 == GRID_V).unwrap();
+    let ys = u.2.iter().map(|p| p[1]);
+    let (lo, hi) = ys.fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), y| (a.min(y), b.max(y)));
+    (lo, hi, u.2.len() / 2, v.2.len() / 2)
+}
+
+#[test]
+fn grid_reach_and_spacing() {
+    // ¼ I は f = 4（範囲 [−12, 12]、間隔 1 で 25 本）、零行列は f = 8
+    assert_eq!(grid_span("@linear(⟦0.25,0;0,0.25⟧)", 1.0), (-12.0, 12.0, 25, 25));
+    assert_eq!(grid_span("@linear(⟦0,0;0,0⟧)", 1.0), (-24.0, 24.0, 49, 49));
+    // 縮まない行列は f = 1
+    assert_eq!(grid_span("@linear(⟦3,0;0,2⟧)", 1.0), (-3.0, 3.0, 7, 7));
+    // 間隔 0.01 でも族ごとに 200 本以下（間隔を 2 倍ずつ）。軸（0）は入る
+    let (_, _, nu, nv) = grid_span("@linear(⟦2,1;1,2⟧)", 0.01);
+    assert!(nu <= 200 && nv <= 200 && nu > 100, "{nu}, {nv}");
+    let (_, _, nu, _) = grid_span("@linear(⟦0,0;0,0⟧)", 0.01);
+    assert!(nu <= 200, "{nu}");
+    let mut m = draw("@linear(⟦2,1;1,2⟧)", 0.01, "", &[]);
+    let parts = drawn_parts(&mut m);
+    assert!(parts.iter().find(|p| p.0 == GRID_U).unwrap().2.iter().any(|p| p[0] == 0.0), "軸 x = 0 の線");
+    // 間隔 0（画面が方眼を知らない）は 1
+    assert_eq!(grid_span("@linear(⟦2,1;1,2⟧)", 0.0).2, 7);
+}
+
+#[test]
+fn linear_row_errors_and_params() {
+    use graph_core::equation::{compile_with, Space};
+    let err = |src: &str| compile_with(src, &Params::new(), &Space::standard()).err().unwrap_or_default();
+    assert!(err("@linear(⟦x,1;1,1⟧)").contains("数とパラメータだけ"), "{}", err("@linear(⟦x,1;1,1⟧)"));
+    assert_eq!(err("@linear(⟦1,2,3,4;5,6,7,8⟧)"), "線形写像の図は 2×2・3×3 の行列で描けます（今は 2×4）");
+    assert!(err("@linear(⟦1,0,0;0,1,0;0,0,1⟧)").contains("まだ描けません"));
+    // 定義した A の成分のパラメータ a が used_params に入る（a を動かすと描き直す）
+    let m = draw("@linear(A)", 1.0, "A=⟦1,a;0,1⟧", &[("a", 0.5)]);
+    assert!(m.used_params().split(',').any(|n| n == "a"), "used_params: {}", m.used_params());
+    assert_eq!(&m.linear_keys()[2..11], &[1.0, 0.5, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]);
+    // 回転した表示では描かず、説明だけ
+    let mut space = Space::standard();
+    space.rotation[0] = 0.3;
+    match compile_with("@linear(⟦2,1;1,2⟧)", &Params::new(), &space) {
+        Ok(graph_core::equation::Plot::Multi(ps)) => assert!(ps.is_empty()),
+        other => panic!("{:?}", other.map(|p| p.kind_label())),
+    }
+    assert!(graph_core::expand::kind_label().is_some_and(|k| k.contains("x, y, z を表示しているときに描けます")));
+}
+
+/// 時間: plot 1 回が 1 ms 以内（ネイティブ）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn linear_plot_is_fast() {
+    let _ = draw("@linear(⟦2,1;1,2⟧)", 1.0, "", &[]);
+    let n = 100;
+    let t = std::time::Instant::now();
+    for _ in 0..n {
+        std::hint::black_box(draw("@linear(⟦2,1;1,2⟧)", 1.0, "", &[]));
+    }
+    let per = t.elapsed().as_secs_f64() * 1e3 / n as f64;
+    assert!(per <= 1.0, "{per} ms");
+}

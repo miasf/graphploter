@@ -443,6 +443,9 @@ pub enum Plot {
     Knot(Box<crate::tube::Knot>),
     /// 等角写像の行 `z ↦ f(z)`（文書 4 の C0）。方眼の線の元の位置と移した先を返し、画面が移行の値で混ぜる
     Conformal(Box<crate::conformal::Conformal>),
+    /// 線形写像の行 `x ↦ A x`（文書 14 の LX1）。図形は部品（格子・単位正方形・単位円・基底）で、画面が鍵の行列 $K(s)$ を掛けて動かす。
+    /// `step` は格子の間隔（[`set_linear_style`]）
+    Linear { map: Box<crate::linear_map::LinearMap>, step: f64 },
     /// 周転円 `@epicycles(γ, N, τ)`（文書 4 の E1）。`curve` は $t \in [0, \tau]$ の曲線、`extra` は全体の曲線・円・腕・ペン先（NaN で区切る。薄い色で描く）
     Epicycles { curve: Vec<f32>, extra: Vec<f32>, label: String },
     /// 複素平面の図形（[`complex_plane`]）。中身は媒介変数表示 (Re f, Im f, 縦の値) で、`label` は画面に出す説明
@@ -560,6 +563,7 @@ impl Plot {
                 let grid = if c.polar { "極の格子" } else { "格子" };
                 format!("等角写像 w = {}（{grid} {} + {} 本）", c.label, c.lines + 1, c.lines + 1)
             }
+            Plot::Linear { map, .. } => format!("線形写像 x ↦ {} x（{}×{}）", map.label, map.rows, map.cols),
             Plot::System { base, eqs, cuts, .. } => {
                 let cut = if cuts.is_empty() { "" } else { "（不等式で切り取り）" };
                 match (eqs.len(), base) {
@@ -656,7 +660,8 @@ impl Plot {
                 }
                 return out;
             }
-            Plot::Arrows { .. } | Plot::Oriented { .. } | Plot::Points { .. } | Plot::Epicycles { .. } => return Vec::new(),
+            // 線形写像の行の成分のパラメータは、行列を数にしたときに報告してある（expand::note_names）
+            Plot::Arrows { .. } | Plot::Oriented { .. } | Plot::Points { .. } | Plot::Epicycles { .. } | Plot::Linear { .. } => return Vec::new(),
             Plot::Distance(d) => return d.uses.clone(),
             Plot::ComplexPlane { inner, .. } | Plot::Envelope { inner, .. } => return inner.used_params(),
             Plot::Locus(l) => return l.used_params(),
@@ -1009,6 +1014,8 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             "@menger" | "@mandelbulb" => return crate::fractal3d::distance_line(source, params),
             "@weierstrass" => return weierstrass_line(source, params, space),
             "@conformal" => return conformal_line(source, params),
+            // 線形写像の行（文書 14 の LX1）
+            "@linear" => return linear_line(source, params, space),
             "@epicycles" => return epicycles_line(source, params),
             // 軌跡（文書 6 の L2）
             "@locus" => {
@@ -3747,6 +3754,39 @@ fn conformal_line(source: &str, params: &Params) -> Result<Plot, String> {
     }
     let c = crate::conformal::build(&f, params, polar, lines as usize, label)?;
     Ok(Plot::Conformal(Box::new(c)))
+}
+
+thread_local! {
+    /// 線形写像の行の格子の間隔と「順に写す」（[`crate::linear_style`]。`plot` のたびに入れ直す）
+    static LINEAR_STYLE: std::cell::Cell<(f64, bool)> = const { std::cell::Cell::new((0.0, false)) };
+}
+
+/// 次の `plot` の線形写像の行の格子の間隔（0 以下なら 1）と「順に写す」（LX7）を決める（`lib.rs` の `linear_style`）
+pub fn set_linear_style(step: f64, staged: bool) {
+    LINEAR_STYLE.with(|p| p.set((step, staged)));
+}
+
+/// 線形写像の行 `@linear(A)`（`\vec{x}\mapsto A\vec{x}` から。文書 14 の LX1・D1）。$A$ は数とパラメータの $2 \times 2$ の行列の式。
+/// $x, y, z$ をそのまま表示しているときだけ描く（ほかは説明だけ。`Plot::Arrows` と同じ条件）
+fn linear_line(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    let usage = "線形写像の行は x ↦ A x の形（右辺は 行列 × 同じベクトル）で書いてください";
+    let (step, staged) = LINEAR_STYLE.with(|p| p.get());
+    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(usage.into()) };
+    let [a] = args.as_slice() else { return Err(usage.into()) };
+    if op != "linear" {
+        return Err(usage.into());
+    }
+    let map = crate::linear_map::from_expr(a, params, staged)?;
+    if map.rows == 3 {
+        return Err("3×3 の線形写像の図はまだ描けません（2×2 の行列で書いてください）".into());
+    }
+    if space.axes != [0, 1, 2] || space.rotation_matrix().is_some() || space.complex_coords {
+        let kind = Plot::Linear { map: Box::new(map), step }.kind_label();
+        crate::expand::set_kind(format!("{kind}（線形写像の図は、x, y, z を表示しているときに描けます）"));
+        return Ok(Plot::Multi(Vec::new()));
+    }
+    Ok(Plot::Linear { map: Box::new(map), step })
 }
 
 fn orbit_line(source: &str, params: &Params) -> Result<Plot, String> {

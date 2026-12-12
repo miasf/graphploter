@@ -7,7 +7,8 @@
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
-  import { blankMatrix, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
+  import { blankMatrix, linearRowLatex, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
+  import { LINEAR_ROW, linearTexts } from './lib/linearKeys'
   import { formatApprox } from './lib/valueText'
   import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
@@ -1339,6 +1340,8 @@
       basin: it.basin,
       ftle: it.ftle,
       conformal: it.conformal && Object.values(it.conformal).some((v) => v !== undefined) ? it.conformal : undefined,
+      // 線形写像の行（文書 14 の LX1）: 移行 s と出さない部品。既定（s = 最後・全部出す）なら残さない
+      linear: it.linear && Object.values(it.linear).some((v) => v !== undefined) ? it.linear : undefined,
       geodesic: it.geodesic,
       render: it.render && it.render !== 'auto' ? it.render : undefined,
       ranges: it.ranges,
@@ -1442,6 +1445,7 @@
       newItem(si.latex, {
         ...si,
         ...savedIntegral(si),
+        linear: savedLinear(si.linear),
         directionalLesson: si.directionalLesson && typeof si.directionalLesson === 'object'
           ? { theta: typeof si.directionalLesson.theta === 'number' && Number.isFinite(si.directionalLesson.theta) ? si.directionalLesson.theta : undefined }
           : undefined,
@@ -1538,6 +1542,16 @@
   }
 
   /** 保存した積分の図の設定のうち、正しいものだけ（壊れた・外から来た共有リンクでも、変な値を入れない） */
+  /** 線形写像の行の設定（文書 14 の LX1）: 共有リンクは外から来るので、数の形を確かめる */
+  function savedLinear(l: SavedItem['linear']): PlotItem['linear'] {
+    if (!l || typeof l !== 'object') return undefined
+    const morph = typeof l.morph === 'number' && Number.isFinite(l.morph) ? Math.max(0, l.morph) : undefined
+    const bits = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 1 << 16 ? v : undefined)
+    const path = l.path === 'straight' || l.path === 'turn' ? l.path : undefined
+    const out = { morph, hide: bits(l.hide), show: bits(l.show), path, staged: l.staged === true ? true : undefined }
+    return Object.values(out).some((v) => v !== undefined) ? out : undefined
+  }
+
   function savedIntegral(si: SavedItem): Partial<PlotItem> {
     const methods: RiemannMethod[] = ['left', 'right', 'mid', 'trap', 'simpson']
     const r = si.riemann
@@ -2962,6 +2976,8 @@
     // フラクタルの行だけが使う定義の行は、曲線・面を描かない（文書 3 の F7 の 2。使わない行には付けない: 今までと同じ依頼）
     const defName = item.def ?? sourceDefinitionName(source)
     if (defName && fractalOnly.has(defName)) req.fractalDefs = defName
+    // 線形写像の行（文書 14 の LX1）: 格子の間隔は 2D の方眼の間隔（3D は 1）。線形写像の行でなければ付けない: 今までと同じ依頼
+    if (LINEAR_ROW.test(source)) req.linear = { step: target.linearGridStep(), staged: item.linear?.staged ?? false }
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -3206,6 +3222,8 @@
       if (item.lineWidth === 3) item.lineWidth = 2
     }
     target.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? conformalMorph(mapRow) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : flattenOf(item) ?? 0))
+    // 線形写像の行（文書 14 の LX1）の移行 s（層を作る前に入れておく）
+    if (res.mesh.linear) target.setLinearMorph(item.id, linearMorph(item))
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
     // FTLE（文書 4 の B4）: ⚙ の色の帯の両端（Viewer と同じ rasterDefaults の決め方）
     if (!res.mesh.transformOnly) {
@@ -3315,7 +3333,8 @@
     // 複素平面の点は値を書く（回転・表示する座標の入れ替えで、画面の位置が値と違うときは書かない）
     const plain = space.axes.every((a, k) => a === k) && space.rotation.every((a) => a === 0)
     // 漸化式の図は種類の欄で反復数や点・辺の数を示す。描画用の補間点と区切りは数えない。
-    const size = /^@(cobweb|orbit|orbitpoints|recurrence|bifurcation)\s*\(/.test(source) || /^@surface\s*\(/.test(source)
+    // 線形写像の行（文書 14 の LX1）は本体のメッシュが空（部品は別の層）なので、点・三角形の数を出さない
+    const size = /^@(cobweb|orbit|orbitpoints|recurrence|bifurcation)\s*\(/.test(source) || /^@surface\s*\(/.test(source) || LINEAR_ROW.test(source)
       ? ''
       : /^複素平面の点/.test(res.kind) && plain && res.value
       ? '' // 値は式の行の右下に出す（V1）
@@ -3336,7 +3355,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [res.kind, size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [res.kind, ...(res.mesh.linear ? linearTexts(res.mesh.linear.texts) : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
     // どこの断面かの小さな図の粗い形（SL7）: 鍵が変わったときだけ頼む（位置・画面だけなら頼まない）
@@ -6091,6 +6110,80 @@
       if (playingConformal.length > 0) requestAnimationFrame(frame)
     }
     requestAnimationFrame(frame)
+  }
+
+  // ---- 線形写像の行（文書 14 の LX1）----
+
+  /** 線形写像の行の移行 s（無ければ 1 = 最後まで写した絵。LX1 では段は 1 つ） */
+  function linearMorph(item: PlotItem): number {
+    return Math.min(1, Math.max(0, item.linear?.morph ?? 1))
+  }
+
+  /** 線形写像の行の移行 s を変える（層の頂点を K(s) で作り直すだけ。計算し直さない） */
+  function setLinearMorph(item: PlotItem, s: number) {
+    const v = Math.min(1, Math.max(0, s))
+    item.linear = { ...item.linear, morph: v >= 1 ? undefined : v }
+    viewerFor(item.id)?.setLinearMorph(item.id, v)
+  }
+
+  /** 線形写像の行の部品のチェック（bits の役を出す・出さない。計算し直さない） */
+  function setLinearHidden(item: PlotItem, bits: number, shown: boolean) {
+    const hide = shown ? (item.linear?.hide ?? 0) & ~bits : (item.linear?.hide ?? 0) | bits
+    item.linear = { ...item.linear, hide: hide === 0 ? undefined : hide }
+    viewerFor(item.id)?.setLinearHidden(item.id, hide)
+  }
+
+  /** 移行を再生している線形写像の行 */
+  let playingLinear = $state<number[]>([])
+
+  /** 線形写像の行の移行の再生（1 まで動かして止まる。1 にいるときは 0 から。写像の行の ▶ と同じ速さ） */
+  function togglePlayLinear(item: PlotItem) {
+    if (playingLinear.includes(item.id)) {
+      playingLinear = playingLinear.filter((x) => x !== item.id)
+      return
+    }
+    if (linearMorph(item) >= 1) setLinearMorph(item, 0)
+    playingLinear = [...playingLinear, item.id]
+    if (playingLinear.length > 1) return
+    let last = performance.now()
+    const frame = (now: number) => {
+      if (playingLinear.length === 0) return
+      const dt = Math.min(0.1, (now - last) / 1000)
+      last = now
+      for (const id of playingLinear) {
+        const it = items.find((x) => x.id === id)
+        if (!it) {
+          playingLinear = playingLinear.filter((x) => x !== id)
+          continue
+        }
+        const v = Math.min(1, linearMorph(it) + dt / PARAM_PLAY_SECONDS)
+        setLinearMorph(it, v)
+        if (v >= 1) playingLinear = playingLinear.filter((x) => x !== id)
+      }
+      if (playingLinear.length > 0) requestAnimationFrame(frame)
+    }
+    requestAnimationFrame(frame)
+  }
+
+  /**
+   * 行列の定義の行（2×2）の ⚙「線形写像の図を足す」: すぐ下に \vec{x}\mapsto A\vec{x} の行を足す（D1）。
+   * 同じ行がもうあれば、足さずにその行へ移る（設定を閉じて、その行を見える所へ）
+   */
+  async function addLinearRow(item: PlotItem) {
+    const m = matrixDefinition(item.latex)
+    if (!m) return
+    const latex = linearRowLatex(m.name)
+    const same = items.find((it) => it !== item && it.latex.replace(/\s+/g, '') === latex.replace(/\s+/g, ''))
+    for (const row of items) row.showSettings = false
+    let row = same
+    if (!row) {
+      const k = items.indexOf(item) + 1
+      items.splice(k, 0, newItem(latex, { folder: item.folder }))
+      row = items[k]
+      schedule(row, 0)
+    }
+    await tick()
+    listEl?.querySelector<HTMLElement>(`li[data-item-id="${row.id}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
   }
 
   /**
@@ -9229,6 +9322,11 @@
             onConformalMorph={(s) => setConformalMorph(item, s)}
             onPlayConformal={() => togglePlayConformal(item)}
             playingConformal={playingConformal.includes(item.id)}
+            onLinearMorph={(s) => setLinearMorph(item, s)}
+            onPlayLinear={() => togglePlayLinear(item)}
+            playingLinear={playingLinear.includes(item.id)}
+            onLinearHidden={(bits, shown) => setLinearHidden(item, bits, shown)}
+            onLinearRow={() => addLinearRow(item)}
             onGeodesic={(g) => setGeodesic(item, g)}
             onSetDims={(n) => { if (n > space.dims) setLayout(resizeSpace(space, n)) }}
           onLineWidth={(w) => setLineWidth(item, w)}
