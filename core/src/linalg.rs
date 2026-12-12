@@ -89,6 +89,17 @@ pub enum RankHow {
     Approx(f64, f64),
 }
 
+/// 特異値分解 A = U Σ Vᵀ（[`Matrix::svd`]。文書 14 の LX0）
+#[derive(Debug, Clone, PartialEq)]
+pub struct Svd {
+    /// 行 × 行の直交行列（列が uᵢ）
+    pub u: Matrix,
+    /// 特異値（大きい順。min(行, 列) 個。0 以上）
+    pub s: Vec<f64>,
+    /// 列 × 列の直交行列（列が vᵢ）
+    pub v: Matrix,
+}
+
 /// 数値の階数で 0 とみなす特異値の比（最大の特異値に対して）
 pub const RANK_TOL: f64 = 1e-9;
 
@@ -278,16 +289,29 @@ impl Matrix {
         Some(Reduced { rref: Matrix::new(m, n, a.iter().map(|x| x.f()).collect()), pivots })
     }
 
-    /// 特異値（片側ヤコビ法。大きい順に、列の数だけ。列が行より多ければ、余りは 0 に近い値）
+    /// 特異値（大きい順に min(行, 列) 個。[`Self::svd`] の σ）
     pub fn singular_values(&self) -> Vec<f64> {
+        self.svd().s
+    }
+
+    /// 特異値分解 A = U Σ Vᵀ（文書 14 の LX0）。片側ヤコビ法: A の列を右から回して直交させ、回した回転を V にためる。
+    /// σᵢ = 回した後の列の長さ。σᵢ > 0 の列は uᵢ = A vᵢ / σᵢ、残りの u は直交する向きを足して埋める。
+    /// 列が行より多い行列は、転置を分解して U と V を入れ替える。
+    /// 向きは、vᵢ の絶対値の最大の成分が正になるようにそろえる（uᵢ も一緒に反転）
+    pub fn svd(&self) -> Svd {
         let (m, n) = (self.rows, self.cols);
-        let mut u: Vec<Vec<f64>> = (0..n).map(|j| (0..m).map(|i| self.at(i, j)).collect()).collect();
+        if m < n {
+            let t = self.transpose().svd();
+            return Svd { u: t.v, s: t.s, v: t.u };
+        }
+        let mut w: Vec<Vec<f64>> = (0..n).map(|j| (0..m).map(|i| self.at(i, j)).collect()).collect();
+        let mut v: Vec<Vec<f64>> = (0..n).map(|j| (0..n).map(|i| (i == j) as u8 as f64).collect()).collect();
         let dot = |a: &[f64], b: &[f64]| a.iter().zip(b).map(|(x, y)| x * y).sum::<f64>();
         for _ in 0..60 {
             let mut rotated = false;
             for p in 0..n {
                 for q in p + 1..n {
-                    let (alpha, beta, gamma) = (dot(&u[p], &u[p]), dot(&u[q], &u[q]), dot(&u[p], &u[q]));
+                    let (alpha, beta, gamma) = (dot(&w[p], &w[p]), dot(&w[q], &w[q]), dot(&w[p], &w[q]));
                     if gamma == 0.0 || gamma.abs() <= 1e-15 * (alpha * beta).sqrt() {
                         continue;
                     }
@@ -296,10 +320,12 @@ impl Matrix {
                     let t = zeta.signum() / (zeta.abs() + (1.0 + zeta * zeta).sqrt());
                     let c = 1.0 / (1.0 + t * t).sqrt();
                     let s = c * t;
-                    for i in 0..m {
-                        let (x, y) = (u[p][i], u[q][i]);
-                        u[p][i] = c * x - s * y;
-                        u[q][i] = s * x + c * y;
+                    for col in [&mut w, &mut v] {
+                        for i in 0..col[p].len() {
+                            let (x, y) = (col[p][i], col[q][i]);
+                            col[p][i] = c * x - s * y;
+                            col[q][i] = s * x + c * y;
+                        }
                     }
                 }
             }
@@ -307,9 +333,45 @@ impl Matrix {
                 break;
             }
         }
-        let mut sv: Vec<f64> = u.iter().map(|v| dot(v, v).sqrt()).collect();
-        sv.sort_by(|a, b| b.total_cmp(a));
-        sv
+        let norms: Vec<f64> = w.iter().map(|c| dot(c, c).sqrt()).collect();
+        let mut order: Vec<usize> = (0..n).collect();
+        order.sort_by(|&a, &b| norms[b].total_cmp(&norms[a]));
+        let s: Vec<f64> = order.iter().map(|&k| norms[k]).collect();
+        let top = s.first().copied().unwrap_or(0.0);
+        let mut vs: Vec<Vec<f64>> = order.iter().map(|&k| v[k].clone()).collect();
+        // σ が丸め誤差の程度の列は、A v / σ の向きが当てにならないので、直交する向きで埋める（置き換えの誤差は 2σ 以下）
+        let mut us: Vec<Vec<f64>> = Vec::new();
+        for (i, &k) in order.iter().enumerate() {
+            if !(s[i] > f64::EPSILON * top && s[i].is_finite()) {
+                break;
+            }
+            us.push(w[k].iter().map(|x| x / s[i]).collect());
+        }
+        let r = us.len();
+        // 向きをそろえる
+        for i in 0..n {
+            let big = vs[i].iter().copied().fold(0.0f64, |b, x| if x.abs() > b.abs() { x } else { b });
+            if big < 0.0 {
+                vs[i].iter_mut().for_each(|x| *x = -*x);
+                if i < r {
+                    us[i].iter_mut().for_each(|x| *x = -*x);
+                }
+            }
+        }
+        let mut cand = us;
+        cand.extend((0..m).map(|j| (0..m).map(|i| (i == j) as u8 as f64).collect::<Vec<f64>>()));
+        let mut us = orthonormalize(cand);
+        us.truncate(m);
+        let cols_to = |cs: &[Vec<f64>], k: usize| -> Matrix {
+            let mut a = vec![0.0; k * k];
+            for (j, c) in cs.iter().enumerate().take(k) {
+                for i in 0..k {
+                    a[i * k + j] = c[i];
+                }
+            }
+            Matrix::new(k, k, a)
+        };
+        Svd { u: cols_to(&us, m), s, v: cols_to(&vs, n) }
     }
 
     /// ker・Im・rank の掃き出しと、階数の決め方（#124）。成分が有限桁の小数なら有理数で正確に。そうでなければ特異値
@@ -501,6 +563,12 @@ impl Matrix {
             if change <= 1e-15 * bound {
                 break;
             }
+            // 全部の根で、多項式の値が丸め誤差の程度（8nε Σ|cₖ||z|ᵏ 以下）になったら止める。重根のまわりでは
+            // 一歩が丸め誤差の雑音で決まり、上の条件を満たさないまま 2000 回回っていた（文書 14 の LX0。3 × 3 の重根で 0.14 ms）
+            let noise = |zi: C| 8.0 * n as f64 * f64::EPSILON * c.iter().rev().fold(0.0, |acc, &k| acc * zi.norm() + k.abs());
+            if z.iter().all(|&zi| eval(zi).norm() <= noise(zi)) {
+                break;
+            }
         }
         // 近い根をまとめる（重根は 1e−5 くらいまでしか合わないので、平均をとる）
         let tol = 1e-4 * scale.max(1.0);
@@ -512,6 +580,32 @@ impl Matrix {
                     *k += 1;
                 }
                 None => groups.push((r, 1)),
+            }
+        }
+        // k 重の根のまとまりは、平均を (k − 1) 回微分した多項式のニュートン法で磨く（k 重の根は、そこでは単根）。
+        // 平均は丸め誤差の雑音で 10⁻⁶ くらいずれる（上の止め方では虚部が残り、1 の 3 重根が実数でなくなる）
+        for (g, k) in groups.iter_mut().filter(|(_, k)| *k > 1) {
+            let mut d = c.clone();
+            for _ in 1..*k {
+                d = (1..d.len()).map(|i| i as f64 * d[i]).collect();
+            }
+            let dd: Vec<f64> = (1..d.len()).map(|i| i as f64 * d[i]).collect();
+            let at = |p: &[f64], z: C| p.iter().rev().fold(C::new(0.0, 0.0), |acc, &x| acc * z + x);
+            let start = *g / *k as f64;
+            let mut m = start;
+            for _ in 0..30 {
+                let den = at(&dd, m);
+                if den.norm() == 0.0 {
+                    break;
+                }
+                let step = at(&d, m) / den;
+                m -= step;
+                if step.norm() <= 4.0 * f64::EPSILON * m.norm().max(1e-300) {
+                    break;
+                }
+            }
+            if m.re.is_finite() && m.im.is_finite() && (m - start).norm() < tol {
+                *g = m * *k as f64;
             }
         }
         let snap = |v: f64| -> f64 {

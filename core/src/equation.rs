@@ -1351,26 +1351,6 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
             None => None,
         })
     };
-    // det A の値の書き方（#123）。成分が有限桁の小数なら正確な値。そうでなければ（√2・π・スライダーの値など）、
-    // 丸め誤差の見積もりより小さい値を「= 0」と言い切らない
-    // (「= −1」・「≈ 0」, 説明に足す文)
-    let det_text = |m: &Matrix, v: f64| -> (String, String) {
-        if m.rows != m.cols {
-            return (format!("= {}", format_number(v)), String::new());
-        }
-        // 0 でない小さい値を、有効 6 桁で「0」と書かない（10⁻¹² は 1×10⁻¹²）
-        let text = |v: f64| if v != 0.0 && v.abs() < 1e-4 { format_number_short(v.abs()).replace(".0×", "×").to_string() } else { format_number(v) };
-        let signed = |v: f64| if v < 0.0 && v.abs() < 1e-4 { format!("−{}", text(v)) } else { text(v) };
-        if let Some(exact) = crate::linalg::exact_det(&m.a, m.rows) {
-            return (format!("= {}", signed(exact)), String::new());
-        }
-        let bound = crate::linalg::det_rounding(&m.a, m.rows);
-        if v.abs() <= bound {
-            (format!("≈ {}", format_number(v)), format!("丸め誤差の見積もり {} より小さく、0 かどうかは確かめられない。", format_number_short(bound)))
-        } else {
-            (format!("= {}", signed(v)), String::new())
-        }
-    };
     // tr A・det A・rank A などだけの行: 値を説明に出す（図形は今までどおり、高さがその値の平面）
     if let Expr::Op { op, args } = expr {
         if def.is_none() && args.len() == 1 && matches!(op.as_str(), "tr" | "det" | "rank" | "dim" | "norm" | "angle" | "dot") {
@@ -1515,6 +1495,27 @@ fn matrix_line(source: &str, params: &Params, space: &Space) -> Result<Option<Pl
     }
 }
 
+/// det A の値の書き方（#123）。成分が有限桁の小数なら正確な値。そうでなければ（√2・π・スライダーの値など）、
+/// 丸め誤差の見積もりより小さい値を「= 0」と言い切らない。
+/// (「= −1」・「≈ 0」, 説明に足す文)。線形写像の行（文書 14 の LX0。`linear_map::texts`）も同じ書き方
+pub(crate) fn det_text(m: &crate::linalg::Matrix, v: f64) -> (String, String) {
+    if m.rows != m.cols {
+        return (format!("= {}", format_number(v)), String::new());
+    }
+    // 0 でない小さい値を、有効 6 桁で「0」と書かない（10⁻¹² は 1×10⁻¹²）
+    let text = |v: f64| if v != 0.0 && v.abs() < 1e-4 { format_number_short(v.abs()).replace(".0×", "×").to_string() } else { format_number(v) };
+    let signed = |v: f64| if v < 0.0 && v.abs() < 1e-4 { format!("−{}", text(v)) } else { text(v) };
+    if let Some(exact) = crate::linalg::exact_det(&m.a, m.rows) {
+        return (format!("= {}", signed(exact)), String::new());
+    }
+    let bound = crate::linalg::det_rounding(&m.a, m.rows);
+    if v.abs() <= bound {
+        (format!("≈ {}", format_number(v)), format!("丸め誤差の見積もり {} より小さく、0 かどうかは確かめられない。", format_number_short(bound)))
+    } else {
+        (format!("= {}", signed(v)), String::new())
+    }
+}
+
 /// 誤差の大きさなど、小さいかもしれない正の数を、有効 2 桁で書く（2.2×10⁻⁸）
 fn format_number_short(v: f64) -> String {
     if !(v.is_finite() && v > 0.0) || (1e-3..1e6).contains(&v) {
@@ -1527,7 +1528,7 @@ fn format_number_short(v: f64) -> String {
 }
 
 /// 数を、説明に出す短い文字列にする（整数はそのまま、ほかは有効 6 桁）
-fn format_number(v: f64) -> String {
+pub(crate) fn format_number(v: f64) -> String {
     if v.is_finite() && (v - v.round()).abs() < 1e-9 * v.abs().max(1.0) && v.abs() < 1e15 {
         format!("{}", v.round() as i64).replace('-', "−")
     } else {
@@ -1599,7 +1600,7 @@ fn eigen(label: &str, m: &crate::linalg::Matrix, params: &Params, space: &Space)
 }
 
 /// 行列の引数の呼び名（名前ならその名前、A − 3I のような式なら括弧で囲んだ式、そのほかは A）
-fn matrix_label(e: &Expr) -> String {
+pub(crate) fn matrix_label(e: &Expr) -> String {
     fn text(e: &Expr) -> Option<String> {
         Some(match e {
             Expr::Var(n) => n.strip_prefix("vec_").unwrap_or(n).to_string(),
@@ -1621,7 +1622,7 @@ fn matrix_label(e: &Expr) -> String {
 
 /// ベクトルを見やすくする: 成分が小さい整数の比なら、その整数にする（公約数で割る）。そうでなければ、絶対値の最大の成分を 1 にする。
 /// 向きは、最初の 0 でない成分が正になるようにそろえる
-fn nice_vector(v: &[f64]) -> Vec<f64> {
+pub(crate) fn nice_vector(v: &[f64]) -> Vec<f64> {
     let max = v.iter().fold(0.0f64, |m, x| m.max(x.abs()));
     if max == 0.0 {
         return v.to_vec();
@@ -1648,12 +1649,12 @@ fn gcd(a: i64, b: i64) -> i64 {
 }
 
 /// ベクトルの見せ方 (−2, 1)
-fn vector_text(v: &[f64]) -> String {
+pub(crate) fn vector_text(v: &[f64]) -> String {
     format!("({})", v.iter().map(|x| format_number(*x)).collect::<Vec<_>>().join(", "))
 }
 
 /// 1 次式 = 0 の見せ方（x + 2y = 0・−2x + z = 0）。names は座標の名前
-fn equation_text(c: &[f64], names: &[String]) -> String {
+pub(crate) fn equation_text(c: &[f64], names: &[String]) -> String {
     let mut s = String::new();
     for (x, n) in c.iter().zip(names) {
         if x.abs() < 1e-12 {
@@ -1694,7 +1695,7 @@ fn subspace_formula(name: &str, m: &crate::linalg::Matrix, ker: bool) -> String 
 }
 
 /// 数値の階数で、丸め誤差より大きい特異値を 0 とみなしたときの説明（#124。それ以外は空）
-fn rank_note(m: &crate::linalg::Matrix) -> String {
+pub(crate) fn rank_note(m: &crate::linalg::Matrix) -> String {
     match m.reduce_judged().1 {
         crate::linalg::RankHow::Approx(zero, top) => format!(
             "数値の階数。特異値 {} が最大（{}）の 10⁻⁹ 倍以下なので 0 とみなした",

@@ -44,6 +44,7 @@ pub mod gpu2d;
 pub mod interval;
 pub mod linalg;
 pub mod linear_kind;
+pub mod linear_map;
 pub mod mesh;
 pub mod origin;
 pub mod ode;
