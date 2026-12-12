@@ -120,6 +120,9 @@ export interface FractalUniforms extends PaintUniforms {
    * 画像の左下 (x₀, y₀) は uQShift（GPU には送らない。gpu2dMesh が画素の座標から f64 で引いてから uQ0 に入れる。文書 3 の K1）
    */
   uNuTex: { value: THREE.Texture | null }
+  uFallback: { value: THREE.Texture | null }
+  uFallbackRect: { value: THREE.Vector4 }
+  uProgressive: { value: boolean }
   uTexRect: { value: THREE.Vector4 }
   uTexSize: { value: THREE.Vector2 }
   uQShift: { value: [number, number] }
@@ -161,13 +164,25 @@ uniform float uDegree;
 uniform sampler2D uNuTex;
 uniform vec4 uTexRect;
 uniform vec2 uTexSize;
-// 予備の画像（CPU の基準の実装の ν）の、点 q を含む画素の値。画像の外は −2（塗らない）
+uniform sampler2D uFallback;
+uniform vec4 uFallbackRect;
+uniform bool uProgressive;
+
+// 前の絵も同じ画素位置から引く。範囲外・未計算は −2。
+float readNu(sampler2D img, vec4 bounds, vec2 q) {
+  vec2 t = (q - bounds.xy) / bounds.zw;
+  if (t.x < 0.0 || t.y < 0.0 || t.x >= 1.0 || t.y >= 1.0) return -2.0;
+  ivec2 size = textureSize(img, 0);
+  return texelFetch(img, min(ivec2(t * vec2(size)), size - 1), 0).r;
+}
 vec2 fEscape(vec2 q) {
-  vec2 t = (q - uTexRect.xy) / uTexRect.zw;
-  if (t.x < 0.0 || t.y < 0.0 || t.x >= 1.0 || t.y >= 1.0) return vec2(-2.0);
-  ivec2 p = ivec2(min(t * uTexSize, uTexSize - 1.0));
-  float nu = texelFetch(uNuTex, p, 0).r;
-  // −2 はまだ計算していない画素（深い拡大の GPU。文書 3 の K3）: 塗らない
+  float nu = readNu(uNuTex, uTexRect, q);
+  if (nu < -1.5 && uProgressive) {
+    if (uFallbackRect.z != 0.0 && uFallbackRect.w != 0.0)
+      nu = readNu(uFallback, uFallbackRect, q);
+    // 表示だけに使う仮の色。計算状態や保存画像には書き込まない。
+    if (nu < -1.5) nu = -1.0;
+  }
   if (nu < -1.5) return vec2(-2.0);
   return nu < 0.0 ? vec2(-1.0) : vec2(floor(nu), nu);
 }
@@ -348,6 +363,9 @@ export function fractalMaterial(info: FractalInfo, julia = false, paint = false)
     uInside: { value: new THREE.Color(FRACTAL_DEFAULTS.inside) },
     uSamples: { value: 4 },
     uNuTex: { value: null },
+    uFallback: { value: null },
+    uFallbackRect: { value: new THREE.Vector4() },
+    uProgressive: { value: false },
     uTexRect: { value: new THREE.Vector4(0, 0, 1, 1) },
     uTexSize: { value: new THREE.Vector2(1, 1) },
     uQShift: { value: [0, 0] },

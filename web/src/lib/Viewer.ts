@@ -389,15 +389,11 @@ type FractalLayer = {
   key: string
   ready: boolean
   /**
-   * 深い拡大を GPU の摂動法で描く（文書 3 の K3。deepGpu.ts）と、まだの画素の下に薄く見せる前の絵の四角形（同じ材質の別の 1 枚）。
    * shown は ⚙ の表示（深い拡大の層は、まだ絵が無い間は隠すので、設定を覚えておく）
    */
   deep?: DeepGpu
-  old?: THREE.Mesh
   shown?: boolean
 }
-/** 深い拡大の前の絵の材質（K3）に写さない uniform（画像とその置き方。それ以外の見た目は今の層と同じに） */
-const DEEP_OWN_UNIFORMS = new Set(['uNuTex', 'uTexRect', 'uTexSize', 'uQShift', 'uQ0', 'uC', 'uDx', 'uDy', 'uRatio'])
 /**
  * 反復の写像で動かす点の群（文書 3 の F5。iterateMaterial.ts）。点は頂点のバッファを持たず、頂点の番号から始めの点を作る（描く数は drawRange）。
  * fixed は GLSL に移せない式の、前もって計算した軌道の範囲と数（GPU の道では null: ⚙ の値か、表示範囲に入る最大の正方形）
@@ -3252,7 +3248,6 @@ export class Viewer {
     for (const g of [...this.gpu2d.values(), ...this.fractals.values()]) {
       if (g.key === key) continue
       setGpu2dRect(g.mesh, d)
-      if ('old' in g && g.old) setGpu2dRect(g.old, d)
       g.key = key
     }
     this.dirty = true
@@ -5568,13 +5563,12 @@ export class Viewer {
     if (old && !needsNewFractalMaterial(old, info) && (old.paint ?? false) === paint) {
       if (old.key !== key) {
         setGpu2dRect(old.mesh, d)
-        if (old.old) setGpu2dRect(old.old, d)
         old.key = key
       }
       // 敷き詰め（文書 3 の Y1）は p・q・a・模型の uniform だけ
       if (info.kind === 'tiling') setTilingUniforms(old.mat.uniforms as TilingUniforms, info)
       else setFractalUniforms(old.mat.uniforms as FractalUniforms, info)
-      this.syncDeep(old, info, d)
+      this.syncDeep(old, info)
       this.dirty = true
       return
     }
@@ -5595,7 +5589,7 @@ export class Viewer {
     const layer: FractalLayer = { mesh: m, mat, glsl: info.glsl, kind: info.kind, tex: fractalTex(info), paint, key, ready: false, shown: m.visible }
     this.fractals.set(id, layer)
     this.sceneChanged = true
-    this.syncDeep(layer, info, d)
+    this.syncDeep(layer, info)
     // 組み立ては裏で（KHR_parallel_shader_compile）。終わったらシーンに入れる
     const show = () => {
       if (this.fractals.get(id) !== layer) return
@@ -5669,7 +5663,7 @@ export class Viewer {
   }
 
   /** 届いた図に深い拡大の材料があれば、GPU の層を作る・材料を入れ替える（無ければ捨てる） */
-  private syncDeep(layer: FractalLayer, info: FractalInfo, d: { xmin: number; xmax: number; ymin: number; ymax: number }) {
+  private syncDeep(layer: FractalLayer, info: FractalInfo) {
     // 深い拡大の材料か、ふつうの画面で少しずつ描く図（計算エンジンの GLSL で z を回す）
     const src = info.deep ?? (info.progressive ? { plain: true as const, glsl: info.glsl, values: info.values } : null)
     if (!src) {
@@ -5683,13 +5677,6 @@ export class Viewer {
         this.onDeepProgress?.(this.deepStats())
       }
       layer.deep = deep
-      // 未計算の画素は前の絵を元の色で表示し、計算できた画素から上に重ねる。
-      const oldMat = fractalMaterial(info)
-      const om = gpu2dMesh(oldMat, d)
-      om.renderOrder = -11
-      om.visible = false
-      layer.old = om
-      this.root.add(om)
       layer.mesh.visible = false
     }
     layer.deep.setSource(src, { maxIter: info.maxIter, radius: info.radius, degree: info.degree })
@@ -5699,15 +5686,11 @@ export class Viewer {
   private dropDeep(layer: FractalLayer) {
     if (!layer.deep) return
     // 状態のテクスチャは DeepGpu のもの（材質の後片付けで捨てない）
-    ;(layer.mat.uniforms as FractalUniforms).uNuTex.value = null
+    const u = layer.mat.uniforms as FractalUniforms
+    u.uNuTex.value = u.uFallback.value = null
+    u.uProgressive.value = false
     layer.deep.dispose()
     layer.deep = undefined
-    if (layer.old) {
-      this.root.remove(layer.old)
-      layer.old.geometry.dispose()
-      ;(layer.old.material as THREE.Material).dispose()
-      layer.old = undefined
-    }
     layer.mesh.visible = layer.shown !== false
     this.onDeepProgress?.(this.deepStats())
     this.dirty = true
@@ -5741,30 +5724,25 @@ export class Viewer {
     if (!this.flat) return
     for (const f of this.fractals.values()) {
       const deep = f.deep
-      if (!deep || f.shown === false) {
-        if (f.old) f.old.visible = false
-        continue
-      }
+      if (!deep || f.shown === false) continue
       const map = this.deepPixelMap(f)
       if (map) deep.step(map, undefined, this.camMoving || this.busy)
       const u = f.mat.uniforms as FractalUniforms
-      const put = (v: FractalUniforms, img: { tex: THREE.Texture; rect: { x0: number; y0: number; sx: number; sy: number; w: number; h: number } }) => {
-        v.uNuTex.value = img.tex
-        v.uTexRect.value.set(0, 0, img.rect.w * img.rect.sx, img.rect.h * img.rect.sy)
-        v.uTexSize.value.set(img.rect.w, img.rect.h)
-        v.uQShift.value = [img.rect.x0, img.rect.y0]
-      }
       const now = deep.now()
-      if (now) put(u, now)
       f.mesh.visible = !!now
+      if (!now) continue
+      const r = now.rect
+      u.uNuTex.value = now.tex
+      u.uTexRect.value.set(0, 0, r.w * r.sx, r.h * r.sy)
+      u.uTexSize.value.set(r.w, r.h)
+      u.uQShift.value = [r.x0, r.y0]
+      u.uProgressive.value = true
       const prev = deep.previous()
-      if (f.old) {
-        const ou = (f.old.material as THREE.ShaderMaterial).uniforms as FractalUniforms
-        // 見た目（色の周期・ずれ・内側の色など。F8 で増える分も）は今の層の材質と同じに
-        for (const k of Object.keys(u)) if (!DEEP_OWN_UNIFORMS.has(k) && ou[k]) ou[k].value = u[k].value
-        if (prev) put(ou, prev)
-        f.old.visible = !!prev
-      }
+      u.uFallback.value = prev?.tex ?? null
+      const p = prev?.rect
+      // 2 枚とも同じ原点から測る。原点の差は CPU の倍精度で求める。
+      if (p) u.uFallbackRect.value.set(p.x0 - r.x0, p.y0 - r.y0, p.w * p.sx, p.h * p.sy)
+      else u.uFallbackRect.value.set(0, 0, 0, 0)
     }
   }
 

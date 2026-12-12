@@ -69,7 +69,7 @@ export const DEEP_ORBIT_WIDTH = 4096
 export const DEEP_CHUNK_MAX = 2000
 export const DEEP_FRAME_MS = 30
 const PREVIEW_INTERVAL_MS = 64
-const PREVIEW_CHUNK = 64
+const PREVIEW_CHUNK = 192
 /** リベースの回数がこれを超えた画素は、?debug=1 で赤く塗って数える */
 export const DEEP_REBASE_RED = 1000
 /** 進み具合を数える区画の数（横・縦） */
@@ -776,9 +776,15 @@ export class DeepGpu {
     return { ...this.stats }
   }
 
+  private preferSaved() {
+    return this.coarse && this.oldRect && this.rect &&
+      Math.abs(this.oldRect.sx) <= Math.abs(this.rect.sx) &&
+      Math.abs(this.oldRect.sy) <= Math.abs(this.rect.sy)
+  }
+
   /** 前面の画像。操作中は保存した原寸画像を優先する */
   now(): { tex: THREE.Texture; rect: DeepRect } | null {
-    if (this.coarse && this.oldRect) return { tex: this.old[this.oldCur].texture, rect: this.oldRect }
+    if (this.oldRect && this.preferSaved()) return { tex: this.old[this.oldCur].texture, rect: this.oldRect }
     return this.currentImage()
   }
 
@@ -788,7 +794,7 @@ export class DeepGpu {
 
   /** 背面の画像。操作中は仮画像で空白を補う */
   previous(): { tex: THREE.Texture; rect: DeepRect } | null {
-    if (this.coarse && this.oldRect) return this.currentImage()
+    if (this.preferSaved()) return this.currentImage()
     return this.oldRect ? { tex: this.old[this.oldCur].texture, rect: this.oldRect } : null
   }
 
@@ -883,7 +889,8 @@ export class DeepGpu {
     if (!src || !this.compute || !this.computeReady || (!plain && !this.orbitTex) || map.w < 1 || map.h < 1) return
     // 前の絵が届かない範囲は、停止直後でも小さい画像を先に 1 回描く。
     const view = rectOf(map)
-    if (preview && this.map && !this.coarse && this.started && this.stats.done && this.rect && coversRect(this.rect, view)) {
+    if (preview && this.map && !this.coarse && this.started && this.stats.done && this.rect && coversRect(this.rect, view) &&
+        (this.same(this.map, map) || zoomingIn(this.map, map))) {
       this.deferred = !this.same(this.map, map)
       return
     }
