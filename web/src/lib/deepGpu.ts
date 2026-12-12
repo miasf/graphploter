@@ -703,6 +703,26 @@ export class DeepGpu {
 
   /** 新しい材料（新しい中心の軌道・回数の上限・脱出半径）。差の式の GLSL が変わったときだけ描き方を組み立て直す */
   setSource(src: DeepSource | PlainSource, params: Params) {
+    const old = this.src
+    // 表示範囲の更新だけでも同じ軌道が再送される。基準点の置き直し後は再利用しない。
+    let resume = false
+    if (this.playing && this.map && old && !('plain' in old) && !('plain' in src) && this.toSrc.a === 1 &&
+        this.toSrc.b[0] === 0 && this.toSrc.b[1] === 0 &&
+        params.maxIter >= this.params.maxIter && params.degree === this.params.degree && params.radius === this.params.radius &&
+        old.glsl === src.glsl && old.len <= src.len && old.cut === src.cut &&
+        old.scale[0] === src.scale[0] && old.scale[1] === src.scale[1] &&
+        old.nBeta === src.nBeta && old.nSigma === src.nSigma && old.coefs.length === src.coefs.length &&
+        old.coefs.every((v, i) => v === src.coefs[i])) {
+      // 1 点は RGBA × 3。末尾の行合わせの 0 は比較に含めない。
+      const sameLimit = params.maxIter === this.params.maxIter && old.len === src.len
+      const count = sameLimit ? old.len : Math.min(old.len, this.stats.iterations + 1)
+      const prefix = old.orbit.subarray(0, count * 12)
+      if (prefix.length === count * 12 && prefix.every((v, i) => v === src.orbit[i])) {
+        if (sameLimit) return
+        // 旧上限や軌道末端で終了した点がまだなければ、N の増加後も反復を続行できる。
+        resume = this.playing && !this.stats.done && this.stats.iterations < Math.min(old.len - 1, this.params.maxIter)
+      }
+    }
     this.src = src
     this.params = { ...params }
     this.toSrc = { a: 1, b: [0, 0] }
@@ -760,7 +780,7 @@ export class DeepGpu {
     u.uBeta.value = src.nBeta > 0 ? src.coefs.slice(0, 2 * src.nBeta) : new Float32Array(2)
     u.uSigma.value = src.nSigma > 0 ? src.coefs.slice(2 * src.nBeta, 2 * (src.nBeta + src.nSigma)) : new Float32Array(2)
     // 新しい軌道で描き直し、未計算の画素には前の絵を使う。
-    this.map = null
+    if (!resume) this.map = null
   }
 
   /** 画面の座標の置き直し（深い拡大の中心を作り直した。文書 3 の K1 の rebaseFlat）: 点 p ↦ (p − c)·f + t */
@@ -773,6 +793,7 @@ export class DeepGpu {
       const [x0, y0] = rebasePoint([r.x0, r.y0], rb)
       return { ...r, x0, y0, sx: r.sx * rb.f, sy: r.sy * rb.f }
     }
+    this.playbackWidth *= rb.f
     this.oldRect = mapRect(this.oldRect)
     this.rect = mapRect(this.rect)
     if (this.map) {
@@ -789,6 +810,20 @@ export class DeepGpu {
   /** 様子（確かめる用） */
   info(): DeepStats {
     return { ...this.stats }
+  }
+
+  // 再生開始時、または最後に完成した画面の幅。軌道の差し替えで進み過ぎないようにする。
+  private playbackWidth = 0
+  private playbackRate = 1
+  private playing = false
+
+  // 再生だけを減速する。計算中の絵を 3 倍まで引き伸ばして破棄する前に、
+  // 同じ座標で残りの反復を進める。手動操作と非対応の層は待たせない。
+  playbackSpeed(width: number): number {
+    if (!this.playing || !this.playbackWidth || !(width > 0)) return 1
+    const scale = this.playbackWidth / width
+    if (scale >= 2 && !this.stats.done) return 0
+    return this.playbackRate * Math.max(0.2, Math.min(1, (2 - scale) * 2))
   }
 
   private preferSaved() {
@@ -823,6 +858,7 @@ export class DeepGpu {
     this.map = null
     this.started = false
     this.oldRect = null
+    this.playing = false
   }
 
   private same(a: PixelMap, b: PixelMap): boolean {
@@ -854,12 +890,14 @@ export class DeepGpu {
   private savedComplete = false
   private previewMargin = 1
 
-  private snapshot(destination: DeepRect | null) {
+  private snapshot(destination: DeepRect | null, playback: boolean) {
     // 仮画像を繰り返し縮小・再投影すると、移動するたびに細部が失われる。
     if (!this.started || !this.rect) return
     const state = this.rect
     if (this.coarse && this.oldRect) {
-      if (!destination || (this.preferSaved() && coversRect(this.oldRect, destination) && this.savedComplete)) return
+      // 再生中も、完成した仮画像が保存画像より細かければ次の描画の下絵にする。
+      if (!destination && (!playback || !this.stats.done || this.preferSaved())) return
+      if (destination && this.preferSaved() && coversRect(this.oldRect, destination) && this.savedComplete) return
     }
     // 原寸に戻るときだけ仮画像と保存画像を合成し、仮画像で見えていた外周を残す。
     const r = this.coarse && this.oldRect && destination ? destination : state
@@ -907,13 +945,18 @@ export class DeepGpu {
    * このコマの分を進める（画面に描く直前に呼ぶ）。map は今の画素 → 画面の座標。画素の写し方が変わったら（動かした・大きさが変わった）、
    * 前の絵を作り直してから初めから描き直す
    */
-  step(map: PixelMap, now = performance.now(), preview = false) {
+  step(map: PixelMap, now = performance.now(), preview = false, playback = false) {
     this.poll()
     const src = this.src
     const plain = !!src && 'plain' in src
     if (!src || !this.compute || !this.computeReady || (!plain && !this.orbitTex) || map.w < 1 || map.h < 1) return
     // 前の絵が届かない範囲は、停止直後でも小さい画像を先に 1 回描く。
     const view = rectOf(map)
+    if (this.playing !== playback) {
+      this.playing = playback
+      this.playbackWidth = playback ? Math.abs(view.sx * view.w) : 0
+      this.playbackRate = 1
+    }
     if (preview && this.map && !this.coarse && this.started && this.stats.done && this.rect && coversRect(this.rect, view) &&
         (this.same(this.map, map) || zoomingIn(this.map, map))) {
       this.deferred = !this.same(this.map, map)
@@ -933,7 +976,7 @@ export class DeepGpu {
     this.deferred = false
     if (!draft && this.stats.done && this.map && this.same(this.map, map)) return
     // GPU が前の分を終えるまで、計算と読み戻しを積み増さない。
-    if (this.pending.length || (preview && !(uncovered && expanding) && this.lastStep > 0 && now - this.lastStep < PREVIEW_INTERVAL_MS)) {
+    if (this.pending.length || (preview && !playback && !(uncovered && expanding) && this.lastStep > 0 && now - this.lastStep < PREVIEW_INTERVAL_MS)) {
       this.deferred = true
       return
     }
@@ -942,7 +985,7 @@ export class DeepGpu {
     if (preview && this.map && !this.same(this.map, map) && this.started && !this.stats.done && zoomingIn(this.map, map)) {
       // 続ける
     } else if (!this.map || !this.same(this.map, map)) {
-      this.snapshot(preview || draft ? null : view)
+      this.snapshot(preview || draft ? null : view, playback)
       this.previewMargin = margin
       this.coarse = preview || draft
       this.targets(map.w, map.h)
@@ -958,8 +1001,11 @@ export class DeepGpu {
     }
     if (this.stats.done) return
     const lastAt = this.lastStep
-    if (preview || draft) this.chunker.pause()
-    const chunk = preview || draft ? Math.min(PREVIEW_CHUNK, this.chunker.cap) : this.chunker.next(now)
+    const limited = (preview || draft) && !playback
+    if (limited) this.chunker.pause()
+    const chunk = limited ? Math.min(PREVIEW_CHUNK, this.chunker.cap)
+      : playback ? Math.min(this.chunker.cap, Math.max(PREVIEW_CHUNK, this.chunker.next(now)))
+      : this.chunker.next(now)
     if (this.stats.frames > 0 && lastAt > 0 && now - lastAt < 500) this.stats.maxFrame = Math.max(this.stats.maxFrame, now - lastAt)
     this.lastStep = now
     const m = this.map!
@@ -1011,6 +1057,11 @@ export class DeepGpu {
   private finish(now: number) {
     if (this.stats.done) return
     this.stats.done = true
+    if (this.playing && this.rect) {
+      this.playbackWidth = Math.abs(this.rect.w * this.rect.sx)
+      // 1 枚の計算中に約 1.5 倍進む速さを目安にする。
+      this.playbackRate = Math.min(1, 120 / Math.max(1, now - this.t0))
+    }
     this.stats.progress = 1
     this.stats.ms = now - this.t0
     this.readProgress(true)

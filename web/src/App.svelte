@@ -233,6 +233,12 @@
       viewer = noDrawViewer()
     }
     viewer.onPick = handlePick
+    viewer.onZoomPoint = (point) => {
+      const item = zoomPicker
+      if (!item) return false
+      zoomHere(item, undefined, point)
+      return true
+    }
     // フラクタルの札は、ずらす・拡大を始めたら消す（曲線の札は点に付いていく）
     viewer.onUserMove = () => {
       if (fractalPickAt) clearPick()
@@ -2085,12 +2091,22 @@
   // 摂動法は幅 1 でも描ける）。止まったら、ふつうの深い拡大の判定（入る・出る・中心の作り直し）に戻る
 
   /** スライダー name に結び付いた拡大の再生（見えている脱出時間の行の fractal.zoom） */
+  function zoomOwner(name: string) {
+    return items.find(it => it.fractal?.zoom?.param === name && it.visible && (escapeIds.has(it.id) || isEscapeLine(it)))
+  }
   function zoomOf(name: string): FractalZoom | undefined {
-    for (const it of items) {
-      const z = it.fractal?.zoom
-      if (z && z.param === name && it.visible && (escapeIds.has(it.id) || isEscapeLine(it))) return z
-    }
-    return undefined
+    return zoomOwner(name)?.fractal?.zoom
+  }
+  async function openZoomSettings(name: string) {
+    const owner = zoomOwner(name)
+    if (!owner) return
+    pauseZoom(owner)
+    for (const row of items) row.showSettings = row.id === owner.id
+    await tick()
+    const panel = document.getElementById(`row-settings-${owner.id}`)
+    panel?.querySelector<HTMLButtonElement>('[role="tab"]')?.click()
+    await tick()
+    panel?.querySelector<HTMLElement>('[aria-label="拡大の再生"]')?.scrollIntoView({ block: 'start' })
   }
   /** 拡大の再生で画面を動かしている間（最後に動かしてから 0.4 秒）。その間は止まったときの深い拡大の判定を見送る */
   let zoomDriveUntil = 0
@@ -2135,42 +2151,75 @@
         setDeepFrame({ re: z.re, im: z.im, k: exp })
       }
       viewer.setFlatView({ cx: 0, cy: 0, height: mant * 10 ** (exp - deepFrame!.k) * aspect }, false)
-    } else openDeep({ re: z.re, im: z.im, h: mant * aspect, k: exp })
+    } else {
+      flatCompute.reset()
+      openDeep({ re: z.re, im: z.im, h: mant * aspect, k: exp })
+    }
   }
-  /** 「今の画面で作る」（⚙）: 今の画面の中心と幅で拡大の再生を作る。スライダー（d。幅 = 10^{−d}）が無ければ、行のすぐ上に足す */
-  function zoomHere(item: PlotItem) {
+  let zoomPickId = $state<number | null>(null)
+  const zoomPicker = $derived(flat && zoomPickId !== null ? items.find(it => it.id === zoomPickId && it.showSettings) : undefined)
+  $effect(() => {
+    if (zoomPickId !== null && !zoomPicker) zoomPickId = null
+  })
+
+  function pauseZoom(item: PlotItem) {
+    const name = item.fractal?.zoom?.param
+    const slider = name && items.find(it => it.param?.name === name)
+    if (slider && playingParams.includes(slider.id)) togglePlayParam(slider)
+  }
+
+  function zoomHere(item: PlotItem, coords?: [string, string], point?: [number, number]) {
     const v = viewer?.flatView()
     if (!v || !flat) return
     const w = v.x1 - v.x0
-    const cx = (v.x0 + v.x1) / 2
-    const cy = (v.y0 + v.y1) / 2
+    const cx = point?.[0] ?? (v.x0 + v.x1) / 2
+    const cy = point?.[1] ?? (v.y0 + v.y1) / 2
     let re: string
     let im: string
     let depth: number
     if (deepFrame) {
       const { mant, exp } = widthParts(w, deepFrame.k)
-      const s = deepMove(deepFrame.re, deepFrame.im, mant, exp, cx / w, cy / w)
+      const s = cx === 0 && cy === 0 ? [deepFrame.re, deepFrame.im] : deepMove(deepFrame.re, deepFrame.im, mant, exp, cx / w, cy / w)
       if (s.length !== 2) return
       ;[re, im] = s
       depth = -(exp + Math.log10(mant))
     } else {
-      re = String(cx)
-      im = String(cy)
+      re = plainNumber(cx)
+      im = plainNumber(cy)
       depth = -Math.log10(w)
     }
+    if (coords) [re, im] = coords
+    zoomPickId = null
+    pauseZoom(item)
     const d = Math.round(depth * 10) / 10
     const params = currentParams()
     const old = item.fractal?.zoom?.param
     let name = old && old in params ? old : ''
     if (!name) {
       name = 'd'
-      for (let i = 1; name in params || items.some((it) => latexParamName(it.latex) === name); i++) name = `d_${i}`
+      for (let i = 1; name in params || items.some((it) => latexParamName(it.latex) === name); i++) name = `d${i}`
       const k = items.indexOf(item)
-      const max = Math.max(1, Math.ceil(d))
-      items.splice(k, 0, newItem(`${latexName(name)}=${plainNumber(d)}`, { folder: item.folder, slider: { min: 0, max, complex: false, stack: false } }))
+      const max = Math.max(1, Math.ceil(d) + 10)
+      items.splice(k, 0, newItem(`${latexName(name)}=${plainNumber(d)}`, { folder: item.folder, slider: { min: Math.min(0, Math.floor(d)), max, complex: false, stack: false } }))
       schedule(items[k], 0)
+    } else {
+      const slider = items.find(it => it.param?.name === name)
+      if (slider) {
+        if (!slider.slider.bounds) {
+          slider.slider.min = Math.min(slider.slider.min, Math.floor(d))
+          if (slider.slider.max <= d) slider.slider.max = Math.ceil(d) + 10
+        }
+        setParam(slider, d, 0, true)
+        playPos.delete(slider.id)
+      }
     }
     setFractal(item, { zoom: { re, im, param: name } })
+    if (point || coords) {
+      if (deepFrame) {
+        flatCompute.reset()
+        openDeep({ re, im, h: v.y1 - v.y0, k: deepFrame.k })
+      } else viewer?.setFlatView({ cx: Number(re), cy: Number(im), height: v.y1 - v.y0 }, true)
+    }
   }
   /** 最後に作った計算する範囲 R（flatCompute.computed と同じもの。座標系の範囲・格子が R に従って描き直されるよう、$state に写す。VW3） */
   let computedRect = $state.raw<Rect | null>(null)
@@ -7344,6 +7393,10 @@
   }
 
   function playFrame(now: number) {
+    if (viewer) viewer.zoomPlayback = playingParams.some(id => {
+      const name = items.find(it => it.id === id)?.param?.name
+      return !!name && !!zoomOf(name)
+    })
     // グラフを消した・非表示にした回転のグループは、再生を止める
     for (const [key, ks] of Object.entries(playing)) {
       if (ks.length > 0 && !groupHasVisible(Number(key))) playing[Number(key)] = []
@@ -7393,8 +7446,14 @@
       const { min, max } = it.slider
       if (!(min < max)) continue
       // 刻みにそろえる前の値で進める（刻みが粗いと、そろえた値からでは1コマで次の刻みまで進めない）
-      // 拡大の再生に結び付いたスライダー（文書 3 の K4）は 1 秒に 1.5 桁（幅 10⁰ → 10⁻³⁰ が 20 秒）。ほかは最小値から最大値まで 4 秒
-      const rate = zoomOf(it.param.name) ? ZOOM_PLAY_PER_SECOND : (max - min) / PARAM_PLAY_SECONDS
+      // 拡大は最速で毎秒 1.5 桁。未完成の画像を拡大し続けないよう描画に合わせる。
+      const zoom = zoomOf(it.param.name)
+      const speed = zoom && deepFrame && zoom.re === deepFrame.re && zoom.im === deepFrame.im ? viewer?.zoomSpeed() ?? 1 : 1
+      if (speed === 0) {
+        driveZoom()
+        continue
+      }
+      const rate = zoom ? ZOOM_PLAY_PER_SECOND * speed : (max - min) / PARAM_PLAY_SECONDS
       let v = (playPos.get(id) ?? it.param.re) + rate * dt
       if (v > max) v = min // 最後まで行ったら最初から
       playPos.set(id, v)
@@ -9128,7 +9187,11 @@
 
 <svelte:window
   bind:innerHeight={windowHeight}
-  onkeydown={(e) => e.key === 'Escape' && settingsOpen && closeSettings()}
+  onkeydown={(e) => {
+    if (e.key !== 'Escape') return
+    if (zoomPicker) zoomPickId = null
+    else if (settingsOpen) closeSettings()
+  }}
 />
 
 {#if conflict}
@@ -9388,8 +9451,19 @@
             }}
             onWeierstrassPolar={(on) => setWeierstrassPolar(item, on)}
             onEpicyclesByK={(on) => setEpicyclesByK(item, on)}
-            onFractal={(p) => setFractal(item, p)}
-            onZoomHere={() => zoomHere(item)}
+            onFractal={(p) => {
+              if ('zoom' in p) {
+                pauseZoom(item)
+                zoomPickId = null
+              }
+              setFractal(item, p)
+            }}
+            onZoomHere={(coords) => zoomHere(item, coords)}
+            zoomPicking={zoomPicker?.id === item.id}
+            onZoomPick={() => {
+              pauseZoom(item)
+              zoomPickId = zoomPickId === item.id ? null : item.id
+            }}
             onIterateT={(t) => setIterateT(item, t)}
             onPlayIterate={() => togglePlayIterate(item)}
             playingIterate={playingIterate.includes(item.id)}
@@ -9448,6 +9522,7 @@
             onSlider={(sl) => setSlider(item, sl)}
             paramPlaying={playingParams.includes(item.id)}
             onPlayParam={() => togglePlayParam(item)}
+            onZoomSettings={flat && item.param && zoomOf(item.param.name) ? () => openZoomSettings(item.param!.name) : undefined}
             onAddSlider={(name, range) => addSlider(item, name, range)}
             onSplitRow={() => splitRow(item)}
             onCriticalStart={(latex) => setCriticalStart(item, latex)}
@@ -9540,7 +9615,13 @@
     ></div>
   </aside>
 
-  <main class="viewer" bind:this={viewerEl} bind:clientHeight={viewerH}>
+  <main class="viewer" class:choosing-zoom={!!zoomPicker} bind:this={viewerEl} bind:clientHeight={viewerH}>
+    {#if zoomPicker}
+      <div class="zoom-prompt" role="status">
+        拡大したい点をタップ
+        <button onclick={() => (zoomPickId = null)}>取消</button>
+      </div>
+    {/if}
     {#if viewerError}
       <div class="viewer-error" role="alert">
         <p><strong>このブラウザではグラフを描けません</strong>（WebGL を使えません）。</p>
@@ -10809,6 +10890,13 @@
   }
   /* ジュリア集合の小窓（文書 3 の F4）の枠。中身は WebGL で描く。枠の中のホイール・ダブルクリックは小窓が受ける */
   /* 深い拡大（文書 3 の K1）: グラフの左下。押せる物は無いので、操作はグラフに通す */
+  .choosing-zoom :global(canvas) { cursor: crosshair !important; }
+  .zoom-prompt {
+    position: absolute; left: 50%; top: 56px; transform: translateX(-50%); z-index: 5;
+    display: flex; align-items: center; gap: 10px; padding: 5px 10px; border-radius: 10px;
+    background: #163d60; color: white; white-space: nowrap; font-size: 13px; pointer-events: none;
+  }
+  .zoom-prompt button { pointer-events: auto; padding: 5px 8px; color: white; background: transparent; border: 1px solid #fffa; border-radius: 6px; }
   .deep-view {
     position: absolute;
     left: 8px;

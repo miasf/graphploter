@@ -60,3 +60,32 @@ gpu.step({ ...view, c: [...view.c], dx: [2.5, 0], dy: [0, 2.5], q0: [120, 0] }, 
 const merged = gpu.previous()?.rect
 if (merged?.w !== 1920 || merged.x0 !== -2280 || merged.sx !== 2.5) throw Error('lost preview border on settle')
 gpu.dispose()
+
+// 自動再生中に軌道が再送されても、同じ範囲の反復を途中から続ける。
+const player = new DeepGpu(renderer, async () => {})
+Object.assign(player, { readProgress() {} })
+const source = (n: number, first = 0) => {
+  const orbit = new Float32Array((n + 1) * 12)
+  orbit[0] = first
+  player.setSource({ glsl: '', orbit, len: n + 1, escaped: false, scale: [1, 0], coefs: new Float32Array(), nBeta: 0, nSigma: 0 },
+    { maxIter: n, radius: 2, degree: 2 })
+}
+const advance = (time: number, playing = true) =>
+  player.step({ w: 800, h: 400, q0: [0, 0], c: [400, 200], dx: [1, 0], dy: [0, 1] }, time, playing, playing)
+source(1000)
+await Promise.resolve()
+advance(100)
+if (player.playbackSpeed(350) !== 0) throw Error('playback outran pending calculation')
+source(1000)
+advance(120)
+source(1200)
+advance(140)
+if (player.info().frames !== 3) throw Error('lost compatible orbit')
+source(1200, 1)
+advance(160)
+if (player.info().frames !== 1) throw Error('reused incompatible orbit')
+for (let t = 180; t <= 400; t += 20) advance(t)
+if (!player.info().done || player.playbackSpeed(350) <= 0) throw Error('playback did not resume')
+advance(500, false)
+if (player.playbackSpeed(1) !== 1 || player.now()?.rect.w !== 800) throw Error('manual controls throttled')
+player.dispose()

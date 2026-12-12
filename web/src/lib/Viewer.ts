@@ -1408,6 +1408,10 @@ export class Viewer {
       down = null
       // 動かさずに短く押して離したときだけ（2 本指の操作・ドラッグは除く）
       if (!d || d.id !== e.pointerId || d.n > 1 || e.timeStamp - d.t > 450 || Math.hypot(e.clientX - d.x, e.clientY - d.y) > 5) return
+      if (this.flat && this.onZoomPoint) {
+        const point = this.flatPoint(e.clientX, e.clientY)
+        if (point && this.onZoomPoint(point)) return
+      }
       const r = this.pickAtScreen(e.clientX, e.clientY)
       // 2D で平面を押した（文書 18 の PP2。点の追従 ⇄ 固定）: 何にも当たらなかったときも平面の点を知らせる。押した点の札（onPick）より先
       const q = this.flat && this.onFlatPress ? this.flatPoint(e.clientX, e.clientY) : null
@@ -3697,6 +3701,7 @@ export class Viewer {
 
   /** マウスが平面の上を動いた（p はカーソルの下の点、pixel は 1 画素の長さ、span は表示範囲の幅。1 コマに 1 回、最後の位置） */
   onFlatHover: ((p: Vec3, pixel: number, span: number) => void) | null = null
+  onZoomPoint: ((point: [number, number]) => boolean) | null = null
   /** 2D で平面を短く押した（ドラッグ・2 本指は除く）。hit は式の点に当たったか（当たったときは続けて onPick も呼ぶ） */
   onFlatPress: ((p: Vec3, pixel: number, span: number, touch: boolean, hit: boolean) => void) | null = null
 
@@ -5719,14 +5724,25 @@ export class Viewer {
     return { q0: [u.uQ0.value.x, u.uQ0.value.y], c: [u.uC.value.x - vp.x, u.uC.value.y - vp.y], dx: [u.uDx.value.x, u.uDx.value.y], dy: [u.uDy.value.x, u.uDy.value.y], w, h }
   }
 
-  /** 深い拡大の層を、このコマの分だけ進め、塗る画像（今の状態・前の絵）を材質に入れる（画面に描く直前） */
+  zoomPlayback = false
+
+  zoomSpeed(): number {
+    const view = this.flatView()
+    if (!view) return 1
+    let speed = 1
+    for (const f of this.fractals.values()) {
+      if (f.deep && f.shown !== false) speed = Math.min(speed, f.deep.playbackSpeed(view.x1 - view.x0))
+    }
+    return speed
+  }
+
   private stepDeep() {
     if (!this.flat) return
     for (const f of this.fractals.values()) {
       const deep = f.deep
       if (!deep || f.shown === false) continue
       const map = this.deepPixelMap(f)
-      if (map) deep.step(map, undefined, this.camMoving || this.busy)
+      if (map) deep.step(map, undefined, this.camMoving || this.busy, this.zoomPlayback)
       const u = f.mat.uniforms as FractalUniforms
       const now = deep.now()
       f.mesh.visible = !!now

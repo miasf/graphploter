@@ -34,6 +34,7 @@
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
   import { CLASS_COLORS, OTHER_COLOR } from './rasterColor'
+  import ZoomTarget from './ZoomTarget.svelte'
   import { FRACTAL_RADIUS_MIN, FRACTAL_RADIUS_SMOOTH, IFS_WARN_POINTS, ITERATE_WARN_POINTS, defaultIterateBox, fractalLook, fractalRadius, iterateBox, iterateGrid, iterateT } from './fractalStyle'
   import FractalPaint from './FractalPaint.svelte'
   import DePaint from './DePaint.svelte'
@@ -207,7 +208,10 @@
     /** 脱出時間の図の設定を変えたとき（文書 3 の F2・D3。脱出半径は計算し直し、色の 3 つは見た目だけ） */
     onFractal?: (patch: FractalOptions) => void
     /** 拡大の再生（文書 3 の K4）を今の画面の中心と幅で作る（スライダー d が無ければ足す） */
-    onZoomHere?: () => void
+    onZoomHere?: (coords?: [string, string]) => void
+    onZoomPick?: () => void
+    onZoomSettings?: () => void
+    zoomPicking?: boolean
     /** 点の群を動かす見せ方（文書 3 の F5）の回数 t を変えたとき（計算し直さない） */
     onIterateT?: (t: number) => void
     /** 回数 t の再生・停止 */
@@ -450,6 +454,9 @@
     onEpicyclesByK,
     onFractal,
     onZoomHere,
+    onZoomPick,
+    onZoomSettings,
+    zoomPicking = false,
     onIterateT,
     onPlayIterate,
     playingIterate = false,
@@ -2423,6 +2430,9 @@
         onPlay={onPlayParam}
         allowed={paramAllowed}
       />
+      {#if onZoomSettings}
+        <button class="add-slider" onclick={onZoomSettings}>拡大の中心を設定</button>
+      {/if}
     {/if}
     <div class="status" bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if item.error}
@@ -2686,7 +2696,8 @@
         onkeydown={(e) => {
           if (e.key !== 'Escape' || e.defaultPrevented) return
           e.stopPropagation()
-          closeRowSettings()
+          if (zoomPicking) onZoomPick?.()
+          else closeRowSettings()
         }}
       >
         <header class="settings-heading">
@@ -3210,19 +3221,15 @@
                 }}
               />
             </div>
-            <!-- 深い拡大（文書 3 の K4）: 回数を深さに合わせて増やす（D9。既定オン）と、拡大の再生（スライダー d で幅 10^{−d} へ）。
-                 「今の画面から作る」の文字は状態で変えず、「外す」はその右に出す（押したボタンの位置が変わらない）。説明は最後の hint -->
+
             <label class="check">
               <input type="checkbox" checked={item.fractal?.deepIter !== false} onchange={(e) => onFractal({ deepIter: e.currentTarget.checked ? undefined : false })} />
               深い拡大で、回数 N を深さに合わせて増やす
             </label>
-            <div class="row wrap">
-              <span class="label">拡大の再生</span>
-              <button class="link" title="今の画面の中心と幅で、拡大を再生するスライダー（幅 = 10^−d）を作る" onclick={() => onZoomHere?.()}>今の画面から作る</button>
-              {#if item.fractal?.zoom}
-                <button class="link" title="拡大の再生を外す（スライダーの行は残す）" onclick={() => onFractal({ zoom: undefined })}>外す</button>
-              {/if}
-            </div>
+            {#if flatView && onZoomHere && onZoomPick}
+              <ZoomTarget zoom={item.fractal?.zoom} picking={zoomPicking} pick={onZoomPick}
+                apply={onZoomHere} remove={() => onFractal({ zoom: undefined })} />
+            {/if}
             <div class="sliders">
               <span class="label">色の周期</span>
               <input type="range" min="2" max="256" step="1" value={look.period} aria-label="色の周期（何回で配色を 1 周するか）"
@@ -3252,13 +3259,7 @@
             {#if fractalRadius(item.fractal) > FRACTAL_RADIUS_SMOOTH}
               <p class="hint">脱出半径が 10⁹ を超えています。GPU の 32 ビットの数では |z|² があふれて、色のなめらかさが一部なくなることがあります</p>
             {/if}
-            {#if item.fractal?.zoom}
-              {@const z = item.fractal.zoom}
-              <p class="hint">
-                拡大の再生: スライダー {z.param} を動かすか ▶ で、中心 {z.re.length > 24 ? `${z.re.slice(0, 20)}…` : z.re} {z.im.startsWith('-') ? '−' : '+'} {(z.im.length > 24 ? `${z.im.slice(0, 20)}…` : z.im).replace(/^-/, '')} i
-                （{Math.max(z.re.length, z.im.length) - 2} 桁）に向かって、幅 10^−{z.param} まで拡大します（▶ は 1 秒に 1.5 桁）
-              </p>
-            {/if}
+
             {/if}
           {/if}
           <!-- ニュートン法の図（文書 3 の F3）: 明るさの減り方・色のずれ・着かない点の色（どれも計算し直さない）。長い説明は最後。

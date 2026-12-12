@@ -83,6 +83,12 @@ near((local0.y0 + local0.y1) / 2, 0, 1e-2, '中心は 0')
 // 入るのに 2D・脱出時間の式が要る
 ok(deepStep(null, view0, false, move).change === null, '入れないときは入らない')
 
+{
+  const target = { re: '-0.74329189085243020293162432597251', im: '0.13124055230879760477084590658147', k: -13 }
+  const stopped = deepStep(target, rect(0, 0, 1), true, move)
+  ok(stopped.frame?.re === target.re && stopped.frame.im === target.im, '中心を動かさない再生停止で桁を失わない')
+}
+
 // 深い拡大の座標で、幅 10⁻¹¹ の所で 100 回拡大縮小（半分〜2 倍。画面の座標の幅は今の単位で測る）: 出ない
 {
   let frame: DeepFrame = f0

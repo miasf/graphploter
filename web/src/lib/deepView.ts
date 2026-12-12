@@ -115,8 +115,10 @@ export function deepStep(frame: DeepFrame | null, view: DeepRect, capable: boole
     // （中心の文字列を動かす計算を待たない。画面のスレッドの WASM がまだでも出られる）
     return { frame: null, rebase: { c: [cx, cy], f: scale, t: [absCx, absCy] }, change: 'exit' }
   }
-  const s = move(frame.re, frame.im, mant, exp, cx / w, cy / w)
-  if (s.length !== 2) return { frame, rebase: null, change: null }
+  // 中心が同じなら、再生を止めても入力済みの小数を表示幅の桁に丸めない。
+  const moved = move(frame.re, frame.im, mant, exp, cx / w, cy / w)
+  if (moved.length !== 2) return { frame, rebase: null, change: null }
+  const s = cx === 0 && cy === 0 ? [frame.re, frame.im] : moved
   // 深い拡大のまま: 中心を作り直し、画面の座標を新しい中心・幅の位に置き直す
   return { frame: { re: s[0], im: s[1], k: exp }, rebase: { c: [cx, cy], f: 10 ** (frame.k - exp), t: [0, 0] }, change: 'move' }
 }
