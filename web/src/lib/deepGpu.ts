@@ -404,7 +404,6 @@ export const DEEP_MERGE_SOURCE = /* glsl */ `${HEAD}
 uniform sampler2D uStateB;
 uniform sampler2D uOld;
 uniform int uHasOld;
-uniform int uFillPending;
 uniform vec2 uOriginDelta;
 uniform vec2 uNewStep;
 uniform vec2 uOldStep;
@@ -416,8 +415,6 @@ void main() {
     vec2 t = floor((uOriginDelta + gl_FragCoord.xy * uNewStep) / uOldStep);
     if (t.x >= 0.0 && t.y >= 0.0 && t.x < float(uOldSize.x) && t.y < float(uOldSize.y)) v = texelFetch(uOld, ivec2(t), 0).x;
   }
-  // 下描きでは、まだ脱出していない点を暫定的に内側の色で塗る。
-  if (v < -1.5 && uFillPending == 1) v = -1.0;
   oNu = vec4(v, 0.0, 0.0, 1.0);
 }
 `
@@ -636,7 +633,6 @@ export class DeepGpu {
         uStateB: { value: null },
         uOld: { value: null },
         uHasOld: { value: 0 },
-        uFillPending: { value: 0 },
         uOriginDelta: { value: new THREE.Vector2() },
         uNewStep: { value: new THREE.Vector2(1, 1) },
         uOldStep: { value: new THREE.Vector2(1, 1) },
@@ -780,13 +776,19 @@ export class DeepGpu {
     return { ...this.stats }
   }
 
-  /** 状態の画像（r = ν。まだの画素は −2）と範囲。まだ 1 回も進めていなければ null */
+  /** 前面の画像。操作中は保存した原寸画像を優先する */
   now(): { tex: THREE.Texture; rect: DeepRect } | null {
+    if (this.coarse && this.oldRect) return { tex: this.old[this.oldCur].texture, rect: this.oldRect }
+    return this.currentImage()
+  }
+
+  private currentImage() {
     return this.started && this.rect ? { tex: this.state[this.cur].textures[1], rect: this.rect } : null
   }
 
-  /** 前の絵（R32F の ν）と範囲。無ければ null */
+  /** 背面の画像。操作中は仮画像で空白を補う */
   previous(): { tex: THREE.Texture; rect: DeepRect } | null {
+    if (this.coarse && this.oldRect) return this.currentImage()
     return this.oldRect ? { tex: this.old[this.oldCur].texture, rect: this.oldRect } : null
   }
 
@@ -826,8 +828,12 @@ export class DeepGpu {
     this.started = false
   }
 
-  /** 前の絵を作り直す（描き直しの前に、今の状態の描き終わった画素を重ねる） */
-  private snapshot(fillPending = false) {
+  /** 現在の計算対象が仮画像かどうか */
+  private coarse = false
+
+  private snapshot() {
+    // 仮画像を繰り返し縮小・再投影すると、移動するたびに細部が失われる。
+    if (this.coarse && this.oldRect) return
     if (!this.started || !this.rect) return
     const r = this.rect
     // 前の絵の 2 枚（大きさが変わったら新しく作り、書き終えてから古いほうを捨てる）
@@ -838,7 +844,6 @@ export class DeepGpu {
     const o = this.oldRect && this.old.length ? this.oldRect : null
     u.uStateB.value = this.state[this.cur].textures[1]
     u.uHasOld.value = o ? 1 : 0
-    u.uFillPending.value = fillPending ? 1 : 0
     u.uOld.value = o ? this.old[this.oldCur].texture : null
     u.uNewStep.value.set(r.sx, r.sy)
     if (o) {
@@ -878,7 +883,11 @@ export class DeepGpu {
     if (!src || !this.compute || !this.computeReady || (!plain && !this.orbitTex) || map.w < 1 || map.h < 1) return
     // 前の絵が届かない範囲は、停止直後でも小さい画像を先に 1 回描く。
     const view = rectOf(map)
-    const draft = !preview && (!this.map || !this.same(this.map, map)) &&
+    if (preview && this.map && !this.coarse && this.started && this.stats.done && this.rect && coversRect(this.rect, view)) {
+      this.deferred = !this.same(this.map, map)
+      return
+    }
+    const draft = !preview && !this.coarse && (!this.map || !this.same(this.map, map)) &&
       !(this.oldRect && coversRect(this.oldRect, view)) && !(this.rect && this.stats.done && coversRect(this.rect, view))
     if (preview || draft) map = previewPixelMap(map)
     this.deferred = false
@@ -890,10 +899,11 @@ export class DeepGpu {
     }
     // 拡大の途中（拡大の再生・ホイール。文書 3 の K4）: 新しい画面が計算中の範囲の内側で、拡大が 3 倍以内なら、描き直さずに今の計算を続け、
     // 伸ばして見せる（毎コマ描き直すと、1 コマの数百回で終わらない深い所の画素が、いつまでも描けない）。描き終わったら新しい画面で描き直す
-    if (this.map && !this.same(this.map, map) && this.started && !this.stats.done && zoomingIn(this.map, map)) {
+    if (preview && this.map && !this.same(this.map, map) && this.started && !this.stats.done && zoomingIn(this.map, map)) {
       // 続ける
     } else if (!this.map || !this.same(this.map, map)) {
       this.snapshot()
+      this.coarse = preview || draft
       this.targets(map.w, map.h)
       this.map = { ...map, q0: [...map.q0], c: [...map.c], dx: [...map.dx], dy: [...map.dy] }
       this.rect = rectOf(map)
@@ -938,7 +948,7 @@ export class DeepGpu {
     this.draw(this.compute, this.state[next])
     this.cur = next
     this.started = true
-    if (draft || (preview && first)) this.snapshot(true)
+    // 未計算の点は透明のままにし、確定した内側と区別する。
     if (draft) this.deferred = true
     this.stats.frames++
     this.stats.iterations += chunk

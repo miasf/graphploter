@@ -430,17 +430,11 @@ export function gpu2dMesh(mat: THREE.ShaderMaterial, d: QuadRect): THREE.Mesh {
   m.renderOrder = 2
   const vp = new THREE.Vector4()
   const ray = new THREE.Vector3()
-  // 画素 (fx, fy)（gl_FragCoord と同じ。左下が原点）を通る光線と、平面 z = 0 の交点（JS の 64 ビットで計算する）
-  const onPlane = (cam: THREE.Camera, fx: number, fy: number): [number, number] => {
-    ray.set(((fx - vp.x) / vp.z) * 2 - 1, ((fy - vp.y) / vp.w) * 2 - 1, 0.5).unproject(cam)
-    const o = cam.position
-    const t = -o.z / (ray.z - o.z)
-    // 世界の座標 → この四角形の座標（2D の長さで開く倍率で割る。文書 10 の SL13。倍率 1・ずらしなしなら同じ数）
-    const e = m.matrixWorld.elements
-    // 四角形を基準点に置いたとき（文書 3 の K0）は、その分を足して長方形の座標に戻す（ふつうは 0）
-    const p = m.position
-    const q: [number, number] = [(o.x + t * (ray.x - o.x) - e[12]) / e[0], (o.y + t * (ray.y - o.y) - e[13]) / e[5]]
-    return p.x === 0 && p.y === 0 ? q : [q[0] + p.x, q[1] + p.y]
+  // カメラ位置を足す前に平面との交点を求める。絶対座標の差では深い拡大で画素幅がつぶれる。
+  const onPlane = (cam: THREE.Camera, x: number, y: number): [number, number] => {
+    ray.set(x, y, 0.5).applyMatrix4(cam.projectionMatrixInverse).transformDirection(cam.matrixWorld)
+    const t = -cam.position.z / ray.z
+    return [t * ray.x, t * ray.y]
   }
   m.onBeforeRender = (renderer, _scene, camera) => {
     const u = mat.uniforms as Gpu2dUniforms
@@ -448,16 +442,24 @@ export function gpu2dMesh(mat: THREE.ShaderMaterial, d: QuadRect): THREE.Mesh {
     renderer.getCurrentViewport(vp)
     const cx = vp.x + vp.z / 2
     const cy = vp.y + vp.w / 2
-    const q0 = onPlane(camera, cx, cy)
-    const qx = onPlane(camera, cx + 1, cy)
-    const qy = onPlane(camera, cx, cy + 1)
+    const center = onPlane(camera, 0, 0)
+    const right = onPlane(camera, 1, 0)
+    const top = onPlane(camera, 0, 1)
+    const e = m.matrixWorld.elements
+    const p = m.position
+    const q0 = [
+      (camera.position.x - e[12] + center[0]) / e[0] + p.x,
+      (camera.position.y - e[13] + center[1]) / e[5] + p.y,
+    ]
+    const w = Math.max(1, vp.z) / 2
+    const h = Math.max(1, vp.w) / 2
     // 画像を塗る材質（脱出時間の予備の画像。fractalMaterial.ts の uQShift）は、画像の左下からの座標を f64 で引いてから渡す（文書 3 の K1。
     // 32 ビットの絶対の座標どうしを GPU で引くと、幅 10⁻¹⁰ の画像の位置がつぶれる）
     const sh = (u as { uQShift?: { value: [number, number] } }).uQShift?.value
     u.uQ0.value.set(q0[0] - (sh?.[0] ?? 0), q0[1] - (sh?.[1] ?? 0))
     u.uC.value.set(cx, cy)
-    u.uDx.value.set(qx[0] - q0[0], qx[1] - q0[1])
-    u.uDy.value.set(qy[0] - q0[0], qy[1] - q0[1])
+    u.uDx.value.set((right[0] - center[0]) / w / e[0], (right[1] - center[1]) / w / e[5])
+    u.uDy.value.set((top[0] - center[0]) / h / e[0], (top[1] - center[1]) / h / e[5])
   }
   return m
 }
