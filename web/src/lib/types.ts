@@ -760,6 +760,11 @@ export interface PlotItem extends PlotStyle {
   /** 座標系に使う写像の行 z ↦ f(z) の式の番号（PlotItem.id。文書 4 の C2。coordSys とどちらか一方。保存は並びの位置） */
   mapCoord?: number
   /**
+   * 線形写像の行 x ↦ A x（文書 14 の LX5）の、座標系の一覧の名前「線形写像: x ↦ A x」。結果に鍵が来た行だけ（誤り・描けない表示では無し）。
+   * 行の種類は説明の文字列ではなくこれで決める。保存しない
+   */
+  linearLabel?: string
+  /**
    * 座標系を選んでいない式が θ・φ・ρ を使うとき、自動で使う座標系（coords.ts の autoCoord。式から毎回決める。保存しない）。
    * 2D 表示では極座標、3D では円柱座標（r, θ, z）か球座標（r または ρ, θ, φ）
    */
@@ -1396,9 +1401,10 @@ export interface PlotRequest {
   /**
    * 座標系（計算エンジン用の式。無ければ直交座標）。map は組 (X, Y, Z) の式、ranges は作る範囲 [最小, 最大] × 3（式）、
    * names は座標の名前 3 つ（カンマ区切り。r,theta,phi など。空なら x, y, z だけ）。
-   * 座標系があると、domain の代わりに作る範囲で図形を作る（画面の箱は domain のまま）
+   * 座標系があると、domain の代わりに作る範囲で図形を作る（画面の箱は domain のまま）。
+   * linear: 線形写像の行を選んだ式（文書 14 の LX5）。恒等の座標系 (x, y, z) で頼み、行き先（target）は送らない（画面が鍵の行列を掛ける）
    */
-  coord: { map: string; ranges: [string, string][]; names: string } | null
+  coord: { map: string; ranges: [string, string][]; names: string; linear?: true } | null
   /**
    * ほかの行の定義（関数 f(x) = … など。計算エンジン用の式を改行でつないだもの。計画 docs/plan-math-notation.md の M0・M1）。
    * 計算担当は、これに描く式そのものを足して計算エンジンに渡す

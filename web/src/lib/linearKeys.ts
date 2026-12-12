@@ -75,6 +75,71 @@ export function det3(K: ArrayLike<number>): number {
   return K[0] * (K[4] * K[8] - K[5] * K[7]) - K[1] * (K[3] * K[8] - K[5] * K[6]) + K[2] * (K[3] * K[7] - K[4] * K[6])
 }
 
+// ---- ほかの式を写す（文書 14 の LX5）: 写される式の頂点・法線に鍵を掛ける ----
+
+/** 鍵が単位行列か（s = 0 では頂点をそのまま使う） */
+export function isIdentityKey(K: ArrayLike<number>): boolean {
+  for (let i = 0; i < 9; i++) if (K[i] !== IDENTITY[i]) return false
+  return true
+}
+
+/**
+ * 基準点 o（文書 3 の K0。頂点は o からの差）のある点に鍵を掛ける: 本当の位置 q + o を K で移し、また o からの差にする
+ * （K (q + o) − o = K q + (K o − o)）。o が無い・0 なら applyKey と同じ
+ */
+export function applyKeyFrom(q: Float32Array, K: ArrayLike<number>, o?: readonly number[] | null): Float32Array {
+  const out = applyKey(q, K)
+  if (!o || (o[0] === 0 && o[1] === 0 && o[2] === 0)) return out
+  const d = [0, 1, 2].map((i) => K[3 * i] * o[0] + K[3 * i + 1] * o[1] + K[3 * i + 2] * o[2] - o[i])
+  for (let p = 0; p + 2 < out.length; p += 3) {
+    out[p] += d[0]
+    out[p + 1] += d[1]
+    out[p + 2] += d[2]
+  }
+  return out
+}
+
+/** 余因子行列 cof K = (det K) K^{−T}（行ごとの 9 個）。法線を移す（2.2: n′ ∥ (cof K) n） */
+export function cofactor(K: ArrayLike<number>): Float64Array {
+  const [a, b, c, d, e, f, g, h, i] = [K[0], K[1], K[2], K[3], K[4], K[5], K[6], K[7], K[8]]
+  return Float64Array.from([e * i - f * h, f * g - d * i, d * h - e * g, c * h - b * i, a * i - c * g, b * g - a * h, b * f - c * e, c * d - a * f, a * e - b * d])
+}
+
+/**
+ * 面の法線（3 つずつ）を鍵で移す: 余因子行列を掛けて長さ 1 にする。det K < 0 では三角形の回る向きと一緒に反転する（表裏は保たれる）。
+ * 移した法線が 0 になる（潰れている）頂点があれば null（呼び出し側が三角形から作り直す）。NaN の法線はそのまま
+ */
+export function moveNormals(n: Float32Array, K: ArrayLike<number>): Float32Array | null {
+  const C = cofactor(K)
+  // 0 とみなす長さ: 余因子行列の大きさに比べて丸め誤差の程度
+  let scale = 0
+  for (let i = 0; i < 9; i++) scale = Math.max(scale, Math.abs(C[i]))
+  const tiny = 1e-9 * scale
+  const out = new Float32Array(n.length)
+  for (let p = 0; p + 2 < n.length; p += 3) {
+    const x = n[p]
+    const y = n[p + 1]
+    const z = n[p + 2]
+    if (Number.isNaN(x) || Number.isNaN(y) || Number.isNaN(z)) {
+      out[p] = out[p + 1] = out[p + 2] = NaN
+      continue
+    }
+    const u = C[0] * x + C[1] * y + C[2] * z
+    const v = C[3] * x + C[4] * y + C[5] * z
+    const w = C[6] * x + C[7] * y + C[8] * z
+    const len = Math.hypot(u, v, w)
+    // 元の法線が 0（面積 0 の三角形だけの頂点）なら 0 のまま
+    if (!(len > tiny)) {
+      if (x === 0 && y === 0 && z === 0) continue
+      return null
+    }
+    out[p] = u / len
+    out[p + 1] = v / len
+    out[p + 2] = w / len
+  }
+  return out
+}
+
 // ---- 部品の役と形・画面の決まり（three.js を使わない所からも読む） ----
 
 /** 部品の役（計算エンジンの linear_map::Role と同じ番号） */

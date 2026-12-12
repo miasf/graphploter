@@ -371,6 +371,28 @@ export function mapCoordLabel(kind: string | undefined): string | null {
 }
 
 /**
+ * 線形写像の行（文書 14 の LX5・D7）の、座標系の一覧の名前「線形写像: x ↦ A x」。計算エンジンへ送る式（`@linear(A)`）から作る
+ * （説明の文字列は読まない。線形写像の行かどうかは、結果に鍵があるかで画面が決める）。じかに書いた行列 ⟦2,1;1,2⟧ は (2 1; 1 2)。
+ * `@linear(…)` の形でなければ null
+ */
+export function linearCoordLabel(source: string): string | null {
+  const m = /^\s*@linear\s*\(([\s\S]*)\)\s*$/.exec(source)
+  if (!m || m[1].trim() === '') return null
+  const matrix = (body: string) => `(${body.split(';').map((r) => r.split(',').map((s) => s.trim()).join(' ')).join('; ')})`
+  const a = m[1].trim().replace(/⟦([^⟦⟧]*)⟧/g, (_, body: string) => matrix(body)).replace(/\bvec_/g, '')
+  return `線形写像: x ↦ ${a} x`
+}
+
+/**
+ * 線形写像の行を選んだ式の依頼の座標系（文書 14 の LX5）: 恒等の座標系 (x, y, z) で、作る範囲は表示範囲（追従）。
+ * 行列によらないので、行列を変えても依頼が同じ（計算し直さない）。座標系の道なので、画素ごとの描き方（GPU）を使わずメッシュで作り、
+ * 作る範囲の箱で切り、立体の印を立てない（計算エンジンの plot の終わり）
+ */
+export function linearCoordRequest(axes: [number, number][]): { map: string; ranges: [string, string][]; names: string; linear: true } {
+  return { map: '(x, y, z)', ranges: axes.map(([lo, hi]) => [num(lo), num(hi)] as [string, string]), names: '', linear: true }
+}
+
+/**
  * 保存するとき: 式が選んでいる写像の行（式の id）を、保存する式の並びの位置にする（式の id は保存しないため）。
  * その行が無ければ undefined
  */

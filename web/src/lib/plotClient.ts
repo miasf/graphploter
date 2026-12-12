@@ -325,7 +325,8 @@ export function buildPlotRequest(
     flags,
     hidden: hidden && { ...hidden },
     complexCoords,
-    coord: coord && { map: coord.map, ranges: coord.ranges.map(([a, b]) => [a, b] as [string, string]), names: coord.names },
+    // linear: 線形写像の行を選んだ式（文書 14 の LX5。恒等の座標系で、行き先を送らない）
+    coord: coord && { map: coord.map, ranges: coord.ranges.map(([a, b]) => [a, b] as [string, string]), names: coord.names, ...(coord.linear ? { linear: true as const } : {}) },
     definitions,
     arrows: field ? { ...field } : undefined,
     odeInit: [...odeInit],

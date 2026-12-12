@@ -1,5 +1,5 @@
 // coords.ts のテスト。実行: npm test
-import { autoCoord, autoRadius, defaultAngleRange, mapCoordLabel, mixPositions, restoredMapCoord, savedMapRow, vertexNormals, weldGroups, weldNormals } from './coords.ts'
+import { autoCoord, autoRadius, defaultAngleRange, linearCoordLabel, linearCoordRequest, mapCoordLabel, mixPositions, restoredMapCoord, savedMapRow, vertexNormals, weldGroups, weldNormals } from './coords.ts'
 import { latexToText } from './latex.ts'
 
 let failures = 0
@@ -103,6 +103,19 @@ const round = (v: ArrayLike<number>) => Array.from(v, (x) => Math.round(x * 1e6)
   check('選んでいない', savedMapRow(before, undefined), undefined)
   check('古いデータ（欄が無い）', restoredMapCoord(after, undefined), undefined)
   check('壊れた位置', restoredMapCoord(after, 5), undefined)
+}
+
+// 線形写像の行を座標系として使う（文書 14 の LX5）: 一覧の名前は計算エンジンへ送る式から（説明の文字列は読まない）
+{
+  check('線形写像の行の名前', linearCoordLabel('@linear(A)'), '線形写像: x ↦ A x')
+  check('積', linearCoordLabel('@linear(AB)'), '線形写像: x ↦ AB x')
+  check('じかに書いた行列', linearCoordLabel('@linear(⟦2,1;1,2⟧)'), '線形写像: x ↦ (2 1; 1 2) x')
+  check('ベクトルの名前の印は外す', linearCoordLabel('@linear(vec_M)'), '線形写像: x ↦ M x')
+  check('線形写像の行でない', linearCoordLabel('x^2+y^2=1'), null)
+  check('等角写像の行でない', linearCoordLabel('@conformal(z^(2))'), null)
+  check('中身が空', linearCoordLabel('@linear()'), null)
+  // 依頼は恒等の座標系で、作る範囲は表示範囲（行列によらない）
+  check('恒等の座標系', linearCoordRequest([[-3, 3], [-2.5, 2.5], [-1, 1]]), { map: '(x, y, z)', ranges: [['-3', '3'], ['-2.5', '2.5'], ['-1', '1']], names: '', linear: true })
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

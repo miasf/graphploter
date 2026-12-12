@@ -11,6 +11,7 @@ import { axisTicks, axisTickText } from './axisTicks'
 import { besideAxis, clampZoom, labelSpot, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
 import { flatCameraDistance, flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
+import { applyKeyFrom, isIdentityKey, keyAt, moveNormals, type Keys } from './linearKeys'
 import { MotionQuality, fractalSampleCount, pickLod, type MotionMode, type Stage } from './motionQuality'
 import { SurfaceTransparency } from './SurfaceTransparency'
 import { deferLinkingProgramDeletes } from './programDelete'
@@ -4568,7 +4569,8 @@ export class Viewer {
     const state = curtain ? this.curtainState(id, curtain, style.curtain!.inPlane === true, isZeroOrigin(mesh.origin) ? undefined : mesh.origin) : null
     const edge = state ? this.curtainData(mesh, state) : null
     if (edge) mesh = edge.mesh
-    const source = (mesh.target?.length === mesh.positions.length || mesh.limitSourceTarget)
+    // 線形写像の行を選んだ式（文書 14 の LX5）は行き先が無く、鍵の行列で動かす（setLinearKeys）
+    const source = (mesh.target?.length === mesh.positions.length || mesh.limitSourceTarget || this.linearKeys.has(id))
       ? { mesh, weld: null }
       : null
     if (source) mesh = this.morphed(id, source)
@@ -4964,7 +4966,8 @@ export class Viewer {
    * （式は計算し直さない）。座標系を使わない式では、値を覚えるだけ
    */
   setMorph(id: number, s: number) {
-    const v = Math.min(1, Math.max(0, s))
+    // 線形写像の行を選んだ式（文書 14 の LX5）は 0〜段の数
+    const v = Math.min(this.linearKeys.get(id)?.k ?? 1, Math.max(0, s))
     if (this.morphValues.get(id) === v) return
     this.morphValues.set(id, v)
     const m = this.morphSources.get(id)
@@ -4973,6 +4976,69 @@ export class Viewer {
       const mm = this.morphed(id, m)
       this.applyPlot(id, mm, style)
       this.notePickData(id, mm)
+    }
+  }
+
+  // ---- 線形写像の行を選んだ式（文書 14 の LX5）: 頂点に鍵の行列 K(s) を掛けて動かす（式は計算し直さない） ----
+
+  /** 線形写像の行を座標系に選んだ式の鍵（式の id → 鍵。写される式の id で覚える） */
+  private linearKeys = new Map<number, Keys>()
+
+  /**
+   * 線形写像の行を座標系に選んだ式の鍵を覚える（null なら忘れる）。行の行列が変わったら、形を作り直さずに鍵を掛け直す。
+   * 画面側は、写される式の結果を置く前（setPlot の前）と、線形写像の行の結果が来たときに呼ぶ
+   */
+  setLinearKeys(id: number, keys: Keys | null) {
+    if ((this.linearKeys.get(id) ?? null) === keys) return
+    if (keys) this.linearKeys.set(id, keys)
+    else this.linearKeys.delete(id)
+    const m = this.morphSources.get(id)
+    const style = this.styles.get(id)
+    if (!keys || !m || !style) return
+    // 段の数が減ったら、移行の値を丸め直す
+    const s = this.morphValues.get(id)
+    if (s !== undefined && s > keys.k) this.morphValues.set(id, keys.k)
+    const mm = this.morphed(id, m)
+    this.applyPlot(id, mm, style)
+    this.notePickData(id, mm)
+  }
+
+  /**
+   * 鍵 K(s) で動かした形（位置・粗い版・縁の線・破線・添えの線・穴・印・極限の印）。面の法線は余因子行列で移し、
+   * 潰れて 0 になった法線があれば三角形から作り直す（2.2）。s = 0 は計算エンジンの形のまま
+   */
+  private keyed(mesh: MeshData, keys: Keys, s: number): MeshData {
+    const K = keyAt(keys, s)
+    if (isIdentityKey(K)) return mesh
+    const o = mesh.origin
+    const move = (q?: Float32Array) => (q ? applyKeyFrom(q, K, o) : q)
+    const positions = applyKeyFrom(mesh.positions, K, o)
+    const surface = !mesh.curve && mesh.indices.length > 0
+    const normals = surface ? (moveNormals(mesh.normals, K) ?? vertexNormals(positions, mesh.indices)) : mesh.normals
+    // 粗い版は「軽さ優先」（とベンチマーク）でしか描かないので、ほかの設定では動かさずに捨てる（morphed と同じ）
+    const lodUsed = this.quality.mode === 'light' || this.benchStage !== null
+    const lod = mesh.lod
+      ? lodUsed
+        ? (() => {
+            const lp = applyKeyFrom(mesh.lod.positions, K, mesh.lod.origin ?? o)
+            return { ...mesh.lod, positions: lp, normals: moveNormals(mesh.lod.normals, K) ?? vertexNormals(lp, mesh.lod.indices) }
+          })()
+        : null
+      : mesh.lod
+    return {
+      ...mesh,
+      positions,
+      normals,
+      // 格子線は元の座標の値に沿って引く（写した後の格子に沿った線になる。座標系の道と同じ）
+      gridCoords: mesh.gridCoords.length > 0 || !surface ? mesh.gridCoords : mesh.positions,
+      lod,
+      outline: move(mesh.outline),
+      outlineDashed: move(mesh.outlineDashed),
+      extra: move(mesh.extra),
+      holes: move(mesh.holes),
+      limitPoint: move(mesh.limitPoint),
+      marks: move(mesh.marks),
+      limitSource: move(mesh.limitSource),
     }
   }
 
@@ -5023,6 +5089,8 @@ export class Viewer {
   private morphed(id: number, m: { mesh: MeshData; weld: Int32Array | null }): MeshData {
     const { mesh } = m
     const s = this.morphValues.get(id) ?? 0
+    const keys = this.linearKeys.get(id)
+    if (keys) return this.keyed(mesh, keys, s)
     const target = mesh.target?.length === mesh.positions.length ? mesh.target : undefined
     const positions = target ? mixPositions(mesh.positions, target, s) : mesh.positions
     const surface = !mesh.curve && mesh.indices.length > 0

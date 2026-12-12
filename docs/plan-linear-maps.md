@@ -29,7 +29,7 @@
 | LX2 | まだ | |
 | LX3 | まだ | |
 | LX4 | まだ | |
-| LX5 | まだ | |
+| LX5 | 済み（2026-12-12。ブランチ lx5。`core/tests/linear_map_mapped.rs` 2 本、`web/src/lib/linearMove.test.ts`、`coords.test.ts` に 8 件） | テストは LX3・LX9 と同じファイルの末尾がぶつからないよう、別のファイルにした（`linear_map_mapped.rs`・`linearMove.test.ts`）。「2 つの道が同じ絵」は、座標系の道が写した先の長さで頂点を足す（`refine_mapped`）ので頂点の数が 2 つの道で違う（円で 2,216 と 2,316 点）。写す前の位置が同じ頂点ごとの差（$1.2 \times 10^{-7}$）と、絵（曲線は互いの折れ線への距離、面は面積の和）で比べた。線形写像の行かは `item.linearLabel`（結果に鍵が来た行。名前は送る式 `@linear(…)` から `coords.ts` の `linearCoordLabel`）、恒等の座標系の依頼は `linearCoordRequest`（`coord.linear` の印で、計算担当が行き先を捨てる。`plotClient.ts` も印を通す）。Viewer は `setLinearKeys`・`keyed`（基準点 K0 のある頂点も `applyKeyFrom` で移す）。写される式に渡す鍵は線形写像の行の結果の `keys` と同じもの（LX9 の `path` をその物に入れれば写される式も同じ道で動く。別の物にするなら `setLinearKeys` で渡し直す）。恒等の座標系でも `refine_mapped` が弦の上に点を足す（`y=\sin x` で 401 → 1,190 点。絵は同じ） |
 | LX6 | まだ | |
 | LX7 | まだ | |
 | LX8 | まだ | |
