@@ -1,25 +1,125 @@
 <script lang="ts">
+  import type { SavedItem } from './persist'
+  import type { PlotItem } from './types'
   import { SAMPLE_GROUPS, type Sample } from './samples'
+  import { matches } from './sampleSearch'
+  import { newId } from './library'
+  import { exportShelf, importShelf, loadShelf, saveShelf, shelfKey, toSample, type Entry, type UserSample } from './sampleShelf'
 
-  let { onAdd }: { onAdd: (sample: Sample) => void } = $props()
+  let { onAdd, onRegisterAll, restoreOptions }: {
+    onAdd: (sample: Sample) => void
+    onRegisterAll: () => void
+    restoreOptions: (item: SavedItem) => Partial<PlotItem>
+  } = $props()
+  const personal = '自分のサンプル'
+  const openKey = 'graphploter:sampleOpen'
   let query = $state('')
   let category = $state('')
-  const normalize = (text: string) => text.normalize('NFKC').toLowerCase()
-  const groups = $derived.by(() => {
-    const terms = normalize(query.trim()).split(/\s+/)
-    return SAMPLE_GROUPS
-      .filter(group => !category || group.title === category)
-      .map(({ title, samples }) => ({
-        title,
-        samples: query.trim() ? samples.filter(sample => {
-          const text = normalize(title + ' ' + sample.label)
-          return terms.every(term => text.includes(term))
-        }) : samples,
-      }))
-      .filter(group => group.samples.length)
-  })
-  const count = $derived(groups.reduce((sum, group) => sum + group.samples.length, 0))
+  let editing = $state(false)
+  let entries = $state.raw<Entry[]>([])
+  let error = $state('')
+  let file = $state<HTMLInputElement>()
+  let opened = $state<string[]>([personal])
+  try {
+    const saved = JSON.parse(localStorage.getItem(openKey) ?? 'null')
+    if (Array.isArray(saved)) opened = saved
+  } catch { /* 保存できない環境でも開閉できる */ }
+
+  function reload() {
+    try {
+      entries = loadShelf()
+      error = ''
+    } catch {
+      error = '自分のサンプルを読み取れないため、保存を停止しています。'
+    }
+  }
+  reload()
+
+  function commit(next: Entry[]) {
+    if (error || !saveShelf(next)) {
+      alert(error || '保存できません。ブラウザの空き容量や保存の許可を確認してください。')
+      return false
+    }
+    entries = next
+    return true
+  }
+
+  export function register(data: Omit<UserSample, 'id' | 'created'>) {
+    const label = prompt('サンプルの名前', data.label)?.trim()
+    if (!label) return
+    const raw = { ...data, label, id: newId(), created: Date.now() }
+    const [entry] = importShelf(exportShelf([raw]), entries)
+    if ('reason' in entry) return alert(entry.reason)
+    if (commit([...entries, entry])) {
+      query = category = ''
+      remember(personal, true)
+    }
+  }
+
+  function rename(entry: UserSample) {
+    const label = prompt('サンプルの名前', entry.label)?.trim()
+    if (label) commit(entries.map(e => e === entry ? { ...entry, label } : e))
+  }
+  function remove(entry: Entry) {
+    if (confirm('「' + entry.label + '」を自分のサンプルから削除しますか？'))
+      commit(entries.filter(e => e !== entry))
+  }
+  function move(index: number, delta: number) {
+    const next = [...entries]
+    const [entry] = next.splice(index, 1)
+    next.splice(index + delta, 0, entry)
+    commit(next)
+  }
+  function download() {
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([exportShelf(entries)], { type: 'application/json' }))
+    a.download = 'graphploter-samples.json'
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+  }
+  async function upload() {
+    if (!file) return
+    const source = file.files?.[0]
+    file.value = ''
+    if (!source) return
+    try {
+      const added = importShelf(await source.text(), entries)
+      if (commit([...entries, ...added])) query = category = ''
+    } catch {
+      alert('読み込めません。サンプルを書き出した JSON ファイルを選んでください。')
+    }
+  }
+
+  const filtering = $derived(Boolean(query.trim() || category))
+  // 一覧の途中で検索し直したとき、検索窓を固定したまま最初の結果を見せる。
+  function showFirst(event: Event) {
+    const filters = (event.currentTarget as HTMLElement).closest('.filters')!
+    const heading = filters.previousElementSibling!
+    const offset = heading.getBoundingClientRect().bottom - filters.getBoundingClientRect().top
+    if (offset < 0) filters.closest('.panel-body')?.scrollBy(0, offset)
+  }
+
+  function remember(title: string, open: boolean) {
+    if (filtering || opened.includes(title) === open) return
+    opened = open ? [...opened, title] : opened.filter(t => t !== title)
+    try { localStorage.setItem(openKey, JSON.stringify(opened)) } catch { /* この画面だけで保持 */ }
+  }
+  const mine = $derived(entries.filter(e => !category && matches(query, e.label, personal)))
+  const groups = $derived(SAMPLE_GROUPS
+    .filter(group => !category || group.title === category)
+    .map(({ title, field, samples }) => ({
+      title, field,
+      samples: samples.filter(sample => matches(query, sample.label, field + ' ' + title)),
+    }))
+    .filter(group => group.samples.length))
+  const visibleFields = $derived([...new Set(groups.map(g => g.field))].map(field => {
+    const children = groups.filter(g => g.field === field)
+    return { field, children, count: children.reduce((sum, g) => sum + g.samples.length, 0) }
+  }))
+  const count = $derived(groups.reduce((sum, group) => sum + group.samples.length, mine.length))
 </script>
+
+<svelte:window onstorage={e => { if (!e.key || e.key === shelfKey) reload() }} />
 
 <details class="samples" open>
   <summary>サンプル<span role="status">{count} 件</span></summary>
@@ -28,33 +128,74 @@
       <svg aria-hidden="true" viewBox="0 0 20 20">
         <circle cx="8" cy="8" r="5.5" /><path d="m12 12 5 5" />
       </svg>
-      <input type="search" bind:value={query} placeholder="サンプルを検索" aria-label="サンプルを検索" />
+      <input type="search" bind:value={query} oninput={showFirst} placeholder="サンプルを検索" aria-label="サンプルを検索" />
     </label>
-    <select bind:value={category} aria-label="分野で絞り込む">
+    <select bind:value={category} onchange={showFirst} aria-label="分野で絞り込む">
       <option value="">全分野</option>
       {#each SAMPLE_GROUPS as group}
         <option>{group.title}</option>
       {/each}
     </select>
   </div>
-  {#each groups as group (group.title)}
-    <section class="sample-group">
-      <h2>{group.title}</h2>
-      {#each group.samples as sample (sample.label)}
-        <button class="chip" onclick={() => onAdd(sample)}>
-          <span>{sample.label}</span>
-          <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14M10 3v14" /></svg>
-        </button>
+  {#if error}<p role="alert">{error}</p>{/if}
+  {#if !filtering || mine.length}
+    <details class="personal" open={filtering || opened.includes(personal)}
+      ontoggle={e => remember(personal, e.currentTarget.open)}>
+      <summary>{personal}<span>{mine.length}</span></summary>
+      <div class="manage">
+        <button onclick={onRegisterAll}>＋ 今の式を全部</button>
+        <button aria-pressed={editing} onclick={() => editing = !editing}>{editing ? '完了' : '✎ 編集'}</button>
+      </div>
+      {#if editing}
+        <div class="manage">
+          <button onclick={download} disabled={!entries.length}>書き出し</button>
+          <button onclick={() => file?.click()}>読み込み</button>
+          <input hidden type="file" accept=".json,application/json" bind:this={file} onchange={upload} />
+        </div>
+      {/if}
+      {#each mine as entry (entry)}
+        {@const i = entries.indexOf(entry)}
+        <div class="saved">
+          {#if 'reason' in entry}
+            <button class="broken" onclick={() => alert(entry.reason)}>壊れたサンプル　{entry.label}</button>
+            <button onclick={() => remove(entry)}>削除</button>
+          {:else}
+            <button class="star" onclick={() => onAdd(toSample(entry, restoreOptions))}>★ {entry.label}</button>
+            {#if editing}
+              <button onclick={() => rename(entry)}>名前変更</button>
+              <button disabled={filtering || !i} aria-label="上へ" onclick={() => move(i, -1)}>↑</button>
+              <button disabled={filtering || i === entries.length - 1} aria-label="下へ" onclick={() => move(i, 1)}>↓</button>
+              <button onclick={() => remove(entry)}>削除</button>
+            {/if}
+          {/if}
+        </div>
       {/each}
-    </section>
-  {:else}
-    <p>一致するサンプルがありません。</p>
-    <button class="reset" onclick={() => { query = ''; category = '' }}>絞り込みを解除</button>
+    </details>
+  {/if}
+  {#each visibleFields as { field, children, count: fieldCount } (field)}
+    <details class="field" open={filtering || opened.includes(field)} ontoggle={e => remember(field, e.currentTarget.open)}>
+      <summary>{field}<span>{fieldCount}</span></summary>
+      {#each children as group (group.title)}
+        <details class="sample-group" open={filtering || opened.includes(group.title)} ontoggle={e => remember(group.title, e.currentTarget.open)}>
+          <summary>{group.title}<span>{group.samples.length}</span></summary>
+          {#each group.samples as sample (sample.label)}
+            <button class="chip" onclick={() => onAdd(sample)}>
+              <span>{sample.label}</span>
+              <svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 10h14M10 3v14" /></svg>
+            </button>
+          {/each}
+        </details>
+      {/each}
+    </details>
   {/each}
+  {#if !count && filtering}
+    <p>見つかりません。</p>
+    <button class="reset" onclick={() => { query = ''; category = '' }}>絞り込みを解除</button>
+  {/if}
 </details>
 
 <style>
-  details {
+  .samples {
     margin: 12px 16px 24px;
     font-size: 13px;
   }
@@ -77,7 +218,7 @@
     transform: rotate(-45deg);
     margin: 0 3px;
   }
-  details[open] summary::before { transform: translateY(-2px) rotate(45deg) }
+  details[open] > summary::before { transform: translateY(-2px) rotate(45deg) }
   summary span {
     margin-left: auto;
     color: var(--muted);
@@ -88,7 +229,11 @@
     display: grid;
     grid-template-columns: 1fr 34%;
     gap: 8px;
-    margin: 4px 0 14px;
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--panel);
+    padding: 5px 0;
   }
   label { position: relative; min-width: 0 }
   label svg { position: absolute; left: 10px; top: 11px; pointer-events: none }
@@ -117,13 +262,32 @@
     fill: none;
     stroke-linecap: round;
   }
-  h2 {
-    font-size: 12px;
-    margin: 14px 0 0;
-    padding: 6px 8px;
+  /* 絞り込みで結果が 0 件になっても、固定した検索欄を押し下げない。 */
+  .samples[open] { min-height: calc(100% + 42px); overflow-anchor: none }
+  .samples :is(summary, button) { scroll-margin-top: 50px }
+  .field, .personal { border-bottom: 1px solid var(--border) }
+  .field > summary, .personal > summary { min-height: 44px; padding-inline: 6px }
+  .personal > summary, .star { color: var(--ink) }
+  .sample-group { margin-left: 14px }
+  .sample-group summary {
+    font-size: 13px;
+    padding: 9px 6px;
     background: var(--gutter);
-    color: var(--ink);
+    border-bottom: 1px solid var(--panel);
   }
+  .manage, .saved { display: flex; gap: 4px; margin-bottom: 6px; flex-wrap: wrap }
+  .manage button, .saved button {
+    width: auto;
+    min-height: 36px;
+    padding: 6px 9px;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
+  }
+  .manage button:first-child { flex: 1 }
+  .saved .star, .saved .broken { flex: 1 0 100% }
+  .broken, button:disabled { color: var(--muted) }
+  button:disabled { opacity: 0.55; cursor: default }
+  summary:hover { background: var(--hover) }
   button {
     display: flex;
     align-items: center;

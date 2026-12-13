@@ -1,6 +1,9 @@
 // サンプルの群「注目する点」（文書 15 の PI7）のテスト
 import { SAMPLE_GROUPS } from './samples.ts'
 import { latexToText } from './latex.ts'
+import { checkSample } from './sampleChecks.ts'
+
+for (const group of SAMPLE_GROUPS) group.samples.forEach(checkSample)
 
 function check(actual: unknown, expected: unknown, name = '') {
   if (JSON.stringify(actual) !== JSON.stringify(expected)) {
@@ -33,7 +36,6 @@ check(slices.samples.length, 11, '断面の数')
 check(new Set(slices.samples.map((s) => s.label)).size, 11, '断面の名前')
 check(slices.samples.every((s) => s.slice !== undefined && s.view !== undefined), true, '断面と表示範囲')
 check(slices.samples.every((s) => s.slice!.play === true || s.slice!.playTilt === true), true, '▶')
-for (const s of slices.samples) for (const si of s.items) latexToText(si.latex)
 // 位置は設定の箱の中
 check(slices.samples.every((s) => s.slice!.pos === undefined || Math.abs(s.slice!.pos) <= s.view!.half), true, '位置')
 // (5) は傾きの ▶、(9)〜(11) は座標面（球・円柱・球）、(11) は設定の箱 ±8 と A(r) のグラフ
@@ -48,7 +50,6 @@ check(new Set(fractal.samples.map((s) => s.label)).size, 26, 'フラクタルの
 check(fractal.samples.slice(-3).every((s) => s.label.startsWith('深い拡大')), true, '深い拡大は最後')
 const made = fractal.samples.slice(0, -3)
 check(made.every((s) => s.view !== undefined), true, '表示範囲')
-for (const s of made) for (const si of s.items) latexToText(si.latex)
 // 3D は表示範囲を図形が収まる大きさに（I3 の 4）、2D は 2D 表示で開く。3D のどれかは F8 の配色で面を塗る
 const solid = made.filter((s) => /\\operatorname\{(menger|mandelbulb)\}/.test(s.items[s.items.length - 1].latex))
 check(solid.map((s) => s.view!.half), [1.2, 1.5], '3D の表示範囲')
@@ -67,7 +68,6 @@ for (const s of plane.samples) {
   check(pts.length, 1, '点の行')
   check(pts[0].options!.pane!.range!.length, 4, '範囲の欄')
   check(s.items.some((si) => si.options?.place === 'pane'), true, '小窓の行')
-  for (const si of s.items) latexToText(si.latex)
   // 点は 2 つのスライダーの文字（スライダーの行より後ろ。説明が動く行はスライダーより下）
   const first = s.items.findIndex((si) => si.options?.pane?.on)
   check(s.items.slice(0, first).some((si) => si.param !== undefined), true, 'スライダーが点より上')

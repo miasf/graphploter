@@ -1294,6 +1294,24 @@
     refreshGraphs()
   }
 
+  let sampleBrowser: SampleBrowser
+  function registerSample(rows: PlotItem[], name?: string) {
+    const selected = rows.filter(it => it.latex.trim())
+    if (!selected.length) return alert('登録する式がありません。')
+    const used = new Set(selected.flatMap(it => regionsUsed(it.latex).map(r => r.name)))
+    sampleBrowser.register({
+      label: name || Array.from(selected[0].latex).slice(0, 40).join(''),
+      dims: space.dims,
+      regions: Object.fromEntries(Object.entries(regions).filter(([key]) => used.has(key))),
+      items: selected.map(it => ({
+        ...savedItem(it),
+        visible: it.visible || hiddenForIntegral.has(it.id),
+        paramName: it.param?.name,
+        mapCoordRow: savedMapRow(selected, it.mapCoord),
+      })),
+    })
+  }
+
   /** 式 1 つの、保存する分の設定 */
   function savedItem(it: PlotItem) {
     return {
@@ -1452,28 +1470,7 @@
     items = s.items.map(({ integralAutoHidden: _hidden, mapCoordRow: _row, inlineRegionsShown: _inline, ...si }) =>
       newItem(si.latex, {
         ...si,
-        ...savedIntegral(si),
-        linear: savedLinear(si.linear),
-        directionalLesson: si.directionalLesson && typeof si.directionalLesson === 'object'
-          ? { theta: typeof si.directionalLesson.theta === 'number' && Number.isFinite(si.directionalLesson.theta) ? si.directionalLesson.theta : undefined }
-          : undefined,
-        bands: savedBands(si.bands),
-        heightColor: savedHeightColor(si.heightColor),
-        lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
-        // 小窓（文書 18 の PP3）: 共有リンクは外から来るので検査する（開いた直後は固定。D4・D10）
-        pane: savedPane(si.pane),
-        place: savedPlace(si.place),
-        paintRange: validRange(si.paintRange),
-        sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
-        setProbe: savedProbe(si.setProbe),
-        setTerms: savedTerms(si.setTerms),
-        fractal: savedFractal(si.fractal),
-        riemannSurface: si.riemannSurface === true ? true : undefined,
-        complexZ: si.complexZ === true ? true : undefined,
-        riemannSheets: savedRiemannSheets(si.riemannSheets),
-        ifsPoints: savedIfsPoints(si.ifsPoints),
-        hyperbolicModel: si.hyperbolicModel === 'upper' ? ('upper' as const) : undefined,
-        showSequenceTable: restoredSequenceTable(si.showSequenceTable),
+        ...restoredSettings(si),
         rotGroup: si.rotGroup ?? (s.rotOwn ? undefined : GLOBAL_GROUP),
         // 初期時刻の欄が無かった保存データ: 欄が空なら、開いたときの範囲で前の規則の初期時刻を決めて欄に入れる（#131）
         odeLegacy: !s.odeT0 && !(si.ode?.t0 ?? '').trim() ? true : undefined,
@@ -1549,7 +1546,34 @@
     })
   }
 
-  /** 保存した積分の図の設定のうち、正しいものだけ（壊れた・外から来た共有リンクでも、変な値を入れない） */
+  /** グラフと自分のサンプルで共通の復元処理。 */
+  function restoredSettings(si: SavedItem) {
+    return {
+      ...savedIntegral(si),
+      linear: savedLinear(si.linear),
+      directionalLesson: si.directionalLesson && typeof si.directionalLesson === 'object'
+        ? { theta: typeof si.directionalLesson.theta === 'number' && Number.isFinite(si.directionalLesson.theta) ? si.directionalLesson.theta : undefined }
+        : undefined,
+      bands: savedBands(si.bands),
+      heightColor: savedHeightColor(si.heightColor),
+      lift: typeof si.lift === 'number' && Number.isFinite(si.lift) ? Math.min(1, Math.max(0, si.lift)) : undefined,
+      // 小窓（文書 18 の PP3）: 共有リンクは外から来るので検査する（開いた直後は固定。D4・D10）
+      pane: savedPane(si.pane),
+      place: savedPlace(si.place),
+      paintRange: validRange(si.paintRange),
+      sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
+      setProbe: savedProbe(si.setProbe),
+      setTerms: savedTerms(si.setTerms),
+      fractal: savedFractal(si.fractal),
+      riemannSurface: si.riemannSurface === true ? true : undefined,
+      complexZ: si.complexZ === true ? true : undefined,
+      riemannSheets: savedRiemannSheets(si.riemannSheets),
+      ifsPoints: savedIfsPoints(si.ifsPoints),
+      hyperbolicModel: si.hyperbolicModel === 'upper' ? ('upper' as const) : undefined,
+      showSequenceTable: restoredSequenceTable(si.showSequenceTable),
+    }
+  }
+
   /** 線形写像の行の設定（文書 14 の LX1）: 共有リンクは外から来るので、数の形を確かめる */
   function savedLinear(l: SavedItem['linear']): PlotItem['linear'] {
     if (!l || typeof l !== 'object') return undefined
@@ -1560,6 +1584,7 @@
     return Object.values(out).some((v) => v !== undefined) ? out : undefined
   }
 
+  /** 保存した積分の図の設定のうち、正しいものだけ（壊れた・外から来た共有リンクでも、変な値を入れない） */
   function savedIntegral(si: SavedItem): Partial<PlotItem> {
     const methods: RiemannMethod[] = ['left', 'right', 'mid', 'trap', 'simpson']
     const r = si.riemann
@@ -9336,6 +9361,8 @@
                 onchange={(e) => (f.name = e.currentTarget.value.trim() || f.name)} />
               <span class="folder-count" class:has-error={errors > 0}
                 >{row.members.length} 個{errors > 0 ? `（エラー ${errors}）` : ''}</span>
+              <button class="folder-btn" title="サンプルに入れる" aria-label="フォルダをサンプルに入れる"
+                onclick={() => registerSample(row.members, f.name)}>☆</button>
               <button class="folder-btn" title={shown ? '中の式をまとめて非表示にする' : '中の式をまとめて表示する'}
                 aria-label={shown ? '中の式をまとめて非表示にする' : '中の式をまとめて表示する'}
                 onclick={() => toggleFolderVisible(row.members)}>{shown ? '●' : '○'}</button>
@@ -9552,6 +9579,7 @@
             }}
           onToggleVertical={() => (item.vertical = !item.vertical)}
             onRemove={() => removeItem(item)}
+            onRegister={() => registerSample([item])}
             onDuplicate={() => duplicateItem(item)}
             onParam={(re, im) => setParam(item, re, im)}
             onSlider={(sl) => setSlider(item, sl)}
@@ -9619,7 +9647,7 @@
           </div>
         {/if}
       </div>
-      <SampleBrowser onAdd={addSample} />
+      <SampleBrowser bind:this={sampleBrowser} onAdd={addSample} restoreOptions={restoredSettings} onRegisterAll={() => registerSample(listed())} />
 
 
     </div>

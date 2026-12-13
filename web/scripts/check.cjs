@@ -84,9 +84,12 @@ async function settle(page, ms) {
     let canvasOnly = false
     for (const [op, val] of steps) {
       if (op === '--sample') {
-        const btn = page.locator('button.chip', { hasText: val }).first()
+        const search = page.locator('.samples input[type="search"]')
+        await search.fill(val)
+        const btn = page.locator('.samples button.chip', { hasText: val }).first()
         await btn.scrollIntoViewIfNeeded()
         await btn.click()
+        await search.fill('')
         await page.waitForTimeout(300)
         // 折りたたんだフォルダを開く
         await page.evaluate(() => document.querySelectorAll('button.fold[aria-expanded="false"]').forEach((b) => b.click()))

@@ -305,6 +305,7 @@
     onToggleSettings: () => void
     onToggleVertical: () => void
     onRemove: () => void
+    onRegister: () => void
     /** 式を複製して、すぐ下に置く */
     onDuplicate: () => void
     /** パラメータの値を変えたとき */
@@ -509,6 +510,7 @@
     onToggleSettings,
     onToggleVertical,
     onRemove,
+    onRegister,
     onDuplicate,
     onParam,
     onSlider,
@@ -1394,7 +1396,7 @@
 
   <div class="actions">
     <button type="button" class="icon source-toggle" class:active={editingSource}
-      aria-pressed={editingSource} onclick={toggleSource}>LaTeX ソース</button>
+      aria-pressed={editingSource} aria-label="LaTeX ソース" onclick={toggleSource}>LaTeX<span> ソース</span></button>
     {#if !editingSource}
       <button
         class="icon keyboard-icon"
@@ -1431,6 +1433,7 @@
         onclick={() => (choosingFolder = !choosingFolder)}>▤</button
       >
       <button class="icon" title="複製（すぐ下に同じ式を足す）" aria-label="複製" onclick={onDuplicate}>⧉</button>
+      <button class="icon" title="サンプルに入れる" aria-label="サンプルに入れる" onclick={onRegister}>☆</button>
       <button class="icon" title="削除" aria-label="削除" onclick={onRemove}>×</button>
     {/if}
   </div>
@@ -5466,11 +5469,17 @@
   }
   .actions {
     grid-area: actions;
+    container: actions / inline-size;
+    align-items: center;
     display: flex;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 2px;
-    padding: 4px 8px 0;
+    padding: 4px 4px 0;
+  }
+  @container actions (max-width: 292px) {
+    .source-toggle span { display: none }
+    .actions .icon.source-toggle { padding-inline: 4px }
   }
   .icon.keyboard-icon {
     color: var(--accent);

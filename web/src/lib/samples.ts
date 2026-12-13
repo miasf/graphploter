@@ -126,6 +126,7 @@ const YW2 = 6
 const ZW = 7
 
 export interface SampleGroup {
+  field: string
   title: string
   samples: Sample[]
 }
@@ -476,6 +477,7 @@ function tilingSample(label: string, p: number, q: number, color: string): Sampl
 
 export const SAMPLE_GROUPS: SampleGroup[] = [
   {
+    field: 'グラフと座標',
     title: '曲面・曲線',
     samples: [
       {
@@ -589,6 +591,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: 'グラフと座標',
     title: '陰関数',
     samples: [
       { label: '球 x² + y² + z² = 4', items: [{ latex: 'x^2+y^2+z^2=4' }] },
@@ -626,6 +629,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
   },
   // ---- 断面（文書 10 の SL11）: どれも 2D の切り口で開き、断面の ▶（往復）を始める。(9)〜(11) は座標系の座標面で切る（SL12・SL13） ----
   {
+    field: 'グラフと座標',
     title: '断面',
     samples: [
       {
@@ -713,6 +717,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '式と計算',
     title: '関数・Σ',
     samples: [
       {
@@ -736,6 +741,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '式と計算',
     title: '数学の記法',
     samples: [
       {
@@ -839,6 +845,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '解析',
     title: '積分の見せ方',
     samples: [
       {
@@ -931,6 +938,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     // 向きを逆にした例は reversed に入れる。範囲の名前は同じ名前が全部の式で同じ範囲になるので、例ごとに別の文字にする。
     // 縁・境界の積分（左辺）の図は、名前のベクトル場 \vec{F} を式の中に入れると描けない（等式で書いた曲線・曲面の図の前からの限り。docs/debug-log.md）ので、
     // グリーン・ガウスの左辺は成分を書く（ストークスの縁の図は名前でよい）
+    field: '解析',
     title: '積分定理',
     samples: [
       {
@@ -1015,6 +1023,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
   {
     // 文書 11 の PT4。⚙ の項目（塗り分け setPaint・点を調べる setProbe・位相を調べる topology）を入れた状態で開く。
     // 集合の名前は、ほかの群と被りにくい文字にする（同じ名前は全部の式で同じものになる）。7 の説明（弧状連結）はエンジンが判定しないので、名前に固定の文で書く
+    field: '幾何と位相',
     title: '点集合位相',
     samples: [
       {
@@ -1129,6 +1138,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '式と計算',
     title: 'ベクトル・行列',
     samples: [
       { label: '回転する場 (−y, x, 0)', items: [{ latex: '\\left(-y,x,0\\right)', options: { color: '#2d70b3' } }] },
@@ -1156,6 +1166,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '解析',
     title: '極限',
     samples: [
       { label: 'ε–δ　2x の極限', flat: true, items: [{ latex: '\\lim_{x\\to1}2x' }] },
@@ -1168,6 +1179,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '解析',
     title: '数列',
     samples: [
       {
@@ -1387,6 +1399,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '微分方程式と力学系',
     title: '常微分方程式',
     samples: [
       {
@@ -1440,6 +1453,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '微分方程式と力学系',
     title: '流れの絵',
     samples: [
       // 吸引域
@@ -1587,6 +1601,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '式と計算',
     title: '連立方程式・不等式',
     samples: [
       {
@@ -1623,6 +1638,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
   },
   {
     // 文書 15 の PI7。2D の曲線を押すと注目する点が出る（⚙「操作」の 2D の設定が入のとき）。選ぶ行は 1 本目（相手の行は 2 本目）
+    field: 'グラフと座標',
     title: '注目する点',
     samples: [
       {
@@ -1674,6 +1690,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: 'グラフと座標',
     title: '座標系',
     samples: [
       {
@@ -1719,6 +1736,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '複素解析とフラクタル',
     title: '複素数・特殊関数',
     samples: [
       {
@@ -1864,6 +1882,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '高次元',
     title: '4次元',
     samples: [
       {
@@ -1991,6 +2010,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '高次元',
     title: '多次元の図形・関数',
     samples: [
       {
@@ -2069,6 +2089,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '高次元',
     title: '多変数（媒介変数4つ以上）',
     samples: [
       {
@@ -2146,6 +2167,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '幾何と位相',
     title: '極小曲面',
     samples: [
       {
@@ -2218,6 +2240,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '幾何と位相',
     title: '位相幾何',
     samples: [
       {
@@ -2378,6 +2401,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '複素解析とフラクタル',
     title: '等角写像',
     samples: [
       {
@@ -2438,6 +2462,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
   },
   {
     // 双曲幾何（文書 3 の Y3）。どれも 2D。描く行は境の円（上半平面では実軸）を自動では描かないので、境の行を入れる（2026-12-11 に利用者が決めた）
+    field: '幾何と位相',
     title: '双曲幾何',
     samples: [
       {
@@ -2567,6 +2592,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    field: '解析',
     title: 'フーリエ',
     samples: [
       {
@@ -2678,6 +2704,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
   {
     // 用意したフラクタル（文書 3 の I2）。並びは 線と点（L システム・IFS）→ 脱出時間 → ニュートン法の仲間 → 色の付け方 → 次元 → 3D → 深い拡大の名所。
     // どれも 2D・3D の表示範囲を決めて開く（今ある式は隠す）。L システムは 5 つ目の引数（1 歩の長さ）で、n を変えても大きさがそろうようにした
+    field: '複素解析とフラクタル',
     title: 'フラクタル',
     samples: [
       {
@@ -2917,6 +2944,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
   // 群「パラメータの平面」（文書 18 の PP7）。平面の点 (a, b) を動かす（⚙ の「この点で小窓を動かす」）と、その値のときの図を小窓に出す。
   // 小窓の行は place で書いておく（自動の判定に頼らない）。2D 表示の例だけ（3D 表示では小窓は出ない）
   {
+    field: '複素解析とフラクタル',
     title: 'パラメータの平面',
     samples: [
       {
