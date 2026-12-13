@@ -81,5 +81,22 @@ check('未計算は 0.5', new Budget().scaleFor(1, { res: 150, ires: 150 }), 0.5
   check('曲線は1回で', b.previewScale(2, { res: 150, ires: 150 }), null)
 }
 
+// 多変数の面を回している間は、軽い返事が続いても格子を作り直さない。
+{
+  const b = new Budget()
+  const full = { res: 150, ires: 80 }
+  b.record(1, 106, full, 'surface', false)
+  const first = b.scaleFor(1, full)
+  check('重い面の再生開始', first, 0.25)
+  b.record(1, 1, { ...full, res: 38 }, 'surface', false)
+  for (let i = 0; i < 5; i++) {
+    b.record(1, 1, { ...full, res: 38 }, 'surface', true)
+    check('再射影中は同じ倍率', b.scaleFor(1, full, first), first)
+  }
+  check('次の操作では再び上げられる', b.scaleFor(1, full), 0.35)
+  b.record(1, 400, full, 'surface', false)
+  check('重くなったら操作の途中でも下げる', b.scaleFor(1, full, 0.35), 0.25)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('budget.ts: すべて成功')

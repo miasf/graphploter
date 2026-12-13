@@ -2861,9 +2861,13 @@
     // ためた格子の層（SL5）を出している式は、粗い版を挟まずに細かく計算する（格子の絵の方が粗い版より正確。正確な 1 枚が早く届く）
     // 断面の積み重ねの層（SL9）を出している式も同じ
     const preview = !coarse && !full && !(ctx ? ctx.moving : viewMoving) && !volumeHold.has(item.id) && !flowHold.has(item.id) ? budget.previewScale(item.id, sizes) : null
-    const keepFine = coarse && reusable.has(item.id)
+    // 多変数の面は点を再利用できても毎回全頂点を射影して転送する。再利用の成功だけで
+    // 静止時の細かさに戻さず、停止時の refine まで同じ格子を使う。内部の等分数は変えない。
+    const sheets = !flat && item.params.length >= 4 && budget.costOf(item.id) === 'surface'
+    const keepFine = coarse && reusable.has(item.id) && !sheets
     if (keepFine) upgrading.add(item.id)
-    const scale = keepFine ? 1 : coarse ? budget.scaleFor(item.id, sizes) : (preview ?? 1)
+    const previous = sheets && coarseItems.has(item.id) ? lastScale.get(item.id) : undefined
+    const scale = keepFine ? 1 : coarse ? budget.scaleFor(item.id, sizes, previous) : (preview ?? 1)
     // 止まったときに細かく計算し直す式（2段階の表示の粗い版は、続けて細かく計算するので入れない）。
     // 操作中は、形が急に変わる所を細かくしない（PLOT_NO_REFINE）ので、細かさを下げなかった式も計算し直す
     if (coarse) coarseItems.add(item.id)

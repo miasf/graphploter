@@ -66,13 +66,15 @@ export class Budget {
    * 上げるのは1段ずつで、1つ上の倍率でも 0.8B に収まるときだけ（毎コマ細かさが変わって格子がちらつかないように）。
    * まだ計算していない式は 0.5
    */
-  scaleFor(id: number, sizes: Sizes): number {
+  scaleFor(id: number, sizes: Sizes, previous?: number): number {
+    // 面の格子を使い回す間は上げない。重くなれば持ち時間に合わせて下げられる。
+    const ceiling = previous ?? 1
     const e = this.entries.get(id)
-    if (!e) return 0.5
+    if (!e) return Math.min(ceiling, 0.5)
     const p = power(e.cost)
     if (p === 0) return (e.scale = 1)
     const full = e.c * sizeOf(sizes, e.cost) ** p
-    const target = snapDown(Math.min(1, Math.max(0.25, (BUDGET_MS / full) ** (1 / p))))
+    const target = snapDown(Math.min(ceiling, Math.max(0.25, (BUDGET_MS / full) ** (1 / p))))
     if (target < e.scale) {
       e.scale = target
     } else if (target > e.scale) {
