@@ -6936,7 +6936,7 @@ export class Viewer {
     u.uAdaptive.value = typeof location !== 'undefined' && new URLSearchParams(location.search).get('fogstep') === '0' ? 0 : 1
     u.uRayMin.value.copy(u.uBoxMin.value)
     u.uRayMax.value.copy(u.uBoxMax.value)
-    if (!mesh.valueRange) {
+    if (!mesh.valueRange && v.values instanceof Float32Array) {
       u.uSteps.value = Math.min(256, Math.max(96, Math.round(2.5 * v.n)))
       // 光線は、領域（境目から 3 マスまで）を囲む箱の中だけ進める（何も無い所を歩くのが、霧の重さのほとんど）
       const b = regionBounds(v.values, v.n, [d.xmin, d.ymin, d.zmin], [d.xmax, d.ymax, d.zmax])

@@ -78,6 +78,7 @@ import { directionalReport, shownValue } from './valueText'
 import { lessonData, withReport } from './directionalLesson'
 import { contourData } from './contourView'
 import { forcedOrigin, proxyOff, wasmSource } from './wasmLoad'
+import { volumeGradient } from './volumeGradient'
 import { regionNormals } from './regionNormals'
 import { convergenceInfo } from './convergenceText'
 import { multiLimitInfo, multiRadialInfo } from './multiLimitText'
@@ -867,7 +868,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const volume = volumeValues
       ? {
           n: volumeN,
-          values: volumeValues,
+          values: vr.length === 2 && !req.skipVolumeGradient ? (volumeGradient(volumeValues, volumeN) ?? volumeValues) : volumeValues,
           ...(vr.length !== 2
             ? { normals: regionNormals(volumeValues, volumeN, [0, 1, 2].map((a) => (domainArr[2 * a + 1] - domainArr[2 * a]) / (volumeN - 1)) as [number, number, number]) }
             : {}),

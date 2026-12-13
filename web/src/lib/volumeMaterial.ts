@@ -31,6 +31,7 @@ export function fogNormalsOn(): boolean {
 
 export interface VolumeUniforms {
   uTex: { value: THREE.Data3DTexture }
+  uGradient: { value: number }
   uBoxMin: { value: THREE.Vector3 }
   uBoxMax: { value: THREE.Vector3 }
   /** 光線を進める箱（格子の箱 uBoxMin〜uBoxMax の中。不等式の領域の霧では、領域を囲む箱に縮めて、何も無い所を歩かない） */
@@ -105,6 +106,7 @@ const FRAGMENT = /* glsl */ `
 precision highp float;
 precision highp sampler3D;
 uniform sampler3D uTex;
+uniform float uGradient;
 uniform sampler3D uNrm;
 uniform float uNormals;
 uniform vec3 uBoxMin;
@@ -181,8 +183,15 @@ float valueAt(vec3 q) {
 }
 
 // 値の勾配（表示範囲の座標あたり）。格子の 1 マスの幅の中心差分
+vec3 gDiff;
 vec3 gradAt(vec3 q, vec3 size) {
   float h = 1.0 / uN;
+  if (uGradient > 0.5) {
+    // 線形補間と中心差分は交換できる。端の半マスだけは片側が端の値のままなので、
+    // 差分を格子点での 1 倍から箱の端での 0.5 倍まで縮める。
+    vec3 weight = min(vec3(1.0), min(q, 1.0 - q) * uN + 0.5);
+    return gDiff * weight / (2.0 * h * size);
+  }
   return vec3(
     valueAt(q + vec3(h, 0.0, 0.0)) - valueAt(q - vec3(h, 0.0, 0.0)),
     valueAt(q + vec3(0.0, h, 0.0)) - valueAt(q - vec3(0.0, h, 0.0)),
@@ -280,9 +289,13 @@ void main() {
     vec3 p = cameraPosition + dir * t;
     vec3 q = (p - uBoxMin) / size;
     gReads += 1.0;
-    vec2 z = texture(uTex, q).rg;
+    vec4 texel = texture(uTex, q);
+    vec2 z = texel.rg;
     float v;
-    if (uComplex > 0.5) {
+    if (uGradient > 0.5) {
+      v = texel.r;
+      gDiff = texel.gba;
+    } else if (uComplex > 0.5) {
       v = length(z);
       if (!(v == v)) continue;
     } else {
@@ -333,6 +346,11 @@ void main() {
         best = s;
         bestZ = z;
       }
+      // 範囲の端に達した最大値・最小値は以後変わらない。同値なら先に見つけた色を使う。
+      if (uBlend < 2.5 && (uBlend < 1.5 ? best == 1.0 : best == 0.0)) {
+        cnt = 1.0;
+        break;
+      }
       sum += s;
       sumZ += z;
       cnt += 1.0;
@@ -340,6 +358,7 @@ void main() {
     }
     bool sh = uShape > 3.5 && uShape < 4.5;
     float a = 1.0 - exp(-k * (sh ? shell(v, q, size) : shapeAt(s, v)) * dt);
+    if (a == 0.0) continue;
     vec3 c = uComplex > 0.5 ? argColor(z) : colormap(s, uColormap, uBase);
     if (uLit > 0.5) {
       // ほとんど透明な点は光の計算を省く（勾配に 6 回テクスチャを読むので重い）
@@ -380,10 +399,12 @@ void main() {
  * 値の格子（1 辺 n 点。x が最も速く変わる）から 3 次元のテクスチャを作る。定義されない所は描かない。
  * 長さが 2n³ なら複素数（実部・虚部の組）として、2 チャンネル（r, g）にする
  */
-export function volumeTexture(values: Float32Array, n: number): THREE.Data3DTexture {
+export function volumeTexture(values: Float32Array | Uint16Array, n: number): THREE.Data3DTexture {
   const complex = values.length === 2 * n * n * n
   let half: Uint16Array
-  if (complex) {
+  if (values instanceof Uint16Array) {
+    half = values
+  } else if (complex) {
     half = new Uint16Array(values.length)
     for (let i = 0; i < values.length; i++) half[i] = THREE.DataUtils.toHalfFloat(values[i])
   } else {
@@ -401,7 +422,7 @@ export function volumeTexture(values: Float32Array, n: number): THREE.Data3DText
     }
   }
   const tex = new THREE.Data3DTexture(half, n, n, n)
-  tex.format = THREE.RGFormat
+  tex.format = values instanceof Uint16Array ? THREE.RGBAFormat : THREE.RGFormat
   tex.type = THREE.HalfFloatType
   tex.minFilter = THREE.LinearFilter
   tex.magFilter = THREE.LinearFilter
@@ -471,6 +492,7 @@ export function createVolumeMaterial(u: VolumeUniforms): THREE.ShaderMaterial {
 export function createVolumeUniforms(tex: THREE.Data3DTexture): VolumeUniforms {
   return {
     uTex: { value: tex },
+    uGradient: { value: tex.format === THREE.RGBAFormat ? 1 : 0 },
     uBoxMin: { value: new THREE.Vector3() },
     uBoxMax: { value: new THREE.Vector3(1, 1, 1) },
     uRayMin: { value: new THREE.Vector3() },

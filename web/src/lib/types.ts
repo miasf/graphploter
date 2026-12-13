@@ -1092,9 +1092,10 @@ export interface MeshData {
   valuePaint?: boolean
   /**
    * 伝達関数で描くなら、格子（1 辺 n 点。x が最も速く変わる）での値。無ければ省略。
+   * Uint16Array は実数の伝達関数の (値, x差分, y差分, z差分) の半精度テクスチャ。
    * normals は不等式の領域の霧（valueRange が null）だけ: 点ごとの境目の向き（regionNormals。霧の陰影の法線を 1 回の読みで取る。Q7）
    */
-  volume?: { n: number; values: Float32Array; normals?: Uint8Array }
+  volume?: { n: number; values: Float32Array | Uint16Array; normals?: Uint8Array }
   /** 2D 表示の曲線・不等式の領域を画素ごとに描くための GLSL（計画 12 章の G4）。GPU に移せない式では省略 */
   gpu2d?: import('./gpu2dMaterial').Gpu2dInfo
   /** 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では省略 */
@@ -1317,6 +1318,8 @@ export interface PlotRequest {
   complexMode: ComplexMode
   /** 表示していない座標の見せ方（番号は HIDDEN_MODE_ORDER。0 か null なら断面） */
   hidden: { mode: number; count: number } | null
+  /** 伝達関数の陰影・ぼやけた面を使わないときは、差分の準備を省く。 */
+  skipVolumeGradient?: boolean
   /** 座標を複素数にする */
   complexCoords: boolean
   /**
