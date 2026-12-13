@@ -29,6 +29,7 @@
   import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, stopValue } from './lib/params'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
+  import SampleBrowser from './lib/SampleBrowser.svelte'
   import { SAMPLE_GROUPS, type Sample, type SampleItem, type SampleSlice, type SampleView, type IntegralViewSetting } from './lib/samples'
   import RotationPanel from './lib/RotationPanel.svelte'
   import CoordPanel from './lib/CoordPanel.svelte'
@@ -9280,10 +9281,15 @@
       onkeydown={sheetKey}
     >
       <span class="grip"></span>
-      <h1>graphploter</h1>
+      <h1>
+        <svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
+          <path d="M2 17 13 4l13 6-11 14zM2 17Q12 16 15 24M13 4q3 8 13 6M7.5 10.5 20.5 17M8.5 20.5 19.5 7" />
+        </svg>
+        graphploter
+      </h1>
       <!-- グラフの名前は表示だけ（変えるのはグラフの一覧の ✎）。押すと帯と同じく出し入れになる。
            入力欄だった頃は、入力中に帯を押すと高さの調整が止まって画面が固まった -->
-      <span class="graph-title" title="グラフの名前（変えるのは ☰ グラフ の一覧から）">{graphTitle}</span>
+      <span class="graph-title" title="グラフの名前（グラフの一覧から変更）">{graphTitle}</span>
       <!-- 一覧のボタン。シートのつまみのドラッグにならないよう、押した操作をここで止める -->
       <button
         class="graphs-btn"
@@ -9291,7 +9297,7 @@
         onclick={openGraphs}
         title="グラフの一覧（新しいグラフ・開く・共有）"
         aria-label="グラフの一覧"
-      >☰ グラフ</button>
+      ><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 5h16M2 10h16M2 15h16" /></svg>グラフ</button>
     </header>
 
     <div class="panel-workspace">
@@ -9613,19 +9619,7 @@
           </div>
         {/if}
       </div>
-      <details class="samples" open>
-        <summary>サンプル（タップで追加）</summary>
-        {#each SAMPLE_GROUPS as group (group.title)}
-          <div class="sample-group">
-            <span class="sample-title">{group.title}</span>
-            <div class="chips">
-              {#each group.samples as sample (sample.label)}
-                <button class="chip" onclick={() => addSample(sample)}>{sample.label}</button>
-              {/each}
-            </div>
-          </div>
-        {/each}
-      </details>
+      <SampleBrowser onAdd={addSample} />
 
 
     </div>
@@ -9744,16 +9738,16 @@
   >
     <div class="tool-row">
       <button class="settings-toggle" onclick={() => viewer?.resetCamera()} title="視点を最初の位置に戻す"
-        aria-label="視点を最初の位置に戻す">⟲ 視点</button>
+        aria-label="視点を最初の位置に戻す"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8a7 7 0 1 1 1 6M3 3v5h5" /></svg>視点</button>
       <button class="settings-toggle" onclick={() => redrawAll()} title="全部の式を計算し直して描き直す（式が表示されないときに）"
-        aria-label="全部の式を計算し直して描き直す">↻ 再描画</button>
+        aria-label="全部の式を計算し直して描き直す"><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M3 8a7 7 0 0 1 13-2l1 2M17 4v4h-4M17 12a7 7 0 0 1-13 2l-1-2M3 16v-4h4" /></svg>再描画</button>
       <button
         class="settings-toggle"
         class:on={settingsOpen}
         onclick={() => (settingsOpen ? closeSettings() : (settingsOpen = true))}
         aria-expanded={settingsOpen}
         title="設定"
-      >⚙ 設定</button>
+      ><svg aria-hidden="true" viewBox="0 0 20 20"><path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/></svg>設定</button>
     </div>
     {#if settingsOpen}
       <div class="settings-card" role="dialog" aria-label="設定">
@@ -10316,6 +10310,9 @@
 
 <style>
   .app {
+    --ink: light-dark(#08665d, #75dace);
+    --gutter: light-dark(#edf3f2, #262e30);
+    --hover: light-dark(#e6f2ef, #263938);
     --sidebar-width: clamp(300px, var(--panel-w, 380px), 70vw);
     display: grid;
     grid-template-columns: var(--sidebar-width) 1fr;
@@ -10374,16 +10371,39 @@
   .grip {
     display: none;
   }
+  h1, .graphs-btn, .settings-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
   h1 {
     margin: 0;
-    font-size: 18px;
+    font-size: 17px;
+    letter-spacing: -0.04em;
+  }
+  h1 svg {
+    width: 26px;
+    color: var(--ink);
+  }
+  .graphs-btn svg, .settings-toggle svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  :is(.graphs-btn, .settings-toggle, .add, .mode-toggle):focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
   .graph-title {
     flex: 1;
     min-width: 0;
     font: inherit;
-    font-size: 14px;
-    color: var(--text);
+    font-size: 13px;
+    color: var(--muted);
     background: transparent;
     border: 1px solid transparent;
     border-radius: 6px;
@@ -10421,7 +10441,7 @@
   }
   .add-row .add:not(:first-child) {
     flex: 0 0 auto;
-    padding: 8px 14px;
+    padding: 8px;
   }
   .folder {
     display: flex;
@@ -10551,12 +10571,21 @@
     display: block;
     flex: 1;
     padding: 8px;
-    border: 1px dashed var(--border-strong);
-    border-radius: 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 5px;
     background: none;
     color: var(--text);
     font-size: 14px;
     cursor: pointer;
+  }
+  .add:first-child {
+    background: var(--ink);
+    color: var(--panel);
+    font-weight: 600;
+    border-color: transparent;
+  }
+  .add:first-child:hover {
+    background: color-mix(in srgb, var(--ink) 85%, var(--text));
   }
   .add:hover {
     background: var(--hover);
@@ -10573,19 +10602,24 @@
   }
   .tool-row {
     display: flex;
-    gap: 8px;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+    background: var(--panel);
+    box-shadow: 0 2px 5px rgb(0 0 0 / 0.06);
   }
   .settings-toggle {
-    height: 36px;
-    padding: 0 12px;
-    border: 1px solid var(--border-strong);
-    border-radius: 8px;
-    background: var(--panel);
+    height: 34px;
+    padding: 0 clamp(6px, 2.4vw, 12px);
+    border: none;
+    background: transparent;
     color: var(--text);
     font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
   }
+  .settings-toggle + .settings-toggle { border-left: 1px solid var(--border) }
+  .settings-toggle:first-child { border-radius: 5px 0 0 5px }
+  .settings-toggle:last-child { border-radius: 0 5px 5px 0 }
+  .settings-toggle:hover, .mode-toggle:hover { background: var(--hover) }
   /* 開いているとき: 塗りつぶす（式の ⚙ と同じ見せ方） */
   .settings-toggle.on {
     border-color: var(--accent);
@@ -10790,29 +10824,6 @@
     margin: 14px 0;
     font-size: 13px;
     color: var(--muted);
-  }
-  .samples {
-    margin: 0 16px 8px;
-    font-size: 13px;
-  }
-  .samples summary {
-    cursor: pointer;
-    color: var(--muted);
-    font-weight: 600;
-    padding: 4px 0;
-  }
-  .sample-group {
-    margin-top: 6px;
-  }
-  .sample-title {
-    font-size: 11px;
-    color: var(--muted);
-  }
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-top: 4px;
   }
   .chip {
     padding: 5px 10px;
@@ -11135,12 +11146,12 @@
     height: 36px;
     padding: 0 12px;
     border: 1px solid var(--border-strong);
-    border-radius: 8px;
+    border-radius: 6px;
     background: var(--panel);
     color: var(--text);
     font-weight: 600;
     cursor: pointer;
-    box-shadow: 0 1px 4px rgb(0 0 0 / 0.12);
+    box-shadow: 0 2px 5px rgb(0 0 0 / 0.06);
   }
 
   /* 幅が狭いときは下に式の一覧を置く。横向きで高さが限られるときは、式とグラフを横に並べる。 */
@@ -11156,7 +11167,7 @@
       height: var(--settings-h);
       max-height: none;
       border-radius: 14px 14px 0 0;
-      box-shadow: 0 -4px 24px rgb(0 0 0 / 0.18);
+      box-shadow: 0 -3px 14px rgb(0 0 0 / 0.10);
     }
     .app {
       display: block;
@@ -11177,7 +11188,7 @@
       height: var(--sheet-h);
       border-right: none;
       border-radius: 14px 14px 0 0;
-      box-shadow: 0 -4px 24px rgb(0 0 0 / 0.18);
+      box-shadow: 0 -3px 14px rgb(0 0 0 / 0.10);
       /* キーボードを閉じる瞬間に bottom と height が別々にアニメーションして跳ねないようにする。 */
       transition: none;
       overflow: hidden;
