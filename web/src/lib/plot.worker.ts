@@ -1077,6 +1077,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
                     nBeta: fdi[4],
                     nSigma: fdi[5],
                     coefs: r.fractal_deep_coefs(),
+                    orbitMs: r.fractal_orbit_ms(),
                     orbit: r.take_fractal_orbit(),
                   },
                 }

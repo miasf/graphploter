@@ -834,6 +834,8 @@ pub fn perturb_pixel<T: Delta>(orbit: &Orbit, dp: &DeltaPoly, e: T, max_iter: u3
 
 /// 深い拡大の 1 つの表示範囲の準備（基準の軌道と差の式）
 pub struct Deep {
+    /// 基準軌道の生成時間（比較用、ミリ秒）
+    pub orbit_ms: f64,
     pub orbit: Orbit,
     pub dp: DeltaPoly,
     pub max_iter: u32,
@@ -855,13 +857,15 @@ impl Deep {
         let bits = bits_for_width(width_mant, width_exp, big(re).max(big(im)).max(1.0).log2());
         let center = BigC::parse(re, im, bits)?;
         let bp = BigPoly::new(rule, bits);
+        let start = crate::timing::now_ms();
         let orbit = reference_orbit(&bp, &center, max_iter, radius);
+        let orbit_ms = crate::timing::now_ms() - start;
         if orbit.cut {
             crate::expand::add_note(&orbit_cut_note());
         }
         let dp = delta_poly(rule, &center, bits);
         let ext = width_mant.abs().log10() + f64::from(width_exp) < EXT_BELOW_LOG10;
-        Ok(Deep { orbit, dp, max_iter, radius, ext, rebase: true, bits, center })
+        Ok(Deep { orbit_ms, orbit, dp, max_iter, radius, ext, rebase: true, bits, center })
     }
 
     /// 中心との差 $e$ の画素
@@ -1184,6 +1188,8 @@ pub fn gpu_orbit(orbit: &Orbit) -> Vec<f32> {
 /// 深い拡大を GPU で描く材料（文書 3 の K3）。中心 (re, im)・回数の上限・脱出半径で決まり、画面を動かしても（中心を作り直すまで）同じ
 #[derive(Clone, Debug)]
 pub struct DeepGpu {
+    /// 基準軌道の生成時間（比較用、ミリ秒）
+    pub orbit_ms: f64,
     /// 差の式の GLSL（[`delta_glsl`]。中心によらない）
     pub glsl: String,
     /// 軌道のテクスチャ（[`gpu_orbit`]）
@@ -1207,7 +1213,7 @@ impl DeepGpu {
         let shape = delta_shape(rule);
         let (beta, sigma) = delta_coefs(rule, &shape, &deep.center, deep.bits);
         let scale = BigFloat::parse(&format!("1e{k}"), 64).map_or((1.0, 0), |b| b.to_fexp());
-        DeepGpu { glsl: delta_glsl(&shape), orbit: gpu_orbit(&deep.orbit), len: deep.orbit.z.len(), escaped: deep.orbit.escaped, cut: deep.orbit.cut, beta, sigma, scale }
+        DeepGpu { orbit_ms: deep.orbit_ms, glsl: delta_glsl(&shape), orbit: gpu_orbit(&deep.orbit), len: deep.orbit.z.len(), escaped: deep.orbit.escaped, cut: deep.orbit.cut, beta, sigma, scale }
     }
 
     /// uniform の値（`uBeta` の Re, Im の並びの後に `uSigma` の Re, Im の並び）

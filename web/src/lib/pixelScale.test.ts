@@ -94,3 +94,22 @@ if (!player.info().done || player.playbackSpeed(350) <= 0) throw Error('playback
 advance(500, false)
 if (player.playbackSpeed(1) !== 1 || player.now()?.rect.w !== 800) throw Error('manual controls throttled')
 player.dispose()
+
+// 内部判定だけで描き終えた画素は、最後の点の配色や別の初項に流用できない。
+const mandel = new DeepGpu(renderer, async () => {})
+Object.assign(mandel, { readProgress() {} })
+const setStart = (start: number) => mandel.setSource(
+  { plain: true, glsl: '#define F_MANDELBROT 1', values: [start] },
+  { maxIter: 2000, degree: 2, radius: 2 })
+setStart(0)
+await Promise.resolve()
+const render = (t: number) => mandel.step({ ...view, c: [...view.c], dx: [...view.dx], dy: [...view.dy], q0: [0, 0] }, t)
+render(100)
+if (!mandel.now()) throw Error('no initial frame')
+mandel.keepFinal = true
+if (mandel.now() || mandel.previous() || !mandel.busy()) throw Error('missing final z treated as valid')
+render(200)
+if (!mandel.now()) throw Error('missing recomputed frame')
+setStart(0.5)
+if (mandel.now() || mandel.previous()) throw Error('reused previous initial value')
+mandel.dispose()

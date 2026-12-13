@@ -32,6 +32,7 @@
  * 色（文書 3 の F8。fractalColor.ts）: 画素の記録 fRecord(q) を配色の表と写し方で塗る fShade。罠・縞・内側・周期・領域・収束の回数の塗り方は
  * #define F_PAINT の別のループ（fEscapeP・fNewtonP）で数える（fEscape・fNewton は変えない）
  */
+import { interiorEnabled, MANDELBROT_INTERIOR } from './mandelbrot.ts'
 import * as THREE from 'three'
 
 import { ESCAPE_PALETTE, FRACTAL_PAINT, paintUniforms, setPaintUniforms, type PaintUniforms } from './fractalColor.ts'
@@ -148,6 +149,7 @@ export interface FractalUniforms extends PaintUniforms {
  * `vec2 fEscape(vec2 q)` は (n, ν)。脱出しなければ (−1, −1)
  */
 export const FRACTAL_ESCAPE = /* glsl */ `
+${MANDELBROT_INTERIOR}
 uniform int uMaxIter;
 uniform float uR;
 uniform float uDegree;
@@ -200,6 +202,9 @@ vec2 fEscape(vec2 q) {
 #else
   F_STATE z = F_BEGIN(q);
   vec2 qs = q;
+#ifdef F_TEST_INTERIOR
+  if (fInterior(q, z, uR)) return vec2(-1.0);
+#endif
 #endif
   float r2max = uR * uR;
   for (int n = 0; n <= 2147483646; n++) {
@@ -380,6 +385,7 @@ export function fractalMaterial(info: FractalInfo, julia = false, paint = false)
     uJulia: { value: new THREE.Vector2() },
   }
   const head =
+    (interiorEnabled ? '' : '#define F_NO_INTERIOR 1\n') +
     (julia && info.glsl && info.kind !== 'newton' ? '#define F_JULIA 1\n' : '') +
     (info.kind === 'newton' ? '#define F_NEWTON 1\n' : '') +
     // 広げた塗り方（F8。罠・縞・内側・周期・領域・収束の回数）。予備の画像を塗る材質では使わない

@@ -685,6 +685,10 @@ impl MeshResult {
     pub fn fractal_deep_coefs(&self) -> Vec<f32> {
         self.fractal.as_ref().and_then(|f| f.deep_gpu.as_ref()).map_or(Vec::new(), |g| g.coefs_f32())
     }
+    /// 基準軌道だけの生成時間（ミリ秒）
+    pub fn fractal_orbit_ms(&self) -> f64 {
+        self.fractal.as_ref().and_then(|f| f.deep_gpu.as_ref()).map_or(0.0, |g| g.orbit_ms)
+    }
     /// 同じく基準の軌道のテクスチャ（RGBA32F、横 4096。[`perturb::gpu_orbit`]）を取り出す
     pub fn take_fractal_orbit(&mut self) -> Vec<f32> {
         self.fractal.as_mut().and_then(|f| f.deep_gpu.as_mut()).map_or(Vec::new(), |g| std::mem::take(&mut g.orbit))

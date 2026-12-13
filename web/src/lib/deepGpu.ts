@@ -19,6 +19,7 @@
  * ふつうの画面の回数の多い脱出時間の図（文書 8 の区切り。PlainSource）も、同じ形で少しずつ描く: 状態は z そのもの（A）と ν・回数（B）。
  * 1 コマで全部の回数を回すと、N が数百万で 1 コマが GPU の時間切れ（Windows の TDR、約 2 秒）を超えて WebGL の文脈が失われるため
  */
+import { interiorEnabled, MANDELBROT_INTERIOR } from './mandelbrot.ts'
 import * as THREE from 'three'
 
 import { rebasePoint, type Rebase } from './deepView.ts'
@@ -29,6 +30,8 @@ export interface DeepSource {
   glsl: string
   /** 基準の軌道のテクスチャ（RGBA32F、横 4096。点 m ごとに 3 texel） */
   orbit: Float32Array
+  /** 基準軌道の生成時間（ミリ秒） */
+  orbitMs?: number
   /** 軌道の点の数 M + 1 */
   len: number
   escaped: boolean
@@ -289,6 +292,8 @@ void main() {
 export function plainComputeSource(glsl: string, julia = false): string {
   return `${HEAD}
 ${julia ? '#define F_JULIA 1\n' : ''}${glsl}
+${MANDELBROT_INTERIOR}
+uniform bool uSkipInterior;
 #ifdef F_STATE4
 #define F_STATE vec4
 #define F_BEGIN(q) iStart(q)
@@ -327,6 +332,13 @@ void main() {
     z = q;
 #else
     z = F_BEGIN(q);
+#ifdef F_TEST_INTERIOR
+    if (uSkipInterior && fInterior(q, z, uR)) {
+      oA = vec4(0.0);
+      oB = vec4(-1.0, 0.0, 0.0, 0.0);
+      return;
+    }
+#endif
 #endif
   } else {
     vec4 A = texelFetch(uStateA, px, 0);
@@ -678,6 +690,7 @@ export class DeepGpu {
           uStateB: { value: null },
           uFirst: { value: 1 },
           uChunk: { value: 1 },
+          uSkipInterior: { value: false },
           uMaxIter: { value: 100 },
           uR: { value: 256 },
           uDegree: { value: 2 },
@@ -724,6 +737,12 @@ export class DeepGpu {
         // 旧上限や軌道末端で終了した点がまだなければ、N の増加後も反復を続行できる。
         resume = this.playing && !this.stats.done && this.stats.iterations < Math.min(old.len - 1, this.params.maxIter)
       }
+    }
+    if ('plain' in src && old && 'plain' in old &&
+        (src.glsl !== old.glsl || src.values.length !== old.values.length || src.values.some((v, i) => v !== old.values[i]) ||
+         params.radius !== this.params.radius || params.maxIter !== this.params.maxIter)) {
+      // 初項・規則・判定条件を変えた後には前の内部判定を下絵にも使わない。
+      this.invalidatePlain()
     }
     this.src = src
     this.params = { ...params }
@@ -809,6 +828,9 @@ export class DeepGpu {
     return !!this.src && (!this.stats.done || this.deferred || !this.map)
   }
 
+  /** そのコマで前の GPU 計算の完了を待って追加計算を保留したか。 */
+  waitingForGpu = false
+
   /** 様子（確かめる用） */
   info(): DeepStats {
     return { ...this.stats }
@@ -890,6 +912,24 @@ export class DeepGpu {
   /** 現在の計算対象が仮画像かどうか */
   private coarse = false
   private saveFinal = false
+  private allowInterior = true
+
+  private invalidatePlain() {
+    this.map = null
+    this.rect = null
+    this.started = false
+    this.oldRect = null
+    this.savedComplete = false
+    this.gen++
+  }
+
+  set useInterior(on: boolean) {
+    // 内部判定で完了とした画素には軌道の記録がない。
+    if (!on && this.allowInterior && this.src && 'plain' in this.src && !this.src.julia && this.src.glsl.includes('#define F_MANDELBROT')) {
+      this.invalidatePlain()
+    }
+    this.allowInterior = on
+  }
 
   set keepFinal(on: boolean) {
     // ν だけの画像には z_N がない。色の切替時に (0, 0) と誤読しない。
@@ -897,6 +937,7 @@ export class DeepGpu {
       this.oldRect = null
       this.savedComplete = false
     }
+    if (on) this.useInterior = false
     this.saveFinal = on
   }
 
@@ -960,6 +1001,7 @@ export class DeepGpu {
    * 前の絵を作り直してから初めから描き直す
    */
   step(map: PixelMap, now = performance.now(), preview = false, playback = false) {
+    this.waitingForGpu = false
     this.poll()
     const src = this.src
     const plain = !!src && 'plain' in src
@@ -991,6 +1033,7 @@ export class DeepGpu {
     if (!draft && this.stats.done && this.map && this.same(this.map, map)) return
     // GPU が前の分を終えるまで、計算と読み戻しを積み増さない。
     if (this.pending.length || (preview && !playback && !(uncovered && expanding) && this.lastStep > 0 && now - this.lastStep < PREVIEW_INTERVAL_MS)) {
+      this.waitingForGpu = this.pending.length > 0
       this.deferred = true
       return
     }
@@ -1028,6 +1071,7 @@ export class DeepGpu {
     u.uStateA.value = this.state[this.cur].textures[0]
     u.uStateB.value = this.state[this.cur].textures[1]
     const first = !this.started
+    if (plain) u.uSkipInterior.value = interiorEnabled && this.allowInterior && !this.saveFinal
     u.uFirst.value = first ? 1 : 0
     u.uChunk.value = chunk
     // GLSL の int に入る所まで（回数 N に上限は付けない。文書 3 の K4）

@@ -2871,3 +2871,20 @@ fn lsystem_step_and_no_cap_on_n() {
     assert_eq!(segment_count(&lsystem_points(r#"@lsystem("F", "F=X,X=F", 60°, 1001)"#, &[]).unwrap()), 0);
     assert_eq!(segment_count(&lsystem_points(r#"@lsystem("F", "F=X,X=F", 60°, 1000)"#, &[]).unwrap()), 1);
 }
+
+#[test]
+fn mandelbrot_gpu_recognizes_only_the_standard_step() {
+    for (step, expected) in [
+        ("z_(n)^2 + x + i y", true),
+        ("(x + y i) + z_(n) * z_(n)", true),
+        ("z_(n)^3 + x + i y", false),
+        ("z_(n)^2 + x - i y", false),
+        ("z_(n)^2 + x + i y + a", false),
+        ("z_(n)^2 + x + i y + x", false),
+        ("z_(n)^2 + a", false),
+    ] {
+        let defs = format!("z_(n+1) = {step}");
+        let gpu = f2_gpu("@escape(z_0, 2000)", &defs, &[("z0", 0.0, 0.0), ("a", 0.0, 0.0)], &[]).unwrap();
+        assert_eq!(gpu.glsl.contains("#define F_MANDELBROT"), expected, "{step}");
+    }
+}

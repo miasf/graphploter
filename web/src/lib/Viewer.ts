@@ -1882,7 +1882,37 @@ export class Viewer {
    *  （目盛りの合間に元の密度に戻ると、描き直しが重くなり、くっきり ⇔ ぼやけが切り替わってカクつく） */
   private wheelHoldUntil = 0
 
+  // ?zoomTrace と window.__viewer.zoomLog。通常の描画では計測も GPU の同期もしない。
+  readonly zoomLog: object[] | null = import.meta.env.DEV && typeof location !== 'undefined' && new URLSearchParams(location.search).has('zoomTrace') ? [] : null
+  private zoomInput: number | null = null
+
+  private recordZoom(begin: number, compose: number, end: number) {
+    const canvas = this.renderer.domElement
+    const layers = []
+    for (const [id, f] of this.fractals) {
+      if (f.shown === false) continue
+      const info = this.lastFractal.get(id)
+      const stats = f.deep?.info()
+      layers.push({
+        id, method: stats ? (stats.plain ? 'progressive' : 'perturbation') : f.tex ? 'raster' : 'direct',
+        maxIter: info?.maxIter, samples: f.mat.uniforms.uSamples?.value, orbitMs: info?.deep?.orbitMs,
+        waiting: f.deep?.waitingForGpu, stats,
+      })
+    }
+    const log = this.zoomLog!
+    log.push({ begin, inputToSubmitMs: this.zoomInput === null ? null : end - this.zoomInput,
+      computeSubmitMs: compose - begin, composeSubmitMs: end - compose,
+      width: canvas.width, height: canvas.height, view: this.flatView(), layers })
+    if (log.length > 1200) log.shift()
+    this.zoomInput = null
+  }
+
   private setupWheel() {
+    if (this.zoomLog) {
+      const el = this.renderer.domElement
+      el.addEventListener('wheel', e => { this.zoomInput = e.timeStamp }, { capture: true, passive: true })
+      el.addEventListener('pointermove', e => { if (e.buttons) this.zoomInput = e.timeStamp }, true)
+    }
     this.renderer.domElement.addEventListener(
       'wheel',
       (e) => {
@@ -2308,9 +2338,13 @@ export class Viewer {
     this.renderedLastTick = true
     this.notMotionLastTick = this.notMotion
     this.notMotion = false
+    const trace = this.zoomLog && this.flat && this.fractals.size
+    const begin = trace ? performance.now() : 0
     this.stepDeep()
+    const compose = trace ? performance.now() : 0
     if (this.frameLog) this.renderMeasured(renderedBefore ? dt : null)
     else this.renderScene(true)
+    if (trace) this.recordZoom(begin, compose, performance.now())
     this.drawDeepRed()
     this.placePickLabel()
   }
@@ -5748,6 +5782,7 @@ export class Viewer {
       if (!deep || f.shown === false) continue
       const map = this.deepPixelMap(f)
       const u = f.mat.uniforms as FractalUniforms
+      deep.useInterior = u.uOuter.value < 2 && u.uInner.value === 0
       deep.keepFinal = u.uInner.value === 1 || u.uInner.value === 2
       if (map) deep.step(map, undefined, this.camMoving || this.busy, this.zoomPlayback)
       const now = deep.now()

@@ -241,6 +241,42 @@ fn parts_gpu(parts: &crate::expand::EscapeParts, params: &Params, complex: &[Str
     fractal_gpu(&parts.step, &parts.start, wide, params, complex, title)
 }
 
+/// 展開済みの命令列で (u + iv)² + x + iy を認識する。項の順序や括弧は問わない。
+/// 多項式の簡約で巨大な項どうしの打消しまで同一視すると、GPU の丸めで別の式になる。
+fn mandelbrot_step(step: &Program) -> bool {
+    use crate::eval::OpView::*;
+    let (ops, out) = step.view();
+    let imaginary = |i: usize, k: usize| match ops[i] {
+        Bin(BinOp::Mul, a, b) => [(a, b), (b, a)].iter().any(|&(v, j)| {
+            matches!(ops[v], Var(n) if n == k) && matches!(ops[j], Const(c) if c == C::i())
+        }),
+        _ => false,
+    };
+    let state = |i: usize| match ops[i] {
+        Bin(BinOp::Add, a, b) => matches!(ops[a], Var(0)) && imaginary(b, 1)
+            || matches!(ops[b], Var(0)) && imaginary(a, 1),
+        _ => false,
+    };
+    let mut terms = vec![out];
+    let mut seen = 0;
+    while let Some(i) = terms.pop() {
+        let bit = match ops[i] {
+            Bin(BinOp::Add, a, b) if terms.len() < 2 => {
+                terms.extend([a, b]);
+                continue;
+            }
+            Bin(BinOp::Pow, z, n) if state(z) && matches!(ops[n], Const(c) if c == C::new(2.0, 0.0)) => 1,
+            Bin(BinOp::Mul, a, b) if state(a) && state(b) => 1,
+            Var(2) => 2,
+            _ if imaginary(i, 3) => 4,
+            _ => return false,
+        };
+        if seen & bit != 0 { return false; }
+        seen |= bit;
+    }
+    seen == 7
+}
+
 /// [`escape_gpu`] の中身（`title` は GLSL の頭のコメント。ニュートン法（F3）も同じ形の `fStart`・`fStep` を作る）。
 /// `wide` は 2 つ目のレーンの規則と初項（文書 3 の F7。式の変数は [`STATE4_VARS`]）。あれば `fStart`・`fStep` の代わりに
 /// `vec4 iStart(vec2 q)`・`vec4 iStep(vec4 s, vec2 q)` を作り、`#define F_STATE4`・`I_STATE4` を付ける（材質が `vec4` の状態で回す）。
@@ -322,6 +358,9 @@ fn fractal_gpu(step: &Expr, start: &Expr, wide: Option<(&(Expr, Expr), bool)>, p
         return Err("内部エラー: 脱出時間の GLSL の引数の数が合いません".into());
     }
     let mut glsl = format!("// {title}\n");
+    if mandelbrot_step(&step) {
+        glsl.push_str("#define F_MANDELBROT 1\n");
+    }
     if !names.is_empty() {
         let _ = writeln!(glsl, "uniform float uParam[{}];", names.len());
     }
