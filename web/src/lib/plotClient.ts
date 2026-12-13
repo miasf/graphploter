@@ -23,6 +23,7 @@ import type {
   SurfaceShapeRequest,
   SurfaceShapeResponse,
 } from './types'
+import { gridIndices } from './rotationGrid'
 import PlotWorker from './plot.worker.ts?worker'
 import { PLOT_LOCAL, PLOT_NO_REFINE, PLOT_PREVIEW } from './types'
 import { workerName } from './wasmLoad'
@@ -94,6 +95,10 @@ function startWorker(k: number) {
     startFails[k] = 0
     const p = pending.get(ev.data.requestId)
     pending.delete(ev.data.requestId)
+    if (p && 'mesh' in ev.data && ev.data.mesh.gridSide) {
+      const { mesh } = ev.data
+      mesh.indices = gridIndices(ev.data.mesh.gridSide, mesh.positions.length / 3)
+    }
     p?.resolve(ev.data)
     for (const f of [...freed]) f()
   }

@@ -1047,6 +1047,8 @@ export interface Gpu3dInfo {
 }
 
 export interface MeshData {
+  /** 規則格子の再射影。Worker からは indices の代わりに一辺の頂点数を送り、plotClient が補う */
+  gridSide?: number
   /**
    * 頂点を送る基準点（文書 3 の K0）: 中心が大きく幅が小さい表示範囲では、座標の Float32Array（positions・線・点・印・粗い版・
    * 移した先など）は全部この点からの差。描くときは図形の position をこの点にする（three.js は位置を f64 で合成する）。

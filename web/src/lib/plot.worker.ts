@@ -858,6 +858,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     const c0 = performance.now()
     // 配列は取り出して渡す（getter だと Rust 側の clone と JavaScript への写しで2回コピーになる）
     const g = geom ?? r
+    const gridSide = reprojected && cached && !cached.shape.rigid && typeof WeakRef !== 'undefined' ? cached.shape.regular_grid_side(g) : 0
     const transform = transformOnly ? new Float64Array(r.transform) : localTransform
     const vr = r.value_range()
     const volumeN = r.volume_n()
@@ -1156,7 +1157,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
       ...(linear ? { linear } : {}),
       positions: g.take_positions(),
       normals: g.take_normals(),
-      indices: g.take_indices(),
+      gridSide,
+      indices: gridSide ? new Uint32Array(0) : g.take_indices(),
       lodIndices: g.take_lod_indices(),
       lod: g.has_lod_mesh
         ? (() => {

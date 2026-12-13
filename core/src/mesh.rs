@@ -8631,24 +8631,29 @@ pub fn box_edge_lines(mesh: &Mesh, dom: Domain) -> Vec<f32> {
         }
         f
     };
+    // 再射影でも毎回通る。箱に触れない図は三角形を調べず、触れる図でも共有頂点の判定は一度だけ。
+    let mask: Vec<u8> = p.chunks_exact(3).map(|v| faces(crate::origin::abs3(v))).collect();
+    if mask.iter().all(|&f| f == 0) {
+        return Vec::new();
+    }
     let key = |q: [f64; 3]| q.map(|x| (x / tol).round() as i64);
     let mut count: HashMap<([i64; 3], [i64; 3]), (u32, [f64; 3], [f64; 3])> = HashMap::new();
     for t in mesh.indices.chunks_exact(3) {
-        let v = [at(t[0]), at(t[1]), at(t[2])];
-        let f = v.map(faces);
-        if f.iter().filter(|&&x| x != 0).count() < 2 {
+        let f = [mask[t[0] as usize], mask[t[1] as usize], mask[t[2] as usize]];
+        if (f[0] & f[1]) | (f[1] & f[2]) | (f[2] & f[0]) == 0 {
             continue;
         }
         for (i, j) in [(0, 1), (1, 2), (2, 0)] {
             if f[i] & f[j] == 0 {
                 continue;
             }
-            let (ka, kb) = (key(v[i]), key(v[j]));
+            let (a, b) = (at(t[i]), at(t[j]));
+            let (ka, kb) = (key(a), key(b));
             if ka == kb {
                 continue;
             }
             let k = if ka < kb { (ka, kb) } else { (kb, ka) };
-            count.entry(k).or_insert((0, v[i], v[j])).0 += 1;
+            count.entry(k).or_insert((0, a, b)).0 += 1;
         }
     }
     let mut out = Vec::new();
@@ -10309,7 +10314,13 @@ impl View {
 
     /// n 次元の点 p を画面の3次元の点にする。視点より後ろ（または近すぎる）点は NaN
     pub(crate) fn apply(&self, p: &[f64]) -> [f64; 3] {
-        let row = |(c0, cs): &ViewRow| c0 + cs.iter().zip(p).map(|(c, x)| c * x).sum::<f64>();
+        // 頻出の次元は固定長にして内積のループを展開する。足す順序は従来どおり。
+        let row = |(c0, cs): &ViewRow| c0 + match (cs.as_slice(), p) {
+            ([a, b, c], [x, y, z]) => a * x + b * y + c * z,
+            ([a, b, c, d], [x, y, z, w]) => a * x + b * y + c * z + d * w,
+            ([a, b, c, d, e], [x, y, z, w, v]) => a * x + b * y + c * z + d * w + e * v,
+            _ => cs.iter().zip(p).map(|(c, x)| c * x).sum::<f64>(),
+        };
         let q = self.rows.each_ref().map(row);
         if self.hidden.is_empty() {
             return q;
@@ -10438,6 +10449,9 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
     let gd = if shape.solid { 3 } else { 2 };
     let mut index_of = vec![NONE; count];
     let mut mesh = Mesh::default();
+    mesh.positions.reserve_exact(3 * count);
+    mesh.grid_coords.reserve_exact(3 * count);
+    mesh.complex.reserve_exact(shape.complex.len());
     for (k, slot) in index_of.iter_mut().enumerate() {
         let p = to3(k);
         if ok(&p) {
@@ -10446,7 +10460,7 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
                 mesh.complex.extend_from_slice(&shape.complex[3 * k..3 * k + 3]);
             }
             let g = &grid[gd * k..gd * k + gd];
-            mesh.grid_coords.extend_from_slice(&[g[0], g[1], if shape.solid { g[2] } else { crate::origin::pos32(p[2], 2) }]);
+            mesh.grid_coords.extend_from_slice(&[g[0], g[1], if shape.solid { g[2] } else { mesh.positions[mesh.positions.len() - 1] }]);
         }
     }
     // 曲面ごとに m × m 個の点が並んでいる。立体は6枚ずつ。
@@ -10470,6 +10484,19 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
     } else {
         Vec::new()
     };
+    let complete = mesh.positions.len() == 3 * count;
+    // 点を一つも落とさなかった格子は頂点番号が連続する。立体は 6 面ごとに向きを直すので従来の道。
+    let regular = complete && tris.is_none() && !shape.solid;
+    if regular {
+        mesh.indices = grid_tris(m, grid_count);
+    }
+    if complete {
+        if !regular {
+            mesh.indices.reserve_exact(tris.map_or(6 * quads, Vec::len));
+        }
+        let cells = picks.len().saturating_sub(1);
+        mesh.lod.reserve_exact(6 * (grid_count / (m * m)) * cells * cells);
+    }
     if let Some(t) = tris {
         for tri in t.chunks_exact(3) {
             let v = [index_of[tri[0] as usize], index_of[tri[1] as usize], index_of[tri[2] as usize]];
@@ -10495,8 +10522,8 @@ pub fn project(shape: &NdShape, view: &View, dom: Domain) -> Mesh {
                     }
                 }
             }
-            if tris.is_some() {
-                continue; // 三角形は tris から作った
+            if tris.is_some() || regular {
+                continue; // 三角形は上で作った
             }
             for j in 0..n {
                 for i in 0..n {

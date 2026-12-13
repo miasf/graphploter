@@ -9005,6 +9005,25 @@ impl Shape {
         self.local.is_some()
     }
 
+    /// この形の project で規則格子の全頂点を残した場合だけ、画面側で三角形を再利用できる。
+    /// 切り口・座標系・裏返す立体・細分した面・視点の後ろ等で欠ける面は通常どおり送る。
+    pub fn regular_grid_side(&self, result: &MeshResult) -> usize {
+        if self.flat || self.coord.is_some() {
+            return 0;
+        }
+        let inner = self.inner.borrow();
+        let Some(sh) = inner.as_ref() else { return 0 };
+        let Some((m, _)) = &sh.grid else { return 0 };
+        if sh.solid || sh.apparent.is_some() || sh.tris.is_some() || sh.dims == 0 || *m < 2 {
+            return 0;
+        }
+        let count = sh.points.len() / sh.dims;
+        if count == 0 || result.inner.positions.len() != count * 3 {
+            return 0;
+        }
+        *m
+    }
+
     /// 回転・表示する軸・表示範囲を変えて、もう一度3次元に射影する（式は計算し直さない）。
     /// 引数の意味は [`plot`] と同じ。
     /// 回転した陽関数で、新しい回転が「表示中の座標どうし」でなくなったときは

@@ -16,6 +16,7 @@ import { MotionQuality, fractalSampleCount, pickLod, type MotionMode, type Stage
 import { SurfaceTransparency } from './SurfaceTransparency'
 import { deferLinkingProgramDeletes } from './programDelete'
 import { HOME_VIEW_DIRECTION, INSET_MARGIN, SliceInset, type InsetPlane } from './sliceInset'
+import { updateGrid } from './rotationGrid'
 import { RotationSurfaceTrail, regionTrailTriangles } from './RotationSurfaceTrail'
 import { dotPositions } from './dotRuns'
 import { gpu2dMaterial, gpu2dMesh, setGpu2dRect, setGpu2dUniforms, type Gpu2dUniforms } from './gpu2dMaterial'
@@ -5231,8 +5232,10 @@ export class Viewer {
         old.line.add(old.dots)
         this.colorIfsDots(old.line, old.dots, this.styles.get(id))
       } else {
-        disposeGeometry(old.geo)
-        old.geo = this.surfaceGeometry(mesh)
+        if (!mesh.gridSide || !updateGrid(old.geo, mesh)) {
+          disposeGeometry(old.geo)
+          old.geo = this.surfaceGeometry(mesh)
+        }
         this.applyLod(old)
         old.uvSpan = mesh.params.length >= 2 ? mesh.paramSpan : null
         old.solid = mesh.solid
