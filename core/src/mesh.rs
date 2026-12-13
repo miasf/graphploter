@@ -481,8 +481,9 @@ fn explicit_surface_in(
     let heavy = prog.has_pointwise();
 
     // 最初の格子の辺: 右 (i, j)–(i+1, j)、上 (i, j)–(i, j+1)、斜め (i, j)–(i+1, j+1)。番号の小さいほうが始点
-    let mut grid_edges = Vec::with_capacity(3 * m * m);
-    for j in 0..m {
+    let rows = if heavy && !refine { 0 } else { m };
+    let mut grid_edges = Vec::with_capacity(3 * rows * m);
+    for j in 0..rows {
         for i in 0..m {
             let k = j * m + i;
             if i + 1 < m {
@@ -498,17 +499,17 @@ fn explicit_surface_in(
     }
     // 段差のある辺（細かくしない）
     let mut steps: crate::adaptive::HashSet<(u32, u32)> = Default::default();
+    // 段差・細い山・極の追跡で同じ高さを共有する。
+    let hs: Vec<f64> = vals.iter().map(|&z| clamped(z)).collect();
     let mut base_jumps: crate::adaptive::HashMap<(u32, u32), Jump> = {
-        let hs: Vec<f64> = vals.iter().map(|&z| clamped(z)).collect();
         let mut out: crate::adaptive::HashMap<(u32, u32), Jump> = Default::default();
-        let candidates: &[(usize, usize)] = if heavy && !refine { &[] } else { &grid_edges };
         for (e, jp) in find_jumps(
             prog,
             &us,
             &vs,
             &vals,
             &hs,
-            candidates,
+            &grid_edges,
             &clamped,
             threshold,
             &usable,
@@ -520,9 +521,9 @@ fn explicit_surface_in(
         out
     };
 
+    drop(grid_edges);
     // 格子より細い山・谷・極の「種」（[`hidden_features`]）。再生・ドラッグ中は探さない
     let mut seeds = if refine && !heavy {
-        let hs: Vec<f64> = vals.iter().map(|&z| clamped(z)).collect();
         let interval = mode == ComplexMode::Off && prog.supports_interval();
         hidden_features(prog, dom, (ua, va), n, &hs, h, (dom.lo[axis], dom.hi[axis]), &clamped, interval, base_ms)
     } else {
@@ -530,7 +531,6 @@ fn explicit_surface_in(
     };
     // 細い極の線: 最初の格子の辺の上で極の位置を探して、段差と同じように切り分ける（細分で追いかけない）。線に沿ってたどる
     if refine && !heavy {
-        let hs: Vec<f64> = vals.iter().map(|&z| clamped(z)).collect();
         // 差が範囲の幅の 10% を超える段差（floor などのふつうの段差は、ふつうここまで大きくない）
         let known: Vec<(usize, usize)> = base_jumps
             .iter()
@@ -544,6 +544,7 @@ fn explicit_surface_in(
             base_jumps.insert(e, jp);
         }
     }
+    drop((us, vs, hs));
     // 段差・極の辺を持つマスの種は使わない（段差・極の切り分けで描く。極の隣の急な斜面の種で細かくすると、三角形の上限を使い切る）
     if !seeds.is_empty() && !steps.is_empty() {
         let cell_of = |k: u32| ((k as usize) % m, (k as usize) / m);
@@ -631,6 +632,9 @@ fn explicit_surface_in(
                             tris: &[[u32; 3]],
                             from: usize,
                             jumps: &mut crate::adaptive::HashMap<(u32, u32), Jump>| {
+        if r.uv().len() <= from {
+            return;
+        }
         let mut new_edges: Vec<(usize, usize)> = Vec::new();
         let mut seen: crate::adaptive::HashSet<(u32, u32)> = Default::default();
         for t in tris {
@@ -670,11 +674,16 @@ fn explicit_surface_in(
                 .iter()
                 .filter(|t| {
                     t.iter().all(|&k| usable(hs[k as usize])) && {
-                        let js: Vec<&Jump> = [ek(t[0], t[1]), ek(t[1], t[2]), ek(t[2], t[0])]
-                            .iter()
-                            .filter_map(|e| jumps.get(e))
-                            .collect();
-                        js.len() == 1 || js.len() == 3 || js.iter().any(|j| j.multi)
+                        let mut count = 0;
+                        for e in [ek(t[0], t[1]), ek(t[1], t[2]), ek(t[2], t[0])] {
+                            if let Some(j) = jumps.get(&e) {
+                                if j.multi {
+                                    return true;
+                                }
+                                count += 1;
+                            }
+                        }
+                        count == 1 || count == 3
                     }
                 })
                 .copied()
@@ -706,11 +715,8 @@ fn explicit_surface_in(
         jumps.retain(|e, _| alive.contains(e));
     }
 
-    let r = r.finish();
-    let count = r.uv.len();
-    let us: Vec<f64> = r.uv.iter().map(|p| p[0]).collect();
-    let vs: Vec<f64> = r.uv.iter().map(|p| p[1]).collect();
-    let vals = r.vals;
+    let (uv, vals) = r.into_samples();
+    let count = uv.len();
     let hs: Vec<f64> = vals.iter().map(|&z| height(z, mode)).collect();
 
     let mut mesh = Mesh::default();
@@ -729,16 +735,33 @@ fn explicit_surface_in(
     // 三角形に使われる、使える頂点だけに番号を振る
     let mut index_of = vec![NONE; count];
     let mut used = vec![false; count];
-    for t in &r.tris {
+    for t in &tris {
         for &k in t {
             used[k as usize] = true;
         }
     }
     for k in 0..count {
         if used[k] && usable(hs[k]) {
-            index_of[k] = push(&mut mesh, us[k], vs[k], vals[k]);
+            index_of[k] = push(&mut mesh, uv[k][0], uv[k][1], vals[k]);
         }
     }
+    let flip = (ua + 1) % 3 != va;
+    // 全点が範囲内で段差も無ければ、分割後の三角形をそのまま描画用の添字に変換する。
+    if jumps.is_empty() && hs.iter().all(|&v| v.is_finite() && dom.lo[axis] <= v && v <= dom.hi[axis]) {
+        tris.retain_mut(|t| {
+            let [a, b, c] = t.map(|k| uv[k as usize]);
+            let area = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+            *t = t.map(|k| index_of[k as usize]);
+            if flip {
+                t.swap(1, 2);
+            }
+            area.abs() > 0.0
+        });
+        mesh.indices = tris.into_flattened();
+        compute_normals(&mut mesh);
+        return mesh;
+    }
+    let (us, vs): (Vec<f64>, Vec<f64>) = uv.into_iter().map(|[u, v]| (u, v)).unzip();
     // 値が飛ぶ辺の上の2つの頂点（始点の側・終点の側）。隣り合う三角形で共有する
     let mut jump_vertex: crate::adaptive::HashMap<(u32, u32), (u32, u32)> = Default::default();
     let mut keys: Vec<(u32, u32)> = jumps.keys().copied().collect();
@@ -755,23 +778,24 @@ fn explicit_surface_in(
         jump_vertex.insert(e, (a, b));
     }
 
-    // 法線が axis の正の向きになるように三角形の向きを決める
-    // （(ua, va, axis) が x→y→z の順の巡回なら、そのままで正の向き）
-    let flip = (ua + 1) % 3 != va;
     // 壁の四角形: 段差の線の両端の (u, v, lone の側の値, 反対側の値) と、lone の頂点の (u, v)
     type WallEnd = (f64, f64, C, C);
     let mut wall_quads: Vec<([WallEnd; 2], (f64, f64))> = Vec::new();
 
     // 段差の無い三角形（表示範囲の上端・下端で切ってから描く）
-    let mut plain: Vec<[usize; 3]> = Vec::new();
+    let mut plain: Vec<[usize; 3]> = Vec::with_capacity(tris.len());
     // 3頂点とも使える三角形だけ残す
-    for t in &r.tris {
+    for t in &tris {
         let vtx = [t[0] as usize, t[1] as usize, t[2] as usize];
         if vtx.iter().any(|&p| index_of[p] == NONE) {
             // 頂点の一部だけが定義される三角形: 定義域の縁を求めて、定義される部分を描く（後でまとめて）
             if vtx.iter().any(|&p| index_of[p] != NONE) {
                 plain.push(vtx);
             }
+            continue;
+        }
+        if jumps.is_empty() {
+            plain.push(vtx);
             continue;
         }
         // 各辺 (p→q) の辺の名前（番号の小さい頂点が先）と、向き（三角形の辺の向きと同じなら true）
@@ -783,9 +807,15 @@ fn explicit_surface_in(
             }
         };
         let edges = [edge(t[0], t[1]), edge(t[1], t[2]), edge(t[2], t[0])];
-        let jumped: Vec<usize> = (0..3)
-            .filter(|&e| jumps.contains_key(&edges[e].0))
-            .collect();
+        let mut storage = [0; 3];
+        let mut len = 0;
+        for e in 0..3 {
+            if jumps.contains_key(&edges[e].0) {
+                storage[len] = e;
+                len += 1;
+            }
+        }
+        let jumped = &storage[..len];
         let emit = |mesh: &mut Mesh, t: [u32; 3]| {
             mesh.indices
                 .extend_from_slice(&if flip { [t[0], t[2], t[1]] } else { t });
@@ -835,7 +865,7 @@ fn explicit_surface_in(
                 jv[k] = Some((sides[k][0], sides[k][1]));
             }
         } else {
-            for &e in &jumped {
+            for &e in jumped {
                 let (id, forward) = edges[e];
                 let (start, end) = jump_vertex[&id];
                 jv[e] = Some(if forward { (start, end) } else { (end, start) });
@@ -906,7 +936,7 @@ fn explicit_surface_in(
             wall_quads.push(([info(e_out), info(e_in)], (us[p], vs[p])));
         }
     }
-    clip_to_height_range(prog, &mut mesh, &plain, &us, &vs, &vals, &index_of, axis, mode, (dom.lo[axis], dom.hi[axis]), flip, &push);
+    clip_to_height_range(prog, &mut mesh, &plain, us, vs, vals, index_of, hs, axis, mode, (dom.lo[axis], dom.hi[axis]), flip, &push);
     compute_normals(&mut mesh);
     // 段差のある曲面は、頂点をまとめた粗い版にすると段差と壁が崩れるので、粗い版を作らない
     mesh.keep_full = !jumps.is_empty();
@@ -1605,22 +1635,28 @@ fn clip_to_height_range(
     prog: &Program,
     mesh: &mut Mesh,
     tris: &[[usize; 3]],
-    us: &[f64],
-    vs: &[f64],
-    vals: &[C],
-    index_of: &[u32],
+    mut pu: Vec<f64>,
+    mut pv: Vec<f64>,
+    mut pval: Vec<C>,
+    mut pid: Vec<u32>,
+    mut ph: Vec<f64>,
     axis: usize,
     mode: ComplexMode,
     (lo, hi): (f64, f64),
     flip: bool,
     push: &dyn Fn(&mut Mesh, f64, f64, C) -> u32,
 ) {
-    // 点の一覧（元の頂点の後ろに、辺の上に求めた点を足していく）
-    let mut pu = us.to_vec();
-    let mut pv = vs.to_vec();
-    let mut pval = vals.to_vec();
-    let mut pid: Vec<u32> = index_of.to_vec();
-    let mut level: Vec<Option<f64>> = vec![None; us.len()]; // 端の高さにちょうど置く点
+    // 最初の点を原点にして外積を取る。遠くの小さい面で絶対座標の積を引くと面積が消える。
+    let area = |poly: &[usize], u: &[f64], v: &[f64]| {
+        let p = poly[0];
+        let mut a = 0.0;
+        for edge in poly[1..].windows(2) {
+            let (i, j) = (edge[0], edge[1]);
+            a += (u[i] - u[p]) * (v[j] - v[p]) - (u[j] - u[p]) * (v[i] - v[p]);
+        }
+        a.abs()
+    };
+    let mut level: Vec<Option<f64>> = vec![None; pu.len()]; // 端の高さにちょうど置く点
     let defined = |val: &C| height(*val, mode).is_finite();
     // 二分の回数。点ごとの極限（文書 2 の X7）を含む式は 1 点ごとに極限を求めるので重く、30 回では、表示範囲の上下に出る
     // 曲面（z = 2xy）の切り口だけで 7,000 点ほどを計算していた。8 回（辺の 1/256。最初の格子の辺でも画面の 1 画素より細かい）にする
@@ -1680,7 +1716,6 @@ fn clip_to_height_range(
             0
         }
     };
-    let mut ph: Vec<f64> = vals.iter().map(|v| height(*v, mode)).collect();
     let mut pside: Vec<i8> = ph.iter().map(|&v| side_of(v)).collect();
     let sync = |pval: &[C], ph: &mut Vec<f64>, pside: &mut Vec<i8>| {
         for &z in &pval[ph.len()..] {
@@ -1717,14 +1752,6 @@ fn clip_to_height_range(
     }
     // 定義される部分の多角形（点の番号。向きは元の三角形と同じ）
     // 面積がほとんど 0 の多角形（x + iy のように線の上でしか定義されない式の、縁の細い切れ端）は描かない
-    let area = |poly: &[usize], pu: &[f64], pv: &[f64]| {
-        let mut a = 0.0;
-        for e in 0..poly.len() {
-            let (p, q) = (poly[e], poly[(e + 1) % poly.len()]);
-            a += pu[p] * pv[q] - pu[q] * pv[p];
-        }
-        0.5 * a.abs()
-    };
     let mut polys: Vec<SmallPoly> = Vec::with_capacity(tris.len());
     for t in tris {
         let mut poly = SmallPoly::default();
@@ -10626,6 +10653,36 @@ mod tests {
     }
     fn prog(src: &str, vars: &[&str]) -> Program {
         Program::compile(&parse(src).unwrap(), vars).unwrap()
+    }
+
+    #[test]
+    fn small_surface_far_from_origin() {
+        let shift = 2.0_f64.powi(30);
+        let far = Domain { lo: [shift - 1.0, shift - 1.0, -1.0], hi: [shift + 1.0, shift + 1.0, 1.0] };
+        for (local, remote) in [("0", "0"), ("2*x", "2*(x-1073741824)"), ("sqrt(x)", "sqrt(x-1073741824)")] {
+            let near = explicit_surface(&prog(local, &["x", "y"]), dom(), 8, 2);
+            let _scope = crate::origin::Scope::enter([shift, shift, 0.0]);
+            let m = explicit_surface(&prog(remote, &["x", "y"]), far, 8, 2);
+            assert!(!near.indices.is_empty());
+            // explicit_domain の微小な格子のずらしが遠方では 1 ulp 未満になる。
+            // sqrt の縁 x=0 が格子に重なるときは、切れ端の個数ではなく投影面積と定義域を調べる。
+            if local == "sqrt(x)" {
+                for mesh in [&near, &m] {
+                    let point = |i: u32| &mesh.positions[3 * i as usize..][..3];
+                    let mut area = 0.0;
+                    for t in mesh.indices.chunks_exact(3) {
+                        let (a, b, c) = (point(t[0]), point(t[1]), point(t[2]));
+                        assert!(a[0].min(b[0]).min(c[0]) >= 0.0);
+                        area += 0.5 * ((b[0] - a[0]) as f64 * (c[1] - a[1]) as f64 - (c[0] - a[0]) as f64 * (b[1] - a[1]) as f64);
+                    }
+                    assert!((area - 2.0).abs() < 3e-6, "{area}");
+                }
+                continue;
+            }
+            assert_eq!(m.indices, near.indices, "{local}");
+            assert_eq!(m.positions.len(), near.positions.len());
+            assert!(m.positions.iter().zip(&near.positions).all(|(a, b)| (a - b).abs() < 1e-6));
+        }
     }
 
     #[test]

@@ -316,6 +316,11 @@ impl<V: Clone> Triangulation<V> {
         let tris = self.tris();
         Refined { uv: self.st.uv, vals: self.st.vals, tris }
     }
+
+    /// 最後の分割後に tris() を取得済みなら頂点だけを引き取る。
+    pub(crate) fn into_samples(self) -> (Vec<[f64; 2]>, Vec<V>) {
+        (self.st.uv, self.st.vals)
+    }
 }
 
 /// [`refine`] と同じだが、結果をさらに分けられる形で返す
