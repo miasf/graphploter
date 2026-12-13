@@ -90,7 +90,7 @@ pub(super) fn implicit_by_pieces(prog: &Program, dom: Domain, n: usize, refine: 
     let mut budget = MAX_PIECES;
     let mut thin_jobs: Vec<(&Program, Vec<BranchGroup>, Vec<Option<LinearBranch>>)> = Vec::new();
     for (f, group) in factors.iter().zip(groups) {
-        if f.is_constant() {
+        if f.is_constant() || (changed && !super::factor_may_vanish(f, dom, false)) {
             continue;
         }
         let Some(group) = group else {
