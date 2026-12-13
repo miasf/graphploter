@@ -2702,11 +2702,11 @@
       >
         <header class="settings-heading">
           <button type="button" class="settings-back" onclick={closeRowSettings}>‹ 式一覧</button>
+          <div class="settings-formula" role="math" aria-label={item.latex}>
+            {#if sourcePreview}{@html sourcePreview}{:else}{item.latex}{/if}
+          </div>
           <strong>式 {index + 1} の設定</strong>
         </header>
-        <div class="settings-formula" role="math" aria-label={item.latex}>
-          {#if sourcePreview}{@html sourcePreview}{:else}{item.latex}{/if}
-        </div>
         <div class="tabs" role="tablist" aria-label="設定の項目">
           {#each tabs as t (t.id)}
             <button role="tab" class="tab" class:selected={tab === t.id} aria-selected={tab === t.id}
@@ -4780,13 +4780,14 @@
     font-size: 13px;
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto auto auto minmax(0, 1fr);
+    grid-template-rows: auto auto minmax(0, 1fr);
     gap: 8px;
   }
   .settings-heading {
-    display: flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
     align-items: center;
-    justify-content: space-between;
+    gap: 10px;
   }
   .settings-back {
     min-height: 30px;
@@ -4799,11 +4800,11 @@
     cursor: pointer;
   }
   .settings-formula {
-    height: 30px;
-    overflow: hidden;
-    align-content: center;
+    max-height: 48px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
     white-space: nowrap;
-    text-overflow: ellipsis;
   }
   .settings-content {
     display: grid;
