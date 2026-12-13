@@ -224,22 +224,21 @@ pub fn digamma(z: C) -> C {
         if z.im == 0.0 && z.re == z.re.round() {
             return C::new(f64::NAN, f64::NAN); // 極（0 以下の整数）
         }
-        // cot は cos / sin で計算する（tan だと z = −1/2 などで 0 / 0 になる）
-        let w = PI * z;
-        return digamma(1.0 - z) - PI * w.cos() / w.sin();
+        return digamma(1.0 - z) - gamma_ext::reflection(z).0;
     }
     let mut z = z;
     let mut acc = C::new(0.0, 0.0);
-    while z.norm() < 10.0 {
+    while z.norm_sqr() < 100.0 {
         acc -= 1.0 / z;
         z += 1.0;
     }
-    let z2 = 1.0 / (z * z);
+    let inv = crate::eval::div(C::new(1.0, 0.0), z);
+    let z2 = inv * inv;
     // B₂/2, B₄/4, B₆/6, B₈/8, B₁₀/10, B₁₂/12
     let series = z2
         * (1.0 / 12.0
             - z2 * (1.0 / 120.0 - z2 * (1.0 / 252.0 - z2 * (1.0 / 240.0 - z2 * (1.0 / 132.0 - z2 * (691.0 / 32760.0))))));
-    acc + z.ln() - 0.5 / z - series
+    acc + z.ln() - 0.5 * inv - series
 }
 
 // ---------------------------------------------------------------------------
@@ -439,7 +438,9 @@ fn bessel_series(nu: C, z: C, sign: f64) -> C {
         let (w, s) = bessel::reflect(z);
         return (C::new(0.0, PI * s) * nu).exp() * bessel_series(nu, w, sign);
     }
-    if sign < 0.0 && bessel::use_schlafli(nu, z) {
+    // 虚軸の近くでは級数の項がほぼ同じ向き。積分の振動する尾を避ける。
+    let near_imaginary = nu.im == 0.0 && nu.re.abs() <= 4.0 && z.re.abs() <= 0.5 * z.im.abs() && z.norm_sqr() <= 32.0 * 32.0;
+    if sign < 0.0 && !near_imaginary && bessel::use_schlafli(nu, z) {
         // ν, z が実数なら実数だけで計算する（値が有限でなければ複素数で計算し直す）
         if nu.im == 0.0 && z.im == 0.0 {
             let j = bessel::schlafli(nu.re, z.re).0;
@@ -569,6 +570,45 @@ mod tests {
 
     fn close(a: C, b: C, tol: f64) -> bool {
         (a - b).norm() <= tol * b.norm().max(1.0)
+    }
+
+    #[test]
+    fn integer_zeta_recurrence_and_poles() {
+        for m in 2..=4 {
+            let s = C::new(m as f64, 0.0);
+            for x in [0.0, -1.0, -16.0, -1e12] {
+                assert!(!hurwitz_zeta(s, C::new(x, 0.0)).re.is_finite());
+            }
+            for x in [-1e6 - 0.5, -16.125, -0.25, 0.499, 0.5, 11.99, 12.0] {
+                for y in [0.0, 0.01, -2.0, 240.0] {
+                    let z = C::new(x, y);
+                    let v = hurwitz_zeta(s, z);
+                    let expected = hurwitz_zeta(s, z + 1.0) + 1.0 / z.powi(m);
+                    assert!(close(v, expected, 2e-13), "{m} {z}: {v} {expected}");
+                    assert!(close(v.conj(), hurwitz_zeta(s, z.conj()), 1e-14));
+                }
+            }
+        }
+        let one = C::new(1.0, 0.0);
+        assert!(close(polygamma(one, one), one * (PI * PI / 6.0), 1e-15));
+        let d = 2.0_f64.powi(-45);
+        let near = C::new(-16.0 + d, 0.0);
+        assert!(close(polygamma(one, near) * d * d, one, 1e-14));
+        assert!(close(digamma(near) * d, -one, 2e-13));
+        assert!(digamma(C::new(-100.5, 500.0)).re.is_finite());
+    }
+
+    #[test]
+    fn decaying_hankel_half_order() {
+        for y in [2.0, 12.0, 28.0, 400.0] {
+            for x in [-1.0, 0.0, 1.0] {
+                let z = C::new(x, y);
+                let expected = -C::i() * (2.0 / (PI * z)).sqrt() * (C::i() * z).exp();
+                let v = hankel(C::new(0.5, 0.0), z, 1.0);
+                assert!((v - expected).norm() < 2e-13 * expected.norm());
+                assert_eq!(v.conj(), hankel(C::new(0.5, 0.0), z.conj(), -1.0));
+            }
+        }
     }
 
     #[test]

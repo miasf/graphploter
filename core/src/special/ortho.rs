@@ -125,6 +125,17 @@ pub fn hermite_h(n: C, x: C) -> C {
     }
     let x2 = x * x;
     let two_n = C::new(2.0, 0.0).powc(n);
+    if x.re < 0.0 && x.im != 0.0 && n.im == 0.0 && n.re.fract() != 0.0
+        && x.norm_sqr() > 36.0 + n.norm_sqr()
+    {
+        // 左半面の接続公式。−x と −si x (s=sign Im x) を右半面に取り、
+        // x² が虚軸に近いとき巨大な ₁F₁ の級数を足さずに済む。
+        // Hₙ(x) = exp(siπn) Hₙ(−x) + √π exp(x²+siπ(n+1)/2) U((n+1)/2,½,−x²)/Γ(−n)
+        let phase = C::new(0.0, x.im.signum() * PI);
+        let half = C::new(0.5, 0.0);
+        return (phase * n).exp() * two_n * hyp_u(-n / 2.0, half, x2)
+            + PI.sqrt() * (x2 + phase * ((n + 1.0) / 2.0)).exp() * rgamma(-n) * hyp_u((n + 1.0) / 2.0, half, -x2);
+    }
     if x.re > 0.0 && x.norm() > 3.0 {
         // Hₙ(x) = 2ⁿ U(−n/2, 1/2, x²)（Re x > 0）。₁F₁ の差を取るより桁落ちしない
         return two_n * hyp_u(-n / 2.0, C::new(0.5, 0.0), x2);

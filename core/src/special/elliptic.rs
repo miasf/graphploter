@@ -154,6 +154,14 @@ pub fn elliptic_e(m: C) -> C {
 
 /// 第3種完全楕円積分 Π(n | m)
 pub fn elliptic_pi(n: C, m: C) -> C {
+    if n.im != 0.0 && m.im == 0.0 && m.re < 1.0 && (n.re >= 1.0 || n.norm() > m.re.abs().max(1.0)) {
+        // R_J の第4引数 1−n の偏角が大きいと、重複公式内の平方で枝の情報が失われる。
+        // q=m/n とすれば Re(1−q)>0。Π(n)+Π(q)−K = π/(2√(1−n)√(1−q)) を
+        // それぞれの主平方根で解析接続する。K−Π(q) は R_J の項だけで求める。
+        let q = crate::eval::div(m, n);
+        let extra = crate::eval::div(C::new(PI / 2.0, 0.0), (1.0 - n).sqrt() * (1.0 - q).sqrt());
+        return extra - q / 3.0 * carlson_rj(C::new(0.0, 0.0), 1.0 - m, C::new(1.0, 0.0), 1.0 - q);
+    }
     if n.im == 0.0 && m.im == 0.0 && n.re > 1.0 && m.re < n.re {
         // n > 1 は特異点をまたぐので、Π(n|m) = K(m) − Π(m/n|m) − i π/2 √(n / ((n − 1)(n − m))) に直す
         let (nr, mr) = (n.re, m.re);

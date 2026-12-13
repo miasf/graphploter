@@ -221,9 +221,30 @@ fn orthogonal_identities() {
     }
 }
 
+#[test]
+fn hyp2f1_across_unit_circle() {
+    // ₂F₁(1,1;2;z) = −ln(1−z)/z。どの変換でも原点に近づかない領域を横切る。
+    for radius in [0.89999, 0.9, 0.99, 1.0, 1.00001, 1.15, 1.25] {
+        for angle in [1.05, -1.05, 1.2, -1.2] {
+            let z = C::from_polar(radius, angle);
+            close(sp::hyp2f1(r(1.0), r(1.0), r(2.0), z), -(1.0 - z).ln() / z, 2e-13, "₂F₁ 単位円");
+        }
+    }
+}
+
 /// #174: n = 0 では第1種と一致、共役対称
 #[test]
 fn elliptic_pi_identities() {
+    // 第3種完全積分の切断の下側は実数入力の規約に一致し、上側はその共役。
+    for x in [1.25, 2.0, 18.0] {
+        let m = r(0.3);
+        let lower = sp::elliptic_pi(C::new(x, -1e-14), m);
+        close(lower, sp::elliptic_pi(r(x), m), 1e-12, "Π の下側極限");
+        close(sp::elliptic_pi(C::new(x, 1e-14), m), lower.conj(), 1e-13, "Π の上側極限");
+    }
+    for n in [C::new(1.0, 2.0), C::new(7.0, -3.0)] {
+        close(sp::elliptic_pi(n, r(0.0)), r(std::f64::consts::FRAC_PI_2) / (1.0 - n).sqrt(), 1e-13, "Π(n|0)");
+    }
     for phi in [c(1.0, 2.0), c(0.5, 1.0), c(2.0, 0.5)] {
         close(sp::elliptic_pi_inc(r(0.0), phi, r(0.3)), sp::elliptic_f(phi, r(0.3)), 1e-13, &format!("Π(0; {phi} | 0.3)"));
         let a = sp::elliptic_pi_inc(r(0.5), phi, r(0.1));

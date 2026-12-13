@@ -204,6 +204,11 @@ pub fn bessel_y(nu: C, z: C) -> C {
         }
         return v;
     }
+    if nu.im == 0.0 && nu.re < 2.0 && z.im.abs() > 3.0 && z.re.abs() <= 0.5 * z.im.abs() {
+        let s = z.im.signum();
+        let si = C::new(0.0, s);
+        return si * (bessel_j(nu, z) - hankel_from_k(nu, -si * z, si));
+    }
     // 実数の次数 ν ≥ 2 は、Y_μ・Y_{μ+1}（0 ≤ μ < 1）から漸化式 Y_{k+1} = (2k/z) Y_k − Y_{k−1} で上げる（#153）。
     // Y は漸化式の優勢な解なので、上げる向きは安定。シュレーフリの積分は、虚部の大きい z で e^|Im z| の打ち消し合いになっていた
     if nu.im == 0.0 && nu.re >= 2.0 && nu.re <= 100_000.0 {
@@ -317,10 +322,28 @@ pub fn bessel_k(nu: C, z: C) -> C {
     }
 }
 
+/// H¹ (s=1), H² (s=−1)。減衰側で J ± iY を取ると exp(2|Im z|) 倍の桁落ち。
+/// −si z が K の積分・漸近展開の範囲なら K から直接求める。
+pub(crate) fn hankel(nu: C, z: C, s: f64) -> C {
+    let si = C::new(0.0, s);
+    let w = -si * z;
+    if nu.im == 0.0 && w.re >= 2.0 && (w.im.abs() < 8.0 * w.re || use_asymptotic(nu, w)) {
+        return hankel_from_k(nu, w, si);
+    }
+    bessel_j(nu, z) + si * bessel_y(nu, z)
+}
+
+fn hankel_from_k(nu: C, w: C, si: C) -> C {
+    (-2.0 / PI) * si * (-si * nu * (PI / 2.0)).exp() * bessel_k(nu, w)
+}
+
 /// 球ベッセル関数 jₙ(z) = √(π / 2z) J_{n+1/2}(z)
 pub fn spherical_j(n: C, z: C) -> C {
     if z == C::new(0.0, 0.0) {
         return if n == C::new(0.0, 0.0) { C::new(1.0, 0.0) } else { z };
+    }
+    if n == C::new(0.0, 0.0) {
+        return crate::eval::div(z.sin(), z);
     }
     (PI / (2.0 * z)).sqrt() * bessel_j(n + 0.5, z)
 }
@@ -329,6 +352,9 @@ pub fn spherical_j(n: C, z: C) -> C {
 pub fn spherical_y(n: C, z: C) -> C {
     if z == C::new(0.0, 0.0) {
         return C::new(f64::NEG_INFINITY, 0.0);
+    }
+    if n == C::new(0.0, 0.0) {
+        return crate::eval::div(-z.cos(), z);
     }
     (PI / (2.0 * z)).sqrt() * bessel_y(n + 0.5, z)
 }

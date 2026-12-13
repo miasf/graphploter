@@ -1673,6 +1673,16 @@ pub(crate) fn div(a: C, b: C) -> C {
     if b.im == 0.0 && b.re != 0.0 {
         return C::new(a.re / b.re, a.im / b.re);
     }
+    // c²+d² が非正規数になると、商が有限でも有効桁を失う。極端な範囲は先に
+    // 2 の累乗でそろえる。Smith の分母 c+d(d/c) 自体があふれる場合も含む。
+    let scale = b.re.abs().max(b.im.abs());
+    if (scale < 1e-150 || scale > 1e150) && scale > 0.0 && scale.is_finite() {
+        let factor = if scale < 1e-150 { 2.0f64.powi(600) } else { 0.25 };
+        let scaled = a * factor;
+        if scaled.re.is_finite() && scaled.im.is_finite() {
+            return smith_div(scaled, b * factor);
+        }
+    }
     let q = a / b;
     if q.re.is_finite() && q.im.is_finite() && q != C::new(0.0, 0.0) {
         return q;
@@ -1681,6 +1691,13 @@ pub(crate) fn div(a: C, b: C) -> C {
     if !finite(a) || !finite(b) || b == C::new(0.0, 0.0) || a == C::new(0.0, 0.0) {
         return q;
     }
+    if a.re.abs().max(a.im.abs()) > f64::MAX / 2.0 {
+        return smith_div(a * 0.5, b * 0.5);
+    }
+    smith_div(a, b)
+}
+
+fn smith_div(a: C, b: C) -> C {
     if b.re.abs() >= b.im.abs() {
         let r = b.im / b.re;
         let den = b.re + b.im * r;
@@ -1818,6 +1835,18 @@ mod tests {
         assert_eq!(eval_xy("x^2 + y", 3.0, 1.0), C::new(10.0, 0.0));
         assert_eq!(eval_xy("2xy", 3.0, 4.0), C::new(24.0, 0.0));
         assert!((eval_xy("sin(pi/2)", 0.0, 0.0).re - 1.0).abs() < 1e-15);
+    }
+
+    #[test]
+    fn complex_division_extreme_scales() {
+        for v in [f64::from_bits(1), 1e-160, 1e160, f64::MAX] {
+            let z = C::new(v, v);
+            assert_eq!(div(z, z), C::new(1.0, 0.0));
+            assert_eq!(div(z.conj(), z), C::new(0.0, -1.0));
+        }
+        let q = div(C::new(1e-150, 0.0), C::new(1e151, 1e151));
+        assert!((q.re / 5e-302 - 1.0).abs() < 1e-15 && q.im == -q.re);
+        assert_eq!(div(C::new(f64::MAX, f64::MAX), C::new(1.0, 1.0)), C::new(f64::MAX, 0.0));
     }
 
     #[test]

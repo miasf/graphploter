@@ -123,8 +123,35 @@ pub fn hyp2f1(a: C, b: C, c: C, z: C) -> C {
         let d = a - b;
         return if d.im == 0.0 && d.re == d.re.round() { nudge(f, a) } else { f(a) };
     }
-    // |z| ≈ 1 の残りの所は、ゆっくり収束する級数で
-    pfq(&[a, b], &[c], z, 200_000)
+    // 単位円の外では原点の級数は発散する。円周付近も含め、線分上の u=0.6z から
+    // 超幾何微分方程式でテイラー展開する。|u|≤0.75、|z−u|/|u|=2/3、
+    // |1−u|²=0.4+0.6|1−z|²−0.24|z|²≥0.409 なので、もう一方の特異点にも届かない。
+    if z.norm() < 0.9 {
+        return pfq(&[a, b], &[c], z, 200_000);
+    }
+    let u = 0.6 * z;
+    let h = z - u;
+    let mut prev = pfq(&[a, b], &[c], u, 5000);
+    let mut term = h * a * b / c * pfq(&[a + 1.0, b + 1.0], &[c + 1.0], u, 5000);
+    let mut sum = prev + term;
+    let scale = h / (u * (1.0 - u));
+    let slope = 1.0 - 2.0 * u;
+    let d = c - (a + b + 1.0) * u;
+    // tₖ = hᵏ F⁽ᵏ⁾(u)/k!。3 項漸化式なので 1 項が偶然 0 でも止めない。
+    for k in 0..5000 {
+        let k = k as f64;
+        let next = scale * (h * (a + k) * (b + k) * prev / (k + 1.0) - (d + k * slope) * term) / (k + 2.0);
+        sum += next;
+        if !sum.is_finite() {
+            break;
+        }
+        if k >= 4.0 && next.norm() + term.norm() <= 1e-17 * sum.norm() {
+            return sum;
+        }
+        prev = term;
+        term = next;
+    }
+    if z.norm() < 1.0 { pfq(&[a, b], &[c], z, 200_000) } else { NAN }
 }
 
 /// トリコミの合流型超幾何関数 U(a, b, z)

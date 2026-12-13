@@ -227,6 +227,9 @@ fn beta_real(z: C, a: C, b: C) -> Option<C> {
 pub fn polygamma(n: C, z: C) -> C {
     match nonnegative_int(n) {
         Some(0) => digamma(z),
+        Some(1) => integer_zeta(2, z),
+        Some(2) => -2.0 * integer_zeta(3, z),
+        Some(3) => 6.0 * integer_zeta(4, z),
         Some(k) => {
             let sign = if k % 2 == 1 { 1.0 } else { -1.0 };
             sign * gamma(n + 1.0) * hurwitz_zeta(n + 1.0, z)
@@ -251,8 +254,77 @@ const B2K: [f64; 12] = [
     -236364091.0 / 2730.0,
 ];
 
+/// π cot(πz) と π/sin(πz)（後者は符号を除く）。整数部分を先に取り除き、半整数の cos も正確に 0 にする。
+pub(super) fn reflection(z: C) -> (C, C) {
+    let r = z.re - z.re.round();
+    let b = PI * z.im;
+    if b.abs() > 380.0 {
+        // csc² の大きさは 4 exp(−2|b|) 程度で、倍精度の最小非正規数より小さい。
+        return (C::new(0.0, -PI * b.signum()), C::new(0.0, 0.0));
+    }
+    let (s, c) = if r.abs() > 0.25 {
+        let (u, v) = (PI * (0.5 - r.abs())).sin_cos();
+        (v.copysign(r), u)
+    } else {
+        (PI * r).sin_cos()
+    };
+    if b == 0.0 {
+        return (C::new(PI * c / s, 0.0), C::new(PI / s, 0.0));
+    }
+    // expm1 を共有する。v=exp(|b|)−1, w=1−exp(−|b|)。
+    // sinh は同符号の和、cosh−1 は積にして、小さい b でも差を取らない。
+    let v = b.abs().exp_m1();
+    let w = v / (1.0 + v);
+    let (sh, ch) = ((0.5 * (v + w)).copysign(b), 1.0 + 0.5 * v * w);
+    let inv = crate::eval::div(C::new(PI, 0.0), C::new(s * ch, c * sh));
+    (C::new(c * ch, -s * sh) * inv, inv)
+}
+
+/// ζ(m,z), m=2,3,4。両側和 S₂ = π² csc²(πz), Sₘ₊₁ = −Sₘ′/m を使う。
+/// 左半面で有限和の終点が極に近づくのを避け、実部の大きさに関係なく移動は最大 12 回。
+fn integer_zeta(m: u32, mut z: C) -> C {
+    if !z.re.is_finite() || !z.im.is_finite() {
+        return NAN;
+    }
+    if z.re < 0.5 {
+        if z.im == 0.0 && z.re == z.re.round() {
+            return NAN;
+        }
+        let (cot, csc) = reflection(z);
+        let s2 = csc * csc;
+        let right = integer_zeta(m, 1.0 - z);
+        return match m {
+            2 => s2 - right,
+            3 => s2 * cot + right,
+            _ => s2 * (s2 - 2.0 * PI * PI / 3.0) - right,
+        };
+    }
+    let inv = |w| crate::eval::div(C::new(1.0, 0.0), w);
+    let mut sum = C::new(0.0, 0.0);
+    while z.norm_sqr() < 144.0 {
+        let t = inv(z);
+        let t2 = t * t;
+        sum += match m { 2 => t2, 3 => t2 * t, _ => t2 * t2 };
+        z += 1.0;
+    }
+    // Euler–Maclaurin の末尾を t=1/z の多項式で評価。係数は B₂ⱼ (m)…(m+2j−2)/(2j)!。
+    let t = inv(z);
+    let t2 = t * t;
+    let mut series = C::new(0.0, 0.0);
+    for j in (1..=8).rev() {
+        let k = (2 * j + 1) as f64;
+        let factor = match m { 2 => 1.0, 3 => k / 2.0, _ => k * (k + 1.0) / 6.0 };
+        series = B2K[j - 1] * factor + t2 * series;
+    }
+    let lead = match m { 2 => t, 3 => t2, _ => t2 * t };
+    sum + lead * (1.0 / (m - 1) as f64 + 0.5 * t + t2 * series)
+}
+
 /// フルヴィッツのゼータ関数 ζ(s, a) = Σ_{k≥0} (k + a)^(−s)。オイラー・マクローリンの和公式で計算する
 pub fn hurwitz_zeta(s: C, a: C) -> C {
+    if s.im == 0.0 && (2.0..=4.0).contains(&s.re) && s.re == s.re.trunc() {
+        return integer_zeta(s.re as u32, a);
+    }
     if s == C::new(1.0, 0.0) {
         return C::new(f64::INFINITY, 0.0);
     }
