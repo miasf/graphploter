@@ -535,6 +535,16 @@ export function rectOf(m: PixelMap): DeepRect {
   return { x0: m.q0[0] - m.c[0] * m.dx[0], y0: m.q0[1] - m.c[1] * m.dy[1], sx: m.dx[0], sy: m.dy[1], w: m.w, h: m.h }
 }
 
+/** 式パネルで縦だけ狭くなったとき、同じ画素間隔の計算をそのまま続けられるか。 */
+export function verticalCrop(old: PixelMap, next: PixelMap): boolean {
+  return old.w === next.w && old.h > next.h &&
+    // カメラの投影で生じる軸の傾き・画素間隔の丸め誤差は same と同じ精度で許す。
+    Math.abs(old.dx[1] / old.dx[0]) < 1e-6 && Math.abs(old.dy[0] / old.dy[1]) < 1e-6 &&
+    Math.abs(next.dx[1] / next.dx[0]) < 1e-6 && Math.abs(next.dy[0] / next.dy[1]) < 1e-6 &&
+    Math.abs(next.dx[0] / old.dx[0] - 1) < 1e-6 && Math.abs(next.dy[1] / old.dy[1] - 1) < 1e-6 &&
+    coversRect(rectOf(old), rectOf(next))
+}
+
 /** 画像が、画面の四辺を丸め誤差の範囲で覆っているか。 */
 export function coversRect(o: DeepRect, n: DeepRect): boolean {
   const inside = (start: number, end: number, outerStart: number, outerEnd: number) => {
@@ -1023,9 +1033,10 @@ export class DeepGpu {
     const uncovered = !this.rect || !coversRect(this.rect, view)
     const expanding = this.rect && Math.abs(view.sx * view.w) > Math.abs(this.rect.sx * this.rect.w) / this.previewMargin * 1.001
     const margin = preview && uncovered ? (expanding ? 1.8 : 1.15) : 1
-    if (preview || draft) map = previewPixelMap(map, margin)
+    if (preview && this.map && this.started && (this.same(this.map, map) || verticalCrop(this.map, map))) map = this.map
+    else if (preview || draft) map = previewPixelMap(map, margin)
     // 先読みした範囲の中では位置を固定して計算を続ける。
-    if (preview && this.coarse && this.previewMargin > 1 && this.map && this.rect && !uncovered &&
+    if (preview && this.coarse && this.map && this.rect && !uncovered &&
         Math.abs(this.rect.sx) <= 2 * Math.abs(map.dx[0]) && Math.abs(this.rect.sy) <= 2 * Math.abs(map.dy[1])) {
       map = this.map
     }

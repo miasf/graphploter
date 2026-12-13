@@ -1783,11 +1783,13 @@
     const dy = e.clientY - drag.startY
     if (Math.abs(dy) > 4) drag.moved = true
     if (!drag.moved) return
+    viewer?.setSheetDragging(true)
     resizeSheet(drag.startExtent - dy)
   }
 
   function sheetUp(e: PointerEvent) {
     if (drag?.pointerId !== e.pointerId) return
+    viewer?.setSheetDragging(false)
     if (!drag.moved && e.type === 'pointerup') toggleSheet()
     drag = null
   }
@@ -9267,6 +9269,7 @@
       onpointermove={sheetMove}
       onpointerup={sheetUp}
       onpointercancel={sheetUp}
+      onlostpointercapture={sheetUp}
       onkeydown={sheetKey}
     >
       <span class="grip"></span>

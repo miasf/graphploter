@@ -1,5 +1,5 @@
 // 深い拡大の GPU の層（文書 3 の K3・K4）の、描き直すか続けるかの判定のテスト。実行: npm test
-import { PLAIN_PROGRESSIVE_ITER, coversRect, plainComputeSource, previewPixelMap, rectOf, zoomingIn, type PixelMap } from './deepGpu.ts'
+import { PLAIN_PROGRESSIVE_ITER, coversRect, plainComputeSource, previewPixelMap, rectOf, verticalCrop, zoomingIn, type PixelMap } from './deepGpu.ts'
 import { fractalTex, wantsProgressive, type FractalInfo } from './fractalMaterial.ts'
 
 let failed = 0
@@ -14,6 +14,11 @@ function check(name: string, got: unknown, want: unknown) {
 const map = (cx: number, cy: number, s: number, w = 200, h = 100): PixelMap => ({ q0: [cx, cy], c: [w / 2, h / 2], dx: [s, 0], dy: [0, s], w, h })
 
 const old = map(0, 0, 0.01)
+check('上にドラッグして画面を縮める間は続ける', verticalCrop(old, map(0, 0, 0.01, 200, 75)), true)
+check('下に広げたら不足分を描く', verticalCrop(old, map(0, 0, 0.01, 200, 120)), false)
+check('縮めても範囲外なら描き直す', verticalCrop(old, map(0, 0.4, 0.01, 200, 75)), false)
+check('倍率が変わったら切り抜かない', verticalCrop(old, map(0, 0, 0.008, 200, 75)), false)
+check('投影の丸め誤差は許す', verticalCrop(old, { ...map(0, 0, 0.01, 200, 90), dx: [0.01, 1e-23], dy: [0, 0.010000002] }), true)
 const full = map(-0.75, 0.125, 1 / 1024, 1920, 1080)
 const preview = previewPixelMap(full)
 check('操作中はフラクタルの計算画素数だけを減らす', [preview.w, preview.h], [480, 270])

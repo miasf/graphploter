@@ -8,7 +8,7 @@ import { LineMaterial, type LineMaterialParameters } from 'three/examples/jsm/li
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import { axisTicks, axisTickText } from './axisTicks'
-import { besideAxis, clampZoom, labelSpot, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, ViewWatch, type Rect, type ViewTicks } from './flatView'
+import { besideAxis, clampZoom, labelSpot, tickLines, view2dEnabled, view2dRecompute, viewTicks, visibleRect, VIEW_SETTLE_MS, ViewWatch, type Rect, type ViewTicks } from './flatView'
 import { flatCameraDistance, flatViewHeight } from './view2dSave'
 import { mixPositions, vertexNormals, weldGroups, weldNormals } from './coords'
 import { applyKeyFrom, isIdentityKey, keyAt, moveNormals, type Keys } from './linearKeys'
@@ -581,6 +581,14 @@ export class Viewer {
   /** 画面の下側が何 px 隠れているか（スマホで式の一覧のシートが重なる分） */
   private resizeObserver: ResizeObserver
   private resizePending = false
+  private resizePreviewUntil = 0
+  private sheetDragging = false
+
+  setSheetDragging(active: boolean) {
+    if (this.sheetDragging === active) return
+    this.sheetDragging = active
+    if (!active) this.dirty = true
+  }
   /**
    * 描く所の大きさ（CSS の画素。resize で覚える）。毎コマの処理で container.clientWidth・clientHeight を読むと、
    * 画面の DOM が変わった直後には、その場でレイアウトを計算し直させてしまう（式の欄を書き換えている間など）
@@ -2240,6 +2248,10 @@ export class Viewer {
     const w = this.container.clientWidth
     const h = this.container.clientHeight
     if (w === this.viewW && h === this.viewH) return
+    // シートを動かしてもカメラの位置は変わらない。連続リサイズも操作中として扱う。
+    if (this.flat && this.viewW && this.viewH && this.fractals.size) {
+      this.resizePreviewUntil = performance.now() + VIEW_SETTLE_MS
+    }
     this.viewW = w
     this.viewH = h
     if (w === 0 || h === 0) return
@@ -2326,6 +2338,10 @@ export class Viewer {
       this.setCamMoving(false)
     }
     // 深い拡大を GPU で描いている間（文書 3 の K3）は、毎コマ少しずつ進める
+    if (!this.sheetDragging && this.resizePreviewUntil && now >= this.resizePreviewUntil) {
+      this.resizePreviewUntil = 0
+      this.dirty = true // 仮画像の計算が済んでいても最後の寸法で描き直す
+    }
     if (this.deepBusy()) this.dirty = true
     // 何も変わっていなければ描かない（止まっているときに電池を使わない）
     if (!this.dirty) {
@@ -3238,7 +3254,7 @@ export class Viewer {
   /** 毎コマ: 2D の画面の範囲が変わった・止まったら onViewRect を呼ぶ */
   private watchView() {
     if (!this.watchingView()) return
-    const held = this.interacting || this.wheelPending !== 0
+    const held = this.sheetDragging || this.interacting || this.wheelPending !== 0
     const r = this.viewWatch.update(this.coordViewRect(), this.viewW, held, performance.now())
     // 止まった: 慣性の残り（1 コマ 0.01 画素より小さい動きが続く。合わせて 0.1 画素ほど）を止める。
     // 知らせた画面が最後の画面になり、保存した画面（VW4）・計算する範囲がずれない
@@ -5791,7 +5807,7 @@ export class Viewer {
       const u = f.mat.uniforms as FractalUniforms
       deep.useInterior = u.uOuter.value < 2 && u.uInner.value === 0
       deep.keepFinal = u.uInner.value === 1 || u.uInner.value === 2
-      if (map) deep.step(map, undefined, this.camMoving || this.busy, this.zoomPlayback)
+      if (map) deep.step(map, undefined, this.camMoving || this.busy || this.sheetDragging || this.resizePreviewUntil > 0, this.zoomPlayback)
       const now = deep.now()
       f.mesh.visible = !!now
       if (!now) continue
