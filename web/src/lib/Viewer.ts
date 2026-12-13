@@ -580,6 +580,7 @@ export class Viewer {
   private perspective = Math.tan(THREE.MathUtils.degToRad(22.5))
   /** 画面の下側が何 px 隠れているか（スマホで式の一覧のシートが重なる分） */
   private resizeObserver: ResizeObserver
+  private resizePending = false
   /**
    * 描く所の大きさ（CSS の画素。resize で覚える）。毎コマの処理で container.clientWidth・clientHeight を読むと、
    * 画面の DOM が変わった直後には、その場でレイアウトを計算し直させてしまう（式の欄を書き換えている間など）
@@ -709,7 +710,7 @@ export class Viewer {
       this.dirty = true
     })
 
-    this.resizeObserver = new ResizeObserver(() => this.resize())
+    this.resizeObserver = new ResizeObserver(() => { this.resizePending = true })
     this.resizeObserver.observe(container)
     this.resize()
     this.loop()
@@ -2238,6 +2239,7 @@ export class Viewer {
   private resize() {
     const w = this.container.clientWidth
     const h = this.container.clientHeight
+    if (w === this.viewW && h === this.viewH) return
     this.viewW = w
     this.viewH = h
     if (w === 0 || h === 0) return
@@ -2272,6 +2274,11 @@ export class Viewer {
   private loop = () => {
     if (this.stopped) return
     requestAnimationFrame(this.loop)
+    // setSize はキャンバスを消去する。観測時には消さず、描画と同じフレームで反映する。
+    if (this.resizePending) {
+      this.resizePending = false
+      this.resize()
+    }
     // 前の回に描いたなら、そこから今回までの時間が、その1コマにかかった時間
     // （描くのが遅いと、次の回が呼ばれるのが遅れる。今回は描かないとしても数える）
     const now = performance.now()

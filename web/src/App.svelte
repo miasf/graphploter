@@ -1720,19 +1720,26 @@
   let preferredSheetExtent = $state<number | null>(null)
   let expandedSheetExtent: number | null = null
   let windowHeight = $state(window.innerHeight)
-  // キーボードの高さは入力欄の見える範囲だけに使い、グラフの視点には反映しない
+  // キーボード使用中の調整は、閉じた後のパネルの高さに持ち越さない。
+  let keyboardSheetHeight = $state<number | null>(null)
   let keyboardHeight = $state(0)
   onMount(() => {
     const kb = window.mathVirtualKeyboard
-    const measure = () => (keyboardHeight = keyboardOcclusion())
+    const measure = () => {
+      keyboardHeight = keyboardOcclusion()
+      if (!keyboardHeight) keyboardSheetHeight = null
+    }
     kb.addEventListener('geometrychange', measure)
     measure()
     return () => kb.removeEventListener('geometrychange', measure)
   })
   const defaultSheetExtent = $derived(Math.max(64, Math.round(windowHeight * 0.36)))
   const maxSheetExtent = $derived(Math.max(64, windowHeight - 120))
-  const minSheetExtent = $derived(Math.min(maxSheetExtent, keyboardHeight > 0 ? keyboardHeight + 176 : 64))
-  const sheetExtent = $derived(clampSheetExtent(preferredSheetExtent ?? defaultSheetExtent))
+  // 開いた直後は入力欄を見せ、手動ではつまみの高さまで縮められる。
+  const normalExtent = $derived(preferredSheetExtent ?? defaultSheetExtent)
+  const sheetExtent = $derived(clampSheetExtent(keyboardHeight > 0
+    ? keyboardHeight + (keyboardSheetHeight ?? Math.max(176, normalExtent - keyboardHeight))
+    : normalExtent))
   const sheetHeight = $derived(Math.max(0, sheetExtent - keyboardHeight))
   const settingsHeight = $derived(Math.max(0, Math.min(windowHeight * 0.45, maxSheetExtent - keyboardHeight)))
 
@@ -1742,7 +1749,13 @@
   const graphBottom = $derived(settingsOpen ? Math.max(sheetExtent, settingsHeight + keyboardHeight) : sheetExtent)
 
   function clampSheetExtent(extent: number) {
-    return Math.max(minSheetExtent, Math.min(maxSheetExtent, extent))
+    return Math.min(maxSheetExtent, Math.max(keyboardHeight + 64, extent))
+  }
+
+  function resizeSheet(extent: number) {
+    const next = clampSheetExtent(extent)
+    if (keyboardHeight > 0) keyboardSheetHeight = Math.max(64, next - keyboardHeight)
+    else preferredSheetExtent = next
   }
 
   function toggleSheet() {
@@ -1770,7 +1783,7 @@
     const dy = e.clientY - drag.startY
     if (Math.abs(dy) > 4) drag.moved = true
     if (!drag.moved) return
-    preferredSheetExtent = clampSheetExtent(drag.startExtent - dy)
+    resizeSheet(drag.startExtent - dy)
   }
 
   function sheetUp(e: PointerEvent) {
@@ -1782,8 +1795,8 @@
   function sheetKey(e: KeyboardEvent) {
     if (!narrow.matches || e.target !== e.currentTarget) return
     if (e.key === 'Enter' || e.key === ' ') toggleSheet()
-    else if (e.key === 'ArrowUp') preferredSheetExtent = clampSheetExtent(sheetExtent + 32)
-    else if (e.key === 'ArrowDown') preferredSheetExtent = clampSheetExtent(sheetExtent - 32)
+    else if (e.key === 'ArrowUp') resizeSheet(sheetExtent + 32)
+    else if (e.key === 'ArrowDown') resizeSheet(sheetExtent - 32)
     else return
     e.preventDefault()
   }
