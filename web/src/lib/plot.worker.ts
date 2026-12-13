@@ -398,9 +398,20 @@ function failure(requestId: number, error: string) {
   return { requestId, ok: false as const, error, cap: null }
 }
 
-self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest>) => {
+self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest | { releaseItem: number }>) => {
+  if ('releaseItem' in ev.data) {
+    // 起動中に来た描画依頼よりも先に解放しない。
+    await ready
+    const id = ev.data.releaseItem
+    localJobs.delete(id)
+    forget(id)
+    verticalOf.delete(id)
+    lastDefs.delete(id)
+    ifsShadeOf.delete(id)
+    return
+  }
   try {
-    await handle(ev)
+    await handle(ev.data)
   } catch (e) {
     // 思わぬ所で失敗しても、必ず返事をする（返事が無いと、その式はもう計算されない）
     console.error(e)
@@ -408,10 +419,10 @@ self.onmessage = async (ev: MessageEvent<PlotRequest | CapRequest | CoordGridReq
   }
 }
 
-async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest>) {
-  if ('type' in ev.data && ev.data.type === 'surface') {
+async function handle(data: PlotRequest | CapRequest | CoordGridRequest | SurfaceShapeRequest) {
+  if ('type' in data && data.type === 'surface') {
     // 座標面のゆがみの種類と、隅の図の面（文書 10 の SL13）
-    const g = ev.data
+    const g = data
     await ready
     let res: SurfaceShapeResponse
     try {
@@ -429,9 +440,9 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     reply(res, res.ok ? [res.info.buffer as ArrayBuffer, res.layers.buffer as ArrayBuffer] : [])
     return
   }
-  if ('type' in ev.data && ev.data.type === 'grid') {
+  if ('type' in data && data.type === 'grid') {
     // 座標系の格子（計画 S39）
-    const g = ev.data
+    const g = data
     await ready
     let res: CoordGridResponse
     try {
@@ -461,8 +472,8 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     reply(res, res.ok ? [res.positions.buffer as ArrayBuffer, res.target.buffer as ArrayBuffer] : [])
     return
   }
-  if ('type' in ev.data) {
-    const { requestId, itemId, cut, resolution } = ev.data
+  if ('type' in data) {
+    const { requestId, itemId, cut, resolution } = data
     await ready
     const f = fields.get(itemId)
     const cap = f ? makeCap(f.source, cut, resolution) : null
@@ -470,7 +481,7 @@ async function handle(ev: MessageEvent<PlotRequest | CapRequest | CoordGridReque
     reply(res, capTransfer(cap))
     return
   }
-  const req = ev.data
+  const req = data
   // 2 段階の表示の粗い版の印は、ここで読んで外す（計算エンジンには渡さない）
   const preview = (req.flags & PLOT_PREVIEW) !== 0
   req.flags &= ~PLOT_PREVIEW

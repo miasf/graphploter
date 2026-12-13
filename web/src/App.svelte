@@ -36,7 +36,7 @@
   import { AUTO_COORD_NAMES, COORD_PRESETS, GREEK_NAMES, autoCoord, autoRadius, defaultAngleRange, effectiveRanges, engineName, linearCoordLabel, linearCoordRequest, mapCoordLabel, prettyCoordName, presetFollow, restoredMapCoord, savedMapRow, type AutoCoord } from './lib/coords'
   import { clipToDomain, coordStateOf, coordStatesOf, startPosition, surfaceDomain, surfaceFlip, surfaceOrder, withCoordState, withoutCoordState, type CoordPlane } from './lib/flatCoord'
   import SpacePanel from './lib/SpacePanel.svelte'
-  import { buildPlotRequest, perspectiveDistance, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape } from './lib/plotClient'
+  import { buildPlotRequest, perspectiveDistance, releasePlot, requestCap, requestCoordGrid, requestInsetShape, requestPoiOnly, requestSliceArea, restartWorkers, sendPlotRequest, workersBroken, requestSliceVolume, whenIdle, requestFlowStack, requestSurfaceShape } from './lib/plotClient'
   import { distortionText, infoAt, readSurfaceInfo, surfaceMarks, surfaceNodes, surfaceShapeKey, unrollable, unrolledName, unrollScale, type SurfaceShapeData } from './lib/surfaceShape'
   import { PICK_KEY_2D, PICK_KEY_3D, POI_CUT_NOTE, flatCoords, loadPickSetting, nearestSameKinds, overlapNote, partnerKind, pickNum, poiLabel, readPoiInfo, samePlane, type PoiPartnerInfo } from './lib/poiText'
   import { lastBreakdown, recordBreakdown } from './lib/timings'
@@ -311,8 +311,7 @@
       }
       viewer?.setDark(dark)
       viewer?.setPerspective(flat ? 0 : perspective / 100)
-      viewer?.setFlat(flat)
-      viewer?.setDomain(viewerDomain(), true)
+      viewer?.setFlat(flat, viewerDomain())
       // 保存した 2D の画面（VW4）: 設定の箱 → 2D → カメラの順に置く（setDomain の視点のリセットの後で、跳びとして。R もここで決まる）
       if (flat && restoredView) viewer?.setFlatView(restoredView, true)
       savedView = flat && VIEW2D ? restoredView : undefined
@@ -1456,6 +1455,7 @@
   }
 
   function restore(s: SavedState) {
+    for (const it of items) releaseItemCaches(it.id)
     // 選びと注目する点は、開くグラフの行のものではない（2D・3D も変わるかもしれない）
     clearPick()
     viewer?.clearPoi()
@@ -1906,7 +1906,20 @@
   let paneMoving = false
   const coarseItems = new Set<number>()
   /** 式ごとの計算時間の見積もり */
-  const budget = new Budget()
+  // 同じ式でも 3D の体積と 2D の断面では格子の次元も点数も違う。
+  const flatBudget = new Budget()
+  const spaceBudget = new Budget()
+  function releaseItemCaches(id: number) {
+    clearTimeout(timers.get(id))
+    timers.delete(id)
+    pendingPlot.delete(id)
+    latest.delete(id)
+    again.delete(id)
+    fineNext.delete(id)
+    flatBudget.forget(id)
+    spaceBudget.forget(id)
+    releasePlot(id)
+  }
   /** 式ごとの、最後の計算で細かさに掛けた倍率（切り口のふたも同じ倍率にする） */
   const lastScale = new Map<number, number>()
   /** 2段階の表示: 粗い版を出した後、続けて細かく計算する式 */
@@ -2822,6 +2835,7 @@
     if (where === 'off') return offPane(item)
     const ctx = where === 'pane' ? paneCtx : null
     const target: Viewer = ctx?.viewer ?? viewer
+    const budget = flat ? flatBudget : spaceBudget
     // 小窓の、CPU の粗い画像で描く脱出時間の図（GPU に移せない規則。文書 18 の PP4）: スライダー・点を動かしている間は前の絵のままにし、
     // 止まってから描く（refine が coarseItems の行を頼み直す）
     if (ctx && paneHoldsImage(item) && shapeChanging() && ctx.viewer.plotIds().includes(item.id)) {
@@ -3868,10 +3882,10 @@
   function removeItem(item: PlotItem) {
     if (!items.includes(item)) return // すでに消してある（範囲を描く行は、使う式が消えると一緒に消える）
     viewerFor(item.id)?.removePlot(item.id)
+    releaseItemCaches(item.id)
     placed.delete(item.id)
     if (handleSigs.delete(item.id)) handlesRev++
     lastBreakdown.delete(item.id)
-    budget.forget(item.id)
     reusable.delete(item.id)
     upgrading.delete(item.id)
     upgradeMissed.delete(item.id)
@@ -7992,6 +8006,11 @@
   // ---- 2D 表示 ----
 
   function setFlat(on: boolean) {
+    // 切り替え前の計算結果を新しい表示に載せない。進行中の式は終了後に最新の条件で描く。
+    for (const id of running) latest.set(id, (latest.get(id) ?? 0) + 1)
+    reusable.clear()
+    upgrading.clear()
+    upgradeMissed.clear()
     // 計算する範囲は、2D に入るたびに画面から決め直す（viewer.setFlat の視点のリセットが onViewRect を呼ぶ。VW2）
     flatCompute.reset()
     computedRect = null
@@ -8014,13 +8033,11 @@
     }
     viewer?.clearRotationTrails()
     // 2D の箱は断面の平面に合わせて巡回させたもの（SL2）。setFlat の視点のリセットがこの箱を使う
-    viewer?.setDomain(viewerDomain())
-    syncViewerFlatPos()
-    viewer?.setFlat(on)
-    viewer?.setCut(cutRequest())
-    // 2D は真上からほぼ平行に見る。3D に戻したら元の遠近感にする
+    // 切り替え先の遠近感と箱で、目盛りの作成と視点のリセットを一度で済ませる。
     viewer?.setPerspective(on ? 0 : perspective / 100)
-    viewer?.resetCamera()
+    syncViewerFlatPos()
+    viewer?.setFlat(on, viewerDomain())
+    viewer?.setCut(cutRequest())
     replotAll(0)
     // 複素積分の図（文書 6 の Z4）は 2D 表示だけで描くので、図を出している式は作り直す（3D では説明だけ、2D に戻れば描く）
     for (const it of items) {
@@ -8874,7 +8891,7 @@
       return
     }
     meshPaint.set(item.id, { pos, key, fine })
-    const est = budget.estimate(item.id, sizes)
+    const est = flatBudget.estimate(item.id, sizes)
     const heavy = est !== null && est > VOLUME_MIN_MS
     if (item.visible && heavy && !viewerFor(item.id)?.hasGpu2d(item.id) && volumeBoxOk(domain)) void buildVolume(item, req, key, coarse)
     else if (viewerFor(item.id)?.hasGpu2d(item.id)) dropVolume(item.id)

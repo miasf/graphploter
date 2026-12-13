@@ -3010,8 +3010,11 @@ export class Viewer {
    * 2D 表示に切り替える。真上から見て、ドラッグは回転ではなく移動にする。
    * 図形は計算担当が z = 0 の平面に作る（縦の座標を 0 にする）
    */
-  setFlat(on: boolean) {
-    if (this.flat === on) return
+  setFlat(on: boolean, nextDomain?: Domain) {
+    if (this.flat === on) {
+      if (nextDomain) this.setDomain(nextDomain, true)
+      return
+    }
     this.flat = on
     // 長さで開く倍率は 2D の座標面だけ（App が毎回渡し直す）
     if (!on) {
@@ -3027,11 +3030,18 @@ export class Viewer {
       points.material.depthTest = on
     }
     this.updateProjection()
-    this.updateBoxUniforms()
     this.controls.enableRotate = !on
     this.applyButtons()
     this.controls.touches.ONE = on ? THREE.TOUCH.PAN : THREE.TOUCH.ROTATE
     this.camera.up.set(0, on ? 1 : 0, on ? 0 : 1)
+    this.stopInertia()
+    // OrbitControls は構築時の up を Y 軸に移す回転を保持する。Z 軸のまま
+    // 真上に置くと極の回避処理で 2D のカメラまで 10⁻⁶ rad 傾いてしまう。
+    const orbit = this.controls as unknown as { _quat?: THREE.Quaternion; _quatInverse?: THREE.Quaternion }
+    if (orbit._quat && orbit._quatInverse) {
+      orbit._quat.setFromUnitVectors(this.camera.up, new THREE.Vector3(0, 1, 0))
+      orbit._quatInverse.copy(orbit._quat).invert()
+    }
     for (const p of this.plots.values()) if (p.kind === 'surface') p.grid.uNoBackShade.value = on ? 1 : 0
     // 3D に戻すときは、画素ごとの 2D の平面を捨てて、隠していた線・面を戻す（3D の結果が届くまでの間も見えるように）
     // 2D に切り替えるときは光線の箱を捨てる（2D の結果が届くまで、隠していた面を見せる）
@@ -3062,7 +3072,9 @@ export class Viewer {
     for (const s of this.limitSources.values()) s.dots = this.remakeDots(s.dots, this.limitDotMaterial)
     this.placePickMarker()
     this.placePoiDots()
-    if (this.domain) this.setDomain(this.domain, true)
+    const domain = nextDomain ?? this.domain
+    if (domain) this.setDomain(domain, true)
+    else this.updateBoxUniforms()
   }
 
   /** 範囲を直接編集したとき、枠が画面からはみ出す場合だけ画角を合わせる。 */

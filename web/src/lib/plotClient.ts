@@ -356,7 +356,7 @@ export function buildPlotRequest(
 // 手伝いの依頼は、各 Worker の自分の依頼の後ろに並ぶ（Worker は届いた順に 1 つずつ処理する）
 
 /** 式ごとの、前回の F の計算の時間（分けたときは、各 Worker の時間の合計）。30 ms 以上なら分ける */
-const fieldCost = new Map<number, number>()
+const fieldCost = new Map<number, { source: string; ms: number }>()
 /** 式ごとの、いちばん新しい依頼の番号（古い依頼の途中の段階は、続けずにやめる） */
 const latestOf = new Map<number, number>()
 const SPLIT_EVAL_MS = 30
@@ -371,6 +371,15 @@ function send<T>(worker: number, req: PlotRequest): Promise<T> {
 
 /** 式ごとの、前の依頼の「回転と切り口以外」の入力（回転だけが変わったかを見る） */
 const lastInputs = new Map<number, string>()
+
+/** 式を消したとき、回転用の形・切断用の格子と、遅延処理も担当側で解放する。 */
+export function releasePlot(itemId: number) {
+  latestOf.delete(itemId)
+  lastInputs.delete(itemId)
+  fieldCost.delete(itemId)
+  lastPlan.delete(itemId)
+  workers[itemId % WORKERS]?.postMessage({ releaseItem: itemId })
+}
 
 /**
  * 回転だけが変わった、細かく作る依頼（前の依頼と、回転・切り口以外が同じ）なら、印（PLOT_LOCAL）を付ける。
@@ -403,7 +412,8 @@ async function planned(req: PlotRequest): Promise<PlotResponse> {
     if (res) return res
     // 流れの絵を作らない式だった・途中で失敗した: ふつうに計算する
   }
-  const split = WORKERS >= 2 && !req.flat && (fieldCost.get(itemId) ?? 0) >= SPLIT_EVAL_MS
+  const cost = fieldCost.get(itemId)
+  const split = WORKERS >= 2 && !req.flat && cost?.source === req.source && cost.ms >= SPLIT_EVAL_MS
   if (split) {
     const t0 = performance.now()
     const res = await splitPlot(req, owner)
@@ -415,8 +425,9 @@ async function planned(req: PlotRequest): Promise<PlotResponse> {
     fieldCost.delete(itemId)
   }
   const res = await send<PlotResponse>(owner, req)
-  if (res.ok) {
-    if (res.cost === 'volume' && !res.reprojected) fieldCost.set(itemId, res.timing.eval)
+  // 2D の断面や再射影の時間は 3D の格子計算の見積もりを上書きしない。
+  if (res.ok && latestOf.get(itemId) === req.requestId && !req.flat && !res.reprojected) {
+    if (res.cost === 'volume') fieldCost.set(itemId, { source: req.source, ms: res.timing.eval })
     else fieldCost.delete(itemId)
   }
   return res
@@ -428,8 +439,8 @@ async function splitPlot(req: PlotRequest, owner: number): Promise<PlotResponse 
     send<FieldStageResponse>(w, { ...req, requestId: nextId++, field })
   const superseded = (): PlotResponse => ({ requestId: req.requestId, ok: false, error: '新しい依頼があるので中止しました' })
   const plan = await stage({ mode: 'plan' }, owner)
-  if (!plan.ok || plan.chunks < 2) return null
   if (latestOf.get(req.itemId) !== req.requestId) return superseded()
+  if (!plan.ok || plan.chunks < 2) return null
   // かたまりを Worker の数で等分する（担当の Worker も手伝う）
   const c = plan.chunks
   const parts = Array.from({ length: Math.min(WORKERS, c) }, (_, k) => {
@@ -438,8 +449,8 @@ async function splitPlot(req: PlotRequest, owner: number): Promise<PlotResponse 
     return stage({ mode: 'chunks', from, to }, (owner + k) % WORKERS)
   })
   const got = await Promise.all(parts)
-  if (got.some((g) => !g.ok || !g.values)) return null
   if (latestOf.get(req.itemId) !== req.requestId) return superseded()
+  if (got.some((g) => !g.ok || !g.values)) return null
   const vals = got.map((g) => (g.ok && g.values) || new Float32Array())
   const values = new Float32Array(vals.reduce((n, v) => n + v.length, 0))
   let at = 0
@@ -450,7 +461,7 @@ async function splitPlot(req: PlotRequest, owner: number): Promise<PlotResponse 
   const evalMs = got.reduce((t, g) => t + (g.ok ? g.ms : 0), 0)
   const res = await send<PlotResponse>(owner, { ...req, field: { mode: 'given', values } })
   if (res.ok) {
-    fieldCost.set(req.itemId, evalMs)
+    if (latestOf.get(req.itemId) === req.requestId) fieldCost.set(req.itemId, { source: req.source, ms: evalMs })
     res.timing = { ...res.timing, eval: res.timing.eval + evalMs }
   }
   return res
@@ -619,7 +630,7 @@ async function stripPlot(req: PlotRequest, owner: number): Promise<PlotResponse 
   const before = performance.now() - t0
   const res = await send<PlotResponse>(owner, { ...req, strip: { mode: 'given', plan, parts: all } })
   if (res.ok) {
-    lastPlan.set(req.itemId, { key, plan })
+    if (!stale()) lastPlan.set(req.itemId, { key, plan })
     res.ms = performance.now() - t0 // 待った時間（細かさの見積もりに使う）
     // 計算の内訳には、計画と帯を待った時間も入れる（⚙ の内訳・?bench=1&set=flow の往復が、分けない計算と比べられるように）
     res.timing = { ...res.timing, eval: res.timing.eval + before, total: res.timing.total + before }
