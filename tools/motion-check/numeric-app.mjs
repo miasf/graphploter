@@ -24,7 +24,8 @@ try {
   console.log(browser.version())
   for (const dir of dirs) {
     const wasm = readFileSync(resolve(dir, 'graph_core_bg.wasm'))
-    for (const query of ['frames=30&only=sin(x)', 'set=view2d&seconds=2']) {
+    const queries = process.env.MOTION_QUERY ? [process.env.MOTION_QUERY] : ['frames=30&only=sin(x)', 'set=view2d&seconds=2']
+    for (const query of queries) {
       const page = await browser.newPage({ viewport: { width: 960, height: 640 }, deviceScaleFactor: 1 })
       const errors = []
       page.on('pageerror', error => errors.push(error.message))

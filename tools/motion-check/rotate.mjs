@@ -11,11 +11,17 @@ await core.default({ module_or_path: readFileSync(new URL('graph_core_bg.wasm', 
 const frames = Number(process.argv[3] ?? 40)
 const median = a => a.sort((a, b) => a - b)[Math.floor(a.length / 2)].toFixed(2)
 const rad = Math.PI / 180
+// Exercise the remapping path when only some vertices survive projection.
+const clipped = process.env.ROTATE_CLIPPED === '1'
 
 for (const [dims, layers] of [[5, 1], [5, 3], [5, 5], [4, 2], [3, 1]]) {
   const domain = [-3.5, 3.5, -3.5, 3.5, -3.5, 3.5]
   const axes = [0, 1, 2], zero = Array(dims).fill(0)
   const center = Array(5).fill(0)
+  if (clipped) {
+    center[0] = 0.27
+    center[2] = -0.13
+  }
   const angles = Array(10).fill(0)
   angles[4] = 20 * rad
   angles[6] = 35 * rad
@@ -26,6 +32,7 @@ for (const [dims, layers] of [[5, 1], [5, 3], [5, 5], [4, 2], [3, 1]]) {
     '', [], '', dims, axes, zero, Array(2 * dims).fill(NaN), '', [], 16, angles, center, dist, 0, false, false, layers, false, 1)
   const shape = initial.take_shape()
   initial.free()
+  if (clipped) domain.splice(0, 2, -0.25, 0.25)
   const times = [], copies = [], hash = createHash('sha256')
   let triangles, savedBytes = 0, previous
   for (let i = -6; i < frames; i++) {
@@ -36,6 +43,7 @@ for (const [dims, layers] of [[5, 1], [5, 3], [5, 5], [4, 2], [3, 1]]) {
     const side = shape.regular_grid_side?.(mesh) ?? 0
     const positions = mesh.take_positions()
     const indices = side ? gridIndices(side, positions.length / 3) : mesh.take_indices()
+    if (clipped && i === -6 && (side || indices.some(k => 3 * k >= positions.length))) throw Error('invalid clipped grid')
     if (side && i === -6) {
       const expected = mesh.take_indices()
       if (indices.length !== expected.length || indices.some((k, j) => k !== expected[j])) throw Error('格子の三角形に差')
