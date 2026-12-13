@@ -82,7 +82,7 @@
   import { JULIA_MARGIN, JULIA_START_C, juliaSize } from './lib/juliaWindow'
   import { boundNames, movable, paneArrowCount, paneBox, paneHost, paneLabel, panePressAction, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, type PaneRange } from './lib/paramPane'
   import { paneNameTop } from './lib/paramPane'
-  import { deFitDomain } from './lib/deFit'
+  import { deFitDomain, HOME_DOMAIN } from './lib/deFit'
   import { nextVolumeStage, volumeBoxOk, volumeBytes, volumeKey, volumeRequest, VOLUME_MIN_MS, type SliceVolumeData } from './lib/sliceVolume'
   import { flowStackKey, flowStackRequest, mergeStack, newSlices, nextFlowStage, stackPositions, type FlowStackData } from './lib/flowStack'
   import { BANDS_MAX, BANDS_MIN } from './lib/bands'
@@ -9227,6 +9227,17 @@
     for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 300)
   }
 
+  /** 「表示範囲をリセット」: 設定の箱を既定に戻し、画面（2D の拡大・移動、3D の視点）もその範囲に合わせる */
+  function resetDomain() {
+    domain = { ...HOME_DOMAIN }
+    domainError = ''
+    savedView = undefined
+    viewer?.setDomain(viewerDomain(), true)
+    updateSpaceRangeErrors()
+    replotAll(0)
+    for (const it of items) if (!isAux(it) && integralItem(it)) updateIntegral(it, 0)
+  }
+
   /** 「今の画面を表示範囲にする」（D12）: 設定の箱の、画面の横・縦の座標の範囲を今の画面にする（書く桁に丸める）。画面は動かさない */
   function useViewAsDomain() {
     const r = viewer?.flatView() ?? shownRect
@@ -9944,6 +9955,9 @@
                 </div>
               {/each}
             </div>
+            <!-- 理由や「今の画面」の行より上に置く（出入りしてもボタンが動かない。docs/ui-layout.md） -->
+            <button class="secondary range-reset" onclick={resetDomain}
+              title="表示範囲を既定（横・奥は -10 〜 10、縦は -6 〜 6）に戻し、画面もその範囲に合わせる">表示範囲をリセット</button>
             {#if domainError}<p class="error">{domainError}</p>{/if}
             {#if flat && shownRect}
               {@const [h, v] = cycle([0, 1, 2] as const, planeOf(space))}
@@ -10830,6 +10844,9 @@
   .ranges {
     display: grid;
     gap: 6px;
+  }
+  .range-reset {
+    margin-top: 8px;
   }
   .view-now {
     margin: 8px 0 4px;
