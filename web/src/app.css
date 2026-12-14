@@ -125,7 +125,7 @@ body {
   padding: 0 clamp(4px, 1cqw, 10px);
   border: 0;
   font-size: var(--keyboard-toolbar-font-size);
-  font-family: var(--sans);
+  font-family: var(--key-font);
   font-weight: 600;
 }
 
@@ -198,7 +198,7 @@ body {
 #math-keyboard .MLK__row > .small,
 #math-keyboard .MLK__row > .action {
   white-space: nowrap;
-  font-size: clamp(18px, 4.8cqw, 20px);
+  font-size: clamp(19px, 5.2cqw, 21px);
 }
 
 #math-keyboard .MLK__row > .action.small {
@@ -234,7 +234,7 @@ body {
   border-radius: 6px;
   background: #3a3a40;
   color: #fff;
-  font: 14px/1.45 var(--sans);
+  font: 14px/1.45 var(--key-font);
   text-align: center;
   white-space: pre-line; /* 名前と書き方の2行 */
   pointer-events: none;
@@ -312,11 +312,9 @@ body {
   font-weight: 400;
   font-style: normal;
 }
-/* 名前と操作はゴシック体、数式の中は MathLive の数式書体。 */
+/* 英字は KaTeX、日本語は --key-font の末尾のゴシック体で表示する。 */
 #math-keyboard :is(.MLK__row > .small, .MLK__variant-panel .small):not(:has(.ML__latex)) {
-  font-family: var(--sans);
   font-weight: 500;
-  letter-spacing: -0.015em;
 }
 #math-keyboard .MLK__row > .small:has(.ML__latex) {
   font-size: var(--keycap-font-size);
