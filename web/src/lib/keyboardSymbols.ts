@@ -231,7 +231,7 @@ const SYMBOL_GROUPS: { title: string; section: string; keys: SymbolKey[] }[] = [
       tpl('\\sum_{#?}^{#?}#?', '和 \\sum', '∑'),
       tpl('\\prod_{#?}^{#?}#?', '積 \\prod', '∏'),
       tpl('\\coprod_{#?}^{#?}#?', '余積 \\coprod', '∐'),
-      tpl('\\int_{#?}^{#?}#?\\,d#?', '定積分 \\int', '∫'),
+      tpl('\\int_{#?}^{#?}#?\\,d#?', '定積分 \\int', '∫ₐᵇ'),
       tpl('\\int #?\\,d#?', '不定積分 ∫ f dx（積分定数を省いた形）', '∫dx'),
       tpl('\\iint_{\\left\\{\\left(x,y\\right)\\mid#?\\right\\}}#?\\,dA', '2 重積分（領域を {(x,y) | 0 ≤ x ≤ 1, 0 ≤ y ≤ x} の形で）', '∬'),
       tpl('\\iiint_{\\left\\{\\left(x,y,z\\right)\\mid#?\\right\\}}#?\\,dV', '3 重積分（領域を {(x,y,z) | …} の形で）', '∭'),

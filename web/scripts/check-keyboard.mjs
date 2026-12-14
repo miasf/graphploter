@@ -127,6 +127,14 @@ try {
       await checkPosition()
       if (tab === 'calc') {
         await press(layer.getByText('積分', { exact: true }))
+        const integrals = layer.locator('.integral-key')
+        assert.equal(await integrals.count(), 2)
+        const [bounded, plain] = await integrals.evaluateAll(keys => keys.map(el => ({
+          size: getComputedStyle(el).fontSize, text: el.textContent, insert: el.dataset.keycapValue,
+        })))
+        assert.equal(bounded.size, plain.size)
+        assert.equal(plain.text.trim(), '∫')
+        assert.ok(plain.insert.endsWith('dx'))
         const definitions = layer.locator('.MLK__row').nth(2).locator(':scope > div').filter({ hasText: '=' })
         assert.equal(await definitions.count(), 2)
         for (const key of await definitions.all()) {
@@ -137,6 +145,14 @@ try {
               Math.abs(formula.top + formula.bottom - box.top - box.bottom) < 2
           }), '定義キーの数式が中央にない')
         }
+        await press(layer.getByText('▾'))
+        await press(layer.getByText('方程式', { exact: true }))
+        const prime = layer.locator('.MLK__row').first().locator('.ML__msubsup')
+        assert.ok(await prime.count())
+        const phi = layer.locator('[data-keycap-value*="totient"] .ML__mathit')
+        assert.ok(await phi.count())
+        const japanese = layer.locator('.jp-label').filter({ hasText: '素数?' })
+        assert.ok(await japanese.evaluate(el => parseFloat(getComputedStyle(el).fontSize) <= 16))
         await press(layer.getByText('▾'))
       }
       await press(layer.getByText(title, { exact: true }))

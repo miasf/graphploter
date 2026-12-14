@@ -709,7 +709,10 @@ function setupLabelFit(host: HTMLElement) {
     const keys = host.querySelectorAll<HTMLElement>(
       '.MLK__layer.is-visible .MLK__row > div:not(.separator), .MLK__variant-panel.is-visible .item',
     )
-    for (const key of keys) key.style.removeProperty('font-size')
+    for (const key of keys) {
+      key.style.removeProperty('font-size')
+      key.classList.toggle('jp-label', /[ぁ-ヿ一-龯]/.test(key.textContent ?? ''))
+    }
     const sizes = new Map<HTMLElement, number>()
     const range = document.createRange()
     for (const key of keys) {
@@ -718,6 +721,12 @@ function setupLabelFit(host: HTMLElement) {
       const rect = range.getBoundingClientRect()
       const scale = Math.min((key.clientWidth - 5) / rect.width, (key.clientHeight - 3) / rect.height)
       if (scale < 1) sizes.set(key, Math.max(10, Math.floor(parseFloat(getComputedStyle(key).fontSize) * scale * 2) / 2))
+    }
+    // 上下限の有無で積分記号のサイズが変わらないよう、狭い方に合わせる。
+    const pair = [...keys].filter(key => key.classList.contains('integral-key'))
+    if (pair.length === 2) {
+      const size = Math.min(...pair.map(key => sizes.get(key) ?? parseFloat(getComputedStyle(key).fontSize)))
+      for (const key of pair) sizes.set(key, size)
     }
     for (const [key, size] of sizes) key.style.fontSize = size + 'px'
   }
@@ -924,7 +933,13 @@ const FUNCTION_LAYOUT = pagedLayout('func', 'f(x)', [
 
 // 表示用の数式と入力用の雛形を分ける。変数の斜体や添字の配置は MathLive に任せる。
 const mathLabels = new Map(Object.entries({
-  '∫ₐᵇ': '\\int_a^b', '∫dx': '\\int dx', '∫dx+dy': '\\int dx{+}dy',
+  'f′': 'f^{\\prime}', 'x′=': 'x^{\\prime}=', 'y″': 'y^{\\prime\\prime}',
+  "x'": 'x^{\\prime}', "x''": 'x^{\\prime\\prime}',
+  'φ(n)': '\\varphi(n)', 'C(n,k)': 'C(n,k)', 'S(n,k)': 'S(n,k)', '(mod n)': '(\\mathrm{mod}\\,n)',
+  'Yₗᵐ(θ,φ)': 'Y_l^m(\\theta,\\varphi)', 'E(φ,m)': 'E(\\varphi,m)',
+  'F(φ,m)': 'F(\\varphi,m)', 'Π(n,φ,m)': '\\Pi(n,\\varphi,m)',
+  'ψ(z)': '\\psi(z)', 'ψ⁽ⁿ⁾(z)': '\\psi^{(n)}(z)', 'ζ(s)': '\\zeta(s)', 'ζ(s,a)': '\\zeta(s,a)',
+  '∫ₐᵇ': '\\int_a^b', '∫dx': '\\int', '∫dx+dy': '\\int dx{+}dy',
   '∫_C f ds': '\\int_C f\\,ds', '∫_C F·dr': '\\int_C F{\\cdot}dr', '∮_C F·dr': '\\oint_C F{\\cdot}dr',
   '∬_D': '\\iint_D', '∬_D f dA': '\\iint_D f\\,dA', '∬_S f dS': '\\iint_S f\\,dS',
   '∬_S F·dS': '\\iint_S F{\\cdot}dS', '∯_S F·dS': '\\oiint_S F{\\cdot}dS', '∬ f dx dy': '\\iint f\\,dx\\,dy',
@@ -951,12 +966,15 @@ const mathLabels = new Map(Object.entries({
 
 function mathLabel(key: Partial<VirtualKeyboardKeycap>): Partial<VirtualKeyboardKeycap> {
   if (!key.label) return key
-  const latex = mathLabels.get(key.label)
+  const name = key.label.replace(/^<span>([^<>]+)<\/span>$/, '$1')
+  const latex = mathLabels.get(name)
   if (!latex) return key
   // 定義キーの末尾の等号は、通常の二項関係の広い空きを詰める。
   // 積分は本文用の記号にして、上下の添字もキーの中に収める。
-  const display = /^[∫∬∭∮∯]/.test(key.label) ? '\\textstyle ' + latex : latex.replace(/=$/, '\\,{=}')
-  return { ...key, label: undefined, latex: display, insert: key.insert ?? key.latex }
+  const display = /^[∫∬∭∮∯]/.test(name) ? '\\textstyle ' + latex : latex.replace(/=$/, '\\,{=}')
+  const integral = name === '∫ₐᵇ' || name === '∫dx'
+  return { ...key, label: undefined, latex: display, insert: key.insert ?? key.latex,
+    class: integral ? 'integral-key' : key.class }
 }
 
 function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layouts {
