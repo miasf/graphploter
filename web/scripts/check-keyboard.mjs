@@ -113,6 +113,11 @@ try {
     for (const digit of ['4', '1', '0']) {
       assert.ok(Math.abs(await left('7') - await left(digit)) < 1, digit + ' の列がずれた')
     }
+    const square = layer.locator('[data-keycap-value="#@^{2}"]')
+    assert.equal(await square.locator('.ML__mathit').first().textContent(), 'x')
+    await field.evaluate(f => { f.value = 'y'; f.position = f.lastOffset })
+    await press(square)
+    assert.equal((await value()).replace(/[{}]/g, ''), 'y^2')
     await press(layer.getByText('変数', { exact: true }).first())
     await checkPosition()
     for (const [tab, title] of [['calc', '集合'], ['matrix', '演算'], ['special', 'その他']]) {
@@ -139,7 +144,7 @@ try {
       await field.evaluate(f => { f.value = '' })
       if (letter === 'A') await press(layer.locator('.MLK__row').getByText('ABC', { exact: true }))
       await press(layer.locator('[data-keycap-value="' + letter + '"]').first())
-      await press(layer.getByText('x₂', { exact: true }))
+      await press(layer.locator('[data-keycap-value="#@_{#?}"]'))
       await press(layer.locator('[data-keycap-value="1"]').first())
       assert.equal((await value()).replace(/[{}]/g, ''), letter + '_1')
     }

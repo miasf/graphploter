@@ -925,6 +925,31 @@ const FUNCTION_LAYOUT = pagedLayout('func', 'f(x)', [
   ] },
 ])
 
+// 表示用の数式と入力用の雛形を分ける。変数の斜体や添字の配置は MathLive に任せる。
+const mathLabels = new Map(Object.entries({
+  'x²': 'x^2', 'x³': 'x^3', 'xⁿ': 'x^n', 'x⁻¹': 'x^{-1}',
+  'x₂': 'x_2', 'xₙ': 'x_n', 'xₙᵐ': 'x_n^m', 'x°': 'x^\\circ',
+  '|x|': '|x|', '|z|': '|z|', '|a|': '|a|', '‖a‖': '\\Vert a\\Vert',
+  'ẋ': '\\dot{x}', 'ẍ': '\\ddot{x}', 'x̣': '\\underset{.}{x}',
+  'Aᵀ': 'A^T', 'Aⁿ': 'A^n', 'A⁻¹': 'A^{-1}', 'Aᵢⱼ': 'A_{ij}', 'A†': 'A^\\dagger',
+  'Aᶜ': 'A^c', 'A°': 'A^\\circ', 'Ā': '\\bar A', 'A=': 'A=',
+  'aₙ': 'a_n', 'aₙ₊₁': 'a_{n+1}', 'z₀=': 'z_0=', 'zₙ': 'z_n', 'zₙ₊₁=': 'z_{n+1}=',
+  'Tₙ': 'T_n', 'eⁱᶿ': 'e^{i\\theta}', 'logₐ': '\\log_a', 'ℒ⁻¹': '\\mathcal{L}^{-1}',
+  'd/dx': 'd/dx', 'dx/dt': 'dx/dt', 'd²/dx²': 'd^2/dx^2', 'dⁿ/dxⁿ': 'd^n/dx^n',
+  '∂/∂x': '\\partial/\\partial x', '∇²': '\\nabla^2', '∇²f': '\\nabla^2 f',
+  'Δₓ': '\\Delta_x', 'δₓ': '\\delta_x', '∇ₓ': '\\nabla_x', 'f|ₓ': 'f|_x',
+  'limₓᵧ': '\\lim_{xy}', 'limₙ': '\\lim_n', 'a⁻¹ mod m': 'a^{-1}\\bmod m',
+  'f(x)=': 'f(x)=', 'f(z)=': 'f(z)=', 'f∘g': 'f\\circ g', 'f=': 'f=',
+  'x ↦ Ax': 'x\\mapsto Ax', 'z ↦': 'z\\mapsto', 'a·b': 'a\\cdot b', 'a×b': 'a\\times b',
+  '(x,y)': '(x,y)', '(a,b)': '(a,b)', '(a,b,c)': '(a,b,c)', '⟨a,b⟩': '\\langle a,b\\rangle',
+}))
+
+function mathLabel(key: Partial<VirtualKeyboardKeycap>): Partial<VirtualKeyboardKeycap> {
+  const latex = key.label && mathLabels.get(key.label)
+  if (!latex) return key
+  return { ...key, label: undefined, latex, insert: key.insert ?? key.latex }
+}
+
 function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layouts {
   const layouts: KeyboardLayout[] = [
     numericLayout(),
@@ -950,9 +975,11 @@ function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layout
       const limits = key.insert?.includes('^') ? 'both' : 'lower'
       return { ...key, label: `<span class="indexed-op ${limits}">${key.label}</span>` }
     }
-    if (!Array.isArray(key.variants)) return key
+    if (!Array.isArray(key.variants)) return mathLabel(key)
     const variants = key.variants.map((variant, i) => {
-      if (typeof variant !== 'string') return variant
+      if (typeof variant !== 'string') return mathLabel(variant)
+      if (variant === '#@^{#?}') return { latex: 'x^n', insert: variant }
+      if (variant === '#@^{2}' || variant === '#@^{3}') return { latex: variant.replace('#@', 'x'), insert: variant }
       const label = key === NEWTON ? ['緩和', '2変数'][i]
         : key.label === '外心' ? ['内心', '垂心'][i]
         : key.label === 'meet' ? '2曲線'
@@ -962,7 +989,7 @@ function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layout
         : variant.startsWith('\\mathbb{F}\\left') ? '𝔽=' : undefined
       return label ? { insert: variant, label, class: 'small' } : variant
     })
-    return { ...key, variants, class: ((key.class ?? '') + ' has-variants').trim() }
+    return { ...mathLabel(key), variants, class: ((key.class ?? '') + ' has-variants').trim() }
   }))
   return layouts.map((layout) => {
     if (layout.layers) {
