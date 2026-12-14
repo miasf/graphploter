@@ -706,6 +706,32 @@ export function setKeyboardDims(dims: number) {
   window.mathVirtualKeyboard.layouts = keyboardLayouts(dims)
 }
 
+// 文字だけを縮める。キーの大きさや長押し中の当たり判定は変えない。
+function setupLabelFit(host: HTMLElement) {
+  function fit() {
+    const keys = host.querySelectorAll<HTMLElement>(
+      '.MLK__layer.is-visible .MLK__row > div:not(.separator), .MLK__variant-panel.is-visible .item',
+    )
+    for (const key of keys) key.style.removeProperty('font-size')
+    const sizes = new Map<HTMLElement, number>()
+    const range = document.createRange()
+    for (const key of keys) {
+      if (!key.clientWidth || key.querySelector('svg')) continue
+      range.selectNodeContents(key)
+      const rect = range.getBoundingClientRect()
+      const scale = Math.min((key.clientWidth - 5) / rect.width, (key.clientHeight - 3) / rect.height)
+      if (scale < 1) sizes.set(key, Math.max(10, Math.floor(parseFloat(getComputedStyle(key).fontSize) * scale)))
+    }
+    for (const [key, size] of sizes) key.style.fontSize = size + 'px'
+  }
+  // MathLive がタブを切り替えたり候補を生成した直後に測る。
+  new MutationObserver(records => {
+    if (records.some(r => r.type === 'childList' || (r.target as Element).matches('.MLK__layer, .MLK__variant-panel'))) fit()
+  }).observe(host, { subtree: true, childList: true, attributeFilter: ['class'] })
+  window.addEventListener('resize', fit)
+  document.fonts.addEventListener('loadingdone', fit)
+}
+
 /** 画面上の数式キーボード（スマホでは入力欄を押すと自動で出る） */
 export function setupKeyboard() {
   // body に付けると MathLive が body 自体に下余白を足す。固定した別の領域に描く。
@@ -728,6 +754,7 @@ export function setupKeyboard() {
       if (closed && mathFieldFocused()) (document.activeElement as HTMLElement).blur()
     })
   }
+  setupLabelFit(document.getElementById('math-keyboard')!)
   setupKeyTips()
   setupPageMemory()
   setupTabTapGuard()
@@ -917,11 +944,24 @@ function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layout
     ...Array.from({ length: rowCount - rows.length }, () => []),
     ...rows.slice(-1),
   ].map(row => row.map(key => {
-    if (typeof key === 'string' || !key.variants) return key
-    // 長い式そのものを候補に描くと、指で選べる範囲からはみ出す。
-    const variants = key === NEWTON
-      ? NEWTON.variants.map((insert, i) => ({ insert, label: i === 0 ? '緩和' : '2変数', class: 'small' }))
-      : key.variants
+    if (typeof key === 'string') return key
+    // 大きな演算子には実際に入力される上限・下限の欄を描く。
+    if (key.label && /^[⋂⋃⋀⋁⨆⨁⨂⨀⨄]$/.test(key.label)) {
+      const limits = key.insert?.includes('^') ? 'both' : 'lower'
+      return { ...key, label: `<span class="indexed-op ${limits}">${key.label}</span>` }
+    }
+    if (!Array.isArray(key.variants)) return key
+    const variants = key.variants.map((variant, i) => {
+      if (typeof variant !== 'string') return variant
+      const label = key === NEWTON ? ['緩和', '2変数'][i]
+        : key.label === '外心' ? ['内心', '垂心'][i]
+        : key.label === 'meet' ? '2曲線'
+        : variant.startsWith('\\oiint') ? (variant.includes('cdot') ? '∯ F·dS' : '∯ dS')
+        : variant.startsWith('\\oint') ? (variant.includes('cdot') ? '∮ F·dr' : '∮ ds')
+        : variant.startsWith('\\mathbf{F}\\left') ? '𝐅='
+        : variant.startsWith('\\mathbb{F}\\left') ? '𝔽=' : undefined
+      return label ? { insert: variant, label, class: 'small' } : variant
+    })
     return { ...key, variants, class: ((key.class ?? '') + ' has-variants').trim() }
   }))
   return layouts.map((layout) => {

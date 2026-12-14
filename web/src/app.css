@@ -296,3 +296,33 @@ body {
     flex-grow: 1;
   }
 }
+
+/* 名前は通常キーと長押し候補で共通。数式内部の字形は MathLive に任せる。 */
+#math-keyboard :is(.MLK__row > div, .MLK__variant-panel .item) {
+  font-family: var(--sans);
+  font-weight: 500;
+  font-style: normal;
+}
+#math-keyboard .MLK__variant-panel .item {
+  flex-direction: row;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+#math-keyboard .indexed-op {
+  display: inline-grid;
+  justify-items: center;
+  font-size: 20px;
+  line-height: 1.15;
+  gap: 2px;
+  pointer-events: none;
+}
+#math-keyboard .indexed-op.both::before,
+#math-keyboard .indexed-op::after {
+  content: '';
+  width: 7px;
+  height: 5px;
+  border: 1px solid currentColor;
+  border-radius: 1px;
+  box-sizing: border-box;
+}
+.key-tip { overflow-wrap: anywhere }

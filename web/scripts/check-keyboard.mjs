@@ -83,6 +83,11 @@ try {
       await send('touchStart', sin)
       const arc = page.locator('.MLK__variant-panel.is-visible').getByText('arcsin', { exact: true })
       await arc.waitFor()
+      assert.ok(await arc.evaluate(el => {
+        const range = document.createRange()
+        range.selectNodeContents(el)
+        return range.getBoundingClientRect().width <= el.clientWidth - 2
+      }), '長押し候補が枠からはみ出した')
       await send('touchMove', arc)
       await send('touchMove', sin)
       await send('touchEnd')
@@ -117,6 +122,10 @@ try {
       assert.deepEqual(await layer.boundingBox(), keyboard)
       assert.ok((await layer.getAttribute('id')).startsWith(tab + '-'))
       assert.ok(await layer.getByText(title + ' ▾').isVisible())
+      if (tab === 'calc') {
+        assert.deepEqual(await layer.locator('.indexed-op.both').allTextContents(), ['⋃', '⋂'])
+        assert.ok(await layer.getByText('∩', { exact: true }).isVisible())
+      }
     }
     await press(layer.getByText('abc', { exact: true }).first())
     await checkPosition()
