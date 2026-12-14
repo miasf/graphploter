@@ -1108,3 +1108,49 @@ fn excluded_time() {
         eprintln!("{src}: {:.1} ms「{}」", t0.elapsed().as_secs_f64() * 1e3, ex.text);
     }
 }
+
+/// 水平な半直線が横切る境界までの距離。内壁と外壁が同じ格子に入っても両方が必要。
+fn radial_hits(m: &MeshResult, z: f64, angle: f64) -> Vec<f64> {
+    let (s, c) = angle.sin_cos();
+    let pos = m.positions();
+    let mut hits = Vec::new();
+    for tri in m.indices().chunks_exact(3) {
+        let [a, b, d] = [0, 1, 2].map(|i| {
+            let j = tri[i] as usize * 3;
+            let (x, y) = (pos[j] as f64, pos[j + 1] as f64);
+            [c * x + s * y, c * y - s * x, pos[j + 2] as f64 - z]
+        });
+        let cross = |p: [f64; 3], q: [f64; 3]| p[1] * q[2] - p[2] * q[1];
+        let (u, v, w) = (cross(b, d), cross(d, a), cross(a, b));
+        let det = u + v + w;
+        if det != 0.0 && [u, v, w].iter().all(|t| t * det >= 0.0) {
+            let r = (u * a[0] + v * b[0] + w * d[0]) / det;
+            if r > 0.0 {
+                hits.push(r);
+            }
+        }
+    }
+    hits.sort_by(f64::total_cmp);
+    hits.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+    hits
+}
+
+#[test]
+fn swept_sphere_walls() {
+    for (src, z, inner) in [
+        ("@exists(a,0,1) x^2+y^2+(z-a)^2=1", 0.5, 0.75_f64.sqrt()),
+        ("@exists(a,0,0.4) 1=x^2+y^2+(z-a)^2", 0.2, 0.96_f64.sqrt()),
+        ("@exists(a,0,3) x^2+y^2+(z-a)^2=1", 1.5, 0.0),
+        ("@exists(a,0.9,1) x^2+y^2+z^2=a", 0.0, 0.9_f64.sqrt()),
+    ] {
+        let m = run(src, "", [0.0, 1.0]).unwrap();
+        for i in 0..48 {
+            let hits = radial_hits(&m, z, (i as f64 + 0.17) * PI / 24.0);
+            assert_eq!(hits.len(), if inner > 0.0 { 2 } else { 1 }, "{src} {i}: {hits:?}");
+            assert!((hits.last().unwrap() - 1.0).abs() < 0.04, "{src} {hits:?}");
+            if inner > 0.0 {
+                assert!((hits[0] - inner).abs() < 0.07, "{src} {hits:?}");
+            }
+        }
+    }
+}

@@ -393,7 +393,14 @@ pub enum Plot {
     Scalar { prog: Program, expr: Box<Expr>, gpu: Option<Box<GpuImplicit>> },
     /// 範囲で重ねた立体。`prog` の変数は表示中の3つの座標と、範囲で動かす名前（`ranges` の順）。
     /// `exact` は、∃a ∈ [a₀, a₁] の中身が x, y の多項式の族の等式 1 本のときの、正確な判定（文書 6 の L6。2D で使う）
-    Solid { prog: Program, ranges: Vec<(f64, f64)>, names: Vec<String>, exact: Option<Box<crate::eliminate::envelope::Sweep>> },
+    /// `bounds` は動かす文字を消去した [min F, −max F]。内壁と外壁を別々に描く。
+    Solid {
+        prog: Program,
+        ranges: Vec<(f64, f64)>,
+        names: Vec<String>,
+        bounds: Option<Box<[Program; 2]>>,
+        exact: Option<Box<crate::eliminate::envelope::Sweep>>,
+    },
     /// 媒介変数表示の曲線。`sets` の1つ1つが1本の曲線で、すべての座標の成分（次元の数）の式。
     /// 変数は `vars`（1つ）。リスト [a, b] を使うと、組み合わせの数だけ曲線ができる。
     /// 回転・射影は、点を計算した後で [`Space::view`] を使って行う（式を計算し直さなくてよい）。
@@ -3216,7 +3223,7 @@ fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Para
             let plot = compile_chains(cs, ps, &sp)?;
             // 中身が x, y の多項式の族の等式 1 本なら、2D の通過領域を正確な判定で描けるようにする（文書 6 の L6）
             let plot = match plot {
-                Plot::Solid { prog, ranges, names, exact: None } if rels.len() == 1 && names.len() == 1 && space.rotation_matrix().is_none() => {
+                Plot::Solid { prog, ranges, names, bounds, exact: None } if rels.len() == 1 && names.len() == 1 && space.rotation_matrix().is_none() => {
                     let (l, _, r) = eqs[0];
                     let g = crate::diff::sub(l.clone(), r.clone());
                     let shown = space.shown();
@@ -3224,7 +3231,7 @@ fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Para
                         .then(|| crate::eliminate::envelope::Sweep::new(&g, var, [&shown[0], &shown[1]], &space.with_hidden(ps), (lo, hi)).ok())
                         .flatten()
                         .map(Box::new);
-                    Plot::Solid { prog, ranges, names, exact }
+                    Plot::Solid { prog, ranges, names, bounds, exact }
                 }
                 p => p,
             };
@@ -4811,6 +4818,62 @@ fn gpu_system(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Opt
     Some(Box::new(GpuSystem { eqs, cuts, params: names, dims: space.dims }))
 }
 
+/// F が動かす文字について 2 次以下で、最高次の係数が定数なら、
+/// min F と −max F を別々の陰関数にする。両方が非正の所が通過領域。
+/// 片方が 0 ならもう片方は必ず非正なので、境界面同士の切り取りは要らない。
+fn sweep_bounds(f: &Expr, var: &str, lo: f64, hi: f64, axes: &[&str], params: &Params) -> Option<Box<[Program; 2]>> {
+    use crate::diff::{diff, div, neg};
+    use crate::functions::Func;
+
+    // 標本での一致だけでは、周期関数や高次の式を誤って 2 次と判断しかねない。
+    fn degree(e: &Expr, v: &str) -> Option<u8> {
+        if !e.uses_var(v) {
+            return Some(0);
+        }
+        let n = match e {
+            Expr::Var(_) => 1,
+            Expr::Neg(x) => degree(x, v)?,
+            Expr::Bin(BinOp::Add | BinOp::Sub, x, y) => degree(x, v)?.max(degree(y, v)?),
+            Expr::Bin(BinOp::Mul, x, y) => degree(x, v)? + degree(y, v)?,
+            Expr::Bin(BinOp::Div, x, y) if !y.uses_var(v) => degree(x, v)?,
+            Expr::Bin(BinOp::Pow, x, y) if matches!(**y, Expr::Num(2.0)) => 2 * degree(x, v)?,
+            _ => return None,
+        };
+        (n <= 2).then_some(n)
+    }
+
+    if !(lo < hi && lo.is_finite() && hi.is_finite()) {
+        return None;
+    }
+    let n = degree(f, var)?;
+    let slope = diff(f, var).ok()?;
+    let leading = if n == 2 { diff(&slope, var).ok()? } else { slope.clone() };
+    let p = Program::compile_with(&leading, &[], params).ok()?;
+    let mut value = [C::default()];
+    p.eval_batch(&[], &mut value);
+    let k = crate::eval::as_real(value[0]);
+    if !k.is_finite() || k == 0.0 {
+        return None;
+    }
+    let at = |t: Expr| f.substitute(&|name| (name == var).then(|| t.clone()));
+    let (left, right) = (at(Expr::Num(lo)), at(Expr::Num(hi)));
+    let (min, max) = if n == 1 {
+        if k > 0.0 { (left, right) } else { (right, left) }
+    } else {
+        // 頂点を区間に収めた点と、反対側の極値を取る端点。
+        let b = slope.substitute(&|name| (name == var).then_some(Expr::Num(0.0)));
+        let t = div(neg(b), Expr::Num(k));
+        let t = Expr::Call(Func::Max, vec![Expr::Num(lo), Expr::Call(Func::Min, vec![Expr::Num(hi), t])]);
+        if k > 0.0 {
+            (at(t), Expr::Call(Func::Max, vec![left, right]))
+        } else {
+            (Expr::Call(Func::Min, vec![left, right]), at(t))
+        }
+    };
+    let compile = |e| Program::compile_with(e, axes, params).ok();
+    Some(Box::new([compile(&min)?, compile(&neg(max))?]))
+}
+
 /// 左辺 = 右辺（リストを含まない）の式をコンパイルする（陽関数・陰関数・範囲で重ねた立体）
 fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot, String> {
     let shown = space.shown();
@@ -4908,7 +4971,12 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
         vars.extend(ranged.iter().map(|(n, _, _)| n.as_str()));
         let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
         let prog = Program::compile_with(&f, &vars, &consts)?;
+        let bounds = match ranged.as_slice() {
+            [(name, lo, hi)] if !prog.has_complex_const() => sweep_bounds(&f, name, *lo, *hi, &shown_refs, &consts),
+            _ => None,
+        };
         return Ok(Plot::Solid {
+            bounds,
             prog,
             ranges: ranged.iter().map(|&(_, a, b)| (a, b)).collect(),
             names: ranged.into_iter().map(|(n, _, _)| n).collect(),

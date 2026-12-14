@@ -7864,6 +7864,15 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
                 }
             }
         }
+        // 薄い壁では 1 辺で両方の境界を横切る。max(min F, −max F) にまとめると
+        // 両端が同符号になり、壁に穴が開くので、それぞれの零点を別々に追う。
+        P::Solid { bounds: Some(bounds), .. } => {
+            let faces = bounds.iter().map(|f| {
+                mesh::implicit_solid_opt(f, dom, ctx.implicit_resolution, &[], 0, ctx.implicit_refine)
+            }).collect();
+            b.inner = mesh::merge(faces, false);
+            b.fields.push(mesh::Field::region(bounds.as_ref()));
+        }
         P::Solid { prog, ranges, .. } => {
             b.inner = mesh::implicit_solid(prog, dom, ctx.implicit_resolution, ranges, space.samples);
             b.kind.push_str(&b.inner.note);
@@ -8397,6 +8406,10 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let (fill, line) = sweep.region((dom.lo[0], dom.hi[0]), (dom.lo[1], dom.hi[1]), n, iters, depth);
             b.inner = fill;
             b.outline = (line, Vec::new());
+        }
+        P::Solid { bounds: Some(bounds), .. } => {
+            b.kind = "範囲で重ねた領域".into();
+            b.inner = mesh::Field::region(bounds.as_ref()).cap(dom, 2, 0.0, true, res2 / 2);
         }
         P::Solid { prog, ranges, .. } => {
             b.kind = "範囲で重ねた領域".into();
