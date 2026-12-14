@@ -255,3 +255,24 @@ body {
 #math-keyboard .MLK__variant-panel .item.small {
   font-size: 14px;
 }
+
+/* ページをめくっても、目次・空欄移動・削除を同じ位置に保つ。 */
+#math-keyboard .MLK__row:has(> .next-slot) {
+  display: grid;
+  grid-template-columns: 1fr 2.5fr repeat(6, 1fr);
+}
+
+#math-keyboard .MLK__row:has(> .next-slot) > div {
+  width: 100%;
+  white-space: normal;
+}
+
+#math-keyboard .MLK__row > .next-slot {
+  color: var(--ink);
+}
+
+@media (max-width: 560px) {
+  #math-keyboard .MLK__layer:not([id^="numeric-"]) .MLK__row:not(:has(.next-slot, .separator)) > div {
+    flex-grow: 1;
+  }
+}

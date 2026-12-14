@@ -147,6 +147,7 @@
     onOdeStart?: (latex: string) => void
     /** 2D 表示か（矢印の数の既定が変わる） */
     flatView?: boolean
+    onSetFlat?: (flat: boolean) => void
     /**
      * 点の行の ⚙「この点で小窓を動かす」（文書 18 の PP1。動かせる点の行と、入れている行だけ）。note は下の 1 行（今の様子・作れない理由）。
      * 入れていて動かせる点なら、表示範囲の欄（range。空の所は home を薄く出す）・欄の下の 1 行（rangeNote）・大きさ（size。狭い画面はどれも 160 × 120）も（PP3）
@@ -428,6 +429,7 @@
     onOdeInit,
     onOdeStart,
     flatView = false,
+    onSetFlat,
     paneOption,
     onPane,
     onPaneRange,
@@ -2479,6 +2481,11 @@
             aria-label={item.showSequenceTable ? '項の表を閉じる' : '項の表を開く'} onclick={onToggleSequenceTable}>項の表</button>
         {/if}
       </p>
+    {/if}
+    {#if onSetFlat && (item.error ?? item.info)?.includes(flatView ? '3D 表示で描きます' : '2D 表示で描きます')}
+      <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetFlat?.(!flatView)}>
+        {flatView ? '3D' : '2D'} 表示に切り替える
+      </button>
     {/if}
     {#if complexEvalHint}
       <p class="hint complex-eval-hint">値が実数でないので描けません。⚙ で複素数として評価できます（複素平面の点になります）</p>
@@ -5490,6 +5497,11 @@
     font-size: 12px;
   }
   @media (pointer: coarse) {
+    .actions .icon {
+      min-width: clamp(28px, (100cqw - 108px) / 5, 38px);
+      min-height: 40px;
+      touch-action: pan-y;
+    }
     .icon.keyboard-icon,
     .icon.source-toggle {
       min-width: 44px;

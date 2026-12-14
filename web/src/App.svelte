@@ -1455,6 +1455,7 @@
   }
 
   function restore(s: SavedState) {
+    removedRows = []
     for (const it of items) releaseItemCaches(it.id)
     // 選びと注目する点は、開くグラフの行のものではない（2D・3D も変わるかもしれない）
     clearPick()
@@ -3545,6 +3546,13 @@
     draftItem = newItem('')
   }
 
+  async function addAndFocus() {
+    const id = draftItem.id
+    addItem()
+    await tick()
+    listEl.querySelector<HTMLElement>(`li[data-item-id="${id}"] :is(math-field, textarea)`)?.focus()
+  }
+
   function inputItem(item: PlotItem, latex: string) {
     if (item === draftItem) {
       if (!latex.trim()) return
@@ -3877,6 +3885,51 @@
       hiddenForIntegral.delete(it.id)
       if (it.visible !== show) toggle(it)
     }
+  }
+
+  // × で消した行だけを保持する。内部の補助行の削除や、ほかの行の編集は巻き戻さない。
+  function deletedRow(item: PlotItem) {
+    const index = items.indexOf(item)
+    const saved = $state.snapshot(savedItem(item)) as ReturnType<typeof savedItem>
+    return {
+      id: item.id, index, next: items[index + 1]?.id, mapCoord: item.mapCoord, saved,
+      integral: !!integralItem(item),
+      regions: regionsUsed(item.latex).filter(r => regionItem(r.name)).map(r => r.name),
+    }
+  }
+  let removedRows = $state.raw<ReturnType<typeof deletedRow>[]>([])
+
+  function deleteRow(item: PlotItem) {
+    if (!items.includes(item)) return
+    removedRows = [...removedRows.slice(-9), deletedRow(item)]
+    if (pickedId === item.id) clearPick()
+    playingParams = playingParams.filter(id => id !== item.id)
+    removeItem(item)
+  }
+
+  async function undoDelete() {
+    const last = removedRows.at(-1)
+    if (!last) return
+    removedRows = removedRows.slice(0, -1)
+    const { saved, id, mapCoord } = last
+    const { inlineRegionsShown, integralAutoHidden, mapCoordRow: _row, ...settings } = saved
+    // id を保つと、写像を参照していたほかの式も元の行を参照できる。
+    const row = newItem(saved.latex, { ...settings, ...restoredSettings(saved), id, mapCoord })
+    if (row.rotation) Object.assign(row, fitRotation(row.rotation, row.center, space.dims))
+    const next = items.findIndex(it => it.id === last.next)
+    items.splice(next < 0 ? Math.min(last.index, listed().length) : next, 0, row)
+    normalizeFolders()
+    const restored = items.find(it => it.id === id)!
+    const folder = folders.find(f => f.id === restored.folder)
+    if (folder) folder.collapsed = false
+    for (const name of last.regions) showRegion(name)
+    for (const j of inlineRegionsShown ?? []) showRegion(inlineKey(id, j))
+    if (last.integral) showIntegral(restored)
+    if (integralAutoHidden && last.integral) hiddenForIntegral.add(id)
+    schedule(restored, 0)
+    for (const it of items) if (it.mapCoord === id) schedule(it, 0)
+    await tick()
+    listEl.querySelector<HTMLElement>(`li[data-item-id="${id}"]`)?.scrollIntoView({ block: 'nearest' })
   }
 
   function removeItem(item: PlotItem) {
@@ -9334,12 +9387,17 @@
       onkeydown={sheetKey}
     >
       <span class="grip"></span>
+      {#if removedRows.length}
+        <button class="graphs-btn undo-delete" onpointerdown={(e) => e.stopPropagation()} onclick={undoDelete}
+          title="直前に削除した式を戻す（残り {removedRows.length} 件）" aria-label="削除した式を戻す">↶ 削除を戻す</button>
+      {:else}
       <h1>
         <svg aria-hidden="true" viewBox="0 0 28 28" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round">
           <path d="M2 17 13 4l13 6-11 14zM2 17Q12 16 15 24M13 4q3 8 13 6M7.5 10.5 20.5 17M8.5 20.5 19.5 7" />
         </svg>
         graphploter
       </h1>
+      {/if}
       <!-- グラフの名前は表示だけ（変えるのはグラフの一覧の ✎）。押すと帯と同じく出し入れになる。
            入力欄だった頃は、入力中に帯を押すと高さの調整が止まって画面が固まった -->
       <span class="graph-title" title="グラフの名前（グラフの一覧から変更）">{graphTitle}</span>
@@ -9514,6 +9572,7 @@
             onOdeInit={(k, s) => setOdeInit(item, k, s)}
             onOdeStart={(s) => setOdeStart(item, s)}
             flatView={flat}
+            onSetFlat={setFlat}
             paneOption={paneOptionOf(item)}
             onPane={(on) => setPaneOn(item, on)}
             onPaneRange={(k, text) => setPaneRange(item, k, text)}
@@ -9606,7 +9665,7 @@
               viewerFor(item.id)?.setStyle(item.id, item)
             }}
           onToggleVertical={() => (item.vertical = !item.vertical)}
-            onRemove={() => removeItem(item)}
+            onRemove={() => deleteRow(item)}
             onRegister={() => registerSample([item])}
             onDuplicate={() => duplicateItem(item)}
             onParam={(re, im) => setParam(item, re, im)}
@@ -9654,7 +9713,7 @@
         {/each}
       </ul>
       <div class="add-row">
-        <button class="add" onclick={addItem}>＋ 式を追加</button>
+        <button class="add" onclick={addAndFocus}>＋ 式を追加</button>
         <button class="add" onclick={() => addFolder()}>＋ フォルダ</button>
         <button class="add" aria-expanded={matrixPicker} onclick={() => (matrixPicker = !matrixPicker)}>＋ 行列</button>
         {#if matrixPicker}
@@ -10229,7 +10288,7 @@
                 floor ceil round sign Re Im conj arg、2つの引数: mod min max nCr nPr、整数の関数: gcd lcm totient（オイラーの φ）modinv（合同式の逆元）stirling（第 2 種スターリング数）isprime（素数なら 1）、階乗: <code>n!</code>
               </li>
               <li>
-                特殊関数（すべて複素数で使えます。数式キーボードの「特殊」タブに全部あり、◀ ▶ でページをめくれます。「特殊」「∑∫∈」「行列」「abc」はページ名を押すと目次が開きます）
+                特殊関数（すべて複素数で使えます。数式キーボードの「特殊」タブに全部あり、◀ ▶ でページをめくれます。「f(x)」「特殊」「∑∫∈」「行列」「abc」はページ名を押すと目次が開きます）
                 <ul>
                   <li>ガンマ系: gamma(z)（Γ）, gamma(a, z)（上側不完全）, gammaP(a, z), gammaQ(a, z), loggamma, beta(a, b), beta(z, a, b), betaRegularized(z, a, b), digamma（psi, ψ）, polygamma(n, z), pochhammer(a, n), binomial(n, k)</li>
                   <li>ゼータ系: zeta(s)（ζ）, zeta(s, a)（フルヴィッツ）, polylog(s, z)（Li）, dirichletEta(s)</li>
@@ -10247,13 +10306,14 @@
                 π、<code>sqrt</code> → √ に自動で変わります
               </li>
               <li>入力欄に入ると数式用のキーボードが出ます。右上に三角があるキーは、長押しして候補まで指を滑らせ、離すと入力できます（例：＝ で不等号、sin で arcsin・sinh、π で e・i・∞）。キーの名前はマウスを重ねるか長押しで確認できます</li>
+              <li>「f(x)」の newton は、先に別の行で <code>f(z)=z^3-1</code> などを定義し、<code>newton(f,20)</code> の形で 2D 表示にします。⇥ で次の空欄へ進みます。引数の段の 1 を長押しすると 2〜9 も入ります。</li>
               <li>
                 4次元以上: 「次元」を増やすと座標 w、w₂、w₃… が使えます（4次元目が w、5次元目が w₂。w₁ と書くと w と同じ）。
                 表示する3つの座標を選び、残りはスライダーで固定した断面を描きます
               </li>
               <li>
                 添字: 文字の後ろに数字を打つと添字になります（<code>w2</code> → w₂、<code>t10</code> → t₁₀）。
-                数式キーボードの「変数」のタブには、今の次元で使える座標と媒介変数 t₁, t₂, … が並んでいます
+                「abc」でも x₂ キーで添字を付けられます。「変数」では t の長押しで t₁〜t₈ を選べます
               </li>
               <li>
                 多変数: 媒介変数は t₁, t₂, t₃, t₄, … といくつでも使えます（8個まで）。4つ以上のときは、
@@ -10280,7 +10340,7 @@
                 「複素数」を押すと、複素平面の上で点を動かして値を決められます
               </li>
               <li>
-                数学の記法（数式キーボードの「∑∫∈」のタブに、雛形があります。◀ ▶ で「微積」「積分」「範囲」「ベクトル」「方程式」「集合」のページ）
+                数学の記法（数式キーボードの「∑∫∈」のタブに、雛形があります。◀ ▶ で「微積」「積分」「範囲」「ベクトル」「方程式」「漸化式」「集合」「極限・論理」のページ）
                 <ul>
                   <li>関数: <code>f(x) = x^2</code> と定義して <code>z = f(x) - f(y)</code>。合成 <code>(f∘g)(x)</code>、導関数 <code>f′(x)</code>、逆関数 <code>y = f^(-1)(x)</code></li>
                   <li>微積: <code>Σ</code>・<code>Π</code>（中身は直後の項）、<code>d/dx</code>・<code>∂/∂x</code>、差分 <code>Δₓ</code>、場合分け</li>
@@ -10470,6 +10530,11 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+  }
+  .graphs-btn.undo-delete {
+    color: var(--ink);
+    background: var(--hover);
+    min-height: 30px;
   }
   .graphs-btn {
     flex-shrink: 0;

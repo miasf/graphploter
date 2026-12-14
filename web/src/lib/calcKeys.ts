@@ -65,10 +65,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('…', '\\ldots', 'リストの省略 [1, 2, …, 10]'),
         key('x°', '#@^{\\circ}', '度'),
         key('f∘g', '\\circ', '関数の合成'),
-        key('Σ∈', '\\sum_{n\\in#?}#?', '集合の上の総和 Σ_{n ∈ S}（S は {1, 4, 9}・1 ≤ n ≤ 10, …・d ∣ 12 など）'),
         key('f(x)=', 'f\\left(x\\right)=#?', '関数の定義'),
-        key('Tₙ', '\\operatorname{Taylor}\\left(#?,x,0,#?\\right)', 'テイラー多項式 Taylor(f, x, a, n)（中心 a・n 次。多変数は Taylor(f, (x, y), (a, b), n)。説明に多項式が出る。n をスライダーにすると次数を動かせる）'),
-        key('crit', '\\operatorname{crit}#?', '停留点 crit f（∇f = 0 の点を探し、ヘッセ行列で極大・極小・鞍点に分ける。1 行にそれだけ。説明に一覧、図に点）'),
       ],
     ],
   },
@@ -273,6 +270,31 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
       ],
     ],
   },
+  {
+    title: '極限・論理',
+    rows: [
+      [
+        key('limₙ', '\\lim_{n\\to\\infty,n\\in\\mathbb{N}}#0', '数列の極限'),
+        key('limₓᵧ', '\\lim_{(x,y)\\to(#?,#?)}#0', '2 変数の極限'),
+        key('Tₙ', '\\operatorname{Taylor}\\left(#?,x,0,#?\\right)', 'テイラー多項式 Taylor(f, x, a, n)（中心 a・n 次。多変数は Taylor(f, (x, y), (a, b), n)。説明に多項式が出る。n をスライダーにすると次数を動かせる）'),
+        key('crit', '\\operatorname{crit}#?', '停留点 crit f（∇f = 0 の点を探し、ヘッセ行列で極大・極小・鞍点に分ける。1 行にそれだけ。説明に一覧、図に点）'),
+      ],
+      [
+        key('Σ∈', '\\sum_{n\\in#?}#?', '集合の上の総和 Σ_{n ∈ S}（S は {1, 4, 9}・1 ≤ n ≤ 10, …・d ∣ 12 など）'),
+        key('Π∈', '\\prod_{n\\in#?}#?', '集合の上の総積'),
+        key('⋁', '\\bigvee_{k=1}^{#?}#?', '添字で並べた論理和'),
+        key('⋀', '\\bigwedge_{k=1}^{#?}#?', '添字で並べた論理積'),
+        key('sup', '\\sup_{t\\in\\left[#?,#?\\right]}#0', '上限'),
+        key('inf', '\\inf_{t\\in\\left[#?,#?\\right]}#0', '下限'),
+      ],
+      [
+        key('Σm', '\\operatorname{minterms}\\left(#?\\right)', '論理回路の最小項（番号をカンマで区切る）'),
+        key('ΠM', '\\operatorname{maxterms}\\left(#?\\right)', '論理回路の最大項'),
+        key('Σd', '\\operatorname{dontcare}\\left(#?\\right)', '論理回路のドントケア'),
+        key('fsm', '\\operatorname{fsm}\\begin{pmatrix}x&0&1\\\\S_0&S_0/0&S_1/0\\\\S_1&S_0/0&S_1/1\\end{pmatrix}', '順序回路の状態遷移表（2 状態の例）'),
+      ],
+    ],
+  },
 ]
 
 const pm = (rows: number, cols: number, env = 'pmatrix') =>
@@ -342,3 +364,70 @@ export const MATRIX_ROWS: CalcKey[][] = [
   ],
 ]
 
+
+// 名前で呼ぶ関数には引数の数だけ欄を用意し、選んだ式を第 1 引数にする。
+function call(name: string, args: string, ja: string, label = name): CalcKey {
+  const slots = args.split(',').map((_, i) => i ? '#?' : '#0')
+  return key(label, '\\operatorname{' + name + '}\\left(' + slots.join(',') + '\\right)', ja + '\n' + name + '(' + args + ')', true)
+}
+
+export const NEWTON = {
+  ...call('newton', 'f, N', 'ニュートン法。先に別の行に f(z)=z³−1 などを定義。N は反復回数。長押しで緩和係数・2変数'),
+  variants: [
+    '\\operatorname{newton}\\left(#0,#?,#?\\right)',
+    '\\operatorname{newton}\\left(\\left(#?,#?\\right),#?\\right)',
+  ],
+}
+
+export const FUNCTION_PAGES = [
+  {
+    title: '反復',
+    rows: [
+      [NEWTON, call('iterate', 'g, N', '写像 g で点を反復（2D）'), call('escape', 'z₀, N', '漸化式の脱出時間'), call('converge', 'z₀, N', '漸化式の収束')],
+      [key('f(z)=', 'f\\left(z\\right)=#0', '複素関数の定義', true), key('zₙ₊₁=', 'z_{n+1}=#0', '漸化式の定義', true),
+        key('z₀=', 'z_0=#0', '初項', true), key('zₙ', 'z_n', '第 n 項'), key('i', '\\imaginaryI', '虚数単位')],
+      [call('cobweb', 'a₀, N', 'クモの巣図'), call('orbit', 'a₀, N', '軌道'), call('orbitpoints', 'a₀, N', '軌道の点', '軌道の点'), call('bifurcation', 'f, x₀, a, b', '分岐図', '分岐図')],
+    ],
+  },
+  {
+    title: 'フラクタル',
+    rows: [
+      [call('menger', 'n', 'メンガーのスポンジ'), call('mandelbulb', 'p, N', 'マンデルバルブ（べき・反復回数）')],
+      [call('apollonius', 'n', 'アポロニウスのガスケット'), call('apollonius', 'a, b, c, n', '曲率を指定するガスケット', '曲率指定')],
+      [call('ifs', 'f, g, h', '反復関数系'), call('ifs', 'f, g, h, n', '深さ n の反復関数系', 'ifs 深さ'),
+        key('lsystem', '\\operatorname{lsystem}\\left(\\text{F},\\text{F=F+F--F+F},60^{\\circ},#?\\right)', 'L システム（コッホ曲線の例。空欄は反復回数）', true)],
+    ],
+  },
+  {
+    title: '双曲幾何',
+    rows: [
+      [call('hline', 'p, q', '双曲直線'), call('hseg', 'p, q', '双曲線分'), call('hdist', 'p, q', '双曲距離')],
+      [call('hpolygon', 'p, q, r', '双曲多角形'), call('hcircle', 'c, r', '双曲円'), call('hangle', 'a, b, c', '双曲角')],
+      [call('tiling', 'p, q', '正多角形の敷き詰め'), call('tiling', 'p, q, a', '中心を指定する敷き詰め', '中心指定'), key('(x,y)', '\\left(#0,#?\\right)', '点の座標', true)],
+    ],
+  },
+  {
+    title: '曲面・級数',
+    rows: [
+      [call('weierstrass', 'f, g', '極小曲面（z の式 2 つ）'), key('surface', '\\operatorname{surface}\\left(aba^{-1}b^{-1}\\right)', '辺の貼り合わせ（トーラスの例）', true)],
+      [call('tube', 'γ, r', '曲線に沿う管'), call('lk', 'γ₁, γ₂', '絡み数'), key('z ↦', 'z\\mapsto #0', '等角写像', true)],
+      [call('fourier', 'f, N', 'フーリエ級数'), call('fourier', 'f, N, P', '周期を指定するフーリエ級数', '周期指定'), call('epicycles', 'γ, N, τ', '周転円')],
+    ],
+  },
+  {
+    title: '式変形',
+    rows: [
+      [call('factor', '式', '因数分解'), call('expand', '式', '展開'), call('apart', '式', '部分分数分解')],
+      [key('ℒ', '\\mathcal{L}\\left[#0\\right]', 'ラプラス変換（t の式）'), key('ℒ⁻¹', '\\mathcal{L}^{-1}\\left[#0\\right]', '逆ラプラス変換（s の式）'),
+        key('H', '\\operatorname{H}\\left(#0\\right)', 'ヘヴィサイドの階段関数'), key('δ', '\\delta\\left(#0\\right)', 'ディラックのデルタ関数')],
+      [key('Res', '\\operatorname{Res}_{z=#?}#0', '留数（点・式）'), key('ind', '\\operatorname{ind}_{|z|=1}\\left(#0\\right)', '回転数（単位円の例）'),
+        key('PV∫', '\\operatorname{PV}\\int_{#?}^{#?}#0\\,dt', 'コーシーの主値積分')],
+    ],
+  },
+]
+
+export const LINEAR_KEYS = [
+  [call('diagonalize', 'A', '対角化'), call('jordan', 'A', 'ジョルダン標準形')],
+  [call('gramschmidt', 'A', 'グラム・シュミットの正規直交化'), key('x ↦ Ax', '\\vec{x}\\mapsto #0\\vec{x}', '線形写像（行列 A を入れる）', true)],
+  [call('gramschmidt', 'u, v', 'ベクトルを正規直交化', '直交化 (u,v)'), key('Aᵀ', '#@^{T}', '転置'), key('A⁻¹', '#@^{-1}', '逆行列')],
+]

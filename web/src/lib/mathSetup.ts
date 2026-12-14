@@ -3,7 +3,7 @@
 import { MathfieldElement, type VirtualKeyboardKeycap } from 'mathlive'
 import { coordName, latexName, prettyName } from './params'
 import { COMMON_SYMBOLS, SYMBOL_PAGES, type SymbolKey } from './keyboardSymbols'
-import { CALC_PAGES, LIMIT_TEMPLATE, MATRIX_ROWS } from './calcKeys'
+import { CALC_PAGES, FUNCTION_PAGES, LINEAR_KEYS, LIMIT_TEMPLATE, MATRIX_ROWS, NEWTON } from './calcKeys'
 import { FUNCTION_SHORTCUTS } from './autoNames'
 
 // フォントは public/mathlive-fonts に置いてある（npm run fonts でコピーされる）
@@ -205,6 +205,8 @@ const SPECIAL_PAGES: { title: string; keys: ReturnType<typeof sp>[] }[] = [
     keys: [
       sp('W(z)', 'lambertW', 'z', 'ランベルトの W 関数（主枝）'),
       sp('W<sub>k</sub>(z)', 'lambertW', 'k, z', 'ランベルトの W 関数（第 k 枝）'),
+      { label: 'γ 定数', insert: '\\operatorname{eulergamma}', tooltip: 'オイラーの定数', width: 2, class: 'small' },
+      { label: 'G 定数', insert: '\\operatorname{catalan}', tooltip: 'カタランの定数', width: 2, class: 'small' },
       sp('sec', 'sec', 'x', '正割（1 / cos x）', '\\sec'),
       sp('csc', 'csc', 'x', '余割（1 / sin x）', '\\csc'),
       sp('cot', 'cot', 'x', '余接（1 / tan x）', '\\cot'),
@@ -232,8 +234,26 @@ MATH_DISPLAY_SHEET.replaceSync(`
   .ML__container > .ML__content { margin-top: -4px; margin-bottom: -4px; padding-top: 6px; padding-bottom: 6px; }
 `)
 
+// 雛形を埋めるためにタブを離れずに済むよう、同じ段に文字・数・演算を置く。
+function argumentKeys(names = 'xyzt'): KeyboardRow {
+  return [
+    ...[...names].map(c => ({
+      latex: c, tooltip: c + '（長押しで添字・2乗・べき乗）',
+      variants: [c + '_{#?}', c + '^{2}', c + '^{#?}', ...(c === 'f' ? ['t', 'N', 'g'] : [])],
+    })),
+    { latex: '0', tooltip: '0（長押しで小数点・π・∞）', variants: ['.', '\\pi', '\\infty'] },
+    { latex: '1', tooltip: '1（長押しで 2〜9）', variants: [...'23456789'] },
+    { latex: '+', tooltip: '足し算（長押しで引き算・掛け算・分数・等号）', variants: ['-', '\\cdot', '\\frac{#@}{#?}', '='] },
+    { latex: ',', tooltip: 'カンマ（長押しで括弧）', variants: ['(', ')', '[', ']'] },
+  ]
+}
+
+const nextSlot: Partial<VirtualKeyboardKeycap> = {
+  label: '⇥', class: 'action next-slot', command: 'moveToNextPlaceholder', tooltip: '次の空欄へ',
+}
+
 // ページ名から目次を開く。ページ送り・編集キーは目次でも同じ位置に置く。
-function pagedLayout(prefix: string, label: string, pages: { title: string; rows: KeyboardRow[] }[]): KeyboardLayout {
+function pagedLayout(prefix: string, label: string, pages: { title: string; rows: KeyboardRow[]; arguments?: KeyboardRow }[]): KeyboardLayout {
   const n = pages.length
   const id = (k: number) => prefix + '-' + (k + n) % n
   const index = prefix + '-index'
@@ -243,16 +263,16 @@ function pagedLayout(prefix: string, label: string, pages: { title: string; rows
   const nav = (k: number | null): KeyboardRow => [
     jump('◀', id((k ?? 0) - 1), '前のページ'),
     jump(k === null ? '目次' : pages[k].title + ' ▾', k === null ? id(0) : index,
-      k === null ? '最初のページ' : pages[k].title + '（' + (k + 1) + '/' + n + '）・目次を開く', prefix === 'special' ? 5 : 2),
+      k === null ? '最初のページ' : pages[k].title + '（' + (k + 1) + '/' + n + '）・目次を開く', 2),
     jump('▶', id(k === null ? 0 : k + 1), '次のページ'),
-    { label: '[left]', width: 1 }, { label: '[right]', width: 1 },
+    nextSlot, { label: '[left]', width: 1 }, { label: '[right]', width: 1 },
     '[hide-keyboard]', { label: '[backspace]', width: 1 },
   ]
   const layers = pages.map((page, k) => {
     const rows = [...page.rows]
     // 空いている段に、雛形の引数を埋めるキーを置く。
     if (rows.length < 3) rows.push(['2', '3', '4', '5', '6', '7', '8', '9'])
-    if (rows.length < 4) rows.push(['x', 'y', 'z', 't', '0', '1', '-', ','])
+    if (rows.length < 4) rows.push(page.arguments ?? argumentKeys())
     return { id: id(k), rows: [...rows, nav(k)] }
   })
   const contents: KeyboardRow[] = []
@@ -270,15 +290,26 @@ const SPECIAL_LAYOUT = pagedLayout('special', '特殊', SPECIAL_PAGES.map(({ tit
   return { title, rows }
 }))
 const CALC_LAYOUT = pagedLayout('calc', '∑∫∈', CALC_PAGES)
-const MATRIX_TITLES = ['雛形', '演算', 'ベクトル']
-const MATRIX_LAYOUT = pagedLayout('matrix', '行列', MATRIX_ROWS.map((keys, k) => {
+const MATRIX_TITLES = ['雛形', '演算', 'ベクトル', '作図']
+const matrixPages = MATRIX_ROWS.map((keys, k) => {
   const split = Math.ceil(keys.length / 2)
-  return { title: MATRIX_TITLES[k], rows: [keys.slice(0, split), keys.slice(split)] }
-}))
+  const args = k === 0
+    ? ['0', '1', '-', '.', 'x', 'y', 'z', ',']
+    : argumentKeys(k === 3 ? 'ABCP' : 'ABxy')
+  return { title: MATRIX_TITLES[k], rows: [keys.slice(0, split), keys.slice(split)], arguments: args }
+})
+const MATRIX_LAYOUT = pagedLayout('matrix', '行列', [
+  ...matrixPages, { title: '線形代数', rows: LINEAR_KEYS, arguments: argumentKeys('ABuv') },
+])
 
 /** abc タブのキー（keyboardSymbols.ts の書き方 → MathLive のキー） */
 function symbolKey(k: SymbolKey): Partial<VirtualKeyboardKeycap> {
-  if (typeof k === 'string') return { latex: k, tooltip: k }
+  if (typeof k === 'string') {
+    if (!/^[a-z]$/i.test(k)) return { latex: k, tooltip: k }
+    const other = k === k.toLowerCase() ? k.toUpperCase() : k.toLowerCase()
+    return { latex: k, tooltip: k + '（長押しで ' + other + '・添字・ベクトル）',
+      variants: [other, k + '_{#?}', '\\vec{' + k + '}'] }
+  }
   const length = k.label ? [...k.label].length : 0
   const longArrow = /^\\[Ll]ong/.test(k.latex) || k.latex === '\\biconditional'
   const wideArrow = k.latex === '\\iff' || k.latex === '\\Longleftrightarrow'
@@ -296,10 +327,12 @@ function symbolKey(k: SymbolKey): Partial<VirtualKeyboardKeycap> {
 const ABC_LAYOUT = (() => {
   const n = SYMBOL_PAGES.length
   const id = (j: number) => `abc-${(j + n) % n}`
+  const subscript = { label: 'x₂', latex: '#@_{#?}', tooltip: '添字（直前の文字に付ける）' }
   const nav = (k: number, title: string): Partial<VirtualKeyboardKeycap>[] => [
     { label: '◀', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k - 1)], tooltip: '前のページ' },
     { label: title, class: 'action small', width: 5, command: ['switchKeyboardLayer', 'abc-index'], tooltip: '目次（分類の一覧）' },
     { label: '▶', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k + 1)], tooltip: '次のページ' },
+    subscript,
     { label: '[left]', width: 1 },
     { label: '[right]', width: 1 },
     { label: '[hide-keyboard]' },
@@ -307,8 +340,18 @@ const ABC_LAYOUT = (() => {
   ]
   const pages = SYMBOL_PAGES.map((page, k) => {
     let rows: Partial<VirtualKeyboardKeycap>[][]
-    if (page.rows) rows = page.rows.map((r) => r.map(symbolKey))
-    else {
+    if (page.rows) {
+      rows = page.rows.map((r) => r.map(symbolKey))
+      if (page.section === 'abc') {
+        rows[2].unshift({ label: k === 0 ? 'ABC' : 'abc', class: 'action small', command: ['switchKeyboardLayer', id(1 - k)] })
+        rows[3] = [
+          { latex: '(', variants: ['[', '\\{'] }, { latex: ')', variants: [']', '\\}'] },
+          { latex: ',' }, { latex: '=', variants: ['<', '>', '\\le', '\\ge', '\\ne', '\\in'] },
+          { latex: '0', variants: ['.', '\\pi', '\\infty'] }, { latex: '1', variants: [...'23456789'] },
+          { latex: '+', variants: ['\\pm', '\\cdot', '\\frac{#@}{#?}'] }, { latex: '-' },
+        ]
+      }
+    } else {
       rows = []
       const keys = page.keys ?? []
       for (let r = 0; r < keys.length; r += 10) rows.push(keys.slice(r, r + 10).map(symbolKey))
@@ -335,7 +378,7 @@ const ABC_LAYOUT = (() => {
   while (index.length < 4) index.push([])
   index.push([
     { label: '目次', class: 'action small', width: 5, command: ['switchKeyboardLayer', id(0)], tooltip: '最初のページ' },
-    { label: '[return]', width: 2 },
+    { label: '[return]', width: 1 }, subscript,
     { label: '[left]', width: 1 },
     { label: '[right]', width: 1 },
     { label: '[hide-keyboard]' },
@@ -353,7 +396,7 @@ const ABC_LAYOUT = (() => {
 // タブを押した瞬間に行き先を「そのタブで最後に開いていたページ」に書き換える
 
 /** ページのあるタブの層の id（abc-3、special-0 など） */
-const PAGED_LAYER = /^(abc|special|calc|matrix)-/
+const PAGED_LAYER = /^(abc|special|calc|matrix|func)-/
 /** タブ → 最後に開いていたページの層の id */
 const lastPage = new Map<string, string>()
 
@@ -614,13 +657,12 @@ function variablesLayout(dims: number) {
     tooltip: `媒介変数 t${prettyName(String(k + 1))}（いくつでも使える。4つ以上なら多変数の図形）`,
   }))
   const rows: (string | Partial<VirtualKeyboardKeycap>)[][] = [
-      coords,
+      [...coords, ...['b', 'c', 'r', 'n', '\\theta'].slice(0, Math.max(0, 8 - dims))],
       [
-        { latex: 't', tooltip: '媒介変数 t（長押しで u・v・w・t₁・t₂）', variants: ['u', 'v', 'w', 't_1', 't_2'] },
+        { latex: 't', tooltip: '媒介変数 t（長押しで t₁〜t₈）', variants: numbered },
         { latex: 'u', tooltip: '媒介変数 u（曲面）' },
         { latex: 'v', tooltip: '媒介変数 v（曲面）' },
-        '[separator-5]',
-        ...numbered,
+        ...numbered.slice(0, 5),
       ],
       [
         { latex: '(', tooltip: '左かっこ（長押しで { } [ ] ⟨ ⟩）', variants: [
@@ -634,12 +676,12 @@ function variablesLayout(dims: number) {
         { latex: '=', tooltip: '等号。長押しで < > ≤ ≥ ≠ ∈', variants: ['<', '>', '\\le', '\\ge', '\\ne', '\\in'] },
         { latex: '#@_{#?}', label: 'x₂', tooltip: '添字（文字の後ろに数字を打っても添字になる）' },
         { latex: '\\left[#0\\right]', label: '[ ]', tooltip: 'リスト（[−1, 1] など）' },
-        '[separator-5]',
-        { latex: 'a', tooltip: 'パラメータ a（スライダー）' },
-        { latex: 'b', tooltip: 'パラメータ b（スライダー）' },
-        { latex: 'c', tooltip: 'パラメータ c（スライダー）' },
-        { latex: 'r', tooltip: 'パラメータ r（スライダー）' },
+        { label: 'x²', latex: '#@^{2}', variants: ['#@^{#?}', '#@^{3}'] },
+        { label: '√', latex: '\\sqrt{#0}', variants: ['\\sqrt[3]{#0}'] },
       ],
+      [...quickFunctions(), { latex: '0', variants: ['.', '\\pi', '\\infty'] },
+        { latex: '1', variants: [...'23456789'] }, { latex: '2' },
+        { latex: 'a', tooltip: 'パラメータ a（長押しで b・c・r・n）', variants: ['b', 'c', 'r', 'n'] }],
       [
         { label: '[left]', width: 1 },
         { label: '[right]', width: 1 },
@@ -670,6 +712,13 @@ export function setKeyboardDims(dims: number) {
 export function setupKeyboard() {
   // body に付けると MathLive が body 自体に下余白を足す。固定した別の領域に描く。
   window.mathVirtualKeyboard.container = document.getElementById('math-keyboard')!
+  // MathLive の Tab は空欄が尽きると次の入力欄に移る。画面の ⇥ では式の中に留める。
+  document.addEventListener('pointerup', (event) => {
+    if (!(event.target instanceof Element) || !event.target.closest('#math-keyboard .next-slot')) return
+    const stay = (e: Event) => e.preventDefault()
+    document.addEventListener('move-out', stay, true)
+    setTimeout(() => document.removeEventListener('move-out', stay, true), 0)
+  }, true)
   setupKeyTips()
   setupPageMemory()
   setupTabTapGuard()
@@ -834,46 +883,32 @@ function numericLayout() {
   }
 }
 
+const FUNCTION_LAYOUT = pagedLayout('func', 'f(x)', [
+  { title: '基本', arguments: argumentKeys('xyzf'), rows: [
+    [...quickFunctions(), fn('ln', '自然対数'), fn('exp', '指数関数')],
+    [fn('arcsin', '逆正弦'), fn('arccos', '逆余弦'), fn('arctan', '逆正接'), NEWTON],
+    [fn('sinh', '双曲線正弦'), fn('cosh', '双曲線余弦'), fn('tanh', '双曲線正接'),
+      { label: '√', latex: '\\sqrt{#0}', variants: ['\\sqrt[3]{#0}', '\\sqrt[#?]{#0}'] },
+      { label: '|x|', latex: '\\left|#0\\right|' }, { label: 'xⁿ', latex: '#@^{#?}', variants: ['#@^{2}', '#@^{3}'] }],
+  ] },
+  ...FUNCTION_PAGES.map(page => page.title === '反復' ? { ...page, arguments: argumentKeys('fgzN') } : page),
+  { title: '整数', rows: [
+    [fn('floor', '床関数', { operator: true }), fn('ceil', '天井関数', { operator: true }), fn('round', '四捨五入', { operator: true }), fn('sign', '符号', { operator: true })],
+    [fn('mod', '余り', { operator: true, args: 2 }), fn('min', '最小', { operator: true, args: 2 }), fn('max', '最大', { operator: true, args: 2 }), fn('gcd', '最大公約数', { operator: true, args: 2 }), fn('lcm', '最小公倍数', { operator: true, args: 2 })],
+    [fn('nCr', '組み合わせ', { operator: true, args: 2 }), fn('nPr', '順列', { operator: true, args: 2 }), '!', { latex: '\\left[#0\\right]', label: '[ ]' }],
+  ] },
+  { title: '複素数', rows: [
+    [fn('Re', '実部', { operator: true }), fn('Im', '虚部', { operator: true }), fn('conj', '共役複素数', { operator: true }), fn('arg', '偏角', { operator: true })],
+    [{ latex: '\\Gamma\\left(#0\\right)', label: 'Γ', tooltip: 'ガンマ関数' }, { latex: '\\imaginaryI', label: 'i' }, { latex: '\\pi' }, 'e', { label: '|z|', latex: '\\left|#0\\right|' }],
+    [{ label: 'z ↦', insert: 'z\\mapsto #0' }, { label: 'eⁱᶿ', insert: 'e^{i#0}' }, { label: 'logₐ', insert: '\\log_{#?}\\left(#0\\right)' }],
+  ] },
+])
+
 function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layouts {
   const layouts: KeyboardLayout[] = [
     numericLayout(),
     variablesLayout(dims),
-    {
-      label: 'f(x)',
-      tooltip: '関数',
-      rows: [
-        [...trigFunctions(), fn('sinh', '双曲線正弦'), fn('cosh', '双曲線余弦'), fn('tanh', '双曲線正接')],
-        [fn('arcsin', '逆正弦'), fn('arccos', '逆余弦'), fn('arctan', '逆正接'), fn('exp', '指数関数 eˣ'), fn('ln', '自然対数（底 e）'), fn('log', '常用対数（底 10）')],
-        [
-          fn('floor', '床関数（小数点以下を切り下げ）', { operator: true }),
-          fn('ceil', '天井関数（小数点以下を切り上げ）', { operator: true }),
-          fn('round', '四捨五入', { operator: true }),
-          fn('sign', '符号（正なら 1、負なら −1）', { operator: true }),
-          { latex: '\\Gamma\\left(#0\\right)', label: 'Γ', tooltip: 'ガンマ関数\nΓ(z)' },
-          '!',
-          { latex: '\\left[#0\\right]', label: '[ ]', tooltip: 'リスト（[−1, 1] など）' },
-        ],
-        [
-          fn('mod', '割り算の余り', { operator: true, args: 2 }),
-          fn('min', '小さいほう', { operator: true, args: 2 }),
-          fn('max', '大きいほう', { operator: true, args: 2 }),
-          fn('nCr', '組み合わせの数', { operator: true, args: 2 }),
-          fn('nPr', '順列の数', { operator: true, args: 2 }),
-          fn('gcd', '最大公約数', { operator: true, args: 2 }),
-          fn('lcm', '最小公倍数', { operator: true, args: 2 }),
-        ],
-        [
-          fn('Re', '実部', { operator: true }),
-          fn('Im', '虚部', { operator: true }),
-          fn('conj', '共役複素数', { operator: true }),
-          fn('arg', '偏角', { operator: true }),
-          { label: '[left]', width: 1 },
-          { label: '[right]', width: 1 },
-          '[hide-keyboard]',
-          '[backspace]',
-        ],
-      ],
-    },
+    FUNCTION_LAYOUT,
     CALC_LAYOUT,
     MATRIX_LAYOUT,
     SPECIAL_LAYOUT,
@@ -887,9 +922,14 @@ function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layout
     ...rows.slice(0, -1),
     ...Array.from({ length: rowCount - rows.length }, () => []),
     ...rows.slice(-1),
-  ].map(row => row.map(key => typeof key !== 'string' && key.variants
-    ? { ...key, class: ((key.class ?? '') + ' has-variants').trim() }
-    : key))
+  ].map(row => row.map(key => {
+    if (typeof key === 'string' || !key.variants) return key
+    // 長い式そのものを候補に描くと、指で選べる範囲からはみ出す。
+    const variants = key === NEWTON
+      ? NEWTON.variants.map((insert, i) => ({ insert, label: i === 0 ? '緩和' : '2変数', class: 'small' }))
+      : key.variants
+    return { ...key, variants, class: ((key.class ?? '') + ' has-variants').trim() }
+  }))
   return layouts.map((layout) => {
     if (layout.layers) {
       return { ...layout, layers: layout.layers.map((layer) => ({ ...layer, rows: padRows(layer.rows) })) }
