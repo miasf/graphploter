@@ -60,7 +60,7 @@ try {
     })
     const sin = layer.getByText('sin', { exact: true })
     const font = key => key.evaluate(el => getComputedStyle(el).fontFamily.split(',')[0])
-    assert.equal(await font(sin), 'KaTeX_Main')
+    assert.equal(await font(sin), 'system-ui')
     await press(sin)
     if (width === 320) checkFunctions(await page.evaluate(() => window.mathVirtualKeyboard.layouts))
     assert.equal(await value(), '\\sin\\left(x+1\\right)')
@@ -125,6 +125,20 @@ try {
       await press(layer.getByText('▾'))
       assert.deepEqual(await layer.boundingBox(), keyboard)
       await checkPosition()
+      if (tab === 'calc') {
+        await press(layer.getByText('積分', { exact: true }))
+        const definitions = layer.locator('.MLK__row').nth(2).locator(':scope > div').filter({ hasText: '=' })
+        assert.equal(await definitions.count(), 2)
+        for (const key of await definitions.all()) {
+          assert.ok(await key.evaluate(el => {
+            const box = el.getBoundingClientRect()
+            const formula = el.querySelector('.ML__latex').getBoundingClientRect()
+            return Math.abs(formula.left + formula.right - box.left - box.right) < 2 &&
+              Math.abs(formula.top + formula.bottom - box.top - box.bottom) < 2
+          }), '定義キーの数式が中央にない')
+        }
+        await press(layer.getByText('▾'))
+      }
       await press(layer.getByText(title, { exact: true }))
       await checkPosition()
       assert.deepEqual(await layer.boundingBox(), keyboard)
@@ -151,7 +165,9 @@ try {
     await press(layer.getByText('f(x)', { exact: true }).first())
     await field.evaluate(f => { f.value = '' })
     await checkPosition()
-    await press(layer.getByText('newton', { exact: true }))
+    const newton = layer.getByText('newton', { exact: true })
+    assert.ok(await newton.evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 16))
+    await press(newton)
     await press(layer.locator('[data-keycap-value="f"]'))
     await press(layer.getByText('⇥'))
     await page.keyboard.type('20')

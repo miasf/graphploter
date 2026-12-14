@@ -498,9 +498,6 @@ function keyAt(target: EventTarget | null): { key: HTMLElement; name: string } |
   return name ? { key, name } : null
 }
 
-/** 矢印のベクトルの名前のキーの表示（矢印を重ねる文字 U+20D7 は字体によって □ になるので、→ を文字の上に重ねる） */
-const VEC_LABEL = (c: string) => `<span style="display:inline-flex;flex-direction:column;align-items:center;line-height:0.75"><span style="font-size:0.7em">→</span><i>${c}</i></span>`
-
 /** 長押しで出る、別の候補の欄（出ていなければ null） */
 function variantPanel(): HTMLElement | null {
   return document.querySelector<HTMLElement>('.MLK__variant-panel.is-visible')
@@ -720,7 +717,7 @@ function setupLabelFit(host: HTMLElement) {
       range.selectNodeContents(key)
       const rect = range.getBoundingClientRect()
       const scale = Math.min((key.clientWidth - 5) / rect.width, (key.clientHeight - 3) / rect.height)
-      if (scale < 1) sizes.set(key, Math.max(10, Math.floor(parseFloat(getComputedStyle(key).fontSize) * scale)))
+      if (scale < 1) sizes.set(key, Math.max(10, Math.floor(parseFloat(getComputedStyle(key).fontSize) * scale * 2) / 2))
     }
     for (const [key, size] of sizes) key.style.fontSize = size + 'px'
   }
@@ -818,7 +815,7 @@ function numericLayout() {
         label: 'x₂',
         tooltip: '添字（w₂ など。文字の後ろに数字を打っても添字になる）。長押しで、直前の文字をベクトルの名前にする（矢印 \\vec・太字 \\mathbf・黒板太字 \\mathbb。どれも同じ名前）',
         variants: [
-          { latex: '\\vec{#@}', label: VEC_LABEL('v') },
+          { latex: '\\vec{v}', insert: '\\vec{#@}' },
           { latex: '\\mathbf{#@}' },
           { latex: '\\mathbb{#@}' },
         ],
@@ -927,6 +924,14 @@ const FUNCTION_LAYOUT = pagedLayout('func', 'f(x)', [
 
 // 表示用の数式と入力用の雛形を分ける。変数の斜体や添字の配置は MathLive に任せる。
 const mathLabels = new Map(Object.entries({
+  '∫ₐᵇ': '\\int_a^b', '∫dx': '\\int dx', '∫dx+dy': '\\int dx{+}dy',
+  '∫_C f ds': '\\int_C f\\,ds', '∫_C F·dr': '\\int_C F{\\cdot}dr', '∮_C F·dr': '\\oint_C F{\\cdot}dr',
+  '∬_D': '\\iint_D', '∬_D f dA': '\\iint_D f\\,dA', '∬_S f dS': '\\iint_S f\\,dS',
+  '∬_S F·dS': '\\iint_S F{\\cdot}dS', '∯_S F·dS': '\\oiint_S F{\\cdot}dS', '∬ f dx dy': '\\iint f\\,dx\\,dy',
+  '∭_V': '\\iiint_V', '∭_V f dV': '\\iiint_V f\\,dV', '∭∇·F': '\\iiint\\nabla{\\cdot}F',
+  '∭∇·F dV': '\\iiint\\nabla{\\cdot}F\\,dV', 'max_t': '\\max_t', 'min_t': '\\min_t',
+  'F⃗=': '\\vec{F}=', 'v⃗': '\\vec{v}', 'F=0': 'F=0', 'F=0₃': 'F=0_3',
+  '∇f': '\\nabla f', '∇·F': '\\nabla{\\cdot}F', '∇×F': '\\nabla{\\times}F',
   'x²': 'x^2', 'x³': 'x^3', 'xⁿ': 'x^n', 'x⁻¹': 'x^{-1}',
   'x₂': 'x_2', 'xₙ': 'x_n', 'xₙᵐ': 'x_n^m', 'x°': 'x^\\circ',
   '|x|': '|x|', '|z|': '|z|', '|a|': '|a|', '‖a‖': '\\Vert a\\Vert',
@@ -945,9 +950,13 @@ const mathLabels = new Map(Object.entries({
 }))
 
 function mathLabel(key: Partial<VirtualKeyboardKeycap>): Partial<VirtualKeyboardKeycap> {
-  const latex = key.label && mathLabels.get(key.label)
+  if (!key.label) return key
+  const latex = mathLabels.get(key.label)
   if (!latex) return key
-  return { ...key, label: undefined, latex, insert: key.insert ?? key.latex }
+  // 定義キーの末尾の等号は、通常の二項関係の広い空きを詰める。
+  // 積分は本文用の記号にして、上下の添字もキーの中に収める。
+  const display = /^[∫∬∭∮∯]/.test(key.label) ? '\\textstyle ' + latex : latex.replace(/=$/, '\\,{=}')
+  return { ...key, label: undefined, latex: display, insert: key.insert ?? key.latex }
 }
 
 function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layouts {

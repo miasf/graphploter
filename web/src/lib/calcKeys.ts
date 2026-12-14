@@ -14,17 +14,12 @@ export interface CalcKey {
   variants?: string[]
 }
 
-/** 矢印のベクトルの名前のキーの表示（矢印を重ねる文字 U+20D7 は字体によって □ になるので、→ を文字の上に重ねる） */
-export const vecLabel = (c: string) =>
-  `<span style="display:inline-flex;flex-direction:column;align-items:center;line-height:0.75"><span style="font-size:0.7em">→</span><i>${c}</i></span>`
-
 /** 雛形のキー（label はキーの表示、insert は入れる LaTeX（#? は空欄、#0 は選んでいた部分）、ja は長押しで出る名前） */
 function key(label: string, insert: string, ja: string, small = false): CalcKey {
   // 全角の文字は、欧文の文字のおよそ 2 文字分として幅を決める。
   const length = [...label.replace(/<[^>]*>/g, '').replace(/[\u3000-\u9fff]/g, 'aa')].length
-  const withSubscripts = label.replace(/_([A-Za-z])/g, '<sub>$1</sub>')
   return {
-    label: withSubscripts === label ? label : `<span>${withSubscripts}</span>`,
+    label,
     insert,
     tooltip: ja,
     ...(small || length > 2 ? { class: 'small' } : {}),
@@ -107,7 +102,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∭_V f dV', '\\iiint_{V}#?\\,dV', '3 重積分（体積分）∭_V f dV（空間の領域 V の上の積分。f = 1 なら V の体積。V を媒介変数で書くと |det J| du dv dw）'),
         key('∭∇·F dV', '\\iiint_{V}\\nabla\\cdot #?\\,dV', '発散の体積分 ∭_V ∇ · F dV（ガウスの発散定理で、V の境界の面の外向きの面積分 ∯ F · dS と等しい）'),
         key('f=', 'f\\left(x,y,z\\right)=#?', 'スカラー場の定義 f(x, y, z) = …（積分の中で f と書ける）'),
-        key(`${vecLabel('F')}=`, '\\vec{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', 'ベクトル場の定義 F⃗(x, y, z) = (P, Q, R)（積分の中で F⃗ と書ける。ふつうの f・F とは別の名前）'),
+        key('F⃗=', '\\vec{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', 'ベクトル場の定義 F⃗(x, y, z) = (P, Q, R)（積分の中で F⃗ と書ける。ふつうの f・F とは別の名前）'),
         key('∇f', '\\nabla #?', '勾配 ∇f（スカラー場からベクトル場。∫_C ∇f · dr = f(終点) − f(始点)）'),
         key('∇·F', '\\nabla\\cdot #?', '発散 ∇ · F（ベクトル場からスカラー場）'),
         key('∇×F', '\\nabla\\times #?', '回転 ∇ × F（ストークスの定理: ∬_S (∇ × F) · dS = ∮_{∂S} F · dr）'),
@@ -158,7 +153,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('∇·F', '\\nabla\\cdot #?', '発散 div'),
         key('∇×F', '\\nabla\\times #?', '回転 rot'),
         key('∇²f', '\\nabla^{2}#?', 'ラプラシアン'),
-        key(`${vecLabel('F')}=`, '\\vec{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', 'ベクトル場の定義 \\vec{F}(x, y, z) = (P, Q, R)（ベクトルの名前 F は、ふつうの f・F とは別の名前）'),
+        key('F⃗=', '\\vec{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', 'ベクトル場の定義 \\vec{F}(x, y, z) = (P, Q, R)（ベクトルの名前 F は、ふつうの f・F とは別の名前）'),
         key('∭∇·F', '\\iiint_{V}\\nabla\\cdot #?\\,dV', '発散の体積分 ∭_V ∇ · F dV（V は式の下の欄に書く。ガウスの発散定理で、V の境界の面の外向きの面積分 ∯ F · dS と等しい）'),
         key('⊥', '\\perp', '直交 u ⊥ v（u · v = 0）'),
         key('∥', '\\parallel', '平行 u ∥ v（u × v = 0）'),
@@ -172,7 +167,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('A⁻¹', '#@^{-1}', '逆行列'),
         key('ker', '\\ker', '零空間 ker A（1 行にそれだけなら、点・直線・平面）'),
         key('Im', '\\operatorname{Im}', '像 Im A（列ベクトルが張る空間）'),
-        key(vecLabel('v'), '\\vec{#@}', '直前の文字をベクトルの名前にする（v の後に押すと \\vec{v}。v とは別の名前）'),
+        key('v⃗', '\\vec{#@}', '直前の文字をベクトルの名前にする（v の後に押すと \\vec{v}。v とは別の名前）'),
       ],
     ],
   },
@@ -329,11 +324,11 @@ export const MATRIX_ROWS: CalcKey[][] = [
 
   [
     {
-      ...key(vecLabel('v'), '\\vec{#@}', '直前の文字をベクトルの名前にする（F の後に押すと \\vec{F}。F とは別の名前で、定義して積分などに使える。長押しで太字 \\mathbf{F}・黒板太字 \\mathbb{F}。この 3 つは同じ名前）'),
+      ...key('v⃗', '\\vec{#@}', '直前の文字をベクトルの名前にする（F の後に押すと \\vec{F}。F とは別の名前で、定義して積分などに使える。長押しで太字 \\mathbf{F}・黒板太字 \\mathbb{F}。この 3 つは同じ名前）'),
       variants: ['\\mathbf{#@}', '\\mathbb{#@}'],
     },
     {
-      ...key(`${vecLabel('F')}=`, '\\vec{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', 'ベクトル場の定義 \\vec{F}(x, y, z) = (P, Q, R)（長押しで太字 \\mathbf{F}・黒板太字 \\mathbb{F} の形）'),
+      ...key('F⃗=', '\\vec{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', 'ベクトル場の定義 \\vec{F}(x, y, z) = (P, Q, R)（長押しで太字 \\mathbf{F}・黒板太字 \\mathbb{F} の形）'),
       variants: ['\\mathbf{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)', '\\mathbb{F}\\left(x,y,z\\right)=\\left(#?,#?,#?\\right)'],
     },
     key('a·b', '\\cdot', '内積・行列の積'),
