@@ -59,6 +59,8 @@ try {
       window.mathVirtualKeyboard.show()
     })
     const sin = layer.getByText('sin', { exact: true })
+    const font = key => key.evaluate(el => getComputedStyle(el).fontFamily.split(',')[0])
+    assert.equal(await font(sin), 'KaTeX_Main')
     await press(sin)
     if (width === 320) checkFunctions(await page.evaluate(() => window.mathVirtualKeyboard.layouts))
     assert.equal(await value(), '\\sin\\left(x+1\\right)')
@@ -83,6 +85,7 @@ try {
       await send('touchStart', sin)
       const arc = page.locator('.MLK__variant-panel.is-visible').getByText('arcsin', { exact: true })
       await arc.waitFor()
+      assert.equal(await font(arc), await font(sin))
       assert.ok(await arc.evaluate(el => {
         const range = document.createRange()
         range.selectNodeContents(el)

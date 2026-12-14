@@ -26,6 +26,7 @@
   --accent: #2d70b3;
   --on-accent: #ffffff;
   --mono: ui-monospace, 'SF Mono', Consolas, 'Cascadia Mono', monospace;
+  --key-font: KaTeX_Main, KaTeX_Size1, KaTeX_AMS, 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', serif;
   --sans: system-ui, -apple-system, 'Segoe UI', 'Hiragino Sans', 'Noto Sans JP', sans-serif;
   color-scheme: light;
 }
@@ -105,7 +106,7 @@ body {
 
 #math-keyboard .MLK__plate {
   padding-block: 5px 2px;
-  font-family: var(--sans);
+  font-family: var(--key-font);
 }
 
 #math-keyboard .MLK__toolbar {
@@ -124,7 +125,8 @@ body {
   padding: 0 clamp(4px, 1cqw, 10px);
   border: 0;
   font-size: var(--keyboard-toolbar-font-size);
-  font-weight: 600;
+  font-family: var(--key-font);
+  font-weight: 400;
 }
 
 #math-keyboard .MLK__toolbar svg {
@@ -231,7 +233,7 @@ body {
   border-radius: 6px;
   background: #3a3a40;
   color: #fff;
-  font: 13px/1.45 var(--sans);
+  font: 13px/1.45 var(--key-font);
   text-align: center;
   white-space: pre-line; /* 名前と書き方の2行 */
   pointer-events: none;
@@ -299,8 +301,8 @@ body {
 
 /* 名前は通常キーと長押し候補で共通。数式内部の字形は MathLive に任せる。 */
 #math-keyboard :is(.MLK__row > div, .MLK__variant-panel .item) {
-  font-family: var(--sans);
-  font-weight: 500;
+  font-family: var(--key-font);
+  font-weight: 400;
   font-style: normal;
 }
 #math-keyboard .MLK__variant-panel .item {
@@ -311,8 +313,8 @@ body {
 #math-keyboard .indexed-op {
   display: inline-grid;
   justify-items: center;
-  font-size: 20px;
-  line-height: 1.15;
+  font-size: 18px;
+  line-height: 1.25;
   gap: 2px;
   pointer-events: none;
 }
