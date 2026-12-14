@@ -170,7 +170,7 @@ body {
 
   #math-keyboard :is(#numeric-basic, #numeric-symbols) .MLK__row > .w20 {
     flex-grow: 2;
-    min-width: 64px;
+    min-width: 0;
   }
 
   #math-keyboard .MLK__plate {
@@ -256,15 +256,35 @@ body {
   font-size: 14px;
 }
 
-/* ページをめくっても、目次・空欄移動・削除を同じ位置に保つ。 */
-#math-keyboard .MLK__row:has(> .next-slot) {
+/* 編集キーの位置は左側のキー数やページ名の長さに依存させない。 */
+#math-keyboard .MLK__rows > .MLK__row:last-child {
   display: grid;
-  grid-template-columns: 1fr 2.5fr repeat(6, 1fr);
+  --edit-width: min(76px, 7.5%);
+  --leading: repeat(4, 1fr);
+  grid-template-columns: var(--leading) repeat(4, var(--edit-width));
 }
-
-#math-keyboard .MLK__row:has(> .next-slot) > div {
+#math-keyboard .MLK__rows > .MLK__row:last-child:has(> .next-slot),
+#math-keyboard [id^="abc-"] .MLK__row:last-child {
+  --leading: 1fr 2.5fr 1fr var(--edit-width);
+}
+#math-keyboard #abc-index .MLK__row:last-child {
+  --leading: 3.5fr 1fr var(--edit-width);
+}
+#math-keyboard .MLK__row:last-child:has(> :nth-child(12)) {
+  --leading: repeat(8, 1fr);
+}
+#math-keyboard .MLK__rows > .MLK__row:last-child > div {
   width: 100%;
+  min-width: 0;
   white-space: normal;
+}
+@media (max-width: 560px) {
+  #math-keyboard .MLK__rows > .MLK__row:last-child {
+    --edit-width: 9.5%;
+  }
+  #math-keyboard :is(#numeric-basic, #numeric-symbols) .MLK__row:last-child {
+    --leading: repeat(4, 1fr) 1.6fr;
+  }
 }
 
 #math-keyboard .MLK__row > .next-slot {

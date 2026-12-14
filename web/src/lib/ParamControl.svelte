@@ -67,6 +67,16 @@
 </script>
 
 <div class="param">
+  <!-- 切り替えで高さが変わる平面・スライダーは共通操作の後ろに置く。 -->
+  <div class="modes">
+    <button class="mode" class:on={slider.complex} aria-pressed={!!slider.complex} onclick={toggleComplex} title="複素数の値にする">複素数</button>
+    <button class="mode stack" class:on={slider.stack} aria-pressed={!!slider.stack} onclick={toggleStack} title="範囲で動かしたときに図形が通る領域を描く">範囲で重ねる</button>
+  </div>
+  <div class="bounds">
+    <MathInput small value={bounds[0]} label="{displayName} の最小値" onInput={(v) => setBound(0, v)} />
+    <span class="dots">{slider.complex ? '≤ Re, Im ≤' : `≤ ${displayName} ≤`}</span>
+    <MathInput small value={bounds[1]} label="{displayName} の最大値" onInput={(v) => setBound(1, v)} />
+  </div>
   {#if slider.stack}
     <p class="value">{displayName} を {formatNumber(slider.min, step, slider.min)} 〜 {formatNumber(slider.max, step, slider.max)} で動かして重ねています</p>
   {:else if slider.complex}
@@ -108,14 +118,6 @@
     </div>
   {/if}
 
-  <div class="bounds">
-    <MathInput small value={bounds[0]} label="{displayName} の最小値" onInput={(v) => setBound(0, v)} />
-    <span class="dots">{slider.complex ? '≤ Re, Im ≤' : `≤ ${displayName} ≤`}</span>
-    <MathInput small value={bounds[1]} label="{displayName} の最大値" onInput={(v) => setBound(1, v)} />
-    <button class="mode" class:on={slider.complex} onclick={toggleComplex} title="複素数の値にする">
-      複素数
-    </button>
-  </div>
   {#if !slider.stack}
     <div class="step-row">
       <span>刻み</span>
@@ -137,9 +139,6 @@
       {/if}
     </p>
   {/if}
-  <button class="mode stack" class:on={slider.stack} onclick={toggleStack} title="範囲で動かしたときに図形が通る領域を描く">
-    範囲で重ねる
-  </button>
 </div>
 
 <style>
@@ -197,7 +196,7 @@
   }
   .bounds {
     display: grid;
-    grid-template-columns: 1fr auto 1fr auto;
+    grid-template-columns: minmax(0, 1fr) 7em minmax(0, 1fr);
     align-items: center;
     gap: 6px;
     font-size: 12px;
@@ -219,6 +218,8 @@
     width: 7em;
   }
   .dots {
+    text-align: center;
+    overflow-wrap: anywhere;
     font-family: var(--mono);
   }
   .mode {
@@ -230,8 +231,13 @@
     font-size: 12px;
     cursor: pointer;
   }
-  .stack {
-    justify-self: start;
+  .modes {
+    display: flex;
+    gap: 6px;
+  }
+  @media (pointer: coarse) {
+    .mode, .play, .slider { min-height: 38px }
+    .play { min-width: 38px }
   }
   .mode.on {
     background: #2d70b3;

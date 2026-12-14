@@ -248,6 +248,10 @@ function argumentKeys(names = 'xyzt'): KeyboardRow {
   ]
 }
 
+// どのタブも右下の4つを同じ順序・位置にする。
+const editKeys = (): Partial<VirtualKeyboardKeycap>[] =>
+  ['[left]', '[right]', '[hide-keyboard]', '[backspace]'].map(label => ({ label, width: 1 }))
+
 const nextSlot: Partial<VirtualKeyboardKeycap> = {
   label: '⇥', class: 'action next-slot', command: 'moveToNextPlaceholder', tooltip: '次の空欄へ',
 }
@@ -265,8 +269,7 @@ function pagedLayout(prefix: string, label: string, pages: { title: string; rows
     jump(k === null ? '目次' : pages[k].title + ' ▾', k === null ? id(0) : index,
       k === null ? '最初のページ' : pages[k].title + '（' + (k + 1) + '/' + n + '）・目次を開く', 2),
     jump('▶', id(k === null ? 0 : k + 1), '次のページ'),
-    nextSlot, { label: '[left]', width: 1 }, { label: '[right]', width: 1 },
-    '[hide-keyboard]', { label: '[backspace]', width: 1 },
+    nextSlot, ...editKeys(),
   ]
   const layers = pages.map((page, k) => {
     const rows = [...page.rows]
@@ -333,10 +336,7 @@ const ABC_LAYOUT = (() => {
     { label: title, class: 'action small', width: 5, command: ['switchKeyboardLayer', 'abc-index'], tooltip: '目次（分類の一覧）' },
     { label: '▶', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k + 1)], tooltip: '次のページ' },
     subscript,
-    { label: '[left]', width: 1 },
-    { label: '[right]', width: 1 },
-    { label: '[hide-keyboard]' },
-    { label: '[backspace]', width: 1 },
+    ...editKeys(),
   ]
   const pages = SYMBOL_PAGES.map((page, k) => {
     let rows: Partial<VirtualKeyboardKeycap>[][]
@@ -379,10 +379,7 @@ const ABC_LAYOUT = (() => {
   index.push([
     { label: '目次', class: 'action small', width: 5, command: ['switchKeyboardLayer', id(0)], tooltip: '最初のページ' },
     { label: '[return]', width: 1 }, subscript,
-    { label: '[left]', width: 1 },
-    { label: '[right]', width: 1 },
-    { label: '[hide-keyboard]' },
-    { label: '[backspace]', width: 1 },
+    ...editKeys(),
   ])
   return {
     label: 'abc',
@@ -421,7 +418,7 @@ function setupPageMemory() {
   )
 }
 
-// ---- タブを押したときに、裏の画面が反応しないようにする ----
+// ---- タブの移動やキーボードを閉じる操作が、裏の画面に届かないようにする ----
 // MathLive はタブに指が触れた瞬間（pointerdown）に層を切り替える。行き先の層の段が少ないとキーボードが
 // その場で縮むので、指を離したときの pointerup・click は、指の下に出てきた式の一覧のボタンに届いてしまう。
 // タブを押してから指を離すまで（と、そのあとの click まで）は、キーボードの外に届く操作を捨てる。
@@ -440,9 +437,11 @@ function setupTabTapGuard() {
     'pointerdown',
     (e) => {
       const target = e.target instanceof Element ? e.target : null
-      if (!target?.closest('.ML__keyboard [data-layer]')) return
-      pointerId = e.pointerId
+      // 新しいタップは直前の click 待ちから除外する。
       until = 0
+      if (!target?.closest('.ML__keyboard [data-layer]') &&
+          keyIcon(target?.closest('.MLK__row > div')) !== '#svg-keyboard-down') return
+      pointerId = e.pointerId
     },
     true,
   )
@@ -481,6 +480,11 @@ const ICON_NAMES: Record<string, string> = {
   '#svg-shift': 'シフト（大文字）',
 }
 
+function keyIcon(key?: Element | null) {
+  const use = key?.querySelector('use')
+  return use?.getAttribute('xlink:href') ?? use?.getAttribute('href')
+}
+
 /** キーボードの中のキーと、その名前 */
 function keyAt(target: EventTarget | null): { key: HTMLElement; name: string } | null {
   const key = target instanceof Element ? target.closest<HTMLElement>('.MLK__row > *') : null
@@ -488,8 +492,7 @@ function keyAt(target: EventTarget | null): { key: HTMLElement; name: string } |
   let name = key.dataset.tooltip
   if (!name) {
     // 絵だけのキーには名前が付いていないので、絵の種類から決める
-    const use = key.querySelector('use')
-    const icon = use?.getAttribute('xlink:href') ?? use?.getAttribute('href')
+    const icon = keyIcon(key)
     name = icon ? ICON_NAMES[icon] : undefined
   }
   return name ? { key, name } : null
@@ -683,15 +686,10 @@ function variablesLayout(dims: number) {
         { latex: '1', variants: [...'23456789'] }, { latex: '2' },
         { latex: 'a', tooltip: 'パラメータ a（長押しで b・c・r・n）', variants: ['b', 'c', 'r', 'n'] }],
       [
-        { label: '[left]', width: 1 },
-        { label: '[right]', width: 1 },
-        '[hide-keyboard]',
-        { label: '[return]', width: 1 },
-        '[separator-5]',
         { latex: '+', tooltip: '足し算（長押しで ±）', variants: ['\\pm'] },
         { latex: '-', tooltip: '引き算・マイナス' },
         { latex: '\\cdot', label: '×', tooltip: '掛け算' },
-        { label: '[backspace]', width: 1 },
+        { label: '[return]', width: 1 }, ...editKeys(),
       ],
   ]
   return { label: '変数', tooltip: '座標と媒介変数', rows }
@@ -719,6 +717,17 @@ export function setupKeyboard() {
     document.addEventListener('move-out', stay, true)
     setTimeout(() => document.removeEventListener('move-out', stay, true), 0)
   }, true)
+  if (touch) {
+    // MathLive は focusin の 300ms 後に再び自動表示する。閉じたときは
+    // 数式欄からフォーカスを外し、次に欄をタップしたときに開き直す。
+    const kb = window.mathVirtualKeyboard
+    let visible = kb.visible
+    kb.addEventListener('geometrychange', () => {
+      const closed = visible && !kb.visible
+      visible = kb.visible
+      if (closed && mathFieldFocused()) (document.activeElement as HTMLElement).blur()
+    })
+  }
   setupKeyTips()
   setupPageMemory()
   setupTabTapGuard()
@@ -817,36 +826,27 @@ function numericLayout() {
       '3',
       { latex: '-', tooltip: '引き算・マイナス' },
     ],
-    // 一文字消すボタン（⌫）は、ふつうのキーボードと同じく右下に置く（⏎ は左下の矢印の隣）
-    [
-      { label: '[left]', width: 1 },
-      { label: '[right]', width: 1 },
-      { label: '[hide-keyboard]', width: 1 },
-      { label: '[return]', width: 1 },
-      '[separator-5]',
-      '0',
-      { latex: '.', tooltip: '小数点' },
-      { latex: '+', tooltip: '足し算（長押しで ±）', variants: ['\\pm'] },
-      { label: '[backspace]', width: 1 },
-    ],
   ]
   const base = { label: '123', tooltip: '数字と記号' }
   const parameters = ['a', 'b', 'c', 'n']
-  const splitRows = rows.map((row) => {
+  const [symbols, ...numberRows] = rows.map((row) => {
     const separator = row.indexOf('[separator-5]')
     return { left: row.slice(0, separator), right: row.slice(separator + 1) }
   })
+  const [coordinates, punctuation, powers] = numberRows
+  const zeroRow: KeyboardRow = [
+    '0', { latex: '.', tooltip: '小数点' },
+    { latex: '+', tooltip: '足し算（長押しで ±）', variants: ['\\pm'] },
+    { label: '[return]', width: 1 },
+  ]
   if (!compactNumeric.matches) {
-    // 数字の列を揃え、区切りの左を全段 8 キーにする。
-    const wideRows = splitRows.map(({ left, right }, i) => {
-      const extra = i < parameters.length ? [parameters[i]] : quickFunctions()
-      return [...left, ...extra, '[separator-5]', ...right]
-    })
+    const wideRows = numberRows.map(({ left, right }, i) =>
+      [...left, parameters[i], '[separator-5]', ...right])
+    wideRows.push([...quickFunctions(), ...symbols.right, '[separator-5]', ...zeroRow])
+    wideRows.push([...symbols.left, parameters[3], ...editKeys()])
     return { ...base, rows: wideRows }
   }
 
-  const [symbols, ...numberRows] = splitRows
-  const [coordinates, punctuation, powers, controls] = numberRows
   const pageKey = (label: string, layer: string): Partial<VirtualKeyboardKeycap> => ({
     label, class: 'action small', width: 2, command: ['switchKeyboardLayer', layer],
   })
@@ -859,11 +859,8 @@ function numericLayout() {
           [...coordinates.left.slice(0, 3), coordinates.left[4], ...coordinates.right],
           [...punctuation.left.slice(0, 4), ...punctuation.right],
           [...powers.left.slice(0, 3), powers.left[4], ...powers.right],
-          [...controls.left, ...controls.right],
-          [
-            ...quickFunctions(), powers.left[3], symbols.right[1],
-            pageKey('記号へ ▶', 'numeric-symbols'),
-          ],
+          [powers.left[3], symbols.right[1], punctuation.left[6], powers.left[5], ...zeroRow],
+          [...quickFunctions(), pageKey('記号へ ▶', 'numeric-symbols'), ...editKeys()],
         ],
       },
       {
@@ -872,11 +869,8 @@ function numericLayout() {
           symbols.left,
           [...symbols.right, coordinates.left[3], ...coordinates.left.slice(5)],
           [...punctuation.left.slice(4), powers.left[3], ...powers.left.slice(5), powers.left[4]],
-          [...controls.left, punctuation.left[0], punctuation.left[1], punctuation.left[2], controls.right[3]],
-          [
-            ...parameters, fn('ln', '自然対数（底 e）'), fn('exp', '指数関数 eˣ'),
-            pageKey('◀ 数字へ', 'numeric-basic'),
-          ],
+          [fn('ln', '自然対数（底 e）'), fn('exp', '指数関数 eˣ'), '0', '1', ...punctuation.left.slice(0, 3), zeroRow[3]],
+          [...parameters, pageKey('◀ 数字へ', 'numeric-basic'), ...editKeys()],
         ],
       },
     ],

@@ -42,6 +42,16 @@ try {
     const layer = page.locator('.MLK__layer.is-visible')
     const press = key => touch ? key.tap() : key.click()
     const value = () => field.evaluate(f => f.value)
+    const source = page.locator('.source-toggle').first()
+    const sourceBox = await source.boundingBox()
+    await press(source)
+    assert.deepEqual(await source.boundingBox(), sourceBox, 'ソース切り替えでボタンが動いた')
+    await press(source)
+    const editorKeys = () => layer.locator('.MLK__row:last-child > div').evaluateAll(keys =>
+      keys.slice(-4).flatMap(key => {
+        const { x, y, width, height } = key.getBoundingClientRect()
+        return [x, y, width, height]
+      }))
     await field.evaluate(f => {
       f.focus()
       f.value = 'x+1'
@@ -53,6 +63,12 @@ try {
     if (width === 320) checkFunctions(await page.evaluate(() => window.mathVirtualKeyboard.layouts))
     assert.equal(await value(), '\\sin\\left(x+1\\right)')
     const keyboard = await layer.boundingBox()
+    const positions = await editorKeys()
+    const checkPosition = async () => {
+      const actual = await editorKeys()
+      assert.equal(actual.length, 16)
+      assert.ok(actual.every((v, i) => Math.abs(v - positions[i]) < 0.1), '共通の編集キーが動いた')
+    }
     const input = await field.boundingBox()
     assert.ok(input.y + input.height <= keyboard.y, '式がキーボードの下に隠れた')
 
@@ -76,11 +92,12 @@ try {
       await send('touchMove', arc)
       await send('touchEnd')
       assert.match(await value(), /^\\arcsin\\left\(/)
-      const erase = layer.locator('.MLK__row').nth(3).locator(':scope > div').last()
+      const erase = layer.locator('.MLK__row').last().locator(':scope > div').last()
       assert.ok(await erase.locator('use').count())
       const before = await erase.boundingBox()
       await press(layer.getByText('記号へ ▶'))
       assert.deepEqual(await erase.boundingBox(), before)
+      await checkPosition()
       await press(layer.getByText('◀ 数字へ'))
     }
     // 数字の列が、関数や操作ボタンの幅に左右されないこと。
@@ -88,16 +105,24 @@ try {
     for (const digit of ['4', '1', '0']) {
       assert.ok(Math.abs(await left('7') - await left(digit)) < 1, digit + ' の列がずれた')
     }
+    await press(layer.getByText('変数', { exact: true }).first())
+    await checkPosition()
     for (const [tab, title] of [['calc', '集合'], ['matrix', '演算'], ['special', 'その他']]) {
       await press(layer.locator('[data-layer^="' + tab + '-"]').first())
       await press(layer.getByText('▾'))
       assert.deepEqual(await layer.boundingBox(), keyboard)
+      await checkPosition()
       await press(layer.getByText(title, { exact: true }))
+      await checkPosition()
       assert.deepEqual(await layer.boundingBox(), keyboard)
       assert.ok((await layer.getAttribute('id')).startsWith(tab + '-'))
       assert.ok(await layer.getByText(title + ' ▾').isVisible())
     }
     await press(layer.getByText('abc', { exact: true }).first())
+    await checkPosition()
+    await press(layer.getByText('abc 1/', { exact: false }))
+    await checkPosition()
+    await press(layer.getByText('目次', { exact: true }))
     for (const letter of ['a', 'A']) {
       await field.evaluate(f => { f.value = '' })
       if (letter === 'A') await press(layer.locator('.MLK__row').getByText('ABC', { exact: true }))
@@ -108,6 +133,7 @@ try {
     }
     await press(layer.getByText('f(x)', { exact: true }).first())
     await field.evaluate(f => { f.value = '' })
+    await checkPosition()
     await press(layer.getByText('newton', { exact: true }))
     await press(layer.locator('[data-keycap-value="f"]'))
     await press(layer.getByText('⇥'))
@@ -120,6 +146,50 @@ try {
     await press(layer.getByText('反復', { exact: true }))
     assert.deepEqual(await layer.boundingBox(), keyboard)
     assert.ok(await layer.getByText('iterate', { exact: true }).isVisible())
+    await field.evaluate(f => { f.value = '' })
+    await press(layer.locator('[data-layer^="matrix-"]').first())
+    await press(layer.getByText('▾'))
+    await press(layer.getByText('雛形', { exact: true }))
+    await press(layer.getByText('(⋮⋮)', { exact: true }))
+    const addRow = page.locator('.matrix-bar button').first()
+    await addRow.waitFor()
+    const settle = () => page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))))
+    await settle()
+    const start = await addRow.boundingBox()
+    assert.ok(start.y + start.height <= keyboard.y, '行列のボタンが隠れた')
+    for (let rows = 3; rows <= 6; rows++) {
+      await press(addRow)
+      await settle()
+      assert.equal((await page.locator('.matrix-bar .size').innerText()).trim(), rows + ' × 2')
+      const box = await addRow.boundingBox()
+      assert.ok(Math.abs(box.y - start.y) < 1 && box.x === start.x, '行を追加するとボタンが動いた')
+    }
+    await field.evaluate(f => {
+      f.value = ''
+      f.insert('a=1')
+    })
+    const modes = page.locator('.param .modes button')
+    await modes.first().waitFor()
+    await press(layer.locator('.MLK__row:last-child > div').nth(-2))
+    const controls = () => page.locator('.param .modes button, .param .bounds math-field').evaluateAll(
+      nodes => nodes.map(el => [el.getBoundingClientRect().x, el.getBoundingClientRect().y]))
+    await page.waitForFunction(() => getComputedStyle(document.querySelector('.app')).getPropertyValue('--keyboard-h').trim() === '0px')
+    if (touch) {
+      // MathLive が focusin の 300ms 後に再表示する場合も検出する。
+      await page.waitForTimeout(400)
+      assert.equal(await page.evaluate(() => window.mathVirtualKeyboard.visible), false)
+    }
+    await modes.first().scrollIntoViewIfNeeded()
+    const fixed = await controls()
+    assert.equal(fixed.length, 4)
+    assert.equal((await source.boundingBox()).x, sourceBox.x)
+    for (const index of [0, 1, 1]) {
+      const button = modes.nth(index)
+      const state = await button.getAttribute('aria-pressed')
+      await press(button)
+      assert.notEqual(await button.getAttribute('aria-pressed'), state)
+      assert.deepEqual(await controls(), fixed, 'モード切り替えでボタンや範囲の入力欄が動いた')
+    }
     console.log(width, 'OK')
     await page.close()
   }

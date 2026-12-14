@@ -148,14 +148,14 @@
   function updateMatrix() {
     const at = focused ? findMatrix() : null
     matrix = at ? { rows: rowsOf(at.m), cols: colsOf(at.m), row: at.row, col: at.col } : null
-    if (matrix && touch && window.mathVirtualKeyboard.visible) keyboardMoved()
+    if (matrix) keyboardMoved()
     if (!matrix) picker = false
   }
 
   function keyboardMoved() {
     if (!focused) return
     cancelAnimationFrame(revealFrame)
-    if (window.mathVirtualKeyboard.visible) revealFrame = requestAnimationFrame(revealInput)
+    if (matrix || window.mathVirtualKeyboard.visible) revealFrame = requestAnimationFrame(revealInput)
   }
 
   /** 隠れた入力欄を、式の一覧か設定の中だけでスクロールして見せる。 */
@@ -168,12 +168,18 @@
     const keyboard = window.mathVirtualKeyboard.boundingRect
     const overlapsKeyboard = field.right > keyboard.left && field.left < keyboard.right
     const bottom = Math.min(bounds.bottom, overlapsKeyboard ? window.innerHeight - keyboardOcclusion() : Infinity)
-    const top = bounds.top + 4
+    const bar = el.parentElement?.querySelector('.matrix-bar')
+    const top = bounds.top + (bar?.getBoundingClientRect().height ?? 4)
     const visibleBottom = bottom - 4
     if (visibleBottom <= top) return
+    // 小さいシートは最初の行列から操作帯を上端に合わせ、行の追加で動かさない。
+    if (bar && visibleBottom - top < 160 && field.height <= visibleBottom - top && field.top > top) {
+      scroller.scrollTop += field.top - top
+      return
+    }
     if (field.height > visibleBottom - top) {
       const caret = el.shadowRoot?.querySelector('.ML__caret, .ML__selected')?.getBoundingClientRect()
-      if (caret && caret.top - 12 < top) scroller.scrollTop += caret.top - 12 - top
+      if (caret && caret.top - 12 < top) scroller.scrollTop += Math.max(field.top, caret.top - 12) - top
       else if (caret && caret.bottom + 12 > visibleBottom) scroller.scrollTop += caret.bottom + 12 - visibleBottom
       else if (!caret && field.top < top) scroller.scrollTop += field.top - top
     } else if (field.top < top) scroller.scrollTop += field.top - top
@@ -184,11 +190,16 @@
     picker = !picker
     if (!picker || !touch) return
     await tick()
-    const firstCell = el.parentElement?.querySelector('.size-grid .cell')
+    const bar = el.parentElement?.querySelector('.matrix-bar')
     const scroller = el.closest<HTMLElement>('.panel-body, .card-body')
-    if (!firstCell || !scroller) return
-    const bottom = Math.min(scroller.getBoundingClientRect().bottom, window.innerHeight - keyboardOcclusion())
-    scroller.scrollTop += Math.max(0, firstCell.getBoundingClientRect().bottom - bottom + 4)
+    if (!bar || !scroller) return
+    const bounds = scroller.getBoundingClientRect()
+    const rect = bar.getBoundingClientRect()
+    const bottom = Math.min(bounds.bottom, window.innerHeight - keyboardOcclusion())
+    // 収まるときは全体、低い画面では操作ボタンと先頭のマスを見せる。
+    if (rect.top < bounds.top || rect.bottom > bottom) {
+      scroller.scrollTop += Math.min(rect.top - bounds.top, Math.max(0, rect.bottom - bottom))
+    }
   }
 
   /** 行列を `next` に入れ替えて、カーソルを (row, col) の成分に置く（空欄ならその空欄を選ぶ。打つと置き換わる） */
@@ -870,39 +881,6 @@
 </script>
 
 <div class="wrap" class:with-touch-toggle={touchToggle}>
-<math-field
-  bind:this={el}
-  class:small
-  class:no-toggle={!keyboardToggle || small || touchToggle}
-  aria-label={label}
-  {placeholder}
-  onbeforeinput={handleBeforeInput}
-  oninput={handleInput}
-  onfocus={() => {
-    if (focused) return
-    focused = true
-    updateMatrix()
-    keyboardMoved()
-    onFocusChange?.(true)
-  }}
-  onblur={() => {
-    // MathLive はキーボードを切り替えるとき、内部で同じ入力欄にフォーカスし直す。
-    queueMicrotask(() => {
-      if (!el || document.activeElement === el) return
-      keepScroll()
-      focused = false
-      matrix = null
-      picker = false
-      keyboardOnBlur()
-      onFocusChange?.(false)
-    })
-  }}
-></math-field>
-  <div class="paste-status" role="status">
-    {#if pasteRejected}
-      貼り付ける内容が長すぎます。{MAX_MATH_PASTE_LENGTH}文字以内の数式を貼り付けてください。
-    {/if}
-  </div>
   {#if matrix}
     <!-- 行列の中にカーソルがある間だけ出る帯（行・列を足す・消す、大きさを一度に決める） -->
     <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -942,6 +920,39 @@
       {/if}
     </div>
   {/if}
+<math-field
+  bind:this={el}
+  class:small
+  class:no-toggle={!keyboardToggle || small || touchToggle}
+  aria-label={label}
+  {placeholder}
+  onbeforeinput={handleBeforeInput}
+  oninput={handleInput}
+  onfocus={() => {
+    if (focused) return
+    focused = true
+    updateMatrix()
+    keyboardMoved()
+    onFocusChange?.(true)
+  }}
+  onblur={() => {
+    // MathLive はキーボードを切り替えるとき、内部で同じ入力欄にフォーカスし直す。
+    queueMicrotask(() => {
+      if (!el || document.activeElement === el) return
+      keepScroll()
+      focused = false
+      matrix = null
+      picker = false
+      keyboardOnBlur()
+      onFocusChange?.(false)
+    })
+  }}
+></math-field>
+  <div class="paste-status" role="status">
+    {#if pasteRejected}
+      貼り付ける内容が長すぎます。{MAX_MATH_PASTE_LENGTH}文字以内の数式を貼り付けてください。
+    {/if}
+  </div>
   {#if touch && !focused}
     <!-- 指で操作するとき専用の透明な板（キーボード操作では入力欄に直接フォーカスが来る） -->
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -1017,15 +1028,22 @@
     touch-action: pan-y;
     cursor: pointer;
   }
+  .with-touch-toggle:has(.matrix-bar) :is(math-field, .tap-cover, .touch-keyboard-toggle) {
+    grid-row: 2;
+  }
   .matrix-bar {
-    position: relative;
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--panel);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    margin-top: 4px;
+    padding-bottom: 4px;
     font-size: 12px;
   }
+  .matrix-bar.touch-matrix:has(.size-grid) { position: relative }
   .matrix-bar button {
     padding: 3px 8px;
     border: 1px solid var(--border-strong);

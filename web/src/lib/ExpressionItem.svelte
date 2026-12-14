@@ -1416,7 +1416,7 @@
     {#if !draft}
       {#if !item.param}
         <button
-        class="icon"
+        class="icon settings-icon"
         class:active={item.showSettings}
         bind:this={settingsButton}
         title="式の設定（見た目・格子線・回転）"
@@ -5478,13 +5478,16 @@
     grid-area: actions;
     container: actions / inline-size;
     align-items: center;
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
+    /* 下書きの確定・ソース編集・パラメータ化でも各ボタンの列を保つ。 */
+    display: grid;
+    grid-template-columns: max-content 28px repeat(5, 28px);
+    justify-content: end;
     gap: 2px;
     padding: 4px 4px 0;
   }
-  @container actions (max-width: 292px) {
+  .actions .folder-icon { grid-column: 4 }
+  .actions .settings-icon { grid-column: 3 }
+  @container actions (max-width: 302px) {
     .source-toggle span { display: none }
     .actions .icon.source-toggle { padding-inline: 4px }
   }
@@ -5497,8 +5500,11 @@
     font-size: 12px;
   }
   @media (pointer: coarse) {
+    .actions {
+      grid-template-columns: max-content 44px repeat(5, minmax(0, 38px));
+    }
     .actions .icon {
-      min-width: clamp(28px, (100cqw - 108px) / 5, 38px);
+      width: 100%;
       min-height: 40px;
       touch-action: pan-y;
     }
