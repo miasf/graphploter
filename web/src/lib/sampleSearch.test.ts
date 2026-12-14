@@ -14,3 +14,13 @@ for (const [query, label, title, expected] of [
 for (const group of SAMPLE_GROUPS) {
   if (!group.field || !group.samples.every(s => matches(group.title, s.label, group.title))) throw Error(group.title)
 }
+
+const items = [{ latex: '\\sin\\left(x\\right)+y^{2}' }, { latex: '\\operatorname{floor}(\\pi t)' }]
+for (const query of ['がうす ＳＩＮ(x)', '曲面 y^2', 'floor(πt)', 'sin floor']) {
+  if (!matches(query, 'ガウス', '曲面', items)) throw Error(query)
+}
+for (const query of ['sin(y)', 'operatorname', 'sin 積分', '\\']) {
+  if (matches(query, 'ガウス', '曲面', items)) throw Error(query)
+}
+
+if (!matches('sin(x)', '', '', [{ latex: '\\sin x\\cos y' }])) throw Error('sin x')

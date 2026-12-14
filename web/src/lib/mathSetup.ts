@@ -57,7 +57,7 @@ export const SHORTCUTS: Record<string, string> = {
 function fn(name: string, ja: string, opts: { operator?: boolean; args?: number } = {}) {
   const head = opts.operator ? `\\operatorname{${name}}` : `\\${name}`
   const n = opts.args ?? 1
-  const args = Array.from({ length: n }, () => '#?').join(',')
+  const args = Array.from({ length: n }, (_, i) => i === 0 ? '#0' : '#?').join(',')
   const tooltip = `${ja}\n${name}(${Array.from({ length: n }, () => '□').join(', ')})`
   return {
     label: name,
@@ -69,13 +69,28 @@ function fn(name: string, ja: string, opts: { operator?: boolean; args?: number 
   }
 }
 
+// 数字と同じページから入れられる関数。選択範囲があれば最初の引数にする。
+function trigFunctions(): KeyboardRow {
+  return ['sin', 'cos', 'tan'].map((name, i) => ({
+    ...fn(name, ['正弦', '余弦', '正接'][i]),
+    variants: [fn('arc' + name, '逆三角関数'), fn(name + 'h', '双曲線関数')],
+  }))
+}
+
+function quickFunctions(): KeyboardRow {
+  return [
+    ...trigFunctions(),
+    { ...fn('log', '常用対数（底 10）'), variants: [fn('ln', '自然対数'), fn('exp', '指数関数')] },
+  ]
+}
+
 /**
  * 特殊関数のキー。label はキーの表示、name は計算エンジンでの関数名、args は引数の名前（例: "ν, z"）、
  * ja は長押し・カーソルを当てたときに出す名前
  */
 function sp(label: string, name: string, args: string, ja: string, head?: string) {
   const h = head ?? `\\operatorname{${name}}`
-  const a = args.split(',').map(() => '#?').join(',')
+  const a = args.split(',').map((_, i) => i === 0 ? '#0' : '#?').join(',')
   return {
     label: `<span>${label}</span>`, // 添字（<sub>）を含むので1つにまとめる（キーの中は縦に並ぶため）
     insert: `${h}\\left(${a}\\right)`,
@@ -217,77 +232,49 @@ MATH_DISPLAY_SHEET.replaceSync(`
   .ML__container > .ML__content { margin-top: -4px; margin-bottom: -4px; padding-top: 6px; padding-bottom: 6px; }
 `)
 
-/** 特殊関数のタブ: ページごとに層（layer）を分け、下の段の ◀ ▶ でページをめくる */
-const SPECIAL_LAYOUT = {
-  label: '特殊',
-  tooltip: '特殊関数（◀ ▶ でページをめくる）',
-  layers: SPECIAL_PAGES.map((page, k) => {
-    const n = SPECIAL_PAGES.length
-    const id = (j: number) => `special-${(j + n) % n}`
-    const rows: Partial<VirtualKeyboardKeycap>[][] = []
-    for (let r = 0; r < page.keys.length; r += 5) rows.push(page.keys.slice(r, r + 5))
-    while (rows.length < 3) rows.push([]) // ページによって高さが変わらないように
-    rows.push([
-      { label: '◀', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k - 1)], tooltip: '前のページ' },
-      { label: `${page.title} ${k + 1}/${n}`, class: 'action small', width: 5, command: ['switchKeyboardLayer', id(k + 1)], tooltip: '次のページ' },
-      { label: '▶', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k + 1)], tooltip: '次のページ' },
-      { label: '[left]', width: 1 },
-      { label: '[right]', width: 1 },
-      { label: '[hide-keyboard]' },
-      { label: '[backspace]', width: 1 },
-    ])
-    return { id: id(k), rows }
-  }),
+// ページ名から目次を開く。ページ送り・編集キーは目次でも同じ位置に置く。
+function pagedLayout(prefix: string, label: string, pages: { title: string; rows: KeyboardRow[] }[]): KeyboardLayout {
+  const n = pages.length
+  const id = (k: number) => prefix + '-' + (k + n) % n
+  const index = prefix + '-index'
+  const jump = (label: string, to: string, tooltip: string, width: 1 | 2 | 5 = 1): Partial<VirtualKeyboardKeycap> => ({
+    label, width, class: width === 1 ? 'action' : 'action small', command: ['switchKeyboardLayer', to], tooltip,
+  })
+  const nav = (k: number | null): KeyboardRow => [
+    jump('◀', id((k ?? 0) - 1), '前のページ'),
+    jump(k === null ? '目次' : pages[k].title + ' ▾', k === null ? id(0) : index,
+      k === null ? '最初のページ' : pages[k].title + '（' + (k + 1) + '/' + n + '）・目次を開く', prefix === 'special' ? 5 : 2),
+    jump('▶', id(k === null ? 0 : k + 1), '次のページ'),
+    { label: '[left]', width: 1 }, { label: '[right]', width: 1 },
+    '[hide-keyboard]', { label: '[backspace]', width: 1 },
+  ]
+  const layers = pages.map((page, k) => {
+    const rows = [...page.rows]
+    // 空いている段に、雛形の引数を埋めるキーを置く。
+    if (rows.length < 3) rows.push(['2', '3', '4', '5', '6', '7', '8', '9'])
+    if (rows.length < 4) rows.push(['x', 'y', 'z', 't', '0', '1', '-', ','])
+    return { id: id(k), rows: [...rows, nav(k)] }
+  })
+  const contents: KeyboardRow[] = []
+  pages.forEach((page, k) => {
+    if (k % 2 === 0) contents.push([])
+    contents[contents.length - 1].push(jump(page.title, id(k), page.title, 5))
+  })
+  layers.push({ id: index, rows: [...contents, nav(null)] })
+  return { label, tooltip: label + '（ページ名を押すと目次）', layers }
 }
 
-const CALC_LAYOUT = {
-  label: '∑∫∈',
-  tooltip: '微積・ベクトル・集合と論理（◀ ▶ でページをめくる）',
-  layers: CALC_PAGES.map((page, k) => {
-    const n = CALC_PAGES.length
-    const id = (j: number) => `calc-${(j + n) % n}`
-    const rows: Partial<VirtualKeyboardKeycap>[][] = page.rows.map((r) => r.map((k) => ({ ...k })))
-    while (rows.length < 3) rows.push([])
-    rows.push([
-      { label: '◀', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k - 1)], tooltip: '前のページ' },
-      { label: `${page.title} ${k + 1}/${n}`, class: 'action small', width: 2, command: ['switchKeyboardLayer', id(k + 1)], tooltip: '次のページ' },
-      { label: '▶', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k + 1)], tooltip: '次のページ' },
-      { label: '[left]', width: 1 },
-      { label: '[right]', width: 1 },
-      { label: '[hide-keyboard]' },
-      { label: '[backspace]', width: 1 },
-    ])
-    return { id: id(k), rows }
-  }),
-}
-
-/**
- * 行列のタブ。横幅の狭い端末でもキーを読めるよう、雛形・演算・ベクトルを
- * 1 ページずつに分け、各行を最大 5 キーにする。
- */
+const SPECIAL_LAYOUT = pagedLayout('special', '特殊', SPECIAL_PAGES.map(({ title, keys }) => {
+  const rows: KeyboardRow[] = []
+  for (let r = 0; r < keys.length; r += 5) rows.push(keys.slice(r, r + 5))
+  return { title, rows }
+}))
+const CALC_LAYOUT = pagedLayout('calc', '∑∫∈', CALC_PAGES)
 const MATRIX_TITLES = ['雛形', '演算', 'ベクトル']
-const MATRIX_LAYOUT = {
-  label: '行列',
-  tooltip: '行列・ベクトル（◀ ▶ で雛形・演算・ベクトルを切り替える）',
-  layers: MATRIX_ROWS.map((page, k) => {
-    const n = MATRIX_ROWS.length
-    const id = (j: number) => `matrix-${(j + n) % n}`
-    const keys = page.map((key) => ({ ...key }) as Partial<VirtualKeyboardKeycap>)
-    const split = Math.ceil(keys.length / 2)
-    const rows: Partial<VirtualKeyboardKeycap>[][] = [keys.slice(0, split), keys.slice(split)]
-    while (rows.length < 3) rows.push([])
-    rows.push([
-      { label: '◀', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k - 1)], tooltip: '前のページ' },
-      { label: `${MATRIX_TITLES[k]} ${k + 1}/${n}`, class: 'action small', width: 2, command: ['switchKeyboardLayer', id(k + 1)], tooltip: '次のページ' },
-      { label: '▶', class: 'action', width: 1, command: ['switchKeyboardLayer', id(k + 1)], tooltip: '次のページ' },
-      { label: '[left]', width: 1 },
-      { label: '[right]', width: 1 },
-      { label: '[hide-keyboard]' },
-      { label: '[backspace]', width: 1 },
-    ])
-    return { id: id(k), rows }
-  }),
-}
+const MATRIX_LAYOUT = pagedLayout('matrix', '行列', MATRIX_ROWS.map((keys, k) => {
+  const split = Math.ceil(keys.length / 2)
+  return { title: MATRIX_TITLES[k], rows: [keys.slice(0, split), keys.slice(split)] }
+}))
 
 /** abc タブのキー（keyboardSymbols.ts の書き方 → MathLive のキー） */
 function symbolKey(k: SymbolKey): Partial<VirtualKeyboardKeycap> {
@@ -576,12 +563,16 @@ function setupKeyTips() {
     true,
   )
   const release = (e: PointerEvent) => {
+    const panel = variantPanel()
+    // 候補から元のキーへ戻ると MathLive の pointerenter で再び押下状態になる。
+    // そのまま離しても通常のキーを誤入力しないようにし、候補の確定と後始末は通す。
+    if (panel && e.target instanceof Element) {
+      e.target.closest('.MLK__row > .is-pressed')?.classList.remove('is-pressed')
+    }
     if (e.pointerType === 'mouse') return
     clearTimeout(timer)
     start = null
     // 候補の欄が出ている（別の候補のあるキーの長押し）: 指を離した所の候補を入力する。候補の外で離したら何も入れない
-    // （どちらも MathLive に任せるので、ここで止めない）
-    const panel = variantPanel()
     if (panel) {
       const under = document.elementFromPoint(e.clientX, e.clientY)?.closest('.MLK__variant-panel .item')
       if (e.type === 'pointerup' && under && e.target !== under && !under.contains(e.target as Node)) {
@@ -625,7 +616,7 @@ function variablesLayout(dims: number) {
   const rows: (string | Partial<VirtualKeyboardKeycap>)[][] = [
       coords,
       [
-        { latex: 't', tooltip: '媒介変数 t（曲線）' },
+        { latex: 't', tooltip: '媒介変数 t（長押しで u・v・w・t₁・t₂）', variants: ['u', 'v', 'w', 't_1', 't_2'] },
         { latex: 'u', tooltip: '媒介変数 u（曲面）' },
         { latex: 'v', tooltip: '媒介変数 v（曲面）' },
         '[separator-5]',
@@ -655,7 +646,7 @@ function variablesLayout(dims: number) {
         '[hide-keyboard]',
         { label: '[return]', width: 1 },
         '[separator-5]',
-        { latex: '+', tooltip: '足し算' },
+        { latex: '+', tooltip: '足し算（長押しで ±）', variants: ['\\pm'] },
         { latex: '-', tooltip: '引き算・マイナス' },
         { latex: '\\cdot', label: '×', tooltip: '掛け算' },
         { label: '[backspace]', width: 1 },
@@ -716,7 +707,7 @@ function numericLayout() {
       { latex: 'y', tooltip: '座標 y' },
       { latex: 'z', tooltip: '座標 z' },
       { latex: 'w', tooltip: '4次元目の座標 w（5次元目からは w₂, w₃, …。「変数」のタブにある）' },
-      { latex: 't', tooltip: '媒介変数 t（曲線）' },
+      { latex: 't', tooltip: '媒介変数 t（長押しで u・v・w・t₁・t₂）', variants: ['u', 'v', 'w', 't_1', 't_2'] },
       { latex: 'u', tooltip: '媒介変数 u（曲面）' },
       { latex: 'v', tooltip: '媒介変数 v（曲面）' },
       '[separator-5]',
@@ -734,7 +725,7 @@ function numericLayout() {
       ] },
       { latex: ')', tooltip: '右かっこ（長押しで } ]）', variants: [{ latex: '\\}', label: '}' }, { latex: ']', label: ']' }] },
       { latex: ',', tooltip: 'カンマ（引数・成分の区切り）' },
-      { latex: '\\pi', tooltip: '円周率 π' },
+      { latex: '\\pi', tooltip: '円周率 π（長押しで e・i・∞・φ・r）', variants: ['e', { label: 'i', latex: '\\imaginaryI' }, '\\infty', '\\varphi', 'r'] },
       { latex: '\\imaginaryI', label: 'i', tooltip: '虚数単位 i' },
       { latex: 'e', tooltip: 'ネイピア数 e' },
       {
@@ -754,7 +745,7 @@ function numericLayout() {
       { latex: '\\cdot', label: '×', tooltip: '掛け算（長押しで外積 ×）', variants: ['\\times'] },
     ],
     [
-      { latex: '#@^{2}', label: 'x²', tooltip: '2乗' },
+      { latex: '#@^{2}', label: 'x²', tooltip: '2乗（長押しで 3 乗・逆数・添字）', variants: [{ label: 'x³', insert: '#@^{3}' }, { label: 'x⁻¹', insert: '#@^{-1}' }, { label: 'x₂', insert: '#@_{#?}' }] },
       { latex: '#@^{#?}', label: 'xⁿ', tooltip: 'べき乗（長押しで階乗 !）', variants: ['!'] },
       { latex: '\\sqrt{#0}', label: '√', tooltip: '平方根（長押しで立方根 ∛・n 乗根。奇数乗根は負の数でも実数の根）', variants: ['\\sqrt[3]{#0}', '\\sqrt[#?]{#0}'] },
       { latex: '\\left|#0\\right|', label: '|x|', tooltip: '絶対値' },
@@ -781,22 +772,31 @@ function numericLayout() {
     [
       { label: '[left]', width: 1 },
       { label: '[right]', width: 1 },
-      '[hide-keyboard]',
+      { label: '[hide-keyboard]', width: 1 },
       { label: '[return]', width: 1 },
       '[separator-5]',
       '0',
       { latex: '.', tooltip: '小数点' },
-      { latex: '+', tooltip: '足し算' },
+      { latex: '+', tooltip: '足し算（長押しで ±）', variants: ['\\pm'] },
       { label: '[backspace]', width: 1 },
     ],
   ]
   const base = { label: '123', tooltip: '数字と記号' }
-  if (!compactNumeric.matches) return { ...base, rows }
-
-  const [symbols, ...numberRows] = rows.map((row) => {
+  const parameters = ['a', 'b', 'c', 'n']
+  const splitRows = rows.map((row) => {
     const separator = row.indexOf('[separator-5]')
     return { left: row.slice(0, separator), right: row.slice(separator + 1) }
   })
+  if (!compactNumeric.matches) {
+    // 数字の列を揃え、区切りの左を全段 8 キーにする。
+    const wideRows = splitRows.map(({ left, right }, i) => {
+      const extra = i < parameters.length ? [parameters[i]] : quickFunctions()
+      return [...left, ...extra, '[separator-5]', ...right]
+    })
+    return { ...base, rows: wideRows }
+  }
+
+  const [symbols, ...numberRows] = splitRows
   const [coordinates, punctuation, powers, controls] = numberRows
   const pageKey = (label: string, layer: string): Partial<VirtualKeyboardKeycap> => ({
     label, class: 'action small', width: 2, command: ['switchKeyboardLayer', layer],
@@ -812,7 +812,7 @@ function numericLayout() {
           [...powers.left.slice(0, 3), powers.left[4], ...powers.right],
           [...controls.left, ...controls.right],
           [
-            ...symbols.left.slice(0, 4), powers.left[3], symbols.right[1],
+            ...quickFunctions(), powers.left[3], symbols.right[1],
             pageKey('記号へ ▶', 'numeric-symbols'),
           ],
         ],
@@ -822,11 +822,10 @@ function numericLayout() {
         rows: [
           symbols.left,
           [...symbols.right, coordinates.left[3], ...coordinates.left.slice(5)],
-          [...punctuation.left.slice(4), powers.left[3], ...powers.left.slice(5), ...controls.right.slice(-1)],
-          [...controls.left, punctuation.left[0], punctuation.left[1], punctuation.left[2], powers.left[4]],
+          [...punctuation.left.slice(4), powers.left[3], ...powers.left.slice(5), powers.left[4]],
+          [...controls.left, punctuation.left[0], punctuation.left[1], punctuation.left[2], controls.right[3]],
           [
-            fn('sin', '正弦'), fn('cos', '余弦'), fn('tan', '正接'),
-            fn('log', '常用対数（底 10）'), fn('ln', '自然対数（底 e）'), fn('exp', '指数関数 eˣ'),
+            ...parameters, fn('ln', '自然対数（底 e）'), fn('exp', '指数関数 eˣ'),
             pageKey('◀ 数字へ', 'numeric-basic'),
           ],
         ],
@@ -843,7 +842,7 @@ function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layout
       label: 'f(x)',
       tooltip: '関数',
       rows: [
-        [fn('sin', '正弦'), fn('cos', '余弦'), fn('tan', '正接'), fn('sinh', '双曲線正弦'), fn('cosh', '双曲線余弦'), fn('tanh', '双曲線正接')],
+        [...trigFunctions(), fn('sinh', '双曲線正弦'), fn('cosh', '双曲線余弦'), fn('tanh', '双曲線正接')],
         [fn('arcsin', '逆正弦'), fn('arccos', '逆余弦'), fn('arctan', '逆正接'), fn('exp', '指数関数 eˣ'), fn('ln', '自然対数（底 e）'), fn('log', '常用対数（底 10）')],
         [
           fn('floor', '床関数（小数点以下を切り下げ）', { operator: true }),
@@ -888,7 +887,9 @@ function keyboardLayouts(dims: number): typeof window.mathVirtualKeyboard.layout
     ...rows.slice(0, -1),
     ...Array.from({ length: rowCount - rows.length }, () => []),
     ...rows.slice(-1),
-  ]
+  ].map(row => row.map(key => typeof key !== 'string' && key.variants
+    ? { ...key, class: ((key.class ?? '') + ' has-variants').trim() }
+    : key))
   return layouts.map((layout) => {
     if (layout.layers) {
       return { ...layout, layers: layout.layers.map((layer) => ({ ...layer, rows: padRows(layer.rows) })) }

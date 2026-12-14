@@ -104,12 +104,12 @@
     opened = open ? [...opened, title] : opened.filter(t => t !== title)
     try { localStorage.setItem(openKey, JSON.stringify(opened)) } catch { /* この画面だけで保持 */ }
   }
-  const mine = $derived(entries.filter(e => !category && matches(query, e.label, personal)))
+  const mine = $derived(entries.filter(e => !category && matches(query, e.label, personal, 'items' in e ? e.items : [])))
   const groups = $derived(SAMPLE_GROUPS
     .filter(group => !category || group.title === category)
     .map(({ title, field, samples }) => ({
       title, field,
-      samples: samples.filter(sample => matches(query, sample.label, field + ' ' + title)),
+      samples: samples.filter(sample => matches(query, sample.label, field + ' ' + title, sample.items)),
     }))
     .filter(group => group.samples.length))
   const visibleFields = $derived([...new Set(groups.map(g => g.field))].map(field => {
@@ -128,7 +128,7 @@
       <svg aria-hidden="true" viewBox="0 0 20 20">
         <circle cx="8" cy="8" r="5.5" /><path d="m12 12 5 5" />
       </svg>
-      <input type="search" bind:value={query} oninput={showFirst} placeholder="サンプルを検索" aria-label="サンプルを検索" />
+      <input type="search" bind:value={query} oninput={showFirst} placeholder="名前・式で検索" aria-label="サンプルを検索" />
     </label>
     <select bind:value={category} onchange={showFirst} aria-label="分野で絞り込む">
       <option value="">全分野</option>

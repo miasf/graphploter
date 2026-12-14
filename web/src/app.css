@@ -141,6 +141,7 @@ body {
 }
 
 #math-keyboard .MLK__row > div:not(.separator) {
+  align-items: center;
   min-width: 0;
   flex-direction: row;
   justify-content: center;
@@ -162,6 +163,16 @@ body {
     --keycap-font-size: clamp(16px, 4.6vw, 20px);
   }
 
+  /* 数字と記号の両ページで、左右の空きをタップ領域に使う。 */
+  #math-keyboard :is(#numeric-basic, #numeric-symbols) .MLK__row > div {
+    flex: 1 1 0;
+  }
+
+  #math-keyboard :is(#numeric-basic, #numeric-symbols) .MLK__row > .w20 {
+    flex-grow: 2;
+    min-width: 64px;
+  }
+
   #math-keyboard .MLK__plate {
     padding-inline: 0;
   }
@@ -178,7 +189,7 @@ body {
 
   #math-keyboard .MLK__toolbar > div > div {
     flex: 0 0 auto;
-    padding-inline: 7px;
+    padding-inline: clamp(4px, 6vw - 15px, 7px);
   }
 }
 
@@ -230,3 +241,17 @@ body {
   display: none;
 }
 
+/* 長押しで別の記号を選べるキー。キーの中心は動かさない。 */
+#math-keyboard .MLK__row > .has-variants::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  border-top: 6px solid var(--accent);
+  border-left: 6px solid transparent;
+  pointer-events: none;
+}
+
+#math-keyboard .MLK__variant-panel .item.small {
+  font-size: 14px;
+}

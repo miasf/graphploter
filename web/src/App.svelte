@@ -10229,7 +10229,7 @@
                 floor ceil round sign Re Im conj arg、2つの引数: mod min max nCr nPr、整数の関数: gcd lcm totient（オイラーの φ）modinv（合同式の逆元）stirling（第 2 種スターリング数）isprime（素数なら 1）、階乗: <code>n!</code>
               </li>
               <li>
-                特殊関数（すべて複素数で使えます。数式キーボードの「特殊」タブに全部あり、◀ ▶ でページをめくれます）
+                特殊関数（すべて複素数で使えます。数式キーボードの「特殊」タブに全部あり、◀ ▶ でページをめくれます。「特殊」「∑∫∈」「行列」「abc」はページ名を押すと目次が開きます）
                 <ul>
                   <li>ガンマ系: gamma(z)（Γ）, gamma(a, z)（上側不完全）, gammaP(a, z), gammaQ(a, z), loggamma, beta(a, b), beta(z, a, b), betaRegularized(z, a, b), digamma（psi, ψ）, polygamma(n, z), pochhammer(a, n), binomial(n, k)</li>
                   <li>ゼータ系: zeta(s)（ζ）, zeta(s, a)（フルヴィッツ）, polylog(s, z)（Li）, dirichletEta(s)</li>
@@ -10246,7 +10246,7 @@
                 入力欄は数式の見た目のまま編集できます。<code>/</code> で分数、<code>^</code> でべき乗、<code>pi</code> →
                 π、<code>sqrt</code> → √ に自動で変わります
               </li>
-              <li>入力欄に入ると数式用のキーボードが出ます（123 / f(x) / 特殊 / abc のタブで切り替え）。キーにカーソルを当てる（スマホでは長押しする）と、そのキーの名前が出ます</li>
+              <li>入力欄に入ると数式用のキーボードが出ます。右上に三角があるキーは、長押しして候補まで指を滑らせ、離すと入力できます（例：＝ で不等号、sin で arcsin・sinh、π で e・i・∞）。キーの名前はマウスを重ねるか長押しで確認できます</li>
               <li>
                 4次元以上: 「次元」を増やすと座標 w、w₂、w₃… が使えます（4次元目が w、5次元目が w₂。w₁ と書くと w と同じ）。
                 表示する3つの座標を選び、残りはスライダーで固定した断面を描きます
