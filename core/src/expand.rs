@@ -3813,7 +3813,7 @@ impl<'a> Expander<'a> {
                 return result.map(done);
             }
             if let Some(result) = self.nest_limit(&body, &local, var, graph) {
-                return result.map(done);
+                return result;
             }
         }
         let expanded = self.limit_body(&body);
@@ -3954,29 +3954,18 @@ impl<'a> Expander<'a> {
     /// 入れ子の … を書き直した数列の極限（`@seqlim(m, ∞) #nest(m, 文脈, 種, 前置き, 確かめ)`。文書 19 の EL3）: 文脈・種・前置きを
     /// 命令列にして [`crate::nest::Nest`] で $m$ 段の打ち切りの値を計算し、数列の極限の判定に渡す。
     /// 種に単位元の無い入れ子（確かめが 1。`\cos(\cos(\cdots))`）は、値が出たら種 1, −1, 2 でも調べ、値が変われば読み方の行に知らせる（D11）。
+    /// 座標を使う入れ子（$x^{x^{\cdots}}$。EL4）は、点ごとの極限の節（中身は展開した `#nest`。段 m を選んだ行（D13）は段の数が数）。
     /// 中身が `#nest` でなければ None
-    fn nest_limit(
-        &mut self,
-        body: &Expr,
-        local: &str,
-        var: &str,
-        graph: bool,
-    ) -> Option<Result<(Option<crate::limit::Graph>, crate::limit::Report), String>> {
+    fn nest_limit(&mut self, body: &Expr, local: &str, var: &str, graph: bool) -> Option<Result<LimitForm, String>> {
         let Expr::Op { op, args } = body else { return None };
         let [Expr::Var(m), context, seed, prefix, Expr::Num(check)] = args.as_slice() else { return None };
         if op != crate::nest::OP || m != local {
             return None;
         }
-        Some(self.nest_report([context, seed, prefix], *check != 0.0, var, graph))
+        Some(self.nest_report([context, seed, prefix], *check != 0.0, (local, var), graph))
     }
 
-    fn nest_report(
-        &mut self,
-        parts: [&Expr; 3],
-        check: bool,
-        var: &str,
-        graph: bool,
-    ) -> Result<(Option<crate::limit::Graph>, crate::limit::Report), String> {
+    fn nest_report(&mut self, parts: [&Expr; 3], check: bool, (local, var): (&str, &str), graph: bool) -> Result<LimitForm, String> {
         use crate::eval::Program;
         use crate::nest::{Nest, HOLE, INDEX};
         let stack_len = self.stack.len();
@@ -3988,10 +3977,19 @@ impl<'a> Expander<'a> {
         let (context, seed, prefix) = (context?, seed?, prefix?);
         let mut names = Vec::new();
         for e in [&context, &seed, &prefix] {
-            e.collect_vars(&mut names);
+            for n in self.free_names(e, "") {
+                if n != HOLE && n != INDEX && !names.contains(&n) {
+                    names.push(n);
+                }
+            }
         }
-        if names.iter().any(|n| n != HOLE && n != INDEX && !self.params.contains_key(n)) {
-            return Err(NEST_COORDINATES.into());
+        // 座標を使う入れ子（EL4）: 点ごとの極限の節にする（`eval.rs` が座標ごとの入れ子の命令にする）
+        if !names.is_empty() {
+            let m = crate::nest::stage().map_or_else(|| Expr::Var(local.to_string()), Expr::Num);
+            let body = Expr::Op { op: crate::nest::OP.into(), args: vec![m, context, seed, prefix, Expr::Num(f64::from(u8::from(check)))] };
+            let args = vec![Expr::Num(f64::INFINITY), Expr::Num(0.0), Expr::Num(1.0), Expr::Num(1.0)];
+            let node = Expr::Binder { op: crate::pointwise::OP.into(), var: local.to_string(), args, body: Box::new(body) };
+            return Ok(LimitForm::Pointwise(node, names));
         }
         let step = Program::compile_with(&context, &[HOLE, INDEX], self.params)?;
         let start = Program::compile_with(&seed, &[INDEX], self.params)?;
@@ -4023,7 +4021,7 @@ impl<'a> Expander<'a> {
                 }
             }
         }
-        Ok(result)
+        Ok(LimitForm::Report(result.0, result.1))
     }
 
     /// 1 行に $\sum_{k=a}^{\infty}$ か広義積分だけを書き、値が出なかった行（文書 2 の X3）: 部分和 $S_n$・$F(R)$ の極限として調べる。

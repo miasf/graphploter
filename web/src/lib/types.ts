@@ -712,6 +712,10 @@ export interface PlotItem extends PlotStyle {
   dimensionNote?: string
   /** 最後の結果の「…」の略記の読み方の文（LaTeX。MeshData.reading。説明の行に「読み方: …」。文書 19 の D7。保存しない） */
   ellipsisReading?: string
+  /** 座標を使う入れ子の … の行を、極限でなく m 段で打ち切った値で描く（⚙ の「段 m」。文書 19 の D13。無ければ極限）。保存する */
+  nestStage?: number
+  /** 最後の結果が座標を使う入れ子の … の行だったか（⚙ に段 m を出す。保存しない） */
+  nestStageAvailable?: boolean
   /** 2D の領域の行で、内部・境界・外部を塗り分けるか（文書 11 の PT0・D11。無ければしない） */
   setPaint?: boolean
   /** 最後の結果の、集合の境界の数（MeshData.setInfo。[[`setText`]] で文にする。2D の領域でなければ無し。保存しない） */
@@ -1256,6 +1260,8 @@ export interface MeshData {
   dimensionNote?: string
   /** 「…」の略記の読み方の文（LaTeX。計算エンジンの ellipsis_reading。文書 19 の D7）。無ければ省略 */
   reading?: string
+  /** 座標を使う入れ子の … の行か（式の ⚙ に「段 m」を出す。文書 19 の EL4・D13） */
+  nestStageAvailable?: boolean
   /** IFS の点ごとの色の位置（0〜1。点の並びと同じ順。文書 3 の F8。計算エンジンの ifs_shades） */
   ifsShade?: Float32Array
   /** 2D 表示で結び目の図にできる行か（式の ⚙ に「結び目の図」を出す。文書 1 の U4） */
@@ -1583,6 +1589,8 @@ export interface PlotRequest {
   relationCounts?: { mode: number; px: [number, number] }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
+  /** 座標を使う入れ子の … の行を描く段 m（文書 19 の D13。無ければ極限） */
+  nestStage?: number
   /** 線形写像の行（文書 14 の LX1）の格子の間隔（2D の方眼の間隔。3D・方眼が無ければ 1）と「順に写す」（LX7）。無ければ間隔 1 */
   linear?: { step: number; staged: boolean }
   /**

@@ -277,6 +277,12 @@
     onPlayConformal?: () => void
     /** 写像の行の移行を再生中か */
     playingConformal?: boolean
+    /** 座標を使う入れ子の … の段 m を変えたとき（文書 19 の D13。undefined なら極限） */
+    onNestStage?: (m: number | undefined) => void
+    /** 段 m を 1 つずつ増やす再生・停止 */
+    onPlayNestStage?: () => void
+    /** 段 m を再生中か */
+    playingNestStage?: boolean
     /** 線形写像の行（文書 14 の LX1）の移行 s を変えたとき（計算し直さない） */
     onLinearMorph?: (s: number) => void
     /** 線形写像の行の移行の再生・停止 */
@@ -518,6 +524,9 @@
     onConformalMorph,
     onPlayConformal,
     playingConformal = false,
+    onNestStage,
+    onPlayNestStage,
+    playingNestStage = false,
     onLinearMorph,
     onPlayLinear,
     playingLinear = false,
@@ -916,6 +925,8 @@
   const subscriptDigits = (k: number) => String(k).replace(/[0-9-]/g, (d) => (d === '-' ? '₋' : '₀₁₂₃₄₅₆₇₈₉'[Number(d)]))
   const iterateMotion = $derived(/^反復の写像/.test(item.kind ?? '') || (item.fractal?.motion === true && /^(脱出時間|ニュートン法|収束)/.test(item.kind ?? '')))
   // 軌跡の行（文書 6 の L2）は、範囲を引数で書くと範囲の欄（params）が無いが、曲線
+  /** 入れ子の段 m のスライダーの右端（文書 19 の D13。数の欄には上限なし。それより大きい段ではスライダーの右端をその段に） */
+  const NEST_STAGE_SLIDER = 20
   const isCurve = $derived(item.params.length === 1 || isComplexPoint || isRealPoint || isEdges || isConformal || isLinear || /^(軌跡|包絡線)/.test(item.kind ?? ''))
   /** 媒介変数表示の曲面・立体（格子線を媒介変数に沿って引く） */
   const isSurface = $derived(item.params.length >= 2 && !isEdges && !isConformal)
@@ -2996,6 +3007,47 @@
               <input type="checkbox" checked={sliceGraphAvailable} onchange={(e) => onSliceGraph(e.currentTarget.checked)} />
               断面の積分のグラフ（断面の上の積分 A を、断面の位置のグラフにして式の下に出す。2D で断面を見ているとき）
             </label>
+          {/if}
+          <!-- 入れ子の … の段 m（文書 19 の D13）: 押しても行は出入りしない（極限のときはスライダーと数の欄を灰色にするだけ。docs/ui-layout.md） -->
+          {#if onNestStage && (item.nestStageAvailable || item.nestStage !== undefined)}
+            <div class="nest-stage" role="group" aria-label="入れ子の段 m">
+              <label class="check">
+                <input type="checkbox" checked={item.nestStage !== undefined} onchange={(e) => onNestStage(e.currentTarget.checked ? 1 : undefined)} />
+                段 m で打ち切る
+              </label>
+              <span class="nest-stage-row">
+                <input
+                  type="range"
+                  min="0"
+                  max={Math.max(NEST_STAGE_SLIDER, item.nestStage ?? 0)}
+                  step="1"
+                  value={item.nestStage ?? 1}
+                  disabled={item.nestStage === undefined}
+                  aria-label="段 m"
+                  oninput={(e) => onNestStage(e.currentTarget.valueAsNumber)}
+                />
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={item.nestStage ?? ''}
+                  placeholder="極限"
+                  aria-label="段 m（0 以上の整数。空なら極限）"
+                  onchange={(e) => {
+                    const n = e.currentTarget.valueAsNumber
+                    onNestStage(Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined)
+                  }}
+                />
+                <button
+                  class="sweep-play"
+                  class:on={playingNestStage}
+                  onclick={() => onPlayNestStage?.()}
+                  aria-label={playingNestStage ? '止める' : '段を 1 つずつ増やす'}
+                  title={playingNestStage ? '止める' : '段を 1 つずつ増やす'}>{playingNestStage ? '❚❚' : '▶'}</button
+                >
+              </span>
+            </div>
+            <p class="hint">極限の代わりに、種から m 段で打ち切った値を描きます（x の塔なら m = 1, 2, 3 で x, x^x, x^(x^x)）。▶ で段を 1 つずつ増やし、曲線が極限に近づく様子を見られます</p>
           {/if}
           <!-- 押しても位置が動かないように、曲線・面で同じ「色」のすぐ下（押すと面 ⇄ 複素平面の点で下の項目が入れ替わる） -->
           {#if onComplexEval && showComplexEval}
@@ -5691,6 +5743,24 @@
     background: #2d70b3;
     border-color: #2d70b3;
     color: #fff;
+  }
+  /* 入れ子の … の段 m（文書 19 の D13）: チェック・スライダー・数・▶ を 1 行に */
+  .nest-stage {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+  }
+  .nest-stage-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .nest-stage-row input[type='range'] {
+    width: 120px;
+  }
+  .nest-stage-row input[type='number'] {
+    width: 5em;
   }
   .integral-value {
     font-size: 12px;

@@ -716,19 +716,33 @@ pub(crate) const POINTWISE_FIRST: usize = 4_096;
 /// 出なければ [`POINTWISE_LAST`] まで調べ直す。それでも判定できず、$\lvert a_n\rvert$ が限りなく大きくなる（符号が入れ替わる
 /// $(-2)^n$。同じ符号の $2^n$ は ∞ と判定される）なら、有限の極限は無い（振動）
 pub(crate) fn pointwise_sequence(sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64) -> Result<Report, String> {
+    pointwise_sequence_to(sample, start, POINTWISE_LAST)
+}
+
+/// [`pointwise_sequence`] の、調べ直す添字の上限を `last` にしたもの（入れ子の … の点。文書 19 の EL4）
+pub(crate) fn pointwise_sequence_to(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, last: usize,
+) -> Result<Report, String> {
     let (_, first) = sequence_through(sample, "", false, start, POINTWISE_FIRST, false)?;
     if matches!(first.outcome(), Outcome::Finite(_)) {
         return Ok(first);
     }
-    let (_, mut report) = sequence_through(sample, "", false, start, POINTWISE_LAST, false)?;
+    let (_, mut report) = sequence_through(sample, "", false, start, last, false)?;
     if report.outcome() == Outcome::Unknown {
-        let [indices, shifted, ..] = sequence_inputs(start, POINTWISE_LAST);
+        let [indices, shifted, ..] = sequence_inputs(start, last);
         let mut size = |xs: &[f64]| -> Result<Vec<f64>, String> { Ok(sample(xs)?.into_iter().map(f64::abs).collect()) };
         if growing(&size(&indices)?, 1e6).is_some() && growing(&size(&shifted)?, 1e6).is_some() {
             report.right = Behavior::Oscillates;
         }
     }
     Ok(report)
+}
+
+/// 点ごとの数列の極限の、添字 `last` までだけの判定（調べ直さない。入れ子の … の点。文書 19 の EL4）
+pub(crate) fn pointwise_sequence_upto(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>, start: f64, last: usize,
+) -> Result<Report, String> {
+    Ok(sequence_through(sample, "", false, start, last, false)?.1)
 }
 
 fn sequence_through(

@@ -1139,6 +1139,17 @@ impl Program {
         self.code.ops.iter().map(|op| if let Op::Limit(_, args) = op { args.len() } else { 0 }).max().unwrap_or(0)
     }
 
+    /// 座標を使う入れ子の … の点ごとの極限の命令（文書 19 の EL4）を含むか（説明の範囲の文と点線の枝を作る）
+    pub fn pointwise_nest(&self) -> bool {
+        self.code.ops.iter().any(|op| matches!(op, Op::Limit(l, _) if l.is_nest()))
+    }
+
+    /// 入れ子の … の点ごとの極限の命令の鍵（[`Program::pointwise_nest`]。命令ごとの鍵をつないだもの）
+    pub fn pointwise_nest_key(&self) -> String {
+        let keys: Vec<&str> = self.code.ops.iter().filter_map(|op| if let Op::Limit(l, _) = op { l.is_nest().then(|| l.nest_key()) } else { None }).collect();
+        keys.join("\n")
+    }
+
     /// 点ごとの多変数の極限の命令（文書 2 の X0・X7 の 5）を含むか（1 点ごとの計算が重いので、曲面の格子を粗くする）
     pub fn pointwise_multi(&self) -> bool {
         self.code.ops.iter().any(|op| matches!(op, Op::Limit(l, _) if l.is_multi()))
@@ -1520,10 +1531,38 @@ impl Compiler<'_> {
             &renamed
         };
         let target = Program::compile_with(target, &coords, self.params)?;
+        let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
+        // 座標を使う入れ子の …（文書 19 の EL4。`expand.rs` の `nest_report`）: 文脈・種・前置きを、座標の後ろに穴・番号を並べた式にする。
+        // 段の数が数なら（D13 の段 m）、その段で打ち切った値
+        if let Expr::Op { op, args } = body {
+            if op == crate::nest::OP {
+                use crate::nest::{Nest, HOLE, INDEX};
+                let [m, context, seed, prefix, _] = args.as_slice() else { return Err("内部エラー: 入れ子の形".into()) };
+                let with = |more: &[&'static str]| -> Vec<&str> { coords.iter().copied().chain(more.iter().copied()).collect() };
+                let step = Program::compile_with(context, &with(&[HOLE, INDEX]), self.params)?;
+                let start = Program::compile_with(seed, &with(&[INDEX]), self.params)?;
+                let outer = match prefix {
+                    Expr::Var(v) if v == HOLE => None,
+                    _ => Some(Program::compile_with(prefix, &with(&[HOLE]), self.params)?),
+                };
+                // 鍵: 展開した入れ子の式・座標の名前と、使ったパラメータの値（同じ式なら、詰めた境目を使い回す）
+                let mut used: Vec<String> = [&step, &start].into_iter().chain(outer.as_ref()).flat_map(|p| p.used_params().to_vec()).collect();
+                used.sort();
+                used.dedup();
+                let values: Vec<String> = used.iter().map(|n| format!("{n}={:?}", self.params.get(n))).collect();
+                let key = format!("{args:?}|{coords:?}|{}", values.join(","));
+                let nest = Nest::new(step, start, outer, context.uses_var(INDEX) || seed.uses_var(INDEX));
+                let stage = match m {
+                    Expr::Num(m) => Some(*m),
+                    _ => None,
+                };
+                let limit = crate::pointwise::PointwiseLimit::new_nest(nest, target, stage, key);
+                return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
+            }
+        }
         let mut inner_vars = coords.clone();
         inner_vars.push(&fresh);
         let body = Program::compile_with(body, &inner_vars, self.params)?;
-        let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
         let limit = crate::pointwise::PointwiseLimit::new(body, target, *side as i8, *sequence != 0.0, *start);
         Ok(self.b.push(Op::Limit(Arc::new(limit), ids)))
     }

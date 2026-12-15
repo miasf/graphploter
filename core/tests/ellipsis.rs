@@ -526,9 +526,9 @@ fn el3_errors() {
     // 周期が 1 回しか書かれていない
     assert!(error_of("sqrt(2+…)").contains("もう 1 段"));
     assert!(error_of("2^(…)").contains("もう 1 段"));
-    // 座標を含む入れ子は EL4（パラメータなら値が出る）
-    assert!(error_of("x^(x^(x^(…)))").contains("座標を含む入れ子"));
-    assert!(error_of("cos cos …x").contains("座標を含む入れ子"));
+    // 座標を含む入れ子は点ごとの極限の曲線（EL4。パラメータなら値が出る）
+    assert!(run("x^(x^(x^(…)))", "", &[]).unwrap().kind().contains("点ごとの極限"));
+    assert!(run("cos cos …x", "", &[]).unwrap().kind().contains("点ごとの極限"));
     let p = limit_panel("a^(a^(a^(…)))", "", &[("a", 1.2)]);
     assert!((p[7] - 1.257734541376526).abs() < 1e-12, "{p:?}");
 }
@@ -631,25 +631,158 @@ fn el3_constant_line_is_fast() {
 
 // ---------------------------------------------------------------- EL4: x の関数として
 
+/// 2D 表示（横・縦とも範囲 [lo, hi]）で描く。`flags` は `lib.rs` の FLAG_*（1 は再生・ドラッグ中）
+fn run_2d(src: &str, (lo, hi): (f64, f64), flags: u32) -> MeshResult {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions("");
+    plot(
+        src, &[lo, hi, lo, hi, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+        &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, flags,
+    )
+    .unwrap_or_else(|_| panic!("{src} が描けない"))
+}
+
+/// 2D の陽関数の行の命令列（描くときと同じ）
+fn curve_program(src: &str) -> graph_core::eval::Program {
+    let _d = expand::install(expand::Defs::parse("", &Params::new()));
+    graph_core::equation::set_flat_view(true);
+    let p = graph_core::equation::compile_with(src, &Params::new(), &graph_core::equation::Space::standard());
+    graph_core::equation::set_flat_view(false);
+    match p {
+        Ok(graph_core::equation::Plot::Explicit { prog, .. }) => prog,
+        Ok(other) => panic!("{src}: {}", other.kind_label()),
+        Err(e) => panic!("{src}: {e}"),
+    }
+}
+
+/// 点 xs での曲線の値（実数でなければ NaN）
+fn curve_values(prog: &graph_core::eval::Program, xs: &[f64]) -> Vec<f64> {
+    let mut out = vec![num_complex::Complex64::default(); xs.len()];
+    prog.eval_batch(&[xs, &vec![0.0; xs.len()]], &mut out);
+    out.into_iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect()
+}
+
+/// 横 [lo, hi] を 400 等分した格子（2D の曲線の最初の 401 点と同じ並び）
+fn grid(lo: f64, hi: f64) -> Vec<f64> {
+    (0..=400).map(|k| lo + (hi - lo) * f64::from(k) / 400.0).collect()
+}
+
 #[test]
-#[ignore = "文書 19 の EL4"]
 fn el4_tower_in_x() {
     let defs = "T(x)=x^(x^(x^(…)))";
     for (x, want) in [(1.2, 1.257734541376526), (0.5, 0.6411857445049860), (0.1, 0.3990129782602521), (1.44, 2.393811748202946)] {
         near_with(defs, &format!("T({x})"), want, 1e-9);
     }
-    // 収束しない所は値を出さない（x = 0.05 は周期 2 の枝・x = 1.5 は +∞。枝の取り出し方は EL4 で決めて、ここを直す）
+    // 収束しない所は値を出さない（x = 0.05 は周期 2 の点線の枝。el4_branches_and_ranges）
     assert!(value_with(defs, "T(1.5)").is_err());
     assert!(value_with(defs, "T(0.05)").is_err());
+    // [0.07, 1.44] の格子で、閉じた形 −W(−ln x)/ln x と 10⁻⁸ 以内
+    let xs = grid(0.07, 1.44);
+    let tower = curve_values(&curve_program("y=x^(x^(x^(…)))"), &xs);
+    let closed = curve_values(&curve_program("y=-((lambertW(-ln(x)))/(ln(x)))"), &xs);
+    for ((x, a), b) in xs.iter().zip(tower).zip(closed) {
+        assert!((a - b).abs() <= 1e-8, "x = {x}: {a}（閉じた形 {b}）");
+    }
+}
+
+/// D12: 周期 2 の点は値の小さい順の 2 本の点線の枝、+∞ に発散する点は描かない。説明に収束する範囲（境目は 4 桁）
+#[test]
+fn el4_branches_and_ranges() {
+    let prog = curve_program("y=x^(x^(x^(…)))");
+    // 横 [0, 2] の格子（0.005 刻み。0.05 と 1.5 を含む）
+    let ts = grid(0.0, 2.0);
+    let s = graph_core::pointwise::nest_summary(&prog, &ts, "x", true);
+    let at = |x: f64| -> Vec<f64> {
+        let mut v: Vec<f64> = s.branches.iter().flatten().filter(|p| p[0] == x).map(|p| p[1]).collect();
+        v.sort_by(f64::total_cmp);
+        v
+    };
+    let b = at(0.05);
+    assert_eq!(b.len(), 2, "{b:?}");
+    assert!((b[0] - 0.1373593957379562).abs() < 1e-9 && (b[1] - 0.6626608389005485).abs() < 1e-9, "{b:?}");
+    // 収束する点・+∞ の点に枝は無く、+∞ の点は曲線も描かない
+    assert!(at(0.5).is_empty() && at(1.5).is_empty());
+    assert!(curve_values(&prog, &[1.5])[0].is_nan());
+    // 説明: 「0 < x < 0.06599 は 2 つの値を交互（点線）· 0.06599 ≤ x ≤ 1.4447 で収束 · x > 1.4447 は +∞ に発散」
+    let n = &s.note;
+    let number = |text: &str| text.replace('−', "-").parse::<f64>().unwrap_or_else(|_| panic!("{text}: {n}"));
+    let between = |a: &str, b: &str| -> String {
+        let i = n.find(a).unwrap_or_else(|| panic!("{a}: {n}")) + a.len();
+        let j = n[i..].find(b).unwrap_or_else(|| panic!("{b}: {n}")) + i;
+        n[i..j].to_string()
+    };
+    let low = number(&between("· ", " ≤ x ≤"));
+    let high = number(&between("≤ x ≤ ", " で収束"));
+    assert!((low - 0.06598803584531254).abs() <= 1e-5, "{n}");
+    assert!((high - 1.444667861009766).abs() <= 1e-4, "{n}");
+    assert!(n.contains("は 2 つの値を交互（点線）") && n.contains(&format!("x > {} は +∞ に発散", between("≤ x ≤ ", " で収束"))), "{n}");
+    // 画面と同じ入口: 説明に範囲、枝は式の色の点線（逆関数の枝と同じ欄。[最初の点, 点の数, 明暗 0, 破線 1]）
+    let mut m = run_2d("y=x^(x^(x^(…)))", (-3.0, 3.0), 0);
+    assert!(m.kind().contains("で収束") && m.kind().contains("値が実数にならない点"), "{}", m.kind());
+    assert!(m.nest_stage_available());
+    let parts = m.branch_parts();
+    assert!(!parts.is_empty() && parts.chunks(4).all(|p| p[2] == 0 && p[3] == 1), "{parts:?}");
+    assert!(!m.take_branch_lines().is_empty());
+    // 既定の表示 [-10, 10]: 負の整数の点（x = −1 は −1 に収束）で変わり目が増えても、正の側の範囲の文を出す
+    let wide = run_2d("y=x^(x^(x^(…)))", (-10.0, 10.0), 0);
+    // 0.05 刻みの格子で周期 2 の点は x = 0.05 の 1 点だけだが、範囲の境目なので外さない
+    assert!(
+        ["< x < 0.06599 は 2 つの値を交互", "0.06599 ≤ x ≤ 1.4447 で収束", "x > 1.4447 は +∞ に発散"].iter().all(|t| wide.kind().contains(t)),
+        "{}",
+        wide.kind()
+    );
+    // 座標を使わない入れ子の行は段 m を出さない
+    assert!(!run_2d("y=sqrt(2+ sqrt(2+…))", (-3.0, 3.0), 0).nest_stage_available());
 }
 
 #[test]
-#[ignore = "文書 19 の EL4"]
 fn el4_nested_root_in_x() {
     let defs = "S(x)=sqrt(x+ sqrt(x+…))";
     near_with(defs, "S(2)", 2.0, 1e-9);
     // 種 0 なので x = 0 は 0（閉じた形の 1 ではない）
     near_with(defs, "S(0)", 0.0, 1e-9);
+    // 曲線でも同じ（2D の行）。x < 0 の一部は実数にならない
+    let v = curve_values(&curve_program("y=sqrt(x+ sqrt(x+…))"), &[0.0, 2.0, 6.0]);
+    assert_eq!(v[..2], [0.0, 2.0]);
+    assert!((v[2] - 3.0).abs() < 1e-12, "{v:?}");
+}
+
+/// D13: ⚙ の段 m を選ぶと、極限でなく m 段で打ち切った値の曲線（種 1 から x, x^x, x^{x^x}, …）
+#[test]
+fn el4_stage_m() {
+    let xs = grid(0.05, 2.0);
+    let staged = {
+        let _stage = graph_core::nest::set_stage(Some(3.0));
+        curve_values(&curve_program("y=x^(x^(x^(…)))"), &xs)
+    };
+    for (x, v) in xs.iter().zip(&staged) {
+        let want = x.powf(x.powf(*x));
+        assert!((v - want).abs() <= 1e-12 * want, "x = {x}: {v}（x^x^x = {want}）");
+    }
+    // 段を外すと極限に戻る（x = 1.5 は描かない）
+    assert!(curve_values(&curve_program("y=x^(x^(x^(…)))"), &[1.5])[0].is_nan());
+    // 画面の入口: 次の plot の 1 回だけ効き、説明は「m 段で打ち切った値」
+    graph_core::ellipsis_style(3.0);
+    let m = run_2d("y=x^(x^(x^(…)))", (-3.0, 3.0), 0);
+    assert!(m.kind().contains("3 段で打ち切った値"), "{}", m.kind());
+    assert!(m.branch_parts().is_empty());
+    assert!(run_2d("y=x^(x^(x^(…)))", (-3.0, 3.0), 0).kind().contains("で収束"));
+}
+
+/// 時間（計画 EL4 の完了の条件）: 2D の 401 点の塔（境目の近くの遅い収束を含む）が 300 ms 以内（WASM の目安。ネイティブで確かめる）。
+/// 再生・ドラッグ中の 401 点だけの曲線で測る（止まった後の細分と境目を詰めるのは、今の点ごとの極限と同じく後から）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn el4_tower_curve_is_fast() {
+    for src in ["y=x^(x^(x^(…)))", "y=sqrt(x+ sqrt(x+…))", "y=cos cos …x", "y=sqrt(1+x sqrt(1+(x+1) sqrt(1+(x+2) sqrt(1+…))))"] {
+        let mut best = f64::INFINITY;
+        for k in 0..3 {
+            let t = std::time::Instant::now();
+            run_2d(src, (-3.0 + 0.01 * f64::from(k), 3.0), 1);
+            best = best.min(t.elapsed().as_secs_f64());
+        }
+        assert!(best < 0.3, "{src}: {:.1} ms", best * 1e3);
+    }
 }
 
 // ---------------------------------------------------------------- EL5: 入れ子の厳密値
@@ -974,4 +1107,5 @@ fn el15_oscillating_complex_product() {
     let p = limit_panel("@prod(k,1,∞) (1+((i)/(k)))", "", &[]);
     assert_eq!(p[4], 3.0, "{p:?}");
 }
+
 

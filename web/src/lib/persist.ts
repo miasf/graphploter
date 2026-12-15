@@ -81,6 +81,8 @@ export interface SavedItem {
   multiplicity?: MultiplicityOptions
   /** 逆関数の枝（文書 13 の MP1。古い保存データには無い。無ければ切） */
   inverseBranches?: boolean
+  /** 座標を使う入れ子の … を描く段 m（文書 19 の D13。古い保存データには無い。無ければ極限） */
+  nestStage?: number
   /** 凸か調べる（文書 13 の PO1。古い保存データには無い。無ければ切。反例の弦の印は保存しない） */
   convex?: boolean
   /**
