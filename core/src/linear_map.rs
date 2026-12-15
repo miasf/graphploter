@@ -2,7 +2,8 @@
 //!
 //! 行列の式から「鍵の行列」（$3 \times 3$ にそろえた行列。2.2）を作り、図と文に要る数
 //! （行列式・階数・種類の名前・固有値と固有ベクトル・特異値分解・核と像・途中で潰れる $s$）を 1 か所で求める。
-//! 図（部品）と記法 `\vec{x}\mapsto A\vec{x}` は LX1、合成の段への分け方は LX7、回転として動かす道は LX9
+//! 図（部品）と記法 `\vec{x}\mapsto A\vec{x}` は LX1、合成の段への分け方は LX7、回転として動かす道は LX9、
+//! $3 \times 3$ と正方でない $3 \times 2$・$2 \times 3$ の部品と文は LX6
 
 use crate::equation::{coord_name, det_text, equation_text, format_number, matrix_label, nice_vector, rank_note, vector_text};
 use crate::eval::Params;
@@ -315,7 +316,8 @@ pub fn from_expr(e: &Expr, params: &Params, staged: bool) -> Result<LinearMap, S
         return Err(format!("線形写像の図には行列を書いてください（{label} は行列ではありません）"));
     };
     crate::expand::note_names(&items);
-    if rows != cols || !(2..=3).contains(&rows) {
+    // 正方でない 3×2（平面を空間の中へ）・2×3（空間を平面へ）も描く（LX6・D9）。ほかの大きさは 2.1 の文
+    if !(2..=3).contains(&rows) || !(2..=3).contains(&cols) {
         return Err(format!("線形写像の図は 2×2・3×3 の行列で描けます（今は {rows}×{cols}）"));
     }
     let Some(a) = crate::expand::numbers(&items, params) else {
@@ -598,6 +600,9 @@ pub fn kind_text(a: &Analysis) -> String {
                 .collect();
             format!("対称（直交する向き {}）", parts.join("、"))
         }
+        // 正方でない行列（LX6・2.5）: 3×2 は平面を空間の中へ、2×3 は空間を平面へ
+        Kind::General if m.rows == 3 && m.cols == 2 => "平面を空間の中へ写す（床の図が空間の中の平面へ動く）".into(),
+        Kind::General if m.rows == 2 && m.cols == 3 => "空間を平面へ写す（床へ影を落とすように）".into(),
         Kind::General => String::new(),
     }
 }
@@ -614,10 +619,11 @@ fn spaced(name: &str) -> String {
 fn rank_text(label: &str, a: &Analysis) -> String {
     let m = &a.matrix;
     let (inj, surj) = (a.rank == m.cols, a.rank == m.rows);
+    // 正方でない行列（LX6）だけが、片方だけになる（3×2 は単射で全射でない、2×3 は全射で単射でない）
     let what = match (inj, surj) {
         (true, true) => "単射・全射",
-        (true, false) => "単射",
-        (false, true) => "全射",
+        (true, false) => "単射。全射でない",
+        (false, true) => "全射。単射でない",
         (false, false) => "単射でも全射でもない",
     };
     let note = rank_note(m);
@@ -633,12 +639,40 @@ fn rank_text(label: &str, a: &Analysis) -> String {
     let red = m.reduce_judged().0;
     let span = |vs: Vec<Vec<f64>>| format!("span{{{}}}", vs.iter().map(|v| vector_text(&nice_vector(v))).collect::<Vec<_>>().join(", "));
     let to = if a.rank == 1 { "直線" } else { "平面" };
+    // 3 次元の元の空間（LX6）では、核が直線か平面かを書く
+    let ker = match (m.cols, m.cols - a.rank) {
+        (3, 1) => "の向き（直線）",
+        (3, _) => "の平面",
+        _ => "の向き",
+    };
     format!(
-        "{rank}: {space}が{to} Im {label} {eq} {} に潰れる。ker {label} {eq} {} の向きが 1 点に潰れる{}",
+        "{rank}: {space}が{to} Im {label} {eq} {} に潰れる。ker {label} {eq} {} {ker}が 1 点に潰れる{}",
         span(m.pivot_columns_of(&red)),
         span(m.null_basis_of(&red)),
         tail("")
     )
+}
+
+/// 3 次元の倍率の文（LX6）: $3 \times 3$ は「体積 2 倍」（$\det < 0$ なら「・裏返し（鏡に映した形）」。0 とみなせる行列式なら出さない）、
+/// $3 \times 2$ は行列式が無いので「面積 $\sqrt{\det A^\top A} = \sigma_1\sigma_2$ 倍」。$2 \times 2$（面積は LX2 の動く行）と $2 \times 3$ は None
+fn size_text(a: &Analysis) -> Option<String> {
+    let m = &a.matrix;
+    match (m.rows, m.cols) {
+        (3, 3) => {
+            let d = a.det?;
+            let (value, _) = det_text(m, d);
+            if d == 0.0 || value.starts_with('≈') {
+                return None;
+            }
+            let flip = if d < 0.0 { "・裏返し（鏡に映した形）" } else { "" };
+            Some(format!("体積 {} 倍{flip}", sig6(d.abs())))
+        }
+        (3, 2) => {
+            let area = if a.rank < 2 { 0.0 } else { a.svd.s.iter().take(2).product::<f64>() };
+            Some(format!("面積 {} 倍（√det(AᵀA) = σ₁σ₂）", sig6(area)))
+        }
+        _ => None,
+    }
 }
 
 /// 式の下の止まった文（種類・行列式と階数・固有値・特異値）。行列式は `det A` の行（`det_text`）、
@@ -651,6 +685,9 @@ pub fn texts(map: &LinearMap, a: &Analysis) -> Texts {
         let (value, note) = det_text(m, d);
         let note = note.trim_end_matches('。');
         parts.push(if note.is_empty() { format!("det {label} {value}") } else { format!("det {label} {value}（{note}）") });
+    }
+    if let Some(v) = size_text(a) {
+        parts.push(v);
     }
     parts.push(rank_text(label, a));
     // 固有値・特異値の文は LX3（[`eigen_text`]・[`singular_text`]）
@@ -684,9 +721,11 @@ pub enum Role {
     /// 核・像（LX4）
     Kernel = 10,
     Image = 11,
-    /// 3D の部品（LX6）
+    /// 3D の部品（LX6）: 単位立方体の辺・単位球の円
     Cube = 12,
     Sphere = 13,
+    /// 3D の $x = 0$・$y = 0$ の平面の格子（LX6・D8。既定では画面が出さない。⚙「3 つの座標平面の格子」）
+    Planes = 14,
 }
 
 /// 部品の形。番号は画面（`linearLayer.ts` の `SHAPE`）と同じ
@@ -769,7 +808,8 @@ fn clip_line(b: [f64; 2], d: [f64; 2], bx: [f64; 4]) -> Option<(f64, f64)> {
 /// 成分が整数の行列では端の点が f32 でちょうど表せ、写した線が 1 点にちょうど潰れる
 fn kernel_parts(a: &Analysis, bx: [f64; 4], step: f64) -> Vec<Part> {
     let m = &a.matrix;
-    if m.rows != 2 || m.cols != 2 || a.kernel.len() != 1 {
+    // 元の空間が平面（2×2 と、LX6 の 3×2）で、核が直線のとき
+    if m.cols != 2 || a.kernel.len() != 1 {
         return Vec::new();
     }
     let d = nice_vector(&a.kernel[0][..2]);
@@ -822,9 +862,14 @@ fn image_parts(a: &Analysis, dom: crate::mesh::Domain) -> Vec<Part> {
 }
 
 /// 図の部品（LX1: 格子・単位正方形・単位円・基底）。`dom` は表示範囲、`step` は格子の間隔（画面の 2D の方眼。0 以下なら 1）。
-/// $2 \times 2$ の部品は縦 0 の平面に置く（2D 表示でも 3D 表示でも同じ。2.5）。`flat`（2D 表示か）は 3D の部品（LX6）で使う
+/// $2 \times 2$・$3 \times 2$ の部品は縦 0 の平面に置く（2D 表示でも 3D 表示でも同じ。2.5）。元の空間が 3 次元（$3 \times 3$・$2 \times 3$）なら
+/// 空間の部品（[`parts3`]。LX6）。`flat`（2D 表示か）は今は使わない（3 次元の行列は 2D 表示では描かない。`lib.rs` の `linear_built`）
 pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64, flat: bool) -> Vec<Part> {
-    let _ = (map, flat);
+    let _ = flat;
+    // 元の空間が 3 次元（3×3・2×3）なら空間の部品（LX6・D8）
+    if map.cols == 3 {
+        return parts3(a, dom, step);
+    }
     let mut out = Vec::new();
     let f = grid_factor(a);
     let range = |i: usize| {
@@ -844,9 +889,9 @@ pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64,
         v.extend([x0 as f32, y as f32, 0.0, x1 as f32, y as f32, 0.0]);
     }
     out.push(Part { role: Role::GridV, shape: Shape::Lines, fixed: false, points: v });
-    // 核と像（LX4。階数が落ちたときだけ。範囲は格子と同じ）
+    // 核と像（LX4。階数が落ちたときだけ。範囲は格子と同じ）。3×2（LX6）の像は空間の中の直線か点
     out.extend(kernel_parts(a, [x0, x1, y0, y1], step));
-    out.extend(image_parts(a, dom));
+    out.extend(if map.rows == 3 { image3_parts(a, dom) } else { image_parts(a, dom) });
     // 単位正方形: 塗り（三角形 2 枚）と縁（閉じた折れ線）
     let sq = [[0.0f32, 0.0], [1.0, 0.0], [1.0, 1.0], [0.0, 1.0]];
     let fill: Vec<f32> = [0, 1, 2, 0, 2, 3].iter().flat_map(|&k| [sq[k][0], sq[k][1], 0.0]).collect();
@@ -868,6 +913,289 @@ pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64,
     }
     // 固有ベクトルと特異値の軸（LX3。既定では画面が出さない。D3）。固有の直線は格子の箱の角まで届く長さ
     out.extend(eigen_parts(a, (x0.abs().max(x1.abs())).hypot(y0.abs().max(y1.abs()))));
+    out.extend(singular_parts(a));
+    out
+}
+
+// ---- 3D の部品（LX6・D8）: 3×3・2×3（元の空間が 3 次元） ----
+
+/// 3D の箱 `[lo, hi]³` の型（座標ごとに [下, 上]）
+type Box3 = [[f64; 2]; 3];
+
+/// 直線 `b + u d` を 3D の箱で切った u の区間（Liang–Barsky。交わらなければ None）
+fn clip3(b: [f64; 3], d: [f64; 3], bx: Box3) -> Option<(f64, f64)> {
+    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    for i in 0..3 {
+        let (q0, q1) = (bx[i][0] - b[i], bx[i][1] - b[i]);
+        if d[i] == 0.0 {
+            if q0 > 0.0 || q1 < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let (u, v) = (q0 / d[i], q1 / d[i]);
+        lo = lo.max(u.min(v));
+        hi = hi.min(u.max(v));
+    }
+    (lo < hi).then_some((lo, hi))
+}
+
+fn dot3(a: &[f64; 3], b: &[f64; 3]) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+/// 箱の中の線分 `b + u d`（u の端を 2⁻¹⁰ の倍数に丸める。2D の核の線と同じく、成分が整数の行列で端の点が f32 でちょうど表せる）
+fn segment3(b: [f64; 3], d: [f64; 3], bx: Box3, snap: bool) -> Option<[f32; 6]> {
+    let (lo, hi) = clip3(b, d, bx)?;
+    let (lo, hi) = if snap { ((lo * 1024.0).ceil() / 1024.0, (hi * 1024.0).floor() / 1024.0) } else { (lo, hi) };
+    (lo < hi).then(|| {
+        let p = |u: f64| [(b[0] + u * d[0]) as f32, (b[1] + u * d[1]) as f32, (b[2] + u * d[2]) as f32];
+        let (s, e) = (p(lo), p(hi));
+        [s[0], s[1], s[2], e[0], e[1], e[2]]
+    })
+}
+
+/// 核の部品（役 `Kernel`。元の空間が 3 次元で階数が落ちたとき）。先の部品が原点を通る線（画面は太い破線）、後が平行な線（細い破線）。
+/// - 核が直線: 原点を通る核の直線と、それに平行な直線。平行な線は、核の向きにいちばん交わる座標平面の 2 本の軸の上の、間隔 `step` の点を通す
+///   （空間いっぱいに並べると線が多すぎて読めないので、2 本の軸の上だけ。どれも 1 点に潰れる）
+/// - 核が平面: その平面の中の格子（間隔 `step`。平面全体が原点に潰れる）。原点を通る 2 本が先
+fn kernel3_parts(a: &Analysis, bx: Box3, step: f64) -> Vec<Part> {
+    if a.matrix.cols != 3 || a.rank == 0 {
+        return Vec::new();
+    }
+    let part = |points: Vec<f32>| Part { role: Role::Kernel, shape: Shape::Lines, fixed: false, points };
+    let mut out = Vec::new();
+    match a.kernel.len() {
+        1 => {
+            let d = nice_vector(&a.kernel[0]);
+            let d = [d[0], d[1], d[2]];
+            if let Some(s) = segment3([0.0; 3], d, bx, true) {
+                out.push(part(s.to_vec()));
+            }
+            let main = (0..3).max_by(|&i, &j| d[i].abs().total_cmp(&d[j].abs())).unwrap_or(2);
+            let mut family = Vec::new();
+            for ax in (0..3).filter(|&i| i != main) {
+                for t in grid_values(bx[ax][0], bx[ax][1], step).into_iter().filter(|&t| t != 0.0) {
+                    let mut b = [0.0; 3];
+                    b[ax] = t;
+                    family.extend(segment3(b, d, bx, true).into_iter().flatten());
+                }
+            }
+            if !family.is_empty() {
+                out.push(part(family));
+            }
+        }
+        2 => {
+            let (k1, k2) = (a.kernel[0], a.kernel[1]);
+            let r = (0..3).map(|i| bx[i][0].abs().max(bx[i][1].abs()).powi(2)).sum::<f64>().sqrt();
+            let along = |base: [f64; 3], dir: [f64; 3]| segment3(base, dir, bx, false);
+            let main: Vec<f32> = [along([0.0; 3], k1), along([0.0; 3], k2)].into_iter().flatten().flatten().collect();
+            if !main.is_empty() {
+                out.push(part(main));
+            }
+            let mut family = Vec::new();
+            for t in grid_values(-r, r, step).into_iter().filter(|&t| t != 0.0) {
+                family.extend(along(k2.map(|x| x * t), k1).into_iter().flatten());
+                family.extend(along(k1.map(|x| x * t), k2).into_iter().flatten());
+            }
+            if !family.is_empty() {
+                out.push(part(family));
+            }
+        }
+        _ => {}
+    }
+    out
+}
+
+/// 平面（原点を通り、正規直交の `u1`・`u2` が張る）を箱で切った凸多角形（平面の座標 (u1 の成分, u2 の成分) で、左回りに並べる）
+fn plane_in_box(u1: &[f64; 3], u2: &[f64; 3], bx: Box3) -> Vec<[f64; 2]> {
+    let n = [u1[1] * u2[2] - u1[2] * u2[1], u1[2] * u2[0] - u1[0] * u2[2], u1[0] * u2[1] - u1[1] * u2[0]];
+    let corner = |k: usize| -> [f64; 3] { std::array::from_fn(|i| bx[i][(k >> i) & 1]) };
+    let size = (0..3).map(|i| (bx[i][1] - bx[i][0]).powi(2)).sum::<f64>().sqrt();
+    let mut pts: Vec<[f64; 2]> = Vec::new();
+    let mut add = |p: [f64; 3]| {
+        let q = [dot3(&p, u1), dot3(&p, u2)];
+        if !pts.iter().any(|r| (r[0] - q[0]).hypot(r[1] - q[1]) <= 1e-9 * size) {
+            pts.push(q);
+        }
+    };
+    for k in 0..8 {
+        for i in 0..3 {
+            if (k >> i) & 1 == 1 {
+                continue;
+            }
+            let (c0, c1) = (corner(k), corner(k | 1 << i));
+            let (s0, s1) = (dot3(&n, &c0), dot3(&n, &c1));
+            if s0 == 0.0 {
+                add(c0);
+            }
+            if s1 == 0.0 {
+                add(c1);
+            }
+            if (s0 < 0.0 && s1 > 0.0) || (s0 > 0.0 && s1 < 0.0) {
+                let t = s0 / (s0 - s1);
+                add(std::array::from_fn(|j| c0[j] + t * (c1[j] - c0[j])));
+            }
+        }
+    }
+    if pts.len() < 3 {
+        return Vec::new();
+    }
+    let c = pts.iter().fold([0.0, 0.0], |s, p| [s[0] + p[0], s[1] + p[1]]).map(|v| v / pts.len() as f64);
+    pts.sort_by(|p, q| (p[1] - c[1]).atan2(p[0] - c[0]).total_cmp(&(q[1] - c[1]).atan2(q[0] - c[0])));
+    pts
+}
+
+/// 直線 `b + t d`（平面の座標）を、左回りの凸多角形で切った t の区間（Cyrus–Beck）
+fn clip_polygon(b: [f64; 2], d: [f64; 2], poly: &[[f64; 2]]) -> Option<(f64, f64)> {
+    let (mut lo, mut hi) = (f64::NEG_INFINITY, f64::INFINITY);
+    for (k, p) in poly.iter().enumerate() {
+        let q = poly[(k + 1) % poly.len()];
+        // 内向きの法線（左回りなので辺の左）
+        let nrm = [-(q[1] - p[1]), q[0] - p[0]];
+        let num = nrm[0] * (b[0] - p[0]) + nrm[1] * (b[1] - p[1]);
+        let den = nrm[0] * d[0] + nrm[1] * d[1];
+        if den == 0.0 {
+            if num < 0.0 {
+                return None;
+            }
+            continue;
+        }
+        let t = -num / den;
+        if den > 0.0 {
+            lo = lo.max(t);
+        } else {
+            hi = hi.min(t);
+        }
+    }
+    (lo < hi).then_some((lo, hi))
+}
+
+/// 像の部品（役 `Image`。動かさない）で、行き先が空間のとき（3×3・2×3・3×2。階数が列の数より小さいとき。LX6）:
+/// 階数 0 は原点の点、像が直線なら表示範囲の中心に近い所から対角線の長さだけ両側へ、
+/// 像が平面なら表示範囲（の箱）で切った多角形の縁（先の部品。画面は太線）と、中の線 5 本ずつ（後の部品。細線）
+fn image3_parts(a: &Analysis, dom: crate::mesh::Domain) -> Vec<Part> {
+    let m = &a.matrix;
+    if a.rank >= m.cols {
+        return Vec::new();
+    }
+    let fixed = |shape: Shape, points: Vec<f32>| Part { role: Role::Image, shape, fixed: true, points };
+    if a.rank == 0 {
+        return vec![fixed(Shape::Tips, vec![0.0, 0.0, 0.0])];
+    }
+    if a.image.len() == 1 {
+        let u = a.image[0];
+        let c: [f64; 3] = std::array::from_fn(|i| (dom.lo[i] + dom.hi[i]) / 2.0);
+        let r = (0..3).map(|i| (dom.hi[i] - dom.lo[i]).powi(2)).sum::<f64>().sqrt();
+        let mid = dot3(&c, &u);
+        let points = [mid - r, mid + r].iter().flat_map(|&t| u.map(|x| (t * x) as f32)).collect();
+        return vec![fixed(Shape::Lines, points)];
+    }
+    let (u1, u2) = (a.image[0], a.image[1]);
+    let bx: Box3 = std::array::from_fn(|i| [dom.lo[i], dom.hi[i]]);
+    let poly = plane_in_box(&u1, &u2, bx);
+    if poly.is_empty() {
+        return Vec::new();
+    }
+    let at = |p: [f64; 2]| -> [f32; 3] { std::array::from_fn(|i| (p[0] * u1[i] + p[1] * u2[i]) as f32) };
+    let edge: Vec<f32> = poly.iter().chain(poly.first()).flat_map(|&p| at(p)).collect();
+    let mut inner = Vec::new();
+    for axis in 0..2 {
+        // axis = 0: u1 の向きの線（u2 の成分が一定）、1: u2 の向きの線
+        let other = 1 - axis;
+        let (lo, hi) = poly.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(l, h), p| (l.min(p[other]), h.max(p[other])));
+        for i in 1..=5 {
+            let v = lo + (hi - lo) * i as f64 / 6.0;
+            let mut b = [0.0; 2];
+            b[other] = v;
+            let mut d = [0.0; 2];
+            d[axis] = 1.0;
+            if let Some((t0, t1)) = clip_polygon(b, d, &poly) {
+                let p = |t: f64| [b[0] + t * d[0], b[1] + t * d[1]];
+                inner.extend(at(p(t0)));
+                inner.extend(at(p(t1)));
+            }
+        }
+    }
+    let mut out = vec![fixed(Shape::Strip, edge)];
+    if !inner.is_empty() {
+        out.push(fixed(Shape::Lines, inner));
+    }
+    out
+}
+
+/// 単位球の円（3 つの大円と、緯線 z = ±0.5・±√3/2）。円ごとに NaN の点で切った折れ線
+fn sphere_rings() -> Vec<f32> {
+    let h = 3f64.sqrt() / 2.0;
+    let rings: [(f64, f64, usize); 7] = [(1.0, 0.0, 0), (1.0, 0.0, 1), (1.0, 0.0, 2), (h, 0.5, 0), (h, -0.5, 0), (0.5, h, 0), (0.5, -h, 0)];
+    let mut out = Vec::new();
+    for (k, &(r, z, plane)) in rings.iter().enumerate() {
+        if k > 0 {
+            out.extend([f32::NAN; 3]);
+        }
+        for j in 0..=CIRCLE_POINTS {
+            let t = std::f64::consts::TAU * (j % CIRCLE_POINTS) as f64 / CIRCLE_POINTS as f64;
+            let (c, s) = (r * t.cos(), r * t.sin());
+            // plane 0: z 一定の円（xy の大円と緯線）、1: x = 0 の大円（yz）、2: y = 0 の大円（zx）
+            let p = match plane {
+                0 => [c, s, z],
+                1 => [0.0, c, s],
+                _ => [s, 0.0, c],
+            };
+            out.extend(p.map(|v| v as f32));
+        }
+    }
+    out
+}
+
+/// 3D の部品（LX6・D8）: 床（z = 0）の格子・x = 0 と y = 0 の平面の格子（役 `Planes`。既定では画面が出さない）・核と像・
+/// 単位立方体の 12 本の辺・単位球の円・基底 3 本・固有ベクトルと特異値の軸。範囲は 2D と同じく表示範囲の f 倍（D6）
+fn parts3(a: &Analysis, dom: crate::mesh::Domain, step: f64) -> Vec<Part> {
+    let f = grid_factor(a);
+    let bx: Box3 = std::array::from_fn(|i| {
+        let c = (dom.lo[i] + dom.hi[i]) / 2.0;
+        let h = (dom.hi[i] - dom.lo[i]) / 2.0 * f;
+        [c - h, c + h]
+    });
+    let [[x0, x1], [y0, y1], [z0, z1]] = bx;
+    let lines = |role: Role, points: Vec<f32>| Part { role, shape: Shape::Lines, fixed: false, points };
+    let seg = |p: [f64; 3], q: [f64; 3]| [p[0] as f32, p[1] as f32, p[2] as f32, q[0] as f32, q[1] as f32, q[2] as f32];
+    let mut out = Vec::new();
+    // 床の格子（2D の格子と同じ 2 つの族）
+    let u: Vec<f32> = grid_values(x0, x1, step).into_iter().flat_map(|x| seg([x, y0, 0.0], [x, y1, 0.0])).collect();
+    let v: Vec<f32> = grid_values(y0, y1, step).into_iter().flat_map(|y| seg([x0, y, 0.0], [x1, y, 0.0])).collect();
+    out.push(lines(Role::GridU, u));
+    out.push(lines(Role::GridV, v));
+    // x = 0 と y = 0 の平面の格子
+    let mut planes = Vec::new();
+    for y in grid_values(y0, y1, step) {
+        planes.extend(seg([0.0, y, z0], [0.0, y, z1]));
+    }
+    for x in grid_values(x0, x1, step) {
+        planes.extend(seg([x, 0.0, z0], [x, 0.0, z1]));
+    }
+    for z in grid_values(z0, z1, step) {
+        planes.extend(seg([0.0, y0, z], [0.0, y1, z]));
+        planes.extend(seg([x0, 0.0, z], [x1, 0.0, z]));
+    }
+    out.push(lines(Role::Planes, planes));
+    // 核と像（LX4 を 3 次元に。階数が落ちたときだけ）
+    out.extend(kernel3_parts(a, bx, step));
+    out.extend(image3_parts(a, dom));
+    // 単位立方体の 12 本の辺
+    let corner = |k: usize| [(k & 1) as f64, ((k >> 1) & 1) as f64, ((k >> 2) & 1) as f64];
+    let cube: Vec<f32> = (0..8).flat_map(|k| (0..3).filter(move |i| (k >> i) & 1 == 0).map(move |i| (k, k | 1 << i))).flat_map(|(p, q)| seg(corner(p), corner(q))).collect();
+    out.push(lines(Role::Cube, cube));
+    // 単位球の円
+    out.push(Part { role: Role::Sphere, shape: Shape::Strip, fixed: false, points: sphere_rings() });
+    // 基底 3 本
+    for (role, e) in [(Role::Basis1, [1.0f32, 0.0, 0.0]), (Role::Basis2, [0.0, 1.0, 0.0]), (Role::Basis3, [0.0, 0.0, 1.0])] {
+        out.push(Part { role, shape: Shape::Lines, fixed: false, points: vec![0.0, 0.0, 0.0, e[0], e[1], e[2]] });
+        out.push(Part { role, shape: Shape::Tips, fixed: false, points: e.to_vec() });
+    }
+    // 固有ベクトルと特異値の軸（LX3。既定では画面が出さない）。固有の直線は箱の角まで届く長さ
+    let reach = (0..3).map(|i| bx[i][0].abs().max(bx[i][1].abs()).powi(2)).sum::<f64>().sqrt();
+    out.extend(eigen_parts(a, reach));
     out.extend(singular_parts(a));
     out
 }
@@ -935,14 +1263,17 @@ pub fn eigen_text(a: &Analysis) -> String {
         return format!("どの向きも固有ベクトル（{} 倍）", sig6(k));
     }
     let mut out: Vec<String> = Vec::new();
+    // 3×3 で実数の固有値が 1 つ（固有ベクトル 1 本）と複素数の組なら、その直線は「回る軸」（D11・LX6）
+    let axis = n == 3 && a.eigen.iter().any(|e| e.im != 0.0) && a.eigen.iter().filter(|e| e.im == 0.0).map(|e| e.vectors.len()).sum::<usize>() == 1;
     for e in &a.eigen {
         let mult = if e.mult > 1 { format!("（{} 重）", e.mult) } else { String::new() };
         if e.im == 0.0 {
             let dirs: Vec<String> = e.vectors.iter().map(|v| vector_text(&nice_vector(&v[..n]))).collect();
             let place = match dirs.len() {
                 0 => String::new(),
+                1 if axis => format!(": {} の向き（回る軸）", dirs[0]),
                 1 => format!(": {} の向き", dirs[0]),
-                _ => format!(": {} の張る平面", dirs.join(", ")),
+                _ => format!(": {} の張る平面（平面の中のどの向きも固有ベクトル）", dirs.join(", ")),
             };
             let short = if e.vectors.len() < e.mult {
                 if e.vectors.len() == 1 { "（固有ベクトルは 1 本だけ。対角化できない）".to_string() } else { format!("（固有空間は {} 次元で、重複度より小さい。対角化できない）", e.vectors.len()) }
@@ -972,8 +1303,13 @@ pub fn singular_text(a: &Analysis) -> String {
     let three = a.matrix.cols == 3;
     let (unit, round) = if three { ("単位球", "球") } else { ("単位円", "円") };
     let positive: Vec<f64> = shown.iter().copied().filter(|&v| v > 0.0).collect();
+    // 単位球が平面へ潰れる（2×3 と、3×3 の階数 2。LX6）: 楕円（円）の内側を埋める
+    let flat = three && positive.len() == 2;
     let what = if positive.is_empty() {
         format!("{unit}が原点に潰れる")
+    } else if flat {
+        let axes: Vec<String> = positive.iter().map(|&v| sig6(v)).collect();
+        if positive[0] - positive[1] <= 1e-9 * top { format!("{unit} → 半径 {} の円の内側", axes[0]) } else { format!("{unit} → 半軸 {} の楕円の内側", axes.join(" と ")) }
     } else if distinct_singular(a).is_empty() && positive.len() == shown.len() {
         format!("{unit}は半径 {} の{round}のまま", sig6(top))
     } else if positive.len() == 1 {

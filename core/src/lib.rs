@@ -579,6 +579,10 @@ impl MeshResult {
     pub fn linear_texts(&self) -> String {
         self.linear.as_ref().map_or(String::new(), |l| l.texts.clone())
     }
+    /// 同じく、元の行列の大きさ [行, 列]（文書 14 の LX6。3×2・2×3 は正方でない）
+    pub fn linear_size(&self) -> Vec<u32> {
+        self.linear.as_ref().map_or(Vec::new(), |l| l.size.clone())
+    }
     /// 画素ごとの値の画像（文書 4 の B0）の [種類, w, h, x0, x1, y0, y1, channels]。種類は 0 分類・1 値・2 筋。無ければ空
     pub fn raster_info(&self) -> Vec<f64> {
         self.raster.as_ref().map_or(Vec::new(), |r| r.info())
@@ -5623,18 +5627,25 @@ struct LinearOut {
     index: Vec<u32>,
     points: Vec<f32>,
     texts: String,
+    /// 元の行列の大きさ [行, 列]（LX6。正方でない行列は回転として動かせない理由を画面が出す）
+    size: Vec<u32>,
 }
 
 /// 線形写像の行（文書 14 の LX1）: 本体のメッシュは空で、部品（動かす前の位置）と鍵を返す。画面が $K(s)$ を掛けて動かす（2.2）
 fn linear_built(map: &linear_map::LinearMap, step: f64, ctx: &Ctx) -> Built {
+    let kind = equation::Plot::Linear { map: Box::new(map.clone()), step }.kind_label();
+    // 3 次元の行列（3×3・3×2・2×3）は 3D 表示で描く（2D 表示では図形なしで説明だけ。2.5・LX6）
+    if ctx.flat && (map.rows == 3 || map.cols == 3) {
+        return Built { curve: true, kind: format!("{kind}（{}×{} の線形写像は 3D 表示で描きます）", map.rows, map.cols), ..Default::default() };
+    }
     let a = linear_map::analyze(&linear_map::product(map));
     let parts = linear_map::parts(map, &a, ctx.dom, step, ctx.flat);
     let (index, points) = linear_map::pack_parts(&parts);
     let t = linear_map::texts(map, &a);
     let texts = [t.kind, t.det_rank, t.eigen, t.singular].join("\n");
-    let kind = equation::Plot::Linear { map: Box::new(map.clone()), step }.kind_label();
-    let kind = if ctx.flat { kind } else { format!("{kind}（縦 0 の平面）") };
-    let out = LinearOut { keys: linear_map::flat_keys(map), collapse: a.collapse.clone(), turns: linear_map::flat_turns(map), index, points, texts };
+    let kind = if ctx.flat || map.rows == 3 || map.cols == 3 { kind } else { format!("{kind}（縦 0 の平面）") };
+    let size = vec![map.rows as u32, map.cols as u32];
+    let out = LinearOut { keys: linear_map::flat_keys(map), collapse: a.collapse.clone(), turns: linear_map::flat_turns(map), index, points, texts, size };
     Built { curve: true, kind, linear: Some(Box::new(out)), ..Default::default() }
 }
 

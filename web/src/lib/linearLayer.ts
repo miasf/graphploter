@@ -139,16 +139,20 @@ export class LinearLayer {
     const bg = new THREE.Color(st.background)
     const rankColor = (role: number) => new THREE.Color(role === ROLE.kernel ? KERNEL_COLOR : imageColor(0.2126 * bg.r + 0.7152 * bg.g + 0.0722 * bg.b))
     const kernelMain = this.items.find((it) => it.part.role === ROLE.kernel)?.part
+    // 像が平面（3D。LX6）のときは、先の部品（多角形の縁）だけ太く、中の線は細く
+    const imageMain = this.items.find((it) => it.part.role === ROLE.image)?.part
     for (const { part, obj } of this.items) {
       obj.visible = st.visible && (this.hidden & (1 << part.role)) === 0
       const basis = part.role >= ROLE.basis1 && part.role <= ROLE.basis3
       const fixed = ROLE_COLORS[part.role] // 固有ベクトル・特異値の軸の決まった色（LX3）
       const rank = part.role === ROLE.kernel || part.role === ROLE.image
-      const color = basis ? new THREE.Color(BASIS_COLORS[part.role - ROLE.basis1]) : rank ? rankColor(part.role) : fixed ? new THREE.Color(fixed) : part.role === ROLE.gridV ? light : base
+      // 3D の座標平面の格子（LX6）は格子の 2 つ目の族と同じ明るい色
+      const color = basis ? new THREE.Color(BASIS_COLORS[part.role - ROLE.basis1]) : rank ? rankColor(part.role) : fixed ? new THREE.Color(fixed) : part.role === ROLE.gridV || part.role === ROLE.planes ? light : base
       if (obj instanceof LineSegments2) {
         obj.material.color.copy(color)
         // 格子は細く（線が多いので）、基底は少し太く
-        const thin = part.role === ROLE.gridU || part.role === ROLE.gridV || (part.role === ROLE.kernel && part !== kernelMain)
+        const grid = part.role === ROLE.gridU || part.role === ROLE.gridV || part.role === ROLE.planes
+        const thin = grid || (part.role === ROLE.kernel && part !== kernelMain) || (part.role === ROLE.image && part !== imageMain)
         obj.material.linewidth = thin ? Math.max(1, w * 0.5) : basis || part.role === ROLE.image ? w + 1 : w
       } else if (obj instanceof THREE.Points) {
         const m = obj.material as THREE.PointsMaterial

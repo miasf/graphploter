@@ -1,5 +1,5 @@
 // matrixEdit.ts のテスト。実行: npm test
-import { BLANK, blankMatrix, colBlank, editWithMemory, formatMatrix, insertCol, insertRow, parseMatrix, removeCol, removeRow, resize, resizeMatrix, rowBlank, type Matrix } from './matrixEdit.ts'
+import { BLANK, blankMatrix, colBlank, editWithMemory, formatMatrix, insertCol, insertRow, matrixDefinition, matrixShape, parseMatrix, removeCol, removeRow, resize, resizeMatrix, rowBlank, type Matrix } from './matrixEdit.ts'
 import { latexToText } from './latex.ts'
 
 let failures = 0
@@ -94,6 +94,17 @@ check('新しい行列', latexToText(blankMatrix(2, 2)), '⟦0,0;0,0⟧')
   check('smallmatrix', formatMatrix(insertRow(parseMatrix('\\begin{smallmatrix}1&2\\\\3&4\\end{smallmatrix}')!, 2)), `\\begin{smallmatrix}1 & 2\\\\ 3 & 4\\\\ ${BLANK} & ${BLANK}\\end{smallmatrix}`)
   // 区間のような [ ] で始まる成分は消さない
   check('[ で始まる成分は残す', parseMatrix('\\begin{pmatrix}1\\\\[a]\\end{pmatrix}')?.cells, [['1'], ['[a]']])
+}
+
+// 行列の定義の行の大きさ（文書 14 の LX6・D9）: 「線形写像の図を足す」は 3×2・2×3 も、「座標系として使う」は正方だけ
+{
+  const def = (r: number, c: number) => `A=${blankMatrix(r, c)}`
+  check('大きさ 3×2', matrixShape(def(3, 2)), { name: 'A', rows: 3, cols: 2 })
+  check('大きさ 2×3', matrixShape(def(2, 3)), { name: 'A', rows: 2, cols: 3 })
+  check('大きさ 3×3', matrixShape(def(3, 3)), { name: 'A', rows: 3, cols: 3 })
+  check('大きさ 2×4 は無し', matrixShape(def(2, 4)), null)
+  check('大きさ 1×2 は無し', matrixShape(def(1, 2)), null)
+  check('座標系は正方だけ', [matrixDefinition(def(3, 2)), matrixDefinition(def(3, 3))], [null, { name: 'A', size: 3 }])
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

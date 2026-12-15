@@ -783,7 +783,8 @@ fn linear_row_errors_and_params() {
     let err = |src: &str| compile_with(src, &Params::new(), &Space::standard()).err().unwrap_or_default();
     assert!(err("@linear(⟦x,1;1,1⟧)").contains("数とパラメータだけ"), "{}", err("@linear(⟦x,1;1,1⟧)"));
     assert_eq!(err("@linear(⟦1,2,3,4;5,6,7,8⟧)"), "線形写像の図は 2×2・3×3 の行列で描けます（今は 2×4）");
-    assert!(err("@linear(⟦1,0,0;0,1,0;0,0,1⟧)").contains("まだ描けません"));
+    // 3×3 は LX6 で描けるようになった（2D 表示では説明だけ。core/tests/linear_map_3d.rs）
+    assert!(compile_with("@linear(⟦1,0,0;0,1,0;0,0,1⟧)", &Params::new(), &Space::standard()).is_ok());
     // 定義した A の成分のパラメータ a が used_params に入る（a を動かすと描き直す）
     let m = draw("@linear(A)", 1.0, "A=⟦1,a;0,1⟧", &[("a", 0.5)]);
     assert!(m.used_params().split(',').any(|n| n == "a"), "used_params: {}", m.used_params());

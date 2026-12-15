@@ -3773,7 +3773,8 @@ pub fn set_linear_style(step: f64, staged: bool) {
     LINEAR_STYLE.with(|p| p.set((step, staged)));
 }
 
-/// 線形写像の行 `@linear(A)`（`\vec{x}\mapsto A\vec{x}` から。文書 14 の LX1・D1）。$A$ は数とパラメータの $2 \times 2$ の行列の式。
+/// 線形写像の行 `@linear(A)`（`\vec{x}\mapsto A\vec{x}` から。文書 14 の LX1・D1）。$A$ は数とパラメータの $2 \times 2$・$3 \times 3$（LX6）・
+/// $3 \times 2$・$2 \times 3$（LX6・D9）の行列の式（3 次元の行列を 2D 表示で描かないのは `lib.rs` の `linear_built`）。
 /// $x, y, z$ をそのまま表示しているときだけ描く（ほかは説明だけ。`Plot::Arrows` と同じ条件）
 fn linear_line(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     let usage = "線形写像の行は x ↦ A x の形（右辺は 行列 × 同じベクトル）で書いてください";
@@ -3785,9 +3786,6 @@ fn linear_line(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
         return Err(usage.into());
     }
     let map = crate::linear_map::from_expr(a, params, staged)?;
-    if map.rows == 3 {
-        return Err("3×3 の線形写像の図はまだ描けません（2×2 の行列で書いてください）".into());
-    }
     if space.axes != [0, 1, 2] || space.rotation_matrix().is_some() || space.complex_coords {
         let kind = Plot::Linear { map: Box::new(map), step }.kind_label();
         crate::expand::set_kind(format!("{kind}（線形写像の図は、x, y, z を表示しているときに描けます）"));

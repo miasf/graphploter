@@ -7,8 +7,8 @@
   import { RIEMANN_METHODS, complexZLatex, fenceBareDelimiters, latexToText, hasIntegral, inlineRegions, integralKinds, joinTuple, limitBody, partialLatex, regionFieldEmpty, regionLabel, regionsUsed, splitTuple, withSheetSets, integralTargets, SECTION_COLOR, type RiemannMethod } from './latex'
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
-  import { matrixDefinition } from './matrixEdit'
-  import { LINEAR_GROUPS } from './linearKeys'
+  import { matrixDefinition, matrixShape } from './matrixEdit'
+  import { LINEAR_PLANES_GROUP, linearGroups, linearHint } from './linearKeys'
   import { LINEAR_OPTIONAL, linearGroupShown } from './linearKeys'
   import { canTurn, linearPathReason } from './linearKeys'
   import { LINEAR_RANK_GROUP } from './linearKeys'
@@ -1075,6 +1075,8 @@
   /** この式の座標系（選んでいない・消えていれば undefined） */
   /** 行列の定義の行（2×2・3×3）なら、その名前と大きさ */
   const matrixDef = $derived(matrixDefinition(item.latex))
+  /** 行列の定義の行の大きさ（正方でない 3×2・2×3 も。「線形写像の図を足す」。文書 14 の LX6） */
+  const matrixDims = $derived(matrixShape(item.latex))
   const coordSys = $derived(item.coordSys === undefined ? undefined : coordSystems.find((c) => c.id === item.coordSys))
   /** 座標系に選んでいる写像の行（文書 4 の C2） */
   const mapRow = $derived(item.mapCoord === undefined ? undefined : mapRows.find((m) => m.id === item.mapCoord))
@@ -2321,7 +2323,8 @@
         >
       </div>
     {/if}
-    {#if isLinear && onLinearMorph}
+    <!-- 図形の無い結果（3 次元の行列を 2D 表示で。LX6）ではスライダーを出さない（部品の役は図形のある結果にだけ来る） -->
+    {#if isLinear && item.linearRoles !== undefined && onLinearMorph}
       <!-- 線形写像の行の移行 s（文書 14 の LX1）: 部品を K(s) = (1 − s) I + s A で動かす。動かしても計算し直さない -->
       <div class="integral-sweep">
         <span class="sweep-name" title="0 で元の方眼・正方形・円、1 で A で写した形">移行 s</span>
@@ -2854,10 +2857,11 @@
               2 つの族は、Im z（θ）一定の線を式の色、Re z（r）一定の線を薄い色で描きます
             </p>
           {/if}
-          {#if onLinearHidden && isLinear}
+          {#if onLinearHidden && isLinear && item.linearRoles !== undefined}
             <!-- 線形写像の行の部品（文書 14 の LX1・D3）: 外しても計算し直さない -->
             <div class="linear-parts" role="group" aria-label="線形写像の図の部品">
-              {#each LINEAR_GROUPS as g (g.label)}
+              <!-- 部品の組は結果の部品で決まる（3D の行列は床の格子・立方体・球。LX6）。チェックを押しても組は変わらない -->
+              {#each linearGroups(item.linearRoles) as g (g.label)}
                 <label class="check">
                   <input type="checkbox" checked={((item.linear?.hide ?? 0) & g.bits) === 0} onchange={(e) => onLinearHidden(g.bits, e.currentTarget.checked)} />
                   {g.label}
@@ -2870,6 +2874,13 @@
                   {g.label}
                 </label>
               {/each}
+              {#if (item.linearRoles ?? 0) & LINEAR_PLANES_GROUP.bits}
+                <!-- 3D の x = 0・y = 0 の平面の格子（LX6・D8）: 既定で出さない -->
+                <label class="check">
+                  <input type="checkbox" checked={linearGroupShown(item.linear, LINEAR_PLANES_GROUP.bits)} onchange={(e) => onLinearHidden(LINEAR_PLANES_GROUP.bits, e.currentTarget.checked)} />
+                  {LINEAR_PLANES_GROUP.label}
+                </label>
+              {/if}
               {#if (item.linearRoles ?? 0) & LINEAR_RANK_GROUP.bits}
                 <!-- 核と像（LX4）: 階数が落ちたときだけ。既定で出す -->
                 <label class="check" title="核（灰色の破線。この向きの線は 1 点に潰れる）と像（太線。潰れた先の直線）">
@@ -2882,10 +2893,7 @@
                 </label>
               {/if}
             </div>
-            <p class="hint">
-              点 x を A x へ移す行列 A の図です。方眼・1 辺 1 の正方形・半径 1 の円が A でどう形を変えるかを、移行 s で 0（元の形）から 1（写した形）まで動かして見ます。
-              基底 e₁ = (1, 0)（赤）・e₂ = (0, 1)（青）の行き先が A の 1 列目と 2 列目です
-            </p>
+            <p class="hint">{linearHint(item.linearTurn?.keys.size)}</p>
             <p class="hint">
               固有ベクトル（紫）は、写しても向きが変わらない向き（A v = λ v）。まっすぐ動かすと、その直線の上の点は直線の上だけを動きます。
               特異値の軸（橙）は単位円の上の直交する 2 本で、s = 1 で写した楕円の長い軸と短い軸に重なります（長さが特異値）
@@ -4373,13 +4381,15 @@
               （{matrixDef.size}×{matrixDef.size} の行列の線形変換 q ↦ A q。ほかの式の ⚙「座標系」で選ぶと、その式が変換されます。
               移行のスライダー 0 で元の形）
             </p>
-            {#if matrixDef.size === 2 && onLinearRow}
-              <!-- 線形写像の図の行 x ↦ A x を、この行のすぐ下に足す（文書 14 の LX1・D1。同じ行があればそこへ移る） -->
-              <p class="hint">
-                <button class="link" onclick={onLinearRow}>線形写像の図を足す</button>
-                （すぐ下に x ↦ {matrixDef.name.replace(/\\vec\{(\w+)\}/, '$1')} x の行を足します。方眼・正方形・円・基底が行列で写る様子を、移行のスライダーで見られます）
-              </p>
-            {/if}
+          {/if}
+          {#if matrixDims && onLinearRow}
+            <!-- 線形写像の図の行 x ↦ A x を、この行のすぐ下に足す（文書 14 の LX1・D1。同じ行があればそこへ移る）。3×3・3×2・2×3 も（LX6） -->
+            <p class="hint">
+              <button class="link" onclick={onLinearRow}>線形写像の図を足す</button>
+              （すぐ下に x ↦ {matrixDims.name.replace(/\\vec\{(\w+)\}/, '$1')} x の行を足します。{matrixDims.rows === 2 && matrixDims.cols === 2
+                ? '方眼・正方形・円・基底が行列で写る様子'
+                : '行列で写る様子（3D 表示で描きます）'}を、移行のスライダーで見られます）
+            </p>
           {/if}
         {/if}
         </div>

@@ -12,6 +12,8 @@ export interface Keys {
   m: Float64Array
   turns?: Float64Array
   path?: 'auto' | 'straight' | 'turn'
+  /** 元の行列の大きさ [行, 列]（計算エンジンの linear_size。LX6。3×2・2×3 は正方でない） */
+  size?: [number, number]
 }
 
 /** 単位行列の鍵 */
@@ -167,6 +169,9 @@ export function linearPathText(keys: Keys): string {
  */
 export function linearPathReason(keys: Keys, label = 'A'): string {
   if (canTurn(keys)) return ''
+  // 正方でない行列（LX6）: 極分解が無い
+  const size = keys.size
+  if (size && size[0] !== size[1]) return `${size[0]}×${size[1]} の行列（正方でない）は回転として動かせないので、まっすぐ動かします`
   const d = det3(keyOf(keys, keys.k))
   if (d < 0) return `det ${label} = ${sig6(d)} ≤ 0: 回転だけでは裏返せない（det が正から負へ移るには、途中で面積 0 を通る）ので、まっすぐ動かします`
   return `det ${label} ${d === 0 ? '=' : '≈'} 0: 潰す行列なので、回転の向きが 1 つに決まりません。まっすぐ動かします`
@@ -297,6 +302,7 @@ export const ROLE = {
   image: 11,
   cube: 12,
   sphere: 13,
+  planes: 14,
 } as const
 
 /** 部品の形（計算エンジンの linear_map::Shape と同じ番号） */
@@ -309,6 +315,33 @@ export const LINEAR_GROUPS: readonly { label: string; bits: number }[] = [
   { label: '単位円', bits: 1 << ROLE.circle },
   { label: '基底', bits: (1 << ROLE.basis1) | (1 << ROLE.basis2) | (1 << ROLE.basis3) },
 ]
+
+/** 3D の部品（文書 14 の LX6・D8。3×3・2×3）の ⚙ のチェック（どれも既定で出す） */
+export const LINEAR_GROUPS_3D: readonly { label: string; bits: number }[] = [
+  { label: '床の格子', bits: (1 << ROLE.gridU) | (1 << ROLE.gridV) },
+  { label: '単位立方体', bits: 1 << ROLE.cube },
+  { label: '単位球', bits: 1 << ROLE.sphere },
+  { label: '基底', bits: (1 << ROLE.basis1) | (1 << ROLE.basis2) | (1 << ROLE.basis3) },
+]
+
+/** 結果の部品の役のビット（linearRoleBits）から、⚙ の部品のチェック（立方体か球があれば 3D の組）。結果が無ければ 2D の組 */
+export function linearGroups(roles: number | undefined): readonly { label: string; bits: number }[] {
+  return (roles ?? 0) & ((1 << ROLE.cube) | (1 << ROLE.sphere)) ? LINEAR_GROUPS_3D : LINEAR_GROUPS
+}
+
+/** 3D の「3 つの座標平面の格子」（LX6・D8）: x = 0・y = 0 の平面の格子（床の格子と合わせて 3 つ）。既定で出さない。部品が結果にあるときだけ出す */
+export const LINEAR_PLANES_GROUP = { label: '3 つの座標平面の格子', bits: 1 << ROLE.planes } as const
+
+/** ⚙ の説明の 1 段落目（行列の大きさで変える。size は計算エンジンの linear_size。無ければ 2×2） */
+export function linearHint(size: readonly number[] | undefined): string {
+  const [r, c] = size && size.length === 2 ? size : [2, 2]
+  if (c === 3) {
+    const to = r === 2 ? '床（z = 0）の平面へ潰れる様子' : 'A でどう形を変えるか'
+    return `空間の点 x を A x へ移す行列 A の図です。床の方眼・1 辺 1 の立方体・半径 1 の球（の円）が${to}を、移行 s で 0（元の形）から 1（写した形）まで動かして見ます。基底 e₁（赤）・e₂（青）・e₃（緑）の行き先が A の列です`
+  }
+  if (r === 3) return '平面の点 x を空間の点 A x へ移す行列 A の図です。床の方眼・1 辺 1 の正方形・半径 1 の円が、空間の中の平面へ動きます。基底 e₁ = (1, 0)（赤）・e₂ = (0, 1)（青）の行き先が A の 1 列目と 2 列目です'
+  return '点 x を A x へ移す行列 A の図です。方眼・1 辺 1 の正方形・半径 1 の円が A でどう形を変えるかを、移行 s で 0（元の形）から 1（写した形）まで動かして見ます。基底 e₁ = (1, 0)（赤）・e₂ = (0, 1)（青）の行き先が A の 1 列目と 2 列目です'
+}
 
 /**
  * ⚙ の「核と像」のチェック（文書 14 の LX4・D3）: 階数が落ちたときだけ出す（部品が結果にあるときだけ）。既定で出し、外すと hide にビットが立つ
@@ -349,8 +382,8 @@ export const LINEAR_OPTIONAL: readonly { label: string; bits: number }[] = [
   { label: '特異値の軸（楕円の軸）', bits: 1 << ROLE.singular },
 ]
 
-/** 既定で出さない役のビット */
-export const LINEAR_OPTIONAL_BITS = LINEAR_OPTIONAL.reduce((b, g) => b | g.bits, 0)
+/** 既定で出さない役のビット（3D の座標平面の格子も。LX6） */
+export const LINEAR_OPTIONAL_BITS = LINEAR_OPTIONAL.reduce((b, g) => b | g.bits, 0) | LINEAR_PLANES_GROUP.bits
 
 /** 役ごとの決まった色（D12: 固有ベクトルは紫・特異値の軸は橙。式の色の表にある色）。無い役は式の色 */
 export const ROLE_COLORS: Readonly<Partial<Record<number, string>>> = {

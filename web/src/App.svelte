@@ -7,7 +7,7 @@
   import { requestExact } from './lib/exactClient'
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
-  import { blankMatrix, linearRowLatex, matrixDefinition, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
+  import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
   import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
   import { formatApprox } from './lib/valueText'
@@ -6376,11 +6376,11 @@
   }
 
   /**
-   * 行列の定義の行（2×2）の ⚙「線形写像の図を足す」: すぐ下に \vec{x}\mapsto A\vec{x} の行を足す（D1）。
+   * 行列の定義の行（2×2・3×3・3×2・2×3。LX6）の ⚙「線形写像の図を足す」: すぐ下に \vec{x}\mapsto A\vec{x} の行を足す（D1）。
    * 同じ行がもうあれば、足さずにその行へ移る（設定を閉じて、その行を見える所へ）
    */
   async function addLinearRow(item: PlotItem) {
-    const m = matrixDefinition(item.latex)
+    const m = matrixShape(item.latex)
     if (!m) return
     const latex = linearRowLatex(m.name)
     const same = items.find((it) => it !== item && it.latex.replace(/\s+/g, '') === latex.replace(/\s+/g, ''))

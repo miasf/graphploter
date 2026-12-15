@@ -205,13 +205,26 @@ export function blankMatrix(rows: number, cols: number, env = 'pmatrix'): string
  * （「座標系として使う」を出すかどうかを決める）
  */
 export function matrixDefinition(latex: string): { name: string; size: 2 | 3 } | null {
+  const m = matrixShape(latex)
+  if (!m || m.rows !== m.cols) return null
+  return { name: m.name, size: m.rows }
+}
+
+/**
+ * 式が、行列の定義の行 `A = (2〜3 行 × 2〜3 列の行列)` なら、名前と大きさ（正方でない 3×2・2×3 も。文書 14 の LX6・D9）。そうでなければ null
+ * （「線形写像の図を足す」を出すかどうかを決める）
+ */
+export function matrixShape(latex: string): { name: string; rows: 2 | 3; cols: 2 | 3 } | null {
   const k = latex.indexOf('=')
   if (k < 0) return null
   const name = latex.slice(0, k).trim()
   if (!/^([A-Za-z](_\{?\d+\}?)?|\\vec\{[A-Za-z]\w*\})$/.test(name)) return null
   const m = parseMatrix(latex.slice(k + 1))
-  if (!m || rowsOf(m) !== colsOf(m) || (rowsOf(m) !== 2 && rowsOf(m) !== 3)) return null
-  return { name, size: rowsOf(m) as 2 | 3 }
+  const ok = (n: number): n is 2 | 3 => n === 2 || n === 3
+  if (!m) return null
+  const [rows, cols] = [rowsOf(m), colsOf(m)]
+  if (!ok(rows) || !ok(cols)) return null
+  return { name, rows, cols }
 }
 
 /**

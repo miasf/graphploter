@@ -979,6 +979,9 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const linearKeys = parseKeys(r.linear_keys())
     // 回転として動かす道（LX9）: 段ごとの極分解の数。⚙「動かし方」を切り替えても計算し直さない
     if (linearKeys) linearKeys.turns = Float64Array.from(r.linear_turns())
+    // 元の行列の大きさ（LX6。正方でない行列は回転として動かせない理由を出す）
+    const linearSize = r.linear_size()
+    if (linearKeys && linearSize.length === 2) linearKeys.size = [linearSize[0], linearSize[1]]
     const linear = linearKeys
       ? (() => {
           const index = r.linear_part_index()
