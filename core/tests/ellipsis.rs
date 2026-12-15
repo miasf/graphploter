@@ -1,0 +1,709 @@
+//! 「…」の略記の物差し（計画 `docs/plan-ellipsis.md` = 文書 19 の EL0）。
+//!
+//! 5 章の EL0 の表を全部ここに置く。今の動きで通るもの（1.2・2.6 の変えてはいけないもの）は ignore しない。
+//! まだ通らないものは `#[ignore = "文書 19 の ELn"]` で、そのステップが入ったら外す。
+//! 値は 2026-12-15 に Wolfram・Python（mpmath）で作った。式は `latex.ts` が変えた後の計算エンジンの文字で書く
+//! （`latexEllipsis.test.ts` が今の変換を固定している）。
+//! 読み方の文（`ellipsis_reading`）の確かめは、その API を作る EL1 が足す。
+//! `core/tests/infinite_product.rs` の #283〜#285 の ignore テストは EL10 で外す（ここの EL10 の行は重複でよい）。
+
+use graph_core::eval::Params;
+use graph_core::exact::{evaluate, Outcome};
+use graph_core::{definitions, expand, plot, MeshResult};
+
+// ---------------------------------------------------------------- 道具
+
+/// 定義の行（`\n` 区切り）を入れて、定数の式の値を計算する
+fn value_with(defs: &str, src: &str) -> Result<f64, String> {
+    let _d = expand::install(expand::Defs::parse(defs, &Params::new()));
+    graph_core::equation::eval_constant(src)
+}
+
+fn value(src: &str) -> Result<f64, String> {
+    value_with("", src)
+}
+
+/// 値が `want` に絶対誤差 `tol` 以内
+fn near(src: &str, want: f64, tol: f64) {
+    let v = value(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+    assert!((v - want).abs() <= tol, "{src}: {v}（正解 {want}、許す差 {tol}）");
+}
+
+/// 定義 `defs` のもとで、`src` の値が `want` に絶対誤差 `tol` 以内
+fn near_with(defs: &str, src: &str, want: f64, tol: f64) {
+    let v = value_with(defs, src).unwrap_or_else(|e| panic!("{defs} / {src}: {e}"));
+    assert!((v - want).abs() <= tol, "{defs} / {src}: {v}（正解 {want}、許す差 {tol}）");
+}
+
+/// 誤りの文（誤りにならなければ失敗）
+fn error_of(src: &str) -> String {
+    let _d = expand::install(expand::Defs::parse("", &Params::new()));
+    match graph_core::equation::compile_with(src, &Params::new(), &graph_core::equation::Space::standard()) {
+        Ok(p) => panic!("{src}: 誤りのはずが {} になった", p.kind_label()),
+        Err(e) => e,
+    }
+}
+
+fn exact(src: &str) -> (Outcome, String) {
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    let r = evaluate(src, &params);
+    (r.outcome, r.latex)
+}
+
+/// 厳密値の答えの LaTeX（「=」で見つかったときだけ）
+fn latex(src: &str) -> String {
+    match exact(src) {
+        (Outcome::Found(_), l) => l,
+        (other, _) => panic!("{src}: {other:?}"),
+    }
+}
+
+/// 推定（？）の答えの LaTeX
+fn guess(src: &str) -> String {
+    match exact(src) {
+        (Outcome::Guess(_), l) => l,
+        (other, _) => panic!("{src}: {other:?}"),
+    }
+}
+
+/// 2 つの式の厳密値の LaTeX が同じ（同じものを別の書き方で書いた行は同じ答え。2.6）
+fn same_latex(a: &str, b: &str) {
+    assert_eq!(latex(a), latex(b), "{a} と {b}");
+}
+
+/// 3 次元・既定に近い範囲で描く（`notation.rs` と同じ入口）。`params` は (名前, 値) の並び
+fn run(src: &str, defs: &str, params: &[(&str, f64)]) -> Result<MeshResult, String> {
+    graph_core::mesh::set_fixed_timing(true);
+    definitions(defs);
+    let names: Vec<&str> = params.iter().map(|p| p.0).collect();
+    let values: Vec<f64> = params.iter().flat_map(|p| [p.1, 0.0]).collect();
+    plot(
+        src,
+        &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0],
+        40,
+        24,
+        "t",
+        &[0.0, 5.0],
+        &names.join(","),
+        &values,
+        "",
+        3,
+        &[0, 1, 2],
+        &[0.0; 3],
+        &[f64::NAN; 6],
+        "",
+        &[],
+        16,
+        &[0.0; 10],
+        &[0.0; 5],
+        0.0,
+        0,
+        false,
+        false,
+        1,
+        false,
+        0,
+    )
+    .map_err(|_| format!("{src} が描けない"))
+}
+
+fn mesh(src: &str) -> (Vec<f32>, Vec<u32>) {
+    let m = run(src, "", &[]).unwrap();
+    (m.positions(), m.indices())
+}
+
+/// 数列の極限のパネルの値（`limit_values` の 8 個）
+fn limit_panel(src: &str, defs: &str, params: &[(&str, f64)]) -> Vec<f64> {
+    run(src, defs, params).unwrap().limit_values()
+}
+
+const SQRT2: f64 = std::f64::consts::SQRT_2;
+const PI: f64 = std::f64::consts::PI;
+
+// ---------------------------------------------------------------- 今のまま（ignore しない）
+
+/// 1.2: 今の等差のリストは、絵も文も今のまま（EL1・EL2 で壊さない）
+#[test]
+fn current_arithmetic_lists_stay() {
+    assert_eq!(mesh("z=[1,2,…,10] x"), mesh("z=[1,2,3,4,5,6,7,8,9,10] x"));
+    assert_eq!(mesh("z=[1,…,10] x"), mesh("z=[1,2,3,4,5,6,7,8,9,10] x"));
+    assert_eq!(mesh("z=[1,3,…,9] x"), mesh("z=[1,3,5,7,9] x"));
+    assert_eq!(mesh("z=[0.1,0.2,…,1] x"), mesh("z=[0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1] x"));
+    assert_eq!(mesh("z=[1,..., 3] x"), mesh("z=[1,2,3] x"));
+    assert!(run("z=[1,2,…,10] x", "", &[]).unwrap().kind().ends_with("× 10"));
+    // 行に 1 つだけ書いたリスト
+    assert!(run("y=[1,2,…,5]", "", &[]).is_ok());
+    // 終わらない並びは今の誤りのまま
+    assert!(error_of("z=[10,…,1] x").contains("終わりません"));
+}
+
+/// 1.2・2.6: 明示の形の値（… で書いた行の答えはこれとそろう）
+#[test]
+fn explicit_forms_values() {
+    assert_eq!(value("@sum(k,1,100) k").unwrap(), 5050.0);
+    assert_eq!(value("@sum(k,1,10) k^(2)").unwrap(), 385.0);
+    assert_eq!(value("@sum(k,1,10) (2k-1)").unwrap(), 100.0);
+    assert_eq!(value("@sum(k,0,6) 2^k").unwrap(), 127.0);
+    near("@prod(k,1,∞) ((4k^2)/(4k^2-1))", 1.570796326794897, 1e-10);
+    near("@sum(k,0,∞) ((-1)^k/(2k+1))", 0.7853981633974483, 1e-12);
+    near("@sum(k,0,∞) 2^(-k)", 2.0, 1e-15);
+    // 厳密値
+    assert_eq!(latex("@prod(k,1,∞) ((4k^2)/(4k^2-1))"), r"\frac{\pi}{2}");
+    assert_eq!(latex("@sum(k,0,∞) ((-1)^k/(2k+1))"), r"\frac{\pi}{4}");
+    assert_eq!(latex("@sum(k,0,∞) 2^(-k)"), "2");
+    assert_eq!(latex("@sum(k,1,n) k^2"), r"\frac{n\left(n+1\right)\left(2n+1\right)}{6}");
+    assert_eq!(latex("@sum(k,1,n) k"), r"\frac{n\left(n+1\right)}{2}");
+    assert_eq!(latex("@sum(k,1,n) (2k-1)"), "n^{2}");
+}
+
+/// 1.2: 漸化式で書いた入れ子（初項はパラメータ a0）。… の入れ子はこれとそろう。あふれる場合（a0 = 5 など）は EL3 で直す
+#[test]
+fn explicit_recurrences_today() {
+    let lim = |defs: &str, a0: f64| limit_panel("@lim(n,∞) a_(n)", defs, &[("a0", a0)])[7];
+    assert!((lim("a_(n+1)=sqrt(2)^(a_(n))", 1.0) - 2.0).abs() < 1e-12);
+    assert!((lim("a_(n+1)=sqrt(2)^(a_(n))", 3.0) - 2.0).abs() < 1e-12);
+    assert!((lim("a_(n+1)=1+1/a_(n)", 1.0) - 1.618033988749895).abs() < 1e-14);
+    assert!((lim("a_(n+1)=sqrt(2+a_(n))", 0.0) - 2.0).abs() < 1e-14);
+    assert!((lim("a_(n+1)=cos(a_(n))", 1.0) - 0.7390851332151607).abs() < 1e-14);
+}
+
+/// 表の値そのものの確かめ（明示の有限の式と f64 の繰り返しで、表の数が合っていること。物差しの物差し）
+#[test]
+fn table_values_by_explicit_stages() {
+    // √(2+√(2+…)) の段 1〜3
+    near("sqrt(2)", 1.414213562373095, 1e-15);
+    near("sqrt(2+sqrt(2))", 1.847759065022574, 1e-15);
+    near("sqrt(2+sqrt(2+sqrt(2)))", 1.961570560806461, 1e-15);
+    // ラマヌジャン: 段 7（C_1∘…∘C_7 に種 1）と書いたままの段 2
+    near("sqrt(1+2sqrt(1+3sqrt(1+4sqrt(1+5sqrt(1+6sqrt(1+7sqrt(1+8*1)))))))", 2.962723004279580, 1e-14);
+    near("sqrt(1+2sqrt(1+3*1))", 5f64.sqrt(), 1e-15);
+    // 1/(1+2/(2+3/(3+…))) の段 10（C_k(h) = k/(k+h)、種 0）
+    let mut t = 0.0;
+    for k in (1..=10).rev() {
+        t = k as f64 / (k as f64 + t);
+    }
+    assert!((t - 0.5819767020195996).abs() < 1e-15, "{t}");
+    // √(1+√(2+√(3+…))) の極限
+    let mut t = 0.0f64;
+    for k in (1..=200).rev() {
+        t = (k as f64 + t).sqrt();
+    }
+    assert!((t - 1.757932756618004).abs() < 1e-13, "{t}");
+    // ブラウンカーの連分数 1 + 1²/(2 + 3²/(2 + 5²/(2 + …))) の段 m は 4/π より 0.4/m ほど大きい（収束が遅い）
+    let stage = |m: u32| {
+        let mut t = 0.0;
+        for k in (1..=m).rev() {
+            let o = (2 * k - 1) as f64;
+            t = o * o / (2.0 + t);
+        }
+        1.0 + t
+    };
+    // （計画 2.4 では 1,000 段で 1.27364 と書いたが、種 0 で計算すると 1.27283。誤差の大きさ 4×10⁻⁴ は同じで向きが逆）
+    let err = (stage(1000) - 4.0 / PI).abs();
+    assert!(err > 1e-4 && err < 1e-3, "{}", stage(1000));
+    // x の塔: 1 から x^T を繰り返した値（収束する x）と、-W(-ln x)/ln x
+    for (x, want) in [(1.2, 1.257734541376526), (0.5, 0.6411857445049860), (0.1, 0.3990129782602521), (1.44, 2.393811748202946)] {
+        let mut t = 1.0f64;
+        for _ in 0..100_000 {
+            t = f64::powf(x, t);
+        }
+        assert!((t - want).abs() < 1e-9, "x = {x}: 反復 {t}（表 {want}）");
+        let w = value(&format!("-lambertW(-ln({x}))/ln({x})")).unwrap();
+        assert!((w - want).abs() < 1e-9, "x = {x}: W の式 {w}（表 {want}）");
+    }
+    // x = 0.05 は周期 2、x = 1.5 は +∞
+    let (mut t, mut seen) = (1.0f64, [0.0; 2]);
+    for i in 0..10_001 {
+        t = f64::powf(0.05, t);
+        seen[i % 2] = t;
+    }
+    let (lo, hi) = (seen[0].min(seen[1]), seen[0].max(seen[1]));
+    assert!((lo - 0.1373593957379562).abs() < 1e-9 && (hi - 0.6626608389005485).abs() < 1e-9, "{seen:?}");
+    let mut t = 1.0f64;
+    for _ in 0..100 {
+        t = f64::powf(1.5, t);
+    }
+    assert!(t.is_infinite());
+    // √(x + √(x + …)) は種 0: x = 0 で 0（閉じた形 (1 + √(1+4x))/2 は 1 になるが、種 0 からは 0）
+    for (x, want) in [(2.0, 2.0), (0.0, 0.0)] {
+        let mut t = 0.0f64;
+        for _ in 0..200 {
+            t = (x + t).sqrt();
+        }
+        assert!((t - want).abs() < 1e-12, "x = {x}: {t}");
+    }
+    // 連分数の記法の値
+    let mut t = 2.0f64;
+    for _ in 0..40 {
+        t = 2.0 + 1.0 / t;
+    }
+    assert!((1.0 + 1.0 / t - SQRT2).abs() < 1e-14);
+    near("3+1/(7+1/(15+1/(1+1/292)))", 103993.0 / 33102.0, 1e-14);
+}
+
+/// 1.4・2.8: 今の Π で通るもの（今のまま）
+#[test]
+fn products_that_work_today() {
+    // 0 に発散する積は値 0（注つき。言い方は変えない）
+    assert_eq!(value("@prod(k,2,∞) (1-1/k)").unwrap(), 0.0);
+    // 値が出る積
+    near("@prod(k,1,∞) (1+1/k^2)", 3.676077910374978, 1e-10);
+    // 条件つき: 添字の範囲が下だけの集合の上の積・約数の上の和・\substack の読み先
+    assert_eq!(value("@sumset(d; d∣12) d").unwrap(), 28.0);
+    assert_eq!(value("@prodset(k; 1<=k<=10, mod(k,2)=1) k").unwrap(), 945.0);
+    // 素数の積は下の端を書けば今も書ける
+    near("@prodset(p; 2<=p<=100, isprime(p)=1) (1/(1-p^(-2)))", 1.641945196621116, 1e-12);
+    // q-ポッホハマー記号の書き直し先（EL16 が latex.ts で作る形）: (q;q)_∞ = Π_{j≥1}(1 − q^j)（q = 0.5）・(1/2;1/2)_5
+    near("@prod(j,1,∞) (1-0.5^j)", 0.2887880950866024, 1e-12);
+    near("@prod(j,0,4) (1-0.5*0.5^j)", 9765.0 / 32768.0, 1e-15);
+    // 同じ値を対数の和で書いた Σ（#285 の比べ）
+    near("@sum(k,1,∞) 1/k^(2)", PI * PI / 6.0, 1e-10);
+}
+
+// ---------------------------------------------------------------- EL1: 字句と構文
+
+#[test]
+#[ignore = "文書 19 の EL1"]
+fn el1_ellipsis_in_any_position() {
+    // 並べた積の始まり・終わりの … が「ここで式が終わるはず」の誤りにならない
+    let e = value("((2)/(1))*((2)/(3))*((4)/(3))…").unwrap_err();
+    assert!(!e.contains("余分な文字"), "{e}");
+    // 1+2+…+n は種類の分かる誤り（EL2 までの間）で、「ここに値が必要です」ではない
+    assert!(!error_of("1+2+…+n").contains("ここに値が必要です"));
+}
+
+#[test]
+#[ignore = "文書 19 の EL1"]
+fn el1_argument_lists_are_refused() {
+    assert!(error_of("f(x_1,…,x_(n))").contains("引数の並びの … は使えません"));
+}
+
+// ---------------------------------------------------------------- EL2: 項の並び（A）とリスト
+
+#[test]
+#[ignore = "文書 19 の EL2"]
+fn el2_finite_terms() {
+    assert_eq!(value("1+2+…+100").unwrap(), 5050.0);
+    assert_eq!(value("1^(2)+2^(2)+…+10^(2)").unwrap(), 385.0);
+    assert_eq!(value("1+2+4+…+64").unwrap(), 127.0);
+    // D15: 2,000 項の上限なし
+    assert_eq!(value("1+2+…+10000").unwrap(), 50005000.0);
+    // 終わりの項が並びに入らない
+    assert!(error_of("1+2+4+…+63").contains("最後の項"));
+}
+
+#[test]
+#[ignore = "文書 19 の EL2"]
+fn el2_finite_terms_exact() {
+    same_latex("1+2+…+n", "@sum(k,1,n) k");
+    assert_eq!(latex("1+2+…+n"), r"\frac{n\left(n+1\right)}{2}");
+    // 1+3+5+…+(2n−1) = n²
+    same_latex("1+3+5+…+(2n-1)", "@sum(k,1,n) (2k-1)");
+    assert_eq!(latex("1+3+5+…+(2n-1)"), "n^{2}");
+}
+
+#[test]
+#[ignore = "文書 19 の EL2"]
+fn el2_infinite_terms() {
+    near("1+((1)/(2))+((1)/(4))+…", 2.0, 1e-15);
+    near("1-((1)/(3))+((1)/(5))-…", 0.7853981633974483, 1e-12);
+    // 同じ値を明示の Σ で書いた行とビットまで同じ
+    let a = value("1+((1)/(2))+((1)/(4))+…").unwrap();
+    let b = value("@sum(k,0,∞) 2^(-k)").unwrap();
+    assert_eq!(a.to_bits(), b.to_bits());
+    // ウォリス（2 つ組にまとめて Π_{j≥1} 4j²/(4j²−1)）
+    near("((2)/(1))*((2)/(3))*((4)/(3))*…", 1.570796326794897, 1e-10);
+    near("((2)/(1))*((2)/(3))*((4)/(3))…", 1.570796326794897, 1e-10);
+    // … の積（明示の Π と同じ値）
+    near("(1-((1)/(2^(2))))(1-((1)/(3^(2))))(1-((1)/(4^(2))))…", 0.5, 1e-10);
+}
+
+#[test]
+#[ignore = "文書 19 の EL2"]
+fn el2_infinite_terms_exact() {
+    assert_eq!(latex("1+((1)/(2))+((1)/(4))+…"), "2");
+    assert_eq!(latex("1-((1)/(3))+((1)/(5))-…"), r"\frac{\pi}{4}");
+    assert_eq!(latex("((2)/(1))*((2)/(3))*((4)/(3))…"), r"\frac{\pi}{2}");
+}
+
+#[test]
+#[ignore = "文書 19 の EL2"]
+fn el2_oscillating_series_panel() {
+    // 1 − 1 + 1 − 1 + … は値が出ず、級数のパネルで「振動」（状態 3）
+    let m = run("1-1+1-1+…", "", &[]).unwrap();
+    let lim = m.limit_values();
+    assert_eq!(lim.len(), 8, "パネルが出ない");
+    assert_eq!(lim[4], 3.0, "{lim:?}");
+}
+
+#[test]
+#[ignore = "文書 19 の EL2"]
+fn el2_lists() {
+    // [1,4,9,…,100] は 10 個、[1,2,4,…,64] は 7 個
+    assert_eq!(mesh("z=[1,4,9,…,100] x"), mesh("z=[1,4,9,16,25,36,49,64,81,100] x"));
+    assert!(run("z=[1,4,9,…,100] x", "", &[]).unwrap().kind().ends_with("× 10"));
+    assert_eq!(mesh("z=[1,2,4,…,64] x"), mesh("z=[1,2,4,8,16,32,64] x"));
+    assert!(run("z=[1,2,4,…,64] x", "", &[]).unwrap().kind().ends_with("× 7"));
+}
+
+#[test]
+#[ignore = "文書 19 の EL2"]
+fn el2_errors() {
+    // D4: 終わりの無い和で 2 項
+    assert!(error_of("1+((1)/(2))+…").contains("3 項以上"));
+    // D6: 規則が 1 つに決まらない・読み取れない
+    assert!(error_of("z=[2,3,5,7,11,…] x").contains("規則を読み取れません"));
+    assert!(error_of("z=[1,2,4,8,16,31,…] x").contains("規則を読み取れません"));
+    // D8: … の前の符号が次の項と合わない
+    assert!(error_of("1-((1)/(3))+((1)/(5))+…").contains("符号"));
+}
+
+// ---------------------------------------------------------------- EL3: 入れ子（B・C）の定数
+
+#[test]
+#[ignore = "文書 19 の EL3"]
+fn el3_self_similar_values() {
+    near("1+((1)/(1+((1)/(1+…))))", 1.618033988749895, 1e-14);
+    near("sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))", 2.0, 1e-14);
+    near("sqrt(2+ sqrt(2+…))", 2.0, 1e-14);
+    near("cos ( cos ( cos (…)))", 0.7390851332151607, 1e-14);
+    // 漸化式の行の `\lim` とビットまで同じ
+    let rec = limit_panel("@lim(n,∞) a_(n)", "a_(n+1)=1+1/a_(n)", &[("a0", 1.0)])[7];
+    assert_eq!(value("1+((1)/(1+((1)/(1+…))))").unwrap().to_bits(), rec.to_bits());
+    let rec = limit_panel("@lim(n,∞) a_(n)", "a_(n+1)=sqrt(2)^(a_(n))", &[("a0", 1.0)])[7];
+    assert_eq!(value("sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))").unwrap().to_bits(), rec.to_bits());
+}
+
+#[test]
+#[ignore = "文書 19 の EL3"]
+fn el3_progressive_values() {
+    near("sqrt(1+2 sqrt(1+3 sqrt(1+…)))", 3.0, 1e-12);
+    near("((1)/(1+((2)/(2+((3)/(3+…))))))", 0.5819767068693265, 1e-14);
+    near("sqrt(1+ sqrt(2+ sqrt(3+…)))", 1.757932756618004, 1e-13);
+    // ブラウンカーの連分数: 4/π と 10⁻⁶ 以内か、「判定できない」（誤った値で「収束」と言わない）
+    match value("1+((1^(2))/(2+((3^(2))/(2+((5^(2))/(2+…))))))") {
+        Ok(v) => assert!((v - 4.0 / PI).abs() < 1e-6, "{v}"),
+        Err(e) => assert!(e.contains("判定できない"), "{e}"),
+    }
+}
+
+/// D11・2.5: あふれて ∞ になった数列は +∞ に発散（漸化式の行も直す）
+#[test]
+#[ignore = "文書 19 の EL3"]
+fn el3_overflow_diverges_to_infinity() {
+    let lim = |defs: &str, a0: f64| limit_panel("@lim(n,∞) a_(n)", defs, &[("a0", a0)]);
+    let p = lim("a_(n+1)=sqrt(2)^(a_(n))", 5.0);
+    assert_eq!((p[4], p[7]), (2.0, f64::INFINITY), "{p:?}");
+    let p = lim("a_(n+1)=1.5^(a_(n))", 1.0);
+    assert_eq!((p[4], p[7]), (2.0, f64::INFINITY), "{p:?}");
+    // … の入れ子も同じ答え
+    let p = limit_panel("1.5^(1.5^(1.5^(…)))", "", &[]);
+    assert_eq!((p[4], p[7]), (2.0, f64::INFINITY), "{p:?}");
+    // 0.05^0.05^… は周期 2 の振動（0.66266 と 0.13736）
+    let p = limit_panel("0.05^(0.05^(0.05^(…)))", "", &[]);
+    assert_eq!(p[4], 3.0, "{p:?}");
+}
+
+#[test]
+#[ignore = "文書 19 の EL3"]
+fn el3_errors() {
+    // 周期が 1 回しか書かれていない
+    assert!(error_of("sqrt(2+…)").contains("もう 1 段"));
+}
+
+// ---------------------------------------------------------------- EL4: x の関数として
+
+#[test]
+#[ignore = "文書 19 の EL4"]
+fn el4_tower_in_x() {
+    let defs = "T(x)=x^(x^(x^(…)))";
+    for (x, want) in [(1.2, 1.257734541376526), (0.5, 0.6411857445049860), (0.1, 0.3990129782602521), (1.44, 2.393811748202946)] {
+        near_with(defs, &format!("T({x})"), want, 1e-9);
+    }
+    // 収束しない所は値を出さない（x = 0.05 は周期 2 の枝・x = 1.5 は +∞。枝の取り出し方は EL4 で決めて、ここを直す）
+    assert!(value_with(defs, "T(1.5)").is_err());
+    assert!(value_with(defs, "T(0.05)").is_err());
+}
+
+#[test]
+#[ignore = "文書 19 の EL4"]
+fn el4_nested_root_in_x() {
+    let defs = "S(x)=sqrt(x+ sqrt(x+…))";
+    near_with(defs, "S(2)", 2.0, 1e-9);
+    // 種 0 なので x = 0 は 0（閉じた形の 1 ではない）
+    near_with(defs, "S(0)", 0.0, 1e-9);
+}
+
+// ---------------------------------------------------------------- EL5: 入れ子の厳密値
+
+#[test]
+#[ignore = "文書 19 の EL5"]
+fn el5_exact_fixed_points() {
+    same_latex("1+((1)/(1+((1)/(1+…))))", "(1+sqrt(5))/2");
+    assert_eq!(latex("sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))"), "2");
+    assert_eq!(latex("sqrt(2+ sqrt(2+…))"), "2");
+    // cos(cos(…)) は閉じた形が無い（数値だけ）
+    assert!(matches!(exact("cos ( cos ( cos (…)))").0, Outcome::NotFound(_)));
+}
+
+#[test]
+#[ignore = "文書 19 の EL5"]
+fn el5_guessed_values() {
+    assert_eq!(guess("sqrt(1+2 sqrt(1+3 sqrt(1+…)))"), "3");
+    assert_eq!(guess("((1)/(1+((2)/(2+((3)/(3+…))))))"), r"\frac{1}{e-1}");
+    assert_eq!(guess("1+((1^(2))/(2+((3^(2))/(2+((5^(2))/(2+…))))))"), r"\frac{4}{\pi}");
+}
+
+// ---------------------------------------------------------------- EL6: 連分数の記法
+
+#[test]
+#[ignore = "文書 19 の EL6"]
+fn el6_continued_fraction_notation() {
+    near("[1;2,2,2,…]", SQRT2, 1e-14);
+    near("[2;1,2,1,1,4,1,1,6,…]", 2.718281828459045, 1e-13);
+    near("[3;7,15,1,292]", 103993.0 / 33102.0, 1e-14);
+    // 周期の上線（連分数の括弧の中は共役でなく周期）
+    near("[2;\\overline{1,4}]", 2.0 * SQRT2, 1e-14);
+    // 同じ値の別の書き方とビットまで同じ
+    let phi = value("1+((1)/(1+((1)/(1+…))))").unwrap();
+    assert_eq!(value("[1;1,1,…]").unwrap().to_bits(), phi.to_bits());
+    assert_eq!(value("[1;\\overline{1}]").unwrap().to_bits(), phi.to_bits());
+    assert!(error_of("[1;]").contains("連分数の項を書いてください"));
+}
+
+#[test]
+#[ignore = "文書 19 の EL6"]
+fn el6_continued_fraction_exact() {
+    assert_eq!(latex("[3;7,15,1,292]"), r"\frac{103993}{33102}");
+    same_latex("[1;2,2,2,…]", "sqrt(2)");
+}
+
+// ---------------------------------------------------------------- EL7: 循環小数
+
+#[test]
+#[ignore = "文書 19 の EL7"]
+fn el7_repeating_decimals() {
+    near("0.333…", 1.0 / 3.0, 1e-15);
+    near("0.1666…", 1.0 / 6.0, 1e-15);
+    near("0.999…", 1.0, 0.0);
+    near("0. conj(142857)", 1.0 / 7.0, 1e-15);
+    near("0.142857142857…", 1.0 / 7.0, 1e-15);
+    near("1.2333…", 37.0 / 30.0, 1e-15);
+}
+
+#[test]
+#[ignore = "文書 19 の EL7"]
+fn el7_repeating_decimals_exact() {
+    assert_eq!(latex("0.333…"), r"\frac{1}{3}");
+    assert_eq!(latex("0.1666…"), r"\frac{1}{6}");
+    assert_eq!(latex("0.999…"), "1");
+    assert_eq!(latex("0. conj(142857)"), r"\frac{1}{7}");
+}
+
+#[test]
+#[ignore = "文書 19 の EL7"]
+fn el7_errors() {
+    // D17: くり返しの読めない小数は誤り（近似値にしない）
+    assert!(error_of("3.14159…").contains("くり返す桁が読めません"));
+    assert!(error_of("0.3…").contains("くり返す桁"));
+}
+
+// ---------------------------------------------------------------- EL10: 今の ∞ の積を直す・部分積の累積
+
+#[test]
+#[ignore = "文書 19 の EL10"]
+fn el10_alternating_products() {
+    near("@prod(k,1,∞) (1+(((-1)^(k+1))/(k)))", 1.0, 1e-10);
+    near("@prod(k,1,∞) (1+(((-1)^(k+1))/(2k-1)))", SQRT2, 1e-10);
+}
+
+#[test]
+#[ignore = "文書 19 の EL10"]
+fn el10_terms_not_tending_to_one() {
+    // 項が e に近づくので発散（f64 で 1 に丸まる k ≥ 53 の項を 1 としない）
+    let e = value("@prod(k,1,∞) (1+2^(-k))^(2^(k))").unwrap_err();
+    assert!(e.contains("1 に近づかない"), "{e}");
+}
+
+#[test]
+#[ignore = "文書 19 の EL10"]
+fn el10_exponential_terms() {
+    near("@prod(k,1,∞) e^(1/k^(2))", 5.180668317897116, 1e-10);
+    near("@prod(k,1,∞) k^(1/k^(2))", 2.553712682748209, 1e-10);
+}
+
+#[test]
+#[ignore = "文書 19 の EL10"]
+fn el10_partial_product_limits() {
+    near("@lim(n,∞) @prod(k,1,n) (1+((1)/(k^(2))))", 3.676077910374978, 1e-9);
+    near("@lim(n,∞) @prod(k,1,n) ((4k^(2))/(4k^(2)-1))", 1.570796326794897, 1e-9);
+}
+
+// ---------------------------------------------------------------- EL11: 座標を含む ∞ の積
+
+#[test]
+#[ignore = "文書 19 の EL11"]
+fn el11_sine_product() {
+    let defs = "f(x)=x @prod(k,1,∞) (1-((x^(2))/(k^(2) pi ^(2))))";
+    for (x, want) in [(1.0, 0.8414709848078965), (3.0, 0.1411200080598672), (5.0, -0.9589242746631385)] {
+        near_with(defs, &format!("f({x})"), want, 1e-9);
+    }
+    // x = π では項が 0 になるので 0（零点を描く）
+    assert_eq!(value_with(defs, "f(pi)").unwrap(), 0.0);
+}
+
+#[test]
+#[ignore = "文書 19 の EL11"]
+fn el11_other_products_in_x() {
+    near_with("g(x)=@prod(k,1,∞) cos ((x)/(2^(k)))", "g(2)", 0.4546487134128409, 1e-9);
+    let p = "p(x)=@prod(k,1,∞) ((1)/(1-x^(k)))";
+    near_with(p, "p(0.5)", 3.462746619455064, 1e-9);
+    // x = 1.2 は収束しないので描かない（値を出さない。D20）
+    assert!(value_with(p, "p(1.2)").is_err());
+}
+
+#[test]
+#[ignore = "文書 19 の EL11"]
+fn el11_reciprocal_gamma() {
+    let defs = "h(x)=x e^(eulergamma x) @prod(k,1,∞) (1+((x)/(k)))e^(-x/k)";
+    for (x, want) in [(0.5, 0.5641895835477563), (2.5, 0.7522527780636750), (-1.5, 0.4231421876608172)] {
+        near_with(defs, &format!("h({x})"), want, 1e-9);
+    }
+    // x = −1 は k = 1 の項が 0 なので 0
+    assert_eq!(value_with(defs, "h(-1)").unwrap(), 0.0);
+}
+
+#[test]
+#[ignore = "文書 19 の EL11"]
+fn el11_ellipsis_product_in_x() {
+    // cos(x/2)cos(x/4)cos(x/8)… は sin x / x（明示の Π と同じ値）
+    let defs = "c(x)=cos ((x)/(2)) cos ((x)/(4)) cos ((x)/(8))…";
+    near_with(defs, "c(2)", 2f64.sin() / 2.0, 1e-10);
+    near_with(defs, "c(2)", value_with("g(x)=@prod(k,1,∞) cos ((x)/(2^(k)))", "g(2)").unwrap(), 1e-12);
+}
+
+// ---------------------------------------------------------------- EL12: 端が文字の有限の積の閉じた形
+
+#[test]
+#[ignore = "文書 19 の EL12"]
+fn el12_closed_forms() {
+    assert_eq!(latex("@prod(k,1,n) k"), "n!");
+    assert_eq!(latex("@prod(k,1,n) ((k+1)/(k))"), "n+1");
+    assert_eq!(latex("@prod(k,2,n) (1-((1)/(k^(2))))"), r"\frac{n+1}{2n}");
+    assert_eq!(latex("@prod(k,1,n) 2^(k)"), r"2^{\frac{n(n+1)}{2}}");
+    assert_eq!(latex("@prod(k,1,n) (2k-1)"), r"\frac{(2n)!}{2^{n} n!}");
+}
+
+#[test]
+#[ignore = "文書 19 の EL12"]
+fn el12_closed_form_of_ellipsis_product() {
+    // 1·2·3···n（EL2 の後）
+    assert_eq!(latex("1*2*3*…*n"), "n!");
+}
+
+// ---------------------------------------------------------------- EL13: ∞ の積の厳密値の広げ
+
+#[test]
+#[ignore = "文書 19 の EL13"]
+fn el13_second_degree_factors() {
+    let src = "@prod(k,1,∞) (1+((1)/(k^(2))))";
+    assert_eq!(latex(src), r"\frac{\sinh{\pi}}{\pi}");
+    near(src, 3.676077910374978, 1e-12);
+    let src = "@prod(k,1,∞) (1+((1)/(k^(3))))";
+    near(src, 2.428189792098870, 1e-12);
+    assert!(latex(src).contains(r"\cosh"));
+    let src = "@prod(k,1,∞) (1+((1)/(4k^(2))))";
+    near(src, 1.465052383336635, 1e-12);
+    assert!(latex(src).contains(r"\sinh"));
+}
+
+#[test]
+#[ignore = "文書 19 の EL13"]
+fn el13_parameter_in_the_product() {
+    // Π_{k≥1}(1 − a²/k²) = sin(πa)/(πa)（a はスライダー）
+    let params: Params = [("a".to_string(), num_complex::Complex64::new(0.3, 0.0))].into_iter().collect();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    let r = evaluate("@prod(k,1,∞) (1-((a^(2))/(k^(2))))", &params);
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
+    assert!(r.latex.contains(r"\sin"), "{}", r.latex);
+}
+
+#[test]
+#[ignore = "文書 19 の EL13"]
+fn el13_exponent_forms_and_halving() {
+    assert_eq!(latex("@prod(k,1,∞) e^(1/k^(2))"), r"e^{\frac{\pi^{2}}{6}}");
+    // 今は推定（？）の 3 つが「=」になる
+    assert_eq!(latex("@prod(k,1,∞) 2^(1/2^(k))"), "2");
+    assert_eq!(latex("@prod(k,0,∞) (1+2^(-2^(k)))"), "2");
+    assert_eq!(latex("@prod(k,1,∞) cos ((pi)/(2^(k+1)))"), r"\frac{2}{\pi}");
+    // 閉じた形の無い積は見つからないまま
+    assert!(matches!(exact("@prod(k,1,∞) (1-2^(-k))").0, Outcome::NotFound(_)));
+}
+
+// ---------------------------------------------------------------- EL14: 素数・条件・無限の集合
+
+/// 素数全体の積。engine の形は EL14 で決める（ここは「下の端 2 と isprime(p)=1」の下書き）
+const ALL_PRIMES: &str = "@prodset(p; p>=2, isprime(p)=1)";
+
+#[test]
+#[ignore = "文書 19 の EL14"]
+fn el14_euler_product() {
+    let src = format!("{ALL_PRIMES} ((1)/(1-p^(-2)))");
+    near(&src, 1.644934066848226, 1e-8);
+    assert_eq!(latex(&src), r"\frac{\pi^{2}}{6}");
+    near("@sumset(p; p>=2, isprime(p)=1) ((1)/(p^(2)))", 0.4522474200410655, 1e-8);
+}
+
+#[test]
+#[ignore = "文書 19 の EL14"]
+fn el14_prime_conditions() {
+    // 上の端だけ（下の端が無い。p は素数と読む）
+    near("@prodset(p; p<=100, isprime(p)=1) ((1)/(1-p^(-2)))", 1.641945196621116, 1e-12);
+    // p ∣ 12 は素数 2, 3 だけ（今は約数 1, 2, 3, 4, 6, 12 全部で 0 になる）
+    near("@prodset(p; p∣12, isprime(p)=1) (1-((1)/(p)))", 1.0 / 3.0, 1e-15);
+    assert_eq!(latex("@prodset(p; p∣12, isprime(p)=1) (1-((1)/(p)))"), r"\frac{1}{3}");
+}
+
+/// 下の端の無い条件（今は「下の端が要る」誤り）。無限の集合は Σ・Π の ∞ と同じ値
+#[test]
+#[ignore = "文書 19 の EL14"]
+fn el14_unbounded_condition() {
+    near("@prodset(k; k>=1) (1+1/k^2)", 3.676077910374978, 1e-10);
+}
+
+#[test]
+#[ignore = "文書 19 の EL14"]
+fn el14_prime_reciprocal_sum_diverges() {
+    // Σ 1/p は発散（パネル。+∞ に発散）
+    let p = limit_panel("@sumset(p; p>=2, isprime(p)=1) ((1)/(p))", "", &[]);
+    assert_eq!(p[4], 2.0, "{p:?}");
+}
+
+// ---------------------------------------------------------------- EL15: 積のパネル・複素数の項
+
+#[test]
+#[ignore = "文書 19 の EL15"]
+fn el15_divergent_product_panel() {
+    // Π(1 + 1/k) は値が出ず、パネルで +∞ に発散
+    let p = limit_panel("@prod(k,1,∞) (1+((1)/(k)))", "", &[]);
+    assert_eq!(p.len(), 8, "パネルが出ない");
+    assert_eq!((p[4], p[5]), (2.0, f64::INFINITY), "{p:?}");
+}
+
+#[test]
+#[ignore = "文書 19 の EL15"]
+fn el15_complex_terms() {
+    let z = graph_core::equation::eval_constant_complex("@prod(k,1,∞) (1+((i)/(k^(2))))", &Params::new()).unwrap();
+    assert!((z.re - 0.2142572466914117).abs() < 1e-10 && (z.im - 1.456521355189301).abs() < 1e-10, "{z}");
+    let z = graph_core::equation::eval_constant_complex("@sum(k,1,∞) ((i)/(k^(2)))", &Params::new()).unwrap();
+    assert!(z.re.abs() < 1e-10 && (z.im - PI * PI / 6.0).abs() < 1e-10, "{z}");
+}
+
+#[test]
+#[ignore = "文書 19 の EL15"]
+fn el15_oscillating_complex_product() {
+    // Π(1 + i/k): 大きさは 1.917310071525985 に近づき、偏角が回り続ける（振動）
+    let p = limit_panel("@prod(k,1,∞) (1+((i)/(k)))", "", &[]);
+    assert_eq!(p[4], 3.0, "{p:?}");
+}

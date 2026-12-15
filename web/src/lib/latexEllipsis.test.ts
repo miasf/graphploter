@@ -1,0 +1,124 @@
+// 「…」の略記（計画 docs/plan-ellipsis.md = 文書 19）の EL0: 今の LaTeX → 計算エンジンの文字列の変換を固定する。
+// 1.2 章の「今の動き」のとおり、latex.ts は \cdots・\ldots・\dots などを `…` に変えて通すだけで、意味は計算エンジン側で決める。
+// EL1 で変える所（書き方の揺れ D1・\ddots・\vdots・循環小数の上線・連分数の括弧・q-ポッホハマー記号・素数の下付き・\substack）は、
+// 「今は誤り／今はこの文字列」を書いておき、変えたステップがここを直す（期待を新しくする）。
+// 実行: node --experimental-strip-types --no-warnings web/src/lib/latexEllipsis.test.ts
+import { latexToText } from './latex.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+
+/** 誤りなら文、通れば null */
+function message(latex: string): string | null {
+  try {
+    latexToText(latex)
+    return null
+  } catch (e) {
+    return (e as Error).message
+  }
+}
+
+// ---- 今の変換（… に変えて通す）。計算エンジンの `core/tests/ellipsis.rs` はこの文字列を使う ----
+const cases: [string, string][] = [
+  // A 項の並び
+  [String.raw`1+2+\cdots+100`, '1+2+…+100'],
+  [String.raw`1^2+2^2+\cdots+10^2`, '1^(2)+2^(2)+…+10^(2)'],
+  [String.raw`1+2+\cdots+n`, '1+2+…+n'],
+  [String.raw`1+3+5+\cdots+(2n-1)`, '1+3+5+…+(2n-1)'],
+  [String.raw`x+x^2+\cdots+x^n`, 'x+x^(2)+…+x^(n)'],
+  [String.raw`1+2+4+\cdots+64`, '1+2+4+…+64'],
+  [String.raw`1+\frac12+\frac14+\cdots`, '1+((1)/(2))+((1)/(4))+…'],
+  [String.raw`1-\frac13+\frac15-\cdots`, '1-((1)/(3))+((1)/(5))-…'],
+  [String.raw`1-1+1-1+\cdots`, '1-1+1-1+…'],
+  [String.raw`1-\frac13+\frac15+\cdots`, '1-((1)/(3))+((1)/(5))+…'],
+  [String.raw`1+\frac12+\cdots`, '1+((1)/(2))+…'],
+  // 積（点のすぐ前に \cdot が無い形は、点が積の項のように続く。EL1 で \cdot\cdots と同じに読めるようにする）
+  [String.raw`\frac21\cdot\frac23\cdot\frac43\cdots`, '((2)/(1))*((2)/(3))*((4)/(3))…'],
+  [String.raw`\frac21\cdot\frac23\cdot\frac43\cdot\cdots`, '((2)/(1))*((2)/(3))*((4)/(3))*…'],
+  [String.raw`\left(1-\frac{1}{2^2}\right)\left(1-\frac{1}{3^2}\right)\left(1-\frac{1}{4^2}\right)\cdots`, '(1-((1)/(2^(2))))(1-((1)/(3^(2))))(1-((1)/(4^(2))))…'],
+  [String.raw`\cos\frac{x}{2}\cos\frac{x}{4}\cos\frac{x}{8}\cdots`, 'cos ((x)/(2)) cos ((x)/(4)) cos ((x)/(8))…'],
+  // リスト
+  [String.raw`\left[1,3,\ldots,9\right]`, '[1,3,…,9]'],
+  [String.raw`[1,4,9,\ldots,100]`, '[1,4,9,…,100]'],
+  [String.raw`[1,2,4,\ldots,64]`, '[1,2,4,…,64]'],
+  [String.raw`[2,3,5,7,11,\ldots]`, '[2,3,5,7,11,…]'],
+  [String.raw`[1,2,4,8,16,31,\ldots]`, '[1,2,4,8,16,31,…]'],
+  // 値の並び（Q11）
+  [String.raw`x=1,2,3,\ldots`, 'x=[1,2,3,…]'],
+  // B 自分に似た入れ子
+  [String.raw`1+\cfrac{1}{1+\cfrac{1}{1+\cdots}}`, '1+((1)/(1+((1)/(1+…))))'],
+  [String.raw`\sqrt2^{\sqrt2^{\sqrt2^{\cdots}}}`, 'sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))'],
+  [String.raw`\sqrt{2+\sqrt{2+\cdots}}`, 'sqrt(2+ sqrt(2+…))'],
+  [String.raw`\cos(\cos(\cos(\cdots)))`, 'cos ( cos ( cos (…)))'],
+  [String.raw`x^{x^{x^{\cdots}}}`, 'x^(x^(x^(…)))'],
+  [String.raw`\sqrt{x+\sqrt{x+\cdots}}`, 'sqrt(x+ sqrt(x+…))'],
+  // C 番号が進む入れ子
+  [String.raw`\sqrt{1+2\sqrt{1+3\sqrt{1+\cdots}}}`, 'sqrt(1+2 sqrt(1+3 sqrt(1+…)))'],
+  [String.raw`\cfrac{1}{1+\cfrac{2}{2+\cfrac{3}{3+\cdots}}}`, '((1)/(1+((2)/(2+((3)/(3+…))))))'],
+  [String.raw`\sqrt{1+\sqrt{2+\sqrt{3+\cdots}}}`, 'sqrt(1+ sqrt(2+ sqrt(3+…)))'],
+  [String.raw`1+\cfrac{1^2}{2+\cfrac{3^2}{2+\cfrac{5^2}{2+\cdots}}}`, '1+((1^(2))/(2+((3^(2))/(2+((5^(2))/(2+…))))))'],
+  // 連分数の記法（今は角括弧のまま通すだけ。EL6 で [a_0; a_1, …] を読む）
+  [String.raw`\left[1;2,2,2,\ldots\right]`, '[1;2,2,2,…]'],
+  [String.raw`[2;1,2,1,1,4,1,1,6,\ldots]`, '[2;1,2,1,1,4,1,1,6,…]'],
+  [String.raw`[3;7,15,1,292]`, '[3;7,15,1,292]'],
+  // 循環小数（上線は共役 conj になる。EL7 で循環の印にする）
+  [String.raw`0.333\ldots`, '0.333…'],
+  [String.raw`0.1666\ldots`, '0.1666…'],
+  [String.raw`0.999\ldots`, '0.999…'],
+  [String.raw`3.14159\ldots`, '3.14159…'],
+  [String.raw`0.\overline{142857}`, '0. conj(142857)'],
+  // 引数の並び（EL1 で「引数の並びの … は使えません」と計算エンジンが言う）
+  [String.raw`f(x_1,\ldots,x_n)`, 'f(x_1,…,x_(n))'],
+  // 書き方の揺れ: 今 … になるもの（D1）
+  [String.raw`1+\ldots+n`, '1+…+n'],
+  [String.raw`1+\dots+n`, '1+…+n'],
+  [String.raw`1+\dotsb+n`, '1+…+n'],
+  [String.raw`1+\dotsc+n`, '1+…+n'],
+  [String.raw`1+2+⋯+n`, '1+2+⋯+n'], // 貼り付けた U+22EF はそのまま計算エンジンへ（EL1 で … にする）
+]
+for (const [latex, want] of cases) check(latex, latexToText(latex), want)
+
+// ---- 今は誤りのもの（EL1 で \ddots・\dotsm・\dotso・\dotsi・\mathellipsis は … になる。\vdots・\ldotp・\cdotp は今のまま誤り） ----
+for (const [latex, why] of [
+  [String.raw`1+\cfrac{1}{1+\ddots}`, '\\ddots はまだ使えません'],
+  [String.raw`\vdots`, '\\vdots はまだ使えません'],
+  [String.raw`1+2+\mathellipsis+n`, '\\mathellipsis はまだ使えません'],
+  [String.raw`1+2+\dotsm+n`, '\\dotsm はまだ使えません'],
+  [String.raw`1+2+\dotso+n`, '\\dotso はまだ使えません'],
+  [String.raw`1+2+\dotsi+n`, '\\dotsi はまだ使えません'],
+  // Π の拡充: 素数・\substack・q-ポッホハマー記号・下の端の無い条件（EL14・EL16 で書けるようにする）
+  [String.raw`\prod_{p\ \text{素数}}\frac{1}{1-p^{-2}}`, 'Π の下に'],
+  [String.raw`\prod_{p}\frac{1}{1-p^{-2}}`, 'Π の下に'],
+  [String.raw`\sum_{p}\frac{1}{p}`, 'Σ の下に'],
+  [String.raw`\prod_{\substack{1\le k\le10\\ \operatorname{mod}(k,2)=1}}k`, '\\substack はまだ使えません'],
+  [String.raw`(q;q)_\infty`, '添字は文字の後ろに'],
+  [String.raw`\left(\frac{1}{2};\frac{1}{2}\right)_{5}`, '添字は文字の後ろに'],
+] as [string, string][]) {
+  const m = message(latex)
+  check(`誤り ${latex}`, m !== null && m.includes(why), true)
+}
+
+// ---- Π の拡充の今の変換（明示の形はそのまま通る） ----
+const products: [string, string][] = [
+  [String.raw`\prod_{k=1}^{\infty}\left(1+\frac{(-1)^{k+1}}{k}\right)`, '@prod(k,1,∞) (1+(((-1)^(k+1))/(k)))'],
+  [String.raw`\prod_{k=1}^{\infty}\left(1+2^{-k}\right)^{2^k}`, '@prod(k,1,∞) (1+2^(-k))^(2^(k))'],
+  [String.raw`\prod_{k=1}^{\infty}e^{1/k^2}`, '@prod(k,1,∞) e^(1/k^(2))'],
+  [String.raw`\lim_{n\to\infty}\prod_{k=1}^{n}\left(1+\frac{1}{k^2}\right)`, '@lim(n,∞) @prod(k,1,n) (1+((1)/(k^(2))))'],
+  [String.raw`y=x\prod_{k=1}^{\infty}\left(1-\frac{x^2}{k^2\pi^2}\right)`, 'y=x @prod(k,1,∞) (1-((x^(2))/(k^(2) pi ^(2))))'],
+  [String.raw`y=xe^{\operatorname{eulergamma}x}\prod_{k=1}^{\infty}\left(1+\frac{x}{k}\right)e^{-x/k}`, 'y=xe^(eulergamma x) @prod(k,1,∞) (1+((x)/(k)))e^(-x/k)'],
+  [String.raw`\prod_{k=1}^{n}(2k-1)`, '@prod(k,1,n) (2k-1)'],
+  [String.raw`\prod_{k\ge1}\left(1+\frac{1}{k^2}\right)`, '@prodset(k; k>=1) (1+((1)/(k^(2))))'],
+  [String.raw`\prod_{p\le100}\frac{1}{1-p^{-2}}`, '@prodset(p; p<=100) ((1)/(1-p^(-2)))'],
+  [String.raw`\prod_{p\mid12}\left(1-\frac{1}{p}\right)`, '@prodset(p; p∣12) (1-((1)/(p)))'],
+  [String.raw`\sum_{d\mid12}d`, '@sumset(d; d∣12) d'],
+  [String.raw`\prod_{k=1}^{\infty}\left(1+\frac{i}{k}\right)`, '@prod(k,1,∞) (1+((i)/(k)))'],
+]
+for (const [latex, want] of products) check(latex, latexToText(latex), want)
+
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('latexEllipsis.test.ts: すべて成功')
