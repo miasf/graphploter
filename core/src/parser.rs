@@ -1941,8 +1941,8 @@ pub fn parse_with(src: &str, names: &[String]) -> Result<Expr, ParseError> {
 
 /// [`parse_with`] の、… を読み分ける前の構文木と、… の字句の位置
 fn parse_raw_with(src: &str, names: &[String]) -> Result<(Expr, Vec<usize>), ParseError> {
-    let toks = tokenize(src)?;
-    let dots = ellipsis_positions(src, &toks)?;
+    let mut toks = tokenize(src)?;
+    let dots = ellipsis_positions(src, &mut toks)?;
     let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
@@ -1960,23 +1960,10 @@ pub(crate) fn parse_raw(src: &str) -> Result<Expr, ParseError> {
     parse_raw_with(src, &[]).map(|r| r.0)
 }
 
-/// 字句の … の位置（文字単位。左から）。小数のすぐ後ろの …（循環小数 `0.333…`。文書 19 の EL7 で読む）はここで誤りにする
-fn ellipsis_positions(src: &str, toks: &[Token]) -> Result<Vec<usize>, ParseError> {
-    let chars: Vec<char> = src.chars().collect();
-    let mut out = Vec::new();
-    for (k, t) in toks.iter().enumerate() {
-        if t.tok != Tok::Ellipsis {
-            continue;
-        }
-        if let Some(Token { tok: Tok::Num(_), pos }) = k.checked_sub(1).map(|j| &toks[j]) {
-            let digits = chars.get(*pos..t.pos).unwrap_or(&[]);
-            if digits.contains(&'.') && digits.iter().all(|c| c.is_ascii_digit() || *c == '.') {
-                return err(crate::ellipsis::DECIMAL_NOT_YET, t.pos);
-            }
-        }
-        out.push(t.pos);
-    }
-    Ok(out)
+/// 字句の … の位置（文字単位。左から）。循環小数（小数のすぐ後ろの … と上線。文書 19 の EL7）は先に分数の字句にする
+fn ellipsis_positions(src: &str, toks: &mut Vec<Token>) -> Result<Vec<usize>, ParseError> {
+    crate::ellipsis::decimal::rewrite(src, toks)?;
+    Ok(toks.iter().filter(|t| t.tok == Tok::Ellipsis).map(|t| t.pos).collect())
 }
 
 /// 式の中の … を読み分けて書き直す（[`crate::ellipsis::resolve`]）。誤りの位置は、その … の字句の位置
@@ -1997,8 +1984,8 @@ pub fn parse_system(src: &str) -> Result<Vec<Chain>, ParseError> {
 
 /// 定義された関数の名前 `names` を知った上で、連立の式を解析する（[`parse_system`]）
 pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, ParseError> {
-    let toks = tokenize(src)?;
-    let dots = ellipsis_positions(src, &toks)?;
+    let mut toks = tokenize(src)?;
+    let dots = ellipsis_positions(src, &mut toks)?;
     let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);

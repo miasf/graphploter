@@ -80,8 +80,8 @@ pub struct Refusal {
     pub at: usize,
 }
 
-/// 小数のすぐ後ろの …（循環小数。EL7 で読む）の誤りの文
-pub const DECIMAL_NOT_YET: &str = "循環小数（0.333… のように小数のすぐ後ろの …）はまだ読めません";
+/// 循環小数（`0.333…`・`0.\overline{142857}`。EL7）は字句の段で分数にする
+pub(crate) mod decimal;
 
 const TERMS_NOT_YET: &str = "和の項の並び（1 + 2 + ⋯ + n）の … はまだ読めません（Σ で書いてください）";
 const PRODUCT_NOT_YET: &str = "積の項の並び（1 · 2 · 3 ⋯ n）の … はまだ読めません（Π で書いてください）";
@@ -360,9 +360,10 @@ mod tests {
         let e = parse("1+…+n+…").unwrap_err();
         assert!(e.message.contains("1 つにして"), "{e}");
         assert_eq!(e.pos, 6);
-        // 小数のすぐ後ろ（循環小数）
-        assert!(parse("0.333…").unwrap_err().message.contains("循環小数"));
-        assert!(parse("0.333...").unwrap_err().message.contains("循環小数"));
+        // 小数のすぐ後ろ（循環小数。EL7 で分数の字句にする。くり返しの読めないものは誤り）
+        assert_eq!(parse("0.333…"), parse("(1/3)"));
+        assert_eq!(parse("0.333..."), parse("(1/3)"));
+        assert!(parse("0.3…").unwrap_err().message.contains("くり返す桁"));
         // 誤りの位置は … の位置
         assert_eq!(parse("1+2+…+n").unwrap_err().pos, 4);
     }

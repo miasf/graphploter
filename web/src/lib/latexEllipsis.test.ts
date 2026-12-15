@@ -72,13 +72,16 @@ const cases: [string, string][] = [
   [String.raw`\left[1;2,2,2,\ldots\right]`, '[1;2,2,2,…]'],
   [String.raw`[2;1,2,1,1,4,1,1,6,\ldots]`, '[2;1,2,1,1,4,1,1,6,…]'],
   [String.raw`[3;7,15,1,292]`, '[3;7,15,1,292]'],
-  // 循環小数（上線は共役 conj になる。EL7 で循環の印にする）
+  // 循環小数（上線は共役 conj のまま通す。小数のすぐ後ろの conj(数字) を、計算エンジンが循環の印と読む。EL7）
   [String.raw`0.333\ldots`, '0.333…'],
   [String.raw`0.1666\ldots`, '0.1666…'],
   [String.raw`0.999\ldots`, '0.999…'],
   [String.raw`3.14159\ldots`, '3.14159…'],
   [String.raw`0.333...`, '0.333…'],
   [String.raw`0.\overline{142857}`, '0. conj(142857)'],
+  [String.raw`0.1\overline{6}`, '0.1 conj(6)'],
+  [String.raw`0.\bar{3}`, '0. conj(3)'],
+  [String.raw`0.\overline{09}`, '0. conj(09)'],
   // 引数の並び（EL1 で「引数の並びの … は使えません」と計算エンジンが言う）
   [String.raw`f(x_1,\ldots,x_n)`, 'f(x_1,…,x_(n))'],
 ]

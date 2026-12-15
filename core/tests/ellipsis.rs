@@ -531,7 +531,6 @@ fn el6_continued_fraction_exact() {
 // ---------------------------------------------------------------- EL7: 循環小数
 
 #[test]
-#[ignore = "文書 19 の EL7"]
 fn el7_repeating_decimals() {
     near("0.333…", 1.0 / 3.0, 1e-15);
     near("0.1666…", 1.0 / 6.0, 1e-15);
@@ -542,20 +541,39 @@ fn el7_repeating_decimals() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL7"]
 fn el7_repeating_decimals_exact() {
     assert_eq!(latex("0.333…"), r"\frac{1}{3}");
     assert_eq!(latex("0.1666…"), r"\frac{1}{6}");
     assert_eq!(latex("0.999…"), "1");
     assert_eq!(latex("0. conj(142857)"), r"\frac{1}{7}");
+    assert_eq!(latex("0.142857142857…"), r"\frac{1}{7}");
+    assert_eq!(latex("1.2333…"), r"\frac{37}{30}");
+    // 上線の前の桁（LaTeX の 0.1\overline{6}）・上線の後ろの重ね書きの …
+    assert_eq!(latex("0.1 conj(6)"), r"\frac{1}{6}");
+    assert_eq!(latex("0. conj(3) …"), r"\frac{1}{3}");
+    // 値は分数の値（f64 の割り算 1 回）
+    assert_eq!(value("0.142857142857…").unwrap().to_bits(), (1.0f64 / 7.0).to_bits());
+    assert_eq!(value("2·0.333…+1").unwrap().to_bits(), (2.0 * (1.0f64 / 3.0) + 1.0).to_bits());
+    assert_eq!(value("-0.1666…").unwrap().to_bits(), (-1.0f64 / 6.0).to_bits());
 }
 
 #[test]
-#[ignore = "文書 19 の EL7"]
+fn el7_reading_and_other_overlines() {
+    let _ = graph_core::ellipsis::take_readings();
+    value("1.2333…").unwrap();
+    let got = graph_core::ellipsis::take_readings();
+    assert_eq!(graph_core::ellipsis::reading_line(&got), r"1.2\overline{3} = \frac{37}{30}");
+    // 小数のすぐ後ろでない上線・中身が数字だけでない上線は今のまま共役
+    assert_eq!(value("2 conj(3)").unwrap(), 6.0);
+    assert_eq!(value("0.5 conj(2·2)").unwrap(), 2.0);
+}
+
+#[test]
 fn el7_errors() {
     // D17: くり返しの読めない小数は誤り（近似値にしない）
     assert!(error_of("3.14159…").contains("くり返す桁が読めません"));
     assert!(error_of("0.3…").contains("くり返す桁"));
+    assert!(error_of("0.33…").contains("くり返す桁"));
 }
 
 // ---------------------------------------------------------------- EL10: 今の ∞ の積を直す・部分積の累積
