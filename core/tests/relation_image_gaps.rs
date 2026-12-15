@@ -36,3 +36,17 @@ fn image_membership_of_non_polynomial_map() {
     let inside: Vec<bool> = g.iter().map(|v| *v <= 0.0).collect();
     assert_eq!(inside, vec![false, true, true, true, true, false], "G = {g:?}");
 }
+
+/// #291: f が有限集合の関係のとき、条件の中の y ∈ f[{1, 2}] が「条件が複雑すぎます」になる
+/// （RL4 の ∃ の道が有限集合の要素を並べない）。行 f[⦃1,2⦄] は描ける
+#[test]
+#[ignore = "#291: 有限の関係の像の所属 y∈f[{1,2}] が「条件が複雑すぎます」"]
+fn image_membership_of_finite_relation() {
+    // A = {1, 2, 3, 4}、B = {0, 1, 2}、f(a) = floor(a / 2): f[{1, 2}] = {0, 1}
+    let defs = "A=⦃1,2,3,4⦄\nB=⦃0,1,2⦄\nf= ⦃(a,y)∣((a,y)∈A×B)∧(y= floor(a/2))⦄";
+    // 直れば y = 0 と y = 1 の 2 本の横線（描き方は問わず、誤りにならないこと）
+    let _d = install(Defs::parse(defs, &Params::new()));
+    if let Err(e) = compile("y∈f[⦃1,2⦄]") {
+        panic!("y∈f[⦃1,2⦄]: {e}");
+    }
+}
