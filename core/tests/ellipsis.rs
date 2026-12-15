@@ -1054,3 +1054,15 @@ fn el15_oscillating_complex_product() {
     assert_eq!(p[4], 3.0, "{p:?}");
 }
 
+
+/// 座標の入る ∞ の和で、項が小さくなっているが 400 項では足りない点（|x| が 1 のすぐ内側）は、誤った値を描かない（描かないか、正しい値）。
+/// EL8 の作業者が見つけた: x = −0.999 で 400 項の部分和 0.165（正しくは 1/(1 − x) = 0.50025…）を描き、x = −1 の手前に縦の線が出る
+#[test]
+#[ignore = "#293: 1 のすぐ内側で 400 項の部分和を値として描く"]
+fn el8_slow_points_near_radius_are_not_wrong() {
+    let xs = [-0.999, -0.9985, 0.999];
+    let vs = values_in_x("@sum(k,0,∞) x^(k)", &xs);
+    for (x, v) in xs.iter().zip(&vs) {
+        assert!(v.is_nan() || (v - 1.0 / (1.0 - x)).abs() <= 1e-6, "x = {x} で {v}（正しくは {}）", 1.0 / (1.0 - x));
+    }
+}
