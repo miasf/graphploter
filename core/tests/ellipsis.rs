@@ -773,7 +773,6 @@ fn el6_continued_fraction_exact() {
 
 /// 周期・… の連分数の厳密値（2 次の無理数）は入れ子の厳密値（EL5）の道に乗る
 #[test]
-#[ignore = "文書 19 の EL5 の後"]
 fn el6_quadratic_irrationals_exact() {
     same_latex("[1;2,2,2,…]", "sqrt(2)");
     same_latex("[1; conj(2) ]", "sqrt(2)");
