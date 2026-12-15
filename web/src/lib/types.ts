@@ -203,8 +203,16 @@ export type MultiplicityOptions = { mode?: 'on' | 'off'; signed?: boolean }
  * 関係の判定（文書 13 の RL7・D3・D6）。judge: 無ければ自動（⇔・矢印・台つき・記号の名前と、ほかの行で x R y として使われた名前）、
  * 'on' はいつも、'off' は出さない。witness: 反例の印を出す性質の番号（0〜9。情報の行の ✗ の語を押した。保存しない）
  */
-/** 関係の ⚙（文書 13 の RL7・FN1）。judge: 判定（無ければ自動）、witness: 反例の印の性質、view: 有限集合の見せ方（無ければ格子の点） */
-export type RelationOptions = { judge?: 'on' | 'off'; witness?: number; view?: 'digraph' }
+/**
+ * 関係の ⚙（文書 13 の RL7・RL8・FN1）。judge: 判定（無ければ自動）、witness: 反例の印の性質、counts: 「写像か」の色分け、
+ * view: 有限集合の見せ方（無ければ格子の点）
+ */
+export type RelationOptions = { judge?: 'on' | 'off'; witness?: number; counts?: RelationCounts; view?: 'digraph' }
+/**
+ * 「写像か」の色分け（文書 13 の RL8・D7）。無ければ自動（矢印・台つきの定義で、y が 0 個か 2 個以上の x があるときだけ）、
+ * 'x' は x ごと（縦線）、'y' は y ごと（横線。単射・全射）、'off' は出さない。保存する
+ */
+export type RelationCounts = 'x' | 'y' | 'off'
 
 export interface PlotStyle {
   color: string
@@ -736,10 +744,20 @@ export interface PlotItem extends PlotStyle {
   diagramAvailable?: boolean
   /** 有向グラフの円を並べる枠 [x0, x1, y0, y1]（見せ方を選んだときの表示範囲。拡大・移動で並べ直さない。保存しない） */
   relationFrame?: number[]
+  /** 最後の「写像か」の色分け（文書 13 の RL8。MeshData.relationCounts。[[`fibreText`]] で文にする。保存しない） */
+  relationCountsResult?: number[]
+  /** 「写像か」を数えられる行か（2 つ組の関係の定義の行。⚙ を出す。保存しない） */
+  relationCountsAvailable?: boolean
+  /** 「写像か」の文が前のまま（動かしている間は数えない。文を薄く出す。保存しない） */
+  relationCountsStale?: boolean
   /** 最後の結果の、単調な区間（MeshData.inverseBranches。[[`branchText`]] で文にする。保存しない） */
   branchResult?: number[]
   /** 最後の結果で、逆関数の枝を使えたか（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ を出す。保存しない） */
   branchAvailable?: boolean
+  /** ⚙「類ごとに塗る」（文書 13 の QT0。同値類の行 [a]_R で、関係が核の形のとき）。保存する */
+  classPaint?: boolean
+  /** 最後の結果の、同値類の行の数（MeshData.classInfo。[[`classText`]] で文にする。保存しない） */
+  classResult?: number[]
   /** ⚙「項の数」（文書 11 の PT3。点の列の像集合 ⦃a_n∣n∈ℕ⦄ で、範囲に上の端が無いときの項の数。10〜100,000。無ければ既定の 2,000） */
   setTerms?: number
   /** 最後の結果の、集積点・孤立点と曲線の閉包（MeshData.setAccumulation。[[`accumulationText`]] で文にする。保存しない） */
@@ -1288,6 +1306,19 @@ export interface MeshData {
   labels?: number[]
   labelTexts?: string[]
   /**
+   * 同値類の行（文書 13 の QT0。core の MeshResult.class_info）: [状態, 成分の数 k, a × k, 範囲の下, 上, 点の数 n, 点 × n, 区間の数 m, (下, 上) × m, 塗り分け]。
+   * 状態 1 類・2 同値関係でない。塗り分け 0 できない・1 値・2 周期（[[`classText`]]）。塗った画像は raster（種類 4）
+   */
+  classInfo?: number[]
+  /**
+   * 「写像か」の色分け（文書 13 の RL8。依頼の relationCounts で数えたときだけ）: [向き（0 x ごと・1 y ごと）, 下, 上, 列の数, 帯を出したか（0・1。
+   * 自動で 0 個・2 個以上の列が無ければ 0）, 続きの数 m, (始め, 終わり, 個数, 確か) × m]。個数は 0 以上・−1 無限・−2 画面の外にだけある・−3 台の外。
+   * 帯の画像は raster（種類 3・fibres）
+   */
+  relationCounts?: number[]
+  /** 「写像か」を数えられる行か（依頼の relationCounts のときだけ） */
+  relationCountsAvailable?: boolean
+  /**
    * 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。core の MeshResult.set_accumulation の並び。[[`accumulationText`]]）。
    * 集合の行で集合に入る集積点は、画面が二重の丸（◎）で描く
    */
@@ -1508,6 +1539,13 @@ export interface PlotRequest {
    * shape: 有限集合の見せ方（FN1。0 格子の点・1 有向グラフ）、frame: 有向グラフの円を並べる枠（無ければ view）
    */
   relation?: { judge: number; witness: number; view: number[]; shape?: number; frame?: number[] }
+  /** 同値類の行（文書 13 の QT0。行に @class があるときだけ）。paint: 類ごとに塗る、view: 画面 V [x0, x1, y0, y1]、px: 画面の大きさ */
+  classes?: { paint: boolean; view: number[]; px: [number, number] }
+  /**
+   * 「写像か」の色分け（文書 13 の RL8。relation と一緒に付ける。範囲は relation.view）。mode: 0 出さない（数えられる行かだけ）・1 自動・
+   * 2 x ごと・3 y ごと。px は画面の大きさ（列の数を決める）
+   */
+  relationCounts?: { mode: number; px: [number, number] }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /** 線形写像の行（文書 14 の LX1）の格子の間隔（2D の方眼の間隔。3D・方眼が無ければ 1）と「順に写す」（LX7）。無ければ間隔 1 */

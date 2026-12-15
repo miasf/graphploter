@@ -44,6 +44,8 @@ pub struct Shown {
     pub labels: Vec<f64>,
     /// 札の文字（改行区切り。`labels` の 4 つずつと同じ順）
     pub label_texts: String,
+    /// 「写像か」の色分け（RL8。[`super::fibres::show`]）
+    pub counts: super::fibres::Counted,
 }
 
 thread_local! {

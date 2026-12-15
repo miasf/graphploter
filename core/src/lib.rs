@@ -185,6 +185,8 @@ pub struct MeshResult {
     /// 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では None
     gpu3d: Option<Gpu3d>,
     /// 画素ごとの値の画像（文書 4 の B0。吸引域・FTLE・LIC。[`flow_style`] で頼んだときだけ）
+    /// 同値類の行（文書 13 の QT0。[`relation::class::ClassInfo::flatten`]）。無ければ空
+    class_info: Vec<f64>,
     raster: Option<raster::Raster>,
     /// 2D 表示の脱出時間の図（文書 3 の F2。`@escape` の行だけ）
     fractal: Option<Box<FractalOut>>,
@@ -432,6 +434,7 @@ impl MeshResult {
             defs: Default::default(),
             gpu2d: None,
             gpu3d: None,
+            class_info: Vec::new(),
             raster: None,
             fractal: None,
             fractal3d: Vec::new(),
@@ -1094,6 +1097,11 @@ impl MeshResult {
     pub fn multiplicity_available(&self) -> bool {
         self.multiplicity_available
     }
+    /// 同値類の行（文書 13 の QT0。無ければ空）: [状態（1 類・2 同値関係でない）, 成分の数 k, a × k, 範囲の下, 上, 点の数 n, 点 × n,
+    /// 区間の数 m, (下, 上) × m, 塗り分け（0 できない・1 値・2 周期）]。点・区間は実数の台だけで、範囲（画面 V の横）の中のもの
+    pub fn class_info(&self) -> Vec<f64> {
+        self.class_info.clone()
+    }
     /// 逆関数の枝（文書 13 の MP1。[`branch_style`] で頼んだときだけ。無ければ空）:
     /// [状態, 範囲の下, 範囲の上, 行の種類, 区間の数 n, (下の端, 上の端, 向き, 端の印) × n]。範囲は画面 V（[`branch_style`]）の横か縦で、
     /// 区間はその中の部分（画面で切った端は範囲の端）。
@@ -1118,7 +1126,7 @@ impl MeshResult {
         self.inverse_branches.available
     }
     /// 関係の判定（文書 13 の RL7。[`relation_style`] で頼んだ関係の定義の行だけ。判定しなければ空）:
-    /// [`relation::judge::Report::flatten`] の 88 個（[台, lo, hi, 調べ終えた点の数, 組の数, (格, 理由, 証拠 6 個) × 10, 右の lo, 右の hi, 予定の点の数]）と、
+    /// [`relation::judge::Report::flatten`] の 90 個（[台, lo, hi, 調べ終えた点の数, 組の数, (格, 理由, 証拠 6 個) × 10, 右の lo, 右の hi, 予定の点の数, 左の次元, 右の次元]）と、
     /// [左右の台が同じか（0・1）, 判定にかかった時間 ms, 前の判定を使ったか（0・1）]
     pub fn relation(&self) -> Vec<f64> {
         self.relation.info.clone()
@@ -1144,6 +1152,17 @@ impl MeshResult {
     /// 札の文字（改行区切り。[`MeshResult::labels`] の 4 つずつと同じ順）
     pub fn label_texts(&self) -> String {
         self.relation.label_texts.clone()
+    }
+    /// 「写像か」の色分け（文書 13 の RL8。[`relation_counts`] で頼んだ関係の行だけ。帯を出さなければ空）:
+    /// [向き（0 x ごと・1 y ごと）, 下, 上, 列の数, 帯を出したか, 続きの数 m, (始め, 終わり, 個数, 確か) × m]（[`relation::judge::fibres::Counted::info`]）。
+    /// 帯の画像は [`MeshResult::raster_info`]・[`MeshResult::take_raster`]（種類 3。チャンネル 1 は個数（無限 −1）、2 は確かさ）
+    pub fn relation_counts(&self) -> Vec<f64> {
+        self.relation.counts.info.clone()
+    }
+    /// 「写像か」を数えられる行か（2 つ組の関係の定義の行。[`relation_counts`] を呼んだときだけ。⚙ を出すか）
+    #[wasm_bindgen(getter)]
+    pub fn relation_counts_available(&self) -> bool {
+        self.relation.counts.available
     }
     /// 「連結成分を数える」（PT2）を使える行か（2D の不等式の領域）
     #[wasm_bindgen(getter)]
@@ -1509,6 +1528,7 @@ pub fn coord_grid(
         defs: Default::default(),
         gpu2d: None,
         gpu3d: None,
+        class_info: Vec::new(),
         raster: None,
         fractal: None,
         fractal3d: Vec::new(),
@@ -2605,6 +2625,11 @@ fn plot_body(
     // 有限集合の関係の図（文書 13 の FN1）。同じく最初に取り出す
     let diagram_spec = DIAGRAM_STYLE.with(|s| s.take());
     let relation_key = relation_spec.map(|_| format!("{source}\u{1}{}", DEFINITIONS.with(|d| d.borrow().clone())));
+    // 同値類の行の頼み（文書 13 の QT0）。同じく最初に取り出し、画面 V を計算の間だけ置く
+    let class_spec = relation::class::take_style();
+    relation::class::set_view(class_spec.map(|c| c.view));
+    // 「写像か」の色分け（文書 13 の RL8）。同じく最初に取り出す
+    let counts_spec = RELATION_COUNTS.with(|s| s.take());
     // 点の列の項の数（文書 11 の PT3）。同じく最初に取り出す
     let set_terms = BOUNDARY_TERMS.with(|s| s.replace(0));
     let set_terms = if set_terms == 0 { DEFAULT_TERMS } else { set_terms as usize };
@@ -3226,6 +3251,14 @@ fn plot_body(
             }
         }
     }
+    // 同値類の行（文書 13 の QT0）: 情報の行の数と、⚙「類ごとに塗る」の画像（2D 表示で、核の形のときだけ）
+    let class_out = relation::class::take();
+    if let (Some(c), Some(spec)) = (&class_out, class_spec) {
+        if spec.paint && flat && raster_out.is_none() {
+            let view = if spec.view.iter().all(|v| v.is_finite()) { spec.view } else { [domain[0], domain[1], domain[2], domain[3]] };
+            raster_out = relation::class::paint(c, &consts, view, spec.px);
+        }
+    }
     // 線形の系の平衡点の種類（文書 18 の PP6）: 状態 2 つの常微分方程式・2D のベクトル場の行が 1 次式なら、説明の後ろに足す
     if let Some(text) = linear_kind::note(&plot, flat) {
         built.kind = format!("{} · {text}", built.kind);
@@ -3524,6 +3557,11 @@ fn plot_body(
     marks.append(&mut relation.marks);
     holes.append(&mut relation.holes);
     extra.append(&mut relation.lines);
+    // 「写像か」の色分け（文書 13 の RL8）: 2D 表示の、座標系を使わない関係の行だけ。範囲は判定と同じ画面 V
+    if let (Some(spec), true) = (&relation_spec, flat && coord.is_none()) {
+        relation.counts = relation::judge::fibres::show(expand::def_line().as_deref(), counts_spec, &space.with_hidden(&consts), spec.view);
+    }
+    let counts_raster = relation.counts.raster.take();
     let has_extra = !extra.is_empty();
     if flat {
         for p in extra.chunks_exact_mut(3).filter(|p| p[0].is_finite()) {
@@ -3698,7 +3736,9 @@ fn plot_body(
         },
         gpu3d: gpu3d.0,
         // 画素ごとの値の画像（LIC・FTLE・吸引域）
-        raster: raster_out.or(built.set_raster),
+        // 同値類の行（文書 13 の QT0）
+        class_info: class_out.as_ref().map_or_else(Vec::new, |c| c.flatten()),
+        raster: raster_out.or(built.set_raster).or(counts_raster),
         fractal: fractal_out,
         fractal3d: match &plot {
             equation::Plot::Distance(d) if !flat => d.shape.info(),
@@ -4093,6 +4133,32 @@ thread_local! {
 pub fn diagram_style(view: u32, frame: &[f64]) {
     let frame = <[f64; 4]>::try_from(frame).unwrap_or([f64::NAN; 4]);
     DIAGRAM_STYLE.with(|s| s.set(Some(diagram::Request { view, frame })));
+}
+
+/// 次の [`plot`] だけに効く、同値類の行 `[a]_R`（文書 13 の QT0）の頼み。`paint` なら、核の形 u(x) = u(y)・u(x) − u(y) ∈ ℤ の関係の類を
+/// u の値で塗り分けた画像を返す（2D 表示だけ。実数の台は横軸の下の帯、平面は画面全体。[`MeshResult::raster_info`] の種類 4）。
+/// `view` は画面 V [x0, x1, y0, y1]（情報の行の類の点を数える範囲・判定の範囲・塗る範囲。空なら計算する範囲）、
+/// `px_w`・`px_h` は画面の大きさ（CSS の画素）。呼ばなくても、類の点と塗れるかは [`MeshResult::class_info`] に返す
+#[wasm_bindgen]
+pub fn class_style(paint: bool, view: &[f64], px_w: u32, px_h: u32) {
+    let view = <[f64; 4]>::try_from(view).unwrap_or([f64::NAN; 4]);
+    relation::class::set_style(Some(relation::class::Style { paint, view, px: (px_w, px_h) }));
+}
+
+thread_local! {
+    /// 次の [`plot`] の、「写像か」の色分けの頼み（[`relation_counts`]）
+    static RELATION_COUNTS: std::cell::Cell<Option<relation::judge::fibres::Spec>> = const { std::cell::Cell::new(None) };
+}
+
+/// 次の [`plot`] だけに効く、「写像か」の色分け（文書 13 の RL8・D7）。[`relation_style`] と一緒に呼ぶ（範囲は同じ画面 V）。
+/// `mode` は 0 出さない（数えられる行かだけ返す）・1 自動（矢印・台つきの定義で、y が 0 個か 2 個以上の列があるときだけ）・
+/// 2 x ごと（縦線）・3 y ごと（横線。単射・全射）。`px_w`・`px_h` は画面の大きさ（CSS の画素。列の数は半分で 800 まで）。
+/// 2D 表示の、座標系を使わない 2 つ組の関係の行だけ。結果は [`MeshResult::relation_counts`]・[`MeshResult::relation_counts_available`] と
+/// 個数の画像（[`MeshResult::raster_info`]）
+#[wasm_bindgen]
+pub fn relation_counts(mode: u32, px_w: u32, px_h: u32) {
+    let v = Some(relation::judge::fibres::Spec { mode: mode.min(3), px: (px_w, px_h) });
+    RELATION_COUNTS.with(|s| s.set(v));
 }
 
 /// 逆関数の枝（文書 13 の MP1）の結果（[`MeshResult::inverse_branches`] ほか）
@@ -9668,6 +9734,7 @@ impl Shape {
             gpu2d: None,
             // 光線の 1 次式は、回転だけが変わったら描画側が書き換える（setPlotTransform）。ここでは形を作ったときのまま
             gpu3d: self.gpu3d.clone(),
+            class_info: Vec::new(),
             raster: None,
             fractal: None,
             fractal3d: Vec::new(),
@@ -9835,6 +9902,7 @@ impl CapSource {
             defs: Default::default(),
             gpu2d: None,
             gpu3d: None,
+            class_info: Vec::new(),
             raster: None,
             fractal: None,
             fractal3d: Vec::new(),

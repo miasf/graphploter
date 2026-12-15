@@ -27,6 +27,8 @@ use super::{Relation, Side};
 pub mod prove;
 /// 判定を画面に渡す形（RL7）
 pub mod screen;
+/// 「写像か」の色分け（RL8）
+pub mod fibres;
 
 /// 判定全体の時間の上限 [ms]（超えたら、そこまでの結果にする）
 pub const BUDGET_MS: f64 = 50.0;
@@ -1308,6 +1310,8 @@ pub fn judge_proved_within(r: &Relation, params: &Params, view: [f64; 4], budget
 pub fn judge_with_proofs(r: &Relation, params: &Params, view: [f64; 4], budget_ms: f64, prover: &dyn Fn(&Relation, &Params) -> prove::Proofs) -> Report {
     let mut report = judge_within(r, params, view, budget_ms);
     merge_proofs(&mut report, &prover(r, params));
+    // 平面の写像の単射の反例（RL8 の (5)。写した三角形の重なりから）
+    fibres::merge_plane_injective(r, params, view, &mut report);
     report
 }
 

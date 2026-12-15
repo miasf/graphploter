@@ -72,6 +72,8 @@
     FieldOptions,
   FtleOptions,
     MultiplicityOptions,
+    RelationCounts,
+    RelationOptions,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
   import { savedMultiplicity } from './lib/multiplicityText'
@@ -1035,7 +1037,7 @@
   }
 
   /** 計算エンジンに取っ手を聞く行か（点の行・点の定義の行・軌跡の行。ほかの行は聞かない） */
-  const HANDLE_ROW = /^\s*(@locus|\(|[A-Za-z]\w*\s*=)/
+  const HANDLE_ROW = /^\s*(@locus|@class|\(|[A-Za-z]\w*\s*=)/
   /** 軌跡の行（方程式を頼む行。文書 6 の L4） */
   const LOCUS_ROW = /^\s*@(locus|envelope)\s*\(/
 
@@ -1358,7 +1360,15 @@
       setComponents: it.setComponents || undefined,
       multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
       inverseBranches: it.inverseBranches || undefined,
-      relation: it.relation?.judge || it.relation?.view ? { ...(it.relation.judge ? { judge: it.relation.judge } : {}), ...(it.relation.view ? { view: it.relation.view } : {}) } : undefined,
+      // 関係の ⚙（RL7 の判定・RL8 の「写像か」・FN1 の見せ方）。反例の印は保存しない
+      relation: it.relation?.judge || it.relation?.counts || it.relation?.view
+        ? {
+            ...(it.relation.judge ? { judge: it.relation.judge } : {}),
+            ...(it.relation.counts ? { counts: it.relation.counts } : {}),
+            ...(it.relation.view ? { view: it.relation.view } : {}),
+          }
+        : undefined,
+      classPaint: it.classPaint || undefined,
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
@@ -1579,6 +1589,7 @@
       multiplicity: savedMultiplicity(si.multiplicity),
       inverseBranches: si.inverseBranches === true ? true : undefined,
       relation: savedRelation(si.relation),
+      classPaint: si.classPaint === true ? true : undefined,
       fractal: savedFractal(si.fractal),
       riemannSurface: si.riemannSurface === true ? true : undefined,
       complexZ: si.complexZ === true ? true : undefined,
@@ -2741,10 +2752,11 @@
   /** 2D の画面が止まったとき: 判定を飛ばした行（動かしている間）と、判定した範囲が今の画面と違う行を調べ直す（文書 13 の RL7） */
   function relationRecheck(v: Rect) {
     for (const it of items) {
-      if (!it.relationResult || placed.get(it.id) === 'pane') continue
+      // 「写像か」の帯（RL8）を数えた行も（自動で帯を出さなかった行も、動かした後は数え直す）
+      if (!(it.relationResult || it.relationCountsResult) || placed.get(it.id) === 'pane') continue
       const w = it.relationView
       const moved = !w || w[0] !== v.x0 || w[1] !== v.x1 || w[2] !== v.y0 || w[3] !== v.y1
-      if ((it.relationStale || moved) && !coarseItems.has(it.id)) schedule(it, 0)
+      if ((it.relationStale || it.relationCountsStale || moved) && !coarseItems.has(it.id)) schedule(it, 0)
     }
   }
 
@@ -3163,6 +3175,20 @@
         // item は状態の代理なので、Worker に送れる素の配列に写す
         req.relation.frame = [...item.relationFrame]
       }
+      // 「写像か」の色分け（文書 13 の RL8・D7）: 2D 表示だけ。列の数は画面の大きさで決まる。動かしている間は数えない（数えられる行かだけ）
+      if (flat) {
+        const [w, h] = target ? target.viewSize() : [800, 600]
+        const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
+        const c = item.relation?.counts
+        req.relationCounts = { mode: relationSkip || c === 'off' ? 0 : c === 'x' ? 2 : c === 'y' ? 3 : 1, px }
+      }
+    }
+    // 同値類の行 [a]_R（文書 13 の QT0）: 情報の行の類の点は画面 V の中で数える。⚙「類ごとに塗る」は 2D 表示だけ（画素の数は画面の大きさ）
+    if (/@class\(/.test(source)) {
+      const v = ctx ? ctx.viewRect : viewRect
+      const [w, h] = target ? target.viewSize() : [800, 600]
+      const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
+      req.classes = { paint: flat && !!item.classPaint, view: v ? [v.x0, v.x1, v.y0, v.y1] : [], px }
     }
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
@@ -3419,6 +3445,7 @@
       item.multiplicityResult = res.mesh.multiplicity
       item.multiplicityAvailable = res.mesh.multiplicityAvailable ?? false
       item.branchResult = res.mesh.inverseBranches
+      item.classResult = res.mesh.classInfo
       item.branchAvailable = res.mesh.branchesAvailable ?? false
       // 関係の判定（文書 13 の RL7）: 飛ばした返事（動かしている間）では前の文を残して薄くする
       item.relationAvailable = res.mesh.relationAvailable ?? false
@@ -3431,6 +3458,17 @@
       else {
         item.relationResult = undefined
         item.relationStale = false
+      }
+      // 「写像か」の色分け（文書 13 の RL8）: 飛ばした返事（動かしている間）では前の文を残して薄くする（帯の画像は消える）
+      item.relationCountsAvailable = res.mesh.relationCountsAvailable ?? false
+      if (res.mesh.relationCounts) {
+        item.relationCountsResult = res.mesh.relationCounts
+        item.relationView = req.relation?.view
+        item.relationCountsStale = false
+      } else if (relationSkip && item.relationCountsAvailable && item.relationCountsResult) item.relationCountsStale = true
+      else {
+        item.relationCountsResult = undefined
+        item.relationCountsStale = false
       }
       item.setAccumulationResult = res.mesh.setAccumulation
       item.geodesicVars = res.mesh.geodesicVars
@@ -6613,15 +6651,24 @@
     else schedule(item, 0)
   }
 
-  /** 関係の ⚙ の一部を変える（undefined の項目は消す。全部消えたら undefined） */
-  function patchRelation(item: PlotItem, patch: Partial<NonNullable<PlotItem['relation']>>) {
-    const next = Object.fromEntries(Object.entries({ ...item.relation, ...patch }).filter(([, v]) => v !== undefined)) as NonNullable<PlotItem['relation']>
+  /**
+   * 関係の ⚙（判定・反例の印・「写像か」・見せ方。[[`RelationOptions`]]）の一部を変える。ほかの項目はそのまま残し、
+   * undefined の項目は消す（全部消えたら undefined）
+   */
+  function patchRelation(item: PlotItem, patch: Partial<RelationOptions>) {
+    const next = Object.fromEntries(Object.entries({ ...item.relation, ...patch }).filter(([, v]) => v !== undefined)) as RelationOptions
     item.relation = Object.keys(next).length > 0 ? next : undefined
   }
 
   /** 関係の判定の ⚙ を変えたとき（文書 13 の RL7。undefined は自動。計算し直す） */
   function setRelationJudge(item: PlotItem, judge: 'on' | 'off' | undefined) {
     patchRelation(item, { judge })
+    schedule(item, 0)
+  }
+
+  /** 「写像か」の ⚙ を変えたとき（文書 13 の RL8。undefined は自動。計算し直す） */
+  function setRelationCounts(item: PlotItem, counts: RelationCounts | undefined) {
+    patchRelation(item, { counts })
     schedule(item, 0)
   }
 
@@ -6638,6 +6685,12 @@
    */
   function toggleRelationWitness(item: PlotItem, k: number) {
     patchRelation(item, { witness: item.relation?.witness === k ? undefined : k })
+    schedule(item, 0)
+  }
+
+  /** 同値類の行の「類ごとに塗る」（文書 13 の QT0）を入れる・切るとき（計算し直す） */
+  function setClassPaint(item: PlotItem, on: boolean) {
+    item.classPaint = on || undefined
     schedule(item, 0)
   }
 
@@ -9868,8 +9921,10 @@
             onMultiplicity={(patch) => setMultiplicity(item, patch)}
             onInverseBranches={(on) => setInverseBranches(item, on)}
             onRelationJudge={(judge) => setRelationJudge(item, judge)}
+            onRelationCounts={(counts) => setRelationCounts(item, counts)}
             onRelationWitness={(k) => toggleRelationWitness(item, k)}
             onRelationView={(view) => setRelationView(item, view)}
+            onClassPaint={(on) => setClassPaint(item, on)}
             onSetTerms={(n) => setSetTerms(item, n)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false

@@ -406,6 +406,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "logbase" => OpKind::Func,
         // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（集合の式の中だけ。文書 11 の BD3）
         "cl" | "interior" | "ext" => OpKind::Func,
+        // 同値類 @class(a, ∼)（latex.ts が [a]_{\sim}・\left[a\right]_{R} から作る。集合の式の中だけ。文書 13 の QT0）
+        "class" => OpKind::Func,
         // ベクトルと行列（計画 M6・M7）
         "det" | "tr" | "inv" | "transpose" | "norm" | "dot" | "cross" | "angle" | "ker" | "im" | "dim" | "rank" | "eig" => OpKind::Func,
         // 図形の関数（L1。expand/geometry.rs）
@@ -1608,6 +1610,9 @@ impl Parser<'_> {
         if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
             return err(format!("@{name} は条件・集合の中で使ってください"), pos);
         }
+        if name == "class" {
+            return err(CLASS_AS_VALUE, pos);
+        }
         // 軌跡 `@locus(M, t, 0 < t < π)`: 範囲は関係の連鎖（端を含まない < も書ける）か `t ∈ ℝ`（文書 6 の L5）
         // 包絡線 `@envelope(y = 2a x − a², a)`: 1 つ目は族の等式（文書 6 の L6）
         // 交点 `@meet(x² + y² = 1, y = t)`: 曲線は等式で書ける（文書 6 の L7）
@@ -2097,13 +2102,14 @@ impl SetE {
             SetE::Compose(a, b) => SetE::Compose(bx(a), bx(b)),
             SetE::Image(n, a) => SetE::Image(n.clone(), bx(a)),
             SetE::Preimage(n, a) => SetE::Preimage(n.clone(), bx(a)),
+            SetE::Class(a, r) => SetE::Class(Box::new(a.rewrite(f)), r.clone()),
         }
     }
 
-    /// 逆関係・合成・像・逆像（文書 13 の RL4）を含むか（名前の集合の定義はたどらない）
+    /// 逆関係・合成・像・逆像（文書 13 の RL4）・同値類（QT0）を含むか（名前の集合の定義はたどらない）
     pub fn has_derived(&self) -> bool {
         match self {
-            SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) => true,
+            SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) => true,
             SetE::Builder { .. } | SetE::Named(_) | SetE::Numbers(_) | SetE::Empty | SetE::Finite(_) | SetE::Interval { .. } => false,
             SetE::Product(parts) => parts.iter().any(SetE::has_derived),
             SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => a.has_derived() || b.has_derived(),
@@ -2136,6 +2142,7 @@ impl SetE {
             }
             SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => a.collect_vars(out),
             SetE::Inverse(a) | SetE::Image(_, a) | SetE::Preimage(_, a) => a.collect_vars(out),
+            SetE::Class(a, _) => a.collect_vars(out),
             SetE::Compose(a, b) => {
                 a.collect_vars(out);
                 b.collect_vars(out);
@@ -2178,6 +2185,8 @@ pub enum SetE {
     Image(String, Box<SetE>),
     /// 逆像 f⁻¹[B]（`f^(-1)[B]`・`f^(-1)(B)`。文書 13 の RL4）
     Preimage(String, Box<SetE>),
+    /// 同値類 [a]_R（`@class(a, R)`。{b ∣ a R b}。R は関係の名前・記号 ∼ ≼ ≺ ≽ ≻、または ≤ < ≥ > =。文書 13 の QT0）
+    Class(Box<Expr>, String),
 }
 
 impl Parser<'_> {
@@ -2358,8 +2367,8 @@ impl Parser<'_> {
             }
             _ => {}
         }
-        // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（文書 11 の BD3）
-        if matches!(self.peek(), Tok::Op(n) if TOPOLOGY_OPS.contains(&n.as_str())) {
+        // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（文書 11 の BD3）・同値類 @class(a, ∼)（文書 13 の QT0）
+        if matches!(self.peek(), Tok::Op(n) if TOPOLOGY_OPS.contains(&n.as_str()) || n == "class") {
             return Ok(Formula::Set(self.set_factor()?));
         }
         if *self.peek() == Tok::LParen && self.paren_is_formula() {
@@ -2564,6 +2573,30 @@ impl Parser<'_> {
         Ok(Some(if inverse > 0 { SetE::Preimage(name, Box::new(inner)) } else { SetE::Image(name, Box::new(inner)) }))
     }
 
+    /// 同値類 `@class(a, R)`（文書 13 の QT0）。a は式（平面なら組）、R は関係の名前・記号 ∼ ≼ ≺ ≽ ≻・比較 ≤ < ≥ > =
+    fn class_set(&mut self) -> Result<SetE, ParseError> {
+        let pos = self.pos();
+        self.next();
+        self.expect(Tok::LParen, "@class の後の '('")?;
+        let a = self.expr()?;
+        self.expect(Tok::Comma, "','")?;
+        let rel = match self.next().tok {
+            Tok::Var(n) => n,
+            Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻')) => c.to_string(),
+            Tok::Rel(r) => match r {
+                Rel::Eq => "=",
+                Rel::Lt => "<",
+                Rel::Le => "≤",
+                Rel::Gt => ">",
+                Rel::Ge => "≥",
+            }
+            .to_string(),
+            _ => return err("同値類 [a]_R の下付きには、関係の名前か記号（∼ など）を書いてください", pos),
+        };
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        Ok(SetE::Class(Box::new(a), rel))
+    }
+
     /// 論理式の原子の位置の像・逆像 `f[A]`・`f^(-1)[B]`（式としては読めない。文書 13 の RL4）。
     /// 集合として読めて、その後が原子の終わり（行の終わり・閉じ括弧・論理と集合の演算）なら、その集合。ほかは何も読まずに None
     fn image_atom(&mut self) -> Option<SetE> {
@@ -2664,6 +2697,7 @@ impl Parser<'_> {
                     _ => SetE::Exterior(inner),
                 }
             }
+            (Tok::Op(name), _) if name == "class" => self.class_set()?,
             (Tok::LParen | Tok::LBracket, _) if self.bracket_has_comma() => {
                 let lo_open = *self.peek() == Tok::LParen;
                 self.next();
@@ -2828,6 +2862,9 @@ fn set_of_expr(e: Expr, pos: usize) -> Result<SetE, ParseError> {
         _ => err(NOT_A_CONDITION, pos),
     }
 }
+
+/// 同値類を式の値の位置に書いたときの誤り（文書 13 の QT0）
+const CLASS_AS_VALUE: &str = "同値類 [a]_R は集合なので、式の値としては使えません（行に [a]_R だけを書くか、x ∈ [a]_R・C = [a]_R の形で使ってください）";
 
 /// 条件の位置に、関係も集合も無い式があるときの誤り
 const NOT_A_CONDITION: &str = "条件には、x < 1 のように =・< などを書いてください（集合なら、名前か {(x, y) | …} を書きます）";
