@@ -55,8 +55,10 @@ pub type SetLookup<'a> = &'a dyn Fn(&str) -> Option<SetE>;
 /// 集合の点の成分の数（名前の集合は定義から。区間・数の集合は 1）
 pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
     Ok(match s {
-        SetE::Builder { point, .. } => match point {
+        SetE::Builder { point, cond } => match point {
             Expr::Tuple(items) => items.len(),
+            // 点の名前 1 つで、条件の中の順序・関係から平面の点と分かるもの（{p ∣ a ≼ p}。文書 13 の PO0）
+            Expr::Var(v) => point_var_dim(v, cond, sets).unwrap_or(1),
             _ => 1,
         },
         SetE::Named(n) => arity(&sets(n).ok_or_else(|| undefined_set(n))?, sets)?,
@@ -74,6 +76,9 @@ pub fn arity(s: &SetE, sets: SetLookup) -> Result<usize, String> {
         SetE::Compose(s, r) => sides(r, sets)?.0 + sides(s, sets)?.1,
         SetE::Image(f, _) => sides(&SetE::Named(f.clone()), sets)?.1,
         SetE::Preimage(f, _) => sides(&SetE::Named(f.clone()), sets)?.0,
+        // 順序の集合は S の点（文書 13 の PO0）
+        // 名前の点の並び（`⦃P, Q⦄`）は点の成分の数
+        SetE::Order(_, a, _) => arity(&crate::relation::order::open_points(a, 0), sets)?,
         // 同値類 [a]_R は R の右の側の点（文書 13 の QT0）
         SetE::Class(_, r) => match class_relation(r, sets)? {
             ClassRel::Compare(_) => 1,
@@ -213,9 +218,26 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
             }
         }
     }
+    // 点の中の名前の点・入れ子の組（a ≼ p の (a, (x, y))）は、成分の数が合わなければ開く（文書 13 の PO0）
+    if let Expr::Tuple(items) = p {
+        if items.iter().any(|e| matches!(e, Expr::Tuple(_)) || matches!(e, Expr::Var(v) if crate::expand::defined_point(v).is_some())) {
+            let flat = crate::relation::order::flat_points(p);
+            if arity(s, sets).is_ok_and(|k| k == flat.len() && k != items.len()) || default_order_name(s, sets).is_some() {
+                return member(&Expr::Tuple(flat), s, sets);
+            }
+        }
+    }
+    // 定義していない ≼ ≺ ≽ ≻ は既定の順序（実数の ≤・平面の成分ごとの ≤。D13・文書 13 の PO0）
+    if let Some(sym) = default_order_name(s, sets) {
+        return crate::relation::order::default_order(p, sym);
+    }
     let comps = components;
     let chain = |exprs: Vec<Expr>, rels: Vec<Rel>| Formula::Chain(crate::parser::Chain { pos: vec![0; exprs.len()], exprs, rels });
     Ok(match s {
+        // 点の名前 1 つの集合 {p ∣ a ≼ p} に平面の点が入る: 条件の p を点の組にする（文書 13 の PO0）
+        SetE::Builder { point: Expr::Var(v), cond } if matches!(p, Expr::Tuple(_)) && point_var_dim(v, cond, sets).is_some() => {
+            substitute(cond, &|n: &str| (n == v).then(|| p.clone()))
+        }
         SetE::Builder { point, cond } => {
             let qs = comps(point);
             let ps = comps(p);
@@ -407,7 +429,39 @@ pub fn member(p: &Expr, s: &SetE, sets: SetLookup) -> Result<Formula, String> {
                 member(&Expr::Tuple(items), &SetE::Named(n), sets)?
             }
         },
+        // 順序の集合 ub(S)・lb(S)・maximal(S)・minimal(S)（文書 13 の PO0）
+        SetE::Order(op, a, r) => crate::relation::order::member(p, *op, a, r.as_deref(), sets)?,
     })
+}
+
+/// 定義していない順序の記号 ≼ ≺ ≽ ≻ の名前の集合なら、その記号（既定の順序で読む。D13・文書 13 の PO0）
+fn default_order_name<'a>(s: &'a SetE, sets: SetLookup) -> Option<&'a str> {
+    match s {
+        SetE::Named(n) if matches!(n.as_str(), "≼" | "≺" | "≽" | "≻") && sets(n).is_none() => Some(n.as_str()),
+        _ => None,
+    }
+}
+
+/// 点の名前 1 つの集合 `{p ∣ 条件}` の p の成分の数を、条件の中の関係の所属 `(…, p, …) ∈ R` から決める（2 以上のときだけ。文書 13 の PO0）。
+/// 関係が定義されていればその点の成分の数から、既定の順序（定義していない ≼ など）なら相手の点の成分の数
+pub fn point_var_dim(v: &str, cond: &Formula, sets: SetLookup) -> Option<usize> {
+    fn find(v: &str, f: &Formula, sets: SetLookup) -> Option<usize> {
+        match f {
+            Formula::And(list) | Formula::Or(list) => list.iter().find_map(|g| find(v, g, sets)),
+            Formula::Not(g) => find(v, g, sets),
+            Formula::In(Expr::Tuple(items), SetE::Named(r)) if items.iter().any(|e| matches!(e, Expr::Var(n) if n == v)) => {
+                let others: usize = items.iter().filter(|e| !matches!(e, Expr::Var(n) if n == v)).map(|e| crate::relation::order::flat_points(e).len()).sum();
+                let k = match sets(r) {
+                    Some(d) => arity(&d, sets).ok()?.checked_sub(others)?,
+                    None if matches!(r.as_str(), "≼" | "≺" | "≽" | "≻") && items.len() == 2 => others,
+                    None => return None,
+                };
+                (k >= 2).then_some(k)
+            }
+            _ => None,
+        }
+    }
+    find(v, cond, sets)
 }
 
 /// 点の成分（組でなければ 1 つ）
@@ -651,6 +705,7 @@ fn substitute_set(set: &SetE, s: &dyn Fn(&str) -> Option<Expr>) -> SetE {
         SetE::Image(f, x) => SetE::Image(f.clone(), b(x)),
         SetE::Preimage(f, x) => SetE::Preimage(f.clone(), b(x)),
         SetE::Class(a, r) => SetE::Class(Box::new(a.substitute(s)), r.clone()),
+        SetE::Order(op, a, r) => SetE::Order(*op, b(a), r.clone()),
     }
 }
 
@@ -871,6 +926,7 @@ pub fn set_has_topology(s: &SetE, sets: SetLookup) -> bool {
             SetE::Complement(a) | SetE::Inverse(a) | SetE::Image(_, a) | SetE::Preimage(_, a) => go(a, sets, depth),
             SetE::Compose(a, b) => go(a, sets, depth) || go(b, sets, depth),
             SetE::Class(_, r) => sets(r).is_some_and(|d| go(&d, sets, depth + 1)),
+            SetE::Order(_, a, _) => go(a, sets, depth),
             SetE::Finite(_) | SetE::Interval { .. } | SetE::Numbers(_) | SetE::Empty => false,
         }
     }
@@ -1063,8 +1119,8 @@ fn set_topology(p: &Expr, s: &SetE, sets: SetLookup, depth: usize) -> Result<Top
             topology_in(&cond, sets, depth + 1)?
         }
         SetE::Product(_) => return Err("直積の中の ∂・閉包・内部は、まだ使えません".into()),
-        SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) => {
-            return Err("逆関係・合成・像・逆像・同値類の中の ∂・閉包・内部は、まだ使えません".into())
+        SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) | SetE::Order(..) => {
+            return Err("逆関係・合成・像・逆像・同値類・上界の集合の中の ∂・閉包・内部は、まだ使えません".into())
         }
         SetE::Finite(_) | SetE::Interval { .. } | SetE::Numbers(_) | SetE::Empty => Topo::Leaf(Formula::In(p.clone(), s.clone())),
     })
@@ -1274,6 +1330,8 @@ fn set_has_quantifier(s: &SetE, sets: SetLookup, depth: usize) -> bool {
         SetE::Preimage(f, b) => sets(f).is_some() || set_has_quantifier(b, sets, depth),
         SetE::Inverse(a) => set_has_quantifier(a, sets, depth),
         SetE::Class(_, r) => sets(r).is_some_and(|d| set_has_quantifier(&d, sets, depth + 1)),
+        // 順序の集合（文書 13 の PO0）は、S が有限集合で関係に ∃ があるときだけ
+        SetE::Order(_, a, r) => set_has_quantifier(a, sets, depth) || r.as_deref().and_then(|r| sets(r)).is_some_and(|d| set_has_quantifier(&d, sets, depth + 1)),
     }
 }
 
@@ -1284,7 +1342,7 @@ pub fn set_reaches_derived(s: &SetE, sets: SetLookup) -> bool {
             return false;
         }
         match s {
-            SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) => true,
+            SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) | SetE::Order(..) => true,
             SetE::Named(n) => sets(n).is_some_and(|d| go(&d, sets, depth + 1)),
             SetE::Product(parts) => parts.iter().any(|p| go(p, sets, depth)),
             SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a, sets, depth) || go(b, sets, depth),
@@ -1304,6 +1362,8 @@ pub fn derived_operands(s: &SetE, is_set: &dyn Fn(&str) -> bool, is_map: &dyn Fn
         SetE::Image(f, a) | SetE::Preimage(f, a) => is_map(f) && go(a),
         // 同値類 [a]_R（文書 13 の QT0）: R は関係の名前・記号か比較
         SetE::Class(_, r) => is_set(r) || ["≤", "<", "≥", ">", "=", "≽", "≼", "≻", "≺"].contains(&r.as_str()),
+        // 順序の集合（文書 13 の PO0）
+        SetE::Order(_, a, r) => go(a) && r.as_deref().is_none_or(|r| is_set(r) || ["≤", "≥", "≽", "≼", "≻", "≺"].contains(&r)),
         SetE::Inverse(a) | SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => go(a),
         SetE::Compose(a, b) | SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => go(a) && go(b),
         SetE::Product(parts) => parts.iter().all(go),
@@ -1494,7 +1554,7 @@ impl Eliminator<'_> {
             SetE::Exterior(x) => SetE::Exterior(b(self, x)?),
             SetE::Finite(_) | SetE::Interval { .. } | SetE::Numbers(_) | SetE::Empty => s.clone(),
             // 逆関係・合成・像・逆像は、標準の点の {点 | 条件} に開いてから消す（文書 13 の RL4）
-            SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) => {
+            SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) | SetE::Order(..) => {
                 let point = standard_point(arity(s, self.sets)?)?;
                 let cond = member(&point, s, self.sets)?;
                 SetE::Builder { point, cond: Box::new(self.formula(&cond, depth + 1)?) }

@@ -1,0 +1,982 @@
+//! 順序: 上界と上限・極大元と最大元（`docs/plan-relations.md` の PO0。文書 13）。
+//!
+//! - 順序は、書いた関係（`@ub(S, ≼)`）か、定義した ≼（≽ だけなら左右を入れ替える）。どちらも無ければ実数は ≤、平面は成分ごとの ≤（D13）
+//! - 有限集合 S（[`super::enumerate`] で並べられるもの）は全部の組を調べる（厳密。関係の所属は [`super::finite::classify`]）
+//! - 実数・平面の集合は、実数の ≤・成分ごとの ≤ だけ。座標の最大は、列（行）ごとのファイバー（[`super::judge::fibre`]。等式の点・不等式の区間の端を
+//!   二分法で詰めたもの）の上の端の最大を、となりの列の間で黄金分割の探索で詰める。上限が S に入るか（max S があるか）は 3 値の所属
+//!   （境目なら「判定できません」）。極大元（パレート前線）は、右の列から左へ「それより右の列の上の端の最大」を持って、それを超える列の上の端
+//! - 上界の集合 ub(S) の所属: 有限集合なら「かつ」で全部、成分ごとの順序なら sup S の成分（`@supof(S)` の節。展開の段で数にする）の上の集合
+//! - 行の説明（情報の行）: 「sup S = (1, 1) · max S は無い · 極大元は曲線（無限個）· 最大元は無い」
+
+use std::cell::RefCell;
+
+use super::judge::{self, Indicator, Tri};
+use super::{Declared, Relation, Side};
+use crate::eval::Params;
+use crate::logic::{ClassRel, SetLookup};
+use crate::parser::{Chain, Expr, Formula, OrderOp, Rel, SetE};
+
+/// 列（行）の数（極大元の線・座標の最大の粗い探索）
+pub const COLUMNS: usize = 512;
+/// 黄金分割の探索の回数
+const GOLDEN_STEPS: usize = 64;
+/// 文に並べる要素の数の上限
+const LISTED: usize = 12;
+/// 有限集合の順序で、全体（台）と S の組の数の上限（超えたら台を S にする）
+const MAX_PAIRS: usize = 1 << 20;
+
+/// 順序
+#[derive(Debug, Clone, PartialEq)]
+pub enum Order {
+    /// 実数の ≤（平面は成分ごとの ≤）。`flip` なら ≥
+    Natural { flip: bool },
+    /// 定義した関係（`swap` なら左右を入れ替えて読む）
+    Named { name: String, swap: bool },
+}
+
+impl Order {
+    /// 文に出す名前
+    fn text(&self, dim: usize) -> String {
+        match self {
+            Order::Natural { .. } if dim == 1 => "実数の ≤".into(),
+            Order::Natural { .. } => "成分ごとの順序".into(),
+            Order::Named { name, swap: false } => format!("{name} の順序"),
+            Order::Named { name, swap: true } => format!("{} の順序", flipped(name).unwrap_or(name)),
+        }
+    }
+}
+
+/// ≼ ↔ ≽、≺ ↔ ≻
+fn flipped(c: &str) -> Option<&'static str> {
+    Some(match c {
+        "≼" => "≽",
+        "≽" => "≼",
+        "≺" => "≻",
+        "≻" => "≺",
+        _ => return None,
+    })
+}
+
+/// 順序の関係を決める（`rel` は書いた関係。無ければ定義した ≼・≽、それも無ければ実数の ≤・成分ごとの ≤）
+pub fn order_of(rel: Option<&str>, sets: SetLookup) -> Result<Order, String> {
+    let defined = |n: &str| sets(n).is_some();
+    let Some(r) = rel else {
+        if defined("≼") {
+            return Ok(Order::Named { name: "≼".into(), swap: false });
+        }
+        if defined("≽") {
+            return Ok(Order::Named { name: "≽".into(), swap: true });
+        }
+        return Ok(Order::Natural { flip: false });
+    };
+    match r {
+        "≤" => return Ok(Order::Natural { flip: false }),
+        "≥" => return Ok(Order::Natural { flip: true }),
+        "<" | ">" | "=" => return Err(format!("順序には ≤・≥ か、定義した関係（≼ など）を書いてください（{r} は使えません）")),
+        // 定義していない ≼ ≽ は既定の順序（D13）
+        "≼" | "≽" if !defined("≼") && !defined("≽") => return Ok(Order::Natural { flip: r == "≽" }),
+        _ => {}
+    }
+    match crate::logic::class_relation(r, sets) {
+        Ok(ClassRel::Named(n, swap)) => Ok(Order::Named { name: n, swap }),
+        Ok(ClassRel::Compare(_)) => Ok(Order::Natural { flip: false }),
+        Err(_) => Err(format!("順序の {r} は、定義した関係の名前にしてください（x {r} y ⇔ … の行か、{r} = {{(x, y) | …}} の行）")),
+    }
+}
+
+/// 順序の関係の形（左右を入れ替えた読み方も）
+fn relation(order: &Order) -> Result<Relation, String> {
+    let Order::Named { name, swap } = order else { return Err("既定の順序には関係の形がありません".into()) };
+    let r = super::of(name).ok_or_else(|| format!("{name} は関係として読めません（2 つ組か 4 つ組の集合で定義してください）"))?;
+    Ok(if *swap { Relation { left: r.right, right: r.left, ..r } } else { r })
+}
+
+/// 点の成分（名前の点・入れ子の組は開く）
+pub fn flat_points(e: &Expr) -> Vec<Expr> {
+    match e {
+        Expr::Tuple(items) => items.iter().flat_map(flat_points).collect(),
+        Expr::Var(n) => match crate::expand::defined_point(n) {
+            Some(Expr::Tuple(items)) => items,
+            _ => vec![e.clone()],
+        },
+        e => vec![e.clone()],
+    }
+}
+
+fn chain(a: Expr, rel: Rel, b: Expr) -> Formula {
+    Formula::Chain(Chain { exprs: vec![a, b], rels: vec![rel], pos: vec![0, 0] })
+}
+
+fn and(mut v: Vec<Formula>) -> Formula {
+    if v.len() == 1 { v.remove(0) } else { Formula::And(v) }
+}
+
+fn tuple(mut v: Vec<Expr>) -> Expr {
+    if v.len() == 1 { v.remove(0) } else { Expr::Tuple(v) }
+}
+
+/// 既定の順序（定義していない ≼ ≺ ≽ ≻。D13）の所属: 点の成分を半分ずつ左右に分け、実数の ≤・成分ごとの ≤（≺ は ≤ で、どれかの成分が <）
+pub fn default_order(p: &Expr, sym: &str) -> Result<Formula, String> {
+    let ps = flat_points(p);
+    if ps.is_empty() || ps.len() % 2 != 0 {
+        return Err(format!("{sym} の両側の点の成分の数をそろえてください（関係 {sym} を定義していないので、実数の ≤・平面の成分ごとの ≤ で読みます）"));
+    }
+    let k = ps.len() / 2;
+    let (mut l, mut r) = (ps[..k].to_vec(), ps[k..].to_vec());
+    if matches!(sym, "≽" | "≻") {
+        std::mem::swap(&mut l, &mut r);
+    }
+    let le = and(l.iter().zip(&r).map(|(a, b)| chain(a.clone(), Rel::Le, b.clone())).collect());
+    if matches!(sym, "≼" | "≽") {
+        return Ok(le);
+    }
+    if k == 1 {
+        return Ok(chain(l[0].clone(), Rel::Lt, r[0].clone()));
+    }
+    let lt: Vec<Formula> = l.iter().zip(&r).map(|(a, b)| chain(a.clone(), Rel::Lt, b.clone())).collect();
+    Ok(Formula::And(vec![le, Formula::Or(lt)]))
+}
+
+/// 要素を式のまま並べられる有限集合（波括弧の並び・その名前・直積・和）なら、要素の式（組は成分の並び）
+fn finite_items(s: &SetE, sets: SetLookup, depth: usize) -> Option<Vec<Vec<Expr>>> {
+    if depth > 8 {
+        return None;
+    }
+    match s {
+        // 名前の点（`⦃P, Q⦄` の P = (1, 2)）・入れ子の組は成分に開く
+        SetE::Finite(items) => Some(items.iter().map(flat_points).collect()),
+        SetE::Named(n) => finite_items(&sets(n)?, sets, depth + 1),
+        SetE::Product(parts) => {
+            let mut acc: Vec<Vec<Expr>> = vec![Vec::new()];
+            for p in parts {
+                let e = finite_items(p, sets, depth + 1)?;
+                if acc.len().saturating_mul(e.len()) > super::finite::MAX_ELEMENTS {
+                    return None;
+                }
+                acc = acc.iter().flat_map(|a| e.iter().map(move |b| a.iter().chain(b).cloned().collect())).collect();
+            }
+            Some(acc)
+        }
+        SetE::Union(a, b) => {
+            let mut x = finite_items(a, sets, depth + 1)?;
+            x.extend(finite_items(b, sets, depth + 1)?);
+            Some(x)
+        }
+        _ => None,
+    }
+}
+
+/// 点 p が順序の集合（上界の集合・下界の集合・極大元・極小元）に入る条件（[`crate::logic::member`] から）
+pub fn member(p: &Expr, op: OrderOp, s: &SetE, rel: Option<&str>, sets: SetLookup) -> Result<Formula, String> {
+    let order = order_of(rel, sets)?;
+    let ps = flat_points(p);
+    let name = set_name(s);
+    match op {
+        OrderOp::Maximal | OrderOp::Minimal => {
+            // 有限集合（数で書いたもの）なら、極大元・極小元を並べた集合の所属
+            let Ok(info) = analyze(s, &order, &Params::new(), op.upward(), None) else {
+                return Err(format!("{}({name}) は、1 行にそれだけを書いてください（{name} の{}を描きます）", op.name(), if op.upward() { "極大元" } else { "極小元" }));
+            };
+            match &info.extremal {
+                Extremal::Points(pts) if info.finite => {
+                    let ors: Vec<Formula> = pts
+                        .iter()
+                        .filter(|q| q.len() == ps.len())
+                        .map(|q| and(ps.iter().zip(q.iter()).map(|(a, b)| chain(a.clone(), Rel::Eq, Expr::Num(*b))).collect()))
+                        .collect();
+                    Ok(if ors.is_empty() { Formula::False } else { Formula::Or(ors) })
+                }
+                _ => Err(format!("{}({name}) は、1 行にそれだけを書いてください（{name} の{}を描きます）", op.name(), if op.upward() { "極大元" } else { "極小元" })),
+            }
+        }
+        OrderOp::Ub | OrderOp::Lb => {
+            let up = op.upward();
+            // 有限集合で関係の順序: 台の中の上界を並べた集合（全部の組を調べた。パラメータは今の値でなく 0。台が無ければ S の中）
+            if matches!(order, Order::Named { .. }) && finite_items(s, sets, 0).is_some() {
+                if let Ok(info) = analyze(s, &order, &Params::new(), up, None) {
+                    if info.finite && info.no_bound.as_deref() != Some("判定できません") {
+                        let ors: Vec<Formula> = info
+                            .upper
+                            .iter()
+                            .filter(|q| q.len() == ps.len())
+                            .map(|q| and(ps.iter().zip(q.iter()).map(|(a, b)| chain(a.clone(), Rel::Eq, Expr::Num(*b))).collect()))
+                            .collect();
+                        return Ok(if ors.is_empty() { Formula::False } else { Formula::Or(ors) });
+                    }
+                }
+            }
+            // 有限集合は「かつ」で全部（厳密）
+            if let Some(items) = finite_items(s, sets, 0) {
+                let mut parts = Vec::new();
+                for it in &items {
+                    if it.len() != ps.len() {
+                        return Err(format!("点の成分の数（{}）が、{name} の要素の成分の数（{}）と違います", ps.len(), it.len()));
+                    }
+                    parts.push(le_formula(&order, if up { it } else { &ps }, if up { &ps } else { it }, sets)?);
+                }
+                return Ok(if parts.is_empty() { Formula::True } else { and(parts) });
+            }
+            match order {
+                Order::Natural { flip } => {
+                    let dim = crate::logic::arity(s, sets)?;
+                    if dim != ps.len() {
+                        return Err(format!("点の成分の数（{}）が、{name} の点の成分の数（{dim}）と違います", ps.len()));
+                    }
+                    // 成分ごとの順序: sup S の成分の上（inf S の成分の下）。≥ の順序なら逆
+                    let above = up != flip;
+                    let op = if above { "supof" } else { "infof" };
+                    Ok(and(ps
+                        .iter()
+                        .enumerate()
+                        .map(|(i, q)| {
+                            let b = Expr::Op { op: op.into(), args: vec![Expr::Cond(Box::new(Formula::Set(s.clone()))), Expr::Num(i as f64)] };
+                            if above { chain(b, Rel::Le, q.clone()) } else { chain(q.clone(), Rel::Le, b) }
+                        })
+                        .collect()))
+                }
+                Order::Named { .. } => Err(format!(
+                    "{}_R({name}) は、{name} が有限集合のときか、順序が実数の ≤・平面の成分ごとの ≤ のときに使えます（ほかの順序の平面の集合は、まだ調べられません）",
+                    if up { "ub" } else { "lb" }
+                )),
+            }
+        }
+    }
+}
+
+/// a ≼ b の条件（a・b は成分の並び）
+fn le_formula(order: &Order, a: &[Expr], b: &[Expr], sets: SetLookup) -> Result<Formula, String> {
+    match order {
+        Order::Natural { flip } => {
+            let (a, b) = if *flip { (b, a) } else { (a, b) };
+            Ok(and(a.iter().zip(b).map(|(x, y)| chain(x.clone(), Rel::Le, y.clone())).collect()))
+        }
+        Order::Named { name, swap } => {
+            let (a, b) = if *swap { (b, a) } else { (a, b) };
+            let items: Vec<Expr> = a.iter().chain(b).cloned().collect();
+            crate::logic::member(&Expr::Tuple(items), &SetE::Named(name.clone()), sets)
+        }
+    }
+}
+
+/// 文に出す集合の名前（名前の集合ならその名前、ほかは S）
+pub fn set_name(s: &SetE) -> String {
+    match s {
+        SetE::Named(n) => n.clone(),
+        _ => "S".into(),
+    }
+}
+
+/// 極大元（極小元）
+#[derive(Debug, Clone, PartialEq)]
+pub enum Extremal {
+    /// 無い
+    None,
+    /// 点（有限集合の極大元、最大元があるときはそれ 1 つ）
+    Points(Vec<Vec<f64>>),
+    /// 線（平面の成分ごとの順序のパレート前線。線分の並びの組）
+    Curves(Vec<Vec<[f64; 2]>>),
+    /// 判定できない
+    Unknown,
+}
+
+/// 上の側（上限・最大・極大元）か下の側を調べた結果
+#[derive(Debug, Clone, PartialEq)]
+pub struct Extent {
+    /// 点の成分の数
+    pub dim: usize,
+    /// 上の側か
+    pub up: bool,
+    /// 有限集合を全部調べたか
+    pub finite: bool,
+    /// 順序の名前（文に出す）
+    pub order: String,
+    /// 上限（下限）。成分が範囲の端まで続けば ±∞。点が無ければ空
+    pub bound: Vec<f64>,
+    /// 上限が無い理由（有限集合の順序で、上界が無い・上界に最小のものが無い）
+    pub no_bound: Option<String>,
+    /// 上限が S に入るか（入れば最大がある）
+    pub attained: Tri,
+    /// 極大元（極小元）
+    pub extremal: Extremal,
+    /// 探した範囲（実数・平面の集合）
+    pub range: Option<[f64; 4]>,
+    /// 有限集合で、関係の順序のとき: 上界（下界）の集合（台の要素のうち）
+    pub upper: Vec<Vec<f64>>,
+}
+
+impl Extent {
+    /// 最大（最小）
+    pub fn greatest(&self) -> Option<&[f64]> {
+        (self.attained == Tri::In && self.no_bound.is_none() && !self.bound.is_empty() && self.bound.iter().all(|v| v.is_finite())).then_some(&self.bound)
+    }
+
+    /// 上限（下限）が数で決まったか
+    pub fn bounded(&self) -> bool {
+        self.no_bound.is_none() && !self.bound.is_empty() && self.bound.iter().all(|v| v.is_finite())
+    }
+}
+
+thread_local! {
+    /// 調べた結果の覚え（[`crate::expand::install`] で空にする）。鍵: 集合・順序・向き・範囲・パラメータの値
+    static MEMO: RefCell<Vec<(String, Extent)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 覚えの数の上限
+const MAX_MEMO: usize = 16;
+
+/// 覚えを空にする（定義を入れ直したとき）
+pub fn clear() {
+    MEMO.with(|m| m.borrow_mut().clear());
+}
+
+/// S の上の側（`up`）か下の側を調べる。`range` は実数・平面の集合を探す範囲 [x0, x1, y0, y1]（None なら表示の箱）
+pub fn analyze(s: &SetE, order: &Order, params: &Params, up: bool, range: Option<[f64; 4]>) -> Result<Extent, String> {
+    let range = range.unwrap_or_else(|| {
+        let b = crate::expand::view_box();
+        [b[0], b[1], b[2], b[3]]
+    });
+    let key = format!("{s:?}|{order:?}|{up}|{range:?}|{params:?}");
+    if let Some(hit) = MEMO.with(|m| m.borrow().iter().find(|(k, _)| *k == key).map(|(_, e)| e.clone())) {
+        return Ok(hit);
+    }
+    let e = match super::enumerate(&open_points(s, 0), params) {
+        Some(pts) => finite_extent(&pts, order, params, up)?,
+        None => continuous_extent(s, order, params, up, range)?,
+    };
+    MEMO.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() >= MAX_MEMO {
+            m.remove(0);
+        }
+        m.push((key, e.clone()));
+    });
+    Ok(e)
+}
+
+/// 波括弧の並びの中の名前の点（`⦃P, Q⦄` の P = (1, 2)）を組に開いた集合（並べて数えるため）
+pub fn open_points(s: &SetE, depth: usize) -> SetE {
+    if depth > 8 {
+        return s.clone();
+    }
+    let b = |t: &SetE| Box::new(open_points(t, depth + 1));
+    match s {
+        SetE::Finite(items) => SetE::Finite(items.iter().map(|e| tuple(flat_points(e))).collect()),
+        SetE::Named(n) => match crate::expand::set_def(n) {
+            Some(d @ (SetE::Finite(_) | SetE::Union(..) | SetE::Product(_) | SetE::Inter(..) | SetE::Diff(..))) => open_points(&d, depth + 1),
+            _ => s.clone(),
+        },
+        SetE::Product(parts) => SetE::Product(parts.iter().map(|t| open_points(t, depth + 1)).collect()),
+        SetE::Union(x, y) => SetE::Union(b(x), b(y)),
+        SetE::Inter(x, y) => SetE::Inter(b(x), b(y)),
+        SetE::Diff(x, y) => SetE::Diff(b(x), b(y)),
+        _ => s.clone(),
+    }
+}
+
+/// 有限集合の上の側（全部の組を調べる）
+fn finite_extent(pts: &[Vec<f64>], order: &Order, params: &Params, up: bool) -> Result<Extent, String> {
+    let dim = pts.first().map_or(1, Vec::len);
+    let empty = |order: &Order| Extent {
+        dim,
+        up,
+        finite: true,
+        order: order.text(dim),
+        bound: Vec::new(),
+        no_bound: Some("空集合".into()),
+        attained: Tri::Out,
+        extremal: Extremal::None,
+        range: None,
+        upper: Vec::new(),
+    };
+    if pts.is_empty() {
+        return Ok(empty(order));
+    }
+    match order {
+        Order::Natural { flip } => {
+            let sign = if up != *flip { 1.0 } else { -1.0 };
+            let bound: Vec<f64> = (0..dim).map(|i| pts.iter().map(|p| sign * p[i]).fold(f64::NEG_INFINITY, f64::max) * sign).collect();
+            let attained = if pts.iter().any(|p| *p == bound) { Tri::In } else { Tri::Out };
+            // a が b より上（成分ごと。等しくない）
+            let above = |a: &[f64], b: &[f64]| a != b && a.iter().zip(b).all(|(x, y)| sign * x >= sign * y);
+            let maximal: Vec<Vec<f64>> = pts.iter().filter(|p| !pts.iter().any(|q| above(q, p))).cloned().collect();
+            Ok(Extent { dim, up, finite: true, order: order.text(dim), bound, no_bound: None, attained, extremal: Extremal::Points(sorted(maximal)), range: None, upper: Vec::new() })
+        }
+        Order::Named { .. } => {
+            let r = relation(order)?;
+            if r.left.vars.len() != dim || r.right.vars.len() != dim {
+                return Err(format!("順序 {} の点の成分の数（{}）が、集合の要素の成分の数（{dim}）と違います", r.name, r.left.vars.len()));
+            }
+            // 全体（台）: 関係の左の台を並べられればそれ、無ければ S
+            let mut universe: Vec<Vec<f64>> = r.left.set.as_ref().and_then(|t| super::enumerate(t, params)).unwrap_or_default();
+            if universe.len().saturating_mul(universe.len() + pts.len()) > MAX_PAIRS {
+                universe.clear();
+            }
+            for p in pts {
+                if !universe.contains(p) {
+                    universe.push(p.clone());
+                }
+            }
+            let n = universe.len();
+            let idx: Vec<usize> = pts.iter().filter_map(|p| universe.iter().position(|u| u == p)).collect();
+            // le[i][j]: universe[i] ≼ universe[j]（上の側なら、下の側は逆向き）
+            let mut cells = Vec::with_capacity(n * n);
+            for a in &universe {
+                for b in &universe {
+                    cells.push(a.iter().chain(b).copied().collect::<Vec<f64>>());
+                }
+            }
+            let tri = super::finite::classify(&r, params, &cells, 1.0);
+            let le = |i: usize, j: usize| if up { tri[i * n + j] } else { tri[j * n + i] };
+            let uncertain = tri.contains(&Tri::Edge);
+            // 上界: 全部の s ∈ S について s ≼ u
+            let ub: Vec<usize> = (0..n).filter(|&u| idx.iter().all(|&s| le(s, u) == Tri::In)).collect();
+            let least: Vec<usize> = ub.iter().copied().filter(|&u| ub.iter().all(|&v| le(u, v) == Tri::In)).collect();
+            let (bound, no_bound) = match least.as_slice() {
+                [u] => (universe[*u].clone(), None),
+                _ if ub.is_empty() => (Vec::new(), Some(if uncertain { "判定できません".to_string() } else { "上界が無い".to_string() })),
+                _ => (Vec::new(), Some(if uncertain { "判定できません".to_string() } else { "上界の中に最小のものが無い".to_string() })),
+            };
+            let attained = match least.as_slice() {
+                [u] if idx.contains(u) => Tri::In,
+                _ if uncertain => Tri::Edge,
+                _ => Tri::Out,
+            };
+            let maximal: Vec<Vec<f64>> = idx
+                .iter()
+                .filter(|&&s| idx.iter().all(|&t| t == s || le(s, t) != Tri::In))
+                .map(|&s| universe[s].clone())
+                .collect();
+            let extremal = if uncertain && maximal.is_empty() { Extremal::Unknown } else { Extremal::Points(sorted(maximal)) };
+            let upper = sorted(ub.iter().map(|&u| universe[u].clone()).collect());
+            Ok(Extent { dim, up, finite: true, order: order.text(dim), bound, no_bound, attained, extremal, range: None, upper })
+        }
+    }
+}
+
+fn sorted(mut v: Vec<Vec<f64>>) -> Vec<Vec<f64>> {
+    v.sort_by(|a, b| a.iter().zip(b).map(|(x, y)| x.total_cmp(y)).find(|o| o.is_ne()).unwrap_or(std::cmp::Ordering::Equal));
+    v
+}
+
+/// 実数・平面の集合の所属（点の変数を `vars` にした関係の形。右の側は `right` の変数）
+fn indicator(s: &SetE, left: &[&str], right: &[&str], point: &[&str], params: &Params, scale: f64) -> Result<Indicator, String> {
+    let lookup = crate::expand::set_def;
+    let p = tuple(point.iter().map(|v| Expr::Var(v.to_string())).collect());
+    let cond = crate::logic::member(&p, s, &lookup)?;
+    let r = Relation {
+        name: set_name(s),
+        left: Side { vars: left.iter().map(|v| v.to_string()).collect(), set: None },
+        right: Side { vars: right.iter().map(|v| v.to_string()).collect(), set: None },
+        cond,
+        declared: Declared::Set,
+    };
+    Ok(Indicator::of(&r, params)?.with_scale(scale))
+}
+
+/// ファイバーの上の端（下の側なら下の端）。点が無ければ None、範囲の端まで続けば ±∞
+fn edge_of(f: &judge::Fibre, range: (f64, f64), up: bool) -> Option<f64> {
+    let tol = 1e-9 * (range.1 - range.0);
+    let mut best: Option<f64> = None;
+    let mut take = |v: f64| {
+        best = Some(match best {
+            None => v,
+            Some(b) => if up { b.max(v) } else { b.min(v) },
+        });
+    };
+    for &v in f.points.iter().chain(&f.isolated) {
+        take(v);
+    }
+    for &(lo, hi) in &f.intervals {
+        if up {
+            take(if hi >= range.1 - tol { f64::INFINITY } else { hi });
+        } else {
+            take(if lo <= range.0 + tol { f64::NEG_INFINITY } else { lo });
+        }
+    }
+    best
+}
+
+/// 区間の端の目安 v を、入る点と入らない点の間の二分法で詰める（入る所の端と入らない所の端の真ん中。境目の幅の真ん中が本当の端）。
+/// `test(b)` は b の所属、`up` なら v より上が外。詰められなければ v のまま
+fn sharpen(test: &dyn Fn(f64) -> Tri, v: f64, up: bool, l: f64) -> f64 {
+    sharpen_n(test, v, up, l, 100)
+}
+
+/// [`sharpen`] の二分法の回数を `steps` にしたもの（極大元の線の点は 40 回）
+fn sharpen_n(test: &dyn Fn(f64) -> Tri, v: f64, up: bool, l: f64, steps: usize) -> f64 {
+    if !v.is_finite() {
+        return v;
+    }
+    let dir = if up { 1.0 } else { -1.0 };
+    let find = |sign: f64, want: Tri| -> Option<f64> {
+        let mut h = 1e-7 * l;
+        for _ in 0..12 {
+            let t = v + sign * dir * h;
+            if test(t) == want {
+                return Some(t);
+            }
+            h *= 4.0;
+        }
+        None
+    };
+    let (Some(a), Some(b)) = (find(-1.0, Tri::In), find(1.0, Tri::Out)) else { return v };
+    let bisect = |mut good: f64, mut bad: f64, want: Tri| {
+        for _ in 0..steps {
+            let m = 0.5 * (good + bad);
+            if m == good || m == bad {
+                break;
+            }
+            if test(m) == want {
+                good = m;
+            } else {
+                bad = m;
+            }
+        }
+        good
+    };
+    0.5 * (bisect(a, b, Tri::In) + bisect(b, a, Tri::Out))
+}
+
+/// 小さな分母の分数に近ければ、その分数（二分法で詰めた端を、境目の上の点の所属（整数なら不等号どおり）に使えるように）
+pub fn snap(v: f64) -> f64 {
+    if !v.is_finite() {
+        return v;
+    }
+    for d in [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0, 12.0, 16.0, 20.0, 100.0, 1000.0] {
+        let r = (v * d).round() / d;
+        if (v - r).abs() <= 1e-9 * (1.0 + v.abs()) {
+            return r;
+        }
+    }
+    v
+}
+
+/// 関数 h の [lo, hi] の中の最大（黄金分割。`best` は分かっている最良の (x, h(x))。単峰でなくても、評価した中の最良を返す）
+fn golden(h: &dyn Fn(f64) -> f64, lo: f64, hi: f64, best: (f64, f64)) -> (f64, f64) {
+    let g = 0.5 * (5f64.sqrt() - 1.0);
+    let (mut a, mut b) = (lo, hi);
+    let mut best = best;
+    let keep = |x: f64, v: f64, best: &mut (f64, f64)| {
+        if v > best.1 {
+            *best = (x, v);
+        }
+    };
+    let mut c = b - g * (b - a);
+    let mut d = a + g * (b - a);
+    let (mut fc, mut fd) = (h(c), h(d));
+    keep(c, fc, &mut best);
+    keep(d, fd, &mut best);
+    for _ in 0..GOLDEN_STEPS {
+        if fc >= fd {
+            b = d;
+            d = c;
+            fd = fc;
+            c = b - g * (b - a);
+            fc = h(c);
+            keep(c, fc, &mut best);
+        } else {
+            a = c;
+            c = d;
+            fc = fd;
+            d = a + g * (b - a);
+            fd = h(d);
+            keep(d, fd, &mut best);
+        }
+        if (b - a).abs() <= 1e-15 * (1.0 + a.abs()) {
+            break;
+        }
+    }
+    best
+}
+
+/// 実数・平面の集合の上の側（実数の ≤・成分ごとの ≤ だけ）
+fn continuous_extent(s: &SetE, order: &Order, params: &Params, up: bool, range: [f64; 4]) -> Result<Extent, String> {
+    let lookup = crate::expand::set_def;
+    let name = set_name(s);
+    let Order::Natural { flip } = order else {
+        return Err(format!("{name} が有限集合でないので、{} の上限・極大元はまだ調べられません（実数の ≤・平面の成分ごとの ≤ なら調べられます）", order.text(2)));
+    };
+    // 文の言葉（sup・極大元）は書いた順序の向き、座標の向きは ≥ の順序なら逆
+    let word_up = up;
+    let up = up != *flip;
+    let dim = crate::logic::arity(s, &lookup)?;
+    let [x0, x1, y0, y1] = range;
+    if !(x0.is_finite() && x1 > x0 && y0.is_finite() && y1 > y0) {
+        return Err("調べる範囲が決まりません".into());
+    }
+    let sign = if up { 1.0 } else { -1.0 };
+    let text = Order::Natural { flip: false }.text(dim);
+    match dim {
+        1 => {
+            let ind = indicator(s, &["#t"], &["x"], &["x"], params, x1 - x0)?;
+            let f = judge::fibre(&ind, 0.0, (x0, x1), false);
+            let edge = edge_of(&f, (x0, x1), up);
+            let Some(v) = edge else {
+                return Ok(Extent { dim, up: word_up, finite: false, order: text, bound: Vec::new(), no_bound: None, attained: Tri::Out, extremal: Extremal::None, range: Some(range), upper: Vec::new() });
+            };
+            let v = snap(sharpen(&|b| ind.test(&[0.0], &[b]), v, up, x1 - x0));
+            let attained = if v.is_finite() { ind.test(&[0.0], &[v]) } else { Tri::Out };
+            let extremal = match attained {
+                Tri::In => Extremal::Points(vec![vec![v]]),
+                Tri::Out => Extremal::None,
+                Tri::Edge => Extremal::Unknown,
+            };
+            Ok(Extent { dim, up: word_up, finite: false, order: text, bound: vec![v], no_bound: None, attained, extremal, range: Some(range), upper: Vec::new() })
+        }
+        2 => {
+            let scale = (x1 - x0).max(y1 - y0);
+            let cols = indicator(s, &["x"], &["y"], &["x", "y"], params, scale)?;
+            let rows = indicator(s, &["y"], &["x"], &["x", "y"], params, scale)?;
+            // 列ごとの上の端（y）と、行ごとの右の端（x）
+            let col_edge = |x: f64| edge_of(&judge::fibre(&cols, x, (y0, y1), false), (y0, y1), up);
+            let row_edge = |y: f64| edge_of(&judge::fibre(&rows, y, (x0, x1), false), (x0, x1), up);
+            let hx = (x1 - x0) / COLUMNS as f64;
+            let hy = (y1 - y0) / COLUMNS as f64;
+            let xs: Vec<f64> = (0..COLUMNS).map(|j| x0 + (j as f64 + 0.5) * hx).collect();
+            let ys: Vec<f64> = (0..COLUMNS).map(|i| y0 + (i as f64 + 0.5) * hy).collect();
+            // 列・行の端は、ファイバーの目安を二分法で詰めておく（極大元の線を画素より細かく、どの列が上かを正しく比べるため）
+            let fine = |ind: &Indicator, a: f64, v: Option<f64>| v.map(|v| sharpen_n(&|b| ind.test(&[a], &[b]), v, up, scale, 40));
+            let tops: Vec<Option<f64>> = xs.iter().map(|&x| fine(&cols, x, col_edge(x))).collect();
+            if tops.iter().all(Option::is_none) {
+                return Ok(Extent { dim, up: word_up, finite: false, order: text, bound: Vec::new(), no_bound: None, attained: Tri::Out, extremal: Extremal::None, range: Some(range), upper: Vec::new() });
+            }
+            let rights: Vec<Option<f64>> = ys.iter().map(|&y| fine(&rows, y, row_edge(y))).collect();
+            // 1 つの座標の最大（最小）: 粗い列の最良から、となりの列の間を黄金分割で詰める
+            // 最後に、見つけた所の端を二分法で詰める
+            let refine = |vals: &[Option<f64>], at: &[f64], h: f64, edge: &dyn Fn(f64) -> Option<f64>, ind: &Indicator| -> f64 {
+                let score = |v: Option<f64>| v.map_or(f64::NEG_INFINITY, |v| sign * v);
+                let (k, best) = vals.iter().enumerate().map(|(k, v)| (k, score(*v))).fold((0, f64::NEG_INFINITY), |acc, (k, v)| if v > acc.1 { (k, v) } else { acc });
+                if !best.is_finite() {
+                    return sign * best;
+                }
+                let lo = at[k] - h;
+                let hi = at[k] + h;
+                let (t, v) = golden(&|t| score(edge(t)), lo, hi, (at[k], best));
+                sharpen(&|b| ind.test(&[t], &[b]), sign * v, up, scale)
+            };
+            let by = refine(&tops, &xs, hx, &col_edge, &cols);
+            let bx = refine(&rights, &ys, hy, &row_edge, &rows);
+            let bound = vec![snap(bx), snap(by)];
+            let attained = if bound.iter().all(|v| v.is_finite()) { cols.test(&bound[..1], &bound[1..]) } else { Tri::Out };
+            let extremal = match attained {
+                Tri::In => Extremal::Points(vec![bound.clone()]),
+                Tri::Edge => Extremal::Unknown,
+                Tri::Out => front(&xs, &tops, &ys, &rights, up, hx.max(hy)),
+            };
+            Ok(Extent { dim, up: word_up, finite: false, order: text, bound, no_bound: None, attained, extremal, range: Some(range), upper: Vec::new() })
+        }
+        k => Err(format!("{k} 個の成分の点の集合の上限・極大元は、まだ調べられません（実数か平面の集合にしてください）")),
+    }
+}
+
+/// パレート前線: 右の列から左へ「それより右の列の上の端の最大」を持ち、それを超える列の上の端を極大元にする（下の側は左から、下の端の最小）。
+/// 行でも同じように（上の行から「それより上の行の右の端の最大」）。急な所（円弧の端）は行の点が埋める。
+/// 両方の点を x の順に並べ、となりが画素 4 つより離れていなければ線分でつなぐ。`h` は列（行）の幅
+fn front(xs: &[f64], tops: &[Option<f64>], ys: &[f64], rights: &[Option<f64>], up: bool, h: f64) -> Extremal {
+    let tol = 1e-9 * h * COLUMNS as f64;
+    let sign = if up { 1.0 } else { -1.0 };
+    // 1 方向の走査: at の並びを（上の側なら）大きいほうから見て、それまでの端の最大を超える所だけ残す
+    let scan = |at: &[f64], edge: &[Option<f64>]| -> Vec<(f64, f64)> {
+        let n = at.len();
+        let order: Vec<usize> = if up { (0..n).rev().collect() } else { (0..n).collect() };
+        let mut best = f64::NEG_INFINITY;
+        let mut out = Vec::new();
+        for j in order {
+            let Some(t) = edge[j] else { continue };
+            let v = sign * t;
+            if v > best + tol && t.is_finite() {
+                out.push((at[j], t));
+            }
+            best = best.max(v);
+        }
+        out
+    };
+    let mut pts: Vec<[f64; 2]> = scan(xs, tops).into_iter().map(|(x, y)| [x, y]).collect();
+    pts.extend(scan(ys, rights).into_iter().map(|(y, x)| [x, y]));
+    if pts.is_empty() {
+        return Extremal::None;
+    }
+    // x の順（同じ x なら y の大きい順。上の側の前線は右下がり）
+    pts.sort_by(|a, b| a[0].total_cmp(&b[0]).then(b[1].total_cmp(&a[1])));
+    pts.dedup_by(|a, b| (a[0] - b[0]).abs() <= tol && (a[1] - b[1]).abs() <= tol);
+    let mut curves: Vec<Vec<[f64; 2]>> = Vec::new();
+    for p in pts {
+        match curves.last_mut() {
+            Some(c) if c.last().is_some_and(|q| (p[0] - q[0]).hypot(p[1] - q[1]) <= 4.0 * h) => c.push(p),
+            _ => curves.push(vec![p]),
+        }
+    }
+    Extremal::Curves(curves)
+}
+
+/// 値の演算 `@supof(S)` など（展開の段から。`args` は [集合, 関係（文字列）か成分の番号]）。上限・下限は数（平面は点）、
+/// 最大・最小が無ければ誤り。成分の番号を付けたもの（ub(S) の所属の中）は、その成分（上に有界でなければ ±∞、空なら ∓∞）
+pub fn value(op: &str, args: &[Expr], params: &Params) -> Result<Expr, String> {
+    let lookup = crate::expand::set_def;
+    let Some(Expr::Cond(f)) = args.first() else { return Err(format!("@{op} の引数には集合を書いてください")) };
+    let Formula::Set(s) = &**f else { return Err(format!("@{op} の引数には集合を書いてください")) };
+    let (rel, comp) = match args.get(1) {
+        Some(Expr::Text(r)) => (Some(r.as_str()), None),
+        Some(Expr::Num(k)) => (None, Some(*k as usize)),
+        _ => (None, None),
+    };
+    note_used_params(s, rel, params);
+    // 成分の番号を付けたもの（ub(S) の所属）は、向きを member が決めた実数の ≤
+    let order = if comp.is_some() { Order::Natural { flip: false } } else { order_of(rel, &lookup)? };
+    let up = matches!(op, "supof" | "maxof");
+    let e = analyze(s, &order, params, up, None)?;
+    if let Some(k) = comp {
+        // ub(S) の所属の中の成分（空なら全部が上界、上に有界でなければ上界は無い）
+        if let Some(why) = &e.no_bound {
+            return Err(format!("{}: {why}", set_name(s)));
+        }
+        let v = if e.bound.is_empty() { if up { f64::NEG_INFINITY } else { f64::INFINITY } } else { e.bound.get(k).copied().unwrap_or(f64::NAN) };
+        return Ok(Expr::Num(v));
+    }
+    let name = set_name(s);
+    let word = match op {
+        "supof" => "sup",
+        "infof" => "inf",
+        "maxof" => "max",
+        _ => "min",
+    };
+    let point = |v: &[f64]| tuple(v.iter().map(|x| Expr::Num(*x)).collect());
+    if e.bound.is_empty() && e.no_bound.is_none() {
+        return Err(format!("{word} {name} は無い（範囲の中に {name} の点が見つかりません）"));
+    }
+    match op {
+        "supof" | "infof" => {
+            if let Some(why) = &e.no_bound {
+                return Err(format!("{word} {name} は無い（{why}）"));
+            }
+            if !e.bounded() {
+                return Err(format!("{word} {name} は無い（{name} は{}に有界でありません。範囲の端まで続きます）", if up { "上" } else { "下" }));
+            }
+            Ok(point(&e.bound))
+        }
+        _ => match e.greatest() {
+            Some(v) => Ok(point(v)),
+            None => Err(format!("{word} {name} は{}", max_words(&e, &name).1)),
+        },
+    }
+}
+
+/// 値の行・集合の行で、集合の定義に出てくるパラメータを「使った」に数える（数に書き換えるので、式に残らない）
+fn note_used_params(s: &SetE, rel: Option<&str>, params: &Params) {
+    let mut text = format!("{s:?}|{rel:?}");
+    let mut names: Vec<String> = Vec::new();
+    collect_names(s, &mut names, 0);
+    if let Some(r) = rel {
+        names.push(r.to_string());
+    }
+    names.push("≼".into());
+    names.push("≽".into());
+    for n in &names {
+        if let Some(d) = crate::expand::set_def(n) {
+            text.push_str(&format!("|{d:?}"));
+        }
+    }
+    let used: Vec<String> = params.keys().filter(|n| text.contains(&format!("Var({n:?})"))).cloned().collect();
+    crate::expand::note_params(&used);
+}
+
+fn collect_names(s: &SetE, out: &mut Vec<String>, depth: usize) {
+    if depth > 8 {
+        return;
+    }
+    let mut go = |t: &SetE| collect_names(t, out, depth + 1);
+    match s {
+        SetE::Named(n) => {
+            if let Some(d) = crate::expand::set_def(n) {
+                collect_names(&d, out, depth + 1);
+            }
+            out.push(n.clone());
+        }
+        SetE::Product(parts) => parts.iter().for_each(go),
+        SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) | SetE::Compose(a, b) => {
+            go(a);
+            go(b);
+        }
+        SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) | SetE::Inverse(a) | SetE::Order(_, a, _) => go(a),
+        _ => {}
+    }
+}
+
+/// 数の文字（有効数字 6 桁ほど。整数はそのまま。負は −）
+pub fn fmt(v: f64) -> String {
+    if v.is_infinite() {
+        return if v > 0.0 { "∞".into() } else { "−∞".into() };
+    }
+    if v == v.round() && v.abs() < 1e15 {
+        return format!("{}", v as i64).replace('-', "−");
+    }
+    let s = format!("{:.6}", v);
+    let s = s.trim_end_matches('0').trim_end_matches('.');
+    if s == "-0" { "0".into() } else { s.replace('-', "−") }
+}
+
+/// 点の文字（1 成分なら数）
+pub fn fmt_point(v: &[f64]) -> String {
+    if v.len() == 1 { fmt(v[0]) } else { format!("({})", v.iter().map(|x| fmt(*x)).collect::<Vec<_>>().join(", ")) }
+}
+
+/// 最大（最小）の文と、無いときの言い方（「は無い」など）
+fn max_words(e: &Extent, name: &str) -> (String, String) {
+    let word = if e.up { "max" } else { "min" };
+    let bword = if e.up { "sup" } else { "inf" };
+    match e.greatest() {
+        Some(v) => (format!("{word} {name} = {}", fmt_point(v)), String::new()),
+        None if e.attained == Tri::Edge => (
+            format!("{word} {name} は判定できません（{bword} {name} が {name} の境目にあります）"),
+            format!("判定できません（{bword} {name} = {} が {name} の境目にあります）", fmt_point(&e.bound)),
+        ),
+        None if e.bounded() => (format!("{word} {name} は無い"), format!("無い（{bword} {name} = {} は {name} に入りません）", fmt_point(&e.bound))),
+        None => (format!("{word} {name} は無い"), "無い".into()),
+    }
+}
+
+/// 情報の行の文（行の説明の後ろ）: 「sup S = (1, 1) · max S は無い · 極大元は曲線（無限個）· 最大元は無い」
+pub fn summary(e: &Extent, name: &str) -> String {
+    let bword = if e.up { "sup" } else { "inf" };
+    let mut parts = Vec::new();
+    if e.bound.is_empty() && e.no_bound.is_none() {
+        parts.push(format!("{name} の点が範囲の中に見つかりません"));
+        return parts.join(" · ");
+    }
+    parts.push(match &e.no_bound {
+        Some(why) => format!("{bword} {name} は無い（{why}）"),
+        None if e.bounded() => format!("{bword} {name} = {}", fmt_point(&e.bound)),
+        None => format!("{bword} {name} は無い（{}に有界でない。範囲の端まで続く）", if e.up { "上" } else { "下" }),
+    });
+    parts.push(max_words(e, name).0);
+    let (ext, top) = if e.up { ("極大元", "最大元") } else { ("極小元", "最小元") };
+    match (&e.extremal, e.greatest()) {
+        (Extremal::Points(p), Some(_)) if p.len() == 1 => parts.push(format!("{ext} 1 つ = {top}")),
+        (Extremal::Points(p), _) => {
+            let mut list: Vec<String> = p.iter().take(LISTED).map(|q| fmt_point(q)).collect();
+            if p.len() > LISTED {
+                list.push(format!("ほか {} 個", p.len() - LISTED));
+            }
+            parts.push(if p.is_empty() { format!("{ext}は無い") } else { format!("{ext} {}", list.join(", ")) });
+            if e.greatest().is_none() {
+                parts.push(format!("{top}は無い"));
+            }
+        }
+        (Extremal::Curves(_), _) => {
+            parts.push(format!("{ext}は曲線（無限個）"));
+            parts.push(format!("{top}は無い"));
+        }
+        (Extremal::None, _) => {
+            parts.push(format!("{ext}は無い"));
+            parts.push(format!("{top}は無い"));
+        }
+        (Extremal::Unknown, _) => {
+            parts.push(format!("{ext}は判定できません"));
+            parts.push(format!("{top}は判定できません"));
+        }
+    }
+    parts.join(" · ")
+}
+
+/// 順序の行（[`line_of`]）
+#[derive(Debug, Clone, PartialEq)]
+pub enum Line {
+    /// 集合 ub(S)・lb(S)・maximal(S)・minimal(S)
+    Set(OrderOp, SetE, Option<String>),
+    /// 値 sup S・inf S・max S・min S（`@supof` などの名前）
+    Value(String, SetE, Option<String>),
+}
+
+/// 行（定義の行 `N = …` なら右辺）が順序の行だけなら、その形と、定義の行なら名前
+pub fn line_of(source: &str) -> Option<(Line, Option<String>)> {
+    if !["@ub", "@lb", "@maximal", "@minimal", "@supof", "@infof", "@maxof", "@minof"].iter().any(|n| source.contains(n)) {
+        return None;
+    }
+    let names = crate::expand::names();
+    let read = |src: &str| -> Option<Line> {
+        if let Ok(Formula::Set(SetE::Order(op, s, r))) = crate::parser::parse_formula(src, &names) {
+            return Some(Line::Set(op, *s, r));
+        }
+        let chains = crate::parser::parse_system_with(src, &names).ok()?;
+        let [c] = chains.as_slice() else { return None };
+        match (c.rels.as_slice(), c.exprs.as_slice()) {
+            ([], [Expr::Op { op, args }]) if crate::parser::ORDER_VALUES.contains(&op.as_str()) => {
+                let Some(Expr::Cond(f)) = args.first() else { return None };
+                let Formula::Set(s) = &**f else { return None };
+                let rel = match args.get(1) {
+                    Some(Expr::Text(r)) => Some(r.clone()),
+                    _ => None,
+                };
+                Some(Line::Value(op.clone(), s.clone(), rel))
+            }
+            _ => None,
+        }
+    };
+    if let Some(l) = read(source) {
+        return Some((l, None));
+    }
+    let (lhs, rhs) = source.split_once('=')?;
+    let name = crate::expand::set_def_name(lhs);
+    if !(crate::expand::definable(&name) && !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_')) {
+        return None;
+    }
+    read(rhs).map(|l| (l, Some(name)))
+}
+
+/// 行の説明の頭（何を描いたか）
+pub fn head(line: &Line, name: &str, order: &str) -> String {
+    let what = match line {
+        Line::Set(OrderOp::Ub, ..) => format!("上界の集合 ub({name})"),
+        Line::Set(OrderOp::Lb, ..) => format!("下界の集合 lb({name})"),
+        Line::Set(OrderOp::Maximal, ..) => format!("極大元 maximal({name})"),
+        Line::Set(OrderOp::Minimal, ..) => format!("極小元 minimal({name})"),
+        Line::Value(op, ..) => match op.as_str() {
+            "supof" => format!("上限 sup {name}"),
+            "infof" => format!("下限 inf {name}"),
+            "maxof" => format!("最大 max {name}"),
+            _ => format!("最小 min {name}"),
+        },
+    };
+    format!("{what}（{order}）")
+}
+
+/// 順序の行を調べる（説明の文と、描く点・線）。`params` はパラメータの値
+pub fn line_extent(line: &Line, params: &Params) -> Result<(Extent, String), String> {
+    let lookup = crate::expand::set_def;
+    let (s, rel, up) = match line {
+        Line::Set(op, s, r) => (s, r.as_deref(), op.upward()),
+        Line::Value(op, s, r) => (s, r.as_deref(), matches!(op.as_str(), "supof" | "maxof")),
+    };
+    note_used_params(s, rel, params);
+    let order = order_of(rel, &lookup)?;
+    let e = analyze(s, &order, params, up, None)?;
+    let name = set_name(s);
+    let text = format!("{} · {}", head(line, &name, &e.order), summary(&e, &name));
+    Ok((e, text))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn snapping_and_numbers() {
+        assert_eq!(snap(1.0 - 1e-13), 1.0);
+        assert_eq!(snap(0.5 + 3e-12), 0.5);
+        assert_eq!(snap(0.123456789), 0.123456789);
+        assert_eq!(fmt(-1.5), "−1.5");
+        assert_eq!(fmt(2.0), "2");
+        assert_eq!(fmt_point(&[1.0, 1.0]), "(1, 1)");
+    }
+
+    #[test]
+    fn pareto_front_of_columns() {
+        // 上の端が右へ下がる列は全部が極大元、平らな列は右の端だけ
+        let xs = [0.0, 1.0, 2.0, 3.0];
+        let none = [None; 4];
+        let down = [Some(3.0), Some(2.0), Some(1.0), Some(0.0)];
+        assert!(matches!(front(&xs, &down, &xs, &none, true, 1.0), Extremal::Curves(c) if c.len() == 1 && c[0].len() == 4));
+        let flat = [Some(1.0), Some(1.0), Some(1.0), None];
+        assert!(matches!(front(&xs, &flat, &xs, &none, true, 1.0), Extremal::Curves(c) if c == vec![vec![[2.0, 1.0]]]));
+    }
+}

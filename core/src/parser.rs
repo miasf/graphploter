@@ -408,6 +408,10 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "cl" | "interior" | "ext" => OpKind::Func,
         // 同値類 @class(a, ∼)（latex.ts が [a]_{\sim}・\left[a\right]_{R} から作る。集合の式の中だけ。文書 13 の QT0）
         "class" => OpKind::Func,
+        // 順序（文書 13 の PO0）: 上界・下界の集合 @ub(S)・@lb(S)、極大元・極小元 @maximal(S)・@minimal(S)（集合の式の中・1 行にそれだけ）、
+        // 上限・下限・最大・最小の値 @supof(S)・@infof(S)・@maxof(S)・@minof(S)（式の中で使える。展開の段で数・点に書き換える）。
+        // 2 つ目の引数は順序の関係（`@ub(S, ≼)`。無ければ定義した ≼ か、実数の ≤・平面の成分ごとの ≤）
+        "ub" | "lb" | "maximal" | "minimal" | "supof" | "infof" | "maxof" | "minof" => OpKind::Func,
         // ベクトルと行列（計画 M6・M7）
         "det" | "tr" | "inv" | "transpose" | "norm" | "dot" | "cross" | "angle" | "ker" | "im" | "dim" | "rank" | "eig" => OpKind::Func,
         // 図形の関数（L1。expand/geometry.rs）
@@ -1613,6 +1617,16 @@ impl Parser<'_> {
         if name == "class" {
             return err(CLASS_AS_VALUE, pos);
         }
+        // 順序（文書 13 の PO0）: 集合の演算 @ub(S) などは値にならない。@supof(S) などは集合と順序を持つ値の節
+        if OrderOp::of(&name).is_some() {
+            return err(format!("{}(S) は集合なので、式の値としては使えません（行に {}(S) だけを書くか、x ∈ {}(S)・U = {}(S) の形で使ってください）", name, name, name, name), pos);
+        }
+        if ORDER_VALUES.contains(&name.as_str()) {
+            let (set, rel) = self.order_args(&name)?;
+            let mut args = vec![Expr::Cond(Box::new(Formula::Set(set)))];
+            args.extend(rel.map(Expr::Text));
+            return Ok(Expr::Op { op: name, args });
+        }
         // 軌跡 `@locus(M, t, 0 < t < π)`: 範囲は関係の連鎖（端を含まない < も書ける）か `t ∈ ℝ`（文書 6 の L5）
         // 包絡線 `@envelope(y = 2a x − a², a)`: 1 つ目は族の等式（文書 6 の L6）
         // 交点 `@meet(x² + y² = 1, y = t)`: 曲線は等式で書ける（文書 6 の L7）
@@ -2103,13 +2117,14 @@ impl SetE {
             SetE::Image(n, a) => SetE::Image(n.clone(), bx(a)),
             SetE::Preimage(n, a) => SetE::Preimage(n.clone(), bx(a)),
             SetE::Class(a, r) => SetE::Class(Box::new(a.rewrite(f)), r.clone()),
+            SetE::Order(op, a, r) => SetE::Order(*op, bx(a), r.clone()),
         }
     }
 
     /// 逆関係・合成・像・逆像（文書 13 の RL4）・同値類（QT0）を含むか（名前の集合の定義はたどらない）
     pub fn has_derived(&self) -> bool {
         match self {
-            SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) => true,
+            SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) | SetE::Class(..) | SetE::Order(..) => true,
             SetE::Builder { .. } | SetE::Named(_) | SetE::Numbers(_) | SetE::Empty | SetE::Finite(_) | SetE::Interval { .. } => false,
             SetE::Product(parts) => parts.iter().any(SetE::has_derived),
             SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => a.has_derived() || b.has_derived(),
@@ -2143,6 +2158,7 @@ impl SetE {
             SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => a.collect_vars(out),
             SetE::Inverse(a) | SetE::Image(_, a) | SetE::Preimage(_, a) => a.collect_vars(out),
             SetE::Class(a, _) => a.collect_vars(out),
+            SetE::Order(_, a, _) => a.collect_vars(out),
             SetE::Compose(a, b) => {
                 a.collect_vars(out);
                 b.collect_vars(out);
@@ -2187,7 +2203,54 @@ pub enum SetE {
     Preimage(String, Box<SetE>),
     /// 同値類 [a]_R（`@class(a, R)`。{b ∣ a R b}。R は関係の名前・記号 ∼ ≼ ≺ ≽ ≻、または ≤ < ≥ > =。文書 13 の QT0）
     Class(Box<Expr>, String),
+    /// 順序の集合（文書 13 の PO0）: 上界の集合 ub(S)・下界の集合 lb(S)・極大元 maximal(S)・極小元 minimal(S)。
+    /// 3 つ目は順序の関係の名前・記号（`@ub(S, ≼)`。無ければ定義した ≼ か、実数の ≤・平面の成分ごとの ≤）。所属は [`crate::order`]
+    Order(OrderOp, Box<SetE>, Option<String>),
 }
+
+/// 順序の集合の演算（文書 13 の PO0。[`SetE::Order`]）
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OrderOp {
+    /// 上界の集合 ub(S)
+    Ub,
+    /// 下界の集合 lb(S)
+    Lb,
+    /// 極大元の集合 maximal(S)
+    Maximal,
+    /// 極小元の集合 minimal(S)
+    Minimal,
+}
+
+impl OrderOp {
+    /// `@ub` などの名前から
+    pub fn of(name: &str) -> Option<OrderOp> {
+        Some(match name {
+            "ub" => OrderOp::Ub,
+            "lb" => OrderOp::Lb,
+            "maximal" => OrderOp::Maximal,
+            "minimal" => OrderOp::Minimal,
+            _ => return None,
+        })
+    }
+
+    /// 名前（`ub` など）
+    pub fn name(self) -> &'static str {
+        match self {
+            OrderOp::Ub => "ub",
+            OrderOp::Lb => "lb",
+            OrderOp::Maximal => "maximal",
+            OrderOp::Minimal => "minimal",
+        }
+    }
+
+    /// 上の側（上界・極大元）か
+    pub fn upward(self) -> bool {
+        matches!(self, OrderOp::Ub | OrderOp::Maximal)
+    }
+}
+
+/// 順序の値の演算 `@supof(S)`・`@infof(S)`・`@maxof(S)`・`@minof(S)`（文書 13 の PO0。展開の段で数・点に書き換える）
+pub const ORDER_VALUES: [&str; 4] = ["supof", "infof", "maxof", "minof"];
 
 impl Parser<'_> {
     fn sym(&self) -> Option<char> {
@@ -2367,8 +2430,8 @@ impl Parser<'_> {
             }
             _ => {}
         }
-        // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（文書 11 の BD3）・同値類 @class(a, ∼)（文書 13 の QT0）
-        if matches!(self.peek(), Tok::Op(n) if TOPOLOGY_OPS.contains(&n.as_str()) || n == "class") {
+        // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（文書 11 の BD3）・同値類 @class(a, ∼)（文書 13 の QT0）・順序の集合 @ub(S) など（PO0）
+        if matches!(self.peek(), Tok::Op(n) if TOPOLOGY_OPS.contains(&n.as_str()) || n == "class" || OrderOp::of(n).is_some()) {
             return Ok(Formula::Set(self.set_factor()?));
         }
         if *self.peek() == Tok::LParen && self.paren_is_formula() {
@@ -2477,6 +2540,9 @@ impl Parser<'_> {
                     (c.to_string(), false)
                 } else if let Some(f) = flipped.filter(|f| self.rels.contains(&f.to_string())) {
                     (f.to_string(), true)
+                } else if c != '∼' {
+                    // 定義していない ≼ ≺ ≽ ≻ は既定の順序（実数の ≤・平面の成分ごとの ≤。D13・文書 13 の PO0。所属は logic::member）
+                    (c.to_string(), false)
                 } else {
                     return err(format!("関係 {c} は定義されていません（x {c} y ⇔ … の行で定義してください）"), pos);
                 }
@@ -2580,7 +2646,16 @@ impl Parser<'_> {
         self.expect(Tok::LParen, "@class の後の '('")?;
         let a = self.expr()?;
         self.expect(Tok::Comma, "','")?;
-        let rel = match self.next().tok {
+        let Some(rel) = self.relation_name() else {
+            return err("同値類 [a]_R の下付きには、関係の名前か記号（∼ など）を書いてください", pos);
+        };
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        Ok(SetE::Class(Box::new(a), rel))
+    }
+
+    /// 関係の名前・記号 ∼ ≼ ≺ ≽ ≻・比較 = < ≤ > ≥ を 1 つ読む（同値類の下付き・順序の 2 つ目の引数）。違えば None（字句は進めたまま）
+    fn relation_name(&mut self) -> Option<String> {
+        Some(match self.next().tok {
             Tok::Var(n) => n,
             Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻')) => c.to_string(),
             Tok::Rel(r) => match r {
@@ -2591,10 +2666,26 @@ impl Parser<'_> {
                 Rel::Ge => "≥",
             }
             .to_string(),
-            _ => return err("同値類 [a]_R の下付きには、関係の名前か記号（∼ など）を書いてください", pos),
+            _ => return None,
+        })
+    }
+
+    /// 順序の演算の引数 `(集合)`・`(集合, 関係)`（文書 13 の PO0。`@ub`・`@supof` など。名前の字句は読んだ後）
+    fn order_args(&mut self, name: &str) -> Result<(SetE, Option<String>), ParseError> {
+        let pos = self.pos();
+        self.expect(Tok::LParen, &format!("@{name} の後の '('"))?;
+        let set = self.set_expr()?;
+        let rel = if *self.peek() == Tok::Comma {
+            self.next();
+            match self.relation_name() {
+                Some(r) => Some(r),
+                None => return err(format!("@{name} の 2 つ目には、順序の関係の名前か記号（≼ など）を書いてください"), pos),
+            }
+        } else {
+            None
         };
         self.expect(Tok::RParen, "閉じ括弧 ')'")?;
-        Ok(SetE::Class(Box::new(a), rel))
+        Ok((set, rel))
     }
 
     /// 論理式の原子の位置の像・逆像 `f[A]`・`f^(-1)[B]`（式としては読めない。文書 13 の RL4）。
@@ -2698,6 +2789,12 @@ impl Parser<'_> {
                 }
             }
             (Tok::Op(name), _) if name == "class" => self.class_set()?,
+            (Tok::Op(name), _) if OrderOp::of(&name).is_some() => {
+                let op = OrderOp::of(&name).unwrap_or(OrderOp::Ub);
+                self.next();
+                let (set, rel) = self.order_args(&name.clone())?;
+                SetE::Order(op, Box::new(set), rel)
+            }
             (Tok::LParen | Tok::LBracket, _) if self.bracket_has_comma() => {
                 let lo_open = *self.peek() == Tok::LParen;
                 self.next();

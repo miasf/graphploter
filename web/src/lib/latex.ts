@@ -705,6 +705,102 @@ class Converter {
   }
 
   /**
+   * 順序の下付き `_{\preceq}`・`_{R}`（関係の記号・比較・1 文字の名前。文書 13 の PO0）を読む。下付きが無ければ null。
+   * 関係でない下付きは誤り（\sup_{t\in[a,b]} は呼ぶ前に分ける）
+   */
+  private orderRelation(what: string): string | null {
+    if (this.peek() !== '_') return null
+    const save = this.i
+    this.i++
+    const sub = this.rawTokens()
+    const rel = classRelation(sub)
+    if (rel === null) {
+      this.i = save
+      throw new LatexError(`${what} の下付きには、順序の関係の記号（\preceq など）か名前を書いてください`)
+    }
+    return rel
+  }
+
+  /**
+   * 順序の演算の引数（文書 13 の PO0）: 括弧 1 組 `(S)`・`\left(S\right)`・`\left\{…\right\}`、か名前 1 つ（`S`・`S_1`）。
+   * 波括弧の並び `\{1,2,3\}` は有限集合 ⦃1,2,3⦄。読めなければ null（何も読まない）
+   */
+  private orderArgument(): string | null {
+    while (SPACES.has(this.toks[this.i] ?? '')) this.i++
+    // 縦線のある内包表記はそのまま変換、縦線の無い並び \{1,2,3\} は有限集合 ⦃1,2,3⦄
+    const braceSet = (inner: Token[]) => {
+      const text = new Converter(['\\{', ...inner, '\\}']).run()
+      return /^\(.*\)$/s.test(text) ? `⦃${text.slice(1, -1)}⦄` : text
+    }
+    const brace = braceSpan(this.toks, this.i)
+    if (brace) {
+      this.i = brace.next
+      return braceSet(brace.inner)
+    }
+    const paren = bracketSpan(this.toks, this.i, ['('])
+    if (paren) {
+      this.i = paren.next
+      const b = braceSpan(paren.inner, 0)
+      if (b && b.next === paren.inner.length) return braceSet(b.inner)
+      return new Converter(paren.inner).run()
+    }
+    const t = this.toks[this.i]
+    if (t !== undefined && /^[A-Za-z]$/.test(t)) {
+      let j = this.i + 1
+      if (this.toks[j] === '_') {
+        j++
+        if (this.toks[j] === '{') {
+          let depth = 1
+          for (j++; j < this.toks.length && depth > 0; j++) {
+            if (this.toks[j] === '{') depth++
+            else if (this.toks[j] === '}') depth--
+          }
+        } else j++
+      }
+      const text = new Converter(this.toks.slice(this.i, j)).run()
+      this.i = j
+      return text
+    }
+    return null
+  }
+
+  /**
+   * \sup S・\inf S・\max S・\min S（集合の上限など。文書 13 の PO0）なら @supof(S) などの文字。当てはまらなければ null（何も読まない）。
+   * \sup・\inf は下付きが無いか順序の関係のとき、\max・\min は下付きが無く、引数が名前 1 つ（括弧の中も名前 1 つ）のとき
+   */
+  private orderValue(name: string): string | null {
+    const save = this.i
+    const op = name === 'sup' ? 'supof' : name === 'inf' ? 'infof' : name === 'max' ? 'maxof' : 'minof'
+    let rel: string | null = null
+    if (this.peek() === '_') {
+      if (name === 'max' || name === 'min') return null
+      // \sup_{t\in[a,b]} は添字つきの最大（今のまま）
+      this.i++
+      const sub = this.rawTokens()
+      this.i = save
+      if (sub.includes('\\in')) return null
+      rel = this.orderRelation(`\\${name}`)
+    }
+    if (name === 'max' || name === 'min') {
+      // 名前 1 つか、括弧の中が名前 1 つのときだけ（\max(a,b) は 2 つの数の大きいほう）
+      let k = this.i
+      while (SPACES.has(this.toks[k] ?? '')) k++
+      const paren = bracketSpan(this.toks, k, ['('])
+      const inner = paren ? paren.inner.filter((x) => !SPACES.has(x)) : null
+      const single = (ts: Token[]) => ts.length >= 1 && /^[A-Za-z]$/.test(ts[0]) && (ts.length === 1 || (ts[1] === '_' && (ts.length === 3 || (ts[2] === '{' && ts[ts.length - 1] === '}' && !ts.includes(',')))))
+      if (inner !== null && !single(inner)) return null
+      if (inner === null && !(this.toks[k] !== undefined && /^[A-Za-z]$/.test(this.toks[k]))) return null
+    }
+    const arg = this.orderArgument()
+    if (arg === null) {
+      this.i = save
+      if (name === 'sup' || name === 'inf') throw new LatexError(`\\${name} の後には、\\${name} S のように集合の名前を書いてください（範囲の上の最大なら \\${name}_{t\\in[0,1]} の形）`)
+      return null
+    }
+    return ` @${op}(${arg}${rel === null ? '' : `,${rel}`}) `
+  }
+
+  /**
    * {…} の中身を変換せずに文字列として返す（\operatorname{nCr} など）。
    * lettersOnly なら、中の命令（\mathrm など）と {} を除いた文字だけを返す
    */
@@ -1083,6 +1179,15 @@ class Converter {
 
     // ---- コマンド ----
     const name = t.slice(1)
+    // 集合の上限・下限・最大・最小（順序。文書 13 の PO0）: \sup S・\inf\left(S\right)・\sup_{\preceq}S → @supof(S)・@infof(S)・@supof(S,≼)。
+    // \max・\min は、引数が名前 1 つ（\max S・\max(S)）のときだけ（\max(a,b) は今までどおり 2 つの数の大きいほう）
+    if (['max', 'min', 'sup', 'inf'].includes(name)) {
+      const order = this.orderValue(name)
+      if (order !== null) {
+        this.out += order
+        return
+      }
+    }
     // 添字つきの最大・最小 \max_{t\in[a,b]} 項 → @max(t,a,b) 項（等分点での近似。計画 M12）
     if (['max', 'min', 'sup', 'inf'].includes(name) && this.peek() === '_') {
       this.i++
@@ -1387,6 +1492,14 @@ class Converter {
             this.out += ` ${topology[s]} `
             return
           }
+        }
+        // 順序の集合（文書 13 の PO0）: 上界・下界の集合 ub(S)・lb(S)、極大元・極小元 maximal(S)・minimal(S)。下付きは順序の関係（ub_{R}(S)）
+        if ((name === 'operatorname' || name === 'mathrm') && ['ub', 'lb', 'maximal', 'minimal'].includes(s)) {
+          const rel = this.orderRelation(`${s}`)
+          const arg = this.orderArgument()
+          if (arg === null) throw new LatexError(`${s} の後には、${s}(S) のように集合を括弧に入れて書いてください`)
+          this.out += ` @${s}(${arg}${rel === null ? '' : `,${rel}`}) `
+          return
         }
         // 最小公倍数・最大公約数（計画 M13）
         if (s === 'lcm' || s === 'gcd') {
@@ -3148,6 +3261,18 @@ function bracketSpan(toks: Token[], k: number, opens: Token[] = ['[', '(', '\\lb
     if (t === '[' || t === '(' || t === '{' || t === '\\lbrack') depth++
     else if (t === ']' || t === ')' || t === '}' || t === '\\rbrack') depth--
     if (depth === 0) return { inner: toks.slice(start, j), next: j + 1 }
+  }
+  return null
+}
+
+/** 波括弧 1 組 `\\{…\\}`・`\\left\\{…\\right\\}` の中身と次の位置（順序の引数。文書 13 の PO0）。k が波括弧でなければ null */
+function braceSpan(toks: Token[], k: number): { inner: Token[]; next: number } | null {
+  if (toks[k] === '\\left' && toks[k + 1] === '\\{') return bracketSpan(toks, k, ['\\{'])
+  if (toks[k] !== '\\{') return null
+  let depth = 0
+  for (let j = k; j < toks.length; j++) {
+    if (toks[j] === '\\{') depth++
+    else if (toks[j] === '\\}' && --depth === 0) return { inner: toks.slice(k + 1, j), next: j + 1 }
   }
   return null
 }
