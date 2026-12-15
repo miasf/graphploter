@@ -689,41 +689,80 @@ fn el13_exponent_forms_and_halving() {
 
 // ---------------------------------------------------------------- EL14: 素数・条件・無限の集合
 
-/// 素数全体の積。engine の形は EL14 で決める（ここは「下の端 2 と isprime(p)=1」の下書き）
-const ALL_PRIMES: &str = "@prodset(p; p>=2, isprime(p)=1)";
+/// 素数全体（`\prod_{p\ \text{素数}}`・`\prod_{p\text{ prime}}`・`\prod_{p\in\mathbb{P}}` を latex.ts が変えた形）
+const ALL_PRIMES: &str = "@prodset(p; isprime (p)=1)";
+/// 添字の文字だけの `\prod_p`（条件の無い ⊤。p の慣習で素数と読む。D22）
+const PRIMES_BY_CONVENTION: &str = "@prodset(p; ⊤)";
+/// p の慣習の読み方の文
+const PRIME_READING: &str = r"p\ \text{は素数（}\prod_{p}\text{ の慣習）}";
 
 #[test]
-#[ignore = "文書 19 の EL14"]
 fn el14_euler_product() {
-    let src = format!("{ALL_PRIMES} ((1)/(1-p^(-2)))");
-    near(&src, 1.644934066848226, 1e-8);
-    assert_eq!(latex(&src), r"\frac{\pi^{2}}{6}");
-    near("@sumset(p; p>=2, isprime(p)=1) ((1)/(p^(2)))", 0.4522474200410655, 1e-8);
+    for head in [ALL_PRIMES, PRIMES_BY_CONVENTION] {
+        let src = format!("{head} ((1)/(1-p^(-2)))");
+        near(&src, 1.644934066848226, 1e-8);
+        assert_eq!(latex(&src), r"\frac{\pi^{2}}{6}");
+    }
+    near("@sumset(p; ⊤) ((1)/(p^(2)))", 0.4522474200410655, 1e-8);
+    // 注: 素数 N まで・残りは見積もり（Σ 1/p² の残りは 6.4 × 10⁻⁸、π²/6 の積は 1.1 × 10⁻⁷）
+    let m = run(&format!("{PRIMES_BY_CONVENTION} ((1)/(1-p^(-2)))"), "", &[]).unwrap();
+    assert!(m.kind().contains("素数 1,048,576 まで。残りは見積もり（約 1.1×10⁻⁷）"), "{}", m.kind());
+    assert_eq!(m.ellipsis_reading(), PRIME_READING);
+    let m = run(&format!("{ALL_PRIMES} ((1)/(1-p^(-2)))"), "", &[]).unwrap();
+    assert_eq!(m.ellipsis_reading(), "", "素数と書いた行には慣習の文を出さない");
+    // ほかのオイラー積: Π(1 + p⁻²) = ζ(2)/ζ(4) = 15/π²、Π(1 − p⁻³) = 1/ζ(3)
+    near("@prodset(p; ⊤) (1+p^(-2))", 15.0 / (PI * PI), 1e-8);
+    assert_eq!(latex("@prodset(p; ⊤) (1+p^(-2))"), r"\frac{15}{\pi^{2}}");
+    near("@prodset(p; ⊤) (1-p^(-3))", 1.0 / 1.2020569031595942, 1e-8);
+    assert!(matches!(exact("@prodset(p; ⊤) (1-p^(-3))").0, Outcome::Found(_)));
+    // 素数の和（素数ゼータ関数）は数値だけ
+    assert!(matches!(exact("@sumset(p; ⊤) ((1)/(p^(2)))").0, Outcome::NotFound(_)));
 }
 
 #[test]
-#[ignore = "文書 19 の EL14"]
 fn el14_prime_conditions() {
     // 上の端だけ（下の端が無い。p は素数と読む）
-    near("@prodset(p; p<=100, isprime(p)=1) ((1)/(1-p^(-2)))", 1.641945196621116, 1e-12);
-    // p ∣ 12 は素数 2, 3 だけ（今は約数 1, 2, 3, 4, 6, 12 全部で 0 になる）
-    near("@prodset(p; p∣12, isprime(p)=1) (1-((1)/(p)))", 1.0 / 3.0, 1e-15);
-    assert_eq!(latex("@prodset(p; p∣12, isprime(p)=1) (1-((1)/(p)))"), r"\frac{1}{3}");
+    near("@prodset(p; p<=100) ((1)/(1-p^(-2)))", 1.641945196621116, 1e-12);
+    // p ∣ 12 は素数 2, 3 だけ（今までは約数 1, 2, 3, 4, 6, 12 全部で 0 だった。D22 で答えが変わる）
+    near("@prodset(p; p∣12) (1-((1)/(p)))", 1.0 / 3.0, 1e-15);
+    assert_eq!(latex("@prodset(p; p∣12) (1-((1)/(p)))"), r"\frac{1}{3}");
+    assert_eq!(run("@prodset(p; p∣12) (1-((1)/(p)))", "", &[]).unwrap().ellipsis_reading(), PRIME_READING);
+    // 下の端を書いた p・ほかの文字は今のまま整数（読み方の文も無い）
+    assert_eq!(value("@sumset(p; 1<=p<=10) p").unwrap(), 55.0);
+    assert_eq!(value("@sumset(d; d∣12) d").unwrap(), 28.0);
+    assert_eq!(run("@sumset(d; d∣12) d", "", &[]).unwrap().ellipsis_reading(), "");
+    // \prod_{p\le x}（x はスライダー a）: 素数 ≤ a の積。項が 2,000 個を超えても（素数 ≤ 10⁵ は 9,592 個）
+    let at = |src: &str, a: f64| {
+        let mut ps = Params::new();
+        ps.insert("a".into(), num_complex::Complex64::new(a, 0.0));
+        let _d = expand::install(expand::Defs::parse("", &ps));
+        graph_core::equation::eval_constant_with(src, &ps).unwrap().0
+    };
+    assert_eq!(at("@prodset(p; p<=a) p", 30.0), 6469693230.0);
+    assert_eq!(at("@sumset(p; p<=a) 1", 100000.0), 9592.0);
+    // \substack の行は「かつ」
+    assert_eq!(value("@prodset(k; 1<=k<=10, mod (k,2)=1) k").unwrap(), 945.0);
+    // 添字の文字だけで p でなければ、今までの latex.ts と同じ誤り
+    assert!(value("@sumset(k; ⊤) k").unwrap_err().contains("Σ の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください"));
 }
 
-/// 下の端の無い条件（今は「下の端が要る」誤り）。無限の集合は Σ・Π の ∞ と同じ値
+/// 下の端の無い条件（今までは「下の端が要る」誤り）。無限の集合は Σ・Π の ∞ と同じ値（同じ道なのでビットまで）
 #[test]
-#[ignore = "文書 19 の EL14"]
 fn el14_unbounded_condition() {
-    near("@prodset(k; k>=1) (1+1/k^2)", 3.676077910374978, 1e-10);
+    near("@prodset(k; k>=1) (1+((1)/(k^(2))))", 3.676077910374978, 1e-10);
+    assert_eq!(value("@prodset(k; k>=1) (1+((1)/(k^(2))))").unwrap(), value("@prod(k,1,∞) (1+((1)/(k^(2))))").unwrap());
+    assert_eq!(latex("@prodset(k; k>=1) (1+((1)/(k^(2))))"), latex("@prod(k,1,∞) (1+((1)/(k^(2))))"));
+    // mod(k, q) = r は k = qj + r（奇数の 1/k² の和 = π²/8）
+    near("@sumset(k; k>=0, mod (k,2)=1) ((1)/(k^(2)))", PI * PI / 8.0, 1e-10);
+    assert_eq!(latex("@sumset(k; k>=0, mod (k,2)=1) ((1)/(k^(2)))"), r"\frac{\pi^{2}}{8}");
 }
 
 #[test]
-#[ignore = "文書 19 の EL14"]
 fn el14_prime_reciprocal_sum_diverges() {
     // Σ 1/p は発散（パネル。+∞ に発散）
-    let p = limit_panel("@sumset(p; p>=2, isprime(p)=1) ((1)/(p))", "", &[]);
+    let p = limit_panel("@sumset(p; ⊤) ((1)/(p))", "", &[]);
     assert_eq!(p[4], 2.0, "{p:?}");
+    assert_eq!(p[5], f64::INFINITY, "{p:?}");
 }
 
 // ---------------------------------------------------------------- EL15: 積のパネル・複素数の項

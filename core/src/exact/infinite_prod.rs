@@ -447,6 +447,56 @@ pub fn infinite_prod(t: &Term, k: &str, lo: &Int) -> Result<Term, Stop> {
     Ok(mul(parts))
 }
 
+/// 素数全体の積の厳密値（文書 19 の EL14 = D25 の 5。オイラー積）。項 $a_p$ が $1 \pm p^{-s}$・$(1 \pm p^{-s})^{-1}$（$s \ge 2$ は整数）なら
+/// $\prod_p \frac{1}{1 - p^{-s}} = \zeta(s)$、$\prod_p (1 + p^{-s}) = \frac{\zeta(s)}{\zeta(2s)}$、$\prod_p (1 - p^{-s}) = \frac{1}{\zeta(s)}$、
+/// $\prod_p \frac{1}{1 + p^{-s}} = \frac{\zeta(2s)}{\zeta(s)}$（偶数の $s$ は $\zeta$ の値で $\frac{\pi^2}{6}$ など）。
+/// 形は $p = 2, 3$ の値から $\pm$ と $s$ を決め、$p = 2, 3, 5, 7, 11, 13$ で $a_p^{\pm1} - 1 \mp p^{-s}$ が 0 になること（[`super::ball::is_zero`]）で確かめる。
+/// `p` は項の添字の文字、`from` は素数の下の端（2 より大きいものは求めない）。素数の和（素数ゼータ関数）は見つからない。
+/// 整数でない $s$（スライダーの 2.5 など）は、$\zeta(s)$ の高い精度の値が無く照らし合わせられないので求めない
+pub fn euler_product(t: &Term, p: &str, from: i64, sum: bool) -> Result<Term, Stop> {
+    use super::term::sub;
+    if sum {
+        return Err(nf("素数全体の和の閉じた形はまだ求められません（素数ゼータ関数）"));
+    }
+    if from > 2 {
+        return Err(nf("2 より大きい素数から始まる積の閉じた形はまだ求められません"));
+    }
+    let at = |q: i64| super::diff::subst(t, p, &Term::int(q));
+    let real = |x: &Term| super::ball::value(x, 128).ok().map(|b| b.to_f64()).filter(|(_, im)| *im == 0.0).map(|(re, _)| re);
+    for m in [-1i64, 1] {
+        // h(q) = a_q^m − 1（= ±q^{−s} のはず）
+        let h = |q: i64| sub(pow(at(q), Term::int(m)), Term::one());
+        let (Some(h2), Some(h3)) = (real(&h(2)), real(&h(3))) else { continue };
+        if h2 == 0.0 || h2.signum() != h3.signum() || !h2.is_finite() || !h3.is_finite() {
+            continue;
+        }
+        let s = -h2.abs().log2();
+        if (s + h3.abs().ln() / 3f64.ln()).abs() > 1e-9 || (s - s.round()).abs() > 1e-9 || s.round() < 2.0 {
+            continue;
+        }
+        let s = Rat::from(Int::from(s.round() as i64));
+        let sign = if h2 > 0.0 { 1 } else { -1 };
+        let mut rules = Vec::new();
+        let agrees = [2, 3, 5, 7, 11, 13].iter().all(|&q| {
+            let d = sub(h(q), mul(vec![Term::int(sign), pow(Term::int(q), Term::Num(-s.clone()))]));
+            super::ball::is_zero(&d, &mut rules) == Some(true)
+        });
+        if !agrees {
+            continue;
+        }
+        let zeta = |x: Rat| call(Func::Zeta, vec![Term::Num(x)]);
+        let double = s.clone() * Rat::from(Int::from(2));
+        let inv = |x: Term| pow(x, Term::int(-1));
+        return Ok(match (m, sign) {
+            (-1, -1) => zeta(s),
+            (1, 1) => mul(vec![zeta(s), inv(zeta(double))]),
+            (1, _) => inv(zeta(s)),
+            _ => mul(vec![zeta(double), inv(zeta(s))]),
+        });
+    }
+    Err(nf("素数全体の積の閉じた形は、項が 1 ± p^{−s}・1/(1 ± p^{−s})（s は 2 以上の整数）のものだけ求められます"))
+}
+
 /// 今の道の $\prod$ の $\infty$ で、$\ln a_k$ を桁落ちなく計算するための「項 − 1」の式（項が有理関数のときだけ）。
 /// $a_k = \frac{n}{d}$ なら $\frac{n - d}{d}$（$\frac{4k^2}{4k^2-1} - 1 = \frac{1}{4k^2-1}$。$a_k$ を計算してから 1 を引くと、大きな $k$ で下の桁が消える）
 pub fn minus_one(body: &crate::parser::Expr, var: &str, params: &crate::eval::Params) -> Option<Term> {

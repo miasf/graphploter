@@ -1912,6 +1912,109 @@ fn pointwise_body_error(e: &str) -> String {
     }
 }
 
+/// 集合の上の Σ・Π の添字の集合（[`index_set`]。文書 19 の EL14）
+pub(crate) enum IndexSet {
+    /// 並べた添字の値（今の道。[`Expander::enumerate`]）
+    Values(Vec<Vec<f64>>),
+    /// k = from + step·j（j = 0, 1, 2, …）。条件が k ≥ a（と mod(k, q) = r）だけの集合（D23）
+    Arithmetic { from: i64, step: i64 },
+    /// from 以上の素数全体（D23）
+    Primes { from: i64 },
+}
+
+/// 集合の上の Σ・Π（`@sumset(n; 条件)`）の添字の名前と集合（厳密値の道から使う。p の慣習の読み方の文も残す）
+pub(crate) fn index_set(sum: bool, vars: &Expr, cond: &crate::parser::Formula, params: &Params) -> Result<(Vec<String>, IndexSet), String> {
+    let defs = current();
+    let mut x = Expander::new(&defs, params);
+    let names = Expander::index_vars(vars)?;
+    let cond = index_condition(if sum { "Σ" } else { "Π" }, &names, cond)?;
+    let set = match x.unbounded_set(&names, &cond)? {
+        IndexSet::Values(_) => IndexSet::Values(x.enumerate(&names, &cond)?),
+        s => s,
+    };
+    Ok((names, set))
+}
+
+/// 原子 `a op b` が `isprime(v) = 1`（`1 = isprime(v)`）か
+fn prime_literal(a: &Expr, op: crate::logic::Op, b: &Expr, v: &str) -> bool {
+    let call = |e: &Expr| matches!(e, Expr::Call(Func::IsPrime, args) if matches!(args.as_slice(), [Expr::Var(n)] if n == v));
+    let one = |e: &Expr| matches!(e, Expr::Num(x) if *x == 1.0);
+    op == crate::logic::Op::Eq && ((call(a) && one(b)) || (call(b) && one(a)))
+}
+
+/// `d ∣ n` の読み（`parser` が mod(n, d) = 0 と 1 ≤ d ≤ |n| にする）の範囲の連鎖 1 ≤ d ≤ |n| か。この 1 ≤ d は書いた下の端ではない
+fn divides_range(f: &crate::parser::Formula, v: &str) -> bool {
+    use crate::parser::Formula;
+    matches!(f, Formula::Chain(c) if c.rels == [Rel::Le, Rel::Le]
+        && matches!(c.exprs.as_slice(), [Expr::Num(one), Expr::Var(d), Expr::Call(Func::Abs, _)] if *one == 1.0 && d == v))
+}
+
+/// 添字 v の条件に、下の端・値・集合の所属・素数の条件のどれかが書いてあるか（p の慣習を使わない。D22）。
+/// 「かつ」の並びの関係の連鎖と ≠ だけを見て、ほかの形（「または」・∈・否定）は書いてあるとみなす
+fn written_domain(f: &crate::parser::Formula, v: &str) -> bool {
+    use crate::parser::Formula;
+    let is_v = |e: &Expr| matches!(e, Expr::Var(n) if n == v);
+    match f {
+        Formula::True | Formula::Ne(..) => false,
+        Formula::And(list) => list.iter().any(|g| !divides_range(g, v) && written_domain(g, v)),
+        Formula::Chain(c) => {
+            c.exprs.iter().any(|e| prime_literal(e, crate::logic::Op::Eq, &Expr::Num(1.0), v))
+                || c.rels.iter().enumerate().any(|(i, r)| {
+                    let (a, b) = (&c.exprs[i], &c.exprs[i + 1]);
+                    match r {
+                        Rel::Lt | Rel::Le => is_v(b) && !a.uses_var(v),
+                        Rel::Gt | Rel::Ge => is_v(a) && !b.uses_var(v),
+                        Rel::Eq => is_v(a) || is_v(b),
+                    }
+                })
+        }
+        _ => true,
+    }
+}
+
+/// 添字の条件の読み（文書 19 の EL14・D22）: 添字が 1 つで文字が p、条件に下の端・集合の所属・素数の条件が書かれていなければ、
+/// p は素数と読む（`\prod_p`・`\prod_{p\le x}`・`\prod_{p\mid n}` の慣習）。条件に isprime(p) = 1 を足し、読み方の文を残す。
+/// 下の端のある `\sum_{1\le p\le10}`・ほかの文字の `\sum_{d\mid12}` は今のまま。条件の無い添字（`\sum_k` の `⊤`）で p でなければ誤り
+fn index_condition(sym: &str, names: &[String], cond: &crate::parser::Formula) -> Result<crate::parser::Formula, String> {
+    use crate::parser::{Chain, Formula};
+    let convention = matches!(names, [v] if v == "p") && !written_domain(cond, "p");
+    if !convention {
+        if matches!(cond, Formula::True) {
+            return Err(format!("{sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください"));
+        }
+        return Ok(cond.clone());
+    }
+    let op = match sym {
+        "Σ" => r"\sum",
+        "Π" => r"\prod",
+        "⋃" => r"\bigcup",
+        _ => r"\bigcap",
+    };
+    crate::ellipsis::record(crate::ellipsis::Reading {
+        shape: crate::ellipsis::Shape::Convention,
+        latex: format!(r"p\ \text{{は素数（}}{op}_{{p}}\text{{ の慣習）}}"),
+        rewritten: String::new(),
+    });
+    let prime = Formula::Chain(Chain { exprs: vec![Expr::Call(Func::IsPrime, vec![Expr::Var("p".into())]), Expr::Num(1.0)], rels: vec![Rel::Eq], pos: vec![0, 0] });
+    Ok(match cond {
+        Formula::True => prime,
+        Formula::And(list) => Formula::And(list.iter().cloned().chain([prime]).collect()),
+        c => Formula::And(vec![c.clone(), prime]),
+    })
+}
+
+/// k = from + step·j（j = 0, 1, 2, …）の Σ・Π の ∞（step が 1 なら k = from, from + 1, … のまま。明示の Σ・Π と同じ道で同じ値）
+pub(crate) fn arithmetic_binder(sum: bool, var: &str, from: i64, step: i64, body: &Expr) -> Expr {
+    let op = if sum { "sum" } else { "prod" }.to_string();
+    let (lo, body) = if step == 1 {
+        (from, body.clone())
+    } else {
+        let k = crate::diff::add(Expr::Num(from as f64), crate::diff::mul(Expr::Num(step as f64), Expr::Var(var.to_string())));
+        (0, body.substitute(&|n: &str| (n == var).then(|| k.clone())))
+    };
+    Expr::Binder { op, var: var.to_string(), args: vec![Expr::Num(lo as f64), Expr::Num(f64::INFINITY)], body: Box::new(body) }
+}
+
 /// 1 行に $\sum^{\infty}$・広義積分だけを書いて値が出なかった行を、部分和・$F(R)$ の極限として調べる（文書 2 の X3。
 /// [`Expander::convergence_line`]）。当てはまらなければ None
 pub(crate) fn convergence_line(e: &Expr, params: &Params) -> Option<Result<(crate::limit::Graph, crate::limit::Report), String>> {
@@ -2901,6 +3004,11 @@ impl<'a> Expander<'a> {
                 for _ in 0..=n {
                     for (k, v) in vars.iter().enumerate() {
                         for Lit { l: a, op, r: b } in c {
+                            // isprime(v) = 1 なら v ≥ 2（素数の上の Σ・Π は、下の端を書かなくてよい。文書 19 の EL14）
+                            if prime_literal(a, *op, b, v) {
+                                l[k] = l[k].max(2.0);
+                                continue;
+                            }
                             let is_v = |e: &Expr| matches!(e, Expr::Var(name) if name == v);
                             let other = if is_v(a) { b } else if is_v(b) { a } else { continue };
                             if other.uses_var(v) {
@@ -2952,6 +3060,18 @@ impl<'a> Expander<'a> {
                     hi[k] = hi[k].max(h[k]);
                 }
             }
+            // 素数の添字（どのかたまりにも isprime(p) = 1）は、篩で素数だけを候補にする（範囲の大きさに上限を付けない。文書 19 の EL14・D23）
+            if let [v] = vars {
+                if !clauses.is_empty() && clauses.iter().all(|c| c.iter().any(|Lit { l: a, op, r: b }| prime_literal(a, *op, b, v))) {
+                    if hi[0] >= lo[0] {
+                        crate::primes::for_each_segment(lo[0].max(2.0) as u64, hi[0] as u64, |ps| {
+                            candidates.extend(ps.iter().map(|&p| vec![p as f64]));
+                            true
+                        });
+                    }
+                    return self.keep_satisfying(vars, cond, candidates);
+                }
+            }
             // 添字の組を、番号から作る（各添字の範囲の大きさを桁にした数え方）
             let sizes: Vec<f64> = (0..vars.len()).map(|k| (hi[k] - lo[k] + 1.0).max(0.0)).collect();
             let total: f64 = sizes.iter().product();
@@ -2969,6 +3089,14 @@ impl<'a> Expander<'a> {
                 candidates.push(vals);
             }
         }
+        self.keep_satisfying(vars, cond, candidates)
+    }
+
+    /// 添字の値の候補のうち、条件を満たすものだけを残す（[`Self::enumerate`]）
+    fn keep_satisfying(&mut self, vars: &[String], cond: &crate::parser::Formula, candidates: Vec<Vec<f64>>) -> Result<Vec<Vec<f64>>, String> {
+        use crate::logic::{Lit, Op};
+        let what = "Σ・Π の条件";
+        let lookup = |n: &str| set_def(n);
         // 条件を 1 つずつ調べる
         let mut out = Vec::new();
         for vals in candidates {
@@ -3008,8 +3136,19 @@ impl<'a> Expander<'a> {
         let sym = if sum { "Σ" } else { "Π" };
         let [vars, Expr::Cond(cond), body] = args else { return Err("内部エラー: 集合の上の総和の形".into()) };
         let names = Self::index_vars(vars)?;
-        let values = self.enumerate(&names, cond)?;
+        let cond = index_condition(sym, &names, cond)?;
+        // 上の端の無い集合（文書 19 の EL14・D23）: k ≥ a（と mod(k, q) = r）は Σ・Π の ∞、素数全体は篩と残りの見積もり
+        match self.unbounded_set(&names, &cond)? {
+            IndexSet::Arithmetic { from, step } => return self.scalar(&arithmetic_binder(sum, &names[0], from, step, body)),
+            IndexSet::Primes { from } => return self.prime_total(sum, &names[0], from, body).map(Expr::Num),
+            IndexSet::Values(_) => {}
+        }
+        let values = self.enumerate(&names, &cond)?;
         if values.len() > MAX_TERMS {
+            // 素数の上の積・和（\prod_{p\le x} の x が大きい）は、項の数に上限を付けない（D23。項が数になる式だけ）
+            if let Some(v) = self.prime_values_total(sum, &names, &cond, body, &values) {
+                return Ok(Expr::Num(v));
+            }
             return Err(format!("{sym} の項が多すぎます（{} 個。{MAX_TERMS} 個まで）", values.len()));
         }
         if values.is_empty() {
@@ -3035,6 +3174,133 @@ impl<'a> Expander<'a> {
             return Ok(Expr::Num(if sum { crate::accurate::sum(&values) } else { crate::accurate::product(&values) }));
         }
         Ok(balanced(terms, if sum { BinOp::Add } else { BinOp::Mul }))
+    }
+
+    /// 添字の集合の形（文書 19 の EL14・D23）。上の端の書かれていない 1 つの添字で、条件が「下の端」と「mod(k, q) = r」（1 つまで）だけなら
+    /// 等差の並び、「isprime(p) = 1」と下の端だけなら素数全体。ほかは `Values`（中身は空。今の道の [`Self::enumerate`] が並べるか誤りにする）
+    fn unbounded_set(&mut self, names: &[String], cond: &crate::parser::Formula) -> Result<IndexSet, String> {
+        use crate::logic::{Lit, Op};
+        let finite = Ok(IndexSet::Values(Vec::new()));
+        let [v] = names else { return finite };
+        let Ok(clauses) = crate::logic::clauses(cond, names, &|n: &str| set_def(n)) else { return finite };
+        let [c] = clauses.as_slice() else { return finite };
+        let is_v = |e: &Expr| matches!(e, Expr::Var(n) if n == v);
+        let (mut lo, mut prime, mut modulus) = (f64::NEG_INFINITY, false, None::<(i64, i64)>);
+        for Lit { l, op, r } in c {
+            if prime_literal(l, *op, r, v) {
+                prime = true;
+                continue;
+            }
+            if *op == Op::Eq {
+                if let Some(m) = self.congruence(l, r, v).or_else(|| self.congruence(r, l, v)) {
+                    if modulus.is_some() {
+                        return finite;
+                    }
+                    modulus = Some(m);
+                    continue;
+                }
+            }
+            // 下の端 a ≤ k・a < k だけ（上の端・k = a・k ≠ a があれば、今の道）
+            let other = if is_v(r) && !is_v(l) { l } else { return finite };
+            if other.uses_var(v) {
+                return finite;
+            }
+            let Ok(e) = self.scalar(other) else { return finite };
+            let Ok(x) = self.const_value(&e, "Σ・Π の条件") else { return finite };
+            match op {
+                Op::Lt => lo = lo.max(x.floor() + 1.0),
+                Op::Le => lo = lo.max(x.ceil()),
+                _ => return finite,
+            }
+        }
+        if prime {
+            return if modulus.is_some() { finite } else { Ok(IndexSet::Primes { from: lo.max(2.0) as i64 }) };
+        }
+        if !lo.is_finite() {
+            return finite;
+        }
+        let a = lo as i64;
+        Ok(match modulus {
+            None => IndexSet::Arithmetic { from: a, step: 1 },
+            Some((q, r)) => IndexSet::Arithmetic { from: a + (r - a).rem_euclid(q), step: q },
+        })
+    }
+
+    /// `mod(k, q)` = `r`（q は 1 以上の整数、r は 0 ≤ r < q の整数の定数）なら (q, r)
+    fn congruence(&mut self, e: &Expr, rhs: &Expr, v: &str) -> Option<(i64, i64)> {
+        let Expr::Call(Func::Mod, args) = e else { return None };
+        let [Expr::Var(k), q] = args.as_slice() else { return None };
+        if k != v || q.uses_var(v) || rhs.uses_var(v) {
+            return None;
+        }
+        let q = self.scalar(q).ok().and_then(|q| self.const_value(&q, "Σ・Π の条件").ok())?;
+        let r = self.scalar(rhs).ok().and_then(|r| self.const_value(&r, "Σ・Π の条件").ok())?;
+        (q.fract() == 0.0 && r.fract() == 0.0 && q >= 1.0 && (0.0..q).contains(&r) && q < 1e15).then_some((q as i64, r as i64))
+    }
+
+    /// 素数全体の Σ・Π（`from` 以上の素数。文書 19 の EL14・D23）: 素数 ≤ N の部分和・部分積に、残りの素数定理の積分の見積もりを足す
+    /// （[`crate::primes::total`]。N は ⚙ の設定、既定 $2^{20}$）。値を出したら注に「素数 N まで。残りは見積もり（約 …）」
+    fn prime_total(&mut self, sum: bool, var: &str, from: i64, body: &Expr) -> Result<f64, String> {
+        use crate::primes::Total;
+        let sym = if sum { "Σ" } else { "Π" };
+        let g = self.scalar(body)?;
+        let f = crate::eval::Program::compile_with(&g, &[var], self.params)
+            .map_err(|_| format!("素数全体の {sym} は、値が数になる式（座標を含まない式）だけ計算できます"))?;
+        f.used_params().iter().for_each(|p| note_param(p));
+        mark_numeric();
+        let n = crate::primes::limit().max(2 * from.max(1) as u64);
+        // from より小さい素数の項は、和なら 0、積なら 1（対数 0）
+        let below = |xs: &[f64], v: Vec<f64>, empty: f64| -> Vec<f64> { xs.iter().zip(v).map(|(x, v)| if *x < from as f64 { empty } else { v }).collect() };
+        let outcome = if sum {
+            let terms = |xs: &[f64]| -> Vec<f64> {
+                let mut out = vec![0.0; xs.len()];
+                f.eval_batch_real(&[xs], &mut out);
+                below(xs, out, 0.0)
+            };
+            crate::primes::total(&terms, None, n)
+        } else {
+            let term = crate::product::Term { value: &f, log: self.product_log(&g, var) };
+            let values = |xs: &[f64]| below(xs, term.values(xs), 1.0);
+            let logs = |xs: &[f64]| below(xs, term.logs(xs), 0.0);
+            crate::primes::total(&values, Some(&logs), n)
+        };
+        match outcome {
+            Total::Value { value, remainder } => {
+                add_note(&crate::primes::note(n, remainder));
+                Ok(value)
+            }
+            // 0 に発散する積は、今の ∞ までの積と同じく値 0 と注
+            Total::NotShrinking { toward: Some(t) } if !sum && t == 0.0 => {
+                add_note("Π は 0 に発散します（素数の項の対数の和が −∞ に発散します）");
+                Ok(0.0)
+            }
+            Total::NotShrinking { toward: Some(t) } => Err(format!("素数全体の {sym} は {} に発散します", if t > 0.0 { "∞" } else { "−∞" })),
+            Total::NotShrinking { toward: None } => Err(format!(
+                "素数全体の {sym} は、素数 {} までの残りの見積もりが小さくならないので、値を出せません（収束しないか、収束がとても遅い）",
+                crate::primes::grouped(n)
+            )),
+            Total::NotReal { at } => Err(format!("{sym} の項が {var} = {at} で実数の値になりません")),
+        }
+    }
+
+    /// 素数の上の有限の Σ・Π で、項が [`MAX_TERMS`] 個を超えるもの（`\prod_{p\le x}` の x が大きい。文書 19 の EL14）: 項が数になる式なら、
+    /// 命令列でまとめて計算して桁を保って足す（掛ける）。素数の条件でない・項が数にならない・実数にならない項があれば None（今の誤り）
+    fn prime_values_total(&mut self, sum: bool, names: &[String], cond: &crate::parser::Formula, body: &Expr, values: &[Vec<f64>]) -> Option<f64> {
+        let [v] = names else { return None };
+        let clauses = crate::logic::clauses(cond, names, &|n: &str| set_def(n)).ok()?;
+        if clauses.is_empty() || !clauses.iter().all(|c| c.iter().any(|lit| prime_literal(&lit.l, lit.op, &lit.r, v))) {
+            return None;
+        }
+        let g = self.scalar(body).ok()?;
+        let f = crate::eval::Program::compile_with(&g, &[v.as_str()], self.params).ok()?;
+        f.used_params().iter().for_each(|p| note_param(p));
+        let xs: Vec<f64> = values.iter().map(|x| x[0]).collect();
+        let mut out = vec![0.0; xs.len()];
+        f.eval_batch_real(&[&xs], &mut out);
+        if out.iter().any(|t| !t.is_finite()) {
+            return None;
+        }
+        Some(if sum { crate::accurate::sum(&out) } else { crate::accurate::product(&out) })
     }
 
     /// 1 変数の実数の極限。近づく先と中身には、スライダーや定義を使える。
@@ -3681,6 +3947,35 @@ impl<'a> Expander<'a> {
     /// 項・中身が添字・積分の変数とパラメータだけの式でない、初めの項が実数でない、区間の中に積分できない点がある、などは None（今までの誤り）
     fn convergence_line(&mut self, e: &Expr) -> Option<Result<(crate::limit::Graph, crate::limit::Report), String>> {
         use crate::eval::Program;
+        // 集合の上の Σ（文書 19 の EL14）: k ≥ a の集合は Σ の ∞ と同じパネル、素数全体は素数の部分和のパネル
+        if let Expr::Op { op, args } = e {
+            let ([vars, Expr::Cond(cond), body], "sumset") = (args.as_slice(), op.as_str()) else { return None };
+            let names = Self::index_vars(vars).ok()?;
+            let cond = index_condition("Σ", &names, cond).ok()?;
+            return match self.unbounded_set(&names, &cond).ok()? {
+                IndexSet::Arithmetic { from, step } => self.convergence_line(&arithmetic_binder(true, &names[0], from, step, body)),
+                IndexSet::Primes { from } => {
+                    let var = names[0].as_str();
+                    let g = self.scalar(body).ok()?;
+                    let f = Program::compile_with(&g, &[var], self.params).ok()?;
+                    f.used_params().iter().for_each(|p| note_param(p));
+                    mark_numeric();
+                    let terms = |xs: &[f64]| -> Vec<f64> {
+                        let mut out = vec![0.0; xs.len()];
+                        f.eval_batch_real(&[xs], &mut out);
+                        xs.iter().zip(out).map(|(x, v)| if *x < from as f64 { 0.0 } else { v }).collect()
+                    };
+                    let n = crate::primes::limit().max(2 * from.max(1) as u64);
+                    let toward = match crate::primes::total(&terms, None, n) {
+                        crate::primes::Total::NotShrinking { toward } => toward,
+                        _ => None,
+                    };
+                    let index = ["n", "m", "N"].into_iter().find(|n| *n != var && !body.uses_var(n)).unwrap_or("n");
+                    crate::primes::series_panel(&terms, toward, index, var)
+                }
+                IndexSet::Values(_) => None,
+            };
+        }
         let Expr::Binder { op, var, args, body } = e else { return None };
         let [lo, hi] = args.as_slice() else { return None };
         // 結果の変数の名前（項・中身の文字と重ならないもの）
@@ -8385,7 +8680,9 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
         Ok(match f {
             F::Big { or, vars, cond, body } => {
                 let names = Expander::index_vars(vars)?;
-                let values = x.enumerate(&names, cond)?;
+                // p の慣習（文書 19 の EL14・D22）は ⋃・⋂ の下でも同じ
+                let cond = index_condition(if *or { "⋃" } else { "⋂" }, &names, cond)?;
+                let values = x.enumerate(&names, &cond)?;
                 if values.len() > crate::logic::MAX_CLAUSES * 4 {
                     return Err(format!("⋃・⋂ の項が多すぎます（{} 個）", values.len()));
                 }

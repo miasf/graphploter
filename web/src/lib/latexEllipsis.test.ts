@@ -4,6 +4,7 @@
 // 「今は誤り／今はこの文字列」を書いておき、変えたステップがここを直す（期待を新しくする）。
 // EL1 で直した所: 書き方の揺れ（D1）を全部 … に（\ddots・\dotsm・\dotso・\dotsi・\mathellipsis・⋯・⋱・点 3 つ）、
 // \cdot\cdots は \cdot の無い形と同じ文字列に。\vdots・\ldotp・\cdotp は今のまま誤り。
+// EL14 で直した所: Σ・Π の下の素数の言葉・\mathbb{P}・添字の文字だけ・\substack（下の「Π の拡充の今の変換」の表）。
 // 実行: node --experimental-strip-types --no-warnings web/src/lib/latexEllipsis.test.ts
 import { latexToText } from './latex.ts'
 
@@ -98,11 +99,7 @@ for (const [latex, why] of [
   [String.raw`1+\vdots+n`, '\\vdots はまだ使えません'],
   [String.raw`1\ldotp2`, '\\ldotp はまだ使えません'],
   [String.raw`1\cdotp2`, '\\cdotp はまだ使えません'],
-  // Π の拡充: 素数・\substack・q-ポッホハマー記号・下の端の無い条件（EL14・EL16 で書けるようにする）
-  [String.raw`\prod_{p\ \text{素数}}\frac{1}{1-p^{-2}}`, 'Π の下に'],
-  [String.raw`\prod_{p}\frac{1}{1-p^{-2}}`, 'Π の下に'],
-  [String.raw`\sum_{p}\frac{1}{p}`, 'Σ の下に'],
-  [String.raw`\prod_{\substack{1\le k\le10\\ \operatorname{mod}(k,2)=1}}k`, '\\substack はまだ使えません'],
+  // Π の拡充: q-ポッホハマー記号（EL16 で書けるようにする）。素数・\substack は EL14 で書けるようにした（下の表）
   [String.raw`(q;q)_\infty`, '添字は文字の後ろに'],
   [String.raw`\left(\frac{1}{2};\frac{1}{2}\right)_{5}`, '添字は文字の後ろに'],
 ] as [string, string][]) {
@@ -124,6 +121,14 @@ const products: [string, string][] = [
   [String.raw`\prod_{p\mid12}\left(1-\frac{1}{p}\right)`, '@prodset(p; p∣12) (1-((1)/(p)))'],
   [String.raw`\sum_{d\mid12}d`, '@sumset(d; d∣12) d'],
   [String.raw`\prod_{k=1}^{\infty}\left(1+\frac{i}{k}\right)`, '@prod(k,1,∞) (1+((i)/(k)))'],
+  // EL14: 素数の言葉・\mathbb{P} は isprime(p)=1、添字の文字だけは条件の無い ⊤（p を素数と読む慣習は計算エンジン）、\substack の行は「かつ」
+  [String.raw`\prod_{p\ \text{素数}}\frac{1}{1-p^{-2}}`, '@prodset(p; isprime (p)=1) ((1)/(1-p^(-2)))'],
+  [String.raw`\prod_{p\text{ prime}}\frac{1}{1-p^{-2}}`, '@prodset(p; isprime (p)=1) ((1)/(1-p^(-2)))'],
+  [String.raw`\prod_{p\in\mathbb{P}}\frac{1}{1-p^{-2}}`, '@prodset(p; isprime (p)=1) ((1)/(1-p^(-2)))'],
+  [String.raw`\prod_{p}\frac{1}{1-p^{-2}}`, '@prodset(p; ⊤) ((1)/(1-p^(-2)))'],
+  [String.raw`\sum_{p}\frac{1}{p}`, '@sumset(p; ⊤) ((1)/(p))'],
+  [String.raw`\sum_{p}\frac{1}{p^2}`, '@sumset(p; ⊤) ((1)/(p^(2)))'],
+  [String.raw`\prod_{\substack{1\le k\le10\\ \operatorname{mod}(k,2)=1}}k`, '@prodset(k; 1<=k<=10, mod (k,2)=1) k'],
 ]
 for (const [latex, want] of products) check(latex, latexToText(latex), want)
 

@@ -27,6 +27,8 @@ pub enum Shape {
     ContinuedFraction,
     /// 循環小数 `0.333…`（EL7）
     Decimal,
+    /// 添字の慣習（`\prod_p` の p は素数。EL14・D22。… の読みではないが、同じ「読み方」の行に出す）
+    Convention,
 }
 
 /// 読み取った規則の文（D7）

@@ -86,6 +86,7 @@ pub mod multiplicity;
 pub mod value;
 pub mod pointwise;
 pub mod product;
+pub mod primes;
 pub mod directional;
 pub mod locus;
 pub mod contour;

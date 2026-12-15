@@ -734,6 +734,20 @@ class Converter {
   }
 
   /**
+   * Σ・Π・⋃・⋂ の下付き（`_` は読んだ後）を変換する。素数と \substack の書き方（文書 19 の EL14）は、今の条件の書き方に写してから
+   * 同じ道で変換する（[`indexConditionTokens`]）
+   */
+  private indexSubscript(): string {
+    const start = this.i
+    const raw = this.rawTokens()
+    const end = this.i
+    const toks = indexConditionTokens(raw)
+    this.i = start
+    if (toks !== null) this.toks = [...this.toks.slice(0, start), '{', ...toks, '}', ...this.toks.slice(end)]
+    return this.arg()
+  }
+
+  /**
    * 順序の下付き `_{\preceq}`・`_{R}`（関係の記号・比較・1 文字の名前。文書 13 の PO0）を読む。下付きが無ければ null。
    * 関係でない下付きは誤り（\sup_{t\in[a,b]} は呼ぶ前に分ける）
    */
@@ -1685,7 +1699,7 @@ class Converter {
         let hi: string | null = null
         while (LIMIT_SCRIPTS.has(this.peek() ?? '')) {
           const t2 = this.toks[this.i++]
-          if (t2 === '_') lo = this.arg()
+          if (t2 === '_') lo = this.indexSubscript()
           else if (t2 === '^') hi = this.arg()
         }
         const big = name.startsWith('big')
@@ -1698,13 +1712,20 @@ class Converter {
           const cond = lo.trim()
           // 名前を並べた \sum_{i,j\in S} は、組の添字 @sumset((i,j); i,j∈S)（名前ごとの ∈ は計算エンジンが開く。2026-12-08 の AB2a）
           const listed = cond.match(/^\s*([A-Za-z]\w*(?:\s*,\s*[A-Za-z]\w*)+)\s*[∈∉]/)?.[1].split(',').map((n) => n.trim())
+          const op = big ? (name === 'bigcup' || name === 'bigvee' ? 'bigcup' : 'bigcap') : name === 'sum' ? 'sumset' : 'prodset'
+          // 添字の文字だけ（\prod_p・\sum_p）は、条件の無い ⊤（文書 19 の EL14。p を素数と読む慣習（D22）は計算エンジンが決める）
+          if (hi === null && /^[A-Za-z]$/.test(cond)) {
+            this.out += ` @${op}(${cond}; ⊤) `
+            return
+          }
           const v =
             (listed && new Set(listed).size === listed.length ? `(${listed.join(',')})` : undefined) ??
             cond.match(/^\s*(\([^)]*\)|[A-Za-z]\w*)\s*[∈∉∣]/)?.[1] ??
             cond.match(/^[^,]*?(?:<=|<|>=|>)\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
-            cond.match(/^\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1]
+            cond.match(/^\s*([A-Za-z]\w*)\s*(?:<=|<|>=|>)/)?.[1] ??
+            // 素数の条件が先の \prod_{p\ \text{素数}}（indexSubscript が isprime(p)=1 にしたもの）
+            cond.match(/^\s*isprime\s*\(\s*([A-Za-z]\w*)\s*\)/)?.[1]
           if (!v) throw new LatexError(`${sym} の下に、n ∈ S や 1 ≤ n ≤ 10 のように添字を書いてください`)
-          const op = big ? (name === 'bigcup' || name === 'bigvee' ? 'bigcup' : 'bigcap') : name === 'sum' ? 'sumset' : 'prodset'
           this.out += ` @${op}(${v}; ${cond}) `
           return
         }
@@ -3375,6 +3396,57 @@ function classRelation(sub: Token[]): string | null {
   if (t.length !== 1) return null
   if (CLASS_SYMBOLS[t[0]]) return CLASS_SYMBOLS[t[0]]
   return /^[A-Za-z]$/.test(t[0]) ? t[0] : null
+}
+
+/** Σ・Π・⋃・⋂ の下付きで、添字の文字の後ろに書く「素数」の言葉（`\text{素数}`・`\text{ prime}`。文書 19 の EL14・D22） */
+const PRIME_WORDS = new Set(['素数', 'は素数', 'prime', 'primes', 'isprime'])
+
+/**
+ * Σ・Π・⋃・⋂ の下付きの、素数と `\substack` の書き方（文書 19 の EL14・D22）を、今の条件の書き方に写したトークン。
+ * 構造を写すだけで、意味（`\prod_p` の p を素数と読む慣習など）は計算エンジンが決める。当てはまる所が無ければ null（今のまま）
+ * - `\substack{A\\B}` → `A, B`（行は「かつ」。\lim の下の \substack と同じ読み）
+ * - `p\ \text{素数}`・`p\text{ prime}`・`p\in\mathbb{P}`（`\mathbb P`）→ `\operatorname{isprime}(p)=1`（`\mathbb{P}` を素数の集合と読むのはここだけ）
+ */
+function indexConditionTokens(raw: Token[]): Token[] | null {
+  let toks = raw
+  let changed = false
+  if (toks[0] === '\\substack' && toks[1] === '{' && toks.at(-1) === '}') {
+    toks = toks.slice(2, -1).map((t) => (t === '\\\\' ? ',' : t))
+    changed = true
+  }
+  const isprime = (v: Token): Token[] => ['\\operatorname', '{', ...'isprime'.split(''), '}', '(', v, ')', '=', '1']
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    const t = toks[k]
+    // 条件の並びの先頭（カンマの後）の、添字の文字 1 つ
+    const head = out.filter((u) => !isSpaceTok(u) && u.trim() !== '').at(-1)
+    if (/^[A-Za-z]$/.test(t) && (head === undefined || head === ',')) {
+      let j = k + 1
+      while (isSpaceTok(toks[j]) || toks[j]?.trim() === '') j++
+      if (['\\text', '\\textrm', '\\mathrm'].includes(toks[j]) && toks[j + 1] === '{') {
+        const end = toks.indexOf('}', j + 2)
+        const word = end < 0 ? '' : toks.slice(j + 2, end).filter((c) => !isSpaceTok(c) && c.trim() !== '').join('').toLowerCase()
+        if (PRIME_WORDS.has(word)) {
+          out.push(...isprime(t))
+          k = end
+          changed = true
+          continue
+        }
+      }
+      if (toks[j] === '\\in' && toks[j + 1] === '\\mathbb') {
+        const m = j + 1
+        const last = toks[m + 1] === 'P' ? m + 1 : toks[m + 1] === '{' && toks[m + 2] === 'P' && toks[m + 3] === '}' ? m + 3 : -1
+        if (last > 0) {
+          out.push(...isprime(t))
+          k = last
+          changed = true
+          continue
+        }
+      }
+    }
+    out.push(t)
+  }
+  return changed ? out : null
 }
 
 function limitsAt(toks: Token[], i: number): { sub: Token[] | null; sup: Token[] | null; k: number } {

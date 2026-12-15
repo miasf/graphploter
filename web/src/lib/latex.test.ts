@@ -278,6 +278,17 @@ const cases: [string, string][] = [
   ['\\prod_{\\left(m,n\\right)\\in\\left[1,3\\right]\\times\\left[1,3\\right]}mn', '@prodset((m,n); (m,n)∈[1,3]×[1,3]) mn'],
   ['\\bigcup_{k=1}^{3}\\left\\{\\left(x,y\\right)\\mid x<k\\right\\}', '@bigcup(k; 1<=k<=3) ⦃(x,y)∣x<k⦄'],
   ['\\bigcap_{k\\in\\left\\{0,1\\right\\}}A', '@bigcap(k; k∈⦃0,1⦄) A'],
+  // 素数と \substack（文書 19 の EL14・D22）: 素数の言葉と \mathbb{P} は isprime(p)=1、添字の文字だけは ⊤（p の慣習は計算エンジン）
+  [String.raw`\prod_{p\ \text{素数}}\frac{1}{1-p^{-s}}`, '@prodset(p; isprime (p)=1) ((1)/(1-p^(-s)))'],
+  [String.raw`\sum_{p\le100,\ p\text{ prime}}p`, '@sumset(p; p<=100, isprime (p)=1) p'],
+  [String.raw`\prod_{p\in\mathbb P}p`, '@prodset(p; isprime (p)=1) p'],
+  [String.raw`\prod_{p\le x}p`, '@prodset(p; p<=x) p'],
+  [String.raw`\prod_{p\mid n}\left(1-\frac{1}{p}\right)`, '@prodset(p; p∣n) (1-((1)/(p)))'],
+  [String.raw`\sum_p\frac{1}{p}`, '@sumset(p; ⊤) ((1)/(p))'],
+  [String.raw`\bigcup_{p}A`, '@bigcup(p; ⊤) A'],
+  [String.raw`\sum_{\substack{1\le n\le10\\ \operatorname{mod}(n,2)=1}}n`, '@sumset(n; 1<=n<=10, mod (n,2)=1) n'],
+  // \mathbb{P} が素数の集合なのは Σ・Π・⋃・⋂ の下だけ（ほかは今のまま太字の P）
+  [String.raw`p\in\mathbb{P}`, 'p∈ {vec_P}'],
   ['x\\in\\left\\{1,2,3\\right\\}', 'x∈⦃1,2,3⦄'],
   // 集合の演算の後の波括弧も有限集合（点を除く・足す。文書 11 の PT5。前は ∖((1,1)) で誤りになった）
   [String.raw`\left\{\left(x,y\right)\mid\left|x\right|\le1,\left|y\right|\le1\right\}\setminus\left\{\left(1,1\right)\right\}`, '⦃(x,y)∣abs(x)<=1, abs(y)<=1⦄ ∖⦃(1,1)⦄'],

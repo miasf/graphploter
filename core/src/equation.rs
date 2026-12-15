@@ -1385,8 +1385,9 @@ fn preimage_limit_line(var: &str, args: &[Expr], body: &Expr, params: &Params, s
 fn convergence_line(source: &str, params: &Params) -> Option<Result<Plot, String>> {
     let chains = parse_system_with(source, &crate::expand::names()).ok()?;
     let [chain] = chains.as_slice() else { return None };
-    let ([], [e @ Expr::Binder { op, .. }]) = (chain.rels.as_slice(), chain.exprs.as_slice()) else { return None };
-    if !matches!(op.as_str(), "sum" | "int") {
+    let ([], [e]) = (chain.rels.as_slice(), chain.exprs.as_slice()) else { return None };
+    // 集合の上の Σ `@sumset(k; k ≥ 1)`・素数全体の Σ も（文書 19 の EL14）
+    if !matches!(e, Expr::Binder { op, .. } if matches!(op.as_str(), "sum" | "int")) && !matches!(e, Expr::Op { op, .. } if op == "sumset") {
         return None;
     }
     let result = crate::expand::convergence_line(e, params)?;

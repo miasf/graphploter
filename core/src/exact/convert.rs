@@ -200,6 +200,8 @@ impl<'a> Converter<'a> {
                 super::matrix::EMat { rows: *rows, cols: *cols, a }.into_term()
             }
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") && args.len() == 1 => self.vector_operator(op, &args[0])?,
+            // 集合の上の Σ・Π（文書 19 の EL14）
+            Expr::Op { op, args } if op == "sumset" || op == "prodset" => self.set_sum_or_prod(op == "sumset", args)?,
             Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             other => return Err(Stop::NotFound(format!("この書き方はまだ厳密に計算できません（{}）", short(other)))),
         };
@@ -472,6 +474,38 @@ impl<'a> Converter<'a> {
     /// スライダーの名前か（範囲の積分の媒介変数の見分け。文書 8 の IG3）
     pub(crate) fn is_slider(&self, name: &str) -> bool {
         self.params.contains_key(name)
+    }
+
+    /// 集合の上の Σ・Π `@sumset(n; 条件) 項`（文書 19 の EL14）。添字の集合は今の道と同じに読む（[`crate::expand::index_set`]。p の慣習も）:
+    /// 並べた値は項を足す（掛ける）、k ≥ a の集合は Σ・Π の ∞、素数全体はオイラー積（[`super::infinite_prod::euler_product`]）
+    fn set_sum_or_prod(&mut self, sum: bool, args: &[Expr]) -> Result<Term, Stop> {
+        use crate::expand::IndexSet;
+        let [vars, Expr::Cond(cond), body] = args else { return Err(Stop::NotFound("集合の上の Σ・Π の書き方はまだ厳密に計算できません".into())) };
+        let (names, set) = crate::expand::index_set(sum, vars, cond, self.params).map_err(Stop::NotFound)?;
+        match set {
+            IndexSet::Values(values) => {
+                if values.len() > MAX_FINITE_TERMS as usize {
+                    return Err(Stop::NotFound("項が多すぎます（閉じた形はまだ計算できません）".into()));
+                }
+                let mut parts = Vec::with_capacity(values.len());
+                for vals in values {
+                    let mut bound = Vec::with_capacity(names.len());
+                    for (n, v) in names.iter().zip(vals) {
+                        let q = num::rat_of_literal(v).ok_or_else(|| Stop::NotFound("添字の値が有限ではありません".into()))?;
+                        bound.push((n.clone(), Term::Num(q)));
+                    }
+                    parts.push(self.term_with(bound, body)?);
+                }
+                Ok(if sum { add(parts) } else { mul(parts) })
+            }
+            IndexSet::Arithmetic { from, step } => self.term(&crate::expand::arithmetic_binder(sum, &names[0], from, step, body)),
+            IndexSet::Primes { from } => {
+                let var = names[0].as_str();
+                let t = self.under(var, assume::index_props(&Int::from(2)), |c| c.symbol_body(var, body))?;
+                self.analytic = true;
+                super::infinite_prod::euler_product(&t, var, from, sum)
+            }
+        }
     }
 
     /// 整数になる式（Σ の範囲など）
