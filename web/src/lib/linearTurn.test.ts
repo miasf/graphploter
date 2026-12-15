@@ -158,6 +158,19 @@ for (const [deg, label] of [
 
 // ---- 行列の名前を止まった文から読む ----
 check('linearLabel', [linearLabel(['', 'det A = 3 · 階数 2（単射・全射）']), linearLabel(['', 'det A B ≈ 0 · 階数 ≈ 1']), linearLabel([])], ['A', 'A B', 'A'])
+// 積・べきの名前は括弧に続けて書く（計算エンジンの op_name。2026-12-15 の区切りの直し）。括弧ごと読み、理由の文も同じ形
+check(
+  'linearLabel（括弧）',
+  [
+    linearLabel(['', 'det(A⁻¹A) = 1 · 階数 2（単射・全射。逆行列がある）']),
+    linearLabel(['', 'det(A⁵) ≈ 0（丸め誤差…） · 階数 ≈ 1']),
+    linearLabel(['', 'det(AB) = det A · det B = 2 × 3 = 6 · 階数 2']),
+  ],
+  ['(A⁻¹A)', '(A⁵)', '(AB)'],
+)
+const mirror = one([0, 1, 0, 1, 0, 0, 0, 0, 1], null)
+check('理由の名前（括弧）', linearPathReason(mirror, '(BA)').startsWith('det(BA) = −1 ≤ 0: '), true)
+check('理由の名前（1 つ）', linearPathReason(mirror, 'B').startsWith('det B = −1 ≤ 0: '), true)
 
 // ---- 時間: keyAt 1 回が 2 µs 以内（3×3 の回転として。毎コマ呼ぶため）----
 {

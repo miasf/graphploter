@@ -182,13 +182,23 @@ export function linearPathReason(keys: Keys, label = 'A', names?: readonly strin
     return `どの段の因子${list}も det ≤ 0（裏返すか潰す）なので、回転として動かせる段がありません。まっすぐ動かします`
   }
   const d = det3(keyOf(keys, keys.k))
-  if (d < 0) return `det ${label} = ${sig6(d)} ≤ 0: 回転だけでは裏返せない（det が正から負へ移るには、途中で${keys.n === 3 ? '体積' : '面積'} 0 を通る）ので、まっすぐ動かします`
-  return `det ${label} ${d === 0 ? '=' : '≈'} 0: 潰す行列なので、回転の向きが 1 つに決まりません。まっすぐ動かします`
+  const det = detName(label)
+  if (d < 0) return `${det} = ${sig6(d)} ≤ 0: 回転だけでは裏返せない（det が正から負へ移るには、途中で${keys.n === 3 ? '体積' : '面積'} 0 を通る）ので、まっすぐ動かします`
+  return `${det} ${d === 0 ? '=' : '≈'} 0: 潰す行列なので、回転の向きが 1 つに決まりません。まっすぐ動かします`
 }
 
-/** 計算エンジンの止まった文（行列式と階数「det A = 3 · …」）から行列の名前を読む（読めなければ A） */
+/**
+ * 計算エンジンの止まった文（行列式と階数「det A = 3 · …」）から行列の名前を読む（読めなければ A）。
+ * 積・べきの名前は括弧に続けて書く「det(A⁻¹A) = 1」「det(AB) = det A · det B = …」（計算エンジンの `op_name`）ので、括弧ごと「(A⁻¹A)」を返す
+ */
 export function linearLabel(texts: readonly string[]): string {
-  return /^det (.+?) [=≈]/.exec(texts[1] ?? '')?.[1] ?? 'A'
+  const m = /^det(?: (.+?)|(\(.+?\))) [=≈]/.exec(texts[1] ?? '')
+  return m?.[1] ?? m?.[2] ?? 'A'
+}
+
+/** 「det A」「det(AB)」: 括弧でくくった名前は空白を入れずに続ける（止まった文と同じ形） */
+export function detName(label: string): string {
+  return label.startsWith('(') ? `det${label}` : `det ${label}`
 }
 
 /** 移行 s の鍵 K(s)（9 個）。s は 0〜k に丸める（NaN なら最後まで写した k） */
@@ -345,7 +355,7 @@ export const LINEAR_PLANES_GROUP = { label: '3 つの座標平面の格子', bit
 export function linearHint(size: readonly number[] | undefined): string {
   const [r, c] = size && size.length === 2 ? size : [2, 2]
   if (c === 3) {
-    const to = r === 2 ? '床（z = 0）の平面へ潰れる様子' : 'A でどう形を変えるか'
+    const to = r === 2 ? '床（z = 0）の平面へ潰れる様子' : ' A でどう形を変えるか'
     return `空間の点 x を A x へ移す行列 A の図です。床の方眼・1 辺 1 の立方体・半径 1 の球（の円）が${to}を、移行 s で 0（元の形）から 1（写した形）まで動かして見ます。基底 e₁（赤）・e₂（青）・e₃（緑）の行き先が A の列です`
   }
   if (r === 3) return '平面の点 x を空間の点 A x へ移す行列 A の図です。床の方眼・1 辺 1 の正方形・半径 1 の円が、空間の中の平面へ動きます。基底 e₁ = (1, 0)（赤）・e₂ = (0, 1)（青）の行き先が A の 1 列目と 2 列目です'

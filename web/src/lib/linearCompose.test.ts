@@ -106,9 +106,12 @@ check('1 段は部品で決まる', stagedRankDrop({ n: 2, k: 1, m: Float64Array
 
 // ---- 行列式の動く 1 行と潰れる所（LX2）は、段の s（0〜k）のまま ----
 {
-  check('段のある文の行列式の値', linearDetValue(['', 'det(AB) = det A · det B = (−1) × 2 = −2 · 裏返す（裏返る前に 1 度潰れる） · 階数 2']), '= −2')
+  check('段のある文の行列式の値', linearDetValue(['', 'det(AB) = det A · det B = (−1) × 2 = −2 · 階数 2']), '= −2')
   check('段のある文の ≈ 0', linearDetValue(['', 'det(AB) = det A · det B = 1.5 × 0 ≈ 0（丸め誤差の見積もり 1×10⁻¹⁶ より小さく…）']), '≈ 0')
-  check('1 段の文は今まで', linearDetValue(['', 'det (AB) = 6 · 階数 2']), '= 6')
+  // 1 段の積も段のある文と同じ「det(AB)」（括弧に空白を入れない。2026-12-15 の区切りの直し）
+  check('1 段の文', linearDetValue(['', 'det(AB) = 6 · 階数 2']), '= 6')
+  check('1 段の文（上付きの名前と裏返す）', linearDetValue(['', 'det(A⁵) = −1 · 裏返す（裏返る前に 1 度潰れる） · 階数 2']), '= −1')
+  check('1 段の文（≈ 0）', linearDetValue(['', 'det(AB) ≈ 0（丸め誤差の見積もり 1×10⁻¹⁶ より小さく…） · 階数 ≈ 1']), '≈ 0')
   // B = 鏡映（s = 0.5 で潰れる）、A = diag(1, −2)（2 段目の s = 1 + 1/3 で潰れる）。AB = (0 1; −2 0)
   const keys: Keys = { n: 2, k: 2, m: Float64Array.from([...key2(0, 1, 1, 0), ...key2(0, 1, -2, 0)]) }
   check('段の中の印', collapseMarks(keys, [0.5, 1 + 1 / 3]), [0.5, 1 + 1 / 3])

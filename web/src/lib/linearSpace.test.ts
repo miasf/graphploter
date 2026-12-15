@@ -48,6 +48,8 @@ check('立方体を外す', linearToggled(undefined, 1 << ROLE.cube, false), { h
 // ⚙ の説明: 大きさで変える（押しても変わらない。結果の大きさだけで決まる）
 check('説明 2×2', linearHint([2, 2]).startsWith('点 x を A x へ移す'), true)
 check('説明 3×3', linearHint([3, 3]).includes('1 辺 1 の立方体') && linearHint([3, 3]).includes('e₃（緑）'), true)
+// 「が」と「A」の間に空白（2×2 の「円が A でどう形を変えるか」と同じ形。2026-12-15 の区切りの直し）
+check('説明 3×3 の空白', linearHint([3, 3]).includes('球（の円）が A でどう形を変えるかを'), true)
 check('説明 2×3', linearHint([2, 3]).includes('床（z = 0）の平面へ潰れる'), true)
 check('説明 3×2', linearHint([3, 2]).includes('空間の中の平面へ動きます'), true)
 check('説明 大きさ無し', linearHint(undefined), linearHint([2, 2]))
@@ -106,7 +108,7 @@ const staged3 = parseKeys([3, 2, 1, 0, 0, 0, 1, 0, 0, 0, -2, 0, -1, 0, 1, 0, 0, 
 check('3×3 の段 s = 1（B だけ）', linearLine(staged3, 1, [1 / 3]), 's = 1.00: det = −2（体積 2 倍・裏返し）')
 check('3×3 の段 s = 2', linearLine(staged3, 2, [1 / 3], '= −2'), 's = 2.00: det = −2（体積 2 倍・裏返し）')
 check('3×3 の段の潰れる印', collapseMarks(staged3, [1 / 3]), [1 / 3])
-check('3×3 の段の行列式の値', linearDetValue(['', 'det(AB) = det A · det B = 1 × (−2) = −2 · 体積 2 倍 · 裏返す（鏡に映した形になる。裏返る前に 1 度潰れる） · 階数 3（単射・全射。逆行列がある）']), '= −2')
+check('3×3 の段の行列式の値', linearDetValue(['', 'det(AB) = det A · det B = 1 × (−2) = −2 · 体積 2 倍 · 階数 3（単射・全射。逆行列がある）']), '= −2')
 check('3×3 の段は潰さない', stagedRankDrop(staged3), false)
 check('3×3 の段で潰す', stagedRankDrop(parseKeys([3, 2, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0])!), true)
 

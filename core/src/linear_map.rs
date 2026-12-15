@@ -419,6 +419,15 @@ fn superscripted(label: &str) -> String {
     out
 }
 
+/// 止まった文の「det A」「det(AB)」「Im(A²)」: 1 つの名前は空白で、括弧でくくった名前（積・べきなど）は括弧に続けて書く（段に分けたときの
+/// 「det(AB) = det A · det B」と同じ形）。名前は上付き（`(A^−1A)` → `det(A⁻¹A)`。2026-12-15 の区切りの直し）
+pub(crate) fn op_name(op: &str, label: &str) -> String {
+    match label.strip_prefix('(').and_then(|s| s.strip_suffix(')')) {
+        Some(inner) => format!("{op}({})", superscripted(inner)),
+        None => format!("{op} {}", superscripted(label)),
+    }
+}
+
 /// 行の種類の名前に出す行列の名前（外側の括弧を外し、上付きにする。`(A^−1A)` → `A⁻¹A`）
 pub(crate) fn display_label(label: &str) -> String {
     let t = label.strip_prefix('(').and_then(|s| s.strip_suffix(')')).map_or(label.to_string(), str::to_string);
@@ -505,7 +514,7 @@ pub fn staged_parts(map: &LinearMap, mut parts: Vec<Part>) -> Vec<Part> {
     parts
 }
 
-/// 段のある線形写像の止まった文（LX7 の 4）: 行列式を「det(A B) = det A · det B = 2 × 3 = 6」に替え、固有値・特異値の文は出さない。
+/// 段のある線形写像の止まった文（LX7 の 4）: 行列式を「det(AB) = det A · det B = 2 × 3 = 6」に替え、「裏返す」と固有値・特異値の文は出さない。
 /// 段が多くて 1 段にまとめたときは「段が多いので、まとめて写します」を足す
 pub fn staged_texts(map: &LinearMap, a: &Analysis, t: &mut Texts) {
     if map.factors.len() > 1 {
@@ -529,8 +538,10 @@ pub fn staged_texts(map: &LinearMap, a: &Analysis, t: &mut Texts) {
             };
             let det = format!("det({label}) = {} = {} {value}", names.join(" · "), values.join(" × "));
             let det = if note.is_empty() { det } else { format!("{det}（{note}）") };
-            // 1 つの行列の行列式の文（先頭。注にも「 · 」は無い）だけを差し替え、後ろ（LX2 の「裏返す」・階数）はそのまま
-            let rest = t.det_rank.find(" · ").map_or(String::new(), |i| t.det_rank[i..].to_string());
+            // 1 つの行列の行列式の文（先頭。注にも「 · 」は無い）だけを差し替え、後ろ（体積・階数）はそのまま。
+            // LX2 の「裏返す（裏返る前に 1 度潰れる）」は全部掛けた行列をまっすぐ写す道の話で、段ごとの潰れる所（因子ごと）と食い違うので出さない
+            //（2026-12-15 の区切りの直し。A⁵ で「途中の s = 0.62, 1.62, … で潰れます」と並んで読めた）
+            let rest: String = t.det_rank.split(" · ").skip(1).filter(|p| !p.starts_with("裏返す")).map(|p| format!(" · {p}")).collect();
             t.det_rank = format!("{det}{rest}");
         }
         t.eigen.clear();
@@ -848,8 +859,10 @@ fn rank_text(label: &str, a: &Analysis) -> String {
         _ => "の向き",
     };
     format!(
-        "{rank}: {space}が{to} Im {label} {eq} {} に潰れる。ker {label} {eq} {} {ker}が 1 点に潰れる{}",
+        "{rank}: {space}が{to} {} {eq} {} に潰れる。{} {eq} {} {ker}が 1 点に潰れる{}",
+        op_name("Im", label),
         span(m.pivot_columns_of(&red)),
+        op_name("ker", label),
         span(m.null_basis_of(&red)),
         tail("")
     )
@@ -885,7 +898,8 @@ pub fn texts(map: &LinearMap, a: &Analysis) -> Texts {
     if let Some(d) = a.det {
         let (value, note) = det_text(m, d);
         let note = note.trim_end_matches('。');
-        parts.push(if note.is_empty() { format!("det {label} {value}") } else { format!("det {label} {value}（{note}）") });
+        let det = op_name("det", label);
+        parts.push(if note.is_empty() { format!("{det} {value}") } else { format!("{det} {value}（{note}）") });
         // 体積の倍率（3×3。LX6）は行列式のすぐ後ろ
         if let Some(v) = size_text(a) {
             parts.push(v);
@@ -966,14 +980,133 @@ pub const GRID_MAX_LINES: usize = 200;
 /// 単位円の点の数（閉じるので 1 つ多く入れる）
 pub const CIRCLE_POINTS: usize = 128;
 
-/// 格子の範囲の倍率 $f = \min(8, \max(1, 1/\sigma_{\min}))$（$\sigma_{\min} = 0$ なら 8。D6）。
-/// 縮む写像でも、写した後の格子が画面を埋めるように広げる
-pub fn grid_factor(a: &Analysis) -> f64 {
-    let smin = a.svd.s.iter().copied().fold(f64::INFINITY, f64::min);
-    if !smin.is_finite() || smin <= 0.0 {
-        return 8.0;
+/// 格子の範囲の倍率の上限（D6）。潰れる（$\sigma_{\min} = 0$）所を通るときはこの値。
+/// $1/\sigma_{\min}$ は潰れる所で限りなく大きくなるので上限を置く。8 倍なら、ふつうの表示範囲（幅 20 ほど）と間隔 1 で族ごとに 161 本と
+/// [`GRID_MAX_LINES`] に収まり、$s = 0$ の格子が背景の方眼と重なる（超えると間隔を 2 倍にして方眼とずれる）
+pub const GRID_MAX_FACTOR: f64 = 8.0;
+
+/// 1 段の道を調べる細かさ（等分の数。いちばん広げる所の近くは黄金分割で詰める）
+const GRID_PATH_SAMPLES: usize = 64;
+
+/// 格子の範囲の倍率 $f$（表示範囲の中心から $f$ 倍。D6）。**移行の道の全体で**、写した格子が画面（表示範囲）を埋めるように広げる
+/// （2026-12-15 の区切りの直し。前は最後の $A$ の $\sigma_{\min}$ だけで決めていて、まっすぐの道で途中に縮む回転では途中の格子が画面の中ほどだけだった）。
+/// - 道: 段ごとに、まっすぐ $(1-\tau)K_{j-1} + \tau K_j$ と、極分解があれば回転として $P(\tau)K_{j-1}$（LX9）の**両方**を調べ、大きいほう。
+///   ⚙「動かし方」の切り替えは計算し直さない（画面が鍵に道を当てるだけ）ので、どの道を選んでも足りるようにする。
+///   回転として動かす道では要る範囲より広くなるが、画面の外の線が増えるだけ（族ごとの本数は [`GRID_MAX_LINES`] まで）
+/// - 正方の行列: 画面の角 $\mathbf q$ を $K(s)^{-1}$ で戻した点が格子の箱に入る最小の倍率（$K(s)$ の像が画面を覆う条件）。
+///   $\sigma_{\min}$ の逆数だけでは、横長の画面を 90° 近く回すときや表示範囲の中心が原点でないときに足りない
+/// - 正方でない行列（3×2・2×3）: 逆が無いので $1/\sigma_{\min}(K(s))$（行と列を元の大きさに切り出した $K(s)$ の特異値）
+/// - 途中か最後で潰れる（まっすぐの道の潰れる $s$ がある・階数が落ちる）なら [`GRID_MAX_FACTOR`]。0 では割らない
+/// 結果は $[1, 8]$ に丸める（$s = 0$ は $K = I$ で 1）
+pub fn grid_factor(map: &LinearMap, dom: crate::mesh::Domain) -> f64 {
+    let (rows, cols) = (map.rows, map.cols);
+    let square = rows == cols;
+    if square && !collapse_of(&map.factors).is_empty() {
+        return GRID_MAX_FACTOR;
     }
-    (1.0 / smin).clamp(1.0, 8.0)
+    let need = |k: &Key| if square { cover_factor(k, rows, dom) } else { 1.0 / restricted_smin(k, rows, cols) };
+    let mut worst = 1.0f64;
+    for j in 0..map.keys.len() {
+        let prev = if j == 0 { IDENTITY } else { map.keys[j - 1] };
+        let next = map.keys[j];
+        let straight = move |tau: f64| -> Key { std::array::from_fn(|i| (1.0 - tau) * prev[i] + tau * next[i]) };
+        worst = worst.max(path_max(&|tau| need(&straight(tau))));
+        if let Some(t) = map.turns.get(j).and_then(|t| t.as_ref()) {
+            worst = worst.max(path_max(&|tau| need(&mul_key(&turn_key(t, tau), &prev))));
+        }
+        if !(worst < GRID_MAX_FACTOR) {
+            return GRID_MAX_FACTOR;
+        }
+    }
+    worst.clamp(1.0, GRID_MAX_FACTOR)
+}
+
+/// $g(\tau)$（$\tau \in [0, 1]$）の最大: 等分で探し、いちばん大きい点の両隣の間を黄金分割で詰める。NaN は無限大とみなす
+fn path_max(g: &dyn Fn(f64) -> f64) -> f64 {
+    let val = |tau: f64| {
+        let v = g(tau);
+        if v.is_nan() { f64::INFINITY } else { v }
+    };
+    let n = GRID_PATH_SAMPLES;
+    let (mut best, mut at) = (f64::NEG_INFINITY, 0);
+    for i in 0..=n {
+        let v = val(i as f64 / n as f64);
+        if v > best {
+            (best, at) = (v, i);
+        }
+    }
+    if !best.is_finite() {
+        return best;
+    }
+    let (mut lo, mut hi) = (at.saturating_sub(1) as f64 / n as f64, (at + 1).min(n) as f64 / n as f64);
+    let r = (5f64.sqrt() - 1.0) / 2.0;
+    let (mut x1, mut x2) = (hi - r * (hi - lo), lo + r * (hi - lo));
+    let (mut f1, mut f2) = (val(x1), val(x2));
+    for _ in 0..40 {
+        if f1 > f2 {
+            (hi, x2, f2) = (x2, x1, f1);
+            x1 = hi - r * (hi - lo);
+            f1 = val(x1);
+        } else {
+            (lo, x1, f1) = (x1, x2, f2);
+            x2 = lo + r * (hi - lo);
+            f2 = val(x2);
+        }
+    }
+    best.max(f1).max(f2)
+}
+
+/// 正方の $K$（鍵の左上 $n \times n$）の像が表示範囲を覆う最小の倍率: 表示範囲の角 $\mathbf q$ ごとに $\max_i \lvert(K^{-1}\mathbf q)_i - c_i\rvert / h_i$
+/// （$c$ は中心、$h$ は半分の幅）。逆が無い（行列式が $10^{-12}\max(1, \lVert K\rVert_{\max})^n$ 以下）なら無限大。表示範囲が使えなければ $1/\sigma_{\min}$
+fn cover_factor(k: &Key, n: usize, dom: crate::mesh::Domain) -> f64 {
+    let c: Vec<f64> = (0..n).map(|i| (dom.lo[i] + dom.hi[i]) / 2.0).collect();
+    let h: Vec<f64> = (0..n).map(|i| (dom.hi[i] - dom.lo[i]) / 2.0).collect();
+    if !c.iter().chain(&h).all(|v| v.is_finite()) || h.iter().any(|&v| v <= 0.0) {
+        return 1.0 / restricted_smin(k, n, n);
+    }
+    let at = |i: usize, j: usize| k[i * 3 + j];
+    let big = (0..n).flat_map(|i| (0..n).map(move |j| (i, j))).fold(0.0f64, |m, (i, j)| m.max(at(i, j).abs()));
+    // 逆行列（余因子 / 行列式）
+    let (det, inv): (f64, Vec<f64>) = if n == 2 {
+        let d = at(0, 0) * at(1, 1) - at(0, 1) * at(1, 0);
+        (d, vec![at(1, 1), -at(0, 1), -at(1, 0), at(0, 0)])
+    } else {
+        let cof = |i: usize, j: usize| {
+            let (r0, r1) = ((i + 1) % 3, (i + 2) % 3);
+            let (c0, c1) = ((j + 1) % 3, (j + 2) % 3);
+            at(r0, c0) * at(r1, c1) - at(r0, c1) * at(r1, c0)
+        };
+        // 逆行列の (i, j) は余因子の (j, i)
+        (det3(k), (0..9).map(|idx| cof(idx % 3, idx / 3)).collect())
+    };
+    if !(det.abs() > 1e-12 * big.max(1.0).powi(n as i32)) {
+        return f64::INFINITY;
+    }
+    let mut worst = 0.0f64;
+    for corner in 0..1usize << n {
+        let q: Vec<f64> = (0..n).map(|i| if corner >> i & 1 == 1 { c[i] + h[i] } else { c[i] - h[i] }).collect();
+        for i in 0..n {
+            let x = (0..n).map(|j| inv[i * n + j] * q[j]).sum::<f64>() / det;
+            worst = worst.max((x - c[i]).abs() / h[i]);
+        }
+    }
+    worst
+}
+
+/// 鍵の左上 rows × cols を切り出した行列の最小の特異値（$2 \times 2$・$3 \times 2$・$2 \times 3$ は小さい側の 2×2 のグラム行列、$3 \times 3$ は 3×3）
+fn restricted_smin(k: &Key, rows: usize, cols: usize) -> f64 {
+    let at = |i: usize, j: usize| k[i * 3 + j];
+    if rows == 3 && cols == 3 {
+        let s = Matrix::new(3, 3, k.to_vec()).svd().s;
+        return s.iter().copied().fold(f64::INFINITY, f64::min);
+    }
+    // グラム行列（列が少なければ KᵀK、行が少なければ KKᵀ）。どちらも 2×2
+    let g = |p: usize, q: usize| -> f64 {
+        if cols <= rows { (0..rows).map(|i| at(i, p) * at(i, q)).sum() } else { (0..cols).map(|j| at(p, j) * at(q, j)).sum() }
+    };
+    let (a, b, d) = (g(0, 0), g(0, 1), g(1, 1));
+    let lmin = (a + d) / 2.0 - (((a - d) / 2.0).powi(2) + b * b).sqrt();
+    lmin.max(0.0).sqrt()
 }
 
 /// 間隔 `step` の整数倍で [lo, hi] に入るもの（0 は必ず入れる: 写した後の軸が見えるように）。本数が上限を超える間は間隔を 2 倍にする
@@ -1077,10 +1210,10 @@ pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64,
     let _ = flat;
     // 元の空間が 3 次元（3×3・2×3）なら空間の部品（LX6・D8）
     if map.cols == 3 {
-        return parts3(a, dom, step);
+        return parts3(map, a, dom, step);
     }
     let mut out = Vec::new();
-    let f = grid_factor(a);
+    let f = grid_factor(map, dom);
     let range = |i: usize| {
         let c = (dom.lo[i] + dom.hi[i]) / 2.0;
         let h = (dom.hi[i] - dom.lo[i]) / 2.0 * f;
@@ -1361,8 +1494,8 @@ fn sphere_rings() -> Vec<f32> {
 
 /// 3D の部品（LX6・D8）: 床（z = 0）の格子・x = 0 と y = 0 の平面の格子（役 `Planes`。既定では画面が出さない）・核と像・
 /// 単位立方体の 12 本の辺・単位球の円・基底 3 本・固有ベクトルと特異値の軸。範囲は 2D と同じく表示範囲の f 倍（D6）
-fn parts3(a: &Analysis, dom: crate::mesh::Domain, step: f64) -> Vec<Part> {
-    let f = grid_factor(a);
+fn parts3(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64) -> Vec<Part> {
+    let f = grid_factor(map, dom);
     let bx: Box3 = std::array::from_fn(|i| {
         let c = (dom.lo[i] + dom.hi[i]) / 2.0;
         let h = (dom.hi[i] - dom.lo[i]) / 2.0 * f;

@@ -812,3 +812,133 @@ fn linear_plot_is_fast() {
     let per = t.elapsed().as_secs_f64() * 1e3 / n as f64;
     assert!(per <= 1.0, "{per} ms");
 }
+
+// ---- 区切りの直し（2026-12-15）: 格子の範囲の倍率 f を移行の道の全体で決める（D6） ----
+mod grid_path {
+    use graph_core::linear_map::{key_at_path, Key, Path};
+
+    /// 2D 表示・表示範囲 `dom`（[x0, x1, y0, y1]）・間隔 1・「順に写す」staged で描き、鍵・段ごとの回転として動かす道・格子の箱 [x0, x1, y0, y1]・点の合計
+    fn draw_in(src: &str, defs: &str, dom: [f64; 4], staged: bool) -> (Vec<Key>, Vec<f64>, [f64; 4], usize) {
+        graph_core::definitions(defs);
+        graph_core::linear_style(1.0, staged);
+        let mut m = graph_core::plot(
+            src, &[dom[0], dom[1], dom[2], dom[3], -3.0, 3.0], 40, 24, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16,
+            &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0,
+        )
+        .unwrap_or_else(|_| panic!("描けない: {src}"));
+        graph_core::definitions("");
+        graph_core::linear_style(1.0, false);
+        let raw = m.linear_keys();
+        let keys: Vec<Key> = (0..raw[1] as usize).map(|j| std::array::from_fn(|i| raw[2 + 9 * j + i])).collect();
+        let turns = m.linear_turns();
+        let index = m.linear_part_index();
+        let pts = m.take_linear_points();
+        let mut bx = [f64::INFINITY, f64::NEG_INFINITY, f64::INFINITY, f64::NEG_INFINITY];
+        for p in index.chunks_exact(5).filter(|p| p[0] <= 1) {
+            for k in p[3] as usize..(p[3] + p[4]) as usize {
+                let (x, y) = (pts[3 * k] as f64, pts[3 * k + 1] as f64);
+                bx = [bx[0].min(x), bx[1].max(x), bx[2].min(y), bx[3].max(y)];
+            }
+        }
+        (keys, turns, bx, pts.len() / 3)
+    }
+
+    /// 画面の角を K(s)⁻¹ で戻した点が格子の箱からはみ出す量のいちばん大きいもの（全部の s・動かし方で。負なら覆っている）
+    fn worst_gap(keys: &[Key], turns_flat: &[f64], dom: [f64; 4], bx: [f64; 4]) -> f64 {
+        // 回転として動かす道は、計算エンジンの turns を作り直さず、画面と同じ数（15 個ずつ）から組み立てる
+        let turns: Vec<Option<graph_core::linear_map::Turn>> = turns_flat
+            .chunks_exact(15)
+            .map(|t| {
+                (t[0] == 1.0).then(|| graph_core::linear_map::Turn {
+                    angle: t[2],
+                    axis: [t[3], t[4], t[5]],
+                    stretch: std::array::from_fn(|i| t[6 + i]),
+                    auto: t[1] == 1.0,
+                })
+            })
+            .collect();
+        let mut worst = f64::NEG_INFINITY;
+        for path in [Path::Straight, Path::Turn, Path::Auto] {
+            for i in 0..=400 * keys.len() {
+                let k = key_at_path(keys, &turns, i as f64 / 400.0, path);
+                let det = k[0] * k[4] - k[1] * k[3];
+                assert!(det.abs() > 1e-9, "この検査は潰れない行列だけ");
+                for (qx, qy) in [(dom[0], dom[2]), (dom[1], dom[2]), (dom[0], dom[3]), (dom[1], dom[3])] {
+                    let x = (k[4] * qx - k[1] * qy) / det;
+                    let y = (-k[3] * qx + k[0] * qy) / det;
+                    worst = worst.max(bx[0] - x).max(x - bx[1]).max(bx[2] - y).max(y - bx[3]);
+                }
+            }
+        }
+        worst
+    }
+
+    const SQ: [f64; 4] = [-3.0, 3.0, -3.0, 3.0];
+
+    #[test]
+    fn rotation_straight_fills_the_screen_midway() {
+        // サンプル「回転 — まっすぐ」（b = 2.6）: まっすぐの道の s = 0.5 で σ_min = cos 1.3 ≈ 0.27。
+        // 前は最後の A（σ_min = 1）で f = 1 にしていて、途中の格子が画面の中ほどだけだった
+        let (c, s) = (2.6f64.cos(), 2.6f64.sin());
+        let defs = format!("A=⟦{c},{};{s},{c}⟧", -s);
+        let (keys, turns, bx, total) = draw_in("@linear(A)", &defs, SQ, false);
+        assert_eq!(keys.len(), 1);
+        let gap = worst_gap(&keys, &turns, SQ, bx);
+        assert!(gap <= 1e-6, "画面の角が格子の外: {gap}");
+        // 前の 1 倍よりずっと広く、上限 8 倍以下。点は今までどおり 2,000 以下
+        assert!(bx[1] > 3.0 * 3.5 && bx[1] <= 24.0 + 1e-9, "{bx:?}");
+        assert!(total <= 2000, "点の合計 {total}");
+        // 横長の画面（2D 表示の 1400 × 860 ほど）でも覆う（σ_min の逆数だけでは 90° 近く回すと縦が足りない）
+        let wide = [-5.0, 5.0, -3.0, 3.0];
+        let (keys, turns, bx, _) = draw_in("@linear(A)", &defs, wide, false);
+        assert!(worst_gap(&keys, &turns, wide, bx) <= 1e-6, "{bx:?}");
+    }
+
+    #[test]
+    fn staged_and_turn_paths_fill_the_screen() {
+        // 段に分けたべき（2 段）: どの段の途中でも覆う
+        let (c, s) = (2.6f64.cos(), 2.6f64.sin());
+        let defs = format!("A=⟦{c},{};{s},{c}⟧", -s);
+        let (keys, turns, bx, total) = draw_in("@linear(A^2)", &defs, SQ, true);
+        assert_eq!(keys.len(), 2, "2 段");
+        assert!(worst_gap(&keys, &turns, SQ, bx) <= 1e-6, "{bx:?}");
+        assert!(total <= 2000, "点の合計 {total}");
+        // 回転として動かす道でも縮む行列（90° の回転と y を ¼ 倍）: まっすぐと回転としての両方で覆う
+        let (keys, turns, bx, _) = draw_in("@linear(⟦0,-0.25;1,0⟧)", "", SQ, false);
+        assert_eq!(turns[0], 1.0, "回転として動かせる");
+        assert!(worst_gap(&keys, &turns, SQ, bx) <= 1e-6, "{bx:?}");
+        // 表示範囲の中心が原点でない（½ I を [0, 6] × [0, 4] で）: 箱は中心 (3, 2) から 3 倍
+        let dom = [0.0, 6.0, 0.0, 4.0];
+        let (keys, turns, bx, _) = draw_in("@linear(⟦0.5,0;0,0.5⟧)", "", dom, false);
+        assert!(worst_gap(&keys, &turns, dom, bx) <= 1e-6, "{bx:?}");
+        assert_eq!(bx, [-6.0, 12.0, -4.0, 8.0]);
+    }
+
+    #[test]
+    fn collapse_on_the_path_uses_the_cap() {
+        // まっすぐの道で途中で潰れる（鏡映は s = 0.5、180° の回転は s = 0.5 で原点へ）・階数が落ちる: 0 で割らず上限の 8 倍
+        for src in ["@linear(⟦0,1;1,0⟧)", "@linear(⟦-1,0;0,-1⟧)", "@linear(⟦1,2;2,4⟧)", "@linear(⟦0,0;0,0⟧)"] {
+            let (_, _, bx, total) = draw_in(src, "", SQ, false);
+            assert_eq!(bx, [-24.0, 24.0, -24.0, 24.0], "{src}");
+            assert!(total <= 2000, "{src}: 点の合計 {total}");
+        }
+        // 縮まない行列（固有値が正で 1 以上）は今までどおり 1 倍
+        assert_eq!(draw_in("@linear(⟦2,1;1,2⟧)", "", SQ, false).2, SQ);
+        assert_eq!(draw_in("@linear(⟦3,0;0,2⟧)", "", SQ, false).2, SQ);
+    }
+
+    /// 時間: 道を調べる数がいちばん多い形（6 段・どの段も回転として動かせる）でも plot 1 回が 1 ms 以内（ネイティブ）
+    #[test]
+    #[cfg_attr(not(feature = "timing"), ignore = "timing")]
+    fn grid_path_is_fast() {
+        let defs = "A=⟦0.9,-0.5;0.4,0.8⟧";
+        let _ = draw_in("@linear(A^6)", defs, SQ, true);
+        let n = 100;
+        let t = std::time::Instant::now();
+        for _ in 0..n {
+            std::hint::black_box(draw_in("@linear(A^6)", defs, SQ, true));
+        }
+        let per = t.elapsed().as_secs_f64() * 1e3 / n as f64;
+        assert!(per <= 1.0, "{per} ms");
+    }
+}
