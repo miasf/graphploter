@@ -8,6 +8,7 @@
 //!      複 2 次式（$ax^4 + bx^2 + c$。入れ子の根号は正規化が外す: $\sqrt{5 + 2\sqrt6} = \sqrt2 + \sqrt3$）だけ
 //!   2. 定数の 1 次結合: 基本 $\{1, \pi, \pi^2, \ln 2, \sqrt2, \sqrt3, \gamma, G, \zeta(3)\}$ から、記法の種類で 6 個ずつの組を選ぶ
 //!   3. 積の形: $\ln\lvert v\rvert$ と $\{\ln\pi, \ln 2, \ln 3\}$ の関係（$\frac{2\sqrt3\,\pi}{9}$・$\frac{\sqrt\pi}{2}$ など）
+//!   4. 3 次・4 次の代数的数、5. 1 次分数の形 $\frac{a + b c_0}{c + d c_0}$（$c_0 \in \{e, \pi, \sqrt2, \sqrt3\}$。文書 19 の D14。連分数の値の $\frac{1}{e-1}$）
 //! - 受け入れの基準（計画の EX11 の 4）: 値を 50 桁に丸めて関係を見つけ、100 桁の値でも成り立つ
 //!   （推定した式と値の差が $10^{-95}\max(1, \lvert v\rvert)$ 未満）。係数の絶対値は $10^4$ まで。値が 100 桁なければ推定しない
 //!
@@ -390,6 +391,40 @@ fn guess_real(x: &Ball, area: Area, budget: &Budget) -> Option<(Term, &'static s
     for deg in 3..=4 {
         if let Some(t) = algebraic(x, deg, budget) {
             return Some((t, "代数的数（最小多項式を PSLQ で推定）"));
+        }
+    }
+    // 5. 1 次分数の形（文書 19 の D14。連分数の値に多い。今の形で見つからないときだけ）
+    if let Some(t) = linear_fraction(x, budget) {
+        return Some((t, "定数の 1 次分数（PSLQ）"));
+    }
+    None
+}
+
+/// 1 次分数の形 $\frac{a + b c_0}{c + d c_0}$（$c_0 \in \{e, \pi, \sqrt2, \sqrt3\}$。$\frac{1}{e-1}$・$\frac{4}{\pi}$ など）。
+/// $[1, c_0, x, x c_0]$ の整数の関係 $a + b c_0 + c x + d x c_0 = 0$ から $x = -\frac{a + b c_0}{c + d c_0}$。分母の $c_0$ の係数
+/// （無ければ定数）を正にする
+fn linear_fraction(x: &Ball, budget: &Budget) -> Option<Term> {
+    let fb = find_bits();
+    let fx = rounded(x);
+    let sqrt = |k: i64| term::pow(Term::int(k), Term::rat(1, 2));
+    for c0 in [Term::Atom(Atom::E), Term::Atom(Atom::Pi), sqrt(2), sqrt(3)] {
+        let cv = ball::value(&c0, fb + 32).ok()?.re.with_precision(fb).value();
+        let xc = (fx.clone() * cv.clone()).with_precision(fb).value();
+        let vals = vec![F::ONE.with_precision(fb).value(), cv, fx.clone(), xc];
+        let Some(c) = pslq(&vals, fb, MAX_COEFF, budget) else { continue };
+        let (a, b, cc, d) = (&c[0], &c[1], &c[2], &c[3]);
+        // x を含まない関係・x が有理数になる関係（1. で見つかるはず）は使わない
+        if (cc.is_zero() && d.is_zero()) || (b.is_zero() && d.is_zero()) {
+            continue;
+        }
+        let flip = if d.is_zero() { *cc < Int::ZERO } else { *d < Int::ZERO };
+        let s = Int::from(if flip { -1 } else { 1 });
+        let q = |k: &Int| Term::Num(Rat::from(k.clone() * s.clone()));
+        let num = term::add(vec![q(&-a.clone()), term::mul(vec![q(&-b.clone()), c0.clone()])]);
+        let den = term::add(vec![q(cc), term::mul(vec![q(d), c0.clone()])]);
+        let t = term::div(num, den);
+        if agrees(&t, x) {
+            return Some(t);
         }
     }
     None

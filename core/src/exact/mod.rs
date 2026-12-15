@@ -39,6 +39,7 @@ pub mod matrix;
 pub mod mpoly;
 pub mod multilimit;
 pub mod multiple;
+pub mod nest;
 pub mod num;
 pub mod ode;
 pub mod ode_linear;
@@ -120,6 +121,8 @@ pub struct Converted {
     pub beyond_f64: bool,
     /// 極限をはさみうちで示した理由の文（[`limit::take_notes`]。文書 8 の LM4）
     pub notes: Vec<String>,
+    /// 入れ子の … の厳密値の注（ほかの不動点。[`nest::take_notes`]。文書 19 の EL5）
+    pub nest_notes: Vec<String>,
 }
 
 /// 式の文字列を、厳密値の道の式にする（照らし合わせ・書き出しの前の段階）。定義は今入っているもの（`expand::install`）
@@ -138,13 +141,15 @@ pub fn convert_source_with(source: &str, params: &Params, work: u64) -> (Result<
     with_work_limit(work, || {
         // 前の式で残った理由の文を捨てる
         limit::take_notes();
+        nest::take_notes();
         let mut c = convert::Converter::new(&defs, params);
         let t = c.term(&e)?;
         if exhausted() {
             return Err(Stop::TimeUp);
         }
         let notes = limit::take_notes();
-        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, notes })
+        let nest_notes = nest::take_notes();
+        Ok(Converted { term: t, decimal: c.decimal, analytic: c.analytic, uses_ln: c.uses_ln, antiderivative: c.antiderivative.take(), integral_rules: std::mem::take(&mut c.integral_rules), beyond_f64: c.beyond_f64, notes, nest_notes })
     })
 }
 
@@ -277,6 +282,10 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     if !c.notes.is_empty() {
         rep.rules.push("極限: はさみうち（有界な因子 × 0 に近づく因子）");
         rep.notes = c.notes.clone();
+    }
+    if !c.nest_notes.is_empty() {
+        rep.rules.push("入れ子: ほかの不動点を注に書いた");
+        rep.notes.extend(c.nest_notes.iter().cloned());
     }
     let mut t = c.term;
     // 組・リスト（成分が全部数）は成分ごとに照らし合わせる
