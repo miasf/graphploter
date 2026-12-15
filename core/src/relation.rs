@@ -10,6 +10,9 @@
 use crate::expand::{relation_line, set_def};
 use crate::parser::{Expr, Formula, SetE};
 
+/// 逆関数の枝（文書 13 の MP1。単調な区間に分ける）
+pub mod branches;
+
 /// 関係の片側（左の変数と定義域、右の変数と終域）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Side {

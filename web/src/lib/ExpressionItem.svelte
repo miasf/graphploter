@@ -35,6 +35,7 @@
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
   import { multiplicityText } from './multiplicityText'
+  import { branchText } from './branchText'
   import { dimensionText } from './dimensionText'
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
@@ -207,6 +208,8 @@
     onSetComponents?: (on: boolean) => void
     /** 像集合の重なりの回数の色分けを変えたとき（文書 13 の MP0。null は既定 = 自動・向きなし） */
     onMultiplicity?: (patch: MultiplicityOptions | null) => void
+    /** 逆関数の枝を入れる・切るとき（文書 13 の MP1） */
+    onInverseBranches?: (on: boolean) => void
     /** 点の列の項の数を変えたとき（文書 11 の PT3。無しは既定の 2,000） */
     onSetTerms?: (n: number | undefined) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
@@ -462,6 +465,7 @@
     onSetProbe,
     onSetComponents,
     onMultiplicity,
+    onInverseBranches,
     onSetTerms,
     onSurfaceModel,
     onWeierstrassPolar,
@@ -2644,6 +2648,18 @@
       {/if}
     {/if}
 
+    {#if flatView && item.inverseBranches && item.branchResult && !item.error}
+      <!-- 逆関数の枝（文書 13 の MP1）: 単調な区間ごとの色（式の色と暗い色の交互）と増減 -->
+      {@const bt = branchText(item.branchResult)}
+      {#if bt}
+        <p class="info branches" aria-label="逆関数の枝" style:--c={item.color}>
+          <span>{bt.head}</span>
+          {#each bt.items as it, k (k)}<span class="branch"><i class="swatch" class:dark={it.shade === 1}></i>{it.text}</span>{/each}
+          <span>{bt.tail}</span>
+        </p>
+      {/if}
+    {/if}
+
     {#if item.topology && item.topologyAvailable && item.topologyResult && !item.error}
       <p class="info topology" aria-label="位相">
         {#each topologyText(item.topologyResult) as line, k (k)}<span>{line}</span>{/each}
@@ -3709,6 +3725,18 @@
             <p class="hint">
               平面の各点に、パラメータの何点が移ってくるかを数え、2 重は式の色を少し暗く、3 重以上はもっと暗く塗ります（自動は 2 重以上が見つかったときだけ）。
               向きを付けると、裏返った所を −1 と数え、打ち消して 0 の所は白っぽく、負の所は灰色です。計算する範囲（画面の 1.5 倍）を画素で数える近似です
+            </p>
+          {/if}
+          {#if onInverseBranches && flatView && (item.branchAvailable || item.inverseBranches)}
+            <!-- 逆関数の枝（文書 13 の MP1）。説明は入れても切っても同じ（押しても下の行が動かない） -->
+            <label class="check">
+              <input type="checkbox" checked={item.inverseBranches ?? false} onchange={(e) => onInverseBranches(e.currentTarget.checked)} />
+              逆関数の枝（単調な区間ごとに塗り分ける）
+            </label>
+            <p class="hint">
+              f′ の符号が変わる点（と極・値の無い所）で、増えるだけ・減るだけの区間に分け、区間ごとに式の色と暗い色を交互に塗ります。
+              区間ごとに逆関数があり、そのグラフ（y = x で折り返した線）を同じ色の破線で描きます（y = f⁻¹(x) の行は、その線を区間ごとの色に）。
+              sin x なら [−π/2, π/2] の枝が arcsin x です。区間は画面の中で数え、12 区間まで
             </p>
           {/if}
           {#if onSetProbe && (item.setProbeAvailable || item.setProbe)}
@@ -4948,6 +4976,27 @@
   }
   .info.multiplicity .set-legend {
     margin-top: 0;
+  }
+  /* 逆関数の枝（文書 13 の MP1）: 区間の色の見本は Viewer.ts の BRANCH_DARK（式の色に黒を 40 % 混ぜた色）と同じ */
+  .info.branches {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+  }
+  .info.branches .branch {
+    white-space: nowrap;
+  }
+  .info.branches .swatch {
+    display: inline-block;
+    width: 12px;
+    height: 0;
+    margin-right: 3px;
+    vertical-align: 3px;
+    border-top: 3px solid var(--c);
+  }
+  .info.branches .swatch.dark {
+    border-top-color: color-mix(in srgb, var(--c) 60%, black);
   }
   .residue-table {
     margin: 4px 0 0;
