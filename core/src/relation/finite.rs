@@ -645,8 +645,11 @@ fn sampled(r: &Relation, params: &Params, left: &[Vec<f64>], right: &[Vec<f64>],
 }
 
 /// 台が有限集合の集合の定義 `⦃(a, b) ∣ ((a, b) ∈ A × A) ∧ 条件⦄`（点が違う変数 2 つか 3 つの組）の、関係に入る点（FN0 の「描く」）。
-/// 台を数え上げられなければ None。戻り値は (入る点, 境目で決まらなかった点の数, 調べた点の数)
-pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<(Vec<Vec<f64>>, usize, usize)> {
+/// 台を数え上げられなければ None。
+///
+/// 台の直積 `A × A` は、因子ごとに数え上げてから組にする（直積をまとめて数え上げると 4096 個の上限に当たり、要素が 65 個からの台が
+/// 描けなかった。#287 の申し送り）。点の数に上限は付けず、[`MEMBERS_BUDGET_MS`] を過ぎたらそこまでの点を返す（止まらない守り）
+pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<Members> {
     let Expr::Tuple(items) = point else { return None };
     let vars: Vec<String> = items
         .iter()
@@ -679,8 +682,8 @@ pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<(Vec<Vec
         },
         None => return None,
     };
-    let pts = enumerate(&carrier, params)?;
-    if pts.iter().any(|p| p.len() != vars.len()) {
+    let factors = factors(&carrier, params)?;
+    if factors.iter().any(Vec::is_empty) || factors.iter().map(|f| f[0].len()).sum::<usize>() != vars.len() {
         return None;
     }
     let r = Relation {
@@ -690,9 +693,75 @@ pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<(Vec<Vec
         cond,
         declared: Declared::Set,
     };
-    let t = classify(&r, params, &pts, spread(&[&pts]));
-    let edges = t.iter().filter(|c| **c == Tri::Edge).count();
-    let n = pts.len();
-    let inside = pts.into_iter().zip(t).filter(|(_, c)| *c == Tri::In).map(|(p, _)| p).collect();
-    Some((inside, edges, n))
+    let lists: Vec<&[Vec<f64>]> = factors.iter().map(Vec::as_slice).collect();
+    let m = Membership::new(&r, params, spread(&lists));
+    let total = factors.iter().fold(1usize, |acc, f| acc.saturating_mul(f.len()));
+    let start = crate::timing::now_ms();
+    let (mut inside, mut edges, mut checked) = (Vec::new(), 0usize, 0usize);
+    let mut cols: Vec<Vec<f64>> = vec![Vec::with_capacity(MEMBERS_CHUNK); vars.len()];
+    while checked < total {
+        if checked > 0 && crate::timing::now_ms() - start > MEMBERS_BUDGET_MS {
+            break;
+        }
+        let end = total.min(checked + MEMBERS_CHUNK);
+        for c in cols.iter_mut() {
+            c.clear();
+        }
+        for k in checked..end {
+            // 後ろの因子ほど速く回る（`enumerate` の直積と同じ順）
+            let mut rest = k;
+            let mut at = vars.len();
+            for f in factors.iter().rev() {
+                let e = &f[rest % f.len()];
+                rest /= f.len();
+                at -= e.len();
+                for (d, v) in e.iter().enumerate() {
+                    cols[at + d].push(*v);
+                }
+            }
+        }
+        let inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+        for (i, t) in m.classify_cols(&inputs).into_iter().enumerate() {
+            match t {
+                Tri::In => inside.push(cols.iter().map(|c| c[i]).collect()),
+                Tri::Edge => edges += 1,
+                Tri::Out => {}
+            }
+        }
+        checked = end;
+    }
+    Some(Members { inside, edges, checked, total })
+}
+
+/// [`members`] の結果
+#[derive(Debug, Clone)]
+pub struct Members {
+    /// 関係に入る点
+    pub inside: Vec<Vec<f64>>,
+    /// 境目で決まらなかった点の数
+    pub edges: usize,
+    /// 調べた点の数（時間の上限で止めたら `total` より少ない）
+    pub checked: usize,
+    /// 台の全部の点の数
+    pub total: usize,
+}
+
+/// [`members`] の時間の上限（ms）。過ぎたら、そこまでに調べた点を描く
+pub const MEMBERS_BUDGET_MS: f64 = 3000.0;
+/// [`members`] が 1 度に調べる点の数（時間の上限はこの区切りごとに見る）
+const MEMBERS_CHUNK: usize = 1 << 14;
+
+/// 台を直積の因子ごとに数え上げる（名前は開く。直積でなければ因子 1 つ）。因子ごとに 4096 個まで
+fn factors(set: &SetE, params: &Params) -> Option<Vec<Vec<Vec<f64>>>> {
+    let mut s = set.clone();
+    for _ in 0..8 {
+        match &s {
+            SetE::Named(n) => s = crate::expand::set_def(n)?,
+            _ => break,
+        }
+    }
+    match &s {
+        SetE::Product(parts) => parts.iter().map(|p| enumerate(p, params)).collect(),
+        other => Some(vec![enumerate(other, params)?]),
+    }
 }

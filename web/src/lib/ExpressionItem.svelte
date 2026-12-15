@@ -217,7 +217,7 @@
     /** 情報の行の ✗ の語を押したとき（その性質の反例の印を出す・もう一度押すと消す。文書 13 の D6） */
     onRelationWitness?: (k: number) => void
     /** 有限集合の関係の見せ方を変えたとき（文書 13 の FN1。undefined は格子の点） */
-    onRelationView?: (view: 'digraph' | undefined) => void
+    onRelationView?: (view: 'digraph' | 'closure' | 'hasse' | undefined) => void
     /** 同値類の行の「類ごとに塗る」を入れる・切るとき（文書 13 の QT0） */
     onClassPaint?: (on: boolean) => void
     /** 「写像か」の ⚙ を変えたとき（文書 13 の RL8。undefined は自動） */
@@ -3855,15 +3855,22 @@
               <select
                 value={item.relation?.view ?? 'dots'}
                 aria-label="有限集合の関係の見せ方"
-                onchange={(e) => onRelationView(e.currentTarget.value === 'digraph' ? 'digraph' : undefined)}
+                onchange={(e) => {
+                  const v = e.currentTarget.value
+                  onRelationView(v === 'digraph' || v === 'closure' || v === 'hasse' ? v : undefined)
+                }}
               >
                 <option value="dots">格子の点</option>
                 <option value="digraph">有向グラフ</option>
+                <option value="closure">有向グラフ＋推移閉包</option>
+                <option value="hasse">ハッセ図</option>
               </select>
             </div>
             <p class="hint">
               台が有限集合 A × A の関係を、格子の点 (a, b) か、要素を円の上に並べて a R b なら a から b へ矢印を引いた図（自分への矢印は小さな輪）で描きます。
-              円は選んだときの表示範囲の中央に並べ、拡大しても文字の大きさは同じです。有向グラフは 24 個まで。✗ の語を押すと、反例の組を矢印の上の丸で示します
+              円は選んだときの表示範囲の中央に並べ、拡大しても文字の大きさは同じです。有向グラフは 24 個まで。✗ の語を押すと、反例の組を矢印の上の丸で示します。
+              推移閉包は、矢印をたどって行ける組のうち足りない矢印を破線で足します。ハッセ図は半順序（反射・反対称・推移）だけで、a &lt; b の間に入る要素が無い組だけを下から上への線で結び、
+              極小元を一番下の段に並べます（128 個まで）
             </p>
           {/if}
           {#if onRelationCounts && flatView && (item.relationCountsAvailable || item.relation?.counts)}

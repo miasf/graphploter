@@ -85,7 +85,7 @@ export interface SavedItem {
    * 関係の判定（文書 13 の RL7。古い保存データには無い。無ければ自動。反例の印は保存しない）と、
    * 「写像か」の色分け（RL8。無ければ自動）・有限集合の見せ方（FN1。無ければ格子の点）
    */
-  relation?: { judge?: 'on' | 'off'; counts?: 'x' | 'y' | 'off'; view?: 'digraph' }
+  relation?: { judge?: 'on' | 'off'; counts?: 'x' | 'y' | 'off'; view?: 'digraph' | 'closure' | 'hasse' }
   /** 同値類の行の「類ごとに塗る」（文書 13 の QT0。古い保存データには無い。無ければ切） */
   classPaint?: boolean
   surfaceModel?: boolean

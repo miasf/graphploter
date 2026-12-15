@@ -245,12 +245,13 @@ export function usesAsRelation(text: string, name: string): boolean {
  * 保存データの関係の設定（判定の judge、「写像か」の色分けの counts（RL8）、有限集合の見せ方 view（FN1）。反例の印は保存しない）。
  * どれも無いか正しくなければ undefined（自動・自動・格子の点）
  */
-export function savedRelation(v: unknown): { judge?: 'on' | 'off'; counts?: 'x' | 'y' | 'off'; view?: 'digraph' } | undefined {
+export function savedRelation(v: unknown): { judge?: 'on' | 'off'; counts?: 'x' | 'y' | 'off'; view?: 'digraph' | 'closure' | 'hasse' } | undefined {
   if (!v || typeof v !== 'object') return undefined
   const o = v as Record<string, unknown>
   const judge = o.judge === 'on' || o.judge === 'off' ? o.judge : undefined
   // 「写像か」の色分け（RL8。無ければ自動）
   const counts = o.counts === 'x' || o.counts === 'y' || o.counts === 'off' ? o.counts : undefined
-  const view = o.view === 'digraph' ? o.view : undefined
+  // 有限集合の見せ方（FN1 の有向グラフ・FN2 の推移閉包とハッセ図）
+  const view = o.view === 'digraph' || o.view === 'closure' || o.view === 'hasse' ? o.view : undefined
   return judge || counts || view ? { ...(judge ? { judge } : {}), ...(counts ? { counts } : {}), ...(view ? { view } : {}) } : undefined
 }
