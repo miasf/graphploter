@@ -117,3 +117,59 @@ fn exponential_series_on_wide_view() {
     assert!(notes.contains("までの和") && notes.contains("表示範囲の外では、まだ収束していないかもしれません"), "{notes}");
     expand::set_view_box([-10.0, 10.0, -10.0, 10.0, -10.0, 10.0]);
 }
+
+// ---- まだ直していない不具合（GitHub の issue の番号つき。直したら `#[ignore]` を外す。文書 19 の EL10 で直す予定） ----
+
+/// 条件収束する交代の積を「Π が ∞ に発散します」と言う（文書 19 の 1.4 で見つけた。2026-12-15）。
+/// $\prod_{k\ge1}\left(1+\frac{(-1)^{k+1}}{k}\right) = 1$（部分積は 2, 1, 4/3, 1, …）、$\prod_{k\ge1}\left(1+\frac{(-1)^{k+1}}{2k-1}\right) = \sqrt2$（Wolfram）。
+/// 項の対数の和の加速が決まらず、発散の判定で見る遠くの 3 点 $k = a + 2^{14}, a + 2^{17}, a + 2^{20}$ が全部同じ偶奇なので、対数が全部正に見える
+#[test]
+#[ignore = "#283: 条件収束する交代の積を発散と言う"]
+fn alternating_conditionally_convergent_products() {
+    for (src, want) in [
+        ("@prod(k,1,∞) (1+(((-1)^(k+1))/(k)))", 1.0),
+        ("@prod(k,1,∞) (1+(((-1)^(k+1))/(2k-1)))", std::f64::consts::SQRT_2),
+        ("@prod(k,2,∞) (1+(-1)^k/k)", 1.0),
+    ] {
+        let v = value(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!((v - want).abs() < 1e-10, "{src}: {v}（正解 {want}）");
+    }
+}
+
+/// f64 で項が 1 に丸まると、項が 1 に近づくと見て、途中までの積を値にする（文書 19 の 1.4 で見つけた。2026-12-15）。
+/// $(1+2^{-k})^{2^k} \to e$ なので積は発散する（Wolfram）が、$k \ge 53$ で $1 + 2^{-k}$ が 1 に丸まり、2.53×10²² を出す
+#[test]
+#[ignore = "#284: 丸めで 1 になる項の積が値を出す"]
+fn terms_rounding_to_one_do_not_converge() {
+    let src = "@prod(k,1,∞) (1+2^(-k))^(2^(k))";
+    match value(src) {
+        Ok(v) => panic!("{src}: 値 {v} を出した（項が e に近づくので発散）"),
+        Err(e) => assert!(e.contains("1 に近づかない"), "{src}: {e}"),
+    }
+}
+
+/// 項を計算してから対数を取るので、$e^{1/k^2}$ の対数 $\frac{1}{k^2}$ が大きな $k$ で下の桁を失い、「Π が収束しないようです」になる
+/// （文書 19 の 1.4 で見つけた。2026-12-15）。$\prod_{k\ge1} e^{1/k^2} = e^{\pi^2/6}$、$\prod_{k\ge1} k^{1/k^2} = e^{-\zeta'(2)}$（Wolfram）
+#[test]
+#[ignore = "#285: 項の対数が桁を失って積が出ない"]
+fn products_of_exponential_terms() {
+    for (src, want) in [
+        ("@prod(k,1,∞) e^(1/k^(2))", 5.180668317897116),
+        ("@prod(k,1,∞) k^(1/k^(2))", 2.553712682748209),
+    ] {
+        let v = value(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!((v - want).abs() < 1e-10 * want, "{src}: {v}（正解 {want}）");
+    }
+}
+
+/// 比べ: 同じ値を対数の和で書いた Σ は今も出る（$\sum_{k\ge1}\frac{1}{k^2} = \frac{\pi^2}{6}$、$\sum_{k\ge1}\frac{\ln k}{k^2} = -\zeta'(2)$）
+#[test]
+fn exponential_terms_as_log_sums() {
+    for (src, want) in [
+        ("@sum(k,1,∞) 1/k^(2)", std::f64::consts::PI * std::f64::consts::PI / 6.0),
+        ("@sum(k,1,∞) ((ln k)/(k^(2)))", 0.9375482543158437),
+    ] {
+        let v = value(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!((v - want).abs() < 1e-10 * want, "{src}: {v}（正解 {want}）");
+    }
+}
