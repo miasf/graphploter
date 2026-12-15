@@ -21,6 +21,8 @@ pub use finite::enumerate;
 pub mod class;
 /// 順序: 上界と上限・極大元と最大元（文書 13 の PO0）
 pub mod order;
+/// 式で解けない写像の値 f(x) を数で解く（文書 13 の RL9）
+pub mod implicit;
 
 /// 関係の片側（左の変数と定義域、右の変数と終域）
 #[derive(Debug, Clone, PartialEq)]

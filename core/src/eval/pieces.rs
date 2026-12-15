@@ -84,6 +84,7 @@ impl Program {
                     Op::CallN(f, args) => Op::CallN(*f, args.iter().map(|&a| at[a]).collect()),
                     Op::Limit(l, args) => Op::Limit(l.clone(), args.iter().map(|&a| at[a]).collect()),
                     Op::Sweep(m, args) => Op::Sweep(m.clone(), args.iter().map(|&a| at[a]).collect()),
+                    Op::Root(m, args) => Op::Root(m.clone(), args.iter().map(|&a| at[a]).collect()),
                 }
             };
             at.push(b.push(new));
@@ -509,6 +510,10 @@ impl Program {
                 Op::Sweep(m, args) => {
                     let a: Option<Vec<usize>> = args.iter().map(|&x| ind(rep[x])).collect();
                     R::Ind(b.push(Op::Sweep(m.clone(), a?)))
+                }
+                Op::Root(m, args) => {
+                    let a: Option<Vec<usize>> = args.iter().map(|&x| ind(rep[x])).collect();
+                    R::Ind(b.push(Op::Root(m.clone(), a?)))
                 }
             };
             rep.push(r);

@@ -103,6 +103,7 @@ fn to_glsl_complex(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(Gls
         match op {
             Op::Limit(..) => return Err("座標を使う極限は GPU の描き方では使えません".into()),
             Op::Sweep(..) => return Err("範囲で動かした最小・最大は GPU の描き方では使えません".into()),
+            Op::Root(..) => return Err(super::glsl::ROOT_ON_GPU.into()),
             Op::Call1(f, _) if !complex_fn1(*f) => return Err(unsupported(*f)),
             Op::Call2(f, _, _) if !complex_fn2(*f) => return Err(unsupported(*f)),
             Op::CallN(f, _) => return Err(unsupported(*f)),
@@ -214,7 +215,7 @@ fn to_glsl_complex(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(Gls
                 need("gc_surd");
                 format!("gc_surd(c{a}, c{b})")
             }
-            Op::Call2(..) | Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) => unreachable!("確かめてある"),
+            Op::Call2(..) | Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => unreachable!("確かめてある"),
         };
         let _ = writeln!(val, "  vec2 c{i} = {e};");
     }
