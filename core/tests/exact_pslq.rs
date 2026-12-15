@@ -101,6 +101,20 @@ fn constant_guesses() {
     assert!(got.contains("\\ln") && got.contains("\\pi^{2}"), "{got}");
 }
 
+/// 1 次分数の形 $\frac{a + b c_0}{c + d c_0}$（文書 19 の D14。今の形で見つからないときだけ試す）
+#[test]
+fn linear_fraction_guesses() {
+    assert_eq!(guess_latex(&value_of("1/(e-1)"), Area::Other).as_deref(), Some("\\frac{1}{e-1}"));
+    let got = guess_latex(&value_of("(3+2π)/(1+π)"), Area::Other).expect("推定が出ない");
+    println!("(3+2π)/(1+π) → {got}");
+    assert!(got.contains("\\pi") && got.starts_with("\\frac"), "{got}");
+    // 近いが違う値は出さない
+    for expr in ["1/(e-1) + 10^(-60)", "(3+2π)/(1+π) - 10^(-80)"] {
+        let g = guess_latex(&value_of(expr), Area::Other);
+        assert!(g.is_none(), "{expr}: 偽の推定 {g:?}");
+    }
+}
+
 /// 近いが違う値（50 桁では関係が成り立つが 100 桁では成り立たない値も）で推定を出さない
 #[test]
 fn close_values_are_not_guessed() {

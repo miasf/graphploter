@@ -655,7 +655,6 @@ fn el4_nested_root_in_x() {
 // ---------------------------------------------------------------- EL5: 入れ子の厳密値
 
 #[test]
-#[ignore = "文書 19 の EL5"]
 fn el5_exact_fixed_points() {
     same_latex("1+((1)/(1+((1)/(1+…))))", "(1+sqrt(5))/2");
     assert_eq!(latex("sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))"), "2");
@@ -665,11 +664,40 @@ fn el5_exact_fixed_points() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL5"]
 fn el5_guessed_values() {
     assert_eq!(guess("sqrt(1+2 sqrt(1+3 sqrt(1+…)))"), "3");
     assert_eq!(guess("((1)/(1+((2)/(2+((3)/(3+…))))))"), r"\frac{1}{e-1}");
     assert_eq!(guess("1+((1^(2))/(2+((3^(2))/(2+((5^(2))/(2+…))))))"), r"\frac{4}{\pi}");
+}
+
+/// 厳密値の道の注（ほかの不動点）
+fn notes_of(src: &str) -> Vec<String> {
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    let r = evaluate(src, &params);
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{src}: {:?}", r.outcome);
+    r.notes
+}
+
+#[test]
+fn el5_other_fixed_points_and_prefix() {
+    // ほかの不動点は注に（方程式で解けたもの・推定の後に符号の変わる所で探したもの）
+    assert_eq!(notes_of("1+((1)/(1+((1)/(1+…))))"), vec![r"もう 1 つの不動点 $\frac{1-\sqrt{5}}{2}$ には、種 $1$ から着かない".to_string()]);
+    assert_eq!(notes_of("sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))"), vec!["もう 1 つの不動点 $4$ には、種 $1$ から着かない".to_string()]);
+    // 余分な根（√(2 + T) = T の −1）は注に出さない
+    assert!(notes_of("sqrt(2+ sqrt(2+…))").is_empty());
+    // 周期の上の段（前置き）: 値は P(根)。注は T の値と式の値
+    assert_eq!(latex("1+sqrt(2+sqrt(2+…))"), "3");
+    same_latex("1+((1)/(2+((1)/(2+…))))", "sqrt(2)");
+    assert_eq!(notes_of("1+((1)/(2+((1)/(2+…))))"), vec![r"もう 1 つの不動点 $T = -1-\sqrt{2}$（式の値は $-\sqrt{2}$）には、種 $0$ から着かない".to_string()]);
+    // 外の式とも組める
+    assert_eq!(latex("2 sqrt(2+ sqrt(2+…))"), "4");
+    // 項の並びは明示の Σ と同じ答え
+    same_latex("1+((1)/(4))+((1)/(9))+…", "@sum(k,1,∞) 1/k^2");
+    // 振動・発散する入れ子は値を出さない
+    for src in ["0.05^(0.05^(0.05^(…)))", "1.5^(1.5^(1.5^(…)))"] {
+        assert!(matches!(exact(src).0, Outcome::NotFound(_)), "{src}");
+    }
 }
 
 // ---------------------------------------------------------------- EL6: 連分数の記法

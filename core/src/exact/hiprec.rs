@@ -113,7 +113,7 @@ pub fn bits_for(digits: u32) -> usize {
     (digits as f64 * std::f64::consts::LOG2_10).ceil() as usize + 16
 }
 
-fn sub(a: &Ball, b: &Ball) -> Ball {
+pub(super) fn sub(a: &Ball, b: &Ball) -> Ball {
     ball::add(a, &ball::neg(b))
 }
 
@@ -131,7 +131,7 @@ fn rat_ball(n: i64, d: u64, p: usize) -> Ball {
 }
 
 /// 整数 `k` のちょうどのボール
-fn int_ball(k: &Int, p: usize) -> Ball {
+pub(super) fn int_ball(k: &Int, p: usize) -> Ball {
     Ball::exact_real(ball::fl_int(k, p.max(k.clone().unsigned_abs().bit_len() + 1)), p)
 }
 
@@ -144,12 +144,12 @@ fn mag_max(a: Mag, b: Mag) -> Mag {
 }
 
 /// max(1, |b|) の上限
-fn scale_of(b: &Ball) -> Mag {
+pub(super) fn scale_of(b: &Ball) -> Mag {
     mag_max(Mag::from_f64(1.0), b.mag())
 }
 
 /// `e ≤ 2^{-bits} · scale` か
-fn small_enough(e: Mag, bits: usize, scale: Mag) -> bool {
+pub(super) fn small_enough(e: Mag, bits: usize, scale: Mag) -> bool {
     !scale.mul(Mag::pow2(-(bits as i64))).lt(&e)
 }
 
@@ -227,13 +227,13 @@ fn value_at(f: &dyn Fn(&Ball) -> Result<Ball, Fail>, x: F, q: usize, p: usize, b
 }
 
 /// 仕事の量: 式の節の数 × 精度の 2 乗に比べた重み（EX5 の予算と同じ単位。ネイティブで 1 秒に約 500 万）
-fn cost(size: usize, p: usize) -> u64 {
+pub(super) fn cost(size: usize, p: usize) -> u64 {
     let w = (p as u64 * p as u64) / 4096;
     size as u64 * w.max(1) / 2 + 1
 }
 
 /// 点 $(h_i, v_i)$ を通る多項式の $h = 0$ での値の表（Neville）。`table[k][i]` は点 $i..=i+k$ を通る $k$ 次式の値
-fn neville_table(h: &[Ball], v: &[Ball], budget: &Budget) -> Result<Vec<Vec<Ball>>, Fail> {
+pub(super) fn neville_table(h: &[Ball], v: &[Ball], budget: &Budget) -> Result<Vec<Vec<Ball>>, Fail> {
     let n = h.len();
     let mut table = vec![v.to_vec()];
     for k in 1..n {
@@ -827,7 +827,7 @@ struct Prog {
 
 /// 式の中の超越関数の重み（節 1 つの何倍か。256 ビットで測った dashu の時間から: exp・sin・cos は 30、ln は 100、
 /// arctan などは 250、根号は 5、整数でない文字のべき（ln と exp）は 130）
-fn heavy_calls(t: &Term, ints: &[String]) -> usize {
+pub(super) fn heavy_calls(t: &Term, ints: &[String]) -> usize {
     let heavy_calls = |t: &Term| heavy_calls(t, ints);
     match t {
         Term::Fn(f, args) => {
@@ -879,6 +879,9 @@ enum Hole {
     Sum { var: String, lo: Prog, hi: Option<Prog>, body: Prog, prod: bool },
     Integral { var: String, lo: EndProg, hi: EndProg, body: Prog },
     Limit { var: String, to: EndProg, side: i32, sequence: bool, body: Prog },
+    /// 入れ子の … の極限 `@seqlim(m, ∞) #nest(…)`（文書 19 の EL5。[`super::nest::limit`]）。
+    /// 文脈は穴 `#T` と番号 `#j`、種は `#j`、前置きは `#T` の式。`mobius` は文脈の 1 次分数の係数 $[a, b, c, d]$（`#j` の式）
+    Nest { step: Prog, seed: Prog, prefix: Option<Prog>, mobius: Option<[Prog; 4]>, progressive: bool },
 }
 
 struct Builder<'a> {
@@ -979,6 +982,11 @@ impl Builder<'_> {
 
     fn hole(&mut self, op: &str, var: &str, args: &[Expr], body: &Expr, scope: &[String]) -> Result<Hole, Fail> {
         use Notation::*;
+        if op == "seqlim" {
+            if let Some(h) = self.nest_hole(var, body, scope)? {
+                return Ok(h);
+            }
+        }
         let mut inner: Vec<String> = scope.to_vec();
         inner.push(var.to_string());
         let kind = super::convert::numeric_notation(op).ok_or_else(|| Fail::Unsupported(format!("記法 {op} は数値で計算できません")))?;
@@ -1015,6 +1023,35 @@ impl Builder<'_> {
             }
             _ => return Err(Fail::Unsupported(format!("記法 {op} の書き方は数値で計算できません"))),
         })
+    }
+
+    /// 入れ子の … を書き直した数列の極限（`@seqlim(m, ∞) #nest(m, 文脈, 種, 前置き, 確かめ)`）。中身が `#nest` でなければ None
+    fn nest_hole(&mut self, var: &str, body: &Expr, scope: &[String]) -> Result<Option<Hole>, Fail> {
+        use crate::nest::{HOLE, INDEX, OP};
+        let Expr::Op { op, args } = body else { return Ok(None) };
+        let [Expr::Var(m), context, seed, prefix, _] = args.as_slice() else { return Ok(None) };
+        if op != OP || m != var {
+            return Ok(None);
+        }
+        self.analytic = true;
+        let with = |names: &[&str]| -> Vec<String> { scope.iter().cloned().chain(names.iter().map(|s| s.to_string())).collect() };
+        self.ints.push(INDEX.into());
+        let step = self.prog(context, &with(&[HOLE, INDEX]));
+        let start = self.prog(seed, &with(&[INDEX]));
+        self.ints.pop();
+        let (step, start) = (step?, start?);
+        let prefix = match prefix {
+            Expr::Var(v) if v == HOLE => None,
+            e => Some(self.prog(e, &with(&[HOLE]))?),
+        };
+        let ints = [INDEX.to_string()];
+        let mobius = if step.holes.is_empty() {
+            super::nest::mobius(&step.term).map(|c| c.map(|term| Prog { weight: term.size() + heavy_calls(&term, &ints), term, holes: Vec::new() }))
+        } else {
+            None
+        };
+        let progressive = context.uses_var(INDEX) || seed.uses_var(INDEX);
+        Ok(Some(Hole::Nest { step, seed: start, prefix, mobius, progressive }))
     }
 }
 
@@ -1116,6 +1153,29 @@ impl Evaluator<'_> {
                     r => r,
                 }
             }
+            Hole::Nest { step, seed, prefix, mobius, progressive } => {
+                use crate::nest::{HOLE, INDEX};
+                let j_ball = |j: i64, q: usize| int_ball(&Int::from(j), q);
+                let step_f = |t: &Ball, j: i64, q: usize| ball::with_values(vec![(HOLE.into(), t.clone()), (INDEX.into(), j_ball(j, q))], || self.value(step, q));
+                let seed_f = |j: i64, q: usize| ball::with_values(vec![(INDEX.into(), j_ball(j, q))], || self.value(seed, q));
+                let prefix_f = |t: &Ball, q: usize| match prefix {
+                    Some(pr) => ball::with_values(vec![(HOLE.into(), t.clone())], || self.value(pr, q)),
+                    None => Ok(t.clone()),
+                };
+                let mobius_f = |j: i64, q: usize| -> Result<[Ball; 4], Fail> {
+                    let Some(m) = mobius else { return Err(Fail::Unsupported("1 次分数ではありません".into())) };
+                    let v = ball::with_values(vec![(INDEX.into(), j_ball(j, q))], || m.iter().map(|c| self.value(c, q)).collect::<Result<Vec<_>, _>>())?;
+                    Ok([v[0].clone(), v[1].clone(), v[2].clone(), v[3].clone()])
+                };
+                let parts = super::nest::Parts {
+                    step: &step_f,
+                    seed: &seed_f,
+                    prefix: &prefix_f,
+                    mobius: mobius.as_ref().map(|_| &mobius_f as &dyn Fn(i64, usize) -> Result<[Ball; 4], Fail>),
+                    progressive: *progressive,
+                };
+                super::nest::limit(&parts, bits, self.budget)
+            }
         }
     }
 }
@@ -1148,7 +1208,7 @@ pub fn evaluate_full(source: &str, params: &Params, digits: u32, budget: &Budget
 }
 
 /// ボールを、誤差の見積もりと信用できる桁にする
-fn hi_value(v: &Ball, p: usize) -> HiValue {
+pub(super) fn hi_value(v: &Ball, p: usize) -> HiValue {
     let scale = scale_of(v);
     let max_digits = (p as f64 * std::f64::consts::LOG10_2).floor();
     let digits = if v.rad.is_zero() { max_digits } else { ((scale.log2() - v.rad.log2()) * std::f64::consts::LOG10_2).floor().clamp(0.0, max_digits) };

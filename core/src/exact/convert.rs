@@ -202,8 +202,8 @@ impl<'a> Converter<'a> {
             Expr::Op { op, args } if matches!(op.as_str(), "grad" | "div" | "rot" | "curl" | "lap") && args.len() == 1 => self.vector_operator(op, &args[0])?,
             // 集合の上の Σ・Π（文書 19 の EL14）
             Expr::Op { op, args } if op == "sumset" || op == "prodset" => self.set_sum_or_prod(op == "sumset", args)?,
-            // 入れ子の … の書き直し（文書 19 の EL3）。厳密値は EL5
-            Expr::Op { op, .. } if op == crate::nest::OP => return Err(Stop::NotFound("入れ子の … の厳密値はまだ求められません".into())),
+            // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（厳密値は `seqlimit_handler` から。EL5）
+            Expr::Op { op, .. } if op == crate::nest::OP => return Err(Stop::NotFound("入れ子の … の厳密値は求められません".into())),
             Expr::Op { op, .. } => return Err(Stop::NotFound(format!("記法 {op} はまだ厳密に計算できません"))),
             other => return Err(Stop::NotFound(format!("この書き方はまだ厳密に計算できません（{}）", short(other)))),
         };
@@ -645,6 +645,10 @@ fn limit_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Re
 
 /// 数列の極限 `@seqlim(n, ∞) 項`。関数の極限があれば数列の極限も同じ（無ければ、数列では分からないので「見つからない」）
 fn seqlimit_handler(c: &mut Converter, var: &str, args: &[Expr], body: &Expr) -> Result<Term, Stop> {
+    // 入れ子の … を書き直したもの（文書 19 の EL5）
+    if let Some(r) = super::nest::seqlimit(c, var, body) {
+        return r;
+    }
     limit_common(c, var, args, body, true)
 }
 
