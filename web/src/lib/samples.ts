@@ -863,6 +863,152 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: '最大公約数 z = gcd(x, y)/3',
         items: [{ latex: 'z=\\frac{\\gcd\\left(x,y\\right)}{3}', options: { color: '#fa7e19', walls: true } }],
       },
+    ],
+  },
+  {
+    // 文書 13 の RL10。二項関係・写像・同値類・順序・凸性（計画 docs/plan-relations.md）。書き方 → 判定 → 図 → 有限集合 → 順序・凸性の順。
+    // 貼り合わせて商にする 3 つ（商 ℝ/ℤ → 円周・商 ℝ²/ℤ² → トーラス・商 メビウスの帯）は、貼り具合 s の 3D の絵が群「位相幾何」の
+    // メビウスの帯・クラインの壺の流れの中にあるので、そちらに置いたまま、ここの「同値類と類ごとの塗り」から案内する
+    field: '式と計算',
+    title: '関係と写像',
+    samples: [
+      {
+        label: '円板の関係 R と逆関係 R⁻¹（(x, y) ∈ R ⇔ (y, x) ∈ R⁻¹。R は (1, 0) を中心とする円板で、R⁻¹ は (0, 1) を中心とする円板）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`R=\left\{\left(x,y\right)\mid\left(x-1\right)^2+y^2\le1\right\}`, options: { color: '#2d70b3', opacity: 0.35 } },
+          { latex: String.raw`R^{-1}`, options: { color: '#c74440', opacity: 0.35 } },
+        ],
+      },
+      {
+        label: '関係 x ≼ y ⇔ x ≤ y（反射・反対称・推移が ✓ で完全も ✓ なので全順序。判定は情報の行）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`x\preceq y\iff x\le y`, options: { color: '#2d70b3', opacity: 0.35 } }],
+      },
+      {
+        label: '関係 x ≺ y ⇔ x < y（非反射・推移。反射律は ✗ で、反例は (a, a)）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`x\prec y\iff x<y`, options: { color: '#388c46', opacity: 0.35 } }],
+      },
+      {
+        label: '関係 |x − y| ≤ 1（反射・対称は ✓、推移律は ✗。「✗」の語を押すと、(a, b)・(b, c) は入るのに (a, c) は入らない例を図に出す）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: String.raw`x\,B\,y\iff\left|x-y\right|\le1`, options: { color: '#c74440', opacity: 0.35 } }],
+      },
+      {
+        label: '同値関係 x ∼ y ⇔ x − y ∈ ℤ と同値類 [a]（a を動かすと類の点が動く。⚙「類ごとに塗る」の縞。類を 1 点に貼ると円周になる → 群「位相幾何」の「商 ℝ/ℤ → 円周」）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: 'a=0.3', param: 'a', options: { slider: { min: 0, max: 1, complex: false, stack: false } } },
+          { latex: String.raw`x\sim y\iff x-y\in\mathbb{Z}`, options: { color: '#aaaaaa' } },
+          { latex: String.raw`\left[a\right]_{\sim}`, options: { color: '#c74440', classPaint: true } },
+        ],
+      },
+      {
+        label: '矢印の書き方の写像 f: ℝ → [0, ∞), x ↦ x² と f(x)（y = f(x − 1) のように関数として使える）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`f\colon\mathbb{R}\to\left[0,\infty\right),\ x\mapsto x^2`, options: { color: '#2d70b3' } },
+          { latex: String.raw`y=f\left(x-1\right)-1`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '「写像か」の色分け（縦線テスト。k: ℝ → [0, 1], x ↦ x² は |x| > 1 で値が無く灰色の帯、円は |x| < 1 で y が 2 つあって赤の帯）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`k\colon\mathbb{R}\to\left[0,1\right],\ x\mapsto x^2`, options: { color: '#2d70b3' } },
+          { latex: String.raw`C=\left\{\left(x,y\right)\in\mathbb{R}\times\mathbb{R}\mid x^2+y^2=1\right\}`, options: { color: '#388c46' } },
+        ],
+      },
+      {
+        label: '式で解けない写像 {(x, y) | x = y³ + y}（どの x にも y がちょうど 1 つ。f(x) は y を数で解く。f(2) = 1）',
+        flat: true,
+        view: { dims: 3, half: 4 },
+        items: [
+          { latex: String.raw`f=\left\{\left(x,y\right)\mid x=y^3+y\right\}`, options: { color: '#2d70b3' } },
+          { latex: String.raw`y=f\left(x\right)+1`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '関係の合成 Q∘P（P で行ってから Q）と P∘Q（順番を替えると別の関係。直線 y = 2x + 2 と y = 2x + 1）',
+        flat: true,
+        view: { dims: 3, half: 4 },
+        items: [
+          { latex: String.raw`P=\left\{\left(x,y\right)\mid y=x+1\right\}`, options: { color: '#aaaaaa' } },
+          { latex: String.raw`Q=\left\{\left(x,y\right)\mid y=2x\right\}`, options: { color: '#aaaaaa' } },
+          { latex: String.raw`Q\circ P`, options: { color: '#2d70b3' } },
+          { latex: String.raw`P\circ Q`, options: { color: '#c74440' } },
+        ],
+      },
+      {
+        label: '像と逆像（h(x) = x²。像 h[X] は [0, 4]、逆像 h⁻¹[Y] は [−2, −1] ∪ [1, 2]。数直線の集合）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`h\left(x\right)=x^2`, options: { color: '#aaaaaa' } },
+          { latex: String.raw`X=\left\{x\mid-1\le x\le2\right\}`, options: { color: '#aaaaaa' } },
+          { latex: String.raw`Y=\left\{y\mid1\le y\le4\right\}`, options: { color: '#aaaaaa' } },
+          { latex: String.raw`h\left[X\right]`, options: { color: '#2d70b3', lineWidth: 5 } },
+          { latex: String.raw`h^{-1}\left[Y\right]`, options: { color: '#c74440', lineWidth: 5 } },
+        ],
+      },
+      {
+        label: '像の重なり（極座標の θ ∈ [0, b]。b が 2π を超えると 2 重に覆い、濃く塗る。b = 4π で全部 2 重）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 2 },
+        items: [
+          { latex: 'b=12.5', param: 'b', options: { slider: { min: 0.1, max: 12.56, complex: false, stack: false } } },
+          { latex: String.raw`\left\{\left(v\cos u,v\sin u\right)\mid0\le v\le1,0\le u\le b\right\}`, options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: '逆関数の枝（sin x を増減の区間に分けて塗り、折り返した破線が各枝の逆関数。[−π/2, π/2] の枝が arcsin x）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`s\left(x\right)=\sin x`, options: { color: '#2d70b3', inverseBranches: true } },
+          { latex: String.raw`y=\arcsin x`, options: { color: '#c74440', lineWidth: 4 } },
+        ],
+      },
+      {
+        label: '整除のハッセ図（A = {1, …, 12}、a ⊑ b ⇔ a ∣ b。半順序で、極小元 1・極大元 7〜12。反例の組は「✗」の語を押すと図に出る）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`D=\left\{1,\dots,12\right\}`, options: { color: '#aaaaaa' } },
+          { latex: String.raw`a\,H\,b\iff\left(a,b\right)\in D\times D\land a\mid b`, options: { color: '#2d70b3', relation: { view: 'hasse' } } },
+        ],
+      },
+      {
+        label: '有限集合の矢印図（E = {1, 2, 3, 4} から G = {0, 1, 2} への m(a) = ⌊a/2⌋。右の 1 に 2 本来るので赤。全射だが単射でない）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`E=\left\{1,2,3,4\right\}`, options: { color: '#aaaaaa' } },
+          { latex: String.raw`G=\left\{0,1,2\right\}`, options: { color: '#aaaaaa', visible: false } },
+          { latex: String.raw`m\colon E\to G,\ a\mapsto\left\lfloor a/2\right\rfloor`, options: { color: '#2d70b3', relation: { view: 'arrows' } } },
+        ],
+      },
+      {
+        label: '成分ごとの順序と上界・上限・極大元（単位円板 W。上界の集合 ub(W)・上限 sup W = (1, 1)・極大元のパレート前線。最大元は無い）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: String.raw`W=\left\{\left(x,y\right)\mid x^2+y^2\le1\right\}`, options: { color: '#2d70b3', opacity: 0.3 } },
+          { latex: String.raw`\operatorname{ub}\left(W\right)`, options: { color: '#388c46', opacity: 0.2 } },
+          { latex: String.raw`\operatorname{maximal}\left(W\right)`, options: { color: '#c74440', lineWidth: 5 } },
+          { latex: String.raw`\sup W`, options: { color: '#6042a6' } },
+        ],
+      },
       {
         // 文書 13 の PO1・D16。⚙「凸か調べる」を入れた状態で開く（1 変数の関数の定義の行と、エピグラフの集合の定義の行）。
         // 名前はほかのサンプルと被りにくい文字にする（同じ名前は全部の式で同じものになる）

@@ -92,4 +92,20 @@ for (const s of linearGroup.samples) {
 }
 // 3×3・2×3・3×2 は 3D、ほかは 2D
 check(linearGroup.samples.map((s) => s.flat), [true, true, true, true, true, true, true, true, true, true, true, false, false, false, true], '2D・3D')
+// 群「関係と写像」（文書 13 の RL10）: 16 個、名前は重ならない。どれも 2D で開き、すべての行が変換できる。
+// ⚙ を入れて開く例（逆関数の枝・ハッセ図・矢印図・類ごとに塗る・凸か調べる）は、見せたいものが最初から出る
+const relGroup = SAMPLE_GROUPS.find((g) => g.title === '関係と写像')
+if (!relGroup) throw new Error('群「関係と写像」が無い')
+check(relGroup.samples.length, 16, '関係と写像の数')
+check(new Set(relGroup.samples.map((s) => s.label)).size, 16, '関係と写像の名前')
+check(relGroup.samples.every((s) => s.flat === true), true, '関係と写像は 2D')
+for (const s of relGroup.samples) for (const si of s.items) check(typeof latexToText(si.latex), 'string', s.label + ' の行')
+const relOptions = relGroup.samples.flatMap((s) => s.items.map((si) => si.options))
+check(relOptions.some((o) => o?.inverseBranches === true), true, '逆関数の枝')
+check(relOptions.map((o) => o?.relation?.view).filter((v) => v !== undefined), ['hasse', 'arrows'], '見せ方')
+check(relOptions.some((o) => o?.classPaint === true), true, '類ごとに塗る')
+check(relOptions.filter((o) => o?.convex === true).length, 2, '凸か調べる')
+// 商の 3 つ（貼り合わせの 3D）は群「位相幾何」に残す
+const topo = SAMPLE_GROUPS.find((g) => g.title === '位相幾何')
+check(topo?.samples.filter((s) => s.label.startsWith('商 ')).length, 3, '商の 3 つ')
 console.log('samples.test.ts ok')
