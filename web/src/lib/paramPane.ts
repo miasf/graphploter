@@ -29,7 +29,7 @@ export function paneNameTop(narrow: boolean): number {
 }
 
 /**
- * 小窓に出せる結果の種類（計算エンジンの種類の文の頭。2.5 の表の PP1・PP4 の道）。PP8 で足す。
+ * 小窓に出せる結果の種類（計算エンジンの種類の文の頭。2.5 の表の PP1・PP4・PP8 の道）。
  * 種類の文は数・名前を含む（「ベクトル場 · 360 本の矢印」「数列の階段図（50 回の反復）」「y = f(x)」）ので、頭の一致で見る
  */
 export const PANE_KINDS: readonly RegExp[] = [
@@ -55,6 +55,11 @@ export const PANE_KINDS: readonly RegExp[] = [
   // 2D の z = f(x, y) の値の塗り分け（PP4。メッシュの塗りで、切り口の位置によらない）。切り口・3 変数の関数の断面の値は、
   // 本体の切り口の位置・傾き・ためた格子に結び付いているので本体
   /^\S+ の値で塗り分け/,
+  // 文書 14 の線形写像の行（PP8）: 2×2 だけ（3×3・2×3・3×2 は 2D 表示では描かず「3D 表示で描きます」。x, y を表示していないときの文も当たらない）。
+  // 部品は動かす前の位置で、画面が鍵の行列を掛ける（小窓の点を動かしている間は鍵だけを作り直す。App.svelte の moveLinearKeys）
+  /^線形写像 x ↦ .+（2×2）$/,
+  // 2 次形式の行（文書 14 の LX10）: 陰関数の曲線・不等式の領域と主軸（線形写像の層。鍵は単位行列）
+  /^2 次形式 · /,
 ]
 
 /** 小窓に出せる種類か（種類がまだ分からない行は出せない: 最初の結果が届いてから決める） */
@@ -92,13 +97,18 @@ function alwaysMain(item: PlotItem, host: PlotItem): boolean {
   return item.id === host.id || !!item.param || item.def !== undefined || item.regionName !== undefined || item.integralOf !== undefined
 }
 
-/** 行の出す場所と、その理由（⚙ の「今は小窓（b, c を使うため）」の 1 行）。小窓を出す点が無ければ本体で、理由は空 */
-export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: readonly string[]): { place: 'pane' | 'main'; why: string } {
+/**
+ * 行の出す場所と、その理由（⚙ の「今は小窓（b, c を使うため）」の 1 行）。小窓を出す点が無ければ本体で、理由は空。
+ * mapIn は、座標系に選んだ線形写像の行（文書 14 の LX5）の出す場所（PP8）。自動なら写像の行に付いていく（鍵の行列は写像の行の画面が持つ）
+ */
+export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: readonly string[], mapIn?: 'pane' | 'main'): { place: 'pane' | 'main'; why: string } {
   if (!host || alwaysMain(item, host)) return { place: 'main', why: '' }
   if (item.kind === undefined) return { place: 'main', why: '今は本体（計算が届いたら決めます）' }
   if (!paneKind(item.kind)) return { place: 'main', why: 'この種類の行は小窓に出せません' }
   if (item.place === 'pane') return { place: 'pane', why: '今は小窓（出す場所で小窓を選んだため）' }
   if (item.place === 'main') return { place: 'main', why: '今は本体（出す場所で本体を選んだため）' }
+  if (mapIn === 'pane') return { place: 'pane', why: '今は小窓（座標系の線形写像の行が小窓にあるため）' }
+  if (mapIn === 'main') return { place: 'main', why: '今は本体（座標系の線形写像の行が本体にあるため）' }
   const used = usesBound(item, bound)
   return used.length > 0
     ? { place: 'pane', why: `今は小窓（${used.join(', ')} を使うため）` }
@@ -106,8 +116,8 @@ export function placeWhy(item: PlotItem, host: PlotItem | undefined, bound: read
 }
 
 /** 行の出す場所（placeWhy の場所だけ） */
-export function placeOf(item: PlotItem, host: PlotItem | undefined, bound: readonly string[]): 'pane' | 'main' {
-  return placeWhy(item, host, bound).place
+export function placeOf(item: PlotItem, host: PlotItem | undefined, bound: readonly string[], mapIn?: 'pane' | 'main'): 'pane' | 'main' {
+  return placeWhy(item, host, bound, mapIn).place
 }
 
 /** 小窓の大きさ（CSS px） */
@@ -149,6 +159,17 @@ export function paneResolution(n: number, min: number): number {
 export function panePressAction(follow: boolean, touch: boolean, hit: boolean): 'fix' | 'follow' | null {
   if (touch || follow) return 'fix'
   return hit ? null : 'follow'
+}
+
+/**
+ * 平面を押した所が、追従 ⇄ 固定の切り替えを止める「式の点」か（panePressAction の hit。#279）。曲線・点・注目する点に当たったときだけ真。
+ * 平面全体を覆う画像の層（脱出時間の図。pick の fractal）と 2D の面（値の塗り分け・メッシュの不等式の領域。注目する点でない面の点 area）は、
+ * どこを押しても当たるので、何も無い所と同じ（例 D のマンデルブロ集合の上でも追従にできる）
+ */
+export function pressHit(r: { fractal?: boolean; poi?: number } | null, area: boolean): boolean {
+  if (!r) return false
+  if (r.poi !== undefined) return true
+  return !r.fractal && !area
 }
 
 /** 小窓の値の札: (a, b) = (1.20, −0.50)。文字 1 つなら r = 3.20。show は文字の見せ方（j1 → j₁ など） */

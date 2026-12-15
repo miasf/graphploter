@@ -1521,6 +1521,41 @@ pub fn eval_range(source: &str, param_names: &str, param_values: &[f64]) -> Resu
     Ok(v)
 }
 
+/// 線形写像の行 `@linear(…)` の鍵だけを今のパラメータで作り直す（文書 18 の PP8）。小窓の点を追従・ドラッグで動かしている間、
+/// 画面のスレッドで呼び、部品は前の返事のまま鍵だけを替える（行の計算を頼まない）。定義は [`definitions`] で先に渡す。
+/// 戻り値は [鍵の数 m, 鍵（[`MeshResult::linear_keys`] と同じ並び）の m 個, 道の数 t, 回転として動かす道の数（`linear_turns`）の t 個,
+/// 潰れる s の数 c, 潰れる s（`linear_collapse`）の c 個]
+#[wasm_bindgen]
+pub fn linear_keys_now(source: &str, param_names: &str, param_values: &[f64], staged: bool) -> Result<Vec<f64>, JsError> {
+    let names: Vec<&str> = param_names.split(',').filter(|s| !s.is_empty()).collect();
+    if param_values.len() != names.len() * 2 {
+        return Err(JsError::new("内部エラー: パラメータの数が違います"));
+    }
+    let consts: eval::Params = names
+        .iter()
+        .enumerate()
+        .map(|(k, n)| (n.to_string(), num_complex::Complex64::new(param_values[2 * k], param_values[2 * k + 1])))
+        .collect();
+    let _defs = take_definitions(&consts);
+    linear_keys_of(source, &consts, staged).map_err(|e| JsError::new(&e))
+}
+
+/// [`linear_keys_now`] の中身（テストから呼ぶ。定義は入れてあるものを使う）
+#[doc(hidden)]
+pub fn linear_keys_of(source: &str, params: &eval::Params, staged: bool) -> Result<Vec<f64>, String> {
+    let map = equation::linear_map_of(source, params, staged)?;
+    let a = linear_map::analyze(&linear_map::product(&map));
+    let keys = linear_map::flat_keys(&map);
+    let turns = linear_map::flat_turns(&map);
+    let collapse = linear_map::collapse_for(&map, &a);
+    let mut out = Vec::with_capacity(3 + keys.len() + turns.len() + collapse.len());
+    for part in [keys, turns, collapse] {
+        out.push(part.len() as f64);
+        out.extend(part);
+    }
+    Ok(out)
+}
+
 // ---- 押した点を式の上へ戻す・ドラッグの取っ手（文書 6 の N4）----
 
 thread_local! {

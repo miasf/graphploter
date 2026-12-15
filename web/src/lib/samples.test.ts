@@ -57,11 +57,11 @@ check(made.filter((s) => !solid.includes(s)).every((s) => s.flat === true), true
 check(solid.some((s) => s.items.some((si) => si.options?.fractal?.paint3d !== undefined)), true, '3D を配色で塗る')
 // 点の群の ▶ を届いてから始める例は、見せ方「動き」の行を持つ
 check(made.filter((s) => s.playIterate).every((s) => s.items.some((si) => si.options?.fractal?.motion === true)), true, '動きの ▶')
-// 群「パラメータの平面」（文書 18 の PP7）: 4 つ、どれも 2D。点の行（pane.on）を 1 つ持ち、範囲の欄は 4 つ、行は全部変換できる。小窓の行は place で書く
+// 群「パラメータの平面」（文書 18 の PP7・PP8）: 5 つ、どれも 2D。点の行（pane.on）を 1 つ持ち、範囲の欄は 4 つ、行は全部変換できる。小窓の行は place で書く
 const plane = SAMPLE_GROUPS.find((g) => g.title === 'パラメータの平面')
 if (!plane) throw new Error('群「パラメータの平面」が無い')
-check(plane.samples.length, 4, 'パラメータの平面の数')
-check(new Set(plane.samples.map((s) => s.label)).size, 4, 'パラメータの平面の名前')
+check(plane.samples.length, 5, 'パラメータの平面の数')
+check(new Set(plane.samples.map((s) => s.label)).size, 5, 'パラメータの平面の名前')
 check(plane.samples.every((s) => s.flat === true), true, '2D')
 for (const s of plane.samples) {
   const pts = s.items.filter((si) => si.options?.pane?.on)
@@ -74,6 +74,10 @@ for (const s of plane.samples) {
 }
 // 2D 表示で r=3.2 は極座標の円になるので、ロジスティック写像の例は r を使わない
 check(plane.samples[1].items.some((si) => /\br\b/.test(si.latex)), false, 'r を使わない')
+// PP8: 行列の成分の平面。小窓の行は線形写像の行（@linear）で、行列の成分に点の文字 a・b を使う
+const matrixPlane = plane.samples[4].items.filter((si) => si.options?.place === 'pane').map((si) => latexToText(si.latex))
+check(matrixPlane.length, 1, '行列の成分の平面の小窓の行')
+check(/^@linear\(.*\ba\b.*\bb\b.*\)$/.test(matrixPlane[0]), true, '小窓の行は a・b を成分に持つ線形写像の行')
 // 群「線形写像」（文書 14 の LX8）: 15 個。名前は重ならず、どれも線形写像の行（@linear）か 2 次形式の行（LX10。{vec_x} ^(T)…{vec_x}）を持つ。
 // ▶ の付く例は play か playLinear。写す式（mapRow）は線形写像の行を指す
 const linearGroup = SAMPLE_GROUPS.find((g) => g.title === '線形写像')

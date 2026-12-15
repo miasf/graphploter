@@ -2,7 +2,7 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
+import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, linear_keys_now, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
@@ -317,5 +317,30 @@ export function deepFormat(s: string, wm: number, we: number, extra: number): st
     return deep_format(s, wm, we, extra) || s
   } catch {
     return s
+  }
+}
+
+/**
+ * 線形写像の行（文書 14）の鍵だけを今のパラメータで作り直す（文書 18 の PP8。小窓の点を動かしている間、行の計算を頼まずに鍵を替える）。
+ * source は計算エンジンの式（`@linear(…)`）、defs はほかの行の定義（行列の名前）、staged は「順に写す」。
+ * 結果: 鍵の並び（計算エンジンの linear_keys と同じ）・回転として動かす道の数（linear_turns）・潰れる s（linear_collapse）。
+ * WASM の準備がまだ・読めなければ null（呼んだ側が計算を頼む）
+ */
+export function linearKeysNow(source: string, params: Record<string, ParamValue>, defs: string, staged: boolean): { keys: Float64Array; turns: Float64Array; collapse: number[] } | null {
+  if (!ready(() => {})) return null
+  try {
+    definitions(defs)
+    const raw = linear_keys_now(source, Object.keys(params).join(','), new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im])), staged)
+    const parts: Float64Array[] = []
+    let k = 0
+    for (let j = 0; j < 3; j++) {
+      const n = raw[k]
+      if (!(n >= 0) || k + 1 + n > raw.length) return null
+      parts.push(raw.slice(k + 1, k + 1 + n))
+      k += 1 + n
+    }
+    return { keys: parts[0], turns: parts[1], collapse: Array.from(parts[2]) }
+  } catch {
+    return null
   }
 }

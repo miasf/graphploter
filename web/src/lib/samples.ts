@@ -3183,6 +3183,20 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
           { latex: '\\operatorname{escape}\\left(u_0,300\\right)', options: { color: '#c74440', place: 'pane' } },
         ],
       },
+      // 文書 14 の線形写像の行を小窓に（PP8）。行列は直に書く（定義の名前 A は群「線形写像」のサンプルとぶつかるため。#280）
+      {
+        label: '行列 (1 a; b 1) の成分の平面: 点 (a, b) を動かすと小窓の格子の写り方が変わる（曲線 ab = 1 の上で det = 1 − ab = 0 に潰れ、その向こうで裏返る）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 3, xy: [-3, 3, -3, 3] },
+        items: [
+          { latex: 'a=0.5', param: 'a', options: { slider: { min: -3, max: 3, complex: false, stack: false } } },
+          { latex: 'b=-0.5', param: 'b', options: { slider: { min: -3, max: 3, complex: false, stack: false } } },
+          { latex: '\\left(a,b\\right)', options: { color: '#c74440', lineWidth: 4, pane: { on: true, range: ['-3', '3', '-2.25', '2.25'], size: 'm' } } },
+          { latex: 'xy=1', options: { color: '#888888', lineWidth: 1.5, place: 'main' } },
+          { latex: String.raw`\vec{x}\mapsto\begin{pmatrix}1 & a\\ b & 1\end{pmatrix}\vec{x}`, options: { color: '#2d70b3', place: 'pane' } },
+        ],
+      },
     ],
   },
 ]

@@ -13,7 +13,7 @@
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
-  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
+  import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, linearKeysNow, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
   import { evalValueOff } from './lib/valueClient'
   import { complexText, contourDrawing, partialText } from './lib/contourView'
@@ -2848,6 +2848,12 @@
       coarseItems.add(item.id)
       return
     }
+    // 小窓の線形写像の行（文書 18 の PP8）: スライダー・点を動かしている間は計算を頼まず、鍵だけを画面のスレッドで作り直して掛ける。
+    // 部品・止まった文は止まってから（refine が coarseItems の行を頼み直す）
+    if (ctx && shapeChanging() && moveLinearKeys(item, ctx.viewer)) {
+      coarseItems.add(item.id)
+      return
+    }
     // スライダーの値の条件の行（ab > 1）: 図形は描かず、説明だけ出す
     item.condition = isCondition(item)
     if (item.condition) {
@@ -3358,6 +3364,12 @@
     }
     // 線形写像の行（LX5）: 座標系の一覧の名前と鍵を覚え、この行を選んだ式に鍵を渡す（写される式は計算し直さない）
     if (!res.mesh.transformOnly) noteLinearRow(item, source, res.mesh.linear)
+    // 鍵だけを作り直せる元（文書 18 の PP8。同じ式・定義・「順に写す」のときだけ moveLinearKeys が使う）
+    if (!res.mesh.transformOnly) {
+      if (res.mesh.linear) linearBase.set(item.id, linearSig(source, req.definitions ?? '', req.linear?.staged ?? false))
+      else linearBase.delete(item.id)
+      if (item.linearLoose) item.linearLoose = undefined
+    }
     // 動かし方（LX9）の選べるか・理由・文のために、鍵と行列の名前を覚える
     // 段のある式（LX7）は因子の名前も（文と理由を段の名前で書く）
     if (res.mesh.linear) item.linearTurn = { keys: res.mesh.linear.keys, label: linearLabel(res.mesh.linear.texts), names: res.mesh.linear.stages }
@@ -5803,9 +5815,17 @@
 
   /** 行の今の出す場所（小窓をまだ作っていない・作れなかった間は本体） */
   function placeNow(item: PlotItem): Place {
-    if (placeOf(item, paneHostItem, paneBound) !== 'pane') return 'main'
+    if (placeOf(item, paneHostItem, paneBound, mapPlace(item)) !== 'pane') return 'main'
     if (!flat) return 'off'
     return paneCtx ? 'pane' : 'main'
+  }
+  /**
+   * 座標系に選んだ線形写像の行（文書 14 の LX5）の出す場所（PP8。写される式は自動なら写像の行に付いていく）。
+   * 線形写像の行を選んでいなければ undefined（写像の行の出す場所は、写像の行が座標系を選べないので 1 段だけ）
+   */
+  function mapPlace(item: PlotItem): 'pane' | 'main' | undefined {
+    const m = mapOf(item)
+    return m?.linearLabel ? placeOf(m, paneHostItem, paneBound) : undefined
   }
   /** 行の出す場所を今のものにする。変わったら、元の Viewer から消す（選んだ行なら注目する点の選びも外す） */
   function movePlace(item: PlotItem): Place {
@@ -6043,7 +6063,7 @@
     else if (host && host.id !== item.id) note = '小窓は 1 つだけです（上の行の点で動かしています）'
     else if (!flat) note = '2D 表示で小窓を出します'
     else {
-      const n = items.filter((it) => it.visible && placeOf(it, host, paneBound) === 'pane').length
+      const n = items.filter((it) => it.visible && placeOf(it, host, paneBound, mapPlace(it)) === 'pane').length
       // 点の操作の案内（PP2）: マウスは追従 ⇄ 固定、指（ホバーが無い）は押した所へ
       const how = !paneCanHover ? '平面を押すと点がそこへ動きます' : paneFollow ? '追従中。押すと固定' : '何も無い所を押すと追従'
       note = n > 0 ? `${names} を使う ${n} 行を小窓に出しています（${how}）` : `${names} を使う行がまだありません`
@@ -6067,7 +6087,7 @@
   function panePlaceOf(item: PlotItem): { choice: 'auto' | 'pane' | 'main'; why: string } | undefined {
     const host = paneHostItem
     if (!host || item.id === host.id || item.param || item.def !== undefined || isAux(item) || item.latex.trim() === '') return undefined
-    const w = placeWhy(item, host, paneBound)
+    const w = placeWhy(item, host, paneBound, mapPlace(item))
     // 3D 表示では小窓を作らないので、小窓の行は描いていない（D11）
     return { choice: item.place ?? 'auto', why: w.place === 'pane' && !flat ? '今は描いていません（2D 表示で小窓に出ます）' : w.why }
   }
@@ -7321,6 +7341,42 @@
     const label = linearCoordLabel(source) ?? '線形写像: x ↦ A x'
     if (item.linearLabel !== label) item.linearLabel = label
     for (const it of items) if (it.mapCoord === item.id && linearMapped.has(it.id)) viewerFor(it.id)?.setLinearKeys(it.id, mappedLinearKeys(item))
+  }
+
+  /** 線形写像の行の、最後の返事の式・定義・「順に写す」（式の id → linearSig。文書 18 の PP8 の moveLinearKeys が、同じときだけ鍵を作り直す） */
+  const linearBase = new Map<number, string>()
+  const linearSig = (source: string, defs: string, staged: boolean) => `${staged ? 1 : 0}\u0000${defs}\u0000${source}`
+  /**
+   * 小窓の線形写像の行の鍵だけを今のパラメータで作り直し、画面の層と、この行を座標系にした式に渡す（文書 18 の PP8。計算を頼まない）。
+   * 部品（格子・単位正方形など）は前の返事のままで、行列で決まる部品（固有ベクトル・核と像）は返事が来るまで出さない（LinearLayer.setKeys）。
+   * 式の下の動く 1 行（det K(s)）は新しい鍵から、止まった文は前のまま薄く（linearLoose）。
+   * 作り直せない（式・定義・「順に写す」・段の数が前の返事と違う・WASM の準備がまだ・層が無い）なら false（呼んだ側が計算を頼む）
+   */
+  function moveLinearKeys(item: PlotItem, target: Viewer): boolean {
+    const base = linearKeysOf.get(item.id)
+    const sig = linearBase.get(item.id)
+    if (!base || sig === undefined) return false
+    let source: string
+    try {
+      source = latexToText(item.latex)
+    } catch {
+      return false
+    }
+    const defs = currentDefinitions(item)
+    const staged = stagedOn(item.linear)
+    if (linearSig(source, defs, staged) !== sig) return false
+    const now = linearKeysNow(source, currentParams(), defs, staged)
+    if (!now || now.keys[0] !== base.n || now.keys[1] !== base.k) return false
+    const keys: LinearKeys = { ...base, m: now.keys.slice(2), turns: now.turns }
+    if (!target.moveLinearKeys(item.id, keys)) return false
+    // 前に頼んだ返事（前の値）は捨てる
+    latest.set(item.id, (latest.get(item.id) ?? 0) + 1)
+    linearKeysOf.set(item.id, keys)
+    if (item.linearTurn) item.linearTurn = { ...item.linearTurn, keys }
+    item.linearDet = { collapse: now.collapse, final: '' }
+    item.linearLoose = true
+    for (const it of items) if (it.mapCoord === item.id && linearMapped.has(it.id)) viewerFor(it.id)?.setLinearKeys(it.id, mappedLinearKeys(item))
+    return true
   }
 
   /** 写される式に渡す鍵（行の動かし方 item.linear.path を入れたもの。LX9 の申し送り・LX2）。同じ鍵と動かし方なら同じ物を返す（Viewer が掛け直さない） */

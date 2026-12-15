@@ -21,6 +21,9 @@ export interface LinearStyle {
 }
 
 type Part = LinearData['parts'][number]
+
+/** 行列で決まる部品の役（鍵だけを替えた間は出さない。setKeys） */
+const LOOSE_ROLES = (1 << ROLE.eigen) | (1 << ROLE.singular) | (1 << ROLE.kernel) | (1 << ROLE.image)
 type Item = { part: Part; obj: LineSegments2 | THREE.Mesh | THREE.Points; src: Float32Array; out: Float32Array }
 
 /** 点（基底の先）の丸の画像（1 つだけ作って使い回す） */
@@ -131,6 +134,19 @@ export class LinearLayer {
     for (const { obj } of this.items) if (obj instanceof LineSegments2) obj.material.resolution.set(w, h)
   }
 
+  /**
+   * 鍵だけを替える（文書 18 の PP8: 小窓の点を動かしている間、行列の成分のスライダーで計算エンジンに頼まない）。部品は前の行列のときのままなので、
+   * 行列で決まる部品（固有ベクトル・特異値の軸・核と像）は、次に計算エンジンの返事で層を作り直すまで出さない（前の行列の線が残らないように）
+   */
+  setKeys(keys: Keys) {
+    this.data = { ...this.data, keys: { ...keys, size: keys.size ?? this.data.keys.size } }
+    this.loose = true
+    this.applyStyle()
+    if (!Number.isNaN(this.s)) this.update(this.s)
+  }
+  /** 鍵だけを替えた後か（setKeys。行列で決まる部品を出さない） */
+  private loose = false
+
   private applyStyle() {
     const st = this.style
     const base = new THREE.Color(st.color)
@@ -143,7 +159,7 @@ export class LinearLayer {
     // 像が平面（3D。LX6）のときは、先の部品（多角形の縁）だけ太く、中の線は細く
     const imageMain = this.items.find((it) => it.part.role === ROLE.image)?.part
     for (const { part, obj } of this.items) {
-      obj.visible = st.visible && (this.hidden & (1 << part.role)) === 0
+      obj.visible = st.visible && (this.hidden & (1 << part.role)) === 0 && !(this.loose && LOOSE_ROLES & (1 << part.role))
       const basis = part.role >= ROLE.basis1 && part.role <= ROLE.basis3
       const fixed = ROLE_COLORS[part.role] // 固有ベクトル・特異値の軸の決まった色（LX3）
       const rank = part.role === ROLE.kernel || part.role === ROLE.image
