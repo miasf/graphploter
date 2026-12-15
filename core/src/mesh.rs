@@ -8362,10 +8362,27 @@ fn curve_nd_ts(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: us
     curve_nd_ts_passes(eval, d, t, n, tol, CURVE_PASSES)
 }
 
+thread_local! {
+    /// 曲線を細かくする時間の目安（ミリ秒。過ぎたら次の回をしない。[`with_curve_ms`] の中だけ有限）
+    static CURVE_MS: std::cell::Cell<f64> = const { std::cell::Cell::new(f64::INFINITY) };
+}
+
+/// `f` の間、曲線を細かくする回を、始めてから `ms` ミリ秒を過ぎたら止める（[`set_fixed_timing`] の間は止めない）。
+/// 座標を含む ∞ の積の曲線（1 点ごとに項の対数の和を求める。1 点 0.1〜0.3 ms）で、表示の外へ急に伸びる所
+/// （1/(1 − x^k) の x → 1、1/Γ(x) の x < −8）を 14 回細かくすると 11 万点・20 秒かかるので（文書 19 の EL11）
+pub(crate) fn with_curve_ms<T>(ms: f64, f: impl FnOnce() -> T) -> T {
+    let before = CURVE_MS.with(|c| c.replace(ms));
+    let out = f();
+    CURVE_MS.with(|c| c.set(before));
+    out
+}
+
 /// [`curve_nd_ts`] で、細かくする回数の上限を `passes` にしたもの
 fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64), n: usize, tol: f64, passes: usize) -> (Vec<f64>, Vec<f64>) {
     const MAX_POINTS: usize = 200_000;
     let split = |flat: Vec<f64>| -> Vec<Vec<f64>> { flat.chunks_exact(d).map(|c| c.to_vec()).collect() };
+    let budget = CURVE_MS.with(|c| c.get());
+    let start = crate::timing::now_ms();
 
     let mut ts = curve_grid(t, n);
     let mut ps = split(eval(&ts));
@@ -8373,6 +8390,9 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
     let mut todo = vec![true; ts.len() - 1];
 
     for _ in 0..passes {
+        if budget.is_finite() && !fixed_timing() && crate::timing::now_ms() - start > budget {
+            break;
+        }
         // 分け直す候補の区間の中点をまとめて計算する
         let cand: Vec<usize> =
             (0..todo.len()).filter(|&k| todo[k] && (finite(&ps[k]) || finite(&ps[k + 1]))).collect();

@@ -999,6 +999,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const reading = r.ellipsis_reading
     const rewritten = reading ? ellipsis_rewritten() : ''
     const nestStageAvailable = r.nest_stage_available
+    const stageSeries = r.stage_series
     const geodesic = r.take_geodesic()
     const geodesicVars = r.geodesic_vars
     const target = g.take_target()
@@ -1253,6 +1254,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(reading ? { reading } : {}),
       ...(rewritten ? { rewritten } : {}),
       ...(nestStageAvailable ? { nestStageAvailable } : {}),
+      ...(stageSeries ? { stageSeries } : {}),
       ...(ifsShadeOf.has(itemId) ? { ifsShade: ifsShadeOf.get(itemId)!.slice() } : {}),
       ...originOf(g),
       ...(geodesic.length > 0 ? { geodesic } : {}),

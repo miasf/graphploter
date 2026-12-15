@@ -720,6 +720,8 @@ export interface PlotItem extends PlotStyle {
   nestStage?: number
   /** 最後の結果が座標を使う入れ子の … の行だったか（⚙ に段 m を出す。保存しない） */
   nestStageAvailable?: boolean
+  /** 最後の結果の段 m が、座標を含む ∞ の Σ・Π の m 項の部分和・部分積だったか（⚙ の段 m の説明を変える。文書 19 の D28。保存しない） */
+  stageSeries?: boolean
   /** 2D の領域の行で、内部・境界・外部を塗り分けるか（文書 11 の PT0・D11。無ければしない） */
   setPaint?: boolean
   /** 最後の結果の、集合の境界の数（MeshData.setInfo。[[`setText`]] で文にする。2D の領域でなければ無し。保存しない） */
@@ -1266,8 +1268,10 @@ export interface MeshData {
   reading?: string
   /** 読み方を、行をまるごと置き換える明示の書き方（LaTeX。複数行は改行で区切る。文書 19 の EL9）。無ければ省略 */
   rewritten?: string
-  /** 座標を使う入れ子の … の行か（式の ⚙ に「段 m」を出す。文書 19 の EL4・D13） */
+  /** 座標を使う入れ子の … の行か、座標を含む ∞ の Σ・Π の行か（式の ⚙ に「段 m」を出す。文書 19 の EL4・D13・D28） */
   nestStageAvailable?: boolean
+  /** 段 m が、座標を含む ∞ の Σ・Π の m 項の部分和・部分積か（計算エンジンの stage_series。文書 19 の D28） */
+  stageSeries?: boolean
   /** IFS の点ごとの色の位置（0〜1。点の並びと同じ順。文書 3 の F8。計算エンジンの ifs_shades） */
   ifsShade?: Float32Array
   /** 2D 表示で結び目の図にできる行か（式の ⚙ に「結び目の図」を出す。文書 1 の U4） */

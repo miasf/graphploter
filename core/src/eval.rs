@@ -1144,6 +1144,11 @@ impl Program {
         self.code.ops.iter().any(|op| matches!(op, Op::Limit(l, _) if l.is_nest()))
     }
 
+    /// 座標を含む ∞ の積の命令（文書 19 の EL11）を含むか（説明を積の言い方にする）
+    pub fn pointwise_product(&self) -> bool {
+        self.code.ops.iter().any(|op| matches!(op, Op::Limit(l, _) if l.is_product()))
+    }
+
     /// 入れ子の … の点ごとの極限の命令の鍵（[`Program::pointwise_nest`]。命令ごとの鍵をつないだもの）
     pub fn pointwise_nest_key(&self) -> String {
         let keys: Vec<&str> = self.code.ops.iter().filter_map(|op| if let Op::Limit(l, _) = op { l.is_nest().then(|| l.nest_key()) } else { None }).collect();
@@ -1557,6 +1562,16 @@ impl Compiler<'_> {
                     _ => None,
                 };
                 let limit = crate::pointwise::PointwiseLimit::new_nest(nest, target, stage, key);
+                return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
+            }
+            // 座標を含む ∞ の積（文書 19 の EL11。`expand.rs` の `pointwise_prod`）: 項と項の対数の式を、座標の後ろに添字を並べた式にする
+            if op == crate::product::OP {
+                let Some((a, term, log)) = crate::product::read_node(args) else { return Err("内部エラー: ∞ の積の形".into()) };
+                let with: Vec<&str> = coords.iter().copied().chain([fresh.as_str()]).collect();
+                let value = Program::compile_with(term, &with, self.params)?;
+                let log = crate::product::compile_log(&log, &with, self.params);
+                let product = crate::product::PointProduct::new(a, value, log, term.clone(), &fresh, &coords, self.params);
+                let limit = crate::pointwise::PointwiseLimit::new_product(product, target);
                 return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
             }
         }
