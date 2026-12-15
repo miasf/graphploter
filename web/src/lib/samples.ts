@@ -251,21 +251,33 @@ function edgeDiagram(edges: [DiagramEdge, DiagramEdge, DiagramEdge, DiagramEdge]
 }
 
 /** 正方形 → 円柱 → トーラス（半径 0.8 の管を、半径 1.6 の円に曲げる） */
-function gluedTorus(): string {
-  const phi = '\\left(v-\\pi\\right)'
-  const t = '\\left(u-\\pi\\right)'
+function gluedTorus(uu = 'u', vv = 'v'): string {
+  const phi = `\\left(${vv}-\\pi\\right)`
+  const t = `\\left(${uu}-\\pi\\right)`
   const radial = rollX('0.8', K1, phi)
   const [x, y] = bend('1.6', K2, t, radial, S2)
   return tuple(x, y, rollZ('0.8', K1, phi, S1))
 }
 
 /** 正方形の帯 → メビウスの帯（幅 v は −0.7〜0.7。曲げながら、半回転ねじる） */
-function gluedMoebius(): string {
-  const t = '\\left(u-\\pi\\right)'
+function gluedMoebius(uu = 'u', vv = 'v'): string {
+  const t = `\\left(${uu}-\\pi\\right)`
   const tw = `\\frac{s${t}}{2}`
-  const [x, y] = bend('1.5', K, t, `v\\cos${paren(tw)}`, 's')
-  return tuple(x, y, `v\\sin${paren(tw)}`)
+  const [x, y] = bend('1.5', K, t, `${paren(vv)}\\cos${paren(tw)}`, 's')
+  return tuple(x, y, `${paren(vv)}\\sin${paren(tw)}`)
 }
+
+/**
+ * 区間 [0, 1] → 円周（文書 13 の QT1）: 長さ 1 の線分を、周の長さ 1（半径 1/2π）の円に巻く。tt は [0, 1] の位置、s = 0 で平ら、s = 1 で円（中心 (0.5, 0.45)）
+ */
+function glueInterval(tt: string): string {
+  const phi = `2\\pi\\left(${tt}-0.5\\right)`
+  const r = '\\frac{1}{2\\pi}'
+  return tuple(`0.5+${rollX(r, K, phi)}`, `0.45+${rollZ(r, K, phi, 's')}`)
+}
+
+/** 点の行（類の代表・貼り合わせで 1 点になる点）の見た目 */
+const classPoint = (latex: string, color: string): SampleItem => ({ latex, options: { color } })
 
 /** 正方形 → 円柱 → クラインの壺（4 次元。曲げながら、管の断面を 4 つ目の座標 w の向きへ半回転） */
 function gluedKlein4(): string {
@@ -2436,6 +2448,50 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         items: [
           SLIDER_S,
           { latex: gluedMoebius(), options: surfaceStyle('#1a9ea0', { u: TWO_PI, v: ['-0.7', '0.7'] }) },
+          ...edgeDiagram([{ letter: 'a' }, {}, { letter: 'a', dir: -1 }, {}]),
+        ],
+        view: { dims: 3, half: 5 },
+      },
+      {
+        label: '商 ℝ/ℤ → 円周（x − y ∈ ℤ の類の縞。区間 [0, 1] の両端 0 ~ 1 を貼ると円。類を 1 点に潰す = 貼り合わせる。s で貼る）',
+        play: 's',
+        openFolder: true,
+        flat: true,
+        items: [
+          SLIDER_S,
+          { latex: 'a=0.3', param: 'a', options: { slider: { min: 0, max: 1, complex: false, stack: false } } },
+          { latex: 'x\\sim y\\iff x-y\\in\\mathbb{Z}', options: { color: '#aaaaaa' } },
+          { latex: '\\left[a\\right]_{\\sim}', options: { color: '#c74440', classPaint: true } },
+          { latex: glueInterval('t'), options: { color: '#6042a6', lineWidth: 4, ranges: { t: ['0', '1'] } } },
+          classPoint(glueInterval('0'), '#c74440'),
+          classPoint(glueInterval('1'), '#c74440'),
+        ],
+        view: { dims: 3, half: 2 },
+      },
+      {
+        label: '商 ℝ²/ℤ² → トーラス（(x, y) ~ (u, v) ⇔ x − u ∈ ℤ かつ y − v ∈ ℤ。左右の辺の点 2 つが同じ類で、貼ると 1 点。s で筒からトーラスへ）',
+        play: 's',
+        openFolder: true,
+        items: [
+          SLIDER_S,
+          { latex: 'b=1.5', param: 'b', options: { slider: { min: 0, max: 6.28, complex: false, stack: false } } },
+          { latex: gluedTorus(), options: surfaceStyle('#6042a6', { u: TWO_PI, v: TWO_PI }) },
+          classPoint(gluedTorus('0', 'b'), '#c74440'),
+          classPoint(gluedTorus('2\\pi', 'b'), '#c74440'),
+          ...edgeDiagram([{ letter: 'a' }, { letter: 'b' }, { letter: 'a' }, { letter: 'b' }]),
+        ],
+        view: { dims: 3, half: 5 },
+      },
+      {
+        label: '商 メビウスの帯（(x, y) ~ (x + 1, −y)。帯の左右の辺の点 (0, b) と (1, −b) が同じ類で、半回転ねじって貼ると 1 点）',
+        play: 's',
+        openFolder: true,
+        items: [
+          SLIDER_S,
+          { latex: 'b=0.5', param: 'b', options: { slider: { min: -0.7, max: 0.7, complex: false, stack: false } } },
+          { latex: gluedMoebius(), options: surfaceStyle('#1a9ea0', { u: TWO_PI, v: ['-0.7', '0.7'] }) },
+          classPoint(gluedMoebius('0', 'b'), '#c74440'),
+          classPoint(gluedMoebius('2\\pi', '-b'), '#c74440'),
           ...edgeDiagram([{ letter: 'a' }, {}, { letter: 'a', dir: -1 }, {}]),
         ],
         view: { dims: 3, half: 5 },
