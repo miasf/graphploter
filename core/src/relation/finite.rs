@@ -381,7 +381,7 @@ pub fn judge(r: &Relation, params: &Params) -> Option<Report> {
             verdicts[k] = a.verdict();
         }
     }
-    Some(Report { carrier: 2, range: range(&left), right_range: range(&right), samples: nl, planned: nl, pairs: nl * nr, verdicts })
+    Some(Report { carrier: 2, range: range(&left), right_range: range(&right), samples: nl, planned: nl, pairs: nl * nr, verdicts, rejected: Vec::new() })
 }
 
 /// 台が有限集合の集合の定義 `⦃(a, b) ∣ ((a, b) ∈ A × A) ∧ 条件⦄`（点が違う変数 2 つか 3 つの組）の、関係に入る点（FN0 の「描く」）。
