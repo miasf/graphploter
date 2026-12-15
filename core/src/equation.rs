@@ -1121,6 +1121,10 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     if let Some(p) = class_line(source, params, space)? {
         return Ok(p);
     }
+    // 順序の行 ub(S)・maximal(S)・sup S など（文書 13 の PO0）
+    if let Some(p) = order_line(source, params, space)? {
+        return Ok(p);
+    }
     // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
     if let Some(p) = quantified(source, params, space)? {
         return Ok(p);
@@ -2039,6 +2043,58 @@ fn class_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     compile_formula(&Formula::Set(SetE::Class(Box::new(a), rel)), params, space).map(Some)
 }
 
+/// 順序の行（文書 13 の PO0。[`crate::relation::order`]）: 上界の集合 `@ub(S)`・下界の集合 `@lb(S)` は集合の道で描き、
+/// 極大元・極小元 `@maximal(S)`・`@minimal(S)` は点か線（平面の成分ごとの順序のパレート前線）、上限など `@supof(S)` は点（実数は横軸の上）。
+/// 説明は「上限 sup S（成分ごとの順序）· sup S = (1, 1) · max S は無い · 極大元は曲線（無限個）· 最大元は無い」。当てはまらなければ None
+fn order_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    use crate::parser::{Formula, OrderOp, SetE};
+    use crate::relation::order::{self, Extremal, Line};
+    let Some((line, name)) = order::line_of(source) else { return Ok(None) };
+    if let Some(name) = &name {
+        if !params.contains_key(name.as_str()) {
+            crate::expand::mark_def_line(name, None);
+        }
+    }
+    let (e, text) = order::line_extent(&line, params)?;
+    // 点の座標（実数は横軸の上の点）
+    let at = |v: &[f64]| -> [f64; 3] {
+        let mut p = [0.0; 3];
+        for (k, &c) in space.axes.iter().enumerate().take(3) {
+            if let Some(x) = v.get(c) {
+                p[k] = *x;
+            }
+        }
+        p
+    };
+    let points = |pts: &[Vec<f64>]| Plot::Points { points: pts.iter().map(|v| at(v)).collect(), line: false, sequence: None };
+    let plot = match &line {
+        Line::Set(op @ (OrderOp::Ub | OrderOp::Lb), s, r) => compile_formula(&Formula::Set(SetE::Order(*op, Box::new(s.clone()), r.clone())), params, space)?,
+        Line::Set(..) => match &e.extremal {
+            Extremal::Points(p) if !p.is_empty() => points(p),
+            Extremal::Curves(c) => {
+                let mut parts: Vec<Plot> = c
+                    .iter()
+                    .map(|seg| {
+                        let pts: Vec<[f64; 3]> = seg.iter().map(|q| at(q)).collect();
+                        Plot::Points { line: pts.len() > 1, points: pts, sequence: None }
+                    })
+                    .collect();
+                if parts.len() == 1 { parts.remove(0) } else { Plot::Multi(parts) }
+            }
+            _ => Plot::Multi(Vec::new()),
+        },
+        Line::Value(op, ..) => {
+            let v = if matches!(op.as_str(), "supof" | "infof") { e.bounded().then(|| e.bound.clone()) } else { e.greatest().map(<[f64]>::to_vec) };
+            match v {
+                Some(v) => points(&[v]),
+                None => Plot::Multi(Vec::new()),
+            }
+        }
+    };
+    crate::expand::set_kind(text);
+    Ok(Some(plot))
+}
+
 /// 平面の点どうしの関係（4 つ組の集合）の定義の行の説明（文書 13 の RL1）
 const PLANE_RELATION: &str = "平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描いてください）";
 
@@ -2107,13 +2163,16 @@ fn open_derived(f: &crate::parser::Formula, params: &Params) -> Result<crate::pa
             SetE::Union(a, b) => SetE::Union(Box::new(set(a, params, depth)?), Box::new(set(b, params, depth)?)),
             SetE::Named(n) if depth < 8 => match crate::expand::set_def(n) {
                 Some(d) if d.has_derived() => set(&d, params, depth + 1)?,
+                Some(d @ SetE::Builder { point: crate::parser::Expr::Var(_), .. }) if crate::logic::arity(&d, &lookup).is_ok_and(|k| k >= 2) => set(&d, params, depth + 1)?,
                 _ => s.clone(),
             },
             SetE::Image(f, a) => match map_image(f, a, params) {
                 Some(b) => b,
                 None => generic(s)?,
             },
-            SetE::Inverse(_) | SetE::Compose(..) | SetE::Preimage(..) | SetE::Class(..) => generic(s)?,
+            SetE::Inverse(_) | SetE::Compose(..) | SetE::Preimage(..) | SetE::Class(..) | SetE::Order(..) => generic(s)?,
+            // 点の名前 1 つで平面の点の集合 {p ∣ a ≼ p}（文書 13 の PO0）
+            SetE::Builder { point: crate::parser::Expr::Var(v), cond } if crate::logic::point_var_dim(v, cond, &lookup).is_some() => generic(s)?,
             _ => s.clone(),
         })
     }

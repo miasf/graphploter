@@ -250,6 +250,18 @@ fn relation_names_of(map: &BTreeMap<String, Def>) -> Vec<String> {
 /// 逆関係・合成・像・逆像の行の目印（論理・集合の記号の無い行で、解析してみる前に見る。文書 13 の RL4）
 pub const DERIVED_MARKS: [&str; 5] = ["∘", "^(-1)", "^-1", "[", "("];
 
+/// 式が集合の上限・下限・最大・最小 `@supof(S)` など（文書 13 の PO0）を使うか（値が点になりうるので、引数の無い定義 `P = sup S` にする）
+fn uses_order_value(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x: &Expr| {
+        if matches!(x, Expr::Op { op, .. } if crate::parser::ORDER_VALUES.contains(&op.as_str())) {
+            found.set(true);
+        }
+        None
+    });
+    found.get()
+}
+
 /// 式が座標（x, y, z, …）を使うか
 fn uses_coordinates(e: &Expr) -> bool {
     let mut vars = Vec::new();
@@ -321,7 +333,7 @@ impl Defs {
                 if !definable(name) || params.contains_key(name) || names.contains(name) {
                     continue;
                 }
-                if uses_function_value(&chain.exprs[1], &names) || has_vector_or_matrix(&chain.exprs[1]) {
+                if uses_function_value(&chain.exprs[1], &names) || has_vector_or_matrix(&chain.exprs[1]) || uses_order_value(&chain.exprs[1]) {
                     names.push(name.clone());
                     values.push((k, name.clone()));
                 }
@@ -1461,6 +1473,7 @@ pub fn install(defs: Defs) -> Installed {
     TRIM.with(|x| *x.borrow_mut() = false);
     KIND.with(|x| *x.borrow_mut() = None);
     crate::relation::class::clear();
+    crate::relation::order::clear();
     ODE_INIT.with(|x| x.borrow_mut().clear());
     ODE_STATES.with(|x| x.borrow_mut().clear());
     ODE_START.with(|x| *x.borrow_mut() = (String::new(), false));
@@ -2386,6 +2399,11 @@ impl<'a> Expander<'a> {
                     })
                     .collect::<Result<Vec<_>, _>>()?;
                 Val::S(geometry::meet_with(&args, geometry::meet_sign(op))?)
+            }
+            // 上限・下限・最大・最小 `@supof(S)` など（文書 13 の PO0）: 実数の集合は数、平面は点。最大・最小が無ければ誤り
+            Expr::Op { op, args } if crate::parser::ORDER_VALUES.contains(&op.as_str()) => {
+                let v = crate::relation::order::value(op, args, self.params)?;
+                return self.val(&v);
             }
             // 双曲幾何の値 `@hdist(p, q)`・`@hangle(a, b, c)`（文書 3 の Y0）。点は複素数か組 (x, y)。
             // 同じ名前の関数を利用者が定義していれば、そちらを使う
@@ -8415,6 +8433,7 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
             S::Image(f, p) => S::Image(f.clone(), b(p, x)?),
             S::Preimage(f, p) => S::Preimage(f.clone(), b(p, x)?),
             S::Class(..) => s.clone(),
+            S::Order(op, p, r) => S::Order(*op, b(p, x)?, r.clone()),
             S::Named(_) | S::Finite(_) | S::Interval { .. } | S::Numbers(_) | S::Empty => s.clone(),
         })
     }

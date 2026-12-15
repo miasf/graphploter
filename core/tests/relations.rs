@@ -166,9 +166,9 @@ fn iff_definitions_of_symbols() {
         }
     };
     assert_eq!(explicit("x R y"), (1, vec![1.0, 0.25, 4.0]));
-    // 定義していない記号は誤り
-    let e = described("x≼y", "").unwrap_err();
-    assert!(e.contains("≼ は定義されていません"), "{e}");
+    // 定義していない記号は誤り（≼ ≺ ≽ ≻ は、定義していなければ実数の ≤・平面の成分ごとの ≤ と読む。D13・文書 13 の PO0）
+    let e = described("x∼y", "").unwrap_err();
+    assert!(e.contains("∼ は定義されていません"), "{e}");
 }
 
 #[test]
