@@ -168,7 +168,10 @@ check('保存: 判定と写像か', savedRelation({ judge: 'off', counts: 'off' 
 check('保存: 写像かの変な値', savedRelation({ counts: 'z' }), undefined)
 check('保存: 有向グラフ', savedRelation({ view: 'digraph' }), { view: 'digraph' })
 check('保存: 判定と有向グラフ', savedRelation({ judge: 'off', view: 'digraph' }), { judge: 'off', view: 'digraph' })
-check('保存: 知らない見せ方', savedRelation({ view: 'hasse' }), undefined)
+check('保存: 知らない見せ方', savedRelation({ view: 'arrows' }), undefined)
+// FN2: ハッセ図・推移閉包
+check('保存: ハッセ図', savedRelation({ view: 'hasse' }), { view: 'hasse' })
+check('保存: 推移閉包', savedRelation({ judge: 'on', view: 'closure' }), { judge: 'on', view: 'closure' })
 check('保存: 3 つとも', savedRelation({ judge: 'on', counts: 'x', view: 'digraph' }), { judge: 'on', counts: 'x', view: 'digraph' })
 
 // ---- 凸性（文書 13 の PO1・D4）: ✗ に弦とはみ出た点、破れが無ければ「反例なし」（✓・「凸である」・「成り立つ」は使わない） ----

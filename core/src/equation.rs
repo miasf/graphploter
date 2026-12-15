@@ -2579,9 +2579,16 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
 fn finite_members(formula: &crate::parser::Formula, params: &Params) -> Option<Plot> {
     use crate::parser::{Formula, SetE};
     let Formula::Set(SetE::Builder { point, cond }) = formula else { return None };
-    let (inside, edges, n) = crate::relation::finite::members(point, cond, params)?;
+    let m = crate::relation::finite::members(point, cond, params)?;
+    let (inside, edges, n) = (m.inside, m.edges, m.total);
     let points: Vec<[f64; 3]> = inside.iter().map(|p| [p[0], p[1], p.get(2).copied().unwrap_or(0.0)]).collect();
-    let mut kind = format!("有限集合の点 {} 個（全部の点 {n} 個を調べた）", points.len());
+    let mut kind = if m.checked < n {
+        // 時間の上限で止めた（止まらない守り。#287 の申し送り）: 調べた所までを描き、そう書く
+        let secs = crate::relation::finite::MEMBERS_BUDGET_MS / 1000.0;
+        format!("有限集合の点 {} 個（全部の点 {n} 個のうち、{secs} 秒で調べた {} 個まで。残りは描いていない）", points.len(), m.checked)
+    } else {
+        format!("有限集合の点 {} 個（全部の点 {n} 個を調べた）", points.len())
+    };
     if edges > 0 {
         kind.push_str(&format!("。境目で決められない点 {edges} 個は描いていない"));
     }

@@ -207,7 +207,12 @@ export type MultiplicityOptions = { mode?: 'on' | 'off'; signed?: boolean }
  * 関係の ⚙（文書 13 の RL7・RL8・FN1）。judge: 判定（無ければ自動）、witness: 反例の印の性質、counts: 「写像か」の色分け、
  * view: 有限集合の見せ方（無ければ格子の点）
  */
-export type RelationOptions = { judge?: 'on' | 'off'; witness?: number; counts?: RelationCounts; view?: 'digraph' }
+export type RelationOptions = { judge?: 'on' | 'off'; witness?: number; counts?: RelationCounts; view?: RelationView }
+/**
+ * 有限集合の関係の見せ方（文書 13 の FN1・FN2）。無ければ格子の点。'digraph' 有向グラフ、'closure' 有向グラフに推移閉包を破線で足す、
+ * 'hasse' ハッセ図（半順序だけ）。保存する
+ */
+export type RelationView = 'digraph' | 'closure' | 'hasse'
 /**
  * 「写像か」の色分け（文書 13 の RL8・D7）。無ければ自動（矢印・台つきの定義で、y が 0 個か 2 個以上の x があるときだけ）、
  * 'x' は x ごと（縦線）、'y' は y ごと（横線。単射・全射）、'off' は出さない。保存する
@@ -1554,7 +1559,7 @@ export interface PlotRequest {
   /**
    * 関係の判定（文書 13 の RL7。集合・⇔ の行だけ付ける）。judge: 0 判定しない（関係の行かだけ。動かしている間）・1 自動（D3）・2 いつも。
    * witness: 反例の印の性質の番号（−1 は出さない）。view: 表示範囲 [x0, x1, y0, y1]（台が全体なら調べる範囲）。
-   * shape: 有限集合の見せ方（FN1。0 格子の点・1 有向グラフ）、frame: 有向グラフの円を並べる枠（無ければ view）
+   * shape: 有限集合の見せ方（FN1・FN2。0 格子の点・1 有向グラフ・2 ハッセ図・3 有向グラフに推移閉包を足す）、frame: 図を並べる枠（無ければ view）
    */
   relation?: { judge: number; witness: number; view: number[]; shape?: number; frame?: number[] }
   /** 同値類の行（文書 13 の QT0。行に @class があるときだけ）。paint: 類ごとに塗る、view: 画面 V [x0, x1, y0, y1]、px: 画面の大きさ */

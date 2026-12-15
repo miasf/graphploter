@@ -74,6 +74,7 @@
     MultiplicityOptions,
     RelationCounts,
     RelationOptions,
+    RelationView,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
   import { savedMultiplicity } from './lib/multiplicityText'
@@ -3191,9 +3192,10 @@
       relationSkip = mode > 0 && (coarse || (ctx ? ctx.moving : viewMoving) || preview !== null)
       req.relation = { judge: relationSkip ? 0 : mode, witness: flat ? (item.relation?.witness ?? -1) : -1, view }
       // 有限集合の見せ方（文書 13 の FN1）: 有向グラフの円は、選んだときの表示範囲に並べる（拡大・移動で並べ直さない）
-      if (item.relation?.view === 'digraph') {
+      if (item.relation?.view) {
         item.relationFrame ??= [...view]
-        req.relation.shape = 1
+        // 1 有向グラフ・2 ハッセ図・3 有向グラフに推移閉包を足す（FN2）
+        req.relation.shape = { digraph: 1, hasse: 2, closure: 3 }[item.relation.view]
         // item は状態の代理なので、Worker に送れる素の配列に写す
         req.relation.frame = [...item.relationFrame]
       }
@@ -6706,7 +6708,7 @@
   }
 
   /** 有限集合の見せ方の ⚙ を変えたとき（文書 13 の FN1。undefined は格子の点）。円は次の計算の表示範囲に並べ直す */
-  function setRelationView(item: PlotItem, view: 'digraph' | undefined) {
+  function setRelationView(item: PlotItem, view: RelationView | undefined) {
     patchRelation(item, { view })
     item.relationFrame = undefined
     schedule(item, 0)
