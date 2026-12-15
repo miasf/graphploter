@@ -702,26 +702,83 @@ fn el5_other_fixed_points_and_prefix() {
 
 // ---------------------------------------------------------------- EL6: 連分数の記法
 
+/// 周期の上線は `latex.ts` が `conj(…)` にした文字で書く（`[2;\overline{1,4}]` → `[2; conj(1,4) ]`。`latexEllipsis.test.ts`）
 #[test]
-#[ignore = "文書 19 の EL6"]
 fn el6_continued_fraction_notation() {
     near("[1;2,2,2,…]", SQRT2, 1e-14);
     near("[2;1,2,1,1,4,1,1,6,…]", 2.718281828459045, 1e-13);
     near("[3;7,15,1,292]", 103993.0 / 33102.0, 1e-14);
     // 周期の上線（連分数の括弧の中は共役でなく周期）
-    near("[2;\\overline{1,4}]", 2.0 * SQRT2, 1e-14);
+    near("[2; conj(1,4) ]", 2.0 * SQRT2, 1e-14);
+    near("[1; conj(2) ]", SQRT2, 1e-14);
     // 同じ値の別の書き方とビットまで同じ
     let phi = value("1+((1)/(1+((1)/(1+…))))").unwrap();
     assert_eq!(value("[1;1,1,…]").unwrap().to_bits(), phi.to_bits());
-    assert_eq!(value("[1;\\overline{1}]").unwrap().to_bits(), phi.to_bits());
+    assert_eq!(value("[1; conj(1) ]").unwrap().to_bits(), phi.to_bits());
     assert!(error_of("[1;]").contains("連分数の項を書いてください"));
 }
 
+/// 族で読む項（2.3）・前置きの周期・重ね書きの …。値は mpmath（30 桁）で確かめた
 #[test]
-#[ignore = "文書 19 の EL6"]
+fn el6_more_forms() {
+    // a_k = k は I₁(2)/I₀(2)、a_k = 2^k
+    near("[0;1,2,3,4,…]", 0.697774657964008, 1e-14);
+    near("[1;2,4,8,…]", 1.4459346405122027, 1e-14);
+    // 上線の前の項（[1; 2, \overline{3}]）と、上線の後ろの重ね書きの …
+    near("[1;2, conj(3) ]", 1.0 + 1.0 / (2.0 + (13f64.sqrt() - 3.0) / 2.0), 1e-14);
+    assert_eq!(value("[2; conj(1,4) ,…]").unwrap().to_bits(), value("[2; conj(1,4) ]").unwrap().to_bits());
+    // 同じ値を \cfrac で書いた行（EL3）と、パネルの点（m 段の打ち切り）もビットまで同じ
+    let points = |src: &str| -> Vec<u64> { run(src, "", &[]).unwrap().take_limit_samples().iter().map(|v| v.to_bits()).collect() };
+    let cfrac = points("1+((1)/(1+((1)/(1+…))))");
+    assert!(cfrac.len() > 256);
+    assert_eq!(points("[1;1,1,…]"), cfrac);
+    assert_eq!(points("[1; conj(1) ]"), cfrac);
+}
+
+/// D7: 読み方の文。… は項の規則、上線は入れ子の読み方（同じ値を \cfrac で書いた行と同じ形）
+#[test]
+fn el6_reading_lines() {
+    let reading = |src: &str| run(src, "", &[]).unwrap().ellipsis_reading();
+    assert_eq!(reading("[1;2,2,2,…]"), r"a_{0}=1,\quad a_{k}=2\quad\left(k=1,2,3,\ldots\right)");
+    assert_eq!(reading("[1;2,4,8,…]"), r"a_{0}=1,\quad a_{k}=2^{k}\quad\left(k=1,2,3,\ldots\right)");
+    assert_eq!(
+        reading("[2;1,2,1,1,4,1,1,6,…]"),
+        r"a_{0}=2,\quad a_{3j+1}=1,\quad a_{3j+2}=2j+2,\quad a_{3j+3}=1\quad\left(j=0,1,2,\ldots\right)"
+    );
+    assert_eq!(reading("[2; conj(1,4) ]"), r"2+T,\quad T=\frac{1}{1+\frac{1}{4+T}}\quad\text{（種 0）}");
+    assert_eq!(reading("[2; conj(1,4) ]"), reading("2+((1)/(1+((1)/(4+((1)/(1+((1)/(4+…))))))))"));
+    // 有限の連分数は読み方の行なし
+    assert_eq!(reading("[3;7,15,1,292]"), "");
+}
+
+#[test]
+fn el6_errors() {
+    // 項が足りない（D4）・規則が読めない・置き場所
+    assert!(error_of("[1;2,…]").contains("3 つ以上"));
+    assert!(error_of("[1;1,2,…]").contains("3 つ以上"));
+    assert!(error_of("[1;1,2,4,7,12,…]").contains("規則を読み取れません"));
+    assert!(error_of("[1;2,…,3]").contains("いちばん後ろ"));
+    assert!(error_of("[1;2, conj(3) ,4]").contains("いちばん後ろ"));
+    assert!(error_of("[1;2,2…]").contains("「, …」の形"));
+    // 連分数の … は読み分けの位置から除く（後ろの … の誤りの位置がずれない）
+    let e = graph_core::parser::parse("[1;2,2,…]+ sqrt(2+…)").unwrap_err();
+    assert!(e.message.contains("もう 1 段") && e.pos == 18, "{e:?}");
+}
+
+#[test]
 fn el6_continued_fraction_exact() {
     assert_eq!(latex("[3;7,15,1,292]"), r"\frac{103993}{33102}");
+    assert_eq!(latex("[1;2]"), r"\frac{3}{2}");
+}
+
+/// 周期・… の連分数の厳密値（2 次の無理数）は入れ子の厳密値（EL5）の道に乗る
+#[test]
+#[ignore = "文書 19 の EL5 の後"]
+fn el6_quadratic_irrationals_exact() {
     same_latex("[1;2,2,2,…]", "sqrt(2)");
+    same_latex("[1; conj(2) ]", "sqrt(2)");
+    same_latex("[2; conj(1,4) ]", "2 sqrt(2)");
+    same_latex("[1;1,1,…]", "(1+sqrt(5))/2");
 }
 
 // ---------------------------------------------------------------- EL7: 循環小数

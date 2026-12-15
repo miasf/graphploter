@@ -1309,7 +1309,8 @@ fn orient_line(source: &str, params: &Params) -> Result<Plot, String> {
 fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     let start = source.trim_start_matches(|c: char| c.is_whitespace() || c == '(');
     // 入れ子の …（√(2 + √(2 + ⋯))）は数列の極限 @seqlim(m, ∞) に書き直される（文書 19 の EL3）
-    let dots = ['…', '⋯', '⋱'].iter().any(|&c| source.contains(c)) || source.contains("...");
+    // 周期の上線の連分数 `[1; conj(2) ]`（… が無くても同じ形に書き直される。EL6）
+    let dots = ['…', '⋯', '⋱'].iter().any(|&c| source.contains(c)) || source.contains("...") || (source.contains('[') && source.contains(';'));
     if !start.starts_with("@lim") && !start.starts_with("@seqlim") && !start.starts_with("@mlim") && !dots {
         return Ok(None);
     }

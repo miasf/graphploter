@@ -1264,8 +1264,9 @@
    * パネルの見出しは lim の式でなく書いた式のまま（数式の表示）。ほかの行は null
    */
   const nestMarkup = $derived.by(() => {
-    // 級数のパネル（1 + \frac12 + \frac13 + \cdots の部分和 S_n）は書き直した Σ の見出しのまま
-    if (!item.limit?.sequence || item.limit.convergence || limitBody(item.latex) !== null || !/\\[lcv]?dots|\\ddots|…|⋯|⋱/.test(item.latex)) return null
+    // 級数のパネル（1 + \frac12 + \frac13 + \cdots の部分和 S_n）は書き直した Σ の見出しのまま。
+    // 周期の上線の連分数 [1;\overline{2}] は … が無くても同じ（EL6）
+    if (!item.limit?.sequence || item.limit.convergence || limitBody(item.latex) !== null || !/\\[lcv]?dots|\\ddots|…|⋯|⋱|\[[^\]]*;/.test(item.latex)) return null
     try {
       return convertLatexToMarkup(fenceBareDelimiters(item.latex), { macros: FIELD_MACROS })
     } catch {
