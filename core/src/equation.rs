@@ -1208,6 +1208,10 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     if let Some(p) = sequence_line(source, params)? {
         return Ok(p);
     }
+    // 終わりの無いリストだけの行 [1, 4, 9, …]（文書 19 の D10）
+    if let Some(p) = infinite_list_line(source, params)? {
+        return Ok(p);
+    }
     // 常微分方程式（計画 M9）
     if let Some(p) = ode_line(source, params, space)? {
         return Ok(p);
@@ -3897,6 +3901,39 @@ fn sequence_line(source: &str, params: &Params) -> Result<Option<Plot>, String> 
     Ok(Some(Plot::Points { points, line: complex, sequence: Some(SequencePoints { head, terms }) }))
 }
 
+/// 終わりの無いリストだけの行 `[1, 4, 9, …]` を、数列の行と同じ点 (k, a_k) にする（文書 19 の D10。k は横の表示範囲の中の整数で、
+/// 始まりの番号 k₀ 以上。2,000 点まで）。要素が数でない（座標・文字を含む）リストは、ほかの道（誤り）に任せる
+fn infinite_list_line(source: &str, params: &Params) -> Result<Option<Plot>, String> {
+    if !source.contains('…') && !source.contains("...") && !source.contains('⋯') {
+        return Ok(None);
+    }
+    let Ok(Expr::List(items)) = parse_with(source, &crate::expand::names()) else { return Ok(None) };
+    let is_dots = |e: &Expr| matches!(e, Expr::Op { op, args } if op == "ellipsis" && args.is_empty());
+    let Some((last, before)) = items.split_last() else { return Ok(None) };
+    if !is_dots(last) || before.iter().any(is_dots) {
+        return Ok(None);
+    }
+    let mut values = Vec::with_capacity(before.len());
+    for it in before {
+        let Ok(prog) = Program::compile_with(it, &[], params) else { return Ok(None) };
+        let mut out = [C::new(0.0, 0.0)];
+        prog.eval_batch(&[], &mut out);
+        let v = crate::eval::as_real(out[0]);
+        if !v.is_finite() {
+            return Ok(None);
+        }
+        crate::expand::note_params(prog.used_params());
+        values.push(v);
+    }
+    let rule = crate::ellipsis::infinite_list(&values)?;
+    let (lo, hi) = crate::expand::view_x();
+    let from = (lo.ceil() as i64).max(rule.k0);
+    let to = (hi.floor() as i64).min(from.saturating_add(1999));
+    let points: Vec<[f64; 3]> = (from..=to).map(|k| [k as f64, rule.value(k), 0.0]).filter(|p| p[1].is_finite()).collect();
+    crate::expand::set_kind("数列の点（… のリスト）".into());
+    Ok(Some(Plot::Points { points, line: false, sequence: None }))
+}
+
 /// 数列の値を描画座標に変換する前の添字と値。
 pub struct SequencePoints {
     head: crate::expand::SequenceHead,
@@ -6135,8 +6172,8 @@ fn replace_first_list(e: &Expr, with: &Expr, done: &mut bool) -> Expr {
 
 /// 組の成分に含まれるリストを展開する。リストが複数あれば、すべての組み合わせ（直積）を作る。
 /// 例) (t, [−1, 1], [−1, 1]) → (t, −1, −1), (t, −1, 1), (t, 1, −1), (t, 1, 1)
+/// 組み合わせの数に上限は無い（文書 19 の D15。1 万個を超えたら知らせる）
 pub(crate) fn expand_lists(items: &[Expr]) -> Result<Vec<Vec<Expr>>, String> {
-    const MAX: usize = 256;
     let mut done: Vec<Vec<Expr>> = Vec::new();
     let mut todo: Vec<Vec<Expr>> = vec![items.to_vec()];
     while let Some(variant) = todo.pop() {
@@ -6151,9 +6188,9 @@ pub(crate) fn expand_lists(items: &[Expr]) -> Result<Vec<Vec<Expr>>, String> {
             let mut replaced = false;
             todo.push(variant.iter().map(|e| replace_first_list(e, elem, &mut replaced)).collect());
         }
-        if done.len() + todo.len() > MAX {
-            return Err(format!("リストの組み合わせが多すぎます（{MAX} 個まで）"));
-        }
+    }
+    if done.len() > crate::expand::LIST_NOTE {
+        crate::expand::add_note(&format!("リストの組み合わせが {} 個あります（多いと時間がかかります）", done.len()));
     }
     done.reverse(); // 書いた順に並べる
     Ok(done)

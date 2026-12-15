@@ -70,6 +70,102 @@ pub fn product(values: &[f64]) -> f64 {
     scale(m, e)
 }
 
+/// 項を少しずつ渡す和（[`sum`] と同じ Shewchuk の方法）。項の数に上限の無い Σ（文書 19 の D15）で、項を全部ためずに足す
+#[derive(Debug, Default, Clone)]
+pub struct Sum {
+    partials: Vec<f64>,
+    /// ∞・NaN の項があったときの値（[`sum`] と同じく、ふつうの和）
+    naive: f64,
+    nonfinite: bool,
+}
+
+impl Sum {
+    pub fn add(&mut self, v: f64) {
+        self.naive += v;
+        if !v.is_finite() {
+            self.nonfinite = true;
+        }
+        if self.nonfinite {
+            return;
+        }
+        let mut x = v;
+        let mut i = 0;
+        for j in 0..self.partials.len() {
+            let mut y = self.partials[j];
+            if x.abs() < y.abs() {
+                std::mem::swap(&mut x, &mut y);
+            }
+            let hi = x + y;
+            let lo = y - (hi - x);
+            if lo != 0.0 {
+                self.partials[i] = lo;
+                i += 1;
+            }
+            x = hi;
+        }
+        self.partials.truncate(i);
+        self.partials.push(x);
+    }
+
+    pub fn value(&self) -> f64 {
+        if self.nonfinite {
+            return self.naive;
+        }
+        let mut partials = self.partials.clone();
+        let mut hi = 0.0;
+        while let Some(x) = partials.pop() {
+            let y = hi;
+            hi = x + y;
+            let lo = y - (hi - x);
+            if lo != 0.0 {
+                partials.push(lo);
+                return hi + partials.iter().rev().sum::<f64>();
+            }
+        }
+        hi
+    }
+}
+
+/// 項を少しずつ渡す積（[`product`] と同じく仮数と指数を分けて掛ける）
+#[derive(Debug, Clone)]
+pub struct Product {
+    m: f64,
+    e: i64,
+    /// 0・∞・NaN の因子があったときの値（[`product`] と同じく、ふつうの積）
+    naive: f64,
+    special: bool,
+}
+
+impl Default for Product {
+    fn default() -> Self {
+        Product { m: 1.0, e: 0, naive: 1.0, special: false }
+    }
+}
+
+impl Product {
+    pub fn add(&mut self, v: f64) {
+        self.naive *= v;
+        if v == 0.0 || !v.is_finite() {
+            self.special = true;
+        }
+        if self.special {
+            return;
+        }
+        let k = exponent(v);
+        self.m *= scale(v, -k);
+        let j = exponent(self.m);
+        self.m = scale(self.m, -j);
+        self.e += i64::from(k) + i64::from(j);
+    }
+
+    pub fn value(&self) -> f64 {
+        if self.special {
+            return self.naive;
+        }
+        scale(self.m, self.e.clamp(-8192, 8192) as i32)
+    }
+}
+
 /// 内積 Σ aᵢ bᵢ。それぞれを 2 のべきでそろえてから、誤差の無い積（fma）と補償和で求める
 /// （(10¹⁶, 1, 10¹⁶) · (1, 1, −1) = 1、(10²⁰⁰, 10²⁰⁰, 1) · (10¹¹⁰, −10¹¹⁰, 2) = 2）
 pub fn dot(a: &[f64], b: &[f64]) -> f64 {
@@ -113,5 +209,19 @@ mod tests {
         assert!((norm(&[1e-200, 1e-200]) / (2f64.sqrt() * 1e-200) - 1.0).abs() < 1e-15);
         assert_eq!(norm(&[3.0, 4.0]), 5.0);
         assert_eq!(product(&[2.0, 3.0, 4.0]), 24.0);
+    }
+
+    #[test]
+    fn streaming_matches_slices() {
+        let lists: [&[f64]; 4] = [&[1e16, 1.0, -1e16], &[0.1, 0.2, 0.3, -0.6], &[1e200, 1e200, 1e-200], &[2.0, f64::INFINITY, 1.0]];
+        for values in lists {
+            let (mut s, mut p) = (Sum::default(), Product::default());
+            for &v in values {
+                s.add(v);
+                p.add(v);
+            }
+            assert_eq!(s.value().to_bits(), sum(values).to_bits(), "{values:?}");
+            assert_eq!(p.value().to_bits(), product(values).to_bits(), "{values:?}");
+        }
     }
 }

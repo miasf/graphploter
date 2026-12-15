@@ -80,8 +80,8 @@ fn arithmetic_sample_error(error: &str) -> bool {
     .iter()
     .any(|prefix| error.starts_with(prefix))
 }
-/// `[a, …, c]` の要素の数の上限（リストの組み合わせの上限と同じ）
-const MAX_LIST: usize = 256;
+/// … のリスト・リストの組み合わせが、この数を超えたら知らせる（上限は無い。文書 19 の D15）
+pub const LIST_NOTE: usize = 10_000;
 /// `±` の符号を表す変数（展開の後、[`crate::equation::compile_with`] が +1 と −1 の 2 つの図形にする。利用者は書けない名前）
 pub const PM_SIGN: &str = "#pm";
 /// 関数の呼び出しの入れ子の深さの上限
@@ -7554,6 +7554,11 @@ impl<'a> Expander<'a> {
             return Ok(Expr::Num(if sum { 0.0 } else { 1.0 }));
         }
         if (b - a) as u64 >= MAX_TERMS as u64 {
+            // 項が数になる（座標の入らない）和・積は、式に展開せず数で足す・掛ける（上限なし。文書 19 の D15）。
+            // 座標の入る項は式の木が大きくなるので今までどおり
+            if let Some(v) = self.many_terms(sum, var, a, b, body) {
+                return Ok(Expr::Num(v));
+            }
             return Err(format!("{sym} の項が多すぎます（{} 個。{MAX_TERMS} 個まで）", b - a + 1));
         }
         let mut terms = Vec::with_capacity((b - a + 1) as usize);
@@ -7580,25 +7585,56 @@ impl<'a> Expander<'a> {
         Ok(balanced(terms, if sum { BinOp::Add } else { BinOp::Mul }))
     }
 
-    /// `[a, …, c]`（公差 1）・`[a, b, …, c]`（公差 b − a）を、数の並びにする
+    /// 項が数になる Σ・Π（var = a, …, b）を、式に展開せずに数で計算する（[`crate::accurate::Sum`]。文書 19 の D15）。
+    /// 項の式が座標などを含む・実数にならないときは None
+    fn many_terms(&mut self, sum: bool, var: &str, a: i64, b: i64, body: &Expr) -> Option<f64> {
+        const CHUNK: i64 = 1 << 16;
+        let g = self.scalar(body).ok()?;
+        let prog = crate::eval::Program::compile_with(&g, &[var], self.params).ok()?;
+        let (mut s, mut p) = (crate::accurate::Sum::default(), crate::accurate::Product::default());
+        let mut ks: Vec<f64> = Vec::with_capacity(CHUNK as usize);
+        let mut out = Vec::new();
+        let mut lo = a;
+        while lo <= b {
+            let hi = lo.saturating_add(CHUNK - 1).min(b);
+            ks.clear();
+            ks.extend((lo..=hi).map(|k| k as f64));
+            out.resize(ks.len(), num_complex::Complex64::new(0.0, 0.0));
+            prog.eval_batch(&[&ks], &mut out);
+            for c in &out {
+                if c.im != 0.0 || !c.re.is_finite() {
+                    return None;
+                }
+                if sum {
+                    s.add(c.re);
+                } else {
+                    p.add(c.re);
+                }
+            }
+            if hi == b {
+                break;
+            }
+            lo = hi + 1;
+        }
+        prog.used_params().iter().for_each(|p| note_param(p));
+        Some(if sum { s.value() } else { p.value() })
+    }
+
+    /// … のリストを数の並びにする。`[a, …, c]`（公差 1）・`[a, b, …, c]`（公差 b − a）は今までどおり、`[1, 4, 9, …, 100]`（3 項以上）は
+    /// 規則を読み取る（文書 19 の EL2。[`crate::ellipsis::list_items`]）。値はスライダーなどを入れてから決める。要素の数に上限は無い（D15）
     fn arithmetic_list(&mut self, items: &[Expr]) -> Result<Expr, String> {
         let what = "… のリストの値";
-        let (first, step, last) = match items {
-            [a, e, c] if is_ellipsis(e) && !is_ellipsis(a) && !is_ellipsis(c) => (self.number(a, what)?, 1.0, self.number(c, what)?),
-            [a, b, e, c] if is_ellipsis(e) && ![a, b, c].iter().any(|x| is_ellipsis(x)) => {
-                let (a, b) = (self.number(a, what)?, self.number(b, what)?);
-                (a, b - a, self.number(c, what)?)
-            }
-            _ => return Err("… は [1, 2, …, 10] か [1, …, 10] の形で使ってください".into()),
-        };
-        if step == 0.0 || (last - first) / step < -1e-9 {
-            return Err("… のリストが終わりません（並びの向きと最後の値を確かめてください）".into());
+        let Some(at) = items.iter().position(is_ellipsis) else { return Ok(Expr::List(items.to_vec())) };
+        if items.iter().filter(|x| is_ellipsis(x)).count() > 1 {
+            return Err("… は [1, 2, …, 10] か [1, …, 10] の形で使ってください".into());
         }
-        let n = ((last - first) / step + 1e-9).floor() as usize + 1;
-        if n > MAX_LIST {
-            return Err(format!("リストの要素が多すぎます（{n} 個。{MAX_LIST} 個まで）"));
+        let before = items[..at].iter().map(|x| self.number(x, what)).collect::<Result<Vec<_>, _>>()?;
+        let after = items[at + 1..].iter().map(|x| self.number(x, what)).collect::<Result<Vec<_>, _>>()?;
+        let values = crate::ellipsis::list_items(&before, &after)?;
+        if values.len() > LIST_NOTE {
+            add_note(&format!("リストの要素が {} 個あります（多いと時間がかかります）", values.len()));
         }
-        Ok(Expr::List((0..n).map(|k| Expr::Num(first + step * k as f64)).collect()))
+        Ok(Expr::List(values.into_iter().map(Expr::Num).collect()))
     }
 
     /// 2 項の演算。関数どうしは点ごと、関数 × 式は当てはめ（`(f + g)(x)`・`f x`）
