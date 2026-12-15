@@ -11,7 +11,7 @@ function check(name: string, got: unknown, want: unknown) {
 
 const { unknown: U, proved: P, refuted: X, none: N, notFound: F } = GRADE
 
-/** 計算エンジンの並び（91 個）を作る */
+/** 計算エンジンの並び（93 個）を作る */
 function report(o: {
   grades: number[]
   reasons?: Record<number, number>
@@ -24,13 +24,15 @@ function report(o: {
   same?: number
   rlo?: number
   rhi?: number
+  pairs?: number
+  dims?: [number, number]
 }): number[] {
-  const out = [o.carrier ?? 0, o.lo ?? -5, o.hi ?? 5, o.samples ?? 97, 1234]
+  const out = [o.carrier ?? 0, o.lo ?? -5, o.hi ?? 5, o.samples ?? 97, o.pairs ?? 1234]
   for (let k = 0; k < 10; k++) {
     const w = o.witness?.[k] ?? []
     out.push(o.grades[k], o.reasons?.[k] ?? 0, ...[0, 1, 2, 3, 4, 5].map((i) => w[i] ?? 0))
   }
-  out.push(o.rlo ?? o.lo ?? -5, o.rhi ?? o.hi ?? 5, o.planned ?? 97, o.same ?? 1, 12.5, 0)
+  out.push(o.rlo ?? o.lo ?? -5, o.rhi ?? o.hi ?? 5, o.planned ?? 97, ...(o.dims ?? [1, 1]), o.same ?? 1, 12.5, 0)
   return out
 }
 
@@ -115,6 +117,26 @@ const lin = relationText(report({ grades: [P, P, P, P, U, U, U, U, U, U], reason
 check('→ 全単射', lin?.mapSummary, ['→ 全単射'])
 check('値 = 式', lin?.map[0].rest, '（値 = 式）')
 
+// 有限集合（FN0・FN1）: 全部の組を調べた。✓ の理由は全数、✗ は要素で
+const div = relationText(
+  report({ carrier: 2, lo: 1, hi: 12, samples: 12, planned: 12, pairs: 144, grades: [P, X, X, P, P, X, X, P, P, X], reasons: { 0: 1, 3: 1, 4: 1, 7: 1, 8: 1 }, witness: { 1: [1, 1, 2], 2: [2, 1, 2], 5: [1], 6: [1, 2], 9: [2, 3] } }),
+)
+check('有限の先頭', div?.head, '全部の組（144 組）を調べた')
+check('有限の ✓ は全数', div?.rel?.[0], { k: 4, grade: P, lead: '✓ 反射', rest: '（全数）' })
+check('有限の完全 ✗', div?.rel?.[5].rest, '（(2, 3) も (3, 2) も入らない）')
+check('有限の半順序', div?.relSummary, ['→ 半順序'])
+// 有限集合では存在の主張も ✗（全部の相手を調べた）: 各 x に y の ✗ は「y が無い」
+const each = relationText(report({ carrier: 2, lo: 1, hi: 4, samples: 4, planned: 4, pairs: 12, grades: [X, P, P, P, U, U, U, U, U, U], reasons: { 1: 1, 2: 1, 3: 1 }, witness: { 0: [4] }, same: 0, rlo: 0, rhi: 2 }))
+check('有限の各 x に y ✗', each?.map[0], { k: 0, grade: X, lead: '✗ 各 x に y', rest: '（x = 4 に y が無い）' })
+check('有限の台が違えば先頭は組の数', each?.head, '全部の組（12 組）を調べた')
+// 平面の点の有限集合（要素の次元 2）: 証拠を 2 成分ずつ読む
+const pp = relationText(
+  report({ carrier: 2, lo: 0, hi: 1, samples: 3, planned: 3, pairs: 9, dims: [2, 2], grades: [P, X, X, P, P, X, X, P, P, X], reasons: { 4: 1 }, witness: { 1: [0, 0, 1, 0, 1, 1], 6: [0, 0, 1, 0], 9: [1, 0, 0, 1] } }),
+)
+check('平面の点の有限の対称 ✗', pp?.rel?.[2].rest, '（a = (0, 0), b = (1, 0): (a, b) は入るが (b, a) は入らない）')
+check('平面の点の有限の y は 1 つまで ✗', pp?.map[1].rest, '（a = (0, 0) に b₁ = (1, 0), b₂ = (1, 1)）')
+check('平面の点の有限の完全 ✗', pp?.rel?.[5].rest, '（a = (1, 0), b = (0, 1): (a, b) も (b, a) も入らない）')
+
 check('無い', relationText(undefined), null)
 check('短い', relationText([0, 1, 2]), null)
 
@@ -134,6 +156,9 @@ check('2 文字以上の名前は数えない', usesAsRelation('x AB y', 'AB'), 
 check('保存: on', savedRelation({ judge: 'on', witness: 3 }), { judge: 'on' })
 check('保存: 自動', savedRelation({ judge: 'auto' }), undefined)
 check('保存: 無い', savedRelation(null), undefined)
+check('保存: 有向グラフ', savedRelation({ view: 'digraph' }), { view: 'digraph' })
+check('保存: 判定と有向グラフ', savedRelation({ judge: 'off', view: 'digraph' }), { judge: 'off', view: 'digraph' })
+check('保存: 知らない見せ方', savedRelation({ view: 'hasse' }), undefined)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('relationText.ts: すべて成功')

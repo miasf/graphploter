@@ -220,11 +220,13 @@ fn carriers_and_approximations() {
 fn report_layout() {
     let rep = judged("R= ⦃(x,y)∣x<y⦄", "R");
     let flat = rep.flatten();
-    assert_eq!(flat.len(), 88);
+    assert_eq!(flat.len(), 90);
     assert_eq!(flat[..3], [0.0, -5.0, 5.0]);
     // 反射律（4）の格は 2（反例あり）
     assert_eq!(flat[5 + 4 * 8], 2.0);
     assert_eq!(flat[87], rep.planned as f64);
+    // 要素の次元（左, 右）。実数の台は 1（FN1）
+    assert_eq!(flat[88..], [1.0, 1.0]);
 }
 
 /// 時間（指示書: 表の 1 つの関係で 50 ms 以内。`cargo test --release --features timing` で流す）

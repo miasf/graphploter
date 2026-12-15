@@ -47,6 +47,8 @@ pub mod linear_kind;
 pub mod linear_map;
 pub mod quadratic_form;
 pub mod relation;
+/// 有限集合の関係の図（文書 13 の FN1）
+pub mod diagram;
 pub mod mesh;
 pub mod origin;
 pub mod ode;
@@ -1129,6 +1131,19 @@ impl MeshResult {
     /// 照らし合わせ（文書 13 の 2.3）で取り消した式の形の ✓ の記録（改行区切り。開発者向けで、画面は console に出す）。無ければ空
     pub fn relation_rejected(&self) -> String {
         self.relation.rejected.clone()
+    }
+    /// 有向グラフ（文書 13 の FN1）にできる行か（[`diagram_style`] を呼んだときだけ。⚙「見せ方」を出すか）
+    #[wasm_bindgen(getter)]
+    pub fn diagram_available(&self) -> bool {
+        self.relation.diagram_available
+    }
+    /// 図の中の札（FN1。2D 表示の有向グラフだけ）: 札ごとに [横, 縦, 外向きの横, 外向きの縦]（座標は基準点を引かない値）。無ければ空
+    pub fn labels(&self) -> Vec<f64> {
+        self.relation.labels.clone()
+    }
+    /// 札の文字（改行区切り。[`MeshResult::labels`] の 4 つずつと同じ順）
+    pub fn label_texts(&self) -> String {
+        self.relation.label_texts.clone()
     }
     /// 「連結成分を数える」（PT2）を使える行か（2D の不等式の領域）
     #[wasm_bindgen(getter)]
@@ -2587,6 +2602,8 @@ fn plot_body(
     let branch_on = BRANCH_STYLE.with(|s| s.take());
     // 関係の判定（文書 13 の RL7）。同じく最初に取り出す。前の判定を使う鍵に、行の文字列と定義（この後で取り出される）を入れる
     let relation_spec = RELATION_STYLE.with(|s| s.take());
+    // 有限集合の関係の図（文書 13 の FN1）。同じく最初に取り出す
+    let diagram_spec = DIAGRAM_STYLE.with(|s| s.take());
     let relation_key = relation_spec.map(|_| format!("{source}\u{1}{}", DEFINITIONS.with(|d| d.borrow().clone())));
     // 点の列の項の数（文書 11 の PT3）。同じく最初に取り出す
     let set_terms = BOUNDARY_TERMS.with(|s| s.replace(0));
@@ -2790,7 +2807,10 @@ fn plot_body(
     }
     // 方向微分の学習表示（文書 2 の W2）: 切り口の曲線の半径は表示範囲の横の幅の 1/4。この compile の間だけ効く
     directional::set_lesson((flags & FLAG_DIRECTIONAL != 0).then(|| (domain[1] - domain[0]) / 4.0));
+    diagram::set_request(diagram_spec);
     let compiled = equation::compile_with(source, &consts, &space);
+    diagram::set_request(None);
+    let drawn = diagram::take_drawn();
     directional::set_lesson(None);
     let plot = compiled.map_err(|e| JsError::new(&e))?;
     // 脱出時間の図（文書 3 の F2。2D 表示の `@escape` の行だけ。GPU に移せない式は、表示範囲の予備の画像を CPU で作る）
@@ -3490,10 +3510,17 @@ fn plot_body(
     let (mut marks, mut marks_target) = std::mem::take(&mut built.marks);
     let mut extra = built.extra;
     // 関係の判定（文書 13 の RL7）: 関係の定義の行なら、頼みに従って判定し、反例の印（2D 表示の、座標系を使わない行）を足す
-    let mut relation = match &relation_key {
-        Some(key) => relation::judge::screen::show(expand::def_line().as_deref(), relation_spec, key, &space.with_hidden(&consts), flat && coord.is_none()),
+    let shown_diagram = drawn.as_ref().and_then(|d| d.diagram.as_ref()).filter(|_| coord.is_none());
+    let mut relation: relation::judge::screen::Shown = match &relation_key {
+        Some(key) => relation::judge::screen::show_on(expand::def_line().as_deref(), relation_spec, key, &space.with_hidden(&consts), flat && coord.is_none(), shown_diagram),
         None => Default::default(),
     };
+    // 有向グラフ（文書 13 の FN1）: ⚙「見せ方」を出すか、図の中の札（2D 表示だけ）
+    relation.diagram_available = drawn.as_ref().is_some_and(|d| d.available);
+    if let Some(d) = shown_diagram.filter(|_| flat) {
+        relation.labels = d.label_anchors();
+        relation.label_texts = d.labels.join("\n");
+    }
     marks.append(&mut relation.marks);
     holes.append(&mut relation.holes);
     extra.append(&mut relation.lines);
@@ -4052,6 +4079,20 @@ thread_local! {
 pub fn relation_style(judge: u32, witness: i32, view: &[f64]) {
     let view = <[f64; 4]>::try_from(view).unwrap_or([f64::NAN; 4]);
     RELATION_STYLE.with(|s| s.set(Some(relation::judge::screen::Spec { mode: judge.min(2), witness, view })));
+}
+
+thread_local! {
+    /// 次の [`plot`] の、有限集合の関係の図の頼み（[`diagram_style`]）
+    static DIAGRAM_STYLE: std::cell::Cell<Option<diagram::Request>> = const { std::cell::Cell::new(None) };
+}
+
+/// 次の [`plot`] だけに効く、有限集合の関係の見せ方（文書 13 の FN1。⚙「見せ方」）。`view` は 0 格子の点（既定）・1 有向グラフ、
+/// `frame` は要素を並べる円の枠 [横の最小, 最大, 縦の最小, 最大]（画面が見せ方を選んだときの表示範囲を覚えて渡す。拡大・移動で並べ直さない）。
+/// 有向グラフにできる行かは [`MeshResult::diagram_available`]、札は [`MeshResult::labels`]・[`MeshResult::label_texts`]
+#[wasm_bindgen]
+pub fn diagram_style(view: u32, frame: &[f64]) {
+    let frame = <[f64; 4]>::try_from(frame).unwrap_or([f64::NAN; 4]);
+    DIAGRAM_STYLE.with(|s| s.set(Some(diagram::Request { view, frame })));
 }
 
 /// 逆関数の枝（文書 13 の MP1）の結果（[`MeshResult::inverse_branches`] ほか）

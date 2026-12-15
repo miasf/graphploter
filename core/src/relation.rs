@@ -72,19 +72,31 @@ pub fn of(name: &str) -> Option<Relation> {
         3 => crate::logic::split_point(&items, &cond),
         _ => return None,
     };
-    // 台 `(x, y) ∈ A × B` を条件から外す（latex.ts の `\{(x,y)\in A\times B\mid …\}` は `((x,y) ∈ A × B) ∧ (…)` で届く）
-    let point = Expr::Tuple(items.clone());
-    let (sets, cond) = split_carrier(&cond, &point, half);
-    let (lset, rset) = match sets {
-        Some((a, b)) => (Some(a), Some(b)),
-        None => (None, None),
-    };
     let declared = if relation_line(name).is_some() {
         Declared::Iff
     } else if crate::expand::arrow_defined(name) {
         Declared::Arrow
     } else {
         Declared::Set
+    };
+    // 台 `(x, y) ∈ A × B` を条件から外す（latex.ts の `\{(x,y)\in A\times B\mid …\}` は `((x,y) ∈ A × B) ∧ (…)` で届く）。
+    // 左右を別々に書いた台 `x ∈ A ∧ y ∈ B` は、⇔ の定義か、A・B が有限集合のときだけ（集合の定義 `⦃(x, y) ∣ x ∈ [0, 1] ∧ y ∈ [0, 1]⦄` は
+    // 積分の領域にも使うので、台つきの関係（D3 の自動の判定）にしない。文書 13 の FN1）
+    let point = Expr::Tuple(items.clone());
+    let (sets, cond) = match split_carrier_with(&cond, &point, half, false) {
+        (None, _) => {
+            let (sets, rest) = split_carrier_with(&cond, &point, half, true);
+            let finite = |s: &SetE| enumerate(s, &crate::eval::Params::new()).is_some();
+            match sets {
+                Some((a, b)) if declared == Declared::Iff || (finite(&a) && finite(&b)) => (Some((a, b)), rest),
+                _ => (None, (*cond).clone()),
+            }
+        }
+        found => found,
+    };
+    let (lset, rset) = match sets {
+        Some((a, b)) => (Some(a), Some(b)),
+        None => (None, None),
     };
     Some(Relation {
         name: name.to_string(),
@@ -144,8 +156,14 @@ fn derived(name: &str, set: &SetE) -> Option<Relation> {
     })
 }
 
-/// 条件の先頭の「点 ∈ 直積」を、左右の台に分ける（左の成分の数は `half`）。直積が無ければ (None, 条件そのまま)
-fn split_carrier(cond: &Formula, point: &Expr, half: usize) -> (Option<(SetE, SetE)>, Formula) {
+/// 条件の「点 ∈ 直積」（∧ でつないだどこか。左右を別々に書いた `x ∈ A ∧ y ∈ B` も）を、左右の台に分ける（左の成分の数は `half`）。
+/// 直積が無ければ (None, 条件そのまま)
+pub(crate) fn split_carrier(cond: &Formula, point: &Expr, half: usize) -> (Option<(SetE, SetE)>, Formula) {
+    split_carrier_with(cond, point, half, true)
+}
+
+/// [`split_carrier`] の本体。`separate` なら左右を別々に書いた台 `x ∈ A ∧ y ∈ B` も台にする
+fn split_carrier_with(cond: &Formula, point: &Expr, half: usize, separate: bool) -> (Option<(SetE, SetE)>, Formula) {
     let total = match point {
         Expr::Tuple(items) => items.len(),
         _ => 1,
@@ -164,20 +182,48 @@ fn split_carrier(cond: &Formula, point: &Expr, half: usize) -> (Option<(SetE, Se
         }
     };
     match cond {
-        Formula::And(v) => {
-            if let Some(k) = v.iter().position(|f| carrier(f).is_some()) {
-                let sets = carrier(&v[k]);
-                let mut rest: Vec<Formula> = v.iter().enumerate().filter(|(i, _)| *i != k).map(|(_, f)| f.clone()).collect();
-                let rest = if rest.len() == 1 { rest.remove(0) } else if rest.is_empty() { Formula::True } else { Formula::And(rest) };
-                return (sets, rest);
-            }
-            (None, cond.clone())
+        Formula::And(_) => {
+            // ⇔ の定義の `(x, y) ∈ A × A ∧ 条件 1 ∧ 条件 2` は入れ子の ∧ で届くので、平らにしてから探す（文書 13 の FN1。FN0 の質問 3）
+            let mut v = Vec::new();
+            conjuncts(cond, &mut v);
+            let found = match v.iter().position(|f| carrier(f).is_some()) {
+                Some(k) => carrier(&v[k]).map(|sets| (sets, vec![k])),
+                // 左右を別々に書いた台 `x ∈ A ∧ y ∈ B`（`(x, y) ∈ A ∧ (u, v) ∈ B`）
+                None if separate => separate_carrier(&v, point, half),
+                None => None,
+            };
+            let Some((sets, used)) = found else { return (None, cond.clone()) };
+            let mut rest: Vec<Formula> = v.iter().enumerate().filter(|(i, _)| !used.contains(i)).map(|(_, f)| f.clone()).collect();
+            let rest = if rest.len() == 1 { rest.remove(0) } else if rest.is_empty() { Formula::True } else { Formula::And(rest) };
+            (Some(sets), rest)
         }
         f => match carrier(f) {
             Some(sets) => (Some(sets), Formula::True),
             None => (None, f.clone()),
         },
     }
+}
+
+/// ∧ でつないだ条件を、入れ子をほどいて並べる
+pub(crate) fn conjuncts(f: &Formula, out: &mut Vec<Formula>) {
+    match f {
+        Formula::And(v) => v.iter().for_each(|g| conjuncts(g, out)),
+        f => out.push(f.clone()),
+    }
+}
+
+/// 左右の点の所属を別々に書いた台 `x ∈ A ∧ y ∈ B`（平面の点は `(x, y) ∈ A ∧ (u, v) ∈ B`）: ((A, B), 使った条件の番号)。両方なければ None
+fn separate_carrier(parts: &[Formula], point: &Expr, half: usize) -> Option<((SetE, SetE), Vec<usize>)> {
+    let Expr::Tuple(items) = point else { return None };
+    if half == 0 || half >= items.len() {
+        return None;
+    }
+    let side = |vs: &[Expr]| if vs.len() == 1 { vs[0].clone() } else { Expr::Tuple(vs.to_vec()) };
+    let (lp, rp) = (side(&items[..half]), side(&items[half..]));
+    let find = |p: &Expr| parts.iter().position(|f| matches!(f, Formula::In(q, _) if q == p));
+    let (kl, kr) = (find(&lp)?, find(&rp)?);
+    let (Formula::In(_, a), Formula::In(_, b)) = (&parts[kl], &parts[kr]) else { return None };
+    Some(((a.clone(), b.clone()), vec![kl, kr]))
 }
 
 /// 中置で読む名前（解析器に渡す）

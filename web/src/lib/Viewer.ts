@@ -161,6 +161,15 @@ const DARK: Theme = { background: 0x1b1c20, box: 0x6a6b72, grid: 0x34353b, minor
 const TICK_FONT = "11px ui-monospace, 'SF Mono', Consolas, monospace"
 const AXIS_FONT = "italic 600 15px 'Times New Roman', serif"
 const EDGE_FONT = `600 ${TICK_FONT}`
+/** 図の中の札（文書 13 の FN1。有向グラフの要素の名前） */
+const PLOT_LABEL_FONT = "600 13px ui-sans-serif, system-ui, sans-serif"
+
+/** 図の中の札 1 枚（文書 13 の FN1）: 文字と、点から外へずらす向き（平面の座標の単位の向き） */
+interface PlotLabel {
+  label: TextLabel
+  text: string
+  dir: [number, number]
+}
 
 /**
  * 媒介変数表示の立体の切り口のふた（ステンシルバッファを使う）。
@@ -714,6 +723,7 @@ export class Viewer {
       ;(window as unknown as { __flatDots: () => unknown }).__flatDots = () => this.flatDotsStats()
       ;(window as unknown as { __inset: () => unknown }).__inset = () => this.insetStats()
       ;(window as unknown as { __surfaceMarks: () => unknown }).__surfaceMarks = () => this.surfaceMarkStats()
+      ;(window as unknown as { __plotLabels: () => unknown }).__plotLabels = () => this.plotLabelStats()
     }
 
     // WebGL のコンテキストが失われて戻ったとき（スマホでアプリを切り替えて戻った、GPU がリセットされたなど）は、
@@ -2842,6 +2852,8 @@ export class Viewer {
     placed.length = 0
     // 2D: 方眼・軸・数字を今の画面に合わせる（目盛りの間隔が変わったか、線を引いた範囲から出たときだけ作り直す）
     if (this.flat && this.view2d) this.updateFlatFrame(width, height)
+    // 図の中の札（文書 13 の FN1）を先に置く（目盛りの数字は札と重なれば隠れる）
+    this.placePlotLabels(view, width, height, scale)
 
     // 端の値を先に置く。狭い画面や斜めから見たときは、重なる途中の数字を間引く。
     for (const label of this.labels) {
@@ -2890,6 +2902,103 @@ export class Viewer {
         break
       }
     }
+  }
+
+  // ---- 図の中の札（文書 13 の FN1）: 有向グラフの要素の名前。2D だけ。文字の大きさは拡大しても同じ ----
+
+  /** 式の id → 札 */
+  private plotLabels = new Map<number, PlotLabel[]>()
+  /** 札の絵を入れる入れ物（root の倍率・反転を受けない。位置は毎回の配置で決める） */
+  private plotLabelGroup = new THREE.Group()
+
+  /** 札を作り直す（MeshData.labels・labelTexts。無ければ消す） */
+  private setPlotLabels(id: number, mesh: MeshData) {
+    const a = mesh.labels
+    const texts = mesh.labelTexts
+    const list: { anchor: THREE.Vector3; text: string; dir: [number, number] }[] = []
+    if (a && texts && this.flat) {
+      for (let i = 0; i < texts.length && 4 * i + 3 < a.length; i++) {
+        list.push({ anchor: new THREE.Vector3(a[4 * i], a[4 * i + 1], 0), text: texts[i], dir: [a[4 * i + 2], a[4 * i + 3]] })
+      }
+    }
+    this.makePlotLabels(id, list)
+  }
+
+  private makePlotLabels(id: number, list: { anchor: THREE.Vector3; text: string; dir: [number, number] }[]) {
+    for (const e of this.plotLabels.get(id) ?? []) {
+      this.plotLabelGroup.remove(e.label.sprite)
+      this.disposeLabel(e.label)
+    }
+    this.plotLabels.delete(id)
+    // 配置をやり直させる（画面が動いていなくても）
+    this.labelLayoutWidth = 0
+    this.dirty = true
+    if (list.length === 0) return
+    if (!this.plotLabelGroup.parent) this.scene.add(this.plotLabelGroup)
+    const halo = `#${new THREE.Color(this.theme.background).getHexString()}`
+    const out: PlotLabel[] = []
+    for (const { anchor, text, dir } of list) {
+      const label = makeLabel(text, PLOT_LABEL_FONT, this.theme.text, anchor, halo)
+      label.sprite.visible = false
+      this.plotLabelGroup.add(label.sprite)
+      out.push({ label, text, dir })
+    }
+    this.plotLabels.set(id, out)
+  }
+
+  /**
+   * 札を置く: 点（輪の先）の画面の位置から、外向きに札の箱が触れない所まで（4 px の隙間）ずらす。図形の倍率・反転は root の行列で受ける。
+   * 置いた札は `positionedLabels` に入れ、後の目盛りの数字がそれを避ける
+   */
+  private placePlotLabels(view: THREE.Matrix4, width: number, height: number, scale: number) {
+    if (this.plotLabels.size === 0) return
+    this.root.updateMatrixWorld()
+    const m = this.root.matrixWorld
+    const p = new THREE.Vector3()
+    const q = new THREE.Vector3()
+    const r = this.flat ? this.flatViewRect() : null
+    const step = r ? (r.y1 - r.y0) / height : 0
+    for (const [id, list] of this.plotLabels) {
+      const shown = this.flat && step > 0 && this.styles.get(id)?.visible !== false
+      for (const { label, dir } of list) {
+        label.sprite.visible = false
+        label.placement = -1
+        if (!shown) continue
+        p.copy(label.anchor).applyMatrix4(m).applyMatrix4(view)
+        // 外向きの画面の上の向き（10 px 先の点を写して決める。反転した図でも合う）
+        q.set(label.anchor.x + dir[0] * 10 * step, label.anchor.y + dir[1] * 10 * step, 0).applyMatrix4(m).applyMatrix4(view)
+        if (!Number.isFinite(p.z) || p.z < -1 || p.z > 1) continue
+        const x0 = ((p.x + 1) * width) / 2
+        const y0 = ((1 - p.y) * height) / 2
+        let dx = ((q.x + 1) * width) / 2 - x0
+        let dy = ((1 - q.y) * height) / 2 - y0
+        const len = Math.hypot(dx, dy)
+        if (len > 0) {
+          dx /= len
+          dy /= len
+        }
+        const off = 4 + (Math.abs(dx) * label.w) / 2 + (Math.abs(dy) * label.h) / 2
+        const x = x0 + dx * off
+        const y = y0 + dy * off
+        if (x < label.w / 2 || x > width - label.w / 2 || y < label.h / 2 || y > height - label.h / 2) continue
+        label.placement = 0
+        label.x = x
+        label.y = y
+        label.sprite.position.copy(p.set((x * 2) / width - 1, 1 - (y * 2) / height, p.z).unproject(this.camera))
+        label.sprite.scale.set(label.w * scale, label.h * scale, 1)
+        label.sprite.visible = true
+        this.positionedLabels.push(label)
+      }
+    }
+  }
+
+  /** 図の中の札の様子（確かめる用。`?framestats` の window.__plotLabels）: 見えている札の文字と画面の上の位置（CSS px） */
+  plotLabelStats() {
+    const out: { id: number; text: string; x: number; y: number; w: number; h: number }[] = []
+    for (const [id, list] of this.plotLabels) {
+      for (const { label, text } of list) if (label.sprite.visible) out.push({ id, text, x: label.x, y: label.y, w: label.w, h: label.h })
+    }
+    return out
   }
 
   /** カメラから dist 離れた所での、1 画素（CSS の画素）の大きさ */
@@ -2947,6 +3056,8 @@ export class Viewer {
     this.theme = dark ? DARK : LIGHT
     ;(this.scene.background as THREE.Color).set(this.theme.background)
     this.clearFrame(true) // 2D の数字は色ごと作り直す
+    // 図の中の札（FN1）も色ごと作り直す
+    for (const [id, list] of this.plotLabels) this.makePlotLabels(id, list.map((e) => ({ anchor: e.label.anchor, text: e.text, dir: e.dir })))
     for (const h of this.holeMarks.values()) {
       const { uBg, uInk, uColor } = (h.material as THREE.ShaderMaterial).uniforms
       uBg.value.set(this.theme.background)
@@ -5310,6 +5421,7 @@ export class Viewer {
     this.setLimitSource(id, mesh.limitSource)
     this.setHoles(id, mesh)
     this.setExtras(id, mesh.extra, mesh.extraLight, mesh.extraInk)
+    this.setPlotLabels(id, mesh)
     this.setBranches(id, mesh.branchLines, mesh.branchParts)
     this.setLocus(id, mesh.locus, style)
     this.setMultiPaths(id, mesh.multiPaths, mesh.multiPathValues)
@@ -8182,6 +8294,8 @@ export class Viewer {
     // 深い拡大の間は、フラクタルの式（と App が残すと決めた式）だけを描く（文書 3 の K1・D8）
     if (this.deepKeep && !this.deepKeep.has(id) && style.visible !== false) style = { ...style, visible: false }
     this.setStyleInner(id, style)
+    // 図の中の札（FN1）は、見せる・隠すで置き直す
+    if (this.plotLabels.has(id)) this.labelLayoutWidth = 0
     const layer = this.linearLayers.get(id)
     if (layer) {
       layer.setStyle(this.linearStyle(style))
@@ -8391,6 +8505,7 @@ export class Viewer {
     this.setLimitSource(id)
     this.setHoles(id, { holes: undefined } as MeshData)
     this.setExtras(id)
+    this.makePlotLabels(id, [])
     this.setBranches(id)
     this.setLinear(id, undefined)
     this.linearMorphs.delete(id)

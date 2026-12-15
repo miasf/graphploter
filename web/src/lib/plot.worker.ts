@@ -37,6 +37,7 @@ import init, {
   multiplicity_style,
   branch_style,
   relation_style,
+  diagram_style,
   integral_view_style,
   section_style,
   flow_style,
@@ -87,6 +88,7 @@ import { convergenceInfo } from './convergenceText'
 import { multiLimitInfo, multiRadialInfo } from './multiLimitText'
 import { vectorLimitInfo } from './vectorLimitText'
 import { preimageLimitInfo } from './preimageLimitText'
+import { RELATION_REUSED } from './relationText'
 import { deInfoOf } from './deGlsl'
 import { parseKeys } from './linearKeys'
 
@@ -579,6 +581,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       if (req.branches) branch_style(true, new Float64Array(req.branches.view))
       // 関係の判定（文書 13 の RL7。この plot の 1 回だけ効く。集合・⇔ の行だけ）
       if (req.relation) relation_style(req.relation.judge, req.relation.witness, new Float64Array(req.relation.view))
+      // 有限集合の関係の見せ方（文書 13 の FN1。この plot の 1 回だけ効く）: 0 格子の点・1 有向グラフ。円を並べる枠は ⚙ で選んだときの範囲
+      if (req.relation) diagram_style(req.relation.shape ?? 0, new Float64Array(req.relation.frame ?? req.relation.view))
       integral_view_style(req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false)
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
@@ -941,7 +945,11 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const relationAvailable = r.relation_available
     // 照らし合わせ（文書 13 の 2.3）で取り消した ✓ は、開発者向けに console へ（前の判定を使った返事では出し直さない）
     const rejected = r.relation_rejected()
-    if (rejected && relation[90] === 0) console.warn(`関係の判定: 照らし合わせで取り消した ✓\n${rejected}`)
+    if (rejected && relation[RELATION_REUSED] === 0) console.warn(`関係の判定: 照らし合わせで取り消した ✓\n${rejected}`)
+    // 有向グラフ（文書 13 の FN1）: ⚙「見せ方」を出すか、図の中の札（[横, 縦, 外向きの横, 外向きの縦] × 札の数と文字）
+    const diagramAvailable = r.diagram_available
+    const labels = Array.from(r.labels())
+    const labelTexts = labels.length > 0 ? r.label_texts().split('\n') : []
     const setAccumulation = Array.from(r.set_accumulation())
     const limitPointTarget = limit ? r.take_limit_point_target() : undefined
     const vivid = r.vivid
@@ -1181,6 +1189,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(branchesAvailable ? { branchesAvailable } : {}),
       ...(relation.length > 0 ? { relation } : {}),
       ...(relationAvailable ? { relationAvailable } : {}),
+      ...(diagramAvailable ? { diagramAvailable } : {}),
+      ...(labels.length > 0 ? { labels, labelTexts } : {}),
       ...(setAccumulation.length > 0 ? { setAccumulation } : {}),
       ...(limitPointTarget?.length ? { limitPointTarget } : {}),
       ...(vivid ? { vivid } : {}),

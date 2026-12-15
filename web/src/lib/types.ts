@@ -203,7 +203,8 @@ export type MultiplicityOptions = { mode?: 'on' | 'off'; signed?: boolean }
  * 関係の判定（文書 13 の RL7・D3・D6）。judge: 無ければ自動（⇔・矢印・台つき・記号の名前と、ほかの行で x R y として使われた名前）、
  * 'on' はいつも、'off' は出さない。witness: 反例の印を出す性質の番号（0〜9。情報の行の ✗ の語を押した。保存しない）
  */
-export type RelationOptions = { judge?: 'on' | 'off'; witness?: number }
+/** 関係の ⚙（文書 13 の RL7・FN1）。judge: 判定（無ければ自動）、witness: 反例の印の性質、view: 有限集合の見せ方（無ければ格子の点） */
+export type RelationOptions = { judge?: 'on' | 'off'; witness?: number; view?: 'digraph' }
 
 export interface PlotStyle {
   color: string
@@ -731,6 +732,10 @@ export interface PlotItem extends PlotStyle {
   relationStale?: boolean
   /** 最後に判定した表示範囲 [x0, x1, y0, y1]（止まったときに範囲が変わっていれば調べ直す。保存しない） */
   relationView?: number[]
+  /** 有向グラフ（文書 13 の FN1）にできる行か（⚙「見せ方」を出す。保存しない） */
+  diagramAvailable?: boolean
+  /** 有向グラフの円を並べる枠 [x0, x1, y0, y1]（見せ方を選んだときの表示範囲。拡大・移動で並べ直さない。保存しない） */
+  relationFrame?: number[]
   /** 最後の結果の、単調な区間（MeshData.inverseBranches。[[`branchText`]] で文にする。保存しない） */
   branchResult?: number[]
   /** 最後の結果で、逆関数の枝を使えたか（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ を出す。保存しない） */
@@ -1277,6 +1282,11 @@ export interface MeshData {
   relation?: number[]
   /** 関係の定義の行か（依頼の relation のときだけ） */
   relationAvailable?: boolean
+  /** 有向グラフ（文書 13 の FN1）にできる行か（依頼の relation のときだけ） */
+  diagramAvailable?: boolean
+  /** 図の中の札（FN1。2D の有向グラフだけ）: 札ごとに [横, 縦, 外向きの横, 外向きの縦]（基準点を引かない座標）と、その文字 */
+  labels?: number[]
+  labelTexts?: string[]
   /**
    * 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。core の MeshResult.set_accumulation の並び。[[`accumulationText`]]）。
    * 集合の行で集合に入る集積点は、画面が二重の丸（◎）で描く
@@ -1494,9 +1504,10 @@ export interface PlotRequest {
   branches?: { view: number[] }
   /**
    * 関係の判定（文書 13 の RL7。集合・⇔ の行だけ付ける）。judge: 0 判定しない（関係の行かだけ。動かしている間）・1 自動（D3）・2 いつも。
-   * witness: 反例の印の性質の番号（−1 は出さない）。view: 表示範囲 [x0, x1, y0, y1]（台が全体なら調べる範囲）
+   * witness: 反例の印の性質の番号（−1 は出さない）。view: 表示範囲 [x0, x1, y0, y1]（台が全体なら調べる範囲）。
+   * shape: 有限集合の見せ方（FN1。0 格子の点・1 有向グラフ）、frame: 有向グラフの円を並べる枠（無ければ view）
    */
-  relation?: { judge: number; witness: number; view: number[] }
+  relation?: { judge: number; witness: number; view: number[]; shape?: number; frame?: number[] }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /** 線形写像の行（文書 14 の LX1）の格子の間隔（2D の方眼の間隔。3D・方眼が無ければ 1）と「順に写す」（LX7）。無ければ間隔 1 */

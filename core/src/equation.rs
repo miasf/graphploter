@@ -1975,6 +1975,10 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
                     }
                     // 平面の点どうしの関係（4 つ組の集合）は描かない（文書 13 の RL1。写像なら点で使えることを書く。RL4）
                     if space.dims < 4 && matches!(crate::logic::arity(&set, &crate::expand::set_def), Ok(4)) {
+                        // 台が平面の点の有限集合なら、⚙「見せ方」の有向グラフで描ける（文書 13 の FN1）
+                        if let Some(p) = crate::diagram::finite_plot(&crate::parser::Formula::Set(set.clone()), params) {
+                            return Ok(p);
+                        }
                         crate::expand::set_kind(plane_text(name, params));
                         return Ok(Plot::Multi(Vec::new()));
                     }
@@ -2127,6 +2131,10 @@ fn relation_definition_line(source: &str, params: &Params, space: &Space) -> Opt
     }
     crate::expand::mark_def_line(&name, None);
     if left.len() == 2 {
+        // 台が平面の点の有限集合なら、⚙「見せ方」の有向グラフで描ける（文書 13 の FN1）
+        if let Some(p) = crate::expand::set_def(&name).and_then(|set| crate::diagram::finite_plot(&crate::parser::Formula::Set(set), params)) {
+            return Some(Ok(p));
+        }
         crate::expand::set_kind(PLANE_RELATION.into());
         return Some(Ok(Plot::Multi(Vec::new())));
     }
@@ -2413,6 +2421,10 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let formula = open_derived(&formula, params)?;
     // 条件の途中・集合の中・入れ子の ∃・∀ を、代入・中間値の定理・等分点の最小と最大で消す（文書 13 の RL3）
     let formula = eliminate_quantifiers(&formula, params, space)?;
+    // 有向グラフ（文書 13 の FN1。⚙「見せ方」で選んだときだけ。有向グラフにできる行かも覚える）
+    if let Some(plot) = crate::diagram::finite_plot(&formula, params) {
+        return Ok(plot);
+    }
     // 台が有限集合の集合 `⦃(a, b) ∣ ((a, b) ∈ A × A) ∧ 条件⦄`（文書 13 の FN0）: 台の全部の点を調べ、入る点を描く
     if let Some(plot) = finite_members(&formula, params) {
         return Ok(plot);

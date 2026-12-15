@@ -175,12 +175,14 @@ pub struct Report {
     pub pairs: usize,
     /// 性質ごとの判定（番号は [`EACH_HAS`] など）
     pub verdicts: [Verdict; 10],
+    /// 要素の次元（左, 右）: 実数の台は 1、平面の点は 2。証拠の並びをこの次元ごとに区切って読む（文書 13 の FN1。平面の点の有限集合）
+    pub dims: (usize, usize),
     /// 照らし合わせ（2.3）で取り消した式の形の ✓ の記録（開発者向け。厳密値の道の「照らし合わせで捨てた」と同じ扱いで、画面には出さず console へ）
     pub rejected: Vec<String>,
 }
 
 impl Report {
-    /// 画面に渡す数の並び: [台, lo, hi, 点の数, 組の数, (格, 理由, 証拠 6 個) × 10, 右の lo, 右の hi, 予定の点の数]（88 個）
+    /// 画面に渡す数の並び: [台, lo, hi, 点の数, 組の数, (格, 理由, 証拠 6 個) × 10, 右の lo, 右の hi, 予定の点の数, 左の次元, 右の次元]（90 個）
     pub fn flatten(&self) -> Vec<f64> {
         let mut out = vec![self.carrier as f64, self.range.0, self.range.1, self.samples as f64, self.pairs as f64];
         for v in &self.verdicts {
@@ -188,7 +190,7 @@ impl Report {
             out.push(v.reason as f64);
             out.extend(v.witness);
         }
-        out.extend([self.right_range.0, self.right_range.1, self.planned as f64]);
+        out.extend([self.right_range.0, self.right_range.1, self.planned as f64, self.dims.0 as f64, self.dims.1 as f64]);
         out
     }
 
@@ -1364,6 +1366,7 @@ pub fn judge_within(r: &Relation, params: &Params, view: [f64; 4], budget_ms: f6
         planned: 0,
         pairs: 0,
         verdicts: [Verdict::UNKNOWN; 10],
+        dims: (nv, r.right.vars.len()),
         rejected: Vec::new(),
     };
     if !(1..=2).contains(&nv) || r.right.vars.len() != nv {

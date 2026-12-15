@@ -1358,7 +1358,7 @@
       setComponents: it.setComponents || undefined,
       multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
       inverseBranches: it.inverseBranches || undefined,
-      relation: it.relation?.judge ? { judge: it.relation.judge } : undefined,
+      relation: it.relation?.judge || it.relation?.view ? { ...(it.relation.judge ? { judge: it.relation.judge } : {}), ...(it.relation.view ? { view: it.relation.view } : {}) } : undefined,
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
@@ -3156,6 +3156,13 @@
       const mode = item.relation?.judge === 'off' ? 0 : item.relation?.judge === 'on' || (item.def !== undefined && relationUsed.has(item.def)) ? 2 : 1
       relationSkip = mode > 0 && (coarse || (ctx ? ctx.moving : viewMoving) || preview !== null)
       req.relation = { judge: relationSkip ? 0 : mode, witness: flat ? (item.relation?.witness ?? -1) : -1, view }
+      // 有限集合の見せ方（文書 13 の FN1）: 有向グラフの円は、選んだときの表示範囲に並べる（拡大・移動で並べ直さない）
+      if (item.relation?.view === 'digraph') {
+        item.relationFrame ??= [...view]
+        req.relation.shape = 1
+        // item は状態の代理なので、Worker に送れる素の配列に写す
+        req.relation.frame = [...item.relationFrame]
+      }
     }
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
@@ -3415,6 +3422,7 @@
       item.branchAvailable = res.mesh.branchesAvailable ?? false
       // 関係の判定（文書 13 の RL7）: 飛ばした返事（動かしている間）では前の文を残して薄くする
       item.relationAvailable = res.mesh.relationAvailable ?? false
+      item.diagramAvailable = res.mesh.diagramAvailable ?? false
       if (res.mesh.relation) {
         item.relationResult = res.mesh.relation
         item.relationView = req.relation?.view
@@ -6605,10 +6613,22 @@
     else schedule(item, 0)
   }
 
+  /** 関係の ⚙ の一部を変える（undefined の項目は消す。全部消えたら undefined） */
+  function patchRelation(item: PlotItem, patch: Partial<NonNullable<PlotItem['relation']>>) {
+    const next = Object.fromEntries(Object.entries({ ...item.relation, ...patch }).filter(([, v]) => v !== undefined)) as NonNullable<PlotItem['relation']>
+    item.relation = Object.keys(next).length > 0 ? next : undefined
+  }
+
   /** 関係の判定の ⚙ を変えたとき（文書 13 の RL7。undefined は自動。計算し直す） */
   function setRelationJudge(item: PlotItem, judge: 'on' | 'off' | undefined) {
-    const witness = item.relation?.witness
-    item.relation = judge || witness !== undefined ? { ...(judge ? { judge } : {}), ...(witness !== undefined ? { witness } : {}) } : undefined
+    patchRelation(item, { judge })
+    schedule(item, 0)
+  }
+
+  /** 有限集合の見せ方の ⚙ を変えたとき（文書 13 の FN1。undefined は格子の点）。円は次の計算の表示範囲に並べ直す */
+  function setRelationView(item: PlotItem, view: 'digraph' | undefined) {
+    patchRelation(item, { view })
+    item.relationFrame = undefined
     schedule(item, 0)
   }
 
@@ -6617,9 +6637,7 @@
    * 計算エンジンは前の判定を覚えているので、印だけを作り直す
    */
   function toggleRelationWitness(item: PlotItem, k: number) {
-    const witness = item.relation?.witness === k ? undefined : k
-    const judge = item.relation?.judge
-    item.relation = judge || witness !== undefined ? { ...(judge ? { judge } : {}), ...(witness !== undefined ? { witness } : {}) } : undefined
+    patchRelation(item, { witness: item.relation?.witness === k ? undefined : k })
     schedule(item, 0)
   }
 
@@ -9851,6 +9869,7 @@
             onInverseBranches={(on) => setInverseBranches(item, on)}
             onRelationJudge={(judge) => setRelationJudge(item, judge)}
             onRelationWitness={(k) => toggleRelationWitness(item, k)}
+            onRelationView={(view) => setRelationView(item, view)}
             onSetTerms={(n) => setSetTerms(item, n)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false

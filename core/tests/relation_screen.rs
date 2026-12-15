@@ -29,7 +29,7 @@ fn judged_rows_follow_d3() {
     assert!(s.available, "関係の定義の行として ⚙ を出す");
     assert!(s.info.is_empty(), "台の無い領域の名前に判定が出た");
     let s = shown(disk, "D", 2, -1);
-    assert_eq!(s.info.len(), 91);
+    assert_eq!(s.info.len(), 93);
     // 判定しない（動かしている間）: 関係の行かだけ
     let s = shown(disk, "D", 0, -1);
     assert!(s.available && s.info.is_empty());
@@ -41,7 +41,7 @@ fn judged_rows_follow_d3() {
         ("@arrow f= ⦃(x,y)∣((x,y)∈ℝ×ℝ)∧(y=x^(2))⦄", "f"),
     ] {
         let s = shown(defs, name, 1, -1);
-        assert_eq!(s.info.len(), 91, "{defs}: 判定が出ない");
+        assert_eq!(s.info.len(), 93, "{defs}: 判定が出ない");
     }
     // 関係でない定義の行は何も返さない
     let s = shown("f(x)=x^(2)", "f", 2, -1);
@@ -55,8 +55,8 @@ fn equivalence_row_is_proved() {
         assert_eq!(grade(&s.info, k), 1.0, "性質 {k} が ✓ でない");
         assert_eq!(s.info[6 + 8 * k], 3.0, "理由が核の形でない");
     }
-    // 左右の台が同じ
-    assert_eq!(s.info[88], 1.0);
+    // 左右の台が同じ（FN1 で要素の次元 2 つを足したので 90 番）
+    assert_eq!(s.info[90], 1.0);
 }
 
 #[test]
@@ -67,8 +67,8 @@ fn transitive_witness_marks() {
     assert!(first.marks.is_empty() && first.holes.is_empty() && first.lines.is_empty(), "押していないのに印が出た");
     // 印の番号だけを変えた: 前の判定を使い（判定の結果は同じ）、印を返す
     let s = shown(defs, "R", 2, TRANSITIVE as i32);
-    assert_eq!(s.info[90], 1.0, "前の判定を使っていない");
-    assert_eq!(s.info[..88], first.info[..88]);
+    assert_eq!(s.info[92], 1.0, "前の判定を使っていない");
+    assert_eq!(s.info[..90], first.info[..90]);
     let w = &s.info[7 + 8 * TRANSITIVE..13 + 8 * TRANSITIVE];
     let (a, b, c) = (w[0], w[1], w[2]);
     // 塗った丸 (a, b)・(b, c)、白丸 (a, c)、階段の線 (a, b) → (b, b) → (b, c)
@@ -129,5 +129,5 @@ fn composed_relations_are_judged() {
         assert_ne!(v.grade, Grade::Proved, "近似の ∃ から ✓ を出した");
     }
     let s = show(Some("T"), Some(Spec { mode: 2, witness: -1, view: VIEW }), "R= ⦃(x,y)∣x^(2)+y^(2)<=1⦄\nT=R∘R", &params, true);
-    assert_eq!(s.info.len(), 91);
+    assert_eq!(s.info.len(), 93);
 }

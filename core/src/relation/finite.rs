@@ -381,7 +381,7 @@ pub fn judge(r: &Relation, params: &Params) -> Option<Report> {
             verdicts[k] = a.verdict();
         }
     }
-    Some(Report { carrier: 2, range: range(&left), right_range: range(&right), samples: nl, planned: nl, pairs: nl * nr, verdicts, rejected: Vec::new() })
+    Some(Report { carrier: 2, range: range(&left), right_range: range(&right), samples: nl, planned: nl, pairs: nl * nr, verdicts, dims: (r.left.vars.len(), r.right.vars.len()), rejected: Vec::new() })
 }
 
 /// 台が有限集合の集合の定義 `⦃(a, b) ∣ ((a, b) ∈ A × A) ∧ 条件⦄`（点が違う変数 2 つか 3 つの組）の、関係に入る点（FN0 の「描く」）。
@@ -398,22 +398,31 @@ pub fn members(point: &Expr, cond: &Formula, params: &Params) -> Option<(Vec<Vec
     if !(2..=3).contains(&vars.len()) || (1..vars.len()).any(|k| vars[..k].contains(&vars[k])) {
         return None;
     }
-    let parts: Vec<Formula> = match cond {
-        Formula::And(v) => v.clone(),
-        f => vec![f.clone()],
+    // ∧ の入れ子はほどく（⇔ の定義 `(x, y) ∈ A × A ∧ 条件 1 ∧ 条件 2` は入れ子で届く。文書 13 の FN1）
+    let mut parts: Vec<Formula> = Vec::new();
+    super::conjuncts(cond, &mut parts);
+    let (carrier, cond) = match parts.iter().position(|f| matches!(f, Formula::In(p, _) if p == point)) {
+        Some(k) => {
+            let Formula::In(_, carrier) = &parts[k] else { return None };
+            let rest: Vec<Formula> = parts.iter().enumerate().filter(|(i, _)| *i != k).map(|(_, f)| f.clone()).collect();
+            let cond = match rest.len() {
+                0 => Formula::True,
+                1 => rest.into_iter().next().unwrap_or(Formula::True),
+                _ => Formula::And(rest),
+            };
+            (carrier.clone(), cond)
+        }
+        // 左右を別々に書いた台 `a ∈ A ∧ b ∈ B`（2 つ組だけ）
+        None if vars.len() == 2 => match super::split_carrier(cond, point, 1) {
+            (Some((a, b)), rest) => (SetE::Product(vec![a, b]), rest),
+            _ => return None,
+        },
+        None => return None,
     };
-    let k = parts.iter().position(|f| matches!(f, Formula::In(p, _) if p == point))?;
-    let Formula::In(_, carrier) = &parts[k] else { return None };
-    let pts = enumerate(carrier, params)?;
+    let pts = enumerate(&carrier, params)?;
     if pts.iter().any(|p| p.len() != vars.len()) {
         return None;
     }
-    let rest: Vec<Formula> = parts.iter().enumerate().filter(|(i, _)| *i != k).map(|(_, f)| f.clone()).collect();
-    let cond = match rest.len() {
-        0 => Formula::True,
-        1 => rest.into_iter().next().unwrap_or(Formula::True),
-        _ => Formula::And(rest),
-    };
     let r = Relation {
         name: String::new(),
         left: Side { vars: vars[..1].to_vec(), set: None },

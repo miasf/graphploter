@@ -36,7 +36,7 @@
   import { topologyText } from './topologyText'
   import { multiplicityText } from './multiplicityText'
   import { branchText } from './branchText'
-  import { relationText, GRADE, type RelationPart } from './relationText'
+  import { relationText, GRADE, RELATION_MS, type RelationPart } from './relationText'
   import { dimensionText } from './dimensionText'
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
@@ -215,6 +215,8 @@
     onRelationJudge?: (judge: 'on' | 'off' | undefined) => void
     /** 情報の行の ✗ の語を押したとき（その性質の反例の印を出す・もう一度押すと消す。文書 13 の D6） */
     onRelationWitness?: (k: number) => void
+    /** 有限集合の関係の見せ方を変えたとき（文書 13 の FN1。undefined は格子の点） */
+    onRelationView?: (view: 'digraph' | undefined) => void
     /** 点の列の項の数を変えたとき（文書 11 の PT3。無しは既定の 2,000） */
     onSetTerms?: (n: number | undefined) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
@@ -473,6 +475,7 @@
     onInverseBranches,
     onRelationJudge,
     onRelationWitness,
+    onRelationView,
     onSetTerms,
     onSurfaceModel,
     onWeierstrassPolar,
@@ -2694,7 +2697,7 @@
       <!-- 関係の判定（文書 13 の RL7・D4）。✗ の語を押すと反例の印（2D 表示だけ。D6）。動かしている間は前の文を薄く出す -->
       {@const rt = relationText(item.relationResult)}
       {#if rt}
-        <div class="info relation" class:loose={item.relationStale} aria-label="関係の判定" data-ms={item.relationResult[89]}>
+        <div class="info relation" class:loose={item.relationStale} aria-label="関係の判定" data-ms={item.relationResult[RELATION_MS]}>
           <p>
             <span class="head">{rt.head}</span>
             {#each rt.map as part (part.k)}{@render relationPart(part)}{/each}
@@ -3804,6 +3807,24 @@
               関係（2 つ組の集合）として、反射律・対称律・推移律や、写像か（各 x に y が 1 つ）・単射・全射を調べます。自動は ⇔ や矢印で定義した行・台
               (x, y) ∈ A × B を書いた行・ほかの行で x R y として使った名前だけ。✓ は式の形で示せたもの、✗ は確かな反例のあるもの（押すと図に印）、
               「反例なし」は表示範囲の点で調べて反例が無かったもので、証明ではありません
+            </p>
+          {/if}
+          {#if onRelationView && (item.diagramAvailable || item.relation?.view)}
+            <!-- 有限集合の関係の見せ方（文書 13 の FN1・D12）。説明は選び方で変えない（押しても下の行が動かない） -->
+            <div class="complex-mode">
+              <span class="label">見せ方</span>
+              <select
+                value={item.relation?.view ?? 'dots'}
+                aria-label="有限集合の関係の見せ方"
+                onchange={(e) => onRelationView(e.currentTarget.value === 'digraph' ? 'digraph' : undefined)}
+              >
+                <option value="dots">格子の点</option>
+                <option value="digraph">有向グラフ</option>
+              </select>
+            </div>
+            <p class="hint">
+              台が有限集合 A × A の関係を、格子の点 (a, b) か、要素を円の上に並べて a R b なら a から b へ矢印を引いた図（自分への矢印は小さな輪）で描きます。
+              円は選んだときの表示範囲の中央に並べ、拡大しても文字の大きさは同じです。有向グラフは 24 個まで。✗ の語を押すと、反例の組を矢印の上の丸で示します
             </p>
           {/if}
           {#if onSetProbe && (item.setProbeAvailable || item.setProbe)}

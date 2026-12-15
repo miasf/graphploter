@@ -29,7 +29,7 @@ pub struct Spec {
 pub struct Shown {
     /// 関係の定義の行か（⚙「関係の判定」を出すか）
     pub available: bool,
-    /// [`Report::flatten`] の 88 個 ＋ [左右の台が同じか（0・1）, 判定にかかった時間 ms, 前の判定を使ったか（0・1）]。判定しなければ空
+    /// [`Report::flatten`] の 90 個 ＋ [左右の台が同じか（0・1）, 判定にかかった時間 ms, 前の判定を使ったか（0・1）]。判定しなければ空
     pub info: Vec<f64>,
     /// 照らし合わせで取り消した ✓（[`Report::rejected`]。改行区切り。画面は console に出す）
     pub rejected: String,
@@ -38,6 +38,12 @@ pub struct Shown {
     pub holes: Vec<f32>,
     /// 添えの線（折れ線を NaN で区切る。基準点を引いた座標）
     pub lines: Vec<f32>,
+    /// 有向グラフ（文書 13 の FN1）にできる行か（⚙「見せ方」を出すか。[`crate::diagram`]）
+    pub diagram_available: bool,
+    /// 図の中の札（FN1。2D 表示だけ）: 札ごとに [横, 縦, 外向きの横, 外向きの縦]（座標は基準点を引かない値。向きは単位の長さ）
+    pub labels: Vec<f64>,
+    /// 札の文字（改行区切り。`labels` の 4 つずつと同じ順）
+    pub label_texts: String,
 }
 
 thread_local! {
@@ -56,6 +62,11 @@ pub fn auto_judged(r: &Relation) -> bool {
 /// 定義の行 `name` の判定を、頼み `spec` に従って作る。`key` は行の文字列と定義（前の判定を使ってよいかの鍵）、
 /// `marks` は印を作るか（2D 表示の、座標系を使わない行）
 pub fn show(name: Option<&str>, spec: Option<Spec>, key: &str, params: &Params, marks: bool) -> Shown {
+    show_on(name, spec, key, params, marks, None)
+}
+
+/// [`show`] の本体。`diagram` は、行を有向グラフで描いたときの図（反例の印を図の上の位置に置く。文書 13 の FN1）
+pub fn show_on(name: Option<&str>, spec: Option<Spec>, key: &str, params: &Params, marks: bool, diagram: Option<&crate::diagram::Diagram>) -> Shown {
     let mut out = Shown::default();
     let Some(r) = name.and_then(crate::relation::of) else { return out };
     out.available = true;
@@ -86,7 +97,10 @@ pub fn show(name: Option<&str>, spec: Option<Spec>, key: &str, params: &Params, 
     out.rejected = report.rejected.join("\n");
     if marks && (0..10).contains(&spec.witness) {
         let k = spec.witness as usize;
-        let (filled, open, lines) = witness_marks(&report, k);
+        let (filled, open, lines) = match diagram {
+            Some(d) => crate::diagram::witness_marks(d, &report, k),
+            None => witness_marks(&report, k),
+        };
         out.marks = filled.iter().flat_map(|p| crate::origin::xy32(p[0], p[1])).collect();
         out.holes = open.iter().flat_map(|p| crate::origin::xy32(p[0], p[1])).collect();
         for line in lines {
@@ -106,14 +120,15 @@ type P = [f64; 2];
 ///
 /// 実数の台（グラフは平面の点 (a, b)）: 推移律は (a, b)・(b, c) を塗った丸、(a, c) を白丸、(a, b) → (b, b) → (b, c) の階段の線。
 /// 対称律は (a, b) を塗った丸・(b, a) を白丸と、y = x への垂線（2 点を結ぶ線）。反射律は (a, a) の白丸。
-/// 平面の台（4 つ組。グラフは描かない）: 証拠の点 a・b・c そのもの（入らない結論の点は白丸）を、たどった順の線で結ぶ
+/// 平面の台（4 つ組。グラフは描かない）: 証拠の点 a・b・c そのもの（入らない結論の点は白丸）を、たどった順の線で結ぶ。
+/// 要素の次元（[`Report::dims`]）が左右で違う関係（3 つ組）は、印を出さない
 pub fn witness_marks(report: &Report, k: usize) -> (Vec<P>, Vec<P>, Vec<Vec<P>>) {
     let v = report.verdicts[k];
-    if v.grade != Grade::Refuted {
+    if v.grade != Grade::Refuted || !matches!(report.dims, (1, 1) | (2, 2)) {
         return (Vec::new(), Vec::new(), Vec::new());
     }
     let w = v.witness;
-    if report.carrier == 1 {
+    if report.dims == (2, 2) {
         let (a, b, c) = ([w[0], w[1]], [w[2], w[3]], [w[4], w[5]]);
         return match k {
             REFLEXIVE => (vec![], vec![a], vec![]),
