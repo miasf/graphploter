@@ -1459,7 +1459,8 @@ check('D26 続けた波括弧', latexToText(String.raw`y=x\{x>0\}\{y<2\}`), 'y=x
 check('D26 lbrace の波括弧', latexToText(String.raw`y=x\left\lbrace x\ge0\right\rbrace`), 'y=x, x>=0')
 check('D26 陰関数の範囲', latexToText(String.raw`x^2+y^2=4\{y\ge0\}`), 'x^(2)+y^(2)=4, y>=0')
 // 読み替えない物（中身が条件でない・前が関係の記号）
-check('D26 ベクトルの波括弧は変えない', latexToText(String.raw`v=\{1,2,3\}`), 'v=(1,2,3)')
+// 波括弧の並びの定義の行は、有限集合の印 ⦃…⦄（文書 13 の FN0。計算エンジンは式の位置では v=(1,2,3) と同じベクトルに読む）
+check('D26 ベクトルの波括弧は変えない', latexToText(String.raw`v=\{1,2,3\}`), 'v=⦃1,2,3⦄')
 check('D26 集合の書き方は変えない', latexToText(String.raw`\{(x,y)\mid x<1\}`), '⦃(x,y)∣x<1⦄')
 check('D26 名前の後の集合は変えない', latexToText(String.raw`S=\{x>0\}`), latexToText(String.raw`S=\left(x>0\right)`))
 
@@ -2010,6 +2011,50 @@ setRegions({})
   check('RL2 宣言だけ', message(String.raw`f\colon A\to B`).includes('x ↦ 式」を続けて'), true)
   check('RL2 変数が式', message(String.raw`f:\mathbb R\to\mathbb R,\ 2x\mapsto x`).includes('f: A → B, x ↦ 式 の形'), true)
   check('RL2 カンマなし', message(String.raw`f:\mathbb R\to\mathbb R\ x\mapsto x`).includes('f: A → B, x ↦ 式 の形'), true)
+}
+
+// 有限集合（文書 13 の FN0・D2）: 波括弧の並びは、定義の行の右辺全体と ∪・∩・∖ の左で印 ⦃…⦄ を付ける（計算エンジンが、式の位置では
+// ベクトル、集合の位置では有限集合と読み分ける）。… は等差に広げる。ほかの位置は今までどおり丸括弧
+{
+  const finiteCases: [string, string][] = [
+    [String.raw`A=\{1,2,3\}`, 'A=⦃1,2,3⦄'],
+    [String.raw`A=\left\{1,2,3\right\}`, 'A=⦃1,2,3⦄'],
+    [String.raw`v=\left\lbrace1,2,3\right\rbrace`, 'v=⦃1,2,3⦄'],
+    [String.raw`\vec{v}=\{1,2,3\}`, '{vec_v} =⦃1,2,3⦄'],
+    [String.raw`A_1=\{1,2\}`, 'A_1=⦃1,2⦄'],
+    [String.raw`A=\{1,\dots,12\}`, 'A=⦃1,2,3,4,5,6,7,8,9,10,11,12⦄'],
+    [String.raw`\{1,3,\dots,11\}`, '(1,3,5,7,9,11)'],
+    [String.raw`A=\left\{1,3,\ldots,11\right\}`, 'A=⦃1,3,5,7,9,11⦄'],
+    [String.raw`A=\{-3,-1,\cdots,5\}`, 'A=⦃-3,-1,1,3,5⦄'],
+    [String.raw`A=\{0.1,0.2,\dots,0.5\}`, 'A=⦃0.1,0.2,0.3,0.4,0.5⦄'],
+    [String.raw`A=\{5,\dots,1\}`, 'A=⦃5,4,3,2,1⦄'],
+    [String.raw`x\in\{1,\ldots,5\}`, 'x∈⦃1,2,3,4,5⦄'],
+    [String.raw`\{1,2\}\cup\{3\}`, '⦃1,2⦄∪⦃3⦄'],
+    [String.raw`\left\{1,2\right\}\setminus A`, '⦃1,2⦄∖A'],
+    [String.raw`R=\{(a,b)\in A\times A\mid a\mid b\}`, 'R= ⦃(a,b)∣((a,b)∈A×A)∧(a∣b)⦄'],
+    // 今のまま: カンマの無い波括弧・式の中の並び・外積・ODE の初期値の並び・引数の括弧
+    [String.raw`\left\{x+1\right\}`, '(x+1)'],
+    [String.raw`2\{1,2\}`, '2(1,2)'],
+    [String.raw`\{1,2,3\}\times\{4,5,6\}`, '(1,2,3)×(4,5,6)'],
+    [String.raw`y'=y,\ y\left(0\right)=\left\{0.2,0.5\right\}`, "y'=y, y(0)=(0.2,0.5)"],
+    [String.raw`A=\{1,2,3\}+B`, 'A=(1,2,3)+B'],
+    [String.raw`x\in\left\{1,2,3\right\}`, 'x∈⦃1,2,3⦄'],
+    [String.raw`x\in(1,2)`, 'x∈(1,2)'],
+  ]
+  for (const [src, want] of finiteCases) check(`FN0 ${src}`, latexToText(src), want)
+  const message = (src: string) => {
+    try {
+      latexToText(src)
+      return ''
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  check('FN0 終わりに届かない', message(String.raw`A=\{1,\dots,3.5\}`).includes('終わりの 3.5 に届きません'), true)
+  check('FN0 … が 2 つ', message(String.raw`A=\{1,\dots,5,\dots,9\}`).includes('1 つだけ'), true)
+  check('FN0 数でない', message(String.raw`A=\{a,\dots,9\}`).includes('数で書いて'), true)
+  check('FN0 4096 個まで', message(String.raw`A=\{1,\dots,5000\}`).includes('4096 個まで'), true)
+  check('FN0 4096 個はよい', latexToText(String.raw`A=\{1,\dots,4096\}`).split(',').length, 4096)
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

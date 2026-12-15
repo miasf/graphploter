@@ -1254,6 +1254,8 @@ class Converter {
         if (!(d in OPENERS)) throw new LatexError(`括弧 ${d} は使えません`)
         // 集合の括弧 \left\{ 点 \mid 条件 \right\}
         if (d === '\\{' && this.setBuilder('\\right')) return
+        // 波括弧の並び \left\{1,2,3\right\}（文書 13 の FN0）
+        if (d === '\\{' && this.braceList('\\right')) return
         // ∈ のすぐ後の \left\{1,4,9\right\} は有限集合（有限集合の直積 \{1,2\}\times\{1,2\} の 2 つ目も。2026-12-08 の AB2a）
         if (d === '\\{' && FINITE_SET_PLACE.test(this.out.trimEnd())) {
           const saved = this.out
@@ -1278,6 +1280,8 @@ class Converter {
       case 'lbrace':
         // \{ 点 \mid 条件 \}（\left の無い集合の括弧）
         if (this.setBuilder(null)) return
+        // 波括弧の並び \{1,2,3\}（文書 13 の FN0）
+        if (this.braceList('\\}')) return
         // 条件が無ければ、\left\{ と同じく有限集合または引数の括弧。
         const finiteSet = FINITE_SET_PLACE.test(this.out.trimEnd())
         this.out += finiteSet ? '⦃' : '('
@@ -1853,6 +1857,67 @@ class Converter {
     if (close < 0 || close - this.i > 12) return
     const inner = this.toks.slice(this.i + 1, close).join('').trim()
     if (pattern.test(inner)) this.i = close + 1
+  }
+
+  /**
+   * 波括弧の並び（縦線が無く、深さ 0 にカンマがある `\{1,2,3\}`。文書 13 の FN0・D2）。中身（`{` の後）を見て、次のときだけ出力して true:
+   * - `\dots`・`\ldots`・`\cdots` がある: 前の 2 つの差で等差に広げる（`\{1,\dots,12\}` は差 1、`\{1,3,\dots,11\}` は差 2）。終わりに届かなければ誤り
+   * - 定義の行の右辺全体 `A=\{1,2,3\}`、または ∪・∩・∖・△ の左: 有限集合の印 ⦃…⦄ を付ける（計算エンジンが、式の位置ではベクトル、
+   *   集合の位置では有限集合と読み分ける）
+   *
+   * ∈・∉ の後などの今までの有限集合の位置（[`FINITE_SET_PLACE`]）は ⦃…⦄、ほかは今までどおり丸括弧（ベクトル）。
+   * `\times` の左は印を付けない（`\{1,2,3\}\times\{4,5,6\}` は今までどおり外積。∈ の後の直積は 2 つとも有限集合）。
+   * カンマの無い `\{x+1\}` は何もせず false（今までどおり丸括弧）
+   */
+  private braceList(end: '\\right' | '\\}'): boolean {
+    let depth = 0
+    let close = -1
+    const commas: number[] = []
+    for (let k = this.i; k < this.toks.length; k++) {
+      const t = this.toks[k]
+      if (t === '{' || t === '\\{' || t === '(' || t === '[' || t === '\\lbrack') depth++
+      else if (t === '\\left') {
+        depth++
+        k++
+      } else if (t === '}' || t === '\\right' || t === '\\}' || t === ')' || t === ']' || t === '\\rbrack') {
+        if (depth === 0 && t === end) {
+          close = k
+          break
+        }
+        depth--
+        if (t === '\\right') k++
+      } else if (depth === 0 && t === ',') commas.push(k)
+    }
+    if (close < 0 || commas.length === 0) return false
+    const after = close + (end === '\\right' ? 2 : 1)
+    const items: Token[][] = []
+    let start = this.i
+    for (const c of [...commas, close]) {
+      items.push(this.toks.slice(start, c).filter((t) => !SPACES.has(t)))
+      start = c + 1
+    }
+    const isDots = (item: Token[]) => item.length > 0 && item.every((t) => ELLIPSIS.has(t))
+    const dots = items.some(isDots)
+    const before = this.out.replace(/\s+/g, '')
+    let next = after
+    while (next < this.toks.length && SPACES.has(this.toks[next])) next++
+    const rest = this.toks[next]
+    const definition = /^(?:[A-Za-z](?:_\(?\d+\)?)?|\{\w+\})=$/.test(before) && next >= this.toks.length
+    const finite = FINITE_SET_PLACE.test(this.out.trimEnd()) || definition || (rest !== undefined && WEAK_SET_OPS.has(rest))
+    if (!dots && !(finite && !FINITE_SET_PLACE.test(this.out.trimEnd()))) return false
+    const [open, shut] = finite ? ['⦃', '⦄'] : ['(', ')']
+    if (!dots) {
+      const saved = this.out
+      this.out = ''
+      this.seq(end)
+      if (this.toks[this.i] !== end) throw new LatexError('括弧が閉じていません')
+      this.i = after
+      this.out = `${saved}${open}${this.out.trim()}${shut}`
+      return true
+    }
+    this.out += `${open}${expandEllipsis(items, isDots).join(',')}${shut}`
+    this.i = after
+    return true
   }
 
   /**
@@ -5900,6 +5965,40 @@ function integerFamily(toks: Token[]): Token[] | null {
 /** 値の並びに使える命令（数の式。名前・座標・関係を含まない） */
 const VALUE_COMMANDS = new Set(['\\pi', '\\frac', '\\dfrac', '\\tfrac', '\\sqrt', '\\left', '\\right', '\\cdot', '\\times', '\\pm', '\\mp', '\\exponentialE'])
 const ELLIPSIS = new Set(['\\ldots', '\\cdots', '\\dots', '\\dotsc', '\\dotsb', '…'])
+
+/** 波括弧の並びの要素の数の上限（文書 13 の FN0） */
+const MAX_LISTED = 4096
+
+/**
+ * 波括弧の並びの `…` を等差に広げた要素（計算エンジンの文字。文書 13 の FN0）。`…` は 1 つだけ、前に数が 1 つ以上・後ろに数が 1 つ。
+ * 差は `…` の前の 2 つの差（前が 1 つなら ±1）。終わりに届かない・要素が 4096 個を超えるなら誤り
+ */
+function expandEllipsis(items: Token[][], isDots: (item: Token[]) => boolean): string[] {
+  const at = items.findIndex(isDots)
+  if (items.filter(isDots).length > 1 || at < 1 || at !== items.length - 2) {
+    throw new LatexError('… は、{1, 2, …, 12} のように、最後の要素の前に 1 つだけ書いてください')
+  }
+  const num = (item: Token[]) => {
+    if (item.length === 0) throw new LatexError('{1, …, 12} の要素が空です')
+    const text = new Converter(item).run()
+    const v = Number(text.replace(/^\((.*)\)$/, '$1'))
+    if (!Number.isFinite(v)) throw new LatexError(`… で並べる要素は数で書いてください（${text}）`)
+    return v
+  }
+  const head = items.slice(0, at).map(num)
+  const last = num(items[items.length - 1])
+  const a = head[head.length - 1]
+  const step = head.length >= 2 ? a - head[head.length - 2] : last >= a ? 1 : -1
+  const count = (last - a) / step
+  const n = Math.round(count)
+  if (step === 0 || !(count >= -1e-9) || Math.abs(count - n) > 1e-9 * Math.max(1, Math.abs(count))) {
+    throw new LatexError(`… の並びが終わりの ${last} に届きません（差 ${+step.toPrecision(12)} で並べています）`)
+  }
+  if (head.length + n > MAX_LISTED) throw new LatexError(`有限集合の要素は ${MAX_LISTED} 個までです`)
+  const out = head.map((v) => String(v))
+  for (let j = 1; j <= n; j++) out.push(String(+(a + j * step).toPrecision(15)))
+  return out
+}
 
 /** 裸の値（数・π・e と演算だけの式）か */
 function isBareValue(toks: Token[]): boolean {

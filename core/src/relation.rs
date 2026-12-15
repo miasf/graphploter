@@ -14,6 +14,9 @@ use crate::parser::{Expr, Formula, SetE};
 pub mod judge;
 /// 逆関数の枝（文書 13 の MP1。単調な区間に分ける）
 pub mod branches;
+/// 有限集合の数え上げと、全部の組を調べる判定（文書 13 の FN0）
+pub mod finite;
+pub use finite::enumerate;
 
 /// 関係の片側（左の変数と定義域、右の変数と終域）
 #[derive(Debug, Clone, PartialEq)]

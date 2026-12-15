@@ -1024,6 +1024,29 @@ pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot
     if let Some(body) = crate::expand::arrow_body(source) {
         return compile_with(body, params, space);
     }
+    // 波括弧の並びの定義の行 `A = ⦃1, 2, 3⦄`（latex.ts の印。文書 13 の FN0・D2）: 丸括弧の組の行 `A = (1, 2, 3)` とまったく同じに描く。
+    // 組の行が何も描かない並び（成分が 4 つ以上の定義）・誤りになる並びだけは、説明を「有限集合（n 個）」にする（描く図形は無い）
+    if let Some((name, vector, set)) = crate::expand::brace_list_line(source) {
+        let finite = || crate::relation::enumerate(&set, params).filter(|_| crate::expand::brace_list(&name));
+        return match compile_with(&vector, params, space) {
+            Ok(p) => {
+                if matches!(&p, Plot::Multi(v) if v.is_empty()) {
+                    if let Some(items) = finite() {
+                        crate::expand::set_kind(format!("有限集合（{} 個）", items.len()));
+                    }
+                }
+                Ok(p)
+            }
+            Err(e) => match finite() {
+                Some(items) => {
+                    crate::expand::mark_def_line(&name, None);
+                    crate::expand::set_kind(format!("有限集合（{} 個）", items.len()));
+                    Ok(Plot::Multi(Vec::new()))
+                }
+                None => Err(e),
+            },
+        };
+    }
     // 順序回路の状態遷移表 \operatorname{fsm}（文書 9 の SQ0）: 描く図形は無い。最小化と図は厳密値の道
     if let Some(body) = crate::exact::sequential::unwrap(source) {
         crate::expand::set_kind(crate::exact::sequential::kind_label(body)?);
@@ -1104,7 +1127,8 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         return compile_logic(source, params, space);
     }
     let name = source.trim().trim_start_matches('{').trim_end_matches('}');
-    if let Some(set) = crate::expand::set_def(name) {
+    // 波括弧の並びで定義した名前だけの行は、今までどおり組（点・ベクトル）の行（文書 13 の FN0・D2）
+    if let Some(set) = crate::expand::set_def(name).filter(|_| !crate::expand::brace_list(name)) {
         return compile_formula(&crate::parser::Formula::Set(set), params, space);
     }
     // 閉包・内部・外部の、論理・集合の記号の無い行 @cl(A)・conj(A)・A^(°)（文書 11 の BD3）
@@ -2013,7 +2037,8 @@ fn constant_membership(f: &crate::parser::Formula, params: &Params, space: &Spac
     };
     let point = match p {
         Expr::Var(n) => crate::expand::defined_point(n)?,
-        Expr::Tuple(_) => p.clone(),
+        // 数の所属 `3 ∈ A`（有限集合。文書 13 の FN0）も
+        Expr::Tuple(_) | Expr::Num(_) | Expr::Neg(_) | Expr::Bin(..) => p.clone(),
         _ => return None,
     };
     let mut vars = Vec::new();
@@ -2274,6 +2299,10 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let formula = crate::expand::expand_big(formula, params)?;
     // 条件の途中・集合の中・入れ子の ∃・∀ を、代入・中間値の定理・等分点の最小と最大で消す（文書 13 の RL3）
     let formula = eliminate_quantifiers(&formula, params, space)?;
+    // 台が有限集合の集合 `⦃(a, b) ∣ ((a, b) ∈ A × A) ∧ 条件⦄`（文書 13 の FN0）: 台の全部の点を調べ、入る点を描く
+    if let Some(plot) = finite_members(&formula, params) {
+        return Ok(plot);
+    }
     // 点の列・媒介変数 1 つの曲線（像集合）の閉包（文書 11 の PT3）: 集積点・開いた端に加わる点・線分を足す
     if let Some(plot) = image_closure(&formula, params, space)? {
         return Ok(plot);
@@ -2318,6 +2347,21 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let shown: Vec<String> = space.shown().to_vec();
     let clauses = crate::logic::clauses(&formula, &shown, &lookup)?;
     compile_clauses(clauses, params, space)
+}
+
+/// 台が有限集合の集合の定義（[`crate::relation::finite::members`]）なら、関係に入る点（文書 13 の FN0）。
+/// 2 つ組は平面の点 (a, b)、3 つ組は空間の点。境目で決まらなかった点は描かず、数を説明に出す
+fn finite_members(formula: &crate::parser::Formula, params: &Params) -> Option<Plot> {
+    use crate::parser::{Formula, SetE};
+    let Formula::Set(SetE::Builder { point, cond }) = formula else { return None };
+    let (inside, edges, n) = crate::relation::finite::members(point, cond, params)?;
+    let points: Vec<[f64; 3]> = inside.iter().map(|p| [p[0], p[1], p.get(2).copied().unwrap_or(0.0)]).collect();
+    let mut kind = format!("有限集合の点 {} 個（全部の点 {n} 個を調べた）", points.len());
+    if edges > 0 {
+        kind.push_str(&format!("。境目で決められない点 {edges} 個は描いていない"));
+    }
+    crate::expand::set_kind(kind);
+    Some(Plot::Points { points, line: false, sequence: None })
 }
 
 /// 閉包 `@cl(S)`（`\overline{S}`）の中身 S が像集合（名前でもよい）なら、その閉包の行（文書 11 の PT3）。当てはまらなければ None

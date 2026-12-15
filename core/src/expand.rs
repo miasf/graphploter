@@ -172,6 +172,9 @@ pub struct Defs {
     iff: BTreeMap<String, String>,
     /// 矢印の書き方 `f: A → B, x ↦ 式` で定義した写像の名前（行の頭の `@arrow`。文書 13 の RL2）
     arrows: Vec<String>,
+    /// 波括弧の並びで定義した名前 `A = ⦃1, 2, 3⦄` の有限集合（文書 13 の FN0・D2）。式の位置では今までどおりベクトル（`map` の定義）、
+    /// 集合の位置（∈ の右・× など）でだけ、この有限集合（[`set_def`]）
+    lists: BTreeMap<String, crate::parser::SetE>,
 }
 
 thread_local! {
@@ -271,6 +274,10 @@ impl Defs {
         // 矢印の書き方の行 `@arrow f = ⦃…⦄` は、頭を外した集合の定義（文書 13 の RL2）
         let arrow_names: Vec<String> = lines.iter().filter_map(|l| arrow_body(l)?.split_once('=')).map(|(name, _)| set_def_name(name)).collect();
         let lines: Vec<&str> = lines.into_iter().map(|l| arrow_body(l).unwrap_or(l)).collect();
+        // 波括弧の並びの定義の行 `A = ⦃1, 2, 3⦄` は、丸括弧の組の定義 `A = (1, 2, 3)` と同じに読み、有限集合は別の表に（文書 13 の FN0・D2）
+        let listed: Vec<(String, String, crate::parser::SetE)> = lines.iter().filter_map(|l| brace_list_line(l)).collect();
+        let rewritten: Vec<String> = lines.iter().map(|l| brace_list_line(l).map_or_else(|| l.to_string(), |(_, v, _)| v)).collect();
+        let lines: Vec<&str> = rewritten.iter().map(String::as_str).collect();
         // 読んでいる間の関係の名前（入れてある前の定義の表の名前を使わない。文書 13 の RL1）
         let relations = RelationOverride::set(Vec::new());
         // 1 回目: 関数の定義の左辺 `f(x) =` から名前を集める
@@ -440,7 +447,12 @@ impl Defs {
         let rels = Rc::new(relation_names_of(&map));
         drop(relations);
         let arrows = arrow_names.into_iter().filter(|n| matches!(map.get(n), Some(Def::Set(_)))).collect();
-        Defs { map, seqs, starts, rels, iff, arrows }
+        let lists = listed
+            .into_iter()
+            .filter(|(name, _, _)| definable(name) && !params.contains_key(name) && !matches!(map.get(name), Some(Def::Set(_) | Def::Function { .. })))
+            .map(|(name, _, set)| (name, set))
+            .collect();
+        Defs { map, seqs, starts, rels, iff, arrows, lists }
     }
 
     /// 座標を使う初項（`z_0 = x + iy`）の式
@@ -1431,13 +1443,58 @@ pub fn names() -> Vec<String> {
 
 /// 集合の定義（計画 M11）。使ったら、使った定義に数える
 pub fn set_def(name: &str) -> Option<crate::parser::SetE> {
-    match current().get(name) {
+    let defs = current();
+    match defs.get(name) {
         Some(Def::Set(s)) => {
             note_used(name);
             Some(s.clone())
         }
-        _ => None,
+        // 波括弧の並びで定義した名前は、集合の位置でだけ有限集合（文書 13 の FN0・D2）
+        _ => defs.lists.get(name).map(|s| {
+            note_used(name);
+            s.clone()
+        }),
     }
+}
+
+/// 波括弧の並びで定義した名前（`A = ⦃1, 2, 3⦄`）か（文書 13 の FN0）。名前だけの行は、今までどおりベクトル・点の行にする
+pub fn brace_list(name: &str) -> bool {
+    current().lists.contains_key(name)
+}
+
+/// 波括弧の並びの定義の行 `名前 = ⦃要素, 要素, …⦄`（latex.ts が `A=\{1,2,3\}` に付けた印。文書 13 の FN0・D2）なら、
+/// (名前, 丸括弧の組に読み替えた行 `名前 = (要素, …)`, 有限集合)。中身の深さ 0 にカンマがあり、縦線 ∣ が無く、右辺がこの括弧だけのとき
+pub fn brace_list_line(src: &str) -> Option<(String, String, crate::parser::SetE)> {
+    let (lhs, rhs) = src.split_once('=')?;
+    let name = set_def_name(lhs);
+    if name.is_empty() || !name.chars().all(|c| c.is_alphanumeric() || c == '_') {
+        return None;
+    }
+    let inner = rhs.trim().strip_prefix('⦃')?.strip_suffix('⦄')?;
+    let mut depth = 0i32;
+    let mut comma = false;
+    for c in inner.chars() {
+        match c {
+            '(' | '[' | '⦃' | '⟦' | '{' => depth += 1,
+            ')' | ']' | '⦄' | '⟧' | '}' => {
+                depth -= 1;
+                if depth < 0 {
+                    return None;
+                }
+            }
+            ',' if depth == 0 => comma = true,
+            '∣' if depth == 0 => return None,
+            _ => {}
+        }
+    }
+    if depth != 0 || !comma {
+        return None;
+    }
+    let set = match crate::parser::parse_formula(&format!("⦃{inner}⦄"), &[]) {
+        Ok(crate::parser::Formula::Set(s @ crate::parser::SetE::Finite(_))) => s,
+        _ => return None,
+    };
+    Some((name, format!("{lhs}=({inner})"), set))
 }
 
 /// 点の定義（`A = (1, 2)`・`\mathrm{A}(1, 2)`。値が組の、引数の無い定義）なら、その組（中の定義は展開する。パラメータは名前のまま）。
