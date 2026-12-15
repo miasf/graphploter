@@ -71,8 +71,10 @@
     RenderMode,
     FieldOptions,
   FtleOptions,
+    MultiplicityOptions,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
+  import { savedMultiplicity } from './lib/multiplicityText'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type PickResult } from './lib/Viewer'
@@ -1353,6 +1355,7 @@
       setPaint: it.setPaint || undefined,
       setProbe: it.setProbe,
       setComponents: it.setComponents || undefined,
+      multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
@@ -1570,6 +1573,7 @@
       sliceGraph: typeof si.sliceGraph === 'boolean' ? si.sliceGraph : undefined,
       setProbe: savedProbe(si.setProbe),
       setTerms: savedTerms(si.setTerms),
+      multiplicity: savedMultiplicity(si.multiplicity),
       fractal: savedFractal(si.fractal),
       riemannSurface: si.riemannSurface === true ? true : undefined,
       complexZ: si.complexZ === true ? true : undefined,
@@ -3080,6 +3084,14 @@
         ...(components ? { components } : {}),
         ...(terms ? { terms } : {}),
       }
+    // 像集合の重なりの回数（文書 13 の MP0・D9）: 2D 表示の像集合の行だけ（計算エンジンは入力 2 つ・出力 2 つのときだけ数える）。
+    // 画素の数は画面の大きさで決まる（流れの絵と同じ。操作中は細かさの倍率を掛ける）。「しない」でも、⚙ を出すために数えられる行かは返す
+    if (flat && /⦃/.test(source)) {
+      const [w, h] = target ? target.viewSize() : [800, 600]
+      const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
+      const mode = item.multiplicity?.mode === 'off' ? 0 : item.multiplicity?.mode === 'on' ? 2 : 1
+      req.multiplicity = { mode, px }
+    }
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
@@ -3331,6 +3343,8 @@
       item.setProbeAvailable = res.mesh.setProbeAvailable ?? false
       item.setComponentsResult = res.mesh.setComponents
       item.setComponentsAvailable = res.mesh.setComponentsAvailable ?? false
+      item.multiplicityResult = res.mesh.multiplicity
+      item.multiplicityAvailable = res.mesh.multiplicityAvailable ?? false
       item.setAccumulationResult = res.mesh.setAccumulation
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
@@ -6499,6 +6513,17 @@
   function setSetComponents(item: PlotItem, on: boolean) {
     item.setComponents = on || undefined
     schedule(item, 0)
+  }
+
+  /**
+   * 重なりの回数の色分けを変えたとき（文書 13 の MP0・D9。null なら既定 = 自動・向きなし）。向きだけなら計算し直さない
+   * （個数の画像に写像度も入っている）。自動・いつも・しないは、画像を返すかが変わるので計算し直す
+   */
+  function setMultiplicity(item: PlotItem, patch: MultiplicityOptions | null) {
+    const next = patch === null ? {} : { ...item.multiplicity, ...patch }
+    item.multiplicity = next.mode || next.signed ? { ...(next.mode ? { mode: next.mode } : {}), ...(next.signed ? { signed: true } : {}) } : undefined
+    if (patch !== null && onlyColorKeys(patch, ['signed'])) viewerFor(item.id)?.setStyle(item.id, item)
+    else schedule(item, 0)
   }
 
   /** 点の列の項の数を変えたとき（文書 11 の PT3。10〜100,000。2,000 なら既定に戻す。計算し直す） */
@@ -9719,6 +9744,7 @@
             onSetPaint={(on) => setSetPaint(item, on)}
             onSetProbe={(p) => setSetProbe(item, p)}
             onSetComponents={(on) => setSetComponents(item, on)}
+            onMultiplicity={(patch) => setMultiplicity(item, patch)}
             onSetTerms={(n) => setSetTerms(item, n)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false

@@ -3,6 +3,8 @@ import * as THREE from 'three'
 import { colormapColor } from './surfaceMaterial.ts'
 import {
   CLASS_COLORS,
+  RASTER_COUNT,
+  countColor,
   GRAY_COLOR,
   OTHER_COLOR,
   RASTER_CLASS,
@@ -120,6 +122,23 @@ check('点の数: 比が NaN', sheetCount(800, 600, NaN), 1024)
 check('点の数: 横に長い表示範囲は縦がはみ出さない', sheetCount(800, 600, 4), Math.round((800 * 200) / 100))
 check('白', SHEET_WHITE, [1, 1, 1])
 near('橙 #e69f00', SHEET_ORANGE, [0xe6 / 255, 0x9f / 255, 0], 1e-3)
+
+// 個数（文書 13 の MP0）: 黒を半透明で重ねる。1 重以下は透明、2 重 0.3、3 重以上 0.5、間は補間。向きを付けると 0 は白、負は灰色
+{
+  const o = { valueStyle: 'smooth' as const, channel: 0, range: [0, 1] as [number, number], range2: [0, 1] as [number, number], mono: false, shade: true }
+  check('個数 0', rasterColor(RASTER_COUNT, 0, 0, o), [0, 0, 0, 0])
+  check('個数 1', rasterColor(RASTER_COUNT, 1, 1, o), [0, 0, 0, 0])
+  near('個数 2', rasterColor(RASTER_COUNT, 2, 2, o), [0, 0, 0, 0.3])
+  near('個数 1.5（縁の補間）', rasterColor(RASTER_COUNT, 1.5, 1.5, o), [0, 0, 0, 0.15])
+  near('個数 5', rasterColor(RASTER_COUNT, 5, 5, o), [0, 0, 0, 0.5])
+  check('向き: 写像度 1 は塗らない', countColor(3, 1, true), [0, 0, 0, 0])
+  near('向き: 2 重で写像度 0（折り返し）は白', countColor(2, 0, true), [1, 1, 1, 0.55])
+  near('向き: 写像度 −1', countColor(1, -1, true), [Math.pow(0.5, 2.2), Math.pow(0.5, 2.2), Math.pow(0.5, 2.2), 0.75])
+  near('向き: 写像度 −2', countColor(2, -2, true), [Math.pow(0.3, 2.2), Math.pow(0.3, 2.2), Math.pow(0.3, 2.2), 0.8])
+  near('向き: 写像度 2', countColor(2, 2, true), [0, 0, 0, 0.3])
+  near('向き: 像の縁で薄れる', countColor(0.5, 2, true), [0, 0, 0, 0.15])
+  check('向き: 0 個は塗らない', countColor(0, 0, true), [0, 0, 0, 0])
+}
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('rasterColor.ts: すべて成功')

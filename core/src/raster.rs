@@ -13,6 +13,8 @@ pub enum RasterKind {
     Value,
     /// 筋（LIC）: チャンネル 1 は濃さ（0〜1）、チャンネル 2 は ‖F‖
     Streak,
+    /// 個数（文書 13 の MP0。重なりの回数）: チャンネル 1 は移ってくる点の個数 N、チャンネル 2 は向きを付けた数（写像度）
+    Count,
 }
 
 impl RasterKind {
@@ -22,6 +24,7 @@ impl RasterKind {
             RasterKind::Class => 0,
             RasterKind::Value => 1,
             RasterKind::Streak => 2,
+            RasterKind::Count => 3,
         }
     }
 }

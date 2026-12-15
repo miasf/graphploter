@@ -79,6 +79,7 @@ pub mod surface;
 pub mod lic;
 pub mod ftle;
 pub mod raster;
+pub mod multiplicity;
 pub mod value;
 pub mod pointwise;
 pub mod directional;
@@ -246,6 +247,10 @@ pub struct MeshResult {
     probe_available: bool,
     /// 連結成分の数（文書 11 の PT2。[`MeshResult::set_components`]）
     set_components: Vec<f64>,
+    /// 像集合の重なりの回数（文書 13 の MP0。[`MeshResult::multiplicity`]）
+    multiplicity: Vec<f64>,
+    /// 重なりの回数を数えられる行か（[`MeshResult::multiplicity_available`]）
+    multiplicity_available: bool,
     /// 「連結成分を数える」を使える行か（2D の不等式の領域で、曲線・境界だけの行でないもの）
     components_available: bool,
     /// 点ごとの極限（文書 2 の X7）の、最初の格子の点の数と描かない点の数。点ごとの極限を使わない式では None
@@ -389,6 +394,8 @@ impl MeshResult {
             set_probe_fill: Vec::new(),
             probe_available: false,
             set_components: Vec::new(),
+            multiplicity: Vec::new(),
+            multiplicity_available: false,
             components_available: false,
             pointwise: None,
             set_accumulation: Vec::new(),
@@ -1067,6 +1074,18 @@ impl MeshResult {
     pub fn set_components(&self) -> Vec<f64> {
         self.set_components.clone()
     }
+    /// 像集合の重なりの回数（文書 13 の MP0。[`multiplicity_style`] で頼んだ 2D の像集合だけ。無ければ空）:
+    /// [最大, 像の面積, 重なりを数えた面積, 向きを付けた面積, 1 重, 2 重, 3 重, 4 重以上の面積, 重なりか（0・1）]。
+    /// 個数の画像は [`MeshResult::raster_info`]・[`MeshResult::take_raster`]（種類 3。チャンネル 1 は個数、2 は写像度）。
+    /// 自動のときは、重なりがあるときだけ画像を返す
+    pub fn multiplicity(&self) -> Vec<f64> {
+        self.multiplicity.clone()
+    }
+    /// 重なりの回数（MP0）を数えられる行か（2D 表示の、入力 2 つ・出力 2 つの像集合。[`multiplicity_style`] を呼んだときだけ。⚙ を出すか）
+    #[wasm_bindgen(getter)]
+    pub fn multiplicity_available(&self) -> bool {
+        self.multiplicity_available
+    }
     /// 「連結成分を数える」（PT2）を使える行か（2D の不等式の領域）
     #[wasm_bindgen(getter)]
     pub fn components_available(&self) -> bool {
@@ -1464,6 +1483,8 @@ pub fn coord_grid(
         set_probe_fill: Vec::new(),
         probe_available: false,
         set_components: Vec::new(),
+        multiplicity: Vec::new(),
+        multiplicity_available: false,
         components_available: false,
         pointwise: None,
         set_accumulation: Vec::new(),
@@ -2514,6 +2535,8 @@ fn plot_body(
     let probe_src = BOUNDARY_PROBE.with(|s| std::mem::take(&mut *s.borrow_mut()));
     // 連結成分を数える（文書 11 の PT2）。同じく最初に取り出す
     let set_components = BOUNDARY_COMPONENTS.with(|s| s.replace(false));
+    // 重なりの回数（文書 13 の MP0）。同じく最初に取り出す
+    let multiplicity_spec = MULTIPLICITY_STYLE.with(|s| s.take());
     // 点の列の項の数（文書 11 の PT3）。同じく最初に取り出す
     let set_terms = BOUNDARY_TERMS.with(|s| s.replace(0));
     let set_terms = if set_terms == 0 { DEFAULT_TERMS } else { set_terms as usize };
@@ -2971,6 +2994,7 @@ fn plot_body(
         },
         home_set: home.is_some(),
         knot_gap: if flat { knot_gap } else { 0.0 },
+        multiplicity: multiplicity_spec.filter(|_| flat),
     };
     // 表示していない座標の見せ方（2D 表示では今までどおり断面。ただし値の見せ方（断面の塗り分け・伝達関数・F の値）は、
     // 2D では断面の値の塗り。文書 10 の SL3）。3 変数の関数は見せ方によらず自分の描き方
@@ -3620,6 +3644,8 @@ fn plot_body(
         set_probe_fill: built.set_probe_fill,
         probe_available: built.probe_available,
         set_components: built.set_components,
+        multiplicity: built.multiplicity,
+        multiplicity_available: built.multiplicity_available,
         components_available: built.components_available,
         pointwise,
         set_accumulation: built.set_accumulation,
@@ -3909,6 +3935,20 @@ thread_local! {
     static BOUNDARY_PROBE: std::cell::RefCell<String> = const { std::cell::RefCell::new(String::new()) };
     /// 次の [`plot`] の、点の列の項の数（[`boundary_style`]。0 なら既定の [`DEFAULT_TERMS`]）
     static BOUNDARY_TERMS: std::cell::Cell<u32> = const { std::cell::Cell::new(0) };
+}
+
+thread_local! {
+    /// 次の [`plot`] の、像集合の重なりの回数の頼み方（[`multiplicity_style`]）
+    static MULTIPLICITY_STYLE: std::cell::Cell<Option<multiplicity::Style>> = const { std::cell::Cell::new(None) };
+}
+
+/// 次の [`plot`] だけに効く、像集合の重なりの回数（文書 13 の MP0・D9）。`mode` は 0 数えない（数えられる行かだけ返す）、
+/// 1 自動（重なりがあるときだけ個数の画像を返す）、2 いつも（画像を返す）。`px_w`・`px_h` は画面の大きさ（CSS の画素。画像の画素の数を決める）。
+/// 2D 表示で、入力 2 つ・出力 2 つの像集合だけが数える。結果は [`MeshResult::multiplicity`] と個数の画像（[`MeshResult::raster_info`]）
+#[wasm_bindgen]
+pub fn multiplicity_style(mode: u32, px_w: u32, px_h: u32) {
+    let v = Some(multiplicity::Style { mode: mode.min(2), px: (px_w, px_h) });
+    MULTIPLICITY_STYLE.with(|s| s.set(v));
 }
 
 /// 点の列（像集合 ⦃a_n∣n∈ℕ⦄）の項の数の既定（文書 11 の PT3。範囲に上の端が無いとき）
@@ -6909,6 +6949,8 @@ struct Ctx<'a> {
     home_set: bool,
     /// 結び目の図の切れ目の長さ（文書 1 の U4。[`knot_diagram`]。2D 表示でなければ 0）
     knot_gap: f64,
+    /// 像集合の重なりの回数を数えるか（[`multiplicity_style`]。文書 13 の MP0）。2D 表示でなければ None
+    multiplicity: Option<multiplicity::Style>,
 }
 
 impl Ctx<'_> {
@@ -7018,6 +7060,10 @@ struct Built {
     set_components: Vec<f64>,
     set_raster: Option<raster::Raster>,
     components_available: bool,
+    /// 像集合の重なりの回数（文書 13 の MP0。[`MeshResult::multiplicity`]）。数えなければ空
+    multiplicity: Vec<f64>,
+    /// 重なりの回数を数えられる行か（[`MeshResult::multiplicity_available`]）
+    multiplicity_available: bool,
     /// 集積点・孤立点と、曲線の閉包（文書 11 の PT3。[`MeshResult::set_accumulation`]）
     set_accumulation: Vec<f64>,
     /// 線形写像の行の鍵・部品・文（文書 14 の LX1。[`MeshResult`] の `linear`）
@@ -9371,6 +9417,8 @@ impl Shape {
             set_probe_fill: Vec::new(),
             probe_available: false,
             set_components: Vec::new(),
+            multiplicity: Vec::new(),
+            multiplicity_available: false,
             components_available: false,
             pointwise: None,
             set_accumulation: Vec::new(),
@@ -9534,6 +9582,8 @@ impl CapSource {
             set_probe_fill: Vec::new(),
             probe_available: false,
             set_components: Vec::new(),
+            multiplicity: Vec::new(),
+            multiplicity_available: false,
             components_available: false,
             pointwise: None,
             set_accumulation: Vec::new(),

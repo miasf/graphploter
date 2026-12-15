@@ -32,8 +32,9 @@
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
+  import { multiplicityText } from './multiplicityText'
   import { dimensionText } from './dimensionText'
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
@@ -204,6 +205,8 @@
     onSetProbe?: (p: PlotItem['setProbe']) => void
     /** 連結成分を数える・やめるとき（文書 11 の PT2） */
     onSetComponents?: (on: boolean) => void
+    /** 像集合の重なりの回数の色分けを変えたとき（文書 13 の MP0。null は既定 = 自動・向きなし） */
+    onMultiplicity?: (patch: MultiplicityOptions | null) => void
     /** 点の列の項の数を変えたとき（文書 11 の PT3。無しは既定の 2,000） */
     onSetTerms?: (n: number | undefined) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
@@ -458,6 +461,7 @@
     onSetPaint,
     onSetProbe,
     onSetComponents,
+    onMultiplicity,
     onSetTerms,
     onSurfaceModel,
     onWeierstrassPolar,
@@ -2619,6 +2623,27 @@
       {/if}
     {/if}
 
+    {#if flatView && item.multiplicityResult && item.multiplicity?.mode !== 'off' && !item.error}
+      <!-- 像集合の重なりの回数（文書 13 の MP0）。重なりが無ければ出さない -->
+      {@const mt = multiplicityText(item.multiplicityResult, 3, !!item.multiplicity?.signed)}
+      {#if mt}
+        <p class="info multiplicity" aria-label="重なりの回数">
+          <span class="set-legend" aria-label="重なりの色" style:--c={item.color}>
+            {#if item.multiplicity?.signed}
+              <span><i class="swatch count2"></i>2</span>
+              <span><i class="swatch count3"></i>3 以上</span>
+              <span><i class="swatch gray-zero"></i>0</span>
+              <span><i class="swatch gray-neg"></i>負</span>
+            {:else}
+              <span><i class="swatch count2"></i>2 重</span>
+              <span><i class="swatch count3"></i>3 重以上</span>
+            {/if}
+          </span>
+          <span>{mt}</span>
+        </p>
+      {/if}
+    {/if}
+
     {#if item.topology && item.topologyAvailable && item.topologyResult && !item.error}
       <p class="info topology" aria-label="位相">
         {#each topologyText(item.topologyResult) as line, k (k)}<span>{line}</span>{/each}
@@ -3654,6 +3679,37 @@
                 集合から抜いた線（破線で、両側が集合）はつながりを切ります。平面の領域では、成分の数 − 穴の数 がオイラー標数 χ です
               </p>
             {/if}
+          {/if}
+          {#if onMultiplicity && flatView && (item.multiplicityAvailable || item.multiplicity)}
+            <!-- 像集合の重なりの回数（文書 13 の MP0・D9）。説明は選び方で変えない（押しても下の行が動かない） -->
+            <div class="complex-mode">
+              <span class="label">重なりの色分け</span>
+              <select
+                value={item.multiplicity?.mode ?? 'auto'}
+                aria-label="重なりの色分け"
+                onchange={(e) => {
+                  const v = e.currentTarget.value
+                  onMultiplicity({ mode: v === 'on' || v === 'off' ? v : undefined })
+                }}
+              >
+                <option value="auto">自動</option>
+                <option value="on">いつも</option>
+                <option value="off">しない</option>
+              </select>
+            </div>
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={item.multiplicity?.signed ?? false}
+                disabled={item.multiplicity?.mode === 'off'}
+                onchange={(e) => onMultiplicity({ signed: e.currentTarget.checked || undefined })}
+              />
+              向きを付けて数える（写像度）
+            </label>
+            <p class="hint">
+              平面の各点に、パラメータの何点が移ってくるかを数え、2 重は式の色を少し暗く、3 重以上はもっと暗く塗ります（自動は 2 重以上が見つかったときだけ）。
+              向きを付けると、裏返った所を −1 と数え、打ち消して 0 の所は白っぽく、負の所は灰色です。計算する範囲（画面の 1.5 倍）を画素で数える近似です
+            </p>
           {/if}
           {#if onSetProbe && (item.setProbeAvailable || item.setProbe)}
             <label class="check">
@@ -4870,6 +4926,28 @@
   }
   .set-legend .outside {
     background: rgba(128, 128, 128, 0.35);
+  }
+  /* 重なりの回数の段（文書 13 の MP0。rasterColor.ts の countColor: 式の色の上に黒 30 %・50 %、白 55 %、灰色 75 % を重ねた色） */
+  .set-legend .count2 {
+    background: color-mix(in srgb, var(--c) 70%, black);
+  }
+  .set-legend .count3 {
+    background: color-mix(in srgb, var(--c) 50%, black);
+  }
+  .set-legend .gray-zero {
+    background: color-mix(in srgb, var(--c) 45%, white);
+  }
+  .set-legend .gray-neg {
+    background: color-mix(in srgb, var(--c) 25%, #808080);
+  }
+  .info.multiplicity {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+  }
+  .info.multiplicity .set-legend {
+    margin-top: 0;
   }
   .residue-table {
     margin: 4px 0 0;

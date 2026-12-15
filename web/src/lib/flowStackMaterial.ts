@@ -66,6 +66,8 @@ export function flowStackMaterial(s: FlowStackData, tex: THREE.Data3DTexture, po
       uChannel: { value: 0 },
       uShade: { value: 1 },
       uChannels: { value: 2 },
+      // 画像の層と同じ uniform（個数は積み重ねにならないが、同じシェーダーの部品を使うので置く）
+      uSigned: { value: 0 },
     },
     vertexShader: RASTER_VERTEX,
     fragmentShader: FRAGMENT,

@@ -8,10 +8,14 @@ import * as THREE from 'three'
 import { COLORMAP_GLSL } from './surfaceMaterial'
 import {
   CLASS_COLORS,
+  COUNT_ALPHA,
+  COUNT_NEG,
+  COUNT_ZERO,
   ESCAPE_COLOR,
   GRAY_COLOR,
   OTHER_COLOR,
   RASTER_CLASS,
+  RASTER_COUNT,
   RASTER_VALUE,
   RIDGE_BLUE,
   RIDGE_RED,
@@ -38,6 +42,8 @@ export interface RasterUniforms {
   uChannel: { value: number }
   uShade: { value: number }
   uChannels: { value: number }
+  /** 個数（MP0）を向きを付けて塗るか */
+  uSigned: { value: number }
 }
 
 const srgb = (c: [number, number, number]) => `vec3(${c.map((v) => Math.pow(v, 2.2).toFixed(6)).join(', ')})`
@@ -53,6 +59,7 @@ uniform float uStyle;
 uniform float uChannel;
 uniform float uShade;
 uniform float uChannels;
+uniform float uSigned;
 ${COLORMAP_GLSL}
 const vec3 CLASS_COLORS[8] = vec3[8](${CLASS_COLORS.map(srgb).join(', ')});
 const vec3 ESCAPE = ${srgb(ESCAPE_COLOR)};
@@ -88,6 +95,23 @@ vec4 rasterColor(float a, float b) {
     float alpha = 1.0 - (1.0 - fa) * (1.0 - fb);
     if (alpha <= 0.0) return vec4(0.0);
     return vec4((RED * fa * (1.0 - fb) + BLUE * fb) / alpha, alpha);
+  }
+  if (uKind > 2.5) {
+    // 個数（MP0。rasterColor.ts の countColor と同じ。式の塗りの上に半透明で重ねる）
+    if (missing(a) || a <= 0.0) return vec4(0.0);
+    float mid = ${COUNT_ALPHA[0].toFixed(4)};
+    float dark = ${COUNT_ALPHA[1].toFixed(4)};
+    if (uSigned < 0.5) {
+      float al = a <= 1.0 ? 0.0 : a <= 2.0 ? mid * (a - 1.0) : a <= 3.0 ? mid + (dark - mid) * (a - 2.0) : dark;
+      return vec4(0.0, 0.0, 0.0, al);
+    }
+    float fade = clamp(a, 0.0, 1.0);
+    float k = floor(b + 0.5);
+    if (k >= 2.0) return vec4(0.0, 0.0, 0.0, (k == 2.0 ? mid : dark) * fade);
+    if (k == 1.0) return vec4(0.0);
+    if (k == 0.0) return vec4(vec3(${COUNT_ZERO[0].toFixed(4)}), ${COUNT_ZERO[1].toFixed(4)} * fade);
+    if (k == -1.0) return vec4(vec3(${COUNT_NEG[0][0].toFixed(5)}), ${COUNT_NEG[0][1].toFixed(4)} * fade);
+    return vec4(vec3(${COUNT_NEG[1][0].toFixed(5)}), ${COUNT_NEG[1][1].toFixed(4)} * fade);
   }
   if (missing(a)) return vec4(0.0);
   float g = clamp(unit(a, uRange.xy), 0.0, 1.0);
@@ -154,6 +178,7 @@ export function rasterMaterial(info: RasterInfo, tex: THREE.DataTexture): THREE.
     uChannel: { value: 0 },
     uShade: { value: 1 },
     uChannels: { value: info.channels },
+    uSigned: { value: 0 },
   }
   return new THREE.ShaderMaterial({
     uniforms,
@@ -176,7 +201,9 @@ export function setRasterOptions(mat: THREE.ShaderMaterial, opt: RasterOptions) 
   u.uStyle.value = opt.valueStyle === 'ridge' ? 1 : 0
   u.uChannel.value = opt.channel
   u.uShade.value = opt.shade ? 1 : 0
-  const blend = u.uKind.value === RASTER_VALUE && opt.valueStyle === 'ridge'
+  u.uSigned.value = opt.signed ? 1 : 0
+  // 個数（MP0）は式の塗りの上に半透明で重ねる（rasterMesh の renderOrder も変える）
+  const blend = (u.uKind.value === RASTER_VALUE && opt.valueStyle === 'ridge') || u.uKind.value === RASTER_COUNT
   if (mat.transparent !== blend) {
     mat.transparent = blend
     mat.needsUpdate = true
@@ -196,5 +223,7 @@ export function rasterMesh(mat: THREE.ShaderMaterial, rect: [number, number, num
   m.raycast = () => {} // カーソルの下の点は、式のメッシュで求める
   m.frustumCulled = false
   m.renderOrder = -5 // 床の格子（−10000）の後、ほかの図形の前
+  // 個数（文書 13 の MP0）は式の塗りを暗くする層なので、塗りの後（半透明の塗りより後・印や札より前）
+  if ((mat.uniforms as RasterUniforms).uKind.value === RASTER_COUNT) m.renderOrder = 1
   return m
 }
