@@ -36,6 +36,7 @@
   import { topologyText } from './topologyText'
   import { multiplicityText } from './multiplicityText'
   import { branchText } from './branchText'
+  import { relationText, GRADE, type RelationPart } from './relationText'
   import { dimensionText } from './dimensionText'
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
@@ -210,6 +211,10 @@
     onMultiplicity?: (patch: MultiplicityOptions | null) => void
     /** 逆関数の枝を入れる・切るとき（文書 13 の MP1） */
     onInverseBranches?: (on: boolean) => void
+    /** 関係の判定の ⚙ を変えたとき（文書 13 の RL7。undefined は自動） */
+    onRelationJudge?: (judge: 'on' | 'off' | undefined) => void
+    /** 情報の行の ✗ の語を押したとき（その性質の反例の印を出す・もう一度押すと消す。文書 13 の D6） */
+    onRelationWitness?: (k: number) => void
     /** 点の列の項の数を変えたとき（文書 11 の PT3。無しは既定の 2,000） */
     onSetTerms?: (n: number | undefined) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
@@ -466,6 +471,8 @@
     onSetComponents,
     onMultiplicity,
     onInverseBranches,
+    onRelationJudge,
+    onRelationWitness,
     onSetTerms,
     onSurfaceModel,
     onWeierstrassPolar,
@@ -1305,6 +1312,23 @@
 </script>
 
 <!-- 点の群を動かす見せ方（文書 3 の F5）の ⚙: 見せ方の選択。選んでも、この項目とすぐ下の色のずれ（両方の見せ方で使う）は動かない -->
+{#snippet relationPart(part: RelationPart)}
+  <!-- 性質 1 つ（文書 13 の RL7）。✗ の語は押せる（印を出す・消す）。押した状態は色だけで示し、文字と幅は変えない -->
+  <span class="part" class:refuted={part.grade === GRADE.refuted} class:proved={part.grade === GRADE.proved}>
+    {#if part.grade === GRADE.refuted && flatView && onRelationWitness}
+      <button
+        type="button"
+        class="witness"
+        aria-pressed={item.relation?.witness === part.k}
+        title="反例の点を図に出す（もう一度押すと消す）"
+        onclick={() => onRelationWitness(part.k)}>{part.lead}</button
+      >{part.rest}
+    {:else}
+      {part.lead}{part.rest}
+    {/if}
+  </span>
+{/snippet}
+
 {#snippet motionSwitch(fixedText: string)}
   <div class="complex-mode">
     <span class="label">見せ方</span>
@@ -2666,6 +2690,26 @@
       </p>
     {/if}
 
+    {#if item.relationResult && !item.error}
+      <!-- 関係の判定（文書 13 の RL7・D4）。✗ の語を押すと反例の印（2D 表示だけ。D6）。動かしている間は前の文を薄く出す -->
+      {@const rt = relationText(item.relationResult)}
+      {#if rt}
+        <div class="info relation" class:loose={item.relationStale} aria-label="関係の判定" data-ms={item.relationResult[89]}>
+          <p>
+            <span class="head">{rt.head}</span>
+            {#each rt.map as part (part.k)}{@render relationPart(part)}{/each}
+            {#each rt.mapSummary as s (s)}<span class="summary">{s}</span>{/each}
+          </p>
+          {#if rt.rel}
+            <p>
+              {#each rt.rel as part (part.k)}{@render relationPart(part)}{/each}
+              {#each rt.relSummary as s (s)}<span class="summary">{s}</span>{/each}
+            </p>
+          {/if}
+        </div>
+      {/if}
+    {/if}
+
     {#if item.dimension && item.dimensionAvailable && item.dimensionResult && !item.error}
       <!-- 次元（文書 3 の I4）。⚙ の「次元を測る」がオンのときだけ -->
       <p class="info dimension" aria-label="次元">
@@ -3737,6 +3781,29 @@
               f′ の符号が変わる点（と極・値の無い所）で、増えるだけ・減るだけの区間に分け、区間ごとに式の色と暗い色を交互に塗ります。
               区間ごとに逆関数があり、そのグラフ（y = x で折り返した線）を同じ色の破線で描きます（y = f⁻¹(x) の行は、その線を区間ごとの色に）。
               sin x なら [−π/2, π/2] の枝が arcsin x です。区間は画面の中で数え、12 区間まで
+            </p>
+          {/if}
+          {#if onRelationJudge && (item.relationAvailable || item.relation?.judge)}
+            <!-- 関係の判定（文書 13 の RL7・D3）。説明は選び方で変えない（押しても下の行が動かない） -->
+            <div class="complex-mode">
+              <span class="label">関係の判定</span>
+              <select
+                value={item.relation?.judge ?? 'auto'}
+                aria-label="関係の判定"
+                onchange={(e) => {
+                  const v = e.currentTarget.value
+                  onRelationJudge(v === 'on' || v === 'off' ? v : undefined)
+                }}
+              >
+                <option value="auto">自動</option>
+                <option value="on">する</option>
+                <option value="off">しない</option>
+              </select>
+            </div>
+            <p class="hint">
+              関係（2 つ組の集合）として、反射律・対称律・推移律や、写像か（各 x に y が 1 つ）・単射・全射を調べます。自動は ⇔ や矢印で定義した行・台
+              (x, y) ∈ A × B を書いた行・ほかの行で x R y として使った名前だけ。✓ は式の形で示せたもの、✗ は確かな反例のあるもの（押すと図に印）、
+              「反例なし」は表示範囲の点で調べて反例が無かったもので、証明ではありません
             </p>
           {/if}
           {#if onSetProbe && (item.setProbeAvailable || item.setProbe)}
@@ -4997,6 +5064,36 @@
   }
   .info.branches .swatch.dark {
     border-top-color: color-mix(in srgb, var(--c) 60%, black);
+  }
+  /* 関係の判定（文書 13 の RL7）: 性質ごとに折り返す。✗ の語は押せるが、押した状態は色だけで示す（幅を変えない） */
+  .info.relation p {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+    margin: 0;
+  }
+  .info.relation .head,
+  .info.relation .summary {
+    color: var(--text);
+  }
+  .info.relation .part.proved {
+    color: var(--text);
+  }
+  .info.relation .witness {
+    font: inherit;
+    padding: 0 3px;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--error);
+    cursor: pointer;
+  }
+  .info.relation .witness[aria-pressed='true'] {
+    background: var(--error);
+    border-color: var(--error);
+    color: var(--bg);
   }
   .residue-table {
     margin: 4px 0 0;

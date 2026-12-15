@@ -199,6 +199,11 @@ export type FieldOptions = {
  * signed: 向きを付けて数える（写像度。裏返った所は灰色の段）。保存する
  */
 export type MultiplicityOptions = { mode?: 'on' | 'off'; signed?: boolean }
+/**
+ * 関係の判定（文書 13 の RL7・D3・D6）。judge: 無ければ自動（⇔・矢印・台つき・記号の名前と、ほかの行で x R y として使われた名前）、
+ * 'on' はいつも、'off' は出さない。witness: 反例の印を出す性質の番号（0〜9。情報の行の ✗ の語を押した。保存しない）
+ */
+export type RelationOptions = { judge?: 'on' | 'off'; witness?: number }
 
 export interface PlotStyle {
   color: string
@@ -716,6 +721,16 @@ export interface PlotItem extends PlotStyle {
   multiplicityAvailable?: boolean
   /** ⚙「逆関数の枝」（文書 13 の MP1。1 変数の関数の定義の行と y = f⁻¹(x) の行。単調な区間ごとに塗り分け、鏡映を描く）。保存する */
   inverseBranches?: boolean
+  /** ⚙「関係の判定」と反例の印（文書 13 の RL7）。judge は保存する（witness は保存しない） */
+  relation?: RelationOptions
+  /** 最後の判定（MeshData.relation。[[`relationText`]] で文にする。保存しない） */
+  relationResult?: number[]
+  /** 関係の定義の行か（⚙「関係の判定」を出す。保存しない） */
+  relationAvailable?: boolean
+  /** 前の判定のまま（動かしている間は判定を飛ばす。文を薄く出す。保存しない） */
+  relationStale?: boolean
+  /** 最後に判定した表示範囲 [x0, x1, y0, y1]（止まったときに範囲が変わっていれば調べ直す。保存しない） */
+  relationView?: number[]
   /** 最後の結果の、単調な区間（MeshData.inverseBranches。[[`branchText`]] で文にする。保存しない） */
   branchResult?: number[]
   /** 最後の結果で、逆関数の枝を使えたか（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ を出す。保存しない） */
@@ -1258,6 +1273,10 @@ export interface MeshData {
   branchParts?: number[]
   /** 逆関数の枝を使える行か（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行） */
   branchesAvailable?: boolean
+  /** 関係の判定（文書 13 の RL7。依頼の relation で判定したときだけ。並びは relationText.ts） */
+  relation?: number[]
+  /** 関係の定義の行か（依頼の relation のときだけ） */
+  relationAvailable?: boolean
   /**
    * 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。core の MeshResult.set_accumulation の並び。[[`accumulationText`]]）。
    * 集合の行で集合に入る集積点は、画面が二重の丸（◎）で描く
@@ -1276,6 +1295,8 @@ export interface MeshData {
   extraTarget?: Float32Array
   /** 添えの線を、式の色を明るくした色で描く（写像の行の 2 つ目の族 u 一定。文書 4 の C0） */
   extraLight?: boolean
+  /** 添えの線を文字の色で描く（関係の反例の印の線。式の色の領域の上でも見えるように。文書 13 の D6） */
+  extraInk?: boolean
   /** 塗った丸の印（写像の行の等角でない点 f′ = 0。文書 4 の C1）と、その移した先 f(z₀) */
   marks?: Float32Array
   marksTarget?: Float32Array
@@ -1471,6 +1492,11 @@ export interface PlotRequest {
   multiplicity?: { mode: number; px: [number, number] }
   /** 逆関数の枝を求める（文書 13 の MP1。⚙ を入れた行だけ）。view は画面 V [x0, x1, y0, y1]（区間を数える範囲。無ければ空） */
   branches?: { view: number[] }
+  /**
+   * 関係の判定（文書 13 の RL7。集合・⇔ の行だけ付ける）。judge: 0 判定しない（関係の行かだけ。動かしている間）・1 自動（D3）・2 いつも。
+   * witness: 反例の印の性質の番号（−1 は出さない）。view: 表示範囲 [x0, x1, y0, y1]（台が全体なら調べる範囲）
+   */
+  relation?: { judge: number; witness: number; view: number[] }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /** 線形写像の行（文書 14 の LX1）の格子の間隔（2D の方眼の間隔。3D・方眼が無ければ 1）と「順に写す」（LX7）。無ければ間隔 1 */

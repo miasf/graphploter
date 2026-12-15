@@ -253,6 +253,8 @@ pub struct MeshResult {
     multiplicity_available: bool,
     /// 逆関数の枝（文書 13 の MP1。[`branch_style`]）。無ければ既定（空・使えない）
     inverse_branches: Box<InverseBranches>,
+    /// 関係の判定（文書 13 の RL7。[`relation_style`]）。無ければ既定（空・関係の行でない）
+    relation: Box<relation::judge::screen::Shown>,
     /// 「連結成分を数える」を使える行か（2D の不等式の領域で、曲線・境界だけの行でないもの）
     components_available: bool,
     /// 点ごとの極限（文書 2 の X7）の、最初の格子の点の数と描かない点の数。点ごとの極限を使わない式では None
@@ -399,6 +401,7 @@ impl MeshResult {
             multiplicity: Vec::new(),
             multiplicity_available: false,
             inverse_branches: Box::default(),
+            relation: Box::default(),
             components_available: false,
             pointwise: None,
             set_accumulation: Vec::new(),
@@ -1112,6 +1115,21 @@ impl MeshResult {
     pub fn branches_available(&self) -> bool {
         self.inverse_branches.available
     }
+    /// 関係の判定（文書 13 の RL7。[`relation_style`] で頼んだ関係の定義の行だけ。判定しなければ空）:
+    /// [`relation::judge::Report::flatten`] の 88 個（[台, lo, hi, 調べ終えた点の数, 組の数, (格, 理由, 証拠 6 個) × 10, 右の lo, 右の hi, 予定の点の数]）と、
+    /// [左右の台が同じか（0・1）, 判定にかかった時間 ms, 前の判定を使ったか（0・1）]
+    pub fn relation(&self) -> Vec<f64> {
+        self.relation.info.clone()
+    }
+    /// 関係の定義の行か（[`relation_style`] を呼んだときだけ。⚙「関係の判定」を出すか）
+    #[wasm_bindgen(getter)]
+    pub fn relation_available(&self) -> bool {
+        self.relation.available
+    }
+    /// 照らし合わせ（文書 13 の 2.3）で取り消した式の形の ✓ の記録（改行区切り。開発者向けで、画面は console に出す）。無ければ空
+    pub fn relation_rejected(&self) -> String {
+        self.relation.rejected.clone()
+    }
     /// 「連結成分を数える」（PT2）を使える行か（2D の不等式の領域）
     #[wasm_bindgen(getter)]
     pub fn components_available(&self) -> bool {
@@ -1512,6 +1530,7 @@ pub fn coord_grid(
         multiplicity: Vec::new(),
         multiplicity_available: false,
         inverse_branches: Box::default(),
+        relation: Box::default(),
         components_available: false,
         pointwise: None,
         set_accumulation: Vec::new(),
@@ -2566,6 +2585,9 @@ fn plot_body(
     let multiplicity_spec = MULTIPLICITY_STYLE.with(|s| s.take());
     // 逆関数の枝（文書 13 の MP1）。同じく最初に取り出す
     let branch_on = BRANCH_STYLE.with(|s| s.take());
+    // 関係の判定（文書 13 の RL7）。同じく最初に取り出す。前の判定を使う鍵に、行の文字列と定義（この後で取り出される）を入れる
+    let relation_spec = RELATION_STYLE.with(|s| s.take());
+    let relation_key = relation_spec.map(|_| format!("{source}\u{1}{}", DEFINITIONS.with(|d| d.borrow().clone())));
     // 点の列の項の数（文書 11 の PT3）。同じく最初に取り出す
     let set_terms = BOUNDARY_TERMS.with(|s| s.replace(0));
     let set_terms = if set_terms == 0 { DEFAULT_TERMS } else { set_terms as usize };
@@ -3467,6 +3489,14 @@ fn plot_body(
     let mut holes_target = std::mem::take(&mut built.holes_target);
     let (mut marks, mut marks_target) = std::mem::take(&mut built.marks);
     let mut extra = built.extra;
+    // 関係の判定（文書 13 の RL7）: 関係の定義の行なら、頼みに従って判定し、反例の印（2D 表示の、座標系を使わない行）を足す
+    let mut relation = match &relation_key {
+        Some(key) => relation::judge::screen::show(expand::def_line().as_deref(), relation_spec, key, &space.with_hidden(&consts), flat && coord.is_none()),
+        None => Default::default(),
+    };
+    marks.append(&mut relation.marks);
+    holes.append(&mut relation.holes);
+    extra.append(&mut relation.lines);
     let has_extra = !extra.is_empty();
     if flat {
         for p in extra.chunks_exact_mut(3).filter(|p| p[0].is_finite()) {
@@ -3682,6 +3712,7 @@ fn plot_body(
         multiplicity: built.multiplicity,
         multiplicity_available: built.multiplicity_available,
         inverse_branches,
+        relation: Box::new(relation),
         components_available: built.components_available,
         pointwise,
         set_accumulation: built.set_accumulation,
@@ -4003,6 +4034,24 @@ thread_local! {
 pub fn branch_style(on: bool, view: &[f64]) {
     let v = <[f64; 4]>::try_from(view).unwrap_or([f64::NAN; 4]);
     BRANCH_STYLE.with(|s| s.set(on.then_some(v)));
+}
+
+thread_local! {
+    /// 次の [`plot`] の、関係の判定の頼み（[`relation_style`]）
+    static RELATION_STYLE: std::cell::Cell<Option<relation::judge::screen::Spec>> = const { std::cell::Cell::new(None) };
+}
+
+/// 次の [`plot`] だけに効く、関係の判定（文書 13 の RL7）。定義の行が関係（2 つ組・4 つ組の集合・⇔ の定義・矢印の書き方）なら、
+/// `judge` に従って判定する: 0 判定しない（関係の行かだけ返す。動かしている間）・1 自動（⇔・矢印・台つき・記号の名前。D3）・2 いつも
+/// （⚙「する」か、ほかの行で `x R y` として使われた名前）。`witness` は反例の印を出す性質の番号（0〜9。−1 は出さない）。
+/// `view` は表示範囲 [横の最小, 最大, 縦の最小, 最大]（台が全体なら調べる範囲。D5）。
+/// 印の番号だけが変わったときは、前の判定（行の文字列・定義・パラメータ・範囲が同じ）を使う。
+/// 結果は [`MeshResult::relation`]・[`MeshResult::relation_available`]・[`MeshResult::relation_rejected`]。印は塗った丸（[`MeshResult::take_marks`]）・
+/// 白丸（[`MeshResult::take_holes`]）・添えの線（[`MeshResult::take_extra`]）
+#[wasm_bindgen]
+pub fn relation_style(judge: u32, witness: i32, view: &[f64]) {
+    let view = <[f64; 4]>::try_from(view).unwrap_or([f64::NAN; 4]);
+    RELATION_STYLE.with(|s| s.set(Some(relation::judge::screen::Spec { mode: judge.min(2), witness, view })));
 }
 
 /// 逆関数の枝（文書 13 の MP1）の結果（[`MeshResult::inverse_branches`] ほか）
@@ -9614,6 +9663,7 @@ impl Shape {
             multiplicity: Vec::new(),
             multiplicity_available: false,
             inverse_branches: Box::default(),
+            relation: Box::default(),
             components_available: false,
             pointwise: None,
             set_accumulation: Vec::new(),
@@ -9780,6 +9830,7 @@ impl CapSource {
             multiplicity: Vec::new(),
             multiplicity_available: false,
             inverse_branches: Box::default(),
+            relation: Box::default(),
             components_available: false,
             pointwise: None,
             set_accumulation: Vec::new(),
