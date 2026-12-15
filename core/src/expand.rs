@@ -1903,6 +1903,9 @@ fn vector_value(v: &crate::vectorlimit::VectorLimit) -> Result<Expr, String> {
 /// 座標を使うベクトルの極限の誤り（文書 2 の X6。点ごとの極限は 1 つの数の中身だけ）
 const POINTWISE_VECTOR: &str = "座標を使うベクトルの極限は、まだ書けません（成分ごとに 1 行ずつ書いてください）";
 
+/// 座標を使う入れ子の … の誤り（文書 19 の EL3。x の関数として描くのは EL4）
+const NEST_COORDINATES: &str = "座標を含む入れ子の …（x^{x^{⋯}} など）は、まだ描けません（数とパラメータだけの入れ子は値が出ます）";
+
 /// 点ごとの極限の中身を展開できなかったときの誤り（標本ごとに調べる目印の誤りを、言葉にする）
 fn pointwise_body_error(e: &str) -> String {
     if e == LIMIT_INTEGRAL_SAMPLE || e == LIMIT_INDEX_SAMPLE {
@@ -2362,6 +2365,8 @@ impl<'a> Expander<'a> {
             Expr::Text(_) => return Err(TEXT_HERE.into()),
             Expr::Op { op, args } if op == "intset" => Val::S(self.region_integral(args)?),
             Expr::Op { op, .. } if op == "ellipsis" => return Err("… はリスト [1, 2, …, 10] の中で使ってください".into()),
+            // 入れ子の … の書き直し（文書 19 の EL3）は数列の極限の中身だけ（[`Expander::nest_limit`]）
+            Expr::Op { op, .. } if op == crate::nest::OP => return Err(NEST_COORDINATES.into()),
             Expr::Binder { op, var, args, body } if op == "sum" || op == "prod" => Val::S(self.sum_or_prod(op == "sum", var, args, body)?),
             Expr::Binder { op, var, args, body } if op == "int" => Val::S(self.integral(var, args, body)?),
             Expr::Binder { op, var, args, body } if op == "laplace" || op == "ilaplace" => Val::S(self.laplace(op == "ilaplace", var, args, body)?),
@@ -3807,6 +3812,9 @@ impl<'a> Expander<'a> {
             if let Some(result) = self.partial_sum_limit(&body, &local, var, graph, start) {
                 return result.map(done);
             }
+            if let Some(result) = self.nest_limit(&body, &local, var, graph) {
+                return result.map(done);
+            }
         }
         let expanded = self.limit_body(&body);
         // 中身がベクトル（組・ベクトルの名前・値が組の関数）: 成分ごとの極限（文書 2 の X6。D13）。
@@ -3941,6 +3949,81 @@ impl<'a> Expander<'a> {
             crate::convergence::settle_partial_sums(&mut report, &mut sums, start);
             (curve, report)
         }))
+    }
+
+    /// 入れ子の … を書き直した数列の極限（`@seqlim(m, ∞) #nest(m, 文脈, 種, 前置き, 確かめ)`。文書 19 の EL3）: 文脈・種・前置きを
+    /// 命令列にして [`crate::nest::Nest`] で $m$ 段の打ち切りの値を計算し、数列の極限の判定に渡す。
+    /// 種に単位元の無い入れ子（確かめが 1。`\cos(\cos(\cdots))`）は、値が出たら種 1, −1, 2 でも調べ、値が変われば読み方の行に知らせる（D11）。
+    /// 中身が `#nest` でなければ None
+    fn nest_limit(
+        &mut self,
+        body: &Expr,
+        local: &str,
+        var: &str,
+        graph: bool,
+    ) -> Option<Result<(Option<crate::limit::Graph>, crate::limit::Report), String>> {
+        let Expr::Op { op, args } = body else { return None };
+        let [Expr::Var(m), context, seed, prefix, Expr::Num(check)] = args.as_slice() else { return None };
+        if op != crate::nest::OP || m != local {
+            return None;
+        }
+        Some(self.nest_report([context, seed, prefix], *check != 0.0, var, graph))
+    }
+
+    fn nest_report(
+        &mut self,
+        parts: [&Expr; 3],
+        check: bool,
+        var: &str,
+        graph: bool,
+    ) -> Result<(Option<crate::limit::Graph>, crate::limit::Report), String> {
+        use crate::eval::Program;
+        use crate::nest::{Nest, HOLE, INDEX};
+        let stack_len = self.stack.len();
+        let int_depth = self.int_depth;
+        let expanded = parts.map(|e| self.scalar(e));
+        self.stack.truncate(stack_len);
+        self.int_depth = int_depth;
+        let [context, seed, prefix] = expanded;
+        let (context, seed, prefix) = (context?, seed?, prefix?);
+        let mut names = Vec::new();
+        for e in [&context, &seed, &prefix] {
+            e.collect_vars(&mut names);
+        }
+        if names.iter().any(|n| n != HOLE && n != INDEX && !self.params.contains_key(n)) {
+            return Err(NEST_COORDINATES.into());
+        }
+        let step = Program::compile_with(&context, &[HOLE, INDEX], self.params)?;
+        let start = Program::compile_with(&seed, &[INDEX], self.params)?;
+        let outer = match &prefix {
+            Expr::Var(v) if v == HOLE => None,
+            _ => Some(Program::compile_with(&prefix, &[HOLE], self.params)?),
+        };
+        for p in [&step, &start].into_iter().chain(outer.as_ref()) {
+            p.used_params().iter().for_each(|p| note_param(p));
+        }
+        let nest = Nest::new(step, start, outer, context.uses_var(INDEX) || seed.uses_var(INDEX));
+        let run = |mut nest: Nest, graph: bool| {
+            let mut sample = |ms: &[f64]| Ok(nest.values(ms));
+            crate::limit::sequence(&mut sample, var, graph, 1.0)
+        };
+        let result = run(nest.clone(), graph)?;
+        // D11: 種 0 の値が、ほかの種（1, −1, 2）の値と違えば知らせる（ほかの種で値が出ないものは比べない）
+        if let (true, Ok(v)) = (check, result.1.value()) {
+            for t0 in [1.0, -1.0, 2.0] {
+                let Ok(w) = run(nest.with_seed(t0), false).and_then(|(_, r)| r.value()) else { continue };
+                if v != w && !crate::limit::same_value(v, w) {
+                    let num = crate::limit::number_text;
+                    crate::ellipsis::record(crate::ellipsis::Reading {
+                        shape: crate::ellipsis::Shape::Seed,
+                        latex: format!("\\text{{種によって値が変わります（種 0 なら {}、種 {} なら {}）}}", num(v), num(t0), num(w)),
+                        rewritten: String::new(),
+                    });
+                    break;
+                }
+            }
+        }
+        Ok(result)
     }
 
     /// 1 行に $\sum_{k=a}^{\infty}$ か広義積分だけを書き、値が出なかった行（文書 2 の X3）: 部分和 $S_n$・$F(R)$ の極限として調べる。

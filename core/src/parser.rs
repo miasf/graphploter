@@ -85,6 +85,16 @@ impl Expr {
             Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => {
                 args.iter().for_each(|a| a.collect_vars(out))
             }
+            // 入れ子の … の書き直し（文書 19 の EL3）の穴 #T と周期の番号 #j は、この節が束縛する
+            Expr::Op { op, args } if op == crate::nest::OP => {
+                let mut inner = Vec::new();
+                args.iter().for_each(|a| a.collect_vars(&mut inner));
+                for v in inner {
+                    if v != crate::nest::HOLE && v != crate::nest::INDEX && !out.contains(&v) {
+                        out.push(v);
+                    }
+                }
+            }
             Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().for_each(|a| a.collect_vars(out)),
             Expr::Matrix { items, .. } => items.iter().for_each(|a| a.collect_vars(out)),
             Expr::Index { index, .. } => index.collect_vars(out),
@@ -203,6 +213,9 @@ impl Expr {
             Expr::Neg(a) => a.uses_var(name),
             Expr::Bin(_, a, b) => a.uses_var(name) || b.uses_var(name),
             Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(|a| a.uses_var(name)),
+            Expr::Op { op, args } if op == crate::nest::OP => {
+                name != crate::nest::HOLE && name != crate::nest::INDEX && args.iter().any(|a| a.uses_var(name))
+            }
             Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().any(|a| a.uses_var(name)),
             Expr::Matrix { items, .. } => items.iter().any(|a| a.uses_var(name)),
             Expr::Index { index, .. } => index.uses_var(name),

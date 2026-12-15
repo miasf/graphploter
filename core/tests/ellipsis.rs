@@ -4,7 +4,7 @@
 //! まだ通らないものは `#[ignore = "文書 19 の ELn"]` で、そのステップが入ったら外す。
 //! 値は 2026-12-15 に Wolfram・Python（mpmath）で作った。式は `latex.ts` が変えた後の計算エンジンの文字で書く
 //! （`latexEllipsis.test.ts` が今の変換を固定している）。
-//! 読み方の文（`ellipsis_reading`）の確かめは EL1 で器（`el1_reading_is_empty_without_rules`）、EL2 で項の並びとリスト（`el2_reading_lines`）。EL3 が入れ子を足す。
+//! 読み方の文（`ellipsis_reading`）の確かめは EL1 で器（`el1_reading_is_empty_without_rules`）、EL2 で項の並びとリスト（`el2_reading_lines`）、EL3 で入れ子（`el3_reading_lines`）。
 //! `core/tests/infinite_product.rs` の #283〜#285 のテストは EL10 で ignore を外した（ここの EL10 の行は重複でよい）。
 
 use graph_core::eval::Params;
@@ -157,7 +157,7 @@ fn explicit_forms_values() {
     assert_eq!(latex("@sum(k,1,n) (2k-1)"), "n^{2}");
 }
 
-/// 1.2: 漸化式で書いた入れ子（初項はパラメータ a0）。… の入れ子はこれとそろう。あふれる場合（a0 = 5 など）は EL3 で直す
+/// 1.2: 漸化式で書いた入れ子（初項はパラメータ a0）。… の入れ子はこれとそろう。あふれる場合（a0 = 5 など）は EL3 で直した（`el3_overflow_diverges_to_infinity`）
 #[test]
 fn explicit_recurrences_today() {
     let lim = |defs: &str, a0: f64| limit_panel("@lim(n,∞) a_(n)", defs, &[("a0", a0)])[7];
@@ -481,7 +481,6 @@ fn el2_resolve_is_fast() {
 // ---------------------------------------------------------------- EL3: 入れ子（B・C）の定数
 
 #[test]
-#[ignore = "文書 19 の EL3"]
 fn el3_self_similar_values() {
     near("1+((1)/(1+((1)/(1+…))))", 1.618033988749895, 1e-14);
     near("sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))", 2.0, 1e-14);
@@ -495,7 +494,6 @@ fn el3_self_similar_values() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL3"]
 fn el3_progressive_values() {
     near("sqrt(1+2 sqrt(1+3 sqrt(1+…)))", 3.0, 1e-12);
     near("((1)/(1+((2)/(2+((3)/(3+…))))))", 0.5819767068693265, 1e-14);
@@ -509,7 +507,6 @@ fn el3_progressive_values() {
 
 /// D11・2.5: あふれて ∞ になった数列は +∞ に発散（漸化式の行も直す）
 #[test]
-#[ignore = "文書 19 の EL3"]
 fn el3_overflow_diverges_to_infinity() {
     let lim = |defs: &str, a0: f64| limit_panel("@lim(n,∞) a_(n)", defs, &[("a0", a0)]);
     let p = lim("a_(n+1)=sqrt(2)^(a_(n))", 5.0);
@@ -525,10 +522,111 @@ fn el3_overflow_diverges_to_infinity() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL3"]
 fn el3_errors() {
     // 周期が 1 回しか書かれていない
     assert!(error_of("sqrt(2+…)").contains("もう 1 段"));
+    assert!(error_of("2^(…)").contains("もう 1 段"));
+    // 座標を含む入れ子は EL4（パラメータなら値が出る）
+    assert!(error_of("x^(x^(x^(…)))").contains("座標を含む入れ子"));
+    assert!(error_of("cos cos …x").contains("座標を含む入れ子"));
+    let p = limit_panel("a^(a^(a^(…)))", "", &[("a", 1.2)]);
+    assert!((p[7] - 1.257734541376526).abs() < 1e-12, "{p:?}");
+}
+
+/// 2.6: 入れ子の根号・cos も、同じ式を漸化式の行（a₀ = 0）で書いた lim とビットまで同じ。パネルの点（m 段の打ち切り）も同じ
+#[test]
+fn el3_same_bits_as_recurrences() {
+    for (src, defs) in [("sqrt(2+ sqrt(2+…))", "a_(n+1)=sqrt(2+a_(n))"), ("cos ( cos ( cos (…)))", "a_(n+1)=cos(a_(n))")] {
+        let rec = limit_panel("@lim(n,∞) a_(n)", defs, &[("a0", 0.0)])[7];
+        assert_eq!(value(src).unwrap().to_bits(), rec.to_bits(), "{src}");
+        let points = |src: &str, defs: &str, params: &[(&str, f64)]| -> Vec<u64> {
+            run(src, defs, params).unwrap().take_limit_samples().iter().map(|v| v.to_bits()).collect()
+        };
+        let nest = points(src, "", &[]);
+        assert!(nest.len() > 256, "{src}");
+        assert_eq!(nest, points("@lim(n,∞) a_(n)", defs, &[("a0", 0.0)]), "{src}");
+    }
+}
+
+/// 前置き（周期の上の数だけの段）は入れ子の中、座標を使う外の式はふつうの式のまま
+#[test]
+fn el3_prefix_and_outside() {
+    near("1+ sqrt(2+ sqrt(2+…))", 3.0, 1e-14);
+    near("2 sqrt(2+ sqrt(2+…))+1", 5.0, 1e-14);
+    near("sqrt(2+ sqrt(2+…))+ sqrt(3+ sqrt(3+…))", 2.0 + (1.0 + 13f64.sqrt()) / 2.0, 1e-14);
+    // 行全体が 1 つの入れ子なら数列の極限のパネル
+    let p = limit_panel("2 sqrt(2+ sqrt(2+…))+1", "", &[]);
+    assert_eq!((p[4], p[7]), (1.0, 5.0), "{p:?}");
+    // 外の x はふつうの式（z = x + 2）
+    assert!(run("x+ sqrt(2+ sqrt(2+…))", "", &[]).unwrap().kind().starts_with("z = f("));
+    // … の後ろに書いた式は種（cos cos ⋯ 1）
+    near("cos cos …1", 0.7390851332151607, 1e-14);
+}
+
+/// D7・D11: 読み方の文（種つき）と、種で値が変わるときの知らせ
+#[test]
+fn el3_reading_lines() {
+    let reading = |src: &str| run(src, "", &[]).unwrap().ellipsis_reading();
+    assert_eq!(reading("sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))"), r"T=\sqrt{2}^{T}\quad\text{（種 1）}");
+    assert_eq!(reading("1+((1)/(1+((1)/(1+…))))"), r"T=1+\frac{1}{T}\quad\text{（種 1）}");
+    assert_eq!(reading("sqrt(2+ sqrt(2+…))"), r"T=\sqrt{2+T}\quad\text{（種 0）}");
+    assert_eq!(
+        reading("sqrt(1+2 sqrt(1+3 sqrt(1+…)))"),
+        r"T_{k}=\sqrt{1+\left(k+1\right)T_{k+1}}\quad\left(k=1,2,3,\ldots\right)\quad\text{（種 1）}"
+    );
+    // ブラウンカーの連分数は前置き 1 + H と周期 [(2k − 1)²/H, 2 + H]
+    assert_eq!(
+        reading("1+((1^(2))/(2+((3^(2))/(2+((5^(2))/(2+…))))))"),
+        r"1+T_{1},\quad T_{k}=\frac{\left(2k-1\right)^{2}}{2+T_{k+1}}\quad\left(k=1,2,3,\ldots\right)\quad\text{（種 0）}"
+    );
+    // 関数の引数の … は種 0 で、種 1, −1, 2 でも確かめる。cos は値が変わらないので知らせない
+    assert_eq!(reading("cos ( cos ( cos (…)))"), r"T=\cos\left(T\right)\quad\text{（種 0）}");
+    assert!(reading("sqrt(sqrt(sqrt(…)))").contains(r"\text{種によって値が変わります（種 0 なら 0、種 1 なら 1）}"));
+}
+
+/// 2.5: 周期 p ≤ 4 の振動は値も出す（漸化式の行・ふつうの数列も同じ）
+#[test]
+fn el3_oscillation_cycle() {
+    let cycle = run("0.05^(0.05^(0.05^(…)))", "", &[]).unwrap().limit_cycle();
+    assert_eq!(cycle.len(), 2, "{cycle:?}");
+    assert!((cycle[0] - 0.6626608389005485).abs() < 1e-12 && (cycle[1] - 0.1373593957379562).abs() < 1e-12, "{cycle:?}");
+    let e = value("0.05^(0.05^(0.05^(…)))").unwrap_err();
+    assert!(e.contains("振動") && e.contains("周期 2: 0.66266 と 0.13736 を交互に"), "{e}");
+    let rec = run("@lim(n,∞) a_(n)", "a_(n+1)=0.05^(a_(n))", &[("a0", 1.0)]).unwrap().limit_cycle();
+    assert_eq!(rec, cycle);
+    assert_eq!(run("@lim(n,∞) (-1)^(n)", "", &[]).unwrap().limit_cycle(), vec![1.0, -1.0]);
+    let c = run("@lim(n,∞) mod(n,3)", "", &[]).unwrap().limit_cycle();
+    assert_eq!(c, vec![0.0, 1.0, 2.0]);
+    // 収束する列・周期の無い振動は空
+    assert!(run("@lim(n,∞) sin(n)", "", &[]).unwrap().limit_cycle().is_empty());
+    assert!(run("sqrt(2+ sqrt(2+…))", "", &[]).unwrap().limit_cycle().is_empty());
+}
+
+/// 時間（計画 EL3 の完了の条件）: 定数の入れ子の行 1 つ（判定と図の点まで）が 50 ms 以内
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn el3_constant_line_is_fast() {
+    let _d = expand::install(expand::Defs::parse("", &Params::new()));
+    for src in [
+        "1+((1)/(1+((1)/(1+…))))",
+        "sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))",
+        "cos ( cos ( cos (…)))",
+        "sqrt(1+2 sqrt(1+3 sqrt(1+…)))",
+        "((1)/(1+((2)/(2+((3)/(3+…))))))",
+        "1+((1^(2))/(2+((3^(2))/(2+((5^(2))/(2+…))))))",
+        "1.5^(1.5^(1.5^(…)))",
+        "0.05^(0.05^(0.05^(…)))",
+        "sqrt(sqrt(sqrt(…)))",
+    ] {
+        let mut best = f64::INFINITY;
+        for _ in 0..3 {
+            let t = std::time::Instant::now();
+            graph_core::equation::compile_with(src, &Params::new(), &graph_core::equation::Space::standard()).unwrap();
+            best = best.min(t.elapsed().as_secs_f64());
+        }
+        assert!(best < 0.05, "{src}: {:.1} ms", best * 1e3);
+    }
+    let _ = graph_core::ellipsis::take_readings();
 }
 
 // ---------------------------------------------------------------- EL4: x の関数として
@@ -876,3 +974,4 @@ fn el15_oscillating_complex_product() {
     let p = limit_panel("@prod(k,1,∞) (1+((i)/(k)))", "", &[]);
     assert_eq!(p[4], 3.0, "{p:?}");
 }
+

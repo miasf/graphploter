@@ -2088,6 +2088,8 @@ export interface LimitResult {
   samples: Float64Array
   /** 1 行に Σ^∞・広義積分だけを書いて値が出なかった行（文書 2 の X3）なら、判定の目安など。ほかの極限では無い */
   convergence?: ConvergenceInfo
+  /** 振動する数列が周期 p（2〜4）の値をくり返すなら、その値（添字を p で割った余り 0, 1, … の順。文書 19 の EL3）。ほかは無い */
+  cycle?: number[]
 }
 
 /**

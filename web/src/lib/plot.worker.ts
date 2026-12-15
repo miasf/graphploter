@@ -128,6 +128,11 @@ function limitResult(result: MeshResult): LimitResult | undefined {
       const convergence = convergenceInfo(result.convergence(), result.convergence_index())
       return convergence ? { convergence } : {}
     })(),
+    ...(() => {
+      // 周期 p の振動の値（文書 19 の EL3）
+      const cycle = Array.from(result.limit_cycle())
+      return cycle.length > 0 ? { cycle } : {}
+    })(),
   }
 }
 

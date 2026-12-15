@@ -1308,7 +1308,9 @@ fn orient_line(source: &str, params: &Params) -> Result<Plot, String> {
 /// 3D は「縦 = 式」の曲面。2D で横の座標だけを使うなら曲線 y = f(x)（= の無い式は 2D では塗り分けになるため、フーリエ級数の行と同じく y = を足す）
 fn limit_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     let start = source.trim_start_matches(|c: char| c.is_whitespace() || c == '(');
-    if !start.starts_with("@lim") && !start.starts_with("@seqlim") && !start.starts_with("@mlim") {
+    // 入れ子の …（√(2 + √(2 + ⋯))）は数列の極限 @seqlim(m, ∞) に書き直される（文書 19 の EL3）
+    let dots = ['…', '⋯', '⋱'].iter().any(|&c| source.contains(c)) || source.contains("...");
+    if !start.starts_with("@lim") && !start.starts_with("@seqlim") && !start.starts_with("@mlim") && !dots {
         return Ok(None);
     }
     let Ok(chains) = parse_system_with(source, &crate::expand::names()) else { return Ok(None) };

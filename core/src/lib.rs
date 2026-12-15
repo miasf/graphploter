@@ -50,6 +50,7 @@ pub mod relation;
 /// 有限集合の関係の図（文書 13 の FN1）
 pub mod diagram;
 pub mod mesh;
+pub mod nest;
 pub mod origin;
 pub mod ode;
 pub mod bvp;
@@ -951,6 +952,11 @@ impl MeshResult {
         let [ls, lv] = r.left.pair();
         let [rs, rv] = r.right.pair();
         vec![r.target, f64::from(r.side), ls, lv, rs, rv, r.defined.unwrap_or(f64::NAN), r.value().unwrap_or(f64::NAN)]
+    }
+
+    /// 振動する数列の極限で、周期 p（2〜4）の値をくり返すなら、その値（添字を p で割った余り 0, 1, … の順。文書 19 の EL3）。ほかは空
+    pub fn limit_cycle(&self) -> Vec<f64> {
+        self.limit.as_ref().map_or_else(Vec::new, |m| m.report.cycle.clone())
     }
 
     /// 多変数の極限だけの行（文書 2 の X0。[`multilimit::MultiReport::flatten`]）: `[変数の数 n, 点 × n, 判定 (0 判定できない,

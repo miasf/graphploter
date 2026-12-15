@@ -4,16 +4,18 @@
 //! （`parser::parse_with`・`parse_system_with` の最後）の [`resolve`] 1 か所にまとめる。
 //!
 //! - EL1: … の読み分け（2.2）と読み方の文の器（[`take_readings`]）。引数・組の並び（`f(x₁, …, xₙ)`）・行列の中は誤り（D3）。
-//!   読み分けられないものは「くり返す形を 2 回以上」。入れ子（`√(2+√(2+…))`）は EL3 まで「まだ読めません」
+//!   読み分けられないものは「くり返す形を 2 回以上」
 //! - EL2: 項の並び（2.3）。和・積の鎖の書いた項を型（数の所を窓にした形）にそろえ、窓ごとの数の並びに族（[`fit`]）を当てて、
 //!   一般項の式を作り、Σ・Π（`Expr::Binder`）に書き直す。リストの要素は展開の段が値を決めてから [`list_items`] で並べる
 //!   （スライダーの値を使うので）。終わりの無いリストを 1 行に書いたら点 (k, a_k)（D10。[`infinite_list`]）
+//! - EL3: 入れ子（2.4。[`nest`]）。周期・前置き・窓の族・種を読み、`@seqlim(m, ∞) #nest(…)` に書き直す（値は `crate::nest`）
 //!
 //! 読み方の文（「$a_k = \frac{1}{2^k}$（$k = 0, 1, 2, \ldots$）」）は、読み取りに成功したとき [`record`] で残し、
 //! 描く側（`lib.rs` の `plot`）が行を作った後に [`take_readings`] で取り出して `MeshResult::ellipsis_reading` にする。
 //! 推定の誤りは値がそれらしく見えて気づきにくいので、確かめの項の無い候補は使わず（D4）、決まらなければ推定しない（D6）。
 
 mod fit;
+mod nest;
 mod show;
 
 use crate::parser::{BinOp, Expr};
@@ -35,6 +37,8 @@ pub enum Shape {
     Decimal,
     /// 添字の慣習（`\prod_p` の p は素数。EL14・D22。… の読みではないが、同じ「読み方」の行に出す）
     Convention,
+    /// 入れ子の種の確かめの知らせ（D11。「種によって値が変わります」）
+    Seed,
 }
 
 /// 読み取った規則の文（D7）
@@ -89,7 +93,6 @@ pub struct Refusal {
 /// 循環小数（`0.333…`・`0.\overline{142857}`。EL7）は字句の段で分数にする
 pub(crate) mod decimal;
 
-const NEST_NOT_YET: &str = "入れ子（√(2 + √(2 + ⋯)) など）の … はまだ読めません（漸化式の行と lim で書いてください）";
 const ARGUMENTS: &str = "引数の並びの … は使えません（f(x₁, x₂, x₃) や組 (x₁, x₂, x₃) は、項を全部書いてください）";
 const MATRIX: &str = "行列の中の … は使えません（成分を全部書いてください）";
 const UNREADABLE: &str = "… の前に、くり返す形を 2 回以上書いてください";
@@ -97,7 +100,7 @@ const CROWDED: &str = "1 つの並びの中の … は 1 つにしてくださ�
 
 /// … を含む式を、今の記法だけの式にする。… が無ければそのまま返す。
 /// リストの要素の … は通し（展開の段が値を決めてから [`list_items`] で並べる）、項の並びは Σ・Π に書き直す（EL2）。
-/// 入れ子（EL3）などは種類の分かる誤りにする
+/// 入れ子は数列の極限 `@seqlim(m, ∞) #nest(…)` に書き直す（EL3）。ほかは種類の分かる誤りにする
 pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
     let mut found = Vec::new();
     collect(&e, &mut Vec::new(), &mut found);
@@ -112,6 +115,7 @@ pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
         }
     }
     let mut roots: Vec<(*const Expr, usize)> = Vec::new();
+    let mut nests: Vec<usize> = Vec::new();
     for (k, (kind, root)) in kinds.iter().enumerate() {
         let message = match kind {
             Kind::List => continue,
@@ -121,12 +125,32 @@ pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
                 }
                 continue;
             }
-            Kind::Nest { .. } => NEST_NOT_YET,
+            Kind::Nest { .. } => {
+                nests.push(k);
+                continue;
+            }
+            Kind::Short => nest::SHORT,
             Kind::Arguments => ARGUMENTS,
             Kind::Matrix => MATRIX,
             Kind::Unreadable => UNREADABLE,
         };
         return Err(Refusal { message: message.into(), at: k });
+    }
+    // 入れ子を先に書き直し（入れ子の … は消える）、残りの … を読み直す。誤りの位置は元の … の番号に戻す
+    if !nests.is_empty() {
+        let mut swaps: Vec<(*const Expr, Expr)> = Vec::new();
+        for &k in &nests {
+            let path = &found[k];
+            let end = match kinds[k].0 {
+                Kind::Nest { end, .. } => end,
+                _ => path.len(),
+            };
+            let (node, to) = nest::read(path, end).map_err(|message| Refusal { message, at: k })?;
+            swaps.push((node, to));
+        }
+        let out = e.rewrite(&|node| swaps.iter().find(|(at, _)| std::ptr::eq(*at, node)).map(|(_, to)| to.clone()));
+        let rest: Vec<usize> = (0..found.len()).filter(|k| !nests.contains(k)).collect();
+        return resolve(out).map_err(|r| Refusal { at: rest.get(r.at).copied().unwrap_or(r.at), ..r });
     }
     if roots.is_empty() {
         return Ok(e);
@@ -1360,9 +1384,11 @@ pub fn count(e: &Expr) -> usize {
 enum Kind {
     List,
     Terms { product: bool },
-    // 前置き・周期・番号が進むかは EL3 が使う（EL1 では種類だけ）
-    #[allow(dead_code)]
-    Nest { prefix: usize, period: usize, progressive: bool },
+    /// 入れ子。前置き・周期・番号が進むかは、形だけで見つけた最初の読み方（値の読み方は [`nest::read`] が選び直す）。
+    /// `end` は道のうち入れ子の段の数（`⋯x` の鎖の根より上）
+    Nest { prefix: usize, period: usize, progressive: bool, end: usize },
+    /// 入れ子の道はあるが、くり返しが 2 回に満たない（`√(2 + ⋯)`）
+    Short,
     Arguments,
     Matrix,
     Unreadable,
@@ -1458,16 +1484,18 @@ fn classify(path: &Path<'_>) -> (Kind, Option<*const Expr>) {
     }
     // 3. 入れ子: 道が周期的にくり返す
     match period(&path[..nest_end]) {
-        Some((prefix, period, progressive)) => (Kind::Nest { prefix, period, progressive }, None),
+        Some((prefix, period, progressive)) => (Kind::Nest { prefix, period, progressive, end: nest_end }, None),
+        None if nest_end > 0 => (Kind::Short, None),
         None => (Kind::Unreadable, None),
     }
 }
 
-/// 道（穴が 1 つの節の列）の周期（2.4）: 前置き q = 0〜2 段のあと、周期 p = 1〜4 の形が 2 回以上（最後の周期は途中で切れてよい）。
-/// 形は数を窓（何の数でもよい）にして比べる。返すのは (q, p, 窓の数が周期ごとに違うか)
+/// 道（穴が 1 つの節の列）の周期（2.4）: 前置き q 段のあと、周期 p = 1〜4 の形が 2 回以上（最後の周期は途中で切れてよい）。
+/// 形は数を窓（何の数でもよい）にして比べる。返すのは (q, p, 窓の数が周期ごとに違うか)。
+/// 前置きの段の数は計画では 0〜2 段だが、入れ子の外の式（`\sin(\cos(\tan(\sqrt{2+\sqrt{2+\cdots}})))`）も前置きに数えるので、上限なし
 fn period(steps: &[(&Expr, usize)]) -> Option<(usize, usize, bool)> {
     let n = steps.len();
-    for q in 0..=2 {
+    for q in 0..n {
         for p in 1..=4 {
             if n < q + 2 * p {
                 continue;
@@ -1545,14 +1573,16 @@ mod tests {
         }
         assert_eq!(kind("f(x_1,…,x_(n))"), Kind::Arguments);
         assert_eq!(kind("⟦1,…;3,4⟧"), Kind::Matrix);
-        assert_eq!(kind("sqrt(2+…)"), Kind::Unreadable);
-        assert_eq!(kind("1+((1)/(1+…))"), Kind::Unreadable);
+        // 入れ子の道はあるが、くり返しが 1 回だけ（EL3: 「もう 1 段」）
+        assert_eq!(kind("sqrt(2+…)"), Kind::Short);
+        assert_eq!(kind("1+((1)/(1+…))"), Kind::Short);
+        assert_eq!(kind("…"), Kind::Unreadable);
     }
 
     #[test]
     fn classifies_nests() {
         let nest = |src: &str| match kind(src) {
-            Kind::Nest { prefix, period, progressive } => (prefix, period, progressive),
+            Kind::Nest { prefix, period, progressive, .. } => (prefix, period, progressive),
             k => panic!("{src}: {k:?}"),
         };
         // B 自分に似た入れ子
@@ -1577,9 +1607,11 @@ mod tests {
         assert_eq!(resolve(e.clone()), Ok(e));
         assert!(matches!(parse("1+2+…+n").unwrap(), Expr::Binder { ref op, .. } if op == "sum"));
         assert!(matches!(parse("1*2*3…n").unwrap(), Expr::Binder { ref op, .. } if op == "prod"));
-        assert!(parse("sqrt(2+ sqrt(2+…))").unwrap_err().message.contains("入れ子"));
+        // 入れ子は数列の極限（EL3）
+        assert!(matches!(parse("sqrt(2+ sqrt(2+…))").unwrap(), Expr::Binder { ref op, .. } if op == "seqlim"));
         assert!(parse("f(x_1,…,x_(n))").unwrap_err().message.contains("引数の並びの … は使えません"));
-        assert!(parse("sqrt(2+…)").unwrap_err().message.contains("2 回以上"));
+        let m = parse("sqrt(2+…)").unwrap_err().message;
+        assert!(m.contains("もう 1 段") && m.contains("2 回以上"), "{m}");
         // 同じ鎖に 2 つ（位置は 2 つ目の …）
         let e = parse("1+…+n+…").unwrap_err();
         assert!(e.message.contains("1 つにして"), "{e}");

@@ -54,6 +54,8 @@ pub struct Report {
     pub(crate) lesson: Vec<[f64; 2]>,
     /// 1 行に Σ^∞・広義積分だけを書いた行で、値が出なかったときの判定の目安（文書 2 の X3）。ほかの極限では None
     pub(crate) convergence: Option<Box<crate::convergence::Convergence>>,
+    /// 振動する数列が周期 p（2〜4）の値をくり返すなら、その値（添字を p で割った余り 0, 1, … の順。文書 19 の EL3）。ほかは空
+    pub(crate) cycle: Vec<f64>,
 }
 
 #[derive(Clone)]
@@ -83,6 +85,7 @@ impl Report {
         };
         match value {
             Behavior::Value(v) => Ok(v),
+            Behavior::Oscillates if !self.cycle.is_empty() => Err(format!("振動のため、極限値を求められません（{}）", cycle_text(&self.cycle))),
             Behavior::Oscillates => Err("振動のため、極限値を求められません".into()),
             Behavior::Unknown => Err("極限の収束を数値計算で確認できません".into()),
         }
@@ -162,6 +165,103 @@ pub(crate) fn removable_quotient(body: &Expr, var: &str, point: f64, params: &Pa
 
 fn close(a: f64, b: f64) -> bool {
     a.is_finite() && b.is_finite() && (a - b).abs() <= 1e-9 * a.abs().max(b.abs()).max(1.0)
+}
+
+/// 文に入れる数（有効数字 5 桁。±∞ はそのまま）
+pub(crate) fn number_text(v: f64) -> String {
+    if v.is_infinite() {
+        return if v > 0.0 { "+∞".into() } else { "−∞".into() };
+    }
+    if v == 0.0 {
+        return "0".into();
+    }
+    let digits = (4 - v.abs().log10().floor() as i32).clamp(0, 12) as usize;
+    let text = format!("{v:.digits$}");
+    let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text };
+    text.replace('-', "−")
+}
+
+/// くり返す値の文（「周期 2: 0.66266 と 0.13736 を交互に」「周期 3: 1, 2, 3 をくり返す」。有効数字 5 桁）
+pub(crate) fn cycle_text(values: &[f64]) -> String {
+    let items: Vec<String> = values.iter().map(|&v| number_text(v)).collect();
+    match items.as_slice() {
+        [a, b] => format!("周期 2: {a} と {b} を交互に"),
+        _ => format!("周期 {}: {} をくり返す", items.len(), items.join(", ")),
+    }
+}
+
+/// 数列が周期 p（2〜4）の値をくり返すか（文書 19 の EL3 の (b)）: 最後の続く 24 個で $\lvert a_{n+p} - a_n\rvert$ が丸めの程度（相対 10⁻⁹）で、
+/// その 1/4 の所の続く 24 個も同じ値なら、くり返す値（添字を p で割った余り 0, 1, … の順）。いちばん短い周期。無ければ空
+fn cycle(near_at: &[f64], near: &[f64], earlier_at: &[f64], earlier: &[f64]) -> Vec<f64> {
+    if near.iter().chain(earlier).any(|v| !v.is_finite()) {
+        return Vec::new();
+    }
+    let scale = near.iter().fold(1.0_f64, |m, v| m.max(v.abs()));
+    let same = |a: f64, b: f64| (a - b).abs() <= 1e-9 * scale;
+    for p in 2..=4usize {
+        if !near.windows(p + 1).all(|w| same(w[0], w[p])) {
+            continue;
+        }
+        let residue = |x: f64| (x as i64).rem_euclid(p as i64) as usize;
+        let mut values = vec![f64::NAN; p];
+        for (&x, &v) in near_at.iter().zip(near) {
+            values[residue(x)] = v;
+        }
+        // 1 つ前の周期でそろわない（周期 1 = 収束）ものは周期ではない
+        if values.windows(2).all(|w| same(w[0], w[1])) {
+            return Vec::new();
+        }
+        if earlier_at.iter().zip(earlier).all(|(&x, &v)| same(values[residue(x)], v)) {
+            return values;
+        }
+        return Vec::new();
+    }
+    Vec::new()
+}
+
+/// 増え続けて f64 があふれた数列（文書 19 の EL3 の (a)）: 最後の続く 24 個がどれも同じ符号の ∞ で、倍々の添字の列が一度 ∞ になったら
+/// そのまま ∞ のとき、初めて ∞ になる添字を 2 分法で探し、その前の（6 個までの）項が同じ符号で大きさが増え続けていれば ±∞。
+/// （`growing` は ∞ の前に有限の項が 6 個要るので、$1.5^{1.5^{\cdots}}$ や $a_{n+1} = \sqrt2^{\,a_n}$（$a_0 = 5$）のように
+/// 急にあふれる列を「判定できない」にしていた）
+fn overflowed(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    start: f64,
+    (indices, a): (&[f64], &[f64]),
+    b: &[f64],
+    near: &[f64],
+) -> Result<Option<f64>, String> {
+    let Some(&inf) = near.last() else { return Ok(None) };
+    if !inf.is_infinite() || near.iter().any(|&v| v != inf) {
+        return Ok(None);
+    }
+    // 一度 ∞ になったら、その後も ∞（3/4 倍の添字の列は、最後まで有限でもよい）
+    let stays = |ys: &[f64]| ys.iter().position(|&v| v == inf).map(|i| ys[i..].iter().all(|&v| v == inf));
+    if stays(a) != Some(true) || stays(b) == Some(false) {
+        return Ok(None);
+    }
+    let first = a.iter().position(|&v| v == inf).unwrap_or(0);
+    let (mut lo, mut hi) = (if first == 0 { start } else { indices[first - 1] }, indices[first]);
+    if !sample(&[lo])?[0].is_finite() {
+        return Ok(None);
+    }
+    while hi - lo > 1.0 {
+        let mid = (0.5 * (lo + hi)).floor();
+        let v = sample(&[mid])?[0];
+        if v == inf {
+            hi = mid;
+        } else if v.is_finite() {
+            lo = mid;
+        } else {
+            return Ok(None);
+        }
+    }
+    let from = (hi - 6.0).max(start);
+    let xs: Vec<f64> = (0..(hi - from) as usize).map(|i| from + i as f64).collect();
+    let ys = sample(&xs)?;
+    let increasing = ys.len() >= 2
+        && ys.iter().all(|y| y.is_finite() && y.signum() == inf.signum())
+        && ys.windows(2).all(|w| w[1].abs() > w[0].abs());
+    Ok(increasing.then_some(inf))
 }
 
 /// 差がほぼ等比で縮むときだけ、Aitken の Δ² で残りの変化を外挿する。
@@ -433,6 +533,7 @@ pub(crate) fn analyze(
     };
     let mut report = Report {
         variable: variable.to_string(), target, side, left, right, defined, sequence: false, lesson: Vec::new(), convergence: None,
+        cycle: Vec::new(),
     };
     if graph && finite {
         let radius = (target.abs() / 8.0).max(1.0);
@@ -663,16 +764,22 @@ fn sequence_through(
         let bound = a.iter().rev().find(|y| y.is_finite())?.abs() / 4.0;
         near.iter().all(|v| v.signum() == sign.signum() && v.abs() > bound).then_some(sign)
     };
-    let right = if let Some(v) = finite.or_else(divergent) {
+    let mut right = if let Some(v) = finite.or_else(divergent) {
         Behavior::Value(v)
     } else if oscillates(&near) && width(&near) >= 0.5 * width(&earlier) {
         Behavior::Oscillates
     } else {
         Behavior::Unknown
     };
+    if matches!(right, Behavior::Unknown) {
+        if let Some(inf) = overflowed(sample, start, (&indices, &a), &b, &near)? {
+            right = Behavior::Value(inf);
+        }
+    }
+    let cycle = if matches!(right, Behavior::Oscillates) { cycle(&near_at, &near, &earlier_at, &earlier) } else { Vec::new() };
     let mut report = Report {
         variable: variable.to_string(), target: f64::INFINITY, side: 0, left: Behavior::Unknown, right, defined: None,
-        sequence: true, lesson: Vec::new(), convergence: None,
+        sequence: true, lesson: Vec::new(), convergence: None, cycle,
     };
     if !graph {
         return Ok((None, report));

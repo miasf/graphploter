@@ -1259,6 +1259,24 @@
       return null
     }
   })
+  /**
+   * 入れ子の …（\sqrt{2+\sqrt{2+\cdots}}）の行（文書 19 の EL3）: 計算エンジンが数列の極限（m 段の打ち切りの値）に書き直すので、
+   * パネルの見出しは lim の式でなく書いた式のまま（数式の表示）。ほかの行は null
+   */
+  const nestMarkup = $derived.by(() => {
+    // 級数のパネル（1 + \frac12 + \frac13 + \cdots の部分和 S_n）は書き直した Σ の見出しのまま
+    if (!item.limit?.sequence || item.limit.convergence || limitBody(item.latex) !== null || !/\\[lcv]?dots|\\ddots|…|⋯|⋱/.test(item.latex)) return null
+    try {
+      return convertLatexToMarkup(fenceBareDelimiters(item.latex), { macros: FIELD_MACROS })
+    } catch {
+      return null
+    }
+  })
+  /** 振動する数列がくり返す値の文（「周期 2: 0.66266 と 0.13736 を交互に」。文書 19 の EL3） */
+  const cycleText = (values: number[]) => {
+    const items = values.map((v) => formatNumber(v, 5))
+    return items.length === 2 ? `周期 2: ${items[0]} と ${items[1]} を交互に` : `周期 ${items.length}: ${items.join(', ')} をくり返す`
+  }
   /** ベクトルの極限の行（文書 2 の X6）の、lim の後に組で書いた成分ごとの式（数式の表示）。組で書いていなければ null */
   const vectorComponentsMarkup = $derived.by(() => {
     if (!item.vectorLimit) return null
@@ -1614,8 +1632,13 @@
       {#snippet limitSide(behavior: LimitBehavior, side: number)}
         <dt>
           {conv ? (conv.product ? '無限積' : conv.series ? '級数' : '広義積分') : finite ? (side > 0 ? '右極限' : '左極限') : result.sequence ? '数列の極限' : '極限'}
-          <span class="limit-formula">lim<sub>{variable} → {target}{finite ? (side > 0 ? '⁺' : '⁻') : ''}</sub>
-            {#if conv}{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}{:else if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{:else if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
+          {#if nestMarkup}
+            <!-- 入れ子の …: 見出しは書いた式のまま（文書 19 の EL3） -->
+            <span class="limit-body">{@html nestMarkup}</span>
+          {:else}
+            <span class="limit-formula">lim<sub>{variable} → {target}{finite ? (side > 0 ? '⁺' : '⁻') : ''}</sub>
+              {#if conv}{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}{:else if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{:else if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
+          {/if}
         </dt>
         <dd>
           {#if behavior.kind === 'finite' && conv?.product && behavior.value === 0}
@@ -1627,7 +1650,7 @@
           {:else if behavior.kind === 'infinite'}
             {limitNumber(behavior.value)} に発散
           {:else if behavior.kind === 'oscillating'}
-            振動
+            振動{#if result.cycle}（{cycleText(result.cycle)}）{/if}
           {:else}
             判定できません
           {/if}
@@ -1683,6 +1706,9 @@
           {#if conv}
             {conv.series ? (conv.product ? '部分積' : '部分和') : '端を動かした積分'}
             <span class="limit-formula">{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}</span>
+          {:else if nestMarkup}
+            <!-- 入れ子の …: m 段で打ち切った値の列（文書 19 の EL3） -->
+            {variable} 段で打ち切った値
           {:else}
             {result.sequence ? '元の数列' : '元の関数'}
             {#if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{/if}

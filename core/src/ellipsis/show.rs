@@ -119,6 +119,8 @@ pub fn tex(e: &Expr) -> String {
             let base = match &**a {
                 Expr::Num(v) if *v >= 0.0 => tex(a),
                 Expr::Var(_) | Expr::Const(_) | Expr::Index { .. } => tex(a),
+                // \sqrt{2}^{T}（入れ子の読み方。EL3）
+                Expr::Call(Func::Sqrt, _) => tex(a),
                 _ => wrap_tex(tex(a)),
             };
             format!("{base}^{{{}}}", tex(b))

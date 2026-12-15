@@ -274,6 +274,7 @@ mod tests {
             sequence: false,
             lesson: Vec::new(),
             convergence: None,
+            cycle: Vec::new(),
         })
     }
 
