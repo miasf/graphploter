@@ -4148,7 +4148,7 @@ thread_local! {
     static DIAGRAM_STYLE: std::cell::Cell<Option<diagram::Request>> = const { std::cell::Cell::new(None) };
 }
 
-/// 次の [`plot`] だけに効く、有限集合の関係の見せ方（文書 13 の FN1。⚙「見せ方」）。`view` は 0 格子の点（既定）・1 有向グラフ、
+/// 次の [`plot`] だけに効く、有限集合の関係の見せ方（文書 13 の FN1。⚙「見せ方」）。`view` は 0 格子の点（既定）・1 有向グラフ・2 ハッセ図・3 有向グラフ＋推移閉包（FN2。`diagram::DOTS` ほか）、
 /// `frame` は要素を並べる円の枠 [横の最小, 最大, 縦の最小, 最大]（画面が見せ方を選んだときの表示範囲を覚えて渡す。拡大・移動で並べ直さない）。
 /// 有向グラフにできる行かは [`MeshResult::diagram_available`]、札は [`MeshResult::labels`]・[`MeshResult::label_texts`]
 #[wasm_bindgen]
