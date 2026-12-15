@@ -58,6 +58,7 @@ const GRID_V: u32 = 1;
 const SQUARE: u32 = 2;
 const CIRCLE: u32 = 3;
 const BASIS3: u32 = 6;
+const MARK: u32 = 7;
 const EIGEN: u32 = 8;
 const KERNEL: u32 = 10;
 const IMAGE: u32 = 11;
@@ -118,6 +119,8 @@ fn cube_and_sphere_of_a_3x3_matrix() {
     assert_eq!(apply(&k, &e3.3[0]), [0.0, 1.0, 1.0]);
     // 階数が落ちていないので核と像は無い
     assert!(!parts.iter().any(|p| p.0 == KERNEL || p.0 == IMAGE));
+    // F の字（LX2）は平面の図だけ（3D の部品には無い）
+    assert!(!parts.iter().any(|p| p.0 == MARK));
 }
 
 #[test]
@@ -219,6 +222,7 @@ fn three_by_two_puts_the_plane_into_space() {
         assert!(parts.iter().any(|p| p.0 == role), "役 {role}");
     }
     assert!(!parts.iter().any(|p| p.0 == CUBE || p.0 == SPHERE || p.0 == BASIS3));
+    assert!(parts.iter().any(|p| p.0 == MARK), "平面の図なので F の字もある");
     assert!(!parts.iter().any(|p| p.0 == KERNEL || p.0 == IMAGE), "単射なので核と像は無い");
     // s = 1 で全部の点が平面 x + y − z = 0 の上
     let pts = moving_points(&parts);
@@ -277,7 +281,8 @@ fn volume_wording() {
         let map = from_expr(&parse(src).unwrap(), &Params::new(), false).unwrap();
         texts(&map, &analyze(&map.factors[0])).det_rank
     };
-    assert_eq!(det_rank("⟦1,0,0;0,1,0;0,0,-2⟧"), "det A = −2 · 体積 2 倍・裏返し（鏡に映した形） · 階数 3（単射・全射。逆行列がある）");
+    // 裏返りの文は LX2 の 1 つだけ（二重にしない）
+    assert_eq!(det_rank("⟦1,0,0;0,1,0;0,0,-2⟧"), "det A = −2 · 体積 2 倍 · 裏返す（鏡に映した形になる。裏返る前に 1 度潰れる） · 階数 3（単射・全射。逆行列がある）");
     assert!(det_rank("⟦1,0,0;0,1,0;0,0,0⟧").starts_with("det A = 0 · 階数 2: "));
     // 3×2 の階数 1 は面積 0
     assert!(det_rank("⟦1,2;2,4;3,6⟧").starts_with("面積 0 倍"), "{}", det_rank("⟦1,2;2,4;3,6⟧"));

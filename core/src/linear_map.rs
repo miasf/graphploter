@@ -653,7 +653,7 @@ fn rank_text(label: &str, a: &Analysis) -> String {
     )
 }
 
-/// 3 次元の倍率の文（LX6）: $3 \times 3$ は「体積 2 倍」（$\det < 0$ なら「・裏返し（鏡に映した形）」。0 とみなせる行列式なら出さない）、
+/// 3 次元の倍率の文（LX6）: $3 \times 3$ は「体積 2 倍」（裏返りは LX2 の「裏返す（…）」の文。0 とみなせる行列式なら出さない）、
 /// $3 \times 2$ は行列式が無いので「面積 $\sqrt{\det A^\top A} = \sigma_1\sigma_2$ 倍」。$2 \times 2$（面積は LX2 の動く行）と $2 \times 3$ は None
 fn size_text(a: &Analysis) -> Option<String> {
     let m = &a.matrix;
@@ -664,8 +664,7 @@ fn size_text(a: &Analysis) -> Option<String> {
             if d == 0.0 || value.starts_with('≈') {
                 return None;
             }
-            let flip = if d < 0.0 { "・裏返し（鏡に映した形）" } else { "" };
-            Some(format!("体積 {} 倍{flip}", sig6(d.abs())))
+            Some(format!("体積 {} 倍", sig6(d.abs())))
         }
         (3, 2) => {
             let area = if a.rank < 2 { 0.0 } else { a.svd.s.iter().take(2).product::<f64>() };
@@ -685,8 +684,16 @@ pub fn texts(map: &LinearMap, a: &Analysis) -> Texts {
         let (value, note) = det_text(m, d);
         let note = note.trim_end_matches('。');
         parts.push(if note.is_empty() { format!("det {label} {value}") } else { format!("det {label} {value}（{note}）") });
-    }
-    if let Some(v) = size_text(a) {
+        // 体積の倍率（3×3。LX6）は行列式のすぐ後ろ
+        if let Some(v) = size_text(a) {
+            parts.push(v);
+        }
+        // 負と言い切れる行列式（LX2 の 4）: 単位行列から連続に動かすと、det が正から負へ移る前に 0 を通る。3×3（LX6）は鏡に映した形になる
+        if note.is_empty() && d < 0.0 {
+            parts.push(if m.rows == 3 { "裏返す（鏡に映した形になる。裏返る前に 1 度潰れる）" } else { "裏返す（裏返る前に 1 度潰れる）" }.to_string());
+        }
+    } else if let Some(v) = size_text(a) {
+        // 3×2 の面積の倍率（行列式は無い）
         parts.push(v);
     }
     parts.push(rank_text(label, a));
@@ -898,6 +905,8 @@ pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64,
     out.push(Part { role: Role::Square, shape: Shape::Fill, fixed: false, points: fill });
     let edge: Vec<f32> = [0, 1, 2, 3, 0].iter().flat_map(|&k| [sq[k][0], sq[k][1], 0.0]).collect();
     out.push(Part { role: Role::Square, shape: Shape::Strip, fixed: false, points: edge });
+    // 向きの分かる図形（F の字。LX2。既定では画面が出さない。D3・D4）
+    out.push(mark_part());
     // 単位円
     let circle: Vec<f32> = (0..=CIRCLE_POINTS)
         .flat_map(|k| {
@@ -1198,6 +1207,18 @@ fn parts3(a: &Analysis, dom: crate::mesh::Domain, step: f64) -> Vec<Part> {
     out.extend(eigen_parts(a, reach));
     out.extend(singular_parts(a));
     out
+}
+
+/// 向きの分かる図形（役 `Mark`。LX2・D4）: 単位正方形の中の「F」の字（縦の棒と横の棒 2 本の折れ線。NaN で切る）。
+/// 左右対称でないので、$\det K(s) < 0$ の間は鏡文字になる（正方形と円は対称なので、形だけでは裏返りが見えない）
+pub fn mark_part() -> Part {
+    let n = f32::NAN;
+    let points = vec![
+        0.3, 0.15, 0.0, 0.3, 0.85, 0.0, 0.72, 0.85, 0.0, // 縦の棒と上の横の棒
+        n, n, n, //
+        0.3, 0.5, 0.0, 0.62, 0.5, 0.0, // 中の横の棒
+    ];
+    Part { role: Role::Mark, shape: Shape::Strip, fixed: false, points }
 }
 
 // ---- 固有ベクトルと特異値の軸（LX3） ----

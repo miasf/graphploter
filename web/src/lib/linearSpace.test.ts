@@ -15,8 +15,10 @@ import {
   linearPathText,
   linearRoleBits,
   linearToggled,
+  linearOptional,
   parseKeys,
 } from './linearKeys.ts'
+import { collapseMarks, isFlipped, linearCollapseText, linearLine } from './linearText.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -67,6 +69,35 @@ const k33 = parseKeys([3, 1, 1, 0, 0, 0, 1, 0, 1, 1, 0])!
 k33.turns = new Float64Array(15)
 k33.size = [3, 3]
 check('3×3 の潰す行列の理由', linearPathReason(k33).startsWith('det A = 0: 潰す行列なので'), true)
+
+// LX2 の動く行・潰れる所・裏返り（LX6）: 3×3 は体積、正方でない行列は途中の行列式を出さない
+check('3×2 の動く行は無し', linearLine(k32, 0.5, [1]), '')
+check('2×3 の動く行は無し', linearLine(k23, 0.5, [1]), '')
+check('3×2 は裏返らない', [0.25, 0.75, 1].map((s) => isFlipped(k32, s)), [false, false, false])
+// 3×2 の鍵 [A | 0] の行列式が途中で 0 でも、平面の図は潰れない（A = ((−1, 0), (0, 1), (5, 0)) の 1 列目は (1 − 2s, 0, 5s)）
+const k32b = parseKeys([3, 1, -1, 0, 0, 0, 1, 0, 5, 0, 0])!
+k32b.size = [3, 2]
+check('3×2 は潰れる印なし', collapseMarks(k32b, [0.5, 1]), [])
+const diag = (a: number, b: number, c: number) => {
+  const k = parseKeys([3, 1, a, 0, 0, 0, b, 0, 0, 0, c])!
+  k.size = [3, 3]
+  return k
+}
+check('3×3 の体積', linearLine(diag(2, 1, 1), 1, [], '= 2'), 's = 1.00: det = 2（体積 2 倍）')
+check('3×3 の裏返し', linearLine(diag(1, 1, -2), 0.75, [1 / 3]), 's = 0.75: det = −1.25（体積 1.25 倍・裏返し）')
+check('3×3 の潰れている', linearLine(diag(1, 1, -1), 0.5, [0.5]), 's = 0.50: 潰れている（体積 0）')
+check('3×3 の裏返り', [0.25, 0.75].map((s) => isFlipped(diag(1, 1, -1), s)), [false, true])
+check('3×3 が途中で平面に潰れる', linearCollapseText(diag(1, 1, -1), [0.5]), '途中の s = 0.5 で平面に潰れます')
+// 2×3 の鍵は空間の写像そのもの: 途中で潰れる所はそのまま
+const k23b = parseKeys([3, 1, -1, 0, 0, 0, 1, 0, 0, 0, 0])!
+k23b.size = [2, 3]
+check('2×3 の途中で潰れる所', collapseMarks(k23b, [0.5, 1]), [0.5])
+// ⚙ の既定で出さない部品: F の字は部品があるときだけ、固有ベクトルは正方の行列だけ
+const labels = (r: number | undefined, size?: [number, number]) => linearOptional(r, size).map((g) => g.label)
+check('2D の組', labels(roles2 | (1 << ROLE.mark), [2, 2]), ['固有ベクトル', '特異値の軸（楕円の軸）', 'F の字（向き）'])
+check('3D の組（F の字なし）', labels(roles3, [3, 3]), ['固有ベクトル', '特異値の軸（楕円の軸）'])
+check('2×3（固有ベクトルなし）', labels(roles3, [2, 3]), ['特異値の軸（楕円の軸）'])
+check('結果が無ければ全部', labels(undefined), ['固有ベクトル', '特異値の軸（楕円の軸）', 'F の字（向き）'])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('linearSpace: すべて成功')

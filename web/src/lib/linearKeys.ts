@@ -380,7 +380,21 @@ export function linearTexts(texts: string[]): string[] {
 export const LINEAR_OPTIONAL: readonly { label: string; bits: number }[] = [
   { label: '固有ベクトル', bits: 1 << ROLE.eigen },
   { label: '特異値の軸（楕円の軸）', bits: 1 << ROLE.singular },
+  // 向きの分かる図形（LX2・D4。裏返ると鏡文字になる）
+  { label: 'F の字（向き）', bits: 1 << ROLE.mark },
 ]
+
+/**
+ * 結果に合わせた既定で出さない部品のチェック（LX6）: F の字は部品があるとき（平面の図。3D の 3×3・2×3 には無い）だけ、
+ * 固有ベクトルは正方の行列のときだけ（正方でない行列に固有値は無い）。roles・size が無ければ全部
+ */
+export function linearOptional(roles: number | undefined, size: readonly number[] | undefined): readonly { label: string; bits: number }[] {
+  return LINEAR_OPTIONAL.filter((g) => {
+    if (g.bits === 1 << ROLE.mark) return roles === undefined || (roles & g.bits) !== 0
+    if (g.bits === 1 << ROLE.eigen) return !size || size[0] === size[1]
+    return true
+  })
+}
 
 /** 既定で出さない役のビット（3D の座標平面の格子も。LX6） */
 export const LINEAR_OPTIONAL_BITS = LINEAR_OPTIONAL.reduce((b, g) => b | g.bits, 0) | LINEAR_PLANES_GROUP.bits

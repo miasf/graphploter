@@ -11,21 +11,22 @@ function check(name: string, got: unknown, want: unknown) {
 
 const eigen = 1 << ROLE.eigen
 const singular = 1 << ROLE.singular
+const mark = 1 << ROLE.mark // F の字（LX2。既定で出さない）
 const grid = LINEAR_GROUPS[0].bits
 // 3D の座標平面の格子（LX6・D8）も既定で出さない
 const planes = 1 << ROLE.planes
 
-// 既定: 固有ベクトルと特異値の軸（と 3D の座標平面の格子）だけを出さない（D3）
-check('既定で出さない', linearHiddenBits(undefined), eigen | singular | planes)
-check('既定で出さない（空）', linearHiddenBits({}), eigen | singular | planes)
-check('チェックの既定', [...LINEAR_GROUPS, ...LINEAR_OPTIONAL].map((g) => linearGroupShown(undefined, g.bits)), [true, true, true, true, false, false])
+// 既定: 固有ベクトルと特異値の軸・F の字（LX2）・3D の座標平面の格子（LX6）だけを出さない（D3）
+check('既定で出さない', linearHiddenBits(undefined), eigen | singular | mark | planes)
+check('既定で出さない（空）', linearHiddenBits({}), eigen | singular | mark | planes)
+check('チェックの既定', [...LINEAR_GROUPS, ...LINEAR_OPTIONAL].map((g) => linearGroupShown(undefined, g.bits)), [true, true, true, true, false, false, false])
 
 // 入れる・外す: 既定で出さない部品は show、既定で出す部品は hide
 const on = linearToggled(undefined, eigen, true)
 check('固有ベクトルを入れる', on, { show: eigen })
-check('入れると出す', linearHiddenBits(on), singular | planes)
+check('入れると出す', linearHiddenBits(on), singular | mark | planes)
 check('格子を外す（固有ベクトルは入れたまま）', linearToggled(on, grid, false), { hide: grid, show: eigen })
-check('格子を外したときの出さない役', linearHiddenBits(linearToggled(on, grid, false)), grid | singular | planes)
+check('格子を外したときの出さない役', linearHiddenBits(linearToggled(on, grid, false)), grid | singular | mark | planes)
 check('固有ベクトルを外す', linearToggled({ show: eigen | singular }, eigen, false), { show: singular })
 check('全部戻すと空', linearToggled({ show: eigen }, eigen, false), { hide: undefined, show: undefined })
 check('チェックの状態', [linearGroupShown({ show: eigen }, eigen), linearGroupShown({ show: eigen }, singular)], [true, false])
