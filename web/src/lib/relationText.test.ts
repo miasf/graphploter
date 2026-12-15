@@ -136,6 +136,13 @@ const pp = relationText(
 check('平面の点の有限の対称 ✗', pp?.rel?.[2].rest, '（a = (0, 0), b = (1, 0): (a, b) は入るが (b, a) は入らない）')
 check('平面の点の有限の y は 1 つまで ✗', pp?.map[1].rest, '（a = (0, 0) に b₁ = (1, 0), b₂ = (1, 1)）')
 check('平面の点の有限の完全 ✗', pp?.rel?.[5].rest, '（a = (1, 0), b = (0, 1): (a, b) も (b, a) も入らない）')
+// 要素が 128 個を超える有限の台（#287）: 要素の一部を選んで調べた。反射は対角の全部で ✓（全数）、ほかは反例なし
+const big = relationText(report({ carrier: 3, lo: 1, hi: 129, samples: 97, planned: 97, pairs: 30000, grades: [N, N, N, N, P, X, X, N, N, N], reasons: { 4: 1 }, witness: { 5: [1], 6: [1, 2] } }))
+check('有限の標本の先頭', big?.head, '要素 97 個を選んで調べた（全部の組ではない）')
+check('有限の標本の反射 ✓', big?.rel?.[0], { k: 4, grade: P, lead: '✓ 反射', rest: '（全数）' })
+check('有限の標本の対称 ✗', big?.rel?.[2].rest, '（(1, 2) は入るが (2, 1) は入らない）')
+check('有限の標本の全順序', big?.relSummary, ['全順序の反例は見つからなかった（証明ではない）'])
+check('有限の標本の途中', relationText(report({ carrier: 3, lo: 1, hi: 129, samples: 40, planned: 97, grades: Array(10).fill(N) }))?.head, '要素 40 / 97 個を選んで調べた（全部の組ではない）（時間の上限で途中まで）')
 
 check('無い', relationText(undefined), null)
 check('短い', relationText([0, 1, 2]), null)

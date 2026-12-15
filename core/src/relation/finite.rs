@@ -5,7 +5,11 @@
 //!   （値が 2⁵⁰ より小さい整数なので丸めが無く、正確）
 //! - そうでなければ RL5 の 3 値の所属（[`super::judge::Indicator`]）。境目の組がある性質は ✓ にしない（判定できない）
 //!
-//! 要素が 128 個を超える台は、RL5 の標本で調べる（[`super::judge::judge`] がそのまま続ける）
+//! 要素が 128 個を超える台は、要素の一部を標本にして調べる（[`sampled`]。#287。台の要素の上だけで、実数の上を走査しない。
+//! 前は RL5 の標本に回していたが、RL5 は台の所属を選言標準形にするので、要素が 16 個を超えると全部「判定できない」になった）
+
+use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::eval::{Params, Program};
 use crate::functions::Func;
@@ -105,9 +109,34 @@ fn integral(e: &Expr, vars: &[String]) -> bool {
 
 /// 点ごとの所属（点は左右の変数の値を並べたもの）。正確に比べられる組は正確に、ほかは 3 値の所属
 pub fn classify(r: &Relation, params: &Params, pts: &[Vec<f64>], scale: f64) -> Vec<Tri> {
-    let vars: Vec<String> = r.left.vars.iter().chain(&r.right.vars).cloned().collect();
-    let mut out: Vec<Option<Tri>> = exact_cells(&r.cond, &vars, params, pts).unwrap_or_else(|| vec![None; pts.len()]);
-    if out.iter().any(Option::is_none) {
+    let m = Membership::new(r, params, scale);
+    let nv = m.nv;
+    let cols: Vec<Vec<f64>> = (0..nv).map(|k| pts.iter().map(|p| p.get(k).copied().unwrap_or(0.0)).collect()).collect();
+    let inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+    let mut out = m.classify_cols(&inputs);
+    // 座標の数が合わない点は境目（3 値の所属も境目を返す）
+    for (cell, p) in out.iter_mut().zip(pts) {
+        if p.len() != nv {
+            *cell = Tri::Edge;
+        }
+    }
+    out
+}
+
+/// 点ごとの所属を求める道具（式の準備は 1 回だけ。全数の判定・標本の判定（#287）・描く点で使う）。
+/// 正確に比べられる点は正確に、ほかは 3 値の所属（台を外した関係の [`super::judge::Indicator`]。要るときに 1 回だけ作る）
+struct Membership<'a> {
+    nv: usize,
+    exact: Option<Exact>,
+    bare: Relation,
+    params: &'a Params,
+    scale: f64,
+    ind: std::cell::OnceCell<Option<super::judge::Indicator>>,
+}
+
+impl<'a> Membership<'a> {
+    fn new(r: &Relation, params: &'a Params, scale: f64) -> Membership<'a> {
+        let vars: Vec<String> = r.left.vars.iter().chain(&r.right.vars).cloned().collect();
         // 3 値の所属（台は数え上げた要素なので、条件だけで調べる）
         let bare = Relation {
             name: r.name.clone(),
@@ -116,79 +145,104 @@ pub fn classify(r: &Relation, params: &Params, pts: &[Vec<f64>], scale: f64) -> 
             cond: r.cond.clone(),
             declared: r.declared,
         };
-        let ind = super::judge::Indicator::of(&bare, params).ok().map(|i| i.with_scale(scale));
-        let h = r.left.vars.len();
-        for (cell, p) in out.iter_mut().zip(pts) {
-            if cell.is_none() {
-                *cell = Some(ind.as_ref().map_or(Tri::Edge, |i| i.test(&p[..h], &p[h..])));
+        Membership { nv: vars.len(), exact: Exact::new(&r.cond, &vars, params), bare, params, scale, ind: std::cell::OnceCell::new() }
+    }
+
+    /// 点の並びの所属。`cols` は座標ごとの列（左右の変数の順。列の長さが点の数）
+    fn classify_cols(&self, cols: &[&[f64]]) -> Vec<Tri> {
+        let n = cols.first().map_or(0, |c| c.len());
+        if cols.len() != self.nv {
+            return vec![Tri::Edge; n];
+        }
+        let mut out: Vec<Option<Tri>> = self.exact.as_ref().map_or_else(|| vec![None; n], |e| e.cells(cols, n));
+        if out.iter().any(Option::is_none) {
+            let ind = self.ind.get_or_init(|| super::judge::Indicator::of(&self.bare, self.params).ok().map(|i| i.with_scale(self.scale)));
+            let h = self.bare.left.vars.len();
+            let mut p = vec![0.0; self.nv];
+            for (k, cell) in out.iter_mut().enumerate() {
+                if cell.is_none() {
+                    for (v, c) in p.iter_mut().zip(cols) {
+                        *v = c[k];
+                    }
+                    *cell = Some(ind.as_ref().map_or(Tri::Edge, |i| i.test(&p[..h], &p[h..])));
+                }
             }
         }
+        out.into_iter().map(|c| c.unwrap_or(Tri::Edge)).collect()
     }
-    out.into_iter().map(|c| c.unwrap_or(Tri::Edge)).collect()
 }
 
-/// 条件を正確に比べた所属（比べられない点は None）。条件の形が正確に計算できなければ None
-fn exact_cells(cond: &Formula, vars: &[String], params: &Params, pts: &[Vec<f64>]) -> Option<Vec<Option<Tri>>> {
-    let f = crate::expand::expand_big(cond, params).ok()?;
-    let normal = crate::logic::clauses(&f, vars, &crate::expand::set_def).ok()?;
-    let names: Vec<&str> = vars.iter().map(String::as_str).collect();
-    let mut lits: Vec<(Op, Program, Program)> = Vec::new();
-    let mut found: Vec<Lit> = Vec::new();
-    let mut clauses: Vec<Vec<usize>> = Vec::new();
-    for clause in normal {
-        let mut idx = Vec::new();
-        for lit in clause {
-            let k = match found.iter().position(|l| *l == lit) {
-                Some(k) => k,
-                None => {
-                    let saved = crate::expand::begin_watch();
-                    let sides = crate::expand::expand(&lit.l, params).and_then(|l| Ok((l, crate::expand::expand(&lit.r, params)?)));
-                    let approx = crate::expand::end_watch(saved);
-                    let (l, r) = sides.ok()?;
-                    if approx || !integral(&l, vars) || !integral(&r, vars) {
-                        return None;
+/// 条件を正確に比べる形（選言標準形の原子ごとの左辺・右辺）
+struct Exact {
+    lits: Vec<(Op, Program, Program)>,
+    clauses: Vec<Vec<usize>>,
+}
+
+impl Exact {
+    /// 条件の形が正確に計算できなければ None
+    fn new(cond: &Formula, vars: &[String], params: &Params) -> Option<Exact> {
+        let f = crate::expand::expand_big(cond, params).ok()?;
+        let normal = crate::logic::clauses(&f, vars, &crate::expand::set_def).ok()?;
+        let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+        let mut lits: Vec<(Op, Program, Program)> = Vec::new();
+        let mut found: Vec<Lit> = Vec::new();
+        let mut clauses: Vec<Vec<usize>> = Vec::new();
+        for clause in normal {
+            let mut idx = Vec::new();
+            for lit in clause {
+                let k = match found.iter().position(|l| *l == lit) {
+                    Some(k) => k,
+                    None => {
+                        let saved = crate::expand::begin_watch();
+                        let sides = crate::expand::expand(&lit.l, params).and_then(|l| Ok((l, crate::expand::expand(&lit.r, params)?)));
+                        let approx = crate::expand::end_watch(saved);
+                        let (l, r) = sides.ok()?;
+                        if approx || !integral(&l, vars) || !integral(&r, vars) {
+                            return None;
+                        }
+                        lits.push((lit.op, Program::compile_with(&l, &names, params).ok()?, Program::compile_with(&r, &names, params).ok()?));
+                        found.push(lit);
+                        found.len() - 1
                     }
-                    lits.push((lit.op, Program::compile_with(&l, &names, params).ok()?, Program::compile_with(&r, &names, params).ok()?));
-                    found.push(lit);
-                    found.len() - 1
-                }
-            };
-            idx.push(k);
+                };
+                idx.push(k);
+            }
+            clauses.push(idx);
         }
-        clauses.push(idx);
+        Some(Exact { lits, clauses })
     }
-    let whole = |v: f64, limit: f64| v.fract() == 0.0 && v.abs() <= limit;
-    let ok_point: Vec<bool> = pts.iter().map(|p| p.len() == vars.len() && p.iter().all(|&v| whole(v, EXACT_INPUT))).collect();
-    let cols: Vec<Vec<f64>> = (0..vars.len()).map(|k| pts.iter().map(|p| p.get(k).copied().unwrap_or(0.0)).collect()).collect();
-    let inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
-    // 原子ごとに、点ごとの真偽（値が正確でなければ None）
-    let mut truth: Vec<Vec<Option<bool>>> = Vec::with_capacity(lits.len());
-    for (op, pl, pr) in &lits {
-        let (mut a, mut b) = (vec![0.0; pts.len()], vec![0.0; pts.len()]);
-        pl.eval_batch_real(&inputs, &mut a);
-        pr.eval_batch_real(&inputs, &mut b);
-        truth.push(
-            a.iter()
-                .zip(&b)
-                .map(|(&x, &y)| {
-                    (whole(x, EXACT_VALUE) && whole(y, EXACT_VALUE)).then(|| match op {
-                        Op::Lt => x < y,
-                        Op::Le => x <= y,
-                        Op::Eq => x == y,
-                        Op::Ne => x != y,
+
+    /// 点ごとの所属（比べられない点は None）。`cols` は座標ごとの列（長さ n）
+    fn cells(&self, cols: &[&[f64]], n: usize) -> Vec<Option<Tri>> {
+        let whole = |v: f64, limit: f64| v.fract() == 0.0 && v.abs() <= limit;
+        let ok_point: Vec<bool> = (0..n).map(|k| cols.iter().all(|c| whole(c[k], EXACT_INPUT))).collect();
+        // 原子ごとに、点ごとの真偽（値が正確でなければ None）
+        let mut truth: Vec<Vec<Option<bool>>> = Vec::with_capacity(self.lits.len());
+        let (mut a, mut b) = (vec![0.0; n], vec![0.0; n]);
+        for (op, pl, pr) in &self.lits {
+            pl.eval_batch_real(cols, &mut a);
+            pr.eval_batch_real(cols, &mut b);
+            truth.push(
+                a.iter()
+                    .zip(&b)
+                    .map(|(&x, &y)| {
+                        (whole(x, EXACT_VALUE) && whole(y, EXACT_VALUE)).then(|| match op {
+                            Op::Lt => x < y,
+                            Op::Le => x <= y,
+                            Op::Eq => x == y,
+                            Op::Ne => x != y,
+                        })
                     })
-                })
-                .collect(),
-        );
-    }
-    Some(
-        (0..pts.len())
+                    .collect(),
+            );
+        }
+        (0..n)
             .map(|k| {
                 if !ok_point[k] {
                     return None;
                 }
                 let mut any = false;
-                for c in &clauses {
+                for c in &self.clauses {
                     let mut all = true;
                     for &a in c {
                         match truth[a][k] {
@@ -201,8 +255,8 @@ fn exact_cells(cond: &Formula, vars: &[String], params: &Params, pts: &[Vec<f64>
                 }
                 Some(if any { Tri::In } else { Tri::Out })
             })
-            .collect(),
-    )
+            .collect()
+    }
 }
 
 /// 範囲の長さ（3 値の所属の距離のしきい値。要素の座標の幅、無ければ 1）
@@ -217,11 +271,16 @@ fn spread(lists: &[&[Vec<f64>]]) -> f64 {
 struct Acc {
     refuted: Option<[f64; 6]>,
     unknown: bool,
+    /// 決まった例の数（標本の判定の「反例なし」に使う）
+    checked: usize,
 }
 
 impl Acc {
     /// 例 1 つ: Some(true) 成り立つ・Some(false) 反例・None 決まらない
     fn see(&mut self, v: Option<bool>, witness: &dyn Fn() -> [f64; 6]) {
+        if v.is_some() {
+            self.checked += 1;
+        }
         match v {
             Some(true) => {}
             Some(false) => {
@@ -240,6 +299,14 @@ impl Acc {
             Some(w) => Verdict { grade: Grade::Refuted, reason: 0, witness: w },
             None if self.unknown => Verdict { grade: Grade::Unknown, reason: 0, witness: [0.0; 6] },
             None => Verdict { grade: Grade::Proved, reason: 1, witness: [0.0; 6] },
+        }
+    }
+    /// 標本の判定（一部の要素だけを調べた）: 反例があれば ✗、決まった例があれば「反例なし」、なければ判定できない
+    fn sampled_verdict(&self) -> Verdict {
+        match self.refuted {
+            Some(w) => Verdict { grade: Grade::Refuted, reason: 0, witness: w },
+            None if self.checked > 0 => Verdict { grade: Grade::NoCounterexample, reason: 0, witness: [0.0; 6] },
+            None => Verdict { grade: Grade::Unknown, reason: 0, witness: [0.0; 6] },
         }
     }
 }
@@ -285,19 +352,24 @@ fn witness(parts: &[&[f64]]) -> [f64; 6] {
     out
 }
 
-/// 台が有限集合（左右とも書かれていて、要素が 128 個まで）の関係を、全部の組を調べて判定する。当てはまらなければ None。
+/// 台が有限集合（左右とも書かれていて、数え上げられる）の関係を、要素が 128 個までなら全部の組を調べて判定する。当てはまらなければ None。
 /// 格は「✓（全数。理由 1）」「✗（反例）」「判定できない（境目の組がある）」だけ。存在の主張（0 各 x に y・3 全射）も、
-/// 全部の相手を調べたので「見つからない」でなく ✗。証拠の並びは [`super::judge::judge`] と同じ
-pub fn judge(r: &Relation, params: &Params) -> Option<Report> {
+/// 全部の相手を調べたので「見つからない」でなく ✗。証拠の並びは [`super::judge::judge`] と同じ。
+///
+/// 要素が 128 個を超える台（4096 個まで数え上げられるもの）は、要素の一部を標本にして調べる（[`sampled`]。#287。`budget_ms` は時間の上限）
+pub fn judge(r: &Relation, params: &Params, budget_ms: f64) -> Option<Report> {
     let (ls, rs) = (r.left.set.as_ref()?, r.right.set.as_ref()?);
     let left = enumerate(ls, params)?;
     let same = r.left.set == r.right.set;
     let right = if same { left.clone() } else { enumerate(rs, params)? };
-    if left.len() > FULL || right.len() > FULL || left.is_empty() || right.is_empty() {
+    if left.is_empty() || right.is_empty() {
         return None;
     }
     if left.iter().any(|e| e.len() != r.left.vars.len()) || right.iter().any(|e| e.len() != r.right.vars.len()) {
         return None;
+    }
+    if left.len() > FULL || right.len() > FULL {
+        return Some(sampled(r, params, &left, &right, same, budget_ms));
     }
     let (nl, nr) = (left.len(), right.len());
     let pts: Vec<Vec<f64>> = left.iter().flat_map(|a| right.iter().map(move |b| a.iter().chain(b).copied().collect())).collect();
@@ -382,6 +454,194 @@ pub fn judge(r: &Relation, params: &Params) -> Option<Report> {
         }
     }
     Some(Report { carrier: 2, range: range(&left), right_range: range(&right), samples: nl, planned: nl, pairs: nl * nr, verdicts, dims: (r.left.vars.len(), r.right.vars.len()), rejected: Vec::new() })
+}
+
+/// 標本の判定の台の種類（[`Report::carrier`]。0 実数・1 平面・2 有限の全数に続けて 3）
+pub const SAMPLED: u8 = 3;
+/// 要素が 128 個を超える台で、標本に選ぶ要素の数（RL5 の等分の標本と同じ 97）
+const SAMPLE: usize = 97;
+/// 推移律の中間の要素 b の数（RL5 と同じ 16。時間が足りなそうなら半分ずつ 2 まで減らす）
+const MIDDLE: usize = 16;
+
+/// 座標ごとの列（要素の並びを、座標 k の値の並び k 本にする）
+fn columns(list: &[Vec<f64>], dim: usize) -> Vec<Vec<f64>> {
+    (0..dim).map(|k| list.iter().map(|e| e[k]).collect()).collect()
+}
+
+/// 標本に選ぶ要素の番号（n 個から等間隔に `SAMPLE` 個。両端を含む）を、粗い所から並べる（時間で止まっても全体が粗く調べてある）
+fn sample_order(n: usize) -> Vec<usize> {
+    let s = n.min(SAMPLE);
+    if s <= 1 {
+        return (0..s).collect();
+    }
+    let pick = |k: usize| (k * (n - 1) + (s - 1) / 2) / (s - 1);
+    let mut order: Vec<usize> = vec![0, s - 1];
+    let mut taken = vec![false; s];
+    taken[0] = true;
+    taken[s - 1] = true;
+    let mut step = (s - 1).next_power_of_two();
+    while step >= 1 {
+        for k in (0..s).step_by(step) {
+            if !taken[k] {
+                taken[k] = true;
+                order.push(k);
+            }
+        }
+        step /= 2;
+    }
+    order.into_iter().map(pick).collect()
+}
+
+/// 番号の並びから等間隔に `cap` 個（両端を含む）
+fn spread_indices(list: &[usize], cap: usize) -> Vec<usize> {
+    if list.len() <= cap.max(2) {
+        return list.to_vec();
+    }
+    (0..cap).map(|k| list[k * (list.len() - 1) / (cap - 1)]).collect()
+}
+
+/// 要素が 128 個を超える有限の台の判定（#287）。要素の一部（等間隔に 97 個）を標本にし、相手は台の要素の全部を調べる
+/// （実数の上を走査しない。所属は全数と同じ [`Membership`] で、整数の式なら正確）。
+///
+/// - 反射律・非反射律: 対角は n 個なので全部を調べる（✓ は全数。理由 1）
+/// - 各 x に y・y は 1 つまで: 標本の a ごとに、行 χ(a, ·) の全部。単射・全射: 標本の b ごとに、列 χ(·, b) の全部。
+///   相手が無いのは全部の相手を調べた確かな ✗（全数の判定と同じ）
+/// - 対称律・反対称律・完全: 標本の a と、台の全部の b（(a, b) と (b, a) の両方）
+/// - 推移律: 標本の a、F(a) から等間隔に 16 個の b、F(b) の全部の c で χ(a, c)
+///
+/// ✗ は確かな反例（境目の組は使わない）。標本で反例が無ければ「反例なし」（格 3。証明ではない）
+fn sampled(r: &Relation, params: &Params, left: &[Vec<f64>], right: &[Vec<f64>], same: bool, budget_ms: f64) -> Report {
+    use super::judge::{ANTISYMMETRIC, AT_MOST_ONE, COMPLETE, EACH_HAS, INJECTIVE, IRREFLEXIVE, REFLEXIVE, SURJECTIVE, SYMMETRIC, TRANSITIVE};
+    let start = crate::timing::now_ms();
+    let elapsed = || crate::timing::now_ms() - start;
+    let (nl, nr) = (left.len(), right.len());
+    let (hl, hr) = (r.left.vars.len(), r.right.vars.len());
+    let m = Membership::new(r, params, spread(&[left, right]));
+    let (lcols, rcols) = (columns(left, hl), columns(right, hr));
+    // 行 χ(left[i], ·)（右の全部）と列 χ(·, right[j])（左の全部）
+    let row = |i: usize| -> Vec<Tri> {
+        let fixed: Vec<Vec<f64>> = left[i].iter().map(|&v| vec![v; nr]).collect();
+        let cols: Vec<&[f64]> = fixed.iter().chain(&rcols).map(Vec::as_slice).collect();
+        m.classify_cols(&cols)
+    };
+    let col = |j: usize| -> Vec<Tri> {
+        let fixed: Vec<Vec<f64>> = right[j].iter().map(|&v| vec![v; nl]).collect();
+        let cols: Vec<&[f64]> = lcols.iter().chain(&fixed).map(Vec::as_slice).collect();
+        m.classify_cols(&cols)
+    };
+    let range = |l: &[Vec<f64>]| l.iter().map(|e| e[0]).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)));
+    let mut acc: [Acc; 10] = Default::default();
+    let mut pairs = 0usize;
+    // 列の判定（単射・全射）: 列 χ(·, b) の全部
+    let see_column = |acc: &mut [Acc; 10], b: &[f64], c: &[Tri]| {
+        let ins: Vec<usize> = (0..nl).filter(|&i| c[i] == Tri::In).collect();
+        let edges = c.iter().filter(|t| **t == Tri::Edge).count();
+        let one = if ins.len() >= 2 { Some(false) } else if ins.len() + edges >= 2 { None } else { Some(true) };
+        acc[INJECTIVE].see(one, &|| witness(&[b, &left[ins[0]], &left[ins[1]]]));
+        let has = if !ins.is_empty() { Some(true) } else if edges == 0 { Some(false) } else { None };
+        acc[SURJECTIVE].see(has, &|| witness(&[b]));
+    };
+    // 対角（反射律・非反射律は全部の要素）
+    let diagonal: Vec<Tri> = if same {
+        let cols: Vec<&[f64]> = lcols.iter().chain(&lcols).map(Vec::as_slice).collect();
+        let d = m.classify_cols(&cols);
+        pairs += nl;
+        for (i, t) in d.iter().enumerate() {
+            acc[REFLEXIVE].see(truth(*t), &|| witness(&[&left[i]]));
+            acc[IRREFLEXIVE].see(truth(*t).map(|v| !v), &|| witness(&[&left[i]]));
+        }
+        d
+    } else {
+        Vec::new()
+    };
+    let ls = sample_order(nl);
+    let rs = if same { Vec::new() } else { sample_order(nr) };
+    let mut rows: HashMap<usize, Rc<Vec<Tri>>> = HashMap::new();
+    let mut cap = MIDDLE;
+    let mut done = 0;
+    for k in 0..ls.len().max(rs.len()) {
+        if elapsed() > budget_ms {
+            break;
+        }
+        if let Some(&i) = ls.get(k) {
+            let a = left[i].as_slice();
+            let ra = rows.entry(i).or_insert_with(|| Rc::new(row(i))).clone();
+            pairs += nr;
+            // 0・1: 行の全部（各 a に b がある・b は 1 つまで）
+            let ins: Vec<usize> = (0..nr).filter(|&j| ra[j] == Tri::In).collect();
+            let edges = ra.iter().filter(|t| **t == Tri::Edge).count();
+            let has = if !ins.is_empty() { Some(true) } else if edges == 0 { Some(false) } else { None };
+            acc[EACH_HAS].see(has, &|| witness(&[a]));
+            let one = if ins.len() >= 2 { Some(false) } else if ins.len() + edges >= 2 { None } else { Some(true) };
+            acc[AT_MOST_ONE].see(one, &|| witness(&[a, &right[ins[0]], &right[ins[1]]]));
+            if same {
+                // 列 χ(·, a)（a は右の要素でもある）: 単射・全射と、(b, a) の向き
+                let ca = col(i);
+                pairs += nl;
+                see_column(&mut acc, a, &ca);
+                let e = |j: usize| left[j].as_slice();
+                for j in (0..nl).filter(|&j| j != i) {
+                    // 対称律 a R b ⇒ b R a と b R a ⇒ a R b
+                    if !acc[SYMMETRIC].done() {
+                        acc[SYMMETRIC].see(truth(or(not(ra[j]), ca[j])), &|| witness(&[a, e(j)]));
+                        acc[SYMMETRIC].see(truth(or(not(ca[j]), ra[j])), &|| witness(&[e(j), a]));
+                    }
+                    // 反対称律 a ≠ b ⇒ ¬(a R b ∧ b R a)
+                    if !acc[ANTISYMMETRIC].done() {
+                        acc[ANTISYMMETRIC].see(truth(not(and(ra[j], ca[j]))), &|| witness(&[a, e(j)]));
+                    }
+                    // 完全（違う 2 点。a = b は最後に対角で）
+                    if !acc[COMPLETE].done() {
+                        acc[COMPLETE].see(truth(or(ra[j], ca[j])), &|| witness(&[a, e(j)]));
+                    }
+                }
+                // 8: 推移律（b ∈ F(a) から等間隔に、c ∈ F(b) の全部で a R c）
+                if !acc[TRANSITIVE].done() {
+                    'chain: for b in spread_indices(&ins, cap) {
+                        let rb = rows.entry(b).or_insert_with(|| Rc::new(row(b))).clone();
+                        pairs += nr;
+                        for c in (0..nr).filter(|&c| rb[c] == Tri::In) {
+                            acc[TRANSITIVE].see(truth(ra[c]), &|| witness(&[a, e(b), e(c)]));
+                            if acc[TRANSITIVE].done() {
+                                break 'chain;
+                            }
+                        }
+                    }
+                }
+            }
+            done = k + 1;
+            // 時間が足りなそうなら、推移律の中間の要素を減らす（半分ずつ 2 まで）
+            let now = elapsed();
+            if now / done as f64 * (ls.len() - done) as f64 > budget_ms - now {
+                cap = (cap / 2).max(2);
+            }
+        }
+        if let Some(&j) = rs.get(k) {
+            let cb = col(j);
+            pairs += nl;
+            see_column(&mut acc, &right[j], &cb);
+        }
+    }
+    // 完全の a = b（対角の全部）
+    if same && !acc[COMPLETE].done() {
+        for (i, t) in diagonal.iter().enumerate() {
+            acc[COMPLETE].see(truth(*t), &|| witness(&[&left[i], &left[i]]));
+            if acc[COMPLETE].done() {
+                break;
+            }
+        }
+    }
+    let mut verdicts = [Verdict { grade: Grade::Unknown, reason: 0, witness: [0.0; 6] }; 10];
+    for (k, a) in acc.iter().enumerate() {
+        if k == REFLEXIVE || k == IRREFLEXIVE {
+            if same {
+                verdicts[k] = a.verdict();
+            }
+        } else if same || k < REFLEXIVE {
+            verdicts[k] = a.sampled_verdict();
+        }
+    }
+    Report { carrier: SAMPLED, range: range(left), right_range: range(right), samples: done, planned: ls.len(), pairs, verdicts, dims: (hl, hr), rejected: Vec::new() }
 }
 
 /// 台が有限集合の集合の定義 `⦃(a, b) ∣ ((a, b) ∈ A × A) ∧ 条件⦄`（点が違う変数 2 つか 3 つの組）の、関係に入る点（FN0 の「描く」）。
