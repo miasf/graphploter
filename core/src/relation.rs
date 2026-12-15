@@ -26,6 +26,8 @@ pub enum Declared {
     Set,
     /// ⇔ の定義 `x R y ⇔ …`
     Iff,
+    /// 矢印の書き方 `f: A → B, x ↦ 式`（文書 13 の RL2。条件は `新 = 式`）
+    Arrow,
 }
 
 /// 関係の形
@@ -63,7 +65,13 @@ pub fn of(name: &str) -> Option<Relation> {
         Some((a, b)) => (Some(a), Some(b)),
         None => (None, None),
     };
-    let declared = if relation_line(name).is_some() { Declared::Iff } else { Declared::Set };
+    let declared = if relation_line(name).is_some() {
+        Declared::Iff
+    } else if crate::expand::arrow_defined(name) {
+        Declared::Arrow
+    } else {
+        Declared::Set
+    };
     Some(Relation {
         name: name.to_string(),
         left: Side { vars: vars[..half].to_vec(), set: lset },
@@ -106,4 +114,255 @@ fn split_carrier(cond: &Formula, point: &Expr, half: usize) -> (Option<(SetE, Se
 /// 中置で読む名前（解析器に渡す）
 pub fn names() -> Vec<String> {
     crate::expand::relation_names().to_vec()
+}
+
+// ---------------------------------------------------------------------------
+// 写像として使う `f(x)`（文書 13 の RL2）
+// ---------------------------------------------------------------------------
+
+/// 枝を選ぶときに調べる、定義域の標本の点の数
+const BRANCH_SAMPLES: usize = 33;
+
+/// 関係を `値 = 式` の形に解いた写像の値（左の変数の式。平面の写像は成分の組）。左が定義域に入り、値が終域に入るときだけ式、
+/// ほかは NaN（場合分け [`crate::functions::Func::Piece`]）。解が 2 つ以上で終域でも絞れなければ Err、解けなければ None
+/// （不等式がある・等式の数が右の変数の数と違う・解けない）。定義を展開した式は [`crate::expand::expand`] で作る
+pub fn as_function(r: &Relation, params: &crate::eval::Params) -> Result<Option<Expr>, String> {
+    Ok(function_of(r, params, &mut |e| crate::expand::expand(e, params))?.map(|(e, _)| e))
+}
+
+/// [`as_function`] の本体。`expand` は定義を展開する関数（枝を選ぶときに数で確かめるため）。
+/// 戻り値の 2 つ目は、終域で枝を選んだときの説明
+pub fn function_of(
+    r: &Relation,
+    params: &crate::eval::Params,
+    expand: &mut dyn FnMut(&Expr) -> Result<Expr, String>,
+) -> Result<Option<(Expr, Option<String>)>, String> {
+    let Some(eqs) = equations(&r.cond) else { return Ok(None) };
+    let outs = &r.right.vars;
+    if eqs.len() != outs.len() {
+        return Ok(None);
+    }
+    // 右の変数がそのまま `新 = 式` の形（矢印の書き方はいつもこの形）
+    let mut values = Vec::new();
+    let mut taken = vec![false; eqs.len()];
+    for v in outs {
+        let hit = eqs.iter().enumerate().find_map(|(k, (a, b))| if taken[k] { None } else { direct(a, b, v, outs).map(|e| (k, e)) });
+        let Some((k, e)) = hit else { break };
+        taken[k] = true;
+        values.push(e);
+    }
+    if values.len() == outs.len() {
+        let conds = conditions(r, &values, None)?;
+        let wrapped: Vec<Expr> = values.into_iter().map(|v| guarded(v, &conds)).collect::<Result<_, _>>()?;
+        return Ok(Some((tuple_or_one(wrapped), None)));
+    }
+    // 等式 1 本を右の変数について解く（2 つ組の関係だけ）
+    if outs.len() != 1 || r.left.vars.len() != 1 {
+        return Ok(None);
+    }
+    let v = &outs[0];
+    let (a, b) = (expand(&eqs[0].0)?, expand(&eqs[0].1)?);
+    let g = Expr::Bin(crate::parser::BinOp::Sub, Box::new(a.clone()), Box::new(b.clone()));
+    let names: Vec<&str> = r.left.vars.iter().map(String::as_str).chain([v.as_str()]).collect();
+    let Some(roots) = crate::solve::roots(&g, v, &names, params) else { return Ok(None) };
+    // 解いた式は余分な解（2 乗した枝）を含むことがあるので、元の等式に戻して確かめる
+    let check = |root: &Expr| {
+        let put = |e: &Expr| e.substitute(&|n: &str| (n == v).then(|| root.clone()));
+        crate::logic::Lit { l: put(&a), op: crate::logic::Op::Eq, r: put(&b) }
+    };
+    let mut wrapped = Vec::new();
+    for root in &roots {
+        let conds = conditions(r, std::slice::from_ref(root), Some(check(root)))?;
+        wrapped.push(guarded(root.clone(), &conds)?);
+    }
+    if wrapped.len() == 1 {
+        return Ok(Some((wrapped.remove(0), None)));
+    }
+    let k = choose_branch(r, &wrapped, params, expand)?.ok_or_else(|| format!("{v} が 2 つ以上あります"))?;
+    let note = r.right.set.as_ref().map(|s| match set_text(s) {
+        Some(t) => format!("{}({}) は、終域 {t} で {v} の枝を選びました", r.name, r.left.vars.join(", ")),
+        None => format!("{}({}) は、終域で {v} の枝を選びました", r.name, r.left.vars.join(", ")),
+    });
+    Ok(Some((wrapped.swap_remove(k), note)))
+}
+
+/// 条件を等式の並び（左辺, 右辺）にする。等式でないもの（不等式・「または」など）があれば None
+fn equations(f: &Formula) -> Option<Vec<(Expr, Expr)>> {
+    let mut out = Vec::new();
+    fn go(f: &Formula, out: &mut Vec<(Expr, Expr)>) -> Option<()> {
+        match f {
+            Formula::True => Some(()),
+            Formula::And(v) => v.iter().try_for_each(|g| go(g, out)),
+            Formula::Chain(c) if c.rels == [crate::parser::Rel::Eq] => {
+                out.push((c.exprs[0].clone(), c.exprs[1].clone()));
+                Some(())
+            }
+            _ => None,
+        }
+    }
+    go(f, &mut out)?;
+    Some(out)
+}
+
+/// 等式 `a = b` が `v = 式`（か `式 = v`）で、式が右の変数を使わなければ、その式
+fn direct(a: &Expr, b: &Expr, v: &str, outs: &[String]) -> Option<Expr> {
+    let free = |e: &Expr| !outs.iter().any(|o| e.uses_var(o));
+    match (a, b) {
+        (Expr::Var(n), e) if n == v && free(e) => Some(e.clone()),
+        (e, Expr::Var(n)) if n == v && free(e) => Some(e.clone()),
+        _ => None,
+    }
+}
+
+/// 値が成り立つための条件（選言標準形）: 左の点が定義域に入り、値が終域に入る（と、解いたときは元の等式）。
+/// 定義域・終域が書かれていなければ、空のかたまり 1 つ（いつも成り立つ）
+fn conditions(r: &Relation, values: &[Expr], check: Option<crate::logic::Lit>) -> Result<Vec<Vec<crate::logic::Lit>>, String> {
+    let lookup = |n: &str| set_def(n);
+    let point = |vs: Vec<Expr>| if vs.len() == 1 { vs.into_iter().next().unwrap_or(Expr::Num(0.0)) } else { Expr::Tuple(vs) };
+    let mut parts = Vec::new();
+    if let Some(s) = &r.left.set {
+        parts.push(crate::logic::member(&point(r.left.vars.iter().map(|v| Expr::Var(v.clone())).collect()), s, &lookup)?);
+    }
+    if let Some(s) = &r.right.set {
+        parts.push(crate::logic::member(&point(values.to_vec()), s, &lookup)?);
+    }
+    let mut out = if parts.is_empty() { vec![Vec::new()] } else { crate::logic::clauses(&Formula::And(parts), &r.left.vars, &lookup)? };
+    if let Some(c) = check {
+        out.iter_mut().for_each(|clause| clause.push(c.clone()));
+    }
+    Ok(out)
+}
+
+/// 値を条件で包む: どれかのかたまりが成り立てば値、どれも成り立たなければ NaN（[`crate::functions::Func::Piece`]。余裕の作り方は
+/// 場合分け `@cases` と同じ。等式は相対 10⁻⁹ まで許す）。条件がいつも成り立てば値そのまま
+fn guarded(value: Expr, clauses: &[Vec<crate::logic::Lit>]) -> Result<Expr, String> {
+    use crate::functions::Func;
+    use crate::logic::Op;
+    use crate::parser::BinOp;
+    if clauses.iter().any(Vec::is_empty) {
+        return Ok(value);
+    }
+    if clauses.is_empty() {
+        return Ok(Expr::Num(f64::NAN));
+    }
+    let b = |op: BinOp, x: Expr, y: Expr| Expr::Bin(op, Box::new(x), Box::new(y));
+    let abs = |e: Expr| Expr::Call(Func::Abs, vec![e]);
+    let mut args = Vec::new();
+    for clause in clauses {
+        if clause.len() > 60 {
+            return Err("定義域・終域の条件が複雑すぎます".into());
+        }
+        let mut strict: u64 = 0;
+        let mut margins = Vec::new();
+        for (j, lit) in clause.iter().enumerate() {
+            let (l, r) = (lit.l.clone(), lit.r.clone());
+            let m = match lit.op {
+                Op::Lt => {
+                    strict |= 1 << j;
+                    b(BinOp::Sub, r, l)
+                }
+                Op::Le => b(BinOp::Sub, r, l),
+                Op::Eq => {
+                    let tol = b(BinOp::Mul, Expr::Num(1e-9), b(BinOp::Add, b(BinOp::Add, Expr::Num(1.0), abs(l.clone())), abs(r.clone())));
+                    b(BinOp::Sub, tol, abs(b(BinOp::Sub, l, r)))
+                }
+                Op::Ne => {
+                    strict |= 1 << j;
+                    abs(b(BinOp::Sub, l, r))
+                }
+            };
+            margins.push(m);
+        }
+        args.push(Expr::Num(margins.len() as f64));
+        args.push(Expr::Num(strict as f64));
+        args.extend(margins);
+        args.push(value.clone());
+    }
+    Ok(Expr::Call(Func::Piece, args))
+}
+
+fn tuple_or_one(mut v: Vec<Expr>) -> Expr {
+    if v.len() == 1 { v.remove(0) } else { Expr::Tuple(v) }
+}
+
+/// 解が 2 つ以上あるとき、定義域の標本 33 点で、ほかの解が全部 NaN（定義域・終域の外・元の等式に乗らない）か同じ値になる解の番号。
+/// どの点でも値の無い解は選ばない。どの解にも値が無ければ最初の解。絞れなければ None
+fn choose_branch(
+    r: &Relation,
+    wrapped: &[Expr],
+    params: &crate::eval::Params,
+    expand: &mut dyn FnMut(&Expr) -> Result<Expr, String>,
+) -> Result<Option<usize>, String> {
+    let (lo, hi) = sample_range(r.left.set.as_ref(), params, expand);
+    let xs: Vec<f64> = (0..BRANCH_SAMPLES).map(|k| lo + (hi - lo) * k as f64 / (BRANCH_SAMPLES - 1) as f64).collect();
+    let var = r.left.vars[0].as_str();
+    let mut table: Vec<Vec<f64>> = Vec::new();
+    for w in wrapped {
+        let e = expand(w)?;
+        let prog = crate::eval::Program::compile_with(&e, &[var], params)?;
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); xs.len()];
+        prog.eval_batch(&[xs.as_slice()], &mut out);
+        table.push(out.iter().map(|c| crate::eval::as_real(*c)).collect());
+    }
+    let valid = |v: f64| v.is_finite();
+    if table.iter().all(|col| !col.iter().any(|v| valid(*v))) {
+        return Ok(Some(0));
+    }
+    let same = |a: f64, b: f64| (a - b).abs() <= 1e-9 * (1.0 + a.abs());
+    Ok((0..table.len()).find(|&k| {
+        table[k].iter().any(|v| valid(*v))
+            && (0..xs.len()).all(|p| (0..table.len()).filter(|&j| j != k).all(|j| !valid(table[j][p]) || (valid(table[k][p]) && same(table[k][p], table[j][p]))))
+    }))
+}
+
+/// 枝を選ぶ標本の範囲: 定義域が数の端の区間ならその区間（無限の端は、もう片方の端から 20）、ほかは [−10, 10]
+fn sample_range(set: Option<&SetE>, params: &crate::eval::Params, expand: &mut dyn FnMut(&Expr) -> Result<Expr, String>) -> (f64, f64) {
+    let mut value = |e: &Expr| -> Option<f64> {
+        let e = expand(e).ok()?;
+        let prog = crate::eval::Program::compile_with(&e, &[], params).ok()?;
+        let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+        prog.eval_batch(&[], &mut out);
+        let v = crate::eval::as_real(out[0]);
+        (!v.is_nan()).then_some(v)
+    };
+    let (lo, hi) = match set {
+        Some(SetE::Interval { lo, hi, .. }) => (value(lo).unwrap_or(f64::NEG_INFINITY), value(hi).unwrap_or(f64::INFINITY)),
+        _ => (f64::NEG_INFINITY, f64::INFINITY),
+    };
+    match (lo.is_finite(), hi.is_finite()) {
+        (true, true) if lo < hi => (lo, hi),
+        (true, false) => (lo, lo + 20.0),
+        (false, true) => (hi - 20.0, hi),
+        _ => (-10.0, 10.0),
+    }
+}
+
+/// 終域の説明の文字（端が数の区間と ℝ・ℤ などだけ）
+fn set_text(s: &SetE) -> Option<String> {
+    let num = |e: &Expr| -> Option<String> {
+        let v = match e {
+            Expr::Num(v) => *v,
+            Expr::Neg(a) => match **a {
+                Expr::Num(v) => -v,
+                _ => return None,
+            },
+            _ => return None,
+        };
+        Some(if v == f64::INFINITY {
+            "∞".into()
+        } else if v == f64::NEG_INFINITY {
+            "−∞".into()
+        } else if v < 0.0 {
+            format!("−{}", -v)
+        } else {
+            format!("{v}")
+        })
+    };
+    match s {
+        SetE::Interval { lo, hi, lo_open, hi_open } => {
+            Some(format!("{}{}, {}{}", if *lo_open { '(' } else { '[' }, num(lo)?, num(hi)?, if *hi_open { ')' } else { ']' }))
+        }
+        SetE::Numbers(c) => Some(c.to_string()),
+        _ => None,
+    }
 }

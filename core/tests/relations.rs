@@ -258,3 +258,122 @@ fn relation_shapes() {
     let b = region("x R y ∧ y>=0", &defs, &pts);
     assert_eq!(a.iter().map(|g| *g <= 0.0).collect::<Vec<_>>(), b.iter().map(|g| *g <= 0.0).collect::<Vec<_>>());
 }
+
+// ---------------------------------------------------------------------------
+// RL2: 写像を順序対の集合で・矢印の書き方・f(x) として使う
+// ---------------------------------------------------------------------------
+
+/// latex.ts が `f=\{(x,y)\in\mathbb R\times[0,\infty)\mid y=x^2\}` を変えた形
+const SQUARE_SET: &str = "f= ⦃(x,y)∣((x,y)∈ℝ×[0,∞))∧(y=x^(2))⦄";
+/// latex.ts が `f:\mathbb R\to[0,\infty),\ x\mapsto x^2` を変えた形
+const SQUARE_ARROW: &str = "@arrow f= ⦃(x,y)∣((x,y)∈ℝ×[0,∞))∧(y=x^(2))⦄";
+/// `F:\mathbb R^2\to\mathbb R^2,\ (x,y)\mapsto(x^2-y^2,2xy)`
+const PLANE_ARROW: &str = "@arrow F= ⦃(x,y,w,v)∣((x,y,w,v)∈[-∞,∞]×[-∞,∞]×[-∞,∞]×[-∞,∞])∧(w=x^(2)-y^(2)∧v=2xy)⦄";
+
+/// 定義 `defs` の下で、式 `src` を展開して x の値ごとに求める（座標を使わない式は 1 つの値）
+fn values_at(src: &str, defs: &str, xs: &[f64]) -> Result<Vec<Vec<f64>>, String> {
+    let _d = install(Defs::parse(defs, &Params::new()));
+    let e = parse_with(src, &graph_core::expand::names()).map_err(|e| e.to_string())?;
+    let e = graph_core::expand::expand(&e, &Params::new())?;
+    let items = match e {
+        graph_core::parser::Expr::Tuple(items) => items,
+        e => vec![e],
+    };
+    let progs: Vec<Program> = items.iter().map(|e| Program::compile_with(e, &["x"], &Params::new())).collect::<Result<_, _>>()?;
+    Ok(progs
+        .iter()
+        .map(|p| {
+            let mut out = vec![C::new(0.0, 0.0); xs.len()];
+            p.eval_batch(&[xs], &mut out);
+            out.iter().map(|v| graph_core::eval::as_real(*v)).collect()
+        })
+        .collect())
+}
+
+fn value_of(src: &str, defs: &str) -> Result<Vec<f64>, String> {
+    Ok(values_at(src, defs, &[0.0])?.into_iter().map(|v| v[0]).collect())
+}
+
+#[test]
+fn set_of_pairs_as_function() {
+    let xs: Vec<f64> = (0..21).map(|k| -2.5 + 0.25 * k as f64).collect();
+    for defs in [SQUARE_SET, SQUARE_ARROW] {
+        assert_eq!(value_of("f(2)", defs).unwrap(), vec![4.0], "{defs}");
+        // y = f(x) は y = x² と同じ点
+        let a = values_at("f(x)", defs, &xs).unwrap();
+        assert!(a[0].iter().zip(&xs).all(|(v, x)| (v - x * x).abs() < 1e-12), "{defs}: {a:?}");
+        let kind = |src: &str| {
+            let _d = install(Defs::parse(defs, &Params::new()));
+            compile(src).map(|p| p.kind_label()).unwrap_or_else(|e| panic!("{src}: {e}"))
+        };
+        assert_eq!(kind("y=f(x)"), kind("y=x^(2)"), "{defs}");
+        // 定義の行は、集合の定義の行と同じ描き方で、定義の行の印が付く。(x, y) ∈ f も今のまま
+        let (_, def) = described(defs, defs).unwrap();
+        assert_eq!(def.as_deref(), Some("f"));
+        assert_eq!(kind(defs), kind(SQUARE_SET));
+        assert_eq!(kind("(x,y)∈f"), kind("(x,y)∈⦃(x,y)∣((x,y)∈ℝ×[0,∞))∧(y=x^(2))⦄"));
+    }
+    // 矢印の書き方は Declared::Arrow、集合は Declared::Set
+    let _d = install(Defs::parse(SQUARE_ARROW, &Params::new()));
+    assert_eq!(relation::of("f").map(|r| r.declared), Some(Declared::Arrow));
+    drop(_d);
+    let _d = install(Defs::parse(SQUARE_SET, &Params::new()));
+    let r = relation::of("f").unwrap();
+    assert_eq!(r.declared, Declared::Set);
+    assert!(relation::as_function(&r, &Params::new()).unwrap().is_some());
+    drop(_d);
+    // 台の無い集合も、y = 式 の形ならそのまま
+    assert_eq!(value_of("p(3)", "p= ⦃(x,y)∣y=x^(2)+1⦄").unwrap(), vec![10.0]);
+    // y について 1 次の式は解く
+    assert_eq!(value_of("q(3)", "q= ⦃(x,y)∣2y-x=1⦄").unwrap(), vec![2.0]);
+}
+
+#[test]
+fn branch_by_codomain() {
+    // x = y² を終域 [0, ∞) で: g(4) = 2、g(−1) は NaN（説明に枝を選んだこと）
+    let g = "g= ⦃(x,y)∣((x,y)∈ℝ×[0,∞))∧(x=y^(2))⦄";
+    assert_eq!(value_of("g(4)", g).unwrap(), vec![2.0]);
+    assert!(value_of("g(-1)", g).unwrap()[0].is_nan());
+    let _d = install(Defs::parse(g, &Params::new()));
+    compile("y=g(x)").unwrap();
+    let notes = graph_core::expand::notes();
+    assert!(notes.iter().any(|n| n.contains("終域 [0, ∞) で y の枝を選びました")), "{notes:?}");
+    drop(_d);
+    // 終域 (−∞, 0] なら負の枝
+    assert_eq!(value_of("n(9)", "n= ⦃(x,y)∣((x,y)∈ℝ×[-∞,0])∧(x=y^(2))⦄").unwrap(), vec![-3.0]);
+    // 終域の無い h は、y が 2 つ以上
+    let e = value_of("h(4)", "h= ⦃(x,y)∣x=y^(2)⦄").unwrap_err();
+    assert!(e.contains("y が 2 つ以上あります"), "{e}");
+    // 解けない・不等式・等式が 2 本: 写像として使えない
+    let e = value_of("s(1)", "s= ⦃(x,y)∣y^(5)+y=x⦄").unwrap_err();
+    assert!(e.contains("s は写像として使えません（y = … の形に解けません）"), "{e}");
+    let e = value_of("s(1)", "s= ⦃(x,y)∣y<x⦄").unwrap_err();
+    assert!(e.contains("写像として使えません"), "{e}");
+    // 点が 1 つの集合は今の誤り
+    let e = value_of("S(1)", "S= ⦃x∣x>0⦄").unwrap_err();
+    assert!(e.contains("集合 S は式の中では使えません"), "{e}");
+}
+
+#[test]
+fn arrow_domain_and_plane_maps() {
+    // F(1, 2) = (1 − 4, 2·1·2) = (−3, 4)
+    assert_eq!(value_of("F(1,2)", PLANE_ARROW).unwrap(), vec![-3.0, 4.0]);
+    // 終域の外は NaN: k: ℝ → [0, 1], x ↦ x²
+    let k = "@arrow k= ⦃(x,y)∣((x,y)∈ℝ×[0,1])∧(y=x^(2))⦄";
+    assert!(value_of("k(2)", k).unwrap()[0].is_nan());
+    assert_eq!(value_of("k(0.5)", k).unwrap(), vec![0.25]);
+    // 定義域の外も NaN: r: [0, 1] → ℝ, t ↦ sin t
+    let r = "@arrow r= ⦃(t,y)∣((t,y)∈[0,1]×ℝ)∧(y= sin t)⦄";
+    assert!(value_of("r(2)", r).unwrap()[0].is_nan());
+    assert!((value_of("r(0.5)", r).unwrap()[0] - 0.5f64.sin()).abs() < 1e-15);
+    // 定義域が整数（ℤ）: 整数の所だけ値
+    let m = "@arrow m= ⦃(x,y)∣((x,y)∈ℤ×ℝ)∧(y=2x)⦄";
+    assert_eq!(value_of("m(3)", m).unwrap(), vec![6.0]);
+    assert!(value_of("m(2.5)", m).unwrap()[0].is_nan());
+    // 平面の写像の定義の行は描かない（4 つ組の集合）。定義の行の印は付く
+    let (kind, def) = described(PLANE_ARROW, PLANE_ARROW).unwrap();
+    assert_eq!(def.as_deref(), Some("F"));
+    assert!(kind.unwrap_or_default().contains("平面の点どうしの関係"));
+    // 関数の定義 f(x) = … は今のまま
+    assert_eq!(value_of("f(3)", "f(x)=x^(2)").unwrap(), vec![9.0]);
+}

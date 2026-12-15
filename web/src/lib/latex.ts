@@ -5480,6 +5480,9 @@ function convertLatex(latex: string): string {
   // 点の名前の行 \mathrm{A}(1,2) は点の定義 A=(1,2)、図形の名前の行 C: x^2+y^2=1 は集合の定義 C=\{(x,y)\mid …\}（AB2c の Q7・Q10）
   latex = namedFigureLatex(latex) ?? latex
   // a ≡ b \pmod{n} は、mod(a − b, n) = 0（計画 M13。行の中・集合の中のどこでも。rowAbbreviations の pmodItems）
+  // 矢印の書き方 f\colon\mathbb R\to[0,\infty),\ x\mapsto x^2 は、順序対の集合の定義（文書 13 の RL2。\mapsto の読み分けの「名前つき」で \to があるとき）
+  const arrow = arrowRow(latex)
+  if (arrow !== null) return arrow
   // 写像の書き方 f\colon x\mapsto x^2 は、関数の定義 f(x)=x^2 と同じ
   const map = latex.match(/^\s*([A-Za-z])\s*(?:\\colon|:)\s*([A-Za-z])\s*\\mapsto(.*)$/s)
   if (map) latex = `${map[1]}\\left(${map[2]}\\right)=${map[3]}`
@@ -5496,6 +5499,65 @@ function convertLatex(latex: string): string {
   const ranged = peelRangeBraces(latex)
   if (ranged) return `${convertLatex(ranged.body)}, ${new Converter(tokenize(ranged.cond)).run()}`
   return new Converter(rowAbbreviations(tokenize(latex))).run()
+}
+
+/** 写像の宣言の矢印 f: A \to B（文書 13 の RL2） */
+const MAP_ARROWS = new Set(['\\to', '\\rightarrow', '\\longrightarrow'])
+/** 定義域・終域を、直積の前で括弧でくくる集合の演算（直積より弱い） */
+const WEAK_SET_OPS = new Set(['\\cup', '\\cap', '\\setminus', '\\smallsetminus', '\\triangle', '\\backslash', '\\bigtriangleup'])
+/** 矢印の書き方の、値の新しい変数の候補（式と変数に無い最初のもの） */
+const ARROW_VALUE_VARS = ['y', 'w', 'v', 'u', 's', 'r', 'q', 'p']
+const ARROW_FORM = '写像は f: A → B, x ↦ 式 の形で書いてください（x は 1 文字か (x, y)）'
+
+/**
+ * 矢印の書き方の行 `f:A\to B,\ x\mapsto 式`（`\colon`・`\rightarrow` も）→ `@arrow f=⦃(x,y)∣((x,y)∈A×B)∧(y=式)⦄`（文書 13 の RL2）。
+ * 値の変数は、式と変数に無い最初の文字（y・w・v・u…）。変数が組 `(x,y)`・式が組なら、成分ごとに値の変数を作り、等式を ∧ でつなぐ。
+ * コロンは行の先頭の 1 文字の名前の直後で、後ろの深さ 0 に `\to` があるときだけ（無ければ null。`f\colon x\mapsto x^2` は関数の定義のまま）。
+ * 宣言だけの行 `f\colon A\to B` は誤り
+ */
+function arrowRow(latex: string): string | null {
+  const toks = rawTokenize(latex).filter((t) => !SPACES.has(t))
+  if (!/^[A-Za-z]$/.test(toks[0] ?? '') || (toks[1] !== ':' && toks[1] !== '\\colon')) return null
+  const name = toks[0]
+  // 深さ 0 の字句の位置（\left・\right の括弧は深さに数える）
+  const top: number[] = []
+  let depth = 0
+  for (let k = 2; k < toks.length; k++) {
+    const t = toks[k]
+    if (t === '\\left' || t === '\\right') {
+      depth += t === '\\left' ? 1 : -1
+      k++
+      continue
+    }
+    if (t === '{' || t === '(' || t === '[' || t === '\\{' || t === '\\begin') depth++
+    else if (t === '}' || t === ')' || t === ']' || t === '\\}' || t === '\\end') depth--
+    else if (depth === 0) top.push(k)
+  }
+  const arrowAt = top.find((k) => MAP_ARROWS.has(toks[k]))
+  if (arrowAt === undefined) return null
+  const mapsAt = top.find((k) => k > arrowAt && (toks[k] === '\\mapsto' || toks[k] === '\\longmapsto'))
+  if (mapsAt === undefined) throw new LatexError(`写像の宣言の後に「, x ↦ 式」を続けて書いてください（${name}: A → B, x ↦ x^2）`)
+  const commaAt = top.filter((k) => k > arrowAt && k < mapsAt && toks[k] === ',').pop()
+  if (commaAt === undefined) throw new LatexError(ARROW_FORM)
+  const domain = toks.slice(2, arrowAt)
+  const codomain = toks.slice(arrowAt + 1, commaAt)
+  const head = toks.slice(commaAt + 1, mapsAt)
+  const body = toks.slice(mapsAt + 1)
+  if (domain.length === 0 || codomain.length === 0 || body.length === 0) throw new LatexError(ARROW_FORM)
+  // 変数: 1 文字か、2 文字の組 (x,y)（\left・\right は付いても付かなくても）
+  const inner = head[0] === '\\left' && head[head.length - 2] === '\\right' ? head.slice(2, -2) : head[0] === '(' ? head.slice(1, -1) : head
+  const vars = inner.length === 1 ? inner : inner.length === 3 && inner[1] === ',' ? [inner[0], inner[2]] : []
+  if (vars.length === 0 || vars.some((v) => !/^[A-Za-z]$/.test(v)) || new Set(vars).size !== vars.length || vars.includes(name)) throw new LatexError(ARROW_FORM)
+  // 値: 組なら成分ごと
+  const parts = splitTop(stripParens(body), (t) => t === ',')
+  const values = parts.length > 1 && parts.every((p) => p.length > 0) ? parts : [body]
+  const used = new Set([name, ...vars, ...body.filter((t) => /^[A-Za-z]$/.test(t))])
+  const fresh = ARROW_VALUE_VARS.filter((v) => !used.has(v)).slice(0, values.length)
+  if (fresh.length < values.length) throw new LatexError('写像の値の変数に使える文字がありません（式の中の 1 文字の名前を減らしてください）')
+  const side = (s: Token[]) => (topTokens(s).some((t) => WEAK_SET_OPS.has(t)) ? `\\left(${joinToks(s)}\\right)` : joinToks(s))
+  const point = [...vars, ...fresh].join(',')
+  const cond = values.map((v, k) => `${fresh[k]}=${joinToks(v)}`).join('\\land ')
+  return `@arrow ${convertLatex(`${name}=\\left\\{\\left(${point}\\right)\\in ${side(domain)}\\times ${side(codomain)}\\mid ${cond}\\right\\}`)}`
 }
 
 /** 線形写像の行の左辺: \vec{x}・\mathbf{x}・\boldsymbol{x}（括弧なしの \vec x も）・(x, y)・(x, y, z)（\left・\right は付いても付かなくても） */

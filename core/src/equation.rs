@@ -1016,6 +1016,10 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    // 矢印の書き方の行 `@arrow f = ⦃…⦄`（latex.ts が `f: A → B, x ↦ 式` から作る。文書 13 の RL2）は、頭を外した集合の定義の行
+    if let Some(body) = crate::expand::arrow_body(source) {
+        return compile_with(body, params, space);
+    }
     // 順序回路の状態遷移表 \operatorname{fsm}（文書 9 の SQ0）: 描く図形は無い。最小化と図は厳密値の道
     if let Some(body) = crate::exact::sequential::unwrap(source) {
         crate::expand::set_kind(crate::exact::sequential::kind_label(body)?);

@@ -170,6 +170,8 @@ pub struct Defs {
     rels: Rc<Vec<String>>,
     /// ⇔ で定義した関係（名前 → 定義の行）。`x ∼ y ⇔ …` の行（文書 13 の RL1）
     iff: BTreeMap<String, String>,
+    /// 矢印の書き方 `f: A → B, x ↦ 式` で定義した写像の名前（行の頭の `@arrow`。文書 13 の RL2）
+    arrows: Vec<String>,
 }
 
 thread_local! {
@@ -204,6 +206,17 @@ pub fn relation_names() -> Rc<Vec<String>> {
 /// ⇔ で定義した関係の、定義の行（文書 13 の RL1）
 pub fn relation_line(name: &str) -> Option<String> {
     current().iff.get(name).cloned()
+}
+
+/// 矢印の書き方の行 `@arrow f = ⦃…⦄`（latex.ts が `f: A → B, x ↦ 式` から作る。文書 13 の RL2）なら、頭の `@arrow` を外した集合の定義の行
+pub fn arrow_body(src: &str) -> Option<&str> {
+    let rest = src.trim_start().strip_prefix("@arrow")?;
+    rest.starts_with(char::is_whitespace).then(|| rest.trim_start())
+}
+
+/// 矢印の書き方で定義した写像か（文書 13 の RL2）
+pub fn arrow_defined(name: &str) -> bool {
+    current().arrows.iter().any(|n| n == name)
 }
 
 /// 集合の定義の表から、中置で読む関係の名前を集める: 名前が 1 文字（記号も）で、点が 2 つ組か 4 つ組（文書 13 の RL1）
@@ -255,6 +268,9 @@ impl Defs {
         // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
         // L システムの行（`@lsystem(…)`）は、規則の文字列の中の = を定義と読まないよう外す（文書 3 の I0）
         let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem")).collect();
+        // 矢印の書き方の行 `@arrow f = ⦃…⦄` は、頭を外した集合の定義（文書 13 の RL2）
+        let arrow_names: Vec<String> = lines.iter().filter_map(|l| arrow_body(l)?.split_once('=')).map(|(name, _)| set_def_name(name)).collect();
+        let lines: Vec<&str> = lines.into_iter().map(|l| arrow_body(l).unwrap_or(l)).collect();
         // 読んでいる間の関係の名前（入れてある前の定義の表の名前を使わない。文書 13 の RL1）
         let relations = RelationOverride::set(Vec::new());
         // 1 回目: 関数の定義の左辺 `f(x) =` から名前を集める
@@ -423,7 +439,8 @@ impl Defs {
         }
         let rels = Rc::new(relation_names_of(&map));
         drop(relations);
-        Defs { map, seqs, starts, rels, iff }
+        let arrows = arrow_names.into_iter().filter(|n| matches!(map.get(n), Some(Def::Set(_)))).collect();
+        Defs { map, seqs, starts, rels, iff, arrows }
     }
 
     /// 座標を使う初項（`z_0 = x + iy`）の式
@@ -1894,6 +1911,39 @@ impl<'a> Expander<'a> {
         Ok(Some(v))
     }
 
+    /// 集合の定義を写像として使う `f(…)`（文書 13 の RL2）: 関係を `値 = 式` の形に解いた関数（[`crate::relation::function_of`]）。
+    /// 写像でない（点が 2 つ組・4 つ組でない・解けない・解が 2 つ以上）なら、今の誤りに理由を足す
+    fn set_function(&mut self, name: &str) -> Result<Val, String> {
+        let Some(r) = crate::relation::of(name) else {
+            return Err(format!("集合 {name} は式の中では使えません（x ∈ {name} や、{name} だけの行で使ってください）"));
+        };
+        self.enter(name)?;
+        let params = self.params;
+        let solved = crate::relation::function_of(&r, params, &mut |e| self.scalar(e));
+        self.stack.pop();
+        let (body, note) = match solved {
+            Ok(Some(found)) => found,
+            Ok(None) => {
+                let outs = r.right.vars.join(", ");
+                let lhs = if r.right.vars.len() == 1 { outs } else { format!("({outs})") };
+                return Err(format!("{name} は写像として使えません（{lhs} = … の形に解けません）"));
+            }
+            Err(e) => return Err(format!("{name} は写像として使えません（{e}）")),
+        };
+        if let Some(n) = note {
+            add_note(&n);
+        }
+        let args = &r.left.vars;
+        let renamed = body.substitute(&|v: &str| args.iter().position(|a| a == v).map(|k| Expr::Var(arg_name(k))));
+        self.enter(name)?;
+        let value = self.val(&renamed);
+        self.stack.pop();
+        match value? {
+            Val::S(b) => Ok(Val::Fn { arity: args.len(), body: b }),
+            Val::Fn { .. } => Err(format!("{name} の値が関数になっています")),
+        }
+    }
+
     /// スカラーでなければならない所の値
     fn scalar(&mut self, e: &Expr) -> Result<Expr, String> {
         match self.val(e)? {
@@ -1936,7 +1986,11 @@ impl<'a> Expander<'a> {
                     }
                 }
                 let depth = self.stack.len();
-                let f = match self.def_value(name) {
+                // 写像として定義した集合 `f = ⦃(x, y) ∣ y = …⦄`・`f: A → B, x ↦ …` の f(…)（文書 13 の RL2）
+                let as_map = if matches!(self.defs.get(name), Some(Def::Set(_))) { Some(self.set_function(name)?) } else { None };
+                let f = match as_map {
+                    Some(v) => Some(v),
+                    None => match self.def_value(name) {
                     Err(e) if *primes == 0 && e.contains("'#") => {
                         self.stack.truncate(depth);
                         if let Some(value) = self.apply_at_limit_sample(name, args)? {
@@ -1950,6 +2004,7 @@ impl<'a> Expander<'a> {
                         return Err(e);
                     }
                     value => value?,
+                    },
                 };
                 let Some(f) = f else {
                     return Err(format!("{name} は定義されていません"));

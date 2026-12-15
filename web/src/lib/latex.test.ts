@@ -1966,5 +1966,41 @@ setRegions({})
   for (const [src, want] of relationCases) check(`RL1 ${src}`, latexToText(src), want)
 }
 
+// 写像の矢印の書き方（文書 13 の RL2）: f: A → B, x ↦ 式 は、順序対の集合の定義（頭に @arrow）。値の変数は式と変数に無い最初の文字（y・w・v・u…）。
+// \mapsto の読み分けは 名前つき（\to があれば矢印の書き方、無ければ関数の定義）→ 左がベクトル → 1 文字（文書 14 の 6 章）。core/tests/relations.rs が同じ字で確かめる
+{
+  const arrowCases: [string, string][] = [
+    [String.raw`f:\mathbb R\to[0,\infty),\ x\mapsto x^2`, '@arrow f= ⦃(x,y)∣((x,y)∈ℝ×[0,∞))∧(y=x^(2))⦄'],
+    [String.raw`f\colon\mathbb R\to\left[0,\infty\right),x\mapsto x^2`, '@arrow f= ⦃(x,y)∣((x,y)∈ℝ×[0,∞))∧(y=x^(2))⦄'],
+    [String.raw`f:\mathbb{R}\rightarrow\mathbb{R},\ t\mapsto\sin t`, '@arrow f= ⦃(t,y)∣((t,y)∈ℝ×ℝ)∧(y= sin t)⦄'],
+    [String.raw`F:\mathbb R^2\to\mathbb R^2,\ (x,y)\mapsto(x^2-y^2,2xy)`, '@arrow F= ⦃(x,y,w,v)∣((x,y,w,v)∈[-∞,∞]×[-∞,∞]×[-∞,∞]×[-∞,∞])∧(w=x^(2)-y^(2)∧v=2xy)⦄'],
+    [String.raw`F\colon\mathbb{R}^2\to\mathbb{R}^2,\ \left(x,y\right)\mapsto\left(x+y,x-y\right)`, '@arrow F= ⦃(x,y,w,v)∣((x,y,w,v)∈[-∞,∞]×[-∞,∞]×[-∞,∞]×[-∞,∞])∧(w=x+y∧v=x-y)⦄'],
+    [String.raw`k:\mathbb R\to[0,1],\ x\mapsto x^2`, '@arrow k= ⦃(x,y)∣((x,y)∈ℝ×[0,1])∧(y=x^(2))⦄'],
+    // 式が y を使えば、値の変数は w
+    [String.raw`g:\mathbb R\to\mathbb R,\quad y\mapsto 2y`, '@arrow g= ⦃(y,w)∣((y,w)∈ℝ×ℝ)∧(w=2y)⦄'],
+    // 直積より弱い集合の演算は括弧でくくる
+    [String.raw`g:A\cup B\to\mathbb R,\ x\mapsto x`, '@arrow g= ⦃(x,y)∣((x,y)∈(A∪B)×ℝ)∧(y=x)⦄'],
+    // 今のまま: 関数の定義・等角写像・線形写像・図形の名前の行・内包表記のコロン
+    [String.raw`f\colon x\mapsto x^2`, 'f(x)=x^(2)'],
+    [String.raw`z\mapsto z^2`, '@conformal(z^(2))'],
+    [String.raw`\vec{x}\mapsto A\vec{x}`, '@linear(A)'],
+    [String.raw`C: x^2+y^2=1`, 'C= ⦃(x,y)∣x^(2)+y^(2)=1⦄'],
+    [String.raw`\{x : x>0\}`, '⦃x∣x>0⦄'],
+  ]
+  for (const [src, want] of arrowCases) check(`RL2 ${src}`, latexToText(src), want)
+  const message = (src: string) => {
+    try {
+      latexToText(src)
+      return ''
+    } catch (e) {
+      return (e as Error).message
+    }
+  }
+  // 宣言だけの行・変数の書き方の誤り
+  check('RL2 宣言だけ', message(String.raw`f\colon A\to B`).includes('x ↦ 式」を続けて'), true)
+  check('RL2 変数が式', message(String.raw`f:\mathbb R\to\mathbb R,\ 2x\mapsto x`).includes('f: A → B, x ↦ 式 の形'), true)
+  check('RL2 カンマなし', message(String.raw`f:\mathbb R\to\mathbb R\ x\mapsto x`).includes('f: A → B, x ↦ 式 の形'), true)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

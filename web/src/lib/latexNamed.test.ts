@@ -70,7 +70,7 @@ check('Q10 の式', text(raw`C: x^2+y^2=1`), 'C=⦃(x,y)∣x^(2)+y^(2)=1⦄')
 // 図形の名前にしないもの（今までどおり）
 check('写像の宣言 f: ℝ→ℝ（RL2 の \\to）は図形にしない', namedFigureLatex(raw`f: \mathbb{R}\to\mathbb{R}`), null)
 check('写像の宣言 f\\colon A→B も', namedFigureLatex(raw`f\colon A\to B`), null)
-check('写像の宣言の誤りは今まで', text(raw`f: \mathbb{R}\to\mathbb{R}`), '誤り: \\to はまだ使えません')
+check('写像の宣言だけの行は、x ↦ 式 を続ける誤り（RL2）', text(raw`f: \mathbb{R}\to\mathbb{R}`), '誤り: 写像の宣言の後に「, x ↦ 式」を続けて書いてください（f: A → B, x ↦ x^2）')
 check('写像の書き方 f: x↦x²', text(raw`f\colon x\mapsto x^2`), 'f(x)=x^(2)')
 check('写像の書き方（:）', text(raw`f: x\mapsto x^2`), 'f(x)=x^(2)')
 check('座標の名前 x:', namedFigureLatex(raw`x: y=1`), null)
