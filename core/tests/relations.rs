@@ -370,10 +370,208 @@ fn arrow_domain_and_plane_maps() {
     let m = "@arrow m= ⦃(x,y)∣((x,y)∈ℤ×ℝ)∧(y=2x)⦄";
     assert_eq!(value_of("m(3)", m).unwrap(), vec![6.0]);
     assert!(value_of("m(2.5)", m).unwrap()[0].is_nan());
-    // 平面の写像の定義の行は描かない（4 つ組の集合）。定義の行の印は付く
+    // 平面の写像の定義の行は描かない（4 つ組の集合）。定義の行の印は付き、点で使えることを書く（RL4）
     let (kind, def) = described(PLANE_ARROW, PLANE_ARROW).unwrap();
     assert_eq!(def.as_deref(), Some("F"));
-    assert!(kind.unwrap_or_default().contains("平面の点どうしの関係"));
+    assert_eq!(kind.as_deref(), Some("平面の写像（4 次元なので描きません。F(1, 2) のように点で使えます）"));
+    // 写像でない 4 つ組（不等式）は、今までどおり平面の点どうしの関係
+    let p = "P= ⦃(x,y,u,v)∣x<=u,y<=v⦄";
+    assert!(described(p, p).unwrap().0.unwrap_or_default().contains("平面の点どうしの関係"));
     // 関数の定義 f(x) = … は今のまま
     assert_eq!(value_of("f(3)", "f(x)=x^(2)").unwrap(), vec![9.0]);
+}
+
+// ---------------------------------------------------------------------------
+// RL4: 逆関係・合成・像・逆像
+// ---------------------------------------------------------------------------
+
+const PARABOLA: &str = "R= ⦃(x,y)∣y=x^(2)⦄";
+/// R は 1 足す、S は 2 倍（S ∘ R は y = 2x + 2、R ∘ S は y = 2x + 1）
+const SHIFT_DOUBLE: &str = "R= ⦃(x,y)∣y=x+1⦄\nS= ⦃(x,y)∣y=2x⦄";
+/// latex.ts が `f(x)=x^2`・`A=\{x\mid -1\le x\le 2\}`・`B=\{y\mid 1\le y\le 4\}` を変えた形
+const SQUARE_SETS: &str = "f(x)=x^(2)\nA= ⦃x∣-1<=x<=2⦄\nB= ⦃y∣1<=y<=4⦄";
+
+/// 陽関数の行の (値の軸, 値)。値は、軸でない 2 つの座標の点の並びで
+fn explicit_values(src: &str, defs: &str, pts: &[[f64; 2]]) -> (usize, Vec<f64>) {
+    let _d = install(Defs::parse(defs, &Params::new()));
+    match compile(src) {
+        Ok(Plot::Explicit { axis, prog, .. }) => {
+            let cols: [Vec<f64>; 2] = [0, 1].map(|c| pts.iter().map(|q| q[c]).collect());
+            let mut out = vec![C::new(0.0, 0.0); pts.len()];
+            prog.eval_batch(&[&cols[0], &cols[1]], &mut out);
+            (axis, out.iter().map(|v| v.re).collect())
+        }
+        Ok(p) => panic!("{src} が陽関数にならない（{}）", p.kind_label()),
+        Err(e) => panic!("{src}: {e}"),
+    }
+}
+
+/// 画面と同じ入口（2D 表示、表示範囲 ±3）で描いた頂点の (x, y) と、図形の種類
+fn drawn(src: &str, defs: &str) -> (String, Vec<(f64, f64)>) {
+    graph_core::definitions(defs);
+    let m = graph_core::plot(src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 150, 80, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, 0)
+        .unwrap_or_else(|_| panic!("{src} が描けない"));
+    let pts = m.positions().chunks_exact(3).filter(|c| c.iter().all(|v| v.is_finite())).map(|c| (c[0] as f64, c[1] as f64)).collect();
+    (m.kind(), pts)
+}
+
+/// 領域が、答え `truth` と境目から離れた点（`near` が偽の点）で一致すること。確かめた点の数を返す
+fn agrees(src: &str, defs: &str, pts: &[[f64; 3]], truth: impl Fn(f64, f64) -> bool, near: impl Fn(f64, f64) -> bool) -> usize {
+    let g = region(src, defs, pts);
+    let mut checked = 0;
+    for (p, v) in pts.iter().zip(&g) {
+        if near(p[0], p[1]) {
+            continue;
+        }
+        checked += 1;
+        assert_eq!(*v <= 0.0, truth(p[0], p[1]), "{src}: {p:?} で G = {v}");
+    }
+    checked
+}
+
+/// 逆関係 R⁻¹: (x, y) ∈ R⁻¹ は (y, x) ∈ R。y = x² の逆関係は x = y² の曲線。定義の行 Q = R⁻¹ は逆関係の関係（Declared::Derived）
+#[test]
+fn inverse_relations() {
+    let pts: Vec<[f64; 2]> = [-2.0, -0.5, 0.0, 1.5, 2.5].iter().map(|y| [*y, 0.0]).collect();
+    assert_eq!(explicit_values("(x,y)∈R^(-1)", PARABOLA, &pts), explicit_values("x=y^(2)", "", &pts));
+    assert_eq!(explicit_values("(x,y)∈R^(-1)", PARABOLA, &pts).0, 0);
+    // 行 R⁻¹ と定義の行 Q = R⁻¹ は、x = y² の上の点を描く
+    let defs = format!("{PARABOLA}\nQ=R^(-1)");
+    for src in ["R^(-1)", "Q=R^(-1)", "Q"] {
+        let (_, pts) = drawn(src, &defs);
+        assert!(pts.len() > 100 && pts.iter().all(|(x, y)| (x - y * y).abs() < 1e-5 * (1.0 + x.abs())), "{src}");
+    }
+    let (_, def) = described("Q=R^(-1)", &defs).unwrap();
+    assert_eq!(def.as_deref(), Some("Q"));
+    let _d = install(Defs::parse(&defs, &Params::new()));
+    let q = relation::of("Q").unwrap();
+    assert_eq!(q.declared, Declared::Derived);
+    assert_eq!((q.left.vars.clone(), q.right.vars.clone()), (vec!["y".to_string()], vec!["x".to_string()]));
+    // x Q y も中置で読む（Q は 2 つ組の関係）
+    assert!(relation::names().contains(&"Q".to_string()));
+    drop(_d);
+    let a = explicit_values("x Q y", &defs, &pts);
+    assert_eq!(a, explicit_values("x=y^(2)", "", &pts));
+}
+
+/// 合成 S ∘ R（R で行ってから S）: R・S が写像なら代入で ∃ が消えて正確（注記なし）。定義の行 T = S ∘ R も同じ絵
+#[test]
+fn compositions() {
+    let xs: Vec<[f64; 2]> = [-1.0, 0.5, 2.0].iter().map(|x| [*x, 0.0]).collect();
+    let _d = install(Defs::parse(SHIFT_DOUBLE, &Params::new()));
+    compile("(x,y)∈S∘R").unwrap();
+    assert!(graph_core::expand::notes().is_empty(), "{:?}", graph_core::expand::notes());
+    drop(_d);
+    assert_eq!(explicit_values("(x,y)∈S∘R", SHIFT_DOUBLE, &xs), (1, vec![0.0, 3.0, 6.0]));
+    assert_eq!(explicit_values("(x,y)∈R∘S", SHIFT_DOUBLE, &xs), (1, vec![-1.0, 2.0, 5.0]));
+    // 定義の行 T = S ∘ R・行 S ∘ R・x T y は、y = 2x + 2 の上の点
+    let defs = format!("{SHIFT_DOUBLE}\nT=S∘R");
+    for src in ["T=S∘R", "S∘R", "T"] {
+        let (_, pts) = drawn(src, &defs);
+        assert!(pts.len() > 100 && pts.iter().all(|(x, y)| (y - 2.0 * x - 2.0).abs() < 1e-6), "{src}");
+    }
+    assert_eq!(explicit_values("x T y", &defs, &xs), (1, vec![0.0, 3.0, 6.0]));
+    let (_, def) = described("T=S∘R", &defs).unwrap();
+    assert_eq!(def.as_deref(), Some("T"));
+    // 写像の合成は写像としても使える: T(1) = 2·(1 + 1)
+    assert_eq!(value_of("T(1)", &defs).unwrap(), vec![4.0]);
+    let _d = install(Defs::parse(&defs, &Params::new()));
+    assert_eq!(relation::of("T").map(|r| r.declared), Some(Declared::Derived));
+    drop(_d);
+    // 座標を使わない所属: (1, 4) ∈ S ∘ R は成り立つ、(1, 3) は成り立たない
+    assert!(described("(1,4)∈S∘R", SHIFT_DOUBLE).unwrap().0.unwrap_or_default().contains("成り立つ（真）"));
+    assert!(described("(1,3)∈S∘R", SHIFT_DOUBLE).unwrap().0.unwrap_or_default().contains("成り立たない"));
+    // 関数の合成は今のまま: h = f ∘ g、(f ∘ g)(x)
+    let fg = "f(x)=x^(2)\ng(x)=x+1\nh=f∘g";
+    assert_eq!(value_of("h(2)", fg).unwrap(), vec![9.0]);
+    assert_eq!(value_of("(f∘g)(2)", fg).unwrap(), vec![9.0]);
+}
+
+/// R = {|x − y| ≤ 1} の R ∘ R は |x − y| ≤ 2（中間の点 q について 1 次の不等式だけなので、下の限りと上の限りの組で正確に消える）
+#[test]
+fn composition_of_bands() {
+    let band = "R= ⦃(x,y)∣abs(x-y)<=1⦄";
+    let pts: Vec<[f64; 3]> = (0..33 * 33).map(|k| [-5.0 + 10.0 * (k % 33) as f64 / 32.0, -5.0 + 10.0 * (k / 33) as f64 / 32.0, 0.5]).collect();
+    let n = agrees("(x,y)∈R∘R", band, &pts, |x, y| (x - y).abs() <= 2.0, |x, y| ((x - y).abs() - 2.0).abs() < 0.35);
+    assert!(n > 900, "{n}");
+    let _d = install(Defs::parse(band, &Params::new()));
+    compile("(x,y)∈R∘R").unwrap();
+    assert!(graph_core::expand::notes().is_empty(), "{:?}", graph_core::expand::notes());
+}
+
+/// 像 f[A]・f(A) と逆像 f⁻¹[B]: f(x) = x²、A = [−1, 2] の像は [0, 4]、B = [1, 4] の逆像は [−2, −1] ∪ [1, 2]
+#[test]
+fn images_and_preimages() {
+    let pts = grid();
+    // y ∈ f[A] は ∃x ∈ A (f(x) = y)（中間値の定理で正確）、x ∈ f⁻¹[B] は f(x) ∈ B
+    let n = agrees("y∈f[A]", SQUARE_SETS, &pts, |_, y| (0.0..=4.0).contains(&y), |_, y| y.abs() < 0.05);
+    assert!(n > 900, "{n}");
+    let n = agrees("x∈f^(-1)[B]", SQUARE_SETS, &pts, |x, _| (1.0..=4.0).contains(&(x * x)), |x, _| (x.abs() - 1.0).abs() < 0.05 || (x.abs() - 2.0).abs() < 0.05);
+    assert!(n > 900, "{n}");
+    // 行 f[A]・f(A)・定義の行 D = f[A] は数直線の [0, 4]、f⁻¹[B] は [−2, −1] ∪ [1, 2]
+    let defs = format!("{SQUARE_SETS}\nD=f[A]\nC=f^(-1)[B]");
+    for src in ["f[A]", "f(A)", "D=f[A]", "D"] {
+        let (kind, pts) = drawn(src, &defs);
+        let lo = pts.iter().map(|p| p.0).fold(f64::INFINITY, f64::min);
+        let hi = pts.iter().map(|p| p.0).fold(f64::NEG_INFINITY, f64::max);
+        assert!(lo.abs() < 1e-3 && (hi - 4.0).abs() < 1e-9 && pts.iter().all(|p| p.1 == 0.0), "{src}: {kind} [{lo}, {hi}]");
+    }
+    for src in ["f^(-1)[B]", "C=f^(-1)[B]", "f^(-1)(B)"] {
+        let (_, pts) = drawn(src, &defs);
+        let mut xs: Vec<f64> = pts.iter().map(|p| p.0).collect();
+        xs.sort_by(f64::total_cmp);
+        xs.dedup_by(|a, b| (*a - *b).abs() < 1e-6);
+        assert_eq!(xs, vec![-2.0, -1.0, 1.0, 2.0], "{src}");
+    }
+    let (_, def) = described("D=f[A]", &defs).unwrap();
+    assert_eq!(def.as_deref(), Some("D"));
+    // 像・逆像の定義は関係ではない（中置で読まない）
+    let _d = install(Defs::parse(&defs, &Params::new()));
+    assert!(relation::names().is_empty(), "{:?}", relation::names());
+    drop(_d);
+    // 関係の像: R = {y = x²} の A の像も [0, 4]（∃x ∈ A ((x, y) ∈ R)）
+    let rel = format!("{PARABOLA}\nA= ⦃x∣-1<=x<=2⦄");
+    let n = agrees("y∈R[A]", &rel, &pts, |_, y| (0.0..=4.0).contains(&y), |_, y| y.abs() < 0.05);
+    assert!(n > 900, "{n}");
+    // 要素 1 つの有限集合の逆像: f⁻¹[{1}] は x = ±1
+    let (_, pts) = drawn("f^(-1)[⦃1⦄]", SQUARE_SETS);
+    assert!(!pts.is_empty() && pts.iter().all(|p| (p.0.abs() - 1.0).abs() < 1e-6), "{pts:?}");
+    // 今のまま: 逆関数 f⁻¹(x)・累乗 x⁻¹・関数の値 f(2)
+    let xs: Vec<[f64; 2]> = [0.5, 2.0].iter().map(|x| [*x, 0.0]).collect();
+    assert_eq!(explicit_values("y=x^(-1)", "", &xs), (1, vec![2.0, 0.5]));
+    assert_eq!(value_of("f(2)", SQUARE_SETS).unwrap(), vec![4.0]);
+}
+
+/// 値が組の関数の呼び出しの所属 F(x, y) ∈ B: F = (x² − y², 2xy)、B = 単位円板なら単位円板（関数の定義でも矢印の書き方でも）
+#[test]
+fn tuple_valued_calls_in_sets() {
+    let pts = grid();
+    let disk = "B= ⦃(x,y)∣x^(2)+y^(2)<=1⦄";
+    for f in ["F(x,y)=(x^(2)-y^(2),2x y)", PLANE_ARROW] {
+        let defs = format!("{f}\n{disk}");
+        let n = agrees("F(x,y)∈B", &defs, &pts, |x, y| x * x + y * y <= 1.0, |x, y| (x * x + y * y - 1.0).abs() < 0.05);
+        assert!(n > 900, "{f}: {n}");
+        // 平面の写像の像 F[B] も単位円板（z² で円板は円板に）
+        let (_, img) = drawn("F[B]", &defs);
+        assert!(img.len() > 100 && img.iter().all(|(x, y)| x * x + y * y <= 1.0 + 1e-6), "{f}");
+        assert!(img.iter().any(|(x, y)| x * x + y * y > 0.99), "{f}");
+    }
+}
+
+/// 値が 1 つの平面の写像 f: ℝ² → ℝ, (x, y) ↦ x + y（3 つ組の集合）は f(x, y) として使える。平面の曲線 t ↦ (cos t, sin t) も
+#[test]
+fn maps_from_the_plane_to_numbers() {
+    let plane = "@arrow f= ⦃(x,y,w)∣((x,y,w)∈[-∞,∞]×[-∞,∞]×ℝ)∧(w=x+y)⦄";
+    assert_eq!(value_of("f(1,2)", plane).unwrap(), vec![3.0]);
+    let pts: Vec<[f64; 2]> = [[0.5, 1.0], [-2.0, 3.0]].to_vec();
+    assert_eq!(explicit_values("z=f(x,y)", plane, &pts), (2, vec![1.5, 1.0]));
+    let _d = install(Defs::parse(plane, &Params::new()));
+    let r = relation::of("f").unwrap();
+    assert_eq!(r.declared, Declared::Arrow);
+    assert_eq!((r.left.vars.len(), r.right.vars.len()), (2, 1));
+    // 3 つ組は中置の関係ではない
+    assert!(relation::names().is_empty());
+    drop(_d);
+    let curve = "@arrow g= ⦃(t,y,w)∣((t,y,w)∈ℝ×[-∞,∞]×[-∞,∞])∧(y= cos t∧w= sin t)⦄";
+    assert_eq!(value_of("g(0)", curve).unwrap(), vec![1.0, 0.0]);
 }

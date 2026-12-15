@@ -2012,5 +2012,38 @@ setRegions({})
   check('RL2 カンマなし', message(String.raw`f:\mathbb R\to\mathbb R\ x\mapsto x`).includes('f: A → B, x ↦ 式 の形'), true)
 }
 
+// 逆関係・合成・像・逆像（文書 13 の RL4）: R^{-1}・S\circ R・f[A]・f(A)・f^{-1}[B] は字のまま計算エンジンへ（集合か関数かは計算エンジンが決める）。
+// 像・逆像の角括弧の中の \{…\} は、要素が 1 つでも有限集合
+{
+  const derivedCases: [string, string][] = [
+    [String.raw`(x,y)\in R^{-1}`, '(x,y)∈R^(-1)'],
+    [String.raw`Q=R^{-1}`, 'Q=R^(-1)'],
+    [String.raw`(x,y)\in S\circ R`, '(x,y)∈S∘R'],
+    [String.raw`T=S\circ R`, 'T=S∘R'],
+    [String.raw`(S\circ R)^{-1}`, '(S∘R)^(-1)'],
+    [String.raw`f[A]`, 'f[A]'],
+    [String.raw`f\left[A\right]`, 'f[A]'],
+    [String.raw`f(A)`, 'f(A)'],
+    [String.raw`y\in f[A]`, 'y∈f[A]'],
+    [String.raw`f^{-1}[B]`, 'f^(-1)[B]'],
+    [String.raw`f^{-1}\left(B\right)`, 'f^(-1)(B)'],
+    [String.raw`x\in f^{-1}[B]`, 'x∈f^(-1)[B]'],
+    [String.raw`f^{-1}[\{1\}]`, 'f^(-1)[⦃1⦄]'],
+    [String.raw`f^{-1}\left[\left\{1\right\}\right]`, 'f^(-1)[⦃1⦄]'],
+    [String.raw`f[\{1,2\}]`, 'f[⦃1,2⦄]'],
+    [String.raw`F(x,y)\in B`, 'F(x,y)∈B'],
+    // 値が 1 つの平面の写像（3 つ組の集合。f(x, y) として使える）
+    [String.raw`f\colon\mathbb R^2\to\mathbb R,\ (x,y)\mapsto x+y`, '@arrow f= ⦃(x,y,w)∣((x,y,w)∈[-∞,∞]×[-∞,∞]×ℝ)∧(w=x+y)⦄'],
+    // 今のまま: 関数の合成・逆関数・累乗・添字の角括弧・引数の波括弧
+    [String.raw`y=(f\circ g)(x)`, 'y=(f∘g)(x)'],
+    [String.raw`h=f\circ g`, 'h=f∘g'],
+    [String.raw`y=f^{-1}(x)`, 'y=f^(-1)(x)'],
+    [String.raw`y=x^{-1}`, 'y=x^(-1)'],
+    [String.raw`a[2]`, 'a[2]'],
+    [String.raw`x\in\{1\}`, 'x∈⦃1⦄'],
+  ]
+  for (const [src, want] of derivedCases) check(`RL4 ${src}`, latexToText(src), want)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')
