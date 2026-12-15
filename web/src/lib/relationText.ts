@@ -4,7 +4,7 @@
  *
  * 並び: [台, lo, hi, 調べ終えた点の数, 組の数, (格, 理由, 証拠 6 個) × 10, 右の lo, 右の hi, 予定の点の数, 左の要素の次元, 右の要素の次元,
  * 左右の台が同じか, 判定にかかった時間 ms, 前の判定を使ったか]（93 個）。
- * 台は 0 実数・1 平面（4 つ組）・2 有限（全部の組を調べた）。要素の次元は 1（数）か 2（平面の点）で、証拠の並びをこの次元ごとに区切って読む（FN1）。格は 0 判定できない・1 証明つき（✓）・2 反例あり（✗）・3 反例なし・4 見つからない。
+ * 台は 0 実数・1 平面（4 つ組）・2 有限（全部の組を調べた）・3 有限の標本（要素が 128 個を超える台。要素の一部を選んで調べた。#287）。要素の次元は 1（数）か 2（平面の点）で、証拠の並びをこの次元ごとに区切って読む（FN1）。格は 0 判定できない・1 証明つき（✓）・2 反例あり（✗）・3 反例なし・4 見つからない。
  * 理由は 1 全数・2 代入・3 核の形・4 引き戻した順序・5 値 = 式・6 階数（✓ と、階数で示した ✗）。
  *
  * 言い方の決まり（2.3・D4）: ✓ は証明つきだけ（理由を括弧で）。✗ は反例の点を添える。標本で反例が無かった性質は「反例なし」、
@@ -81,6 +81,7 @@ export function relationText(r: ArrayLike<number> | undefined): RelationText | n
   const [rlo, rhi, planned, dimL, dimR, same] = a.slice(85, 91)
   const plane = carrier === 1
   const finite = carrier === 2
+  const sampledFinite = carrier === 3
   // 平面の台（4 つ組）はいつも 2
   const dims: [number, number] = plane ? [2, 2] : [dimL === 2 ? 2 : 1, dimR === 2 ? 2 : 1]
   const grade = (k: number) => a[5 + 8 * k]
@@ -91,6 +92,7 @@ export function relationText(r: ArrayLike<number> | undefined): RelationText | n
   const count = partial ? `${samples} / ${planned} 点` : `${planned} 点`
   let head: string
   if (finite) head = `全部の組（${pairs} 組）を調べた`
+  else if (sampledFinite) head = `要素 ${partial ? `${samples} / ${planned}` : planned} 個を選んで調べた（全部の組ではない）`
   else if (plane) head = `${range(lo, hi)}² の格子 ${count}で調べた`
   else if (same === 1 || (lo === rlo && hi === rhi)) head = `${range(lo, hi)} の ${count}で調べた`
   else head = `x ∈ ${range(lo, hi)} の ${count}・y ∈ ${range(rlo, rhi)} で調べた`
