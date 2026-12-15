@@ -322,6 +322,8 @@ export const ROLE = {
   cube: 12,
   sphere: 13,
   planes: 14,
+  /** 2 次形式の主軸（LX10。2 次形式の行だけ） */
+  axis: 15,
 } as const
 
 /** 部品の形（計算エンジンの linear_map::Shape と同じ番号） */
@@ -434,6 +436,8 @@ export const LINEAR_OPTIONAL_BITS = LINEAR_OPTIONAL.reduce((b, g) => b | g.bits,
 /** 役ごとの決まった色（D12: 固有ベクトルは紫・特異値の軸は橙。式の色の表にある色）。無い役は式の色 */
 export const ROLE_COLORS: Readonly<Partial<Record<number, string>>> = {
   [ROLE.eigen]: '#6042a6',
+  // 2 次形式の主軸（LX10）も固有ベクトルなので同じ紫
+  [ROLE.axis]: '#6042a6',
   [ROLE.singular]: '#fa7e19',
 }
 
@@ -480,4 +484,19 @@ export function swapLinearInfo(info: string, texts: string[], before: LinearShow
   const now = linearInfoTexts(texts, after).join(' · ')
   if (old === now || old === '' || !info.includes(old)) return info
   return info.replace(old, now)
+}
+
+// ---- 2 次形式の行（文書 14 の LX10）: 主軸の部品を線形写像の層で描く ----
+
+/** 2 次形式の行の説明（計算エンジンの種類の文。「2 次形式 · 楕円（…） · 固有値 3, 1」）か */
+export function isQuadraticForm(kind: string | undefined): boolean {
+  return /^2 次形式 · /.test(kind ?? '')
+}
+
+/** ⚙「主軸」のチェック（既定で出す。外すと PlotItem.linear.hide にビットが立つ。計算し直さない） */
+export const QUADRATIC_AXES_GROUP = { label: '主軸', bits: 1 << ROLE.axis } as const
+
+/** 主軸の部品を、線形写像の層に渡す形にする（鍵は単位行列 1 段。部品は動かさない） */
+export function quadraticLayerData(axes: { parts: { role: number; shape: number; fixed: boolean; start: number; count: number }[]; points: Float32Array }) {
+  return { keys: { n: 3 as const, k: 1, m: Float64Array.from(IDENTITY) }, collapse: [], parts: axes.parts, points: axes.points, texts: [], stages: [] }
 }

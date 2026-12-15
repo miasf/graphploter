@@ -1323,6 +1323,20 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: { dims: 3, half: 3 },
         items: [LIN_DEF('A=\\begin{pmatrix}1 & 0\\\\ 0 & 1\\\\ 1 & 1\\end{pmatrix}'), LIN_ROW('A', '#2d70b3')],
       },
+      {
+        // 2 次形式（文書 14 の LX10）: 写す行ではなく陰関数の曲線。式の下に種類（楕円・双曲線）と半軸、図に主軸（紫）と半軸の端の点。
+        // b を再生すると、|b| < √2 の楕円から平行な 2 直線を通って双曲線に変わり、主軸が回る
+        label: '2 次形式 xᵀA x = 1 — b を動かすと楕円が双曲線に変わり、主軸（紫）が回る',
+        flat: true,
+        openFolder: true,
+        play: 'b',
+        view: { dims: 3, half: 4 },
+        items: [
+          { latex: 'b=0.5', param: 'b', options: { slider: { min: -2, max: 2, complex: false, stack: false } } },
+          LIN_DEF('A=\\begin{pmatrix}2 & b\\\\ b & 1\\end{pmatrix}'),
+          { latex: '\\vec{x}^{T}A\\vec{x}=1', options: { color: '#2d70b3', lineWidth: 4 } },
+        ],
+      },
     ],
   },
   {

@@ -733,7 +733,14 @@ fn parse_at(src: &str, offset: usize, params: &Params) -> Result<Expr, String> {
 /// 式を解析して、数学の記法を展開する（`expand.rs`）。定義の行（`f(x) = …`）は展開せずに、その印を返す
 /// （定義の行は、[`compile_with`] が「縦 = f(横, 奥)」などの形にしてから描く）
 fn parse_expanded(source: &str, params: &Params) -> Result<Vec<crate::parser::Chain>, String> {
+    parse_expanded_forms(source, params).map(|(chains, _)| chains)
+}
+
+/// [`parse_expanded`] と同じ。2 次形式 `{vec_x}^(T) A {vec_x}`（文書 14 の LX10）を成分の行・列ベクトルに置き換えたものも返す
+fn parse_expanded_forms(source: &str, params: &Params) -> Result<(Vec<crate::parser::Chain>, Vec<FormFound>), String> {
     let mut chains = parse_system_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    // 2 次形式は、定義を展開する前に置き換える（左右の \vec{x} は束縛する文字。同じ名前のベクトルの定義があっても見ない）
+    let found = if source.contains("vec_x") { quadratic_forms(&mut chains, params) } else { Vec::new() };
     for chain in &mut chains {
         // 逆関数 y = f⁻¹(x) → f(y) = x
         if chain.rels == [Rel::Eq] {
@@ -750,7 +757,98 @@ fn parse_expanded(source: &str, params: &Params) -> Result<Vec<crate::parser::Ch
             *e = crate::expand::expand(e, params)?;
         }
     }
-    Ok(chains)
+    Ok((chains, found))
+}
+
+/// 置き換えた 2 次形式 1 つ（[`quadratic_forms`]）
+struct FormFound {
+    /// 何本目の関係の、何番目の式か
+    chain: usize,
+    expr: usize,
+    /// 式の全体が 2 次形式か（係数・ほかの項が無い）
+    whole: bool,
+    /// 行列の値（成分が数とパラメータだけのとき）と呼び名
+    matrix: Option<crate::linalg::Matrix>,
+    label: String,
+}
+
+/// 2 次形式（文書 14 の LX10）: 積 `{vec_x}^(T) M {vec_x}`（転置）・`{vec_x} M {vec_x}`（内積の形 `\vec{x}\cdot A\vec{x}`）の
+/// 左右の $\vec x$ を、$M$ の大きさ（$2 \times 2$ なら $(x, y)$、$3 \times 3$ なら $(x, y, z)$）の行ベクトルと列ベクトルに置き換える。
+/// 置き換えた式は、成分で書いた $\begin{pmatrix}x&y\end{pmatrix}M\begin{pmatrix}x\\y\end{pmatrix}$ とまったく同じ式になる
+/// （だから描く点も同じ）。$M$ が $2 \times 2$・$3 \times 3$ の行列でなければ置き換えない（今までの読み方のまま）
+fn quadratic_forms(chains: &mut [crate::parser::Chain], params: &Params) -> Vec<FormFound> {
+    fn factors(e: &Expr, out: &mut Vec<Expr>) {
+        match e {
+            Expr::Bin(BinOp::Mul, a, b) => {
+                factors(a, out);
+                factors(b, out);
+            }
+            e => out.push(e.clone()),
+        }
+    }
+    let vec_x = |e: &Expr| matches!(e, Expr::Var(v) if v == "vec_x");
+    let transposed = |e: &Expr| matches!(e, Expr::Bin(BinOp::Pow, a, t) if vec_x(a) && matches!(&**t, Expr::Var(t) if t == "T"));
+    let found = std::cell::RefCell::new(Vec::new());
+    for (ci, chain) in chains.iter_mut().enumerate() {
+        for (ei, e) in chain.exprs.iter_mut().enumerate() {
+            let top = std::cell::Cell::new(true);
+            *e = e.rewrite(&|node| {
+                let at_top = top.replace(false);
+                if !matches!(node, Expr::Bin(BinOp::Mul, ..)) {
+                    return None;
+                }
+                let mut fs = Vec::new();
+                factors(node, &mut fs);
+                let i = fs.iter().position(|f| vec_x(f) || transposed(f))?;
+                let j = fs.iter().rposition(|f| vec_x(f))?;
+                if j < i + 2 || fs[i + 1..j].iter().any(|f| f.uses_var("vec_x")) || fs[j + 1..].iter().any(|f| f.uses_var("vec_x")) {
+                    return None;
+                }
+                let middle = fs[i + 2..j].iter().fold(fs[i + 1].clone(), |acc, f| Expr::Bin(BinOp::Mul, Box::new(acc), Box::new(f.clone())));
+                let (n, items) = match crate::expand::matrix_value(&middle, params) {
+                    Ok(Some((r, c, items))) if r == c && (2..=3).contains(&r) => (r, items),
+                    _ => return None,
+                };
+                crate::expand::note_names(&items);
+                let matrix = crate::expand::numbers(&items, params).map(|a| crate::linalg::Matrix::new(n, n, a));
+                let coords: Vec<Expr> = (0..n).map(|k| Expr::Var(coord_name(k))).collect();
+                fs[i] = Expr::Matrix { rows: 1, cols: n, items: coords.clone() };
+                fs[j] = Expr::Matrix { rows: n, cols: 1, items: coords };
+                let whole = at_top && i == 0 && j + 1 == fs.len();
+                found.borrow_mut().push(FormFound { chain: ci, expr: ei, whole, matrix, label: matrix_label(&middle) });
+                let mut it = fs.into_iter();
+                let first = it.next()?;
+                Some(it.fold(first, |acc, f| Expr::Bin(BinOp::Mul, Box::new(acc), Box::new(f))))
+            });
+        }
+    }
+    found.into_inner()
+}
+
+thread_local! {
+    /// 直前に描いた 2 次形式の行の数（文書 14 の LX10。主軸の部品を `lib.rs` が作る）。描くたびに [`take_quadratic_form`] で取り出す
+    static QUADRATIC_FORM: std::cell::RefCell<Option<(crate::quadratic_form::QuadraticForm, bool)>> = const { std::cell::RefCell::new(None) };
+}
+
+/// 直前に描いた 2 次形式の行の数と、主軸を描けるか（x, y, z をそのまま表示しているか）。取り出す（2 回目は None）
+pub fn take_quadratic_form() -> Option<(crate::quadratic_form::QuadraticForm, bool)> {
+    QUADRATIC_FORM.with(|q| q.borrow_mut().take())
+}
+
+/// 2 次形式の行（関係 1 つで、片側が 2 次形式だけ、もう片側が数とパラメータだけ）なら、種類の文を説明にし、主軸の数を覚える
+fn note_quadratic_form(chains: &[crate::parser::Chain], found: &[FormFound], params: &Params, space: &Space) {
+    let [f] = found else { return };
+    let [chain] = chains else { return };
+    let (Some(m), true, [rel]) = (&f.matrix, f.whole, chain.rels.as_slice()) else { return };
+    if f.chain != 0 || chain.exprs.len() != 2 {
+        return;
+    }
+    let other = &chain.exprs[1 - f.expr];
+    let Some(c) = crate::expand::numbers(std::slice::from_ref(other), params).and_then(|v| v.first().copied()).filter(|c| c.is_finite()) else { return };
+    let q = crate::quadratic_form::QuadraticForm::new(m, c, &f.label, *rel != Rel::Eq);
+    crate::expand::set_kind(q.text());
+    let drawable = space.axes == [0, 1, 2] && space.rotation_matrix().is_none() && !space.complex_coords && space.surface.is_none() && space.coord_names.is_none();
+    QUADRATIC_FORM.with(|s| *s.borrow_mut() = Some((q, drawable)));
 }
 
 /// 定義の行（`f(x) = …`・`h = f + g`）を、描く形の式に置き換える。定義の行でなければ None。
@@ -1087,7 +1185,12 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             chains
         }
         Some(None) => return Ok(Plot::Multi(Vec::new())),
-        None => parse_expanded(source, params)?,
+        None => {
+            let (chains, found) = parse_expanded_forms(source, params)?;
+            // 2 次形式 x^T A x = c（文書 14 の LX10）: 種類の文と主軸
+            note_quadratic_form(&chains, &found, params, space);
+            chains
+        }
     };
     // = の無い 1 つの式は、定数なら値を出す（文書 2 の V0。定数かどうかは lib.rs の plot が value::of_exprs で決める）
     let lone = |cs: &[crate::parser::Chain]| match cs {

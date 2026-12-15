@@ -15,6 +15,7 @@
   import { canTurn, linearPathReason } from './linearKeys'
   import { collapseMarks, linearCollapseText, linearLine } from './linearText'
   import { LINEAR_RANK_GROUP } from './linearKeys'
+  import { isQuadraticForm, QUADRATIC_AXES_GROUP } from './linearKeys'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
   import MiniGraph from './MiniGraph.svelte'
@@ -2845,6 +2846,22 @@
               <p class="hint draw-hint">{drawHint}</p>
             {/if}
           {/snippet}
+          {#if onLinearHidden && isQuadraticForm(item.kind)}
+            <!-- 2 次形式の行の主軸（文書 14 の LX10）: 曲線（2D）でも面（3D）でも同じ位置。外しても計算し直さない。
+                 説明はチェックの後ろの決まった文（押しても出入りしない。docs/ui-layout.md） -->
+            <label class="check">
+              <input
+                type="checkbox"
+                checked={((item.linear?.hide ?? 0) & QUADRATIC_AXES_GROUP.bits) === 0}
+                onchange={(e) => onLinearHidden(QUADRATIC_AXES_GROUP.bits, e.currentTarget.checked)}
+              />
+              {QUADRATIC_AXES_GROUP.label}
+            </label>
+            <p class="hint">
+              主軸（紫の直線）は ½(A + Aᵀ) の固有ベクトルの向きで、楕円・双曲線はこの向きにそろいます。点は半軸の端（双曲線は頂点）で、
+              固有値 λ の向きの半軸の長さは √(c/λ)（c は右辺）。円・球のように固有値が重なる向きは 1 つに決まらないので描きません（2D 表示の 3×3 の切り口にも描きません）
+            </p>
+          {/if}
           {#if isCurve}
           <div class="sliders">
             <span class="label">{isComplexPoint || isRealPoint ? "点の大きさ" : "線の太さ"}</span>

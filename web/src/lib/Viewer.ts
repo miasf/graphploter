@@ -51,7 +51,7 @@ import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 import { LinearLayer, type LinearStyle } from './linearLayer'
-import { linearHiddenBits } from './linearKeys'
+import { linearHiddenBits, quadraticLayerData } from './linearKeys'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
 import { DeepGpu, PLAIN_PROGRESSIVE_ITER, type DeepStats, type PixelMap } from './deepGpu.ts'
 import { createDeUniforms, deBox, deMaterial, deMesh, dePixel, deRayRange, DE_MOVING, DE_STILL, setDeInfo, setDePaint, type DeInfo, type DeUniforms } from './deMaterial'
@@ -4664,7 +4664,8 @@ export class Viewer {
     if (source) this.morphSources.set(id, source)
     else this.morphSources.delete(id)
     this.notePickData(id, mesh)
-    this.setLinear(id, mesh.linear, style)
+    // 2 次形式の行（文書 14 の LX10）の主軸も同じ層で描く（単位行列の鍵。⚙「主軸」は同じ出さない役のビット）
+    this.setLinear(id, mesh.linear ?? (mesh.quadraticAxes ? quadraticLayerData(mesh.quadraticAxes) : undefined), style)
   }
 
   // ---- 線形写像の行（文書 14 の LX1）: 部品の層。移行 s で鍵 K(s) を掛け直すだけ（計算エンジンに頼まない） ----
