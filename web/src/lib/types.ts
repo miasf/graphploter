@@ -767,6 +767,11 @@ export interface PlotItem extends PlotStyle {
    */
   linearLabel?: string
   /**
+   * 線形写像の行（文書 14 の LX2）の最後の結果の、まっすぐの道で潰れる s（計算エンジンの linear_collapse）と、止まった文の行列式の値
+   * （「= 3」「≈ 0」。s が最後のときの動く 1 行に使う）。式の下の行列式の動く 1 行と、潰れる所の印・文に使う。保存しない
+   */
+  linearDet?: { collapse: number[]; final: string }
+  /**
    * 線形写像の行（文書 14 の LX4）の結果の部品にある役のビット（1 << 役。linearKeys.ts の linearRoleBits）。
    * ⚙ の「核と像」のチェックを、階数が落ちて部品があるときだけ出すのに使う。保存しない
    */

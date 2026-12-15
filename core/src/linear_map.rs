@@ -651,6 +651,10 @@ pub fn texts(map: &LinearMap, a: &Analysis) -> Texts {
         let (value, note) = det_text(m, d);
         let note = note.trim_end_matches('。');
         parts.push(if note.is_empty() { format!("det {label} {value}") } else { format!("det {label} {value}（{note}）") });
+        // 負と言い切れる行列式（LX2 の 4）: 単位行列から連続に動かすと、det が正から負へ移る前に 0 を通る
+        if note.is_empty() && d < 0.0 {
+            parts.push("裏返す（裏返る前に 1 度潰れる）".to_string());
+        }
     }
     parts.push(rank_text(label, a));
     // 固有値・特異値の文は LX3（[`eigen_text`]・[`singular_text`]）
@@ -853,6 +857,8 @@ pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64,
     out.push(Part { role: Role::Square, shape: Shape::Fill, fixed: false, points: fill });
     let edge: Vec<f32> = [0, 1, 2, 3, 0].iter().flat_map(|&k| [sq[k][0], sq[k][1], 0.0]).collect();
     out.push(Part { role: Role::Square, shape: Shape::Strip, fixed: false, points: edge });
+    // 向きの分かる図形（F の字。LX2。既定では画面が出さない。D3・D4）
+    out.push(mark_part());
     // 単位円
     let circle: Vec<f32> = (0..=CIRCLE_POINTS)
         .flat_map(|k| {
@@ -870,6 +876,18 @@ pub fn parts(map: &LinearMap, a: &Analysis, dom: crate::mesh::Domain, step: f64,
     out.extend(eigen_parts(a, (x0.abs().max(x1.abs())).hypot(y0.abs().max(y1.abs()))));
     out.extend(singular_parts(a));
     out
+}
+
+/// 向きの分かる図形（役 `Mark`。LX2・D4）: 単位正方形の中の「F」の字（縦の棒と横の棒 2 本の折れ線。NaN で切る）。
+/// 左右対称でないので、$\det K(s) < 0$ の間は鏡文字になる（正方形と円は対称なので、形だけでは裏返りが見えない）
+pub fn mark_part() -> Part {
+    let n = f32::NAN;
+    let points = vec![
+        0.3, 0.15, 0.0, 0.3, 0.85, 0.0, 0.72, 0.85, 0.0, // 縦の棒と上の横の棒
+        n, n, n, //
+        0.3, 0.5, 0.0, 0.62, 0.5, 0.0, // 中の横の棒
+    ];
+    Part { role: Role::Mark, shape: Shape::Strip, fixed: false, points }
 }
 
 // ---- 固有ベクトルと特異値の軸（LX3） ----

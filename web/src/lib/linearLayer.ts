@@ -8,6 +8,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js'
 import type { LinearData } from './types'
 import { applyKey, BASIS_COLORS, imageColor, KERNEL_COLOR, keyAt, ROLE, ROLE_COLORS, SHAPE, type Keys } from './linearKeys'
+import { squareFillColor } from './linearText'
 
 export interface LinearStyle {
   /** 式の色 */
@@ -156,6 +157,18 @@ export class LinearLayer {
         m.size = Math.max(7, 2.6 * w)
       } else (obj.material as THREE.MeshBasicMaterial).color.copy(color)
     }
+    this.applyFlip()
+  }
+
+  /** 裏返っている間（det K(s) < 0）、単位正方形の塗りを式の色の補色にする（D4。LX2） */
+  private applyFlip() {
+    const fill = Number.isNaN(this.s) ? this.style.color : squareFillColor(this.style.color, this.pathKeys(), this.s)
+    for (const { part, obj } of this.items) if (part.role === ROLE.square && obj instanceof THREE.Mesh) (obj.material as THREE.MeshBasicMaterial).color.set(fill)
+  }
+
+  /** 動かし方を入れた鍵 */
+  private pathKeys(): Keys {
+    return this.path ? { ...this.data.keys, path: this.path } : this.data.keys
   }
 
   /** 動かし方（自動・まっすぐ・回転として。LX9）を変え、今の s の位置に置き直す（計算し直さない） */
@@ -188,6 +201,8 @@ export class LinearLayer {
         attr.needsUpdate = true
       }
     }
+    // 裏返りの色（LX2）
+    this.applyFlip()
   }
 
   /** 今の移行 s（まだ置いていなければ NaN） */
