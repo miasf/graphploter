@@ -108,3 +108,26 @@ fn symmetric_and_reflexive_marks() {
     assert_eq!(o, vec![[w[1], w[0]]]);
     assert_eq!(l, vec![vec![[w[0], w[1]], [w[1], w[0]]]]);
 }
+
+/// ∃ のある関係（合成 S ∘ R。RL4）: ∃ を消してから判定する。正確に消せれば判定し、等分点の近似なら近似の原子は決めない（誤りにしない）
+#[test]
+fn composed_relations_are_judged() {
+    let params = Params::new();
+    // |x − y| ≤ 1 の R ∘ R は |x − y| ≤ 2（1 次の不等式だけなので正確）: 反射・対称は ✓ か反例なし、推移は ✗
+    let _d = install(Defs::parse("R= ⦃(x,y)∣abs(x-y)<=1⦄\nT=R∘R", &params));
+    let t = relation::of("T").expect("T が関係にならない");
+    let rep = judge::judge(&t, &params, VIEW);
+    assert_eq!(rep.verdicts[TRANSITIVE].grade, Grade::Refuted, "{:?}", rep.verdicts[TRANSITIVE]);
+    let w = rep.verdicts[TRANSITIVE].witness;
+    assert!((w[0] - w[2]).abs() > 2.0, "|a − c| ≤ 2 の点を反例にした: {w:?}");
+    assert!(matches!(rep.verdicts[SYMMETRIC].grade, Grade::Proved | Grade::NoCounterexample));
+    // 円板の R ∘ R（中間の点について 2 次。等分点の近似になりうる）: 誤りにならず、✗ を出すなら確かな点だけ
+    let _d = install(Defs::parse("R= ⦃(x,y)∣x^(2)+y^(2)<=1⦄\nT=R∘R", &params));
+    let t = relation::of("T").expect("T が関係にならない");
+    let rep = judge::judge(&t, &params, VIEW);
+    for v in rep.verdicts {
+        assert_ne!(v.grade, Grade::Proved, "近似の ∃ から ✓ を出した");
+    }
+    let s = show(Some("T"), Some(Spec { mode: 2, witness: -1, view: VIEW }), "R= ⦃(x,y)∣x^(2)+y^(2)<=1⦄\nT=R∘R", &params, true);
+    assert_eq!(s.info.len(), 91);
+}

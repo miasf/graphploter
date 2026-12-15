@@ -1234,6 +1234,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       solid: r.solid,
       heat: r.kind.includes('の値で塗り分け'),
       ...(r.kind.startsWith('等角写像') || r.kind.startsWith('周転円') ? { extraLight: true } : {}),
+      // 関係の反例の印（文書 13 の D6）を出した行の添えの線は、文字の色で描く
+      ...(relation.length > 0 && (req.relation?.witness ?? -1) >= 0 ? { extraInk: true } : {}),
       params: vars,
       // 媒介変数が4つ以上の図形は、格子線用の値を面ごとに 0〜1 にそろえてある
       paramSpan:

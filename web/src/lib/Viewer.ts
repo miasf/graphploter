@@ -5309,7 +5309,7 @@ export class Viewer {
     this.updateStencil(id)
     this.setLimitSource(id, mesh.limitSource)
     this.setHoles(id, mesh)
-    this.setExtras(id, mesh.extra, mesh.extraLight)
+    this.setExtras(id, mesh.extra, mesh.extraLight, mesh.extraInk)
     this.setBranches(id, mesh.branchLines, mesh.branchParts)
     this.setLocus(id, mesh.locus, style)
     this.setMultiPaths(id, mesh.multiPaths, mesh.multiPathValues)
@@ -7431,7 +7431,7 @@ export class Viewer {
   private extras = new Map<number, { line: LineSegments2; dots: Dots }>()
 
   /** 添えの線・点を作り直す（無ければ消す） */
-  private setExtras(id: number, pts?: Float32Array, light = false) {
+  private setExtras(id: number, pts?: Float32Array, light = false, ink = false) {
     const old = this.extras.get(id)
     if (old) {
       this.root.remove(old.line)
@@ -7447,6 +7447,7 @@ export class Viewer {
     line.frustumCulled = false
     line.raycast = () => {}
     line.userData.light = light
+    line.userData.ink = ink
     const dots = this.makeDots(pts, this.dotMaterial)
     line.add(dots)
     this.atOrigin(id, line)
@@ -8244,6 +8245,8 @@ export class Viewer {
       m.color.copy(c)
       // 写像の行の 2 つ目の族（u 一定）は、式の色を明るくした色（2 つの族を見分ける）
       if (extra.line.userData.light) m.color.lerp(new THREE.Color(this.theme.background), 0.45)
+      // 関係の反例の印の線（文書 13 の D6）は、塗った丸と同じ文字の色（式の色の領域の上でも見える）
+      if (extra.line.userData.ink) m.color.set(this.theme.text)
       m.linewidth = style.lineWidth
       this.colorDots(extra.dots, c)
       extra.dots.userData.scale = Math.max(0.7, style.lineWidth / 3)

@@ -64,6 +64,9 @@ const ROOT_RADIUS: f64 = 1e-10;
 const STEP_REL: f64 = 1e-6;
 /// 反例をもう一度確かめるときの余白の倍率
 const RECHECK: f64 = 10.0;
+/// ∃・∀ を等分点で消すときの等分の数（RL3 の既定と同じ）と、範囲の無い ∃・∀ を探す既定の範囲（[`Indicator::of`]。判定は判定の範囲）
+const QUANT_SAMPLES: usize = 24;
+const QUANT_VIEW: (f64, f64) = (-5.0, 5.0);
 
 /// 性質の番号（[`Report::verdicts`] の添字。2.7）
 pub const EACH_HAS: usize = 0;
@@ -241,10 +244,11 @@ impl Indicator {
                 hull(s, params, 0, &mut ends);
             }
         }
-        Self::build(r, params, ends)
+        Self::build(r, params, ends, QUANT_VIEW)
     }
 
-    fn build(r: &Relation, params: &Params, ends: Vec<f64>) -> Result<Indicator, String> {
+    /// `view` は、範囲の無い ∃・∀ を等分点で探す範囲（判定の範囲。[`crate::logic::QuantOptions::view`]）
+    fn build(r: &Relation, params: &Params, ends: Vec<f64>, view: (f64, f64)) -> Result<Indicator, String> {
         let vars: Vec<String> = r.left.vars.iter().chain(&r.right.vars).cloned().collect();
         let mut parts = Vec::new();
         for side in [&r.left, &r.right] {
@@ -254,13 +258,22 @@ impl Indicator {
         }
         parts.push(r.cond.clone());
         let f = if parts.len() == 1 { parts.remove(0) } else { Formula::And(parts) };
-        Self::from_formula(&f, &vars, params, ends)
+        Self::from_formula(&f, &vars, params, ends, view)
     }
 
-    /// 論理式の所属（変数は `vars`）
-    fn from_formula(f: &Formula, vars: &[String], params: &Params, ends: Vec<f64>) -> Result<Indicator, String> {
+    /// 論理式の所属（変数は `vars`）。∃・∀（合成 S ∘ R・像の中間の点など。RL3・RL4）は、選言標準形にする前に消す（2.4・RL5 の (1)）。
+    /// 消せなければ誤り（判定は全部「判定できない」になる）。等分点の近似で消したとき（注記が付いたとき）は、
+    /// 近似の節を含む原子をどちらの向きにも決めない（[`Sure::Neither`]。放物線の補間の最小は、標本の点の値より下がりうる）
+    fn from_formula(f: &Formula, vars: &[String], params: &Params, ends: Vec<f64>, view: (f64, f64)) -> Result<Indicator, String> {
         let f = crate::expand::expand_big(f, params)?;
         let lookup = crate::expand::set_def;
+        let (f, swept) = if crate::logic::has_quantifier(&f, &lookup) {
+            let opts = crate::logic::QuantOptions { samples: QUANT_SAMPLES, view, coords: Vec::new() };
+            let (g, notes) = crate::logic::eliminate(&f, params, &opts, &lookup)?;
+            (g, !notes.is_empty())
+        } else {
+            (f, false)
+        };
         let normal = crate::logic::clauses(&f, vars, &lookup)?;
         let names: Vec<&str> = vars.iter().map(String::as_str).collect();
         let mut lits: Vec<Lit> = Vec::new();
@@ -276,7 +289,7 @@ impl Indicator {
                         // 展開で近似（max・min の等分点・数値の積分など）を使ったら、その原子はどちらの向きにも決めない
                         let saved = crate::expand::begin_watch();
                         let sides = crate::expand::expand(&lit.l, params).and_then(|l| Ok((l, crate::expand::expand(&lit.r, params)?)));
-                        let approx = crate::expand::end_watch(saved);
+                        let approx = crate::expand::end_watch(saved) || (swept && (has_sweep(&lit.l) || has_sweep(&lit.r)));
                         let (l, r) = sides?;
                         let pl = Program::compile_with(&l, &names, params)?;
                         let pr = Program::compile_with(&r, &names, params)?;
@@ -1191,11 +1204,24 @@ fn side_ranges(side: &Side, params: &Params, view: (f64, f64), ends: &mut Vec<f6
         .collect()
 }
 
+/// 式が、∃・∀ を等分点で消した範囲の最小の節（[`crate::sweep::OP`]）を含むか
+fn has_sweep(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    e.rewrite(&|x| {
+        if matches!(x, Expr::Binder { op, .. } if op == crate::sweep::OP) {
+            found.set(true);
+            return Some(x.clone());
+        }
+        None
+    });
+    found.get()
+}
+
 /// 片側の台の所属（台が書かれていなければ None = いつも入る）
 fn carrier(side: &Side, params: &Params, ends: &[f64], scale: f64) -> Option<Indicator> {
     let s = side.set.as_ref()?;
     let f = Formula::In(point_of(&side.vars), s.clone());
-    Indicator::from_formula(&f, &side.vars, params, ends.to_vec()).ok().map(|i| i.with_scale(scale))
+    Indicator::from_formula(&f, &side.vars, params, ends.to_vec(), QUANT_VIEW).ok().map(|i| i.with_scale(scale))
 }
 
 /// 台に確かに入る点だけを残す（点ごとに nv 個）
@@ -1339,7 +1365,7 @@ pub fn judge_within(r: &Relation, params: &Params, view: [f64; 4], budget_ms: f6
     if !(1..=2).contains(&nv) || r.right.vars.len() != nv {
         return report;
     }
-    let Ok(ind) = Indicator::build(r, params, ends.clone()) else { return report };
+    let Ok(ind) = Indicator::build(r, params, ends.clone(), wider) else { return report };
     let ind = ind.with_scale(scale);
     let same = r.left.set == r.right.set;
     let (cl, cr) = (carrier(&r.left, params, &ends, scale), carrier(&r.right, params, &ends, scale));
@@ -1882,7 +1908,7 @@ mod tests {
     fn indicator(src: &str, vars: &[&str]) -> Indicator {
         let f = parse_formula(src, &[]).unwrap_or_else(|e| panic!("{src}: {e}"));
         let vars: Vec<String> = vars.iter().map(|v| v.to_string()).collect();
-        Indicator::from_formula(&f, &vars, &Params::new(), Vec::new()).unwrap_or_else(|e| panic!("{src}: {e}")).with_scale(10.0)
+        Indicator::from_formula(&f, &vars, &Params::new(), Vec::new(), QUANT_VIEW).unwrap_or_else(|e| panic!("{src}: {e}")).with_scale(10.0)
     }
 
     #[test]
