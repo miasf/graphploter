@@ -8,7 +8,7 @@
 use crate::equation::{coord_name, det_text, equation_text, format_number, matrix_label, nice_vector, rank_note, vector_text};
 use crate::eval::Params;
 use crate::linalg::{orthonormalize, Matrix, RankHow, Svd};
-use crate::parser::Expr;
+use crate::parser::{BinOp, Expr};
 
 /// 鍵の行列（$3 \times 3$ を行ごと）。$2 \times 2$ の $A$ は左上に入れ、右下は 1（$z$ はそのまま）。
 /// 正方でない行列（LX6）は足りない所を 0 で埋める
@@ -31,6 +31,9 @@ pub struct LinearMap {
     pub turns: Vec<Option<Turn>>,
     /// 説明に出す名前（「A」「A B」）
     pub label: String,
+    /// 積・べきを因子に分けたときの因子の名前（写す順。「B」「A」。LX7）。分けられなければ空。
+    /// 「順に写す」を外していても入れる（画面が ⚙「順に写す」を出すか決める）。[`MAX_STAGES`] を超えると、段は 1 つにまとめる
+    pub stages: Vec<String>,
 }
 
 /// 段の「回転として」動かす道の数（極分解 $M = QS$。LX9）
@@ -308,11 +311,17 @@ pub fn key_at_path(keys: &[Key], turns: &[Option<Turn>], s: f64, path: Path) -> 
 }
 
 /// 行列の式（展開すると数の行列になるもの）から線形写像を作る。使った名前は報告されるので、成分のスライダーを動かすと行が描き直される。
-/// `staged`（因子ごとに段に分ける）は LX7。今は因子 1 つ
+/// `staged`（積・べきの因子ごとに段に分ける。LX7）なら、いちばん外の積・べきを因子に分け、右の因子から 1 段ずつ写す（[`stage_factors`]）
 pub fn from_expr(e: &Expr, params: &Params, staged: bool) -> Result<LinearMap, String> {
-    let _ = staged;
+    from_expr_grouped(e, params, staged, 0)
+}
+
+/// [`from_expr`] と同じ。`lead` は、式のいちばん左が括弧でくくった積 `(A B) C` のとき、その括弧の中の因子の数
+/// （構文木では `(A B) C` と `A B C` が同じ形になるので、元の文字から数える。`equation.rs` の `linear_line`。0 なら無し）
+pub fn from_expr_grouped(e: &Expr, params: &Params, staged: bool, lead: usize) -> Result<LinearMap, String> {
     let label = matrix_label(e);
-    let Some((rows, cols, items)) = crate::expand::matrix_value(e, params)? else {
+    let whole = crate::expand::matrix_value(e, params).map_err(|err| if err.contains("逆行列はありません") { format!("{err}（潰れた向きは戻せません）") } else { err })?;
+    let Some((rows, cols, items)) = whole else {
         return Err(format!("線形写像の図には行列を書いてください（{label} は行列ではありません）"));
     };
     crate::expand::note_names(&items);
@@ -324,9 +333,12 @@ pub fn from_expr(e: &Expr, params: &Params, staged: bool) -> Result<LinearMap, S
         return Err(format!("線形写像 {label} の行列の成分は、数とパラメータだけで書いてください"));
     };
     let m = Matrix::new(rows, cols, a);
-    let factors = vec![m];
+    let split = stage_factors(e, params, rows, lead).unwrap_or_default();
+    // 段が多すぎてまとめるときは、「順に写す」がオンのときだけ名前を残す（説明の「まとめて写します」に使う）
+    let stages: Vec<String> = if !staged && split.len() > MAX_STAGES { Vec::new() } else { split.iter().map(|f| f.0.clone()).collect() };
+    let factors = if staged && (2..=MAX_STAGES).contains(&split.len()) { split.into_iter().map(|f| f.1).collect() } else { vec![m] };
     let keys = keys_of(&factors);
-    Ok(LinearMap { rows, cols, turns: turns_of(&factors), factors, keys, label })
+    Ok(LinearMap { rows, cols, turns: turns_of(&factors), factors, keys, label, stages })
 }
 
 /// 全部掛けた行列（段が 1 つなら因子そのもの。合成では最後の鍵 $K_k$ を元の大きさに切り出す）
@@ -335,6 +347,190 @@ pub fn product(map: &LinearMap) -> Matrix {
         ([m], _) => m.clone(),
         (_, Some(k)) => Matrix::new(map.rows, map.cols, (0..map.rows).flat_map(|i| (0..map.cols).map(move |j| k[i * 3 + j])).collect()),
         _ => Matrix::new(map.rows, map.cols, vec![0.0; map.rows * map.cols]),
+    }
+}
+
+// ---- 合成と逆行列（LX7）: 積・べきを因子に分け、右の因子から 1 段ずつ写す ----
+
+/// 段の数の上限（超えたら 1 段にまとめ、説明に「段が多いので、まとめて写します」。LX7 の 2）
+pub const MAX_STAGES: usize = 6;
+
+/// いちばん外のべき $A^n$ を $n$ 段に分ける $n$ の範囲（D10）
+const POWER_STAGES: std::ops::RangeInclusive<usize> = 2..=6;
+
+/// 積の因子（書いた順）。構文木の積は左結合なので、右の子が積なら括弧でくくった積 `A (B C)`（分けない）
+fn product_atoms(e: &Expr, out: &mut Vec<Expr>) {
+    match e {
+        Expr::Bin(BinOp::Mul, l, r) => {
+            product_atoms(l, out);
+            out.push((**r).clone());
+        }
+        // 定義した名前の後の括弧 `A (B A)` は呼び出しの形に読まれる。行列なら積（行列でなければ因子の値が求まらず、分けない）
+        Expr::Apply { name, primes: 0, args } if args.len() == 1 => {
+            out.push(Expr::Var(name.clone()));
+            out.push(args[0].clone());
+        }
+        _ => out.push(e.clone()),
+    }
+}
+
+/// 積の因子の数（`linear_line` が、いちばん左の括弧の中を数えるのに使う）
+pub fn product_len(e: &Expr) -> usize {
+    let mut out = Vec::new();
+    product_atoms(e, &mut out);
+    out.len()
+}
+
+/// 因子の値: 大きさ n の正方行列か、数
+enum Atom {
+    Mat(Matrix),
+    Num(f64),
+}
+
+fn atom_value(e: &Expr, params: &Params, n: usize) -> Option<Atom> {
+    match crate::expand::matrix_value(e, params).ok()? {
+        Some((r, c, items)) if r == n && c == n => Some(Atom::Mat(Matrix::new(n, n, crate::expand::numbers(&items, params)?))),
+        Some((1, 1, items)) => Some(Atom::Num(crate::expand::numbers(&items, params)?[0])),
+        Some(_) => None,
+        None => Some(Atom::Num(crate::expand::numbers(std::slice::from_ref(e), params)?[0])),
+    }
+}
+
+/// 上付きの文字（`A^-1` → `A⁻¹`、`A^T` → `Aᵀ`）。上付きにできない指数はそのまま
+fn superscripted(label: &str) -> String {
+    let sup = |c: char| match c {
+        '−' | '-' => Some('⁻'),
+        'T' => Some('ᵀ'),
+        d => d.to_digit(10).map(|k| "⁰¹²³⁴⁵⁶⁷⁸⁹".chars().nth(k as usize).unwrap()),
+    };
+    // `^` の後の上付きにできる文字の並びだけを上付きにする（`A^−1A` → `A⁻¹A`）
+    let mut out = String::new();
+    let mut chars = label.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c != '^' || chars.peek().and_then(|&n| sup(n)).is_none() {
+            out.push(c);
+            continue;
+        }
+        while let Some(s) = chars.peek().and_then(|&n| sup(n)) {
+            out.push(s);
+            chars.next();
+        }
+    }
+    out
+}
+
+/// 因子の名前（「A」「A⁻¹」）。行列を直に書いた因子は、書いた順の番号で「M1」「M2」
+fn factor_name(e: &Expr, nth: usize) -> String {
+    if matches!(e, Expr::Matrix { .. }) {
+        return format!("M{nth}");
+    }
+    let t = matrix_label(e);
+    let t = t.strip_prefix('(').and_then(|s| s.strip_suffix(')')).map_or(t.clone(), str::to_string);
+    superscripted(&t)
+}
+
+/// 行列の式のいちばん外の積・べきを因子に分ける（LX7 の 1）。返すのは写す順（右の因子から）の (名前, 行列)。
+/// 行列の因子が 2 つ以上なら分ける。数の因子（$2A$ の 2）はすぐ右の行列に掛ける（右に無ければ左の行列に）。
+/// いちばん外がべき $A^n$（$2 \le n \le 6$ の整数）なら $A$ を $n$ 段。括弧でくくった積・$n \ge 7$ のべき・和は分けない（None）。
+/// 因子の中の `A^(-1)` は 1 つの因子。因子が大きさ n の正方行列でなければ分けない。`lead` は [`from_expr_grouped`]
+pub fn stage_factors(e: &Expr, params: &Params, n: usize, lead: usize) -> Option<Vec<(String, Matrix)>> {
+    if let Expr::Bin(BinOp::Pow, base, exp) = e {
+        let k = crate::expand::numbers(std::slice::from_ref(&**exp), params)?[0];
+        if k.fract() != 0.0 || !POWER_STAGES.contains(&(k as usize)) || k < 0.0 {
+            return None;
+        }
+        let Atom::Mat(m) = atom_value(base, params, n)? else { return None };
+        return Some(vec![(factor_name(base, 1), m); k as usize]);
+    }
+    let (sign, body) = match e {
+        Expr::Neg(x) => (-1.0, &**x),
+        _ => (1.0, e),
+    };
+    let mut atoms = Vec::new();
+    product_atoms(body, &mut atoms);
+    // いちばん左の括弧でくくった積 `(A B) C` は 1 つの因子
+    if lead >= 2 && lead <= atoms.len() {
+        let rest = atoms.split_off(lead);
+        let group = atoms.into_iter().reduce(|a, b| Expr::Bin(BinOp::Mul, Box::new(a), Box::new(b)))?;
+        atoms = std::iter::once(group).chain(rest).collect();
+    }
+    if atoms.len() < 2 {
+        return None;
+    }
+    let scaled = |m: Matrix, k: f64| if k == 1.0 { m } else { Matrix::new(m.rows, m.cols, m.a.iter().map(|v| v * k).collect()) };
+    let scale_name = |k: f64, name: String| match k {
+        1.0 => name,
+        -1.0 => format!("−{name}"),
+        _ => format!("{}{name}", format_number(k)),
+    };
+    // 書いた順
+    let mut out: Vec<(String, Matrix)> = Vec::new();
+    let mut k = sign;
+    for a in &atoms {
+        match atom_value(a, params, n)? {
+            Atom::Num(v) => k *= v,
+            Atom::Mat(m) => {
+                out.push((scale_name(k, factor_name(a, out.len() + 1)), scaled(m, k)));
+                k = 1.0;
+            }
+        }
+    }
+    if out.len() < 2 {
+        return None;
+    }
+    if k != 1.0 {
+        let (name, m) = out.pop()?;
+        out.push((scale_name(k, name), scaled(m, k)));
+    }
+    out.reverse();
+    Some(out)
+}
+
+/// 途中で潰れる $s$（まっすぐの道）。段が 2 つ以上なら因子ごと（[`collapse_of`]）、1 つなら解析の値
+pub fn collapse_for(map: &LinearMap, a: &Analysis) -> Vec<f64> {
+    if map.factors.len() > 1 { collapse_of(&map.factors) } else { a.collapse.clone() }
+}
+
+/// 段が 2 つ以上のときは、固有ベクトル・特異値の軸・核と像の部品を出さない（全部掛けた行列のもので、途中の段とは合わない。LX7 の 6）
+pub fn staged_parts(map: &LinearMap, mut parts: Vec<Part>) -> Vec<Part> {
+    if map.factors.len() > 1 {
+        parts.retain(|p| !matches!(p.role, Role::Eigen | Role::Singular | Role::Kernel | Role::Image));
+    }
+    parts
+}
+
+/// 段のある線形写像の止まった文（LX7 の 4）: 行列式を「det(A B) = det A · det B = 2 × 3 = 6」に替え、固有値・特異値の文は出さない。
+/// 段が多くて 1 段にまとめたときは「段が多いので、まとめて写します」を足す
+pub fn staged_texts(map: &LinearMap, a: &Analysis, t: &mut Texts) {
+    if map.factors.len() > 1 {
+        if let Some(d) = a.det {
+            let (value, note) = det_text(&a.matrix, d);
+            let note = note.trim_end_matches('。');
+            let written: Vec<(&String, &Matrix)> = map.stages.iter().zip(&map.factors).rev().collect();
+            let names: Vec<String> = written.iter().map(|(n, _)| format!("det {n}")).collect();
+            let values: Vec<String> = written
+                .iter()
+                .map(|(_, m)| {
+                    let v = det_float(m);
+                    if v < 0.0 { format!("({})", sig6(v)) } else { sig6(v) }
+                })
+                .collect();
+            let label = map.label.strip_prefix('(').and_then(|s| s.strip_suffix(')')).map_or(map.label.clone(), str::to_string);
+            let label = if label == "A" && written.iter().any(|(n, _)| n.as_str() != "A") {
+                written.iter().map(|(n, _)| n.as_str()).collect::<Vec<_>>().join(" ")
+            } else {
+                superscripted(&label)
+            };
+            let det = format!("det({label}) = {} = {} {value}", names.join(" · "), values.join(" × "));
+            let det = if note.is_empty() { det } else { format!("{det}（{note}）") };
+            // 1 つの行列の行列式の文（先頭。注にも「 · 」は無い）だけを差し替え、後ろ（LX2 の「裏返す」・階数）はそのまま
+            let rest = t.det_rank.find(" · ").map_or(String::new(), |i| t.det_rank[i..].to_string());
+            t.det_rank = format!("{det}{rest}");
+        }
+        t.eigen.clear();
+        t.singular.clear();
+    } else if map.stages.len() > MAX_STAGES {
+        t.det_rank = format!("{} · 段が多いので、まとめて写します（{} 段）", t.det_rank, map.stages.len());
     }
 }
 

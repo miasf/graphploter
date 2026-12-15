@@ -3785,13 +3785,39 @@ fn linear_line(source: &str, params: &Params, space: &Space) -> Result<Plot, Str
     if op != "linear" {
         return Err(usage.into());
     }
-    let map = crate::linear_map::from_expr(a, params, staged)?;
+    let map = crate::linear_map::from_expr_grouped(a, params, staged, linear_lead(source))?;
     if space.axes != [0, 1, 2] || space.rotation_matrix().is_some() || space.complex_coords {
         let kind = Plot::Linear { map: Box::new(map), step }.kind_label();
         crate::expand::set_kind(format!("{kind}（線形写像の図は、x, y, z を表示しているときに描けます）"));
         return Ok(Plot::Multi(Vec::new()));
     }
     Ok(Plot::Linear { map: Box::new(map), step })
+}
+
+/// 線形写像の行 `@linear(…)` の行列の式が、括弧でくくった積で始まる `(A B) C`・`(A B)` なら、その括弧の中の因子の数（LX7）。
+/// 構文木では括弧が消え、`(A B) C` と `A B C` が同じ形になるので、元の文字から数える（括弧の後が `^` ならべきの底なので 0）
+fn linear_lead(source: &str) -> usize {
+    let Some(inner) = source.trim().strip_prefix("@linear").map(str::trim_start).and_then(|s| s.strip_prefix('(')) else { return 0 };
+    let inner = inner.trim_start();
+    if !inner.starts_with('(') {
+        return 0;
+    }
+    let mut depth = 0i32;
+    for (i, c) in inner.char_indices() {
+        match c {
+            '(' | '[' | '⟦' | '{' => depth += 1,
+            ')' | ']' | '⟧' | '}' => depth -= 1,
+            _ => {}
+        }
+        if depth == 0 {
+            let after = inner[i + c.len_utf8()..].trim_start();
+            if after.starts_with('^') || after.starts_with('_') || after.starts_with('\'') {
+                return 0;
+            }
+            return parse_with(&inner[1..i], &crate::expand::names()).map_or(0, |g| crate::linear_map::product_len(&g));
+        }
+    }
+    0
 }
 
 fn orbit_line(source: &str, params: &Params) -> Result<Plot, String> {

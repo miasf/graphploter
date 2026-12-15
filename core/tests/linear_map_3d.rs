@@ -301,3 +301,55 @@ fn linear_plot_3d_is_fast() {
     let per = t.elapsed().as_secs_f64() * 1e3 / n as f64;
     assert!(per <= 2.0, "{per} ms");
 }
+
+/// 3D 表示で、定義の行 defs と「順に写す」staged を付けて描く（LX7 との組み合わせ）
+fn draw_staged(src: &str, defs: &str, staged: bool) -> graph_core::MeshResult {
+    graph_core::definitions(defs);
+    graph_core::linear_style(1.0, staged);
+    let m = graph_core::plot(
+        src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "", &[], "", &[], "", 3, &[0, 1, 2], &[0.0; 3], &[f64::NAN; 6], "", &[], 16, &[0.0; 10],
+        &[0.0; 5], 0.0, 0, false, false, 1, false, 0,
+    )
+    .unwrap_or_else(|_| panic!("描けない: {src}（{defs}）"));
+    graph_core::definitions("");
+    graph_core::linear_style(1.0, false);
+    m
+}
+
+/// 3×3 の積は段に分けて写す（LX7）。体積の文は因子ごとの行列式の後ろに残り、裏返りの文は 1 つ。
+/// 正方でない因子の積（3×2 と 2×3）は段に分けない（因子が同じ大きさの正方行列でないので「順に写す」は出ない）
+#[test]
+fn staged_products_in_space() {
+    // A: z 軸まわりの 90° の回転、B: z を −2 倍（鏡映を含む）
+    let defs = "A=⟦0,-1,0;1,0,0;0,0,1⟧\nB=⟦1,0,0;0,1,0;0,0,-2⟧";
+    let mut m = draw_staged("@linear(A B)", defs, true);
+    assert_eq!(m.linear_stages(), "B\nA");
+    let keys = m.linear_keys();
+    assert_eq!(keys[..2], [3.0, 2.0], "3 次元で 2 段: {keys:?}");
+    assert_eq!(keys[2..11], [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, -2.0], "K_1 = B");
+    assert_eq!(keys[11..20], [0.0, -1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, -2.0], "K_2 = AB");
+    let t = lines(&m);
+    assert!(t[1].starts_with("det(AB) = det A · det B = 1 × (−2) = −2"), "{}", t[1]);
+    assert!(t[1].contains(" · 体積 2 倍 · "), "{}", t[1]);
+    assert_eq!(t[1].matches("裏返す").count(), 1, "{}", t[1]);
+    assert!(t[2].is_empty() && t[3].is_empty(), "段の間は固有値・特異値の文を出さない: {t:?}");
+    // 潰れる s は B の段の固有値 −2 から 1/3 だけ（A の段は回転で潰れない）
+    let c = m.linear_collapse();
+    assert_eq!(c.len(), 1, "{c:?}");
+    assert!((c[0] - 1.0 / 3.0).abs() < 1e-12, "{c:?}");
+    let roles: Vec<u32> = drawn_parts(&mut m).iter().map(|p| p.0).collect();
+    assert!(roles.contains(&12) && roles.contains(&13), "立方体と球は出す: {roles:?}");
+    assert!(!roles.iter().any(|r| (8..=11).contains(r)), "固有・特異値・核と像は出さない: {roles:?}");
+    // 「順に写す」を外すと 1 段で、名前は残る（⚙ のチェックを出すため）
+    let one = draw_staged("@linear(A B)", defs, false);
+    assert_eq!(one.linear_keys().len(), 11);
+    assert_eq!(one.linear_stages(), "B\nA");
+    // 正方でない因子: 3×2 · 2×3 = 3×3、2×3 · 3×2 = 2×2、3×2 · 2×2 = 3×2。どれも分けない
+    let defs = "P=⟦1,0;0,1;1,1⟧\nQ=⟦1,0,0;0,1,0⟧\nR=⟦2,0;0,1⟧";
+    for (src, size) in [("@linear(P Q)", [3, 3]), ("@linear(Q P)", [2, 2]), ("@linear(P R)", [3, 2])] {
+        let m = draw_staged(src, defs, true);
+        assert_eq!(m.linear_stages(), "", "{src}");
+        assert_eq!(m.linear_keys().len(), 11, "{src}: 1 段");
+        assert_eq!(m.linear_size(), size, "{src}");
+    }
+}

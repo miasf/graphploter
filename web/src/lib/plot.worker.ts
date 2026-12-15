@@ -987,7 +987,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
           const index = r.linear_part_index()
           const parts: { role: number; shape: number; fixed: boolean; start: number; count: number }[] = []
           for (let i = 0; i + 4 < index.length; i += 5) parts.push({ role: index[i], shape: index[i + 1], fixed: index[i + 2] === 1, start: index[i + 3], count: index[i + 4] })
-          return { keys: linearKeys, collapse: Array.from(r.linear_collapse()), parts, points: r.take_linear_points(), texts: r.linear_texts().split('\n') }
+          return { keys: linearKeys, collapse: Array.from(r.linear_collapse()), parts, points: r.take_linear_points(), texts: r.linear_texts().split('\n'), stages: r.linear_stages().split('\n').filter((v) => v !== '') }
         })()
       : undefined
     const g3 = r.gpu3d_glsl()

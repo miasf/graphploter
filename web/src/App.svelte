@@ -8,8 +8,9 @@
   import { complexEvalSource } from './lib/complexEval'
   import { conditionHolds, paramConditions, hasIntegral, inlineRegions, integralDisplay, integralTargets, riemannDisplay, POSITIVE_COLOR, NEGATIVE_COLOR, SECTION_COLOR, type ParamCondition, type ParamRangeRow, type RiemannMethod, type NumberEval, type IntegralExtra, latexToText, booleanLatex, complexZLatex, paramRangeRow, withParamRanges, regionDisplayLatex, regionsUsed, setRegions, setReversedRegions, regionFieldEmpty, setSheetSets, sheetSetDefinition, theoremPartner } from './lib/latex'
   import { blankMatrix, linearRowLatex, matrixDefinition, matrixShape, MAX_SIZE as MATRIX_MAX } from './lib/matrixEdit'
-  import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
+  import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, LINEAR_RANK_GROUP, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
+  import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
   import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
   import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
@@ -1582,7 +1583,7 @@
     const morph = typeof l.morph === 'number' && Number.isFinite(l.morph) ? Math.max(0, l.morph) : undefined
     const bits = (v: unknown) => (typeof v === 'number' && Number.isInteger(v) && v > 0 && v < 1 << 16 ? v : undefined)
     const path = l.path === 'straight' || l.path === 'turn' ? l.path : undefined
-    const out = { morph, hide: bits(l.hide), show: bits(l.show), path, staged: l.staged === true ? true : undefined }
+    const out = { morph, hide: bits(l.hide), show: bits(l.show), path, staged: l.staged === false ? false : undefined }
     return Object.values(out).some((v) => v !== undefined) ? out : undefined
   }
 
@@ -3097,7 +3098,7 @@
     const defName = item.def ?? sourceDefinitionName(source)
     if (defName && fractalOnly.has(defName)) req.fractalDefs = defName
     // 線形写像の行（文書 14 の LX1）: 格子の間隔は 2D の方眼の間隔（3D は 1）。線形写像の行でなければ付けない: 今までと同じ依頼
-    if (LINEAR_ROW.test(source)) req.linear = { step: target.linearGridStep(), staged: item.linear?.staged ?? false }
+    if (LINEAR_ROW.test(source)) req.linear = { step: target.linearGridStep(), staged: stagedOn(item.linear) }
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -3345,16 +3346,18 @@
     if (!res.mesh.transformOnly) target.setLinearKeys(item.id, req.coord?.linear && mapRow?.linearLabel ? mappedLinearKeys(mapRow) : null)
     target.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? (mapRow.linearLabel ? linearMorph(mapRow) : conformalMorph(mapRow)) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : flattenOf(item) ?? 0))
     // 線形写像の行（文書 14 の LX1）の移行 s（層を作る前に入れておく）
-    if (res.mesh.linear) target.setLinearMorph(item.id, linearMorph(item))
+    if (res.mesh.linear) target.setLinearMorph(item.id, linearMorph(item, res.mesh.linear.keys.k))
     // 線形写像の行（LX4）: 部品にある役（⚙ の「核と像」のチェックを、階数が落ちたときだけ出す）
     if (!res.mesh.transformOnly) {
-      const roles = res.mesh.linear ? linearRoleBits(res.mesh.linear.parts) : undefined
+      // 段に分けた式（LX7）は核と像の部品を出さないが、階数が落ちていればチェックは出したまま（押せなくする。「順に写す」で出入りしないように）
+      const roles = res.mesh.linear ? linearRoleBits(res.mesh.linear.parts) | (stagedRankDrop(res.mesh.linear.keys) ? LINEAR_RANK_GROUP.bits : 0) : undefined
       if (item.linearRoles !== roles) item.linearRoles = roles
     }
     // 線形写像の行（LX5）: 座標系の一覧の名前と鍵を覚え、この行を選んだ式に鍵を渡す（写される式は計算し直さない）
     if (!res.mesh.transformOnly) noteLinearRow(item, source, res.mesh.linear)
     // 動かし方（LX9）の選べるか・理由・文のために、鍵と行列の名前を覚える
-    if (res.mesh.linear) item.linearTurn = { keys: res.mesh.linear.keys, label: linearLabel(res.mesh.linear.texts) }
+    // 段のある式（LX7）は因子の名前も（文と理由を段の名前で書く）
+    if (res.mesh.linear) item.linearTurn = { keys: res.mesh.linear.keys, label: linearLabel(res.mesh.linear.texts), names: res.mesh.linear.stages }
     // 行列式の動く 1 行と潰れる所（LX2）のために、潰れる s と止まった文の行列式の値を覚える
     if (res.mesh.linear) item.linearDet = { collapse: res.mesh.linear.collapse, final: linearDetValue(res.mesh.linear.texts) }
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
@@ -3488,7 +3491,7 @@
     // 回転だけを変えた（形はそのまま）なら、三角形の数は前の表示のまま
     if (res.mesh.transformOnly) {
       if (item.info) item.info = item.info.replace(/ · [\d.]+ ms/, ` · ${res.ms.toFixed(0)} ms`)
-    } else item.info = [res.kind, ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path })] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
+    } else item.info = [res.kind, ...(res.mesh.linear ? [...linearInfoTexts(res.mesh.linear.texts, item.linear), linearPathText({ ...res.mesh.linear.keys, path: item.linear?.path }, res.mesh.linear.stages)] : []), size, `${res.ms.toFixed(0)} ms`].filter(Boolean).join(' · ')
     if (res.mesh.linear) linearTextsById.set(item.id, res.mesh.linear.texts)
     // 断面の積分のグラフ（SL6）: 式・パラメータ・平面などが変わっていれば頼み直す（位置・画面だけなら頼まない）
     refreshSliceArea(item)
@@ -6303,15 +6306,21 @@
 
   // ---- 線形写像の行（文書 14 の LX1）----
 
-  /** 線形写像の行の移行 s（無ければ 1 = 最後まで写した絵。LX1 では段は 1 つ） */
-  function linearMorph(item: PlotItem): number {
-    return Math.min(1, Math.max(0, item.linear?.morph ?? 1))
+  /** 線形写像の行の段の数 k（移行 s は 0〜k。合成は因子ごとに 1 段。LX7）。結果が来ていなければ 1 */
+  function linearStageCount(item: PlotItem): number {
+    return linearKeysOf.get(item.id)?.k ?? item.linearStages?.k ?? 1
+  }
+
+  /** 線形写像の行の移行 s（無ければ段の数 k = 最後まで写した絵）。k は結果の鍵の段の数（無ければ覚えている値） */
+  function linearMorph(item: PlotItem, k = linearStageCount(item)): number {
+    return Math.min(k, Math.max(0, item.linear?.morph ?? k))
   }
 
   /** 線形写像の行の移行 s を変える（層の頂点を K(s) で作り直すだけ。計算し直さない） */
   function setLinearMorph(item: PlotItem, s: number) {
-    const v = Math.min(1, Math.max(0, s))
-    item.linear = { ...item.linear, morph: v >= 1 ? undefined : v }
+    const k = linearStageCount(item)
+    const v = Math.min(k, Math.max(0, s))
+    item.linear = { ...item.linear, morph: v >= k ? undefined : v }
     viewerFor(item.id)?.setLinearMorph(item.id, v)
     // この行を座標系に選んだ式も同じ s で動かす（文書 14 の LX5。鍵を掛け直すだけ）
     for (const it of items) if (it.mapCoord === item.id && mapOf(it) === item) viewerFor(it.id)?.setMorph(it.id, v)
@@ -6328,8 +6337,16 @@
     if (texts && item.info) item.info = swapLinearInfo(item.info, texts, before, item.linear)
   }
 
+  /** 線形写像の行の ⚙「順に写す」（LX7。積・べきの因子ごとに段に分ける。既定はオン）: 頼み直す。移行は最後まで写した絵にする */
+  function setLinearStaged(item: PlotItem, on: boolean) {
+    playingLinear = playingLinear.filter((x) => x !== item.id)
+    item.linear = { ...item.linear, staged: on ? undefined : false, morph: undefined }
+    schedule(item, 0)
+  }
+
   /** 線形写像の行の止まった文（計算エンジンの linear_texts。式の id → 文。チェックを変えたときに説明を入れ替えるため） */
   const linearTextsById = new Map<number, string[]>()
+
   /**
    * 線形写像の行の ⚙「動かし方」（LX9。自動・まっすぐ・回転として）: 層の頂点を作り直し、式の下の「動かし方: …」の文を差し替えるだけ（計算し直さない）
    */
@@ -6340,7 +6357,7 @@
     for (const it of items) if (it.mapCoord === item.id && linearMapped.has(it.id)) viewerFor(it.id)?.setLinearKeys(it.id, mappedLinearKeys(item))
     const lt = item.linearTurn
     if (lt && item.info) {
-      const text = linearPathText({ ...lt.keys, path: item.linear.path })
+      const text = linearPathText({ ...lt.keys, path: item.linear.path }, lt.names)
       item.info = item.info
         .split(' · ')
         .map((part) => (part.startsWith('動かし方: ') ? text : part))
@@ -6351,13 +6368,20 @@
   /** 移行を再生している線形写像の行 */
   let playingLinear = $state<number[]>([])
 
-  /** 線形写像の行の移行の再生（1 まで動かして止まる。1 にいるときは 0 から。写像の行の ▶ と同じ速さ） */
+  /** 再生している線形写像の行の経過時間（秒。linearCompose.ts の stagePlayAt に渡す。段の境で止まる時間を含む） */
+  const linearPlayTime = new Map<number, number>()
+
+  /**
+   * 線形写像の行の移行の再生（段の数 k まで動かして止まる。k にいるときは 0 から。1 段は写像の行の ▶ と同じ速さ）。
+   * 段が 2 つ以上（合成。LX7）なら、段の境で 0.4 秒止まる
+   */
   function togglePlayLinear(item: PlotItem) {
     if (playingLinear.includes(item.id)) {
       playingLinear = playingLinear.filter((x) => x !== item.id)
       return
     }
-    if (linearMorph(item) >= 1) setLinearMorph(item, 0)
+    if (linearMorph(item) >= linearStageCount(item)) setLinearMorph(item, 0)
+    linearPlayTime.set(item.id, stagePlayTime(linearMorph(item), linearStageCount(item), PARAM_PLAY_SECONDS))
     playingLinear = [...playingLinear, item.id]
     if (playingLinear.length > 1) return
     let last = performance.now()
@@ -6371,9 +6395,12 @@
           playingLinear = playingLinear.filter((x) => x !== id)
           continue
         }
-        const v = Math.min(1, linearMorph(it) + dt / PARAM_PLAY_SECONDS)
+        const k = linearStageCount(it)
+        const t = (linearPlayTime.get(id) ?? 0) + dt
+        linearPlayTime.set(id, t)
+        const v = stagePlayAt(t, k, PARAM_PLAY_SECONDS)
         setLinearMorph(it, v)
-        if (v >= 1) playingLinear = playingLinear.filter((x) => x !== id)
+        if (v >= k) playingLinear = playingLinear.filter((x) => x !== id)
       }
       if (playingLinear.length > 0) requestAnimationFrame(frame)
     }
@@ -7279,6 +7306,9 @@
       return
     }
     linearKeysOf.set(item.id, data.keys)
+    // 段の数と因子の名前（LX7。スライダーの右端と段の名前・⚙「順に写す」）
+    const stages = item.linearStages
+    if (!stages || stages.k !== data.keys.k || stages.names.join('\n') !== data.stages.join('\n')) item.linearStages = { k: data.keys.k, names: data.stages }
     const label = linearCoordLabel(source) ?? '線形写像: x ↦ A x'
     if (item.linearLabel !== label) item.linearLabel = label
     for (const it of items) if (it.mapCoord === item.id && linearMapped.has(it.id)) viewerFor(it.id)?.setLinearKeys(it.id, mappedLinearKeys(item))
@@ -9655,6 +9685,7 @@
             onPlayLinear={() => togglePlayLinear(item)}
             playingLinear={playingLinear.includes(item.id)}
             onLinearHidden={(bits, shown) => setLinearHidden(item, bits, shown)}
+            onLinearStaged={(on) => setLinearStaged(item, on)}
             onLinearPath={(p) => setLinearPath(item, p)}
             onLinearRow={() => addLinearRow(item)}
             onGeodesic={(g) => setGeodesic(item, g)}

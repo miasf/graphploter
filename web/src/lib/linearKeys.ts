@@ -150,8 +150,11 @@ function turnText(t: ArrayLike<number>, n: 2 | 3): string {
   return `回転 ${deg}°（軸 (${axis}) の周り）と伸び縮み ${stretch}`
 }
 
-/** 式の下の止まった文に足す「動かし方: 回転として（回転 90° と伸び縮み 1, 1。自動）」「動かし方: まっすぐ」。段ごとに違えば「1 段目 …、2 段目 …」 */
-export function linearPathText(keys: Keys): string {
+/**
+ * 式の下の止まった文に足す「動かし方: 回転として（回転 90° と伸び縮み 1, 1。自動）」「動かし方: まっすぐ」。段ごとに違えば「1 段目 …、2 段目 …」。
+ * names（写す順の因子の名前。LX7 の linear_stages）が段の数と同じなら、段の番号の代わりに名前で「B 回転として（…）、A まっすぐ」
+ */
+export function linearPathText(keys: Keys, names?: readonly string[]): string {
   const auto = (keys.path ?? 'auto') === 'auto'
   const one = (j: number) => {
     const t = turnOf(keys, j)
@@ -160,20 +163,26 @@ export function linearPathText(keys: Keys): string {
   }
   const stages = Array.from({ length: keys.k }, (_, j) => one(j))
   if (stages.every((v) => v === stages[0])) return `動かし方: ${stages[0]}`
-  return `動かし方: ${stages.map((v, j) => `${j + 1} 段目 ${v}`).join('、')}`
+  const named = !!names && names.length === keys.k
+  return `動かし方: ${stages.map((v, j) => `${named ? names[j] : `${j + 1} 段目`} ${v}`).join('、')}`
 }
 
 /**
  * ⚙「回転として」を選べないときの理由（回転として動かせる段があれば空）。label は行列の名前（「A」）。
- * det < 0: 回転だけでは裏返せない。det = 0（と 0 に近い正の値）: 回転の向きが 1 つに決まらない
+ * det < 0: 回転だけでは裏返せない。det = 0（と 0 に近い正の値）: 回転の向きが 1 つに決まらない。
+ * 段が 2 つ以上（合成。LX7）なら、全部掛けた行列ではなく段ごとの話（どの段の因子も det ≤ 0）。names は写す順の因子の名前
  */
-export function linearPathReason(keys: Keys, label = 'A'): string {
+export function linearPathReason(keys: Keys, label = 'A', names?: readonly string[]): string {
   if (canTurn(keys)) return ''
-  // 正方でない行列（LX6）: 極分解が無い
+  // 正方でない行列（LX6）: 極分解が無い（段には分けない。因子が正方でないので）
   const size = keys.size
   if (size && size[0] !== size[1]) return `${size[0]}×${size[1]} の行列（正方でない）は回転として動かせないので、まっすぐ動かします`
+  if (keys.k > 1) {
+    const list = names && names.length === keys.k ? `（${names.join('、')}）` : ''
+    return `どの段の因子${list}も det ≤ 0（裏返すか潰す）なので、回転として動かせる段がありません。まっすぐ動かします`
+  }
   const d = det3(keyOf(keys, keys.k))
-  if (d < 0) return `det ${label} = ${sig6(d)} ≤ 0: 回転だけでは裏返せない（det が正から負へ移るには、途中で面積 0 を通る）ので、まっすぐ動かします`
+  if (d < 0) return `det ${label} = ${sig6(d)} ≤ 0: 回転だけでは裏返せない（det が正から負へ移るには、途中で${keys.n === 3 ? '体積' : '面積'} 0 を通る）ので、まっすぐ動かします`
   return `det ${label} ${d === 0 ? '=' : '≈'} 0: 潰す行列なので、回転の向きが 1 つに決まりません。まっすぐ動かします`
 }
 
@@ -341,6 +350,19 @@ export function linearHint(size: readonly number[] | undefined): string {
   }
   if (r === 3) return '平面の点 x を空間の点 A x へ移す行列 A の図です。床の方眼・1 辺 1 の正方形・半径 1 の円が、空間の中の平面へ動きます。基底 e₁ = (1, 0)（赤）・e₂ = (0, 1)（青）の行き先が A の 1 列目と 2 列目です'
   return '点 x を A x へ移す行列 A の図です。方眼・1 辺 1 の正方形・半径 1 の円が A でどう形を変えるかを、移行 s で 0（元の形）から 1（写した形）まで動かして見ます。基底 e₁ = (1, 0)（赤）・e₂ = (0, 1)（青）の行き先が A の 1 列目と 2 列目です'
+}
+
+/**
+ * ⚙ の 2 つ目の補足（固有ベクトルと特異値の軸）。大きさで図が違う（LX6）: 3×3 は単位球と楕円体、
+ * 3×2 は固有ベクトルが無く空間の中の楕円、2×3 は固有ベクトルが無く床の楕円。大きさが無ければ 2×2
+ */
+export function linearAxesHint(size: readonly number[] | undefined): string {
+  const [r, c] = size && size.length === 2 ? size : [2, 2]
+  const eigen = '固有ベクトル（紫）は、写しても向きが変わらない向き（A v = λ v）。まっすぐ動かすと、その直線の上の点は直線の上だけを動きます。'
+  if (r === 3 && c === 3) return `${eigen}特異値の軸（橙）は単位球の上の直交する 3 本で、s = 1 で写した楕円体の半軸に重なります（長さが特異値）`
+  if (r === 3) return '特異値の軸（橙）は単位円の上の直交する 2 本で、s = 1 で空間の中の平面に写った楕円の長い軸と短い軸に重なります（長さが特異値）。正方でない行列には固有ベクトルがありません'
+  if (c === 3) return '特異値の軸（橙）は単位球の上の直交する向きで、s = 1 で床に写った楕円の長い軸と短い軸に重なります（長さが特異値。核の向きは 0 に潰れる）。正方でない行列には固有ベクトルがありません'
+  return `${eigen}特異値の軸（橙）は単位円の上の直交する 2 本で、s = 1 で写した楕円の長い軸と短い軸に重なります（長さが特異値）`
 }
 
 /**

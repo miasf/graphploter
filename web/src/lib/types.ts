@@ -724,8 +724,8 @@ export interface PlotItem extends PlotStyle {
   /** 最後の結果で、GPU の描き方を使えたか・使えない理由（計算エンジンが返したもの。保存しない） */
   gpuAvailable?: boolean
   gpuReason?: string
-  /** 線形写像の行（文書 14 の LX9）の最後の結果の鍵と行列の名前（⚙「動かし方」で回転として選べるか・選べない理由と、式の下の動かし方の文に使う。保存しない） */
-  linearTurn?: { keys: import('./linearKeys').Keys; label: string }
+  /** 線形写像の行（文書 14 の LX9）の最後の結果の鍵と行列の名前（⚙「動かし方」で回転として選べるか・選べない理由と、式の下の動かし方の文に使う。names は積・べきの因子の名前（写す順。LX7）。保存しない） */
+  linearTurn?: { keys: import('./linearKeys').Keys; label: string; names?: string[] }
   /** 入っているフォルダの番号（無ければフォルダの外）。同じフォルダの式は、一覧で続けて並ぶ */
   folder?: number
   /** 最後に描けたときのグラフの種類（例: "z = f(x, y)", "陰関数"） */
@@ -766,6 +766,11 @@ export interface PlotItem extends PlotStyle {
    * 行の種類は説明の文字列ではなくこれで決める。保存しない
    */
   linearLabel?: string
+  /**
+   * 線形写像の行の段（文書 14 の LX7）: k は今の段の数（移行のスライダーの右端）、names は積・べきの因子の名前（写す順。
+   * 「順に写す」を外していても入る。分けられない式なら空）。結果が来るたびに入れる。保存しない
+   */
+  linearStages?: { k: number; names: string[] }
   /**
    * 線形写像の行（文書 14 の LX2）の最後の結果の、まっすぐの道で潰れる s（計算エンジンの linear_collapse）と、止まった文の行列式の値
    * （「= 3」「≈ 0」。s が最後のときの動く 1 行に使う）。式の下の行列式の動く 1 行と、潰れる所の印・文に使う。保存しない
@@ -1249,6 +1254,8 @@ export interface LinearData {
   points: Float32Array
   /** 止まった文: [種類, 行列式と階数, 固有値, 特異値]（無い文は空） */
   texts: string[]
+  /** 積・べきの因子の名前（写す順。LX7。分けられなければ空。「順に写す」を外していても入る） */
+  stages: string[]
 }
 
 /** 軌跡の行（`\operatorname{locus}(M, t)`。文書 6 の L2）の、曲線のほかに描くもの。座標は表示中の 3 つの座標（2D は縦 0） */

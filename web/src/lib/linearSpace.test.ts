@@ -10,6 +10,7 @@ import {
   linearGroupShown,
   linearGroups,
   linearHiddenBits,
+  linearAxesHint,
   linearHint,
   linearPathReason,
   linearPathText,
@@ -18,7 +19,8 @@ import {
   linearOptional,
   parseKeys,
 } from './linearKeys.ts'
-import { collapseMarks, isFlipped, linearCollapseText, linearLine } from './linearText.ts'
+import { collapseMarks, isFlipped, linearCollapseText, linearDetValue, linearLine } from './linearText.ts'
+import { stagedRankDrop } from './linearCompose.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -98,6 +100,22 @@ check('2D の組', labels(roles2 | (1 << ROLE.mark), [2, 2]), ['固有ベクト�
 check('3D の組（F の字なし）', labels(roles3, [3, 3]), ['固有ベクトル', '特異値の軸（楕円の軸）'])
 check('2×3（固有ベクトルなし）', labels(roles3, [2, 3]), ['特異値の軸（楕円の軸）'])
 check('結果が無ければ全部', labels(undefined), ['固有ベクトル', '特異値の軸（楕円の軸）', 'F の字（向き）'])
+
+// 合成（LX7）との組み合わせ: 3×3 の積の段。鍵 K_1 = B = diag(1, 1, −2)、K_2 = AB（A は z 軸まわりの 90°）
+const staged3 = parseKeys([3, 2, 1, 0, 0, 0, 1, 0, 0, 0, -2, 0, -1, 0, 1, 0, 0, 0, 0, -2])!
+check('3×3 の段 s = 1（B だけ）', linearLine(staged3, 1, [1 / 3]), 's = 1.00: det = −2（体積 2 倍・裏返し）')
+check('3×3 の段 s = 2', linearLine(staged3, 2, [1 / 3], '= −2'), 's = 2.00: det = −2（体積 2 倍・裏返し）')
+check('3×3 の段の潰れる印', collapseMarks(staged3, [1 / 3]), [1 / 3])
+check('3×3 の段の行列式の値', linearDetValue(['', 'det(AB) = det A · det B = 1 × (−2) = −2 · 体積 2 倍 · 裏返す（鏡に映した形になる。裏返る前に 1 度潰れる） · 階数 3（単射・全射。逆行列がある）']), '= −2')
+check('3×3 の段は潰さない', stagedRankDrop(staged3), false)
+check('3×3 の段で潰す', stagedRankDrop(parseKeys([3, 2, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 0, 0, 0, 1, 0, 0, 0, 0])!), true)
+
+// ⚙ の固有ベクトルと特異値の軸の補足は大きさごと。3D の裏返せない理由は「体積 0」
+check('補足 3×3', linearAxesHint([3, 3]).includes('単位球の上の直交する 3 本で、s = 1 で写した楕円体の半軸'), true)
+check('補足 3×2 は固有ベクトルなし', linearAxesHint([3, 2]).startsWith('特異値の軸（橙）は単位円'), true)
+check('補足 2×3', linearAxesHint([2, 3]).includes('床に写った楕円'), true)
+check('補足 2×2 は今まで', linearAxesHint(undefined), linearAxesHint([2, 2]))
+check('3×3 の裏返せない理由', linearPathReason(diag(1, 1, -2), 'B'), 'det B = −2 ≤ 0: 回転だけでは裏返せない（det が正から負へ移るには、途中で体積 0 を通る）ので、まっすぐ動かします')
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('linearSpace: すべて成功')

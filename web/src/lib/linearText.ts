@@ -132,9 +132,13 @@ export function linearCollapseText(keys: Keys, collapse: readonly number[]): str
   return turnable ? `${text}（まっすぐ動かすため。動かし方を『回転として』にすると潰れません）` : text
 }
 
-/** 計算エンジンの止まった文（行列式と階数「det A = −1 · …」）から、行列式の値の部分（「= −1」「≈ 0」）を読む。読めなければ空 */
+/**
+ * 計算エンジンの止まった文（行列式と階数「det A = −1 · …」）から、行列式の値の部分（「= −1」「≈ 0」）を読む。読めなければ空。
+ * 段に分けた合成（LX7）の「det(AB) = det A · det B = 2 × 3 = 6」は、因子ごとの値の積の後ろの値
+ */
 export function linearDetValue(texts: readonly string[]): string {
-  return /^det .+? ([=≈] [^ （·]+)/.exec(texts[1] ?? '')?.[1] ?? ''
+  const t = texts[1] ?? ''
+  return (/^det\(.+?\) = det .+? = .+? ([=≈] [^ （·]+)/.exec(t) ?? /^det .+? ([=≈] [^ （·]+)/.exec(t))?.[1] ?? ''
 }
 
 // ---- 裏返りの色（D4） ----

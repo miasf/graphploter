@@ -8,8 +8,9 @@
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition, matrixShape } from './matrixEdit'
-  import { LINEAR_PLANES_GROUP, linearGroups, linearHint } from './linearKeys'
+  import { LINEAR_PLANES_GROUP, linearAxesHint, linearGroups, linearHint } from './linearKeys'
   import { linearGroupShown, linearOptional } from './linearKeys'
+  import { canStage, stagedOn, stageLabels, stageTicks } from './linearCompose'
   import { canTurn, linearPathReason } from './linearKeys'
   import { collapseMarks, linearCollapseText, linearLine } from './linearText'
   import { LINEAR_RANK_GROUP } from './linearKeys'
@@ -260,6 +261,8 @@
     onLinearHidden?: (bits: number, shown: boolean) => void
     /** 行列の定義の行（2×2）の「線形写像の図を足す」 */
     onLinearRow?: () => void
+    /** 線形写像の行の ⚙「順に写す」（文書 14 の LX7。積・べきの因子ごとに段に分ける。頼み直す） */
+    onLinearStaged?: (on: boolean) => void
     /** 線形写像の行の ⚙「動かし方」（文書 14 の LX9。計算し直さない） */
     onLinearPath?: (path: 'auto' | 'straight' | 'turn') => void
     /** 高さの色（文書 12 の IV3。⚙ の「高さの色」）を変える（無ければ今までの塗り方） */
@@ -485,6 +488,7 @@
     playingLinear = false,
     onLinearHidden,
     onLinearRow,
+    onLinearStaged,
     onLinearPath,
     onHeightColor,
     onLift,
@@ -2326,34 +2330,47 @@
     {/if}
     <!-- 図形の無い結果（3 次元の行列を 2D 表示で。LX6）ではスライダーを出さない（部品の役は図形のある結果にだけ来る） -->
     {#if isLinear && item.linearRoles !== undefined && onLinearMorph}
-      <!-- 線形写像の行の移行 s（文書 14 の LX1）: 部品を K(s) = (1 − s) I + s A で動かす。動かしても計算し直さない -->
+      <!-- 線形写像の行の移行 s（文書 14 の LX1）: 部品を K(s) = (1 − s) I + s A で動かす。動かしても計算し直さない。
+           合成（LX7）は段の数 k まで（AB は 0〜1 で B、1〜2 で A）。段の名前の行は、分けられる式ならいつも出す（「順に写す」で高さが変わらない） -->
+      {@const stageK = item.linearStages?.k ?? 1}
+      {@const stageNames = item.linearStages?.names ?? []}
       <!-- 行列式（LX2）の鍵（動かし方を入れたもの）と、移行の途中で潰れる s（回転として動かす段の分は除く） -->
       {@const detKeys = item.linearTurn ? { ...item.linearTurn.keys, path: item.linear?.path } : null}
       {@const detMarks = detKeys && item.linearDet ? collapseMarks(detKeys, item.linearDet.collapse) : []}
       <div class="integral-sweep">
-        <span class="sweep-name" title="0 で元の方眼・正方形・円、1 で A で写した形">移行 s</span>
+        <span class="sweep-name" title={stageK > 1 ? `0 で元の形、1 段ごとに因子を 1 つずつ写し、${stageK} で全部写した形` : '0 で元の方眼・正方形・円、1 で A で写した形'}>移行 s</span>
         <input
           type="range"
           min="0"
-          max="1"
+          max={stageK}
           step="0.005"
-          value={item.linear?.morph ?? 1}
-          aria-label="線形写像の移行 s（0 で元の形、1 で A で写した形）"
+          value={item.linear?.morph ?? stageK}
+          aria-label={stageK > 1 ? `線形写像の移行 s（0 で元の形、${stageK} で全部写した形）` : '線形写像の移行 s（0 で元の形、1 で A で写した形）'}
           oninput={(e) => onLinearMorph(e.currentTarget.valueAsNumber)}
         />
-        <span class="sweep-pct">{(item.linear?.morph ?? 1).toFixed(2)}</span>
+        <span class="sweep-pct">{(item.linear?.morph ?? stageK).toFixed(2)}</span>
         <button
           class="sweep-play"
           class:on={playingLinear}
           onclick={() => onPlayLinear?.()}
           aria-label={playingLinear ? '止める' : '移行を再生する'}
-          title={playingLinear ? '止める' : '0 から 1 まで動かす'}>{playingLinear ? '❚❚' : '▶'}</button
+          title={playingLinear ? '止める' : `0 から ${stageK} まで動かす`}>{playingLinear ? '❚❚' : '▶'}</button
         >
         {#if detMarks.length > 0}
           <!-- 途中で潰れる所の小さな印（LX2）: スライダーと同じ升に重ね、つまみの中心の位置（両端に、スライダーの外の余白 2px とつまみの半分の幅 8px を空ける）に置く。押せない -->
           <span class="collapse-marks" aria-hidden="true">
             {#each detMarks as c (c)}<span class="collapse-mark" style:left={`calc(10px + (100% - 20px) * ${c / (detKeys?.k ?? 1)})`}></span>{/each}
           </span>
+        {/if}
+        {#if canStage(stageNames)}
+          <div class="stage-names" aria-label="段（写す順）">
+            {#each stageTicks(stageK) as at (at)}
+              <span class="stage-tick" style:left={`calc(10px + (100% - 20px) * ${at})`}></span>
+            {/each}
+            {#each stageLabels(stageNames, stageK) as l, j (j)}
+              <span class="stage-name" style:left={`calc(10px + (100% - 20px) * ${l.at})`}>{l.name}</span>
+            {/each}
+          </div>
         {/if}
       </div>
       {#if detKeys && item.linearDet}
@@ -2893,7 +2910,12 @@
               <!-- 既定で出さない部品（文書 14 の LX3・D3）: 入れると図と式の下の文に足す。計算し直さない -->
               {#each linearOptional(item.linearRoles, item.linearTurn?.keys.size) as g (g.label)}
                 <label class="check">
-                  <input type="checkbox" checked={linearGroupShown(item.linear, g.bits)} onchange={(e) => onLinearHidden(g.bits, e.currentTarget.checked)} />
+                  <input
+                    type="checkbox"
+                    checked={linearGroupShown(item.linear, g.bits)}
+                    disabled={(item.linearStages?.k ?? 1) > 1}
+                    onchange={(e) => onLinearHidden(g.bits, e.currentTarget.checked)}
+                  />
                   {g.label}
                 </label>
               {/each}
@@ -2905,22 +2927,37 @@
                 </label>
               {/if}
               {#if (item.linearRoles ?? 0) & LINEAR_RANK_GROUP.bits}
-                <!-- 核と像（LX4）: 階数が落ちたときだけ。既定で出す -->
+                <!-- 核と像（LX4）: 階数が落ちたときだけ。既定で出す。段に分けている間（LX7）は部品を出さないので押せない
+                     （チェックは出したまま。「順に写す」の切り替えで出入りして、隣の位置がずれないように） -->
                 <label class="check" title="核（灰色の破線。この向きの線は 1 点に潰れる）と像（太線。潰れた先の直線）">
                   <input
                     type="checkbox"
                     checked={((item.linear?.hide ?? 0) & LINEAR_RANK_GROUP.bits) === 0}
+                    disabled={(item.linearStages?.k ?? 1) > 1}
                     onchange={(e) => onLinearHidden(LINEAR_RANK_GROUP.bits, e.currentTarget.checked)}
                   />
                   {LINEAR_RANK_GROUP.label}
                 </label>
               {/if}
+              <!-- 合成（文書 14 の LX7）: 積・べきの因子ごとに 1 段ずつ写す。因子が 1 つなら出さない -->
+              {#if onLinearStaged && canStage(item.linearStages?.names)}
+                <label class="check">
+                  <input type="checkbox" checked={stagedOn(item.linear)} onchange={(e) => onLinearStaged(e.currentTarget.checked)} />
+                  順に写す
+                </label>
+              {/if}
             </div>
             <p class="hint">{linearHint(item.linearTurn?.keys.size)}</p>
-            <p class="hint">
-              固有ベクトル（紫）は、写しても向きが変わらない向き（A v = λ v）。まっすぐ動かすと、その直線の上の点は直線の上だけを動きます。
-              特異値の軸（橙）は単位円の上の直交する 2 本で、s = 1 で写した楕円の長い軸と短い軸に重なります（長さが特異値）
-            </p>
+            <p class="hint">{linearAxesHint(item.linearTurn?.keys.size)}</p>
+            {#if canStage(item.linearStages?.names)}
+              <!-- 合成（LX7）: 「順に写す」の切り替えで出し入れしない（位置がずれないように）。分けられる式ならいつも出す。
+                   「動かし方」より上に置く（下に置くと、切り替えで出入りする選べない理由の文の分だけ動く） -->
+              <p class="hint">
+                順に写す: AB は先に B、次に A で写します（右の因子から 1 段ずつ。A⁻¹A は行って戻る）。
+                段に分けている間は、固有ベクトル・特異値の軸・核と像は出しません（全部掛けた行列のもので、途中の段とは合いません）。
+                合成を 1 つの行列として調べるには、「順に写す」を外します
+              </p>
+            {/if}
             {#if onLinearPath}
               <!-- 動かし方（文書 14 の LX9・D2）: 切り替えても計算し直さない。選べない理由は項目の後ろ（det が決めるので、押しても出入りしない） -->
               {@const turnable = item.linearTurn ? canTurn(item.linearTurn.keys) : true}
@@ -2941,7 +2978,7 @@
                 まっすぐ: 点が (1 − s) x + s A x とまっすぐ動き、固有ベクトルの直線が動きの間ずっと保たれますが、回転は途中で縮みます（180° は 1 点に潰れる）
               </p>
               {#if item.linearTurn && !turnable}
-                <p class="hint">{linearPathReason(item.linearTurn.keys, item.linearTurn.label)}</p>
+                <p class="hint">{linearPathReason(item.linearTurn.keys, item.linearTurn.label, item.linearTurn.names)}</p>
               {/if}
             {/if}
           {/if}
@@ -4423,6 +4460,31 @@
 </li>
 
 <style>
+  /* 線形写像の行の段の名前（文書 14 の LX7）: スライダーの下の段の真ん中に名前、境に目盛り。スライダーの列だけに置く */
+  .stage-names {
+    grid-column: 2;
+    position: relative;
+    height: 14px;
+    margin-top: -4px;
+  }
+  .stage-name {
+    position: absolute;
+    top: 0;
+    transform: translateX(-50%);
+    font: 11px var(--mono);
+    line-height: 14px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+  .stage-tick {
+    position: absolute;
+    top: 0;
+    width: 1px;
+    height: 6px;
+    /* 線の中心を境の位置に（潰れる所の印 .collapse-mark と同じ物差し） */
+    margin-left: -0.5px;
+    background: var(--muted);
+  }
   /* 線形写像の行の行列式（文書 14 の LX2）: 動く 1 行は折り返さない（長さが変わっても高さを変えない）。潰れる所の印はスライダーの升に重ねる */
   .linear-det {
     display: flex;
