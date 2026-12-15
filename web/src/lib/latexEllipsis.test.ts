@@ -1,7 +1,9 @@
 // 「…」の略記（計画 docs/plan-ellipsis.md = 文書 19）の EL0: 今の LaTeX → 計算エンジンの文字列の変換を固定する。
 // 1.2 章の「今の動き」のとおり、latex.ts は \cdots・\ldots・\dots などを `…` に変えて通すだけで、意味は計算エンジン側で決める。
-// EL1 で変える所（書き方の揺れ D1・\ddots・\vdots・循環小数の上線・連分数の括弧・q-ポッホハマー記号・素数の下付き・\substack）は、
+// 後のステップで変える所（循環小数の上線・連分数の括弧・q-ポッホハマー記号・素数の下付き・\substack）は、
 // 「今は誤り／今はこの文字列」を書いておき、変えたステップがここを直す（期待を新しくする）。
+// EL1 で直した所: 書き方の揺れ（D1）を全部 … に（\ddots・\dotsm・\dotso・\dotsi・\mathellipsis・⋯・⋱・点 3 つ）、
+// \cdot\cdots は \cdot の無い形と同じ文字列に。\vdots・\ldotp・\cdotp は今のまま誤り。
 // 実行: node --experimental-strip-types --no-warnings web/src/lib/latexEllipsis.test.ts
 import { latexToText } from './latex.ts'
 
@@ -37,9 +39,10 @@ const cases: [string, string][] = [
   [String.raw`1-1+1-1+\cdots`, '1-1+1-1+…'],
   [String.raw`1-\frac13+\frac15+\cdots`, '1-((1)/(3))+((1)/(5))+…'],
   [String.raw`1+\frac12+\cdots`, '1+((1)/(2))+…'],
-  // 積（点のすぐ前に \cdot が無い形は、点が積の項のように続く。EL1 で \cdot\cdots と同じに読めるようにする）
+  // 積（点のすぐ前に \cdot が無い形は、点が積の項のように続く。EL1 で \cdot\cdots も同じ文字列にした。計算エンジンは並べた積と読む）
   [String.raw`\frac21\cdot\frac23\cdot\frac43\cdots`, '((2)/(1))*((2)/(3))*((4)/(3))…'],
-  [String.raw`\frac21\cdot\frac23\cdot\frac43\cdot\cdots`, '((2)/(1))*((2)/(3))*((4)/(3))*…'],
+  [String.raw`\frac21\cdot\frac23\cdot\frac43\cdot\cdots`, '((2)/(1))*((2)/(3))*((4)/(3))…'],
+  [String.raw`1\cdot2\cdot3\cdots n`, '1*2*3…n'],
   [String.raw`\left(1-\frac{1}{2^2}\right)\left(1-\frac{1}{3^2}\right)\left(1-\frac{1}{4^2}\right)\cdots`, '(1-((1)/(2^(2))))(1-((1)/(3^(2))))(1-((1)/(4^(2))))…'],
   [String.raw`\cos\frac{x}{2}\cos\frac{x}{4}\cos\frac{x}{8}\cdots`, 'cos ((x)/(2)) cos ((x)/(4)) cos ((x)/(8))…'],
   // リスト
@@ -56,6 +59,8 @@ const cases: [string, string][] = [
   [String.raw`\sqrt{2+\sqrt{2+\cdots}}`, 'sqrt(2+ sqrt(2+…))'],
   [String.raw`\cos(\cos(\cos(\cdots)))`, 'cos ( cos ( cos (…)))'],
   [String.raw`x^{x^{x^{\cdots}}}`, 'x^(x^(x^(…)))'],
+  [String.raw`\cos\cos\cdots x`, 'cos cos …x'],
+  [String.raw`1+\cfrac{1}{1+\cfrac{1}{1+\ddots}}`, '1+((1)/(1+((1)/(1+…))))'],
   [String.raw`\sqrt{x+\sqrt{x+\cdots}}`, 'sqrt(x+ sqrt(x+…))'],
   // C 番号が進む入れ子
   [String.raw`\sqrt{1+2\sqrt{1+3\sqrt{1+\cdots}}}`, 'sqrt(1+2 sqrt(1+3 sqrt(1+…)))'],
@@ -71,26 +76,28 @@ const cases: [string, string][] = [
   [String.raw`0.1666\ldots`, '0.1666…'],
   [String.raw`0.999\ldots`, '0.999…'],
   [String.raw`3.14159\ldots`, '3.14159…'],
+  [String.raw`0.333...`, '0.333…'],
   [String.raw`0.\overline{142857}`, '0. conj(142857)'],
   // 引数の並び（EL1 で「引数の並びの … は使えません」と計算エンジンが言う）
   [String.raw`f(x_1,\ldots,x_n)`, 'f(x_1,…,x_(n))'],
-  // 書き方の揺れ: 今 … になるもの（D1）
-  [String.raw`1+\ldots+n`, '1+…+n'],
-  [String.raw`1+\dots+n`, '1+…+n'],
-  [String.raw`1+\dotsb+n`, '1+…+n'],
-  [String.raw`1+\dotsc+n`, '1+…+n'],
-  [String.raw`1+2+⋯+n`, '1+2+⋯+n'], // 貼り付けた U+22EF はそのまま計算エンジンへ（EL1 で … にする）
 ]
 for (const [latex, want] of cases) check(latex, latexToText(latex), want)
 
-// ---- 今は誤りのもの（EL1 で \ddots・\dotsm・\dotso・\dotsi・\mathellipsis は … になる。\vdots・\ldotp・\cdotp は今のまま誤り） ----
+// ---- 書き方の揺れ（D1）: 14 通りがどれも同じ文字列（EL1） ----
+for (const dots of [
+  String.raw`\cdots`, String.raw`\ldots`, String.raw`\dots`, String.raw`\dotsc`, String.raw`\dotsb`, String.raw`\dotsm`, String.raw`\dotso`,
+  String.raw`\dotsi`, String.raw`\ddots`, String.raw`\mathellipsis`, '...', '…', '⋯', '⋱',
+]) {
+  check(`D1 ${dots}`, message(`1+${dots}+n`) ?? latexToText(`1+${dots}+n`), '1+…+n')
+  check(`D1 リスト ${dots}`, latexToText(`[1,2,${dots},10]`), '[1,2,…,10]')
+}
+
+// ---- 今は誤りのもの（\vdots（縦）・\ldotp・\cdotp（点 1 つ）は D1 で今のまま誤り） ----
 for (const [latex, why] of [
-  [String.raw`1+\cfrac{1}{1+\ddots}`, '\\ddots はまだ使えません'],
   [String.raw`\vdots`, '\\vdots はまだ使えません'],
-  [String.raw`1+2+\mathellipsis+n`, '\\mathellipsis はまだ使えません'],
-  [String.raw`1+2+\dotsm+n`, '\\dotsm はまだ使えません'],
-  [String.raw`1+2+\dotso+n`, '\\dotso はまだ使えません'],
-  [String.raw`1+2+\dotsi+n`, '\\dotsi はまだ使えません'],
+  [String.raw`1+\vdots+n`, '\\vdots はまだ使えません'],
+  [String.raw`1\ldotp2`, '\\ldotp はまだ使えません'],
+  [String.raw`1\cdotp2`, '\\cdotp はまだ使えません'],
   // Π の拡充: 素数・\substack・q-ポッホハマー記号・下の端の無い条件（EL14・EL16 で書けるようにする）
   [String.raw`\prod_{p\ \text{素数}}\frac{1}{1-p^{-2}}`, 'Π の下に'],
   [String.raw`\prod_{p}\frac{1}{1-p^{-2}}`, 'Π の下に'],

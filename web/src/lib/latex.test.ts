@@ -367,6 +367,21 @@ const cases: [string, string][] = [
 ]
 for (const [input, want] of cases) check(input, latexToText(input), want)
 
+// 点の書き方の揺れ（文書 19 の EL1・D1）: 14 通りがどれも同じ …。\cdot\cdots は \cdot の無い形と同じ（細かい所は latexEllipsis.test.ts）
+for (const dots of [
+  String.raw`\cdots`, String.raw`\ldots`, String.raw`\dots`, String.raw`\dotsc`, String.raw`\dotsb`, String.raw`\dotsm`, String.raw`\dotso`,
+  String.raw`\dotsi`, String.raw`\ddots`, String.raw`\mathellipsis`, '...', '…', '⋯', '⋱',
+]) {
+  let got: string
+  try {
+    got = latexToText(String.raw`1+2+${dots}+n`)
+  } catch (e) {
+    got = (e as Error).message
+  }
+  check(`D1 ${dots}`, got, '1+2+…+n')
+}
+check('D1 \\cdot\\cdots', latexToText(String.raw`1\cdot2\cdot\cdots\cdot n`), latexToText(String.raw`1\cdot2\cdots\cdot n`))
+
 // 変換できないものはエラーになる
 // 数字でない添字 x_{a} は、計算エンジンへ x_(a) の形で渡す（行列の成分・数列の項。M6・M10）
 for (const input of ['2_{1}', '\\frac{1}']) {

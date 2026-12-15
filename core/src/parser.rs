@@ -889,7 +889,8 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
 
         // 数値
         if c.is_ascii_digit() || (c == '.' && chars.get(i + 1).is_some_and(|d| d.is_ascii_digit())) {
-            while i < chars.len() && (chars[i].is_ascii_digit() || chars[i] == '.') {
+            // 小数点は、点 3 つの … の始まりでないものだけ（0.333... は 0.333 と …）
+            while i < chars.len() && (chars[i].is_ascii_digit() || (chars[i] == '.' && chars.get(i + 1) != Some(&'.'))) {
                 i += 1;
             }
             let s: String = chars[start..i].iter().collect();
@@ -1020,7 +1021,8 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             '*' | '·' => Tok::Star,
             '×' => Tok::Cross,
             '∘' => Tok::Compose,
-            '…' => Tok::Ellipsis,
+            // 貼り付けた ⋯（U+22EF）・⋱（U+22F1）も同じ …（文書 19 の D1）
+            '…' | '⋯' | '⋱' => Tok::Ellipsis,
             '∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∩' | '∪' | '∖' | '△' | '∈' | '∉' | '∋' | '≠' | '⊤' | '⊥' | '∅' | 'ℝ'
             | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' | '∂' => Tok::Sym(c),
             // 記号の関係 x ∼ y・x ≼ y（LaTeX の \sim・\preceq・\prec・\succeq・\succ。文書 13 の RL1）
@@ -1179,7 +1181,8 @@ impl Parser<'_> {
                 // 関係の名前（x R y の R）の前では、掛け算にせず項を終える（文書 13 の RL1）
                 Tok::Var(n) if self.rels.contains(n) => return Ok(lhs),
                 // 次に値が始まるなら暗黙の掛け算
-                Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Func(_) | Tok::LParen | Tok::LBracket | Tok::Op(_) | Tok::LMat => {
+                // … も値の始まり（並べた積 `((4)/(3))…`・`…x`。文書 19 の EL1）
+                Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Func(_) | Tok::LParen | Tok::LBracket | Tok::Op(_) | Tok::LMat | Tok::Ellipsis => {
                     BinOp::Mul
                 }
                 _ => return Ok(lhs),
@@ -1265,20 +1268,14 @@ impl Parser<'_> {
             Tok::Op(name) => self.op(name, t.pos),
             Tok::LMat => self.matrix(t.pos),
             Tok::Const(c) => Ok(Expr::Const(c)),
+            // 「…」の略記（文書 19）。どこでも項として読み、意味は式を読んだ後の `ellipsis::resolve` が置き場所で決める
+            // （リストの要素 `[1, 2, …, 10]` は今までどおり展開の段が等差に並べる）
+            Tok::Ellipsis => Ok(Expr::Op { op: "ellipsis".into(), args: Vec::new() }),
             Tok::LBracket => {
-                // 要素の代わりに … を書ける（等差の並びの省略。展開の段で並べる）
-                let item = |p: &mut Self| -> Result<Expr, ParseError> {
-                    if *p.peek() == Tok::Ellipsis {
-                        p.next();
-                        Ok(Expr::Op { op: "ellipsis".into(), args: Vec::new() })
-                    } else {
-                        p.expr()
-                    }
-                };
-                let mut items = vec![item(self)?];
+                let mut items = vec![self.expr()?];
                 while *self.peek() == Tok::Comma {
                     self.next();
-                    items.push(item(self)?);
+                    items.push(self.expr()?);
                 }
                 self.expect(Tok::RBracket, "閉じ括弧 ']'")?;
                 Ok(Expr::List(items))
@@ -1852,6 +1849,13 @@ impl Parser<'_> {
             // sin 2t = sin(2t)、sin 2πx = sin(2πx)、cos 3x^2 = cos(3x^2)）。LaTeX の \sin2t がこの形で届く。
             // 前は sin(2)·t と読み、三葉結び目 (sin t + 2 sin 2t, …) が直線に、ローマ曲面が別の形になっていた
             let mut arg = self.power()?;
+            // cos cos ⋯ x: … のすぐ後ろの項は … と並べた積（入れ子の種。文書 19 の 2.2）
+            if matches!(&arg, Expr::Op { op, args } if op == "ellipsis" && args.is_empty())
+                && matches!(self.peek(), Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::LParen)
+            {
+                let seed = self.power()?;
+                arg = Expr::Bin(BinOp::Mul, Box::new(arg), Box::new(seed));
+            }
             if matches!(arg, Expr::Num(_)) {
                 while matches!(self.peek(), Tok::Const(_)) {
                     let c = self.power()?;
@@ -1928,7 +1932,17 @@ pub fn parse(src: &str) -> Result<Expr, ParseError> {
 
 /// 定義された関数の名前 `names` を知った上で、文字列を構文木に変換する（`f(x)` を呼び出しとして読む）
 pub fn parse_with(src: &str, names: &[String]) -> Result<Expr, ParseError> {
+    let (e, dots) = parse_raw_with(src, names)?;
+    if dots.is_empty() {
+        return Ok(e);
+    }
+    resolve_ellipsis(e, &dots)
+}
+
+/// [`parse_with`] の、… を読み分ける前の構文木と、… の字句の位置
+fn parse_raw_with(src: &str, names: &[String]) -> Result<(Expr, Vec<usize>), ParseError> {
     let toks = tokenize(src)?;
+    let dots = ellipsis_positions(src, &toks)?;
     let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
@@ -1937,7 +1951,37 @@ pub fn parse_with(src: &str, names: &[String]) -> Result<Expr, ParseError> {
     if *p.peek() != Tok::Eof {
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
-    Ok(e)
+    Ok((e, dots))
+}
+
+/// … を読み分ける前の構文木（`ellipsis.rs` のテスト用）
+#[cfg(test)]
+pub(crate) fn parse_raw(src: &str) -> Result<Expr, ParseError> {
+    parse_raw_with(src, &[]).map(|r| r.0)
+}
+
+/// 字句の … の位置（文字単位。左から）。小数のすぐ後ろの …（循環小数 `0.333…`。文書 19 の EL7 で読む）はここで誤りにする
+fn ellipsis_positions(src: &str, toks: &[Token]) -> Result<Vec<usize>, ParseError> {
+    let chars: Vec<char> = src.chars().collect();
+    let mut out = Vec::new();
+    for (k, t) in toks.iter().enumerate() {
+        if t.tok != Tok::Ellipsis {
+            continue;
+        }
+        if let Some(Token { tok: Tok::Num(_), pos }) = k.checked_sub(1).map(|j| &toks[j]) {
+            let digits = chars.get(*pos..t.pos).unwrap_or(&[]);
+            if digits.contains(&'.') && digits.iter().all(|c| c.is_ascii_digit() || *c == '.') {
+                return err(crate::ellipsis::DECIMAL_NOT_YET, t.pos);
+            }
+        }
+        out.push(t.pos);
+    }
+    Ok(out)
+}
+
+/// 式の中の … を読み分けて書き直す（[`crate::ellipsis::resolve`]）。誤りの位置は、その … の字句の位置
+fn resolve_ellipsis(e: Expr, dots: &[usize]) -> Result<Expr, ParseError> {
+    crate::ellipsis::resolve(e).map_err(|r| ParseError { message: r.message, pos: dots.get(r.at).or(dots.first()).copied().unwrap_or(0) })
 }
 
 /// 連立の式を解析する。括弧の外の `,` で行に分け、行ごとに関係の連鎖 `a ∘ b ∘ c …` を読む
@@ -1954,6 +1998,7 @@ pub fn parse_system(src: &str) -> Result<Vec<Chain>, ParseError> {
 /// 定義された関数の名前 `names` を知った上で、連立の式を解析する（[`parse_system`]）
 pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, ParseError> {
     let toks = tokenize(src)?;
+    let dots = ellipsis_positions(src, &toks)?;
     let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
@@ -1976,10 +2021,26 @@ pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, Pars
             Tok::Comma => {
                 p.next();
             }
-            Tok::Eof => return Ok(out),
+            Tok::Eof => break,
             _ => return err("ここで式が終わるはずです（余分な文字があります）", p.pos()),
         }
     }
+    if dots.is_empty() {
+        return Ok(out);
+    }
+    // … は式ごとに読み分ける。誤りの位置を合わせるため、式ごとの … の数だけ位置を進める
+    let mut rest: &[usize] = &dots;
+    for chain in &mut out {
+        for e in &mut chain.exprs {
+            let n = crate::ellipsis::count(e);
+            let (mine, after) = rest.split_at(n.min(rest.len()));
+            rest = after;
+            if n > 0 {
+                *e = resolve_ellipsis(std::mem::replace(e, Expr::Num(0.0)), mine)?;
+            }
+        }
+    }
+    Ok(out)
 }
 
 // ---------------------------------------------------------------------------

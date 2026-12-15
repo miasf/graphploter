@@ -985,6 +985,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const dimensionAvailable = r.dimension_available
     const dimension = Array.from(r.dimension())
     const dimensionNote = r.dimension_note
+    const reading = r.ellipsis_reading
     const geodesic = r.take_geodesic()
     const geodesicVars = r.geodesic_vars
     const target = g.take_target()
@@ -1235,6 +1236,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(dimensionAvailable ? { dimensionAvailable } : {}),
       ...(dimension.length > 0 ? { dimension } : {}),
       ...(dimensionNote ? { dimensionNote } : {}),
+      // 「…」の略記の読み方の文（文書 19 の D7）
+      ...(reading ? { reading } : {}),
       ...(ifsShadeOf.has(itemId) ? { ifsShade: ifsShadeOf.get(itemId)!.slice() } : {}),
       ...originOf(g),
       ...(geodesic.length > 0 ? { geodesic } : {}),
