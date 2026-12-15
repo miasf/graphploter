@@ -2470,7 +2470,12 @@ npm run dev      # Rust のビルド → 開発用サーバーの起動
     $\frac{\prod\Gamma(a+\beta_j)}{\prod\Gamma(a+\alpha_i)}$ を作り、ずらすと重なる因数は打ち消し、相補の公式 $\Gamma(x)\Gamma(1-x) = \frac{\pi}{\sin\pi x}$ を使う:
     `\prod_{k=1}^{\infty}\frac{4k^2}{4k^2-1}` → $\frac{\pi}{2}$、`\prod_{k=2}^{\infty}\left(1-\frac{1}{k^2}\right)` → $\frac12$、`\prod_{k=2}^{\infty}\frac{k^3-1}{k^3+1}` → $\frac23$、
     `\prod_{k=1}^{\infty}\left(1-\frac{1}{9k^2}\right)` → $\frac{3\sqrt3}{2\pi}$。項が 1 に近づかない・$1 \pm \frac{c}{k}$ の形は「存在しません（発散します）」。
-    $\prod(1 + \frac{1}{k^2})$ のように因数が消えずに残るものは、まだ出さない）・入れ子の根号（$\sqrt{5+2\sqrt6} = \sqrt2+\sqrt3$）と根号がいくつもある分母の有理化。
+    消えずに残る 2 次の因数は根の組にして相補の公式で $\sin$・$\sinh$・$\cosh$ に（`\prod_{k=1}^{\infty}\left(1+\frac{1}{k^2}\right)` → $\frac{\sinh\pi}{\pi}$、
+    `\prod_{k=1}^{\infty}\left(1+\frac{1}{k^3}\right)` → $\frac{\cosh\frac{\sqrt3\pi}{2}}{\pi}$。$k$ の係数が整数でない 2 次の因数と 3 次以上の因数は、まだ出さない）。
+    項が有理関数でないものは 3 つの形: 指数の形 $\prod c^{f(k)} = c^{\sum f(k)}$（`\prod_{k=1}^{\infty}e^{1/k^2}` → $e^{\pi^2/6}$）、
+    2 倍の打ち消し（`\prod_{k=1}^{\infty}\cos\frac{\pi}{2^{k+1}}` → $\frac{2}{\pi}$、`\prod_{k=0}^{\infty}\left(1+2^{-2^k}\right)` → 2）、
+    スライダーの入る `\prod_{k=1}^{\infty}\left(1-\frac{a^2}{k^2}\right)` は、その値での $\frac{\sin\pi a}{\pi a}$（値を入れてから 2 次の因数と同じ道で）。
+    $\prod(1-2^{-k})$ のように閉じた形の無いものは数値だけ）・入れ子の根号（$\sqrt{5+2\sqrt6} = \sqrt2+\sqrt3$）と根号がいくつもある分母の有理化。
     積分（`\int_0^{\infty}e^{-x^2}dx` → $\frac{\sqrt\pi}{2}$、`\int_0^{2\pi}\frac{dx}{2+\cos x}` → $\frac{2\sqrt3\,\pi}{3}$。区間の中の特異点は分けて極限で、発散すれば「存在しません」）と、
     不定積分（`\int x^2e^x\,dx` → $(x^2-2x+2)e^x + C$。微分して戻ることを確かめてから出す。「行に追加」で原始関数を描ける）。
     常微分方程式の一般解・特殊解（`y'=2xy` → $y = C_1e^{x^2}$、`y''+y=\sin x` → $y = C_1\cos x + C_2\sin x - \frac{x\cos x}{2}$。2 階以上は定数係数・オイラー型・連立。

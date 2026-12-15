@@ -605,10 +605,10 @@ fn el12_closed_form_of_ellipsis_product() {
 // ---------------------------------------------------------------- EL13: ∞ の積の厳密値の広げ
 
 #[test]
-#[ignore = "文書 19 の EL13"]
 fn el13_second_degree_factors() {
     let src = "@prod(k,1,∞) (1+((1)/(k^(2))))";
-    assert_eq!(latex(src), r"\frac{\sinh{\pi}}{\pi}");
+    // 関数の引数の括弧は今の書き方（`\sinh\left(\pi\right)`）
+    assert_eq!(latex(src), r"\frac{\sinh\left(\pi\right)}{\pi}");
     near(src, 3.676077910374978, 1e-12);
     let src = "@prod(k,1,∞) (1+((1)/(k^(3))))";
     near(src, 2.428189792098870, 1e-12);
@@ -619,18 +619,19 @@ fn el13_second_degree_factors() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL13"]
 fn el13_parameter_in_the_product() {
     // Π_{k≥1}(1 − a²/k²) = sin(πa)/(πa)（a はスライダー）
     let params: Params = [("a".to_string(), num_complex::Complex64::new(0.3, 0.0))].into_iter().collect();
     let _d = expand::install(expand::Defs::parse("", &params));
     let r = evaluate("@prod(k,1,∞) (1-((a^(2))/(k^(2))))", &params);
     assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
-    assert!(r.latex.contains(r"\sin"), "{}", r.latex);
+    // スライダーは値（3/10）が入るので、sin(3π/10) = (1 + √5)/4 まで進んだ今の書き方になる（文字のまま sin(πa)/(πa) は
+    // `infinite_product.rs` の parameter_in_the_product。sin が残る値 a = 0.37 もそこ）
+    assert_eq!(r.latex, r"\frac{5}{6\pi}+\frac{5\sqrt{5}}{6\pi}");
+    assert!((r.approx.unwrap().0 - 0.8583936913341398).abs() < 1e-14, "{:?}", r.approx);
 }
 
 #[test]
-#[ignore = "文書 19 の EL13"]
 fn el13_exponent_forms_and_halving() {
     assert_eq!(latex("@prod(k,1,∞) e^(1/k^(2))"), r"e^{\frac{\pi^{2}}{6}}");
     // 今は推定（？）の 3 つが「=」になる

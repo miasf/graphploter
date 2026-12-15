@@ -49,10 +49,89 @@ fn telescoping_products() {
     assert_eq!(latex("@prod(k,2,∞) ((k^3-1)/(k^3+1))"), r"\frac{2}{3}");
     // 相補の公式 Γ(x)Γ(1 − x) = π/sin πx: Π(1 − 1/(9k²)) = sin(π/3)/(π/3)
     assert_eq!(latex("@prod(k,1,∞) (1-1/(9k^2))"), r"\frac{3\sqrt{3}}{2\pi}");
-    // 消えない 2 次の因数（Π(1 + 1/k²) = sinh π / π）はまだ出さない（数値は出る）
-    assert!(matches!(exact("@prod(k,1,∞) (1+1/k^2)").0, Outcome::NotFound(_)));
+    // 消えない 2 次の因数（Π(1 + 1/k²) = sinh π / π）は根の組の相補の公式で（文書 19 の EL13。下の second_degree_factors）
+    assert_eq!(latex("@prod(k,1,∞) (1+1/k^2)"), r"\frac{\sinh\left(\pi\right)}{\pi}");
     let v = value("@prod(k,1,∞) (1+1/k^2)").unwrap();
     assert!((v - std::f64::consts::PI.sinh() / std::f64::consts::PI).abs() < 1e-12, "{v}");
+}
+
+/// 厳密値と数値の両方（`exact::evaluate` は数値の道と照らし合わせてから出す）
+fn both(src: &str, want_latex: &str, want: f64) {
+    assert_eq!(latex(src), want_latex, "{src}");
+    let v = value(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+    assert!((v - want).abs() < 1e-12 * want.abs().max(1.0), "{src}: {v}（正解 {want}）");
+}
+
+#[test]
+fn second_degree_factors() {
+    // 文書 19 の EL13（D25 の 1）: 既約な 2 次の因数 (k + h)² − Q を根の組 Γ(n + δ)Γ(n − δ) にして相補の公式へ。正解は mpmath
+    // Q < 0（根が複素数）は sinh・cosh: Γ(1 + i)Γ(1 − i) = π/sinh π
+    both("@prod(k,1,∞) (1+1/k^3)", r"\frac{\cosh\left(\frac{\sqrt{3}\pi}{2}\right)}{\pi}", 2.428189792098870);
+    both("@prod(k,1,∞) (1+1/(4k^2))", r"\frac{2\sinh\left(\frac{\pi}{2}\right)}{\pi}", 1.465052383336635);
+    both("@prod(k,1,∞) ((k^2+1)/(k^2+4))", r"\frac{2\sinh\left(\pi\right)}{\sinh\left(2\pi\right)}", 0.08626673833405441);
+    // 半整数の中心（k² + k + 1 = (k + 1/2)² + 3/4）は π/cosh
+    both("@prod(k,0,∞) (1+1/(k^2+k+1))", r"\frac{\cosh\left(\frac{\sqrt{7}\pi}{2}\right)}{\cosh\left(\frac{\sqrt{3}\pi}{2}\right)}", 4.183544651403315);
+    // Q > 0（根が無理数）は sin
+    both("@prod(k,2,∞) (1-2/k^2)", r"-\frac{\sqrt{2}\sin\left(\sqrt{2}\pi\right)}{2\pi}", 0.21695429437747637);
+    // 下端が中心より下（ずらしは割り算の側）
+    let v = 9.368765849148098;
+    let src = "@prod(k,-2,∞) (1+1/(k^2+1))";
+    assert!(matches!(exact(src).0, Outcome::Found(_)), "{:?}", exact(src).0);
+    assert!((value(src).unwrap() - v).abs() < 1e-11);
+    let src = "@prod(k,-2,∞) (1+1/(k^2+k+1))";
+    assert!(matches!(exact(src).0, Outcome::Found(_)), "{:?}", exact(src).0);
+    assert!((value(src).unwrap() - 11.15611907040884).abs() < 1e-11);
+    // 根の組が相補の形にならない（k の係数が整数でない）・3 次以上の既約な因数は、今のまま見つからない
+    assert!(matches!(exact("@prod(k,1,∞) (1+1/(k^2+k/2+1))").0, Outcome::NotFound(_)));
+    assert!(matches!(exact("@prod(k,1,∞) (1+1/k^4)").0, Outcome::NotFound(_)));
+}
+
+#[test]
+fn parameter_in_the_product() {
+    // 文書 19 の EL13（D25 の 2）: 文字 c の入る Π_{k≥a}(1 − c²/(k + β)²)。スライダーの行は値が入るので上の道で、
+    // 文字のまま残るのは極限・座標の中（照らし合わせの相手は EL11 の後）。ここは厳密値の道を直接呼ぶ
+    use graph_core::exact::num::Int;
+    use graph_core::exact::term::{add, mul, pow, Term};
+    let c = Term::Sym("c".into());
+    let k = || Term::Sym("k".into());
+    let st = graph_core::exact::latex::Style { decimal: false, input: false };
+    let form = |shift: Term| add(vec![Term::one(), mul(vec![Term::int(-1), pow(c.clone(), Term::int(2)), pow(add(vec![k(), shift]), Term::int(-2))])]);
+    let t = graph_core::exact::infinite_prod::infinite_prod(&form(Term::zero()), "k", &Int::from(1)).unwrap();
+    assert_eq!(graph_core::exact::latex::to_latex(&t, &st), r"\frac{\sin\left(\pi c\right)}{\pi c}");
+    // β = 1/2 は cos
+    let t = graph_core::exact::infinite_prod::infinite_prod(&form(Term::rat(1, 2)), "k", &Int::from(0)).unwrap();
+    assert_eq!(graph_core::exact::latex::to_latex(&t, &st), r"\cos\left(\pi c\right)");
+    // 下端 2: sin(πc)/(πc(1 − c²))
+    let t = graph_core::exact::infinite_prod::infinite_prod(&form(Term::zero()), "k", &Int::from(2)).unwrap();
+    let v = graph_core::exact::ball::value(&graph_core::exact::diff::subst(&t, "c", &Term::rat(37, 100)), 64).unwrap().to_f64();
+    assert!((v.0 - 0.9147741185798378).abs() < 1e-14 && v.1 == 0.0, "{v:?}");
+    // 分母が 0 になる k（β = −1 で k = 1）
+    assert!(graph_core::exact::infinite_prod::infinite_prod(&form(Term::int(-1)), "k", &Int::from(1)).is_err());
+    // スライダー a = 0.37: Γ(1 + a)Γ(1 − a) の相補の公式で sin
+    let params: Params = [("a".to_string(), num_complex::Complex64::new(0.37, 0.0))].into_iter().collect();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    let r = evaluate("@prod(k,1,∞) (1-a^2/k^2)", &params);
+    assert!(matches!(r.outcome, Outcome::Found(_)), "{:?}", r.outcome);
+    assert_eq!(r.latex, r"\frac{100\sin\left(\frac{63\pi}{100}\right)}{37\pi}");
+    assert!((r.approx.unwrap().0 - 0.7895415417462580).abs() < 1e-14);
+}
+
+#[test]
+fn exponent_forms_and_halving() {
+    // 文書 19 の EL13（D25 の 3・4）
+    // 指数の形 Π c^{f(k)} = c^{Σf(k)}
+    assert_eq!(latex("@prod(k,1,∞) e^(1/k^3)"), r"e^{\zeta(3)}");
+    assert_eq!(latex("@prod(k,1,∞) (1+1/k^2)e^(1/k^2)"), r"\frac{e^{\frac{\pi^{2}}{6}}\sinh\left(\pi\right)}{\pi}");
+    // 指数の和が発散すれば積も発散。ほかの因子と組で別々に発散するもの（Π(1 + 1/k)e^{−1/k} = e^{−γ}）は見つからない
+    assert!(matches!(exact("@prod(k,1,∞) 2^(1/k)").0, Outcome::NotExist(_)));
+    assert!(matches!(exact("@prod(k,1,∞) (1+1/k)e^(-1/k)").0, Outcome::NotFound(_)));
+    // 2 倍の打ち消し: Π_{k≥a} cos(c/2^k) = sin(c/2^{a−1})/(c/2^{a−1})、Π_{k≥a}(1 + y^{2^k}) = 1/(1 − y^{2^a})
+    assert_eq!(latex("@prod(k,1,∞) cos(1/2^k)"), r"\sin 1");
+    both("@prod(k,3,∞) cos(pi/2^k)", r"\frac{2\sqrt{2}}{\pi}", 0.9003163161571061);
+    both("@prod(k,1,∞) (1+(1/3)^(2^k))", r"\frac{9}{8}", 1.125);
+    both("@prod(k,0,∞) (1+(-1/2)^(2^k))", r"\frac{2}{3}", 2.0 / 3.0);
+    // 閉じた形の無い積は見つからないまま
+    assert!(matches!(exact("@prod(k,1,∞) (1-2^(-k))").0, Outcome::NotFound(_)));
 }
 
 #[test]
