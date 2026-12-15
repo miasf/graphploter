@@ -148,8 +148,11 @@ function turnText(t: ArrayLike<number>, n: 2 | 3): string {
   return `回転 ${deg}°（軸 (${axis}) の周り）と伸び縮み ${stretch}`
 }
 
-/** 式の下の止まった文に足す「動かし方: 回転として（回転 90° と伸び縮み 1, 1。自動）」「動かし方: まっすぐ」。段ごとに違えば「1 段目 …、2 段目 …」 */
-export function linearPathText(keys: Keys): string {
+/**
+ * 式の下の止まった文に足す「動かし方: 回転として（回転 90° と伸び縮み 1, 1。自動）」「動かし方: まっすぐ」。段ごとに違えば「1 段目 …、2 段目 …」。
+ * names（写す順の因子の名前。LX7 の linear_stages）が段の数と同じなら、段の番号の代わりに名前で「B 回転として（…）、A まっすぐ」
+ */
+export function linearPathText(keys: Keys, names?: readonly string[]): string {
   const auto = (keys.path ?? 'auto') === 'auto'
   const one = (j: number) => {
     const t = turnOf(keys, j)
@@ -158,15 +161,21 @@ export function linearPathText(keys: Keys): string {
   }
   const stages = Array.from({ length: keys.k }, (_, j) => one(j))
   if (stages.every((v) => v === stages[0])) return `動かし方: ${stages[0]}`
-  return `動かし方: ${stages.map((v, j) => `${j + 1} 段目 ${v}`).join('、')}`
+  const named = !!names && names.length === keys.k
+  return `動かし方: ${stages.map((v, j) => `${named ? names[j] : `${j + 1} 段目`} ${v}`).join('、')}`
 }
 
 /**
  * ⚙「回転として」を選べないときの理由（回転として動かせる段があれば空）。label は行列の名前（「A」）。
- * det < 0: 回転だけでは裏返せない。det = 0（と 0 に近い正の値）: 回転の向きが 1 つに決まらない
+ * det < 0: 回転だけでは裏返せない。det = 0（と 0 に近い正の値）: 回転の向きが 1 つに決まらない。
+ * 段が 2 つ以上（合成。LX7）なら、全部掛けた行列ではなく段ごとの話（どの段の因子も det ≤ 0）。names は写す順の因子の名前
  */
-export function linearPathReason(keys: Keys, label = 'A'): string {
+export function linearPathReason(keys: Keys, label = 'A', names?: readonly string[]): string {
   if (canTurn(keys)) return ''
+  if (keys.k > 1) {
+    const list = names && names.length === keys.k ? `（${names.join('、')}）` : ''
+    return `どの段の因子${list}も det ≤ 0（裏返すか潰す）なので、回転として動かせる段がありません。まっすぐ動かします`
+  }
   const d = det3(keyOf(keys, keys.k))
   if (d < 0) return `det ${label} = ${sig6(d)} ≤ 0: 回転だけでは裏返せない（det が正から負へ移るには、途中で面積 0 を通る）ので、まっすぐ動かします`
   return `det ${label} ${d === 0 ? '=' : '≈'} 0: 潰す行列なので、回転の向きが 1 つに決まりません。まっすぐ動かします`

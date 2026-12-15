@@ -579,6 +579,10 @@ impl MeshResult {
     pub fn linear_texts(&self) -> String {
         self.linear.as_ref().map_or(String::new(), |l| l.texts.clone())
     }
+    /// 同じく、積・べきの因子の名前（写す順。\n 区切り。分けられなければ空。文書 14 の LX7）。「順に写す」を外していても返す
+    pub fn linear_stages(&self) -> String {
+        self.linear.as_ref().map_or(String::new(), |l| l.stages.clone())
+    }
     /// 画素ごとの値の画像（文書 4 の B0）の [種類, w, h, x0, x1, y0, y1, channels]。種類は 0 分類・1 値・2 筋。無ければ空
     pub fn raster_info(&self) -> Vec<f64> {
         self.raster.as_ref().map_or(Vec::new(), |r| r.info())
@@ -5623,18 +5627,31 @@ struct LinearOut {
     index: Vec<u32>,
     points: Vec<f32>,
     texts: String,
+    /// 積・べきの因子の名前（写す順。\n 区切り。LX7）
+    stages: String,
 }
 
 /// 線形写像の行（文書 14 の LX1）: 本体のメッシュは空で、部品（動かす前の位置）と鍵を返す。画面が $K(s)$ を掛けて動かす（2.2）
 fn linear_built(map: &linear_map::LinearMap, step: f64, ctx: &Ctx) -> Built {
     let a = linear_map::analyze(&linear_map::product(map));
     let parts = linear_map::parts(map, &a, ctx.dom, step, ctx.flat);
+    // 段が 2 つ以上（合成。LX7）なら、固有・特異値・核と像の部品と文は出さず、行列式を因子ごとの積で書く
+    let parts = linear_map::staged_parts(map, parts);
     let (index, points) = linear_map::pack_parts(&parts);
-    let t = linear_map::texts(map, &a);
+    let mut t = linear_map::texts(map, &a);
+    linear_map::staged_texts(map, &a, &mut t);
     let texts = [t.kind, t.det_rank, t.eigen, t.singular].join("\n");
     let kind = equation::Plot::Linear { map: Box::new(map.clone()), step }.kind_label();
     let kind = if ctx.flat { kind } else { format!("{kind}（縦 0 の平面）") };
-    let out = LinearOut { keys: linear_map::flat_keys(map), collapse: a.collapse.clone(), turns: linear_map::flat_turns(map), index, points, texts };
+    let out = LinearOut {
+        keys: linear_map::flat_keys(map),
+        collapse: linear_map::collapse_for(map, &a),
+        turns: linear_map::flat_turns(map),
+        index,
+        points,
+        texts,
+        stages: map.stages.join("\n"),
+    };
     Built { curve: true, kind, linear: Some(Box::new(out)), ..Default::default() }
 }
 
