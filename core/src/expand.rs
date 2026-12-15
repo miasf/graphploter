@@ -2162,6 +2162,8 @@ impl<'a> Expander<'a> {
             Expr::Op { op, .. } if op == crate::parser::PLIM_PAIR => return Err("内部エラー: → の左が式の極限の形".into()),
             // 展開した点ごとの極限の節（もう一度展開されたとき）は、そのまま
             Expr::Binder { op, .. } if op == crate::pointwise::OP || op == crate::pointwise::OP_MULTI => Val::S(e.clone()),
+            // ∃・∀ を消した範囲の最小の節（crate::sweep::OP。中身は展開済み）も、そのまま（文書 13 の RL3）
+            Expr::Binder { op, .. } if op == crate::sweep::OP => Val::S(e.clone()),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min" | "sup" | "inf") => {
                 Val::S(self.extremum(matches!(op.as_str(), "max" | "sup"), var, args, body)?)
             }
@@ -8194,6 +8196,8 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
             F::Nor(p, q) => F::Nor(b(p, x)?, b(q, x)?),
             F::Set(s) => F::Set(set(s, x)?),
             F::In(p, s) => F::In(p.clone(), set(s, x)?),
+            // ∃・∀ の中身の ⋃・⋂ も開く（∃・∀ そのものは crate::logic::eliminate が消す。文書 13 の RL3）
+            F::Quant { exists, var, lo, hi, body } => F::Quant { exists: *exists, var: var.clone(), lo: lo.clone(), hi: hi.clone(), body: b(body, x)? },
             F::True | F::False | F::Chain(_) | F::Ne(..) => f.clone(),
         })
     }

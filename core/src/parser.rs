@@ -399,7 +399,7 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "res" => OpKind::Binder,
         // 回転数 `@ind(経路; a)`（\operatorname{ind}_\gamma(a)。経路は @intset の範囲と同じ書き方。[`Parser::winding_number`] で読む。文書 6 の Z3）
         "ind" => OpKind::Func,
-        // ∃・∀（行の先頭だけ。equation.rs が行ごと読む。計画 M12）
+        // ∃・∀（条件の中で logic_atom が読む。行の先頭の形の一部は equation.rs の quantified が先に受ける。計画 M12・文書 13 の RL3）
         "exists" | "forall" => OpKind::Func,
         "cases" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge" => OpKind::Func,
         // 底のある対数 `@logbase(b) x`（[`Parser::op`] で読む。#164）
@@ -1601,9 +1601,9 @@ impl Parser<'_> {
             return Ok(Expr::Op { op: name, args: vec![vars, Expr::Cond(Box::new(cond)), body] });
         }
         if matches!(name.as_str(), "exists" | "forall") {
-            // 行の先頭の ∃・∀ は equation.rs の quantified が先に受ける。ここに来るのは条件の途中・入れ子（文書 13 の RL3 でする）
+            // 条件（論理式）の中の ∃・∀ は logic_atom が読む（文書 13 の RL3）。ここに来るのは式の値の位置（y = ∃… など）
             let sym = if name == "exists" { "∃" } else { "∀" };
-            return err(format!("{sym}（@{name}(a, 0, 1)）は行の先頭にだけ書けます。作用域は行の終わりまでです（条件の途中や入れ子の {sym} は、まだ使えません）"), pos);
+            return err(format!("{sym}（@{name}(a, 0, 1)）は、条件（等式・不等式・集合の条件）の中に書いてください（式の値としては使えません）"), pos);
         }
         if matches!(name.as_str(), "bigcup" | "bigcap" | "bigvee" | "bigwedge") {
             return err(format!("@{name} は条件・集合の中で使ってください"), pos);
@@ -1993,6 +1993,9 @@ pub enum Formula {
     Set(SetE),
     /// 添字で並べた「または」「かつ」 ⋃_{k ∈ S} A_k・⋂（`or` が true なら ⋃）。添字は `vars`（変数か変数の組）
     Big { or: bool, vars: Expr, cond: Box<Formula>, body: Box<Formula> },
+    /// ∃・∀（`exists` が true なら ∃）`@exists(a, lo, hi) 中身`。範囲の無い `@exists(a)` は a ∈ ℝ（`lo`・`hi` が None）。
+    /// 中身は、囲む括弧の終わり（無ければ行の終わり）まで。描く前に [`crate::logic::eliminate`] が消す（文書 13 の RL3）
+    Quant { exists: bool, var: String, lo: Option<Expr>, hi: Option<Expr>, body: Box<Formula> },
 }
 
 impl Formula {
@@ -2029,6 +2032,16 @@ impl Formula {
                     }
                 }
             }
+            Formula::Quant { var, lo, hi, body, .. } => {
+                lo.iter().chain(hi.iter()).for_each(|e| push(e, out));
+                let mut inner = Vec::new();
+                body.collect_vars(&mut inner);
+                for v in inner {
+                    if v != *var && !out.contains(&v) {
+                        out.push(v);
+                    }
+                }
+            }
         }
     }
 
@@ -2050,6 +2063,13 @@ impl Formula {
             Formula::In(p, s) => Formula::In(p.rewrite(f), s.rewrite_exprs(f)),
             Formula::Set(s) => Formula::Set(s.rewrite_exprs(f)),
             Formula::Big { or, vars, cond, body } => Formula::Big { or: *or, vars: vars.rewrite(f), cond: bx(cond), body: bx(body) },
+            Formula::Quant { exists, var, lo, hi, body } => Formula::Quant {
+                exists: *exists,
+                var: var.clone(),
+                lo: lo.as_ref().map(|e| e.rewrite(f)),
+                hi: hi.as_ref().map(|e| e.rewrite(f)),
+                body: bx(body),
+            },
         }
     }
 }
@@ -2283,6 +2303,11 @@ impl Parser<'_> {
                 let body = if imaginary { body.rewrite_exprs(&imaginary_to_index) } else { body };
                 return Ok(Formula::Big { or: name == "bigcup" || name == "bigvee", vars, cond: Box::new(cond), body: Box::new(body) });
             }
+            // ∃・∀ `@exists(a, 0, 1) 中身`・`@exists(a) 中身`（a ∈ ℝ）。中身はいちばん弱い論理式（コンマの「かつ」も）で、
+            // 囲む括弧・集合の括弧の終わり（無ければ行の終わり）まで（文書 13 の RL3）
+            if matches!(name.as_str(), "exists" | "forall") {
+                return self.quantifier(name == "exists");
+            }
         }
         match self.sym() {
             Some('⊤') => {
@@ -2364,6 +2389,32 @@ impl Parser<'_> {
             }
             _ => Ok(Formula::Set(set_of_expr(e, pos)?)),
         }
+    }
+
+    /// ∃・∀ の頭 `(a, lo, hi)`・`(a)` と中身（[`Formula::Quant`]。`@exists`・`@forall` の字句の所から）
+    fn quantifier(&mut self, exists: bool) -> Result<Formula, ParseError> {
+        let sym = if exists { "∃" } else { "∀" };
+        let pos = self.pos();
+        self.next();
+        self.expect(Tok::LParen, &format!("{sym} の後の '('"))?;
+        let Tok::Var(var) = self.next().tok else {
+            return err(format!("{sym} の後には、{sym}a ∈ [0, 1], … の形で変数と範囲を書いてください"), pos);
+        };
+        let (lo, hi) = if *self.peek() == Tok::Comma {
+            self.next();
+            let lo = self.expr()?;
+            self.expect(Tok::Comma, "','")?;
+            let hi = self.expr()?;
+            (Some(lo), Some(hi))
+        } else {
+            (None, None)
+        };
+        self.expect(Tok::RParen, "閉じ括弧 ')'")?;
+        if matches!(self.peek(), Tok::Eof | Tok::RParen) || self.sym() == Some('⦄') {
+            return err(format!("{sym}{var} の後に、条件を書いてください"), self.pos());
+        }
+        let body = self.formula()?;
+        Ok(Formula::Quant { exists, var, lo, hi, body: Box::new(body) })
     }
 
     /// 中置の関係 `左 R 右`・`左 ∼ 右`（文書 13 の RL1）なら `(左の成分, 右の成分) ∈ R`。左・右が組なら成分を並べる（平面の点どうしの関係は 4 つ組）。

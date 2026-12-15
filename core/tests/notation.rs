@@ -1627,7 +1627,9 @@ fn quantifiers() {
     // ∀a: x ≤ a ∨ x > a は不等式の領域 1 つ（G ≤ 0 が全部の点で成り立つことは equation.rs のテスト）
     let m = run("@forall(a,0,1) x ≤ a ∨ x > a", "", &[]).unwrap();
     assert!(m.kind().contains("不等式の領域") && m.kind().contains("近似"), "{}", m.kind());
-    assert!(error_of("@exists(a,0,1) x > 0 ∧ @forall(b,0,1) y > b", "").contains("行の先頭にだけ"));
+    // 入れ子の ∃・∀ は、論理式の道で内側から消す（文書 13 の RL3。前は「行の先頭にだけ」の誤り）
+    assert_eq!(error_of("@exists(a,0,1) x > 0 ∧ @forall(b,0,1) y > b", ""), "");
+    assert!(error_of("y = @exists(a,0,1) a", "").contains("条件（等式・不等式・集合の条件）の中に"));
 }
 
 #[test]
