@@ -55,6 +55,7 @@
   import { BANDS_DEFAULT, BANDS_MAX, BANDS_MIN, bandEdges, bandStep, bandValue } from './bands'
   import { STORY_SPEEDS } from './integralStory'
   import { kindGhosts, kindText } from './kindReserve'
+  import { exactGhosts, nextExactReserve, type ExactReserve } from './exactReserve'
   import { pointKind } from './dotRuns'
 
   interface Props {
@@ -807,6 +808,15 @@
     const e = item.exact
     if (!/厳密解で描いています）/.test(item.kind ?? '') || e?.kind !== 'found' || !e.odePlot) return []
     return e.odePlot.split('\n').map((l) => l.split('\t')[5] ?? '').filter((s) => s !== '')
+  })
+  /**
+   * 常微分方程式の行の厳密解の式の高さを先に取る（exactReserve.ts。文書 18 の区切りの組 B の見つけたこと (2)）。スライダーを使う行で一般解が出たら、
+   * 式を書き換えるまで、一番高い形の見えない写しを同じ升に重ねる（パラメータを動かしても、厳密値を頼み直している間も、下の行が動かない）
+   */
+  let exactReserveSeen: ExactReserve | null = null
+  const exactReserve = $derived.by(() => {
+    exactReserveSeen = nextExactReserve(exactReserveSeen, { latex: item.latex, kind: item.kind, usedParams: item.usedParams, exact: item.exact, drawn: exactDrawn.length > 0 })
+    return item.error || item.param ? null : exactReserveSeen
   })
   const isComplexPoint = $derived(/^複素平面の点/.test(item.kind ?? ''))
   /**
@@ -2526,7 +2536,7 @@
         {@const m = /^(.*?)(\d+) ms(.*)$/s.exec(text)}
         {#if m}{m[1]}<span class="ms">{m[2]} ms</span>{m[3]}{:else}{text}{/if}
       {/snippet}
-      <p class="info" class:kind-reserve={!!infoGhosts}>
+      <p class="info" class:kind-reserve={!!infoGhosts} class:loose={!!item.linearLoose}>
         {#if infoGhosts}
           <!-- 種類の文を一番長いものに替えた見えない写しを同じ升に重ね、説明の高さを取る（kindReserve.ts） -->
           {#each infoGhosts as g, k (k)}<span class="kind-ghost" aria-hidden="true">{@render infoText(g)}</span>{/each}
@@ -2720,7 +2730,13 @@
       </div>
     {/if}
 
-    {#if item.exact && !item.error && !item.param}
+    {#if exactReserve}
+      <!-- 一番高い形の写しと本物を同じ升に重ね、高さは高いほう（exactReserve.ts） -->
+      <div class="exact-reserve">
+        {#each exactGhosts(exactReserve.drawn) as g, k (k)}<div class="exact-ghost" aria-hidden="true" inert><ExactValue exact={g.exact} drawn={g.drawn} /></div>{/each}
+        {#if item.exact}<div class="exact-real"><ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} /></div>{/if}
+      </div>
+    {:else if item.exact && !item.error && !item.param}
       <ExactValue exact={item.exact} {onAddRow} drawn={exactDrawn} />
     {/if}
 
@@ -4690,6 +4706,22 @@
   .info {
     color: var(--muted);
     font-variant-numeric: tabular-nums; /* 数字の幅をそろえる（三角形の数が変わっても幅が揺れない） */
+  }
+  /* 常微分方程式の行の厳密解の式（exactReserve.ts）: 写しと本物を同じ升に重ね、高さは高いほう */
+  .exact-reserve {
+    display: grid;
+  }
+  .exact-reserve > .exact-ghost,
+  .exact-reserve > .exact-real {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+  .exact-ghost {
+    visibility: hidden;
+  }
+  /* 小窓の線形写像の行の鍵だけを作り直した間（文書 18 の PP8）: 止まった文は前の行列のままなので薄く */
+  .info.loose {
+    opacity: 0.55;
   }
   /* 種類の文の行（PP6）: 写しと本物を同じ升に重ね、高さは一番高いもの（kindReserve.ts） */
   .info.kind-reserve {

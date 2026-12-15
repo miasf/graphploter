@@ -51,6 +51,7 @@ import type { ContourDrawing } from './contourView'
 import { HANDLE_HIT_PX, draggable, type Handle, type Vec3 } from './dragPoints'
 import { chooseOrigin, isZeroOrigin, type Origin } from './origin.ts'
 import { LinearLayer, type LinearStyle } from './linearLayer'
+import { pressHit } from './paramPane'
 import { linearHiddenBits, quadraticLayerData } from './linearKeys'
 import { deepTickText, deepZoomLimits, rebasePoint, rebaseRect, type Rebase } from './deepView.ts'
 import { DeepGpu, PLAIN_PROGRESSIVE_ITER, type DeepStats, type PixelMap } from './deepGpu.ts'
@@ -1425,7 +1426,9 @@ export class Viewer {
       const r = this.pickAtScreen(e.clientX, e.clientY)
       // 2D で平面を押した（文書 18 の PP2。点の追従 ⇄ 固定）: 何にも当たらなかったときも平面の点を知らせる。押した点の札（onPick）より先
       const q = this.flat && this.onFlatPress ? this.flatPoint(e.clientX, e.clientY) : null
-      if (q) this.onFlatPress?.([q[0], q[1], 0], this.pixelSizeAt([q[0], q[1], 0]), this.viewSpan(), e.pointerType === 'touch', r !== null)
+      // 当たったかは曲線・点・注目する点だけ（平面を覆う脱出時間の図・2D の面はどこを押しても当たるので、何も無い所と同じ。#279）
+      const area = !!r && r.poi === undefined && this.plots.get(r.id)?.kind === 'surface'
+      if (q) this.onFlatPress?.([q[0], q[1], 0], this.pixelSizeAt([q[0], q[1], 0]), this.viewSpan(), e.pointerType === 'touch', pressHit(r, area))
       this.onPick?.(r && { ...r, screen: [e.clientX, e.clientY], ...(e.pointerType === 'touch' ? { touch: true } : {}) })
     }
     el.addEventListener('pointerup', up)
@@ -4706,6 +4709,18 @@ export class Viewer {
       layer.update(s)
       this.dirty = true
     }
+  }
+
+  /**
+   * 線形写像の行の鍵だけを替える（文書 18 の PP8。小窓の点を動かしている間。部品は前の返事のまま、層の頂点を新しい鍵で作り直す）。
+   * 層が無ければ false（呼んだ側が計算を頼む）
+   */
+  moveLinearKeys(id: number, keys: Keys): boolean {
+    const layer = this.linearLayers.get(id)
+    if (!layer) return false
+    layer.setKeys(keys)
+    this.dirty = true
+    return true
   }
 
   /** 線形写像の行の動かし方（LX9。自動・まっすぐ・回転として）を変える（層の頂点を作り直すだけ。計算し直さない） */

@@ -3922,21 +3922,27 @@ pub fn set_linear_style(step: f64, staged: bool) {
 /// $3 \times 2$・$2 \times 3$（LX6・D9）の行列の式（3 次元の行列を 2D 表示で描かないのは `lib.rs` の `linear_built`）。
 /// $x, y, z$ をそのまま表示しているときだけ描く（ほかは説明だけ。`Plot::Arrows` と同じ条件）
 fn linear_line(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
-    let usage = "線形写像の行は x ↦ A x の形（右辺は 行列 × 同じベクトル）で書いてください";
     let (step, staged) = LINEAR_STYLE.with(|p| p.get());
-    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
-    let Expr::Op { op, args } = expr else { return Err(usage.into()) };
-    let [a] = args.as_slice() else { return Err(usage.into()) };
-    if op != "linear" {
-        return Err(usage.into());
-    }
-    let map = crate::linear_map::from_expr_grouped(a, params, staged, linear_lead(source))?;
+    let map = linear_map_of(source, params, staged)?;
     if space.axes != [0, 1, 2] || space.rotation_matrix().is_some() || space.complex_coords {
         let kind = Plot::Linear { map: Box::new(map), step }.kind_label();
         crate::expand::set_kind(format!("{kind}（線形写像の図は、x, y, z を表示しているときに描けます）"));
         return Ok(Plot::Multi(Vec::new()));
     }
     Ok(Plot::Linear { map: Box::new(map), step })
+}
+
+/// 線形写像の行 `@linear(…)` の行列（段に分けたもの）だけを作る。[`linear_line`] と同じ読み方（括弧でくくった積の因子の数・「順に写す」）で、
+/// 表示の条件・部品・文は見ない（文書 18 の PP8: 小窓の点を動かしている間、画面のスレッドで鍵だけを作り直す。`lib.rs` の `linear_keys_now`）
+pub fn linear_map_of(source: &str, params: &Params, staged: bool) -> Result<crate::linear_map::LinearMap, String> {
+    let usage = "線形写像の行は x ↦ A x の形（右辺は 行列 × 同じベクトル）で書いてください";
+    let expr = parse_with(source, &crate::expand::names()).map_err(|e| e.to_string())?;
+    let Expr::Op { op, args } = expr else { return Err(usage.into()) };
+    let [a] = args.as_slice() else { return Err(usage.into()) };
+    if op != "linear" {
+        return Err(usage.into());
+    }
+    crate::linear_map::from_expr_grouped(a, params, staged, linear_lead(source))
 }
 
 /// 線形写像の行 `@linear(…)` の行列の式が、括弧でくくった積で始まる `(A B) C`・`(A B)` なら、その括弧の中の因子の数（LX7）。

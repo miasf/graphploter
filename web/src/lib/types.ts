@@ -782,6 +782,11 @@ export interface PlotItem extends PlotStyle {
    */
   linearDet?: { collapse: number[]; final: string }
   /**
+   * 線形写像の行の鍵だけを画面で作り直した後で、計算エンジンの返事がまだ（文書 18 の PP8。小窓の点を動かしている間）。
+   * 説明の止まった文（行列式・階数・種類）は前の行列のままなので薄く出す。保存しない
+   */
+  linearLoose?: boolean
+  /**
    * 線形写像の行（文書 14 の LX4）の結果の部品にある役のビット（1 << 役。linearKeys.ts の linearRoleBits）。
    * ⚙ の「核と像」のチェックを、階数が落ちて部品があるときだけ出すのに使う。保存しない
    */

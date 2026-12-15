@@ -1,5 +1,5 @@
 // パラメータの平面と小窓（文書 18 の PP1。paramPane.ts）: 出す場所・小窓を出す点・束ねた文字・位置・矢印の本数のテスト。実行: npm test
-import { boundNames, paneArrowCount, paneBox, paneHost, paneKind, paneLabel, paneNameTop, panePressAction, paneRangeFilled, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
+import { boundNames, paneArrowCount, paneBox, paneHost, paneKind, paneLabel, paneNameTop, panePressAction, paneRangeFilled, pressHit, paneRangeOf, paneResolution, placeOf, placeWhy, planeAxisNames, savedPane, savedPlace, PANE_MARGIN, type PaneRange } from './paramPane.ts'
 import type { Handle } from './dragPoints'
 import type { PlotItem } from './types'
 
@@ -39,6 +39,11 @@ for (const k of [undefined, '', 'z = f(x, y)', 'z = f(x, y) の切り口（f = 0
   'LIC（3 次元の場の断面。筋の長さ 20）とベクトル場', 'FTLE（3 次元の断面。近似。格子の幅で差分。T = 10）と常微分方程式の解曲線', '吸引域（3 次元の断面。2 つの行き先: …）と常微分方程式の解曲線',
   'ニュートン法（f の根・50 回まで）', '反復の写像（g・40 回まで）'])
   check(`出せない種類: ${k}`, paneKind(k), false)
+// PP8: 文書 14 の線形写像の行（2×2 だけ）と 2 次形式の行（LX10）。3 次元の行列・x, y を表示していないときは 2D 表示で描かないので本体
+for (const k of ['線形写像 x ↦ A x（2×2）', '線形写像 x ↦ AB x（2×2）', '線形写像 x ↦ A⁻¹A x（2×2）', '2 次形式 · 楕円（半軸 1, 0.57735） · 固有値 1, 3', '2 次形式 · 境界: 双曲線（…） · 固有値 2, −1'])
+  check(`出せる種類（PP8）: ${k}`, paneKind(k), true)
+for (const k of ['線形写像 x ↦ A x（3×3）（3×3 の線形写像は 3D 表示で描きます）', '線形写像 x ↦ A x（2×3）（2×3 の線形写像は 3D 表示で描きます）', '線形写像 x ↦ A x（2×2）（線形写像の図は、x, y, z を表示しているときに描けます）', '線形写像 x ↦ A x（2×2）（縦 0 の平面）'])
+  check(`出せない種類（PP8）: ${k}`, paneKind(k), false)
 
 // ---- 小窓を出す点・束ねた文字 ----
 const handles = new Map<number, Handle[]>([
@@ -93,6 +98,12 @@ check('理由: 使わないため', placeWhy(row(5, { kind: kindOk, usedParams: 
 check('理由: 選んだ', placeWhy(row(5, { kind: kindOk, place: 'pane' }), point, bound).why, '今は小窓（出す場所で小窓を選んだため）')
 check('理由: 出せない種類', placeWhy(row(5, { kind: kindNo, usedParams: ['p'] }), point, bound).why, 'この種類の行は小窓に出せません')
 check('理由: 小窓が無ければ空', placeWhy(row(5, { kind: kindOk, usedParams: ['p'] }), undefined, bound).why, '')
+// PP8: 線形写像の行を座標系にした式（写される式）は、自動なら写像の行に付いていく（文字を使わなくても小窓・使っても本体）。選んだ場所が先
+check('写される式: 写像の行が小窓', placeWhy(row(16, { kind: '陰関数の曲線' }), point, bound, 'pane'), { place: 'pane', why: '今は小窓（座標系の線形写像の行が小窓にあるため）' })
+check('写される式: 写像の行が本体', placeWhy(row(16, { kind: '陰関数の曲線', usedParams: ['p'] }), point, bound, 'main'), { place: 'main', why: '今は本体（座標系の線形写像の行が本体にあるため）' })
+check('写される式: 選んだ場所が先', placeOf(row(16, { kind: '陰関数の曲線', place: 'main' }), point, bound, 'pane'), 'main')
+check('写される式: 出せない種類は本体', placeOf(row(16, { kind: '3 変数の関数' }), point, bound, 'pane'), 'main')
+check('線形写像の行は文字を使えば小窓', placeOf(row(17, { kind: '線形写像 x ↦ A x（2×2）', usedParams: ['p'] }), point, bound), 'pane')
 
 // ---- 位置（右下に積む・収まらなければ左下）----
 const M = PANE_MARGIN
@@ -181,6 +192,14 @@ check('押す: マウス・追従中・何も無い所', panePressAction(true, f
 check('押す: マウス・追従中・曲線の上', panePressAction(true, false, true), 'fix')
 check('押す: マウス・固定・何も無い所', panePressAction(false, false, false), 'follow')
 check('押す: マウス・固定・曲線の上', panePressAction(false, false, true), null)
+// #279: 当たったかは曲線・点・注目する点だけ。平面を覆う脱出時間の図・2D の面（値の塗り分け・不等式の領域）は何も無い所と同じ
+check('当たり: 何も無い', pressHit(null, false), false)
+check('当たり: 曲線', pressHit({}, false), true)
+check('当たり: 注目する点', pressHit({ poi: 3 }, false), true)
+check('当たり: 面の上の注目する点', pressHit({ poi: 3 }, true), true)
+check('当たり: 脱出時間の図', pressHit({ fractal: true }, false), false)
+check('当たり: 2D の面', pressHit({}, true), false)
+check('例 D: 脱出時間の図の上を押すと追従', panePressAction(false, false, pressHit({ fractal: true }, false)), 'follow')
 
 // ---- 小窓の縦の軸の名前（文書 18 の区切りの決めごと 12）: 値の札（上 2 px・高さ 18 px）・狭い画面の「追従」の札（上 22 px・高さ 18 px）の下 ----
 check('軸の名前の上端: 広い画面は値の札の下', paneNameTop(false) >= 2 + 18, true)
