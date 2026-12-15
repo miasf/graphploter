@@ -1017,6 +1017,8 @@ pub(crate) fn tokenize(src: &str) -> Result<Vec<Token>, ParseError> {
             '…' => Tok::Ellipsis,
             '∧' | '∨' | '¬' | '⇒' | '⇐' | '⇔' | '⊕' | '⊙' | '⊼' | '⊽' | '∩' | '∪' | '∖' | '△' | '∈' | '∉' | '∋' | '≠' | '⊤' | '⊥' | '∅' | 'ℝ'
             | 'ℤ' | 'ℕ' | 'ℂ' | 'ℚ' | '⦃' | '∣' | '⦄' | 'ᶜ' | '∁' | '∂' => Tok::Sym(c),
+            // 記号の関係 x ∼ y・x ≼ y（LaTeX の \sim・\preceq・\prec・\succeq・\succ。文書 13 の RL1）
+            '∼' | '≼' | '≺' | '≽' | '≻' => Tok::Sym(c),
             // 度 x^(°)・x°（x·π/180。底が集合なら内部。文書 11 の BD3）
             '°' => Tok::Sym(c),
             // 無限大（積分の端など）
@@ -1092,6 +1094,9 @@ struct Parser<'a> {
     names: &'a [String],
     /// 行に虚数単位 i がある（複素数の式）。n 乗根 `surd(x, n)` を主値の累乗 x^(1/n) として読む（#165）
     complex: bool,
+    /// 中置で読む関係の名前（2 つ組・4 つ組の集合として定義された 1 文字の名前と、記号 ∼ ≼ など。文書 13 の RL1）。
+    /// 式の暗黙の掛け算はこの名前の前で止まり、論理式の原子が `左 R 右` を `(左, 右) ∈ R` にする
+    rels: std::rc::Rc<Vec<String>>,
 }
 
 impl Parser<'_> {
@@ -1165,6 +1170,8 @@ impl Parser<'_> {
                     lhs = Expr::Op { op: op.into(), args: vec![lhs, rhs] };
                     continue;
                 }
+                // 関係の名前（x R y の R）の前では、掛け算にせず項を終える（文書 13 の RL1）
+                Tok::Var(n) if self.rels.contains(n) => return Ok(lhs),
                 // 次に値が始まるなら暗黙の掛け算
                 Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Func(_) | Tok::LParen | Tok::LBracket | Tok::Op(_) | Tok::LMat => {
                     BinOp::Mul
@@ -1903,7 +1910,7 @@ pub fn parse(src: &str) -> Result<Expr, ParseError> {
 /// 定義された関数の名前 `names` を知った上で、文字列を構文木に変換する（`f(x)` を呼び出しとして読む）
 pub fn parse_with(src: &str, names: &[String]) -> Result<Expr, ParseError> {
     let toks = tokenize(src)?;
-    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names };
+    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -1928,7 +1935,7 @@ pub fn parse_system(src: &str) -> Result<Vec<Chain>, ParseError> {
 /// 定義された関数の名前 `names` を知った上で、連立の式を解析する（[`parse_system`]）
 pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, ParseError> {
     let toks = tokenize(src)?;
-    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names };
+    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -1961,7 +1968,7 @@ pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, Pars
 // ---------------------------------------------------------------------------
 
 /// 論理・集合の記号（この文字を含む式は、論理式として読む）
-pub const LOGIC_CHARS: &str = "∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂";
+pub const LOGIC_CHARS: &str = "∧∨¬⇒⇐⇔⊕⊼⊽∩∪∖△∈∉∋≠⊤⊥∅ℝℤℕℂℚ⦃⦄ᶜ∁∂∼≼≺≽≻";
 
 /// 論理式
 #[derive(Debug, Clone, PartialEq)]
@@ -2247,8 +2254,10 @@ impl Parser<'_> {
     /// `(` の後が論理式か（対応する `)` までの深さ 1 に、関係・論理・集合の記号があるか）
     fn paren_is_formula(&self) -> bool {
         let mut depth = 0;
-        for t in &self.toks[self.i..] {
+        for (k, t) in self.toks[self.i..].iter().enumerate() {
             match &t.tok {
+                // 中置の関係の名前 (x R y)（文書 13 の RL1）
+                Tok::Var(n) if depth == 1 && k > 0 && self.rels.contains(n) && value_end(&self.toks[self.i + k - 1].tok) => return true,
                 Tok::LParen | Tok::LBracket | Tok::LMat => depth += 1,
                 Tok::RParen | Tok::RBracket | Tok::RMat => {
                     depth -= 1;
@@ -2308,6 +2317,9 @@ impl Parser<'_> {
         }
         let pos = self.pos();
         let e = self.expr()?;
+        if let Some(f) = self.relation_infix(e.clone())? {
+            return Ok(f);
+        }
         match (self.peek().clone(), self.sym()) {
             (Tok::Rel(r), _) => {
                 let mut chain = Chain { exprs: vec![e], rels: vec![], pos: vec![pos] };
@@ -2352,6 +2364,43 @@ impl Parser<'_> {
             }
             _ => Ok(Formula::Set(set_of_expr(e, pos)?)),
         }
+    }
+
+    /// 中置の関係 `左 R 右`・`左 ∼ 右`（文書 13 の RL1）なら `(左の成分, 右の成分) ∈ R`。左・右が組なら成分を並べる（平面の点どうしの関係は 4 つ組）。
+    /// ≽・≻ は、それ自身が定義されていなければ ≼・≺ の左右を入れ替えて読む（逆も）。右は式（和・差を含む）で、比較の記号とはつながない
+    fn relation_infix(&mut self, left: Expr) -> Result<Option<Formula>, ParseError> {
+        let pos = self.pos();
+        let (name, swap) = match self.peek() {
+            Tok::Var(n) if self.rels.contains(n) => (n.clone(), false),
+            Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻')) => {
+                let c = *c;
+                let flipped = match c {
+                    '≼' => Some('≽'),
+                    '≽' => Some('≼'),
+                    '≺' => Some('≻'),
+                    '≻' => Some('≺'),
+                    _ => None,
+                };
+                if self.rels.contains(&c.to_string()) {
+                    (c.to_string(), false)
+                } else if let Some(f) = flipped.filter(|f| self.rels.contains(&f.to_string())) {
+                    (f.to_string(), true)
+                } else {
+                    return err(format!("関係 {c} は定義されていません（x {c} y ⇔ … の行で定義してください）"), pos);
+                }
+            }
+            _ => return Ok(None),
+        };
+        self.next();
+        let right = self.expr()?;
+        let comps = |e: Expr| match e {
+            Expr::Tuple(items) => items,
+            e => vec![e],
+        };
+        let (a, b) = if swap { (right, left) } else { (left, right) };
+        let mut items = comps(a);
+        items.extend(comps(b));
+        Ok(Some(Formula::In(Expr::Tuple(items), SetE::Named(name))))
     }
 
     /// ∈ の右の集合（弱い順に ∪・∖・△ < ∩ < × < 原子）
@@ -2505,6 +2554,68 @@ impl Parser<'_> {
     }
 }
 
+/// 値の終わりの字句（数・名前・定数・閉じ括弧・プライム）。中置の関係の名前の前に来る字句（文書 13 の RL1）
+fn value_end(t: &Tok) -> bool {
+    matches!(t, Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::RParen | Tok::RBracket | Tok::RMat | Tok::Prime | Tok::Bang)
+}
+
+/// 値の始めの字句（中置の関係の名前の後に来る字句）
+fn value_start(t: &Tok) -> bool {
+    matches!(t, Tok::Num(_) | Tok::Var(_) | Tok::Const(_) | Tok::Func(_) | Tok::LParen | Tok::LBracket | Tok::LMat | Tok::Op(_) | Tok::Minus | Tok::Plus)
+}
+
+/// 行の中に、関係の名前 `rels` が中置の位置（前が値の終わり、後ろが値の始め）にあるか（`x R y`。文書 13 の RL1）。字句で見る
+pub fn relation_infix(source: &str, rels: &[String]) -> bool {
+    if rels.is_empty() {
+        return false;
+    }
+    let Ok(toks) = tokenize(source) else { return false };
+    toks.windows(3).any(|w| matches!(&w[1].tok, Tok::Var(n) if rels.contains(n)) && value_end(&w[0].tok) && value_start(&w[2].tok))
+}
+
+/// ⇔ で関係を定義する行の頭 `左 名前 右 ⇔ 条件`（文書 13 の RL1）なら、(名前, 左の変数, 右の変数, 条件の文字列)。字句だけで決める
+/// （[`definition_head`] と同じ考え）。左・右は 1 つの変数か 2 つの変数の組で、変数は全部違う。名前は 1 文字の名前か記号 ∼ ≼ ≺ ≽ ≻
+pub fn relation_head(src: &str) -> Option<(String, Vec<String>, Vec<String>, String)> {
+    let toks = tokenize(src).ok()?;
+    let mut k = 0;
+    let side = |k: &mut usize| -> Option<Vec<String>> {
+        match &toks.get(*k)?.tok {
+            Tok::Var(v) => {
+                *k += 1;
+                Some(vec![v.clone()])
+            }
+            Tok::LParen => {
+                let (Tok::Var(a), Tok::Comma, Tok::Var(b), Tok::RParen) = (&toks.get(*k + 1)?.tok, &toks.get(*k + 2)?.tok, &toks.get(*k + 3)?.tok, &toks.get(*k + 4)?.tok) else {
+                    return None;
+                };
+                *k += 5;
+                Some(vec![a.clone(), b.clone()])
+            }
+            _ => None,
+        }
+    };
+    let left = side(&mut k)?;
+    let name = match &toks.get(k)?.tok {
+        Tok::Var(n) if n.chars().count() == 1 => n.clone(),
+        Tok::Sym(c @ ('∼' | '≼' | '≺' | '≽' | '≻')) => c.to_string(),
+        _ => return None,
+    };
+    k += 1;
+    let right = side(&mut k)?;
+    let iff = toks.get(k)?;
+    if iff.tok != Tok::Sym('⇔') || left.len() != right.len() {
+        return None;
+    }
+    let mut all: Vec<&String> = left.iter().chain(&right).collect();
+    all.sort();
+    all.dedup();
+    if all.len() != left.len() * 2 || all.iter().any(|v| **v == name) {
+        return None;
+    }
+    let cond: String = src.chars().skip(iff.pos + 1).collect();
+    (!cond.trim().is_empty()).then(|| (name, left, right, cond.trim().to_string()))
+}
+
 /// 閉包・内部・外部の演算子の名前（`@cl(A)`・`@interior(A)`・`@ext(A)`。文書 11 の BD3）
 pub const TOPOLOGY_OPS: [&str; 3] = ["cl", "interior", "ext"];
 
@@ -2544,7 +2655,7 @@ fn set_of_expr(e: Expr, pos: usize) -> Result<SetE, ParseError> {
 /// 論理式を読む（計画 M11）。`names` は定義された関数の名前
 pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError> {
     let toks = tokenize(src)?;
-    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names };
+    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }

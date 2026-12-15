@@ -166,6 +166,58 @@ pub struct Defs {
     seqs: BTreeMap<String, Seq>,
     /// 座標を使う初項（(数列の名前, 添字) → 式。`z_0 = x + iy`。文書 3 の F0・D2）
     starts: BTreeMap<(String, i64), Expr>,
+    /// 中置で読む関係の名前（2 つ組・4 つ組の集合として定義された 1 文字の名前と記号。文書 13 の RL1）
+    rels: Rc<Vec<String>>,
+    /// ⇔ で定義した関係（名前 → 定義の行）。`x ∼ y ⇔ …` の行（文書 13 の RL1）
+    iff: BTreeMap<String, String>,
+}
+
+thread_local! {
+    /// [`Defs::parse`] の間だけ使う関係の名前（定義を集めている途中なので、入れた定義の表からは引けない）
+    static RELATION_OVERRIDE: RefCell<Option<Rc<Vec<String>>>> = const { RefCell::new(None) };
+}
+
+/// [`RELATION_OVERRIDE`] を入れ、捨てると前に戻す
+struct RelationOverride(Option<Rc<Vec<String>>>);
+
+impl RelationOverride {
+    fn set(names: Vec<String>) -> RelationOverride {
+        RelationOverride(RELATION_OVERRIDE.with(|o| o.borrow_mut().replace(Rc::new(names))))
+    }
+    fn replace(&self, names: Vec<String>) {
+        RELATION_OVERRIDE.with(|o| *o.borrow_mut() = Some(Rc::new(names)));
+    }
+}
+
+impl Drop for RelationOverride {
+    fn drop(&mut self) {
+        let prev = self.0.take();
+        RELATION_OVERRIDE.with(|o| *o.borrow_mut() = prev);
+    }
+}
+
+/// 中置で読む関係の名前（解析器が使う。文書 13 の RL1）
+pub fn relation_names() -> Rc<Vec<String>> {
+    RELATION_OVERRIDE.with(|o| o.borrow().clone()).unwrap_or_else(|| current().rels.clone())
+}
+
+/// ⇔ で定義した関係の、定義の行（文書 13 の RL1）
+pub fn relation_line(name: &str) -> Option<String> {
+    current().iff.get(name).cloned()
+}
+
+/// 集合の定義の表から、中置で読む関係の名前を集める: 名前が 1 文字（記号も）で、点が 2 つ組か 4 つ組（文書 13 の RL1）
+fn relation_names_of(map: &BTreeMap<String, Def>) -> Vec<String> {
+    let lookup = |n: &str| match map.get(n) {
+        Some(Def::Set(s)) => Some(s.clone()),
+        _ => None,
+    };
+    map.iter()
+        .filter(|(name, def)| {
+            name.chars().count() == 1 && matches!(def, Def::Set(s) if matches!(crate::logic::arity(s, &lookup), Ok(2 | 4)))
+        })
+        .map(|(name, _)| name.clone())
+        .collect()
 }
 
 /// 式が座標（x, y, z, …）を使うか
@@ -203,6 +255,8 @@ impl Defs {
         // ⚙「ブール代数として読む」の定義の行（`@boolean(…)`）は数の定義ではない（exact::bool_notation が読む。文書 9 の BL6）
         // L システムの行（`@lsystem(…)`）は、規則の文字列の中の = を定義と読まないよう外す（文書 3 の I0）
         let lines: Vec<&str> = src.lines().map(str::trim).filter(|l| !l.is_empty() && !l.starts_with("@boolean(") && !l.starts_with("@lsystem")).collect();
+        // 読んでいる間の関係の名前（入れてある前の定義の表の名前を使わない。文書 13 の RL1）
+        let relations = RelationOverride::set(Vec::new());
         // 1 回目: 関数の定義の左辺 `f(x) =` から名前を集める
         let mut heads: Vec<(usize, String, Vec<String>)> = Vec::new();
         for (k, line) in lines.iter().enumerate() {
@@ -240,19 +294,46 @@ impl Defs {
             }
         }
         let mut map = BTreeMap::new();
-        // 集合の定義 `S = …`（右辺に論理・集合の記号がある行）
-        for line in &lines {
-            let Some((name, rhs)) = line.split_once('=') else { continue };
-            let name = &set_def_name(name);
-            let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
-            if !simple || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
-                continue;
+        let mut iff = BTreeMap::new();
+        // 関係の名前（`x R y` の R）は集合の定義が出そろってから決まる（文書 13 の RL1）。1 回目は関係の名前なしで読み、
+        // 関係が見つかったら、読めなかった行だけを、関係の名前を知った上でもう一度読む
+        for round in 0..2 {
+            if round == 1 {
+                let rels = relation_names_of(&map);
+                if rels.is_empty() {
+                    break;
+                }
+                relations.replace(rels);
             }
-            if !rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) {
-                continue;
+            // 集合の定義 `S = …`（右辺に論理・集合の記号がある行）
+            for line in &lines {
+                let Some((name, rhs)) = line.split_once('=') else { continue };
+                let name = &set_def_name(name);
+                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
+                if !simple || !definable(name) || params.contains_key(name) || names.iter().any(|n| n == name) {
+                    continue;
+                }
+                if round == 1 && map.contains_key(name.as_str()) {
+                    continue;
+                }
+                if !rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) {
+                    continue;
+                }
+                if let Some(set) = crate::parser::parse_formula(rhs, &names).ok().as_ref().and_then(crate::logic::as_set) {
+                    map.insert(name.to_string(), Def::Set(set));
+                }
             }
-            if let Some(set) = crate::parser::parse_formula(rhs, &names).ok().as_ref().and_then(crate::logic::as_set) {
-                map.insert(name.to_string(), Def::Set(set));
+            // ⇔ で定める関係 `x ∼ y ⇔ 条件`・`(x, y) ≼ (u, v) ⇔ 条件`（文書 13 の RL1）: `名前 = ⦃(左, 右) ∣ 条件⦄` と同じ定義。
+            // 名前がスライダー・関数・ほかの定義で使われていれば定義にしない（その行を描くときに「もう定義されています」）
+            for line in &lines {
+                let Some((name, left, right, cond)) = crate::parser::relation_head(line) else { continue };
+                if !definable(&name) || params.contains_key(&name) || names.contains(&name) || map.contains_key(&name) || iff.contains_key(&name) {
+                    continue;
+                }
+                let Ok(cond) = crate::parser::parse_formula(&cond, &names) else { continue };
+                let point = Expr::Tuple(left.iter().chain(&right).map(|v| Expr::Var(v.clone())).collect());
+                map.insert(name.clone(), Def::Set(crate::parser::SetE::Builder { point, cond: Box::new(cond) }));
+                iff.insert(name, line.to_string());
             }
         }
         // 閉包・内部・外部の、集合の記号の無い定義 `B = conj(A)`・`B = A^(°)`・`B = @cl(A)`（文書 11 の BD3）。
@@ -340,7 +421,9 @@ impl Defs {
                 starts.insert((name.to_string(), k), chain.exprs[1].clone());
             }
         }
-        Defs { map, seqs, starts }
+        let rels = Rc::new(relation_names_of(&map));
+        drop(relations);
+        Defs { map, seqs, starts, rels, iff }
     }
 
     /// 座標を使う初項（`z_0 = x + iy`）の式

@@ -167,6 +167,12 @@ const SYMBOLS: Record<string, string> = {
   bot: '⊥',
   complement: '∁',
   mid: '∣',
+  // 記号の関係 x ∼ y・x ≼ y（文書 13 の RL1。x ∼ y ⇔ … の行で定義して使う。\succeq・\succ は \preceq・\prec の左右を入れ替えて読める）
+  sim: '∼',
+  preceq: '≼',
+  prec: '≺',
+  succeq: '≽',
+  succ: '≻',
   // 微分（\frac{d}{dx} などの部品。単独では計算エンジンが読めない）とプライム
   partial: '∂',
   infty: '∞',

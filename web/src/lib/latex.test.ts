@@ -1942,5 +1942,29 @@ setRegions({})
   for (const [src, want] of formCases) check(`LX10 ${src}`, latexToText(src), want)
 }
 
+// 二項関係（文書 13 の RL1）: \sim・\preceq・\prec・\succeq・\succ は記号の関係。\, は字句の区切り（x R y の R を関係と読むかは計算エンジンが決める）。
+// ⇔ の定義・平面の点どうしの関係もそのまま渡す（core/tests/relations.rs が同じ字で確かめる）
+{
+  const relationCases: [string, string][] = [
+    [String.raw`R=\{(x,y)\in\mathbb R^2\mid x^2+y^2\le1\}`, 'R= ⦃(x,y)∣((x,y)∈[-∞,∞]×[-∞,∞])∧(x^(2)+y^(2)<=1)⦄'],
+    [String.raw`x\,R\,y`, 'x R y'],
+    [String.raw`x\,R\,\left(y+1\right)`, 'x R (y+1)'],
+    [String.raw`x\sim y\iff x-y\in\mathbb Z`, 'x∼y⇔x-y∈ℤ'],
+    [String.raw`x\sim 0.5`, 'x∼0.5'],
+    [String.raw`1\sim 3`, '1∼3'],
+    [String.raw`\left(x,y\right)\preceq\left(u,v\right)\iff x\le u\land y\le v`, '(x,y)≼(u,v)⇔x<=u∧y<=v'],
+    [String.raw`(x,y)\preceq(1,2)`, '(x,y)≼(1,2)'],
+    [String.raw`(1,2)\succeq(x,y)`, '(1,2)≽(x,y)'],
+    [String.raw`x\prec y`, 'x≺y'],
+    [String.raw`x\succ y`, 'x≻y'],
+    [String.raw`x\,R\,y\iff x\le y`, 'x R y⇔x<=y'],
+    [String.raw`\left\{\left(x,y\right)\mid x\sim y\right\}`, '⦃(x,y)∣x∼y⦄'],
+    // 今のまま: 内包表記のコロン・写像の書き方
+    [String.raw`\{x : x>0\}`, '⦃x∣x>0⦄'],
+    [String.raw`f\colon x\mapsto x^2`, 'f(x)=x^(2)'],
+  ]
+  for (const [src, want] of relationCases) check(`RL1 ${src}`, latexToText(src), want)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

@@ -1004,6 +1004,11 @@ fn logic_outside_integrals(source: &str) -> bool {
     false
 }
 
+/// 論理式として読む行か: 論理・集合の記号がある（[`logic_outside_integrals`]）か、関係の名前が中置の位置にある（`x R y`。文書 13 の RL1）
+fn logic_line(source: &str) -> bool {
+    logic_outside_integrals(source) || crate::parser::relation_infix(source, &crate::expand::relation_names())
+}
+
 /// パラメータなし・ふつうの3次元でコンパイルする
 pub fn compile(source: &str) -> Result<Plot, String> {
     compile_with(source, &Params::new(), &Space::standard())
@@ -1087,7 +1092,7 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     }
     // 論理・集合の記号があれば、論理式として描く（計画 M11）。
     // ただし積分する領域の条件（@intset(…) の中の ∧・∨・¬）は、その積分の中だけの記号なので数える所に入れない（#114）
-    if logic_outside_integrals(source) {
+    if logic_line(source) {
         return compile_logic(source, params, space);
     }
     let name = source.trim().trim_start_matches('{').trim_end_matches('}');
@@ -1917,6 +1922,10 @@ fn subspace(name: &str, m: &crate::linalg::Matrix, ker: bool, params: &Params, s
 /// ≠ は「かつ」の中では形を変えないので、除いた所（h = 0）を白丸（曲線）・点線（面・領域）で示す
 fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     let names = crate::expand::names();
+    // ⇔ で関係を定義する行 `x ∼ y ⇔ 条件`（文書 13 の RL1）
+    if let Some(p) = relation_definition_line(source, params, space) {
+        return p;
+    }
     // 同じ集合名が別の行にあっても、定義の行はその行の右辺を描く。
     if let Some((lhs, rhs)) = source.split_once('=') {
         // 添字の付いた名前 C_1 は、式の中と同じ C1（AB2c）
@@ -1924,9 +1933,14 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         let name = name.as_str();
         if crate::expand::definable(name) && name.chars().all(|c| c.is_alphanumeric() || c == '_') {
             if let Ok(f) = crate::parser::parse_formula(rhs, &names) {
-                if crate::logic::as_set(&f).is_some() {
+                if let Some(set) = crate::logic::as_set(&f) {
                     if !params.contains_key(name) {
                         crate::expand::mark_def_line(name, None);
+                    }
+                    // 平面の点どうしの関係（4 つ組の集合）は描かない（文書 13 の RL1）
+                    if space.dims < 4 && matches!(crate::logic::arity(&set, &crate::expand::set_def), Ok(4)) {
+                        crate::expand::set_kind(PLANE_RELATION.into());
+                        return Ok(Plot::Multi(Vec::new()));
                     }
                     return compile_formula(&f, params, space);
                 }
@@ -1943,6 +1957,37 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         return plot;
     }
     compile_formula(&formula, params, space)
+}
+
+/// 平面の点どうしの関係（4 つ組の集合）の定義の行の説明（文書 13 の RL1）
+const PLANE_RELATION: &str = "平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描いてください）";
+
+/// ⇔ で関係を定義する行 `x ∼ y ⇔ 条件`・`(x, y) ≼ (u, v) ⇔ 条件`（文書 13 の RL1）。定義は [`crate::expand::Defs::parse`] が集める。
+/// この行が定義なら、2 つ組の関係はそのグラフ（集合の定義の行と同じ）を描き、4 つ組（平面の点どうし）は描かずに説明を出す。
+/// 名前がスライダー・関数・ほかの定義で使われていれば誤り。⇔ の定義の形でなければ None
+fn relation_definition_line(source: &str, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
+    let (name, left, _, cond) = crate::parser::relation_head(source)?;
+    if !crate::expand::definable(&name) {
+        return None;
+    }
+    if crate::expand::relation_line(&name).as_deref() != Some(source.trim()) {
+        let taken = params.contains_key(name.as_str()) || crate::expand::names().contains(&name);
+        if taken {
+            return Some(Err(format!("{name} はもう定義されています（関係の名前には、ほかの文字を使ってください）")));
+        }
+        // 条件が読めなかった（定義にならなかった）なら、その誤りを出す
+        return Some(match crate::parser::parse_formula(&cond, &crate::expand::names()) {
+            Err(e) => Err(e.to_string()),
+            Ok(_) => Err(format!("{name} の定義を読めませんでした")),
+        });
+    }
+    crate::expand::mark_def_line(&name, None);
+    if left.len() == 2 {
+        crate::expand::set_kind(PLANE_RELATION.into());
+        return Some(Ok(Plot::Multi(Vec::new())));
+    }
+    let set = crate::expand::set_def(&name)?;
+    Some(compile_formula(&crate::parser::Formula::Set(set), params, space))
 }
 
 /// 座標を使わない点の所属の行 `A ∈ C`・`(1, 0) ∈ C`・`A ∉ C`（A は点の定義。2026-12-09 の AB2c の Q7・Q10）:
@@ -3228,7 +3273,7 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     }
     let mut ps = params.clone();
     ps.remove(var);
-    let logic = logic_outside_integrals(body);
+    let logic = logic_line(body);
     // 範囲が空（lo > hi）: ∃ は空集合、∀ はどこでも成り立つ（全体）。中身の書き間違いは知らせる
     if lo > hi {
         if logic {
