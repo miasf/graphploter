@@ -36,6 +36,7 @@
   import { topologyText } from './topologyText'
   import { multiplicityText } from './multiplicityText'
   import { branchText } from './branchText'
+  import { classPaintHint, classText, readClassInfo } from './classText'
   import { dimensionText } from './dimensionText'
   import { riemannLines, riemannRows, riemannSummary } from './riemannText'
   import { accumulationText, isSetRow, setText, PROBE_METRICS } from './setText'
@@ -210,6 +211,8 @@
     onMultiplicity?: (patch: MultiplicityOptions | null) => void
     /** 逆関数の枝を入れる・切るとき（文書 13 の MP1） */
     onInverseBranches?: (on: boolean) => void
+    /** 同値類の行の「類ごとに塗る」を入れる・切るとき（文書 13 の QT0） */
+    onClassPaint?: (on: boolean) => void
     /** 点の列の項の数を変えたとき（文書 11 の PT3。無しは既定の 2,000） */
     onSetTerms?: (n: number | undefined) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
@@ -466,6 +469,7 @@
     onSetComponents,
     onMultiplicity,
     onInverseBranches,
+    onClassPaint,
     onSetTerms,
     onSurfaceModel,
     onWeierstrassPolar,
@@ -2660,6 +2664,14 @@
       {/if}
     {/if}
 
+    {#if item.classResult && !item.error}
+      <!-- 同値類 [a]_R（文書 13 の QT0）: 実数の台の類の点（画面の中の 8 個まで）。平面の類は文を出さない -->
+      {@const ct = classText(item.classResult)}
+      {#if ct}
+        <p class="info classes" aria-label="同値類">{ct}</p>
+      {/if}
+    {/if}
+
     {#if item.topology && item.topologyAvailable && item.topologyResult && !item.error}
       <p class="info topology" aria-label="位相">
         {#each topologyText(item.topologyResult) as line, k (k)}<span>{line}</span>{/each}
@@ -2917,6 +2929,16 @@
             <p class="hint">
               主軸（紫の直線）は ½(A + Aᵀ) の固有ベクトルの向きで、楕円・双曲線はこの向きにそろいます。点は半軸の端（双曲線は頂点）で、
               固有値 λ の向きの半軸の長さは √(c/λ)（c は右辺）。円・球のように固有値が重なる向きは 1 つに決まらないので描きません（2D 表示の 3×3 の切り口にも描きません）
+            </p>
+          {/if}
+          {#if onClassPaint && flatView && (readClassInfo(item.classResult)?.paint || item.classPaint)}
+            <!-- 同値類の塗り分け（文書 13 の QT0・D14）。実数の台の類は曲線の側・平面の類は面の側なので、2 次形式の主軸と同じく曲線・面の分かれ目の前に置く。説明は入れても切っても同じ（押しても下の行が動かない） -->
+            <label class="check">
+              <input type="checkbox" checked={item.classPaint ?? false} onchange={(e) => onClassPaint(e.currentTarget.checked)} />
+              類ごとに塗る
+            </label>
+            <p class="hint">
+              {classPaintHint(readClassInfo(item.classResult)?.paint ?? 0) || '関係が u(x) = u(y)・u(x) − u(y) ∈ ℤ の形のときだけ塗れます'}。実数の台は横軸の下の帯、平面は画面全体を塗ります
             </p>
           {/if}
           {#if isCurve}

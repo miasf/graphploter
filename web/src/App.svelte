@@ -1034,7 +1034,7 @@
   }
 
   /** 計算エンジンに取っ手を聞く行か（点の行・点の定義の行・軌跡の行。ほかの行は聞かない） */
-  const HANDLE_ROW = /^\s*(@locus|\(|[A-Za-z]\w*\s*=)/
+  const HANDLE_ROW = /^\s*(@locus|@class|\(|[A-Za-z]\w*\s*=)/
   /** 軌跡の行（方程式を頼む行。文書 6 の L4） */
   const LOCUS_ROW = /^\s*@(locus|envelope)\s*\(/
 
@@ -1357,6 +1357,7 @@
       setComponents: it.setComponents || undefined,
       multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
       inverseBranches: it.inverseBranches || undefined,
+      classPaint: it.classPaint || undefined,
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
@@ -1576,6 +1577,7 @@
       setTerms: savedTerms(si.setTerms),
       multiplicity: savedMultiplicity(si.multiplicity),
       inverseBranches: si.inverseBranches === true ? true : undefined,
+      classPaint: si.classPaint === true ? true : undefined,
       fractal: savedFractal(si.fractal),
       riemannSurface: si.riemannSurface === true ? true : undefined,
       complexZ: si.complexZ === true ? true : undefined,
@@ -3100,6 +3102,13 @@
       const v = ctx ? ctx.viewRect : viewRect
       req.branches = { view: v ? [v.x0, v.x1, v.y0, v.y1] : [] }
     }
+    // 同値類の行 [a]_R（文書 13 の QT0）: 情報の行の類の点は画面 V の中で数える。⚙「類ごとに塗る」は 2D 表示だけ（画素の数は画面の大きさ）
+    if (/@class\(/.test(source)) {
+      const v = ctx ? ctx.viewRect : viewRect
+      const [w, h] = target ? target.viewSize() : [800, 600]
+      const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
+      req.classes = { paint: flat && !!item.classPaint, view: v ? [v.x0, v.x1, v.y0, v.y1] : [], px }
+    }
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
@@ -3354,6 +3363,7 @@
       item.multiplicityResult = res.mesh.multiplicity
       item.multiplicityAvailable = res.mesh.multiplicityAvailable ?? false
       item.branchResult = res.mesh.inverseBranches
+      item.classResult = res.mesh.classInfo
       item.branchAvailable = res.mesh.branchesAvailable ?? false
       item.setAccumulationResult = res.mesh.setAccumulation
       item.geodesicVars = res.mesh.geodesicVars
@@ -6534,6 +6544,12 @@
     item.multiplicity = next.mode || next.signed ? { ...(next.mode ? { mode: next.mode } : {}), ...(next.signed ? { signed: true } : {}) } : undefined
     if (patch !== null && onlyColorKeys(patch, ['signed'])) viewerFor(item.id)?.setStyle(item.id, item)
     else schedule(item, 0)
+  }
+
+  /** 同値類の行の「類ごとに塗る」（文書 13 の QT0）を入れる・切るとき（計算し直す） */
+  function setClassPaint(item: PlotItem, on: boolean) {
+    item.classPaint = on || undefined
+    schedule(item, 0)
   }
 
   /** 逆関数の枝（文書 13 の MP1）を入れる・切るとき（計算し直す） */
@@ -9762,6 +9778,7 @@
             onSetComponents={(on) => setSetComponents(item, on)}
             onMultiplicity={(patch) => setMultiplicity(item, patch)}
             onInverseBranches={(on) => setInverseBranches(item, on)}
+            onClassPaint={(on) => setClassPaint(item, on)}
             onSetTerms={(n) => setSetTerms(item, n)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false

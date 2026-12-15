@@ -81,6 +81,8 @@ export interface SavedItem {
   multiplicity?: MultiplicityOptions
   /** 逆関数の枝（文書 13 の MP1。古い保存データには無い。無ければ切） */
   inverseBranches?: boolean
+  /** 同値類の行の「類ごとに塗る」（文書 13 の QT0。古い保存データには無い。無ければ切） */
+  classPaint?: boolean
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean

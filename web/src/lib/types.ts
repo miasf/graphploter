@@ -720,6 +720,10 @@ export interface PlotItem extends PlotStyle {
   branchResult?: number[]
   /** 最後の結果で、逆関数の枝を使えたか（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ を出す。保存しない） */
   branchAvailable?: boolean
+  /** ⚙「類ごとに塗る」（文書 13 の QT0。同値類の行 [a]_R で、関係が核の形のとき）。保存する */
+  classPaint?: boolean
+  /** 最後の結果の、同値類の行の数（MeshData.classInfo。[[`classText`]] で文にする。保存しない） */
+  classResult?: number[]
   /** ⚙「項の数」（文書 11 の PT3。点の列の像集合 ⦃a_n∣n∈ℕ⦄ で、範囲に上の端が無いときの項の数。10〜100,000。無ければ既定の 2,000） */
   setTerms?: number
   /** 最後の結果の、集積点・孤立点と曲線の閉包（MeshData.setAccumulation。[[`accumulationText`]] で文にする。保存しない） */
@@ -1259,6 +1263,11 @@ export interface MeshData {
   /** 逆関数の枝を使える行か（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行） */
   branchesAvailable?: boolean
   /**
+   * 同値類の行（文書 13 の QT0。core の MeshResult.class_info）: [状態, 成分の数 k, a × k, 範囲の下, 上, 点の数 n, 点 × n, 区間の数 m, (下, 上) × m, 塗り分け]。
+   * 状態 1 類・2 同値関係でない。塗り分け 0 できない・1 値・2 周期（[[`classText`]]）。塗った画像は raster（種類 4）
+   */
+  classInfo?: number[]
+  /**
    * 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。core の MeshResult.set_accumulation の並び。[[`accumulationText`]]）。
    * 集合の行で集合に入る集積点は、画面が二重の丸（◎）で描く
    */
@@ -1471,6 +1480,8 @@ export interface PlotRequest {
   multiplicity?: { mode: number; px: [number, number] }
   /** 逆関数の枝を求める（文書 13 の MP1。⚙ を入れた行だけ）。view は画面 V [x0, x1, y0, y1]（区間を数える範囲。無ければ空） */
   branches?: { view: number[] }
+  /** 同値類の行（文書 13 の QT0。行に @class があるときだけ）。paint: 類ごとに塗る、view: 画面 V [x0, x1, y0, y1]、px: 画面の大きさ */
+  classes?: { paint: boolean; view: number[]; px: [number, number] }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /** 線形写像の行（文書 14 の LX1）の格子の間隔（2D の方眼の間隔。3D・方眼が無ければ 1）と「順に写す」（LX7）。無ければ間隔 1 */

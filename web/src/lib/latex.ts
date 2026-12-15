@@ -970,6 +970,15 @@ class Converter {
       while (SPACES.has(this.toks[end + 1])) end++
       const { sub, sup, k: next } = limitsAt(this.toks, end)
       if (!sub) return false
+      // 同値類 [a]_{\sim}・\left[a\right]_{R}（下付きが関係の記号・1 文字の名前で、上付きが無い。文書 13 の QT0）
+      const rel = !sup?.length ? classRelation(sub) : null
+      if (rel) {
+        const body = new Converter(this.toks.slice(start, k)).run().trim()
+        if (!body) throw new LatexError('同値類の角括弧の中に点を書いてください（例: [a]_{\\sim}）')
+        this.out += ` @class(${body},${rel}) `
+        this.i = next
+        return true
+      }
       if (!sup?.length || !sub.length) throw new LatexError('評価の角括弧に下端と上端を付けてください（例: [x^2]_0^1）')
       const bound = (tokens: Token[]) => {
         const parts = splitTop(tokens, (token) => token === '=').map((part) => new Converter(part).run())
@@ -3116,6 +3125,32 @@ function stripParens(toks: Token[]): Token[] {
 }
 
 /** 積分記号の後の下付き・上付き（無ければ null）と、その後の位置 */
+/** 同値類 [a]_R の下付き（文書 13 の QT0）: 関係の記号（∼ ≼ ≺ ≽ ≻）・比較（≤ < ≥ > =）・1 文字の英字の名前なら、計算エンジンの文字。ほかは null */
+const CLASS_SYMBOLS: Record<string, string> = {
+  '\\sim': '∼',
+  '\\preceq': '≼',
+  '\\prec': '≺',
+  '\\succeq': '≽',
+  '\\succ': '≻',
+  '\\le': '≤',
+  '\\leq': '≤',
+  '\\leqslant': '≤',
+  '\\ge': '≥',
+  '\\geq': '≥',
+  '\\geqslant': '≥',
+  '<': '<',
+  '\\lt': '<',
+  '>': '>',
+  '\\gt': '>',
+  '=': '=',
+}
+function classRelation(sub: Token[]): string | null {
+  const t = sub.filter((x) => !SPACES.has(x))
+  if (t.length !== 1) return null
+  if (CLASS_SYMBOLS[t[0]]) return CLASS_SYMBOLS[t[0]]
+  return /^[A-Za-z]$/.test(t[0]) ? t[0] : null
+}
+
 function limitsAt(toks: Token[], i: number): { sub: Token[] | null; sup: Token[] | null; k: number } {
   const group = (k: number): [Token[], number] => {
     if (toks[k] !== '{') return [toks[k] === undefined ? [] : [toks[k]], k + 1]

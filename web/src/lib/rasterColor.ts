@@ -14,7 +14,9 @@ export const RASTER_VALUE = 1
 export const RASTER_STREAK = 2
 /** 個数（文書 13 の MP0。チャンネル 1 は移ってくる点の個数 N、チャンネル 2 は向きを付けた数 = 写像度） */
 export const RASTER_COUNT = 3
-export type RasterKind = typeof RASTER_CLASS | typeof RASTER_VALUE | typeof RASTER_STREAK | typeof RASTER_COUNT
+/** 類の値（文書 13 の QT0。同値類ごとの塗り分け）: 周期の形はチャンネル 1・2 が (cos 2πu, sin 2πu)、値の形はチャンネル 1 が 0〜1 の u・2 は NaN */
+export const RASTER_QUOTIENT = 4
+export type RasterKind = typeof RASTER_CLASS | typeof RASTER_VALUE | typeof RASTER_STREAK | typeof RASTER_COUNT | typeof RASTER_QUOTIENT
 
 /** 計算エンジンが返した画像 */
 export interface RasterInfo {
@@ -117,6 +119,21 @@ export function countColor(n: number, d: number, signed: boolean): [number, numb
 }
 
 /**
+ * 類の値の色 [r, g, b, a]（線形。文書 13 の QT0）。周期の形（b が数）は角度 atan2(b, a) を色相の輪（余弦の 3 色。両端がつながる）に、
+ * 値の形（b が NaN）は a（0〜1）を viridis に。どちらも白と半々に混ぜた淡い色（ほかの図形の下に敷くので）。a が NaN なら透明
+ */
+export function quotientColor(a: number, b: number): [number, number, number, number] {
+  if (Number.isNaN(a)) return [0, 0, 0, 0]
+  if (Number.isNaN(b)) {
+    const c = cmap(clamp01(a), 'viridis')
+    return [(c[0] + 1) / 2, (c[1] + 1) / 2, (c[2] + 1) / 2, 1]
+  }
+  const t = Math.atan2(b, a) / (2 * Math.PI)
+  const hue = (k: number) => lin(0.5 + 0.5 * (0.5 + 0.5 * Math.cos(2 * Math.PI * (t + k / 3))))
+  return [hue(0), hue(2), hue(1), 1]
+}
+
+/**
  * 分類の 8 色（sRGB）。Okabe・Ito の色覚の型で見分けやすい 7 色に、Tol の wine を足したもの。
  * 黒（無限へ）・灰（打ち切り）とは別の色にする（Okabe・Ito の黒は使わない）
  */
@@ -186,6 +203,7 @@ export function rasterColor(kind: RasterKind, a: number, b: number, opt: RasterO
     return [red[0] * wr + blue[0] * wb, red[1] * wr + blue[1] * wb, red[2] * wr + blue[2] * wb, alpha]
   }
   if (kind === RASTER_COUNT) return countColor(a, b, !!opt.signed)
+  if (kind === RASTER_QUOTIENT) return quotientColor(a, b)
   // 筋（LIC）: 濃さを範囲で 0〜1 に広げ、白黒か、‖F‖ のベクトル場の色（vivid）を白と半々に混ぜた淡い色に掛ける
   // （矢印と同じ濃い色のままだと、「LIC と矢印」で矢印が背景に埋もれた。B3）
   if (Number.isNaN(a)) return [0, 0, 0, 0]

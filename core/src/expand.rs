@@ -1448,6 +1448,7 @@ pub fn install(defs: Defs) -> Installed {
     REACH.with(|x| *x.borrow_mut() = 20.0);
     TRIM.with(|x| *x.borrow_mut() = false);
     KIND.with(|x| *x.borrow_mut() = None);
+    crate::relation::class::clear();
     ODE_INIT.with(|x| x.borrow_mut().clear());
     ODE_STATES.with(|x| x.borrow_mut().clear());
     ODE_START.with(|x| *x.borrow_mut() = (String::new(), false));
@@ -8356,6 +8357,7 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
             S::Compose(p, q) => S::Compose(b(p, x)?, b(q, x)?),
             S::Image(f, p) => S::Image(f.clone(), b(p, x)?),
             S::Preimage(f, p) => S::Preimage(f.clone(), b(p, x)?),
+            S::Class(..) => s.clone(),
             S::Named(_) | S::Finite(_) | S::Interval { .. } | S::Numbers(_) | S::Empty => s.clone(),
         })
     }
