@@ -25,6 +25,8 @@ use super::{Relation, Side};
 
 /// 式の形で確かめる（RL6）
 pub mod prove;
+/// 判定を画面に渡す形（RL7）
+pub mod screen;
 
 /// 判定全体の時間の上限 [ms]（超えたら、そこまでの結果にする）
 pub const BUDGET_MS: f64 = 50.0;

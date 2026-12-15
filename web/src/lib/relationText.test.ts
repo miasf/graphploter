@@ -1,0 +1,139 @@
+// relationText.ts のテスト（文書 13 の RL7・D4）。実行: npm test
+import { relationText, savedRelation, usesAsRelation, GRADE, type RelationText } from './relationText.ts'
+
+let failures = 0
+function check(name: string, got: unknown, want: unknown) {
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
+    failures++
+    console.log(`NG  ${name}\n    結果: ${JSON.stringify(got)}\n    期待: ${JSON.stringify(want)}`)
+  }
+}
+
+const { unknown: U, proved: P, refuted: X, none: N, notFound: F } = GRADE
+
+/** 計算エンジンの並び（91 個）を作る */
+function report(o: {
+  grades: number[]
+  reasons?: Record<number, number>
+  witness?: Record<number, number[]>
+  carrier?: number
+  lo?: number
+  hi?: number
+  samples?: number
+  planned?: number
+  same?: number
+  rlo?: number
+  rhi?: number
+}): number[] {
+  const out = [o.carrier ?? 0, o.lo ?? -5, o.hi ?? 5, o.samples ?? 97, 1234]
+  for (let k = 0; k < 10; k++) {
+    const w = o.witness?.[k] ?? []
+    out.push(o.grades[k], o.reasons?.[k] ?? 0, ...[0, 1, 2, 3, 4, 5].map((i) => w[i] ?? 0))
+  }
+  out.push(o.rlo ?? o.lo ?? -5, o.rhi ?? o.hi ?? 5, o.planned ?? 97, o.same ?? 1, 12.5, 0)
+  return out
+}
+
+/** 文を 1 本につなぐ（読み比べ用） */
+function flat(t: RelationText | null): string {
+  if (!t) return ''
+  const parts = (ps: RelationText['map']) => ps.map((p) => p.lead + p.rest)
+  return [t.head, ...parts(t.map), ...t.mapSummary, ...(t.rel ? parts(t.rel) : []), ...t.relSummary].join(' · ')
+}
+
+// x − y ∈ ℤ（✓ は核の形）: 同値関係の 3 つが ✓ なので「→ 同値関係」
+const kernel = report({
+  grades: [N, X, X, N, P, X, P, X, P, X],
+  reasons: { 4: 3, 6: 3, 8: 3 },
+  witness: { 1: [0, 0, 1], 2: [0, 0, 1], 5: [0], 7: [0, 1], 9: [0, 0.5] },
+})
+const kt = relationText(kernel)
+check('先頭', kt?.head, '[−5, 5] の 97 点で調べた')
+check('✓ に理由', kt?.rel?.[0], { k: 4, grade: P, lead: '✓ 反射', rest: '（核の形）' })
+check('✗ に点', kt?.rel?.[3], { k: 7, grade: X, lead: '✗ 反対称', rest: '（(0, 1) も (1, 0) も入る）' })
+check('→ 同値関係', kt?.relSummary, ['→ 同値関係'])
+check('写像の性質 4 つ', kt?.map.map((p) => p.k), [0, 1, 2, 3])
+check('反例なし', kt?.map[0].lead, '各 x に y: 反例なし')
+check('y は 1 つまで ✗', kt?.map[1].rest, '（x = 0 に y = 0, 1）')
+check('単射 ✗', kt?.map[2].rest, '（y = 0 に x = 0, 1）')
+check('全単射は言わない（✗ がある）', kt?.mapSummary, [])
+
+// x ≤ y を標本だけで調べた（✓ が無い）: 「成り立つ」と言わず、「反例は見つからなかった（証明ではない）」
+const le = report({ grades: [N, X, X, N, N, X, X, N, N, N], witness: { 1: [0, 0, 1], 2: [0, -1, 0], 5: [0], 6: [0, 1] } })
+const lt = relationText(le)
+check('反射: 反例なし', lt?.rel?.[0].lead, '反射: 反例なし')
+check('対称 ✗', lt?.rel?.[2].lead + (lt?.rel?.[2].rest ?? ''), '✗ 対称（(0, 1) は入るが (1, 0) は入らない）')
+check('全順序の反例なし', lt?.relSummary, ['全順序の反例は見つからなかった（証明ではない）'])
+check('「成り立つ」が出ない', /成り立/.test(flat(lt)), false)
+check('「✓」が出ない（標本だけ）', /✓/.test(flat(lt)), false)
+check('「→」が出ない（標本だけ）', /→/.test(flat(lt)), false)
+
+// ✓ と反例なしが混ざる: → を付けない
+const mixed = relationText(report({ grades: [N, N, N, N, P, X, P, X, N, X], reasons: { 4: 2, 6: 2 }, witness: { 5: [1], 7: [0, 3], 9: [0, 3] } }))
+check('✓ と反例なしの同値関係', mixed?.relSummary, ['同値関係の反例は見つからなかった（証明ではない）'])
+check('全単射の反例なし', mixed?.mapSummary, ['全単射の反例は見つからなかった（証明ではない）'])
+
+// 推移律の ✗（|x − y| ≤ 1）
+const tr = relationText(report({ grades: [N, X, X, N, P, X, P, X, X, X], reasons: { 4: 2, 6: 2 }, witness: { 8: [0, 1, 2], 9: [-5, 5] } }))
+check('推移 ✗', tr?.rel?.[4], { k: 8, grade: X, lead: '✗ 推移', rest: '（(0, 1)・(1, 2) は入るが (0, 2) は入らない）' })
+check('同値関係を言わない（✗）', tr?.relSummary, [])
+
+// 完全律の ✗ が a = b のときだけ（反射律と同じ点）
+const ca = relationText(report({ grades: [N, N, N, N, X, N, N, N, N, X], witness: { 4: [2], 9: [2, 2] } }))
+check('完全 a = b', ca?.rel?.[5].rest, '（a = b = 2 のとき: (2, 2) が入らない）')
+check('反射 ✗', ca?.rel?.[0].rest, '（(2, 2) が入らない）')
+
+// 見つからない: ✗ を付けない
+const sq = relationText(report({ grades: [N, N, X, F, U, U, U, U, U, U], witness: { 2: [4, -2, 2], 3: [-1] }, same: 0 }))
+check('全射 見つからない', sq?.map[3], { k: 3, grade: F, lead: '全射: y = −1 になる x が見つからない', rest: '' })
+check('左右の台が違えば関係の性質を出さない', sq?.rel, null)
+check('台が違えば関係のまとめも無い', sq?.relSummary, [])
+const circle = relationText(report({ grades: [F, X, N, F, U, U, U, U, U, U], witness: { 0: [3], 1: [0, -1, 1], 3: [2] }, same: 0 }))
+check('各 x に y 見つからない', circle?.map[0].lead, '各 x に y: x = 3 に y が見つからない')
+check('見つからないに ✗ が無い', /✗ 各|✗ 全射/.test(flat(circle)), false)
+check('見つからないなら全単射を言わない', circle?.mapSummary, [])
+
+// 判定できない
+check('判定できない', relationText(report({ grades: [U, U, U, U, U, U, U, U, U, U] }))?.map[0].lead, '各 x に y: 判定できません')
+
+// 途中まで（時間の上限）
+const part = relationText(report({ grades: [N, N, N, N, N, N, N, N, N, N], samples: 60, planned: 97 }))
+check('途中まで', part?.head, '[−5, 5] の 60 / 97 点で調べた（時間の上限で途中まで）')
+check('途中までの印', part?.partial, true)
+
+// 左右の範囲が違う
+check('左右の範囲', relationText(report({ grades: Array(10).fill(N), lo: 0, hi: 2, rlo: -5, rhi: 5, same: 0 }))?.head, 'x ∈ [0, 2] の 97 点・y ∈ [−5, 5] で調べた')
+
+// 平面の点どうし（4 つ組）: 完全 ✗ の証拠 (0, 1)・(1, 0)
+const plane = relationText(report({ carrier: 1, grades: [N, N, N, N, N, X, X, N, N, X], planned: 289, samples: 289, witness: { 5: [0, 0], 6: [0, 0, 1, 1], 9: [0, 1, 1, 0] } }))
+check('平面の先頭', plane?.head, '[−5, 5]² の格子 289 点で調べた')
+check('平面の完全 ✗', plane?.rel?.[5].rest, '（a = (0, 1), b = (1, 0): (a, b) も (b, a) も入らない）')
+check('半順序の反例なし（完全は ✗）', plane?.relSummary, ['半順序の反例は見つからなかった（証明ではない）'])
+
+// 全部 ✓（写像 y = 2x の 0〜3）
+const lin = relationText(report({ grades: [P, P, P, P, U, U, U, U, U, U], reasons: { 0: 5, 1: 5, 2: 6, 3: 6 }, same: 0 }))
+check('→ 全単射', lin?.mapSummary, ['→ 全単射'])
+check('値 = 式', lin?.map[0].rest, '（値 = 式）')
+
+check('無い', relationText(undefined), null)
+check('短い', relationText([0, 1, 2]), null)
+
+// ほかの行で関係として使っているか（D3 の (3)）
+check('x R y', usesAsRelation('x R y', 'R'), true)
+check('xRy', usesAsRelation('xRy', 'R'), true)
+check('(x,y) R (u,v)', usesAsRelation('(x,y) R (u,v)', 'R'), true)
+check('R^(-1)', usesAsRelation('y=R^(-1)', 'R'), true)
+check('S∘R', usesAsRelation('S∘R', 'R'), true)
+check('[a]_R', usesAsRelation('[a]_R', 'R'), true)
+check('集合の所属は数えない', usesAsRelation('(x,y)∈D', 'D'), false)
+check('積分の領域は数えない', usesAsRelation('@intset(x*y, D)', 'D'), false)
+check('添字は数えない', usesAsRelation('∬_D(x y)', 'D'), false)
+check('2 文字以上の名前は数えない', usesAsRelation('x AB y', 'AB'), false)
+
+// 保存データ
+check('保存: on', savedRelation({ judge: 'on', witness: 3 }), { judge: 'on' })
+check('保存: 自動', savedRelation({ judge: 'auto' }), undefined)
+check('保存: 無い', savedRelation(null), undefined)
+
+if (failures > 0) throw new Error(`${failures} 件失敗`)
+console.log('relationText.ts: すべて成功')

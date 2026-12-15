@@ -75,6 +75,7 @@
 } from './lib/types'
   import { validRange } from './lib/valueColor'
   import { savedMultiplicity } from './lib/multiplicityText'
+  import { savedRelation, usesAsRelation } from './lib/relationText'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, HIDDEN_MODE_ORDER, OWN_GROUP, curvatureFlag, type CurvatureMode, type DrawMode, type FractalOptions, type FractalZoom, drawModeFlags, PLOT_DIRECTIONAL, PLOT_NO_REFINE, PLOT_POI, PLOT_PREVIEW, PLOT_SEQUENCE_TABLE, PLOT_THOROUGH, PLOT_TOPOLOGY, PLOT_VALUE_COLOR, PLOT_LOCUS_EQUATION, PLOT_RIEMANN, PLOT_DIMENSION, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX } from './lib/types'
   import { initialTheta, sectionCurve, sectionPlane, tangentSegments, wrapAngle } from './lib/directionalLesson'
   import { Viewer, type PickResult } from './lib/Viewer'
@@ -1357,6 +1358,7 @@
       setComponents: it.setComponents || undefined,
       multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
       inverseBranches: it.inverseBranches || undefined,
+      relation: it.relation?.judge ? { judge: it.relation.judge } : undefined,
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
@@ -1576,6 +1578,7 @@
       setTerms: savedTerms(si.setTerms),
       multiplicity: savedMultiplicity(si.multiplicity),
       inverseBranches: si.inverseBranches === true ? true : undefined,
+      relation: savedRelation(si.relation),
       fractal: savedFractal(si.fractal),
       riemannSurface: si.riemannSurface === true ? true : undefined,
       complexZ: si.complexZ === true ? true : undefined,
@@ -2410,6 +2413,8 @@
     }
     // 止まったら、動かしている間に粗く計算した式を細かく（スライダーなどで粗く頼んだものも）
     if (stopped) refine()
+    // 止まったら、関係の判定を今の画面の範囲で調べ直す（文書 13 の RL7）
+    if (stopped) relationRecheck(v)
     // 止まって計算する範囲 R が変わった: 選んだ行の注目する点を頼み直す（描き直す行なら、描き直しが届いたときに頼む。2.4 の (b)）
     // 動かしている間に選んだ行も、止まったら頼む（粗く描いた行は、すぐ上の refine で描き直すので、届いたときに頼む）
     if ((again || (stopped && poiWaiting)) && !moving && pickedId !== null && !ids.includes(pickedId) && !coarseItems.has(pickedId)) {
@@ -2700,6 +2705,47 @@
     fractalOnly = next
     if (moved.length === 0) return
     for (const it of items) if (it.def && moved.includes(it.def)) schedule(it, 0)
+  }
+
+  /** ほかの行で x R y・R⁻¹・S∘R・[a]_R として使われた関係の名前（文書 13 の D3 の (3)。この名前の定義の行は判定を出す） */
+  let relationUsed = new Set<string>()
+  /** 行ごとの、関係として使った名前（latex と使った定義が同じなら数え直さない） */
+  const relationUsesOf = new Map<number, { latex: string; defs: string; names: string[] }>()
+
+  /** 行の使った定義が変わったとき、関係として使われた名前を数え直し、入った・外れた名前の定義の行を判定し直す（D3 の (3)） */
+  function relationUsesChanged() {
+    const next = new Set<string>()
+    for (const it of items) {
+      const defs = (it.usedDefs ?? []).filter((n) => [...n].length === 1 && n !== it.def)
+      if (defs.length === 0) continue
+      const key = defs.join(',')
+      let memo = relationUsesOf.get(it.id)
+      if (!memo || memo.latex !== it.latex || memo.defs !== key) {
+        let text = ''
+        try {
+          text = latexToText(it.latex)
+        } catch {
+          // 変換できない行は数えない
+        }
+        memo = { latex: it.latex, defs: key, names: defs.filter((n) => usesAsRelation(text, n)) }
+        relationUsesOf.set(it.id, memo)
+      }
+      for (const n of memo.names) next.add(n)
+    }
+    const moved = [...next].filter((n) => !relationUsed.has(n)).concat([...relationUsed].filter((n) => !next.has(n)))
+    relationUsed = next
+    if (moved.length === 0) return
+    for (const it of items) if (it.def && moved.includes(it.def) && it.relationAvailable) schedule(it, 0)
+  }
+
+  /** 2D の画面が止まったとき: 判定を飛ばした行（動かしている間）と、判定した範囲が今の画面と違う行を調べ直す（文書 13 の RL7） */
+  function relationRecheck(v: Rect) {
+    for (const it of items) {
+      if (!it.relationResult || placed.get(it.id) === 'pane') continue
+      const w = it.relationView
+      const moved = !w || w[0] !== v.x0 || w[1] !== v.x1 || w[2] !== v.y0 || w[3] !== v.y1
+      if ((it.relationStale || moved) && !coarseItems.has(it.id)) schedule(it, 0)
+    }
   }
 
   /** 式ごとの、最後に計算した定義の行の式（中身が変わったら、それを使う式を計算し直す） */
@@ -3100,6 +3146,17 @@
       const v = ctx ? ctx.viewRect : viewRect
       req.branches = { view: v ? [v.x0, v.x1, v.y0, v.y1] : [] }
     }
+    // 関係の判定（文書 13 の RL7・D3）: 集合・⇔ の行だけ付ける（ほかの行は今までと同じ依頼）。調べる範囲は 2D なら画面 V、3D なら表示範囲。
+    // 動かしている間（スライダー・再生・画面の移動・2 段階の粗い版）は判定を飛ばし（関係の行かだけ返す）、前の文を薄く出す。止まったら調べ直す
+    let relationSkip = false
+    if (/⦃|⇔/.test(source)) {
+      const v = flat ? (ctx ? ctx.viewRect : viewRect) : null
+      const d = req.domain
+      const view = v ? [v.x0, v.x1, v.y0, v.y1] : [d.xmin, d.xmax, d.ymin, d.ymax]
+      const mode = item.relation?.judge === 'off' ? 0 : item.relation?.judge === 'on' || (item.def !== undefined && relationUsed.has(item.def)) ? 2 : 1
+      relationSkip = mode > 0 && (coarse || (ctx ? ctx.moving : viewMoving) || preview !== null)
+      req.relation = { judge: relationSkip ? 0 : mode, witness: flat ? (item.relation?.witness ?? -1) : -1, view }
+    }
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
@@ -3208,6 +3265,7 @@
     // 押した点の札の値が古くなった（パラメータ・式が変わった）: 数え直すか消す（#262）
     if (!res.mesh.transformOnly) pickLabelArrived(item, req)
     fractalDefsChanged()
+    relationUsesChanged()
     // 定理の相手側の値（文書 11 の BD7）: 行の値が出るたびに予定し直す（動かしている間は薄く、止まってから計算する）
     if (item.latex === inputLatex) updatePartner(item)
     // 数列の定義の行（漸化式）は、厳密値の道が一般項を出す（文書 8 の DM2）。ほかの定義の行は値を出さない
@@ -3355,6 +3413,17 @@
       item.multiplicityAvailable = res.mesh.multiplicityAvailable ?? false
       item.branchResult = res.mesh.inverseBranches
       item.branchAvailable = res.mesh.branchesAvailable ?? false
+      // 関係の判定（文書 13 の RL7）: 飛ばした返事（動かしている間）では前の文を残して薄くする
+      item.relationAvailable = res.mesh.relationAvailable ?? false
+      if (res.mesh.relation) {
+        item.relationResult = res.mesh.relation
+        item.relationView = req.relation?.view
+        item.relationStale = false
+      } else if (relationSkip && item.relationAvailable && item.relationResult) item.relationStale = true
+      else {
+        item.relationResult = undefined
+        item.relationStale = false
+      }
       item.setAccumulationResult = res.mesh.setAccumulation
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
@@ -6534,6 +6603,24 @@
     item.multiplicity = next.mode || next.signed ? { ...(next.mode ? { mode: next.mode } : {}), ...(next.signed ? { signed: true } : {}) } : undefined
     if (patch !== null && onlyColorKeys(patch, ['signed'])) viewerFor(item.id)?.setStyle(item.id, item)
     else schedule(item, 0)
+  }
+
+  /** 関係の判定の ⚙ を変えたとき（文書 13 の RL7。undefined は自動。計算し直す） */
+  function setRelationJudge(item: PlotItem, judge: 'on' | 'off' | undefined) {
+    const witness = item.relation?.witness
+    item.relation = judge || witness !== undefined ? { ...(judge ? { judge } : {}), ...(witness !== undefined ? { witness } : {}) } : undefined
+    schedule(item, 0)
+  }
+
+  /**
+   * 情報の行の ✗ の語を押したとき（文書 13 の D6）: その性質の反例の印を出す（1 度に 1 つ。同じ語をもう一度押すと消す）。
+   * 計算エンジンは前の判定を覚えているので、印だけを作り直す
+   */
+  function toggleRelationWitness(item: PlotItem, k: number) {
+    const witness = item.relation?.witness === k ? undefined : k
+    const judge = item.relation?.judge
+    item.relation = judge || witness !== undefined ? { ...(judge ? { judge } : {}), ...(witness !== undefined ? { witness } : {}) } : undefined
+    schedule(item, 0)
   }
 
   /** 逆関数の枝（文書 13 の MP1）を入れる・切るとき（計算し直す） */
@@ -9762,6 +9849,8 @@
             onSetComponents={(on) => setSetComponents(item, on)}
             onMultiplicity={(patch) => setMultiplicity(item, patch)}
             onInverseBranches={(on) => setInverseBranches(item, on)}
+            onRelationJudge={(judge) => setRelationJudge(item, judge)}
+            onRelationWitness={(k) => toggleRelationWitness(item, k)}
             onSetTerms={(n) => setSetTerms(item, n)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false
