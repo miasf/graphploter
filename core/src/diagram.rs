@@ -6,10 +6,12 @@
 //! - 札（要素の名前）は、点の外向き（輪の先）に置く。文字の大きさは画面が決める（拡大しても同じ。`Viewer.ts`）
 //! - 推移閉包（FN2）: 有向グラフに、Warshall で求めた閉包で足される辺を破線（短い線の並び）で足す
 //! - ハッセ図（FN2。[`hasse`]）: 半順序の被覆関係の辺だけを、下から上へ段に並べる（段は最長の鎖の長さ。矢じりは付けない）。128 個まで
+//! - 矢印図（FN3。[`arrows`]）: 台 A × B の左右を 2 列（合成 S ∘ R は 3 列）に並べ、a R b なら左の a から右の b へ矢印。
+//!   矢印の出ない・来ない点を灰色、2 本以上の点を赤（[`Diagram::tones`]）。像・逆像の行は、部分集合と像の点を塗った丸にし、角の丸い枠で囲む
 //!
-//! 描く道: 画面が [`set_request`] で見せ方を頼み、`equation` の集合の行の頭が [`finite_plot`] を呼ぶ。
-//! 図は `Plot::Points`（`line: true`。点は長さ 0 の線、線は NaN で区切る）。札と、反例の印に使う図は [`take_drawn`] で `lib.rs` へ。
-//! 矢印図（FN3）も、同じ [`Diagram`] に配置の関数を足す
+//! 描く道: 画面が [`set_request`] で見せ方を頼み、`equation` の集合の行の頭が [`finite_plot`] を呼ぶ（逆関係・合成・像・逆像の行は
+//! [`arrows::derived_plot`]）。図は `Plot::Points`（`line: true`。点は長さ 0 の線、線は NaN で区切る）。札と、反例の印に使う図は
+//! [`take_drawn`] で `lib.rs` へ
 
 use std::cell::{Cell, RefCell};
 
@@ -19,16 +21,25 @@ use crate::parser::{Expr, Formula, SetE};
 use crate::relation::judge::{Grade, Report, Tri};
 use crate::relation::judge::{ANTISYMMETRIC, AT_MOST_ONE, COMPLETE, EACH_HAS, INJECTIVE, IRREFLEXIVE, REFLEXIVE, SURJECTIVE, SYMMETRIC, TRANSITIVE};
 
+pub mod arrows;
+
 /// 有向グラフにできる要素の数の上限
 pub const MAX_NODES: usize = 24;
 /// ハッセ図にできる要素の数の上限（全部の組で半順序かを確かめる数。`relation::finite::FULL` と同じ）
 pub const MAX_HASSE: usize = crate::relation::finite::FULL;
 
-/// 見せ方の番号（`lib.rs` の `diagram_style` の `view`）: 0 格子の点（既定）・1 有向グラフ・2 ハッセ図・3 有向グラフに推移閉包を足す
+/// 見せ方の番号（`lib.rs` の `diagram_style` の `view`）: 0 格子の点（既定）・1 有向グラフ・2 ハッセ図・3 有向グラフに推移閉包を足す・4 矢印図（FN3）
 pub const DOTS: u32 = 0;
 pub const DIGRAPH: u32 = 1;
 pub const HASSE: u32 = 2;
 pub const CLOSURE: u32 = 3;
+pub const ARROWS: u32 = 4;
+
+/// 点の色分け（[`Diagram::tones`]。矢印図の FN3）: 0 そのまま・1 灰色（矢印が出ない・来ない）・2 赤（2 本以上）・3 塗った丸（像・逆像の部分集合と像）
+pub const TONE_PLAIN: u8 = 0;
+pub const TONE_GRAY: u8 = 1;
+pub const TONE_RED: u8 = 2;
+pub const TONE_PICKED: u8 = 3;
 
 /// 平面の点 [横, 縦]
 type P = [f64; 2];
@@ -67,6 +78,14 @@ pub struct Diagram {
     pub spacing: f64,
     /// ハッセ図の段（点ごと。極小元が 0 段。有向グラフでは空）
     pub levels: Vec<usize>,
+    /// 矢印図の列（点ごと。左から 0, 1, 2。ほかの並べ方では空）
+    pub column: Vec<usize>,
+    /// 点の色分け（点ごと。[`TONE_PLAIN`] ほか。空ならどれもそのまま）
+    pub tones: Vec<u8>,
+    /// 角の丸い枠（像・逆像の部分集合を囲む。閉じた折れ線）
+    pub frames: Vec<Vec<P>>,
+    /// 矢印図で、関係の組 (x, y) の x・y を探す列（反例の印。ふつうは (0, 最後の列)、逆関係は (1, 0)）
+    pub pair_columns: (usize, usize),
 }
 
 /// 並べ方
@@ -76,6 +95,8 @@ pub enum Layout {
     Circle,
     /// 段に並べる（ハッセ図。辺は矢じりの無い線）
     Hasse,
+    /// 列に並べる（矢印図。FN3。辺は列から列への直線）
+    Columns,
 }
 
 /// 図の寸法（円の半径から決める。となりの点との間が狭いときは、その間に合わせて小さくする）
@@ -92,6 +113,26 @@ struct Sizes {
 }
 
 impl Diagram {
+    /// 空の図（並べ方の関数が、決めた項目だけを書き換える元）
+    fn blank() -> Diagram {
+        Diagram {
+            elements: Vec::new(),
+            nodes: Vec::new(),
+            labels: Vec::new(),
+            edges: Vec::new(),
+            center: [0.0, 0.0],
+            radius: 1.0,
+            layout: Layout::Circle,
+            out: Vec::new(),
+            spacing: 1.0,
+            levels: Vec::new(),
+            column: Vec::new(),
+            tones: Vec::new(),
+            frames: Vec::new(),
+            pair_columns: (0, 1),
+        }
+    }
+
     fn sizes(&self) -> Sizes {
         let r = self.radius;
         let chord = self.spacing;
@@ -158,14 +199,29 @@ impl Diagram {
             .collect()
     }
 
-    /// 辺の道（両向きの組は曲げる）
+    /// 辺の道（両向きの組は曲げる。矢印図はいつも直線）
     fn edge_path(&self, e: &Edge) -> Vec<P> {
-        self.path(e.from, e.to, e.from != e.to && self.has(e.to, e.from))
+        self.path(e.from, e.to, e.from != e.to && self.layout != Layout::Columns && self.has(e.to, e.from))
+    }
+
+    /// 描いていない組の道を曲げるか（両向きの組と区別する。矢印図の列から列へは曲げない）
+    fn bends(&self, from: usize, to: usize) -> bool {
+        from != to && self.layout != Layout::Columns
+    }
+
+    /// 点の色分けの印（矢印図。FN3）: 色の付いた点ごとに [横, 縦, 色分け]（[`TONE_GRAY`] ほか。座標は基準点を引かない値）
+    pub fn node_marks(&self) -> Vec<f64> {
+        self.tones
+            .iter()
+            .zip(&self.nodes)
+            .filter(|(t, _)| **t != TONE_PLAIN)
+            .flat_map(|(t, p)| [p[0], p[1], *t as f64])
+            .collect()
     }
 
     /// 組 (from, to) を図の上で指す点（反例の印）: 描いた辺ならその道の中ほど、描いていない組は曲げた道（輪）の中ほど
     fn pair_point(&self, from: usize, to: usize) -> P {
-        let path = if self.has(from, to) { self.edge(from, to) } else { self.path(from, to, from != to) };
+        let path = if self.has(from, to) { self.edge(from, to) } else { self.path(from, to, self.bends(from, to)) };
         // 直線は 2 点だけなので、その中点（曲線・輪は点の数が奇数で、真ん中の点が中ほど）
         match path.as_slice() {
             [a, b] => [(a[0] + b[0]) / 2.0, (a[1] + b[1]) / 2.0],
@@ -181,6 +237,11 @@ impl Diagram {
     fn index(&self, e: &[f64]) -> Option<usize> {
         self.elements.iter().position(|x| x.as_slice() == e)
     }
+
+    /// 列 `c` の中の要素の番号（矢印図。同じ要素が左右の列にあるので、列で分けて探す）
+    fn index_in(&self, c: usize, e: &[f64]) -> Option<usize> {
+        (0..self.elements.len()).find(|&i| self.column.get(i) == Some(&c) && self.elements[i].as_slice() == e)
+    }
 }
 
 /// 有向グラフに並べる。`inside(i, j)` は (要素 i, 要素 j) が関係に入るか。`frame` は並べる枠 [横の最小, 最大, 縦の最小, 最大]。
@@ -192,8 +253,10 @@ pub fn digraph(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, f
     }
     let ok = frame.iter().all(|v| v.is_finite()) && frame[1] > frame[0] && frame[3] > frame[2];
     let frame = if ok { frame } else { [-5.0, 5.0, -5.0, 5.0] };
-    let center = [(frame[0] + frame[1]) / 2.0, (frame[2] + frame[3]) / 2.0];
-    let radius = 0.36 * (frame[1] - frame[0]).min(frame[3] - frame[2]);
+    let (w, h) = (frame[1] - frame[0], frame[3] - frame[2]);
+    // 縦長の枠では円を (h − w) / 4 だけ下げる（390 × 844 で右上の点 2 の札が右上の操作ボタンに隠れた。FN3 で直した。横長の枠では変わらない）
+    let center = [(frame[0] + frame[1]) / 2.0, (frame[2] + frame[3]) / 2.0 - ((h - w) / 4.0).max(0.0)];
+    let radius = 0.36 * w.min(h);
     let nodes: Vec<P> = (0..n)
         .map(|k| {
             let a = std::f64::consts::FRAC_PI_2 - std::f64::consts::TAU * k as f64 / n.max(1) as f64;
@@ -218,7 +281,7 @@ pub fn digraph(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, f
         })
         .collect();
     let spacing = if n > 1 { 2.0 * radius * (std::f64::consts::PI / n as f64).sin() } else { radius };
-    Ok(Diagram { elements, nodes, labels, edges, center, radius, layout: Layout::Circle, out, spacing, levels: Vec::new() })
+    Ok(Diagram { elements, nodes, labels, edges, center, radius, layout: Layout::Circle, out, spacing, levels: Vec::new(), ..Diagram::blank() })
 }
 
 /// 推移閉包（Warshall）で足される組（`inside` に無く、閉包に入る組。`(from, to)` の順に並べる）
@@ -276,7 +339,7 @@ pub fn covers(n: usize, inside: &dyn Fn(usize, usize) -> bool) -> Vec<(usize, us
 /// ハッセ図に並べる（FN2）。`inside` は半順序（[`partial_order_failure`] が None）とする。
 /// 辺は被覆関係だけ（下から上へ。矢じりは付けない）。段は最長の鎖の長さ（極小元が 0 段）。
 /// 段の中の並びは、となりの段の重心で `sweeps` 回（上へ・下へを交互に）並べ替え、辺の交差が最も少ない並びを使う（並べ替えの前より増えない）。
-/// その後、段の中の点を 1 つずつほかの位置へ動かしてみて、交差が減れば残す（`sweeps` 回まで）。
+/// その後、段の中の点を 1 つずつほかの位置へ動かしてみて、交差が減れば残す（`sweeps` 回まで）。となりの 2 つの段の点を 1 つずつ同時に動かすのも試す。
 /// 要素が [`MAX_HASSE`] 個を超えれば誤り
 pub fn hasse(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, frame: [f64; 4], sweeps: usize) -> Result<Diagram, String> {
     let n = elements.len();
@@ -287,7 +350,8 @@ pub fn hasse(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, fra
     let frame = if ok { frame } else { [-5.0, 5.0, -5.0, 5.0] };
     let center = [(frame[0] + frame[1]) / 2.0, (frame[2] + frame[3]) / 2.0];
     let radius = 0.36 * (frame[1] - frame[0]).min(frame[3] - frame[2]);
-    let (bw, bh) = (0.72 * (frame[1] - frame[0]), 0.72 * (frame[3] - frame[2]));
+    // 縦は枠の 0.6 倍（0.72 倍だと、縦長の画面（390 × 844）で一番上の段の札が画面の右上の操作ボタンに隠れた。FN3 で直した）
+    let (bw, bh) = (0.72 * (frame[1] - frame[0]), 0.6 * (frame[3] - frame[2]));
     let cov = covers(n, inside);
     // 段: 下にある要素の数の少ない順（線形拡大）に、被覆の下の段 + 1 の最大
     let mut order: Vec<usize> = (0..n).collect();
@@ -377,6 +441,38 @@ pub fn hasse(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, fra
                 break;
             }
         }
+        // となりの 2 つの段の点を 1 つずつ同時に動かす（1 つずつ動かす仕上げでは届かない並べ替え。整除（1〜12）の 2 交差は、
+        // 5 を 2 の左へ・10 を 4 の左へと同時に動かすと 0 になる。FN3）。手間は上と合わせて SIFT_WORK まで
+        'pair: for l in 0..tiers.saturating_sub(1) {
+            if best.0 == 0 {
+                break;
+            }
+            let touch: Vec<bool> = cov.iter().map(|&(a, b)| [levels[a], levels[b]].iter().any(|&x| x == l || x == l + 1)).collect();
+            let mut here = crossings_touching(&place(&best.1), &cov, &touch);
+            let (m1, m2) = (best.1[l].len(), best.1[l + 1].len());
+            for v1 in 0..m1 {
+                for k1 in (0..m1).filter(|&k| k != v1) {
+                    for v2 in 0..m2 {
+                        for k2 in (0..m2).filter(|&k| k != v2) {
+                            work += per;
+                            if work > SIFT_WORK {
+                                break 'pair;
+                            }
+                            let mut layers = best.1.clone();
+                            let x = layers[l].remove(v1);
+                            layers[l].insert(k1, x);
+                            let y = layers[l + 1].remove(v2);
+                            layers[l + 1].insert(k2, y);
+                            let c = crossings_touching(&place(&layers), &cov, &touch);
+                            if c < here {
+                                best = (best.0 - (here - c), layers);
+                                here = c;
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
     let nodes = place(&best.1);
     let mut spacing = f64::INFINITY;
@@ -401,7 +497,7 @@ pub fn hasse(elements: Vec<Vec<f64>>, inside: &dyn Fn(usize, usize) -> bool, fra
         .collect();
     let labels = elements.iter().map(|e| element_text(e)).collect();
     let edges = cov.into_iter().map(|(from, to)| Edge { from, to, style: SOLID }).collect();
-    Ok(Diagram { elements, nodes, labels, edges, center, radius, layout: Layout::Hasse, out, spacing, levels })
+    Ok(Diagram { elements, nodes, labels, edges, center, radius, layout: Layout::Hasse, out, spacing, levels, ..Diagram::blank() })
 }
 
 /// ハッセ図の仕上げの並べ替えの手間の上限（交差を調べる辺の組の数の合計。ネイティブで 40 ms ほど。整除（1〜128）はここで止まる）
@@ -475,7 +571,7 @@ pub fn extremal_text(d: &Diagram, inside: &dyn Fn(usize, usize) -> bool) -> Stri
 }
 
 /// 要素の名前（数は 6 桁まで、平面の点は (1, 2)）
-fn element_text(e: &[f64]) -> String {
+pub(crate) fn element_text(e: &[f64]) -> String {
     let parts: Vec<String> = e.iter().map(|v| crate::critical::num_text(*v)).collect();
     if parts.len() == 1 { parts[0].clone() } else { format!("({})", parts.join(", ")) }
 }
@@ -487,6 +583,11 @@ pub fn to_lines(d: &Diagram) -> Vec<[f64; 3]> {
     let mut out = Vec::new();
     for p in &d.nodes {
         out.extend([[p[0], p[1], 0.0], [p[0], p[1], 0.0], gap]);
+    }
+    // 像・逆像の部分集合の枠（FN3。閉じた折れ線）
+    for f in &d.frames {
+        out.extend(f.iter().map(|p| [p[0], p[1], 0.0]));
+        out.push(gap);
     }
     for e in &d.edges {
         let path = d.edge_path(e);
@@ -567,6 +668,9 @@ pub fn witness_marks(d: &Diagram, report: &Report, k: usize) -> (Vec<P>, Vec<P>,
         return (Vec::new(), Vec::new(), Vec::new());
     }
     let w = v.witness;
+    if d.layout == Layout::Columns {
+        return column_marks(d, k, &w, dl);
+    }
     let el = |m: usize| d.index(&w[m * dl..(m + 1) * dl]);
     let need = match k {
         EACH_HAS | SURJECTIVE | REFLEXIVE | IRREFLEXIVE => 1,
@@ -598,6 +702,40 @@ pub fn witness_marks(d: &Diagram, report: &Report, k: usize) -> (Vec<P>, Vec<P>,
     }
 }
 
+/// 矢印図の上の反例の印（FN3）: 組 (x, y) は、x を [`Diagram::pair_columns`] の前の列、y を後の列で探し、その矢印の中ほどの点で指す
+fn column_marks(d: &Diagram, k: usize, w: &[f64; 6], dl: usize) -> (Vec<P>, Vec<P>, Vec<Vec<P>>) {
+    let none = || (Vec::new(), Vec::new(), Vec::new());
+    let (cx, cy) = d.pair_columns;
+    let at = |m: usize| w.get(m * dl..(m + 1) * dl);
+    let x = |m: usize| at(m).and_then(|e| d.index_in(cx, e));
+    let y = |m: usize| at(m).and_then(|e| d.index_in(cy, e));
+    let pt = |i: usize, j: usize| d.pair_point(i, j);
+    let missing = |i: usize, j: usize| if d.has(i, j) { d.edge(i, j) } else { d.path(i, j, false) };
+    let pair = |a: usize, b: usize| Some((x(a)?, y(b)?));
+    let got = match k {
+        EACH_HAS => x(0).map(|a| (vec![], vec![d.nodes[a]], vec![])),
+        SURJECTIVE => y(0).map(|b| (vec![], vec![d.nodes[b]], vec![])),
+        REFLEXIVE => pair(0, 0).map(|(a, b)| (vec![], vec![pt(a, b)], vec![missing(a, b)])),
+        IRREFLEXIVE => pair(0, 0).map(|(a, b)| (vec![pt(a, b)], vec![], vec![])),
+        AT_MOST_ONE => pair(0, 1).zip(pair(0, 2)).map(|(p, q)| (vec![pt(p.0, p.1), pt(q.0, q.1)], vec![], vec![])),
+        // 単射: 証拠は [b, a₁, a₂]
+        INJECTIVE => pair(1, 0).zip(pair(2, 0)).map(|(p, q)| (vec![pt(p.0, p.1), pt(q.0, q.1)], vec![], vec![])),
+        SYMMETRIC => pair(0, 1).zip(pair(1, 0)).map(|(p, q)| (vec![pt(p.0, p.1)], vec![pt(q.0, q.1)], vec![missing(q.0, q.1)])),
+        ANTISYMMETRIC => pair(0, 1).zip(pair(1, 0)).map(|(p, q)| (vec![pt(p.0, p.1), pt(q.0, q.1)], vec![], vec![])),
+        TRANSITIVE => match (pair(0, 1), pair(1, 2), pair(0, 2)) {
+            (Some(p), Some(q), Some(r)) => Some((vec![pt(p.0, p.1), pt(q.0, q.1)], vec![pt(r.0, r.1)], vec![missing(r.0, r.1)])),
+            _ => None,
+        },
+        COMPLETE => match (pair(0, 1), pair(1, 0)) {
+            (Some(p), _) if at(0) == at(1) => Some((vec![], vec![pt(p.0, p.1)], vec![missing(p.0, p.1)])),
+            (Some(p), Some(q)) => Some((vec![], vec![pt(p.0, p.1), pt(q.0, q.1)], vec![missing(p.0, p.1), missing(q.0, q.1)])),
+            _ => None,
+        },
+        _ => None,
+    };
+    got.unwrap_or_else(none)
+}
+
 // ---------------------------------------------------------------------------
 // 画面からの頼みと、描いた図
 // ---------------------------------------------------------------------------
@@ -605,7 +743,7 @@ pub fn witness_marks(d: &Diagram, report: &Report, k: usize) -> (Vec<P>, Vec<P>,
 /// 画面からの頼み（`lib.rs` の `diagram_style`）
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Request {
-    /// 見せ方: 0 格子の点（既定）・1 有向グラフ・2 ハッセ図・3 有向グラフに推移閉包を足す（[`DOTS`]・[`DIGRAPH`]・[`HASSE`]・[`CLOSURE`]）
+    /// 見せ方: 0 格子の点（既定）・1 有向グラフ・2 ハッセ図・3 有向グラフに推移閉包を足す・4 矢印図（[`DOTS`]・[`DIGRAPH`]・[`HASSE`]・[`CLOSURE`]・[`ARROWS`]）
     pub view: u32,
     /// 並べる枠 [横の最小, 最大, 縦の最小, 最大]（⚙ で選んだときの表示範囲）
     pub frame: [f64; 4],
@@ -614,15 +752,18 @@ pub struct Request {
 /// 描いた結果（[`take_drawn`]）
 #[derive(Debug, Clone, Default)]
 pub struct Drawn {
-    /// 有向グラフにできる行か（⚙「見せ方」を出す）
+    /// 有向グラフにできる行か（台が A × A。⚙「見せ方」に有向グラフ・ハッセ図を出す）
     pub available: bool,
-    /// 有向グラフで描いたなら、その図
+    /// 矢印図にできる行か（FN3。⚙「見せ方」に矢印図を出す）: 0 できない・1 関係（2 列）・2 合成 S ∘ R（3 列）・3 像・逆像（既定は数直線の点）
+    pub arrows: u8,
+    /// 有向グラフ・ハッセ図・矢印図で描いたなら、その図
     pub diagram: Option<Diagram>,
 }
 
 thread_local! {
     static REQUEST: Cell<Option<Request>> = const { Cell::new(None) };
     static DRAWN: RefCell<Option<Drawn>> = const { RefCell::new(None) };
+    static PIXELS: Cell<Option<[f64; 2]>> = const { Cell::new(None) };
 }
 
 /// 次の式の組み立ての間だけ効く頼み（`None` で止める。描いた結果は [`take_drawn`] まで残す）。頼むときは前に描いた結果を捨てる
@@ -633,19 +774,53 @@ pub fn set_request(r: Option<Request>) {
     REQUEST.with(|c| c.set(r));
 }
 
+/// 頼みの枠（[`Request::frame`]）の、画面の画素での大きさ [横, 縦]（矢印図の枠が札を囲む寸法。`lib.rs` の `diagram_style`。無ければ横 800 画素と見なす）
+pub fn set_pixels(px: Option<[f64; 2]>) {
+    PIXELS.with(|c| c.set(px.filter(|p| p.iter().all(|v| v.is_finite() && *v > 0.0))));
+}
+
 /// 描いた結果を取り出す（頼みが無かった・有限集合の関係の行でなければ None）
 pub fn take_drawn() -> Option<Drawn> {
     DRAWN.with(|d| d.borrow_mut().take())
 }
 
-/// 台が有限集合 `A × A` の関係の集合の定義 `⦃(a, b) ∣ ((a, b) ∈ A × A) ∧ 条件⦄`（平面の点の 4 つ組も）なら、
-/// 有向グラフにできることを覚え、⚙ で有向グラフを選んでいれば図を返す（`equation` の集合の行の頭。頼みが無ければいつも None）。
-/// 要素が 24 個を超えれば、注記を足して None（今までどおり格子の点）
+/// 描いた結果を覚える（図は後から [`keep_diagram`] で足す）
+fn record(available: bool, arrows: u8) {
+    DRAWN.with(|d| *d.borrow_mut() = Some(Drawn { available, arrows, diagram: None }));
+}
+
+/// 描いた図を覚える（[`record`] の後）
+fn keep_diagram(diagram: Diagram) {
+    DRAWN.with(|d| d.borrow_mut().get_or_insert_with(Drawn::default).diagram = Some(diagram));
+}
+
+/// 台が有限集合 `A × B` の関係の集合の定義 `⦃(a, b) ∣ ((a, b) ∈ A × B) ∧ 条件⦄`（平面の点の 4 つ組も）なら、
+/// 有向グラフ（A × A のときだけ）・矢印図にできることを覚え、⚙ で選んでいれば図を返す（`equation` の集合の行の頭。頼みが無ければいつも None）。
+/// 有向グラフは要素が 24 個を超えれば、注記を足して None（今までどおり格子の点）
 pub fn finite_plot(formula: &Formula, params: &Params) -> Option<Plot> {
     let request = REQUEST.with(Cell::get)?;
     let Formula::Set(SetE::Builder { point, cond }) = formula else { return None };
-    let (elements, cond, half) = carrier(point, cond, params)?;
-    DRAWN.with(|d| *d.borrow_mut() = Some(Drawn { available: true, diagram: None }));
+    let sides = carrier(point, cond, params)?;
+    let square = sides.left == sides.right;
+    record(square, 1);
+    if request.view == ARROWS {
+        // 矢印図（FN3）: 左の列に A、右の列に B
+        let rel = arrows::Finite { cells: cells_of(point, &sides, params), left: sides.left, right: sides.right };
+        if let Some(p) = arrows::relation_arrows(&rel, &arrows::Shape::Plain, request.frame) {
+            return Some(p);
+        }
+        return None;
+    }
+    let half = sides.half;
+    if !square {
+        // 台の左右が違う（A × B）関係は、有向グラフ・ハッセ図にしない（矢印図の役目）
+        if half == 2 {
+            crate::expand::add_note("⚙「見せ方」で矢印図にできます");
+        } else if matches!(request.view, DIGRAPH | HASSE | CLOSURE) {
+            crate::expand::add_note("有向グラフ・ハッセ図は、台が A × A（左右が同じ集合）のときだけ。格子の点で描いています");
+        }
+        return None;
+    }
     if !matches!(request.view, DIGRAPH | HASSE | CLOSURE) {
         // 平面の点どうしの関係（4 つ組）は格子の点も描けないので、有向グラフにできることを添える
         if half == 2 {
@@ -653,34 +828,26 @@ pub fn finite_plot(formula: &Formula, params: &Params) -> Option<Plot> {
         }
         return None;
     }
-    let n = elements.len();
-    let wants_hasse = request.view == HASSE;
-    if wants_hasse && n > MAX_HASSE {
+    let n = sides.left.len();
+    if request.view == HASSE && n > MAX_HASSE {
         crate::expand::add_note(&format!("ハッセ図は {MAX_HASSE} 個まで（今は {n} 個）。格子の点で描いています"));
         return None;
     }
-    if !wants_hasse && n > MAX_NODES {
+    if request.view != HASSE && n > MAX_NODES {
         crate::expand::add_note(&format!("有向グラフは {MAX_NODES} 個まで（今は {n} 個）。格子の点で描いています"));
         return None;
     }
-    let Expr::Tuple(items) = point else { return None };
-    let vars: Vec<String> = items.iter().filter_map(|e| if let Expr::Var(v) = e { Some(v.clone()) } else { None }).collect();
-    let r = crate::relation::Relation {
-        name: String::new(),
-        left: crate::relation::Side { vars: vars[..half].to_vec(), set: None },
-        right: crate::relation::Side { vars: vars[half..].to_vec(), set: None },
-        cond,
-        declared: crate::relation::Declared::Set,
-    };
-    let pts: Vec<Vec<f64>> = elements.iter().flat_map(|a| elements.iter().map(move |b| a.iter().chain(b).copied().collect())).collect();
-    let spread = {
-        let (lo, hi) = elements.iter().flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
-        if hi > lo { hi - lo } else { 1.0 }
-    };
-    let cells = crate::relation::finite::classify(&r, params, &pts, spread);
+    let cells = cells_of(point, &sides, params);
+    square_plot(sides.left, &cells, request)
+}
+
+/// 台が A × A の関係（所属は `cells[i * n + j]`）を、有向グラフ・有向グラフ＋推移閉包・ハッセ図で描く（要素の数は確かめてあるとする）。
+/// ハッセ図は半順序のときだけ。そうでなければ成り立たない法則を書いて有向グラフ（24 個を超えれば None。格子の点）で描く
+pub(crate) fn square_plot(elements: Vec<Vec<f64>>, cells: &[Tri], request: Request) -> Option<Plot> {
+    let n = elements.len();
     let edges = cells.iter().filter(|c| **c == Tri::Edge).count();
     let inside = |i: usize, j: usize| cells[i * n + j] == Tri::In;
-    if wants_hasse {
+    if request.view == HASSE {
         // ハッセ図（FN2）: 半順序のときだけ。そうでなければ、成り立たない法則を書いて有向グラフ（24 個を超えれば格子の点）で描く
         let why = if edges > 0 { Some(format!("境目で決められない組が {edges} 個ある")) } else { partial_order_failure(n, &inside).map(|law| format!("{law} ✗")) };
         match why {
@@ -689,7 +856,7 @@ pub fn finite_plot(formula: &Formula, params: &Params) -> Option<Plot> {
                 let tiers = d.levels.iter().max().map_or(0, |m| m + 1);
                 crate::expand::set_kind(format!("ハッセ図（点 {n} 個・被覆の辺 {} 本・{tiers} 段） · {}", d.edges.len(), extremal_text(&d, &inside)));
                 let points = to_lines(&d);
-                DRAWN.with(|x| *x.borrow_mut() = Some(Drawn { available: true, diagram: Some(d) }));
+                keep_diagram(d);
                 return Some(Plot::Points { points, line: true, sequence: None });
             }
             Some(why) if n > MAX_NODES => {
@@ -713,13 +880,22 @@ pub fn finite_plot(formula: &Formula, params: &Params) -> Option<Plot> {
     }
     crate::expand::set_kind(kind);
     let points = to_lines(&d);
-    DRAWN.with(|x| *x.borrow_mut() = Some(Drawn { available: true, diagram: Some(d) }));
+    keep_diagram(d);
     Some(Plot::Points { points, line: true, sequence: None })
 }
 
-/// 集合の定義の点と条件から、台 `A × A` の要素の一覧・台を外した条件・左の変数の数（点の変数が違う変数 2 つか 4 つで、
-/// 台（[`crate::relation::split_carrier`]）の左右が同じ要素の並びに数え上げられるときだけ）
-fn carrier(point: &Expr, cond: &Formula, params: &Params) -> Option<(Vec<Vec<f64>>, Formula, usize)> {
+/// 台が有限集合の関係の、左右の要素の一覧と台を外した条件（[`carrier`]）
+pub(crate) struct Sides {
+    pub left: Vec<Vec<f64>>,
+    pub right: Vec<Vec<f64>>,
+    pub cond: Formula,
+    /// 左の変数の数（1 か、平面の点なら 2）
+    pub half: usize,
+}
+
+/// 集合の定義の点と条件から、台 `A × B` の左右の要素の一覧・台を外した条件・左の変数の数（点の変数が違う変数 2 つか 4 つで、
+/// 台（[`crate::relation::split_carrier`]）の左右が要素の並びに数え上げられるときだけ。左右は違う集合でもよい）
+pub(crate) fn carrier(point: &Expr, cond: &Formula, params: &Params) -> Option<Sides> {
     let Expr::Tuple(items) = point else { return None };
     let vars: Vec<&str> = items.iter().map(|e| if let Expr::Var(v) = e { Some(v.as_str()) } else { None }).collect::<Option<_>>()?;
     if !matches!(vars.len(), 2 | 4) || (1..vars.len()).any(|k| vars[..k].contains(&vars[k])) {
@@ -730,10 +906,30 @@ fn carrier(point: &Expr, cond: &Formula, params: &Params) -> Option<(Vec<Vec<f64
     let (a, b) = sets?;
     let left = crate::relation::enumerate(&a, params)?;
     let right = if a == b { left.clone() } else { crate::relation::enumerate(&b, params)? };
-    if left != right || left.is_empty() || left.iter().any(|e| e.len() != half) {
+    if left.is_empty() || right.is_empty() || left.iter().chain(&right).any(|e| e.len() != half) {
         return None;
     }
-    Some((left, cond, half))
+    Some(Sides { left, right, cond, half })
+}
+
+/// 全部の組 (左の要素 i, 右の要素 j) の所属（`i * 右の数 + j` の順。正確に比べられる組は正確に、ほかは 3 値の所属）
+pub(crate) fn cells_of(point: &Expr, sides: &Sides, params: &Params) -> Vec<Tri> {
+    let Expr::Tuple(items) = point else { return Vec::new() };
+    let vars: Vec<String> = items.iter().filter_map(|e| if let Expr::Var(v) = e { Some(v.clone()) } else { None }).collect();
+    let half = sides.half;
+    let r = crate::relation::Relation {
+        name: String::new(),
+        left: crate::relation::Side { vars: vars[..half].to_vec(), set: None },
+        right: crate::relation::Side { vars: vars[half..].to_vec(), set: None },
+        cond: sides.cond.clone(),
+        declared: crate::relation::Declared::Set,
+    };
+    let pts: Vec<Vec<f64>> = sides.left.iter().flat_map(|a| sides.right.iter().map(move |b| a.iter().chain(b).copied().collect())).collect();
+    let spread = {
+        let (lo, hi) = sides.left.iter().chain(&sides.right).flatten().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(*v), b.max(*v)));
+        if hi > lo { hi - lo } else { 1.0 }
+    };
+    crate::relation::finite::classify(&r, params, &pts, spread)
 }
 
 #[cfg(test)]

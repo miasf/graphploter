@@ -35,12 +35,12 @@ import { mergeProbe, probeLayer, type ProbeResult, type ProbeTarget } from './gp
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
 import { flowStackMaterial, flowStackTexture, setFlowStackPos } from './flowStackMaterial'
 import { stackSample, type FlowStackData } from './flowStack'
-import { BLOB_FRAMES, RASTER_COUNT, RASTER_STREAK, RASTER_VALUE, SHEET_ORANGE, SHEET_WHITE, type RasterOptions } from './rasterColor'
+import { BLOB_FRAMES, FIBRE_GRAY, RASTER_COUNT, RASTER_STREAK, RASTER_VALUE, RIDGE_RED, SHEET_ORANGE, SHEET_WHITE, type RasterOptions } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { levelStep, validRange } from './valueColor'
 import { bandStep, bandValue, bandT } from './bands'
-import { DOT_PX, POI_COLOR, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
+import { DOT_PX, POI_COLOR, type FlatDot, flatDotsInfo, makeFlatDots, pointDotPx, setAllDotColors, setAllDotSizes, setDotSize } from './flatDots'
 import { POI_STRIDE } from './poiText'
 import { heightRange, liftBase, liftScale } from './lift'
 import { buildCurtain, curtainMesh, unrollTarget, type Curtain, type CurtainMesh, type UnrollTarget } from './curtain'
@@ -5422,6 +5422,7 @@ export class Viewer {
     this.setHoles(id, mesh)
     this.setExtras(id, mesh.extra, mesh.extraLight, mesh.extraInk)
     this.setPlotLabels(id, mesh)
+    this.setDiagramNodes(id, mesh.diagramNodes)
     this.setBranches(id, mesh.branchLines, mesh.branchParts)
     this.setLocus(id, mesh.locus, style)
     this.setMultiPaths(id, mesh.multiPaths, mesh.multiPathValues)
@@ -8175,6 +8176,58 @@ export class Viewer {
     m.linewidth = Math.max(2, style.lineWidth)
   }
 
+  /** 矢印図の点の色分け（文書 13 の FN3。式の id → 点の印） */
+  private diagramNodeMarks = new Map<number, THREE.Points<THREE.BufferGeometry, THREE.ShaderMaterial>>()
+
+  /** 矢印図の点の色分けの色（sRGB の 0xRRGGBB）: 1 灰色・2 赤（「写像か」の帯と同じ色）・3 塗った丸（式の色） */
+  private diagramToneColor(tone: number, color: THREE.ColorRepresentation): number {
+    const hex = (c: [number, number, number]) => (Math.round(c[0] * 255) << 16) | (Math.round(c[1] * 255) << 8) | Math.round(c[2] * 255)
+    return tone < 1.5 ? hex(FIBRE_GRAY) : tone < 2.5 ? hex(RIDGE_RED) : new THREE.Color(color).getHex()
+  }
+
+  /**
+   * 矢印図の点の色分け（MeshData.diagramNodes: [横, 縦, 色分け] × 点の数。2D だけ）: 1 灰色（矢印が出ない・来ない）・2 赤（2 本以上）・
+   * 3 塗った丸（像・逆像の部分集合と像。式の色）。2D の平らな円（白丸と同じ 11 px）。無ければ消す
+   */
+  private setDiagramNodes(id: number, nodes?: number[]) {
+    const old = this.diagramNodeMarks.get(id)
+    if (old) {
+      this.root.remove(old)
+      old.geometry.dispose()
+      this.retired.push(old.material)
+      this.diagramNodeMarks.delete(id)
+    }
+    if (!nodes || nodes.length < 3 || !this.flat) return
+    const color = this.styles.get(id)?.color ?? '#2b6cb0'
+    const tones: number[] = []
+    const dots: FlatDot[] = []
+    for (let i = 0; i + 2 < nodes.length; i += 3) {
+      const c = this.diagramToneColor(nodes[i + 2], color)
+      tones.push(nodes[i + 2])
+      dots.push({ p: [nodes[i], nodes[i + 1], 0], px: DOT_PX.hole, filled: true, color: c, ring: c })
+    }
+    const pts = makeFlatDots(dots, this.theme.background)
+    pts.userData.tones = tones
+    pts.visible = this.styles.get(id)?.visible ?? true
+    this.diagramNodeMarks.set(id, pts)
+    this.root.add(pts)
+    this.dirty = true
+  }
+
+  /** 矢印図の塗った丸（色分け 3）を式の色にする（式の色が変わったとき） */
+  private colorDiagramNodes(pts: THREE.Points, color: THREE.ColorRepresentation) {
+    const tones = (pts.userData.tones ?? []) as number[]
+    for (const name of ['aColor', 'aRing']) {
+      const a = pts.geometry.getAttribute(name) as THREE.BufferAttribute
+      tones.forEach((t, i) => {
+        // 色は sRGB の 0〜1（flatDots の aColor と同じ）
+        const h = this.diagramToneColor(t, color)
+        a.setXYZ(i, ((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255)
+      })
+      a.needsUpdate = true
+    }
+  }
+
   /** 穴には白丸、極限の近づく点での定義値には塗りつぶした丸を置く（画面の上の大きさは一定） */
   private setHoles(id: number, mesh: MeshData) {
     const old = this.holeMarks.get(id)
@@ -8372,6 +8425,11 @@ export class Viewer {
     if (nb) nb.visible = style.visible
     const paths = this.multiPaths.get(id)
     if (paths) paths.visible = style.visible
+    const nodeMarks = this.diagramNodeMarks.get(id)
+    if (nodeMarks) {
+      nodeMarks.visible = style.visible
+      this.colorDiagramNodes(nodeMarks, style.color)
+    }
     const holes = this.holeMarks.get(id)
     const showLimitSource = style.visible && !style.limitSourceHidden
     const source = this.limitSources.get(id)
@@ -8508,6 +8566,7 @@ export class Viewer {
     this.setHoles(id, { holes: undefined } as MeshData)
     this.setExtras(id)
     this.makePlotLabels(id, [])
+    this.setDiagramNodes(id)
     this.setBranches(id)
     this.setLinear(id, undefined)
     this.linearMorphs.delete(id)
