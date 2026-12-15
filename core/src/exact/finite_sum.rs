@@ -769,7 +769,7 @@ fn binomial_table(t: &Term, k: &str, lo: &Term, hi: &Term, syms: &[String]) -> R
 // ---------------------------------------------------------------- 確かめ・形
 
 /// 値を持たない（0 で割る・ガンマ関数の極）
-fn undefined(t: &Term) -> bool {
+pub(super) fn undefined(t: &Term) -> bool {
     fn pole(t: &Term) -> bool {
         match t {
             Term::Fn(Func::Gamma, a) if a.len() == 1 => a[0].as_rat().is_some_and(|q| num::as_int(q).is_some_and(|i| i <= Int::ZERO)) || pole(&a[0]),
@@ -849,12 +849,12 @@ fn value_check(t: &Term, k: &str, lo: &Term, hi: &Term, s: &Term, syms: &[String
     Ok(())
 }
 
-fn describe(point: &[(String, Term)]) -> String {
+pub(super) fn describe(point: &[(String, Term)]) -> String {
     point.iter().map(|(x, v)| format!("{x} = {}", to_engine(v))).collect::<Vec<_>>().join(", ")
 }
 
 /// 多項式の分数を (有理数の係数, 因数分解した式) に
-fn factored(n: &Poly, d: &Poly, x: &str, budget: &Budget) -> (Rat, Term) {
+pub(super) fn factored(n: &Poly, d: &Poly, x: &str, budget: &Budget) -> (Rat, Term) {
     let (n, d) = reduce(n, d);
     let (cn, pn) = n.primitive();
     let (cd, pd) = d.primitive();
@@ -923,7 +923,7 @@ fn absorb_gamma(mut p: Poly, mut q: Poly, key: Term, n: &str) -> (Poly, Poly, Te
 }
 
 /// 係数 × 因数分解した式 × 核（1 回の `mul` で作る。係数と和 1 つだけを先に掛けると、係数が和に配られてしまう）
-fn pack_with(c: Rat, rest: Term, kern: Term) -> Term {
+pub(super) fn pack_with(c: Rat, rest: Term, kern: Term) -> Term {
     let mut v = vec![Term::Num(c)];
     v.extend(factors_of(&rest).into_iter().filter(|f| !f.is_one()));
     if !kern.is_one() {
@@ -1133,7 +1133,7 @@ fn coordinate(s: &str) -> bool {
     crate::equation::coord_index(s).is_some() || matches!(s, "t" | "u" | "v")
 }
 
-/// 行がまるごと、端が文字の $\sum$（`@sum(k, 1, n) k^2`）なら、閉じた形の答え。そうでなければ None（ほかの道に任せる）。
+/// 行がまるごと、端が文字の $\sum$（`@sum(k, 1, n) k^2`）か $\prod$（`@prod(k, 1, n) k`。文書 19 の EL12）なら、閉じた形の答え。そうでなければ None（ほかの道に任せる）。
 /// 端の文字はスライダーでも、定義の無い名前でもよい（スライダーの今の値は使わず、文字のまま答える）。
 /// 項の中のほかのスライダーは今の値。項に座標があれば None
 pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
@@ -1142,7 +1142,7 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
     let e = crate::parser::parse_with(source, &names).ok()?;
     let Expr::Binder { op, var, args, body } = &e else { return None };
     let [lo, hi] = args.as_slice() else { return None };
-    if op != "sum" || lo.infinity_sign().is_some() || hi.infinity_sign().is_some() {
+    if (op != "sum" && op != "prod") || lo.infinity_sign().is_some() || hi.infinity_sign().is_some() {
         return None;
     }
     let mut syms = Vec::new();
@@ -1171,7 +1171,8 @@ pub fn report(source: &str, params: &Params, work: u64) -> Option<Report> {
         let t = c.term_with(all, body)?;
         let t = assume::refine(&t, &c.assume);
         let budget = Budget::new(work);
-        Ok((closed_form_traced(&t, var, &lo_t, &hi_t, &budget)?, c.decimal))
+        let closed = if op == "sum" { closed_form_traced(&t, var, &lo_t, &hi_t, &budget)? } else { super::finite_prod::closed_form_traced(&t, var, &lo_t, &hi_t, &budget)? };
+        Ok((closed, c.decimal))
     });
     let mut rep = Report::new(Outcome::NotFound(String::new()));
     rep.work = work_used;

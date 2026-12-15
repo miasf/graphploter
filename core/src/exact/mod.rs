@@ -24,6 +24,7 @@ pub mod definite;
 pub mod diff;
 pub mod eigen;
 pub mod expression;
+pub mod finite_prod;
 pub mod finite_sum;
 pub mod gruntz;
 pub mod hiprec;
@@ -231,7 +232,7 @@ pub fn evaluate_with(source: &str, params: &Params, work_limit: u64) -> Report {
     if let Some(rep) = recurrence::report(source, params, work_limit) {
         return rep;
     }
-    // 端が文字の有限和の閉じた形（文書 8 の DM1）
+    // 端が文字の有限和・有限の積の閉じた形（文書 8 の DM1・文書 19 の EL12）
     if let Some(rep) = finite_sum::report(source, params, work_limit) {
         return rep;
     }

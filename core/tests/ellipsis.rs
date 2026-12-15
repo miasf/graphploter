@@ -586,17 +586,17 @@ fn el11_ellipsis_product_in_x() {
 // ---------------------------------------------------------------- EL12: 端が文字の有限の積の閉じた形
 
 #[test]
-#[ignore = "文書 19 の EL12"]
 fn el12_closed_forms() {
+    // 括弧は今の LaTeX の書き方（\left( \right)）に合わせた（EL0 の表の (2n)! と同じもの）
     assert_eq!(latex("@prod(k,1,n) k"), "n!");
     assert_eq!(latex("@prod(k,1,n) ((k+1)/(k))"), "n+1");
     assert_eq!(latex("@prod(k,2,n) (1-((1)/(k^(2))))"), r"\frac{n+1}{2n}");
-    assert_eq!(latex("@prod(k,1,n) 2^(k)"), r"2^{\frac{n(n+1)}{2}}");
-    assert_eq!(latex("@prod(k,1,n) (2k-1)"), r"\frac{(2n)!}{2^{n} n!}");
+    assert_eq!(latex("@prod(k,1,n) 2^(k)"), r"2^{\frac{n\left(n+1\right)}{2}}");
+    assert_eq!(latex("@prod(k,1,n) (2k-1)"), r"\frac{\left(2n\right)!}{2^{n}n!}");
 }
 
 #[test]
-#[ignore = "文書 19 の EL12"]
+#[ignore = "文書 19 の EL2（… の積を Π に書き直す。閉じた形は EL12 で入った）"]
 fn el12_closed_form_of_ellipsis_product() {
     // 1·2·3···n（EL2 の後）
     assert_eq!(latex("1*2*3*…*n"), "n!");

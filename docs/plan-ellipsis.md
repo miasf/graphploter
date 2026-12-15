@@ -28,6 +28,7 @@ sqrt(2)^sqrt(2)^… などにも対応させたりしたい。もちろんほか
 | EL0 | 済み | `core/tests/ellipsis.rs`（今のまま 5 個・ignore 42 個）と `web/src/lib/latexEllipsis.test.ts`。違い: EL0 の表の `\prod_{k\ge1}\left(1+\frac{1}{k^2}\right)` の 3.676 は今のままでなく、今は「下の端が要る」誤り（EL14）。ブラウンカーの 1,000 段は種 0 で 1.27283（表の 1.27364 は向きが逆。誤差の大きさ 4×10⁻⁴ は同じ） |
 | EL1〜EL9 | まだ | 3 章の D1〜D18 は決定済み（2026-12-15。全部おすすめどおり） |
 | EL10〜EL16 | まだ | Π の拡充（2026-12-15 に足した）。D19〜D28 は決定済み（2026-12-15。おすすめどおり） |
+| EL12 | 済み | `core/src/exact/finite_prod.rs`・`core/tests/exact_finite_prod.rs`（7 個・ignore 1 個）。違い: (1) 行がまるごとの Π は `finite_sum::report` が Σ と同じ入口で受ける（`mod.rs` に別の入口を足さない）。`infinite_prod.rs` は移さず、約す・因数分解・ずらしの道具を `pub(super)` にして共通に。(2) EL0 の表の LaTeX は今の書き方の括弧（`\left(2n\right)!`・`n\left(n+1\right)`）に合わせた。(3) 下端が 2 以上で階乗が下にずれる積（$\prod_{k=2}^{n}(k-1)$・$\prod_{k=1}^{n-1}k$）は $\Gamma(n)$ のまま（`latex.rs` は $\Gamma(n)$ を $(n-1)!$ と書かない）。(4) $\lim_{n\to\infty}$ の中の積は閉じた形と厳密な極限までは出るが、ウォリスの積のように数値の道の相手が無いものは EL10（部分積の累積）を待つ（ignore 1 個）。(5) `1\cdot2\cdot3\cdots n` の行は EL2 の後（ignore の理由を EL2 に） |
 
 ## 1. 調べた結果（2026-12-15。本線 3b26549）
 

@@ -21,8 +21,8 @@ fn nf(msg: &str) -> Stop {
     Stop::NotFound(msg.to_string())
 }
 
-/// 項の分子・分母（共通の因数を約したもの）
-fn reduced(t: &Term, k: &str) -> Option<(Poly, Poly)> {
+/// 項の分子・分母（共通の因数を約したもの。端が文字の有限の積 `finite_prod.rs` でも使う）
+pub(super) fn reduced(t: &Term, k: &str) -> Option<(Poly, Poly)> {
     let (n, d) = poly::to_rational(t, k)?;
     if d.is_zero() {
         return None;
@@ -35,13 +35,13 @@ fn reduced(t: &Term, k: &str) -> Option<(Poly, Poly)> {
 }
 
 /// 多項式の、`lo` 以上の整数の根（いちばん小さいもの）
-fn integer_root_from(p: &Poly, lo: &Int, budget: &Budget) -> Result<Option<Int>, Stop> {
+pub(super) fn integer_root_from(p: &Poly, lo: &Int, budget: &Budget) -> Result<Option<Int>, Stop> {
     let roots = poly::rational_roots(p, budget).map_err(|_| nf("根を求める手間が多すぎます"))?;
     Ok(roots.iter().filter_map(num::as_int).filter(|r| r >= lo).min())
 }
 
 /// 既約な因数（モニック）を重なりの数だけ並べたもの。分解しきれなければ None
-fn monic_factors(p: &Poly, budget: &Budget) -> Option<Vec<Poly>> {
+pub(super) fn monic_factors(p: &Poly, budget: &Budget) -> Option<Vec<Poly>> {
     let f = poly::factor(p, budget);
     if !f.complete {
         return None;
@@ -66,7 +66,7 @@ fn shifted(f: &Poly, m: &Rat) -> Poly {
 }
 
 /// $g(k) = f(k + m)$ となる整数 $m$（$|m| \le 10000$）。どちらもモニックで次数が同じこと
-fn shift_between(f: &Poly, g: &Poly) -> Option<i64> {
+pub(super) fn shift_between(f: &Poly, g: &Poly) -> Option<i64> {
     let d = f.deg();
     if d < 1 || g.deg() != d {
         return None;
