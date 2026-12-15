@@ -206,9 +206,14 @@ pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
     if roots.is_empty() {
         return Ok(e);
     }
-    let out = rewrite_chains(&e, &roots)?;
-    keep_rewritten_if(found.len() == 1 && roots.len() == 1 && std::ptr::eq(roots[0].0, &e), from);
-    Ok(out)
+    let result = rewrite_chains(&e, &roots);
+    let whole = found.len() == 1 && roots.len() == 1 && std::ptr::eq(roots[0].0, &e);
+    keep_rewritten_if(whole, from);
+    // D6 の候補のボタンも、まるごとの鎖のときだけ（一部だけを置き換えると、まわりの式が消える）
+    if !whole {
+        CANDIDATES.with(|c| c.borrow_mut().clear());
+    }
+    result
 }
 
 /// 項の並びの鎖（根の節の場所と、何番目の … か）を Σ・Π に書き直す。項の中の鎖（`1 + (1 + 2 + ⋯ + n) + ⋯`）を先に
@@ -1740,6 +1745,9 @@ mod tests {
         let c = take_candidates();
         assert!(c.len() >= 2, "{c:?}");
         assert!(c.iter().all(|(label, rewritten)| label.starts_with("次が ") && rewritten.starts_with(r"\sum_")), "{c:?}");
+        assert!(take_candidates().is_empty());
+        // 行の一部だけが決まらない鎖のときは、候補を出さない（押すと、まわりの式が消える）
+        let _ = refusal("2*(1+1+1/2+…)");
         assert!(take_candidates().is_empty());
     }
 
