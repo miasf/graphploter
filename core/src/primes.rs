@@ -360,7 +360,7 @@ pub(crate) fn series_panel(terms: &dyn Fn(&[f64]) -> Vec<f64>, toward: Option<f6
     if let Some(t) = toward.filter(|t| t.is_infinite()) {
         report.right = Behavior::Value(t);
     }
-    report.convergence = Some(Box::new(crate::convergence::Convergence { series: true, moving: 1, split: f64::NAN, hints: Vec::new(), index: index.to_string() }));
+    report.convergence = Some(Box::new(crate::convergence::Convergence { series: true, product: false, moving: 1, split: f64::NAN, hints: Vec::new(), index: index.to_string() }));
     Some(graph.ok_or_else(|| "部分和のグラフが作れません".to_string()).map(|g| (g, report)))
 }
 
