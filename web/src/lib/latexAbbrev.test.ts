@@ -160,7 +160,8 @@ check('sin^{-1}', text(raw`\sin^{-1}x`), 'arcsinx')
 check('整数の像', text(raw`\left\lbrace k\pi\middle\vert k\in\mathbb{Z}\right\rbrace`), '⦃kpi∣k∈ℤ⦄')
 check('a=1（スライダー）', text('a=1'), 'a=1')
 check('点', text(raw`A=\left(1,2\right)`), 'A=(1,2)')
-check('ベクトルの波括弧', text(raw`v=\left\lbrace1,2,3\right\rbrace`), 'v=(1,2,3)')
+// 波括弧の並びの定義の行は有限集合の印 ⦃…⦄。計算エンジンは式の位置では v=(1,2,3) と同じベクトルに読む（文書 13 の FN0・D2）
+check('ベクトルの波括弧', text(raw`v=\left\lbrace1,2,3\right\rbrace`), 'v=⦃1,2,3⦄')
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latexAbbrev: すべて成功')

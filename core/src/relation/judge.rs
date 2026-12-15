@@ -161,7 +161,7 @@ impl Verdict {
 /// 判定の結果
 #[derive(Debug, Clone, PartialEq)]
 pub struct Report {
-    /// 台の種類: 0 実数・1 平面・2 有限（FN0。まだ出さない）
+    /// 台の種類: 0 実数・1 平面・2 有限（FN0。全部の組を調べた）
     pub carrier: u8,
     /// 左（定義域）の標本の範囲（平面は 1 つ目の座標）
     pub range: (f64, f64),
@@ -1335,6 +1335,10 @@ pub fn merge_proofs(report: &mut Report, proofs: &prove::Proofs) {
 
 /// 標本だけの判定（RL5。式の形の ✓ は入れない）。時間の上限を決めて呼ぶ（テストは大きな上限で、結果を時間に左右させない）
 pub fn judge_within(r: &Relation, params: &Params, view: [f64; 4], budget_ms: f64) -> Report {
+    // 台が有限集合（要素 128 個まで）なら、全部の組を調べる（文書 13 の FN0）
+    if let Some(report) = super::finite::judge(r, params) {
+        return report;
+    }
     let clock = Budget { start: crate::timing::now_ms(), limit: budget_ms };
     let wider = {
         let (x, y) = ((view[0], view[1]), (view[2], view[3]));
