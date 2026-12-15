@@ -2089,10 +2089,12 @@ export interface LimitResult {
 /**
  * 級数・広義積分の判定の目安 1 つ（文書 2 の X3。計算エンジンの `convergence::Hint`）。
  * term: 項が 0 に近づかない（確かな理由。value は |a_k| の行き先、振動なら NaN）、ratio: 比 ρ、power: |a_k| ≈ C k^{−p}（value・value2 は 2 つの範囲の p）、
- * alternating: 符号が交互で |a_k| が単調に減る（value が 1 なら |a_k| → 0 も確かめた）、end-power: 積分の端 at での |f| のべき
+ * alternating: 符号が交互で |a_k| が単調に減る（value が 1 なら |a_k| → 0 も確かめた）、end-power: 積分の端 at での |f| のべき、
+ * modulus: 複素数の項の積で、部分積の大きさが value に近づき偏角が回り続ける（確かな理由。文書 19 の EL15）。
+ * 積（ConvergenceInfo.product）では、term は「項が 1 に近づかない」（value は a_k の行き先）、power は |a_k − 1| のべき
  */
 export interface ConvergenceHint {
-  kind: 'term' | 'ratio' | 'power' | 'alternating' | 'end-power'
+  kind: 'term' | 'ratio' | 'power' | 'alternating' | 'end-power' | 'modulus'
   value: number
   value2: number
   /** 2 つの範囲の p がそろったか（べきだけ） */
@@ -2105,8 +2107,10 @@ export interface ConvergenceHint {
 
 /** 級数・広義積分の行の、判定に添えるもの（文書 2 の X3） */
 export interface ConvergenceInfo {
-  /** 級数（部分和 S_N）なら true、広義積分（F(R)）なら false */
+  /** 級数（部分和 S_N）・∞ までの積（部分積 P_N）なら true、広義積分（F(R)）なら false */
   series: boolean
+  /** ∞ までの積（文書 19 の EL15。部分積 P_N。0 に近づくのは「0 に発散」） */
+  product?: boolean
   /** 積分で R にした端（−1: 下の端、1: 上の端）。級数は 1 */
   moving: number
   /** 両方の端が広義の積分を分けた点（F(R) はこの点と R の間の積分）。分けていなければ無い */

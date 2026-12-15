@@ -61,5 +61,17 @@ check('積分の変数 t', hintLine(hint('end-power', 1, 1, true, -1, 2), 't').t
 const lines = hintLines({ series: true, moving: 1, hints: [hint('ratio', 1), hint('alternating', 1)], index: 'k' })
 check('確かな理由が先', lines.map((l) => l.certain), [true, false])
 
+// ∞ までの積（文書 19 の EL15。種類 3）
+const product = convergenceInfo([3, 1, N, 1, 3, 1, 1, 1, -1, N], 'k')
+check('積', [product?.series, product?.product], [true, true])
+check('級数は product なし', series?.product, undefined)
+const ptext = (h: ConvergenceHint) => hintLine(h, 'k', true).text
+check('Π(1 + 1/k) の p', ptext(hint('power', 1, 1, true, -1)), '|aₖ − 1| ≈ C k⁻ᵖ、p ≈ 1.00 ≤ 1: 発散の目安')
+check('Π(1 + 1/k²) の p', ptext(hint('power', 2, 2, true, 1)), '|aₖ − 1| ≈ C k⁻ᵖ、p ≈ 2.00 > 1: 絶対収束の目安')
+check('符号が変わる積', ptext(hint('power', 0.75, 0.75, true, 0)), '|aₖ − 1| ≈ C k⁻ᵖ、p ≈ 0.75 ≤ 1。aₖ − 1 の符号が変わるので、べきでは決まりません')
+check('Π 2', hintLine(hint('term', 2), 'k', true), { text: '項 aₖ が 1 に近づかない（aₖ → 2）ので、積は収束しません', certain: true })
+check('積の振動', hintLine(hint('modulus', 1.917310071525985), 'k', true), { text: '部分積の大きさは 1.917310072 に近づきますが、偏角が回り続けます（振動。点は部分積の実部）', certain: true })
+check('積の理由は積の言い方', hintLines({ ...product!, hints: [hint('term', 0.5)] })[0].text, '項 aₖ が 1 に近づかない（aₖ → 0.5）ので、積は収束しません')
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('convergenceText.ts: すべて成功')

@@ -679,7 +679,6 @@ fn el14_prime_reciprocal_sum_diverges() {
 // ---------------------------------------------------------------- EL15: 積のパネル・複素数の項
 
 #[test]
-#[ignore = "文書 19 の EL15"]
 fn el15_divergent_product_panel() {
     // Π(1 + 1/k) は値が出ず、パネルで +∞ に発散
     let p = limit_panel("@prod(k,1,∞) (1+((1)/(k)))", "", &[]);
@@ -688,7 +687,6 @@ fn el15_divergent_product_panel() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL15"]
 fn el15_complex_terms() {
     let z = graph_core::equation::eval_constant_complex("@prod(k,1,∞) (1+((i)/(k^(2))))", &Params::new()).unwrap();
     assert!((z.re - 0.2142572466914117).abs() < 1e-10 && (z.im - 1.456521355189301).abs() < 1e-10, "{z}");
@@ -697,7 +695,6 @@ fn el15_complex_terms() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL15"]
 fn el15_oscillating_complex_product() {
     // Π(1 + i/k): 大きさは 1.917310071525985 に近づき、偏角が回り続ける（振動）
     let p = limit_panel("@prod(k,1,∞) (1+((i)/(k)))", "", &[]);

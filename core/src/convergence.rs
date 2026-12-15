@@ -34,9 +34,29 @@ struct Acc {
     negatives: u64,
     /// 部分積に 0 の項があった（その先の部分積は 0）
     zero: bool,
+    /// 複素数の項の部分積（EL15）の、対数の虚部（偏角）の和と、その補償
+    arg: f64,
+    arg_comp: f64,
 }
 
 impl Acc {
+    /// 複素数の項の部分積の項（値 `v` と対数の主値 `l`。文書 19 の EL15）を掛ける
+    fn mul_complex(&mut self, v: num_complex::Complex64, l: num_complex::Complex64) {
+        if self.zero {
+            return;
+        }
+        if v.norm() == 0.0 {
+            self.zero = true;
+            return;
+        }
+        let ok = v.re.is_finite() && v.im.is_finite();
+        self.add(if ok { l.re } else { f64::NAN });
+        let t = l.im;
+        let n = self.arg + t;
+        self.arg_comp += if self.arg.abs() >= t.abs() { (self.arg - n) + t } else { (t - n) + self.arg };
+        self.arg = n;
+    }
+
     /// 部分積の項（値 `v` と対数 `l` = ln|v|）を掛ける。0 の項の後は対数を足さない（ln 0 = −∞ で和が NaN にならないように）
     fn mul(&mut self, v: f64, l: f64) {
         if self.zero {
@@ -80,6 +100,8 @@ enum Source<'a> {
     Sum(&'a Program),
     /// 積の項（値と対数。文書 19 の EL10: X2 の積の版）
     Product(&'a crate::product::Term<'a>),
+    /// 複素数の項の積（文書 19 の EL15）。部分積の値は実部 $\operatorname{Re} P_n$
+    ComplexProduct(&'a crate::product::Term<'a>),
 }
 
 /// 項 term(k)（k = start, start + 1, …）の部分和（か部分積）。項は 1 回ずつだけ計算し、[`BLOCK`] 項ごとの途中の和を覚えておいて、
@@ -101,6 +123,11 @@ impl<'a> PartialSums<'a> {
         Self { term: Source::Product(term), start, checkpoints: vec![Acc::default()] }
     }
 
+    /// 複素数の項の部分積の実部 $\operatorname{Re} P_n$（文書 19 の EL15。積のパネルの点）
+    pub(crate) fn complex_product(term: &'a crate::product::Term<'a>, start: i64) -> Self {
+        Self { term: Source::ComplexProduct(term), start, checkpoints: vec![Acc::default()] }
+    }
+
     /// 項 term(start + i)（i = from, from + 1, …, from + count − 1）を `acc` に足す（掛ける）
     fn accumulate(&self, acc: &mut Acc, from: u64, count: usize) {
         let ks: Vec<f64> = (0..count as u64).map(|i| (self.start + (from + i) as i64) as f64).collect();
@@ -114,6 +141,10 @@ impl<'a> PartialSums<'a> {
                 let (vs, ls) = (t.values(&ks), t.logs(&ks));
                 vs.into_iter().zip(ls).for_each(|(v, l)| acc.mul(v, l));
             }
+            Source::ComplexProduct(t) => {
+                let (vs, ls) = (t.complex_values(&ks), t.complex_logs(&ks));
+                vs.into_iter().zip(ls).for_each(|(v, l)| acc.mul_complex(v, l));
+            }
         }
     }
 
@@ -121,7 +152,8 @@ impl<'a> PartialSums<'a> {
     fn finish(&self, acc: Acc) -> f64 {
         match self.term {
             Source::Sum(_) => acc.value(),
-            Source::Product(_) if acc.zero => 0.0,
+            Source::Product(_) | Source::ComplexProduct(_) if acc.zero => 0.0,
+            Source::ComplexProduct(_) => acc.value().exp() * (acc.arg + acc.arg_comp).cos(),
             Source::Product(_) => {
                 let v = acc.value().exp();
                 if acc.negatives % 2 == 1 {
@@ -175,7 +207,7 @@ impl<'a> PartialSums<'a> {
             }
             let count = n - self.start as f64 + 1.0;
             out[i] = if count <= 0.0 {
-                if matches!(self.term, Source::Product(_)) {
+                if matches!(self.term, Source::Product(_) | Source::ComplexProduct(_)) {
                     1.0
                 } else {
                     0.0
@@ -249,6 +281,8 @@ pub enum Hint {
     /// 積分の端 `at`（$\pm\infty$ か有限の端 $c$）での $|f| \approx C |x|^{-p}$（有限の端では $C |x - c|^{-p}$）。
     /// 範囲は $|x|$ が $2^{10}$〜$2^{15}$ と $2^{15}$〜$2^{20}$（有限の端は端からの距離が $L\,2^{-10}$〜$L\,2^{-15}$ と $L\,2^{-15}$〜$L\,2^{-20}$）
     EndPower { at: f64, p: f64, far: f64, stable: bool, signed: bool },
+    /// 複素数の項の積（文書 19 の EL15）で、部分積の大きさ $\lvert P_n\rvert$ はこの値に近づくが、偏角が回り続ける（振動の確かな理由）
+    Modulus(f64),
 }
 
 impl Hint {
@@ -271,7 +305,8 @@ impl Hint {
     }
 
     /// `MeshResult::convergence` の 6 個: [種類, 値, 値 2, 安定 (0/1), 向き (1 収束の目安・−1 発散の目安・0 決まらない), 端]。
-    /// 種類は 1 項が 0 に近づかない・2 比・3 べき・4 交代・5 積分の端のべき
+    /// 種類は 1 項が 0 に近づかない・2 比・3 べき・4 交代・5 積分の端のべき・6 積の大きさ（偏角が回る）。
+    /// 積（EL15）では、1 は「項が 1 に近づかない」（値は $a_k$ の行き先）、3 は $\lvert a_k - 1\rvert$ のべき
     fn flatten(&self) -> [f64; 6] {
         let toward = match self.suggests() {
             Some(true) => 1.0,
@@ -285,6 +320,7 @@ impl Hint {
             Hint::Power { p, far, stable, .. } => [3.0, p, far, b(stable), toward, f64::NAN],
             Hint::Alternating { zero } => [4.0, b(zero), f64::NAN, 1.0, 0.0, f64::NAN],
             Hint::EndPower { at, p, far, stable, .. } => [5.0, p, far, b(stable), toward, at],
+            Hint::Modulus(m) => [6.0, m, f64::NAN, 1.0, 0.0, f64::NAN],
         }
     }
 }
@@ -292,8 +328,10 @@ impl Hint {
 /// 級数・広義積分の行の、判定に添えるもの（[`Report::convergence`]）
 #[derive(Clone, Debug)]
 pub struct Convergence {
-    /// 級数（部分和 $S_n$）か、広義積分（$F(R)$）か
+    /// 級数（部分和 $S_n$）か、広義積分（$F(R)$）か。積（部分積 $P_n$）も級数の側
     pub series: bool,
+    /// ∞ までの積（部分積 $P_n$。文書 19 の EL15）
+    pub product: bool,
     /// 積分で $R$ にした端（−1 下の端、1 上の端）。級数は 1（上の端 $N$）
     pub moving: i8,
     /// 両方の端が広義の積分を分けた点（$F(R)$ はこの点と $R$ の間の積分）。分けていなければ NaN
@@ -304,9 +342,10 @@ pub struct Convergence {
 }
 
 impl Convergence {
-    /// `MeshResult::convergence`: `[種類 (1 級数・2 積分), R にした端, 分けた点, 目安の数, (目安の 6 個) × 目安の数]`
+    /// `MeshResult::convergence`: `[種類 (1 級数・2 積分・3 積), R にした端, 分けた点, 目安の数, (目安の 6 個) × 目安の数]`
     pub fn flatten(&self) -> Vec<f64> {
-        let mut out = vec![if self.series { 1.0 } else { 2.0 }, f64::from(self.moving), self.split, self.hints.len() as f64];
+        let kind = if self.product { 3.0 } else if self.series { 1.0 } else { 2.0 };
+        let mut out = vec![kind, f64::from(self.moving), self.split, self.hints.len() as f64];
         out.extend(self.hints.iter().flat_map(Hint::flatten));
         out
     }
@@ -370,13 +409,82 @@ pub(crate) fn series(term: &Program, start: i64, variable: &str, index: &str) ->
         Ok(h) => h,
         Err(e) => return Some(Err(e)),
     };
-    report.convergence = Some(Box::new(Convergence { series: true, moving: 1, split: f64::NAN, hints, index: index.to_string() }));
+    report.convergence = Some(Box::new(Convergence { series: true, product: false, moving: 1, split: f64::NAN, hints, index: index.to_string() }));
     Some(graph.ok_or_else(|| "部分和のグラフが作れません".to_string()).map(|g| (g, report)))
+}
+
+/// 1 行に $\prod_{k=a}^{\infty}$ だけを書いて値が出なかった行（文書 19 の EL15・D21）: 部分積 $P_n$（EL10 の累積）の極限として、
+/// 級数と同じパネルに出す。$P_n \to +\infty$ は「+∞ に発散」、$P_n \to 0$ は「0 に発散」（積の「収束」は 0 でない値に近づくことなので、
+/// 画面が積の言い方にする）。`outcome` は値を出そうとした道（[`crate::product::product_to_infinity`]）の結果。
+/// 複素数の項（D26）は $\operatorname{Re} P_n$ の点を描き、偏角が回り続ける（[`crate::product::ProdOutcome::Oscillates`]）なら判定を振動にして、
+/// 大きさを理由に添える。$2^{20}$ 項までに値にならない項があれば None
+pub(crate) fn product(
+    term: &crate::product::Term,
+    start: i64,
+    variable: &str,
+    index: &str,
+    outcome: &crate::product::ProdOutcome,
+    complex: bool,
+) -> Option<Result<(Graph, Report), String>> {
+    use crate::product::ProdOutcome;
+    let mut sums = if complex { PartialSums::complex_product(term, start) } else { PartialSums::product(term, start) };
+    let first = start as f64;
+    if sums.values(&[first - 1.0 + MAX_TERMS as f64])[0].is_nan() {
+        return None;
+    }
+    let (graph, mut report) = {
+        let mut sample = |ns: &[f64]| Ok(sums.values(ns));
+        match crate::limit::partial_sums(&mut sample, variable, true, first) {
+            Ok(r) => r,
+            Err(e) => return Some(Err(e)),
+        }
+    };
+    settle_partial_sums(&mut report, &mut sums, first);
+    let base = (start - 1).max(0) as f64;
+    let at = |ks: &[f64]| -> Vec<f64> { ks.iter().map(|k| base + k).collect() };
+    let mut hints = Vec::new();
+    match *outcome {
+        ProdOutcome::Oscillates { modulus } => {
+            report.right = Behavior::Oscillates;
+            hints.push(Hint::Modulus(modulus));
+        }
+        ProdOutcome::NotToOne if !complex => {
+            // 項の行き先（添字 4,096 まで）
+            let mut values = |ns: &[f64]| Ok(term.values(&at(ns)));
+            let (_, limit) = match crate::limit::sequence(&mut values, "k", false, 1.0) {
+                Ok(r) => r,
+                Err(e) => return Some(Err(e)),
+            };
+            match limit.right {
+                Behavior::Value(v) => hints.push(Hint::TermNotZero(v)),
+                Behavior::Oscillates => hints.push(Hint::TermNotZero(f64::NAN)),
+                Behavior::Unknown => {}
+            }
+        }
+        _ => {}
+    }
+    if !complex && hints.is_empty() {
+        // |a_k − 1| ≈ C k^{−p}: Σ|a_k − 1| が収束すれば積は絶対収束（0 の項が無ければ）、項 − 1 の符号が一定で p ≤ 1 なら発散
+        let range = |from, to| {
+            let ks = at(&power_points(from, to));
+            let hs = term.minus_one(&ks);
+            (power(&ks.iter().copied().zip(hs.iter().copied()).collect::<Vec<_>>()), hs)
+        };
+        let ((p, near), (far, distant)) = (range(10, 15), range(15, 20));
+        if let (Some(p), Some(far)) = (p, far) {
+            let window = term.minus_one(&(0..64).map(|i| base + 32768.0 + f64::from(i)).collect::<Vec<_>>());
+            let sign = near[0].signum();
+            let signed = near.iter().chain(&distant).chain(&window).all(|h| h.signum() == sign);
+            hints.push(Hint::Power { p, far, stable: power_stable(p, far, far > 1.0 + P_ONE), signed });
+        }
+    }
+    report.convergence = Some(Box::new(Convergence { series: true, product: true, moving: 1, split: f64::NAN, hints, index: index.to_string() }));
+    Some(graph.ok_or_else(|| "部分積のグラフが作れません".to_string()).map(|g| (g, report)))
 }
 
 /// 両対数の傾きの当てはめ: $\ln|y|$ を $\ln|x|$ に最小二乗で合わせた傾きの −1 倍（$|y| \approx C|x|^{-p}$ の $p$）。
 /// 0・有限でない値がある、当てはめの残りが [`POWER_RESIDUAL`] を超えるなら None（べきの形ではない）
-fn power(points: &[(f64, f64)]) -> Option<f64> {
+pub(crate) fn power(points: &[(f64, f64)]) -> Option<f64> {
     let logs: Vec<(f64, f64)> = points.iter().map(|&(x, y)| (x.abs().ln(), y.abs().ln())).collect();
     if logs.iter().any(|(x, y)| !x.is_finite() || !y.is_finite()) || logs.len() < 3 {
         return None;
@@ -396,7 +504,7 @@ fn power_stable(p: f64, far: f64, converging: bool) -> bool {
 }
 
 /// 2 つの範囲の点（[`power`] の範囲）: 2 のべき $2^j$（$j = $ `from`〜`to`）と、その 3/2 倍
-fn power_points(from: i32, to: i32) -> Vec<f64> {
+pub(crate) fn power_points(from: i32, to: i32) -> Vec<f64> {
     (from..=to).flat_map(|j| [2f64.powi(j), 1.5 * 2f64.powi(j)]).collect()
 }
 
@@ -797,7 +905,7 @@ pub(crate) fn improper(f: &Program, a: f64, b: f64, variable: &str, index: &str,
     }
     let end = ends[shown];
     report.convergence = Some(Box::new(Convergence {
-        series: false, moving: if end.lower() { -1 } else { 1 }, split, hints, index: index.to_string(),
+        series: false, product: false, moving: if end.lower() { -1 } else { 1 }, split, hints, index: index.to_string(),
     }));
     Some(Ok((Graph::Sampled(points), report)))
 }

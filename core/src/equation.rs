@@ -558,6 +558,7 @@ impl Plot {
             Plot::Points { line: true, .. } => "数列の軌道（複素平面）".into(),
             Plot::Points { .. } => "数列の点".into(),
             Plot::Limit { report, .. } => match report.convergence.as_deref() {
+                Some(c) if c.product => "無限積（部分積の極限）".into(),
                 Some(c) if c.series => "級数（部分和の極限）".into(),
                 Some(_) => "広義積分（積分の端の極限）".into(),
                 None => "極限".into(),
@@ -1380,13 +1381,13 @@ fn preimage_limit_line(var: &str, args: &[Expr], body: &Expr, params: &Params, s
     Ok(Plot::PreimageLimit(Box::new(limit)))
 }
 
-/// 1 行に $\sum_{k=a}^{\infty}$ か広義積分 $\int_a^b$ だけがある行（値が出なかったとき。文書 2 の X3）: 級数は部分和 $S_n$、
-/// 積分は $F(R)$ の極限として、極限と同じ結果パネルに出す。当てはまらなければ None（今までの誤りのまま）
+/// 1 行に $\sum_{k=a}^{\infty}$・$\prod_{k=a}^{\infty}$（文書 19 の EL15）か広義積分 $\int_a^b$ だけがある行（値が出なかったとき。文書 2 の X3）:
+/// 級数は部分和 $S_n$、積は部分積 $P_n$、積分は $F(R)$ の極限として、極限と同じ結果パネルに出す。当てはまらなければ None（今までの誤りのまま）
 fn convergence_line(source: &str, params: &Params) -> Option<Result<Plot, String>> {
     let chains = parse_system_with(source, &crate::expand::names()).ok()?;
     let [chain] = chains.as_slice() else { return None };
     let ([], [e @ Expr::Binder { op, .. }]) = (chain.rels.as_slice(), chain.exprs.as_slice()) else { return None };
-    if !matches!(op.as_str(), "sum" | "int") {
+    if !matches!(op.as_str(), "sum" | "prod" | "int") {
         return None;
     }
     let result = crate::expand::convergence_line(e, params)?;

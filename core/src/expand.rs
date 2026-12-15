@@ -3706,6 +3706,33 @@ impl<'a> Expander<'a> {
                 mark_numeric();
                 crate::convergence::series(&f, a, &name(&["n", "m", "N"]), var)
             }
+            // ∞ までの積（文書 19 の EL15・D21）: 部分積 P_n の極限。複素数の項は、値を出す道の結果（振動）も渡す。
+            // 実数の項は値を出す道をもう一度通らず（時間のため）、項が 1 に近づかないかだけ見る
+            "prod" => {
+                if !matches!(self.scalar(hi).ok()?, Expr::Num(v) if v == f64::INFINITY) {
+                    return None;
+                }
+                let a = self.integer(lo, "Π の範囲").ok()?;
+                let g = self.scalar(body).ok()?;
+                let f = Program::compile_with(&g, &[var], self.params).ok()?;
+                f.used_params().iter().for_each(|p| note_param(p));
+                let term = crate::product::Term { value: &f, log: self.product_log(&g, var) };
+                let first: Vec<f64> = (0..64).map(|i| (a + i) as f64).collect();
+                let complex = self.complex_term(&g, &f) && term.values(&first).iter().any(|v| v.is_nan());
+                let outcome = if complex {
+                    crate::product::complex_product_to_infinity(&term, a)
+                } else if crate::product::far_terms_not_to_one(&term, a) {
+                    crate::product::ProdOutcome::NotToOne
+                } else {
+                    crate::product::ProdOutcome::Unknown
+                };
+                // 値にならない項（極）があれば、今までの誤り（実数の項は部分積が NaN になり、パネルの道が None を返す）
+                if matches!(outcome, crate::product::ProdOutcome::NotReal) {
+                    return None;
+                }
+                mark_numeric();
+                crate::convergence::product(&term, a, &name(&["n", "m", "N"]), var, &outcome, complex)
+            }
             "int" => {
                 let end = |this: &Self, e: &Expr| -> Option<f64> {
                     match e {
@@ -7327,9 +7354,15 @@ impl<'a> Expander<'a> {
         Ok(r as i64)
     }
 
+    /// 項が複素数の式か（i を書いた・複素数の値のパラメータを使う。文書 19 の EL15・D26）
+    fn complex_term(&self, g: &Expr, f: &crate::eval::Program) -> bool {
+        crate::parser::uses_i(g) || f.used_params().iter().any(|p| self.params.get(p).is_some_and(|c| c.im != 0.0))
+    }
+
     /// Σ・Π: 束縛する変数に a, a + 1, …, b を入れた中身を、平衡のとれた木で足す・掛ける。b < a なら 0（Π は 1）
-    /// `Σ_{var=a}^{∞} body`（値が定数になるもの）。項の式をコンパイルして [`sum_to_infinity`] で計算する
-    fn infinite_sum(&mut self, var: &str, a: i64, body: &Expr) -> Result<f64, String> {
+    /// `Σ_{var=a}^{∞} body`（値が定数になるもの）。項の式をコンパイルして [`sum_to_infinity`] で計算する。
+    /// 項が実数にならず、項が複素数の式なら、実部と虚部をそれぞれ同じ加速で足す（文書 19 の EL15・D26）
+    fn infinite_sum(&mut self, var: &str, a: i64, body: &Expr) -> Result<Expr, String> {
         let g = self.scalar(body)?;
         let f = crate::eval::Program::compile_with(&g, &[var], self.params)
             .map_err(|_| "∞ までの総和は、値が数になる式（座標を含まない式）だけ計算できます".to_string())?;
@@ -7342,12 +7375,33 @@ impl<'a> Expander<'a> {
             }
         });
         mark_numeric();
-        sum_to_infinity(&f, a)
+        match sum_to_infinity(&f, a) {
+            Err(e) if e == NOT_REAL_SUM && self.complex_term(&g, &f) => {
+                use num_complex::Complex64 as C;
+                let values = |xs: &[f64]| {
+                    let mut out = vec![C::new(0.0, 0.0); xs.len()];
+                    f.eval_batch(&[xs], &mut out);
+                    out
+                };
+                let finite = |v: f64| if v.is_finite() { v } else { f64::NAN };
+                // 実部・虚部が周期で 0 になる項（i^k / k の実部 0, −1/2, 0, 1/4, …）は交代の加速に乗らないので、部分和の外挿も
+                // （外挿の点 N = 64·2^j は周期 2〜4 の倍数なので、周期の揺れが点ごとにそろう）
+                let part = |f: &dyn Fn(&[f64]) -> Vec<f64>| {
+                    sum_to_infinity_with(f, a).or_else(|e| crate::product::log_sum_extrapolated(f, a).ok_or(e))
+                };
+                let re = part(&|xs| values(xs).into_iter().map(|v| finite(v.re)).collect())?;
+                let im = part(&|xs| values(xs).into_iter().map(|v| finite(v.im)).collect())?;
+                Ok(complex_constant(C::new(re, im)))
+            }
+            r => r.map(Expr::Num),
+        }
     }
 
     /// `Π_{var=a}^{∞} body`（値が定数になるもの。文書 8 の LM5）。項の対数の和を [`sum_to_infinity_with`] で求める
-    /// （[`crate::product::product_to_infinity`]）。項の対数は式で作る（[`Self::product_log`]。項が 1 に近い所で下の桁を失わないように）
-    fn infinite_prod(&mut self, var: &str, a: i64, body: &Expr) -> Result<f64, String> {
+    /// （[`crate::product::product_to_infinity`]）。項の対数は式で作る（[`Self::product_log`]。項が 1 に近い所で下の桁を失わないように）。
+    /// 項が実数にならず、項が複素数の式なら、対数の主値の和で複素数の値を出す（文書 19 の EL15・D26）。
+    /// 値が出た実数の積が条件収束なら、注を 1 行（D21）
+    fn infinite_prod(&mut self, var: &str, a: i64, body: &Expr) -> Result<Expr, String> {
         let g = self.scalar(body)?;
         let f = crate::eval::Program::compile_with(&g, &[var], self.params)
             .map_err(|_| "∞ までの総積は、値が数になる式（座標を含まない式）だけ計算できます".to_string())?;
@@ -7364,11 +7418,19 @@ impl<'a> Expander<'a> {
         let params = self.params;
         // 項の k → ∞ の極限（厳密値の道。数値で確かめられないときだけ呼ばれる。#284）
         let mut limit_is_one = || crate::exact::infinite_prod::term_limit_is_one(&g, var, params);
-        let (v, note) = crate::product::product_to_infinity(&term, a, var, &mut limit_is_one).into_result(var)?;
+        let outcome = match crate::product::product_to_infinity(&term, a, var, &mut limit_is_one) {
+            crate::product::ProdOutcome::NotReal if self.complex_term(&g, &f) => crate::product::complex_product_to_infinity(&term, a),
+            o => o,
+        };
+        let real = matches!(outcome, crate::product::ProdOutcome::Value { value, .. } if value.im == 0.0);
+        let (v, note) = outcome.into_complex_result(var)?;
         if let Some(n) = note {
             add_note(&n);
         }
-        Ok(v)
+        if real && crate::product::conditional(&term, a) {
+            add_note("条件収束（項の順を変えると値が変わります）");
+        }
+        Ok(complex_constant(v))
     }
 
     /// 積の項 `g`（添字 `var`）の「項 − 1」の式: 有理関数なら厳密値の道で (n − d)/d に（4k²/(4k² − 1) − 1 = 1/(4k² − 1)）、
@@ -7534,7 +7596,7 @@ impl<'a> Expander<'a> {
         if matches!(self.scalar(hi)?, Expr::Num(v) if v == f64::INFINITY) {
             let a = self.integer(lo, &what)?;
             if !sum {
-                return self.infinite_prod(var, a, body).map(Expr::Num);
+                return self.infinite_prod(var, a, body);
             }
             // 中身に座標など（値が 1 つの数にならない変数）があれば、項が表示範囲で十分小さくなる所で打ち切った和にする
             // （ワイエルシュトラウス関数 Σ aⁿ cos(bⁿ π x) など）
@@ -7547,7 +7609,7 @@ impl<'a> Expander<'a> {
                 }
                 return self.truncated_sum(var, a, &g);
             }
-            return self.infinite_sum(var, a, body).map(Expr::Num);
+            return self.infinite_sum(var, a, body);
         }
         let (a, b) = (self.integer(lo, &what)?, self.integer(hi, &what)?);
         if b < a {
@@ -7783,6 +7845,9 @@ fn sum_to_infinity(f: &crate::eval::Program, a: i64) -> Result<f64, String> {
     };
     sum_to_infinity_with(&eval, a)
 }
+
+/// 項が実数にならない ∞ の Σ の誤り（複素数の項の道に切り替える目印。文書 19 の EL15）
+const NOT_REAL_SUM: &str = "Σ の項が実数の値になりません";
 
 /// [`sum_to_infinity`] の中身。項の値は `eval`（添字の並び → 項の値。実数にならなければ NaN）で計算する
 /// （∞ までの積は、項の対数を桁落ちなく計算する関数を渡す。文書 8 の LM5）

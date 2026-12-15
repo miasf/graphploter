@@ -1281,11 +1281,11 @@
       return null
     }
   })
-  /** 部分和の記号 S_n（ε–N の学習表示の式） */
+  /** 部分和の記号 S_n（ε–N の学習表示の式。∞ までの積は部分積 P_n。文書 19 の EL15） */
   const partialSymbol = $derived.by(() => {
     if (!item.limit?.convergence?.series) return null
     try {
-      return convertLatexToMarkup(`S_{${item.limit.variable}}`, { macros: FIELD_MACROS })
+      return convertLatexToMarkup(`${item.limit.convergence.product ? 'P' : 'S'}_{${item.limit.variable}}`, { macros: FIELD_MACROS })
     } catch {
       return null
     }
@@ -1607,12 +1607,15 @@
       {@const conv = result.convergence}
       {#snippet limitSide(behavior: LimitBehavior, side: number)}
         <dt>
-          {conv ? (conv.series ? '級数' : '広義積分') : finite ? (side > 0 ? '右極限' : '左極限') : result.sequence ? '数列の極限' : '極限'}
+          {conv ? (conv.product ? '無限積' : conv.series ? '級数' : '広義積分') : finite ? (side > 0 ? '右極限' : '左極限') : result.sequence ? '数列の極限' : '極限'}
           <span class="limit-formula">lim<sub>{variable} → {target}{finite ? (side > 0 ? '⁺' : '⁻') : ''}</sub>
-            {#if conv}{conv.series ? 'S' : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}{:else if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{:else if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
+            {#if conv}{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}{:else if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{:else if result.sequence}a<sub>{variable}</sub>{:else}f({variable}){/if}</span>
         </dt>
         <dd>
-          {#if behavior.kind === 'finite'}
+          {#if behavior.kind === 'finite' && conv?.product && behavior.value === 0}
+            <!-- 積の「収束」は 0 でない値に近づくこと。部分積が 0 に近づくのは「0 に発散」（文書 19 の D21） -->
+            0 に発散
+          {:else if behavior.kind === 'finite'}
             <span>≈ {limitNumber(behavior.value)}</span>
             <span class="limit-state">収束</span>
           {:else if behavior.kind === 'infinite'}
@@ -1636,8 +1639,8 @@
         {#if conv}
           <!-- 級数は部分和 S_n、広義積分は F(R) の極限（文書 2 の X3） -->
           <p class="partial">
-            <span class="limit-formula">{conv.series ? 'S' : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if} =</span>
-            {#if partialMarkup}<span class="limit-body">{@html partialMarkup}</span>{:else}{conv.series ? '部分和' : '端を R にした積分'}{/if}
+            <span class="limit-formula">{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if} =</span>
+            {#if partialMarkup}<span class="limit-body">{@html partialMarkup}</span>{:else}{conv.series ? (conv.product ? '部分積' : '部分和') : '端を R にした積分'}{/if}
           </p>
           {@const lines = hintLines(conv)}
           {#if lines.length > 0}
@@ -1672,8 +1675,8 @@
           <input type="checkbox" checked={!item.limitSourceHidden} onchange={(e) => onLimitSource(e.currentTarget.checked)} />
           <i class="limit-key source-key" class:sequence-key={result.sequence} aria-hidden="true"></i>
           {#if conv}
-            {conv.series ? '部分和' : '端を動かした積分'}
-            <span class="limit-formula">{conv.series ? 'S' : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}</span>
+            {conv.series ? (conv.product ? '部分積' : '部分和') : '端を動かした積分'}
+            <span class="limit-formula">{conv.series ? (conv.product ? 'P' : 'S') : 'F'}{#if conv.series}<sub>{variable}</sub>{:else}({variable}){/if}</span>
           {:else}
             {result.sequence ? '元の数列' : '元の関数'}
             {#if limitBodyMarkup}<span class="limit-body">{@html limitBodyMarkup}</span>{/if}
