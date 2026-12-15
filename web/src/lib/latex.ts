@@ -1501,6 +1501,13 @@ class Converter {
           this.out += ` @${s}(${arg}${rel === null ? '' : `,${rel}`}) `
           return
         }
+        // エピグラフ・ハイポグラフ（文書 13 の PO1・D16）: epi f → {(x, y) ∣ y ≥ f(x)}、hypo f → ≤ に開くだけ。引数は 1 変数の関数の名前
+        if ((name === 'operatorname' || name === 'mathrm') && (s === 'epi' || s === 'hypo')) {
+          const f = this.orderArgument()?.trim() ?? null
+          if (f === null || !/^[\p{L}][\p{L}\d_]*$/u.test(f)) throw new LatexError(`${s} の後には、${s} f のように関数の名前を書いてください`)
+          this.out += ` ⦃(x,y)∣y${s === 'epi' ? '>=' : '<='}${f}(x)⦄ `
+          return
+        }
         // 最小公倍数・最大公約数（計画 M13）
         if (s === 'lcm' || s === 'gcd') {
           this.out += ` ${s} `

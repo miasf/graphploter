@@ -1360,6 +1360,7 @@
       setComponents: it.setComponents || undefined,
       multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
       inverseBranches: it.inverseBranches || undefined,
+      convex: it.convex || undefined,
       // 関係の ⚙（RL7 の判定・RL8 の「写像か」・FN1 の見せ方）。反例の印は保存しない
       relation: it.relation?.judge || it.relation?.counts || it.relation?.view
         ? {
@@ -1588,6 +1589,7 @@
       setTerms: savedTerms(si.setTerms),
       multiplicity: savedMultiplicity(si.multiplicity),
       inverseBranches: si.inverseBranches === true ? true : undefined,
+      convex: si.convex === true ? true : undefined,
       relation: savedRelation(si.relation),
       classPaint: si.classPaint === true ? true : undefined,
       fractal: savedFractal(si.fractal),
@@ -2426,6 +2428,8 @@
     if (stopped) refine()
     // 止まったら、関係の判定を今の画面の範囲で調べ直す（文書 13 の RL7）
     if (stopped) relationRecheck(v)
+    // 凸性（文書 13 の PO1）も同じく
+    if (stopped) convexRecheck(v)
     // 止まって計算する範囲 R が変わった: 選んだ行の注目する点を頼み直す（描き直す行なら、描き直しが届いたときに頼む。2.4 の (b)）
     // 動かしている間に選んだ行も、止まったら頼む（粗く描いた行は、すぐ上の refine で描き直すので、届いたときに頼む）
     if ((again || (stopped && poiWaiting)) && !moving && pickedId !== null && !ids.includes(pickedId) && !coarseItems.has(pickedId)) {
@@ -2757,6 +2761,16 @@
       const w = it.relationView
       const moved = !w || w[0] !== v.x0 || w[1] !== v.x1 || w[2] !== v.y0 || w[3] !== v.y1
       if ((it.relationStale || it.relationCountsStale || moved) && !coarseItems.has(it.id)) schedule(it, 0)
+    }
+  }
+
+  /** 2D の画面が止まったとき: 凸性を飛ばした行（動かしている間）と、調べた範囲が今の画面と違う行を調べ直す（文書 13 の PO1） */
+  function convexRecheck(v: Rect) {
+    for (const it of items) {
+      if (!it.convex || !it.convexResult || placed.get(it.id) === 'pane') continue
+      const w = it.convexView
+      const moved = !w || w[0] !== v.x0 || w[1] !== v.x1 || w[2] !== v.y0 || w[3] !== v.y1
+      if ((it.convexStale || moved) && !coarseItems.has(it.id)) schedule(it, 0)
     }
   }
 
@@ -3158,6 +3172,14 @@
       const v = ctx ? ctx.viewRect : viewRect
       req.branches = { view: v ? [v.x0, v.x1, v.y0, v.y1] : [] }
     }
+    // 凸性（文書 13 の PO1・D16）: ⚙ を入れた行だけ頼む（調べられる行か（⚙ を出すか）は、頼まなくても計算エンジンが返す）。
+    // 調べる範囲は画面 V。動かしている間（スライダー・再生・画面の移動・2 段階の粗い版）は調べず、前の文を薄く出す
+    let convexSkip = false
+    if (flat && item.convex) {
+      const v = ctx ? ctx.viewRect : viewRect
+      convexSkip = coarse || (ctx ? ctx.moving : viewMoving) || preview !== null
+      req.convex = { on: !convexSkip, witness: !!item.convexWitness, view: v ? [v.x0, v.x1, v.y0, v.y1] : [] }
+    }
     // 関係の判定（文書 13 の RL7・D3）: 集合・⇔ の行だけ付ける（ほかの行は今までと同じ依頼）。調べる範囲は 2D なら画面 V、3D なら表示範囲。
     // 動かしている間（スライダー・再生・画面の移動・2 段階の粗い版）は判定を飛ばし（関係の行かだけ返す）、前の文を薄く出す。止まったら調べ直す
     let relationSkip = false
@@ -3447,6 +3469,17 @@
       item.branchResult = res.mesh.inverseBranches
       item.classResult = res.mesh.classInfo
       item.branchAvailable = res.mesh.branchesAvailable ?? false
+      // 凸性（文書 13 の PO1）: 飛ばした返事（動かしている間）では前の文を残して薄くする
+      item.convexAvailable = res.mesh.convexAvailable ?? false
+      if (res.mesh.convex) {
+        item.convexResult = res.mesh.convex
+        item.convexView = req.convex?.view
+        item.convexStale = false
+      } else if (convexSkip && item.convexResult) item.convexStale = true
+      else {
+        item.convexResult = undefined
+        item.convexStale = false
+      }
       // 関係の判定（文書 13 の RL7）: 飛ばした返事（動かしている間）では前の文を残して薄くする
       item.relationAvailable = res.mesh.relationAvailable ?? false
       item.diagramAvailable = res.mesh.diagramAvailable ?? false
@@ -6695,6 +6728,19 @@
   }
 
   /** 逆関数の枝（文書 13 の MP1）を入れる・切るとき（計算し直す） */
+  /** 凸か調べる（文書 13 の PO1）を入れる・切るとき（計算し直す。切ったら反例の弦の印も消す） */
+  function setConvex(item: PlotItem, on: boolean) {
+    item.convex = on || undefined
+    if (!on) item.convexWitness = undefined
+    schedule(item, 0)
+  }
+
+  /** 情報の行の「凸でない ✗」を押したとき（文書 13 の PO1）: 反例の弦の印を出す・もう一度押すと消す。計算エンジンは前の判定を覚えている */
+  function toggleConvexWitness(item: PlotItem) {
+    item.convexWitness = item.convexWitness ? undefined : true
+    schedule(item, 0)
+  }
+
   function setInverseBranches(item: PlotItem, on: boolean) {
     item.inverseBranches = on || undefined
     schedule(item, 0)
@@ -9920,6 +9966,8 @@
             onSetComponents={(on) => setSetComponents(item, on)}
             onMultiplicity={(patch) => setMultiplicity(item, patch)}
             onInverseBranches={(on) => setInverseBranches(item, on)}
+            onConvex={(on) => setConvex(item, on)}
+            onConvexWitness={() => toggleConvexWitness(item)}
             onRelationJudge={(judge) => setRelationJudge(item, judge)}
             onRelationCounts={(counts) => setRelationCounts(item, counts)}
             onRelationWitness={(k) => toggleRelationWitness(item, k)}

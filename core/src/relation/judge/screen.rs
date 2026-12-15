@@ -46,6 +46,8 @@ pub struct Shown {
     pub label_texts: String,
     /// 「写像か」の色分け（RL8。[`super::fibres::show`]）
     pub counts: super::fibres::Counted,
+    /// 凸性（文書 13 の PO1。[`crate::relation::order::convex::show`]）
+    pub convex: crate::relation::order::convex::Shown,
 }
 
 thread_local! {

@@ -81,6 +81,8 @@ export interface SavedItem {
   multiplicity?: MultiplicityOptions
   /** 逆関数の枝（文書 13 の MP1。古い保存データには無い。無ければ切） */
   inverseBranches?: boolean
+  /** 凸か調べる（文書 13 の PO1。古い保存データには無い。無ければ切。反例の弦の印は保存しない） */
+  convex?: boolean
   /**
    * 関係の判定（文書 13 の RL7。古い保存データには無い。無ければ自動。反例の印は保存しない）と、
    * 「写像か」の色分け（RL8。無ければ自動）・有限集合の見せ方（FN1。無ければ格子の点）

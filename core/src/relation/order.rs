@@ -10,6 +10,9 @@
 
 use std::cell::RefCell;
 
+/// 凸性（弦の判定。文書 13 の PO1）
+pub mod convex;
+
 use super::judge::{self, Indicator, Tri};
 use super::{Declared, Relation, Side};
 use crate::eval::Params;

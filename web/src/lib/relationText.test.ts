@@ -1,5 +1,5 @@
 // relationText.ts のテスト（文書 13 の RL7・D4）。実行: npm test
-import { relationText, savedRelation, usesAsRelation, GRADE, type RelationText } from './relationText.ts'
+import { relationText, savedRelation, usesAsRelation, convexText, GRADE, type RelationText } from './relationText.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -163,6 +163,33 @@ check('保存: 有向グラフ', savedRelation({ view: 'digraph' }), { view: 'di
 check('保存: 判定と有向グラフ', savedRelation({ judge: 'off', view: 'digraph' }), { judge: 'off', view: 'digraph' })
 check('保存: 知らない見せ方', savedRelation({ view: 'hasse' }), undefined)
 check('保存: 3 つとも', savedRelation({ judge: 'on', counts: 'x', view: 'digraph' }), { judge: 'on', counts: 'x', view: 'digraph' })
+
+// ---- 凸性（文書 13 の PO1・D4）: ✗ に弦とはみ出た点、破れが無ければ「反例なし」（✓・「凸である」・「成り立つ」は使わない） ----
+{
+  const row = (kind: number, grade: number, chord: number[], cause = 0, range = [-5, 5, -5, 5], samples = 105) => [
+    kind,
+    grade,
+    ...range,
+    samples,
+    5460,
+    ...chord,
+    cause,
+    1.5,
+  ]
+  const nan = Array(7).fill(NaN)
+  const cube = convexText(row(0, X, [-1, -1, 0, 0, -0.5, -0.5, -0.125]))
+  check('x³ の ✗', cube, { refuted: true, lead: '凸でない ✗', rest: ': 弦 (−1, −1)–(0, 0) の中の点 (−0.5, −0.5) がグラフより下（f(−0.5) = −0.125）' })
+  check('x² は反例なし', convexText(row(0, N, nan)), { refuted: false, lead: '凸: 反例なし', rest: '（[−5, 5] の 105 点）' })
+  check('定義されない点', convexText(row(0, X, [-1, 1, 1, 1, 0, 1, NaN], 1))?.rest, ': 弦 (−1, 1)–(1, 1) の中の x = 0 で f が定義されない（定義域が凸でない）')
+  check('円環の ✗', convexText(row(1, X, [-1.5, 0, 1.5, 0, 0, 0, NaN]))?.rest, ': 弦 (−1.5, 0)–(1.5, 0) の中の点 (0, 0) が集合に入らない')
+  check('円板は反例なし', convexText(row(1, N, nan, 0, [-5, 5, -3, 3], 256))?.rest, '（[−5, 5] × [−3, 3] の中の 256 点）')
+  check('中の点が無い', convexText(row(1, U, nan, 2)), { refuted: false, lead: '凸: 判定できません', rest: '（画面の中に、集合の中の点が見つからない）' })
+  check('並びが短い', convexText([0, 2]), null)
+  for (const t of [cube, convexText(row(0, N, nan)), convexText(row(1, N, nan))]) {
+    const s = `${t?.lead}${t?.rest}`
+    check(`言い方: ${s}`, /✓|成り立つ|凸である/.test(s), false)
+  }
+}
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('relationText.ts: すべて成功')

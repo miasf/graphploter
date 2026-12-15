@@ -36,6 +36,7 @@
   import { topologyText } from './topologyText'
   import { fibreText, multiplicityText } from './multiplicityText'
   import { branchText } from './branchText'
+  import { convexText, CONVEX_MS } from './relationText'
   import { relationText, GRADE, RELATION_MS, type RelationPart } from './relationText'
   import { classPaintHint, classText, readClassInfo } from './classText'
   import { dimensionText } from './dimensionText'
@@ -212,6 +213,10 @@
     onMultiplicity?: (patch: MultiplicityOptions | null) => void
     /** 逆関数の枝を入れる・切るとき（文書 13 の MP1） */
     onInverseBranches?: (on: boolean) => void
+    /** 凸か調べるを入れる・切るとき（文書 13 の PO1） */
+    onConvex?: (on: boolean) => void
+    /** 情報の行の「凸でない ✗」を押したとき（反例の弦の印を出す・もう一度押すと消す。文書 13 の PO1） */
+    onConvexWitness?: () => void
     /** 関係の判定の ⚙ を変えたとき（文書 13 の RL7。undefined は自動） */
     onRelationJudge?: (judge: 'on' | 'off' | undefined) => void
     /** 情報の行の ✗ の語を押したとき（その性質の反例の印を出す・もう一度押すと消す。文書 13 の D6） */
@@ -478,6 +483,8 @@
     onSetComponents,
     onMultiplicity,
     onInverseBranches,
+    onConvex,
+    onConvexWitness,
     onRelationJudge,
     onRelationWitness,
     onRelationView,
@@ -2694,6 +2701,22 @@
       {/if}
     {/if}
 
+    {#if flatView && item.convex && item.convexResult && !item.error}
+      <!-- 凸性（文書 13 の PO1・D4）。「凸でない ✗」を押すと反例の弦の印（押した状態は色だけで示す）。動かしている間は前の文を薄く出す -->
+      {@const cv = convexText(item.convexResult)}
+      {#if cv}
+        <p class="info convex" class:loose={item.convexStale} aria-label="凸性" data-ms={item.convexResult[CONVEX_MS]}>
+          {#if cv.refuted && onConvexWitness}<button
+              type="button"
+              class="witness"
+              aria-pressed={item.convexWitness === true}
+              title="反例の弦を図に出す（もう一度押すと消す）"
+              onclick={() => onConvexWitness()}>{cv.lead}</button
+            >{:else}<span class="lead">{cv.lead}</span>{/if}<span>{cv.rest}</span>
+        </p>
+      {/if}
+    {/if}
+
     {#if item.classResult && !item.error}
       <!-- 同値類 [a]_R（文書 13 の QT0）: 実数の台の類の点（画面の中の 8 個まで）。平面の類は文を出さない -->
       {@const ct = classText(item.classResult)}
@@ -3823,6 +3846,17 @@
               f′ の符号が変わる点（と極・値の無い所）で、増えるだけ・減るだけの区間に分け、区間ごとに式の色と暗い色を交互に塗ります。
               区間ごとに逆関数があり、そのグラフ（y = x で折り返した線）を同じ色の破線で描きます（y = f⁻¹(x) の行は、その線を区間ごとの色に）。
               sin x なら [−π/2, π/2] の枝が arcsin x です。区間は画面の中で数え、12 区間まで
+            </p>
+          {/if}
+          {#if onConvex && flatView && (item.convexAvailable || item.convex)}
+            <!-- 凸性（文書 13 の PO1・D16）。説明は入れても切っても同じ（押しても下の行が動かない） -->
+            <label class="check">
+              <input type="checkbox" checked={item.convex ?? false} onchange={(e) => onConvex(e.currentTarget.checked)} />
+              凸か調べる（弦の判定）
+            </label>
+            <p class="hint">
+              2 点を結ぶ線分（弦）がはみ出ないかを調べます。関数はエピグラフ（グラフより上の部分）の弦を、画面の横の範囲の約 100 点の組で、
+              集合は画面の中の 256 点の組で調べます。はみ出る弦が見つかれば「凸でない ✗」（押すと弦を描く）、見つからなければ「反例なし」（証明ではありません）
             </p>
           {/if}
           {#if onRelationJudge && (item.relationAvailable || item.relation?.judge)}
@@ -5204,6 +5238,25 @@
     cursor: pointer;
   }
   .info.relation .witness[aria-pressed='true'] {
+    background: var(--error);
+    border-color: var(--error);
+    color: var(--bg);
+  }
+  /* 凸性（文書 13 の PO1）: 「凸でない ✗」の語は関係の判定（RL7）の ✗ と同じ見た目。押した状態は色だけで示す（幅を変えない） */
+  .info.convex .lead {
+    color: var(--text);
+  }
+  .info.convex .witness {
+    font: inherit;
+    padding: 0 3px;
+    margin: 0;
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    background: transparent;
+    color: var(--error);
+    cursor: pointer;
+  }
+  .info.convex .witness[aria-pressed='true'] {
     background: var(--error);
     border-color: var(--error);
     color: var(--bg);

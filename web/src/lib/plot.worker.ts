@@ -36,6 +36,7 @@ import init, {
   boundary_style,
   multiplicity_style,
   branch_style,
+  convex_style,
   relation_style,
   diagram_style,
   class_style,
@@ -243,6 +244,8 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   // （下の project）では画像が付かないので、切り口のときは位置も入れる（2 つの状態の式は位置で頼み直されないので、今と同じ）
   const flowPos = req.flow && req.flat && req.flatSlice ? (req.flatPos ?? 0) : null
   const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.linear ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.multiplicity ?? null, req.branches ?? null, req.relation ?? null, req.classes ?? null, req.relationCounts ?? null, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.deep ?? null, req.deep ? (req.deepGpu ?? false) : false, req.deep ? (req.deepIter ?? true) : true, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true, req.fractalDefs ?? '']
+  // 凸性（文書 13 の PO1）。付けない式は今までと同じ鍵
+  if (req.convex) (base as unknown[]).push(req.convex)
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -581,6 +584,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       if (req.multiplicity) multiplicity_style(req.multiplicity.mode, req.multiplicity.px[0], req.multiplicity.px[1])
       // 逆関数の枝（文書 13 の MP1。この plot の 1 回だけ効く）
       if (req.branches) branch_style(true, new Float64Array(req.branches.view))
+      // 凸性（文書 13 の PO1。この plot の 1 回だけ効く。⚙ を入れた行だけ）
+      if (req.convex) convex_style(req.convex.on, req.convex.witness, new Float64Array(req.convex.view))
       // 関係の判定（文書 13 の RL7。この plot の 1 回だけ効く。集合・⇔ の行だけ）
       if (req.relation) relation_style(req.relation.judge, req.relation.witness, new Float64Array(req.relation.view))
       // 有限集合の関係の見せ方（文書 13 の FN1。この plot の 1 回だけ効く）: 0 格子の点・1 有向グラフ。円を並べる枠は ⚙ で選んだときの範囲
@@ -958,6 +963,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const labelTexts = labels.length > 0 ? r.label_texts().split('\n') : []
     const relationCounts = Array.from(r.relation_counts())
     const relationCountsAvailable = r.relation_counts_available
+    const convex = Array.from(r.convex())
+    const convexAvailable = r.convex_available
     const setAccumulation = Array.from(r.set_accumulation())
     const classInfo = Array.from(r.class_info())
     const limitPointTarget = limit ? r.take_limit_point_target() : undefined
@@ -1204,6 +1211,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(labels.length > 0 ? { labels, labelTexts } : {}),
       ...(relationCounts.length > 0 ? { relationCounts } : {}),
       ...(relationCountsAvailable ? { relationCountsAvailable } : {}),
+      ...(convex.length > 0 ? { convex } : {}),
+      ...(convexAvailable ? { convexAvailable } : {}),
       ...(setAccumulation.length > 0 ? { setAccumulation } : {}),
       ...(classInfo.length > 0 ? { classInfo } : {}),
       ...(limitPointTarget?.length ? { limitPointTarget } : {}),
@@ -1260,6 +1269,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(r.kind.startsWith('等角写像') || r.kind.startsWith('周転円') ? { extraLight: true } : {}),
       // 関係の反例の印（文書 13 の D6）を出した行の添えの線は、文字の色で描く
       ...(relation.length > 0 && (req.relation?.witness ?? -1) >= 0 ? { extraInk: true } : {}),
+      // 凸性の弦の印（文書 13 の PO1）も、集合の領域の上で見えるように文字の色で
+      ...(convex.length > 0 && req.convex?.witness ? { extraInk: true } : {}),
       params: vars,
       // 媒介変数が4つ以上の図形は、格子線用の値を面ごとに 0〜1 にそろえてある
       paramSpan:

@@ -754,6 +754,18 @@ export interface PlotItem extends PlotStyle {
   branchResult?: number[]
   /** 最後の結果で、逆関数の枝を使えたか（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ を出す。保存しない） */
   branchAvailable?: boolean
+  /** ⚙「凸か調べる」（文書 13 の PO1・D16。1 変数の関数の定義の行と 2D の集合の定義の行。弦の判定）。保存する */
+  convex?: boolean
+  /** 情報の行の「凸でない ✗」を押して、反例の弦の印を出しているか（保存しない） */
+  convexWitness?: boolean
+  /** 最後の凸性の判定（MeshData.convex。[[`convexText`]] で文にする。保存しない） */
+  convexResult?: number[]
+  /** 凸か調べられる行か（⚙ を出す。保存しない） */
+  convexAvailable?: boolean
+  /** 前の判定のまま（動かしている間は調べない。文を薄く出す。保存しない） */
+  convexStale?: boolean
+  /** 最後に調べた画面 V [x0, x1, y0, y1]（止まったときに範囲が変わっていれば調べ直す。保存しない） */
+  convexView?: number[]
   /** ⚙「類ごとに塗る」（文書 13 の QT0。同値類の行 [a]_R で、関係が核の形のとき）。保存する */
   classPaint?: boolean
   /** 最後の結果の、同値類の行の数（MeshData.classInfo。[[`classText`]] で文にする。保存しない） */
@@ -1296,6 +1308,10 @@ export interface MeshData {
   branchParts?: number[]
   /** 逆関数の枝を使える行か（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行） */
   branchesAvailable?: boolean
+  /** 凸性（文書 13 の PO1。依頼の convex で調べたときだけ。並びは relationText.ts の convexText） */
+  convex?: number[]
+  /** 凸か調べられる行か（2D の、1 変数の関数の定義の行・2D の集合の定義の行） */
+  convexAvailable?: boolean
   /** 関係の判定（文書 13 の RL7。依頼の relation で判定したときだけ。並びは relationText.ts） */
   relation?: number[]
   /** 関係の定義の行か（依頼の relation のときだけ） */
@@ -1533,6 +1549,8 @@ export interface PlotRequest {
   multiplicity?: { mode: number; px: [number, number] }
   /** 逆関数の枝を求める（文書 13 の MP1。⚙ を入れた行だけ）。view は画面 V [x0, x1, y0, y1]（区間を数える範囲。無ければ空） */
   branches?: { view: number[] }
+  /** 凸性を調べる（文書 13 の PO1。⚙ を入れた行だけ）。on: 調べるか（動かしている間は false）・witness: 反例の弦の印・view: 画面 V（無ければ空） */
+  convex?: { on: boolean; witness: boolean; view: number[] }
   /**
    * 関係の判定（文書 13 の RL7。集合・⇔ の行だけ付ける）。judge: 0 判定しない（関係の行かだけ。動かしている間）・1 自動（D3）・2 いつも。
    * witness: 反例の印の性質の番号（−1 は出さない）。view: 表示範囲 [x0, x1, y0, y1]（台が全体なら調べる範囲）。
