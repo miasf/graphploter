@@ -438,6 +438,10 @@ fn convergence_lines_are_fast() {
         "@int(x,1,∞) x^(-1.01)",
         "@int(x,0,∞) sin(x)",
         "@int(x,2,∞) 1/(x ln(x))",
+        // 積のパネル（文書 19 の EL15）
+        "@prod(k,1,∞) (1+1/k)",
+        "@prod(k,1,∞) (1+i/k)",
+        "@prod(k,2,∞) (1+(-1)^k/k^(0.75))",
     ] {
         run(src, &[]);
         let t = std::time::Instant::now();
@@ -445,6 +449,36 @@ fn convergence_lines_are_fast() {
         let ms = t.elapsed().as_secs_f64() * 1e3;
         println!("{src}: {ms:.1} ms");
         assert!(ms < 200.0, "{src}: {ms:.1} ms");
+    }
+}
+
+/// ∞ までの積のパネル（文書 19 の EL15・D21）: 部分積 P_n の極限。`convergence` の種類は 3、目安は |a_k − 1| のべき
+#[test]
+fn product_panels() {
+    // Π(1 + 1/k): P_n = n + 1 → +∞。|a_k − 1| = 1/k で p = 1、符号が一定なので発散の目安
+    let m = run("@prod(k,1,∞) (1+1/k)", &[]);
+    let v = m.limit_values();
+    assert_eq!((v[4], v[5]), (2.0, f64::INFINITY), "{v:?}");
+    let c = m.convergence();
+    assert_eq!((c[0], c[3], c[4], c[8]), (3.0, 1.0, 3.0, -1.0), "{c:?}");
+    assert!((c[6] - 1.0).abs() < 1e-6, "{c:?}");
+    // 項が 1 に近づかない: 理由に a_k の行き先。2^n は +∞、(1/2)^n は 0（画面は「0 に発散」）
+    let m = run("@prod(k,1,∞) 2", &[]);
+    assert_eq!((m.limit_values()[4], m.limit_values()[5]), (2.0, f64::INFINITY));
+    let c = m.convergence();
+    assert_eq!((c[0], c[3], c[4], c[5]), (3.0, 1.0, 1.0, 2.0), "{c:?}");
+    let m = run("@prod(k,1,∞) (1/2)", &[]);
+    assert_eq!((m.limit_values()[4], m.limit_values()[5]), (1.0, 0.0));
+    assert_eq!((m.convergence()[4], m.convergence()[5]), (1.0, 0.5));
+    // 複素数の項で偏角が回り続ける: 振動。理由に大きさの行き先 √(sinh π / π)
+    let m = run("@prod(k,1,∞) (1+i/k)", &[]);
+    assert_eq!(m.limit_values()[4], 3.0);
+    let c = m.convergence();
+    assert_eq!(c[4], 6.0, "{c:?}");
+    assert!((c[5] - 1.917_310_071_525_985).abs() < 1e-10, "{c:?}");
+    // 値が出る積はパネルを出さない（0 に発散する積の値 0 と注も今のまま）
+    for src in ["@prod(k,1,∞) (1+1/k^2)", "@prod(k,2,∞) (1-1/k)", "@prod(k,1,∞) (1+i/k^2)"] {
+        assert!(run(src, &[]).limit_values().is_empty(), "{src}");
     }
 }
 

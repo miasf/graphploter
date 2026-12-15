@@ -276,9 +276,79 @@ fn log_terms_periods_and_partial_products() {
 }
 
 #[test]
-#[ignore = "#292（文書 19 の EL15 で直す）"]
 fn alternating_product_with_fractional_power() {
-    // 2 項ずつまとめた対数が j^(-3/2) で減る（整数でないべき）。mpmath の nsum で 0.6395543182326603
+    // 2 項ずつまとめた対数が j^(-3/2) で減る（整数でないべき）。部分和の ε 算法（文書 19 の EL15）。
+    // 正解は Wolfram（2 項ずつまとめた対数の NSum、WorkingPrecision 40）の 0.63666565164743168（issue の 0.6395543182326603 は誤り。
+    // 2^23 項の部分積は 0.636883 で、まだ減っている）
     let v = value("@prod(k,2,∞) (1+(-1)^k/k^(0.75))").unwrap();
-    assert!((v - 0.6395543182326603).abs() < 1e-8, "{v}");
+    assert!((v - 0.636_665_651_647_431_7).abs() < 1e-8, "{v}");
+}
+
+// ---- 文書 19 の EL15: 条件収束の注・複素数の項 ----
+
+/// 値と、そのとき出た説明の注
+fn value_and_notes(src: &str) -> (Result<f64, String>, String) {
+    let v = value(src);
+    (v, expand::notes().join(" "))
+}
+
+/// 条件収束（Σ|a_k − 1| が発散）の積だけに注を 1 行（D21）。絶対収束の積・符号が一定の積には出さない
+#[test]
+fn conditional_convergence_note() {
+    const NOTE: &str = "条件収束（項の順を変えると値が変わります）";
+    for src in ["@prod(k,1,∞) (1+(-1)^(k+1)/k)", "@prod(k,1,∞) (1+(-1)^(k+1)/(2k-1))", "@prod(k,2,∞) (1+(-1)^k/k^(0.75))"] {
+        let (v, notes) = value_and_notes(src);
+        assert!(v.is_ok() && notes.contains(NOTE), "{src}: {v:?} {notes}");
+    }
+    for src in ["@prod(k,1,∞) (4k^2/(4k^2-1))", "@prod(k,1,∞) (1+(-1)^k/k^2)", "@prod(k,1,∞) cos(1/k)", "@prod(k,1,∞) e^(1/k^2)"] {
+        let (v, notes) = value_and_notes(src);
+        assert!(v.is_ok() && !notes.contains("条件収束"), "{src}: {v:?} {notes}");
+    }
+    // #292 の道（ε 算法）は誤差が大きめなので、その注も
+    let (_, notes) = value_and_notes("@prod(k,2,∞) (1+(-1)^k/k^(0.75))");
+    assert!(notes.contains("部分積を外挿した値"), "{notes}");
+}
+
+/// まとめた対数が整数でないべきで減る、ほかの交代の積（ε 算法。正解は Wolfram と、2^22 項までの部分和の ε 算法）
+#[test]
+fn alternating_products_with_other_fractional_powers() {
+    let v = value("@prod(k,2,∞) (1+(-1)^k/k^(0.9))").unwrap();
+    assert!((v - 0.901_747_542_008_797_1).abs() < 1e-9, "{v}");
+    let v = value("@prod(k,1,∞) (1+cos(2pi k/3)/k^(0.7))").unwrap();
+    assert!((v - 0.292_711_783_346_56).abs() < 1e-9, "{v}");
+    // 発散する交代の積に、ε 算法の見かけの値を出さない（まとめた対数は −1/j ほど・−j^{−0.8} ほど）
+    for src in ["@prod(k,2,∞) (1+(-1)^k/k^(0.5))", "@prod(k,2,∞) (1+(-1)^k/k^(0.4))"] {
+        let (v, notes) = value_and_notes(src);
+        assert!(v == Ok(0.0) && notes.contains("0 に発散"), "{src}: {v:?} {notes}");
+    }
+}
+
+/// 複素数の項（D26）: 値は複素数。偏角の和が収束しない積は振動の誤り。項が実数の式で実数にならない積は今の誤り
+#[test]
+fn complex_terms() {
+    let complex = |src: &str| {
+        let _d = expand::install(expand::Defs::parse("", &Params::new()));
+        graph_core::equation::eval_constant_complex(src, &Params::new())
+    };
+    let z = complex("@prod(k,1,∞) (1+i/k^2)").unwrap();
+    assert!((z.re - 0.214_257_246_691_411_7).abs() < 1e-10 && (z.im - 1.456_521_355_189_301).abs() < 1e-10, "{z}");
+    // Wolfram: Π_j (1 + i/(4j+1))(1 − 1/(4j+2))(1 − i/(4j+3))(1 + 1/(4j+4))
+    let z = complex("@prod(k,1,∞) (1+i^k/k)").unwrap();
+    assert!((z.re - 0.714_431_357_845_839_5).abs() < 1e-10 && (z.im - 0.468_519_942_654_289_8).abs() < 1e-10, "{z}");
+    // Σ: 実部と虚部を別々に。i^k / k = −Ln(1 − i)
+    let z = complex("@sum(k,1,∞) i/k^2").unwrap();
+    assert!(z.re == 0.0 && (z.im - std::f64::consts::PI.powi(2) / 6.0).abs() < 1e-10, "{z}");
+    let z = complex("@sum(k,1,∞) i^k/k").unwrap();
+    assert!((z.re + std::f64::consts::LN_2 / 2.0).abs() < 1e-10 && (z.im - std::f64::consts::FRAC_PI_4).abs() < 1e-10, "{z}");
+    let e = complex("@prod(k,1,∞) (1+i/k)").unwrap_err();
+    assert!(e.contains("振動") && e.contains("1.91731"), "{e}");
+    // 複素数のパラメータ
+    let mut params = Params::new();
+    params.insert("c".into(), num_complex::Complex64::new(0.0, 1.0));
+    let _d = expand::install(expand::Defs::parse("", &params));
+    let z = graph_core::equation::eval_constant_complex("@prod(k,1,∞) (1+c/k^2)", &params).unwrap();
+    assert!((z.re - 0.214_257_246_691_411_7).abs() < 1e-10, "{z}");
+    // i を書かない実数の式は今までどおり
+    assert_eq!(value("@prod(k,1,∞) (1+(-2)^(1/k))").unwrap_err(), "Π の項が実数の値になりません");
+    assert_eq!(value("@sum(k,1,∞) (-2)^(1/k)/k^2").unwrap_err(), "Σ の項が実数の値になりません");
 }

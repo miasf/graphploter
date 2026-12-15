@@ -1435,6 +1435,7 @@ check('X3 部分和（\\limits・外の括弧）', partialLatex(String.raw`\left
 check('X3 上の端を R', partialLatex(String.raw`\int_1^{\infty}\frac{dx}{x}`, false, 1, undefined, 'R'), String.raw`\int_{1}^{R}\frac {dx}{x}`)
 check('X3 下の端を R', partialLatex(String.raw`\int_0^1\frac{1}{x}\,dx`, false, -1, undefined, 'R'), String.raw`\int_{R}^{1}\frac {1}{x}\,dx`)
 check('X3 分けた積分', partialLatex(String.raw`\int_0^\infty\frac{dx}{x}`, false, -1, '1', 'R'), String.raw`\int_{R}^{1}\frac {dx}{x}`)
+check('EL15 部分積', partialLatex(String.raw`\prod_{k=1}^{\infty}\left(1+\frac{1}{k}\right)`, true, 1, undefined, 'n'), String.raw`\prod_{k=1}^{n}\left (1+\frac {1}{k}\right )`)
 check('X3 Σ の行でない', partialLatex(String.raw`\int_0^1 x\,dx`, true, 1, undefined, 'N'), null)
 check('X3 端の無い Σ', partialLatex(String.raw`\sum a_k`, true, 1, undefined, 'N'), null)
 

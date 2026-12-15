@@ -3496,7 +3496,8 @@ export function partialLatex(latex: string, series: boolean, moving: number, spl
   let k = 0
   while (toks[k] === '(' || toks[k] === '\\left') k++
   const opened = toks.slice(0, k).filter((t) => t === '(').length
-  if (toks[k] !== (series ? '\\sum' : '\\int')) return null
+  // ∞ までの積（部分積 P_n。文書 19 の EL15）も級数の側
+  if (series ? toks[k] !== '\\sum' && toks[k] !== '\\prod' : toks[k] !== '\\int') return null
   const { sub, sup, k: after } = limitsAt(toks, k)
   if (!sub || !sup) return null
   let body = toks.slice(after)

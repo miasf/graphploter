@@ -1,5 +1,5 @@
 /**
- * 級数・広義積分の判定の目安を文にする（文書 2 docs/plan-analysis.md の X3。D10・D11）。
+ * 級数・広義積分・∞ までの積（文書 19 の EL15）の判定の目安を文にする（文書 2 docs/plan-analysis.md の X3。D10・D11）。
  * 計算エンジンは数だけ返す（MeshResult.convergence。core/src/convergence.rs の `Convergence::flatten`）。文は画面側で組み立てる。
  *
  * 「確かな理由」（項が 0 に近づかない・ライプニッツ）と「目安」（比・べき p）は分けて書く。目安は証明ではない
@@ -7,7 +7,7 @@
 import type { ConvergenceHint, ConvergenceInfo } from './types'
 import { formatNumber } from './valueText.ts'
 
-const KINDS: ConvergenceHint['kind'][] = ['term', 'ratio', 'power', 'alternating', 'end-power']
+const KINDS: ConvergenceHint['kind'][] = ['term', 'ratio', 'power', 'alternating', 'end-power', 'modulus']
 
 /**
  * エンジンの並び `[種類, R にした端, 分けた点, 目安の数, (6 個) × 目安の数]` を読む。空なら undefined。
@@ -24,7 +24,9 @@ export function convergenceInfo(flat: ArrayLike<number>, index = ''): Convergenc
     hints.push({ kind, value: flat[k + 1], value2: flat[k + 2], stable: flat[k + 3] === 1, toward: flat[k + 4], at: flat[k + 5] })
   }
   return {
-    series: flat[0] === 1,
+    series: flat[0] === 1 || flat[0] === 3,
+    // 種類 3 は ∞ までの積（部分積 P_n。文書 19 の EL15）
+    ...(flat[0] === 3 ? { product: true } : {}),
     moving: flat[1] < 0 ? -1 : 1,
     ...(Number.isNaN(flat[2]) ? {} : { split: flat[2] }),
     hints,
@@ -67,15 +69,20 @@ function endName(at: number, x: string): string {
 }
 
 /**
- * 目安 1 つを文にする。`index`: 和の添字・積分の変数の名前（計算エンジンの MeshResult.convergence_index。無ければ k・x）
+ * 目安 1 つを文にする。`index`: 和の添字・積分の変数の名前（計算エンジンの MeshResult.convergence_index。無ければ k・x）。
+ * `product`: ∞ までの積の行（文書 19 の EL15。項が 1 に近づかない・|aₖ − 1| のべき）
  */
-export function hintLine(h: ConvergenceHint, index = ''): HintLine {
+export function hintLine(h: ConvergenceHint, index = '', product = false): HintLine {
   const verdict = h.toward > 0 ? '収束の目安' : h.toward < 0 ? '発散の目安' : ''
   const k = index || (h.kind === 'end-power' ? 'x' : 'k')
   const a = `a${sub(k)}`
   const next = `a${sub(`${k}+1`)}`
   switch (h.kind) {
     case 'term': {
+      if (product) {
+        const to = Number.isNaN(h.value) ? '振動し続ける' : `${a} → ${h.value === Infinity ? '+∞' : formatNumber(h.value)}`
+        return { text: `項 ${a} が 1 に近づかない（${to}）ので、積は収束しません`, certain: true }
+      }
       const where = Number.isNaN(h.value) ? '振動し続ける' : h.value === Infinity ? `|${a}| → +∞` : `|${a}| → ${formatNumber(h.value)}`
       return { text: `項 ${a} が 0 に近づかない（${where}）ので、発散します（第 n 項判定法）`, certain: true }
     }
@@ -87,6 +94,14 @@ export function hintLine(h: ConvergenceHint, index = ''): HintLine {
     }
     case 'power': {
       const [p, far] = [formatPower(h.value), formatPower(h.value2)]
+      if (product) {
+        // 積は Σ|aₖ − 1| が収束すれば絶対収束（0 の項が無ければ）。aₖ − 1 の符号が一定で発散すれば、積も発散（0 か +∞）
+        const d = `|${a} − 1|`
+        if (!h.stable) return { text: `${d} は ${k}⁻ᵖ の形ではありません（${k} = 2¹⁰〜2¹⁵ で p ≈ ${p}、2¹⁵〜2²⁰ で p ≈ ${far}）`, certain: false }
+        if (h.toward > 0) return { text: `${d} ≈ C ${k}⁻ᵖ、p ≈ ${far} > 1: 絶対収束の目安`, certain: false }
+        if (h.toward < 0) return { text: `${d} ≈ C ${k}⁻ᵖ、p ≈ ${far} ≤ 1: 発散の目安`, certain: false }
+        return { text: `${d} ≈ C ${k}⁻ᵖ、p ≈ ${far} ≤ 1。${a} − 1 の符号が変わるので、べきでは決まりません`, certain: false }
+      }
       if (!h.stable) {
         return { text: `項の大きさは ${k}⁻ᵖ の形ではありません（${k} = 2¹⁰〜2¹⁵ で p ≈ ${p}、2¹⁵〜2²⁰ で p ≈ ${far}）`, certain: false }
       }
@@ -112,11 +127,13 @@ export function hintLine(h: ConvergenceHint, index = ''): HintLine {
       if (h.toward !== 0) return { text: `${head}: ${verdict}`, certain: false }
       return { text: `${head}。中身の符号が変わるので、べきでは決まりません`, certain: false }
     }
+    case 'modulus':
+      return { text: `部分積の大きさは ${formatNumber(h.value)} に近づきますが、偏角が回り続けます（振動。点は部分積の実部）`, certain: true }
   }
 }
 
 /** 目安の全部を、確かな理由を先にして並べる */
 export function hintLines(info: ConvergenceInfo): HintLine[] {
-  const lines = info.hints.map((h) => hintLine(h, info.index))
+  const lines = info.hints.map((h) => hintLine(h, info.index, info.product))
   return [...lines.filter((l) => l.certain), ...lines.filter((l) => !l.certain)]
 }
