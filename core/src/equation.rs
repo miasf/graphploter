@@ -1103,6 +1103,10 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     if logic_line(source) {
         return compile_logic(source, params, space);
     }
+    // 逆関係・合成・像・逆像の行 R^(-1)・S ∘ R・f[A]・T = S ∘ R（文書 13 の RL4）
+    if let Some(p) = derived_set_line(source, params, space)? {
+        return Ok(p);
+    }
     let name = source.trim().trim_start_matches('{').trim_end_matches('}');
     if let Some(set) = crate::expand::set_def(name) {
         return compile_formula(&crate::parser::Formula::Set(set), params, space);
@@ -1945,9 +1949,9 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
                     if !params.contains_key(name) {
                         crate::expand::mark_def_line(name, None);
                     }
-                    // 平面の点どうしの関係（4 つ組の集合）は描かない（文書 13 の RL1）
+                    // 平面の点どうしの関係（4 つ組の集合）は描かない（文書 13 の RL1。写像なら点で使えることを書く。RL4）
                     if space.dims < 4 && matches!(crate::logic::arity(&set, &crate::expand::set_def), Ok(4)) {
-                        crate::expand::set_kind(PLANE_RELATION.into());
+                        crate::expand::set_kind(plane_text(name, params));
                         return Ok(Plot::Multi(Vec::new()));
                     }
                     return compile_formula(&f, params, space);
@@ -1969,6 +1973,114 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
 
 /// 平面の点どうしの関係（4 つ組の集合）の定義の行の説明（文書 13 の RL1）
 const PLANE_RELATION: &str = "平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描いてください）";
+
+/// 4 つ組の集合の定義の行 `name = …` の説明: 平面から平面への写像（`(u, v) = 式` に解ける。`F(1, 2)` で点の値が決まる）なら
+/// 平面の写像、ほかは平面の点どうしの関係（文書 13 の RL4）
+fn plane_text(name: &str, params: &Params) -> String {
+    match crate::relation::of(name) {
+        Some(r) if matches!(crate::relation::as_function(&r, params), Ok(Some(_))) => {
+            format!("平面の写像（4 次元なので描きません。{name}(1, 2) のように点で使えます）")
+        }
+        _ => PLANE_RELATION.into(),
+    }
+}
+
+/// 逆関係・合成・像・逆像の、論理・集合の記号の無い行（`R^(-1)`・`S ∘ R`・`f[A]`・`f(A)`・`f^(-1)[B]`、定義の行 `T = S ∘ R`。
+/// 文書 13 の RL4）。中身が集合の名前（像・逆像の f は関数でもよい）のときだけ。当てはまらなければ None
+/// （`h = f ∘ g`・`y = f^(-1)(x)`・`x^(-1)` は今までどおり）
+fn derived_set_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    use crate::parser::{Formula, SetE};
+    if !crate::expand::DERIVED_MARKS.iter().any(|k| source.contains(k)) {
+        return Ok(None);
+    }
+    let names = crate::expand::names();
+    let is_set = |n: &str| crate::expand::set_def(n).is_some();
+    let is_map = |n: &str| is_set(n) || crate::expand::function_sides(n).is_some();
+    let read = |src: &str| -> Option<SetE> {
+        match crate::parser::parse_formula(src, &names).ok()? {
+            Formula::Set(s) if s.has_derived() && crate::logic::derived_operands(&s, &is_set, &is_map) => Some(s),
+            _ => None,
+        }
+    };
+    let Some((lhs, rhs)) = source.split_once('=') else {
+        return match read(source) {
+            Some(s) => compile_formula(&Formula::Set(s), params, space).map(Some),
+            None => Ok(None),
+        };
+    };
+    let name = crate::expand::set_def_name(lhs);
+    if !crate::expand::definable(&name) || name.is_empty() || !name.chars().all(|c| c.is_alphanumeric()) {
+        return Ok(None);
+    }
+    let Some(set) = read(rhs) else { return Ok(None) };
+    if !params.contains_key(name.as_str()) {
+        crate::expand::mark_def_line(&name, None);
+    }
+    if space.dims < 4 && matches!(crate::logic::arity(&set, &crate::expand::set_def), Ok(4)) {
+        crate::expand::set_kind(plane_text(&name, params));
+        return Ok(Some(Plot::Multi(Vec::new())));
+    }
+    compile_formula(&Formula::Set(set), params, space).map(Some)
+}
+
+/// 行に書いた逆関係・合成・像・逆像の集合（文書 13 の RL4）を、描ける {点 | 条件} に開く。写像 f の像 f[A] は像集合
+/// {f(t) ∣ t ∈ A}（[`crate::set_image`] の道。正確で、入力の色が付く）。ほかは標準の点 x・(x, y) の {点 ∣ 所属の条件}
+/// （合成・像の ∃ は、この後の [`eliminate_quantifiers`] が消す）。「または」・∪・名前の定義の中も開く
+fn open_derived(f: &crate::parser::Formula, params: &Params) -> Result<crate::parser::Formula, String> {
+    use crate::parser::{Formula, SetE};
+    fn set(s: &SetE, params: &Params, depth: usize) -> Result<SetE, String> {
+        let lookup = crate::expand::set_def;
+        let generic = |s: &SetE| -> Result<SetE, String> {
+            let point = crate::logic::standard_point(crate::logic::arity(s, &lookup)?)?;
+            let cond = crate::logic::member(&point, s, &lookup)?;
+            Ok(SetE::Builder { point, cond: Box::new(cond) })
+        };
+        Ok(match s {
+            SetE::Union(a, b) => SetE::Union(Box::new(set(a, params, depth)?), Box::new(set(b, params, depth)?)),
+            SetE::Named(n) if depth < 8 => match crate::expand::set_def(n) {
+                Some(d) if d.has_derived() => set(&d, params, depth + 1)?,
+                _ => s.clone(),
+            },
+            SetE::Image(f, a) => match map_image(f, a, params) {
+                Some(b) => b,
+                None => generic(s)?,
+            },
+            SetE::Inverse(_) | SetE::Compose(..) | SetE::Preimage(..) => generic(s)?,
+            _ => s.clone(),
+        })
+    }
+    Ok(match f {
+        Formula::Set(s) => Formula::Set(set(s, params, 0)?),
+        Formula::Or(v) => Formula::Or(v.iter().map(|g| open_derived(g, params)).collect::<Result<_, _>>()?),
+        g => g.clone(),
+    })
+}
+
+/// 写像 f（関数か、値に解ける関係）の像 f[A] の像集合 {f(t) ∣ t ∈ A}（入力は t・(u, v)・(t, u, v)。文書 13 の RL4）。写像でなければ None
+fn map_image(f: &str, a: &crate::parser::SetE, params: &Params) -> Option<crate::parser::SetE> {
+    use crate::parser::{Formula, SetE};
+    let k = crate::logic::arity(a, &crate::expand::set_def).ok()?;
+    let inputs = match crate::expand::function_sides(f) {
+        Some((n, _)) => n,
+        None => {
+            let r = crate::relation::of(f)?;
+            crate::relation::as_function(&r, params).ok()??;
+            r.left.vars.len()
+        }
+    };
+    if inputs != k {
+        return None;
+    }
+    let names: &[&str] = match k {
+        1 => &["t"],
+        2 => &["u", "v"],
+        3 => &["t", "u", "v"],
+        _ => return None,
+    };
+    let args: Vec<Expr> = names.iter().map(|n| Expr::Var(n.to_string())).collect();
+    let input = if args.len() == 1 { args[0].clone() } else { Expr::Tuple(args.clone()) };
+    Some(SetE::Builder { point: Expr::Apply { name: f.to_string(), primes: 0, args }, cond: Box::new(Formula::In(input, a.clone())) })
+}
 
 /// ⇔ で関係を定義する行 `x ∼ y ⇔ 条件`・`(x, y) ≼ (u, v) ⇔ 条件`（文書 13 の RL1）。定義は [`crate::expand::Defs::parse`] が集める。
 /// この行が定義なら、2 つ組の関係はそのグラフ（集合の定義の行と同じ）を描き、4 つ組（平面の点どうし）は描かずに説明を出す。
@@ -2272,6 +2384,8 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let lookup = crate::expand::set_def;
     // ⋃・⋂ の各項にも、通常の集合と同じ次元の扱いを適用する。
     let formula = crate::expand::expand_big(formula, params)?;
+    // 行に書いた逆関係・合成・像・逆像（文書 13 の RL4）: 写像の像は像集合、ほかは標準の点の {点 ∣ 条件}
+    let formula = open_derived(&formula, params)?;
     // 条件の途中・集合の中・入れ子の ∃・∀ を、代入・中間値の定理・等分点の最小と最大で消す（文書 13 の RL3）
     let formula = eliminate_quantifiers(&formula, params, space)?;
     // 点の列・媒介変数 1 つの曲線（像集合）の閉包（文書 11 の PT3）: 集積点・開いた端に加わる点・線分を足す

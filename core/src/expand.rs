@@ -225,13 +225,27 @@ fn relation_names_of(map: &BTreeMap<String, Def>) -> Vec<String> {
         Some(Def::Set(s)) => Some(s.clone()),
         _ => None,
     };
+    // 像・逆像 f[A]・f^(-1)[B] の定義は、平面の点の集合でも関係ではない（文書 13 の RL4）
+    fn image_like(s: &crate::parser::SetE) -> bool {
+        use crate::parser::SetE as S;
+        match s {
+            S::Image(..) | S::Preimage(..) => true,
+            S::Union(a, b) | S::Inter(a, b) | S::Diff(a, b) | S::SymDiff(a, b) => image_like(a) || image_like(b),
+            S::Complement(a) => image_like(a),
+            _ => false,
+        }
+    }
     map.iter()
         .filter(|(name, def)| {
-            name.chars().count() == 1 && matches!(def, Def::Set(s) if matches!(crate::logic::arity(s, &lookup), Ok(2 | 4)))
+            name.chars().count() == 1
+                && matches!(def, Def::Set(s) if !image_like(s) && matches!(crate::logic::arity(s, &lookup), Ok(2 | 4)))
         })
         .map(|(name, _)| name.clone())
         .collect()
 }
+
+/// 逆関係・合成・像・逆像の行の目印（論理・集合の記号の無い行で、解析してみる前に見る。文書 13 の RL4）
+pub const DERIVED_MARKS: [&str; 5] = ["∘", "^(-1)", "^-1", "[", "("];
 
 /// 式が座標（x, y, z, …）を使うか
 fn uses_coordinates(e: &Expr) -> bool {
@@ -375,6 +389,35 @@ impl Defs {
                     if let Some(set) = crate::logic::as_set(&f) {
                         map.insert(name.to_string(), Def::Set(set));
                     }
+                }
+            }
+            if map.len() == before {
+                break;
+            }
+        }
+        // 逆関係・合成・像・逆像の、論理・集合の記号の無い定義 `Q = R^(-1)`・`T = S ∘ R`・`B = f[A]`・`C = f^(-1)[B]`（文書 13 の RL4）。
+        // 中身が集合の名前（像・逆像の f は関数でもよい）のときだけ（`h = f ∘ g` は関数の合成のまま）。`D = f[A]`・`C = f^(-1)[B]` は
+        // 関数を使う引数の無い定義（値）にも読めるので、集合の定義に読めたら値の定義から外す。定義が定義を使ってもよいように、増えなくなるまで繰り返す
+        for _ in 0..8 {
+            let before = map.len();
+            for line in &lines {
+                let Some((name, rhs)) = line.split_once('=') else { continue };
+                let name = &set_def_name(name);
+                let simple = !name.is_empty() && name.chars().all(|c| c.is_alphanumeric());
+                let value = values.iter().any(|v| v.1 == *name);
+                if !simple || map.contains_key(name.as_str()) || !definable(name) || params.contains_key(name) || (names.iter().any(|n| n == name) && !value) {
+                    continue;
+                }
+                if rhs.chars().any(|c| crate::parser::LOGIC_CHARS.contains(c)) || !DERIVED_MARKS.iter().any(|k| rhs.contains(k)) {
+                    continue;
+                }
+                let Ok(crate::parser::Formula::Set(set)) = crate::parser::parse_formula(rhs, &names) else { continue };
+                let is_set = |n: &str| matches!(map.get(n), Some(Def::Set(_)));
+                let is_map = |n: &str| is_set(n) || (n != name && names.iter().any(|m| m == n));
+                if set.has_derived() && crate::logic::derived_operands(&set, &is_set, &is_map) {
+                    map.insert(name.to_string(), Def::Set(set));
+                    values.retain(|v| v.1 != *name);
+                    names.retain(|n| n != name);
                 }
             }
             if map.len() == before {
@@ -8308,6 +8351,11 @@ pub fn expand_big(f: &crate::parser::Formula, params: &Params) -> Result<crate::
             S::Closure(p) => S::Closure(b(p, x)?),
             S::Interior(p) => S::Interior(b(p, x)?),
             S::Exterior(p) => S::Exterior(b(p, x)?),
+            // 逆関係・合成・像・逆像（文書 13 の RL4）
+            S::Inverse(p) => S::Inverse(b(p, x)?),
+            S::Compose(p, q) => S::Compose(b(p, x)?, b(q, x)?),
+            S::Image(f, p) => S::Image(f.clone(), b(p, x)?),
+            S::Preimage(f, p) => S::Preimage(f.clone(), b(p, x)?),
             S::Named(_) | S::Finite(_) | S::Interval { .. } | S::Numbers(_) | S::Empty => s.clone(),
         })
     }
@@ -8391,6 +8439,20 @@ pub fn function_arity(name: &str) -> Option<usize> {
                 _ => None,
             }
         }
+        _ => None,
+    }
+}
+
+/// 定義した関数（`f(x) = …`・`h = f ∘ g`）の、引数の数と値の成分の数（値が組ならその長さ）。関数でなければ None（文書 13 の RL4 の像・逆像）
+pub fn function_sides(name: &str) -> Option<(usize, usize)> {
+    let defs = current();
+    if !matches!(defs.get(name), Some(Def::Function { .. } | Def::Value(_))) {
+        return None;
+    }
+    let params = Params::new();
+    let mut x = Expander::new(&defs, &params);
+    match x.def_value(name) {
+        Ok(Some(Val::Fn { arity, body })) => Some((arity, if let Expr::Tuple(items) = &body { items.len() } else { 1 })),
         _ => None,
     }
 }
