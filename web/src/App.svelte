@@ -1035,7 +1035,7 @@
   }
 
   /** 計算エンジンに取っ手を聞く行か（点の行・点の定義の行・軌跡の行。ほかの行は聞かない） */
-  const HANDLE_ROW = /^\s*(@locus|\(|[A-Za-z]\w*\s*=)/
+  const HANDLE_ROW = /^\s*(@locus|@class|\(|[A-Za-z]\w*\s*=)/
   /** 軌跡の行（方程式を頼む行。文書 6 の L4） */
   const LOCUS_ROW = /^\s*@(locus|envelope)\s*\(/
 
@@ -1359,6 +1359,7 @@
       multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
       inverseBranches: it.inverseBranches || undefined,
       relation: it.relation?.judge ? { judge: it.relation.judge } : undefined,
+      classPaint: it.classPaint || undefined,
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
@@ -1579,6 +1580,7 @@
       multiplicity: savedMultiplicity(si.multiplicity),
       inverseBranches: si.inverseBranches === true ? true : undefined,
       relation: savedRelation(si.relation),
+      classPaint: si.classPaint === true ? true : undefined,
       fractal: savedFractal(si.fractal),
       riemannSurface: si.riemannSurface === true ? true : undefined,
       complexZ: si.complexZ === true ? true : undefined,
@@ -3157,6 +3159,13 @@
       relationSkip = mode > 0 && (coarse || (ctx ? ctx.moving : viewMoving) || preview !== null)
       req.relation = { judge: relationSkip ? 0 : mode, witness: flat ? (item.relation?.witness ?? -1) : -1, view }
     }
+    // 同値類の行 [a]_R（文書 13 の QT0）: 情報の行の類の点は画面 V の中で数える。⚙「類ごとに塗る」は 2D 表示だけ（画素の数は画面の大きさ）
+    if (/@class\(/.test(source)) {
+      const v = ctx ? ctx.viewRect : viewRect
+      const [w, h] = target ? target.viewSize() : [800, 600]
+      const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
+      req.classes = { paint: flat && !!item.classPaint, view: v ? [v.x0, v.x1, v.y0, v.y1] : [], px }
+    }
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
@@ -3412,6 +3421,7 @@
       item.multiplicityResult = res.mesh.multiplicity
       item.multiplicityAvailable = res.mesh.multiplicityAvailable ?? false
       item.branchResult = res.mesh.inverseBranches
+      item.classResult = res.mesh.classInfo
       item.branchAvailable = res.mesh.branchesAvailable ?? false
       // 関係の判定（文書 13 の RL7）: 飛ばした返事（動かしている間）では前の文を残して薄くする
       item.relationAvailable = res.mesh.relationAvailable ?? false
@@ -6620,6 +6630,12 @@
     const witness = item.relation?.witness === k ? undefined : k
     const judge = item.relation?.judge
     item.relation = judge || witness !== undefined ? { ...(judge ? { judge } : {}), ...(witness !== undefined ? { witness } : {}) } : undefined
+    schedule(item, 0)
+  }
+
+  /** 同値類の行の「類ごとに塗る」（文書 13 の QT0）を入れる・切るとき（計算し直す） */
+  function setClassPaint(item: PlotItem, on: boolean) {
+    item.classPaint = on || undefined
     schedule(item, 0)
   }
 
@@ -9851,6 +9867,7 @@
             onInverseBranches={(on) => setInverseBranches(item, on)}
             onRelationJudge={(judge) => setRelationJudge(item, judge)}
             onRelationWitness={(k) => toggleRelationWitness(item, k)}
+            onClassPaint={(on) => setClassPaint(item, on)}
             onSetTerms={(n) => setSetTerms(item, n)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false

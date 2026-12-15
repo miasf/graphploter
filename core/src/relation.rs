@@ -17,6 +17,8 @@ pub mod branches;
 /// 有限集合の数え上げと、全部の組を調べる判定（文書 13 の FN0）
 pub mod finite;
 pub use finite::enumerate;
+/// 同値類 [a]_R と類ごとの塗り分け（文書 13 の QT0）
+pub mod class;
 
 /// 関係の片側（左の変数と定義域、右の変数と終域）
 #[derive(Debug, Clone, PartialEq)]

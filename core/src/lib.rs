@@ -183,6 +183,8 @@ pub struct MeshResult {
     /// 3D の陰関数を光線で描くためのもの（計画 12 章の G5・G7）。GPU に移せない式では None
     gpu3d: Option<Gpu3d>,
     /// 画素ごとの値の画像（文書 4 の B0。吸引域・FTLE・LIC。[`flow_style`] で頼んだときだけ）
+    /// 同値類の行（文書 13 の QT0。[`relation::class::ClassInfo::flatten`]）。無ければ空
+    class_info: Vec<f64>,
     raster: Option<raster::Raster>,
     /// 2D 表示の脱出時間の図（文書 3 の F2。`@escape` の行だけ）
     fractal: Option<Box<FractalOut>>,
@@ -430,6 +432,7 @@ impl MeshResult {
             defs: Default::default(),
             gpu2d: None,
             gpu3d: None,
+            class_info: Vec::new(),
             raster: None,
             fractal: None,
             fractal3d: Vec::new(),
@@ -1092,6 +1095,11 @@ impl MeshResult {
     pub fn multiplicity_available(&self) -> bool {
         self.multiplicity_available
     }
+    /// 同値類の行（文書 13 の QT0。無ければ空）: [状態（1 類・2 同値関係でない）, 成分の数 k, a × k, 範囲の下, 上, 点の数 n, 点 × n,
+    /// 区間の数 m, (下, 上) × m, 塗り分け（0 できない・1 値・2 周期）]。点・区間は実数の台だけで、範囲（画面 V の横）の中のもの
+    pub fn class_info(&self) -> Vec<f64> {
+        self.class_info.clone()
+    }
     /// 逆関数の枝（文書 13 の MP1。[`branch_style`] で頼んだときだけ。無ければ空）:
     /// [状態, 範囲の下, 範囲の上, 行の種類, 区間の数 n, (下の端, 上の端, 向き, 端の印) × n]。範囲は画面 V（[`branch_style`]）の横か縦で、
     /// 区間はその中の部分（画面で切った端は範囲の端）。
@@ -1494,6 +1502,7 @@ pub fn coord_grid(
         defs: Default::default(),
         gpu2d: None,
         gpu3d: None,
+        class_info: Vec::new(),
         raster: None,
         fractal: None,
         fractal3d: Vec::new(),
@@ -2588,6 +2597,9 @@ fn plot_body(
     // 関係の判定（文書 13 の RL7）。同じく最初に取り出す。前の判定を使う鍵に、行の文字列と定義（この後で取り出される）を入れる
     let relation_spec = RELATION_STYLE.with(|s| s.take());
     let relation_key = relation_spec.map(|_| format!("{source}\u{1}{}", DEFINITIONS.with(|d| d.borrow().clone())));
+    // 同値類の行の頼み（文書 13 の QT0）。同じく最初に取り出し、画面 V を計算の間だけ置く
+    let class_spec = relation::class::take_style();
+    relation::class::set_view(class_spec.map(|c| c.view));
     // 点の列の項の数（文書 11 の PT3）。同じく最初に取り出す
     let set_terms = BOUNDARY_TERMS.with(|s| s.replace(0));
     let set_terms = if set_terms == 0 { DEFAULT_TERMS } else { set_terms as usize };
@@ -3206,6 +3218,14 @@ fn plot_body(
             }
         }
     }
+    // 同値類の行（文書 13 の QT0）: 情報の行の数と、⚙「類ごとに塗る」の画像（2D 表示で、核の形のときだけ）
+    let class_out = relation::class::take();
+    if let (Some(c), Some(spec)) = (&class_out, class_spec) {
+        if spec.paint && flat && raster_out.is_none() {
+            let view = if spec.view.iter().all(|v| v.is_finite()) { spec.view } else { [domain[0], domain[1], domain[2], domain[3]] };
+            raster_out = relation::class::paint(c, &consts, view, spec.px);
+        }
+    }
     // 線形の系の平衡点の種類（文書 18 の PP6）: 状態 2 つの常微分方程式・2D のベクトル場の行が 1 次式なら、説明の後ろに足す
     if let Some(text) = linear_kind::note(&plot, flat) {
         built.kind = format!("{} · {text}", built.kind);
@@ -3671,6 +3691,8 @@ fn plot_body(
         },
         gpu3d: gpu3d.0,
         // 画素ごとの値の画像（LIC・FTLE・吸引域）
+        // 同値類の行（文書 13 の QT0）
+        class_info: class_out.as_ref().map_or_else(Vec::new, |c| c.flatten()),
         raster: raster_out.or(built.set_raster),
         fractal: fractal_out,
         fractal3d: match &plot {
@@ -4052,6 +4074,16 @@ thread_local! {
 pub fn relation_style(judge: u32, witness: i32, view: &[f64]) {
     let view = <[f64; 4]>::try_from(view).unwrap_or([f64::NAN; 4]);
     RELATION_STYLE.with(|s| s.set(Some(relation::judge::screen::Spec { mode: judge.min(2), witness, view })));
+}
+
+/// 次の [`plot`] だけに効く、同値類の行 `[a]_R`（文書 13 の QT0）の頼み。`paint` なら、核の形 u(x) = u(y)・u(x) − u(y) ∈ ℤ の関係の類を
+/// u の値で塗り分けた画像を返す（2D 表示だけ。実数の台は横軸の下の帯、平面は画面全体。[`MeshResult::raster_info`] の種類 4）。
+/// `view` は画面 V [x0, x1, y0, y1]（情報の行の類の点を数える範囲・判定の範囲・塗る範囲。空なら計算する範囲）、
+/// `px_w`・`px_h` は画面の大きさ（CSS の画素）。呼ばなくても、類の点と塗れるかは [`MeshResult::class_info`] に返す
+#[wasm_bindgen]
+pub fn class_style(paint: bool, view: &[f64], px_w: u32, px_h: u32) {
+    let view = <[f64; 4]>::try_from(view).unwrap_or([f64::NAN; 4]);
+    relation::class::set_style(Some(relation::class::Style { paint, view, px: (px_w, px_h) }));
 }
 
 /// 逆関数の枝（文書 13 の MP1）の結果（[`MeshResult::inverse_branches`] ほか）
@@ -9627,6 +9659,7 @@ impl Shape {
             gpu2d: None,
             // 光線の 1 次式は、回転だけが変わったら描画側が書き換える（setPlotTransform）。ここでは形を作ったときのまま
             gpu3d: self.gpu3d.clone(),
+            class_info: Vec::new(),
             raster: None,
             fractal: None,
             fractal3d: Vec::new(),
@@ -9794,6 +9827,7 @@ impl CapSource {
             defs: Default::default(),
             gpu2d: None,
             gpu3d: None,
+            class_info: Vec::new(),
             raster: None,
             fractal: None,
             fractal3d: Vec::new(),

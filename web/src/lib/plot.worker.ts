@@ -37,6 +37,7 @@ import init, {
   multiplicity_style,
   branch_style,
   relation_style,
+  class_style,
   integral_view_style,
   section_style,
   flow_style,
@@ -238,7 +239,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   // 流れの絵（吸引域・FTLE）の 3 次元の断面（文書 10 の SL9）は、切り口の位置で画像が変わる。覚えた解曲線を新しい位置で切り直すだけ
   // （下の project）では画像が付かないので、切り口のときは位置も入れる（2 つの状態の式は位置で頼み直されないので、今と同じ）
   const flowPos = req.flow && req.flat && req.flatSlice ? (req.flatPos ?? 0) : null
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.linear ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.multiplicity ?? null, req.branches ?? null, req.relation ?? null, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.deep ?? null, req.deep ? (req.deepGpu ?? false) : false, req.deep ? (req.deepIter ?? true) : true, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true, req.fractalDefs ?? '']
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.linear ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.multiplicity ?? null, req.branches ?? null, req.relation ?? null, req.classes ?? null, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.deep ?? null, req.deep ? (req.deepGpu ?? false) : false, req.deep ? (req.deepIter ?? true) : true, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true, req.fractalDefs ?? '']
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -580,6 +581,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       // 関係の判定（文書 13 の RL7。この plot の 1 回だけ効く。集合・⇔ の行だけ）
       if (req.relation) relation_style(req.relation.judge, req.relation.witness, new Float64Array(req.relation.view))
       integral_view_style(req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false)
+      // 同値類の行（文書 13 の QT0。この plot の 1 回だけ効く）: 類ごとに塗るか・画面 V・画面の大きさ
+      if (req.classes) class_style(req.classes.paint, new Float64Array(req.classes.view), req.classes.px[0], req.classes.px[1])
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
       flow_style(req.flow?.kind ?? 0, req.flow?.time ?? 0, req.flow?.length ?? 0, req.flow?.targets ?? '', req.flow?.px[0] ?? 0, req.flow?.px[1] ?? 0)
@@ -943,6 +946,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const rejected = r.relation_rejected()
     if (rejected && relation[90] === 0) console.warn(`関係の判定: 照らし合わせで取り消した ✓\n${rejected}`)
     const setAccumulation = Array.from(r.set_accumulation())
+    const classInfo = Array.from(r.class_info())
     const limitPointTarget = limit ? r.take_limit_point_target() : undefined
     const vivid = r.vivid
     const diverging = r.diverging
@@ -1182,6 +1186,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(relation.length > 0 ? { relation } : {}),
       ...(relationAvailable ? { relationAvailable } : {}),
       ...(setAccumulation.length > 0 ? { setAccumulation } : {}),
+      ...(classInfo.length > 0 ? { classInfo } : {}),
       ...(limitPointTarget?.length ? { limitPointTarget } : {}),
       ...(vivid ? { vivid } : {}),
       ...(diverging ? { diverging } : {}),

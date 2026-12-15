@@ -15,6 +15,9 @@ pub enum RasterKind {
     Streak,
     /// 個数（文書 13 の MP0。重なりの回数）: チャンネル 1 は移ってくる点の個数 N、チャンネル 2 は向きを付けた数（写像度）
     Count,
+    /// 類の値（文書 13 の QT0。同値類ごとの塗り分け）: 周期の形はチャンネル 1・2 が (cos 2πu, sin 2πu)、
+    /// 値の形はチャンネル 1 が 0〜1 にした u、チャンネル 2 は NaN
+    Quotient,
 }
 
 impl RasterKind {
@@ -25,6 +28,7 @@ impl RasterKind {
             RasterKind::Value => 1,
             RasterKind::Streak => 2,
             RasterKind::Count => 3,
+            RasterKind::Quotient => 4,
         }
     }
 }

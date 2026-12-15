@@ -1117,6 +1117,10 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     if source.trim_start().starts_with("@orient(") {
         return orient_line(source, params);
     }
+    // 同値類 [a]_R の行・定義の行 C = [a]_R（文書 13 の QT0）
+    if let Some(p) = class_line(source, params, space)? {
+        return Ok(p);
+    }
     // ∃・∀（計画 M12）。中身の ∧・∨ は作用域の中の論理なので、論理式の道より先に受ける（文書 13 の RL0。#145）
     if let Some(p) = quantified(source, params, space)? {
         return Ok(p);
@@ -1995,6 +1999,42 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
     compile_formula(&formula, params, space)
 }
 
+/// 同値類 [a]_R の行 `@class(a, R)`・定義の行 `C = @class(a, R)`（文書 13 の QT0。[`crate::relation::class`]）。
+/// 実数の台はファイバー F(a) の点（孤立した点）と区間（線分）を数直線の上に描く（計算する範囲 = 表示の箱の横）。
+/// 平面は {(u, v) ∣ a ∼ (u, v)} を今の集合の道で描く。説明は類か「類ではありません」。当てはまらなければ None
+fn class_line(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
+    use crate::parser::{Formula, SetE};
+    let Some((a, rel, name)) = crate::relation::class::class_of_line(source) else { return Ok(None) };
+    if let Some(name) = &name {
+        if !params.contains_key(name.as_str()) {
+            crate::expand::mark_def_line(name, None);
+        }
+    }
+    let b = crate::expand::view_box();
+    let draw = (b[0], b[1]);
+    let view = crate::relation::class::view().unwrap_or([b[0], b[1], b[2], b[3]]);
+    let info = crate::relation::class::analyze(&a, &rel, params, draw, view)?;
+    crate::expand::set_kind(crate::relation::class::kind_text(&info));
+    if info.a.len() == 1 && (!info.points.is_empty() || !info.intervals.is_empty()) {
+        let at = |x: f64| -> [f64; 3] {
+            let mut p = [0.0; 3];
+            if let Some(k) = space.axes.iter().position(|&c| c == 0) {
+                p[k] = x;
+            }
+            p
+        };
+        let mut parts = Vec::new();
+        if !info.points.is_empty() {
+            parts.push(Plot::Points { points: info.points.iter().map(|&x| at(x)).collect(), line: false, sequence: None });
+        }
+        for &(lo, hi) in &info.intervals {
+            parts.push(Plot::Points { points: vec![at(lo), at(hi)], line: true, sequence: None });
+        }
+        return Ok(Some(if parts.len() == 1 { parts.remove(0) } else { Plot::Multi(parts) }));
+    }
+    compile_formula(&Formula::Set(SetE::Class(Box::new(a), rel)), params, space).map(Some)
+}
+
 /// 平面の点どうしの関係（4 つ組の集合）の定義の行の説明（文書 13 の RL1）
 const PLANE_RELATION: &str = "平面の点どうしの関係（4 次元なので描きません。[a] や上の集合を描いてください）";
 
@@ -2069,7 +2109,7 @@ fn open_derived(f: &crate::parser::Formula, params: &Params) -> Result<crate::pa
                 Some(b) => b,
                 None => generic(s)?,
             },
-            SetE::Inverse(_) | SetE::Compose(..) | SetE::Preimage(..) => generic(s)?,
+            SetE::Inverse(_) | SetE::Compose(..) | SetE::Preimage(..) | SetE::Class(..) => generic(s)?,
             _ => s.clone(),
         })
     }

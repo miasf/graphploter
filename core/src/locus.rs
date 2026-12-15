@@ -671,14 +671,26 @@ pub fn handles_of(source: &str, s: &crate::pick::Setting, sliders: &[(String, f6
         let at = s.show(&Locus::eval(first, now));
         return Ok(vec![Handle { at, kind: HandleKind::Along { param: l.var.clone(), curve } }]);
     }
+    // 同値類の行 [a]_R（文書 13 の QT0）: 点 a を動かす（実数の台の a は横軸の上の点 (a, 0)）
+    let class_point = crate::relation::class::class_of_line(source).map(|(a, _, _)| match a {
+        Expr::Tuple(_) => a,
+        e => Expr::Tuple(vec![e, Expr::Num(0.0)]),
+    });
     // 点の行・点の定義の行
     let names = crate::expand::names();
-    let Ok(chains) = crate::parser::parse_system_with(source, &names) else { return Ok(Vec::new()) };
-    let [chain] = chains.as_slice() else { return Ok(Vec::new()) };
-    let point = match (chain.rels.as_slice(), chain.exprs.as_slice()) {
-        ([], [e]) => e,
-        ([crate::parser::Rel::Eq], [Expr::Var(n), e]) if crate::equation::coord_index(n).is_none() => e,
-        _ => return Ok(Vec::new()),
+    let chains;
+    let point = match &class_point {
+        Some(p) => p,
+        None => {
+            let Ok(c) = crate::parser::parse_system_with(source, &names) else { return Ok(Vec::new()) };
+            chains = c;
+            let [chain] = chains.as_slice() else { return Ok(Vec::new()) };
+            match (chain.rels.as_slice(), chain.exprs.as_slice()) {
+                ([], [e]) => e,
+                ([crate::parser::Rel::Eq], [Expr::Var(n), e]) if crate::equation::coord_index(n).is_none() => e,
+                _ => return Ok(Vec::new()),
+            }
+        }
     };
     let Some(items) = point_items(point, consts, s.space) else { return Ok(Vec::new()) };
     // リストの点（組み合わせが 2 つ以上）は動かさない

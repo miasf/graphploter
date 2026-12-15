@@ -96,6 +96,14 @@ vec4 rasterColor(float a, float b) {
     if (alpha <= 0.0) return vec4(0.0);
     return vec4((RED * fa * (1.0 - fb) + BLUE * fb) / alpha, alpha);
   }
+  if (uKind > 3.5) {
+    // 類の値（文書 13 の QT0。rasterColor.ts の quotientColor と同じ）
+    if (missing(a)) return vec4(0.0);
+    if (missing(b) || uChannels < 1.5) return vec4((colormap(clamp(a, 0.0, 1.0), 0.0, vec3(0.0)) + 1.0) * 0.5, 1.0);
+    float t = atan(b, a) / 6.283185307179586;
+    vec3 h = 0.5 + 0.5 * (0.5 + 0.5 * cos(6.283185307179586 * (vec3(t) + vec3(0.0, 2.0, 1.0) / 3.0)));
+    return vec4(pow(h, vec3(2.2)), 1.0);
+  }
   if (uKind > 2.5) {
     // 個数（MP0。rasterColor.ts の countColor と同じ。式の塗りの上に半透明で重ねる）
     if (missing(a) || a <= 0.0) return vec4(0.0);
