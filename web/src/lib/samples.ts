@@ -851,6 +851,19 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         label: '最大公約数 z = gcd(x, y)/3',
         items: [{ latex: 'z=\\frac{\\gcd\\left(x,y\\right)}{3}', options: { color: '#fa7e19', walls: true } }],
       },
+      {
+        // 文書 13 の PO1・D16。⚙「凸か調べる」を入れた状態で開く（1 変数の関数の定義の行と、エピグラフの集合の定義の行）。
+        // 名前はほかのサンプルと被りにくい文字にする（同じ名前は全部の式で同じものになる）
+        label: '凸関数とエピグラフ epi k（m を動かすと k(x) = x⁴ − m x² が凸でなくなる。「凸でない ✗」を押すと、はみ出る弦を描く）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 2.5, xy: [-2.5, 2.5, -1.5, 3.5] },
+        items: [
+          { latex: 'm=1', param: 'm', options: { slider: { min: -1, max: 3, complex: false, stack: false } } },
+          { latex: 'k\\left(x\\right)=x^4-mx^2', options: { color: '#c74440', convex: true } },
+          { latex: 'K=\\operatorname{epi}k', options: { color: '#2d70b3', opacity: 0.25, convex: true } },
+        ],
+      },
     ],
   },
   {

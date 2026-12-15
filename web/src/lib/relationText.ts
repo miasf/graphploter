@@ -254,3 +254,46 @@ export function savedRelation(v: unknown): { judge?: 'on' | 'off'; counts?: 'x' 
   const view = o.view === 'digraph' ? o.view : undefined
   return judge || counts || view ? { ...(judge ? { judge } : {}), ...(counts ? { counts } : {}), ...(view ? { view } : {}) } : undefined
 }
+
+/**
+ * 凸性の並び（core の relation::order::convex::Convexity::flatten。文書 13 の PO1）: [種類（0 関数・1 集合）, 格, 横の最小, 最大, 縦の最小, 最大,
+ * 標本の点の数, 組の数, 端 a の横, 縦, 端 b の横, 縦, はみ出た点の横, 縦, f(はみ出た点の横), 理由（0 はみ出た・1 定義されない・2 中の点が無い）, 時間 ms]
+ */
+export const CONVEX_LENGTH = 17
+/** 判定にかかった時間 ms の位置 */
+export const CONVEX_MS = 16
+
+export interface ConvexText {
+  /** ✗ か（lead を押すと反例の弦の印） */
+  refuted: boolean
+  /** 「凸でない ✗」「凸: 反例なし」「凸: 判定できません」 */
+  lead: string
+  /** 続き（弦と、はみ出た点・調べた範囲と点の数） */
+  rest: string
+}
+
+/**
+ * 凸性の文（D4 の言い方）: ✗ は弦とはみ出た点を添える。破れが無ければ「反例なし」（✓ と「凸である」は使わない。標本だけの判定なので）。
+ * 例: 「凸でない ✗: 弦 (−1, −1)–(0, 0) の中の点 (−0.5, −0.5) がグラフより下」・「凸: 反例なし（[−5, 5] の 105 点）」。並びが短ければ null
+ */
+export function convexText(v: ArrayLike<number> | undefined): ConvexText | null {
+  if (!v || v.length < CONVEX_LENGTH) return null
+  const a = Array.from(v)
+  const [kind, grade, x0, x1, y0, y1, samples] = a
+  const set = kind === 1
+  const pt = (x: number, y: number) => `(${num(x)}, ${num(y)})`
+  const range = set ? `[${num(x0)}, ${num(x1)}] × [${num(y0)}, ${num(y1)}] の中の ${samples} 点` : `[${num(x0)}, ${num(x1)}] の ${samples} 点`
+  const cause = a[15]
+  if (grade === GRADE.refuted) {
+    const [ax, ay, bx, by, px, py, fp] = a.slice(8, 15)
+    const chord = `弦 ${pt(ax, ay)}–${pt(bx, by)} の中の`
+    let rest: string
+    if (set) rest = `${chord}点 ${pt(px, py)} が集合に入らない`
+    else if (cause === 1) rest = `${chord} x = ${num(px)} で f が定義されない（定義域が凸でない）`
+    else rest = `${chord}点 ${pt(px, py)} がグラフより下（f(${num(px)}) = ${num(fp)}）`
+    return { refuted: true, lead: '凸でない ✗', rest: `: ${rest}` }
+  }
+  if (grade === GRADE.none) return { refuted: false, lead: '凸: 反例なし', rest: `（${range}）` }
+  const why = cause === 2 ? (set ? '画面の中に、集合の中の点が見つからない' : '画面の横の範囲で f が定義されない') : '調べられない'
+  return { refuted: false, lead: '凸: 判定できません', rest: `（${why}）` }
+}

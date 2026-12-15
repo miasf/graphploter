@@ -1153,6 +1153,17 @@ impl MeshResult {
     pub fn label_texts(&self) -> String {
         self.relation.label_texts.clone()
     }
+    /// 凸性（文書 13 の PO1。[`convex_style`] で頼んだ行だけ。調べなければ空）: [`relation::order::convex::Convexity::flatten`] の 17 個
+    /// [種類（0 関数・1 集合）, 格, 横の最小, 最大, 縦の最小, 最大, 標本の点の数, 組の数, 端 a の横, 縦, 端 b の横, 縦, はみ出た点の横, 縦,
+    /// f(はみ出た点の横), 理由（0 はみ出た・1 定義されない・2 中の点が無い）, 時間 ms]
+    pub fn convex(&self) -> Vec<f64> {
+        self.relation.convex.info.clone()
+    }
+    /// 凸か調べられる行か（2D 表示の、1 変数の関数の定義の行・2D の集合の定義の行。⚙「凸か調べる」を出すか）
+    #[wasm_bindgen(getter)]
+    pub fn convex_available(&self) -> bool {
+        self.relation.convex.available
+    }
     /// 「写像か」の色分け（文書 13 の RL8。[`relation_counts`] で頼んだ関係の行だけ。帯を出さなければ空）:
     /// [向き（0 x ごと・1 y ごと）, 下, 上, 列の数, 帯を出したか, 続きの数 m, (始め, 終わり, 個数, 確か) × m]（[`relation::judge::fibres::Counted::info`]）。
     /// 帯の画像は [`MeshResult::raster_info`]・[`MeshResult::take_raster`]（種類 3。チャンネル 1 は個数（無限 −1）、2 は確かさ）
@@ -2630,6 +2641,9 @@ fn plot_body(
     relation::class::set_view(class_spec.map(|c| c.view));
     // 「写像か」の色分け（文書 13 の RL8）。同じく最初に取り出す
     let counts_spec = RELATION_COUNTS.with(|s| s.take());
+    // 凸性（文書 13 の PO1）。同じく最初に取り出す。前の判定を使う鍵は関係の判定と同じ
+    let convex_spec = relation::order::convex::take_style();
+    let convex_key = convex_spec.filter(|c| c.on).map(|_| format!("{source}\u{1}{}", DEFINITIONS.with(|d| d.borrow().clone()))).unwrap_or_default();
     // 点の列の項の数（文書 11 の PT3）。同じく最初に取り出す
     let set_terms = BOUNDARY_TERMS.with(|s| s.replace(0));
     let set_terms = if set_terms == 0 { DEFAULT_TERMS } else { set_terms as usize };
@@ -3557,6 +3571,14 @@ fn plot_body(
     marks.append(&mut relation.marks);
     holes.append(&mut relation.holes);
     extra.append(&mut relation.lines);
+    // 凸性（文書 13 の PO1）: 2D 表示の、座標系を使わない 1 変数の関数の定義の行・2D の集合の定義の行。✗ の語を押したら弦の印
+    if flat && coord.is_none() && domain.len() >= 4 {
+        let c = relation::order::convex::show(&plot, convex_spec, &convex_key, &space.with_hidden(&consts), [domain[0], domain[1], domain[2], domain[3]]);
+        relation.convex = c;
+        marks.append(&mut relation.convex.marks);
+        holes.append(&mut relation.convex.holes);
+        extra.append(&mut relation.convex.lines);
+    }
     // 「写像か」の色分け（文書 13 の RL8）: 2D 表示の、座標系を使わない関係の行だけ。範囲は判定と同じ画面 V
     if let (Some(spec), true) = (&relation_spec, flat && coord.is_none()) {
         relation.counts = relation::judge::fibres::show(expand::def_line().as_deref(), counts_spec, &space.with_hidden(&consts), spec.view);
@@ -4159,6 +4181,15 @@ thread_local! {
 pub fn relation_counts(mode: u32, px_w: u32, px_h: u32) {
     let v = Some(relation::judge::fibres::Spec { mode: mode.min(3), px: (px_w, px_h) });
     RELATION_COUNTS.with(|s| s.set(v));
+}
+
+/// 次の [`plot`] だけに効く、凸性の判定（文書 13 の PO1・D16。⚙「凸か調べる」）。`on` でなければ、調べられる行か（[`MeshResult::convex_available`]）だけ返す。
+/// `witness` なら反例の弦の印（端の 2 点を塗った丸、はみ出た点を白丸、弦の線）。`view` は画面 V [横の最小, 最大, 縦の最小, 最大]（調べる範囲。空なら計算する範囲）。
+/// 印だけが変わったときは前の判定（行の文字列・定義・パラメータ・範囲が同じ）を使う。結果は [`MeshResult::convex`]
+#[wasm_bindgen]
+pub fn convex_style(on: bool, witness: bool, view: &[f64]) {
+    let view = <[f64; 4]>::try_from(view).unwrap_or([f64::NAN; 4]);
+    relation::order::convex::set_style(Some(relation::order::convex::Spec { on, witness, view }));
 }
 
 /// 逆関数の枝（文書 13 の MP1）の結果（[`MeshResult::inverse_branches`] ほか）
