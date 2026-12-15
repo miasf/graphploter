@@ -3463,6 +3463,7 @@
       item.dimensionAvailable = res.mesh.dimensionAvailable ?? false
       item.dimensionResult = res.mesh.dimension
       item.dimensionNote = res.mesh.dimensionNote
+      item.ellipsisReading = res.mesh.reading
       item.setInfo = res.mesh.setInfo
       item.setProbeResult = res.mesh.setProbe
       item.setProbeAvailable = res.mesh.setProbeAvailable ?? false

@@ -65,6 +65,7 @@ pub mod solve;
 mod region;
 pub mod implicit;
 pub mod parser;
+pub mod ellipsis;
 pub mod proxy;
 pub mod special;
 pub mod system;
@@ -112,6 +113,8 @@ pub struct MeshResult {
     kind: String,
     /// 陽関数の値がどこでも定義されないときの理由の文（a = 0 の y = 1/a。#263）。画面は「値が実数になりません」の代わりに出す。無ければ空
     undefined_note: String,
+    /// 「…」の略記の読み方の文（LaTeX。文書 19 の EL1。[`ellipsis::take_readings`]）。無ければ空
+    ellipsis_reading: String,
     params: Vec<String>,
     curve: bool,
     /// 射影する前の形が曲線か（2D の切り口では、曲面も射影した後で線になるので `curve` は true になる。
@@ -381,6 +384,7 @@ impl MeshResult {
             origin: origin::origin(),
             kind: String::new(),
             undefined_note: String::new(),
+            ellipsis_reading: String::new(),
             params: Vec::new(),
             curve: false,
             shape_curve: false,
@@ -1269,6 +1273,12 @@ impl MeshResult {
     pub fn undefined_note(&self) -> String {
         self.undefined_note.clone()
     }
+    /// 「…」の略記の読み方の文（LaTeX。「a_k = \frac{1}{2^{k}}\ (k = 0, 1, 2, \dots)」。文書 19 の D7）。
+    /// 画面は説明の行に「読み方: …」と出す。… の無い行・読み方の無い行は空
+    #[wasm_bindgen(getter)]
+    pub fn ellipsis_reading(&self) -> String {
+        self.ellipsis_reading.clone()
+    }
     /// 頂点に掛ける 1 次式（12 個。[`MeshResult`] の transform を参照）。無ければ空
     #[wasm_bindgen(getter)]
     pub fn transform(&self) -> Vec<f64> {
@@ -1360,6 +1370,7 @@ impl MeshResult {
             explicit_used,
             kind: self.kind.clone(),
             undefined_note: self.undefined_note.clone(),
+            ellipsis_reading: self.ellipsis_reading.clone(),
             params: self.params.clone(),
             curve: self.shape_curve,
             used_params: self.used_params.clone(),
@@ -1515,6 +1526,7 @@ pub fn coord_grid(
         origin: [0.0; 3],
         kind: String::new(),
         undefined_note: String::new(),
+        ellipsis_reading: String::new(),
         params: Vec::new(),
         curve: true,
         shape_curve: true,
@@ -2762,6 +2774,8 @@ fn plot_body(
     }
 
     let _defs = take_definitions(&consts);
+    // 「…」の読み方の文は、この行の式を読んだ分だけ（定義の行の分は、その行を描くときに出す。文書 19 の EL1）
+    let _ = ellipsis::take_readings();
     LAST_POI.with(|p| p.borrow_mut().clear());
     LAST_POI_INFO.with(|p| p.borrow_mut().clear());
     let _ = equation::take_last_shape();
@@ -3735,6 +3749,7 @@ fn plot_body(
             k
         },
         undefined_note,
+        ellipsis_reading: ellipsis::reading_line(&ellipsis::take_readings()),
         // 範囲を式の側で決めた媒介変数（集合の条件・ker・行列式の立体）・媒介変数を使わない点 (p, q) は、範囲の欄を出さない
         params: if plot.is_point() { Vec::new() } else { plot.param_vars().into_iter().filter(|n| expand::param_range(n).is_none()).collect() },
         curve,
@@ -9536,6 +9551,8 @@ pub struct Shape {
     kind: String,
     /// [`MeshResult::undefined_note`]。射影し直しても同じ
     undefined_note: String,
+    /// [`MeshResult::ellipsis_reading`]。射影し直しても同じ
+    ellipsis_reading: String,
     params: Vec<String>,
     curve: bool,
     used_params: Vec<String>,
@@ -9773,6 +9790,7 @@ impl Shape {
             explicit_used: None,
             kind: self.kind.clone(),
             undefined_note: self.undefined_note.clone(),
+            ellipsis_reading: self.ellipsis_reading.clone(),
             params: self.params.clone(),
             curve: self.curve || self.flat_slice,
             shape_curve: self.curve,
@@ -9916,6 +9934,7 @@ impl CapSource {
             origin: self.origin,
             kind: String::new(),
             undefined_note: String::new(),
+            ellipsis_reading: String::new(),
             params: Vec::new(),
             curve: false,
             shape_curve: false,

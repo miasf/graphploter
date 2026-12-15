@@ -710,6 +710,8 @@ export interface PlotItem extends PlotStyle {
   dimensionResult?: number[]
   /** 最後に次元を測れなかった理由（保存しない） */
   dimensionNote?: string
+  /** 最後の結果の「…」の略記の読み方の文（LaTeX。MeshData.reading。説明の行に「読み方: …」。文書 19 の D7。保存しない） */
+  ellipsisReading?: string
   /** 2D の領域の行で、内部・境界・外部を塗り分けるか（文書 11 の PT0・D11。無ければしない） */
   setPaint?: boolean
   /** 最後の結果の、集合の境界の数（MeshData.setInfo。[[`setText`]] で文にする。2D の領域でなければ無し。保存しない） */
@@ -1252,6 +1254,8 @@ export interface MeshData {
   dimension?: number[]
   /** 次元を測れなかった理由 */
   dimensionNote?: string
+  /** 「…」の略記の読み方の文（LaTeX。計算エンジンの ellipsis_reading。文書 19 の D7）。無ければ省略 */
+  reading?: string
   /** IFS の点ごとの色の位置（0〜1。点の並びと同じ順。文書 3 の F8。計算エンジンの ifs_shades） */
   ifsShade?: Float32Array
   /** 2D 表示で結び目の図にできる行か（式の ⚙ に「結び目の図」を出す。文書 1 の U4） */

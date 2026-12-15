@@ -4,7 +4,7 @@
 //! まだ通らないものは `#[ignore = "文書 19 の ELn"]` で、そのステップが入ったら外す。
 //! 値は 2026-12-15 に Wolfram・Python（mpmath）で作った。式は `latex.ts` が変えた後の計算エンジンの文字で書く
 //! （`latexEllipsis.test.ts` が今の変換を固定している）。
-//! 読み方の文（`ellipsis_reading`）の確かめは、その API を作る EL1 が足す。
+//! 読み方の文（`ellipsis_reading`）の確かめは EL1 で器だけ（`el1_reading_is_empty_without_rules`）。中身は EL2・EL3 が足す。
 //! `core/tests/infinite_product.rs` の #283〜#285 の ignore テストは EL10 で外す（ここの EL10 の行は重複でよい）。
 
 use graph_core::eval::Params;
@@ -264,19 +264,68 @@ fn products_that_work_today() {
 // ---------------------------------------------------------------- EL1: 字句と構文
 
 #[test]
-#[ignore = "文書 19 の EL1"]
 fn el1_ellipsis_in_any_position() {
-    // 並べた積の始まり・終わりの … が「ここで式が終わるはず」の誤りにならない
-    let e = value("((2)/(1))*((2)/(3))*((4)/(3))…").unwrap_err();
-    assert!(!e.contains("余分な文字"), "{e}");
+    // 並べた積の始まり・終わりの … が「ここで式が終わるはず」の誤りにならない（EL2 からは値が出る）
+    if let Err(e) = value("((2)/(1))*((2)/(3))*((4)/(3))…") {
+        assert!(!e.contains("余分な文字"), "{e}");
+    }
     // 1+2+…+n は種類の分かる誤り（EL2 までの間）で、「ここに値が必要です」ではない
     assert!(!error_of("1+2+…+n").contains("ここに値が必要です"));
 }
 
 #[test]
-#[ignore = "文書 19 の EL1"]
 fn el1_argument_lists_are_refused() {
     assert!(error_of("f(x_1,…,x_(n))").contains("引数の並びの … は使えません"));
+    assert!(error_of("z=(x_1,…,x_(n))").contains("引数の並びの … は使えません"));
+}
+
+/// D1: 点の書き方の揺れ（貼り付けた ⋯・⋱、点 3 つ）は計算エンジンでも同じ …
+#[test]
+fn el1_dot_spellings_are_the_same() {
+    let same = |a: &str, b: &str| match (value(a), value(b)) {
+        (Ok(x), Ok(y)) => assert_eq!(x.to_bits(), y.to_bits(), "{a} と {b}"),
+        (Err(x), Err(y)) => assert_eq!(x, y, "{a} と {b}"),
+        (x, y) => panic!("{a}: {x:?} / {b}: {y:?}"),
+    };
+    for src in ["1+2+⋯+100", "1+2+⋱+100", "1+2+...+100"] {
+        same(src, "1+2+…+100");
+    }
+    same("1+((1)/(1+((1)/(1+⋱))))", "1+((1)/(1+((1)/(1+…))))");
+    // 点 3 つの前の小数点（0.333...）は小数の一部にしない（循環小数として読み分ける。値は EL7）
+    same("0.333...", "0.333…");
+}
+
+/// 2.2: リストの要素の … は今のまま（展開の段の等差）で、ほかの所の … は種類ごとの文。
+/// 誤りの文は EL2・EL3 で読めるようになったら変わる（ここは「ここに値が必要です」のような字句の誤りでないことだけ）
+#[test]
+fn el1_kinds_are_told_apart() {
+    for src in [
+        "1+2+…+n",
+        "1+((1)/(2))+((1)/(4))+…",
+        "((2)/(1))*((2)/(3))*((4)/(3))…",
+        "cos ((x)/(2)) cos ((x)/(4)) cos ((x)/(8))…",
+        "1+((1)/(1+((1)/(1+…))))",
+        "sqrt(2)^(sqrt(2)^(sqrt(2)^(…)))",
+        "x^(x^(x^(…)))",
+        "sqrt(1+2 sqrt(1+3 sqrt(1+…)))",
+    ] {
+        if let Err(e) = value(src) {
+            assert!(!e.contains("ここに値が必要です") && !e.contains("余分な文字") && !e.contains("リスト [1, 2, …, 10] の中で"), "{src}: {e}");
+        }
+    }
+    // 2 つの … が同じ並びにある
+    assert!(error_of("1+…+n+…").contains("1 つにして"));
+    // 行列の中の …（2.1 の「やらない」）
+    assert!(error_of("z=⟦1,…;3,4⟧ x").contains("行列の中の … は使えません"));
+}
+
+/// 読み方の文の器（D7。`MeshResult::ellipsis_reading`）: … の無い行と、今の等差のリストは空（説明の行を作らない）
+#[test]
+fn el1_reading_is_empty_without_rules() {
+    assert_eq!(run("z=x", "", &[]).unwrap().ellipsis_reading(), "");
+    assert_eq!(run("z=[1,2,…,10] x", "", &[]).unwrap().ellipsis_reading(), "");
+    // 前の行の読み方が次の行に残らない（取り出して空にしてある）
+    assert!(graph_core::ellipsis::take_readings().is_empty());
 }
 
 // ---------------------------------------------------------------- EL2: 項の並び（A）とリスト

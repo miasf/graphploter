@@ -213,7 +213,7 @@ type Token = string // "\\name"（コマンド）か 1 文字
 const LIMIT_SCRIPTS = new Set(['_', '^', '\\limits', '\\nolimits', '\\displaylimits'])
 
 function tokenize(src: string): Token[] {
-  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(lsystemStrings(rawTokenize(src))))))
+  const toks = markPrincipalValue(repairSetBraces(normalizeSetTokens(normalizeStyles(normalizeEllipsis(lsystemStrings(rawTokenize(src)))))))
   return fillUnitIntegrands(normalizeLeadingDifferentials(fractionDifferentials(toks)))
 }
 
@@ -254,6 +254,35 @@ function lsystemStrings(toks: Token[]): Token[] {
     if (j >= toks.length) throw new LatexError('\\text{ の閉じ括弧 } がありません')
     out.push(`"${s}"`)
     k = j
+  }
+  return out
+}
+
+/** 点の書き方の揺れ（文書 19 の D1）で、\cdots と同じに読むもの（\ldots・\dots・\dotsc・\dotsb は記号の表で … になる） */
+const DOT_SPELLINGS = new Set(['\\dotsm', '\\dotso', '\\dotsi', '\\ddots', '\\mathellipsis', '⋯', '⋱', '…'])
+
+/**
+ * 点の書き方の揺れをそろえる（文書 19 の EL1・D1）。意味は置き場所で決まり（計算エンジンの `ellipsis.rs`）、点の高さは見た目だけ。
+ * - \dotsm・\dotso・\dotsi・\ddots・\mathellipsis・貼り付けた ⋯（U+22EF）・⋱（U+22F1）・…・点 3 つ `...` を \cdots に
+ * - 積の \cdot のすぐ後の点（`\frac21\cdot\frac23\cdot\cdots`）は、\cdot の無い形（`\frac21\cdot\frac23\cdots`）と同じにする（\cdot を落とす。
+ *   計算エンジンは並べた積として読む）
+ * - \vdots（縦）・\ldotp・\cdotp（点 1 つ）は今までどおり「まだ使えません」
+ * L システムの文字列（`\text{…}` を 1 つにした字句）の中は変えない
+ */
+function normalizeEllipsis(toks: Token[]): Token[] {
+  const out: Token[] = []
+  for (let k = 0; k < toks.length; k++) {
+    let t = toks[k]
+    if (t === '.' && toks[k + 1] === '.' && toks[k + 2] === '.') {
+      t = '\\cdots'
+      k += 2
+    } else if (DOT_SPELLINGS.has(t)) t = '\\cdots'
+    if (ELLIPSIS.has(t)) {
+      let j = out.length
+      while (j > 0 && SPACES.has(out[j - 1])) j--
+      if (j > 0 && out[j - 1] === '\\cdot') out.length = j - 1
+    }
+    out.push(t)
   }
   return out
 }

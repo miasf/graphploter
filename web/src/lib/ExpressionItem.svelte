@@ -774,6 +774,12 @@
     }
   }
   const showVertical = $derived(item.vertical && parts !== null && !editingLine)
+  /** 「…」の略記の読み方（文書 19 の D7。計算エンジンの ellipsis_reading）を数式で。無ければ空で、行を作らない */
+  const readingMarkup = $derived(
+    item.ellipsisReading
+      ? (targetMarkup(item.ellipsisReading) ?? item.ellipsisReading.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+      : '',
+  )
   /** 軌跡の方程式（文書 6 の L4）の式を数式で（書けなければ null で、LaTeX の文字のまま出す） */
   const equationMarkup = (latex: string) => {
     try {
@@ -2598,6 +2604,10 @@
             aria-label={item.showSequenceTable ? '項の表を閉じる' : '項の表を開く'} onclick={onToggleSequenceTable}>項の表</button>
         {/if}
       </p>
+      {#if readingMarkup}
+        <!-- 「…」の略記の読み方（文書 19 の D7）。行の中身で決まり、スイッチで出入りしないので位置はずれない（docs/ui-layout.md） -->
+        <p class="info reading" aria-label="読み方">読み方: <span class="reading-math" role="math">{@html readingMarkup}</span></p>
+      {/if}
     {/if}
     {#if onSetFlat && (item.error ?? item.info)?.includes(flatView ? '3D 表示で描きます' : '2D 表示で描きます')}
       <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetFlat?.(!flatView)}>
@@ -5011,6 +5021,13 @@
   }
   .exact-ghost {
     visibility: hidden;
+  }
+  /* 「…」の略記の読み方の数式（文書 19 の D7）: 説明の文字に合わせて小さく、長ければ横に送る */
+  .info.reading {
+    overflow-x: auto;
+  }
+  .reading-math {
+    font-size: 13px;
   }
   /* 小窓の線形写像の行の鍵だけを作り直した間（文書 18 の PP8）: 止まった文は前の行列のままなので薄く */
   .info.loose {
