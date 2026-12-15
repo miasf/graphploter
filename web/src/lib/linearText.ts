@@ -134,11 +134,11 @@ export function linearCollapseText(keys: Keys, collapse: readonly number[]): str
 
 /**
  * 計算エンジンの止まった文（行列式と階数「det A = −1 · …」）から、行列式の値の部分（「= −1」「≈ 0」）を読む。読めなければ空。
- * 段に分けた合成（LX7）の「det(AB) = det A · det B = 2 × 3 = 6」は、因子ごとの値の積の後ろの値
+ * 段に分けた合成（LX7）の「det(AB) = det A · det B = 2 × 3 = 6」は、因子ごとの値の積の後ろの値。1 段の積は「det(AB) = 6」
  */
 export function linearDetValue(texts: readonly string[]): string {
   const t = texts[1] ?? ''
-  return (/^det\(.+?\) = det .+? = .+? ([=≈] [^ （·]+)/.exec(t) ?? /^det .+? ([=≈] [^ （·]+)/.exec(t))?.[1] ?? ''
+  return (/^det\(.+?\) = det .+? = .+? ([=≈] [^ （·]+)/.exec(t) ?? /^det ?.+? ([=≈] [^ （·]+)/.exec(t))?.[1] ?? ''
 }
 
 // ---- 裏返りの色（D4） ----

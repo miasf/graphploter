@@ -110,8 +110,9 @@ fn cube_and_sphere_of_a_3x3_matrix() {
     // 床の格子（z = 0）・座標平面の格子・基底 3 本
     for role in [GRID_U, GRID_V] {
         let g = parts.iter().find(|p| p.0 == role).expect("床の格子");
-        // 範囲は表示範囲の f = 1/σ_min ≈ 1.62 倍（D6）: 族ごとに −4 〜 4 の 9 本
-        assert!(g.3.iter().all(|p| p[2] == 0.0) && g.3.len() == 18, "族 {role}: {}", g.3.len());
+        // 範囲は、表示範囲の箱の角を K(s)⁻¹ で戻した点が入る倍率（D6。2026-12-15 の区切りの直しで、前の 1/σ_min ≈ 1.62 から）:
+        // K(s)⁻¹ の y は q_y − s q_z なので s = 1 の角 (·, 3, −3) で 6 → f = 2、族ごとに −6 〜 6 の 13 本
+        assert!(g.3.iter().all(|p| p[2] == 0.0) && g.3.len() == 26, "族 {role}: {}", g.3.len());
     }
     let planes = parts.iter().find(|p| p.0 == PLANES).expect("座標平面の格子");
     assert!(planes.3.chunks_exact(2).all(|s| (s[0][0] == 0.0 && s[1][0] == 0.0) || (s[0][1] == 0.0 && s[1][1] == 0.0)), "x = 0 か y = 0 の平面の線");
@@ -331,7 +332,8 @@ fn staged_products_in_space() {
     let t = lines(&m);
     assert!(t[1].starts_with("det(AB) = det A · det B = 1 × (−2) = −2"), "{}", t[1]);
     assert!(t[1].contains(" · 体積 2 倍 · "), "{}", t[1]);
-    assert_eq!(t[1].matches("裏返す").count(), 1, "{}", t[1]);
+    // 段に分けている間は「裏返す（…）」を出さない（2026-12-15 の区切りの直し。1 段の文には出る: `volume_wording`）
+    assert_eq!(t[1].matches("裏返す").count(), 0, "{}", t[1]);
     assert!(t[2].is_empty() && t[3].is_empty(), "段の間は固有値・特異値の文を出さない: {t:?}");
     // 潰れる s は B の段の固有値 −2 から 1/3 だけ（A の段は回転で潰れない）
     let c = m.linear_collapse();
@@ -352,4 +354,37 @@ fn staged_products_in_space() {
         assert_eq!(m.linear_keys().len(), 11, "{src}: 1 段");
         assert_eq!(m.linear_size(), size, "{src}");
     }
+}
+
+/// 区切りの直し（2026-12-15）: 格子の範囲の倍率 f は移行の道の全体で決める（D6）。3×3 は表示範囲の箱の角を K(s)⁻¹ で戻した点が箱に入る倍率、
+/// 正方でない行列は道の上の σ_min（切り出した K(s) の特異値）の逆数
+#[test]
+fn grid_reach_along_the_path_in_space() {
+    let (c, s) = (2.6f64.cos(), 2.6f64.sin());
+    let src = format!("@linear(⟦{c},{},0;{s},{c},0;0,0,1⟧)", -s);
+    let mut m = draw(&src, false);
+    let k1 = last_key(&m);
+    let parts = drawn_parts(&mut m);
+    let total: usize = parts.iter().map(|p| p.3.len()).sum();
+    assert!(total <= 6000, "点の合計 {total}");
+    // 床の格子の x 一定の線の y の範囲（箱の半分の幅 = 3f）
+    let half = parts.iter().filter(|p| p.0 == 0).flat_map(|p| p.3.iter()).fold(0.0f64, |m, p| m.max(p[1].abs()));
+    assert!(half > 3.0 * 3.5 && half <= 24.0 + 1e-9, "{half}");
+    // まっすぐの道の全部の s で、箱の角を戻した点が格子の箱に入る
+    let mut worst = 0.0f64;
+    for i in 0..=400 {
+        let t = i as f64 / 400.0;
+        let k: Vec<f64> = (0..9).map(|j| (1.0 - t) * [1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0][j] + t * k1[j]).collect();
+        // z は動かないので、xy の 2×2 を解く
+        let det = k[0] * k[4] - k[1] * k[3];
+        for (qx, qy) in [(-3.0, -3.0), (3.0, -3.0), (-3.0, 3.0), (3.0, 3.0)] {
+            worst = worst.max(((k[4] * qx - k[1] * qy) / det).abs()).max(((-k[3] * qx + k[0] * qy) / det).abs());
+        }
+    }
+    assert!(worst <= half + 1e-6, "{worst} > {half}");
+    // 3×2: ½ 倍して空間へ（道の上の σ_min は最後の 0.5）→ 2 倍
+    let mut m = draw("@linear(⟦0.5,0;0,0.5;0,0⟧)", false);
+    let parts = drawn_parts(&mut m);
+    let half = parts.iter().filter(|p| p.0 == 0).flat_map(|p| p.3.iter()).fold(0.0f64, |m, p| m.max(p[1].abs()));
+    assert_eq!(half, 6.0);
 }

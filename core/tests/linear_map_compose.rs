@@ -164,12 +164,19 @@ fn staged_texts_and_parts() {
     let m = draw("@linear(A B)", "A=⟦0,1;1,0⟧\nB=⟦2,0;0,1⟧", true);
     let det = m.linear_texts().split('\n').nth(1).unwrap().to_string();
     assert!(det.starts_with("det(AB) = det A · det B = (−1) × 2 = −2"), "{det}");
-    // LX2 の「裏返す」は段に分けても残る（どの道でも det は正から負へ移る前に 0 を通る）
-    assert!(det.contains(" · 裏返す（裏返る前に 1 度潰れる） · 階数 2"), "{det}");
+    // LX2 の「裏返す（裏返る前に 1 度潰れる）」は段に分けている間は出さない（全部掛けた行列をまっすぐ写す道の話で、因子ごとの潰れる所と食い違う。
+    // 2026-12-15 の区切りの直し）
+    assert!(det.starts_with("det(AB) = det A · det B = (−1) × 2 = −2 · 階数 2"), "{det}");
+    assert!(!det.contains("裏返す"), "{det}");
+    // 「順に写す」を外すと全部掛けた行列 1 つの文なので出る
+    let one = draw("@linear(A B)", "A=⟦0,1;1,0⟧\nB=⟦2,0;0,1⟧", false);
+    let det = one.linear_texts().split('\n').nth(1).unwrap().to_string();
+    assert!(det.starts_with("det(AB) = −2 · 裏返す（裏返る前に 1 度潰れる） · 階数 2"), "{det}");
     // 1 段（「順に写す」を外す）は今のまま: 固有ベクトルの部品があり、行列式は 1 つの行列の文
     let mut m = draw("@linear(A B)", defs, false);
     let det = m.linear_texts().split('\n').nth(1).unwrap().to_string();
-    assert!(det.starts_with("det (AB) = 6"), "{det}");
+    // 段に分けたときと同じく「det(AB)」（括弧に空白を入れない。2026-12-15 の区切りの直し）
+    assert!(det.starts_with("det(AB) = 6"), "{det}");
     let roles: Vec<u32> = m.linear_part_index().chunks_exact(5).map(|p| p[0]).collect();
     assert!(roles.contains(&8), "{roles:?}");
     let _ = m.take_linear_points();
@@ -218,4 +225,32 @@ fn kind_name_uses_superscripts() {
     assert_eq!(m.kind(), "線形写像 x ↦ A⁻¹ x（2×2）");
     let m = draw("@linear(A^(2) B)", AB, true);
     assert_eq!(m.kind(), "線形写像 x ↦ A²B x（2×2）");
+}
+
+/// 区切りの直し（2026-12-15）: 段に分けたべきの文に「裏返す」を出さない・1 段の積の名前も上付きで「det(A⁻¹A)」・「Im(AB)」
+#[test]
+fn milestone_wording() {
+    // A⁵（A = (1 1; 1 0)、det A = −1）: 段に分けると因子ごとに潰れる（5 回）。止まった文は「裏返す」を出さない
+    let defs = "A=⟦1,1;1,0⟧";
+    let m = draw("@linear(A^5)", defs, true);
+    assert_eq!(m.linear_collapse().len(), 5, "{:?}", m.linear_collapse());
+    let det = m.linear_texts().split('\n').nth(1).unwrap().to_string();
+    assert!(det.starts_with("det(A⁵) = det A · det A · det A · det A · det A = (−1) × (−1) × (−1) × (−1) × (−1) = −1 · 階数 2"), "{det}");
+    assert!(!det.contains("裏返す"), "{det}");
+    // 「順に写す」を外す（まとめた A⁵ をまっすぐ写す）と出る
+    let det = draw("@linear(A^5)", defs, false).linear_texts().split('\n').nth(1).unwrap().to_string();
+    assert!(det.starts_with("det(A⁵) = −1 · 裏返す（裏返る前に 1 度潰れる） · 階数 2"), "{det}");
+    // A⁻¹A の 1 段の文も、段に分けたときと同じ上付きの名前
+    let det = draw("@linear(A^(-1)A)", "A=⟦2,1;1,1⟧", false).linear_texts().split('\n').nth(1).unwrap().to_string();
+    assert!(det.starts_with("det(A⁻¹A) = 1 · 階数 2"), "{det}");
+    let det = draw("@linear(A^(-1)A)", "A=⟦2,1;1,1⟧", true).linear_texts().split('\n').nth(1).unwrap().to_string();
+    assert!(det.starts_with("det(A⁻¹A) = det A⁻¹ · det A = 1 × 1 = 1"), "{det}");
+    // 1 つの名前は今までどおり「det A」
+    let det = draw("@linear(A)", defs, true).linear_texts().split('\n').nth(1).unwrap().to_string();
+    assert!(det.starts_with("det A = −1"), "{det}");
+    // 階数の文の Im・ker も同じ書き方
+    let det = draw("@linear(A B)", "A=⟦1,2;2,4⟧\nB=⟦0,-1;1,0⟧", false).linear_texts().split('\n').nth(1).unwrap().to_string();
+    assert!(det.contains("Im(AB) = span{") && det.contains("ker(AB) = span{"), "{det}");
+    let det = draw("@linear(A^2)", "A=⟦1,2;2,4⟧", false).linear_texts().split('\n').nth(1).unwrap().to_string();
+    assert!(det.starts_with("det(A²) = 0") && det.contains("Im(A²) = span{"), "{det}");
 }
