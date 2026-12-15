@@ -7583,8 +7583,9 @@ export class Viewer {
     }
     this.branchLayers.delete(id)
     if (!pts || !parts || parts.length < 4) return
-    const d = this.domain
-    // 点線の長さは表示範囲の大きさに合わせる（境目の線の点線と同じ）
+    // 点線の長さは表示範囲の大きさに合わせる（境目の線の点線と同じ）。2D は画面に合わせて計算した範囲（拡大しても点線の目が見えるように。
+    // 入れ子の … の周期の枝（文書 19 の EL4）は 0 < x < 0.066 なので、拡大して見る）
+    const d = this.planeRect()
     const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin) : 20
     const lines: LineSegments2[] = []
     for (const shade of [0, 1]) {

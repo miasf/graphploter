@@ -1209,6 +1209,12 @@ impl MeshResult {
         self.pointwise.as_ref().map_or_else(Vec::new, |c| c.flatten())
     }
 
+    /// 座標を使う入れ子の … の行か（文書 19 の EL4。画面の ⚙ に段 m（D13。[`ellipsis_style`]）を出す）
+    #[wasm_bindgen(getter)]
+    pub fn nest_stage_available(&self) -> bool {
+        self.pointwise.as_ref().is_some_and(|c| c.nest)
+    }
+
     /// 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。像集合の点の列・その閉包・曲線の閉包の行だけ。無ければ空）。
     /// 点の列（種類 1: 集合の行、2: 閉包の行）: [種類, 様子, 描いた項の数, 項の数を打ち切ったか 0/1, 次元, 集積点の数 k, (x, y, z, 集合に入るか 0/1) × k]。
     /// 様子は 0 有限集合（集積点なし）/ 1 集積点を見つけた / 2 項は遠くへ行く（集積点なし）/ 3 有限個の点を繰り返す（集積点なし）/
@@ -2808,6 +2814,8 @@ fn plot_body(
         equation::set_linear_style(step, staged);
     }
     equation::set_epicycles_order(!EPICYCLES_BY_K.with(|s| s.replace(false)));
+    // 入れ子の … を描く段（文書 19 の D13。[`ellipsis_style`]）
+    let _stage = nest::set_stage(Some(ELLIPSIS_STAGE.with(|s| s.replace(f64::NAN))));
     // IFS のカオス・ゲームの点の数（文書 3 の I1。[`ifs_style`]）
     ifs::set_points(IFS_POINTS.with(|s| s.replace(0)) as usize);
     // 流れの絵（B0）。build の後にこれを見て画像を作る（LIC は B3、吸引域は B5）
@@ -3540,18 +3548,41 @@ fn plot_body(
         _ => String::new(),
     };
     // 点ごとの極限（文書 2 の X7）: 描かない点を、最初の格子の点で理由ごとに数えて説明に出す（形を作るときに計算して覚えてあるので軽い）
+    // 座標を使う入れ子の …（文書 19 の EL4）の曲線は、説明が収束する範囲の文（D12）で、周期でくり返す点は点線の枝（nest_lines）
+    let mut nest_lines: Vec<f32> = Vec::new();
     let pointwise = match &plot {
-        equation::Plot::Explicit { axis, prog, rotated: false, .. } if !hidden_on && !riemann_drawn && prog.has_pointwise() => {
+        equation::Plot::Explicit { axis, prog, rotated: false, names, .. } if !hidden_on && !riemann_drawn && prog.has_pointwise() => {
             let counts = if built.curve {
                 let ts = mesh::explicit_curve_grid(dom, *axis);
                 let zeros = vec![0.0; ts.len()];
-                pointwise::count(prog, &[&ts, &zeros])
+                let counts = pointwise::count(prog, &[&ts, &zeros]);
+                if let (true, Some(m)) = (prog.pointwise_nest(), nest::stage()) {
+                    expand::add_note(&format!("入れ子の … を {m} 段で打ち切った値（⚙ の段 m）"));
+                } else if prog.pointwise_nest() {
+                    let free = if *axis == 0 { 1 } else { 0 };
+                    let summary = pointwise::nest_summary(prog, &ts, &names[free], ctx.refine);
+                    expand::add_note(&summary.note);
+                    for line in &summary.branches {
+                        if !nest_lines.is_empty() {
+                            nest_lines.extend([f32::NAN; 3]);
+                        }
+                        for &[t, v] in line {
+                            let mut p = [0.0; 3];
+                            (p[free], p[*axis]) = (t, v);
+                            nest_lines.extend(origin::p32(p));
+                        }
+                    }
+                } else {
+                    expand::add_note(&counts.note());
+                }
+                counts
             } else {
                 let (us, vs) = mesh::explicit_base_grid(dom, pointwise::surface_resolution(prog, ctx.resolution), *axis);
-                pointwise::count(prog, &[&us, &vs])
+                let counts = pointwise::count(prog, &[&us, &vs]);
+                expand::add_note(&counts.note());
+                counts
             };
-            expand::add_note(&counts.note());
-            Some(counts)
+            Some(pointwise::Counts { nest: prog.pointwise_nest(), ..counts })
         }
         _ => None,
     };
@@ -3695,11 +3726,21 @@ fn plot_body(
     };
     let has_quadratic = quadratic.is_some();
     // 逆関数の枝（文書 13 の MP1）: 2D 表示の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ に出すか（使える行か）は、切っていても返す
-    let inverse_branches = if flat && coord.is_none() && !surface_drawn && domain.len() == 6 {
+    let mut inverse_branches = if flat && coord.is_none() && !surface_drawn && domain.len() == 6 {
         Box::new(inverse_branches_of(source, &plot, domain, &space.shown(), &space.with_hidden(&consts), branch_on))
     } else {
         Box::default()
     };
+    // 入れ子の … の周期でくり返す点の点線の枝（文書 19 の EL4・D12）は、逆関数の枝と同じ欄（式の色の点線）で渡す
+    if !nest_lines.is_empty() {
+        let lines = &mut inverse_branches.lines;
+        if !lines.is_empty() {
+            lines.extend([f32::NAN; 3]);
+        }
+        let first = lines.len() / 3;
+        lines.extend(nest_lines);
+        inverse_branches.parts.extend([first as u32, (lines.len() / 3 - first) as u32, 0, 1]);
+    }
     Ok(MeshResult {
         locus,
         inner,
@@ -4544,6 +4585,18 @@ pub fn hyperbolic_style(model: u32) {
 #[wasm_bindgen]
 pub fn conformal_style(polar: bool, lines: u32) {
     CONFORMAL_STYLE.with(|s| s.set((polar, if lines == 0 { 16 } else { lines.clamp(1, 64) })));
+}
+
+thread_local! {
+    /// 次の [`plot`] の、座標を使う入れ子の … を描く段（[`ellipsis_style`]。NaN なら極限）
+    static ELLIPSIS_STAGE: std::cell::Cell<f64> = const { std::cell::Cell::new(f64::NAN) };
+}
+
+/// 次の [`plot`] だけに効く、「…」の略記の見せ方（文書 19 の D13）。`stage` は座標を使う入れ子の行（$x^{x^{\cdots}}$）を描く段 $m$
+/// （0 以上の整数。極限でなく $m$ 段で打ち切った値の曲線）。NaN・負の数なら極限。上限は付けない（D15）
+#[wasm_bindgen]
+pub fn ellipsis_style(stage: f64) {
+    ELLIPSIS_STAGE.with(|s| s.set(stage));
 }
 
 /// 次の [`plot`] だけに効く、線形写像の行 `x ↦ A x` の格子の間隔 `step`（画面の 2D の方眼の間隔。0 なら 1）と

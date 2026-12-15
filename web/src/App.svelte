@@ -1361,6 +1361,7 @@
       setComponents: it.setComponents || undefined,
       multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
       inverseBranches: it.inverseBranches || undefined,
+      nestStage: it.nestStage,
       convex: it.convex || undefined,
       // 関係の ⚙（RL7 の判定・RL8 の「写像か」・FN1 の見せ方）。反例の印は保存しない
       relation: it.relation?.judge || it.relation?.counts || it.relation?.view
@@ -1590,6 +1591,7 @@
       setTerms: savedTerms(si.setTerms),
       multiplicity: savedMultiplicity(si.multiplicity),
       inverseBranches: si.inverseBranches === true ? true : undefined,
+      nestStage: typeof si.nestStage === 'number' && Number.isInteger(si.nestStage) && si.nestStage >= 0 ? si.nestStage : undefined,
       convex: si.convex === true ? true : undefined,
       relation: savedRelation(si.relation),
       classPaint: si.classPaint === true ? true : undefined,
@@ -3244,6 +3246,8 @@
     if (defName && fractalOnly.has(defName)) req.fractalDefs = defName
     // 線形写像の行（文書 14 の LX1）: 格子の間隔は 2D の方眼の間隔（3D は 1）。線形写像の行でなければ付けない: 今までと同じ依頼
     if (LINEAR_ROW.test(source)) req.linear = { step: target.linearGridStep(), staged: stagedOn(item.linear) }
+    // 座標を使う入れ子の … の段 m（文書 19 の D13。⚙ で数を選んだ行だけ。極限なら付けない: 今までと同じ依頼）
+    if (item.nestStage !== undefined) req.nestStage = item.nestStage
     // 2D の注目する点は、この依頼を元に別に頼む（PI2）
     poiBase.set(item.id, req)
     // ためた格子の鍵（SL5 の 2）: 依頼を作ったので鍵が決まった。前の格子の鍵と違えば、すぐ捨てる
@@ -3464,6 +3468,7 @@
       item.dimensionResult = res.mesh.dimension
       item.dimensionNote = res.mesh.dimensionNote
       item.ellipsisReading = res.mesh.reading
+      item.nestStageAvailable = res.mesh.nestStageAvailable ?? false
       item.setInfo = res.mesh.setInfo
       item.setProbeResult = res.mesh.setProbe
       item.setProbeAvailable = res.mesh.setProbeAvailable ?? false
@@ -6464,6 +6469,42 @@
     schedule(item, 0)
   }
 
+  /** 座標を使う入れ子の … の段 m を変える（文書 19 の D13。undefined なら極限。上限は付けない） */
+  function setNestStage(item: PlotItem, m: number | undefined) {
+    const v = m === undefined || !Number.isFinite(m) || m < 0 ? undefined : Math.floor(m)
+    if (v === undefined) playingNestStage = playingNestStage.filter((x) => x !== item.id)
+    if (item.nestStage === v) return
+    item.nestStage = v
+    schedule(item, 0)
+  }
+
+  /** 段 m を再生している行 */
+  let playingNestStage = $state<number[]>([])
+
+  /** 段 m の再生（0.5 秒ごとに 1 段ずつ、スライダーの右端 20 段まで増やして止まる。極限なら 0 段から） */
+  function togglePlayNestStage(item: PlotItem) {
+    if (playingNestStage.includes(item.id)) {
+      playingNestStage = playingNestStage.filter((x) => x !== item.id)
+      return
+    }
+    if (item.nestStage === undefined || item.nestStage >= NEST_STAGE_PLAY_END) setNestStage(item, 0)
+    playingNestStage = [...playingNestStage, item.id]
+    const id = item.id
+    const timer = setInterval(() => {
+      const it = items.find((x) => x.id === id)
+      if (!it || !playingNestStage.includes(id) || it.nestStage === undefined) {
+        clearInterval(timer)
+        playingNestStage = playingNestStage.filter((x) => x !== id)
+        return
+      }
+      setNestStage(it, it.nestStage + 1)
+      if ((it.nestStage ?? 0) >= NEST_STAGE_PLAY_END) {
+        clearInterval(timer)
+        playingNestStage = playingNestStage.filter((x) => x !== id)
+      }
+    }, 500)
+  }
+
   /** 写像の行の移行 s を変える（位置を混ぜ直すだけ。計算し直さない） */
   function setConformalMorph(item: PlotItem, s: number) {
     const v = Math.min(1, Math.max(0, s))
@@ -6472,6 +6513,9 @@
     // この行を座標系に選んだ式も一緒に移す（文書 4 の C2）
     for (const it of items) if (it.mapCoord === item.id && mapOf(it) === item) viewerFor(it.id)?.setMorph(it.id, v)
   }
+
+  /** 段 m の再生の終わり（文書 19 の D13。ExpressionItem のスライダーの右端と同じ） */
+  const NEST_STAGE_PLAY_END = 20
 
   /** 移行を再生している写像の行 */
   let playingConformal = $state<number[]>([])
@@ -10015,6 +10059,9 @@
             onFreehand={() => toggleFreehand(item)}
             drawing={drawingFor === item.id}
             onConformalGrid={(patch) => setConformalGrid(item, patch)}
+            onNestStage={(m) => setNestStage(item, m)}
+            onPlayNestStage={() => togglePlayNestStage(item)}
+            playingNestStage={playingNestStage.includes(item.id)}
             onConformalMorph={(s) => setConformalMorph(item, s)}
             onPlayConformal={() => togglePlayConformal(item)}
             playingConformal={playingConformal.includes(item.id)}

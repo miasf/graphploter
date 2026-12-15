@@ -13,6 +13,11 @@
 //!
 //! 区間演算・GPU の式には対応しない（この命令を含む式は `supports_interval` が偽。陰関数・GPU の道は今の決まりでメッシュに回る）。
 //! 同じ点を何度も頼まれる（実数で計算できなかった塊を複素数で計算し直す・細分で同じ点を見る）ので、結果を点の座標で覚えておく。
+//!
+//! 座標を使う入れ子の …（$x^{x^{\cdots}}$・$\sqrt{x + \sqrt{x + \cdots}}$。文書 19 の EL4）も同じ命令にする（中身が `#nest`）。
+//! 点ごとに座標を入れた入れ子（[`crate::nest::Nest`]）で段の値を前から続けて計算し、数列の極限の判定に渡す。
+//! 周期 $p \le 4$ でくり返す点は値を覚えておき（[`Point::Cycle`]）、[`nest_summary`] が点線の枝と、収束する範囲の文を作る（D12）。
+//! 段 $m$ を選んだ行（D13）は、極限でなく $m$ 段で打ち切った値を返す。
 
 use crate::adaptive::HashMap;
 use crate::eval::Program;
@@ -49,6 +54,16 @@ pub fn surface_resolution(prog: &Program, n: usize) -> usize {
     }
 }
 
+/// 入れ子の … の曲線の点（格子・細分）で、添字 4,096 までで値が出なかった点を調べ直す添字の上限（境目を詰めるときは $2^{20}$）。
+/// 収束の遅い境目のすぐそば（$x^{x^{\cdots}}$ の $x = e^{-e}$ から 10⁻⁴ ほど）では、1 点で数十万段の計算になり、
+/// 曲線を細かくする点が境目に寄るたびに 0.1 秒ずつかかった（$2^{16}$ で、止まった後の 1 枚が 186 ms。$2^{14}$ で 67 ms）。
+/// 描かない点が境目のそばに少し増えるだけで、範囲の文は詰めた境目で出す
+const NEST_CURVE_LAST: usize = 1 << 14;
+
+/// 番号が進む入れ子（C。ラマヌジャンの根号の x の版）の点を調べる添字の上限。段の数 m の値に m 段かかるので、
+/// 判定の見る段（倍々の添字と、終わりの続く 24 個など）を全部で数万段にする（C の入れ子は速く収束するものが多い）
+const NEST_PROGRESSIVE_LAST: usize = 1 << 10;
+
 /// 覚えておく点の数の上限（超えたら忘れて覚え直す）
 const MEMO_LIMIT: usize = 1 << 17;
 /// 覚える点の座標の数の上限（点の鍵は座標のビット。これより多い座標を使う極限は覚えない）
@@ -65,12 +80,20 @@ pub enum Point {
     Unknown,
     /// 近づく先が実数にならない（∞・複素数・定義されない）
     BadTarget,
+    /// 入れ子の … の点（文書 19 の EL4）: 周期 p（2〜4）でくり返す値（小さい順。最初の p 個）
+    Cycle([f64; 4], u8),
+    /// 入れ子の … の点: ±∞ に発散（真なら +∞）
+    Infinite(bool),
+    /// 入れ子の … の点: 段の値が実数にならない
+    NotReal,
 }
 
 impl Point {
+    /// 描く値。点線の枝を選んでいる間（[`BRANCH`]）は、その枝の値（ほかの点は NaN）
     fn value(self) -> f64 {
-        match self {
-            Point::Value(v) => v,
+        match (self, BRANCH.with(Cell::get)) {
+            (Point::Value(v), None) => v,
+            (Point::Cycle(values, p), Some(k)) if k < usize::from(p) => values[k],
             _ => f64::NAN,
         }
     }
@@ -80,8 +103,8 @@ impl Point {
         match self {
             Point::Value(_) => 0,
             Point::Unknown => 1,
-            Point::BadTarget => 2,
-            Point::NoLimit => 3,
+            Point::BadTarget | Point::NotReal => 2,
+            Point::NoLimit | Point::Cycle(..) | Point::Infinite(_) => 3,
         }
     }
 }
@@ -100,6 +123,10 @@ pub struct PointwiseLimit {
     start: f64,
     /// 近づく先が座標によらない（式に書いた ±∞ を使ってよい。座標によって ∞ になる所は「近づく先が実数にならない点」）
     fixed_target: bool,
+    /// 入れ子の …（文書 19 の EL4）: 座標を入れる前の入れ子と、選んだ段（D13。None なら極限）。ほかの極限では None
+    nest: Option<(crate::nest::Nest, Option<f64>)>,
+    /// 入れ子の … の式の鍵（展開した文脈・種・前置きとパラメータの値。詰めた境目を覚える。[`nest_summary`]）
+    nest_key: String,
     /// 求めた点の結果（座標のビット → 結果）。式の命令列（`Program`）は、ほかのスレッドと分け合えるように（`Sync`）しておく
     /// （`core/tests/shape.rs` などがスレッドに分けて計算する）ので、`RefCell` でなく `Mutex`
     memo: Mutex<HashMap<[u64; MEMO_ARGS], Point>>,
@@ -114,6 +141,12 @@ impl std::fmt::Debug for PointwiseLimit {
 thread_local! {
     /// 数えている間（[`count`]）だけ Some: 一番外の点ごとの極限の命令が、呼ばれるたびに（命令, 点ごとの結果）を足す
     static LOG: RefCell<Option<Vec<(usize, Vec<Point>)>>> = const { RefCell::new(None) };
+    /// 点線の枝を作っている間（[`nest_summary`]）だけ Some(k): 周期でくり返す点は小さいほうから k 番目の値、ほかの点は NaN を返す
+    static BRANCH: Cell<Option<usize>> = const { Cell::new(None) };
+    /// 境目を詰めている間（[`nest_summary`]）だけ真: 入れ子の … の点を添字 $2^{20}$ まで調べる（曲線の点は [`NEST_CURVE_LAST`] まで）
+    static DEEP: Cell<bool> = const { Cell::new(false) };
+    /// 詰めた境目（入れ子の式の鍵 → (左の種類, 右の種類, 境目, 境目の幅)）。新しい順に 8 個まで
+    static CUTS: RefCell<Vec<(String, Vec<(Kind, Kind, f64, f64)>)>> = const { RefCell::new(Vec::new()) };
     /// 点ごとの極限の中で、さらに点ごとの極限を計算している深さ（中の命令の結果は数えない）
     static DEPTH: Cell<usize> = const { Cell::new(0) };
 }
@@ -122,13 +155,31 @@ impl PointwiseLimit {
     /// `body` は [座標…, 極限の変数]、`target` は [座標…] の式。座標の数はどちらも同じ
     pub(crate) fn new(body: Program, target: Program, side: i8, sequence: bool, start: f64) -> PointwiseLimit {
         let fixed_target = (0..target.vars().len()).all(|k| !target.uses_var_index(k));
-        PointwiseLimit { body, target, targets: Vec::new(), side, sequence, start, fixed_target, memo: Mutex::new(HashMap::default()) }
+        PointwiseLimit { body, target, targets: Vec::new(), side, sequence, start, fixed_target, nest: None, nest_key: String::new(), memo: Mutex::new(HashMap::default()) }
+    }
+
+    /// 入れ子の …（文書 19 の EL4）。`nest` の命令列の最初の変数は座標（`target` と同じ並び）。`stage` は選んだ段（D13。None なら極限）
+    pub(crate) fn new_nest(nest: crate::nest::Nest, target: Program, stage: Option<f64>, key: String) -> PointwiseLimit {
+        let mut limit = PointwiseLimit::new(target.clone(), target, 0, true, 1.0);
+        limit.nest = Some((nest, stage));
+        limit.nest_key = key;
+        limit
+    }
+
+    /// 入れ子の … の式の鍵（ほかの極限では空）
+    pub(crate) fn nest_key(&self) -> &str {
+        &self.nest_key
+    }
+
+    /// 入れ子の … の命令か
+    pub(crate) fn is_nest(&self) -> bool {
+        self.nest.is_some()
     }
 
     /// 多変数の極限（文書 2 の X0）。`body` は [座標…, 極限の変数…]、`targets` は変数ごとの近づく先（[座標…] の式）
     pub(crate) fn new_multi(body: Program, targets: Vec<Program>) -> PointwiseLimit {
         let target = targets[0].clone();
-        PointwiseLimit { body, target, targets, side: 0, sequence: false, start: 1.0, fixed_target: false, memo: Mutex::new(HashMap::default()) }
+        PointwiseLimit { body, target, targets, side: 0, sequence: false, start: 1.0, fixed_target: false, nest: None, nest_key: String::new(), memo: Mutex::new(HashMap::default()) }
     }
 
     /// 多変数の極限か
@@ -155,8 +206,10 @@ impl PointwiseLimit {
         let mut points: Vec<Option<Point>> = vec![None; n];
         if memo_on {
             let memo = self.memo();
+            // 境目を詰めている間（DEEP）は、曲線の点として浅く調べて決まらなかった入れ子の点を、深く調べ直す
+            let deep = self.nest.is_some() && DEEP.with(Cell::get);
             for (i, p) in points.iter_mut().enumerate() {
-                *p = memo.get(&key(i)).copied();
+                *p = memo.get(&key(i)).copied().filter(|p| !(deep && matches!(p, Point::Unknown | Point::NoLimit)));
             }
         }
         // 覚えていない点。同じ塊の中の同じ点（z = f(x) の曲面の格子は、同じ x を横の点の数だけくり返す）は 1 回だけ計算する
@@ -219,6 +272,10 @@ impl PointwiseLimit {
     fn compute(&self, coords: &[&[f64]], which: &[usize]) -> Vec<Point> {
         if self.is_multi() {
             return self.compute_multi(coords, which);
+        }
+        if let Some((nest, stage)) = &self.nest {
+            let ats: Vec<Vec<f64>> = which.iter().map(|&i| coords.iter().map(|c| c[i]).collect()).collect();
+            return nest_points(nest, *stage, &ats);
         }
         let m = which.len();
         let picked: Vec<Vec<f64>> = coords.iter().map(|c| which.iter().map(|&i| c[i]).collect()).collect();
@@ -369,6 +426,8 @@ pub struct Counts {
     pub unknown: usize,
     /// 近づく先が実数にならない点
     pub bad_target: usize,
+    /// 座標を使う入れ子の … の行（文書 19 の EL4。⚙ に段 m を出す。[`Counts::flatten`] には入れない）
+    pub nest: bool,
 }
 
 impl Counts {
@@ -398,8 +457,23 @@ impl Counts {
 /// 格子の点（`inputs[k]` は k 番目の変数の値の列）で式 `prog` を計算し、点ごとの極限の命令が描かない点を、理由ごとに数える。
 /// 1 つの点に点ごとの極限が 2 つ以上あれば、強い理由（極限が無い > 近づく先 > 判定できない）で 1 回だけ数える
 pub fn count(prog: &Program, inputs: &[&[f64]]) -> Counts {
+    let points = worst_points(prog, inputs);
+    let mut counts = Counts { points: points.len(), ..Counts::default() };
+    for w in points {
+        match w {
+            Point::Value(_) => {}
+            Point::NoLimit | Point::Cycle(..) | Point::Infinite(_) => counts.no_limit += 1,
+            Point::Unknown => counts.unknown += 1,
+            Point::BadTarget | Point::NotReal => counts.bad_target += 1,
+        }
+    }
+    counts
+}
+
+/// 格子の点ごとに、点ごとの極限の命令の結果のうち強い理由のもの（[`Point::rank`]。全部が値なら値）
+fn worst_points(prog: &Program, inputs: &[&[f64]]) -> Vec<Point> {
     let n = inputs.first().map_or(0, |c| c.len());
-    let mut counts = Counts { points: n, ..Counts::default() };
+    let mut all = Vec::with_capacity(n);
     // 命令列の 1 回の実行が 1 つの塊になるよう、塊の大きさ（eval.rs の CHUNK）ずつ計算する。
     // 同じ塊を実数で計算できずに複素数で計算し直すと、同じ命令の結果が 2 回来るので、命令ごとに最後のものを使う
     const BLOCK: usize = 256;
@@ -424,15 +498,401 @@ pub fn count(prog: &Program, inputs: &[&[f64]]) -> Counts {
                 }
             }
         }
-        for w in worst {
-            match w {
-                Point::Value(_) => {}
-                Point::NoLimit => counts.no_limit += 1,
-                Point::Unknown => counts.unknown += 1,
-                Point::BadTarget => counts.bad_target += 1,
-            }
-        }
+        all.extend(worst);
         start = end;
     }
-    counts
+    all
+}
+
+/// 段の値の点の結果（有限なら値、NaN なら実数にならない、±∞ なら発散）
+fn of_value(v: f64) -> Point {
+    if v.is_finite() {
+        Point::Value(v)
+    } else if v.is_nan() {
+        Point::NotReal
+    } else {
+        Point::Infinite(v > 0.0)
+    }
+}
+
+/// 数列の極限の判定を点の結果にする。周期 p ≤ 4 の振動は値を小さい順に（[`Point::Cycle`]）
+fn of_report(report: &limit::Report) -> Point {
+    match report.right {
+        limit::Behavior::Value(v) => of_value(v),
+        limit::Behavior::Oscillates => match report.cycle.len() {
+            2..=4 => cycle_point(&report.cycle),
+            _ => Point::NoLimit,
+        },
+        limit::Behavior::Unknown => Point::Unknown,
+    }
+}
+
+fn cycle_point(cycle: &[f64]) -> Point {
+    let p = cycle.len().min(4);
+    let mut values = [f64::NAN; 4];
+    values[..p].copy_from_slice(&cycle[..p]);
+    values[..p].sort_by(f64::total_cmp);
+    Point::Cycle(values, p as u8)
+}
+
+/// 入れ子の … の点（文書 19 の EL4）: 座標 `ats[i]` を入れた入れ子の段の値を、数列の極限の判定に渡す。
+/// `stage` があれば（D13）、極限でなくその段で打ち切った値。
+///
+/// 自分に似た入れ子（B）は、全部の点の段をそろえて前から計算する（[`crate::nest::Nest::advance`]）。まず添字 4,096 まで計算して判定し、
+/// 有限の値が出なかった点だけ、添字 $2^{20}$ まで（判定が見る段だけを覚えて）計算し直す。
+/// 判定が値を出せなくても、段の値がビットまで同じ値のくり返しに入っていれば（f64 の計算は、そこから先も同じくり返し）、
+/// その値で決める（$x = e^{-e}$ の近くは収束が遅く、判定の外挿が丸めの揺れで値を出さないことがある）
+fn nest_points(nest: &crate::nest::Nest, stage: Option<f64>, ats: &[Vec<f64>]) -> Vec<Point> {
+    // 番号が進む入れ子（C）は段の数ごとに内側から計算し直す（段の数 m で m 段）ので、1 点ずつ、添字 [`NEST_PROGRESSIVE_LAST`] までだけ、
+    // 判定が見る段を 1 回でまとめて計算してから調べる
+    if nest.progressive() {
+        let mut wanted: Vec<f64> = limit::sequence_inputs(1.0, NEST_PROGRESSIVE_LAST).concat();
+        wanted.sort_by(f64::total_cmp);
+        wanted.dedup();
+        return ats
+            .iter()
+            .map(|at| {
+                let mut nest = nest.at(at);
+                if let Some(m) = stage {
+                    return of_value(nest.values(&[m])[0]);
+                }
+                let known = nest.values(&wanted);
+                let mut sample = |ms: &[f64]| -> Result<Vec<f64>, String> {
+                    let mut out: Vec<f64> = ms.iter().map(|m| wanted.binary_search_by(|w| w.total_cmp(m)).map_or(f64::NAN, |k| known[k])).collect();
+                    let missing: Vec<usize> = (0..ms.len()).filter(|&k| wanted.binary_search_by(|w| w.total_cmp(&ms[k])).is_err()).collect();
+                    if !missing.is_empty() {
+                        let more = nest.values(&missing.iter().map(|&k| ms[k]).collect::<Vec<_>>());
+                        for (&k, v) in missing.iter().zip(more) {
+                            out[k] = v;
+                        }
+                    }
+                    Ok(out)
+                };
+                match limit::pointwise_sequence_upto(&mut sample, 1.0, NEST_PROGRESSIVE_LAST) {
+                    Ok(r) if matches!(r.right, limit::Behavior::Unknown) && known.last().is_some_and(|v| v.is_nan()) => Point::NotReal,
+                    Ok(r) => of_report(&r),
+                    Err(_) => Point::Unknown,
+                }
+            })
+            .collect();
+    }
+    let mut lanes = nest.lanes(ats);
+    let all: Vec<usize> = (0..lanes.len()).collect();
+    if let Some(m) = stage {
+        let m = m as usize;
+        nest.advance(&mut lanes, &all, 0, &[m], m);
+        return lanes.iter_mut().map(|l| of_value(l.values(&[m as f64])[0])).collect();
+    }
+    let first = limit::POINTWISE_FIRST;
+    nest.advance(&mut lanes, &all, first + 1, &[], first);
+    let mut out = vec![Point::Unknown; lanes.len()];
+    let mut again = Vec::new();
+    for (i, lane) in lanes.iter_mut().enumerate() {
+        let mut sample = |ms: &[f64]| Ok(lane.values(ms));
+        match limit::pointwise_sequence_upto(&mut sample, 1.0, first) {
+            Ok(r) if matches!(r.right, limit::Behavior::Value(v) if v.is_finite()) => out[i] = of_report(&r),
+            _ => again.push(i),
+        }
+    }
+    let last = if DEEP.with(Cell::get) { limit::POINTWISE_LAST } else { NEST_CURVE_LAST };
+    let mut marks: Vec<usize> = limit::sequence_inputs(1.0, last).iter().flatten().map(|&m| m as usize).collect();
+    marks.sort_unstable();
+    marks.dedup();
+    nest.advance(&mut lanes, &again, 0, &marks, last);
+    for i in again {
+        let lane = &mut lanes[i];
+        let report = {
+            let mut sample = |ms: &[f64]| Ok(lane.values(ms));
+            limit::pointwise_sequence_to(&mut sample, 1.0, last)
+        };
+        let point = report.as_ref().map_or(Point::Unknown, of_report);
+        out[i] = match (point, lane.settled()) {
+            (Point::Unknown | Point::NoLimit, Some(c)) => settled_point(&c),
+            (Point::Unknown, None) if lane.values(&[first as f64])[0].is_nan() => Point::NotReal,
+            (p, _) => p,
+        };
+    }
+    out
+}
+
+/// ビットまで同じ値のくり返しに入った段（`cycle` はくり返す値）の点の結果: 値が丸めの程度（相対 10⁻⁹）でそろえば収束、
+/// 違えば周期 p のくり返し
+fn settled_point(cycle: &[f64]) -> Point {
+    let last = cycle[cycle.len() - 1];
+    if cycle.iter().all(|v| v.is_nan()) {
+        return Point::NotReal;
+    }
+    if cycle.iter().any(|v| !v.is_finite()) {
+        return if cycle.iter().all(|&v| v == last) { of_value(last) } else { Point::NoLimit };
+    }
+    let scale = cycle.iter().fold(1.0_f64, |m, v| m.max(v.abs()));
+    if cycle.iter().all(|v| (v - last).abs() <= 1e-9 * scale) {
+        Point::Value(last)
+    } else {
+        cycle_point(cycle)
+    }
+}
+
+/// 入れ子の … の点ごとの極限の行（文書 19 の EL4・D12）の説明と点線の枝（[`nest_summary`]）
+#[derive(Clone, Debug, Default)]
+pub struct NestSummary {
+    /// 説明の文（「0.06599 ≤ x ≤ 1.4447 で収束 · x < 0.06599 は 2 つの値を交互（点線）· x > 1.4447 は +∞ に発散」と、描かない点の数）
+    pub note: String,
+    /// 点線の枝: 周期でくり返す点の値を小さい順に枝に分けた折れ線（(横の座標, 値) の列。切れる所で別の折れ線）
+    pub branches: Vec<Vec<[f64; 2]>>,
+}
+
+/// 範囲の文の、点の種類
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Kind {
+    Converges,
+    Cycle(u8),
+    Infinite(bool),
+    /// 描かない（値が実数にならない・判定できない・周期 5 以上の振動）
+    Other,
+}
+
+fn kind_of(p: Point) -> Kind {
+    match p {
+        Point::Value(_) => Kind::Converges,
+        Point::Cycle(_, p) => Kind::Cycle(p),
+        Point::Infinite(up) => Kind::Infinite(up),
+        _ => Kind::Other,
+    }
+}
+
+/// 範囲の文の数（4 桁: 1 以上は小数 4 桁、1 未満は有効数字 4 桁。「0.06599」「1.4447」）。`width` は境目の幅（詰め切れなかった・
+/// 格子の中点のときは、その幅で決まる桁まで）
+fn bound_text(v: f64, width: f64) -> String {
+    let rule = if v.abs() >= 1.0 || v == 0.0 { 4 } else { 3 - v.abs().log10().floor() as i32 };
+    let digits = if width > 0.0 { rule.min(-width.log10().floor() as i32) } else { rule }.max(0) as usize;
+    let text = format!("{v:.digits$}");
+    let text = if text.contains('.') { text.trim_end_matches('0').trim_end_matches('.').to_string() } else { text };
+    text.replace('-', "−")
+}
+
+/// 境目を詰める回数の上限と、詰める幅（境目の大きさに対する比。4 桁）
+const BISECT_ROUNDS: usize = 12;
+const BISECT_REL: f64 = 2e-5;
+/// 境目を詰める時間の目安（ミリ秒。過ぎたら次の回をしない。テストの `set_fixed_timing` では止めない）
+const NARROW_MS: f64 = 1500.0;
+/// 境目を詰める 1 回で調べる点の数（区間を 8 等分。全部の境目の点をまとめて 1 回で計算する）
+const BISECT_POINTS: usize = 7;
+
+/// 境目を詰める探し（`lo` の側が種類 `kind`、`hi` の側は `kind` でない。`lo > hi` でもよい）
+#[derive(Clone, Debug)]
+struct Search {
+    kind: Kind,
+    lo: f64,
+    hi: f64,
+}
+
+impl Search {
+    fn new(kind: Kind, lo: f64, hi: f64) -> Search {
+        Search { kind, lo, hi }
+    }
+
+    fn done(&self, span: f64) -> bool {
+        (self.hi - self.lo).abs() <= BISECT_REL * self.lo.abs().max(self.hi.abs()).max(span * 1e-4)
+    }
+}
+
+/// 探しを全部まとめて詰める: 1 回ごとに、まだ詰め終わらない探しの区間の 7 点を 1 回で判定し、`kind` が続く最後の点と次の点にする。
+/// 境目のそばは収束が遅く 1 回が重い（1 点で $2^{20}$ 段）ので、[`NARROW_MS`] を過ぎたら、そこまでの幅で止める（範囲の文はその桁まで）
+fn narrow(searches: &mut [Search], judge: &dyn Fn(&[f64]) -> Vec<Kind>, span: f64) {
+    let start = crate::timing::now_ms();
+    for _ in 0..BISECT_ROUNDS {
+        if !crate::mesh::fixed_timing() && crate::timing::now_ms() - start > NARROW_MS {
+            break;
+        }
+        let open: Vec<usize> = (0..searches.len()).filter(|&k| !searches[k].done(span)).collect();
+        if open.is_empty() {
+            break;
+        }
+        let at = |s: &Search, k: usize| s.lo + (s.hi - s.lo) * k as f64 / (BISECT_POINTS + 1) as f64;
+        let xs: Vec<f64> = open.iter().flat_map(|&k| (1..=BISECT_POINTS).map(move |i| (k, i))).map(|(k, i)| at(&searches[k], i)).collect();
+        let found = judge(&xs);
+        for (n, &k) in open.iter().enumerate() {
+            let s = &mut searches[k];
+            let row = &found[n * BISECT_POINTS..(n + 1) * BISECT_POINTS];
+            let xs = &xs[n * BISECT_POINTS..(n + 1) * BISECT_POINTS];
+            match row.iter().position(|&f| f != s.kind) {
+                None => s.lo = xs[BISECT_POINTS - 1],
+                Some(0) => s.hi = xs[0],
+                Some(i) => (s.lo, s.hi) = (xs[i - 1], xs[i]),
+            }
+        }
+    }
+}
+/// 範囲の文に出す変わり目の数の上限（これより多い行は、範囲の文を出さずに描かない点の数だけ）
+const MAX_CUTS: usize = 8;
+
+/// 入れ子の … の点ごとの極限の行（文書 19 の EL4・D12）: 横の座標の格子 `ts` で `y = prog(t)` の点ごとの判定を集め、
+/// (1) 周期 p ≤ 4 でくり返す点の値を、小さい順に枝に分けた点線の折れ線と、
+/// (2) 収束・くり返し・±∞ の範囲の文（格子の判定の変わり目を、判定だけの二分法で 4 桁に詰める。`fine` でなければ格子の中点）と、
+/// 描かない点の数を作る。`name` は横の座標の名前。点の結果は命令が覚えているので、格子の点は計算し直さない
+pub fn nest_summary(prog: &Program, ts: &[f64], name: &str, fine: bool) -> NestSummary {
+    let zeros = vec![0.0; ts.len()];
+    let points = worst_points(prog, &[ts, &zeros]);
+    let mut branches = Vec::new();
+    for k in 0..4 {
+        if !points.iter().any(|p| matches!(p, Point::Cycle(_, q) if usize::from(*q) > k)) {
+            break;
+        }
+        BRANCH.with(|b| b.set(Some(k)));
+        let mut out = vec![C::default(); ts.len()];
+        prog.eval_batch(&[ts, &zeros], &mut out);
+        BRANCH.with(|b| b.set(None));
+        let mut line: Vec<[f64; 2]> = Vec::new();
+        for (&t, v) in ts.iter().zip(&out) {
+            if v.im == 0.0 && v.re.is_finite() {
+                line.push([t, v.re]);
+            } else if !line.is_empty() {
+                branches.push(std::mem::take(&mut line));
+            }
+        }
+        if !line.is_empty() {
+            branches.push(line);
+        }
+    }
+    let mut kinds: Vec<Kind> = points.iter().map(|&p| kind_of(p)).collect();
+    // 変わり目が多すぎるときは、両隣が同じ種類で自分だけ違う 1 点を範囲の文から外す（$x^{x^{\cdots}}$ の負の整数 $x = -1$ は −1 に収束するが、
+    // 間の負の数は値が実数にならない。これで変わり目が増えて、正の側の範囲の文まで出なくなっていた）。
+    // 両隣の種類が違う 1 点（0.05 刻みの $x = 0.05$ は、左の 0 が実数にならず右の 0.1 は収束で、自分は周期 2）は範囲の境目なので残す
+    if (1..kinds.len()).filter(|&i| kinds[i - 1] != kinds[i]).count() > MAX_CUTS {
+        let lone: Vec<usize> = (0..kinds.len())
+            .filter(|&i| {
+                let left = (i > 0).then(|| kinds[i - 1]);
+                let right = kinds.get(i + 1).copied();
+                left != Some(kinds[i]) && right != Some(kinds[i]) && (left.is_none() || right.is_none() || left == right)
+            })
+            .collect();
+        for i in lone {
+            kinds[i] = Kind::Other;
+        }
+    }
+    let span = ts.last().copied().unwrap_or(0.0) - ts.first().copied().unwrap_or(0.0);
+    // 変わり目ごとの境目（左の点の番号, 境目）。`fine` なら判定だけで詰める（[`narrow`]）: 左右どちらも描く種類なら、
+    // 左の種類が続く端と右の種類が続く端を同時に詰めて、その中点（間に収束の遅い所の、描かない種類の幅があってもよい）。
+    // 一度詰めた境目は、同じ入れ子の式なら覚えておいて使う（画面を動かすたびに詰め直さない）
+    let changes: Vec<usize> = (0..kinds.len().saturating_sub(1)).filter(|&i| kinds[i] != kinds[i + 1]).collect();
+    // (左の点の番号, 境目, 境目の幅)
+    let mut cuts: Vec<(usize, f64, f64)> = Vec::new();
+    if changes.len() <= MAX_CUTS {
+        let key = prog.pointwise_nest_key();
+        let known = CUTS.with(|c| c.borrow().iter().find(|(k, _)| *k == key).map(|(_, v)| v.clone())).unwrap_or_default();
+        let remembered = |i: usize| {
+            known.iter().find(|&&(a, b, cut, _)| a == kinds[i] && b == kinds[i + 1] && ts[i] < cut && cut < ts[i + 1]).map(|c| (c.2, c.3))
+        };
+        // 探し（変わり目の番号, 探し）
+        let mut searches: Vec<(usize, Search)> = Vec::new();
+        if fine {
+            for (k, &i) in changes.iter().enumerate() {
+                let (a, b) = (kinds[i], kinds[i + 1]);
+                if remembered(i).is_some() {
+                    continue;
+                }
+                if a != Kind::Other {
+                    searches.push((k, Search::new(a, ts[i], ts[i + 1])));
+                }
+                if b != Kind::Other {
+                    searches.push((k, Search::new(b, ts[i + 1], ts[i])));
+                }
+            }
+            let mut list: Vec<Search> = searches.iter().map(|(_, s)| s.clone()).collect();
+            let judge = |xs: &[f64]| -> Vec<Kind> {
+                DEEP.with(|d| d.set(true));
+                let kinds = worst_points(prog, &[xs, &vec![0.0; xs.len()]]).into_iter().map(kind_of).collect();
+                DEEP.with(|d| d.set(false));
+                kinds
+            };
+            narrow(&mut list, &judge, span);
+            for ((_, s), r) in searches.iter_mut().zip(list) {
+                *s = r;
+            }
+        }
+        let mut learned = Vec::new();
+        for (k, &i) in changes.iter().enumerate() {
+            let found: Vec<&Search> = searches.iter().filter(|(c, _)| *c == k).map(|(_, s)| s).collect();
+            let (cut, width) = match (remembered(i), found.as_slice()) {
+                (Some(known), _) => known,
+                (None, [a, b]) => (0.5 * (a.lo + b.lo), (a.lo - b.lo).abs().max((a.hi - a.lo).abs()).max((b.hi - b.lo).abs())),
+                (None, [a]) => (a.lo, (a.hi - a.lo).abs()),
+                _ => (0.5 * (ts[i] + ts[i + 1]), (ts[i + 1] - ts[i]).abs()),
+            };
+            let cut = if cut.abs() <= span * 1e-7 { 0.0 } else { cut };
+            if fine {
+                learned.push((kinds[i], kinds[i + 1], cut, width));
+            }
+            cuts.push((i, cut, width));
+        }
+        if !learned.is_empty() {
+            CUTS.with(|c| {
+                let mut c = c.borrow_mut();
+                let mut all = known;
+                for l in learned {
+                    if !all.contains(&l) {
+                        all.push(l);
+                    }
+                }
+                c.retain(|(k, _)| *k != key);
+                c.insert(0, (key, all));
+                c.truncate(8);
+            });
+        }
+    }
+    // 範囲の文（描く種類の続く所ごと）
+    let mut parts: Vec<String> = Vec::new();
+    if changes.len() <= MAX_CUTS && kinds.iter().any(|&k| k != Kind::Other) {
+        let mut from: Option<String> = None;
+        let mut start = 0;
+        for (c, &(i, cut, width)) in cuts.iter().chain(std::iter::once(&(kinds.len() - 1, f64::NAN, 0.0))).enumerate() {
+            let kind = kinds[start];
+            let to = (c < cuts.len()).then(|| bound_text(cut, width));
+            let le = if kind == Kind::Converges { "≤" } else { "<" };
+            let range = match (&from, &to) {
+                (Some(a), Some(b)) if a == b => format!("{name} = {a}"),
+                (Some(a), Some(b)) => format!("{a} {le} {name} {le} {b}"),
+                (None, Some(b)) => format!("{name} {le} {b}"),
+                (Some(a), None) => format!("{name} {} {a}", if le == "≤" { "≥" } else { ">" }),
+                (None, None) => String::new(),
+            };
+            let what = match kind {
+                Kind::Converges => Some("収束".to_string()),
+                Kind::Cycle(2) => Some("2 つの値を交互（点線）".to_string()),
+                Kind::Cycle(p) => Some(format!("{p} つの値をくり返す（点線）")),
+                Kind::Infinite(true) => Some("+∞ に発散".to_string()),
+                Kind::Infinite(false) => Some("−∞ に発散".to_string()),
+                Kind::Other => None,
+            };
+            if let Some(what) = what {
+                parts.push(match (range.is_empty(), kind) {
+                    (true, Kind::Converges) => format!("表示範囲の全体で{what}"),
+                    (true, _) => format!("表示範囲の全体で {what}"),
+                    (false, Kind::Converges) => format!("{range} で{what}"),
+                    (false, _) => format!("{range} は {what}"),
+                });
+            }
+            from = to;
+            start = i + 1;
+        }
+    }
+    let count = |f: fn(&Point) -> bool| points.iter().filter(|p| f(p)).count();
+    let hidden: Vec<String> = [
+        (count(|p| matches!(p, Point::NotReal | Point::BadTarget)), "値が実数にならない点"),
+        (count(|p| matches!(p, Point::NoLimit)), "周期の決まらない振動の点"),
+        (count(|p| matches!(p, Point::Unknown)), "判定できない点"),
+    ]
+    .iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, what)| format!("{what} {n} 個"))
+    .collect();
+    let mut note = "入れ子の … の点ごとの極限".to_string();
+    if !parts.is_empty() {
+        note = format!("{note}。{}", parts.join(" · "));
+    }
+    if !hidden.is_empty() {
+        note = format!("{note}。格子の {} 点のうち、{}は描かない", points.len(), hidden.join("・"));
+    }
+    NestSummary { note, branches }
 }
