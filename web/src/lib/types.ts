@@ -203,7 +203,12 @@ export type MultiplicityOptions = { mode?: 'on' | 'off'; signed?: boolean }
  * 関係の判定（文書 13 の RL7・D3・D6）。judge: 無ければ自動（⇔・矢印・台つき・記号の名前と、ほかの行で x R y として使われた名前）、
  * 'on' はいつも、'off' は出さない。witness: 反例の印を出す性質の番号（0〜9。情報の行の ✗ の語を押した。保存しない）
  */
-export type RelationOptions = { judge?: 'on' | 'off'; witness?: number }
+export type RelationOptions = { judge?: 'on' | 'off'; witness?: number; counts?: RelationCounts }
+/**
+ * 「写像か」の色分け（文書 13 の RL8・D7）。無ければ自動（矢印・台つきの定義で、y が 0 個か 2 個以上の x があるときだけ）、
+ * 'x' は x ごと（縦線）、'y' は y ごと（横線。単射・全射）、'off' は出さない。保存する
+ */
+export type RelationCounts = 'x' | 'y' | 'off'
 
 export interface PlotStyle {
   color: string
@@ -731,6 +736,12 @@ export interface PlotItem extends PlotStyle {
   relationStale?: boolean
   /** 最後に判定した表示範囲 [x0, x1, y0, y1]（止まったときに範囲が変わっていれば調べ直す。保存しない） */
   relationView?: number[]
+  /** 最後の「写像か」の色分け（文書 13 の RL8。MeshData.relationCounts。[[`fibreText`]] で文にする。保存しない） */
+  relationCountsResult?: number[]
+  /** 「写像か」を数えられる行か（2 つ組の関係の定義の行。⚙ を出す。保存しない） */
+  relationCountsAvailable?: boolean
+  /** 「写像か」の文が前のまま（動かしている間は数えない。文を薄く出す。保存しない） */
+  relationCountsStale?: boolean
   /** 最後の結果の、単調な区間（MeshData.inverseBranches。[[`branchText`]] で文にする。保存しない） */
   branchResult?: number[]
   /** 最後の結果で、逆関数の枝を使えたか（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ を出す。保存しない） */
@@ -1278,6 +1289,14 @@ export interface MeshData {
   /** 関係の定義の行か（依頼の relation のときだけ） */
   relationAvailable?: boolean
   /**
+   * 「写像か」の色分け（文書 13 の RL8。依頼の relationCounts で数えたときだけ）: [向き（0 x ごと・1 y ごと）, 下, 上, 列の数, 帯を出したか（0・1。
+   * 自動で 0 個・2 個以上の列が無ければ 0）, 続きの数 m, (始め, 終わり, 個数, 確か) × m]。個数は 0 以上・−1 無限・−2 画面の外にだけある・−3 台の外。
+   * 帯の画像は raster（種類 3・fibres）
+   */
+  relationCounts?: number[]
+  /** 「写像か」を数えられる行か（依頼の relationCounts のときだけ） */
+  relationCountsAvailable?: boolean
+  /**
    * 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。core の MeshResult.set_accumulation の並び。[[`accumulationText`]]）。
    * 集合の行で集合に入る集積点は、画面が二重の丸（◎）で描く
    */
@@ -1497,6 +1516,11 @@ export interface PlotRequest {
    * witness: 反例の印の性質の番号（−1 は出さない）。view: 表示範囲 [x0, x1, y0, y1]（台が全体なら調べる範囲）
    */
   relation?: { judge: number; witness: number; view: number[] }
+  /**
+   * 「写像か」の色分け（文書 13 の RL8。relation と一緒に付ける。範囲は relation.view）。mode: 0 出さない（数えられる行かだけ）・1 自動・
+   * 2 x ごと・3 y ごと。px は画面の大きさ（列の数を決める）
+   */
+  relationCounts?: { mode: number; px: [number, number] }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /** 線形写像の行（文書 14 の LX1）の格子の間隔（2D の方眼の間隔。3D・方眼が無ければ 1）と「順に写す」（LX7）。無ければ間隔 1 */

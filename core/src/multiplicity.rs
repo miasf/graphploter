@@ -207,6 +207,33 @@ pub fn count_grid(points: &[f64], src: &[f64], tris: &[u32], rect: [f64; 4], w: 
     (count, degree)
 }
 
+/// 画素の列（x ごと）か行（y ごと）のファイバーの点の数（文書 13 の RL8・2.7）。範囲 `rect` = [x0, x1, y0, y1] の列（`by_y` なら行）を
+/// `n` 本に分け、中心の座標で、画面の中だけのファイバー（`wide` は使わない）を数える。画像は `n` × 1（`by_y` なら 1 × `n`）の `Count`:
+/// チャンネル 1 は点の数（区間があれば −1 = 無限。数えられなければ NaN）、チャンネル 2 は確かさ（符号の変化で詰めた点・標本の点だけなら 1、
+/// 触れる根を含めば 0）。定義域の外を塗らない・画面の外も探すのは、関係の行の入口（[`crate::relation::judge::fibres::count_relation`]）
+pub fn count_fibres(ind: &crate::relation::judge::Indicator, rect: [f64; 4], n: usize, by_y: bool) -> Raster {
+    use crate::relation::judge::{fibre, fibre_back, fibres::fibre_size};
+    let across = if by_y { (rect[0], rect[1]) } else { (rect[2], rect[3]) };
+    let sep = 1e-6 * ind.scale();
+    fibre_raster(rect, n, by_y, |c| {
+        let f = if by_y { fibre_back(ind, c, across, false) } else { fibre(ind, c, across, false) };
+        fibre_size(&f, sep).unwrap_or((f64::NAN, false))
+    })
+}
+
+/// 列（行）ごとの値 `cell(中心の座標)` = (数, 確か) から、[`count_fibres`] の形の画像を作る（列の順に 1 回ずつ呼ぶ）
+pub fn fibre_raster(rect: [f64; 4], n: usize, by_y: bool, mut cell: impl FnMut(f64) -> (f64, bool)) -> Raster {
+    let n = n.max(1);
+    let (w, h) = if by_y { (1, n) } else { (n, 1) };
+    let mut data = Vec::with_capacity(2 * n);
+    for i in 0..n {
+        let c = if by_y { crate::raster::pixel_center(rect, w, h, 0, i).1 } else { crate::raster::pixel_center(rect, w, h, i, 0).0 };
+        let (k, sure) = cell(c);
+        data.extend([k as f32, if sure { 1.0 } else { 0.0 }]);
+    }
+    Raster { w, h, data, ..Raster::new(RasterKind::Count, rect, 0, 0, 2) }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

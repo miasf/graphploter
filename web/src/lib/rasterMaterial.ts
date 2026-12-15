@@ -12,6 +12,10 @@ import {
   COUNT_NEG,
   COUNT_ZERO,
   ESCAPE_COLOR,
+  FIBRE_ALPHA,
+  FIBRE_GRAY,
+  FIBRE_STRIPE,
+  FIBRE_UNSURE,
   GRAY_COLOR,
   OTHER_COLOR,
   RASTER_CLASS,
@@ -44,6 +48,8 @@ export interface RasterUniforms {
   uChannels: { value: number }
   /** 個数（MP0）を向きを付けて塗るか */
   uSigned: { value: number }
+  /** 個数を「写像か」の帯（RL8）の色で塗るか */
+  uFibre: { value: number }
 }
 
 const srgb = (c: [number, number, number]) => `vec3(${c.map((v) => Math.pow(v, 2.2).toFixed(6)).join(', ')})`
@@ -60,6 +66,7 @@ uniform float uChannel;
 uniform float uShade;
 uniform float uChannels;
 uniform float uSigned;
+uniform float uFibre;
 ${COLORMAP_GLSL}
 const vec3 CLASS_COLORS[8] = vec3[8](${CLASS_COLORS.map(srgb).join(', ')});
 const vec3 ESCAPE = ${srgb(ESCAPE_COLOR)};
@@ -98,6 +105,18 @@ vec4 rasterColor(float a, float b) {
   }
   if (uKind > 2.5) {
     // 個数（MP0。rasterColor.ts の countColor と同じ。式の塗りの上に半透明で重ねる）
+    if (uFibre > 0.5) {
+      // 「写像か」の帯（RL8。rasterColor.ts の fibreColor と同じ。無限は画面の斜線）
+      float f = b >= 0.5 ? 1.0 : ${FIBRE_UNSURE.toFixed(4)};
+      if (a == 0.0) return vec4(${srgb(FIBRE_GRAY)}, ${FIBRE_ALPHA.zero.toFixed(4)} * f);
+      if (a == -1.0) {
+        bool line = mod(gl_FragCoord.x + gl_FragCoord.y, ${FIBRE_STRIPE.toFixed(1)}) < ${(FIBRE_STRIPE * 0.4).toFixed(1)};
+        return vec4(RED, (line ? ${FIBRE_ALPHA.stripe.toFixed(4)} : ${FIBRE_ALPHA.gap.toFixed(4)}) * f);
+      }
+      if (a < 1.5) return vec4(0.0);
+      float al = a < 2.5 ? ${FIBRE_ALPHA.many[0].toFixed(4)} : a < 3.5 ? ${FIBRE_ALPHA.many[1].toFixed(4)} : ${FIBRE_ALPHA.many[2].toFixed(4)};
+      return vec4(RED, al * f);
+    }
     if (missing(a) || a <= 0.0) return vec4(0.0);
     float mid = ${COUNT_ALPHA[0].toFixed(4)};
     float dark = ${COUNT_ALPHA[1].toFixed(4)};
@@ -148,7 +167,8 @@ void main() {
  */
 export function rasterTexture(info: RasterInfo, floatLinear: boolean): THREE.DataTexture {
   const n = info.w * info.h
-  const nearest = info.kind === RASTER_CLASS
+  // 分類と「写像か」の帯（RL8）は近いほうの画素（番号・列ごとの点の数を混ぜない）
+  const nearest = info.kind === RASTER_CLASS || !!info.fibres
   const half = !nearest && !floatLinear
   const f32 = new Float32Array(n * 2)
   for (let k = 0; k < n; k++) {
@@ -179,6 +199,7 @@ export function rasterMaterial(info: RasterInfo, tex: THREE.DataTexture): THREE.
     uShade: { value: 1 },
     uChannels: { value: info.channels },
     uSigned: { value: 0 },
+    uFibre: { value: 0 },
   }
   return new THREE.ShaderMaterial({
     uniforms,
@@ -202,6 +223,7 @@ export function setRasterOptions(mat: THREE.ShaderMaterial, opt: RasterOptions) 
   u.uChannel.value = opt.channel
   u.uShade.value = opt.shade ? 1 : 0
   u.uSigned.value = opt.signed ? 1 : 0
+  u.uFibre.value = opt.fibres ? 1 : 0
   // 個数（MP0）は式の塗りの上に半透明で重ねる（rasterMesh の renderOrder も変える）
   const blend = (u.uKind.value === RASTER_VALUE && opt.valueStyle === 'ridge') || u.uKind.value === RASTER_COUNT
   if (mat.transparent !== blend) {

@@ -82,7 +82,7 @@ export interface SavedItem {
   /** 逆関数の枝（文書 13 の MP1。古い保存データには無い。無ければ切） */
   inverseBranches?: boolean
   /** 関係の判定（文書 13 の RL7。古い保存データには無い。無ければ自動。反例の印は保存しない） */
-  relation?: { judge?: 'on' | 'off' }
+  relation?: { judge?: 'on' | 'off'; counts?: 'x' | 'y' | 'off' }
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean

@@ -5,6 +5,9 @@ import {
   CLASS_COLORS,
   RASTER_COUNT,
   countColor,
+  fibreColor,
+  FIBRE_ALPHA,
+  FIBRE_UNSURE,
   GRAY_COLOR,
   OTHER_COLOR,
   RASTER_CLASS,
@@ -138,6 +141,22 @@ near('橙 #e69f00', SHEET_ORANGE, [0xe6 / 255, 0x9f / 255, 0], 1e-3)
   near('向き: 写像度 2', countColor(2, 2, true), [0, 0, 0, 0.3])
   near('向き: 像の縁で薄れる', countColor(0.5, 2, true), [0, 0, 0, 0.15])
   check('向き: 0 個は塗らない', countColor(0, 0, true), [0, 0, 0, 0])
+}
+
+// 「写像か」の帯（文書 13 の RL8）: 1 個・画面の外・台の外は塗らない。0 個は灰色、2 個以上は赤で濃く、確かでない列は薄く
+{
+  const red = RIDGE_RED.map((c) => Math.pow(c, 2.2))
+  check('帯: 1 個は塗らない', fibreColor(1, 1), [0, 0, 0, 0])
+  check('帯: 画面の外は塗らない', fibreColor(-2, 1), [0, 0, 0, 0])
+  check('帯: 台の外は塗らない', fibreColor(-3, 1), [0, 0, 0, 0])
+  check('帯: NaN は塗らない', fibreColor(NaN, 0), [0, 0, 0, 0])
+  near('帯: 0 個は灰色', fibreColor(0, 1), [Math.pow(0.5, 2.2), Math.pow(0.5, 2.2), Math.pow(0.5, 2.2), FIBRE_ALPHA.zero])
+  near('帯: 2 個', fibreColor(2, 1), [...red, FIBRE_ALPHA.many[0]])
+  near('帯: 5 個は 4 個以上の濃さ', fibreColor(5, 1), [...red, FIBRE_ALPHA.many[2]])
+  near('帯: 確かでない 2 個は薄く', fibreColor(2, 0), [...red, FIBRE_ALPHA.many[0] * FIBRE_UNSURE])
+  near('帯: 無限は斜線の色', fibreColor(-1, 1), [...red, FIBRE_ALPHA.stripe])
+  const opt = { ...rasterDefaults({ kind: RASTER_COUNT, w: 1, h: 1, rect: [0, 1, 0, 1], channels: 2, data: new Float32Array(2), labels: [] }), fibres: true }
+  near('帯: rasterColor から', rasterColor(RASTER_COUNT, 2, 1, opt), [...red, FIBRE_ALPHA.many[0]])
 }
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)

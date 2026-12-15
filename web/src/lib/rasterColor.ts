@@ -34,6 +34,11 @@ export interface RasterInfo {
   blobClass?: Uint8Array
   /** 3 次元の流れの絵の断面（文書 10 の SL9）なら、断面の縦の座標。2 次元の絵は無し */
   slice?: number
+  /**
+   * 「写像か」の帯（文書 13 の RL8）なら真。個数の画像（種類 3）が n × 1（y ごとなら 1 × n）で、チャンネル 1 は列ごとの点の数
+   * （−1 は無限、−2・−3 と NaN は塗らない）、チャンネル 2 は確かさ。重なりの回数（MP0）と違う色で、列の境を補間しない
+   */
+  fibres?: boolean
 }
 
 /** 点のかたまりのコマの数（計算エンジンの ftle::BLOB_FRAMES と同じ） */
@@ -80,6 +85,8 @@ export interface RasterOptions {
   shade: boolean
   /** 個数（MP0）を向きを付けて塗るか（写像度。0 は白っぽく、負は灰色） */
   signed?: boolean
+  /** 個数を「写像か」の帯（RL8）の色で塗るか（RasterInfo.fibres） */
+  fibres?: boolean
 }
 
 /**
@@ -114,6 +121,29 @@ export function countColor(n: number, d: number, signed: boolean): [number, numb
   if (k === 1) return [0, 0, 0, 0]
   const [g, a] = k === 0 ? COUNT_ZERO : COUNT_NEG[k === -1 ? 0 : 1]
   return [g, g, g, a * fade]
+}
+
+/**
+ * 「写像か」の帯の色（文書 13 の RL8・D7。sRGB と濃さ）。0 個は灰色の薄い帯、1 個は塗らない、2 個以上は赤（分かれ目の線の赤）で
+ * 個数ほど濃く（2・3・4 以上）、無限（区間）は赤の斜線（線の所の濃さと、線の間の濃さ）。式の塗りの上に半透明で重ねる（MP0 と同じ層）
+ */
+export const FIBRE_GRAY: [number, number, number] = [0.5, 0.5, 0.5]
+export const FIBRE_ALPHA = { zero: 0.22, many: [0.16, 0.26, 0.36], stripe: 0.36, gap: 0.08 } as const
+/** 触れる根を含む（確かでない）列は、濃さをこの倍にする */
+export const FIBRE_UNSURE = 0.5
+/** 斜線の間隔（画面の画素） */
+export const FIBRE_STRIPE = 8
+
+/**
+ * 「写像か」の帯の 1 列の色 [r, g, b, a]（線形）。n は点の数（−1 は無限）、sure は確かさ（0・1）。
+ * 無限は斜線の線の所の色を返す（線の間は FIBRE_ALPHA.gap。シェーダーは画面の位置で塗り分ける）
+ */
+export function fibreColor(n: number, sure: number): [number, number, number, number] {
+  const f = sure >= 0.5 ? 1 : FIBRE_UNSURE
+  if (n === 0) return [...linRgb(FIBRE_GRAY), FIBRE_ALPHA.zero * f]
+  if (n === -1) return [...linRgb(RIDGE_RED), FIBRE_ALPHA.stripe * f]
+  if (!(n >= 2)) return [0, 0, 0, 0]
+  return [...linRgb(RIDGE_RED), FIBRE_ALPHA.many[Math.min(2, Math.round(n) - 2)] * f]
 }
 
 /**
@@ -185,7 +215,7 @@ export function rasterColor(kind: RasterKind, a: number, b: number, opt: RasterO
     const wb = fb / alpha
     return [red[0] * wr + blue[0] * wb, red[1] * wr + blue[1] * wb, red[2] * wr + blue[2] * wb, alpha]
   }
-  if (kind === RASTER_COUNT) return countColor(a, b, !!opt.signed)
+  if (kind === RASTER_COUNT) return opt.fibres ? fibreColor(a, b) : countColor(a, b, !!opt.signed)
   // 筋（LIC）: 濃さを範囲で 0〜1 に広げ、白黒か、‖F‖ のベクトル場の色（vivid）を白と半々に混ぜた淡い色に掛ける
   // （矢印と同じ濃い色のままだと、「LIC と矢印」で矢印が背景に埋もれた。B3）
   if (Number.isNaN(a)) return [0, 0, 0, 0]

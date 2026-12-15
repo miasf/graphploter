@@ -32,9 +32,9 @@
   import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
-  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
+  import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
   import { topologyText } from './topologyText'
-  import { multiplicityText } from './multiplicityText'
+  import { fibreText, multiplicityText } from './multiplicityText'
   import { branchText } from './branchText'
   import { relationText, GRADE, type RelationPart } from './relationText'
   import { dimensionText } from './dimensionText'
@@ -215,6 +215,8 @@
     onRelationJudge?: (judge: 'on' | 'off' | undefined) => void
     /** 情報の行の ✗ の語を押したとき（その性質の反例の印を出す・もう一度押すと消す。文書 13 の D6） */
     onRelationWitness?: (k: number) => void
+    /** 「写像か」の ⚙ を変えたとき（文書 13 の RL8。undefined は自動） */
+    onRelationCounts?: (counts: RelationCounts | undefined) => void
     /** 点の列の項の数を変えたとき（文書 11 の PT3。無しは既定の 2,000） */
     onSetTerms?: (n: number | undefined) => void
     /** 辺の貼り合わせの行で、標準の形を描くか */
@@ -473,6 +475,7 @@
     onInverseBranches,
     onRelationJudge,
     onRelationWitness,
+    onRelationCounts,
     onSetTerms,
     onSurfaceModel,
     onWeierstrassPolar,
@@ -2710,6 +2713,20 @@
       {/if}
     {/if}
 
+    {#if flatView && item.relationCountsResult && !item.error}
+      <!-- 「写像か」の色分け（文書 13 の RL8・D7）。色の見本は出た種類だけ。動かしている間は前の文を薄く出す -->
+      {@const ft = fibreText(item.relationCountsResult)}
+      {#if ft}
+        <p class="info fibres" class:loose={item.relationCountsStale} aria-label="写像か">
+          <span class="set-legend" aria-label="写像かの色">
+            {#each ft.kinds as k (k)}<span><i class="swatch fibre{k < 0 ? 'inf' : k}"></i>{k === 0 ? '0 個' : k === -1 ? '無数' : k === 4 ? '4 個以上' : `${k} 個`}</span>{/each}
+            {#if ft.unsure}<span><i class="swatch fibre2 unsure"></i>接する点を含む</span>{/if}
+          </span>
+          <span>{ft.text}</span>
+        </p>
+      {/if}
+    {/if}
+
     {#if item.dimension && item.dimensionAvailable && item.dimensionResult && !item.error}
       <!-- 次元（文書 3 の I4）。⚙ の「次元を測る」がオンのときだけ -->
       <p class="info dimension" aria-label="次元">
@@ -3804,6 +3821,31 @@
               関係（2 つ組の集合）として、反射律・対称律・推移律や、写像か（各 x に y が 1 つ）・単射・全射を調べます。自動は ⇔ や矢印で定義した行・台
               (x, y) ∈ A × B を書いた行・ほかの行で x R y として使った名前だけ。✓ は式の形で示せたもの、✗ は確かな反例のあるもの（押すと図に印）、
               「反例なし」は表示範囲の点で調べて反例が無かったもので、証明ではありません
+            </p>
+          {/if}
+          {#if onRelationCounts && flatView && (item.relationCountsAvailable || item.relation?.counts)}
+            <!-- 「写像か」の色分け（文書 13 の RL8・D7）。説明は選び方で変えない（押しても下の行が動かない） -->
+            <div class="complex-mode">
+              <span class="label">写像か</span>
+              <select
+                value={item.relation?.counts ?? 'auto'}
+                aria-label="写像か"
+                onchange={(e) => {
+                  const v = e.currentTarget.value
+                  onRelationCounts(v === 'x' || v === 'y' || v === 'off' ? v : undefined)
+                }}
+              >
+                <option value="auto">自動</option>
+                <option value="x">x ごと</option>
+                <option value="y">y ごと（単射・全射）</option>
+                <option value="off">出さない</option>
+              </select>
+            </div>
+            <p class="hint">
+              関係のグラフに縦の線を引き、交わる点の数（x ごとの y の数）で帯を塗ります: 0 個は灰色、1 個は塗らない、2 個以上は赤（多いほど濃く）、
+              区間で交わる所は赤の斜線。y ごとにすると横の線で数え、x の数（2 個以上なら単射でない・0 個なら全射でない）が見えます。
+              自動は矢印や台 A × B で書いた写像で、0 個か 2 個以上の所があるときだけ。画面の中だけで数え（グラフが画面の外にだけある所は塗らない）、
+              接する点しか無い所は薄く塗ります
             </p>
           {/if}
           {#if onSetProbe && (item.setProbeAvailable || item.setProbe)}
@@ -5040,6 +5082,34 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: 2px 10px;
+  }
+  /* 「写像か」の帯（文書 13 の RL8。rasterColor.ts の fibreColor: 式の塗りの上に灰色・赤を半透明で重ねる。見本は白地の上の色） */
+  .set-legend .fibre0 {
+    background: rgba(128, 128, 128, 0.35);
+  }
+  .set-legend .fibre2 {
+    background: rgba(212, 40, 47, 0.3);
+  }
+  .set-legend .fibre3 {
+    background: rgba(212, 40, 47, 0.45);
+  }
+  .set-legend .fibre4 {
+    background: rgba(212, 40, 47, 0.6);
+  }
+  .set-legend .fibreinf {
+    background: repeating-linear-gradient(-45deg, rgba(212, 40, 47, 0.6) 0 2px, rgba(212, 40, 47, 0.12) 2px 5px);
+  }
+  .set-legend .fibre2.unsure {
+    background: rgba(212, 40, 47, 0.15);
+  }
+  .info.fibres {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 10px;
+  }
+  .info.fibres .set-legend {
+    margin-top: 0;
   }
   .info.multiplicity .set-legend {
     margin-top: 0;
