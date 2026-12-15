@@ -134,6 +134,9 @@ check('2 文字以上の名前は数えない', usesAsRelation('x AB y', 'AB'), 
 check('保存: on', savedRelation({ judge: 'on', witness: 3 }), { judge: 'on' })
 check('保存: 自動', savedRelation({ judge: 'auto' }), undefined)
 check('保存: 無い', savedRelation(null), undefined)
+check('保存: 写像か', savedRelation({ counts: 'y' }), { counts: 'y' })
+check('保存: 判定と写像か', savedRelation({ judge: 'off', counts: 'off' }), { judge: 'off', counts: 'off' })
+check('保存: 写像かの変な値', savedRelation({ counts: 'z' }), undefined)
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('relationText.ts: すべて成功')

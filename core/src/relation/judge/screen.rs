@@ -38,6 +38,8 @@ pub struct Shown {
     pub holes: Vec<f32>,
     /// 添えの線（折れ線を NaN で区切る。基準点を引いた座標）
     pub lines: Vec<f32>,
+    /// 「写像か」の色分け（RL8。[`super::fibres::show`]）
+    pub counts: super::fibres::Counted,
 }
 
 thread_local! {

@@ -72,6 +72,8 @@
     FieldOptions,
   FtleOptions,
     MultiplicityOptions,
+    RelationCounts,
+    RelationOptions,
 } from './lib/types'
   import { validRange } from './lib/valueColor'
   import { savedMultiplicity } from './lib/multiplicityText'
@@ -1358,7 +1360,7 @@
       setComponents: it.setComponents || undefined,
       multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
       inverseBranches: it.inverseBranches || undefined,
-      relation: it.relation?.judge ? { judge: it.relation.judge } : undefined,
+      relation: it.relation?.judge || it.relation?.counts ? { ...(it.relation.judge ? { judge: it.relation.judge } : {}), ...(it.relation.counts ? { counts: it.relation.counts } : {}) } : undefined,
       classPaint: it.classPaint || undefined,
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
@@ -2743,10 +2745,11 @@
   /** 2D の画面が止まったとき: 判定を飛ばした行（動かしている間）と、判定した範囲が今の画面と違う行を調べ直す（文書 13 の RL7） */
   function relationRecheck(v: Rect) {
     for (const it of items) {
-      if (!it.relationResult || placed.get(it.id) === 'pane') continue
+      // 「写像か」の帯（RL8）を数えた行も（自動で帯を出さなかった行も、動かした後は数え直す）
+      if (!(it.relationResult || it.relationCountsResult) || placed.get(it.id) === 'pane') continue
       const w = it.relationView
       const moved = !w || w[0] !== v.x0 || w[1] !== v.x1 || w[2] !== v.y0 || w[3] !== v.y1
-      if ((it.relationStale || moved) && !coarseItems.has(it.id)) schedule(it, 0)
+      if ((it.relationStale || it.relationCountsStale || moved) && !coarseItems.has(it.id)) schedule(it, 0)
     }
   }
 
@@ -3158,6 +3161,13 @@
       const mode = item.relation?.judge === 'off' ? 0 : item.relation?.judge === 'on' || (item.def !== undefined && relationUsed.has(item.def)) ? 2 : 1
       relationSkip = mode > 0 && (coarse || (ctx ? ctx.moving : viewMoving) || preview !== null)
       req.relation = { judge: relationSkip ? 0 : mode, witness: flat ? (item.relation?.witness ?? -1) : -1, view }
+      // 「写像か」の色分け（文書 13 の RL8・D7）: 2D 表示だけ。列の数は画面の大きさで決まる。動かしている間は数えない（数えられる行かだけ）
+      if (flat) {
+        const [w, h] = target ? target.viewSize() : [800, 600]
+        const px: [number, number] = scale === 1 ? [w, h] : [Math.max(64, Math.round(w * scale)), Math.max(64, Math.round(h * scale))]
+        const c = item.relation?.counts
+        req.relationCounts = { mode: relationSkip || c === 'off' ? 0 : c === 'x' ? 2 : c === 'y' ? 3 : 1, px }
+      }
     }
     // 同値類の行 [a]_R（文書 13 の QT0）: 情報の行の類の点は画面 V の中で数える。⚙「類ごとに塗る」は 2D 表示だけ（画素の数は画面の大きさ）
     if (/@class\(/.test(source)) {
@@ -3433,6 +3443,17 @@
       else {
         item.relationResult = undefined
         item.relationStale = false
+      }
+      // 「写像か」の色分け（文書 13 の RL8）: 飛ばした返事（動かしている間）では前の文を残して薄くする（帯の画像は消える）
+      item.relationCountsAvailable = res.mesh.relationCountsAvailable ?? false
+      if (res.mesh.relationCounts) {
+        item.relationCountsResult = res.mesh.relationCounts
+        item.relationView = req.relation?.view
+        item.relationCountsStale = false
+      } else if (relationSkip && item.relationCountsAvailable && item.relationCountsResult) item.relationCountsStale = true
+      else {
+        item.relationCountsResult = undefined
+        item.relationCountsStale = false
       }
       item.setAccumulationResult = res.mesh.setAccumulation
       item.geodesicVars = res.mesh.geodesicVars
@@ -6615,10 +6636,22 @@
     else schedule(item, 0)
   }
 
+  /** 関係の設定（判定・印・「写像か」）を 1 つにまとめる（どれも既定なら undefined） */
+  function relationOptions(judge: 'on' | 'off' | undefined, witness: number | undefined, counts: RelationCounts | undefined): RelationOptions | undefined {
+    return judge || witness !== undefined || counts
+      ? { ...(judge ? { judge } : {}), ...(witness !== undefined ? { witness } : {}), ...(counts ? { counts } : {}) }
+      : undefined
+  }
+
   /** 関係の判定の ⚙ を変えたとき（文書 13 の RL7。undefined は自動。計算し直す） */
   function setRelationJudge(item: PlotItem, judge: 'on' | 'off' | undefined) {
-    const witness = item.relation?.witness
-    item.relation = judge || witness !== undefined ? { ...(judge ? { judge } : {}), ...(witness !== undefined ? { witness } : {}) } : undefined
+    item.relation = relationOptions(judge, item.relation?.witness, item.relation?.counts)
+    schedule(item, 0)
+  }
+
+  /** 「写像か」の ⚙ を変えたとき（文書 13 の RL8。undefined は自動。計算し直す） */
+  function setRelationCounts(item: PlotItem, counts: RelationCounts | undefined) {
+    item.relation = relationOptions(item.relation?.judge, item.relation?.witness, counts)
     schedule(item, 0)
   }
 
@@ -6628,8 +6661,7 @@
    */
   function toggleRelationWitness(item: PlotItem, k: number) {
     const witness = item.relation?.witness === k ? undefined : k
-    const judge = item.relation?.judge
-    item.relation = judge || witness !== undefined ? { ...(judge ? { judge } : {}), ...(witness !== undefined ? { witness } : {}) } : undefined
+    item.relation = relationOptions(item.relation?.judge, witness, item.relation?.counts)
     schedule(item, 0)
   }
 
@@ -9866,6 +9898,7 @@
             onMultiplicity={(patch) => setMultiplicity(item, patch)}
             onInverseBranches={(on) => setInverseBranches(item, on)}
             onRelationJudge={(judge) => setRelationJudge(item, judge)}
+            onRelationCounts={(counts) => setRelationCounts(item, counts)}
             onRelationWitness={(k) => toggleRelationWitness(item, k)}
             onClassPaint={(on) => setClassPaint(item, on)}
             onSetTerms={(n) => setSetTerms(item, n)}

@@ -212,8 +212,11 @@ export function usesAsRelation(text: string, name: string): boolean {
 }
 
 /** 保存データの関係の判定の設定（judge だけ。反例の印は保存しない）。正しくなければ undefined（自動） */
-export function savedRelation(v: unknown): { judge: 'on' | 'off' } | undefined {
+export function savedRelation(v: unknown): { judge?: 'on' | 'off'; counts?: 'x' | 'y' | 'off' } | undefined {
   if (!v || typeof v !== 'object') return undefined
-  const judge = (v as Record<string, unknown>).judge
-  return judge === 'on' || judge === 'off' ? { judge } : undefined
+  const o = v as Record<string, unknown>
+  const judge = o.judge === 'on' || o.judge === 'off' ? o.judge : undefined
+  // 「写像か」の色分け（RL8。無ければ自動）
+  const counts = o.counts === 'x' || o.counts === 'y' || o.counts === 'off' ? o.counts : undefined
+  return judge || counts ? { ...(judge ? { judge } : {}), ...(counts ? { counts } : {}) } : undefined
 }

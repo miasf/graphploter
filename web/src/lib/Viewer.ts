@@ -5614,6 +5614,8 @@ export class Viewer {
     if (info.kind === RASTER_STREAK && style?.field?.licMono) opt.mono = true
     // 個数（文書 13 の MP0）: 向きを付けるかは ⚙（計算し直さない）
     if (info.kind === RASTER_COUNT) opt.signed = !!style?.multiplicity?.signed
+    // 「写像か」の帯（文書 13 の RL8）は帯の色で
+    if (info.kind === RASTER_COUNT && info.fibres) opt.fibres = true
     setRasterOptions(mat, opt)
   }
 
