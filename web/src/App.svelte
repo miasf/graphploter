@@ -11,6 +11,7 @@
   import { LINEAR_ROW, linearHiddenBits, linearInfoTexts, linearLabel, linearPathText, LINEAR_RANK_GROUP, linearRoleBits, linearTexts, linearToggled, swapLinearInfo } from './lib/linearKeys'
   import type { Keys as LinearKeys } from './lib/linearKeys'
   import { stagedOn, stagedRankDrop, stagePlayAt, stagePlayTime } from './lib/linearCompose'
+  import { linearDetValue } from './lib/linearText'
   import { formatApprox } from './lib/valueText'
   import { convergePick, deRay, dragHandleData, escapePick, evalBounds, evalNumber, evalValue, exprError, newtonPick, pickOnto, tilingPick, type PickView, evalPlane, deepFormat, deepMove, warmWasm } from './lib/evalExpr'
   import { DEEP_HEAVY_DIGITS, deepAbs, deepStep, deepTickText, deepWidthText, rebaseRect, savedDeep, widthParts, type DeepFrame, type DeepSaved } from './lib/deepView'
@@ -3342,7 +3343,7 @@
       if (item.lineWidth === 3) item.lineWidth = 2
     }
     // 線形写像の行を選んだ式（文書 14 の LX5）: 鍵を先に渡す（setMorph が 0〜段の数に丸め、setPlot が鍵で動かす）。ほかの式では忘れる
-    if (!res.mesh.transformOnly) target.setLinearKeys(item.id, req.coord?.linear && mapRow?.linearLabel ? (linearKeysOf.get(mapRow.id) ?? null) : null)
+    if (!res.mesh.transformOnly) target.setLinearKeys(item.id, req.coord?.linear && mapRow?.linearLabel ? mappedLinearKeys(mapRow) : null)
     target.setMorph(item.id, coordOf(item)?.morph ?? (mapRow ? (mapRow.linearLabel ? linearMorph(mapRow) : conformalMorph(mapRow)) : item.autoCoord ? 1 : isConformal ? conformalMorph(item) : flattenOf(item) ?? 0))
     // 線形写像の行（文書 14 の LX1）の移行 s（層を作る前に入れておく）
     if (res.mesh.linear) target.setLinearMorph(item.id, linearMorph(item, res.mesh.linear.keys.k))
@@ -3357,6 +3358,8 @@
     // 動かし方（LX9）の選べるか・理由・文のために、鍵と行列の名前を覚える
     // 段のある式（LX7）は因子の名前も（文と理由を段の名前で書く）
     if (res.mesh.linear) item.linearTurn = { keys: res.mesh.linear.keys, label: linearLabel(res.mesh.linear.texts), names: res.mesh.linear.stages }
+    // 行列式の動く 1 行と潰れる所（LX2）のために、潰れる s と止まった文の行列式の値を覚える
+    if (res.mesh.linear) item.linearDet = { collapse: res.mesh.linear.collapse, final: linearDetValue(res.mesh.linear.texts) }
     // 積分の図の値の色: 色の範囲を、式の下の色の帯の目盛りにする
     // FTLE（文書 4 の B4）: ⚙ の色の帯の両端（Viewer と同じ rasterDefaults の決め方）
     if (!res.mesh.transformOnly) {
@@ -6350,6 +6353,8 @@
   function setLinearPath(item: PlotItem, path: 'auto' | 'straight' | 'turn') {
     item.linear = { ...item.linear, path: path === 'auto' ? undefined : path }
     viewerFor(item.id)?.setLinearPath(item.id, item.linear.path)
+    // この行を座標系に選んだ式も同じ道で動かす（LX5 で写す式。鍵を掛け直すだけ）
+    for (const it of items) if (it.mapCoord === item.id && linearMapped.has(it.id)) viewerFor(it.id)?.setLinearKeys(it.id, mappedLinearKeys(item))
     const lt = item.linearTurn
     if (lt && item.info) {
       const text = linearPathText({ ...lt.keys, path: item.linear.path }, lt.names)
@@ -7306,7 +7311,21 @@
     if (!stages || stages.k !== data.keys.k || stages.names.join('\n') !== data.stages.join('\n')) item.linearStages = { k: data.keys.k, names: data.stages }
     const label = linearCoordLabel(source) ?? '線形写像: x ↦ A x'
     if (item.linearLabel !== label) item.linearLabel = label
-    for (const it of items) if (it.mapCoord === item.id && linearMapped.has(it.id)) viewerFor(it.id)?.setLinearKeys(it.id, data.keys)
+    for (const it of items) if (it.mapCoord === item.id && linearMapped.has(it.id)) viewerFor(it.id)?.setLinearKeys(it.id, mappedLinearKeys(item))
+  }
+
+  /** 写される式に渡す鍵（行の動かし方 item.linear.path を入れたもの。LX9 の申し送り・LX2）。同じ鍵と動かし方なら同じ物を返す（Viewer が掛け直さない） */
+  const mappedKeysMemo = new Map<number, { base: LinearKeys; path: LinearKeys['path']; keys: LinearKeys }>()
+  function mappedLinearKeys(row: PlotItem): LinearKeys | null {
+    const base = linearKeysOf.get(row.id)
+    if (!base) return null
+    const path = row.linear?.path
+    if (!path) return base
+    const memo = mappedKeysMemo.get(row.id)
+    if (memo && memo.base === base && memo.path === path) return memo.keys
+    const keys = { ...base, path }
+    mappedKeysMemo.set(row.id, { base, path, keys })
+    return keys
   }
 
   /** 線形写像の行が一覧に入った・外れた（誤り・描けない表示・消した）: その行を選んだ式を頼み直す（恒等の座標系と直交座標の切り替え） */

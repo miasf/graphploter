@@ -164,6 +164,8 @@ fn staged_texts_and_parts() {
     let m = draw("@linear(A B)", "A=⟦0,1;1,0⟧\nB=⟦2,0;0,1⟧", true);
     let det = m.linear_texts().split('\n').nth(1).unwrap().to_string();
     assert!(det.starts_with("det(AB) = det A · det B = (−1) × 2 = −2"), "{det}");
+    // LX2 の「裏返す」は段に分けても残る（どの道でも det は正から負へ移る前に 0 を通る）
+    assert!(det.contains(" · 裏返す（裏返る前に 1 度潰れる） · 階数 2"), "{det}");
     // 1 段（「順に写す」を外す）は今のまま: 固有ベクトルの部品があり、行列式は 1 つの行列の文
     let mut m = draw("@linear(A B)", defs, false);
     let det = m.linear_texts().split('\n').nth(1).unwrap().to_string();

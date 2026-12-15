@@ -12,6 +12,7 @@
   import { LINEAR_OPTIONAL, linearGroupShown } from './linearKeys'
   import { canStage, stagedOn, stageLabels, stageTicks } from './linearCompose'
   import { canTurn, linearPathReason } from './linearKeys'
+  import { collapseMarks, linearCollapseText, linearLine } from './linearText'
   import { LINEAR_RANK_GROUP } from './linearKeys'
   import ColorPicker from './ColorPicker.svelte'
   import EditableValue from './EditableValue.svelte'
@@ -2330,6 +2331,9 @@
            合成（LX7）は段の数 k まで（AB は 0〜1 で B、1〜2 で A）。段の名前の行は、分けられる式ならいつも出す（「順に写す」で高さが変わらない） -->
       {@const stageK = item.linearStages?.k ?? 1}
       {@const stageNames = item.linearStages?.names ?? []}
+      <!-- 行列式（LX2）の鍵（動かし方を入れたもの）と、移行の途中で潰れる s（回転として動かす段の分は除く） -->
+      {@const detKeys = item.linearTurn ? { ...item.linearTurn.keys, path: item.linear?.path } : null}
+      {@const detMarks = detKeys && item.linearDet ? collapseMarks(detKeys, item.linearDet.collapse) : []}
       <div class="integral-sweep">
         <span class="sweep-name" title={stageK > 1 ? `0 で元の形、1 段ごとに因子を 1 つずつ写し、${stageK} で全部写した形` : '0 で元の方眼・正方形・円、1 で A で写した形'}>移行 s</span>
         <input
@@ -2349,17 +2353,33 @@
           aria-label={playingLinear ? '止める' : '移行を再生する'}
           title={playingLinear ? '止める' : `0 から ${stageK} まで動かす`}>{playingLinear ? '❚❚' : '▶'}</button
         >
+        {#if detMarks.length > 0}
+          <!-- 途中で潰れる所の小さな印（LX2）: スライダーと同じ升に重ね、つまみの中心の位置（両端に、スライダーの外の余白 2px とつまみの半分の幅 8px を空ける）に置く。押せない -->
+          <span class="collapse-marks" aria-hidden="true">
+            {#each detMarks as c (c)}<span class="collapse-mark" style:left={`calc(10px + (100% - 20px) * ${c / (detKeys?.k ?? 1)})`}></span>{/each}
+          </span>
+        {/if}
         {#if canStage(stageNames)}
           <div class="stage-names" aria-label="段（写す順）">
             {#each stageTicks(stageK) as at (at)}
-              <span class="stage-tick" style:left={`calc(8px + ${at} * (100% - 16px))`}></span>
+              <span class="stage-tick" style:left={`calc(10px + (100% - 20px) * ${at})`}></span>
             {/each}
             {#each stageLabels(stageNames, stageK) as l, j (j)}
-              <span class="stage-name" style:left={`calc(8px + ${l.at} * (100% - 16px))`}>{l.name}</span>
+              <span class="stage-name" style:left={`calc(10px + (100% - 20px) * ${l.at})`}>{l.name}</span>
             {/each}
           </div>
         {/if}
       </div>
+      {#if detKeys && item.linearDet}
+        <!-- 行列式（文書 14 の LX2）: 今の s の det K(s)（面積の倍率・裏返し・潰れている）は 1 行に収め、文の長さが変わっても下の行を動かさない。
+             途中で潰れる所の文は、行列と動かし方で決まる（s を動かしても出入りしない） -->
+        {@const collapseText = linearCollapseText(detKeys, item.linearDet.collapse)}
+        {@const nowText = linearLine(detKeys, item.linear?.morph ?? detKeys.k, item.linearDet.collapse, item.linearDet.final)}
+        <div class="integral-value linear-det">
+          <span class="linear-det-now" title={nowText}>{nowText}</span>
+          {#if collapseText}<span class="sweep-hint">{collapseText}</span>{/if}
+        </div>
+      {/if}
     {/if}
     {#if onIterateT && item.iterateState && iterateMotion}
       <!-- 点の群を動かす見せ方の回数 t（文書 3 の F5）: 0〜N。動かしても計算し直さない（材質の uniform だけ）。知らせは操作の列の下 -->
@@ -4451,7 +4471,41 @@
     top: 0;
     width: 1px;
     height: 6px;
+    /* 線の中心を境の位置に（潰れる所の印 .collapse-mark と同じ物差し） */
+    margin-left: -0.5px;
     background: var(--muted);
+  }
+  /* 線形写像の行の行列式（文書 14 の LX2）: 動く 1 行は折り返さない（長さが変わっても高さを変えない）。潰れる所の印はスライダーの升に重ねる */
+  .linear-det {
+    display: flex;
+    flex-direction: column;
+  }
+  .linear-det-now {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 印は升の外（絶対位置）に置く: 升を取ると、スライダーが次の升へ押し出される。絶対位置でも grid-column・grid-row でスライダーの升に合わせられる */
+  .integral-sweep:has(> .collapse-marks) {
+    position: relative;
+  }
+  .collapse-marks {
+    position: absolute;
+    inset: 0;
+    /* 絶対位置の子は、終わりの線を書かないと升の終わりでなく箱の端まで広がる */
+    grid-column: 2 / 3;
+    grid-row: 1 / 2;
+    pointer-events: none;
+  }
+  .collapse-mark {
+    position: absolute;
+    bottom: 0;
+    width: 2px;
+    height: 6px;
+    margin-left: -1px;
+    border-radius: 1px;
+    background: #c74440;
   }
   /* 線形写像の行の部品のチェック（文書 14 の LX1）: 横に並べる */
   .linear-parts {

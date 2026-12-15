@@ -356,6 +356,8 @@ export function linearTexts(texts: string[]): string[] {
 export const LINEAR_OPTIONAL: readonly { label: string; bits: number }[] = [
   { label: '固有ベクトル', bits: 1 << ROLE.eigen },
   { label: '特異値の軸（楕円の軸）', bits: 1 << ROLE.singular },
+  // 向きの分かる図形（LX2・D4。裏返ると鏡文字になる）
+  { label: 'F の字（向き）', bits: 1 << ROLE.mark },
 ]
 
 /** 既定で出さない役のビット */

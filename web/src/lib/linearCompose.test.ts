@@ -1,6 +1,7 @@
 // linearCompose.ts のテスト（文書 14 の LX7: 段のある移行の再生・段の名前・段をまたぐ鍵）。実行: npm test
 import { canStage, MAX_STAGES, stageLabels, stagePlayAt, stagePlayLength, stagePlayTime, stagedOn, stagedRankDrop, stageTicks } from './linearCompose.ts'
 import { applyKey, det3, keyAt, linearPathReason, linearPathText, type Keys } from './linearKeys.ts'
+import { collapseMarks, linearDetValue, linearLine } from './linearText.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -102,6 +103,19 @@ near('det K(1.5)', det3(keyAt(AB, 1.5)), 1)
 check('潰す因子を含む積', stagedRankDrop({ n: 2, k: 2, m: Float64Array.from([...key2(0, -1, 1, 0), ...key2(-2, 1, -4, 2)]) }), true)
 check('潰さない積', stagedRankDrop(AB), false)
 check('1 段は部品で決まる', stagedRankDrop({ n: 2, k: 1, m: Float64Array.from(key2(1, 2, 2, 4)) }), false)
+
+// ---- 行列式の動く 1 行と潰れる所（LX2）は、段の s（0〜k）のまま ----
+{
+  check('段のある文の行列式の値', linearDetValue(['', 'det(AB) = det A · det B = (−1) × 2 = −2 · 裏返す（裏返る前に 1 度潰れる） · 階数 2']), '= −2')
+  check('段のある文の ≈ 0', linearDetValue(['', 'det(AB) = det A · det B = 1.5 × 0 ≈ 0（丸め誤差の見積もり 1×10⁻¹⁶ より小さく…）']), '≈ 0')
+  check('1 段の文は今まで', linearDetValue(['', 'det (AB) = 6 · 階数 2']), '= 6')
+  // B = 鏡映（s = 0.5 で潰れる）、A = diag(1, −2)（2 段目の s = 1 + 1/3 で潰れる）。AB = (0 1; −2 0)
+  const keys: Keys = { n: 2, k: 2, m: Float64Array.from([...key2(0, 1, 1, 0), ...key2(0, 1, -2, 0)]) }
+  check('段の中の印', collapseMarks(keys, [0.5, 1 + 1 / 3]), [0.5, 1 + 1 / 3])
+  check('1 段目の途中で潰れる', linearLine(keys, 0.5, []), 's = 0.50: 潰れている（面積 0）')
+  check('段の境（B だけ写した）', linearLine(keys, 1, []), 's = 1.00: det = −1（面積 1 倍・裏返し）')
+  check('最後は止まった文の値', linearLine(keys, 2, [], '= 2'), 's = 2.00: det = 2（面積 2 倍）')
+}
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('linearCompose.ts: すべて成功')
