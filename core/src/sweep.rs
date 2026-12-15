@@ -33,6 +33,18 @@ pub(crate) fn minimum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: 
             return Extremum { expr: min2(x.expr, y.expr), exact: x.exact && y.exact };
         }
     }
+    // max の中の a を含まない項は外へ出せる: $\min_a \max(c, h) = \max(c, \min_a h)$（∃ の中身の「かつ」の、a を含まない条件。文書 13 の RL3）
+    if matches!(e, Expr::Call(Func::Max, _)) {
+        let mut leaves = Vec::new();
+        max_leaves(e, &mut leaves);
+        let (with, free): (Vec<&Expr>, Vec<&Expr>) = leaves.into_iter().partition(|x| x.uses_var(var));
+        if !free.is_empty() {
+            let inner = with.into_iter().cloned().reduce(max2).unwrap_or(Expr::Num(f64::NEG_INFINITY));
+            let m = minimum(&inner, var, range, n, params);
+            let outer = free.into_iter().cloned().reduce(max2).unwrap_or(Expr::Num(f64::NEG_INFINITY));
+            return Extremum { expr: max2(outer, m.expr), exact: m.exact };
+        }
+    }
     if let Some(expr) = polynomial(e, var, range, params) {
         return Extremum { expr, exact: true };
     }
@@ -61,6 +73,14 @@ fn min2(x: Expr, y: Expr) -> Expr {
 
 fn max2(x: Expr, y: Expr) -> Expr {
     Expr::Call(Func::Max, vec![x, y])
+}
+
+/// 入れ子の max（2 つの引数）を平らにした項の並び
+fn max_leaves<'a>(e: &'a Expr, out: &mut Vec<&'a Expr>) {
+    match e {
+        Expr::Call(Func::Max, args) if args.len() == 2 => args.iter().for_each(|a| max_leaves(a, out)),
+        _ => out.push(e),
+    }
 }
 
 /// t を [lo, hi] に収める。t が NaN（0/0）なら hi

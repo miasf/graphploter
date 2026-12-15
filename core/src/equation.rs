@@ -968,6 +968,10 @@ fn logic_outside_integrals(source: &str) -> bool {
     while i < chars.len() {
         if chars[i] == '@' {
             let name: String = chars[i + 1..].iter().take_while(|c| c.is_ascii_alphanumeric() || **c == '_').collect();
+            // ∃・∀ は論理式の記号（条件の途中・入れ子も。行の先頭で RL0 の道が受けないものもここへ来る。文書 13 の RL3）
+            if matches!(name.as_str(), "exists" | "forall") {
+                return true;
+            }
             let mut open = i + 1 + name.chars().count();
             // LaTeX から変えた式は `@locus (…)` と空白を挟む
             while chars.get(open).is_some_and(|c| c.is_whitespace()) {
@@ -1957,7 +1961,7 @@ fn compile_logic(source: &str, params: &Params, space: &Space) -> Result<Plot, S
         return Ok(Plot::Multi(Vec::new()));
     }
     let formula = crate::parser::parse_formula(source, &names).map_err(|e| e.to_string())?;
-    if let Some(plot) = constant_membership(&formula, params) {
+    if let Some(plot) = constant_membership(&formula, params, space) {
         return plot;
     }
     compile_formula(&formula, params, space)
@@ -1996,7 +2000,7 @@ fn relation_definition_line(source: &str, params: &Params, space: &Space) -> Opt
 
 /// 座標を使わない点の所属の行 `A ∈ C`・`(1, 0) ∈ C`・`A ∉ C`（A は点の定義。2026-12-09 の AB2c の Q7・Q10）:
 /// 成り立つかを説明に出し、図形は描かない（点 A・図形 C はそれぞれの行が描く）。当てはまらなければ None
-fn constant_membership(f: &crate::parser::Formula, params: &Params) -> Option<Result<Plot, String>> {
+fn constant_membership(f: &crate::parser::Formula, params: &Params, space: &Space) -> Option<Result<Plot, String>> {
     use crate::logic::Op;
     use crate::parser::Formula;
     let (p, set, negated) = match f {
@@ -2020,6 +2024,8 @@ fn constant_membership(f: &crate::parser::Formula, params: &Params) -> Option<Re
     let lookup = crate::expand::set_def;
     let truth = (|| -> Result<Option<bool>, String> {
         let cond = crate::logic::member(&point, set, &lookup)?;
+        // 集合の条件の中の ∃・∀（文書 13 の RL3）
+        let cond = eliminate_quantifiers(&cond, params, space)?;
         let clauses = crate::logic::clauses(&cond, &[], &lookup)?;
         let mut any = false;
         for clause in clauses {
@@ -2238,6 +2244,27 @@ fn uses_vertical(e: &Expr, params: &Params, space: &Space) -> bool {
     shown_program(e, params, space).map_or(true, |p| p.uses_var_index(2))
 }
 
+/// ∃・∀ を消す設定（文書 13 の RL3）: 等分の数は「範囲で重ねる枚数」、範囲の無い ∃・∀ は表示範囲の横と縦（3D は 3 つ）の広いほうで探す（D10）
+fn quant_options(space: &Space) -> crate::logic::QuantOptions {
+    let b = crate::expand::view_box();
+    let k = if flat_view() { 2 } else { 3 };
+    let view = (0..k)
+        .map(|i| (b[2 * i], b[2 * i + 1]))
+        .filter(|(lo, hi)| lo.is_finite() && hi.is_finite() && hi > lo)
+        .max_by(|p, q| (p.1 - p.0).total_cmp(&(q.1 - q.0)))
+        .unwrap_or((-10.0, 10.0));
+    crate::logic::QuantOptions { samples: space.samples, view, coords: space.shown().to_vec() }
+}
+
+/// 論理式の中の ∃・∀ を消し（[`crate::logic::eliminate`]）、近似の注記を説明に足す
+fn eliminate_quantifiers(f: &crate::parser::Formula, params: &Params, space: &Space) -> Result<crate::parser::Formula, String> {
+    let (f, notes) = crate::logic::eliminate(f, params, &quant_options(space), &crate::expand::set_def)?;
+    for n in notes {
+        crate::expand::add_note(&n);
+    }
+    Ok(f)
+}
+
 /// 論理式・集合を描く（[`compile_logic`] の本体）
 fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Space) -> Result<Plot, String> {
     use crate::logic::Op;
@@ -2245,6 +2272,8 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     let lookup = crate::expand::set_def;
     // ⋃・⋂ の各項にも、通常の集合と同じ次元の扱いを適用する。
     let formula = crate::expand::expand_big(formula, params)?;
+    // 条件の途中・集合の中・入れ子の ∃・∀ を、代入・中間値の定理・等分点の最小と最大で消す（文書 13 の RL3）
+    let formula = eliminate_quantifiers(&formula, params, space)?;
     // 点の列・媒介変数 1 つの曲線（像集合）の閉包（文書 11 の PT3）: 集積点・開いた端に加わる点・線分を足す
     if let Some(plot) = image_closure(&formula, params, space)? {
         return Ok(plot);
@@ -3227,6 +3256,9 @@ pub fn rename_kind(kind: &str, space: &Space) -> String {
 /// - ∃ で、中身が「座標 = a の式」で表示中の座標が全部決まる: a を媒介変数にした曲線
 /// - 中身が不等式だけ: ∃ は $\min_a G(\mathbf p, a) \le 0$、∀ は $\max_a G(\mathbf p, a) \le 0$（[`quantified_region`]。a について 2 次以下なら正確）
 /// - 範囲が 1 点 [c, c] なら a = c を入れた式。範囲が空（lo > hi）なら ∃ は空集合（図形なし）、∀ は全体
+///
+/// 範囲の無い ∃・∀・端が無限の範囲・中身に入れ子の ∃・∀ があるもの・かたまりがこの道で描けない形（[`rl0_shape`]）は None を返し、
+/// 論理式の道（[`compile_logic`] の [`crate::logic::eliminate`]）で消す（文書 13 の RL3）
 fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     let src = source.trim_start();
     let (exists, rest) = if let Some(r) = src.strip_prefix("@exists") {
@@ -3251,17 +3283,15 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     });
     let Some((close, _)) = close else { return Err(format!("{sym} の括弧が閉じていません")) };
     let head = parse_at(&format!("({})", &inner[..close]), 0, params)?;
+    // 範囲の無い ∃・∀（a ∈ ℝ）は論理式の道で
+    if matches!(head, Expr::Var(_)) {
+        return Ok(None);
+    }
     let Expr::Tuple(h) = head else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
     let [Expr::Var(var), lo, hi] = h.as_slice() else { return Err(format!("{sym} の範囲を書いてください（{sym}a ∈ [0, 1], …）")) };
-    let value = |e: &Expr| -> Result<f64, String> {
-        crate::expand::numbers(std::slice::from_ref(e), params)
-            .map(|v| v[0])
-            .ok_or_else(|| format!("{sym} の範囲は、数とパラメータで書いてください"))
-    };
-    let (lo, hi) = (value(lo)?, value(hi)?);
-    if !(lo.is_finite() && hi.is_finite()) {
-        return Err(format!("{sym} の範囲の端は、有限の数にしてください"));
-    }
+    let value = |e: &Expr| crate::expand::numbers(std::slice::from_ref(e), params).map(|v| v[0]);
+    // 端が無限（[0, ∞)）・数で書けていない端は、論理式の道で（無限は表示範囲で探す。書けていなければ、そちらで誤り）
+    let (Some(lo), Some(hi)) = (value(lo), value(hi)) else { return Ok(None) };
     let body = inner[close + 1..].trim_start().trim_start_matches(',').trim();
     if body.is_empty() {
         return Err(format!("{sym} の後に、条件を書いてください"));
@@ -3292,14 +3322,21 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
         crate::expand::add_note(&format!("{sym}{var} の範囲が空なので全体"));
         return compile_chains(vec![whole_chain(space)], &ps, space).map(Some);
     }
+    // 入れ子の ∃・∀ は、論理式の道で内側から消す（文書 13 の RL3）
+    if body.contains("@exists") || body.contains("@forall") {
+        return Ok(None);
+    }
     let q = Quantifier { exists, sym, var: var.as_str(), lo, hi };
     // 中身に論理の記号（∧・∨・¬・∈ など）があれば論理式として読み、選言標準形のかたまりごとに描く（文書 13 の RL0。#145）。
     // 作用域は行の終わりまで（中身全体）。論理式の道（compile_logic）へ行く前にここで受けるので、∧・∨ は作用域の中で閉じる
     if logic {
-        return quantified_formula(body, &q, &ps, space).map(Some);
+        return quantified_formula(body, &q, &ps, space);
     }
     // 関係の連鎖（コンマで並べた連立）だけの中身は、今までの道（かたまり 1 つ）
     let chains = parse_expanded(body, &ps)?;
+    if !rl0_shape(&chains, exists, var, space) {
+        return Ok(None);
+    }
     match quantified_block(chains, &q, &ps, space)? {
         QuantBlock::Plot(p) => Ok(Some(p)),
         QuantBlock::Region { g, strict } => quantified_region(vec![(g, strict)], &q, &ps, space).map(Some),
@@ -3327,20 +3364,26 @@ enum QuantBlock {
 /// - ∃ は「または」に分配する（$\exists a\,(P \lor Q) = \exists a\,P \lor \exists a\,Q$）: 等式のあるかたまりは今の道で 1 つずつ描いて重ね、
 ///   不等式だけのかたまりは $\min_c g_c$ にまとめてから等分点の $\min$ にする
 /// - ∀ は分配できないので、不等式だけのかたまりを $G(\mathbf p, a) = \min_c g_c$ にまとめてから、等分点の $\max$ を 1 本の $\le 0$ にする
-fn quantified_formula(body: &str, q: &Quantifier, ps: &Params, space: &Space) -> Result<Plot, String> {
+///
+/// この道で描けない形のかたまり（≠・[`rl0_shape`] でないもの）が 1 つでもあれば、何も描かずに None（論理式の道で消す。文書 13 の RL3）
+fn quantified_formula(body: &str, q: &Quantifier, ps: &Params, space: &Space) -> Result<Option<Plot>, String> {
     use crate::logic::Op;
-    let (sym, var) = (q.sym, q.var);
+    let var = q.var;
     let names = crate::expand::names();
     let formula = crate::parser::parse_formula(body, &names).map_err(|e| e.to_string())?;
     let formula = crate::expand::expand_big(&formula, ps)?;
+    // ∃・∀ を含む名前の集合を使う中身も、論理式の道で（文書 13 の RL3）
+    if crate::logic::has_quantifier(&formula, &crate::expand::set_def) {
+        return Ok(None);
+    }
     let shown: Vec<String> = space.shown().to_vec();
     let clauses = crate::logic::clauses(&formula, &shown, &crate::expand::set_def)?;
     if clauses.is_empty() {
         crate::expand::add_note("空集合");
-        return Ok(Plot::Multi(Vec::new()));
+        return Ok(Some(Plot::Multi(Vec::new())));
     }
-    let mut plots = Vec::new();
-    let mut regions = Vec::new();
+    // 先に全部のかたまりの形を確かめる（描き始めてから論理式の道へ移ると、範囲で重ねる文字の範囲などが残るため）
+    let mut blocks = Vec::with_capacity(clauses.len());
     for clause in clauses {
         let mut chains = Vec::with_capacity(clause.len());
         for l in clause {
@@ -3348,10 +3391,18 @@ fn quantified_formula(body: &str, q: &Quantifier, ps: &Params, space: &Space) ->
                 Op::Lt => Rel::Lt,
                 Op::Le => Rel::Le,
                 Op::Eq => Rel::Eq,
-                Op::Ne => return Err(format!("{sym}{var} の作用域の中の ≠ は、まだ描けません")),
+                Op::Ne => return Ok(None),
             };
             chains.push(crate::parser::Chain { exprs: vec![crate::expand::expand(&l.l, ps)?, crate::expand::expand(&l.r, ps)?], rels: vec![rel], pos: vec![0, 0] });
         }
+        if !rl0_shape(&chains, q.exists, var, space) {
+            return Ok(None);
+        }
+        blocks.push(chains);
+    }
+    let mut plots = Vec::new();
+    let mut regions = Vec::new();
+    for chains in blocks {
         if chains.is_empty() {
             // 条件の無いかたまり（真）は全体
             regions.push((whole(space), false));
@@ -3365,7 +3416,37 @@ fn quantified_formula(body: &str, q: &Quantifier, ps: &Params, space: &Space) ->
     if !regions.is_empty() {
         plots.push(quantified_region(regions, q, ps, space)?);
     }
-    Ok(if plots.len() == 1 { plots.pop().unwrap_or(Plot::Multi(Vec::new())) } else { Plot::Multi(plots) })
+    Ok(Some(if plots.len() == 1 { plots.pop().unwrap_or(Plot::Multi(Vec::new())) } else { Plot::Multi(plots) }))
+}
+
+/// 量化の中身のかたまり（式は展開済み）が、行の先頭の道（[`quantified_block`]）で描ける形か。
+/// 不等式だけ・∃ で「座標 = a の式」で表示中の座標が全部決まる連立・∃ で等式 1 本と a を含まない不等式。
+/// 描けない形は、論理式の道で代入などで消す（文書 13 の RL3。この道では誤りだったもの）
+fn rl0_shape(chains: &[crate::parser::Chain], exists: bool, var: &str, space: &Space) -> bool {
+    let rels: Vec<(&Expr, Rel, &Expr)> = chains.iter().flat_map(|c| (0..c.rels.len()).map(move |k| (&c.exprs[k], c.rels[k], &c.exprs[k + 1]))).collect();
+    let eqs: Vec<&(&Expr, Rel, &Expr)> = rels.iter().filter(|r| r.1 == Rel::Eq).collect();
+    if rels.is_empty() || eqs.is_empty() {
+        return true;
+    }
+    if !exists {
+        return false;
+    }
+    let mut seen = vec![false; space.dims];
+    let all_coord = eqs.len() == rels.len()
+        && eqs.iter().all(|(l, _, r)| match l {
+            Expr::Var(c) => match coord_index(c) {
+                Some(k) if k < space.dims && !r.uses_var(c) && !seen[k] => {
+                    seen[k] = true;
+                    true
+                }
+                _ => false,
+            },
+            _ => false,
+        });
+    if all_coord && space.shown().iter().all(|c| coord_index(c).is_some_and(|k| k < seen.len() && seen[k])) {
+        return true;
+    }
+    eqs.len() == 1 && rels.iter().filter(|r| r.1 != Rel::Eq).all(|(l, _, r)| !l.uses_var(var) && !r.uses_var(var))
 }
 
 /// 全体（どこでも成り立つ条件）の左辺: 座標を形の上だけ含めた x − x − 1（どこでも −1。≤ 0 で全体）
@@ -6208,14 +6289,12 @@ mod tests {
         // 対応外の組み合わせは、作用域と制約が分かる誤り
         let e = kind("@forall(a,0,1) x = a ∨ y > 0");
         assert!(e.contains("∀a の作用域の中の等式"), "{e}");
-        let e = kind("@exists(a,0,1) x = a ∧ y^2 = a");
-        assert!(e.contains("∃a の中身（「または」で分けた各かたまり）"), "{e}");
         let e = kind("@exists(a,0,1) x ≠ a ∧ y > 0");
         assert!(e.contains("∃a の作用域の中の ≠"), "{e}");
-        let e = kind("@exists(a,0,1) x = a ∧ @exists(b,0,1) y = b");
-        assert!(e.contains("行の先頭にだけ") && e.contains("入れ子"), "{e}");
-        let e = kind("x > 0 ∧ @exists(a,0,1) y = a");
-        assert!(e.contains("行の先頭にだけ"), "{e}");
+        // この道で描けない形・入れ子・条件の途中の ∃ は、論理式の道で消す（文書 13 の RL3。前は誤り）
+        for src in ["@exists(a,0,1) x = a ∧ y^2 = a", "@exists(a,0,1) x = a ∧ @exists(b,0,1) y = b", "x > 0 ∧ @exists(a,0,1) y = a"] {
+            assert!(!kind(src).starts_with("error"), "{src}: {}", kind(src));
+        }
     }
 
     #[test]

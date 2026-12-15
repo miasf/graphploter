@@ -78,6 +78,111 @@ pub fn roots(g: &Expr, v: &str, names: &[&str], params: &Params) -> Option<Vec<E
     Some(out)
 }
 
+/// 解と、その解が本物になる条件（[`isolate`]）。条件 `(e, 厳密)` は e ≥ 0（厳密なら e > 0）
+#[derive(Debug, Clone)]
+pub struct Root {
+    pub value: Expr,
+    pub conds: Vec<(Expr, bool)>,
+}
+
+/// u = rhs を v について孤立法で解いた解の並び（v が 1 か所にしか出てこないとき）。[`roots`] と違って余分な解を含まない:
+/// √・絶対値・偶数乗・指数を外すときに、解が本物になる条件（√w = r なら r ≥ 0 など）を付ける（文書 13 の RL3。否定の下でも、
+/// 解が無い所を NaN でなく条件の偽で表す）。解が無限にある関数（三角関数など）は解かない。解けなければ None
+pub fn isolate(u: &Expr, rhs: Expr, v: &str) -> Option<Vec<Root>> {
+    let mut out = Vec::new();
+    isolate_into(u, rhs, v, Vec::new(), &mut out)?;
+    Some(out)
+}
+
+fn isolate_into(u: &Expr, rhs: Expr, v: &str, conds: Vec<(Expr, bool)>, out: &mut Vec<Root>) -> Option<()> {
+    let neg = |e: Expr| Expr::Neg(Box::new(e));
+    let pow = |b: Expr, k: f64| Expr::Bin(BinOp::Pow, Box::new(b), Box::new(Expr::Num(k)));
+    let and = |e: &Expr, strict: bool| {
+        let mut c = conds.clone();
+        c.push((e.clone(), strict));
+        c
+    };
+    if matches!(u, Expr::Var(n) if n == v) {
+        out.push(Root { value: rhs, conds });
+        return Some(());
+    }
+    match u {
+        Expr::Bin(BinOp::Add | BinOp::Sub, ..) | Expr::Neg(_) => {
+            let mut terms = Vec::new();
+            add_terms(u, 1.0, &mut terms);
+            let with: Vec<&(f64, Expr)> = terms.iter().filter(|t| t.1.uses_var(v)).collect();
+            if with.len() != 1 {
+                return None;
+            }
+            let (sigma, w) = with[0].clone();
+            let mut rest = rhs;
+            for (s, t) in terms.iter().filter(|t| !t.1.uses_var(v)) {
+                rest = if *s > 0.0 { sub(rest, t.clone()) } else { add(rest, t.clone()) };
+            }
+            isolate_into(&w, if sigma > 0.0 { rest } else { neg(rest) }, v, conds, out)
+        }
+        Expr::Bin(BinOp::Mul, a, b) if !a.uses_var(v) => isolate_into(b, div(rhs, (**a).clone()), v, conds, out),
+        Expr::Bin(BinOp::Mul, a, b) if !b.uses_var(v) => isolate_into(a, div(rhs, (**b).clone()), v, conds, out),
+        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(v) => isolate_into(a, mul(rhs, (**b).clone()), v, conds, out),
+        Expr::Bin(BinOp::Div, a, b) if !a.uses_var(v) => isolate_into(b, div((**a).clone(), rhs), v, conds, out),
+        // √w = r: w = r²（r ≥ 0）
+        Expr::Call(Func::Sqrt, args) if args.len() == 1 => {
+            let c = and(&rhs, false);
+            isolate_into(&args[0], mul(rhs.clone(), rhs), v, c, out)
+        }
+        // |w| = r: w = ±r（r ≥ 0）
+        Expr::Call(Func::Abs, args) if args.len() == 1 => {
+            let c = and(&rhs, false);
+            isolate_into(&args[0], rhs.clone(), v, c.clone(), out)?;
+            isolate_into(&args[0], neg(rhs), v, c, out)
+        }
+        // eʷ = r: w = ln r（r > 0）
+        Expr::Call(Func::Exp, args) if args.len() == 1 => {
+            let c = and(&rhs, true);
+            isolate_into(&args[0], Expr::Call(Func::Ln, vec![rhs]), v, c, out)
+        }
+        Expr::Call(Func::Ln, args) if args.len() == 1 => isolate_into(&args[0], Expr::Call(Func::Exp, vec![rhs]), v, conds, out),
+        // 実数の奇数乗根 surd(w, n) = r: w = rⁿ
+        Expr::Call(Func::Surd, args) if args.len() == 2 && number(&args[1]).is_some_and(|n| crate::functions::real_surd(1.0, n).is_some()) => {
+            isolate_into(&args[0], Expr::Bin(BinOp::Pow, Box::new(rhs), Box::new(args[1].clone())), v, conds, out)
+        }
+        Expr::Bin(BinOp::Pow, w, e) if !e.uses_var(v) => {
+            let k = number(e)?;
+            if k == 0.0 {
+                return None;
+            }
+            if k.fract() == 0.0 && k.rem_euclid(2.0) == 1.0 {
+                // 奇数乗: 実数の k 乗根（符号を保つ）sign(r) |r|^(1/k)
+                let root = mul(Expr::Call(Func::Sign, vec![rhs.clone()]), pow(Expr::Call(Func::Abs, vec![rhs]), 1.0 / k));
+                isolate_into(w, root, v, conds, out)
+            } else if k.fract() == 0.0 {
+                // 偶数乗: w = ±r^(1/k)（r ≥ 0）
+                let c = and(&rhs, false);
+                let r = if k == 2.0 { Expr::Call(Func::Sqrt, vec![rhs]) } else { pow(rhs, 1.0 / k) };
+                isolate_into(w, r.clone(), v, c.clone(), out)?;
+                isolate_into(w, neg(r), v, c, out)
+            } else {
+                // 整数でない k: 実数の wᵏ は w ≥ 0 だけで、値も 0 以上。w = r^(1/k)（r ≥ 0）
+                let c = and(&rhs, false);
+                isolate_into(w, pow(rhs, 1.0 / k), v, c, out)
+            }
+        }
+        // 正の定数の累乗 cʷ = r: w = ln r / ln c（r > 0）
+        Expr::Bin(BinOp::Pow, c, w) if !c.uses_var(v) => {
+            let base = match &**c {
+                Expr::Const(crate::parser::Constant::E) => std::f64::consts::E,
+                other => number(other)?,
+            };
+            if !(base > 0.0 && base != 1.0) {
+                return None;
+            }
+            let cc = and(&rhs, true);
+            isolate_into(w, div(Expr::Call(Func::Ln, vec![rhs]), Expr::Num(base.ln())), v, cc, out)
+        }
+        _ => None,
+    }
+}
+
 /// 和・差を (符号, 項) に分ける
 fn add_terms(e: &Expr, sign: f64, out: &mut Vec<(f64, Expr)>) {
     match e {

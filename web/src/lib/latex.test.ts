@@ -1442,6 +1442,16 @@ for (const bad of ['\\exists a,x=a', '\\exists a\\in[0,1]x=a', '\\exists a\\in[0
   check(`#145 誤り ${bad}`, message.startsWith('∃ の'), true)
 }
 
+// ∃・∀ を条件の中で（文書 13 の RL3）: 集合の中・条件の途中・入れ子・否定の下・範囲の無い ∃a∈ℝ
+check('RL3 集合の中', quant('\\{(x,y)\\mid\\exists t\\in[0,1],x=t\\land y=t^2\\}'), '⦃(x,y)∣@exists(t,0,1)x=t∧y=t^(2)⦄')
+check('RL3 条件の途中', quant('x>0\\land(\\exists a\\in[0,1],y<ax)'), 'x>0∧(@exists(a,0,1)y<ax)')
+check('RL3 入れ子', quant('\\exists a\\in[0,1],\\exists b\\in[0,1],x=a\\land y=b'), '@exists(a,0,1)@exists(b,0,1)x=a∧y=b')
+check('RL3 否定の下', quant('\\neg\\exists a\\in[0,1],x=a'), '¬@exists(a,0,1)x=a')
+check('RL3 範囲の無い ∃', quant('\\exists a\\in\\mathbb R,y=a^2+x'), '@exists(a)y=a^(2)+x')
+check('RL3 範囲の無い ∃（波括弧）', quant('\\exists q\\in\\mathbb{R},(x,q)\\in F\\land(q,y)\\in G'), '@exists(q)(x,q)∈F∧(q,y)∈G')
+check('RL3 範囲の無い名前の並び', quant('\\forall a,b\\in\\mathbb R,x\\ge a'), '@forall(a)@forall(b)x>=a')
+check('RL3 半分の無限', quant('\\exists a\\in[0,\\infty),y=a'), '@exists(a,0,∞)y=a')
+
 // 文書 15 の PI5（D26）: Desmos の波括弧 `\{条件\}` を `, 条件` に読み替える
 check('D26 範囲の波括弧', latexToText(String.raw`y=x^2\{0<x\le1\}`), 'y=x^(2), 0<x<=1')
 check('D26 left-right つきの波括弧', latexToText(String.raw`y=x^2\left\{0<x\le1\right\}`), 'y=x^(2), 0<x<=1')
