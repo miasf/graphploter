@@ -3,15 +3,21 @@
 //! … は「書いた項から規則を読み取り、明示の式に書き直す」略記。読み取りは式の形だけで決まるので、式を読んだ直後
 //! （`parser::parse_with`・`parse_system_with` の最後）の [`resolve`] 1 か所にまとめる。
 //!
-//! EL1（このファイルの今の中身）: … の読み分け（2.2）と読み方の文の器（[`take_readings`]）だけ。
-//! - リストの要素の … は今のまま（展開の段の `arithmetic_list` が等差に並べる。絵も文も変えない）
-//! - 項の並び（`1+2+…+n`）・入れ子（`√(2+√(2+…))`）は、種類の分かる「まだ読めません」の誤り（EL2・EL3 で読む）
-//! - 引数・組の並び（`f(x₁, …, xₙ)`）・行列の中は誤り（D3）。読み分けられないものは「くり返す形を 2 回以上」
+//! - EL1: … の読み分け（2.2）と読み方の文の器（[`take_readings`]）。引数・組の並び（`f(x₁, …, xₙ)`）・行列の中は誤り（D3）。
+//!   読み分けられないものは「くり返す形を 2 回以上」。入れ子（`√(2+√(2+…))`）は EL3 まで「まだ読めません」
+//! - EL2: 項の並び（2.3）。和・積の鎖の書いた項を型（数の所を窓にした形）にそろえ、窓ごとの数の並びに族（[`fit`]）を当てて、
+//!   一般項の式を作り、Σ・Π（`Expr::Binder`）に書き直す。リストの要素は展開の段が値を決めてから [`list_items`] で並べる
+//!   （スライダーの値を使うので）。終わりの無いリストを 1 行に書いたら点 (k, a_k)（D10。[`infinite_list`]）
 //!
-//! 読み方の文（「$a_k = \frac{1}{2^k}$（$k = 0, 1, 2, \dots$）」）は、読み取りに成功したとき [`record`] で残し、
+//! 読み方の文（「$a_k = \frac{1}{2^k}$（$k = 0, 1, 2, \ldots$）」）は、読み取りに成功したとき [`record`] で残し、
 //! 描く側（`lib.rs` の `plot`）が行を作った後に [`take_readings`] で取り出して `MeshResult::ellipsis_reading` にする。
+//! 推定の誤りは値がそれらしく見えて気づきにくいので、確かめの項の無い候補は使わず（D4）、決まらなければ推定しない（D6）。
+
+mod fit;
+mod show;
 
 use crate::parser::{BinOp, Expr};
+use fit::{Family, Index, Signs, Q};
 use std::cell::RefCell;
 
 /// … の種類（2.1・2.2）
@@ -83,8 +89,6 @@ pub struct Refusal {
 /// 循環小数（`0.333…`・`0.\overline{142857}`。EL7）は字句の段で分数にする
 pub(crate) mod decimal;
 
-const TERMS_NOT_YET: &str = "和の項の並び（1 + 2 + ⋯ + n）の … はまだ読めません（Σ で書いてください）";
-const PRODUCT_NOT_YET: &str = "積の項の並び（1 · 2 · 3 ⋯ n）の … はまだ読めません（Π で書いてください）";
 const NEST_NOT_YET: &str = "入れ子（√(2 + √(2 + ⋯)) など）の … はまだ読めません（漸化式の行と lim で書いてください）";
 const ARGUMENTS: &str = "引数の並びの … は使えません（f(x₁, x₂, x₃) や組 (x₁, x₂, x₃) は、項を全部書いてください）";
 const MATRIX: &str = "行列の中の … は使えません（成分を全部書いてください）";
@@ -92,7 +96,8 @@ const UNREADABLE: &str = "… の前に、くり返す形を 2 回以上書い�
 const CROWDED: &str = "1 つの並びの中の … は 1 つにしてください";
 
 /// … を含む式を、今の記法だけの式にする。… が無ければそのまま返す。
-/// EL1 ではリストの要素の … だけを通し（展開の段が等差に並べる）、ほかは種類の分かる誤りにする
+/// リストの要素の … は通し（展開の段が値を決めてから [`list_items`] で並べる）、項の並びは Σ・Π に書き直す（EL2）。
+/// 入れ子（EL3）などは種類の分かる誤りにする
 pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
     let mut found = Vec::new();
     collect(&e, &mut Vec::new(), &mut found);
@@ -106,11 +111,16 @@ pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
             return Err(Refusal { message: CROWDED.into(), at: k });
         }
     }
-    for (k, (kind, _)) in kinds.iter().enumerate() {
+    let mut roots: Vec<(*const Expr, usize)> = Vec::new();
+    for (k, (kind, root)) in kinds.iter().enumerate() {
         let message = match kind {
             Kind::List => continue,
-            Kind::Terms { product: false } => TERMS_NOT_YET,
-            Kind::Terms { product: true } => PRODUCT_NOT_YET,
+            Kind::Terms { .. } => {
+                if let Some(r) = root {
+                    roots.push((*r, k));
+                }
+                continue;
+            }
             Kind::Nest { .. } => NEST_NOT_YET,
             Kind::Arguments => ARGUMENTS,
             Kind::Matrix => MATRIX,
@@ -118,7 +128,1221 @@ pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
         };
         return Err(Refusal { message: message.into(), at: k });
     }
-    Ok(e)
+    if roots.is_empty() {
+        return Ok(e);
+    }
+    rewrite_chains(&e, &roots)
+}
+
+/// 項の並びの鎖（根の節の場所と、何番目の … か）を Σ・Π に書き直す。項の中の鎖（`1 + (1 + 2 + ⋯ + n) + ⋯`）を先に
+fn rewrite_chains(e: &Expr, roots: &[(*const Expr, usize)]) -> Result<Expr, Refusal> {
+    let failed: RefCell<Option<Refusal>> = RefCell::new(None);
+    let out = e.rewrite(&|node| {
+        let &(_, at) = roots.iter().find(|(r, _)| std::ptr::eq(*r, node))?;
+        if failed.borrow().is_some() {
+            return Some(node.clone());
+        }
+        match terms_chain(node, roots, at) {
+            Ok(x) => Some(x),
+            Err(r) => {
+                *failed.borrow_mut() = Some(r);
+                Some(node.clone())
+            }
+        }
+    });
+    match failed.into_inner() {
+        Some(r) => Err(r),
+        None => Ok(out),
+    }
+}
+
+// ---------------------------------------------------------------- 項の並び（2.3。EL2）
+
+/// 和の鎖の 1 項（符号つき）。積の鎖は符号がいつも +
+#[derive(Clone, Debug)]
+struct Item {
+    sign: i8,
+    expr: Expr,
+}
+
+/// 平らにした鎖（2.7 の下書きの `Chain`）
+#[derive(Clone, Debug)]
+struct Chain {
+    product: bool,
+    /// … の前の項
+    terms: Vec<Item>,
+    /// … の前の符号（D8 の確かめ。積は +）
+    dots_sign: i8,
+    /// 終わりの項
+    end: Option<Item>,
+    /// 終わりの項の後ろの項（Σ の外に足す・掛ける）
+    after: Vec<Item>,
+}
+
+/// 左結合の鎖の背骨（`1 − 2 + 3` は [(+, 1), (−, 2), (+, 3)]）。積の鎖の ÷ は (−, 割る数)。
+/// 分数の項（\frac{2}{1}）も ÷ の節なので、÷ は左に … があるとき（`(1·2·⋯·n)/2` の /2）と、左が積のとき（`1·2/3·4⋯` の /3。誤りにする）だけ鎖に数える
+fn spine(e: &Expr, product: bool, out: &mut Vec<(i8, *const Expr)>) {
+    match e {
+        Expr::Bin(op @ (BinOp::Add | BinOp::Sub), a, b) if !product => {
+            spine(a, product, out);
+            out.push((if *op == BinOp::Add { 1 } else { -1 }, &**b));
+        }
+        Expr::Bin(BinOp::Mul, a, b) if product => {
+            spine(a, product, out);
+            out.push((1, &**b));
+        }
+        Expr::Bin(BinOp::Div, a, b) if product && (count(a) > 0 || matches!(**a, Expr::Bin(BinOp::Mul, ..))) => {
+            spine(a, product, out);
+            out.push((-1, &**b));
+        }
+        _ => out.push((1, e)),
+    }
+}
+
+/// 鎖の根 `node` を Σ・Π に書き直す（`at` は何番目の … か）
+fn terms_chain(node: &Expr, roots: &[(*const Expr, usize)], at: usize) -> Result<Expr, Refusal> {
+    let refuse = |message: String| Refusal { message, at };
+    let product = matches!(node, Expr::Bin(BinOp::Mul | BinOp::Div, ..));
+    let mut raw = Vec::new();
+    spine(node, product, &mut raw);
+    let mut items = Vec::new();
+    let mut dots = None;
+    for (k, (sign, ptr)) in raw.into_iter().enumerate() {
+        // SAFETY: `spine` は `node` の中の節を指す（`node` はこの関数の間ずっと生きている）
+        let e: &Expr = unsafe { &*ptr };
+        if is_ellipsis(e) {
+            dots = Some((k, sign));
+            items.push(Item { sign, expr: e.clone() });
+            continue;
+        }
+        if product && sign < 0 && dots.is_none_or(|(d, _)| k <= d + 1) {
+            return Err(refuse("積の並びの中の ÷ は使えません（分数は \\frac{a}{b} で 1 つの項にしてください）".into()));
+        }
+        // 項の中の鎖を先に書き直す
+        let mut expr = rewrite_chains(e, roots)?;
+        let mut sign = sign;
+        while let (false, Expr::Neg(inner)) = (product, &expr) {
+            sign = -sign;
+            expr = (**inner).clone();
+        }
+        items.push(Item { sign, expr });
+    }
+    let Some((d, dots_sign)) = dots else { return Err(refuse(UNREADABLE.into())) };
+    let mut terms: Vec<Item> = items[..d].to_vec();
+    let mut end = items.get(d + 1).cloned();
+    let after = items.get(d + 2..).map(<[Item]>::to_vec).unwrap_or_default();
+    normalize_indices(&mut terms, &mut end);
+    let chain = Chain { product, terms, dots_sign, end, after };
+    let built = infer(&chain).map_err(refuse)?;
+    record(built.reading.clone());
+    let mut out = built.expr;
+    for it in &chain.after {
+        out = if product && it.sign < 0 {
+            Expr::Bin(BinOp::Div, Box::new(out), Box::new(it.expr.clone()))
+        } else if product {
+            Expr::Bin(BinOp::Mul, Box::new(out), Box::new(it.expr.clone()))
+        } else if it.sign < 0 {
+            Expr::Bin(BinOp::Sub, Box::new(out), Box::new(it.expr.clone()))
+        } else {
+            Expr::Bin(BinOp::Add, Box::new(out), Box::new(it.expr.clone()))
+        };
+    }
+    Ok(out)
+}
+
+/// 添字の書き方をそろえる: `a_1`（変数 a1）と `a_(n)`（添字の節）が並ぶなら、a1 を a_(1) にする（2.3 の 1）。
+/// 数列 a が定義されていれば、a1・a2 だけの並びも
+fn normalize_indices(terms: &mut [Item], end: &mut Option<Item>) {
+    let found: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    let seen = |e: &Expr| {
+        e.rewrite(&|n| {
+            if let Expr::Index { name, .. } = n {
+                let mut f = found.borrow_mut();
+                if !f.contains(name) {
+                    f.push(name.clone());
+                }
+            }
+            None
+        });
+    };
+    for t in terms.iter() {
+        seen(&t.expr);
+    }
+    if let Some(e) = end.as_ref() {
+        seen(&e.expr);
+    }
+    let names = found.into_inner();
+    let fix = |e: &Expr| {
+        e.rewrite(&|n| {
+            let Expr::Var(v) = n else { return None };
+            let (base, k) = split_digits(v)?;
+            (names.iter().any(|x| x == base) || crate::expand::seq_def(base).is_some())
+                .then(|| Expr::Index { name: base.to_string(), index: Box::new(Expr::Num(k as f64)) })
+        })
+    };
+    for t in terms.iter_mut() {
+        t.expr = fix(&t.expr);
+    }
+    if let Some(e) = end.as_mut() {
+        e.expr = fix(&e.expr);
+    }
+}
+
+/// 名前を文字と数字に分ける（a12 → (a, 12)）
+fn split_digits(name: &str) -> Option<(&str, i64)> {
+    let cut = name.find(|c: char| c.is_ascii_digit())?;
+    let (base, digits) = name.split_at(cut);
+    if base.is_empty() || !base.chars().all(char::is_alphabetic) || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    Some((base, digits.parse().ok()?))
+}
+
+/// 窓の値（数か、終わりの項でだけ許す式）
+#[derive(Clone, Debug)]
+enum Bind {
+    Num(f64),
+    Sym(Expr),
+}
+
+fn same_bind(a: &Bind, b: &Bind) -> bool {
+    match (a, b) {
+        (Bind::Num(x), Bind::Num(y)) => close(*x, *y),
+        (Bind::Sym(x), Bind::Sym(y)) => x == y,
+        _ => false,
+    }
+}
+
+fn close(x: f64, y: f64) -> bool {
+    x == y || (x - y).abs() <= 1e-12 * x.abs().max(y.abs())
+}
+
+/// 窓の名前（#w0, #w1, …）の番号
+fn window_id(name: &str) -> Option<usize> {
+    name.strip_prefix("#w")?.parse().ok()
+}
+
+fn as_window(e: &Expr) -> Option<usize> {
+    match e {
+        Expr::Var(n) => window_id(n),
+        _ => None,
+    }
+}
+
+fn has_window(e: &Expr) -> bool {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    vars.iter().any(|v| window_id(v).is_some())
+}
+
+/// 数だけの式の値（実数で有限なときだけ）
+fn const_value(e: &Expr) -> Option<f64> {
+    // 四則と整数のべきだけの式は、コンパイルせずに（項 20 個の読み取りを 1 ms 以内に）
+    fn quick(e: &Expr) -> Option<f64> {
+        match e {
+            Expr::Num(v) => Some(*v),
+            Expr::Neg(a) => quick(a).map(|v| -v),
+            Expr::Bin(op, a, b) => {
+                let (x, y) = (quick(a)?, quick(b)?);
+                match op {
+                    BinOp::Add => Some(x + y),
+                    BinOp::Sub => Some(x - y),
+                    BinOp::Mul => Some(x * y),
+                    BinOp::Div => Some(x / y),
+                    BinOp::Pow if y.fract() == 0.0 && y.abs() <= 64.0 => Some(x.powi(y as i32)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+    if let Some(v) = quick(e) {
+        return v.is_finite().then_some(v);
+    }
+    let prog = crate::eval::Program::compile(e, &[]).ok()?;
+    let mut out = [0.0];
+    prog.eval_batch_real(&[], &mut out);
+    out[0].is_finite().then_some(out[0])
+}
+
+/// 窓 i に、項の中の式 x を入れる（数の式なら値。`symbolic` なら文字の式も）
+fn bind(w: &mut [Option<Bind>], i: usize, x: &Expr, symbolic: bool) -> bool {
+    let b = if fit::is_constant(x) {
+        match const_value(x) {
+            Some(v) => Bind::Num(v),
+            None => return false,
+        }
+    } else if symbolic {
+        Bind::Sym(x.clone())
+    } else {
+        return false;
+    };
+    match &w[i] {
+        None => {
+            w[i] = Some(b);
+            true
+        }
+        Some(old) => same_bind(old, &b),
+    }
+}
+
+fn bind_num(w: &mut [Option<Bind>], i: usize, v: f64) -> bool {
+    bind(w, i, &Expr::Num(v), false)
+}
+
+/// 型 `t`（窓は #w0…）と項 `x` を照らし合わせて、窓の値を `w` に集める（2.3 の 1）。
+/// 形が違っても、型の掛ける数・割る数・指数が窓なら 1 を入れて合わせる（x は 1·x、x/1、x¹。x^0 = 1 も）
+fn unify(t: &Expr, x: &Expr, w: &mut Vec<Option<Bind>>, symbolic: bool) -> bool {
+    if let Some(i) = as_window(t) {
+        return bind(w, i, x, symbolic);
+    }
+    // 窓の無い数の式（定数の窓を戻した型）は値で比べる
+    if fit::is_constant(t) && fit::is_constant(x) {
+        return matches!((const_value(t), const_value(x)), (Some(a), Some(b)) if close(a, b));
+    }
+    let save = w.clone();
+    if same_head(t, x) {
+        let (ct, cx) = (children(t), children(x));
+        if ct.len() == cx.len() && ct.iter().zip(&cx).all(|(a, b)| unify(a, b, w, symbolic)) {
+            return true;
+        }
+        *w = save.clone();
+    }
+    let attempt = |w: &mut Vec<Option<Bind>>, i: usize, v: f64, rest: Option<&Expr>| -> bool {
+        let ok = bind_num(w, i, v) && rest.is_none_or(|r| unify(r, x, w, symbolic));
+        if !ok {
+            *w = save.clone();
+        }
+        ok
+    };
+    match t {
+        Expr::Bin(BinOp::Mul, a, b) => {
+            if let Some(i) = as_window(a) {
+                if attempt(w, i, 1.0, Some(b)) {
+                    return true;
+                }
+            }
+            if let Some(i) = as_window(b) {
+                if attempt(w, i, 1.0, Some(a)) {
+                    return true;
+                }
+            }
+        }
+        Expr::Bin(BinOp::Div, a, b) => {
+            if let Some(i) = as_window(b) {
+                if attempt(w, i, 1.0, Some(a)) {
+                    return true;
+                }
+            }
+        }
+        Expr::Bin(BinOp::Pow, a, b) => {
+            if let Some(i) = as_window(b) {
+                if attempt(w, i, 1.0, Some(a)) {
+                    return true;
+                }
+                if matches!(x, Expr::Num(v) if *v == 1.0) && !has_window(a) && attempt(w, i, 0.0, None) {
+                    return true;
+                }
+            }
+        }
+        _ => {}
+    }
+    false
+}
+
+/// 型（数の所を窓 #w0, #w1, … にした式）と、窓のもとの式
+#[derive(Clone, Debug)]
+struct Template {
+    expr: Expr,
+    originals: Vec<Expr>,
+}
+
+/// 項 `r` の型。`collapsed` なら数だけの部分木を 1 つの窓に（x^{1/2} の指数 1/2・項全体が数なら値の並び）、
+/// そうでなければ数の字句（と −数）ごとに窓に（\frac{1}{1·2} の 1 と 2）
+fn template_of(r: &Expr, collapsed: bool) -> Template {
+    let originals = RefCell::new(Vec::new());
+    let expr = r.rewrite(&|node| {
+        let leaf = if collapsed {
+            fit::is_constant(node)
+        } else {
+            matches!(node, Expr::Num(_)) || matches!(node, Expr::Neg(a) if matches!(**a, Expr::Num(_)))
+        };
+        if !leaf {
+            return None;
+        }
+        let mut o = originals.borrow_mut();
+        o.push(node.clone());
+        Some(Expr::Var(format!("#w{}", o.len() - 1)))
+    });
+    Template { expr, originals: originals.into_inner() }
+}
+
+/// 読み取った規則（型・窓ごとの族・符号）
+#[derive(Clone, Debug)]
+struct Rule {
+    /// 型（窓 #w0…）
+    template: Expr,
+    /// 窓ごとの族（値が変わらない窓は、もとの式の [`Win::Fixed`]）
+    windows: Vec<Win>,
+    signs: Signs,
+    /// 先頭から、型に合わず式の値で確かめた項の数
+    checked: usize,
+}
+
+#[derive(Clone, Debug)]
+enum Win {
+    Fixed(Expr),
+    Fam(Family),
+}
+
+impl Rule {
+    /// 番号 j = a·v + b の項の大きさ（符号を除いた式）
+    fn magnitude(&self, at: Index, v: &Expr) -> Expr {
+        let subs: Vec<Expr> = self
+            .windows
+            .iter()
+            .map(|w| match w {
+                Win::Fixed(e) => e.clone(),
+                Win::Fam(f) => f.expr(at, v),
+            })
+            .collect();
+        tidy(self.template.substitute(&|name| window_id(name).map(|i| subs[i].clone())))
+    }
+
+    /// 番号 j = a·v + b の項（符号つき）
+    fn term(&self, at: Index, v: &Expr) -> Expr {
+        let m = self.magnitude(at, v);
+        match self.signs.expr(at, v) {
+            None => m,
+            Some(s) => signed(s, m),
+        }
+    }
+
+    /// (自由な数の和, 族の順の和)（D6 の並べ方。窓が 2 つあれば足す）
+    fn key(&self) -> (usize, u32) {
+        self.families().fold((0, 0), |(f, o), fam| (f + fam.free(), o + fam.order()))
+    }
+
+    fn families(&self) -> impl Iterator<Item = &Family> {
+        self.windows.iter().filter_map(|w| match w {
+            Win::Fam(f) => Some(f),
+            Win::Fixed(_) => None,
+        })
+    }
+
+    /// 周期（くり返し・交互の族・周期 3 の符号の最小公倍数）
+    fn period(&self) -> i64 {
+        let mut p = self.signs.period();
+        for f in self.families() {
+            let q = f.period();
+            p = p / gcd_i(p, q) * q;
+        }
+        p
+    }
+}
+
+fn gcd_i(a: i64, b: i64) -> i64 {
+    if b == 0 {
+        a.abs()
+    } else {
+        gcd_i(b, a % b)
+    }
+}
+
+/// 符号の式 s と大きさ m の積（分数なら分子に掛ける: (−1)^k / (2k + 1)）
+fn signed(s: Expr, m: Expr) -> Expr {
+    if matches!(&s, Expr::Neg(a) if matches!(**a, Expr::Num(v) if v == 1.0)) {
+        return match m {
+            Expr::Neg(inner) => *inner,
+            m => Expr::Neg(Box::new(m)),
+        };
+    }
+    match m {
+        Expr::Bin(BinOp::Div, n, d) if matches!(*n, Expr::Num(v) if v == 1.0) => Expr::Bin(BinOp::Div, Box::new(s), d),
+        Expr::Bin(BinOp::Div, n, d) => Expr::Bin(BinOp::Div, Box::new(Expr::Bin(BinOp::Mul, Box::new(s), n)), d),
+        Expr::Num(v) if v == 1.0 => s,
+        m => Expr::Bin(BinOp::Mul, Box::new(s), Box::new(m)),
+    }
+}
+
+/// 窓を入れた後の形を整える（x¹ → x、1·x → x、x/1 → x、x + 0 → x、x⁰ → 1）
+fn tidy(e: Expr) -> Expr {
+    let one = |e: &Expr| matches!(e, Expr::Num(v) if *v == 1.0);
+    let zero = |e: &Expr| matches!(e, Expr::Num(v) if *v == 0.0);
+    match e {
+        Expr::Bin(op, a, b) => {
+            let (a, b) = (tidy(*a), tidy(*b));
+            match op {
+                BinOp::Pow if one(&b) => a,
+                BinOp::Pow if zero(&b) => Expr::Num(1.0),
+                BinOp::Mul if one(&a) => b,
+                BinOp::Mul if one(&b) => a,
+                BinOp::Div if one(&b) => a,
+                BinOp::Add if zero(&b) => a,
+                BinOp::Add if zero(&a) => b,
+                BinOp::Sub if zero(&b) => a,
+                _ => Expr::Bin(op, Box::new(a), Box::new(b)),
+            }
+        }
+        Expr::Neg(a) => match tidy(*a) {
+            Expr::Neg(inner) => *inner,
+            Expr::Num(v) if v == 0.0 => Expr::Num(0.0),
+            a => Expr::Neg(Box::new(a)),
+        },
+        Expr::Call(f, args) => Expr::Call(f, args.into_iter().map(tidy).collect()),
+        Expr::Index { name, index } => Expr::Index { name, index: Box::new(tidy(*index)) },
+        e => e,
+    }
+}
+
+/// 数を入れた番号（j = 定数）の Index
+fn at_j(j: i64) -> Index {
+    Index { a: 0, b: j }
+}
+
+/// 見本の値（文字の値。整数や小さい分数を避けた数）
+const SAMPLES: [f64; 2] = [0.3719, 1.2913];
+
+/// 文字に見本の値を入れた式の値（`set` は見本の組。式に計算できない記法（数列の項など）があれば None）
+fn sample_value(e: &Expr, set: usize) -> Option<f64> {
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    let names: Vec<&str> = vars.iter().map(String::as_str).collect();
+    let prog = crate::eval::Program::compile(e, &names).ok()?;
+    let cols: Vec<Vec<f64>> = (0..vars.len()).map(|i| vec![SAMPLES[set] + 0.1173 * i as f64]).collect();
+    let inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+    let mut out = [0.0];
+    prog.eval_batch_real(&inputs, &mut out);
+    out[0].is_finite().then_some(out[0])
+}
+
+/// 2 つの式が同じ値か（見本の値 2 組で）
+fn same_value(a: &Expr, b: &Expr) -> bool {
+    (0..SAMPLES.len()).all(|s| matches!((sample_value(a, s), sample_value(b, s)), (Some(x), Some(y)) if (x - y).abs() <= 1e-9 * x.abs().max(y.abs()).max(1.0)))
+}
+
+/// 規則の次の項の見本（候補の食い違いを比べる。D6）: 値が計算できれば値、できなければ式の文字
+fn predictions(rule: &Rule, from: i64, n: usize) -> Vec<String> {
+    let k = Expr::Var("k".into());
+    (0..n as i64)
+        .map(|i| {
+            let t = rule.term(at_j(from + i), &k);
+            match sample_value(&t, 0) {
+                Some(v) => format!("{v:.12e}"),
+                None => show::tex(&t),
+            }
+        })
+        .collect()
+}
+
+/// 書いた項（`terms`）の大きさに合う規則を、(自由な数, 族の順) のいちばん小さい組で全部（符号は後で決める）。
+/// 型は、書いた項それぞれを型にした形（数の字句ごとの窓と、数の部分木ごとの窓）を全部試す。先頭の項が型に合わなければ（x と x^3/3!）、
+/// その項は規則の式の値で確かめる（確かめの項に数える）
+fn magnitude_rules(terms: &[Expr]) -> Vec<Rule> {
+    let m = terms.len();
+    let mut found: Vec<Rule> = Vec::new();
+    let mut tried: Vec<Expr> = Vec::new();
+    for r in (0..m).rev() {
+        for collapsed in [false, true] {
+            let tpl = template_of(&terms[r], collapsed);
+            if tried.contains(&tpl.expr) {
+                continue;
+            }
+            tried.push(tpl.expr.clone());
+            let n = tpl.originals.len();
+            let binds: Vec<Option<Vec<Option<Bind>>>> = terms
+                .iter()
+                .map(|t| {
+                    let mut w = vec![None; n];
+                    unify(&tpl.expr, t, &mut w, false).then_some(w)
+                })
+                .collect();
+            // 型に合わない項は先頭だけ（2 項以上は型に合うこと）
+            let c = binds.iter().position(Option::is_some).unwrap_or(m);
+            if m - c < 2 || binds[c..].iter().any(Option::is_none) {
+                continue;
+            }
+            // 窓ごとの値の列
+            let mut choices: Vec<Vec<Win>> = Vec::new();
+            let mut ok = true;
+            for i in 0..n {
+                let col: Vec<Option<f64>> = binds[c..].iter().map(|b| match b.as_ref().and_then(|w| w[i].clone()) {
+                    Some(Bind::Num(v)) => Some(v),
+                    _ => None,
+                }).collect();
+                if col.iter().any(Option::is_none) {
+                    ok = false;
+                    break;
+                }
+                let col: Vec<f64> = col.into_iter().flatten().collect();
+                if col.iter().all(|v| close(*v, col[0])) {
+                    // 値の変わらない窓は、もとの式のまま（型に合わせて 1 を入れた窓なら 1）
+                    let orig = if close(const_value(&tpl.originals[i]).unwrap_or(f64::NAN), col[0]) { tpl.originals[i].clone() } else { Expr::Num(col[0]) };
+                    choices.push(vec![Win::Fixed(orig)]);
+                    continue;
+                }
+                let Some(qs) = col.iter().map(|v| Q::from_f64(*v)).collect::<Option<Vec<Q>>>() else {
+                    ok = false;
+                    break;
+                };
+                let fams = fit::fit(&qs, c as i64, c);
+                if fams.is_empty() {
+                    ok = false;
+                    break;
+                }
+                choices.push(fams.into_iter().take(6).map(Win::Fam).collect());
+            }
+            if !ok {
+                continue;
+            }
+            // 窓の候補の組み合わせ（多ければ先頭だけ）
+            let total: usize = choices.iter().map(Vec::len).product();
+            if total > 4096 {
+                for ch in &mut choices {
+                    ch.truncate(1);
+                }
+            }
+            for combo in combinations(&choices) {
+                let rule = Rule { template: tpl.expr.clone(), windows: combo, signs: Signs::Const(1), checked: c };
+                // 型に合わなかった先頭の項は、規則の式の値で確かめる
+                if (0..c).all(|j| same_value(&rule.magnitude(at_j(j as i64), &Expr::Var("k".into())), &terms[j])) {
+                    found.push(rule);
+                }
+            }
+        }
+    }
+    let Some(best) = found.iter().map(|r| (r.key(), r.checked)).min() else { return Vec::new() };
+    found.into_iter().filter(|r| (r.key(), r.checked) == best).collect()
+}
+
+/// 候補の組み合わせを全部（左の窓から）
+fn combinations(choices: &[Vec<Win>]) -> Vec<Vec<Win>> {
+    let mut out: Vec<Vec<Win>> = vec![Vec::new()];
+    for ch in choices {
+        let mut next = Vec::new();
+        for prefix in &out {
+            for c in ch {
+                let mut p = prefix.clone();
+                p.push(c.clone());
+                next.push(p);
+            }
+        }
+        out = next;
+    }
+    out
+}
+
+/// 終わりの項の番号（数か、文字の 1 次式 Σ cᵢ sᵢ + c）
+#[derive(Clone, Debug, PartialEq)]
+enum JEnd {
+    Num(i64),
+    Lin(Vec<(String, Q)>, Q),
+}
+
+/// 文字の 1 次式（係数は分数）。1 次式でなければ None
+fn lin_form(e: &Expr) -> Option<(Vec<(String, Q)>, Q)> {
+    fn add(a: (Vec<(String, Q)>, Q), b: (Vec<(String, Q)>, Q), sign: i128) -> Option<(Vec<(String, Q)>, Q)> {
+        let s = Q { n: sign, d: 1 };
+        let (mut coef, c) = a;
+        for (name, q) in b.0 {
+            let q = q.mul(s)?;
+            match coef.iter_mut().find(|(n, _)| *n == name) {
+                Some((_, x)) => *x = x.add(q)?,
+                None => coef.push((name, q)),
+            }
+        }
+        coef.retain(|(_, q)| !q.is_zero());
+        Some((coef, c.add(b.1.mul(s)?)?))
+    }
+    fn scale(a: (Vec<(String, Q)>, Q), k: Q) -> Option<(Vec<(String, Q)>, Q)> {
+        let coef = a.0.into_iter().map(|(n, q)| Some((n, q.mul(k)?))).collect::<Option<Vec<_>>>()?;
+        Some((coef, a.1.mul(k)?))
+    }
+    match e {
+        Expr::Num(v) => Some((Vec::new(), Q::from_f64(*v)?)),
+        Expr::Var(n) => Some((vec![(n.clone(), Q::ONE)], Q::ZERO)),
+        Expr::Neg(a) => scale(lin_form(a)?, Q::int(-1)),
+        Expr::Bin(BinOp::Add, a, b) => add(lin_form(a)?, lin_form(b)?, 1),
+        Expr::Bin(BinOp::Sub, a, b) => add(lin_form(a)?, lin_form(b)?, -1),
+        Expr::Bin(BinOp::Mul, a, b) => {
+            let (x, y) = (lin_form(a)?, lin_form(b)?);
+            if x.0.is_empty() {
+                scale(y, x.1)
+            } else if y.0.is_empty() {
+                scale(x, y.1)
+            } else {
+                None
+            }
+        }
+        Expr::Bin(BinOp::Div, a, b) => {
+            let y = lin_form(b)?;
+            if !y.0.is_empty() {
+                return None;
+            }
+            scale(lin_form(a)?, y.1.recip()?)
+        }
+        _ => None,
+    }
+}
+
+/// 族 f の値が式 E になる番号 j（文字の 1 次式）。等差なら E の 1 次式を解く。ほかは E の文字が 1 つのとき、
+/// 文字に 1〜12 を入れた値の番号を探し、番号が文字の 1 次式に並ぶか確かめる（2^n → n、n² → n − 1、n(n + 1) → n − 1）
+fn solve_symbolic(f: &Family, e: &Expr) -> Option<JEnd> {
+    if let Family::Arith { a, d } = f {
+        if let Some((coef, c)) = lin_form(e) {
+            let coef = coef.into_iter().map(|(n, q)| Some((n, q.div(*d)?))).collect::<Option<Vec<_>>>()?;
+            return Some(JEnd::Lin(coef, c.sub(*a)?.div(*d)?));
+        }
+    }
+    let mut vars = Vec::new();
+    e.collect_vars(&mut vars);
+    let [s] = vars.as_slice() else { return None };
+    let prog = crate::eval::Program::compile(e, &[s.as_str()]).ok()?;
+    let mut points: Vec<(i64, i64)> = Vec::new();
+    for n in 1..=12i64 {
+        let mut out = [0.0];
+        prog.eval_batch_real(&[&[n as f64]], &mut out);
+        let Some(q) = Q::from_f64(out[0]) else { continue };
+        if let Some(j) = f.inverse(q, 0) {
+            points.push((n, j));
+        }
+    }
+    if points.len() < 4 {
+        return None;
+    }
+    let (n0, j0) = points[0];
+    let (n1, j1) = points[1];
+    let alpha = Q::new((j1 - j0) as i128, (n1 - n0) as i128)?;
+    let beta = Q::int(j0).sub(alpha.mul(Q::int(n0))?)?;
+    if alpha.n <= 0 || !points.iter().all(|&(n, j)| alpha.mul(Q::int(n)).and_then(|x| x.add(beta)) == Some(Q::int(j))) {
+        return None;
+    }
+    Some(JEnd::Lin(vec![(s.clone(), alpha)], beta))
+}
+
+/// 終わりの番号 + k₀ の式
+fn end_expr(j: &JEnd, k0: i64) -> Expr {
+    match j {
+        JEnd::Num(j) => Expr::Num((j + k0) as f64),
+        JEnd::Lin(coef, c) => {
+            let c = c.add(Q::int(k0)).unwrap_or(*c);
+            match coef.as_slice() {
+                [(s, a)] => fit::lin_expr(*a, &Expr::Var(s.clone()), c),
+                _ => {
+                    let mut out: Option<Expr> = None;
+                    for (s, a) in coef {
+                        let t = fit::lin_expr(*a, &Expr::Var(s.clone()), Q::ZERO);
+                        out = Some(match out {
+                            None => t,
+                            Some(acc) => Expr::Bin(BinOp::Add, Box::new(acc), Box::new(t)),
+                        });
+                    }
+                    let acc = out.unwrap_or(Expr::Num(0.0));
+                    if c.is_zero() {
+                        acc
+                    } else {
+                        Expr::Bin(BinOp::Add, Box::new(acc), Box::new(fit::q_expr(c)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// 終わりの項 `end` の番号（2.3 の 5）
+fn end_index(rule: &Rule, end: &Expr, written: &str) -> Result<JEnd, String> {
+    // 値の変わらない窓は、もとの式を戻した型で照らし合わせる
+    let fixed = rule.template.substitute(&|name| {
+        let i = window_id(name)?;
+        match &rule.windows[i] {
+            Win::Fixed(e) => Some(e.clone()),
+            Win::Fam(_) => None,
+        }
+    });
+    let n = rule.windows.len();
+    let mut w = vec![None; n];
+    let shape_error = || format!("最後の項 {} の形が、前の項（{written}）の形と合いません", show::plain(end));
+    if !unify(&fixed, end, &mut w, true) {
+        return Err(shape_error());
+    }
+    let not_in = || format!("最後の項 {} は並び {written} に入りません", show::plain(end));
+    let mut found: Option<JEnd> = None;
+    for (i, win) in rule.windows.iter().enumerate() {
+        let Win::Fam(f) = win else { continue };
+        let j = match &w[i] {
+            Some(Bind::Num(v)) => JEnd::Num(Q::from_f64(*v).and_then(|q| f.inverse(q, 0)).ok_or_else(not_in)?),
+            Some(Bind::Sym(e)) => solve_symbolic(f, e).ok_or_else(|| format!("最後の項 {} から、項の番号が決まりません（並び {written} の何番目かを読めません）", show::plain(end)))?,
+            None => return Err(shape_error()),
+        };
+        match &found {
+            None => found = Some(j),
+            Some(prev) if *prev == j => {}
+            Some(_) => return Err(not_in()),
+        }
+    }
+    found.ok_or_else(|| format!("最後の項 {} から、項の数が決まりません（項がどれも同じです）", show::plain(end)))
+}
+
+/// 和の文字（項に使われていない名前）
+fn free_name(used: &[String], candidates: &[&str]) -> String {
+    candidates.iter().find(|c| !used.iter().any(|u| u == *c)).copied().unwrap_or(candidates[0]).to_string()
+}
+
+/// 鎖で使われている名前（変数・数列の名前）
+fn used_names(chain: &Chain) -> Vec<String> {
+    let mut vars = Vec::new();
+    let used: RefCell<Vec<String>> = RefCell::new(Vec::new());
+    for it in chain.terms.iter().chain(chain.end.iter()).chain(chain.after.iter()) {
+        it.expr.collect_vars(&mut vars);
+        it.expr.rewrite(&|n| {
+            if let Expr::Index { name, .. } | Expr::Apply { name, .. } = n {
+                used.borrow_mut().push(name.clone());
+            }
+            None
+        });
+    }
+    vars.extend(used.into_inner());
+    vars
+}
+
+/// 式の長さ（k₀ の選び方: 節の数、同じなら 0・1 でない数の数）
+fn measure(e: &Expr) -> (usize, usize) {
+    let numbers = RefCell::new(0usize);
+    e.rewrite(&|n| {
+        if let Expr::Num(v) = n {
+            if *v != 0.0 && *v != 1.0 {
+                *numbers.borrow_mut() += 1;
+            }
+        }
+        None
+    });
+    (e.node_count(), numbers.into_inner())
+}
+
+/// 書き直した結果
+struct Built {
+    expr: Expr,
+    reading: Reading,
+}
+
+/// 書いた項の文字（誤りの文に入れる「1, 2, 4, …」）
+fn written_text(chain: &Chain) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    for t in &chain.terms {
+        let s = show::plain(&t.expr);
+        parts.push(if t.sign < 0 { format!("−{s}") } else { s });
+    }
+    parts.push("…".into());
+    parts.join(", ")
+}
+
+/// 項の並びを読み取って Σ・Π に書き直す（2.3 の全部）
+fn infer(chain: &Chain) -> Result<Built, String> {
+    let m = chain.terms.len();
+    let written = written_text(chain);
+    let what = if chain.product { "積" } else { "和" };
+    let exprs: Vec<Expr> = chain.terms.iter().map(|t| t.expr.clone()).collect();
+    // 1. 大きさの規則
+    let mut rule = if m <= 2 && chain.end.is_some() {
+        // D4 の例外: 終わりがあって書いた項が 1・2 つなら、今のリストと同じ等差（1 つなら公差 1）
+        arithmetic_rule(&exprs, chain.end.as_ref().map(|e| &e.expr))?
+    } else {
+        if m < 3 {
+            return Err(two_terms_message(chain, what));
+        }
+        let rules = magnitude_rules(&exprs);
+        let Some(first) = rules.first().cloned() else {
+            return Err(format!("規則を読み取れません（{written} の次の項が 1 つに決まる型がありません。等差・等比・べき・階乗などの並びにしてください）"));
+        };
+        // D6: 同じ鎖の読み方の候補で、次の 5 項が食い違えば決めない
+        let mut distinct: Vec<(Vec<String>, Rule)> = Vec::new();
+        for r in rules {
+            let p = predictions(&r, m as i64, 5);
+            if !distinct.iter().any(|(q, _)| *q == p) {
+                distinct.push((p, r));
+            }
+        }
+        if distinct.len() > 1 {
+            return Err(ambiguous_message(&distinct.into_iter().map(|(_, r)| r).collect::<Vec<_>>(), chain, m));
+        }
+        first
+    };
+    // 2. 符号（D8）
+    if !chain.product {
+        // 書いた項の符号で族が決まれば、… の前の符号はその確かめ（1 − 1/3 + 1/5 + ⋯ は交互なので誤り）。
+        // 書いた項だけでは決まらないときは、… の前の符号も並びに入れて決める
+        let mut signs: Vec<i8> = chain.terms.iter().map(|t| t.sign).collect();
+        let base = fit::fit_signs(&signs);
+        signs.push(chain.dots_sign);
+        rule.signs = match base.first() {
+            Some(s) if s.at(m as i64) == chain.dots_sign => *s,
+            Some(s) => {
+                let next = rule.magnitude(at_j(m as i64), &Expr::Var("k".into()));
+                let want = if s.at(m as i64) < 0 { "−" } else { "" };
+                let op = if chain.dots_sign < 0 { "−" } else { "+" };
+                return Err(format!("… の前の {op} は、次の項 {want}{} の符号と合いません（符号の並びは {}）", show::plain(&next), sign_text(&signs[..m])));
+            }
+            None => match fit::fit_signs(&signs).first() {
+                Some(s) => *s,
+                None => return Err(format!("項の符号の並び {} が読めません（+ と − を、同じか交互にしてください）", sign_text(&signs))),
+            },
+        };
+    }
+    // 3. 終わりの番号
+    let end = match &chain.end {
+        None => None,
+        Some(e) => {
+            let j = end_index(&rule, &e.expr, &written)?;
+            if let JEnd::Num(j) = j {
+                if j < m as i64 - 1 {
+                    return Err(format!("最後の項 {} は、書いた項より前の項です（並び {written}）", show::plain(&e.expr)));
+                }
+                if !chain.product && rule.signs.at(j) != e.sign {
+                    return Err(format!("最後の項 {} の符号が、並び {written} の符号と合いません", show::plain(&e.expr)));
+                }
+            }
+            Some(j)
+        }
+    };
+    // 4. 和の文字と k₀（一般項の式が短くなるほう。同じなら 1）
+    let used = used_names(chain);
+    let var = free_name(&used, &["k", "j", "m", "l", "r", "s", "t", "u"]);
+    let v = Expr::Var(var.clone());
+    let mut starts: Vec<i64> = vec![1, 0];
+    for f in rule.families() {
+        // 窓が k そのものになる始まり（(1 − 1/2²)(1 − 1/3²)⋯ は k = 2 から 1 − 1/k²）
+        if let Family::Arith { a, d } = f {
+            if *d == Q::ONE {
+                if let Some(a) = a.as_i64().filter(|a| (2..=20).contains(a)) {
+                    if !starts.contains(&a) {
+                        starts.push(a);
+                    }
+                }
+            }
+        }
+    }
+    // 5. D9: くり返し・交互の族で、∞ まで続き、項が 0（積は 1）に近づくなら、周期の数ずつまとめる。
+    // 符号だけの交互（1 − 1/3 + 1/5 − ⋯）はまとめない（2.2 の表の Σ (−1)^k/(2k + 1)）
+    let period = rule.period();
+    let repeats = rule.families().any(|f| f.period() > 1);
+    let group = if repeats && end.is_none() && tends(&rule, chain.product, period) { period } else { 1 };
+    let body_at = |k0: i64| -> Expr {
+        if group == 1 {
+            return rule.term(Index { a: 1, b: -k0 }, &v);
+        }
+        let parts: Vec<Expr> = (0..group).map(|r| rule.term(Index { a: group, b: r - group * k0 }, &v)).collect();
+        let op = if chain.product { BinOp::Mul } else { BinOp::Add };
+        parts.into_iter().reduce(|a, b| Expr::Bin(op, Box::new(a), Box::new(b))).unwrap_or(Expr::Num(0.0))
+    };
+    // 一般項と終わりの式の長さ（1 + 3 + ⋯ + (2n − 1) は k = 1〜n の 2k − 1、1 + 3 + ⋯ + (2n + 1) は k = 0〜n の 2k + 1）
+    let cost = |k0: i64| {
+        let (a, b) = measure(&body_at(k0));
+        let (c, d) = end.as_ref().map_or((0, 0), |j| measure(&end_expr(j, k0)));
+        (a + c, b + d)
+    };
+    let k0 = if group == 1 {
+        *starts.iter().min_by_key(|&&k0| cost(k0)).unwrap_or(&1)
+    } else {
+        *[1, 0].iter().min_by_key(|&&k0| cost(k0)).unwrap_or(&1)
+    };
+    let body = body_at(k0);
+    let hi = match &end {
+        None => Expr::Num(f64::INFINITY),
+        Some(j) => end_expr(j, k0),
+    };
+    let op = if chain.product { "prod" } else { "sum" };
+    let expr = Expr::Binder { op: op.into(), var: var.clone(), args: vec![Expr::Num(k0 as f64), hi.clone()], body: Box::new(body.clone()) };
+    let reading = terms_reading(chain.product, &used, &var, &body, k0, end.as_ref().map(|_| &hi), group);
+    Ok(Built { expr, reading })
+}
+
+/// 符号の並びの文字（+, −, +）
+fn sign_text(signs: &[i8]) -> String {
+    signs.iter().map(|s| if *s < 0 { "−" } else { "+" }).collect::<Vec<_>>().join(", ")
+}
+
+/// D4 の例外の規則: 書いた項（1・2 つ）と終わりの項を同じ型にそろえ、変わる窓を等差にする（1 つなら公差 1）
+fn arithmetic_rule(terms: &[Expr], end: Option<&Expr>) -> Result<Rule, String> {
+    let Some(end) = end else { return Err("内部エラー: 終わりの無い等差".into()) };
+    let last = terms.last().ok_or("内部エラー: 項が無い")?;
+    let tpl = template_of(last, false);
+    let n = tpl.originals.len();
+    let unified: Vec<Vec<Option<Bind>>> = terms
+        .iter()
+        .map(|t| {
+            let mut w = vec![None; n];
+            unify(&tpl.expr, t, &mut w, false).then_some(w)
+        })
+        .collect::<Option<Vec<_>>>()
+        .ok_or_else(|| format!("項 {} の形がそろいません（同じ形の項を並べてください）", terms.iter().map(show::plain).collect::<Vec<_>>().join(", ")))?;
+    let mut we = vec![None; n];
+    let end_ok = unify(&tpl.expr, end, &mut we, true);
+    let mut windows = Vec::new();
+    for i in 0..n {
+        let vals: Vec<f64> = unified.iter().filter_map(|w| match &w[i] {
+            Some(Bind::Num(v)) => Some(*v),
+            _ => None,
+        }).collect();
+        if vals.len() != terms.len() {
+            return Err("内部エラー: 窓の値".into());
+        }
+        let varies = if terms.len() == 2 {
+            !close(vals[0], vals[1])
+        } else {
+            // 1 項だけ: 終わりの項で値が変わる窓（1 + ⋯ + n の 1）
+            end_ok && !matches!(&we[i], Some(Bind::Num(v)) if close(*v, vals[0]))
+        };
+        if !varies {
+            windows.push(Win::Fixed(if terms.len() == 1 || close(const_value(&tpl.originals[i]).unwrap_or(f64::NAN), vals[0]) { tpl.originals[i].clone() } else { Expr::Num(vals[0]) }));
+            continue;
+        }
+        let a = Q::from_f64(vals[0]).ok_or("項の数を分数として読めません")?;
+        let d = if terms.len() == 2 { Q::from_f64(vals[1]).and_then(|b| b.sub(a)).ok_or("項の数を分数として読めません")? } else { Q::ONE };
+        windows.push(Win::Fam(Family::Arith { a, d }));
+    }
+    Ok(Rule { template: tpl.expr, windows, signs: Signs::Const(1), checked: 0 })
+}
+
+/// 2 項だけで終わりの無い和・積（D4）: 等差と等比の次の項を示して 3 項目を求める
+fn two_terms_message(chain: &Chain, what: &str) -> String {
+    let mut hint = String::new();
+    if chain.terms.len() == 2 {
+        let exprs: Vec<Expr> = chain.terms.iter().map(|t| t.expr.clone()).collect();
+        let tpl = template_of(&exprs[1], false);
+        let n = tpl.originals.len();
+        let binds: Option<Vec<Vec<Option<Bind>>>> = exprs
+            .iter()
+            .map(|t| {
+                let mut w = vec![None; n];
+                unify(&tpl.expr, t, &mut w, false).then_some(w)
+            })
+            .collect();
+        if let Some(b) = binds {
+            let next = |geometric: bool| -> Option<String> {
+                let subs: Vec<Expr> = (0..n)
+                    .map(|i| {
+                        let (Some(Bind::Num(x)), Some(Bind::Num(y))) = (&b[0][i], &b[1][i]) else { return None };
+                        let z = if geometric { y * y / x } else { 2.0 * y - x };
+                        if !z.is_finite() {
+                            return None;
+                        }
+                        Some(Q::from_f64(z).map(fit::q_expr).unwrap_or(Expr::Num(z)))
+                    })
+                    .collect::<Option<Vec<_>>>()?;
+                Some(show::plain(&tidy(tpl.expr.substitute(&|name| window_id(name).map(|i| subs[i].clone())))))
+            };
+            if let (Some(a), Some(g)) = (next(false), next(true)) {
+                if a != g {
+                    hint = format!("。等差なら次は {a}、等比なら次は {g} のように、2 項では決まりません");
+                }
+            }
+        }
+    }
+    format!("終わりの無い{what}は、… の前に 3 項以上書いてください{hint}")
+}
+
+/// D6: 読み方が 1 つに決まらないときの文（候補ごとに次の 3 項と一般項）
+fn ambiguous_message(rules: &[Rule], chain: &Chain, m: usize) -> String {
+    let k = Expr::Var("k".into());
+    let cands: Vec<String> = rules
+        .iter()
+        .take(3)
+        .map(|r| {
+            let next: Vec<String> = (0..3).map(|i| show::plain(&r.magnitude(at_j(m as i64 + i), &k))).collect();
+            format!("次が {}, … なら a_k = {}", next.join(", "), show::plain(&r.magnitude(Index { a: 1, b: 0 }, &k)))
+        })
+        .collect();
+    format!("規則が 1 つに決まりません（{}）。項をもう 1 つ書いてください（読み方の候補: {}）", written_text(chain), cands.join("／"))
+}
+
+/// D9: 項が 0（積は 1）に近づくか（番号 2¹⁰・2¹² のあたりの p 項の大きさで決める。文字を含む項は調べない）
+fn tends(rule: &Rule, product: bool, p: i64) -> bool {
+    let k = Expr::Var("#k".into());
+    let body = rule.term(Index { a: 1, b: 0 }, &k);
+    let mut vars = Vec::new();
+    body.collect_vars(&mut vars);
+    if vars.iter().any(|v| v != "#k") {
+        return false;
+    }
+    let Ok(prog) = crate::eval::Program::compile(&body, &["#k"]) else { return false };
+    let size = |from: i64| -> f64 {
+        let ks: Vec<f64> = (from..from + p).map(|j| j as f64).collect();
+        let mut out = vec![0.0; ks.len()];
+        prog.eval_batch_real(&[&ks], &mut out);
+        out.iter().map(|t| if product { (t - 1.0).abs() } else { t.abs() }).fold(0.0, f64::max)
+    };
+    let (d1, d2) = (size(1 << 10), size(1 << 12));
+    d2.is_finite() && (d2 == 0.0 || (d2 <= 0.5 * d1 && d2 < 0.01))
+}
+
+/// 読み方の文（D7）: 「a_k = 一般項 (k = 0, 1, 2, …) Σ_{k=0}^{∞} a_k」と、明示の書き方
+fn terms_reading(product: bool, used: &[String], var: &str, body: &Expr, k0: i64, hi: Option<&Expr>, group: i64) -> Reading {
+    let a = free_name(used, &["a", "b", "c", "u"]);
+    let k = show::tex(&Expr::Var(var.to_string()));
+    let range = range_text(&k, k0, hi);
+    let sym = if product { "\\prod" } else { "\\sum" };
+    let top = hi.map_or("\\infty".to_string(), show::tex);
+    let grouped = if group > 1 { format!("\\quad\\text{{（{group} 項ずつまとめた）}}") } else { String::new() };
+    let latex = format!("{a}_{{{k}}}={}\\quad{range}\\quad{sym}_{{{k}={k0}}}^{{{top}}}{a}_{{{k}}}{grouped}", show::tex(body));
+    let inner = match body {
+        // Σ・Π の中身は直後の積のかたまり（README の総和）なので、括弧が要るのは和と − だけ
+        Expr::Bin(BinOp::Add | BinOp::Sub, ..) | Expr::Neg(_) => format!("\\left({}\\right)", show::tex(body)),
+        _ => show::tex(body),
+    };
+    let rewritten = format!("{sym}_{{{k}={k0}}}^{{{top}}}{inner}");
+    Reading { shape: Shape::Terms { product }, latex, rewritten }
+}
+
+/// 番号の範囲の文（k = 0, 1, 2, …・k = 1, 2, …, n・k = 0, 1, …, 6）
+fn range_text(k: &str, k0: i64, hi: Option<&Expr>) -> String {
+    let inner = match hi {
+        None => format!("{k}={},{},{},\\ldots", k0, k0 + 1, k0 + 2),
+        Some(Expr::Num(n)) => {
+            let n = *n as i64;
+            match n - k0 {
+                c if c <= 0 => format!("{k}={k0}"),
+                1 => format!("{k}={},{}", k0, n),
+                2 => format!("{k}={},{},{}", k0, k0 + 1, n),
+                _ => format!("{k}={},{},\\ldots,{}", k0, k0 + 1, n),
+            }
+        }
+        Some(e) => format!("{k}={},{},\\ldots,{}", k0, k0 + 1, show::tex(e)),
+    };
+    format!("\\left({inner}\\right)")
+}
+
+// ---------------------------------------------------------------- リスト（2.3 の 3・D10・D15）
+
+const LIST_FORM: &str = "… は [1, 2, …, 10] か [1, …, 10] の形で使ってください";
+const LIST_NOT_ENDING: &str = "… のリストが終わりません（並びの向きと最後の値を確かめてください）";
+/// 終わりの無いリストを式の中に書いたとき（D10）
+pub const INFINITE_LIST_HERE: &str = "終わりの無いリストは、ほかの式の中では使えません（[1, 4, 9, …, 100] のように終わりを書いてください）";
+
+/// リストの要素の数の並び（… の前の値 `before` と後ろの値 `after`）。今の 1・2 項の等差（`[1, …, 10]`・`[1, 3, …, 9]`）は今と同じ計算、
+/// 3 項以上は規則を読み取る（読み方の文を残す）。要素の数に上限は無い（D15。多いときの知らせは呼ぶ側）
+pub fn list_items(before: &[f64], after: &[f64]) -> Result<Vec<f64>, String> {
+    match (before.len(), after.len()) {
+        (_, n) if n > 1 => Err("… の後ろには、最後の値を 1 つだけ書いてください".into()),
+        (0, _) => Err(LIST_FORM.into()),
+        (m, 0) => {
+            // 規則が読めない並び（[2, 3, 5, 7, 11, …]）は、そちらの誤りを先に
+            if m >= 3 {
+                list_rule(before)?;
+            }
+            Err(INFINITE_LIST_HERE.into())
+        }
+        (1 | 2, _) => {
+            let (first, last) = (before[0], after[0]);
+            let step = if before.len() == 2 { before[1] - before[0] } else { 1.0 };
+            if step == 0.0 || (last - first) / step < -1e-9 {
+                return Err(LIST_NOT_ENDING.into());
+            }
+            let n = ((last - first) / step + 1e-9).floor() as usize + 1;
+            Ok((0..n).map(|k| first + step * k as f64).collect())
+        }
+        _ => {
+            let rule = list_rule(before)?;
+            let end = after[0];
+            let written = list_text(before);
+            let not_in = || format!("最後の値 {} は並び {written} に入りません", show::plain(&Expr::Num(end)));
+            let j = Q::from_f64(end).and_then(|q| rule.family.inverse(q, 0)).ok_or_else(not_in)?;
+            if j < before.len() as i64 - 1 {
+                return Err(not_in());
+            }
+            record(rule.reading(Some(j)));
+            Ok((0..=j).map(|j| rule.family.value_f64(j)).collect())
+        }
+    }
+}
+
+/// リストの値の規則（族と、読み方の番号の始まり k₀）
+#[derive(Clone, Debug)]
+pub struct ListRule {
+    family: Family,
+    /// 番号の始まり（a_k の k = k₀ が最初の値）
+    pub k0: i64,
+}
+
+impl ListRule {
+    /// k 番目の値（k ≥ k₀）
+    pub fn value(&self, k: i64) -> f64 {
+        self.family.value_f64(k - self.k0)
+    }
+
+    /// 読み方の文（`last` は最後の値の番号 j。無ければ終わりの無い並び）
+    fn reading(&self, last: Option<i64>) -> Reading {
+        let k = Expr::Var("k".into());
+        let body = self.family.expr(Index { a: 1, b: -self.k0 }, &k);
+        let hi = last.map(|j| Expr::Num((j + self.k0) as f64));
+        let latex = format!("a_{{k}}={}\\quad{}", show::tex(&tidy(body)), range_text("k", self.k0, hi.as_ref()));
+        Reading { shape: Shape::List, latex, rewritten: String::new() }
+    }
+}
+
+fn list_text(values: &[f64]) -> String {
+    let mut parts: Vec<String> = values.iter().map(|v| show::plain(&Q::from_f64(*v).map(fit::q_expr).unwrap_or(Expr::Num(*v)))).collect();
+    parts.push("…".into());
+    parts.join(", ")
+}
+
+/// … の前の値の並びの規則（2 つなら等差、3 つ以上は族の当てはめ。D4・D6）
+fn list_rule(before: &[f64]) -> Result<ListRule, String> {
+    let written = list_text(before);
+    let qs = before
+        .iter()
+        .map(|v| Q::from_f64(*v))
+        .collect::<Option<Vec<Q>>>()
+        .ok_or_else(|| format!("規則を読み取れません（{written} の値を分数として読めません）"))?;
+    let family = match qs.as_slice() {
+        [] | [_] => return Err("終わりの無いリストは、… の前に 2 つ以上の値を書いてください".into()),
+        [a, b] => {
+            let d = b.sub(*a).filter(|d| !d.is_zero()).ok_or(LIST_NOT_ENDING)?;
+            Family::Arith { a: *a, d }
+        }
+        _ => {
+            let fams = fit::fit(&qs, 0, 0);
+            let Some(first) = fams.first().cloned() else {
+                return Err(format!("規則を読み取れません（{written} の次の値が 1 つに決まる型がありません。等差・等比・べき・階乗などの並びにしてください）"));
+            };
+            // D6: いちばん前の組で次の 5 項が食い違う候補
+            let m = qs.len() as i64;
+            let mut distinct: Vec<&Family> = Vec::new();
+            for f in fams.iter().filter(|f| f.key() == first.key()) {
+                if !distinct.iter().any(|g| g.next(m, 5) == f.next(m, 5)) {
+                    distinct.push(f);
+                }
+            }
+            if distinct.len() > 1 {
+                let k = Expr::Var("k".into());
+                let cands: Vec<String> = distinct
+                    .iter()
+                    .take(3)
+                    .map(|f| format!("次が {}, … なら a_k = {}", f.next(m, 3).iter().map(|v| show::plain(&Expr::Num(*v))).collect::<Vec<_>>().join(", "), show::plain(&tidy(f.expr(Index { a: 1, b: 0 }, &k)))))
+                    .collect();
+                return Err(format!("規則が 1 つに決まりません（{written}）。値をもう 1 つ書いてください（読み方の候補: {}）", cands.join("／")));
+            }
+            first
+        }
+    };
+    // k₀: 一般項の式が短くなるほう（同じなら 1）
+    let k = Expr::Var("k".into());
+    let mut starts = vec![1i64, 0];
+    if let Family::Arith { a, d } = &family {
+        if *d == Q::ONE {
+            if let Some(a) = a.as_i64().filter(|a| (2..=20).contains(a)) {
+                starts.push(a);
+            }
+        }
+    }
+    let k0 = *starts.iter().min_by_key(|&&k0| measure(&tidy(family.expr(Index { a: 1, b: -k0 }, &k)))).unwrap_or(&1);
+    Ok(ListRule { family, k0 })
+}
+
+/// 終わりの無いリスト `[1, 4, 9, …]` の規則（D10: 行にそれだけを書いたら点 (k, a_k) を描く）。読み方の文を残す
+pub fn infinite_list(before: &[f64]) -> Result<ListRule, String> {
+    let rule = list_rule(before)?;
+    record(rule.reading(None));
+    Ok(rule)
 }
 
 /// 式の中の … の数
@@ -351,8 +1575,8 @@ mod tests {
         let e = parse("[1,2,…,10]").unwrap();
         assert_eq!(count(&e), 1);
         assert_eq!(resolve(e.clone()), Ok(e));
-        assert!(parse("1+2+…+n").unwrap_err().message.contains("和の項の並び"));
-        assert!(parse("1*2*3…n").unwrap_err().message.contains("積の項の並び"));
+        assert!(matches!(parse("1+2+…+n").unwrap(), Expr::Binder { ref op, .. } if op == "sum"));
+        assert!(matches!(parse("1*2*3…n").unwrap(), Expr::Binder { ref op, .. } if op == "prod"));
         assert!(parse("sqrt(2+ sqrt(2+…))").unwrap_err().message.contains("入れ子"));
         assert!(parse("f(x_1,…,x_(n))").unwrap_err().message.contains("引数の並びの … は使えません"));
         assert!(parse("sqrt(2+…)").unwrap_err().message.contains("2 回以上"));
@@ -365,7 +1589,104 @@ mod tests {
         assert_eq!(parse("0.333..."), parse("(1/3)"));
         assert!(parse("0.3…").unwrap_err().message.contains("くり返す桁"));
         // 誤りの位置は … の位置
-        assert_eq!(parse("1+2+…+n").unwrap_err().pos, 4);
+        assert_eq!(parse("1+2+…").unwrap_err().pos, 4);
+    }
+
+    /// 書き直した Σ・Π の LaTeX（読み方の文の明示の形）
+    fn rewritten(src: &str) -> String {
+        let _ = take_readings();
+        parse(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        let r = take_readings();
+        assert_eq!(r.len(), 1, "{src}: {r:?}");
+        r[0].rewritten.clone()
+    }
+
+    fn reading(src: &str) -> String {
+        let _ = take_readings();
+        parse(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        reading_line(&take_readings())
+    }
+
+    fn refusal(src: &str) -> String {
+        match parse(src) {
+            Ok(e) => panic!("{src}: 誤りにならない {e:?}"),
+            Err(e) => e.message,
+        }
+    }
+
+    #[test]
+    fn rewrites_terms() {
+        // 等差（D4 の例外: 終わりがあって 2 項）・等比・べき
+        assert_eq!(rewritten("1+2+…+n"), r"\sum_{k=1}^{n}k");
+        assert_eq!(rewritten("1+2+4+…+64"), r"\sum_{k=0}^{6}2^{k}");
+        assert_eq!(rewritten("1^(2)+2^(2)+…+10^(2)"), r"\sum_{k=1}^{10}k^{2}");
+        assert_eq!(rewritten("1+3+5+…+(2n-1)"), r"\sum_{k=1}^{n}\left(2k-1\right)");
+        assert_eq!(rewritten("1+3+5+…+(2n+1)"), r"\sum_{k=0}^{n}\left(2k+1\right)");
+        assert_eq!(rewritten("1+2+4+…+2^(n)"), r"\sum_{k=0}^{n}2^{k}");
+        assert_eq!(rewritten("x+x^(2)+…+x^(n)"), r"\sum_{k=1}^{n}x^{k}");
+        assert_eq!(rewritten("1+…+n"), r"\sum_{k=1}^{n}k");
+        // 無限: 等比・符号の交互（まとめない）・2.3 の 5 の始まりのずらし
+        assert_eq!(rewritten("1+((1)/(2))+((1)/(4))+…"), r"\sum_{k=0}^{\infty}\frac{1}{2^{k}}");
+        assert_eq!(rewritten("1-((1)/(3))+((1)/(5))-…"), r"\sum_{k=0}^{\infty}\frac{\left(-1\right)^{k}}{2k+1}");
+        assert_eq!(rewritten("1-1+1-1+…"), r"\sum_{k=0}^{\infty}\left(-1\right)^{k}");
+        assert_eq!(rewritten("(1-((1)/(2^(2))))(1-((1)/(3^(2))))(1-((1)/(4^(2))))…"), r"\prod_{k=2}^{\infty}\left(1-\frac{1}{k^{2}}\right)");
+        // 積・階乗
+        assert_eq!(rewritten("1*2*3…n"), r"\prod_{k=1}^{n}k");
+        // 先頭の項が型に合わない（x = x¹/1!）: 確かめの項に使う
+        assert_eq!(rewritten("x-((x^(3))/(3!))+((x^(5))/(5!))-…"), r"\sum_{k=0}^{\infty}\frac{\left(-1\right)^{k}x^{2k+1}}{\left(2k+1\right)!}");
+        // ウォリス（くり返しの族。項が 1 に近づくので 2 項ずつまとめる。D9）
+        assert_eq!(rewritten("((2)/(1))*((2)/(3))*((4)/(3))*((4)/(5))…"), r"\prod_{k=1}^{\infty}\frac{2k}{2k-1}\cdot \frac{2k}{2k+1}");
+        // 3 項でも（分子 2, 2, 4 は 2·k! でなく、くり返し）
+        assert_eq!(rewritten("((2)/(1))*((2)/(3))*((4)/(3))…"), r"\prod_{k=1}^{\infty}\frac{2k}{2k-1}\cdot \frac{2k}{2k+1}");
+        // 和の文字は項に無い名前
+        assert_eq!(rewritten("k+k^(2)+k^(3)+…"), r"\sum_{j=1}^{\infty}k^{j}");
+    }
+
+    #[test]
+    fn reading_lines() {
+        assert_eq!(reading("1+((1)/(2))+((1)/(4))+…"), r"a_{k}=\frac{1}{2^{k}}\quad\left(k=0,1,2,\ldots\right)\quad\sum_{k=0}^{\infty}a_{k}");
+        assert_eq!(reading("1+2+…+n"), r"a_{k}=k\quad\left(k=1,2,\ldots,n\right)\quad\sum_{k=1}^{n}a_{k}");
+        assert!(reading("((2)/(1))*((2)/(3))*((4)/(3))*((4)/(5))…").contains("2 項ずつまとめた"));
+    }
+
+    #[test]
+    fn refuses_unreadable_terms() {
+        // D4: 終わりの無い 2 項
+        let m = refusal("1+((1)/(2))+…");
+        assert!(m.contains("3 項以上"), "{m}");
+        assert!(m.contains("等差なら次は 1/3") && m.contains("等比なら次は 1/4"), "{m}");
+        // D8: … の前の符号
+        let m = refusal("1-((1)/(3))+((1)/(5))+…");
+        assert!(m.contains("… の前の + は、次の項 −1/7 の符号と合いません"), "{m}");
+        // 最後の項が並びに入らない
+        let m = refusal("1+2+4+…+63");
+        assert!(m.contains("最後の項 63 は並び 1, 2, 4, … に入りません"), "{m}");
+        // どの族にも合わない
+        assert!(refusal("2+3+5+7+11+…").contains("規則を読み取れません"));
+        // 積の中の ÷
+        assert!(refusal("1*2/3*4…n").contains("÷"));
+    }
+
+    #[test]
+    fn lists() {
+        let _ = take_readings();
+        assert_eq!(list_items(&[1.0], &[5.0]).unwrap(), vec![1.0, 2.0, 3.0, 4.0, 5.0]);
+        assert_eq!(list_items(&[1.0, 3.0], &[9.0]).unwrap(), vec![1.0, 3.0, 5.0, 7.0, 9.0]);
+        assert!(take_readings().is_empty(), "今の等差のリストは読み方の文なし");
+        assert_eq!(list_items(&[1.0, 4.0, 9.0], &[100.0]).unwrap().len(), 10);
+        assert_eq!(reading_line(&take_readings()), r"a_{k}=k^{2}\quad\left(k=1,2,\ldots,10\right)");
+        assert_eq!(list_items(&[1.0, 2.0, 4.0], &[64.0]).unwrap(), vec![1.0, 2.0, 4.0, 8.0, 16.0, 32.0, 64.0]);
+        assert!(list_items(&[1.0, 2.0, 4.0], &[63.0]).unwrap_err().contains("最後の値 63"));
+        assert!(list_items(&[1.0, 4.0, 9.0], &[]).unwrap_err().contains("終わりの無いリスト"));
+        assert!(list_items(&[2.0, 3.0, 5.0, 7.0, 11.0], &[]).unwrap_err().contains("規則を読み取れません"));
+        assert!(list_rule(&[2.0, 3.0, 5.0, 7.0, 11.0]).unwrap_err().contains("規則を読み取れません"));
+        assert!(list_rule(&[1.0, 2.0, 4.0, 8.0, 16.0, 31.0]).unwrap_err().contains("規則を読み取れません"));
+        // 上限なし（D15）
+        assert_eq!(list_items(&[1.0], &[100_000.0]).unwrap().len(), 100_000);
+        let r = infinite_list(&[1.0, 4.0, 9.0]).unwrap();
+        assert_eq!((r.k0, r.value(3)), (1, 9.0));
+        let r = infinite_list(&[1.0, 2.0]).unwrap();
+        assert_eq!((r.k0, r.value(5)), (1, 5.0));
     }
 
     #[test]

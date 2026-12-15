@@ -4,7 +4,7 @@
 //! まだ通らないものは `#[ignore = "文書 19 の ELn"]` で、そのステップが入ったら外す。
 //! 値は 2026-12-15 に Wolfram・Python（mpmath）で作った。式は `latex.ts` が変えた後の計算エンジンの文字で書く
 //! （`latexEllipsis.test.ts` が今の変換を固定している）。
-//! 読み方の文（`ellipsis_reading`）の確かめは EL1 で器だけ（`el1_reading_is_empty_without_rules`）。中身は EL2・EL3 が足す。
+//! 読み方の文（`ellipsis_reading`）の確かめは EL1 で器（`el1_reading_is_empty_without_rules`）、EL2 で項の並びとリスト（`el2_reading_lines`）。EL3 が入れ子を足す。
 //! `core/tests/infinite_product.rs` の #283〜#285 のテストは EL10 で ignore を外した（ここの EL10 の行は重複でよい）。
 
 use graph_core::eval::Params;
@@ -269,8 +269,10 @@ fn el1_ellipsis_in_any_position() {
     if let Err(e) = value("((2)/(1))*((2)/(3))*((4)/(3))…") {
         assert!(!e.contains("余分な文字"), "{e}");
     }
-    // 1+2+…+n は種類の分かる誤り（EL2 までの間）で、「ここに値が必要です」ではない
-    assert!(!error_of("1+2+…+n").contains("ここに値が必要です"));
+    // 1+2+…+n は「ここに値が必要です」の誤りにならない（EL2 からは Σ に書き直す）
+    if let Err(e) = value("1+2+…+n") {
+        assert!(!e.contains("ここに値が必要です"), "{e}");
+    }
 }
 
 #[test]
@@ -331,7 +333,6 @@ fn el1_reading_is_empty_without_rules() {
 // ---------------------------------------------------------------- EL2: 項の並び（A）とリスト
 
 #[test]
-#[ignore = "文書 19 の EL2"]
 fn el2_finite_terms() {
     assert_eq!(value("1+2+…+100").unwrap(), 5050.0);
     assert_eq!(value("1^(2)+2^(2)+…+10^(2)").unwrap(), 385.0);
@@ -343,7 +344,6 @@ fn el2_finite_terms() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL2"]
 fn el2_finite_terms_exact() {
     same_latex("1+2+…+n", "@sum(k,1,n) k");
     assert_eq!(latex("1+2+…+n"), r"\frac{n\left(n+1\right)}{2}");
@@ -353,7 +353,6 @@ fn el2_finite_terms_exact() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL2"]
 fn el2_infinite_terms() {
     near("1+((1)/(2))+((1)/(4))+…", 2.0, 1e-15);
     near("1-((1)/(3))+((1)/(5))-…", 0.7853981633974483, 1e-12);
@@ -369,7 +368,6 @@ fn el2_infinite_terms() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL2"]
 fn el2_infinite_terms_exact() {
     assert_eq!(latex("1+((1)/(2))+((1)/(4))+…"), "2");
     assert_eq!(latex("1-((1)/(3))+((1)/(5))-…"), r"\frac{\pi}{4}");
@@ -377,7 +375,6 @@ fn el2_infinite_terms_exact() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL2"]
 fn el2_oscillating_series_panel() {
     // 1 − 1 + 1 − 1 + … は値が出ず、級数のパネルで「振動」（状態 3）
     let m = run("1-1+1-1+…", "", &[]).unwrap();
@@ -387,7 +384,6 @@ fn el2_oscillating_series_panel() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL2"]
 fn el2_lists() {
     // [1,4,9,…,100] は 10 個、[1,2,4,…,64] は 7 個
     assert_eq!(mesh("z=[1,4,9,…,100] x"), mesh("z=[1,4,9,16,25,36,49,64,81,100] x"));
@@ -397,7 +393,6 @@ fn el2_lists() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL2"]
 fn el2_errors() {
     // D4: 終わりの無い和で 2 項
     assert!(error_of("1+((1)/(2))+…").contains("3 項以上"));
@@ -406,6 +401,81 @@ fn el2_errors() {
     assert!(error_of("z=[1,2,4,8,16,31,…] x").contains("規則を読み取れません"));
     // D8: … の前の符号が次の項と合わない
     assert!(error_of("1-((1)/(3))+((1)/(5))+…").contains("符号"));
+}
+
+/// 2.3 の 5: 終わりの項が文字の式（x + x² + ⋯ + xⁿ、n はスライダー）。明示の Σ と同じ絵
+#[test]
+fn el2_symbolic_end() {
+    let a = run("z=x+x^(2)+…+x^(n)", "", &[("n", 5.0)]).unwrap();
+    let b = run("z=@sum(k,1,n) x^(k)", "", &[("n", 5.0)]).unwrap();
+    assert_eq!((a.positions(), a.indices()), (b.positions(), b.indices()));
+    assert_eq!(a.ellipsis_reading(), r"a_{k}=x^{k}\quad\left(k=1,2,\ldots,n\right)\quad\sum_{k=1}^{n}a_{k}");
+}
+
+/// 2.3 の 1: 添字の書き方（a_1 と a_(N)）をそろえる。数列 a を定義した和は明示の Σ と同じ値
+#[test]
+fn el2_indexed_terms() {
+    let mut ps = Params::new();
+    ps.insert("N".into(), num_complex::Complex64::new(12.0, 0.0));
+    let _d = expand::install(expand::Defs::parse("a_(n)=((1)/(n^(2)))", &ps));
+    let (a, _) = graph_core::equation::eval_constant_with("a_1+a_2+…+a_(N)", &ps).unwrap();
+    let (b, _) = graph_core::equation::eval_constant_with("@sum(k,1,N) a_(k)", &ps).unwrap();
+    assert_eq!(a.to_bits(), b.to_bits());
+    // Σ_{k=1}^{12} 1/k²（Python の fractions で）
+    assert!((a - 1.5649766384209025).abs() < 1e-15, "{a}");
+}
+
+/// D7: 読み方の文（説明の行）。今の等差のリストは文なし（el1_reading_is_empty_without_rules）
+#[test]
+fn el2_reading_lines() {
+    let m = run("1+((1)/(2))+((1)/(4))+…", "", &[]).unwrap();
+    assert_eq!(m.ellipsis_reading(), r"a_{k}=\frac{1}{2^{k}}\quad\left(k=0,1,2,\ldots\right)\quad\sum_{k=0}^{\infty}a_{k}");
+    let m = run("z=[1,4,9,…,100] x", "", &[]).unwrap();
+    assert_eq!(m.ellipsis_reading(), r"a_{k}=k^{2}\quad\left(k=1,2,\ldots,10\right)");
+    let m = run("((2)/(1))*((2)/(3))*((4)/(3))…", "", &[]).unwrap();
+    assert!(m.ellipsis_reading().contains("2 項ずつまとめた"), "{}", m.ellipsis_reading());
+}
+
+/// D10: 終わりの無いリストだけの行は点 (k, a_k)（表示範囲 −3 ≤ x ≤ 3 なので k = 1, 2, 3）。ほかの式の中では誤り
+#[test]
+fn el2_infinite_list_line() {
+    let m = run("[1,4,9,…]", "", &[]).unwrap();
+    assert!(m.kind().contains("… のリスト"), "{}", m.kind());
+    assert_eq!(m.ellipsis_reading(), r"a_{k}=k^{2}\quad\left(k=1,2,3,\ldots\right)");
+    // 数列の行 a_n = n² と同じ点の書き方（数列の行は n = 0 から。点ごとに 9 個の数）
+    let m2 = run("a_(n)=n^(2)", "a_(n)=n^(2)", &[]).unwrap();
+    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&m.positions()), bits(&m2.positions()[9..]), "数列の行と同じ点");
+    assert!(error_of("z=[1,4,9,…] x").contains("終わりの無いリストは、ほかの式の中では使えません"));
+}
+
+/// D15: 定数の項の有限和・積は 2,000 項の上限なし（明示の Σ・Π も）。座標の入る項は今のまま
+#[test]
+fn el2_no_term_limit_for_numbers() {
+    assert_eq!(value("@sum(k,1,100000) k").unwrap(), 5000050000.0);
+    // Σ_{k=1}^{10⁵} 1/k²（mpmath: 1.6449240668982262698...）
+    near("@sum(k,1,100000) 1/k^(2)", 1.6449240668982263, 1e-15);
+    // Π_{k=2}^{5000} (1 − 1/k²) = 5001/10000
+    near("@prod(k,2,5000) (1-1/k^(2))", 0.5001, 1e-13);
+    assert!(error_of("z = @sum(n,1,5000) n x").contains("項が多すぎます"));
+    // リストの 256 個の上限なし（… と明示の組み合わせ）
+    assert!(run("z=[1,…,300] x", "", &[]).unwrap().kind().ends_with("× 300"));
+}
+
+/// 時間（計画 EL2 の完了の条件）: 項 20 個の resolve が 1 ms 以内
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn el2_resolve_is_fast() {
+    let terms: Vec<String> = (1..=20).map(|k| format!("((1)/({}))", k * k)).collect();
+    let src = format!("{}+…", terms.join("+"));
+    let mut best = f64::INFINITY;
+    for _ in 0..20 {
+        let t = std::time::Instant::now();
+        graph_core::parser::parse(&src).unwrap();
+        best = best.min(t.elapsed().as_secs_f64());
+    }
+    let _ = graph_core::ellipsis::take_readings();
+    assert!(best < 1e-3, "{:.3} ms", best * 1e3);
 }
 
 // ---------------------------------------------------------------- EL3: 入れ子（B・C）の定数
@@ -659,7 +729,6 @@ fn el12_closed_forms() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL2（… の積を Π に書き直す。閉じた形は EL12 で入った）"]
 fn el12_closed_form_of_ellipsis_product() {
     // 1·2·3···n（EL2 の後）
     assert_eq!(latex("1*2*3*…*n"), "n!");
