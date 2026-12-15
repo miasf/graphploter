@@ -7921,6 +7921,16 @@
     }
     // 点の群の回数 t を再生する例（文書 3 の I2）: 回数の上限 N は結果が届いてから分かるので、届いたら始める
     if (sample.playIterate) for (const si of adding) if (si.options?.fractal?.motion && added.has(si)) playIterateOnArrive.add(added.get(si)!.id)
+    // 線形写像の行の移行 s を再生する例（文書 14 の LX8。移行を 0 に戻して、0 から最後まで）
+    if (sample.playLinear) {
+      for (const si of adding) {
+        const row = added.get(si)
+        if (row && LINEAR_ROW.test(latexToText(row.latex))) {
+          setLinearMorph(row, 0)
+          if (!playingLinear.includes(row.id)) togglePlayLinear(row)
+        }
+      }
+    }
     // パラメータを再生する例
     if (sample.play) {
       const p = items.find((it) => (it.param?.name ?? latexParamName(it.latex)) === sample.play)

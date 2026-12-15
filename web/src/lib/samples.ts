@@ -26,6 +26,8 @@ export interface Sample {
   play?: string
   /** 追加したら、点の群を動かす行（⚙ の見せ方「動き」。文書 3 の F5）の回数 t の ▶ を、結果が届いてから始める（文書 3 の I2） */
   playIterate?: boolean
+  /** 追加したら、線形写像の行の移行 s の ▶ を始める（文書 14 の LX8。0 から最後まで写す） */
+  playLinear?: boolean
   /** 2D 表示にする */
   flat?: boolean
   /**
@@ -393,6 +395,13 @@ const integerSlider = (name: string, value: number, min: number, max: number): S
   latex: `${name}=${value}`,
   param: name,
   options: { slider: { min, max, complex: false, stack: false, stepExpr: '1', step: 1 } },
+})
+
+/** 群「線形写像」（文書 14 の LX8）の共通の行: 行列の定義は薄い灰色（隠すと定義が使われず誤りになる。列ベクトルの矢印は基底の行き先と重なる）、x ↦ M x の行（M は行列の式）は色と ⚙ の設定を付ける */
+const LIN_DEF = (latex: string): SampleItem => ({ latex, options: { color: '#888888', opacity: 0.3 } })
+const LIN_ROW = (matrix: string, color: string, linear?: PlotItem['linear'], opacity?: number): SampleItem => ({
+  latex: String.raw`\vec{x}\mapsto ${matrix}\vec{x}`,
+  options: { color, ...(linear ? { linear } : {}), ...(opacity !== undefined ? { opacity } : {}) },
 })
 
 /** 群「フラクタル」（文書 3 の I2）の共通の行: IFS の写像の定義は、ベクトル場の矢印・曲線を描くので隠す（ifs の行は隠した定義も使う） */
@@ -1163,6 +1172,157 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         items: [{ latex: '\\left(-y,x,0.3\\right)', options: { color: '#2d70b3', field: { stream: 3 } } }],
       },
       { label: '零空間 ker (1 1 1)（平面）', items: [{ latex: '\\ker\\begin{pmatrix}1 & 1 & 1\\end{pmatrix}', options: { color: '#6042a6' } }] },
+    ],
+  },
+  {
+    // 線形写像の図（文書 14 の LX8）。行列 A の定義の行は薄い灰色（列ベクトルの矢印は基底の行き先と重なる）、x ↦ A x の行が格子・単位正方形・単位円・基底を写す。
+    // 動く絵は移行 s の ▶（playLinear）で始める。隠した部品（固有ベクトル・特異値の軸・F の字）は linear.show のビット（1 << 役。linearKeys.ts の ROLE）で入れる
+    field: '式と計算',
+    title: '線形写像',
+    samples: [
+      {
+        label: 'せん断 (1 a; 0 1) — 面積が変わらない（det = 1。a を再生）',
+        flat: true,
+        openFolder: true,
+        play: 'a',
+        view: { dims: 3, half: 4 },
+        items: [
+          { latex: 'a=1', param: 'a', options: { slider: { min: -2, max: 2, complex: false, stack: false } } },
+          LIN_DEF('A=\\begin{pmatrix}1 & a\\\\ 0 & 1\\end{pmatrix}'),
+          LIN_ROW('A', '#2d70b3'),
+        ],
+      },
+      {
+        label: '回転 — 自動（回転として。縮まずに回る）と まっすぐ（途中で縮む）を並べる',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 4 },
+        items: [
+          { latex: 'b=2.6', param: 'b', options: { slider: { min: 0, max: 3.14, complex: false, stack: false } } },
+          LIN_DEF('A=\\begin{pmatrix}\\cos b & -\\sin b\\\\ \\sin b & \\cos b\\end{pmatrix}'),
+          LIN_ROW('A', '#2d70b3'),
+          LIN_ROW('A', '#c74440', { path: 'straight' }),
+        ],
+      },
+      {
+        label: '−I — 自動は 180° 回る。まっすぐは s = 0.5 で 1 点に潰れる',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 4 },
+        items: [
+          LIN_DEF('A=\\begin{pmatrix}-1 & 0\\\\ 0 & -1\\end{pmatrix}'),
+          LIN_ROW('A', '#2d70b3'),
+          LIN_ROW('A', '#c74440', { path: 'straight' }),
+        ],
+      },
+      {
+        label: '鏡映 (0 1; 1 0) — 裏返る（s = 0.5 で潰れる。F の字を出す）',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 4 },
+        items: [LIN_DEF('A=\\begin{pmatrix}0 & 1\\\\ 1 & 0\\end{pmatrix}'), LIN_ROW('A', '#2d70b3', { show: 1 << 7 })],
+      },
+      {
+        label: '固有ベクトル (2 1; 1 2) — 向きの変わらない直線（紫）の上を動く',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 4 },
+        items: [LIN_DEF('A=\\begin{pmatrix}2 & 1\\\\ 1 & 2\\end{pmatrix}'), LIN_ROW('A', '#2d70b3', { show: 1 << 8, path: 'straight' })],
+      },
+      {
+        label: '特異値 (1 1; 0 1) — 単位円が楕円になる（楕円の軸を出す）',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 4 },
+        items: [LIN_DEF('A=\\begin{pmatrix}1 & 1\\\\ 0 & 1\\end{pmatrix}'), LIN_ROW('A', '#2d70b3', { show: 1 << 9 })],
+      },
+      {
+        label: '階数 1 (1 2; 2 4) — 平面が直線に潰れる（核と像）',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 4 },
+        items: [LIN_DEF('A=\\begin{pmatrix}1 & 2\\\\ 2 & 4\\end{pmatrix}'), LIN_ROW('A', '#2d70b3')],
+      },
+      {
+        label: '自分の図形を写す — y = sin x と円板を (1 1; −1 1) で（座標系に線形写像を選ぶ）',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 5 },
+        items: [
+          LIN_DEF('A=\\begin{pmatrix}1 & 1\\\\ -1 & 1\\end{pmatrix}'),
+          LIN_ROW('A', '#2d70b3', undefined, 0.35),
+          { latex: 'y=\\sin x', options: { color: '#c74440', lineWidth: 4 }, mapRow: 1 },
+          { latex: 'x^2+y^2<1', options: { color: '#388c46', opacity: 0.5 }, mapRow: 1 },
+        ],
+      },
+      {
+        label: 'AB と BA — 順番が違うと別の写像（A はせん断、B は 90° の回転）',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 4 },
+        items: [
+          LIN_DEF('A=\\begin{pmatrix}1 & 1\\\\ 0 & 1\\end{pmatrix}'),
+          LIN_DEF('B=\\begin{pmatrix}0 & -1\\\\ 1 & 0\\end{pmatrix}'),
+          LIN_ROW('AB', '#2d70b3'),
+          LIN_ROW('BA', '#c74440'),
+        ],
+      },
+      {
+        label: 'A⁻¹A — 行って戻る（2 段目の終わりで元の形）',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 4 },
+        items: [LIN_DEF('A=\\begin{pmatrix}2 & 1\\\\ 1 & 1\\end{pmatrix}'), LIN_ROW('A^{-1}A', '#2d70b3')],
+      },
+      {
+        label: 'べき (1 1; 1 0)⁵ と軌道 — 固有ベクトルの向きへ寄っていく',
+        flat: true,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 14 },
+        items: [
+          LIN_DEF('A=\\begin{pmatrix}1 & 1\\\\ 1 & 0\\end{pmatrix}'),
+          LIN_ROW('A^{5}', '#2d70b3'),
+          { latex: '\\operatorname{orbit}\\left(A,\\left(1,2\\right),4\\right)', options: { color: '#c74440', lineWidth: 3 } },
+        ],
+      },
+      {
+        label: '3×3 — 立方体と球が楕円体になる（球 x² + y² + z² = 1 も写す）',
+        flat: false,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 4 },
+        items: [
+          LIN_DEF('A=\\begin{pmatrix}2 & 1 & 0\\\\ 1 & 2 & 0\\\\ 0 & 0 & 1\\end{pmatrix}'),
+          LIN_ROW('A', '#2d70b3', { show: 1 << 8 }, 0.35),
+          { latex: 'x^2+y^2+z^2=1', options: { color: '#c74440', opacity: 0.6 }, mapRow: 1 },
+        ],
+      },
+      {
+        label: '2×3 — 空間を床の平面へ写す（影を落とすように潰れる）',
+        flat: false,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 3 },
+        items: [LIN_DEF('A=\\begin{pmatrix}1 & 0 & 1\\\\ 0 & 1 & 1\\end{pmatrix}'), LIN_ROW('A', '#2d70b3')],
+      },
+      {
+        label: '3×2 — 平面を空間の中へ写す',
+        flat: false,
+        openFolder: true,
+        playLinear: true,
+        view: { dims: 3, half: 3 },
+        items: [LIN_DEF('A=\\begin{pmatrix}1 & 0\\\\ 0 & 1\\\\ 1 & 1\\end{pmatrix}'), LIN_ROW('A', '#2d70b3')],
+      },
     ],
   },
   {

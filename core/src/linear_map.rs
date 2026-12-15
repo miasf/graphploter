@@ -419,6 +419,12 @@ fn superscripted(label: &str) -> String {
     out
 }
 
+/// 行の種類の名前に出す行列の名前（外側の括弧を外し、上付きにする。`(A^−1A)` → `A⁻¹A`）
+pub(crate) fn display_label(label: &str) -> String {
+    let t = label.strip_prefix('(').and_then(|s| s.strip_suffix(')')).map_or(label.to_string(), str::to_string);
+    superscripted(&t)
+}
+
 /// 因子の名前（「A」「A⁻¹」）。行列を直に書いた因子は、書いた順の番号で「M1」「M2」
 fn factor_name(e: &Expr, nth: usize) -> String {
     if matches!(e, Expr::Matrix { .. }) {

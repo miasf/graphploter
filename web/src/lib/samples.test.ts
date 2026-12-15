@@ -74,4 +74,17 @@ for (const s of plane.samples) {
 }
 // 2D 表示で r=3.2 は極座標の円になるので、ロジスティック写像の例は r を使わない
 check(plane.samples[1].items.some((si) => /\br\b/.test(si.latex)), false, 'r を使わない')
+// 群「線形写像」（文書 14 の LX8）: 14 個。名前は重ならず、どれも線形写像の行（@linear）を持つ。▶ の付く例は play か playLinear。写す式（mapRow）は線形写像の行を指す
+const linearGroup = SAMPLE_GROUPS.find((g) => g.title === '線形写像')
+if (!linearGroup) throw new Error('群「線形写像」が無い')
+check(linearGroup.samples.length, 14, '線形写像の数')
+check(new Set(linearGroup.samples.map((s) => s.label)).size, 14, '線形写像の名前')
+for (const s of linearGroup.samples) {
+  const texts = s.items.map((si) => latexToText(si.latex))
+  check(texts.some((t) => /^@linear\(/.test(t)), true, s.label + ' に線形写像の行')
+  check(s.play !== undefined || s.playLinear === true, true, s.label + ' の ▶')
+  for (const si of s.items) if (si.mapRow !== undefined) check(/^@linear\(/.test(texts[si.mapRow]), true, s.label + ' の mapRow')
+}
+// 3×3・2×3・3×2 は 3D、ほかは 2D
+check(linearGroup.samples.map((s) => s.flat), [true, true, true, true, true, true, true, true, true, true, true, false, false, false], '2D・3D')
 console.log('samples.test.ts ok')

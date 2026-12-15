@@ -145,3 +145,11 @@ s_conf_exp	0	@conformal(e^(z))
 s_conf_inv	0	@conformal(((1)/(z)))
 s_conf_sin	0	@conformal(sin(z))
 s_conf_sqrt	0	@conformal(sqrt(z))
+# 線形写像のサンプル（群「線形写像」。行は部品（線）を別に返すので三角形は 0。誤りが出ないことと説明の文を meta.tsv で見る）
+s_lin_shear	0	@linear(⟦1,1;0,1⟧)
+s_lin_rot	0	@linear(⟦0,-1;1,0⟧)
+s_lin_rank1	0	@linear(⟦1,2;2,4⟧)
+s_lin_pow	0	@linear(⟦1,1;1,0⟧^(5))
+s_lin_3d	0	@linear(⟦2,1,0;1,2,0;0,0,1⟧)
+s_lin_2x3	0	@linear(⟦1,0,1;0,1,1⟧)
+s_lin_sphere	0	x^2+y^2+z^2=1

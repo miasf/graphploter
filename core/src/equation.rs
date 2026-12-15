@@ -570,7 +570,7 @@ impl Plot {
                 let grid = if c.polar { "極の格子" } else { "格子" };
                 format!("等角写像 w = {}（{grid} {} + {} 本）", c.label, c.lines + 1, c.lines + 1)
             }
-            Plot::Linear { map, .. } => format!("線形写像 x ↦ {} x（{}×{}）", map.label, map.rows, map.cols),
+            Plot::Linear { map, .. } => format!("線形写像 x ↦ {} x（{}×{}）", crate::linear_map::display_label(&map.label), map.rows, map.cols),
             Plot::System { base, eqs, cuts, .. } => {
                 let cut = if cuts.is_empty() { "" } else { "（不等式で切り取り）" };
                 match (eqs.len(), base) {

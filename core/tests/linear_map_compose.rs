@@ -208,3 +208,14 @@ fn rank_drop_in_a_product() {
     assert!(roles.contains(&10) && roles.contains(&11), "{roles:?}");
     let _ = m.take_linear_points();
 }
+
+#[test]
+fn kind_name_uses_superscripts() {
+    // 行の種類の名前（説明の頭）の行列の名前は、因子の名前と同じ上付き（`(A^−1A)` → `A⁻¹A`）
+    let m = draw("@linear(A^(-1)A)", "A=⟦1,1;0,1⟧", true);
+    assert_eq!(m.kind(), "線形写像 x ↦ A⁻¹A x（2×2）");
+    let m = draw("@linear(A^(-1))", "A=⟦1,1;0,1⟧", true);
+    assert_eq!(m.kind(), "線形写像 x ↦ A⁻¹ x（2×2）");
+    let m = draw("@linear(A^(2) B)", AB, true);
+    assert_eq!(m.kind(), "線形写像 x ↦ A²B x（2×2）");
+}
