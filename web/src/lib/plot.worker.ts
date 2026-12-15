@@ -990,6 +990,16 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
           return { keys: linearKeys, collapse: Array.from(r.linear_collapse()), parts, points: r.take_linear_points(), texts: r.linear_texts().split('\n'), stages: r.linear_stages().split('\n').filter((v) => v !== '') }
         })()
       : undefined
+    // 2 次形式の行（文書 14 の LX10）の主軸: 部品の形は線形写像の行と同じ（役は ROLE.axis）。無ければ空
+    const axesIndex = r.quadratic_axes_index()
+    const quadraticAxes =
+      axesIndex.length > 0
+        ? (() => {
+            const parts: { role: number; shape: number; fixed: boolean; start: number; count: number }[] = []
+            for (let i = 0; i + 4 < axesIndex.length; i += 5) parts.push({ role: axesIndex[i], shape: axesIndex[i + 1], fixed: axesIndex[i + 2] === 1, start: axesIndex[i + 3], count: axesIndex[i + 4] })
+            return { parts, points: r.take_quadratic_axes_points() }
+          })()
+        : undefined
     const g3 = r.gpu3d_glsl()
     const gpu3d = g3
       ? {
@@ -1170,6 +1180,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(extraTarget.length > 0 ? { extraTarget } : {}),
       ...(locus ? { locus } : {}),
       ...(linear ? { linear } : {}),
+      ...(quadraticAxes ? { quadraticAxes } : {}),
       positions: g.take_positions(),
       normals: g.take_normals(),
       gridSide,
@@ -1263,6 +1274,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
         ...(res.mesh.locus ? [res.mesh.locus.named.buffer, res.mesh.locus.construction.buffer, res.mesh.locus.ts.buffer, ...(res.mesh.locus.excluded ? [res.mesh.locus.excluded.buffer] : [])] : []),
         ...(res.mesh.geodesic ? [res.mesh.geodesic.buffer] : []),
         ...(res.mesh.linear ? [res.mesh.linear.points.buffer as ArrayBuffer] : []),
+        ...(res.mesh.quadraticAxes ? [res.mesh.quadraticAxes.points.buffer as ArrayBuffer] : []),
         // 動きの見せ方の前もって計算した軌道（文書 3 の F5。100 万点を超えると数百 MB になるのでコピーしない）
         ...(res.mesh.fractal?.motion ? [res.mesh.fractal.motion.data.buffer as ArrayBuffer] : []),
         // 深い拡大の基準の軌道（文書 3 の K3。N = 20,000 で 1 MB ほど）

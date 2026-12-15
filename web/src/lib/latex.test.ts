@@ -1924,5 +1924,23 @@ setRegions({})
   check('LX1 1 文字の左辺は今のまま', errorOf('x\\mapsto Ax'), '写像の行は z ↦ f(z) の形で書いてください')
 }
 
+// 2 次形式 \vec{x}^{T}A\vec{x}（文書 14 の LX10）: 転置の \top・\intercal・T と太字の \mathbf・\boldsymbol は同じ字になる。
+// 左右の \vec{x} を成分のベクトルに置き換えるのは計算エンジン（core/tests/quadratic_form.rs が同じ字で確かめる）
+{
+  const formCases: [string, string][] = [
+    [String.raw`\vec{x}^{T}A\vec{x}=1`, '{vec_x} ^(T)A {vec_x} =1'],
+    [String.raw`\vec{x}^{\top}A\vec{x}=1`, '{vec_x} ^(T)A {vec_x} =1'],
+    [String.raw`\vec{x}^{\intercal}A\vec{x}=1`, '{vec_x} ^(T)A {vec_x} =1'],
+    [String.raw`\mathbf{x}^\top A\mathbf{x}=1`, '{vec_x} ^(T)A {vec_x} =1'],
+    [String.raw`\boldsymbol{x}^TA\boldsymbol{x}=1`, '{vec_x} ^(T)A {vec_x} =1'],
+    [String.raw`\vec{x}\cdot A\vec{x}=1`, '{vec_x} *A {vec_x} =1'],
+    [String.raw`\vec{x}^{T}A\vec{x}\le c`, '{vec_x} ^(T)A {vec_x} <=c'],
+    [String.raw`\vec{x}^T\begin{pmatrix}2&1\\1&2\end{pmatrix}\vec{x}=1`, '{vec_x} ^(T) ⟦2,1;1,2⟧ {vec_x} =1'],
+    // 成分で書いた形は今のまま
+    [String.raw`\begin{pmatrix}x&y\end{pmatrix}A\begin{pmatrix}x\\y\end{pmatrix}=1`, '⟦x,y⟧ A ⟦x;y⟧ =1'],
+  ]
+  for (const [src, want] of formCases) check(`LX10 ${src}`, latexToText(src), want)
+}
+
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('latex.ts: すべて成功')

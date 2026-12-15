@@ -45,6 +45,7 @@ pub mod interval;
 pub mod linalg;
 pub mod linear_kind;
 pub mod linear_map;
+pub mod quadratic_form;
 pub mod mesh;
 pub mod origin;
 pub mod ode;
@@ -189,6 +190,8 @@ pub struct MeshResult {
     tiling: Option<Box<hyperbolic::TilingScene>>,
     /// 線形写像の行（文書 14 の LX1）の鍵・部品・文。ほかの行では None
     linear: Option<Box<LinearOut>>,
+    /// 2 次形式の行（文書 14 の LX10）の主軸の部品（[`linear_map::pack_parts`] の形: 部品ごとの 5 個と点）。ほかの行では空
+    quadratic_axes: (Vec<u32>, Vec<f32>),
     /// 定数の式の値（文書 2 の V0。[`value::flatten`] の並び）。座標を使う式では空
     values: Vec<f64>,
     /// 点での方向微分の確かめ（文書 2 の W1）。点での方向微分を使わない式では None
@@ -418,6 +421,7 @@ impl MeshResult {
             fractal3d: Vec::new(),
             tiling: None,
             linear: None,
+            quadratic_axes: Default::default(),
             values: Vec::new(),
             ddir: None,
             contour: None,
@@ -588,6 +592,15 @@ impl MeshResult {
     /// 同じく、積・べきの因子の名前（写す順。\n 区切り。分けられなければ空。文書 14 の LX7）。「順に写す」を外していても返す
     pub fn linear_stages(&self) -> String {
         self.linear.as_ref().map_or(String::new(), |l| l.stages.clone())
+    }
+    /// 2 次形式の行（文書 14 の LX10）の主軸の部品ごとに [役, 形, 動かさないか, 始まり（点の番号）, 点の数]（`linear_part_index` と同じ形。役は 15）。
+    /// 2 次形式の行でない・主軸を描けない（x, y, z をそのまま表示していない・2D 表示の 3×3）なら空
+    pub fn quadratic_axes_index(&self) -> Vec<u32> {
+        self.quadratic_axes.0.clone()
+    }
+    /// 同じく、全部の部品の点（3 つずつ）。取り出す（2 回目は空）
+    pub fn take_quadratic_axes_points(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.quadratic_axes.1)
     }
     /// 画素ごとの値の画像（文書 4 の B0）の [種類, w, h, x0, x1, y0, y1, channels]。種類は 0 分類・1 値・2 筋。無ければ空
     pub fn raster_info(&self) -> Vec<f64> {
@@ -1422,6 +1435,7 @@ pub fn coord_grid(
         fractal3d: Vec::new(),
         tiling: None,
         linear: None,
+        quadratic_axes: Default::default(),
         values: Vec::new(),
         ddir: None,
         contour: None,
@@ -2506,6 +2520,7 @@ fn plot_body(
     let surface_spec = FLAT_SURFACE.with(|s| s.borrow_mut().take());
     SURFACE_RANGE.with(|r| *r.borrow_mut() = None);
     let _ = equation::take_surface();
+    let _ = equation::take_quadratic_form();
     let err = |m: &str| JsError::new(m);
     let mut complex_mode = mesh::ComplexMode::from_u32(complex_mode);
     let n = dims as usize;
@@ -3424,6 +3439,17 @@ fn plot_body(
         }
     }
     let has_locus = !locus.now.is_empty() || !locus.named.is_empty() || locus.equation.state != 0;
+    // 2 次形式の行（文書 14 の LX10）の主軸: 原点を通る直線は表示範囲の箱の角まで。2D 表示の 3×3（切り口）と座標系を選んだ式には描かない
+    let quadratic = equation::take_quadratic_form();
+    let quadratic_axes = match &quadratic {
+        Some((q, true)) if coord.is_none() && !(flat && q.n == 3) => {
+            let axes = if flat { 2 } else { 3 };
+            let reach = (0..axes).map(|i| dom.lo[i].abs().max(dom.hi[i].abs()).powi(2)).sum::<f64>().sqrt();
+            linear_map::pack_parts(&q.parts(reach))
+        }
+        _ => Default::default(),
+    };
+    let has_quadratic = quadratic.is_some();
     Ok(MeshResult {
         locus,
         inner,
@@ -3452,12 +3478,13 @@ fn plot_body(
         // 添えの線・点のある式は、回転だけ変わったときも作り直す（射影し直す形を返さない）
         // 曲率で色分けした式も（射影し直すと、頂点の値と色の範囲が付かない）
         // 軌跡の今の点・作図の線も、射影した後の点なので同じ
-        shape: if trimmed || uncached_exclusion || fully_excluded || has_extra || has_locus || curvature_on || geodesic_on || multi.is_some() {
+        // 2 次形式の主軸（LX10）も、作り直した結果にだけ付くので同じ
+        shape: if trimmed || uncached_exclusion || fully_excluded || has_extra || has_locus || has_quadratic || curvature_on || geodesic_on || multi.is_some() {
             None
         } else {
             built.shape
         },
-        local: if coord.is_some() || uncached_exclusion || curvature_on || geodesic_on { None } else { built.local },
+        local: if coord.is_some() || uncached_exclusion || curvature_on || geodesic_on || has_quadratic { None } else { built.local },
         transform: None,
         field: (!built.fields.is_empty() && coord.is_none()).then_some((built.fields, dom)),
         explicit_used,
@@ -3470,6 +3497,12 @@ fn plot_body(
             }
             for n in expand::notes() {
                 k.push_str(&format!("（{n}）"));
+            }
+            // 2 次形式（LX10）: 2D 表示の 3×3 は切り口、3D 表示の 2×2 は z の向きに伸びた柱
+            match &quadratic {
+                Some((q, _)) if flat && q.n == 3 => k.push_str("（2D 表示はその切り口）"),
+                Some((q, _)) if !flat && q.n == 2 => k.push_str("（空間では z の向きに伸びた柱）"),
+                _ => {}
             }
             k
         },
@@ -3521,6 +3554,7 @@ fn plot_body(
         },
         tiling: tiling_out,
         linear: built.linear,
+        quadratic_axes,
         values,
         ddir,
         contour,
@@ -9273,6 +9307,7 @@ impl Shape {
             fractal3d: Vec::new(),
             tiling: None,
             linear: None,
+            quadratic_axes: Default::default(),
             values: self.values.clone(),
             ddir: self.ddir.clone(),
             contour: self.contour.clone(),
@@ -9435,6 +9470,7 @@ impl CapSource {
             fractal3d: Vec::new(),
             tiling: None,
             linear: None,
+            quadratic_axes: Default::default(),
             values: Vec::new(),
             ddir: None,
             contour: None,

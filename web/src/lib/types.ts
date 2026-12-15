@@ -1242,6 +1242,11 @@ export interface MeshData {
   locus?: LocusData
   /** 線形写像の行（文書 14 の LX1）の鍵・部品・文。線形写像の行でなければ無し */
   linear?: LinearData
+  /**
+   * 2 次形式の行（`\vec{x}^{T}A\vec{x}=c`。文書 14 の LX10）の主軸の部品（役は linearKeys.ts の ROLE.axis。動かさない）。
+   * 2 次形式の行でない・主軸を描けない（x, y, z をそのまま表示していない・2D 表示の 3×3）なら無し。Viewer が線形写像の層で描く
+   */
+  quadraticAxes?: Pick<LinearData, 'parts' | 'points'>
 }
 
 /**
