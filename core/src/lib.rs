@@ -251,6 +251,8 @@ pub struct MeshResult {
     multiplicity: Vec<f64>,
     /// 重なりの回数を数えられる行か（[`MeshResult::multiplicity_available`]）
     multiplicity_available: bool,
+    /// 逆関数の枝（文書 13 の MP1。[`branch_style`]）。無ければ既定（空・使えない）
+    inverse_branches: Box<InverseBranches>,
     /// 「連結成分を数える」を使える行か（2D の不等式の領域で、曲線・境界だけの行でないもの）
     components_available: bool,
     /// 点ごとの極限（文書 2 の X7）の、最初の格子の点の数と描かない点の数。点ごとの極限を使わない式では None
@@ -396,6 +398,7 @@ impl MeshResult {
             set_components: Vec::new(),
             multiplicity: Vec::new(),
             multiplicity_available: false,
+            inverse_branches: Box::default(),
             components_available: false,
             pointwise: None,
             set_accumulation: Vec::new(),
@@ -1086,6 +1089,29 @@ impl MeshResult {
     pub fn multiplicity_available(&self) -> bool {
         self.multiplicity_available
     }
+    /// 逆関数の枝（文書 13 の MP1。[`branch_style`] で頼んだときだけ。無ければ空）:
+    /// [状態, 範囲の下, 範囲の上, 行の種類, 区間の数 n, (下の端, 上の端, 向き, 端の印) × n]。範囲は画面 V（[`branch_style`]）の横か縦で、
+    /// 区間はその中の部分（画面で切った端は範囲の端）。
+    /// 状態は 1 求めた、2 区間が多すぎる（n は見つけた数。区間の並びは無い）、3 求められない。
+    /// 行の種類は 0 関数の定義の行（範囲は横の座標）、1 `y = f⁻¹(x)` の行（範囲は縦の座標）。
+    /// 向きは 1 増える・−1 減る・0 一定。端の印はビット 0 下の端を含まない・1 上の端を含まない・2 下の端が範囲の端・3 上の端が範囲の端・
+    /// 4 線の明暗（0 式の色・1 暗い色。[`MeshResult::branch_parts`] と同じ）
+    pub fn inverse_branches(&self) -> Vec<f64> {
+        self.inverse_branches.info.clone()
+    }
+    /// 逆関数の枝の線（点ごとに 3 つ。線の切れ目は NaN。[`MeshResult::branch_parts`] の線を順に並べたもの）
+    pub fn take_branch_lines(&mut self) -> Vec<f32> {
+        std::mem::take(&mut self.inverse_branches.lines)
+    }
+    /// 逆関数の枝の線の分け方: 線ごとに [最初の点の番号, 点の数, 明暗（0 式の色・1 暗い色）, 破線か（0・1）]
+    pub fn branch_parts(&self) -> Vec<u32> {
+        self.inverse_branches.parts.clone()
+    }
+    /// 逆関数の枝（MP1）を使える行か（2D 表示の、1 変数の関数の定義の行と `y = f⁻¹(x)` の行。⚙ を出すか）
+    #[wasm_bindgen(getter)]
+    pub fn branches_available(&self) -> bool {
+        self.inverse_branches.available
+    }
     /// 「連結成分を数える」（PT2）を使える行か（2D の不等式の領域）
     #[wasm_bindgen(getter)]
     pub fn components_available(&self) -> bool {
@@ -1485,6 +1511,7 @@ pub fn coord_grid(
         set_components: Vec::new(),
         multiplicity: Vec::new(),
         multiplicity_available: false,
+        inverse_branches: Box::default(),
         components_available: false,
         pointwise: None,
         set_accumulation: Vec::new(),
@@ -2537,6 +2564,8 @@ fn plot_body(
     let set_components = BOUNDARY_COMPONENTS.with(|s| s.replace(false));
     // 重なりの回数（文書 13 の MP0）。同じく最初に取り出す
     let multiplicity_spec = MULTIPLICITY_STYLE.with(|s| s.take());
+    // 逆関数の枝（文書 13 の MP1）。同じく最初に取り出す
+    let branch_on = BRANCH_STYLE.with(|s| s.take());
     // 点の列の項の数（文書 11 の PT3）。同じく最初に取り出す
     let set_terms = BOUNDARY_TERMS.with(|s| s.replace(0));
     let set_terms = if set_terms == 0 { DEFAULT_TERMS } else { set_terms as usize };
@@ -3510,6 +3539,12 @@ fn plot_body(
         _ => Default::default(),
     };
     let has_quadratic = quadratic.is_some();
+    // 逆関数の枝（文書 13 の MP1）: 2D 表示の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ に出すか（使える行か）は、切っていても返す
+    let inverse_branches = if flat && coord.is_none() && !surface_drawn && domain.len() == 6 {
+        Box::new(inverse_branches_of(source, &plot, domain, &space.shown(), &space.with_hidden(&consts), branch_on))
+    } else {
+        Box::default()
+    };
     Ok(MeshResult {
         locus,
         inner,
@@ -3646,6 +3681,7 @@ fn plot_body(
         set_components: built.set_components,
         multiplicity: built.multiplicity,
         multiplicity_available: built.multiplicity_available,
+        inverse_branches,
         components_available: built.components_available,
         pointwise,
         set_accumulation: built.set_accumulation,
@@ -3949,6 +3985,164 @@ thread_local! {
 pub fn multiplicity_style(mode: u32, px_w: u32, px_h: u32) {
     let v = Some(multiplicity::Style { mode: mode.min(2), px: (px_w, px_h) });
     MULTIPLICITY_STYLE.with(|s| s.set(v));
+}
+
+thread_local! {
+    /// 次の [`plot`] で、逆関数の枝を求めるか（[`branch_style`]）。求めるなら画面 V
+    static BRANCH_STYLE: std::cell::Cell<Option<[f64; 4]>> = const { std::cell::Cell::new(None) };
+}
+
+/// 次の [`plot`] だけに効く、逆関数の枝（文書 13 の MP1）。`on` なら、2D 表示の 1 変数の関数の定義の行（`f(x) = …`）と
+/// `y = f⁻¹(x)` の行で、f を単調な区間に分け（[`relation::branches::monotone`]）、区間ごとの線を返す。
+/// 定義の行はグラフ (t, f(t)) を区間ごとに式の色と暗い色の交互の実線で、鏡映 (f(t), t) を同じ色の破線で。
+/// `y = f⁻¹(x)` の行は、鏡映を区間ごとの色の実線で（今の陰関数の線の上に重ねる）。
+/// 結果は [`MeshResult::inverse_branches`]・[`MeshResult::take_branch_lines`]・[`MeshResult::branch_parts`]。
+/// 区間は計算する範囲で求めて線を描き、情報の行の区間と「12 区間まで」は画面 `view`（[横の最小, 最大, 縦の最小, 最大]。
+/// 空・正しくなければ計算する範囲）の中で数える。呼ばなくても、使える行か（[`MeshResult::branches_available`]）は返す
+#[wasm_bindgen]
+pub fn branch_style(on: bool, view: &[f64]) {
+    let v = <[f64; 4]>::try_from(view).unwrap_or([f64::NAN; 4]);
+    BRANCH_STYLE.with(|s| s.set(on.then_some(v)));
+}
+
+/// 逆関数の枝（文書 13 の MP1）の結果（[`MeshResult::inverse_branches`] ほか）
+#[derive(Default)]
+struct InverseBranches {
+    info: Vec<f64>,
+    lines: Vec<f32>,
+    parts: Vec<u32>,
+    available: bool,
+}
+
+/// 行が `縦 = f⁻¹(横)`（f は定義した 1 変数の関数）なら f の名前（`shown` は表示中の座標の名前）
+fn inverse_row(source: &str, shown: &[String; 3]) -> Option<String> {
+    use parser::{BinOp, Expr, Rel};
+    let chains = parser::parse_system_with(source, &expand::names()).ok()?;
+    let [c] = chains.as_slice() else { return None };
+    if c.rels != [Rel::Eq] {
+        return None;
+    }
+    let inv = |e: &Expr| -> Option<String> {
+        let Expr::Bin(BinOp::Mul, a, arg) = e else { return None };
+        let Expr::Bin(BinOp::Pow, f, k) = &**a else { return None };
+        let Expr::Var(name) = &**f else { return None };
+        let ok = k.is_minus_one() && matches!(&**arg, Expr::Var(v) if *v == shown[0]) && expand::function_arity(name) == Some(1);
+        ok.then(|| name.clone())
+    };
+    let is_y = |e: &Expr| matches!(e, Expr::Var(v) if *v == shown[1]);
+    match (&c.exprs[0], &c.exprs[1]) {
+        (y, e) if is_y(y) => inv(e),
+        (e, y) if is_y(y) => inv(e),
+        _ => None,
+    }
+}
+
+/// 逆関数の枝（[`branch_style`]）。使える行でなければ既定（使えない）。`on` でなければ、使える行かだけ
+fn inverse_branches_of(source: &str, plot: &equation::Plot, domain: &[f64], shown: &[String; 3], params: &eval::Params, spec: Option<[f64; 4]>) -> InverseBranches {
+    use relation::branches::{monotone_upto, trace, BranchError, MAX_MONOTONE};
+    // 行の種類（0 定義の行・1 逆関数の行）・f・変数・範囲
+    let def_row = match plot {
+        equation::Plot::Explicit { axis: 1, names, expr, rotated: false, .. }
+            if expand::def_line().and_then(|n| expand::function_arity(&n)) == Some(1) =>
+        {
+            Some(((**expr).clone(), names[0].clone()))
+        }
+        _ => None,
+    };
+    // 画面 V（無ければ計算する範囲）
+    let view = spec.filter(|v| v.iter().all(|x| x.is_finite()) && v[0] < v[1] && v[2] < v[3]).unwrap_or([domain[0], domain[1], domain[2], domain[3]]);
+    let (kind, f, var, range, shown_range) = match def_row {
+        Some((e, v)) => (0u32, e, v, (domain[0], domain[1]), (view[0], view[1])),
+        None => {
+            let Some(name) = inverse_row(source, shown) else { return InverseBranches::default() };
+            let call = parser::Expr::Apply { name, primes: 0, args: vec![parser::Expr::Var(shown[1].clone())] };
+            let Ok(e) = expand::expand(&call, params) else { return InverseBranches::default() };
+            (1, e, shown[1].clone(), (domain[2], domain[3]), (view[2], view[3]))
+        }
+    };
+    let mut out = InverseBranches { available: true, ..Default::default() };
+    if spec.is_none() {
+        return out;
+    }
+    // 区間は計算する範囲で求めて線を描き（画面を少し動かしても線が切れない）、文と「12 区間まで」は画面の中の区間で決める。
+    // 計算する範囲は画面の 1.5 倍なので、画面の 3 倍 + 2 個まで求める（超えたら画面の中も多すぎるとみなす）
+    let (vlo, vhi) = shown_range;
+    let head = |state: f64, n: usize| vec![state, vlo, vhi, kind as f64, n as f64];
+    let ms = match monotone_upto(&f, &var, range, params, 3 * MAX_MONOTONE + 2) {
+        Ok(ms) => ms,
+        Err(BranchError::TooMany(n)) => {
+            out.info = head(2.0, n.min(MAX_MONOTONE + 1));
+            return out;
+        }
+        Err(BranchError::Failed(_)) => {
+            out.info = head(3.0, 0);
+            return out;
+        }
+    };
+    // 画面の中の区間（端は画面で切る。切った端は範囲の端）と、その明暗（計算する範囲の中の番号の偶奇。線の色と同じ）
+    let inside: Vec<(usize, relation::branches::Monotone)> = ms
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.hi > vlo && m.lo < vhi)
+        .map(|(k, m)| {
+            let mut c = *m;
+            if c.lo < vlo {
+                (c.lo, c.lo_open, c.lo_edge) = (vlo, false, true);
+            }
+            if c.hi > vhi {
+                (c.hi, c.hi_open, c.hi_edge) = (vhi, false, true);
+            }
+            (k, c)
+        })
+        .filter(|(_, m)| m.hi - m.lo > 1e-9 * (vhi - vlo))
+        .collect();
+    if inside.len() > MAX_MONOTONE {
+        out.info = head(2.0, inside.len());
+        return out;
+    }
+    if inside.is_empty() {
+        out.info = head(3.0, 0);
+        return out;
+    }
+    out.info = head(1.0, inside.len());
+    for (k, m) in &inside {
+        let flags = m.lo_open as u32 | (m.hi_open as u32) << 1 | (m.lo_edge as u32) << 2 | (m.hi_edge as u32) << 3 | ((k % 2) as u32) << 4;
+        out.info.extend([m.lo, m.hi, m.dir as f64, flags as f64]);
+    }
+    // 線: 表示範囲の短いほうの辺の 1/250 より長い線分を分ける。表示範囲から大きく離れた値（極の近く）は描かない
+    let (wx, wy) = (domain[1] - domain[0], domain[3] - domain[2]);
+    let scale = 1.0 / wx.min(wy).max(1e-300);
+    let far = 1e3 * (wx.max(wy) + domain[..4].iter().fold(0.0f64, |a, v| a.max(v.abs())));
+    let mut push = |pts: &[(f64, f64)], swap: bool, shade: u32, dashed: bool| {
+        if pts.is_empty() {
+            return;
+        }
+        let start = out.lines.len() / 3;
+        if start > 0 {
+            out.lines.extend([f32::NAN; 3]);
+        }
+        let first = out.lines.len() / 3;
+        for &(t, v) in pts {
+            let (x, y) = if swap { (v, t) } else { (t, v) };
+            if x.is_nan() {
+                out.lines.extend([f32::NAN; 3]);
+            } else {
+                out.lines.extend([origin::pos32(x, 0), origin::pos32(y, 1), 0.0]);
+            }
+        }
+        out.parts.extend([first as u32, (out.lines.len() / 3 - first) as u32, shade, dashed as u32]);
+    };
+    for (k, m) in ms.iter().enumerate() {
+        let Ok(pts) = trace(&f, &var, m, params, 400, scale, far) else { continue };
+        let shade = (k % 2) as u32;
+        if kind == 0 {
+            push(&pts, false, shade, false);
+            push(&pts, true, shade, true);
+        } else {
+            push(&pts, true, shade, false);
+        }
+    }
+    out
 }
 
 /// 点の列（像集合 ⦃a_n∣n∈ℕ⦄）の項の数の既定（文書 11 の PT3。範囲に上の端が無いとき）
@@ -9419,6 +9613,7 @@ impl Shape {
             set_components: Vec::new(),
             multiplicity: Vec::new(),
             multiplicity_available: false,
+            inverse_branches: Box::default(),
             components_available: false,
             pointwise: None,
             set_accumulation: Vec::new(),
@@ -9584,6 +9779,7 @@ impl CapSource {
             set_components: Vec::new(),
             multiplicity: Vec::new(),
             multiplicity_available: false,
+            inverse_branches: Box::default(),
             components_available: false,
             pointwise: None,
             set_accumulation: Vec::new(),

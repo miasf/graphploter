@@ -79,6 +79,8 @@ export interface SavedItem {
   setTerms?: number
   /** 像集合の重なりの回数の色分け（文書 13 の MP0。古い保存データには無い。無ければ自動・向きなし） */
   multiplicity?: MultiplicityOptions
+  /** 逆関数の枝（文書 13 の MP1。古い保存データには無い。無ければ切） */
+  inverseBranches?: boolean
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean

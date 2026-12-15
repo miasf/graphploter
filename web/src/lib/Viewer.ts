@@ -206,6 +206,8 @@ const SET_OUTSIDE_COLOR = new THREE.Color().setRGB(0.5, 0.5, 0.5, THREE.SRGBColo
 const SET_OUTSIDE_ALPHA = 0.25
 /** 塗り分けのときの境界の線の太さ（ふつうの 2.5 の何倍か） */
 const SET_PAINT_WIDTH = 1.5
+/** 逆関数の枝（文書 13 の MP1）の暗い段: 式の色に黒を混ぜる割合（ExpressionItem.svelte の .info.branches .swatch.dark と同じ） */
+const BRANCH_DARK = 0.4
 
 /** 1つの式の描画物 */
 type PlotObject = { isLimit?: boolean; faint?: boolean } & (
@@ -5308,6 +5310,7 @@ export class Viewer {
     this.setLimitSource(id, mesh.limitSource)
     this.setHoles(id, mesh)
     this.setExtras(id, mesh.extra, mesh.extraLight)
+    this.setBranches(id, mesh.branchLines, mesh.branchParts)
     this.setLocus(id, mesh.locus, style)
     this.setMultiPaths(id, mesh.multiPaths, mesh.multiPathValues)
     this.setGeodesics(id, mesh.geodesic)
@@ -7452,6 +7455,49 @@ export class Viewer {
     this.dirty = true
   }
 
+  /** 逆関数の枝（文書 13 の MP1）の線: 明暗（式の色・暗い色）× 実線・破線の 4 本まで。式の線の上に重ねる */
+  private branchLayers = new Map<number, LineSegments2[]>()
+
+  /** 逆関数の枝の線を作り直す（無ければ消す）。`parts` は線ごとに [最初の点, 点の数, 明暗, 破線か]（[`MeshData.branchParts`]） */
+  private setBranches(id: number, pts?: Float32Array, parts?: number[]) {
+    for (const l of this.branchLayers.get(id) ?? []) {
+      this.root.remove(l)
+      l.geometry.dispose()
+      ;(l.material as THREE.Material).dispose()
+    }
+    this.branchLayers.delete(id)
+    if (!pts || !parts || parts.length < 4) return
+    const d = this.domain
+    // 点線の長さは表示範囲の大きさに合わせる（境目の線の点線と同じ）
+    const span = d ? Math.max(d.xmax - d.xmin, d.ymax - d.ymin) : 20
+    const lines: LineSegments2[] = []
+    for (const shade of [0, 1]) {
+      for (const dashed of [false, true]) {
+        const chunk: number[] = []
+        for (let k = 0; k + 3 < parts.length; k += 4) {
+          if (parts[k + 2] !== shade || (parts[k + 3] === 1) !== dashed) continue
+          if (chunk.length > 0) chunk.push(NaN, NaN, NaN)
+          for (let i = 3 * parts[k]; i < 3 * (parts[k] + parts[k + 1]); i++) chunk.push(pts[i])
+        }
+        if (chunk.length === 0) continue
+        const mat = lineMaterial({ linewidth: 3, clippingPlanes: this.clipPlanes, dashed, dashSize: span * 0.02, gapSize: span * 0.012 })
+        mat.resolution.set(this.viewW, this.viewH)
+        const line = new LineSegments2(this.curveGeometry(new Float32Array(chunk)), mat)
+        if (dashed && line.geometry.getAttribute('instanceStart')) line.computeLineDistances()
+        line.frustumCulled = false
+        line.raycast = () => {}
+        line.userData.shade = shade
+        // 式の線（メッシュ）と GPU の画素ごとの平面（renderOrder 2）より後に描いて、上に重ねる
+        line.renderOrder = 3
+        this.atOrigin(id, line)
+        this.root.add(line)
+        lines.push(line)
+      }
+    }
+    this.branchLayers.set(id, lines)
+    this.dirty = true
+  }
+
   // ---- 軌跡の行（文書 6 の L2）: 今の点・作図の点と線・スライダーの残像 ----
 
   /** 軌跡の行の今の点（式の色の大きい点）・作図の点（灰色の点）と線分（細い灰色の線） */
@@ -8182,6 +8228,15 @@ export class Viewer {
     this.styleHandles(id, style)
     const lesson = this.lessons.get(id)
     if (lesson) lesson.group.visible = style.visible
+    // 逆関数の枝（MP1）: 式の色と、黒を 40 % 混ぜた暗い色（ExpressionItem.svelte の .info.branches の見本と同じ）
+    for (const l of this.branchLayers.get(id) ?? []) {
+      l.visible = style.visible
+      const m = l.material as LineMaterial
+      m.color.copy(c)
+      // 画面の色（sRGB）で黒を混ぜる（CSS の color-mix と同じ）
+      if (l.userData.shade === 1) m.color.convertLinearToSRGB().multiplyScalar(1 - BRANCH_DARK).convertSRGBToLinear()
+      m.linewidth = style.lineWidth
+    }
     const extra = this.extras.get(id)
     if (extra) {
       extra.line.visible = style.visible
@@ -8333,6 +8388,7 @@ export class Viewer {
     this.setLimitSource(id)
     this.setHoles(id, { holes: undefined } as MeshData)
     this.setExtras(id)
+    this.setBranches(id)
     this.setLinear(id, undefined)
     this.linearMorphs.delete(id)
     this.setMultiPaths(id)

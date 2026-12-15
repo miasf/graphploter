@@ -1356,6 +1356,7 @@
       setProbe: it.setProbe,
       setComponents: it.setComponents || undefined,
       multiplicity: it.multiplicity?.mode || it.multiplicity?.signed ? it.multiplicity : undefined,
+      inverseBranches: it.inverseBranches || undefined,
       setTerms: it.setTerms,
       weierstrassPolar: it.weierstrassPolar || undefined,
       epicyclesByK: it.epicyclesByK || undefined,
@@ -1574,6 +1575,7 @@
       setProbe: savedProbe(si.setProbe),
       setTerms: savedTerms(si.setTerms),
       multiplicity: savedMultiplicity(si.multiplicity),
+      inverseBranches: si.inverseBranches === true ? true : undefined,
       fractal: savedFractal(si.fractal),
       riemannSurface: si.riemannSurface === true ? true : undefined,
       complexZ: si.complexZ === true ? true : undefined,
@@ -3092,6 +3094,12 @@
       const mode = item.multiplicity?.mode === 'off' ? 0 : item.multiplicity?.mode === 'on' ? 2 : 1
       req.multiplicity = { mode, px }
     }
+    // 逆関数の枝（文書 13 の MP1）: ⚙ を入れた行だけ頼む（使える行か（⚙ を出すか）は、頼まなくても計算エンジンが返す）
+    // 区間は画面 V の中で数える（キャッシュの鍵に入るので、画面が変わって計算し直すときに数え直す）
+    if (flat && item.inverseBranches) {
+      const v = ctx ? ctx.viewRect : viewRect
+      req.branches = { view: v ? [v.x0, v.x1, v.y0, v.y1] : [] }
+    }
     // 斜めの断面（SL10）: 依頼の回転に傾きを掛ける（計算エンジンから見るとただの回転）。傾いていなければ今と同じ依頼
     untiltedSpace.set(item.id, req.space)
     const tiltFrame = applyTilt(req)
@@ -3345,6 +3353,8 @@
       item.setComponentsAvailable = res.mesh.setComponentsAvailable ?? false
       item.multiplicityResult = res.mesh.multiplicity
       item.multiplicityAvailable = res.mesh.multiplicityAvailable ?? false
+      item.branchResult = res.mesh.inverseBranches
+      item.branchAvailable = res.mesh.branchesAvailable ?? false
       item.setAccumulationResult = res.mesh.setAccumulation
       item.geodesicVars = res.mesh.geodesicVars
       item.gpuReason = res.mesh.gpuReason ?? ''
@@ -6524,6 +6534,12 @@
     item.multiplicity = next.mode || next.signed ? { ...(next.mode ? { mode: next.mode } : {}), ...(next.signed ? { signed: true } : {}) } : undefined
     if (patch !== null && onlyColorKeys(patch, ['signed'])) viewerFor(item.id)?.setStyle(item.id, item)
     else schedule(item, 0)
+  }
+
+  /** 逆関数の枝（文書 13 の MP1）を入れる・切るとき（計算し直す） */
+  function setInverseBranches(item: PlotItem, on: boolean) {
+    item.inverseBranches = on || undefined
+    schedule(item, 0)
   }
 
   /** 点の列の項の数を変えたとき（文書 11 の PT3。10〜100,000。2,000 なら既定に戻す。計算し直す） */
@@ -9745,6 +9761,7 @@
             onSetProbe={(p) => setSetProbe(item, p)}
             onSetComponents={(on) => setSetComponents(item, on)}
             onMultiplicity={(patch) => setMultiplicity(item, patch)}
+            onInverseBranches={(on) => setInverseBranches(item, on)}
             onSetTerms={(n) => setSetTerms(item, n)}
             onSurfaceModel={(on) => {
               item.surfaceModel = on ? undefined : false

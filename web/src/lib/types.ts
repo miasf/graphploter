@@ -714,6 +714,12 @@ export interface PlotItem extends PlotStyle {
   multiplicityResult?: number[]
   /** 最後の結果で、重なりの回数を数えられたか（2D の、入力 2 つ・出力 2 つの像集合。⚙ を出す。保存しない） */
   multiplicityAvailable?: boolean
+  /** ⚙「逆関数の枝」（文書 13 の MP1。1 変数の関数の定義の行と y = f⁻¹(x) の行。単調な区間ごとに塗り分け、鏡映を描く）。保存する */
+  inverseBranches?: boolean
+  /** 最後の結果の、単調な区間（MeshData.inverseBranches。[[`branchText`]] で文にする。保存しない） */
+  branchResult?: number[]
+  /** 最後の結果で、逆関数の枝を使えたか（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行。⚙ を出す。保存しない） */
+  branchAvailable?: boolean
   /** ⚙「項の数」（文書 11 の PT3。点の列の像集合 ⦃a_n∣n∈ℕ⦄ で、範囲に上の端が無いときの項の数。10〜100,000。無ければ既定の 2,000） */
   setTerms?: number
   /** 最後の結果の、集積点・孤立点と曲線の閉包（MeshData.setAccumulation。[[`accumulationText`]] で文にする。保存しない） */
@@ -1242,6 +1248,17 @@ export interface MeshData {
   /** 重なりの回数を数えられる行か（2D の、入力 2 つ・出力 2 つの像集合） */
   multiplicityAvailable?: boolean
   /**
+   * 逆関数の枝（文書 13 の MP1。依頼の branches のときだけ）: [状態, 範囲の下, 上, 行の種類, 区間の数 n, (下の端, 上の端, 向き, 端の印) × n]。
+   * 状態 1 求めた・2 区間が多すぎる・3 求められない。行の種類 0 定義の行・1 y = f⁻¹(x) の行。向き 1 増える・−1 減る・0 一定。
+   * 端の印はビット 0 下の端を含まない・1 上の端を含まない・2 下の端が範囲の端・3 上の端が範囲の端
+   */
+  inverseBranches?: number[]
+  /** 逆関数の枝の線（点ごとに 3 つ。NaN で切る）と、線ごとの [最初の点, 点の数, 明暗（0・1）, 破線か（0・1）] */
+  branchLines?: Float32Array
+  branchParts?: number[]
+  /** 逆関数の枝を使える行か（2D の、1 変数の関数の定義の行と y = f⁻¹(x) の行） */
+  branchesAvailable?: boolean
+  /**
    * 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。core の MeshResult.set_accumulation の並び。[[`accumulationText`]]）。
    * 集合の行で集合に入る集積点は、画面が二重の丸（◎）で描く
    */
@@ -1452,6 +1469,8 @@ export interface PlotRequest {
    * px は画面の大きさ（画像の画素の数を決める）。2D 表示の像集合の行だけ付ける
    */
   multiplicity?: { mode: number; px: [number, number] }
+  /** 逆関数の枝を求める（文書 13 の MP1。⚙ を入れた行だけ）。view は画面 V [x0, x1, y0, y1]（区間を数える範囲。無ければ空） */
+  branches?: { view: number[] }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /** 線形写像の行（文書 14 の LX1）の格子の間隔（2D の方眼の間隔。3D・方眼が無ければ 1）と「順に写す」（LX7）。無ければ間隔 1 */
