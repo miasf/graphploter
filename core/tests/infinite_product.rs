@@ -358,6 +358,6 @@ fn complex_terms() {
 fn terms_not_tending_to_one_say_so() {
     for src in ["@prod(k,1,∞) 1/(1-(-1.2)^k)", "@prod(k,1,∞) (1+2^k)"] {
         let e = value(src).unwrap_err();
-        assert!(e.contains("1 に近づかない") || e.contains("発散"), "{src}: {e}");
+        assert!(e.contains("1 に近づかない"), "{src}: {e}");
     }
 }
