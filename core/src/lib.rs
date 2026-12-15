@@ -269,6 +269,8 @@ pub struct MeshResult {
     components_available: bool,
     /// 点ごとの極限（文書 2 の X7）の、最初の格子の点の数と描かない点の数。点ごとの極限を使わない式では None
     pointwise: Option<pointwise::Counts>,
+    /// 座標を含む ∞ の Σ・Π の行（文書 19 の D28。⚙ に段 m を出し、m 項の部分和・部分積を描ける。[`MeshResult::stage_series`]）
+    stage_series: bool,
     /// 集積点・孤立点と、曲線の閉包（文書 11 の PT3。[`MeshResult::set_accumulation`]）
     set_accumulation: Vec<f64>,
     /// 多変数の極限だけの行（文書 2 の X0）の結果と、経路の線。ほかの行では None
@@ -415,6 +417,7 @@ impl MeshResult {
             relation: Box::default(),
             components_available: false,
             pointwise: None,
+            stage_series: false,
             set_accumulation: Vec::new(),
             multi: None,
             vector: None,
@@ -1209,10 +1212,16 @@ impl MeshResult {
         self.pointwise.as_ref().map_or_else(Vec::new, |c| c.flatten())
     }
 
-    /// 座標を使う入れ子の … の行か（文書 19 の EL4。画面の ⚙ に段 m（D13。[`ellipsis_style`]）を出す）
+    /// 座標を使う入れ子の … の行か、座標を含む ∞ の Σ・Π の行か（文書 19 の EL4・D28。画面の ⚙ に段 m（D13。[`ellipsis_style`]）を出す）
     #[wasm_bindgen(getter)]
     pub fn nest_stage_available(&self) -> bool {
-        self.pointwise.as_ref().is_some_and(|c| c.nest)
+        self.pointwise.as_ref().is_some_and(|c| c.nest) || self.stage_series
+    }
+
+    /// 段 m が、座標を含む ∞ の Σ・Π の m 項の部分和・部分積か（文書 19 の D28。⚙ の説明を変える。入れ子の … だけの行では偽）
+    #[wasm_bindgen(getter)]
+    pub fn stage_series(&self) -> bool {
+        self.stage_series
     }
 
     /// 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。像集合の点の列・その閉包・曲線の閉包の行だけ。無ければ空）。
@@ -1616,6 +1625,7 @@ pub fn coord_grid(
         relation: Box::default(),
         components_available: false,
         pointwise: None,
+        stage_series: false,
         set_accumulation: Vec::new(),
         multi: None,
         vector: None,
@@ -2889,7 +2899,10 @@ fn plot_body(
     directional::set_lesson((flags & FLAG_DIRECTIONAL != 0).then(|| (domain[1] - domain[0]) / 4.0));
     diagram::set_request(diagram_spec.map(|s| s.0));
     diagram::set_pixels(diagram_spec.and_then(|s| s.1));
+    expand::take_series_stage();
     let compiled = equation::compile_with(source, &consts, &space);
+    // 座標を含む ∞ の Σ・Π を展開したか（文書 19 の D28。⚙ の段 m は、曲線・曲面の陽関数の行だけ。入れ子の … の段 m と同じ）
+    let series_used = expand::take_series_stage();
     diagram::set_request(None);
     diagram::set_pixels(None);
     let drawn = diagram::take_drawn();
@@ -3572,6 +3585,10 @@ fn plot_body(
                             nest_lines.extend(origin::p32(p));
                         }
                     }
+                } else if prog.pointwise_product() {
+                    // 座標を含む ∞ の積（文書 19 の EL11・D20）: 収束しない理由ごとの範囲と数
+                    let free = if *axis == 0 { 1 } else { 0 };
+                    expand::add_note(&pointwise::product_note(prog, &[&ts, &zeros], Some(&names[free]), ctx.refine));
                 } else {
                     expand::add_note(&counts.note());
                 }
@@ -3579,13 +3596,15 @@ fn plot_body(
             } else {
                 let (us, vs) = mesh::explicit_base_grid(dom, pointwise::surface_resolution(prog, ctx.resolution), *axis);
                 let counts = pointwise::count(prog, &[&us, &vs]);
-                expand::add_note(&counts.note());
+                expand::add_note(&if prog.pointwise_product() { pointwise::product_note(prog, &[&us, &vs], None, false) } else { counts.note() });
                 counts
             };
             Some(pointwise::Counts { nest: prog.pointwise_nest(), ..counts })
         }
         _ => None,
     };
+    // 座標を含む ∞ の Σ・Π の行（文書 19 の D28）: ⚙ の段 m（陽関数の曲線・曲面だけ。入れ子の … の段 m と同じ）
+    let stage_series = series_used && matches!(plot, equation::Plot::Explicit { .. });
     let multi = if let equation::Plot::MultiLimit(m) = &plot {
         let (paths, values) = std::mem::take(&mut built.multi_paths);
         Some(MultiMesh { report: m.report.clone(), paths, values })
@@ -3884,6 +3903,7 @@ fn plot_body(
         relation: Box::new(relation),
         components_available: built.components_available,
         pointwise,
+        stage_series,
         set_accumulation: built.set_accumulation,
         multi,
         vector,
@@ -8988,7 +9008,12 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let other = if *axis == 0 { &names[1] } else { &names[0] };
             b.kind = format!("{} = f({})", names[*axis], other);
             let breaks = explicit_curve_breaks(expr, prog, names, *axis, &space.with_hidden(ctx.params), dom);
-            (b.inner, b.holes) = mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks);
+            (b.inner, b.holes) = if prog.pointwise_product() {
+                // 座標を含む ∞ の積は、細かくする回を 1 秒まで（1 点ごとに重い。文書 19 の EL11）
+                mesh::with_curve_ms(1000.0, || mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks))
+            } else {
+                mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks)
+            };
             add_narrow_extrema(&mut b.inner.positions, expr, prog, names, *axis, &space.with_hidden(ctx.params), dom, ctx.size * 1e-4);
         }
         // 複素数の陰関数の 2D 表示: Re F = Im F = 0 の交点
@@ -9902,6 +9927,7 @@ impl Shape {
             relation: Box::default(),
             components_available: false,
             pointwise: None,
+            stage_series: false,
             set_accumulation: Vec::new(),
             multi: None,
             vector: None,
@@ -10071,6 +10097,7 @@ impl CapSource {
             relation: Box::default(),
             components_available: false,
             pointwise: None,
+            stage_series: false,
             set_accumulation: Vec::new(),
             multi: None,
             vector: None,

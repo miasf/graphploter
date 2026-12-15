@@ -1070,7 +1070,6 @@ fn el10_partial_product_limits() {
 // ---------------------------------------------------------------- EL11: 座標を含む ∞ の積
 
 #[test]
-#[ignore = "文書 19 の EL11"]
 fn el11_sine_product() {
     let defs = "f(x)=x @prod(k,1,∞) (1-((x^(2))/(k^(2) pi ^(2))))";
     for (x, want) in [(1.0, 0.8414709848078965), (3.0, 0.1411200080598672), (5.0, -0.9589242746631385)] {
@@ -1081,7 +1080,6 @@ fn el11_sine_product() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL11"]
 fn el11_other_products_in_x() {
     near_with("g(x)=@prod(k,1,∞) cos ((x)/(2^(k)))", "g(2)", 0.4546487134128409, 1e-9);
     let p = "p(x)=@prod(k,1,∞) ((1)/(1-x^(k)))";
@@ -1091,7 +1089,6 @@ fn el11_other_products_in_x() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL11"]
 fn el11_reciprocal_gamma() {
     let defs = "h(x)=x e^(eulergamma x) @prod(k,1,∞) (1+((x)/(k)))e^(-x/k)";
     for (x, want) in [(0.5, 0.5641895835477563), (2.5, 0.7522527780636750), (-1.5, 0.4231421876608172)] {
@@ -1102,12 +1099,120 @@ fn el11_reciprocal_gamma() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL11"]
 fn el11_ellipsis_product_in_x() {
     // cos(x/2)cos(x/4)cos(x/8)… は sin x / x（明示の Π と同じ値）
     let defs = "c(x)=cos ((x)/(2)) cos ((x)/(4)) cos ((x)/(8))…";
     near_with(defs, "c(2)", 2f64.sin() / 2.0, 1e-10);
     near_with(defs, "c(2)", value_with("g(x)=@prod(k,1,∞) cos ((x)/(2^(k)))", "g(2)").unwrap(), 1e-12);
+}
+
+/// 2D の曲線（描くときと同じ命令列）: x ∏ (1 − x²/(k²π²)) は sin x。零点 x = 0, ±π, ±2π を通り、π < x < 2π で負
+#[test]
+fn el11_sine_curve() {
+    let src = "y=x @prod(k,1,∞) (1-((x^(2))/(k^(2) pi ^(2))))";
+    let xs = grid(-7.0, 7.0);
+    let v = curve_values(&curve_program(src), &xs);
+    for (x, v) in xs.iter().zip(&v) {
+        assert!((v - x.sin()).abs() <= 1e-9, "x = {x}: {v}（sin x = {}）", x.sin());
+    }
+    assert_eq!(curve_values(&curve_program(src), &[0.0])[0], 0.0);
+    assert!(xs.iter().zip(&v).filter(|(x, _)| **x > 3.2 && **x < 6.2).all(|(_, v)| *v < 0.0));
+    // 説明は点ごとの積の計算（描かない点は無い）。⚙ の段 m を出す（D28）
+    let m = run_2d(src, (-7.0, 7.0), 1);
+    assert_eq!(m.kind(), "y = f(x)（Π の ∞ は点ごとに項の対数の和で計算）");
+    assert!(m.nest_stage_available() && m.stage_series());
+    // cos(x/2) cos(x/4) … も sin x / x
+    let c = curve_values(&curve_program("y=@prod(k,1,∞) cos ((x)/(2^(k)))"), &[2.5, -2.5, 0.3]);
+    for (v, want) in c.iter().zip([0.2393888576415826, 0.2393888576415826, 0.9850673555377986]) {
+        assert!((v - want).abs() <= 1e-12, "{c:?}");
+    }
+}
+
+/// D20: 収束しない点は描かず、説明に範囲と点の数。1/(1 − x^k) は |x| < 1 だけ（x → 1 で ∞）
+#[test]
+fn el11_partition_curve() {
+    let src = "y=@prod(k,1,∞) ((1)/(1-x^(k)))";
+    let v = curve_values(&curve_program(src), &[0.5, -0.5, 0.25, 0.9, -0.9, 1.0, 1.2, -1.5, 2.4]);
+    for (v, want) in v.iter().zip([3.462746619455064, 0.8259519860658427, 1.452353642449597, 777564.2033595822, 9.035577143056909]) {
+        assert!((v - want).abs() <= 1e-9 * want, "{v}（正解 {want}）");
+    }
+    assert!(v[5..].iter().all(|v| v.is_nan()), "{v:?}");
+    // 止まった後の説明: 境目を詰めた範囲（格子 0.015 刻みの |x| > 1 の 268 点）。
+    // 曲線の細分は x → 1 で急に伸びる所に 10 万点を超えて重いので（テストの set_fixed_timing では 1 秒で止めない）、説明だけ作る
+    let ts = grid(-3.0, 3.0);
+    let note = graph_core::pointwise::product_note(&curve_program(src), &[&ts, &vec![0.0; ts.len()]], Some("x"), true);
+    assert_eq!(note, "Π の ∞ は点ごとに項の対数の和で計算。x ≤ −1, 1 ≤ x の 268 点では項が 1 に近づかないので収束しません（描きません）");
+    // ∏ (1 + x/k) は x > 0 で ∞、x < 0 で 0 に発散（描かない）
+    let m = run_2d("y=@prod(k,1,∞) (1+((x)/(k)))", (-3.0, 3.0), 1);
+    assert!(m.kind().contains("では ∞ に発散します（描きません）") && m.kind().contains("では 0 に発散します（描きません）"), "{}", m.kind());
+}
+
+/// D28: ⚙ の段 m で、座標を含む ∞ の Σ・Π を m 項の部分和・部分積で打ち切る（D13 と同じ欄。定数の行には出さない）
+#[test]
+fn el11_stage_m_for_series() {
+    let xs = grid(-3.0, 3.0);
+    let (prod, sum) = {
+        let _stage = graph_core::nest::set_stage(Some(3.0));
+        (
+            curve_values(&curve_program("y=x @prod(k,1,∞) (1-((x^(2))/(k^(2) pi ^(2))))"), &xs),
+            curve_values(&curve_program("y=@sum(k,0,∞) x^(k)"), &xs),
+        )
+    };
+    let pi2 = std::f64::consts::PI.powi(2);
+    for ((x, p), s) in xs.iter().zip(&prod).zip(&sum) {
+        let want = x * (1.0 - x * x / pi2) * (1.0 - x * x / (4.0 * pi2)) * (1.0 - x * x / (9.0 * pi2));
+        assert!((p - want).abs() <= 1e-12, "x = {x}: {p}（{want}）");
+        assert!((s - (1.0 + x + x * x)).abs() <= 1e-12, "x = {x}: {s}");
+    }
+    // 画面の入口: 次の plot の 1 回だけ効き、説明は「m 項の部分積・部分和」
+    graph_core::ellipsis_style(3.0);
+    let m = run_2d("y=x @prod(k,1,∞) (1-((x^(2))/(k^(2) pi ^(2))))", (-3.0, 3.0), 0);
+    assert!(m.kind().contains("Π の ∞ を k = 1 から 3 項の部分積で打ち切った値（⚙ の段 m）"), "{}", m.kind());
+    assert!(m.nest_stage_available() && m.stage_series());
+    graph_core::ellipsis_style(3.0);
+    let m = run_2d("y=@sum(k,0,∞) x^(k)", (-3.0, 3.0), 0);
+    assert!(m.kind().contains("Σ の ∞ を k = 0 から 3 項の部分和で打ち切った値（⚙ の段 m）"), "{}", m.kind());
+    // 段を外すと元に戻る
+    assert!(run_2d("y=@sum(k,0,∞) x^(k)", (-3.0, 3.0), 0).kind().contains("Σ の ∞ は"));
+    // 座標を含まない行（定数の Σ・Π）は段 m を出さない。入れ子の行は今まで通り（stage_series は立たない）
+    for src in ["y=@prod(k,1,∞) (4k^2/(4k^2-1))", "y=@sum(k,1,∞) 1/k^2"] {
+        let m = run_2d(src, (-3.0, 3.0), 0);
+        assert!(!m.nest_stage_available() && !m.stage_series(), "{src}");
+    }
+    let m = run_2d("y=x^(x^(x^(…)))", (-3.0, 3.0), 1);
+    assert!(m.nest_stage_available() && !m.stage_series());
+}
+
+/// 時間（計画 EL11 の完了の条件）: 2D の 401 点の積の曲線が 300 ms 以内（再生・ドラッグ中の 401 点だけ。el4_tower_curve_is_fast と同じ測り方）
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn el11_product_curve_is_fast() {
+    for src in [
+        "y=x @prod(k,1,∞) (1-((x^(2))/(k^(2) pi ^(2))))",
+        "y=@prod(k,1,∞) ((1)/(1-x^(k)))",
+        "y=@prod(k,1,∞) cos ((x)/(2^(k)))",
+        "y=x e^(eulergamma x) @prod(k,1,∞) (1+((x)/(k)))e^(-x/k)",
+    ] {
+        for (lo, hi) in [(-3.0, 3.0), (-10.0, 10.0)] {
+            let mut best = f64::INFINITY;
+            for k in 0..3 {
+                let t = std::time::Instant::now();
+                run_2d(src, (lo + 0.01 * f64::from(k), hi), 1);
+                best = best.min(t.elapsed().as_secs_f64());
+            }
+            println!("{src} [{lo}, {hi}]: {:.1} ms", best * 1e3);
+            assert!(best < 0.3, "{src}: {:.1} ms", best * 1e3);
+        }
+    }
+    // 止まった後（細分あり）の sin x の積も 0.3 秒以内
+    let mut best = f64::INFINITY;
+    for k in 0..3 {
+        let t = std::time::Instant::now();
+        run_2d("y=x @prod(k,1,∞) (1-((x^(2))/(k^(2) pi ^(2))))", (-10.0 + 0.01 * f64::from(k), 10.0), 0);
+        best = best.min(t.elapsed().as_secs_f64());
+    }
+    println!("細分あり: {:.1} ms", best * 1e3);
+    assert!(best < 0.3, "細分あり: {:.1} ms", best * 1e3);
 }
 
 // ---------------------------------------------------------------- EL12: 端が文字の有限の積の閉じた形

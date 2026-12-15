@@ -76,6 +76,8 @@ fn arithmetic_sample_error(error: &str) -> bool {
     [
         "左極限と右極限が一致しません", "振動のため", "極限の収束を数値計算で確認できません", "積分が収束しない",
         "Σ が収束しないようです", "Σ の項が実数の値になりません",
+        // ∞ までの積も同じ（文書 19 の EL11。∏ (1 + x/k²) の極限の標本）
+        "Π が ∞ に発散します", "Π の項が 1 に近づかない", "Π が収束しないようです", "Π の項が実数の値になりません",
     ]
     .iter()
     .any(|prefix| error.starts_with(prefix))
@@ -1254,6 +1256,8 @@ thread_local! {
     static APPROX: RefCell<bool> = const { RefCell::new(false) };
     /// 数値の手続き（定積分・極限・∞ までの和・表の無い関数の差分の導関数）を通ったか。値の表示で「≈」にする（文書 2 の V0）
     static NUMERIC: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// 座標を含む ∞ の Σ・Π を通ったか（画面の ⚙ に段 m を出す。文書 19 の D28。[`take_series_stage`]）
+    static SERIES_STAGE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
     /// 点での方向微分を定義の極限でも確かめた結果（文書 2 の W1。行の中で最初のもの。`lib.rs` が `MeshResult::ddir_report` にする）
     static DIRECTIONAL: RefCell<Option<crate::directional::DirReport>> = const { RefCell::new(None) };
     /// 展開の途中で値を使ったパラメータ（Σ の範囲の N など。展開した式には残らないので、別に覚えておく）
@@ -1464,6 +1468,7 @@ pub fn install(defs: Defs) -> Installed {
     USED_PARAMS.with(|u| u.borrow_mut().clear());
     APPROX.with(|a| *a.borrow_mut() = false);
     NUMERIC.with(|n| n.set(false));
+    SERIES_STAGE.with(|n| n.set(false));
     DIRECTIONAL.with(|d| *d.borrow_mut() = None);
     NOTES.with(|n| n.borrow_mut().clear());
     EXCLUDED.with(|n| n.borrow_mut().clear());
@@ -1644,6 +1649,16 @@ pub fn numeric_used() -> bool {
 /// 数値の手続きを通った印を立てる（定積分・極限・∞ までの和・差分の導関数）
 pub(crate) fn mark_numeric() {
     NUMERIC.with(|n| n.set(true));
+}
+
+/// 座標を含む ∞ の Σ・Π を通った印を立てる（文書 19 の D28）
+fn mark_series_stage() {
+    SERIES_STAGE.with(|n| n.set(true));
+}
+
+/// 前に呼んでから、座標を含む ∞ の Σ・Π（⚙ の段 m で m 項の部分和・部分積にできるもの。文書 19 の D28）を展開したか。印は消す
+pub fn take_series_stage() -> bool {
+    SERIES_STAGE.with(|n| n.replace(false))
 }
 
 /// 式の説明の注記と近似・数値の印（[`notes`]・[`approximate`]・[`numeric_used`]）を取っておき、空にする。
@@ -3264,7 +3279,7 @@ impl<'a> Expander<'a> {
             };
             crate::primes::total(&terms, None, n)
         } else {
-            let term = crate::product::Term { value: &f, log: self.product_log(&g, var) };
+            let term = crate::product::Term { value: &f, log: self.product_log(&g, var), at: &[] };
             let values = |xs: &[f64]| below(xs, term.values(xs), 1.0);
             let logs = |xs: &[f64]| below(xs, term.logs(xs), 0.0);
             crate::primes::total(&values, Some(&logs), n)
@@ -3935,7 +3950,7 @@ impl<'a> Expander<'a> {
         self.int_depth = int_depth;
         let (lo, prog, log) = prog?;
         prog.used_params().iter().for_each(|p| note_param(p));
-        let factor = log.map(|log| crate::product::Term { value: &prog, log });
+        let factor = log.map(|log| crate::product::Term { value: &prog, log, at: &[] });
         let mut sums = match &factor {
             Some(t) => crate::convergence::PartialSums::product(t, lo),
             None => crate::convergence::PartialSums::new(&prog, lo),
@@ -4092,7 +4107,7 @@ impl<'a> Expander<'a> {
                 let g = self.scalar(body).ok()?;
                 let f = Program::compile_with(&g, &[var], self.params).ok()?;
                 f.used_params().iter().for_each(|p| note_param(p));
-                let term = crate::product::Term { value: &f, log: self.product_log(&g, var) };
+                let term = crate::product::Term { value: &f, log: self.product_log(&g, var), at: &[] };
                 let first: Vec<f64> = (0..64).map(|i| (a + i) as f64).collect();
                 let complex = self.complex_term(&g, &f) && term.values(&first).iter().any(|v| v.is_nan());
                 let outcome = if complex {
@@ -7777,10 +7792,23 @@ impl<'a> Expander<'a> {
     /// （[`crate::product::product_to_infinity`]）。項の対数は式で作る（[`Self::product_log`]。項が 1 に近い所で下の桁を失わないように）。
     /// 項が実数にならず、項が複素数の式なら、対数の主値の和で複素数の値を出す（文書 19 の EL15・D26）。
     /// 値が出た実数の積が条件収束なら、注を 1 行（D21）
-    fn infinite_prod(&mut self, var: &str, a: i64, body: &Expr) -> Result<Expr, String> {
+    fn infinite_prod(&mut self, var: &str, (lo, a): (&Expr, i64), body: &Expr) -> Result<Expr, String> {
         let g = self.scalar(body)?;
-        let f = crate::eval::Program::compile_with(&g, &[var], self.params)
-            .map_err(|_| "∞ までの総積は、値が数になる式（座標を含まない式）だけ計算できます".to_string())?;
+        let Ok(f) = crate::eval::Program::compile_with(&g, &[var], self.params) else {
+            // 中身に座標などがある（文書 19 の EL11）。極限の中身で項が極限の変数（内部の名前）だけを使うなら、Σ と同じく極限の標本ごとに ∞ までの積を計算する
+            let names = self.free_names(&g, var);
+            if self.probing_limit && uses_internal_var(&g, Some(var)) && names.iter().all(|n| n.starts_with('#')) {
+                return Err(LIMIT_INTEGRAL_SAMPLE.into());
+            }
+            // ⚙ の段 m（D28）: m 項の部分積
+            if !names.is_empty() {
+                mark_series_stage();
+                if let Some(m) = crate::nest::stage() {
+                    return self.partial_series(false, var, (lo, a), m, body);
+                }
+            }
+            return self.pointwise_prod(var, a, g);
+        };
         USED_PARAMS.with(|u| {
             let mut u = u.borrow_mut();
             for p in f.used_params() {
@@ -7790,7 +7818,7 @@ impl<'a> Expander<'a> {
             }
         });
         mark_numeric();
-        let term = crate::product::Term { value: &f, log: self.product_log(&g, var) };
+        let term = crate::product::Term { value: &f, log: self.product_log(&g, var), at: &[] };
         let params = self.params;
         // 項の k → ∞ の極限（厳密値の道。数値で確かめられないときだけ呼ばれる。#284）
         let mut limit_is_one = || crate::exact::infinite_prod::term_limit_is_one(&g, var, params);
@@ -7827,31 +7855,40 @@ impl<'a> Expander<'a> {
     /// 作れなければ式の形で部品に分け（[`crate::product::log_parts`]。e^{1/k²} は 1/k²、k^{1/k²} は ln k / k²）、
     /// 分けられなければ（cos(1/k)）項を計算してから ln
     fn product_log(&mut self, g: &Expr, var: &str) -> crate::product::Log {
-        use crate::product::{Base, BaseExpr, Log, Part};
-        let params = self.params;
-        let compile = |e: &Expr| crate::eval::Program::compile_with(e, &[var], params).ok();
+        let log = self.product_log_expr(g, var);
+        crate::product::compile_log(&log, &[var], self.params)
+    }
+
+    /// [`Self::product_log`] の、命令列にする前の式（座標を含む項の積は、座標と添字の命令列にする。文書 19 の EL11）
+    fn product_log_expr(&mut self, g: &Expr, var: &str) -> crate::product::LogExpr {
         if let Some(h) = self.product_minus_one(g, var) {
-            return compile(&h).map_or(Log::Direct, Log::MinusOne);
+            return crate::product::LogExpr::MinusOne(h);
         }
-        let parts = crate::product::log_parts(g, var, &mut |e| self.product_minus_one(e, var));
-        if let [p] = parts.as_slice() {
-            if p.coef.is_none() && matches!(p.base, BaseExpr::Ln(_)) {
-                return Log::Direct;
-            }
+        crate::product::LogExpr::Parts(crate::product::log_parts(g, var, &mut |e| self.product_minus_one(e, var)))
+    }
+
+    /// 座標を含む項の `Π_{var=a}^{∞} g`（文書 19 の EL11・D19）: 点ごとの極限の節（[`crate::pointwise::OP`]）の中身を
+    /// ∞ の積の節（[`crate::product::node`]）にする。`eval.rs` が、座標ごとに定数の行と同じ ∞ の積の道で計算する命令にする
+    /// （Σ のように打ち切った式にしない。積の項の対数は 1/k² で減ることが多く、打ち切ると 3〜4 桁しか合わない）。
+    /// 座標でもパラメータでもない名前が無ければ（命令列にできない別の理由）、今までの誤り
+    fn pointwise_prod(&mut self, var: &str, a: i64, g: Expr) -> Result<Expr, String> {
+        if self.free_names(&g, var).is_empty() {
+            return Err("∞ までの総積は、値が数になる式（座標を含まない式）だけ計算できます".into());
         }
-        let parts = parts.into_iter().map(|p| {
-            let coef = match &p.coef {
-                Some(c) => Some(compile(c)?),
-                None => None,
-            };
-            let base = match &p.base {
-                BaseExpr::E => Base::E,
-                BaseExpr::OnePlus(h) => Base::OnePlus(compile(h)?),
-                BaseExpr::Ln(c) => Base::Ln(compile(c)?),
-            };
-            Some(Part { coef, base })
-        });
-        parts.collect::<Option<Vec<_>>>().map_or(Log::Direct, Log::Parts)
+        mark_numeric();
+        let log = self.product_log_expr(&g, var);
+        let body = crate::product::node(a, g, &log);
+        let args = vec![Expr::Num(f64::INFINITY), Expr::Num(0.0), Expr::Num(1.0), Expr::Num(a as f64)];
+        Ok(Expr::Binder { op: crate::pointwise::OP.into(), var: var.to_string(), args, body: Box::new(body) })
+    }
+
+    /// 座標を含む ∞ の Σ・Π を、⚙ の段 m（文書 19 の D28）の m 項で打ち切った部分和・部分積 `Σ_{var=a}^{a+m−1}`（明示の有限の Σ・Π と同じ道）
+    fn partial_series(&mut self, sum: bool, var: &str, (lo, a): (&Expr, i64), m: f64, body: &Expr) -> Result<Expr, String> {
+        let sym = if sum { "Σ" } else { "Π" };
+        let what = if sum { "部分和" } else { "部分積" };
+        let last = a.saturating_add(m as i64).saturating_sub(1);
+        add_note(&format!("{sym} の ∞ を {var} = {a} から {m} 項の{what}で打ち切った値（⚙ の段 m）"));
+        self.sum_or_prod(sum, var, &[lo.clone(), Expr::Num(last as f64)], body)
     }
 
     /// `Σ_{var=a}^{∞} body` で、中身に座標などの変数があるもの。項の大きさを表示範囲の点（決まった 257 点）で調べ、
@@ -8091,7 +8128,7 @@ impl<'a> Expander<'a> {
         if matches!(self.scalar(hi)?, Expr::Num(v) if v == f64::INFINITY) {
             let a = self.integer(lo, &what)?;
             if !sum {
-                return self.infinite_prod(var, a, body);
+                return self.infinite_prod(var, (lo, a), body);
             }
             // 中身に座標など（値が 1 つの数にならない変数）があれば、項が表示範囲で十分小さくなる所で打ち切った和にする
             // （ワイエルシュトラウス関数 Σ aⁿ cos(bⁿ π x) など）
@@ -8101,6 +8138,11 @@ impl<'a> Expander<'a> {
                 // 極限の標本ごとに ∞ までの和を計算する（文書 2 の X4。打ち切った和は |x| ≥ 1 で発散する級数にも値を出し、曲線も重かった）
                 if self.probing_limit && uses_internal_var(&g, Some(var)) && self.free_names(&g, var).iter().all(|n| n.starts_with('#')) {
                     return Err(LIMIT_INTEGRAL_SAMPLE.into());
+                }
+                // ⚙ の段 m（文書 19 の D28）: m 項の部分和
+                mark_series_stage();
+                if let Some(m) = crate::nest::stage() {
+                    return self.partial_series(true, var, (lo, a), m, body);
                 }
                 return self.truncated_sum(var, a, &g);
             }
@@ -8383,6 +8425,18 @@ const NOT_REAL_SUM: &str = "Σ の項が実数の値になりません";
 /// [`sum_to_infinity`] の中身。項の値は `eval`（添字の並び → 項の値。実数にならなければ NaN）で計算する
 /// （∞ までの積は、項の対数を桁落ちなく計算する関数を渡す。文書 8 の LM5）
 pub(crate) fn sum_to_infinity_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) -> Result<f64, String> {
+    sum_to_infinity_from(eval, a, false)
+}
+
+/// 座標を含む ∞ の積の点ごとの項の対数の和（文書 19 の EL11）: [`sum_to_infinity_with`] と同じ道だが、1.（そのまま足す）が
+/// 13 万項で終わらないと見込めるとき（最後の項 k = a + 131071 が、初めの 1024 項の和の 10⁻¹⁶ 倍より大きい）は、初めの 1024 項の後で 2. に進む。
+/// べきで減る項（sin x の積の対数は 1/k²）は、13 万項足しても 1. では終わらない（終わるには項が和の 10⁻¹⁷ 倍まで小さくなる）ので、
+/// 点ごとに 13 万項を足すと曲線 1 本で 5,000 万項になる。項が単調に減るなら、止めても 1. で値が出る点は無い
+pub(crate) fn sum_to_infinity_quick(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) -> Result<f64, String> {
+    sum_to_infinity_from(eval, a, true)
+}
+
+fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) -> Result<f64, String> {
     let terms = |from: i64, n: usize| eval(&(0..n).map(|k| (from + k as i64) as f64).collect::<Vec<_>>());
     let close = |x: f64, y: f64| (x - y).abs() <= 1e-11 * x.abs().max(y.abs()).max(1e-300) || (x - y).abs() <= 1e-300;
     let first = terms(a, 64);
@@ -8394,7 +8448,12 @@ pub(crate) fn sum_to_infinity_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) ->
         let (mut s, mut comp) = (0.0f64, 0.0f64);
         let mut small = 0;
         let mut k = a;
+        // 1. の最後の項（quick のときだけ。実数にならなければ止めない）
+        let last = if quick { eval(&[(a + 131_071) as f64])[0] } else { f64::NAN };
         while k - a < 131_072 {
+            if quick && k - a == 1024 && last.is_finite() && last.abs() > 1e-16 * (s + comp).abs() {
+                break;
+            }
             let ts = terms(k, 1024);
             for t in ts {
                 if !t.is_finite() {
@@ -8439,7 +8498,9 @@ pub(crate) fn sum_to_infinity_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) ->
     if half[0].is_finite() {
         // 和公式の値。数にならない・∫ が確かでない（回数を使い切った）なら None
         let em = |n: i64| -> Option<f64> {
-            let budget = crate::quad::Budget::new(300_000);
+            // 座標を含む項の積の点（quick）は 2 万回まで（1 点ごとに呼ぶので。項の打ち消し合いで ∫ が 10⁻¹² に届かない点
+            // （(1 + x/k)e^{−x/k} の x ≈ 0）で、30 万回を使い切ると 1 点 250 ms かかった。文書 19 の EL11）
+            let budget = crate::quad::Budget::new(if quick { 20_000 } else { 300_000 });
             let head: f64 = terms(a, (n - a) as usize).iter().sum();
             let mut g = |xs: &[f64], out: &mut [f64]| out.copy_from_slice(&eval(xs));
             let tail = crate::quad::integrate(&mut g, n as f64, f64::INFINITY, crate::quad::Tol { rel: 1e-12, panels: 1000, ends: false }, &budget);

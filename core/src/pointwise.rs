@@ -18,6 +18,11 @@
 //! 点ごとに座標を入れた入れ子（[`crate::nest::Nest`]）で段の値を前から続けて計算し、数列の極限の判定に渡す。
 //! 周期 $p \le 4$ でくり返す点は値を覚えておき（[`Point::Cycle`]）、[`nest_summary`] が点線の枝と、収束する範囲の文を作る（D12）。
 //! 段 $m$ を選んだ行（D13）は、極限でなく $m$ 段で打ち切った値を返す。
+//!
+//! 座標を含む ∞ の積（$x\prod_{k\ge1}(1 - \frac{x^2}{k^2\pi^2})$。文書 19 の EL11・D19・D20）も同じ命令にする（中身が `#prodinf`）。
+//! 点ごとに座標を入れた項で定数の行と同じ ∞ の積の道（[`crate::product::PointProduct`]）を通し、値（0 の項のある点は 0）か、
+//! 描かない理由（[`Point::NotToOne`]・[`Point::ToInfinity`]・[`Point::ToZero`]・[`Point::TooLarge`]。0 に発散する点も描かない。D20）を返す。
+//! 説明は [`product_note`]（理由ごとの範囲と数）。
 
 use crate::adaptive::HashMap;
 use crate::eval::Program;
@@ -84,8 +89,16 @@ pub enum Point {
     Cycle([f64; 4], u8),
     /// 入れ子の … の点: ±∞ に発散（真なら +∞）
     Infinite(bool),
-    /// 入れ子の … の点: 段の値が実数にならない
+    /// 入れ子の … の点: 段の値が実数にならない（∞ の積の点（文書 19 の EL11）: 項が実数にならない）
     NotReal,
+    /// ∞ の積の点（文書 19 の EL11）: 項が 1 に近づかない
+    NotToOne,
+    /// ∞ の積の点: ∞ に発散（項の対数の和が +∞ に発散）
+    ToInfinity,
+    /// ∞ の積の点: 0 に発散（項の対数の和が −∞ に発散。0 を描くと「積が 0」と読めるので描かない。D20）
+    ToZero,
+    /// ∞ の積の点: 値が f64 で表せないほど大きい
+    TooLarge,
 }
 
 impl Point {
@@ -104,7 +117,7 @@ impl Point {
             Point::Value(_) => 0,
             Point::Unknown => 1,
             Point::BadTarget | Point::NotReal => 2,
-            Point::NoLimit | Point::Cycle(..) | Point::Infinite(_) => 3,
+            Point::NoLimit | Point::Cycle(..) | Point::Infinite(_) | Point::NotToOne | Point::ToInfinity | Point::ToZero | Point::TooLarge => 3,
         }
     }
 }
@@ -127,6 +140,8 @@ pub struct PointwiseLimit {
     nest: Option<(crate::nest::Nest, Option<f64>)>,
     /// 入れ子の … の式の鍵（展開した文脈・種・前置きとパラメータの値。詰めた境目を覚える。[`nest_summary`]）
     nest_key: String,
+    /// 座標を含む ∞ の積（文書 19 の EL11）。ほかの極限では None
+    product: Option<crate::product::PointProduct>,
     /// 求めた点の結果（座標のビット → 結果）。式の命令列（`Program`）は、ほかのスレッドと分け合えるように（`Sync`）しておく
     /// （`core/tests/shape.rs` などがスレッドに分けて計算する）ので、`RefCell` でなく `Mutex`
     memo: Mutex<HashMap<[u64; MEMO_ARGS], Point>>,
@@ -155,7 +170,31 @@ impl PointwiseLimit {
     /// `body` は [座標…, 極限の変数]、`target` は [座標…] の式。座標の数はどちらも同じ
     pub(crate) fn new(body: Program, target: Program, side: i8, sequence: bool, start: f64) -> PointwiseLimit {
         let fixed_target = (0..target.vars().len()).all(|k| !target.uses_var_index(k));
-        PointwiseLimit { body, target, targets: Vec::new(), side, sequence, start, fixed_target, nest: None, nest_key: String::new(), memo: Mutex::new(HashMap::default()) }
+        PointwiseLimit {
+            body,
+            target,
+            targets: Vec::new(),
+            side,
+            sequence,
+            start,
+            fixed_target,
+            nest: None,
+            nest_key: String::new(),
+            product: None,
+            memo: Mutex::new(HashMap::default()),
+        }
+    }
+
+    /// 座標を含む ∞ の積（文書 19 の EL11）。`product` の命令列の最初の変数は座標（`target` と同じ並び）
+    pub(crate) fn new_product(product: crate::product::PointProduct, target: Program) -> PointwiseLimit {
+        let mut limit = PointwiseLimit::new(target.clone(), target, 0, true, 1.0);
+        limit.product = Some(product);
+        limit
+    }
+
+    /// 座標を含む ∞ の積の命令か
+    pub(crate) fn is_product(&self) -> bool {
+        self.product.is_some()
     }
 
     /// 入れ子の …（文書 19 の EL4）。`nest` の命令列の最初の変数は座標（`target` と同じ並び）。`stage` は選んだ段（D13。None なら極限）
@@ -179,7 +218,19 @@ impl PointwiseLimit {
     /// 多変数の極限（文書 2 の X0）。`body` は [座標…, 極限の変数…]、`targets` は変数ごとの近づく先（[座標…] の式）
     pub(crate) fn new_multi(body: Program, targets: Vec<Program>) -> PointwiseLimit {
         let target = targets[0].clone();
-        PointwiseLimit { body, target, targets, side: 0, sequence: false, start: 1.0, fixed_target: false, nest: None, nest_key: String::new(), memo: Mutex::new(HashMap::default()) }
+        PointwiseLimit {
+            body,
+            target,
+            targets,
+            side: 0,
+            sequence: false,
+            start: 1.0,
+            fixed_target: false,
+            nest: None,
+            nest_key: String::new(),
+            product: None,
+            memo: Mutex::new(HashMap::default()),
+        }
     }
 
     /// 多変数の極限か
@@ -276,6 +327,9 @@ impl PointwiseLimit {
         if let Some((nest, stage)) = &self.nest {
             let ats: Vec<Vec<f64>> = which.iter().map(|&i| coords.iter().map(|c| c[i]).collect()).collect();
             return nest_points(nest, *stage, &ats);
+        }
+        if let Some(product) = &self.product {
+            return which.iter().map(|&i| product_point(product, &coords.iter().map(|c| c[i]).collect::<Vec<_>>())).collect();
         }
         let m = which.len();
         let picked: Vec<Vec<f64>> = coords.iter().map(|c| which.iter().map(|&i| c[i]).collect()).collect();
@@ -462,7 +516,9 @@ pub fn count(prog: &Program, inputs: &[&[f64]]) -> Counts {
     for w in points {
         match w {
             Point::Value(_) => {}
-            Point::NoLimit | Point::Cycle(..) | Point::Infinite(_) => counts.no_limit += 1,
+            Point::NoLimit | Point::Cycle(..) | Point::Infinite(_) | Point::NotToOne | Point::ToInfinity | Point::ToZero | Point::TooLarge => {
+                counts.no_limit += 1
+            }
             Point::Unknown => counts.unknown += 1,
             Point::BadTarget | Point::NotReal => counts.bad_target += 1,
         }
@@ -502,6 +558,22 @@ fn worst_points(prog: &Program, inputs: &[&[f64]]) -> Vec<Point> {
         start = end;
     }
     all
+}
+
+/// 座標を含む ∞ の積の点（文書 19 の EL11）: 値（項が 0 の点は 0。D20）か、描かない理由
+fn product_point(product: &crate::product::PointProduct, at: &[f64]) -> Point {
+    use crate::product::ProdOutcome as O;
+    match product.outcome(at) {
+        O::Value { value, .. } if value.im == 0.0 && value.re.is_finite() => Point::Value(value.re),
+        O::Value { .. } | O::NotReal => Point::NotReal,
+        O::Zero { .. } => Point::Value(0.0),
+        O::ToZero => Point::ToZero,
+        O::ToInfinity => Point::ToInfinity,
+        O::NotToOne => Point::NotToOne,
+        O::TooLarge => Point::TooLarge,
+        O::Unknown => Point::Unknown,
+        O::Oscillates { .. } => Point::NoLimit,
+    }
 }
 
 /// 段の値の点の結果（有限なら値、NaN なら実数にならない、±∞ なら発散）
@@ -895,4 +967,111 @@ pub fn nest_summary(prog: &Program, ts: &[f64], name: &str, fine: bool) -> NestS
         note = format!("{note}。格子の {} 点のうち、{}は描かない", points.len(), hidden.join("・"));
     }
     NestSummary { note, branches }
+}
+
+/// 座標を含む ∞ の積の行（文書 19 の EL11・D20）の説明: 格子の点（`inputs[k]` は k 番目の変数の値の列）のうち描かない点を、理由ごとに数える。
+/// `name` があれば（横の座標 1 つの曲線。`inputs[0]` がその座標）、収束しない理由（項が 1 に近づかない・∞ に発散・0 に発散）ごとに範囲も出す
+/// （「x ≤ −1, 1 ≤ x の 268 点では項が 1 に近づかないので収束しません（描きません）」。境目は、`fine` なら理由の判定だけの二分法で 4 桁まで、
+/// そうでなければ格子の中点）。点の結果は命令が覚えているので、格子の点は計算し直さない
+pub fn product_note(prog: &Program, inputs: &[&[f64]], name: Option<&str>, fine: bool) -> String {
+    let points = worst_points(prog, inputs);
+    let count = |f: &dyn Fn(&Point) -> bool| points.iter().filter(|p| f(p)).count();
+    type Why = (fn(&Point) -> bool, &'static str, &'static str);
+    // (理由, 範囲の文の言い方, 数だけの言い方)
+    const DIVERGE: [Why; 3] = [
+        (|p| matches!(p, Point::NotToOne), "項が 1 に近づかないので収束しません", "項が 1 に近づかない点"),
+        (|p| matches!(p, Point::ToInfinity), " ∞ に発散します", "∞ に発散する点"),
+        (|p| matches!(p, Point::ToZero), " 0 に発散します", "0 に発散する点"),
+    ];
+    const OTHER: [Why; 4] = [
+        (|p| matches!(p, Point::NotReal | Point::BadTarget), "", "値が実数にならない点"),
+        (|p| matches!(p, Point::TooLarge), "", "値が大きすぎる点"),
+        (|p| matches!(p, Point::NoLimit | Point::Cycle(..) | Point::Infinite(_)), "", "極限が無い点"),
+        (|p| matches!(p, Point::Unknown), "", "判定できない点"),
+    ];
+    let mut note = "Π の ∞ は点ごとに項の対数の和で計算".to_string();
+    let mut counted: Vec<String> = Vec::new();
+    for (is, said, short) in DIVERGE {
+        let n = count(&is);
+        if n == 0 {
+            continue;
+        }
+        match name {
+            Some(name) => {
+                let ts = inputs[0];
+                let flags: Vec<bool> = points.iter().map(is).collect();
+                let probe = |x: f64| {
+                    let at = [x];
+                    let rest: Vec<[f64; 1]> = inputs[1..].iter().map(|_| [0.0]).collect();
+                    let cols: Vec<&[f64]> = std::iter::once(&at[..]).chain(rest.iter().map(|r| &r[..])).collect();
+                    worst_points(prog, &cols).first().is_some_and(is)
+                };
+                let range = reason_ranges(name, ts, &flags, fine.then_some(&probe as &dyn Fn(f64) -> bool));
+                note = format!("{note}。{range} の {n} 点では{said}（描きません）");
+            }
+            None => counted.push(format!("{short} {n} 個")),
+        }
+    }
+    for (is, _, short) in OTHER {
+        let n = count(&is);
+        if n > 0 {
+            counted.push(format!("{short} {n} 個"));
+        }
+    }
+    if !counted.is_empty() {
+        note = format!("{note}。格子の {} 点のうち、{}は描きません", points.len(), counted.join("・"));
+    }
+    note
+}
+
+/// 1 つの座標 `name` の格子 `ts` で、印 `flags` の付いた点の続く所の範囲の文（「x ≤ −1, 1 ≤ x」。4 つを超えたら「ほか」）。
+/// 境目は、`probe`（その点に印が付くか）があれば二分法で 4 桁まで、無ければ格子の中点（どちらも、その幅で決まる桁まで出す）
+fn reason_ranges(name: &str, ts: &[f64], flags: &[bool], probe: Option<&dyn Fn(f64) -> bool>) -> String {
+    let span = ts.last().copied().unwrap_or(0.0) - ts.first().copied().unwrap_or(0.0);
+    // 印の付く点 inside と付かない点 outside の間の境目と、その幅
+    let edge = |inside: f64, outside: f64| -> (f64, f64) {
+        let (mut a, mut b) = (inside, outside);
+        if let Some(p) = probe {
+            for _ in 0..40 {
+                if (a - b).abs() <= BISECT_REL * a.abs().max(b.abs()).max(span * 1e-4) {
+                    break;
+                }
+                let c = 0.5 * (a + b);
+                if p(c) {
+                    a = c;
+                } else {
+                    b = c;
+                }
+            }
+        }
+        let cut = 0.5 * (a + b);
+        (if cut.abs() <= span * 1e-7 { 0.0 } else { cut }, (a - b).abs())
+    };
+    let text = |(v, w): (f64, f64)| bound_text(v, w);
+    let mut parts = Vec::new();
+    let mut i = 0;
+    while i < ts.len() {
+        if !flags[i] {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < ts.len() && flags[i] {
+            i += 1;
+        }
+        let left = (start > 0).then(|| text(edge(ts[start], ts[start - 1])));
+        let right = (i < ts.len()).then(|| text(edge(ts[i - 1], ts[i])));
+        parts.push(match (left, right) {
+            (Some(l), Some(r)) if l == r => format!("{name} = {l}"),
+            (Some(l), Some(r)) => format!("{l} ≤ {name} ≤ {r}"),
+            (Some(l), None) => format!("{l} ≤ {name}"),
+            (None, Some(r)) => format!("{name} ≤ {r}"),
+            (None, None) => "表示範囲の全体".to_string(),
+        });
+    }
+    if parts.len() > 4 {
+        parts.truncate(4);
+        parts.push("ほか".into());
+    }
+    parts.join(", ")
 }

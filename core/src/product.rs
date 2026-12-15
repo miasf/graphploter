@@ -4,13 +4,23 @@
 //! 下の桁を失う（$e^{1/k^2}$ の対数 $\frac{1}{k^2}$ は $k = 10^4$ で相対 $10^{-8}$ の誤り。#285）。そこで、作れるときは式で作る（[`Log`]）:
 //! 「項 − 1」の式 $h$ から $\ln(1 + h)$、積は対数の和、$e^{g}$ は $g$、$c^{g}$ は $g \ln c$（[`log_parts`]）。
 //! 部分積の累積（`\lim_{n\to\infty}\prod_{k=a}^{n}`。`convergence.rs` の [`crate::convergence::PartialSums`]）も同じ [`Term`] を使う。
+//!
+//! 座標を含む項の積（$x\prod_{k\ge1}(1 - \frac{x^2}{k^2\pi^2}) = \sin x$。文書 19 の EL11・D19）は、点ごとの極限の命令
+//! （`pointwise.rs` の `PointwiseLimit`）の 1 つにして、点ごとに座標の値を入れた項（[`Term::at`]）で同じ [`product_to_infinity`] を呼ぶ（[`PointProduct`]）。
+//! 展開した式の中では `pointwise::OP` の節の中身を [`OP`] の節にし、項と項の対数の式（[`LogExpr`]）を引数に並べる（[`node`]）。
 
-use crate::eval::Program;
+use crate::eval::{Params, Program};
 use crate::functions::Func;
 use crate::parser::{BinOp, Constant, Expr};
 use num_complex::Complex64 as C64;
 
+/// 展開した式の中の、座標を含む ∞ の積の節の名前（文書 19 の EL11。`pointwise::OP` の節の中身。[`node`]）。`#` で始まるので、入力からは書けない
+pub const OP: &str = "#prodinf";
+/// [`OP`] の節の、項の対数の部品の節の名前（[`node`]）
+const PART: &str = "#logpart";
+
 /// 項の対数 $\ln\lvert a_k\rvert$ の計算のしかた
+#[derive(Clone)]
 pub(crate) enum Log {
     /// 「項 − 1」の式 $h$: $\ln\lvert 1 + h\rvert$（文書 8 の LM5）
     MinusOne(Program),
@@ -21,12 +31,14 @@ pub(crate) enum Log {
 }
 
 /// 項の対数の部品: 係数 × $\ln\lvert\text{底}\rvert$（係数が無ければ 1）
+#[derive(Clone)]
 pub(crate) struct Part {
     pub coef: Option<Program>,
     pub base: Base,
 }
 
 /// 部品の底
+#[derive(Clone)]
 pub(crate) enum Base {
     /// $e$（$\ln e = 1$。$e^{g}$ の対数は係数の $g$）
     E,
@@ -47,6 +59,91 @@ pub(crate) enum BaseExpr {
     E,
     OnePlus(Expr),
     Ln(Expr),
+}
+
+/// [`Log`] の、命令列にする前の式（`expand.rs` の `product_log_expr` が作る）
+pub(crate) enum LogExpr {
+    /// 「項 − 1」の式 $h$
+    MinusOne(Expr),
+    /// 部品の和（[`log_parts`]）
+    Parts(Vec<PartExpr>),
+}
+
+/// 項の対数の式を、変数 `vars` の命令列にする。作れなければ（命令列にできない式がある・部品が「項から ln」1 つだけ）[`Log::Direct`]
+pub(crate) fn compile_log(log: &LogExpr, vars: &[&str], params: &Params) -> Log {
+    let compile = |e: &Expr| Program::compile_with(e, vars, params).ok();
+    let parts = match log {
+        LogExpr::MinusOne(h) => return compile(h).map_or(Log::Direct, Log::MinusOne),
+        LogExpr::Parts(parts) => parts,
+    };
+    if let [p] = parts.as_slice() {
+        if p.coef.is_none() && matches!(p.base, BaseExpr::Ln(_)) {
+            return Log::Direct;
+        }
+    }
+    let parts = parts.iter().map(|p| {
+        let coef = match &p.coef {
+            Some(c) => Some(compile(c)?),
+            None => None,
+        };
+        let base = match &p.base {
+            BaseExpr::E => Base::E,
+            BaseExpr::OnePlus(h) => Base::OnePlus(compile(h)?),
+            BaseExpr::Ln(c) => Base::Ln(compile(c)?),
+        };
+        Some(Part { coef, base })
+    });
+    parts.collect::<Option<Vec<_>>>().map_or(Log::Direct, Log::Parts)
+}
+
+/// 座標を含む ∞ の積の節の中身（文書 19 の EL11）: `#prodinf(a, 項, 種類, …)`。種類 1 は「項 − 1」の式 $h$ が 1 つ続き、
+/// 2 は部品の節 `#logpart(底の種類, 底, 係数?)`（底の種類 0 は $e$、1 は $1 + h$ の $h$、2 は $\ln\lvert c\rvert$ の $c$）が並ぶ。
+/// 式のまま持つのは、関数の定義の本体（`f(x) = x Π …`）に引数を入れる置き換えが、ほかの式と同じく中まで届くように
+pub(crate) fn node(a: i64, term: Expr, log: &LogExpr) -> Expr {
+    let mut args = vec![Expr::Num(a as f64), term];
+    match log {
+        LogExpr::MinusOne(h) => args.extend([Expr::Num(1.0), h.clone()]),
+        LogExpr::Parts(parts) => {
+            args.push(Expr::Num(2.0));
+            for p in parts {
+                let (kind, base) = match &p.base {
+                    BaseExpr::E => (0.0, Expr::Num(1.0)),
+                    BaseExpr::OnePlus(h) => (1.0, h.clone()),
+                    BaseExpr::Ln(c) => (2.0, c.clone()),
+                };
+                let mut part = vec![Expr::Num(kind), base];
+                part.extend(p.coef.clone());
+                args.push(Expr::Op { op: PART.into(), args: part });
+            }
+        }
+    }
+    Expr::Op { op: OP.into(), args }
+}
+
+/// [`node`] の引数を読む: (a, 項, 項の対数の式)
+pub(crate) fn read_node(args: &[Expr]) -> Option<(i64, &Expr, LogExpr)> {
+    let [Expr::Num(a), term, Expr::Num(kind), rest @ ..] = args else { return None };
+    let log = match (*kind as u8, rest) {
+        (1, [h]) => LogExpr::MinusOne(h.clone()),
+        (2, parts) => LogExpr::Parts(
+            parts
+                .iter()
+                .map(|p| {
+                    let Expr::Op { op, args } = p else { return None };
+                    let (Expr::Num(kind), base, coef) = (args.first()?, args.get(1)?, args.get(2)) else { return None };
+                    (op == PART && args.len() <= 3).then_some(())?;
+                    let base = match *kind as u8 {
+                        0 => BaseExpr::E,
+                        1 => BaseExpr::OnePlus(base.clone()),
+                        _ => BaseExpr::Ln(base.clone()),
+                    };
+                    Some(PartExpr { coef: coef.cloned(), base })
+                })
+                .collect::<Option<Vec<_>>>()?,
+        ),
+        _ => return None,
+    };
+    Some((*a as i64, term, log))
 }
 
 /// 項の対数 $\ln\lvert a_k\rvert$ を、式の形で部品に分ける（2.8 の決まり「項の対数は式で作る」）:
@@ -101,19 +198,21 @@ fn collect(e: &Expr, var: &str, coef: Option<Expr>, minus_one: &mut dyn FnMut(&E
 pub(crate) struct Term<'a> {
     pub value: &'a Program,
     pub log: Log,
+    /// 座標を含む項の積（文書 19 の EL11）の、その点の座標の値（命令列の変数は [座標…, 添字]）。定数の項では空（命令列の変数は [添字]）
+    pub at: &'a [f64],
 }
 
-/// 命令列の値（実数にならなければ NaN）
-fn raw(p: &Program, xs: &[f64]) -> Vec<f64> {
+/// 命令列の複素数の値（`at` は座標の値。空なら変数は添字だけ）
+fn complex_at(p: &Program, at: &[f64], xs: &[f64]) -> Vec<C64> {
     let mut out = vec![C64::new(0.0, 0.0); xs.len()];
-    p.eval_batch(&[xs], &mut out);
-    out.iter().map(|v| crate::eval::as_real(*v)).collect()
-}
-
-/// 命令列の複素数の値
-fn complex(p: &Program, xs: &[f64]) -> Vec<C64> {
-    let mut out = vec![C64::new(0.0, 0.0); xs.len()];
-    p.eval_batch(&[xs], &mut out);
+    if at.is_empty() {
+        p.eval_batch(&[xs], &mut out);
+    } else {
+        let cols: Vec<Vec<f64>> = at.iter().map(|&c| vec![c; xs.len()]).collect();
+        let mut inputs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+        inputs.push(xs);
+        p.eval_batch(&inputs, &mut out);
+    }
     out
 }
 
@@ -135,25 +234,35 @@ fn ln_one_plus_complex(h: C64) -> C64 {
 }
 
 impl Term<'_> {
+    /// 命令列の値（実数にならなければ NaN）
+    fn raw(&self, p: &Program, xs: &[f64]) -> Vec<f64> {
+        complex_at(p, self.at, xs).into_iter().map(crate::eval::as_real).collect()
+    }
+
+    /// 命令列の複素数の値
+    fn complex(&self, p: &Program, xs: &[f64]) -> Vec<C64> {
+        complex_at(p, self.at, xs)
+    }
+
     /// 項の値
     pub(crate) fn values(&self, xs: &[f64]) -> Vec<f64> {
-        raw(self.value, xs)
+        self.raw(self.value, xs)
     }
 
     /// 項の対数 $\ln\lvert a_k\rvert$
     pub(crate) fn logs(&self, xs: &[f64]) -> Vec<f64> {
         match &self.log {
-            Log::MinusOne(h) => raw(h, xs).into_iter().map(ln_one_plus).collect(),
-            Log::Direct => raw(self.value, xs).into_iter().map(|v| v.abs().ln()).collect(),
+            Log::MinusOne(h) => self.raw(h, xs).into_iter().map(ln_one_plus).collect(),
+            Log::Direct => self.raw(self.value, xs).into_iter().map(|v| v.abs().ln()).collect(),
             Log::Parts(parts) => {
                 let mut sum = vec![0.0; xs.len()];
                 for p in parts {
                     let ln: Vec<f64> = match &p.base {
                         Base::E => vec![1.0; xs.len()],
-                        Base::OnePlus(h) => raw(h, xs).into_iter().map(ln_one_plus).collect(),
-                        Base::Ln(c) => raw(c, xs).into_iter().map(|v| v.abs().ln()).collect(),
+                        Base::OnePlus(h) => self.raw(h, xs).into_iter().map(ln_one_plus).collect(),
+                        Base::Ln(c) => self.raw(c, xs).into_iter().map(|v| v.abs().ln()).collect(),
                     };
-                    let coef = p.coef.as_ref().map(|c| raw(c, xs));
+                    let coef = p.coef.as_ref().map(|c| self.raw(c, xs));
                     for (i, (s, l)) in sum.iter_mut().zip(ln).enumerate() {
                         *s += coef.as_ref().map_or(l, |c| c[i] * l);
                     }
@@ -166,9 +275,9 @@ impl Term<'_> {
     /// 項が 1 からどれだけ離れているか（項が 1 に近づくかの判定に使う）: $\lvert h\rvert$・$\lvert\ln a_k\rvert$・$\lvert a_k - 1\rvert$
     fn distance(&self, xs: &[f64]) -> Vec<f64> {
         match &self.log {
-            Log::MinusOne(h) => raw(h, xs).iter().map(|v| v.abs()).collect(),
+            Log::MinusOne(h) => self.raw(h, xs).iter().map(|v| v.abs()).collect(),
             Log::Parts(_) => self.logs(xs).iter().map(|v| v.abs()).collect(),
-            Log::Direct => raw(self.value, xs).iter().map(|v| (v - 1.0).abs()).collect(),
+            Log::Direct => self.raw(self.value, xs).iter().map(|v| (v - 1.0).abs()).collect(),
         }
     }
 
@@ -176,15 +285,15 @@ impl Term<'_> {
     /// $h$・$e^{\ln a_k} - 1$・$a_k - 1$
     pub(crate) fn minus_one(&self, xs: &[f64]) -> Vec<f64> {
         match &self.log {
-            Log::MinusOne(h) => raw(h, xs),
+            Log::MinusOne(h) => self.raw(h, xs),
             Log::Parts(_) => self.logs(xs).into_iter().map(f64::exp_m1).collect(),
-            Log::Direct => raw(self.value, xs).into_iter().map(|v| v - 1.0).collect(),
+            Log::Direct => self.raw(self.value, xs).into_iter().map(|v| v - 1.0).collect(),
         }
     }
 
     /// 項の複素数の値（複素数の項。文書 19 の EL15）
     pub(crate) fn complex_values(&self, xs: &[f64]) -> Vec<C64> {
-        complex(self.value, xs)
+        self.complex(self.value, xs)
     }
 
     /// 項の対数の主値 $\operatorname{Ln} a_k = \ln\lvert a_k\rvert + i\operatorname{Arg} a_k$（複素数の項。文書 19 の EL15）。
@@ -192,22 +301,22 @@ impl Term<'_> {
     /// （$-x$ の符号は部品に入らないが、$\lvert -1\rvert = 1$ なので実部は変わらない）、偏角は項の値から
     pub(crate) fn complex_logs(&self, xs: &[f64]) -> Vec<C64> {
         match &self.log {
-            Log::MinusOne(h) => complex(h, xs).into_iter().map(ln_one_plus_complex).collect(),
-            Log::Direct => complex(self.value, xs).into_iter().map(|v| v.ln()).collect(),
+            Log::MinusOne(h) => self.complex(h, xs).into_iter().map(ln_one_plus_complex).collect(),
+            Log::Direct => self.complex(self.value, xs).into_iter().map(|v| v.ln()).collect(),
             Log::Parts(parts) => {
                 let mut sum = vec![C64::new(0.0, 0.0); xs.len()];
                 for p in parts {
                     let ln: Vec<C64> = match &p.base {
                         Base::E => vec![C64::new(1.0, 0.0); xs.len()],
-                        Base::OnePlus(h) => complex(h, xs).into_iter().map(ln_one_plus_complex).collect(),
-                        Base::Ln(c) => complex(c, xs).into_iter().map(|v| v.ln()).collect(),
+                        Base::OnePlus(h) => self.complex(h, xs).into_iter().map(ln_one_plus_complex).collect(),
+                        Base::Ln(c) => self.complex(c, xs).into_iter().map(|v| v.ln()).collect(),
                     };
-                    let coef = p.coef.as_ref().map(|c| complex(c, xs));
+                    let coef = p.coef.as_ref().map(|c| self.complex(c, xs));
                     for (i, (s, l)) in sum.iter_mut().zip(ln).enumerate() {
                         *s += coef.as_ref().map_or(l, |c| c[i] * l);
                     }
                 }
-                sum.into_iter().zip(complex(self.value, xs)).map(|(s, v)| C64::new(s.re, v.arg())).collect()
+                sum.into_iter().zip(self.complex(self.value, xs)).map(|(s, v)| C64::new(s.re, v.arg())).collect()
             }
         }
     }
@@ -288,13 +397,20 @@ pub(crate) fn product_to_infinity(term: &Term, a: i64, var: &str, limit_is_one: 
     // 項が 1 そのものになった所（続けて 64 個）と、その手前の項
     let mut snapped = None;
     let mut previous = f64::NAN;
+    // 項が f64 で 0 に丸まった（1 つ前の項が 10⁻²⁰⁰ より小さく 0 でない。1/(1 − 1.2^k) は k = 3893 で 1.2^k があふれて −0）なら、
+    // それより先の 0 は 0 の項としない（本当の項は 0 でなく 0 に近づくだけなので、項が 1 に近づかない。2 で見る。文書 19 の EL11）
+    let mut underflow = false;
     'scan: for from in (a..a + 4096).step_by(256) {
         for (j, t) in term.values(&(0..256).map(|j| (from + j) as f64).collect::<Vec<_>>()).into_iter().enumerate() {
             if !t.is_finite() {
                 return ProdOutcome::NotReal;
             }
-            if t == 0.0 && zero.is_none() {
-                zero = Some(from + j as i64);
+            if t == 0.0 && zero.is_none() && !underflow {
+                if previous != 0.0 && previous.abs() < 1e-200 {
+                    underflow = true;
+                } else {
+                    zero = Some(from + j as i64);
+                }
             }
             if t < 0.0 {
                 negatives += 1;
@@ -348,10 +464,13 @@ pub(crate) fn product_to_infinity(term: &Term, a: i64, var: &str, limit_is_one: 
     const HEAD: i64 = 64;
     let b = a + HEAD;
     let head: f64 = crate::accurate::sum(&ln_terms(&(0..HEAD).map(|j| (a + j) as f64).collect::<Vec<_>>()));
-    let mut tail = match term.log {
-        Log::MinusOne(_) => crate::expand::sum_to_infinity_with(&ln_terms, b).ok(),
-        Log::Parts(_) => crate::expand::sum_to_infinity_with(&ln_terms, b).ok().or_else(|| log_sum_extrapolated(&ln_terms, b)),
-        Log::Direct => log_sum_extrapolated(&ln_terms, b).or_else(|| crate::expand::sum_to_infinity_with(&ln_terms, b).ok()),
+    // 座標を含む項の点（文書 19 の EL11）は、そのまま足す道が 13 万項で終わらないと見込めればそこで止める（点ごとには重い。値の道は同じ）
+    let series = |f: &dyn Fn(&[f64]) -> Vec<f64>, from: i64| {
+        if term.at.is_empty() {
+            crate::expand::sum_to_infinity_with(f, from).ok()
+        } else {
+            crate::expand::sum_to_infinity_quick(f, from).ok()
+        }
     };
     // 符号が周期 p でくり返す対数は、p 項ずつまとめて足す（交代の積。#283）
     let period = sign_period(&ln_terms(&(0..HEAD).map(|j| (b + j) as f64).collect::<Vec<_>>()));
@@ -361,13 +480,47 @@ pub(crate) fn product_to_infinity(term: &Term, a: i64, var: &str, limit_is_one: 
             ln_terms(&ks).chunks(p).map(|c| c.iter().sum()).collect()
         }
     };
+    // 4. 発散: 遠くの項の対数 l(k) の k·|l(k)| が減らない（1/k より遅く 0 に近づく。比較判定法）で、符号が一定
+    let divergence = || {
+        let series: Vec<([f64; 3], Vec<f64>)> = match period {
+            Some(p) => {
+                let js = far.map(|k| ((k - b as f64) / p as f64).floor());
+                vec![(js, grouped(p)(&js))]
+            }
+            None => vec![(far, ln_terms(&far)), (far_next, ln_terms(&far_next))],
+        };
+        let slow = series.iter().all(|(xs, ls)| ls.iter().all(|l| l.is_finite()) && xs[2] * ls[2].abs() >= 0.8 * xs[0] * ls[0].abs());
+        let all = |pred: fn(f64) -> bool| series.iter().all(|(_, ls)| ls.iter().all(|&l| pred(l)));
+        if slow && all(|l| l < 0.0) {
+            Some(ProdOutcome::ToZero)
+        } else if slow && all(|l| l > 0.0) {
+            Some(ProdOutcome::ToInfinity)
+        } else {
+            None
+        }
+    };
+    // 座標を含む項の点（文書 19 の EL11）は、発散の判定を和より先にする。発散する点では和の道が重い（和公式の ∫ が発散して、
+    // 計算の回数（30 万回）を使い切る。∏ (1 + x/k) の曲線が 1 本 40 秒かかった）。和が求まらない点の判定は同じ
+    if !term.at.is_empty() {
+        if let Some(o) = divergence() {
+            return o;
+        }
+    }
+    let mut tail = match term.log {
+        Log::MinusOne(_) => series(&ln_terms, b),
+        Log::Parts(_) => series(&ln_terms, b).or_else(|| log_sum_extrapolated(&ln_terms, b)),
+        // 座標を含む項の点は、先にそのまま足す道を 4096 項まで（cos(x/2^k) の対数は数十項で 0 になる。部分和の外挿の 8192 項は点ごとには重い）
+        Log::Direct => (if term.at.is_empty() { None } else { quick_direct(&ln_terms, b) })
+            .or_else(|| log_sum_extrapolated(&ln_terms, b))
+            .or_else(|| series(&ln_terms, b)),
+    };
     // まとめた対数が整数でないべきで減る（(1 + (−1)^k k^{−3/4}) は j^{−3/2}）なら、外挿も和公式も決まらない（和公式は整数でない k で
     // 項が実数にならない）。最後に部分和の ε 算法（[`log_sum_shanks`]。#292）。その値は誤差が大きめなので注を付ける
     let mut shanks = false;
     if tail.is_none() {
         if let Some(p) = period {
             let g = grouped(p);
-            tail = log_sum_extrapolated(&g, 0).or_else(|| crate::expand::sum_to_infinity_with(&g, 0).ok());
+            tail = log_sum_extrapolated(&g, 0).or_else(|| series(&g, 0));
             if tail.is_none() {
                 tail = log_sum_shanks(&g, (1 << 20) / p);
                 shanks = tail.is_some();
@@ -393,23 +546,29 @@ pub(crate) fn product_to_infinity(term: &Term, a: i64, var: &str, limit_is_one: 
         }
         return ProdOutcome::Value { value: C64::new(if negatives % 2 == 1 { -v } else { v }, 0.0), note };
     }
-    // 4. 発散: 遠くの項の対数 l(k) の k·|l(k)| が減らない（1/k より遅く 0 に近づく。比較判定法）で、符号が一定
-    let series: Vec<([f64; 3], Vec<f64>)> = match period {
-        Some(p) => {
-            let js = far.map(|k| ((k - b as f64) / p as f64).floor());
-            vec![(js, grouped(p)(&js))]
+    divergence().unwrap_or(ProdOutcome::Unknown)
+}
+
+/// $\sum_{k \ge a} l(k)$ をそのまま足す（補償つき。座標を含む項の積の点で、項から ln を取る道。文書 19 の EL11）。
+/// 続く 8 項が和の $10^{-17}$ 倍以下になれば和（[`crate::expand::sum_to_infinity_with`] の 1. と同じ決まり）。4096 項で終わらなければ None
+fn quick_direct(l: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) -> Option<f64> {
+    let (mut s, mut comp) = (0.0f64, 0.0f64);
+    let mut small = 0;
+    for block in 0..4i64 {
+        for t in l(&(0..1024).map(|j| (a + 1024 * block + j) as f64).collect::<Vec<_>>()) {
+            if !t.is_finite() {
+                return None;
+            }
+            let n = s + t;
+            comp += if s.abs() >= t.abs() { (s - n) + t } else { (t - n) + s };
+            s = n;
+            small = if t.abs() <= 1e-17 * (s + comp).abs() { small + 1 } else { 0 };
+            if small >= 8 {
+                return Some(s + comp);
+            }
         }
-        None => vec![(far, ln_terms(&far)), (far_next, ln_terms(&far_next))],
-    };
-    let slow = series.iter().all(|(xs, ls)| ls.iter().all(|l| l.is_finite()) && xs[2] * ls[2].abs() >= 0.8 * xs[0] * ls[0].abs());
-    let all = |pred: fn(f64) -> bool| series.iter().all(|(_, ls)| ls.iter().all(|&l| pred(l)));
-    if slow && all(|l| l < 0.0) {
-        ProdOutcome::ToZero
-    } else if slow && all(|l| l > 0.0) {
-        ProdOutcome::ToInfinity
-    } else {
-        ProdOutcome::Unknown
     }
+    None
 }
 
 /// $\sum_{k \ge a} l(k)$ を、部分和 $S_N$（$N = 64 \cdot 2^j$、$j = 0, …, 7$）の外挿（Richardson。$S_N = S + \frac{c_1}{N} + \frac{c_2}{N^2} + \cdots$ のとき）で。
@@ -476,6 +635,83 @@ fn log_sum_shanks(l: &dyn Fn(&[f64]) -> Vec<f64>, count: usize) -> Option<f64> {
     }
     let [.., other, best] = estimates[..] else { return None };
     (best.is_finite() && other.is_finite() && (best - other).abs() <= 1e-8 * best.abs().max(1.0)).then_some(best)
+}
+
+/// 座標を含む ∞ の積 $\prod_{k=a}^{\infty} t(x, k)$ の、点ごとの値（文書 19 の EL11・D19）。命令列の変数は [座標…, 添字]。
+/// 点ごとに座標の値を入れた項（[`Term::at`]）で、定数の行と同じ [`product_to_infinity`] を呼ぶ（0 の項・負の項の数・項が 1 に近づくか・
+/// 対数の和の加速・交代の積も同じ道）。座標が全部数になった節（定義 `f(x) = x Π …` の `f(2)`）は座標が無いので、定数の行と同じ計算になる
+pub(crate) struct PointProduct {
+    a: i64,
+    value: Program,
+    log: Log,
+    /// 項の式（項の極限の厳密値の道に使う）と、添字・座標の名前
+    term: Expr,
+    index: String,
+    coords: Vec<String>,
+    params: Params,
+    /// 座標を記号のまま求めた項の極限が 1 か（[`PointProduct::limit_is_one`]。初めて要るときに 1 回だけ）
+    symbolic: std::sync::OnceLock<Option<bool>>,
+}
+
+impl PointProduct {
+    /// `value`・`log` は [座標…, 添字] の命令列、`term` は項の式
+    pub(crate) fn new(a: i64, value: Program, log: Log, term: Expr, index: &str, coords: &[&str], params: &Params) -> PointProduct {
+        PointProduct {
+            a,
+            value,
+            log,
+            term,
+            index: index.to_string(),
+            coords: coords.iter().map(|c| c.to_string()).collect(),
+            params: params.clone(),
+            symbolic: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// 座標の値 `at` の点の積。初めの項に値にならない項があっても、遠くの項が全部 1 から離れていれば（[`PointProduct::far_away`]）、
+    /// 項が 1 に近づかない点にする（$\prod(1 + x^k)$ の $\lvert x\rvert > 1$ は $x^k$ があふれて ∞ になるが、本当の理由は項が ∞ に向かうこと）
+    pub(crate) fn outcome(&self, at: &[f64]) -> ProdOutcome {
+        let term = Term { value: &self.value, log: self.log.clone(), at };
+        let mut limit_is_one = || self.limit_is_one(&term);
+        match product_to_infinity(&term, self.a, &self.index, &mut limit_is_one) {
+            ProdOutcome::NotReal if self.far_away(&term) => ProdOutcome::NotToOne,
+            o => o,
+        }
+    }
+
+    /// 遠くの 6 点（$k = a + 2^{14}, a + 2^{17}, a + 2^{20}$ とその次）の項が全部 1 から離れている（0・±∞・$\lvert\ln\lvert t\rvert\rvert > 1$）か
+    fn far_away(&self, term: &Term) -> bool {
+        term.values(&self.far()).iter().all(|&t| t == 0.0 || t.is_infinite() || t.abs().ln().abs() > 1.0)
+    }
+
+    /// 遠くの 6 点の添字
+    fn far(&self) -> Vec<f64> {
+        let a = self.a as f64;
+        [14, 17, 20].iter().flat_map(|&p| [a + f64::from(1 << p), a + f64::from(1 << p) + 1.0]).collect()
+    }
+
+    /// その点の項の $k \to \infty$ の極限が 1 か（[`product_to_infinity`] が、遠くの項が計算できない・項が f64 で 1 そのものになった・
+    /// 項から ln を取る道のときだけ呼ぶ。#284）: (1) 座標を記号（実数）のまま厳密値の道で 1 と言えれば、どの点でも 1（$\cos\frac{x}{2^k}$）。
+    /// (2) 項の対数を式で作った（項から ln を取らない）なら、遠くの 6 点の項の対数が全部有限で $10^{-3}$ より小さければ 1
+    /// （$\frac{1}{1 - x^k}$ の $\lvert x\rvert < 1$ は項が f64 で 1 になるが、対数 $-\ln(1 - x^k)$ は正しく小さい。厳密値の道は 1 点 6 ms ほどかかる）。
+    /// (3) 遠くの項が全部 1 から離れていれば 1 でない（$\frac{1}{1 - x^k}$ の $\lvert x\rvert > 1$。項があふれて和の道でも決まらない）。
+    /// (4) その点の座標の値を入れて厳密値の道で（$(1 + \frac{x}{2^k})^{2^k}$ は遠くの項の対数が ∞ × 0 で値にならず、項は f64 で 1 になるが、極限は $e^x$）
+    fn limit_is_one(&self, term: &Term) -> Option<bool> {
+        let symbolic = *self.symbolic.get_or_init(|| crate::exact::infinite_prod::term_limit_is_one(&self.term, &self.index, &self.params));
+        if symbolic == Some(true) {
+            return Some(true);
+        }
+        let far = self.far();
+        if !matches!(term.log, Log::Direct) && term.logs(&far).iter().all(|l| l.is_finite() && l.abs() < 1e-3) {
+            return Some(true);
+        }
+        if self.far_away(term) {
+            return Some(false);
+        }
+        let at = term.at;
+        let e = self.term.substitute(&|v: &str| self.coords.iter().position(|c| c == v).map(|i| Expr::Num(at[i])));
+        crate::exact::infinite_prod::term_limit_is_one(&e, &self.index, &self.params)
+    }
 }
 
 /// 遠くの項が 1 に近づかないか（[`product_to_infinity`] の 2 の数値の判定だけ。積のパネルの理由に使う。文書 19 の EL15。

@@ -995,6 +995,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const dimensionNote = r.dimension_note
     const reading = r.ellipsis_reading
     const nestStageAvailable = r.nest_stage_available
+    const stageSeries = r.stage_series
     const geodesic = r.take_geodesic()
     const geodesicVars = r.geodesic_vars
     const target = g.take_target()
@@ -1248,6 +1249,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       // 「…」の略記の読み方の文（文書 19 の D7）
       ...(reading ? { reading } : {}),
       ...(nestStageAvailable ? { nestStageAvailable } : {}),
+      ...(stageSeries ? { stageSeries } : {}),
       ...(ifsShadeOf.has(itemId) ? { ifsShade: ifsShadeOf.get(itemId)!.slice() } : {}),
       ...originOf(g),
       ...(geodesic.length > 0 ? { geodesic } : {}),

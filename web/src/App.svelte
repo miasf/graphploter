@@ -3469,6 +3469,7 @@
       item.dimensionNote = res.mesh.dimensionNote
       item.ellipsisReading = res.mesh.reading
       item.nestStageAvailable = res.mesh.nestStageAvailable ?? false
+      item.stageSeries = res.mesh.stageSeries ?? false
       item.setInfo = res.mesh.setInfo
       item.setProbeResult = res.mesh.setProbe
       item.setProbeAvailable = res.mesh.setProbeAvailable ?? false
