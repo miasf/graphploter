@@ -188,6 +188,10 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
     if code.ops.iter().any(|op| matches!(op, Op::Limit(..))) {
         return Err("座標を使う極限は GPU の描き方では使えません".into());
     }
+    // 範囲で動かす文字についての最小（範囲で重ねる・∃・∀）も、点ごとに中身を何十回も計算するので GPU にしない
+    if code.ops.iter().any(|op| matches!(op, Op::Sweep(..))) {
+        return Err("範囲で動かした最小・最大は GPU の描き方では使えません".into());
+    }
     if !code.real {
         // 使えない関数の名前を出す
         for op in &code.ops {
@@ -295,7 +299,7 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 format!("gf_surd(v{a}, {})", root_exp(*b))
             }
             Op::Call2(_, a, b) => format!("v{a} - v{b} * floor(v{a} / v{b})"),
-            Op::CallN(..) | Op::Limit(..) => unreachable!(),
+            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) => unreachable!(),
         };
         let _ = writeln!(val, "  float v{i} = {e};");
     }
@@ -347,7 +351,7 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 need("gd_mod");
                 format!("gd_mod(d{a}, d{b})")
             }
-            Op::CallN(..) | Op::Limit(..) => unreachable!(),
+            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) => unreachable!(),
         };
         let _ = writeln!(dual, "  vec4 d{i} = {e};");
     }
@@ -408,7 +412,7 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 need(snip_name("gi_", *f));
                 format!("gi_{}(r{a}, r{b})", fn_key(*f))
             }
-            Op::CallN(..) | Op::Limit(..) => unreachable!(),
+            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) => unreachable!(),
         };
         let _ = writeln!(inter, "  Div r{i} = {e};");
     }
