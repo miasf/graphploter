@@ -118,13 +118,12 @@ fn exponential_series_on_wide_view() {
     expand::set_view_box([-10.0, 10.0, -10.0, 10.0, -10.0, 10.0]);
 }
 
-// ---- まだ直していない不具合（GitHub の issue の番号つき。直したら `#[ignore]` を外す。文書 19 の EL10 で直す予定） ----
+// ---- 文書 19 の EL10 で直した不具合（GitHub の issue の番号つき。2026-12-16） ----
 
 /// 条件収束する交代の積を「Π が ∞ に発散します」と言う（文書 19 の 1.4 で見つけた。2026-12-15）。
 /// $\prod_{k\ge1}\left(1+\frac{(-1)^{k+1}}{k}\right) = 1$（部分積は 2, 1, 4/3, 1, …）、$\prod_{k\ge1}\left(1+\frac{(-1)^{k+1}}{2k-1}\right) = \sqrt2$（Wolfram）。
 /// 項の対数の和の加速が決まらず、発散の判定で見る遠くの 3 点 $k = a + 2^{14}, a + 2^{17}, a + 2^{20}$ が全部同じ偶奇なので、対数が全部正に見える
 #[test]
-#[ignore = "#283: 条件収束する交代の積を発散と言う"]
 fn alternating_conditionally_convergent_products() {
     for (src, want) in [
         ("@prod(k,1,∞) (1+(((-1)^(k+1))/(k)))", 1.0),
@@ -139,7 +138,6 @@ fn alternating_conditionally_convergent_products() {
 /// f64 で項が 1 に丸まると、項が 1 に近づくと見て、途中までの積を値にする（文書 19 の 1.4 で見つけた。2026-12-15）。
 /// $(1+2^{-k})^{2^k} \to e$ なので積は発散する（Wolfram）が、$k \ge 53$ で $1 + 2^{-k}$ が 1 に丸まり、2.53×10²² を出す
 #[test]
-#[ignore = "#284: 丸めで 1 になる項の積が値を出す"]
 fn terms_rounding_to_one_do_not_converge() {
     let src = "@prod(k,1,∞) (1+2^(-k))^(2^(k))";
     match value(src) {
@@ -151,7 +149,6 @@ fn terms_rounding_to_one_do_not_converge() {
 /// 項を計算してから対数を取るので、$e^{1/k^2}$ の対数 $\frac{1}{k^2}$ が大きな $k$ で下の桁を失い、「Π が収束しないようです」になる
 /// （文書 19 の 1.4 で見つけた。2026-12-15）。$\prod_{k\ge1} e^{1/k^2} = e^{\pi^2/6}$、$\prod_{k\ge1} k^{1/k^2} = e^{-\zeta'(2)}$（Wolfram）
 #[test]
-#[ignore = "#285: 項の対数が桁を失って積が出ない"]
 fn products_of_exponential_terms() {
     for (src, want) in [
         ("@prod(k,1,∞) e^(1/k^(2))", 5.180668317897116),
@@ -172,4 +169,29 @@ fn exponential_terms_as_log_sums() {
         let v = value(src).unwrap_or_else(|e| panic!("{src}: {e}"));
         assert!((v - want).abs() < 1e-10 * want, "{src}: {v}（正解 {want}）");
     }
+}
+
+/// 文書 19 の EL10 で足した確かめ: 項の対数を式で作る積・周期 3 の符号・0 に発散する交代の積・部分積の極限（正解は mpmath）
+#[test]
+fn log_terms_periods_and_partial_products() {
+    for (src, want, tol) in [
+        // (1 + 1/k)e^{−1/k} = e^{−γ}・√(1 + 1/k²) = √(sinh π / π)・((k + 1)/k)^{1/k}
+        ("@prod(k,1,∞) (1+1/k) e^(-1/k)", 0.5614594835668852, 1e-12),
+        ("@prod(k,1,∞) sqrt(1+1/k^2)", 1.917310071525985, 1e-12),
+        ("@prod(k,1,∞) ((k+1)/k)^(1/k)", 3.517487255902370, 1e-12),
+        ("@prod(k,1,∞) 2^(1/2^k)", 2.0, 1e-15),
+        // 符号が周期 3（cos(2πk/3) = −½, −½, 1）: 3 項ずつまとめる
+        ("@prod(k,1,∞) (1+cos(2 pi k/3)/k)", 0.4117512746717157, 1e-12),
+        // 部分積の累積（X2 の積の版）
+        ("@lim(n,∞) @prod(k,1,n) (1+(((-1)^(k+1))/(k)))", 1.0, 1e-10),
+    ] {
+        let v = value(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+        assert!((v - want).abs() < tol, "{src}: {v}（正解 {want}）");
+    }
+    // 交代の積でも、対数の 2 次の項 −x²/2 = −1/(2k) の和が −∞ に発散すれば 0 に発散（2 項ずつまとめた対数で判定する）
+    assert_eq!(value("@prod(k,2,∞) (1+(-1)^k/sqrt(k))").unwrap(), 0.0);
+    // 項の対数は式で作っても、cos(1/k)（分けられない項）は今までの道（項を計算してから ln）のまま（EL10 の前の値と 10⁻¹² 以内。
+    // Windows ではビットまで同じだった。libm の違いがあるのでビットでは比べない）
+    let v = value("@prod(k,1,∞) cos(1/k)").unwrap();
+    assert!((v - 0.38853615333767033).abs() < 1e-12, "{v}");
 }

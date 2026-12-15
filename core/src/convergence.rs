@@ -23,16 +23,36 @@ const BLOCK: usize = 4096;
 /// 和に効かない項（和の 10⁻¹⁷ 倍以下）がこれだけ続いた後は、実数にならない項を飛ばす
 const SETTLED: u32 = 64;
 
-/// Neumaier の補償つき和（`sum_to_infinity` と同じ）の途中の状態
+/// Neumaier の補償つき和（`sum_to_infinity` と同じ）の途中の状態。部分積（EL10）では、和は項の対数の和で、負の項の数と 0 の項も持つ
 #[derive(Clone, Copy, Default)]
 struct Acc {
     sum: f64,
     comp: f64,
     /// 和に効かない項が続いた数
     small: u32,
+    /// 部分積の負の項の数
+    negatives: u64,
+    /// 部分積に 0 の項があった（その先の部分積は 0）
+    zero: bool,
 }
 
 impl Acc {
+    /// 部分積の項（値 `v` と対数 `l` = ln|v|）を掛ける。0 の項の後は対数を足さない（ln 0 = −∞ で和が NaN にならないように）
+    fn mul(&mut self, v: f64, l: f64) {
+        if self.zero {
+            return;
+        }
+        if v == 0.0 {
+            self.zero = true;
+            return;
+        }
+        if v < 0.0 {
+            self.negatives += 1;
+        }
+        // 実数にならない項（NaN）は、対数も NaN にして和と同じに扱う
+        self.add(if v.is_nan() { f64::NAN } else { l });
+    }
+
     fn add(&mut self, t: f64) {
         if !t.is_finite() {
             // 1/2^k・1/k! は k が大きいと途中の 2^k・k! があふれて NaN になる（1/∞ は NaN）。その前に項が和に効かなくなって
@@ -54,10 +74,18 @@ impl Acc {
     }
 }
 
-/// 項 term(k)（k = start, start + 1, …）の部分和。項は 1 回ずつだけ計算し、[`BLOCK`] 項ごとの途中の和を覚えておいて、
-/// 後から別の添字を聞かれても、近いチェックポイントから続きを足す
+/// 部分和・部分積の項
+enum Source<'a> {
+    /// 和の項
+    Sum(&'a Program),
+    /// 積の項（値と対数。文書 19 の EL10: X2 の積の版）
+    Product(&'a crate::product::Term<'a>),
+}
+
+/// 項 term(k)（k = start, start + 1, …）の部分和（か部分積）。項は 1 回ずつだけ計算し、[`BLOCK`] 項ごとの途中の和を覚えておいて、
+/// 後から別の添字を聞かれても、近いチェックポイントから続きを足す。部分積は、項の対数の和と負の項の数を同じように累積する
 pub(crate) struct PartialSums<'a> {
-    term: &'a Program,
+    term: Source<'a>,
     start: i64,
     /// `checkpoints[i]`: 初めの `i · BLOCK` 項の和
     checkpoints: Vec<Acc>,
@@ -65,15 +93,44 @@ pub(crate) struct PartialSums<'a> {
 
 impl<'a> PartialSums<'a> {
     pub(crate) fn new(term: &'a Program, start: i64) -> Self {
-        Self { term, start, checkpoints: vec![Acc::default()] }
+        Self { term: Source::Sum(term), start, checkpoints: vec![Acc::default()] }
     }
 
-    /// 項 term(start + i)（i = from, from + 1, …, from + count − 1）
-    fn terms(&self, from: u64, count: usize) -> Vec<f64> {
+    /// 部分積 $P_n = \prod_{k=\text{start}}^{n} t(k)$（文書 19 の EL10）
+    pub(crate) fn product(term: &'a crate::product::Term<'a>, start: i64) -> Self {
+        Self { term: Source::Product(term), start, checkpoints: vec![Acc::default()] }
+    }
+
+    /// 項 term(start + i)（i = from, from + 1, …, from + count − 1）を `acc` に足す（掛ける）
+    fn accumulate(&self, acc: &mut Acc, from: u64, count: usize) {
         let ks: Vec<f64> = (0..count as u64).map(|i| (self.start + (from + i) as i64) as f64).collect();
-        let mut out = vec![0.0; count];
-        self.term.eval_batch_real(&[&ks], &mut out);
-        out
+        match self.term {
+            Source::Sum(p) => {
+                let mut out = vec![0.0; count];
+                p.eval_batch_real(&[&ks], &mut out);
+                out.into_iter().for_each(|t| acc.add(t));
+            }
+            Source::Product(t) => {
+                let (vs, ls) = (t.values(&ks), t.logs(&ks));
+                vs.into_iter().zip(ls).for_each(|(v, l)| acc.mul(v, l));
+            }
+        }
+    }
+
+    /// 累積の状態から部分和（部分積）の値
+    fn finish(&self, acc: Acc) -> f64 {
+        match self.term {
+            Source::Sum(_) => acc.value(),
+            Source::Product(_) if acc.zero => 0.0,
+            Source::Product(_) => {
+                let v = acc.value().exp();
+                if acc.negatives % 2 == 1 {
+                    -v
+                } else {
+                    v
+                }
+            }
+        }
     }
 
     /// 初めの `count` 項の和（`count` ≤ [`MAX_COUNT`]）。実数でない項（NaN・∞）があれば、それより先は NaN（[`Acc::add`]）
@@ -84,10 +141,10 @@ impl<'a> PartialSums<'a> {
             let next = if last.value().is_finite() {
                 let from = (self.checkpoints.len() - 1) as u64 * BLOCK as u64;
                 let mut acc = last;
-                self.terms(from, BLOCK).into_iter().for_each(|t| acc.add(t));
+                self.accumulate(&mut acc, from, BLOCK);
                 acc
             } else {
-                Acc { sum: f64::NAN, comp: 0.0, small: 0 }
+                Acc { sum: f64::NAN, ..Acc::default() }
             };
             self.checkpoints.push(next);
         }
@@ -98,13 +155,13 @@ impl<'a> PartialSums<'a> {
             _ => (base, self.checkpoints[block]),
         };
         if count > from && acc.value().is_finite() {
-            self.terms(from, (count - from) as usize).into_iter().for_each(|t| acc.add(t));
+            self.accumulate(&mut acc, from, (count - from) as usize);
         }
         *cursor = Some((count, acc));
-        acc.value()
+        self.finish(acc)
     }
 
-    /// 添字 n（上の端）ごとの部分和 $S_n = \sum_{k=\text{start}}^{n} t(k)$。n < start は 0（空の和）。
+    /// 添字 n（上の端）ごとの部分和 $S_n = \sum_{k=\text{start}}^{n} t(k)$。n < start は 0（空の和。部分積は 1）。
     /// n が整数でない・項が [`MAX_COUNT`] 個を超える・それまでの項に実数でないもの（和に効かなくなった後のものは除く）があれば NaN
     pub(crate) fn values(&mut self, ns: &[f64]) -> Vec<f64> {
         let mut order: Vec<usize> = (0..ns.len()).collect();
@@ -118,7 +175,11 @@ impl<'a> PartialSums<'a> {
             }
             let count = n - self.start as f64 + 1.0;
             out[i] = if count <= 0.0 {
-                0.0
+                if matches!(self.term, Source::Product(_)) {
+                    1.0
+                } else {
+                    0.0
+                }
             } else if count <= MAX_COUNT as f64 {
                 self.first(count as u64, &mut cursor)
             } else {

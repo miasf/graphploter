@@ -3632,6 +3632,7 @@ impl<'a> Expander<'a> {
 
     /// 数列の極限の中身が、上の端が極限の変数の Σ（`@sum(k, a, n) 項`。項は n を使わない）なら、項の `Program` を 1 つ作り、
     /// 部分和を累積で求めて（[`crate::convergence::PartialSums`]）、添字 $2^{20}$ まで調べる（計画 `docs/plan-analysis.md` の X2）。
+    /// Π（`@prod(k, a, n) 項`）も同じく、部分積を項の対数の和と負の項の数の累積で求める（文書 19 の EL10）。
     /// 項が n を使う・項を添字の変数だけの式にできない（数列の項 `a_(k)` など）ときは None（今までの道で調べる）
     fn partial_sum_limit(
         &mut self,
@@ -3643,20 +3644,28 @@ impl<'a> Expander<'a> {
     ) -> Option<Result<(Option<crate::limit::Graph>, crate::limit::Report), String>> {
         let Expr::Binder { op, var: index, args, body: term } = body else { return None };
         let [lo, Expr::Var(hi)] = args.as_slice() else { return None };
-        if op != "sum" || hi != local || lo.uses_var(local) || term.uses_var(local) {
+        if !matches!(op.as_str(), "sum" | "prod") || hi != local || lo.uses_var(local) || term.uses_var(local) {
             return None;
         }
+        let product = op == "prod";
         let stack_len = self.stack.len();
         let int_depth = self.int_depth;
-        let prog = self.integer(lo, "Σ の範囲").ok().and_then(|lo| {
+        let prog = self.integer(lo, if product { "Π の範囲" } else { "Σ の範囲" }).ok().and_then(|lo| {
             let term = self.scalar(term).ok()?;
-            Some((lo, crate::eval::Program::compile_with(&term, &[index], self.params).ok()?))
+            let prog = crate::eval::Program::compile_with(&term, &[index], self.params).ok()?;
+            // 部分積は項の対数の和を累積する（文書 19 の EL10。対数の作り方は ∞ までの積と同じ）
+            let log = product.then(|| self.product_log(&term, index));
+            Some((lo, prog, log))
         });
         self.stack.truncate(stack_len);
         self.int_depth = int_depth;
-        let (lo, prog) = prog?;
+        let (lo, prog, log) = prog?;
         prog.used_params().iter().for_each(|p| note_param(p));
-        let mut sums = crate::convergence::PartialSums::new(&prog, lo);
+        let factor = log.map(|log| crate::product::Term { value: &prog, log });
+        let mut sums = match &factor {
+            Some(t) => crate::convergence::PartialSums::product(t, lo),
+            None => crate::convergence::PartialSums::new(&prog, lo),
+        };
         let result = {
             let mut sample = |ns: &[f64]| Ok(sums.values(ns));
             crate::limit::partial_sums(&mut sample, var, graph, start)
@@ -7336,8 +7345,8 @@ impl<'a> Expander<'a> {
         sum_to_infinity(&f, a)
     }
 
-    /// `Π_{var=a}^{∞} body`（値が定数になるもの。文書 8 の LM5）。項の対数の和を [`sum_to_infinity_with`] で求める（[`product_to_infinity`]）。
-    /// 項の対数は、「項 − 1」の式 h が作れれば ln(1 + h) で計算する（項が 1 に近い所で下の桁を失わないように）
+    /// `Π_{var=a}^{∞} body`（値が定数になるもの。文書 8 の LM5）。項の対数の和を [`sum_to_infinity_with`] で求める
+    /// （[`crate::product::product_to_infinity`]）。項の対数は式で作る（[`Self::product_log`]。項が 1 に近い所で下の桁を失わないように）
     fn infinite_prod(&mut self, var: &str, a: i64, body: &Expr) -> Result<f64, String> {
         let g = self.scalar(body)?;
         let f = crate::eval::Program::compile_with(&g, &[var], self.params)
@@ -7351,23 +7360,60 @@ impl<'a> Expander<'a> {
             }
         });
         mark_numeric();
-        // 項 − 1: 有理関数なら厳密値の道で (n − d)/d に（4k²/(4k² − 1) − 1 = 1/(4k² − 1)）、そうでなければ 1 ± h の形の h
-        let rational = crate::exact::infinite_prod::minus_one(&g, var, self.params)
-            .and_then(|t| crate::parser::parse(&crate::exact::latex::to_engine(&t)).ok())
-            .and_then(|e| self.scalar(&e).ok());
-        let h = rational
-            .or_else(|| match &g {
-                Expr::Bin(BinOp::Add, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some((**y).clone()),
-                Expr::Bin(BinOp::Add, x, y) if matches!(**y, Expr::Num(v) if v == 1.0) => Some((**x).clone()),
-                Expr::Bin(BinOp::Sub, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some(Expr::Neg(y.clone())),
-                _ => None,
-            })
-            .and_then(|e| crate::eval::Program::compile_with(&e, &[var], self.params).ok());
-        let (v, note) = crate::product::product_to_infinity(&f, h.as_ref(), a, var)?;
+        let term = crate::product::Term { value: &f, log: self.product_log(&g, var) };
+        let params = self.params;
+        // 項の k → ∞ の極限（厳密値の道。数値で確かめられないときだけ呼ばれる。#284）
+        let mut limit_is_one = || crate::exact::infinite_prod::term_limit_is_one(&g, var, params);
+        let (v, note) = crate::product::product_to_infinity(&term, a, var, &mut limit_is_one).into_result(var)?;
         if let Some(n) = note {
             add_note(&n);
         }
         Ok(v)
+    }
+
+    /// 積の項 `g`（添字 `var`）の「項 − 1」の式: 有理関数なら厳密値の道で (n − d)/d に（4k²/(4k² − 1) − 1 = 1/(4k² − 1)）、
+    /// そうでなければ 1 ± h の形の h
+    fn product_minus_one(&mut self, g: &Expr, var: &str) -> Option<Expr> {
+        let rational = crate::exact::infinite_prod::minus_one(g, var, self.params)
+            .and_then(|t| crate::parser::parse(&crate::exact::latex::to_engine(&t)).ok())
+            .and_then(|e| self.scalar(&e).ok());
+        rational.or_else(|| match g {
+            Expr::Bin(BinOp::Add, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some((**y).clone()),
+            Expr::Bin(BinOp::Add, x, y) if matches!(**y, Expr::Num(v) if v == 1.0) => Some((**x).clone()),
+            Expr::Bin(BinOp::Sub, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some(Expr::Neg(y.clone())),
+            _ => None,
+        })
+    }
+
+    /// 積の項 `g`（添字 `var`）の対数の計算のしかた（文書 19 の EL10。#285）: 項 − 1 の式 h が作れれば ln(1 + h)、
+    /// 作れなければ式の形で部品に分け（[`crate::product::log_parts`]。e^{1/k²} は 1/k²、k^{1/k²} は ln k / k²）、
+    /// 分けられなければ（cos(1/k)）項を計算してから ln
+    fn product_log(&mut self, g: &Expr, var: &str) -> crate::product::Log {
+        use crate::product::{Base, BaseExpr, Log, Part};
+        let params = self.params;
+        let compile = |e: &Expr| crate::eval::Program::compile_with(e, &[var], params).ok();
+        if let Some(h) = self.product_minus_one(g, var) {
+            return compile(&h).map_or(Log::Direct, Log::MinusOne);
+        }
+        let parts = crate::product::log_parts(g, var, &mut |e| self.product_minus_one(e, var));
+        if let [p] = parts.as_slice() {
+            if p.coef.is_none() && matches!(p.base, BaseExpr::Ln(_)) {
+                return Log::Direct;
+            }
+        }
+        let parts = parts.into_iter().map(|p| {
+            let coef = match &p.coef {
+                Some(c) => Some(compile(c)?),
+                None => None,
+            };
+            let base = match &p.base {
+                BaseExpr::E => Base::E,
+                BaseExpr::OnePlus(h) => Base::OnePlus(compile(h)?),
+                BaseExpr::Ln(c) => Base::Ln(compile(c)?),
+            };
+            Some(Part { coef, base })
+        });
+        parts.collect::<Option<Vec<_>>>().map_or(Log::Direct, Log::Parts)
     }
 
     /// `Σ_{var=a}^{∞} body` で、中身に座標などの変数があるもの。項の大きさを表示範囲の点（決まった 257 点）で調べ、

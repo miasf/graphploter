@@ -187,3 +187,19 @@ pub fn minus_one(body: &crate::parser::Expr, var: &str, params: &crate::eval::Pa
     });
     r
 }
+
+/// 今の道の $\prod$ の $\infty$ で、項 $a_k$ の $k \to \infty$ の極限が 1 か（文書 19 の EL10。#284）。$\pm\infty$ も 1 でない。
+/// 求まらなければ None。f64 で項が 1 に丸まる積（$(1+2^{-k})^{2^k} \to e$）を、数値の判定の代わりに見分ける。
+/// 実数の $k$ の極限なので、整数の $k$ の列の極限と同じ（極限が無い $(-1)^k$ などは None）
+pub fn term_limit_is_one(body: &crate::parser::Expr, var: &str, params: &crate::eval::Params) -> Option<bool> {
+    let (r, _) = super::with_work_limit(200_000, || -> Option<bool> {
+        let defs = crate::expand::current_defs();
+        let mut c = super::convert::Converter::new(&defs, params);
+        let t = c.term_with(vec![(var.to_string(), Term::Sym(var.to_string()))], body).ok()?;
+        match super::limit::limit(&t, var, &super::limit::Point::PlusInf, 0).ok()? {
+            super::limit::Lim::Value(v) => super::ball::is_zero(&super::term::sub(v, Term::int(1)), &mut Vec::new()),
+            super::limit::Lim::PlusInf | super::limit::Lim::MinusInf => Some(false),
+        }
+    });
+    r
+}
