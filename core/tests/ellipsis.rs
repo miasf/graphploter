@@ -5,7 +5,7 @@
 //! 値は 2026-12-15 に Wolfram・Python（mpmath）で作った。式は `latex.ts` が変えた後の計算エンジンの文字で書く
 //! （`latexEllipsis.test.ts` が今の変換を固定している）。
 //! 読み方の文（`ellipsis_reading`）の確かめは、その API を作る EL1 が足す。
-//! `core/tests/infinite_product.rs` の #283〜#285 の ignore テストは EL10 で外す（ここの EL10 の行は重複でよい）。
+//! `core/tests/infinite_product.rs` の #283〜#285 のテストは EL10 で ignore を外した（ここの EL10 の行は重複でよい）。
 
 use graph_core::eval::Params;
 use graph_core::exact::{evaluate, Outcome};
@@ -512,14 +512,12 @@ fn el7_errors() {
 // ---------------------------------------------------------------- EL10: 今の ∞ の積を直す・部分積の累積
 
 #[test]
-#[ignore = "文書 19 の EL10"]
 fn el10_alternating_products() {
     near("@prod(k,1,∞) (1+(((-1)^(k+1))/(k)))", 1.0, 1e-10);
     near("@prod(k,1,∞) (1+(((-1)^(k+1))/(2k-1)))", SQRT2, 1e-10);
 }
 
 #[test]
-#[ignore = "文書 19 の EL10"]
 fn el10_terms_not_tending_to_one() {
     // 項が e に近づくので発散（f64 で 1 に丸まる k ≥ 53 の項を 1 としない）
     let e = value("@prod(k,1,∞) (1+2^(-k))^(2^(k))").unwrap_err();
@@ -527,14 +525,12 @@ fn el10_terms_not_tending_to_one() {
 }
 
 #[test]
-#[ignore = "文書 19 の EL10"]
 fn el10_exponential_terms() {
     near("@prod(k,1,∞) e^(1/k^(2))", 5.180668317897116, 1e-10);
     near("@prod(k,1,∞) k^(1/k^(2))", 2.553712682748209, 1e-10);
 }
 
 #[test]
-#[ignore = "文書 19 の EL10"]
 fn el10_partial_product_limits() {
     near("@lim(n,∞) @prod(k,1,n) (1+((1)/(k^(2))))", 3.676077910374978, 1e-9);
     near("@lim(n,∞) @prod(k,1,n) ((4k^(2))/(4k^(2)-1))", 1.570796326794897, 1e-9);

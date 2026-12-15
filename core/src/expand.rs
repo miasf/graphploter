@@ -3632,6 +3632,7 @@ impl<'a> Expander<'a> {
 
     /// 数列の極限の中身が、上の端が極限の変数の Σ（`@sum(k, a, n) 項`。項は n を使わない）なら、項の `Program` を 1 つ作り、
     /// 部分和を累積で求めて（[`crate::convergence::PartialSums`]）、添字 $2^{20}$ まで調べる（計画 `docs/plan-analysis.md` の X2）。
+    /// Π（`@prod(k, a, n) 項`）も同じく、部分積を項の対数の和と負の項の数の累積で求める（文書 19 の EL10）。
     /// 項が n を使う・項を添字の変数だけの式にできない（数列の項 `a_(k)` など）ときは None（今までの道で調べる）
     fn partial_sum_limit(
         &mut self,
@@ -3643,20 +3644,28 @@ impl<'a> Expander<'a> {
     ) -> Option<Result<(Option<crate::limit::Graph>, crate::limit::Report), String>> {
         let Expr::Binder { op, var: index, args, body: term } = body else { return None };
         let [lo, Expr::Var(hi)] = args.as_slice() else { return None };
-        if op != "sum" || hi != local || lo.uses_var(local) || term.uses_var(local) {
+        if !matches!(op.as_str(), "sum" | "prod") || hi != local || lo.uses_var(local) || term.uses_var(local) {
             return None;
         }
+        let product = op == "prod";
         let stack_len = self.stack.len();
         let int_depth = self.int_depth;
-        let prog = self.integer(lo, "Σ の範囲").ok().and_then(|lo| {
+        let prog = self.integer(lo, if product { "Π の範囲" } else { "Σ の範囲" }).ok().and_then(|lo| {
             let term = self.scalar(term).ok()?;
-            Some((lo, crate::eval::Program::compile_with(&term, &[index], self.params).ok()?))
+            let prog = crate::eval::Program::compile_with(&term, &[index], self.params).ok()?;
+            // 部分積は項の対数の和を累積する（文書 19 の EL10。対数の作り方は ∞ までの積と同じ）
+            let log = product.then(|| self.product_log(&term, index));
+            Some((lo, prog, log))
         });
         self.stack.truncate(stack_len);
         self.int_depth = int_depth;
-        let (lo, prog) = prog?;
+        let (lo, prog, log) = prog?;
         prog.used_params().iter().for_each(|p| note_param(p));
-        let mut sums = crate::convergence::PartialSums::new(&prog, lo);
+        let factor = log.map(|log| crate::product::Term { value: &prog, log });
+        let mut sums = match &factor {
+            Some(t) => crate::convergence::PartialSums::product(t, lo),
+            None => crate::convergence::PartialSums::new(&prog, lo),
+        };
         let result = {
             let mut sample = |ns: &[f64]| Ok(sums.values(ns));
             crate::limit::partial_sums(&mut sample, var, graph, start)
@@ -7336,8 +7345,8 @@ impl<'a> Expander<'a> {
         sum_to_infinity(&f, a)
     }
 
-    /// `Π_{var=a}^{∞} body`（値が定数になるもの。文書 8 の LM5）。項の対数の和を [`sum_to_infinity_with`] で求める（[`product_to_infinity`]）。
-    /// 項の対数は、「項 − 1」の式 h が作れれば ln(1 + h) で計算する（項が 1 に近い所で下の桁を失わないように）
+    /// `Π_{var=a}^{∞} body`（値が定数になるもの。文書 8 の LM5）。項の対数の和を [`sum_to_infinity_with`] で求める
+    /// （[`crate::product::product_to_infinity`]）。項の対数は式で作る（[`Self::product_log`]。項が 1 に近い所で下の桁を失わないように）
     fn infinite_prod(&mut self, var: &str, a: i64, body: &Expr) -> Result<f64, String> {
         let g = self.scalar(body)?;
         let f = crate::eval::Program::compile_with(&g, &[var], self.params)
@@ -7351,23 +7360,60 @@ impl<'a> Expander<'a> {
             }
         });
         mark_numeric();
-        // 項 − 1: 有理関数なら厳密値の道で (n − d)/d に（4k²/(4k² − 1) − 1 = 1/(4k² − 1)）、そうでなければ 1 ± h の形の h
-        let rational = crate::exact::infinite_prod::minus_one(&g, var, self.params)
-            .and_then(|t| crate::parser::parse(&crate::exact::latex::to_engine(&t)).ok())
-            .and_then(|e| self.scalar(&e).ok());
-        let h = rational
-            .or_else(|| match &g {
-                Expr::Bin(BinOp::Add, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some((**y).clone()),
-                Expr::Bin(BinOp::Add, x, y) if matches!(**y, Expr::Num(v) if v == 1.0) => Some((**x).clone()),
-                Expr::Bin(BinOp::Sub, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some(Expr::Neg(y.clone())),
-                _ => None,
-            })
-            .and_then(|e| crate::eval::Program::compile_with(&e, &[var], self.params).ok());
-        let (v, note) = product_to_infinity(&f, h.as_ref(), a, var)?;
+        let term = crate::product::Term { value: &f, log: self.product_log(&g, var) };
+        let params = self.params;
+        // 項の k → ∞ の極限（厳密値の道。数値で確かめられないときだけ呼ばれる。#284）
+        let mut limit_is_one = || crate::exact::infinite_prod::term_limit_is_one(&g, var, params);
+        let (v, note) = crate::product::product_to_infinity(&term, a, var, &mut limit_is_one).into_result(var)?;
         if let Some(n) = note {
             add_note(&n);
         }
         Ok(v)
+    }
+
+    /// 積の項 `g`（添字 `var`）の「項 − 1」の式: 有理関数なら厳密値の道で (n − d)/d に（4k²/(4k² − 1) − 1 = 1/(4k² − 1)）、
+    /// そうでなければ 1 ± h の形の h
+    fn product_minus_one(&mut self, g: &Expr, var: &str) -> Option<Expr> {
+        let rational = crate::exact::infinite_prod::minus_one(g, var, self.params)
+            .and_then(|t| crate::parser::parse(&crate::exact::latex::to_engine(&t)).ok())
+            .and_then(|e| self.scalar(&e).ok());
+        rational.or_else(|| match g {
+            Expr::Bin(BinOp::Add, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some((**y).clone()),
+            Expr::Bin(BinOp::Add, x, y) if matches!(**y, Expr::Num(v) if v == 1.0) => Some((**x).clone()),
+            Expr::Bin(BinOp::Sub, x, y) if matches!(**x, Expr::Num(v) if v == 1.0) => Some(Expr::Neg(y.clone())),
+            _ => None,
+        })
+    }
+
+    /// 積の項 `g`（添字 `var`）の対数の計算のしかた（文書 19 の EL10。#285）: 項 − 1 の式 h が作れれば ln(1 + h)、
+    /// 作れなければ式の形で部品に分け（[`crate::product::log_parts`]。e^{1/k²} は 1/k²、k^{1/k²} は ln k / k²）、
+    /// 分けられなければ（cos(1/k)）項を計算してから ln
+    fn product_log(&mut self, g: &Expr, var: &str) -> crate::product::Log {
+        use crate::product::{Base, BaseExpr, Log, Part};
+        let params = self.params;
+        let compile = |e: &Expr| crate::eval::Program::compile_with(e, &[var], params).ok();
+        if let Some(h) = self.product_minus_one(g, var) {
+            return compile(&h).map_or(Log::Direct, Log::MinusOne);
+        }
+        let parts = crate::product::log_parts(g, var, &mut |e| self.product_minus_one(e, var));
+        if let [p] = parts.as_slice() {
+            if p.coef.is_none() && matches!(p.base, BaseExpr::Ln(_)) {
+                return Log::Direct;
+            }
+        }
+        let parts = parts.into_iter().map(|p| {
+            let coef = match &p.coef {
+                Some(c) => Some(compile(c)?),
+                None => None,
+            };
+            let base = match &p.base {
+                BaseExpr::E => Base::E,
+                BaseExpr::OnePlus(h) => Base::OnePlus(compile(h)?),
+                BaseExpr::Ln(c) => Base::Ln(compile(c)?),
+            };
+            Some(Part { coef, base })
+        });
+        parts.collect::<Option<Vec<_>>>().map_or(Log::Direct, Log::Parts)
     }
 
     /// `Σ_{var=a}^{∞} body` で、中身に座標などの変数があるもの。項の大きさを表示範囲の点（決まった 257 点）で調べ、
@@ -7740,7 +7786,7 @@ fn sum_to_infinity(f: &crate::eval::Program, a: i64) -> Result<f64, String> {
 
 /// [`sum_to_infinity`] の中身。項の値は `eval`（添字の並び → 項の値。実数にならなければ NaN）で計算する
 /// （∞ までの積は、項の対数を桁落ちなく計算する関数を渡す。文書 8 の LM5）
-fn sum_to_infinity_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) -> Result<f64, String> {
+pub(crate) fn sum_to_infinity_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) -> Result<f64, String> {
     let terms = |from: i64, n: usize| eval(&(0..n).map(|k| (from + k as i64) as f64).collect::<Vec<_>>());
     let close = |x: f64, y: f64| (x - y).abs() <= 1e-11 * x.abs().max(y.abs()).max(1e-300) || (x - y).abs() <= 1e-300;
     let first = terms(a, 64);
@@ -7821,111 +7867,6 @@ fn sum_to_infinity_with(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) -> Result<f64
         }
     }
     Err("Σ が収束しないようです（発散する・収束がとても遅い）".into())
-}
-
-/// `Π_{k=a}^{∞} f(k)`（文書 8 の LM5）。値と、説明に出す言葉（0 になった・0 に発散した理由）を返す:
-/// 1. 初めの 4096 項に 0 になる項があれば 0。実数にならない項があれば誤り。負の項の数を数える（項は最後には 1 に近いので、負の項は初めの方だけ）
-/// 2. 項が 1 に近づかなければ誤り（遠くの 2 点 k = a + 2¹⁴・a + 2²⁰ の |項 − 1| が 10⁻³ より大きく、ほとんど減っていない）
-/// 3. Σ ln|項| を求め、積は ±e^和（符号は負の項の数）。`h`（項 − 1 の式）があれば ln|項| は ln(1 + h)。
-///    初めの 64 項はそのまま足し、残りは、h があれば [`sum_to_infinity_with`]、無ければ先に部分和の外挿（[`log_sum_extrapolated`]）。
-///    h が無いと、和公式の ∫_N^∞ ln(項) は大きな x で項が 1 に丸まって定まらない（cos(1/k)）。
-///    残りを k = a + 64 からにするのは、和公式が整数でない点 a + ½ の値も使い、小さな k の近くの項の式の 0（(k − ½)(k + 3/2)/(k + ½)² の ½）で止まらないように
-/// 4. 和が求まらなければ、遠くの項の対数が 1/k より速く減らず、符号が一定なら、0 に発散する（値は 0 と説明）・∞ に発散する（誤り）
-fn product_to_infinity(f: &crate::eval::Program, h: Option<&crate::eval::Program>, a: i64, var: &str) -> Result<(f64, Option<String>), String> {
-    use num_complex::Complex64 as C;
-    let raw = |p: &crate::eval::Program, xs: &[f64]| -> Vec<f64> {
-        let mut out = vec![C::new(0.0, 0.0); xs.len()];
-        p.eval_batch(&[xs], &mut out);
-        out.iter().map(|v| crate::eval::as_real(*v)).collect()
-    };
-    // 1. 初めの 4096 項（実数にならない項があれば、0 の項より先に誤り。厳密値の道と同じ）。項が f64 で 1 そのものになったら、その先は見ない
-    // （1 + 1/2^k は k ≥ 1024 で 2^k があふれて NaN になるが、積はその前に決まっている）
-    let mut negatives = 0usize;
-    let mut zero = None;
-    let mut ones = 0;
-    'scan: for from in (a..a + 4096).step_by(256) {
-        for (j, t) in raw(f, &(0..256).map(|j| (from + j) as f64).collect::<Vec<_>>()).into_iter().enumerate() {
-            if !t.is_finite() {
-                return Err("Π の項が実数の値になりません".into());
-            }
-            if t == 0.0 && zero.is_none() {
-                zero = Some(from + j as i64);
-            }
-            if t < 0.0 {
-                negatives += 1;
-            }
-            ones = if t == 1.0 { ones + 1 } else { 0 };
-            if ones >= 64 {
-                break 'scan;
-            }
-        }
-    }
-    if let Some(z) = zero {
-        return Ok((0.0, Some(format!("Π の項が {var} = {z} で 0 なので、積は 0"))));
-    }
-    // 2. 項が 1 に近づくか
-    let far = [(a + (1 << 14)) as f64, (a + (1 << 17)) as f64, (a + (1 << 20)) as f64];
-    let dist: Vec<f64> = match h {
-        Some(h) => raw(h, &far).iter().map(|v| v.abs()).collect(),
-        None => raw(f, &far).iter().map(|v| (v - 1.0).abs()).collect(),
-    };
-    // 遠くの項が計算できない（あふれる）ときは、この判定をしないで和に任せる
-    if dist.iter().all(|d| d.is_finite()) && dist[2] > 1e-3 && dist[2] > 0.8 * dist[0] {
-        return Err("Π の項が 1 に近づかないので、∞ までの積は収束しません".into());
-    }
-    // 3. 項の対数の和
-    let ln_terms = |xs: &[f64]| -> Vec<f64> {
-        match h {
-            Some(h) => raw(h, xs).into_iter().map(|v| if v > -0.5 { v.ln_1p() } else { (1.0 + v).abs().ln() }).collect(),
-            None => raw(f, xs).into_iter().map(|v| v.abs().ln()).collect(),
-        }
-    };
-    const HEAD: i64 = 64;
-    let head: f64 = crate::accurate::sum(&ln_terms(&(0..HEAD).map(|j| (a + j) as f64).collect::<Vec<_>>()));
-    let tail = match h {
-        Some(_) => sum_to_infinity_with(&ln_terms, a + HEAD).ok(),
-        None => log_sum_extrapolated(&ln_terms, a + HEAD).or_else(|| sum_to_infinity_with(&ln_terms, a + HEAD).ok()),
-    };
-    if let Some(t) = tail {
-        let v = (head + t).exp();
-        if !v.is_finite() {
-            return Err("Π の値が大きすぎます".into());
-        }
-        return Ok((if negatives % 2 == 1 { -v } else { v }, None));
-    }
-    // 4. 発散: 遠くの項の対数 l(k) の k·|l(k)| が減らない（1/k より遅く 0 に近づく。比較判定法）で、符号が一定
-    let logs = ln_terms(&far);
-    let slow = logs.iter().all(|l| l.is_finite()) && far[2] * logs[2].abs() >= 0.8 * far[0] * logs[0].abs();
-    if slow && logs.iter().all(|l| *l < 0.0) {
-        Ok((0.0, Some("Π は 0 に発散します（項の対数の和が −∞ に発散します）".into())))
-    } else if slow && logs.iter().all(|l| *l > 0.0) {
-        Err("Π が ∞ に発散します（項の対数の和が発散します）".into())
-    } else {
-        Err("Π が収束しないようです（発散する・収束がとても遅い）".into())
-    }
-}
-
-/// $\sum_{k \ge a} l(k)$ を、部分和 $S_N$（$N = 64 \cdot 2^j$、$j = 0, …, 7$）の外挿（Richardson。$S_N = S + \frac{c_1}{N} + \frac{c_2}{N^2} + \cdots$ のとき）で。
-/// 最後の 2 段（8 点と、最後の 7 点）の値の差が 10⁻¹¹ より大きければ None（指数が整数でない減り方・発散）
-fn log_sum_extrapolated(l: &dyn Fn(&[f64]) -> Vec<f64>, a: i64) -> Option<f64> {
-    const LEVELS: usize = 8;
-    let n_max = 64usize << (LEVELS - 1);
-    let ts = l(&(0..n_max).map(|j| (a + j as i64) as f64).collect::<Vec<_>>());
-    if ts.iter().any(|t| !t.is_finite()) {
-        return None;
-    }
-    let partial: Vec<f64> = (0..LEVELS).map(|j| crate::accurate::sum(&ts[..64usize << j])).collect();
-    // table[j][m]: S_{N_j} から m 段消したもの
-    let mut table = vec![partial.clone()];
-    for m in 1..LEVELS {
-        let prev = &table[m - 1];
-        let p = (1u64 << m) as f64;
-        let row: Vec<f64> = (0..LEVELS).map(|j| if j < m { f64::NAN } else { (p * prev[j] - prev[j - 1]) / (p - 1.0) }).collect();
-        table.push(row);
-    }
-    let best = table[LEVELS - 1][LEVELS - 1];
-    let other = table[LEVELS - 2][LEVELS - 1];
-    (best.is_finite() && (best - other).abs() <= 1e-11).then_some(best)
 }
 
 /// 値が定数になる積分 1 つで、中身を計算してよい回数の上限（3 重積分でも 0.5 秒ほどで終わる数）
