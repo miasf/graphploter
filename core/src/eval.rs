@@ -55,6 +55,9 @@ enum Op {
     /// 点ごとの極限（文書 2 の X7。[`crate::pointwise`]）。引数は極限が使う座標の値。値は実数（極限が有限でなければ NaN）。
     /// 区間演算・GLSL・段差の枝は扱わない（この命令を含む式は `real` が偽）が、実数だけの計算（`try_real`）には入れる
     Limit(Arc<crate::pointwise::PointwiseLimit>, Vec<usize>),
+    /// 範囲で動かす文字についての最小（[`crate::sweep::SweepMin`]）。引数は使う座標の値。値は実数（値の無い点は NaN）。
+    /// 区間演算（飾り付きも）は [`crate::sweep::SweepMin::interval`]。GLSL は扱わない
+    Sweep(Arc<crate::sweep::SweepMin>, Vec<usize>),
 }
 
 /// 命令を外から読む形（[`Program::view`]。引数は何番目の命令の結果か）
@@ -81,6 +84,8 @@ enum OpKey {
     CallN(Func, Vec<usize>),
     /// 点ごとの極限は、同じ命令の実体（`Arc` の番地）と引数で見分ける
     Limit(usize, Vec<usize>),
+    /// 範囲で動かす文字についての最小も、命令の実体と引数で見分ける
+    Sweep(usize, Vec<usize>),
 }
 
 /// パラメータ（スライダーで値を決める文字）の名前と値
@@ -120,6 +125,10 @@ impl Builder {
                 let vals: Option<Vec<f64>> = args.iter().map(|&a| self.const_of(a).map(|c| if c.im == 0.0 { c.re } else { f64::NAN })).collect();
                 vals.map(|v| C::new(l.eval_one(&v), 0.0))
             }
+            Op::Sweep(m, args) => {
+                let vals: Option<Vec<f64>> = args.iter().map(|&a| self.const_of(a).map(|c| if c.im == 0.0 { c.re } else { f64::NAN })).collect();
+                vals.map(|v| C::new(m.eval_one(&v), 0.0))
+            }
             _ => None,
         };
         let op = match folded {
@@ -136,6 +145,7 @@ impl Builder {
             Op::Call2(f, a, b) => OpKey::Call2(*f, *a, *b),
             Op::CallN(f, args) => OpKey::CallN(*f, args.clone()),
             Op::Limit(l, args) => OpKey::Limit(Arc::as_ptr(l) as usize, args.clone()),
+            Op::Sweep(m, args) => OpKey::Sweep(Arc::as_ptr(m) as usize, args.clone()),
         };
         if let Some(&k) = self.seen.get(&key) {
             return k;
@@ -166,6 +176,7 @@ impl Builder {
                 Op::Call2(f, a, b) => Op::Call2(*f, at[*a], at[*b]),
                 Op::CallN(f, args) => Op::CallN(*f, args.iter().map(|&a| at[a]).collect()),
                 Op::Limit(l, args) => Op::Limit(l.clone(), args.iter().map(|&a| at[a]).collect()),
+                Op::Sweep(m, args) => Op::Sweep(m.clone(), args.iter().map(|&a| at[a]).collect()),
             };
             at.push(self.push(new));
         }
@@ -229,6 +240,7 @@ fn op_real(op: &Op) -> bool {
         Op::Call2(f, _, _) => real_fn2(*f),
         Op::CallN(f, _) => *f == Func::Piece,
         Op::Limit(..) => false,
+        Op::Sweep(..) => true,
     }
 }
 
@@ -312,7 +324,7 @@ impl Code {
                     used[*a] = true;
                     used[*b] = true;
                 }
-                Op::CallN(_, args) | Op::Limit(_, args) => args.iter().for_each(|&a| used[a] = true),
+                Op::CallN(_, args) | Op::Limit(_, args) | Op::Sweep(_, args) => args.iter().for_each(|&a| used[a] = true),
             }
         }
         let mut at = vec![usize::MAX; ops.len()];
@@ -329,6 +341,7 @@ impl Code {
                 Op::Call2(f, a, b) => Op::Call2(f, at[a], at[b]),
                 Op::CallN(f, args) => Op::CallN(f, args.iter().map(|&a| at[a]).collect()),
                 Op::Limit(l, args) => Op::Limit(l, args.iter().map(|&a| at[a]).collect()),
+                Op::Sweep(m, args) => Op::Sweep(m, args.iter().map(|&a| at[a]).collect()),
                 leaf => leaf,
             });
         }
@@ -511,6 +524,19 @@ impl Code {
                         *d = C::new(v, 0.0);
                     }
                 }
+                // 範囲で動かす文字についての最小: 座標が実数でない点は NaN
+                Op::Sweep(m, args) => {
+                    let cols: Vec<Vec<f64>> = args
+                        .iter()
+                        .map(|&a| arg(a).iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect())
+                        .collect();
+                    let refs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+                    let mut vals = vec![0.0; len];
+                    m.eval(&refs, &mut vals);
+                    for (d, v) in dst.iter_mut().zip(vals) {
+                        *d = C::new(v, 0.0);
+                    }
+                }
             }
         }
     }
@@ -588,6 +614,7 @@ impl Code {
                     // mod は値が飛ぶ所が多いので、最初は扱わない
                     _ => return None,
                 },
+                Op::Sweep(m, args) => m.interval(&args.iter().map(|&a| r(a)).collect::<Vec<_>>())?,
                 Op::CallN(..) | Op::Limit(..) => return None,
             };
             regs.push(v);
@@ -605,7 +632,7 @@ impl Code {
                 Op::Const(_) | Op::Var(_) => Vec::new(),
                 Op::Neg(a) | Op::Call1(_, a) => vec![*a],
                 Op::Bin(_, a, b) | Op::Call2(_, a, b) => vec![*a, *b],
-                Op::CallN(_, a) | Op::Limit(_, a) => a.clone(),
+                Op::CallN(_, a) | Op::Limit(_, a) | Op::Sweep(_, a) => a.clone(),
             };
             // 引数のどれかが空なら空。結果の飾りは、引数の飾りの弱い方以下
             if args.iter().any(|&k| regs[k].is_empty()) {
@@ -625,6 +652,7 @@ impl Code {
                     }
                 }
                 Op::Var(k) => D::new(boxes[*k], Dec::Com),
+                Op::Sweep(m, args) => m.interval_dec(&args.iter().map(|&a| r(a)).collect::<Vec<_>>()),
                 _ if unbounded => match op {
                     // 割り算・tan などは、引数が有界でないと極を含むかもしれない
                     Op::Bin(BinOp::Div | BinOp::Pow, ..) | Op::Call2(Func::Mod, ..) => D::entire(Dec::Trv),
@@ -939,6 +967,10 @@ impl Code {
                     let cols: Vec<&[f64]> = args.iter().map(|&a| arg(a)).collect();
                     l.eval(&cols, dst);
                 }
+                Op::Sweep(m, args) => {
+                    let cols: Vec<&[f64]> = args.iter().map(|&a| arg(a)).collect();
+                    m.eval(&cols, dst);
+                }
             }
             // 有限でない値（0 での割り算・桁あふれなど）が1つでもあれば、v·0 の和が NaN になる。
             // 和を 8 本に分けて足す（1 本だと、足し算が前の足し算の結果を待つ鎖になり、命令ごとにこの確かめが
@@ -1090,7 +1122,7 @@ impl Program {
                 Op::Call1(f, a) => OpView::Call(*f, vec![*a]),
                 Op::Call2(f, a, b) => OpView::Call(*f, vec![*a, *b]),
                 Op::CallN(f, args) => OpView::Call(*f, args.clone()),
-                Op::Limit(..) => OpView::Other,
+                Op::Limit(..) | Op::Sweep(..) => OpView::Other,
             })
             .collect();
         (ops, self.code.outs[0])
@@ -1275,6 +1307,7 @@ impl Program {
                     Op::Call2(f, a, c) => Op::Call2(*f, at[*a], at[*c]),
                     Op::CallN(f, args) => Op::CallN(*f, args.iter().map(|&a| at[a]).collect()),
                     Op::Limit(l, args) => Op::Limit(l.clone(), args.iter().map(|&a| at[a]).collect()),
+                    Op::Sweep(m, args) => Op::Sweep(m.clone(), args.iter().map(|&a| at[a]).collect()),
                 }
             };
             at.push(b.push(new));
@@ -1480,6 +1513,30 @@ impl Compiler<'_> {
         Ok(self.b.push(Op::Limit(Arc::new(limit), ids)))
     }
 
+    /// 範囲で動かす文字についての最小の節（[`crate::sweep::OP`]。`[lo, hi, n, 正確か]`）: 中身を、使う座標と動かす文字の式にコンパイルして、
+    /// 1 つの命令にする。座標でもパラメータでもない名前は、ほかの式と同じ誤り
+    fn sweep(&mut self, var: &str, args: &[Expr], body: &Expr) -> Result<usize, String> {
+        let [Expr::Num(lo), Expr::Num(hi), Expr::Num(n), Expr::Num(exact)] = args else {
+            return Err("内部エラー: 範囲で動かす文字の最小の形".into());
+        };
+        let mut names = Vec::new();
+        body.collect_vars(&mut names);
+        names.retain(|n| n != var);
+        for name in &names {
+            self.emit(&Expr::Var(name.clone()))?;
+        }
+        let coords: Vec<&str> = self.vars.iter().copied().filter(|v| names.iter().any(|n| n == v) && *v != var).collect();
+        let op = crate::sweep::SweepMin::compile(body, &coords, var, self.params, (*lo, *hi), *n as usize, *exact != 0.0)?;
+        // 中身で使ったパラメータ（スライダー）も、この式で使ったものに数える（値が変われば計算し直す）
+        for name in op.used_params() {
+            if !self.used_params.contains(name) {
+                self.used_params.push(name.clone());
+            }
+        }
+        let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
+        Ok(self.b.push(Op::Sweep(Arc::new(op), ids)))
+    }
+
     fn emit(&mut self, e: &Expr) -> Result<usize, String> {
         Ok(match e {
             Expr::Num(n) => self.b.push(Op::Const(C::new(*n, 0.0))),
@@ -1553,6 +1610,7 @@ impl Compiler<'_> {
             }
             Expr::Binder { op, var, args, body } if op == crate::pointwise::OP => return self.pointwise(var, args, body),
             Expr::Binder { op, var, args, body } if op == crate::pointwise::OP_MULTI => return self.pointwise_multi(var, args, body),
+            Expr::Binder { op, var, args, body } if op == crate::sweep::OP => return self.sweep(var, args, body),
             Expr::Tuple(_) => return Err("組 (a, b, c) は式の中では使えません".into()),
             Expr::List(_) => {
                 return Err("リスト [a, b] は、今は媒介変数表示 ( … ) の中でだけ使えます".into())

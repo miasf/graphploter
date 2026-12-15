@@ -1,0 +1,509 @@
+//! 範囲で重ねる・∃・∀（$a \in [a_0, a_1]$）の、動かす文字 a についての最小・最大の式。
+//!
+//! 等式 $F(\mathbf p, a) = 0$ を重ねた集合は、F が a について連続なら $\min_a F \le 0 \le \max_a F$（中間値の定理）。
+//! 不等式 $G \le 0$ は、∃ なら $\min_a G \le 0$、∀ なら $\max_a G \le 0$。
+//! - a について 2 次以下の多項式（式の形で分かるとき）: 両端と、区間に収めた頂点の値で正確に。
+//!   2 次の係数が座標によるときは、両端と中点の 3 点の放物線（元の式そのもの）で [`SweepMin`] の 2 等分
+//! - それ以外（3 次以上・三角関数・指数など）: a を等分した点の値と、隣り合う 3 点を通る放物線の区間の中の最小（近似。
+//!   式の形では書けないので、1 つの命令 [`SweepMin`] にして点ごとに計算する）
+
+use crate::diff::{diff, div, neg};
+use crate::eval::{Params, Program};
+use crate::functions::Func;
+use crate::parser::{BinOp, Expr};
+use num_complex::Complex64 as C;
+
+/// 区間の最小・最大の式
+pub(crate) struct Extremum {
+    /// 式（変数は元の式から a を除いたもの）
+    pub expr: Expr,
+    /// 正確か（等分した点での近似でないか）
+    pub exact: bool,
+}
+
+/// $\min_{a \in [a_0, a_1]} e$ の式（`range` は $a_0 \le a_1$ の有限の区間。`n` は近似のときの等分の数）
+pub(crate) fn minimum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: &Params) -> Extremum {
+    if !e.uses_var(var) {
+        return Extremum { expr: e.clone(), exact: true };
+    }
+    // min は min どうしに分けられる（∃ の中身の「または」）
+    if let Expr::Call(Func::Min, args) = e {
+        if let [x, y] = args.as_slice() {
+            let (x, y) = (minimum(x, var, range, n, params), minimum(y, var, range, n, params));
+            return Extremum { expr: min2(x.expr, y.expr), exact: x.exact && y.exact };
+        }
+    }
+    if let Some(expr) = polynomial(e, var, range, params) {
+        return Extremum { expr, exact: true };
+    }
+    Extremum { expr: sampled(e, var, range, n, false), exact: false }
+}
+
+/// $\max_{a \in [a_0, a_1]} e = -\min_a (-e)$（[`minimum`]）
+pub(crate) fn maximum(e: &Expr, var: &str, range: (f64, f64), n: usize, params: &Params) -> Extremum {
+    let m = minimum(&negate(e), var, range, n, params);
+    Extremum { expr: negate(&m.expr), exact: m.exact }
+}
+
+/// −e。min・max の中へ入れる（max の「かつ」を min に分けられるように）
+fn negate(e: &Expr) -> Expr {
+    match e {
+        Expr::Call(Func::Min, args) if args.len() == 2 => Expr::Call(Func::Max, args.iter().map(negate).collect()),
+        Expr::Call(Func::Max, args) if args.len() == 2 => Expr::Call(Func::Min, args.iter().map(negate).collect()),
+        _ => neg(e.clone()),
+    }
+}
+
+/// min(x, y)。[`Func::Min`] は y が NaN なら x を返す
+fn min2(x: Expr, y: Expr) -> Expr {
+    Expr::Call(Func::Min, vec![x, y])
+}
+
+fn max2(x: Expr, y: Expr) -> Expr {
+    Expr::Call(Func::Max, vec![x, y])
+}
+
+/// t を [lo, hi] に収める。t が NaN（0/0）なら hi
+fn clamp(t: Expr, lo: f64, hi: f64) -> Expr {
+    max2(Expr::Num(lo), min2(Expr::Num(hi), t))
+}
+
+/// e の v についての次数（2 以下の多項式と式の形で分かるときだけ）。
+/// 標本での一致だけでは、周期関数や高次の式を誤って 2 次と判断しかねない
+pub(crate) fn degree(e: &Expr, v: &str) -> Option<u8> {
+    if !e.uses_var(v) {
+        return Some(0);
+    }
+    let n = match e {
+        Expr::Var(_) => 1,
+        Expr::Neg(x) => degree(x, v)?,
+        Expr::Bin(BinOp::Add | BinOp::Sub, x, y) => degree(x, v)?.max(degree(y, v)?),
+        Expr::Bin(BinOp::Mul, x, y) => degree(x, v)? + degree(y, v)?,
+        Expr::Bin(BinOp::Div, x, y) if !y.uses_var(v) => degree(x, v)?,
+        Expr::Bin(BinOp::Pow, x, y) if matches!(**y, Expr::Num(2.0)) => 2 * degree(x, v)?,
+        _ => return None,
+    };
+    (n <= 2).then_some(n)
+}
+
+/// 座標を含まない式の値（含めば None）
+fn constant(e: &Expr, params: &Params) -> Option<f64> {
+    let p = Program::compile_with(e, &[], params).ok()?;
+    let mut value = [C::default()];
+    p.eval_batch(&[], &mut value);
+    let k = crate::eval::as_real(value[0]);
+    k.is_finite().then_some(k)
+}
+
+/// e が a について 2 次以下なら、区間の最小の正確な式。
+/// $e = k a^2 + b a + c$ の最小は、両端と頂点 $t^* = \operatorname{clamp}(-b / 2k, a_0, a_1)$ の値の最小
+/// （k の符号・k = 0 の所によらない。k = 0 で $-b/0 = \pm\infty$ は端に収まり、0/0 は [`clamp`] が端にする）。
+/// 係数が定数なら、要る値だけにする（1 次は端の片方、下に凸の 2 次は頂点だけ、上に凸の 2 次は端の 2 つ）
+fn polynomial(e: &Expr, var: &str, (lo, hi): (f64, f64), params: &Params) -> Option<Expr> {
+    let n = degree(e, var)?;
+    let at = |t: &Expr| e.substitute(&|name| (name == var).then(|| t.clone()));
+    let (left, right) = (at(&Expr::Num(lo)), at(&Expr::Num(hi)));
+    let ends = || min2(left.clone(), right.clone());
+    let slope = diff(e, var).ok()?;
+    if n <= 1 {
+        return Some(match constant(&slope, params) {
+            Some(k) if k > 0.0 => left,
+            Some(k) if k < 0.0 => right,
+            _ => ends(),
+        });
+    }
+    let zero = |x: &Expr| x.substitute(&|name| (name == var).then_some(Expr::Num(0.0)));
+    // 2 階微分 2k（a を含まない）と、a = 0 での傾き b
+    let curv = zero(&diff(&slope, var).ok()?);
+    Some(match constant(&curv, params) {
+        Some(k) if k > 0.0 => at(&clamp(div(neg(zero(&slope)), curv), lo, hi)),
+        Some(_) => ends(),
+        // 2 次の係数が座標による: 両端と中点を通る放物線は元の式そのものなので、[`SweepMin`] の 2 等分で正確。
+        // 頂点 $-b/2k$ を式で書くと、k が 0 をまたぐ箱で区間演算が分からなくなり、ブロックを飛ばせない
+        None => sampled(e, var, (lo, hi), 2, true),
+    })
+}
+
+/// 等分した点での最小の節の名前。[`sampled`] が作る `@#sweep_min(a, lo, hi, n, 正確か) F` を、命令列（[`crate::eval`]）が 1 つの命令 [`SweepMin`] にする
+pub(crate) const OP: &str = "#sweep_min";
+
+/// a を `n` 等分した点で $\min_a e$ を求める節（[`SweepMin`]。式の形では書けないので、命令列が点ごとに計算する）。
+/// `exact` は、e が a について 2 次以下で `n` = 2（放物線が元の式そのもの）のとき
+fn sampled(e: &Expr, var: &str, (lo, hi): (f64, f64), n: usize, exact: bool) -> Expr {
+    let args = vec![Expr::Num(lo), Expr::Num(hi), Expr::Num(n.max(1) as f64), Expr::Num(exact as u8 as f64)];
+    Expr::Binder { op: OP.into(), var: var.into(), args, body: Box::new(e.clone()) }
+}
+
+/// 点ごとに、a を [lo, hi] で `n` 等分した点の値 $f_k = F(\mathbf p, a_k)$ と、隣り合う 3 点を通る放物線の区間の中の最小から
+/// $\min_a F(\mathbf p, a)$ を求める命令（誤差は刻み h の 3 乗ほど。等分した点だけなら 2 乗）。
+/// - 値の無い点（NaN・±∞）は飛ばす（今までの範囲で重ねる道と同じ）。全部無ければ NaN
+/// - 放物線の頂点は、F が a について滑らか（折れ目・段差の関数を含まない。[`smooth_in`]）で、2 階微分を式にできるときだけ使う
+///   （頂点は本当の最小より少し下に出ることがあり、区間演算の下限をその分（[`SweepMin::interval`]）下げるのに 2 階微分の上限が要る）
+/// - 区間演算は [`SweepMin::interval`]
+#[derive(Debug)]
+pub struct SweepMin {
+    /// F（変数は使う座標と、最後に a）
+    body: Program,
+    /// 等分点ごとに a を数にした F（変数は使う座標。a だけの部分式（sin a など）は畳み込まれて、点ごとには計算しない）
+    slices: Vec<Program>,
+    lo: f64,
+    hi: f64,
+    n: usize,
+    /// F が a について 2 次以下で `n` = 2（値が正確な最小。区間演算で、放物線の頂点も使える）
+    exact: bool,
+    /// 放物線の頂点を使うか
+    dips: bool,
+    /// $\partial^2 F / \partial a^2$（変数は [`SweepMin::body`] と同じ）。頂点を使う近似のときだけ
+    curv: Option<Program>,
+}
+
+/// 区間演算で a の区間を分ける細かさ（等分の数 n がこれより小さいとき。下限を確かめるときだけ）
+const SPLIT: usize = 16;
+
+impl SweepMin {
+    /// 中身 `body` を、座標 `coords`（この順の列で計算する）と動かす文字 `var` の式としてコンパイルする
+    pub(crate) fn compile(body: &Expr, coords: &[&str], var: &str, params: &Params, (lo, hi): (f64, f64), n: usize, exact: bool) -> Result<SweepMin, String> {
+        let n = n.max(1);
+        let mut vars = coords.to_vec();
+        vars.push(var);
+        let generic = Program::compile_with(body, &vars, params)?;
+        let slices = (0..=n)
+            .map(|k| {
+                let a = Expr::Num(point(lo, hi, n, k));
+                Program::compile_with(&body.substitute(&|name| (name == var).then(|| a.clone())), coords, params)
+            })
+            .collect::<Result<_, _>>()?;
+        let curv = if exact || !smooth_in(body, var) {
+            None
+        } else {
+            crate::diff::diff_n(body, var, 2).ok().and_then(|d| Program::compile_with(&d, &vars, params).ok())
+        };
+        let dips = exact || curv.is_some();
+        Ok(SweepMin { body: generic, slices, lo, hi, n, exact, dips, curv })
+    }
+
+    /// 中身で使ったパラメータ
+    pub(crate) fn used_params(&self) -> &[String] {
+        self.body.used_params()
+    }
+
+    /// k 番目の等分点
+    fn at(&self, k: usize) -> f64 {
+        point(self.lo, self.hi, self.n, k)
+    }
+
+    /// `cols` は座標の列（[`SweepMin::body`] の a 以外の変数の順）。結果は `dst`（同じ長さ）
+    pub(crate) fn eval(&self, cols: &[&[f64]], dst: &mut [f64]) {
+        let len = dst.len();
+        let (mut f0, mut f1, mut cur) = (vec![f64::NAN; len], vec![f64::NAN; len], vec![0.0; len]);
+        dst.fill(f64::NAN);
+        for slice in &self.slices {
+            slice.eval_batch_real(cols, &mut cur);
+            for p in 0..len {
+                let v = cur[p];
+                // dst が NaN（まだ値が無い）なら v
+                if v.is_finite() && !(dst[p] <= v) {
+                    dst[p] = v;
+                }
+                if self.dips {
+                    let d = dip(f0[p], f1[p], v);
+                    if d < dst[p] {
+                        dst[p] = d;
+                    }
+                }
+            }
+            std::mem::swap(&mut f0, &mut f1);
+            std::mem::swap(&mut f1, &mut cur);
+        }
+    }
+
+    /// 1 点での値
+    pub(crate) fn eval_one(&self, coords: &[f64]) -> f64 {
+        let cols: Vec<[f64; 1]> = coords.iter().map(|&c| [c]).collect();
+        let refs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+        let mut out = [0.0];
+        self.eval(&refs, &mut out);
+        out[0]
+    }
+
+    /// 箱の中心 `center` で F を最小にする a の候補（等分点の最小。正確な 2 次なら放物線の頂点も）。
+    /// どの候補 $a^*$ でも、箱の中の点 p で（求める最小）$\le F(p, a^*)$
+    fn argmin(&self, center: &[f64]) -> Vec<f64> {
+        let n = self.n;
+        let cols: Vec<Vec<f64>> = center.iter().map(|&c| vec![c; n + 1]).collect();
+        let a: Vec<f64> = (0..=n).map(|k| self.at(k)).collect();
+        let mut inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+        inputs.push(&a);
+        let mut f = vec![0.0; n + 1];
+        self.body.eval_batch_real(&inputs, &mut f);
+        let mut out: Vec<f64> = (0..=n).filter(|&k| f[k].is_finite()).min_by(|&i, &j| f[i].total_cmp(&f[j])).map(|k| a[k]).into_iter().collect();
+        if self.exact {
+            let h = (self.hi - self.lo) / n as f64;
+            for k in 1..n {
+                let (c, d) = (f[k - 1] - 2.0 * f[k] + f[k + 1], f[k + 1] - f[k - 1]);
+                if c > 0.0 && d.abs() < 2.0 * c {
+                    out.push(a[k] - h * d / (2.0 * c));
+                }
+            }
+        }
+        out
+    }
+
+    /// 座標の箱の上での値の範囲（$\min_a F$ がこの中に入る）。分からなければ None。
+    /// 0 を含むかどうか（ブロック・箱を飛ばせるか）が決まる所までだけ狭める:
+    /// - まず $F(\text{箱} \times [lo, hi])$。0 を含まなければこれ
+    /// - 上限: 箱の中心で最小になる a（[`SweepMin::argmin`]）での $F(\text{箱}, a^*)$ の上限。
+    ///   箱が小さくなれば縮むので、領域の内側の深い所の箱を「0 を含まない」と飛ばせる
+    ///   （区間全体の上限だけでは、通過した所の全部が 0 を含むことになり、細かい図形探しが全体を調べてしまう）
+    /// - 下限: a の区間を半分ずつに分け、下限が 0 以下の所だけさらに分ける（幅が max(n, [`SPLIT`]) 等分の 1 つになるまで）。
+    ///   全部の小区間で下限が正なら、その最小
+    /// - 放物線の頂点は本当の最小より下に出ることがある（3 点の 2 階差分を c として、頂点の値 $\ge f_1 - c/2$、
+    ///   $c = h^2 \partial^2 F / \partial a^2(\xi) \le h^2 K$）ので、下限は $K h^2 / 2$ 下げる（K は 2 階微分の上限。0 以上）
+    pub(crate) fn interval(&self, boxes: &[crate::interval::Interval]) -> Option<crate::interval::Interval> {
+        use crate::interval::{Interval, Range};
+        let (lo, hi) = (self.lo, self.hi);
+        let mut all = boxes.to_vec();
+        all.push(Interval::new(lo, hi));
+        let last = all.len() - 1;
+        let margin = match &self.curv {
+            Some(c) => match c.eval_interval(&all) {
+                Range::Known(k) => {
+                    let h = (hi - lo) / self.n as f64;
+                    k.hi.max(0.0) * h * h / 2.0
+                }
+                Range::Unknown => return None,
+            },
+            None => 0.0,
+        };
+        let mut range = |a0: f64, a1: f64| {
+            all[last] = Interval::new(a0, a1);
+            match self.body.eval_interval(&all) {
+                Range::Known(i) => Some(Interval::new(i.lo - margin, i.hi)),
+                Range::Unknown => None,
+            }
+        };
+        let whole = range(lo, hi)?;
+        if whole.lo > 0.0 || whole.hi < 0.0 {
+            return Some(whole);
+        }
+        let center: Vec<f64> = boxes.iter().map(|b| 0.5 * (b.lo + b.hi)).collect();
+        let near = self.argmin(&center);
+        let mut high = whole.hi;
+        for &a in &near {
+            if let Some(i) = range(a, a) {
+                high = high.min(i.hi);
+            }
+        }
+        let loose = Interval::new(whole.lo, high);
+        if high < 0.0 {
+            return Some(loose);
+        }
+        let m = self.n.max(SPLIT);
+        let x = |j: usize| if j == m { hi } else { lo + (hi - lo) * j as f64 / m as f64 };
+        // 中心で最小の a を含む側から調べる（0 を含めば早く終わる）
+        let target = near.first().map_or(0, |&a| ((a - lo) / (hi - lo) * m as f64).floor().clamp(0.0, (m - 1) as f64) as usize);
+        let mut low = f64::INFINITY;
+        let mut stack = vec![(0, m / 2), (m / 2, m)];
+        if target < m / 2 {
+            stack.swap(0, 1);
+        }
+        while let Some((j0, j1)) = stack.pop() {
+            let Some(i) = range(x(j0), x(j1)) else {
+                return Some(loose);
+            };
+            if i.lo > 0.0 {
+                low = low.min(i.lo);
+                continue;
+            }
+            if j1 - j0 <= 1 {
+                return Some(loose);
+            }
+            let mid = (j0 + j1) / 2;
+            if target < mid {
+                stack.push((mid, j1));
+                stack.push((j0, mid));
+            } else {
+                stack.push((j0, mid));
+                stack.push((mid, j1));
+            }
+        }
+        Some(Interval::new(low.min(high), high))
+    }
+
+    /// 飾り付きの区間演算: 値の範囲は [`SweepMin::interval`]、飾りは F の 箱 × [lo, hi] の上の飾り。
+    /// F がそこで定義されていて連続なら、等分点の値の最小も、放物線の頂点の値も連続（頂点が 3 点の端に来ると、その端の値に一致する）
+    pub(crate) fn interval_dec(&self, boxes: &[crate::interval::Interval]) -> crate::interval::DecInterval {
+        use crate::interval::{dec_of, Dec, DecInterval, Interval};
+        let mut all = boxes.to_vec();
+        all.push(Interval::new(self.lo, self.hi));
+        let d = self.body.eval_interval_dec(&all);
+        if d.is_empty() {
+            return DecInterval::empty();
+        }
+        dec_of(self.interval(boxes), d.dec, d.dec.min(Dec::Dac))
+    }
+}
+
+/// e が var について滑らか（var を含む所に、折れ目・段差のある関数（abs・floor・min・mod・場合分けなど）が無い）か
+fn smooth_in(e: &Expr, var: &str) -> bool {
+    if !e.uses_var(var) {
+        return true;
+    }
+    match e {
+        Expr::Num(_) | Expr::Const(_) | Expr::Var(_) => true,
+        Expr::Neg(x) => smooth_in(x, var),
+        Expr::Bin(_, x, y) => smooth_in(x, var) && smooth_in(y, var),
+        Expr::Call(f, args) => {
+            !matches!(
+                f,
+                Func::Abs
+                    | Func::Floor
+                    | Func::Ceil
+                    | Func::Round
+                    | Func::Sign
+                    | Func::Heaviside
+                    | Func::Dirac
+                    | Func::Min
+                    | Func::Max
+                    | Func::Mod
+                    | Func::Piece
+                    | Func::Guard
+                    | Func::Re
+                    | Func::Im
+                    | Func::Conj
+                    | Func::Arg
+            ) && args.iter().all(|a| smooth_in(a, var))
+        }
+        _ => false,
+    }
+}
+
+/// [lo, hi] を n 等分した k 番目の点（k = n はちょうど hi）
+fn point(lo: f64, hi: f64, n: usize, k: usize) -> f64 {
+    if k == n {
+        hi
+    } else {
+        lo + (hi - lo) * k as f64 / n as f64
+    }
+}
+
+/// 等間隔の 3 点 $(-1, f_0), (0, f_1), (1, f_2)$ を通る放物線が下に凸で、頂点が 3 点の間にあれば、頂点の値 $f_1 - d^2 / 8c$
+/// （$d = f_2 - f_0$、$c = f_0 - 2f_1 + f_2$）。そうでなければ（3 点の最小が端か点の上）+∞。値の無い点を含めば +∞
+fn dip(f0: f64, f1: f64, f2: f64) -> f64 {
+    let (c, d) = (f0 - 2.0 * f1 + f2, f2 - f0);
+    if c > 0.0 && d.abs() < 2.0 * c {
+        f1 - d * d / (8.0 * c)
+    } else {
+        f64::INFINITY
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn value(e: &Expr, vars: &[&str], at: &[f64]) -> f64 {
+        let p = Program::compile_with(e, vars, &Params::new()).unwrap();
+        let cols: Vec<Vec<f64>> = at.iter().map(|&v| vec![v]).collect();
+        let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+        let mut out = [C::default()];
+        p.eval_batch(&inputs, &mut out);
+        out[0].re
+    }
+
+    fn parse(s: &str) -> Expr {
+        crate::parser::parse(s).unwrap()
+    }
+
+    /// 細かく刻んだ最小・最大
+    fn brute(f: impl Fn(f64) -> f64, lo: f64, hi: f64) -> (f64, f64) {
+        (0..=20000).map(|k| f(lo + (hi - lo) * k as f64 / 20000.0)).fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), v| (a.min(v), b.max(v)))
+    }
+
+    #[test]
+    fn exact_quadratics_with_coordinate_coefficients() {
+        // 係数が座標による 1 次・2 次（k の符号が変わる所・k = 0・頂点が区間の外）
+        for (src, f) in [
+            ("z - a*x", (|x: f64, _y: f64, z: f64, a: f64| z - a * x) as fn(f64, f64, f64, f64) -> f64),
+            ("z - a^2*x - a*y", |x, y, z, a| z - a * a * x - a * y),
+            ("x^2+y^2+(z-a)^2-1", |x, y, z, a| x * x + y * y + (z - a).powi(2) - 1.0),
+            ("(x-a)*(y+a) - z", |x, y, z, a| (x - a) * (y + a) - z),
+        ] {
+            let e = parse(src);
+            assert!(degree(&e, "a").is_some(), "{src}");
+            for (lo, hi) in [(0.0, 1.0), (-1.0, 1.0), (-2.0, -0.5)] {
+                let low = minimum(&e, "a", (lo, hi), 4, &Params::new());
+                let high = maximum(&e, "a", (lo, hi), 4, &Params::new());
+                assert!(low.exact && high.exact, "{src}");
+                for p in [[0.3, -0.7, 0.2], [0.0, 0.0, 0.0], [-1.5, 0.4, 2.0], [0.0, 1.0, -1.0], [2.0, -3.0, 0.5]] {
+                    let (mn, mx) = brute(|a| f(p[0], p[1], p[2], a), lo, hi);
+                    let got = (value(&low.expr, &["x", "y", "z"], &p), value(&high.expr, &["x", "y", "z"], &p));
+                    assert!((got.0 - mn).abs() < 1e-6 && (got.1 - mx).abs() < 1e-6, "{src} [{lo}, {hi}] {p:?}: {got:?} ≠ ({mn}, {mx})");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sampled_extrema_are_close() {
+        for (src, f, lo, hi) in [
+            ("z - sin(x + a)", (|x: f64, _y: f64, z: f64, a: f64| z - (x + a).sin()) as fn(f64, f64, f64, f64) -> f64, 0.0, 2.0),
+            ("x^2+y^2+(z-a^3)^2-1", |x, y, z, a| x * x + y * y + (z - a.powi(3)).powi(2) - 1.0, 0.0, 1.2),
+            ("exp(a*x) - y", |x, y, _z, a| (a * x).exp() - y, -1.0, 1.0),
+        ] {
+            let e = parse(src);
+            // 放物線の頂点は 4 次の形（3 次の球）では少し下に出る。等分の数を 4 倍にしたら、許す誤差は 1/20（刻みの 2 乗より速く減ること）
+            for (n, tol) in [(24, 2e-3), (96, 1e-4)] {
+                let low = minimum(&e, "a", (lo, hi), n, &Params::new());
+                let high = maximum(&e, "a", (lo, hi), n, &Params::new());
+                assert!(!low.exact && !high.exact, "{src}");
+                for p in [[0.3, -0.7, 0.2], [0.0, 0.0, 0.0], [-1.5, 0.4, 0.9], [1.0, 1.0, -1.0]] {
+                    let (mn, mx) = brute(|a| f(p[0], p[1], p[2], a), lo, hi);
+                    let got = (value(&low.expr, &["x", "y", "z"], &p), value(&high.expr, &["x", "y", "z"], &p));
+                    assert!((got.0 - mn).abs() < tol && (got.1 - mx).abs() < tol, "{src} n = {n} {p:?}: {got:?} ≠ ({mn}, {mx})");
+                }
+            }
+        }
+    }
+
+    /// 区間演算（[`SweepMin::interval`]）は、箱の中の点の値を必ず含む（0 を含むかで箱を飛ばすので、狭めすぎてはいけない）
+    #[test]
+    fn interval_encloses_values() {
+        let mut seed = 12345u64;
+        let mut rand = move || {
+            seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            (seed >> 11) as f64 / (1u64 << 53) as f64
+        };
+        let (mut known, mut checked) = (0, 0);
+        for (src, lo, hi) in [
+            ("x^2+y^2+(z-a^3)^2-1", 0.0, 1.2),
+            ("z - x*cos(a) - y*sin(a)", 0.0, 2.0),
+            ("z - a^2*x - a*y", -1.0, 1.0),
+            ("(x-cos(a))^2+(y-sin(a))^2+z^2-0.5", 0.0, 1.5),
+            // 折れ目のある族（放物線の頂点を使わない）
+            ("abs(z - a) + x^2 - 1", -1.0, 1.0),
+        ] {
+            let e = parse(src);
+            for m in [minimum(&e, "a", (lo, hi), 24, &Params::new()), maximum(&e, "a", (lo, hi), 24, &Params::new())] {
+                let p = Program::compile_with(&m.expr, &["x", "y", "z"], &Params::new()).unwrap();
+                for _ in 0..300 {
+                    let size = [0.02, 0.2, 1.0][(rand() * 3.0) as usize];
+                    let corner: Vec<f64> = (0..3).map(|_| -2.0 + 4.0 * rand()).collect();
+                    let boxes: Vec<crate::interval::Interval> = corner.iter().map(|&c| crate::interval::Interval::new(c, c + size)).collect();
+                    let crate::interval::Range::Known(i) = p.eval_interval(&boxes) else { continue };
+                    known += 1;
+                    let cols: Vec<Vec<f64>> = corner.iter().map(|&c| (0..20).map(|_| c + size * rand()).collect()).collect();
+                    let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+                    let mut vals = vec![0.0; 20];
+                    p.eval_batch_real(&inputs, &mut vals);
+                    for (k, v) in vals.into_iter().enumerate() {
+                        let tol = 1e-9 * (1.0 + v.abs());
+                        assert!(i.lo - tol <= v && v <= i.hi + tol, "{src} {:?}: {v} ∉ [{}, {}]", [cols[0][k], cols[1][k], cols[2][k]], i.lo, i.hi);
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert!(known > 1000 && checked > 20000, "区間が分かった箱 {known}");
+    }
+}

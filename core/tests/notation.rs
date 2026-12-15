@@ -1605,11 +1605,11 @@ fn quantifiers() {
         .unwrap_or_else(|_| panic!("circle"))
     };
     assert_eq!(pa, circle.positions());
-    // ∀a ∈ [−1, 1]: z ≥ a x は z ≥ |x|（近似）。頂点が z ≥ |x| − 少し の上
+    // ∀a ∈ [−1, 1]: z ≥ a x は z ≥ |x|。a について 1 次なので、両端 a = ±1 の値の最大で正確（近似の注記なし）。頂点が z ≥ |x| − 少し の上
     let p = points("@forall(a,-1,1) z ≥ a x", "");
     assert!(p.len() > 100 && p.iter().all(|v| v[2] >= v[0].abs() - 0.1));
     let m = run("@forall(a,-1,1) z ≥ a x", "", &[]).unwrap();
-    assert!(m.kind().contains("近似"), "{}", m.kind());
+    assert!(!m.kind().contains("近似"), "{}", m.kind());
     // ⋃（M11 で入れた書き方）: 3 つの球
     let p = points("@bigcup(k; 1 ≤ k ≤ 3) ⦃(x, y, z) ∣ (x - k + 2)^2 + y^2 + z^2 ≤ 0.2⦄", "");
     assert!(p.iter().any(|v| v[0] > 0.7) && p.iter().any(|v| v[0] < -0.7) && p.iter().any(|v| v[0].abs() < 0.3));

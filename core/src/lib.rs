@@ -90,6 +90,8 @@ pub mod vectorlimit;
 pub mod preimage;
 pub mod multiradial;
 mod sampled;
+/// 範囲で重ねる・∃・∀ の、動かす文字についての最小・最大の式
+mod sweep;
 /// 高い精度の数（文書 3 の K1。深い拡大の中心）
 pub mod bigfloat;
 pub mod perturb;
@@ -2539,7 +2541,8 @@ fn plot_body(
             .map(|r| (r[0].is_finite() && r[1].is_finite()).then_some((r[0], r[1])))
             .collect(),
         param_ranges: pairs(split(stack_names), stack_ranges)?,
-        samples: samples.clamp(2, 200) as usize,
+        // 上限は付けない（速さは利用者の機械に任せる）
+        samples: samples.max(2) as usize,
         rotation: rotation.to_vec(),
         center: center.to_vec(),
         complex_height: match complex_mode {
@@ -7621,7 +7624,11 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             }
             return Err("曲線と曲面（領域）が混ざる式は、1 つの行ではまとめて描けません（リスト・∪ の部分ごとに行を分けてください）".into());
         }
-        let kind = format!("{} × {}", parts.first().map_or(String::new(), |b| b.kind.clone()), parts.len());
+        // 描く図形の無い行（空集合など）は「図形なし」（Plot::kind_label と同じ）。注記はこの後に続く
+        let kind = match parts.first() {
+            Some(first) => format!("{} × {}", first.kind, parts.len()),
+            None => "図形なし".into(),
+        };
         let rotated_explicit = parts.iter().any(|b| b.rotated_explicit);
         let parts_curve_raw = parts.first().is_some_and(|b| b.curve);
         let uses_vertical = parts.iter().any(|b| b.uses_vertical || (ctx.flat_slice && b.shape.is_some() && !b.curve));
@@ -7895,11 +7902,19 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         // 薄い壁では 1 辺で両方の境界を横切る。max(min F, −max F) にまとめると
         // 両端が同符号になり、壁に穴が開くので、それぞれの零点を別々に追う。
         P::Solid { bounds: Some(bounds), .. } => {
-            let faces = bounds.iter().map(|f| {
-                mesh::implicit_solid_opt(f, dom, ctx.implicit_resolution, &[], 0, ctx.implicit_refine)
-            }).collect();
+            let faces: Vec<mesh::Mesh> =
+                bounds.progs.iter().map(|f| mesh::implicit_solid_opt(f, dom, ctx.implicit_resolution, &[], 0, ctx.implicit_refine)).collect();
+            // 面の注意（粗くして表示など）は、2 枚で同じものを 1 回だけ
+            for note in faces.iter().map(|f| f.note.clone()) {
+                if !b.kind.contains(&note) {
+                    b.kind.push_str(&note);
+                }
+            }
+            if let Some(note) = &bounds.note {
+                b.kind.push_str(&format!("（{note}）"));
+            }
             b.inner = mesh::merge(faces, false);
-            b.fields.push(mesh::Field::region(bounds.as_ref()));
+            b.fields.push(mesh::Field::region(&bounds.progs));
         }
         P::Solid { prog, ranges, .. } => {
             b.inner = mesh::implicit_solid(prog, dom, ctx.implicit_resolution, ranges, space.samples);
@@ -8436,8 +8451,11 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             b.outline = (line, Vec::new());
         }
         P::Solid { bounds: Some(bounds), .. } => {
-            b.kind = "範囲で重ねた領域".into();
-            b.inner = mesh::Field::region(bounds.as_ref()).cap(dom, 2, 0.0, true, res2 / 2);
+            b.kind = match &bounds.note {
+                Some(note) => format!("範囲で重ねた領域（{note}）"),
+                None => "範囲で重ねた領域".into(),
+            };
+            b.inner = mesh::Field::region(&bounds.progs).cap(dom, 2, 0.0, true, res2 / 2);
         }
         P::Solid { prog, ranges, .. } => {
             b.kind = "範囲で重ねた領域".into();

@@ -803,7 +803,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
       },
       {
         label: '球が通る領域 ∃a ∈ [0, 3]',
-        items: [{ latex: '\\exists a\\in\\left[0,3\\right],x^2+y^2+\\left(z-a\\right)^2=1', options: { color: '#6042a6', opacity: 0.6 } }],
+        items: [{ latex: '\\exists a\\in\\left[0,3\\right],x^2+y^2+\\left(z-a\\right)^2\\le1', options: { color: '#6042a6', opacity: 0.6 } }],
       },
       {
         label: 'ワイエルシュトラウス関数（連続だがどこでも微分できない。条件 ab > 1 + 3π/2 でスライダーを制限）',

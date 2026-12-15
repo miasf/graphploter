@@ -362,6 +362,15 @@ pub(crate) fn is_param_var(name: &str) -> bool {
         || name.strip_prefix('t').is_some_and(|d| !d.is_empty() && d.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// 範囲で重ねた立体の、動かす文字を消去した $[\min_a F, -\max_a F]$（変数は表示中の 3 つの座標。[`sweep_bounds`]）。
+/// 両方が 0 以下の所が通過領域
+#[derive(Debug, Clone)]
+pub struct SweepBounds {
+    pub progs: [Program; 2],
+    /// 等分した点での近似なら、式の説明に足す注意（正確なら None）
+    pub note: Option<String>,
+}
+
 /// コンパイル済みのグラフ
 pub enum Plot {
     /// 陽関数。表示中の `axis` 番目の座標（0: 横, 1: 奥, 2: 縦）が、残り2つの関数になっている。
@@ -393,12 +402,12 @@ pub enum Plot {
     Scalar { prog: Program, expr: Box<Expr>, gpu: Option<Box<GpuImplicit>> },
     /// 範囲で重ねた立体。`prog` の変数は表示中の3つの座標と、範囲で動かす名前（`ranges` の順）。
     /// `exact` は、∃a ∈ [a₀, a₁] の中身が x, y の多項式の族の等式 1 本のときの、正確な判定（文書 6 の L6。2D で使う）
-    /// `bounds` は動かす文字を消去した [min F, −max F]。内壁と外壁を別々に描く。
+    /// `bounds` は、動かす文字が 1 つのときの、それを消去した [min F, −max F]（[`SweepBounds`]）。内壁と外壁を別々に描く。
     Solid {
         prog: Program,
         ranges: Vec<(f64, f64)>,
         names: Vec<String>,
-        bounds: Option<Box<[Program; 2]>>,
+        bounds: Option<Box<SweepBounds>>,
         exact: Option<Box<crate::eliminate::envelope::Sweep>>,
     },
     /// 媒介変数表示の曲線。`sets` の1つ1つが1本の曲線で、すべての座標の成分（次元の数）の式。
@@ -556,7 +565,9 @@ impl Plot {
             Plot::MultiLimit(_) => "多変数の極限".into(),
             Plot::VectorLimit(_) => "ベクトルの極限".into(),
             Plot::PreimageLimit(_) => "極限（→ の左が式）".into(),
-            Plot::Multi(ps) => format!("{} × {}", ps.first().map_or(String::new(), |p| p.kind_label()), ps.len()),
+            // 描く図形の無い行（空集合など）は、注記だけが続く
+            Plot::Multi(ps) if ps.is_empty() => "図形なし".into(),
+            Plot::Multi(ps) => format!("{} × {}", ps[0].kind_label(), ps.len()),
             Plot::SetImage(image) => image.label().into(),
             Plot::ComplexPlane { label, .. } => label.clone(),
             Plot::Locus(l) => l.kind_label(),
@@ -3062,7 +3073,8 @@ pub fn rename_kind(kind: &str, space: &Space) -> String {
 /// `@exists(a, lo, hi) 中身`・`@forall(a, lo, hi) 中身` の行（計画 M12）。そうでなければ None
 /// - ∃ で、中身が等式 1 本（と a を含まない不等式）: a を範囲で重ねる（今の「範囲で重ねる」と同じ）
 /// - ∃ で、中身が「座標 = a の式」で表示中の座標が全部決まる: a を媒介変数にした曲線
-/// - 中身が不等式だけ: ∃ は $\min_k G(\mathbf p, a_k) \le 0$、∀ は $\max_k G(\mathbf p, a_k) \le 0$（範囲を 32 等分。近似）
+/// - 中身が不等式だけ: ∃ は $\min_a G(\mathbf p, a) \le 0$、∀ は $\max_a G(\mathbf p, a) \le 0$（[`quantified_region`]。a について 2 次以下なら正確）
+/// - 範囲が 1 点 [c, c] なら a = c を入れた式。範囲が空（lo > hi）なら ∃ は空集合（図形なし）、∀ は全体
 fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plot>, String> {
     let src = source.trim_start();
     let (exists, rest) = if let Some(r) = src.strip_prefix("@exists") {
@@ -3095,6 +3107,9 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
             .ok_or_else(|| format!("{sym} の範囲は、数とパラメータで書いてください"))
     };
     let (lo, hi) = (value(lo)?, value(hi)?);
+    if !(lo.is_finite() && hi.is_finite()) {
+        return Err(format!("{sym} の範囲の端は、有限の数にしてください"));
+    }
     let body = inner[close + 1..].trim_start().trim_start_matches(',').trim();
     if body.is_empty() {
         return Err(format!("{sym} の後に、条件を書いてください"));
@@ -3102,12 +3117,33 @@ fn quantified(source: &str, params: &Params, space: &Space) -> Result<Option<Plo
     if coord_index(var).is_some() {
         return Err(format!("{sym} の変数に座標 {var} は使えません"));
     }
+    // 範囲が 1 点 [c, c] なら、∃・∀ とも中身の a に c を入れたもの（1 つの値の断面）
+    if lo == hi {
+        let mut ps = params.clone();
+        ps.insert(var.clone(), C::new(lo, 0.0));
+        return compile_plain(body, &ps, space).map(Some);
+    }
     let mut ps = params.clone();
     ps.remove(var);
+    let logic = logic_outside_integrals(body);
+    // 範囲が空（lo > hi）: ∃ は空集合、∀ はどこでも成り立つ（全体）。中身の書き間違いは知らせる
+    if lo > hi {
+        if logic {
+            crate::parser::parse_formula(body, &crate::expand::names()).map_err(|e| e.to_string())?;
+        } else {
+            parse_expanded(body, &ps)?;
+        }
+        if exists {
+            crate::expand::add_note("空集合");
+            return Ok(Some(Plot::Multi(Vec::new())));
+        }
+        crate::expand::add_note(&format!("{sym}{var} の範囲が空なので全体"));
+        return compile_chains(vec![whole_chain(space)], &ps, space).map(Some);
+    }
     let q = Quantifier { exists, sym, var: var.as_str(), lo, hi };
     // 中身に論理の記号（∧・∨・¬・∈ など）があれば論理式として読み、選言標準形のかたまりごとに描く（文書 13 の RL0。#145）。
     // 作用域は行の終わりまで（中身全体）。論理式の道（compile_logic）へ行く前にここで受けるので、∧・∨ は作用域の中で閉じる
-    if logic_outside_integrals(body) {
+    if logic {
         return quantified_formula(body, &q, &ps, space).map(Some);
     }
     // 関係の連鎖（コンマで並べた連立）だけの中身は、今までの道（かたまり 1 つ）
@@ -3165,10 +3201,8 @@ fn quantified_formula(body: &str, q: &Quantifier, ps: &Params, space: &Space) ->
             chains.push(crate::parser::Chain { exprs: vec![crate::expand::expand(&l.l, ps)?, crate::expand::expand(&l.r, ps)?], rels: vec![rel], pos: vec![0, 0] });
         }
         if chains.is_empty() {
-            // 条件の無いかたまり（真）は全体。座標を形の上だけ含めた x − x − 1（どこでも −1）
-            let x = Expr::Var(shown[0].clone());
-            let minus_one = Expr::Bin(BinOp::Sub, Box::new(Expr::Bin(BinOp::Sub, Box::new(x.clone()), Box::new(x))), Box::new(Expr::Num(1.0)));
-            regions.push((minus_one, false));
+            // 条件の無いかたまり（真）は全体
+            regions.push((whole(space), false));
             continue;
         }
         match quantified_block(chains, q, ps, space)? {
@@ -3180,6 +3214,17 @@ fn quantified_formula(body: &str, q: &Quantifier, ps: &Params, space: &Space) ->
         plots.push(quantified_region(regions, q, ps, space)?);
     }
     Ok(if plots.len() == 1 { plots.pop().unwrap_or(Plot::Multi(Vec::new())) } else { Plot::Multi(plots) })
+}
+
+/// 全体（どこでも成り立つ条件）の左辺: 座標を形の上だけ含めた x − x − 1（どこでも −1。≤ 0 で全体）
+fn whole(space: &Space) -> Expr {
+    let x = Expr::Var(space.shown()[0].clone());
+    Expr::Bin(BinOp::Sub, Box::new(Expr::Bin(BinOp::Sub, Box::new(x.clone()), Box::new(x))), Box::new(Expr::Num(1.0)))
+}
+
+/// 全体を描く不等式 x − x − 1 ≤ 0（[`whole`]）
+fn whole_chain(space: &Space) -> crate::parser::Chain {
+    crate::parser::Chain { exprs: vec![whole(space), Expr::Num(0.0)], rels: vec![Rel::Le], pos: vec![0, 0] }
 }
 
 /// 量化の中身の「かつ」のかたまり 1 つ（関係の連鎖の並び。式は展開済み）
@@ -3257,22 +3302,19 @@ fn quantified_block(chains: Vec<crate::parser::Chain>, q: &Quantifier, ps: &Para
     Ok(QuantBlock::Region { g, strict })
 }
 
-/// 不等式だけのかたまりの「または」 $G(\mathbf p, a) = \min_c g_c$ を、a の 33 点（範囲を 32 等分）で ∃ なら $\min$、∀ なら $\max$ にした 1 本の $\le 0$（近似）。
-/// 厳密な不等号は、全部のかたまりが厳密なときだけ
+/// 不等式だけのかたまりの「または」 $G(\mathbf p, a) = \min_c g_c$ を、∃ なら $\min_a G$、∀ なら $\max_a G$ にした 1 本の $\le 0$（[`crate::sweep`]）。
+/// a について 2 次以下の不等式（と、∃ の「または」・∀ の「かつ」で分けたもの）は正確。それ以外は範囲を「範囲で重ねる枚数」で等分した点と、
+/// その間の放物線での近似。厳密な不等号は、全部のかたまりが厳密なときだけ
 fn quantified_region(regions: Vec<(Expr, bool)>, q: &Quantifier, ps: &Params, space: &Space) -> Result<Plot, String> {
-    const N: usize = 32;
     let (sym, var, lo, hi) = (q.sym, q.var, q.lo, q.hi);
+    let n = space.samples;
     let strict = regions.iter().all(|r| r.1);
-    let fold = |es: Vec<Expr>, f: crate::functions::Func| es.into_iter().reduce(|a, b| Expr::Call(f, vec![a, b])).unwrap_or(Expr::Num(0.0));
-    let g = fold(regions.into_iter().map(|r| r.0).collect(), crate::functions::Func::Min);
-    let samples: Vec<Expr> = (0..=N)
-        .map(|k| {
-            let a = lo + (hi - lo) * k as f64 / N as f64;
-            g.substitute(&|v| (v == var).then_some(Expr::Num(a)))
-        })
-        .collect();
-    let g = fold(samples, if q.exists { crate::functions::Func::Min } else { crate::functions::Func::Max });
-    crate::expand::add_note(&format!("{sym} は {var} の範囲を {N} 等分した点での近似"));
+    let g = regions.into_iter().map(|r| r.0).reduce(|a, b| Expr::Call(crate::functions::Func::Min, vec![a, b])).unwrap_or(Expr::Num(0.0));
+    let g = if q.exists { crate::sweep::minimum(&g, var, (lo, hi), n, ps) } else { crate::sweep::maximum(&g, var, (lo, hi), n, ps) };
+    if !g.exact {
+        crate::expand::add_note(&format!("{sym} は {var} の範囲を {n} 等分した点と、その間の放物線での近似"));
+    }
+    let g = g.expr;
     let chain = crate::parser::Chain { exprs: vec![g, Expr::Num(0.0)], rels: vec![if strict { Rel::Lt } else { Rel::Le }], pos: vec![0, 0] };
     compile_chains(vec![chain], ps, space)
 }
@@ -4842,60 +4884,18 @@ fn gpu_system(rels: &[(Expr, Rel, Expr)], params: &Params, space: &Space) -> Opt
     Some(Box::new(GpuSystem { eqs, cuts, params: names, dims: space.dims }))
 }
 
-/// F が動かす文字について 2 次以下で、最高次の係数が定数なら、
-/// min F と −max F を別々の陰関数にする。両方が非正の所が通過領域。
+/// 1 つの文字 `var` を [lo, hi] で動かした F = 0 の通過領域の、min F と −max F の陰関数（両方が非正の所が通過領域）。
 /// 片方が 0 ならもう片方は必ず非正なので、境界面同士の切り取りは要らない。
-fn sweep_bounds(f: &Expr, var: &str, lo: f64, hi: f64, axes: &[&str], params: &Params) -> Option<Box<[Program; 2]>> {
-    use crate::diff::{diff, div, neg};
-    use crate::functions::Func;
-
-    // 標本での一致だけでは、周期関数や高次の式を誤って 2 次と判断しかねない。
-    fn degree(e: &Expr, v: &str) -> Option<u8> {
-        if !e.uses_var(v) {
-            return Some(0);
-        }
-        let n = match e {
-            Expr::Var(_) => 1,
-            Expr::Neg(x) => degree(x, v)?,
-            Expr::Bin(BinOp::Add | BinOp::Sub, x, y) => degree(x, v)?.max(degree(y, v)?),
-            Expr::Bin(BinOp::Mul, x, y) => degree(x, v)? + degree(y, v)?,
-            Expr::Bin(BinOp::Div, x, y) if !y.uses_var(v) => degree(x, v)?,
-            Expr::Bin(BinOp::Pow, x, y) if matches!(**y, Expr::Num(2.0)) => 2 * degree(x, v)?,
-            _ => return None,
-        };
-        (n <= 2).then_some(n)
-    }
-
+/// F が `var` について 2 次以下なら正確（係数が座標によってもよい）、それ以外は `n` 等分した点と放物線の補間での近似（[`crate::sweep`]）
+fn sweep_bounds(f: &Expr, var: &str, (lo, hi): (f64, f64), n: usize, axes: &[&str], params: &Params) -> Option<Box<SweepBounds>> {
     if !(lo < hi && lo.is_finite() && hi.is_finite()) {
         return None;
     }
-    let n = degree(f, var)?;
-    let slope = diff(f, var).ok()?;
-    let leading = if n == 2 { diff(&slope, var).ok()? } else { slope.clone() };
-    let p = Program::compile_with(&leading, &[], params).ok()?;
-    let mut value = [C::default()];
-    p.eval_batch(&[], &mut value);
-    let k = crate::eval::as_real(value[0]);
-    if !k.is_finite() || k == 0.0 {
-        return None;
-    }
-    let at = |t: Expr| f.substitute(&|name| (name == var).then(|| t.clone()));
-    let (left, right) = (at(Expr::Num(lo)), at(Expr::Num(hi)));
-    let (min, max) = if n == 1 {
-        if k > 0.0 { (left, right) } else { (right, left) }
-    } else {
-        // 頂点を区間に収めた点と、反対側の極値を取る端点。
-        let b = slope.substitute(&|name| (name == var).then_some(Expr::Num(0.0)));
-        let t = div(neg(b), Expr::Num(k));
-        let t = Expr::Call(Func::Max, vec![Expr::Num(lo), Expr::Call(Func::Min, vec![Expr::Num(hi), t])]);
-        if k > 0.0 {
-            (at(t), Expr::Call(Func::Max, vec![left, right]))
-        } else {
-            (Expr::Call(Func::Min, vec![left, right]), at(t))
-        }
-    };
-    let compile = |e| Program::compile_with(e, axes, params).ok();
-    Some(Box::new([compile(&min)?, compile(&neg(max))?]))
+    let low = crate::sweep::minimum(f, var, (lo, hi), n, params);
+    let high = crate::sweep::minimum(&crate::diff::neg(f.clone()), var, (lo, hi), n, params);
+    let compile = |e: &Expr| Program::compile_with(e, axes, params).ok();
+    let note = (!(low.exact && high.exact)).then(|| format!("{var} の範囲を {n} 等分した点と、その間の放物線での近似"));
+    Some(Box::new(SweepBounds { progs: [compile(&low.expr)?, compile(&high.expr)?], note }))
 }
 
 /// 左辺 = 右辺（リストを含まない）の式をコンパイルする（陽関数・陰関数・範囲で重ねた立体）
@@ -4996,7 +4996,7 @@ fn compile_pair(l: Expr, r: Expr, params: &Params, space: &Space) -> Result<Plot
         let f = Expr::Bin(BinOp::Sub, Box::new(l), Box::new(r));
         let prog = Program::compile_with(&f, &vars, &consts)?;
         let bounds = match ranged.as_slice() {
-            [(name, lo, hi)] if !prog.has_complex_const() => sweep_bounds(&f, name, *lo, *hi, &shown_refs, &consts),
+            [(name, lo, hi)] if !prog.has_complex_const() => sweep_bounds(&f, name, (*lo, *hi), space.samples, &shown_refs, &consts),
             _ => None,
         };
         return Ok(Plot::Solid {

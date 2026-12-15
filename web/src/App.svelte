@@ -10122,7 +10122,7 @@
             <div class="slider">
               <span>
                 範囲で重ねる枚数:
-                <EditableValue value={space.samples} label="範囲で重ねる枚数" min={2} max={200} integer
+                <EditableValue value={space.samples} label="範囲で重ねる枚数" min={2} integer
                   onChange={(v) => { space.samples = v; replotAll(0) }} />
               </span>
               <input
