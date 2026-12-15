@@ -838,6 +838,84 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    // 文書 19（plan-ellipsis.md）の EL16。無限積と総積 Π（素数の上の積・q-ポッホハマー記号も）。「… の略記」の後ろ（欄は「式と計算」）。
+    // どれも明示の Π で書き、収束・値・図は Σ と同じ道（座標を含む行の ⚙ の「段 m」は m 項の部分積）
+    field: '式と計算',
+    title: '無限積',
+    samples: [
+      {
+        label: 'sin x の無限積（⚙ の段 m の部分積が sin x に近づく）',
+        flat: true,
+        view: { dims: 3, half: 7 },
+        items: [
+          { latex: 'y=\\sin x', options: { color: '#888888' } },
+          {
+            latex: 'y=x\\prod_{k=1}^{\\infty}\\left(1-\\frac{x^2}{k^2\\pi^2}\\right)',
+            options: { color: '#c74440', nestStage: 4 },
+          },
+        ],
+      },
+      {
+        label: '1/Γ(x) のワイエルシュトラウスの積',
+        flat: true,
+        view: { dims: 3, half: 5 },
+        items: [
+          { latex: 'y=\\frac{1}{\\Gamma\\left(x\\right)}', options: { color: '#888888' } },
+          {
+            latex: 'y=xe^{\\operatorname{eulergamma}x}\\prod_{k=1}^{\\infty}\\left(1+\\frac{x}{k}\\right)e^{-x/k}',
+            options: { color: '#2d70b3' },
+          },
+        ],
+      },
+      {
+        label: 'オイラー積 ∏ 1/(1 − p⁻ˢ) = ζ(s)（s を動かす）',
+        play: 's',
+        flat: true,
+        view: { dims: 3, half: 6 },
+        items: [
+          { latex: 's=2', param: 's', options: { slider: { min: 2, max: 10, complex: false, stack: false, stepExpr: '0.5', step: 0.5 } } },
+          { latex: '\\prod_{p\\ \\text{素数}}\\frac{1}{1-p^{-s}}', options: { color: '#c74440' } },
+          { latex: '\\zeta\\left(s\\right)', options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: 'ウォリスの積を 3 通りで（Π・⋯・閉じた形の極限）= π',
+        items: [
+          { latex: '2\\prod_{k=1}^{\\infty}\\frac{4k^2}{4k^2-1}', options: { color: '#c74440' } },
+          { latex: '2\\left(\\frac{2}{1}\\cdot\\frac{2}{3}\\cdot\\frac{4}{3}\\cdot\\frac{4}{5}\\cdots\\right)', options: { color: '#6042a6' } },
+          { latex: '\\lim_{n\\to\\infty}\\frac{16^n}{n\\binom{2n}{n}^2}', options: { color: '#388c46' } },
+        ],
+      },
+      {
+        label: '∏ cos(x/2ᵏ) = sin x / x',
+        flat: true,
+        view: { dims: 3, half: 12 },
+        items: [
+          { latex: 'y=\\frac{\\sin x}{x}', options: { color: '#888888' } },
+          { latex: 'y=\\prod_{k=1}^{\\infty}\\cos\\frac{x}{2^k}', options: { color: '#fa7e19' } },
+        ],
+      },
+      {
+        label: '分割数の母関数 1/(x; x)∞ と級数 1 + x + 2x² + 3x³ + 5x⁴ + ⋯',
+        flat: true,
+        view: { dims: 3, half: 1 },
+        items: [
+          { latex: 'y=\\frac{1}{\\left(x;x\\right)_{\\infty}}', options: { color: '#c74440' } },
+          { latex: 'y=1+x+2x^2+3x^3+5x^4+7x^5+11x^6+15x^7+22x^8', options: { color: '#888888' } },
+        ],
+      },
+      {
+        label: 'オイラー関数 (x; x)∞ と五角数定理 1 − x − x² + x⁵ + x⁷ − ⋯',
+        flat: true,
+        view: { dims: 3, half: 1 },
+        items: [
+          { latex: 'y=\\left(x;x\\right)_{\\infty}', options: { color: '#388c46' } },
+          { latex: 'y=1-x-x^2+x^5+x^7-x^{12}-x^{15}+x^{22}+x^{26}', options: { color: '#888888' } },
+        ],
+      },
+    ],
+  },
+  {
     field: '式と計算',
     title: '数学の記法',
     samples: [

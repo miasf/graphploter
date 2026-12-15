@@ -417,6 +417,8 @@ pub fn op_kind(name: &str) -> Option<OpKind> {
         "cases" | "intset" | "sumset" | "prodset" | "bigcup" | "bigcap" | "bigvee" | "bigwedge" => OpKind::Func,
         // 底のある対数 `@logbase(b) x`（[`Parser::op`] で読む。#164）
         "logbase" => OpKind::Func,
+        // q-ポッホハマー記号 `@qpoch(a, q, n)` = Π_{j=0}^{n-1}(1 − a q^j)（latex.ts が (a;q)_n から作る。文書 19 の EL16・D27）
+        "qpoch" => OpKind::Func,
         // 閉包・内部・外部 @cl(A)・@interior(A)・@ext(A)（集合の式の中だけ。文書 11 の BD3）
         "cl" | "interior" | "ext" => OpKind::Func,
         // 同値類 @class(a, ∼)（latex.ts が [a]_{\sim}・\left[a\right]_{R} から作る。集合の式の中だけ。文書 13 の QT0）
@@ -1656,6 +1658,15 @@ impl Parser<'_> {
             self.expect(Tok::RParen, "閉じ括弧 ')'")?;
             let ln_x = self.call(crate::functions::Func::Ln, pos)?;
             return Ok(Expr::Bin(BinOp::Div, Box::new(ln_x), Box::new(Expr::Call(crate::functions::Func::Ln, vec![base]))));
+        }
+        if name == "qpoch" {
+            self.expect(Tok::LParen, "@qpoch の後の '('")?;
+            let mut args = self.args_until(Tok::RParen, "閉じ括弧 ')'")?;
+            if args.len() != 3 {
+                return err("(a;q)_n は、a と q と n の 3 つで書いてください", pos);
+            }
+            let (n, q, a) = (args.pop().unwrap(), args.pop().unwrap(), args.pop().unwrap());
+            return Ok(crate::ellipsis::q_pochhammer(a, q, n));
         }
         if name == "mlim" {
             return self.multi_limit(pos);

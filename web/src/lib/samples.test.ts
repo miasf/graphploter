@@ -116,4 +116,16 @@ const everyLabel = SAMPLE_GROUPS.flatMap((g) => g.samples.map((s) => s.label))
 check(new Set(everyLabel).size, everyLabel.length, 'サンプルの名前はどの群とも重ならない')
 check(ellipsisGroup.samples.every((s) => s.items.some((si) => /\\cdots|\\ldots/.test(si.latex))), true, '… を含む')
 check(SAMPLE_GROUPS.filter((g) => g.title === '… の略記').length, 1, '群は 1 つ')
+// 群「無限積」（文書 19 の EL16。「式と計算」の欄で「… の略記」の次）: 7 個、どれも Π か q-ポッホハマー記号を含む。名前はほかの群と重ならない（上の検査）
+const productGroup = SAMPLE_GROUPS.find((g) => g.title === '無限積')
+if (!productGroup) throw new Error('群「無限積」が無い')
+check(productGroup.samples.length, 7, '無限積の数')
+check(productGroup.field, '式と計算', '無限積の欄')
+const fields = SAMPLE_GROUPS.filter((g) => g.field === '式と計算').map((g) => g.title)
+check(fields.indexOf('無限積'), fields.indexOf('… の略記') + 1, '… の略記の次')
+check(productGroup.samples.every((s) => s.items.some((si) => /\\prod|\\left\(x;x\\right\)/.test(si.latex))), true, 'Π を含む')
+// q-ポッホハマー記号の 2 つは @qpoch に変わる
+check(productGroup.samples.filter((s) => s.items.some((si) => latexToText(si.latex).includes('@qpoch(x,x,∞)'))).length, 2, 'q-ポッホハマー記号')
+// sin x の積は段 m（⚙）で打ち切った形で開く
+check(productGroup.samples[0].items[1].options?.nestStage, 4, '段 m')
 console.log('samples.test.ts ok')

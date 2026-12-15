@@ -51,6 +51,44 @@ pub struct Reading {
     pub rewritten: String,
 }
 
+/// q-ポッホハマー記号 `(a;q)_n` を Π_{j=0}^{n-1}(1 − a q^j) に書き直す（文書 19 の EL16・D27。`n` が ∞ なら上の端も ∞）。
+/// 添字の文字は a・q・n で使っていない最初のもの（j, k, l, m, …）。読み方の文を残す（値・図・厳密値は Π の道がそのまま出す）
+pub(crate) fn q_pochhammer(a: Expr, q: Expr, n: Expr) -> Expr {
+    let mut used = Vec::new();
+    for e in [&a, &q, &n] {
+        e.collect_vars(&mut used);
+    }
+    let var = ["j", "k", "l", "m", "r", "s"].iter().map(|v| v.to_string()).find(|v| !used.contains(v)).unwrap_or_else(|| "j_0".into());
+    let v = Expr::Var(var.clone());
+    let term = |a: &Expr, q: &Expr| {
+        Expr::Bin(
+            BinOp::Sub,
+            Box::new(Expr::Num(1.0)),
+            Box::new(Expr::Bin(BinOp::Mul, Box::new(a.clone()), Box::new(Expr::Bin(BinOp::Pow, Box::new(q.clone()), Box::new(v.clone()))))),
+        )
+    };
+    let hi = match &n {
+        Expr::Num(x) if x.is_infinite() => n.clone(),
+        Expr::Num(x) => Expr::Num(x - 1.0),
+        _ => Expr::Bin(BinOp::Sub, Box::new(n.clone()), Box::new(Expr::Num(1.0))),
+    };
+    let tex_term = show::tex(&term(&a, &q));
+    record(Reading {
+        shape: Shape::Convention,
+        latex: format!(
+            r"\left({};{}\right)_{{{}}}=\prod_{{{}=0}}^{{{}}}\left({}\right)",
+            show::tex(&a),
+            show::tex(&q),
+            show::tex(&n),
+            var,
+            show::tex(&hi),
+            tex_term.trim()
+        ),
+        rewritten: String::new(),
+    });
+    Expr::Binder { op: "prod".into(), var, args: vec![Expr::Num(0.0), hi], body: Box::new(term(&a, &q)) }
+}
+
 /// 読み方の文をためておく数の上限（描かない道（厳密値・定数の値）で取り出されないまま増え続けないように）
 const MAX_READINGS: usize = 16;
 

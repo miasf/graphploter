@@ -1139,6 +1139,43 @@ class Converter {
     return false
   }
 
+  /**
+   * q-ポッホハマー記号 (a;q)_n・\left(a;q\right)_{n}・(q;q)_\infty → @qpoch(a,q,n)（文書 19 の EL16・D27）。
+   * 計算エンジンが Π_{j=0}^{n-1}(1 − a q^j) に書き直し、読み方の文を出す。括弧の中が「a ; q」の 2 つで、閉じ括弧の後ろに添字だけが付くときだけ
+   * （条件の区切り・行列の行の区切り・連分数の [a_0; a_1] の `;` は今のまま。ほかの形は今の誤りのまま）。
+   * `start` は開き括弧の次の位置。使ったら位置を進めて true
+   */
+  private qPochhammer(start: number): boolean {
+    let depth = 1
+    let k = start
+    for (; k < this.toks.length; k++) {
+      const t = this.toks[k]
+      if (t === '\\left' || t === '\\right') {
+        depth += t === '\\left' ? 1 : -1
+        if (depth === 0) break
+        k++
+      } else if (t === '(' || t === '[' || t === '{' || t === '\\{' || t === '\\begin') depth++
+      else if (t === ')' || t === ']' || t === '}' || t === '\\}' || t === '\\end') {
+        depth--
+        if (depth === 0) break
+      }
+    }
+    if (depth !== 0) return false
+    // 閉じは ')' か \right ')'
+    const closeAt = this.toks[k] === '\\right' ? k + 1 : k
+    if (this.toks[closeAt] !== ')') return false
+    const parts = splitTop(this.toks.slice(start, k), (t) => t === ';')
+    if (parts.length !== 2 || parts.some((p) => p.every((t) => SPACES.has(t)))) return false
+    if (this.toks[closeAt + 1] !== '_') return false
+    const { sub, sup, k: next } = limitsAt(this.toks, closeAt)
+    if (!sub || sup || !sub.length) return false
+    const [a, q, n] = [parts[0], parts[1], sub].map((p) => new Converter(p).run().trim())
+    if (!a || !q || !n) return false
+    this.out += ` @qpoch(${a},${q},${n}) `
+    this.i = next
+    return true
+  }
+
   private token(t: Token) {
     // 文字列 "F+F--F+F"（lsystemStrings が作る。文書 3 の I0）は、そのまま
     if (t.length >= 2 && t.startsWith('"') && t.endsWith('"')) {
@@ -1146,6 +1183,7 @@ class Converter {
       return
     }
     // ---- 1文字のもの ----
+    if (t === '(' && this.qPochhammer(this.i)) return
     if (t === '{') {
       // 空の {} の前付きの添字 {}_5\mathrm{C}_2・{}^t\!A（2026-12-08 の AB2a）
       if (this.peek() === '}' && (this.toks[this.i + 1] === '_' || this.toks[this.i + 1] === '^')) {
@@ -1374,6 +1412,7 @@ class Converter {
       }
       case 'left': {
         const d = this.toks[this.i++] ?? ''
+        if (d === '(' && this.qPochhammer(this.i)) return
         if (OPENERS[d] === '[' && this.evaluationBracket(true)) return
         // 内積 ⟨a, b⟩ と、ノルム ‖a‖
         if (d === '\\langle' || d === '<' || d === '\\Vert' || d === '\\|' || d === '\\lVert') {

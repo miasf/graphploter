@@ -254,7 +254,7 @@ fn products_that_work_today() {
     assert_eq!(value("@prodset(k; 1<=k<=10, mod(k,2)=1) k").unwrap(), 945.0);
     // 素数の積は下の端を書けば今も書ける
     near("@prodset(p; 2<=p<=100, isprime(p)=1) (1/(1-p^(-2)))", 1.641945196621116, 1e-12);
-    // q-ポッホハマー記号の書き直し先（EL16 が latex.ts で作る形）: (q;q)_∞ = Π_{j≥1}(1 − q^j)（q = 0.5）・(1/2;1/2)_5
+    // q-ポッホハマー記号の書き直し先（EL16。latex.ts の `(a;q)_n` → `@qpoch(a,q,n)` と同じ値。上の端が ∞ の積と同じ道）
     near("@prod(j,1,∞) (1-0.5^j)", 0.2887880950866024, 1e-12);
     near("@prod(j,0,4) (1-0.5*0.5^j)", 9765.0 / 32768.0, 1e-15);
     // 同じ値を対数の和で書いた Σ（#285 の比べ）
@@ -1387,4 +1387,37 @@ fn el8_slow_points_near_radius_are_not_wrong() {
     for (x, v) in xs.iter().zip(&vs) {
         assert!(v.is_nan() || (v - 1.0 / (1.0 - x)).abs() <= 1e-6, "x = {x} で {v}（正しくは {}）", 1.0 / (1.0 - x));
     }
+}
+
+// ---------------------------------------------------------------- EL16: q-ポッホハマー記号（D27）
+
+/// `@qpoch(a,q,n)`（latex.ts の `(a;q)_n`）は Π_{j=0}^{n-1}(1 − a q^j) と同じ値・同じ厳密値で、読み方の文を出す
+#[test]
+fn el16_q_pochhammer() {
+    // (q;q)_∞（q = 0.5）・(1/2;1/2)_5 は書き直し先の積と同じ値
+    near("@qpoch(0.5,0.5,∞)", 0.2887880950866024, 1e-12);
+    near("@qpoch(1/2,1/2,5)", 9765.0 / 32768.0, 1e-15);
+    near("@qpoch(2,3,0)", 1.0, 0.0);
+    // 同じ積を Π で書いた行と同じ答え（厳密値）
+    same_latex("@qpoch(1/2,1/2,5)", "@prod(j,0,4) (1-1/2*(1/2)^j)");
+    // 添字の文字は a・q・n で使っていない文字（j が a にあれば k）
+    let m = run("z=@qpoch(j,0.5,3)", "", &[("j", 0.5)]).unwrap();
+    assert_eq!(m.ellipsis_reading(), r"\left(j;0.5\right)_{3}=\prod_{k=0}^{2}\left(1-j\cdot 0.5^{k}\right)");
+    // 読み方の文
+    let m = run("z=@qpoch(a,q,n)", "", &[("a", 0.5), ("q", 0.5), ("n", 3.0)]).unwrap();
+    assert_eq!(m.ellipsis_reading(), r"\left(a;q\right)_{n}=\prod_{j=0}^{n-1}\left(1-aq^{j}\right)");
+    // 座標を含む行: 分割数の母関数 1/(x;x)_∞ は x = 0.5 で 1/0.2887880950866024
+    let vs = values_in_x("1/@qpoch(x,x,∞)", &[0.5]);
+    assert!((vs[0] - 1.0 / 0.2887880950866024).abs() < 1e-9, "{vs:?}");
+}
+
+/// 見つけた不具合（EL16 のサンプルの確認中）: 項が 1 − a x^k（a ≠ 1。1 ± x^k の形でない）の座標を含む ∞ の積は、格子 401 点のうち
+/// 242〜378 点が「値が実数にならない」と数えられて描かれない（1 点ずつ値を取ると、x = 0.3・−0.3・0.7 で実数の値が出る。1 − 0.5^{k+1} x の形は問題なし）
+#[test]
+#[ignore = "EL16 で見つけた不具合: 1 − a x^k の積が点ごとの道で実数にならないと数えられる"]
+fn el16_bug_product_not_real_points() {
+    let src = "@prod(k,0,∞) (1-0.5*x^k)";
+    let ts = grid(-3.0, 3.0);
+    let note = graph_core::pointwise::product_note(&curve_program(src), &[&ts, &vec![0.0; ts.len()]], Some("x"), true);
+    assert!(!note.contains("実数にならない"), "{note}");
 }

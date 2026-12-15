@@ -108,9 +108,11 @@ for (const [latex, why] of [
   [String.raw`1+\vdots+n`, '\\vdots はまだ使えません'],
   [String.raw`1\ldotp2`, '\\ldotp はまだ使えません'],
   [String.raw`1\cdotp2`, '\\cdotp はまだ使えません'],
-  // Π の拡充: q-ポッホハマー記号（EL16 で書けるようにする）。素数・\substack は EL14 で書けるようにした（下の表）
-  [String.raw`(q;q)_\infty`, '添字は文字の後ろに'],
-  [String.raw`\left(\frac{1}{2};\frac{1}{2}\right)_{5}`, '添字は文字の後ろに'],
+  // `(a;q)` の形でない括弧の後ろの添字は今のまま誤り（q-ポッホハマー記号は EL16 で書けるようにした。下の表）
+  [String.raw`(q)_\infty`, '添字は文字の後ろに'],
+  [String.raw`\left(a,q\right)_{5}`, '添字は文字の後ろに'],
+  [String.raw`(a;q;r)_{5}`, '添字は文字の後ろに'],
+  [String.raw`(a;q)^{2}_{5}`, '添字は文字の後ろに'],
 ] as [string, string][]) {
   const m = message(latex)
   check(`誤り ${latex}`, m !== null && m.includes(why), true)
@@ -130,6 +132,12 @@ const products: [string, string][] = [
   [String.raw`\prod_{p\mid12}\left(1-\frac{1}{p}\right)`, '@prodset(p; p∣12) (1-((1)/(p)))'],
   [String.raw`\sum_{d\mid12}d`, '@sumset(d; d∣12) d'],
   [String.raw`\prod_{k=1}^{\infty}\left(1+\frac{i}{k}\right)`, '@prod(k,1,∞) (1+((i)/(k)))'],
+  // EL16: q-ポッホハマー記号 (a;q)_n は @qpoch(a,q,n)（計算エンジンが Π_{j=0}^{n-1}(1−aq^j) に書き直し、読み方の文を出す）
+  [String.raw`(q;q)_\infty`, '@qpoch(q,q,∞)'],
+  [String.raw`(q;q)_{\infty}`, '@qpoch(q,q,∞)'],
+  [String.raw`\left(\frac{1}{2};\frac{1}{2}\right)_{5}`, '@qpoch(((1)/(2)),((1)/(2)),5)'],
+  [String.raw`\frac{1}{(x;x)_\infty}`, '((1)/(@qpoch(x,x,∞)))'],
+  [String.raw`y=(x;q)_{n+1}`, 'y= @qpoch(x,q,n+1)'],
   // EL14: 素数の言葉・\mathbb{P} は isprime(p)=1、添字の文字だけは条件の無い ⊤（p を素数と読む慣習は計算エンジン）、\substack の行は「かつ」
   [String.raw`\prod_{p\ \text{素数}}\frac{1}{1-p^{-2}}`, '@prodset(p; isprime (p)=1) ((1)/(1-p^(-2)))'],
   [String.raw`\prod_{p\text{ prime}}\frac{1}{1-p^{-2}}`, '@prodset(p; isprime (p)=1) ((1)/(1-p^(-2)))'],
