@@ -342,5 +342,33 @@ pub(super) fn reading(context: &Expr, seed: &Expr, prefix: &Expr, has_prefix: bo
             None => format!("\\quad\\text{{（種 }}{}\\text{{）}}", show::tex(seed)),
         };
     }
-    Reading { shape, latex, rewritten: String::new() }
+    let rewritten = if has_prefix || progressive { String::new() } else { recurrence(context, seed, used, at) };
+    Reading { shape, latex, rewritten }
+}
+
+/// 座標を表す文字（これを使う入れ子は数列の行にできない。x の関数の入れ子）
+const COORDINATES: [&str; 9] = ["x", "y", "z", "t", "u", "v", "w", "r", "θ"];
+
+/// 明示の書き方（D7）: 自分に似た入れ子は漸化式 `a_{n+1} = F(a_n)`・初項 `a_0 = 種`・`\lim a_n` の 3 行（改行で区切る。
+/// 番号が進む入れ子・前置きのある入れ子・座標を使う入れ子は空）
+fn recurrence(context: &Expr, seed: &Expr, used: &[String], at: impl Fn(&Expr, &Expr) -> Expr) -> String {
+    let mut vars = Vec::new();
+    context.collect_vars(&mut vars);
+    seed.collect_vars(&mut vars);
+    if vars.iter().any(|v| COORDINATES.contains(&v.as_str())) {
+        return String::new();
+    }
+    let a = free_name(used, &["a", "b", "c", "u"]);
+    let n = free_name(used, &["n", "m", "j", "i"]);
+    let term = |index: Expr| Expr::Index { name: a.clone(), index: Box::new(index) };
+    let var_n = Expr::Var(n.clone());
+    let next = Expr::Bin(BinOp::Add, Box::new(var_n.clone()), Box::new(Expr::Num(1.0)));
+    format!(
+        "{}={}\n{}={}\n\\lim_{{{n}\\to\\infty}}{}",
+        show::tex(&term(next)),
+        show::tex(&at(context, &term(var_n.clone()))),
+        show::tex(&term(Expr::Num(0.0))),
+        const_value(seed).map_or_else(|| show::tex(seed), |v| show::tex(&Expr::Num(v))),
+        show::tex(&term(var_n)),
+    )
 }

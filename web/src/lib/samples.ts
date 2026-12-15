@@ -762,6 +762,82 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
     ],
   },
   {
+    // 文書 19（plan-ellipsis.md）の EL9。「…」の略記。書いた項から計算エンジンが規則を読み、「読み方: …」の行に出す。
+    // ⚙ の「明示の形に書き直す」で Σ・Π・漸化式の式に置き換えられる
+    field: '式と計算',
+    title: '… の略記',
+    samples: [
+      {
+        label: '1 + 2 + ⋯ + n（n を動かす）',
+        play: 'n',
+        flat: true,
+        view: { dims: 3, half: 6 },
+        items: [
+          { latex: 'n=5', param: 'n', options: { slider: { min: 1, max: 12, complex: false, stack: false, stepExpr: '1', step: 1 } } },
+          { latex: '1+2+\\cdots+n', options: { color: '#c74440' } },
+          { latex: 'y=1+x+x^2+\\cdots+x^n', options: { color: '#2d70b3' } },
+        ],
+      },
+      {
+        label: '1 + ½ + ¼ + ⋯ = 2 と 1 + x + x² + ⋯（|x| < 1）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [
+          { latex: '1+\\frac{1}{2}+\\frac{1}{4}+\\cdots', options: { color: '#c74440' } },
+          { latex: 'y=1+x+x^2+\\cdots', options: { color: '#2d70b3' } },
+          { latex: 'y=\\frac{1}{1-x}', options: { color: '#888888', visible: false } },
+        ],
+      },
+      {
+        label: 'ライプニッツの級数 4(1 − ⅓ + ⅕ − ⋯) = π',
+        items: [{ latex: '4\\left(1-\\frac{1}{3}+\\frac{1}{5}-\\cdots\\right)', options: { color: '#388c46' } }],
+      },
+      {
+        label: 'ウォリスの積 2(2/1 · 2/3 · 4/3 · 4/5 ⋯) = π',
+        items: [{ latex: '2\\left(\\frac{2}{1}\\cdot\\frac{2}{3}\\cdot\\frac{4}{3}\\cdot\\frac{4}{5}\\cdots\\right)', options: { color: '#6042a6' } }],
+      },
+      {
+        label: '黄金比の連分数 1 + 1/(1 + 1/(1 + ⋯))',
+        items: [{ latex: '1+\\cfrac{1}{1+\\cfrac{1}{1+\\cdots}}', options: { color: '#fa7e19' } }],
+      },
+      {
+        label: '√2 の塔 √2^√2^⋯ と 2 つの不動点（階段図）',
+        flat: true,
+        openFolder: true,
+        view: { dims: 3, half: 5 },
+        items: [
+          { latex: 'p_1=1', param: 'p1' },
+          { latex: 'h(x)=\\sqrt{2}^{x}', options: { color: '#2d70b3' } },
+          { latex: 'y=x', options: { color: '#888888' } },
+          { latex: 'p_{n+1}=h(p_n)', options: { visible: false } },
+          { latex: '\\operatorname{cobweb}\\left(p_1,14\\right)', options: { color: '#c74440', lineWidth: 3 } },
+          { latex: '\\sqrt{2}^{\\sqrt{2}^{\\sqrt{2}^{\\cdots}}}', options: { color: '#388c46' } },
+        ],
+      },
+      {
+        label: 'x の塔 x^x^⋯ の収束域（⚙ の段 m で打ち切る）',
+        flat: true,
+        view: { dims: 3, half: 3 },
+        items: [{ latex: 'y=x^{x^{x^{\\cdots}}}', options: { color: '#c74440', nestStage: 3 } }],
+      },
+      {
+        label: 'ラマヌジャンの入れ子の根号 √(1 + 2√(1 + 3√(1 + ⋯))) = 3',
+        items: [{ latex: '\\sqrt{1+2\\sqrt{1+3\\sqrt{1+4\\sqrt{1+\\cdots}}}}', options: { color: '#6042a6' } }],
+      },
+      {
+        label: 'e の連分数 [2; 1, 2, 1, 1, 4, 1, 1, 6, …]',
+        items: [{ latex: '\\left[2;1,2,1,1,4,1,1,6,\\ldots\\right]', options: { color: '#388c46' } }],
+      },
+      {
+        label: '0.999… = 1',
+        items: [
+          { latex: '0.999\\ldots', options: { color: '#c74440' } },
+          { latex: '0.\\overline{142857}', options: { color: '#2d70b3' } },
+        ],
+      },
+    ],
+  },
+  {
     field: '式と計算',
     title: '数学の記法',
     samples: [

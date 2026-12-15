@@ -59,6 +59,30 @@ thread_local! {
     static READINGS: RefCell<Vec<Reading>> = const { RefCell::new(Vec::new()) };
 }
 
+thread_local! {
+    static LAST_REWRITTEN: RefCell<String> = const { RefCell::new(String::new()) };
+}
+
+thread_local! {
+    /// D6: 読み方が 1 つに決まらないときの候補（ボタンの文と明示の書き方の組。[`take_candidates`]）
+    static CANDIDATES: RefCell<Vec<(String, String)>> = const { RefCell::new(Vec::new()) };
+}
+
+/// D6 の候補を残す（同じ文は 1 回だけ）
+fn record_candidate(label: String, rewritten: String) {
+    CANDIDATES.with(|c| {
+        let mut c = c.borrow_mut();
+        if !c.iter().any(|(l, _)| *l == label) {
+            c.push((label, rewritten));
+        }
+    });
+}
+
+/// 直前に「規則が 1 つに決まりません」になった読み方の候補（ボタンの文, 明示の書き方）を取り出す（空にする。文書 19 の EL9）
+pub fn take_candidates() -> Vec<(String, String)> {
+    CANDIDATES.with(|c| std::mem::take(&mut *c.borrow_mut()))
+}
+
 /// 読み方の文を残す。同じ文は 1 回だけ（同じ行を何度も読み直すので）
 pub fn record(reading: Reading) {
     READINGS.with(|r| {
@@ -74,8 +98,29 @@ pub fn record(reading: Reading) {
 }
 
 /// これまでに読み取った規則の文を取り出す（空にする）。`exact::limit::take_notes` と同じ形
+/// 取り出した読み方が 1 つで、行（の片側）をまるごと置き換えられる明示の書き方があれば、それ（EL9。[`last_rewritten`]）
 pub fn take_readings() -> Vec<Reading> {
-    READINGS.with(|r| std::mem::take(&mut *r.borrow_mut()))
+    let out = READINGS.with(|r| std::mem::take(&mut *r.borrow_mut()));
+    let rewritten = match out.as_slice() {
+        [only] => only.rewritten.clone(),
+        _ => String::new(),
+    };
+    LAST_REWRITTEN.with(|l| *l.borrow_mut() = rewritten);
+    out
+}
+
+/// 直前の [`take_readings`] の、行をまるごと置き換える明示の書き方（LaTeX。複数行は改行で区切る）。無ければ空。
+/// 画面の「明示の形に書き直す」ボタン（文書 19 の D7）が使う
+pub fn last_rewritten() -> String {
+    LAST_REWRITTEN.with(|l| l.borrow().clone())
+}
+
+/// 行の（片側の）式がまるごと 1 つの … の書き直しでないとき、`from` 番目からの読み方の「明示の形」を空にする
+/// （一部だけの書き直しを行に当てると、まわりの式が消えてしまうので。EL9 のボタンを出さない）
+fn keep_rewritten_if(whole: bool, from: usize) {
+    if !whole {
+        READINGS.with(|r| r.borrow_mut().iter_mut().skip(from).for_each(|x| x.rewritten.clear()));
+    }
 }
 
 /// 説明の行に出す 1 行の LaTeX（読み方が 2 つ以上なら `\quad` で並べる）。無ければ空
@@ -110,6 +155,8 @@ pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
     if found.is_empty() {
         return Ok(e);
     }
+    CANDIDATES.with(|c| c.borrow_mut().clear());
+    let from = READINGS.with(|r| r.borrow().len());
     let kinds: Vec<(Kind, Option<*const Expr>)> = found.iter().map(|path| classify(path)).collect();
     // 同じ鎖に … が 2 つ（1 + ⋯ + n + ⋯）
     for (k, (_, chain)) in kinds.iter().enumerate() {
@@ -151,6 +198,7 @@ pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
             let (node, to) = nest::read(path, end).map_err(|message| Refusal { message, at: k })?;
             swaps.push((node, to));
         }
+        keep_rewritten_if(found.len() == 1 && swaps.len() == 1 && std::ptr::eq(swaps[0].0, &e), from);
         let out = e.rewrite(&|node| swaps.iter().find(|(at, _)| std::ptr::eq(*at, node)).map(|(_, to)| to.clone()));
         let rest: Vec<usize> = (0..found.len()).filter(|k| !nests.contains(k)).collect();
         return resolve(out).map_err(|r| Refusal { at: rest.get(r.at).copied().unwrap_or(r.at), ..r });
@@ -158,7 +206,9 @@ pub fn resolve(e: Expr) -> Result<Expr, Refusal> {
     if roots.is_empty() {
         return Ok(e);
     }
-    rewrite_chains(&e, &roots)
+    let out = rewrite_chains(&e, &roots)?;
+    keep_rewritten_if(found.len() == 1 && roots.len() == 1 && std::ptr::eq(roots[0].0, &e), from);
+    Ok(out)
 }
 
 /// 項の並びの鎖（根の節の場所と、何番目の … か）を Σ・Π に書き直す。項の中の鎖（`1 + (1 + 2 + ⋯ + n) + ⋯`）を先に
@@ -970,7 +1020,7 @@ fn infer(chain: &Chain) -> Result<Built, String> {
     let what = if chain.product { "積" } else { "和" };
     let exprs: Vec<Expr> = chain.terms.iter().map(|t| t.expr.clone()).collect();
     // 1. 大きさの規則
-    let mut rule = if m <= 2 && chain.end.is_some() {
+    let rule = if m <= 2 && chain.end.is_some() {
         // D4 の例外: 終わりがあって書いた項が 1・2 つなら、今のリストと同じ等差（1 つなら公差 1）
         arithmetic_rule(&exprs, chain.end.as_ref().map(|e| &e.expr))?
     } else {
@@ -990,10 +1040,23 @@ fn infer(chain: &Chain) -> Result<Built, String> {
             }
         }
         if distinct.len() > 1 {
-            return Err(ambiguous_message(&distinct.into_iter().map(|(_, r)| r).collect::<Vec<_>>(), chain, m));
+            let rules: Vec<Rule> = distinct.into_iter().map(|(_, r)| r).collect();
+            // 候補ごとの明示の書き方（画面の候補のボタン。EL9）
+            for r in rules.iter().take(3) {
+                if let Ok(built) = finish(chain, r.clone(), &written) {
+                    record_candidate(candidate_text(r, m), built.reading.rewritten);
+                }
+            }
+            return Err(ambiguous_message(&rules, chain, m));
         }
         first
     };
+    finish(chain, rule, &written)
+}
+
+/// 大きさの規則が決まった後（符号・終わり・始まり・まとめ）から Σ・Π に書き直す
+fn finish(chain: &Chain, mut rule: Rule, written: &str) -> Result<Built, String> {
+    let m = chain.terms.len();
     // 2. 符号（D8）
     if !chain.product {
         // 書いた項の符号で族が決まれば、… の前の符号はその確かめ（1 − 1/3 + 1/5 + ⋯ は交互なので誤り）。
@@ -1019,7 +1082,7 @@ fn infer(chain: &Chain) -> Result<Built, String> {
     let end = match &chain.end {
         None => None,
         Some(e) => {
-            let j = end_index(&rule, &e.expr, &written)?;
+            let j = end_index(&rule, &e.expr, written)?;
             if let JEnd::Num(j) = j {
                 if j < m as i64 - 1 {
                     return Err(format!("最後の項 {} は、書いた項より前の項です（並び {written}）", show::plain(&e.expr)));
@@ -1079,7 +1142,11 @@ fn infer(chain: &Chain) -> Result<Built, String> {
     };
     let op = if chain.product { "prod" } else { "sum" };
     let expr = Expr::Binder { op: op.into(), var: var.clone(), args: vec![Expr::Num(k0 as f64), hi.clone()], body: Box::new(body.clone()) };
-    let reading = terms_reading(chain.product, &used, &var, &body, k0, end.as_ref().map(|_| &hi), group);
+    let mut reading = terms_reading(chain.product, &used, &var, &body, k0, end.as_ref().map(|_| &hi), group);
+    // 終わりの項の後ろの項（Σ の外に足す・掛ける）があると、Σ・Π だけでは元の式と別物になる
+    if !chain.after.is_empty() {
+        reading.rewritten.clear();
+    }
     Ok(Built { expr, reading })
 }
 
@@ -1168,17 +1235,16 @@ fn two_terms_message(chain: &Chain, what: &str) -> String {
     format!("終わりの無い{what}は、… の前に 3 項以上書いてください{hint}")
 }
 
+/// D6: 候補 1 つの文（次の 3 項と一般項）
+fn candidate_text(r: &Rule, m: usize) -> String {
+    let k = Expr::Var("k".into());
+    let next: Vec<String> = (0..3).map(|i| show::plain(&r.magnitude(at_j(m as i64 + i), &k))).collect();
+    format!("次が {}, … なら a_k = {}", next.join(", "), show::plain(&r.magnitude(Index { a: 1, b: 0 }, &k)))
+}
+
 /// D6: 読み方が 1 つに決まらないときの文（候補ごとに次の 3 項と一般項）
 fn ambiguous_message(rules: &[Rule], chain: &Chain, m: usize) -> String {
-    let k = Expr::Var("k".into());
-    let cands: Vec<String> = rules
-        .iter()
-        .take(3)
-        .map(|r| {
-            let next: Vec<String> = (0..3).map(|i| show::plain(&r.magnitude(at_j(m as i64 + i), &k))).collect();
-            format!("次が {}, … なら a_k = {}", next.join(", "), show::plain(&r.magnitude(Index { a: 1, b: 0 }, &k)))
-        })
-        .collect();
+    let cands: Vec<String> = rules.iter().take(3).map(|r| candidate_text(r, m)).collect();
     format!("規則が 1 つに決まりません（{}）。項をもう 1 つ書いてください（読み方の候補: {}）", written_text(chain), cands.join("／"))
 }
 
@@ -1647,6 +1713,34 @@ mod tests {
             Ok(e) => panic!("{src}: 誤りにならない {e:?}"),
             Err(e) => e.message,
         }
+    }
+
+    #[test]
+    fn rewrites_whole_rows_only() {
+        // まるごとの式は、画面のボタン用の明示の形（last_rewritten）が出る。一部だけ・2 つ以上の … は出ない
+        let last = |src: &str| {
+            let _ = take_readings();
+            parse(src).unwrap_or_else(|e| panic!("{src}: {e}"));
+            let _ = take_readings();
+            last_rewritten()
+        };
+        assert_eq!(last("1+2+…+n"), r"\sum_{k=1}^{n}k");
+        assert_eq!(last("2*(1+1/2+1/4+…)"), "");
+        assert_eq!(last("(1+2+…+3)*(1+3+…+9)"), "");
+        // 自分に似た入れ子は漸化式・初項・極限の 3 行。座標を使う入れ子・番号が進む入れ子は出さない
+        assert_eq!(last("sqrt(2+sqrt(2+sqrt(2+…)))"), "a_{n+1}=\\sqrt{2+a_{n}}\na_{0}=0\n\\lim_{n\\to\\infty}a_{n}");
+        assert_eq!(last("x^(x^(x^(…)))"), "");
+        assert_eq!(last("1+2*(1+3*(1+4*(1+…)))"), "");
+    }
+
+    #[test]
+    fn candidates_of_ambiguous_terms() {
+        let _ = take_candidates();
+        let _ = refusal("1+1+1/2+…");
+        let c = take_candidates();
+        assert!(c.len() >= 2, "{c:?}");
+        assert!(c.iter().all(|(label, rewritten)| label.starts_with("次が ") && rewritten.starts_with(r"\sum_")), "{c:?}");
+        assert!(take_candidates().is_empty());
     }
 
     #[test]

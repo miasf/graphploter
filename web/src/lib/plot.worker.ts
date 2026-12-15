@@ -29,6 +29,8 @@ import init, {
   weierstrass_style,
   conformal_style,
   ellipsis_style,
+  ellipsis_rewritten,
+  ellipsis_candidates,
   linear_style,
   epicycles_style,
   ifs_style,
@@ -584,6 +586,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       conformal_style(req.conformal?.polar ?? false, req.conformal?.lines ?? 16)
       // 座標を使う入れ子の … を描く段 m（文書 19 の D13。この plot の 1 回だけ効く。NaN なら極限）
       ellipsis_style(req.nestStage ?? NaN)
+      ellipsis_candidates() // 前の行の候補を捨てる（失敗したときだけ、この行の候補を読む）
       // 線形写像の行の格子の間隔と「順に写す」（文書 14 の LX1。この plot の 1 回だけ効く。0 なら間隔 1）
       linear_style(req.linear?.step ?? 0, req.linear?.staged ?? false)
       epicycles_style(req.epicyclesByK ?? false)
@@ -994,6 +997,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const dimension = Array.from(r.dimension())
     const dimensionNote = r.dimension_note
     const reading = r.ellipsis_reading
+    const rewritten = reading ? ellipsis_rewritten() : ''
     const nestStageAvailable = r.nest_stage_available
     const geodesic = r.take_geodesic()
     const geodesicVars = r.geodesic_vars
@@ -1247,6 +1251,7 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(dimensionNote ? { dimensionNote } : {}),
       // 「…」の略記の読み方の文（文書 19 の D7）
       ...(reading ? { reading } : {}),
+      ...(rewritten ? { rewritten } : {}),
       ...(nestStageAvailable ? { nestStageAvailable } : {}),
       ...(ifsShadeOf.has(itemId) ? { ifsShade: ifsShadeOf.get(itemId)!.slice() } : {}),
       ...originOf(g),
@@ -1317,7 +1322,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     field_mode_reset()
     raster_mode_reset()
     if (!req.poiOnly) forget(itemId)
-    res = { requestId, ok: false, error: e instanceof Error ? e.message : String(e) }
+    const candidates = ellipsis_candidates()
+    res = { requestId, ok: false, error: e instanceof Error ? e.message : String(e), ...(candidates.length ? { candidates } : {}) }
   }
 
   // 線形写像の行を座標系に選んだ式（文書 14 の LX5）: 恒等の座標系の行き先は位置と同じなので送らない（画面が鍵の行列を掛ける）

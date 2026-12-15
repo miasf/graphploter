@@ -30,6 +30,7 @@
   import GraphsDialog from './lib/GraphsDialog.svelte'
   import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
   import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, stopValue } from './lib/params'
+  import { rewriteRow } from './lib/ellipsisRewrite'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
   import SampleBrowser from './lib/SampleBrowser.svelte'
@@ -3297,6 +3298,9 @@
       if (res.error.startsWith('IFS の点を入れる場所が取れません') && ifsFailed(item, res.error)) return
       // 「（8文字目）」のような位置は、変換後の式での位置なので入力欄とは合わない。表示しない
       item.error = res.error.replace(/（\d+文字目）/g, '')
+      // 「規則が 1 つに決まりません」の読み方の候補（ボタンの文, 明示の書き方）の組（文書 19 の D6）
+      item.ellipsisCandidates = res.candidates?.flatMap((_, k, a) => (k % 2 === 0 ? [[a[k], a[k + 1]] as [string, string]] : []))
+      item.ellipsisRewritten = undefined
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
       // y を x の関数とみなす dy/dx は、f'(x) の書き方を出す（Q8）
       item.error = splitDefinitions(item.latex)?.message ?? derivativeOfCoordinateMessage(item.latex, item.error) ?? item.error
@@ -3468,6 +3472,8 @@
       item.dimensionResult = res.mesh.dimension
       item.dimensionNote = res.mesh.dimensionNote
       item.ellipsisReading = res.mesh.reading
+      item.ellipsisRewritten = res.mesh.rewritten
+      item.ellipsisCandidates = undefined
       item.nestStageAvailable = res.mesh.nestStageAvailable ?? false
       item.setInfo = res.mesh.setInfo
       item.setProbeResult = res.mesh.setProbe
@@ -4259,6 +4265,21 @@
     const k = items.indexOf(item)
     items.splice(k, 0, newItem(line, { folder: item.folder }))
     schedule(items[k], 0)
+  }
+
+  /**
+   * 「…」の略記の行を、計算エンジンが読んだ明示の形（Σ・Π・漸化式。文書 19 の D7・D6）に書き直す。漸化式は定義の行を前に足す。
+   * 戻すのは今の取り消し
+   */
+  function rewriteEllipsis(item: PlotItem, rewritten: string) {
+    const w = rewriteRow(item.latex, rewritten)
+    if (!w) return
+    const k = items.indexOf(item)
+    w.before.forEach((line, j) => {
+      items.splice(k + j, 0, newItem(line, { folder: item.folder }))
+      schedule(items[k + j], 0)
+    })
+    setLatex(item, w.row)
   }
 
   function splitRow(item: PlotItem) {
@@ -10109,6 +10130,7 @@
             onZoomSettings={flat && item.param && zoomOf(item.param.name) ? () => openZoomSettings(item.param!.name) : undefined}
             onAddSlider={(name, range) => addSlider(item, name, range)}
             onSplitRow={() => splitRow(item)}
+            onRewriteEllipsis={(latex) => rewriteEllipsis(item, latex)}
             onCriticalStart={(latex) => setCriticalStart(item, latex)}
             onAddRow={(latex, opts) => addExactRow(item, latex, opts?.boolean)}
             onEnter={() => { if (!draft) insertAfter(item) }}

@@ -712,6 +712,10 @@ export interface PlotItem extends PlotStyle {
   dimensionNote?: string
   /** 最後の結果の「…」の略記の読み方の文（LaTeX。MeshData.reading。説明の行に「読み方: …」。文書 19 の D7。保存しない） */
   ellipsisReading?: string
+  /** 読み方の明示の書き方（MeshData.rewritten。「明示の形に書き直す」ボタン。保存しない） */
+  ellipsisRewritten?: string
+  /** 「規則が 1 つに決まりません」のときの読み方の候補（ボタンの文, 明示の書き方の組。文書 19 の D6。保存しない） */
+  ellipsisCandidates?: [string, string][]
   /** 座標を使う入れ子の … の行を、極限でなく m 段で打ち切った値で描く（⚙ の「段 m」。文書 19 の D13。無ければ極限）。保存する */
   nestStage?: number
   /** 最後の結果が座標を使う入れ子の … の行だったか（⚙ に段 m を出す。保存しない） */
@@ -1260,6 +1264,8 @@ export interface MeshData {
   dimensionNote?: string
   /** 「…」の略記の読み方の文（LaTeX。計算エンジンの ellipsis_reading。文書 19 の D7）。無ければ省略 */
   reading?: string
+  /** 読み方を、行をまるごと置き換える明示の書き方（LaTeX。複数行は改行で区切る。文書 19 の EL9）。無ければ省略 */
+  rewritten?: string
   /** 座標を使う入れ子の … の行か（式の ⚙ に「段 m」を出す。文書 19 の EL4・D13） */
   nestStageAvailable?: boolean
   /** IFS の点ごとの色の位置（0〜1。点の並びと同じ順。文書 3 の F8。計算エンジンの ifs_shades） */
@@ -1882,7 +1888,7 @@ export type PlotResponse =
       /** 計算時間が細かさの何乗に比例するか（budget.ts を参照） */
       cost: Cost
     }
-  | { requestId: number; ok: false; error: string }
+  | { requestId: number; ok: false; error: string; candidates?: string[] }
 
 /** 定数の式の値（計算エンジンの `MeshResult::values()` を読んだもの。書式は valueText.ts） */
 export interface ShownValue {

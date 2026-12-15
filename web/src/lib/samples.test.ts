@@ -108,4 +108,12 @@ check(relOptions.filter((o) => o?.convex === true).length, 2, '凸か調べる')
 // 商の 3 つ（貼り合わせの 3D）は群「位相幾何」に残す
 const topo = SAMPLE_GROUPS.find((g) => g.title === '位相幾何')
 check(topo?.samples.filter((s) => s.label.startsWith('商 ')).length, 3, '商の 3 つ')
+// 群「… の略記」（文書 19 の EL9。「式と計算」の欄）: 10 個、名前は群の中でもほかの群とも重ならない。どの行も … を含む（読み方を出す）
+const ellipsisGroup = SAMPLE_GROUPS.find((g) => g.title === '… の略記')
+if (!ellipsisGroup) throw new Error('群「… の略記」が無い')
+check(ellipsisGroup.samples.length, 10, '… の略記の数')
+const everyLabel = SAMPLE_GROUPS.flatMap((g) => g.samples.map((s) => s.label))
+check(new Set(everyLabel).size, everyLabel.length, 'サンプルの名前はどの群とも重ならない')
+check(ellipsisGroup.samples.every((s) => s.items.some((si) => /\\cdots|\\ldots/.test(si.latex))), true, '… を含む')
+check(SAMPLE_GROUPS.filter((g) => g.title === '… の略記').length, 1, '群は 1 つ')
 console.log('samples.test.ts ok')

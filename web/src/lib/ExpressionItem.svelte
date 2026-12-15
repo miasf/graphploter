@@ -355,6 +355,8 @@
     onAddSlider: (name: string, range?: RangeSlider) => void
     /** 「N 行に分ける」を押したとき（1 行に 2 つ以上の定義。Q1） */
     onSplitRow?: () => void
+    /** 「明示の形に書き直す」・読み方の候補を押したとき（LaTeX。複数行は改行で区切る。文書 19 の D7・D6） */
+    onRewriteEllipsis?: (latex: string) => void
     /** 臨界点の案内の候補を押したとき（初項の行に入れる。文書 3 の F7 の 3） */
     onCriticalStart?: (latex: string) => void
     /** 厳密値の「行に追加」を押したとき（計画 docs/plan-exact-core.md の D2） */
@@ -569,6 +571,7 @@
     onPlayParam,
     onAddSlider,
     onSplitRow,
+    onRewriteEllipsis,
     onCriticalStart,
     onAddRow,
     onEnter,
@@ -783,11 +786,17 @@
     }
   }
   const showVertical = $derived(item.vertical && parts !== null && !editingLine)
-  /** 「…」の略記の読み方（文書 19 の D7。計算エンジンの ellipsis_reading）を数式で。無ければ空で、行を作らない */
-  const readingMarkup = $derived(
+  /**
+   * 「…」の略記の読み方（文書 19 の D7。計算エンジンの ellipsis_reading）を数式で。無ければ空で、行を作らない。
+   * `\quad` の所で区切って並べ、狭いと折り返す（「（2 項ずつまとめた）」が横に隠れて見えなくならないように）
+   */
+  const readingParts = $derived(
     item.ellipsisReading
-      ? (targetMarkup(item.ellipsisReading) ?? item.ellipsisReading.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
-      : '',
+      ? item.ellipsisReading
+          .split(/\\quad\s*/)
+          .filter((t) => t.trim() !== '')
+          .map((t) => targetMarkup(t) ?? t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'))
+      : [],
   )
   /** 軌跡の方程式（文書 6 の L4）の式を数式で（書けなければ null で、LaTeX の文字のまま出す） */
   const equationMarkup = (latex: string) => {
@@ -2621,6 +2630,12 @@
         <!-- 1 行に 2 つ以上の定義を、1 行に 1 つの行に分ける（Q1）。押すまで式は書き換えない -->
         <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSplitRow()}>{splitLines.length} 行に分ける</button>
       {/if}
+      {#if item.ellipsisCandidates && onRewriteEllipsis}
+        <!-- 規則が 1 つに決まらないとき（文書 19 の D6）: 候補を押すと、その読み方の明示の式に行を書き直す -->
+        {#each item.ellipsisCandidates as [label, latex] (label)}
+          <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onRewriteEllipsis(latex)}>{label}</button>
+        {/each}
+      {/if}
       {#if moreDims && moreDims <= MAX_DIMS}
         <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onSetDims(moreDims)}
           >次元を {moreDims} にする</button>
@@ -2645,9 +2660,17 @@
             aria-label={item.showSequenceTable ? '項の表を閉じる' : '項の表を開く'} onclick={onToggleSequenceTable}>項の表</button>
         {/if}
       </p>
-      {#if readingMarkup}
-        <!-- 「…」の略記の読み方（文書 19 の D7）。行の中身で決まり、スイッチで出入りしないので位置はずれない（docs/ui-layout.md） -->
-        <p class="info reading" aria-label="読み方">読み方: <span class="reading-math" role="math">{@html readingMarkup}</span></p>
+      {#if readingParts.length > 0}
+        <!-- 「…」の略記の読み方（文書 19 の D7）。行の中身で決まり、スイッチで出入りしないので位置はずれない（docs/ui-layout.md）。
+             明示の形に書き直すボタンは、式の欄より下のこの欄の中（押しても式の欄・⚙ は動かない） -->
+        <p class="info reading" aria-label="読み方">読み方:
+          {#each readingParts as part, k (k)}<span class="reading-math" role="math">{@html part}</span>{/each}
+          {#if item.ellipsisRewritten && onRewriteEllipsis}
+            <button type="button" class="add-slider reading-rewrite" onmousedown={(e) => e.preventDefault()}
+              title="この行を、読み取った明示の形（Σ・Π・漸化式）に書き直します。戻すには取り消し（Ctrl+Z）"
+              onclick={() => onRewriteEllipsis(item.ellipsisRewritten ?? '')}>明示の形に書き直す</button>
+          {/if}
+        </p>
       {/if}
     {/if}
     {#if onSetFlat && (item.error ?? item.info)?.includes(flatView ? '3D 表示で描きます' : '2D 表示で描きます')}
@@ -5106,10 +5129,18 @@
   }
   /* 「…」の略記の読み方の数式（文書 19 の D7）: 説明の文字に合わせて小さく、長ければ横に送る */
   .info.reading {
-    overflow-x: auto;
+    overflow-wrap: anywhere;
   }
   .reading-math {
     font-size: 13px;
+    display: inline-block;
+    margin-right: 0.8em;
+    max-width: 100%;
+    overflow-x: auto;
+    vertical-align: middle;
+  }
+  .reading-rewrite {
+    margin: 2px 0;
   }
   /* 小窓の線形写像の行の鍵だけを作り直した間（文書 18 の PP8）: 止まった文は前の行列のままなので薄く */
   .info.loose {

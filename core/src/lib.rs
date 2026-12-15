@@ -4599,6 +4599,18 @@ pub fn ellipsis_style(stage: f64) {
     ELLIPSIS_STAGE.with(|s| s.set(stage));
 }
 
+/// 直前の [`plot`] の「…」の読み方を、行をまるごと置き換える明示の書き方（LaTeX。複数行は改行で区切る。文書 19 の D7）にしたもの。無ければ空
+#[wasm_bindgen]
+pub fn ellipsis_rewritten() -> String {
+    ellipsis::last_rewritten()
+}
+
+/// 直前の [`plot`] が「規則が 1 つに決まりません」になったときの読み方の候補（D6）。ボタンの文と明示の書き方を交互に並べる。読み出すと空になる
+#[wasm_bindgen]
+pub fn ellipsis_candidates() -> Vec<String> {
+    ellipsis::take_candidates().into_iter().flat_map(|(label, rewritten)| [label, rewritten]).collect()
+}
+
 /// 次の [`plot`] だけに効く、線形写像の行 `x ↦ A x` の格子の間隔 `step`（画面の 2D の方眼の間隔。0 なら 1）と
 /// 「順に写す」`staged`（積の因子ごとに段に分ける。LX7。文書 14 の LX1）
 #[wasm_bindgen]

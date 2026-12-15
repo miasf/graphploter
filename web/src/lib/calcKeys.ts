@@ -57,7 +57,7 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('{⋮', '\\begin{cases}#? & #?\\\\ #? & \\text{otherwise}\\end{cases}', '場合分け（値 & 条件）'),
         key('±', '\\pm', 'プラスマイナス（両方の符号を描く）'),
         key('∞', '\\infty', '無限大（積分の端・区間の端）'),
-        key('…', '\\ldots', 'リストの省略 [1, 2, …, 10]'),
+        key('…', '\\ldots', 'くり返しの省略（[1, 2, …, 10]・1 + 2 + ⋯ + n・√(2 + √(2 + ⋯))）'),
         key('x°', '#@^{\\circ}', '度'),
         key('f∘g', '\\circ', '関数の合成'),
         key('f(x)=', 'f\\left(x\\right)=#?', '関数の定義'),
@@ -214,6 +214,10 @@ export const CALC_PAGES: { title: string; rows: CalcKey[][] }[] = [
         key('orbit₁', '\\operatorname{orbit}\\left(#?,#?\\right)', '1 列の軌道 orbit(a₀, N)（実数は数直線、複素数は複素平面）'),
         key('orbit₂', '\\operatorname{orbit}\\left(#?,#?,#?\\right)', '2D の軌道 orbit(a₀, b₀, N)（2 個の開始項・反復回数）'),
         key('orbit₃', '\\operatorname{orbit}\\left(#?,#?,#?,#?\\right)', '3D の軌道 orbit(a₀, b₀, c₀, N)（3 個の開始項・反復回数）'),
+        // 「…」の略記の雛形（文書 19 の D2）。入れ子の形は 2 回書く決まりなので、最初から 2 回書いてある
+        key('項の列', '#?+#?+#?+\\cdots', '項の並びの略記 a + b + c + ⋯（3 項以上書くと規則を読み取る。終わりの項を足すと有限の和）'),
+        key('連分数', '#?+\\cfrac{#?}{#?+\\cfrac{#?}{#?+\\cdots}}', '連分数の略記 a + b/(c + d/(e + ⋯))（入れ子を 2 回書くと規則を読み取る）'),
+        key('塔', '#?^{#?^{#?^{\\cdots}}}', 'べきの塔の略記 x^(x^(x^⋯))（入れ子を 2 回書くと規則を読み取る）'),
       ],
       [
         key('点₁', '\\operatorname{orbitpoints}\\left(#?,#?\\right)', '1 列の軌道を点で表示 orbitpoints(a₀, N)（複素数は複素平面）'),
