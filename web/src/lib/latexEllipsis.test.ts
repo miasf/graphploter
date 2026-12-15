@@ -4,6 +4,7 @@
 // 「今は誤り／今はこの文字列」を書いておき、変えたステップがここを直す（期待を新しくする）。
 // EL1 で直した所: 書き方の揺れ（D1）を全部 … に（\ddots・\dotsm・\dotso・\dotsi・\mathellipsis・⋯・⋱・点 3 つ）、
 // \cdot\cdots は \cdot の無い形と同じ文字列に。\vdots・\ldotp・\cdotp は今のまま誤り。
+// EL6: 連分数の括弧 [a_0; a_1, …] と、その中の上線は今の変換のまま（上線は conj(…)。計算エンジンが周期と読む）。上線の行を足した。
 // EL14 で直した所: Σ・Π の下の素数の言葉・\mathbb{P}・添字の文字だけ・\substack（下の「Π の拡充の今の変換」の表）。
 // 実行: node --experimental-strip-types --no-warnings web/src/lib/latexEllipsis.test.ts
 import { latexToText } from './latex.ts'
@@ -68,10 +69,15 @@ const cases: [string, string][] = [
   [String.raw`\cfrac{1}{1+\cfrac{2}{2+\cfrac{3}{3+\cdots}}}`, '((1)/(1+((2)/(2+((3)/(3+…))))))'],
   [String.raw`\sqrt{1+\sqrt{2+\sqrt{3+\cdots}}}`, 'sqrt(1+ sqrt(2+ sqrt(3+…)))'],
   [String.raw`1+\cfrac{1^2}{2+\cfrac{3^2}{2+\cfrac{5^2}{2+\cdots}}}`, '1+((1^(2))/(2+((3^(2))/(2+((5^(2))/(2+…))))))'],
-  // 連分数の記法（今は角括弧のまま通すだけ。EL6 で [a_0; a_1, …] を読む）
+  // 連分数の記法（角括弧のまま通す。計算エンジンがセミコロンのある角括弧を連分数と読む。EL6）
   [String.raw`\left[1;2,2,2,\ldots\right]`, '[1;2,2,2,…]'],
   [String.raw`[2;1,2,1,1,4,1,1,6,\ldots]`, '[2;1,2,1,1,4,1,1,6,…]'],
   [String.raw`[3;7,15,1,292]`, '[3;7,15,1,292]'],
+  // 周期の上線は共役 conj のまま通す。連分数の括弧の中の conj(…) を、計算エンジンが周期の印と読む（EL6。EL7 の循環小数と同じ）
+  [String.raw`[1;\overline{2}]`, '[1; conj(2) ]'],
+  [String.raw`[2;\overline{1,4}]`, '[2; conj(1,4) ]'],
+  [String.raw`\left[1;2,\overline{3}\right]`, '[1;2, conj(3) ]'],
+  [String.raw`[1;]`, '[1;]'],
   // 循環小数（上線は共役 conj のまま通す。小数のすぐ後ろの conj(数字) を、計算エンジンが循環の印と読む。EL7）
   [String.raw`0.333\ldots`, '0.333…'],
   [String.raw`0.1666\ldots`, '0.1666…'],

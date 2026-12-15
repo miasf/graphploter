@@ -1118,6 +1118,8 @@ struct Parser<'a> {
     /// 中置で読む関係の名前（2 つ組・4 つ組の集合として定義された 1 文字の名前と、記号 ∼ ≼ など。文書 13 の RL1）。
     /// 式の暗黙の掛け算はこの名前の前で止まり、論理式の原子が `左 R 右` を `(左, 右) ∈ R` にする
     rels: std::rc::Rc<Vec<String>>,
+    /// 連分数の記法 `[a₀; a₁, …]` が使った … の字句の位置（文書 19 の EL6。式の中に … を残さないので、読み分けの位置から除く）
+    cfrac_dots: Vec<usize>,
 }
 
 impl Parser<'_> {
@@ -1285,7 +1287,12 @@ impl Parser<'_> {
             // （リストの要素 `[1, 2, …, 10]` は今までどおり展開の段が等差に並べる）
             Tok::Ellipsis => Ok(Expr::Op { op: "ellipsis".into(), args: Vec::new() }),
             Tok::LBracket => {
-                let mut items = vec![self.expr()?];
+                let first = self.expr()?;
+                // セミコロンがあれば連分数の記法 [a₀; a₁, a₂, …]（文書 19 の EL6・D16）
+                if *self.peek() == Tok::Semi {
+                    return self.continued_fraction(first, t.pos);
+                }
+                let mut items = vec![first];
                 while *self.peek() == Tok::Comma {
                     self.next();
                     items.push(self.expr()?);
@@ -1312,6 +1319,50 @@ impl Parser<'_> {
             Tok::Eof => err("式が途中で終わっています", t.pos),
             _ => err("ここに値が必要です", t.pos),
         }
+    }
+
+    /// 連分数の記法 `[a₀; a₁, a₂, …]` の `;` から `]` まで（`a0` は読んだ a₀、`pos` は `[` の位置）。
+    /// 項の後ろに、周期の上線（`latex.ts` は `\overline{…}` を `conj(…)` にする。連分数の括弧の中は共役でなく周期）か … を 1 つ置ける。
+    /// 式は `ellipsis::cfrac` が作る
+    fn continued_fraction(&mut self, a0: Expr, pos: usize) -> Result<Expr, ParseError> {
+        use crate::ellipsis::cfrac;
+        self.next();
+        let (mut terms, mut period, mut dots) = (Vec::new(), None, false);
+        if *self.peek() == Tok::RBracket {
+            return err(cfrac::EMPTY, pos);
+        }
+        loop {
+            let at = self.pos();
+            let overline = *self.peek() == Tok::Func(Func::Conj) && self.toks.get(self.i + 1).is_some_and(|t| t.tok == Tok::LParen);
+            // 上線の後ろは重ね書きの … だけ、… の後ろは何も書けない
+            if dots || (period.is_some() && *self.peek() != Tok::Ellipsis) {
+                return err(cfrac::AFTER_TAIL, at);
+            }
+            if overline {
+                self.next();
+                self.next();
+                period = Some(self.args_until(Tok::RParen, "閉じ括弧 ')'")?);
+            } else if *self.peek() == Tok::Ellipsis {
+                self.next();
+                self.cfrac_dots.push(at);
+                dots = true;
+            } else {
+                let e = self.expr()?;
+                if crate::ellipsis::count(&e) > 0 {
+                    return err(cfrac::DOTS_FORM, at);
+                }
+                terms.push(e);
+            }
+            if *self.peek() != Tok::Comma {
+                break;
+            }
+            self.next();
+        }
+        self.expect(Tok::RBracket, "閉じ括弧 ']'")?;
+        if period.iter().flatten().any(|e| crate::ellipsis::count(e) > 0) {
+            return err(cfrac::DOTS_FORM, pos);
+        }
+        cfrac::continued_fraction(a0, terms, period, dots).map_err(|message| ParseError { message, pos })
     }
 
     /// 変数の名前の後: 定義された関数の呼び出し `f(x)`・`f'(x)`、プライム `x'`、添字 `a_(n)`、ふつうの変数
@@ -1955,8 +2006,8 @@ pub fn parse_with(src: &str, names: &[String]) -> Result<Expr, ParseError> {
 /// [`parse_with`] の、… を読み分ける前の構文木と、… の字句の位置
 fn parse_raw_with(src: &str, names: &[String]) -> Result<(Expr, Vec<usize>), ParseError> {
     let mut toks = tokenize(src)?;
-    let dots = ellipsis_positions(src, &mut toks)?;
-    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
+    let mut dots = ellipsis_positions(src, &mut toks)?;
+    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -1964,6 +2015,7 @@ fn parse_raw_with(src: &str, names: &[String]) -> Result<(Expr, Vec<usize>), Par
     if *p.peek() != Tok::Eof {
         return err("ここで式が終わるはずです（余分な文字があります）", p.pos());
     }
+    dots.retain(|d| !p.cfrac_dots.contains(d));
     Ok((e, dots))
 }
 
@@ -1999,7 +2051,7 @@ pub fn parse_system(src: &str) -> Result<Vec<Chain>, ParseError> {
 pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, ParseError> {
     let mut toks = tokenize(src)?;
     let dots = ellipsis_positions(src, &mut toks)?;
-    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
+    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }
@@ -2025,6 +2077,8 @@ pub fn parse_system_with(src: &str, names: &[String]) -> Result<Vec<Chain>, Pars
             _ => return err("ここで式が終わるはずです（余分な文字があります）", p.pos()),
         }
     }
+    let mut dots = dots;
+    dots.retain(|d| !p.cfrac_dots.contains(d));
     if dots.is_empty() {
         return Ok(out);
     }
@@ -3030,7 +3084,7 @@ const NOT_A_CONDITION: &str = "条件には、x < 1 のように =・< などを
 /// 論理式を読む（計画 M11）。`names` は定義された関数の名前
 pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError> {
     let toks = tokenize(src)?;
-    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names() };
+    let mut p = Parser { complex: has_i_token(&toks), toks, i: 0, names, rels: crate::expand::relation_names(), cfrac_dots: Vec::new() };
     if *p.peek() == Tok::Eof {
         return err("式が空です", 0);
     }

@@ -310,7 +310,7 @@ pub(super) fn read(path: &Path<'_>, nest_end: usize) -> Result<(*const Expr, Exp
 }
 
 /// 読み方の文: B は「$T = F(T)$（種 t₀）」、C は「$T_k = C_k(T_{k+1})$（$k = 1, 2, 3, \ldots$）（種 t₀）」。前置きがあれば先に $P(T)$
-fn reading(context: &Expr, seed: &Expr, prefix: &Expr, has_prefix: bool, used: &[String], shape: Shape) -> Reading {
+pub(super) fn reading(context: &Expr, seed: &Expr, prefix: &Expr, has_prefix: bool, used: &[String], shape: Shape) -> Reading {
     let progressive = matches!(shape, Shape::Nest { progressive: true, .. });
     let t = free_name(used, &["T", "S", "U", "W"]);
     let k = free_name(used, &["k", "j", "i", "n"]);

@@ -93,6 +93,9 @@ pub struct Refusal {
 /// 循環小数（`0.333…`・`0.\overline{142857}`。EL7）は字句の段で分数にする
 pub(crate) mod decimal;
 
+/// 連分数の記法 `[a₀; a₁, …]`（EL6）は、構文の段（`parser.rs`）で今の記法の式にする
+pub(crate) mod cfrac;
+
 const ARGUMENTS: &str = "引数の並びの … は使えません（f(x₁, x₂, x₃) や組 (x₁, x₂, x₃) は、項を全部書いてください）";
 const MATRIX: &str = "行列の中の … は使えません（成分を全部書いてください）";
 const UNREADABLE: &str = "… の前に、くり返す形を 2 回以上書いてください";
