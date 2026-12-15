@@ -744,6 +744,85 @@ fn el7_errors() {
     assert!(error_of("0.33…").contains("くり返す桁"));
 }
 
+// ---------------------------------------------------------------- EL8: 座標の入る ∞ の和の収束しない所（D18）
+
+/// 表示範囲 [−3, 3] で展開した式を x の点で計算する
+fn values_in_x(src: &str, xs: &[f64]) -> Vec<f64> {
+    graph_core::mesh::set_fixed_timing(true);
+    let params = Params::new();
+    let _d = expand::install(expand::Defs::parse("", &params));
+    expand::set_view_x(-3.0, 3.0);
+    expand::set_view_box([-3.0, 3.0, -3.0, 3.0, -3.0, 3.0]);
+    let e = graph_core::parser::parse(src).unwrap();
+    let s = expand::expand(&e, &params).unwrap();
+    let prog = graph_core::eval::Program::compile_with(&s, &["x"], &params).unwrap();
+    let mut out = vec![num_complex::Complex64::new(0.0, 0.0); xs.len()];
+    prog.eval_batch(&[xs], &mut out);
+    expand::set_view_box([-10.0, 10.0, -10.0, 10.0, -10.0, 10.0]);
+    out.iter().map(|v| v.re).collect()
+}
+
+/// D18: Σ の ∞（… で書いたものも）で、打ち切った所の項がまだ小さくない点を描かない。1 + x + x² + ⋯ は |x| ≥ 1 を描かない
+#[test]
+fn el8_divergent_points_of_power_series() {
+    let sigma = "y=@sum(k,0,∞) x^(k)";
+    let dots = "y=1+x+x^(2)+…";
+    // … で書いた行は Σ と同じ頂点
+    let (a, b) = (mesh(sigma), mesh(dots));
+    assert!(!a.0.is_empty());
+    assert_eq!(a, b);
+    // x = −1 の辺り（400 項の部分和は 0 の近くで表示範囲に入る）に頂点が無い
+    let worst = a.0.chunks(3).map(|p| p[0]).fold(f32::INFINITY, f32::min);
+    assert!(worst > -0.9995, "x = {worst} に頂点がある");
+    // |x| ≤ 0.9 で 1/(1 − x) と 10⁻⁹ 以内、|x| ≥ 1.02 は NaN（描かない）
+    let xs: Vec<f64> = (0..=600).map(|i| -3.0 + 0.01 * i as f64).collect();
+    for src in [sigma, dots] {
+        let vs = values_in_x(&src[2..], &xs);
+        for (x, v) in xs.iter().zip(&vs) {
+            if x.abs() <= 0.9 + 1e-12 {
+                assert!((v - 1.0 / (1.0 - x)).abs() <= 1e-9, "{src}: x = {x} で {v}");
+            } else if x.abs() >= 1.02 - 1e-12 {
+                assert!(v.is_nan(), "{src}: x = {x} で {v}（描かないはず）");
+            }
+        }
+    }
+    assert_eq!(
+        values_in_x(&sigma[2..], &xs).iter().map(|v| v.to_bits()).collect::<Vec<_>>(),
+        values_in_x(&dots[2..], &xs).iter().map(|v| v.to_bits()).collect::<Vec<_>>()
+    );
+    // 説明に描かない範囲と点の数
+    let kind = run(sigma, "", &[]).unwrap().kind().to_string();
+    assert!(kind.contains("x ≤ −0.9993, 0.9993 ≤ x は k = 399 まで項が小さくならないので、収束しない所として描きません（表示範囲の 257 点のうち 171 点）"), "{kind}");
+}
+
+/// D18 の「収束する例の絵は変わらない」: 項が小さくなって打ち切った和（ワイエルシュトラウス関数）は印を付けない。
+/// 収束の遅い級数（Σ sin(kx)/k）も今のまま描く
+#[test]
+fn el8_convergent_series_stay() {
+    let w = run("y=@sum(n,0,∞) (a^(n) cos(b^(n) π x))", "", &[("a", 0.5), ("b", 13.0)]).unwrap();
+    assert!(!w.kind().contains("描きません"), "{}", w.kind());
+    let xs: Vec<f64> = (0..=600).map(|i| -3.0 + 0.01 * i as f64).collect();
+    let saw = values_in_x("@sum(n,1,∞) (sin(n x)/n)", &xs);
+    for (x, v) in xs.iter().zip(&saw) {
+        // 跳びの近くのギブズの振動（x = 0.01 で 1.75）も描く
+        if x.abs() >= 0.005 {
+            assert!(v.is_finite(), "x = {x} で {v}");
+        }
+        if x.abs() >= 0.1 {
+            // (π − x)/2（0 < x < 2π）の 400 項の部分和
+            let want = (PI - x.abs()) / 2.0 * x.signum();
+            assert!((v - want).abs() < 0.05, "x = {x} で {v}");
+        }
+    }
+    assert!(!run("y=@sum(n,1,∞) (sin(n x)/n)", "", &[]).unwrap().kind().contains("描きません"));
+    // 表示範囲の調べた点に描かない点が無ければ印を付けない（跳びの所の x = 0.001 も今のまま描く）
+    assert!(values_in_x("@sum(n,1,∞) (sin(n x)/n)", &[0.001])[0].is_finite());
+    // Σ xᵏ/k² は |x| ≤ 1 で収束（x = ±1 も描く）、|x| > 1.01 は描かない
+    let vs = values_in_x("@sum(k,1,∞) x^(k)/k^(2)", &[-1.0, 1.0, -1.02, 1.02]);
+    assert!((vs[0] + PI * PI / 12.0).abs() < 1e-5 && (vs[1] - PI * PI / 6.0).abs() < 3e-3, "{vs:?}");
+    assert!(vs[2].is_nan() && vs[3].is_nan(), "{vs:?}");
+}
+
 // ---------------------------------------------------------------- EL10: 今の ∞ の積を直す・部分積の累積
 
 #[test]

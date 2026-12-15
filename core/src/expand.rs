@@ -7961,7 +7961,126 @@ impl<'a> Expander<'a> {
         });
         // 調べたのは表示範囲の点だけ（文書 8 の LM5）
         add_note("表示範囲の外では、まだ収束していないかもしれません");
-        Ok(balanced(terms, BinOp::Add))
+        if converged {
+            return Ok(balanced(terms, BinOp::Add));
+        }
+        // 打ち切ったときは、項が小さくならない点を描かない（文書 19 の EL8。D18）
+        Ok(Self::divergence_guard(terms, var, n - 1, &names, &samples, self.params))
+    }
+
+    /// 打ち切った ∞ の和 `terms`（最後の添字 `last`）を、項が小さくならない点で NaN にする式にする（文書 19 の EL8。D18）。
+    /// 項の数を 4q として、|項| の和を前の窓 P（q 項。全体の ¼〜½）・後ろの窓 Q（2q 項。½〜終わり）に取り、
+    /// 後ろの |項| の平均が前の平均の 0.9 倍を超え（項が 0 に近づかない。Q > 1.8 P）、かつ 和の 10⁻⁹ 倍を超える（項が和に比べてまだ小さくない。
+    /// Q > 2q × 10⁻⁹ |和|）点を描かない（[`Func::Guard`] の余裕 max(1.8 P, 2q × 10⁻⁹ |和|) − Q）。
+    /// 二つ目だけ（計画の「打ち切った所の項 ÷ 和 > 10⁻⁹」）だと、収束の遅い級数（Σ sin(kx)/k）が全部消えるので、一つ目と組にする。
+    /// 平均の比は、1/kᵖ で減る項で 2⁻ᵖ（p = 1 で 0.5）、xᵏ で u(1 + u)/2（u = |x|^q）なので |x| ≥ 0.9993 ほど（q = 100）から描かない。
+    /// 窓を同じ長さにすると、Σ sin(kx)/k の x ≈ 0.01〜0.05 で振動の位相から比が 0.9 を超える所が飛び飛びにできるので、後ろの窓を長くした
+    /// （描かない点は跳びの所の |x| < 0.003 ほどだけ）。表示範囲の調べた点（[`Self::truncated_sum`] の 257 点）に描かない点が 1 つも無ければ、
+    /// 印を付けずに今の和の式を返す（収束の遅い級数の絵と速さは今のまま。|項| の分で描く時間が 2 倍ほどになるため。
+    /// 調べた点の間の細い所は見逃す。Σ sin(kx)/k の跳びの所は、表示範囲を 0 の近くまで広げたときだけ描かない）。
+    /// 印を付けたときは、同じ項の式は命令列で 1 つにまとまるので（`eval.rs` の `Builder`）、増える計算は |項| と足し算だけ。
+    /// 説明に、表示範囲の調べた点のうち描かない点の数（変数が 1 つなら、描かない範囲を二分法で 4 桁まで）を出す
+    fn divergence_guard(terms: Vec<Expr>, var: &str, last: i64, names: &[&str], samples: &[Vec<f64>], params: &Params) -> Expr {
+        let len = terms.len();
+        let q = len / 4;
+        if q == 0 {
+            return balanced(terms, BinOp::Add);
+        }
+        let abs = |e: &Expr| Expr::Call(Func::Abs, vec![e.clone()]);
+        let abs_sum = |ts: &[Expr]| balanced(ts.iter().map(abs).collect(), BinOp::Add);
+        let before = abs_sum(&terms[len - 3 * q..len - 2 * q]);
+        let after = abs_sum(&terms[len - 2 * q..]);
+        let sum = balanced(terms, BinOp::Add);
+        let bound = Expr::Call(
+            Func::Max,
+            vec![
+                Expr::Bin(BinOp::Mul, Box::new(Expr::Num(1.8)), Box::new(before)),
+                Expr::Bin(BinOp::Mul, Box::new(Expr::Num(2e-9 * q as f64)), Box::new(abs(&sum))),
+            ],
+        );
+        let margin = Expr::Bin(BinOp::Sub, Box::new(bound), Box::new(after));
+        // 表示範囲の調べた点で、描かない点を数える。1 点も無ければ印を付けない（式も絵も今のまま。|項| の分の計算も増やさない）
+        let Ok(prog) = crate::eval::Program::compile_with(&margin, names, params) else {
+            return sum;
+        };
+        let m = samples.first().map_or(1, |s| s.len());
+        let inputs: Vec<&[f64]> = samples.iter().map(|s| s.as_slice()).collect();
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); m];
+        prog.eval_batch(&inputs, &mut out);
+        let flags: Vec<bool> = out.iter().map(|o| !(o.re >= 0.0)).collect();
+        let count = flags.iter().filter(|&&b| b).count();
+        if count == 0 {
+            return sum;
+        }
+        let at = |x: f64| {
+            let mut o = [num_complex::Complex64::new(0.0, 0.0)];
+            prog.eval_batch(&[&[x]], &mut o);
+            !(o[0].re >= 0.0)
+        };
+        let place = match samples {
+            _ if count == m => Some("表示範囲の全体".to_string()),
+            [xs] => Some(Self::bad_ranges(names[0], xs, &flags, &at)),
+            _ => None,
+        };
+        add_note(&match place {
+            Some(p) => format!("{p} は {var} = {last} まで項が小さくならないので、収束しない所として描きません（表示範囲の {m} 点のうち {count} 点）"),
+            None => format!("{var} = {last} まで項が小さくならない所は、収束しない所として描きません（表示範囲の {m} 点のうち {count} 点）"),
+        });
+        Expr::Call(Func::Guard, vec![sum, margin])
+    }
+
+    /// 1 つの変数 `name` の調べた点 `xs`（描かない点の印 `flags`）から、描かない範囲の文（「x ≤ −0.9989, 0.9989 ≤ x」）を作る。
+    /// 境目は隣り合う点の間を `bad`（その点を描かないか）の二分法で 4 桁まで。範囲の端の点が描かない点なら、その向きは端なし。
+    /// 範囲が 4 つを超えたら「ほか」
+    fn bad_ranges(name: &str, xs: &[f64], flags: &[bool], bad: &dyn Fn(f64) -> bool) -> String {
+        let mut pts: Vec<(f64, bool)> = xs.iter().copied().zip(flags.iter().copied()).filter(|p| p.0.is_finite()).collect();
+        pts.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let edge = |a: f64, b: f64| {
+            // a の側が描かない点、b の側が描く点
+            let (mut a, mut b) = (a, b);
+            for _ in 0..40 {
+                let c = 0.5 * (a + b);
+                if bad(c) {
+                    a = c;
+                } else {
+                    b = c;
+                }
+                if (a - b).abs() <= 1e-6 * (1.0 + a.abs()) {
+                    break;
+                }
+            }
+            0.5 * (a + b)
+        };
+        let num = |v: f64| {
+            let s = format!("{v:.4}");
+            let s = s.trim_end_matches('0').trim_end_matches('.');
+            if s == "-0" { "0".to_string() } else { s.replace('-', "−") }
+        };
+        let mut parts = Vec::new();
+        let mut i = 0;
+        while i < pts.len() {
+            if !pts[i].1 {
+                i += 1;
+                continue;
+            }
+            let start = i;
+            while i < pts.len() && pts[i].1 {
+                i += 1;
+            }
+            let left = (start > 0).then(|| edge(pts[start].0, pts[start - 1].0));
+            let right = (i < pts.len()).then(|| edge(pts[i - 1].0, pts[i].0));
+            parts.push(match (left, right) {
+                (Some(l), Some(r)) => format!("{} ≤ {name} ≤ {}", num(l), num(r)),
+                (Some(l), None) => format!("{} ≤ {name}", num(l)),
+                (None, Some(r)) => format!("{name} ≤ {}", num(r)),
+                (None, None) => format!("{name} の全体"),
+            });
+        }
+        if parts.len() > 4 {
+            parts.truncate(4);
+            parts.push("ほか".into());
+        }
+        parts.join(", ")
     }
 
     fn sum_or_prod(&mut self, sum: bool, var: &str, args: &[Expr], body: &Expr) -> Result<Expr, String> {
