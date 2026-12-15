@@ -23,6 +23,9 @@ use crate::parser::{Expr, Formula, SetE};
 
 use super::{Relation, Side};
 
+/// 式の形で確かめる（RL6）
+pub mod prove;
+
 /// 判定全体の時間の上限 [ms]（超えたら、そこまでの結果にする）
 pub const BUDGET_MS: f64 = 50.0;
 /// 標本の点: 範囲の等間隔の点の数
@@ -140,7 +143,7 @@ pub enum Grade {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Verdict {
     pub grade: Grade,
-    /// 証明の理由（1 全数・2 代入・3 核の形・4 引き戻した順序・5 値 = 式・6 階数。RL5 はいつも 0）
+    /// 証明の理由（1 全数・2 代入・3 核の形・4 引き戻した順序・5 値 = 式・6 階数。標本だけの判定はいつも 0。階数で示した ✗ は 6（[`prove`]））
     pub reason: u8,
     /// 証拠の点（性質ごとの並び。[`judge`] の説明）。使わない所は 0
     pub witness: [f64; 6],
@@ -167,6 +170,8 @@ pub struct Report {
     pub pairs: usize,
     /// 性質ごとの判定（番号は [`EACH_HAS`] など）
     pub verdicts: [Verdict; 10],
+    /// 照らし合わせ（2.3）で取り消した式の形の ✓ の記録（開発者向け。厳密値の道の「照らし合わせで捨てた」と同じ扱いで、画面には出さず console へ）
+    pub rejected: Vec<String>,
 }
 
 impl Report {
@@ -1258,11 +1263,49 @@ fn w(xs: &[f64]) -> [f64; 6] {
 /// 証拠の並び（2 つ組の関係）: 0 [a]・1 [a, b₁, b₂]・2 [b, a₁, a₂]・3 [b]・4・5 [a]・6・7・9 [a, b]・8 [a, b, c]。
 /// 平面の点どうしの関係（4 つ組）は点を 2 成分ずつ: 0・3・4・5 [a]・1 [a, b₁, b₂]（a は 2 成分、b は 2 成分ずつで 6 個）・
 /// 2 [b, a₁, a₂]・6・7・9 [a, b]・8 [a, b, c]
+///
+/// 標本の判定（[`judge_within`]）に、式の形で確かめた ✓（[`prove::prove`]。RL6）を重ねる
 pub fn judge(r: &Relation, params: &Params, view: [f64; 4]) -> Report {
-    judge_within(r, params, view, BUDGET_MS)
+    judge_proved_within(r, params, view, BUDGET_MS)
 }
 
-/// [`judge`] の時間の上限を決めて呼ぶ（テストは大きな上限で、結果を時間に左右させない）
+/// [`judge`] の時間の上限を決めて呼ぶ
+pub fn judge_proved_within(r: &Relation, params: &Params, view: [f64; 4], budget_ms: f64) -> Report {
+    judge_with_proofs(r, params, view, budget_ms, &prove::prove)
+}
+
+/// 式の形の確かめ方を渡して判定する（試験用の入口: わざと間違った ✓ を渡して、照らし合わせが取り消すことを確かめる）
+pub fn judge_with_proofs(r: &Relation, params: &Params, view: [f64; 4], budget_ms: f64, prover: &dyn Fn(&Relation, &Params) -> prove::Proofs) -> Report {
+    let mut report = judge_within(r, params, view, budget_ms);
+    merge_proofs(&mut report, &prover(r, params));
+    report
+}
+
+/// 性質の名前（照らし合わせの記録に使う）
+const PROPERTY_NAMES: [&str; 10] = ["各 x に y がある", "y は 1 つまで", "単射", "全射", "反射律", "非反射律", "対称律", "反対称律", "推移律", "完全"];
+
+/// 式の形の結果を標本の判定に重ねる（2.3 の照らし合わせ）: ✓ を出した性質で標本が ✗（確かな反例）を出していたら、
+/// その性質は「判定できない」（格 0）にして記録する。階数で示した ✗ は、標本が ✗ を出していなければ使う（標本の反例を優先）
+pub fn merge_proofs(report: &mut Report, proofs: &prove::Proofs) {
+    for (k, p) in proofs.verdicts.iter().enumerate() {
+        let Some(p) = p else { continue };
+        let old = report.verdicts[k];
+        match p.grade {
+            Grade::Proved if old.grade == Grade::Refuted => {
+                report.rejected.push(format!(
+                    "{}: 式の形の ✓（理由 {}）が標本の反例 {:?} と食い違ったので、判定できないにしました",
+                    PROPERTY_NAMES[k], p.reason, old.witness
+                ));
+                report.verdicts[k] = Verdict::UNKNOWN;
+            }
+            Grade::Proved => report.verdicts[k] = *p,
+            Grade::Refuted if old.grade != Grade::Refuted => report.verdicts[k] = *p,
+            _ => {}
+        }
+    }
+}
+
+/// 標本だけの判定（RL5。式の形の ✓ は入れない）。時間の上限を決めて呼ぶ（テストは大きな上限で、結果を時間に左右させない）
 pub fn judge_within(r: &Relation, params: &Params, view: [f64; 4], budget_ms: f64) -> Report {
     let clock = Budget { start: crate::timing::now_ms(), limit: budget_ms };
     let wider = {
@@ -1289,6 +1332,7 @@ pub fn judge_within(r: &Relation, params: &Params, view: [f64; 4], budget_ms: f6
         planned: 0,
         pairs: 0,
         verdicts: [Verdict::UNKNOWN; 10],
+        rejected: Vec::new(),
     };
     if !(1..=2).contains(&nv) || r.right.vars.len() != nv {
         return report;
