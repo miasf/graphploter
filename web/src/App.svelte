@@ -28,6 +28,7 @@
     UNTITLED, deleteGraph, duplicateGraph, graphRev, isEmptyState, newId, lastGraphId, listGraphs, markNew, renameGraph, saveGraph, setCurrent, setThumb, type GraphMeta,
   } from './lib/library'
   import GraphsDialog from './lib/GraphsDialog.svelte'
+  import { complexCoordsOff, complexCoordsOn, dimsFor, savedComplexFrom } from './lib/complexCoords'
   import { calledAsFunction, complexLatex, coordName, fitRotation, latexName, pairs, plainNumber, prettyName, resizeRotation, resizeSpace, rotDims, sequenceDefinitionName, sequenceInitialLatex, sliderStep, sliderValue, snapToStep, stopValue } from './lib/params'
   import { conditionRanges, derivativeOfCoordinateMessage, latexNameOf, rangeSlider, splitDefinitions, type RangeSlider } from './lib/abbrevRows'
   import { keyboardOcclusion, setKeyboardDims } from './lib/mathSetup'
@@ -1514,6 +1515,8 @@
       // 座標面で切る（SL12）。古い保存データには無いので平面で切る。座標系の番号は座標系を読んだ後で確かめる（無ければ surfaceSys が平面に戻す）
       flatCoord: typeof s.space.flatCoord === 'number' && Number.isInteger(s.space.flatCoord) ? s.space.flatCoord : undefined,
       flatCoordState: coordStatesOf(s.space.flatCoordState),
+      // ⚙「座標を複素数にする」の前の次元と軸（外したら戻す）。壊れていれば無し
+      complexFrom: savedComplexFrom(s.space.complexFrom, dims),
     }
     for (const it of items) {
       if (it.rotation) Object.assign(it, fitRotation(it.rotation, it.center, dims))
@@ -6723,10 +6726,16 @@
     schedule(item, v === null ? 0 : 30)
   }
 
-  /** 座標を複素数にする・やめる。する場合、次元が 6 未満なら 6 にする（虚部に w, w₂, w₃ を使う） */
+  /**
+   * 座標を複素数にする・やめる。する場合、次元が 6 未満なら 6 にする（虚部に w, w₂, w₃ を使う）。
+   * やめたら、ほかに入れている行が無ければ、入れる前の次元と表示する軸に戻す（lib/complexCoords.ts。文書 14 の区切りの直し 組 A）
+   */
   function setComplexCoords(item: PlotItem, on: boolean) {
     item.complexCoords = on
-    if (on && space.dims < 6) setLayout(resizeSpace(space, 6))
+    const others = items.filter((it) => it !== item)
+    const next = on ? complexCoordsOn(space) : complexCoordsOff(space, others.some((it) => it.complexCoords), dimsFor(others.flatMap((it) => it.usedParams)))
+    if (next && next.dims !== space.dims) setLayout(next)
+    else if (next) space = next
     schedule(item, 0)
   }
 
@@ -8067,6 +8076,8 @@
       rotation,
       center: Array(rotDims(dims)).fill(0),
       perspective: view.perspective ?? PERSPECTIVE_4D,
+      // 次元を決める例なので、「座標を複素数にする」の前の次元の覚えは捨てる
+      complexFrom: undefined,
     }
     // 図形が大きく見えるよう、表示範囲を合わせて視点もリセットする
     const h = view.half

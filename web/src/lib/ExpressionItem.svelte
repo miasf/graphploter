@@ -8,6 +8,7 @@
   import { MAX_MATH_PASTE_LENGTH, normalizeExternalLatex } from './latexPaste'
   import { FIELD_MACROS } from './mathSetup'
   import { matrixDefinition, matrixShape } from './matrixEdit'
+  import { complexCoordsOffered } from './complexCoords'
   import { LINEAR_PLANES_GROUP, linearAxesHint, linearGroups, linearHint } from './linearKeys'
   import { linearGroupShown, linearOptional } from './linearKeys'
   import { canStage, stagedOn, stageLabels, stageTicks } from './linearCompose'
@@ -812,6 +813,19 @@
    * 前と同じく曲線の行として点の大きさを選べ、座標を複素数にする欄は出さない
    */
   const isRealPoint = $derived(pointKind(item.kind))
+  /**
+   * ⚙「座標を複素数にする」を出すか（lib/complexCoords.ts）。線形写像の行・行列の定義の行には出さない（文書 14 の区切りの直し 組 A。
+   * 線形写像の図は x, y, z を表示しているときにしか描けず、入れると部品が全部消えた）。入れたままの行には外せるように出す
+   */
+  const showComplexCoords = $derived.by(() => {
+    let text = ''
+    try {
+      text = latexToText(item.latex)
+    } catch {
+      // 読めない式は、行の種類だけで決める
+    }
+    return complexCoordsOffered({ params: item.params.length, param: !!item.param, realPoint: isRealPoint, text, kind: item.kind, matrix: matrixShape(item.latex) !== null, on: !!item.complexCoords })
+  })
   /** ⚙「複素数として評価」（#135）が効く行か: +0i を足せる形（値の式）。定数の式（値が出る行）と、入れたままの行に出す */
   const complexEvalApplies = $derived.by(() => {
     if (item.param) return false
@@ -2804,7 +2818,7 @@
           {/if}
           <!-- 座標を複素数にする: 入れると 6 次元になり、曲率・高さの色・持ち上げ・測地線の欄が消える。押したチェックが動かないように、
                出し入れのある項目より上に置く（前は下にあり 75 px 上へ跳んでいた。#265）。説明は共通の項目の後ろ -->
-          {#if (item.params.length === 0 && !item.param && !isRealPoint) || item.complexCoords}
+          {#if showComplexCoords}
             <label class="check">
               <input type="checkbox" checked={item.complexCoords ?? false} onchange={(e) => onComplexCoords(e.currentTarget.checked)} />
               座標を複素数にする（x → x + i w、y → y + i w₂、z → z + i w₃。6 次元で見る）
