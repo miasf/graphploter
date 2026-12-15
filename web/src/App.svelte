@@ -3184,18 +3184,20 @@
     // 関係の判定（文書 13 の RL7・D3）: 集合・⇔ の行だけ付ける（ほかの行は今までと同じ依頼）。調べる範囲は 2D なら画面 V、3D なら表示範囲。
     // 動かしている間（スライダー・再生・画面の移動・2 段階の粗い版）は判定を飛ばし（関係の行かだけ返す）、前の文を薄く出す。止まったら調べ直す
     let relationSkip = false
-    if (/⦃|⇔/.test(source)) {
+    // 逆関係・合成・像・逆像の行（文書 13 の FN3）は、矢印図にできると分かった後（前の結果の diagramArrows）か見せ方を選んだときだけ
+    if (/⦃|⇔/.test(source) || item.diagramArrows || item.relation?.view) {
       const v = flat ? (ctx ? ctx.viewRect : viewRect) : null
       const d = req.domain
       const view = v ? [v.x0, v.x1, v.y0, v.y1] : [d.xmin, d.xmax, d.ymin, d.ymax]
       const mode = item.relation?.judge === 'off' ? 0 : item.relation?.judge === 'on' || (item.def !== undefined && relationUsed.has(item.def)) ? 2 : 1
       relationSkip = mode > 0 && (coarse || (ctx ? ctx.moving : viewMoving) || preview !== null)
       req.relation = { judge: relationSkip ? 0 : mode, witness: flat ? (item.relation?.witness ?? -1) : -1, view }
-      // 有限集合の見せ方（文書 13 の FN1）: 有向グラフの円は、選んだときの表示範囲に並べる（拡大・移動で並べ直さない）
+      // 有限集合の見せ方（文書 13 の FN1）: 有向グラフの円は、選んだときの表示範囲に並べる（拡大・移動で並べ直さない）。
+      // 矢印図（FN3）の枠が札を囲む寸法のため、そのときの画面の画素の大きさも覚える
       if (item.relation?.view) {
-        item.relationFrame ??= [...view]
-        // 1 有向グラフ・2 ハッセ図・3 有向グラフに推移閉包を足す（FN2）
-        req.relation.shape = { digraph: 1, hasse: 2, closure: 3 }[item.relation.view]
+        item.relationFrame ??= [...view, ...(flat && target ? target.viewSize() : [800, 600])]
+        // 1 有向グラフ・2 ハッセ図・3 有向グラフに推移閉包を足す（FN2）・4 矢印図（FN3）
+        req.relation.shape = { digraph: 1, hasse: 2, closure: 3, arrows: 4 }[item.relation.view]
         // item は状態の代理なので、Worker に送れる素の配列に写す
         req.relation.frame = [...item.relationFrame]
       }
@@ -3485,6 +3487,7 @@
       // 関係の判定（文書 13 の RL7）: 飛ばした返事（動かしている間）では前の文を残して薄くする
       item.relationAvailable = res.mesh.relationAvailable ?? false
       item.diagramAvailable = res.mesh.diagramAvailable ?? false
+      item.diagramArrows = res.mesh.diagramArrows ?? 0
       if (res.mesh.relation) {
         item.relationResult = res.mesh.relation
         item.relationView = req.relation?.view

@@ -222,7 +222,7 @@
     /** 情報の行の ✗ の語を押したとき（その性質の反例の印を出す・もう一度押すと消す。文書 13 の D6） */
     onRelationWitness?: (k: number) => void
     /** 有限集合の関係の見せ方を変えたとき（文書 13 の FN1。undefined は格子の点） */
-    onRelationView?: (view: 'digraph' | 'closure' | 'hasse' | undefined) => void
+    onRelationView?: (view: 'digraph' | 'closure' | 'hasse' | 'arrows' | undefined) => void
     /** 同値類の行の「類ごとに塗る」を入れる・切るとき（文書 13 の QT0） */
     onClassPaint?: (on: boolean) => void
     /** 「写像か」の ⚙ を変えたとき（文書 13 の RL8。undefined は自動） */
@@ -3882,8 +3882,10 @@
               「反例なし」は表示範囲の点で調べて反例が無かったもので、証明ではありません
             </p>
           {/if}
-          {#if onRelationView && (item.diagramAvailable || item.relation?.view)}
-            <!-- 有限集合の関係の見せ方（文書 13 の FN1・D12）。説明は選び方で変えない（押しても下の行が動かない） -->
+          {#if onRelationView && (item.diagramAvailable || item.diagramArrows || item.relation?.view)}
+            {@const square = item.diagramAvailable || (!item.diagramArrows && !!item.relation?.view)}
+            {@const image = item.diagramArrows === 3}
+            <!-- 有限集合の関係の見せ方（文書 13 の FN1〜FN3・D12）。説明は選び方で変えない（押しても下の行が動かない。行の種類だけで決まる） -->
             <div class="complex-mode">
               <span class="label">見せ方</span>
               <select
@@ -3891,20 +3893,34 @@
                 aria-label="有限集合の関係の見せ方"
                 onchange={(e) => {
                   const v = e.currentTarget.value
-                  onRelationView(v === 'digraph' || v === 'closure' || v === 'hasse' ? v : undefined)
+                  onRelationView(v === 'digraph' || v === 'closure' || v === 'hasse' || v === 'arrows' ? v : undefined)
                 }}
               >
-                <option value="dots">格子の点</option>
-                <option value="digraph">有向グラフ</option>
-                <option value="closure">有向グラフ＋推移閉包</option>
-                <option value="hasse">ハッセ図</option>
+                <option value="dots">{image ? '数直線の点' : '格子の点'}</option>
+                {#if square || (item.relation?.view && item.relation.view !== 'arrows')}
+                  <option value="digraph">有向グラフ</option>
+                  <option value="closure">有向グラフ＋推移閉包</option>
+                  <option value="hasse">ハッセ図</option>
+                {/if}
+                {#if item.diagramArrows || item.relation?.view === 'arrows'}
+                  <option value="arrows">矢印図</option>
+                {/if}
               </select>
             </div>
             <p class="hint">
-              台が有限集合 A × A の関係を、格子の点 (a, b) か、要素を円の上に並べて a R b なら a から b へ矢印を引いた図（自分への矢印は小さな輪）で描きます。
-              円は選んだときの表示範囲の中央に並べ、拡大しても文字の大きさは同じです。有向グラフは 24 個まで。✗ の語を押すと、反例の組を矢印の上の丸で示します。
-              推移閉包は、矢印をたどって行ける組のうち足りない矢印を破線で足します。ハッセ図は半順序（反射・反対称・推移）だけで、a &lt; b の間に入る要素が無い組だけを下から上への線で結び、
-              極小元を一番下の段に並べます（128 個まで）
+              {#if image}
+                像 f[A₀]・逆像 f⁻¹[B₀] を、数直線の点か、f の矢印図（左の列に A、右の列に B）の上で描きます。矢印図では部分集合と像の点を塗った丸にし、
+                それぞれの列の中で続けて並べて角の丸い枠で囲みます。列は選んだときの表示範囲の中央に並べ、拡大しても文字の大きさは同じです（1 列 128 個まで）
+              {:else if square}
+                台が有限集合 A × A の関係を、格子の点 (a, b) か、要素を円の上に並べて a R b なら a から b へ矢印を引いた図（自分への矢印は小さな輪）で描きます。
+                円は選んだときの表示範囲の中央に並べ、拡大しても文字の大きさは同じです。有向グラフは 24 個まで。✗ の語を押すと、反例の組を矢印の上の丸で示します。
+                推移閉包は、矢印をたどって行ける組のうち足りない矢印を破線で足します。ハッセ図は半順序（反射・反対称・推移）だけで、a &lt; b の間に入る要素が無い組だけを下から上への線で結び、
+                極小元を一番下の段に並べます（128 個まで）。矢印図は A を左の列と右の列に並べ、矢印の出ない・来ない点を灰色、2 本以上の点を赤にします
+              {:else}
+                台が有限集合 A × B の関係を、格子の点 (a, b) か、A を左の列・B を右の列に並べて a R b なら a から b へ矢印を引いた矢印図で描きます。
+                矢印の出ない左の点・来ない右の点を灰色、2 本以上の点を赤にします（写像か・単射・全射の色と同じ意味）。逆関係 R⁻¹ は矢印を右から左へ、
+                合成 S ∘ R は 3 列に並べます。列は選んだときの表示範囲の中央に並べ、拡大しても文字の大きさは同じです（1 列 128 個まで）
+              {/if}
             </p>
           {/if}
           {#if onRelationCounts && flatView && (item.relationCountsAvailable || item.relation?.counts)}

@@ -44,6 +44,10 @@ pub struct Shown {
     pub labels: Vec<f64>,
     /// 札の文字（改行区切り。`labels` の 4 つずつと同じ順）
     pub label_texts: String,
+    /// 矢印図（文書 13 の FN3）にできる行か: 0 できない・1 関係・2 合成（3 列）・3 像・逆像（[`crate::diagram::Drawn::arrows`]）
+    pub diagram_arrows: u8,
+    /// 図の点の色分け（FN3。2D 表示だけ）: 色の付いた点ごとに [横, 縦, 色分け]（1 灰色・2 赤・3 塗った丸。座標は基準点を引かない値）
+    pub diagram_nodes: Vec<f64>,
     /// 「写像か」の色分け（RL8。[`super::fibres::show`]）
     pub counts: super::fibres::Counted,
     /// 凸性（文書 13 の PO1。[`crate::relation::order::convex::show`]）

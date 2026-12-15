@@ -588,7 +588,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       if (req.convex) convex_style(req.convex.on, req.convex.witness, new Float64Array(req.convex.view))
       // 関係の判定（文書 13 の RL7。この plot の 1 回だけ効く。集合・⇔ の行だけ）
       if (req.relation) relation_style(req.relation.judge, req.relation.witness, new Float64Array(req.relation.view))
-      // 有限集合の関係の見せ方（文書 13 の FN1。この plot の 1 回だけ効く）: 0 格子の点・1 有向グラフ。円を並べる枠は ⚙ で選んだときの範囲
+      // 有限集合の関係の見せ方（文書 13 の FN1〜FN3。この plot の 1 回だけ効く）: 0 格子の点・1 有向グラフ・2 ハッセ図・3 推移閉包・4 矢印図。
+      // 並べる枠は ⚙ で選んだときの範囲（後ろに、そのときの画面の画素の大きさ）
       if (req.relation) diagram_style(req.relation.shape ?? 0, new Float64Array(req.relation.frame ?? req.relation.view))
       // 「写像か」の色分け（文書 13 の RL8。この plot の 1 回だけ効く。relation と一緒に）
       if (req.relation && req.relationCounts) relation_counts(req.relationCounts.mode, req.relationCounts.px[0], req.relationCounts.px[1])
@@ -959,6 +960,9 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     if (rejected && relation[RELATION_REUSED] === 0) console.warn(`関係の判定: 照らし合わせで取り消した ✓\n${rejected}`)
     // 有向グラフ（文書 13 の FN1）: ⚙「見せ方」を出すか、図の中の札（[横, 縦, 外向きの横, 外向きの縦] × 札の数と文字）
     const diagramAvailable = r.diagram_available
+    // 矢印図（文書 13 の FN3）: ⚙「見せ方」に矢印図を出すか（0 できない・1 関係・2 合成・3 像・逆像）、点の色分け [横, 縦, 色分け] × 点の数
+    const diagramArrows = r.diagram_arrows
+    const diagramNodes = Array.from(r.diagram_nodes())
     const labels = Array.from(r.labels())
     const labelTexts = labels.length > 0 ? r.label_texts().split('\n') : []
     const relationCounts = Array.from(r.relation_counts())
@@ -1208,6 +1212,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(relation.length > 0 ? { relation } : {}),
       ...(relationAvailable ? { relationAvailable } : {}),
       ...(diagramAvailable ? { diagramAvailable } : {}),
+      ...(diagramArrows > 0 ? { diagramArrows } : {}),
+      ...(diagramNodes.length > 0 ? { diagramNodes } : {}),
       ...(labels.length > 0 ? { labels, labelTexts } : {}),
       ...(relationCounts.length > 0 ? { relationCounts } : {}),
       ...(relationCountsAvailable ? { relationCountsAvailable } : {}),

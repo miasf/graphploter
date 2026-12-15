@@ -2514,6 +2514,10 @@ fn compile_formula(formula: &crate::parser::Formula, params: &Params, space: &Sp
     use crate::logic::Op;
     use crate::parser::Formula;
     let lookup = crate::expand::set_def;
+    // 台が有限集合の関係の逆関係・合成・像・逆像（文書 13 の FN3）: 全部の組を調べて、格子の点・数直線の点か ⚙「見せ方」の矢印図
+    if let Some(plot) = crate::diagram::arrows::derived_plot(formula, params) {
+        return Ok(plot);
+    }
     // ⋃・⋂ の各項にも、通常の集合と同じ次元の扱いを適用する。
     let formula = crate::expand::expand_big(formula, params)?;
     // 行に書いた逆関係・合成・像・逆像（文書 13 の RL4）: 写像の像は像集合、ほかは標準の点の {点 ∣ 条件}

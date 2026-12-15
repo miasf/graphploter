@@ -209,10 +209,10 @@ export type MultiplicityOptions = { mode?: 'on' | 'off'; signed?: boolean }
  */
 export type RelationOptions = { judge?: 'on' | 'off'; witness?: number; counts?: RelationCounts; view?: RelationView }
 /**
- * 有限集合の関係の見せ方（文書 13 の FN1・FN2）。無ければ格子の点。'digraph' 有向グラフ、'closure' 有向グラフに推移閉包を破線で足す、
- * 'hasse' ハッセ図（半順序だけ）。保存する
+ * 有限集合の関係の見せ方（文書 13 の FN1〜FN3）。無ければ格子の点（像・逆像の行は数直線の点）。'digraph' 有向グラフ、'closure' 有向グラフに推移閉包を破線で足す、
+ * 'hasse' ハッセ図（半順序だけ）、'arrows' 矢印図（台 A × B の左右を列に並べる。FN3）。保存する
  */
-export type RelationView = 'digraph' | 'closure' | 'hasse'
+export type RelationView = 'digraph' | 'closure' | 'hasse' | 'arrows'
 /**
  * 「写像か」の色分け（文書 13 の RL8・D7）。無ければ自動（矢印・台つきの定義で、y が 0 個か 2 個以上の x があるときだけ）、
  * 'x' は x ごと（縦線）、'y' は y ごと（横線。単射・全射）、'off' は出さない。保存する
@@ -747,7 +747,11 @@ export interface PlotItem extends PlotStyle {
   relationView?: number[]
   /** 有向グラフ（文書 13 の FN1）にできる行か（⚙「見せ方」を出す。保存しない） */
   diagramAvailable?: boolean
-  /** 有向グラフの円を並べる枠 [x0, x1, y0, y1]（見せ方を選んだときの表示範囲。拡大・移動で並べ直さない。保存しない） */
+  /** 矢印図（文書 13 の FN3）にできる行か: 0 できない・1 関係・2 合成（3 列）・3 像・逆像（⚙「見せ方」を出す。保存しない） */
+  diagramArrows?: number
+  /**
+   * 有向グラフの円・矢印図の列を並べる枠 [x0, x1, y0, y1, 画面の横の画素, 縦の画素]（見せ方を選んだときの表示範囲。拡大・移動で並べ直さない。保存しない）
+   */
   relationFrame?: number[]
   /** 最後の「写像か」の色分け（文書 13 の RL8。MeshData.relationCounts。[[`fibreText`]] で文にする。保存しない） */
   relationCountsResult?: number[]
@@ -1323,6 +1327,10 @@ export interface MeshData {
   relationAvailable?: boolean
   /** 有向グラフ（文書 13 の FN1）にできる行か（依頼の relation のときだけ） */
   diagramAvailable?: boolean
+  /** 矢印図（文書 13 の FN3）にできる行か（0 できない・1 関係・2 合成・3 像・逆像） */
+  diagramArrows?: number
+  /** 図の点の色分け（FN3。2D の矢印図だけ）: 点ごとに [横, 縦, 色分け]（1 灰色・2 赤・3 塗った丸。基準点を引かない座標） */
+  diagramNodes?: number[]
   /** 図の中の札（FN1。2D の有向グラフだけ）: 札ごとに [横, 縦, 外向きの横, 外向きの縦]（基準点を引かない座標）と、その文字 */
   labels?: number[]
   labelTexts?: string[]

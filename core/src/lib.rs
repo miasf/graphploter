@@ -1145,6 +1145,17 @@ impl MeshResult {
     pub fn diagram_available(&self) -> bool {
         self.relation.diagram_available
     }
+    /// 矢印図（文書 13 の FN3）にできる行か（[`diagram_style`] を呼んだときだけ。⚙「見せ方」に矢印図を出すか）:
+    /// 0 できない・1 関係（2 列）・2 合成 S ∘ R（3 列）・3 像・逆像（既定の見せ方は数直線の点）
+    #[wasm_bindgen(getter)]
+    pub fn diagram_arrows(&self) -> u32 {
+        self.relation.diagram_arrows as u32
+    }
+    /// 図の点の色分け（FN3。2D 表示の矢印図だけ）: 色の付いた点ごとに [横, 縦, 色分け]（1 灰色（矢印が出ない・来ない）・2 赤（2 本以上）・
+    /// 3 塗った丸（像・逆像の部分集合と像））。座標は基準点を引かない値。無ければ空
+    pub fn diagram_nodes(&self) -> Vec<f64> {
+        self.relation.diagram_nodes.clone()
+    }
     /// 図の中の札（FN1。2D 表示の有向グラフだけ）: 札ごとに [横, 縦, 外向きの横, 外向きの縦]（座標は基準点を引かない値）。無ければ空
     pub fn labels(&self) -> Vec<f64> {
         self.relation.labels.clone()
@@ -2846,9 +2857,11 @@ fn plot_body(
     }
     // 方向微分の学習表示（文書 2 の W2）: 切り口の曲線の半径は表示範囲の横の幅の 1/4。この compile の間だけ効く
     directional::set_lesson((flags & FLAG_DIRECTIONAL != 0).then(|| (domain[1] - domain[0]) / 4.0));
-    diagram::set_request(diagram_spec);
+    diagram::set_request(diagram_spec.map(|s| s.0));
+    diagram::set_pixels(diagram_spec.and_then(|s| s.1));
     let compiled = equation::compile_with(source, &consts, &space);
     diagram::set_request(None);
+    diagram::set_pixels(None);
     let drawn = diagram::take_drawn();
     directional::set_lesson(None);
     let plot = compiled.map_err(|e| JsError::new(&e))?;
@@ -3564,9 +3577,12 @@ fn plot_body(
     };
     // 有向グラフ（文書 13 の FN1）: ⚙「見せ方」を出すか、図の中の札（2D 表示だけ）
     relation.diagram_available = drawn.as_ref().is_some_and(|d| d.available);
+    // 矢印図（文書 13 の FN3）にできる行か・点の色分け（2D 表示だけ）
+    relation.diagram_arrows = drawn.as_ref().map_or(0, |d| d.arrows);
     if let Some(d) = shown_diagram.filter(|_| flat) {
         relation.labels = d.label_anchors();
         relation.label_texts = d.labels.join("\n");
+        relation.diagram_nodes = d.node_marks();
     }
     marks.append(&mut relation.marks);
     holes.append(&mut relation.holes);
@@ -4145,16 +4161,18 @@ pub fn relation_style(judge: u32, witness: i32, view: &[f64]) {
 
 thread_local! {
     /// 次の [`plot`] の、有限集合の関係の図の頼み（[`diagram_style`]）
-    static DIAGRAM_STYLE: std::cell::Cell<Option<diagram::Request>> = const { std::cell::Cell::new(None) };
+    static DIAGRAM_STYLE: std::cell::Cell<Option<(diagram::Request, Option<[f64; 2]>)>> = const { std::cell::Cell::new(None) };
 }
 
-/// 次の [`plot`] だけに効く、有限集合の関係の見せ方（文書 13 の FN1。⚙「見せ方」）。`view` は 0 格子の点（既定）・1 有向グラフ・2 ハッセ図・3 有向グラフ＋推移閉包（FN2。`diagram::DOTS` ほか）、
-/// `frame` は要素を並べる円の枠 [横の最小, 最大, 縦の最小, 最大]（画面が見せ方を選んだときの表示範囲を覚えて渡す。拡大・移動で並べ直さない）。
-/// 有向グラフにできる行かは [`MeshResult::diagram_available`]、札は [`MeshResult::labels`]・[`MeshResult::label_texts`]
+/// 次の [`plot`] だけに効く、有限集合の関係の見せ方（文書 13 の FN1。⚙「見せ方」）。`view` は 0 格子の点（既定）・1 有向グラフ・2 ハッセ図・3 有向グラフ＋推移閉包（FN2）・
+/// 4 矢印図（FN3。`diagram::DOTS` ほか）、`frame` は要素を並べる枠 [横の最小, 最大, 縦の最小, 最大]（画面が見せ方を選んだときの表示範囲を覚えて渡す。
+/// 拡大・移動で並べ直さない）。6 個なら後ろの 2 つはその枠の画面の画素の大きさ [横, 縦]（矢印図の枠が札を囲む寸法に使う）。
+/// 有向グラフにできる行かは [`MeshResult::diagram_available`]、矢印図は [`MeshResult::diagram_arrows`]、札は [`MeshResult::labels`]・[`MeshResult::label_texts`]
 #[wasm_bindgen]
 pub fn diagram_style(view: u32, frame: &[f64]) {
-    let frame = <[f64; 4]>::try_from(frame).unwrap_or([f64::NAN; 4]);
-    DIAGRAM_STYLE.with(|s| s.set(Some(diagram::Request { view, frame })));
+    let px = (frame.len() == 6).then(|| [frame[4], frame[5]]);
+    let frame = <[f64; 4]>::try_from(frame.get(..4).unwrap_or(&[])).unwrap_or([f64::NAN; 4]);
+    DIAGRAM_STYLE.with(|s| s.set(Some((diagram::Request { view, frame }, px))));
 }
 
 /// 次の [`plot`] だけに効く、同値類の行 `[a]_R`（文書 13 の QT0）の頼み。`paint` なら、核の形 u(x) = u(y)・u(x) − u(y) ∈ ℤ の関係の類を
