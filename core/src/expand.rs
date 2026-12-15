@@ -1532,6 +1532,25 @@ pub(crate) fn mark_numeric() {
     NUMERIC.with(|n| n.set(true));
 }
 
+/// 式の説明の注記と近似・数値の印（[`notes`]・[`approximate`]・[`numeric_used`]）を取っておき、空にする。
+/// 戻すのは [`end_watch`]（文書 13 の RL5: 関係の判定が、原子の式ごとに近似を使ったかを見る。行の説明は変えない）
+pub(crate) fn begin_watch() -> (Vec<String>, bool, bool) {
+    let saved = (notes(), approximate(), numeric_used());
+    NOTES.with(|n| n.borrow_mut().clear());
+    APPROX.with(|a| *a.borrow_mut() = false);
+    NUMERIC.with(|n| n.set(false));
+    saved
+}
+
+/// [`begin_watch`] の後に、注記か近似・数値の印が付いたかを返し、取っておいたものに戻す
+pub(crate) fn end_watch(saved: (Vec<String>, bool, bool)) -> bool {
+    let touched = !notes().is_empty() || approximate() || numeric_used();
+    NOTES.with(|n| *n.borrow_mut() = saved.0);
+    APPROX.with(|a| *a.borrow_mut() = saved.1);
+    NUMERIC.with(|n| n.set(saved.2));
+    touched
+}
+
 /// 点での方向微分の確かめの結果（[`install`] の後。文書 2 の W1）
 pub fn directional_report() -> Option<crate::directional::DirReport> {
     DIRECTIONAL.with(|d| d.borrow().clone())

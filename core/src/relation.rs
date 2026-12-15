@@ -10,6 +10,9 @@
 use crate::expand::{relation_line, set_def};
 use crate::parser::{Expr, Formula, SetE};
 
+/// 判定の核（3 値の所属・ファイバー・反例の探し方。RL5）
+pub mod judge;
+
 /// 関係の片側（左の変数と定義域、右の変数と終域）
 #[derive(Debug, Clone, PartialEq)]
 pub struct Side {
