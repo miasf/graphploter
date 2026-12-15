@@ -344,11 +344,11 @@ fn branch_by_codomain() {
     // 終域の無い h は、y が 2 つ以上
     let e = value_of("h(4)", "h= ⦃(x,y)∣x=y^(2)⦄").unwrap_err();
     assert!(e.contains("y が 2 つ以上あります"), "{e}");
-    // 解けない・不等式・等式が 2 本: 写像として使えない
-    let e = value_of("s(1)", "s= ⦃(x,y)∣y^(5)+y=x⦄").unwrap_err();
-    assert!(e.contains("s は写像として使えません（y = … の形に解けません）"), "{e}");
+    // 式で解けない等式 1 本は、数で解く（RL9。y⁵ + y = 1 の y ≈ 0.7549）。不等式・等式が 2 本は写像として使えない
+    let y = value_of("s(1)", "s= ⦃(x,y)∣y^(5)+y=x⦄").unwrap()[0];
+    assert!((y.powi(5) + y - 1.0).abs() < 1e-12, "{y}");
     let e = value_of("s(1)", "s= ⦃(x,y)∣y<x⦄").unwrap_err();
-    assert!(e.contains("写像として使えません"), "{e}");
+    assert!(e.contains("s は写像として使えません（y = … の形に解けません）"), "{e}");
     // 点が 1 つの集合は今の誤り
     let e = value_of("S(1)", "S= ⦃x∣x>0⦄").unwrap_err();
     assert!(e.contains("集合 S は式の中では使えません"), "{e}");

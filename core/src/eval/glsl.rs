@@ -175,6 +175,9 @@ impl Program {
     }
 }
 
+/// 式で解けない写像の値を含む式を GPU に移さない理由
+pub(crate) const ROOT_ON_GPU: &str = "式で解けない写像の値は GPU の描き方では使えません";
+
 /// GLSL にする命令の数の上限。これより大きい式（積分を展開した式など）は、シェーダーのコンパイルが重すぎる（計画 12.6 の 4）
 pub const MAX_GLSL_OPS: usize = 2000;
 
@@ -191,6 +194,10 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
     // 範囲で動かす文字についての最小（範囲で重ねる・∃・∀）も、点ごとに中身を何十回も計算するので GPU にしない
     if code.ops.iter().any(|op| matches!(op, Op::Sweep(..))) {
         return Err("範囲で動かした最小・最大は GPU の描き方では使えません".into());
+    }
+    // 式で解けない写像の値（文書 13 の RL9）も、点ごとに根を探すので GPU にしない
+    if code.ops.iter().any(|op| matches!(op, Op::Root(..))) {
+        return Err(ROOT_ON_GPU.into());
     }
     if !code.real {
         // 使えない関数の名前を出す
@@ -299,7 +306,7 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 format!("gf_surd(v{a}, {})", root_exp(*b))
             }
             Op::Call2(_, a, b) => format!("v{a} - v{b} * floor(v{a} / v{b})"),
-            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) => unreachable!(),
+            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => unreachable!(),
         };
         let _ = writeln!(val, "  float v{i} = {e};");
     }
@@ -351,7 +358,7 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 need("gd_mod");
                 format!("gd_mod(d{a}, d{b})")
             }
-            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) => unreachable!(),
+            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => unreachable!(),
         };
         let _ = writeln!(dual, "  vec4 d{i} = {e};");
     }
@@ -412,7 +419,7 @@ fn to_glsl_used(code: &Code, nvars: usize, opts: &GlslOptions) -> Result<(GlslCo
                 need(snip_name("gi_", *f));
                 format!("gi_{}(r{a}, r{b})", fn_key(*f))
             }
-            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) => unreachable!(),
+            Op::CallN(..) | Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => unreachable!(),
         };
         let _ = writeln!(inter, "  Div r{i} = {e};");
     }

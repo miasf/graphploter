@@ -19,6 +19,8 @@ pub mod finite;
 pub use finite::enumerate;
 /// 同値類 [a]_R と類ごとの塗り分け（文書 13 の QT0）
 pub mod class;
+/// 式で解けない写像の値 f(x) を数で解く（文書 13 の RL9）
+pub mod implicit;
 
 /// 関係の片側（左の変数と定義域、右の変数と終域）
 #[derive(Debug, Clone, PartialEq)]

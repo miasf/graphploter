@@ -2039,7 +2039,7 @@ impl<'a> Expander<'a> {
         };
         self.enter(name)?;
         let params = self.params;
-        let solved = crate::relation::function_of(&r, params, &mut |e| self.scalar(e));
+        let solved = crate::relation::implicit::function_or_root(&r, params, &mut |e| self.scalar(e));
         self.stack.pop();
         let (body, note) = match solved {
             Ok(Some(found)) => found,
@@ -2284,6 +2284,8 @@ impl<'a> Expander<'a> {
             Expr::Binder { op, .. } if op == crate::pointwise::OP || op == crate::pointwise::OP_MULTI => Val::S(e.clone()),
             // ∃・∀ を消した範囲の最小の節（crate::sweep::OP。中身は展開済み）も、そのまま（文書 13 の RL3）
             Expr::Binder { op, .. } if op == crate::sweep::OP => Val::S(e.clone()),
+            // 式で解けない写像の値の節（文書 13 の RL9。中身は展開済み）も、そのまま
+            Expr::Binder { op, .. } if op == crate::relation::implicit::OP => Val::S(e.clone()),
             Expr::Binder { op, var, args, body } if matches!(op.as_str(), "max" | "min" | "sup" | "inf") => {
                 Val::S(self.extremum(matches!(op.as_str(), "max" | "sup"), var, args, body)?)
             }

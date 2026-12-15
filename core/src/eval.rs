@@ -58,6 +58,9 @@ enum Op {
     /// 範囲で動かす文字についての最小（[`crate::sweep::SweepMin`]）。引数は使う座標の値。値は実数（値の無い点は NaN）。
     /// 区間演算（飾り付きも）は [`crate::sweep::SweepMin::interval`]。GLSL は扱わない
     Sweep(Arc<crate::sweep::SweepMin>, Vec<usize>),
+    /// 式で解けない写像の値（文書 13 の RL9。[`crate::relation::implicit::ImplicitRoot`]）: g(座標, y) = 0 の y。引数は使う座標の値。
+    /// 値は実数（根がちょうど 1 つでなければ NaN）。区間演算・GLSL・段差の枝は扱わない（この命令を含む式は `real` が偽）
+    Root(Arc<crate::relation::implicit::ImplicitRoot>, Vec<usize>),
 }
 
 /// 命令を外から読む形（[`Program::view`]。引数は何番目の命令の結果か）
@@ -86,6 +89,8 @@ enum OpKey {
     Limit(usize, Vec<usize>),
     /// 範囲で動かす文字についての最小も、命令の実体と引数で見分ける
     Sweep(usize, Vec<usize>),
+    /// 式で解けない写像の値も、命令の実体と引数で見分ける
+    Root(usize, Vec<usize>),
 }
 
 /// パラメータ（スライダーで値を決める文字）の名前と値
@@ -129,6 +134,10 @@ impl Builder {
                 let vals: Option<Vec<f64>> = args.iter().map(|&a| self.const_of(a).map(|c| if c.im == 0.0 { c.re } else { f64::NAN })).collect();
                 vals.map(|v| C::new(m.eval_one(&v), 0.0))
             }
+            Op::Root(m, args) => {
+                let vals: Option<Vec<f64>> = args.iter().map(|&a| self.const_of(a).map(|c| if c.im == 0.0 { c.re } else { f64::NAN })).collect();
+                vals.map(|v| C::new(m.eval_one(&v), 0.0))
+            }
             _ => None,
         };
         let op = match folded {
@@ -146,6 +155,7 @@ impl Builder {
             Op::CallN(f, args) => OpKey::CallN(*f, args.clone()),
             Op::Limit(l, args) => OpKey::Limit(Arc::as_ptr(l) as usize, args.clone()),
             Op::Sweep(m, args) => OpKey::Sweep(Arc::as_ptr(m) as usize, args.clone()),
+            Op::Root(m, args) => OpKey::Root(Arc::as_ptr(m) as usize, args.clone()),
         };
         if let Some(&k) = self.seen.get(&key) {
             return k;
@@ -177,6 +187,7 @@ impl Builder {
                 Op::CallN(f, args) => Op::CallN(*f, args.iter().map(|&a| at[a]).collect()),
                 Op::Limit(l, args) => Op::Limit(l.clone(), args.iter().map(|&a| at[a]).collect()),
                 Op::Sweep(m, args) => Op::Sweep(m.clone(), args.iter().map(|&a| at[a]).collect()),
+                Op::Root(m, args) => Op::Root(m.clone(), args.iter().map(|&a| at[a]).collect()),
             };
             at.push(self.push(new));
         }
@@ -239,14 +250,14 @@ fn op_real(op: &Op) -> bool {
         Op::Call1(f, _) => real_fn1(*f),
         Op::Call2(f, _, _) => real_fn2(*f),
         Op::CallN(f, _) => *f == Func::Piece,
-        Op::Limit(..) => false,
+        Op::Limit(..) | Op::Root(..) => false,
         Op::Sweep(..) => true,
     }
 }
 
 /// 実数だけの計算（[`Code::chunk_real`]）で試せる命令か（[`op_real`] に、点ごとの極限を足したもの。値は実数か NaN）
 fn op_try_real(op: &Op) -> bool {
-    op_real(op) || matches!(op, Op::Limit(..))
+    op_real(op) || matches!(op, Op::Limit(..) | Op::Root(..))
 }
 
 /// 実数だけの計算（[`Code::chunk_real`]）で扱える1引数の関数か
@@ -324,7 +335,7 @@ impl Code {
                     used[*a] = true;
                     used[*b] = true;
                 }
-                Op::CallN(_, args) | Op::Limit(_, args) | Op::Sweep(_, args) => args.iter().for_each(|&a| used[a] = true),
+                Op::CallN(_, args) | Op::Limit(_, args) | Op::Sweep(_, args) | Op::Root(_, args) => args.iter().for_each(|&a| used[a] = true),
             }
         }
         let mut at = vec![usize::MAX; ops.len()];
@@ -342,6 +353,7 @@ impl Code {
                 Op::CallN(f, args) => Op::CallN(f, args.iter().map(|&a| at[a]).collect()),
                 Op::Limit(l, args) => Op::Limit(l, args.iter().map(|&a| at[a]).collect()),
                 Op::Sweep(m, args) => Op::Sweep(m, args.iter().map(|&a| at[a]).collect()),
+                Op::Root(m, args) => Op::Root(m, args.iter().map(|&a| at[a]).collect()),
                 leaf => leaf,
             });
         }
@@ -537,6 +549,8 @@ impl Code {
                         *d = C::new(v, 0.0);
                     }
                 }
+                // 式で解けない写像の値: 座標が実数でない点は NaN（同じ塊を実数で計算した後なら、覚えた結果を読むだけ）
+                Op::Root(m, args) => root_complex(m, args, done, w, len, dst),
             }
         }
     }
@@ -615,7 +629,7 @@ impl Code {
                     _ => return None,
                 },
                 Op::Sweep(m, args) => m.interval(&args.iter().map(|&a| r(a)).collect::<Vec<_>>())?,
-                Op::CallN(..) | Op::Limit(..) => return None,
+                Op::CallN(..) | Op::Limit(..) | Op::Root(..) => return None,
             };
             regs.push(v);
         }
@@ -632,7 +646,7 @@ impl Code {
                 Op::Const(_) | Op::Var(_) => Vec::new(),
                 Op::Neg(a) | Op::Call1(_, a) => vec![*a],
                 Op::Bin(_, a, b) | Op::Call2(_, a, b) => vec![*a, *b],
-                Op::CallN(_, a) | Op::Limit(_, a) | Op::Sweep(_, a) => a.clone(),
+                Op::CallN(_, a) | Op::Limit(_, a) | Op::Sweep(_, a) | Op::Root(_, a) => a.clone(),
             };
             // 引数のどれかが空なら空。結果の飾りは、引数の飾りの弱い方以下
             if args.iter().any(|&k| regs[k].is_empty()) {
@@ -785,7 +799,7 @@ impl Code {
                     _ => D::entire(Dec::Trv),
                 },
                 // 場合分け・点ごとの極限など: 値の範囲は言えない
-                Op::CallN(..) | Op::Limit(..) => D::entire(Dec::Trv),
+                Op::CallN(..) | Op::Limit(..) | Op::Root(..) => D::entire(Dec::Trv),
             };
             regs.push(v.weaken(inherit));
         }
@@ -971,6 +985,7 @@ impl Code {
                     let cols: Vec<&[f64]> = args.iter().map(|&a| arg(a)).collect();
                     m.eval(&cols, dst);
                 }
+                Op::Root(m, args) => root_real(m, args, done, w, len, dst),
             }
             // 有限でない値（0 での割り算・桁あふれなど）が1つでもあれば、v·0 の和が NaN になる。
             // 和を 8 本に分けて足す（1 本だと、足し算が前の足し算の結果を待つ鎖になり、命令ごとにこの確かめが
@@ -980,6 +995,31 @@ impl Code {
             }
         }
         true
+    }
+}
+
+/// 式で解けない写像の値の命令（[`Op::Root`]）を実数の CHUNK で計算する。めったに使わない命令なので、CHUNK の計算の外に置く
+/// （中に埋め込むと、この命令を使わない式の CHUNK の計算の並びが変わって遅くなることがある）
+#[cold]
+#[inline(never)]
+fn root_real(m: &crate::relation::implicit::ImplicitRoot, args: &[usize], done: &[f64], w: usize, len: usize, dst: &mut [f64]) {
+    let cols: Vec<&[f64]> = args.iter().map(|&a| &done[a * w..a * w + len]).collect();
+    m.eval(&cols, dst);
+}
+
+/// [`root_real`] の複素数の CHUNK の版（座標が実数でない点は NaN）
+#[cold]
+#[inline(never)]
+fn root_complex(m: &crate::relation::implicit::ImplicitRoot, args: &[usize], done: &[C], w: usize, len: usize, dst: &mut [C]) {
+    let cols: Vec<Vec<f64>> = args
+        .iter()
+        .map(|&a| done[a * w..a * w + len].iter().map(|z| if z.im == 0.0 { z.re } else { f64::NAN }).collect())
+        .collect();
+    let refs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+    let mut vals = vec![0.0; len];
+    m.eval(&refs, &mut vals);
+    for (d, v) in dst.iter_mut().zip(vals) {
+        *d = C::new(v, 0.0);
     }
 }
 
@@ -1020,6 +1060,8 @@ struct Compiler<'a> {
     /// 式が虚数単位 i を使う（複素数の式）。n 乗根 `surd` を主値の累乗 x^(1/n) にする（#165。写像 z ↦ f(z) の z = x + iy のように、
     /// 解析の後で i が入った式の分。i を書いた行は、解析の段で置き換えてある）
     principal_roots: bool,
+    /// コンパイルした、式で解けない写像の値の節と命令の番号（文書 13 の RL9。陰関数の微分 −g_x/g_y で同じ節が何度も出るので、1 回だけ解く）
+    roots: Vec<(Expr, usize)>,
 }
 
 impl Program {
@@ -1030,7 +1072,7 @@ impl Program {
 
     /// パラメータ付きでコンパイルする。`params` にある文字は、その値の定数として扱う。
     pub fn compile_with(expr: &Expr, vars: &[&str], params: &Params) -> Result<Program, String> {
-        let mut c = Compiler { b: Builder::default(), vars, params, used_params: Vec::new(), principal_roots: crate::parser::uses_i(expr) };
+        let mut c = Compiler { b: Builder::default(), vars, params, used_params: Vec::new(), principal_roots: crate::parser::uses_i(expr), roots: Vec::new() };
         let root = c.emit(expr)?;
         Ok(Program {
             code: Code::new(c.b, vec![root]),
@@ -1122,7 +1164,7 @@ impl Program {
                 Op::Call1(f, a) => OpView::Call(*f, vec![*a]),
                 Op::Call2(f, a, b) => OpView::Call(*f, vec![*a, *b]),
                 Op::CallN(f, args) => OpView::Call(*f, args.clone()),
-                Op::Limit(..) | Op::Sweep(..) => OpView::Other,
+                Op::Limit(..) | Op::Sweep(..) | Op::Root(..) => OpView::Other,
             })
             .collect();
         (ops, self.code.outs[0])
@@ -1308,6 +1350,7 @@ impl Program {
                     Op::CallN(f, args) => Op::CallN(*f, args.iter().map(|&a| at[a]).collect()),
                     Op::Limit(l, args) => Op::Limit(l.clone(), args.iter().map(|&a| at[a]).collect()),
                     Op::Sweep(m, args) => Op::Sweep(m.clone(), args.iter().map(|&a| at[a]).collect()),
+                    Op::Root(m, args) => Op::Root(m.clone(), args.iter().map(|&a| at[a]).collect()),
                 }
             };
             at.push(b.push(new));
@@ -1537,6 +1580,34 @@ impl Compiler<'_> {
         Ok(self.b.push(Op::Sweep(Arc::new(op), ids)))
     }
 
+    /// 式で解けない写像の値の節（[`crate::relation::implicit::OP`]。`[y の下の端, 上の端]`）: 中身 g を、使う座標と束縛する y の式に
+    /// コンパイルして、1 つの命令にする。同じ節は同じ命令にする
+    fn implicit_root(&mut self, e: &Expr, var: &str, args: &[Expr], body: &Expr) -> Result<usize, String> {
+        if let Some(&(_, k)) = self.roots.iter().find(|(x, _)| x == e) {
+            return Ok(k);
+        }
+        let [Expr::Num(lo), Expr::Num(hi)] = args else {
+            return Err("内部エラー: 式で解けない写像の値の形".into());
+        };
+        let mut names = Vec::new();
+        body.collect_vars(&mut names);
+        names.retain(|n| n != var);
+        for name in &names {
+            self.emit(&Expr::Var(name.clone()))?;
+        }
+        let coords: Vec<&str> = self.vars.iter().copied().filter(|v| names.iter().any(|n| n == v) && *v != var).collect();
+        let op = crate::relation::implicit::ImplicitRoot::compile(body, &coords, var, self.params, (*lo, *hi))?;
+        for name in op.used_params() {
+            if !self.used_params.contains(name) {
+                self.used_params.push(name.clone());
+            }
+        }
+        let ids: Vec<usize> = coords.iter().map(|c| self.emit(&Expr::Var((*c).to_string()))).collect::<Result<_, _>>()?;
+        let k = self.b.push(Op::Root(Arc::new(op), ids));
+        self.roots.push((e.clone(), k));
+        Ok(k)
+    }
+
     fn emit(&mut self, e: &Expr) -> Result<usize, String> {
         Ok(match e {
             Expr::Num(n) => self.b.push(Op::Const(C::new(*n, 0.0))),
@@ -1611,6 +1682,7 @@ impl Compiler<'_> {
             Expr::Binder { op, var, args, body } if op == crate::pointwise::OP => return self.pointwise(var, args, body),
             Expr::Binder { op, var, args, body } if op == crate::pointwise::OP_MULTI => return self.pointwise_multi(var, args, body),
             Expr::Binder { op, var, args, body } if op == crate::sweep::OP => return self.sweep(var, args, body),
+            Expr::Binder { op, var, args, body } if op == crate::relation::implicit::OP => return self.implicit_root(e, var, args, body),
             Expr::Tuple(_) => return Err("組 (a, b, c) は式の中では使えません".into()),
             Expr::List(_) => {
                 return Err("リスト [a, b] は、今は媒介変数表示 ( … ) の中でだけ使えます".into())

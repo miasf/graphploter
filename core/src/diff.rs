@@ -402,6 +402,11 @@ pub fn diff(e: &Expr, var: &str) -> Result<Expr, String> {
         }
         Expr::Tuple(items) => Expr::Tuple(items.iter().map(|a| diff(a, var)).collect::<Result<_, _>>()?),
         Expr::List(items) => Expr::List(items.iter().map(|a| diff(a, var)).collect::<Result<_, _>>()?),
+        // 式で解けない写像の値 y（g(…, y) = 0 の根。文書 13 の RL9）: 陰関数の微分 y' = −g_x / g_y（g の中の y はこの節）
+        Expr::Binder { op, var: y, body, .. } if op == crate::relation::implicit::OP => {
+            let put = |d: Expr| d.substitute(&|n: &str| (n == y).then(|| e.clone()));
+            neg(div(put(diff(body, var)?), put(diff(body, y)?)))
+        }
         _ => return Err("内部エラー: 展開されていない式は微分できません".into()),
     })
 }
