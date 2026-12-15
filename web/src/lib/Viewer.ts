@@ -35,7 +35,7 @@ import { mergeProbe, probeLayer, type ProbeResult, type ProbeTarget } from './gp
 import { rasterDefaults, rasterMaterial, rasterMesh, rasterTexture, setRasterOptions, type RasterInfo } from './rasterMaterial'
 import { flowStackMaterial, flowStackTexture, setFlowStackPos } from './flowStackMaterial'
 import { stackSample, type FlowStackData } from './flowStack'
-import { BLOB_FRAMES, RASTER_STREAK, RASTER_VALUE, SHEET_ORANGE, SHEET_WHITE, type RasterOptions } from './rasterColor'
+import { BLOB_FRAMES, RASTER_COUNT, RASTER_STREAK, RASTER_VALUE, SHEET_ORANGE, SHEET_WHITE, type RasterOptions } from './rasterColor'
 import { applyShownRotation, createRaycastMaterial, createRaycastUniforms, RAY_MOVING, RAY_STILL, raycastMesh, setRayAffine, type RaycastUniforms } from './raycastMaterial'
 import { COLORMAP_INDEX, colormapColor, valueT, logRange, createGridUniforms, createSurfaceMaterial, type GridUniforms } from './surfaceMaterial'
 import { levelStep, validRange } from './valueColor'
@@ -5609,6 +5609,8 @@ export class Viewer {
       opt = { ...cached }
     } else opt = rasterDefaults(info, valueStyle)
     if (info.kind === RASTER_STREAK && style?.field?.licMono) opt.mono = true
+    // 個数（文書 13 の MP0）: 向きを付けるかは ⚙（計算し直さない）
+    if (info.kind === RASTER_COUNT) opt.signed = !!style?.multiplicity?.signed
     setRasterOptions(mat, opt)
   }
 

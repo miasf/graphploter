@@ -4572,6 +4572,8 @@ impl<'a> Expander<'a> {
             Val::Fn { arity, body } if arity <= coords.len() => apply_body(&body, &coord_vars[..arity]),
             Val::Fn { .. } => return Err(fn_as_value_error(body)),
         };
+        // 重なりの注記（MP0）で、像の画素の中心で値を求める（点の成分を入れる前の、座標の式）
+        let g_coords = g.clone();
         let g = g.substitute(&|v: &str| coords[..dim.min(coords.len())].iter().position(|c| c == v).map(|i| comps[i].clone()));
         let dot = |u: &[Expr], v: &[Expr]| u.iter().zip(v).fold(Expr::Num(0.0), |s, (a, b)| add(s, mul(a.clone(), b.clone())));
         if vec_mode {
@@ -4614,14 +4616,140 @@ impl<'a> Expander<'a> {
                 mul(g, if sign { c } else { neg(c) })
             }
         };
+        let natural_area = matches!(measure, Measure::Natural) && !vec_mode && k == 2 && dim == 2;
         let mut args = vec![Expr::Tuple(params.iter().map(|p| Expr::Var(p.clone())).collect())];
-        args.extend(chains);
+        args.extend(chains.iter().cloned());
         args.push(integrand);
         let value = self.region_integral(&args)?;
+        // 平面の点を媒介変数 2 つで書いた ∬ f dA（#129。文書 13 の MP0・D8）: 値はパラメータの積分のまま（重なりを数える）。
+        // パラメータが像を 2 重以上に覆っていれば、注記に最大の重なりと、重なりを数えない値（画素で数える近似）を出す
+        if natural_area {
+            if let Some(note) = self.overlap_note(&params, &chains, &comps, &g_coords, &coords[..2]) {
+                add_note(&note);
+            }
+        }
         Ok(match orientation(rev, vec_mode, measure) {
             Some(true) => neg(value),
             _ => value,
         })
+    }
+
+    /// 媒介変数 2 つの平面の点の重なりの注記（文書 13 の MP0 の 5・D8）。媒介変数の範囲の箱（条件のうち、媒介変数と数・パラメータの式の
+    /// 不等式から決める）を 256 × 256 の格子の三角形に分け（重心が条件の外の三角形は捨てる）、写して、像の外接の箱の 1024 × 1024 画素で数える
+    /// （[`crate::multiplicity::count_triangles`]）。2 重以上の面積が像の面積の 0.5 % を超えたら、
+    /// 「パラメータが像を最大 n 重に覆っています · 重なりを数えない値 ≈ …」（Σ_{N ≥ 1} f(画素の中心) h²。3 桁）。
+    /// 範囲の箱が決まらない（端が別の媒介変数の式だけ）・式が計算できないときは何もしない（None）
+    fn overlap_note(&mut self, params: &[String], chains: &[Expr], comps: &[Expr], g: &Expr, coords: &[String]) -> Option<String> {
+        use crate::eval::Program;
+        use num_complex::Complex64 as C;
+        const GRID: usize = 256;
+        const PIX: usize = 1024;
+        let [p0, p1] = params else { return None };
+        let pairs = self.condition_pairs(params, chains).ok()?;
+        // 媒介変数ごとの範囲（数とパラメータの式の端の、いちばん狭いもの）
+        let mut bounds = [(f64::NEG_INFINITY, f64::INFINITY); 2];
+        for (l, _, r) in &pairs {
+            for (i, p) in [p0, p1].into_iter().enumerate() {
+                match (l, r) {
+                    (Expr::Var(v), r) if v == p => {
+                        if let Some(c) = self.constant_value(r).filter(|c| c.im == 0.0) {
+                            bounds[i].1 = bounds[i].1.min(c.re);
+                        }
+                    }
+                    (l, Expr::Var(v)) if v == p => {
+                        if let Some(c) = self.constant_value(l).filter(|c| c.im == 0.0) {
+                            bounds[i].0 = bounds[i].0.max(c.re);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if bounds.iter().any(|(lo, hi)| !(lo.is_finite() && hi.is_finite() && lo < hi)) {
+            return None;
+        }
+        let names: Vec<&str> = params.iter().map(String::as_str).collect();
+        let compile = |e: &Expr, vars: &[&str]| Program::compile_with(e, vars, self.params).ok();
+        let maps = [compile(&comps[0], &names)?, compile(&comps[1], &names)?];
+        // 範囲の箱の端そのものの条件は、格子の点がいつも満たすので調べない
+        let is_bound = |l: &Expr, r: &Expr| match (l, r) {
+            (Expr::Var(v), e) | (e, Expr::Var(v)) => params.contains(v) && !params.iter().any(|p| e.uses_var(p)),
+            _ => false,
+        };
+        let conds: Vec<Program> =
+            pairs.iter().filter(|(l, _, r)| !is_bound(l, r)).map(|(l, _, r)| compile(&crate::diff::sub(r.clone(), l.clone()), &names)).collect::<Option<_>>()?;
+        let cnames: Vec<&str> = coords.iter().map(String::as_str).collect();
+        let f = compile(g, &cnames)?;
+        let eval = |p: &Program, inputs: &[&[f64]]| -> Vec<f64> {
+            let mut out = vec![C::new(0.0, 0.0); inputs[0].len()];
+            p.eval_batch(inputs, &mut out);
+            out.iter().map(|v| crate::eval::as_real(*v)).collect()
+        };
+        // 格子の頂点（元の点）と写した先
+        let n = GRID + 1;
+        let (mut us, mut vs) = (Vec::with_capacity(n * n), Vec::with_capacity(n * n));
+        for j in 0..n {
+            for i in 0..n {
+                us.push(bounds[0].0 + (bounds[0].1 - bounds[0].0) * i as f64 / GRID as f64);
+                vs.push(bounds[1].0 + (bounds[1].1 - bounds[1].0) * j as f64 / GRID as f64);
+            }
+        }
+        let (xs, ys) = (eval(&maps[0], &[&us, &vs]), eval(&maps[1], &[&us, &vs]));
+        // 三角形（升ごとに 2 つ）と、その重心が条件を満たすか
+        let mut tris: Vec<u32> = Vec::with_capacity(GRID * GRID * 6);
+        for j in 0..GRID {
+            for i in 0..GRID {
+                let k = (j * n + i) as u32;
+                let (a, b, c, d) = (k, k + 1, k + n as u32 + 1, k + n as u32);
+                tris.extend([a, b, c, a, c, d]);
+            }
+        }
+        let centroid = |t: &[u32], s: &[f64]| (s[t[0] as usize] + s[t[1] as usize] + s[t[2] as usize]) / 3.0;
+        let (cu, cv): (Vec<f64>, Vec<f64>) = tris.chunks_exact(3).map(|t| (centroid(t, &us), centroid(t, &vs))).unzip();
+        let mut keep = vec![true; cu.len()];
+        for c in &conds {
+            for (k, g) in keep.iter_mut().zip(eval(c, &[&cu, &cv])) {
+                *k &= g >= 0.0;
+            }
+        }
+        let tris: Vec<u32> = tris.chunks_exact(3).zip(&keep).filter(|(_, k)| **k).flat_map(|(t, _)| t.iter().copied()).collect();
+        // 像の外接の箱
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for &k in &tris {
+            let p = [xs[k as usize], ys[k as usize]];
+            if p.iter().all(|v| v.is_finite()) {
+                for a in 0..2 {
+                    lo[a] = lo[a].min(p[a]);
+                    hi[a] = hi[a].max(p[a]);
+                }
+            }
+        }
+        if !(lo[0] < hi[0] && lo[1] < hi[1]) {
+            return None;
+        }
+        let points: Vec<f64> = xs.iter().zip(&ys).flat_map(|(x, y)| [*x, *y]).collect();
+        let src: Vec<f64> = us.iter().zip(&vs).flat_map(|(u, v)| [*u, *v]).collect();
+        let rect = [lo[0], hi[0], lo[1], hi[1]];
+        let (count, _) = crate::multiplicity::count_grid(&points, &src, &tris, rect, PIX, PIX);
+        let image = count.iter().filter(|&&c| c >= 1).count();
+        let single = count.iter().filter(|&&c| c == 1).count();
+        if !crate::multiplicity::overlapping(image as f64, single as f64) {
+            return None;
+        }
+        let max = count.iter().copied().max().unwrap_or(0);
+        // 重なりを数えない値: 像の画素（N ≥ 1）の中心での f の和 × 画素の面積
+        let (mut px, mut py) = (Vec::with_capacity(image), Vec::with_capacity(image));
+        for (k, &c) in count.iter().enumerate() {
+            if c >= 1 {
+                let (x, y) = crate::raster::pixel_center(rect, PIX, PIX, k % PIX, k / PIX);
+                px.push(x);
+                py.push(y);
+            }
+        }
+        let cell = (rect[1] - rect[0]) / PIX as f64 * (rect[3] - rect[2]) / PIX as f64;
+        let sum: f64 = eval(&f, &[&px, &py]).iter().filter(|v| v.is_finite()).sum();
+        let value = sum * cell;
+        Some(format!("パラメータが像を最大 {max} 重に覆っています · 重なりを数えない値 ≈ {}", crate::sig3(value)))
     }
 
     /// 媒介変数の点の式 `comps` の媒介変数: 条件に出てくる名前 `in_cond`（パラメータ・定義の名前は除く）のうち、点の式に出てくるもの

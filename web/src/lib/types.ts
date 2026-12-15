@@ -194,6 +194,12 @@ export type FieldOptions = {
   normalOff?: boolean
 }
 
+/**
+ * 像集合の重なりの回数の色分け（文書 13 の MP0・D9）。mode: 自動（無ければ。2 重以上が見つかったときだけ塗る）・いつも・しない。
+ * signed: 向きを付けて数える（写像度。裏返った所は灰色の段）。保存する
+ */
+export type MultiplicityOptions = { mode?: 'on' | 'off'; signed?: boolean }
+
 export interface PlotStyle {
   color: string
   visible: boolean
@@ -209,6 +215,8 @@ export interface PlotStyle {
   field?: FieldOptions
   /** FTLE（Viewer は塗り方だけを読む） */
   ftle?: FtleOptions
+  /** 像集合の重なりの回数の色分け（文書 13 の MP0。Viewer は signed だけを読む） */
+  multiplicity?: MultiplicityOptions
   /** FTLE のなめらかな色の両端の値と、塗っている向き（計算の結果。⚙ の色の帯に出す。保存しない） */
   ftleRange?: { lo: number; hi: number; backward: boolean }
   limitSourceHidden?: boolean
@@ -702,6 +710,10 @@ export interface PlotItem extends PlotStyle {
   setComponentsResult?: number[]
   /** 最後の結果で「連結成分を数える」を使えたか（2D の不等式の領域。保存しない） */
   setComponentsAvailable?: boolean
+  /** 最後の結果の、重なりの回数（文書 13 の MP0。MeshData.multiplicity。[[`multiplicityText`]] で文にする。保存しない） */
+  multiplicityResult?: number[]
+  /** 最後の結果で、重なりの回数を数えられたか（2D の、入力 2 つ・出力 2 つの像集合。⚙ を出す。保存しない） */
+  multiplicityAvailable?: boolean
   /** ⚙「項の数」（文書 11 の PT3。点の列の像集合 ⦃a_n∣n∈ℕ⦄ で、範囲に上の端が無いときの項の数。10〜100,000。無ければ既定の 2,000） */
   setTerms?: number
   /** 最後の結果の、集積点・孤立点と曲線の閉包（MeshData.setAccumulation。[[`accumulationText`]] で文にする。保存しない） */
@@ -1223,6 +1235,13 @@ export interface MeshData {
   /** 「連結成分を数える」を使える行か（2D の不等式の領域で、境界だけ・曲線の集合でないもの） */
   setComponentsAvailable?: boolean
   /**
+   * 像集合の重なりの回数（文書 13 の MP0。依頼の multiplicity のときだけ）: [最大, 像の面積, 重なりを数えた面積, 向きを付けた面積,
+   * 1 重, 2 重, 3 重, 4 重以上の面積, 重なりか（0・1）]。個数の画像は raster（種類 3）
+   */
+  multiplicity?: number[]
+  /** 重なりの回数を数えられる行か（2D の、入力 2 つ・出力 2 つの像集合） */
+  multiplicityAvailable?: boolean
+  /**
    * 点の列の集積点・孤立点と、曲線の閉包（文書 11 の PT3。core の MeshResult.set_accumulation の並び。[[`accumulationText`]]）。
    * 集合の行で集合に入る集積点は、画面が二重の丸（◎）で描く
    */
@@ -1428,6 +1447,11 @@ export interface PlotRequest {
    * components: 2D の領域の連結成分を数えて、成分ごとの色の画像を作る（PT2）。無ければどれもしない）
    */
   boundary?: { paint: boolean; probe?: string; components?: boolean; terms?: number }
+  /**
+   * 像集合の重なりの回数（文書 13 の MP0）。mode: 0 数えない（数えられる行かだけ）・1 自動（重なりがあるときだけ画像）・2 いつも。
+   * px は画面の大きさ（画像の画素の数を決める）。2D 表示の像集合の行だけ付ける
+   */
+  multiplicity?: { mode: number; px: [number, number] }
   /** 写像の行 z ↦ f(z) の格子（文書 4 の C0。無ければ長方形・16 等分） */
   conformal?: { polar: boolean; lines: number }
   /** 線形写像の行（文書 14 の LX1）の格子の間隔（2D の方眼の間隔。3D・方眼が無ければ 1）と「順に写す」（LX7）。無ければ間隔 1 */

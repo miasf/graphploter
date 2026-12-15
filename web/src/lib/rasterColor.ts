@@ -12,7 +12,9 @@ import { colormapColor } from './surfaceMaterial.ts'
 export const RASTER_CLASS = 0
 export const RASTER_VALUE = 1
 export const RASTER_STREAK = 2
-export type RasterKind = typeof RASTER_CLASS | typeof RASTER_VALUE | typeof RASTER_STREAK
+/** 個数（文書 13 の MP0。チャンネル 1 は移ってくる点の個数 N、チャンネル 2 は向きを付けた数 = 写像度） */
+export const RASTER_COUNT = 3
+export type RasterKind = typeof RASTER_CLASS | typeof RASTER_VALUE | typeof RASTER_STREAK | typeof RASTER_COUNT
 
 /** 計算エンジンが返した画像 */
 export interface RasterInfo {
@@ -76,6 +78,42 @@ export interface RasterOptions {
   mono: boolean
   /** 分類（吸引域）で、落ち着くまでの時間を明るさにするか */
   shade: boolean
+  /** 個数（MP0）を向きを付けて塗るか（写像度。0 は白っぽく、負は灰色） */
+  signed?: boolean
+}
+
+/**
+ * 個数の層の濃さ（文書 13 の MP0・2.5）。式の塗りの上に、黒を半透明で重ねて式の色を暗くする（2 重 = 中、3 重以上 = 濃い）。
+ * 式の色そのものはシェーダーが知らなくてよい（塗りの不透明度・色を変えても、重ねた段の見え方がそろう）
+ */
+export const COUNT_ALPHA = [0.3, 0.5] as const
+/** 向きを付けたとき: 写像度 0（打ち消し合う）は白を重ねて薄く、負は灰色（線形 [色, 濃さ]。−1 と −2 以下） */
+export const COUNT_ZERO: readonly [number, number] = [1, 0.55]
+export const COUNT_NEG: readonly (readonly [number, number])[] = [
+  [Math.pow(0.5, 2.2), 0.75],
+  [Math.pow(0.3, 2.2), 0.8],
+]
+
+const clampUnit = (v: number) => Math.min(1, Math.max(0, v))
+
+/**
+ * 個数の画素の色 [r, g, b, a]（線形）。n は個数、d は写像度（どちらも双一次で補間した値。像の縁・段の境はなめらかになる）。
+ * 向きなし: 1 重以下は透明、1〜2 で濃さ 0 → 0.3、2〜3 で 0.3 → 0.5、3 以上 0.5（黒）。
+ * 向きあり: 写像度を丸めた段（2 は 0.3、3 以上は 0.5、1 は透明、0 は白、負は灰色）に、像の外で消えるよう min(n, 1) を掛ける
+ */
+export function countColor(n: number, d: number, signed: boolean): [number, number, number, number] {
+  if (!(n > 0)) return [0, 0, 0, 0]
+  const [mid, dark] = COUNT_ALPHA
+  if (!signed) {
+    const a = n <= 1 ? 0 : n <= 2 ? mid * (n - 1) : n <= 3 ? mid + (dark - mid) * (n - 2) : dark
+    return [0, 0, 0, a]
+  }
+  const fade = clampUnit(n)
+  const k = Math.round(d)
+  if (k >= 2) return [0, 0, 0, (k === 2 ? mid : dark) * fade]
+  if (k === 1) return [0, 0, 0, 0]
+  const [g, a] = k === 0 ? COUNT_ZERO : COUNT_NEG[k === -1 ? 0 : 1]
+  return [g, g, g, a * fade]
 }
 
 /**
@@ -147,6 +185,7 @@ export function rasterColor(kind: RasterKind, a: number, b: number, opt: RasterO
     const wb = fb / alpha
     return [red[0] * wr + blue[0] * wb, red[1] * wr + blue[1] * wb, red[2] * wr + blue[2] * wb, alpha]
   }
+  if (kind === RASTER_COUNT) return countColor(a, b, !!opt.signed)
   // 筋（LIC）: 濃さを範囲で 0〜1 に広げ、白黒か、‖F‖ のベクトル場の色（vivid）を白と半々に混ぜた淡い色に掛ける
   // （矢印と同じ濃い色のままだと、「LIC と矢印」で矢印が背景に埋もれた。B3）
   if (Number.isNaN(a)) return [0, 0, 0, 0]

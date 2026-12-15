@@ -881,6 +881,9 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
     let mut meshes = Vec::new();
     let mut intervals = Vec::new();
     let mut outline = Vec::new();
+    // 重なりの回数（文書 13 の MP0）: 2D 表示で、入力 2 つ・出力 2 つの像集合の、写した三角形（写した先の平面の点・元の点・頂点の番号）
+    let count_style = ctx.multiplicity.filter(|_| ctx.flat && image.inputs == 2 && image.arity == 2 && color_set.is_none());
+    let mut counted: (Vec<f64>, Vec<f64>, Vec<u32>) = Default::default();
     for part in &image.parts {
         let Some(dom) = source_domain(&part.bounds, ctx.dom) else {
             continue;
@@ -999,6 +1002,17 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
                         .copied()
                         .collect();
                 }
+                if count_style.is_some_and(|st| st.mode >= 1) {
+                    let base = (counted.0.len() / 2) as u32;
+                    let mut point = vec![0.0; ctx.space.dims];
+                    for p in values.chunks_exact(2) {
+                        point[..2].copy_from_slice(p);
+                        let q = if p.iter().all(|v| v.is_finite()) { ctx.view.apply(&point) } else { [f64::NAN; 3] };
+                        counted.0.extend([q[0], q[1]]);
+                    }
+                    counted.1.extend(inner.positions.chunks_exact(3).flat_map(|s| [s[0] as f64, s[1] as f64]));
+                    counted.2.extend(indices.iter().map(|&k| k + base));
+                }
                 // 曲面を (u, v) の平面へ広げる（文書 12 の IV8）: 頂点ごとの入力側の位置 (u, v, 0) を移した先に入れる
                 let source = (ctx.keep_source && image.inputs == 2 && flat).then_some(inner.positions.as_slice());
                 let mut mapped = finite_triangles(mapped, indices, colors.as_deref(), source);
@@ -1078,8 +1092,23 @@ pub(super) fn build(image: &Image, ctx: &Ctx) -> Result<Built, String> {
         crate::expand::add_note(&format!("色は値: 青 −{} 〜 白 0 〜 赤 {}", crate::sig3(q), crate::sig3(q)));
         (-q, q)
     });
+    // 重なりの回数（MP0・D9）: 表示範囲を画面の大きさで決めた画素で数える。自動なら、重なりがあるときだけ画像を返す
+    let (multiplicity, count_raster) = match count_style {
+        Some(st) if st.mode >= 1 && !counted.2.is_empty() => {
+            let rect = [ctx.dom.lo[0], ctx.dom.hi[0], ctx.dom.lo[1], ctx.dom.hi[1]];
+            let (w, h) = crate::raster::raster_size(rect, st.px, !ctx.refine);
+            let c = crate::multiplicity::count_triangles(&counted.0, &counted.1, &counted.2, rect, w, h);
+            let show = st.mode == 2 || c.overlapping();
+            let info = c.flatten();
+            (info, show.then_some(c.raster))
+        }
+        _ => (Vec::new(), None),
+    };
     // 面積の無い枝（点・線）は、領域と一緒に添えの線・点として描く（#121。点は長さの無い線分のままだと描かれなかった）
     Ok(Built {
+        multiplicity,
+        multiplicity_available: count_style.is_some() && surface,
+        set_raster: count_raster,
         inner,
         curve,
         // 値の色で塗った面には、媒介変数の範囲の縁を写した線（球面の継ぎ目の経線など）を重ねない（色の上で灰色の線に見える）

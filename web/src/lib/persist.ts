@@ -6,7 +6,7 @@ import { importGraph, lastGraphId, loadGraph, migrate, newId, setCurrent } from 
 import { savedView2d, type View2d } from './view2dSave.ts'
 import { savedDeep, type DeepSaved } from './deepView.ts'
 import type { RiemannMethod } from './latex'
-import type { ApparentMode, ComplexMode, FractalOptions, PaneOptions, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
+import type { ApparentMode, ComplexMode, FractalOptions, MultiplicityOptions, PaneOptions, CoordSystem, CutStyle, Domain, Folder, GridStyle, HiddenStyle, OdeBasin, FtleOptions, OdeSection, ParamRanges, RotationGroup, SliderStyle, Space } from './types'
 
 /** 保存する式1つ分（計算結果などは保存しない） */
 export interface SavedItem {
@@ -77,6 +77,8 @@ export interface SavedItem {
   setComponents?: boolean
   /** 点の列の項の数（文書 11 の PT3。古い保存データには無い。無ければ既定の 2,000） */
   setTerms?: number
+  /** 像集合の重なりの回数の色分け（文書 13 の MP0。古い保存データには無い。無ければ自動・向きなし） */
+  multiplicity?: MultiplicityOptions
   surfaceModel?: boolean
   /** 極小曲面の格子を極にするか（文書 4 の J0。古い保存データには無い。無ければ長方形） */
   weierstrassPolar?: boolean

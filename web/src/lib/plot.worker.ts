@@ -34,6 +34,7 @@ import init, {
   ifs_shades,
   hyperbolic_style,
   boundary_style,
+  multiplicity_style,
   integral_view_style,
   section_style,
   flow_style,
@@ -235,7 +236,7 @@ function shapeKey(req: PlotRequest, view: boolean, slice: number[], coordRanges:
   // 流れの絵（吸引域・FTLE）の 3 次元の断面（文書 10 の SL9）は、切り口の位置で画像が変わる。覚えた解曲線を新しい位置で切り直すだけ
   // （下の project）では画像が付かないので、切り口のときは位置も入れる（2 つの状態の式は位置で頼み直されないので、今と同じ）
   const flowPos = req.flow && req.flat && req.flatSlice ? (req.flatPos ?? 0) : null
-  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.linear ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.deep ?? null, req.deep ? (req.deepGpu ?? false) : false, req.deep ? (req.deepIter ?? true) : true, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true, req.fractalDefs ?? '']
+  const base = [source, domain, resolution, ranges, params, stacks, space.dims, req.complexMode, req.flat, req.flatSlice, req.walls, req.layers, req.flags & (PLOT_EDGES | PLOT_OUTLINE | PLOT_SECTION | PLOT_CURVATURE_GAUSS | PLOT_CURVATURE_MEAN | PLOT_VALUE_COLOR | PLOT_TOPOLOGY | PLOT_DIRECTIONAL | PLOT_LOCUS_EQUATION | PLOT_RIEMANN | PLOT_DIMENSION), req.hidden, req.complexCoords, req.coord, req.definitions, req.arrows, req.odeInit, req.odeStart, req.odeExact ?? '', req.geodesic ?? '', req.weierstrassPolar ?? false, req.conformal ?? null, req.linear ?? null, req.epicyclesByK ?? false, req.boundary?.paint ?? false, req.boundary?.probe ?? '', req.boundary?.components ?? false, req.boundary?.terms ?? 0, req.multiplicity ?? null, req.section ?? null, req.flow ?? null, flowPos, req.home ?? null, req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false, PROXY, req.surface ?? null, req.knotGap ?? 0, req.flags & PLOT_RIEMANN ? (req.riemannSheets ?? 0) : 0, req.fractal?.radius ?? 0, req.deep ?? null, req.deep ? (req.deepGpu ?? false) : false, req.deep ? (req.deepIter ?? true) : true, req.ifsPoints ?? 0, req.hyperbolicModel ?? 0, req.iterate ?? null, req.newtonCurves ?? true, req.fractalDefs ?? '']
   // 2D の切り口の位置（SL2）は射影し直す側: 覚えた媒介変数表示の形は、式を計算し直さずに新しい位置で切り直す（Shape::project）
   return JSON.stringify(view ? [...base, space.axes, slice, coordRanges, space.center, req.flatPos ?? 0] : base)
 }
@@ -570,6 +571,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       linear_style(req.linear?.step ?? 0, req.linear?.staged ?? false)
       epicycles_style(req.epicyclesByK ?? false)
       boundary_style(req.boundary?.paint ?? false, req.boundary?.components ?? false, req.boundary?.probe ?? '', req.boundary?.terms ?? 0)
+      // 像集合の重なりの回数（文書 13 の MP0。この plot の 1 回だけ効く。付けなければ数えない）
+      if (req.multiplicity) multiplicity_style(req.multiplicity.mode, req.multiplicity.px[0], req.multiplicity.px[1])
       integral_view_style(req.integralView?.tall ?? 0, req.integralView?.keepSource ?? false)
       const sec = req.section
       section_style(sec?.kind ?? 0, sec?.coord ?? '', sec?.value ?? '', sec?.both ?? false, sec?.period ?? '', sec?.skip ?? '', sec?.curves ?? false)
@@ -922,6 +925,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     const setProbeAvailable = r.probe_available
     const setComponents = Array.from(r.set_components())
     const setComponentsAvailable = r.components_available
+    const multiplicity = Array.from(r.multiplicity())
+    const multiplicityAvailable = r.multiplicity_available
     const setAccumulation = Array.from(r.set_accumulation())
     const limitPointTarget = limit ? r.take_limit_point_target() : undefined
     const vivid = r.vivid
@@ -1154,6 +1159,8 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
       ...(setProbeAvailable ? { setProbeAvailable } : {}),
       ...(setComponents.length > 0 ? { setComponents } : {}),
       ...(setComponentsAvailable ? { setComponentsAvailable } : {}),
+      ...(multiplicity.length > 0 ? { multiplicity } : {}),
+      ...(multiplicityAvailable ? { multiplicityAvailable } : {}),
       ...(setAccumulation.length > 0 ? { setAccumulation } : {}),
       ...(limitPointTarget?.length ? { limitPointTarget } : {}),
       ...(vivid ? { vivid } : {}),
