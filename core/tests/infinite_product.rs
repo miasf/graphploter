@@ -352,3 +352,12 @@ fn complex_terms() {
     assert_eq!(value("@prod(k,1,∞) (1+(-2)^(1/k))").unwrap_err(), "Π の項が実数の値になりません");
     assert_eq!(value("@sum(k,1,∞) (-2)^(1/k)/k^2").unwrap_err(), "Σ の項が実数の値になりません");
 }
+
+#[test]
+#[ignore = "#296: 項が 1 に近づかない積の誤りの文"]
+fn terms_not_tending_to_one_say_so() {
+    for src in ["@prod(k,1,∞) 1/(1-(-1.2)^k)", "@prod(k,1,∞) (1+2^k)"] {
+        let e = value(src).unwrap_err();
+        assert!(e.contains("1 に近づかない") || e.contains("発散"), "{src}: {e}");
+    }
+}

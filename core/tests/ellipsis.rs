@@ -1421,3 +1421,12 @@ fn el16_bug_product_not_real_points() {
     let note = graph_core::pointwise::product_note(&curve_program(src), &[&ts, &vec![0.0; ts.len()]], Some("x"), true);
     assert!(!note.contains("実数にならない"), "{note}");
 }
+
+/// sin の反復はどの x からも 0 に収束する（ゆっくり）。「x = 0 の近くだけ収束」と言わず、ほとんど描かないことにしない
+#[test]
+#[ignore = "#295: sin sin ⋯ x を x = 0 の近くだけ収束と言う"]
+fn el4_iterated_sine_converges_everywhere() {
+    let kind = run_2d("y=sin sin …x", (-3.0, 3.0), 0).kind();
+    assert!(!kind.contains("≤ x ≤ 0.0001"), "{kind}");
+    assert!(!kind.contains("判定できない点 400"), "{kind}");
+}
