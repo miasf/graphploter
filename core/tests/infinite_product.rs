@@ -195,3 +195,11 @@ fn log_terms_periods_and_partial_products() {
     let v = value("@prod(k,1,∞) cos(1/k)").unwrap();
     assert!((v - 0.38853615333767033).abs() < 1e-12, "{v}");
 }
+
+#[test]
+#[ignore = "#292（文書 19 の EL15 で直す）"]
+fn alternating_product_with_fractional_power() {
+    // 2 項ずつまとめた対数が j^(-3/2) で減る（整数でないべき）。mpmath の nsum で 0.6395543182326603
+    let v = value("@prod(k,2,∞) (1+(-1)^k/k^(0.75))").unwrap();
+    assert!((v - 0.6395543182326603).abs() < 1e-8, "{v}");
+}
