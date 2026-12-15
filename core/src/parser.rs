@@ -2093,6 +2093,21 @@ impl SetE {
             SetE::Closure(a) => SetE::Closure(bx(a)),
             SetE::Interior(a) => SetE::Interior(bx(a)),
             SetE::Exterior(a) => SetE::Exterior(bx(a)),
+            SetE::Inverse(a) => SetE::Inverse(bx(a)),
+            SetE::Compose(a, b) => SetE::Compose(bx(a), bx(b)),
+            SetE::Image(n, a) => SetE::Image(n.clone(), bx(a)),
+            SetE::Preimage(n, a) => SetE::Preimage(n.clone(), bx(a)),
+        }
+    }
+
+    /// 逆関係・合成・像・逆像（文書 13 の RL4）を含むか（名前の集合の定義はたどらない）
+    pub fn has_derived(&self) -> bool {
+        match self {
+            SetE::Inverse(_) | SetE::Compose(..) | SetE::Image(..) | SetE::Preimage(..) => true,
+            SetE::Builder { .. } | SetE::Named(_) | SetE::Numbers(_) | SetE::Empty | SetE::Finite(_) | SetE::Interval { .. } => false,
+            SetE::Product(parts) => parts.iter().any(SetE::has_derived),
+            SetE::Union(a, b) | SetE::Inter(a, b) | SetE::Diff(a, b) | SetE::SymDiff(a, b) => a.has_derived() || b.has_derived(),
+            SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => a.has_derived(),
         }
     }
 
@@ -2120,6 +2135,11 @@ impl SetE {
                 b.collect_vars(out);
             }
             SetE::Complement(a) | SetE::Boundary(a) | SetE::Closure(a) | SetE::Interior(a) | SetE::Exterior(a) => a.collect_vars(out),
+            SetE::Inverse(a) | SetE::Image(_, a) | SetE::Preimage(_, a) => a.collect_vars(out),
+            SetE::Compose(a, b) => {
+                a.collect_vars(out);
+                b.collect_vars(out);
+            }
             SetE::Named(_) | SetE::Numbers(_) | SetE::Empty => {}
         }
     }
@@ -2150,6 +2170,14 @@ pub enum SetE {
     Interior(Box<SetE>),
     Exterior(Box<SetE>),
     Empty,
+    /// 逆関係 R⁻¹（`R^(-1)`。左右を入れ替えた関係。文書 13 の RL4）
+    Inverse(Box<SetE>),
+    /// 合成 S ∘ R（`Compose(S, R)`。R で行ってから S で行く。文書 13 の RL4）
+    Compose(Box<SetE>, Box<SetE>),
+    /// 像 f[A]（`f[A]`・`f(A)`。f は関数か関係の名前。文書 13 の RL4）
+    Image(String, Box<SetE>),
+    /// 逆像 f⁻¹[B]（`f^(-1)[B]`・`f^(-1)(B)`。文書 13 の RL4）
+    Preimage(String, Box<SetE>),
 }
 
 impl Parser<'_> {
@@ -2340,6 +2368,10 @@ impl Parser<'_> {
             self.expect(Tok::RParen, "閉じ括弧 ')'")?;
             return Ok(f);
         }
+        // 像・逆像だけの原子 f[A]・f^(-1)[B]（式としては読めない。文書 13 の RL4）
+        if let Some(s) = self.image_atom() {
+            return Ok(Formula::Set(s));
+        }
         let pos = self.pos();
         let e = self.expr()?;
         if let Some(f) = self.relation_infix(e.clone())? {
@@ -2482,13 +2514,72 @@ impl Parser<'_> {
     }
 
     fn set_product(&mut self) -> Result<SetE, ParseError> {
-        let first = self.set_factor()?;
+        let first = self.set_compose()?;
         let mut parts = vec![first];
         while *self.peek() == Tok::Cross {
             self.next();
-            parts.push(self.set_factor()?);
+            parts.push(self.set_compose()?);
         }
         Ok(if parts.len() == 1 { parts.pop().unwrap_or(SetE::Empty) } else { SetE::Product(parts) })
+    }
+
+    /// 関係の合成 S ∘ R（R で行ってから S。× より強い。文書 13 の RL4）
+    fn set_compose(&mut self) -> Result<SetE, ParseError> {
+        let mut s = self.set_factor()?;
+        while *self.peek() == Tok::Compose {
+            self.next();
+            s = SetE::Compose(Box::new(s), Box::new(self.set_factor()?));
+        }
+        Ok(s)
+    }
+
+    /// 像 `f[A]`・`f(A)` と逆像 `f^(-1)[B]`・`f^(-1)(B)`（文書 13 の RL4）を集合の位置で読む。角括弧の中は集合の式、
+    /// 丸括弧の中は集合の名前 1 つだけ（D11。`f(2)`・`f(x)` は像にしない）。当てはまらなければ何も読まずに None
+    fn image_or_preimage(&mut self) -> Result<Option<SetE>, ParseError> {
+        let Tok::Var(name) = self.peek().clone() else { return Ok(None) };
+        let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+        let one = |t: Option<&Tok>| matches!(t, Some(Tok::Num(n)) if *n == 1.0);
+        // f^(-1)・f^-1 の字句の数
+        let inverse = match (at(1), at(2), at(3)) {
+            (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Minus)) if one(at(4)) && at(5) == Some(&Tok::RParen) => 5,
+            (Some(Tok::Caret), Some(Tok::Minus), _) if one(at(3)) => 3,
+            _ => 0,
+        };
+        let open = inverse + 1;
+        let close = match at(open) {
+            Some(Tok::LBracket) => Tok::RBracket,
+            // 丸括弧は、中身が集合の名前 1 つ（座標・媒介変数でない名前）のときだけ
+            Some(Tok::LParen) => match (at(open + 1), at(open + 2)) {
+                (Some(Tok::Var(a)), Some(Tok::RParen)) if crate::expand::definable(a) => Tok::RParen,
+                _ => return Ok(None),
+            },
+            _ => return Ok(None),
+        };
+        for _ in 0..=open {
+            self.next();
+        }
+        let inner = self.set_expr()?;
+        let what = if close == Tok::RBracket { "閉じ括弧 ']'" } else { "閉じ括弧 ')'" };
+        self.expect(close, what)?;
+        Ok(Some(if inverse > 0 { SetE::Preimage(name, Box::new(inner)) } else { SetE::Image(name, Box::new(inner)) }))
+    }
+
+    /// 論理式の原子の位置の像・逆像 `f[A]`・`f^(-1)[B]`（式としては読めない。文書 13 の RL4）。
+    /// 集合として読めて、その後が原子の終わり（行の終わり・閉じ括弧・論理と集合の演算）なら、その集合。ほかは何も読まずに None
+    fn image_atom(&mut self) -> Option<SetE> {
+        let start = self.i;
+        let Ok(Some(s)) = self.image_or_preimage() else {
+            self.i = start;
+            return None;
+        };
+        // 続く ∪・∩・ᶜ などの集合の演算は、論理式の側（∨・∧・¬）で読む
+        let ends = matches!(self.peek(), Tok::Eof | Tok::RParen | Tok::Comma | Tok::Semi)
+            || matches!(self.sym(), Some(c) if "∧∨∪∩∖△⊕⊙⊼⊽⇒⇐⇔⦄ᶜ".contains(c));
+        if !ends {
+            self.i = start;
+            return None;
+        }
+        Some(s)
     }
 
     /// `(` か `[` の後に、深さ 1 のカンマがあるか（区間）。集合の括弧 ⦃ ⦄ の中のカンマは数えない
@@ -2592,14 +2683,33 @@ impl Parser<'_> {
                 self.expect(Tok::RParen, "閉じ括弧 ')'")?;
                 s
             }
-            _ => {
-                let e = self.power()?;
-                set_of_expr(e, pos)?
-            }
+            _ => match self.image_or_preimage()? {
+                // 像・逆像 f[A]・f(A)・f^(-1)[B]（文書 13 の RL4）
+                Some(s) => s,
+                None => {
+                    let e = self.power()?;
+                    set_of_expr(e, pos)?
+                }
+            },
         };
-        while self.sym() == Some('ᶜ') {
-            self.next();
-            s = SetE::Complement(Box::new(s));
+        loop {
+            if self.sym() == Some('ᶜ') {
+                self.next();
+                s = SetE::Complement(Box::new(s));
+                continue;
+            }
+            // 括弧でくくった集合の逆関係 (S ∘ R)^(-1)（文書 13 の RL4）
+            let at = |k: usize| self.toks.get(self.i + k).map(|t| &t.tok);
+            let one = |t: Option<&Tok>| matches!(t, Some(Tok::Num(n)) if *n == 1.0);
+            let skip = match (at(0), at(1), at(2)) {
+                (Some(Tok::Caret), Some(Tok::LParen), Some(Tok::Minus)) if one(at(3)) && at(4) == Some(&Tok::RParen) => 5,
+                (Some(Tok::Caret), Some(Tok::Minus), _) if one(at(2)) => 3,
+                _ => break,
+            };
+            for _ in 0..skip {
+                self.next();
+            }
+            s = SetE::Inverse(Box::new(s));
         }
         Ok(s)
     }
@@ -2699,9 +2809,28 @@ fn set_of_expr(e: Expr, pos: usize) -> Result<SetE, ParseError> {
         Expr::Var(n) => Ok(SetE::Named(n)),
         Expr::Call(Func::Conj, mut args) if args.len() == 1 => Ok(SetE::Closure(Box::new(set_of_expr(args.remove(0), pos)?))),
         Expr::Bin(BinOp::Pow, a, c) if matches!(&*c, Expr::Var(v) if v == "c") => Ok(SetE::Complement(Box::new(set_of_expr(*a, pos)?))),
-        _ => err("条件には、x < 1 のように =・< などを書いてください（集合なら、名前か {(x, y) | …} を書きます）", pos),
+        // 逆関係 R^(-1)・合成 S ∘ R・像 f(A)・逆像 f^(-1)(B)（式として読んだ形。文書 13 の RL4）
+        Expr::Bin(BinOp::Pow, a, k) if k.is_minus_one() => Ok(SetE::Inverse(Box::new(set_of_expr(*a, pos)?))),
+        Expr::Op { op, mut args } if op == "compose" && args.len() == 2 => {
+            let (b, a) = (args.pop().unwrap_or(Expr::Num(0.0)), args.pop().unwrap_or(Expr::Num(0.0)));
+            Ok(SetE::Compose(Box::new(set_of_expr(a, pos)?), Box::new(set_of_expr(b, pos)?)))
+        }
+        Expr::Apply { name, primes: 0, mut args } if args.len() == 1 && matches!(&args[0], Expr::Var(a) if crate::expand::definable(a)) => {
+            Ok(SetE::Image(name, Box::new(set_of_expr(args.remove(0), pos)?)))
+        }
+        Expr::Bin(BinOp::Mul, f, arg) => match (*f, *arg) {
+            (Expr::Bin(BinOp::Pow, g, k), Expr::Var(a)) if k.is_minus_one() && crate::expand::definable(&a) => match *g {
+                Expr::Var(g) => Ok(SetE::Preimage(g, Box::new(SetE::Named(a)))),
+                _ => err(NOT_A_CONDITION, pos),
+            },
+            _ => err(NOT_A_CONDITION, pos),
+        },
+        _ => err(NOT_A_CONDITION, pos),
     }
 }
+
+/// 条件の位置に、関係も集合も無い式があるときの誤り
+const NOT_A_CONDITION: &str = "条件には、x < 1 のように =・< などを書いてください（集合なら、名前か {(x, y) | …} を書きます）";
 
 /// 論理式を読む（計画 M11）。`names` は定義された関数の名前
 pub fn parse_formula(src: &str, names: &[String]) -> Result<Formula, ParseError> {

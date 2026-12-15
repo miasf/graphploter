@@ -33,6 +33,8 @@ pub enum Declared {
     Iff,
     /// 矢印の書き方 `f: A → B, x ↦ 式`（文書 13 の RL2。条件は `新 = 式`）
     Arrow,
+    /// 逆関係・合成の定義 `Q = R^(-1)`・`T = S ∘ R`（文書 13 の RL4。合成の条件は ∃ を消した形。消せなければ ∃ のまま）
+    Derived,
 }
 
 /// 関係の形
@@ -46,12 +48,15 @@ pub struct Relation {
     pub declared: Declared,
 }
 
-/// 名前の定義から関係の形を作る。点が変数だけの 2 つ組・4 つ組の集合の定義でなければ None
+/// 名前の定義から関係の形を作る。点が変数だけの 2 つ組・4 つ組の集合（中置で読む名前）、3 つ組の集合（値が 1 つの平面の写像
+/// `(x, y, w) ∣ w = x + y`・平面の曲線 `(t, y, w) ∣ …`。左右の分け方は [`crate::logic::split_point`]。文書 13 の RL4）、
+/// 逆関係・合成の定義（[`Declared::Derived`]）でなければ None
 pub fn of(name: &str) -> Option<Relation> {
-    if !names().iter().any(|n| n == name) {
-        return None;
-    }
-    let SetE::Builder { point: Expr::Tuple(items), cond } = set_def(name)? else { return None };
+    let set = set_def(name)?;
+    let infix = names().iter().any(|n| n == name);
+    let SetE::Builder { point: Expr::Tuple(items), cond } = set else {
+        return if matches!(set, SetE::Inverse(_) | SetE::Compose(..)) { derived(name, &set) } else { None };
+    };
     let vars: Vec<String> = items
         .iter()
         .map(|e| match e {
@@ -59,10 +64,11 @@ pub fn of(name: &str) -> Option<Relation> {
             _ => None,
         })
         .collect::<Option<_>>()?;
-    let half = vars.len() / 2;
-    if !matches!(vars.len(), 2 | 4) {
-        return None;
-    }
+    let half = match vars.len() {
+        2 | 4 if infix => vars.len() / 2,
+        3 => crate::logic::split_point(&items, &cond),
+        _ => return None,
+    };
     // 台 `(x, y) ∈ A × B` を条件から外す（latex.ts の `\{(x,y)\in A\times B\mid …\}` は `((x,y) ∈ A × B) ∧ (…)` で届く）
     let point = Expr::Tuple(items.clone());
     let (sets, cond) = split_carrier(&cond, &point, half);
@@ -86,16 +92,71 @@ pub fn of(name: &str) -> Option<Relation> {
     })
 }
 
-/// 条件の先頭の「点 ∈ 直積」を、左右の台に分ける。直積が無ければ (None, 条件そのまま)
+/// 逆関係・合成の定義（`Q = R^(-1)`・`T = S ∘ R`。文書 13 の RL4）の関係の形。名前の逆関係 R⁻¹ は R の左右を入れ替えたもの。
+/// ほかは標準の変数（x と y・(x, y) と (u, v)）の所属の条件で、∃ は正確に消せるときだけ消す（写像として使う `T(2)` のため）
+fn derived(name: &str, set: &SetE) -> Option<Relation> {
+    let lookup = |n: &str| set_def(n);
+    if let SetE::Inverse(a) = set {
+        if let SetE::Named(n) = &**a {
+            if let Some(base) = of(n) {
+                return Some(Relation { name: name.to_string(), left: base.right, right: base.left, cond: base.cond, declared: Declared::Derived });
+            }
+        }
+    }
+    let (l, r) = crate::logic::sides(set, &lookup).ok()?;
+    let (lv, rv): (&[&str], &[&str]) = match (l, r) {
+        (1, 1) => (&["x"], &["y"]),
+        (2, 2) => (&["x", "y"], &["u", "v"]),
+        (2, 1) => (&["x", "y"], &["w"]),
+        (1, 2) => (&["t"], &["y", "w"]),
+        _ => return None,
+    };
+    let names = |vs: &[&str]| vs.iter().map(|v| v.to_string()).collect::<Vec<_>>();
+    let point = Expr::Tuple(lv.iter().chain(rv).map(|v| Expr::Var(v.to_string())).collect());
+    let cond = crate::logic::member(&point, set, &lookup).ok()?;
+    let cond = if crate::logic::has_quantifier(&cond, &lookup) {
+        let opts = crate::logic::QuantOptions { samples: 24, view: (-10.0, 10.0), coords: Vec::new() };
+        match crate::logic::eliminate(&cond, &crate::eval::Params::new(), &opts, &lookup) {
+            Ok((f, notes)) if notes.is_empty() => f,
+            _ => cond,
+        }
+    } else {
+        cond
+    };
+    // 台: 合成 S ∘ R は R の定義域と S の終域
+    let side = |s: &SetE, right: bool| match s {
+        SetE::Named(n) => of(n).and_then(|r| if right { r.right.set } else { r.left.set }),
+        _ => None,
+    };
+    let (lset, rset) = match set {
+        SetE::Compose(s2, r1) => (side(r1, false), side(s2, true)),
+        _ => (None, None),
+    };
+    Some(Relation {
+        name: name.to_string(),
+        left: Side { vars: names(lv), set: lset },
+        right: Side { vars: names(rv), set: rset },
+        cond,
+        declared: Declared::Derived,
+    })
+}
+
+/// 条件の先頭の「点 ∈ 直積」を、左右の台に分ける（左の成分の数は `half`）。直積が無ければ (None, 条件そのまま)
 fn split_carrier(cond: &Formula, point: &Expr, half: usize) -> (Option<(SetE, SetE)>, Formula) {
+    let total = match point {
+        Expr::Tuple(items) => items.len(),
+        _ => 1,
+    };
     let carrier = |f: &Formula| -> Option<(SetE, SetE)> {
         let Formula::In(p, SetE::Product(parts)) = f else { return None };
         if p != point {
             return None;
         }
+        let product = |v: &[SetE]| if v.len() == 1 { v[0].clone() } else { SetE::Product(v.to_vec()) };
         match parts.len() {
             2 => Some((parts[0].clone(), parts[1].clone())),
-            4 if half == 2 => Some((SetE::Product(parts[..2].to_vec()), SetE::Product(parts[2..].to_vec()))),
+            // 成分ごとの直積（ℝ × ℝ × [0, ∞) など。文書 13 の RL4 の 3 つ組も）
+            n if n == total && half > 0 && half < n => Some((product(&parts[..half]), product(&parts[half..]))),
             _ => None,
         }
     };
