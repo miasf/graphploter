@@ -16,6 +16,30 @@ fn has(t: &Term, x: &str) -> bool {
     }
 }
 
+/// 実数の文字で、値がいつも実数の式か（`diff.rs` の `real_valued` と同じ考え。分からなければ false）
+fn real_valued(t: &Term) -> bool {
+    match t {
+        Term::Num(_) | Term::Sym(_) => true,
+        Term::Atom(a) => !matches!(a, super::term::Atom::I),
+        Term::Add(v) | Term::Mul(v) => v.iter().all(real_valued),
+        Term::Pow(b, e) => {
+            real_valued(b)
+                && real_valued(e)
+                && (e.as_rat().is_some_and(|q| *q.denominator() == super::num::Nat::from(1u8))
+                    || matches!(**b, Term::Atom(super::term::Atom::E | super::term::Atom::Pi))
+                    || b.as_rat().is_some_and(|q| super::num::sign(q) > 0))
+        }
+        Term::Fn(f, v) => match f {
+            Func::Re | Func::Im | Func::Abs | Func::Arg => true,
+            Func::Sin | Func::Cos | Func::Tan | Func::Sec | Func::Csc | Func::Cot | Func::Atan | Func::Sinh | Func::Cosh | Func::Tanh
+            | Func::Asinh | Func::Exp | Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Heaviside | Func::Surd | Func::Min
+            | Func::Max | Func::Mod => v.iter().all(real_valued),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 /// $\frac{d}{dx}t$
 pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
     if super::exhausted() {
@@ -65,6 +89,11 @@ pub fn diff(t: &Term, x: &str) -> Result<Term, Stop> {
             let [u] = args.as_slice() else { return Err(Stop::NotFound(format!("{f:?} の微分はまだ厳密に計算できません"))) };
             let du = diff(u, x)?;
             let inv = |t: Term| pow(t, Term::int(-1));
+            // |u|′ = Re(ū u′)/|u|。実数の値だけの u なら u u′/|u|（√x のように実数から複素数を返す式では符号まで違う。#344）
+            if *f == Func::Abs && !real_valued(u) {
+                let re = call(Func::Re, vec![mul(vec![call(Func::Conj, vec![u.clone()]), du])]);
+                return Ok(mul(vec![re, inv(call(Func::Abs, vec![u.clone()]))]));
+            }
             let outer = match f {
                 Func::Sin => call(Func::Cos, vec![u.clone()]),
                 Func::Cos => neg(call(Func::Sin, vec![u.clone()])),

@@ -63,7 +63,6 @@ fn same_infinite_limits_are_not_called_different() {
 }
 
 #[test]
-#[ignore = "#344: |√x| の導関数が x < 0 で逆の符号になる"]
 fn derivative_of_abs_of_complex_valued() {
     let params = Params::new();
     let _d = expand::install(expand::Defs::parse("f(x)=abs(sqrt(x))", &params));

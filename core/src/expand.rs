@@ -2271,7 +2271,14 @@ impl<'a> Expander<'a> {
                             if arity != 1 {
                                 return Err(format!("{name} は引数が {arity} 個なので、' ではなく ∂ で微分してください"));
                             }
-                            crate::diff::diff_n_marked(&body, &arg_name(0), *primes as usize)?
+                            let d = crate::diff::diff_n_marked(&body, &arg_name(0), *primes as usize)?;
+                            // 数の点での値 f′(a): 場合分けの境目・折れ目の上なら定義どおりに（#345）
+                            if let [a] = args.as_slice() {
+                                if let Some(v) = self.derivative_at(&body, &arg_name(0), *primes as usize, &d, a)? {
+                                    return Ok(Val::S(v));
+                                }
+                            }
+                            d
                         } else {
                             body
                         };
@@ -2482,6 +2489,26 @@ impl<'a> Expander<'a> {
                 let checked = match &args[0] {
                     Expr::Op { op, args: d } if op == "ddir" && d.len() == 2 => self.directional_at(&d[0], &d[1], &body, &names, &values)?,
                     _ => None,
+                };
+                // 1 変数の導関数の点での値 `@at(@diff(x) f, x, a)`: 場合分けの境目・折れ目の上なら定義どおりに（#345）
+                let checked = match (checked, &args[0]) {
+                    (None, Expr::Binder { op, var, args: order, body: inner }) if op == "diff" && names.len() == 1 && names[0] == *var => {
+                        let k = match order.as_slice() {
+                            [] => Some(1),
+                            [k] => self.integer(k, "微分の回数").ok().filter(|k| (1..=8).contains(k)).map(|k| k as usize),
+                            _ => None,
+                        };
+                        let f = match self.val(inner)? {
+                            Val::S(s) => Some(s),
+                            Val::Fn { arity: 1, body: b } => Some(apply_body(&b, &[Expr::Var(var.clone())])),
+                            Val::Fn { .. } => None,
+                        };
+                        match (k, f) {
+                            (Some(k), Some(f)) => self.derivative_at(&f, var, k, &body, &values[0])?,
+                            _ => None,
+                        }
+                    }
+                    (c, _) => c,
                 };
                 match checked {
                     Some(v) => Val::S(v),
@@ -2912,6 +2939,8 @@ impl<'a> Expander<'a> {
         let shifted = |f: &Expr, by: Expr| f.substitute(&|v: &str| (v == var).then(|| b(BinOp::Add, x.clone(), by.clone())));
         // 多項式 f は、有限のテイラー展開 f(x + s) − f(x) = Σ_{j≥1} f⁽ʲ⁾(x) sʲ / j! で引き算をしない（#205）。
         // 引き算だと、x に比べて小さい幅（Δ_{10⁻²⁰} x の x = 1）は x + h が x に丸められて 0 になる
+        // 導関数の式が大きくなる多項式（(x² + 1)¹⁰ は 20 階まで微分して項が 2²⁰ 個ほどに。#346）は、係数に展開してから
+        // f⁽ʲ⁾(x)/j! = Σ_m C(m + j, j) c_{m+j} x^m で作る（[`polynomial_shift`]）
         let taylor = |f: &Expr, by: &Expr| -> Option<Expr> {
             if !is_polynomial_in(f, var) {
                 return None;
@@ -2919,6 +2948,9 @@ impl<'a> Expander<'a> {
             let (mut d, mut sum, mut factorial) = (f.clone(), None::<Expr>, 1.0);
             for j in 1..=64 {
                 d = crate::diff::diff(&d, var).ok()?;
+                if d.node_count() > TAYLOR_DIFF_NODES {
+                    return polynomial_shift(f, var, by);
+                }
                 if matches!(d, Expr::Num(v) if v == 0.0) {
                     return Some(sum.unwrap_or(Expr::Num(0.0)));
                 }
@@ -7898,6 +7930,66 @@ impl<'a> Expander<'a> {
         self.numeric_value(e).filter(|v| v.re.is_finite() && v.im.is_finite())
     }
 
+    /// 1 変数の k 階の導関数 $f^{(k)}(a)$ を、点 a が折れ目の印（場合分けの境目・|u| の 0 など）の上にあるとき、定義どおりに決める（#345）。
+    /// 記号微分した式に a を入れた値は、選ばれた枝の導関数（1 点だけ値を決めた $\{1, x = 0;\ \frac{e^x - 1}{x}\}$ の 0 では 0）なので:
+    /// - $f, f', \dots, f^{(k-1)}$ が a で連続でなければ（f の値と極限が違う・左右の極限が違う）、存在しない
+    /// - 連続なら、$f^{(k)}$ の a での両側の極限が値（平均値の定理）。左右で違えば存在しない
+    ///
+    /// 印の上でない・点が数でない・極限が求まらないときは None（今までどおり式に a を入れる）。`d` は $f^{(k)}$（印つき）
+    fn derivative_at(&self, f: &Expr, var: &str, k: usize, d: &Expr, a: &Expr) -> Result<Option<Expr>, String> {
+        use crate::series::Near;
+        if k == 0 {
+            return Ok(None);
+        }
+        let Some(at) = self.numeric_value(a).filter(|c| c.re.is_finite() && c.im == 0.0).map(|c| c.re) else { return Ok(None) };
+        let kinks = std::cell::RefCell::new(Vec::new());
+        let _ = d.rewrite(&|node| {
+            if let Expr::Call(Func::Guard, args) = node {
+                if let [_, Expr::Call(Func::Abs, s)] = args.as_slice() {
+                    kinks.borrow_mut().push(s[0].clone());
+                }
+            }
+            None
+        });
+        let names = [var];
+        let on_kink = kinks.into_inner().iter().any(|s| point_check(s, &names, &[at], self.params).is_some_and(|(v, _)| v.re == 0.0 && v.im == 0.0));
+        if !on_kink {
+            return Ok(None);
+        }
+        let finite = |v: num_complex::Complex64| v.re.is_finite() && v.im.is_finite();
+        let num = |v: num_complex::Complex64| crate::critical::num_text(v.re);
+        let point = format!("x = {}", crate::critical::num_text(at));
+        let name = |j: usize| match j {
+            0 => "関数".to_string(),
+            1 => "導関数".to_string(),
+            j => format!("{j} 階の導関数"),
+        };
+        let what = if k == 1 { "導関数".to_string() } else { format!("{k} 階の導関数") };
+        let none = |why: String| Err(format!("{point} で{why}ので、{what}は存在しません"));
+        // f, f′, …, f⁽ᵏ⁻¹⁾ が a で連続か（f⁽ʲ⁾(a) は j ≥ 1 では極限で決めるので、極限があればよい）
+        for j in 0..k {
+            let dj = if j == 0 { f.clone() } else { crate::diff::diff_n_marked(f, var, j)? };
+            let Some((value, near)) = point_near(&dj, var, at, self.params) else { return Ok(None) };
+            match near {
+                Near::Limit(l, err) if j > 0 || (finite(value) && (l - value).norm() <= 10.0 * err + 1e-9 * l.norm().max(1.0)) => {}
+                Near::Limit(l, _) if finite(value) => return none(format!("{}の値 {} と極限 {} が違う（連続でない）", name(j), num(value), num(l))),
+                Near::Limit(_, _) => return none(format!("{}の値が無い", name(j))),
+                Near::Jump(l, r) => return none(format!("{}の左の極限 {} と右の極限 {} が違う（連続でない）", name(j), num(l), num(r))),
+                Near::Diverges => return none(format!("{}が発散する", name(j))),
+                Near::Unknown => return Ok(None),
+            }
+        }
+        let Some((value, near)) = point_near(d, var, at, self.params) else { return Ok(None) };
+        match near {
+            Near::Limit(l, err) if finite(value) && (l - value).norm() <= 10.0 * err + 1e-12 * l.norm() => Ok(None),
+            Near::Limit(l, _) if l.im.abs() <= 1e-12 * l.re.abs().max(1.0) => Ok(Some(Expr::Num(l.re))),
+            Near::Limit(l, _) => Ok(Some(crate::diff::add(Expr::Num(l.re), crate::diff::mul(Expr::Num(l.im), Expr::Const(crate::parser::Constant::I))))),
+            Near::Jump(l, r) => Err(format!("{point} は折れ目で、{}の左の極限 {} と右の極限 {} が違うので、{what}は存在しません", name(k), num(l), num(r))),
+            Near::Diverges => none(format!("{}が発散する", name(k))),
+            Near::Unknown => Ok(None),
+        }
+    }
+
     /// 導関数の折れ目の印（`diff.rs` の `kink`。余裕 |s| の Guard）がある式を、s = 0 の点で値にするとき（#205）:
     /// 式に入れた値は片側の値（$\frac{d}{dx}|x|$ の原点で sign(0) = 0）なので、左右の極限をくらべ、違えば導関数は存在しない。
     /// 点が数でなければ（スライダーを使う式など）調べない
@@ -9619,6 +9711,88 @@ fn gamma_ratio(p: f64, q: f64) -> Option<f64> {
 
 /// 式 e の、点 `at`（変数 `names`）での値と、まわりからの極限。変数とパラメータのほかに文字が残れば None
 /// var の多項式か（係数は var を含まない式でよい。累乗は 0 以上の整数の定数だけ）
+/// 差分のテイラーの道（`difference`）で、1 階の導関数の式の節の数がこれを超えたら係数の展開に切り替える（#346）
+const TAYLOR_DIFF_NODES: usize = 4_000;
+
+/// 多項式 e（[`is_polynomial_in`]）の var についての係数 c₀, c₁, …（係数は var を含まない式）。
+/// 次数が 1024 を超えるか、係数の式が大きくなりすぎれば None
+fn polynomial_coefficients(e: &Expr, var: &str) -> Option<Vec<Expr>> {
+    use crate::diff::{add, div, mul, neg, sub};
+    const MAX_DEGREE: usize = 1024;
+    const MAX_COEF_NODES: usize = 200_000;
+    fn times(p: &[Expr], q: &[Expr]) -> Option<Vec<Expr>> {
+        if p.len() + q.len() - 1 > MAX_DEGREE + 1 {
+            return None;
+        }
+        let mut out = vec![Expr::Num(0.0); p.len() + q.len() - 1];
+        for (i, a) in p.iter().enumerate() {
+            for (j, b) in q.iter().enumerate() {
+                out[i + j] = add(std::mem::replace(&mut out[i + j], Expr::Num(0.0)), mul(a.clone(), b.clone()));
+            }
+        }
+        (out.iter().map(Expr::node_count).sum::<usize>() <= MAX_COEF_NODES).then_some(out)
+    }
+    fn zip(p: Vec<Expr>, q: Vec<Expr>, f: fn(Expr, Expr) -> Expr) -> Vec<Expr> {
+        let n = p.len().max(q.len());
+        let (mut p, mut q) = (p.into_iter(), q.into_iter());
+        (0..n).map(|_| f(p.next().unwrap_or(Expr::Num(0.0)), q.next().unwrap_or(Expr::Num(0.0)))).collect()
+    }
+    if !e.uses_var(var) {
+        return Some(vec![e.clone()]);
+    }
+    Some(match e {
+        Expr::Var(_) => vec![Expr::Num(0.0), Expr::Num(1.0)],
+        Expr::Neg(a) => polynomial_coefficients(a, var)?.into_iter().map(neg).collect(),
+        Expr::Bin(BinOp::Add, a, b) => zip(polynomial_coefficients(a, var)?, polynomial_coefficients(b, var)?, add),
+        Expr::Bin(BinOp::Sub, a, b) => zip(polynomial_coefficients(a, var)?, polynomial_coefficients(b, var)?, sub),
+        Expr::Bin(BinOp::Mul, a, b) => times(&polynomial_coefficients(a, var)?, &polynomial_coefficients(b, var)?)?,
+        Expr::Bin(BinOp::Div, a, b) if !b.uses_var(var) => polynomial_coefficients(a, var)?.into_iter().map(|c| div(c, (**b).clone())).collect(),
+        Expr::Bin(BinOp::Pow, a, b) => {
+            let Expr::Num(n) = **b else { return None };
+            if !(n >= 0.0 && n.fract() == 0.0 && n <= 64.0) {
+                return None;
+            }
+            let base = polynomial_coefficients(a, var)?;
+            let (mut out, mut sq, mut n) = (vec![Expr::Num(1.0)], base, n as u32);
+            while n > 0 {
+                if n & 1 == 1 {
+                    out = times(&out, &sq)?;
+                }
+                n >>= 1;
+                if n > 0 {
+                    sq = times(&sq, &sq)?;
+                }
+            }
+            out
+        }
+        _ => return None,
+    })
+}
+
+/// 多項式 f の $f(x + s) - f(x) = \sum_{j \ge 1} s^j \sum_m \binom{m+j}{j} c_{m+j} x^m$（係数 c は [`polynomial_coefficients`]。#346）。
+/// 内側の和はホーナー法で
+fn polynomial_shift(f: &Expr, var: &str, by: &Expr) -> Option<Expr> {
+    use crate::diff::{add, mul};
+    let c = polynomial_coefficients(f, var)?;
+    let x = Expr::Var(var.to_string());
+    let degree = c.len() - 1;
+    let mut sum = Expr::Num(0.0);
+    for j in (1..=degree).rev() {
+        // C(m + j, j)（m = 0, 1, …）
+        let mut binom = vec![1.0f64; degree - j + 1];
+        for m in 1..binom.len() {
+            binom[m] = binom[m - 1] * (m + j) as f64 / m as f64;
+        }
+        let mut d = Expr::Num(0.0);
+        for m in (0..=degree - j).rev() {
+            d = add(mul(d, x.clone()), mul(Expr::Num(binom[m]), c[m + j].clone()));
+        }
+        // Σ_j s^j d_j もホーナー法で: s (d₁ + s (d₂ + …))
+        sum = mul(add(d, sum), by.clone());
+    }
+    (sum.node_count() <= MAX_NODES).then_some(sum)
+}
+
 fn is_polynomial_in(e: &Expr, var: &str) -> bool {
     if !e.uses_var(var) {
         return true;
@@ -9633,6 +9807,61 @@ fn is_polynomial_in(e: &Expr, var: &str) -> bool {
         }
         _ => false,
     }
+}
+
+/// 1 変数の式 e の点 a での値と、まわりからの極限（[`crate::series::near`]）。`near` が極限を決められないとき
+/// （$\frac{e^x - 1}{x}$ の導関数のように、桁落ちで差が底に向かって縮まない）は、片側ごとに $h = 2^{-k}$ の値を
+/// 4 点ずつ $h \to 0$ へ外挿し（ネヴィル）、続く 3 つの外挿値が相対 10⁻⁶ でそろう所（h の大きい側から初めての区間）を片側の極限とする（#345）。
+/// `near` の極限の誤差の見積もりが大きいときも同じ（外挿で決まらなければ `near` の答えのまま）
+fn point_near(e: &Expr, var: &str, at: f64, params: &Params) -> Option<(num_complex::Complex64, crate::series::Near)> {
+    use crate::series::Near;
+    use num_complex::Complex64 as C;
+    let (value, near) = point_check(e, &[var], &[at], params)?;
+    match near {
+        Near::Unknown => {}
+        // 極限の誤差の見積もりが大きい（2 階の導関数の桁落ちなど）ときも、外挿で求め直す
+        Near::Limit(l, err) if err > 1e-9 * l.norm().max(1.0) => {}
+        _ => return Some((value, near)),
+    }
+    let prog = crate::eval::Program::compile_with(e, &[var], params).ok()?;
+    const N: usize = 36;
+    let s = at.abs().max(1.0);
+    let side = |sign: f64| -> Option<(C, f64)> {
+        let hs: Vec<f64> = (1..=N).map(|k| s * 0.5f64.powi(k as i32)).collect();
+        let xs: Vec<f64> = hs.iter().map(|h| at + sign * h).collect();
+        let mut v = vec![C::new(0.0, 0.0); N];
+        prog.eval_batch(&[&xs], &mut v);
+        // 4 点 (h_k, …, h_{k+3}) を通る 3 次式の h = 0 での値
+        let extrapolate = |k: usize| -> C {
+            let mut p: Vec<C> = v[k..k + 4].to_vec();
+            let h = &hs[k..k + 4];
+            for m in 1..4 {
+                for i in 0..4 - m {
+                    p[i] = (p[i + 1] * h[i] - p[i] * h[i + m]) / (h[i] - h[i + m]);
+                }
+            }
+            p[0]
+        };
+        let r: Vec<C> = (0..N - 3).map(extrapolate).collect();
+        let finite = |c: &C| c.re.is_finite() && c.im.is_finite();
+        // h の大きい側から見て、そろう所が初めて続く区間の中でいちばんそろう所（小さい h では桁落ちの雑音が増え、
+        // さらに小さい h で値がたまたま一定になる所（どれも 0 など）は使わない）
+        let mut best: Option<(C, f64)> = None;
+        for w in r.windows(3) {
+            let spread = (w[1] - w[0]).norm().max((w[2] - w[1]).norm());
+            if w.iter().all(finite) && spread <= 1e-6 * w[1].norm().max(1.0) {
+                if best.is_none_or(|(_, e)| spread < e) {
+                    best = Some((w[1], spread));
+                }
+            } else if best.is_some() {
+                break;
+            }
+        }
+        best
+    };
+    let (Some((l, el)), Some((r, er))) = (side(-1.0), side(1.0)) else { return Some((value, near)) };
+    let err = el.max(er) + 1e-12 * l.norm().max(r.norm());
+    Some((value, if (l - r).norm() > 10.0 * err + 1e-9 * l.norm().max(1.0) { Near::Jump(l, r) } else { Near::Limit((l + r) / 2.0, err) }))
 }
 
 fn point_check(e: &Expr, names: &[&str], at: &[f64], params: &Params) -> Option<(num_complex::Complex64, crate::series::Near)> {

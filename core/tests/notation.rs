@@ -2198,7 +2198,6 @@ fn formula_parentheses_and_degree_sign() {
 }
 
 #[test]
-#[ignore = "#345: 場合分けの境目の f′(a) が選ばれた枝の導関数になる"]
 fn derivative_at_piece_boundary() {
     let params = graph_core::eval::Params::new();
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("f(x)=@cases(1, x = 0; (e^x-1)/x)\ng(x)=@cases(x, x<0; x+1)", &params));
@@ -2207,10 +2206,17 @@ fn derivative_at_piece_boundary() {
     // g は 0 で跳ぶので g′(0) は無い
     let g = graph_core::equation::eval_constant_with("g'(0)", &params).map(|v| v.0);
     assert!(g.is_err(), "g'(0) = {g:?}");
+    // f(x) = Σ xⁿ/(n+1)! なので f″(0) = 2/3! = 1/3。@at の道も同じ
+    let f2 = graph_core::equation::eval_constant_with("f''(0)", &params).map(|v| v.0);
+    assert!(matches!(f2, Ok(v) if (v - 1.0 / 3.0).abs() < 1e-6), "f''(0) = {f2:?}");
+    let f1 = graph_core::equation::eval_constant_with("@at(@diff(x) f(x), x, 0)", &params).map(|v| v.0);
+    assert!(matches!(f1, Ok(v) if (v - 0.5).abs() < 1e-6), "@at = {f1:?}");
+    // 境目でない点・折れ目でない点は今までどおり
+    let f1 = graph_core::equation::eval_constant_with("f'(1)", &params).map(|v| v.0);
+    assert!(matches!(f1, Ok(v) if (v - 1.0).abs() < 1e-12), "f'(1) = {f1:?}");
 }
 
 #[test]
-#[ignore = "#346: 多項式の差分 Δ_x で式が大きくなり、止まらないか誤りになる"]
 fn forward_difference_of_polynomial() {
     // 今は止まらない（k = 8 で 126 秒）ので、別のスレッドで流して 5 秒で答えが無ければ失敗にする
     let (tx, rx) = std::sync::mpsc::channel();
@@ -2228,15 +2234,18 @@ fn forward_difference_of_polynomial() {
 }
 
 #[test]
-#[ignore = "#347: 区間で整数になる中身の floor・mod の導関数が区間全体で値なし"]
 fn derivative_of_mod_of_floor() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
     let v = graph_core::equation::eval_batch_check("@diff(x) mod ( floor(x),2)", &[0.5, 1.5, 2.5]);
     assert_eq!(v, [0.0, 0.0, 0.0]);
+    let v = graph_core::equation::eval_batch_check("@diff(x) sign( floor(x))", &[-0.5, 0.0, 0.5, 1.5]);
+    assert!(v[0] == 0.0 && v[1].is_nan() && v[2] == 0.0 && v[3] == 0.0, "{v:?}");
+    // 中身が区間で定数でなければ、今までどおり跳ぶ所だけ値なし
+    let v = graph_core::equation::eval_batch_check("@diff(x) mod (x,2)", &[0.5, 2.0, 2.5]);
+    assert!(v[0] == 1.0 && v[1].is_nan() && v[2] == 1.0, "{v:?}");
 }
 
 #[test]
-#[ignore = "#348: 行列の微分が内部エラー・定数の行列では数 0 になる"]
 fn derivative_of_matrix() {
     let _d = graph_core::expand::install(graph_core::expand::Defs::parse("", &Default::default()));
     let r = graph_core::equation::compile("@diff(t) ⟦cos t,- sin t;sin t,cos t⟧").map(|_| ());
@@ -2246,7 +2255,6 @@ fn derivative_of_matrix() {
 }
 
 #[test]
-#[ignore = "#349: Si′(0)・Shi′(0) が値なしになる"]
 fn derivative_of_si_at_zero() {
     for src in ["@at(@diff(x) Si(x), x, 0)", "@at(@diff(x) Shi(x), x, 0)"] {
         let v = graph_core::equation::eval_constant(src);
