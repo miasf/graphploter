@@ -702,3 +702,11 @@ fn preimage_definition_arguments() {
     let m = run("H(2)", "H(a)=a^2+1", &[], true, 0);
     assert_eq!(m.values()[5], 5.0);
 }
+
+/// 左右の値の差がとても小さくても、誤差の見積もりより十分大きければ「一致しません」
+#[test]
+#[ignore = "#357: 両側の極限で左右の ∓10^(-10) を同じとみなして 0 を返す"]
+fn two_sided_limit_with_tiny_jump_does_not_exist() {
+    let r = graph_core::equation::eval_constant("@lim(x,0)(10^(-10) sign(x))");
+    assert!(matches!(&r, Err(e) if e.contains("一致しません")), "{r:?}");
+}
