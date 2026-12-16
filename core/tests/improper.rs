@@ -211,3 +211,10 @@ fn even_order_and_tiny_interval_controls() {
     // 端の数の ulp の数個分しかない区間は、端の近くを調べられないので値を出さない（前は端の近くを全部捨てて 0 を返していた）
     refused("@int(x,10^6,10^6+10^(-9))(1/(x-10^6))", "調べられません");
 }
+
+/// 累次積分の内側の区間の途中にある特異点（x = y）も分けて計算する
+#[test]
+#[ignore = "#356: 累次積分の内側の区間の途中の特異点を分けずに 2.448 を返す"]
+fn iterated_inner_singularity_moving_with_outer_variable() {
+    close("@int(y,0,1)(@int(x,0,1)(abs(x-y)^(-1/2)))", 8.0 / 3.0, 1e-6);
+}
