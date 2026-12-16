@@ -484,7 +484,8 @@ fn integral_inside_multivariable_limit() {
     assert_eq!(r.paths.iter().filter(|p| p.0[0] == 1.0).count(), 8, "直線 8 本");
     assert_eq!(r.paths.iter().filter(|p| p.0[0] == 2.0).count(), 4, "べき 4 本");
     assert_eq!(sampling(&m), 1);
-    // 円の上の差の最大（X1 の 720 点 × 48 段）は重すぎるので、間引いて（48 点 × 12 段まで）調べる。M(r) ≈ r⁴/24 で縮み、4 段で打ち切る
+    // 円の上の差の最大（X1 の 720 点 × 48 段）は重すぎるので、間引いて（48 点 × 48 段まで）調べる。M(r) ≈ r⁴/24 で縮み、
+    // 精度の下限（10⁻¹³|L|）に届く 9 段で打ち切る（#321 の前は、速く縮むと 4 段でやめていた）
     let rad = radial(&m);
     assert_eq!(rad.state, SHRINKS);
     assert!((rad.p - 4.0).abs() < 0.05, "{}", rad.p);
@@ -625,13 +626,15 @@ fn radial_shrinks_for_one_variable_body_off_origin() {
 // ---- BF0 の不具合予想の確かめで再現したもの（GitHub の issue の番号つき。2026-12-16） ----
 
 /// 3 変数では円の上の確かめが無いので、経路の値の差が `same` の幅（相対・絶対 10⁻⁶）の中だと、違う値を「同じ値」にまとめる。
-/// y = x, z = 0 に沿うと 10⁶ + 1/2、x 軸に沿うと 10⁶（中身に ∫ を入れて、厳密値の道（LM3）に乗らないようにした）
+/// y = x, z = 0 に沿うと 10⁶ + 1/2、x 軸に沿うと 10⁶（中身に ∫ を入れて、厳密値の道（LM3）に乗らないようにした。#317。
+/// 経路の値を、それぞれの誤差の見積もりと比べる）
 #[test]
-#[ignore = "#317: 3 変数の極限で、差の小さい経路の値を同じ値にまとめる"]
 fn three_variables_small_differences_are_not_merged() {
     for src in [
         "@mlim((x,y,z),(0,0,0)) (10^6 + x y/(x^2+y^2+z^2) @int(t,0,1) e^(x t^2))",
         "@mlim((x,y,z),(0,0,0)) 10^(-7) x y/(x^2+y^2+z^2) @int(t,0,1) e^(x t^2)",
+        // 経路の値の s の項が大きいと（浅い所で止めた標本の離れ方が大きい）、差と誤差の見積もりの比が小さくなる
+        "@mlim((x,y,z),(0,0,0)) (10^6 + x y/(x^2+y^2+z^2) @int(t,0,1) e^(1000 x t^2))",
     ] {
         let m = run(src);
         let r = read(&m);
@@ -640,30 +643,49 @@ fn three_variables_small_differences_are_not_merged() {
     }
 }
 
-/// 半径 0.25 の標本で f64 があふれる発散（e^{1/(x²+y²)}）は、どの経路でも +∞（有限の標本が 6 個に足りず判定できないにしない）
+/// 半径 0.25 の標本で f64 があふれる発散（e^{1/(x²+y²)}）は、どの経路でも +∞（有限の標本が 6 個に足りず判定できないにしない。#319）
 #[test]
-#[ignore = "#319: 標本が浅い所であふれる発散を判定できない"]
 fn overflowing_divergence_in_two_variables() {
     let r = read(&run("@mlim((x,y),(0,0)) e^(1/(x^2+y^2))"));
     assert_eq!((r.verdict, r.value), (INFINITE, f64::INFINITY));
 }
 
-/// ゆっくりしたべきの発散（(x² + y²)^{−1/6}）は、どの経路でも +∞
+/// ゆっくりしたべきの発散（(x² + y²)^{−1/6}）は、どの経路でも +∞（#320）
 #[test]
-#[ignore = "#320: ゆっくりしたべきの発散を判定できない"]
 fn slow_power_divergence_in_two_variables() {
     let r = read(&run("@mlim((x,y),(0,0)) (x^2+y^2)^(-1/6)"));
     assert_eq!((r.verdict, r.value), (INFINITE, f64::INFINITY));
 }
 
 /// 標本ごとに計算する道（中身に ∫）でも、細い山（y = x⁴ に沿うと 10⁻³ sin(1/2)）を、なめらかな 10(x² + y²) の縮みで見落とさない
-/// （同じ式で ∫ が無ければ、命令列の道が「存在しません」と言える）
+/// （同じ式で ∫ が無ければ、命令列の道が「存在しません」と言える。#321: 間引いた円の上の確かめが 4 段で早止めしていた）
 #[test]
-#[ignore = "#321: 標本ごとの 2 変数の極限で、粗い円の確かめの早止めが細い山を見落とす"]
 fn sampled_narrow_ridge_under_a_smooth_bowl() {
     let src = "@mlim((x,y),(0,0)) @int(t,0,1) (10(x^2+y^2) + 10^(-3) sin(x^4 y/(x^8+y^2)))";
     let m = run(src);
     let r = read(&m);
     assert_ne!(r.verdict, LOOKS, "どの経路でも {} に近づいて見えると言った", r.value);
     assert!(!has_value(&m), "存在しない極限に値を出した: {:?}", m.values());
+}
+
+/// 経路の値を誤差の見積もりと比べても（#317）、丸めの揺れだけで少し違う経路の値は今までどおり同じとみなし「近づいて見えます」。
+/// 3 変数は、同じとみなした値どうしの差が見積もりの和の 4 倍を超えると「判定できません」に落とすので、その幅に入ること
+#[test]
+fn rounding_differences_still_look_like_values() {
+    for (src, want) in [
+        ("@mlim((x,y),(2,1)) x^2", 4.0),
+        ("@mlim((x,y),(0,0)) x^2 y/(x^2+y^2)", 0.0),
+        ("@mlim((x,y),(0,0)) (e^(x+y)-1-x-y)/sqrt(x^2+y^2)", 0.0),
+        ("@mlim((x,y),(1,2)) e^(x y)", 2.0_f64.exp()),
+        ("@mlim((x,y,z),(0,0,0)) sin(x^2+y^2+z^2)/(x^2+y^2+z^2)", 1.0),
+        ("@mlim((x,y,z),(0,0,0)) (e^(x+y+z)-1-x-y-z)/sqrt(x^2+y^2+z^2)", 0.0),
+        ("@mlim((x,y,z),(1,2,3)) sin(x y z)/(x y z)", 6.0_f64.sin() / 6.0),
+        ("@mlim((x,y,z),(0.5,0.5,0.5)) (e^(x+y+z)-e^(1.5))/(x+y+z-1.5)", 1.5_f64.exp()),
+        ("@mlim((x,y,z),(0,0,0)) (1/(x y z)) @int(t,0,x y z) cos(t)", 1.0),
+        ("@mlim((x,y,z),(1,2,3)) (x y z) @int(t,0,1) cos(x t)", 6.0 * 1.0_f64.sin()),
+    ] {
+        let r = read(&run(src));
+        assert_eq!(r.verdict, LOOKS, "{src}: {:?}", r.paths.iter().map(|p| (p.1, p.2)).collect::<Vec<_>>());
+        assert!((r.value - want).abs() <= 1e-8 * want.abs().max(1.0), "{src}: {} ≠ {want}", r.value);
+    }
 }
