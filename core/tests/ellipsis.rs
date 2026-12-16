@@ -785,6 +785,38 @@ fn el4_tower_curve_is_fast() {
     }
 }
 
+/// 時間（BF10。計画 `docs/plan-bugfix.md` の決めたこと 3・4）: 止まった後の最初の 1 枚（細分と、境目を詰めた範囲の文）が 1 秒以内。
+/// 詰めた境目は式ごとに覚えるので、測るたびに新しいスレッドで（覚えたものの無い状態から）。画面と同じく時間で区切る（`set_fixed_timing` を立てない）。
+/// 3 回の中の最短
+#[test]
+#[cfg_attr(not(feature = "timing"), ignore = "timing")]
+fn bf10_fine_frame_is_fast() {
+    for src in ["y=x^(x^(x^(…)))", "y=sin sin …x", "y=@lim(n,∞) x^(n)", "y=@lim(n,∞) ((1+x/n)^(n))", "y=@lim(h,0) ((sin(x+h)-sin(x))/(h))"] {
+        let best = (0..3)
+            .map(|_| {
+                std::thread::spawn(move || {
+                    graph_core::mesh::set_fixed_timing(false);
+                    definitions("");
+                    let draw = |flags: u32| {
+                        plot(
+                            src, &[-3.0, 3.0, -3.0, 3.0, -3.0, 3.0], 40, 24, "t", &[0.0, 5.0], "", &[], "", 3, &[0, 1, 2], &[0.0; 3],
+                            &[f64::NAN; 6], "", &[], 16, &[0.0; 10], &[0.0; 5], 0.0, 0, false, true, 1, false, flags,
+                        )
+                        .unwrap_or_else(|_| panic!("{src} が描けない"))
+                    };
+                    draw(1);
+                    let t = std::time::Instant::now();
+                    draw(0);
+                    t.elapsed().as_secs_f64()
+                })
+                .join()
+                .unwrap()
+            })
+            .fold(f64::INFINITY, f64::min);
+        assert!(best < 1.0, "{src}: {:.0} ms", best * 1e3);
+    }
+}
+
 // ---------------------------------------------------------------- EL5: 入れ子の厳密値
 
 #[test]
@@ -1421,13 +1453,61 @@ fn el16_bug_product_not_real_points() {
     assert!(!note.contains("実数にならない"), "{note}");
 }
 
-/// sin の反復はどの x からも 0 に収束する（ゆっくり）。「x = 0 の近くだけ収束」と言わず、ほとんど描かないことにしない
+/// sin の反復はどの x からも 0 に収束する（ゆっくり）。「x = 0 の近くだけ収束」と言わず、ほとんど描かないことにしない（#295）。
+/// 中立の不動点 0（sin′(0) = 1）に両側から吸い込まれるので、不動点の道（計画 `docs/plan-bugfix.md` の 2.4。BF10）で「0 に収束（とても遅い）」
 #[test]
-#[ignore = "#295: sin sin ⋯ x を x = 0 の近くだけ収束と言う"]
 fn el4_iterated_sine_converges_everywhere() {
     let kind = run_2d("y=sin sin …x", (-3.0, 3.0), 0).kind();
     assert!(!kind.contains("≤ x ≤ 0.0001"), "{kind}");
-    assert!(!kind.contains("判定できない点 400"), "{kind}");
+    assert!(!kind.contains("判定できない点"), "{kind}");
+    assert!(kind.contains("表示範囲の全体で 0 に収束（とても遅い。4096 段で誤差およそ 0.027）"), "{kind}");
+    // 値はどの点も 0（x が小さい点も、まだ動いている段の値 ≈ x を極限と取り違えない。前は x = 10⁻⁴ で 10⁻⁴ に収束と言っていた）
+    let xs = [-3.0, -1.0, -1e-4, -1e-7, 1e-6, 0.0, 0.5, 2.0, 3.0];
+    let v = curve_values(&curve_program("y=sin sin …x"), &xs);
+    assert!(v.iter().all(|&v| v == 0.0), "{v:?}");
+    // tanh も同じ（tanh′(0) = 1）。cos は縮む不動点なので「とても遅い」と言わない
+    assert!(run_2d("y=tanh tanh …x", (-3.0, 3.0), 0).kind().contains("表示範囲の全体で 0 に収束（とても遅い"));
+    assert!(!run_2d("y=cos cos …x", (-3.0, 3.0), 0).kind().contains("とても遅い"));
+}
+
+/// 不動点の道（BF10。計画 `docs/plan-bugfix.md` の 2.4）: 定数の入れ子で、段がくり返しに入らない行（中立の不動点・境目のそばの遅い収束・
+/// 周期 2 の決まりが遅い）。値は mpmath（−W(−ln a)/ln a と、a^{a^T} = T の 2 つの根）
+#[test]
+fn bf10_fixed_point_constant_lines() {
+    // sin の反復は中立の不動点 0 に両側から吸い込まれる（とても遅い）。前は「判定できない」
+    let m = run("sin sin …1", "", &[]).unwrap();
+    let p = m.limit_values();
+    assert_eq!((p[4], p[7]), (1.0, 0.0), "{p:?}");
+    assert!(m.kind().contains("収束がとても遅い（4096 段で誤差およそ 0.027）"), "{}", m.kind());
+    // 塔の e^{1/e} のすぐ下（段の値が片側から縮む区間に入る）と、e^{-e} のすぐ上（F′ ≈ −1 で遅い）。前はどちらも「判定できない」
+    for (a, want) in [(1.4446, 2.675413353822742), (0.066, 0.3678917092512954)] {
+        let p = limit_panel("a^(a^(a^(…)))", "", &[("a", a)]);
+        assert!((p[7] - want).abs() < 1e-9, "a = {a}: {p:?}");
+    }
+    // e^{-e} のすぐ下は周期 2（前は振動とだけ言い、値を出さなかった）
+    let mut c = run("a^(a^(a^(…)))", "", &[("a", 0.0659)]).unwrap().limit_cycle();
+    c.sort_by(f64::total_cmp);
+    assert!(c.len() == 2 && (c[0] - 0.3480993805327652).abs() < 1e-9 && (c[1] - 0.3880205656887623).abs() < 1e-9, "{c:?}");
+    // e^{1/e}（f64 では上下どちらか分からない、片側からだけ吸い込む不動点 e）は値を出さない
+    let p = limit_panel("a^(a^(a^(…)))", "", &[("a", 1.444667861009766)]);
+    assert!(p[7].is_nan(), "{p:?}");
+    // 種によって行き先が変わる √√⋯ の知らせは今のまま
+    let reading = run("sqrt(sqrt(sqrt(…)))", "", &[]).unwrap().ellipsis_reading();
+    assert!(reading.contains(r"\text{種によって値が変わります（種 0 なら 0、種 1 なら 1）}"), "{reading}");
+}
+
+/// 不動点の道（BF10）: x の塔の、境目 e^{-e} のすぐ上は閉じた形の値、すぐ下は周期 2 の点線の枝
+#[test]
+fn bf10_tower_near_lower_boundary() {
+    let prog = curve_program("y=x^(x^(x^(…)))");
+    let v = curve_values(&prog, &[0.066, 0.0661]);
+    assert!((v[0] - 0.3678917092512954).abs() < 1e-9, "{v:?}");
+    let closed = curve_values(&curve_program("y=-((lambertW(-ln(x)))/(ln(x)))"), &[0.0661])[0];
+    assert!((v[1] - closed).abs() < 1e-9, "{v:?}（閉じた形 {closed}）");
+    let s = graph_core::pointwise::nest_summary(&prog, &[0.0655, 0.0659, 0.5], "x", false);
+    let mut b: Vec<f64> = s.branches.iter().flatten().filter(|p| p[0] == 0.0659).map(|p| p[1]).collect();
+    b.sort_by(f64::total_cmp);
+    assert!(b.len() == 2 && (b[0] - 0.3480993805327652).abs() < 1e-9 && (b[1] - 0.3880205656887623).abs() < 1e-9, "{b:?}");
 }
 
 /// 座標の入る ∞ の和で、初めの項が 4 つ以上ちょうど 0（C(k, 4) の k = 0..3）でも、そこで収束したとしない

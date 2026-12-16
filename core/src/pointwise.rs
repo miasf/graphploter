@@ -79,6 +79,8 @@ const MEMO_ARGS: usize = 4;
 pub enum Point {
     /// 有限の極限
     Value(f64),
+    /// 入れ子の … の点: 中立の不動点への、とても遅い収束（不動点の道。`error` は段 `step` の値と極限の差。計画 `docs/plan-bugfix.md` の 2.4）
+    Slow { value: f64, step: u32, error: f64 },
     /// 有限の極限が無い（±∞・振動・左右の極限が違う）
     NoLimit,
     /// 判定できない
@@ -105,7 +107,7 @@ impl Point {
     /// 描く値。点線の枝を選んでいる間（[`BRANCH`]）は、その枝の値（ほかの点は NaN）
     fn value(self) -> f64 {
         match (self, BRANCH.with(Cell::get)) {
-            (Point::Value(v), None) => v,
+            (Point::Value(v) | Point::Slow { value: v, .. }, None) => v,
             (Point::Cycle(values, p), Some(k)) if k < usize::from(p) => values[k],
             _ => f64::NAN,
         }
@@ -114,7 +116,7 @@ impl Point {
     /// 描かない理由の強さ（1 つの点に極限が 2 つ以上あるとき、強いほうで数える）
     fn rank(self) -> u8 {
         match self {
-            Point::Value(_) => 0,
+            Point::Value(_) | Point::Slow { .. } => 0,
             Point::Unknown => 1,
             Point::BadTarget | Point::NotReal => 2,
             Point::NoLimit | Point::Cycle(..) | Point::Infinite(_) | Point::NotToOne | Point::ToInfinity | Point::ToZero | Point::TooLarge => 3,
@@ -143,8 +145,9 @@ pub struct PointwiseLimit {
     /// 座標を含む ∞ の積（文書 19 の EL11）。ほかの極限では None
     product: Option<crate::product::PointProduct>,
     /// 求めた点の結果（座標のビット → 結果）。式の命令列（`Program`）は、ほかのスレッドと分け合えるように（`Sync`）しておく
-    /// （`core/tests/shape.rs` などがスレッドに分けて計算する）ので、`RefCell` でなく `Mutex`
-    memo: Mutex<HashMap<[u64; MEMO_ARGS], Point>>,
+    /// （`core/tests/shape.rs` などがスレッドに分けて計算する）ので、`RefCell` でなく `Mutex`。
+    /// 真偽は、入れ子の … の点を境目を詰めている間（[`DEEP`]）に深く調べた結果か
+    memo: Mutex<HashMap<[u64; MEMO_ARGS], (Point, bool)>>,
 }
 
 impl std::fmt::Debug for PointwiseLimit {
@@ -239,7 +242,7 @@ impl PointwiseLimit {
     }
 
     /// 求めた点の結果の表（ほかのスレッドが計算中にパニックしても、表は使える）
-    fn memo(&self) -> MutexGuard<'_, HashMap<[u64; MEMO_ARGS], Point>> {
+    fn memo(&self) -> MutexGuard<'_, HashMap<[u64; MEMO_ARGS], (Point, bool)>> {
         self.memo.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
@@ -257,10 +260,15 @@ impl PointwiseLimit {
         let mut points: Vec<Option<Point>> = vec![None; n];
         if memo_on {
             let memo = self.memo();
-            // 境目を詰めている間（DEEP）は、曲線の点として浅く調べて決まらなかった入れ子の点を、深く調べ直す
+            // 境目を詰めている間（DEEP）は、曲線の点として浅く調べて決まらなかった入れ子の点を、深く調べ直す（深く調べた点は
+            // 調べ直さない。実数で計算できなかった塊を複素数で計算し直すとき、判定できない点を 2 回深く調べていた）
             let deep = self.nest.is_some() && DEEP.with(Cell::get);
             for (i, p) in points.iter_mut().enumerate() {
-                *p = memo.get(&key(i)).copied().filter(|p| !(deep && matches!(p, Point::Unknown | Point::NoLimit)));
+                *p = memo
+                    .get(&key(i))
+                    .copied()
+                    .filter(|&(p, was_deep)| !(deep && !was_deep && matches!(p, Point::Unknown | Point::NoLimit)))
+                    .map(|(p, _)| p);
             }
         }
         // 覚えていない点。同じ塊の中の同じ点（z = f(x) の曲面の格子は、同じ x を横の点の数だけくり返す）は 1 回だけ計算する
@@ -288,10 +296,11 @@ impl PointwiseLimit {
             if memo_on && memo.len() + found.len() > MEMO_LIMIT {
                 memo.clear();
             }
+            let deep = self.nest.is_some() && DEEP.with(Cell::get);
             for (&i, p) in missing.iter().zip(found) {
                 points[i] = Some(p);
                 if memo_on {
-                    memo.insert(key(i), p);
+                    memo.insert(key(i), (p, deep));
                 }
             }
             for &(i, j) in &same_as {
@@ -515,7 +524,7 @@ pub fn count(prog: &Program, inputs: &[&[f64]]) -> Counts {
     let mut counts = Counts { points: points.len(), ..Counts::default() };
     for w in points {
         match w {
-            Point::Value(_) => {}
+            Point::Value(_) | Point::Slow { .. } => {}
             Point::NoLimit | Point::Cycle(..) | Point::Infinite(_) | Point::NotToOne | Point::ToInfinity | Point::ToZero | Point::TooLarge => {
                 counts.no_limit += 1
             }
@@ -549,7 +558,7 @@ fn worst_points(prog: &Program, inputs: &[&[f64]]) -> Vec<Point> {
             }
             seen.push(*op);
             for (w, p) in worst.iter_mut().zip(points) {
-                if p.rank() > w.rank() {
+                if p.rank() > w.rank() || (p.rank() == 0 && matches!(p, Point::Slow { .. })) {
                     *w = *p;
                 }
             }
@@ -613,7 +622,11 @@ fn cycle_point(cycle: &[f64]) -> Point {
 /// 自分に似た入れ子（B）は、全部の点の段をそろえて前から計算する（[`crate::nest::Nest::advance`]）。まず添字 4,096 まで計算して判定し、
 /// 有限の値が出なかった点だけ、添字 $2^{20}$ まで（判定が見る段だけを覚えて）計算し直す。
 /// 判定が値を出せなくても、段の値がビットまで同じ値のくり返しに入っていれば（f64 の計算は、そこから先も同じくり返し）、
-/// その値で決める（$x = e^{-e}$ の近くは収束が遅く、判定の外挿が丸めの揺れで値を出さないことがある）
+/// その値で決める（$x = e^{-e}$ の近くは収束が遅く、判定の外挿が丸めの揺れで値を出さないことがある）。
+///
+/// くり返しに入っていない点は、判定の前に不動点の道（[`crate::nest::Lane::fixed_point`]。計画 `docs/plan-bugfix.md` の 2.4）で決める。
+/// 収束がとても遅い点（$\sin\sin\cdots x$ は $\sqrt{3/n}$ で 0 へ）は、判定の外挿が、まだ動いている段の値を極限と取り違える
+/// （$x = 10^{-4}$ で $10^{-4}$ に収束と言っていた）ので、判定より先に見る。調べ直す点も、段を 4 倍ずつ進めるごとに不動点の道で決める
 fn nest_points(nest: &crate::nest::Nest, stage: Option<f64>, ats: &[Vec<f64>]) -> Vec<Point> {
     // 番号が進む入れ子（C）は段の数ごとに内側から計算し直す（段の数 m で m 段）ので、1 点ずつ、添字 [`NEST_PROGRESSIVE_LAST`] までだけ、
     // 判定が見る段を 1 回でまとめて計算してから調べる
@@ -660,6 +673,10 @@ fn nest_points(nest: &crate::nest::Nest, stage: Option<f64>, ats: &[Vec<f64>]) -
     let mut out = vec![Point::Unknown; lanes.len()];
     let mut again = Vec::new();
     for (i, lane) in lanes.iter_mut().enumerate() {
+        if let Some(fixed) = lane.fixed_point() {
+            out[i] = fixed_point_of(fixed);
+            continue;
+        }
         let mut sample = |ms: &[f64]| Ok(lane.values(ms));
         match limit::pointwise_sequence_upto(&mut sample, 1.0, first) {
             Ok(r) if matches!(r.right, limit::Behavior::Value(v) if v.is_finite()) => out[i] = of_report(&r),
@@ -670,7 +687,18 @@ fn nest_points(nest: &crate::nest::Nest, stage: Option<f64>, ats: &[Vec<f64>]) -
     let mut marks: Vec<usize> = limit::sequence_inputs(1.0, last).iter().flatten().map(|&m| m as usize).collect();
     marks.sort_unstable();
     marks.dedup();
-    nest.advance(&mut lanes, &again, 0, &marks, last);
+    let mut reached = first;
+    while reached < last && !again.is_empty() {
+        reached = (reached * 4).min(last);
+        nest.advance(&mut lanes, &again, 0, &marks, reached);
+        again.retain(|&i| match lanes[i].fixed_point() {
+            Some(fixed) => {
+                out[i] = fixed_point_of(fixed);
+                false
+            }
+            None => true,
+        });
+    }
     for i in again {
         let lane = &mut lanes[i];
         let report = {
@@ -685,6 +713,15 @@ fn nest_points(nest: &crate::nest::Nest, stage: Option<f64>, ats: &[Vec<f64>]) -
         };
     }
     out
+}
+
+/// 不動点の道の答えの点の結果
+fn fixed_point_of(fixed: crate::nest::Fixed) -> Point {
+    match fixed {
+        crate::nest::Fixed::Converges(v) => of_value(v),
+        crate::nest::Fixed::Slow { value, step, error } => Point::Slow { value, step: step.min(u32::MAX as usize) as u32, error },
+        crate::nest::Fixed::Cycle(values) => cycle_point(&values),
+    }
 }
 
 /// ビットまで同じ値のくり返しに入った段（`cycle` はくり返す値）の点の結果: 値が丸めの程度（相対 10⁻⁹）でそろえば収束、
@@ -726,11 +763,31 @@ enum Kind {
 
 fn kind_of(p: Point) -> Kind {
     match p {
-        Point::Value(_) => Kind::Converges,
+        Point::Value(_) | Point::Slow { .. } => Kind::Converges,
         Point::Cycle(_, p) => Kind::Cycle(p),
         Point::Infinite(up) => Kind::Infinite(up),
         _ => Kind::Other,
     }
+}
+
+/// 収束する範囲の点 `run` の多くが、中立の不動点へのとても遅い収束（[`Point::Slow`]）なら、範囲の文の「収束」の言い方
+/// （「0 に収束（とても遅い。4096 段で誤差およそ 0.027）」。値は範囲の点の値が全部同じときだけ。誤差は範囲の中のいちばん大きいもの）
+fn slow_text(run: &[Point]) -> Option<String> {
+    let slow: Vec<(f64, u32, f64)> = run
+        .iter()
+        .filter_map(|p| match *p {
+            Point::Slow { value, step, error } => Some((value, step, error)),
+            _ => None,
+        })
+        .collect();
+    if 2 * slow.len() <= run.len() {
+        return None;
+    }
+    let (_, step, error) = slow.iter().copied().fold((0.0, 0, -1.0), |m, s| if s.2 > m.2 { s } else { m });
+    let first = slow[0].0;
+    let same = run.iter().all(|p| matches!(*p, Point::Value(v) | Point::Slow { value: v, .. } if v == first));
+    let value = if same { format!(" {} に", crate::limit::number_text(first)) } else { String::new() };
+    Some(format!("{value}収束（とても遅い。{step} 段で誤差およそ {}）", crate::sig3(error)))
 }
 
 /// 範囲の文の数（4 桁: 1 以上は小数 4 桁、1 未満は有効数字 4 桁。「0.06599」「1.4447」）。`width` は境目の幅（詰め切れなかった・
@@ -769,29 +826,45 @@ impl Search {
     }
 }
 
-/// 探しを全部まとめて詰める: 1 回ごとに、まだ詰め終わらない探しの区間の 7 点を 1 回で判定し、`kind` が続く最後の点と次の点にする。
-/// 境目のそばは収束が遅く 1 回が重い（1 点で $2^{20}$ 段）ので、[`NARROW_MS`] を過ぎたら、そこまでの幅で止める（範囲の文はその桁まで）
-fn narrow(searches: &mut [Search], judge: &dyn Fn(&[f64]) -> Vec<Kind>, span: f64) {
+/// 探しを全部まとめて詰める: 1 回ごとに、まだ詰め終わらない探しの区間の 7 点を判定し、`kind` が続く最後の点と次の点にする。
+/// 境目のそばは収束が遅く重い（1 点で $2^{20}$ 段）ので、[`NARROW_MS`] を過ぎたら、そこまでの幅で止める（範囲の文はその桁まで）。
+/// 時間は 1 回の途中でも、変わり目ごとに見る（全部の探しを 1 回でまとめて判定すると、1 回が 1 秒を超えて、止まった後の最初の 1 枚が
+/// 2.5 秒かかった。BF10）。同じ変わり目（`group` が同じ。並びの中で続けて置く）を両側から詰める 2 つの探しの点は 1 回でまとめて判定する
+/// （遅い点の段を一緒に進める）
+fn narrow(searches: &mut [Search], group: &[usize], judge: &dyn Fn(&[f64]) -> Vec<Kind>, span: f64) {
     let start = crate::timing::now_ms();
-    for _ in 0..BISECT_ROUNDS {
-        if !crate::mesh::fixed_timing() && crate::timing::now_ms() - start > NARROW_MS {
-            break;
+    let late = || !crate::mesh::fixed_timing() && crate::timing::now_ms() - start > NARROW_MS;
+    // 探しの区間の 7 点（点は小さい端から作る。同じ変わり目を両側から詰める 2 つの探しの区間が同じなら、点もビットまで同じで、
+    // 覚えた結果を使う）
+    let points = |s: &Search| -> Vec<f64> {
+        let (a, b) = (s.lo.min(s.hi), s.lo.max(s.hi));
+        let mut xs: Vec<f64> = (1..=BISECT_POINTS).map(|i| a + (b - a) * i as f64 / (BISECT_POINTS + 1) as f64).collect();
+        if s.lo > s.hi {
+            xs.reverse();
         }
+        xs
+    };
+    for _ in 0..BISECT_ROUNDS {
         let open: Vec<usize> = (0..searches.len()).filter(|&k| !searches[k].done(span)).collect();
         if open.is_empty() {
             break;
         }
-        let at = |s: &Search, k: usize| s.lo + (s.hi - s.lo) * k as f64 / (BISECT_POINTS + 1) as f64;
-        let xs: Vec<f64> = open.iter().flat_map(|&k| (1..=BISECT_POINTS).map(move |i| (k, i))).map(|(k, i)| at(&searches[k], i)).collect();
-        let found = judge(&xs);
-        for (n, &k) in open.iter().enumerate() {
-            let s = &mut searches[k];
-            let row = &found[n * BISECT_POINTS..(n + 1) * BISECT_POINTS];
-            let xs = &xs[n * BISECT_POINTS..(n + 1) * BISECT_POINTS];
-            match row.iter().position(|&f| f != s.kind) {
-                None => s.lo = xs[BISECT_POINTS - 1],
-                Some(0) => s.hi = xs[0],
-                Some(i) => (s.lo, s.hi) = (xs[i - 1], xs[i]),
+        let mut at = 0;
+        while at < open.len() {
+            if late() {
+                return;
+            }
+            let members: Vec<usize> = open[at..].iter().copied().take_while(|&k| group[k] == group[open[at]]).collect();
+            at += members.len();
+            let xs: Vec<Vec<f64>> = members.iter().map(|&k| points(&searches[k])).collect();
+            let found = judge(&xs.concat());
+            for ((&k, xs), row) in members.iter().zip(&xs).zip(found.chunks(BISECT_POINTS)) {
+                let s = &mut searches[k];
+                match row.iter().position(|&f| f != s.kind) {
+                    None => s.lo = xs[BISECT_POINTS - 1],
+                    Some(0) => s.hi = xs[0],
+                    Some(i) => (s.lo, s.hi) = (xs[i - 1], xs[i]),
+                }
             }
         }
     }
@@ -878,7 +951,8 @@ pub fn nest_summary(prog: &Program, ts: &[f64], name: &str, fine: bool) -> NestS
                 DEEP.with(|d| d.set(false));
                 kinds
             };
-            narrow(&mut list, &judge, span);
+            let group: Vec<usize> = searches.iter().map(|(c, _)| *c).collect();
+            narrow(&mut list, &group, &judge, span);
             for ((_, s), r) in searches.iter_mut().zip(list) {
                 *s = r;
             }
@@ -930,7 +1004,7 @@ pub fn nest_summary(prog: &Program, ts: &[f64], name: &str, fine: bool) -> NestS
                 (None, None) => String::new(),
             };
             let what = match kind {
-                Kind::Converges => Some("収束".to_string()),
+                Kind::Converges => Some(slow_text(&points[start..=i]).unwrap_or_else(|| "収束".to_string())),
                 Kind::Cycle(2) => Some("2 つの値を交互（点線）".to_string()),
                 Kind::Cycle(p) => Some(format!("{p} つの値をくり返す（点線）")),
                 Kind::Infinite(true) => Some("+∞ に発散".to_string()),

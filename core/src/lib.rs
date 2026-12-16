@@ -9020,8 +9020,9 @@ fn build_2d_inner(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
             let other = if *axis == 0 { &names[1] } else { &names[0] };
             b.kind = format!("{} = f({})", names[*axis], other);
             let breaks = explicit_curve_breaks(expr, prog, names, *axis, &space.with_hidden(ctx.params), dom);
-            (b.inner, b.holes) = if prog.pointwise_product() {
-                // 座標を含む ∞ の積は、細かくする回を 1 秒まで（1 点ごとに重い。文書 19 の EL11）
+            (b.inner, b.holes) = if prog.has_pointwise() {
+                // 点ごとの極限（座標を含む ∞ の積・入れ子の …・X7 の極限）の曲線は、細かくする回を 1 秒まで（1 点ごとに重い。
+                // 文書 19 の EL11、計画 docs/plan-bugfix.md の決めたこと 4）
                 mesh::with_curve_ms(1000.0, || mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks))
             } else {
                 mesh::explicit_curve_with_holes(prog, *axis, dom, ctx.size * 1e-4, &breaks)

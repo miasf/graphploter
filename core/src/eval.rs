@@ -1556,7 +1556,9 @@ impl Compiler<'_> {
                 used.dedup();
                 let values: Vec<String> = used.iter().map(|n| format!("{n}={:?}", self.params.get(n))).collect();
                 let key = format!("{args:?}|{coords:?}|{}", values.join(","));
-                let nest = Nest::new(step, start, outer, context.uses_var(INDEX) || seed.uses_var(INDEX));
+                // 不動点の道（計画 docs/plan-bugfix.md の 2.4）の F'(T)
+                let slope = crate::nest::slope(context, &with(&[HOLE, INDEX]), self.params);
+                let nest = Nest::new(step, start, outer, context.uses_var(INDEX) || seed.uses_var(INDEX)).with_slope(slope);
                 let stage = match m {
                     Expr::Num(m) => Some(*m),
                     _ => None,
