@@ -143,3 +143,13 @@ fn complex_side_is_not_plus_or_minus_infinity() {
         assert!(!matches!(run(src), Outcome::NotExist(_) | Outcome::Found(_)), "{src}: {:?}", run(src));
     }
 }
+
+/// ∞ − ∞ の和は、項の順によらず勝つ側の無限大になる
+#[test]
+#[ignore = "#358: ln を先頭にした ∞−∞ の和で ln の側の無限大を答えにする"]
+fn infinity_minus_infinity_with_ln_first() {
+    for (src, want) in [("@lim(x,0,1) ln(x)+1/x", "+∞"), ("@lim(x,0,1) 1/x+ln(x)", "+∞"), ("@lim(x,∞) ln(x)-x", "−∞"), ("@lim(x,∞) -x+ln(x)", "−∞")] {
+        let o = run(src);
+        assert!(matches!(&o, graph_core::exact::Outcome::NotExist(m) if m.contains(want)), "{src}: {o:?}");
+    }
+}
