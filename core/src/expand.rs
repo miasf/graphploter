@@ -8604,10 +8604,16 @@ impl<'a> Expander<'a> {
             return Ok(Expr::Num(if sum { 0.0 } else { 1.0 }));
         }
         if (b - a) as u64 >= MAX_TERMS as u64 {
-            // 項が数になる（座標の入らない）和・積は、式に展開せず数で足す・掛ける（上限なし。文書 19 の D15）。
-            // 座標の入る項は式の木が大きくなるので今までどおり
+            // 項が数になる（座標の入らない）和・積は、式に展開せず数で足す・掛ける（上限なし。文書 19 の D15）
             if let Some(v) = self.many_terms(sum, var, a, b, body) {
                 return Ok(Expr::Num(v));
+            }
+            // 座標の入る項は、式に展開すると木が大きくなるので、点ごとに k = a..b を回して足す・掛ける命令にする
+            // （`pointwise::series`。BF17・決めたこと 2。⚙ の段 m が 2,000 を超えた ∞ の Σ・Π の部分和・部分積もここ）
+            if let Some(g) = self.scalar(body).ok().filter(|g| !self.free_names(g, var).is_empty()) {
+                let node = crate::pointwise::series::node(sum, a, b, g);
+                let args = vec![Expr::Num(f64::INFINITY), Expr::Num(0.0), Expr::Num(1.0), Expr::Num(a as f64)];
+                return Ok(Expr::Binder { op: crate::pointwise::OP.into(), var: var.to_string(), args, body: Box::new(node) });
             }
             return Err(format!("{sym} の項が多すぎます（{} 個。{MAX_TERMS} 個まで）", b - a + 1));
         }

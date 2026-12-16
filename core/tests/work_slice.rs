@@ -141,6 +141,40 @@ fn list_parts_are_sliced_and_resumed() {
     assert_eq!(last.indices(), once.indices());
 }
 
+/// BF17: 座標を含む、項の多い有限の Σ（点ごとに足す命令）も区切る。1 回目は途中の曲面（k ≤ K まで）と知らせ、
+/// 続けると知らせが消え、1 回で足した曲面とビットまで同じ（点ごとの途中の和を覚えて続きから足す）
+#[test]
+fn pointwise_series_is_sliced_and_resumed() {
+    graph_core::pointwise::series::forget_all();
+    let src = "z=@sum(k,1,4*10^(5)) ((sin (k x))/(k))";
+    let (first, last, calls) = until_done(src, 20.0);
+    assert!(calls > 2, "{calls} 回");
+    assert!(first.unfinished().starts_with("k ≤ "), "{}", first.unfinished());
+    assert!(first.kind().contains("途中の値（k ≤ "), "{}", first.kind());
+    assert!(last.unfinished().is_empty() && !last.kind().contains("途中"), "{}", last.kind());
+    graph_core::pointwise::series::forget_all();
+    let once = at_once(src);
+    let bits = |m: &MeshResult| m.positions().iter().map(|v| v.to_bits()).collect::<Vec<_>>();
+    assert_eq!(bits(&last), bits(&once));
+}
+
+/// #359: リストの図形をまとめた形が記憶の上限を超えたら、そこで止めて「記憶が足りないので … 個まで描きました」（止まらない。続きは頼まない）
+#[test]
+fn list_parts_stop_at_the_memory_limit() {
+    mesh::set_fixed_timing(true);
+    timing::forget_all();
+    let once = run("z=[1,…,8] x+[1,…,8]");
+    let one = run("z=1 x+1");
+    let per = 4 * (one.positions().len() + one.normals().len() + one.indices().len());
+    graph_core::set_list_memory_limit(Some(per * 10));
+    let r = run("z=[1,…,8] x+[1,…,8]");
+    graph_core::set_list_memory_limit(None);
+    mesh::set_fixed_timing(false);
+    assert!(r.unfinished().is_empty(), "{}", r.unfinished());
+    assert!(r.kind().contains("記憶が足りないので図形 64 個のうち "), "{}", r.kind());
+    assert!(r.positions().len() < once.positions().len() && !r.positions().is_empty());
+}
+
 #[test]
 fn fixed_timing_does_not_slice() {
     // set_fixed_timing(true) の間は、切れ目がどれだけ短くても 1 回で最後まで

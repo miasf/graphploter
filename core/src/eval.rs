@@ -1149,6 +1149,12 @@ impl Program {
         self.code.ops.iter().any(|op| matches!(op, Op::Limit(l, _) if l.is_product()))
     }
 
+    /// 点ごとの極限の命令が全部、項の多い有限の Σ・Π（BF17）か（極限でないので、点ごとの極限の説明を出さない）
+    pub fn pointwise_series(&self) -> bool {
+        let mut limits = self.code.ops.iter().filter_map(|op| if let Op::Limit(l, _) = op { Some(l) } else { None }).peekable();
+        limits.peek().is_some() && limits.all(|l| l.is_series())
+    }
+
     /// 入れ子の … の点ごとの極限の命令の鍵（[`Program::pointwise_nest`]。命令ごとの鍵をつないだもの）
     pub fn pointwise_nest_key(&self) -> String {
         let keys: Vec<&str> = self.code.ops.iter().filter_map(|op| if let Op::Limit(l, _) = op { l.is_nest().then(|| l.nest_key()) } else { None }).collect();
@@ -1564,6 +1570,18 @@ impl Compiler<'_> {
                     _ => None,
                 };
                 let limit = crate::pointwise::PointwiseLimit::new_nest(nest, target, stage, key);
+                return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
+            }
+            // 座標を含む、項の多い有限の Σ・Π（BF17。`expand.rs` の `sum_or_prod`）: 項を、座標の後ろに添字を並べた式にして、点ごとに足す・掛ける
+            if op == crate::pointwise::series::OP {
+                let Some((sum, a, b, term)) = crate::pointwise::series::read_node(args) else { return Err("内部エラー: 項の多い Σ・Π の形".into()) };
+                let with: Vec<&str> = coords.iter().copied().chain([fresh.as_str()]).collect();
+                let prog = Program::compile_with(term, &with, self.params)?;
+                // 鍵: 展開した項・座標の名前と、使ったパラメータの値（点ごとの途中の和を、続きの頼みで使う）
+                let values: Vec<String> = prog.used_params().iter().map(|n| format!("{n}={:?}", self.params.get(n))).collect();
+                let key = crate::timing::digest(&[&sum, &a, &b, term, &coords, &values]);
+                let series = crate::pointwise::series::PointSeries::new(sum, a, b, prog, var, key);
+                let limit = crate::pointwise::PointwiseLimit::new_series(series, target);
                 return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
             }
             // 座標を含む ∞ の積（文書 19 の EL11。`expand.rs` の `pointwise_prod`）: 項と項の対数の式を、座標の後ろに添字を並べた式にする
