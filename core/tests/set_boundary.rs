@@ -793,9 +793,11 @@ fn boundary_of_curves_is_an_error_but_surface_edges_are_integrated() {
     assert!((v - 2.0 * PI).abs() < 1e-9, "{v}");
 }
 
-/// 時間（ネイティブの --release。ほかのビルドで忙しい PC では落ちることがあるので、3 回の最小）:
-/// 2D の行は 20 ms（円環の 2 行は 30 ms）・球は 300 ms・殻は 1 秒以内。
-/// 円環は BD5 の精密な境界の検査（面積の求積）を残すと決めた（2026-12-08、利用者「おすすめどおり」）ので、静かな PC でも 21〜22 ms かかる
+/// 時間（ネイティブの timing の設定。`node scripts/timing.mjs`。ほかのビルドで忙しい PC では落ちることがあるので、3 回の最小）:
+/// 2D の行は 20 ms（円環の 2 行は 30 ms）・球は 330 ms・殻は 1 秒以内。
+/// 円環は BD5 の精密な境界の検査（面積の求積）を残すと決めた（2026-12-08、利用者「おすすめどおり」）ので、静かな PC でも 21〜22 ms かかる。
+/// 球は release で決めた 300 ms の際にあった（2026-12-16 に交互に測って、release の中央値 285 ms・timing 289 ms。release でも 312・357・402 ms で落ちていた）。
+/// 時間のテストを timing の設定で流すことにしたので、timing の 18 回の最大 325 ms を上回る 330 ms にした
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "時間を測るテスト。区切りで cargo test --release --features timing")]
 fn boundary_integral_times() {
@@ -813,7 +815,7 @@ fn boundary_integral_times() {
     let mut slow = vec![];
     for (src, _, _) in &rows {
         let limit = if src.contains("x^2+y^2+z^2<=1⦄") {
-            0.3
+            0.33
         } else if src.contains("1<=x^2+y^2+z^2<=4") {
             1.0
         } else if src.contains("(x,y,z)") {
@@ -824,6 +826,7 @@ fn boundary_integral_times() {
             0.02
         };
         let t = best(src);
+        eprintln!("{src}: {:.1} ms（上限 {:.0} ms）", t * 1e3, limit * 1e3);
         if t > limit {
             slow.push(format!("{src}: {:.1} ms（上限 {:.0} ms）", t * 1e3, limit * 1e3));
         }

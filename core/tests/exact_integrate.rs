@@ -4,6 +4,8 @@ use graph_core::eval::Params;
 use graph_core::exact::{evaluate, Outcome};
 use graph_core::expand;
 
+mod common;
+
 fn run(src: &str) -> (Outcome, String) {
     let params = Params::new();
     let _d = expand::install(expand::Defs::parse("", &params));
@@ -97,20 +99,23 @@ const POINTS: &[(i64, u64)] = &[
 fn ig0_table_differentiates_back() {
     use graph_core::exact::{check, convert_source, zero_test};
     let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/exact_cases/antiderivatives.tsv")).unwrap();
-    let params = Params::new();
-    let _d = expand::install(expand::Defs::parse("", &params));
-    let mut found = 0;
-    let mut bad = Vec::new();
-    for line in text.lines().skip(1) {
+    let lines: Vec<&str> = text.lines().skip(1).collect();
+    // 行ごとに (答えが見つかったか, 誤り)。行は互いに独立なので、CPU の数のスレッドに分けて調べる（1 本で 70 秒かかっていた。2026-12-16）
+    let init = || {
+        let params = Params::new();
+        let d = expand::install(expand::Defs::parse("", &params));
+        (params, d)
+    };
+    let rows = common::in_parallel(&lines, init, |(params, _), line| {
+        let mut bad = Vec::new();
         let input = line.split('\t').next().unwrap();
-        let r = evaluate(input, &params);
-        let Outcome::Found(g) = &r.outcome else { continue };
-        found += 1;
+        let r = evaluate(input, params);
+        let Outcome::Found(g) = &r.outcome else { return (false, bad) };
         if r.latex.contains(r"\sum") {
             // 分母の根の和（IG1）は式の道では「見つからない」で、rational_int::report が記号と値で確かめて出す（exact_rational_int.rs）
-            continue;
+            return (true, bad);
         }
-        let (Ok(c), _) = convert_source(input, &params) else { panic!("{input}") };
+        let (Ok(c), _) = convert_source(input, params) else { panic!("{input}") };
         let (f, x) = c.antiderivative.expect(input);
         // ヘヴィサイド関数の行は、微分に δ(x − a)(G(x) − G(a)) が残り、記号では 0 と示せない（値では段差の外で確かめる）
         let step = input.contains("heaviside") || input.contains("dirac");
@@ -122,11 +127,14 @@ fn ig0_table_differentiates_back() {
         if v != check::Check::Agree {
             bad.push(format!("値: {input} → {}（{v:?}）", r.latex));
         }
-        match convert_source(&r.engine, &params) {
+        match convert_source(&r.engine, params) {
             (Ok(e), _) if check::antiderivative_at(&e.term, &f, &x, POINTS) == check::Check::Agree => {}
             other => bad.push(format!("エンジンの文字列: {input} → {}（{:?}）", r.engine, other.0.map(|c| c.term))),
         }
-    }
+        (true, bad)
+    });
+    let found = rows.iter().filter(|r| r.0).count();
+    let bad: Vec<String> = rows.into_iter().flat_map(|r| r.1).collect();
     assert!(found >= 300, "見つかった答えが {found} 問しかない");
     assert!(bad.is_empty(), "{}", bad.join("\n"));
 }

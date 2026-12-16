@@ -25,7 +25,7 @@
 
 区切り = 指示書の系列（文書 4 の B 系列など）か、文書 1 つが全部終わったとき。次のステップへ進む前に:
 
-1. `core/` で `cargo test --profile fasttest --no-fail-fast`、`web/` で `npm run check` と `npm test`
+1. `core/` で `cargo nextest run --cargo-profile fasttest`（下の「道具」）、`web/` で `npm run check` と `npm test`
    （fasttest は release から LTO を切った版。組み立てが 1673 → 149 秒。2026-12-09。`core/Cargo.toml`）
 2. 手元のブラウザ（Chrome。Playwright の `channel: 'chrome'`、画面ありで本物の GPU を使う）で全部のサンプルを一巡し、
    誤り・console のエラー・落ち着くまでの時間を見る。`web/` で `npm run wasm`（`--fast` を付けない。時間を残すため）、vite を 5173 以外で立て、
@@ -47,14 +47,28 @@
   例: `node scripts/check.cjs --base http://localhost:5185 --sample ガウス --wait 3000 --rows --scene`）。絵は要るときだけ撮る
 - LaTeX・正規表現（`\sqrt`・`\d` など）を含むスクリプトや文書は、Bash のヒアドキュメントで書かずに Write でファイルにしてから実行する
   （この環境ではバックスラッシュが減ることがある。`.claude/hooks/heredoc-backslash.cjs` が止める）
+- core のテストは cargo-nextest で流す（`cargo install cargo-nextest --locked`。設定は `core/.config/nextest.toml`）。
+  `cargo nextest run --cargo-profile fasttest` は、テストを 1 つずつ別のプロセスにして実行ファイルをまたいで並べる
+  （cargo test は 147 個の実行ファイルを 1 つずつ順に流し、長いテストの間ほかが待っていた。流す時間が 275〜330 秒 → 120〜135 秒。2026-12-16）。
+  通った数・飛ばした数（ignore）は最後の `Summary` の行（`N tests run: N passed, M skipped`）。落ちたものの出力は最後にまとめて出る。
+  1 つの実行ファイルだけ: `cargo nextest run --cargo-profile fasttest -E 'binary(exact)'`、名前で: `cargo nextest run --cargo-profile fasttest 名前の一部`。
+  `cargo test --profile fasttest` でも今までどおり通る（CI は cargo test。nextest は doc テストを流さないが、core の doc テストは 0 個）
 
 ## 知っている揺れ
 
-- 時間だけを測るテスト（`measuring_is_fast`・`lic_time`・`sl6_is_fast` など）は、ふだんの `cargo test` では飛ばす
+- 時間だけを測るテスト（`measuring_is_fast`・`lic_time`・`sl6_is_fast` など）は、ふだんのテストでは飛ばす
   （`#[cfg_attr(not(feature = "timing"), ignore = …)]`。2026-12-04 に利用者が決めた。作業者が何人も同時にビルドすると CPU が埋まって落ち、流し直しが無駄だったため）。
-  区切りの静かなときに `cargo test --release --features timing` で流す（時間の上限は release で決めたので、fasttest にしない）。新しく時間だけを測るテストを足すときも、同じ印を付ける。
+  区切りの静かなときに `core/` で `node scripts/timing.mjs` で流す（時間に関わるテストだけを、ほかのテストと並べずに 1 つずつ。`core/Cargo.toml` の timing の設定
+  （release から LTO と codegen-units = 1 だけを外したもの）と `--features timing` で組み立てる。測った数を見るときは `node scripts/timing.mjs -- --no-capture`）。
+  新しく時間だけを測るテストを足すときも、同じ印を付ける（スクリプトは印から探すので、一覧は要らない）。
+  前は `cargo test --release --features timing` だった（組み立て 52〜74 分）。2026-12-16 に時間のテスト 83 個を release と timing の設定で交互に 3 回ずつ 1 つずつ流して比べ、
+  timing の時間は release の 1.03 倍（0.2 秒以上の 40 個の中央値。0.93〜1.24 倍）で、通る・落ちるも変わらなかった。ただし `boundary_integral_times` の球は
+  上限 300 ms の際にあり（中央値 release 285 ms・timing 289 ms）、timing で 18 回中 8 回落ちたので、timing の最大 325 ms を上回る 330 ms にした。
+  同じ実行ファイルのほかのテストと並べて流すと（cargo test の流し方）、時間の数が 1.3〜2 倍に延びる（`apparent_contour` の T3 が 1 つずつ 415〜450 ms → 並べて 580〜600 ms。
+  2 回ずつで 13 個が落ち、1 つずつでは同じテストが通った。2026-12-16）。それで時間のテストを `--features timing` の cargo test で流すのをやめた。
   正しさのテストの中でついでに時間を見ているもの（`completion_problems_agree_to_60_digits` など）は飛ばさない。落ちたら単独で流し直す
-- 作業者は、途中では触った所のテストだけを流し、全体（`cargo test --profile fasttest --no-fail-fast`・`npm run check`・`npm test`）は最後に 1 回だけ流す。
+- 作業者は、途中では触った所のテストだけを流し（`cargo nextest run --cargo-profile fasttest -E 'binary(X)'`、または今までどおり
+  `cargo test --profile fasttest --test X 名前`）、全体（`cargo nextest run --cargo-profile fasttest`・`npm run check`・`npm test`）は最後に 1 回だけ流す。
   マージの後に本体でもう一度全体を流す
 - 時間で描き方を変える所（`mesh.rs` の `base_ms`）があるので、2 つのメッシュを比べるテストは `graph_core::mesh::set_fixed_timing(true)` を立てる
 - `npm run test:gpu` は手元の Chrome と GPU を使うので、**同時に 2 つ流さない**（2026-12-11 に 2 人の作業者が同時に流し、G3 の `complex.cjs` で何も出さずに止まった）。
