@@ -38,6 +38,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: core
+          shared-key: rust-test # test.yml（作業ブランチ）と同じ置き場
 
       - name: Rust のテスト
         # 手元と同じ fasttest で流す（release と同じ最適化の強さで LTO を切った版。CLAUDE.md・core/Cargo.toml）。

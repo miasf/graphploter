@@ -1,0 +1,83 @@
+# 作業ブランチのテストをクラウドで流す（公開はしない）。本線と main は deploy.yml が流す。
+# 手元の CPU を GPU・画面の確かめと作業者の組み立てに残すため（2027-01-03 の締め切りに向けて、2026-12-16 に利用者と決めた）。
+# 使い方: 作業ブランチを origin に push すると走る（git push origin <ブランチ>）。結果は gh run list --branch <ブランチ>。
+# 手で流すときは Actions の画面か gh workflow run test.yml --ref <ブランチ>。
+name: 作業ブランチのテスト
+
+on:
+  push:
+    branches-ignore:
+      - main
+      - claude/graph-software-lightweight-lang-jtkw91
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同じブランチに続けて push したら、古い方は止める
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust を用意
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: nextest を用意
+        uses: taiki-e/install-action@v2
+        with:
+          tool: nextest
+
+      - name: Rust の組み立て結果を使い回す
+        # 本線の deploy.yml の rust-test と同じ置き場を読む（ブランチは既定のブランチの置き場を読める）
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+          shared-key: rust-test
+
+      - name: Rust のテスト
+        # 手元と同じ fasttest・nextest（テストごとに別のプロセス。core/.config/nextest.toml）
+        run: cargo nextest run --cargo-profile fasttest --no-fail-fast
+        working-directory: core
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust を用意
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - name: wasm-pack を用意
+        uses: taiki-e/install-action@v2
+        with:
+          tool: wasm-pack
+
+      - name: Rust の組み立て結果を使い回す
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+          shared-key: wasm-fast
+
+      - name: Node.js を用意
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 型の検査と画面のテスト
+        # 公開しないので WASM は手元の確かめ用の --fast（LTO なし。接着コードと型は release と同じ）。check と test は WASM の型と中身を使う
+        working-directory: web
+        run: |
+          npm ci
+          npm run wasm -- --fast
+          npm run check
+          npm test

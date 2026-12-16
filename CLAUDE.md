@@ -69,7 +69,9 @@
   正しさのテストの中でついでに時間を見ているもの（`completion_problems_agree_to_60_digits` など）は飛ばさない。落ちたら単独で流し直す
 - 作業者は、途中では触った所のテストだけを流し（`cargo nextest run --cargo-profile fasttest -E 'binary(X)'`、または今までどおり
   `cargo test --profile fasttest --test X 名前`）、全体（`cargo nextest run --cargo-profile fasttest`・`npm run check`・`npm test`）は最後に 1 回だけ流す。
-  マージの後に本体でもう一度全体を流す
+  マージの後に本体でもう一度全体を流す。**手元の CPU が作業者の組み立てで埋まっているときは、全体を手元で流さずにクラウドへ出す**:
+  ブランチを `git push origin <ブランチ>` すると `.github/workflows/test.yml` が GitHub Actions で core（nextest）と web（`--fast` の WASM・check・test）を流す
+  （公開はしない。結果は `gh run list --branch <ブランチ>`。2027-01-03 の締め切りに向けて 2026-12-16 に利用者と決めた）。本線への push は今までどおり deploy.yml
 - 時間で描き方を変える所（`mesh.rs` の `base_ms`）があるので、2 つのメッシュを比べるテストは `graph_core::mesh::set_fixed_timing(true)` を立てる
 - `npm run test:gpu` は手元の Chrome と GPU を使うので、**同時に 2 つ流さない**（2026-12-11 に 2 人の作業者が同時に流し、G3 の `complex.cjs` で何も出さずに止まった）。
   流す前に、ほかの作業ツリーの test:gpu が動いていないかを確かめる（PowerShell: `Get-CimInstance Win32_Process -Filter "name='node.exe'" | ? CommandLine -match 'gpu-'`）。
