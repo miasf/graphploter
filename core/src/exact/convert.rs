@@ -302,6 +302,9 @@ impl<'a> Converter<'a> {
                 d = super::diff::diff(&d, var)?;
             }
             self.analytic = true;
+            if super::diff::complex_abs_at(&d, var, &value) {
+                return Err(Stop::NotFound(COMPLEX_ABS.into()));
+            }
             return super::diff::subst_checked(&d, var, &value).map_err(|()| Stop::NotFound("0 で割っています".into()));
         }
         if formal.len() != args.len() {
@@ -338,6 +341,10 @@ impl<'a> Converter<'a> {
             self.assume.restore(&n, old);
         }
         let body = body?;
+        // 導関数を、|u| の中身 u が実数でない点に入れない（#344。[`super::diff::complex_abs_at`]）
+        if uses_derivative(&args[0]) && pairs.iter().any(|(n, v)| super::diff::complex_abs_at(&body, n, v)) {
+            return Err(Stop::NotFound(COMPLEX_ABS.into()));
+        }
         let mut t = body.clone();
         let mut divides_by_zero = false;
         for (n, v) in &pairs {
@@ -686,6 +693,24 @@ fn limit_common(c: &mut Converter, var: &str, args: &[Expr], body: &Expr, sequen
         Err(Stop::NotExist(r)) if sequence => Err(Stop::NotFound(format!("関数の極限は存在しません（{r}）が、数列の極限は分かりません"))),
         Err(e) => Err(e),
     }
+}
+
+/// |u|′ = u u′/|u| を u が実数でない点で使うときの「見つからない」の文（#344）
+const COMPLEX_ABS: &str = "実数でない値の絶対値の導関数は、まだ厳密に計算できません";
+
+/// 式が微分（`@diff`・`f′`）を含むか
+fn uses_derivative(e: &Expr) -> bool {
+    let found = std::cell::Cell::new(false);
+    let _ = e.rewrite(&|node| {
+        match node {
+            Expr::Binder { op, .. } if op == "diff" => found.set(true),
+            Expr::Apply { primes, .. } if *primes > 0 => found.set(true),
+            Expr::Prime { .. } => found.set(true),
+            _ => {}
+        }
+        None
+    });
+    found.get()
 }
 
 /// 微分 `@diff(x) 項`・`@diff(x, k) 項`（文書 8 の DF0）
