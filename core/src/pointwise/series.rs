@@ -8,11 +8,17 @@
 //! 点の数 × 項の数が重い行は、止まらない守り（計画の 2.3）で区切る: 頼みの持ち時間を過ぎたら、その頼みの残りの点は
 //! そこまで足した所（$k \le K$）でそろえ、説明に「途中の値（k ≤ K まで）」、知らせ（`timing::note_unfinished`）に「k ≤ K まで」と書く。
 //! 点ごとの途中の和（次の k と部分和）は式とパラメータの値の鍵で覚え、次の頼みは続きから足す（同じ点なら、続けた値は 1 回で足したものとビットまで同じ）。
+//!
+//! 集合の上の Σ・Π（`@sumset(n; 条件) 項`。`expand.rs` の `set_sum`）で、条件を満たす添字の組が 2,000 個を超え、項に座標が入るものも同じ命令にする
+//! （[`SET_OP`] の節）。添字の組の並びは式に入れず、指紋の鍵で表（[`index_set`]）に置く（素数の上の和は 100 万個を超えることがある）。
+//! 添字の名前は、節の中では内部の名前 `#set{深さ}_{番号}` にする（入れ子の Σ が外の添字を使っても重ならない。節が束縛する。`parser.rs` の `collect_vars`）。
 
 use crate::adaptive::HashMap;
 use crate::eval::Program;
+use crate::parser::Expr;
 use num_complex::Complex64 as C;
 use std::cell::RefCell;
+use std::sync::{Arc, Mutex};
 
 /// 展開した式の中の、項の多い Σ・Π の節の名前（点ごとの極限の節の中身。[`node`]）。`#` で始まるので、入力からは書けない
 pub const OP: &str = "#sumfin";
@@ -27,16 +33,74 @@ const STORE_SLOTS: usize = 4;
 const STORE_POINTS: usize = 1 << 17;
 
 /// 節 `#sumfin(和か (1/0), a, b, 項)`（[`OP`]）。項は添字 `var`（点ごとの極限の節の変数）と座標の式
-pub(crate) fn node(sum: bool, a: i64, b: i64, term: crate::parser::Expr) -> crate::parser::Expr {
-    use crate::parser::Expr;
+pub(crate) fn node(sum: bool, a: i64, b: i64, term: Expr) -> Expr {
     Expr::Op { op: OP.into(), args: vec![Expr::Num(if sum { 1.0 } else { 0.0 }), Expr::Num(a as f64), Expr::Num(b as f64), term] }
 }
 
 /// [`node`] の引数を読む: (和か, a, b, 項)
-pub(crate) fn read_node(args: &[crate::parser::Expr]) -> Option<(bool, i64, i64, &crate::parser::Expr)> {
-    use crate::parser::Expr;
+pub(crate) fn read_node(args: &[Expr]) -> Option<(bool, i64, i64, &Expr)> {
     let [Expr::Num(sum), Expr::Num(a), Expr::Num(b), term] = args else { return None };
     Some((*sum != 0.0, *a as i64, *b as i64, term))
+}
+
+/// 展開した式の中の、集合の上の Σ・Π で添字の組の多いものの節の名前（点ごとの極限の節の中身。[`set_node`]）
+pub const SET_OP: &str = "#sumset";
+
+/// 覚えておく添字の組の並びの数（古いものから忘れる）
+const INDEX_SLOTS: usize = 32;
+
+/// 添字の組の並び（鍵 → 組を順につないだ値）。式の命令列はほかのスレッドでも作るので、スレッドごとでなく 1 つ
+static INDEX_SETS: Mutex<Vec<(String, Arc<Vec<f64>>)>> = Mutex::new(Vec::new());
+
+/// 鍵 `key` の添字の組の並び（[`set_node`] で置いたもの）
+pub(crate) fn index_set(key: &str) -> Option<Arc<Vec<f64>>> {
+    let sets = INDEX_SETS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    sets.iter().find(|(k, _)| k == key).map(|(_, v)| v.clone())
+}
+
+/// 節 `#sumset(和か (1/0), 並びの鍵, 項, 添字の内部の名前…)`（[`SET_OP`]）。点ごとの極限の節に入れるときの変数は 1 つ目の添字の名前にする
+/// （項の中には残らないので何も隠さない。途中の値の説明の文に使う）。
+/// `names` は添字の名前、`values` は条件を満たす添字の組（順に足す・掛ける）、`term` は項（添字と座標の式）
+pub(crate) fn set_node(sum: bool, names: &[String], values: &[Vec<f64>], term: &Expr) -> Expr {
+    // 項の中に入れ子の節があれば、その深さの次の番号の名前にする（同じ式なら毎回同じ名前。続きの頼みの鍵が変わらない）
+    let shown = format!("{term:?}");
+    let depth = (0..).find(|d| !shown.contains(&format!("#set{d}_"))).unwrap_or(0);
+    let locals: Vec<String> = (0..names.len()).map(|d| format!("#set{depth}_{d}")).collect();
+    let term = term.substitute(&|v: &str| names.iter().position(|n| n == v).map(|d| Expr::Var(locals[d].clone())));
+    let flat: Vec<f64> = values.iter().flatten().copied().collect();
+    let key = {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::collections::hash_map::DefaultHasher::new();
+        flat.iter().for_each(|v| v.to_bits().hash(&mut h));
+        format!("{:016x}-{}-{}", h.finish(), names.len(), flat.len())
+    };
+    {
+        let mut sets = INDEX_SETS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(at) = sets.iter().position(|(k, _)| *k == key) {
+            let found = sets.remove(at);
+            sets.push(found);
+        } else {
+            if sets.len() >= INDEX_SLOTS {
+                sets.remove(0);
+            }
+            sets.push((key.clone(), Arc::new(flat)));
+        }
+    }
+    let mut args = vec![Expr::Num(if sum { 1.0 } else { 0.0 }), Expr::Text(key), term];
+    args.extend(locals.iter().map(|l| Expr::Text(l.clone())));
+    Expr::Op { op: SET_OP.into(), args }
+}
+
+/// [`set_node`] の引数を読む: (和か, 並びの鍵, 項, 添字の内部の名前)
+pub(crate) fn read_set_node(args: &[Expr]) -> Option<(bool, &str, &Expr, Vec<&str>)> {
+    let [Expr::Num(sum), Expr::Text(key), term, locals @ ..] = args else { return None };
+    let locals: Vec<&str> = locals.iter().map(|l| if let Expr::Text(l) = l { Some(l.as_str()) } else { None }).collect::<Option<_>>()?;
+    (!locals.is_empty()).then_some((*sum != 0.0, key.as_str(), term, locals))
+}
+
+/// [`SET_OP`] の節が束縛する名前（添字の内部の名前。`parser.rs` の `collect_vars`・`uses_var` が外へ出さない）
+pub fn set_locals(args: &[Expr]) -> Vec<&str> {
+    args.iter().skip(3).filter_map(|a| if let Expr::Text(l) = a { Some(l.as_str()) } else { None }).collect()
 }
 
 /// 1 つの点の途中の和・積（次に足す添字と、そこまでの値）
@@ -111,17 +175,34 @@ pub(crate) struct PointSeries {
     sum: bool,
     a: i64,
     b: i64,
-    /// 項（入力は [座標…, 添字]）
+    /// 項（入力は [座標…, 添字…]）
     term: Program,
     /// 添字の名前（説明の文に使う）
     var: String,
+    /// 集合の上の Σ・Π（[`SET_OP`]）なら、添字の数と組の並び（このとき a = 0, b = 組の数 − 1 は並びの位置）。None なら添字は a..b の整数
+    set: Option<(usize, Arc<Vec<f64>>)>,
     /// 式とパラメータの値の鍵
     key: String,
 }
 
 impl PointSeries {
     pub(crate) fn new(sum: bool, a: i64, b: i64, term: Program, var: &str, key: String) -> PointSeries {
-        PointSeries { sum, a, b, term, var: var.to_string(), key }
+        PointSeries { sum, a, b, term, var: var.to_string(), key, set: None }
+    }
+
+    /// 集合の上の Σ・Π（[`SET_OP`]）: `values` は `dims` 個ずつの添字の組を順につないだもの。`var` は 1 つ目の添字の名前（説明の文に使う）
+    pub(crate) fn over_set(sum: bool, dims: usize, values: Arc<Vec<f64>>, term: Program, var: &str, key: String) -> PointSeries {
+        let n = (values.len() / dims.max(1)) as i64;
+        PointSeries { sum, a: 0, b: n - 1, term, var: var.to_string(), key, set: Some((dims, values)) }
+    }
+
+    /// 途中で返すときの「どこまで」の文（添字の値。集合の上で添字が 2 つ以上なら項の数）
+    fn upto(&self, last: i64) -> String {
+        match &self.set {
+            None => format!("{} ≤ {}", self.var, crate::timing::count_text(last as f64)),
+            Some((1, values)) => format!("{} ≤ {}", self.var, crate::timing::count_text(values[last.max(0) as usize])),
+            Some(_) => format!("項 {} 個のうち {} 個", crate::timing::count_text((self.b + 1) as f64), crate::timing::count_text((last + 1) as f64)),
+        }
     }
 
     /// 点 `which`（`coords[k][i]` は点 i の k 番目の座標）の値
@@ -164,7 +245,8 @@ impl PointSeries {
             .collect();
         let mut goal = stored.as_ref().and_then(|st| st.target).unwrap_or(self.b);
         let dims = coords.len();
-        let mut inputs: Vec<Vec<f64>> = vec![Vec::new(); dims + 1];
+        let index_dims = self.set.as_ref().map_or(1, |(d, _)| *d);
+        let mut inputs: Vec<Vec<f64>> = vec![Vec::new(); dims + index_dims];
         let mut out: Vec<C> = Vec::new();
         loop {
             // まだ goal まで足していない点のうち、いちばん遅れている点の組を、次に進んでいる点の手前までまとめて足す
@@ -181,7 +263,14 @@ impl PointSeries {
                 for (col, v) in inputs.iter_mut().zip(&ats[j]) {
                     col.extend(std::iter::repeat_n(*v, count));
                 }
-                inputs[dims].extend((lo..=hi).map(|k| k as f64));
+                match &self.set {
+                    None => inputs[dims].extend((lo..=hi).map(|k| k as f64)),
+                    Some((d, values)) => {
+                        for (j, col) in inputs[dims..].iter_mut().enumerate() {
+                            col.extend((lo..=hi).map(|p| values[p as usize * d + j]));
+                        }
+                    }
+                }
             }
             out.clear();
             out.resize(group.len() * count, C::default());
@@ -209,9 +298,9 @@ impl PointSeries {
         let values: Vec<super::Point> = accs.iter().map(|x| super::Point::Value(x.value(self.sum))).collect();
         let behind = accs.iter().map(|x| x.next - 1).min().unwrap_or(self.b);
         if behind < self.b {
-            let upto = crate::timing::count_text(goal.min(self.b) as f64);
-            crate::timing::note_unfinished(&format!("{} ≤ {upto} まで", self.var));
-            crate::expand::add_note(&format!("途中の値（{} ≤ {upto} まで）", self.var));
+            let upto = self.upto(goal.min(self.b));
+            crate::timing::note_unfinished(&format!("{upto} まで"));
+            crate::expand::add_note(&format!("途中の値（{upto} まで）"));
         }
         if let Some(mut st) = stored {
             st.top = st.top.max(accs.iter().map(|x| x.next - 1).max().unwrap_or(i64::MIN));

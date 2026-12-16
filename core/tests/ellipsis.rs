@@ -457,7 +457,8 @@ fn el2_no_term_limit_for_numbers() {
     near("@sum(k,1,100000) 1/k^(2)", 1.6449240668982263, 1e-15);
     // Π_{k=2}^{5000} (1 − 1/k²) = 5001/10000
     near("@prod(k,2,5000) (1-1/k^(2))", 0.5001, 1e-13);
-    assert!(error_of("z = @sum(n,1,5000) n x").contains("項が多すぎます"));
+    // 座標の入る項も上限なし（点ごとに足す命令。BF17・決めたこと 2。bf17_many_terms_with_coordinates）
+    assert!(graph_core::equation::compile_with("z = @sum(n,1,5000) n x", &Params::new(), &graph_core::equation::Space::standard()).is_ok());
     // リストの 256 個の上限なし（… と明示の組み合わせ）
     assert!(run("z=[1,…,300] x", "", &[]).unwrap().kind().ends_with("× 300"));
 }
@@ -1274,6 +1275,53 @@ fn bf17_many_terms_with_coordinates() {
     // 実数にならない点は描かない（√ の中が負の項がある点）
     let v = curve_values(&curve_program("y=@sum(k,1,3000) sqrt (x-k/1000)"), &[-1.0, 4.0]);
     assert!(v[0].is_nan() && v[1].is_finite(), "{v:?}");
+}
+
+/// BF17（決めたこと 2）: 集合の上の Σ・Π で添字の組が 2,000 個を超えるものも誤りにしない。項が数になる式は数で足し、
+/// 座標の入る項は点ごとに添字の組を回して足す・掛ける。2,000 個以下は今までの式の道のまま
+#[test]
+fn bf17_set_sums_over_2000_terms() {
+    // 項が数になる式: 2,000 個（今の道）と 2,001 個（新しい道）の差は 2,001 項目だけ。5,000 個は順に足した値と同じ
+    let (old, new) = (value("@sumset(i; 1<=i<=2000) 1/i^(2)").unwrap(), value("@sumset(i; 1<=i<=2001) 1/i^(2)").unwrap());
+    assert!((new - old - 1.0 / 2001.0f64.powi(2)).abs() <= 1e-15, "{new} − {old}");
+    let want: f64 = (1..=5000).map(|i| 1.0 / f64::from(i).powi(2)).sum();
+    near("@sumset(i; 1<=i<=5000) 1/i^(2)", want, 1e-14);
+    let want: f64 = (2..=4000).map(|i| 1.0 - 1.0 / f64::from(i).powi(2)).product();
+    near("@prodset(i; 2<=i<=4000) (1-1/i^(2))", want, 1e-14);
+    // 座標の入る項（1 つの添字・mod の条件）: 順に足した値と 10⁻¹² 以内
+    let xs = grid(-3.0, 3.0);
+    let got = curve_values(&curve_program("y=@sumset(n; 1<=n<=9000, mod(n,3)=1) ((sin (n x))/(n))"), &xs);
+    for (x, v) in xs.iter().zip(&got) {
+        let want: f64 = (1..=9000).filter(|n| n % 3 == 1).map(|n| (f64::from(n) * x).sin() / f64::from(n)).sum();
+        assert!((v - want).abs() <= 1e-12, "x = {x}: {v}（{want}）");
+    }
+    // 2 つの添字（3,600 組）の和と積
+    let got = curve_values(&curve_program("y=@sumset((m,n); 1<=m<=60, 1<=n<=60) ((sin (m x) cos (n x))/(m n))"), &xs);
+    let got_prod = curve_values(&curve_program("y=@prodset((m,n); 1<=m<=60, 1<=n<=60) (1+((x)/(m^(2) n^(2))))"), &xs);
+    for ((x, v), p) in xs.iter().zip(&got).zip(&got_prod) {
+        let mut want = 0.0;
+        let mut want_prod = 1.0;
+        for m in 1..=60 {
+            for n in 1..=60 {
+                let (m, n) = (f64::from(m), f64::from(n));
+                want += (m * x).sin() * (n * x).cos() / (m * n);
+                want_prod *= 1.0 + x / (m * m * n * n);
+            }
+        }
+        assert!((v - want).abs() <= 1e-12, "x = {x}: {v}（{want}）");
+        assert!((p - want_prod).abs() <= 1e-12 * want_prod.abs(), "x = {x}: {p}（{want_prod}）");
+    }
+    // 素数の上（2,262 個）
+    let got = curve_values(&curve_program("y=@sumset(p; 2<=p<=20000, isprime(p)=1) ((cos (p x))/(p))"), &xs);
+    let primes: Vec<u32> = (2..=20000u32).filter(|&n| (2..).take_while(|d| d * d <= n).all(|d| n % d != 0)).collect();
+    assert_eq!(primes.len(), 2262);
+    for (x, v) in xs.iter().zip(&got) {
+        let want: f64 = primes.iter().map(|&p| (f64::from(p) * x).cos() / f64::from(p)).sum();
+        assert!((v - want).abs() <= 1e-12, "x = {x}: {v}（{want}）");
+    }
+    // 画面の入口: 描けて、点ごとの極限の説明は出さない
+    let m = run_2d("y=@sumset(n; 1<=n<=9000, mod(n,3)=1) ((sin (n x))/(n))", (-3.0, 3.0), 1);
+    assert!(m.positions().len() > 300 && !m.kind().contains("点ごとの極限") && !m.kind().contains("多すぎます"), "{}", m.kind());
 }
 
 /// 時間（計画 EL11 の完了の条件）: 2D の 401 点の積の曲線が 300 ms 以内（再生・ドラッグ中の 401 点だけ。el4_tower_curve_is_fast と同じ測り方）

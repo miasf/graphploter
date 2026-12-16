@@ -1584,6 +1584,18 @@ impl Compiler<'_> {
                 let limit = crate::pointwise::PointwiseLimit::new_series(series, target);
                 return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
             }
+            // 集合の上の Σ・Π で添字の組が多いもの（BF17。`expand.rs` の `set_sum`）: 項を、座標の後ろに添字の内部の名前を並べた式にする
+            if op == crate::pointwise::series::SET_OP {
+                let Some((sum, set, term, locals)) = crate::pointwise::series::read_set_node(args) else { return Err("内部エラー: 集合の上の Σ・Π の形".into()) };
+                let Some(values) = crate::pointwise::series::index_set(set) else { return Err("内部エラー: 集合の上の Σ・Π の添字の並びが見つかりません".into()) };
+                let with: Vec<&str> = coords.iter().copied().chain(locals.iter().copied()).collect();
+                let prog = Program::compile_with(term, &with, self.params)?;
+                let values_used: Vec<String> = prog.used_params().iter().map(|n| format!("{n}={:?}", self.params.get(n))).collect();
+                let key = crate::timing::digest(&[&sum, &set, term, &coords, &values_used]);
+                let series = crate::pointwise::series::PointSeries::over_set(sum, locals.len(), values, prog, var, key);
+                let limit = crate::pointwise::PointwiseLimit::new_series(series, target);
+                return Ok(self.b.push(Op::Limit(Arc::new(limit), ids)));
+            }
             // 座標を含む ∞ の積（文書 19 の EL11。`expand.rs` の `pointwise_prod`）: 項と項の対数の式を、座標の後ろに添字を並べた式にする
             if op == crate::product::OP {
                 let Some((a, term, log)) = crate::product::read_node(args) else { return Err("内部エラー: ∞ の積の形".into()) };

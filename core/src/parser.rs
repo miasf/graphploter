@@ -95,6 +95,17 @@ impl Expr {
                     }
                 }
             }
+            // 集合の上の Σ・Π の点ごとの節（BF17）の添字の内部の名前は、この節が束縛する
+            Expr::Op { op, args } if op == crate::pointwise::series::SET_OP => {
+                let locals = crate::pointwise::series::set_locals(args);
+                let mut inner = Vec::new();
+                args.iter().for_each(|a| a.collect_vars(&mut inner));
+                for v in inner {
+                    if !locals.contains(&v.as_str()) && !out.contains(&v) {
+                        out.push(v);
+                    }
+                }
+            }
             Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().for_each(|a| a.collect_vars(out)),
             Expr::Matrix { items, .. } => items.iter().for_each(|a| a.collect_vars(out)),
             Expr::Index { index, .. } => index.collect_vars(out),
@@ -215,6 +226,9 @@ impl Expr {
             Expr::Call(_, args) | Expr::Tuple(args) | Expr::List(args) => args.iter().any(|a| a.uses_var(name)),
             Expr::Op { op, args } if op == crate::nest::OP => {
                 name != crate::nest::HOLE && name != crate::nest::INDEX && args.iter().any(|a| a.uses_var(name))
+            }
+            Expr::Op { op, args } if op == crate::pointwise::series::SET_OP => {
+                !crate::pointwise::series::set_locals(args).contains(&name) && args.iter().any(|a| a.uses_var(name))
             }
             Expr::Apply { args, .. } | Expr::Op { args, .. } => args.iter().any(|a| a.uses_var(name)),
             Expr::Matrix { items, .. } => items.iter().any(|a| a.uses_var(name)),

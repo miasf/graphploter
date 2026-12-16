@@ -3265,6 +3265,22 @@ impl<'a> Expander<'a> {
             if let Some(v) = self.prime_values_total(sum, &names, &cond, body, &values) {
                 return Ok(Expr::Num(v));
             }
+            // そのほかも上限を付けない（BF17・決めたこと 2）: 項が数になる式は数で足す・掛ける。座標の入る項は、点ごとに添字の組を回して
+            // 足す・掛ける命令にする（`pointwise::series`。式に展開すると木が大きくなりすぎる）
+            if let Some(g) = self.scalar(body).ok() {
+                let mut free = Vec::new();
+                g.collect_vars(&mut free);
+                free.retain(|n| !names.contains(n) && !self.params.contains_key(n));
+                if free.is_empty() {
+                    if let Some(v) = self.set_values_total(sum, &names, &g, &values) {
+                        return Ok(Expr::Num(v));
+                    }
+                } else {
+                    let node = crate::pointwise::series::set_node(sum, &names, &values, &g);
+                    let args = vec![Expr::Num(f64::INFINITY), Expr::Num(0.0), Expr::Num(1.0), Expr::Num(0.0)];
+                    return Ok(Expr::Binder { op: crate::pointwise::OP.into(), var: names[0].clone(), args, body: Box::new(node) });
+                }
+            }
             return Err(format!("{sym} の項が多すぎます（{} 個。{MAX_TERMS} 個まで）", values.len()));
         }
         if values.is_empty() {
@@ -3435,6 +3451,23 @@ impl<'a> Expander<'a> {
         if out.iter().any(|t| !t.is_finite()) {
             return None;
         }
+        Some(if sum { crate::accurate::sum(&out) } else { crate::accurate::product(&out) })
+    }
+
+    /// 集合の上の Σ・Π で、添字の組が [`MAX_TERMS`] 個を超え、項 `g` が数になる式（座標を含まない）もの（BF17）: 組ごとの項を順に並べて、
+    /// 桁を保って足す・掛ける（2,000 個以下の項が全部定数の道と同じ [`crate::accurate`]）。項が実数にならない・有限でない組があれば None
+    fn set_values_total(&mut self, sum: bool, names: &[String], g: &Expr, values: &[Vec<f64>]) -> Option<f64> {
+        let vars: Vec<&str> = names.iter().map(String::as_str).collect();
+        let f = crate::eval::Program::compile_with(g, &vars, self.params).ok()?;
+        f.used_params().iter().for_each(|p| note_param(p));
+        let cols: Vec<Vec<f64>> = (0..names.len()).map(|d| values.iter().map(|x| x[d]).collect()).collect();
+        let refs: Vec<&[f64]> = cols.iter().map(Vec::as_slice).collect();
+        let mut out = vec![num_complex::Complex64::new(0.0, 0.0); values.len()];
+        f.eval_batch(&refs, &mut out);
+        if out.iter().any(|t| t.im != 0.0 || !t.re.is_finite()) {
+            return None;
+        }
+        let out: Vec<f64> = out.into_iter().map(|t| t.re).collect();
         Some(if sum { crate::accurate::sum(&out) } else { crate::accurate::product(&out) })
     }
 

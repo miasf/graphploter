@@ -197,7 +197,8 @@ fn sum_range_errors() {
     ps.insert("N".to_string(), num_complex::Complex64::new(2.5, 0.0));
     let e = graph_core::equation::compile_with("z = @sum(n,1,N) n", &ps, &graph_core::equation::Space::standard()).err().unwrap_or_default();
     assert!(e.contains("整数"), "{e}");
-    assert!(error_of("z = @sum(n,1,5000) n x", "").contains("項が多すぎます"));
+    // 座標の入る項が 2,000 個を超えても誤りにしない（点ごとに足す命令。BF17・決めたこと 2）
+    assert_eq!(error_of("z = @sum(n,1,5000) n x", ""), "");
 }
 
 #[test]
