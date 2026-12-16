@@ -211,17 +211,29 @@ fn definite_outcome(src: &str) -> Outcome {
 
 /// tan(x/2)・tan x の置換で作った原始関数は x = π・π/2 で跳ぶ。区間がそこをまたぐときは、端の値の差をそのまま使わない
 #[test]
-#[ignore = "#297: tan(x/2)・tan x の置換の原始関数の跳びを見ずに端の値の差を使う"]
 fn definite_across_tangent_substitution_jump() {
-    for (src, want) in [("@int(x,0,4)(1/(2+cos x))", 2.587_755_103_259_047), ("@int(x,0,2)(1/(1+sin(x)^2))", 1.332_028_665_119_159)] {
+    // 値は mpmath の quad（30 桁）で確かめた。長い区間は極をいくつもまたぐ（[0, 100] は x = π + 2πn の 16 個）
+    for (src, want) in [
+        ("@int(x,0,4)(1/(2+cos x))", 2.587_755_103_259_047),
+        ("@int(x,0,2)(1/(1+sin(x)^2))", 1.332_028_665_119_159),
+        ("@int(x,-4,4)(1/(2+cos x))", 5.175_510_206_518_094),
+        ("@int(x,0,10)(1/(1+sin(x)^2))", 7.189_057_939_520_886),
+        ("@int(x,0,4)(1/(3+cos(2x)))", 1.353_273_136_179_239),
+        ("@int(x,0,2)(1/(2+tan(x)^2))", 0.483_101_346_213_963_9),
+        ("@int(x,0,100)(1/(2+cos x))", 57.861_779_951_809_71),
+    ] {
         let v = definite_value(src);
-        assert!((v - want).abs() < 1e-12, "{src}: {v}（正しくは {want}）");
+        assert!((v - want).abs() < 1e-12 * want.max(1.0), "{src}: {v}（正しくは {want}）");
     }
+    // π をまたがない区間は今までどおり
+    assert_eq!(latex("@int(x,0,3)(1/(2+cos x))"), r"\frac{2\sqrt{3}\arctan\left(\frac{\sqrt{3}\tan\left(\frac{3}{2}\right)}{3}\right)}{3}");
+    assert_eq!(latex("@int(x,0,π)(1/(2+cos x))"), r"\frac{\sqrt{3}\pi}{3}");
+    // 極が多すぎる区間は「見つからない」（値を作らない）
+    assert!(matches!(definite_outcome("@int(x,0,10^6)(1/(2+cos x))"), Outcome::NotFound(_)));
 }
 
 /// 区間の中の符号の変わらない 0（偶数位の 0）で発散する積分は「存在しない（発散）」。有限の値を作らない
 #[test]
-#[ignore = "#298: 符号の変わらない 0 を見落とし、発散する積分に有限の値を作る"]
 fn definite_even_order_interior_zero_diverges() {
     for src in ["@int(x,-1,2)(1/(1-cos x))", "@int(x,0,2)(1/(x^4-4x^2+4))", "@int(y,0,1)(@int(x,-1,2)(1/(1-cos x)))"] {
         let o = definite_outcome(src);
@@ -231,18 +243,50 @@ fn definite_even_order_interior_zero_diverges() {
 
 /// 有理数の偶数重根は、区間が 4 より長くても「有理数でない特異点」で諦めない
 #[test]
-#[ignore = "#300: 有理数の偶数重根でも区間が 4 より長いと「有理数でない特異点」で諦める"]
 fn definite_rational_double_root_long_interval() {
     let v = definite_value("@int(x,-5,5)(ln(x^2))");
     assert!((v - (20.0 * 5f64.ln() - 20.0)).abs() < 1e-12, "{v}");
     let o = definite_outcome("@int(x,0,10)(1/(x^2-6x+9))");
     assert!(matches!(o, Outcome::NotExist(_)), "{o:?}");
+    // 短い区間は今までどおり
+    assert_eq!(latex("@int(x,-2,2)(ln(x^2))"), r"8\ln 2-8");
+    let v = definite_value("@int(x,-3,3)(ln(x^2))");
+    assert!((v - (12.0 * 3f64.ln() - 12.0)).abs() < 1e-12, "{v}");
+}
+
+/// 区間の中の特異点は厳密な値で求める: 無理数の根（√2）・三角関数の 0 の族（π/2 + πn）でも、発散なら「存在しない」、収束なら値。
+/// 標本がちょうど 0 に乗る |x| も（前は符号の変わり目と見て「有理数でない特異点」で諦めた）。
+/// 方程式の道で解けない分母の偶数位の 0（x² + sin² x）と、根号で表せない根（x⁵ − x − 1）は「見つからない」
+#[test]
+fn definite_exact_interior_singular_points() {
+    for src in ["@int(x,0,2)(tan(x))", "@int(x,0,2)(1/(x^2-2))", "@int(x,0,2)(1/(x-sqrt(2))^2)", "@int(x,0,7)(tan(x)^2)", "@int(x,0,π)(1/(1-cos x))", "@int(x,0.5,4)(1/sin(x))"] {
+        let o = definite_outcome(src);
+        assert!(matches!(o, Outcome::NotExist(_)), "{src}: {o:?}");
+    }
+    // 値は mpmath の quad（30 桁）で確かめた
+    for (src, want) in [
+        ("@int(x,-1,1)(ln(abs(x)))", -2.0),
+        ("@int(x,0,2)(1/sqrt(abs(x-1)))", 4.0),
+        ("@int(x,0,2)(ln(abs(x^2-2)))", -0.120_804_678_319_187_33),
+        ("@int(x,0.5,3)(1/sin(x))", 4.011_427_262_237_158),
+    ] {
+        let v = definite_value(src);
+        assert!((v - want).abs() < 1e-12, "{src}: {v}（正しくは {want}）");
+    }
+    for src in ["@int(x,-1,2)(1/(x^2+sin(x)^2))", "@int(x,0,2)(1/(x^5-x-1))"] {
+        let o = definite_outcome(src);
+        assert!(matches!(o, Outcome::NotFound(_)), "{src}: {o:?}");
+    }
 }
 
 /// f64 では同じになる違う端（1 と 1 + 10^{−20}）を同じとみなして 0 にしない
 #[test]
-#[ignore = "#303: 端を f64 で比べ、1 と 1+10^{-20} を同じとみなして 0 にする"]
 fn definite_ends_closer_than_f64() {
     let v = definite_value("@int(x,1,1+10^(-20))(1)");
     assert!((v - 1e-20).abs() < 1e-32, "{v}");
+    let v = definite_value("@int(x,1+10^(-20),1)(1)");
+    assert!((v + 1e-20).abs() < 1e-32, "{v}");
+    assert_eq!(latex("@int(x,π,π)(x)"), "0");
+    // 複素数の端（複素平面の線分）は今までどおり
+    assert_eq!(latex("@int(z,0,1+i)(z^2)"), r"-\frac{2}{3}+\frac{2}{3}i");
 }
