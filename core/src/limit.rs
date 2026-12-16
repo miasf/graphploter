@@ -377,6 +377,78 @@ fn growing(samples: &[f64], growth: f64) -> Option<f64> {
     (geometric || logarithmic).then_some(last.signum() * f64::INFINITY)
 }
 
+/// 有限の標本の続きが少ないまま f64 をあふれる発散（#319）: [`growing`] は ∞ の前に有限の標本が [`WINDOW`] 個要るので、
+/// $e^{x^2}$（$t = 2^k$ の 6 個目であふれる）や $e^{1/(x^2+y^2)}$（半径 0.25 からの直線で 3 個）を判定できなかった。
+/// 有限の標本の続きが 3 個以上あり、その（最後の [`WINDOW`] 個までの）大きさが同じ符号で 1.25 倍より速く増え、最初の `growth` 倍以上になり、
+/// その後の標本が最後まで全部同じ符号の ∞ なら ±∞。途中で NaN になる（$\infty \cdot 0$ のような丸めの途中のあふれ）列は使わない
+fn overflowing(samples: &[f64], growth: f64) -> Option<f64> {
+    let end = samples.iter().rposition(|x| x.is_finite())? + 1;
+    if end == samples.len() {
+        return None;
+    }
+    let start = samples[..end].iter().rposition(|x| !x.is_finite()).map_or(0, |i| i + 1);
+    let run = &samples[start..end];
+    if run.len() < 3 {
+        return None;
+    }
+    let tail = &run[run.len().saturating_sub(WINDOW)..];
+    let last = tail[tail.len() - 1];
+    let inf = last.signum() * f64::INFINITY;
+    (samples[end..].iter().all(|&x| x == inf)
+        && last.abs() >= growth * run[0].abs().max(1.0)
+        && tail.windows(2).all(|w| w[0].signum() == last.signum() && w[1].abs() > 1.25 * w[0].abs()))
+    .then_some(inf)
+}
+
+/// ゆっくりしたべきの発散（#320。$x^{-1/3}$ の $0^+$・$n^{0.45}$・$(x^2+y^2)^{-1/6}$）: [`growing`] は標本 48 個で大きさが $10^6$ 倍
+/// （数列は 32 倍）になることを求めるので、べき $p < 0.43$（数列は $p < 0.5$）を判定できなかった。
+/// 標本が初めから最後まで同じ符号で大きさが増え続け、最後の 20 段（数列は 10 段）の 5 段ずつの窓の両対数の傾き
+/// （距離を半分・添字を倍にするごとの $\log_2$ の増え方）がどれも 0.1 以上で、窓どうしでそろう（最小が最大の 0.8 倍以上）なら ±∞。
+/// 傾きが深い所ほど小さくなる列（対数の発散 $\ln n$・ゆっくり収束する $L - c\,n^{-q}$）はそろわないので、今のまま判定しない。
+/// 初めから増え続けることを求めるのは、0 に近づく式の桁落ちの雑音（全微分の定義の式で、近づく先のすぐそばの標本が丸めの残り $c/r$ になる）が、
+/// 深い所だけ見るときれいなべき $r^{-1}$ で増えるため
+fn power_growth(samples: &[f64]) -> Option<f64> {
+    const SPAN: usize = 5;
+    let steps = (samples.len().saturating_sub(1)).min(4 * SPAN) / SPAN * SPAN;
+    if steps < 2 * SPAN {
+        return None;
+    }
+    let sign = samples[samples.len() - 1].signum();
+    if samples.iter().any(|v| !v.is_finite() || *v == 0.0 || v.signum() != sign) || !samples.windows(2).all(|w| w[1].abs() > w[0].abs()) {
+        return None;
+    }
+    let tail = &samples[samples.len() - steps - 1..];
+    let slopes: Vec<f64> = (0..steps / SPAN).map(|w| (tail[(w + 1) * SPAN].abs() / tail[w * SPAN].abs()).log2() / SPAN as f64).collect();
+    let lo = slopes.iter().copied().fold(f64::INFINITY, f64::min);
+    let hi = slopes.iter().copied().fold(0.0_f64, f64::max);
+    (lo >= 0.1 && lo >= 0.8 * hi).then_some(sign * f64::INFINITY)
+}
+
+/// 近づく先から遠ざかる向きの標本の位置（[`side_inputs`] の続きを外へ `count` 段。遠い順）。
+/// 近づく所の標本が初めから（か、3 個に足りないうちに）あふれる $e^{1000/x}$ で、あふれる前の増え方を見るのに使う（#319）
+fn outward_inputs(point: f64, dir: f64, count: usize) -> [Vec<f64>; 2] {
+    let base = 2.0_f64.powi((0.25 * point.abs().max(1.0)).log2().floor() as i32);
+    [1.0, 181.0 / 128.0].map(|scale| {
+        (1..=count as i32)
+            .rev()
+            .map(|j| {
+                let step = 2.0_f64.powi(j);
+                if point.is_infinite() { dir * scale / step } else { point + dir * (base * scale * step) }
+            })
+            .collect()
+    })
+}
+
+/// 有限の値 `v` の誤差の見積もり（#317・#318）: 2 つの列の同じ位置の [`WINDOW`] 個ずつ（全部有限）の窓のうち、`v` からの離れ方の最大が
+/// いちばん小さい窓の、その離れ方（窓が無ければ ∞）。値は標本がそろった窓（か、その外挿）から取るので、近づく先の近くで丸めの雑音が出る前の窓の
+/// 離れ方が、値の確かさの目安になる（丸めの雑音のある列では雑音の大きさ、なめらかに近づく列では残りの大きさ）
+pub(crate) fn error_of(a: &[f64], b: &[f64], v: f64) -> f64 {
+    let n = a.len().min(b.len());
+    (0..n.saturating_sub(WINDOW - 1))
+        .map(|i| a[i..i + WINDOW].iter().chain(&b[i..i + WINDOW]).fold(0.0_f64, |m, &s| if s.is_finite() { m.max((s - v).abs()) } else { f64::INFINITY }))
+        .fold(f64::INFINITY, f64::min)
+}
+
 fn oscillates(samples: &[f64]) -> bool {
     // 幅と、値の大きさ。小さい振幅（10⁻⁹ sin(1/x)・1 + 10⁻⁹ sin(1/x)）も、丸め誤差より十分大きければ振動（#115）
     let span = |values: &[f64]| {
@@ -477,17 +549,51 @@ fn from_side(
     point: f64,
     dir: f64,
 ) -> Result<Behavior, String> {
+    Ok(side_judged(sample, point, dir)?.0)
+}
+
+/// 片側の極限の判定と、有限の値ならその誤差の見積もり（[`error_of`]。値が有限でなければ NaN）。
+/// 近づく所の標本があふれる前に有限の標本が 3 個に足りなければ、遠ざかる向きに 16 段まで標本を足して、あふれる前の増え方を見る（#319。$e^{1000/x}$ の $0^+$）
+pub(crate) fn side_judged(
+    sample: &mut impl FnMut(&[f64]) -> Result<Vec<f64>, String>,
+    point: f64,
+    dir: f64,
+) -> Result<(Behavior, f64), String> {
+    const OUTWARD: usize = 16;
     let [a, b] = side_samples(sample, point, dir)?;
-    Ok(behavior_of(&a, &b))
+    let mut behavior = behavior_of(&a, &b);
+    let early = |s: &[f64]| s.iter().position(|v| v.is_infinite()).is_some_and(|i| i < 3);
+    if matches!(behavior, Behavior::Unknown) && early(&a) && early(&b) {
+        let mut extended = Vec::with_capacity(2);
+        for (inputs, near) in outward_inputs(point, dir, OUTWARD).into_iter().zip([&a, &b]) {
+            let far: Vec<f64> = sample(&inputs)?.into_iter().zip(&inputs).map(|(y, &x)| if x != point && x.is_finite() { y } else { f64::NAN }).collect();
+            extended.push(far.into_iter().chain(near.iter().copied()).collect::<Vec<f64>>());
+        }
+        if let (Some(u), Some(v)) = (overflowing(&extended[0], 1e6), overflowing(&extended[1], 1e6)) {
+            if u == v {
+                behavior = Behavior::Value(u);
+            }
+        }
+    }
+    let error = match behavior {
+        Behavior::Value(v) if v.is_finite() => error_of(&a, &b, v),
+        _ => f64::NAN,
+    };
+    Ok((behavior, error))
 }
 
 /// 片側の極限の判定（[`from_side`] と同じ）を、近づく先へ向かう 2 つの標本の列（距離を半分ずつにした列と、それをずらした列）から行う。
 /// 多変数の極限の経路（[`crate::multilimit`]。文書 2 の X0）も、経路の上の標本でこの判定を使う
 pub(crate) fn behavior_of(a: &[f64], b: &[f64]) -> Behavior {
-    let value = finite_estimate(a, b).or_else(|| {
-        let inf = growing(a, 1e6)?;
-        (growing(b, 1e6)? == inf).then_some(inf)
-    });
+    // 両方の列が同じ ±∞ と言えるとき
+    let both = |judge: fn(&[f64]) -> Option<f64>| {
+        let inf = judge(a)?;
+        (judge(b)? == inf).then_some(inf)
+    };
+    let value = finite_estimate(a, b)
+        .or_else(|| both(|s| growing(s, 1e6)))
+        .or_else(|| both(|s| overflowing(s, 1e6)))
+        .or_else(|| both(power_growth));
     if let Some(value) = value {
         Behavior::Value(value)
     } else if oscillates(a) && oscillates(b) {
@@ -774,7 +880,9 @@ fn sequence_through(
     let width = |v: &[f64]| max_error(v, v[0]);
     let divergent = || {
         let fast = || growing(&a, 32.0).filter(|&sign| growing(&b, 32.0) == Some(sign));
-        let sign = fast().or_else(|| logarithmic(&a, &b))?;
+        // ゆっくりしたべき（n^{1/3}・n^{0.45}。#320）。部分和・広義積分の列（`series`）は収束の目安（convergence.rs）が別に調べるので、ここでは見ない
+        let slow = || power_growth(&a).filter(|&sign| !series && power_growth(&b) == Some(sign));
+        let sign = fast().or_else(|| logarithmic(&a, &b)).or_else(slow)?;
         let bound = a.iter().rev().find(|y| y.is_finite())?.abs() / 4.0;
         near.iter().all(|v| v.signum() == sign.signum() && v.abs() > bound).then_some(sign)
     };
@@ -833,5 +941,38 @@ mod tests {
         assert_eq!(side(|x| 1e-20 * x.sin() / x, 0.0, 1.0), Some(1e-20));
         let v = side(|x| 1.0 + x, 0.0, 1.0).unwrap();
         assert!((v - 1.0).abs() <= 1e-14, "{v}");
+    }
+
+    /// 浅い所であふれる発散（#319）とゆっくりしたべきの発散（#320）
+    #[test]
+    fn overflowing_and_slow_powers() {
+        let near = |f: &dyn Fn(f64) -> f64| -> Vec<f64> { (0..STEPS).map(|k| f(0.25 * 0.5_f64.powi(k as i32))).collect() };
+        // e^{1/s²}（s = 0.25 · 2^{−k}）: 有限の 3 個の後、最後まで +∞
+        assert_eq!(overflowing(&near(&|s| (1.0 / (s * s)).exp()), 1e6), Some(f64::INFINITY));
+        // あふれる前が 2 個だけ・増え方が遅い（10^{308}(2 − x)）・途中で NaN（∞ · 0）になる列は言わない
+        assert_eq!(overflowing(&[1e300, 1e306, f64::INFINITY, f64::INFINITY], 1e6), None);
+        assert_eq!(overflowing(&[1.6e308, 1.7e308, 1.75e308, f64::INFINITY], 1e6), None);
+        assert_eq!(overflowing(&[1e10, 1e100, 1e200, f64::INFINITY, f64::NAN], 1e6), None);
+        // べき x^{−1/3}・−x^{−0.2}・数列 n^{0.45}
+        assert_eq!(power_growth(&near(&|x| x.powf(-1.0 / 3.0))), Some(f64::INFINITY));
+        assert_eq!(power_growth(&near(&|x| -x.powf(-0.2))), Some(f64::NEG_INFINITY));
+        let seq = |f: &dyn Fn(f64) -> f64| -> Vec<f64> { (2..=12).map(|k| f(f64::from(1 << k))).collect() };
+        assert_eq!(power_growth(&seq(&|n| n.powf(0.45))), Some(f64::INFINITY));
+        // 対数の発散・ゆっくり収束する列・傾きが 0.1 より小さいべきは言わない
+        assert_eq!(power_growth(&seq(&|n| n.ln().powi(2))), None);
+        assert_eq!(power_growth(&seq(&|n| 1000.0 * (1.0 - n.powf(-0.001)))), None);
+        assert_eq!(power_growth(&near(&|x| x.powf(-0.05))), None);
+        // 浅い所で減ってから、深い所だけ c/r で増える（桁落ちの雑音の形）列は言わない
+        assert_eq!(power_growth(&near(&|x| x + 1e-16 / x)), None);
+    }
+
+    /// 有限の値の誤差の見積もり（#317・#318）: いちばん寄った窓の離れ方
+    #[test]
+    fn error_of_the_closest_window() {
+        let a: Vec<f64> = (0..STEPS).map(|k| 2.0 + 0.5_f64.powi(k as i32)).collect();
+        let b: Vec<f64> = (0..STEPS).map(|k| 2.0 + 1.5 * 0.5_f64.powi(k as i32)).collect();
+        assert_eq!(error_of(&a, &b, 2.0), 1.5 * 0.5_f64.powi((STEPS - WINDOW) as i32));
+        assert_eq!(error_of(&[1.0; STEPS], &[1.0; STEPS], 1.0), 0.0);
+        assert_eq!(error_of(&[f64::NAN; STEPS], &[1.0; STEPS], 1.0), f64::INFINITY);
     }
 }

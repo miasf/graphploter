@@ -19,8 +19,9 @@
 //! - 判定: 使えた段の最後の 10 段で、$M$ の両対数の傾き $p > 0.05$ なら縮む（$M(r) \approx C r^p$）。$M(r_{j+1})/M(r_j) > 0.9$ が続けば縮まない:
 //!   最後の段のいちばん高い山から、前の段の山をたどった頂上の点の列を経路として、経路と同じ 1 変数の極限を求める。
 //!   2 つの条件が両方当てはまる（ゆっくり縮む $\lvert x\rvert^{0.1} \operatorname{sgn} y$ の $M \propto r^{0.1}$）ときは、追った経路の値が $L$ と違うときだけ縮まない
-//! - 中身を標本ごとに計算する極限（積分・Σ。文書 2 の X4）は、同じ考えを間引いて回す（[`coarse_radial`]。48 点 × 12 段まで、
-//!   山は 2 個ずつを 14 回の黄金分割で。2026-12-09）。縮んで見えても「粗く調べた」と添える
+//! - 中身を標本ごとに計算する極限（積分・Σ。文書 2 の X4）は、同じ考えを間引いて回す（[`coarse_radial`]。48 点 × 48 段まで、
+//!   山は 2 個ずつを 14 回の黄金分割で。2026-12-09）。縮んで見えても「粗く調べた」と添える。
+//!   精度の下限に届くか、縮まないことがはっきりするまで段を進める（なめらかな項が速く縮む下に、縮まない細い山が隠れていることがある。#321）
 
 use crate::eval::Program;
 use crate::limit::{self, STEPS};
@@ -43,7 +44,7 @@ const GOLDEN_STEPS: usize = 60;
 const WINDOW: usize = 10;
 /// 標本ごとに計算する中身（文書 2 の X4）の、間引いた確かめ（[`coarse_radial`]）の格子の点の数と段の数の上限
 pub const COARSE_ANGLES: usize = 48;
-pub const COARSE_LEVELS: usize = 12;
+pub const COARSE_LEVELS: usize = LEVELS;
 /// 間引いた確かめで、段ごとに残して次の段で追う山の数・詰める格子の極大の数・黄金分割の回数
 const COARSE_PEAKS: usize = 2;
 const COARSE_GRID_PEAKS: usize = 2;
@@ -628,7 +629,7 @@ fn trace(circle: &mut impl Probe, kept: &[Vec<Peak>], radii: &[f64], usable: usi
             }
         }
     }
-    let (state, _) = multilimit::judge_path(&a, &b);
+    let state = multilimit::judge_path(&a, &b).state;
     Some((shape(&chain[chain.len().saturating_sub(WINDOW)..], radii), state))
 }
 
@@ -738,7 +739,10 @@ fn near(a: Angle, b: Angle) -> bool {
 /// 段ごとに格子の極大 2 個と前の段の山 2 個だけを [`COARSE_STEPS`] 回の黄金分割で詰める（[`radial`] は 720 点 × 48 段、山 8 個を 60 回）。
 /// 前の段の山は、その前の段からの ln|δ| の動きで次の位置を見込み、その周り ±1.5 ln 2 を探す。
 /// 丸めの雑音（半径・向きをずらした格子）は見ない代わりに、$M(r)$ が最初の段の $10^{-11}$ 倍・$10^{-13}\lvert L\rvert$ 以下になったら
-/// 精度の下限とする。最後の 3 段続けて $M$ が 0.6 倍より速く縮んだら（4 段目から）、残りの段は調べない
+/// 精度の下限とする。段は、精度の下限に届く・縮まないことがはっきりする（最後の [`WINDOW`] 段が続けて 0.9 倍より遅くしか縮まない）・
+/// 使えない段になる・[`COARSE_LEVELS`] 段を調べ終えるまで進める（#321: 速く縮んだら 4 段でやめていたので、$10(x^2+y^2)$ が縮む下の
+/// 高さ $5 \times 10^{-4}$ の細い山（$y = x^4$）を見落とし、「0 に近づいて見えます」と言っていた）。
+/// 計算量・時間の上限でその前に止まったら、縮むとは言わない（はっきりしない）
 fn coarse_radial(circle: &mut SampledCircle<impl Sampler>) -> (Radial, Option<(PathKind, PathState)>) {
     let point = circle.point;
     let limit = circle.limit;
@@ -750,6 +754,8 @@ fn coarse_radial(circle: &mut SampledCircle<impl Sampler>) -> (Radial, Option<(P
     let mut usable: Option<usize> = None;
     let mut reached = false;
     let mut first_count = 0;
+    // 精度の下限に届いた・縮まないことがはっきりした・使えない段になった・全部の段を調べた（計算量・時間の上限で止まっていない）
+    let mut complete = false;
     for j in 0..COARSE_LEVELS {
         let r = base * 0.5_f64.powi(j as i32);
         let (d, _) = circle.eval(&angles.iter().map(|&a| (r, a)).collect::<Vec<_>>());
@@ -853,12 +859,19 @@ fn coarse_radial(circle: &mut SampledCircle<impl Sampler>) -> (Radial, Option<(P
         levels.grid.extend(d.iter().map(|&v| v as f32));
         levels.kept.push(if good { peaks } else { Vec::new() });
         let sup = &levels.sup;
-        if !good || (j >= 3 && (j - 2..=j).all(|k| sup[k] < 0.6 * sup[k - 1])) {
+        let flat = j + 1 >= WINDOW && (j + 2 - WINDOW..=j).all(|k| sup[k] > 0.9 * sup[k - 1]);
+        if !good || flat || j + 1 == COARSE_LEVELS {
+            complete = true;
             break;
         }
     }
     let usable = usable.unwrap_or(levels.radii.len());
-    decide(circle, levels, usable, reached, COARSE_ANGLES, true)
+    let (mut radial, ridge) = decide(circle, levels, usable, reached, COARSE_ANGLES, true);
+    if !complete && radial.state == RadialState::Shrinks {
+        radial.state = RadialState::Unclear;
+        radial.power = None;
+    }
+    (radial, ridge)
 }
 
 /// 標本ごとに計算する 2 変数の極限（文書 2 の X4）に、間引いた円の上の確かめ（[`coarse_radial`]）を足し、判定を見直す。

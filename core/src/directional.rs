@@ -185,9 +185,30 @@ pub fn same(a: f64, b: f64) -> bool {
     a == b || (a.is_finite() && b.is_finite() && (a - b).abs() <= AGREE * a.abs().max(b.abs()).max(1.0))
 }
 
-fn along(left: Behavior, right: Behavior) -> Along {
+/// [`agree`] で、差を誤差の見積もりの何倍まで同じとみなすか
+pub const MARGIN: f64 = 100.0;
+
+/// 2 つの極限の値 `a`・`b` が、それぞれの誤差の見積もり `ea`・`eb`（`limit::error_of`。無ければ NaN）を見込んで同じか（#317・#318）。
+/// [`same`] の幅（相対 10⁻⁶、0 の近くは絶対 10⁻⁶）だけで決めると、差 0.5 の 10⁶ と 10⁶ + ½、左右 ∓10⁻⁷ の方向微分を同じとみなしていた。
+/// - [`same`] の幅を超えれば違う（今までどおり）
+/// - 幅の中でも、差が誤差の見積もりの和の [`MARGIN`] 倍と値の丸めの程度（相対 10⁻¹²）の和を超えれば違う
+/// - 見積もりが無ければ [`same`] のまま
+pub fn agree(a: f64, ea: f64, b: f64, eb: f64) -> bool {
+    if a == b {
+        return true;
+    }
+    if !same(a, b) {
+        return false;
+    }
+    if !(ea.is_finite() && eb.is_finite()) {
+        return true;
+    }
+    (a - b).abs() <= MARGIN * (ea + eb) + 1e-12 * a.abs().max(b.abs())
+}
+
+fn along((left, el): (Behavior, f64), (right, er): (Behavior, f64)) -> Along {
     match (left, right) {
-        (Behavior::Value(l), Behavior::Value(r)) if same(l, r) => Along::Value(if l == r { l } else { 0.5 * l + 0.5 * r }),
+        (Behavior::Value(l), Behavior::Value(r)) if agree(l, el, r, er) => Along::Value(if l == r { l } else { 0.5 * l + 0.5 * r }),
         (Behavior::Value(l), Behavior::Value(r)) => Along::Split { left: l, right: r },
         (Behavior::Oscillates, _) | (_, Behavior::Oscillates) => Along::Oscillates,
         _ => Along::Unknown,
@@ -307,8 +328,10 @@ fn limit_along(q: &Program, c: &[f64]) -> Result<(Along, Side), String> {
         q.eval_batch(&inputs, &mut out);
         Ok(out.into_iter().map(limit::real_sample).collect())
     };
-    let r = limit::analyze(&mut sample, H, 0.0, 0, None, false)?;
-    Ok((along(r.left, r.right), r.right.into()))
+    // 両側（`limit::analyze` の両側と同じ判定）と、有限の値の誤差の見積もり
+    let left = limit::side_judged(&mut sample, 0.0, -1.0)?;
+    let right = limit::side_judged(&mut sample, 0.0, 1.0)?;
+    Ok((along(left, right), right.0.into()))
 }
 
 thread_local! {
@@ -496,5 +519,19 @@ mod tests {
         assert!(!same(f64::INFINITY, f64::NEG_INFINITY));
         assert!(!same(f64::NAN, 0.0));
         assert!(same(0.0, 1e-9));
+    }
+
+    #[test]
+    fn agree_with_error_estimates() {
+        // 見積もりが無ければ same のまま
+        assert!(agree(-1e-7, f64::NAN, 1e-7, f64::NAN));
+        // 見積もりがあれば、差がその和の 100 倍（と相対 10⁻¹²）を超えると違う（#318: 左右 ∓10⁻⁷ の標本はちょうど一定）
+        assert!(!agree(-1e-7, 0.0, 1e-7, 0.0));
+        assert!(agree(1.0, 1e-10, 1.0 + 1e-9, 1e-10));
+        assert!(!agree(1.0, 1e-12, 1.0 + 1e-9, 1e-12));
+        assert!(agree(3.0, 0.0, 3.0 + 1e-15, 0.0));
+        // same の幅を超えれば、見積もりが大きくても違う
+        assert!(!agree(1.0, 1.0, 1.1, 1.0));
+        assert!(agree(f64::INFINITY, f64::NAN, f64::INFINITY, f64::NAN));
     }
 }

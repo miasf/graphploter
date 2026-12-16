@@ -423,11 +423,26 @@ fn path_point(kind: &PathKind, point: &[f64], scale: f64, k: usize, cols: &mut [
     ok && moved
 }
 
+/// 1 本の経路の判定（[`judge_path`]）
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Judged {
+    pub state: PathState,
+    /// 有限の値の誤差の見積もり（[`limit::error_of`]。値が有限でなければ NaN）
+    pub error: f64,
+    /// 浅い窓のなめらかな式の外挿の値と、その誤差の見積もり（出なければ None）
+    pub shallow: Option<(f64, f64)>,
+}
+
+impl Judged {
+    /// 標本を調べなかった経路（判定できない）
+    pub(crate) const UNKNOWN: Judged = Judged { state: PathState::Unknown, error: f64::NAN, shallow: None };
+}
+
 /// 1 本の経路の判定と、浅い窓のなめらかな式の外挿（[`limit::smooth_estimate_within`]。出なければ None）。
 /// `a`・`b` は 2 つの列の標本（使えない標本は NaN）
-pub(crate) fn judge_path(a: &[f64], b: &[f64]) -> (PathState, Option<f64>) {
+pub(crate) fn judge_path(a: &[f64], b: &[f64]) -> Judged {
     if a.iter().chain(b).all(|v| !v.is_finite()) {
-        return (PathState::Undefined, None);
+        return Judged { state: PathState::Undefined, error: f64::NAN, shallow: None };
     }
     // 標本の大きさの 10⁻⁹ 倍より小さい値は、外挿の許す幅の中なので 0 にする（x²y/(x⁴ + y²) の 15° ほどの直線の外挿が 10⁻¹¹ になり、
     // 経路の一覧に「≈ −1.2 × 10⁻¹¹」と出ていた）
@@ -445,11 +460,29 @@ pub(crate) fn judge_path(a: &[f64], b: &[f64]) -> (PathState, Option<f64>) {
             None => PathState::Unknown,
         },
     };
-    (state, shallow)
+    let error = |v: f64| if v.is_finite() { limit::error_of(a, b, v) } else { f64::NAN };
+    let error_of_state = match state {
+        PathState::Value(v) => error(v),
+        _ => f64::NAN,
+    };
+    Judged { state, error: error_of_state, shallow: shallow.map(|e| (e, error(e))) }
 }
 
-/// 経路ごとの結果から判定する（2.3）
+/// 3 変数（円の上の確かめ X1 が無い）で、同じとみなした経路の値どうしの差が、誤差の見積もりの和のこの倍を超えれば
+/// 「近づいて見えます」と言わない（[`verdict_with`]）
+const CLOSE_CALL: f64 = 4.0;
+
+/// 経路ごとの結果から判定する（2.3）。値の誤差の見積もりは使わない（[`directional::same`](crate::directional::same) の幅で比べる）
 pub fn verdict(states: &[PathState]) -> Verdict {
+    verdict_with(states, &vec![f64::NAN; states.len()], false)
+}
+
+/// 経路ごとの結果と、有限の値の誤差の見積もり（`errors`。無ければ NaN）から判定する（2.3）。
+/// 値どうしは [`crate::directional::agree`] で比べる: [`same`] の幅の中でも、差が誤差の見積もりより十分大きければ違う値（#317）。
+/// `strict`（3 変数。2 変数は円の上の差の最大 X1 が後で確かめる）なら、同じとみなした値どうしでも、差が誤差の見積もりの和の
+/// [`CLOSE_CALL`] 倍と丸めの程度（相対 10⁻¹²）を超える組があれば、近づいて見えるとは言わない（判定できない）。
+/// 見積もりは標本の離れ方なので、同じ値に近づく経路どうしの差はその和の 1 倍ほどに収まる
+pub(crate) fn verdict_with(states: &[PathState], errors: &[f64], strict: bool) -> Verdict {
     let counted: Vec<(usize, PathState)> =
         states.iter().copied().enumerate().filter(|(_, s)| *s != PathState::Undefined).collect();
     if counted.is_empty() {
@@ -470,8 +503,9 @@ pub fn verdict(states: &[PathState]) -> Verdict {
     // 最初に値が出た経路から、いちばん離れた値の経路（±∞ との違いは ∞ とみなす。同じ離れ方なら先の経路。
     // 離れ方の違いが数値の誤差（[`same`]）の中なら同じ離れ方とみなす: 標本ごとに積分する X4 では、y = x の 0.5 と y = −x の −0.5 が
     // 10⁻¹⁰ ほど違い、先の y = x でなく後の経路を根拠にしていた）
-    let gap = |v: f64| {
-        if same(va, v) {
+    let ea = errors.get(a).copied().unwrap_or(f64::NAN);
+    let gap = |i: usize, v: f64| {
+        if crate::directional::agree(va, ea, v, errors.get(i).copied().unwrap_or(f64::NAN)) {
             0.0
         } else if va.is_finite() && v.is_finite() {
             (v - va).abs()
@@ -481,7 +515,7 @@ pub fn verdict(states: &[PathState]) -> Verdict {
     };
     let mut far: Option<(usize, f64)> = None;
     for &(i, v) in &values[1..] {
-        let g = gap(v);
+        let g = gap(i, v);
         if g > 0.0 && far.is_none_or(|(_, best)| g > best && !same(g, best)) {
             far = Some((i, g));
         }
@@ -494,6 +528,18 @@ pub fn verdict(states: &[PathState]) -> Verdict {
     }
     if !va.is_finite() {
         return Verdict::Infinite(va);
+    }
+    if strict {
+        let error = |i: usize| errors.get(i).copied().unwrap_or(f64::NAN);
+        let close_call = values.iter().enumerate().any(|(k, &(i, v))| {
+            values[k + 1..].iter().any(|&(j, w)| {
+                let bound = CLOSE_CALL * (error(i) + error(j)) + 1e-12 * v.abs().max(w.abs());
+                (v - w).abs() > bound
+            })
+        });
+        if close_call {
+            return Verdict::Unknown;
+        }
     }
     let mut sorted: Vec<f64> = values.iter().map(|(_, v)| *v).collect();
     sorted.sort_by(f64::total_cmp);
@@ -520,27 +566,42 @@ pub(crate) fn evaluate(body: &Program, cols: &[Vec<f64>], valid: &[bool]) -> Vec
 ///   $\frac{xy}{x^2+y^2}$）は外挿の値が出ない（同じ値が並ぶ）ので、そのまま違う値として残る
 /// - どの経路でも同じ値 → 外挿の値の判定も同じ値のときだけ、そのまま。食い違えば（偽の値にそろった疑い）判定できない
 pub(crate) fn judge(values: &[f64]) -> (Vec<PathState>, Verdict) {
-    settle(values.chunks_exact(SAMPLES).map(|v| judge_path(&v[..STEPS], &v[STEPS..])).collect())
+    judge_paths(values, false)
+}
+
+/// [`judge`] の、`strict`（[`verdict_with`]。3 変数）を選べる形
+fn judge_paths(values: &[f64], strict: bool) -> (Vec<PathState>, Verdict) {
+    settle(values.chunks_exact(SAMPLES).map(|v| judge_path(&v[..STEPS], &v[STEPS..])).collect(), strict)
 }
 
 /// 経路ごとの判定と浅い窓の外挿の値（[`judge_path`]）から、経路ごとの結果と判定（[`judge`] の後半）
-fn settle(judged: Vec<(PathState, Option<f64>)>) -> (Vec<PathState>, Verdict) {
-    let states: Vec<PathState> = judged.iter().map(|j| j.0).collect();
-    let first = verdict(&states);
+fn settle(judged: Vec<Judged>, strict: bool) -> (Vec<PathState>, Verdict) {
+    let states: Vec<PathState> = judged.iter().map(|j| j.state).collect();
+    let errors: Vec<f64> = judged.iter().map(|j| j.error).collect();
+    let first = verdict_with(&states, &errors, strict);
     let finite = |s: PathState| matches!(s, PathState::Value(v) if v.is_finite());
-    let smoothed = || -> Vec<PathState> {
-        judged.iter().map(|&(s, e)| if let (true, Some(e)) = (finite(s), e) { PathState::Value(e) } else { s }).collect()
+    let smoothed = || -> (Vec<PathState>, Vec<f64>) {
+        judged
+            .iter()
+            .map(|j| match (finite(j.state), j.shallow) {
+                (true, Some((e, err))) => (PathState::Value(e), err),
+                _ => (j.state, j.error),
+            })
+            .unzip()
     };
     match first {
         Verdict::Differ { a, b } if finite(states[a]) && finite(states[b]) => {
-            let smoothed = smoothed();
-            let second = verdict(&smoothed);
+            let (smoothed, errors) = smoothed();
+            let second = verdict_with(&smoothed, &errors, strict);
             (smoothed, second)
         }
-        Verdict::LooksLike(v) => match verdict(&smoothed()) {
-            Verdict::LooksLike(w) if same(v, w) => (states, first),
-            _ => (states, Verdict::Unknown),
-        },
+        Verdict::LooksLike(v) => {
+            let (smoothed, errors) = smoothed();
+            match verdict_with(&smoothed, &errors, strict) {
+                Verdict::LooksLike(w) if same(v, w) => (states, first),
+                _ => (states, Verdict::Unknown),
+            }
+        }
         _ => (states, first),
     }
 }
@@ -551,7 +612,7 @@ pub fn analyze(body: &Program, vars: &[String], point: &[f64]) -> MultiReport {
     let mut cols = vec![Vec::new(); point.len()];
     let mut valid = Vec::new();
     push_samples(&kinds, point, &mut cols, &mut valid);
-    let (states, verdict) = judge(&evaluate(body, &cols, &valid));
+    let (states, verdict) = judge_paths(&evaluate(body, &cols, &valid), point.len() == 3);
     let paths = kinds.into_iter().zip(states).map(|(kind, state)| PathResult { kind, state }).collect();
     let mut report = MultiReport { vars: vars.to_vec(), point: point.to_vec(), paths, verdict, radial: None, sampling: Sampling::Program };
     if point.len() == 2 {
@@ -563,7 +624,7 @@ pub fn analyze(body: &Program, vars: &[String], point: &[f64]) -> MultiReport {
 /// 中身を命令列にできない（極限の変数を使う積分・Σ。標本ごとに計算する）多変数の極限（文書 2 の X4）。
 /// 標本 1 つが重いので、[`analyze`] から次を変える:
 /// - 経路は少ない組（[`sampled_paths`]。2 変数 12 本）。円の上の差の最大（X1。1 段 720 点 × 48 段）の代わりに、2 変数で経路が
-///   「近づいて見える」ときだけ、間引いた確かめ（1 段 48 点 × 12 段まで。[`crate::multiradial::add_coarse_radial`]）をする
+///   「近づいて見える」ときだけ、間引いた確かめ（1 段 48 点 × 48 段まで。[`crate::multiradial::add_coarse_radial`]）をする
 /// - 経路ごとに、浅い所から標本を求め、値が決まったら深い所を計算しない（[`crate::sampled::deepen`]）
 /// - 計算量（`sampler` の残り）を、まだ調べていない経路に等分して配る。経路の途中で分け前を使い切ったら、その経路は判定できない。
 ///   時刻 `deadline`（[`crate::timing::now_ms`]）を過ぎたら、残りの経路は調べない
@@ -606,10 +667,10 @@ pub(crate) fn analyze_sampled(
         sampler.set_left(total.saturating_sub(used));
         let ([a, b], stopped) = result?;
         cut |= stopped;
-        judged.push(if stopped { (PathState::Unknown, None) } else { judge_path(&a, &b) });
+        judged.push(if stopped { Judged::UNKNOWN } else { judge_path(&a, &b) });
     }
     let examined = judged.len();
-    let (states, mut verdict) = settle(judged);
+    let (states, mut verdict) = settle(judged, point.len() == 3);
     if cut && matches!(verdict, Verdict::LooksLike(_) | Verdict::Infinite(_)) {
         verdict = Verdict::Unknown;
     }
@@ -770,6 +831,16 @@ mod tests {
         assert_eq!(verdict(&[Undefined, Undefined]), Verdict::Unknown);
         assert_eq!(verdict(&[Value(f64::INFINITY), Value(f64::INFINITY)]), Verdict::Infinite(f64::INFINITY));
         assert_eq!(verdict(&[Value(f64::INFINITY), Value(f64::NEG_INFINITY)]), Verdict::Differ { a: 0, b: 1 });
+        // 誤差の見積もりと比べる（#317）: 10⁶ と 10⁶ + ½ は same の幅の中でも、見積もりより十分大きく違えば違う値
+        let two = [Value(1e6), Value(1e6 + 0.5)];
+        assert!(matches!(verdict(&two), Verdict::LooksLike(_)));
+        assert_eq!(verdict_with(&two, &[0.0, 1e-4], false), Verdict::Differ { a: 0, b: 1 });
+        assert!(matches!(verdict_with(&two, &[0.1, 0.1], false), Verdict::LooksLike(_)));
+        // 3 変数（strict）: 同じとみなした値どうしでも、差が見積もりの和の 4 倍を超えれば判定できない
+        let near = [Value(1.0), Value(1.0 + 1e-9)];
+        assert!(matches!(verdict_with(&near, &[1e-11, 1e-11], false), Verdict::LooksLike(_)));
+        assert_eq!(verdict_with(&near, &[1e-11, 1e-11], true), Verdict::Unknown);
+        assert!(matches!(verdict_with(&near, &[1e-9, 1e-9], true), Verdict::LooksLike(_)));
     }
 
     #[test]

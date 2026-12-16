@@ -500,13 +500,33 @@ fn lesson_is_quick() {
 }
 
 /// 左右の方向微分の差が `same` の幅（相対・絶対 10⁻⁶）の中だと、両側の方向微分があるとまとめ、微分可能のように値を出す。
-/// f = 10⁻⁷|x| は左 −10⁻⁷・右 10⁻⁷、f = 10⁷x + |x| は左 10⁷ − 1・右 10⁷ + 1 で、どちらも x 方向の両側の方向微分は無い
+/// f = 10⁻⁷|x| は左 −10⁻⁷・右 10⁻⁷、f = 10⁷x + |x| は左 10⁷ − 1・右 10⁷ + 1 で、どちらも x 方向の両側の方向微分は無い（#318。
+/// 左右の値を、それぞれの誤差の見積もりと比べる）
 #[test]
-#[ignore = "#318: 方向微分で、差の小さい左右の極限を同じ値にまとめる"]
 fn small_one_sided_differences_are_not_merged() {
     for defs in ["f(x,y) = 10^(-7) abs(x)", "f(x,y) = 10^7 x + abs(x)"] {
         let d = ddir("@at(@ddir((1,0)) f,x,0,y,0)", defs);
         assert_ne!(d.state, 1, "{defs}: 両側の方向微分を {} と言った {d:?}", d.limit);
         assert!(d.value.is_nan(), "{defs}: 値 {} を出した {d:?}", d.value);
     }
+}
+
+/// 左右の値を誤差の見積もりと比べても（#318）、なめらかな関数の点（差分商に桁落ちの雑音がある）では今までどおり
+/// 両側の方向微分があり、記号の値を出す
+#[test]
+fn smooth_points_still_agree_with_error_estimates() {
+    for (src, defs) in [
+        ("@at(@ddir((1,1)) f,x,1,y,2)", "f(x,y) = e^(x+y)"),
+        ("@at(@ddir((1,2)) f,x,0.3,y,0.7)", "f(x,y) = sin(x) cos(y)"),
+        ("@at(@ddir((3,4)) f,x,10,y,20)", "f(x,y) = x^3 y^2"),
+        ("@at(@ddir((1,0)) f,x,1,y,0)", "f(x,y) = 10^6 sin(x) + y"),
+        ("@at(@ddir((1,1)) f,x,1,y,1)", "f(x,y) = ln(1+x^2+y^2)"),
+        ("@at(@ddir((1,1,1)) f,x,1,y,2,z,3)", "f(x,y,z) = e^(x y z/10)"),
+    ] {
+        let d = ddir(src, defs);
+        assert_eq!((d.state, d.shown, d.reason), (1, 1, 0), "{src} | {defs}: {d:?}");
+    }
+    // 10⁻⁷|x| の y の向き: 両側の方向微分 0 はあるが、x の向き（k = 0）の左右が違うので微分可能でない
+    let d = ddir("@at(@ddir((0,1)) f,x,0,y,0)", "f(x,y) = 10^(-7) abs(x)");
+    assert_eq!((d.state, d.value, d.reason, d.direction), (1, 0.0, 4, 0.0), "{d:?}");
 }

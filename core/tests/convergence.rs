@@ -519,9 +519,9 @@ fn removable_end_with_cancellation_converges() {
 }
 
 /// 標本が浅い所で f64 をあふれる発散（有限の標本が 6 個未満）を「判定できない」にしない
-/// （x → ∞ と x → 0⁺ はどちらも右の欄。同じ行の厳密値の欄は +∞ を出すが、数値のパネルが「判定できません」）
+/// （x → ∞ と x → 0⁺ はどちらも右の欄。同じ行の厳密値の欄は +∞ を出すが、数値のパネルが「判定できません」だった。#319）。
+/// e^{1000/x} は近づく所の標本が初めからあふれるので、遠ざかる向きの標本であふれる前の増え方を見る
 #[test]
-#[ignore = "#319: 標本が浅い所であふれる発散を判定できない"]
 fn overflowing_divergence_in_one_variable() {
     for src in ["@lim(x,∞) e^(x^2)", "@lim(x,0,1) e^(10/x)", "@lim(x,0,1) e^(1000/x)"] {
         let v = limit(src);
@@ -529,12 +529,24 @@ fn overflowing_divergence_in_one_variable() {
     }
 }
 
-/// ゆっくりしたべきの発散（x^{−1/3} の 0⁺・x^{1/3}・n^{1/3}・n^{0.45}）を「判定できない」にしない
+/// ゆっくりしたべきの発散（x^{−1/3} の 0⁺・x^{1/3}・n^{1/3}・n^{0.45}）を「判定できない」にしない（#320）
 #[test]
-#[ignore = "#320: ゆっくりしたべきの発散を判定できない"]
 fn slow_power_divergence_in_one_variable() {
     for src in ["@lim(x,0,1) x^(-1/3)", "@lim(x,∞) x^(1/3)", "@lim(n,∞) n^(1/3)", "@lim(n,∞) n^(0.45)"] {
         let v = limit(src);
         assert_eq!((v[4], v[5]), (2.0, f64::INFINITY), "{src}: {v:?}");
     }
+}
+
+/// あふれる発散（#319）・ゆっくりしたべきの発散（#320）の判定が、発散しない式を ±∞ と言わない:
+/// ゆっくり収束する 1000(1 − n^{−0.001})（添字 4,096 までは ln n とほとんど同じに増える）、定数があふれる x e^{1000}、
+/// 極限が f64 の最大の近くの 10^{308}(2 − x)、中身があふれて ∞ になる (e^{1000/x})^{x²}（本当は 1 に近づく）。値の出る式は今のまま
+#[test]
+fn overflow_and_slow_power_do_not_invent_divergence() {
+    for src in ["@lim(n,∞) 1000(1-n^(-0.001))", "@lim(x,0,1) x e^(1000)", "@lim(x,0,1) 10^308 (2-x)", "@lim(x,0,1) (e^(1000/x))^(x^2)"] {
+        let v = limit(src);
+        assert_ne!(v[4], 2.0, "{src}: ±∞ と言った {v:?}");
+    }
+    converges_to("@lim(x,0,1) (e^(1/x))^x", std::f64::consts::E, 1e-12);
+    converges_to("@lim(x,0,1) sin(x)/x", 1.0, 1e-12);
 }
