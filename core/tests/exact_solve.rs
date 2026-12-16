@@ -57,28 +57,56 @@ fn domain_of_the_original_expression() {
 // ---- 不具合予想の確かめ（BF0）で再現したもの ----
 
 #[test]
-#[ignore = "#340: 一般解の族に定義域の外の点が入る（√x sin x = 0 の n < 0）"]
 fn families_respect_the_domain() {
-    let all = "x=\\pi n\\quad\\left(n\\in\\mathbb{Z}\\right)";
-    for src in ["sqrt(x)*sin(x) = 0", "sin(x)/(x+pi) = 0"] {
+    let cases = [
+        ("sqrt(x)*sin(x) = 0", "x=\\pi n\\quad\\left(n\\in\\mathbb{Z},\\ n\\ge 0\\right)"),
+        ("sin(x)/(x+pi) = 0", "x=\\pi n\\quad\\left(n\\in\\mathbb{Z},\\ n\\ne -1\\right)"),
+        // 定義域の中の n が 1 つだけなら点（√(1 − x²) sin x = 0 の x = 0 と ±1）
+        ("sqrt(1-x^2)*sin(x) = 0", "x=0,\\ \\pm 1"),
+        // 定義域の境目が標本の n = ±16 の外（√(x − 100) の n ≥ 32）
+        ("sqrt(x-100)*sin(x) = 0", "x=100,\\ \\pi n\\ \\left(n\\in\\mathbb{Z},\\ n\\ge 32\\right)"),
+        // 定義域に制限が無い族は今までどおり
+        ("x sin(x) = 0", "x=\\pi n\\quad\\left(n\\in\\mathbb{Z}\\right)"),
+    ];
+    let mut bad = Vec::new();
+    for (src, want) in cases {
         let got = solve(src);
-        assert_ne!(got, all, "{src}");
+        println!("{src}  →  {got}");
+        if got != want {
+            bad.push(format!("{src}: {got} （期待 {want}）"));
+        }
     }
+    assert!(bad.is_empty(), "{bad:#?}");
 }
 
 #[test]
-#[ignore = "#342: 3 次の係数がある既約な 4 次式を解けない（分解方程式に余分な y^5）"]
 fn quartic_with_cubic_term() {
     // (x+1)^4 − 10(x+1)^2 + 1 = 0 → x = −1 ± √2 ± √3
     let got = solve("x^4+4x^3-4x^2-16x-8 = 0");
     assert!(got.starts_with("x=") && got.contains("\\sqrt{3}"), "{got}");
+    // x^4 + 4x^3 + 6x^2 − x − 3 = (x+1)^4 − 5(x+1) + 1: 分解方程式 8m³ − 8m − 25 に有理数の根が無い（Wolfram）。
+    // 前は余分な y^5 で誤った根を作り、照らし合わせで捨てていた（Rejected）
+    let got = solve("x^4+4x^3+6x^2-x-3 = 0");
+    assert!(got.starts_with("NotFound") && got.contains("分解方程式"), "{got}");
 }
 
 #[test]
-#[ignore = "#343: sin(πx) = 0 が「中身が x の 1 次式でありません」になる"]
 fn trig_with_irrational_coefficient() {
-    for src in ["sin(pi x) = 0", "cos(sqrt(2) x) = 0"] {
+    // 値は手で確かめた（cos(√2 x) = 0 → √2 x = π/2 + πn）
+    let cases = [
+        ("sin(pi x) = 0", "x=n\\quad\\left(n\\in\\mathbb{Z}\\right)"),
+        ("cos(sqrt(2) x) = 0", "x=\\frac{\\sqrt{2}\\pi}{4}+\\frac{\\pi\\sqrt{2}n}{2}\\quad\\left(n\\in\\mathbb{Z}\\right)"),
+        ("sin(pi x) = 1/2", "x=\\frac{1}{6}+2n,\\ \\frac{5}{6}+2n\\quad\\left(n\\in\\mathbb{Z}\\right)"),
+        ("tan(-pi x + 1) = 1", "x=\\frac{1}{\\pi}-\\frac{1}{4}+n\\quad\\left(n\\in\\mathbb{Z}\\right)"),
+        ("cos(e x) = 1", "x=\\frac{2\\pi n}{e}\\quad\\left(n\\in\\mathbb{Z}\\right)"),
+    ];
+    let mut bad = Vec::new();
+    for (src, want) in cases {
         let got = solve(src);
-        assert!(got.starts_with("x="), "{src}: {got}");
+        println!("{src}  →  {got}");
+        if got != want {
+            bad.push(format!("{src}: {got} （期待 {want}）"));
+        }
     }
+    assert!(bad.is_empty(), "{bad:#?}");
 }

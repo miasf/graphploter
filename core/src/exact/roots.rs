@@ -73,11 +73,14 @@ fn bound01(c: &[Int], budget: &Budget) -> Result<usize, TimeUp> {
     Ok(variations(&shift1(&rev, budget)?))
 }
 
-/// q(s·2ᵉ·x) の (0, 1) の根を閉じ込める。結果は (c, k, ちょうど): t ∈ (c/2ᵏ, (c+1)/2ᵏ)、ちょうどなら t = c/2ᵏ
-fn isolate01(c: Vec<Int>, budget: &Budget) -> Result<Vec<(Int, u32, bool)>, TimeUp> {
+/// q(s·2ᵉ·x) の (0, 1) の根を閉じ込める。結果は (c, k, ちょうど): t ∈ (c/2ᵏ, (c+1)/2ᵏ)、ちょうどなら t = c/2ᵏ。
+/// `zero_root` は t = 0 がもとの式の根（取り除いてから渡した）か。
+/// 返す開区間の両端は根でない（端が根の区間は、中の根が端から離れるまで半分に分ける。#339）
+fn isolate01(c: Vec<Int>, zero_root: bool, budget: &Budget) -> Result<Vec<(Int, u32, bool)>, TimeUp> {
     let mut out = Vec::new();
-    let mut stack: Vec<(Vec<Int>, Int, u32)> = vec![(c, Int::ZERO, 0)];
-    while let Some((mut f, cc, k)) = stack.pop() {
+    // (式, c, k, 左の端がもとの式の根か)
+    let mut stack: Vec<(Vec<Int>, Int, u32, bool)> = vec![(c, Int::ZERO, 0, zero_root)];
+    while let Some((mut f, cc, k, mut lo_root)) = stack.pop() {
         if k > 4000 {
             return Err(TimeUp);
         }
@@ -86,6 +89,7 @@ fn isolate01(c: Vec<Int>, budget: &Budget) -> Result<Vec<(Int, u32, bool)>, Time
             if k > 0 {
                 out.push((cc.clone(), k, true));
             }
+            lo_root = true;
             while f.first().is_some_and(|a| *a == Int::ZERO) {
                 f.remove(0);
             }
@@ -95,19 +99,20 @@ fn isolate01(c: Vec<Int>, budget: &Budget) -> Result<Vec<(Int, u32, bool)>, Time
         }
         match bound01(&f, budget)? {
             0 => continue,
-            1 => {
+            // 右の端 f(1) = Σ aᵢ が根でなく、左の端も根でなければ、中の根はちょうど 1 つで端は根でない
+            1 if !lo_root && f.iter().fold(Int::ZERO, |s, a| s + a) != Int::ZERO => {
                 out.push((cc, k, false));
                 continue;
             }
             _ => {}
         }
-        // 半分に: 左 2ⁿ f(x/2)、右 2ⁿ f((x+1)/2)
+        // 半分に: 左 2ⁿ f(x/2)、右 2ⁿ f((x+1)/2)。左の半分の左の端は今の左の端
         let n = f.len() - 1;
         let left: Vec<Int> = f.iter().enumerate().map(|(i, a)| a.clone() << (n - i)).collect();
         let right = shift1(&left, budget)?;
         let c2 = cc << 1;
-        stack.push((right, c2.clone() + Int::ONE, k + 1));
-        stack.push((left, c2, k + 1));
+        stack.push((right, c2.clone() + Int::ONE, k + 1, false));
+        stack.push((left, c2, k + 1, lo_root));
     }
     Ok(out)
 }
@@ -123,7 +128,8 @@ pub fn isolate(p: &Poly, budget: &Budget) -> Result<Vec<Interval>, TimeUp> {
 /// [`isolate`] の、重根を除いて整数の係数にした後
 fn isolate_squarefree(mut q: Vec<Int>, budget: &Budget) -> Result<Vec<Interval>, TimeUp> {
     let mut out = Vec::new();
-    if q[0] == Int::ZERO {
+    let zero_root = q[0] == Int::ZERO;
+    if zero_root {
         out.push(Interval { lo: Rat::ZERO, hi: Rat::ZERO });
         q.remove(0);
     }
@@ -145,7 +151,7 @@ fn isolate_squarefree(mut q: Vec<Int>, budget: &Budget) -> Result<Vec<Interval>,
                 if sign < 0 && i % 2 == 1 { -v } else { v }
             })
             .collect();
-        for (cc, k, exact) in isolate01(c, budget)? {
+        for (cc, k, exact) in isolate01(c, zero_root, budget)? {
             // x = s · 2ᵉ · t、t ∈ (cc/2ᵏ, (cc+1)/2ᵏ)
             let scale = |m: Int| -> Rat {
                 let v = if e >= k as usize { Rat::from(m << (e - k as usize)) } else { Rat::from_parts(m, Nat::ONE << (k as usize - e)) };
@@ -173,7 +179,7 @@ pub fn refine(p: &Poly, iv: &Interval, width: &Rat, budget: &Budget) -> Result<I
     }
     let q = Poly::new(squarefree_ints(p).into_iter().map(Rat::from).collect());
     let sign = |x: &Rat| num::sign(&q.eval(x));
-    // 端の符号（端がもとの p の根のとき（0 の根のすぐ隣の区間）は、反対の端の符号の逆）
+    // 端の符号（isolate の区間の端は根でない。念のため、端が根なら反対の端の符号の逆）
     let s_lo = match sign(&iv.lo) {
         0 => -sign(&iv.hi),
         s => s,
@@ -325,5 +331,28 @@ mod tests {
         // x³ − 2 の実根 ∛2
         let r = real_roots_f64(&p(&[-2, 0, 0, 1]), &b).unwrap();
         assert!(r.len() == 1 && (r[0] - 2f64.cbrt()).abs() < 1e-15, "{r:?}");
+        // 区間の両端が根（1 と 2 が 2 進の端に来る）: (x − 1)(x − 2)(x² − 2)（#339）
+        let r = real_roots_f64(&p(&[-4, 6, 0, -3, 1]), &b).unwrap();
+        let want = [-2f64.sqrt(), 1.0, 2f64.sqrt(), 2.0];
+        assert!(r.len() == 4 && r.iter().zip(want).all(|(a, w)| (a - w).abs() < 1e-15), "{r:?}");
+        // 0 の根の隣と 2 進の端の根: x (x − 1)(x − 2)(x² − 2)、x (x − 1/2)(x² − 3)
+        let r = real_roots_f64(&p(&[0, -4, 6, 0, -3, 1]), &b).unwrap();
+        assert!(r.len() == 5 && r[1] == 0.0 && (r[3] - 2f64.sqrt()).abs() < 1e-15, "{r:?}");
+        let r = real_roots_f64(&p(&[0, 3, -6, -1, 2]), &b).unwrap();
+        assert!(r.len() == 4 && (r[0] + 3f64.sqrt()).abs() < 1e-15 && r[1] == 0.0 && r[2] == 0.5 && (r[3] - 3f64.sqrt()).abs() < 1e-15, "{r:?}");
+    }
+
+    /// 開区間の端は根でない（`Interval` の約束）
+    #[test]
+    fn interval_ends_are_not_roots() {
+        let b = Budget::unlimited();
+        for c in [&[-4, 6, 0, -3, 1][..], &[0, -4, 6, 0, -3, 1], &[0, 3, -6, -1, 2], &[0, 0, -2, 0, 1], &[6, -5, -2, 1], &[-6, 11, -6, 1]] {
+            let q = p(c);
+            for iv in isolate(&q, &b).unwrap() {
+                if !iv.is_exact() {
+                    assert!(num::sign(&q.eval(&iv.lo)) != 0 && num::sign(&q.eval(&iv.hi)) != 0, "{c:?}: {iv:?}");
+                }
+            }
+        }
     }
 }

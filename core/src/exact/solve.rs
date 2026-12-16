@@ -22,10 +22,34 @@ use crate::functions::Func;
 pub struct Solutions {
     /// 有限個の解（小さい順）
     pub points: Vec<Term>,
-    /// 一般解の族: $x = b + p n$（$n$ は整数。$0 \le b < p$）
-    pub families: Vec<(Term, Term)>,
+    /// 一般解の族: $x = b + p n$（$n$ は整数で、範囲に入るもの。$0 \le b < p$）
+    pub families: Vec<(Term, Term, NRange)>,
     /// どの $x$ でも成り立つ（恒等式）
     pub all: bool,
+}
+
+/// 一般解の族の $n$ の範囲（整数）: lo ≤ n ≤ hi（None は限りなし）で、except を除く。
+/// 元の式の定義域（√x の x ≥ 0・分母 ≠ 0）で決まる（#340）
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct NRange {
+    pub lo: Option<i64>,
+    pub hi: Option<i64>,
+    pub except: Vec<i64>,
+}
+
+impl NRange {
+    /// すべての整数
+    pub fn is_all(&self) -> bool {
+        self.lo.is_none() && self.hi.is_none() && self.except.is_empty()
+    }
+    pub fn contains(&self, n: i64) -> bool {
+        self.lo.map_or(true, |l| n >= l) && self.hi.map_or(true, |h| n <= h) && !self.except.contains(&n)
+    }
+    /// x の値 v が、族 b + p n（n はこの範囲）に入るか（f64。tol は x のずれの許し）
+    fn holds(&self, b: f64, p: f64, v: f64, tol: f64) -> bool {
+        let t = (v - b) / p;
+        (t - t.round()).abs() * p.abs() <= tol && self.contains(t.round() as i64)
+    }
 }
 
 impl Solutions {
@@ -176,11 +200,11 @@ fn quartic_roots(c: &[Rat], budget: &Budget) -> Result<Vec<Term>, Stop> {
     // x = y − a/4: y⁴ + p y² + q y + r
     let s = a.clone() / &four;
     let sh = Poly::new(vec![-s.clone(), Rat::ONE]);
-    let f = Poly::new(c.iter().cloned().chain([Rat::ONE]).collect());
+    // c は最高次の 1 を含む（長さ 5。#342）
+    let f = Poly::new(c.to_vec());
     let mut g = Poly::zero();
-    for (k, ck) in f.0.iter().enumerate().rev() {
+    for ck in f.0.iter().rev() {
         g = g.mul(&sh).add(&Poly::constant(ck.clone()));
-        let _ = k;
     }
     let get = |k: usize| g.0.get(k).cloned().unwrap_or(Rat::ZERO);
     let (r, q, p) = (get(0), get(1), get(2));
@@ -285,7 +309,8 @@ fn quartic_all(c: &[Rat], budget: &Budget) -> Result<Option<Vec<Term>>, Stop> {
     let four = Rat::from(Int::from(4));
     let s = c[3].clone() / &four;
     let sh = Poly::new(vec![-s.clone(), Rat::ONE]);
-    let f = Poly::new(c.iter().cloned().chain([Rat::ONE]).collect());
+    // c は最高次の 1 を含む（長さ 5。#342）
+    let f = Poly::new(c.to_vec());
     let mut g = Poly::zero();
     for ck in f.0.iter().rev() {
         g = g.mul(&sh).add(&Poly::constant(ck.clone()));
@@ -381,18 +406,23 @@ fn kernels(t: &Term, x: &str, out: &mut Vec<Term>) {
     }
 }
 
-/// 中身が x の 1 次式 a x + b なら (a, b)
+/// 中身が x の 1 次式 a x + b（a は 0 でない有理数）なら (a, b)
 fn linear(t: &Term, x: &str) -> Option<(Rat, Term)> {
-    // 係数が数の式（π を含む）でもよいように、x に 0 と 1 を入れて調べる
+    let (a, b) = linear_term(t, x)?;
+    Some((a.as_rat()?.clone(), b))
+}
+
+/// 中身が x の 1 次式 a x + b（a・b は x を含まない数の式。a は符号が決まって 0 でない）なら (a, b)。
+/// 係数が数の式（π・√2 を含む）でもよいように、x に 0 と 1 を入れて調べる（#343）
+fn linear_term(t: &Term, x: &str) -> Option<(Term, Term)> {
     let b = super::diff::subst(t, x, &Term::zero());
     let a1 = super::diff::subst(t, x, &Term::one());
     let a = add(vec![a1, neg(b.clone())]);
-    let a = a.as_rat()?.clone();
-    if a.is_zero() {
+    if contains(&a, x) || contains(&b, x) || !matches!(sign(&a), Some(s) if s != 0) {
         return None;
     }
     // 本当に 1 次か: a x + b に戻る
-    let back = add(vec![mul(vec![Term::Num(a.clone()), Term::Sym(x.into())]), b.clone()]);
+    let back = add(vec![mul(vec![a.clone(), Term::Sym(x.into())]), b.clone()]);
     (add(vec![t.clone(), neg(back)]).is_zero()).then_some((a, b))
 }
 
@@ -606,7 +636,8 @@ fn invert(k: &Term, u: &Term, x: &str, budget: &Budget, depth: u32) -> Result<So
                     return Ok(Solutions::none());
                 }
             }
-            let (ca, cb) = linear(&a[0], x).ok_or_else(|| nf("三角関数の中身が x の 1 次式でありません"))?;
+            let (ca, cb) = linear_term(&a[0], x).ok_or_else(|| nf("三角関数の中身が x の 1 次式でありません"))?;
+            let ca_abs = if sign(&ca) == Some(-1) { neg(ca.clone()) } else { ca.clone() };
             let pi = Term::Atom(Atom::Pi);
             // 中身 L の一般解: (角, 周期)
             let angles: Vec<(Term, Term)> = match f {
@@ -623,9 +654,9 @@ fn invert(k: &Term, u: &Term, x: &str, budget: &Budget, depth: u32) -> Result<So
             let mut out = Solutions::none();
             for (ang, per) in angles {
                 // a x + b = ang + per n → x = (ang − b)/a + (per/|a|) n
-                let base = term::div(add(vec![ang, neg(cb.clone())]), Term::Num(ca.clone()));
-                let period = term::div(per, Term::Num(ca.clone().abs_rat()));
-                out.families.push((base, period));
+                let base = term::div(add(vec![ang, neg(cb.clone())]), ca.clone());
+                let period = term::div(per, ca_abs.clone());
+                out.families.push((base, period, NRange::default()));
             }
             Ok(out)
         }
@@ -835,7 +866,7 @@ fn solve_logs(h: &Term, ks: &[Term], x: &str, budget: &Budget, depth: u32) -> Re
 // ---------------------------------------------------------------- 確かめ
 
 /// 候補を元の式 h に入れて 0 になるものだけ残す（2 乗したときの余分な解・定義域の外・分母が 0 を捨てる）。
-/// 一般解の族は n = 0, 1 で確かめる。確かめられない候補があれば Err
+/// 一般解の族は、成り立つ n の範囲を標本で調べる（[`n_runs`]。#340）。確かめられない候補があれば Err
 pub fn verify(h: &Term, x: &str, s: Solutions) -> Result<Solutions, Stop> {
     let ok = |v: &Term| -> Result<bool, Stop> {
         let Ok(t) = super::diff::subst_checked(h, x, v) else { return Ok(false) };
@@ -844,6 +875,10 @@ pub fn verify(h: &Term, x: &str, s: Solutions) -> Result<Solutions, Stop> {
             if !b.is_real() {
                 return Ok(false);
             }
+        }
+        // 偶数乗根の中が負・対数の中が 0 以下（積の 0 で消える前に見る。√x sin x の x = −π。#340）
+        if !in_real_domain(h, x, v) {
+            return Ok(false);
         }
         let mut rules = Vec::new();
         match ball::is_zero(&t, &mut rules) {
@@ -857,39 +892,143 @@ pub fn verify(h: &Term, x: &str, s: Solutions) -> Result<Solutions, Stop> {
             out.points.push(p);
         }
     }
-    sort_points(&mut out.points);
-    for (b, per) in s.families {
+    let mut seen: Vec<(f64, Term)> = Vec::new();
+    for (b, per, _) in s.families {
         // 0 ≤ b < 周期 に寄せる
         let (bv, pv) = (approx(&b).ok_or_else(|| nf("値が決まりません"))?, approx(&per).ok_or_else(|| nf("値が決まりません"))?);
         let k = (bv / pv).floor();
         let b = if k != 0.0 { add(vec![b, mul(vec![Term::int(-(k as i64)), per.clone()])]) } else { b };
-        let b1 = add(vec![b.clone(), per.clone()]);
-        if !(ok(&b)? && ok(&b1)?) {
-            continue;
-        }
         // 同じ族（周期が同じで、b が同じ）を 1 つに
         let bv = approx(&b).unwrap_or(f64::NAN);
-        if out.families.iter().any(|(c, q)| q == &per && approx(c).is_some_and(|cv| (cv - bv).abs() <= 1e-12 * (1.0 + bv.abs()))) {
+        if seen.iter().any(|(cv, q)| q == &per && (cv - bv).abs() <= 1e-12 * (1.0 + bv.abs())) {
             continue;
         }
-        out.families.push((b, per));
+        seen.push((bv, per.clone()));
+        let (ranges, ns) = pieces(&n_runs(&ok, &b, &per)?);
+        for n in ns {
+            out.points.push(add(vec![b.clone(), mul(vec![Term::int(n), per.clone()])]));
+        }
+        for r in ranges {
+            out.families.push((b.clone(), per.clone(), r));
+        }
     }
-    merge_families(&mut out.families);
+    sort_points(&mut out.points);
+    merge_families(&mut out.families, &ok)?;
     out.families.sort_by(|a, b| approx(&a.0).unwrap_or(0.0).total_cmp(&approx(&b.0).unwrap_or(0.0)));
     // 族に含まれる点は除く（x sin x = 0 の 0 は πn に入る）
-    let fams: Vec<(f64, f64)> = out.families.iter().filter_map(|(b, p)| Some((approx(b)?, approx(p)?))).collect();
-    out.points.retain(|p| {
-        let Some(v) = approx(p) else { return true };
-        !fams.iter().any(|&(b, q)| {
-            let t = (v - b) / q;
-            (t - t.round()).abs() <= 1e-9
+    let fams: Vec<(f64, f64, &NRange)> = out.families.iter().filter_map(|(b, p, r)| Some((approx(b)?, approx(p)?, r))).collect();
+    let pts: Vec<Term> = out.points.drain(..).collect();
+    out.points = pts
+        .into_iter()
+        .filter(|p| {
+            let Some(v) = approx(p) else { return true };
+            !fams.iter().any(|&(b, q, r)| r.holds(b, q, v, 1e-9 * q.abs()))
         })
-    });
+        .collect();
     Ok(out)
 }
 
-/// 同じ周期 P の族の底が、P/k おきに k 個並ぶなら 1 つの族（周期 P/k）にまとめる（2πn と π + 2πn → πn）
-fn merge_families(fs: &mut Vec<(Term, Term)>) {
+/// x = v で、元の式 t の偶数乗根（分数のべき）の中が負でなく、対数の中が正か。はっきり外のときだけ false
+fn in_real_domain(t: &Term, x: &str, v: &Term) -> bool {
+    if !contains(t, x) {
+        return true;
+    }
+    // g(v) < 0（strict なら ≤ 0）と決まるか
+    let outside = |g: &Term, strict: bool| match sign(&super::diff::subst(g, x, v)) {
+        Some(-1) => true,
+        Some(0) => strict,
+        _ => false,
+    };
+    match t {
+        Term::Pow(b, e) => {
+            let frac = !contains(e, x) && e.as_rat().is_some_and(|q| *q.denominator() != Nat::ONE);
+            !(frac && outside(b, false)) && in_real_domain(b, x, v) && in_real_domain(e, x, v)
+        }
+        Term::Fn(Func::Ln | Func::Log10, a) if a.len() == 1 && outside(&a[0], true) => false,
+        Term::Add(a) | Term::Mul(a) | Term::Fn(_, a) | Term::Tuple(a) | Term::List(a) | Term::Matrix(_, _, a) => a.iter().all(|y| in_real_domain(y, x, v)),
+        _ => true,
+    }
+}
+
+/// 族 b + p n のうち元の式が成り立つ n の、続いた範囲の並び（小さい順。None は限りなし）。
+/// n = −16〜16 と ±2⁵〜±2³⁰ を調べ、成り立つかが変わる標本の間は二分で変わり目を探す
+/// （標本の間では 1 回しか変わらないとみなす。定義域の境目は多項式などで、x の大きい所では決まった側にある）
+fn n_runs(ok: &dyn Fn(&Term) -> Result<bool, Stop>, b: &Term, per: &Term) -> Result<Vec<(Option<i64>, Option<i64>)>, Stop> {
+    let at = |n: i64| ok(&add(vec![b.clone(), mul(vec![Term::int(n), per.clone()])]));
+    let mut ns: Vec<i64> = (-16..=16).collect();
+    for k in 5..=30 {
+        ns.push(1 << k);
+        ns.push(-(1 << k));
+    }
+    ns.sort_unstable();
+    let mut smp: Vec<(i64, bool)> = ns.into_iter().map(|n| Ok((n, at(n)?))).collect::<Result<_, Stop>>()?;
+    let mut i = 0;
+    while i + 1 < smp.len() {
+        let ((n1, s1), (n2, s2)) = (smp[i], smp[i + 1]);
+        if s1 != s2 && n2 - n1 > 1 {
+            let (mut lo, mut hi) = (n1, n2);
+            while hi - lo > 1 {
+                let m = lo + (hi - lo) / 2;
+                if at(m)? == s1 {
+                    lo = m
+                } else {
+                    hi = m
+                }
+            }
+            let mut add_pts = Vec::new();
+            if lo != n1 {
+                add_pts.push((lo, s1));
+            }
+            if hi != n2 {
+                add_pts.push((hi, s2));
+            }
+            smp.splice(i + 1..i + 1, add_pts);
+        }
+        i += 1;
+    }
+    let mut runs = Vec::new();
+    let mut start: Option<Option<i64>> = None;
+    for (j, &(n, pass)) in smp.iter().enumerate() {
+        if pass && start.is_none() {
+            start = Some(if j == 0 { None } else { Some(n) });
+        }
+        if !pass {
+            if let Some(st) = start.take() {
+                runs.push((st, Some(smp[j - 1].0)));
+            }
+        }
+    }
+    if let Some(st) = start {
+        runs.push((st, None));
+    }
+    Ok(runs)
+}
+
+/// [`n_runs`] の範囲を、族の範囲と点（n の値）に分ける。両側に限りが無く、抜けが 3 つまでなら 1 つの族（n ≠ …）。
+/// 3 つ以下の n の範囲は点
+fn pieces(runs: &[(Option<i64>, Option<i64>)]) -> (Vec<NRange>, Vec<i64>) {
+    let (Some(first), Some(last)) = (runs.first(), runs.last()) else { return (Vec::new(), Vec::new()) };
+    if first.0.is_none() && last.1.is_none() {
+        let gaps: i64 = runs.windows(2).map(|w| w[1].0.unwrap_or(0) - w[0].1.unwrap_or(0) - 1).sum();
+        if gaps <= 3 {
+            let except = runs.windows(2).flat_map(|w| w[0].1.unwrap_or(0) + 1..w[1].0.unwrap_or(0)).collect();
+            return (vec![NRange { lo: None, hi: None, except }], Vec::new());
+        }
+    }
+    let (mut fams, mut pts) = (Vec::new(), Vec::new());
+    for &(lo, hi) in runs {
+        match (lo, hi) {
+            (Some(l), Some(h)) if h - l < 3 => pts.extend(l..=h),
+            _ => fams.push(NRange { lo, hi, except: Vec::new() }),
+        }
+    }
+    (fams, pts)
+}
+
+/// 同じ周期 P の族の底が、P/k おきに k 個並ぶなら 1 つの族（周期 P/k）にまとめる（2πn と π + 2πn → πn）。
+/// n の範囲のある族を含むときは、まとめた族の範囲を調べ直し、1 つの範囲になるときだけまとめる
+fn merge_families(fs: &mut Vec<(Term, Term, NRange)>, ok: &dyn Fn(&Term) -> Result<bool, Stop>) -> Result<(), Stop> {
+    let mut tried: Vec<(Term, Term)> = Vec::new();
     loop {
         let mut changed = false;
         let periods: Vec<Term> = fs.iter().map(|f| f.1.clone()).collect();
@@ -920,13 +1059,21 @@ fn merge_families(fs: &mut Vec<(Term, Term)>) {
             };
             let Some((b0, kk, other)) = pair else { continue };
             let np = term::div(p.clone(), Term::int(kk));
-            if other.is_none() {
-                fs.retain(|f| f.1 != p);
+            let member = |f: &(Term, Term, NRange)| f.1 == p && (other.is_none() || f.0 == b0 || Some(&f.0) == other.as_ref());
+            let range = if fs.iter().filter(|f| member(f)).all(|f| f.2.is_all()) {
+                NRange::default()
             } else {
-                let o = other.unwrap();
-                fs.retain(|f| !(f.1 == p && (f.0 == b0 || f.0 == o)));
-            }
-            fs.push((b0, np));
+                if tried.contains(&(b0.clone(), np.clone())) {
+                    continue;
+                }
+                tried.push((b0.clone(), np.clone()));
+                match pieces(&n_runs(ok, &b0, &np)?) {
+                    (r, pts) if r.len() == 1 && pts.is_empty() => r.into_iter().next().unwrap(),
+                    _ => continue,
+                }
+            };
+            fs.retain(|f| !member(f));
+            fs.push((b0, np, range));
             changed = true;
             break;
         }
@@ -934,6 +1081,7 @@ fn merge_families(fs: &mut Vec<(Term, Term)>) {
             break;
         }
     }
+    Ok(())
 }
 
 /// x を含む常用対数 log g を ln g / ln 10 にする（対数の和をまとめるため）
@@ -1048,11 +1196,34 @@ pub fn solutions_latex(x: &str, s: &Solutions, st: &super::latex::Style) -> Stri
         items.push(points_latex(&s.points, st));
     }
     let n = Term::Sym("n".into());
-    for (b, p) in &s.families {
-        items.push(super::latex::to_latex(&add(vec![b.clone(), mul(vec![p.clone(), n.clone()])]), st));
+    // n の範囲のある族があれば、族ごとに範囲を書く（#340）
+    let each = s.families.iter().any(|f| !f.2.is_all());
+    let sep = if s.points.is_empty() && s.families.len() == 1 { "\\quad" } else { "\\ " };
+    for (b, p, r) in &s.families {
+        // 底を先に（2n + 1/6 でなく 1/6 + 2n）
+        let pn = super::latex::to_latex(&mul(vec![p.clone(), n.clone()]), st);
+        let t = if b.is_zero() { pn } else { format!("{}+{pn}", super::latex::to_latex(b, st)) };
+        items.push(if each { format!("{t}{sep}{}", range_latex(r)) } else { t });
     }
-    let tail = if s.families.is_empty() { String::new() } else { "\\quad\\left(n\\in\\mathbb{Z}\\right)".into() };
+    let tail = if s.families.is_empty() || each { String::new() } else { "\\quad\\left(n\\in\\mathbb{Z}\\right)".into() };
     format!("{x}={}{tail}", items.join(",\\ "))
+}
+
+/// 族の n の範囲の LaTeX（$\left(n\in\mathbb{Z},\ n\ge 0\right)$）
+fn range_latex(r: &NRange) -> String {
+    let mut parts = vec!["n\\in\\mathbb{Z}".to_string()];
+    match (r.lo, r.hi) {
+        (Some(l), Some(h)) => parts.push(format!("{l}\\le n\\le {h}")),
+        (Some(l), None) => parts.push(format!("n\\ge {l}")),
+        (None, Some(h)) => parts.push(format!("n\\le {h}")),
+        (None, None) => {}
+    }
+    match r.except.as_slice() {
+        [] => {}
+        [e] => parts.push(format!("n\\ne {e}")),
+        es => parts.push(format!("n\\notin\\left\\{{{}\\right\\}}", es.iter().map(|e| e.to_string()).collect::<Vec<_>>().join(",\\ "))),
+    }
+    format!("\\left({}\\right)", parts.join(",\\ "))
 }
 
 /// 今の f64 の道で、h の符号が変わる所（[−20, 20]）を探し、厳密値の道の解に無いものを返す（取りこぼしの確かめ。計画の 8）
@@ -1069,7 +1240,7 @@ fn missing_root(lhs: &str, rhs: &str, x: &str, s: &Solutions, excluded: &[f64], 
         (c[0].im == 0.0 && c[0].re.is_finite()).then_some(c[0].re)
     };
     let pts: Vec<f64> = s.points.iter().filter_map(approx).collect();
-    let fams: Vec<(f64, f64)> = s.families.iter().filter_map(|(b, p)| Some((approx(b)?, approx(p)?))).collect();
+    let fams: Vec<(f64, f64, &NRange)> = s.families.iter().filter_map(|(b, p, r)| Some((approx(b)?, approx(p)?, r))).collect();
     for k in 0..n - 1 {
         let (a, b) = (vals[k], vals[k + 1]);
         if a.im != 0.0 || b.im != 0.0 || !a.re.is_finite() || !b.re.is_finite() || a.re.signum() == b.re.signum() {
@@ -1091,10 +1262,7 @@ fn missing_root(lhs: &str, rhs: &str, x: &str, s: &Solutions, excluded: &[f64], 
             return None;
         }
         let near = |v: f64| (v - r).abs() <= 1e-6 * (1.0 + r.abs());
-        let in_family = |(b, p): &(f64, f64)| {
-            let t = (r - b) / p;
-            (t - t.round()).abs() * p.abs() <= 1e-6 * (1.0 + r.abs())
-        };
+        let in_family = |&(b, p, nr): &(f64, f64, &NRange)| nr.holds(b, p, r, 1e-6 * (1.0 + r.abs()));
         // 定義域の外として除いた点（(x − 1)²/(x − 1) の x = 1。近くでは値が 0 に近づく）は数えない。
         // 近くの分母の小さい分数で値が有限でなければ、その穴とみなす
         let hole = (1..=12).any(|d| {

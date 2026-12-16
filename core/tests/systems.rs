@@ -1062,7 +1062,6 @@ fn tangent_intersection_is_a_point() {
 // ---- 不具合予想の確かめ（BF0）で再現したもの ----
 
 #[test]
-#[ignore = "#339: 両端が根の区間で中の根を取り違える（y^4−3y^3+6y−4 の √2）"]
 fn groebner_points_when_interval_ends_are_roots() {
     let e = |s: &str| graph_core::parser::parse(s).unwrap();
     let pts = graph_core::groebner::solve(&[e("y^4-3y^3+6y-4"), e("x-y")], &["x", "y"], &graph_core::eval::Params::new()).unwrap();
@@ -1073,7 +1072,6 @@ fn groebner_points_when_interval_ends_are_roots() {
 }
 
 #[test]
-#[ignore = "#341: 偶数乗の孤立で負の枝が抜け、x^2+y^2+z^4≤1 の下半分が欠ける"]
 fn even_power_isolation_keeps_both_signs() {
     let e = graph_core::parser::parse("x^2+y^2+z^4-1").unwrap();
     let rs = graph_core::solve::roots(&e, "z", &["x", "y", "z"], &graph_core::eval::Params::new()).unwrap();

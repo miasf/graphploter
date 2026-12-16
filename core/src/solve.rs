@@ -248,8 +248,9 @@ fn solve_into(u: &Expr, rhs: Expr, v: &str, out: &mut Vec<Expr>) -> Option<()> {
         Expr::Call(Func::Ln, args) if args.len() == 1 => solve_into(&args[0], Expr::Call(Func::Exp, vec![rhs]), v, out),
         Expr::Bin(BinOp::Pow, w, e) if !e.uses_var(v) => {
             let k = number(e)?;
-            if k == 2.0 {
-                let r = Expr::Call(Func::Sqrt, vec![rhs]);
+            if k.fract() == 0.0 && k != 0.0 && k.rem_euclid(2.0) == 0.0 {
+                // 偶数乗: w = ±r^(1/k)（r < 0 なら NaN。z⁴ の負の枝も。#341）
+                let r = if k == 2.0 { Expr::Call(Func::Sqrt, vec![rhs]) } else { Expr::Bin(BinOp::Pow, Box::new(rhs), Box::new(Expr::Num(1.0 / k))) };
                 solve_into(w, r.clone(), v, out)?;
                 solve_into(w, neg(r), v, out)
             } else if k.fract() == 0.0 && k.rem_euclid(2.0) == 1.0 {
@@ -312,6 +313,9 @@ mod tests {
         check("abs(x) + abs(y) + abs(z) - 1", "z", 2);
         check("exp(z) - x - 2", "z", 1);
         check("z^3 - x y", "z", 1);
+        check("x^2 + y^2 + z^4 - 1", "z", 2);
+        check("z^6 - x - 1", "z", 2);
+        check("z^(-2) - x - 1", "z", 2);
         check("2 x z - 1", "z", 1);
         assert!(roots(&parse("sin(z) - x").unwrap(), "z", &["x", "y", "z"], &Params::new()).is_none());
     }
