@@ -221,12 +221,12 @@ fn screen_judge_uses_200ms() {
         eprintln!("項 {terms}: 50 ms: {} / {} 点・{quick_ms:.0} ms、画面: {} 点・{ms:.0} ms", quick.samples, quick.planned, s.info[3]);
         (quick, quick_ms, s.info[3], ms)
     };
-    // 項 200（手元で 50 ms は 0 / 105 点、画面は 46 点・202 ms）: 50 ms では途中まで、画面はそれより多くの点を 200 ms ほどで
+    // 項 200（手元の release で 50 ms は 0 / 105 点、画面は 42 点・203 ms）: 50 ms では途中まで、画面はそれより多くの点を 200 ms ほどで
     let (quick, quick_ms, samples, ms) = run(200);
     assert!(quick.partial(), "50 ms で終わった（重さが足りない）");
     assert!(samples > quick.samples as f64 && ms > 150.0 && ms < 400.0, "{samples} 点・{ms} ms");
     assert!(quick_ms < 100.0, "{quick_ms} ms");
-    // 項 2000（前は 614 ms）: 1 回の標本も式の形も重いが、上限で止まる
+    // 項 2000（前は 614 ms、今は 219 ms）: 1 回の標本も式の形も重いが、上限で止まる
     let (_, quick_ms, _, ms) = run(2000);
     assert!(ms < 400.0 && quick_ms < 100.0, "{ms} ms・{quick_ms} ms");
 }
