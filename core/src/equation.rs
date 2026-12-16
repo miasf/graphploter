@@ -2149,7 +2149,14 @@ fn derived_set_line(source: &str, params: &Params, space: &Space) -> Result<Opti
     };
     let Some((lhs, rhs)) = source.split_once('=') else {
         return match read(source) {
-            Some(s) => compile_formula(&Formula::Set(s), params, space).map(Some),
+            // 式で解ける写像どうしの合成 Q ∘ P は、代入した関数 y = Q(P(x)) の行（決めたこと 8）
+            Some(s) => match map_composition(&s, params, space)? {
+                Some((plot, text)) => {
+                    crate::expand::set_kind(text);
+                    Ok(Some(plot))
+                }
+                None => compile_formula(&Formula::Set(s), params, space).map(Some),
+            },
             None => Ok(None),
         };
     };
@@ -2165,7 +2172,73 @@ fn derived_set_line(source: &str, params: &Params, space: &Space) -> Result<Opti
         crate::expand::set_kind(plane_text(&name, params));
         return Ok(Some(Plot::Multi(Vec::new())));
     }
+    // 定義の行 T = Q ∘ P も、写像どうしなら代入した関数の絵（説明は今までどおり「T の定義」）
+    if let Some((plot, _)) = map_composition(&set, params, space)? {
+        return Ok(Some(plot));
+    }
     compile_formula(&Formula::Set(set), params, space).map(Some)
+}
+
+/// 式で解ける写像（RL2。[`crate::relation::as_function`]）どうしの合成 `Q ∘ P`（P で行ってから Q）を、代入した関数 y = Q(P(x)) の行として描く
+/// （決めたこと 8）: (描いた形, 説明「写像の合成 Q ∘ P（P を Q に代入した関数 y = 2(x + 1)）」)。
+/// 名前 2 つの合成で、どちらも 1 つの数から 1 つの数への写像（台が有限集合でない）のときだけ。ほかは None（今までどおり像集合）
+fn map_composition(set: &crate::parser::SetE, params: &Params, space: &Space) -> Result<Option<(Plot, String)>, String> {
+    use crate::parser::SetE;
+    let SetE::Compose(outer, inner) = set else { return Ok(None) };
+    let (SetE::Named(q), SetE::Named(p)) = (&**outer, &**inner) else { return Ok(None) };
+    if space.dims < 2 {
+        return Ok(None);
+    }
+    // (左の変数, 値の式)
+    let map = |name: &str| -> Option<(String, Expr)> {
+        let r = crate::relation::of(name)?;
+        if r.left.vars.len() != 1 || r.right.vars.len() != 1 {
+            return None;
+        }
+        // 台が有限集合の関係は矢印図・格子の点の道（文書 13 の FN3）
+        let finite = |s: &Option<crate::parser::SetE>| s.as_ref().is_some_and(|s| crate::relation::enumerate(s, params).is_some());
+        if finite(&r.left.set) || finite(&r.right.set) {
+            return None;
+        }
+        let value = crate::relation::as_function(&r, params).ok()??;
+        Some((r.left.vars[0].clone(), value))
+    };
+    let (Some((pv, pe)), Some((qv, qe))) = (map(p), map(q)) else { return Ok(None) };
+    let plot = compile_with(&format!("y={q}({p}(x))"), params, space)?;
+    // 説明の式: Q の値の式に、P の値の式（変数は x）を代入したもの。書けない形（場合分けなど）は y = Q(P(x))
+    let x = Expr::Var("x".into());
+    let pe = pe.substitute(&|v| (v == pv).then(|| x.clone()));
+    let composed = qe.substitute(&|v| (v == qv).then(|| pe.clone()));
+    let formula = composition_text(&composed, 0).unwrap_or_else(|| format!("{q}({p}(x))"));
+    Ok(Some((plot, format!("写像の合成 {q} ∘ {p}（{p} を {q} に代入した関数 y = {formula}）"))))
+}
+
+/// 合成の説明の式の文字（2(x + 1)・x² でなく x^2）。`outer` は外側の結びつきの強さ（0 和・1 和の右・2 積・3 積の右と商の右・4 累乗）。
+/// 数・変数・四則・累乗・名前の付いた関数のほかは None
+fn composition_text(e: &Expr, outer: u8) -> Option<String> {
+    let wrap = |s: String, own: u8| if own < outer { format!("({s})") } else { s };
+    Some(match e {
+        Expr::Num(v) if *v < 0.0 => wrap(format_number(*v), 1),
+        Expr::Num(v) => format_number(*v),
+        Expr::Var(v) => v.clone(),
+        Expr::Const(_) => return None,
+        Expr::Neg(a) => wrap(format!("−{}", composition_text(a, 3)?), 1),
+        Expr::Bin(BinOp::Add, a, b) => wrap(format!("{} + {}", composition_text(a, 0)?, composition_text(b, 1)?), 0),
+        Expr::Bin(BinOp::Sub, a, b) => wrap(format!("{} − {}", composition_text(a, 0)?, composition_text(b, 1)?), 0),
+        Expr::Bin(BinOp::Mul, a, b) => {
+            let (l, r) = (composition_text(a, 2)?, composition_text(b, 3)?);
+            // 数の後の数・負の数は · でつなぐ（2·3、x·(−1)）。ほかは並べる（2x、2(x + 1)）
+            let dot = r.starts_with(|c: char| c.is_ascii_digit() || c == '−');
+            wrap(if dot { format!("{l}·{r}") } else { format!("{l}{r}") }, 2)
+        }
+        Expr::Bin(BinOp::Div, a, b) => wrap(format!("{}/{}", composition_text(a, 2)?, composition_text(b, 4)?), 2),
+        Expr::Bin(BinOp::Pow, a, b) => wrap(format!("{}^{}", composition_text(a, 5)?, composition_text(b, 5)?), 4),
+        Expr::Call(f, args) if !args.is_empty() && f.names().first().is_some_and(|n| n.chars().all(|c| c.is_ascii_alphabetic())) => {
+            let args = args.iter().map(|a| composition_text(a, 0)).collect::<Option<Vec<_>>>()?;
+            format!("{}({})", f.names()[0], args.join(", "))
+        }
+        _ => return None,
+    })
 }
 
 /// 行に書いた逆関係・合成・像・逆像の集合（文書 13 の RL4）を、描ける {点 | 条件} に開く。写像 f の像 f[A] は像集合

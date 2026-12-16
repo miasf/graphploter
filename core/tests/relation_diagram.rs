@@ -121,15 +121,15 @@ fn grid_dots_stay_by_default() {
     }
 }
 
-/// 24 個を超える台は、注記を出して格子の点のまま
+/// 24 個を超える台も有向グラフ（BF18 の決めたこと 1 で上限を外した。前は注記を出して格子の点）
 #[test]
-fn too_many_nodes() {
+fn many_nodes() {
     let line = "R= ⦃(a,b)∣((a,b)∈A×A)∧(a<=b)⦄";
     let defs = format!("{}\n{line}", upto("A", 25));
     let (plot, _, d, notes) = drawn_with_notes(line, &defs, 1);
-    assert!(matches!(&plot, Plot::Points { line: false, .. }));
-    assert!(d.is_some_and(|d| d.available && d.diagram.is_none()));
-    assert!(notes.iter().any(|n| n.contains("有向グラフは 24 個まで（今は 25 個）")), "{notes:?}");
+    assert!(matches!(&plot, Plot::Points { line: true, .. }));
+    assert!(d.is_some_and(|d| d.available && d.diagram.is_some_and(|g| g.nodes.len() == 25)));
+    assert!(notes.is_empty(), "{notes:?}");
 }
 
 /// FN0 の質問 3: ⇔ の定義で台を条件に書いた形も、全数の判定に回り、有向グラフにできる

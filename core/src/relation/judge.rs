@@ -32,6 +32,9 @@ pub mod fibres;
 
 /// 判定全体の時間の上限 [ms]（超えたら、そこまでの結果にする）
 pub const BUDGET_MS: f64 = 50.0;
+/// 画面からの判定（[`screen::show_on`]）の時間の上限 [ms]（決めたこと 6。止まったときに 1 回だけ計算して結果を覚えるので、[`BUDGET_MS`] より長く使う。
+/// x − y ∈ ℤ は WASM で 50 ms では 123 点のうち 110 点で途中までだった）
+pub const SCREEN_BUDGET_MS: f64 = 200.0;
 /// 標本の点: 範囲の等間隔の点の数
 const EVEN_SAMPLES: usize = 97;
 /// 標本の点・ファイバーの走査に足す整数の数の上限

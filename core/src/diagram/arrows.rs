@@ -9,14 +9,11 @@
 
 use std::cell::Cell;
 
-use super::{keep_diagram, label_direction, record, square_plot, to_lines, Diagram, Edge, Layout, Request, ARROWS, CLOSURE, DIGRAPH, DOTS, HASSE, MAX_HASSE, MAX_NODES, P, SOLID, TONE_GRAY, TONE_PICKED, TONE_PLAIN, TONE_RED};
+use super::{keep_diagram, label_direction, record, square_plot, to_lines, Diagram, Edge, Layout, Request, ARROWS, CLOSURE, DIGRAPH, DOTS, HASSE, P, SOLID, TONE_GRAY, TONE_PICKED, TONE_PLAIN, TONE_RED};
 use crate::equation::Plot;
 use crate::eval::Params;
 use crate::parser::{Formula, SetE};
 use crate::relation::judge::Tri;
-
-/// 矢印図の 1 列に並べられる要素の数（ハッセ図と同じ。全数の判定の数）
-pub const MAX_COLUMN: usize = MAX_HASSE;
 
 /// 説明に並べる要素の数（像・逆像。これを超えたら「…（n 個）」）
 const LISTED: usize = 16;
@@ -141,11 +138,8 @@ pub enum Shape {
 
 /// 列に並べる（矢印図）。`cols` は列ごとの要素（上から）、`links` は点の番号（列の順に通した番号）の組 (from, to)。
 /// 列は枠の中央に横に等間隔、列の中の点は縦に等間隔で中央に寄せる。札は左の列は左、右の列は右、真ん中の列はつながる線の無い向き。
-/// 1 列が [`MAX_COLUMN`] 個を超えれば誤り
-pub fn columns(cols: Vec<Vec<Vec<f64>>>, links: &[(usize, usize)], frame: [f64; 4]) -> Result<Diagram, String> {
-    if let Some(n) = cols.iter().map(Vec::len).find(|&n| n > MAX_COLUMN) {
-        return Err(format!("矢印図は 1 列 {MAX_COLUMN} 個まで（今は {n} 個）"));
-    }
+/// 1 列の要素の数に上限は無い（決めたこと 1。並べるのは要素と矢印の数に比例する手間なので、時間で区切らない）
+pub fn columns(cols: Vec<Vec<Vec<f64>>>, links: &[(usize, usize)], frame: [f64; 4]) -> Diagram {
     let ok = frame.iter().all(|v| v.is_finite()) && frame[1] > frame[0] && frame[3] > frame[2];
     let frame = if ok { frame } else { [-5.0, 5.0, -5.0, 5.0] };
     let (w, h) = (frame[1] - frame[0], frame[3] - frame[2]);
@@ -193,7 +187,7 @@ pub fn columns(cols: Vec<Vec<Vec<f64>>>, links: &[(usize, usize)], frame: [f64; 
         _ => 0.36 * w.min(h),
     };
     let labels = elements.iter().map(|e| super::element_text(e)).collect();
-    Ok(Diagram {
+    Diagram {
         elements,
         nodes,
         labels,
@@ -208,7 +202,7 @@ pub fn columns(cols: Vec<Vec<Vec<f64>>>, links: &[(usize, usize)], frame: [f64; 
         column,
         frames: Vec::new(),
         pair_columns: (0, k.saturating_sub(1)),
-    })
+    }
 }
 
 /// 部分集合を続けて並べる順（`member` の要素を、最初の要素の位置から続けて並べる。ほかの順は変えない）
@@ -298,7 +292,7 @@ fn tones_text(src: &[u8], src_labels: &[String], dst: &[u8], dst_labels: &[Strin
     }
 }
 
-/// 関係の矢印図（定義の行・逆関係・合成）を描く。1 列が多すぎれば注記を足して None（呼ぶ側が格子の点で描く）
+/// 関係の矢印図（定義の行・逆関係・合成）を描く
 pub fn relation_arrows(rel: &Finite, shape: &Shape, frame: [f64; 4]) -> Option<Plot> {
     let unsure = rel.unsure();
     let (d, kind) = match shape {
@@ -318,13 +312,7 @@ pub fn relation_arrows(rel: &Finite, shape: &Shape, frame: [f64; 4]) -> Option<P
                     }
                 }
             }
-            let mut d = match columns(vec![base.left.clone(), base.right.clone()], &links, frame) {
-                Ok(d) => d,
-                Err(e) => {
-                    crate::expand::add_note(&format!("{e}。格子の点で描いています"));
-                    return None;
-                }
-            };
+            let mut d = columns(vec![base.left.clone(), base.right.clone()], &links, frame);
             let (src, dst) = degree_tones(rel.left.len(), rel.right.len(), &|i, j| rel.inside(i, j));
             let (src_l, dst_l): (Vec<String>, Vec<String>) = if inverse { (d.labels[n..].to_vec(), d.labels[..n].to_vec()) } else { (d.labels[..n].to_vec(), d.labels[n..].to_vec()) };
             let text = tones_text(&src, &src_l, &dst, &dst_l, ["矢印の出ない", "2 本以上出る", "矢印の来ない", "2 本以上来る"], "どの点も矢印 1 本（全単射）");
@@ -362,13 +350,7 @@ pub fn relation_arrows(rel: &Finite, shape: &Shape, frame: [f64; 4]) -> Option<P
                 }
             }
             let r_arrows = links.len() - s_arrows;
-            let mut d = match columns(vec![r.left.clone(), middle, s.right.clone()], &links, frame) {
-                Ok(d) => d,
-                Err(e) => {
-                    crate::expand::add_note(&format!("{e}。格子の点で描いています"));
-                    return None;
-                }
-            };
+            let mut d = columns(vec![r.left.clone(), middle, s.right.clone()], &links, frame);
             let (src, dst) = degree_tones(n, k, &|i, j| rel.inside(i, j));
             let text = tones_text(&src, &d.labels[..n], &dst, &d.labels[n + mid..], ["右の列へ行けない", "右の列の 2 つ以上へ行ける", "左の列から来ない", "左の列の 2 つ以上から来る"], "左の点はどれも右の 1 点へ・右の点はどれも左の 1 点から（全単射）");
             d.tones = src.into_iter().chain(std::iter::repeat_n(TONE_PLAIN, mid)).chain(dst).collect();
@@ -458,7 +440,6 @@ pub fn derived_plot(formula: &Formula, params: &Params) -> Option<Plot> {
 fn relation_view(rel: Finite, shape: Shape, view: u32, request: Option<Request>, frame: [f64; 4]) -> Option<Plot> {
     let square = rel.left == rel.right;
     record(square, if matches!(shape, Shape::Compose { .. }) { 2 } else { 1 });
-    let n = rel.left.len();
     match view {
         ARROWS => {
             if let Some(p) = relation_arrows(&rel, &shape, frame) {
@@ -466,11 +447,7 @@ fn relation_view(rel: Finite, shape: Shape, view: u32, request: Option<Request>,
             }
         }
         DIGRAPH | CLOSURE | HASSE if square => {
-            let limit = if view == HASSE { MAX_HASSE } else { MAX_NODES };
-            if n > limit {
-                let what = if view == HASSE { "ハッセ図" } else { "有向グラフ" };
-                crate::expand::add_note(&format!("{what}は {limit} 個まで（今は {n} 個）。格子の点で描いています"));
-            } else if let Some(p) = square_plot(rel.left.clone(), &rel.cells, request.unwrap_or(Request { view, frame })) {
+            if let Some(p) = square_plot(rel.left.clone(), &rel.cells, request.unwrap_or(Request { view, frame })) {
                 return Some(p);
             }
         }
@@ -547,28 +524,24 @@ fn image_view(f: &str, x: &SetE, pre: bool, params: &Params, view: u32, frame: [
             }
         }
         let cols = vec![lo.iter().map(|&i| rel.left[i].clone()).collect(), ro.iter().map(|&j| rel.right[j].clone()).collect()];
-        match columns(cols, &links, frame) {
-            Ok(mut d) => {
-                let lm: Vec<usize> = (0..n).filter(|&p| left_member[lo[p]]).collect();
-                let rm: Vec<usize> = (0..m).filter(|&p| right_member[ro[p]]).map(|p| n + p).collect();
-                for &i in lm.iter().chain(&rm) {
-                    d.tones[i] = TONE_PICKED;
-                }
-                let width = if frame[1] > frame[0] && (frame[1] - frame[0]).is_finite() { frame[1] - frame[0] } else { 10.0 };
-                add_frame(&mut d, &lm, width);
-                add_frame(&mut d, &rm, width);
-                let mut kind = format!("{text} · 矢印図（左の {n} 個から右の {m} 個へ・矢印 {} 本）", links.len());
-                if !outside.is_empty() {
-                    let side = if pre { "右" } else { "左" };
-                    kind.push_str(&format!("。{side}の列に無い {} は描いていない", names_text(&outside.iter().map(|e| super::element_text(e)).collect::<Vec<_>>())));
-                }
-                crate::expand::set_kind(kind);
-                let points = to_lines(&d);
-                keep_diagram(d);
-                return Some(Plot::Points { points, line: true, sequence: None });
-            }
-            Err(e) => crate::expand::add_note(&format!("{e}。数直線の点で描いています")),
+        let mut d = columns(cols, &links, frame);
+        let lm: Vec<usize> = (0..n).filter(|&p| left_member[lo[p]]).collect();
+        let rm: Vec<usize> = (0..m).filter(|&p| right_member[ro[p]]).map(|p| n + p).collect();
+        for &i in lm.iter().chain(&rm) {
+            d.tones[i] = TONE_PICKED;
         }
+        let width = if frame[1] > frame[0] && (frame[1] - frame[0]).is_finite() { frame[1] - frame[0] } else { 10.0 };
+        add_frame(&mut d, &lm, width);
+        add_frame(&mut d, &rm, width);
+        let mut kind = format!("{text} · 矢印図（左の {n} 個から右の {m} 個へ・矢印 {} 本）", links.len());
+        if !outside.is_empty() {
+            let side = if pre { "右" } else { "左" };
+            kind.push_str(&format!("。{side}の列に無い {} は描いていない", names_text(&outside.iter().map(|e| super::element_text(e)).collect::<Vec<_>>())));
+        }
+        crate::expand::set_kind(kind);
+        let points = to_lines(&d);
+        keep_diagram(d);
+        return Some(Plot::Points { points, line: true, sequence: None });
     }
     // 既定: 像・逆像の要素を、数直線（平面の点なら平面）の点で
     let flat = els.iter().all(|e| e.len() == 1);

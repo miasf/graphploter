@@ -94,7 +94,8 @@ pub fn show_on(name: Option<&str>, spec: Option<Spec>, key: &str, params: &Param
         Some((rep, ms)) => (rep, ms, true),
         None => {
             let t0 = crate::timing::now_ms();
-            let rep = super::judge(&r, params, view);
+            // 画面からの判定だけ 200 ms（決めたこと 6。`judge` とテストの 50 ms は今のまま）
+            let rep = super::judge_proved_within(&r, params, view, super::SCREEN_BUDGET_MS);
             let ms = crate::timing::now_ms() - t0;
             LAST.with(|l| *l.borrow_mut() = Some((key, rep.clone(), ms)));
             (rep, ms, false)
