@@ -8094,6 +8094,85 @@
       )
       return
     }
+    // ?bench=1&set=catalog: 式・概念集の一括の試し（tools/catalog-check/run.cjs が開く）。window.__catalog の load で、
+    // 今の式を全部消してから行を貼り、足りない名前は「スライダーを追加」と同じ道で足して（2 回まで）、落ち着くまで待つ。report で行ごとの様子を返す
+    if (set === 'catalog') {
+      const { missingParams } = await import('./lib/params')
+      const { lastBreakdown } = await import('./lib/timings')
+      const clear = async (toFlat: boolean, dims: number, half: number) => {
+        for (const it of [...items]) removeItem(it)
+        folders = []
+        for (const c of [...coordSystems]) removeCoord(c.id)
+        prepareSampleSlice(undefined)
+        if (flat !== toFlat) setFlat(toFlat)
+        syncViewerFlatPos()
+        resolution = 150
+        implicitResolution = 80
+        applyView({ dims: 3, half })
+        if (dims > 3) setLayout(resizeSpace(space, dims))
+        await benchIdle()
+      }
+      ;(globalThis as { __catalog?: unknown }).__catalog = {
+        async load(lines: string[], opts: { flat: boolean; dims: number; half?: number; budget?: number }) {
+          await clear(opts.flat, opts.dims, opts.half ?? 5)
+          for (const l of lines) pushItem(newItem(l))
+          for (const it of items) schedule(it, 0)
+          const until = performance.now() + (opts.budget ?? 30_000)
+          const idleBy = async () => {
+            while (performance.now() < until) {
+              await new Promise((r) => setTimeout(r, 100))
+              const busy = running.size > 0 || again.size > 0 || fineNext.size > 0
+              if (!busy && performance.now() - lastPlotActivity > 600) return true
+            }
+            return false
+          }
+          let settled = await idleBy()
+          const added: string[] = []
+          for (let round = 0; round < 2 && settled; round++) {
+            let any = false
+            for (const it of [...items]) {
+              if (!it.error) continue
+              const names = missingParams(it.error, (first) => (it.missing?.[0] === first ? it.missing : [first])).filter((n) => !added.includes(n))
+              for (const n of names) {
+                addSlider(it, n)
+                added.push(n)
+                any = true
+              }
+            }
+            if (!any) break
+            settled = await idleBy()
+          }
+          return { settled, added }
+        },
+        report() {
+          return listed().map((it) => {
+            const b = lastBreakdown.get(it.id)
+            let text = ''
+            try {
+              text = latexToText(it.latex)
+            } catch (e) {
+              text = `!${(e as Error).message}`
+            }
+            return {
+              latex: it.latex,
+              text,
+              param: !!it.param,
+              error: it.error ?? null,
+              info: it.info ?? null,
+              unfinished: it.unfinished ?? null,
+              kind: (it as { kind?: string }).kind ?? null,
+              value: it.value ? JSON.stringify(it.value).slice(0, 300) : null,
+              path: b?.kind ?? null,
+              triangles: b?.triangles ?? null,
+              total: b?.total ?? null,
+            }
+          })
+        },
+        state: () => ({ flat, dims: space.dims }),
+      }
+      benchText = 'catalog ready'
+      return
+    }
     // ?bench=1&set=view2d&view2d=1: 2D で画面を動かしたときのコマの間隔・依頼の数（文書 10 の VW2）
     if (set === 'view2d') {
       const { runView2d } = await import('./lib/bench')
