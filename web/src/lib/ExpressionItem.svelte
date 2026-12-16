@@ -1144,7 +1144,16 @@
   $effect.pre(() => {
     if (kindText(item.info) && kindSeenLatex !== item.latex) kindSeenLatex = item.latex
   })
-  const infoGhosts = $derived(kindGhosts(item.info, kindSeenLatex === item.latex))
+  // 時間で区切って途中で返した行（「途中の値（k ≤ 3.2×10⁹ まで）」「· 計算中」。docs/plan-bugfix.md の 2.3）は、終わって説明が短くなっても
+  // 途中のときの一番長い説明の高さを保つ（説明の行が減って下の行が動かないように）。式を書き換えたら忘れる
+  let busyInfo = $state<{ latex: string; info: string } | undefined>()
+  $effect.pre(() => {
+    const info = item.info
+    if (item.unfinished && info && (busyInfo?.latex !== item.latex || busyInfo.info.length < info.length)) busyInfo = { latex: item.latex, info }
+  })
+  const infoGhosts = $derived(
+    kindGhosts(item.info, kindSeenLatex === item.latex) ?? (busyInfo && busyInfo.latex === item.latex && busyInfo.info !== item.info ? [busyInfo.info] : undefined),
+  )
   const canWall = $derived(isExplicit && /^[^陰]* = f\(/.test(item.kind ?? '') && !/塗り分け/.test(item.kind ?? ''))
   const COMPLEX_MODES: { mode: ComplexMode; label: string }[] = [
     { mode: 'off', label: 'しない' },

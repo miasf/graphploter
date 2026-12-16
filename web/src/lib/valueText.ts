@@ -76,7 +76,7 @@ export function valueText(v: ShownValue, full = false): { relation: '=' | '≈' 
   const one = (z: Z) => formatComplex(snap(z), digits)
   const flat = v.items.flat()
   if (v.shape === 'scalar' && flat.length > 0 && Number.isNaN(flat[0].re)) return { relation: '', text: '定義されません' }
-  const exact = !v.numeric && flat.every((z) => exactAt10(z.re) && exactAt10(z.im))
+  const exact = !v.numeric && !v.partial && flat.every((z) => exactAt10(z.re) && exactAt10(z.im))
   const relation = exact ? '=' : '≈'
   const tuple = (row: Z[]) => `(${row.map(one).join(', ')})`
   let text: string
@@ -93,6 +93,8 @@ export function valueText(v: ShownValue, full = false): { relation: '=' | '≈' 
       text = `[${shown.join(', ')}${more ? ', …' : ''}]${more ? `（全 ${v.total} 個）` : ''}`
     }
   }
+  // 時間で区切った途中の値（docs/plan-bugfix.md の 2.3）: 答えのように見せない
+  if (v.partial) text += '（途中）'
   return { relation, text }
 }
 

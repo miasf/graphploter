@@ -118,6 +118,8 @@ pub struct MeshResult {
     undefined_note: String,
     /// 「…」の略記の読み方の文（LaTeX。文書 19 の EL1。[`ellipsis::take_readings`]）。無ければ空
     ellipsis_reading: String,
+    /// 時間で区切って途中で返した仕事の知らせ（「k ≤ 3.2×10⁹ まで」。`docs/plan-bugfix.md` の 2.3）。空なら全部終わった
+    unfinished: String,
     params: Vec<String>,
     curve: bool,
     /// 射影する前の形が曲線か（2D の切り口では、曲面も射影した後で線になるので `curve` は true になる。
@@ -385,6 +387,7 @@ impl MeshResult {
     fn blank(flat: bool) -> MeshResult {
         MeshResult {
             locus: LocusMesh::default(),
+            unfinished: String::new(),
             inner: mesh::Mesh::default(),
             origin: origin::origin(),
             kind: String::new(),
@@ -1302,6 +1305,12 @@ impl MeshResult {
     pub fn ellipsis_reading(&self) -> String {
         self.ellipsis_reading.clone()
     }
+    /// 時間で区切って途中で返した仕事の知らせ（「k ≤ 3.2×10⁹ まで」。`docs/plan-bugfix.md` の 2.3）。空なら全部終わった。
+    /// 空でなければ値・説明は途中のもの（説明に「途中の値（k ≤ 3.2×10⁹ まで）」）。画面は「· 計算中」を出し、同じ頼みをすぐもう一度出す（覚えた所から続く）
+    #[wasm_bindgen(getter)]
+    pub fn unfinished(&self) -> String {
+        self.unfinished.clone()
+    }
     /// 頂点に掛ける 1 次式（12 個。[`MeshResult`] の transform を参照）。無ければ空
     #[wasm_bindgen(getter)]
     pub fn transform(&self) -> Vec<f64> {
@@ -1545,6 +1554,7 @@ pub fn coord_grid(
     let inner = mesh::Mesh { positions, target, ..Default::default() };
     Ok(MeshResult {
         locus: LocusMesh::default(),
+        unfinished: String::new(),
         inner,
         origin: [0.0; 3],
         kind: String::new(),
@@ -2621,7 +2631,22 @@ pub fn plot(
     // 頂点を送る基準点（文書 3 の K0）。ふつうの表示範囲では 0。どの返り方でも、結果の origin はこの値
     let o = if domain.len() == 6 { origin::choose(domain, flat) } else { [0.0; 3] };
     let _origin = origin::Scope::enter(o);
-    plot_body(source, domain, resolution, implicit_resolution, range_names, ranges, param_names, param_values, complex_params, dims, axes, slice, coord_ranges, stack_names, stack_ranges, samples, rotation, center, perspective, complex_mode, walls, flat, layers, flat_slice, flags)
+    // 止まらない守り（`docs/plan-bugfix.md` の 2.3）: 終わりの無い仕事は、この頼みの持ち時間で区切る
+    let _slice = timing::begin_slice();
+    // 図を作る途中の状態（リストの要素ごとの図形）の鍵: 頼みの全部の入力（画面は続きの頼みを同じ入力で出す）
+    let defs = DEFINITIONS.with(|d| d.borrow().clone());
+    let key = timing::digest(&[
+        &source, &defs, &domain, &resolution, &implicit_resolution, &range_names, &ranges, &param_names, &param_values, &complex_params, &dims, &axes, &slice,
+        &coord_ranges, &stack_names, &stack_ranges, &samples, &rotation, &center, &perspective, &complex_mode, &walls, &flat, &layers, &flat_slice, &flags,
+    ]);
+    let outer_key = timing::set_request_key(Some(key));
+    let out = plot_body(source, domain, resolution, implicit_resolution, range_names, ranges, param_names, param_values, complex_params, dims, axes, slice, coord_ranges, stack_names, stack_ranges, samples, rotation, center, perspective, complex_mode, walls, flat, layers, flat_slice, flags);
+    timing::set_request_key(outer_key);
+    let unfinished = timing::take_unfinished();
+    out.map(|mut r| {
+        r.unfinished = unfinished;
+        r
+    })
 }
 
 /// [`plot`] の中身（基準点を入れた後）
@@ -3762,6 +3787,7 @@ fn plot_body(
     }
     Ok(MeshResult {
         locus,
+        unfinished: String::new(),
         inner,
         origin: origin::origin(),
         flat,
@@ -4120,6 +4146,13 @@ thread_local! {
     static INTEGRAL_TALL: std::cell::Cell<f64> = const { std::cell::Cell::new(0.0) };
     /// 次の [`plot`] で、像集合の曲面の入力側の位置を `Mesh::target` に入れるか（[`integral_view_style`]）
     static INTEGRAL_KEEP_SOURCE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+}
+
+/// 1 回の [`plot`] で、終わりの無い仕事（項の多い Σ・Π・素数の篩・リストの組み合わせ）に使ってよい時間 [ms]（作業の切れ目。既定 250 ms。
+/// `docs/plan-bugfix.md` の 2.3）。過ぎたら途中で返し、[`MeshResult::unfinished`] で知らせる。正でない値は既定に戻す。次からの頼み全部に効く
+#[wasm_bindgen]
+pub fn set_work_slice(ms: f64) {
+    timing::set_work_slice(ms);
 }
 
 /// 次の [`plot`] だけに効く、積分の見せ方（文書 12）の設定。
@@ -7585,6 +7618,87 @@ impl Built {
     }
 }
 
+/// リストの要素ごとの図形（[`equation::Plot::Multi`]）の 1 つのうち、まとめるのに使う所（[`build`] の `P::Multi`）。
+/// 時間で区切って続けるときに覚えておく（[`multi_parts`]）
+#[derive(Clone)]
+struct Part {
+    inner: mesh::Mesh,
+    holes: Vec<f32>,
+    source_holes: Vec<f64>,
+    source_dashed: Vec<f64>,
+    shape: Option<mesh::NdShape>,
+    fields: Vec<mesh::Field>,
+    curve: bool,
+    kind: String,
+    rotated_explicit: bool,
+    outline: (Vec<f32>, Vec<f32>),
+    extra: Vec<f32>,
+    uses_vertical: bool,
+}
+
+impl Part {
+    fn of(b: &Built) -> Part {
+        Part {
+            inner: b.inner.clone(),
+            holes: b.holes.clone(),
+            source_holes: b.source_holes.clone(),
+            source_dashed: b.source_dashed.clone(),
+            shape: b.shape.clone(),
+            fields: b.fields.clone(),
+            curve: b.curve,
+            kind: b.kind.clone(),
+            rotated_explicit: b.rotated_explicit,
+            outline: b.outline.clone(),
+            extra: b.extra.clone(),
+            uses_vertical: b.uses_vertical,
+        }
+    }
+
+    fn built(self) -> Built {
+        let Part { inner, holes, source_holes, source_dashed, shape, fields, curve, kind, rotated_explicit, outline, extra, uses_vertical } = self;
+        Built { inner, holes, source_holes, source_dashed, shape, fields, curve, kind, rotated_explicit, outline, extra, uses_vertical, ..Default::default() }
+    }
+}
+
+/// リストの要素ごとの図形を作る（[`build`] の `P::Multi`）。要素の数に上限は無いので、時間で区切る（止まらない守り。`docs/plan-bugfix.md` の 2.3）:
+/// 頼みの持ち時間を過ぎたら（作ってある数の半分以上は作る）、作った所までを頼みの全部の入力の鍵（[`timing::request_key`]）で覚えて、
+/// 作った分だけを返し、説明に「図形 10,000 個のうち 1,234 個まで描きました」と知らせる。同じ頼みをもう一度出すと続きから作る
+/// （要素ごとの図形は 1 回で作るときと同じなので、最後まで作った図はビットまで同じ）。最後まで作ったものは覚えない（図が大きいので）
+fn multi_parts(ps: &[equation::Plot], ctx: &Ctx) -> Result<Vec<Built>, String> {
+    use timing::Resumed;
+    let key = timing::request_key().map(|k| format!("multi\u{1}{k}\u{1}{}", ps.len()));
+    // 覚えた所: この頼みでもう作った（同じ頼みで 2 回目）なら、増やさずにそのまま使う
+    let (before, keep) = match key.as_deref().map(timing::resume::<Vec<Part>>) {
+        Some(Resumed::Paused(d) | Resumed::Done(d)) => (d, true),
+        Some(Resumed::Continue(Some(d))) if d.len() < ps.len() => (d, false),
+        _ => (Vec::new(), false),
+    };
+    let mut made = Vec::new();
+    if !keep {
+        let job = timing::job();
+        // 続きの頼みは作った図形を全部まとめ直して送るので、1 回に作る数は作ってある数の半分以上にする
+        // （まとめ直す手間が作る数に比例して、全体の手間が図形の数の 2 乗にならないように）
+        let least = (before.len() / 2).max(1);
+        for p in &ps[before.len()..] {
+            made.push(build(p, ctx)?.settle());
+            if before.len() + made.len() < ps.len() && made.len() >= least && job.out_of_time() {
+                break;
+            }
+        }
+    }
+    let count = before.len() + made.len();
+    if count < ps.len() {
+        let all = before.iter().cloned().chain(made.iter().map(Part::of)).collect::<Vec<_>>();
+        if let Some(k) = &key {
+            timing::save(k, all, false);
+        }
+        let (n, total) = (timing::count_text(count as f64), timing::count_text(ps.len() as f64));
+        timing::note_unfinished(&format!("図形 {total} 個のうち {n} 個まで"));
+        expand::add_note(&format!("図形 {total} 個のうち {n} 個まで描きました"));
+    }
+    Ok(before.into_iter().map(Part::built).chain(made).collect())
+}
+
 /// 測地線の始点の欄の名前（カンマ区切り）
 fn geodesic_names(plot: &equation::Plot, space: &equation::Space, ctx: &Ctx) -> String {
     use equation::Plot as P;
@@ -8236,8 +8350,13 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
         return Ok(b);
     }
     if let P::Multi(ps) = plot {
-        // 回す前の形で作った陰関数は、リストでは使い回さない（今の回転で回したメッシュにする）
-        let parts = ps.iter().map(|p| build(p, ctx).map(Built::settle)).collect::<Result<Vec<_>, _>>()?;
+        // 回す前の形で作った陰関数は、リストでは使い回さない（今の回転で回したメッシュにする）。
+        // 要素の数に上限は無いので、時間で区切る（[`multi_parts`]）。像集合を含むもの（∪ の部分）は区切らない
+        let parts = if ps.iter().any(|p| matches!(p, P::SetImage(_))) {
+            ps.iter().map(|p| build(p, ctx).map(Built::settle)).collect::<Result<Vec<_>, _>>()?
+        } else {
+            multi_parts(ps, ctx)?
+        };
         // 2D の切り口では、媒介変数表示の曲面も（射影した後で）線になる
         let line = |b: &Built| b.curve || (ctx.flat_slice && b.shape.is_some());
         let curve = parts.first().is_some_and(line);
@@ -9858,6 +9977,7 @@ impl Shape {
         let lines = std::mem::take(&mut inner.edge_lines);
         MeshResult {
             locus: LocusMesh::default(),
+            unfinished: String::new(),
             inner,
             origin: origin::origin(),
             flat: self.flat,
@@ -10030,6 +10150,7 @@ impl CapSource {
         record_stats(&mut inner, start, end, end);
         Ok(MeshResult {
             locus: LocusMesh::default(),
+            unfinished: String::new(),
             inner,
             origin: self.origin,
             kind: String::new(),

@@ -193,18 +193,23 @@ pub enum Total {
     NotReal { at: u64 },
 }
 
-/// 素数 ≤ `n` の項の和（積なら項の対数の和と、負の項の数・0 の項）
+/// 素数 ≤ `n` の項の和（積なら項の対数の和と、負の項の数・0 の項）。`next` は次に篩う区間の始まり（続きの状態。`docs/plan-bugfix.md` の 2.3）
+#[derive(Clone)]
 struct Partial {
     sum: Acc,
     negatives: u64,
     zero: bool,
+    next: u64,
 }
 
-/// 素数 ≤ `n` の部分和（`logs` が Some なら部分積: `terms` は項の値、`logs` は項の対数 ln|a_p|）
-fn partial(terms: &dyn Fn(&[f64]) -> Vec<f64>, logs: Option<&dyn Fn(&[f64]) -> Vec<f64>>, n: u64) -> Result<Partial, u64> {
-    let mut acc = Partial { sum: Acc::default(), negatives: 0, zero: false };
+/// 素数 ≤ `n` の部分和（`logs` が Some なら部分積: `terms` は項の値、`logs` は項の対数 ln|a_p|）を、`acc.next` から続ける。
+/// `sliced` なら、1 区間ごとに頼みの持ち時間（[`crate::timing::job`]）を見て、過ぎたら止める（`acc.next ≤ n` のまま返る）。
+/// 区間の境目は 2 から [`SEGMENT`] ずつで、続けても 1 回で篩ったときと同じ（ビットまで同じ和）
+fn partial(terms: &dyn Fn(&[f64]) -> Vec<f64>, logs: Option<&dyn Fn(&[f64]) -> Vec<f64>>, n: u64, mut acc: Partial, sliced: bool) -> Result<Partial, u64> {
     let mut bad = None;
-    for_each_segment(2, n, |ps| {
+    let mut stop = false;
+    let job = crate::timing::job();
+    for_each_segment(acc.next, n, |ps| {
         let xs: Vec<f64> = ps.iter().map(|&p| p as f64).collect();
         let vs = terms(&xs);
         let ls = logs.map(|l| l(&xs));
@@ -231,8 +236,18 @@ fn partial(terms: &dyn Fn(&[f64]) -> Vec<f64>, logs: Option<&dyn Fn(&[f64]) -> V
                 }
             }
         }
+        // この区間の終わり（区間は 2 から SEGMENT ずつ。最後の区間は n まで）
+        let last = *ps.last().unwrap_or(&acc.next);
+        acc.next = (2 + (last - 2) / SEGMENT * SEGMENT + SEGMENT).min(n.saturating_add(1));
+        if sliced && acc.next <= n && job.out_of_time() {
+            stop = true;
+            return false;
+        }
         true
     });
+    if bad.is_none() && !stop {
+        acc.next = n.saturating_add(1);
+    }
     match bad {
         Some(p) => Err(p),
         None => Ok(acc),
@@ -242,11 +257,43 @@ fn partial(terms: &dyn Fn(&[f64]) -> Vec<f64>, logs: Option<&dyn Fn(&[f64]) -> V
 /// 素数全体の和 $\sum_p a_p$（`logs` が None）か積 $\prod_p a_p$（`logs` は項の対数 $\ln\lvert a_p\rvert$。実数の x でも計算できること）。
 /// 素数 ≤ `n` の部分和・部分積に、残りの見積もり（[`tail`]）を足す。積に 0 の項があれば 0
 pub fn total(terms: &dyn Fn(&[f64]) -> Vec<f64>, logs: Option<&dyn Fn(&[f64]) -> Vec<f64>>, n: u64) -> Total {
+    total_sliced(None, terms, logs, n).0
+}
+
+/// [`total`] を時間で区切るもの（止まらない守り。`docs/plan-bugfix.md` の 2.3）: `key`（項の式とパラメータの値）が Some なら、
+/// 篩の途中の状態を覚えて、頼みの持ち時間を過ぎたらそこで止め、篩い終えた所 m（素数 ≤ m）までの部分和に残りの見積もりを足した途中の値と、
+/// Some(m) を返す（m を N の代わりにした [`total`] と同じ判定）。次の頼みは続きから。最後まで篩ったら None
+pub fn total_sliced(key: Option<&str>, terms: &dyn Fn(&[f64]) -> Vec<f64>, logs: Option<&dyn Fn(&[f64]) -> Vec<f64>>, n: u64) -> (Total, Option<u64>) {
+    use crate::timing::Resumed;
     let n = n.max(4);
-    let acc = match partial(terms, logs, n) {
-        Ok(a) => a,
-        Err(at) => return Total::NotReal { at },
+    let fresh = Partial { sum: Acc::default(), negatives: 0, zero: false, next: 2 };
+    let key = key.map(|k| format!("primes\u{1}{n}\u{1}{}\u{1}{k}", logs.is_some()));
+    // 覚えた状態: 終わった・この頼みでもう進めたものは、篩わずにそのまま使う
+    let (start, keep) = match &key {
+        None => (fresh, false),
+        Some(k) => match crate::timing::resume::<Partial>(k) {
+            Resumed::Done(a) | Resumed::Paused(a) => (a, true),
+            Resumed::Continue(a) => (a.unwrap_or(fresh), false),
+        },
     };
+    let acc = if keep {
+        start
+    } else {
+        match partial(terms, logs, n, start, key.is_some()) {
+            Ok(a) => a,
+            Err(at) => return (Total::NotReal { at }, None),
+        }
+    };
+    if let Some(k) = &key {
+        crate::timing::save(k, acc.clone(), acc.next > n);
+    }
+    // 篩い終えた所（途中なら、最後に篩った区間の終わり）
+    let reached = (acc.next <= n).then(|| acc.next - 1);
+    (finish(&acc, terms, logs, reached.unwrap_or(n)), reached)
+}
+
+/// 素数 ≤ `n` の部分和・部分積 `acc` に残りの見積もりを足して、値か判定にする
+fn finish(acc: &Partial, terms: &dyn Fn(&[f64]) -> Vec<f64>, logs: Option<&dyn Fn(&[f64]) -> Vec<f64>>, n: u64) -> Total {
     if acc.zero {
         return Total::Value { value: 0.0, remainder: 0.0 };
     }

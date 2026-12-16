@@ -1,9 +1,10 @@
-//! 計算時間の計測（ベンチマークと、画面側の内訳の表示に使う）。
+//! 計算時間の計測（ベンチマークと、画面側の内訳の表示に使う）と、止まらない守りの器（作業の切れ目。後半）。
 //!
 //! 式の計算（`eval` の命令列の実行）にかかった時間と点の数を、スレッドごとに足し合わせておく。
 //! メッシュを作る関数は `reset` してから呼び、終わったら `take` で取り出す。
 
-use std::cell::Cell;
+use std::any::Any;
+use std::cell::{Cell, RefCell};
 
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 mod clock {
@@ -60,4 +61,251 @@ pub fn take() -> (f64, f64) {
     let r = (EVAL_MS.with(|c| c.get()), POINTS.with(|c| c.get()));
     reset();
     r
+}
+
+// ---------------------------------------------------------------------------
+// 止まらない守りの器（docs/plan-bugfix.md の 2.3。BF16 が作り、BF17・BF18 も使う）
+//
+// 利用者の設定に上限を付けない代わりに、終わりの無い仕事は 1 回の頼みの持ち時間（作業の切れ目）で区切る。
+// 使い方:
+// 1. 頼みの入口（`plot`）が [`begin_slice`] を呼ぶ（戻り値を持っている間が 1 回の頼み）。入口の外（`eval_constant`・テスト）では区切らない
+// 2. 仕事は、式とパラメータの値から作った鍵で [`resume`] を呼び、`Resumed::Continue` なら覚えた所から（初めてなら最初から）進める。
+//    始めに [`job`] を取り、1 区切り（篩の 1 区間・項の 2¹⁶ 個・図形 1 つ）ごとに [`Job::out_of_time`] を見て、時間を過ぎたら
+//    [`save`]（`done = false`）して、途中の値を返す。
+//    最後まで行ったら [`save`]（`done = true`）。1 回の頼みでは、少なくとも 1 区切りは進める（同じ頼みの中の 2 つ目の仕事も止まらない）
+// 3. 途中で返すときは [`note_unfinished`] で知らせ（「k ≤ 3.2×10⁹ まで」）、値の説明にも「途中の値（k ≤ 3.2×10⁹ まで）」と書く
+//    （途中の値を答えのように出さない）。`plot` の返り値の `MeshResult::unfinished()` が空でなければ、画面は説明に「· 計算中」、
+//    値に「（途中）」を足し、同じ頼みをすぐもう一度出す
+// 4. `mesh::set_fixed_timing(true)` の間は区切らない（今までどおり最後まで）
+// ---------------------------------------------------------------------------
+
+/// 作業の切れ目の既定 [ms]
+pub const DEFAULT_WORK_SLICE_MS: f64 = 250.0;
+
+/// 覚えておく仕事の数（古いものから忘れる）
+const RESUME_SLOTS: usize = 16;
+
+/// 覚えた仕事の状態
+struct Stored {
+    key: String,
+    state: Box<dyn Any>,
+    done: bool,
+    /// 最後に進めた頼みの番号
+    slice: u64,
+}
+
+thread_local! {
+    static WORK_SLICE_MS: Cell<f64> = const { Cell::new(DEFAULT_WORK_SLICE_MS) };
+    /// 今の頼みの (番号, 締め切りの時刻 [ms])
+    static SLICE: Cell<Option<(u64, f64)>> = const { Cell::new(None) };
+    static SLICE_COUNT: Cell<u64> = const { Cell::new(0) };
+    static UNFINISHED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+    /// 新しいものが後ろ
+    static RESUME: RefCell<Vec<Stored>> = const { RefCell::new(Vec::new()) };
+}
+
+/// 1 回の頼みで使ってよい時間 [ms] を決める（利用者の機械に合わせる設定。正でない・NaN は既定に戻す）
+pub fn set_work_slice(ms: f64) {
+    WORK_SLICE_MS.with(|w| w.set(if ms > 0.0 { ms } else { DEFAULT_WORK_SLICE_MS }));
+}
+
+/// 1 回の頼みで使ってよい時間 [ms]
+pub fn work_slice() -> f64 {
+    WORK_SLICE_MS.with(Cell::get)
+}
+
+/// 1 回の頼み（[`begin_slice`] の戻り値。捨てると前の状態に戻る）
+pub struct Slice {
+    prev: Option<(u64, f64)>,
+}
+
+impl Drop for Slice {
+    fn drop(&mut self) {
+        SLICE.with(|s| s.set(self.prev));
+    }
+}
+
+/// 1 回の頼みを始める: 締め切りを今 + [`work_slice`] にして、知らせを空にする。入れ子にしたら外側の締め切りと番号を使う
+pub fn begin_slice() -> Slice {
+    let prev = SLICE.with(Cell::get);
+    if prev.is_none() {
+        let id = SLICE_COUNT.with(|c| {
+            c.set(c.get() + 1);
+            c.get()
+        });
+        SLICE.with(|s| s.set(Some((id, now_ms() + work_slice()))));
+        UNFINISHED.with(|u| u.borrow_mut().clear());
+    }
+    Slice { prev }
+}
+
+/// 今の頼みの番号（区切らないとき: 頼みの外・`set_fixed_timing(true)` は None）
+fn slice_id() -> Option<u64> {
+    if crate::mesh::fixed_timing() {
+        return None;
+    }
+    SLICE.with(Cell::get).map(|(id, _)| id)
+}
+
+/// 仕事 1 つの区切り（[`job`]）
+pub struct Job {
+    /// 締め切りの時刻 [ms]（区切らないときは ∞）
+    deadline: f64,
+}
+
+/// 仕事を始める: 締め切りは頼みの締め切りか、頼みの始めからこの仕事までにかかった時間と同じだけ先の、遅いほう
+/// （前の段（式の展開・要素ごとの式の命令列）が持ち時間を使い切っていても、1 回の頼みの半分以上は仕事を進める。
+/// 進めないと、続きの頼みが前の段をくり返すだけになる）
+pub fn job() -> Job {
+    let deadline = match SLICE.with(Cell::get) {
+        Some((_, end)) if !crate::mesh::fixed_timing() => {
+            let now = now_ms();
+            let begin = end - work_slice();
+            end.max(now + (now - begin))
+        }
+        _ => f64::INFINITY,
+    };
+    Job { deadline }
+}
+
+impl Job {
+    /// この仕事の締め切りを過ぎたか（区切らないときはいつも false）
+    pub fn out_of_time(&self) -> bool {
+        self.deadline.is_finite() && now_ms() >= self.deadline
+    }
+}
+
+/// 途中で返したことを知らせる（「k ≤ 3.2×10⁹ まで」。同じ文は 1 回）
+pub fn note_unfinished(what: &str) {
+    UNFINISHED.with(|u| {
+        let mut u = u.borrow_mut();
+        if !u.iter().any(|x| x == what) {
+            u.push(what.to_string());
+        }
+    });
+}
+
+/// 今の頼みで途中で返した知らせ（「、」でつなぐ。空なら全部終わった）。取り出すと空になる
+pub fn take_unfinished() -> String {
+    UNFINISHED.with(|u| std::mem::take(&mut *u.borrow_mut())).join("、")
+}
+
+/// 覚えた仕事の続き（[`resume`]）
+pub enum Resumed<S> {
+    /// 前の頼みで最後まで終わった（覚えた結果）
+    Done(S),
+    /// この頼みの中ですでに進めた（同じ頼みで同じ仕事をもう一度呼んだ）: 進めずに、覚えた途中の状態を使う
+    Paused(S),
+    /// 続きから進める（初めてなら None）
+    Continue(Option<S>),
+}
+
+/// 鍵 `key`（式とパラメータの値から作る）の仕事の覚えた状態を取り出す（覚えた所からは消える。使い終わったら [`save`] で戻す）。
+/// 型が違うものは無いものとする
+pub fn resume<S: 'static>(key: &str) -> Resumed<S> {
+    let now = slice_id();
+    RESUME.with(|r| {
+        let mut r = r.borrow_mut();
+        let Some(at) = r.iter().position(|s| s.key == key) else { return Resumed::Continue(None) };
+        let stored = r.remove(at);
+        let (done, slice) = (stored.done, stored.slice);
+        match stored.state.downcast::<S>() {
+            Err(_) => Resumed::Continue(None),
+            Ok(s) if done => Resumed::Done(*s),
+            Ok(s) if now.is_some() && now == Some(slice) => Resumed::Paused(*s),
+            Ok(s) => Resumed::Continue(Some(*s)),
+        }
+    })
+}
+
+/// 仕事の状態を覚える（`done` なら最後まで終わった結果）。区切らないとき（頼みの外・`set_fixed_timing(true)`）の途中の状態は覚えない
+pub fn save<S: 'static>(key: &str, state: S, done: bool) {
+    let slice = slice_id();
+    if !done && slice.is_none() {
+        return;
+    }
+    RESUME.with(|r| {
+        let mut r = r.borrow_mut();
+        r.retain(|s| s.key != key);
+        if r.len() >= RESUME_SLOTS {
+            r.remove(0);
+        }
+        r.push(Stored { key: key.to_string(), state: Box::new(state), done, slice: slice.unwrap_or(0) });
+    });
+}
+
+/// 覚えた仕事を全部忘れる（テスト用）
+#[doc(hidden)]
+pub fn forget_all() {
+    RESUME.with(|r| r.borrow_mut().clear());
+}
+
+/// 途中の値の説明に使う数（「3.2×10⁹」。10⁶ 未満はそのまま「123,456」）
+pub fn count_text(n: f64) -> String {
+    if !n.is_finite() {
+        return n.to_string();
+    }
+    if n.abs() < 1e6 {
+        let s = format!("{}", n.abs() as u64);
+        let mut out = String::new();
+        for (i, c) in s.chars().enumerate() {
+            if i > 0 && (s.len() - i) % 3 == 0 {
+                out.push(',');
+            }
+            out.push(c);
+        }
+        return if n < 0.0 { format!("−{out}") } else { out };
+    }
+    let e = n.abs().log10().floor() as i32;
+    let mut m = n / 10f64.powi(e);
+    let mut e = e;
+    if format!("{:.1}", m.abs()) == "10.0" {
+        m /= 10.0;
+        e += 1;
+    }
+    const SUP: [char; 10] = ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'];
+    let exp: String = e.to_string().chars().map(|c| SUP[c.to_digit(10).unwrap_or(0) as usize]).collect();
+    let m = format!("{m:.1}").replace('-', "−");
+    format!("{m}×10{exp}")
+}
+
+/// 値の並びの指紋（16 桁の 16 進。`Debug` の文字を順に混ぜる。大きなリストでも長い文字列を作らない）。鍵に使う
+pub fn digest(parts: &[&dyn std::fmt::Debug]) -> String {
+    use std::hash::Hasher;
+    struct Feed(std::collections::hash_map::DefaultHasher);
+    impl std::fmt::Write for Feed {
+        fn write_str(&mut self, s: &str) -> std::fmt::Result {
+            self.0.write(s.as_bytes());
+            Ok(())
+        }
+    }
+    let mut f = Feed(std::collections::hash_map::DefaultHasher::new());
+    for p in parts {
+        let _ = std::fmt::write(&mut f, format_args!("{p:?}\u{1}"));
+    }
+    format!("{:016x}", f.0.finish())
+}
+
+thread_local! {
+    /// 今の頼みの全部の入力（式・定義・範囲・細かさ・パラメータ・回転など）の指紋（[`set_request_key`]）
+    static REQUEST_KEY: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// [`request_key`] を呼んだ回数（[`set_request_key`] で 0 に戻す）
+    static REQUEST_SERIAL: Cell<u64> = const { Cell::new(0) };
+}
+
+/// 今の頼みの全部の入力の指紋を決める（`plot` の入口。図を作る途中の状態の鍵に使う: 同じ頼みをもう一度出したときだけ続きから）
+pub fn set_request_key(key: Option<String>) -> Option<String> {
+    REQUEST_SERIAL.with(|c| c.set(0));
+    REQUEST_KEY.with(|k| std::mem::replace(&mut *k.borrow_mut(), key))
+}
+
+/// 今の頼みの全部の入力の指紋に、この頼みの中で何番目に呼んだかを足したもの（頼みの外なら None）。
+/// 同じ頼みは同じ順に呼ぶので、続きの頼みでも同じ鍵になる（1 つの頼みで図形のまとまりを 2 つ作っても混ざらない）
+pub fn request_key() -> Option<String> {
+    let k = REQUEST_KEY.with(|k| k.borrow().clone())?;
+    let n = REQUEST_SERIAL.with(|c| {
+        c.set(c.get() + 1);
+        c.get()
+    });
+    Some(format!("{k}#{n}"))
 }
