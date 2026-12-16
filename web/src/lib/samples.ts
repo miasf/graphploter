@@ -1121,7 +1121,7 @@ export const SAMPLE_GROUPS: SampleGroup[] = [
         view: { dims: 3, half: 2 },
         items: [
           { latex: 'b=12.5', param: 'b', options: { slider: { min: 0.1, max: 12.56, complex: false, stack: false } } },
-          { latex: String.raw`\left\{\left(v\cos u,v\sin u\right)\mid0\le v\le1,0\le u\le b\right\}`, options: { color: '#2d70b3' } },
+          { latex: String.raw`\left\{\left(r\cos\theta,r\sin\theta\right)\mid0\le r\le1,0\le\theta\le b\right\}`, options: { color: '#2d70b3' } },
         ],
       },
       {
