@@ -355,6 +355,8 @@ pub enum Trouble {
     Unsure { at: f64, power: f64, oscillating: bool },
     /// 発散しうる点（分母が 0 になる所など）が多すぎて、区間を分けきれない
     TooManyPoints,
+    /// 区間が端 `at` の数の大きさに比べて短すぎて（端の数の ulp の数百倍まで）、端の近くで |f| がどう大きくなるかを調べられない（#302）
+    Unchecked { at: f64 },
 }
 
 /// 端 `a` から内側へ、幅 h の区間（dir > 0 なら [a, a + h]、dir < 0 なら [a − h, a]）の、ふつうの向きの積分。端に向かって幅を半分ずつにした区間
@@ -364,7 +366,15 @@ pub enum Trouble {
 /// - −1 < p ≤ −0.956、または p < −0.5 で見積もりが区間ごとにそろわない（$1/(t \ln^2 t)$）: 確かめられない
 /// - それ以外: 収束する。最後の区間から先の分は、公比 $r = 2^{-(p+1)}$ の等比級数で足す
 fn toward_end(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: f64, tol: Tol, budget: &Budget) -> Result<f64, Trouble> {
-    toward_end_until(f, a, dir, h, tol, budget, 1e-12 * a.abs())
+    toward_end_until(f, a, dir, h, tol, budget, end_min_width(a, h))
+}
+
+/// 端 `a` から幅 h の区間を調べるときの、端からの距離の下限。ふつうは端の数の桁の 10⁻¹²（a + δ が a と区別できる所まで）。
+/// 区間が端の数に比べて短く（h < 10⁻⁹|a|）、それでは端の近くを 10 区間まで分けられないときは、幅の 2⁻¹⁰ まで
+/// （ただし端の数の ulp の 64 倍より細かくはしない）。∫_{10⁶}^{10⁶+10⁻⁴} dx/(x − 10⁶) が区間 5 つで止まり、
+/// 端の |f| の大きくなり方を見ずに有限の値を返していた（#302）
+fn end_min_width(a: f64, h: f64) -> f64 {
+    (1e-12 * a.abs()).min(h * 2f64.powi(-10)).max(64.0 * f64::EPSILON * a.abs())
 }
 
 /// [`toward_end`] で、端からの距離が `min_width` より細かい所は計算しない（主値の両側の和は、端の数の桁の 10⁻⁶ まで）
@@ -406,6 +416,12 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
         (v.is_finite() && !rough && !budget.exhausted()).then_some(v)
     };
     let unresolved = |budget: &Budget| budget.rough.get();
+    // 端のすぐ近くの区間で、中身が有限でない値になって積分できなかったか（#299）
+    let mut hit_nonfinite = false;
+    // 端の数の桁の 10⁻¹² より細い区間（区間が端の数に比べて短いときだけ調べる。#302）で、誤差の見積もりが目標に届かなかったか。
+    // そこでは点の位置の丸め（端の数の ulp）だけで届かないのがふつうなので、置き換え（reciprocal）の合図にはしない
+    // （置き換えても同じ丸めで求まらず、計算の回数を使い切っていた）。届かなかったことは、最後に budget.rough に残す
+    let mut fine_rough = false;
     for k in 0..SHELLS {
         let outer = h * 0.5f64.powi(k as i32);
         let inner = 0.5 * outer;
@@ -426,9 +442,18 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
                 }
             }
         };
+        let fine = inner < 1e-12 * a.abs();
+        let rough_before = fine.then(|| budget.rough.replace(false));
         let c = finite(&mut g, lo, hi, shell_tol, budget);
+        if let Some(r) = rough_before {
+            fine_rough |= budget.rough.get();
+            budget.rough.set(r);
+        }
         if !c.is_finite() {
-            return Ok(f64::NAN);
+            // 端のすぐ近くで中身が ∞ になる（1/(1 − cos x) は |x| < 10⁻⁸ で cos x が丸めで 1 になり、1/0。展開した (x − 3)² は
+            // 打ち消し合いで 0 になる）。ここで止めて、それまでの区間で発散が分かれば発散、分からなければ今までどおり値を出さない（#299）
+            hit_nonfinite = true;
+            break;
         }
         sum += c;
         shells.push((c, outer - inner, big));
@@ -440,34 +465,7 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
             break;
         }
     }
-    // 端で |f| が大きくなっていないか（どの区間の最大も、端からいちばん遠い 2 区間の最大の 4 倍まで）
-    let bounded = shells.len() >= 2 && {
-        let far = shells[0].2.max(shells[1].2);
-        shells.iter().all(|s| s.2 <= 4.0 * far)
-    };
-    if unresolved(budget) {
-        if let Some(v) = reciprocal(f, budget, bounded) {
-            budget.rough.set(was_rough);
-            return Ok(v);
-        }
-    }
-    budget.rough.set(was_rough || budget.rough.get());
-    // 打ち切った先の分: 最後の 2 区間の比を公比とする等比級数（端で f が有限なら、公比はほぼ 1/2）
-    let geometric_tail = |shells: &[(f64, f64, f64)]| -> f64 {
-        let n = shells.len();
-        if n < 2 {
-            return 0.0;
-        }
-        let r = shells[n - 1].0 / shells[n - 2].0;
-        if r.is_finite() && r > 0.0 && r < 0.9 { shells[n - 1].0 * r / (1.0 - r) } else { 0.0 }
-    };
-    if 2.0 * shells.last().map_or(0.0, |s| s.1 * s.2) <= 1e-4 * tol.rel * sum.abs() && shells.len() < SHELLS {
-        return Ok(sum + geometric_tail(&shells));
-    }
     let n = shells.len();
-    if n < 8 {
-        return Ok(sum + geometric_tail(&shells));
-    }
     // 区間の番号 k に対する log₂ M_k の傾き = −p（最小二乗）
     let slope = |from: usize, to: usize| -> Option<f64> {
         let pts: Vec<(f64, f64)> = (from..to).filter(|&k| shells[k].2 > 0.0).map(|k| (k as f64, shells[k].2.log2())).collect();
@@ -480,18 +478,67 @@ fn toward_end_until(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, dir: f64, h: 
         let (num, den) = pts.iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + (x - mx) * (y - my), b + (x - mx) * (x - mx)));
         Some(num / den)
     };
+    let last = n.saturating_sub(16);
+    // 振動して打ち消し合っているか（積分が、幅 × 最大 よりずっと小さい）
+    let cancel = shells[last..].iter().filter(|(c, w, m)| c.abs() < 0.1 * w * m).count();
+    let oscillating = cancel * 2 > n - last;
+    // はっきり発散している: 振動せず、最後の 8 区間でも 16 区間でも |f| が −1 乗かそれより速く大きくなる。
+    // 端のすぐ近くの区間が丸めの雑音で積分しきれなくても（(x² − 2)² の √2 の近く。誤差が目標に届かない・中身が ∞）、それより外の区間で決まる（#299）
+    let divergence = match (n >= 8 && !oscillating, slope(n.saturating_sub(8), n), slope(last, n)) {
+        (true, Some(second), Some(all)) if second >= 0.999 && all >= 0.999 => Some(Trouble::Diverges { at: a, power: -second.max(all) }),
+        _ => None,
+    };
+    if hit_nonfinite {
+        return match divergence {
+            Some(t) => Err(t),
+            None => Ok(f64::NAN),
+        };
+    }
+    // 端で |f| が大きくなっていないか（どの区間の最大も、端からいちばん遠い 2 区間の最大の 4 倍まで）
+    let bounded = shells.len() >= 2 && {
+        let far = shells[0].2.max(shells[1].2);
+        shells.iter().all(|s| s.2 <= 4.0 * far)
+    };
+    if unresolved(budget) && divergence.is_none() {
+        if let Some(v) = reciprocal(f, budget, bounded) {
+            budget.rough.set(was_rough);
+            return Ok(v);
+        }
+    }
+    budget.rough.set(was_rough || budget.rough.get() || fine_rough);
+    // 打ち切った先の分: 最後の 2 区間の比を公比とする等比級数（端で f が有限なら、公比はほぼ 1/2）
+    let geometric_tail = |shells: &[(f64, f64, f64)]| -> f64 {
+        let n = shells.len();
+        if n < 2 {
+            return 0.0;
+        }
+        let r = shells[n - 1].0 / shells[n - 2].0;
+        if r.is_finite() && r > 0.0 && r < 0.9 { shells[n - 1].0 * r / (1.0 - r) } else { 0.0 }
+    };
+    if n < 8 {
+        // 区間が端の数に比べて短く、端からの距離の下限までに 8 区間に分けられなかった（#302）。|f| が大きくなっていくなら、
+        // ある区間だけで傾きを見て、−1 乗かそれより速ければ発散。区間が 3 つも無ければ調べられないので値を出さない
+        if !bounded {
+            if n < 3 {
+                return Err(Trouble::Unchecked { at: a });
+            }
+            if let Some(s) = slope(0, n).filter(|&s| s >= 0.999 && !oscillating) {
+                return Err(Trouble::Diverges { at: a, power: -s });
+            }
+        }
+        return Ok(sum + geometric_tail(&shells));
+    }
+    if 2.0 * shells.last().map_or(0.0, |s| s.1 * s.2) <= 1e-4 * tol.rel * sum.abs() && shells.len() < SHELLS {
+        return Ok(sum + geometric_tail(&shells));
+    }
     // 最後の 8 区間の傾き（端のすぐ近くの p）と、真ん中の 8 区間の傾き。きれいな累乗 (t − a)^p ならそろう。
     // 1/(t ln² t) のように累乗からずれる関数は、端に近づくほど傾きが −1 に寄っていくのでそろわない
-    let last = n.saturating_sub(16);
     let mid = (n / 2).saturating_sub(4);
     let (Some(all), Some(middle), Some(second)) = (slope(last, n), slope(mid, (mid + 8).min(n)), slope(n - 8, n)) else {
         // 端の近くで f が 0（区間の外を 0 にした場合分けなど）
         return Ok(sum + geometric_tail(&shells));
     };
     let (p, p_first) = (-second, -middle);
-    // 振動して打ち消し合っているか（積分が、幅 × 最大 よりずっと小さい）
-    let cancel = shells[last..].iter().filter(|(c, w, m)| c.abs() < 0.1 * w * m).count();
-    let oscillating = cancel * 2 > n - last;
     let at = a;
     if oscillating {
         if let Some(v) = reciprocal(f, budget, bounded) {
@@ -593,10 +640,18 @@ pub fn integrate_split(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, cu
             pieces.push((x0, x1));
         }
     }
-    for (x0, x1) in pieces {
+    for (i, &(x0, x1)) in pieces.iter().enumerate() {
         let h = 0.5 * (x1 - x0);
         total += toward_end(f, x0, 1.0, h, tol, budget)?;
-        total += toward_end(f, x1, -1.0, h, tol, budget)?;
+        let right = toward_end(f, x1, -1.0, h, tol, budget)?;
+        total += right;
+        if !right.is_finite() {
+            // 分けた点の左側で、中身が有限でない所に当たって値が出なかった。丸めで中身が ∞ になる所が点の片側に寄っていると
+            // （1/(1 − cos x) の 0 を、cos x = 1 になる幅 2×10⁻⁸ の端で分けた）、反対側からは |f| の大きくなり方が見えて発散と分かる（#299）
+            if let Some(&(y0, y1)) = pieces.get(i + 1).filter(|p| p.0 == x1) {
+                toward_end(f, y0, 1.0, 0.5 * (y1 - y0), tol, budget)?;
+            }
+        }
         if !total.is_finite() {
             return Ok(f64::NAN);
         }
@@ -622,6 +677,7 @@ pub fn integrate_split(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, cu
         total += toward_end_until(&mut g, 0.0, 1.0, hs, tol, budget, 1e-6 * c.abs()).map_err(|e| match e {
             Trouble::Diverges { power, .. } => Trouble::Diverges { at: c, power },
             Trouble::Unsure { power, oscillating, .. } => Trouble::Unsure { at: c, power, oscillating },
+            Trouble::Unchecked { .. } => Trouble::Unchecked { at: c },
             t => t,
         })?;
     }
@@ -722,7 +778,7 @@ pub(crate) fn finite_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, b: f64, tol:
 fn toward_end_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, dir: f64, h: f64, tol: Tol, budget: &Budget) -> Result<C, Trouble> {
     const SHELLS: usize = 60;
     let nan = C::new(f64::NAN, f64::NAN);
-    let min_width = 1e-12 * a.abs();
+    let min_width = end_min_width(a, h);
     // 区間ごとの (積分, 幅, |f| の最大)
     let mut shells: Vec<(C, f64, f64)> = Vec::with_capacity(SHELLS);
     let mut sum = C::new(0.0, 0.0);
@@ -763,9 +819,6 @@ fn toward_end_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, dir: f64, h: f64, t
         if c_finite(r) && r.im.abs() < 0.1 && r.re > 0.0 && r.re < 0.9 { shells[n - 1].0 * r / (1.0 - r) } else { C::new(0.0, 0.0) }
     };
     let n = shells.len();
-    if n < 8 || (2.0 * shells[n - 1].1 * shells[n - 1].2 <= 1e-4 * tol.rel * sum.norm() && n < SHELLS) {
-        return Ok(sum + geometric_tail(&shells));
-    }
     let slope = |from: usize, to: usize| -> Option<f64> {
         let pts: Vec<(f64, f64)> = (from..to).filter(|&k| shells[k].2 > 0.0).map(|k| (k as f64, shells[k].2.log2())).collect();
         if pts.len() < 3 {
@@ -777,6 +830,19 @@ fn toward_end_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, dir: f64, h: f64, t
         let (num, den) = pts.iter().fold((0.0, 0.0), |(a, b), (x, y)| (a + (x - mx) * (y - my), b + (x - mx) * (x - mx)));
         Some(num / den)
     };
+    if n < 8 && !(n >= 2 && shells.iter().all(|s| s.2 <= 4.0 * shells[0].2.max(shells[1].2))) {
+        // 実数の版と同じ（#302）: 区間が端の数に比べて短く、8 区間に分けられないまま |f| が大きくなっていく
+        if n < 3 {
+            return Err(Trouble::Unchecked { at: a });
+        }
+        let oscillating = shells.iter().filter(|(c, w, m)| c.norm() < 0.1 * w * m).count() * 2 > n;
+        if let Some(s) = slope(0, n).filter(|&s| s >= 0.999 && !oscillating) {
+            return Err(Trouble::Diverges { at: a, power: -s });
+        }
+    }
+    if n < 8 || (2.0 * shells[n - 1].1 * shells[n - 1].2 <= 1e-4 * tol.rel * sum.norm() && n < SHELLS) {
+        return Ok(sum + geometric_tail(&shells));
+    }
     let last = n.saturating_sub(16);
     let mid = (n / 2).saturating_sub(4);
     let (Some(all), Some(middle), Some(second)) = (slope(last, n), slope(mid, (mid + 8).min(n)), slope(n - 8, n)) else {

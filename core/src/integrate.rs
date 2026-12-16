@@ -24,6 +24,25 @@ fn linear_slope(u: &Expr, var: &str) -> Option<Expr> {
     (!a.uses_var(var)).then_some(a)
 }
 
+/// 原始関数 `big / den`（`den` は x を含まない式: 1 次式の傾き a・a(n + 1)・a ln c）。`den` がパラメータの式なら、0 になる所で
+/// 割らないように、`den = 0` の枝を持つ場合分けで包む: そのとき中身 `e` は x を含まない定数（cos(0·x)・e^{0·x}・1^x）なので、
+/// 原始関数は x·e（#301。スライダー a = 0 で ∫cos(ax) dx が sin(0)/0 になり、曲線が全部消えていた）。数の式なら値で決める
+fn over(big: Expr, den: Expr, e: &Expr, var: &str) -> Expr {
+    let x = Expr::Var(var.to_string());
+    let mut vars = Vec::new();
+    den.collect_vars(&mut vars);
+    if vars.is_empty() {
+        let zero = crate::eval::Program::compile(&den, &[]).is_ok_and(|p| {
+            let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+            p.eval_batch(&[], &mut out);
+            out[0] == num_complex::Complex64::new(0.0, 0.0)
+        });
+        return if zero { mul(e.clone(), x) } else { div(big, den) };
+    }
+    // [条件 1 つ, 厳密, 余裕 |den| > 0, big / den, それ以外: x·e]（[`Func::Piece`] の並び）
+    Expr::Call(Func::Piece, vec![num(1.0), num(1.0), c1(Func::Abs, den.clone()), div(big, den), num(0.0), num(0.0), mul(e.clone(), x)])
+}
+
 /// x を含まない値として読める数（−1 の判定などに使う）
 fn as_num(e: &Expr) -> Option<f64> {
     match e {
@@ -55,28 +74,28 @@ pub fn antiderivative(e: &Expr, var: &str) -> Option<Expr> {
         // c / u（u は 1 次式）→ c ln|u| / a
         Expr::Bin(BinOp::Div, c, u) if !c.uses_var(var) => {
             let a = linear_slope(u, var)?;
-            Some(div(mul((**c).clone(), c1(Func::Ln, c1(Func::Abs, (**u).clone()))), a))
+            Some(over(mul((**c).clone(), c1(Func::Ln, c1(Func::Abs, (**u).clone()))), a, e, var))
         }
         Expr::Bin(BinOp::Pow, u, n) if !n.uses_var(var) => {
             let a = linear_slope(u, var)?;
             if as_num(n) == Some(-1.0) {
-                return Some(div(c1(Func::Ln, c1(Func::Abs, (**u).clone())), a));
+                return Some(over(c1(Func::Ln, c1(Func::Abs, (**u).clone())), a, e, var));
             }
             // 指数が −1 になりうる式（パラメータ）は扱わない（−1 のとき 0 で割る）
             as_num(n)?;
             let n1 = add((**n).clone(), num(1.0));
-            Some(div(pow((**u).clone(), n1.clone()), mul(n1, a)))
+            Some(over(pow((**u).clone(), n1.clone()), mul(n1, a), e, var))
         }
         // c^u（c は x を含まない）→ c^u / (a ln c)
         Expr::Bin(BinOp::Pow, c, u) if !c.uses_var(var) => {
             let a = linear_slope(u, var)?;
-            Some(div(e.clone(), mul(a, c1(Func::Ln, (**c).clone()))))
+            Some(over(e.clone(), mul(a, c1(Func::Ln, (**c).clone())), e, var))
         }
         // 実数の n 乗根（n は 1 以上の奇数。#165）: ∫ surd(u, n) = n/(n+1) · u · surd(u, n) / a
         Expr::Call(Func::Surd, args) if args.len() == 2 && odd_index(&args[1]).is_some() => {
             let n = odd_index(&args[1])?;
             let a = linear_slope(&args[0], var)?;
-            Some(div(mul(num(n / (n + 1.0)), mul(args[0].clone(), e.clone())), a))
+            Some(over(mul(num(n / (n + 1.0)), mul(args[0].clone(), e.clone())), a, e, var))
         }
         Expr::Call(f, args) if args.len() == 1 => {
             let u = args[0].clone();
@@ -92,7 +111,7 @@ pub fn antiderivative(e: &Expr, var: &str) -> Option<Expr> {
                 Func::Sqrt => mul(num(2.0 / 3.0), pow(u, num(1.5))),
                 _ => return None,
             };
-            Some(div(base, a))
+            Some(over(base, a, e, var))
         }
         _ => None,
     }

@@ -4773,6 +4773,11 @@ impl<'a> Expander<'a> {
             if pv {
                 return Some(Err("主値（PV）は、1 重の定積分だけ計算できます".into()));
             }
+            if !limit_sample {
+                if let Some(e) = self.inner_divergence(&names, &bounds, &g, &f) {
+                    return Some(Err(e));
+                }
+            }
             nested_integral(&bounds, &f, 0, [0.0; 3], &budget, limit_sample)
         };
         if limit_sample && (budget.exhausted() || budget.rough.get() || budget.unresolved.get() || !v.is_finite()) {
@@ -4800,6 +4805,76 @@ impl<'a> Expander<'a> {
             add_note("積分の誤差の見積もりが目標（10⁻¹⁰）に届いていません（端で発散する・激しく振動するなど）");
         }
         Some(Ok((real(v), rough, infinite)))
+    }
+
+    /// 累次積分（変数 `names`、外側から。端 `bounds`、中身 `g`・その命令列 `f`）のいちばん内側の積分が発散するなら、その理由の文（#299）。
+    /// 外側の変数を区間の中のありふれた 2 か所（0.382・0.637 の所）に決めて、内側を 1 重の積分と同じ道（区間を分ける点・端の検査）で調べ、
+    /// どちらも発散すれば、外側の変数の値の多くで内側が発散するので、累次積分は発散する（入れ子の求積は、内側の発散を
+    /// 有限の大きな値として外側に足していた。∫₀¹∫₋₁² dx/(1 − cos x) dy が 78.05）。1 か所でも発散しなければ何も言わない
+    fn inner_divergence(&self, names: &[&str], bounds: &[(Bound, Bound)], g: &Expr, f: &crate::eval::Program) -> Option<String> {
+        use num_complex::Complex64 as C;
+        let n = names.len();
+        if n < 2 {
+            return None;
+        }
+        let value = |b: &Bound, p: &[f64]| match b {
+            Bound::Inf(v) => *v,
+            Bound::Prog(prog) => {
+                let cols: Vec<[f64; 1]> = p.iter().map(|&v| [v]).collect();
+                let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+                let mut out = [C::new(0.0, 0.0)];
+                prog.eval_batch(&inputs, &mut out);
+                crate::eval::as_real(out[0])
+            }
+        };
+        let var = names[n - 1];
+        let mut first: Option<String> = None;
+        for frac in [0.381_966_011_250_105, 0.637_423_989_748_689_7] {
+            let mut p = Vec::with_capacity(n - 1);
+            for (lo, hi) in &bounds[..n - 1] {
+                let (a, b) = (value(lo, &p), value(hi, &p));
+                let t = match (a.is_finite(), b.is_finite()) {
+                    (true, true) => a + (b - a) * frac,
+                    (true, false) => a + frac,
+                    (false, true) => b - frac,
+                    (false, false) => frac,
+                };
+                if !t.is_finite() {
+                    return None;
+                }
+                p.push(t);
+            }
+            let (a, b) = (value(&bounds[n - 1].0, &p), value(&bounds[n - 1].1, &p));
+            if a.is_nan() || b.is_nan() || a == b {
+                return None;
+            }
+            let fixed = g.substitute(&|v: &str| names[..n - 1].iter().position(|u| *u == v).map(|i| Expr::Num(p[i])));
+            let found = crate::breakpoints::find(&fixed, var, self.params, a, b);
+            if found.too_many_singular {
+                return None;
+            }
+            let mut h = |ts: &[f64], out: &mut [f64]| {
+                let cols: Vec<Vec<f64>> = (0..n).map(|k| if k + 1 == n { ts.to_vec() } else { vec![p[k]; ts.len()] }).collect();
+                let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+                let mut vals = vec![C::new(0.0, 0.0); ts.len()];
+                f.eval_batch(&inputs, &mut vals);
+                for (o, v) in out.iter_mut().zip(&vals) {
+                    *o = crate::eval::as_real(*v);
+                }
+            };
+            let budget = crate::quad::Budget::new(CLOSED_BUDGET);
+            let tol = crate::quad::Tol { rel: 1e-10, panels: 20_000, ends: false };
+            match crate::quad::integrate_split(&mut h, a, b, &found.points, false, tol, &budget) {
+                Err(t @ crate::quad::Trouble::Diverges { .. }) if first.is_none() => {
+                    let at: Vec<String> = names[..n - 1].iter().zip(&p).map(|(u, v)| format!("{u} = {}", short_number(*v))).collect();
+                    let why = trouble_message(var, t);
+                    first = Some(why.replacen("積分は発散します（", &format!("内側の {var} の積分が発散するので、積分は発散します（{} のとき、", at.join("・")), 1));
+                }
+                Err(crate::quad::Trouble::Diverges { .. }) => {}
+                _ => return None,
+            }
+        }
+        first
     }
 
     /// 中身の値が複素数の 1 重の定積分 $\int_a^b g(t)\,dt$（文書 6 の Z2。`f` は g を `var` の Program にしたもの）。
@@ -4880,6 +4955,7 @@ impl<'a> Expander<'a> {
             Err(Trouble::Diverges { at, .. }) => Err(format!("{place}の上に特異点があります（{} の近くで中身が発散します）。積分は発散します", point(at))),
             Err(Trouble::Unsure { at, .. }) => Err(maybe(format!("{} の近くで中身が大きくなり、積分が収束するかを確かめられません", point(at)))),
             Err(Trouble::TooManyPoints) => Err(maybe("中身が発散しうる点が多すぎて、区間を分けきれません".into())),
+            Err(Trouble::Unchecked { at }) => Err(maybe(format!("区間が短すぎて、{} の近くを調べられません", point(at)))),
             Ok(_) if budget.exhausted() => Err(maybe("計算の回数の上限に届きました".into())),
             Ok(v) if !(v.re.is_finite() && v.im.is_finite()) => Err(maybe("値が有限になりません".into())),
             Ok(_) if budget.rough.get() => Err(maybe("積分の誤差の見積もりが目標（10⁻¹⁰）に届きません".into())),
@@ -8687,7 +8763,7 @@ fn complex_valued(f: &crate::eval::Program, a: f64, b: f64) -> bool {
 /// 端の検査で値を出せないときの、理由の文（計画 stage2b の 2.2。決めたこと 2: 確かめられないときは、そう書く）
 fn trouble_message(var: &str, t: crate::quad::Trouble) -> String {
     use crate::quad::Trouble;
-    let near = |at: f64| if at == 0.0 { format!("|{var}|") } else if at < 0.0 { format!("|{var} + {}|", short_number(-at)) } else { format!("|{var} − {}|", short_number(at)) };
+    let near = |at: f64| if short_number(at) == "0" { format!("|{var}|") } else if at < 0.0 { format!("|{var} + {}|", short_number(-at)) } else { format!("|{var} − {}|", short_number(at)) };
     match t {
         Trouble::Diverges { at, power } => format!(
             "積分は発散します（{var} = {} の近くで、中身の大きさが {}^({}) のように大きくなる。−1 乗かそれより速く大きくなると、面積は有限になりません）",
@@ -8706,6 +8782,10 @@ fn trouble_message(var: &str, t: crate::quad::Trouble) -> String {
             short_number((power * 100.0).round() / 100.0)
         ),
         Trouble::TooManyPoints => "中身が発散しうる点（分母が 0 になる所など）が多すぎて、積分を計算できません（区間を短くしてください）".into(),
+        Trouble::Unchecked { at } => format!(
+            "積分の区間が端の数の大きさに比べて短すぎて、{var} = {} の近くで中身がどう大きくなるかを調べられません。端で発散するかを確かめられないので、値を出しません",
+            short_number(at)
+        ),
     }
 }
 

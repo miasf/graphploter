@@ -2074,7 +2074,6 @@ fn logic_inside_integral_regions() {
 
 /// 不定積分の 1 次式の傾き・底がパラメータで 0・1 になっても、描ける（∫cos(ax)dx・∫e^{ax}dx は a = 0 で x、∫a^x dx は a = 1 で x。定数の差は問わない）
 #[test]
-#[ignore = "#301: 不定積分の 1 次式の傾きがパラメータで 0 になると NaN で消える"]
 fn indefinite_with_degenerate_parameter() {
     for (src, a) in [("y=@int(x)(cos(a x))", 0.0), ("y=@int(x)(e^(a x))", 0.0), ("y=@int(x)(a^x)", 1.0)] {
         let (pos, _) = mesh(src, "", &[("a", a)]);

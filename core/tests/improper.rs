@@ -167,7 +167,6 @@ fn principal_values() {
 /// 区間の中の偶数位の極（1 − cos x の 0・(x² − 2)²・(x − 3)²）で発散する積分は「発散」と出す。
 /// 「実数の値になりません」や有限の値（累次積分で 78.05、(x² − 2)² で 3.0 × 10^{15}）にしない
 #[test]
-#[ignore = "#299: 区間の中の偶数位の極で発散する積分が「実数の値になりません」や有限の値になる"]
 fn even_order_interior_poles_diverge() {
     refused("@int(x,-1,2)(1/(1-cos x))", DIVERGES);
     refused("@int(x,0,2)(1/(x^4-4x^2+4))", DIVERGES);
@@ -178,8 +177,37 @@ fn even_order_interior_poles_diverge() {
 
 /// 端の大きさに比べてとても短い区間（10^6 から 10^{−4}）でも、端の発散を見る
 #[test]
-#[ignore = "#302: 端の大きさに比べてとても短い区間で、端の発散を見ずに有限の値を返す"]
 fn tiny_interval_far_from_origin_diverges() {
     refused("@int(x,10^6,10^6+10^(-4))(1/(x-10^6))", DIVERGES);
     refused("@int(x,10^6,10^6+10^(-4))(1/(x-10^6)^2)", DIVERGES);
+}
+
+/// #299・#302 を直したときの対照: 今までの発散の文はそのまま、収束する積分は値を出す
+#[test]
+fn even_order_and_tiny_interval_controls() {
+    // 相対誤差で比べる（値が小さいので、`close` の絶対の許し幅では緩すぎる）
+    let rel = |src: &str, want: f64, tol: f64| {
+        let v = eval_constant(src).unwrap_or_else(|e| panic!("{src}: {e}（正しくは {want}）"));
+        assert!((v - want).abs() <= tol * want.abs(), "{src}: {v} （正しくは {want}）");
+    };
+    // ∫_{−1}^{1} dx/x² の文は今のまま
+    assert_eq!(
+        eval_constant("@int(x,-1,1)(1/x^2)").unwrap_err(),
+        "積分は発散します（x = 0 の近くで、中身の大きさが |x|^(−2) のように大きくなる。−1 乗かそれより速く大きくなると、面積は有限になりません）"
+    );
+    // 1 − cos x の 0 は、丸めで cos x = 1 になる幅（|x| < 1.05 × 10⁻⁸）の真ん中 0 で分けて、その点と累乗を言う
+    let e = eval_constant("@int(x,-1,2)(1/(1-cos x))").unwrap_err();
+    assert!(e.contains("x = 0 の近く") && e.contains("|x|^(−2)"), "{e}");
+    // 累次積分は内側の発散を外へ伝え、内側が収束するなら今までどおり値を出す（∫₀¹∫₀¹ dx/√x dy = 2・∫₀¹∫₋₁² √(1 − cos x) dx dy）
+    let e = eval_constant("@int(y,0,1)(@int(x,-1,2)(1/(1-cos x)))").unwrap_err();
+    assert!(e.contains("内側の x の積分が発散"), "{e}");
+    close("@int(y,0,1)(@int(x,0,1)(1/sqrt(x)))", 2.0, 1e-8);
+    close("@int(y,0,1)(@int(x,-1,2)(sqrt(1-cos x)))", 2f64.sqrt() * (4.0 - 2.0 * 0.5f64.cos() - 2.0 * 1f64.cos()), 1e-8);
+    // 端の大きさに比べて短い区間でも、収束する積分は値を出す。端の数 10⁶ の丸めで点の位置が 1.2 × 10⁻¹⁰ 刻みにしか取れないので、
+    // 相対 10⁻⁴ ほどしか合わない（区間の幅は f64 で 0.0000999999465。mpmath: 2√(b − a)、(b − a)(ln(b − a) − 1)、cos a − cos b）
+    rel("@int(x,10^6,10^6+10^(-4))(1/sqrt(x-10^6))", 0.019_999_994_654_207_707, 2e-4);
+    rel("@int(x,10^6,10^6+10^(-4))(ln(x-10^6))", -0.001_021_033_544_832_004, 2e-4);
+    rel("@int(x,10^6,10^6+10^(-4))(sin(x))", -0.000_034_994_647_693_247_89, 2e-4);
+    // 端の数の ulp の数個分しかない区間は、端の近くを調べられないので値を出さない（前は端の近くを全部捨てて 0 を返していた）
+    refused("@int(x,10^6,10^6+10^(-9))(1/(x-10^6))", "調べられません");
 }

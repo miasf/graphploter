@@ -151,6 +151,21 @@ fn value(p: &Program, t: f64) -> f64 {
     as_real(out[0])
 }
 
+/// g(m) = 0 で、g(l) ≠ 0・g(r) ≠ 0（l < m < r）のとき、m を含む g = 0 の幅の両端を二分法で詰めて、その真ん中
+fn zero_run_center(p: &Program, l: f64, m: f64, r: f64) -> f64 {
+    let edge = |mut nonzero: f64, mut zero: f64| {
+        for _ in 0..200 {
+            let t = 0.5 * (nonzero + zero);
+            if t == nonzero || t == zero {
+                break;
+            }
+            if value(p, t) == 0.0 { zero = t } else { nonzero = t }
+        }
+        zero
+    };
+    0.5 * (edge(l, m) + edge(r, m))
+}
+
 /// 区間 [a, b]（端は ±∞ でもよい）の中で、被積分関数 `f`（変数 `var`）の区間を分ける点を探す
 pub fn find(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Found {
     let (a, b) = (a.min(b), a.max(b));
@@ -223,6 +238,9 @@ pub fn find(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Found {
                 }
                 let m = 0.5 * (lo + hi);
                 if value(&p, m).abs() <= 1e-10 * scale.max(f64::MIN_POSITIVE) {
+                    // 丸めで g がちょうど 0 になる幅がある（1 − cos x は |x| < 1.05 × 10⁻⁸ で 0）: その幅の真ん中にする。
+                    // 幅の端で分けると、点の片側だけで中身が ∞ になり、反対側は有限の大きな値で平らになる（#299）
+                    let m = if value(&p, m) == 0.0 { zero_run_center(&p, xs[k - 1], m, x1) } else { m };
                     target.push(m);
                 }
             }
