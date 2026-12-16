@@ -909,6 +909,34 @@ pub fn integrate_split_c(f: &mut dyn FnMut(&[f64], &mut [C]), a: f64, b: f64, cu
     Ok(total)
 }
 
+/// 有限の区間 [a, b] の f の積分で、端の置き換え t = c + h sin(πs/2) を 2 回重ねる（端の近くで t − a が (1 − u)⁴ に比例する）。
+/// 端で |t − a|^p（p > −1）の形に発散する・尖る中身は、1 回の置き換えでは (1 − s)^{2p+1} の形のなめらかでない中身が残り、
+/// 区間の数の上限に届く（#360 の累次積分の内側の積分の値 $|y|^{1/3}$、内側の中身 $|x - y|^{-1/3}$）。2 回重ねると (1 − u)^{4p+3} になり、少ない点で収束する。
+/// 端が ∞ のとき・置き換えないとき（`tol.ends` が偽）は [`integrate`] と同じ
+pub fn integrate_ends2(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, tol: Tol, budget: &Budget) -> f64 {
+    if !(a.is_finite() && b.is_finite()) || !tol.ends {
+        return integrate(f, a, b, tol, budget);
+    }
+    if a > b {
+        return -integrate_ends2(f, b, a, tol, budget);
+    }
+    if a == b {
+        return 0.0;
+    }
+    let (c, h) = (0.5 * (a + b), 0.5 * (b - a));
+    let q = std::f64::consts::FRAC_PI_2;
+    let mut ts = Vec::new();
+    let mut g = |ss: &[f64], out: &mut [f64]| {
+        ts.clear();
+        ts.extend(ss.iter().map(|&s| c + h * (q * s).sin()));
+        f(&ts, out);
+        for (o, &s) in out.iter_mut().zip(ss) {
+            *o *= h * q * (q * s).cos();
+        }
+    };
+    integrate(&mut g, -1.0, 1.0, tol, budget)
+}
+
 /// 極限の標本では、長い区間の端や、原点へ近づく端の寄与を拾えるように分割する。
 pub(crate) fn integrate_wide(f: &mut dyn FnMut(&[f64], &mut [f64]), a: f64, b: f64, tol: Tol, budget: &Budget) -> f64 {
     if !a.is_finite() || !b.is_finite() {
