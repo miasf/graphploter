@@ -75,7 +75,7 @@ fn arithmetic_sample_error(error: &str) -> bool {
     // Σ の 2 つは、標本ごとに計算する ∞ までの和（文書 2 の X4）が、その点で発散する・項が実数にならない（Σ x^k/k の |x| ≥ 1）
     [
         "左極限と右極限が一致しません", "振動のため", "極限の収束を数値計算で確認できません", "積分が収束しない",
-        "Σ が収束しないようです", "Σ の項が実数の値になりません",
+        "Σ が収束しないようです", "Σ の項が実数の値になりません", "Σ の項が 0 に近づかない",
         // ∞ までの積も同じ（文書 19 の EL11。∏ (1 + x/k²) の極限の標本）
         "Π が ∞ に発散します", "Π の項が 1 に近づかない", "Π が収束しないようです", "Π の項が実数の値になりません",
     ]
@@ -7946,8 +7946,12 @@ impl<'a> Expander<'a> {
         let mut nodes = 0;
         let mut n = a;
         let mut converged = false;
+        // 最後の、表示範囲で 0 でない項の添字（無ければ None）
+        let mut nonzero: Option<i64> = None;
+        // 後ろの半分より多くの項がちょうど 0 か（項が有限個の和: Σ C(3, k) x^k）
+        let zero_tail = |n: i64, nonzero: Option<i64>| nonzero.is_none_or(|j| 2 * (n - 1 - j) >= n - a);
         while n - a < SUM_HARD_CAP {
-            if n - a >= CAP && (crate::mesh::fixed_timing() || (crate::timing::now_ms() - started) * (1.0 + SUM_DRAW_FACTOR) >= SUM_LINE_MS) {
+            if n - a >= CAP && (crate::mesh::fixed_timing() || zero_tail(n, nonzero) || (crate::timing::now_ms() - started) * (1.0 + SUM_DRAW_FACTOR) >= SUM_LINE_MS) {
                 break;
             }
             let t = g.substitute(&|v: &str| (v == var).then_some(Expr::Num(n as f64)));
@@ -7980,6 +7984,12 @@ impl<'a> Expander<'a> {
             }
             terms.push(t);
             n += 1;
+            // 表示範囲の点で全部ちょうど 0 の項は「小さい」に数えず、続きの数も 0 に戻さない（初めの項が 0 の Σ C(k, 4) x^k の k = 0..3 で、
+            // 和もまだ 0 なので収束したとしていた。#325）
+            if out.iter().all(|o| o.re == 0.0 && o.im == 0.0) {
+                continue;
+            }
+            nonzero = Some(n - 1);
             if biggest <= 1e-9 * size.max(1e-300) || biggest == 0.0 {
                 small += 1;
                 if small >= 4 {
@@ -7989,6 +7999,18 @@ impl<'a> Expander<'a> {
             } else {
                 small = 0;
             }
+        }
+        // 打ち切った所で、後ろの半分より多くの項が表示範囲で 0（項が有限個の和）なら、最後の 0 でない項までの和
+        let finite = !converged && zero_tail(n, nonzero);
+        if finite {
+            let last = nonzero.unwrap_or(a - 1);
+            terms.truncate((last - a + 1) as usize);
+            if terms.is_empty() {
+                terms.push(Expr::Num(0.0));
+            }
+            add_note(&format!("Σ の ∞ は {var} = {last} までの和。その先の項は {var} = {} まで表示範囲で 0", n - 1));
+            add_note("表示範囲の外では、まだ収束していないかもしれません");
+            return Ok(balanced(terms, BinOp::Add));
         }
         add_note(&if converged {
             format!("Σ の ∞ は {var} = {} までの和。その先の項は表示範囲で和の 10⁻⁹ 倍より小さい", n - 1)
@@ -8016,6 +8038,7 @@ impl<'a> Expander<'a> {
     /// 調べた点の間の細い所は見逃す。Σ sin(kx)/k の跳びの所は、表示範囲を 0 の近くまで広げたときだけ描かない）。
     /// 印を付けたときは、同じ項の式は命令列で 1 つにまとまるので（`eval.rs` の `Builder`）、増える計算は |項| と足し算だけ。
     /// 説明に、表示範囲の調べた点のうち描かない点の数（変数が 1 つなら、描かない範囲を二分法で 4 桁まで）を出す
+    /// もう 1 つ、項が等比で減る点で、打ち切った後の残りの見積もりが和の 10⁻⁶ 倍を超える点も描かない（Σ xᵏ の |x| が 1 のすぐ内側。#293）
     fn divergence_guard(terms: Vec<Expr>, var: &str, last: i64, names: &[&str], samples: &[Vec<f64>], params: &Params) -> Expr {
         let len = terms.len();
         let q = len / 4;
@@ -8024,17 +8047,30 @@ impl<'a> Expander<'a> {
         }
         let abs = |e: &Expr| Expr::Call(Func::Abs, vec![e.clone()]);
         let abs_sum = |ts: &[Expr]| balanced(ts.iter().map(abs).collect(), BinOp::Add);
-        let before = abs_sum(&terms[len - 3 * q..len - 2 * q]);
-        let after = abs_sum(&terms[len - 2 * q..]);
+        let bin = |op: BinOp, x: Expr, y: Expr| Expr::Bin(op, Box::new(x), Box::new(y));
+        let max = |x: Expr, y: Expr| Expr::Call(Func::Max, vec![x, y]);
+        // |項| の和の 4 つの窓（q 項ずつ。W1 が今までの前の窓 P、W2 + W3 が後ろの窓 Q）
+        let w: Vec<Expr> = (0..4).map(|i| abs_sum(&terms[len - (4 - i) * q..len - (3 - i) * q])).collect();
+        let before = w[1].clone();
+        let after = bin(BinOp::Add, w[2].clone(), w[3].clone());
         let sum = balanced(terms, BinOp::Add);
-        let bound = Expr::Call(
-            Func::Max,
-            vec![
-                Expr::Bin(BinOp::Mul, Box::new(Expr::Num(1.8)), Box::new(before)),
-                Expr::Bin(BinOp::Mul, Box::new(Expr::Num(2e-9 * q as f64)), Box::new(abs(&sum))),
-            ],
-        );
-        let margin = Expr::Bin(BinOp::Sub, Box::new(bound), Box::new(after));
+        let bound = max(bin(BinOp::Mul, Expr::Num(1.8), before), bin(BinOp::Mul, Expr::Num(2e-9 * q as f64), abs(&sum)));
+        let margin = bin(BinOp::Sub, bound, after);
+        // 等比で減る点の残り（#293）: 窓の比 ρᵢ = Wᵢ / Wᵢ₋₁ が 3 つともほぼ同じ（差が ρ₃ の 5% 以内）で ρ₃ < 1 なら、項は等比 r（ρ = r^q）で
+        // 減っているとみなし、打ち切った後の残りを W₃ ρ₃ / (1 − ρ₃) と見積もる。それが和の 10⁻⁶ 倍を超える点は描かない
+        // （Σ xᵏ の x = −0.999 で 400 項の部分和 0.165 を描いていた。正しくは 0.50025）。比がそろわない点（べきで減る Σ sin(kx)/k）は
+        // 残りを測れないので、今までどおり（項の大きさだけで決めると、収束の遅い級数まで消える。EL8）
+        let ratio = |i: usize| bin(BinOp::Div, w[i].clone(), max(w[i - 1].clone(), Expr::Num(1e-300)));
+        let (r1, r2, r3) = (ratio(1), ratio(2), ratio(3));
+        // 比が増えていく（べきで減る）なら正: max(ρ₃ − 1.05 ρ₂, ρ₂ − 1.05 ρ₁)
+        let grow = |x: Expr, y: Expr| bin(BinOp::Sub, x, bin(BinOp::Mul, Expr::Num(1.05), y));
+        let not_geometric = max(grow(r3.clone(), r2.clone()), grow(r2, r1));
+        let not_below_one = bin(BinOp::Sub, r3.clone(), Expr::Num(1.0));
+        let rest = bin(BinOp::Div, bin(BinOp::Mul, w[3].clone(), r3.clone()), bin(BinOp::Sub, Expr::Num(1.0), r3));
+        let rest_small = bin(BinOp::Sub, bin(BinOp::Mul, Expr::Num(1e-6), abs(&sum)), rest);
+        let geometric_margin = max(max(not_geometric, not_below_one), rest_small);
+        // どちらかが負なら描かない（前のほうが NaN なら、今までどおり NaN）
+        let margin = Expr::Call(Func::Min, vec![margin, geometric_margin]);
         // 表示範囲の調べた点で、描かない点を数える。1 点も無ければ印を付けない（式も絵も今のまま。|項| の分の計算も増やさない）
         let Ok(prog) = crate::eval::Program::compile_with(&margin, names, params) else {
             return sum;
@@ -8059,8 +8095,8 @@ impl<'a> Expander<'a> {
             _ => None,
         };
         add_note(&match place {
-            Some(p) => format!("{p} は {var} = {last} まで項が小さくならないので、収束しない所として描きません（表示範囲の {m} 点のうち {count} 点）"),
-            None => format!("{var} = {last} まで項が小さくならない所は、収束しない所として描きません（表示範囲の {m} 点のうち {count} 点）"),
+            Some(p) => format!("{p} は {var} = {last} まで項が十分に小さくならないので、収束しない・収束が遅い所として描きません（表示範囲の {m} 点のうち {count} 点）"),
+            None => format!("{var} = {last} まで項が十分に小さくならない所は、収束しない・収束が遅い所として描きません（表示範囲の {m} 点のうち {count} 点）"),
         });
         Expr::Call(Func::Guard, vec![sum, margin])
     }
@@ -8407,7 +8443,8 @@ fn bound_of(u: &Expr, b: Expr, upper: bool, v: &str, lows: &mut Vec<Expr>, highs
 /// 1. そのまま足す（項が和の 10⁻¹⁷ 倍より小さくなれば終わり。13 万項まで）
 /// 2. 交代級数（項の符号が交互で、絶対値が減っていく）: Cohen・Villegas・Zagier の加速（項 n 個で誤差 5.8⁻ⁿ ほど）。n = 30 と 40 で比べる
 /// 3. オイラー・マクローリンの和公式: Σ_{k=a}^{N−1} f(k) + ∫_N^∞ f(x) dx + f(N)/2 − f′(N)/12（f は整数でない x でも実数になること）。
-///    N を 2 通りに変えて比べる。∫ が収束しなければ発散
+///    N を 2 通りに変えて比べる。∫ が収束しなければ発散。ちょうど 0 の項が周期でくり返すなら、和公式の代わりに、周期の項ずつまとめた和の
+///    部分和の外挿（[`zero_period`]）
 ///
 /// どれも合わなければ、発散するか収束が遅すぎるとして誤りにする
 fn sum_to_infinity(f: &crate::eval::Program, a: i64) -> Result<f64, String> {
@@ -8449,6 +8486,8 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
         let (mut s, mut comp) = (0.0f64, 0.0f64);
         let mut small = 0;
         let mut k = a;
+        // 最後の 0 でない項の添字（a からの数）
+        let mut nonzero: Option<i64> = None;
         // 1. の最後の項（quick のときだけ。実数にならなければ止めない）
         let last = if quick { eval(&[(a + 131_071) as f64])[0] } else { f64::NAN };
         while k - a < 131_072 {
@@ -8456,10 +8495,21 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
                 break;
             }
             let ts = terms(k, 1024);
-            for t in ts {
+            for (j, t) in ts.into_iter().enumerate() {
                 if !t.is_finite() {
+                    // 初めから 256 項以上ちょうど 0 が続いた後に値にならない項は、0 × あふれ（0·2^k の k ≥ 1024・0·e^k の k ≥ 710）とみなして和は 0
+                    // （厳密値の道の答えと同じ）
+                    if nonzero.is_none() && k - a + j as i64 >= 256 {
+                        return Ok(0.0);
+                    }
                     return Err("Σ の項が実数の値になりません".into());
                 }
+                // ちょうど 0 の項は「小さい」に数えない（数えると、0 の項が 8 つ続いた所で足すのをやめる。floor(k/9)/2^k。#324）。
+                // 続きの数も 0 に戻さない（(1 + (−1)^k)/2^k の奇数の項）
+                if t == 0.0 {
+                    continue;
+                }
+                nonzero = Some(k - a + j as i64);
                 let n = s + t;
                 comp += if s.abs() >= t.abs() { (s - n) + t } else { (t - n) + s };
                 s = n;
@@ -8470,12 +8520,26 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
             }
             k += 1024;
         }
+        // 13 万項を足し終え、後ろの ¾ の項が全部ちょうど 0（項が有限個の和: Σ 0・Σ C(5, k)）なら、その和。
+        // 和公式に任せると、整数でない k の項（C(5, k + ½) ≠ 0）の ∫ が入る
+        if k - a >= 131_072 && nonzero.is_none_or(|j| j < 32_768) {
+            return Ok(s + comp);
+        }
     }
     // 2. 交代級数
     let alternating = first.windows(2).all(|w| w[0] * w[1] < 0.0) && first.windows(2).skip(8).all(|w| w[1].abs() <= w[0].abs() * (1.0 + 1e-12));
     // 発散する交代級数（1 − 1 + 1 − …）にも「自然な和」を返してしまうので、遠くの項が十分小さいことを先に確かめる
     let far = eval(&[(a + 10_000) as f64])[0];
-    if alternating && far.is_finite() && far.abs() < 0.05 * first[0].abs() {
+    // 項の大きさが 0 でない値 c に近づく交代級数（(−1)^k (1/100 + 1/√k)）も、遠くの項が初めの項の 0.05 倍より小さくなる。CVZ は c の分を
+    // アーベル和 ±c/2 として足すので、値を出してしまう（#326）。項の大きさの行き先 c を外挿で確かめる（`hiprec::cvz_sum` と同じ守り）
+    let tends_to_zero = alternating && {
+        match alternating_limit(eval, a, first[0].abs()) {
+            TermLimit::Zero => true,
+            TermLimit::NotZero => return Err("Σ の項が 0 に近づかないので発散します".into()),
+            TermLimit::Unknown => false,
+        }
+    };
+    if tends_to_zero && far.is_finite() && far.abs() < 0.05 * first[0].abs() {
         let cvz = |n: usize| {
             let ak: Vec<f64> = first.iter().take(n).map(|t| t.abs()).collect();
             let mut d = (3.0 + 8f64.sqrt()).powi(n as i32);
@@ -8493,6 +8557,15 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
         if close(s30, s40) {
             return Ok(s40);
         }
+    }
+    // ちょうど 0 の項が周期 p でくり返す（floor の式で 9 項に 1 つだけ 0 でない）なら、p 項ずつまとめた和の部分和の外挿（#324）。
+    // 和公式は使わない（整数でない k の項が、整数の項の並びとつながらない）
+    if let Some(p) = zero_period(&terms(a, 1024)) {
+        let grouped = |js: &[f64]| -> Vec<f64> {
+            let ks: Vec<f64> = js.iter().flat_map(|&j| (0..p).map(move |i| (a + (p * j as usize + i) as i64) as f64)).collect();
+            eval(&ks).chunks(p).map(|c| c.iter().sum()).collect()
+        };
+        return crate::product::log_sum_extrapolated(&grouped, 0).ok_or_else(|| "Σ が収束しないようです（発散する・収束がとても遅い）".into());
     }
     // 3. オイラー・マクローリン（f′ と f‴ の補正まで。f‴ は中心差分）
     let half = eval(&[a as f64 + 0.5]);
@@ -8525,6 +8598,52 @@ fn sum_to_infinity_from(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, quick: bool) 
         }
     }
     Err("Σ が収束しないようです（発散する・収束がとても遅い）".into())
+}
+
+/// ちょうど 0 の項の並びの周期 p（2〜64）。初めの項 `ts` の 64 番目から先で、0 の項の位置が周期 p でくり返し、
+/// 周期の中に 0 の項と 0 でない項の両方があるもの（[`sum_to_infinity_from`]。#324）
+fn zero_period(ts: &[f64]) -> Option<usize> {
+    let z: Vec<bool> = ts.iter().skip(64).map(|t| *t == 0.0).collect();
+    (2..=64).find(|&p| z.len() >= 4 * p && z.windows(p + 1).all(|w| w[0] == w[p]) && z[..p].iter().any(|&b| b) && z[..p].iter().any(|&b| !b))
+}
+
+/// 交代級数の項の大きさの行き先（[`alternating_limit`]）
+enum TermLimit {
+    /// 0 に近づく
+    Zero,
+    /// 0 でない値に近づく（発散する）
+    NotZero,
+    /// 決められない（1/ln k のようにとても遅く近づく・遠くの項が計算できない）
+    Unknown,
+}
+
+/// 交代級数 $\sum (-1)^k a_k$ の項の大きさ $\lvert a_k\rvert$ の行き先（#326）。$k - a = 10^4, 10^5, …, 10^{10}$ の $\lvert a_k\rvert$ の、
+/// 計算できた最後の 3 つ $v_1, v_2, v_3$ に Aitken の外挿 $c = \frac{v_1 v_3 - v_2^2}{v_1 + v_3 - 2v_2}$ をかける
+/// （$c + b k^{-p}$ の形なら、10 倍ずつの点で $c$ がちょうど出る）。$\lvert c\rvert$ が項の大きさの最大の $10^{-6}$ 倍以下なら 0 に近づく。
+/// $c$ が 0 から離れていて、$v_3$ がもう $c$ の 1% 以内なら 0 でない値に近づく
+fn alternating_limit(eval: &dyn Fn(&[f64]) -> Vec<f64>, a: i64, first: f64) -> TermLimit {
+    let ks: Vec<f64> = (4..=10).map(|p| a as f64 + 10f64.powi(p)).collect();
+    let v: Vec<f64> = eval(&ks).into_iter().map(f64::abs).take_while(|t| t.is_finite()).collect();
+    if v.len() < 3 {
+        return TermLimit::Unknown;
+    }
+    let big = v.iter().fold(first, |m, &t| m.max(t));
+    let [v1, v2, v3] = [v[v.len() - 3], v[v.len() - 2], v[v.len() - 1]];
+    if v3 <= 1e-12 * big {
+        return TermLimit::Zero;
+    }
+    let d = v1 + v3 - 2.0 * v2;
+    let c = if d == 0.0 { v3 } else { (v1 * v3 - v2 * v2) / d };
+    if !c.is_finite() {
+        return TermLimit::Unknown;
+    }
+    if c.abs() <= 1e-6 * big {
+        TermLimit::Zero
+    } else if (v3 - c).abs() <= 0.01 * c.abs() {
+        TermLimit::NotZero
+    } else {
+        TermLimit::Unknown
+    }
 }
 
 /// 値が定数になる積分 1 つで、中身を計算してよい回数の上限（3 重積分でも 0.5 秒ほどで終わる数）

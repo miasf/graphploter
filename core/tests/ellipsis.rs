@@ -979,7 +979,8 @@ fn values_in_x(src: &str, xs: &[f64]) -> Vec<f64> {
     out.iter().map(|v| v.re).collect()
 }
 
-/// D18: Σ の ∞（… で書いたものも）で、打ち切った所の項がまだ小さくない点を描かない。1 + x + x² + ⋯ は |x| ≥ 1 を描かない
+/// D18: Σ の ∞（… で書いたものも）で、打ち切った所の項がまだ小さくない点を描かない。1 + x + x² + ⋯ は |x| ≥ 1 を描かない。
+/// 等比で減る点で、打ち切った後の残りの見積もり（|項| の和）が和の 10⁻⁶ 倍を超える所（|x| が 1 のすぐ内側）も描かない（#293）
 #[test]
 fn el8_divergent_points_of_power_series() {
     let sigma = "y=@sum(k,0,∞) x^(k)";
@@ -1009,7 +1010,7 @@ fn el8_divergent_points_of_power_series() {
     );
     // 説明に描かない範囲と点の数
     let kind = run(sigma, "", &[]).unwrap().kind().to_string();
-    assert!(kind.contains("x ≤ −0.9993, 0.9993 ≤ x は k = 399 まで項が小さくならないので、収束しない所として描きません（表示範囲の 257 点のうち 171 点）"), "{kind}");
+    assert!(kind.contains("x ≤ −0.9569, 0.9661 ≤ x は k = 399 まで項が十分に小さくならないので、収束しない・収束が遅い所として描きません（表示範囲の 257 点のうち 174 点）"), "{kind}");
 }
 
 /// D18 の「収束する例の絵は変わらない」: 項が小さくなって打ち切った和（ワイエルシュトラウス関数）は印を付けない。
@@ -1380,7 +1381,6 @@ fn el15_oscillating_complex_product() {
 /// 座標の入る ∞ の和で、項が小さくなっているが 400 項では足りない点（|x| が 1 のすぐ内側）は、誤った値を描かない（描かないか、正しい値）。
 /// EL8 の作業者が見つけた: x = −0.999 で 400 項の部分和 0.165（正しくは 1/(1 − x) = 0.50025…）を描き、x = −1 の手前に縦の線が出る
 #[test]
-#[ignore = "#293: 1 のすぐ内側で 400 項の部分和を値として描く"]
 fn el8_slow_points_near_radius_are_not_wrong() {
     let xs = [-0.999, -0.9985, 0.999];
     let vs = values_in_x("@sum(k,0,∞) x^(k)", &xs);
@@ -1414,7 +1414,6 @@ fn el16_q_pochhammer() {
 /// 見つけた不具合（EL16 のサンプルの確認中）: 項が 1 − a x^k（a ≠ 1。1 ± x^k の形でない）の座標を含む ∞ の積は、格子 401 点のうち
 /// 242〜378 点が「値が実数にならない」と数えられて描かれない（1 点ずつ値を取ると、x = 0.3・−0.3・0.7 で実数の値が出る。1 − 0.5^{k+1} x の形は問題なし）
 #[test]
-#[ignore = "#294: 1 − a x^k の積が点ごとの道で実数にならないと数えられる"]
 fn el16_bug_product_not_real_points() {
     let src = "@prod(k,0,∞) (1-0.5*x^k)";
     let ts = grid(-3.0, 3.0);
@@ -1433,7 +1432,6 @@ fn el4_iterated_sine_converges_everywhere() {
 
 /// 座標の入る ∞ の和で、初めの項が 4 つ以上ちょうど 0（C(k, 4) の k = 0..3）でも、そこで収束したとしない
 #[test]
-#[ignore = "#325: 座標の入る Σ の ∞ が、0 の項が 4 つ続くと収束したとする"]
 fn leading_zero_terms_do_not_stop_the_truncated_sum() {
     let xs = [0.1, 0.5, -0.5];
     let vs = values_in_x("@sum(k,0,∞) nCr(k,4) x^k", &xs);

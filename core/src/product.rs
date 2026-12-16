@@ -234,9 +234,10 @@ fn ln_one_plus_complex(h: C64) -> C64 {
 }
 
 impl Term<'_> {
-    /// 命令列の値（実数にならなければ NaN）
+    /// 命令列の値（実数にならなければ NaN）。実数の掛け算があふれた値（命令列は複素数で掛けるので、$0.5 \cdot \infty$ は虚部が
+    /// $0 \cdot \infty$ の NaN になる）は ±∞ にする（$\prod(1 - 0.5x^k)$ の $\lvert x\rvert > 1$ を「値が実数にならない」と数えていた。#294）
     fn raw(&self, p: &Program, xs: &[f64]) -> Vec<f64> {
-        complex_at(p, self.at, xs).into_iter().map(crate::eval::as_real).collect()
+        complex_at(p, self.at, xs).into_iter().map(|z| if z.re.is_infinite() && z.im.is_nan() { z.re } else { crate::eval::as_real(z) }).collect()
     }
 
     /// 命令列の複素数の値
@@ -376,10 +377,12 @@ fn sign_period(ls: &[f64]) -> Option<usize> {
 }
 
 /// `Π_{k=a}^{∞} f(k)`（文書 8 の LM5。文書 19 の EL10 で直した）:
-/// 1. 初めの 4096 項に 0 になる項があれば 0。実数にならない項があれば誤り。負の項の数を数える（項は最後には 1 に近いので、負の項は初めの方だけ）
+/// 1. 初めの 4096 項に 0 になる項があれば 0。実数にならない項があれば誤り（遠くの項が全部 1 から離れていれば、項が 1 に近づかない。#296）。
+///    負の項の数を数える（項は最後には 1 に近いので、負の項は初めの方だけ）
 /// 2. 項が 1 に近づかなければ誤り（遠くの 2 点 k = a + 2¹⁴・a + 2²⁰ の項と 1 の離れが 10⁻³ より大きく、ほとんど減っていない）。
 ///    遠くの点は偶数と奇数の両方を見る（#283）。遠くの項が計算できない・項が f64 で 1 そのものになった・項の対数の式が無いときは、
-///    項の極限を厳密値の道で求め（`limit_is_one`）、1 でなければ誤り（$(1+2^{-k})^{2^k} \to e$。#284）
+///    項の極限を厳密値の道で求め（`limit_is_one`）、1 でなければ誤り（$(1+2^{-k})^{2^k} \to e$。#284）。求まらず、遠くの項が計算できず、
+///    遠くの項の値が全部 1 から離れていれば誤り（#296）
 /// 3. Σ ln|項| を求め、積は ±e^和（符号は負の項の数）。ln|項| は [`Term::logs`]。
 ///    初めの 64 項はそのまま足し、残りは、式で作った対数なら [`crate::expand::sum_to_infinity_with`]（部品の和は、決まらなければ部分和の外挿も）、
 ///    項から作った対数なら先に部分和の外挿（[`log_sum_extrapolated`]）。項から作ると、和公式の ∫_N^∞ ln(項) は大きな x で項が 1 に丸まって定まらない（cos(1/k)）。
@@ -403,7 +406,8 @@ pub(crate) fn product_to_infinity(term: &Term, a: i64, var: &str, limit_is_one: 
     'scan: for from in (a..a + 4096).step_by(256) {
         for (j, t) in term.values(&(0..256).map(|j| (from + j) as f64).collect::<Vec<_>>()).into_iter().enumerate() {
             if !t.is_finite() {
-                return ProdOutcome::NotReal;
+                // 遠くの項が全部 1 から離れていれば、項が 1 に近づかない（$\prod(1 + 2^k)$ は k = 1024 で項があふれる。#296）
+                return if far_from_one(term, a) { ProdOutcome::NotToOne } else { ProdOutcome::NotReal };
             }
             if t == 0.0 && zero.is_none() && !underflow {
                 if previous != 0.0 && previous.abs() < 1e-200 {
@@ -456,6 +460,9 @@ pub(crate) fn product_to_infinity(term: &Term, a: i64, var: &str, limit_is_one: 
         match limit_is_one() {
             Some(false) => return ProdOutcome::NotToOne,
             Some(true) => {}
+            // 項の極限が求まらず、遠くの項が全部 0・±∞（あふれも含む）か 1 から離れていれば、項が 1 に近づかない
+            // （$\prod\frac{1}{1 - (-1.2)^k}$ は遠くの項の対数が ∞ で計算できず、項は 0 に近づく。#296）
+            None if !computable && far_from_one(term, a) => return ProdOutcome::NotToOne,
             None => limit_unknown = true,
         }
     }
@@ -668,26 +675,17 @@ impl PointProduct {
         }
     }
 
-    /// 座標の値 `at` の点の積。初めの項に値にならない項があっても、遠くの項が全部 1 から離れていれば（[`PointProduct::far_away`]）、
-    /// 項が 1 に近づかない点にする（$\prod(1 + x^k)$ の $\lvert x\rvert > 1$ は $x^k$ があふれて ∞ になるが、本当の理由は項が ∞ に向かうこと）
+    /// 座標の値 `at` の点の積。初めの項に値にならない項があっても、遠くの項が全部 1 から離れていれば（[`far_from_one`]。[`product_to_infinity`] の 1）、
+    /// 項が 1 に近づかない点になる（$\prod(1 + x^k)$ の $\lvert x\rvert > 1$ は $x^k$ があふれて ∞ になるが、本当の理由は項が ∞ に向かうこと）
     pub(crate) fn outcome(&self, at: &[f64]) -> ProdOutcome {
         let term = Term { value: &self.value, log: self.log.clone(), at };
         let mut limit_is_one = || self.limit_is_one(&term);
-        match product_to_infinity(&term, self.a, &self.index, &mut limit_is_one) {
-            ProdOutcome::NotReal if self.far_away(&term) => ProdOutcome::NotToOne,
-            o => o,
-        }
-    }
-
-    /// 遠くの 6 点（$k = a + 2^{14}, a + 2^{17}, a + 2^{20}$ とその次）の項が全部 1 から離れている（0・±∞・$\lvert\ln\lvert t\rvert\rvert > 1$）か
-    fn far_away(&self, term: &Term) -> bool {
-        term.values(&self.far()).iter().all(|&t| t == 0.0 || t.is_infinite() || t.abs().ln().abs() > 1.0)
+        product_to_infinity(&term, self.a, &self.index, &mut limit_is_one)
     }
 
     /// 遠くの 6 点の添字
     fn far(&self) -> Vec<f64> {
-        let a = self.a as f64;
-        [14, 17, 20].iter().flat_map(|&p| [a + f64::from(1 << p), a + f64::from(1 << p) + 1.0]).collect()
+        far_indices(self.a)
     }
 
     /// その点の項の $k \to \infty$ の極限が 1 か（[`product_to_infinity`] が、遠くの項が計算できない・項が f64 で 1 そのものになった・
@@ -705,13 +703,25 @@ impl PointProduct {
         if !matches!(term.log, Log::Direct) && term.logs(&far).iter().all(|l| l.is_finite() && l.abs() < 1e-3) {
             return Some(true);
         }
-        if self.far_away(term) {
+        if far_from_one(term, self.a) {
             return Some(false);
         }
         let at = term.at;
         let e = self.term.substitute(&|v: &str| self.coords.iter().position(|c| c == v).map(|i| Expr::Num(at[i])));
         crate::exact::infinite_prod::term_limit_is_one(&e, &self.index, &self.params)
     }
+}
+
+/// 遠くの 6 点の添字（$k = a + 2^{14}, a + 2^{17}, a + 2^{20}$ とその次）
+fn far_indices(a: i64) -> Vec<f64> {
+    let a = a as f64;
+    [14, 17, 20].iter().flat_map(|&p| [a + f64::from(1 << p), a + f64::from(1 << p) + 1.0]).collect()
+}
+
+/// 遠くの 6 点（[`far_indices`]）の項が全部 1 から離れている（0・±∞・$\lvert\ln\lvert t\rvert\rvert > 1$）か。
+/// 項の値は符号が交互でも大きさで見る（$\frac{1}{1 - (-1.2)^k}$。#296）。実数にならない項（NaN）があれば false
+fn far_from_one(term: &Term, a: i64) -> bool {
+    term.values(&far_indices(a)).iter().all(|&t| t == 0.0 || t.is_infinite() || t.abs().ln().abs() > 1.0)
 }
 
 /// 遠くの項が 1 に近づかないか（[`product_to_infinity`] の 2 の数値の判定だけ。積のパネルの理由に使う。文書 19 の EL15。
