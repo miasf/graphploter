@@ -445,8 +445,10 @@ impl Defs {
                 break;
             }
         }
+        // 関数の定義の中身は、集合で書いた写像の名前も呼べる名前として読む（`h(x) = f(x) + 1`。行に直接書いた f(f(1)) と同じ。#290）
+        let callable: Vec<String> = names.iter().cloned().chain(map.iter().filter(|(n, d)| matches!(d, Def::Set(_)) && !names.contains(n)).map(|(n, _)| n.clone())).collect();
         for (k, name, args) in heads {
-            let Ok(chains) = parse_system_with(lines[k], &names) else { continue };
+            let Ok(chains) = parse_system_with(lines[k], &callable) else { continue };
             let [chain] = chains.as_slice() else { continue };
             if chain.rels != [Rel::Eq] {
                 continue;
