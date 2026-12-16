@@ -4903,7 +4903,7 @@ impl<'a> Expander<'a> {
                 }
             }
             let moving = crate::breakpoints::Moving::new(&g, &names, self.params);
-            nested_integral(&bounds, &f, &moving, 0, [0.0; 3], &budget, limit_sample)
+            nested_integral(&bounds, &f, &moving, 0, [0.0; 3], &budget, limit_sample, false)
         };
         if limit_sample && (budget.exhausted() || budget.rough.get() || budget.unresolved.get() || !v.is_finite()) {
             return Some(Ok((real(f64::NAN), true, infinite)));
@@ -4917,6 +4917,15 @@ impl<'a> Expander<'a> {
         }
         if budget.slowdecay.get() {
             return Some(Err("振動の小さくなり方が遅すぎて、積分が収束するかを確かめられません。収束する場合もありますが、数値では確かめられないので値を出しません".into()));
+        }
+        // 累次積分が上限に届いた・誤差が目標に届かずに値にならなかったときは、今までの点の和の道に戻さない
+        // （戻すと、誤りの印なしに外れた値になる。∫₋₁¹∫₋₁¹ |x² − y²|^(−1/3) dx dy が 7.392。#360）
+        let nested = levels.len() > 1 && !limit_sample;
+        if nested && budget.exhausted() {
+            return Some(Err("計算の回数の上限に届いたので、累次積分の値を確かめられません（中身が発散しうる所・折れる所が多い、内側の積分の値が尖るなど）".into()));
+        }
+        if nested && !v.is_finite() && !infinite && budget.rough.get() {
+            return Some(Err("累次積分の誤差の見積もりが目標に届かず、値を確かめられません（中身が発散しうる所の近くなど）".into()));
         }
         if budget.exhausted() {
             return None;
@@ -9292,7 +9301,8 @@ fn trouble_message(var: &str, t: crate::quad::Trouble) -> String {
 
 ///
 /// いちばん内側の積分は、外側の変数の値ごとに、中身の式から分かる区間の中の特異点・境目（`moving`。外側の変数で動く。#356）で区間を分ける。
-/// 分ける点が無ければ今までどおり 1 区間（値のビットも今までと同じ）
+/// 分ける点が無ければ今までどおり 1 区間（値のビットも今までと同じ）。
+/// `strong` は、外側の積分を内側の分ける点の重なる所で分けた（#360）ときの内側: 端の置き換えを 2 回重ね、端のすぐ近くの分ける点も残す
 fn nested_integral(
     bounds: &[(Bound, Bound)],
     f: &crate::eval::Program,
@@ -9301,26 +9311,27 @@ fn nested_integral(
     p: [f64; 3],
     budget: &crate::quad::Budget,
     wide: bool,
+    strong: bool,
 ) -> f64 {
     use num_complex::Complex64 as C;
     let n = bounds.len();
-    let at = |b: &Bound| {
-        let prog = match b {
-            Bound::Inf(v) => return *v,
-            Bound::Prog(prog) => prog,
-        };
-        let cols: Vec<[f64; 1]> = (0..i).map(|k| [p[k]]).collect();
-        let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
-        let mut out = [C::new(0.0, 0.0)];
-        prog.eval_batch(&inputs, &mut out);
-        crate::eval::as_real(out[0])
-    };
+    let at = |b: &Bound| bound_at(b, &p[..i]);
     let (a, b) = (at(&bounds[i].0), at(&bounds[i].1));
     // 外側ほど目標を厳しくする（内側の積分の誤差は、外側の値の誤差として足される）
     let tol = crate::quad::Tol { rel: if n == 1 { 1e-10 } else if i == 0 { 1e-9 } else { 1e-11 }, panels: [[20_000, 0, 0], [400, 200, 0], [200, 100, 100]][n - 1][i], ends: true };
-    let integrate = if wide { crate::quad::integrate_wide } else { crate::quad::integrate };
+    let integrate = if wide {
+        crate::quad::integrate_wide
+    } else if strong {
+        crate::quad::integrate_ends2
+    } else {
+        crate::quad::integrate
+    };
     if i + 1 == n {
-        let cuts = if moving.is_empty() { Vec::new() } else { moving.find(&p[..i], a, b).points };
+        let cuts = if moving.is_empty() { Vec::new() } else { moving.find_with(&p[..i], a, b, strong).points };
+        let near_edge = |t: f64| {
+            let d = 4e-12 * (b - a).abs().max(t.abs());
+            (t - a).abs() <= d || (t - b).abs() <= d || cuts.iter().any(|c| (t - c).abs() <= d)
+        };
         let mut g = |ts: &[f64], out: &mut [f64]| {
             let cols: Vec<Vec<f64>> = (0..n).map(|k| if k == i { ts.to_vec() } else { vec![p[k]; ts.len()] }).collect();
             let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
@@ -9328,9 +9339,11 @@ fn nested_integral(
             f.eval_batch(&inputs, &mut vals);
             for ((o, v), t) in out.iter_mut().zip(&vals).zip(ts) {
                 *o = crate::eval::as_real(*v);
-                // 分けた点そのもの（端の置き換えの点が丸めで端に重なった）の ∞ は、幅 0 の点なので数えない
-                // （内側の積分が発散するかは、先に `inner_divergence` が外側の 2 か所で確かめている）
-                if !o.is_finite() && cuts.contains(t) {
+                // 分けた点・内側の端のすぐ近く（端の置き換えの点が丸めで端に重なった）の ∞ は、幅 0 の点なので数えない
+                // （内側の積分が発散するかは、先に `inner_divergence` が外側の 2 か所で確かめている）。分ける点は、端から
+                // 10⁻¹² ほどの所では除かれ、0 の近くでは 0 にそろえられる（`breakpoints::search`）ので、外側の変数が分ける点の
+                // 重なる所・分ける点が端から出ていく所のすぐ近くでは、特異点が端や分けた点から 10⁻¹² ほど離れた所に残る（#360）
+                if !o.is_finite() && near_edge(*t) {
                     *o = 0.0;
                 }
             }
@@ -9346,15 +9359,47 @@ fn nested_integral(
         let total: f64 = edges.windows(2).map(|w| integrate(&mut g, w[0], w[1], tol, budget)).sum();
         if a > b { -total } else { total }
     } else {
+        // 2 重の積分の外側は、内側の分ける点が重なる・内側の端から出ていく所で分ける（#360）。内側の積分の値はそこで尖る・折れる
+        // （∫₋₁¹∫₋₁¹ |x² − y²|^(−1/3) dx dy の y = 0 で |y|^(1/3) の形）。分けたときは、外側も内側も端の置き換えを 2 回重ねる
+        // （[`crate::quad::integrate_ends2`]。1 回では尖りと端の特異点の近くで区間の数・計算の回数の上限に届く）。
+        // 3 重の積分の真ん中の段は、外側の変数の値ごとに探すことになり重いので、今までどおり分けない。分ける所が無ければ今までと同じ
+        let cuts = if n == 2 && !wide && !moving.is_empty() {
+            let ends = |t: f64| (bound_at(&bounds[1].0, &[t]), bound_at(&bounds[1].1, &[t]));
+            moving.merges(&[], &ends, a, b)
+        } else {
+            Vec::new()
+        };
+        let split = !cuts.is_empty();
         let mut g = |ts: &[f64], out: &mut [f64]| {
             for (o, &t) in out.iter_mut().zip(ts) {
                 let mut q = p;
                 q[i] = t;
-                *o = nested_integral(bounds, f, moving, i + 1, q, budget, wide);
+                *o = nested_integral(bounds, f, moving, i + 1, q, budget, wide, strong || split);
             }
         };
-        integrate(&mut g, a, b, tol, budget)
+        if !split {
+            return integrate(&mut g, a, b, tol, budget);
+        }
+        let (lo, hi) = (a.min(b), a.max(b));
+        let mut edges = vec![lo];
+        edges.extend(&cuts);
+        edges.push(hi);
+        let total: f64 = edges.windows(2).map(|w| crate::quad::integrate_ends2(&mut g, w[0], w[1], tol, budget)).sum();
+        if a > b { -total } else { total }
     }
+}
+
+/// 累次積分の端 `b` の値（外側の積分の変数の値 `p`）
+fn bound_at(b: &Bound, p: &[f64]) -> f64 {
+    let prog = match b {
+        Bound::Inf(v) => return *v,
+        Bound::Prog(prog) => prog,
+    };
+    let cols: Vec<[f64; 1]> = p.iter().map(|&v| [v]).collect();
+    let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+    let mut out = [num_complex::Complex64::new(0.0, 0.0)];
+    prog.eval_batch(&inputs, &mut out);
+    crate::eval::as_real(out[0])
 }
 
 pub fn gauss_legendre(n: usize) -> (Vec<f64>, Vec<f64>) {

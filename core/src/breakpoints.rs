@@ -170,7 +170,7 @@ pub fn find(f: &Expr, var: &str, params: &Params, a: f64, b: f64) -> Found {
     let mut parts = Vec::new();
     collect(f, var, &mut parts);
     let progs: Vec<(Program, Kind)> = parts.iter().filter_map(|(g, kind)| Program::compile_with(g, &[var], params).ok().map(|p| (p, *kind))).collect();
-    search(&progs, a, b, SAMPLES, &|p: &Program, xs: &[f64]| xs.iter().map(|&t| value(p, t)).collect(), &value)
+    search(&progs, a, b, SAMPLES, &|p: &Program, xs: &[f64]| xs.iter().map(|&t| value(p, t)).collect(), &value, false)
 }
 
 /// 累次積分のいちばん内側の積分の、外側の変数で動く区間を分ける点（#356。$\int_0^1\int_0^1 |x - y|^{-1/2}\,dx\,dy$ の $x = y$）。
@@ -200,6 +200,12 @@ impl Moving {
 
     /// 外側の変数が `outer` のときの、区間 [a, b] の中の分ける点
     pub fn find(&self, outer: &[f64], a: f64, b: f64) -> Found {
+        self.find_with(outer, a, b, false)
+    }
+
+    /// [`Moving::find`]。`fine` なら、内側の端・0 のすぐ近く（区間の幅の 10⁻¹² より近く）の点も、丸めで区別できる限り残す
+    /// （外側の変数が分ける点の重なる所・分ける点が端から出ていく所のすぐ近くでは、特異点が端から 10⁻¹³ の所にあることがある。#360）
+    pub fn find_with(&self, outer: &[f64], a: f64, b: f64, fine: bool) -> Found {
         let n = self.outer;
         let batch = |p: &Program, ts: &[f64]| -> Vec<f64> {
             let cols: Vec<Vec<f64>> = (0..=n).map(|k| if k == n { ts.to_vec() } else { vec![outer[k]; ts.len()] }).collect();
@@ -209,7 +215,133 @@ impl Moving {
             vals.into_iter().map(as_real).collect()
         };
         let one = |p: &Program, t: f64| batch(p, &[t])[0];
-        search(&self.parts, a, b, MOVING_SAMPLES, &batch, &one)
+        search(&self.parts, a, b, MOVING_SAMPLES, &batch, &one, fine)
+    }
+
+    /// 外側の変数（いちばん内側のすぐ外。それより外の変数は `fixed` に決めた値）が [lo, hi] を動くとき、
+    /// 内側の分ける点の並びが変わる所（#360）: 分ける点どうし・分ける点と内側の端 `ends(t)` が重なる所と、分ける点の数が変わる所。
+    /// $\int_{-1}^1\int_{-1}^1 |x^2 - y^2|^{-1/3}\,dx\,dy$ の $x = \pm y$ は $y = 0$ で重なり、内側の積分の値（外側の中身）は
+    /// そこで $|y|^{1/3}$ の形に尖る。外側の積分をそこで分けると、尖りが外側の小区間の端に来て、端の扱いで計算できる。
+    /// 外側の区間・内側の端が数で決まらない（∞）ときは探さない（空）
+    pub fn merges(&self, fixed: &[f64], ends: &dyn Fn(f64) -> (f64, f64), lo: f64, hi: f64) -> Vec<f64> {
+        let (lo, hi) = (lo.min(hi), lo.max(hi));
+        if self.parts.is_empty() || fixed.len() + 1 != self.outer || !(lo < hi) || !lo.is_finite() || !hi.is_finite() {
+            return Vec::new();
+        }
+        // 外側の変数が t のときの (分ける点の数, 隣り合う点（内側の端を含む）の間のいちばん狭い幅 ÷ 内側の区間の幅)
+        let shape = |t: f64| -> Option<(usize, f64)> {
+            let (a, b) = ends(t);
+            if !(a.is_finite() && b.is_finite()) || a == b {
+                return None;
+            }
+            let mut outer = fixed.to_vec();
+            outer.push(t);
+            let (a, b) = (a.min(b), a.max(b));
+            let points = self.find(&outer, a, b).points;
+            let mut all = vec![a];
+            all.extend(&points);
+            all.push(b);
+            let gap = all.windows(2).map(|w| w[1] - w[0]).fold(f64::INFINITY, f64::min);
+            Some((points.len(), gap / (b - a)))
+        };
+        let n = MOVING_SAMPLES;
+        let ts: Vec<f64> = (0..=n).map(|k| lo + (hi - lo) * k as f64 / n as f64).collect();
+        let shapes: Vec<Option<(usize, f64)>> = ts.iter().map(|&t| shape(t)).collect();
+        let mut out = Vec::new();
+        for k in 0..n {
+            // 分ける点の数が変わる所を二分法で詰める（y = 0 の標本では ±y が 1 点になる・点が内側の端から出ていく）
+            let (Some((c0, _)), Some((c1, _))) = (shapes[k], shapes[k + 1]) else { continue };
+            if c0 != c1 {
+                let (mut l, mut r) = (ts[k], ts[k + 1]);
+                for _ in 0..80 {
+                    let m = 0.5 * (l + r);
+                    if m == l || m == r {
+                        break;
+                    }
+                    if shape(m).is_some_and(|(c, _)| c == c0) { l = m } else { r = m }
+                }
+                out.push(0.5 * (l + r));
+            }
+        }
+        for k in 1..n {
+            // 幅がはっきり小さくなっていく所（標本の間で重なる）: 黄金分割で幅のいちばん狭い所を詰め、0 に近ければ重なる所
+            let (Some((_, g0)), Some((_, g1)), Some((_, g2))) = (shapes[k - 1], shapes[k], shapes[k + 1]) else { continue };
+            if !(g1 < g0 && g1 < g2 && g1 <= 0.9 * g0.max(g2)) {
+                continue;
+            }
+            let (mut l, mut r) = (ts[k - 1], ts[k + 1]);
+            let (mut best, mut best_gap) = (ts[k], g1);
+            let gap = |t: f64| shape(t).map_or(f64::INFINITY, |s| s.1);
+            let phi = 0.618_033_988_749_895;
+            for _ in 0..160 {
+                let (m1, m2) = (r - phi * (r - l), l + phi * (r - l));
+                let (h1, h2) = (gap(m1), gap(m2));
+                for (m, h) in [(m1, h1), (m2, h2)] {
+                    if h < best_gap {
+                        (best, best_gap) = (m, h);
+                    }
+                }
+                if h1 <= h2 { r = m2 } else { l = m1 }
+                if r - l <= 1e-15 * (hi - lo).max(l.abs()) {
+                    break;
+                }
+            }
+            if best_gap <= 1e-9 {
+                out.push(best);
+            }
+        }
+        // 分ける点が内側の端から出ていく所は、内側の端から 10⁻¹² ほどの所で点が除かれるので、上の探し方ではその分ずれる。
+        // もとになる式を内側の端で計算した値 g(a(t), t)（の符号・整数の部分）が近くで変わるなら、その変わり目を二分法で詰める
+        let near = 1e-6 * (hi - lo);
+        for x in out.iter_mut() {
+            let (l0, r0) = ((*x - near).max(lo), (*x + near).min(hi));
+            'refine: for (p, kind) in &self.parts {
+                for side in [0, 1] {
+                    let h = |t: f64| -> f64 {
+                        let (a, b) = ends(t);
+                        let e = if side == 0 { a.min(b) } else { a.max(b) };
+                        let mut cols: Vec<Vec<f64>> = fixed.iter().map(|&v| vec![v]).collect();
+                        cols.push(vec![t]);
+                        cols.push(vec![e]);
+                        let inputs: Vec<&[f64]> = cols.iter().map(|c| c.as_slice()).collect();
+                        let mut out = [C::new(0.0, 0.0)];
+                        p.eval_batch(&inputs, &mut out);
+                        let v = as_real(out[0]);
+                        if *kind == Kind::Integer { v.floor() } else { v.signum() }
+                    };
+                    let (hl, hr) = (h(l0), h(r0));
+                    if !(hl.is_finite() && hr.is_finite()) || hl == hr {
+                        continue;
+                    }
+                    let (mut l, mut r) = (l0, r0);
+                    for _ in 0..80 {
+                        let m = 0.5 * (l + r);
+                        if m == l || m == r {
+                            break;
+                        }
+                        if h(m) == hl { l = m } else { r = m }
+                    }
+                    *x = 0.5 * (l + r);
+                    break 'refine;
+                }
+            }
+        }
+        // 外側の区間の端と、ほぼ同じ所の点を除く（区間の幅に比べてとても小さい点は 0 にそろえる）。内側の分ける点は、
+        // 内側の端から 10⁻¹² ほどの所で除かれる（[`search`]）ので、端で重なる点は、黄金分割で端から少し離れた所に見えることがある
+        let width = hi - lo;
+        let tiny = |x: f64| 1e-9 * width.max(x.abs());
+        for x in out.iter_mut() {
+            if x.abs() <= 1e-9 * width {
+                *x = 0.0;
+            }
+        }
+        out.retain(|&x| x > lo + tiny(lo) && x < hi - tiny(hi));
+        out.sort_by(f64::total_cmp);
+        out.dedup_by(|x, y| (*x - *y).abs() <= tiny(*y));
+        if out.len() > MAX_POINTS {
+            out.clear();
+        }
+        out
     }
 }
 
@@ -221,6 +353,7 @@ fn search(
     n: usize,
     batch: &dyn Fn(&Program, &[f64]) -> Vec<f64>,
     one: &dyn Fn(&Program, f64) -> f64,
+    fine: bool,
 ) -> Found {
     let (a, b) = (a.min(b), a.max(b));
     let mut found = Found { points: Vec::new(), too_many_singular: false };
@@ -302,16 +435,26 @@ fn search(
         }
     }
     // 端と、ほぼ同じ所の点を除く。区間の幅に比べてとても小さい点は 0 にそろえる（二分法で −1e−17 のようになる）
-    let tiny = |x: f64| 1e-12 * width.max(x.abs());
+    // `fine` なら、端の数の ulp の 16 倍・二分法の詰め方（区間の幅の 2⁻⁸⁶ ほど）まで
+    let (near, zero) = if fine { (16.0 * f64::EPSILON, 1e-24) } else { (1e-12, 1e-12) };
+    let tiny = |x: f64| near * width.max(x.abs());
+    // `fine` のとき、x と y が区別できる（間が ulp の 16 倍より広い）か
+    let apart = |x: f64, y: f64| (x - y).abs() > near * x.abs().max(y.abs());
     let clean = |mut v: Vec<f64>| -> Vec<f64> {
         for x in v.iter_mut() {
-            if x.abs() <= 1e-12 * width {
+            if x.abs() <= zero * width {
                 *x = 0.0;
             }
         }
-        v.retain(|&x| x > a + tiny(a) && x < b - tiny(b));
-        v.sort_by(f64::total_cmp);
-        v.dedup_by(|x, y| (*x - *y).abs() <= tiny(*y));
+        if fine {
+            v.retain(|&x| x > a && x < b && apart(x, a) && apart(x, b));
+            v.sort_by(f64::total_cmp);
+            v.dedup_by(|x, y| !apart(*x, *y));
+        } else {
+            v.retain(|&x| x > a + tiny(a) && x < b - tiny(b));
+            v.sort_by(f64::total_cmp);
+            v.dedup_by(|x, y| (*x - *y).abs() <= tiny(*y));
+        }
         v
     };
     let singular = clean(singular);
