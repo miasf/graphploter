@@ -4918,8 +4918,22 @@ fn boundary_value(rhs: &[Program], exprs: &[Expr], states: &[String], labels: &[
     }
     let free = known.iter().position(|k| !k).ok_or_else(|| usage.clone())?;
     let target = given.iter().find(|g| g.1 == b).map(|g| (g.0, g.2[0])).ok_or_else(|| usage.clone())?;
-    // 線形: 右辺の、状態の各成分での偏導関数が状態を含まない
-    let linear = exprs.iter().all(|e| states.iter().all(|s| crate::diff::diff(e, s).is_ok_and(|d| !states.iter().any(|v| d.uses_var(v)))));
+    // 線形: 右辺の、状態の各成分での偏導関数が状態を含まない。段差の関数（sign・heaviside・floor など）の導関数は 0 と
+    // 書かれるので、その引数に状態が入っていれば線形でない（#310）
+    let jumps = |e: &Expr| {
+        let found = std::cell::Cell::new(false);
+        e.rewrite(&|x| {
+            use crate::functions::Func;
+            if let Expr::Call(Func::Floor | Func::Ceil | Func::Round | Func::Sign | Func::Heaviside | Func::Dirac | Func::Mod, args) = x {
+                if args.iter().any(|a| states.iter().any(|v| a.uses_var(v))) {
+                    found.set(true);
+                }
+            }
+            None
+        });
+        found.get()
+    };
+    let linear = exprs.iter().all(|e| !jumps(e) && states.iter().all(|s| crate::diff::diff(e, s).is_ok_and(|d| !states.iter().any(|v| d.uses_var(v)))));
     let problem = Problem { a, start: start.clone(), free, b, target, linear };
     let mut f = crate::ode_rhs(rhs);
     let shot = crate::bvp::shoot(&mut f, &problem);
@@ -4942,6 +4956,16 @@ fn boundary_value(rhs: &[Program], exprs: &[Expr], states: &[String], labels: &[
         } else {
             v
         };
+        // 小さい数（y″ = 100y、y(3) = 1 の y′(0) = 1.8715 × 10⁻¹²）は 0 と書かないように、指数で
+        if r != 0.0 && r.is_finite() && r.abs() < 1e-4 {
+            let e = r.abs().log10().floor() as i32;
+            let m = crate::critical::num_text((r / 10f64.powi(e) * 1e4).round() / 1e4);
+            let sup: String = e.to_string().chars().map(|c| match c {
+                '-' => '⁻',
+                d => ['⁰', '¹', '²', '³', '⁴', '⁵', '⁶', '⁷', '⁸', '⁹'][d.to_digit(10).unwrap_or(0) as usize],
+            }).collect();
+            return format!("{m} × 10{sup}");
+        }
         crate::critical::num_text(r)
     };
     let fa = format!("{}({})", pretty(free), point_text(a));
@@ -4952,7 +4976,13 @@ fn boundary_value(rhs: &[Program], exprs: &[Expr], states: &[String], labels: &[
         y[free] = s;
         y
     };
-    let kind = if linear { "線形で、" } else { "非線形。" };
+    // 線形として決めた値が条件に合わず、非線形と同じく探したとき（`bvp::shoot`）は、線形とも非線形とも書かない
+    let searched = matches!(shot, Shot::Found(_)) || matches!(shot, Shot::NotFound { range } if range > 0.0);
+    let kind = match (linear, searched) {
+        (true, false) => "線形で、",
+        (true, true) => "",
+        (false, _) => "非線形。",
+    };
     Ok(match shot {
         Shot::Unique(s) => (vec![with(s)], a, format!("（{kind}解は 1 つ。撃ち込み法: {fa} = {} にすると {goal} に合う）", num(s))),
         Shot::Infinite => {

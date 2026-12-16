@@ -718,19 +718,41 @@ fn numeric_transform(f: &Expr, var: &str, params: &crate::eval::Params, s0: f64,
     (!bad && !budget.rough.get() && v.is_finite()).then_some(v)
 }
 
+/// f の大きさ: t = 0.05〜10 の 200 点での |f(t)| の最大（1 まで）。測れなければ（0・有限でない値だけ）None
+fn size_of(f: &Expr, var: &str, params: &crate::eval::Params) -> Option<f64> {
+    let mut p = params.clone();
+    p.remove(var);
+    let expanded = crate::expand::expand(f, &p).ok()?;
+    let prog = crate::eval::Program::compile_with(&expanded, &[var], &p).ok()?;
+    let ts: Vec<f64> = (1..=200).map(|k| 0.05 * k as f64).collect();
+    let mut c = vec![num_complex::Complex64::new(0.0, 0.0); ts.len()];
+    prog.eval_batch(&[&ts], &mut c);
+    let m = c.iter().map(|v| v.norm()).filter(|v| v.is_finite()).fold(0.0f64, f64::max);
+    (m > 0.0).then_some(m.min(1.0))
+}
+
 /// 3 点 $s_0 = \sigma + 1, \sigma + 2, \sigma + 3.5$（σ が大きいときは間を広げる）で、数値積分と F の値が合うか
 fn check_points(f: &Expr, var: &str, params: &crate::eval::Params, value: &Term, s: &str, sigma: f64) -> bool {
     let base = sigma.ceil();
     let step = (sigma.abs() / 5.0).ceil().max(1.0) as i64;
+    let points: Vec<(Rat, Option<f64>)> = [(1, 1), (2, 1), (7, 2), (3, 2), (5, 2), (3, 1), (9, 2)]
+        .into_iter()
+        .map(|(n, d)| {
+            let s0 = Rat::from(Int::from(base as i64)) + Rat::from(Int::from(n * step)) / Rat::from(Int::from(d));
+            let exact = super::ode::real_value(&super::diff::subst(value, s, &Term::Num(s0.clone())));
+            (s0, exact)
+        })
+        .collect();
+    // 大きさの目安: f の大きさ（1 まで）。小さい係数の式（L[10⁻⁷] = 10⁻⁷/s）も、この大きさに比べて照らし合わせる（#314）
+    let unit = size_of(f, var, params).unwrap_or(1.0);
     let mut ok = 0;
-    for (n, d) in [(1, 1), (2, 1), (7, 2), (3, 2), (5, 2), (3, 1), (9, 2)] {
+    for (s0, exact) in points {
         if ok == 3 {
             break;
         }
-        let s0 = Rat::from(Int::from(base as i64)) + Rat::from(Int::from(n * step)) / Rat::from(Int::from(d));
-        let Some(exact) = super::ode::real_value(&super::diff::subst(value, s, &Term::Num(s0.clone()))) else { return false };
+        let Some(exact) = exact else { return false };
         // 値が 0 の点（L[t cos 2t] の s = 2）は、数値積分の相対誤差が決まらないので別の点で
-        if exact.abs() < 1e-6 {
+        if exact.abs() < 1e-6 * unit || exact == 0.0 {
             continue;
         }
         let s0f = s0.to_f64().value();
@@ -741,7 +763,7 @@ fn check_points(f: &Expr, var: &str, params: &crate::eval::Params, value: &Term,
             return false;
         }
         let Some(v) = numeric_transform(f, var, params, s0f, upper) else { return false };
-        if (exact - v).abs() > 1e-7 * exact.abs().max(1.0) {
+        if (exact - v).abs() > 1e-7 * exact.abs().max(v.abs()).max(unit) {
             return false;
         }
         ok += 1;

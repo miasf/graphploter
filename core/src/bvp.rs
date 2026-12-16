@@ -55,10 +55,15 @@ fn options(max_steps: usize) -> ode::Options {
 
 /// `y0` から a → b へ解いた終点の状態と、途中の成分の絶対値の最大・歩数。b に届かなければ None
 fn end_state(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), a: f64, y0: &[f64], b: f64, max_steps: usize) -> (Option<(Vec<f64>, f64)>, usize) {
+    end_state_with(f, a, y0, b, options(max_steps), ode::TOL)
+}
+
+/// [`end_state`] の解き方・許しを変えられる形
+fn end_state_with(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), a: f64, y0: &[f64], b: f64, opt: ode::Options, tol: (f64, f64)) -> (Option<(Vec<f64>, f64)>, usize) {
     let mut big = y0.iter().fold(0.0f64, |m, v| m.max(v.abs()));
     let mut last = (a, y0.to_vec());
     let mut steps = 0;
-    ode::solve_with(f, a, y0, b, options(max_steps), &mut |s: &ode::Step| {
+    ode::solve_with_tol(f, a, y0, b, opt, tol, &mut |s: &ode::Step| {
         steps += 1;
         big = s.y1.iter().fold(big, |m, v| m.max(v.abs()));
         last = (s.t1, s.y1.to_vec());
@@ -78,28 +83,10 @@ pub fn shoot(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), p: &Problem) -> Shot {
         y
     };
     if p.linear {
-        // 特解（s = 0）と、斉次の解（右辺から t の項を引いたもの。始点は決まっていない成分だけ 1）
-        let (part, _) = end_state(f, p.a, &with(0.0), p.b, ode::MAX_STEPS);
-        let n = p.start.len();
-        let zero = vec![0.0; n];
-        let mut f0 = vec![0.0; n];
-        let mut hom = |t: f64, y: &[f64], dy: &mut [f64]| {
-            f(t, y, dy);
-            f(t, &zero, &mut f0);
-            dy.iter_mut().zip(&f0).for_each(|(d, c)| *d -= c);
-        };
-        let mut unit = vec![0.0; n];
-        unit[p.free] = 1.0;
-        let (h, _) = end_state(&mut hom, p.a, &unit, p.b, ode::MAX_STEPS);
-        let (Some((part, part_big)), Some((h, h_big))) = (part, h) else {
-            return Shot::NotFound { range: 0.0 };
-        };
-        // 斉次の解の終点の値が、途中の大きさに比べて 0 とみなせなければ、解は 1 つ
-        if h[j].abs() > 1e-5 * h_big {
-            return Shot::Unique((beta - part[j]) / h[j]);
+        if let Some(shot) = linear(f, p) {
+            return shot;
         }
-        let scale = 1f64.max(beta.abs()).max(part_big);
-        return if (part[j] - beta).abs() <= 1e-5 * scale { Shot::Infinite } else { Shot::Impossible { value: part[j] } };
+        // 線形として決めた値が終点の条件に合わない（線形の判定の漏れ）: 非線形として撃ち直す（#310）
     }
     // 非線形: 0 の近くを細かく、±RANGE まで撃つ
     let top = (RANGE + 1.0).ln();
@@ -144,6 +131,67 @@ pub fn shoot(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), p: &Problem) -> Shot {
     } else {
         Shot::Found(found)
     }
+}
+
+/// 線形の撃ち込み。特解（s = 0）と斉次の解の終点の値から s を決める。決めた s が終点の条件に合わなければ None。
+///
+/// 終点の値は、解法の誤差（相対 10⁻⁶ の許しで、区間 π で 10⁻⁷ ほど）より細かく見分けたいので（#311。y(3.1416) の
+/// sin 3.1416 ≈ −7.3 × 10⁻⁶ は 0 でない）、許しの細かい 2 通り（10⁻¹⁰・10⁻¹²）で解き、その差を細かいほうの誤差の
+/// 見積もりにする。斉次の解は箱で止めない（#312。線形なので s は比で決まり、10¹² を超えて育っても f64 の範囲なら使える）
+fn linear(f: &mut dyn FnMut(f64, &[f64], &mut [f64]), p: &Problem) -> Option<Shot> {
+    let (j, beta) = p.target;
+    let with = |s: f64| {
+        let mut y = p.start.clone();
+        y[p.free] = s;
+        y
+    };
+    let open = ode::Options { limit: f64::INFINITY, ..options(ode::MAX_STEPS) };
+    const FINE: (f64, f64) = (1e-15, 1e-12);
+    const LOOSE: (f64, f64) = (1e-13, 1e-10);
+    let n = p.start.len();
+    let zero = vec![0.0; n];
+    let mut f0 = vec![0.0; n];
+    let mut unit = vec![0.0; n];
+    unit[p.free] = 1.0;
+    // (終点の値, 途中の大きさ, 誤差の見積もり)
+    let mut ends = |hom: bool| -> Option<(f64, f64, f64)> {
+        let y0 = if hom { unit.clone() } else { with(0.0) };
+        let mut run = |tol: (f64, f64)| {
+            if hom {
+                // 斉次の解（右辺から t の項を引いたもの。始点は決まっていない成分だけ 1）
+                let mut g = |t: f64, y: &[f64], dy: &mut [f64]| {
+                    f(t, y, dy);
+                    f(t, &zero, &mut f0);
+                    dy.iter_mut().zip(&f0).for_each(|(d, c)| *d -= c);
+                };
+                end_state_with(&mut g, p.a, &y0, p.b, open, tol).0
+            } else {
+                end_state_with(f, p.a, &y0, p.b, open, tol).0
+            }
+        };
+        let (fine, big) = run(FINE)?;
+        let (loose, _) = run(LOOSE)?;
+        Some((fine[j], big, (fine[j] - loose[j]).abs()))
+    };
+    let Some((part, part_big, part_err)) = ends(false) else {
+        return Some(Shot::NotFound { range: 0.0 });
+    };
+    let Some((h, h_big, h_err)) = ends(true) else {
+        return Some(Shot::NotFound { range: 0.0 });
+    };
+    // 斉次の解の終点の値が、解法の誤差と丸めより大きければ 0 でない: 解は 1 つ
+    if h.abs() > 10.0 * h_err + 1e-12 * h_big {
+        let s = (beta - part) / h;
+        // 誤差の見積もりより小さい s は 0（y(0) = 1、y(π/2) = 0 の y′(0) が 10⁻¹³ ほどの数として出ないように）
+        let s = if s.abs() <= 10.0 * (part_err + s.abs() * h_err) / h.abs() { 0.0 } else { s };
+        // 決めた s で解き直して、終点の条件に合うかを確かめる（右辺が本当は線形でなければ合わない）。細かい許しで解くのは、
+        // s が小さいと（y″ = 100y の s = 10/sinh 30）ふだんの許しの絶対の床 10⁻⁹ に埋もれて、育つ解が大きくずれるため
+        let (end, _) = end_state_with(f, p.a, &with(s), p.b, open, FINE);
+        let (y, big) = end?;
+        return ((y[j] - beta).abs() <= 1e-6 * 1f64.max(beta.abs()).max(big)).then_some(Shot::Unique(s));
+    }
+    let scale = 1f64.max(beta.abs()).max(part_big);
+    Some(if (part - beta).abs() <= 10.0 * part_err + 1e-10 * scale { Shot::Infinite } else { Shot::Impossible { value: part } })
 }
 
 /// 符号の変わる [s0, s1] の中の g の根を、イリノイ法で詰める。詰めた所で |g| が `tol` 以下でなければ None

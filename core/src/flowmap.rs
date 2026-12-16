@@ -10,7 +10,7 @@
 //! 点の並び: 進めている点を「枠」に詰めて持つ（`Live`）。止まった点は、その歩の終わりに枠から外して前に詰める（順は保つ）。
 
 use crate::eval::Program;
-use crate::ode::{A, B5, C, E};
+use crate::ode::{floor_scale, min_step, A, B5, C, E};
 
 /// 解く方程式 $\mathbf y' = \mathbf f(\mathbf y, t)$
 pub struct FlowSystem<'a> {
@@ -76,6 +76,8 @@ struct Live {
     t: Vec<f64>,
     h: Vec<f64>,
     steps: Vec<u32>,
+    /// 誤差の許しの絶対の床（10⁻⁹·[`floor_scale`]。初めの状態で決まる）
+    atol: Vec<f64>,
     /// y[c][枠]: 状態の成分 c
     y: Vec<Vec<f64>>,
     /// k[s][c][枠]: 歩の s 段目の右辺の成分 c（k[0] は今の点での右辺）
@@ -99,6 +101,7 @@ impl Live {
                 self.t[w] = self.t[r];
                 self.h[w] = self.h[r];
                 self.steps[w] = self.steps[r];
+                self.atol[w] = self.atol[r];
                 for col in self.y.iter_mut() {
                     col[w] = col[r];
                 }
@@ -113,6 +116,7 @@ impl Live {
         self.t.truncate(w);
         self.h.truncate(w);
         self.steps.truncate(w);
+        self.atol.truncate(w);
         for col in self.y.iter_mut() {
             col.truncate(w);
         }
@@ -157,19 +161,21 @@ fn combine<const S: usize>(out: &mut [f64], y: &[f64], h: &[f64], k: [&[f64]; S]
     }
 }
 
-/// 誤差の見積もり: `err[r] = max(err[r], |h[r]·Σ_j w[j]·k[j][r]|)`（[`crate::ode::solve_with`] と同じ順・同じ丸め）
+/// 誤差の比: `err[r] = max(err[r], |h[r]·Σ_j w[j]·k[j][r]| / (atol[r] + 10⁻⁶·max(|y[r]|, |y5[r]|)))`（成分ごとの許し。#315。
+/// [`crate::ode::solve_with`] と同じ順・同じ丸め。NaN の成分は max に入らない）
 #[inline(always)]
-fn error_max<const S: usize>(err: &mut [f64], h: &[f64], k: [&[f64]; S], w: [f64; S]) {
+fn error_max<const S: usize>(err: &mut [f64], h: &[f64], k: [&[f64]; S], w: [f64; S], y: &[f64], y5: &[f64], atol: &[f64]) {
     let zero = sum_zero();
     let len = err.len();
-    let h = &h[..len];
+    let (h, y, y5, atol) = (&h[..len], &y[..len], &y5[..len], &atol[..len]);
     let k = k.map(|col| &col[..len]);
     for r in 0..len {
         let mut a = zero;
         for j in 0..S {
             a += w[j] * k[j][r];
         }
-        err[r] = f64::max(err[r], (h[r] * a).abs());
+        let big = f64::max(f64::max(0.0, y[r].abs()), y5[r].abs());
+        err[r] = f64::max(err[r], (h[r] * a).abs() / (atol[r] + 1e-6 * big));
     }
 }
 
@@ -237,6 +243,7 @@ pub fn flow_batch_with(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, 
         t: vec![t0; m],
         h: vec![h0; m],
         steps: vec![0; m],
+        atol: starts.iter().map(|s| 1e-9 * floor_scale(s)).collect(),
         y: (0..n).map(|c| starts.iter().map(|s| s[c]).collect()).collect(),
         k: (0..7).map(|_| vec![vec![0.0; m]; n]).collect(),
     };
@@ -298,22 +305,14 @@ pub fn flow_batch_with(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, 
             for c in 0..n {
                 stage_combine(&mut y5[c][b0..b1], &live.y[c], &live.h, &live.k, &B5, c, b0);
                 let k: [&[f64]; 7] = std::array::from_fn(|j| &live.k[j][c][b0..b1]);
-                error_max::<7>(&mut errmax[b0..b1], &live.h[b0..b1], k, E);
+                error_max::<7>(&mut errmax[b0..b1], &live.h[b0..b1], k, E, &live.y[c][b0..b1], &y5[c][b0..b1], &live.atol[b0..b1]);
             }
         }
 
-        // 誤差の比（列ごと）: 許しは 1e-9 + 1e-6·(今の状態と 5 次の解の成分の絶対値の最大)（solve_with と同じ。
-        // NaN の成分は最大に入らない（f64::max）ので、並べる順によらない）。5 次の解に有限でない値があれば NaN にしておく
+        // 誤差の比（列ごと）: 成分ごとの比の最大（error_max。solve_with と同じ。NaN の成分は最大に入らない（f64::max）ので、
+        // 並べる順によらない）。5 次の解に有限でない値があれば NaN にしておく
         let big = &mut ratio[..len];
-        big.fill(0.0);
-        for col in live.y.iter().chain(y5.iter()) {
-            for (b, v) in big.iter_mut().zip(&col[..len]) {
-                *b = f64::max(*b, v.abs());
-            }
-        }
-        for (b, e) in big.iter_mut().zip(&errmax[..len]) {
-            *b = e / (1e-9 + 1e-6 * *b);
-        }
+        big.copy_from_slice(&errmax[..len]);
         for col in y5.iter() {
             for (b, v) in big.iter_mut().zip(&col[..len]) {
                 if !v.is_finite() {
@@ -332,7 +331,7 @@ pub fn flow_batch_with(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, 
             if !err.is_finite() {
                 // 値が有限でない: 刻みを小さくしてやり直す。小さくしすぎたら、そこで止める
                 live.h[r] = h * 0.25;
-                if live.h[r].abs() < 1e-14 * span.max(1.0) {
+                if live.h[r].abs() < min_step(span, live.t[r]) {
                     let st = (0..n).map(|c| live.y[c][r]).collect();
                     finish(&mut ends, i, st, live.t[r], Stop::NotFinite, live.steps[r]);
                     keep[r] = false;
@@ -341,7 +340,7 @@ pub fn flow_batch_with(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, 
             } else if err > 1.0 {
                 let f = if err >= SHRINK_CAPPED_ABOVE { 0.2 } else { (0.9 * err.powf(-0.2)).max(0.2) };
                 live.h[r] = h * f;
-                if live.h[r].abs() < 1e-14 * span.max(1.0) {
+                if live.h[r].abs() < min_step(span, live.t[r]) {
                     let st = (0..n).map(|c| live.y[c][r]).collect();
                     finish(&mut ends, i, st, live.t[r], Stop::Stalled, live.steps[r]);
                     keep[r] = false;
@@ -374,6 +373,13 @@ pub fn flow_batch_with(sys: &FlowSystem, starts: &[Vec<f64>], opt: FlowOptions, 
                 let e = err.max(1e-10);
                 let f = if e < GROW_CAPPED_BELOW { 5.0 } else { (0.9 * e.powf(-0.2)).min(5.0) };
                 live.h[r] = h * f;
+                // 刻みが時刻の丸めより小さい: 進めない（solve_with の受け入れの後の t + h = t と同じ。#316）
+                if (t1 - live.t[r]) * dir > 0.0 && live.t[r] + live.h[r] == live.t[r] {
+                    let st = (0..n).map(|c| live.y[c][r]).collect();
+                    finish(&mut ends, i, st, live.t[r], Stop::Stalled, live.steps[r]);
+                    keep[r] = false;
+                    continue;
+                }
             }
             if (t1 - live.t[r]) * dir <= 0.0 {
                 let st = (0..n).map(|c| live.y[c][r]).collect();

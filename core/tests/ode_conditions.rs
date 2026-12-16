@@ -179,7 +179,6 @@ fn boundary_value_problems() {
 /// 段差の関数（sign・heaviside）を含む右辺は線形とみなさない。撃ち込んだ解が終点の条件に合う
 /// （y″ = sign y、y(0) = 0、y(1) = 1 は y = x/2 + x²/2）
 #[test]
-#[ignore = "#310: 段差の関数を含む右辺を線形とみなし、撃ち込み法が条件に合わない初期値を「解は 1 つ」と返す"]
 fn step_functions_are_not_linear() {
     for src in ["y''=sign(y),y(0)=0,y(1)=1", "y''=heaviside(y),y(0)=0,y(1)=1"] {
         let s = solve(src);
@@ -191,7 +190,6 @@ fn step_functions_are_not_linear() {
 
 /// 終点が π に近いだけ（sin 3.1416 ≈ −7.3 × 10^{−6}）なら、解は 1 つ（y = sin x / sin 3.1416・y ≡ 0）
 #[test]
-#[ignore = "#311: 線形の境界値問題で、終点が π に近いと「解はありません」「解は無数」と断定する"]
 fn near_resonance_has_one_solution() {
     for src in ["y''+y=0,y(0)=0,y(3.1416)=1", "y''+y=0,y(0)=0,y(3.1416)=0"] {
         let s = solve(src);
@@ -201,10 +199,11 @@ fn near_resonance_has_one_solution() {
 
 /// 線形の境界値問題は、斉次解が 10^{12} を超えるほど育っても解ける（y″ = 100y、y(0) = 0、y(3) = 1 は sinh 10x / sinh 30）
 #[test]
-#[ignore = "#312: 線形の境界値問題で、斉次解が 10^12 を超えると「撃ち込み法が使えませんでした」になる"]
 fn linear_bvp_with_fast_growth() {
     let s = solve("y''=100y,y(0)=0,y(3)=1");
     assert!(s.kind.contains("解は 1 つ"), "{}", s.kind);
+    // y′(0) = 10/sinh 30 ≈ 1.8715 × 10⁻¹² を 0 と書かない
+    assert!(s.kind.contains("y′(0) = 1.8715 × 10⁻¹² にすると"), "{}", s.kind);
     let want = (25f64.sinh() / 30f64.sinh()) as f32;
     assert!((y_at(&s.points, 2.5) - want).abs() < 1e-3, "y(2.5) = {}（正しくは {want}）", y_at(&s.points, 2.5));
     assert!(solve("y''=y,y(0)=0,y(30)=1").kind.contains("解は 1 つ"));
