@@ -147,6 +147,12 @@ fn slice_id() -> Option<u64> {
     SLICE.with(Cell::get).map(|(id, _)| id)
 }
 
+/// 今の頼みの番号（区切らないときは None）。同じ頼みの中で同じ仕事を何度も呼ぶもの（点ごとの累積の命令。BF17）が、
+/// 頼みが変わったかを見るのに使う
+pub(crate) fn current_slice() -> Option<u64> {
+    slice_id()
+}
+
 /// 仕事 1 つの区切り（[`job`]）
 pub struct Job {
     /// 締め切りの時刻 [ms]（区切らないときは ∞）

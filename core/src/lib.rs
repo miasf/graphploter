@@ -3614,14 +3614,19 @@ fn plot_body(
                     // 座標を含む ∞ の積（文書 19 の EL11・D20）: 収束しない理由ごとの範囲と数
                     let free = if *axis == 0 { 1 } else { 0 };
                     expand::add_note(&pointwise::product_note(prog, &[&ts, &zeros], Some(&names[free]), ctx.refine));
-                } else {
+                } else if !prog.pointwise_series() {
+                    // 項の多い有限の Σ・Π（BF17）だけの行は極限でないので、点ごとの極限の説明を出さない
                     expand::add_note(&counts.note());
                 }
                 counts
             } else {
                 let (us, vs) = mesh::explicit_base_grid(dom, pointwise::surface_resolution(prog, ctx.resolution), *axis);
                 let counts = pointwise::count(prog, &[&us, &vs]);
-                expand::add_note(&if prog.pointwise_product() { pointwise::product_note(prog, &[&us, &vs], None, false) } else { counts.note() });
+                if prog.pointwise_product() {
+                    expand::add_note(&pointwise::product_note(prog, &[&us, &vs], None, false));
+                } else if !prog.pointwise_series() {
+                    expand::add_note(&counts.note());
+                }
                 counts
             };
             Some(pointwise::Counts { nest: prog.pointwise_nest(), ..counts })
@@ -7618,85 +7623,194 @@ impl Built {
     }
 }
 
-/// リストの要素ごとの図形（[`equation::Plot::Multi`]）の 1 つのうち、まとめるのに使う所（[`build`] の `P::Multi`）。
-/// 時間で区切って続けるときに覚えておく（[`multi_parts`]）
-#[derive(Clone)]
-struct Part {
-    inner: mesh::Mesh,
+/// リストの要素ごとの図形（[`equation::Plot::Multi`]）を 1 つずつ足してまとめたもの（[`build`] の `P::Multi`）。
+/// 足した図形のメッシュはすぐ 1 枚にまとめて捨てる（#359: 曲面 1,600 個の要素ごとのメッシュを全部持ってからまとめると、
+/// WASM の記憶（4 GB まで）を超えて止まった）。n 次元の点の形（媒介変数表示）は、全部が点の形の間だけ点のまま持つ（点のままつなげる）。
+/// 時間で区切って続けるときは、これを覚えておく（[`multi_parts`]）
+#[derive(Clone, Default)]
+struct MultiAcc {
+    count: usize,
+    /// 最初の図形の (説明, 線か, 元の種類が曲線か)
+    first: Option<(String, bool, bool)>,
+    rotated_explicit: bool,
+    uses_vertical: bool,
+    fields: Vec<mesh::Field>,
+    outline: (Vec<f32>, Vec<f32>),
+    extra: Vec<f32>,
     holes: Vec<f32>,
     source_holes: Vec<f64>,
     source_dashed: Vec<f64>,
-    shape: Option<mesh::NdShape>,
-    fields: Vec<mesh::Field>,
-    curve: bool,
-    kind: String,
-    rotated_explicit: bool,
-    outline: (Vec<f32>, Vec<f32>),
-    extra: Vec<f32>,
-    uses_vertical: bool,
+    /// 全部の図形が n 次元の点の形の間だけ Some（点のままつなげる）
+    shapes: Option<Vec<mesh::NdShape>>,
+    /// まとめたメッシュ（最初の図形を足したときに作る）
+    meshes: Option<mesh::MeshAcc>,
 }
 
-impl Part {
-    fn of(b: &Built) -> Part {
-        Part {
-            inner: b.inner.clone(),
-            holes: b.holes.clone(),
-            source_holes: b.source_holes.clone(),
-            source_dashed: b.source_dashed.clone(),
-            shape: b.shape.clone(),
-            fields: b.fields.clone(),
-            curve: b.curve,
-            kind: b.kind.clone(),
-            rotated_explicit: b.rotated_explicit,
-            outline: b.outline.clone(),
-            extra: b.extra.clone(),
-            uses_vertical: b.uses_vertical,
+/// 曲線と曲面（領域）が混ざるリストの誤り
+const MIXED_LIST: &str = "曲線と曲面（領域）が混ざる式は、1 つの行ではまとめて描けません（リスト・∪ の部分ごとに行を分けてください）";
+
+impl MultiAcc {
+    fn new() -> MultiAcc {
+        MultiAcc { shapes: Some(Vec::new()), ..Default::default() }
+    }
+
+    /// 2D の切り口では、媒介変数表示の曲面も（射影した後で）線になる
+    fn line(b: &Built, ctx: &Ctx) -> bool {
+        b.curve || (ctx.flat_slice && b.shape.is_some())
+    }
+
+    /// 点の形を射影したメッシュ（2D 表示なら平らにする）
+    fn project(sh: &mesh::NdShape, curve: bool, ctx: &Ctx) -> mesh::Mesh {
+        let m = mesh::project(sh, &ctx.view, ctx.dom);
+        if ctx.flat {
+            flat_finish(m, curve, ctx.flat_slice, ctx.flat_pos())
+        } else {
+            m
         }
     }
 
-    fn built(self) -> Built {
-        let Part { inner, holes, source_holes, source_dashed, shape, fields, curve, kind, rotated_explicit, outline, extra, uses_vertical } = self;
-        Built { inner, holes, source_holes, source_dashed, shape, fields, curve, kind, rotated_explicit, outline, extra, uses_vertical, ..Default::default() }
+    /// まとめた形の記憶の大きさ [バイト] の目安
+    fn bytes(&self) -> usize {
+        let shapes = self.shapes.iter().flatten().map(|s| 8 * s.points.len() + 4 * (s.complex.len() + s.grid.as_ref().map_or(0, |g| g.1.len()))).sum::<usize>();
+        shapes + self.meshes.as_ref().map_or(0, mesh::MeshAcc::bytes) + 4 * (self.holes.len() + self.extra.len() + self.outline.0.len() + self.outline.1.len())
+    }
+
+    /// 図形を 1 つ足す（曲線と曲面が混ざれば誤り）
+    fn push(&mut self, b: Built, ctx: &Ctx) -> Result<(), String> {
+        let line = Self::line(&b, ctx);
+        let curve = match &self.first {
+            None => {
+                self.first = Some((b.kind.clone(), line, b.curve));
+                line
+            }
+            Some((_, l, _)) if *l != line => return Err(MIXED_LIST.into()),
+            Some((_, l, _)) => *l,
+        };
+        self.count += 1;
+        self.rotated_explicit |= b.rotated_explicit;
+        self.uses_vertical |= b.uses_vertical || (ctx.flat_slice && b.shape.is_some() && !b.curve);
+        let Built { inner, holes, source_holes, source_dashed, shape, fields, outline, extra, .. } = b;
+        self.fields.extend(fields);
+        self.outline.0.extend(outline.0);
+        self.outline.1.extend(outline.1);
+        self.extra.extend(extra);
+        self.holes.extend(holes);
+        self.source_holes.extend(source_holes);
+        self.source_dashed.extend(source_dashed);
+        let meshes = self.meshes.get_or_insert_with(|| mesh::MeshAcc::new(curve));
+        match (shape, &mut self.shapes) {
+            (Some(sh), Some(shapes)) => shapes.push(sh),
+            (shape, held) => {
+                // 点の形でない図形が来た: それまで点のまま持っていた形を射影してまとめる
+                for sh in held.take().into_iter().flatten() {
+                    meshes.push(Self::project(&sh, curve, ctx));
+                }
+                meshes.push(match shape {
+                    Some(sh) => Self::project(&sh, curve, ctx),
+                    None => inner,
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// まとめた図形
+    fn finish(self, ctx: &Ctx) -> Built {
+        let MultiAcc { count, first, rotated_explicit, uses_vertical, fields, outline, extra, mut holes, source_holes, source_dashed, shapes, meshes } = self;
+        // 描く図形の無い行（空集合など）は「図形なし」（Plot::kind_label と同じ）。注記はこの後に続く
+        let Some((kind, curve, parts_curve_raw)) = first else {
+            return Built { kind: "図形なし".into(), ..Default::default() };
+        };
+        let kind = format!("{kind} × {count}");
+        let mut meshes = meshes.unwrap_or_else(|| mesh::MeshAcc::new(curve));
+        // 全部が n 次元の点なら、点のままつなげる（回転だけ変わったとき使い回せる）
+        if let Some(shapes) = shapes {
+            if let Some(shape) = mesh::merge_shapes(shapes.clone()) {
+                // 切り口の線にするのは射影した後（plot・Shape::project）なので、ここでは元の種類のままにする
+                let curve = parts_curve_raw;
+                return Built { shape: Some(shape), source_holes, source_dashed, fields, curve, kind, rotated_explicit, outline, extra, uses_vertical, ..Default::default() };
+            }
+            // つなげられない（点の並べ方が違う）ときは、射影してからつなげる
+            for sh in &shapes {
+                meshes.push(Self::project(sh, curve, ctx));
+            }
+        }
+        let marks = source_holes.chunks_exact(ctx.space.dims).map(|p| ctx.view.apply(p));
+        append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.flat_pos(), ctx.size);
+        Built { inner: meshes.finish(), holes, source_dashed, fields, curve, kind, outline, extra, uses_vertical, ..Default::default() }
     }
 }
 
-/// リストの要素ごとの図形を作る（[`build`] の `P::Multi`）。要素の数に上限は無いので、時間で区切る（止まらない守り。`docs/plan-bugfix.md` の 2.3）:
-/// 頼みの持ち時間を過ぎたら（作ってある数の半分以上は作る）、作った所までを頼みの全部の入力の鍵（[`timing::request_key`]）で覚えて、
-/// 作った分だけを返し、説明に「図形 10,000 個のうち 1,234 個まで描きました」と知らせる。同じ頼みをもう一度出すと続きから作る
-/// （要素ごとの図形は 1 回で作るときと同じなので、最後まで作った図はビットまで同じ）。最後まで作ったものは覚えない（図が大きいので）
-fn multi_parts(ps: &[equation::Plot], ctx: &Ctx) -> Result<Vec<Built>, String> {
+thread_local! {
+    /// リストの図形をまとめた形の記憶の上限 [バイト]（[`set_list_memory_limit`]。None なら [`LIST_MEMORY`]）
+    static LIST_MEMORY_LIMIT: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// リストの図形をまとめた形の記憶の上限 [バイト]（#359）。WASM の記憶は 4 GB までで、まとめた形は画面へ送るときにもう一度写すので、
+/// その半分より少なくする。ネイティブには付けない
+#[cfg(target_arch = "wasm32")]
+const LIST_MEMORY: usize = 1280 << 20;
+#[cfg(not(target_arch = "wasm32"))]
+const LIST_MEMORY: usize = usize::MAX;
+
+/// まとめた形がこれより大きくなったら、時間で区切らずに最後まで作る（区切ると、続きのために写しを 1 つ覚えるので記憶を 2 倍使う。#359）
+const LIST_SLICE_BYTES: usize = 256 << 20;
+
+/// リストの図形をまとめた形の記憶の上限を決める（テスト用。None で既定に戻す）
+#[doc(hidden)]
+pub fn set_list_memory_limit(bytes: Option<usize>) {
+    LIST_MEMORY_LIMIT.with(|l| l.set(bytes));
+}
+
+/// リストの要素ごとの図形を作ってまとめる（[`build`] の `P::Multi`）。要素の数に上限は無いので、時間で区切る（止まらない守り。`docs/plan-bugfix.md` の 2.3）:
+/// 頼みの持ち時間を過ぎたら（作ってある数の半分以上は作る）、まとめた所までを頼みの全部の入力の鍵（[`timing::request_key`]）で覚えて、
+/// まとめた分だけを返し、説明に「図形 10,000 個のうち 1,234 個まで描きました」と知らせる。同じ頼みをもう一度出すと続きから作る
+/// （要素ごとの図形は 1 回で作るときと同じなので、最後まで作った図はビットまで同じ）。最後まで作ったものは覚えない（図が大きいので）。
+/// まとめた形が記憶の上限（[`LIST_MEMORY`]）を超えたら、そこで止めて「記憶が足りないので図形 1,600 個のうち 1,234 個まで描きました」（#359。WASM を止めない）
+fn multi_parts(ps: &[equation::Plot], ctx: &Ctx) -> Result<Built, String> {
     use timing::Resumed;
     let key = timing::request_key().map(|k| format!("multi\u{1}{k}\u{1}{}", ps.len()));
     // 覚えた所: この頼みでもう作った（同じ頼みで 2 回目）なら、増やさずにそのまま使う
-    let (before, keep) = match key.as_deref().map(timing::resume::<Vec<Part>>) {
+    let (mut acc, keep) = match key.as_deref().map(timing::resume::<MultiAcc>) {
         Some(Resumed::Paused(d) | Resumed::Done(d)) => (d, true),
-        Some(Resumed::Continue(Some(d))) if d.len() < ps.len() => (d, false),
-        _ => (Vec::new(), false),
+        Some(Resumed::Continue(Some(d))) if d.count < ps.len() => (d, false),
+        _ => (MultiAcc::new(), false),
     };
-    let mut made = Vec::new();
+    let limit = LIST_MEMORY_LIMIT.with(std::cell::Cell::get).unwrap_or(LIST_MEMORY);
+    let before = acc.count;
+    let mut full = false;
     if !keep {
         let job = timing::job();
-        // 続きの頼みは作った図形を全部まとめ直して送るので、1 回に作る数は作ってある数の半分以上にする
-        // （まとめ直す手間が作る数に比例して、全体の手間が図形の数の 2 乗にならないように）
-        let least = (before.len() / 2).max(1);
-        for p in &ps[before.len()..] {
-            made.push(build(p, ctx)?.settle());
-            if before.len() + made.len() < ps.len() && made.len() >= least && job.out_of_time() {
+        // 続きの頼みはまとめた図形を全部送り直すので、1 回に作る数は作ってある数の半分以上にする
+        // （送り直す手間が作る数に比例して、全体の手間が図形の数の 2 乗にならないように）
+        let least = (before / 2).max(1);
+        for p in &ps[before..] {
+            acc.push(build(p, ctx)?.settle(), ctx)?;
+            if acc.count == ps.len() {
+                break;
+            }
+            let bytes = acc.bytes();
+            if bytes > limit {
+                full = true;
+                break;
+            }
+            if acc.count - before >= least && bytes <= LIST_SLICE_BYTES && job.out_of_time() {
                 break;
             }
         }
     }
-    let count = before.len() + made.len();
-    if count < ps.len() {
-        let all = before.iter().cloned().chain(made.iter().map(Part::of)).collect::<Vec<_>>();
+    let count = acc.count;
+    let (n, total) = (timing::count_text(count as f64), timing::count_text(ps.len() as f64));
+    if full {
+        expand::add_note(&format!("記憶が足りないので図形 {total} 個のうち {n} 個まで描きました"));
+    } else if count < ps.len() {
         if let Some(k) = &key {
-            timing::save(k, all, false);
+            timing::save(k, acc.clone(), false);
         }
-        let (n, total) = (timing::count_text(count as f64), timing::count_text(ps.len() as f64));
         timing::note_unfinished(&format!("図形 {total} 個のうち {n} 個まで"));
         expand::add_note(&format!("図形 {total} 個のうち {n} 個まで描きました"));
     }
-    Ok(before.into_iter().map(Part::built).chain(made).collect())
+    Ok(acc.finish(ctx))
 }
 
 /// 測地線の始点の欄の名前（カンマ区切り）
@@ -8352,78 +8466,19 @@ fn build(plot: &equation::Plot, ctx: &Ctx) -> Result<Built, String> {
     if let P::Multi(ps) = plot {
         // 回す前の形で作った陰関数は、リストでは使い回さない（今の回転で回したメッシュにする）。
         // 要素の数に上限は無いので、時間で区切る（[`multi_parts`]）。像集合を含むもの（∪ の部分）は区切らない
-        let parts = if ps.iter().any(|p| matches!(p, P::SetImage(_))) {
-            ps.iter().map(|p| build(p, ctx).map(Built::settle)).collect::<Result<Vec<_>, _>>()?
-        } else {
-            multi_parts(ps, ctx)?
-        };
-        // 2D の切り口では、媒介変数表示の曲面も（射影した後で）線になる
-        let line = |b: &Built| b.curve || (ctx.flat_slice && b.shape.is_some());
-        let curve = parts.first().is_some_and(line);
-        if parts.iter().any(|b| line(b) != curve) {
-            if ps.iter().any(|p| matches!(p, P::SetImage(_))) {
-                return Ok(set_image::merge_union(parts, ctx));
-            }
-            return Err("曲線と曲面（領域）が混ざる式は、1 つの行ではまとめて描けません（リスト・∪ の部分ごとに行を分けてください）".into());
+        if !ps.iter().any(|p| matches!(p, P::SetImage(_))) {
+            return multi_parts(ps, ctx);
         }
-        // 描く図形の無い行（空集合など）は「図形なし」（Plot::kind_label と同じ）。注記はこの後に続く
-        let kind = match parts.first() {
-            Some(first) => format!("{} × {}", first.kind, parts.len()),
-            None => "図形なし".into(),
-        };
-        let rotated_explicit = parts.iter().any(|b| b.rotated_explicit);
-        let parts_curve_raw = parts.first().is_some_and(|b| b.curve);
-        let uses_vertical = parts.iter().any(|b| b.uses_vertical || (ctx.flat_slice && b.shape.is_some() && !b.curve));
-        let fields = parts.iter().flat_map(|b| b.fields.iter().cloned()).collect();
-        let outline = (
-            parts.iter().flat_map(|b| b.outline.0.iter().copied()).collect(),
-            parts.iter().flat_map(|b| b.outline.1.iter().copied()).collect(),
-        );
-        let extra: Vec<f32> = parts.iter().flat_map(|b| b.extra.iter().copied()).collect();
-        let mut holes = parts.iter().flat_map(|b| b.holes.iter().copied()).collect();
-        let source_holes: Vec<_> = parts.iter().flat_map(|b| b.source_holes.iter().copied()).collect();
-        let source_dashed: Vec<_> = parts.iter().flat_map(|b| b.source_dashed.iter().copied()).collect();
-        // 全部が n 次元の点なら、点のままつなげる（回転だけ変わったとき使い回せる）
-        if parts.iter().all(|b| b.shape.is_some()) {
-            let shapes: Vec<mesh::NdShape> = parts.into_iter().filter_map(|b| b.shape).collect();
-            if let Some(shape) = mesh::merge_shapes(shapes.clone()) {
-                // 切り口の線にするのは射影した後（plot・Shape::project）なので、ここでは元の種類のままにする
-                let curve = parts_curve_raw;
-                return Ok(Built { shape: Some(shape), source_holes, source_dashed, fields, curve, kind, rotated_explicit, outline, extra, uses_vertical, ..Default::default() });
-            }
-            // つなげられない（点の並べ方が違う）ときは、射影してからつなげる
-            let meshes = shapes
-                .iter()
-                .map(|sh| {
-                    let m = mesh::project(sh, &ctx.view, ctx.dom);
-                    if ctx.flat {
-                        flat_finish(m, curve, ctx.flat_slice, ctx.flat_pos())
-                    } else {
-                        m
-                    }
-                })
-                .collect();
-            let marks = source_holes.chunks_exact(ctx.space.dims).map(|p| ctx.view.apply(p));
-            append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.flat_pos(), ctx.size);
-            return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, extra, uses_vertical, ..Default::default() });
+        let parts = ps.iter().map(|p| build(p, ctx).map(Built::settle)).collect::<Result<Vec<_>, _>>()?;
+        let curve = parts.first().is_some_and(|b| MultiAcc::line(b, ctx));
+        if parts.iter().any(|b| MultiAcc::line(b, ctx) != curve) {
+            return Ok(set_image::merge_union(parts, ctx));
         }
-        let meshes = parts
-            .into_iter()
-            .map(|b| match &b.shape {
-                Some(sh) => {
-                    let m = mesh::project(sh, &ctx.view, ctx.dom);
-                    if ctx.flat {
-                        flat_finish(m, curve, ctx.flat_slice, ctx.flat_pos())
-                    } else {
-                        m
-                    }
-                }
-                None => b.inner,
-            })
-            .collect();
-        let marks = source_holes.chunks_exact(ctx.space.dims).map(|p| ctx.view.apply(p));
-        append_visible_holes(&mut holes, marks, ctx.dom, ctx.flat, ctx.flat_slice && !parts_curve_raw, ctx.flat_pos(), ctx.size);
-        return Ok(Built { inner: mesh::merge(meshes, curve), holes, source_dashed, fields, curve, kind, outline, extra, uses_vertical, ..Default::default() });
+        let mut acc = MultiAcc::new();
+        for b in parts {
+            acc.push(b, ctx)?;
+        }
+        return Ok(acc.finish(ctx));
     }
     if let Some(mut b) = field_built(plot, ctx) {
         if let P::Limit { report, .. } = plot {

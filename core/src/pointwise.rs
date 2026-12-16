@@ -31,6 +31,8 @@ use num_complex::Complex64 as C;
 use std::cell::{Cell, RefCell};
 use std::sync::{Mutex, MutexGuard};
 
+pub mod series;
+
 /// 展開した式の中の、点ごとの多変数の極限の節の名前（文書 2 の X0・X7 の 5。`Expr::Binder { op: OP_MULTI, var: 1 つ目の変数,
 /// args: 近づく先の成分, body: 2 つ目以降の変数の `parser::MLIM_INNER` の節 }`）
 pub const OP_MULTI: &str = "#pointwise_mlim";
@@ -144,6 +146,8 @@ pub struct PointwiseLimit {
     nest_key: String,
     /// 座標を含む ∞ の積（文書 19 の EL11）。ほかの極限では None
     product: Option<crate::product::PointProduct>,
+    /// 座標を含む、項の多い有限の Σ・Π（BF17。[`series`]）。ほかの極限では None
+    series: Option<series::PointSeries>,
     /// 求めた点の結果（座標のビット → 結果）。式の命令列（`Program`）は、ほかのスレッドと分け合えるように（`Sync`）しておく
     /// （`core/tests/shape.rs` などがスレッドに分けて計算する）ので、`RefCell` でなく `Mutex`。
     /// 真偽は、入れ子の … の点を境目を詰めている間（[`DEEP`]）に深く調べた結果か
@@ -184,6 +188,7 @@ impl PointwiseLimit {
             nest: None,
             nest_key: String::new(),
             product: None,
+            series: None,
             memo: Mutex::new(HashMap::default()),
         }
     }
@@ -193,6 +198,18 @@ impl PointwiseLimit {
         let mut limit = PointwiseLimit::new(target.clone(), target, 0, true, 1.0);
         limit.product = Some(product);
         limit
+    }
+
+    /// 座標を含む、項の多い有限の Σ・Π（BF17）。`series` の命令列の最初の変数は座標（`target` と同じ並び）
+    pub(crate) fn new_series(series: series::PointSeries, target: Program) -> PointwiseLimit {
+        let mut limit = PointwiseLimit::new(target.clone(), target, 0, true, 1.0);
+        limit.series = Some(series);
+        limit
+    }
+
+    /// 項の多い有限の Σ・Π の命令か（極限でないので、点ごとの極限の説明を出さない）
+    pub(crate) fn is_series(&self) -> bool {
+        self.series.is_some()
     }
 
     /// 座標を含む ∞ の積の命令か
@@ -232,6 +249,7 @@ impl PointwiseLimit {
             nest: None,
             nest_key: String::new(),
             product: None,
+            series: None,
             memo: Mutex::new(HashMap::default()),
         }
     }
@@ -336,6 +354,9 @@ impl PointwiseLimit {
         if let Some((nest, stage)) = &self.nest {
             let ats: Vec<Vec<f64>> = which.iter().map(|&i| coords.iter().map(|c| c[i]).collect()).collect();
             return nest_points(nest, *stage, &ats);
+        }
+        if let Some(series) = &self.series {
+            return series.points(coords, which);
         }
         if let Some(product) = &self.product {
             return which.iter().map(|&i| product_point(product, &coords.iter().map(|c| c[i]).collect::<Vec<_>>())).collect();

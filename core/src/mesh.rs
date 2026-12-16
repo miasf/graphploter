@@ -142,14 +142,47 @@ pub fn add_cluster_lod(mesh: &mut Mesh) {
         return;
     }
     let comp = vertex_components(mesh);
+    // 頂点を、つながった成分ごとに（成分の中では番号の順に）並べる。代表を決める表を成分ごとに作り直すので、表は一番大きい成分の分で済む
+    // （全部の頂点を 1 つの表にすると、曲面 1,600 個のリストで、まとめた形の 2 倍ほどの記憶を一時に使った。#359）
+    let nv = mesh.positions.len() / 3;
+    let order: Vec<u32> = {
+        let mut start = vec![0u32; nv + 1];
+        for &c in &comp {
+            start[c as usize + 1] += 1;
+        }
+        for k in 0..nv {
+            start[k + 1] += start[k];
+        }
+        let mut order = vec![0u32; nv];
+        for (k, &c) in comp.iter().enumerate() {
+            order[start[c as usize] as usize] = k as u32;
+            start[c as usize] += 1;
+        }
+        order
+    };
     let build = |cells: f32| -> Vec<u32> {
         let scale = cells / size;
-        let mut first: crate::adaptive::HashMap<(u64, u32), u32> = crate::adaptive::HashMap::default();
-        let rep: Vec<u32> = (0..mesh.positions.len() / 3)
-            .map(|k| {
+        let mut first: crate::adaptive::HashMap<u64, u32> = crate::adaptive::HashMap::default();
+        let mut rep: Vec<u32> = vec![NONE; nv];
+        let mut i = 0;
+        while i < nv {
+            // 成分 1 つ分（order[i..j]）
+            let c = comp[order[i] as usize];
+            let mut j = i;
+            while j < nv && comp[order[j] as usize] == c {
+                j += 1;
+            }
+            // 前の成分の表を捨てる（大きな表を小さな成分ごとに消すと遅いので、大きすぎれば作り直す）
+            if first.capacity() > 4 * (j - i).max(16) {
+                first = crate::adaptive::HashMap::default();
+            } else {
+                first.clear();
+            }
+            for &k in &order[i..j] {
+                let k = k as usize;
                 let p = &mesh.positions[3 * k..3 * k + 3];
                 if !p.iter().all(|v| v.is_finite()) {
-                    return NONE;
+                    continue;
                 }
                 let cell = |a: usize| ((p[a] - lo[a]) * scale) as u64;
                 // 法線の一番大きい成分の軸と符号（6通り）
@@ -157,9 +190,10 @@ pub fn add_cluster_lod(mesh: &mut Mesh) {
                 let ax = (0..3).max_by(|&a, &b| nr[a].abs().total_cmp(&nr[b].abs())).unwrap_or(2);
                 let side = (ax * 2 + (nr[ax] < 0.0) as usize) as u64;
                 let key = cell(0) | cell(1) << 16 | cell(2) << 32 | side << 48;
-                *first.entry((key, comp[k])).or_insert(k as u32)
-            })
-            .collect();
+                rep[k] = *first.entry(key).or_insert(k as u32);
+            }
+            i = j;
+        }
         let mut out = Vec::new();
         for t in mesh.indices.chunks_exact(3) {
             let (a, b, c) = (rep[t[0] as usize], rep[t[1] as usize], rep[t[2] as usize]);
@@ -8463,64 +8497,103 @@ fn curve_nd_ts_passes(eval: &dyn Fn(&[f64]) -> Vec<f64>, d: usize, t: (f64, f64)
 }
 
 /// いくつかのメッシュを1つにまとめる（リストで複数の図形になったとき）。曲線なら間に NaN を入れて線を切る
-pub fn merge(mut meshes: Vec<Mesh>, curve: bool) -> Mesh {
-    // 自分の頂点を持つ粗い版（陰関数）があれば、粗い版どうしもつなげる。粗い版の無いメッシュは、
-    // そのまま（三角形の番号の粗い版があればそれ）を粗い版として使う
-    let lod_mesh = if !curve && meshes.iter().any(|m| m.lod_mesh.is_some()) {
-        let parts = meshes
-            .iter_mut()
-            .map(|m| match m.lod_mesh.take() {
-                Some(l) => *l,
-                None => Mesh {
-                    positions: m.positions.clone(),
-                    normals: m.normals.clone(),
-                    indices: if m.lod.is_empty() { m.indices.clone() } else { m.lod.clone() },
-                    // 色分けの値も持たせる（粗い版でも同じ色に見えるように）
-                    complex: m.complex.clone(),
-                    ..Default::default()
-                },
-            })
-            .collect();
-        Some(Box::new(merge(parts, false)))
-    } else {
-        None
-    };
-    let mut out = merge_inner(meshes, curve);
-    if lod_mesh.is_some() {
-        out.lod = Vec::new();
-        out.lod_mesh = lod_mesh;
+pub fn merge(meshes: Vec<Mesh>, curve: bool) -> Mesh {
+    let mut acc = MeshAcc::new(curve);
+    for m in meshes {
+        acc.push(m);
     }
-    out
+    acc.finish()
 }
 
-fn merge_inner(meshes: Vec<Mesh>, curve: bool) -> Mesh {
-    let mut out = Mesh::default();
-    let grid = meshes.iter().any(|m| !m.grid_coords.is_empty());
-    let complex = meshes.iter().any(|m| !m.complex.is_empty());
-    let lod = meshes.iter().any(|m| !m.lod.is_empty());
-    out.keep_full = meshes.iter().any(|m| m.keep_full);
-    for m in meshes {
-        if curve && !out.positions.is_empty() {
+/// メッシュを 1 つずつ足してまとめる（[`merge`] と同じ結果）。足したメッシュはすぐ捨てられるので、
+/// 図形の多いリスト（曲面 1,600 個。#359）でも、まとめた 1 枚の分の記憶で済む
+#[derive(Clone, Debug)]
+pub struct MeshAcc {
+    out: Mesh,
+    curve: bool,
+    /// 足したメッシュに、格子線用の座標・複素数の値・三角形の粗い版を持つものがあったか（無いメッシュの分は埋めてそろえる）
+    grid: bool,
+    complex: bool,
+    lod: bool,
+    /// 自分の頂点を持つ粗い版（陰関数）のあるメッシュを足した後の、粗い版どうしのまとめ（曲線でないときだけ）
+    lods: Option<Box<MeshAcc>>,
+}
+
+impl MeshAcc {
+    pub fn new(curve: bool) -> MeshAcc {
+        MeshAcc { out: Mesh::default(), curve, grid: false, complex: false, lod: false, lods: None }
+    }
+
+    /// まとめた頂点・三角形の記憶の大きさ [バイト] の目安（粗い版も含む）
+    pub fn bytes(&self) -> usize {
+        let o = &self.out;
+        4 * (o.positions.len() + o.normals.len() + o.indices.len() + o.grid_coords.len() + o.complex.len() + o.lod.len() + o.edge_lines.len())
+            + self.lods.as_ref().map_or(0, |l| l.bytes())
+    }
+
+    pub fn push(&mut self, mut m: Mesh) {
+        // 粗い版の無いメッシュは、そのまま（三角形の番号の粗い版があればそれ）を粗い版として使う
+        let fallback = |m: &Mesh, lod: Option<&[u32]>| Mesh {
+            positions: m.positions.clone(),
+            normals: m.normals.clone(),
+            indices: lod.filter(|l| !l.is_empty()).unwrap_or(&m.indices).to_vec(),
+            // 色分けの値も持たせる（粗い版でも同じ色に見えるように）
+            complex: m.complex.clone(),
+            ..Default::default()
+        };
+        if !self.curve {
+            let own = m.lod_mesh.take();
+            if own.is_some() && self.lods.is_none() {
+                // 初めて粗い版を持つメッシュが来た: それまでに足した分の粗い版（まとめたものと同じ並び）から始める
+                let mut lods = MeshAcc::new(false);
+                if !self.out.positions.is_empty() || !self.out.indices.is_empty() {
+                    lods.push(fallback(&self.out, self.lod.then_some(&self.out.lod[..])));
+                }
+                self.lods = Some(Box::new(lods));
+            }
+            if let Some(lods) = &mut self.lods {
+                lods.push(match own {
+                    Some(l) => *l,
+                    None => fallback(&m, Some(&m.lod)),
+                });
+            }
+        }
+        let out = &mut self.out;
+        // 格子線用の座標・複素数の値・粗い版を初めて持つメッシュが来たら、それまでの分を頂点座標・0・そのままの三角形で埋める
+        if !self.grid && !m.grid_coords.is_empty() {
+            out.grid_coords = out.positions.clone();
+            self.grid = true;
+        }
+        if !self.complex && !m.complex.is_empty() {
+            out.complex = vec![0.0; out.positions.len()];
+            self.complex = true;
+        }
+        if !self.lod && !m.lod.is_empty() {
+            out.lod = out.indices.clone();
+            self.lod = true;
+        }
+        out.keep_full |= m.keep_full;
+        if self.curve && !out.positions.is_empty() {
             out.positions.extend_from_slice(&[f32::NAN; 3]);
             // 区切りの点の分も、格子線用の座標・複素数の値を足して、頂点の数とそろえる
-            if grid {
+            if self.grid {
                 out.grid_coords.extend_from_slice(&[f32::NAN; 3]);
             }
-            if complex {
+            if self.complex {
                 out.complex.extend_from_slice(&[0.0; 3]);
             }
         }
         let base = (out.positions.len() / 3) as u32;
         let count = m.positions.len() / 3;
         // 格子線用の座標・複素数の値が無いメッシュは、頂点座標・0 で埋めてそろえる
-        if grid {
+        if self.grid {
             if m.grid_coords.is_empty() {
                 out.grid_coords.extend_from_slice(&m.positions);
             } else {
                 out.grid_coords.extend_from_slice(&m.grid_coords);
             }
         }
-        if complex {
+        if self.complex {
             if m.complex.is_empty() {
                 out.complex.extend(std::iter::repeat_n(0.0, count * 3));
             } else {
@@ -8532,12 +8605,20 @@ fn merge_inner(meshes: Vec<Mesh>, curve: bool) -> Mesh {
         out.indices.extend(m.indices.iter().map(|k| k + base));
         out.edge_lines.extend_from_slice(&m.edge_lines);
         // 粗い版が無いメッシュは、そのままの三角形を使う
-        if lod {
+        if self.lod {
             let src = if m.lod.is_empty() { &m.indices } else { &m.lod };
             out.lod.extend(src.iter().map(|k| k + base));
         }
     }
-    out
+
+    pub fn finish(self) -> Mesh {
+        let mut out = self.out;
+        if let Some(lods) = self.lods {
+            out.lod = Vec::new();
+            out.lod_mesh = Some(Box::new(lods.finish()));
+        }
+        out
+    }
 }
 
 /// n 次元の点の集まりを1つにまとめる。点の並べ方（次元・格子・立体か）が同じでなければ None

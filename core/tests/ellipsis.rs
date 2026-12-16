@@ -1216,6 +1216,66 @@ fn el11_stage_m_for_series() {
     assert!(m.nest_stage_available() && !m.stage_series());
 }
 
+/// BF17（`docs/plan-bugfix.md`・決めたこと 2）: ⚙ の段 m が 2,000 を超えても、座標を含む Σ・Π の行を点ごとに足す・掛ける命令で描く
+/// （「項が多すぎます（2000 個まで）」にしない）。m ≤ 2,000 は今までの式の道のまま
+#[test]
+fn bf17_stage_m_over_2000_terms() {
+    let xs = grid(-0.99, 0.99);
+    let sum_src = "y=@sum(k,1,∞) ((x^(k))/(k))";
+    let prod_src = "y=x @prod(k,1,∞) (1-((x^(2))/(k^(2) pi ^(2))))";
+    let at = |m: f64, src: &str| {
+        let _stage = graph_core::nest::set_stage(Some(m));
+        curve_values(&curve_program(src), &xs)
+    };
+    // m = 2,000（式の道）と m = 2,001（点ごとの道）の差は 2,001 項目だけ
+    let (old, new) = (at(2000.0, sum_src), at(2001.0, sum_src));
+    for ((x, o), n) in xs.iter().zip(&old).zip(&new) {
+        let want = o + x.powi(2001) / 2001.0;
+        assert!((n - want).abs() <= 1e-12 * want.abs().max(1.0), "x = {x}: {n}（{want}）");
+    }
+    let (old, new) = (at(2000.0, prod_src), at(2001.0, prod_src));
+    let pi2 = std::f64::consts::PI.powi(2);
+    for ((x, o), n) in xs.iter().zip(&old).zip(&new) {
+        let want = o * (1.0 - x * x / (2001.0f64.powi(2) * pi2));
+        assert!((n - want).abs() <= 1e-12 * want.abs().max(1.0), "x = {x}: {n}（{want}）");
+    }
+    // m = 5,000: 項を順に足した和・掛けた積と 10⁻¹² 以内
+    let (sum, prod) = (at(5000.0, sum_src), at(5000.0, prod_src));
+    for ((x, s), p) in xs.iter().zip(&sum).zip(&prod) {
+        let want: f64 = (1..=5000).map(|k| x.powi(k) / f64::from(k)).sum();
+        assert!((s - want).abs() <= 1e-12 * want.abs().max(1.0), "x = {x}: {s}（{want}）");
+        let want: f64 = x * (1..=5000).map(|k| 1.0 - x * x / (f64::from(k).powi(2) * pi2)).product::<f64>();
+        assert!((p - want).abs() <= 1e-12 * want.abs().max(1.0), "x = {x}: {p}（{want}）");
+    }
+    // 画面の入口: 描けて、説明は「m 項の部分和・部分積」（点ごとの極限の説明は出さない）。止まった後の細分は、|x| > 1 で急に伸びる所に
+    // 30 万点を超えて重いので（画面では点ごとの命令の曲線の細分を 1 秒で止める。テストの set_fixed_timing では止めない）、再生・ドラッグ中の 401 点で見る
+    for (src, said) in [(sum_src, "Σ の ∞ を k = 1 から 5000 項の部分和で打ち切った値（⚙ の段 m）"), (prod_src, "Π の ∞ を k = 1 から 5000 項の部分積で打ち切った値（⚙ の段 m）")] {
+        graph_core::ellipsis_style(5000.0);
+        let m = run_2d(src, (-3.0, 3.0), 1);
+        assert!(m.kind().contains(said), "{}", m.kind());
+        assert!(!m.kind().contains("点ごとの極限") && !m.kind().contains("項が多すぎます"), "{}", m.kind());
+        assert!(m.positions().len() > 300, "{src}");
+        assert!(m.nest_stage_available() && m.stage_series());
+    }
+}
+
+/// BF17: 座標を含む明示の有限の Σ で、項が 2,000 個を超えるもの（$\sum_{k=1}^{10^4}\frac{\sin kx}{k}$）も描ける
+#[test]
+fn bf17_many_terms_with_coordinates() {
+    let src = "y=@sum(k,1,10^(4)) ((sin (k x))/(k))";
+    let xs = grid(-3.0, 3.0);
+    let got = curve_values(&curve_program(src), &xs);
+    for (x, v) in xs.iter().zip(&got) {
+        let want: f64 = (1..=10_000).map(|k| (f64::from(k) * x).sin() / f64::from(k)).sum();
+        assert!((v - want).abs() <= 1e-12, "x = {x}: {v}（{want}）");
+    }
+    let m = run_2d(src, (-3.0, 3.0), 0);
+    assert!(m.positions().len() > 300 && !m.kind().contains("点ごとの極限"), "{}", m.kind());
+    // 実数にならない点は描かない（√ の中が負の項がある点）
+    let v = curve_values(&curve_program("y=@sum(k,1,3000) sqrt (x-k/1000)"), &[-1.0, 4.0]);
+    assert!(v[0].is_nan() && v[1].is_finite(), "{v:?}");
+}
+
 /// 時間（計画 EL11 の完了の条件）: 2D の 401 点の積の曲線が 300 ms 以内（再生・ドラッグ中の 401 点だけ。el4_tower_curve_is_fast と同じ測り方）
 #[test]
 #[cfg_attr(not(feature = "timing"), ignore = "timing")]
