@@ -35,8 +35,8 @@ fn bound_and_defined_names_are_not_missing() {
     // Σ の添字・積分の変数は束縛された名前、定義した関数・パラメータは決めた名前
     for (src, defs, want) in [
         ("y = @sum(k, 1, 5) x^k / c + d", "", &["c", "d"][..]),
-        // Σ の上限は、展開の前に上限だけを計算するので、そこで止まった名前だけ（n を足すと、次は c が出る）
-        ("y = @sum(k, 1, n) x^k / c", "", &["n"]),
+        // Σ の上限は展開の前に上限だけを計算するが、行の全体から中身の名前も集める（前は n を足すと次に c が出た）
+        ("y = @sum(k, 1, n) x^k / c", "", &["n", "c"]),
         ("y = @int(t, 0, a) t x", "", &["a"]),
         ("z = f(x) + a + b", "f(x) = x^2", &["a", "b"]),
     ] {
@@ -99,4 +99,18 @@ fn value_definitions_report_undefined_names() {
     for (src, list) in [("p = (a, 1)", &[("a", 2.0)][..]), ("F = (y, x)", &[]), ("c = (cos(t), sin(t))", &[]), ("m = 3", &[])] {
         assert_eq!(row_error(src, src, list), "", "{src}");
     }
+}
+
+#[test]
+fn sequences_report_the_first_term_and_the_rest() {
+    // 漸化式の初項 a_1 と右辺の d を 1 回で（前は a1 だけで、a1 を足すと次に d が出た）。添字 n・数列の名前 a は数えない
+    let e = row_error("a_(n) = a_(n-1) + d", "a_(n) = a_(n-1) + d", &[]);
+    assert!(e.starts_with("変数 'a1' はここでは使えません"), "{e}");
+    assert_eq!(graph_core::missing_names("a1"), "a1,d");
+    // 両方を決めれば誤りなし
+    assert_eq!(row_error("a_(n) = a_(n-1) + d", "a_(n) = a_(n-1) + d", &[("a1", 1.0), ("d", 2.0)]), "");
+    // 媒介変数・角度の行は、t・θ・r を数えない
+    let e = row_error("(cos(q t), sin(t))", "", &[]);
+    assert!(e.starts_with("変数 'q' はここでは使えません"), "{e}");
+    assert_eq!(graph_core::missing_names("q"), "q");
 }

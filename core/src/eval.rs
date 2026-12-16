@@ -73,6 +73,32 @@ pub fn param_error_in(expr: &Expr, vars: &[&str], params: &Params) -> Option<Str
     Some(format!("変数 '{first}' はここでは使えません（パラメータとして定義してください）"))
 }
 
+/// 誤り「変数 'first' はここでは使えません」の、ほかの決めていない名前 `more` を足す（行の全体から集めた名前。
+/// [`crate::equation::compile_with`]。BF23）。`first` の新しい記録に足し、無ければ作る
+pub fn note_more_unknown(first: &str, more: Vec<String>, params: &Params) {
+    let plain = |n: &String| n.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+    let more: Vec<String> = more.into_iter().filter(|n| plain(n) && !params.contains_key(n)).collect();
+    UNKNOWN.with(|u| {
+        let mut u = u.borrow_mut();
+        let at = u.iter().rposition(|names| names.first().map(String::as_str) == Some(first));
+        let names = match at {
+            Some(k) => &mut u[k],
+            None => {
+                if u.len() >= UNKNOWN_KEEP {
+                    u.remove(0);
+                }
+                u.push(vec![first.to_string()]);
+                u.last_mut().unwrap()
+            }
+        };
+        for n in more {
+            if !names.contains(&n) {
+                names.push(n);
+            }
+        }
+    });
+}
+
 /// 覚えておく [`UNKNOWN`] の数
 const UNKNOWN_KEEP: usize = 16;
 

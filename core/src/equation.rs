@@ -1036,6 +1036,44 @@ pub fn compile(source: &str) -> Result<Plot, String> {
 
 /// 式をコンパイルする。`params` はほかの行で定義されたパラメータ。
 pub fn compile_with(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
+    compile_row(source, params, space).inspect_err(|err| note_row_names(source, err, params))
+}
+
+/// 行の誤りが決めていない名前の誤りなら、行の全体（Σ の中身・漸化式の右辺など）の決めていない名前も覚える（BF23）。
+/// コンパイルは最初の名前で止まり、Σ の上限・数列の初項は式の一部だけを先に計算するので、そこで止まった名前しか分からない。
+/// 束縛された名前（Σ の添字など）・定義の左辺の添字 n・仮引数・座標・媒介変数 t, u, v・角度 θ, φ（と、それを使う行の r）・
+/// 定義した名前は数えない
+fn note_row_names(source: &str, err: &str, params: &Params) {
+    let Some(first) = err.strip_prefix("変数 '").and_then(|r| r.split_once('\'')).filter(|(_, r)| r.starts_with(" はここでは使えません")).map(|(n, _)| n)
+    else {
+        return;
+    };
+    let defined = crate::expand::names();
+    let Ok(chains) = parse_system_with(source, &defined) else { return };
+    let (mut vars, mut bound) = (Vec::new(), Vec::new());
+    for chain in &chains {
+        chain.exprs.iter().for_each(|e| e.collect_vars(&mut vars));
+        // 定義の行の左辺: 数列 a_n の添字、関数 f(x, y) の仮引数
+        match chain.exprs.as_slice() {
+            [Expr::Index { index, .. }, _, ..] => index.collect_vars(&mut bound),
+            [Expr::Apply { args, .. }, _, ..] => args.iter().for_each(|a| a.collect_vars(&mut bound)),
+            _ => {}
+        }
+    }
+    let angles = vars.iter().any(|v| v == "theta" || v == "phi");
+    vars.retain(|v| {
+        !bound.contains(v)
+            && !defined.contains(v)
+            && coord_index(v).is_none()
+            && !is_param_var(v)
+            && !matches!(v.as_str(), "theta" | "phi")
+            && !(angles && v == "r")
+    });
+    crate::eval::note_more_unknown(first, vars, params);
+}
+
+/// [`compile_with`] の中身
+fn compile_row(source: &str, params: &Params, space: &Space) -> Result<Plot, String> {
     // 矢印の書き方の行 `@arrow f = ⦃…⦄`（latex.ts が `f: A → B, x ↦ 式` から作る。文書 13 の RL2）は、頭を外した集合の定義の行
     if let Some(body) = crate::expand::arrow_body(source) {
         return compile_with(body, params, space);
