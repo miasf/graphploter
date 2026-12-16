@@ -330,8 +330,12 @@ impl Field {
 /// $g = 1/f$ の零点を、複素数のニュートン法 $z \leftarrow z - m\,g(z)/g'(z)$ で探す（m は極の位数。分からなければ 1。
 /// m ≥ 2 の極にも 1 で収束するが、遅い）。$g'$ は中心差分 $(g(z + h) - g(z - h))/2h$（正則なら向きによらない）で、h は直前の歩幅の
 /// $10^{-3}$ 倍（極に近づいても差分の誤差が歩幅より小さい）。f の値が数でない点に着いたら、その点を返す（特異点の上にちょうど乗った。
-/// 本当に特異点かは [`classify`] で確かめる）。f = 0（零点）・種から `reach` より遠くへ行く・収束しないときは None
-fn newton(field: &Field, seed: C, scale: f64, m: f64, reach: f64, iters: usize) -> Option<C> {
+/// 本当に特異点かは [`classify`] で確かめる）。f = 0（零点）・種から `reach` より遠くへ行く・収束しないときは None。
+///
+/// `slope` なら、$1/f$ の代わりに $g = 1/f'$ の零点（m 位の極で m + 1 重）を $z \leftarrow z + (m + 1)\,f'/f''$ で探す
+/// （$f'$・$f''$ は中心差分）。$f = c + \varepsilon/(z - a)$ のように定数の項が極の部分より大きいと、$1/f$ は $\lvert z - a\rvert < \varepsilon$ の
+/// 外でニュートン法が収束しないが、微分で定数の項が消えるので、1 位の極なら 1 歩で着く（#309）
+fn newton(field: &Field, seed: C, scale: f64, m: f64, reach: f64, iters: usize, slope: bool) -> Option<C> {
     let mut z = seed;
     let mut step = 1e-3 * scale;
     let mut last = f64::INFINITY;
@@ -340,7 +344,7 @@ fn newton(field: &Field, seed: C, scale: f64, m: f64, reach: f64, iters: usize) 
         if !c_finite(f0) {
             return Some(z);
         }
-        if f0.norm() == 0.0 {
+        if f0.norm() == 0.0 && !slope {
             return None;
         }
         let size = z.norm() + scale;
@@ -349,11 +353,17 @@ fn newton(field: &Field, seed: C, scale: f64, m: f64, reach: f64, iters: usize) 
         if !c_finite(fp) || !c_finite(fm) {
             return Some(z);
         }
-        if fp.norm() == 0.0 || fm.norm() == 0.0 {
-            return None;
-        }
-        let dg = (1.0 / fp - 1.0 / fm) / (2.0 * h);
-        let dz = m * (1.0 / f0) / dg;
+        let dz = if slope {
+            let d1 = (fp - fm) / (2.0 * h);
+            let d2 = (fp - 2.0 * f0 + fm) / (h * h);
+            -(m + 1.0) * d1 / d2
+        } else {
+            if fp.norm() == 0.0 || fm.norm() == 0.0 {
+                return None;
+            }
+            let dg = (1.0 / fp - 1.0 / fm) / (2.0 * h);
+            m * (1.0 / f0) / dg
+        };
         if !c_finite(dz) {
             return None;
         }
@@ -396,13 +406,38 @@ fn classify(field: &Field, z0: C, r: f64) -> Option<SingularKind> {
     if !(m0 > 0.0 && m1 > 0.0 && m2 > 0.0) {
         return None;
     }
+    if let Some(m) = pole_order(&rings) {
+        return Some(SingularKind::Pole(m));
+    }
+    // 留数の小さい極（1 + 10⁻³/(z − 0.5)）は、確かめる円の上で極の部分が定数の項より小さく、|f| の比が 4^m にならない（#309）。
+    // 円ごとに 16 点の平均（ローラン展開の定数の項 $a_0$。16 等分の点の上で $(z - z_0)^k$ の平均は、k が 16 の倍数でなければ 0）を引いた
+    // |f − a₀| で、もう一度位数を見る
+    let centred: Vec<Vec<C>> = rings
+        .iter()
+        .map(|v| {
+            let c = v.iter().sum::<C>() / v.len() as f64;
+            v.iter().map(|f| f - c).collect()
+        })
+        .collect();
+    if let Some(m) = pole_order(&centred) {
+        return Some(SingularKind::Pole(m));
+    }
+    (m2 > 2.0 * m0).then_some(SingularKind::Other)
+}
+
+/// 半径 r, r/4, r/16 の円の上の値から、極の位数 m（|f| の平均の比が 3 つの円でそろって $4^m$、いちばん小さい円の上で |f| がほぼ一定）。
+/// 極の形でなければ None
+fn pole_order(rings: &[Vec<C>]) -> Option<u32> {
+    let mean = |v: &[C]| v.iter().map(|f| f.norm()).sum::<f64>() / v.len() as f64;
+    let (m0, m1, m2) = (mean(&rings[0]), mean(&rings[1]), mean(&rings[2]));
+    if !(m0 > 0.0 && m1 > 0.0 && m2 > 0.0) {
+        return None;
+    }
     let (o1, o2) = ((m1 / m0).log(4.0), (m2 / m1).log(4.0));
     let k = o2.round();
     let least = rings[2].iter().fold(f64::INFINITY, |m, f| m.min(f.norm()));
-    if k >= 1.0 && k <= 16.0 && (o1 - k).abs() < 0.1 && (o2 - k).abs() < 0.02 && biggest(&rings[2]) <= 1.5 * least {
-        return Some(SingularKind::Pole(k as u32));
-    }
-    (m2 > 2.0 * m0).then_some(SingularKind::Other)
+    let biggest = rings[2].iter().fold(0.0f64, |m, f| m.max(f.norm()));
+    ((1.0..=16.0).contains(&k) && (o1 - k).abs() < 0.1 && (o2 - k).abs() < 0.02 && biggest <= 1.5 * least).then_some(k as u32)
 }
 
 /// 種の点からニュートン法で特異点を探し、近い点（`scale` の $10^{-9}$ 倍）をまとめ、[`classify`] で確かめる
@@ -410,7 +445,8 @@ fn search(field: &Field, seeds: &[C], scale: f64) -> Vec<Singularity> {
     let reach = 0.5 * scale;
     let mut found: Vec<C> = Vec::new();
     for &s in seeds {
-        if let Some(z) = newton(field, s, scale, 1.0, reach, 100) {
+        // 1/f で着かなければ 1/f′ で（留数の小さい極が定数の項に隠れている。#309）
+        if let Some(z) = newton(field, s, scale, 1.0, reach, 100, false).or_else(|| newton(field, s, scale, 1.0, reach, 100, true)) {
             if !found.iter().any(|w| (w - z).norm() <= 1e-9 * scale) {
                 found.push(z);
             }
@@ -424,7 +460,7 @@ fn search(field: &Field, seeds: &[C], scale: f64) -> Vec<Singularity> {
         let Some(kind) = classify(field, z, r) else { continue };
         // 位数 m ≥ 2 の極は、m を使ったニュートン法で詰め直す（2 乗で収束する）
         let z = match kind {
-            SingularKind::Pole(m) if m >= 2 => newton(field, z, scale, m as f64, r, 30).unwrap_or(z),
+            SingularKind::Pole(m) if m >= 2 => newton(field, z, scale, m as f64, r, 30, false).or_else(|| newton(field, z, scale, m as f64, r, 30, true)).unwrap_or(z),
             _ => z,
         };
         if !out.iter().any(|s| (s.z - z).norm() <= 1e-9 * scale) {
@@ -526,9 +562,16 @@ pub fn seam_terms(f: &Expr, var: &str, c: &Contour, params: &Params, arc: bool) 
 // ---- 回転数（文書 6 の Z3）----
 
 /// 回転数 $\operatorname{ind}_\gamma(a) = \frac{1}{2\pi i}\oint_\gamma \frac{dz}{z - a}$（経路が点 `a` のまわりを反時計回りに回る回数）。
-/// 経路を片ごとに 256 等分した点 $\gamma_k$ の $\arg(\gamma_{k+1} - a) - \arg(\gamma_k - a)$ を $(-\pi, \pi]$ に直して足し、$2\pi$ で割る。
-/// 弦で測った角が曲線の角と違うのは、点 a が弦と曲線の間にあるときだけなので、a から弦までの距離が、弦の中点と曲線の中点のずれの
-/// 3 倍より小さい区間は 2 つに分けてやり直す（a が経路に近い所だけ細かくなる）。閉じていない経路・`a` が経路の上なら誤り
+/// 経路を片ごとに 256 に分けた点 $\gamma_k$ の $\arg(\gamma_{k+1} - a) - \arg(\gamma_k - a)$ を $(-\pi, \pi]$ に直して足し、$2\pi$ で割る。
+/// 区間の弦で測った角を足してよいのは、その区間の曲線が a のまわりを回らないときだけなので、次の 2 つを満たさない区間は 2 つに分けてやり直す
+/// （a が経路に近い所・曲線が速く動く所だけ細かくなる）:
+/// - a から弦までの距離が、弦の中点と曲線の中点のずれの 3 倍より大きい
+/// - 区間の曲線の長さの見積もり（$\lvert\gamma'\rvert$ の端と中点の最大 × 区間の幅）が、a から区間の端までの距離以下
+///   （曲線は端を中心にその半径の円の中にとどまるので、区間で回る角は $\frac{\pi}{2}$ より小さい）。
+///   中点 1 つのずれだけでは、1 区間に何周もする経路（$e^{500it}$）でずれが小さく見えて、周を見落とす（#308）
+///
+/// 最初の分け方の内側の点は、等分点から少しずらす（等分点だけだと、$e^{512it}$ の 256 等分の点が全部 1 に重なり、経路の大きさを 0 と見て
+/// 「閉じていない」になる。#308）。閉じていない経路・`a` が経路の上なら誤り
 pub fn winding(c: &Contour, a: num_complex::Complex64, params: &crate::eval::Params) -> Result<i64, String> {
     use crate::eval::Program;
     use num_complex::Complex64 as C;
@@ -546,7 +589,9 @@ pub fn winding(c: &Contour, a: num_complex::Complex64, params: &crate::eval::Par
     let mut pieces = Vec::new();
     for p in &c.pieces {
         let prog = Program::compile_with(&p.gamma, &[p.var.as_str()], params)?;
-        pieces.push((prog, value(&p.a)?, value(&p.b)?));
+        // γ' の命令列（作れなければ、長さは折れ線で見積もる）
+        let dprog = Program::compile_with(&p.dgamma, &[p.var.as_str()], params).ok();
+        pieces.push((prog, dprog, value(&p.a)?, value(&p.b)?));
     }
     let at = |prog: &Program, ts: &[f64]| -> Result<Vec<C>, String> {
         let mut zs = vec![C::new(0.0, 0.0); ts.len()];
@@ -556,13 +601,27 @@ pub fn winding(c: &Contour, a: num_complex::Complex64, params: &crate::eval::Par
         }
         Ok(zs)
     };
-    // 片ごとの等分点
+    // 速さ |γ'(t)|（数にならない所は NaN）
+    let speed = |dprog: &Option<Program>, ts: &[f64]| -> Vec<f64> {
+        let Some(d) = dprog else { return vec![f64::NAN; ts.len()] };
+        let mut ds = vec![C::new(0.0, 0.0); ts.len()];
+        d.eval_batch(&[ts], &mut ds);
+        ds.iter().map(|v| if v.re.is_finite() && v.im.is_finite() { v.norm() } else { f64::NAN }).collect()
+    };
+    // 片ごとの最初の分け方。内側の点は等分点から幅の ±1/8 までずらす（黄金比の小数部の並び。単調なまま）
     let mut first_pts = Vec::new();
-    for (prog, t0, t1) in &pieces {
-        let ts: Vec<f64> = (0..=START).map(|k| t0 + (t1 - t0) * k as f64 / START as f64).collect();
-        first_pts.push((ts.clone(), at(prog, &ts)?));
+    for (prog, dprog, t0, t1) in &pieces {
+        let ts: Vec<f64> = (0..=START)
+            .map(|k| {
+                let j = if k == 0 || k == START { 0.0 } else { 0.25 * ((k as f64 * 0.618_033_988_749_894_9).fract() - 0.5) };
+                if k == START { *t1 } else { t0 + (t1 - t0) * (k as f64 + j) / START as f64 }
+            })
+            .collect();
+        let zs = at(prog, &ts)?;
+        let ss = speed(dprog, &ts);
+        first_pts.push((ts, zs, ss));
     }
-    let all: Vec<C> = first_pts.iter().flat_map(|(_, z)| z.iter().copied()).collect();
+    let all: Vec<C> = first_pts.iter().flat_map(|(_, z, _)| z.iter().copied()).collect();
     let (Some(&start), Some(&end)) = (all.first(), all.last()) else { return Err("内部エラー: 経路の片が無い".into()) };
     let scale = all.iter().fold(0.0f64, |m, z| m.max((z - start).norm())).max(1e-300);
     if (end - start).norm() > 1e-9 * scale {
@@ -584,26 +643,37 @@ pub fn winding(c: &Contour, a: num_complex::Complex64, params: &crate::eval::Par
         let s = if d.norm_sqr() == 0.0 { 0.0 } else { (((a - z0) * d.conj()).re / d.norm_sqr()).clamp(0.0, 1.0) };
         (z0 + d * s - a).norm()
     };
+    // 区間の点 (t, γ(t), |γ'(t)|)
+    type Pt = (f64, C, f64);
     let mut total = 0.0;
-    for ((prog, _, _), (ts, zs)) in pieces.iter().zip(&first_pts) {
-        let mut todo: Vec<(f64, C, f64, C)> = (0..ts.len() - 1).map(|k| (ts[k], zs[k], ts[k + 1], zs[k + 1])).collect();
+    for ((prog, dprog, _, _), (ts, zs, ss)) in pieces.iter().zip(&first_pts) {
+        let mut todo: Vec<(Pt, Pt)> = (0..ts.len() - 1).map(|k| ((ts[k], zs[k], ss[k]), (ts[k + 1], zs[k + 1], ss[k + 1]))).collect();
         for _ in 0..64 {
             if todo.is_empty() {
                 break;
             }
-            let mids: Vec<f64> = todo.iter().map(|(t0, _, t1, _)| 0.5 * (t0 + t1)).collect();
+            let mids: Vec<f64> = todo.iter().map(|((t0, ..), (t1, ..))| 0.5 * (t0 + t1)).collect();
             let zm = at(prog, &mids)?;
+            let sm = speed(dprog, &mids);
             let mut next = Vec::new();
-            for (k, &(t0, z0, t1, z1)) in todo.iter().enumerate() {
-                if (z0 - a).norm().min((z1 - a).norm()).min((zm[k] - a).norm()) <= on_path {
+            for (k, &((t0, z0, s0), (t1, z1, s1))) in todo.iter().enumerate() {
+                let near = (z0 - a).norm().min((z1 - a).norm());
+                if near.min((zm[k] - a).norm()) <= on_path {
                     return Err("点が経路の上にあります（回転数は決まりません）".into());
                 }
                 let dev = (zm[k] - 0.5 * (z0 + z1)).norm();
-                if seg_dist(z0, z1) > 3.0 * dev {
+                let fastest = s0.max(sm[k]).max(s1);
+                let length = if [s0, sm[k], s1].iter().all(|s| s.is_finite()) {
+                    (t1 - t0) * fastest
+                } else {
+                    (zm[k] - z0).norm() + (z1 - zm[k]).norm()
+                };
+                if seg_dist(z0, z1) > 3.0 * dev && length <= near {
                     total += turn(z0, z1);
                 } else {
-                    next.push((t0, z0, mids[k], zm[k]));
-                    next.push((mids[k], zm[k], t1, z1));
+                    let m = (mids[k], zm[k], sm[k]);
+                    next.push(((t0, z0, s0), m));
+                    next.push((m, (t1, z1, s1)));
                 }
             }
             todo = next;
