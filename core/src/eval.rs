@@ -39,6 +39,67 @@ thread_local! {
     static SCRATCH_RE: std::cell::Cell<Vec<f64>> = const { std::cell::Cell::new(Vec::new()) };
     static SCRATCH_CX: std::cell::Cell<Vec<C>> = const { std::cell::Cell::new(Vec::new()) };
     static SCRATCH_IV: std::cell::Cell<Vec<Interval>> = const { std::cell::Cell::new(Vec::new()) };
+    /// 決めていない名前で失敗したコンパイルの、その式で決めていない名前の全部（新しいものが後ろ。[`unknown_names`]。BF23）
+    static UNKNOWN: std::cell::RefCell<Vec<Vec<String>>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+
+/// 式 `expr` の中の、座標（使える変数 `vars`）にもパラメータにも無い名前（出てきた順。展開の段が作る内部の名前 #y1 などは除く）
+fn undefined_in(expr: &Expr, vars: &[&str], params: &Params) -> Vec<String> {
+    let mut all = Vec::new();
+    expr.collect_vars(&mut all);
+    all.retain(|n| {
+        let plain = n.chars().next().is_some_and(|c| c.is_ascii_alphabetic()) && n.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
+        plain && !vars.contains(&n.as_str()) && !params.contains_key(n)
+    });
+    all
+}
+
+/// パラメータを使ってよい欄（範囲の端・点・半径など）の誤り: コンパイルの誤り `err` が決めていない名前の誤りなら
+/// 「変数 'a' はここでは使えません（パラメータとして定義してください）」（画面が「a のスライダーを追加」を出す）、
+/// ほかの誤り（座標の名前を含む）なら `other`（BF23。前は名前の誤りも `other` の文にしていたので、ボタンが出なかった）
+pub fn param_error(err: String, other: impl FnOnce() -> String) -> String {
+    match err.strip_prefix("変数 '").and_then(|r| r.split_once('\'')) {
+        Some((name, rest)) if rest.starts_with(" はここでは使えません") && crate::equation::coord_index(name).is_none() => format!("変数 '{name}' はここでは使えません（パラメータとして定義してください）"),
+        _ => other(),
+    }
+}
+
+/// 数にならなかった、パラメータを使ってよい式 `expr`（展開した後）の、決めていない名前の誤り（無ければ None）。
+/// 名前は覚えておく（[`unknown_names`]。BF23）
+/// `vars` は使ってよい変数（決めていない名前に数えない）
+pub fn param_error_in(expr: &Expr, vars: &[&str], params: &Params) -> Option<String> {
+    let first = undefined_in(expr, vars, params).into_iter().next().filter(|n| crate::equation::coord_index(n).is_none())?;
+    note_unknown(&first, expr, vars, params);
+    Some(format!("変数 '{first}' はここでは使えません（パラメータとして定義してください）"))
+}
+
+/// 覚えておく [`UNKNOWN`] の数
+const UNKNOWN_KEEP: usize = 16;
+
+/// 誤り「変数 'first' はここでは使えません」の式で、決めていない名前の全部（BF23）。最初は `first`。
+/// 画面が「a のスライダーを追加」を名前ごとに出すのに使う。コンパイルは最初の名前で止まるので、止まった式の変数を全部たどって、
+/// 座標（使える変数）にもパラメータにも無い名前を、出てきた順に並べる。覚えていなければ `first` だけ
+pub fn unknown_names(first: &str) -> Vec<String> {
+    UNKNOWN
+        .with(|u| u.borrow().iter().rev().find(|names| names.first().map(String::as_str) == Some(first)).cloned())
+        .unwrap_or_else(|| vec![first.to_string()])
+}
+
+/// 名前 `first` で止まったコンパイルの式 `expr` から、決めていない名前を全部集めて覚える
+fn note_unknown(first: &str, expr: &Expr, vars: &[&str], params: &Params) {
+    let mut names = vec![first.to_string()];
+    for n in undefined_in(expr, vars, params) {
+        if !names.contains(&n) {
+            names.push(n);
+        }
+    }
+    UNKNOWN.with(|u| {
+        let mut u = u.borrow_mut();
+        if u.len() >= UNKNOWN_KEEP {
+            u.remove(0);
+        }
+        u.push(names);
+    });
 }
 
 /// 命令。引数の `usize` は「何番目の命令の結果を使うか」。
@@ -1062,6 +1123,8 @@ struct Compiler<'a> {
     principal_roots: bool,
     /// コンパイルした、式で解けない写像の値の節と命令の番号（文書 13 の RL9。陰関数の微分 −g_x/g_y で同じ節が何度も出るので、1 回だけ解く）
     roots: Vec<(Expr, usize)>,
+    /// 決めていない名前で止まったなら、その名前（[`note_unknown`]。BF23）
+    unknown: Option<String>,
 }
 
 impl Program {
@@ -1072,8 +1135,16 @@ impl Program {
 
     /// パラメータ付きでコンパイルする。`params` にある文字は、その値の定数として扱う。
     pub fn compile_with(expr: &Expr, vars: &[&str], params: &Params) -> Result<Program, String> {
-        let mut c = Compiler { b: Builder::default(), vars, params, used_params: Vec::new(), principal_roots: crate::parser::uses_i(expr), roots: Vec::new() };
-        let root = c.emit(expr)?;
+        let mut c = Compiler { b: Builder::default(), vars, params, used_params: Vec::new(), principal_roots: crate::parser::uses_i(expr), roots: Vec::new(), unknown: None };
+        let root = match c.emit(expr) {
+            Ok(root) => root,
+            Err(err) => {
+                if let Some(first) = c.unknown.take() {
+                    note_unknown(&first, expr, vars, params);
+                }
+                return Err(err);
+            }
+        };
         Ok(Program {
             code: Code::new(c.b, vec![root]),
             vars: vars.iter().map(|s| s.to_string()).collect(),
@@ -1713,7 +1784,9 @@ impl Compiler<'_> {
                     }
                     self.b.push(Op::Const(c))
                 } else {
-                    // この文言は画面側で「スライダーを追加」ボタンを出すのに使っている（変えるときは注意）
+                    // この文言は画面側で「スライダーを追加」ボタンを出すのに使っている（変えるときは注意）。
+                    // ほかの決めていない名前は、コンパイルの外で式をたどって集める（[`note_unknown`]）
+                    self.unknown = Some(name.clone());
                     return Err(if self.vars.is_empty() {
                         format!("変数 '{name}' はここでは使えません（この式では変数を使えません）")
                     } else {

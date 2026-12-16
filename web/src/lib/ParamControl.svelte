@@ -3,7 +3,8 @@
   // 実数モード: スライダー / 複素数モード: 複素平面の上で点を動かす
   import ComplexPad from './ComplexPad.svelte'
   import MathInput from './MathInput.svelte'
-  import { formatNumber, formatShown, missingParam, prettyName, sliderStep } from './params'
+  import { addButtons, formatNumber, formatShown, prettyName, sliderStep } from './params'
+  import { missingOf } from './evalExpr'
   import type { ParamValue, SliderStyle } from './types'
 
   interface Props {
@@ -131,11 +132,13 @@
     </div>
   {/if}
   {#if error}
-    {@const missing = missingParam(error)}
     <p class="error">
       {error}
-      {#if missing && onAddSlider}
-        <button class="mode" onclick={() => onAddSlider(missing)}>{prettyName(missing)} のスライダーを追加</button>
+      {#if onAddSlider}
+        <!-- 範囲・刻みの欄の決めていない名前（全部。BF23。自分の名前は除く: 自分の範囲には使えない）。行のすぐ上に前の名前から足して、上から書いた順に並べる -->
+        {#each addButtons(missingOf(error).filter((n) => n !== name), `${bounds.join(' ')} ${slider.stepExpr ?? ''}`) as b (b.label)}
+          <button class="mode" onclick={() => b.names.forEach((n) => onAddSlider(n))}>{b.label}</button>
+        {/each}
       {/if}
     </p>
   {/if}

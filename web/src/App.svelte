@@ -3310,6 +3310,8 @@
       item.error = res.error.replace(/（\d+文字目）/g, '')
       // 「規則が 1 つに決まりません」の読み方の候補（ボタンの文, 明示の書き方）の組（文書 19 の D6）
       item.ellipsisCandidates = res.candidates?.flatMap((_, k, a) => (k % 2 === 0 ? [[a[k], a[k + 1]] as [string, string]] : []))
+      // 決めていない名前の全部（BF23）。行は、誤りの文の最初の名前と合うときだけ使う（古い一覧を出さない）
+      item.missing = res.missing
       item.ellipsisRewritten = undefined
       // 1 行に 2 つ以上の定義（a, b = 1・f(x) = …, g(x) = …）は、分けた行を出す文にする（「N 行に分ける」のボタン。Q1）。
       // y を x の関数とみなす dy/dx は、f'(x) の書き方を出す（Q8）

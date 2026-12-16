@@ -24,6 +24,8 @@
   /** 最後に外へ知らせた値。これと違う値が来たときだけ「外から変わった」とみなして欄を書き換える */
   let emitted: number | null = null
   let invalid = $state(false)
+  /** 読めない理由（欄に重ねる説明）。文字（a など）を書いたときは、この欄ではスライダーを使えないことを言う（BF23） */
+  let why = $state('数値として読めません')
   /** 入力中か。入力中は、外から値が変わっても欄を書き換えない */
   let editing = false
 
@@ -58,6 +60,7 @@
     const r = evalNumber(text, run)
     if (r === null) return // 計算エンジンの準備待ち（できたら run が呼ばれる）
     invalid = 'error' in r
+    why = 'error' in r && /変数 '.+?' はここでは使えません/.test(r.error) ? 'この欄は数と π などの定数で書きます（a などの文字・スライダーは使えません）' : '数値として読めません'
     if ('value' in r && r.value !== emitted) {
       emitted = r.value
       onChange(r.value)
@@ -65,7 +68,7 @@
   }
 </script>
 
-<div class="num" class:invalid class:plain title={invalid ? '数値として読めません' : undefined}>
+<div class="num" class:invalid class:plain title={invalid ? why : undefined}>
   <MathInput
     small
     value={text}

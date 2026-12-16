@@ -1,5 +1,5 @@
 // params.ts のテスト。実行: npm test
-import { complexLatex, fitRotation, formatNumber, formatShown, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
+import { addButtons, complexLatex, fitRotation, missingParam, missingParams, formatNumber, formatShown, pairs, plainNumber, prettyName, sequenceDefinitionName, sequenceInitialLatex, sliderValue, stopValue } from './params.ts'
 
 let failures = 0
 function check(name: string, got: unknown, want: unknown) {
@@ -76,6 +76,22 @@ check('古い3次元の保存データ（3個）', fitRotation([0, 30, 45], [1, 
 check('今の形はそのまま', fitRotation(want10, [1, 2, 3, 0, 0], 3), { rotation: want10, center: [1, 2, 3, 0, 0] })
 check('壊れた値は 0', fitRotation(null, ['a'], 4).rotation.length, 10)
 check('6次元', fitRotation([], [], 6).rotation.length, 15)
+
+// 決めていない名前（BF23）
+const E = (n: string) => `変数 '${n}' はここでは使えません（使える変数: x, z）`
+check('最初の名前', missingParam(E('a')), 'a')
+check('座標は除く', missingParam(E('x')), null)
+check('一覧から', missingParams(E('a'), () => ['a', 'b', 'x', 'alpha', '#y1', 'c1']), ['a', 'b', 'alpha', 'c1'])
+check('最初が座標でもほかの名前', missingParams(E('z'), () => ['z', 'q']), ['q'])
+check('名前の誤りでない', missingParams('z を含む式は = を付けてください', () => ['a']), [])
+check('前置きつきの文', missingParams(`t の範囲: ${E('a')}`), ['a'])
+check('ボタン 1 つ', addButtons(['a']), [{ label: 'a のスライダーを追加', names: ['a'] }])
+check('ボタンはまとめて', addButtons(['a', 'b', 'alpha'], 'y=ax+b+\\alpha'), [{ label: 'a, b, α のスライダーを追加', names: ['a', 'b', 'alpha'] }])
+check('関数の呼び出しは定義', addButtons(['a', 'g'], 'y=a+g\\left(x\\right)'), [
+  { label: 'a のスライダーを追加', names: ['a'] },
+  { label: 'g(x) の定義を追加', names: ['g'] },
+])
+check('名前なし', addButtons([]), [])
 
 if (failures > 0) throw new Error(`${failures} 件失敗`)
 console.log('params.ts: すべて成功')

@@ -2,7 +2,8 @@
   // 次元の設定: 次元の数、画面の横・奥・縦に表示する座標、表示しない座標の断面の値
   import EditableValue from './EditableValue.svelte'
   import MathInput from './MathInput.svelte'
-  import { coordName, formatNumber, missingParam, niceStep, prettyName, resizeSpace } from './params'
+  import { addButtons, coordName, formatNumber, niceStep, prettyName, resizeSpace } from './params'
+  import { missingOf } from './evalExpr'
   import type { Space } from './types'
 
   interface Props {
@@ -109,12 +110,12 @@
         </div>
         <span class="value">で重ねる</span>
         {#if rangeErrors[k]}
-          {@const missing = missingParam(rangeErrors[k])}
           <div class="range-error">
             <span>{prettyName(coordName(k))} の範囲: {rangeErrors[k]}</span>
-            {#if missing}
-              <button onclick={() => onAddSlider(missing)}>{prettyName(missing)} のスライダーを追加</button>
-            {/if}
+            <!-- 範囲の欄の決めていない名前（全部。BF23）。一覧の一番上に足すので、後ろの名前から足す -->
+            {#each addButtons(missingOf(rangeErrors[k]), rg.join(' ')) as b (b.label)}
+              <button onclick={() => [...b.names].reverse().forEach((n) => onAddSlider(n))}>{b.label}</button>
+            {/each}
           </div>
         {/if}
       {:else if role === FIXED}

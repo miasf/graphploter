@@ -70,6 +70,7 @@ import init, {
   take_sequence_table,
   last_used_defs,
   last_used_params,
+  missing_names,
   perf_options,
   debug_force_origin,
   plot,
@@ -1328,7 +1329,12 @@ async function handle(data: PlotRequest | CapRequest | CoordGridRequest | Surfac
     raster_mode_reset()
     if (!req.poiOnly) forget(itemId)
     const candidates = ellipsis_candidates()
-    res = { requestId, ok: false, error: e instanceof Error ? e.message : String(e), ...(candidates.length ? { candidates } : {}) }
+    const error = e instanceof Error ? e.message : String(e)
+    // 決めていない名前の全部（「a, b のスライダーを追加」。BF23）。計算エンジンが、止まった式の名前を覚えている。
+    // 最初は誤りの文の名前（画面は、文の名前と合うときだけ使い、スライダーにできる名前を選ぶ）
+    const first = /変数 '([^']+)' はここでは使えません/.exec(error)?.[1]
+    const missing = first ? missing_names(first).split(',') : []
+    res = { requestId, ok: false, error, ...(candidates.length ? { candidates } : {}), ...(missing.length > 1 ? { missing } : {}) }
   }
 
   // 線形写像の行を座標系に選んだ式（文書 14 の LX5）: 恒等の座標系の行き先は位置と同じなので送らない（画面が鍵の行列を掛ける）

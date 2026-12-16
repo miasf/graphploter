@@ -908,6 +908,21 @@ fn definition_source(source: &str, params: &Params, space: &Space) -> Option<Opt
     })
 }
 
+/// 描かない値の定義の行 `p = (a, 1)`（引数なし）の右辺が、決めていない名前を使うなら、その名前の誤り（BF23）。
+/// 前は誤りを出さず、使う行で初めて誤りになったので、定義の行に「a のスライダーを追加」が出なかった（関数の定義 f(x) = a x は、
+/// 描くので定義の行で誤りになる）。座標・媒介変数 t, u, v・角度 θ, φ は、使う行が決める名前なので数えない
+fn value_definition_error(source: &str, params: &Params) -> Option<String> {
+    let chains = parse_system_with(source, &crate::expand::names()).ok()?;
+    let [chain] = chains.as_slice() else { return None };
+    let [Expr::Var(_), body] = chain.exprs.as_slice() else { return None };
+    let body = crate::expand::expand(body, params).ok()?;
+    let mut vars: Vec<String> = Vec::new();
+    body.collect_vars(&mut vars);
+    let allowed: Vec<&str> =
+        vars.iter().map(String::as_str).filter(|v| coord_index(v).is_some() || is_param_var(v) || matches!(*v, "theta" | "phi")).collect();
+    crate::eval::param_error_in(&body, &allowed, params)
+}
+
 /// 定義 `name`（引数 `arity` 個・値は組でない）が複素数の値の定義か（文書 3 の F7 の 2。2026-12-11 に利用者が決めた）:
 /// 展開した右辺が `Re`・`Im`・`conj`・`arg`（引数を複素数として読む印）を使うか、
 /// i・複素数のスライダーを使い、値が作りから実数でない（[`real_by_construction`] でない。`|x + i|` は実数）もの。
@@ -1238,7 +1253,12 @@ fn compile_plain(source: &str, params: &Params, space: &Space) -> Result<Plot, S
             }
             chains
         }
-        Some(None) => return Ok(Plot::Multi(Vec::new())),
+        Some(None) => {
+            if let Some(err) = value_definition_error(source, params) {
+                return Err(err);
+            }
+            return Ok(Plot::Multi(Vec::new()));
+        }
         None => {
             let (chains, found) = parse_expanded_forms(source, params)?;
             // 2 次形式 x^T A x = c（文書 14 の LX10）: 種類の文と主軸
@@ -6347,7 +6367,7 @@ pub fn eval_values_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<
     }
     let (mut vals, mut used) = (Vec::new(), Vec::new());
     for it in &items {
-        let prog = Program::compile_with(it, &[], params).map_err(|_| "数値と、pi などの定数・パラメータだけで書いてください".to_string())?;
+        let prog = Program::compile_with(it, &[], params).map_err(|err| items_error(err, &items, params))?;
         let mut out = [C::new(0.0, 0.0)];
         prog.eval_batch(&[], &mut out);
         let v = crate::eval::as_real(out[0]);
@@ -6364,6 +6384,17 @@ pub fn eval_values_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<
     Ok((vals, used))
 }
 
+/// 組・リストの欄の成分 `items` を 1 つずつコンパイルした誤り: 決めていない名前なら、全部の成分の決めていない名前を覚えて
+/// その名前の誤り（「a, b のスライダーを追加」。BF23）、ほかの誤りなら「数値と、…だけで書いてください」
+fn items_error(err: String, items: &[Expr], params: &Params) -> String {
+    let err = crate::eval::param_error(err, || "数値と、pi などの定数・パラメータだけで書いてください".to_string());
+    if err.starts_with("変数 '") {
+        crate::eval::param_error_in(&Expr::List(items.to_vec()), &[], params).unwrap_or(err)
+    } else {
+        err
+    }
+}
+
 /// 点の欄（組 `(a, b)`・定義した点の名前）の成分の実数の値と、使ったパラメータの名前（文書 11 の PT1「点を調べる」）。
 /// 組でない式（数 1 つ）は長さ 1
 pub fn eval_point_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<String>), String> {
@@ -6374,7 +6405,7 @@ pub fn eval_point_with(source: &str, params: &Params) -> Result<(Vec<f64>, Vec<S
     };
     let (mut vals, mut used) = (Vec::new(), Vec::new());
     for it in &items {
-        let prog = Program::compile_with(it, &[], params).map_err(|_| "数値と、pi などの定数・パラメータだけで書いてください".to_string())?;
+        let prog = Program::compile_with(it, &[], params).map_err(|err| items_error(err, &items, params))?;
         let mut out = [C::new(0.0, 0.0)];
         prog.eval_batch(&[], &mut out);
         let v = crate::eval::as_real(out[0]);
@@ -6399,7 +6430,7 @@ pub fn eval_constant_items(source: &str, params: &Params) -> Result<Vec<C>, Stri
     };
     let mut out = Vec::with_capacity(items.len());
     for it in &items {
-        let prog = Program::compile_with(it, &[], params).map_err(|_| "数値と、pi などの定数・パラメータだけで書いてください".to_string())?;
+        let prog = Program::compile_with(it, &[], params).map_err(|err| items_error(err, &items, params))?;
         let mut v = [C::new(0.0, 0.0)];
         prog.eval_batch(&[], &mut v);
         if !(v[0].re.is_finite() && v[0].im.is_finite()) {
@@ -6448,13 +6479,8 @@ pub fn eval_constant_complex(source: &str, params: &Params) -> Result<C, String>
 /// 値と、使ったパラメータの名前を返す
 pub fn eval_constant_with(source: &str, params: &Params) -> Result<(f64, Vec<String>), String> {
     let e = parse_at(source, 0, params)?;
-    let prog = Program::compile_with(&e, &[], params).map_err(|err| {
-        // 未定義の文字なら、その名前を残す（画面側で「a のスライダーを追加」ボタンを出すのに使う）
-        match err.strip_prefix("変数 '").and_then(|r| r.split_once('\'')) {
-            Some((name, _)) => format!("変数 '{name}' はここでは使えません（パラメータとして定義してください）"),
-            None => "数値と、pi などの定数・パラメータだけで書いてください".to_string(),
-        }
-    })?;
+    // 未定義の文字なら、その名前を残す（画面側で「a のスライダーを追加」ボタンを出すのに使う）
+    let prog = Program::compile_with(&e, &[], params).map_err(|err| crate::eval::param_error(err, || "数値と、pi などの定数・パラメータだけで書いてください".to_string()))?;
     let mut out = [C::new(0.0, 0.0)];
     prog.eval_batch(&[], &mut out);
     let v = crate::eval::as_real(out[0]);

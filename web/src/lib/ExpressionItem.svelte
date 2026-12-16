@@ -29,7 +29,8 @@
   import ParamControl from './ParamControl.svelte'
   import RotationPanel from './RotationPanel.svelte'
   import SequenceTable from './SequenceTable.svelte'
-  import { calledAsFunction, coordName, missingParam, neededDims, prettyName } from './params'
+  import { addButtons, coordName, missingParams, neededDims, prettyName } from './params'
+  import { missingOf } from './evalExpr'
   import { rangeLabel, splitDefinitions, usesCommonLog, type RangeSlider } from './abbrevRows'
   import { prettyCoordName } from './coords'
   import { DEFAULT_HIDDEN, GLOBAL_GROUP, OWN_GROUP, RIEMANN_SHEETS_DEFAULT, RIEMANN_SHEETS_MAX, type FieldOptions, type FtleOptions, type MultiplicityOptions, type RelationCounts, type ComplexMode, type CoordSystem, type CurvatureMode, type Domain, type DrawMode, type FractalOptions, type HiddenStyle, type Folder, type GridStyle, type HeightColor, type IntegralViewInfo, type LimitBehavior, type OdeBasin, type OdeSection, type PlotItem, type RenderMode, type RotationGroup, type ShownValue, type SliderStyle } from './types'
@@ -655,24 +656,27 @@
   }
 
 
-  /** 未定義の文字を使っていてエラーになっているなら、その文字（スライダーを追加できる） */
-  const missing = $derived(missingParam(item.error))
+  /**
+   * 未定義の文字を使っていてエラーになっているなら、その文字の全部（スライダーを追加できる。計算担当が返した一覧は、
+   * 誤りの文の最初の名前と合うときだけ使う。BF23）と、その追加のボタン
+   * （スライダーの名前はまとめて 1 つ、関数の呼び出しの形 f(…) は「f(x) の定義を追加」）
+   */
+  const missingAll = $derived(missingParams(item.error, (first) => (item.missing?.[0] === first ? item.missing : [first])))
+  const missingButtons = $derived(addButtons(missingAll, item.latex))
+  /** 名前を全部足す。どれも行のすぐ上に足す（足した行の下に行がずれる）ので、前の名前から足すと、上から書いた順に並ぶ */
+  function addAll(names: string[]) {
+    for (const n of names) onAddSlider(n)
+  }
   const hasSequenceTable = $derived(item.visible && !item.error && !item.param && !!item.def && /（数列の(?:点|軌道)/.test(item.kind ?? ''))
   /**
    * 積分の範囲の欄・積分の図にだけ出ている、未定義の文字（式そのものは、積分の図を出すと非表示になって計算し直さないことがある）。
    * 式のエラーで出しているときは出さない
    */
   const auxMissing = $derived.by(() => {
-    if (missing) return null
+    if (missingAll.length) return []
     const errors = [integralView?.error, integralView?.valueError, ...[...regionNames, ...inlineNames].map((n) => regionViews[n]?.error)]
-    for (const e of errors) {
-      const m = missingParam(e)
-      if (m) return m
-    }
-    return null
+    return [...new Set(errors.flatMap((e) => missingOf(e)))]
   })
-  /** 未定義の文字が、関数の呼び出しの形 f(…) で使われているか（そうなら、スライダーの代わりに関数の定義を足す） */
-  const missingCall = $derived(missing !== null && calledAsFunction(item.latex, missing))
   /** 1 行に 2 つ以上の定義を書いて誤りになっているなら、分けた行（「N 行に分ける」のボタンを出す。Q1） */
   const splitLines = $derived(item.error ? (splitDefinitions(item.latex)?.lines ?? null) : null)
   /** 条件の行の、範囲つきで足すスライダー（Q2）と、ボタンに書く範囲 */
@@ -2627,9 +2631,9 @@
         </div>
       {/each}
     {/if}
-    {#if auxMissing}
-      <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onAddSlider(auxMissing)}
-        >＋ {prettyName(auxMissing)} のスライダーを追加</button
+    {#if auxMissing.length}
+      <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => addAll(auxMissing)}
+        >＋ {auxMissing.map(prettyName).join(', ')} のスライダーを追加</button
       >
     {/if}
     {#if item.param && !item.error}
@@ -2652,12 +2656,11 @@
     <div class="status" bind:this={statusEl} style:min-height={statusMin > 0 ? `${statusMin}px` : null}>
     {#if item.error}
       <p class="error">{item.error}</p>
-      {#if missing}
+      {#each missingButtons as b (b.label)}
         <!-- 押した瞬間に入力欄からフォーカスが外れると、縦の表示に切り替わってボタンが動き、押せなくなる。
              フォーカスを動かさないようにする -->
-        <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => onAddSlider(missing)}
-          >＋ {missingCall ? `${prettyName(missing)}(x) の定義を追加` : `${prettyName(missing)} のスライダーを追加`}</button>
-      {/if}
+        <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => addAll(b.names)}>＋ {b.label}</button>
+      {/each}
       {#if rangeSliders}
         <!-- 条件の行（a ∈ [0, 2]・n ∈ ℕ）の名前のスライダーを、条件の範囲で足す（Q2）。ボタンは式の欄より下なので、出ても欄・⚙ は動かない -->
         <button class="add-slider" onmousedown={(e) => e.preventDefault()} onclick={() => rangeSliders.forEach((s) => onAddSlider(s.name, s))}

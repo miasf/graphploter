@@ -489,6 +489,8 @@ export interface PlotItem extends PlotStyle {
   vertical: boolean
   /** 式の誤りの説明（無ければ undefined） */
   error?: string
+  /** 誤りの式で決めていない名前が 2 つ以上なら、その全部（「a, b のスライダーを追加」。保存しない。BF23） */
+  missing?: string[]
   /** 計算にかかった時間などの情報 */
   info?: string
   /** 時間で区切って途中で返した仕事の知らせ（計算エンジンの `MeshResult::unfinished`。docs/plan-bugfix.md の 2.3）。保存しない */
@@ -1899,7 +1901,14 @@ export type PlotResponse =
       /** 計算時間が細かさの何乗に比例するか（budget.ts を参照） */
       cost: Cost
     }
-  | { requestId: number; ok: false; error: string; candidates?: string[] }
+  | {
+      requestId: number
+      ok: false
+      error: string
+      candidates?: string[]
+      /** 決めていない名前が 2 つ以上なら、その全部（計算エンジンの `missing_names`。最初は誤りの文の名前。BF23） */
+      missing?: string[]
+    }
 
 /** 定数の式の値（計算エンジンの `MeshResult::values()` を読んだもの。書式は valueText.ts） */
 export interface ShownValue {

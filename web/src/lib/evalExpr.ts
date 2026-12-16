@@ -2,8 +2,9 @@
 // 表示範囲・回転の中心の数値の欄（2π なども書ける）。ただの数値なら JS で読み、式なら WASM の計算エンジンを使う
 // （WASM は式が初めて出てきたときに読み込む）。
 
-import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, linear_keys_now, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
+import init, { converge_pick, de_ray, deep_format, deep_move, definitions, drag_handles, escape_pick, eval_range, linear_keys_now, missing_names, newton_pick, pick_onto, pick_vars, plane_of, tiling_pick } from '../wasm-core/graph_core.js'
 import { latexToText } from './latex'
+import { missingParams } from './params'
 import type { ParamValue } from './types'
 import { wasmSource } from './wasmLoad'
 
@@ -36,7 +37,29 @@ function evaluate(latex: string, params: Record<string, ParamValue>, onReady: ()
   const names = Object.keys(params).join(',')
   const values = new Float64Array(Object.values(params).flatMap((p) => [p.re, p.im]))
   if (defs !== '') definitions(defs)
-  return eval_range(text, names, values)
+  try {
+    return eval_range(text, names, values)
+  } catch (e) {
+    noteMissing(e instanceof Error ? e.message : String(e))
+    throw e
+  }
+}
+
+/** 欄の式で決めていない名前の全部（最初の名前 → 全部。最後に計算した欄の分。BF23） */
+const missingByFirst = new Map<string, string[]>()
+
+/** 誤りの式で決めていない名前を、計算エンジンが覚えているうちに聞いておく */
+function noteMissing(error: string) {
+  const first = /変数 '([^']+)' はここでは使えません/.exec(error)?.[1]
+  if (first) missingByFirst.set(first, missing_names(first).split(','))
+}
+
+/**
+ * 欄の誤り（スライダーの範囲・刻み・次元の範囲など、この画面のスレッドで計算した式の誤り）で決めていない名前のうち、
+ * スライダーにできるものの全部（「a, b のスライダーを追加」。BF23）。無ければ空
+ */
+export function missingOf(error: string | undefined): string[] {
+  return missingParams(error, (first) => missingByFirst.get(first) ?? [first])
 }
 
 /**

@@ -2033,6 +2033,14 @@ pub fn last_used_params() -> String {
     LAST_USED.with(|u| u.borrow().clone())
 }
 
+/// 誤り「変数 'first' はここでは使えません」の式で、決めていない名前の全部（カンマ区切り。最初は `first`。BF23）。
+/// 画面は、誤りの文から最初の名前を読み、この関数でほかの名前も知って、名前ごとに「a のスライダーを追加」を出す。
+/// 同じスレッドの、新しいコンパイルの分から探す（[`plot`]・[`eval_range`] の誤りを受け取った直後に呼ぶ）
+#[wasm_bindgen]
+pub fn missing_names(first: &str) -> String {
+    eval::unknown_names(first).join(",")
+}
+
 /// [`plot`] の `flags` のビット 0: 形が急に変わる所を細かくしない
 const FLAG_NO_REFINE: u32 = 1;
 /// [`plot`] の `flags` のビット 3: 陰関数の、回す前の形だけを作る

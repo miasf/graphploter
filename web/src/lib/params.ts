@@ -236,11 +236,40 @@ export function complexLatex(re: number, im: number, step: number, base = 0): st
  * パラメータにできない文字（x など）なら null。
  */
 export function missingParam(error: string | undefined): string | null {
-  const m = error?.match(/変数 '([a-zA-Z]\d*|[A-Za-z]+(?:_[A-Za-z]+)?)' はここでは使えません/)
-  if (!m) return null
+  return missingParams(error)[0] ?? null
+}
+
+/**
+ * 誤り「変数 'a' はここでは使えません」の式で決めていない名前のうち、パラメータにできるもの（出てきた順。BF23）。
+ * `lookup` は計算エンジンの `missing_names`（最初の名前から、同じ式のほかの決めていない名前も返す）。無ければ最初の名前だけ
+ */
+export function missingParams(error: string | undefined, lookup?: (first: string) => string[]): string[] {
+  const m = error?.match(/変数 '([^']+)' はここでは使えません/)
+  if (!m) return []
+  const names = lookup ? lookup(m[1]) : [m[1]]
+  return [...new Set(names)].filter(paramNameOk)
+}
+
+/** 決めていない名前が、スライダーにできる名前か。座標（x など）・定数（e, i）・内部の名前は除く */
+function paramNameOk(name: string): boolean {
+  if (!/^([a-zA-Z]\d*|[A-Za-z]+(?:_[A-Za-z]+)?)$/.test(name)) return false
   // 2 文字以上の名前は、名前に使える文字（\alpha・\hat{x} など。計画 M13）だけ
-  if (m[1].length > 1 && !/^[a-zA-Z]\d+$/.test(m[1]) && nameLatex(m[1]) === null) return null
-  return !isReserved(m[1]) ? m[1] : null
+  if (name.length > 1 && !/^[a-zA-Z]\d+$/.test(name) && nameLatex(name) === null) return false
+  return !isReserved(name)
+}
+
+/**
+ * 決めていない名前の「追加」ボタン（BF23）: スライダーにする名前は 1 つのボタン（「a, b のスライダーを追加」。押すと全部足す。
+ * 1 つずつのボタンにすると、押した後に残りのボタンの位置がずれる）、関数の呼び出しの形 f(…) の名前は、1 つずつ「f(x) の定義を追加」。
+ * `latex` は呼び出しの形を見る式（欄の式なら、その欄の LaTeX）
+ */
+export function addButtons(names: string[], latex = ''): { label: string; names: string[] }[] {
+  const calls = names.filter((n) => calledAsFunction(latex, n))
+  const sliders = names.filter((n) => !calls.includes(n))
+  return [
+    ...(sliders.length ? [{ label: `${sliders.map(prettyName).join(', ')} のスライダーを追加`, names: sliders }] : []),
+    ...calls.map((n) => ({ label: `${prettyName(n)}(x) の定義を追加`, names: [n] })),
+  ]
 }
 
 /** 数式入力欄の LaTeX で、文字 name が関数の呼び出しの形 name(…) で使われているか（name\left( か name( が続く） */

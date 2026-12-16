@@ -1581,10 +1581,11 @@ impl Eliminator<'_> {
             Some((lo, hi)) => {
                 let ps = self.params();
                 let value = |e: &Expr| {
-                    crate::expand::expand(e, &ps)
-                        .ok()
-                        .and_then(|e| end_value(&e, &ps))
-                        .ok_or_else(|| format!("{sym} の範囲は、数とパラメータで書いてください"))
+                    let e = crate::expand::expand(e, &ps).ok();
+                    e.as_ref().and_then(|e| end_value(e, &ps)).ok_or_else(|| {
+                        // 決めていない名前なら、その名前の誤り（画面が「a のスライダーを追加」を出す。BF23）
+                        e.as_ref().and_then(|e| crate::eval::param_error_in(e, &[], &ps)).unwrap_or_else(|| format!("{sym} の範囲は、数とパラメータで書いてください"))
+                    })
                 };
                 (value(lo)?, value(hi)?)
             }

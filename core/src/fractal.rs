@@ -729,7 +729,7 @@ fn newton_parts(source: &str, params: &Params) -> Result<NewtonParts, String> {
         Some(a) => {
             let what = "ニュートン法の緩和係数 a は、数とスライダーだけで書いてください（newton(f, 50, 0.5) のように）";
             let e = crate::expand::expand(a, params)?;
-            let p = Program::compile_with(&e, &[], params).map_err(|_| what.to_string())?;
+            let p = Program::compile_with(&e, &[], params).map_err(|err| crate::eval::param_error(err, || what.to_string()))?;
             crate::expand::note_params(p.used_params());
             let mut o = [C::new(0.0, 0.0)];
             p.eval_batch(&[], &mut o);
@@ -844,7 +844,8 @@ fn newton_steps(e: &Expr, params: &Params) -> Result<u32, String> {
 
 /// 回数 $N$（1〜[`crate::expand::MAX_ESCAPE_ITER`] の整数。スライダーでもよい）。`what` は誤りの文の頭（「ニュートン法の回数」）
 fn iter_count(e: &Expr, params: &Params, what: &str) -> Result<u32, String> {
-    let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params).map_err(|_| format!("{what}は、数とスライダーだけで書いてください"))?;
+    let p = Program::compile_with(&crate::expand::expand(e, params)?, &[], params)
+        .map_err(|err| crate::eval::param_error(err, || format!("{what}は、数とスライダーだけで書いてください")))?;
     crate::expand::note_params(p.used_params());
     let mut o = [C::new(0.0, 0.0)];
     p.eval_batch(&[], &mut o);
